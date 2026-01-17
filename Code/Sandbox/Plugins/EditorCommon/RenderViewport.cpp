@@ -1323,7 +1323,6 @@ void CRenderViewport::ProcessKeys()
 	Matrix34 m = GetViewTM();
 	Vec3 ydir = m.GetColumn1().GetNormalized();
 	Vec3 xdir = m.GetColumn0().GetNormalized();
-	Vec3 zdir = m.GetColumn2().GetNormalized();
 
 	Vec3 pos = GetViewTM().GetTranslation();
 
@@ -1409,13 +1408,15 @@ void CRenderViewport::ProcessKeys()
 		m_bFakeMouseMove = true;
 	}
 
+	static const Vec3 worldUp(0, 0, 1);
+
 	if (ViewportInteraction::CheckPolledKey(ViewportInteraction::eKey_Up))
 	{
 		// move up
 		bIsPressedSome = true;
 		if (m_eCameraMoveState == ECameraMoveState::NoMove)
 			m_eCameraMoveState = ECameraMoveState::MovingWithoutUndoPushed;
-		pos = pos + speedScale * zdir;
+		pos += speedScale * worldUp;
 		m.SetTranslation(pos);
 		SetViewTM(m, true);
 		m_bFakeMouseMove = true;
@@ -1427,7 +1428,7 @@ void CRenderViewport::ProcessKeys()
 		bIsPressedSome = true;
 		if (m_eCameraMoveState == ECameraMoveState::NoMove)
 			m_eCameraMoveState = ECameraMoveState::MovingWithoutUndoPushed;
-		pos = pos - speedScale * zdir;
+		pos -= speedScale * worldUp;
 		m.SetTranslation(pos);
 		SetViewTM(m, true);
 		m_bFakeMouseMove = true;
@@ -1983,7 +1984,7 @@ void PyToggleCameraSpeedHeightRelative()
 
 REGISTER_EDITOR_AND_SCRIPT_COMMAND(PyToggleCameraTerrainCollisions, camera, toggle_terrain_collisions,
                                    CCommandDescription("Camera Terrain Collisions"))
-REGISTER_EDITOR_UI_COMMAND_DESC(camera, toggle_terrain_collisions, "Camera Terrain Collisions", "Q", "", true)
+REGISTER_EDITOR_UI_COMMAND_DESC(camera, toggle_terrain_collisions, "Camera Terrain Collisions", "R", "", true)
 
 REGISTER_EDITOR_AND_SCRIPT_COMMAND(PyToggleCameraObjectCollisions, camera, toggle_object_collisions,
                                    CCommandDescription("Camera Object Collisions"))
