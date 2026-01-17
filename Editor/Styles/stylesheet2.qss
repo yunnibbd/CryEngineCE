@@ -32,8 +32,8 @@ dropdown bg rgb(27,27,28)
 QWidget 
 {
 	background-color: rgb(45,45,48);
-	font-family:"Segoe UI";
 	font-size: 13px;
+	font-family:"Arial";
 	color:rgb(166,166,166);
 	
 }
