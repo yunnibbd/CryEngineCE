@@ -43,11 +43,7 @@ public:
 public:
 	explicit CSystemFileDialog(const OpenParams& openParams, QWidget* parent = nullptr);
 
-	int Execute()
-	{
-		m_dialog.setOption(QFileDialog::DontUseNativeDialog);
-		return m_dialog.exec();
-	}
+	int Execute() { return m_dialog.exec(); }
 
 	/// \returns vector with full paths of all files selected
 	std::vector<QString> GetSelectedFiles() const;
