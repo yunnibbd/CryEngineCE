@@ -25,8 +25,8 @@ void CCryUltralightSystem::CreateView(int width, int height)
 	viewCfg.is_transparent = true;
 
 	m_view = m_renderer->CreateView(width, height, viewCfg, nullptr);
-	//m_view->LoadHTML("<h1>Hello World!</h1>");
-	m_view->LoadURL("https://baidu.com");
+	m_view->LoadHTML("<!DOCTYPE html><html style = 'height:100%;'><body style='height:100%;margin:0;background-color:rgba(0,0,0,0)'>/<div style='height:100%;display:flex;align-items:center;justify-content:center'><h1 style='color:yellow;'>hello world</h1></div></body></html>");
+	//m_view->LoadURL("https://baidu.com");
 }
 
 void CCryUltralightSystem::Shutdown()
@@ -58,18 +58,15 @@ void CCryUltralightSystem::CopyBitmapToTexture(ultralight::RefPtr<ultralight::Bi
 	///
 	/// Psuedo-code to upload our pixels to a GPU texture.
 	///
-	//if (m_tex == nullptr)
-	//{
-		m_tex = gEnv->pRenderer->CreateTexture(
-			"BitmapTexture",
-			width,
-			height,
-			1,
-			(unsigned char*)pixels,
-			eTF_B8G8R8A8,
-			FT_NOMIPS | FT_USAGE_RENDERTARGET | FT_DONT_STREAM
-		);
-	//}
+	m_tex = gEnv->pRenderer->CreateTexture(
+		"BitmapTexture",
+		width,
+		height,
+		1,
+		(unsigned char*)pixels,
+		eTF_B8G8R8A8,
+		FT_NOMIPS | FT_DONT_STREAM
+	);
 
 	///
 	/// Unlock the Bitmap when we are done.
@@ -99,6 +96,11 @@ void CCryUltralightSystem::RenderOneFrame()
 	/// Check if our Surface is dirty (pixels have changed).
 	///
 	if (!surface->dirty_bounds().IsEmpty()) {
+		if (m_tex != nullptr)
+		{
+			gEnv->pRenderer->RemoveTexture(m_tex->GetTextureID());
+			m_tex = nullptr;
+		}
 		///
 		/// Psuedo-code to upload Surface's bitmap to GPU texture.
 		///
