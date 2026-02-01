@@ -68,8 +68,7 @@ void EnableXTDarkSkin()
 		//CXTPPaintManager::SetCustomTheme(new CCrytekTheme());
 		XTPSkinManager()->LoadSkin(PathUtil::Make(PathUtil::GetEnginePath(), "Editor\\Styles\\CryDark.cjstyles").c_str());
 		// Apply skin, including metrics, coloring and frame
-		//XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
-		XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors);
+		XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
 
 		// Apply skin to all new windows and threads
 		XTPSkinManager()->SetAutoApplyNewWindows(TRUE);

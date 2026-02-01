@@ -256,12 +256,14 @@ void CCreateProjectPanel::OnChangeOutputRootFolder()
 	openParams.initialDir = m_pOutputRootEdit->text();
 
 	CSystemFileDialog dialog(openParams, this);
+	XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors);
 	if (dialog.Execute())
 	{
 		auto files = dialog.GetSelectedFiles();
 		CRY_ASSERT(files.size() == 1);
 		m_pOutputRootEdit->setText(files.front());
 	}
+	XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
 }
 
 void CCreateProjectPanel::OnNewProjectNameChanged(const QString& newProjectName)
