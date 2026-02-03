@@ -28,12 +28,12 @@ CryEngineModule(CryUltralight FORCE_SHARED PCH "StdAfx.cpp" SOLUTION_FOLDER "Cry
 
 target_include_directories(${THIS_PROJECT} 
 	PRIVATE 
-		"${SDK_DIR}/_CustomSDKs/ultralight/include"
 		"${CRYENGINE_DIR}/Code/CryEngine/CryCommon"
 		"${CRYENGINE_DIR}/Code/CryEngine/CryAction"
 		"${CRYENGINE_DIR}/Code/CryEngine/CrySystem"
 		"${CRYENGINE_DIR}/Code/CryEngine/CrySchematyc/Core/Interface"
 	PUBLIC
+		"${SDK_DIR}/_CustomSDKs/ultralight/include"
 		../Interface
 )
 

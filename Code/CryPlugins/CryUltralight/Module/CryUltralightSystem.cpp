@@ -6,7 +6,7 @@
 void CCryUltralightSystem::Init()
 {
 	ultralight::Config cfg;
-	cfg.user_stylesheet = "body { background: purple; }";
+	cfg.user_stylesheet = "body { background: transparent; }";
 	ultralight::Platform::instance().set_config(cfg);
 
 	ultralight::Platform::instance().set_file_system(ultralight::GetPlatformFileSystem("E:/code/Cry/ultralight-free-sdk-1.4.0-win-x64/build/out/Samples/Sample2/assets"));
@@ -14,6 +14,8 @@ void CCryUltralightSystem::Init()
 	ultralight::Platform::instance().set_logger(ultralight::GetDefaultLogger("ultralight.log"));
 
 	m_renderer = ultralight::Renderer::Create();
+
+	gEnv->pInput->AddEventListener(this);
 }
 
 void CCryUltralightSystem::CreateView(int width, int height)
@@ -25,8 +27,8 @@ void CCryUltralightSystem::CreateView(int width, int height)
 	viewCfg.is_transparent = true;
 
 	m_view = m_renderer->CreateView(width, height, viewCfg, nullptr);
-	m_view->LoadHTML("<!DOCTYPE html><html style = 'height:100%;'><body style='height:100%;margin:0;background-color:rgba(0,0,0,0)'>/<div style='height:100%;display:flex;align-items:center;justify-content:center'><h1 style='color:yellow;'>hello world</h1></div></body></html>");
-	//m_view->LoadURL("https://baidu.com");
+	//m_view->LoadHTML("<!DOCTYPE html><html style = 'height:100%;'><body style='height:100%;margin:0;background-color:rgba(0,0,0,0)'>/<div style='height:100%;display:flex;align-items:center;justify-content:center'><h1 style='color:yellow;'>hello world</h1></div></body></html>");
+	m_view->LoadURL("https://baidu.com");
 }
 
 void CCryUltralightSystem::Shutdown()
@@ -128,4 +130,131 @@ void CCryUltralightSystem::RenderOneFrame()
 		1.0f,
 		1
 	);
+}
+
+bool CCryUltralightSystem::OnInputEvent(const SInputEvent& e)
+{
+	bool isMouseXY = false;
+	if (e.keyId == eKI_MouseX)
+	{
+		isMouseXY = true;
+		m_mouseX += static_cast<int>(e.value);
+	}
+	else if (e.keyId == eKI_MouseY)
+	{
+		isMouseXY = true;
+		m_mouseY += static_cast<int>(e.value);
+	}
+
+	if (!m_view)
+		return false;
+
+	// ----------------------------
+	// Mouse
+	// ----------------------------
+	if (e.deviceType == eIDT_Mouse)
+	{
+		// Mouse Move
+		if (isMouseXY)
+		{
+			ultralight::MouseEvent evt;
+			evt.type = ultralight::MouseEvent::kType_MouseMoved;
+			evt.x = m_mouseX;
+			evt.y = m_mouseY;
+			m_view->FireMouseEvent(evt);
+			return false;
+		}
+
+		// Mouse Buttons
+		if (e.keyId == eKI_Mouse1 ||
+			e.keyId == eKI_Mouse2 ||
+			e.keyId == eKI_Mouse3)
+		{
+			ultralight::MouseEvent evt;
+			evt.type = (e.state == eIS_Pressed)
+				? ultralight::MouseEvent::kType_MouseDown
+				: ultralight::MouseEvent::kType_MouseUp;
+
+			if (e.keyId == eKI_Mouse1)
+				evt.button = ultralight::MouseEvent::kButton_Left;
+			else if (e.keyId == eKI_Mouse2)
+				evt.button = ultralight::MouseEvent::kButton_Right;
+			else
+				evt.button = ultralight::MouseEvent::kButton_Middle;
+
+			evt.x = m_mouseX;
+			evt.y = m_mouseY;
+			m_view->FireMouseEvent(evt);
+			return false;
+		}
+
+		// Mouse Wheel
+		if (e.keyId == eKI_MouseWheelUp ||
+			e.keyId == eKI_MouseWheelDown)
+		{
+			ultralight::ScrollEvent evt;
+			evt.type = ultralight::ScrollEvent::kType_ScrollByPixel;
+			evt.delta_x = 0;
+			evt.delta_y = e.value * 120.0f;
+			m_view->FireScrollEvent(evt);
+			return false;
+		}
+	}
+
+	// ----------------------------
+	// Keyboard
+	// ----------------------------
+	if (e.deviceType == eIDT_Keyboard)
+	{
+		// Text input (VERY IMPORTANT)
+		//if (e.state == eIS_Char)
+		//{
+		//	ultralight::KeyEvent evt;
+		//	evt.type = ultralight::KeyEvent::kType_Char;
+		//	evt.text = static_cast<wchar_t>(e.value);
+		//	evt.unmodified_text = 0;
+		//	m_view->FireKeyEvent(evt);
+		//	return false;
+		//}
+
+		// Key down / up
+		ultralight::KeyEvent evt;
+		evt.type = (e.state == eIS_Pressed)
+			? ultralight::KeyEvent::kType_RawKeyDown
+			: ultralight::KeyEvent::kType_KeyUp;
+
+		evt.virtual_key_code = CryKeyToUltralight(e.keyId);
+		evt.native_key_code = 0;
+
+		m_view->FireKeyEvent(evt);
+		return false;
+	}
+
+	return false;
+}
+
+int CCryUltralightSystem::CryKeyToUltralight(EKeyId key)
+{
+	switch (key)
+	{
+	case eKI_Backspace: return ultralight::KeyCodes::GK_BACK;
+	case eKI_Enter:     return ultralight::KeyCodes::GK_RETURN;
+	case eKI_Tab:       return ultralight::KeyCodes::GK_TAB;
+	case eKI_Escape:    return ultralight::KeyCodes::GK_ESCAPE;
+
+	case eKI_Left:      return ultralight::KeyCodes::GK_LEFT;
+	case eKI_Right:     return ultralight::KeyCodes::GK_RIGHT;
+	case eKI_Up:        return ultralight::KeyCodes::GK_UP;
+	case eKI_Down:      return ultralight::KeyCodes::GK_DOWN;
+
+	case eKI_LShift:
+	case eKI_RShift:    return ultralight::KeyCodes::GK_SHIFT;
+	case eKI_LCtrl:
+	case eKI_RCtrl:     return ultralight::KeyCodes::GK_CONTROL;
+	case eKI_LAlt:
+	case eKI_RAlt:      return ultralight::KeyCodes::GK_MENU;
+	default:
+		break;
+	}
+	return 0;
 }
