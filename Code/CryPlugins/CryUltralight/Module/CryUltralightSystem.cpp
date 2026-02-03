@@ -1,7 +1,66 @@
 #include "StdAfx.h"
 #include "CryUltralightSystem.h"
 #include <CryRenderer/ITexture.h>
+#include <CryInput/IHardwareMouse.h>
 #include <CryRenderer/IRenderAuxGeom.h>
+
+namespace CryUltralight
+{
+
+void CCryUltralightSystem::Initial(int width, int height)
+{
+	Init();
+	CreateView(width, height);
+}
+
+void CCryUltralightSystem::EnableInput(bool enable)
+{
+	if (!gEnv->pInput)
+		return;
+	if (enable && m_canInput)
+		return;
+	if (!enable && !m_canInput)
+		return;
+	if (enable)
+	{
+		gEnv->pInput->AddEventListener(this);
+	}
+	else
+	{
+		gEnv->pInput->RemoveEventListener(this);
+	}
+	m_canInput = enable;
+}
+
+void CCryUltralightSystem::LoadUrl(const char* url)
+{
+	if (!m_view)
+		return;
+	m_view->LoadURL(url);
+}
+
+void CCryUltralightSystem::LoadHTML(const char* html)
+{
+	if (!m_view)
+		return;
+	m_view->LoadHTML(html);
+}
+
+void CCryUltralightSystem::Resize(uint32_t width, uint32_t height)
+{
+	if (!m_view)
+		return;
+	m_view->Resize(width, height);
+	m_width = width;
+	m_height = height;
+}
+
+void CCryUltralightSystem::Reload()
+{
+	if (!m_view)
+		return;
+	m_view->Reload();
+}
 
 void CCryUltralightSystem::Init()
 {
@@ -14,8 +73,6 @@ void CCryUltralightSystem::Init()
 	ultralight::Platform::instance().set_logger(ultralight::GetDefaultLogger("ultralight.log"));
 
 	m_renderer = ultralight::Renderer::Create();
-
-	gEnv->pInput->AddEventListener(this);
 }
 
 void CCryUltralightSystem::CreateView(int width, int height)
@@ -28,7 +85,7 @@ void CCryUltralightSystem::CreateView(int width, int height)
 
 	m_view = m_renderer->CreateView(width, height, viewCfg, nullptr);
 	//m_view->LoadHTML("<!DOCTYPE html><html style = 'height:100%;'><body style='height:100%;margin:0;background-color:rgba(0,0,0,0)'>/<div style='height:100%;display:flex;align-items:center;justify-content:center'><h1 style='color:yellow;'>hello world</h1></div></body></html>");
-	m_view->LoadURL("https://baidu.com");
+	//m_view->LoadURL("https://baidu.com");
 }
 
 void CCryUltralightSystem::Shutdown()
@@ -134,33 +191,22 @@ void CCryUltralightSystem::RenderOneFrame()
 
 bool CCryUltralightSystem::OnInputEvent(const SInputEvent& e)
 {
-	bool isMouseXY = false;
-	if (e.keyId == eKI_MouseX)
-	{
-		isMouseXY = true;
-		m_mouseX += static_cast<int>(e.value);
-	}
-	else if (e.keyId == eKI_MouseY)
-	{
-		isMouseXY = true;
-		m_mouseY += static_cast<int>(e.value);
-	}
-
-	if (!m_view)
-		return false;
-
+	CRY_ASSERT(m_view, "not initial view!");
 	// ----------------------------
 	// Mouse
 	// ----------------------------
 	if (e.deviceType == eIDT_Mouse)
 	{
 		// Mouse Move
-		if (isMouseXY)
+		if (e.keyId == eKI_MouseX || e.keyId == eKI_MouseY)
 		{
 			ultralight::MouseEvent evt;
 			evt.type = ultralight::MouseEvent::kType_MouseMoved;
-			evt.x = m_mouseX;
-			evt.y = m_mouseY;
+			float posX = 0;
+			float posY = 0;
+			gEnv->pHardwareMouse->GetHardwareMouseClientPosition(&posX, &posY);
+			evt.x = (int)posX;
+			evt.y = (int)posY;
 			m_view->FireMouseEvent(evt);
 			return false;
 		}
@@ -182,8 +228,11 @@ bool CCryUltralightSystem::OnInputEvent(const SInputEvent& e)
 			else
 				evt.button = ultralight::MouseEvent::kButton_Middle;
 
-			evt.x = m_mouseX;
-			evt.y = m_mouseY;
+			float posX = 0;
+			float posY = 0;
+			gEnv->pHardwareMouse->GetHardwareMouseClientPosition(&posX, &posY);
+			evt.x = (int)posX;
+			evt.y = (int)posY;
 			m_view->FireMouseEvent(evt);
 			return false;
 		}
@@ -195,7 +244,7 @@ bool CCryUltralightSystem::OnInputEvent(const SInputEvent& e)
 			ultralight::ScrollEvent evt;
 			evt.type = ultralight::ScrollEvent::kType_ScrollByPixel;
 			evt.delta_x = 0;
-			evt.delta_y = e.value * 120.0f;
+			evt.delta_y = e.value * 120;
 			m_view->FireScrollEvent(evt);
 			return false;
 		}
@@ -206,27 +255,15 @@ bool CCryUltralightSystem::OnInputEvent(const SInputEvent& e)
 	// ----------------------------
 	if (e.deviceType == eIDT_Keyboard)
 	{
-		// Text input (VERY IMPORTANT)
-		//if (e.state == eIS_Char)
-		//{
-		//	ultralight::KeyEvent evt;
-		//	evt.type = ultralight::KeyEvent::kType_Char;
-		//	evt.text = static_cast<wchar_t>(e.value);
-		//	evt.unmodified_text = 0;
-		//	m_view->FireKeyEvent(evt);
-		//	return false;
-		//}
-
 		// Key down / up
 		ultralight::KeyEvent evt;
-		evt.type = (e.state == eIS_Pressed)
-			? ultralight::KeyEvent::kType_RawKeyDown
-			: ultralight::KeyEvent::kType_KeyUp;
-
-		evt.virtual_key_code = CryKeyToUltralight(e.keyId);
-		evt.native_key_code = 0;
-
-		m_view->FireKeyEvent(evt);
+		if (e.state == eIS_Pressed)
+		{
+			ultralight::KeyEvent evt;
+			evt.type = ultralight::KeyEvent::kType_Char;
+			evt.text = e.keyName.c_str();
+			m_view->FireKeyEvent(evt);
+		}
 		return false;
 	}
 
@@ -257,4 +294,6 @@ int CCryUltralightSystem::CryKeyToUltralight(EKeyId key)
 		break;
 	}
 	return 0;
+}
+
 }

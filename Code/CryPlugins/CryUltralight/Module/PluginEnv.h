@@ -1,13 +1,12 @@
 #pragma once
-
-class CCryUltralightSystem;
+#include "ICryUltralightSystem.h"
 
 namespace CryUltralight
 {
 	// Global plugin environment
 	struct SPluginEnv
 	{
-		CCryUltralightSystem* pUltralightSystem = nullptr;
+		ICryUltralightSystem* pUltralightSystem = nullptr;
 	};
 
 	extern SPluginEnv* mEnv;

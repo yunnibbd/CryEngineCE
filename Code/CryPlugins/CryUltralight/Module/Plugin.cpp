@@ -9,6 +9,8 @@
 #include <CryCore/Platform/platform_impl.inl>
 #include <CrySystem/ConsoleRegistration.h>
 
+#include <CryInput/IHardwareMouse.h>
+
 #include "CryUltralightSystem.h"
 
 
@@ -36,9 +38,6 @@ bool CPlugin_CryUltralight::Initialize(SSystemGlobalEnvironment& env, const SSys
 
 	if (!gEnv->IsDedicated())
 	{
-		mEnv->pUltralightSystem = new CCryUltralightSystem();
-		mEnv->pUltralightSystem->Init();
-		mEnv->pUltralightSystem->CreateView(1280, 720);
 	}
 
 	return true;
@@ -55,6 +54,7 @@ void CPlugin_CryUltralight::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, U
 	{
 	case ESYSTEM_EVENT_GAME_POST_INIT:
 	{
+		mEnv->pUltralightSystem->EnableInput(true);
 		EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, true);
 		break;
 	}

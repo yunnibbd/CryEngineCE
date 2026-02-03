@@ -12,6 +12,8 @@ start_sources()
 
 sources_platform(ALL)
 add_sources("NoUberFile"
+	SOURCE_GROUP "Interface"
+		"../Interface/ICryUltralightSystem.h"
     SOURCE_GROUP "Root"
 		"Plugin.cpp"
 		"StdAfx.cpp"
@@ -20,6 +22,8 @@ add_sources("NoUberFile"
 		"StdAfx.h"
 		"CryUltralightSystem.cpp"
 		"CryUltralightSystem.h"
+		"UltralightCaptureFrameListener.cpp"
+		"UltralightCaptureFrameListener.h"
 )
 
 end_sources()
