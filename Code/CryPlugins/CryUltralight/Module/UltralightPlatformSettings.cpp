@@ -1,12 +1,12 @@
 #include "StdAfx.h"
-#include "UltralightSettings.h"
+#include "UltralightPlatformSettings.h"
 #include <Ultralight/Ultralight.h>
 #include <AppCore/Platform.h>
 
 namespace CryUltralight
 {
 
-void CUltralightSettings::Initial(int width, int height)
+void CUltralightPlatformSettings::Initial(int width, int height)
 {
 	m_width = width;
 	m_height = height;

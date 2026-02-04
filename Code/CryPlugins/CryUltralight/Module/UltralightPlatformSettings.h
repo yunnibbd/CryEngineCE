@@ -3,7 +3,7 @@
 namespace CryUltralight
 {
 
-class CUltralightSettings
+class CUltralightPlatformSettings
 {
 public:
 	void Initial(int width, int height);

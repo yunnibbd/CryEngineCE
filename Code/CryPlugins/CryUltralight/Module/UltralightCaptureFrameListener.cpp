@@ -1,4 +1,5 @@
 #include "StdAfx.h"
+#include "UltralightRenderer.h"
 #include "UltralightCaptureFrameListener.h"
 
 namespace CryUltralight
@@ -16,7 +17,7 @@ bool CUltralightCaptureFrameListener::OnNeedFrameData(unsigned char*& pConverted
 
 void CUltralightCaptureFrameListener::OnFrameCaptured(void)
 {
-
+	mEnv->pUltralightRenderer->Update();
 }
 
 int  CUltralightCaptureFrameListener::OnGetFrameWidth(void)

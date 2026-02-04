@@ -3,20 +3,23 @@
 namespace CryUltralight
 {
 	class ICryUltralightSystem;
-	class CUltralightSettings;
+	class CUltralightPlatformSettings;
 	class CUltralightCaptureFrameListener;
 	class CUltralightRenderer;
+	class CUltralightView;
 
 	// Global plugin environment
 	struct SPluginEnv
 	{
-		ICryUltralightSystem* pUltralightSystem = nullptr;
+		ICryUltralightSystem*				pUltralightSystem = nullptr;
 
-		CUltralightSettings* pUltralightSettings = nullptr;
+		CUltralightPlatformSettings*		pUltralightPlatformSettings = nullptr;
 
-		CUltralightCaptureFrameListener* m_UltralightCaptureFrameListener = nullptr;
+		CUltralightCaptureFrameListener*	pUltralightCaptureFrameListener = nullptr;
 
-		CUltralightRenderer* m_UltralightRenderer = nullptr;
+		CUltralightRenderer*				pUltralightRenderer = nullptr;
+
+		CUltralightView*					pUltralightView = nullptr;
 	};
 
 	extern SPluginEnv* mEnv;

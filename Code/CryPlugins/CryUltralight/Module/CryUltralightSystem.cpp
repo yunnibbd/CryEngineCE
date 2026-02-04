@@ -5,14 +5,25 @@
 #include <CryRenderer/IRenderAuxGeom.h>
 #include "UltralightCaptureFrameListener.h"
 #include "UltralightRenderer.h"
+#include "UltralightPlatformSettings.h"
+#include "UltralightView.h"
 
 namespace CryUltralight
 {
 
 void CCryUltralightSystem::Initial(int width, int height)
 {
-	Init();
-	CreateView(width, height);
+	mEnv->pUltralightRenderer = new CUltralightRenderer();
+	mEnv->pUltralightRenderer->Initial();
+
+	mEnv->pUltralightPlatformSettings = new CUltralightPlatformSettings();
+	mEnv->pUltralightPlatformSettings->Initial(width, height);
+
+	mEnv->pUltralightCaptureFrameListener = new CUltralightCaptureFrameListener();
+	mEnv->pUltralightCaptureFrameListener->Initial();
+
+	mEnv->pUltralightView = new CUltralightView();
+	mEnv->pUltralightView->Initial(mEnv->pUltralightRenderer->GetRenderer(), width, height);
 }
 
 void CCryUltralightSystem::EnableInput(bool enable)
@@ -32,77 +43,6 @@ void CCryUltralightSystem::EnableInput(bool enable)
 		gEnv->pInput->RemoveEventListener(this);
 	}
 	m_canInput = enable;
-}
-
-void CCryUltralightSystem::LoadUrl(const char* url)
-{
-	if (!m_view)
-		return;
-	m_view->LoadURL(url);
-}
-
-void CCryUltralightSystem::LoadHTML(const char* html)
-{
-	if (!m_view)
-		return;
-	m_view->LoadHTML(html);
-}
-
-void CCryUltralightSystem::Resize(uint32_t width, uint32_t height)
-{
-	if (!m_view)
-		return;
-	m_view->Resize(width, height);
-	m_width = width;
-	m_height = height;
-}
-
-void CCryUltralightSystem::Reload()
-{
-	if (!m_view)
-		return;
-	m_view->Reload();
-}
-
-void CCryUltralightSystem::Init()
-{
-	ultralight::Config cfg;
-	cfg.user_stylesheet = "body { background: transparent; }";
-	ultralight::Platform::instance().set_config(cfg);
-
-	ultralight::Platform::instance().set_file_system(ultralight::GetPlatformFileSystem("E:/code/Cry/ultralight-free-sdk-1.4.0-win-x64/build/out/Samples/Sample2/assets"));
-	ultralight::Platform::instance().set_font_loader(ultralight::GetPlatformFontLoader());
-	ultralight::Platform::instance().set_logger(ultralight::GetDefaultLogger("ultralight.log"));
-	
-	m_UltralightCaptureFrameListener = new CUltralightCaptureFrameListener();
-	m_UltralightCaptureFrameListener->Initial();
-
-	m_UltralightRenderer = new CUltralightRenderer();
-	m_UltralightRenderer->Initial();
-}
-
-void CCryUltralightSystem::CreateView(int width, int height)
-{
-	m_width = width;
-	m_height = height;
-	ultralight::ViewConfig viewCfg;
-	viewCfg.is_accelerated = false;
-	viewCfg.is_transparent = true;
-
-	m_view = m_renderer->CreateView(width, height, viewCfg, nullptr);
-	//m_view->LoadHTML("<!DOCTYPE html><html style = 'height:100%;'><body style='height:100%;margin:0;background-color:rgba(0,0,0,0)'>/<div style='height:100%;display:flex;align-items:center;justify-content:center'><h1 style='color:yellow;'>hello world</h1></div></body></html>");
-	//m_view->LoadURL("https://baidu.com");
-}
-
-void CCryUltralightSystem::Shutdown()
-{
-	m_view = nullptr;
-	m_renderer = nullptr;
-}
-
-void CCryUltralightSystem::Update(float dt)
-{
-	m_renderer->Update();
 }
 
 void CCryUltralightSystem::CopyBitmapToTexture(ultralight::RefPtr<ultralight::Bitmap> bitmap)

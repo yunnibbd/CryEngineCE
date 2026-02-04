@@ -9,5 +9,15 @@ void CUltralightRenderer::Initial()
 	m_renderer = ultralight::Renderer::Create();
 }
 
+void CUltralightRenderer::Update()
+{
+	m_renderer->Update();
+}
+
+void CUltralightRenderer::RenderOneFrame()
+{
+
+}
+
 }
 
