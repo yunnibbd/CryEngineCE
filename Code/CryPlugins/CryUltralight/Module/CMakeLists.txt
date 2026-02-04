@@ -24,6 +24,12 @@ add_sources("NoUberFile"
 		"CryUltralightSystem.h"
 		"UltralightCaptureFrameListener.cpp"
 		"UltralightCaptureFrameListener.h"
+		"UltralightRenderer.cpp"
+		"UltralightRenderer.h"
+		"UltralightView.cpp"
+		"UltralightView.h"
+		"UltralightSettings.cpp"
+		"UltralightSettings.h"
 )
 
 end_sources()

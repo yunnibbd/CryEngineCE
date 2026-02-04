@@ -4,6 +4,11 @@
 namespace CryUltralight
 {
 
+void CUltralightCaptureFrameListener::Initial()
+{
+	gEnv->pRenderer->RegisterCaptureFrame(this);
+}
+
 bool CUltralightCaptureFrameListener::OnNeedFrameData(unsigned char*& pConvertedTextureBuf)
 {
 	return true;
@@ -11,7 +16,7 @@ bool CUltralightCaptureFrameListener::OnNeedFrameData(unsigned char*& pConverted
 
 void CUltralightCaptureFrameListener::OnFrameCaptured(void)
 {
-	
+
 }
 
 int  CUltralightCaptureFrameListener::OnGetFrameWidth(void)

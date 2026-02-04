@@ -8,6 +8,9 @@
 #include "Plugin.h"
 #include "ICryUltralightSystem.h"
 
+class CUltralightCaptureFrameListener;
+class CUltralightRenderer;
+
 namespace CryUltralight
 {
 
@@ -35,12 +38,13 @@ protected:
 	int CryKeyToUltralight(EKeyId key);
 
 private:
-	ultralight::RefPtr<ultralight::Renderer> m_renderer;
-	ultralight::RefPtr<ultralight::View>     m_view;
 	ITexture* m_tex;
 	int m_height = 0;
 	int m_width = 0;
 	bool m_canInput = false;
+
+	CUltralightCaptureFrameListener* m_UltralightCaptureFrameListener = nullptr;
+	CUltralightRenderer*			 m_UltralightRenderer = nullptr;
 };
 
 }

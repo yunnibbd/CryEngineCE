@@ -3,6 +3,8 @@
 #include <CryRenderer/ITexture.h>
 #include <CryInput/IHardwareMouse.h>
 #include <CryRenderer/IRenderAuxGeom.h>
+#include "UltralightCaptureFrameListener.h"
+#include "UltralightRenderer.h"
 
 namespace CryUltralight
 {
@@ -71,8 +73,12 @@ void CCryUltralightSystem::Init()
 	ultralight::Platform::instance().set_file_system(ultralight::GetPlatformFileSystem("E:/code/Cry/ultralight-free-sdk-1.4.0-win-x64/build/out/Samples/Sample2/assets"));
 	ultralight::Platform::instance().set_font_loader(ultralight::GetPlatformFontLoader());
 	ultralight::Platform::instance().set_logger(ultralight::GetDefaultLogger("ultralight.log"));
+	
+	m_UltralightCaptureFrameListener = new CUltralightCaptureFrameListener();
+	m_UltralightCaptureFrameListener->Initial();
 
-	m_renderer = ultralight::Renderer::Create();
+	m_UltralightRenderer = new CUltralightRenderer();
+	m_UltralightRenderer->Initial();
 }
 
 void CCryUltralightSystem::CreateView(int width, int height)
