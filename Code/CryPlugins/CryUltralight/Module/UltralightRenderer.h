@@ -5,19 +5,23 @@
 namespace CryUltralight
 {
 
+class CUltralightPlatformSettings;
+
 class CUltralightRenderer
 {
 public:
-	inline void Initial();
+	void Initial(CUltralightPlatformSettings* pSettings);
 
-	inline void Update();
-
-	void RenderOneFrame();
+	void Update();
 
 	ultralight::Renderer* GetRenderer() { return m_renderer.get(); }
+
+	void RenderOneFrame();
+	void CopyBitmapToTexture(ultralight::RefPtr<ultralight::Bitmap> bitMap);
 private:
 	ultralight::RefPtr<ultralight::Renderer> m_renderer;
 	ITexture* m_tex;
+	CUltralightPlatformSettings* m_pSettings;
 };
 
 }

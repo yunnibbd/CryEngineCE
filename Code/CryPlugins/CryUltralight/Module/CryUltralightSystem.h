@@ -6,28 +6,19 @@
 #include <CryInput/IInput.h>
 #include "Plugin.h"
 #include "ICryUltralightSystem.h"
-
-class CUltralightCaptureFrameListener;
-class CUltralightRenderer;
+#include "UltralightView.h"
 
 namespace CryUltralight
 {
 
 class CCryUltralightSystem
-	: public IInputEventListener,
-	  public ICryUltralightSystem
+	: public ICryUltralightSystem
 {
 public:
 	friend CPlugin_CryUltralight;
 
 	virtual void Initial(int width, int height) override;
-	virtual void EnableInput(bool enable) override;
-	virtual CUltralightView* GetView() override { return mEnv->pUltralightView; };
-protected:
-	void CopyBitmapToTexture(ultralight::RefPtr<ultralight::Bitmap> bitMap);
-	void RenderOneFrame();
-	bool OnInputEvent(const SInputEvent& event) override;
-	int CryKeyToUltralight(EKeyId key);
+	virtual ICUltralightView* GetView() override { return mEnv->pUltralightView; };
 
 private:
 	int m_height = 0;

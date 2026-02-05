@@ -1,17 +1,18 @@
 #include "StdAfx.h"
 #include "UltralightView.h" 
+#include "UltralightPlatformSettings.h"
 
 namespace CryUltralight
 {
 
 
-void CUltralightView::Initial(ultralight::Renderer* renderer, int width, int height)
+void CUltralightView::Initial(ultralight::Renderer* renderer, CUltralightPlatformSettings* pSettings)
 {
 	ultralight::ViewConfig viewCfg;
 	viewCfg.is_accelerated = false;
 	viewCfg.is_transparent = true;
 
-	m_view = renderer->CreateView(width, height, viewCfg, nullptr);
+	m_view = renderer->CreateView(pSettings->width(), pSettings->height(), viewCfg, nullptr);
 }
 
 void CUltralightView::LoadUrl(const char* url)
@@ -34,5 +35,19 @@ void CUltralightView::Reload()
 	m_view->Reload();
 }
 
+void CUltralightView::FireMouseEvent(ultralight::MouseEvent& event)
+{
+	m_view->FireMouseEvent(event);
+}
+
+void CUltralightView::FireKeyEvent(ultralight::KeyEvent& event)
+{
+	m_view->FireKeyEvent(event);
+}
+
+void CUltralightView::FireScrollEvent(ultralight::ScrollEvent& event)
+{
+	m_view->FireScrollEvent(event);
+}
 
 }

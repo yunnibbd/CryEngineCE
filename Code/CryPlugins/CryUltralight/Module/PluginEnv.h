@@ -7,6 +7,7 @@ namespace CryUltralight
 	class CUltralightCaptureFrameListener;
 	class CUltralightRenderer;
 	class CUltralightView;
+	class CUltralightInput;
 
 	// Global plugin environment
 	struct SPluginEnv
@@ -20,6 +21,8 @@ namespace CryUltralight
 		CUltralightRenderer*				pUltralightRenderer = nullptr;
 
 		CUltralightView*					pUltralightView = nullptr;
+
+		CUltralightInput*					pUltralightInput = nullptr;
 	};
 
 	extern SPluginEnv* mEnv;

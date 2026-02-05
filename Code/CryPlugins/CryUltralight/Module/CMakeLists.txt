@@ -15,6 +15,7 @@ add_sources("NoUberFile"
 	SOURCE_GROUP "Interface"
 		"../Interface/ICryUltralightSystem.h"
 		"../Interface/ICUltralightView.h"
+		"../Interface/ICUltralightInput.h"
     SOURCE_GROUP "Root"
 		"Plugin.cpp"
 		"StdAfx.cpp"
@@ -31,6 +32,8 @@ add_sources("NoUberFile"
 		"UltralightView.h"
 		"UltralightPlatformSettings.cpp"
 		"UltralightPlatformSettings.h"
+		"UltralightInput.cpp"
+		"UltralightInput.h"
 )
 
 end_sources()

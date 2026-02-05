@@ -31,8 +31,6 @@ public:
 	// ISystemEventListener
 	virtual void        OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam) override;
 	// ~ISystemEventListener
-
-	virtual void		MainUpdate(float frameTime) override;
 };
 }
 

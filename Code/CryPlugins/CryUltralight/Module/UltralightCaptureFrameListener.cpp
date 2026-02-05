@@ -18,6 +18,7 @@ bool CUltralightCaptureFrameListener::OnNeedFrameData(unsigned char*& pConverted
 void CUltralightCaptureFrameListener::OnFrameCaptured(void)
 {
 	mEnv->pUltralightRenderer->Update();
+	mEnv->pUltralightRenderer->RenderOneFrame();
 }
 
 int  CUltralightCaptureFrameListener::OnGetFrameWidth(void)

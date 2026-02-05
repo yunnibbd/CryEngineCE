@@ -54,20 +54,11 @@ void CPlugin_CryUltralight::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, U
 	{
 	case ESYSTEM_EVENT_GAME_POST_INIT:
 	{
-		mEnv->pUltralightSystem->EnableInput(true);
-		EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, true);
 		break;
 	}
 	default:
 		break;
 	}
 }
-
-void CPlugin_CryUltralight::MainUpdate(float frameTime)
-{
-	mEnv->pUltralightSystem->Update(frameTime);
-	mEnv->pUltralightSystem->RenderOneFrame();
-}
-
 
 CRYREGISTER_SINGLETON_CLASS(CPlugin_CryUltralight)
