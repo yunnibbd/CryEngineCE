@@ -6,9 +6,8 @@
 
 namespace CryUltralight
 {
-class CPlugin_CryUltralight
-	: public Cry::IEnginePlugin,
-	  public ISystemEventListener,
+class  CPlugin_CryUltralight final
+	: public ISystemEventListener,
 	  public ICryUltralightPlugin
 
 {
