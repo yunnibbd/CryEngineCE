@@ -1,5 +1,5 @@
 #include "StdAfx.h"
-#include "Plugin.h"
+#include "CryUltralightPlugin.h"
 
 #include <CrySchematyc/Env/IEnvRegistry.h>
 #include <CrySchematyc/Env/EnvPackage.h>
@@ -59,6 +59,11 @@ void CPlugin_CryUltralight::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, U
 	default:
 		break;
 	}
+}
+
+ICryUltralightSystem* CPlugin_CryUltralight::GetCryUltralightSystem()
+{
+	return mEnv->pUltralightSystem;
 }
 
 CRYREGISTER_SINGLETON_CLASS(CPlugin_CryUltralight)

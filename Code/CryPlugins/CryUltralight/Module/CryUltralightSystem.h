@@ -4,7 +4,7 @@
 #include <Ultralight/Bitmap.h>
 #include <AppCore/Platform.h>
 #include <CryInput/IInput.h>
-#include "Plugin.h"
+#include "CryUltralightPlugin.h"
 #include "ICryUltralightSystem.h"
 #include "UltralightView.h"
 

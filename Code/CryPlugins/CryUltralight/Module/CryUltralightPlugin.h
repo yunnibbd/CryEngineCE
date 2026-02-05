@@ -2,12 +2,15 @@
 
 #include <CrySystem/ICryPlugin.h>
 #include <CryEntitySystem/IEntityClass.h>
+#include "ICryUltralightPlugin.h"
 
 namespace CryUltralight
 {
 class CPlugin_CryUltralight
-	: public Cry::IEnginePlugin
-	, public ISystemEventListener
+	: public Cry::IEnginePlugin,
+	  public ISystemEventListener,
+	  public ICryUltralightPlugin
+
 {
 public:
 	CRYINTERFACE_BEGIN()
@@ -31,6 +34,8 @@ public:
 	// ISystemEventListener
 	virtual void        OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam) override;
 	// ~ISystemEventListener
+
+	virtual ICryUltralightSystem* GetCryUltralightSystem() override;
 };
 }
 
