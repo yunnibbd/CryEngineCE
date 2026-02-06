@@ -12,6 +12,8 @@
 #include <CryInput/IHardwareMouse.h>
 
 #include "CryUltralightSystem.h"
+#include "UltralightRenderer.h"
+#include "UltralightCaptureFrameListener.h"
 
 
 CPlugin_CryUltralight::~CPlugin_CryUltralight()
@@ -38,6 +40,7 @@ bool CPlugin_CryUltralight::Initialize(SSystemGlobalEnvironment& env, const SSys
 
 	if (!gEnv->IsDedicated())
 	{
+		mEnv->pUltralightSystem = new CCryUltralightSystem();
 	}
 
 	return true;
@@ -52,13 +55,20 @@ void CPlugin_CryUltralight::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, U
 
 	switch (event)
 	{
-	case ESYSTEM_EVENT_GAME_POST_INIT:
+	case ESYSTEM_EVENT_GAME_POST_INIT_DONE:
 	{
+		EnableUpdate(EUpdateStep::MainUpdate, true);
 		break;
 	}
 	default:
 		break;
 	}
+}
+
+void CPlugin_CryUltralight::MainUpdate(float frameTime)
+{
+	mEnv->pUltralightRenderer->Update();
+	mEnv->pUltralightRenderer->RenderOneFrame();
 }
 
 ICryUltralightSystem* CPlugin_CryUltralight::GetCryUltralightSystem()

@@ -20,14 +20,14 @@ void CCryUltralightSystem::Initial(int width, int height)
 	mEnv->pUltralightRenderer = new CUltralightRenderer();
 	mEnv->pUltralightRenderer->Initial(mEnv->pUltralightPlatformSettings);
 
-	mEnv->pUltralightCaptureFrameListener = new CUltralightCaptureFrameListener();
-	mEnv->pUltralightCaptureFrameListener->Initial();
-
 	mEnv->pUltralightView = new CUltralightView();
 	mEnv->pUltralightView->Initial(mEnv->pUltralightRenderer->GetRenderer(), mEnv->pUltralightPlatformSettings);
 
 	mEnv->pUltralightInput = new CUltralightInput();
 	mEnv->pUltralightInput->Initial(mEnv->pUltralightView);
+
+	//mEnv->pUltralightCaptureFrameListener = new CUltralightCaptureFrameListener();
+	//mEnv->pUltralightCaptureFrameListener->Initial();
 }
 
 }

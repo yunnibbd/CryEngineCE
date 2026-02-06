@@ -15,6 +15,9 @@ public:
 	virtual int  OnGetFrameWidth(void) override;
 	virtual int  OnGetFrameHeight(void) override;
 	virtual int  OnCaptureFrameBegin(int* pTexHandle) override;
+
+private:
+	bool m_initDown = false;
 };
 
 }

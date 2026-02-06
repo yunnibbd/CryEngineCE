@@ -30,7 +30,7 @@ void CUltralightRenderer::RenderOneFrame()
 	/// Render all active Views (this updates the Surface for each View).
 	///
 	m_renderer->Render();
-	
+
 	///
 	/// Get the Surface as a BitmapSurface (the default implementation).
 	///

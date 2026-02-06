@@ -17,6 +17,8 @@ bool CUltralightCaptureFrameListener::OnNeedFrameData(unsigned char*& pConverted
 
 void CUltralightCaptureFrameListener::OnFrameCaptured(void)
 {
+	if (!m_initDown)
+		return;
 	mEnv->pUltralightRenderer->Update();
 	mEnv->pUltralightRenderer->RenderOneFrame();
 }
