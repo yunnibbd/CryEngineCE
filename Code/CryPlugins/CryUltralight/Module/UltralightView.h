@@ -6,6 +6,7 @@ namespace CryUltralight
 {
 
 class CUltralightRenderer;
+class CUltralightJavaScript;
 class CUltralightPlatformSettings;
 
 class CUltralightView
@@ -13,6 +14,7 @@ class CUltralightView
 {
 public:
 	friend CUltralightRenderer;
+	friend CUltralightJavaScript;
 	virtual void Initial(ultralight::Renderer* renderer, CUltralightPlatformSettings* pSettings) override;
 	virtual void LoadUrl(const char* url) override;
 	virtual void LoadHTML(const char* html) override;

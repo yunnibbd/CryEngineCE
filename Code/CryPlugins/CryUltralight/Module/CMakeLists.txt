@@ -35,6 +35,8 @@ add_sources("NoUberFile"
 		"UltralightPlatformSettings.h"
 		"UltralightInput.cpp"
 		"UltralightInput.h"
+		"UltralightJavaScript.cpp"
+		"UltralightJavaScript.h"
 )
 
 end_sources()
