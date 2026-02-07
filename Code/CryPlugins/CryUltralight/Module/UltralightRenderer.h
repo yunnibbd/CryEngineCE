@@ -22,6 +22,7 @@ private:
 	ultralight::RefPtr<ultralight::Renderer> m_renderer;
 	ITexture* m_tex;
 	CUltralightPlatformSettings* m_pSettings;
+	std::vector<uint8_t> m_cpuBuffer;
 };
 
 }

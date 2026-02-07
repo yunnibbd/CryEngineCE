@@ -17,11 +17,10 @@ void CUltralightJavaScript::OnDOMReady(ultralight::View* caller, uint64_t frame_
 	if (!is_main_frame)
 		return;
 	// Acquire the JS execution context for the current page.
-	auto scoped_context = caller->LockJSContext();
+	//auto scoped_context = caller->LockJSContext();
 
 	// Typecast to the underlying JSContextRef.
-	JSContextRef ctx = (*scoped_context);
-
+	//JSContextRef ctx = (*scoped_context);
 }
 
 }

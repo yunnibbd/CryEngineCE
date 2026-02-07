@@ -58,8 +58,8 @@ void CUltralightRenderer::RenderOneFrame()
 	IRenderAuxImage::Draw2dImage(
 		0,
 		0,
-		static_cast<float>(m_pSettings->width()),
-		static_cast<float>(m_pSettings->height()),
+		m_tex->GetWidth(),
+		m_tex->GetHeight(),
 		m_tex->GetTextureID(),
 		0.0f,
 		1.0f,
@@ -87,7 +87,33 @@ void CUltralightRenderer::CopyBitmapToTexture(ultralight::RefPtr<ultralight::Bit
 	///
 	uint32_t width = bitmap->width();
 	uint32_t height = bitmap->height();
-	//uint32_t stride = bitmap->row_bytes();
+	uint32_t stride = bitmap->row_bytes();
+	const uint32 tightStride = width * 4;
+
+	const bool tightlyPacked = (stride == tightStride);
+	const uint8* uploadPtr = nullptr;
+
+	if (tightlyPacked)
+	{
+		uploadPtr = static_cast<const uint8*>(pixels);
+	}
+	else
+	{
+		if (m_cpuBuffer.size() != tightStride * height)
+			m_cpuBuffer.resize(tightStride * height);
+
+		const uint8* src = static_cast<const uint8*>(pixels);
+		uint8* dst = m_cpuBuffer.data();
+
+		for (uint32 y = 0; y < height; ++y)
+		{
+			memcpy(dst, src, tightStride);
+			src += stride;
+			dst += tightStride;
+		}
+
+		uploadPtr = m_cpuBuffer.data();
+	}
 
 	///
 	/// Psuedo-code to upload our pixels to a GPU texture.
@@ -97,7 +123,7 @@ void CUltralightRenderer::CopyBitmapToTexture(ultralight::RefPtr<ultralight::Bit
 		width,
 		height,
 		1,
-		(unsigned char*)pixels,
+		(unsigned char*)uploadPtr,
 		eTF_B8G8R8A8,
 		FT_NOMIPS | FT_DONT_STREAM
 	);
