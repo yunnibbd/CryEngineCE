@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Ultralight/Ultralight.h>
+#include <functional>
 
 namespace CryUltralight
 {
@@ -12,7 +13,9 @@ class CUltralightJavaScript
 {
 public:
 	void Initial(CUltralightView* view);
-
+	void SetDOMReadyCallBack(std::function<void()> cb);
+	//void CallJSFunction(const char* name);
+	
 	virtual void OnDOMReady(
 		ultralight::View* caller,
 		uint64_t frame_id, 
@@ -21,6 +24,7 @@ public:
 
 private:
 	CUltralightView* m_pUltralightView = nullptr;
+	std::function<void()> m_onDOMReadyCB;
 };
 
 }

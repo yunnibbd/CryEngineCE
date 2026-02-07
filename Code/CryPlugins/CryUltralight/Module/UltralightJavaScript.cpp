@@ -12,15 +12,17 @@ void CUltralightJavaScript::Initial(CUltralightView* view)
 	view->m_view->set_load_listener(this);
 }
 
+void CUltralightJavaScript::SetDOMReadyCallBack(std::function<void()> cb)
+{
+	m_onDOMReadyCB = cb;
+}
+
 void CUltralightJavaScript::OnDOMReady(ultralight::View* caller, uint64_t frame_id, bool is_main_frame, const ultralight::String& url)
 {
-	if (!is_main_frame)
+	if (!is_main_frame || !m_onDOMReadyCB)
 		return;
-	// Acquire the JS execution context for the current page.
-	//auto scoped_context = caller->LockJSContext();
 
-	// Typecast to the underlying JSContextRef.
-	//JSContextRef ctx = (*scoped_context);
+	m_onDOMReadyCB();
 }
 
 }

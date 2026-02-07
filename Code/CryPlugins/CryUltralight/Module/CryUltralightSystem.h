@@ -7,6 +7,7 @@
 #include "CryUltralightPlugin.h"
 #include "ICryUltralightSystem.h"
 #include "UltralightView.h"
+#include "UltralightInput.h"
 
 namespace CryUltralight
 {
@@ -19,6 +20,7 @@ public:
 
 	virtual void Initial(int width, int height) override;
 	virtual ICUltralightView* GetView() override { return mEnv->pUltralightView; };
+	virtual ICUltralightInput* GetInput() override { return mEnv->pUltralightInput; }
 
 private:
 	int m_height = 0;
