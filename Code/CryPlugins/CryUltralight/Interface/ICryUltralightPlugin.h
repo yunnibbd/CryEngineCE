@@ -16,6 +16,8 @@ public:
 	virtual ~ICryUltralightPlugin() {}
 
 	virtual ICryUltralightSystem* GetCryUltralightSystem() = 0;
+	virtual void StartRender() = 0;
+	virtual void StopRender() = 0;
 };
 
 }

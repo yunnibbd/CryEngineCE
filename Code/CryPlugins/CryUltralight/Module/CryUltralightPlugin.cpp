@@ -57,7 +57,7 @@ void CPlugin_CryUltralight::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, U
 	{
 	case ESYSTEM_EVENT_GAME_POST_INIT_DONE:
 	{
-		EnableUpdate(EUpdateStep::MainUpdate, true);
+		StartRender();
 		break;
 	}
 	default:
@@ -67,6 +67,8 @@ void CPlugin_CryUltralight::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, U
 
 void CPlugin_CryUltralight::MainUpdate(float frameTime)
 {
+	if (!mEnv->pUltralightRenderer)
+		return;
 	mEnv->pUltralightRenderer->Update();
 	mEnv->pUltralightRenderer->RenderOneFrame();
 }
@@ -74,6 +76,16 @@ void CPlugin_CryUltralight::MainUpdate(float frameTime)
 ICryUltralightSystem* CPlugin_CryUltralight::GetCryUltralightSystem()
 {
 	return mEnv->pUltralightSystem;
+}
+
+void CPlugin_CryUltralight::StartRender()
+{
+	EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, true);
+}
+
+void CPlugin_CryUltralight::StopRender()
+{
+	EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, false);
 }
 
 CRYREGISTER_SINGLETON_CLASS(CPlugin_CryUltralight)

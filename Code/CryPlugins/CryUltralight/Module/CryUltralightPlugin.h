@@ -36,6 +36,8 @@ public:
 	virtual void MainUpdate(float frameTime) override;
 
 	virtual ICryUltralightSystem* GetCryUltralightSystem() override;
+	virtual void StartRender() override;
+	virtual void StopRender() override;
 };
 }
 
