@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ICUltralightJavaScript.h"
 #include <Ultralight/Ultralight.h>
 #include <functional>
 
@@ -9,12 +10,13 @@ namespace CryUltralight
 class CUltralightView;
 
 class CUltralightJavaScript 
-	: public ultralight::LoadListener
+	: public ultralight::LoadListener,
+	  public ICUltralightJavaScript
 {
 public:
-	void Initial(CUltralightView* view);
-	void SetDOMReadyCallBack(std::function<void()> cb);
-	//void CallJSFunction(const char* name);
+	virtual void Initial(CUltralightView* view) override;
+	virtual void SetReadyCallBack(std::function<void()> cb) override;
+	virtual string EvaluateScript(const char* script) override;
 	
 	virtual void OnDOMReady(
 		ultralight::View* caller,

@@ -12,9 +12,16 @@ void CUltralightJavaScript::Initial(CUltralightView* view)
 	view->m_view->set_load_listener(this);
 }
 
-void CUltralightJavaScript::SetDOMReadyCallBack(std::function<void()> cb)
+void CUltralightJavaScript::SetReadyCallBack(std::function<void()> cb)
 {
 	m_onDOMReadyCB = cb;
+}
+
+string CUltralightJavaScript::EvaluateScript(const char* script)
+{
+	CRY_ASSERT(m_pUltralightView);
+	ultralight::String scriptRet = m_pUltralightView->m_view->EvaluateScript(script);
+	return scriptRet.utf8().data();
 }
 
 void CUltralightJavaScript::OnDOMReady(ultralight::View* caller, uint64_t frame_id, bool is_main_frame, const ultralight::String& url)
