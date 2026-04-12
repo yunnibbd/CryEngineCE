@@ -34,3 +34,5 @@ add_subdirectory(CryHTTP/Module)
 add_subdirectory(CEVPlayer/Module)
 
 add_subdirectory(CryUltralight/Module)
+
+add_subdirectory(CryUI/Module)

@@ -40,6 +40,7 @@
 #include "OmniCamera.h"
 #include "TiledLightVolumes.h"
 #include "DebugRenderTargets.h"
+#include "MyCustomTintStage.h"
 
 #include "Common/TypedConstantBuffer.h"
 #include "Common/Textures/TextureHelpers.h"
@@ -90,7 +91,8 @@ void CStandardGraphicsPipeline::Init()
 	RegisterStage<CSceneDepthStage>();
 	RegisterStage<COmniCameraStage>();
 	RegisterStage<CVolumetricFogStage>();
-
+	RegisterStage<CMyCustomTintStage>();
+	
 	// Register and initialize all common stages
 	CGraphicsPipeline::Init();
 
@@ -452,6 +454,8 @@ void CStandardGraphicsPipeline::Execute()
 		{
 			// CRendererResources::s_ptexHDRTarget -> CRendererResources::s_ptexDisplayTarget (Tonemapping)
 			ExecuteHDRPostProcessing();
+
+			GetStage<CMyCustomTintStage>()->Execute(ColorF(1.0f, 0.2f, 0.2f, 1.0f));
 
 			// CRendererResources::s_ptexDisplayTarget
 			GetStage<CSceneForwardStage>()->ExecuteAfterPostProcessHDR();

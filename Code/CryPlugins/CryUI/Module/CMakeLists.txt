@@ -1,0 +1,69 @@
+if (WINDOWS AND OPTION_ENGINE AND NOT OPTION_DEDICATED_SERVER)
+	option(PLUGIN_CryUI "Enable CryUI plug-in for gui" ON)
+else()
+	option(PLUGIN_CryUI "Enable CryUI plug-in for gui" OFF)
+endif()
+	
+if (NOT PLUGIN_CryUI)
+	return()
+endif()
+
+start_sources()
+
+sources_platform(ALL)
+add_sources("NoUberFile"
+	SOURCE_GROUP "Interface"
+		"../Interface/ICryUIPlugin.h"
+		"../Interface/ICryUISystem.h"
+    SOURCE_GROUP "Root"
+		"CryUIPlugin.cpp"
+		"CryUIPlugin.h"
+		"StdAfx.cpp"
+		"StdAfx.h"
+		"CryUISystem.cpp"
+		"CryUISystem.h"
+	SOURCE_GROUP "Core"
+		"Core/UIDrawElement.h"
+		"Core/UIDrawList.h"
+		"Core/UIEvents.h"
+		"Core/UIGeometry.h"
+		"Core/UIReply.h"
+		"Core/UITypes.h"
+	SOURCE_GROUP "Framework"
+		"Framework/SCompoundWidget.h"
+		"Framework/SLeafWidget.h"
+		"Framework/SPanel.h"
+		"Framework/SWidget.h"
+		"Framework/UIApplication.h"
+		"Framework/UIWindow.h"
+		"Framework/UIWindow.cpp"
+	SOURCE_GROUP "Input"
+		"Input/UIInputRouter.h"
+	SOURCE_GROUP "Rendering"
+		"Rendering/IUIRenderer.h"
+		"Rendering/CrySimpleUIRenderer.h"
+		"Rendering/CrySimpleUIRenderer.cpp"
+	SOURCE_GROUP "Widgets"
+		"Widgets/SImage.h"
+		"Widgets/SBorder.h"
+		"Widgets/SButton.h"
+		"Widgets/SCanvas.h"
+		"Widgets/SScrollBox.h"
+		"Widgets/STextBlock.h"
+		"Widgets/SVerticalBox.h"
+		"Widgets/SHorizontalBox.h"
+)
+
+end_sources()
+
+CryEngineModule(CryUI FORCE_SHARED PCH "StdAfx.cpp" SOLUTION_FOLDER "CryPlugins")
+
+target_include_directories(${THIS_PROJECT} 
+	PRIVATE 
+		"${CRYENGINE_DIR}/Code/CryEngine/CryCommon"
+		"${CRYENGINE_DIR}/Code/CryEngine/CryAction"
+		"${CRYENGINE_DIR}/Code/CryEngine/CrySystem"
+		"${CRYENGINE_DIR}/Code/CryEngine/CrySchematyc/Core/Interface"
+	PUBLIC
+		../Interface
+)

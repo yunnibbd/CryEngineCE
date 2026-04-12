@@ -1,0 +1,173 @@
+#include "StdAfx.h"
+#include "UIWindow.h"
+
+#include "Widgets/SScrollBox.h"
+
+namespace CryUI
+{
+
+FReply UIWindow::RouteMouseMoveRecursive(const std::shared_ptr<SWidget>& widget, const FPointerEvent& event)
+{
+	if (!widget || !widget->IsVisible())
+		return FReply::Unhandled();
+
+	switch (widget->getType())
+	{
+	case SWidgetType::eType_SCompoundWidget:
+	{
+		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
+		if (compound->GetChild())
+		{
+			const FReply reply = RouteMouseMoveRecursive(compound->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+		break;
+	}
+	case SWidgetType::eType_SPanel:
+	{
+		auto panel = std::static_pointer_cast<SPanel>(widget);
+		if (panel)
+		{
+			const auto& children = panel->GetChildren();
+			for (auto it = children.rbegin(); it != children.rend(); ++it)
+			{
+				const FReply reply = RouteMouseMoveRecursive(*it, event);
+				if (reply.IsHandled())
+					return reply;
+			}
+		}
+		break;
+	}
+	}
+
+	return widget->OnMouseMove(event);
+}
+
+FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& widget, const FPointerEvent& event)
+{
+	if (!widget || !widget->IsVisible())
+		return FReply::Unhandled();
+	switch (widget->getType())
+	{
+	case SWidgetType::eType_SCompoundWidget:
+	{
+		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
+		if (compound->GetChild())
+		{
+			const FReply reply = RouteMouseButtonDownRecursive(compound->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+		break;
+	}
+	case SWidgetType::eType_SPanel:
+	{
+		auto panel = std::static_pointer_cast<SPanel>(widget);
+		if (panel)
+		{
+			const auto& children = panel->GetChildren();
+			for (auto it = children.rbegin(); it != children.rend(); ++it)
+			{
+				const FReply reply = RouteMouseButtonDownRecursive(*it, event);
+				if (reply.IsHandled())
+					return reply;
+			}
+		}
+		break;
+	}
+	}
+
+	return widget->OnMouseButtonDown(event);
+}
+
+FReply UIWindow::RouteMouseButtonUpRecursive(const std::shared_ptr<SWidget>& widget, const FPointerEvent& event)
+{
+	if (!widget || !widget->IsVisible())
+		return FReply::Unhandled();
+	switch (widget->getType())
+	{
+	case SWidgetType::eType_SCompoundWidget:
+	{
+		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
+		if (compound->GetChild())
+		{
+			const FReply reply = RouteMouseButtonUpRecursive(compound->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+		break;
+	}
+	case SWidgetType::eType_SPanel:
+	{
+		auto panel = std::static_pointer_cast<SPanel>(widget);
+		if (panel)
+		{
+			const auto& children = panel->GetChildren();
+			for (auto it = children.rbegin(); it != children.rend(); ++it)
+			{
+				const FReply reply = RouteMouseButtonUpRecursive(*it, event);
+				if (reply.IsHandled())
+					return reply;
+			}
+		}
+		break;
+	}
+	}
+
+	return widget->OnMouseButtonUp(event);
+}
+
+FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
+{
+	if (!widget || !widget->IsVisible())
+		return FReply::Unhandled();
+
+	switch (widget->getType())
+	{
+	case eType_SPanel:
+	{
+		SPanel* panel = static_cast<SPanel*>(widget.get());
+		const auto& children = panel->GetChildren();
+		for (auto it = children.rbegin(); it != children.rend(); ++it)
+		{
+			const FReply reply = RouteMouseWheelRecursive(*it, event);
+			if (reply.IsHandled())
+				return reply;
+		}
+		break;
+	}
+	case eType_SCompoundWidget:
+	{
+		SCompoundWidget* compound = static_cast<SCompoundWidget*>(widget.get());
+		if (compound->GetChild())
+		{
+			const FReply reply = RouteMouseWheelRecursive(compound->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+		break;
+	}
+	case eType_SScrollBox:
+	{
+		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
+
+		if (!scrollBox->HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		if (scrollBox->GetChild())
+		{
+			const FReply reply = RouteMouseWheelRecursive(scrollBox->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+		break;
+	}
+	default:
+		break;
+	}
+
+	return widget->OnMouseWheel(event);
+}
+
+}

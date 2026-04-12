@@ -1,0 +1,49 @@
+#pragma once
+
+#include "Framework/SLeafWidget.h"
+
+namespace CryUI
+{
+
+class STextBlock : public SLeafWidget
+{
+public:
+	void SetText(const std::string& text)
+	{
+		m_text = text;
+	}
+
+	void SetColor(const FColor& color)
+	{
+		m_color = color;
+	}
+
+	void SetFontSize(float fontSize)
+	{
+		m_fontSize = fontSize;
+	}
+
+	virtual FVector2f ComputeDesiredSize() const override
+	{
+		const float width = static_cast<float>(m_text.length()) * (m_fontSize * 0.5f);
+		const float height = m_fontSize + 8.0f;
+		return FVector2f(width, height);
+	}
+
+	virtual void Paint(FDrawList& drawList, int layer) override
+	{
+		drawList.Add(FDrawElement::MakeText(
+			m_geometry.ToRect(),
+			m_text,
+			m_color,
+			m_fontSize,
+			layer));
+	}
+
+private:
+	std::string m_text = "Text";
+	FColor m_color = FColor(1, 1, 1, 1);
+	float m_fontSize = 18.0f;
+};
+
+}
