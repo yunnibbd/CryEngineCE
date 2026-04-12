@@ -197,6 +197,14 @@ void CCryUISystem::BuildTestUI()
 
 	auto scrollBox = MakeShared<SScrollBox>();
 	scrollBox->SetWheelScrollAmount(36.0f);
+	//scrollBox->SetPageScrollFraction(0.9f);
+	scrollBox->SetScrollbarWidth(10.0f);
+	scrollBox->SetScrollbarPadding(3.0f);
+	scrollBox->SetMinThumbHeight(24.0f);
+	scrollBox->SetTrackColor(FColor(0.08f, 0.08f, 0.10f, 0.85f));
+	scrollBox->SetThumbColor(FColor(0.45f, 0.45f, 0.52f, 0.95f));
+	scrollBox->SetThumbHoverColor(FColor(0.65f, 0.65f, 0.75f, 1.0f));
+	scrollBox->SetReserveScrollbarSpace(true);
 	scrollBox->SetChild(list);
 
 	auto outer = MakeShared<SBorder>();

@@ -39,6 +39,30 @@ FReply UIWindow::RouteMouseMoveRecursive(const std::shared_ptr<SWidget>& widget,
 		}
 		break;
 	}
+	case SWidgetType::eType_SScrollBox:
+	{
+		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
+
+		const bool allowEvent =
+			scrollBox->IsDraggingScrollbar() ||
+			scrollBox->HitTest(event.screenPosition);
+
+		if (!allowEvent)
+			return FReply::Unhandled();
+
+		const FReply selfReply = scrollBox->OnMouseMove(event);
+		if (selfReply.IsHandled())
+			return selfReply;
+
+		if (scrollBox->GetChild())
+		{
+			const FReply reply = RouteMouseMoveRecursive(scrollBox->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		return selfReply;
+	}
 	}
 
 	return widget->OnMouseMove(event);
@@ -76,6 +100,26 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& w
 		}
 		break;
 	}
+	case SWidgetType::eType_SScrollBox:
+	{
+		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
+
+		if (!scrollBox->HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		const FReply selfReply = scrollBox->OnMouseButtonDown(event);
+		if (selfReply.IsHandled())
+			return selfReply;
+
+		if (scrollBox->GetChild())
+		{
+			const FReply reply = RouteMouseButtonDownRecursive(scrollBox->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		return selfReply;
+	}
 	}
 
 	return widget->OnMouseButtonDown(event);
@@ -112,6 +156,30 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const std::shared_ptr<SWidget>& wid
 			}
 		}
 		break;
+	}
+	case SWidgetType::eType_SScrollBox:
+	{
+		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
+
+		const bool allowEvent =
+			scrollBox->IsDraggingScrollbar() ||
+			scrollBox->HitTest(event.screenPosition);
+
+		if (!allowEvent)
+			return FReply::Unhandled();
+
+		const FReply selfReply = scrollBox->OnMouseButtonUp(event);
+		if (selfReply.IsHandled())
+			return selfReply;
+
+		if (scrollBox->GetChild())
+		{
+			const FReply reply = RouteMouseButtonUpRecursive(scrollBox->GetChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		return selfReply;
 	}
 	}
 
