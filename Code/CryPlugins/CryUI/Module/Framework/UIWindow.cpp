@@ -3,6 +3,7 @@
 
 #include "Widgets/SScrollBox.h"
 #include "Widgets/SSlider.h"
+#include "Widgets/SSplitter.h"
 
 namespace CryUI
 {
@@ -171,6 +172,38 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 		return selfReply;
 	}
 
+	case SWidgetType::eType_SSplitter:
+	{
+		SSplitter* splitter = static_cast<SSplitter*>(widget.get());
+
+		const bool allowEvent =
+			splitter->IsDraggingSplitter() ||
+			splitter->HitTest(event.screenPosition);
+
+		if (!allowEvent)
+			return FReply::Unhandled();
+
+		const FReply selfReply = splitter->OnMouseMove(event);
+		if (selfReply.IsHandled())
+			return selfReply;
+
+		if (splitter->GetSecondChild())
+		{
+			const FReply reply = RouteMouseMoveRecursive(splitter->GetSecondChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		if (splitter->GetFirstChild())
+		{
+			const FReply reply = RouteMouseMoveRecursive(splitter->GetFirstChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		return selfReply;
+	}
+
 	default:
 		break;
 	}
@@ -255,6 +288,40 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 				SetFocusedWidget(widget);
 			}
 			return selfReply;
+		}
+
+		return selfReply;
+	}
+
+	case SWidgetType::eType_SSplitter:
+	{
+		SSplitter* splitter = static_cast<SSplitter*>(widget.get());
+
+		if (!splitter->HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		const FReply selfReply = splitter->OnMouseButtonDown(event);
+		if (selfReply.IsHandled())
+		{
+			if (widget->SupportsKeyboardFocus())
+			{
+				SetFocusedWidget(widget);
+			}
+			return selfReply;
+		}
+
+		if (splitter->GetSecondChild())
+		{
+			const FReply reply = RouteMouseButtonDownRecursive(splitter->GetSecondChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		if (splitter->GetFirstChild())
+		{
+			const FReply reply = RouteMouseButtonDownRecursive(splitter->GetFirstChild(), event);
+			if (reply.IsHandled())
+				return reply;
 		}
 
 		return selfReply;
@@ -354,6 +421,38 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 		return selfReply;
 	}
 
+	case SWidgetType::eType_SSplitter:
+	{
+		SSplitter* splitter = static_cast<SSplitter*>(widget.get());
+
+		const bool allowEvent =
+			splitter->IsDraggingSplitter() ||
+			splitter->HitTest(event.screenPosition);
+
+		if (!allowEvent)
+			return FReply::Unhandled();
+
+		const FReply selfReply = splitter->OnMouseButtonUp(event);
+		if (selfReply.IsHandled())
+			return selfReply;
+
+		if (splitter->GetSecondChild())
+		{
+			const FReply reply = RouteMouseButtonUpRecursive(splitter->GetSecondChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		if (splitter->GetFirstChild())
+		{
+			const FReply reply = RouteMouseButtonUpRecursive(splitter->GetFirstChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		return selfReply;
+	}
+
 	default:
 		break;
 	}
@@ -400,12 +499,39 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		if (!scrollBox->HitTest(event.screenPosition))
 			return FReply::Unhandled();
 
+		// 先让子节点有机会处理
 		if (scrollBox->GetChild())
 		{
 			const FReply reply = RouteMouseWheelRecursive(scrollBox->GetChild(), event);
 			if (reply.IsHandled())
 				return reply;
 		}
+
+		// 子节点没处理，再由 ScrollBox 自己处理滚轮
+		return scrollBox->OnMouseWheel(event);
+	}
+
+	case SWidgetType::eType_SSplitter:
+	{
+		SSplitter* splitter = static_cast<SSplitter*>(widget.get());
+
+		if (!splitter->HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		if (splitter->GetSecondChild())
+		{
+			const FReply reply = RouteMouseWheelRecursive(splitter->GetSecondChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
+		if (splitter->GetFirstChild())
+		{
+			const FReply reply = RouteMouseWheelRecursive(splitter->GetFirstChild(), event);
+			if (reply.IsHandled())
+				return reply;
+		}
+
 		break;
 	}
 

@@ -3,6 +3,7 @@
 #include "Core/UIStyle.h"
 #include "Core/UITypes.h"
 #include "Widgets/SBorder.h"
+#include "Widgets/SSplitter.h"
 #include "Widgets/SScrollBox.h"
 #include "Widgets/SVerticalBox.h"
 #include "Widgets/SEditableText.h"
@@ -109,10 +110,73 @@ void CCryUISystem::BuildTestUI()
 	auto root = MakeShared<SCanvas>();
 
 	// -------------------------
-	// Tab 1: General
+	// 左侧：资源列表
+	// -------------------------
+	auto leftPanel = MakeShared<SVerticalBox>();
+
+	{
+		auto title = MakeShared<STextBlock>();
+		title->SetText("Assets");
+		title->ApplyStyle(theme.defaultText);
+		title->SetFontSize(22.0f);
+
+		leftPanel->AddSlot(
+			title,
+			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
+			EVerticalBoxSizeRule::Auto);
+
+		auto listPanel = MakeShared<SVerticalBox>();
+
+		for (int i = 0; i < 20; ++i)
+		{
+			auto itemBorder = MakeShared<SBorder>();
+			itemBorder->ApplyStyle(theme.panelBorder);
+			itemBorder->SetPadding(FMargin(8.0f));
+			itemBorder->SetBackgroundColor(FColor(0.14f, 0.14f, 0.18f, 0.95f));
+			itemBorder->SetBorderColor(FColor(0.28f, 0.28f, 0.34f, 1.0f));
+			itemBorder->SetBorderThickness(1.0f);
+
+			auto itemText = MakeShared<STextBlock>();
+
+			char buffer[64];
+			cry_sprintf(buffer, "Asset_%02d.cgf", i + 1);
+
+			itemText->SetText(buffer);
+			itemText->ApplyStyle(theme.defaultText);
+			itemText->SetFontSize(18.0f);
+
+			itemBorder->SetChild(itemText);
+
+			listPanel->AddSlot(
+				itemBorder,
+				FMargin(0.0f, 0.0f, 0.0f, 8.0f),
+				EVerticalBoxSizeRule::Auto,
+				1.0f,
+				36.0f);
+		}
+
+		auto scrollBox = MakeShared<SScrollBox>();
+		scrollBox->ApplyStyle(theme.scrollBar);
+		scrollBox->SetWheelScrollAmount(36.0f);
+		scrollBox->SetPageScrollFraction(0.9f);
+		scrollBox->SetReserveScrollbarSpace(true);
+		scrollBox->SetChild(listPanel);
+
+		leftPanel->AddSlot(
+			scrollBox,
+			FMargin(0.0f),
+			EVerticalBoxSizeRule::Fill,
+			1.0f);
+	}
+
+	auto leftBorder = MakeShared<SBorder>();
+	leftBorder->ApplyStyle(theme.panelBorder);
+	leftBorder->SetChild(leftPanel);
+
+	// -------------------------
+	// 右侧：Tab 内容
 	// -------------------------
 	auto generalPanel = MakeShared<SVerticalBox>();
-
 	{
 		auto title = MakeShared<STextBlock>();
 		title->SetText("General Settings");
@@ -144,51 +208,9 @@ void CCryUISystem::BuildTestUI()
 			EVerticalBoxSizeRule::Auto,
 			1.0f,
 			24.0f);
-
-		auto buttonRow = MakeShared<SHorizontalBox>();
-
-		auto buttonApply = MakeShared<SButton>();
-		buttonApply->ApplyStyle(theme.button);
-		buttonApply->SetOnClicked([]()
-			{
-				CryLogAlways("[CryUI] General Apply Clicked");
-			});
-		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Apply");
-			text->ApplyStyle(theme.button.textStyle);
-			buttonApply->SetChild(text);
-		}
-
-		auto buttonReset = MakeShared<SButton>();
-		buttonReset->ApplyStyle(theme.button);
-		buttonReset->SetOnClicked([]()
-			{
-				CryLogAlways("[CryUI] General Reset Clicked");
-			});
-		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Reset");
-			text->ApplyStyle(theme.button.textStyle);
-			buttonReset->SetChild(text);
-		}
-
-		buttonRow->AddSlot(buttonApply, FMargin(0.0f, 0.0f, 8.0f, 0.0f), EHorizontalBoxSizeRule::Auto, 1.0f, 120.0f);
-		buttonRow->AddSlot(buttonReset, FMargin(0.0f), EHorizontalBoxSizeRule::Auto, 1.0f, 120.0f);
-
-		generalPanel->AddSlot(
-			buttonRow,
-			FMargin(0.0f, 12.0f, 0.0f, 0.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			40.0f);
 	}
 
-	// -------------------------
-	// Tab 2: Graphics
-	// -------------------------
 	auto graphicsPanel = MakeShared<SVerticalBox>();
-
 	{
 		auto title = MakeShared<STextBlock>();
 		title->SetText("Graphics Settings");
@@ -221,27 +243,6 @@ void CCryUISystem::BuildTestUI()
 			1.0f,
 			24.0f);
 
-		auto checkVsync = MakeShared<SCheckBox>();
-		checkVsync->ApplyStyle(theme.checkBox);
-		checkVsync->SetChecked(false);
-		checkVsync->SetOnCheckStateChanged([](bool checked)
-			{
-				CryLogAlways("[CryUI] VSync = %s", checked ? "true" : "false");
-			});
-		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Enable VSync");
-			text->ApplyStyle(theme.checkBox.textStyle);
-			checkVsync->SetChild(text);
-		}
-
-		graphicsPanel->AddSlot(
-			checkVsync,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			24.0f);
-
 		auto sliderLabel = MakeShared<STextBlock>();
 		sliderLabel->SetText("Master Volume");
 		sliderLabel->ApplyStyle(theme.defaultText);
@@ -269,66 +270,9 @@ void CCryUISystem::BuildTestUI()
 			EVerticalBoxSizeRule::Auto,
 			1.0f,
 			28.0f);
-
-		auto listTitle = MakeShared<STextBlock>();
-		listTitle->SetText("Recent Presets");
-		listTitle->ApplyStyle(theme.defaultText);
-		listTitle->SetFontSize(18.0f);
-
-		graphicsPanel->AddSlot(
-			listTitle,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto listPanel = MakeShared<SVerticalBox>();
-
-		for (int i = 0; i < 12; ++i)
-		{
-			auto rowBorder = MakeShared<SBorder>();
-			rowBorder->ApplyStyle(theme.panelBorder);
-			rowBorder->SetPadding(FMargin(8.0f));
-			rowBorder->SetBackgroundColor(FColor(0.14f, 0.14f, 0.18f, 0.95f));
-			rowBorder->SetBorderColor(FColor(0.28f, 0.28f, 0.34f, 1.0f));
-			rowBorder->SetBorderThickness(1.0f);
-
-			auto rowText = MakeShared<STextBlock>();
-
-			char buffer[64];
-			cry_sprintf(buffer, "Preset %d", i + 1);
-
-			rowText->SetText(buffer);
-			rowText->ApplyStyle(theme.defaultText);
-			rowText->SetFontSize(18.0f);
-
-			rowBorder->SetChild(rowText);
-
-			listPanel->AddSlot(
-				rowBorder,
-				FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-				EVerticalBoxSizeRule::Auto,
-				1.0f,
-				36.0f);
-		}
-
-		auto scrollBox = MakeShared<SScrollBox>();
-		scrollBox->ApplyStyle(theme.scrollBar);
-		scrollBox->SetWheelScrollAmount(36.0f);
-		scrollBox->SetPageScrollFraction(0.9f);
-		scrollBox->SetReserveScrollbarSpace(true);
-		scrollBox->SetChild(listPanel);
-
-		graphicsPanel->AddSlot(
-			scrollBox,
-			FMargin(0.0f),
-			EVerticalBoxSizeRule::Fill,
-			1.0f);
 	}
 
-	// -------------------------
-	// Tab 3: About
-	// -------------------------
 	auto aboutPanel = MakeShared<SVerticalBox>();
-
 	{
 		auto title = MakeShared<STextBlock>();
 		title->SetText("About CryUI");
@@ -340,54 +284,48 @@ void CCryUISystem::BuildTestUI()
 			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
 			EVerticalBoxSizeRule::Auto);
 
-		auto desc1 = MakeShared<STextBlock>();
-		desc1->SetText("CryUI is a custom runtime UI framework for CryEngine 5.7.1.");
-		desc1->ApplyStyle(theme.defaultText);
-		desc1->SetFontSize(18.0f);
+		auto desc = MakeShared<STextBlock>();
+		desc->SetText("CryUI is a custom runtime UI framework for CryEngine 5.7.1.");
+		desc->ApplyStyle(theme.defaultText);
+		desc->SetFontSize(18.0f);
 
 		aboutPanel->AddSlot(
-			desc1,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto desc2 = MakeShared<STextBlock>();
-		desc2->SetText("Current widgets: Button, CheckBox, Slider, ScrollBox, TabBar.");
-		desc2->ApplyStyle(theme.defaultText);
-		desc2->SetFontSize(18.0f);
-
-		aboutPanel->AddSlot(
-			desc2,
+			desc,
 			FMargin(0.0f),
 			EVerticalBoxSizeRule::Auto);
 	}
 
-	// -------------------------
-	// TabBar
-	// -------------------------
 	auto tabBar = MakeShared<STabBar>();
 	tabBar->ApplyStyle(theme.tabBar, theme.tabButton);
 	tabBar->AddTab("general", "General", generalPanel);
 	tabBar->AddTab("graphics", "Graphics", graphicsPanel);
 	tabBar->AddTab("about", "About", aboutPanel);
-	tabBar->SetOnTabChanged([](int index)
-		{
-			CryLogAlways("[CryUI] Active Tab Changed = %d", index);
-		});
 
-	// 外层边框
-	auto outerBorder = MakeShared<SBorder>();
-	outerBorder->ApplyStyle(theme.panelBorder);
-	outerBorder->SetChild(tabBar);
+	auto rightBorder = MakeShared<SBorder>();
+	rightBorder->ApplyStyle(theme.panelBorder);
+	rightBorder->SetChild(tabBar);
+
+	// -------------------------
+	// Splitter
+	// -------------------------
+	auto splitter = MakeShared<SSplitter>();
+	splitter->ApplyStyle(theme.splitter);
+	splitter->SetOrientation(ESplitterOrientation::Horizontal);
+	splitter->SetSplitRatio(0.30f);
+	splitter->SetMinFirstPaneSize(180.0f);
+	splitter->SetMinSecondPaneSize(260.0f);
+	splitter->SetFirstChild(leftBorder);
+	splitter->SetSecondChild(rightBorder);
 
 	root->AddChildAt(
-		outerBorder,
-		FVector2f(100.0f, 100.0f),
-		FVector2f(520.0f, 620.0f));
+		splitter,
+		FVector2f(60.0f, 60.0f),
+		FVector2f(1100.0f, 680.0f));
 
 	m_window->SetRoot(root);
 	m_window->Resize(m_viewSize);
 
-	CryLogAlways("[CryUI] TabBar Test UI Built");
+	CryLogAlways("[CryUI] Splitter Test UI Built");
 }
 
 FPointerEvent CCryUISystem::MakePointerEvent(bool leftDown, bool rightDown) const

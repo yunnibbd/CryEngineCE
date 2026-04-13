@@ -109,6 +109,16 @@ struct FTabBarStyle
 	FMargin contentPadding = FMargin(8.0f);
 };
 
+struct FSplitterStyle
+{
+	FColor handleColor = FColor(0.18f, 0.18f, 0.22f, 1.0f);
+	FColor handleHoverColor = FColor(0.28f, 0.28f, 0.34f, 1.0f);
+	FColor handlePressedColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
+
+	float handleThickness = 6.0f;
+	float handleHitExtend = 3.0f;
+};
+
 struct FUITheme
 {
 	FTextStyle defaultText;
@@ -119,6 +129,7 @@ struct FUITheme
 	FSliderStyle slider;
 	FTabButtonStyle tabButton;
 	FTabBarStyle tabBar;
+	FSplitterStyle splitter;
 
 	static FUITheme MakeDarkTheme()
 	{
@@ -188,6 +199,12 @@ struct FUITheme
 		theme.tabBar.tabSpacing = 4.0f;
 		theme.tabBar.headerHeight = 32.0f;
 		theme.tabBar.contentPadding = FMargin(8.0f);
+
+		theme.splitter.handleColor = FColor(0.18f, 0.18f, 0.22f, 1.0f);
+		theme.splitter.handleHoverColor = FColor(0.28f, 0.28f, 0.34f, 1.0f);
+		theme.splitter.handlePressedColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
+		theme.splitter.handleThickness = 6.0f;
+		theme.splitter.handleHitExtend = 3.0f;
 
 		return theme;
 	}
