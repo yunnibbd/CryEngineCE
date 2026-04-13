@@ -61,6 +61,7 @@ add_sources("NoUberFile"
 		"Widgets/SVerticalBox.h"
 		"Widgets/SEditableText.h"
 		"Widgets/SHorizontalBox.h"
+		"Widgets/SPropertyInspector.h"
 )
 
 end_sources()

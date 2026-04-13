@@ -9,6 +9,7 @@
 #include "Widgets/STreeView.h"
 #include "Widgets/SVerticalBox.h"
 #include "Widgets/SEditableText.h"
+#include "Widgets/SPropertyInspector.h"
 #include "Widgets/SCheckBox.h"
 #include "Widgets/SSlider.h"
 #include "Widgets/STabBar.h"
@@ -155,9 +156,54 @@ void CCryUISystem::BuildTestUI()
 	auto root = MakeShared<SCanvas>();
 
 	// =========================================================
-	// ×ó²à£º×ÊÔ´ÁÐ±í
+	// ×ó²à£º×ÊÔ´Ê÷
 	// =========================================================
 	auto leftPanel = MakeShared<SVerticalBox>();
+
+	auto treeView = MakeShared<STreeView>();
+	treeView->ApplyStyle(theme.treeView);
+
+	using TTreeNode = STreeView::STreeNode;
+
+	std::vector<std::shared_ptr<TTreeNode>> roots;
+	std::unordered_map<STreeView::STreeNode*, std::shared_ptr<SInspectableObject>> nodeToInspectable;
+
+	auto makeInspectable = [](const char* displayName)
+		{
+			auto obj = std::make_shared<SInspectableObject>();
+			obj->displayName = displayName;
+			return obj;
+		};
+
+	auto addBoolProp = [](std::shared_ptr<SInspectableObject>& obj, const char* name, bool value)
+		{
+			SPropertyItem p;
+			p.name = name;
+			p.type = EPropertyType::Bool;
+			p.boolValue = value;
+			obj->properties.push_back(p);
+		};
+
+	auto addFloatProp = [](std::shared_ptr<SInspectableObject>& obj, const char* name, float value, float minV, float maxV, float step)
+		{
+			SPropertyItem p;
+			p.name = name;
+			p.type = EPropertyType::Float;
+			p.floatValue = value;
+			p.minValue = minV;
+			p.maxValue = maxV;
+			p.stepValue = step;
+			obj->properties.push_back(p);
+		};
+
+	auto addStringProp = [](std::shared_ptr<SInspectableObject>& obj, const char* name, const char* value)
+		{
+			SPropertyItem p;
+			p.name = name;
+			p.type = EPropertyType::String;
+			p.stringValue = value;
+			obj->properties.push_back(p);
+		};
 
 	{
 		auto title = MakeShared<STextBlock>();
@@ -170,48 +216,61 @@ void CCryUISystem::BuildTestUI()
 			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
 			EVerticalBoxSizeRule::Auto);
 
-		auto treeView = MakeShared<STreeView>();
-		treeView->ApplyStyle(theme.treeView);
-
-		using TNode = STreeView::STreeNode;
-
-		std::vector<std::shared_ptr<TNode>> roots;
-
 		// Characters
 		{
 			auto characters = STreeView::MakeNode("Characters");
 			characters->isFolder = true;
 			characters->iconTextureId = m_treeIcons.folder;
 
+			auto charactersObj = makeInspectable("Characters");
+			addBoolProp(charactersObj, "Visible", true);
+			addBoolProp(charactersObj, "Locked", false);
+			addStringProp(charactersObj, "Category", "Characters");
+			nodeToInspectable[characters.get()] = charactersObj;
+
 			auto hero = STreeView::MakeNode("Hero");
 			hero->isFolder = true;
 			hero->iconTextureId = m_treeIcons.folder;
 
+			auto heroObj = makeInspectable("Hero");
+			addBoolProp(heroObj, "Visible", true);
+			addBoolProp(heroObj, "Locked", false);
+			addFloatProp(heroObj, "LOD Distance", 40.0f, 0.0f, 200.0f, 1.0f);
+			addStringProp(heroObj, "Asset Path", "Objects/Characters/Hero");
+			nodeToInspectable[hero.get()] = heroObj;
+
 			auto heroBody = STreeView::MakeNode("hero_body.cgf");
 			heroBody->iconTextureId = m_treeIcons.model;
 
-			auto heroHead = STreeView::MakeNode("hero_head.cgf");
-			heroHead->iconTextureId = m_treeIcons.model;
+			auto heroBodyObj = makeInspectable("hero_body.cgf");
+			addBoolProp(heroBodyObj, "Visible", true);
+			addBoolProp(heroBodyObj, "Cast Shadow", true);
+			addFloatProp(heroBodyObj, "Mass", 75.0f, 0.0f, 200.0f, 1.0f);
+			addStringProp(heroBodyObj, "Material", "metal.mtl");
+			nodeToInspectable[heroBody.get()] = heroBodyObj;
 
 			auto heroAnim = STreeView::MakeNode("hero_anim.caf");
 			heroAnim->iconTextureId = m_treeIcons.animation;
 
+			auto heroAnimObj = makeInspectable("hero_anim.caf");
+			addBoolProp(heroAnimObj, "Loop", true);
+			addFloatProp(heroAnimObj, "Playback Speed", 1.0f, 0.1f, 3.0f, 0.1f);
+			addStringProp(heroAnimObj, "Animation Tag", "locomotion");
+			nodeToInspectable[heroAnim.get()] = heroAnimObj;
+
 			hero->children.push_back(heroBody);
-			hero->children.push_back(heroHead);
 			hero->children.push_back(heroAnim);
 
 			auto enemy = STreeView::MakeNode("Enemy");
 			enemy->isFolder = true;
 			enemy->iconTextureId = m_treeIcons.folder;
 
-			auto enemyBody = STreeView::MakeNode("enemy_body.cgf");
-			enemyBody->iconTextureId = m_treeIcons.model;
-
-			auto enemyWeapon = STreeView::MakeNode("enemy_weapon.cgf");
-			enemyWeapon->iconTextureId = m_treeIcons.model;
-
-			enemy->children.push_back(enemyBody);
-			enemy->children.push_back(enemyWeapon);
+			auto enemyObj = makeInspectable("Enemy");
+			addBoolProp(enemyObj, "Visible", true);
+			addBoolProp(enemyObj, "Locked", false);
+			addFloatProp(enemyObj, "Aggro Range", 15.0f, 0.0f, 100.0f, 1.0f);
+			addStringProp(enemyObj, "Faction", "Hostile");
+			nodeToInspectable[enemy.get()] = enemyObj;
 
 			characters->children.push_back(hero);
 			characters->children.push_back(enemy);
@@ -225,53 +284,46 @@ void CCryUISystem::BuildTestUI()
 			environment->isFolder = true;
 			environment->iconTextureId = m_treeIcons.folder;
 
+			auto envObj = makeInspectable("Environment");
+			addBoolProp(envObj, "Visible", true);
+			addBoolProp(envObj, "Streaming", true);
+			addStringProp(envObj, "Folder", "Objects/Environment");
+			nodeToInspectable[environment.get()] = envObj;
+
 			auto rocks = STreeView::MakeNode("Rocks");
 			rocks->isFolder = true;
 			rocks->iconTextureId = m_treeIcons.folder;
 
+			auto rocksObj = makeInspectable("Rocks");
+			addBoolProp(rocksObj, "Visible", true);
+			addFloatProp(rocksObj, "Density", 0.8f, 0.0f, 1.0f, 0.05f);
+			addStringProp(rocksObj, "Layer", "World");
+			nodeToInspectable[rocks.get()] = rocksObj;
+
 			auto rockA = STreeView::MakeNode("rock_a.cgf");
 			rockA->iconTextureId = m_treeIcons.model;
+
+			auto rockAObj = makeInspectable("rock_a.cgf");
+			addBoolProp(rockAObj, "Visible", true);
+			addBoolProp(rockAObj, "Collision", true);
+			addFloatProp(rockAObj, "Scale", 1.0f, 0.1f, 5.0f, 0.1f);
+			addStringProp(rockAObj, "Material", "stone.mtl");
+			nodeToInspectable[rockA.get()] = rockAObj;
 
 			auto rockB = STreeView::MakeNode("rock_b.cgf");
 			rockB->iconTextureId = m_treeIcons.model;
 
-			auto rockC = STreeView::MakeNode("rock_c.cgf");
-			rockC->iconTextureId = m_treeIcons.model;
+			auto rockBObj = makeInspectable("rock_b.cgf");
+			addBoolProp(rockBObj, "Visible", true);
+			addBoolProp(rockBObj, "Collision", true);
+			addFloatProp(rockBObj, "Scale", 1.2f, 0.1f, 5.0f, 0.1f);
+			addStringProp(rockBObj, "Material", "stone.mtl");
+			nodeToInspectable[rockB.get()] = rockBObj;
 
 			rocks->children.push_back(rockA);
 			rocks->children.push_back(rockB);
-			rocks->children.push_back(rockC);
-
-			auto trees = STreeView::MakeNode("Trees");
-			trees->isFolder = true;
-			trees->iconTextureId = m_treeIcons.folder;
-
-			auto treeOak = STreeView::MakeNode("tree_oak.cgf");
-			treeOak->iconTextureId = m_treeIcons.model;
-
-			auto treePine = STreeView::MakeNode("tree_pine.cgf");
-			treePine->iconTextureId = m_treeIcons.model;
-
-			trees->children.push_back(treeOak);
-			trees->children.push_back(treePine);
-
-			auto buildings = STreeView::MakeNode("Buildings");
-			buildings->isFolder = true;
-			buildings->iconTextureId = m_treeIcons.folder;
-
-			auto houseSmall = STreeView::MakeNode("house_small.cgf");
-			houseSmall->iconTextureId = m_treeIcons.model;
-
-			auto warehouseLarge = STreeView::MakeNode("warehouse_large.cgf");
-			warehouseLarge->iconTextureId = m_treeIcons.model;
-
-			buildings->children.push_back(houseSmall);
-			buildings->children.push_back(warehouseLarge);
 
 			environment->children.push_back(rocks);
-			environment->children.push_back(trees);
-			environment->children.push_back(buildings);
-
 			roots.push_back(environment);
 		}
 
@@ -281,77 +333,38 @@ void CCryUISystem::BuildTestUI()
 			materials->isFolder = true;
 			materials->iconTextureId = m_treeIcons.folder;
 
+			auto matFolderObj = makeInspectable("Materials");
+			addBoolProp(matFolderObj, "Visible", true);
+			addStringProp(matFolderObj, "Folder", "Materials");
+			nodeToInspectable[materials.get()] = matFolderObj;
+
 			auto metal = STreeView::MakeNode("metal.mtl");
 			metal->iconTextureId = m_treeIcons.material;
+
+			auto metalObj = makeInspectable("metal.mtl");
+			addBoolProp(metalObj, "Two Sided", false);
+			addFloatProp(metalObj, "Roughness", 0.35f, 0.0f, 1.0f, 0.01f);
+			addFloatProp(metalObj, "Metalness", 1.0f, 0.0f, 1.0f, 0.01f);
+			addStringProp(metalObj, "Shader", "Illum");
+			nodeToInspectable[metal.get()] = metalObj;
 
 			auto wood = STreeView::MakeNode("wood.mtl");
 			wood->iconTextureId = m_treeIcons.material;
 
-			auto glass = STreeView::MakeNode("glass.mtl");
-			glass->iconTextureId = m_treeIcons.material;
+			auto woodObj = makeInspectable("wood.mtl");
+			addBoolProp(woodObj, "Two Sided", false);
+			addFloatProp(woodObj, "Roughness", 0.75f, 0.0f, 1.0f, 0.01f);
+			addFloatProp(woodObj, "Metalness", 0.0f, 0.0f, 1.0f, 0.01f);
+			addStringProp(woodObj, "Shader", "Illum");
+			nodeToInspectable[wood.get()] = woodObj;
 
 			materials->children.push_back(metal);
 			materials->children.push_back(wood);
-			materials->children.push_back(glass);
 
 			roots.push_back(materials);
 		}
 
-		// Misc Files
-		{
-			auto misc = STreeView::MakeNode("Misc");
-			misc->isFolder = true;
-			misc->iconTextureId = m_treeIcons.folder;
-
-			auto readme = STreeView::MakeNode("readme.txt");
-			readme->iconTextureId = m_treeIcons.file;
-
-			auto notes = STreeView::MakeNode("design_notes.txt");
-			notes->iconTextureId = m_treeIcons.file;
-
-			misc->children.push_back(readme);
-			misc->children.push_back(notes);
-
-			roots.push_back(misc);
-		}
-
 		treeView->SetRoots(roots);
-
-		treeView->SetOnSelectionChanged([](const std::shared_ptr<STreeView::STreeNode>& node)
-			{
-				if (node)
-				{
-					CryLogAlways("[CryUI] Tree Selected: %s", node->label.c_str());
-				}
-			});
-
-		treeView->SetOnItemDoubleClicked([](const std::shared_ptr<STreeView::STreeNode>& node)
-			{
-				if (node)
-				{
-					CryLogAlways("[CryUI] Tree DoubleClicked: %s", node->label.c_str());
-				}
-			});
-
-		treeView->SetOnVisibilityChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool visible)
-			{
-				if (node)
-				{
-					CryLogAlways("[CryUI] Tree Visibility Changed: %s -> %s",
-						node->label.c_str(),
-						visible ? "Visible" : "Hidden");
-				}
-			});
-
-		treeView->SetOnLockedChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool locked)
-			{
-				if (node)
-				{
-					CryLogAlways("[CryUI] Tree Locked Changed: %s -> %s",
-						node->label.c_str(),
-						locked ? "Locked" : "Unlocked");
-				}
-			});
 
 		leftPanel->AddSlot(
 			treeView,
@@ -365,340 +378,72 @@ void CCryUISystem::BuildTestUI()
 	leftBorder->SetChild(leftPanel);
 
 	// =========================================================
-	// ÓÒ²à Tab 1: General
+	// ÓÒ²à£ºÊôÐÔÃæ°å
 	// =========================================================
-	auto generalPanel = MakeShared<SVerticalBox>();
+	auto propertyInspector = MakeShared<SPropertyInspector>();
+	propertyInspector->ApplyTheme(theme);
 
-	{
-		auto title = MakeShared<STextBlock>();
-		title->SetText("General Settings");
-		title->ApplyStyle(theme.defaultText);
-		title->SetFontSize(22.0f);
-
-		generalPanel->AddSlot(
-			title,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto checkAutoSave = MakeShared<SCheckBox>();
-		checkAutoSave->ApplyStyle(theme.checkBox);
-		checkAutoSave->SetChecked(true);
-		checkAutoSave->SetOnCheckStateChanged([](bool checked)
-			{
-				CryLogAlways("[CryUI] Auto Save = %s", checked ? "true" : "false");
-			});
+	treeView->SetOnSelectionChanged([propertyInspector, nodeToInspectable](const std::shared_ptr<STreeView::STreeNode>& node) mutable
 		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Enable Auto Save");
-			text->ApplyStyle(theme.checkBox.textStyle);
-			checkAutoSave->SetChild(text);
-		}
-
-		generalPanel->AddSlot(
-			checkAutoSave,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			24.0f);
-
-		auto checkStartFullscreen = MakeShared<SCheckBox>();
-		checkStartFullscreen->ApplyStyle(theme.checkBox);
-		checkStartFullscreen->SetChecked(false);
-		checkStartFullscreen->SetOnCheckStateChanged([](bool checked)
+			if (!node)
 			{
-				CryLogAlways("[CryUI] Start Fullscreen = %s", checked ? "true" : "false");
-			});
+				propertyInspector->SetObject(nullptr);
+				return;
+			}
+
+			auto it = nodeToInspectable.find(node.get());
+			if (it != nodeToInspectable.end())
+			{
+				propertyInspector->SetObject(it->second);
+				CryLogAlways("[CryUI] Inspector Set Object: %s", it->second->displayName.c_str());
+			}
+			else
+			{
+				propertyInspector->SetObject(nullptr);
+			}
+		});
+
+	treeView->SetOnItemDoubleClicked([](const std::shared_ptr<STreeView::STreeNode>& node)
 		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Start Fullscreen");
-			text->ApplyStyle(theme.checkBox.textStyle);
-			checkStartFullscreen->SetChild(text);
-		}
-
-		generalPanel->AddSlot(
-			checkStartFullscreen,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			24.0f);
-
-		auto buttonRow = MakeShared<SHorizontalBox>();
-
-		auto buttonApply = MakeShared<SButton>();
-		buttonApply->ApplyStyle(theme.button);
-		buttonApply->SetOnClicked([]()
+			if (node)
 			{
-				CryLogAlways("[CryUI] General Apply Clicked");
-			});
+				CryLogAlways("[CryUI] Tree DoubleClicked: %s", node->label.c_str());
+			}
+		});
+
+	treeView->SetOnVisibilityChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool visible)
 		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Apply");
-			text->ApplyStyle(theme.button.textStyle);
-			buttonApply->SetChild(text);
-		}
-
-		auto buttonReset = MakeShared<SButton>();
-		buttonReset->ApplyStyle(theme.button);
-		buttonReset->SetOnClicked([]()
+			if (node)
 			{
-				CryLogAlways("[CryUI] General Reset Clicked");
-			});
+				CryLogAlways("[CryUI] Tree Visibility Changed: %s -> %s",
+					node->label.c_str(),
+					visible ? "Visible" : "Hidden");
+			}
+		});
+
+	treeView->SetOnLockedChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool locked)
 		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Reset");
-			text->ApplyStyle(theme.button.textStyle);
-			buttonReset->SetChild(text);
-		}
-
-		buttonRow->AddSlot(
-			buttonApply,
-			FMargin(0.0f, 0.0f, 8.0f, 0.0f),
-			EHorizontalBoxSizeRule::Auto,
-			1.0f,
-			120.0f);
-
-		buttonRow->AddSlot(
-			buttonReset,
-			FMargin(0.0f),
-			EHorizontalBoxSizeRule::Auto,
-			1.0f,
-			120.0f);
-
-		generalPanel->AddSlot(
-			buttonRow,
-			FMargin(0.0f, 12.0f, 0.0f, 0.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			40.0f);
-	}
-
-	// =========================================================
-	// ÓÒ²à Tab 2: Graphics
-	// =========================================================
-	auto graphicsPanel = MakeShared<SVerticalBox>();
-
-	{
-		auto title = MakeShared<STextBlock>();
-		title->SetText("Graphics Settings");
-		title->ApplyStyle(theme.defaultText);
-		title->SetFontSize(22.0f);
-
-		graphicsPanel->AddSlot(
-			title,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto checkBloom = MakeShared<SCheckBox>();
-		checkBloom->ApplyStyle(theme.checkBox);
-		checkBloom->SetChecked(true);
-		checkBloom->SetOnCheckStateChanged([](bool checked)
+			if (node)
 			{
-				CryLogAlways("[CryUI] Bloom = %s", checked ? "true" : "false");
-			});
-		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Enable Bloom");
-			text->ApplyStyle(theme.checkBox.textStyle);
-			checkBloom->SetChild(text);
-		}
-
-		graphicsPanel->AddSlot(
-			checkBloom,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			24.0f);
-
-		auto checkVsync = MakeShared<SCheckBox>();
-		checkVsync->ApplyStyle(theme.checkBox);
-		checkVsync->SetChecked(false);
-		checkVsync->SetOnCheckStateChanged([](bool checked)
-			{
-				CryLogAlways("[CryUI] VSync = %s", checked ? "true" : "false");
-			});
-		{
-			auto text = MakeShared<STextBlock>();
-			text->SetText("Enable VSync");
-			text->ApplyStyle(theme.checkBox.textStyle);
-			checkVsync->SetChild(text);
-		}
-
-		graphicsPanel->AddSlot(
-			checkVsync,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			24.0f);
-
-		auto sliderLabel = MakeShared<STextBlock>();
-		sliderLabel->SetText("Master Volume");
-		sliderLabel->ApplyStyle(theme.defaultText);
-		sliderLabel->SetFontSize(18.0f);
-
-		graphicsPanel->AddSlot(
-			sliderLabel,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto volumeSlider = MakeShared<SSlider>();
-		volumeSlider->ApplyStyle(theme.slider);
-		volumeSlider->SetRange(0.0f, 100.0f);
-		volumeSlider->SetStepSize(1.0f);
-		volumeSlider->SetKeyboardStep(5.0f);
-		volumeSlider->SetValue(65.0f);
-		volumeSlider->SetOnValueChanged([](float value)
-			{
-				CryLogAlways("[CryUI] Volume = %.0f", value);
-			});
-
-		graphicsPanel->AddSlot(
-			volumeSlider,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			28.0f);
-
-		auto gammaLabel = MakeShared<STextBlock>();
-		gammaLabel->SetText("Gamma");
-		gammaLabel->ApplyStyle(theme.defaultText);
-		gammaLabel->SetFontSize(18.0f);
-
-		graphicsPanel->AddSlot(
-			gammaLabel,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto gammaSlider = MakeShared<SSlider>();
-		gammaSlider->ApplyStyle(theme.slider);
-		gammaSlider->SetRange(0.5f, 2.5f);
-		gammaSlider->SetStepSize(0.1f);
-		gammaSlider->SetKeyboardStep(0.1f);
-		gammaSlider->SetValue(1.2f);
-		gammaSlider->SetOnValueChanged([](float value)
-			{
-				CryLogAlways("[CryUI] Gamma = %.2f", value);
-			});
-
-		graphicsPanel->AddSlot(
-			gammaSlider,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			28.0f);
-
-		auto listTitle = MakeShared<STextBlock>();
-		listTitle->SetText("Recent Presets");
-		listTitle->ApplyStyle(theme.defaultText);
-		listTitle->SetFontSize(18.0f);
-
-		graphicsPanel->AddSlot(
-			listTitle,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto presetList = MakeShared<SListView>();
-		presetList->ApplyStyle(theme.listView);
-
-		std::vector<std::string> presetItems;
-		for (int i = 0; i < 12; ++i)
-		{
-			char buffer[64];
-			cry_sprintf(buffer, "Preset_%02d", i + 1);
-			presetItems.push_back(buffer);
-		}
-
-		presetList->SetItems(presetItems);
-
-		presetList->SetOnSelectionChanged([](int index, const std::string& item)
-			{
-				CryLogAlways("[CryUI] Preset Selected: %d %s", index, item.c_str());
-			});
-
-		presetList->SetOnItemDoubleClicked([](int index, const std::string& item)
-			{
-				CryLogAlways("[CryUI] Preset DoubleClicked: %d %s", index, item.c_str());
-			});
-
-		graphicsPanel->AddSlot(
-			presetList,
-			FMargin(0.0f),
-			EVerticalBoxSizeRule::Fill,
-			1.0f);
-	}
-
-	// =========================================================
-	// ÓÒ²à Tab 3: About
-	// =========================================================
-	auto aboutPanel = MakeShared<SVerticalBox>();
-
-	{
-		auto title = MakeShared<STextBlock>();
-		title->SetText("About CryUI");
-		title->ApplyStyle(theme.defaultText);
-		title->SetFontSize(22.0f);
-
-		aboutPanel->AddSlot(
-			title,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto desc1 = MakeShared<STextBlock>();
-		desc1->SetText("CryUI is a custom runtime UI framework for CryEngine 5.7.1.");
-		desc1->ApplyStyle(theme.defaultText);
-		desc1->SetFontSize(18.0f);
-
-		aboutPanel->AddSlot(
-			desc1,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto desc2 = MakeShared<STextBlock>();
-		desc2->SetText("Widgets: Button, CheckBox, Slider, ListView, TabBar, Splitter.");
-		desc2->ApplyStyle(theme.defaultText);
-		desc2->SetFontSize(18.0f);
-
-		aboutPanel->AddSlot(
-			desc2,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto);
-
-		auto desc3 = MakeShared<STextBlock>();
-		desc3->SetText("This panel is already close to an editor-style runtime UI layout.");
-		desc3->ApplyStyle(theme.defaultText);
-		desc3->SetFontSize(18.0f);
-
-		aboutPanel->AddSlot(
-			desc3,
-			FMargin(0.0f),
-			EVerticalBoxSizeRule::Auto);
-	}
-
-	// =========================================================
-	// ÓÒ²à£ºTabBar
-	// =========================================================
-	auto tabBar = MakeShared<STabBar>();
-	tabBar->ApplyStyle(theme.tabBar, theme.tabButton);
-	tabBar->AddTab("general", "General", generalPanel);
-	tabBar->AddTab("graphics", "Graphics", graphicsPanel);
-	tabBar->AddTab("about", "About", aboutPanel);
-	tabBar->SetOnTabChanged([](int index)
-		{
-			CryLogAlways("[CryUI] Active Tab Changed = %d", index);
+				CryLogAlways("[CryUI] Tree Locked Changed: %s -> %s",
+					node->label.c_str(),
+					locked ? "Locked" : "Unlocked");
+			}
 		});
 
 	auto rightBorder = MakeShared<SBorder>();
 	rightBorder->ApplyStyle(theme.panelBorder);
-	rightBorder->SetChild(tabBar);
+	rightBorder->SetChild(propertyInspector);
 
 	// =========================================================
-	// ÖÐ¼ä£ºSplitter
+	// Splitter
 	// =========================================================
 	auto splitter = MakeShared<SSplitter>();
 	splitter->ApplyStyle(theme.splitter);
 	splitter->SetOrientation(ESplitterOrientation::Horizontal);
-	splitter->SetSplitRatio(0.28f);
-	splitter->SetMinFirstPaneSize(200.0f);
-	splitter->SetMinSecondPaneSize(320.0f);
+	splitter->SetSplitRatio(0.30f);
+	splitter->SetMinFirstPaneSize(220.0f);
+	splitter->SetMinSecondPaneSize(340.0f);
 	splitter->SetFirstChild(leftBorder);
 	splitter->SetSecondChild(rightBorder);
 
@@ -710,7 +455,7 @@ void CCryUISystem::BuildTestUI()
 	m_window->SetRoot(root);
 	m_window->Resize(m_viewSize);
 
-	CryLogAlways("[CryUI] BuildTestUI Finished");
+	CryLogAlways("[CryUI] Property Inspector Test UI Built");
 }
 
 FPointerEvent CCryUISystem::MakePointerEvent(bool leftDown, bool rightDown) const

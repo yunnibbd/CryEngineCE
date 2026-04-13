@@ -2,6 +2,7 @@
 
 #include "Framework/SLeafWidget.h"
 #include <algorithm>
+#include <functional>
 
 namespace CryUI
 {
@@ -14,6 +15,7 @@ public:
 		m_text = text;
 		m_cursorIndex = std::min(m_cursorIndex, m_text.length());
 		EnsureCaretVisible();
+		NotifyTextChanged();
 	}
 
 	const std::string& GetText() const
@@ -131,6 +133,7 @@ public:
 				m_text.erase(m_cursorIndex - 1, 1);
 				--m_cursorIndex;
 				EnsureCaretVisible();
+				NotifyTextChanged();
 			}
 			return FReply::Handled();
 
@@ -139,6 +142,7 @@ public:
 			{
 				m_text.erase(m_cursorIndex, 1);
 				EnsureCaretVisible();
+				NotifyTextChanged();
 			}
 			return FReply::Handled();
 
@@ -158,6 +162,7 @@ public:
 		m_text.insert(m_text.begin() + static_cast<std::ptrdiff_t>(m_cursorIndex), c);
 		++m_cursorIndex;
 		EnsureCaretVisible();
+		NotifyTextChanged();
 
 		return FReply::Handled();
 	}
@@ -228,6 +233,19 @@ public:
 		drawList.PopClipRect();
 	}
 
+	void SetOnTextChanged(const std::function<void(const std::string&)>& callback)
+	{
+		m_onTextChanged = callback;
+	}
+
+	void NotifyTextChanged()
+	{
+		if (m_onTextChanged)
+		{
+			m_onTextChanged(m_text);
+		}
+	}
+
 private:
 	float EstimateCharWidth() const
 	{
@@ -275,6 +293,8 @@ private:
 	std::string m_text;
 	std::string m_placeholderText = "Enter text...";
 	size_t m_cursorIndex = 0;
+
+	std::function<void(const std::string&)> m_onTextChanged;
 
 	float m_fontSize = 18.0f;
 	float m_horizontalScroll = 0.0f;
