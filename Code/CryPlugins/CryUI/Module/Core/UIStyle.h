@@ -155,12 +155,28 @@ struct FTreeViewStyle
 	FColor expanderColor = FColor(0.78f, 0.78f, 0.84f, 1.0f);
 	FColor expanderHoverColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 
+	FColor folderIconColor = FColor(0.92f, 0.72f, 0.22f, 1.0f);
+	FColor fileIconColor = FColor(0.55f, 0.70f, 0.95f, 1.0f);
+
+	FColor actionButtonColor = FColor(0.22f, 0.22f, 0.28f, 1.0f);
+	FColor actionButtonHoverColor = FColor(0.30f, 0.30f, 0.38f, 1.0f);
+	FColor actionButtonActiveColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
+	FColor actionButtonInactiveColor = FColor(0.35f, 0.35f, 0.40f, 1.0f);
+
 	float borderThickness = 1.0f;
 	float rowHeight = 28.0f;
 	float indentWidth = 16.0f;
 	float expanderSize = 10.0f;
+
+	float iconSize = 12.0f;
+
 	float itemPaddingX = 8.0f;
 	float itemPaddingY = 4.0f;
+
+	float actionButtonSize = 14.0f;
+	float actionButtonSpacing = 4.0f;
+	float rightPadding = 8.0f;
+
 	float wheelScrollAmount = 36.0f;
 };
 
@@ -271,18 +287,34 @@ struct FUITheme
 		theme.treeView.rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);
 		theme.treeView.rowHoverColor = FColor(0.20f, 0.20f, 0.26f, 0.95f);
 		theme.treeView.rowSelectedColor = FColor(0.20f, 0.45f, 0.95f, 0.95f);
+
 		theme.treeView.borderColor = FColor(0.35f, 0.35f, 0.42f, 1.0f);
 		theme.treeView.focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+
 		theme.treeView.textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
 		theme.treeView.selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+
 		theme.treeView.expanderColor = FColor(0.78f, 0.78f, 0.84f, 1.0f);
 		theme.treeView.expanderHoverColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+		theme.treeView.folderIconColor = FColor(0.92f, 0.72f, 0.22f, 1.0f);
+		theme.treeView.fileIconColor = FColor(0.55f, 0.70f, 0.95f, 1.0f);
+
+		theme.treeView.actionButtonColor = FColor(0.22f, 0.22f, 0.28f, 1.0f);
+		theme.treeView.actionButtonHoverColor = FColor(0.30f, 0.30f, 0.38f, 1.0f);
+		theme.treeView.actionButtonActiveColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
+		theme.treeView.actionButtonInactiveColor = FColor(0.35f, 0.35f, 0.40f, 1.0f);
+
 		theme.treeView.borderThickness = 1.0f;
 		theme.treeView.rowHeight = 28.0f;
 		theme.treeView.indentWidth = 16.0f;
 		theme.treeView.expanderSize = 10.0f;
+		theme.treeView.iconSize = 12.0f;
 		theme.treeView.itemPaddingX = 8.0f;
 		theme.treeView.itemPaddingY = 4.0f;
+		theme.treeView.actionButtonSize = 14.0f;
+		theme.treeView.actionButtonSpacing = 4.0f;
+		theme.treeView.rightPadding = 8.0f;
 		theme.treeView.wheelScrollAmount = 36.0f;
 
 		return theme;

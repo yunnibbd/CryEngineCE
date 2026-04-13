@@ -134,15 +134,19 @@ void CCryUISystem::BuildTestUI()
 
 		std::vector<std::shared_ptr<TNode>> roots;
 
-		// Root: Characters
+		// Characters
 		{
 			auto characters = STreeView::MakeNode("Characters");
+			characters->isFolder = true;
+
 			auto hero = STreeView::MakeNode("Hero");
+			hero->isFolder = true;
 			hero->children.push_back(STreeView::MakeNode("hero_body.cgf"));
 			hero->children.push_back(STreeView::MakeNode("hero_head.cgf"));
 			hero->children.push_back(STreeView::MakeNode("hero_anim.caf"));
 
 			auto enemy = STreeView::MakeNode("Enemy");
+			enemy->isFolder = true;
 			enemy->children.push_back(STreeView::MakeNode("enemy_body.cgf"));
 			enemy->children.push_back(STreeView::MakeNode("enemy_weapon.cgf"));
 
@@ -152,33 +156,32 @@ void CCryUISystem::BuildTestUI()
 			roots.push_back(characters);
 		}
 
-		// Root: Environment
+		// Environment
 		{
 			auto environment = STreeView::MakeNode("Environment");
+			environment->isFolder = true;
 
 			auto rocks = STreeView::MakeNode("Rocks");
+			rocks->isFolder = true;
 			rocks->children.push_back(STreeView::MakeNode("rock_a.cgf"));
 			rocks->children.push_back(STreeView::MakeNode("rock_b.cgf"));
 			rocks->children.push_back(STreeView::MakeNode("rock_c.cgf"));
 
 			auto trees = STreeView::MakeNode("Trees");
+			trees->isFolder = true;
 			trees->children.push_back(STreeView::MakeNode("tree_oak.cgf"));
 			trees->children.push_back(STreeView::MakeNode("tree_pine.cgf"));
 
-			auto buildings = STreeView::MakeNode("Buildings");
-			buildings->children.push_back(STreeView::MakeNode("house_small.cgf"));
-			buildings->children.push_back(STreeView::MakeNode("warehouse_large.cgf"));
-
 			environment->children.push_back(rocks);
 			environment->children.push_back(trees);
-			environment->children.push_back(buildings);
 
 			roots.push_back(environment);
 		}
 
-		// Root: Materials
+		// Materials
 		{
 			auto materials = STreeView::MakeNode("Materials");
+			materials->isFolder = true;
 			materials->children.push_back(STreeView::MakeNode("metal.mtl"));
 			materials->children.push_back(STreeView::MakeNode("wood.mtl"));
 			materials->children.push_back(STreeView::MakeNode("glass.mtl"));
@@ -200,6 +203,26 @@ void CCryUISystem::BuildTestUI()
 				if (node)
 				{
 					CryLogAlways("[CryUI] Tree DoubleClicked: %s", node->label.c_str());
+				}
+			});
+
+		treeView->SetOnVisibilityChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool visible)
+			{
+				if (node)
+				{
+					CryLogAlways("[CryUI] Tree Visibility Changed: %s -> %s",
+						node->label.c_str(),
+						visible ? "Visible" : "Hidden");
+				}
+			});
+
+		treeView->SetOnLockedChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool locked)
+			{
+				if (node)
+				{
+					CryLogAlways("[CryUI] Tree Locked Changed: %s -> %s",
+						node->label.c_str(),
+						locked ? "Locked" : "Unlocked");
 				}
 			});
 

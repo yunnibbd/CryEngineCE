@@ -19,7 +19,13 @@ public:
 	{
 		std::string label;
 		std::vector<std::shared_ptr<STreeNode>> children;
+
 		bool expanded = true;
+		bool visible = true;
+		bool locked = false;
+
+		bool isFolder = false;
+		int iconTextureId = 0;
 	};
 
 	struct FVisibleNode
@@ -35,19 +41,34 @@ public:
 		m_rowColor = style.rowColor;
 		m_rowHoverColor = style.rowHoverColor;
 		m_rowSelectedColor = style.rowSelectedColor;
+
 		m_borderColor = style.borderColor;
 		m_focusedBorderColor = style.focusedBorderColor;
+
 		m_textColor = style.textColor;
 		m_selectedTextColor = style.selectedTextColor;
+
 		m_expanderColor = style.expanderColor;
 		m_expanderHoverColor = style.expanderHoverColor;
+
+		m_folderIconColor = style.folderIconColor;
+		m_fileIconColor = style.fileIconColor;
+
+		m_actionButtonColor = style.actionButtonColor;
+		m_actionButtonHoverColor = style.actionButtonHoverColor;
+		m_actionButtonActiveColor = style.actionButtonActiveColor;
+		m_actionButtonInactiveColor = style.actionButtonInactiveColor;
 
 		m_borderThickness = std::max(1.0f, style.borderThickness);
 		m_rowHeight = std::max(16.0f, style.rowHeight);
 		m_indentWidth = std::max(8.0f, style.indentWidth);
 		m_expanderSize = std::max(6.0f, style.expanderSize);
+		m_iconSize = std::max(6.0f, style.iconSize);
 		m_itemPaddingX = std::max(0.0f, style.itemPaddingX);
 		m_itemPaddingY = std::max(0.0f, style.itemPaddingY);
+		m_actionButtonSize = std::max(8.0f, style.actionButtonSize);
+		m_actionButtonSpacing = std::max(0.0f, style.actionButtonSpacing);
+		m_rightPadding = std::max(0.0f, style.rightPadding);
 		m_wheelScrollAmount = std::max(1.0f, style.wheelScrollAmount);
 	}
 
@@ -56,6 +77,9 @@ public:
 		m_roots = roots;
 		m_selectedNode.reset();
 		m_hoveredVisibleIndex = -1;
+		m_hoveredExpanderIndex = -1;
+		m_hoveredVisibleButtonIndex = -1;
+		m_hoveredLockedButtonIndex = -1;
 		m_pressedVisibleIndex = -1;
 		RebuildVisibleNodes();
 		ClampScrollOffset();
@@ -66,14 +90,25 @@ public:
 		m_roots.clear();
 		m_visibleNodes.clear();
 		m_selectedNode.reset();
+		m_lastClickedNode.reset();
+
 		m_hoveredVisibleIndex = -1;
+		m_hoveredExpanderIndex = -1;
+		m_hoveredVisibleButtonIndex = -1;
+		m_hoveredLockedButtonIndex = -1;
 		m_pressedVisibleIndex = -1;
+
 		m_scrollOffset = 0.0f;
 	}
 
 	const std::vector<std::shared_ptr<STreeNode>>& GetRoots() const
 	{
 		return m_roots;
+	}
+
+	std::shared_ptr<STreeNode> GetSelectedNode() const
+	{
+		return m_selectedNode;
 	}
 
 	void SetOnSelectionChanged(const std::function<void(const std::shared_ptr<STreeNode>&)>& callback)
@@ -86,9 +121,14 @@ public:
 		m_onItemDoubleClicked = callback;
 	}
 
-	std::shared_ptr<STreeNode> GetSelectedNode() const
+	void SetOnVisibilityChanged(const std::function<void(const std::shared_ptr<STreeNode>&, bool)>& callback)
 	{
-		return m_selectedNode;
+		m_onVisibilityChanged = callback;
+	}
+
+	void SetOnLockedChanged(const std::function<void(const std::shared_ptr<STreeNode>&, bool)>& callback)
+	{
+		m_onLockedChanged = callback;
 	}
 
 	virtual bool SupportsKeyboardFocus() const override
@@ -110,7 +150,7 @@ public:
 	virtual FVector2f ComputeDesiredSize() const override
 	{
 		const float visibleRows = std::min<float>(10.0f, std::max<float>(1.0f, static_cast<float>(m_visibleNodes.size())));
-		return FVector2f(240.0f, visibleRows * m_rowHeight + 2.0f);
+		return FVector2f(260.0f, visibleRows * m_rowHeight + 2.0f);
 	}
 
 	virtual void Tick(float deltaTime) override
@@ -122,13 +162,15 @@ public:
 	{
 		if (!HitTest(event.screenPosition))
 		{
-			m_hoveredVisibleIndex = -1;
-			m_hoveredExpanderIndex = -1;
+			ClearHoverState();
 			return FReply::Unhandled();
 		}
 
 		m_hoveredVisibleIndex = HitTestVisibleIndex(event.screenPosition);
 		m_hoveredExpanderIndex = HitTestExpanderIndex(event.screenPosition);
+		m_hoveredVisibleButtonIndex = HitTestVisibleButtonIndex(event.screenPosition);
+		m_hoveredLockedButtonIndex = HitTestLockedButtonIndex(event.screenPosition);
+
 		return FReply::Handled();
 	}
 
@@ -147,8 +189,30 @@ public:
 		if (!node)
 			return FReply::Handled();
 
-		const int expanderIndex = HitTestExpanderIndex(event.screenPosition);
-		if (expanderIndex == visibleIndex && !node->children.empty())
+		// 1. 点击可见按钮
+		if (HitTestVisibleButtonIndex(event.screenPosition) == visibleIndex)
+		{
+			node->visible = !node->visible;
+			if (m_onVisibilityChanged)
+			{
+				m_onVisibilityChanged(node, node->visible);
+			}
+			return FReply::Handled();
+		}
+
+		// 2. 点击锁按钮
+		if (HitTestLockedButtonIndex(event.screenPosition) == visibleIndex)
+		{
+			node->locked = !node->locked;
+			if (m_onLockedChanged)
+			{
+				m_onLockedChanged(node, node->locked);
+			}
+			return FReply::Handled();
+		}
+
+		// 3. 点击展开按钮
+		if (HitTestExpanderIndex(event.screenPosition) == visibleIndex && !node->children.empty())
 		{
 			node->expanded = !node->expanded;
 			RebuildVisibleNodes();
@@ -156,6 +220,7 @@ public:
 			return FReply::Handled();
 		}
 
+		// 4. 普通行选择
 		SelectNode(node, true);
 
 		const bool isDoubleClick =
@@ -250,19 +315,39 @@ public:
 				rowColor,
 				layer + 2));
 
-			// expander
+			// 右侧两个按钮
+			const FRect visibleButtonRect = GetVisibleButtonRect(i);
+			const FRect lockedButtonRect = GetLockedButtonRect(i);
+
+			DrawActionButton(
+				drawList,
+				visibleButtonRect,
+				node->visible,
+				m_hoveredVisibleButtonIndex == i,
+				layer + 6);
+
+			DrawActionButton(
+				drawList,
+				lockedButtonRect,
+				node->locked,
+				m_hoveredLockedButtonIndex == i,
+				layer + 6);
+
+			// 在按钮里画一个简单标记
+			DrawVisibleGlyph(drawList, visibleButtonRect, node->visible, layer + 7);
+			DrawLockedGlyph(drawList, lockedButtonRect, node->locked, layer + 7);
+
+			// 左侧 expander + icon + text
 			const int depth = m_visibleNodes[i].depth;
-			const float indentX = rowRect.x + m_itemPaddingX + depth * m_indentWidth;
-			const FRect expanderRect = GetExpanderRect(i);
 
 			if (!node->children.empty())
 			{
+				const FRect expanderRect = GetExpanderRect(i);
 				const FColor expColor =
 					(m_hoveredExpanderIndex == i) ? m_expanderHoverColor : m_expanderColor;
 
 				if (node->expanded)
 				{
-					// 一个简单的“减号”
 					drawList.Add(FDrawElement::MakeBox(
 						FRect(
 							expanderRect.x,
@@ -274,7 +359,6 @@ public:
 				}
 				else
 				{
-					// 一个简单的“加号”
 					drawList.Add(FDrawElement::MakeBox(
 						FRect(
 							expanderRect.x,
@@ -295,19 +379,43 @@ public:
 				}
 			}
 
+			// icon
+			const FRect iconRect = GetIconRect(i);
+			if (node->iconTextureId > 0)
+			{
+				drawList.Add(FDrawElement::MakeImage(
+					iconRect,
+					node->iconTextureId,
+					FColor(1.0f, 1.0f, 1.0f, 1.0f),
+					0.0f, 0.0f, 1.0f, 1.0f,
+					0.0f,
+					layer + 4));
+			}
+			else
+			{
+				const FColor iconColor = (node->isFolder || !node->children.empty()) ? m_folderIconColor : m_fileIconColor;
+
+				drawList.Add(FDrawElement::MakeBox(
+					iconRect,
+					iconColor,
+					layer + 4));
+			}
+
 			// text
-			const float textX = indentX + m_expanderSize + 6.0f;
+			const float textX = iconRect.x + iconRect.w + 6.0f;
+			const float maxTextRight = visibleButtonRect.x - 6.0f;
+			const float textW = std::max(0.0f, maxTextRight - textX);
 
 			FDrawElement textEl = FDrawElement::MakeText(
 				FRect(
 					textX - 4.0f,
 					rowRect.y + m_itemPaddingY - 4.0f,
-					std::max(0.0f, rowRect.w - (textX - rowRect.x)),
+					textW,
 					rowRect.h - m_itemPaddingY * 2.0f),
 				node->label,
 				textColor,
 				18.0f,
-				layer + 4);
+				layer + 5);
 
 			drawList.Add(textEl);
 		}
@@ -324,6 +432,55 @@ public:
 	}
 
 private:
+	void ClearHoverState()
+	{
+		m_hoveredVisibleIndex = -1;
+		m_hoveredExpanderIndex = -1;
+		m_hoveredVisibleButtonIndex = -1;
+		m_hoveredLockedButtonIndex = -1;
+	}
+
+	void DrawActionButton(FDrawList& drawList, const FRect& rect, bool active, bool hovered, int layer)
+	{
+		FColor bg = active ? m_actionButtonActiveColor : m_actionButtonInactiveColor;
+		if (hovered)
+		{
+			bg = m_actionButtonHoverColor;
+		}
+
+		drawList.Add(FDrawElement::MakeBox(
+			rect,
+			bg,
+			layer));
+	}
+
+	void DrawVisibleGlyph(FDrawList& drawList, const FRect& rect, bool active, int layer)
+	{
+		const FColor c = active ? FColor(1.0f, 1.0f, 1.0f, 1.0f) : FColor(0.75f, 0.75f, 0.80f, 1.0f);
+
+		drawList.Add(FDrawElement::MakeBox(
+			FRect(rect.x + 3.0f, rect.y + rect.h * 0.5f - 1.0f, rect.w - 6.0f, 2.0f),
+			c,
+			layer));
+	}
+
+	void DrawLockedGlyph(FDrawList& drawList, const FRect& rect, bool active, int layer)
+	{
+		const FColor c = active ? FColor(1.0f, 1.0f, 1.0f, 1.0f) : FColor(0.75f, 0.75f, 0.80f, 1.0f);
+
+		// 锁体
+		drawList.Add(FDrawElement::MakeBox(
+			FRect(rect.x + 3.0f, rect.y + 6.0f, rect.w - 6.0f, rect.h - 9.0f),
+			c,
+			layer));
+
+		// 锁梁
+		drawList.Add(FDrawElement::MakeBox(
+			FRect(rect.x + rect.w * 0.5f - 2.0f, rect.y + 2.0f, 4.0f, 4.0f),
+			c,
+			layer));
+	}
+
 	void SelectNode(const std::shared_ptr<STreeNode>& node, bool notify)
 	{
 		if (!node)
@@ -451,6 +608,24 @@ private:
 		return GetExpanderRect(index).Contains(point) ? index : -1;
 	}
 
+	int HitTestVisibleButtonIndex(const FVector2f& point) const
+	{
+		const int index = HitTestVisibleIndex(point);
+		if (index < 0 || index >= static_cast<int>(m_visibleNodes.size()))
+			return -1;
+
+		return GetVisibleButtonRect(index).Contains(point) ? index : -1;
+	}
+
+	int HitTestLockedButtonIndex(const FVector2f& point) const
+	{
+		const int index = HitTestVisibleIndex(point);
+		if (index < 0 || index >= static_cast<int>(m_visibleNodes.size()))
+			return -1;
+
+		return GetLockedButtonRect(index).Contains(point) ? index : -1;
+	}
+
 	FRect GetRowRect(int visibleIndex) const
 	{
 		return FRect(
@@ -471,6 +646,40 @@ private:
 		return FRect(x, y, m_expanderSize, m_expanderSize);
 	}
 
+	FRect GetIconRect(int visibleIndex) const
+	{
+		const FRect rowRect = GetRowRect(visibleIndex);
+		const int depth = m_visibleNodes[visibleIndex].depth;
+
+		const float expanderX = rowRect.x + m_itemPaddingX + depth * m_indentWidth;
+		const float iconX = expanderX + m_expanderSize + 6.0f;
+		const float iconY = rowRect.y + (rowRect.h - m_iconSize) * 0.5f;
+
+		return FRect(iconX, iconY, m_iconSize, m_iconSize);
+	}
+
+	FRect GetVisibleButtonRect(int visibleIndex) const
+	{
+		const FRect rowRect = GetRowRect(visibleIndex);
+
+		const float x =
+			rowRect.x + rowRect.w - m_rightPadding - (m_actionButtonSize * 2.0f) - m_actionButtonSpacing;
+		const float y = rowRect.y + (rowRect.h - m_actionButtonSize) * 0.5f;
+
+		return FRect(x, y, m_actionButtonSize, m_actionButtonSize);
+	}
+
+	FRect GetLockedButtonRect(int visibleIndex) const
+	{
+		const FRect rowRect = GetRowRect(visibleIndex);
+
+		const float x =
+			rowRect.x + rowRect.w - m_rightPadding - m_actionButtonSize;
+		const float y = rowRect.y + (rowRect.h - m_actionButtonSize) * 0.5f;
+
+		return FRect(x, y, m_actionButtonSize, m_actionButtonSize);
+	}
+
 private:
 	std::vector<std::shared_ptr<STreeNode>> m_roots;
 	std::vector<FVisibleNode> m_visibleNodes;
@@ -480,6 +689,8 @@ private:
 
 	int m_hoveredVisibleIndex = -1;
 	int m_hoveredExpanderIndex = -1;
+	int m_hoveredVisibleButtonIndex = -1;
+	int m_hoveredLockedButtonIndex = -1;
 	int m_pressedVisibleIndex = -1;
 
 	float m_scrollOffset = 0.0f;
@@ -494,8 +705,12 @@ private:
 	float m_rowHeight = 28.0f;
 	float m_indentWidth = 16.0f;
 	float m_expanderSize = 10.0f;
+	float m_iconSize = 12.0f;
 	float m_itemPaddingX = 8.0f;
 	float m_itemPaddingY = 4.0f;
+	float m_actionButtonSize = 14.0f;
+	float m_actionButtonSpacing = 4.0f;
+	float m_rightPadding = 8.0f;
 	float m_borderThickness = 1.0f;
 
 	FColor m_backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
@@ -512,8 +727,18 @@ private:
 	FColor m_expanderColor = FColor(0.78f, 0.78f, 0.84f, 1.0f);
 	FColor m_expanderHoverColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 
+	FColor m_folderIconColor = FColor(0.92f, 0.72f, 0.22f, 1.0f);
+	FColor m_fileIconColor = FColor(0.55f, 0.70f, 0.95f, 1.0f);
+
+	FColor m_actionButtonColor = FColor(0.22f, 0.22f, 0.28f, 1.0f);
+	FColor m_actionButtonHoverColor = FColor(0.30f, 0.30f, 0.38f, 1.0f);
+	FColor m_actionButtonActiveColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
+	FColor m_actionButtonInactiveColor = FColor(0.35f, 0.35f, 0.40f, 1.0f);
+
 	std::function<void(const std::shared_ptr<STreeNode>&)> m_onSelectionChanged;
 	std::function<void(const std::shared_ptr<STreeNode>&)> m_onItemDoubleClicked;
+	std::function<void(const std::shared_ptr<STreeNode>&, bool)> m_onVisibilityChanged;
+	std::function<void(const std::shared_ptr<STreeNode>&, bool)> m_onLockedChanged;
 };
 
 }
