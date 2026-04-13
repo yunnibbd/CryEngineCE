@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Framework/SCompoundWidget.h"
+#include "Core/UIStyle.h"
 #include <algorithm>
 
 namespace CryUI
@@ -266,6 +267,16 @@ public:
 				m_thumbHovered ? m_thumbHoverColor : m_thumbColor,
 				layer + 21));
 		}
+	}
+
+	void ApplyStyle(const FScrollBarStyle& style)
+	{
+		SetScrollbarWidth(style.width);
+		SetScrollbarPadding(style.padding);
+		SetMinThumbHeight(style.minThumbHeight);
+		SetTrackColor(style.trackColor);
+		SetThumbColor(style.thumbColor);
+		SetThumbHoverColor(style.thumbHoverColor);
 	}
 
 private:

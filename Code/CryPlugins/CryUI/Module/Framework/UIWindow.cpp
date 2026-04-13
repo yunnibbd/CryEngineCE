@@ -2,6 +2,7 @@
 #include "UIWindow.h"
 
 #include "Widgets/SScrollBox.h"
+#include "Widgets/SSlider.h"
 
 namespace CryUI
 {
@@ -152,6 +153,24 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 		return selfReply;
 	}
 
+	case SWidgetType::eType_SSlider:
+	{
+		SSlider* slider = static_cast<SSlider*>(widget.get());
+
+		const bool allowEvent =
+			slider->IsDraggingSlider() ||
+			slider->HitTest(event.screenPosition);
+
+		if (!allowEvent)
+			return FReply::Unhandled();
+
+		const FReply selfReply = slider->OnMouseMove(event);
+		if (selfReply.IsHandled())
+			return selfReply;
+
+		return selfReply;
+	}
+
 	default:
 		break;
 	}
@@ -216,6 +235,26 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 			const FReply reply = RouteMouseButtonDownRecursive(scrollBox->GetChild(), event);
 			if (reply.IsHandled())
 				return reply;
+		}
+
+		return selfReply;
+	}
+
+	case SWidgetType::eType_SSlider:
+	{
+		SSlider* slider = static_cast<SSlider*>(widget.get());
+
+		if (!slider->HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		const FReply selfReply = slider->OnMouseButtonDown(event);
+		if (selfReply.IsHandled())
+		{
+			if (widget->SupportsKeyboardFocus())
+			{
+				SetFocusedWidget(widget);
+			}
+			return selfReply;
 		}
 
 		return selfReply;
@@ -293,6 +332,24 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 			if (reply.IsHandled())
 				return reply;
 		}
+
+		return selfReply;
+	}
+
+	case SWidgetType::eType_SSlider:
+	{
+		SSlider* slider = static_cast<SSlider*>(widget.get());
+
+		const bool allowEvent =
+			slider->IsDraggingSlider() ||
+			slider->HitTest(event.screenPosition);
+
+		if (!allowEvent)
+			return FReply::Unhandled();
+
+		const FReply selfReply = slider->OnMouseButtonUp(event);
+		if (selfReply.IsHandled())
+			return selfReply;
 
 		return selfReply;
 	}

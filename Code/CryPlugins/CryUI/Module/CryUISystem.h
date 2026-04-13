@@ -5,6 +5,7 @@
 #include "Widgets/SCanvas.h"
 #include "Widgets/SButton.h"
 #include "Widgets/STextBlock.h"
+#include "Core/UIEvents.h"
 
 #include <CryInput/IInput.h>
 

@@ -145,6 +145,14 @@ public:
 		}
 	}
 
+	void ApplyStyle(const FBorderStyle& style)
+	{
+		SetPadding(style.padding);
+		SetBackgroundColor(style.backgroundColor);
+		SetBorderColor(style.borderColor);
+		SetBorderThickness(style.borderThickness);
+	}
+
 private:
 	FMargin m_padding = FMargin(8.0f);
 

@@ -17,6 +17,7 @@ enum SWidgetType
 	eType_SCompoundWidget,
 	eType_SPanel,
 	eType_SScrollBox,
+	eType_SSlider,
 };
 
 class SWidget

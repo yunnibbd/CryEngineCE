@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Framework/SCompoundWidget.h"
+#include "Core/UIStyle.h"
 
 namespace CryUI
 {
@@ -79,7 +80,28 @@ public:
 			finalColor,
 			layer));
 
+		const float t = m_borderThickness;
+		if (t > 0.0f)
+		{
+			FRect rect = m_geometry.ToRect();
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, rect.w, t), m_borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y + rect.h - t, rect.w, t), m_borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, t, rect.h), m_borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x + rect.w - t, rect.y, t, rect.h), m_borderColor, layer + 1));
+		}
+
 		SCompoundWidget::Paint(drawList, layer + 1);
+	}
+
+	void ApplyStyle(const FButtonStyle& style)
+	{
+		m_normalColor = style.normalColor;
+		m_hoverColor = style.hoverColor;
+		m_pressedColor = style.pressedColor;
+
+		m_borderColor = style.borderColor;
+		m_borderThickness = style.borderThickness;
+		m_padding = style.padding;
 	}
 
 private:
@@ -91,6 +113,9 @@ private:
 	FColor m_normalColor = FColor(0.15f, 0.15f, 0.18f, 0.95f);
 	FColor m_hoverColor = FColor(0.22f, 0.22f, 0.28f, 0.95f);
 	FColor m_pressedColor = FColor(0.08f, 0.08f, 0.12f, 0.95f);
+	FColor m_borderColor = FColor(0.36f, 0.36f, 0.44f, 1.0f);
+	float m_borderThickness = 1.0f;
+	FMargin m_padding = FMargin(10.0f, 6.0f, 10.0f, 6.0f);
 };
 
 }

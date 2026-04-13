@@ -40,6 +40,12 @@ public:
 			layer));
 	}
 
+	void ApplyStyle(const FTextStyle& style)
+	{
+		SetColor(style.color);
+		SetFontSize(style.fontSize);
+	}
+
 private:
 	std::string m_text = "Text";
 	FColor m_color = FColor(1, 1, 1, 1);
