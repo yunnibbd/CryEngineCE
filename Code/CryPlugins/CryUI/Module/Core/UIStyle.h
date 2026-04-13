@@ -119,6 +119,26 @@ struct FSplitterStyle
 	float handleHitExtend = 3.0f;
 };
 
+struct FListViewStyle
+{
+	FColor backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
+	FColor rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);
+	FColor rowHoverColor = FColor(0.20f, 0.20f, 0.26f, 0.95f);
+	FColor rowSelectedColor = FColor(0.20f, 0.45f, 0.95f, 0.95f);
+
+	FColor borderColor = FColor(0.35f, 0.35f, 0.42f, 1.0f);
+	FColor focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+
+	FColor textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
+	FColor selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+	float borderThickness = 1.0f;
+	float rowHeight = 28.0f;
+	float itemPaddingX = 8.0f;
+	float itemPaddingY = 4.0f;
+	float wheelScrollAmount = 36.0f;
+};
+
 struct FUITheme
 {
 	FTextStyle defaultText;
@@ -130,6 +150,7 @@ struct FUITheme
 	FTabButtonStyle tabButton;
 	FTabBarStyle tabBar;
 	FSplitterStyle splitter;
+	FListViewStyle listView;
 
 	static FUITheme MakeDarkTheme()
 	{
@@ -205,6 +226,20 @@ struct FUITheme
 		theme.splitter.handlePressedColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
 		theme.splitter.handleThickness = 6.0f;
 		theme.splitter.handleHitExtend = 3.0f;
+
+		theme.listView.backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
+		theme.listView.rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);
+		theme.listView.rowHoverColor = FColor(0.20f, 0.20f, 0.26f, 0.95f);
+		theme.listView.rowSelectedColor = FColor(0.20f, 0.45f, 0.95f, 0.95f);
+		theme.listView.borderColor = FColor(0.35f, 0.35f, 0.42f, 1.0f);
+		theme.listView.focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+		theme.listView.textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
+		theme.listView.selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+		theme.listView.borderThickness = 1.0f;
+		theme.listView.rowHeight = 28.0f;
+		theme.listView.itemPaddingX = 8.0f;
+		theme.listView.itemPaddingY = 4.0f;
+		theme.listView.wheelScrollAmount = 36.0f;
 
 		return theme;
 	}
