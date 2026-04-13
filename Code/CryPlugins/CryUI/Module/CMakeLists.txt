@@ -51,6 +51,7 @@ add_sources("NoUberFile"
 		"Widgets/SScrollBox.h"
 		"Widgets/STextBlock.h"
 		"Widgets/SVerticalBox.h"
+		"Widgets/SEditableText.h"
 		"Widgets/SHorizontalBox.h"
 )
 

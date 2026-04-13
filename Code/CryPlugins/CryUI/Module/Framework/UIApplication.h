@@ -69,6 +69,22 @@ public:
 		}
 	}
 
+	void OnKeyDown(const FKeyEvent& event)
+	{
+		if (m_mainWindow)
+		{
+			m_mainWindow->RouteKeyDown(event);
+		}
+	}
+
+	void OnChar(const FCharacterEvent& event)
+	{
+		if (m_mainWindow)
+		{
+			m_mainWindow->RouteChar(event);
+		}
+	}
+
 	const FDrawList& GetDrawList() const
 	{
 		return m_drawList;

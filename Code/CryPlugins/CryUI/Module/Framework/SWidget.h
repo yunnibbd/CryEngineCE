@@ -57,6 +57,24 @@ public:
 		return FReply::Unhandled();
 	}
 
+	virtual bool SupportsKeyboardFocus() const
+	{
+		return false;
+	}
+
+	virtual void OnFocusReceived() {}
+	virtual void OnFocusLost() {}
+
+	virtual FReply OnKeyDown(const FKeyEvent& event)
+	{
+		return FReply::Unhandled();
+	}
+
+	virtual FReply OnChar(const FCharacterEvent& event)
+	{
+		return FReply::Unhandled();
+	}
+
 	bool HitTest(const FVector2f& point) const
 	{
 		return m_geometry.ToRect().Contains(point);

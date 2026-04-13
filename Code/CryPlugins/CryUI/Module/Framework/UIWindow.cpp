@@ -6,7 +6,93 @@
 namespace CryUI
 {
 
-FReply UIWindow::RouteMouseMoveRecursive(const std::shared_ptr<SWidget>& widget, const FPointerEvent& event)
+void UIWindow::Resize(const FVector2f& size)
+{
+	m_size = size;
+	if (m_root)
+	{
+		m_root->Arrange(FGeometry(FVector2f(0.0f, 0.0f), m_size));
+	}
+}
+
+void UIWindow::Tick(float deltaTime)
+{
+	if (m_root && m_root->IsVisible())
+	{
+		m_root->Tick(deltaTime);
+	}
+}
+
+void UIWindow::Paint(FDrawList& drawList)
+{
+	if (m_root && m_root->IsVisible())
+	{
+		m_root->Paint(drawList, 0);
+	}
+}
+
+FReply UIWindow::RouteMouseMove(const FPointerEvent& event)
+{
+	return RouteMouseMoveRecursive(m_root, event);
+}
+
+FReply UIWindow::RouteMouseButtonDown(const FPointerEvent& event)
+{
+	const FReply reply = RouteMouseButtonDownRecursive(m_root, event);
+	if (!reply.IsHandled())
+	{
+		SetFocusedWidget(nullptr);
+	}
+	return reply;
+}
+
+FReply UIWindow::RouteMouseButtonUp(const FPointerEvent& event)
+{
+	return RouteMouseButtonUpRecursive(m_root, event);
+}
+
+FReply UIWindow::RouteMouseWheel(const FPointerEvent& event)
+{
+	return RouteMouseWheelRecursive(m_root, event);
+}
+
+FReply UIWindow::RouteKeyDown(const FKeyEvent& event)
+{
+	if (m_focusedWidget && m_focusedWidget->IsVisible())
+	{
+		return m_focusedWidget->OnKeyDown(event);
+	}
+	return FReply::Unhandled();
+}
+
+FReply UIWindow::RouteChar(const FCharacterEvent& event)
+{
+	if (m_focusedWidget && m_focusedWidget->IsVisible())
+	{
+		return m_focusedWidget->OnChar(event);
+	}
+	return FReply::Unhandled();
+}
+
+void UIWindow::SetFocusedWidget(const TSharedPtr<SWidget>& widget)
+{
+	if (m_focusedWidget == widget)
+		return;
+
+	if (m_focusedWidget)
+	{
+		m_focusedWidget->OnFocusLost();
+	}
+
+	m_focusedWidget = widget;
+
+	if (m_focusedWidget)
+	{
+		m_focusedWidget->OnFocusReceived();
+	}
+}
+
+FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
@@ -24,6 +110,7 @@ FReply UIWindow::RouteMouseMoveRecursive(const std::shared_ptr<SWidget>& widget,
 		}
 		break;
 	}
+
 	case SWidgetType::eType_SPanel:
 	{
 		auto panel = std::static_pointer_cast<SPanel>(widget);
@@ -39,6 +126,7 @@ FReply UIWindow::RouteMouseMoveRecursive(const std::shared_ptr<SWidget>& widget,
 		}
 		break;
 	}
+
 	case SWidgetType::eType_SScrollBox:
 	{
 		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
@@ -63,15 +151,19 @@ FReply UIWindow::RouteMouseMoveRecursive(const std::shared_ptr<SWidget>& widget,
 
 		return selfReply;
 	}
+
+	default:
+		break;
 	}
 
 	return widget->OnMouseMove(event);
 }
 
-FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& widget, const FPointerEvent& event)
+FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
+
 	switch (widget->getType())
 	{
 	case SWidgetType::eType_SCompoundWidget:
@@ -85,6 +177,7 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& w
 		}
 		break;
 	}
+
 	case SWidgetType::eType_SPanel:
 	{
 		auto panel = std::static_pointer_cast<SPanel>(widget);
@@ -100,6 +193,7 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& w
 		}
 		break;
 	}
+
 	case SWidgetType::eType_SScrollBox:
 	{
 		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
@@ -109,7 +203,13 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& w
 
 		const FReply selfReply = scrollBox->OnMouseButtonDown(event);
 		if (selfReply.IsHandled())
+		{
+			if (widget->SupportsKeyboardFocus())
+			{
+				SetFocusedWidget(widget);
+			}
 			return selfReply;
+		}
 
 		if (scrollBox->GetChild())
 		{
@@ -120,15 +220,28 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const std::shared_ptr<SWidget>& w
 
 		return selfReply;
 	}
+
+	default:
+		break;
 	}
 
-	return widget->OnMouseButtonDown(event);
+	const FReply selfReply = widget->OnMouseButtonDown(event);
+	if (selfReply.IsHandled())
+	{
+		if (widget->SupportsKeyboardFocus())
+		{
+			SetFocusedWidget(widget);
+		}
+	}
+
+	return selfReply;
 }
 
-FReply UIWindow::RouteMouseButtonUpRecursive(const std::shared_ptr<SWidget>& widget, const FPointerEvent& event)
+FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
+
 	switch (widget->getType())
 	{
 	case SWidgetType::eType_SCompoundWidget:
@@ -142,6 +255,7 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const std::shared_ptr<SWidget>& wid
 		}
 		break;
 	}
+
 	case SWidgetType::eType_SPanel:
 	{
 		auto panel = std::static_pointer_cast<SPanel>(widget);
@@ -157,6 +271,7 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const std::shared_ptr<SWidget>& wid
 		}
 		break;
 	}
+
 	case SWidgetType::eType_SScrollBox:
 	{
 		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
@@ -181,6 +296,9 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const std::shared_ptr<SWidget>& wid
 
 		return selfReply;
 	}
+
+	default:
+		break;
 	}
 
 	return widget->OnMouseButtonUp(event);
@@ -193,7 +311,7 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 
 	switch (widget->getType())
 	{
-	case eType_SPanel:
+	case SWidgetType::eType_SPanel:
 	{
 		SPanel* panel = static_cast<SPanel*>(widget.get());
 		const auto& children = panel->GetChildren();
@@ -205,7 +323,8 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		}
 		break;
 	}
-	case eType_SCompoundWidget:
+
+	case SWidgetType::eType_SCompoundWidget:
 	{
 		SCompoundWidget* compound = static_cast<SCompoundWidget*>(widget.get());
 		if (compound->GetChild())
@@ -216,7 +335,8 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		}
 		break;
 	}
-	case eType_SScrollBox:
+
+	case SWidgetType::eType_SScrollBox:
 	{
 		SScrollBox* scrollBox = static_cast<SScrollBox*>(widget.get());
 
@@ -231,6 +351,7 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		}
 		break;
 	}
+
 	default:
 		break;
 	}

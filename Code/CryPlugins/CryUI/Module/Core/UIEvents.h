@@ -19,13 +19,24 @@ enum class EKeyCode : uint32_t
 	Enter,
 	Escape,
 	Space,
-	LeftMouseButton
+	Tab,
+	Backspace,
+	DeleteKey,
+	Left,
+	Right,
+	Home,
+	End
 };
 
 struct FKeyEvent
 {
 	EKeyCode key = EKeyCode::Unknown;
 	bool bPressed = false;
+};
+
+struct FCharacterEvent
+{
+	uint32_t codepoint = 0;
 };
 
 }

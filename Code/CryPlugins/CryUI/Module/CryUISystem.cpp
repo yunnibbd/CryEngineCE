@@ -3,6 +3,7 @@
 #include "Widgets/SBorder.h"
 #include "Widgets/SScrollBox.h"
 #include "Widgets/SVerticalBox.h"
+#include "Widgets/SEditableText.h"
 #include "Rendering/IUIRenderer.h"
 #include "Widgets/SHorizontalBox.h"
 #include "Rendering/CrySimpleUIRenderer.h"
@@ -13,6 +14,29 @@
 
 namespace CryUI
 {
+
+CryUI::EKeyCode MapInputKey(const EKeyId keyId)
+{
+	switch (keyId)
+	{
+	case eKI_Backspace: return CryUI::EKeyCode::Backspace;
+	case eKI_Delete:    return CryUI::EKeyCode::DeleteKey;
+	case eKI_Left:      return CryUI::EKeyCode::Left;
+	case eKI_Right:     return CryUI::EKeyCode::Right;
+	case eKI_Home:      return CryUI::EKeyCode::Home;
+	case eKI_End:       return CryUI::EKeyCode::End;
+	case eKI_Enter:     return CryUI::EKeyCode::Enter;
+	case eKI_Escape:    return CryUI::EKeyCode::Escape;
+	case eKI_Tab:       return CryUI::EKeyCode::Tab;
+	case eKI_Space:     return CryUI::EKeyCode::Space;
+	default:            return CryUI::EKeyCode::Unknown;
+	}
+}
+
+bool IsSingleAsciiKeyName(const string& keyName)
+{
+	return keyName.length() == 1;
+}
 
 CCryUISystem::CCryUISystem() = default;
 
@@ -166,62 +190,89 @@ void CCryUISystem::BuildTestUI()
 
 	CryLogAlways("[CryUI] Test UI Built");*/
 
+	//auto root = MakeShared<SCanvas>();
+
+	//auto list = MakeShared<SVerticalBox>();
+
+	//for (int i = 0; i < 20; ++i)
+	//{
+	//	auto rowBorder = MakeShared<SBorder>();
+	//	rowBorder->SetPadding(FMargin(8.0f));
+	//	rowBorder->SetBorderThickness(1.0f);
+	//	rowBorder->SetBackgroundColor(FColor(0.14f, 0.14f, 0.18f, 0.95f));
+	//	rowBorder->SetBorderColor(FColor(0.32f, 0.32f, 0.38f, 1.0f));
+
+	//	auto text = MakeShared<STextBlock>();
+	//	text->SetFontSize(20.0f);
+
+	//	char buffer[64];
+	//	cry_sprintf(buffer, "Scroll Item %d", i + 1);
+	//	text->SetText(buffer);
+
+	//	rowBorder->SetChild(text);
+
+	//	list->AddSlot(
+	//		rowBorder,
+	//		FMargin(0.0f, 0.0f, 0.0f, 8.0f),
+	//		EVerticalBoxSizeRule::Auto,
+	//		1.0f,
+	//		40.0f);
+	//}
+
+	//auto scrollBox = MakeShared<SScrollBox>();
+	//scrollBox->SetWheelScrollAmount(36.0f);
+	////scrollBox->SetPageScrollFraction(0.9f);
+	//scrollBox->SetScrollbarWidth(10.0f);
+	//scrollBox->SetScrollbarPadding(3.0f);
+	//scrollBox->SetMinThumbHeight(24.0f);
+	//scrollBox->SetTrackColor(FColor(0.08f, 0.08f, 0.10f, 0.85f));
+	//scrollBox->SetThumbColor(FColor(0.45f, 0.45f, 0.52f, 0.95f));
+	//scrollBox->SetThumbHoverColor(FColor(0.65f, 0.65f, 0.75f, 1.0f));
+	//scrollBox->SetReserveScrollbarSpace(true);
+	//scrollBox->SetChild(list);
+
+	//auto outer = MakeShared<SBorder>();
+	//outer->SetPadding(FMargin(8.0f));
+	//outer->SetBorderThickness(1.0f);
+	//outer->SetBackgroundColor(FColor(0.08f, 0.08f, 0.10f, 0.96f));
+	//outer->SetBorderColor(FColor(0.35f, 0.35f, 0.42f, 1.0f));
+	//outer->SetChild(scrollBox);
+
+	//root->AddChildAt(
+	//	outer,
+	//	FVector2f(100.0f, 100.0f),
+	//	FVector2f(320.0f, 260.0f));
+
+	//m_window->SetRoot(root);
+	//m_window->Resize(m_viewSize);
+
+
 	auto root = MakeShared<SCanvas>();
 
-	auto list = MakeShared<SVerticalBox>();
+	auto panel = MakeShared<SVerticalBox>();
 
-	for (int i = 0; i < 20; ++i)
-	{
-		auto rowBorder = MakeShared<SBorder>();
-		rowBorder->SetPadding(FMargin(8.0f));
-		rowBorder->SetBorderThickness(1.0f);
-		rowBorder->SetBackgroundColor(FColor(0.14f, 0.14f, 0.18f, 0.95f));
-		rowBorder->SetBorderColor(FColor(0.32f, 0.32f, 0.38f, 1.0f));
+	auto title = MakeShared<STextBlock>();
+	title->SetText("CryUI Input Test");
+	title->SetFontSize(24.0f);
 
-		auto text = MakeShared<STextBlock>();
-		text->SetFontSize(20.0f);
+	auto input = MakeShared<SEditableText>();
+	input->SetPlaceholderText("Enter name...");
+	input->SetFontSize(18.0f);
 
-		char buffer[64];
-		cry_sprintf(buffer, "Scroll Item %d", i + 1);
-		text->SetText(buffer);
+	panel->AddSlot(title, FMargin(0.0f, 0.0f, 0.0f, 12.0f), EVerticalBoxSizeRule::Auto);
+	panel->AddSlot(input, FMargin(0.0f), EVerticalBoxSizeRule::Auto, 1.0f, 36.0f);
 
-		rowBorder->SetChild(text);
-
-		list->AddSlot(
-			rowBorder,
-			FMargin(0.0f, 0.0f, 0.0f, 8.0f),
-			EVerticalBoxSizeRule::Auto,
-			1.0f,
-			40.0f);
-	}
-
-	auto scrollBox = MakeShared<SScrollBox>();
-	scrollBox->SetWheelScrollAmount(36.0f);
-	//scrollBox->SetPageScrollFraction(0.9f);
-	scrollBox->SetScrollbarWidth(10.0f);
-	scrollBox->SetScrollbarPadding(3.0f);
-	scrollBox->SetMinThumbHeight(24.0f);
-	scrollBox->SetTrackColor(FColor(0.08f, 0.08f, 0.10f, 0.85f));
-	scrollBox->SetThumbColor(FColor(0.45f, 0.45f, 0.52f, 0.95f));
-	scrollBox->SetThumbHoverColor(FColor(0.65f, 0.65f, 0.75f, 1.0f));
-	scrollBox->SetReserveScrollbarSpace(true);
-	scrollBox->SetChild(list);
-
-	auto outer = MakeShared<SBorder>();
-	outer->SetPadding(FMargin(8.0f));
-	outer->SetBorderThickness(1.0f);
-	outer->SetBackgroundColor(FColor(0.08f, 0.08f, 0.10f, 0.96f));
-	outer->SetBorderColor(FColor(0.35f, 0.35f, 0.42f, 1.0f));
-	outer->SetChild(scrollBox);
+	auto border = MakeShared<SBorder>();
+	border->SetPadding(FMargin(12.0f));
+	border->SetChild(panel);
 
 	root->AddChildAt(
-		outer,
+		border,
 		FVector2f(100.0f, 100.0f),
-		FVector2f(320.0f, 260.0f));
+		FVector2f(360.0f, 120.0f));
 
 	m_window->SetRoot(root);
 	m_window->Resize(m_viewSize);
-
 	CryLogAlways("[CryUI] Test UI Built");
 }
 
@@ -240,6 +291,7 @@ FPointerEvent CCryUISystem::MakePointerEvent(bool leftDown, bool rightDown) cons
 	evt.screenPosition = FVector2f(x, y);
 	evt.bLeftButtonDown = leftDown;
 	evt.bRightButtonDown = rightDown;
+	evt.wheelDelta = 0.0f;
 	return evt;
 }
 
@@ -315,6 +367,40 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 		break;
 	}
 
+	if (event.deviceType == eIDT_Keyboard && event.state == eIS_Pressed)
+	{
+		const EKeyCode key = MapInputKey(event.keyId);
+		if (key != EKeyCode::Unknown)
+		{
+			FKeyEvent keyEvent;
+			keyEvent.key = key;
+			keyEvent.bPressed = true;
+			m_app.OnKeyDown(keyEvent);
+			return false;
+		}
+
+		// 先做最小字符输入：
+		// 没有 Unicode 回调时，用 keyName 兜底支持 ASCII 单字符
+		if (IsSingleAsciiKeyName(event.keyName.key))
+		{
+			FCharacterEvent charEvent;
+			charEvent.codepoint = static_cast<uint32_t>(event.keyName[0]);
+			m_app.OnChar(charEvent);
+			return false;
+		}
+	}
+
+	return false;
+}
+
+bool CCryUISystem::OnInputEventUI(const SUnicodeEvent& event)
+{
+	if (!m_window)
+		return false;
+
+	FCharacterEvent charEvent;
+	charEvent.codepoint = event.inputChar;
+	m_app.OnChar(charEvent);
 	return false;
 }
 
