@@ -139,6 +139,31 @@ struct FListViewStyle
 	float wheelScrollAmount = 36.0f;
 };
 
+struct FTreeViewStyle
+{
+	FColor backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
+	FColor rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);
+	FColor rowHoverColor = FColor(0.20f, 0.20f, 0.26f, 0.95f);
+	FColor rowSelectedColor = FColor(0.20f, 0.45f, 0.95f, 0.95f);
+
+	FColor borderColor = FColor(0.35f, 0.35f, 0.42f, 1.0f);
+	FColor focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+
+	FColor textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
+	FColor selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+	FColor expanderColor = FColor(0.78f, 0.78f, 0.84f, 1.0f);
+	FColor expanderHoverColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+	float borderThickness = 1.0f;
+	float rowHeight = 28.0f;
+	float indentWidth = 16.0f;
+	float expanderSize = 10.0f;
+	float itemPaddingX = 8.0f;
+	float itemPaddingY = 4.0f;
+	float wheelScrollAmount = 36.0f;
+};
+
 struct FUITheme
 {
 	FTextStyle defaultText;
@@ -151,6 +176,7 @@ struct FUITheme
 	FTabBarStyle tabBar;
 	FSplitterStyle splitter;
 	FListViewStyle listView;
+	FTreeViewStyle treeView;
 
 	static FUITheme MakeDarkTheme()
 	{
@@ -240,6 +266,24 @@ struct FUITheme
 		theme.listView.itemPaddingX = 8.0f;
 		theme.listView.itemPaddingY = 4.0f;
 		theme.listView.wheelScrollAmount = 36.0f;
+
+		theme.treeView.backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
+		theme.treeView.rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);
+		theme.treeView.rowHoverColor = FColor(0.20f, 0.20f, 0.26f, 0.95f);
+		theme.treeView.rowSelectedColor = FColor(0.20f, 0.45f, 0.95f, 0.95f);
+		theme.treeView.borderColor = FColor(0.35f, 0.35f, 0.42f, 1.0f);
+		theme.treeView.focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+		theme.treeView.textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
+		theme.treeView.selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+		theme.treeView.expanderColor = FColor(0.78f, 0.78f, 0.84f, 1.0f);
+		theme.treeView.expanderHoverColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+		theme.treeView.borderThickness = 1.0f;
+		theme.treeView.rowHeight = 28.0f;
+		theme.treeView.indentWidth = 16.0f;
+		theme.treeView.expanderSize = 10.0f;
+		theme.treeView.itemPaddingX = 8.0f;
+		theme.treeView.itemPaddingY = 4.0f;
+		theme.treeView.wheelScrollAmount = 36.0f;
 
 		return theme;
 	}

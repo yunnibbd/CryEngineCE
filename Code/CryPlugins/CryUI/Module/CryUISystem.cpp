@@ -6,6 +6,7 @@
 #include "Widgets/SSplitter.h"
 #include "Widgets/SListView.h"
 #include "Widgets/SScrollBox.h"
+#include "Widgets/STreeView.h"
 #include "Widgets/SVerticalBox.h"
 #include "Widgets/SEditableText.h"
 #include "Widgets/SCheckBox.h"
@@ -126,31 +127,84 @@ void CCryUISystem::BuildTestUI()
 			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
 			EVerticalBoxSizeRule::Auto);
 
-		auto listView = MakeShared<SListView>();
-		listView->ApplyStyle(theme.listView);
+		auto treeView = MakeShared<STreeView>();
+		treeView->ApplyStyle(theme.treeView);
 
-		std::vector<std::string> assetItems;
-		for (int i = 0; i < 30; ++i)
+		using TNode = STreeView::STreeNode;
+
+		std::vector<std::shared_ptr<TNode>> roots;
+
+		// Root: Characters
 		{
-			char buffer[64];
-			cry_sprintf(buffer, "Asset_%02d.cgf", i + 1);
-			assetItems.push_back(buffer);
+			auto characters = STreeView::MakeNode("Characters");
+			auto hero = STreeView::MakeNode("Hero");
+			hero->children.push_back(STreeView::MakeNode("hero_body.cgf"));
+			hero->children.push_back(STreeView::MakeNode("hero_head.cgf"));
+			hero->children.push_back(STreeView::MakeNode("hero_anim.caf"));
+
+			auto enemy = STreeView::MakeNode("Enemy");
+			enemy->children.push_back(STreeView::MakeNode("enemy_body.cgf"));
+			enemy->children.push_back(STreeView::MakeNode("enemy_weapon.cgf"));
+
+			characters->children.push_back(hero);
+			characters->children.push_back(enemy);
+
+			roots.push_back(characters);
 		}
 
-		listView->SetItems(assetItems);
+		// Root: Environment
+		{
+			auto environment = STreeView::MakeNode("Environment");
 
-		listView->SetOnSelectionChanged([](int index, const std::string& item)
+			auto rocks = STreeView::MakeNode("Rocks");
+			rocks->children.push_back(STreeView::MakeNode("rock_a.cgf"));
+			rocks->children.push_back(STreeView::MakeNode("rock_b.cgf"));
+			rocks->children.push_back(STreeView::MakeNode("rock_c.cgf"));
+
+			auto trees = STreeView::MakeNode("Trees");
+			trees->children.push_back(STreeView::MakeNode("tree_oak.cgf"));
+			trees->children.push_back(STreeView::MakeNode("tree_pine.cgf"));
+
+			auto buildings = STreeView::MakeNode("Buildings");
+			buildings->children.push_back(STreeView::MakeNode("house_small.cgf"));
+			buildings->children.push_back(STreeView::MakeNode("warehouse_large.cgf"));
+
+			environment->children.push_back(rocks);
+			environment->children.push_back(trees);
+			environment->children.push_back(buildings);
+
+			roots.push_back(environment);
+		}
+
+		// Root: Materials
+		{
+			auto materials = STreeView::MakeNode("Materials");
+			materials->children.push_back(STreeView::MakeNode("metal.mtl"));
+			materials->children.push_back(STreeView::MakeNode("wood.mtl"));
+			materials->children.push_back(STreeView::MakeNode("glass.mtl"));
+			roots.push_back(materials);
+		}
+
+		treeView->SetRoots(roots);
+
+		treeView->SetOnSelectionChanged([](const std::shared_ptr<STreeView::STreeNode>& node)
 			{
-				CryLogAlways("[CryUI] List Selected: %d %s", index, item.c_str());
+				if (node)
+				{
+					CryLogAlways("[CryUI] Tree Selected: %s", node->label.c_str());
+				}
 			});
 
-		listView->SetOnItemDoubleClicked([](int index, const std::string& item)
+		treeView->SetOnItemDoubleClicked([](const std::shared_ptr<STreeView::STreeNode>& node)
 			{
-				CryLogAlways("[CryUI] List DoubleClicked: %d %s", index, item.c_str());
+				if (node)
+				{
+					CryLogAlways("[CryUI] Tree DoubleClicked: %s", node->label.c_str());
+				}
 			});
 
 		leftPanel->AddSlot(
-			listView,
+			treeView,
 			FMargin(0.0f),
 			EVerticalBoxSizeRule::Fill,
 			1.0f);
