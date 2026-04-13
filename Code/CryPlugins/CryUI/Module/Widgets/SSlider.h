@@ -131,8 +131,12 @@ public:
 
 		m_pressed = true;
 		m_dragging = true;
+		m_hovered = true;
 		UpdateValueFromMouseX(event.screenPosition.x);
-		return FReply::Handled();
+
+		return FReply::Handled()
+			.CaptureMouse()
+			.SetKeyboardFocus();
 	}
 
 	virtual FReply OnMouseButtonUp(const FPointerEvent& event) override
@@ -143,7 +147,12 @@ public:
 		m_dragging = false;
 		m_hovered = HitTest(event.screenPosition);
 
-		return wasDragging ? FReply::Handled() : FReply::Unhandled();
+		if (wasDragging)
+		{
+			return FReply::Handled().ReleaseMouse();
+		}
+
+		return FReply::Unhandled();
 	}
 
 	virtual FReply OnKeyDown(const FKeyEvent& event) override
@@ -183,13 +192,9 @@ public:
 		const FRect fill = GetFillRect();
 		const FRect thumb = GetThumbRect();
 
-		// track
 		drawList.Add(FDrawElement::MakeBox(track, m_trackColor, layer));
-
-		// fill
 		drawList.Add(FDrawElement::MakeBox(fill, m_fillColor, layer + 1));
 
-		// thumb
 		FColor thumbColor = m_thumbColor;
 		if (m_pressed || m_dragging)
 		{
@@ -202,7 +207,6 @@ public:
 
 		drawList.Add(FDrawElement::MakeBox(thumb, thumbColor, layer + 2));
 
-		// thumb border
 		const float t = m_borderThickness;
 		const FColor borderColor = m_focused ? m_focusedBorderColor : m_borderColor;
 
@@ -211,7 +215,6 @@ public:
 		drawList.Add(FDrawElement::MakeBox(FRect(thumb.x, thumb.y, t, thumb.h), borderColor, layer + 3));
 		drawList.Add(FDrawElement::MakeBox(FRect(thumb.x + thumb.w - t, thumb.y, t, thumb.h), borderColor, layer + 3));
 
-		// focus border around control
 		if (m_focused)
 		{
 			drawList.Add(FDrawElement::MakeBox(FRect(outer.x, outer.y, outer.w, 1.0f), m_focusedBorderColor, layer + 4));

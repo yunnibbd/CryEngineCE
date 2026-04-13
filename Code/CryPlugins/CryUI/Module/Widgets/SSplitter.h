@@ -10,8 +10,8 @@ namespace CryUI
 
 enum class ESplitterOrientation
 {
-	Horizontal, // 左右分栏
-	Vertical    // 上下分栏
+	Horizontal,
+	Vertical
 };
 
 class SSplitter : public SPanel
@@ -86,6 +86,11 @@ public:
 	bool IsDraggingSplitter() const
 	{
 		return m_dragging;
+	}
+
+	virtual bool SupportsKeyboardFocus() const override
+	{
+		return true;
 	}
 
 	virtual FVector2f ComputeDesiredSize() const override
@@ -179,7 +184,10 @@ public:
 		{
 			m_dragging = true;
 			m_hoveredHandle = true;
-			return FReply::Handled();
+
+			return FReply::Handled()
+				.CaptureMouse()
+				.SetKeyboardFocus();
 		}
 
 		return FReply::Unhandled();
@@ -191,7 +199,12 @@ public:
 		m_dragging = false;
 		m_hoveredHandle = IsHandleHit(event.screenPosition);
 
-		return wasDragging ? FReply::Handled() : FReply::Unhandled();
+		if (wasDragging)
+		{
+			return FReply::Handled().ReleaseMouse();
+		}
+
+		return FReply::Unhandled();
 	}
 
 	virtual void Paint(FDrawList& drawList, int layer) override
@@ -379,7 +392,6 @@ private:
 		split = std::max(minFirst, std::min(split, maxFirst));
 		m_splitRatio = (available > 1e-4f) ? (split / available) : 0.0f;
 
-		// 拖拽时立即重排两个 pane
 		Arrange(m_geometry);
 	}
 

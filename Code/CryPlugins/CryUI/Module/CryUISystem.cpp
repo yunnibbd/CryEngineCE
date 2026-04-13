@@ -4,6 +4,7 @@
 #include "Core/UITypes.h"
 #include "Widgets/SBorder.h"
 #include "Widgets/SSplitter.h"
+#include "Widgets/SProgressBar.h"
 #include "Widgets/SListView.h"
 #include "Widgets/SScrollBox.h"
 #include "Widgets/STreeView.h"
@@ -94,8 +95,6 @@ void CCryUISystem::Initialize(int width, int height)
 	m_app.SetMainWindow(m_window);
 	m_app.Resize(m_viewSize);
 
-	LoadTreeIcons();
-
 	BuildTestUI();
 }
 
@@ -150,6 +149,248 @@ void CCryUISystem::Update(float deltaTime)
 }
 
 void CCryUISystem::BuildTestUI()
+{
+	BuildRuntimeTestUI();
+}
+
+void CCryUISystem::BuildRuntimeTestUI()
+{
+	const FUITheme& theme = FUIStyleRegistry::Get().GetTheme();
+
+	auto root = MakeShared<SCanvas>();
+
+	// =========================================================
+	// 标题
+	// =========================================================
+	auto titleText = MakeShared<STextBlock>();
+	titleText->SetText("CryUI Runtime Demo");
+	titleText->ApplyStyle(theme.text);
+
+	auto titleBorder = MakeShared<SBorder>();
+	titleBorder->ApplyStyle(theme.panelBorder);
+	titleBorder->SetPadding(FMargin(14.0f, 10.0f, 14.0f, 10.0f));
+	titleBorder->SetChild(titleText);
+
+	// =========================================================
+	// 左上角 HUD 区：HP / MP
+	// =========================================================
+	auto hpLabel = MakeShared<STextBlock>();
+	hpLabel->SetText("HP");
+	hpLabel->ApplyStyle(theme.text);
+
+	auto hpBar = MakeShared<SProgressBar>();
+	hpBar->SetPercent(0.72f);
+	hpBar->SetDesiredSize(FVector2f(220.0f, 20.0f));
+	hpBar->SetFillColor(FColor(0.85f, 0.15f, 0.15f, 1.0f));
+
+	auto hpValue = MakeShared<STextBlock>();
+	hpValue->SetText("72 / 100");
+	hpValue->ApplyStyle(theme.text);
+
+	auto hpRow = MakeShared<SHorizontalBox>();
+	hpRow->AddSlot(hpLabel, FMargin(0.0f, 0.0f, 10.0f, 0.0f), EHorizontalBoxSizeRule::Auto);
+	hpRow->AddSlot(hpBar, FMargin(0.0f, 0.0f, 10.0f, 0.0f), EHorizontalBoxSizeRule::Auto);
+	hpRow->AddSlot(hpValue, FMargin(0.0f), EHorizontalBoxSizeRule::Auto);
+
+	auto mpLabel = MakeShared<STextBlock>();
+	mpLabel->SetText("MP");
+	mpLabel->ApplyStyle(theme.text);
+
+	auto mpBar = MakeShared<SProgressBar>();
+	mpBar->SetPercent(0.58f);
+	mpBar->SetDesiredSize(FVector2f(220.0f, 20.0f));
+	mpBar->SetFillColor(FColor(0.18f, 0.45f, 0.95f, 1.0f));
+
+	auto mpValue = MakeShared<STextBlock>();
+	mpValue->SetText("40 / 70");
+	mpValue->ApplyStyle(theme.text);
+
+	auto mpRow = MakeShared<SHorizontalBox>();
+	mpRow->AddSlot(mpLabel, FMargin(0.0f, 0.0f, 10.0f, 0.0f), EHorizontalBoxSizeRule::Auto);
+	mpRow->AddSlot(mpBar, FMargin(0.0f, 0.0f, 10.0f, 0.0f), EHorizontalBoxSizeRule::Auto);
+	mpRow->AddSlot(mpValue, FMargin(0.0f), EHorizontalBoxSizeRule::Auto);
+
+	auto hudTitle = MakeShared<STextBlock>();
+	hudTitle->SetText("Player HUD");
+	hudTitle->ApplyStyle(theme.text);
+
+	auto hudBox = MakeShared<SVerticalBox>();
+	hudBox->AddSlot(hudTitle, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	hudBox->AddSlot(hpRow, FMargin(0.0f, 0.0f, 0.0f, 10.0f));
+	hudBox->AddSlot(mpRow, FMargin(0.0f, 0.0f, 0.0f, 0.0f));
+
+	auto hudBorder = MakeShared<SBorder>();
+	hudBorder->ApplyStyle(theme.panelBorder);
+	hudBorder->SetPadding(FMargin(14.0f));
+	hudBorder->SetChild(hudBox);
+
+	// =========================================================
+	// 中央菜单
+	// =========================================================
+	auto menuTitle = MakeShared<STextBlock>();
+	menuTitle->SetText("Pause Menu");
+	menuTitle->ApplyStyle(theme.text);
+
+	auto makeMenuButton = [&](const char* label)
+		{
+			auto txt = MakeShared<STextBlock>();
+			txt->SetText(label);
+			txt->ApplyStyle(theme.text);
+
+			auto btn = MakeShared<SButton>();
+			btn->ApplyStyle(theme.button);
+			btn->SetChild(txt);
+			btn->SetOnClicked([label]()
+				{
+					CryLogAlways("[CryUI] Clicked runtime button: %s", label);
+				});
+			return btn;
+		};
+
+	auto buttonStart = makeMenuButton("Resume");
+	auto buttonSettings = makeMenuButton("Settings");
+	auto buttonQuit = makeMenuButton("Quit");
+
+	auto menuBox = MakeShared<SVerticalBox>();
+	menuBox->AddSlot(menuTitle, FMargin(0.0f, 0.0f, 0.0f, 16.0f));
+	menuBox->AddSlot(buttonStart, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	menuBox->AddSlot(buttonSettings, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	menuBox->AddSlot(buttonQuit, FMargin(0.0f, 0.0f, 0.0f, 0.0f));
+
+	auto menuBorder = MakeShared<SBorder>();
+	menuBorder->ApplyStyle(theme.panelBorder);
+	menuBorder->SetPadding(FMargin(20.0f));
+	menuBorder->SetChild(menuBox);
+
+	// =========================================================
+	// 底部中间技能栏
+	// =========================================================
+	auto skillBar = MakeShared<SHorizontalBox>();
+
+	for (int i = 0; i < 5; ++i)
+	{
+		auto skillText = MakeShared<STextBlock>();
+
+		char label[16];
+		cry_sprintf(label, "Skill %d", i + 1);
+		skillText->SetText(label);
+		skillText->ApplyStyle(theme.text);
+
+		auto skillButton = MakeShared<SButton>();
+		skillButton->ApplyStyle(theme.button);
+		skillButton->SetChild(skillText);
+		skillButton->SetOnClicked([i]()
+			{
+				CryLogAlways("[CryUI] Clicked skill slot: %d", i + 1);
+			});
+
+		skillBar->AddSlot(skillButton, FMargin(6.0f), EHorizontalBoxSizeRule::Auto);
+	}
+
+	auto skillBorder = MakeShared<SBorder>();
+	skillBorder->ApplyStyle(theme.panelBorder);
+	skillBorder->SetPadding(FMargin(10.0f));
+	skillBorder->SetChild(skillBar);
+
+	// =========================================================
+	// 右上角任务提示
+	// =========================================================
+	auto questTitle = MakeShared<STextBlock>();
+	questTitle->SetText("Quest");
+	questTitle->ApplyStyle(theme.text);
+
+	auto questBody = MakeShared<STextBlock>();
+	questBody->SetText("Reach the old ruins\nand investigate the entrance.");
+	questBody->ApplyStyle(theme.text);
+
+	auto questBox = MakeShared<SVerticalBox>();
+	questBox->AddSlot(questTitle, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+	questBox->AddSlot(questBody, FMargin(0.0f));
+
+	auto questBorder = MakeShared<SBorder>();
+	questBorder->ApplyStyle(theme.panelBorder);
+	questBorder->SetPadding(FMargin(12.0f));
+	questBorder->SetChild(questBox);
+
+	// =========================================================
+	// 中央提示文字
+	// =========================================================
+	auto tipText = MakeShared<STextBlock>();
+	tipText->SetText("Press ESC to open pause menu");
+	tipText->ApplyStyle(theme.text);
+
+	auto tipBorder = MakeShared<SBorder>();
+	tipBorder->ApplyStyle(theme.panelBorder);
+	tipBorder->SetPadding(FMargin(12.0f, 8.0f, 12.0f, 8.0f));
+	tipBorder->SetChild(tipText);
+
+	// =========================================================
+	// 放到 Canvas 上
+	// anchor = 父锚点
+	// alignment = 自身对齐点
+	// =========================================================
+
+	// 顶部中央标题
+	root->AddChildAt(
+		titleBorder,
+		FVector2f(0.0f, 40.0f),
+		FVector2f(280.0f, 48.0f),
+		FVector2f(0.5f, 0.0f),
+		FVector2f(0.5f, 0.0f),
+		1);
+
+	// 左上 HUD
+	root->AddChildAt(
+		hudBorder,
+		FVector2f(40.0f, 40.0f),
+		FVector2f(420.0f, 120.0f),
+		FVector2f(0.0f, 0.0f),
+		FVector2f(0.0f, 0.0f),
+		2);
+
+	// 中央菜单
+	root->AddChildAt(
+		menuBorder,
+		FVector2f(0.0f, 0.0f),
+		FVector2f(320.0f, 250.0f),
+		FVector2f(0.5f, 0.5f),
+		FVector2f(0.5f, 0.5f),
+		5);
+
+	// 底部中间技能栏
+	root->AddChildAt(
+		skillBorder,
+		FVector2f(0.0f, -40.0f),
+		FVector2f(520.0f, 84.0f),
+		FVector2f(0.5f, 1.0f),
+		FVector2f(0.5f, 1.0f),
+		3);
+
+	// 右上 Quest
+	root->AddChildAt(
+		questBorder,
+		FVector2f(-40.0f, 40.0f),
+		FVector2f(280.0f, 110.0f),
+		FVector2f(1.0f, 0.0f),
+		FVector2f(1.0f, 0.0f),
+		2);
+
+	// 中央上方提示
+	root->AddChildAt(
+		tipBorder,
+		FVector2f(0.0f, -180.0f),
+		FVector2f(320.0f, 40.0f),
+		FVector2f(0.5f, 0.5f),
+		FVector2f(0.5f, 0.5f),
+		4);
+
+	m_window->SetRoot(root);
+	m_window->Resize(m_viewSize);
+
+	CryLogAlways("[CryUI] Runtime Test UI Built");
+}
+
+void CCryUISystem::BuildDevToolsTestUI()
 {
 	const FUITheme& theme = FUIStyleRegistry::Get().GetTheme();
 

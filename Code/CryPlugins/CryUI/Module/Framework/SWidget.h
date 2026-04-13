@@ -14,6 +14,7 @@ namespace CryUI
 enum SWidgetType
 {
 	eType_SWidget,
+	eType_ProgressBar,
 	eType_SCompoundWidget,
 	eType_SPanel,
 	eType_SScrollBox,

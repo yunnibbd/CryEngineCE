@@ -11,6 +11,11 @@ class SButton : public SCompoundWidget
 public:
 	using FOnClicked = std::function<void()>;
 
+	virtual bool SupportsKeyboardFocus() const override
+	{
+		return true;
+	}
+
 	void SetOnClicked(FOnClicked callback)
 	{
 		m_onClicked = std::move(callback);
@@ -31,10 +36,46 @@ public:
 		m_pressedColor = color;
 	}
 
+	virtual FVector2f ComputeDesiredSize() const override
+	{
+		FVector2f childSize(0.0f, 0.0f);
+
+		if (m_child)
+		{
+			childSize = m_child->ComputeDesiredSize();
+		}
+
+		return FVector2f(
+			childSize.x + m_padding.left + m_padding.right,
+			childSize.y + m_padding.top + m_padding.bottom);
+	}
+
+	virtual void Arrange(const FGeometry& allottedGeometry) override
+	{
+		SWidget::Arrange(allottedGeometry);
+
+		if (m_child && m_child->IsVisible())
+		{
+			const FVector2f childPos(
+				allottedGeometry.position.x + m_padding.left,
+				allottedGeometry.position.y + m_padding.top);
+
+			const FVector2f childSize(
+				std::max(0.0f, allottedGeometry.size.x - m_padding.left - m_padding.right),
+				std::max(0.0f, allottedGeometry.size.y - m_padding.top - m_padding.bottom));
+
+			m_child->Arrange(FGeometry(childPos, childSize));
+		}
+	}
+
 	FReply OnMouseMove(const FPointerEvent& event) override
 	{
-		m_hovered = HitTest(event.screenPosition);
-		return m_hovered ? FReply::Handled() : FReply::Unhandled();
+		const bool hit = HitTest(event.screenPosition);
+		m_hovered = hit;
+
+		// 按下后即使鼠标移出，也保留 pressed 状态；
+		// 是否最终 click，由 MouseUp 时是否命中决定。
+		return hit ? FReply::Handled() : FReply::Unhandled();
 	}
 
 	FReply OnMouseButtonDown(const FPointerEvent& event) override
@@ -43,24 +84,35 @@ public:
 			return FReply::Unhandled();
 
 		m_pressed = true;
-		return FReply::Handled();
+		m_hovered = true;
+
+		// Button 至少要明确请求键盘焦点。
+		// 这里顺带 capture 鼠标，这样按下后移出/移入的交互更稳定。
+		return FReply::Handled()
+			.SetKeyboardFocus()
+			.CaptureMouse();
 	}
 
 	FReply OnMouseButtonUp(const FPointerEvent& event) override
 	{
-		const bool bWasPressed = m_pressed;
+		const bool wasPressed = m_pressed;
 		m_pressed = false;
+		m_hovered = HitTest(event.screenPosition);
 
-		if (bWasPressed && HitTest(event.screenPosition))
+		if (!wasPressed)
+			return FReply::Unhandled();
+
+		if (m_hovered)
 		{
 			if (m_onClicked)
 			{
 				m_onClicked();
 			}
-			return FReply::Handled();
+
+			return FReply::Handled().ReleaseMouse();
 		}
 
-		return FReply::Unhandled();
+		return FReply::Handled().ReleaseMouse();
 	}
 
 	void Paint(FDrawList& drawList, int layer) override

@@ -131,6 +131,7 @@ public:
 			if (!ShouldDrawScrollbar())
 			{
 				m_draggingThumb = false;
+				m_thumbHovered = false;
 				return FReply::Handled();
 			}
 
@@ -181,14 +182,14 @@ public:
 
 		const FRect thumb = GetThumbRect();
 
-		// 点中 thumb：开始拖拽
+		// 点中 thumb：开始拖拽，并请求窗口 capture 鼠标
 		if (thumb.Contains(event.screenPosition))
 		{
 			m_draggingThumb = true;
 			m_thumbHovered = true;
 			m_dragStartMouseY = event.screenPosition.y;
 			m_dragStartScrollOffset = m_scrollOffset;
-			return FReply::Handled();
+			return FReply::Handled().CaptureMouse();
 		}
 
 		// 点中 track 空白区域：翻一页
@@ -222,7 +223,7 @@ public:
 				m_thumbHovered = false;
 			}
 
-			return FReply::Handled();
+			return FReply::Handled().ReleaseMouse();
 		}
 
 		return FReply::Unhandled();

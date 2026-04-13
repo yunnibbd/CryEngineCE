@@ -33,29 +33,114 @@ void UIWindow::Paint(FDrawList& drawList)
 	}
 }
 
+void UIWindow::SetCapturedWidget(const TSharedPtr<SWidget>& widget)
+{
+	m_capturedWidget = widget;
+}
+
+void UIWindow::ClearCapturedWidget()
+{
+	m_capturedWidget.reset();
+}
+
+void UIWindow::ApplyReply(const TSharedPtr<SWidget>& sourceWidget, const FReply& reply)
+{
+	if (!reply.IsHandled() || !sourceWidget)
+		return;
+
+	if (reply.WantsKeyboardFocus())
+	{
+		SetFocusedWidget(sourceWidget);
+	}
+
+	if (reply.WantsMouseCapture())
+	{
+		SetCapturedWidget(sourceWidget);
+	}
+
+	if (reply.WantsMouseRelease())
+	{
+		if (m_capturedWidget == sourceWidget)
+		{
+			ClearCapturedWidget();
+		}
+	}
+}
+
 FReply UIWindow::RouteMouseMove(const FPointerEvent& event)
 {
-	return RouteMouseMoveRecursive(m_root, event);
+	TSharedPtr<SWidget> handledWidget;
+
+	if (m_capturedWidget && m_capturedWidget->IsVisible())
+	{
+		const FReply reply = m_capturedWidget->OnMouseMove(event);
+		if (reply.IsHandled())
+		{
+			handledWidget = m_capturedWidget;
+		}
+
+		m_hoveredWidget = handledWidget;
+		return reply;
+	}
+
+	const FReply reply = RouteMouseMoveRecursive(m_root, event, &handledWidget);
+	m_hoveredWidget = handledWidget;
+	return reply;
 }
 
 FReply UIWindow::RouteMouseButtonDown(const FPointerEvent& event)
 {
-	const FReply reply = RouteMouseButtonDownRecursive(m_root, event);
-	if (!reply.IsHandled())
+	TSharedPtr<SWidget> handledWidget;
+	const FReply reply = RouteMouseButtonDownRecursive(m_root, event, &handledWidget);
+
+	if (reply.IsHandled() && handledWidget)
+	{
+		ApplyReply(handledWidget, reply);
+
+		// 向后兼容：还没迁到新 reply 的可聚焦控件，仍然给焦点
+		if (!reply.WantsKeyboardFocus() && handledWidget->SupportsKeyboardFocus())
+		{
+			SetFocusedWidget(handledWidget);
+		}
+	}
+	else
 	{
 		SetFocusedWidget(nullptr);
 	}
+
 	return reply;
 }
 
 FReply UIWindow::RouteMouseButtonUp(const FPointerEvent& event)
 {
-	return RouteMouseButtonUpRecursive(m_root, event);
+	TSharedPtr<SWidget> handledWidget;
+	FReply reply = FReply::Unhandled();
+
+	if (m_capturedWidget && m_capturedWidget->IsVisible())
+	{
+		reply = m_capturedWidget->OnMouseButtonUp(event);
+		if (reply.IsHandled())
+		{
+			handledWidget = m_capturedWidget;
+		}
+	}
+	else
+	{
+		reply = RouteMouseButtonUpRecursive(m_root, event, &handledWidget);
+	}
+
+	if (reply.IsHandled() && handledWidget)
+	{
+		ApplyReply(handledWidget, reply);
+	}
+
+	return reply;
 }
 
 FReply UIWindow::RouteMouseWheel(const FPointerEvent& event)
 {
-	return RouteMouseWheelRecursive(m_root, event);
+	TSharedPtr<SWidget> handledWidget;
+	return RouteMouseWheelRecursive(m_root, event, &handledWidget);
 }
 
 FReply UIWindow::RouteKeyDown(const FKeyEvent& event)
@@ -94,7 +179,7 @@ void UIWindow::SetFocusedWidget(const TSharedPtr<SWidget>& widget)
 	}
 }
 
-FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
+FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event, TSharedPtr<SWidget>* outHandledWidget)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
@@ -106,7 +191,7 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
 		if (compound->GetChild())
 		{
-			const FReply reply = RouteMouseMoveRecursive(compound->GetChild(), event);
+			const FReply reply = RouteMouseMoveRecursive(compound->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -121,7 +206,7 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 			const auto& children = panel->GetChildren();
 			for (auto it = children.rbegin(); it != children.rend(); ++it)
 			{
-				const FReply reply = RouteMouseMoveRecursive(*it, event);
+				const FReply reply = RouteMouseMoveRecursive(*it, event, outHandledWidget);
 				if (reply.IsHandled())
 					return reply;
 			}
@@ -142,11 +227,17 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 
 		const FReply selfReply = scrollBox->OnMouseMove(event);
 		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
 			return selfReply;
+		}
 
 		if (scrollBox->GetChild())
 		{
-			const FReply reply = RouteMouseMoveRecursive(scrollBox->GetChild(), event);
+			const FReply reply = RouteMouseMoveRecursive(scrollBox->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -167,7 +258,13 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 
 		const FReply selfReply = slider->OnMouseMove(event);
 		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
 			return selfReply;
+		}
 
 		return selfReply;
 	}
@@ -185,18 +282,24 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 
 		const FReply selfReply = splitter->OnMouseMove(event);
 		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
 			return selfReply;
+		}
 
 		if (splitter->GetSecondChild())
 		{
-			const FReply reply = RouteMouseMoveRecursive(splitter->GetSecondChild(), event);
+			const FReply reply = RouteMouseMoveRecursive(splitter->GetSecondChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
 
 		if (splitter->GetFirstChild())
 		{
-			const FReply reply = RouteMouseMoveRecursive(splitter->GetFirstChild(), event);
+			const FReply reply = RouteMouseMoveRecursive(splitter->GetFirstChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -208,10 +311,19 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 		break;
 	}
 
-	return widget->OnMouseMove(event);
+	const FReply selfReply = widget->OnMouseMove(event);
+	if (selfReply.IsHandled())
+	{
+		if (outHandledWidget)
+		{
+			*outHandledWidget = widget;
+		}
+	}
+
+	return selfReply;
 }
 
-FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
+FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event, TSharedPtr<SWidget>* outHandledWidget)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
@@ -223,7 +335,7 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
 		if (compound->GetChild())
 		{
-			const FReply reply = RouteMouseButtonDownRecursive(compound->GetChild(), event);
+			const FReply reply = RouteMouseButtonDownRecursive(compound->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -238,7 +350,7 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 			const auto& children = panel->GetChildren();
 			for (auto it = children.rbegin(); it != children.rend(); ++it)
 			{
-				const FReply reply = RouteMouseButtonDownRecursive(*it, event);
+				const FReply reply = RouteMouseButtonDownRecursive(*it, event, outHandledWidget);
 				if (reply.IsHandled())
 					return reply;
 			}
@@ -256,16 +368,16 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 		const FReply selfReply = scrollBox->OnMouseButtonDown(event);
 		if (selfReply.IsHandled())
 		{
-			if (widget->SupportsKeyboardFocus())
+			if (outHandledWidget)
 			{
-				SetFocusedWidget(widget);
+				*outHandledWidget = widget;
 			}
 			return selfReply;
 		}
 
 		if (scrollBox->GetChild())
 		{
-			const FReply reply = RouteMouseButtonDownRecursive(scrollBox->GetChild(), event);
+			const FReply reply = RouteMouseButtonDownRecursive(scrollBox->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -283,9 +395,9 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 		const FReply selfReply = slider->OnMouseButtonDown(event);
 		if (selfReply.IsHandled())
 		{
-			if (widget->SupportsKeyboardFocus())
+			if (outHandledWidget)
 			{
-				SetFocusedWidget(widget);
+				*outHandledWidget = widget;
 			}
 			return selfReply;
 		}
@@ -303,23 +415,23 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 		const FReply selfReply = splitter->OnMouseButtonDown(event);
 		if (selfReply.IsHandled())
 		{
-			if (widget->SupportsKeyboardFocus())
+			if (outHandledWidget)
 			{
-				SetFocusedWidget(widget);
+				*outHandledWidget = widget;
 			}
 			return selfReply;
 		}
 
 		if (splitter->GetSecondChild())
 		{
-			const FReply reply = RouteMouseButtonDownRecursive(splitter->GetSecondChild(), event);
+			const FReply reply = RouteMouseButtonDownRecursive(splitter->GetSecondChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
 
 		if (splitter->GetFirstChild())
 		{
-			const FReply reply = RouteMouseButtonDownRecursive(splitter->GetFirstChild(), event);
+			const FReply reply = RouteMouseButtonDownRecursive(splitter->GetFirstChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -334,16 +446,16 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 	const FReply selfReply = widget->OnMouseButtonDown(event);
 	if (selfReply.IsHandled())
 	{
-		if (widget->SupportsKeyboardFocus())
+		if (outHandledWidget)
 		{
-			SetFocusedWidget(widget);
+			*outHandledWidget = widget;
 		}
 	}
 
 	return selfReply;
 }
 
-FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
+FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event, TSharedPtr<SWidget>* outHandledWidget)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
@@ -355,7 +467,7 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
 		if (compound->GetChild())
 		{
-			const FReply reply = RouteMouseButtonUpRecursive(compound->GetChild(), event);
+			const FReply reply = RouteMouseButtonUpRecursive(compound->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -370,7 +482,7 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 			const auto& children = panel->GetChildren();
 			for (auto it = children.rbegin(); it != children.rend(); ++it)
 			{
-				const FReply reply = RouteMouseButtonUpRecursive(*it, event);
+				const FReply reply = RouteMouseButtonUpRecursive(*it, event, outHandledWidget);
 				if (reply.IsHandled())
 					return reply;
 			}
@@ -391,11 +503,17 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 
 		const FReply selfReply = scrollBox->OnMouseButtonUp(event);
 		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
 			return selfReply;
+		}
 
 		if (scrollBox->GetChild())
 		{
-			const FReply reply = RouteMouseButtonUpRecursive(scrollBox->GetChild(), event);
+			const FReply reply = RouteMouseButtonUpRecursive(scrollBox->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -416,7 +534,13 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 
 		const FReply selfReply = slider->OnMouseButtonUp(event);
 		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
 			return selfReply;
+		}
 
 		return selfReply;
 	}
@@ -434,18 +558,24 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 
 		const FReply selfReply = splitter->OnMouseButtonUp(event);
 		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
 			return selfReply;
+		}
 
 		if (splitter->GetSecondChild())
 		{
-			const FReply reply = RouteMouseButtonUpRecursive(splitter->GetSecondChild(), event);
+			const FReply reply = RouteMouseButtonUpRecursive(splitter->GetSecondChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
 
 		if (splitter->GetFirstChild())
 		{
-			const FReply reply = RouteMouseButtonUpRecursive(splitter->GetFirstChild(), event);
+			const FReply reply = RouteMouseButtonUpRecursive(splitter->GetFirstChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -457,10 +587,19 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 		break;
 	}
 
-	return widget->OnMouseButtonUp(event);
+	const FReply selfReply = widget->OnMouseButtonUp(event);
+	if (selfReply.IsHandled())
+	{
+		if (outHandledWidget)
+		{
+			*outHandledWidget = widget;
+		}
+	}
+
+	return selfReply;
 }
 
-FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event)
+FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, const FPointerEvent& event, TSharedPtr<SWidget>* outHandledWidget)
 {
 	if (!widget || !widget->IsVisible())
 		return FReply::Unhandled();
@@ -473,7 +612,7 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		const auto& children = panel->GetChildren();
 		for (auto it = children.rbegin(); it != children.rend(); ++it)
 		{
-			const FReply reply = RouteMouseWheelRecursive(*it, event);
+			const FReply reply = RouteMouseWheelRecursive(*it, event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -485,7 +624,7 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		SCompoundWidget* compound = static_cast<SCompoundWidget*>(widget.get());
 		if (compound->GetChild())
 		{
-			const FReply reply = RouteMouseWheelRecursive(compound->GetChild(), event);
+			const FReply reply = RouteMouseWheelRecursive(compound->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -499,16 +638,22 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		if (!scrollBox->HitTest(event.screenPosition))
 			return FReply::Unhandled();
 
-		// 先让子节点有机会处理
 		if (scrollBox->GetChild())
 		{
-			const FReply reply = RouteMouseWheelRecursive(scrollBox->GetChild(), event);
+			const FReply reply = RouteMouseWheelRecursive(scrollBox->GetChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
 
-		// 子节点没处理，再由 ScrollBox 自己处理滚轮
-		return scrollBox->OnMouseWheel(event);
+		const FReply selfReply = scrollBox->OnMouseWheel(event);
+		if (selfReply.IsHandled())
+		{
+			if (outHandledWidget)
+			{
+				*outHandledWidget = widget;
+			}
+		}
+		return selfReply;
 	}
 
 	case SWidgetType::eType_SSplitter:
@@ -520,14 +665,14 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 
 		if (splitter->GetSecondChild())
 		{
-			const FReply reply = RouteMouseWheelRecursive(splitter->GetSecondChild(), event);
+			const FReply reply = RouteMouseWheelRecursive(splitter->GetSecondChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
 
 		if (splitter->GetFirstChild())
 		{
-			const FReply reply = RouteMouseWheelRecursive(splitter->GetFirstChild(), event);
+			const FReply reply = RouteMouseWheelRecursive(splitter->GetFirstChild(), event, outHandledWidget);
 			if (reply.IsHandled())
 				return reply;
 		}
@@ -539,7 +684,16 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 		break;
 	}
 
-	return widget->OnMouseWheel(event);
+	const FReply selfReply = widget->OnMouseWheel(event);
+	if (selfReply.IsHandled())
+	{
+		if (outHandledWidget)
+		{
+			*outHandledWidget = widget;
+		}
+	}
+
+	return selfReply;
 }
 
 }

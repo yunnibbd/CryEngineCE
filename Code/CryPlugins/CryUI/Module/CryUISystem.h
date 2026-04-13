@@ -30,6 +30,8 @@ public:
 	virtual bool OnInputEvent(const SInputEvent& event) override;
 	virtual bool OnInputEventUI(const SUnicodeEvent& event) override;
 private:
+	void BuildRuntimeTestUI();
+	void BuildDevToolsTestUI();
 	void BuildTestUI();
 	FPointerEvent MakePointerEvent(bool leftDown = false, bool rightDown = false) const;
 

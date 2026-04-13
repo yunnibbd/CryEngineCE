@@ -182,7 +182,7 @@ struct FTreeViewStyle
 
 struct FUITheme
 {
-	FTextStyle defaultText;
+	FTextStyle text;
 	FButtonStyle button;
 	FBorderStyle panelBorder;
 	FScrollBarStyle scrollBar;
@@ -198,8 +198,8 @@ struct FUITheme
 	{
 		FUITheme theme;
 
-		theme.defaultText.color = FColor(0.92f, 0.92f, 0.95f, 1.0f);
-		theme.defaultText.fontSize = 18.0f;
+		theme.text.color = FColor(0.92f, 0.92f, 0.95f, 1.0f);
+		theme.text.fontSize = 18.0f;
 
 		theme.button.normalColor = FColor(0.18f, 0.18f, 0.22f, 1.0f);
 		theme.button.hoverColor = FColor(0.24f, 0.24f, 0.30f, 1.0f);
@@ -207,7 +207,7 @@ struct FUITheme
 		theme.button.borderColor = FColor(0.36f, 0.36f, 0.44f, 1.0f);
 		theme.button.borderThickness = 1.0f;
 		theme.button.padding = FMargin(10.0f, 6.0f, 10.0f, 6.0f);
-		theme.button.textStyle = theme.defaultText;
+		theme.button.textStyle = theme.text;
 
 		theme.panelBorder.backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
 		theme.panelBorder.borderColor = FColor(0.35f, 0.35f, 0.42f, 1.0f);
@@ -231,7 +231,7 @@ struct FUITheme
 		theme.checkBox.borderThickness = 1.0f;
 		theme.checkBox.boxSize = 18.0f;
 		theme.checkBox.spacing = 8.0f;
-		theme.checkBox.textStyle = theme.defaultText;
+		theme.checkBox.textStyle = theme.text;
 
 		theme.slider.trackColor = FColor(0.12f, 0.12f, 0.15f, 1.0f);
 		theme.slider.fillColor = FColor(0.20f, 0.45f, 0.95f, 1.0f);
@@ -253,7 +253,7 @@ struct FUITheme
 		theme.tabButton.focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
 		theme.tabButton.borderThickness = 1.0f;
 		theme.tabButton.padding = FMargin(12.0f, 6.0f, 12.0f, 6.0f);
-		theme.tabButton.textStyle = theme.defaultText;
+		theme.tabButton.textStyle = theme.text;
 
 		theme.tabBar.headerBackgroundColor = FColor(0.10f, 0.10f, 0.12f, 1.0f);
 		theme.tabBar.contentBackgroundColor = FColor(0.08f, 0.08f, 0.10f, 0.95f);

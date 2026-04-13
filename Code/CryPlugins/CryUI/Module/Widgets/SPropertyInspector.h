@@ -100,7 +100,7 @@ private:
 		{
 			auto title = MakeShared<STextBlock>();
 			title->SetText("Inspector");
-			title->ApplyStyle(m_theme.defaultText);
+			title->ApplyStyle(m_theme.text);
 			title->SetFontSize(22.0f);
 
 			root->AddSlot(
@@ -117,7 +117,7 @@ private:
 			objectNameBorder->SetBackgroundColor(FColor(0.12f, 0.12f, 0.16f, 0.96f));
 
 			auto objectName = MakeShared<STextBlock>();
-			objectName->ApplyStyle(m_theme.defaultText);
+			objectName->ApplyStyle(m_theme.text);
 			objectName->SetFontSize(18.0f);
 
 			if (m_object)
@@ -143,7 +143,7 @@ private:
 		{
 			auto emptyText = MakeShared<STextBlock>();
 			emptyText->SetText("Select an item in the tree to inspect its properties.");
-			emptyText->ApplyStyle(m_theme.defaultText);
+			emptyText->ApplyStyle(m_theme.text);
 			emptyText->SetFontSize(18.0f);
 
 			root->AddSlot(
@@ -296,7 +296,7 @@ private:
 		const bool expanded = IsCategoryExpanded(categoryName);
 
 		auto label = MakeShared<STextBlock>();
-		label->ApplyStyle(m_theme.defaultText);
+		label->ApplyStyle(m_theme.text);
 		label->SetFontSize(18.0f);
 
 		std::string headerText = expanded ? "[-] " : "[+] ";
@@ -344,7 +344,7 @@ private:
 		{
 			auto nameText = MakeShared<STextBlock>();
 			nameText->SetText(prop.name);
-			nameText->ApplyStyle(m_theme.defaultText);
+			nameText->ApplyStyle(m_theme.text);
 			nameText->SetFontSize(18.0f);
 
 			row->AddSlot(
@@ -387,7 +387,7 @@ private:
 
 		auto text = MakeShared<STextBlock>();
 		text->SetText("Unsupported");
-		text->ApplyStyle(m_theme.defaultText);
+		text->ApplyStyle(m_theme.text);
 		return text;
 	}
 
@@ -430,7 +430,7 @@ private:
 		slider->SetValue(prop.floatValue);
 
 		auto valueText = MakeShared<STextBlock>();
-		valueText->ApplyStyle(m_theme.defaultText);
+		valueText->ApplyStyle(m_theme.text);
 		valueText->SetFontSize(18.0f);
 
 		{
