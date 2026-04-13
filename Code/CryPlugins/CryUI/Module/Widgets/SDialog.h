@@ -1,0 +1,288 @@
+#pragma once
+
+#include "Framework/SCompoundWidget.h"
+#include "Widgets/SBorder.h"
+#include "Widgets/SVerticalBox.h"
+#include "Widgets/STextBlock.h"
+#include "Core/UIStyle.h"
+
+namespace CryUI
+{
+
+class SDialog : public SCompoundWidget
+{
+public:
+	SDialog()
+	{
+		RebuildLayout();
+	}
+
+	virtual const SWidgetType getType() const override
+	{
+		return SWidgetType::eType_Dialog;
+	}
+
+	void SetTitle(const char* text)
+	{
+		m_titleText = text ? text : "";
+		RebuildLayout();
+	}
+
+	void SetTitle(const std::string& text)
+	{
+		m_titleText = text;
+		RebuildLayout();
+	}
+
+	const std::string& GetTitle() const
+	{
+		return m_titleText;
+	}
+
+	void SetContent(const TSharedPtr<SWidget>& content)
+	{
+		m_content = content;
+		RebuildLayout();
+	}
+
+	TSharedPtr<SWidget> GetContent() const
+	{
+		return m_content;
+	}
+
+	void SetPadding(const FMargin& padding)
+	{
+		m_padding = padding;
+		RebuildLayout();
+	}
+
+	const FMargin& GetPadding() const
+	{
+		return m_padding;
+	}
+
+	void SetTitlePadding(const FMargin& padding)
+	{
+		m_titlePadding = padding;
+		RebuildLayout();
+	}
+
+	const FMargin& GetTitlePadding() const
+	{
+		return m_titlePadding;
+	}
+
+	void SetShowTitle(bool show)
+	{
+		m_showTitle = show;
+		RebuildLayout();
+	}
+
+	bool GetShowTitle() const
+	{
+		return m_showTitle;
+	}
+
+	void SetDesiredSize(const FVector2f& size)
+	{
+		m_desiredSize = size;
+	}
+
+	FVector2f GetDesiredDialogSize() const
+	{
+		return m_desiredSize;
+	}
+
+	void SetBackgroundColor(const FColor& color)
+	{
+		m_backgroundColor = color;
+		UpdateBorderStyle();
+	}
+
+	void SetBorderColor(const FColor& color)
+	{
+		m_borderColor = color;
+		UpdateBorderStyle();
+	}
+
+	void SetBorderThickness(float thickness)
+	{
+		m_borderThickness = std::max(0.0f, thickness);
+		UpdateBorderStyle();
+	}
+
+	void SetTitleBackgroundColor(const FColor& color)
+	{
+		m_titleBackgroundColor = color;
+		RebuildLayout();
+	}
+
+	void ApplyStyle(const FBorderStyle& borderStyle, const FTextStyle& titleTextStyle)
+	{
+		m_backgroundColor = borderStyle.backgroundColor;
+		m_borderColor = borderStyle.borderColor;
+		m_borderThickness = borderStyle.borderThickness;
+		m_padding = borderStyle.padding;
+		m_titleTextStyle = titleTextStyle;
+		RebuildLayout();
+	}
+
+	virtual bool SupportsKeyboardFocus() const override
+	{
+		return true;
+	}
+
+	virtual FVector2f ComputeDesiredSize() const override
+	{
+		if (m_rootBorder)
+		{
+			const FVector2f innerSize = m_rootBorder->ComputeDesiredSize();
+			return FVector2f(
+				std::max(m_desiredSize.x, innerSize.x),
+				std::max(m_desiredSize.y, innerSize.y));
+		}
+
+		return m_desiredSize;
+	}
+
+	virtual void Arrange(const FGeometry& allottedGeometry) override
+	{
+		SWidget::Arrange(allottedGeometry);
+
+		if (m_rootBorder)
+		{
+			m_rootBorder->Arrange(allottedGeometry);
+		}
+	}
+
+	virtual void Tick(float deltaTime) override
+	{
+		if (m_rootBorder && m_rootBorder->IsVisible())
+		{
+			m_rootBorder->Tick(deltaTime);
+		}
+	}
+
+	virtual FReply OnMouseMove(const FPointerEvent& event) override
+	{
+		if (!HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		return FReply::Handled();
+	}
+
+	virtual FReply OnMouseButtonDown(const FPointerEvent& event) override
+	{
+		if (!HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		return FReply::Handled().SetKeyboardFocus();
+	}
+
+	virtual FReply OnMouseButtonUp(const FPointerEvent& event) override
+	{
+		if (!HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		return FReply::Handled();
+	}
+
+	virtual FReply OnMouseWheel(const FPointerEvent& event) override
+	{
+		if (!HitTest(event.screenPosition))
+			return FReply::Unhandled();
+
+		return FReply::Handled();
+	}
+
+	virtual void Paint(FDrawList& drawList, int layer) override
+	{
+		if (m_rootBorder && m_rootBorder->IsVisible())
+		{
+			m_rootBorder->Paint(drawList, layer);
+		}
+	}
+
+private:
+	void UpdateBorderStyle()
+	{
+		if (!m_rootBorder)
+			return;
+
+		FBorderStyle style;
+		style.backgroundColor = m_backgroundColor;
+		style.borderColor = m_borderColor;
+		style.borderThickness = m_borderThickness;
+		style.padding = m_padding;
+
+		m_rootBorder->ApplyStyle(style);
+	}
+
+	void RebuildLayout()
+	{
+		auto contentBox = MakeShared<SVerticalBox>();
+
+		if (m_showTitle)
+		{
+			auto titleText = MakeShared<STextBlock>();
+			titleText->SetText(m_titleText.c_str());
+			titleText->ApplyStyle(m_titleTextStyle);
+
+			auto titleBorder = MakeShared<SBorder>();
+			{
+				FBorderStyle titleStyle;
+				titleStyle.backgroundColor = m_titleBackgroundColor;
+				titleStyle.borderColor = FColor(0.0f, 0.0f, 0.0f, 0.0f);
+				titleStyle.borderThickness = 0.0f;
+				titleStyle.padding = m_titlePadding;
+				titleBorder->ApplyStyle(titleStyle);
+			}
+			titleBorder->SetChild(titleText);
+
+			contentBox->AddSlot(titleBorder, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+		}
+
+		if (m_content)
+		{
+			contentBox->AddSlot(m_content, FMargin(0.0f));
+		}
+
+		if (!m_rootBorder)
+		{
+			m_rootBorder = MakeShared<SBorder>();
+		}
+
+		FBorderStyle rootStyle;
+		rootStyle.backgroundColor = m_backgroundColor;
+		rootStyle.borderColor = m_borderColor;
+		rootStyle.borderThickness = m_borderThickness;
+		rootStyle.padding = m_padding;
+		m_rootBorder->ApplyStyle(rootStyle);
+		m_rootBorder->SetChild(contentBox);
+
+		SetChild(m_rootBorder);
+	}
+
+private:
+	std::string m_titleText = "Dialog";
+
+	TSharedPtr<SWidget> m_content;
+	TSharedPtr<SBorder> m_rootBorder;
+
+	bool m_showTitle = true;
+
+	FVector2f m_desiredSize = FVector2f(360.0f, 220.0f);
+
+	FMargin m_padding = FMargin(18.0f, 18.0f, 18.0f, 18.0f);
+	FMargin m_titlePadding = FMargin(10.0f, 8.0f, 10.0f, 8.0f);
+
+	float m_borderThickness = 1.0f;
+
+	FColor m_backgroundColor = FColor(0.08f, 0.08f, 0.10f, 0.96f);
+	FColor m_borderColor = FColor(0.26f, 0.26f, 0.34f, 1.0f);
+	FColor m_titleBackgroundColor = FColor(0.12f, 0.12f, 0.16f, 0.95f);
+
+	FTextStyle m_titleTextStyle;
+};
+
+}

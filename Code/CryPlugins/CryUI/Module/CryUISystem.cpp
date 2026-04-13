@@ -4,6 +4,8 @@
 #include "Core/UITypes.h"
 #include "Widgets/SBorder.h"
 #include "Widgets/SSplitter.h"
+#include "Widgets/SPopupLayer.h"
+#include "Widgets/SDialog.h"
 #include "Widgets/SProgressBar.h"
 #include "Widgets/SListView.h"
 #include "Widgets/SScrollBox.h"
@@ -157,7 +159,7 @@ void CCryUISystem::BuildRuntimeTestUI()
 {
 	const FUITheme& theme = FUIStyleRegistry::Get().GetTheme();
 
-	auto root = MakeShared<SCanvas>();
+	auto baseCanvas = MakeShared<SCanvas>();
 
 	// =========================================================
 	// 标题
@@ -171,8 +173,16 @@ void CCryUISystem::BuildRuntimeTestUI()
 	titleBorder->SetPadding(FMargin(14.0f, 10.0f, 14.0f, 10.0f));
 	titleBorder->SetChild(titleText);
 
+	baseCanvas->AddChildAt(
+		titleBorder,
+		FVector2f(0.0f, 40.0f),
+		FVector2f(280.0f, 48.0f),
+		FVector2f(0.5f, 0.0f),
+		FVector2f(0.5f, 0.0f),
+		1);
+
 	// =========================================================
-	// 左上角 HUD 区：HP / MP
+	// 左上 HUD
 	// =========================================================
 	auto hpLabel = MakeShared<STextBlock>();
 	hpLabel->SetText("HP");
@@ -217,50 +227,20 @@ void CCryUISystem::BuildRuntimeTestUI()
 	auto hudBox = MakeShared<SVerticalBox>();
 	hudBox->AddSlot(hudTitle, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
 	hudBox->AddSlot(hpRow, FMargin(0.0f, 0.0f, 0.0f, 10.0f));
-	hudBox->AddSlot(mpRow, FMargin(0.0f, 0.0f, 0.0f, 0.0f));
+	hudBox->AddSlot(mpRow, FMargin(0.0f));
 
 	auto hudBorder = MakeShared<SBorder>();
 	hudBorder->ApplyStyle(theme.panelBorder);
 	hudBorder->SetPadding(FMargin(14.0f));
 	hudBorder->SetChild(hudBox);
 
-	// =========================================================
-	// 中央菜单
-	// =========================================================
-	auto menuTitle = MakeShared<STextBlock>();
-	menuTitle->SetText("Pause Menu");
-	menuTitle->ApplyStyle(theme.text);
-
-	auto makeMenuButton = [&](const char* label)
-		{
-			auto txt = MakeShared<STextBlock>();
-			txt->SetText(label);
-			txt->ApplyStyle(theme.text);
-
-			auto btn = MakeShared<SButton>();
-			btn->ApplyStyle(theme.button);
-			btn->SetChild(txt);
-			btn->SetOnClicked([label]()
-				{
-					CryLogAlways("[CryUI] Clicked runtime button: %s", label);
-				});
-			return btn;
-		};
-
-	auto buttonStart = makeMenuButton("Resume");
-	auto buttonSettings = makeMenuButton("Settings");
-	auto buttonQuit = makeMenuButton("Quit");
-
-	auto menuBox = MakeShared<SVerticalBox>();
-	menuBox->AddSlot(menuTitle, FMargin(0.0f, 0.0f, 0.0f, 16.0f));
-	menuBox->AddSlot(buttonStart, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
-	menuBox->AddSlot(buttonSettings, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
-	menuBox->AddSlot(buttonQuit, FMargin(0.0f, 0.0f, 0.0f, 0.0f));
-
-	auto menuBorder = MakeShared<SBorder>();
-	menuBorder->ApplyStyle(theme.panelBorder);
-	menuBorder->SetPadding(FMargin(20.0f));
-	menuBorder->SetChild(menuBox);
+	baseCanvas->AddChildAt(
+		hudBorder,
+		FVector2f(40.0f, 40.0f),
+		FVector2f(420.0f, 120.0f),
+		FVector2f(0.0f, 0.0f),
+		FVector2f(0.0f, 0.0f),
+		2);
 
 	// =========================================================
 	// 底部中间技能栏
@@ -292,8 +272,16 @@ void CCryUISystem::BuildRuntimeTestUI()
 	skillBorder->SetPadding(FMargin(10.0f));
 	skillBorder->SetChild(skillBar);
 
+	baseCanvas->AddChildAt(
+		skillBorder,
+		FVector2f(0.0f, -40.0f),
+		FVector2f(520.0f, 84.0f),
+		FVector2f(0.5f, 1.0f),
+		FVector2f(0.5f, 1.0f),
+		3);
+
 	// =========================================================
-	// 右上角任务提示
+	// 右上任务
 	// =========================================================
 	auto questTitle = MakeShared<STextBlock>();
 	questTitle->SetText("Quest");
@@ -312,62 +300,7 @@ void CCryUISystem::BuildRuntimeTestUI()
 	questBorder->SetPadding(FMargin(12.0f));
 	questBorder->SetChild(questBox);
 
-	// =========================================================
-	// 中央提示文字
-	// =========================================================
-	auto tipText = MakeShared<STextBlock>();
-	tipText->SetText("Press ESC to open pause menu");
-	tipText->ApplyStyle(theme.text);
-
-	auto tipBorder = MakeShared<SBorder>();
-	tipBorder->ApplyStyle(theme.panelBorder);
-	tipBorder->SetPadding(FMargin(12.0f, 8.0f, 12.0f, 8.0f));
-	tipBorder->SetChild(tipText);
-
-	// =========================================================
-	// 放到 Canvas 上
-	// anchor = 父锚点
-	// alignment = 自身对齐点
-	// =========================================================
-
-	// 顶部中央标题
-	root->AddChildAt(
-		titleBorder,
-		FVector2f(0.0f, 40.0f),
-		FVector2f(280.0f, 48.0f),
-		FVector2f(0.5f, 0.0f),
-		FVector2f(0.5f, 0.0f),
-		1);
-
-	// 左上 HUD
-	root->AddChildAt(
-		hudBorder,
-		FVector2f(40.0f, 40.0f),
-		FVector2f(420.0f, 120.0f),
-		FVector2f(0.0f, 0.0f),
-		FVector2f(0.0f, 0.0f),
-		2);
-
-	// 中央菜单
-	root->AddChildAt(
-		menuBorder,
-		FVector2f(0.0f, 0.0f),
-		FVector2f(320.0f, 250.0f),
-		FVector2f(0.5f, 0.5f),
-		FVector2f(0.5f, 0.5f),
-		5);
-
-	// 底部中间技能栏
-	root->AddChildAt(
-		skillBorder,
-		FVector2f(0.0f, -40.0f),
-		FVector2f(520.0f, 84.0f),
-		FVector2f(0.5f, 1.0f),
-		FVector2f(0.5f, 1.0f),
-		3);
-
-	// 右上 Quest
-	root->AddChildAt(
+	baseCanvas->AddChildAt(
 		questBorder,
 		FVector2f(-40.0f, 40.0f),
 		FVector2f(280.0f, 110.0f),
@@ -375,19 +308,95 @@ void CCryUISystem::BuildRuntimeTestUI()
 		FVector2f(1.0f, 0.0f),
 		2);
 
-	// 中央上方提示
-	root->AddChildAt(
+	// =========================================================
+	// 中央提示
+	// =========================================================
+	auto tipText = MakeShared<STextBlock>();
+	tipText->SetText("Press ESC to toggle pause menu");
+	tipText->ApplyStyle(theme.text);
+
+	auto tipBorder = MakeShared<SBorder>();
+	tipBorder->ApplyStyle(theme.panelBorder);
+	tipBorder->SetPadding(FMargin(12.0f, 8.0f, 12.0f, 8.0f));
+	tipBorder->SetChild(tipText);
+
+	baseCanvas->AddChildAt(
 		tipBorder,
 		FVector2f(0.0f, -180.0f),
-		FVector2f(320.0f, 40.0f),
+		FVector2f(340.0f, 40.0f),
 		FVector2f(0.5f, 0.5f),
 		FVector2f(0.5f, 0.5f),
 		4);
 
-	m_window->SetRoot(root);
+	// =========================================================
+	// Pause Dialog 内容
+	// =========================================================
+	auto dialogContent = MakeShared<SVerticalBox>();
+
+	auto makeDialogButton = [&](const char* label, const std::function<void()>& onClick)
+		{
+			auto txt = MakeShared<STextBlock>();
+			txt->SetText(label);
+			txt->ApplyStyle(theme.text);
+
+			auto btn = MakeShared<SButton>();
+			btn->ApplyStyle(theme.button);
+			btn->SetChild(txt);
+			btn->SetOnClicked(onClick);
+			return btn;
+		};
+
+	auto resumeBtn = makeDialogButton("Resume", [this]()
+		{
+			if (m_runtimePopupLayer)
+			{
+				m_runtimePopupLayer->SetPopupVisible(false);
+			}
+		});
+
+	auto settingsBtn = makeDialogButton("Settings", []()
+		{
+			CryLogAlways("[CryUI] Settings clicked");
+		});
+
+	auto quitBtn = makeDialogButton("Quit", []()
+		{
+			CryLogAlways("[CryUI] Quit clicked");
+		});
+
+	dialogContent->AddSlot(resumeBtn, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	dialogContent->AddSlot(settingsBtn, FMargin(0.0f, 0.0f, 0.0f, 12.0f));
+	dialogContent->AddSlot(quitBtn, FMargin(0.0f));
+
+	m_pauseDialog = MakeShared<SDialog>();
+	m_pauseDialog->SetTitle("Pause Menu");
+	m_pauseDialog->SetDesiredSize(FVector2f(340.0f, 240.0f));
+	m_pauseDialog->SetContent(dialogContent);
+
+	// =========================================================
+	// Popup Layer Root
+	// =========================================================
+	m_runtimePopupLayer = MakeShared<SPopupLayer>();
+	m_runtimePopupLayer->SetBaseContent(baseCanvas);
+	m_runtimePopupLayer->SetPopup(m_pauseDialog);
+	m_runtimePopupLayer->SetPopupVisible(false);
+	m_runtimePopupLayer->SetToggleOnEscape(true);
+	m_runtimePopupLayer->SetCloseOnDimClick(false);
+
+	m_runtimePopupLayer->SetOnPopupOpened([]()
+		{
+			CryLogAlways("[CryUI] Pause popup opened");
+		});
+
+	m_runtimePopupLayer->SetOnPopupClosed([]()
+		{
+			CryLogAlways("[CryUI] Pause popup closed");
+		});
+
+	m_window->SetRoot(m_runtimePopupLayer);
 	m_window->Resize(m_viewSize);
 
-	CryLogAlways("[CryUI] Runtime Test UI Built");
+	CryLogAlways("[CryUI] Runtime Test UI Built (PopupLayer v2)");
 }
 
 void CCryUISystem::BuildDevToolsTestUI()
@@ -663,73 +672,81 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 	if (!m_window)
 		return false;
 
-	if (event.deviceType != eIDT_Mouse)
-		return false;
-
-	switch (event.keyId)
+	// =========================================================
+	// Mouse
+	// =========================================================
+	if (event.deviceType == eIDT_Mouse)
 	{
-	case eKI_MouseX:
-	case eKI_MouseY:
-	{
-		const FPointerEvent evt = MakePointerEvent();
-		m_app.OnMouseMove(evt);
-		return false;
-	}
-
-	case eKI_Mouse1:
-	{
-		if (event.state & eIS_Pressed)
+		switch (event.keyId)
 		{
-			const FPointerEvent evt = MakePointerEvent(true, false);
-			m_app.OnMouseButtonDown(evt);
+		case eKI_MouseX:
+		case eKI_MouseY:
+		{
+			const FPointerEvent evt = MakePointerEvent();
+			m_app.OnMouseMove(evt);
 			return false;
 		}
-		else if (event.state & eIS_Released)
-		{
-			const FPointerEvent evt = MakePointerEvent(false, false);
-			m_app.OnMouseButtonUp(evt);
-			return false;
-		}
-		break;
-	}
 
-	case eKI_Mouse2:
-	{
-		if (event.state & eIS_Pressed)
+		case eKI_Mouse1:
 		{
-			const FPointerEvent evt = MakePointerEvent(false, true);
-			m_app.OnMouseButtonDown(evt);
-			return false;
+			if (event.state & eIS_Pressed)
+			{
+				const FPointerEvent evt = MakePointerEvent(true, false);
+				m_app.OnMouseButtonDown(evt);
+				return false;
+			}
+			else if (event.state & eIS_Released)
+			{
+				const FPointerEvent evt = MakePointerEvent(false, false);
+				m_app.OnMouseButtonUp(evt);
+				return false;
+			}
+			break;
 		}
-		else if (event.state & eIS_Released)
-		{
-			const FPointerEvent evt = MakePointerEvent(false, false);
-			m_app.OnMouseButtonUp(evt);
-			return false;
-		}
-		break;
-	}
 
-	case eKI_MouseWheelUp:
-	{
-		FPointerEvent evt = MakePointerEvent(false, false);
-		evt.wheelDelta = 1.0f;
-		m_app.OnMouseWheel(evt);
+		case eKI_Mouse2:
+		{
+			if (event.state & eIS_Pressed)
+			{
+				const FPointerEvent evt = MakePointerEvent(false, true);
+				m_app.OnMouseButtonDown(evt);
+				return false;
+			}
+			else if (event.state & eIS_Released)
+			{
+				const FPointerEvent evt = MakePointerEvent(false, false);
+				m_app.OnMouseButtonUp(evt);
+				return false;
+			}
+			break;
+		}
+
+		case eKI_MouseWheelUp:
+		{
+			FPointerEvent evt = MakePointerEvent(false, false);
+			evt.wheelDelta = 1.0f;
+			m_app.OnMouseWheel(evt);
+			return false;
+		}
+
+		case eKI_MouseWheelDown:
+		{
+			FPointerEvent evt = MakePointerEvent(false, false);
+			evt.wheelDelta = -1.0f;
+			m_app.OnMouseWheel(evt);
+			return false;
+		}
+
+		default:
+			break;
+		}
+
 		return false;
 	}
 
-	case eKI_MouseWheelDown:
-	{
-		FPointerEvent evt = MakePointerEvent(false, false);
-		evt.wheelDelta = -1.0f;
-		m_app.OnMouseWheel(evt);
-		return false;
-	}
-
-	default:
-		break;
-	}
-
+	// =========================================================
+	// Keyboard
+	// =========================================================
 	if (event.deviceType == eIDT_Keyboard && event.state == eIS_Pressed)
 	{
 		const EKeyCode key = MapInputKey(event.keyId);
@@ -742,8 +759,7 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 			return false;
 		}
 
-		// 先做最小字符输入：
-		// 没有 Unicode 回调时，用 keyName 兜底支持 ASCII 单字符
+		// 最小 ASCII 字符输入兜底
 		if (IsSingleAsciiKeyName(event.keyName.key))
 		{
 			FCharacterEvent charEvent;
@@ -751,11 +767,12 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 			m_app.OnChar(charEvent);
 			return false;
 		}
+
+		return false;
 	}
 
 	return false;
 }
-
 bool CCryUISystem::OnInputEventUI(const SUnicodeEvent& event)
 {
 	if (!m_window)

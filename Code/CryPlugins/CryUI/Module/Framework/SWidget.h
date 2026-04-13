@@ -15,6 +15,8 @@ enum SWidgetType
 {
 	eType_SWidget,
 	eType_ProgressBar,
+	eType_Dialog,
+	eType_PopupLayer,
 	eType_SCompoundWidget,
 	eType_SPanel,
 	eType_SScrollBox,

@@ -5,6 +5,7 @@
 #include "Widgets/SCanvas.h"
 #include "Widgets/SButton.h"
 #include "Widgets/STextBlock.h"
+#include "Widgets/SPopupLayer.h"
 #include "Core/UIEvents.h"
 
 #include <CryInput/IInput.h>
@@ -54,6 +55,10 @@ private:
 	std::unique_ptr<IUIRenderer> m_renderer;
 
 	STreeIconSet m_treeIcons;
+
+private:
+	TSharedPtr<CryUI::SPopupLayer> m_runtimePopupLayer;
+	TSharedPtr<CryUI::SDialog> m_pauseDialog;
 };
 
 }

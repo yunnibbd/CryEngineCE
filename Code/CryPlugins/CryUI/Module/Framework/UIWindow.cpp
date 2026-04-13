@@ -4,6 +4,8 @@
 #include "Widgets/SScrollBox.h"
 #include "Widgets/SSlider.h"
 #include "Widgets/SSplitter.h"
+#include "Widgets/SDialog.h"
+#include "Widgets/SPopupLayer.h"
 
 namespace CryUI
 {
@@ -147,8 +149,18 @@ FReply UIWindow::RouteKeyDown(const FKeyEvent& event)
 {
 	if (m_focusedWidget && m_focusedWidget->IsVisible())
 	{
-		return m_focusedWidget->OnKeyDown(event);
+		const FReply reply = m_focusedWidget->OnKeyDown(event);
+		if (reply.IsHandled())
+		{
+			return reply;
+		}
 	}
+
+	if (m_root && m_root->IsVisible())
+	{
+		return m_root->OnKeyDown(event);
+	}
+
 	return FReply::Unhandled();
 }
 
@@ -187,6 +199,7 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 	switch (widget->getType())
 	{
 	case SWidgetType::eType_SCompoundWidget:
+	case SWidgetType::eType_Dialog:
 	{
 		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
 		if (compound->GetChild())
@@ -199,6 +212,7 @@ FReply UIWindow::RouteMouseMoveRecursive(const TSharedPtr<SWidget>& widget, cons
 	}
 
 	case SWidgetType::eType_SPanel:
+	case SWidgetType::eType_PopupLayer:
 	{
 		auto panel = std::static_pointer_cast<SPanel>(widget);
 		if (panel)
@@ -331,6 +345,7 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 	switch (widget->getType())
 	{
 	case SWidgetType::eType_SCompoundWidget:
+	case SWidgetType::eType_Dialog:
 	{
 		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
 		if (compound->GetChild())
@@ -343,6 +358,7 @@ FReply UIWindow::RouteMouseButtonDownRecursive(const TSharedPtr<SWidget>& widget
 	}
 
 	case SWidgetType::eType_SPanel:
+	case SWidgetType::eType_PopupLayer:
 	{
 		auto panel = std::static_pointer_cast<SPanel>(widget);
 		if (panel)
@@ -463,6 +479,7 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 	switch (widget->getType())
 	{
 	case SWidgetType::eType_SCompoundWidget:
+	case SWidgetType::eType_Dialog:
 	{
 		auto compound = std::static_pointer_cast<SCompoundWidget>(widget);
 		if (compound->GetChild())
@@ -475,6 +492,7 @@ FReply UIWindow::RouteMouseButtonUpRecursive(const TSharedPtr<SWidget>& widget, 
 	}
 
 	case SWidgetType::eType_SPanel:
+	case SWidgetType::eType_PopupLayer:
 	{
 		auto panel = std::static_pointer_cast<SPanel>(widget);
 		if (panel)
@@ -607,6 +625,7 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 	switch (widget->getType())
 	{
 	case SWidgetType::eType_SPanel:
+	case SWidgetType::eType_PopupLayer:
 	{
 		SPanel* panel = static_cast<SPanel*>(widget.get());
 		const auto& children = panel->GetChildren();
@@ -620,6 +639,7 @@ FReply UIWindow::RouteMouseWheelRecursive(const TSharedPtr<SWidget>& widget, con
 	}
 
 	case SWidgetType::eType_SCompoundWidget:
+	case SWidgetType::eType_Dialog:
 	{
 		SCompoundWidget* compound = static_cast<SCompoundWidget*>(widget.get());
 		if (compound->GetChild())
