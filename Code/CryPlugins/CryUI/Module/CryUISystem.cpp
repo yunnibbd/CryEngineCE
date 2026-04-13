@@ -382,6 +382,8 @@ void CCryUISystem::BuildRuntimeTestUI()
 	m_runtimePopupLayer->SetPopupVisible(false);
 	m_runtimePopupLayer->SetToggleOnEscape(true);
 	m_runtimePopupLayer->SetCloseOnDimClick(false);
+	m_runtimePopupLayer->SetAnimationSpeed(8.0f);
+	m_runtimePopupLayer->SetOpenScaleFrom(0.92f);
 
 	m_runtimePopupLayer->SetOnPopupOpened([]()
 		{
