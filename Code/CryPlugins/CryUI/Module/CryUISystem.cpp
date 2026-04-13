@@ -18,6 +18,7 @@
 #include "Rendering/CrySimpleUIRenderer.h"
 #include "Widgets/SImage.h"
 #include <CryRenderer/ITexture.h>
+#include <CryRenderer/IRenderer.h>
 #include <CryFont/IFont.h>
 #include <CryInput/IHardwareMouse.h>
 
@@ -92,7 +93,49 @@ void CCryUISystem::Initialize(int width, int height)
 	m_app.SetMainWindow(m_window);
 	m_app.Resize(m_viewSize);
 
+	LoadTreeIcons();
+
 	BuildTestUI();
+}
+
+int CCryUISystem::LoadIconTextureId(const char* path)
+{
+	if (!gEnv || !gEnv->pRenderer || !path || !path[0])
+	{
+		return 0;
+	}
+
+	ITexture* pTexture = gEnv->pRenderer->EF_LoadTexture(
+		path,
+		FT_DONT_STREAM | FT_DONT_RELEASE);
+
+	if (!pTexture)
+	{
+		CryLogAlways("[CryUI] Failed to load tree icon: %s", path);
+		return 0;
+	}
+
+	const int texId = pTexture->GetTextureID();
+	CryLogAlways("[CryUI] Loaded tree icon: %s -> %d", path, texId);
+	return texId;
+}
+
+void CCryUISystem::LoadTreeIcons()
+{
+	//TODO ÉÔÎ¢Ìæ»»Â·¾¶
+	m_treeIcons.folder = LoadIconTextureId("Assets/UI/Icons/folder.dds");
+	m_treeIcons.model = LoadIconTextureId("Assets/UI/Icons/model.dds");
+	m_treeIcons.material = LoadIconTextureId("Assets/UI/Icons/material.dds");
+	m_treeIcons.animation = LoadIconTextureId("Assets/UI/Icons/animation.dds");
+	m_treeIcons.file = LoadIconTextureId("Assets/UI/Icons/file.dds");
+
+	CryLogAlways(
+		"[CryUI] Tree icons loaded: folder=%d model=%d material=%d animation=%d file=%d",
+		m_treeIcons.folder,
+		m_treeIcons.model,
+		m_treeIcons.material,
+		m_treeIcons.animation,
+		m_treeIcons.file);
 }
 
 void CCryUISystem::Update(float deltaTime)
@@ -138,17 +181,37 @@ void CCryUISystem::BuildTestUI()
 		{
 			auto characters = STreeView::MakeNode("Characters");
 			characters->isFolder = true;
+			characters->iconTextureId = m_treeIcons.folder;
 
 			auto hero = STreeView::MakeNode("Hero");
 			hero->isFolder = true;
-			hero->children.push_back(STreeView::MakeNode("hero_body.cgf"));
-			hero->children.push_back(STreeView::MakeNode("hero_head.cgf"));
-			hero->children.push_back(STreeView::MakeNode("hero_anim.caf"));
+			hero->iconTextureId = m_treeIcons.folder;
+
+			auto heroBody = STreeView::MakeNode("hero_body.cgf");
+			heroBody->iconTextureId = m_treeIcons.model;
+
+			auto heroHead = STreeView::MakeNode("hero_head.cgf");
+			heroHead->iconTextureId = m_treeIcons.model;
+
+			auto heroAnim = STreeView::MakeNode("hero_anim.caf");
+			heroAnim->iconTextureId = m_treeIcons.animation;
+
+			hero->children.push_back(heroBody);
+			hero->children.push_back(heroHead);
+			hero->children.push_back(heroAnim);
 
 			auto enemy = STreeView::MakeNode("Enemy");
 			enemy->isFolder = true;
-			enemy->children.push_back(STreeView::MakeNode("enemy_body.cgf"));
-			enemy->children.push_back(STreeView::MakeNode("enemy_weapon.cgf"));
+			enemy->iconTextureId = m_treeIcons.folder;
+
+			auto enemyBody = STreeView::MakeNode("enemy_body.cgf");
+			enemyBody->iconTextureId = m_treeIcons.model;
+
+			auto enemyWeapon = STreeView::MakeNode("enemy_weapon.cgf");
+			enemyWeapon->iconTextureId = m_treeIcons.model;
+
+			enemy->children.push_back(enemyBody);
+			enemy->children.push_back(enemyWeapon);
 
 			characters->children.push_back(hero);
 			characters->children.push_back(enemy);
@@ -160,20 +223,54 @@ void CCryUISystem::BuildTestUI()
 		{
 			auto environment = STreeView::MakeNode("Environment");
 			environment->isFolder = true;
+			environment->iconTextureId = m_treeIcons.folder;
 
 			auto rocks = STreeView::MakeNode("Rocks");
 			rocks->isFolder = true;
-			rocks->children.push_back(STreeView::MakeNode("rock_a.cgf"));
-			rocks->children.push_back(STreeView::MakeNode("rock_b.cgf"));
-			rocks->children.push_back(STreeView::MakeNode("rock_c.cgf"));
+			rocks->iconTextureId = m_treeIcons.folder;
+
+			auto rockA = STreeView::MakeNode("rock_a.cgf");
+			rockA->iconTextureId = m_treeIcons.model;
+
+			auto rockB = STreeView::MakeNode("rock_b.cgf");
+			rockB->iconTextureId = m_treeIcons.model;
+
+			auto rockC = STreeView::MakeNode("rock_c.cgf");
+			rockC->iconTextureId = m_treeIcons.model;
+
+			rocks->children.push_back(rockA);
+			rocks->children.push_back(rockB);
+			rocks->children.push_back(rockC);
 
 			auto trees = STreeView::MakeNode("Trees");
 			trees->isFolder = true;
-			trees->children.push_back(STreeView::MakeNode("tree_oak.cgf"));
-			trees->children.push_back(STreeView::MakeNode("tree_pine.cgf"));
+			trees->iconTextureId = m_treeIcons.folder;
+
+			auto treeOak = STreeView::MakeNode("tree_oak.cgf");
+			treeOak->iconTextureId = m_treeIcons.model;
+
+			auto treePine = STreeView::MakeNode("tree_pine.cgf");
+			treePine->iconTextureId = m_treeIcons.model;
+
+			trees->children.push_back(treeOak);
+			trees->children.push_back(treePine);
+
+			auto buildings = STreeView::MakeNode("Buildings");
+			buildings->isFolder = true;
+			buildings->iconTextureId = m_treeIcons.folder;
+
+			auto houseSmall = STreeView::MakeNode("house_small.cgf");
+			houseSmall->iconTextureId = m_treeIcons.model;
+
+			auto warehouseLarge = STreeView::MakeNode("warehouse_large.cgf");
+			warehouseLarge->iconTextureId = m_treeIcons.model;
+
+			buildings->children.push_back(houseSmall);
+			buildings->children.push_back(warehouseLarge);
 
 			environment->children.push_back(rocks);
 			environment->children.push_back(trees);
+			environment->children.push_back(buildings);
 
 			roots.push_back(environment);
 		}
@@ -182,10 +279,40 @@ void CCryUISystem::BuildTestUI()
 		{
 			auto materials = STreeView::MakeNode("Materials");
 			materials->isFolder = true;
-			materials->children.push_back(STreeView::MakeNode("metal.mtl"));
-			materials->children.push_back(STreeView::MakeNode("wood.mtl"));
-			materials->children.push_back(STreeView::MakeNode("glass.mtl"));
+			materials->iconTextureId = m_treeIcons.folder;
+
+			auto metal = STreeView::MakeNode("metal.mtl");
+			metal->iconTextureId = m_treeIcons.material;
+
+			auto wood = STreeView::MakeNode("wood.mtl");
+			wood->iconTextureId = m_treeIcons.material;
+
+			auto glass = STreeView::MakeNode("glass.mtl");
+			glass->iconTextureId = m_treeIcons.material;
+
+			materials->children.push_back(metal);
+			materials->children.push_back(wood);
+			materials->children.push_back(glass);
+
 			roots.push_back(materials);
+		}
+
+		// Misc Files
+		{
+			auto misc = STreeView::MakeNode("Misc");
+			misc->isFolder = true;
+			misc->iconTextureId = m_treeIcons.folder;
+
+			auto readme = STreeView::MakeNode("readme.txt");
+			readme->iconTextureId = m_treeIcons.file;
+
+			auto notes = STreeView::MakeNode("design_notes.txt");
+			notes->iconTextureId = m_treeIcons.file;
+
+			misc->children.push_back(readme);
+			misc->children.push_back(notes);
+
+			roots.push_back(misc);
 		}
 
 		treeView->SetRoots(roots);

@@ -33,11 +33,25 @@ private:
 	void BuildTestUI();
 	FPointerEvent MakePointerEvent(bool leftDown = false, bool rightDown = false) const;
 
+	void LoadTreeIcons();
+	int LoadIconTextureId(const char* path);
+private:
+	struct STreeIconSet
+	{
+		int folder = 0;
+		int model = 0;
+		int material = 0;
+		int animation = 0;
+		int file = 0;
+	};
+
 private:
 	UIApplication m_app;
 	TSharedPtr<UIWindow> m_window;
 	FVector2f m_viewSize;
 	std::unique_ptr<IUIRenderer> m_renderer;
+
+	STreeIconSet m_treeIcons;
 };
 
 }
