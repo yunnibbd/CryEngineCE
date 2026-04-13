@@ -11,6 +11,7 @@
 #include "Widgets/SSlider.h"
 #include "Widgets/SScrollBox.h"
 #include "Widgets/SEditableText.h"
+#include "Widgets/SButton.h"
 
 #include <vector>
 #include <string>
@@ -18,6 +19,7 @@
 #include <functional>
 #include <algorithm>
 #include <cstdio>
+#include <map>
 
 namespace CryUI
 {
@@ -32,6 +34,8 @@ enum class EPropertyType
 struct SPropertyItem
 {
 	std::string name;
+	std::string category = "Default";
+
 	EPropertyType type = EPropertyType::String;
 
 	bool boolValue = false;
@@ -68,6 +72,10 @@ public:
 	void SetObject(const std::shared_ptr<SInspectableObject>& object)
 	{
 		m_object = object;
+
+		// 切对象时保留已有 category 展开状态；
+		// 新 category 默认展开
+		EnsureCategoryStates();
 		Rebuild();
 	}
 
@@ -75,6 +83,13 @@ public:
 	{
 		return m_object;
 	}
+
+private:
+	struct SCategoryGroup
+	{
+		std::string name;
+		std::vector<int> propertyIndices;
+	};
 
 private:
 	void Rebuild()
@@ -94,7 +109,7 @@ private:
 				EVerticalBoxSizeRule::Auto);
 		}
 
-		// 当前对象名
+		// 对象名
 		{
 			auto objectNameBorder = MakeShared<SBorder>();
 			objectNameBorder->ApplyStyle(m_theme.panelBorder);
@@ -138,16 +153,37 @@ private:
 		}
 		else
 		{
+			EnsureCategoryStates();
+
 			auto propertyList = MakeShared<SVerticalBox>();
 
-			for (size_t i = 0; i < m_object->properties.size(); ++i)
+			const std::vector<SCategoryGroup> groups = BuildCategoryGroups();
+
+			for (const SCategoryGroup& group : groups)
 			{
+				// Category Header
 				propertyList->AddSlot(
-					CreatePropertyRow(static_cast<int>(i)),
-					FMargin(0.0f, 0.0f, 0.0f, 8.0f),
+					CreateCategoryHeader(group.name),
+					FMargin(0.0f, 0.0f, 0.0f, 6.0f),
 					EVerticalBoxSizeRule::Auto,
 					1.0f,
-					GetRowHeightForProperty(m_object->properties[i]));
+					32.0f);
+
+				// Category Content
+				if (IsCategoryExpanded(group.name))
+				{
+					for (int propertyIndex : group.propertyIndices)
+					{
+						const SPropertyItem& prop = m_object->properties[propertyIndex];
+
+						propertyList->AddSlot(
+							CreatePropertyRow(propertyIndex),
+							FMargin(12.0f, 0.0f, 0.0f, 8.0f),
+							EVerticalBoxSizeRule::Auto,
+							1.0f,
+							GetRowHeightForProperty(prop));
+					}
+				}
 			}
 
 			auto scrollBox = MakeShared<SScrollBox>();
@@ -166,11 +202,115 @@ private:
 
 		SetChild(root);
 
-		// 如果 Inspector 已经在界面中，重建后立即重新布局
 		if (m_geometry.size.x > 0.0f && m_geometry.size.y > 0.0f)
 		{
 			Arrange(m_geometry);
 		}
+	}
+
+	void EnsureCategoryStates()
+	{
+		if (!m_object)
+			return;
+
+		for (const SPropertyItem& prop : m_object->properties)
+		{
+			const std::string& cat = prop.category.empty() ? m_defaultCategoryName : prop.category;
+
+			if (m_categoryExpanded.find(cat) == m_categoryExpanded.end())
+			{
+				m_categoryExpanded[cat] = true;
+			}
+		}
+	}
+
+	std::vector<SCategoryGroup> BuildCategoryGroups() const
+	{
+		std::vector<SCategoryGroup> groups;
+
+		if (!m_object)
+			return groups;
+
+		std::map<std::string, int> categoryToGroupIndex;
+
+		for (int i = 0; i < static_cast<int>(m_object->properties.size()); ++i)
+		{
+			const SPropertyItem& prop = m_object->properties[i];
+			const std::string categoryName = prop.category.empty() ? m_defaultCategoryName : prop.category;
+
+			auto it = categoryToGroupIndex.find(categoryName);
+			if (it == categoryToGroupIndex.end())
+			{
+				SCategoryGroup group;
+				group.name = categoryName;
+				group.propertyIndices.push_back(i);
+
+				const int groupIndex = static_cast<int>(groups.size());
+				groups.push_back(group);
+				categoryToGroupIndex[categoryName] = groupIndex;
+			}
+			else
+			{
+				groups[it->second].propertyIndices.push_back(i);
+			}
+		}
+
+		return groups;
+	}
+
+	bool IsCategoryExpanded(const std::string& category) const
+	{
+		auto it = m_categoryExpanded.find(category);
+		if (it != m_categoryExpanded.end())
+		{
+			return it->second;
+		}
+		return true;
+	}
+
+	void ToggleCategory(const std::string& category)
+	{
+		auto it = m_categoryExpanded.find(category);
+		if (it == m_categoryExpanded.end())
+		{
+			m_categoryExpanded[category] = false;
+		}
+		else
+		{
+			it->second = !it->second;
+		}
+
+		Rebuild();
+	}
+
+	TSharedPtr<SWidget> CreateCategoryHeader(const std::string& categoryName)
+	{
+		auto button = MakeShared<SButton>();
+
+		// Create button style and apply padding here
+		FButtonStyle buttonStyle;
+		buttonStyle.padding = FMargin(8.0f, 4.0f, 8.0f, 4.0f);
+
+		button->ApplyStyle(buttonStyle);
+
+		const bool expanded = IsCategoryExpanded(categoryName);
+
+		auto label = MakeShared<STextBlock>();
+		label->ApplyStyle(m_theme.defaultText);
+		label->SetFontSize(18.0f);
+
+		std::string headerText = expanded ? "[-] " : "[+] ";
+		headerText += categoryName;
+		label->SetText(headerText);
+
+		button->SetChild(label);
+
+		button->SetOnClicked([this, categoryName]()
+			{
+				ToggleCategory(categoryName);
+			});
+
+		return button;
 	}
 
 	float GetRowHeightForProperty(const SPropertyItem& prop) const
@@ -350,6 +490,9 @@ private:
 private:
 	FUITheme m_theme;
 	std::shared_ptr<SInspectableObject> m_object;
+
+	std::map<std::string, bool> m_categoryExpanded;
+	std::string m_defaultCategoryName = "Default";
 };
 
 }

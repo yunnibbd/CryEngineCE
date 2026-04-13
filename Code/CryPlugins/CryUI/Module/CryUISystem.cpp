@@ -175,18 +175,20 @@ void CCryUISystem::BuildTestUI()
 			return obj;
 		};
 
-	auto addBoolProp = [](std::shared_ptr<SInspectableObject>& obj, const char* name, bool value)
+	auto addBoolProp = [](std::shared_ptr<SInspectableObject>& obj, const char* category, const char* name, bool value)
 		{
 			SPropertyItem p;
+			p.category = category;
 			p.name = name;
 			p.type = EPropertyType::Bool;
 			p.boolValue = value;
 			obj->properties.push_back(p);
 		};
 
-	auto addFloatProp = [](std::shared_ptr<SInspectableObject>& obj, const char* name, float value, float minV, float maxV, float step)
+	auto addFloatProp = [](std::shared_ptr<SInspectableObject>& obj, const char* category, const char* name, float value, float minV, float maxV, float step)
 		{
 			SPropertyItem p;
+			p.category = category;
 			p.name = name;
 			p.type = EPropertyType::Float;
 			p.floatValue = value;
@@ -196,182 +198,148 @@ void CCryUISystem::BuildTestUI()
 			obj->properties.push_back(p);
 		};
 
-	auto addStringProp = [](std::shared_ptr<SInspectableObject>& obj, const char* name, const char* value)
+	auto addStringProp = [](std::shared_ptr<SInspectableObject>& obj, const char* category, const char* name, const char* value)
 		{
 			SPropertyItem p;
+			p.category = category;
 			p.name = name;
 			p.type = EPropertyType::String;
 			p.stringValue = value;
 			obj->properties.push_back(p);
 		};
 
+	// Characters
 	{
-		auto title = MakeShared<STextBlock>();
-		title->SetText("Assets");
-		title->ApplyStyle(theme.defaultText);
-		title->SetFontSize(22.0f);
+		auto characters = STreeView::MakeNode("Characters");
+		characters->isFolder = true;
+		characters->iconTextureId = m_treeIcons.folder;
 
-		leftPanel->AddSlot(
-			title,
-			FMargin(0.0f, 0.0f, 0.0f, 12.0f),
-			EVerticalBoxSizeRule::Auto);
+		auto charactersObj = makeInspectable("Characters");
+		addBoolProp(charactersObj, "Render", "Visible", true);
+		addBoolProp(charactersObj, "Render", "Locked", false);
+		addStringProp(charactersObj, "", "Category", "Characters");
+		nodeToInspectable[characters.get()] = charactersObj;
 
-		// Characters
-		{
-			auto characters = STreeView::MakeNode("Characters");
-			characters->isFolder = true;
-			characters->iconTextureId = m_treeIcons.folder;
+		auto hero = STreeView::MakeNode("Hero");
+		hero->isFolder = true;
+		hero->iconTextureId = m_treeIcons.folder;
 
-			auto charactersObj = makeInspectable("Characters");
-			addBoolProp(charactersObj, "Visible", true);
-			addBoolProp(charactersObj, "Locked", false);
-			addStringProp(charactersObj, "Category", "Characters");
-			nodeToInspectable[characters.get()] = charactersObj;
+		auto heroObj = makeInspectable("Hero");
+		addBoolProp(heroObj, "Render", "Visible", true);
+		addBoolProp(heroObj, "Render", "Locked", false);
+		addFloatProp(heroObj, "Transform", "LOD Distance", 40.0f, 0.0f, 200.0f, 1.0f);
+		addStringProp(heroObj, "", "Asset Path", "Objects/Characters/Hero");
+		nodeToInspectable[hero.get()] = heroObj;
 
-			auto hero = STreeView::MakeNode("Hero");
-			hero->isFolder = true;
-			hero->iconTextureId = m_treeIcons.folder;
+		auto heroBody = STreeView::MakeNode("hero_body.cgf");
+		heroBody->iconTextureId = m_treeIcons.model;
 
-			auto heroObj = makeInspectable("Hero");
-			addBoolProp(heroObj, "Visible", true);
-			addBoolProp(heroObj, "Locked", false);
-			addFloatProp(heroObj, "LOD Distance", 40.0f, 0.0f, 200.0f, 1.0f);
-			addStringProp(heroObj, "Asset Path", "Objects/Characters/Hero");
-			nodeToInspectable[hero.get()] = heroObj;
+		auto heroBodyObj = makeInspectable("hero_body.cgf");
+		addBoolProp(heroBodyObj, "Render", "Visible", true);
+		addBoolProp(heroBodyObj, "Render", "Cast Shadow", true);
+		addFloatProp(heroBodyObj, "Transform", "Scale", 1.0f, 0.1f, 5.0f, 0.1f);
+		addFloatProp(heroBodyObj, "Physics", "Mass", 75.0f, 0.0f, 200.0f, 1.0f);
+		addStringProp(heroBodyObj, "Material", "Material", "metal.mtl");
+		nodeToInspectable[heroBody.get()] = heroBodyObj;
 
-			auto heroBody = STreeView::MakeNode("hero_body.cgf");
-			heroBody->iconTextureId = m_treeIcons.model;
+		auto heroAnim = STreeView::MakeNode("hero_anim.caf");
+		heroAnim->iconTextureId = m_treeIcons.animation;
 
-			auto heroBodyObj = makeInspectable("hero_body.cgf");
-			addBoolProp(heroBodyObj, "Visible", true);
-			addBoolProp(heroBodyObj, "Cast Shadow", true);
-			addFloatProp(heroBodyObj, "Mass", 75.0f, 0.0f, 200.0f, 1.0f);
-			addStringProp(heroBodyObj, "Material", "metal.mtl");
-			nodeToInspectable[heroBody.get()] = heroBodyObj;
+		auto heroAnimObj = makeInspectable("hero_anim.caf");
+		addBoolProp(heroAnimObj, "Animation", "Loop", true);
+		addFloatProp(heroAnimObj, "Animation", "Playback Speed", 1.0f, 0.1f, 3.0f, 0.1f);
+		addStringProp(heroAnimObj, "Animation", "Animation Tag", "locomotion");
+		nodeToInspectable[heroAnim.get()] = heroAnimObj;
 
-			auto heroAnim = STreeView::MakeNode("hero_anim.caf");
-			heroAnim->iconTextureId = m_treeIcons.animation;
+		hero->children.push_back(heroBody);
+		hero->children.push_back(heroAnim);
 
-			auto heroAnimObj = makeInspectable("hero_anim.caf");
-			addBoolProp(heroAnimObj, "Loop", true);
-			addFloatProp(heroAnimObj, "Playback Speed", 1.0f, 0.1f, 3.0f, 0.1f);
-			addStringProp(heroAnimObj, "Animation Tag", "locomotion");
-			nodeToInspectable[heroAnim.get()] = heroAnimObj;
+		auto enemy = STreeView::MakeNode("Enemy");
+		enemy->isFolder = true;
+		enemy->iconTextureId = m_treeIcons.folder;
 
-			hero->children.push_back(heroBody);
-			hero->children.push_back(heroAnim);
+		auto enemyObj = makeInspectable("Enemy");
+		addBoolProp(enemyObj, "Render", "Visible", true);
+		addBoolProp(enemyObj, "Render", "Locked", false);
+		addFloatProp(enemyObj, "", "Aggro Range", 15.0f, 0.0f, 100.0f, 1.0f);
+		addStringProp(enemyObj, "", "Faction", "Hostile");
+		nodeToInspectable[enemy.get()] = enemyObj;
 
-			auto enemy = STreeView::MakeNode("Enemy");
-			enemy->isFolder = true;
-			enemy->iconTextureId = m_treeIcons.folder;
+		characters->children.push_back(hero);
+		characters->children.push_back(enemy);
 
-			auto enemyObj = makeInspectable("Enemy");
-			addBoolProp(enemyObj, "Visible", true);
-			addBoolProp(enemyObj, "Locked", false);
-			addFloatProp(enemyObj, "Aggro Range", 15.0f, 0.0f, 100.0f, 1.0f);
-			addStringProp(enemyObj, "Faction", "Hostile");
-			nodeToInspectable[enemy.get()] = enemyObj;
-
-			characters->children.push_back(hero);
-			characters->children.push_back(enemy);
-
-			roots.push_back(characters);
-		}
-
-		// Environment
-		{
-			auto environment = STreeView::MakeNode("Environment");
-			environment->isFolder = true;
-			environment->iconTextureId = m_treeIcons.folder;
-
-			auto envObj = makeInspectable("Environment");
-			addBoolProp(envObj, "Visible", true);
-			addBoolProp(envObj, "Streaming", true);
-			addStringProp(envObj, "Folder", "Objects/Environment");
-			nodeToInspectable[environment.get()] = envObj;
-
-			auto rocks = STreeView::MakeNode("Rocks");
-			rocks->isFolder = true;
-			rocks->iconTextureId = m_treeIcons.folder;
-
-			auto rocksObj = makeInspectable("Rocks");
-			addBoolProp(rocksObj, "Visible", true);
-			addFloatProp(rocksObj, "Density", 0.8f, 0.0f, 1.0f, 0.05f);
-			addStringProp(rocksObj, "Layer", "World");
-			nodeToInspectable[rocks.get()] = rocksObj;
-
-			auto rockA = STreeView::MakeNode("rock_a.cgf");
-			rockA->iconTextureId = m_treeIcons.model;
-
-			auto rockAObj = makeInspectable("rock_a.cgf");
-			addBoolProp(rockAObj, "Visible", true);
-			addBoolProp(rockAObj, "Collision", true);
-			addFloatProp(rockAObj, "Scale", 1.0f, 0.1f, 5.0f, 0.1f);
-			addStringProp(rockAObj, "Material", "stone.mtl");
-			nodeToInspectable[rockA.get()] = rockAObj;
-
-			auto rockB = STreeView::MakeNode("rock_b.cgf");
-			rockB->iconTextureId = m_treeIcons.model;
-
-			auto rockBObj = makeInspectable("rock_b.cgf");
-			addBoolProp(rockBObj, "Visible", true);
-			addBoolProp(rockBObj, "Collision", true);
-			addFloatProp(rockBObj, "Scale", 1.2f, 0.1f, 5.0f, 0.1f);
-			addStringProp(rockBObj, "Material", "stone.mtl");
-			nodeToInspectable[rockB.get()] = rockBObj;
-
-			rocks->children.push_back(rockA);
-			rocks->children.push_back(rockB);
-
-			environment->children.push_back(rocks);
-			roots.push_back(environment);
-		}
-
-		// Materials
-		{
-			auto materials = STreeView::MakeNode("Materials");
-			materials->isFolder = true;
-			materials->iconTextureId = m_treeIcons.folder;
-
-			auto matFolderObj = makeInspectable("Materials");
-			addBoolProp(matFolderObj, "Visible", true);
-			addStringProp(matFolderObj, "Folder", "Materials");
-			nodeToInspectable[materials.get()] = matFolderObj;
-
-			auto metal = STreeView::MakeNode("metal.mtl");
-			metal->iconTextureId = m_treeIcons.material;
-
-			auto metalObj = makeInspectable("metal.mtl");
-			addBoolProp(metalObj, "Two Sided", false);
-			addFloatProp(metalObj, "Roughness", 0.35f, 0.0f, 1.0f, 0.01f);
-			addFloatProp(metalObj, "Metalness", 1.0f, 0.0f, 1.0f, 0.01f);
-			addStringProp(metalObj, "Shader", "Illum");
-			nodeToInspectable[metal.get()] = metalObj;
-
-			auto wood = STreeView::MakeNode("wood.mtl");
-			wood->iconTextureId = m_treeIcons.material;
-
-			auto woodObj = makeInspectable("wood.mtl");
-			addBoolProp(woodObj, "Two Sided", false);
-			addFloatProp(woodObj, "Roughness", 0.75f, 0.0f, 1.0f, 0.01f);
-			addFloatProp(woodObj, "Metalness", 0.0f, 0.0f, 1.0f, 0.01f);
-			addStringProp(woodObj, "Shader", "Illum");
-			nodeToInspectable[wood.get()] = woodObj;
-
-			materials->children.push_back(metal);
-			materials->children.push_back(wood);
-
-			roots.push_back(materials);
-		}
-
-		treeView->SetRoots(roots);
-
-		leftPanel->AddSlot(
-			treeView,
-			FMargin(0.0f),
-			EVerticalBoxSizeRule::Fill,
-			1.0f);
+		roots.push_back(characters);
 	}
+
+	// Environment
+	{
+		auto environment = STreeView::MakeNode("Environment");
+		environment->isFolder = true;
+		environment->iconTextureId = m_treeIcons.folder;
+
+		auto envObj = makeInspectable("Environment");
+		addBoolProp(envObj, "Render", "Visible", true);
+		addBoolProp(envObj, "Render", "Streaming", true);
+		addStringProp(envObj, "", "Folder", "Objects/Environment");
+		nodeToInspectable[environment.get()] = envObj;
+
+		auto rocks = STreeView::MakeNode("Rocks");
+		rocks->isFolder = true;
+		rocks->iconTextureId = m_treeIcons.folder;
+
+		auto rocksObj = makeInspectable("Rocks");
+		addBoolProp(rocksObj, "", "Visible", true);
+		addFloatProp(rocksObj, "", "Density", 0.8f, 0.0f, 1.0f, 0.05f);
+		addStringProp(rocksObj, "", "Layer", "World");
+		nodeToInspectable[rocks.get()] = rocksObj;
+
+		auto rockA = STreeView::MakeNode("rock_a.cgf");
+		rockA->iconTextureId = m_treeIcons.model;
+
+		auto rockAObj = makeInspectable("rock_a.cgf");
+		addBoolProp(rockAObj, "Render", "Visible", true);
+		addBoolProp(rockAObj, "Render", "Collision", true);
+		addFloatProp(rockAObj, "Transform", "Scale", 1.0f, 0.1f, 5.0f, 0.1f);
+		addStringProp(rockAObj, "", "Material", "stone.mtl");
+		nodeToInspectable[rockA.get()] = rockAObj;
+
+		rocks->children.push_back(rockA);
+		environment->children.push_back(rocks);
+		roots.push_back(environment);
+	}
+
+	// Materials
+	{
+		auto materials = STreeView::MakeNode("Materials");
+		materials->isFolder = true;
+		materials->iconTextureId = m_treeIcons.folder;
+
+		auto matFolderObj = makeInspectable("Materials");
+		addBoolProp(matFolderObj, "Render", "Visible", true);
+		addStringProp(matFolderObj, "", "Folder", "Materials");
+		nodeToInspectable[materials.get()] = matFolderObj;
+
+		auto metal = STreeView::MakeNode("metal.mtl");
+		metal->iconTextureId = m_treeIcons.material;
+
+		auto metalObj = makeInspectable("metal.mtl");
+		addBoolProp(metalObj, "Surface", "Two Sided", false);
+		addFloatProp(metalObj, "Surface", "Roughness", 0.35f, 0.0f, 1.0f, 0.01f);
+		addFloatProp(metalObj, "Surface", "Metalness", 1.0f, 0.0f, 1.0f, 0.01f);
+		addStringProp(metalObj, "", "Shader", "Illum");
+		nodeToInspectable[metal.get()] = metalObj;
+
+		materials->children.push_back(metal);
+		roots.push_back(materials);
+	}
+
+	treeView->SetRoots(roots);
+
+	leftPanel->AddSlot(
+		treeView,
+		FMargin(0.0f),
+		EVerticalBoxSizeRule::Fill,
+		1.0f);
 
 	auto leftBorder = MakeShared<SBorder>();
 	leftBorder->ApplyStyle(theme.panelBorder);
@@ -400,34 +368,6 @@ void CCryUISystem::BuildTestUI()
 			else
 			{
 				propertyInspector->SetObject(nullptr);
-			}
-		});
-
-	treeView->SetOnItemDoubleClicked([](const std::shared_ptr<STreeView::STreeNode>& node)
-		{
-			if (node)
-			{
-				CryLogAlways("[CryUI] Tree DoubleClicked: %s", node->label.c_str());
-			}
-		});
-
-	treeView->SetOnVisibilityChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool visible)
-		{
-			if (node)
-			{
-				CryLogAlways("[CryUI] Tree Visibility Changed: %s -> %s",
-					node->label.c_str(),
-					visible ? "Visible" : "Hidden");
-			}
-		});
-
-	treeView->SetOnLockedChanged([](const std::shared_ptr<STreeView::STreeNode>& node, bool locked)
-		{
-			if (node)
-			{
-				CryLogAlways("[CryUI] Tree Locked Changed: %s -> %s",
-					node->label.c_str(),
-					locked ? "Locked" : "Unlocked");
 			}
 		});
 
