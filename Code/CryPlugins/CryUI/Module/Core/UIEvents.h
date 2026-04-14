@@ -24,6 +24,8 @@ enum class EKeyCode : uint32_t
 	DeleteKey,
 	Left,
 	Right,
+	Up,
+	Down,
 	Home,
 	End
 };

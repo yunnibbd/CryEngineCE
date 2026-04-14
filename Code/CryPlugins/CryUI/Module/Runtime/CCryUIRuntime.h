@@ -3,7 +3,12 @@
 #include "Framework/UIWindow.h"
 #include "Widgets/SPopupLayer.h"
 #include "Widgets/SDialog.h"
+#include "Widgets/SButton.h"
 #include "Runtime/Pages/SHUDPage.h"
+#include "Runtime/UIEventBus.h"
+#include "Runtime/ScreenLayoutManager.h"
+
+#include <vector>
 
 namespace CryUI
 {
@@ -11,10 +16,20 @@ namespace CryUI
 class CCryUIRuntime
 {
 public:
-	void Initialize(UIWindow* window, const FVector2f& viewSize);
+	void Initialize(UIWindow* window, const FVector2f& viewSize, CCryUIEventBus* eventBus);
 	void Shutdown();
 
 	void Tick(float deltaTime);
+
+	void Resize(const FVector2f& viewSize);
+
+	void SetDesignResolution(const FVector2f& designSize);
+	void SetSafePadding(const FMargin& padding);
+
+	const FCryUIScreenMetrics& GetScreenMetrics() const
+	{
+		return m_screenLayout.GetMetrics();
+	}
 
 	void TogglePauseMenu();
 	void SetPauseMenuVisible(bool visible);
@@ -24,6 +39,11 @@ public:
 	void SetMana(float current, float max);
 	void SetQuestText(const std::string& text);
 	void SetHintText(const std::string& text);
+
+	void HandleUIAction(EUIAction action);
+
+	// 给系统输入桥接层调用
+	bool HandlePauseMenuNavigationKey(const FKeyEvent& event);
 
 	TSharedPtr<SPopupLayer> GetRootLayer() const
 	{
@@ -39,13 +59,32 @@ private:
 	void BuildUI();
 	TSharedPtr<SDialog> BuildPauseDialog();
 
+	void BindEventBus();
+	void UnbindEventBus();
+	void HandleUIEvent(const SUIEvent& event);
+
+	void ApplyScreenMetricsToPages();
+
+	void ClearPauseMenuNavigation();
+	void FocusPauseMenuButton(int index);
+	void MovePauseMenuFocus(int delta);
+	void ConfirmPauseMenuSelection();
+
 private:
 	UIWindow* m_window = nullptr;
 	FVector2f m_viewSize = FVector2f(1920.0f, 1080.0f);
 
+	CCryUIEventBus* m_eventBus = nullptr;
+	CCryUIEventBus::ListenerId m_eventListenerId = 0;
+
+	CCryUIScreenLayoutManager m_screenLayout;
+
 	TSharedPtr<SPopupLayer> m_rootLayer;
 	TSharedPtr<SHUDPage> m_hudPage;
 	TSharedPtr<SDialog> m_pauseDialog;
+
+	std::vector<TSharedPtr<SButton>> m_pauseMenuButtons;
+	int m_pauseMenuFocusIndex = -1;
 };
 
 }

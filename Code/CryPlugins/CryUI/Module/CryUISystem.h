@@ -2,13 +2,10 @@
 
 #include "ICryUISystem.h"
 #include "Framework/UIApplication.h"
-#include "Widgets/SCanvas.h"
-#include "Widgets/SButton.h"
-#include "Widgets/STextBlock.h"
-#include "Widgets/SPopupLayer.h"
 #include "Core/UIEvents.h"
-
 #include "Runtime/CCryUIRuntime.h"
+#include "Runtime/UIEventBus.h"
+#include "Runtime/UIActionMap.h"
 
 #include <CryInput/IInput.h>
 
@@ -17,9 +14,9 @@ namespace CryUI
 
 class IUIRenderer;
 
-class CCryUISystem 
-	: public ICryUISystem,
-	public IInputEventListener
+class CCryUISystem
+	: public ICryUISystem
+	, public IInputEventListener
 {
 public:
 	CCryUISystem();
@@ -32,14 +29,17 @@ public:
 
 	virtual bool OnInputEvent(const SInputEvent& event) override;
 	virtual bool OnInputEventUI(const SUnicodeEvent& event) override;
+
 private:
 	void BuildRuntimeTestUI();
 	void BuildDevToolsTestUI();
 	void BuildTestUI();
+
 	FPointerEvent MakePointerEvent(bool leftDown = false, bool rightDown = false) const;
 
 	void LoadTreeIcons();
 	int LoadIconTextureId(const char* path);
+
 private:
 	struct STreeIconSet
 	{
@@ -58,10 +58,9 @@ private:
 
 	STreeIconSet m_treeIcons;
 
-private:
-	TSharedPtr<CryUI::SPopupLayer> m_runtimePopupLayer;
-	TSharedPtr<CryUI::SDialog> m_pauseDialog;
-	CryUI::CCryUIRuntime m_runtime;
+	CCryUIRuntime m_runtime;
+	CCryUIEventBus m_uiEventBus;
+	CCryUIActionMap m_uiActionMap;
 };
 
 }

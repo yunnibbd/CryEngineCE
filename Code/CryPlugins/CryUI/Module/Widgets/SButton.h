@@ -36,6 +36,40 @@ public:
 		m_pressedColor = color;
 	}
 
+	void SetFocusedBorderColor(const FColor& color)
+	{
+		m_focusedBorderColor = color;
+	}
+
+	void SetFocused(bool focused)
+	{
+		m_focused = focused;
+	}
+
+	bool IsFocusedVisual() const
+	{
+		return m_focused;
+	}
+
+	void Click()
+	{
+		if (m_onClicked)
+		{
+			m_onClicked();
+		}
+	}
+
+	virtual void OnFocusReceived() override
+	{
+		m_focused = true;
+	}
+
+	virtual void OnFocusLost() override
+	{
+		m_focused = false;
+		m_pressed = false;
+	}
+
 	virtual FVector2f ComputeDesiredSize() const override
 	{
 		FVector2f childSize(0.0f, 0.0f);
@@ -99,15 +133,22 @@ public:
 
 		if (m_hovered)
 		{
-			if (m_onClicked)
-			{
-				m_onClicked();
-			}
-
+			Click();
 			return FReply::Handled().ReleaseMouse();
 		}
 
 		return FReply::Handled().ReleaseMouse();
+	}
+
+	virtual FReply OnKeyDown(const FKeyEvent& event) override
+	{
+		if (event.key == EKeyCode::Enter || event.key == EKeyCode::Space)
+		{
+			Click();
+			return FReply::Handled();
+		}
+
+		return FReply::Unhandled();
 	}
 
 	void Paint(FDrawList& drawList, int layer) override
@@ -117,12 +158,12 @@ public:
 		{
 			finalColor = m_pressedColor;
 		}
-		else if (m_hovered)
+		else if (m_hovered || m_focused)
 		{
 			finalColor = m_hoverColor;
 		}
 
-		FColor borderColor = m_borderColor;
+		FColor borderColor = m_focused ? m_focusedBorderColor : m_borderColor;
 
 		const float opacity = std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
 		finalColor.a *= opacity;
@@ -175,11 +216,13 @@ private:
 
 	bool m_hovered = false;
 	bool m_pressed = false;
+	bool m_focused = false;
 
 	FColor m_normalColor = FColor(0.15f, 0.15f, 0.18f, 0.95f);
 	FColor m_hoverColor = FColor(0.22f, 0.22f, 0.28f, 0.95f);
 	FColor m_pressedColor = FColor(0.08f, 0.08f, 0.12f, 0.95f);
 	FColor m_borderColor = FColor(0.36f, 0.36f, 0.44f, 1.0f);
+	FColor m_focusedBorderColor = FColor(0.20f, 0.55f, 1.0f, 1.0f);
 
 	float m_borderThickness = 1.0f;
 	FMargin m_padding = FMargin(10.0f, 6.0f, 10.0f, 6.0f);

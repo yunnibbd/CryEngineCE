@@ -9,11 +9,11 @@
 #include "Widgets/STextBlock.h"
 #include "Widgets/SProgressBar.h"
 #include "Core/UIStyle.h"
+#include "Runtime/ScreenLayoutManager.h"
 
 #include <algorithm>
 #include <cstdio>
-
-#include <CrySystem/ISystem.h>
+#include <string>
 
 namespace CryUI
 {
@@ -29,6 +29,12 @@ public:
 	virtual const SWidgetType getType() const override
 	{
 		return SWidgetType::eType_SCompoundWidget;
+	}
+
+	void ApplyScreenMetrics(const FCryUIScreenMetrics& metrics)
+	{
+		m_screenMetrics = metrics;
+		BuildUI();
 	}
 
 	void SetHealth(float current, float max)
@@ -96,6 +102,16 @@ private:
 		const FUITheme& theme = FUIStyleRegistry::Get().GetTheme();
 
 		m_rootCanvas = MakeShared<SCanvas>();
+		m_safeCanvas = MakeShared<SCanvas>();
+
+		// safe canvas 占据安全区域
+		m_rootCanvas->AddChildAt(
+			m_safeCanvas,
+			m_screenMetrics.safeRectPosition,
+			m_screenMetrics.safeRectSize,
+			FVector2f(0.0f, 0.0f),
+			FVector2f(0.0f, 0.0f),
+			0);
 
 		// =========================================================
 		// 顶部标题
@@ -109,9 +125,9 @@ private:
 		titleBorder->SetPadding(FMargin(14.0f, 10.0f, 14.0f, 10.0f));
 		titleBorder->SetChild(titleText);
 
-		m_rootCanvas->AddChildAt(
+		m_safeCanvas->AddChildAt(
 			titleBorder,
-			FVector2f(0.0f, 40.0f),
+			FVector2f(0.0f, 0.0f),
 			FVector2f(280.0f, 48.0f),
 			FVector2f(0.5f, 0.0f),
 			FVector2f(0.5f, 0.0f),
@@ -170,9 +186,9 @@ private:
 		hudBorder->SetPadding(FMargin(14.0f));
 		hudBorder->SetChild(hudBox);
 
-		m_rootCanvas->AddChildAt(
+		m_safeCanvas->AddChildAt(
 			hudBorder,
-			FVector2f(40.0f, 40.0f),
+			FVector2f(0.0f, 0.0f),
 			FVector2f(420.0f, 120.0f),
 			FVector2f(0.0f, 0.0f),
 			FVector2f(0.0f, 0.0f),
@@ -198,9 +214,9 @@ private:
 		questBorder->SetPadding(FMargin(12.0f));
 		questBorder->SetChild(questBox);
 
-		m_rootCanvas->AddChildAt(
+		m_safeCanvas->AddChildAt(
 			questBorder,
-			FVector2f(-40.0f, 40.0f),
+			FVector2f(0.0f, 0.0f),
 			FVector2f(280.0f, 110.0f),
 			FVector2f(1.0f, 0.0f),
 			FVector2f(1.0f, 0.0f),
@@ -218,7 +234,7 @@ private:
 		tipBorder->SetPadding(FMargin(12.0f, 8.0f, 12.0f, 8.0f));
 		tipBorder->SetChild(m_hintText);
 
-		m_rootCanvas->AddChildAt(
+		m_safeCanvas->AddChildAt(
 			tipBorder,
 			FVector2f(0.0f, -180.0f),
 			FVector2f(340.0f, 40.0f),
@@ -256,9 +272,9 @@ private:
 		skillBorder->SetPadding(FMargin(10.0f));
 		skillBorder->SetChild(skillBar);
 
-		m_rootCanvas->AddChildAt(
+		m_safeCanvas->AddChildAt(
 			skillBorder,
-			FVector2f(0.0f, -40.0f),
+			FVector2f(0.0f, 0.0f),
 			FVector2f(520.0f, 84.0f),
 			FVector2f(0.5f, 1.0f),
 			FVector2f(0.5f, 1.0f),
@@ -266,12 +282,25 @@ private:
 
 		SetChild(m_rootCanvas);
 
-		SetHealth(72.0f, 100.0f);
-		SetMana(40.0f, 70.0f);
+		SetHealth(m_healthCurrent, m_healthMax);
+		SetMana(m_manaCurrent, m_manaMax);
+
+		if (!m_questTextValue.empty())
+		{
+			m_questBodyText->SetText(m_questTextValue);
+		}
+
+		if (!m_hintTextValue.empty())
+		{
+			m_hintText->SetText(m_hintTextValue);
+		}
 	}
 
 private:
+	FCryUIScreenMetrics m_screenMetrics;
+
 	TSharedPtr<SCanvas> m_rootCanvas;
+	TSharedPtr<SCanvas> m_safeCanvas;
 
 	TSharedPtr<SProgressBar> m_hpBar;
 	TSharedPtr<SProgressBar> m_mpBar;
