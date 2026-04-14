@@ -7,11 +7,12 @@
 
 #include <algorithm>
 #include <vector>
+#include <cmath>
 
 namespace CryUI
 {
 
-bool IntersectRects(const CryUI::FRect& a, const CryUI::FRect& b, CryUI::FRect& out)
+static bool IntersectRects(const CryUI::FRect& a, const CryUI::FRect& b, CryUI::FRect& out)
 {
 	const float x0 = std::max(a.x, b.x);
 	const float y0 = std::max(a.y, b.y);
@@ -28,7 +29,7 @@ bool IntersectRects(const CryUI::FRect& a, const CryUI::FRect& b, CryUI::FRect& 
 	return true;
 }
 
-bool ClipImageRectAndUV(
+static bool ClipImageRectAndUV(
 	const CryUI::FRect& srcRect,
 	float inU0, float inV0, float inU1, float inV1,
 	const CryUI::FRect& clipRect,
@@ -76,7 +77,9 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 		elements.push_back(&e);
 	}
 
-	std::stable_sort(elements.begin(), elements.end(),
+	std::stable_sort(
+		elements.begin(),
+		elements.end(),
 		[](const FDrawElement* a, const FDrawElement* b)
 		{
 			return a->layer < b->layer;
@@ -101,6 +104,9 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 					break;
 			}
 
+			if (e.color.a <= 0.0001f)
+				break;
+
 			if (whiteTexId > 0)
 			{
 				IRenderAuxImage::Draw2dImage(
@@ -122,7 +128,15 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 
 		case EDrawElementType::Text:
 		{
-			if (!m_pDefaultFont || e.text.empty())
+			if (e.text.empty())
+				break;
+
+			// 关键策略：
+			// Draw2dLabel 在当前工程环境下对 alpha 不可靠，
+			// 所以 alpha 只用于决定“画不画”，不用于平滑透明度。
+			static constexpr float kTextVisibleThreshold = 0.05f;
+
+			if (e.color.a <= kTextVisibleThreshold)
 				break;
 
 			FRect visibleRect = e.rect;
@@ -133,12 +147,13 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 					break;
 			}
 
+			// RGB 保留，A 固定为 1
 			float color[4] =
 			{
 				e.color.r,
 				e.color.g,
 				e.color.b,
-				e.color.a
+				1.0f
 			};
 
 			const float scale = std::max(0.5f, e.fontSize / UIDRAW_TEXTSIZEFACTOR);
@@ -163,12 +178,15 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 
 			break;
 		}
+
 		case EDrawElementType::Image:
 		{
 			if (e.textureId <= 0)
-			{
 				break;
-			}
+
+			if (e.color.a <= 0.0001f)
+				break;
+
 			FRect drawRect;
 			float u0 = e.u0;
 			float v0 = e.v0;
@@ -198,10 +216,10 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 				drawRect.w,
 				drawRect.h,
 				e.textureId,
-				e.u0,
-				e.v0,
-				e.u1,
-				e.v1,
+				u0,
+				v0,
+				u1,
+				v1,
 				e.angle,
 				e.color.r,
 				e.color.g,
@@ -210,6 +228,7 @@ void CCrySimpleUIRenderer::Render(const FDrawList& drawList)
 				1.0f);
 			break;
 		}
+
 		default:
 			break;
 		}

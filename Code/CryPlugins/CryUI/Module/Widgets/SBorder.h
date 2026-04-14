@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Framework/SCompoundWidget.h"
+#include "Core/UIStyle.h"
 #include "Core/UITypes.h"
 #include <algorithm>
 
@@ -102,40 +103,43 @@ public:
 	{
 		const FRect rect = m_geometry.ToRect();
 
-		if (m_drawBackground)
+		FColor bg = m_backgroundColor;
+		FColor border = m_borderColor;
+
+		const float opacity = std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
+		bg.a *= opacity;
+		border.a *= opacity;
+
+		if (m_drawBackground && bg.a > 0.0001f)
 		{
 			drawList.Add(FDrawElement::MakeBox(
 				rect,
-				m_backgroundColor,
+				bg,
 				layer));
 		}
 
-		if (m_drawBorder && m_borderThickness > 0.0f)
+		if (m_drawBorder && m_borderThickness > 0.0f && border.a > 0.0001f)
 		{
 			const float t = m_borderThickness;
 
-			// top
 			drawList.Add(FDrawElement::MakeBox(
 				FRect(rect.x, rect.y, rect.w, t),
-				m_borderColor,
+				border,
 				layer + 1));
 
-			// bottom
 			drawList.Add(FDrawElement::MakeBox(
 				FRect(rect.x, rect.y + rect.h - t, rect.w, t),
-				m_borderColor,
+				border,
 				layer + 1));
 
-			// left
 			drawList.Add(FDrawElement::MakeBox(
 				FRect(rect.x, rect.y, t, rect.h),
-				m_borderColor,
+				border,
 				layer + 1));
 
-			// right
 			drawList.Add(FDrawElement::MakeBox(
 				FRect(rect.x + rect.w - t, rect.y, t, rect.h),
-				m_borderColor,
+				border,
 				layer + 1));
 		}
 
@@ -151,6 +155,16 @@ public:
 		SetBackgroundColor(style.backgroundColor);
 		SetBorderColor(style.borderColor);
 		SetBorderThickness(style.borderThickness);
+	}
+
+	virtual void SetRenderOpacity(float opacity) override
+	{
+		SCompoundWidget::SetRenderOpacity(opacity);
+	}
+
+	virtual float GetRenderOpacity() const override
+	{
+		return SCompoundWidget::GetRenderOpacity();
 	}
 
 private:

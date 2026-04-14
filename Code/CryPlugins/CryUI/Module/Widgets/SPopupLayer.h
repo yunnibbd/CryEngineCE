@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <cmath>
+#include <algorithm>
 
 namespace CryUI
 {
@@ -80,7 +81,6 @@ public:
 
 		if (visible)
 		{
-			// 进入打开动画
 			if (!m_popupPresented)
 			{
 				m_popupPresented = true;
@@ -95,7 +95,7 @@ public:
 		}
 		else
 		{
-			// 关闭时先不移除，等动画结束后再移除
+			// 关闭时先不移除，等动画结束
 			if (oldTarget && m_onPopupClosed)
 			{
 				m_onPopupClosed();
@@ -113,7 +113,7 @@ public:
 		SetPopupVisible(!IsPopupVisible());
 	}
 
-	// 这个表示是否仍然参与渲染/输入（含关闭动画过程）
+	// 当前是否仍然需要参与绘制 / 输入（包含关闭动画阶段）
 	bool HasPopup() const
 	{
 		return m_popupPresented && m_popup != nullptr;
@@ -172,7 +172,6 @@ public:
 		m_onPopupOpened = std::move(callback);
 	}
 
-	// 动画速度：每秒推进多少进度
 	void SetAnimationSpeed(float speed)
 	{
 		m_animSpeed = std::max(0.01f, speed);
@@ -183,7 +182,6 @@ public:
 		return m_animSpeed;
 	}
 
-	// 打开时缩放起点，例如 0.92f
 	void SetOpenScaleFrom(float scale)
 	{
 		m_openScaleFrom = std::max(0.1f, scale);
@@ -232,6 +230,7 @@ public:
 			m_popup->Arrange(FGeometry(
 				FVector2f(dialogX, dialogY),
 				scaledDialogSize));
+			m_popup->SetRenderOpacity(m_animProgress);
 		}
 	}
 
@@ -246,6 +245,7 @@ public:
 
 		if (HasPopup() && m_popup->IsVisible())
 		{
+			m_popup->SetRenderOpacity(m_animProgress);
 			m_popup->Tick(deltaTime);
 		}
 	}
@@ -398,7 +398,6 @@ private:
 			RefreshLayoutIfPossible();
 		}
 
-		// 关闭动画结束后，真正从树里移除 popup
 		if (!m_popupVisibleTarget && m_animProgress <= 0.0001f && m_popupPresented)
 		{
 			m_animProgress = 0.0f;
@@ -409,7 +408,6 @@ private:
 
 	float GetCurrentDialogScale() const
 	{
-		// ease out 一点点，比线性更顺
 		const float t = std::max(0.0f, std::min(m_animProgress, 1.0f));
 		const float eased = 1.0f - (1.0f - t) * (1.0f - t);
 		return m_openScaleFrom + (1.0f - m_openScaleFrom) * eased;
@@ -419,18 +417,15 @@ private:
 	TSharedPtr<SWidget> m_baseContent;
 	TSharedPtr<SDialog> m_popup;
 
-	// target: 用户希望它是否显示
 	bool m_popupVisibleTarget = false;
-
-	// presented: 当前是否仍参与绘制/输入（包括关闭动画中）
 	bool m_popupPresented = false;
 
 	bool m_closeOnDimClick = false;
 	bool m_toggleOnEscape = true;
 
-	float m_animProgress = 0.0f;   // 0~1
-	float m_animSpeed = 8.0f;      // 每秒推进速度
-	float m_openScaleFrom = 0.92f; // 打开起始缩放
+	float m_animProgress = 0.0f;
+	float m_animSpeed = 8.0f;
+	float m_openScaleFrom = 0.92f;
 
 	FVector2f m_dialogAnchor = FVector2f(0.5f, 0.5f);
 	FVector2f m_dialogAlignment = FVector2f(0.5f, 0.5f);

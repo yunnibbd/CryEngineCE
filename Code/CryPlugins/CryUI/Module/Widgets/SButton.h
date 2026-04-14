@@ -72,9 +72,6 @@ public:
 	{
 		const bool hit = HitTest(event.screenPosition);
 		m_hovered = hit;
-
-		// 按下后即使鼠标移出，也保留 pressed 状态；
-		// 是否最终 click，由 MouseUp 时是否命中决定。
 		return hit ? FReply::Handled() : FReply::Unhandled();
 	}
 
@@ -86,8 +83,6 @@ public:
 		m_pressed = true;
 		m_hovered = true;
 
-		// Button 至少要明确请求键盘焦点。
-		// 这里顺带 capture 鼠标，这样按下后移出/移入的交互更稳定。
 		return FReply::Handled()
 			.SetKeyboardFocus()
 			.CaptureMouse();
@@ -127,19 +122,28 @@ public:
 			finalColor = m_hoverColor;
 		}
 
-		drawList.Add(FDrawElement::MakeBox(
-			m_geometry.ToRect(),
-			finalColor,
-			layer));
+		FColor borderColor = m_borderColor;
+
+		const float opacity = std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
+		finalColor.a *= opacity;
+		borderColor.a *= opacity;
+
+		if (finalColor.a > 0.0001f)
+		{
+			drawList.Add(FDrawElement::MakeBox(
+				m_geometry.ToRect(),
+				finalColor,
+				layer));
+		}
 
 		const float t = m_borderThickness;
-		if (t > 0.0f)
+		if (t > 0.0f && borderColor.a > 0.0001f)
 		{
 			FRect rect = m_geometry.ToRect();
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, rect.w, t), m_borderColor, layer + 1));
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y + rect.h - t, rect.w, t), m_borderColor, layer + 1));
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, t, rect.h), m_borderColor, layer + 1));
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x + rect.w - t, rect.y, t, rect.h), m_borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, rect.w, t), borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y + rect.h - t, rect.w, t), borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, t, rect.h), borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(FRect(rect.x + rect.w - t, rect.y, t, rect.h), borderColor, layer + 1));
 		}
 
 		SCompoundWidget::Paint(drawList, layer + 1);
@@ -156,6 +160,16 @@ public:
 		m_padding = style.padding;
 	}
 
+	virtual void SetRenderOpacity(float opacity) override
+	{
+		SCompoundWidget::SetRenderOpacity(opacity);
+	}
+
+	virtual float GetRenderOpacity() const override
+	{
+		return SCompoundWidget::GetRenderOpacity();
+	}
+
 private:
 	FOnClicked m_onClicked;
 
@@ -166,6 +180,7 @@ private:
 	FColor m_hoverColor = FColor(0.22f, 0.22f, 0.28f, 0.95f);
 	FColor m_pressedColor = FColor(0.08f, 0.08f, 0.12f, 0.95f);
 	FColor m_borderColor = FColor(0.36f, 0.36f, 0.44f, 1.0f);
+
 	float m_borderThickness = 1.0f;
 	FMargin m_padding = FMargin(10.0f, 6.0f, 10.0f, 6.0f);
 };

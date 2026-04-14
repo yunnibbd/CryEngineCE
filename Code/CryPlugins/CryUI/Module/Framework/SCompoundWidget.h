@@ -16,6 +16,11 @@ public:
 	void SetChild(const TSharedPtr<SWidget>& child)
 	{
 		m_child = child;
+
+		if (m_child)
+		{
+			m_child->SetRenderOpacity(GetRenderOpacity());
+		}
 	}
 
 	TSharedPtr<SWidget> GetChild() const
@@ -65,6 +70,21 @@ public:
 		{
 			m_child->Paint(drawList, layer + 1);
 		}
+	}
+
+	virtual void SetRenderOpacity(float opacity) override
+	{
+		SWidget::SetRenderOpacity(opacity);
+
+		if (m_child)
+		{
+			m_child->SetRenderOpacity(opacity);
+		}
+	}
+
+	virtual float GetRenderOpacity() const override
+	{
+		return SWidget::GetRenderOpacity();
 	}
 
 protected:

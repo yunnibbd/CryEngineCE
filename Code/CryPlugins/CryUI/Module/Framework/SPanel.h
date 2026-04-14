@@ -17,6 +17,7 @@ public:
 	{
 		if (child)
 		{
+			child->SetRenderOpacity(GetRenderOpacity());
 			m_children.push_back(child);
 		}
 	}
@@ -59,6 +60,24 @@ public:
 		{
 			drawList.PopClipRect();
 		}
+	}
+
+	virtual void SetRenderOpacity(float opacity) override
+	{
+		SWidget::SetRenderOpacity(opacity);
+
+		for (auto& child : m_children)
+		{
+			if (child)
+			{
+				child->SetRenderOpacity(opacity);
+			}
+		}
+	}
+
+	virtual float GetRenderOpacity() const override
+	{
+		return SWidget::GetRenderOpacity();
 	}
 
 protected:

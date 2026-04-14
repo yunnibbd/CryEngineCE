@@ -105,10 +105,15 @@ public:
 		return m_clipToBounds;
 	}
 
+public:
+	virtual void SetRenderOpacity(float opacity) { m_opacity = opacity; }
+	virtual float GetRenderOpacity() const { return m_opacity; }
+
 protected:
 	FGeometry m_geometry;
 	bool m_visible = true;
 	bool m_clipToBounds = false;
+	float m_opacity = 1.0f;
 };
 
 }

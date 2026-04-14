@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Framework/SLeafWidget.h"
+#include <algorithm>
 
 namespace CryUI
 {
@@ -32,10 +33,13 @@ public:
 
 	virtual void Paint(FDrawList& drawList, int layer) override
 	{
+		FColor finalColor = m_color;
+		finalColor.a *= std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
+
 		drawList.Add(FDrawElement::MakeText(
 			m_geometry.ToRect(),
 			m_text,
-			m_color,
+			finalColor,
 			m_fontSize,
 			layer));
 	}
@@ -44,6 +48,16 @@ public:
 	{
 		SetColor(style.color);
 		SetFontSize(style.fontSize);
+	}
+
+	virtual void SetRenderOpacity(float opacity) override
+	{
+		SWidget::SetRenderOpacity(opacity);
+	}
+
+	virtual float GetRenderOpacity() const override
+	{
+		return SWidget::GetRenderOpacity();
 	}
 
 private:

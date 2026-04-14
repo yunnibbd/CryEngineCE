@@ -8,6 +8,8 @@
 #include "Widgets/SPopupLayer.h"
 #include "Core/UIEvents.h"
 
+#include "Runtime/CCryUIRuntime.h"
+
 #include <CryInput/IInput.h>
 
 namespace CryUI
@@ -59,6 +61,7 @@ private:
 private:
 	TSharedPtr<CryUI::SPopupLayer> m_runtimePopupLayer;
 	TSharedPtr<CryUI::SDialog> m_pauseDialog;
+	CryUI::CCryUIRuntime m_runtime;
 };
 
 }

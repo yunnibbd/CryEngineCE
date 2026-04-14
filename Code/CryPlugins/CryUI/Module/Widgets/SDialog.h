@@ -6,6 +6,9 @@
 #include "Widgets/STextBlock.h"
 #include "Core/UIStyle.h"
 
+#include <algorithm>
+#include <string>
+
 namespace CryUI
 {
 
@@ -127,6 +130,38 @@ public:
 		RebuildLayout();
 	}
 
+	virtual void SetRenderOpacity(float opacity) override
+	{
+		SWidget::SetRenderOpacity(opacity);
+
+		// 先把透明度直接下发到当前已知子树。
+		// 更完整的透明度传递，后面建议补到 SCompoundWidget / SPanel 基类里。
+		if (m_rootBorder)
+		{
+			m_rootBorder->SetRenderOpacity(opacity);
+		}
+
+		if (m_titleBorder)
+		{
+			m_titleBorder->SetRenderOpacity(opacity);
+		}
+
+		if (m_titleTextWidget)
+		{
+			m_titleTextWidget->SetRenderOpacity(opacity);
+		}
+
+		if (m_content)
+		{
+			m_content->SetRenderOpacity(opacity);
+		}
+	}
+
+	virtual float GetRenderOpacity() const override
+	{
+		return SWidget::GetRenderOpacity();
+	}
+
 	virtual bool SupportsKeyboardFocus() const override
 	{
 		return true;
@@ -216,34 +251,41 @@ private:
 		style.padding = m_padding;
 
 		m_rootBorder->ApplyStyle(style);
+		m_rootBorder->SetRenderOpacity(GetRenderOpacity());
 	}
 
 	void RebuildLayout()
 	{
 		auto contentBox = MakeShared<SVerticalBox>();
 
+		m_titleTextWidget.reset();
+		m_titleBorder.reset();
+
 		if (m_showTitle)
 		{
-			auto titleText = MakeShared<STextBlock>();
-			titleText->SetText(m_titleText.c_str());
-			titleText->ApplyStyle(m_titleTextStyle);
+			m_titleTextWidget = MakeShared<STextBlock>();
+			m_titleTextWidget->SetText(m_titleText.c_str());
+			m_titleTextWidget->ApplyStyle(m_titleTextStyle);
+			m_titleTextWidget->SetRenderOpacity(GetRenderOpacity());
 
-			auto titleBorder = MakeShared<SBorder>();
+			m_titleBorder = MakeShared<SBorder>();
 			{
 				FBorderStyle titleStyle;
 				titleStyle.backgroundColor = m_titleBackgroundColor;
 				titleStyle.borderColor = FColor(0.0f, 0.0f, 0.0f, 0.0f);
 				titleStyle.borderThickness = 0.0f;
 				titleStyle.padding = m_titlePadding;
-				titleBorder->ApplyStyle(titleStyle);
+				m_titleBorder->ApplyStyle(titleStyle);
+				m_titleBorder->SetRenderOpacity(GetRenderOpacity());
 			}
-			titleBorder->SetChild(titleText);
+			m_titleBorder->SetChild(m_titleTextWidget);
 
-			contentBox->AddSlot(titleBorder, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
+			contentBox->AddSlot(m_titleBorder, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
 		}
 
 		if (m_content)
 		{
+			m_content->SetRenderOpacity(GetRenderOpacity());
 			contentBox->AddSlot(m_content, FMargin(0.0f));
 		}
 
@@ -258,6 +300,7 @@ private:
 		rootStyle.borderThickness = m_borderThickness;
 		rootStyle.padding = m_padding;
 		m_rootBorder->ApplyStyle(rootStyle);
+		m_rootBorder->SetRenderOpacity(GetRenderOpacity());
 		m_rootBorder->SetChild(contentBox);
 
 		SetChild(m_rootBorder);
@@ -268,6 +311,9 @@ private:
 
 	TSharedPtr<SWidget> m_content;
 	TSharedPtr<SBorder> m_rootBorder;
+
+	TSharedPtr<SBorder> m_titleBorder;
+	TSharedPtr<STextBlock> m_titleTextWidget;
 
 	bool m_showTitle = true;
 
