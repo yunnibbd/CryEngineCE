@@ -227,20 +227,28 @@ private:
 		if (m_pageContext.IsValid())
 		{
 			const bool ok = m_pageContext.services->BuildPageInstance("QuestPanel", m_questPanelPage);
+			const EUIPageHostType hostType = m_pageContext.services->GetPageHostType("QuestPanel");
 
 			if (ok && m_questPanelPage.GetRootWidget())
 			{
-				UpdateQuestPanelTextBinding();
+				if (hostType == EUIPageHostType::Dialog)
+				{
+					CryLogAlways("[CryUI] QuestPanel page type is Dialog, cannot embed into HUD");
+				}
+				else
+				{
+					UpdateQuestPanelTextBinding();
 
-				m_safeCanvas->AddChildAt(
-					m_questPanelPage.GetRootWidget(),
-					FVector2f(0.0f, 0.0f),
-					FVector2f(280.0f, 110.0f),
-					FVector2f(1.0f, 0.0f),
-					FVector2f(1.0f, 0.0f),
-					2);
+					m_safeCanvas->AddChildAt(
+						m_questPanelPage.GetRootWidget(),
+						FVector2f(0.0f, 0.0f),
+						FVector2f(280.0f, 110.0f),
+						FVector2f(1.0f, 0.0f),
+						FVector2f(1.0f, 0.0f),
+						2);
 
-				m_questPanelPage.OnShown();
+					m_questPanelPage.OnShown();
+				}
 			}
 			else
 			{

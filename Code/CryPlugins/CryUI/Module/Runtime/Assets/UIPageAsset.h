@@ -79,6 +79,11 @@ struct FUIPageAsset
 	std::string pageId;
 	std::string defaultAction;
 	std::string cancelAction;
+
+	// Dialog / Popup 等宿主可用的页面级元数据
+	std::string dialogTitle;
+	FVector2f dialogSize = FVector2f(340.0f, 240.0f);
+
 	FUIAssetNodeDesc root;
 };
 

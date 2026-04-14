@@ -248,10 +248,10 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 	};
 
 	EManifestSection currentSection = EManifestSection::None;
-	std::string currentPageId;
 	FUIExternalPageDesc currentDesc;
+	int registeredCount = 0;
 
-	auto commitCurrentPage = [&]()
+	auto CommitCurrentPage = [&]()
 		{
 			if (currentSection != EManifestSection::PageEntry)
 			{
@@ -278,6 +278,8 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 				currentDesc.presenterId,
 				currentDesc.pageType);
 
+			++registeredCount;
+
 			CryLogAlways(
 				"[CryUI] Manifest register external page: pageId=%s, file=%s, presenter=%s, type=%s",
 				currentDesc.pageId.c_str(),
@@ -289,7 +291,6 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 	std::stringstream input(fileText);
 	std::string line;
 	int lineNumber = 0;
-	int registeredCount = 0;
 
 	while (std::getline(input, line))
 	{
@@ -308,14 +309,13 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 
 		if (line.front() == '[' && line.back() == ']')
 		{
-			commitCurrentPage();
+			CommitCurrentPage();
 
 			const std::string sectionName = Trim(line.substr(1, line.size() - 2));
 
 			if (sectionName == "Pages")
 			{
 				currentSection = EManifestSection::PagesLegacy;
-				currentPageId.clear();
 				currentDesc = FUIExternalPageDesc{};
 				continue;
 			}
@@ -323,9 +323,8 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 			if (StartsWith(sectionName, "Page:"))
 			{
 				currentSection = EManifestSection::PageEntry;
-				currentPageId = Trim(sectionName.substr(5));
 				currentDesc = FUIExternalPageDesc{};
-				currentDesc.pageId = currentPageId;
+				currentDesc.pageId = Trim(sectionName.substr(5));
 				continue;
 			}
 
@@ -336,7 +335,6 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 				manifestPath.c_str());
 
 			currentSection = EManifestSection::None;
-			currentPageId.clear();
 			currentDesc = FUIExternalPageDesc{};
 			continue;
 		}
@@ -366,15 +364,13 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 				continue;
 			}
 
-			const std::string fullPath = JoinPath(assetRoot, value);
-			RegisterPageFile(key, fullPath);
-
+			RegisterPageFile(key, JoinPath(assetRoot, value));
 			++registeredCount;
 
 			CryLogAlways(
 				"[CryUI] Manifest register external page: pageId=%s, file=%s",
 				key.c_str(),
-				fullPath.c_str());
+				JoinPath(assetRoot, value).c_str());
 
 			continue;
 		}
@@ -412,23 +408,14 @@ bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, c
 			value.c_str());
 	}
 
-	if (currentSection == EManifestSection::PageEntry)
-	{
-		commitCurrentPage();
-	}
-
-	for (const auto& it : m_pages)
-	{
-		(void)it;
-		++registeredCount;
-	}
+	CommitCurrentPage();
 
 	CryLogAlways(
 		"[CryUI] External page manifest loaded: %s, count=%d",
 		manifestPath.c_str(),
 		registeredCount);
 
-	return !m_pages.empty();
+	return registeredCount > 0;
 }
 
 bool CUIExternalPageAssetSource::LoadPageAsset(const std::string& pageId, FUIPageAsset& outAsset) const

@@ -17,6 +17,15 @@
 namespace CryUI
 {
 
+enum class EUIPageHostType
+{
+	Unknown,
+	Dialog,
+	HudPanel,
+	Popup,
+	FullScreen
+};
+
 class CUIPageServices
 {
 public:
@@ -39,9 +48,13 @@ public:
 		m_staticAssetSource.RegisterFactory(pageId, std::move(factory));
 	}
 
-	void RegisterExternalPageFile(const std::string& pageId, const std::string& filePath)
+	void RegisterExternalPageFile(
+		const std::string& pageId,
+		const std::string& filePath,
+		const std::string& presenterId = std::string(),
+		const std::string& pageType = std::string())
 	{
-		m_externalAssetSource.RegisterPageFile(pageId, filePath);
+		m_externalAssetSource.RegisterPageFile(pageId, filePath, presenterId, pageType);
 	}
 
 	bool LoadExternalPageManifest(const std::string& manifestPath, const std::string& assetRoot)
@@ -56,9 +69,9 @@ public:
 
 	bool BuildPageInstance(const std::string& pageId, CUIPageInstance& outInstance)
 	{
-		FUIExternalPageDesc desc;
 		std::string presenterKey = pageId;
 
+		FUIExternalPageDesc desc;
 		if (m_externalAssetSource.GetPageDesc(pageId, desc) && !desc.presenterId.empty())
 		{
 			presenterKey = desc.presenterId;
@@ -72,15 +85,21 @@ public:
 			m_pageBuilder);
 	}
 
-	std::string GetPageType(const std::string& pageId) const
+	EUIPageHostType GetPageHostType(const std::string& pageId) const
 	{
 		FUIExternalPageDesc desc;
-		if (m_externalAssetSource.GetPageDesc(pageId, desc))
+		if (!m_externalAssetSource.GetPageDesc(pageId, desc))
 		{
-			return desc.pageType;
+			return EUIPageHostType::Unknown;
 		}
 
-		return std::string();
+		const std::string& t = desc.pageType;
+		if (t == "Dialog")     return EUIPageHostType::Dialog;
+		if (t == "HudPanel")   return EUIPageHostType::HudPanel;
+		if (t == "Popup")      return EUIPageHostType::Popup;
+		if (t == "FullScreen") return EUIPageHostType::FullScreen;
+
+		return EUIPageHostType::Unknown;
 	}
 
 	std::string GetPresenterIdForPage(const std::string& pageId) const

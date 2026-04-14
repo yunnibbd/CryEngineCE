@@ -269,7 +269,13 @@ TSharedPtr<SDialog> CCryUIRuntime::BuildPauseDialog()
 		return nullptr;
 	}
 
-	// 把 PauseMenu 的语义动作绑定回 runtime 宿主逻辑
+	const EUIPageHostType hostType = m_pageServices.GetPageHostType("PauseMenu");
+	if (hostType != EUIPageHostType::Dialog && hostType != EUIPageHostType::Unknown)
+	{
+		CryLogAlways("[CryUI] PauseMenu page type is not Dialog");
+		return nullptr;
+	}
+
 	m_pauseMenuPage.BindPresenterAction(kPauseMenuCommand_Resume, [this]()
 		{
 			SetPauseMenuVisible(false);
