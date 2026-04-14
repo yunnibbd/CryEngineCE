@@ -8,6 +8,7 @@ namespace CryUI
 
 bool CUIPageInstance::Build(
 	const std::string& pageId,
+	const std::string& presenterKey,
 	const CUIPageAssetRepository& assetRepository,
 	const CUIPresenterRegistry& presenterRegistry,
 	CUIPageBuilder& builder)
@@ -26,13 +27,22 @@ bool CUIPageInstance::Build(
 		return false;
 	}
 
-	m_presenter = presenterRegistry.CreatePresenter(pageId);
+	m_presenter = presenterRegistry.CreatePresenter(presenterKey);
 	if (m_presenter)
 	{
 		m_presenter->Bind(m_builtPage);
 	}
 
 	return true;
+}
+
+bool CUIPageInstance::Build(
+	const std::string& pageId,
+	const CUIPageAssetRepository& assetRepository,
+	const CUIPresenterRegistry& presenterRegistry,
+	CUIPageBuilder& builder)
+{
+	return Build(pageId, pageId, assetRepository, presenterRegistry, builder);
 }
 
 void CUIPageInstance::Reset()

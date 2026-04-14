@@ -11,6 +11,7 @@
 #include "Runtime/Assets/QuestPanelPresenter.h"
 
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace CryUI
@@ -43,21 +44,56 @@ public:
 		m_externalAssetSource.RegisterPageFile(pageId, filePath);
 	}
 
-	void RegisterPresenterFactory(const std::string& pageId, FPresenterFactory factory)
+	bool LoadExternalPageManifest(const std::string& manifestPath, const std::string& assetRoot)
 	{
-		m_presenterRegistry.RegisterFactory(pageId, std::move(factory));
+		return m_externalAssetSource.LoadManifest(manifestPath, assetRoot);
+	}
+
+	void RegisterPresenterFactory(const std::string& presenterId, FPresenterFactory factory)
+	{
+		m_presenterRegistry.RegisterFactory(presenterId, std::move(factory));
 	}
 
 	bool BuildPageInstance(const std::string& pageId, CUIPageInstance& outInstance)
 	{
+		FUIExternalPageDesc desc;
+		std::string presenterKey = pageId;
+
+		if (m_externalAssetSource.GetPageDesc(pageId, desc) && !desc.presenterId.empty())
+		{
+			presenterKey = desc.presenterId;
+		}
+
 		return outInstance.Build(
 			pageId,
+			presenterKey,
 			m_assetRepository,
 			m_presenterRegistry,
 			m_pageBuilder);
 	}
 
-	// 现在默认只注册 presenter，不再注册静态 asset
+	std::string GetPageType(const std::string& pageId) const
+	{
+		FUIExternalPageDesc desc;
+		if (m_externalAssetSource.GetPageDesc(pageId, desc))
+		{
+			return desc.pageType;
+		}
+
+		return std::string();
+	}
+
+	std::string GetPresenterIdForPage(const std::string& pageId) const
+	{
+		FUIExternalPageDesc desc;
+		if (m_externalAssetSource.GetPageDesc(pageId, desc) && !desc.presenterId.empty())
+		{
+			return desc.presenterId;
+		}
+
+		return pageId;
+	}
+
 	void RegisterDefaultPresenters()
 	{
 		RegisterPresenterFactory("PauseMenu", []()

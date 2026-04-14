@@ -16,175 +16,425 @@ namespace CryUI
 namespace
 {
 
-static std::string Trim(const std::string& s)
-{
-	size_t begin = 0;
-	while (begin < s.size() && std::isspace(static_cast<unsigned char>(s[begin])))
+	static std::string Trim(const std::string& s)
 	{
-		++begin;
+		size_t begin = 0;
+		while (begin < s.size() && std::isspace(static_cast<unsigned char>(s[begin])))
+		{
+			++begin;
+		}
+
+		size_t end = s.size();
+		while (end > begin && std::isspace(static_cast<unsigned char>(s[end - 1])))
+		{
+			--end;
+		}
+
+		return s.substr(begin, end - begin);
 	}
 
-	size_t end = s.size();
-	while (end > begin && std::isspace(static_cast<unsigned char>(s[end - 1])))
+	static bool StartsWith(const std::string& s, const std::string& prefix)
 	{
-		--end;
+		return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
 	}
 
-	return s.substr(begin, end - begin);
-}
-
-static bool StartsWith(const std::string& s, const std::string& prefix)
-{
-	return s.size() >= prefix.size() && s.compare(0, prefix.size(), prefix) == 0;
-}
-
-static std::vector<std::string> Split(const std::string& s, char delim)
-{
-	std::vector<std::string> parts;
-	std::stringstream ss(s);
-	std::string item;
-
-	while (std::getline(ss, item, delim))
+	static std::vector<std::string> Split(const std::string& s, char delim)
 	{
-		parts.push_back(Trim(item));
+		std::vector<std::string> parts;
+		std::stringstream ss(s);
+		std::string item;
+
+		while (std::getline(ss, item, delim))
+		{
+			parts.push_back(Trim(item));
+		}
+
+		return parts;
 	}
 
-	return parts;
-}
-
-static bool ParseBool(const std::string& value, bool& outValue)
-{
-	const std::string v = Trim(value);
-
-	if (v == "true" || v == "1" || v == "True")
+	static std::string UnescapeText(const std::string& s)
 	{
-		outValue = true;
+		std::string out;
+		out.reserve(s.size());
+
+		for (size_t i = 0; i < s.size(); ++i)
+		{
+			const char c = s[i];
+			if (c == '\\' && i + 1 < s.size())
+			{
+				const char n = s[i + 1];
+				switch (n)
+				{
+				case 'n': out.push_back('\n'); ++i; continue;
+				case 'r': out.push_back('\r'); ++i; continue;
+				case 't': out.push_back('\t'); ++i; continue;
+				case '\\': out.push_back('\\'); ++i; continue;
+				default:
+					out.push_back(n);
+					++i;
+					continue;
+				}
+			}
+
+			out.push_back(c);
+		}
+
+		return out;
+	}
+
+	static bool ParseBool(const std::string& value, bool& outValue)
+	{
+		const std::string v = Trim(value);
+
+		if (v == "true" || v == "1" || v == "True")
+		{
+			outValue = true;
+			return true;
+		}
+
+		if (v == "false" || v == "0" || v == "False")
+		{
+			outValue = false;
+			return true;
+		}
+
+		return false;
+	}
+
+	static bool ParseFloat(const std::string& value, float& outValue)
+	{
+		try
+		{
+			outValue = std::stof(Trim(value));
+			return true;
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}
+
+	static bool ParseInt(const std::string& value, int& outValue)
+	{
+		try
+		{
+			outValue = std::stoi(Trim(value));
+			return true;
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}
+
+	static bool ParseVector2(const std::string& value, FVector2f& outValue)
+	{
+		const std::vector<std::string> parts = Split(value, ',');
+		if (parts.size() != 2)
+		{
+			return false;
+		}
+
+		float x = 0.0f;
+		float y = 0.0f;
+		if (!ParseFloat(parts[0], x) || !ParseFloat(parts[1], y))
+		{
+			return false;
+		}
+
+		outValue = FVector2f(x, y);
 		return true;
 	}
 
-	if (v == "false" || v == "0" || v == "False")
+	static bool ParseMargin(const std::string& value, FMargin& outValue)
 	{
-		outValue = false;
+		const std::vector<std::string> parts = Split(value, ',');
+		if (parts.size() != 4)
+		{
+			return false;
+		}
+
+		float l = 0.0f;
+		float t = 0.0f;
+		float r = 0.0f;
+		float b = 0.0f;
+
+		if (!ParseFloat(parts[0], l) ||
+			!ParseFloat(parts[1], t) ||
+			!ParseFloat(parts[2], r) ||
+			!ParseFloat(parts[3], b))
+		{
+			return false;
+		}
+
+		outValue = FMargin(l, t, r, b);
 		return true;
 	}
 
-	return false;
-}
+	static EUIAssetWidgetType ParseWidgetType(const std::string& value)
+	{
+		const std::string v = Trim(value);
 
-static bool ParseFloat(const std::string& value, float& outValue)
-{
-	try
-	{
-		outValue = std::stof(Trim(value));
-		return true;
-	}
-	catch (...)
-	{
-		return false;
-	}
-}
+		if (v == "Canvas")        return EUIAssetWidgetType::Canvas;
+		if (v == "VerticalBox")   return EUIAssetWidgetType::VerticalBox;
+		if (v == "HorizontalBox") return EUIAssetWidgetType::HorizontalBox;
+		if (v == "Border")        return EUIAssetWidgetType::Border;
+		if (v == "Button")        return EUIAssetWidgetType::Button;
+		if (v == "TextBlock")     return EUIAssetWidgetType::TextBlock;
+		if (v == "ProgressBar")   return EUIAssetWidgetType::ProgressBar;
+		if (v == "Image")         return EUIAssetWidgetType::Image;
 
-static bool ParseInt(const std::string& value, int& outValue)
-{
-	try
-	{
-		outValue = std::stoi(Trim(value));
-		return true;
-	}
-	catch (...)
-	{
-		return false;
-	}
-}
-
-static bool ParseVector2(const std::string& value, FVector2f& outValue)
-{
-	const std::vector<std::string> parts = Split(value, ',');
-	if (parts.size() != 2)
-	{
-		return false;
+		return EUIAssetWidgetType::Unknown;
 	}
 
-	float x = 0.0f;
-	float y = 0.0f;
-	if (!ParseFloat(parts[0], x) || !ParseFloat(parts[1], y))
+	static EUIAssetSlotType ParseSlotType(const std::string& value)
 	{
-		return false;
+		const std::string v = Trim(value);
+
+		if (v == "box")    return EUIAssetSlotType::Box;
+		if (v == "canvas") return EUIAssetSlotType::Canvas;
+
+		return EUIAssetSlotType::None;
 	}
 
-	outValue = FVector2f(x, y);
-	return true;
-}
-
-static bool ParseMargin(const std::string& value, FMargin& outValue)
-{
-	const std::vector<std::string> parts = Split(value, ',');
-	if (parts.size() != 4)
+	static EUIAssetSizeRule ParseSizeRule(const std::string& value)
 	{
-		return false;
+		const std::string v = Trim(value);
+
+		if (v == "Fill" || v == "fill")
+		{
+			return EUIAssetSizeRule::Fill;
+		}
+
+		return EUIAssetSizeRule::Auto;
 	}
 
-	float l = 0.0f;
-	float t = 0.0f;
-	float r = 0.0f;
-	float b = 0.0f;
-
-	if (!ParseFloat(parts[0], l) ||
-		!ParseFloat(parts[1], t) ||
-		!ParseFloat(parts[2], r) ||
-		!ParseFloat(parts[3], b))
+	static std::string JoinPath(const std::string& root, const std::string& relative)
 	{
-		return false;
+		if (root.empty())
+		{
+			return relative;
+		}
+
+		if (relative.empty())
+		{
+			return root;
+		}
+
+		if (root.back() == '/' || root.back() == '\\')
+		{
+			return root + relative;
+		}
+
+		return root + "/" + relative;
 	}
-
-	outValue = FMargin(l, t, r, b);
-	return true;
-}
-
-static EUIAssetWidgetType ParseWidgetType(const std::string& value)
-{
-	const std::string v = Trim(value);
-
-	if (v == "Canvas")        return EUIAssetWidgetType::Canvas;
-	if (v == "VerticalBox")   return EUIAssetWidgetType::VerticalBox;
-	if (v == "HorizontalBox") return EUIAssetWidgetType::HorizontalBox;
-	if (v == "Border")        return EUIAssetWidgetType::Border;
-	if (v == "Button")        return EUIAssetWidgetType::Button;
-	if (v == "TextBlock")     return EUIAssetWidgetType::TextBlock;
-	if (v == "ProgressBar")   return EUIAssetWidgetType::ProgressBar;
-	if (v == "Image")         return EUIAssetWidgetType::Image;
-
-	return EUIAssetWidgetType::Unknown;
-}
-
-static EUIAssetSlotType ParseSlotType(const std::string& value)
-{
-	const std::string v = Trim(value);
-
-	if (v == "box")    return EUIAssetSlotType::Box;
-	if (v == "canvas") return EUIAssetSlotType::Canvas;
-
-	return EUIAssetSlotType::None;
-}
-
-static EUIAssetSizeRule ParseSizeRule(const std::string& value)
-{
-	const std::string v = Trim(value);
-
-	if (v == "Fill" || v == "fill")
-	{
-		return EUIAssetSizeRule::Fill;
-	}
-
-	return EUIAssetSizeRule::Auto;
-}
 
 } // namespace
 
+bool CUIExternalPageAssetSource::LoadManifest(const std::string& manifestPath, const std::string& assetRoot)
+{
+	std::string fileText;
+	if (!ReadAllTextFile(manifestPath, fileText))
+	{
+		CryLogAlways("[CryUI] Failed to read page manifest: %s", manifestPath.c_str());
+		return false;
+	}
+
+	enum class EManifestSection
+	{
+		None,
+		PagesLegacy,
+		PageEntry
+	};
+
+	EManifestSection currentSection = EManifestSection::None;
+	std::string currentPageId;
+	FUIExternalPageDesc currentDesc;
+
+	auto commitCurrentPage = [&]()
+		{
+			if (currentSection != EManifestSection::PageEntry)
+			{
+				return;
+			}
+
+			if (currentDesc.pageId.empty())
+			{
+				return;
+			}
+
+			if (currentDesc.filePath.empty())
+			{
+				CryLogAlways(
+					"[CryUI] Manifest page missing file: pageId=%s in %s",
+					currentDesc.pageId.c_str(),
+					manifestPath.c_str());
+				return;
+			}
+
+			RegisterPageFile(
+				currentDesc.pageId,
+				currentDesc.filePath,
+				currentDesc.presenterId,
+				currentDesc.pageType);
+
+			CryLogAlways(
+				"[CryUI] Manifest register external page: pageId=%s, file=%s, presenter=%s, type=%s",
+				currentDesc.pageId.c_str(),
+				currentDesc.filePath.c_str(),
+				currentDesc.presenterId.c_str(),
+				currentDesc.pageType.c_str());
+		};
+
+	std::stringstream input(fileText);
+	std::string line;
+	int lineNumber = 0;
+	int registeredCount = 0;
+
+	while (std::getline(input, line))
+	{
+		++lineNumber;
+
+		line = Trim(line);
+		if (line.empty())
+		{
+			continue;
+		}
+
+		if (StartsWith(line, "#") || StartsWith(line, ";") || StartsWith(line, "//"))
+		{
+			continue;
+		}
+
+		if (line.front() == '[' && line.back() == ']')
+		{
+			commitCurrentPage();
+
+			const std::string sectionName = Trim(line.substr(1, line.size() - 2));
+
+			if (sectionName == "Pages")
+			{
+				currentSection = EManifestSection::PagesLegacy;
+				currentPageId.clear();
+				currentDesc = FUIExternalPageDesc{};
+				continue;
+			}
+
+			if (StartsWith(sectionName, "Page:"))
+			{
+				currentSection = EManifestSection::PageEntry;
+				currentPageId = Trim(sectionName.substr(5));
+				currentDesc = FUIExternalPageDesc{};
+				currentDesc.pageId = currentPageId;
+				continue;
+			}
+
+			CryLogAlways(
+				"[CryUI] Unknown manifest section '%s' at line %d in %s",
+				sectionName.c_str(),
+				lineNumber,
+				manifestPath.c_str());
+
+			currentSection = EManifestSection::None;
+			currentPageId.clear();
+			currentDesc = FUIExternalPageDesc{};
+			continue;
+		}
+
+		const size_t eqPos = line.find('=');
+		if (eqPos == std::string::npos)
+		{
+			CryLogAlways(
+				"[CryUI] Invalid manifest line without '=' at line %d in %s: %s",
+				lineNumber,
+				manifestPath.c_str(),
+				line.c_str());
+			continue;
+		}
+
+		const std::string key = Trim(line.substr(0, eqPos));
+		const std::string value = Trim(line.substr(eqPos + 1));
+
+		if (currentSection == EManifestSection::PagesLegacy)
+		{
+			if (key.empty() || value.empty())
+			{
+				CryLogAlways(
+					"[CryUI] Invalid legacy manifest entry at line %d in %s",
+					lineNumber,
+					manifestPath.c_str());
+				continue;
+			}
+
+			const std::string fullPath = JoinPath(assetRoot, value);
+			RegisterPageFile(key, fullPath);
+
+			++registeredCount;
+
+			CryLogAlways(
+				"[CryUI] Manifest register external page: pageId=%s, file=%s",
+				key.c_str(),
+				fullPath.c_str());
+
+			continue;
+		}
+
+		if (currentSection == EManifestSection::PageEntry)
+		{
+			if (key == "file")
+			{
+				currentDesc.filePath = JoinPath(assetRoot, value);
+			}
+			else if (key == "presenter")
+			{
+				currentDesc.presenterId = value;
+			}
+			else if (key == "type")
+			{
+				currentDesc.pageType = value;
+			}
+			else
+			{
+				CryLogAlways(
+					"[CryUI] Unknown manifest page field '%s' at line %d in %s",
+					key.c_str(),
+					lineNumber,
+					manifestPath.c_str());
+			}
+			continue;
+		}
+
+		CryLogAlways(
+			"[CryUI] Manifest key/value outside known section at line %d in %s: %s=%s",
+			lineNumber,
+			manifestPath.c_str(),
+			key.c_str(),
+			value.c_str());
+	}
+
+	if (currentSection == EManifestSection::PageEntry)
+	{
+		commitCurrentPage();
+	}
+
+	for (const auto& it : m_pages)
+	{
+		(void)it;
+		++registeredCount;
+	}
+
+	CryLogAlways(
+		"[CryUI] External page manifest loaded: %s, count=%d",
+		manifestPath.c_str(),
+		registeredCount);
+
+	return !m_pages.empty();
+}
+
 bool CUIExternalPageAssetSource::LoadPageAsset(const std::string& pageId, FUIPageAsset& outAsset) const
 {
-	auto it = m_pageFiles.find(pageId);
-	if (it == m_pageFiles.end())
+	auto it = m_pages.find(pageId);
+	if (it == m_pages.end())
 	{
 		CryLogAlways("[CryUI] External page mapping not found for pageId: %s", pageId.c_str());
 		return false;
@@ -193,9 +443,9 @@ bool CUIExternalPageAssetSource::LoadPageAsset(const std::string& pageId, FUIPag
 	CryLogAlways(
 		"[CryUI] Try load external page asset: pageId=%s, file=%s",
 		pageId.c_str(),
-		it->second.c_str());
+		it->second.filePath.c_str());
 
-	return LoadPageAssetFromFile(it->second, outAsset);
+	return LoadPageAssetFromFile(it->second.filePath, outAsset);
 }
 
 bool CUIExternalPageAssetSource::ReadAllTextFile(const std::string& filePath, std::string& outText) const
@@ -218,6 +468,7 @@ bool CUIExternalPageAssetSource::ReadAllTextFile(const std::string& filePath, st
 	{
 		gEnv->pCryPak->FClose(file);
 		outText.clear();
+		CryLogAlways("[CryUI] External page file is empty: %s", filePath.c_str());
 		return true;
 	}
 
@@ -234,6 +485,14 @@ bool CUIExternalPageAssetSource::ReadAllTextFile(const std::string& filePath, st
 			fileSize,
 			readBytes);
 		return false;
+	}
+
+	if (outText.size() >= 3 &&
+		static_cast<unsigned char>(outText[0]) == 0xEF &&
+		static_cast<unsigned char>(outText[1]) == 0xBB &&
+		static_cast<unsigned char>(outText[2]) == 0xBF)
+	{
+		outText.erase(0, 3);
 	}
 
 	CryLogAlways(
@@ -322,6 +581,12 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 				continue;
 			}
 
+			CryLogAlways(
+				"[CryUI] Unknown section '%s' at line %d in %s",
+				sectionName.c_str(),
+				lineNumber,
+				filePath.c_str());
+
 			currentSection = ESection::None;
 			currentNodeId.clear();
 			continue;
@@ -330,6 +595,11 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 		const size_t eqPos = line.find('=');
 		if (eqPos == std::string::npos)
 		{
+			CryLogAlways(
+				"[CryUI] Invalid line without '=' at line %d in %s: %s",
+				lineNumber,
+				filePath.c_str(),
+				line.c_str());
 			continue;
 		}
 
@@ -354,6 +624,14 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 			{
 				parsedAsset.cancelAction = value;
 			}
+			else
+			{
+				CryLogAlways(
+					"[CryUI] Unknown page field '%s' at line %d in %s",
+					key.c_str(),
+					lineNumber,
+					filePath.c_str());
+			}
 			continue;
 		}
 
@@ -362,7 +640,11 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 			auto itNode = nodes.find(currentNodeId);
 			if (itNode == nodes.end())
 			{
-				continue;
+				CryLogAlways(
+					"[CryUI] Internal parser error: current node not found at line %d in %s",
+					lineNumber,
+					filePath.c_str());
+				return false;
 			}
 
 			FUIAssetNodeDesc& node = itNode->second;
@@ -374,14 +656,30 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 			else if (key == "type")
 			{
 				node.type = ParseWidgetType(value);
+				if (node.type == EUIAssetWidgetType::Unknown)
+				{
+					CryLogAlways(
+						"[CryUI] Unknown widget type '%s' at line %d in %s",
+						value.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
+				}
 			}
 			else if (key == "visible")
 			{
 				bool bVisible = true;
-				if (ParseBool(value, bVisible))
+				if (!ParseBool(value, bVisible))
 				{
-					node.visible = bVisible;
+					CryLogAlways(
+						"[CryUI] Invalid bool value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.visible = bVisible;
 			}
 			else if (key == "style")
 			{
@@ -393,43 +691,80 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 			}
 			else if (key == "text")
 			{
-				node.text = value;
+				node.text = UnescapeText(value);
 			}
 			else if (key == "percent")
 			{
 				float percent = 0.0f;
-				if (ParseFloat(value, percent))
+				if (!ParseFloat(value, percent))
 				{
-					node.percent = percent;
+					CryLogAlways(
+						"[CryUI] Invalid float value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.percent = percent;
 			}
 			else if (key == "padding")
 			{
 				FMargin padding;
-				if (ParseMargin(value, padding))
+				if (!ParseMargin(value, padding))
 				{
-					node.padding = padding;
+					CryLogAlways(
+						"[CryUI] Invalid margin value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.padding = padding;
 			}
 			else if (key == "desired_size")
 			{
 				FVector2f size;
-				if (ParseVector2(value, size))
+				if (!ParseVector2(value, size))
 				{
-					node.desiredSize = size;
+					CryLogAlways(
+						"[CryUI] Invalid vector2 value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.desiredSize = size;
 			}
 			else if (key == "slot")
 			{
 				node.slot.type = ParseSlotType(value);
+				if (node.slot.type == EUIAssetSlotType::None && !value.empty())
+				{
+					CryLogAlways(
+						"[CryUI] Unknown slot type '%s' at line %d in %s",
+						value.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
+				}
 			}
 			else if (key == "margin")
 			{
 				FMargin margin;
-				if (ParseMargin(value, margin))
+				if (!ParseMargin(value, margin))
 				{
-					node.slot.box.margin = margin;
+					CryLogAlways(
+						"[CryUI] Invalid margin value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.box.margin = margin;
 			}
 			else if (key == "size_rule")
 			{
@@ -438,52 +773,110 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 			else if (key == "fill_weight")
 			{
 				float weight = 1.0f;
-				if (ParseFloat(value, weight))
+				if (!ParseFloat(value, weight))
 				{
-					node.slot.box.fillWeight = weight;
+					CryLogAlways(
+						"[CryUI] Invalid float value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.box.fillWeight = weight;
 			}
 			else if (key == "position")
 			{
 				FVector2f pos;
-				if (ParseVector2(value, pos))
+				if (!ParseVector2(value, pos))
 				{
-					node.slot.canvas.position = pos;
+					CryLogAlways(
+						"[CryUI] Invalid vector2 value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.canvas.position = pos;
 			}
 			else if (key == "size")
 			{
 				FVector2f size;
-				if (ParseVector2(value, size))
+				if (!ParseVector2(value, size))
 				{
-					node.slot.canvas.size = size;
+					CryLogAlways(
+						"[CryUI] Invalid vector2 value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.canvas.size = size;
 			}
 			else if (key == "anchor")
 			{
 				FVector2f anchor;
-				if (ParseVector2(value, anchor))
+				if (!ParseVector2(value, anchor))
 				{
-					node.slot.canvas.anchor = anchor;
+					CryLogAlways(
+						"[CryUI] Invalid vector2 value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.canvas.anchor = anchor;
 			}
 			else if (key == "alignment")
 			{
 				FVector2f alignment;
-				if (ParseVector2(value, alignment))
+				if (!ParseVector2(value, alignment))
 				{
-					node.slot.canvas.alignment = alignment;
+					CryLogAlways(
+						"[CryUI] Invalid vector2 value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.canvas.alignment = alignment;
 			}
 			else if (key == "z")
 			{
 				int zOrder = 0;
-				if (ParseInt(value, zOrder))
+				if (!ParseInt(value, zOrder))
 				{
-					node.slot.canvas.zOrder = zOrder;
+					CryLogAlways(
+						"[CryUI] Invalid int value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
 				}
+				node.slot.canvas.zOrder = zOrder;
 			}
+			else
+			{
+				CryLogAlways(
+					"[CryUI] Unknown node field '%s' at line %d in %s",
+					key.c_str(),
+					lineNumber,
+					filePath.c_str());
+			}
+			continue;
 		}
+
+		CryLogAlways(
+			"[CryUI] Key/value pair outside known section at line %d in %s: %s=%s",
+			lineNumber,
+			filePath.c_str(),
+			key.c_str(),
+			value.c_str());
 	}
 
 	if (parsedAsset.pageId.empty())
@@ -500,8 +893,39 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 
 	if (nodes.find(rootNodeId) == nodes.end())
 	{
-		CryLogAlways("[CryUI] Root node '%s' not found in external UI page file: %s", rootNodeId.c_str(), filePath.c_str());
+		CryLogAlways(
+			"[CryUI] Root node '%s' not found in external UI page file: %s",
+			rootNodeId.c_str(),
+			filePath.c_str());
 		return false;
+	}
+
+	for (const std::string& nodeId : nodeOrder)
+	{
+		if (nodeId == rootNodeId)
+		{
+			continue;
+		}
+
+		auto itParent = parentByNodeId.find(nodeId);
+		if (itParent == parentByNodeId.end() || itParent->second.empty())
+		{
+			CryLogAlways(
+				"[CryUI] Node '%s' missing parent in external UI page file: %s",
+				nodeId.c_str(),
+				filePath.c_str());
+			return false;
+		}
+
+		if (nodes.find(itParent->second) == nodes.end())
+		{
+			CryLogAlways(
+				"[CryUI] Node '%s' references missing parent '%s' in external UI page file: %s",
+				nodeId.c_str(),
+				itParent->second.c_str(),
+				filePath.c_str());
+			return false;
+		}
 	}
 
 	std::function<FUIAssetNodeDesc(const std::string&)> buildNodeTree =
@@ -523,6 +947,13 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 		};
 
 	parsedAsset.root = buildNodeTree(rootNodeId);
+
+	CryLogAlways(
+		"[CryUI] External page asset parsed successfully: pageId=%s, root=%s, file=%s",
+		parsedAsset.pageId.c_str(),
+		rootNodeId.c_str(),
+		filePath.c_str());
+
 	outAsset = parsedAsset;
 	return true;
 }

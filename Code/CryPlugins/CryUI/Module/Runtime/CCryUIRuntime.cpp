@@ -26,9 +26,9 @@ void CCryUIRuntime::Initialize(UIWindow* window, const FVector2f& viewSize, CCry
 	// 现在只注册 presenter
 	m_pageServices.RegisterDefaultPresenters();
 
-	// 页面资产完全从外部 uipage 文件加载
-	m_pageServices.RegisterExternalPageFile("PauseMenu", (filePath + "/UI/Pages/PauseMenu.uipage").c_str());
-	m_pageServices.RegisterExternalPageFile("QuestPanel", (filePath+"/UI/Pages/QuestPanel.uipage").c_str());
+	m_pageServices.LoadExternalPageManifest(
+		filePath + "/UI/Pages/Pages.uimanifest",
+		filePath);
 
 	BuildUI();
 	BindEventBus();
