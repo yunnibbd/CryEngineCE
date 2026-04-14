@@ -186,8 +186,14 @@ bool CUIExternalPageAssetSource::LoadPageAsset(const std::string& pageId, FUIPag
 	auto it = m_pageFiles.find(pageId);
 	if (it == m_pageFiles.end())
 	{
+		CryLogAlways("[CryUI] External page mapping not found for pageId: %s", pageId.c_str());
 		return false;
 	}
+
+	CryLogAlways(
+		"[CryUI] Try load external page asset: pageId=%s, file=%s",
+		pageId.c_str(),
+		it->second.c_str());
 
 	return LoadPageAssetFromFile(it->second, outAsset);
 }
@@ -229,6 +235,11 @@ bool CUIExternalPageAssetSource::ReadAllTextFile(const std::string& filePath, st
 			readBytes);
 		return false;
 	}
+
+	CryLogAlways(
+		"[CryUI] External page file loaded via CryPak: %s, bytes=%" PRISIZE_T,
+		filePath.c_str(),
+		fileSize);
 
 	return true;
 }

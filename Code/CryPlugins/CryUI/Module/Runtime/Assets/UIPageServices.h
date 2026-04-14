@@ -7,7 +7,6 @@
 #include "Runtime/Assets/UIStaticPageAssetSource.h"
 #include "Runtime/Assets/UIExternalPageAssetSource.h"
 
-#include "Runtime/Assets/PauseMenuAsset.h"
 #include "Runtime/Assets/PauseMenuPresenter.h"
 #include "Runtime/Assets/QuestPanelAsset.h"
 #include "Runtime/Assets/QuestPanelPresenter.h"
@@ -59,28 +58,26 @@ public:
 			m_pageBuilder);
 	}
 
-	void RegisterDefaultPages()
+	// 只注册 presenter，不再注册 PauseMenu 的静态页面资产
+	void RegisterDefaultPresenters()
 	{
-		// PauseMenu
-		RegisterAssetFactory("PauseMenu", []()
-			{
-				return CreatePauseMenuAsset();
-			});
-
 		RegisterPresenterFactory("PauseMenu", []()
 			{
 				return std::unique_ptr<IUIPagePresenter>(new CPauseMenuPresenter());
 			});
 
-		// QuestPanel
-		RegisterAssetFactory("QuestPanel", []()
-			{
-				return CreateQuestPanelAsset();
-			});
-
 		RegisterPresenterFactory("QuestPanel", []()
 			{
 				return std::unique_ptr<IUIPagePresenter>(new CQuestPanelPresenter());
+			});
+	}
+
+	// 当前还没完全外部化的页面，暂时保留静态资产
+	void RegisterBuiltinAssets()
+	{
+		RegisterAssetFactory("QuestPanel", []()
+			{
+				return CreateQuestPanelAsset();
 			});
 	}
 

@@ -1,6 +1,9 @@
 #include "StdAfx.h"
 #include "CCryUIRuntime.h"
+
 #include "Runtime/Assets/PauseMenuContract.h"
+
+#include <CrySystem/IProjectManager.h>
 
 namespace CryUI
 {
@@ -17,7 +20,15 @@ void CCryUIRuntime::Initialize(UIWindow* window, const FVector2f& viewSize, CCry
 
 	m_pageContext.services = &m_pageServices;
 
-	m_pageServices.RegisterDefaultPages();
+	m_pageServices.RegisterDefaultPresenters();
+	m_pageServices.RegisterBuiltinAssets();
+
+	// 让 PauseMenu 优先从外部文件加载
+	// 后添加的 external source 会覆盖静态工厂页面
+	const char* assetPath = gEnv->pSystem->GetIProjectManager()->GetCurrentAssetDirectoryAbsolute();
+	std::string filePath(assetPath);
+	filePath += "/UI/Pages/PauseMenu.uipage";
+	m_pageServices.RegisterExternalPageFile("PauseMenu", filePath.c_str());
 
 	BuildUI();
 	BindEventBus();
