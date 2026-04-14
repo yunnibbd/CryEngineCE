@@ -105,6 +105,11 @@ public:
 		return m_clipToBounds;
 	}
 
+	void SetVisible(bool isVisible)
+	{
+		m_visible = isVisible;
+	}
+
 public:
 	virtual void SetRenderOpacity(float opacity) { m_opacity = opacity; }
 	virtual float GetRenderOpacity() const { return m_opacity; }
