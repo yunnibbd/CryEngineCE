@@ -8,7 +8,6 @@
 #include "Runtime/Assets/UIExternalPageAssetSource.h"
 
 #include "Runtime/Assets/PauseMenuPresenter.h"
-#include "Runtime/Assets/QuestPanelAsset.h"
 #include "Runtime/Assets/QuestPanelPresenter.h"
 
 #include <memory>
@@ -58,7 +57,7 @@ public:
 			m_pageBuilder);
 	}
 
-	// 只注册 presenter，不再注册 PauseMenu 的静态页面资产
+	// 现在默认只注册 presenter，不再注册静态 asset
 	void RegisterDefaultPresenters()
 	{
 		RegisterPresenterFactory("PauseMenu", []()
@@ -69,15 +68,6 @@ public:
 		RegisterPresenterFactory("QuestPanel", []()
 			{
 				return std::unique_ptr<IUIPagePresenter>(new CQuestPanelPresenter());
-			});
-	}
-
-	// 当前还没完全外部化的页面，暂时保留静态资产
-	void RegisterBuiltinAssets()
-	{
-		RegisterAssetFactory("QuestPanel", []()
-			{
-				return CreateQuestPanelAsset();
 			});
 	}
 

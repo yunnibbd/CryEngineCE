@@ -18,17 +18,17 @@ void CCryUIRuntime::Initialize(UIWindow* window, const FVector2f& viewSize, CCry
 	m_screenLayout.SetDesignSize(FVector2f(1920.0f, 1080.0f));
 	m_screenLayout.SetSafePadding(FMargin(40.0f, 40.0f, 40.0f, 40.0f));
 
-	m_pageContext.services = &m_pageServices;
-
-	m_pageServices.RegisterDefaultPresenters();
-	m_pageServices.RegisterBuiltinAssets();
-
-	// 让 PauseMenu 优先从外部文件加载
-	// 后添加的 external source 会覆盖静态工厂页面
 	const char* assetPath = gEnv->pSystem->GetIProjectManager()->GetCurrentAssetDirectoryAbsolute();
 	std::string filePath(assetPath);
-	filePath += "/UI/Pages/PauseMenu.uipage";
-	m_pageServices.RegisterExternalPageFile("PauseMenu", filePath.c_str());
+
+	m_pageContext.services = &m_pageServices;
+
+	// 现在只注册 presenter
+	m_pageServices.RegisterDefaultPresenters();
+
+	// 页面资产完全从外部 uipage 文件加载
+	m_pageServices.RegisterExternalPageFile("PauseMenu", (filePath + "/UI/Pages/PauseMenu.uipage").c_str());
+	m_pageServices.RegisterExternalPageFile("QuestPanel", (filePath+"/UI/Pages/QuestPanel.uipage").c_str());
 
 	BuildUI();
 	BindEventBus();
