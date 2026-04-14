@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Runtime/Assets/IUIPagePresenter.h"
+#include "Runtime/Assets/QuestPanelContract.h"
 #include "Widgets/STextBlock.h"
 
 #include <string>
@@ -21,25 +22,39 @@ public:
 			m_questBodyText = std::static_pointer_cast<STextBlock>(it->second);
 		}
 
-		if (m_questBodyText)
+		RefreshView();
+	}
+
+	virtual bool SetStringValue(const std::string& key, const std::string& value) override
+	{
+		if (key != kQuestPanelField_QuestText)
 		{
-			m_questBodyText->SetText(m_currentQuestText);
+			return false;
 		}
+
+		m_currentQuestText = value;
+		RefreshView();
+		return true;
 	}
 
 	void SetQuestText(const std::string& text)
 	{
 		m_currentQuestText = text;
-
-		if (m_questBodyText)
-		{
-			m_questBodyText->SetText(m_currentQuestText);
-		}
+		RefreshView();
 	}
 
 	const std::string& GetQuestText() const
 	{
 		return m_currentQuestText;
+	}
+
+private:
+	void RefreshView()
+	{
+		if (m_questBodyText)
+		{
+			m_questBodyText->SetText(m_currentQuestText);
+		}
 	}
 
 private:

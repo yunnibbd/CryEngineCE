@@ -14,6 +14,7 @@
 #include "Runtime/Assets/UIPageContext.h"
 #include "Runtime/Assets/UIPageInstance.h"
 #include "Runtime/Assets/UIPageServices.h"
+#include "Runtime/Assets/QuestPanelContract.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -115,16 +116,7 @@ private:
 		if (!m_questPanelPage.IsValid())
 			return;
 
-		auto& builtPage = m_questPanelPage.GetBuiltPage();
-		auto it = builtPage.widgetsById.find("QuestBodyText");
-		if (it == builtPage.widgetsById.end() || !it->second)
-			return;
-
-		auto textWidget = std::static_pointer_cast<STextBlock>(it->second);
-		if (textWidget)
-		{
-			textWidget->SetText(m_questTextValue);
-		}
+		m_questPanelPage.SetPresenterString(kQuestPanelField_QuestText, m_questTextValue);
 	}
 
 	void BuildUI()

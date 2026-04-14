@@ -9,6 +9,7 @@
 
 #include "Runtime/Assets/UIPageServices.h"
 #include "Runtime/Assets/UIPageContext.h"
+#include "Runtime/Assets/UIPageInstance.h"
 
 namespace CryUI
 {

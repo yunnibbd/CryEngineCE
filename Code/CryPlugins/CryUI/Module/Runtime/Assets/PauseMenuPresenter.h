@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Runtime/Assets/IUIPagePresenter.h"
+#include "Runtime/Assets/PauseMenuContract.h"
 
 #include <functional>
 #include <utility>
@@ -12,21 +13,6 @@ class CPauseMenuPresenter : public IUIPagePresenter
 {
 public:
 	using FSimpleCallback = std::function<void()>;
-
-	void SetOnResume(FSimpleCallback callback)
-	{
-		m_onResume = std::move(callback);
-	}
-
-	void SetOnSettings(FSimpleCallback callback)
-	{
-		m_onSettings = std::move(callback);
-	}
-
-	void SetOnQuit(FSimpleCallback callback)
-	{
-		m_onQuit = std::move(callback);
-	}
 
 	virtual void Bind(FUIBuiltPage& page) override
 	{
@@ -62,6 +48,29 @@ public:
 					m_onQuit();
 				}
 			});
+	}
+
+	virtual bool BindActionHandler(const std::string& key, const std::function<void()>& fn) override
+	{
+		if (key == kPauseMenuCommand_Resume)
+		{
+			m_onResume = fn;
+			return true;
+		}
+
+		if (key == kPauseMenuCommand_Settings)
+		{
+			m_onSettings = fn;
+			return true;
+		}
+
+		if (key == kPauseMenuCommand_Quit)
+		{
+			m_onQuit = fn;
+			return true;
+		}
+
+		return false;
 	}
 
 private:

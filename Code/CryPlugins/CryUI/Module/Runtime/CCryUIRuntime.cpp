@@ -1,10 +1,6 @@
 #include "StdAfx.h"
 #include "CCryUIRuntime.h"
-
-#include "Runtime/Assets/PauseMenuAsset.h"
-#include "Runtime/Assets/PauseMenuPresenter.h"
-#include "Runtime/Assets/QuestPanelAsset.h"
-#include "Runtime/Assets/QuestPanelPresenter.h"
+#include "Runtime/Assets/PauseMenuContract.h"
 
 namespace CryUI
 {
@@ -21,52 +17,7 @@ void CCryUIRuntime::Initialize(UIWindow* window, const FVector2f& viewSize, CCry
 
 	m_pageContext.services = &m_pageServices;
 
-	// PauseMenu
-	m_pageServices.RegisterAssetFactory("PauseMenu", []()
-		{
-			return CreatePauseMenuAsset();
-		});
-
-	m_pageServices.RegisterPresenterFactory("PauseMenu", [this]()
-		{
-			std::unique_ptr<CPauseMenuPresenter> presenter(new CPauseMenuPresenter());
-
-			presenter->SetOnResume([this]()
-				{
-					SetPauseMenuVisible(false);
-				});
-
-			presenter->SetOnSettings([this]()
-				{
-					if (m_eventBus)
-					{
-						m_eventBus->EmitHintChanged("Settings clicked");
-					}
-					CryLogAlways("[CryUI] Settings clicked");
-				});
-
-			presenter->SetOnQuit([this]()
-				{
-					if (m_eventBus)
-					{
-						m_eventBus->EmitHintChanged("Quit clicked");
-					}
-					CryLogAlways("[CryUI] Quit clicked");
-				});
-
-			return std::unique_ptr<IUIPagePresenter>(std::move(presenter));
-		});
-
-	// QuestPanel
-	m_pageServices.RegisterAssetFactory("QuestPanel", []()
-		{
-			return CreateQuestPanelAsset();
-		});
-
-	m_pageServices.RegisterPresenterFactory("QuestPanel", []()
-		{
-			return std::unique_ptr<IUIPagePresenter>(new CQuestPanelPresenter());
-		});
+	m_pageServices.RegisterDefaultPages();
 
 	BuildUI();
 	BindEventBus();
@@ -267,9 +218,7 @@ void CCryUIRuntime::BuildUI()
 	m_rootLayer->SetPopup(m_pauseDialog);
 	m_rootLayer->SetPopupVisible(false);
 
-	// Pause 开关由更上层输入语义控制
 	m_rootLayer->SetToggleOnEscape(false);
-
 	m_rootLayer->SetCloseOnDimClick(false);
 	m_rootLayer->SetAnimationSpeed(8.0f);
 	m_rootLayer->SetOpenScaleFrom(0.92f);
@@ -308,6 +257,30 @@ TSharedPtr<SDialog> CCryUIRuntime::BuildPauseDialog()
 		CryLogAlways("[CryUI] Failed to build PauseMenu page instance");
 		return nullptr;
 	}
+
+	// 把 PauseMenu 的语义动作绑定回 runtime 宿主逻辑
+	m_pauseMenuPage.BindPresenterAction(kPauseMenuCommand_Resume, [this]()
+		{
+			SetPauseMenuVisible(false);
+		});
+
+	m_pauseMenuPage.BindPresenterAction(kPauseMenuCommand_Settings, [this]()
+		{
+			if (m_eventBus)
+			{
+				m_eventBus->EmitHintChanged("Settings clicked");
+			}
+			CryLogAlways("[CryUI] Settings clicked");
+		});
+
+	m_pauseMenuPage.BindPresenterAction(kPauseMenuCommand_Quit, [this]()
+		{
+			if (m_eventBus)
+			{
+				m_eventBus->EmitHintChanged("Quit clicked");
+			}
+			CryLogAlways("[CryUI] Quit clicked");
+		});
 
 	auto dialog = MakeShared<SDialog>();
 	dialog->SetTitle("Pause Menu");
