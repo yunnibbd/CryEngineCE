@@ -11,10 +11,8 @@ struct FCryUIScreenMetrics
 	FVector2f renderSize = FVector2f(1920.0f, 1080.0f);
 	FVector2f designSize = FVector2f(1920.0f, 1080.0f);
 
-	// 先按渲染像素空间处理 safe padding
 	FMargin safePadding = FMargin(40.0f, 40.0f, 40.0f, 40.0f);
 
-	// 计算结果
 	FVector2f safeRectPosition = FVector2f(40.0f, 40.0f);
 	FVector2f safeRectSize = FVector2f(1840.0f, 1000.0f);
 

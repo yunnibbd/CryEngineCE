@@ -1,8 +1,6 @@
 #include "StdAfx.h"
 #include "CryUISystem.h"
 
-#include "Core/UIStyle.h"
-#include "Core/UITypes.h"
 #include "Rendering/IUIRenderer.h"
 #include "Rendering/CrySimpleUIRenderer.h"
 
@@ -191,9 +189,6 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 	if (!m_window)
 		return false;
 
-	// =========================================================
-	// Mouse
-	// =========================================================
 	if (event.deviceType == eIDT_Mouse)
 	{
 		switch (event.keyId)
@@ -263,9 +258,6 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 		return false;
 	}
 
-	// =========================================================
-	// Keyboard
-	// =========================================================
 	if (event.deviceType == eIDT_Keyboard && event.state == eIS_Pressed)
 	{
 		const EKeyCode key = MapInputKey(event.keyId);
@@ -275,16 +267,13 @@ bool CCryUISystem::OnInputEvent(const SInputEvent& event)
 			keyEvent.key = key;
 			keyEvent.bPressed = true;
 
-			// Pause Menu 打开时，优先让 runtime 导航层处理
 			if (m_runtime.HandlePauseMenuNavigationKey(keyEvent))
 			{
 				return false;
 			}
 
-			// 原始按键照常走 UI 树
 			m_app.OnKeyDown(keyEvent);
 
-			// 再映射成 UIAction
 			EUIAction action = EUIAction::None;
 			if (m_uiActionMap.TryMapKeyDown(key, action))
 			{

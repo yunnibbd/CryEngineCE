@@ -104,7 +104,6 @@ private:
 		m_rootCanvas = MakeShared<SCanvas>();
 		m_safeCanvas = MakeShared<SCanvas>();
 
-		// safe canvas 占据安全区域
 		m_rootCanvas->AddChildAt(
 			m_safeCanvas,
 			m_screenMetrics.safeRectPosition,
@@ -113,9 +112,6 @@ private:
 			FVector2f(0.0f, 0.0f),
 			0);
 
-		// =========================================================
-		// 顶部标题
-		// =========================================================
 		auto titleText = MakeShared<STextBlock>();
 		titleText->SetText("CryUI Runtime Demo");
 		titleText->ApplyStyle(theme.text);
@@ -133,9 +129,6 @@ private:
 			FVector2f(0.5f, 0.0f),
 			1);
 
-		// =========================================================
-		// 左上 HUD
-		// =========================================================
 		auto hpLabel = MakeShared<STextBlock>();
 		hpLabel->SetText("HP");
 		hpLabel->ApplyStyle(theme.text);
@@ -194,9 +187,6 @@ private:
 			FVector2f(0.0f, 0.0f),
 			2);
 
-		// =========================================================
-		// 右上 Quest
-		// =========================================================
 		auto questTitle = MakeShared<STextBlock>();
 		questTitle->SetText("Quest");
 		questTitle->ApplyStyle(theme.text);
@@ -222,9 +212,6 @@ private:
 			FVector2f(1.0f, 0.0f),
 			2);
 
-		// =========================================================
-		// 中间提示
-		// =========================================================
 		m_hintText = MakeShared<STextBlock>();
 		m_hintText->SetText("Press ESC to toggle pause menu");
 		m_hintText->ApplyStyle(theme.text);
@@ -242,9 +229,6 @@ private:
 			FVector2f(0.5f, 0.5f),
 			4);
 
-		// =========================================================
-		// 底部技能栏
-		// =========================================================
 		auto skillBar = MakeShared<SHorizontalBox>();
 
 		for (int i = 0; i < 5; ++i)

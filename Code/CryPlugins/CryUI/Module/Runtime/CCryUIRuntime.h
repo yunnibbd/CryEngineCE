@@ -3,12 +3,10 @@
 #include "Framework/UIWindow.h"
 #include "Widgets/SPopupLayer.h"
 #include "Widgets/SDialog.h"
-#include "Widgets/SButton.h"
 #include "Runtime/Pages/SHUDPage.h"
+#include "Runtime/Pages/SPauseMenuPage.h"
 #include "Runtime/UIEventBus.h"
 #include "Runtime/ScreenLayoutManager.h"
-
-#include <vector>
 
 namespace CryUI
 {
@@ -41,8 +39,6 @@ public:
 	void SetHintText(const std::string& text);
 
 	void HandleUIAction(EUIAction action);
-
-	// 给系统输入桥接层调用
 	bool HandlePauseMenuNavigationKey(const FKeyEvent& event);
 
 	TSharedPtr<SPopupLayer> GetRootLayer() const
@@ -65,11 +61,6 @@ private:
 
 	void ApplyScreenMetricsToPages();
 
-	void ClearPauseMenuNavigation();
-	void FocusPauseMenuButton(int index);
-	void MovePauseMenuFocus(int delta);
-	void ConfirmPauseMenuSelection();
-
 private:
 	UIWindow* m_window = nullptr;
 	FVector2f m_viewSize = FVector2f(1920.0f, 1080.0f);
@@ -82,9 +73,7 @@ private:
 	TSharedPtr<SPopupLayer> m_rootLayer;
 	TSharedPtr<SHUDPage> m_hudPage;
 	TSharedPtr<SDialog> m_pauseDialog;
-
-	std::vector<TSharedPtr<SButton>> m_pauseMenuButtons;
-	int m_pauseMenuFocusIndex = -1;
+	TSharedPtr<SPauseMenuPage> m_pauseMenuPage;
 };
 
 }
