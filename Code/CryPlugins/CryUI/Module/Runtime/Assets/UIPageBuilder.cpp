@@ -222,7 +222,6 @@ void CUIPageBuilder::RegisterNode(const FUIAssetNodeDesc& node, const TSharedPtr
 	if (node.type == EUIAssetWidgetType::Button)
 	{
 		auto button = std::static_pointer_cast<SButton>(widget);
-
 		outPage.orderedButtons.push_back(std::make_pair(node.actionName, button));
 
 		if (!node.actionName.empty())

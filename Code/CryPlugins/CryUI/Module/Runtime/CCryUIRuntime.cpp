@@ -3,7 +3,8 @@
 
 #include "Runtime/Assets/PauseMenuAsset.h"
 #include "Runtime/Assets/PauseMenuPresenter.h"
-#include "Core/UIStyle.h"
+#include "Runtime/Assets/QuestPanelAsset.h"
+#include "Runtime/Assets/QuestPanelPresenter.h"
 
 namespace CryUI
 {
@@ -18,6 +19,55 @@ void CCryUIRuntime::Initialize(UIWindow* window, const FVector2f& viewSize, CCry
 	m_screenLayout.SetDesignSize(FVector2f(1920.0f, 1080.0f));
 	m_screenLayout.SetSafePadding(FMargin(40.0f, 40.0f, 40.0f, 40.0f));
 
+	m_pageContext.services = &m_pageServices;
+
+	// PauseMenu
+	m_pageServices.RegisterAssetFactory("PauseMenu", []()
+		{
+			return CreatePauseMenuAsset();
+		});
+
+	m_pageServices.RegisterPresenterFactory("PauseMenu", [this]()
+		{
+			std::unique_ptr<CPauseMenuPresenter> presenter(new CPauseMenuPresenter());
+
+			presenter->SetOnResume([this]()
+				{
+					SetPauseMenuVisible(false);
+				});
+
+			presenter->SetOnSettings([this]()
+				{
+					if (m_eventBus)
+					{
+						m_eventBus->EmitHintChanged("Settings clicked");
+					}
+					CryLogAlways("[CryUI] Settings clicked");
+				});
+
+			presenter->SetOnQuit([this]()
+				{
+					if (m_eventBus)
+					{
+						m_eventBus->EmitHintChanged("Quit clicked");
+					}
+					CryLogAlways("[CryUI] Quit clicked");
+				});
+
+			return std::unique_ptr<IUIPagePresenter>(std::move(presenter));
+		});
+
+	// QuestPanel
+	m_pageServices.RegisterAssetFactory("QuestPanel", []()
+		{
+			return CreateQuestPanelAsset();
+		});
+
+	m_pageServices.RegisterPresenterFactory("QuestPanel", []()
+		{
+			return std::unique_ptr<IUIPagePresenter>(new CQuestPanelPresenter());
+		});
+
 	BuildUI();
 	BindEventBus();
 }
@@ -26,23 +76,19 @@ void CCryUIRuntime::Shutdown()
 {
 	UnbindEventBus();
 
-	m_pauseMenuPresenter.reset();
-	m_pauseMenuBuiltPage = FUIBuiltPage{};
+	m_pauseMenuPage.Reset();
 	m_pauseDialog.reset();
 	m_hudPage.reset();
 	m_rootLayer.reset();
 
 	m_eventBus = nullptr;
 	m_window = nullptr;
-	m_pauseMenuFocusIndex = -1;
+	m_pageContext.services = nullptr;
 }
 
 void CCryUIRuntime::Tick(float deltaTime)
 {
-	if (m_pauseMenuPresenter)
-	{
-		m_pauseMenuPresenter->Tick(deltaTime);
-	}
+	m_pauseMenuPage.Tick(deltaTime);
 }
 
 void CCryUIRuntime::Resize(const FVector2f& viewSize)
@@ -211,6 +257,7 @@ bool CCryUIRuntime::HandlePauseMenuNavigationKey(const FKeyEvent& event)
 void CCryUIRuntime::BuildUI()
 {
 	m_hudPage = MakeShared<SHUDPage>();
+	m_hudPage->SetPageContext(m_pageContext);
 	m_pauseDialog = BuildPauseDialog();
 
 	ApplyScreenMetricsToPages();
@@ -220,7 +267,9 @@ void CCryUIRuntime::BuildUI()
 	m_rootLayer->SetPopup(m_pauseDialog);
 	m_rootLayer->SetPopupVisible(false);
 
+	// Pause 开关由更上层输入语义控制
 	m_rootLayer->SetToggleOnEscape(false);
+
 	m_rootLayer->SetCloseOnDimClick(false);
 	m_rootLayer->SetAnimationSpeed(8.0f);
 	m_rootLayer->SetOpenScaleFrom(0.92f);
@@ -230,23 +279,15 @@ void CCryUIRuntime::BuildUI()
 			CryLogAlways("[CryUI] Pause popup opened");
 
 			FocusPauseMenuDefaultButton();
-
-			if (m_pauseMenuPresenter)
-			{
-				m_pauseMenuPresenter->OnPageShown();
-			}
+			m_pauseMenuPage.OnShown();
 		});
 
 	m_rootLayer->SetOnPopupClosed([this]()
 		{
 			CryLogAlways("[CryUI] Pause popup closed");
 
-			ClearPauseMenuNavigation();
-
-			if (m_pauseMenuPresenter)
-			{
-				m_pauseMenuPresenter->OnPageHidden();
-			}
+			m_pauseMenuPage.ClearNavigation();
+			m_pauseMenuPage.OnHidden();
 		});
 
 	if (m_window)
@@ -260,41 +301,18 @@ void CCryUIRuntime::BuildUI()
 
 TSharedPtr<SDialog> CCryUIRuntime::BuildPauseDialog()
 {
-	const FUIPageAsset asset = CreatePauseMenuAsset();
-	m_pauseMenuBuiltPage = m_pageBuilder.Build(asset);
+	const bool ok = m_pageServices.BuildPageInstance("PauseMenu", m_pauseMenuPage);
 
-	std::unique_ptr<CPauseMenuPresenter> presenter(new CPauseMenuPresenter());
-
-	presenter->SetOnResume([this]()
-		{
-			SetPauseMenuVisible(false);
-		});
-
-	presenter->SetOnSettings([this]()
-		{
-			if (m_eventBus)
-			{
-				m_eventBus->EmitHintChanged("Settings clicked");
-			}
-			CryLogAlways("[CryUI] Settings clicked");
-		});
-
-	presenter->SetOnQuit([this]()
-		{
-			if (m_eventBus)
-			{
-				m_eventBus->EmitHintChanged("Quit clicked");
-			}
-			CryLogAlways("[CryUI] Quit clicked");
-		});
-
-	presenter->Bind(m_pauseMenuBuiltPage);
-	m_pauseMenuPresenter = std::move(presenter);
+	if (!ok)
+	{
+		CryLogAlways("[CryUI] Failed to build PauseMenu page instance");
+		return nullptr;
+	}
 
 	auto dialog = MakeShared<SDialog>();
 	dialog->SetTitle("Pause Menu");
 	dialog->SetDesiredSize(FVector2f(340.0f, 240.0f));
-	dialog->SetContent(m_pauseMenuBuiltPage.rootWidget);
+	dialog->SetContent(m_pauseMenuPage.GetRootWidget());
 
 	return dialog;
 }
@@ -302,10 +320,14 @@ TSharedPtr<SDialog> CCryUIRuntime::BuildPauseDialog()
 void CCryUIRuntime::BindEventBus()
 {
 	if (!m_eventBus)
+	{
 		return;
+	}
 
 	if (m_eventListenerId != 0)
+	{
 		return;
+	}
 
 	m_eventListenerId = m_eventBus->AddListener(
 		[this](const SUIEvent& event)
@@ -317,7 +339,9 @@ void CCryUIRuntime::BindEventBus()
 void CCryUIRuntime::UnbindEventBus()
 {
 	if (!m_eventBus || m_eventListenerId == 0)
+	{
 		return;
+	}
 
 	m_eventBus->RemoveListener(m_eventListenerId);
 	m_eventListenerId = 0;
@@ -368,139 +392,55 @@ void CCryUIRuntime::ApplyScreenMetricsToPages()
 	}
 }
 
-void CCryUIRuntime::ClearPauseMenuNavigation()
+void CCryUIRuntime::FocusPauseMenuDefaultButton()
 {
-	for (auto& pair : m_pauseMenuBuiltPage.orderedButtons)
-	{
-		if (pair.second)
-		{
-			pair.second->SetFocused(false);
-		}
-	}
-
-	m_pauseMenuFocusIndex = -1;
+	m_pauseMenuPage.FocusDefaultButton();
+	SyncFocusedPauseButtonToWindow();
 }
 
-void CCryUIRuntime::FocusPauseMenuButton(int index)
+void CCryUIRuntime::SyncFocusedPauseButtonToWindow()
 {
-	if (m_pauseMenuBuiltPage.orderedButtons.empty())
+	if (!m_window)
 	{
-		m_pauseMenuFocusIndex = -1;
 		return;
 	}
 
-	index = std::max(0, std::min(index, static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()) - 1));
-
-	for (int i = 0; i < static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()); ++i)
+	auto focused = m_pauseMenuPage.GetFocusedButton();
+	if (focused)
 	{
-		auto button = m_pauseMenuBuiltPage.orderedButtons[i].second;
-		if (button)
-		{
-			const bool focused = (i == index);
-			button->SetFocused(focused);
-
-			if (focused && m_window)
-			{
-				m_window->SetFocusedWidget(button);
-			}
-		}
-	}
-
-	m_pauseMenuFocusIndex = index;
-}
-
-void CCryUIRuntime::FocusPauseMenuDefaultButton()
-{
-	if (m_pauseMenuBuiltPage.defaultButton)
-	{
-		for (int i = 0; i < static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()); ++i)
-		{
-			if (m_pauseMenuBuiltPage.orderedButtons[i].second == m_pauseMenuBuiltPage.defaultButton)
-			{
-				FocusPauseMenuButton(i);
-				return;
-			}
-		}
-	}
-
-	if (!m_pauseMenuBuiltPage.orderedButtons.empty())
-	{
-		FocusPauseMenuButton(0);
+		m_window->SetFocusedWidget(focused);
 	}
 }
 
 void CCryUIRuntime::MovePauseMenuFocus(int delta)
 {
 	if (!m_rootLayer || !m_rootLayer->IsPopupVisible())
-		return;
-
-	if (m_pauseMenuBuiltPage.orderedButtons.empty())
-		return;
-
-	int nextIndex = m_pauseMenuFocusIndex;
-	if (nextIndex < 0)
 	{
-		FocusPauseMenuDefaultButton();
 		return;
 	}
-	else
-	{
-		nextIndex += delta;
-	}
 
-	if (nextIndex < 0)
-	{
-		nextIndex = static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()) - 1;
-	}
-	else if (nextIndex >= static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()))
-	{
-		nextIndex = 0;
-	}
-
-	FocusPauseMenuButton(nextIndex);
+	m_pauseMenuPage.MoveFocus(delta);
+	SyncFocusedPauseButtonToWindow();
 }
 
 void CCryUIRuntime::ConfirmPauseMenuSelection()
 {
 	if (!m_rootLayer || !m_rootLayer->IsPopupVisible())
-		return;
-
-	if (m_pauseMenuFocusIndex < 0 || m_pauseMenuFocusIndex >= static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()))
 	{
-		if (m_pauseMenuBuiltPage.defaultButton)
-		{
-			m_pauseMenuBuiltPage.defaultButton->Click();
-		}
 		return;
 	}
 
-	auto button = m_pauseMenuBuiltPage.orderedButtons[m_pauseMenuFocusIndex].second;
-	if (button)
-	{
-		button->Click();
-	}
+	m_pauseMenuPage.ConfirmFocused();
 }
 
 void CCryUIRuntime::ActivatePauseCancel()
 {
-	if (m_pauseMenuBuiltPage.cancelButton)
+	if (!m_rootLayer || !m_rootLayer->IsPopupVisible())
 	{
-		m_pauseMenuBuiltPage.cancelButton->Click();
-	}
-	else
-	{
-		SetPauseMenuVisible(false);
-	}
-}
-
-TSharedPtr<SButton> CCryUIRuntime::GetFocusedPauseButton() const
-{
-	if (m_pauseMenuFocusIndex < 0 || m_pauseMenuFocusIndex >= static_cast<int>(m_pauseMenuBuiltPage.orderedButtons.size()))
-	{
-		return nullptr;
+		return;
 	}
 
-	return m_pauseMenuBuiltPage.orderedButtons[m_pauseMenuFocusIndex].second;
+	m_pauseMenuPage.ActivateCancel();
 }
 
 }

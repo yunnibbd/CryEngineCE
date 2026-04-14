@@ -6,11 +6,9 @@
 #include "Runtime/Pages/SHUDPage.h"
 #include "Runtime/UIEventBus.h"
 #include "Runtime/ScreenLayoutManager.h"
-#include "Runtime/Assets/UIBuiltPage.h"
-#include "Runtime/Assets/UIPageBuilder.h"
-#include "Runtime/Assets/IUIPagePresenter.h"
 
-#include <memory>
+#include "Runtime/Assets/UIPageServices.h"
+#include "Runtime/Assets/UIPageContext.h"
 
 namespace CryUI
 {
@@ -65,14 +63,11 @@ private:
 
 	void ApplyScreenMetricsToPages();
 
-	void ClearPauseMenuNavigation();
-	void FocusPauseMenuButton(int index);
 	void FocusPauseMenuDefaultButton();
+	void SyncFocusedPauseButtonToWindow();
 	void MovePauseMenuFocus(int delta);
 	void ConfirmPauseMenuSelection();
 	void ActivatePauseCancel();
-
-	TSharedPtr<SButton> GetFocusedPauseButton() const;
 
 private:
 	UIWindow* m_window = nullptr;
@@ -83,15 +78,15 @@ private:
 
 	CCryUIScreenLayoutManager m_screenLayout;
 
-	CUIPageBuilder m_pageBuilder;
+	CUIPageServices m_pageServices;
+	FUIPageContext m_pageContext;
 
 	TSharedPtr<SPopupLayer> m_rootLayer;
 	TSharedPtr<SHUDPage> m_hudPage;
 	TSharedPtr<SDialog> m_pauseDialog;
 
-	FUIBuiltPage m_pauseMenuBuiltPage;
-	std::unique_ptr<IUIPagePresenter> m_pauseMenuPresenter;
-	int m_pauseMenuFocusIndex = -1;
+	// Pause Menu Ò³ÃæÊµÀý
+	CUIPageInstance m_pauseMenuPage;
 };
 
 }

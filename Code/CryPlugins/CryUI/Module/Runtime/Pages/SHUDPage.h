@@ -11,6 +11,10 @@
 #include "Core/UIStyle.h"
 #include "Runtime/ScreenLayoutManager.h"
 
+#include "Runtime/Assets/UIPageContext.h"
+#include "Runtime/Assets/UIPageInstance.h"
+#include "Runtime/Assets/UIPageServices.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -29,6 +33,18 @@ public:
 	virtual const SWidgetType getType() const override
 	{
 		return SWidgetType::eType_SCompoundWidget;
+	}
+
+	virtual void Tick(float deltaTime) override
+	{
+		SCompoundWidget::Tick(deltaTime);
+		m_questPanelPage.Tick(deltaTime);
+	}
+
+	void SetPageContext(const FUIPageContext& context)
+	{
+		m_pageContext = context;
+		BuildUI();
 	}
 
 	void ApplyScreenMetrics(const FCryUIScreenMetrics& metrics)
@@ -76,10 +92,7 @@ public:
 	void SetQuestText(const std::string& text)
 	{
 		m_questTextValue = text;
-		if (m_questBodyText)
-		{
-			m_questBodyText->SetText(m_questTextValue);
-		}
+		UpdateQuestPanelTextBinding();
 	}
 
 	void SetHintText(const std::string& text)
@@ -97,8 +110,31 @@ public:
 	}
 
 private:
+	void UpdateQuestPanelTextBinding()
+	{
+		if (!m_questPanelPage.IsValid())
+			return;
+
+		auto& builtPage = m_questPanelPage.GetBuiltPage();
+		auto it = builtPage.widgetsById.find("QuestBodyText");
+		if (it == builtPage.widgetsById.end() || !it->second)
+			return;
+
+		auto textWidget = std::static_pointer_cast<STextBlock>(it->second);
+		if (textWidget)
+		{
+			textWidget->SetText(m_questTextValue);
+		}
+	}
+
 	void BuildUI()
 	{
+		if (m_questPanelPage.IsValid())
+		{
+			m_questPanelPage.OnHidden();
+			m_questPanelPage.Reset();
+		}
+
 		const FUITheme& theme = FUIStyleRegistry::Get().GetTheme();
 
 		m_rootCanvas = MakeShared<SCanvas>();
@@ -112,6 +148,9 @@ private:
 			FVector2f(0.0f, 0.0f),
 			0);
 
+		// =========================================================
+		// 顶部标题
+		// =========================================================
 		auto titleText = MakeShared<STextBlock>();
 		titleText->SetText("CryUI Runtime Demo");
 		titleText->ApplyStyle(theme.text);
@@ -129,6 +168,9 @@ private:
 			FVector2f(0.5f, 0.0f),
 			1);
 
+		// =========================================================
+		// 左上 HUD
+		// =========================================================
 		auto hpLabel = MakeShared<STextBlock>();
 		hpLabel->SetText("HP");
 		hpLabel->ApplyStyle(theme.text);
@@ -187,31 +229,36 @@ private:
 			FVector2f(0.0f, 0.0f),
 			2);
 
-		auto questTitle = MakeShared<STextBlock>();
-		questTitle->SetText("Quest");
-		questTitle->ApplyStyle(theme.text);
+		// =========================================================
+		// 右上 Quest（正式机制：共享 UIPageServices）
+		// =========================================================
+		if (m_pageContext.IsValid())
+		{
+			const bool ok = m_pageContext.services->BuildPageInstance("QuestPanel", m_questPanelPage);
 
-		m_questBodyText = MakeShared<STextBlock>();
-		m_questBodyText->SetText("Reach the old ruins\nand investigate the entrance.");
-		m_questBodyText->ApplyStyle(theme.text);
+			if (ok && m_questPanelPage.GetRootWidget())
+			{
+				UpdateQuestPanelTextBinding();
 
-		auto questBox = MakeShared<SVerticalBox>();
-		questBox->AddSlot(questTitle, FMargin(0.0f, 0.0f, 0.0f, 8.0f));
-		questBox->AddSlot(m_questBodyText, FMargin(0.0f));
+				m_safeCanvas->AddChildAt(
+					m_questPanelPage.GetRootWidget(),
+					FVector2f(0.0f, 0.0f),
+					FVector2f(280.0f, 110.0f),
+					FVector2f(1.0f, 0.0f),
+					FVector2f(1.0f, 0.0f),
+					2);
 
-		auto questBorder = MakeShared<SBorder>();
-		questBorder->ApplyStyle(theme.panelBorder);
-		questBorder->SetPadding(FMargin(12.0f));
-		questBorder->SetChild(questBox);
+				m_questPanelPage.OnShown();
+			}
+			else
+			{
+				CryLogAlways("[CryUI] Failed to build QuestPanel page instance");
+			}
+		}
 
-		m_safeCanvas->AddChildAt(
-			questBorder,
-			FVector2f(0.0f, 0.0f),
-			FVector2f(280.0f, 110.0f),
-			FVector2f(1.0f, 0.0f),
-			FVector2f(1.0f, 0.0f),
-			2);
-
+		// =========================================================
+		// 中间提示
+		// =========================================================
 		m_hintText = MakeShared<STextBlock>();
 		m_hintText->SetText("Press ESC to toggle pause menu");
 		m_hintText->ApplyStyle(theme.text);
@@ -229,6 +276,9 @@ private:
 			FVector2f(0.5f, 0.5f),
 			4);
 
+		// =========================================================
+		// 底部技能栏
+		// =========================================================
 		auto skillBar = MakeShared<SHorizontalBox>();
 
 		for (int i = 0; i < 5; ++i)
@@ -269,11 +319,6 @@ private:
 		SetHealth(m_healthCurrent, m_healthMax);
 		SetMana(m_manaCurrent, m_manaMax);
 
-		if (!m_questTextValue.empty())
-		{
-			m_questBodyText->SetText(m_questTextValue);
-		}
-
 		if (!m_hintTextValue.empty())
 		{
 			m_hintText->SetText(m_hintTextValue);
@@ -281,7 +326,10 @@ private:
 	}
 
 private:
+	FUIPageContext m_pageContext;
 	FCryUIScreenMetrics m_screenMetrics;
+
+	CUIPageInstance m_questPanelPage;
 
 	TSharedPtr<SCanvas> m_rootCanvas;
 	TSharedPtr<SCanvas> m_safeCanvas;
@@ -291,7 +339,6 @@ private:
 
 	TSharedPtr<STextBlock> m_hpValueText;
 	TSharedPtr<STextBlock> m_mpValueText;
-	TSharedPtr<STextBlock> m_questBodyText;
 	TSharedPtr<STextBlock> m_hintText;
 
 	float m_healthCurrent = 72.0f;
