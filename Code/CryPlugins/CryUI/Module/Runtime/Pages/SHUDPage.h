@@ -231,9 +231,9 @@ private:
 
 			if (ok && m_questPanelPage.GetRootWidget())
 			{
-				if (hostType == EUIPageHostType::Dialog)
+				if (!m_pageContext.services->CanEmbedInHud("QuestPanel"))
 				{
-					CryLogAlways("[CryUI] QuestPanel page type is Dialog, cannot embed into HUD");
+					CryLogAlways("[CryUI] QuestPanel page type is not HudPanel, cannot embed into HUD");
 				}
 				else
 				{

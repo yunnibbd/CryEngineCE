@@ -10,6 +10,8 @@
 #include "Runtime/Assets/PauseMenuPresenter.h"
 #include "Runtime/Assets/QuestPanelPresenter.h"
 
+#include "Widgets/SDialog.h"
+
 #include <memory>
 #include <string>
 #include <utility>
@@ -85,6 +87,16 @@ public:
 			m_pageBuilder);
 	}
 
+	static EUIPageHostType ParsePageHostType(const std::string& pageType)
+	{
+		if (pageType == "Dialog")     return EUIPageHostType::Dialog;
+		if (pageType == "HudPanel")   return EUIPageHostType::HudPanel;
+		if (pageType == "Popup")      return EUIPageHostType::Popup;
+		if (pageType == "FullScreen") return EUIPageHostType::FullScreen;
+
+		return EUIPageHostType::Unknown;
+	}
+
 	EUIPageHostType GetPageHostType(const std::string& pageId) const
 	{
 		FUIExternalPageDesc desc;
@@ -93,13 +105,54 @@ public:
 			return EUIPageHostType::Unknown;
 		}
 
-		const std::string& t = desc.pageType;
-		if (t == "Dialog")     return EUIPageHostType::Dialog;
-		if (t == "HudPanel")   return EUIPageHostType::HudPanel;
-		if (t == "Popup")      return EUIPageHostType::Popup;
-		if (t == "FullScreen") return EUIPageHostType::FullScreen;
+		return ParsePageHostType(desc.pageType);
+	}
 
-		return EUIPageHostType::Unknown;
+	bool CanEmbedInHud(const std::string& pageId) const
+	{
+		const EUIPageHostType hostType = GetPageHostType(pageId);
+		return hostType == EUIPageHostType::HudPanel || hostType == EUIPageHostType::Unknown;
+	}
+
+	void ApplyDialogHostMeta(const FUIPageAsset& asset, const TSharedPtr<SDialog>& dialog) const
+	{
+		if (!dialog)
+		{
+			return;
+		}
+
+		const FUIDialogHostMeta& meta = asset.host.dialog;
+
+		dialog->SetTitle(meta.title.empty() ? asset.pageId : meta.title);
+		dialog->SetDesiredSize(meta.size);
+		dialog->SetShowTitle(meta.showTitle);
+		dialog->SetPadding(meta.padding);
+		dialog->SetTitlePadding(meta.titlePadding);
+	}
+
+	bool BuildDialogHost(
+		const std::string& pageId,
+		CUIPageInstance& outInstance,
+		TSharedPtr<SDialog>& outDialog)
+	{
+		outDialog.reset();
+
+		if (!BuildPageInstance(pageId, outInstance))
+		{
+			return false;
+		}
+
+		const EUIPageHostType hostType = GetPageHostType(pageId);
+		if (hostType != EUIPageHostType::Dialog && hostType != EUIPageHostType::Unknown)
+		{
+			outInstance.Reset();
+			return false;
+		}
+
+		outDialog = MakeShared<SDialog>();
+		ApplyDialogHostMeta(outInstance.GetAsset(), outDialog);
+		outDialog->SetContent(outInstance.GetRootWidget());
+		return outDialog != nullptr;
 	}
 
 	std::string GetPresenterIdForPage(const std::string& pageId) const

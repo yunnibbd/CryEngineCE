@@ -261,18 +261,12 @@ void CCryUIRuntime::BuildUI()
 
 TSharedPtr<SDialog> CCryUIRuntime::BuildPauseDialog()
 {
-	const bool ok = m_pageServices.BuildPageInstance("PauseMenu", m_pauseMenuPage);
+	TSharedPtr<SDialog> dialog;
+	const bool ok = m_pageServices.BuildDialogHost("PauseMenu", m_pauseMenuPage, dialog);
 
-	if (!ok)
+	if (!ok || !dialog)
 	{
-		CryLogAlways("[CryUI] Failed to build PauseMenu page instance");
-		return nullptr;
-	}
-
-	const EUIPageHostType hostType = m_pageServices.GetPageHostType("PauseMenu");
-	if (hostType != EUIPageHostType::Dialog && hostType != EUIPageHostType::Unknown)
-	{
-		CryLogAlways("[CryUI] PauseMenu page type is not Dialog");
+		CryLogAlways("[CryUI] Failed to build PauseMenu dialog host");
 		return nullptr;
 	}
 
@@ -298,11 +292,6 @@ TSharedPtr<SDialog> CCryUIRuntime::BuildPauseDialog()
 			}
 			CryLogAlways("[CryUI] Quit clicked");
 		});
-
-	auto dialog = MakeShared<SDialog>();
-	dialog->SetTitle("Pause Menu");
-	dialog->SetDesiredSize(FVector2f(340.0f, 240.0f));
-	dialog->SetContent(m_pauseMenuPage.GetRootWidget());
 
 	return dialog;
 }

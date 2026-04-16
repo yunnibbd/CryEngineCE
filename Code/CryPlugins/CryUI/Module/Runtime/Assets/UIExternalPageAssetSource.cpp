@@ -611,6 +611,74 @@ bool CUIExternalPageAssetSource::LoadPageAssetFromFile(const std::string& filePa
 			{
 				parsedAsset.cancelAction = value;
 			}
+			else if (key == "dialog_title")
+			{
+				parsedAsset.host.dialog.title = UnescapeText(value);
+			}
+			else if (key == "dialog_size")
+			{
+				FVector2f size;
+				if (!ParseVector2(value, size))
+				{
+					CryLogAlways(
+						"[CryUI] Invalid vector2 value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
+				}
+
+				parsedAsset.host.dialog.size = size;
+			}
+			else if (key == "show_title")
+			{
+				bool showTitle = true;
+				if (!ParseBool(value, showTitle))
+				{
+					CryLogAlways(
+						"[CryUI] Invalid bool value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
+				}
+
+				parsedAsset.host.dialog.showTitle = showTitle;
+			}
+			else if (key == "dialog_padding")
+			{
+				FMargin padding;
+				if (!ParseMargin(value, padding))
+				{
+					CryLogAlways(
+						"[CryUI] Invalid margin value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
+				}
+
+				parsedAsset.host.dialog.padding = padding;
+			}
+			else if (key == "title_padding")
+			{
+				FMargin titlePadding;
+				if (!ParseMargin(value, titlePadding))
+				{
+					CryLogAlways(
+						"[CryUI] Invalid margin value '%s' for key '%s' at line %d in %s",
+						value.c_str(),
+						key.c_str(),
+						lineNumber,
+						filePath.c_str());
+					return false;
+				}
+
+				parsedAsset.host.dialog.titlePadding = titlePadding;
+			}
 			else
 			{
 				CryLogAlways(
