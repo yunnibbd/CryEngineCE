@@ -51,6 +51,26 @@ public:
 		m_wrapWidthHint = std::max(0.0f, width);
 	}
 
+	void SetMaxDesiredWidth(float width)
+	{
+		m_maxDesiredWidth = std::max(0.0f, width);
+	}
+
+	void ClearMaxDesiredWidth()
+	{
+		m_maxDesiredWidth = 0.0f;
+	}
+
+	void SetUseGeometryWidthForWrap(bool enabled)
+	{
+		m_useGeometryWidthForWrap = enabled;
+	}
+
+	void SetUseEllipsis(bool enabled)
+	{
+		m_useEllipsis = enabled;
+	}
+
 	void SetCharWidthScale(float scale)
 	{
 		m_charWidthScale = std::max(0.1f, scale);
@@ -66,22 +86,45 @@ public:
 		m_clipTextToBounds = enabled;
 	}
 
+	virtual void Arrange(const FGeometry& allottedGeometry) override
+	{
+		SWidget::Arrange(allottedGeometry);
+	}
+
 	virtual FVector2f ComputeDesiredSize() const override
 	{
-		FUITextStyle style;
-		style.fontName = m_fontName;
-		style.fontSize = m_fontSize;
-		style.color = m_color;
-		style.multiline = m_multiline;
-		style.wrap = m_wrap;
-		style.charWidthScale = m_charWidthScale;
-		style.proportional = m_proportional;
+		FUITextStyle style = BuildTextStyle(m_color);
 
-		const float wrapWidth = (m_wrap && m_wrapWidthHint > 0.0f) ? m_wrapWidthHint : 0.0f;
-		const FVector2f measured = CUIFontService::Get().MeasureText(m_text, style, wrapWidth);
+		float measureWidth = 0.0f;
+		if (m_wrap)
+		{
+			if (m_wrapWidthHint > 0.0f)
+			{
+				measureWidth = m_wrapWidthHint;
+			}
+			else if (m_maxDesiredWidth > 0.0f)
+			{
+				measureWidth = m_maxDesiredWidth;
+			}
+			else if (m_useGeometryWidthForWrap && m_geometry.size.x > 0.0f)
+			{
+				measureWidth = m_geometry.size.x;
+			}
+		}
+
+		const FVector2f measured = CUIFontService::Get().MeasureText(
+			m_text,
+			style,
+			measureWidth);
+
+		float finalWidth = std::max(0.0f, measured.x);
+		if (m_maxDesiredWidth > 0.0f)
+		{
+			finalWidth = std::min(finalWidth, m_maxDesiredWidth);
+		}
 
 		return FVector2f(
-			std::max(0.0f, measured.x),
+			finalWidth,
 			std::max(measured.y, m_fontSize));
 	}
 
@@ -90,9 +133,22 @@ public:
 		FColor finalColor = m_color;
 		finalColor.a *= std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
 
+		FUITextStyle style = BuildTextStyle(finalColor);
+
+		std::string displayText = m_text;
+		const FRect rect = m_geometry.ToRect();
+
+		if (!m_wrap && m_useEllipsis && rect.w > 0.0f)
+		{
+			displayText = CUIFontService::Get().FitTextWithEllipsis(
+				displayText,
+				style,
+				rect.w);
+		}
+
 		FDrawElement textEl = FDrawElement::MakeText(
-			m_geometry.ToRect(),
-			m_text,
+			rect,
+			displayText,
 			finalColor,
 			m_fontSize,
 			layer,
@@ -106,7 +162,7 @@ public:
 		if (m_clipTextToBounds)
 		{
 			textEl.hasClipRect = true;
-			textEl.clipRect = m_geometry.ToRect();
+			textEl.clipRect = rect;
 		}
 
 		drawList.Add(textEl);
@@ -134,6 +190,20 @@ public:
 	}
 
 private:
+	FUITextStyle BuildTextStyle(const FColor& color) const
+	{
+		FUITextStyle style;
+		style.fontName = m_fontName;
+		style.fontSize = m_fontSize;
+		style.color = color;
+		style.multiline = m_multiline;
+		style.wrap = m_wrap;
+		style.charWidthScale = m_charWidthScale;
+		style.proportional = m_proportional;
+		return style;
+	}
+
+private:
 	std::string m_text = "Text";
 	std::string m_fontName;
 
@@ -141,12 +211,15 @@ private:
 
 	float m_fontSize = 18.0f;
 	float m_wrapWidthHint = 0.0f;
+	float m_maxDesiredWidth = 0.0f;
 	float m_charWidthScale = 1.0f;
 
 	bool m_wrap = false;
 	bool m_multiline = true;
 	bool m_proportional = true;
 	bool m_clipTextToBounds = true;
+	bool m_useGeometryWidthForWrap = true;
+	bool m_useEllipsis = false;
 };
 
 }

@@ -66,6 +66,11 @@ public:
 		const FUITextStyle& style,
 		const FRect* pClipRect = nullptr);
 
+	std::string FitTextWithEllipsis(
+		const std::string& text,
+		const FUITextStyle& style,
+		float maxWidth);
+
 private:
 	struct SGlyph
 	{
@@ -130,18 +135,19 @@ private:
 	float GetKerningAdvance(SFontFace& face, uint32_t pixelSize, uint32_t leftCodepoint, uint32_t rightCodepoint);
 	float GetMonospaceAdvance(SFontFace& face, uint32_t pixelSize);
 	float GetGlyphAdvanceForLayout(SFontFace& face, SGlyph& glyph, const FUITextStyle& style);
-
 	FVector2f MeasureTextUnwrapped(
 		const std::string& text,
 		SFontFace& face,
 		const FUITextStyle& style,
 		uint32_t pixelSize);
 
+public:
+	static bool DecodeUtf8(const std::string& text, size_t& ioIndex, uint32_t& outCodepoint);
+
 private:
 	static uint32_t ToPixelSize(float fontSize);
 	static uint64_t MakeGlyphKey(uint32_t codepoint, uint32_t pixelSize);
 
-	static bool DecodeUtf8(const std::string& text, size_t& ioIndex, uint32_t& outCodepoint);
 	static void AppendUtf8(std::string& out, uint32_t codepoint);
 
 private:

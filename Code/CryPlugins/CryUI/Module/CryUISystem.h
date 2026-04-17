@@ -6,7 +6,6 @@
 #include "Runtime/CCryUIRuntime.h"
 #include "Runtime/UIEventBus.h"
 #include "Runtime/UIActionMap.h"
-#include "Rendering/UIFontDebugFT.h"
 
 #include <CryInput/IInput.h>
 
@@ -62,7 +61,6 @@ private:
 	CCryUIRuntime m_runtime;
 	CCryUIEventBus m_uiEventBus;
 	CCryUIActionMap m_uiActionMap;
-	CUIFontDebugFT m_fontDebug;
 };
 
 }

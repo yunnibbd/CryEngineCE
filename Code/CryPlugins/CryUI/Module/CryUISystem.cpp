@@ -46,7 +46,7 @@ CCryUISystem::CCryUISystem() = default;
 CCryUISystem::~CCryUISystem()
 {
 	m_runtime.Shutdown();
-	m_fontDebug.Shutdown();
+	CUIFontService::Get().Shutdown();
 
 	if (gEnv && gEnv->pInput)
 	{
@@ -71,7 +71,6 @@ void CCryUISystem::Initialize(int width, int height)
 			fontPath+"/UI/Fonts/AlibabPuHuiTi.ttf");
 
 		CUIFontService::Get().SetDefaultFontName("DefaultUI");
-		m_fontDebug.Initialize((fontPath + "/UI/Fonts/AlibabPuHuiTi.ttf").c_str());
 		if (fontOk)
 		{
 			CryLogAlways("[CryUI] FreeType default UI font registered");
@@ -146,15 +145,6 @@ void CCryUISystem::Update(float deltaTime)
 	{
 		m_renderer->Render(m_app.GetDrawList());
 	}
-
-#if 0
-	if (m_fontDebug.IsReady())
-	{
-		m_fontDebug.DrawText(48.0f, 48.0f, "FreeType Smoke Test", 30.0f, FColor(1.0f, 0.95f, 0.25f, 1.0f));
-		m_fontDebug.DrawText(48.0f, 84.0f, u8"Ag 123555 ?", 28.0f, FColor(1, 1, 1, 1));
-		m_fontDebug.DrawText(48.0f, 118.0f, u8"UTF8 sample: жа", 28.0f, FColor(0.85f, 0.92f, 1.0f, 1.0f));
-	}
-#endif
 }
 
 void CCryUISystem::BuildTestUI()

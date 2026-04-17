@@ -1,4 +1,4 @@
-#include "StdAfx.h"
+﻿#include "StdAfx.h"
 #include "UIFontService.h"
 
 #include <CryRenderer/IRenderer.h>
@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cctype>
+#include <vector>
 
 namespace CryUI
 {
@@ -291,7 +293,7 @@ bool CUIFontService::RegisterFontFromFile(const std::string& fontName, const std
 		m_defaultFontName = fontName;
 	}
 
-	// face �仯��� atlas/glyph cache Ҳ���ã���������μ������þ�����ҳ
+	// face 变化后把 atlas/glyph cache 也重置，避免旧字形继续引用旧纹理页
 	Reset();
 
 	CryLogAlways("[CryUI] Registered FreeType font: %s <- %s", fontName.c_str(), cryPakPath.c_str());
@@ -737,6 +739,247 @@ void CUIFontService::AppendUtf8(std::string& out, uint32_t codepoint)
 	}
 }
 
+static bool IsWrapWhitespace(uint32_t cp)
+{
+	return cp == ' ' || cp == '\t';
+}
+
+static bool IsAsciiWordChar(uint32_t cp)
+{
+	if (cp >= 128)
+	{
+		return false;
+	}
+
+	const unsigned char ch = static_cast<unsigned char>(cp);
+	if (std::isalnum(ch))
+	{
+		return true;
+	}
+
+	switch (cp)
+	{
+	case '_':
+	case '-':
+	case '\'':
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool IsCjkLikeCodepoint(uint32_t cp)
+{
+	// CJK Unified Ideographs
+	if (cp >= 0x4E00 && cp <= 0x9FFF) return true;
+	if (cp >= 0x3400 && cp <= 0x4DBF) return true;
+
+	// Hiragana / Katakana
+	if (cp >= 0x3040 && cp <= 0x309F) return true;
+	if (cp >= 0x30A0 && cp <= 0x30FF) return true;
+	if (cp >= 0x31F0 && cp <= 0x31FF) return true;
+
+	// Hangul
+	if (cp >= 0x1100 && cp <= 0x11FF) return true;
+	if (cp >= 0x3130 && cp <= 0x318F) return true;
+	if (cp >= 0xAC00 && cp <= 0xD7AF) return true;
+
+	// CJK punctuation / full-width punctuation
+	if (cp >= 0x3000 && cp <= 0x303F) return true;
+	if (cp >= 0xFF00 && cp <= 0xFFEF) return true;
+
+	return false;
+}
+
+static bool IsAsciiNoLineStartPunctuation(uint32_t cp)
+{
+	switch (cp)
+	{
+	case ',':
+	case '.':
+	case '!':
+	case '?':
+	case ':':
+	case ';':
+	case '%':
+	case ')':
+	case ']':
+	case '}':
+	case '>':
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool IsAsciiNoLineEndPunctuation(uint32_t cp)
+{
+	switch (cp)
+	{
+	case '(':
+	case '[':
+	case '{':
+	case '<':
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool IsCjkNoLineStartPunctuation(uint32_t cp)
+{
+	switch (cp)
+	{
+	case 0x3001: // 、
+	case 0x3002: // 。
+	case 0xFF0C: // ，
+	case 0xFF0E: // ．
+	case 0xFF01: // ！
+	case 0xFF1F: // ？
+	case 0xFF1A: // ：
+	case 0xFF1B: // ；
+	case 0xFF05: // ％
+	case 0x300D: // 」
+	case 0x300F: // 』
+	case 0x3011: // 】
+	case 0x3015: // 〕
+	case 0x3017: // 〗
+	case 0x3019: // 〙
+	case 0x301B: // 〛
+	case 0xFF09: // ）
+	case 0xFF3D: // ］
+	case 0xFF5D: // ｝
+	case 0x3009: // 〉
+	case 0x300B: // 》
+	case 0x201D: // ”
+	case 0x2019: // ’
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool IsCjkNoLineEndPunctuation(uint32_t cp)
+{
+	switch (cp)
+	{
+	case 0x300C: // 「
+	case 0x300E: // 『
+	case 0x3010: // 【
+	case 0x3014: // 〔
+	case 0x3016: // 〖
+	case 0x3018: // 〘
+	case 0x301A: // 〚
+	case 0xFF08: // （
+	case 0xFF3B: // ［
+	case 0xFF5B: // ｛
+	case 0x3008: // 〈
+	case 0x300A: // 《
+	case 0x201C: // “
+	case 0x2018: // ‘
+		return true;
+	default:
+		return false;
+	}
+}
+
+static bool IsNoLineStartPunctuation(uint32_t cp)
+{
+	return IsAsciiNoLineStartPunctuation(cp) || IsCjkNoLineStartPunctuation(cp);
+}
+
+static bool IsNoLineEndPunctuation(uint32_t cp)
+{
+	return IsAsciiNoLineEndPunctuation(cp) || IsCjkNoLineEndPunctuation(cp);
+}
+
+static bool TokenAllCodepointsMatch(
+	const std::string& token,
+	bool (*predicate)(uint32_t))
+{
+	size_t index = 0;
+	bool hasCodepoint = false;
+
+	while (index < token.size())
+	{
+		uint32_t cp = 0;
+		if (!CUIFontService::DecodeUtf8(token, index, cp))
+		{
+			break;
+		}
+
+		hasCodepoint = true;
+		if (!predicate(cp))
+		{
+			return false;
+		}
+	}
+
+	return hasCodepoint;
+}
+
+static void TrimUnsafeEllipsisTail(std::string& text)
+{
+	if (text.empty())
+	{
+		return;
+	}
+
+	struct FCodepointToken
+	{
+		uint32_t cp = 0;
+		std::string bytes;
+	};
+
+	std::vector<FCodepointToken> tokens;
+	tokens.reserve(text.size());
+
+	size_t index = 0;
+	while (index < text.size())
+	{
+		const size_t start = index;
+		uint32_t cp = 0;
+		if (!CUIFontService::DecodeUtf8(text, index, cp))
+		{
+			break;
+		}
+
+		FCodepointToken token;
+		token.cp = cp;
+		token.bytes = text.substr(start, index - start);
+		tokens.push_back(std::move(token));
+	}
+
+	while (!tokens.empty())
+	{
+		const uint32_t cp = tokens.back().cp;
+
+		// 1) 去掉尾部空白
+		if (IsWrapWhitespace(cp))
+		{
+			tokens.pop_back();
+			continue;
+		}
+
+		// 2) 去掉“不该留在行尾”的开标点
+		// 例如: Hello(  -> Hello
+		//      这是一个《 -> 这是一个
+		if (IsNoLineEndPunctuation(cp))
+		{
+			tokens.pop_back();
+			continue;
+		}
+
+		break;
+	}
+
+	text.clear();
+	for (const FCodepointToken& token : tokens)
+	{
+		text += token.bytes;
+	}
+}
+
 std::string CUIFontService::WrapText(
 	const std::string& text,
 	const FUITextStyle& style,
@@ -755,16 +998,54 @@ std::string CUIFontService::WrapText(
 
 	const uint32_t pixelSize = ToPixelSize(style.fontSize);
 
-	std::string wrapped;
-	wrapped.reserve(text.size() + 16);
+	FUITextStyle measureStyle = style;
+	measureStyle.wrap = false;
+	measureStyle.multiline = false;
 
-	float lineWidth = 0.0f;
-	uint32_t prevCodepoint = 0;
+	auto MeasureFragmentWidth = [&](const std::string& fragment) -> float
+		{
+			if (fragment.empty())
+			{
+				return 0.0f;
+			}
+			return MeasureTextUnwrapped(fragment, *pFace, measureStyle, pixelSize).x;
+		};
+
+	auto TrimTrailingWhitespace = [](std::string& line)
+		{
+			while (!line.empty())
+			{
+				const char c = line.back();
+				if (c == ' ' || c == '\t')
+				{
+					line.pop_back();
+				}
+				else
+				{
+					break;
+				}
+			}
+		};
+
+	struct FWrapToken
+	{
+		std::string text;
+		bool isWhitespace = false;
+		bool isNewline = false;
+		bool canBreakInside = false;
+	};
+
+	std::vector<FWrapToken> rawTokens;
+	rawTokens.reserve(text.size());
+
+	// -----------------------------
+	// 第一阶段：基础分词
+	// -----------------------------
 	size_t index = 0;
-
 	while (index < text.size())
 	{
 		uint32_t cp = 0;
+		const size_t cpStart = index;
 		if (!DecodeUtf8(text, index, cp))
 		{
 			break;
@@ -777,41 +1058,522 @@ std::string CUIFontService::WrapText(
 
 		if (cp == '\n')
 		{
-			wrapped.push_back('\n');
-			lineWidth = 0.0f;
-			prevCodepoint = 0;
+			FWrapToken token;
+			token.text = "\n";
+			token.isNewline = true;
+			rawTokens.push_back(token);
 			continue;
 		}
 
-		SGlyph* pGlyph = GetOrCreateGlyph(*pFace, cp, pixelSize);
-		if (!pGlyph)
+		if (IsWrapWhitespace(cp))
 		{
+			FWrapToken token;
+			token.isWhitespace = true;
+			token.canBreakInside = false;
+			token.text += text.substr(cpStart, index - cpStart);
+
+			while (index < text.size())
+			{
+				const size_t nextStart = index;
+				uint32_t nextCp = 0;
+				if (!DecodeUtf8(text, index, nextCp))
+				{
+					break;
+				}
+
+				if (!IsWrapWhitespace(nextCp))
+				{
+					index = nextStart;
+					break;
+				}
+
+				token.text += text.substr(nextStart, index - nextStart);
+			}
+
+			rawTokens.push_back(token);
 			continue;
 		}
 
-		float kern = 0.0f;
-		if (prevCodepoint != 0)
+		if (IsAsciiWordChar(cp))
 		{
-			kern = GetKerningAdvance(*pFace, pixelSize, prevCodepoint, cp) * std::max(0.1f, style.charWidthScale);
+			FWrapToken token;
+			token.canBreakInside = true;
+			token.text += text.substr(cpStart, index - cpStart);
+
+			while (index < text.size())
+			{
+				const size_t nextStart = index;
+				uint32_t nextCp = 0;
+				if (!DecodeUtf8(text, index, nextCp))
+				{
+					break;
+				}
+
+				if (!IsAsciiWordChar(nextCp))
+				{
+					index = nextStart;
+					break;
+				}
+
+				token.text += text.substr(nextStart, index - nextStart);
+			}
+
+			rawTokens.push_back(token);
+			continue;
 		}
 
-		const float adv = GetGlyphAdvanceForLayout(*pFace, *pGlyph, style);
-		const float candidateWidth = lineWidth + kern + adv;
-
-		if (lineWidth > 0.0f && candidateWidth > wrapWidth)
 		{
+			FWrapToken token;
+			token.canBreakInside = false;
+			token.text = text.substr(cpStart, index - cpStart);
+			rawTokens.push_back(token);
+			continue;
+		}
+	}
+
+	// -----------------------------
+	// 第二阶段：把“不能行首”的标点并到前一个 token
+	// 例如：
+	// hello + ,   => hello,
+	// 世界 + 。   => 世界。
+	// -----------------------------
+	std::vector<FWrapToken> mergedNoLineStart;
+	mergedNoLineStart.reserve(rawTokens.size());
+
+	for (size_t i = 0; i < rawTokens.size(); ++i)
+	{
+		FWrapToken token = rawTokens[i];
+
+		if (!token.isWhitespace &&
+			!token.isNewline &&
+			TokenAllCodepointsMatch(token.text, IsNoLineStartPunctuation))
+		{
+			if (!mergedNoLineStart.empty() &&
+				!mergedNoLineStart.back().isWhitespace &&
+				!mergedNoLineStart.back().isNewline)
+			{
+				mergedNoLineStart.back().text += token.text;
+				continue;
+			}
+		}
+
+		mergedNoLineStart.push_back(token);
+	}
+
+	// -----------------------------
+	// 第三阶段：把“不能行尾”的标点并到后一个 token
+	// 例如：
+	// ( + hello   => (hello
+	// 《 + 标题   => 《标题
+	// -----------------------------
+	std::vector<FWrapToken> tokens;
+	tokens.reserve(mergedNoLineStart.size());
+
+	for (size_t i = 0; i < mergedNoLineStart.size(); ++i)
+	{
+		FWrapToken token = mergedNoLineStart[i];
+
+		if (!token.isWhitespace &&
+			!token.isNewline &&
+			TokenAllCodepointsMatch(token.text, IsNoLineEndPunctuation))
+		{
+			size_t j = i + 1;
+			while (j < mergedNoLineStart.size() && mergedNoLineStart[j].isWhitespace)
+			{
+				++j;
+			}
+
+			if (j < mergedNoLineStart.size() &&
+				!mergedNoLineStart[j].isWhitespace &&
+				!mergedNoLineStart[j].isNewline)
+			{
+				mergedNoLineStart[j].text = token.text + mergedNoLineStart[j].text;
+				continue;
+			}
+		}
+
+		tokens.push_back(token);
+	}
+
+	std::string wrapped;
+	wrapped.reserve(text.size() + 16);
+
+	std::string currentLine;
+	currentLine.reserve(128);
+	float currentLineWidth = 0.0f;
+
+	auto FlushLine = [&]()
+		{
+			TrimTrailingWhitespace(currentLine);
+			wrapped += currentLine;
 			wrapped.push_back('\n');
-			lineWidth = 0.0f;
-			prevCodepoint = 0;
-			kern = 0.0f;
+			currentLine.clear();
+			currentLineWidth = 0.0f;
+		};
+
+	auto AppendTokenDirect = [&](const std::string& tokenText, float tokenWidth)
+		{
+			currentLine += tokenText;
+			currentLineWidth += tokenWidth;
+		};
+
+	auto AppendBrokenToken = [&](const std::string& tokenText)
+		{
+			size_t tokenIndex = 0;
+			while (tokenIndex < tokenText.size())
+			{
+				size_t cpStart = tokenIndex;
+				uint32_t cp = 0;
+				if (!DecodeUtf8(tokenText, tokenIndex, cp))
+				{
+					break;
+				}
+
+				const std::string cpText = tokenText.substr(cpStart, tokenIndex - cpStart);
+				const float cpWidth = MeasureFragmentWidth(cpText);
+
+				if (currentLine.empty())
+				{
+					AppendTokenDirect(cpText, cpWidth);
+					continue;
+				}
+
+				if ((currentLineWidth + cpWidth) > wrapWidth)
+				{
+					FlushLine();
+				}
+
+				AppendTokenDirect(cpText, cpWidth);
+			}
+		};
+
+	auto ProcessToken = [&](const FWrapToken& token)
+		{
+			if (token.text.empty())
+			{
+				return;
+			}
+
+			if (token.isWhitespace)
+			{
+				if (currentLine.empty())
+				{
+					return;
+				}
+
+				const float tokenWidth = MeasureFragmentWidth(token.text);
+				if ((currentLineWidth + tokenWidth) <= wrapWidth)
+				{
+					AppendTokenDirect(token.text, tokenWidth);
+				}
+				return;
+			}
+
+			const float tokenWidth = MeasureFragmentWidth(token.text);
+
+			if (currentLine.empty())
+			{
+				if (tokenWidth <= wrapWidth || !token.canBreakInside)
+				{
+					AppendTokenDirect(token.text, tokenWidth);
+				}
+				else
+				{
+					AppendBrokenToken(token.text);
+				}
+				return;
+			}
+
+			if ((currentLineWidth + tokenWidth) <= wrapWidth)
+			{
+				AppendTokenDirect(token.text, tokenWidth);
+				return;
+			}
+
+			FlushLine();
+
+			if (tokenWidth <= wrapWidth || !token.canBreakInside)
+			{
+				AppendTokenDirect(token.text, tokenWidth);
+			}
+			else
+			{
+				AppendBrokenToken(token.text);
+			}
+		};
+
+	for (const FWrapToken& token : tokens)
+	{
+		if (token.isNewline)
+		{
+			FlushLine();
+			continue;
 		}
 
-		AppendUtf8(wrapped, cp);
-		lineWidth += kern + adv;
-		prevCodepoint = cp;
+		ProcessToken(token);
+	}
+
+	if (!currentLine.empty())
+	{
+		TrimTrailingWhitespace(currentLine);
+		wrapped += currentLine;
 	}
 
 	return wrapped;
+}
+
+std::string CUIFontService::FitTextWithEllipsis(
+	const std::string& text,
+	const FUITextStyle& style,
+	float maxWidth)
+{
+	if (text.empty())
+	{
+		return text;
+	}
+
+	if (maxWidth <= 0.0f)
+	{
+		return std::string();
+	}
+
+	FUITextStyle singleLineStyle = style;
+	singleLineStyle.wrap = false;
+	singleLineStyle.multiline = false;
+
+	if (MeasureText(text, singleLineStyle, 0.0f).x <= maxWidth)
+	{
+		return text;
+	}
+
+	const std::string ellipsis = "...";
+	const float ellipsisWidth = MeasureText(ellipsis, singleLineStyle, 0.0f).x;
+	if (ellipsisWidth > maxWidth)
+	{
+		return std::string();
+	}
+
+	SFontFace* pFace = ResolveFontFace(style.fontName);
+	if (!pFace)
+	{
+		return ellipsis;
+	}
+
+	const uint32_t pixelSize = ToPixelSize(style.fontSize);
+
+	auto MeasureFragmentWidth = [&](const std::string& fragment) -> float
+		{
+			if (fragment.empty())
+			{
+				return 0.0f;
+			}
+			return MeasureTextUnwrapped(fragment, *pFace, singleLineStyle, pixelSize).x;
+		};
+
+	struct FEllipsisToken
+	{
+		std::string text;
+		bool isWhitespace = false;
+		bool isAsciiWord = false;
+	};
+
+	std::vector<FEllipsisToken> tokens;
+	tokens.reserve(text.size());
+
+	// 单行 ellipsis：只取第一行
+	size_t index = 0;
+	while (index < text.size())
+	{
+		uint32_t cp = 0;
+		const size_t cpStart = index;
+		if (!DecodeUtf8(text, index, cp))
+		{
+			break;
+		}
+
+		if (cp == '\r' || cp == '\n')
+		{
+			break;
+		}
+
+		// 连续空白
+		if (IsWrapWhitespace(cp))
+		{
+			FEllipsisToken token;
+			token.isWhitespace = true;
+			token.text += text.substr(cpStart, index - cpStart);
+
+			while (index < text.size())
+			{
+				const size_t nextStart = index;
+				uint32_t nextCp = 0;
+				if (!DecodeUtf8(text, index, nextCp))
+				{
+					break;
+				}
+
+				if (nextCp == '\r' || nextCp == '\n')
+				{
+					index = nextStart;
+					break;
+				}
+
+				if (!IsWrapWhitespace(nextCp))
+				{
+					index = nextStart;
+					break;
+				}
+
+				token.text += text.substr(nextStart, index - nextStart);
+			}
+
+			tokens.push_back(std::move(token));
+			continue;
+		}
+
+		// ASCII 单词 token
+		if (IsAsciiWordChar(cp))
+		{
+			FEllipsisToken token;
+			token.isAsciiWord = true;
+			token.text += text.substr(cpStart, index - cpStart);
+
+			while (index < text.size())
+			{
+				const size_t nextStart = index;
+				uint32_t nextCp = 0;
+				if (!DecodeUtf8(text, index, nextCp))
+				{
+					break;
+				}
+
+				if (nextCp == '\r' || nextCp == '\n')
+				{
+					index = nextStart;
+					break;
+				}
+
+				if (!IsAsciiWordChar(nextCp))
+				{
+					index = nextStart;
+					break;
+				}
+
+				token.text += text.substr(nextStart, index - nextStart);
+			}
+
+			tokens.push_back(std::move(token));
+			continue;
+		}
+
+		// 其他：按单字符 token 处理（CJK / 标点 / 符号）
+		FEllipsisToken token;
+		token.text = text.substr(cpStart, index - cpStart);
+		tokens.push_back(std::move(token));
+	}
+
+	std::string fitted;
+	fitted.reserve(text.size());
+
+	float lineWidth = 0.0f;
+
+	for (const FEllipsisToken& token : tokens)
+	{
+		if (token.text.empty())
+		{
+			continue;
+		}
+
+		// 空白：只有行里已经有内容才尝试保留
+		if (token.isWhitespace)
+		{
+			if (fitted.empty())
+			{
+				continue;
+			}
+
+			const float tokenWidth = MeasureFragmentWidth(token.text);
+			if ((lineWidth + tokenWidth + ellipsisWidth) <= maxWidth)
+			{
+				fitted += token.text;
+				lineWidth += tokenWidth;
+			}
+			else
+			{
+				break;
+			}
+
+			continue;
+		}
+
+		// ASCII 单词：优先整个单词一起保留
+		if (token.isAsciiWord)
+		{
+			const float tokenWidth = MeasureFragmentWidth(token.text);
+
+			if ((lineWidth + tokenWidth + ellipsisWidth) <= maxWidth)
+			{
+				fitted += token.text;
+				lineWidth += tokenWidth;
+				continue;
+			}
+
+			// 如果当前行已经有内容，则不要拆单词，直接在词边界截断
+			if (!fitted.empty())
+			{
+				break;
+			}
+
+			// 如果这个单词本身太长，才退化为逐字符截断
+			size_t tokenIndex = 0;
+			while (tokenIndex < token.text.size())
+			{
+				const size_t cpStart = tokenIndex;
+				uint32_t cp = 0;
+				if (!DecodeUtf8(token.text, tokenIndex, cp))
+				{
+					break;
+				}
+
+				const std::string cpText = token.text.substr(cpStart, tokenIndex - cpStart);
+				const float cpWidth = MeasureFragmentWidth(cpText);
+
+				if ((lineWidth + cpWidth + ellipsisWidth) > maxWidth)
+				{
+					break;
+				}
+
+				fitted += cpText;
+				lineWidth += cpWidth;
+			}
+
+			break;
+		}
+
+		// CJK / 标点 / 其他：按 token 粒度（通常单字）截断
+		{
+			const float tokenWidth = MeasureFragmentWidth(token.text);
+			if ((lineWidth + tokenWidth + ellipsisWidth) <= maxWidth)
+			{
+				fitted += token.text;
+				lineWidth += tokenWidth;
+			}
+			else
+			{
+				break;
+			}
+		}
+	}
+
+	// 清理省略号前不合适的尾巴
+	TrimUnsafeEllipsisTail(fitted);
+
+	if (fitted.empty())
+	{
+		return ellipsis;
+	}
+
+	return fitted + ellipsis;
 }
 
 FVector2f CUIFontService::MeasureTextUnwrapped(

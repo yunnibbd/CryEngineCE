@@ -93,6 +93,11 @@ public:
 
 	FVector2f GetDesiredDialogSize() const
 	{
+		if (m_autoSizeToContent)
+		{
+			return ComputeAutoDesiredSize();
+		}
+
 		return m_desiredSize;
 	}
 
@@ -173,17 +178,38 @@ public:
 		return true;
 	}
 
+	void SetAutoSizeToContent(bool enabled)
+	{
+		m_autoSizeToContent = enabled;
+		RebuildLayout();
+	}
+
+	void SetMinDesiredSize(const FVector2f& size)
+	{
+		m_minDesiredSize = size;
+	}
+
+	void SetMaxAutoWidth(float width)
+	{
+		m_maxAutoWidth = std::max(0.0f, width);
+		RebuildLayout();
+	}
+
 	virtual FVector2f ComputeDesiredSize() const override
 	{
-		if (m_rootBorder)
+		const FVector2f rootDesired = m_rootBorder ? m_rootBorder->ComputeDesiredSize() : FVector2f(0.0f, 0.0f);
+
+		if (m_autoSizeToContent)
 		{
-			const FVector2f innerSize = m_rootBorder->ComputeDesiredSize();
+			const FVector2f autoSize = ComputeAutoDesiredSize();
 			return FVector2f(
-				std::max(m_desiredSize.x, innerSize.x),
-				std::max(m_desiredSize.y, innerSize.y));
+				std::max(autoSize.x, rootDesired.x),
+				std::max(autoSize.y, rootDesired.y));
 		}
 
-		return m_desiredSize;
+		return FVector2f(
+			std::max(m_desiredSize.x, rootDesired.x),
+			std::max(m_desiredSize.y, rootDesired.y));
 	}
 
 	virtual void Arrange(const FGeometry& allottedGeometry) override
@@ -272,9 +298,11 @@ private:
 			m_titleTextWidget = MakeShared<STextBlock>();
 			m_titleTextWidget->SetText(m_titleText.c_str());
 			m_titleTextWidget->ApplyStyle(m_titleTextStyle);
-			m_titleTextWidget->SetWrap(false);
-			m_titleTextWidget->SetMultiline(false);
+			m_titleTextWidget->SetWrap(m_autoSizeToContent);
+			m_titleTextWidget->SetMultiline(m_autoSizeToContent);
+			m_titleTextWidget->SetUseEllipsis(!m_autoSizeToContent);
 			m_titleTextWidget->SetClipTextToBounds(true);
+			m_titleTextWidget->SetMaxDesiredWidth(GetMaxTitleTextWidthForAutoSize());
 			m_titleTextWidget->SetRenderOpacity(GetRenderOpacity());
 
 			m_titleBorder = MakeShared<SBorder>();
@@ -315,6 +343,78 @@ private:
 		SetChild(m_rootBorder);
 	}
 
+	float GetRootExtraX() const
+	{
+		const float borderInset = m_borderThickness;
+		return borderInset * 2.0f + m_padding.left + m_padding.right;
+	}
+
+	float GetRootExtraY() const
+	{
+		const float borderInset = m_borderThickness;
+		return borderInset * 2.0f + m_padding.top + m_padding.bottom;
+	}
+
+	float GetMaxTitleTextWidthForAutoSize() const
+	{
+		if (!m_autoSizeToContent || m_maxAutoWidth <= 0.0f)
+		{
+			return 0.0f;
+		}
+
+		const float maxInnerWidth = std::max(0.0f, m_maxAutoWidth - GetRootExtraX());
+		return std::max(0.0f, maxInnerWidth - m_titlePadding.left - m_titlePadding.right);
+	}
+
+	FVector2f ComputeTitleSectionDesiredSize() const
+	{
+		if (!m_showTitle || m_titleText.empty())
+		{
+			return FVector2f(0.0f, 0.0f);
+		}
+
+		FUITextStyle style;
+		style.fontName = m_titleTextStyle.fontName;
+		style.fontSize = std::max(1.0f, m_titleTextStyle.fontSize);
+		style.color = m_titleTextStyle.color;
+		style.wrap = m_autoSizeToContent;
+		style.multiline = m_autoSizeToContent;
+		style.charWidthScale = std::max(0.1f, m_titleTextStyle.charWidthScale);
+		style.proportional = m_titleTextStyle.proportional;
+
+		const float wrapWidth = GetMaxTitleTextWidthForAutoSize();
+		const FVector2f measured = CUIFontService::Get().MeasureText(
+			m_titleText,
+			style,
+			wrapWidth);
+
+		return FVector2f(
+			measured.x + m_titlePadding.left + m_titlePadding.right,
+			measured.y + m_titlePadding.top + m_titlePadding.bottom);
+	}
+
+	FVector2f ComputeAutoDesiredSize() const
+	{
+		const FVector2f contentSize = m_content ? m_content->ComputeDesiredSize() : FVector2f(0.0f, 0.0f);
+		const FVector2f titleSize = ComputeTitleSectionDesiredSize();
+
+		float width = std::max(titleSize.x, contentSize.x) + GetRootExtraX();
+		if (m_maxAutoWidth > 0.0f)
+		{
+			width = std::min(width, m_maxAutoWidth);
+		}
+		width = std::max(width, m_minDesiredSize.x);
+
+		float height = contentSize.y + GetRootExtraY();
+		if (titleSize.y > 0.0f)
+		{
+			height += titleSize.y + 8.0f;
+		}
+		height = std::max(height, m_minDesiredSize.y);
+
+		return FVector2f(width, height);
+	}
+
 private:
 	std::string m_titleText = "Dialog";
 
@@ -336,6 +436,10 @@ private:
 	FColor m_backgroundColor = FColor(0.08f, 0.08f, 0.10f, 0.96f);
 	FColor m_borderColor = FColor(0.26f, 0.26f, 0.34f, 1.0f);
 	FColor m_titleBackgroundColor = FColor(0.12f, 0.12f, 0.16f, 0.95f);
+
+	bool m_autoSizeToContent = false;
+	FVector2f m_minDesiredSize = FVector2f(220.0f, 120.0f);
+	float m_maxAutoWidth = 560.0f;
 
 	FTextStyle m_titleTextStyle;
 };

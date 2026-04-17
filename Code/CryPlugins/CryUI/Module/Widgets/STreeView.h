@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Framework/SWidget.h"
+#include "Rendering/UIFontService.h"
 #include "Core/UIStyle.h"
 
 #include <vector>
@@ -433,6 +434,41 @@ public:
 		drawList.PopClipRect();
 	}
 
+	FDrawElement MakeNodeTextElement(const FRect& textRect, const std::string& text, const FColor& color, int layer) const
+	{
+		FUITextStyle style;
+		style.fontName = m_fontName;
+		style.fontSize = m_fontSize;
+		style.color = color;
+		style.wrap = m_textWrap;
+		style.multiline = m_textMultiline;
+		style.charWidthScale = m_charWidthScale;
+		style.proportional = m_proportional;
+
+		std::string displayText = text;
+		if (!m_textWrap && !m_textMultiline && textRect.w > 0.0f)
+		{
+			displayText = CUIFontService::Get().FitTextWithEllipsis(displayText, style, textRect.w);
+		}
+
+		FDrawElement textEl = FDrawElement::MakeText(
+			textRect,
+			displayText,
+			color,
+			m_fontSize,
+			layer,
+			m_fontName,
+			m_textMultiline,
+			m_textWrap);
+
+		textEl.charWidthScale = m_charWidthScale;
+		textEl.proportional = m_proportional;
+		textEl.hasClipRect = true;
+		textEl.clipRect = textRect;
+
+		return textEl;
+	}
+
 public:
 	static std::shared_ptr<STreeNode> MakeNode(const std::string& label)
 	{
@@ -442,11 +478,26 @@ public:
 	}
 
 private:
-	FDrawElement MakeNodeTextElement(const FRect& textRect, const std::string& text, const FColor& color, int layer) const
+	FDrawElement MakeItemTextElement(const FRect& textRect, const std::string& text, const FColor& color, int layer) const
 	{
+		FUITextStyle style;
+		style.fontName = m_fontName;
+		style.fontSize = m_fontSize;
+		style.color = color;
+		style.wrap = m_textWrap;
+		style.multiline = m_textMultiline;
+		style.charWidthScale = m_charWidthScale;
+		style.proportional = m_proportional;
+
+		std::string displayText = text;
+		if (!m_textWrap && !m_textMultiline && textRect.w > 0.0f)
+		{
+			displayText = CUIFontService::Get().FitTextWithEllipsis(displayText, style, textRect.w);
+		}
+
 		FDrawElement textEl = FDrawElement::MakeText(
 			textRect,
-			text,
+			displayText,
 			color,
 			m_fontSize,
 			layer,
