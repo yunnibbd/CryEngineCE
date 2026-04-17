@@ -184,41 +184,86 @@ public:
 
 	void Paint(FDrawList& drawList, int layer) override
 	{
-		FColor finalColor = m_normalColor;
+		FColor fill = m_normalColor;
 		if (m_pressed)
 		{
-			finalColor = m_pressedColor;
+			fill = m_pressedColor;
 		}
 		else if (m_hovered || m_focused)
 		{
-			finalColor = m_hoverColor;
+			fill = m_hoverColor;
 		}
 
 		FColor borderColor = m_focused ? m_focusedBorderColor : m_borderColor;
 
 		const float opacity = std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
-		finalColor.a *= opacity;
+		fill.a *= opacity;
 		borderColor.a *= opacity;
 
-		if (finalColor.a > 0.0001f)
+		const FRect rect = m_geometry.ToRect();
+
+		// Ö÷Ìå
+		if (fill.a > 0.0001f)
+		{
+			drawList.Add(FDrawElement::MakeBox(rect, fill, layer));
+		}
+
+		// ÊÓ¾õ¼ÙÔ²½Ç£º¶¥²¿¸ß¹â + µ×²¿°µÏß + Ëõ¶Ì±ß¿ò£¬±ÜÃâËÄ½ÇÌ«Ó²
+		const float t = m_borderThickness;
+		const float cornerInset = 3.0f;
+
+		FColor topHighlight = FColor(
+			std::min(fill.r + 0.08f, 1.0f),
+			std::min(fill.g + 0.08f, 1.0f),
+			std::min(fill.b + 0.08f, 1.0f),
+			0.28f * opacity);
+
+		FColor bottomShade = FColor(
+			fill.r * 0.55f,
+			fill.g * 0.55f,
+			fill.b * 0.55f,
+			0.45f * opacity);
+
+		if (topHighlight.a > 0.0001f)
 		{
 			drawList.Add(FDrawElement::MakeBox(
-				m_geometry.ToRect(),
-				finalColor,
-				layer));
+				FRect(rect.x + cornerInset, rect.y + 1.0f, std::max(0.0f, rect.w - cornerInset * 2.0f), 1.0f),
+				topHighlight,
+				layer + 1));
 		}
 
-		const float t = m_borderThickness;
+		if (bottomShade.a > 0.0001f)
+		{
+			drawList.Add(FDrawElement::MakeBox(
+				FRect(rect.x + cornerInset, rect.y + rect.h - 2.0f, std::max(0.0f, rect.w - cornerInset * 2.0f), 1.0f),
+				bottomShade,
+				layer + 1));
+		}
+
 		if (t > 0.0f && borderColor.a > 0.0001f)
 		{
-			FRect rect = m_geometry.ToRect();
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, rect.w, t), borderColor, layer + 1));
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y + rect.h - t, rect.w, t), borderColor, layer + 1));
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x, rect.y, t, rect.h), borderColor, layer + 1));
-			drawList.Add(FDrawElement::MakeBox(FRect(rect.x + rect.w - t, rect.y, t, rect.h), borderColor, layer + 1));
+			drawList.Add(FDrawElement::MakeBox(
+				FRect(rect.x + cornerInset, rect.y, std::max(0.0f, rect.w - cornerInset * 2.0f), t),
+				borderColor,
+				layer + 2));
+
+			drawList.Add(FDrawElement::MakeBox(
+				FRect(rect.x + cornerInset, rect.y + rect.h - t, std::max(0.0f, rect.w - cornerInset * 2.0f), t),
+				borderColor,
+				layer + 2));
+
+			drawList.Add(FDrawElement::MakeBox(
+				FRect(rect.x, rect.y + cornerInset, t, std::max(0.0f, rect.h - cornerInset * 2.0f)),
+				borderColor,
+				layer + 2));
+
+			drawList.Add(FDrawElement::MakeBox(
+				FRect(rect.x + rect.w - t, rect.y + cornerInset, t, std::max(0.0f, rect.h - cornerInset * 2.0f)),
+				borderColor,
+				layer + 2));
 		}
 
-		SCompoundWidget::Paint(drawList, layer + 1);
+		SCompoundWidget::Paint(drawList, layer + 3);
 	}
 
 	void ApplyStyle(const FButtonStyle& style)
@@ -249,14 +294,14 @@ private:
 	bool m_pressed = false;
 	bool m_focused = false;
 
-	FColor m_normalColor = FColor(0.15f, 0.15f, 0.18f, 0.95f);
-	FColor m_hoverColor = FColor(0.22f, 0.22f, 0.28f, 0.95f);
-	FColor m_pressedColor = FColor(0.08f, 0.08f, 0.12f, 0.95f);
-	FColor m_borderColor = FColor(0.36f, 0.36f, 0.44f, 1.0f);
-	FColor m_focusedBorderColor = FColor(0.20f, 0.55f, 1.0f, 1.0f);
+	FColor m_normalColor = FColor(0.18f, 0.25f, 0.34f, 0.99f);
+	FColor m_hoverColor = FColor(0.25f, 0.34f, 0.46f, 0.99f);
+	FColor m_pressedColor = FColor(0.13f, 0.19f, 0.28f, 0.99f);
+	FColor m_borderColor = FColor(0.36f, 0.52f, 0.72f, 1.0f);
+	FColor m_focusedBorderColor = FColor(0.48f, 0.76f, 1.0f, 1.0f);
 
 	float m_borderThickness = 1.0f;
-	FMargin m_padding = FMargin(10.0f, 6.0f, 10.0f, 6.0f);
+	FMargin m_padding = FMargin(14.0f, 9.0f, 14.0f, 9.0f);
 	FVector2f m_contentAlignment = FVector2f(0.5f, 0.5f);
 };
 

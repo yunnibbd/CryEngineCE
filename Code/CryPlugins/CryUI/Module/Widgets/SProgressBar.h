@@ -176,10 +176,10 @@ private:
 
 	float m_borderThickness = 1.0f;
 
-	FColor m_backgroundColor = FColor(0.08f, 0.08f, 0.10f, 0.95f);
-	FColor m_fillColor = FColor(0.82f, 0.16f, 0.16f, 1.0f);
-	FColor m_borderColor = FColor(0.26f, 0.26f, 0.32f, 1.0f);
-	FColor m_focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+	FColor m_backgroundColor = FColor(0.09f, 0.12f, 0.17f, 0.98f);
+	FColor m_fillColor = FColor(0.26f, 0.58f, 1.0f, 1.0f);
+	FColor m_borderColor = FColor(0.28f, 0.38f, 0.52f, 1.0f);
+	FColor m_focusedBorderColor = FColor(0.42f, 0.70f, 1.0f, 1.0f);
 };
 
 }

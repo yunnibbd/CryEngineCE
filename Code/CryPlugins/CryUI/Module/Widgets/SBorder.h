@@ -170,8 +170,8 @@ public:
 private:
 	FMargin m_padding = FMargin(8.0f);
 
-	FColor m_backgroundColor = FColor(0.08f, 0.08f, 0.10f, 0.90f);
-	FColor m_borderColor = FColor(0.30f, 0.30f, 0.36f, 1.0f);
+	FColor m_backgroundColor = FColor(0.10f, 0.13f, 0.18f, 0.96f);
+	FColor m_borderColor = FColor(0.28f, 0.38f, 0.52f, 1.0f);
 
 	float m_borderThickness = 1.0f;
 

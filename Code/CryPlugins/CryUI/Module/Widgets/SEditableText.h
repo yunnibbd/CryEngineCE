@@ -362,10 +362,10 @@ private:
 	FMargin m_padding = FMargin(8.0f, 6.0f, 8.0f, 6.0f);
 
 	FColor m_textColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
-	FColor m_placeholderColor = FColor(0.55f, 0.55f, 0.60f, 1.0f);
-	FColor m_backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.95f);
-	FColor m_borderColor = FColor(0.32f, 0.32f, 0.38f, 1.0f);
-	FColor m_focusedBorderColor = FColor(0.30f, 0.55f, 1.0f, 1.0f);
+	FColor m_placeholderColor = FColor(0.62f, 0.68f, 0.76f, 1.0f);
+	FColor m_backgroundColor = FColor(0.09f, 0.12f, 0.17f, 0.98f);
+	FColor m_borderColor = FColor(0.30f, 0.42f, 0.58f, 1.0f);
+	FColor m_focusedBorderColor = FColor(0.42f, 0.70f, 1.0f, 1.0f);
 };
 
 }

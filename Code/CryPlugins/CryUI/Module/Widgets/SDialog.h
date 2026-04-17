@@ -433,9 +433,9 @@ private:
 
 	float m_borderThickness = 1.0f;
 
-	FColor m_backgroundColor = FColor(0.08f, 0.08f, 0.10f, 0.96f);
-	FColor m_borderColor = FColor(0.26f, 0.26f, 0.34f, 1.0f);
-	FColor m_titleBackgroundColor = FColor(0.12f, 0.12f, 0.16f, 0.95f);
+	FColor m_backgroundColor = FColor(0.10f, 0.13f, 0.18f, 0.98f);
+	FColor m_borderColor = FColor(0.30f, 0.42f, 0.58f, 1.0f);
+	FColor m_titleBackgroundColor = FColor(0.14f, 0.19f, 0.26f, 0.98f);
 
 	bool m_autoSizeToContent = false;
 	FVector2f m_minDesiredSize = FVector2f(220.0f, 120.0f);

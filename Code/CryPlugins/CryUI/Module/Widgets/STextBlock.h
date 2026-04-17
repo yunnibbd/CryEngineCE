@@ -209,7 +209,7 @@ private:
 
 	FColor m_color = FColor(1, 1, 1, 1);
 
-	float m_fontSize = 18.0f;
+	float m_fontSize = 20.0f;
 	float m_wrapWidthHint = 0.0f;
 	float m_maxDesiredWidth = 0.0f;
 	float m_charWidthScale = 1.0f;

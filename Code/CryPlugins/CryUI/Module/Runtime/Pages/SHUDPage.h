@@ -170,7 +170,9 @@ private:
 		m_hpBar = MakeShared<SProgressBar>();
 		m_hpBar->SetPercent(0.72f);
 		m_hpBar->SetDesiredSize(FVector2f(220.0f, 20.0f));
-		m_hpBar->SetFillColor(FColor(0.85f, 0.15f, 0.15f, 1.0f));
+		m_hpBar->SetFillColor(FColor(0.86f, 0.28f, 0.28f, 1.0f));
+		m_hpBar->SetBackgroundColor(FColor(0.18f, 0.10f, 0.12f, 0.95f));
+		m_hpBar->SetBorderColor(FColor(0.42f, 0.22f, 0.24f, 1.0f));
 
 		m_hpValueText = MakeShared<STextBlock>();
 		m_hpValueText->SetText("72 / 100");
@@ -188,7 +190,9 @@ private:
 		m_mpBar = MakeShared<SProgressBar>();
 		m_mpBar->SetPercent(0.58f);
 		m_mpBar->SetDesiredSize(FVector2f(220.0f, 20.0f));
-		m_mpBar->SetFillColor(FColor(0.18f, 0.45f, 0.95f, 1.0f));
+		m_mpBar->SetFillColor(FColor(0.26f, 0.58f, 1.0f, 1.0f));
+		m_mpBar->SetBackgroundColor(FColor(0.10f, 0.14f, 0.20f, 0.95f));
+		m_mpBar->SetBorderColor(FColor(0.24f, 0.40f, 0.62f, 1.0f));
 
 		m_mpValueText = MakeShared<STextBlock>();
 		m_mpValueText->SetText("40 / 70");
