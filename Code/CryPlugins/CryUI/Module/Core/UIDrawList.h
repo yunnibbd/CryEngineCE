@@ -20,8 +20,27 @@ public:
 
 		if (!m_clipStack.empty())
 		{
-			copy.hasClipRect = true;
-			copy.clipRect = m_clipStack.back();
+			const FRect stackClip = m_clipStack.back();
+
+			if (copy.hasClipRect)
+			{
+				FRect out;
+				if (IntersectRects(copy.clipRect, stackClip, out))
+				{
+					copy.clipRect = out;
+					copy.hasClipRect = true;
+				}
+				else
+				{
+					copy.clipRect = FRect(0, 0, 0, 0);
+					copy.hasClipRect = true;
+				}
+			}
+			else
+			{
+				copy.hasClipRect = true;
+				copy.clipRect = stackClip;
+			}
 		}
 
 		m_elements.push_back(copy);

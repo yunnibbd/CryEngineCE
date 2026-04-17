@@ -48,6 +48,13 @@ public:
 		m_textColor = style.textColor;
 		m_selectedTextColor = style.selectedTextColor;
 
+		m_fontName = style.fontName;
+		m_fontSize = std::max(1.0f, style.fontSize);
+		m_textWrap = style.wrapText;
+		m_textMultiline = style.multilineText;
+		m_charWidthScale = std::max(0.1f, style.charWidthScale);
+		m_proportional = style.proportional;
+
 		m_expanderColor = style.expanderColor;
 		m_expanderHoverColor = style.expanderHoverColor;
 
@@ -61,7 +68,7 @@ public:
 
 		m_borderThickness = std::max(1.0f, style.borderThickness);
 		m_rowHeight = std::max(16.0f, style.rowHeight);
-		m_indentWidth = std::max(8.0f, style.indentWidth);
+		m_indentWidth = std::max(0.0f, style.indentWidth);
 		m_expanderSize = std::max(6.0f, style.expanderSize);
 		m_iconSize = std::max(6.0f, style.iconSize);
 		m_itemPaddingX = std::max(0.0f, style.itemPaddingX);
@@ -260,6 +267,7 @@ public:
 
 	virtual void Paint(FDrawList& drawList, int layer) override
 	{
+		const float opacity = std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
 		const FRect outer = m_geometry.ToRect();
 
 		// background
@@ -406,18 +414,20 @@ public:
 			const float maxTextRight = visibleButtonRect.x - 6.0f;
 			const float textW = std::max(0.0f, maxTextRight - textX);
 
-			FDrawElement textEl = FDrawElement::MakeText(
-				FRect(
-					textX - 4.0f,
-					rowRect.y + m_itemPaddingY - 4.0f,
-					textW,
-					rowRect.h - m_itemPaddingY * 2.0f),
-				node->label,
-				textColor,
-				18.0f,
-				layer + 5);
+			const FRect textRect(
+				textX,
+				rowRect.y + m_itemPaddingY,
+				textW,
+				std::max(0.0f, rowRect.h - m_itemPaddingY * 2.0f));
 
-			drawList.Add(textEl);
+			FColor finalTextColor = textColor;
+			finalTextColor.a *= std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
+
+			drawList.Add(MakeNodeTextElement(
+				textRect,
+				node->label,
+				finalTextColor,
+				layer + 5));
 		}
 
 		drawList.PopClipRect();
@@ -432,6 +442,26 @@ public:
 	}
 
 private:
+	FDrawElement MakeNodeTextElement(const FRect& textRect, const std::string& text, const FColor& color, int layer) const
+	{
+		FDrawElement textEl = FDrawElement::MakeText(
+			textRect,
+			text,
+			color,
+			m_fontSize,
+			layer,
+			m_fontName,
+			m_textMultiline,
+			m_textWrap);
+
+		textEl.charWidthScale = m_charWidthScale;
+		textEl.proportional = m_proportional;
+		textEl.hasClipRect = true;
+		textEl.clipRect = textRect;
+
+		return textEl;
+	}
+
 	void ClearHoverState()
 	{
 		m_hoveredVisibleIndex = -1;
@@ -712,6 +742,13 @@ private:
 	float m_actionButtonSpacing = 4.0f;
 	float m_rightPadding = 8.0f;
 	float m_borderThickness = 1.0f;
+
+	std::string m_fontName;
+	float m_fontSize = 18.0f;
+	bool m_textWrap = false;
+	bool m_textMultiline = false;
+	float m_charWidthScale = 1.0f;
+	bool m_proportional = true;
 
 	FColor m_backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
 	FColor m_rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);

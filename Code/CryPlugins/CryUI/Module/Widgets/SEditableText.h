@@ -1,8 +1,11 @@
 #pragma once
 
 #include "Framework/SLeafWidget.h"
+#include "Rendering/UIFontService.h"
+
 #include <algorithm>
 #include <functional>
+#include <cmath>
 
 namespace CryUI
 {
@@ -31,6 +34,12 @@ public:
 	void SetFontSize(float size)
 	{
 		m_fontSize = std::max(8.0f, size);
+		EnsureCaretVisible();
+	}
+
+	void SetFontName(const std::string& fontName)
+	{
+		m_fontName = fontName;
 		EnsureCaretVisible();
 	}
 
@@ -82,7 +91,10 @@ public:
 
 	virtual FVector2f ComputeDesiredSize() const override
 	{
-		return FVector2f(200.0f, std::max(28.0f, m_fontSize + 12.0f));
+		const float textHeight = MeasureTextHeight();
+		return FVector2f(
+			200.0f,
+			std::max(28.0f, textHeight + m_padding.top + m_padding.bottom + 2.0f));
 	}
 
 	virtual FReply OnMouseButtonDown(const FPointerEvent& event) override
@@ -171,13 +183,11 @@ public:
 	{
 		const FRect outer = m_geometry.ToRect();
 
-		// background
 		drawList.Add(FDrawElement::MakeBox(
 			outer,
 			m_backgroundColor,
 			layer));
 
-		// border: top bottom left right
 		const FColor border = m_focused ? m_focusedBorderColor : m_borderColor;
 		const float t = 1.0f;
 
@@ -186,43 +196,45 @@ public:
 		drawList.Add(FDrawElement::MakeBox(FRect(outer.x, outer.y, t, outer.h), border, layer + 1));
 		drawList.Add(FDrawElement::MakeBox(FRect(outer.x + outer.w - t, outer.y, t, outer.h), border, layer + 1));
 
-		drawList.PushClipRect(outer);
-
-		const float innerX = outer.x + m_padding.left;
-		const float innerY = outer.y + m_padding.top;
-		const float baselineY = innerY;
+		const FRect innerRect = GetInnerTextRect();
+		drawList.PushClipRect(innerRect);
 
 		if (m_text.empty())
 		{
 			if (!m_placeholderText.empty())
 			{
-				FDrawElement textEl = FDrawElement::MakeText(
-					FRect(innerX - 4.0f, baselineY - 4.0f, outer.w, m_fontSize + 8.0f),
+				drawList.Add(FDrawElement::MakeText(
+					innerRect,
 					m_placeholderText,
 					m_placeholderColor,
 					m_fontSize,
-					layer + 2);
-
-				drawList.Add(textEl);
+					layer + 2,
+					m_fontName,
+					false,
+					false));
 			}
 		}
 		else
 		{
-			FDrawElement textEl = FDrawElement::MakeText(
-				FRect(innerX - 4.0f - m_horizontalScroll, baselineY - 4.0f, outer.w, m_fontSize + 8.0f),
+			FRect textRect = innerRect;
+			textRect.x -= m_horizontalScroll;
+
+			drawList.Add(FDrawElement::MakeText(
+				textRect,
 				m_text,
 				m_textColor,
 				m_fontSize,
-				layer + 2);
-
-			drawList.Add(textEl);
+				layer + 2,
+				m_fontName,
+				false,
+				false));
 		}
 
 		if (m_focused)
 		{
-			const float caretX = innerX + EstimateTextWidth(m_text.substr(0, m_cursorIndex)) - m_horizontalScroll;
-			const float caretY = outer.y + 4.0f;
-			const float caretH = std::max(outer.h - 8.0f, 8.0f);
+			const float caretX = innerRect.x + MeasureTextWidth(m_text.substr(0, m_cursorIndex)) - m_horizontalScroll;
+			const float caretY = innerRect.y;
+			const float caretH = std::max(innerRect.h, 8.0f);
 
 			drawList.Add(FDrawElement::MakeBox(
 				FRect(caretX, caretY, 1.5f, caretH),
@@ -247,27 +259,71 @@ public:
 	}
 
 private:
-	float EstimateCharWidth() const
+	FUITextStyle BuildTextStyle(const FColor& color) const
 	{
-		return m_fontSize * 0.55f;
+		FUITextStyle style;
+		style.fontName = m_fontName;
+		style.fontSize = m_fontSize;
+		style.color = color;
+		style.multiline = false;
+		style.wrap = false;
+		style.charWidthScale = 1.0f;
+		style.proportional = true;
+		return style;
 	}
 
-	float EstimateTextWidth(const std::string& text) const
+	FRect GetInnerTextRect() const
 	{
-		return static_cast<float>(text.length()) * EstimateCharWidth();
+		const FRect outer = m_geometry.ToRect();
+
+		const float innerX = outer.x + m_padding.left;
+		const float innerY = outer.y + m_padding.top;
+		const float innerW = std::max(0.0f, outer.w - m_padding.left - m_padding.right);
+		const float innerH = std::max(0.0f, outer.h - m_padding.top - m_padding.bottom);
+
+		return FRect(innerX, innerY, innerW, innerH);
+	}
+
+	float MeasureTextWidth(const std::string& text) const
+	{
+		return CUIFontService::Get().MeasureText(
+			text,
+			BuildTextStyle(m_textColor)).x;
+	}
+
+	float MeasureTextHeight() const
+	{
+		return CUIFontService::Get().MeasureText(
+			"Mg",
+			BuildTextStyle(m_textColor)).y;
 	}
 
 	size_t FindCursorIndexFromLocalX(float localX) const
 	{
 		const float innerLeft = m_padding.left;
-		const float textX = localX - innerLeft + m_horizontalScroll;
+		const float targetX = localX - innerLeft + m_horizontalScroll;
 
-		if (textX <= 0.0f)
+		if (targetX <= 0.0f)
+		{
 			return 0;
+		}
 
-		const float cw = EstimateCharWidth();
-		size_t index = static_cast<size_t>(textX / std::max(cw, 1.0f) + 0.5f);
-		return std::min(index, m_text.length());
+		float prevWidth = 0.0f;
+
+		for (size_t i = 1; i <= m_text.length(); ++i)
+		{
+			const float currentWidth = MeasureTextWidth(m_text.substr(0, i));
+			const float midpoint = (prevWidth + currentWidth) * 0.5f;
+
+			if (targetX < midpoint)
+			{
+				return i - 1;
+			}
+
+			prevWidth = currentWidth;
+		}
+
+		return m_text.length();
 	}
 
 	void EnsureCaretVisible()
@@ -275,15 +331,15 @@ private:
 		const float innerWidth =
 			std::max(0.0f, m_geometry.size.x - m_padding.left - m_padding.right);
 
-		const float caretX = EstimateTextWidth(m_text.substr(0, m_cursorIndex));
+		const float caretX = MeasureTextWidth(m_text.substr(0, m_cursorIndex));
 
 		if (caretX < m_horizontalScroll)
 		{
 			m_horizontalScroll = caretX;
 		}
-		else if (caretX > m_horizontalScroll + innerWidth - 8.0f)
+		else if (caretX > m_horizontalScroll + innerWidth - 2.0f)
 		{
-			m_horizontalScroll = caretX - innerWidth + 8.0f;
+			m_horizontalScroll = caretX - innerWidth + 2.0f;
 		}
 
 		m_horizontalScroll = std::max(0.0f, m_horizontalScroll);
@@ -292,6 +348,8 @@ private:
 private:
 	std::string m_text;
 	std::string m_placeholderText = "Enter text...";
+	std::string m_fontName;
+
 	size_t m_cursorIndex = 0;
 
 	std::function<void(const std::string&)> m_onTextChanged;

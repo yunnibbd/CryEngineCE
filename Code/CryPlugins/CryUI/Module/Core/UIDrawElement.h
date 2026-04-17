@@ -3,6 +3,8 @@
 #include "UITypes.h"
 #include "UIGeometry.h"
 
+#include <string>
+
 namespace CryUI
 {
 
@@ -20,7 +22,12 @@ struct FDrawElement
 	FColor color;
 
 	std::string text;
+	std::string fontName;
 	float fontSize = 16.0f;
+	bool multiline = true;
+	bool wrap = false;
+	float charWidthScale = 1.0f;
+	bool proportional = true;
 
 	int textureId = 0;
 	float u0 = 0.0f;
@@ -44,7 +51,15 @@ struct FDrawElement
 		return e;
 	}
 
-	static FDrawElement MakeText(const FRect& rect, const std::string& text, const FColor& color, float fontSize, int layer)
+	static FDrawElement MakeText(
+		const FRect& rect,
+		const std::string& text,
+		const FColor& color,
+		float fontSize,
+		int layer,
+		const std::string& fontName = std::string(),
+		bool multiline = true,
+		bool wrap = false)
 	{
 		FDrawElement e;
 		e.type = EDrawElementType::Text;
@@ -52,6 +67,9 @@ struct FDrawElement
 		e.text = text;
 		e.color = color;
 		e.fontSize = fontSize;
+		e.fontName = fontName;
+		e.multiline = multiline;
+		e.wrap = wrap;
 		e.layer = layer;
 		return e;
 	}

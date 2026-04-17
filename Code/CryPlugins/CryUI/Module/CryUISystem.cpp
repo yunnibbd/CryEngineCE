@@ -2,11 +2,13 @@
 #include "CryUISystem.h"
 
 #include "Rendering/IUIRenderer.h"
-#include "Rendering/CrySimpleUIRenderer.h"
+#include "Rendering/CryUIRenderer2D.h"
+#include "Rendering/UIFontService.h"
 
 #include <CryRenderer/ITexture.h>
 #include <CryRenderer/IRenderer.h>
-#include <CryFont/IFont.h>
+#include <CrySystem/ISystem.h>
+#include <CrySystem/IProjectManager.h>
 #include <CryInput/IHardwareMouse.h>
 
 #include <algorithm>
@@ -44,6 +46,7 @@ CCryUISystem::CCryUISystem() = default;
 CCryUISystem::~CCryUISystem()
 {
 	m_runtime.Shutdown();
+	m_fontDebug.Shutdown();
 
 	if (gEnv && gEnv->pInput)
 	{
@@ -55,26 +58,31 @@ void CCryUISystem::Initialize(int width, int height)
 {
 	m_viewSize = FVector2f(static_cast<float>(width), static_cast<float>(height));
 
-	auto pRenderer = std::make_unique<CCrySimpleUIRenderer>();
-
-	if (gEnv && gEnv->pCryFont)
+	if (!CUIFontService::Get().Initialize())
 	{
-		IFFont* pFont = gEnv->pCryFont->GetFont("default");
-		if (!pFont)
-		{
-			pFont = gEnv->pCryFont->GetFont("default.xml");
-		}
-		pRenderer->SetDefaultFont(pFont);
+		CryLogAlways("[CryUI] Failed to initialize FreeType backend");
+	}
+	else
+	{
+		const char* assetPath = gEnv->pSystem->GetIProjectManager()->GetCurrentAssetDirectoryAbsolute();
+		std::string fontPath(assetPath);
+		const bool fontOk = CUIFontService::Get().RegisterFontFromFile(
+			"DefaultUI",
+			fontPath+"/UI/Fonts/AlibabPuHuiTi.ttf");
 
-		if (pFont)
+		CUIFontService::Get().SetDefaultFontName("DefaultUI");
+		m_fontDebug.Initialize((fontPath + "/UI/Fonts/AlibabPuHuiTi.ttf").c_str());
+		if (fontOk)
 		{
-			CryLogAlways("[CryUI] Default font assigned");
+			CryLogAlways("[CryUI] FreeType default UI font registered");
 		}
 		else
 		{
-			CryLogAlways("[CryUI] Default font not found");
+			CryLogAlways("[CryUI] Failed to register FreeType UI font");
 		}
 	}
+
+	auto pRenderer = std::make_unique<CCryUIRenderer2D>(&CUIFontService::Get());
 
 	if (gEnv && gEnv->pInput)
 	{
@@ -138,6 +146,15 @@ void CCryUISystem::Update(float deltaTime)
 	{
 		m_renderer->Render(m_app.GetDrawList());
 	}
+
+#if 0
+	if (m_fontDebug.IsReady())
+	{
+		m_fontDebug.DrawText(48.0f, 48.0f, "FreeType Smoke Test", 30.0f, FColor(1.0f, 0.95f, 0.25f, 1.0f));
+		m_fontDebug.DrawText(48.0f, 84.0f, u8"Ag 123555 ?", 28.0f, FColor(1, 1, 1, 1));
+		m_fontDebug.DrawText(48.0f, 118.0f, u8"UTF8 sample: жа", 28.0f, FColor(0.85f, 0.92f, 1.0f, 1.0f));
+	}
+#endif
 }
 
 void CCryUISystem::BuildTestUI()

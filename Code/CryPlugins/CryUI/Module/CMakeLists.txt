@@ -76,6 +76,12 @@ add_sources("NoUberFile"
 		"Rendering/IUIRenderer.h"
 		"Rendering/CrySimpleUIRenderer.h"
 		"Rendering/CrySimpleUIRenderer.cpp"
+		"Rendering/UIFontService.h"
+		"Rendering/UIFontService.cpp"
+		"Rendering/CryUIRenderer2D.h"
+		"Rendering/CryUIRenderer2D.cpp"
+		"Rendering/UIFontDebugFT.h"
+		"Rendering/UIFontDebugFT.cpp"
 	SOURCE_GROUP "Widgets"
 		"Widgets/SImage.h"
 		"Widgets/SBorder.h"
@@ -102,6 +108,8 @@ add_sources("NoUberFile"
 end_sources()
 
 CryEngineModule(CryUI FORCE_SHARED PCH "StdAfx.cpp" SOLUTION_FOLDER "CryPlugins")
+
+target_link_libraries(${THIS_PROJECT} PRIVATE freetype)
 
 target_include_directories(${THIS_PROJECT} 
 	PRIVATE 

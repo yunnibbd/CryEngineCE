@@ -108,6 +108,12 @@ public:
 		UpdateBorderStyle();
 	}
 
+	void SetTitleTextStyle(const FTextStyle& style)
+	{
+		m_titleTextStyle = style;
+		RebuildLayout();
+	}
+
 	void SetBorderThickness(float thickness)
 	{
 		m_borderThickness = std::max(0.0f, thickness);
@@ -266,6 +272,9 @@ private:
 			m_titleTextWidget = MakeShared<STextBlock>();
 			m_titleTextWidget->SetText(m_titleText.c_str());
 			m_titleTextWidget->ApplyStyle(m_titleTextStyle);
+			m_titleTextWidget->SetWrap(false);
+			m_titleTextWidget->SetMultiline(false);
+			m_titleTextWidget->SetClipTextToBounds(true);
 			m_titleTextWidget->SetRenderOpacity(GetRenderOpacity());
 
 			m_titleBorder = MakeShared<SBorder>();

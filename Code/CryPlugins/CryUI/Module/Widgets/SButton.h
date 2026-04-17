@@ -11,6 +11,11 @@ class SButton : public SCompoundWidget
 public:
 	using FOnClicked = std::function<void()>;
 
+	SButton()
+	{
+		SetClipToBounds(true);
+	}
+
 	virtual bool SupportsKeyboardFocus() const override
 	{
 		return true;
@@ -51,6 +56,12 @@ public:
 		return m_focused;
 	}
 
+	void SetContentAlignment(const FVector2f& alignment)
+	{
+		m_contentAlignment.x = std::max(0.0f, std::min(alignment.x, 1.0f));
+		m_contentAlignment.y = std::max(0.0f, std::min(alignment.y, 1.0f));
+	}
+
 	void Click()
 	{
 		if (m_onClicked)
@@ -88,18 +99,38 @@ public:
 	{
 		SWidget::Arrange(allottedGeometry);
 
-		if (m_child && m_child->IsVisible())
+		if (!m_child || !m_child->IsVisible())
 		{
-			const FVector2f childPos(
-				allottedGeometry.position.x + m_padding.left,
-				allottedGeometry.position.y + m_padding.top);
-
-			const FVector2f childSize(
-				std::max(0.0f, allottedGeometry.size.x - m_padding.left - m_padding.right),
-				std::max(0.0f, allottedGeometry.size.y - m_padding.top - m_padding.bottom));
-
-			m_child->Arrange(FGeometry(childPos, childSize));
+			return;
 		}
+
+		const FVector2f contentPos(
+			allottedGeometry.position.x + m_padding.left,
+			allottedGeometry.position.y + m_padding.top);
+
+		const FVector2f contentSize(
+			std::max(0.0f, allottedGeometry.size.x - m_padding.left - m_padding.right),
+			std::max(0.0f, allottedGeometry.size.y - m_padding.top - m_padding.bottom));
+
+		FVector2f desired = m_child->ComputeDesiredSize();
+		if (desired.x <= 0.0f)
+		{
+			desired.x = contentSize.x;
+		}
+		if (desired.y <= 0.0f)
+		{
+			desired.y = contentSize.y;
+		}
+
+		const FVector2f childSize(
+			std::min(desired.x, contentSize.x),
+			std::min(desired.y, contentSize.y));
+
+		const FVector2f childPos(
+			contentPos.x + std::max(0.0f, contentSize.x - childSize.x) * m_contentAlignment.x,
+			contentPos.y + std::max(0.0f, contentSize.y - childSize.y) * m_contentAlignment.y);
+
+		m_child->Arrange(FGeometry(childPos, childSize));
 	}
 
 	FReply OnMouseMove(const FPointerEvent& event) override
@@ -226,6 +257,7 @@ private:
 
 	float m_borderThickness = 1.0f;
 	FMargin m_padding = FMargin(10.0f, 6.0f, 10.0f, 6.0f);
+	FVector2f m_contentAlignment = FVector2f(0.5f, 0.5f);
 };
 
 }

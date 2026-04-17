@@ -24,6 +24,14 @@ public:
 		m_focusedBorderColor = style.focusedBorderColor;
 		m_textColor = style.textColor;
 		m_selectedTextColor = style.selectedTextColor;
+
+		m_fontName = style.fontName;
+		m_fontSize = std::max(1.0f, style.fontSize);
+		m_textWrap = style.wrapText;
+		m_textMultiline = style.multilineText;
+		m_charWidthScale = std::max(0.1f, style.charWidthScale);
+		m_proportional = style.proportional;
+
 		m_borderThickness = std::max(1.0f, style.borderThickness);
 		m_rowHeight = std::max(16.0f, style.rowHeight);
 		m_itemPaddingX = std::max(0.0f, style.itemPaddingX);
@@ -183,17 +191,16 @@ public:
 	virtual void Paint(FDrawList& drawList, int layer) override
 	{
 		const FRect outer = m_geometry.ToRect();
+		const float opacity = std::max(0.0f, std::min(GetRenderOpacity(), 1.0f));
 
-		// 背景
-		drawList.Add(FDrawElement::MakeBox(
-			outer,
-			m_backgroundColor,
-			layer));
+		FColor bg = m_backgroundColor;
+		bg.a *= opacity;
+		drawList.Add(FDrawElement::MakeBox(outer, bg, layer));
 
-		// 边框
 		{
 			const float t = m_borderThickness;
-			const FColor border = m_focused ? m_focusedBorderColor : m_borderColor;
+			FColor border = m_focused ? m_focusedBorderColor : m_borderColor;
+			border.a *= opacity;
 
 			drawList.Add(FDrawElement::MakeBox(FRect(outer.x, outer.y, outer.w, t), border, layer + 1));
 			drawList.Add(FDrawElement::MakeBox(FRect(outer.x, outer.y + outer.h - t, outer.w, t), border, layer + 1));
@@ -209,7 +216,6 @@ public:
 		{
 			FRect rowRect = GetItemRect(i);
 
-			// 粗裁剪：不在可视区就跳过
 			if ((rowRect.y + rowRect.h) < outer.y || rowRect.y > (outer.y + outer.h))
 				continue;
 
@@ -226,29 +232,51 @@ public:
 				rowColor = m_rowHoverColor;
 			}
 
+			rowColor.a *= opacity;
+			textColor.a *= opacity;
+
 			drawList.Add(FDrawElement::MakeBox(
 				rowRect,
 				rowColor,
 				layer + 2));
 
-			FDrawElement textEl = FDrawElement::MakeText(
-				FRect(
-					rowRect.x + m_itemPaddingX - 4.0f,
-					rowRect.y + m_itemPaddingY - 4.0f,
-					rowRect.w - m_itemPaddingX * 2.0f,
-					rowRect.h - m_itemPaddingY * 2.0f),
+			const FRect textRect(
+				rowRect.x + m_itemPaddingX,
+				rowRect.y + m_itemPaddingY,
+				std::max(0.0f, rowRect.w - m_itemPaddingX * 2.0f),
+				std::max(0.0f, rowRect.h - m_itemPaddingY * 2.0f));
+
+			drawList.Add(MakeItemTextElement(
+				textRect,
 				m_items[i],
 				textColor,
-				18.0f,
-				layer + 3);
-
-			drawList.Add(textEl);
+				layer + 3));
 		}
 
 		drawList.PopClipRect();
 	}
 
 private:
+	FDrawElement MakeItemTextElement(const FRect& textRect, const std::string& text, const FColor& color, int layer) const
+	{
+		FDrawElement textEl = FDrawElement::MakeText(
+			textRect,
+			text,
+			color,
+			m_fontSize,
+			layer,
+			m_fontName,
+			m_textMultiline,
+			m_textWrap);
+
+		textEl.charWidthScale = m_charWidthScale;
+		textEl.proportional = m_proportional;
+		textEl.hasClipRect = true;
+		textEl.clipRect = textRect;
+
+		return textEl;
+	}
+
 	void SelectIndex(int index, bool notify)
 	{
 		if (index < 0 || index >= static_cast<int>(m_items.size()))
@@ -349,6 +377,13 @@ private:
 	float m_itemPaddingX = 8.0f;
 	float m_itemPaddingY = 4.0f;
 	float m_borderThickness = 1.0f;
+
+	std::string m_fontName;
+	float m_fontSize = 18.0f;
+	bool m_textWrap = false;
+	bool m_textMultiline = false;
+	float m_charWidthScale = 1.0f;
+	bool m_proportional = true;
 
 	FColor m_backgroundColor = FColor(0.10f, 0.10f, 0.12f, 0.96f);
 	FColor m_rowColor = FColor(0.14f, 0.14f, 0.18f, 0.95f);

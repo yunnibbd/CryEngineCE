@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UITypes.h"
+#include <string>
 
 namespace CryUI
 {
@@ -9,6 +10,12 @@ struct FTextStyle
 {
 	FColor color = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 	float fontSize = 18.0f;
+
+	std::string fontName;
+	bool wrap = false;
+	bool multiline = true;
+	float charWidthScale = 1.0f;
+	bool proportional = true;
 };
 
 struct FButtonStyle
@@ -132,6 +139,13 @@ struct FListViewStyle
 	FColor textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
 	FColor selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 
+	std::string fontName;
+	float fontSize = 18.0f;
+	bool wrapText = false;
+	bool multilineText = false;
+	float charWidthScale = 1.0f;
+	bool proportional = true;
+
 	float borderThickness = 1.0f;
 	float rowHeight = 28.0f;
 	float itemPaddingX = 8.0f;
@@ -151,6 +165,13 @@ struct FTreeViewStyle
 
 	FColor textColor = FColor(0.92f, 0.92f, 0.95f, 1.0f);
 	FColor selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+	std::string fontName;
+	float fontSize = 18.0f;
+	bool wrapText = false;
+	bool multilineText = false;
+	float charWidthScale = 1.0f;
+	bool proportional = true;
 
 	FColor expanderColor = FColor(0.78f, 0.78f, 0.84f, 1.0f);
 	FColor expanderHoverColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
