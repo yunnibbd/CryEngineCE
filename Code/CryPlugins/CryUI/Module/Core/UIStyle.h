@@ -222,7 +222,7 @@ struct FUITheme
 		// -----------------------------
 		// »ù´¡ÎÄ×Ö
 		// -----------------------------
-		theme.text.color = FColor(0.96f, 0.97f, 1.00f, 1.0f);
+		theme.text.color = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 		theme.text.fontSize = 20.0f;
 		theme.text.wrap = false;
 		theme.text.multiline = true;
@@ -328,7 +328,7 @@ struct FUITheme
 		theme.listView.rowSelectedColor = FColor(0.24f, 0.46f, 0.80f, 0.98f);
 		theme.listView.borderColor = FColor(0.28f, 0.38f, 0.52f, 1.0f);
 		theme.listView.focusedBorderColor = FColor(0.46f, 0.74f, 1.0f, 1.0f);
-		theme.listView.textColor = FColor(0.96f, 0.97f, 1.0f, 1.0f);
+		theme.listView.textColor = FColor(0.98f, 0.99f, 1.0f, 1.0f);
 		theme.listView.selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 		theme.listView.fontSize = 19.0f;
 		theme.listView.borderThickness = 1.0f;
@@ -348,7 +348,7 @@ struct FUITheme
 		theme.treeView.borderColor = FColor(0.28f, 0.38f, 0.52f, 1.0f);
 		theme.treeView.focusedBorderColor = FColor(0.46f, 0.74f, 1.0f, 1.0f);
 
-		theme.treeView.textColor = FColor(0.96f, 0.97f, 1.0f, 1.0f);
+		theme.treeView.textColor = FColor(0.98f, 0.99f, 1.0f, 1.0f);
 		theme.treeView.selectedTextColor = FColor(1.0f, 1.0f, 1.0f, 1.0f);
 		theme.treeView.fontSize = 19.0f;
 

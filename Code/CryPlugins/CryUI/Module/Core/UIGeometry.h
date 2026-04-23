@@ -19,7 +19,9 @@ struct FRect
 
 	bool Contains(const FVector2f& p) const
 	{
-		return p.x >= x && p.y >= y && p.x <= (x + w) && p.y <= (y + h);
+		const float dx = p.x - x;
+		const float dy = p.y - y;
+		return dx >= 0.0f && dy >= 0.0f && dx <= w && dy <= h;
 	}
 };
 

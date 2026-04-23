@@ -46,7 +46,7 @@ public:
 		{
 			drawList.PushClipRect(m_geometry.ToRect());
 		}
-
+		
 		int childLayer = layer + 1;
 		for (const auto& child : m_children)
 		{

@@ -24,6 +24,7 @@ public:
 	void SetBaseContent(const TSharedPtr<SWidget>& content)
 	{
 		m_baseContent = content;
+		UpdateBaseContentOpacity();
 		RebuildChildren();
 		RefreshLayoutIfPossible();
 	}
@@ -42,6 +43,7 @@ public:
 			m_popupVisibleTarget = false;
 			m_popupPresented = false;
 			m_animProgress = 0.0f;
+			UpdateBaseContentOpacity();
 		}
 
 		RebuildChildren();
@@ -71,6 +73,7 @@ public:
 			m_popupVisibleTarget = false;
 			m_popupPresented = false;
 			m_animProgress = 0.0f;
+			UpdateBaseContentOpacity();
 			RebuildChildren();
 			RefreshLayoutIfPossible();
 			return;
@@ -101,6 +104,8 @@ public:
 				m_onPopupClosed();
 			}
 		}
+
+		UpdateBaseContentOpacity();
 	}
 
 	bool IsPopupVisible() const
@@ -122,6 +127,11 @@ public:
 	void SetDimColor(const FColor& color)
 	{
 		m_dimColor = color;
+	}
+
+	void SetPopupBackdropColor(const FColor& color)
+	{
+		m_popupBackdropColor = color;
 	}
 
 	void SetDialogAlignment(const FVector2f& alignment)
@@ -182,6 +192,17 @@ public:
 		return m_animSpeed;
 	}
 
+	void SetBaseContentMinOpacity(float opacity)
+	{
+		m_baseContentMinOpacity = std::max(0.0f, std::min(opacity, 1.0f));
+		UpdateBaseContentOpacity();
+	}
+
+	float GetBaseContentMinOpacity() const
+	{
+		return m_baseContentMinOpacity;
+	}
+
 	void SetOpenScaleFrom(float scale)
 	{
 		m_openScaleFrom = std::max(0.1f, scale);
@@ -236,12 +257,13 @@ public:
 
 	virtual void Tick(float deltaTime) override
 	{
+		UpdateAnimation(deltaTime);
+		UpdateBaseContentOpacity();
+
 		if (m_baseContent && m_baseContent->IsVisible())
 		{
 			m_baseContent->Tick(deltaTime);
 		}
-
-		UpdateAnimation(deltaTime);
 
 		if (HasPopup() && m_popup->IsVisible())
 		{
@@ -343,6 +365,7 @@ public:
 
 		if (HasPopup())
 		{
+			// 1) 整体 dim
 			FColor dimColor = m_dimColor;
 			dimColor.a *= m_animProgress;
 
@@ -351,8 +374,18 @@ public:
 				dimColor,
 				layer + 100));
 
+			// 2) 在 popup 几何范围后面再补一层完全不透明底板，
+			//    防止底层文字因不同绘制路径而从窗口里“透出来”
 			if (m_popup && m_popup->IsVisible())
 			{
+				FColor popupBackdrop = m_popupBackdropColor;
+				popupBackdrop.a *= m_animProgress;
+
+				drawList.Add(FDrawElement::MakeBox(
+					m_popup->GetGeometry().ToRect(),
+					popupBackdrop,
+					layer + 105));
+
 				m_popup->Paint(drawList, layer + 110);
 			}
 		}
@@ -382,6 +415,21 @@ private:
 		}
 	}
 
+	void UpdateBaseContentOpacity()
+	{
+		if (!m_baseContent)
+		{
+			return;
+		}
+
+		// popup 关闭时恢复到 1
+		// popup 打开时把底层内容整体压暗，避免不同绘制路径导致的“漏亮”
+		const float t = std::max(0.0f, std::min(m_animProgress, 1.0f));
+		const float baseOpacity = 1.0f - (1.0f - m_baseContentMinOpacity) * t;
+
+		m_baseContent->SetRenderOpacity(baseOpacity);
+	}
+
 	void UpdateAnimation(float deltaTime)
 	{
 		const float target = m_popupVisibleTarget ? 1.0f : 0.0f;
@@ -402,6 +450,7 @@ private:
 		{
 			m_animProgress = 0.0f;
 			m_popupPresented = false;
+			UpdateBaseContentOpacity();
 			RebuildChildren();
 		}
 	}
@@ -433,8 +482,15 @@ private:
 
 	FColor m_dimColor = FColor(0.0f, 0.0f, 0.0f, 0.55f);
 
+	// 关键：这个颜色是“弹窗几何范围下方的完全遮挡底板”
+	// 它本身不是 dialog 内容，只是防止底层文字透进弹窗范围。
+	FColor m_popupBackdropColor = FColor(0.10f, 0.13f, 0.18f, 1.0f);
+
 	FOnPopupClosed m_onPopupClosed;
 	FOnPopupOpened m_onPopupOpened;
+
+	// popup 打开时底层内容整体压暗到这个程度
+	float m_baseContentMinOpacity = 0.68f;
 };
 
 }
