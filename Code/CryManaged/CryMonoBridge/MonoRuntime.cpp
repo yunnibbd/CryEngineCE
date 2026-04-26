@@ -23,6 +23,7 @@
 #include <CrySystem/ConsoleRegistration.h>
 
 #include "NativeToManagedInterfaces/IMonoNativeToManagedInterface.h"
+#include "NativeToManagedInterfaces/Bridge.h"
 #include <CryInput/IHardwareMouse.h>
 #include <CrySystem/ICmdLine.h>
 
@@ -243,6 +244,8 @@ std::shared_ptr<Cry::IEnginePlugin> CMonoRuntime::LoadBinary(const char* szBinar
 
 void CMonoRuntime::Update(int updateFlags, int nPauseMode)
 {
+	FlushManagedBridgeMessages();
+
 	for (MonoListeners::Notifier notifier(m_listeners); notifier.IsValid(); notifier.Next())
 	{
 		notifier->OnUpdate(updateFlags, nPauseMode);
@@ -399,6 +402,9 @@ void CMonoRuntime::RegisterInternalInterfaces()
 
 	CAudioInterface audioInterface;
 	RegisterNativeToManagedInterface(audioInterface);
+
+	CManagedBridgeInterface bridgeInterface;
+	RegisterNativeToManagedInterface(bridgeInterface);
 }
 
 void CMonoRuntime::OnManagedConsoleCommandEvent(const char* commandName, IConsoleCmdArgs* consoleCommandArguments)
@@ -643,4 +649,67 @@ const SCSharpCompilerError* CMonoRuntime::GetCompileErrorAt(size_t index) const
 		return &m_latestCompilerErrors[index];
 	}
 	return nullptr;
+}
+
+void CMonoRuntime::SendToManaged(uint32 messageId, const char* szPayload)
+{
+	CryAutoLock<CryCriticalSection> lock(m_managedBridgeLock);
+
+	SManagedBridgeMessage msg;
+	msg.messageId = messageId;
+	msg.payload = szPayload != nullptr ? szPayload : "";
+
+	m_managedBridgeMessages.push_back(msg);
+}
+
+void CMonoRuntime::FlushManagedBridgeMessages()
+{
+	std::vector<SManagedBridgeMessage> messages;
+
+	{
+		CryAutoLock<CryCriticalSection> lock(m_managedBridgeLock);
+		messages.swap(m_managedBridgeMessages);
+	}
+
+	for (const SManagedBridgeMessage& msg : messages)
+	{
+		DispatchManagedBridgeMessage(msg.messageId, msg.payload.c_str());
+	}
+}
+
+void CMonoRuntime::DispatchManagedBridgeMessage(uint32 messageId, const char* szPayload)
+{
+	CMonoLibrary* pCoreLibrary = GetCryCoreLibrary();
+	if (pCoreLibrary == nullptr)
+	{
+		return;
+	}
+
+	CMonoClass* pBridgeClass = pCoreLibrary->GetClass("CryEngine", "ManagedBridge");
+	if (pBridgeClass == nullptr)
+	{
+		gEnv->pLog->LogWarning("[ManagedBridge] Cannot find CryEngine.ManagedBridge");
+		return;
+	}
+
+	std::shared_ptr<CMonoMethod> pMethod = pBridgeClass->FindMethod("DispatchFromNative", 2).lock();
+	if (pMethod == nullptr)
+	{
+		gEnv->pLog->LogWarning("[ManagedBridge] Cannot find ManagedBridge.DispatchFromNative");
+		return;
+	}
+
+	CMonoDomain* pDomain = GetActiveDomain();
+	if (pDomain == nullptr)
+	{
+		return;
+	}
+
+	std::shared_ptr<CMonoString> pPayload = pDomain->CreateString(szPayload != nullptr ? szPayload : "");
+
+	void* args[2];
+	args[0] = &messageId;
+	args[1] = pPayload->GetManagedObject();
+
+	pMethod->Invoke(nullptr, args);
 }

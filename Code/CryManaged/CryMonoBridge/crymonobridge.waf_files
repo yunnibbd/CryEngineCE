@@ -30,6 +30,8 @@
             "MonoRuntime.cpp",
             "ManagedPlugin.h",
             "ManagedPlugin.cpp",
+            "ManagedBridgeDispatcher.h",
+            "ManagedBridgeDispatcher.cpp",
             "resource.h",
             "StdAfx.h"
         ]
@@ -76,7 +78,9 @@
             "NativeToManagedInterfaces/Console.h",
             "NativeToManagedInterfaces/Console.cpp",
             "NativeToManagedInterfaces/Audio.h",
-            "NativeToManagedInterfaces/Audio.cpp"
+            "NativeToManagedInterfaces/Audio.cpp",
+            "NativeToManagedInterfaces/Bridge.h",
+            "NativeToManagedInterfaces/Bridge.cpp"
         ]
     },
     "NoUberFile": {

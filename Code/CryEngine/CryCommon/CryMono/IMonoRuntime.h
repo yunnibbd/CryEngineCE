@@ -3,6 +3,7 @@
 #pragma once
 
 #include <CrySystem/ICryPlugin.h>
+#include "IManagedBridgeDispatcher.h"
 
 class CRootMonoDomain;
 class CAppDomain;
@@ -88,6 +89,8 @@ struct IMonoEngineModule : public Cry::IDefaultModule
 
 	virtual void                                Update(int updateFlags = 0, int nPauseMode = 0) = 0;
 
+	virtual void								SendToManaged(uint32 messageId, const char* szPayload) = 0;
+
 	virtual void                                RegisterListener(IMonoListener* pListener) = 0;
 	virtual void                                UnregisterListener(IMonoListener* pListener) = 0;
 
@@ -110,4 +113,5 @@ struct IMonoEngineModule : public Cry::IDefaultModule
 	virtual size_t                              GetCompileErrorCount() const = 0;
 	virtual const SCSharpCompilerError*         GetCompileErrorAt(size_t index) const = 0;
 	virtual const char*                         GetGeneratedAssemblyName() const = 0;
+	virtual IManagedBridgeDispatcher*			GetIManagedBridgeDispatcher() = 0;
 };

@@ -11,6 +11,8 @@ add_sources("CryMonoBridge_main_uber_1.cpp"
 		"ManagedPlugin.h"
 		"ManagedPlugin.cpp"
 		"resource.h"
+		"ManagedBridgeDispatcher.h"
+		"ManagedBridgeDispatcher.cpp"
 		"StdAfx.h"
 )
 
@@ -57,6 +59,8 @@ add_sources("CryMonoBridge_main_uber_4.cpp"
 		"NativeToManagedInterfaces/Console.cpp"
 		"NativeToManagedInterfaces/Audio.h"
 		"NativeToManagedInterfaces/Audio.cpp"
+		"NativeToManagedInterfaces/Bridge.h"
+		"NativeToManagedInterfaces/Bridge.cpp"
 )
 
 if (OPTION_CRYMONO_SWIG)

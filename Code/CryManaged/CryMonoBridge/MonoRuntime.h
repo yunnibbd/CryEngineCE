@@ -16,6 +16,7 @@
 #include "Wrappers/MonoObject.h"
 
 #include "NativeComponents/ManagedEntityComponent.h"
+#include "ManagedBridgeDispatcher.h"
 
 class CMonoDomain;
 class CRootMonoDomain;
@@ -103,6 +104,8 @@ public:
 
 	virtual void                                Update(int updateFlags, int nPauseMode) override;
 
+	virtual void								SendToManaged(uint32 messageId, const char* szPayload) override;
+
 	virtual void                                RegisterListener(IMonoListener* pListener) override   { m_listeners.Add(pListener); }
 	virtual void                                UnregisterListener(IMonoListener* pListener) override { m_listeners.Remove(pListener); }
 
@@ -126,6 +129,7 @@ public:
 	virtual void                                UnregisterCompileListener(IMonoCompileListener* pListener) override { m_compileListeners.Remove(pListener); }
 
 	virtual const char*                         GetGeneratedAssemblyName() const override                           { return "CRYENGINE.CSharp"; }
+	virtual IManagedBridgeDispatcher*			GetIManagedBridgeDispatcher() override { return CManagedBridgeDispatcher::Get(); }
 	// ~IMonoEngineModule
 
 	// IManagedConsoleCommandListener
@@ -159,7 +163,19 @@ private:
 
 	void        InvokeManagedConsoleCommandNotification(const char* szCommandName, IConsoleCmdArgs* pConsoleCommandArguments);
 
+	void		FlushManagedBridgeMessages();
+	void		DispatchManagedBridgeMessage(uint32 messageId, const char* szPayload);
+
 private:
+	struct SManagedBridgeMessage
+	{
+		uint32 messageId;
+		string payload;
+	};
+
+	CryCriticalSection m_managedBridgeLock;
+	std::vector<SManagedBridgeMessage> m_managedBridgeMessages;
+
 	std::vector<std::shared_ptr<CMonoDomain>>              m_domains;
 	std::vector<std::shared_ptr<CManagedNodeCreatorProxy>> m_nodeCreators;
 
