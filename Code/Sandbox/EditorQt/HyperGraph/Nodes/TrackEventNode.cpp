@@ -132,7 +132,7 @@ CString CTrackEventNode::GetTitle() const
 		if (pSeq)
 			value = pSeq->GetName();
 		else
-			m_inputs[kSequenceName].pVar->Get(value);
+			{ string _s; m_inputs[kSequenceName].pVar->Get(_s); value = _s.GetString(); }
 		if (!value.IsEmpty() && value != "")
 		{
 			title += ":";
@@ -180,7 +180,7 @@ void CTrackEventNode::PopulateOutput(bool bLoading)
 	m_pSequence = GetIEditorImpl()->GetMovieSystem()->FindSequenceById((uint32)id);
 	if (m_pSequence == NULL)
 	{
-		m_inputs[kSequenceName].pVar->Get(sequence);
+		{ string _s; m_inputs[kSequenceName].pVar->Get(_s); sequence = _s.GetString(); }
 		m_pSequence = GetIEditorImpl()->GetMovieSystem()->FindSequence(sequence);
 	}
 

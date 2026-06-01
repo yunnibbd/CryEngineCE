@@ -1080,7 +1080,7 @@ void CFlowGraphManager::UpdateLayerName(const CString& oldName, const CString& n
 				{
 					IVariable* pVar = pVarBlock->FindVariable("Layer");
 					CString layerName;
-					pVar->Get(layerName);
+					{ string _s; pVar->Get(_s); layerName = _s.GetString(); }
 					if (layerName == oldName)
 					{
 						pVar->Set(name);

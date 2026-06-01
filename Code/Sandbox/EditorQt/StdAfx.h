@@ -151,3 +151,6 @@
 
 // Do not remove - linker error
 #include "Util/Variable.h"
+
+// MFC bridge: avoid IVariable::Get(CString) ABI mismatch with non-MFC EditorCommon
+#include "Compat/MFCBridge.h"

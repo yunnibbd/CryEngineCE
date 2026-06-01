@@ -1904,7 +1904,7 @@ void CPropertyItem::ReceiveFromControl()
 		// Variable was already directly updated.
 		//OnVariableChange(m_pVariable);
 		m_modified = true;
-		m_pVariable->Get(m_value);
+			{ string _s; m_pVariable->Get(_s); m_value = _s.GetString(); }
 		m_propertyCtrl->OnItemChange(this);
 	}
 }
@@ -2512,7 +2512,7 @@ void CPropertyItem::ValueToVar()
 		// keep smart object class part
 
 		CString oldValue;
-		m_pVariable->Get(oldValue);
+		{ string _s; m_pVariable->Get(_s); oldValue = _s.GetString(); }
 		int f = oldValue.Find(':');
 		if (f >= 0)
 			oldValue.Truncate(f + 1);

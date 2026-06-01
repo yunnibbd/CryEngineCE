@@ -3110,7 +3110,7 @@ void CHyperGraphView::OnSelectEntity()
 				CHyperNodePort* pPort = pFlowNode->FindPort("InstanceName", true);
 				if (pPort)
 				{
-					pPort->pVar->Get(sInstanceName);
+					{ string _s; pPort->pVar->Get(_s); sInstanceName = _s.GetString(); }
 					if (!sInstanceName.IsEmpty())
 					{
 						IEditor* const pEditor = GetIEditor();
@@ -3565,7 +3565,7 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 			case ID_GOTO_MODULE:
 				{
 					CString moduleName;
-					pPort->pVar->Get(moduleName);
+					{ string _s; pPort->pVar->Get(_s); moduleName = _s.GetString(); }
 					HandleGotoModule(moduleName.GetBuffer());
 				}
 				break;
@@ -3579,7 +3579,7 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 			case ID_TOKEN_FIND_USAGES:
 				{
 					CString tokenName;
-					pPort->pVar->Get(tokenName);
+					{ string _s; pPort->pVar->Get(_s); tokenName = _s.GetString(); }
 					HandleGameTokenMenu(pFlowNode->GetIFlowGraph(), tokenName, cmd);
 				}
 				break;
@@ -4575,7 +4575,7 @@ void CHyperGraphView::UpdateNodeProperties(CHyperNode* pNode, IVariable* pVar)
 	if (pVar->GetDataType() == IVariable::DT_UIENUM && pNode->GetTypeId() == gEnv->pFlowSystem->GetTypeId("Engine:LayerSwitch"))
 	{
 		CString val;
-		pVar->Get(val);
+		{ string _s; pVar->Get(_s); val = _s.GetString(); }
 		_smart_ptr<CVarBlock> pVarBlock = pNode->GetInputsVarBlock();
 		IVariable* pVarInternal = pVarBlock->FindVariable("Layer");
 		if (pVarInternal)
@@ -4586,14 +4586,14 @@ void CHyperGraphView::UpdateNodeProperties(CHyperNode* pNode, IVariable* pVar)
 	if (pVar->GetDataType() == IVariable::DT_SOCLASS)
 	{
 		CString className;
-		pVar->Get(className);
+		{ string _s; pVar->Get(_s); className = _s.GetString(); }
 		CHyperNodePort* pHelperInputPort = pNode->FindPort("sohelper_helper", true);
 		if (!pHelperInputPort)
 			pHelperInputPort = pNode->FindPort("sonavhelper_helper", true);
 		if (pHelperInputPort && pHelperInputPort->pVar)
 		{
 			CString helperName;
-			pHelperInputPort->pVar->Get(helperName);
+			{ string _s; pHelperInputPort->pVar->Get(_s); helperName = _s.GetString(); }
 			int f = helperName.Find(':');
 			if (f <= 0 || className != helperName.Left(f))
 			{
@@ -5179,7 +5179,7 @@ void CHyperGraphView::SetupLayerList(CVarBlock* pVarBlock)
 		return;
 
 	CString val;
-	pVar->Get(val);
+	{ string _s; pVar->Get(_s); val = _s.GetString(); }
 	pVarBlock->DeleteVariable(pVar);
 
 	CVariableFlowNodeEnum<CString>* pEnumVar = new CVariableFlowNodeEnum<CString>;

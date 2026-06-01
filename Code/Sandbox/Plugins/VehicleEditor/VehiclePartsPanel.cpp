@@ -249,7 +249,7 @@ void CWheelMasterDialog::OnApplyWheels()
 				if (m_boxes[i] == TRUE)
 				{
 					CString val;
-					pEditMaster->GetVariable(i)->Get(val);
+					{ string _s; pEditMaster->GetVariable(i)->Get(_s); val = _s.GetString(); }
 
 					// get variable from wheel to update
 					const char* varName = pEditMaster->GetVariable(i)->GetName();
@@ -1469,7 +1469,7 @@ void CVehiclePartsPanel::FillSeats()
 			if (IVariable* pPartVar = GetChildVar(pSeatVar, "part"))
 			{
 				CString sPart;
-				pPartVar->Get(sPart);
+				{ string _s; pPartVar->Get(_s); sPart = _s.GetString(); }
 				CVehiclePart* pPartObj = FindPart(sPart);
 
 				if (pPartObj)
@@ -1790,7 +1790,7 @@ void CVehiclePartsPanel::AddParts(IVariable* pParts, CBaseObject* pParent)
 				{
 					CString name("UNKNOWN");
 					Vec3 pos;
-					pName->Get(name);
+					{ string _s; pName->Get(_s); name = _s.GetString(); }
 					pPos->Get(pos);
 
 					if (IEntity* pEnt = m_pVehicle->GetCEntity()->GetIEntity())
@@ -1838,7 +1838,7 @@ void CVehiclePartsPanel::FillHelpers(IVariablePtr pData)
 			{
 				CString name("UNKNOWN");
 				Vec3 pos;
-				pName->Get(name);
+				{ string _s; pName->Get(_s); name = _s.GetString(); }
 				pPos->Get(pos);
 
 				if (IEntity* pEnt = m_pVehicle->GetCEntity()->GetIEntity())

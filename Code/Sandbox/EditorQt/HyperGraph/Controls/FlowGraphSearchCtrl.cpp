@@ -461,7 +461,7 @@ public:
 					for (int i = 0; i < pVarBlock->GetNumVariables(); ++i)
 					{
 						IVariable* pVar = pVarBlock->GetVariable(i);
-						pVar->Get(val);
+						{ string _s; pVar->Get(_s); val = _s.GetString(); }
 						if (matches(val.GetString(), m_pOptions->m_strFind.GetString()) != 0)
 						{
 							context.Format("Value: %s=%s", pVar->GetHumanName(), val.GetString());

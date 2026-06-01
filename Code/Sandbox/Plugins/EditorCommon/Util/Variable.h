@@ -248,6 +248,7 @@ struct EDITOR_COMMON_API IVariable : public IVariableContainer
 	virtual void Get(Ang3& value) const = 0;
 	virtual void Get(Quat& value) const = 0;
 	virtual void Get(string& value) const = 0;
+
 	inline void  Get(CString& value) const    // for CString conversion
 	{
 		string str;
@@ -319,6 +320,7 @@ struct EDITOR_COMMON_API IVariable : public IVariableContainer
 	// Setup to true to force save Undo in case the value the same.
 	virtual void SetForceModified(bool bForceModified) {}
 };
+
 
 // Smart pointer to this parameter.
 typedef _smart_ptr<IVariable> IVariablePtr;
@@ -608,7 +610,7 @@ public:
 	// Get methods.
 	//////////////////////////////////////////////////////////////////////////
 	virtual void Get(string& value) const  { value = m_strValue; }
-	virtual void Get(CString& value) const { value = m_strValue.GetString(); }
+	void Get(CString& value) const { value = m_strValue.GetString(); }
 
 	virtual bool HasDefaultValue() const
 	{
@@ -1012,7 +1014,7 @@ public:
 	virtual void Get(Vec4& value) const   { GetValue(value); }
 	virtual void Get(Quat& value) const   { GetValue(value); }
 	virtual void Get(string& value) const { GetValue(value); }
-	virtual void Get(CString& value) const // for CString conversion
+	void Get(CString& value) const // for CString conversion
 	{
 		string str;
 		Get(str);
@@ -1074,7 +1076,6 @@ public:
 	{
 		assert(fromVar);
 		T val;
-		fromVar->Get(val);
 		SetValue(val);
 	}
 

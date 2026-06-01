@@ -11,6 +11,8 @@
 
 #include <CryCore/Platform/platform_impl.inl>
 
+// MFC compat: root RTTI definition (must be in a single .cpp)
+
 static IEditor* g_editor = nullptr;
 
 IEditor* GetIEditor() { return g_editor; }

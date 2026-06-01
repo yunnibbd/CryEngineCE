@@ -5,9 +5,17 @@
 #include <CryCore/Project/CryModuleDefs.h>
 #include <CryCore/Platform/platform.h>
 
+// MFC or Compat Layer
+// EditorCommon always includes MFC for CObject/CWnd base class ABI compatibility.
+// Non-MFC optimization selectively replaces CString/CRect/CDC/CArchive etc.
 #define CRY_USE_MFC
 #define CRY_SUPPRESS_CRYENGINE_WINDOWS_FUNCTION_RENAMING
 #include <CryCore/Platform/CryAtlMfc.h>
+#ifdef EDITOR_NO_MFC
+	// Replace MFC types with Qt/CryString compat shims AFTER MFC includes
+	// CObject/CWnd/RTTI remain MFC — only value types are swapped
+	#include "Compat/MFCCompat.h"
+#endif
 
 #include <CryExtension/CryGUID.h>
 

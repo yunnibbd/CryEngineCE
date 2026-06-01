@@ -345,8 +345,9 @@ public:
 		value = getAttr(key);
 		return true;
 	}
+#endif //_AFX
 
-	//! Gets string attribute.
+		//! Gets string attribute (non-MFC safe).
 	bool getAttr(const char* key, string& value) const
 	{
 		if (!haveAttr(key))
@@ -355,6 +356,7 @@ public:
 		return true;
 	}
 
+#ifdef _AFX
 	//! Sets GUID attribute.
 	void setAttr(const char* key, REFGUID value)
 	{
@@ -377,8 +379,8 @@ public:
 		}
 		return true;
 	}
-#endif //_AFX
 	// Those are defined as abstract here because CryGUID header has access to gEnv, which breaks compilation
+#endif //_AFX
 	virtual void setAttr(const char* key, const CryGUID& value) = 0;
 
 	virtual bool getAttr(const char* key, CryGUID& value) const = 0;

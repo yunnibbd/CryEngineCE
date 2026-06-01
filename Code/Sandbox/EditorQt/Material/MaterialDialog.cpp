@@ -140,7 +140,7 @@ static void OnSetTexType(IVariable* pVar)
 	CRY_ASSERT(!strcmp(pVar->GetName(), "TexType"));
 
 	CString value;
-	pVar->Get(value);
+	IVarGetCString(pVar, value);
 	CString desc = CString(" (value = ") + value + CString(")");
 	pVar->SetDescription(desc);
 }
@@ -883,7 +883,7 @@ void CMaterialUI::GetTextureResources(SInputShaderResources& sr, int tex, int pr
 		return;
 
 	CString texFilename;
-	textureVars[tex]->Get(texFilename);
+	string _s; textureVars[tex]->Get(_s); texFilename = _s.GetString();
 	texFilename = PathUtil::ToUnixPath(texFilename.GetString()).c_str();
 
 	//Unload previous dynamic texture/UIElement instance

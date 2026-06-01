@@ -1936,13 +1936,13 @@ void CSmartObjectsEditorDialog::OnUpdateProperties(IVariable* pVar)
 			if (pVar == &gSmartObjectsUI.userClass)
 			{
 				CString sHelper, sClass;
-				pVar->Get(sClass);
+				{ string _s; pVar->Get(_s); sClass = _s.GetString(); }
 				Local::CopyClassToHelper(sClass, gSmartObjectsUI.userHelper);
 			}
 			else if (pVar == &gSmartObjectsUI.objectClass)
 			{
 				CString sHelper, sClass;
-				pVar->Get(sClass);
+				{ string _s; pVar->Get(_s); sClass = _s.GetString(); }
 				Local::CopyClassToHelper(sClass, gSmartObjectsUI.objectHelper);
 				Local::CopyClassToHelper(sClass, gSmartObjectsUI.entranceHelper);
 				Local::CopyClassToHelper(sClass, gSmartObjectsUI.exitHelper);
@@ -2027,7 +2027,7 @@ void CSmartObjectsEditorDialog::ParseClassesFromProperties(CBaseObject* pObject,
 			if (pVariable)
 			{
 				CString value;
-				pVariable->Get(value);
+				{ string _s; pVariable->Get(_s); value = _s.GetString(); }
 				if (!value.IsEmpty())
 					CSOLibrary::String2Classes((const char*) value, classes);
 			}
@@ -2040,7 +2040,7 @@ void CSmartObjectsEditorDialog::ParseClassesFromProperties(CBaseObject* pObject,
 			if (pVariable)
 			{
 				CString value;
-				pVariable->Get(value);
+				{ string _s; pVariable->Get(_s); value = _s.GetString(); }
 				if (!value.IsEmpty())
 					CSOLibrary::String2Classes((const char*) value, classes);
 			}

@@ -17,6 +17,13 @@ add_sources("NoUberFile"
 		"qt5.natvis"
 		"EditorCommonInit.h"
 		"EditorCommonInit.cpp"
+	SOURCE_GROUP "Compat"
+		"Compat/MFCCompat.h"
+		"Compat/MFCGeometryCompat.h"
+		"Compat/MFCStringCompat.h"
+		"Compat/MFCGdiCompat.h"
+		"Compat/MFCBridge.h"
+		"Compat/MFCFileIO.h"
 )
 add_sources("Uber_PropertyTreeLegacy.cpp"
 	SOURCE_GROUP "Serialization\\\\PropertyTreeLegacy"
@@ -955,8 +962,10 @@ target_compile_definitions(${THIS_PROJECT} PRIVATE
 	-DNOT_USE_CRY_MEMORY_MANAGER
 )
 
+# MFC linking
 set(MFC_VERSION 140)
-target_link_libraries(${THIS_PROJECT} PRIVATE mfcs${MFC_VERSION}$<$<CONFIG:Debug>:d> zlib)
+target_link_libraries(${THIS_PROJECT} PRIVATE mfcs${MFC_VERSION}$<$<CONFIG:Debug>:d>)
+target_link_libraries(${THIS_PROJECT} PRIVATE zlib)
 
 #TODO: remove dependencies from editor common to editor!
 target_include_directories(${THIS_PROJECT} PRIVATE "${CRYENGINE_DIR}/Code/Sandbox/EditorQt")	

@@ -321,7 +321,7 @@ void CFlowNode::SetInputs(bool bActivate, bool bForceResetEntities)
 		case IVariable::STRING:
 			{
 				CString v;
-				pVar->Get(v);
+				{ string _s; pVar->Get(_s); v = _s.GetString(); }
 				bSet = value.Set(string((const char*)v));
 				//string *str = value.GetPtr<string>();
 			}
