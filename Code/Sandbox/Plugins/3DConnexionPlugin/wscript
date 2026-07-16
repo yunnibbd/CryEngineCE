@@ -5,5 +5,6 @@ def build(bld):
 		target      = '3DConnexionPlugin',
 		vs_filter	= 'Sandbox/Plugins',
 		file_list   = '3dconnexion.waf_files',
-		pch			= 'StdAfx.cpp'
+		pch			= 'StdAfx.cpp',
+		force_disable_mfc = True,
 	)

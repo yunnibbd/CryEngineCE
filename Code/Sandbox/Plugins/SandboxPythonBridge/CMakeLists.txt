@@ -14,7 +14,7 @@ add_sources("NoUberFile"
 
 end_sources()
 
-CryEditorPlugin(SandboxPythonBridge PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(SandboxPythonBridge PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 
 set(PYSIDE_SDK_SRC "${QT_DEPLOY_ROOT}/PySide2/")
 set(PYSIDE_INCLUDE "${PYSIDE_SDK_SRC}include/")

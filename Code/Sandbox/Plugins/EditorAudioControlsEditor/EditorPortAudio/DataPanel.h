@@ -16,7 +16,7 @@ namespace PortAudio
 {
 class CFilterProxyModel;
 class CItemModel;
-class CTreeView;
+class CAudioTreeView;
 class CImpl;
 
 class CDataPanel final : public QWidget
@@ -54,7 +54,7 @@ private:
 	CImpl const&             m_impl;
 	CFilterProxyModel* const m_pFilterProxyModel;
 	CItemModel* const        m_pModel;
-	CTreeView* const         m_pTreeView;
+	CAudioTreeView* const    m_pTreeView;
 	QPushButton* const       m_pImportButton;
 	QFilteringPanel*         m_pFilteringPanel;
 };

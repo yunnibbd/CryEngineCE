@@ -1302,8 +1302,8 @@ bool CGravityVolumeObject::HitTestRect(HitContext& hc)
 
 		// See if pnt0 to pnt1 line intersects with rectangle.
 		// check see if one point is inside rect and other outside, or both inside.
-		bool in0 = hc.rect.PtInRect(pnt0);
-		bool in1 = hc.rect.PtInRect(pnt0);
+		bool in0 = ::PtInRect(&hc.rect, pnt0) != FALSE;
+		bool in1 = ::PtInRect(&hc.rect, pnt0) != FALSE;
 		if ((in0 && in1) || (in0 && !in1) || (!in0 && in1))
 		{
 			hc.object = this;

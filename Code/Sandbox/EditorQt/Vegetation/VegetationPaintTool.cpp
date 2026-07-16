@@ -159,7 +159,7 @@ void CVegetationPaintTool::Display(SDisplayContext& dc)
 		CPoint p2 = dc.view->WorldToView(m_pointerPos + Vec3(m_brushRadius, 0, 0));
 		float radius = sqrtf((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y));
 		dc.SetColor(0, 1, 0, 1);
-		dc.DrawWireCircle2d(p1, radius, 0);
+		dc.DrawWireCircle2d(QPoint(p1.x, p1.y), radius, 0);
 		return;
 	}
 

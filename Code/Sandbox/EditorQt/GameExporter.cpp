@@ -30,6 +30,7 @@
 #include "TerrainLighting.h"
 
 #include <FileUtils.h>
+#include <LevelEditor/LevelEditorSharedState.h>
 #include <Notifications/NotificationCenter.h>
 #include <PathUtils.h>
 #include <Preferences/GeneralPreferences.h>

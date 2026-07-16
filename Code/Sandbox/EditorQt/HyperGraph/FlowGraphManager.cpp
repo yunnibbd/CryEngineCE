@@ -35,7 +35,7 @@
 
 //Includes for property selectors
 #include <CrySandbox/CryFunction.h>
-#include "Controls/PropertyItem.h"
+#include <IPropertyType.h>
 #include "CustomActions/CustomActionDialog.h"
 
 #define FG_INTENSIVE_DEBUG

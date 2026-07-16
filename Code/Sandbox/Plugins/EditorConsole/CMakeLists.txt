@@ -32,7 +32,7 @@ add_sources("EditorConsole_uber.cpp"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorConsole PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(EditorConsole PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 
 # _SILENCE_CXX17_ITERATOR_BASE_CLASS_DEPRECATION_WARNING define is needed as this module makes use of boost and as of version 1.68.0 this warning still appears.
 target_compile_definitions( ${THIS_PROJECT} PRIVATE

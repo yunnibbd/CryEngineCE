@@ -10,6 +10,10 @@
 	#error This header can only be used on Windows
 #endif
 
+#if defined(CRY_MFC_FREE) && (defined(CRY_USE_MFC) || defined(CRY_USE_XT))
+	#error MFC_FREE targets cannot enable MFC or the MFC-based XT toolkit
+#endif
+
 #define CRY_INCLUDE_WINDOWS_VIA_MFC_OR_ATL_INCLUDES
 
 // For identical behavior as CryWindows.h

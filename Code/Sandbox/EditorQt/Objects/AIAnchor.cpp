@@ -7,6 +7,7 @@
 #include <CryAISystem/IAIObject.h>
 #include "IIconManager.h"
 #include "Gizmos/AxisHelper.h"
+#include "Gizmos/GizmoManager.h"
 #include "Objects/DisplayContext.h"
 #include "IEditorImpl.h"
 #include "SelectionGroup.h"

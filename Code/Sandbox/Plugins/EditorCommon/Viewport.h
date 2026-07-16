@@ -68,9 +68,8 @@ enum EStdCursor
 
 //! Base class for all Editor Viewports.
 //! This still contains non-generic functionality, please be careful to not add to it
-class EDITOR_COMMON_API CViewport : public CObject, public _i_reference_target_t, public IDisplayViewport
+class EDITOR_COMMON_API CViewport : public _i_reference_target_t, public IDisplayViewport
 {
-	DECLARE_DYNCREATE(CViewport)
 public:
 	enum ViewMode
 	{
@@ -172,7 +171,7 @@ public:
 	//! Get normal for viewport position
 	virtual Vec3 ViewToWorldNormal(POINT vp, bool onlyTerrain, bool bTestRenderMesh = false);
 	//! Project a point as close as possible to a world space axis based on screen space projection
-	virtual Vec3 ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const;
+	virtual Vec3 ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const;
 	//! Get view direction
 	virtual Vec3 ViewDirection() const;
 	//! Get view up direction - basically this is hack to compensate for fact of inconsistency between 2d-perspective view matrices
@@ -184,14 +183,14 @@ public:
 	//TODO : decorrelate terrain logic from these methods, implementing like this for now to support backwards compatibility
 	//hint: offset should be applied to the result of this method, which takes into account all snapping parameters, not before. right now it is applied
 	//after constraint and terrain snapping but before grid snapping
-	Vec3         MapViewToCP(CPoint point)                                            { return MapViewToCP(point, GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint(), false, 0.f); }
-	Vec3         MapViewToCP(CPoint point, bool aSnapToTerrain, float aTerrainOffset) { return MapViewToCP(point, GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint(), aSnapToTerrain, aTerrainOffset); }
-	virtual Vec3 MapViewToCP(CPoint point, CLevelEditorSharedState::Axis axis, bool aSnapToTerrain = false, float aTerrainOffset = 0.f);
+	Vec3         MapViewToCP(POINT point);
+	Vec3         MapViewToCP(POINT point, bool aSnapToTerrain, float aTerrainOffset);
+	virtual Vec3 MapViewToCP(POINT point, ELevelEditorAxis axis, bool aSnapToTerrain = false, float aTerrainOffset = 0.f);
 
 	//! This method return a vector (p2-p1) in world space aligned to construction plane and restriction axises.
 	//! p1 and p2 must be given in world space and lie on construction plane.
-	virtual Vec3 GetCPVector(const Vec3& p1, const Vec3& p2) { return GetCPVector(p1, p2, GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint()); }
-	virtual Vec3 GetCPVector(const Vec3& p1, const Vec3& p2, CLevelEditorSharedState::Axis axis);
+	virtual Vec3 GetCPVector(const Vec3& p1, const Vec3& p2);
+	virtual Vec3 GetCPVector(const Vec3& p1, const Vec3& p2, ELevelEditorAxis axis);
 
 	//! Snap any given 3D world position to grid lines if snap is enabled.
 	virtual Vec3  SnapToGrid(Vec3 vec) override;
@@ -210,11 +209,11 @@ public:
 	//! Resets current selection region.
 	virtual void  ResetSelectionRegion();
 	//! Set 2D selection rectangle.
-	virtual void  SetSelectionRectangle(CPoint p1, CPoint p2);
+	virtual void  SetSelectionRectangle(POINT p1, POINT p2);
 	//! Return 2D selection rectangle.
-	virtual CRect GetSelectionRectangle() const { return m_selectedRect; }
+	virtual RECT  GetSelectionRectangle() const { return m_selectedRect; }
 	//! Called when dragging selection rectangle.
-	virtual void  OnDragSelectRectangle(CPoint p1, CPoint p2, bool bNormilizeRect = false);
+	virtual void  OnDragSelectRectangle(POINT p1, POINT p2, bool bNormilizeRect = false);
 	//! Get selection precision tolerance.
 	float         GetSelectionTolerance() const { return m_selectionTolerance; }
 	//! Center viewport on selection.
@@ -224,16 +223,16 @@ public:
 	virtual void CenterOnAABB(AABB* const aabb) {}
 
 	//! Performs hit testing of 2d point in view to find which object hit.
-	virtual bool HitTest(CPoint point, HitContext& hitInfo);
+	virtual bool HitTest(POINT point, HitContext& hitInfo);
 
 	//! Do 2D hit testing of line in world space.
 	// pToCameraDistance is an optional output parameter in which distance from the camera to the line is returned.
-	virtual bool HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const CPoint& hitpoint, int pixelRadius, float* pToCameraDistance = 0) const;
+	virtual bool HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const POINT& hitpoint, int pixelRadius, float* pToCameraDistance = 0) const;
 
 	// Access to the member m_bAdvancedSelectMode so interested modules can know its value.
 	bool                                  GetAdvancedSelectModeFlag() const;
 
-	virtual CLevelEditorSharedState::Axis GetPerpendicularAxis(bool* pIs2D) const;
+	virtual ELevelEditorAxis GetPerpendicularAxis(bool* pIs2D) const;
 
 	//////////////////////////////////////////////////////////////////////////
 	// View matrix.
@@ -249,7 +248,7 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 	//! Set construction plane from given position construction matrix reference coord system and axis settings.
 	//////////////////////////////////////////////////////////////////////////
-	virtual void MakeSnappingGridPlane(CLevelEditorSharedState::Axis axis);
+	virtual void MakeSnappingGridPlane(ELevelEditorAxis axis);
 	virtual void SetConstructionMatrix(const Matrix34& xform) override;
 	//////////////////////////////////////////////////////////////////////////
 
@@ -264,7 +263,7 @@ public:
 
 	//! Get preferred original size for this viewport.
 	//! if 0, then no preference.
-	virtual CSize GetIdealSize() const;
+	virtual SIZE GetIdealSize() const;
 
 	//! Check if world space bounding box is visible in this view.
 	virtual bool IsBoundsVisible(const AABB& box) const;
@@ -283,8 +282,8 @@ public:
 	// Drag and drop support on viewports.
 	// To be overridden in derived classes.
 	//////////////////////////////////////////////////////////////////////////
-	virtual bool CanDrop(CPoint point, IDataBaseItem* pItem) { return false; }
-	virtual void Drop(CPoint point, IDataBaseItem* pItem)    {}
+	virtual bool CanDrop(POINT point, IDataBaseItem* pItem) { return false; }
+	virtual void Drop(POINT point, IDataBaseItem* pItem)    {}
 
 	//! Return this viewport's edit tool otherwise returns the global edit tool
 	virtual CEditTool* GetEditTool();
@@ -314,12 +313,11 @@ public:
 	void         SetFocus(bool bFocused = true) { m_bFocused = bFocused; }
 	void         SetActiveWindow()              {}
 	CRY_HWND     GetSafeHwnd() const;
-	CWnd*        GetCWnd() const;
-	void         ClientToScreen(CPoint* pnt);
+	void         ClientToScreen(POINT* pnt);
 	bool         IsWindowVisible() const;
 	void         GetClientRect(RECT* rect) const;
 	//! Check if point is inside window. Point may be expressed in local widget coordinates
-	bool         IsMouseInWindow(CPoint* pnt, bool bIsLocal = true);
+	bool         IsMouseInWindow(POINT* pnt, bool bIsLocal = true);
 	virtual void Invalidate(bool bInvalid = true) {}
 	//////////////////////////////////////////////////////////////////////////
 
@@ -328,7 +326,7 @@ public:
 	QWidget*     GetViewWidget() const { return m_viewWidget; }
 
 	// called to process mouse callback inside the viewport.
-	virtual bool MouseCallback(EMouseEvent event, CPoint& point, int flags);
+	virtual bool MouseCallback(EMouseEvent event, POINT& point, int flags);
 	// Process key events in viewport
 	virtual bool OnKeyDown(uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 	virtual bool OnKeyUp(uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -374,7 +372,7 @@ protected:
 	ViewMode      m_eViewMode;
 
 	//! Current selected rectangle.
-	CRect m_selectedRect;
+	RECT m_selectedRect{};
 
 	// Viewport matrix.
 	Matrix34 m_viewTM;

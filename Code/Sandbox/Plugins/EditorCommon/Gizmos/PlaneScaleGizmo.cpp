@@ -2,6 +2,9 @@
 
 #include "StdAfx.h"
 #include "PlaneScaleGizmo.h"
+
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "IDisplayViewport.h"
 #include "Gizmos/AxisHelper.h"
 #include "Preferences/SnappingPreferences.h"
@@ -121,7 +124,7 @@ void CPlaneScaleGizmo::Display(SDisplayContext& dc)
 	DrawPlane(dc, m_position);
 }
 
-bool CPlaneScaleGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CPlaneScaleGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
 	if (GetFlag(EGIZMO_INTERACTING))
 	{

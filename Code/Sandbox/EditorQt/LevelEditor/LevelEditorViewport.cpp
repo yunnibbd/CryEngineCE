@@ -1228,7 +1228,7 @@ Vec3 CLevelEditorViewport::ViewToWorldNormal(POINT vp, bool onlyTerrain, bool bT
 	return hit.n;
 }
 
-bool CLevelEditorViewport::MouseCallback(EMouseEvent event, CPoint& point, int flags)
+bool CLevelEditorViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 {
 	// If there's no level loaded then don't handle any mouse events on the level editor viewport
 	if (!GetIEditorImpl()->GetDocument()->IsDocumentReady())
@@ -1274,7 +1274,10 @@ bool CLevelEditorViewport::MouseCallback(EMouseEvent event, CPoint& point, int f
 		CRuler* pRuler = GetIEditor()->GetRuler();
 		if (pRuler)
 		{
-			if (pRuler->MouseCallback(this, event, point, flags))
+			CPoint legacyPoint(point);
+			const bool handled = pRuler->MouseCallback(this, event, legacyPoint, flags);
+			point = legacyPoint;
+			if (handled)
 				return true;
 		}
 

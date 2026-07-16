@@ -4,7 +4,6 @@
 #include "EnvironmentAssetType.h"
 
 #include <AssetSystem/AssetEditor.h>
-#include <CryEditDoc.h>
 #include <FileUtils.h>
 #include <IEditor.h>
 #include <Notifications/NotificationCenter.h>
@@ -116,14 +115,14 @@ void CEnvironmentAssetType::AppendContextMenuActions(const std::vector<CAsset*>&
 	CAsset* const pAsset = assets.front();
 
 	QAction* pAction = pMenu->CreateAction(QObject::tr("Preview Environment Asset"));
-	pAction->setDisabled(!GetIEditor()->GetDocument()->IsDocumentReady());
+	pAction->setDisabled(!GetIEditor()->IsDocumentReady());
 	QObject::connect(pAction, &QAction::triggered, [pAsset]()
 	{
 		GetISystem()->GetI3DEngine()->GetTimeOfDay()->PreviewPreset(pAsset->GetFile(0));
 	});
 
 	pAction = pMenu->CreateAction(QObject::tr("Set as Default for this Level"));
-	pAction->setDisabled(!GetIEditor()->GetDocument()->IsDocumentReady());
+	pAction->setDisabled(!GetIEditor()->IsDocumentReady());
 	QObject::connect(pAction, &QAction::triggered, [pAsset]()
 	{
 		ITimeOfDay* const pTimeOfDay = GetISystem()->GetI3DEngine()->GetTimeOfDay();
@@ -158,7 +157,7 @@ void CEnvironmentAssetType::OnInit()
 bool CEnvironmentAssetType::OnCreate(INewAsset& asset, const SCreateParams* pCreateParams) const
 {
 	// ITimeOfDay::AddNewPreset sets the newly created preset as the current one, 
-	// we don’t want this, so in this way we restore the current one at the function exit.
+	// we donâ€™t want this, so in this way we restore the current one at the function exit.
 	Private_EnvironmentAssetType::CAutoRestoreCurrentPreset autoRestoreCurrentPreset;
 
 	const string dataFilename = PathUtil::RemoveExtension(asset.GetMetadataFile());

@@ -8,6 +8,7 @@
 #include "Core/Helper.h"
 
 #include "IEditor.h"
+#include "LevelEditor/LevelEditorSharedState.h"
 #include "Material/MaterialManager.h"
 
 #include "Core/ModelCompiler.h"

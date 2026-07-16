@@ -14,18 +14,18 @@ namespace Fmod
 {
 constexpr int g_nameColumn = static_cast<int>(CItemModel::EColumns::Name);
 
-class CTreeView final : public QAdvancedTreeView
+class CAudioTreeView final : public QAdvancedTreeView
 {
 public:
 
-	CTreeView() = delete;
-	CTreeView(CTreeView const&) = delete;
-	CTreeView(CTreeView&&) = delete;
-	CTreeView& operator=(CTreeView const&) = delete;
-	CTreeView& operator=(CTreeView&&) = delete;
+	CAudioTreeView() = delete;
+	CAudioTreeView(CAudioTreeView const&) = delete;
+	CAudioTreeView(CAudioTreeView&&) = delete;
+	CAudioTreeView& operator=(CAudioTreeView const&) = delete;
+	CAudioTreeView& operator=(CAudioTreeView&&) = delete;
 
-	explicit CTreeView(QWidget* const pParent);
-	virtual ~CTreeView() override = default;
+	explicit CAudioTreeView(QWidget* const pParent);
+	virtual ~CAudioTreeView() override = default;
 
 	void ExpandSelection();
 	void CollapseSelection();

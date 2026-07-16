@@ -12,7 +12,7 @@ namespace ACE
 {
 class CControl;
 class CConnectionsModel;
-class CTreeView;
+class CAudioTreeView;
 
 class CConnectionsWidget final : public CEditorWidget
 {
@@ -60,6 +60,6 @@ private:
 	QPropertyTreeLegacy* const        m_pConnectionProperties;
 	QAttributeFilterProxyModel* const m_pAttributeFilterProxyModel;
 	CConnectionsModel* const          m_pConnectionModel;
-	CTreeView* const                  m_pTreeView;
+	CAudioTreeView* const             m_pTreeView;
 };
 } // namespace ACE

@@ -11,7 +11,7 @@ class QSearchBox;
 namespace ACE
 {
 class CContextModel;
-class CTreeView;
+class CAudioTreeView;
 
 class CContextWidget final : public CEditorWidget
 {
@@ -51,6 +51,6 @@ private:
 	QSearchBox* const                 m_pSearchBox;
 	QAttributeFilterProxyModel* const m_pAttributeFilterProxyModel;
 	CContextModel* const              m_pContextModel;
-	CTreeView* const                  m_pTreeView;
+	CAudioTreeView* const             m_pTreeView;
 };
 } // namespace ACE

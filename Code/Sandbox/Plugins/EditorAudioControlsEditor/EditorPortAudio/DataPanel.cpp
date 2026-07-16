@@ -36,7 +36,7 @@ CDataPanel::CDataPanel(CImpl const& impl, QWidget* const pParent)
 	, m_impl(impl)
 	, m_pFilterProxyModel(new CFilterProxyModel(this))
 	, m_pModel(new CItemModel(impl, impl.GetRootItem(), this))
-	, m_pTreeView(new CTreeView(this))
+	, m_pTreeView(new CAudioTreeView(this))
 	, m_pImportButton(new QPushButton(tr("Import Files"), this))
 {
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
@@ -71,7 +71,7 @@ CDataPanel::CDataPanel(CImpl const& impl, QWidget* const pParent)
 	pMainLayout->addWidget(m_pFilteringPanel);
 
 	QObject::connect(m_pImportButton, &QPushButton::clicked, this, &CDataPanel::OnImportFiles);
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CDataPanel::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CDataPanel::OnContextMenu);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &CDataPanel::StopEvent);
 }
 

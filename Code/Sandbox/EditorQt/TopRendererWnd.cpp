@@ -45,8 +45,6 @@ static uint32 sVegetationColors[16] =
 	0xFFFFFFFF,
 };
 
-IMPLEMENT_DYNCREATE(CTopRendererWnd, C2DViewport)
-
 CTopRendererWnd::CTopRendererWnd()
 {
 	////////////////////////////////////////////////////////////////////////

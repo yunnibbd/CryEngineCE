@@ -112,14 +112,14 @@ public:
 
 	//! Map viewport position to world space position.
 	virtual void            ViewToWorldRay(POINT vp, Vec3& raySrc, Vec3& rayDir) const;
-	virtual Vec3            ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const;
+	virtual Vec3            ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const;
 	virtual Vec3            ViewDirection() const;
 	virtual Vec3            UpViewDirection() const;
 	virtual Vec3            CameraToWorld(Vec3 worldPoint) const;
 
 	virtual float           GetScreenScaleFactor(const Vec3& worldPoint) const;
 	virtual float           GetAspectRatio() const;
-	virtual bool            HitTest(CPoint point, HitContext& hitInfo);
+	virtual bool            HitTest(POINT point, HitContext& hitInfo);
 	virtual bool            IsBoundsVisible(const AABB& box) const;
 
 	virtual void            SetResolution(int x, int y) override;
@@ -165,7 +165,7 @@ protected:
 	{
 	};
 	// From CViewport
-	virtual bool  MouseCallback(EMouseEvent event, CPoint& point, int flags);
+	virtual bool  MouseCallback(EMouseEvent event, POINT& point, int flags);
 
 	void          SetViewTM(const Matrix34& tm, bool bMoveOnly);
 

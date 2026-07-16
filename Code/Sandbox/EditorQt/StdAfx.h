@@ -147,6 +147,7 @@
 //////////////////////////////////////////////////////////////////////////
 #include "IPlugin.h"
 #include "EditorDefs.h"
+#include <LevelEditor/LevelEditorSharedState.h>
 #include "PluginManager.h"
 
 // Do not remove - linker error

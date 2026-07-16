@@ -73,6 +73,7 @@ add_sources("Editor_Uber_Core.cpp"
 		"Version.h"
 		"IEditorImpl.cpp"
 		"IEditorImpl.h"
+		"MfcFreeEditorBridge.cpp"
 	SOURCE_GROUP "Util"
 		"LogFile.cpp"
 		"LogFile.h"
@@ -1531,5 +1532,4 @@ endif()
 
 target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)
 # target_include_directories(${THIS_PROJECT} PRIVATE ${CRY_EXTENSIONS_DIR}/CryLink/Interface)
-
 

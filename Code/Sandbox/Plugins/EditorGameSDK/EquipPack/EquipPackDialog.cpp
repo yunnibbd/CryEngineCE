@@ -1,931 +1,1082 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+
 #include "EquipPackDialog.h"
-#include "EquipPackLib.h"
+
 #include "EquipPack.h"
-#include "Dialogs/QStringDialog.h"
-#include "GameEngine.h"
+#include "EquipPackLib.h"
+
+#include <Controls/QuestionDialog.h>
+#include <CryCore/StlUtils.h>
 #include <CrySandbox/IEditorGame.h>
-#include "UserMessageDefines.h"
-#include "Controls/QuestionDialog.h"
-#include "FileDialogs/SystemFileDialog.h"
-#include "Dialogs/BaseFrameWnd.h"
-#include "Dialogs/QStringDialog.h"
-#include "QtViewPane.h"
+#include <CrySerialization/IArchive.h>
+#include <CrySystem/XML/IXml.h>
+#include <Dialogs/QStringDialog.h>
+#include <FileDialogs/SystemFileDialog.h>
+#include <IEditorMfcFree.h>
+#include <QtViewPane.h>
+#include <Serialization/QPropertyTreeLegacy/QPropertyTreeLegacy.h>
 
-class CEquipPackEditor : public CBaseFrameWnd
+#include <QByteArray>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QPushButton>
+#include <QScopedValueRollback>
+#include <QSignalBlocker>
+#include <QSizePolicy>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+#include <functional>
+#include <list>
+#include <utility>
+
+namespace
 {
-	DECLARE_DYNCREATE(CEquipPackEditor)
-
-	DECLARE_MESSAGE_MAP()
-
-	CEquipPackEditor()
-		: m_equipDialog(this)
-	{
-		CRect rc(0, 0, 0, 0);
-		Create(WS_CHILD | WS_VISIBLE, rc, AfxGetMainWnd());
-	}
-
-	BOOL virtual OnInitDialog() override
-	{
-		CBaseFrameWnd::OnInitDialog();
-
-		m_equipDialog.Create(CEquipPackDialog::IDD, this);
-		m_equipDialog.ModifyStyle(WS_THICKFRAME | WS_DLGFRAME | WS_BORDER, WS_CHILD | DS_CONTROL);
-		m_equipDialog.ModifyStyleEx(WS_EX_DLGMODALFRAME, 0);
-		m_equipDialog.SetParent(this);
-		m_equipDialog.ShowWindow(SW_SHOW);
-
-		CRect rc;
-		GetWindowRect(rc);
-		m_equipDialog.MoveWindow(rc);
-		return TRUE;
-	}
-
-	void OnSize(UINT nType, int cx, int cy)
-	{
-		CBaseFrameWnd::OnSize(nType, cx, cy);
-		CRect rc(0, 0, cx, cy);
-		m_equipDialog.MoveWindow(rc);
-	}
-private:
-	CEquipPackDialog m_equipDialog;
+enum class EEquipmentTreeItemType
+{
+	Equipment,
+	Category,
+	Accessory
 };
 
-BEGIN_MESSAGE_MAP(CEquipPackEditor, CBaseFrameWnd)
-	ON_WM_SIZE()
-END_MESSAGE_MAP()
+constexpr int EquipmentTreeItemTypeRole = Qt::UserRole;
+constexpr int EquipmentSetupRole = Qt::UserRole + 1;
+constexpr int EquipmentAccessoriesLoadedRole = Qt::UserRole + 2;
+constexpr int EquipmentNameRole = Qt::UserRole + 3;
+constexpr int EquipmentTypeRole = Qt::UserRole + 4;
 
-class CEquipPackEditorClass : public IViewPaneClass
+QString ToQString(const string& value)
 {
-	//////////////////////////////////////////////////////////////////////////
-	// IClassDesc
-	//////////////////////////////////////////////////////////////////////////
-	virtual ESystemClassID SystemClassID()   override { return ESYSTEM_CLASS_VIEWPANE; }
-	virtual const char*    ClassName()       override { return "EquipPackEditor"; }
-	virtual const char*    Category()        override { return "Editor"; }
-	virtual const char*    GetMenuPath()     override { return "Deprecated"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CEquipPackEditor); }
-	virtual const char*    GetPaneTitle()    override { return _T("Equip Pack Editor"); }
-	virtual bool           SinglePane()      override { return true; }
+	return QString::fromUtf8(value.c_str());
+}
+
+string ToCryString(const QString& value)
+{
+	const QByteArray utf8 = value.toUtf8();
+	return string(utf8.constData());
+}
+
+EEquipmentTreeItemType GetItemType(const QTreeWidgetItem* pItem)
+{
+	return static_cast<EEquipmentTreeItemType>(pItem->data(0, EquipmentTreeItemTypeRole).toInt());
+}
+
+void InitializeTreeItem(QTreeWidgetItem* pItem, EEquipmentTreeItemType type)
+{
+	pItem->setData(0, EquipmentTreeItemTypeRole, static_cast<int>(type));
+	pItem->setFlags(pItem->flags() | Qt::ItemIsUserCheckable);
+	pItem->setCheckState(0, Qt::Unchecked);
+}
+
+struct SAmmoProperty
+{
+	SAmmoProperty(const string& ammoName, int ammoAmount, bool isReadOnly)
+		: name(ammoName)
+		, amount(ammoAmount)
+		, readOnly(isReadOnly)
+	{
+	}
+
+	string name;
+	int    amount;
+	bool   readOnly;
+};
+
+struct SAmmoPropertyModel
+{
+	void Serialize(Serialization::IArchive& archive)
+	{
+		for (SAmmoProperty& property : properties)
+		{
+			const string label = property.readOnly ? string("!") + property.name : property.name;
+			archive(property.amount, property.name.c_str(), label.c_str());
+		}
+	}
+
+	std::vector<SAmmoProperty> properties;
+};
+}
+
+class CEquipPackWidget final : public QWidget
+{
+public:
+	CEquipPackWidget(const string& currentEquipPack, QWidget* pParent = nullptr);
+	~CEquipPackWidget() override;
+
+	void          SetCurrEquipPack(const string& value);
+	const string& GetCurrEquipPack() const { return m_currentEquipPack; }
+
+	void Save();
+	void Reload();
+
+	void SetAcceptCallback(std::function<void()> callback) { m_acceptCallback = std::move(callback); }
+	void SetRejectCallback(std::function<void()> callback) { m_rejectCallback = std::move(callback); }
+
+private:
+	using TEquipmentList = std::list<SEquipment>;
+
+	void BuildUi();
+	bool InitializeEquipmentData();
+
+	void UpdateEquipPacksList();
+	void UpdateEquipPackParams();
+	void UpdatePrimary();
+	void UpdateSelectionButtons();
+	void AddEquipmentListItem(const SEquipment& equipment);
+	void StoreUsedEquipmentList();
+	void SyncAmmoToPack();
+
+	void           CreateAmmoProperties(CEquipPack* pEquipPack);
+	SAmmoProperty* FindAmmoProperty(const string& name);
+	SEquipment*    GetEquipment(const string& name);
+	CEquipPack*    GetCurrentEquipPack() const;
+
+	void OnAdd();
+	void OnDelete();
+	void OnRename();
+	void OnInsert();
+	void OnRemove();
+	void OnMoveUp();
+	void OnMoveDown();
+	void OnImport();
+	void OnExport();
+	void OnUsedItemChanged(QTreeWidgetItem* pItem, int column);
+
+	void SetChildCheckState(QTreeWidgetItem* pItem, bool checked, QTreeWidgetItem* pIgnoreItem = nullptr);
+	void UpdateCheckState(QTreeWidgetItem* pItem);
+	bool HasCheckedChild(const QTreeWidgetItem* pParentItem) const;
+
+private:
+	CEquipPackLib* m_pEquipPacks = nullptr;
+	TEquipmentList m_availableEquipment;
+	string         m_currentEquipPack = "Player_Default";
+	std::vector<string> m_availableAmmo;
+	SAmmoPropertyModel  m_ammoProperties;
+
+	QComboBox*           m_pEquipPacksList = nullptr;
+	QListWidget*         m_pAvailableEquipmentList = nullptr;
+	QTreeWidget*         m_pUsedEquipmentTree = nullptr;
+	QPropertyTreeLegacy* m_pAmmoPropertyTree = nullptr;
+	QLineEdit*           m_pPrimaryEdit = nullptr;
+	QPushButton*         m_pDeleteButton = nullptr;
+	QPushButton*         m_pRenameButton = nullptr;
+	QPushButton*         m_pInsertButton = nullptr;
+	QPushButton*         m_pRemoveButton = nullptr;
+	QPushButton*         m_pMoveUpButton = nullptr;
+	QPushButton*         m_pMoveDownButton = nullptr;
+	QPushButton*         m_pExportButton = nullptr;
+	QDialogButtonBox*    m_pButtonBox = nullptr;
+
+	bool                  m_initialized = false;
+	bool                  m_updatingTree = false;
+	std::function<void()> m_acceptCallback;
+	std::function<void()> m_rejectCallback;
+};
+
+CEquipPackWidget::CEquipPackWidget(const string& currentEquipPack, QWidget* pParent)
+	: QWidget(pParent)
+	, m_pEquipPacks(&CEquipPackLib::GetRootEquipPack())
+	, m_currentEquipPack(currentEquipPack)
+{
+	BuildUi();
+	m_initialized = InitializeEquipmentData();
+	if (m_initialized)
+	{
+		UpdateEquipPacksList();
+	}
+	else if (QPushButton* pOkButton = m_pButtonBox->button(QDialogButtonBox::Ok))
+	{
+		pOkButton->setEnabled(false);
+	}
+}
+
+CEquipPackWidget::~CEquipPackWidget()
+{
+	m_pAmmoPropertyTree->detach();
+}
+
+void CEquipPackWidget::BuildUi()
+{
+	auto* pRootLayout = new QVBoxLayout(this);
+	pRootLayout->setContentsMargins(8, 8, 8, 8);
+	pRootLayout->setSpacing(6);
+
+	auto* pPackLayout = new QHBoxLayout();
+	m_pEquipPacksList = new QComboBox(this);
+	pPackLayout->addWidget(m_pEquipPacksList, 1);
+
+	auto* pAddButton = new QPushButton(tr("Add"), this);
+	m_pDeleteButton = new QPushButton(tr("Delete"), this);
+	m_pRenameButton = new QPushButton(tr("Rename"), this);
+	auto* pImportButton = new QPushButton(tr("Import"), this);
+	m_pExportButton = new QPushButton(tr("Export"), this);
+	pPackLayout->addWidget(pAddButton);
+	pPackLayout->addWidget(m_pDeleteButton);
+	pPackLayout->addWidget(m_pRenameButton);
+	pPackLayout->addStretch();
+	pPackLayout->addWidget(pImportButton);
+	pPackLayout->addWidget(m_pExportButton);
+	pRootLayout->addLayout(pPackLayout);
+
+	// Import and export were deliberately hidden in the legacy resource. Keep the
+	// behavior while retaining the implementation for callers that expose it later.
+	pImportButton->setVisible(false);
+	m_pExportButton->setVisible(false);
+
+	auto* pContentLayout = new QHBoxLayout();
+	pContentLayout->setSpacing(10);
+
+	auto* pEquipmentLayout = new QGridLayout();
+	pEquipmentLayout->setColumnStretch(0, 1);
+	pEquipmentLayout->setColumnStretch(2, 1);
+	pEquipmentLayout->addWidget(new QLabel(tr("Available Equipment"), this), 0, 0);
+	pEquipmentLayout->addWidget(new QLabel(tr("Used Equipment"), this), 0, 2);
+
+	m_pAvailableEquipmentList = new QListWidget(this);
+	m_pAvailableEquipmentList->setSortingEnabled(true);
+	m_pAvailableEquipmentList->setSelectionMode(QAbstractItemView::SingleSelection);
+	pEquipmentLayout->addWidget(m_pAvailableEquipmentList, 1, 0);
+
+	auto* pTransferLayout = new QVBoxLayout();
+	pTransferLayout->addStretch();
+	m_pInsertButton = new QPushButton(QStringLiteral(">>"), this);
+	m_pRemoveButton = new QPushButton(QStringLiteral("<<"), this);
+	m_pInsertButton->setToolTip(tr("Add the selected equipment to this pack"));
+	m_pRemoveButton->setToolTip(tr("Remove the selected equipment from this pack"));
+	pTransferLayout->addWidget(m_pInsertButton);
+	pTransferLayout->addWidget(m_pRemoveButton);
+	pTransferLayout->addStretch();
+	pEquipmentLayout->addLayout(pTransferLayout, 1, 1);
+
+	m_pUsedEquipmentTree = new QTreeWidget(this);
+	m_pUsedEquipmentTree->setHeaderHidden(true);
+	m_pUsedEquipmentTree->setSelectionMode(QAbstractItemView::SingleSelection);
+	m_pUsedEquipmentTree->setUniformRowHeights(true);
+	pEquipmentLayout->addWidget(m_pUsedEquipmentTree, 1, 2);
+
+	auto* pMoveLayout = new QHBoxLayout();
+	pMoveLayout->addStretch();
+	m_pMoveUpButton = new QPushButton(tr("Move Up"), this);
+	m_pMoveDownButton = new QPushButton(tr("Move Down"), this);
+	pMoveLayout->addWidget(m_pMoveUpButton);
+	pMoveLayout->addWidget(m_pMoveDownButton);
+	pEquipmentLayout->addLayout(pMoveLayout, 2, 2);
+
+	auto* pPrimaryLayout = new QHBoxLayout();
+	pPrimaryLayout->addWidget(new QLabel(tr("Primary:"), this));
+	m_pPrimaryEdit = new QLineEdit(this);
+	m_pPrimaryEdit->setReadOnly(true);
+	pPrimaryLayout->addWidget(m_pPrimaryEdit, 1);
+	pEquipmentLayout->addLayout(pPrimaryLayout, 3, 2);
+
+	auto* pNote = new QLabel(tr("Note: Order the Used Equipment in the actor's preference. Topmost = primary item."), this);
+	pNote->setWordWrap(true);
+	pEquipmentLayout->addWidget(pNote, 4, 0, 1, 3);
+	pContentLayout->addLayout(pEquipmentLayout, 2);
+
+	auto* pAmmoLayout = new QVBoxLayout();
+	pAmmoLayout->addWidget(new QLabel(tr("Ammunition"), this));
+	m_pAmmoPropertyTree = new QPropertyTreeLegacy(this);
+	m_pAmmoPropertyTree->setCompact(true);
+	m_pAmmoPropertyTree->setExpandLevels(2);
+	m_pAmmoPropertyTree->setValueColumnWidth(0.65f);
+	m_pAmmoPropertyTree->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+	pAmmoLayout->addWidget(m_pAmmoPropertyTree, 1);
+	pContentLayout->addLayout(pAmmoLayout, 1);
+	pRootLayout->addLayout(pContentLayout, 1);
+
+	m_pButtonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	pRootLayout->addWidget(m_pButtonBox);
+
+	connect(m_pEquipPacksList, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), this, [this](int)
+	{
+		UpdateEquipPackParams();
+	});
+	connect(pAddButton, &QPushButton::clicked, this, [this]() { OnAdd(); });
+	connect(m_pDeleteButton, &QPushButton::clicked, this, [this]() { OnDelete(); });
+	connect(m_pRenameButton, &QPushButton::clicked, this, [this]() { OnRename(); });
+	connect(m_pInsertButton, &QPushButton::clicked, this, [this]() { OnInsert(); });
+	connect(m_pRemoveButton, &QPushButton::clicked, this, [this]() { OnRemove(); });
+	connect(m_pMoveUpButton, &QPushButton::clicked, this, [this]() { OnMoveUp(); });
+	connect(m_pMoveDownButton, &QPushButton::clicked, this, [this]() { OnMoveDown(); });
+	connect(pImportButton, &QPushButton::clicked, this, [this]() { OnImport(); });
+	connect(m_pExportButton, &QPushButton::clicked, this, [this]() { OnExport(); });
+	connect(m_pAvailableEquipmentList, &QListWidget::currentRowChanged, this, [this](int)
+	{
+		UpdateSelectionButtons();
+	});
+	connect(m_pUsedEquipmentTree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem*, QTreeWidgetItem*)
+	{
+		UpdateSelectionButtons();
+	});
+	connect(m_pUsedEquipmentTree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* pItem, int column)
+	{
+		OnUsedItemChanged(pItem, column);
+	});
+	connect(m_pAmmoPropertyTree, &QPropertyTreeLegacy::signalChanged, this, [this]() { SyncAmmoToPack(); });
+	connect(m_pAmmoPropertyTree, &QPropertyTreeLegacy::signalContinuousChange, this, [this]() { SyncAmmoToPack(); });
+	connect(m_pButtonBox, &QDialogButtonBox::accepted, this, [this]()
+	{
+		if (m_acceptCallback)
+			m_acceptCallback();
+	});
+	connect(m_pButtonBox, &QDialogButtonBox::rejected, this, [this]()
+	{
+		if (m_rejectCallback)
+			m_rejectCallback();
+	});
+
+	setMinimumSize(680, 400);
+	UpdateSelectionButtons();
+}
+
+bool CEquipPackWidget::InitializeEquipmentData()
+{
+	IEquipmentSystemInterface* pEquipmentSystem = EditorMfcFree::GetEquipmentSystem();
+	if (!pEquipmentSystem)
+	{
+		m_pEquipPacksList->setEnabled(false);
+		m_pAvailableEquipmentList->setEnabled(false);
+		m_pUsedEquipmentTree->setEnabled(false);
+		m_pAmmoPropertyTree->setEnabled(false);
+		return false;
+	}
+
+	m_availableEquipment.clear();
+	m_availableAmmo.clear();
+
+	IEquipmentSystemInterface::IEquipmentItemIteratorPtr pIterator = pEquipmentSystem->CreateEquipmentItemIterator("ItemGivable");
+	IEquipmentSystemInterface::IEquipmentItemIterator::SEquipmentItem item;
+	if (pIterator)
+	{
+		while (pIterator->Next(item))
+		{
+			SEquipment equipment;
+			equipment.sName = item.name;
+			equipment.sType = item.type;
+			m_availableEquipment.push_back(equipment);
+		}
+	}
+	else
+	{
+		CQuestionDialog::SWarning(tr("Warning"), tr("GetAvailableWeaponNames() returned null. Unable to retrieve weapons."), QDialogButtonBox::Ok, QDialogButtonBox::No, this);
+		return false;
+	}
+
+	pIterator = pEquipmentSystem->CreateEquipmentItemIterator("Ammo");
+	if (pIterator)
+	{
+		while (pIterator->Next(item))
+		{
+			m_availableAmmo.emplace_back(item.name);
+		}
+	}
+	else
+	{
+		CQuestionDialog::SWarning(tr("Warning"), tr("Unable to retrieve ammunition names."), QDialogButtonBox::Ok, QDialogButtonBox::No, this);
+	}
+
+	return true;
+}
+
+void CEquipPackWidget::SetCurrEquipPack(const string& value)
+{
+	m_currentEquipPack = value;
+	if (!m_initialized)
+		return;
+
+	const int index = m_pEquipPacksList->findText(ToQString(value), Qt::MatchExactly);
+	if (index >= 0)
+	{
+		if (index == m_pEquipPacksList->currentIndex())
+			UpdateEquipPackParams();
+		else
+			m_pEquipPacksList->setCurrentIndex(index);
+	}
+	else if (m_pEquipPacksList->count() > 0)
+	{
+		m_pEquipPacksList->setCurrentIndex(0);
+		UpdateEquipPackParams();
+	}
+}
+
+void CEquipPackWidget::UpdateEquipPacksList()
+{
+	const QSignalBlocker blocker(m_pEquipPacksList);
+	m_pEquipPacksList->clear();
+
+	for (const auto& equipPack : m_pEquipPacks->GetEquipmentPacks())
+	{
+		m_pEquipPacksList->addItem(ToQString(equipPack.first));
+	}
+
+	int currentIndex = m_pEquipPacksList->findText(ToQString(m_currentEquipPack), Qt::MatchExactly);
+	if (currentIndex < 0 && m_pEquipPacksList->count() > 0)
+		currentIndex = 0;
+
+	m_pEquipPacksList->setCurrentIndex(currentIndex);
+	m_pDeleteButton->setEnabled(currentIndex >= 0);
+	m_pRenameButton->setEnabled(currentIndex >= 0);
+	UpdateEquipPackParams();
+}
+
+void CEquipPackWidget::UpdateEquipPackParams()
+{
+	if (!m_initialized)
+		return;
+
+	const QScopedValueRollback<bool> treeUpdateGuard(m_updatingTree, true);
+	m_pAvailableEquipmentList->clear();
+	m_pUsedEquipmentTree->clear();
+	m_pAmmoPropertyTree->detach();
+	m_ammoProperties.properties.clear();
+
+	const int currentIndex = m_pEquipPacksList->currentIndex();
+	m_pExportButton->setEnabled(currentIndex >= 0);
+	if (currentIndex < 0)
+	{
+		m_currentEquipPack.clear();
+		m_pPrimaryEdit->clear();
+		UpdateSelectionButtons();
+		return;
+	}
+
+	m_currentEquipPack = ToCryString(m_pEquipPacksList->currentText());
+	CEquipPack* pEquipPack = GetCurrentEquipPack();
+	if (!pEquipPack)
+		return;
+
+	TEquipmentVec& usedEquipment = pEquipPack->GetEquip();
+	for (const SEquipment& equipment : usedEquipment)
+	{
+		AddEquipmentListItem(equipment);
+	}
+
+	for (const SEquipment& equipment : m_availableEquipment)
+	{
+		if (std::find(usedEquipment.begin(), usedEquipment.end(), equipment) == usedEquipment.end())
+			m_pAvailableEquipmentList->addItem(ToQString(equipment.sName));
+	}
+
+	UpdatePrimary();
+	CreateAmmoProperties(pEquipPack);
+	m_pAmmoPropertyTree->attach(Serialization::SStruct(m_ammoProperties));
+	m_pAmmoPropertyTree->expandAll();
+
+	if (m_pAvailableEquipmentList->count() > 0)
+		m_pAvailableEquipmentList->setCurrentRow(0);
+	UpdateSelectionButtons();
+}
+
+void CEquipPackWidget::AddEquipmentListItem(const SEquipment& equipment)
+{
+	const QScopedValueRollback<bool> guard(m_updatingTree, true);
+	auto* pEquipmentItem = new QTreeWidgetItem(m_pUsedEquipmentTree, QStringList(ToQString(equipment.sName)));
+	InitializeTreeItem(pEquipmentItem, EEquipmentTreeItemType::Equipment);
+	pEquipmentItem->setData(0, EquipmentNameRole, ToQString(equipment.sName));
+	pEquipmentItem->setData(0, EquipmentTypeRole, ToQString(equipment.sType));
+	pEquipmentItem->setData(0, EquipmentSetupRole, ToQString(equipment.sSetup));
+	pEquipmentItem->setData(0, EquipmentAccessoriesLoadedRole, false);
+
+	IEquipmentSystemInterface* pEquipmentSystem = EditorMfcFree::GetEquipmentSystem();
+	if (!pEquipmentSystem)
+		return;
+
+	IEquipmentSystemInterface::IEquipmentItemIteratorPtr pAccessoryIterator = pEquipmentSystem->CreateEquipmentAccessoryIterator(equipment.sName);
+	if (!pAccessoryIterator)
+		return;
+	pEquipmentItem->setData(0, EquipmentAccessoriesLoadedRole, true);
+
+	const QString setup = ToQString(equipment.sSetup);
+	IEquipmentSystemInterface::IEquipmentItemIterator::SEquipmentItem accessoryItem;
+	while (pAccessoryIterator->Next(accessoryItem))
+	{
+		QTreeWidgetItem* pAccessoryParent = pEquipmentItem;
+		if (accessoryItem.type && accessoryItem.type[0])
+		{
+			const QString categoryName = QString::fromUtf8(accessoryItem.type);
+			QTreeWidgetItem* pCategoryItem = nullptr;
+			for (int i = 0; i < pEquipmentItem->childCount(); ++i)
+			{
+				QTreeWidgetItem* pChild = pEquipmentItem->child(i);
+				if (GetItemType(pChild) == EEquipmentTreeItemType::Category && pChild->text(0).compare(categoryName, Qt::CaseInsensitive) == 0)
+				{
+					pCategoryItem = pChild;
+					break;
+				}
+			}
+
+			if (!pCategoryItem)
+			{
+				pCategoryItem = new QTreeWidgetItem(pEquipmentItem, QStringList(categoryName));
+				InitializeTreeItem(pCategoryItem, EEquipmentTreeItemType::Category);
+			}
+			pAccessoryParent = pCategoryItem;
+		}
+
+		auto* pAccessoryItem = new QTreeWidgetItem(pAccessoryParent, QStringList(QString::fromUtf8(accessoryItem.name)));
+		InitializeTreeItem(pAccessoryItem, EEquipmentTreeItemType::Accessory);
+
+		const QString formattedName = QStringLiteral("|%1|").arg(QString::fromUtf8(accessoryItem.name));
+		if (setup.contains(formattedName))
+		{
+			pAccessoryItem->setCheckState(0, Qt::Checked);
+			pAccessoryParent->setCheckState(0, Qt::Checked);
+			pEquipmentItem->setCheckState(0, Qt::Checked);
+		}
+	}
+}
+
+void CEquipPackWidget::CreateAmmoProperties(CEquipPack* pEquipPack)
+{
+	m_ammoProperties.properties.clear();
+	for (const string& ammoName : m_availableAmmo)
+		m_ammoProperties.properties.emplace_back(ammoName, 0, false);
+
+	TAmmoVec notFoundAmmo;
+	TAmmoVec& ammo = pEquipPack->GetAmmoVec();
+
+	for (const SAmmo& ammoItem : ammo)
+	{
+		SAmmoProperty* pProperty = FindAmmoProperty(ammoItem.sName);
+		if (!pProperty)
+		{
+			notFoundAmmo.push_back(ammoItem);
+		}
+		else
+		{
+			pProperty->amount = ammoItem.nAmount;
+		}
+	}
+
+	if (!notFoundAmmo.empty())
+	{
+		QString message = tr("The following ammunition items in pack '%1' could not be found.\nDo you want to permanently remove them?\n\n")
+		                    .arg(ToQString(pEquipPack->GetName()));
+		for (const SAmmo& ammoItem : notFoundAmmo)
+			message += QStringLiteral("'%1'\n").arg(ToQString(ammoItem.sName));
+
+		if (CQuestionDialog::SQuestion(QString(), message, QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::No, this) == QDialogButtonBox::Yes)
+		{
+			for (const SAmmo& ammoItem : notFoundAmmo)
+				stl::find_and_erase(ammo, ammoItem);
+			pEquipPack->SetModified(true);
+		}
+		else
+		{
+			for (const SAmmo& ammoItem : notFoundAmmo)
+				m_ammoProperties.properties.emplace_back(ammoItem.sName, ammoItem.nAmount, true);
+		}
+		notFoundAmmo.clear();
+	}
+
+	for (const SAmmoProperty& property : m_ammoProperties.properties)
+	{
+		SAmmo ammoItem;
+		ammoItem.sName = property.name;
+		if (std::find(ammo.begin(), ammo.end(), ammoItem) == ammo.end())
+		{
+			ammoItem.nAmount = property.amount;
+			pEquipPack->AddAmmo(ammoItem);
+			notFoundAmmo.push_back(ammoItem);
+		}
+	}
+
+	if (!notFoundAmmo.empty())
+	{
+		QString message = tr("The following ammunition items have been automatically added to pack '%1':\n\n")
+		                    .arg(ToQString(pEquipPack->GetName()));
+		for (const SAmmo& ammoItem : notFoundAmmo)
+			message += QStringLiteral("'%1'\n").arg(ToQString(ammoItem.sName));
+		CQuestionDialog::SWarning(QString(), message, QDialogButtonBox::Ok, QDialogButtonBox::No, this);
+	}
+}
+
+SAmmoProperty* CEquipPackWidget::FindAmmoProperty(const string& name)
+{
+	const auto it = std::find_if(m_ammoProperties.properties.begin(), m_ammoProperties.properties.end(), [&name](const SAmmoProperty& property)
+	{
+		return property.name == name;
+	});
+	return it != m_ammoProperties.properties.end() ? &*it : nullptr;
+}
+
+CEquipPack* CEquipPackWidget::GetCurrentEquipPack() const
+{
+	return m_pEquipPacks->FindEquipPack(m_currentEquipPack);
+}
+
+SEquipment* CEquipPackWidget::GetEquipment(const string& name)
+{
+	for (SEquipment& equipment : m_availableEquipment)
+	{
+		if (equipment.sName == name)
+			return &equipment;
+	}
+	return nullptr;
+}
+
+void CEquipPackWidget::UpdatePrimary()
+{
+	m_pPrimaryEdit->setText(m_pUsedEquipmentTree->topLevelItemCount() > 0
+		? m_pUsedEquipmentTree->topLevelItem(0)->text(0)
+		: QString());
+}
+
+void CEquipPackWidget::SyncAmmoToPack()
+{
+	if (!m_initialized)
+		return;
+
+	CEquipPack* pEquipPack = GetCurrentEquipPack();
+	if (!pEquipPack)
+		return;
+
+	for (const SAmmoProperty& property : m_ammoProperties.properties)
+	{
+		SAmmo ammo;
+		ammo.sName = property.name;
+		ammo.nAmount = property.amount;
+		pEquipPack->AddAmmo(ammo);
+	}
+}
+
+void CEquipPackWidget::OnAdd()
+{
+	if (!m_initialized)
+		return;
+
+	QStringDialog dialog(tr("Enter name for new Equipment-Pack"), this);
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	const string packName = dialog.GetString();
+	if (packName.IsEmpty())
+		return;
+
+	if (!m_pEquipPacks->CreateEquipPack(packName))
+	{
+		CQuestionDialog::SWarning(tr("Warning"), tr("An Equipment-Pack with this name already exists."), QDialogButtonBox::Ok, QDialogButtonBox::No, this);
+		return;
+	}
+
+	m_currentEquipPack = packName;
+	UpdateEquipPacksList();
+}
+
+void CEquipPackWidget::OnDelete()
+{
+	if (!m_initialized)
+		return;
+
+	if (!GetCurrentEquipPack())
+		return;
+
+	if (CQuestionDialog::SQuestion(QString(), tr("Are you sure?"), QDialogButtonBox::Yes | QDialogButtonBox::No, QDialogButtonBox::No, this) == QDialogButtonBox::No)
+		return;
+
+	if (!m_pEquipPacks->RemoveEquipPack(m_currentEquipPack, true))
+	{
+		CQuestionDialog::SWarning(tr("Warning"), tr("Unable to delete Equipment-Pack."), QDialogButtonBox::Ok, QDialogButtonBox::No, this);
+		return;
+	}
+
+	UpdateEquipPacksList();
+}
+
+void CEquipPackWidget::OnRename()
+{
+	if (!m_initialized)
+		return;
+
+	if (!GetCurrentEquipPack())
+		return;
+
+	QStringDialog dialog(tr("Enter new name for Equipment-Pack"), this);
+	dialog.SetString(m_currentEquipPack.c_str());
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	const string newName = dialog.GetString();
+	if (newName.IsEmpty())
+		return;
+
+	if (!m_pEquipPacks->RenameEquipPack(m_currentEquipPack, newName))
+	{
+		CQuestionDialog::SWarning(tr("Warning"), tr("Unable to rename Equipment-Pack. The new name may already be in use."), QDialogButtonBox::Ok, QDialogButtonBox::No, this);
+		return;
+	}
+
+	m_currentEquipPack = newName;
+	UpdateEquipPacksList();
+}
+
+void CEquipPackWidget::OnInsert()
+{
+	if (!m_initialized)
+		return;
+
+	CEquipPack* pEquipPack = GetCurrentEquipPack();
+	QListWidgetItem* pSelectedItem = m_pAvailableEquipmentList->currentItem();
+	if (!pEquipPack || !pSelectedItem)
+		return;
+
+	SEquipment* pEquipment = GetEquipment(ToCryString(pSelectedItem->text()));
+	if (!pEquipment || !pEquipPack->AddEquip(*pEquipment))
+		return;
+
+	AddEquipmentListItem(*pEquipment);
+	const int selectedRow = m_pAvailableEquipmentList->row(pSelectedItem);
+	delete m_pAvailableEquipmentList->takeItem(selectedRow);
+	if (m_pAvailableEquipmentList->count() > 0)
+		m_pAvailableEquipmentList->setCurrentRow(std::min(selectedRow, m_pAvailableEquipmentList->count() - 1));
+
+	UpdatePrimary();
+	UpdateSelectionButtons();
+}
+
+void CEquipPackWidget::OnRemove()
+{
+	if (!m_initialized)
+		return;
+
+	CEquipPack* pEquipPack = GetCurrentEquipPack();
+	QTreeWidgetItem* pSelectedItem = m_pUsedEquipmentTree->currentItem();
+	if (!pEquipPack || !pSelectedItem || pSelectedItem->parent())
+		return;
+
+	SEquipment equipment;
+	equipment.sName = ToCryString(pSelectedItem->data(0, EquipmentNameRole).toString());
+	equipment.sType = ToCryString(pSelectedItem->data(0, EquipmentTypeRole).toString());
+	equipment.sSetup = ToCryString(pSelectedItem->data(0, EquipmentSetupRole).toString());
+	if (!pEquipPack->RemoveEquip(equipment))
+		return;
+
+	if (!GetEquipment(equipment.sName))
+		m_availableEquipment.push_back(equipment);
+	m_pAvailableEquipmentList->addItem(pSelectedItem->text(0));
+	delete m_pUsedEquipmentTree->takeTopLevelItem(m_pUsedEquipmentTree->indexOfTopLevelItem(pSelectedItem));
+	UpdatePrimary();
+	UpdateSelectionButtons();
+}
+
+void CEquipPackWidget::StoreUsedEquipmentList()
+{
+	if (!m_initialized || m_pEquipPacksList->currentIndex() < 0)
+		return;
+
+	CEquipPack* pEquipPack = GetCurrentEquipPack();
+	if (!pEquipPack)
+		return;
+
+	TEquipmentVec storedEquipmentList;
+	for (int i = 0; i < m_pUsedEquipmentTree->topLevelItemCount(); ++i)
+	{
+		QTreeWidgetItem* pEquipmentItem = m_pUsedEquipmentTree->topLevelItem(i);
+		SEquipment storedEquipment;
+		storedEquipment.sName = ToCryString(pEquipmentItem->data(0, EquipmentNameRole).toString());
+		storedEquipment.sType = ToCryString(pEquipmentItem->data(0, EquipmentTypeRole).toString());
+		storedEquipment.sSetup = ToCryString(pEquipmentItem->data(0, EquipmentSetupRole).toString());
+
+		const bool accessoriesLoaded = pEquipmentItem->data(0, EquipmentAccessoriesLoadedRole).toBool();
+		if (accessoriesLoaded && (pEquipmentItem->childCount() > 0 || storedEquipment.sSetup.IsEmpty()))
+		{
+			QString setup = QStringLiteral("|");
+			if (pEquipmentItem->checkState(0) == Qt::Checked)
+			{
+				for (int childIndex = 0; childIndex < pEquipmentItem->childCount(); ++childIndex)
+				{
+					QTreeWidgetItem* pChild = pEquipmentItem->child(childIndex);
+					if (pChild->checkState(0) != Qt::Checked)
+						continue;
+
+					if (GetItemType(pChild) == EEquipmentTreeItemType::Category)
+					{
+						for (int accessoryIndex = 0; accessoryIndex < pChild->childCount(); ++accessoryIndex)
+						{
+							QTreeWidgetItem* pAccessory = pChild->child(accessoryIndex);
+							if (pAccessory->checkState(0) == Qt::Checked)
+							{
+								setup += pAccessory->text(0) + QLatin1Char('|');
+								break;
+							}
+						}
+					}
+					else if (GetItemType(pChild) == EEquipmentTreeItemType::Accessory)
+					{
+						setup += pChild->text(0) + QLatin1Char('|');
+					}
+				}
+			}
+
+			storedEquipment.sSetup = setup != QStringLiteral("|") ? ToCryString(setup) : string();
+		}
+		storedEquipmentList.push_back(storedEquipment);
+	}
+
+	pEquipPack->GetEquip().swap(storedEquipmentList);
+	pEquipPack->SetModified(true);
+}
+
+void CEquipPackWidget::OnMoveUp()
+{
+	if (!m_initialized)
+		return;
+
+	QTreeWidgetItem* pSelectedItem = m_pUsedEquipmentTree->currentItem();
+	if (!pSelectedItem || pSelectedItem->parent())
+		return;
+
+	const int index = m_pUsedEquipmentTree->indexOfTopLevelItem(pSelectedItem);
+	if (index <= 0)
+		return;
+
+	m_pUsedEquipmentTree->takeTopLevelItem(index);
+	m_pUsedEquipmentTree->insertTopLevelItem(index - 1, pSelectedItem);
+	m_pUsedEquipmentTree->setCurrentItem(pSelectedItem);
+	StoreUsedEquipmentList();
+	UpdatePrimary();
+	UpdateSelectionButtons();
+}
+
+void CEquipPackWidget::OnMoveDown()
+{
+	if (!m_initialized)
+		return;
+
+	QTreeWidgetItem* pSelectedItem = m_pUsedEquipmentTree->currentItem();
+	if (!pSelectedItem || pSelectedItem->parent())
+		return;
+
+	const int index = m_pUsedEquipmentTree->indexOfTopLevelItem(pSelectedItem);
+	if (index < 0 || index >= m_pUsedEquipmentTree->topLevelItemCount() - 1)
+		return;
+
+	m_pUsedEquipmentTree->takeTopLevelItem(index);
+	m_pUsedEquipmentTree->insertTopLevelItem(index + 1, pSelectedItem);
+	m_pUsedEquipmentTree->setCurrentItem(pSelectedItem);
+	StoreUsedEquipmentList();
+	UpdatePrimary();
+	UpdateSelectionButtons();
+}
+
+void CEquipPackWidget::OnImport()
+{
+	if (!m_initialized)
+		return;
+
+	CSystemFileDialog::RunParams params;
+	params.title = tr("Import Equipment Pack");
+	params.extensionFilters << CExtensionFilter(tr("Equipment Pack Files"), "eqp");
+
+	const QString filePath = CSystemFileDialog::RunImportFile(params);
+	if (filePath.isEmpty())
+		return;
+
+	const QByteArray encodedPath = filePath.toUtf8();
+	XmlNodeRef root = XmlHelpers::LoadXmlFromFile(encodedPath.constData());
+	if (root)
+	{
+		m_pEquipPacks->Serialize(root, true);
+		UpdateEquipPacksList();
+	}
+}
+
+void CEquipPackWidget::OnExport()
+{
+	if (!m_initialized)
+		return;
+
+	CSystemFileDialog::RunParams params;
+	params.title = tr("Export Equipment Pack");
+	params.extensionFilters << CExtensionFilter(tr("Equipment Pack Files"), "eqp");
+
+	const QString filePath = CSystemFileDialog::RunExportFile(params);
+	if (filePath.isEmpty())
+		return;
+
+	XmlNodeRef root = XmlHelpers::CreateXmlNode("EquipPackDB");
+	m_pEquipPacks->Serialize(root, false);
+	const QByteArray encodedPath = filePath.toUtf8();
+	XmlHelpers::SaveXmlNode(root, encodedPath.constData());
+}
+
+void CEquipPackWidget::UpdateSelectionButtons()
+{
+	m_pInsertButton->setEnabled(m_initialized && m_pEquipPacksList->currentIndex() >= 0 && m_pAvailableEquipmentList->currentItem());
+
+	QTreeWidgetItem* pSelectedItem = m_pUsedEquipmentTree->currentItem();
+	const bool isEquipment = m_initialized && pSelectedItem && !pSelectedItem->parent();
+	m_pRemoveButton->setEnabled(isEquipment);
+
+	const int selectedIndex = isEquipment ? m_pUsedEquipmentTree->indexOfTopLevelItem(pSelectedItem) : -1;
+	m_pMoveUpButton->setEnabled(selectedIndex > 0);
+	m_pMoveDownButton->setEnabled(selectedIndex >= 0 && selectedIndex < m_pUsedEquipmentTree->topLevelItemCount() - 1);
+}
+
+void CEquipPackWidget::OnUsedItemChanged(QTreeWidgetItem* pItem, int column)
+{
+	if (!m_initialized || m_updatingTree || !pItem || column != 0)
+		return;
+
+	const QScopedValueRollback<bool> guard(m_updatingTree, true);
+	const bool checked = pItem->checkState(0) == Qt::Checked;
+	if (!checked && pItem->childCount() > 0)
+	{
+		SetChildCheckState(pItem, false);
+	}
+	else if (checked && pItem->childCount() == 0)
+	{
+		QTreeWidgetItem* pParent = pItem->parent();
+		if (!pParent)
+		{
+			// An equipment item without accessories cannot have a setup.
+			pItem->setCheckState(0, Qt::Unchecked);
+		}
+		else if (pParent->parent())
+		{
+			// Accessory categories allow exactly one selected accessory.
+			SetChildCheckState(pParent, false, pItem);
+		}
+	}
+
+	m_pUsedEquipmentTree->setCurrentItem(pItem);
+	UpdateCheckState(pItem);
+	StoreUsedEquipmentList();
+	UpdateSelectionButtons();
+}
+
+void CEquipPackWidget::SetChildCheckState(QTreeWidgetItem* pItem, bool checked, QTreeWidgetItem* pIgnoreItem)
+{
+	for (int i = 0; i < pItem->childCount(); ++i)
+	{
+		QTreeWidgetItem* pChild = pItem->child(i);
+		if (pChild == pIgnoreItem)
+			continue;
+
+		pChild->setCheckState(0, checked ? Qt::Checked : Qt::Unchecked);
+		SetChildCheckState(pChild, checked);
+	}
+}
+
+void CEquipPackWidget::UpdateCheckState(QTreeWidgetItem* pItem)
+{
+	for (QTreeWidgetItem* pCurrent = pItem; pCurrent; pCurrent = pCurrent->parent())
+	{
+		if (pCurrent->childCount() > 0)
+			pCurrent->setCheckState(0, HasCheckedChild(pCurrent) ? Qt::Checked : Qt::Unchecked);
+	}
+}
+
+bool CEquipPackWidget::HasCheckedChild(const QTreeWidgetItem* pParentItem) const
+{
+	for (int i = 0; i < pParentItem->childCount(); ++i)
+	{
+		if (pParentItem->child(i)->checkState(0) == Qt::Checked)
+			return true;
+	}
+	return false;
+}
+
+void CEquipPackWidget::Save()
+{
+	if (!m_initialized)
+		return;
+
+	m_pAmmoPropertyTree->applyInplaceEditor();
+	SyncAmmoToPack();
+	StoreUsedEquipmentList();
+	m_pEquipPacks->SaveLibs(true);
+}
+
+void CEquipPackWidget::Reload()
+{
+	m_pAmmoPropertyTree->detach();
+	m_ammoProperties.properties.clear();
+	m_pEquipPacks->Reset();
+	m_pEquipPacks->LoadLibs(true);
+	if (m_initialized)
+		UpdateEquipPacksList();
+}
+
+class CEquipPackEditor final : public CDockableWidget
+{
+public:
+	CEquipPackEditor()
+	{
+		auto* pLayout = new QVBoxLayout(this);
+		pLayout->setContentsMargins(0, 0, 0, 0);
+		m_pContent = new CEquipPackWidget("Player_Default", this);
+		pLayout->addWidget(m_pContent);
+		m_pContent->SetAcceptCallback([this]() { m_pContent->Save(); });
+		m_pContent->SetRejectCallback([this]() { m_pContent->Reload(); });
+	}
+
+	const char* GetPaneTitle() const override { return "Equip Pack Editor"; }
+
+private:
+	CEquipPackWidget* m_pContent = nullptr;
+};
+
+class CEquipPackEditorClass final : public IViewPaneClass
+{
+public:
+	ESystemClassID    SystemClassID() override   { return ESYSTEM_CLASS_VIEWPANE; }
+	const char*       ClassName() override       { return "EquipPackEditor"; }
+	const char*       Category() override        { return "Editor"; }
+	const char*       GetMenuPath() override     { return "Deprecated"; }
+	const char*       GetPaneTitle() override    { return "Equip Pack Editor"; }
+	bool              SinglePane() override      { return true; }
+	IPane*            CreatePane() const override { return new CEquipPackEditor(); }
 };
 
 REGISTER_CLASS_DESC(CEquipPackEditorClass);
 
-IMPLEMENT_DYNCREATE(CEquipPackEditor, CBaseFrameWnd);
-
-// CEquipPackDialog dialog
-IMPLEMENT_DYNAMIC(CEquipPackDialog, CXTResizeDialog)
-CEquipPackDialog::CEquipPackDialog(CWnd* pParent /*=NULL*/)
-	: CXTResizeDialog(CEquipPackDialog::IDD, pParent), m_pEquipPacks(nullptr)
-{
-	m_pEquipPacks = &CEquipPackLib::GetRootEquipPack();
-	m_sCurrEquipPack = "";
-}
-
-CEquipPackDialog::~CEquipPackDialog()
+CEquipPackDialog::CEquipPackDialog(QWidget* pParent)
+	: CEquipPackDialog("Player_Default", pParent)
 {
 }
 
-void CEquipPackDialog::DoDataExchange(CDataExchange* pDX)
+CEquipPackDialog::CEquipPackDialog(const string& currentEquipPack, QWidget* pParent)
+	: CEditorDialog(QStringLiteral("EquipPackDialog"), pParent)
+	, m_pContent(new CEquipPackWidget(currentEquipPack, this))
 {
-	CXTResizeDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_PROPERTIES, m_AmmoPropWnd);
-	DDX_Control(pDX, IDOK, m_OkBtn);
-	DDX_Control(pDX, IDC_EXPORT, m_ExportBtn);
-	DDX_Control(pDX, IDC_ADD, m_AddBtn);
-	DDX_Control(pDX, IDC_DELETE, m_DeleteBtn);
-	DDX_Control(pDX, IDC_RENAME, m_RenameBtn);
-	DDX_Control(pDX, IDC_EQUIPPACK, m_EquipPacksList);
-	DDX_Control(pDX, IDC_EQUIPAVAILLST, m_AvailEquipList);
-	DDX_Control(pDX, IDC_EQUIPUSEDLST, m_EquipList);
-	DDX_Control(pDX, IDC_INSERT, m_InsertBtn);
-	DDX_Control(pDX, IDC_REMOVE, m_RemoveBtn);
-	DDX_Control(pDX, IDC_PRIMARY, m_PrimaryEdit);
+	setWindowTitle(tr("Equipment-Packs"));
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	pLayout->addWidget(m_pContent);
+	m_pContent->SetAcceptCallback([this]() { accept(); });
+	m_pContent->SetRejectCallback([this]() { reject(); });
+	resize(760, 460);
 }
 
-void CEquipPackDialog::UpdateEquipPacksList()
-{
-	m_EquipPacksList.ResetContent();
-	const TEquipPackMap& mapEquipPacks = m_pEquipPacks->GetEquipmentPacks();
-	for (TEquipPackMap::const_iterator It = mapEquipPacks.begin(); It != mapEquipPacks.end(); ++It)
-	{
-		m_EquipPacksList.AddString(It->first);
-	}
+CEquipPackDialog::~CEquipPackDialog() = default;
 
-	int nCurSel = m_EquipPacksList.FindStringExact(0, m_sCurrEquipPack);
-	const int nEquipPacks = m_pEquipPacks->Count();
-	if (!nEquipPacks)
-		nCurSel = -1;
-	else if (nEquipPacks <= nCurSel)
-		nCurSel = 0;
-	else if (nCurSel == -1)
-		nCurSel = 0;
-	m_EquipPacksList.SetCurSel(nCurSel);
-	m_DeleteBtn.EnableWindow(nCurSel != -1);
-	m_RenameBtn.EnableWindow(nCurSel != -1);
-	UpdateEquipPackParams();
+void CEquipPackDialog::SetCurrEquipPack(const string& value)
+{
+	m_pContent->SetCurrEquipPack(value);
 }
 
-void CEquipPackDialog::UpdateEquipPackParams()
+const string& CEquipPackDialog::GetCurrEquipPack() const
 {
-	m_AvailEquipList.ResetContent();
-	m_EquipList.DeleteAllItems();
-	m_AmmoPropWnd.DeleteAllItems();
-
-	int nItem = m_EquipPacksList.GetCurSel();
-	m_ExportBtn.EnableWindow(nItem != -1);
-	if (nItem == -1)
-	{
-		m_sCurrEquipPack = "";
-		return;
-	}
-	m_EquipPacksList.GetLBText(nItem, m_sCurrEquipPack);
-	CString sName;
-	m_EquipPacksList.GetLBText(nItem, sName);
-	CEquipPack* pEquip = m_pEquipPacks->FindEquipPack(sName.GetString());
-	if (!pEquip)
-	{
-		return;
-	}
-	TEquipmentVec& equipVec = pEquip->GetEquip();
-
-	// add in the order equipments appear in the pack
-	for (TEquipmentVec::iterator iter = equipVec.begin(), iterEnd = equipVec.end(); iter != iterEnd; ++iter)
-	{
-		const SEquipment& equip = *iter;
-
-		AddEquipmentListItem(equip);
-	}
-
-	// add all other items to available list
-	for (TLstStringIt iter = m_lstAvailEquip.begin(), iterEnd = m_lstAvailEquip.end(); iter != iterEnd; ++iter)
-	{
-		const SEquipment& equip = *iter;
-		if (std::find(equipVec.begin(), equipVec.end(), equip) == equipVec.end())
-			m_AvailEquipList.AddString(equip.sName);
-	}
-
-	UpdatePrimary();
-
-	m_AmmoPropWnd.AddVarBlock(CreateVarBlock(pEquip));
-	m_AmmoPropWnd.SetUpdateCallback(functor(*this, &CEquipPackDialog::AmmoUpdateCallback));
-	m_AmmoPropWnd.EnableUpdateCallback(true);
-	m_AmmoPropWnd.ExpandAllChilds(m_AmmoPropWnd.GetRootItem(), true);
-
-	// update lists
-	m_AvailEquipList.SetCurSel(0);
-	OnLbnSelchangeEquipavaillst();
-	OnTvnSelchangedEquipusedlst(NULL, NULL);
+	return m_pContent->GetCurrEquipPack();
 }
 
-void CEquipPackDialog::AddEquipmentListItem(const SEquipment& equip)
+void CEquipPackDialog::accept()
 {
-	CString sSetup = equip.sSetup;
-	HTREEITEM parent = m_EquipList.InsertItem(equip.sName);
-
-	IEquipmentSystemInterface::IEquipmentItemIteratorPtr accessoryIter = GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface()->CreateEquipmentAccessoryIterator(equip.sName);
-
-	if (accessoryIter)
-	{
-		IEquipmentSystemInterface::IEquipmentItemIterator::SEquipmentItem accessoryItem;
-		while (accessoryIter->Next(accessoryItem))
-		{
-			HTREEITEM categoryItem = NULL;
-
-			if (accessoryItem.type && accessoryItem.type[0])
-			{
-				categoryItem = m_EquipList.GetChildItem(parent);
-
-				while (categoryItem != NULL)
-				{
-					if (stricmp(m_EquipList.GetItemText(categoryItem), accessoryItem.type) == 0)
-					{
-						break;
-					}
-
-					categoryItem = m_EquipList.GetNextSiblingItem(categoryItem);
-				}
-
-				if (categoryItem == NULL)
-				{
-					categoryItem = m_EquipList.InsertItem(accessoryItem.type, parent);
-				}
-			}
-
-			HTREEITEM accessory = m_EquipList.InsertItem(accessoryItem.name, categoryItem);
-
-			CString formattedName;
-			formattedName.Format("|%s|", accessoryItem.name);
-
-			if (strstr(sSetup, formattedName) != NULL)
-			{
-				m_EquipList.SetCheck(accessory, true);
-				m_EquipList.SetCheck(categoryItem, true);
-				m_EquipList.SetCheck(parent, true);
-			}
-		}
-	}
+	m_pContent->Save();
+	CEditorDialog::accept();
 }
 
-CVarBlockPtr CEquipPackDialog::CreateVarBlock(CEquipPack* pEquip)
+void CEquipPackDialog::reject()
 {
-	CVarBlock* pVarBlock = m_pVarBlock ? m_pVarBlock->Clone(true) : new CVarBlock();
-
-	TAmmoVec notFoundAmmoVec;
-	TAmmoVec& ammoVec = pEquip->GetAmmoVec();
-	for (TAmmoVec::iterator iter = ammoVec.begin(); iter != ammoVec.end(); ++iter)
-	{
-		// check if var block contains all variables
-		IVariablePtr pVar = pVarBlock->FindVariable(iter->sName);
-		if (pVar == 0)
-		{
-			// pVar = new CVariable<int>;
-			// pVar->SetFlags(IVariable::UI_DISABLED);
-			// pVarBlock->AddVariable(pVar);
-			notFoundAmmoVec.push_back(*iter);
-		}
-		else
-		{
-			pVar->SetName(iter->sName);
-			pVar->Set(iter->nAmount);
-		}
-	}
-
-	if (notFoundAmmoVec.empty() == false)
-	{
-		CString notFoundString;
-		notFoundString.Format("The following ammo items in pack '%s' could not be found.\r\nDo you want to permanently remove them?\r\n\r\n", pEquip->GetName());
-		TAmmoVec::iterator iter = notFoundAmmoVec.begin();
-		TAmmoVec::iterator iterEnd = notFoundAmmoVec.end();
-		while (iter != iterEnd)
-		{
-			notFoundString.AppendFormat("'%s'\r\n", iter->sName);
-			++iter;
-		}
-
-		if (QDialogButtonBox::StandardButton::Yes == CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr(notFoundString)))
-		{
-			iter = notFoundAmmoVec.begin();
-			while (iter != iterEnd)
-			{
-				const SAmmo& ammo = *iter;
-				stl::find_and_erase(ammoVec, ammo);
-				++iter;
-			}
-			pEquip->SetModified(true);
-		}
-		else
-		{
-			// add missing ammos, but disabled
-			iter = notFoundAmmoVec.begin();
-			while (iter != iterEnd)
-			{
-				IVariablePtr pVar = pVarBlock->FindVariable(iter->sName);
-				if (pVar == 0)
-				{
-					pVar = new CVariable<int>;
-					pVar->SetFlags(IVariable::UI_DISABLED);
-					pVarBlock->AddVariable(pVar);
-				}
-				pVar->SetName(iter->sName);
-				pVar->Set(iter->nAmount);
-				++iter;
-			}
-		}
-		notFoundAmmoVec.resize(0);
-	}
-
-	int nCount = pVarBlock->GetNumVariables();
-	for (int i = 0; i < nCount; ++i)
-	{
-		IVariable* pVar = pVarBlock->GetVariable(i);
-		SAmmo ammo;
-		ammo.sName = pVar->GetName();
-		if (std::find(ammoVec.begin(), ammoVec.end(), ammo) == ammoVec.end())
-		{
-			pVar->Get(ammo.nAmount);
-			pEquip->AddAmmo(ammo);
-			notFoundAmmoVec.push_back(ammo);
-		}
-	}
-
-	if (notFoundAmmoVec.empty() == false)
-	{
-		CString notFoundString;
-		notFoundString.Format("The following ammo items have been automatically added to pack '%s':\r\n\r\n", pEquip->GetName());
-		TAmmoVec::iterator iter = notFoundAmmoVec.begin();
-		TAmmoVec::iterator iterEnd = notFoundAmmoVec.end();
-		while (iter != iterEnd)
-		{
-			notFoundString.AppendFormat("'%s'\r\n", iter->sName);
-			++iter;
-		}
-
-		CQuestionDialog::SWarning(QObject::tr(""), QObject::tr(notFoundString));
-	}
-	return pVarBlock;
-}
-
-void CEquipPackDialog::UpdatePrimary()
-{
-	CString name;
-	if (m_EquipList.GetCount() > 0)
-	{
-		name = m_EquipList.GetItemText(m_EquipList.GetRootItem());
-	}
-	m_PrimaryEdit.SetWindowText(name);
-}
-
-void CEquipPackDialog::AmmoUpdateCallback(IVariable* pVar)
-{
-	CEquipPack* pEquip = m_pEquipPacks->FindEquipPack(m_sCurrEquipPack.GetString());
-	if (!pEquip)
-		return;
-	SAmmo ammo;
-	ammo.sName = pVar->GetName();
-	pVar->Get(ammo.nAmount);
-	pEquip->AddAmmo(ammo);
-}
-
-SEquipment* CEquipPackDialog::GetEquipment(CString sDesc)
-{
-	SEquipment Equip;
-	Equip.sName = sDesc;
-	TLstStringIt It = std::find(m_lstAvailEquip.begin(), m_lstAvailEquip.end(), Equip);
-	if (It == m_lstAvailEquip.end())
-		return NULL;
-	return &(*It);
-}
-
-BEGIN_MESSAGE_MAP(CEquipPackDialog, CXTResizeDialog)
-ON_CBN_SELCHANGE(IDC_EQUIPPACK, OnCbnSelchangeEquippack)
-ON_BN_CLICKED(IDC_ADD, OnBnClickedAdd)
-//	ON_BN_CLICKED(IDC_REFRESH, OnBnClickedRefresh)
-ON_BN_CLICKED(IDC_DELETE, OnBnClickedDelete)
-ON_BN_CLICKED(IDC_RENAME, OnBnClickedRename)
-ON_BN_CLICKED(IDC_INSERT, OnBnClickedInsert)
-ON_BN_CLICKED(IDC_REMOVE, OnBnClickedRemove)
-ON_BN_CLICKED(IDC_MOVEUP, OnBnClickedMoveUp)
-ON_BN_CLICKED(IDC_MOVEDOWN, OnBnClickedMoveDown)
-ON_LBN_SELCHANGE(IDC_EQUIPAVAILLST, OnLbnSelchangeEquipavaillst)
-//	ON_WM_DESTROY()
-ON_BN_CLICKED(IDC_IMPORT, OnBnClickedImport)
-ON_BN_CLICKED(IDC_EXPORT, OnBnClickedExport)
-ON_NOTIFY(TVN_SELCHANGED, IDC_EQUIPUSEDLST, &CEquipPackDialog::OnTvnSelchangedEquipusedlst)
-ON_NOTIFY(NM_CLICK, IDC_EQUIPUSEDLST, &CEquipPackDialog::OnNMClickEquipusedlst)
-ON_NOTIFY(TVN_KEYDOWN, IDC_EQUIPUSEDLST, &CEquipPackDialog::OnTVNKeyDownEquipusedlst)
-ON_MESSAGE(UM_EQUIPLIST_CHECKSTATECHANGE, &CEquipPackDialog::OnCheckStateChange)
-ON_BN_CLICKED(IDCANCEL, &CEquipPackDialog::OnBnClickedCancel)
-ON_BN_CLICKED(IDOK, &CEquipPackDialog::OnBnClickedOk)
-END_MESSAGE_MAP()
-
-// CEquipPackDialog message handlers
-
-BOOL CEquipPackDialog::OnInitDialog()
-{
-	CXTResizeDialog::OnInitDialog();
-
-	SetResize(IDOK, SZ_REPOS(1));
-	SetResize(IDCANCEL, SZ_REPOS(1));
-	SetResize(IDC_EXPORT, SZ_HORREPOS(1));
-	SetResize(IDC_IMPORT, SZ_HORREPOS(1));
-	SetResize(IDC_ADD, SZ_HORREPOS(1));
-	SetResize(IDC_DELETE, SZ_HORREPOS(1));
-	SetResize(IDC_RENAME, SZ_HORREPOS(1));
-
-	SetResize(IDC_EQUIPPACK, CXTResizeRect(0, 0, 1, 0));
-	SetResize(IDC_EQUIPAVAILLST, CXTResizeRect(0, 0, 0, 1));
-	SetResize(IDC_EQUIPUSEDLST, CXTResizeRect(0, 0, 0, 1));
-	SetResize(IDC_PROPERTIES, CXTResizeRect(0, 0, 1, 1));
-	SetResize(IDC_INSERT, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_REMOVE, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_STATIC_NOTE, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_PRIMARY_STATIC, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_PRIMARY, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_MOVEUP, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_MOVEDOWN, CXTResizeRect(0, 1, 0, 1));
-
-	m_sCurrEquipPack = "Player_Default";
-
-	m_lstAvailEquip.clear();
-
-	if (!GetIEditor()->GetGameEngine() || !GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface())
-		return TRUE;
-
-	// Fill available weapons ListBox with enumerated weapons from game.
-	IEquipmentSystemInterface::IEquipmentItemIteratorPtr iter = GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface()->CreateEquipmentItemIterator("ItemGivable");
-	IEquipmentSystemInterface::IEquipmentItemIterator::SEquipmentItem item;
-
-	if (iter)
-	{
-		SEquipment Equip;
-		while (iter->Next(item))
-		{
-			Equip.sName = item.name;
-			Equip.sType = item.type;
-			m_lstAvailEquip.push_back(Equip);
-		}
-	}
-	else
-		CQuestionDialog::SWarning(QObject::tr("Warning"), QObject::tr("GetAvailableWeaponNames() returned NULL. Unable to retrieve weapons."));
-
-	m_pVarBlock = new CVarBlock();
-	iter = GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface()->CreateEquipmentItemIterator("Ammo");
-	if (iter)
-	{
-		while (iter->Next(item))
-		{
-			static const int defaultAmount = 0;
-			IVariablePtr pVar = new CVariable<int>;
-			pVar->SetName(item.name);
-			pVar->Set(defaultAmount);
-			m_pVarBlock->AddVariable(pVar);
-		}
-	}
-	else
-		CQuestionDialog::SWarning(QObject::tr("Warning"), QObject::tr("GetAvailableWeaponNames() returned NULL. Unable to retrieve weapons."));
-
-	m_EquipList.ModifyStyle(0, TVS_CHECKBOXES);
-
-	UpdateEquipPacksList();
-
-	// Simulate resize of the properties window, to force redraw scrollbar.
-	CRect rc;
-	m_AmmoPropWnd.GetClientRect(rc);
-	m_AmmoPropWnd.SendMessage(WM_SIZE, (WPARAM)SIZE_RESTORED, MAKELPARAM(rc.Width(), rc.Height()));
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
-}
-
-void CEquipPackDialog::OnCbnSelchangeEquippack()
-{
-	UpdateEquipPackParams();
-}
-
-void CEquipPackDialog::OnBnClickedAdd()
-{
-	QStringDialog Dlg("Enter name for new Equipment-Pack");
-	if (Dlg.exec() != QDialog::Accepted)
-		return;
-	if (Dlg.GetString().IsEmpty())
-		return;
-	CString packName = Dlg.GetString();
-	if (!m_pEquipPacks->CreateEquipPack(packName.GetString()))
-	{
-		CQuestionDialog::SWarning(QObject::tr("Warning"), QObject::tr("An Equipment-Pack with this name exists already !"));
-	}
-	else
-	{
-		m_sCurrEquipPack = packName;
-		UpdateEquipPacksList();
-	}
-}
-
-void CEquipPackDialog::OnBnClickedDelete()
-{
-	if (QDialogButtonBox::StandardButton::No == CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr("Are you sure ?")))
-	{
-		return;
-	}
-
-	CString sName;
-	m_EquipPacksList.GetLBText(m_EquipPacksList.GetCurSel(), sName);
-	if (!m_pEquipPacks->RemoveEquipPack(sName.GetString(), true))
-	{
-		CQuestionDialog::SWarning(QObject::tr("Warning"), QObject::tr("Unable to delete Equipment-Pack !"));
-	}
-	else
-	{
-		UpdateEquipPacksList();
-	}
-}
-
-void CEquipPackDialog::OnBnClickedRename()
-{
-	CString sName;
-	m_EquipPacksList.GetLBText(m_EquipPacksList.GetCurSel(), sName);
-	QStringDialog Dlg("Enter new name for Equipment-Pack");
-	if (Dlg.exec() != QDialog::Accepted)
-		return;
-	if (Dlg.GetString().IsEmpty())
-		return;
-	if (!m_pEquipPacks->RenameEquipPack(sName.GetString(), Dlg.GetString().GetString()))
-	{
-		CQuestionDialog::SWarning(QObject::tr("Warning"), QObject::tr("Unable to rename Equipment-Pack ! Probably the new name is already used."));
-	}
-	else
-	{
-		UpdateEquipPacksList();
-	}
-}
-
-void CEquipPackDialog::OnBnClickedInsert()
-{
-	int nItem = m_EquipPacksList.GetCurSel();
-	if (nItem == -1)
-		return;
-	CString sName;
-	m_EquipPacksList.GetLBText(nItem, sName);
-	CEquipPack* pEquipPack = m_pEquipPacks->FindEquipPack(sName.GetString());
-	if (!pEquipPack)
-		return;
-
-	int currSelected = m_AvailEquipList.GetCurSel();
-	m_AvailEquipList.GetText(currSelected, sName);
-	SEquipment* pEquip = GetEquipment(sName);
-	if (!pEquip)
-		return;
-
-	pEquipPack->AddEquip(*pEquip);
-	AddEquipmentListItem(*pEquip);
-	m_AvailEquipList.DeleteString(m_AvailEquipList.GetCurSel());
-
-	currSelected = min(currSelected, m_AvailEquipList.GetCount() - 1);
-	if (currSelected >= 0)
-	{
-		m_AvailEquipList.SetCurSel(currSelected);
-	}
-
-	OnLbnSelchangeEquipavaillst();
-}
-
-void CEquipPackDialog::OnBnClickedRemove()
-{
-	int nItem = m_EquipPacksList.GetCurSel();
-	if (nItem == -1)
-		return;
-	CString sName;
-	m_EquipPacksList.GetLBText(nItem, sName);
-	CEquipPack* pEquipPack = m_pEquipPacks->FindEquipPack(sName.GetString());
-	if (!pEquipPack)
-		return;
-
-	HTREEITEM selectedItem = m_EquipList.GetSelectedItem();
-
-	if (selectedItem != NULL)
-	{
-		sName = m_EquipList.GetItemText(selectedItem);
-		SEquipment* pEquip = GetEquipment(sName);
-
-		if (!pEquip)
-			return;
-
-		pEquipPack->RemoveEquip(*pEquip);
-
-		m_AvailEquipList.AddString(sName);
-		m_EquipList.DeleteItem(selectedItem);
-	}
-
-	OnLbnSelchangeEquipavaillst();
-}
-
-void CEquipPackDialog::StoreUsedEquipmentList()
-{
-	int nItem = m_EquipPacksList.GetCurSel();
-	if (nItem == -1)
-		return;
-
-	CString sName;
-	m_EquipPacksList.GetLBText(nItem, sName);
-
-	CEquipPack* pEquipPack = m_pEquipPacks->FindEquipPack(sName.GetString());
-	if (!pEquipPack)
-		return;
-
-	pEquipPack->Clear();
-
-	HTREEITEM item = m_EquipList.GetRootItem();
-
-	while (item != NULL)
-	{
-		sName = m_EquipList.GetItemText(item);
-		SEquipment* pEquip = GetEquipment(sName);
-		if (pEquip)
-		{
-			SEquipment newEquip;
-			newEquip.sName = pEquip->sName;
-			newEquip.sType = pEquip->sType;
-			CString setupString = "|";
-
-			if (m_EquipList.GetCheck(item))
-			{
-				HTREEITEM child = m_EquipList.GetChildItem(item);
-
-				while (child != NULL)
-				{
-					bool isChecked = m_EquipList.GetCheck(child);
-
-					if (isChecked)
-					{
-						if (m_EquipList.ItemHasChildren(child))
-						{
-							HTREEITEM childsChild = m_EquipList.GetChildItem(child);
-
-							while (childsChild != NULL)
-							{
-								if (m_EquipList.GetCheck(childsChild))
-								{
-									setupString.AppendFormat("%s%s", m_EquipList.GetItemText(childsChild), "|");
-									childsChild = NULL;
-								}
-								else
-								{
-									childsChild = m_EquipList.GetNextSiblingItem(childsChild);
-								}
-							}
-						}
-						else
-						{
-							setupString.AppendFormat("%s%s", m_EquipList.GetItemText(child), "|");
-						}
-					}
-
-					child = m_EquipList.GetNextSiblingItem(child);
-				}
-			}
-
-			if (setupString != "|")
-			{
-				newEquip.sSetup = setupString;
-			}
-
-			pEquipPack->AddEquip(newEquip);
-		}
-
-		item = m_EquipList.GetNextSiblingItem(item);
-	}
-}
-
-void CEquipPackDialog::CopyChildren(HTREEITEM copyToItem, HTREEITEM copyFromItem)
-{
-	HTREEITEM copyFromChild = m_EquipList.GetChildItem(copyFromItem);
-
-	while (copyFromChild != NULL)
-	{
-		HTREEITEM newChild = m_EquipList.InsertItem(m_EquipList.GetItemText(copyFromChild), copyToItem);
-		m_EquipList.SetCheck(newChild, m_EquipList.GetCheck(copyFromChild));
-
-		if (m_EquipList.ItemHasChildren(copyFromChild))
-		{
-			CopyChildren(newChild, copyFromChild);
-		}
-
-		m_EquipList.Expand(newChild, (m_EquipList.GetItemState(copyFromChild, TVIS_EXPANDED) & TVIS_EXPANDED) ? TVE_EXPAND : TVE_COLLAPSE);
-
-		copyFromChild = m_EquipList.GetNextSiblingItem(copyFromChild);
-	}
-}
-
-HTREEITEM CEquipPackDialog::MoveEquipmentListItem(HTREEITEM existingItem, HTREEITEM insertAfter)
-{
-	HTREEITEM newItem = m_EquipList.InsertItem(m_EquipList.GetItemText(existingItem), NULL, insertAfter);
-	m_EquipList.SetCheck(newItem, m_EquipList.GetCheck(existingItem));
-
-	CopyChildren(newItem, existingItem);
-
-	m_EquipList.Expand(newItem, (m_EquipList.GetItemState(existingItem, TVIS_EXPANDED) & TVIS_EXPANDED) ? TVE_EXPAND : TVE_COLLAPSE);
-
-	m_EquipList.DeleteItem(existingItem);
-
-	return newItem;
-}
-
-void CEquipPackDialog::OnBnClickedMoveUp()
-{
-	HTREEITEM selectedItem = m_EquipList.GetSelectedItem();
-	if (selectedItem == m_EquipList.GetRootItem())
-		return; // can't move up first item
-
-	if (m_EquipList.GetParentItem(selectedItem) != NULL)
-		return; // move should only be available for root level items
-
-	HTREEITEM prevItem = m_EquipList.GetPrevSiblingItem(selectedItem);
-
-	MoveEquipmentListItem(prevItem, selectedItem);
-
-	StoreUsedEquipmentList();
-	m_EquipList.SelectItem(selectedItem);
-	OnTvnSelchangedEquipusedlst(NULL, NULL);
-	UpdatePrimary();
-}
-
-void CEquipPackDialog::OnBnClickedMoveDown()
-{
-	HTREEITEM selectedItem = m_EquipList.GetSelectedItem();
-
-	HTREEITEM nextItem = m_EquipList.GetNextSiblingItem(selectedItem);
-
-	if (nextItem == NULL)
-		return; // can't move down last item
-
-	if (m_EquipList.GetParentItem(selectedItem) != NULL)
-		return; // move should only be available for root level items
-
-	HTREEITEM newItem = MoveEquipmentListItem(selectedItem, nextItem);
-
-	StoreUsedEquipmentList();
-	m_EquipList.SelectItem(newItem);
-	OnTvnSelchangedEquipusedlst(NULL, NULL);
-	UpdatePrimary();
-}
-
-void CEquipPackDialog::OnLbnSelchangeEquipavaillst()
-{
-	m_InsertBtn.EnableWindow(m_AvailEquipList.GetCount() != 0);
-}
-
-void CEquipPackDialog::OnBnClickedImport()
-{
-	CSystemFileDialog::RunParams params;
-	params.title = ("Import Equipment Pack");
-	params.extensionFilters << CExtensionFilter(QObject::tr("Equipment Pack Files"), "eqp");
-
-	auto filepath = CSystemFileDialog::RunImportFile(params);
-	if (!filepath.isEmpty())
-	{
-		XmlNodeRef root = XmlHelpers::LoadXmlFromFile(filepath.toStdString().c_str());
-		if (root)
-		{
-			m_pEquipPacks->Serialize(root, true);
-			UpdateEquipPacksList();
-		}
-	}
-}
-
-void CEquipPackDialog::OnBnClickedExport()
-{
-	CSystemFileDialog::RunParams params;
-	params.title = ("Export Equipment Pack");
-	params.extensionFilters << CExtensionFilter(QObject::tr("Equipment Pack Files"), "eqp");
-
-	auto filepath = CSystemFileDialog::RunExportFile(params);
-	if (!filepath.isEmpty())
-	{
-		XmlNodeRef root = XmlHelpers::CreateXmlNode("EquipPackDB");
-		m_pEquipPacks->Serialize(root, false);
-		XmlHelpers::SaveXmlNode(root, filepath.toStdString().c_str());
-
-	}
-}
-
-void CEquipPackDialog::OnTvnSelchangedEquipusedlst(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	HTREEITEM selectedItem = m_EquipList.GetSelectedItem();
-
-	bool showButtons = (selectedItem != NULL) && !m_EquipList.GetParentItem(selectedItem);
-
-	m_RemoveBtn.EnableWindow(showButtons);
-	GetDlgItem(IDC_MOVEUP)->EnableWindow(showButtons && selectedItem != m_EquipList.GetRootItem());
-	GetDlgItem(IDC_MOVEDOWN)->EnableWindow(showButtons && m_EquipList.GetNextSiblingItem(selectedItem) != NULL);
-
-	if (pResult)
-	{
-		*pResult = 0;
-	}
-}
-
-void CEquipPackDialog::OnNMClickEquipusedlst(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	DWORD dwpos = GetMessagePos();
-
-	TVHITTESTINFO ht;
-	ht.pt.x = GET_X_LPARAM(dwpos);
-	ht.pt.y = GET_Y_LPARAM(dwpos);
-	ht.flags = 0;
-	ht.hItem = NULL;
-	::MapWindowPoints(HWND_DESKTOP, pNMHDR->hwndFrom, &ht.pt, 1);
-
-	m_EquipList.HitTest(&ht);
-
-	if (TVHT_ONITEMSTATEICON & ht.flags)
-	{
-		PostMessage(UM_EQUIPLIST_CHECKSTATECHANGE, 0, (LPARAM)ht.hItem);
-	}
-
-	*pResult = 0;
-}
-
-void CEquipPackDialog::OnTVNKeyDownEquipusedlst(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	LPNMTVKEYDOWN lpNMKey = (LPNMTVKEYDOWN) pNMHDR;
-
-	if (lpNMKey->wVKey == VK_SPACE)
-	{
-		HTREEITEM selectedItem = m_EquipList.GetSelectedItem();
-		if (selectedItem)
-		{
-			PostMessage(UM_EQUIPLIST_CHECKSTATECHANGE, 0, (LPARAM)selectedItem);
-		}
-	}
-}
-
-LRESULT CEquipPackDialog::OnCheckStateChange(WPARAM wparam, LPARAM lparam)
-{
-	HTREEITEM checkItem = (HTREEITEM)(lparam);
-
-	bool itemHasChildren = m_EquipList.ItemHasChildren(checkItem);
-
-	if (!m_EquipList.GetCheck(checkItem))
-	{
-		// if unchecking a parent, then uncheck all children too
-		if (itemHasChildren)
-		{
-			SetChildCheckState(checkItem, false);
-		}
-	}
-	else if (!itemHasChildren)
-	{
-		//check it has a category and item parent, and uncheck siblings if true
-		HTREEITEM categoryParent = m_EquipList.GetParentItem(checkItem);
-
-		if (categoryParent)
-		{
-			HTREEITEM itemParent = m_EquipList.GetParentItem(categoryParent);
-
-			if (itemParent)
-			{
-				SetChildCheckState(categoryParent, false, checkItem);
-			}
-		}
-		else
-		{
-			//if item has no parent and no children force unchecked
-			m_EquipList.SetCheck(checkItem, false);
-		}
-	}
-
-	m_EquipList.SelectItem(checkItem);
-
-	UpdateCheckState(checkItem);
-	StoreUsedEquipmentList();
-
-	return 0;
-}
-
-void CEquipPackDialog::SetChildCheckState(HTREEITEM checkItem, bool checkState, HTREEITEM ignoreItem)
-{
-	HTREEITEM childItem = m_EquipList.GetChildItem(checkItem);
-
-	while (childItem != NULL)
-	{
-		if (childItem != ignoreItem)
-		{
-			m_EquipList.SetCheck(childItem, checkState);
-
-			if (m_EquipList.ItemHasChildren(childItem))
-			{
-				SetChildCheckState(childItem, checkState);
-			}
-		}
-
-		childItem = m_EquipList.GetNextSiblingItem(childItem);
-	}
-}
-
-void CEquipPackDialog::UpdateCheckState(HTREEITEM checkItem)
-{
-	if (checkItem != NULL)
-	{
-		if (m_EquipList.ItemHasChildren(checkItem))
-		{
-			m_EquipList.SetCheck(checkItem, HasCheckedChild(checkItem));
-		}
-
-		UpdateCheckState(m_EquipList.GetParentItem(checkItem));
-	}
-}
-
-bool CEquipPackDialog::HasCheckedChild(HTREEITEM parentItem)
-{
-	HTREEITEM childItem = m_EquipList.GetChildItem(parentItem);
-
-	while (childItem != NULL)
-	{
-		if (m_EquipList.GetCheck(childItem))
-		{
-			return true;
-		}
-
-		childItem = m_EquipList.GetNextSiblingItem(childItem);
-	}
-
-	return false;
-}
-
-void CEquipPackDialog::OnBnClickedCancel()
-{
-	//reload from files to overwrite local changes
-	m_pEquipPacks->Reset();
-	m_pEquipPacks->LoadLibs(true);
-	OnCancel();
-}
-
-void CEquipPackDialog::OnBnClickedOk()
-{
-	StoreUsedEquipmentList();
-	m_pEquipPacks->SaveLibs(true);
-	OnOK();
+	m_pContent->Reload();
+	CEditorDialog::reject();
 }

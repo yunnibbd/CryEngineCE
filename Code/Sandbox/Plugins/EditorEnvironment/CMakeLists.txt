@@ -33,7 +33,7 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorEnvironment PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(EditorEnvironment PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)

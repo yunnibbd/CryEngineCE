@@ -4,6 +4,15 @@
             "DockingSystem/DockableContainer.cpp", 
             "DockingSystem/DockableContainer.h"
         ], 
+        "RuntimeType": [
+            "RuntimeType/EditorRuntimeType.cpp",
+            "RuntimeType/EditorRuntimeType.h",
+            "RuntimeType/EditorRuntimeTypeMigration.md"
+        ],
+        "VersionControl/MFC-free": [
+            "VersionControl/AssetsVCSReverter.cpp",
+            "VersionControl/AssetsVCSSynchronizer.cpp"
+        ],
         "Root": [
             "EditorCommon.qrc", 
             "EditorCommon.h", 
@@ -206,7 +215,8 @@
         ], 
         "LevelEditor": [
             "LevelEditor/LevelEditorSharedState.cpp", 
-            "LevelEditor/LevelEditorSharedState.h"
+            "LevelEditor/LevelEditorSharedState.h",
+            "LevelEditor/LevelEditorTypes.h"
         ], 
         "LevelEditor/Objects": [
             "IObjectEnumerator.h", 
@@ -878,11 +888,9 @@
             "VersionControl/AssetFilesProvider.h", 
             "VersionControl/AssetsVCSCheckerOut.h", 
             "VersionControl/AssetsVCSCheckerOut.cpp", 
-            "VersionControl/AssetsVCSReverter.cpp", 
             "VersionControl/AssetsVCSReverter.h", 
             "VersionControl/AssetsVCSStatusProvider.cpp", 
             "VersionControl/AssetsVCSStatusProvider.h", 
-            "VersionControl/AssetsVCSSynchronizer.cpp", 
             "VersionControl/AssetsVCSSynchronizer.h", 
             "VersionControl/IVersionControlAdapter.cpp", 
             "VersionControl/IVersionControlAdapter.h", 

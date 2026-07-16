@@ -19,6 +19,21 @@ def build(bld):
 		vs_filter   = 'Sandbox',		
 		file_list   = 'editorcommon.waf_files',
 		pch         = 'stdafx.cpp',
+		additional_settings = [
+			Settings(
+				files = ['RuntimeType/EditorRuntimeType.cpp'],
+				disable_pch = True
+			),
+			Settings(
+				files = [
+					'VersionControl/AssetsVCSReverter.cpp',
+					'VersionControl/AssetsVCSSynchronizer.cpp'
+				],
+				disable_pch = True,
+				defines = ['CRY_MFC_FREE'],
+				remove_defines = ['_AFXDLL']
+			)
+		],
 		
 		use_module= ['jsmn', 'zlib'],
 
@@ -33,5 +48,3 @@ def build(bld):
 					Path('CryLink/Interface'), 
 					Path('Code/Sandbox/Libs/CryQt')]
 	)
-
-

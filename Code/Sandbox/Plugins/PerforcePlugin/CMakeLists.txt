@@ -48,7 +48,7 @@ if (SUPPORTED_PLATFORM)
 			return()
 	endif()
 
-	CryEditorPlugin(PerforcePlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
+	CryEditorPlugin(PerforcePlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 	force_static_crt()
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DBOOST_ALL_NO_LIB)
 	

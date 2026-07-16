@@ -3,6 +3,7 @@
 #include "StdAfx.h"
 #include "ExportDataTypes.h"
 #include "IEditorMaterial.h"
+#include "Objects/BaseObject.h"
 
 namespace Private_ExportDataTypes
 {

@@ -29,8 +29,8 @@ public:
 
 	virtual void          LoadObject(const string& obj, float scale = 1.0f);
 
-	virtual bool          CanDrop(CPoint point, IDataBaseItem* pItem);
-	virtual void          Drop(CPoint point, IDataBaseItem* pItem);
+	virtual bool          CanDrop(POINT point, IDataBaseItem* pItem);
+	virtual void          Drop(POINT point, IDataBaseItem* pItem);
 
 	void                  AttachObjectToBone(const string& model, const string& bone);
 	void                  AttachObjectToFace(const string& model);

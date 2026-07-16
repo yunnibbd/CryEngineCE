@@ -17,7 +17,6 @@
 #include "Util/Clipboard.h"
 #include "AssetSystem/AssetGenerator.h"
 
-#include "Controls/PropertyItem.h"
 #include "Util/CubemapUtils.h"
 #include "Controls/SharedFonts.h"
 

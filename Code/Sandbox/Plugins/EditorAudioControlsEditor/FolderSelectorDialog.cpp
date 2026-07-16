@@ -25,7 +25,7 @@ CFolderSelectorDialog::CFolderSelectorDialog(QString const& assetFolderPath, QSt
 	, m_pFileSystemModel(new CAdvancedFileSystemModel(this))
 	, m_pFilterProxyModel(new CFolderSelectorFilterModel(assetFolderPath, this))
 	, m_pAddFolderButton(new QPushButton(tr("Add Folder"), this))
-	, m_pTreeView(new CTreeView(this, QAdvancedTreeView::Behavior::None))
+	, m_pTreeView(new CAudioTreeView(this, QAdvancedTreeView::Behavior::None))
 	, m_pSearchBox(new QSearchBox(this))
 	, m_assetFolderPath(assetFolderPath)
 	, m_targetPath(QDir::cleanPath(targetPath))
@@ -83,9 +83,9 @@ CFolderSelectorDialog::CFolderSelectorDialog(QString const& assetFolderPath, QSt
 	pLayout->addWidget(pDialogButtons);
 
 	QObject::connect(m_pAddFolderButton, &QPushButton::clicked, this, &CFolderSelectorDialog::OpenFolderDialog);
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CFolderSelectorDialog::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CFolderSelectorDialog::OnContextMenu);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::currentChanged, this, &CFolderSelectorDialog::OnSelectionChanged);
-	QObject::connect(m_pTreeView, &CTreeView::doubleClicked, this, &CFolderSelectorDialog::OnItemDoubleClicked);
+	QObject::connect(m_pTreeView, &CAudioTreeView::doubleClicked, this, &CFolderSelectorDialog::OnItemDoubleClicked);
 	QObject::connect(pDialogButtons, &QDialogButtonBox::accepted, this, &CFolderSelectorDialog::OnAccept);
 	QObject::connect(pDialogButtons, &QDialogButtonBox::rejected, this, &CFolderSelectorDialog::reject);
 

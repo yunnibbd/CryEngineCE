@@ -1,7 +1,7 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "AssetsVCSReverter.h"
 
+#include "IEditor.h"
 #include "AssetFilesProvider.h"
 #include "DeletedWorkFilesStorage.h"
 #include "AssetSystem/AssetManager.h"
@@ -11,12 +11,18 @@
 #include "Controls/QuestionDialog.h"
 #include "Objects/IObjectLayer.h"
 #include "Objects/IObjectLayerManager.h"
-#include "Objects/ObjectManager.h"
+#include "IObjectManager.h"
 #include "PathUtils.h"
 #include "VersionControl.h"
 
 #include <QDialogButtonBox>
+#include <QObject>
+#include <QString>
+
 #include <algorithm>
+#include <iterator>
+#include <memory>
+#include <utility>
 
 namespace Private_AssetsVCSReverter
 {

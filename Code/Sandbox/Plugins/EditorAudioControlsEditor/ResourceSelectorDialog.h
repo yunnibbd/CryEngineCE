@@ -13,7 +13,7 @@ class QModelIndex;
 
 namespace ACE
 {
-class CTreeView;
+class CAudioTreeView;
 class CAsset;
 class CResourceSourceModel;
 class CResourceLibraryModel;
@@ -67,7 +67,7 @@ private:
 	bool                                m_selectionIsValid;
 
 	QSearchBox* const                   m_pSearchBox;
-	CTreeView* const                    m_pTreeView;
+	CAudioTreeView* const               m_pTreeView;
 	QDialogButtonBox* const             m_pDialogButtons;
 	CResourceFilterProxyModel* const    m_pFilterProxyModel;
 	CMountingProxyModel*                m_pMountingProxyModel;

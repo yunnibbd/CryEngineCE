@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "UniformScaleGizmo.h"
 
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "Gizmos/AxisHelper.h"
 #include "Preferences/SnappingPreferences.h"
 #include "IDisplayViewport.h"
@@ -92,7 +94,7 @@ void CUniformScaleGizmo::Display(SDisplayContext& dc)
 	dc.PopMatrix();
 }
 
-bool CUniformScaleGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CUniformScaleGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
 	if (GetFlag(EGIZMO_INTERACTING))
 	{

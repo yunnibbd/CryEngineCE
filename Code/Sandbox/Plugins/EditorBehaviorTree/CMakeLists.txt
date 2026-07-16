@@ -24,5 +24,5 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorBehaviorTree PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(EditorBehaviorTree PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 target_include_directories(${THIS_PROJECT} PRIVATE .. GeneratedFiles)

@@ -5,74 +5,8 @@
 #include "MFCToolsDefines.h"
 #include "Controls/ColorCtrl.h"
 #include "Util/Variable.h"
+#include <IPropertyType.h>
 #include <CrySystem/XML/IXml.h>
-
-//! All possible property types.
-enum PropertyType
-{
-	ePropertyInvalid = 0,
-	ePropertyTable   = 1,
-	ePropertyBool    = 2,
-	ePropertyInt,
-	ePropertyFloat,
-	ePropertyVector2,
-	ePropertyVector,
-	ePropertyVector4,
-	ePropertyString,
-	ePropertyColor,
-	ePropertyAngle,
-	ePropertyFloatCurve,
-	ePropertyColorCurve,
-	ePropertyFile,
-	ePropertyTexture,
-	ePropertyAnimation,
-	ePropertyModel,
-	ePropertySelection,
-	ePropertyList,
-	ePropertyShader,
-	ePropertyMaterial,
-	ePropertyAiBehavior,
-	ePropertyAiAnchor,
-#ifdef USE_DEPRECATED_AI_CHARACTER_SYSTEM
-	ePropertyAiCharacter,
-#endif
-	ePropertyAiPFPropertiesList,
-	ePropertyAiEntityClasses,
-	ePropertyAiTerritory,
-	ePropertyAiWave,
-	ePropertyEquip,
-	ePropertyReverbPreset,
-	ePropertyLocalString,
-	ePropertySOClass,
-	ePropertySOClasses,
-	ePropertySOState,
-	ePropertySOStates,
-	ePropertySOStatePattern,
-	ePropertySOAction,
-	ePropertySOHelper,
-	ePropertySONavHelper,
-	ePropertySOAnimHelper,
-	ePropertySOEvent,
-	ePropertySOTemplate,
-	ePropertyCustomAction,
-	ePropertyGameToken,
-	ePropertySequence,
-	ePropertyMissionObj,
-	ePropertyUser,
-	ePropertySequenceId,
-	ePropertyFlare,
-	ePropertyParticleName,
-	ePropertyGeomCache,
-	ePropertyAudioTrigger,
-	ePropertyAudioSwitch,
-	ePropertyAudioState,
-	ePropertyAudioSwitchState,
-	ePropertyAudioParameter,
-	ePropertyAudioEnvironment,
-	ePropertyAudioPreloadRequest,
-	ePropertyAudioSetting,
-	ePropertyDynamicResponseSignal,
-};
 
 // forward declarations.
 class CNumberCtrl;

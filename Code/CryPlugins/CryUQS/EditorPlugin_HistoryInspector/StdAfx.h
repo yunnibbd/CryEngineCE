@@ -8,9 +8,6 @@
 #include <CryCore/Project/CryModuleDefs.h>
 #include <CryCore/Platform/platform.h>
 
-#define CRY_USE_MFC
-#include <CryCore/Platform/CryAtlMfc.h>
-
 // Notice: we actually need access to the PathUtil namespace with its utility functions, but since CL-1383099, it's broken and
 //         causes a compile error when #including <CryString/CryPath.h>.
 //         Reason: since that CL ICryPak.h now #includes CryPath.h (and not just vise versa as before), and uses symbols before they had a chance to get declared! -> boom!

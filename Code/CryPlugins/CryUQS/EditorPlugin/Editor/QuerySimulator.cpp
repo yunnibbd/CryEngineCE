@@ -5,12 +5,7 @@
 
 #include <QMessageBox>
 
-// these 2 #includes are only required for <Viewport.h> below
-#include <QCursor>
-#include <QEvent>
-
-#include <IViewportManager.h>
-#include <Viewport.h>
+#include <IEditorMfcFree.h>
 #include <QtUtil.h>
 
 
@@ -130,9 +125,9 @@ void CQuerySimulator::CUQSHistoryPostRenderer::OnPostRender() const
 	{
 		if (UQS::Core::IHub* pHub = UQS::Core::IHubPlugin::GetHubPtr())
 		{
-			if (const CViewport* pGameViewport = GetIEditor()->GetViewportManager()->GetGameViewport())
+			Matrix34 viewTM;
+			if (EditorMfcFree::TryGetGameViewportViewTM(viewTM))
 			{
-				const Matrix34& viewTM = pGameViewport->GetViewTM();
 				Matrix33 orientation;
 				viewTM.GetRotation33(orientation);
 				UQS::Core::SDebugCameraView uqsCameraView;
@@ -160,28 +155,26 @@ CQuerySimulator::CQuerySimulator()
 	m_queryHost.SetCallback(functor(*this, &CQuerySimulator::OnQueryHostFinished));
 	m_queryHost.SetQuerierName("QuerySimulator");
 
-	if (CViewport* pGameViewport = GetIEditor()->GetViewportManager()->GetGameViewport())
+	m_pHistoryPostRenderer = new CUQSHistoryPostRenderer;
+	if (EditorMfcFree::AddGameViewportPostRenderer(m_pHistoryPostRenderer.get()))
 	{
-		// instantiate the CUQSHistoryPostRenderer on the heap - it's IPostRenderer is refcounted and deletes itself when un-registering from the game's viewport
-		m_pHistoryPostRenderer = new CUQSHistoryPostRenderer;
-		pGameViewport->AddPostRenderer(m_pHistoryPostRenderer);	// this increments its refcount
+		// The viewport and this simulator each hold a reference. Keeping our own
+		// reference makes the renderer safe if the viewport is closed first.
 	}
 	else
 	{
+		m_pHistoryPostRenderer.reset();
 		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_ERROR, "UQS Editor needs a Viewport window to render UQS Primitives. If you wish to render UQS primitives, close the UQS Editor, open a new Viewport, and open the UQS Editor again.");
 	}
 }
 
 CQuerySimulator::~CQuerySimulator()
 {
-	// - remove the QueryHistoryPostRenderer
-	// - notice: we will *not* leak memory if the viewport-manager and/or the game-viewport are already gone, since they would then have decremented its refcount and eventually delete'd the object already
-	if (IViewportManager* pViewportManager = GetIEditor()->GetViewportManager())
+	// Release every live viewport registration first. Our smart pointer keeps the
+	// renderer valid when its original viewport was already destroyed.
+	if (m_pHistoryPostRenderer)
 	{
-		if (CViewport* pGameViewport = pViewportManager->GetGameViewport())
-		{
-			pGameViewport->RemovePostRenderer(m_pHistoryPostRenderer);	// this decrements its refcount, eventually delete'ing it
-		}
+		EditorMfcFree::RemoveGameViewportPostRenderer(m_pHistoryPostRenderer.get());
 	}
 
 	CCentralEventManager::StartOrStopQuerySimulator.DisconnectObject(this);
@@ -233,7 +226,8 @@ void CQuerySimulator::OnStartOrStopQuerySimulator(const CCentralEventManager::SS
 
 		if (StartQuery())
 		{
-			m_pHistoryPostRenderer->SetEnablePeriodicRendering(true);
+			if (m_pHistoryPostRenderer)
+				m_pHistoryPostRenderer->SetEnablePeriodicRendering(true);
 			m_runState = args.bRunInfinitely ? ERunState::RunInfinitely : ERunState::RunOnlyOnce;
 			CCentralEventManager::QuerySimulatorRunningStateChanged(CCentralEventManager::SQuerySimulatorRunningStateChangedEventArgs(true));
 		}
@@ -258,7 +252,8 @@ void CQuerySimulator::OnSingleStepQuerySimulatorOnce(const CCentralEventManager:
 
 		if (StartQuery())
 		{
-			m_pHistoryPostRenderer->SetEnablePeriodicRendering(true);
+			if (m_pHistoryPostRenderer)
+				m_pHistoryPostRenderer->SetEnablePeriodicRendering(true);
 			m_runState = args.bRunInfinitely ? ERunState::RunInfinitely : ERunState::RunOnlyOnce;
 			CCentralEventManager::QuerySimulatorRunningStateChanged(CCentralEventManager::SQuerySimulatorRunningStateChangedEventArgs(true));
 		}
@@ -291,7 +286,8 @@ void CQuerySimulator::EnsureStopRunning()
 		return;
 
 	m_queryHost.CancelQuery();
-	m_pHistoryPostRenderer->SetEnablePeriodicRendering(false);
+	if (m_pHistoryPostRenderer)
+		m_pHistoryPostRenderer->SetEnablePeriodicRendering(false);
 	m_runState = ERunState::NotRunningAtAll;
 	m_singleStepState = ESingleStepState::NotSingleSteppingAtAll;
 	CCentralEventManager::QuerySimulatorRunningStateChanged(CCentralEventManager::SQuerySimulatorRunningStateChangedEventArgs(false));

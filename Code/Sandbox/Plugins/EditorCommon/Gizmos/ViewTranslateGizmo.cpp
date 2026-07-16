@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "ViewTranslateGizmo.h"
 
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "Gizmos/AxisHelper.h"
 #include "Preferences/SnappingPreferences.h"
 #include "IDisplayViewport.h"
@@ -70,7 +72,7 @@ void CViewTranslateGizmo::Display(SDisplayContext& dc)
 	dc.SetState(curstate);
 }
 
-bool CViewTranslateGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CViewTranslateGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
 	if (GetFlag(EGIZMO_INTERACTING))
 	{

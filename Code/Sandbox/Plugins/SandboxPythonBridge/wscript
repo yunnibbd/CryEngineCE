@@ -7,6 +7,7 @@ def build(bld):
 		vs_filter = 'Sandbox/Plugins',
 		file_list = 'sandboxpythonbridge.waf_files',
 		pch = 'StdAfx.cpp',
+		force_disable_mfc = True,
 
 		features = ['qt'],
 		module_extensions = ['python27'],

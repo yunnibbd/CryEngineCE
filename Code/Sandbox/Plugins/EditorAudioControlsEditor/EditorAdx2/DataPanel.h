@@ -15,7 +15,7 @@ namespace Adx2
 {
 class CFilterProxyModel;
 class CItemModel;
-class CTreeView;
+class CAudioTreeView;
 class CImpl;
 
 class CDataPanel final : public QWidget
@@ -50,7 +50,7 @@ private:
 	CImpl const&             m_impl;
 	CFilterProxyModel* const m_pFilterProxyModel;
 	CItemModel* const        m_pModel;
-	CTreeView* const         m_pTreeView;
+	CAudioTreeView* const    m_pTreeView;
 	QFilteringPanel*         m_pFilteringPanel;
 };
 } // namespace Adx2

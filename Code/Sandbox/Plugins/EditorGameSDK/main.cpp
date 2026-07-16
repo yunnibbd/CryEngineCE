@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include <CryCore/Platform/platform_impl.inl>
 #include "IPlugin.h"
+#include <IEditorMfcFree.h>
+#include <IPropertyType.h>
 #include "EquipPack/EquipPackDialog.h"
 #include "EquipPack/EquipPackLib.h"
 
@@ -17,17 +19,21 @@ public:
 		GetIEditor()->RegisterDeprecatedPropertyEditor(ePropertyEquip, 
 			std::function<bool(const string&, string&)>([](const string& oldValue, string& newValueOut)->bool
 		{
-			CEquipPackDialog dlg;
-			dlg.SetCurrEquipPack(oldValue.GetString());
-			if (dlg.DoModal() == IDOK)
+			CEquipPackDialog dlg(oldValue);
+			if (dlg.Execute())
 			{
-				newValueOut = dlg.GetCurrEquipPack().GetString();
+				newValueOut = dlg.GetCurrEquipPack();
 				return true;
 			}
 			return false;
 		}));
 
 		CEquipPackLib::GetRootEquipPack().LoadLibs(true);
+	}
+
+	~EditorGameSDK() override
+	{
+		EditorMfcFree::UnregisterDeprecatedPropertyEditor(ePropertyEquip);
 	}
 
 	int32       GetPluginVersion() override { return 1; }

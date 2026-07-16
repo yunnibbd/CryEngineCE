@@ -26,7 +26,7 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(PerforcePlugin_Legacy PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
+CryEditorPlugin(PerforcePlugin_Legacy PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 force_static_crt()
 target_compile_definitions(${THIS_PROJECT} PRIVATE -DBOOST_ALL_NO_LIB)
 
@@ -49,4 +49,3 @@ set_property(TARGET ${THIS_PROJECT} APPEND_STRING PROPERTY LINK_FLAGS_DEBUG " ${
 set_property(TARGET ${THIS_PROJECT} APPEND_STRING PROPERTY LINK_FLAGS_PROFILE " ${LIBPATH_FLAG}\"${P4API_DIR}/${p4api_subfolder}_x64_release/lib\"")
 set_property(TARGET ${THIS_PROJECT} APPEND_STRING PROPERTY LINK_FLAGS_RELEASE " ${LIBPATH_FLAG}\"${P4API_DIR}/${p4api_subfolder}_x64_release/lib\"")
 target_link_libraries(${THIS_PROJECT} PRIVATE libclient libp4sslstub librpc libsupp)
-

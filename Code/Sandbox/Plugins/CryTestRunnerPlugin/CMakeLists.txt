@@ -13,5 +13,4 @@ add_sources("NoUberFile"
 
 end_sources()
 
-CryEditorPlugin(CryTestRunnerPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
-
+CryEditorPlugin(CryTestRunnerPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)

@@ -3,10 +3,11 @@
 #pragma once
 
 class CBaseObject;
+class CCamera;
 class CDeepSelection;
 class CGizmo;
 
-#include "LevelEditor/LevelEditorSharedState.h"
+#include "LevelEditor/LevelEditorTypes.h"
 #include "Viewport/ViewportSettings.h"
 #include "IDisplayViewport.h"
 
@@ -49,9 +50,9 @@ struct HitContext
 	//! Viewport that originates hit testing.
 	IDisplayViewport* view;
 	//! 2D point on view that is used for hit testing.
-	CPoint            point2d;
+	POINT             point2d;
 	//! 2D Selection rectangle (Only when HitTestRect)
-	CRect             rect;
+	RECT              rect;
 	//! Optional limiting bounding box for hit testing.
 	AABB*             bounds;
 	//! Optional camera for culling perspective viewports.
@@ -91,7 +92,7 @@ struct HitContext
 	//! (exp: Ray hit entity bounding box but not entity geometry.)
 	bool                          weakHit;
 	//! constrain axis if hit AxisGizmo.
-	CLevelEditorSharedState::Axis axis;
+	ELevelEditorAxis              axis;
 	//! distance to the object from src.
 	float                         dist;
 	//! object that have been hit.
@@ -123,7 +124,7 @@ struct HitContext
 		, helperMeshShown{pView ? pView->GetHelperSettings().showMesh : false}
 		, triggerBoundsShown{pView ? pView->GetHelperSettings().showTriggerBounds : false}
 		, weakHit{false}
-		, axis{CLevelEditorSharedState::Axis::None}
+		, axis{ELevelEditorAxis::None}
 		, dist{0}
 		, object{nullptr}
 		, gizmo{nullptr}

@@ -448,11 +448,11 @@ void SDisplayContext::DrawRing(float innerRadius, float outerRadius, float angle
 	pRenderAuxGeom->DrawTriangles(&vertices[0], numverts, m_color4b);
 }
 
-void SDisplayContext::DrawWireCircle2d(const CPoint& center, float radius, float z)
+void SDisplayContext::DrawWireCircle2d(const QPoint& center, float radius, float z)
 {
 	Vec3 p0, p1, pos;
-	pos.x = float(center.x);
-	pos.y = float(center.y);
+	pos.x = float(center.x());
+	pos.y = float(center.y());
 	pos.z = z;
 	p0.x = pos.x + radius * sin(0.0f);
 	p0.y = pos.y + radius * cos(0.0f);
@@ -570,18 +570,18 @@ void SDisplayContext::DrawWireSphere(const Vec3& pos, const Vec3 radius)
 	}
 }
 
-void SDisplayContext::DrawWireQuad2d(const CPoint& pmin, const CPoint& pmax, float z, bool drawInFront, bool depthTest)
+void SDisplayContext::DrawWireQuad2d(const QPoint& pmin, const QPoint& pmax, float z, bool drawInFront, bool depthTest)
 {
 	int prevState = GetState();
 	SetState((prevState | e_Mode2D | (drawInFront ? e_DrawInFrontOn : e_DrawInFrontOff) | (depthTest ? e_DepthTestOn : e_DepthTestOff) & (~e_Mode3D)));
-	InternalDrawLine(Vec3(float(pmin.x), float(pmin.y), z), m_color4b, Vec3(float(pmax.x), float(pmin.y), z), m_color4b);
-	InternalDrawLine(Vec3(float(pmax.x), float(pmin.y), z), m_color4b, Vec3(float(pmax.x), float(pmax.y), z), m_color4b);
-	InternalDrawLine(Vec3(float(pmax.x), float(pmax.y), z), m_color4b, Vec3(float(pmin.x), float(pmax.y), z), m_color4b);
-	InternalDrawLine(Vec3(float(pmin.x), float(pmax.y), z), m_color4b, Vec3(float(pmin.x), float(pmin.y), z), m_color4b);
+	InternalDrawLine(Vec3(float(pmin.x()), float(pmin.y()), z), m_color4b, Vec3(float(pmax.x()), float(pmin.y()), z), m_color4b);
+	InternalDrawLine(Vec3(float(pmax.x()), float(pmin.y()), z), m_color4b, Vec3(float(pmax.x()), float(pmax.y()), z), m_color4b);
+	InternalDrawLine(Vec3(float(pmax.x()), float(pmax.y()), z), m_color4b, Vec3(float(pmin.x()), float(pmax.y()), z), m_color4b);
+	InternalDrawLine(Vec3(float(pmin.x()), float(pmax.y()), z), m_color4b, Vec3(float(pmin.x()), float(pmin.y()), z), m_color4b);
 	SetState(prevState);
 }
 
-void SDisplayContext::DrawLine2d(const CPoint& p1, const CPoint& p2, float z)
+void SDisplayContext::DrawLine2d(const QPoint& p1, const QPoint& p2, float z)
 {
 	int prevState = GetState();
 
@@ -591,7 +591,6 @@ void SDisplayContext::DrawLine2d(const CPoint& p1, const CPoint& p2, float z)
 	// don't, we skip rendering this frame.
 	if (m_width == 0 || m_height == 0)
 	{
-		CRect rc;
 		if (view)
 		{
 			// We tell the window to update itself, as it might be needed to
@@ -605,18 +604,18 @@ void SDisplayContext::DrawLine2d(const CPoint& p1, const CPoint& p2, float z)
 	}
 	else
 	{
-		InternalDrawLine(Vec3(p1.x / m_width, p1.y / m_height, z), m_color4b, Vec3(p2.x / m_width, p2.y / m_height, z), m_color4b);
+		InternalDrawLine(Vec3(p1.x() / m_width, p1.y() / m_height, z), m_color4b, Vec3(p2.x() / m_width, p2.y() / m_height, z), m_color4b);
 	}
 
 	SetState(prevState);
 }
 
-void SDisplayContext::DrawLine2dGradient(const CPoint& p1, const CPoint& p2, float z, ColorB firstColor, ColorB secondColor)
+void SDisplayContext::DrawLine2dGradient(const QPoint& p1, const QPoint& p2, float z, ColorB firstColor, ColorB secondColor)
 {
 	int prevState = GetState();
 
 	SetState((prevState | e_Mode2D) & (~e_Mode3D));
-	InternalDrawLine(Vec3(p1.x / m_width, p1.y / m_height, z), firstColor, Vec3(p2.x / m_width, p2.y / m_height, z), secondColor);
+	InternalDrawLine(Vec3(p1.x() / m_width, p1.y() / m_height, z), firstColor, Vec3(p2.x() / m_width, p2.y() / m_height, z), secondColor);
 	SetState(prevState);
 }
 

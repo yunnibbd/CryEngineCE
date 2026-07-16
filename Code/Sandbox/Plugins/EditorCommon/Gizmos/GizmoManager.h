@@ -58,7 +58,7 @@ public:
 	void                   Display(SDisplayContext& dc) override;
 	bool                   HitTest(HitContext& hc);
 
-	bool                   HandleMouseInput(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags) override;
+	bool                   HandleMouseInput(IDisplayViewport* view, EMouseEvent event, const POINT& point, int flags) override;
 
 private:
 	typedef std::set<CGizmoPtr> Gizmos;

@@ -8,6 +8,7 @@
 #include "AI/NavDataGeneration/Navigation.h"
 #include "GameEngine.h"
 #include "Gizmos/AxisHelper.h"
+#include "Gizmos/GizmoManager.h"
 #include "IIconManager.h"
 #include "Objects/InspectorWidgetCreator.h"
 #include "SelectionGroup.h"

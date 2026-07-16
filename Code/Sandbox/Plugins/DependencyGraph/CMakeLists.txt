@@ -27,5 +27,4 @@ add_sources("Uber_EditorPlugin_0.cpp"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(DependencyGraph PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
-
+CryEditorPlugin(DependencyGraph PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)

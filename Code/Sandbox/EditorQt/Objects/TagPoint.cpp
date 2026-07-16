@@ -4,6 +4,7 @@
 #include "TagPoint.h"
 
 #include <Gizmos/AxisHelper.h>
+#include <Gizmos/GizmoManager.h>
 #include <Viewport.h>
 
 #include <CryAISystem/IAgent.h>

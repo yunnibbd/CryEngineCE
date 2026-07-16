@@ -8,7 +8,7 @@
 
 #include "GameEngine.h"
 
-#include "Controls/PropertyItem.h"
+#include <IPropertyType.h>
 #include "DataBaseDialog.h"
 #include "ParticleDialog.h"
 

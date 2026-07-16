@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "AxisTranslateGizmo.h"
 
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "Gizmos/AxisHelper.h"
 #include "Objects/DisplayContext.h"
 #include "Preferences/SnappingPreferences.h"
@@ -116,9 +118,8 @@ void CAxisTranslateGizmo::Display(SDisplayContext& dc)
 	dc.SetState(curflags);
 }
 
-bool CAxisTranslateGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CAxisTranslateGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
-
 	if (GetFlag(EGIZMO_INTERACTING))
 	{
 		switch (event)

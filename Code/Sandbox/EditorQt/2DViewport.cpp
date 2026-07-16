@@ -35,8 +35,6 @@
 
 #define MAX_WORLD_SIZE       10000
 
-IMPLEMENT_DYNCREATE(C2DViewport, CViewport)
-
 C2DViewport::C2DViewport()
 {
 	// Scroll offset equals origin
@@ -325,7 +323,7 @@ Vec3 C2DViewport::ViewToWorld(POINT vp, bool* collideWithTerrain, bool onlyTerra
 	return wp;
 }
 
-Vec3 C2DViewport::ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const
+Vec3 C2DViewport::ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const
 {
 	Vec3 raySrc, rayDir;
 
@@ -752,11 +750,11 @@ void C2DViewport::DrawSelection(SDisplayContext& dc)
 		dc.PopMatrix();
 	}
 
-	if (!m_selectedRect.IsRectEmpty())
+	if (!::IsRectEmpty(&m_selectedRect))
 	{
 		dc.SetColor(SELECTION_RECT_COLOR.x, SELECTION_RECT_COLOR.y, SELECTION_RECT_COLOR.z, 1);
-		CPoint p1 = CPoint(m_selectedRect.left, m_selectedRect.top);
-		CPoint p2 = CPoint(m_selectedRect.right, m_selectedRect.bottom);
+		const POINT p1{ m_selectedRect.left, m_selectedRect.top };
+		const POINT p2{ m_selectedRect.right, m_selectedRect.bottom };
 		dc.DrawLine(Vec3(p1.x, p1.y, 0), Vec3(p2.x, p1.y, 0));
 		dc.DrawLine(Vec3(p1.x, p2.y, 0), Vec3(p2.x, p2.y, 0));
 		dc.DrawLine(Vec3(p1.x, p1.y, 0), Vec3(p1.x, p2.y, 0));
@@ -886,7 +884,7 @@ AABB C2DViewport::GetWorldBounds(CPoint pnt1, CPoint pnt2)
 	return box;
 }
 
-void C2DViewport::OnDragSelectRectangle(CPoint pnt1, CPoint pnt2, bool bNormilizeRect)
+void C2DViewport::OnDragSelectRectangle(POINT pnt1, POINT pnt2, bool bNormilizeRect)
 {
 	Vec3 org;
 	AABB box;
@@ -940,7 +938,7 @@ void C2DViewport::OnDragSelectRectangle(CPoint pnt1, CPoint pnt2, bool bNormiliz
 	GetIEditorImpl()->GetLevelEditorSharedState()->SetSelectedRegion(box);
 }
 
-bool C2DViewport::HitTest(CPoint point, HitContext& hitInfo)
+bool C2DViewport::HitTest(POINT point, HitContext& hitInfo)
 {
 	hitInfo.bounds = &m_displayBounds;
 	return CViewport::HitTest(point, hitInfo);
@@ -1000,7 +998,7 @@ void C2DViewport::OnResize()
 	OnPaint();
 }
 
-bool C2DViewport::MouseCallback(EMouseEvent event, CPoint& point, int flags)
+bool C2DViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 {
 	if (GetIEditorImpl()->IsInGameMode())
 		return false;

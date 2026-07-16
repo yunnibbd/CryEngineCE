@@ -3,6 +3,7 @@
 #include "StdAfx.h"
 #include "Gizmo.h"
 #include "GizmoManager.h"
+#include "HitContext.h"
 #include "Objects/DisplayContext.h"
 #include "TransformManipulator.h"
 #include "IDisplayViewport.h"
@@ -171,7 +172,7 @@ bool CGizmoManager::HitTest(HitContext& hc)
 	return bGizmoHit;
 }
 
-bool CGizmoManager::HandleMouseInput(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CGizmoManager::HandleMouseInput(IDisplayViewport* view, EMouseEvent event, const POINT& point, int flags)
 {
 	if (event == eMouseMove)
 	{

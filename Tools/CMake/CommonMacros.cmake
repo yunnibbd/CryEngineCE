@@ -87,7 +87,7 @@ endfunction()
 MACRO(EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER)
 	if (MSVC)
 		if (WINDOWS OR DURANGO)
-			set_property( SOURCE ${ARGN} APPEND PROPERTY COMPILE_FLAGS "/Y-")
+			set_property(SOURCE ${ARGN} APPEND_STRING PROPERTY COMPILE_FLAGS " /Y-")
 		endif()
 	endif()
 ENDMACRO(EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER)
@@ -536,7 +536,7 @@ macro(force_static_crt)
 endmacro()
 
 macro(read_settings)
-	set(options DISABLE_MFC FORCE_STATIC FORCE_SHARED FORCE_SHARED_WIN EDITOR_COMPILE_SETTINGS MSVC_PERMISSIVE)
+	set(options DISABLE_MFC MFC_FREE FORCE_STATIC FORCE_SHARED FORCE_SHARED_WIN EDITOR_COMPILE_SETTINGS MSVC_PERMISSIVE)
 	set(oneValueArgs SOLUTION_FOLDER PCH OUTDIR)
 	set(multiValueArgs FILE_LIST INCLUDES LIBS DEFINES)
 	cmake_parse_arguments(MODULE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -1013,10 +1013,17 @@ macro(set_editor_module_flags)
 		-DCRY_ENABLE_RC_HELPER
 		-DIS_EDITOR_BUILD
 		-DQT_FORCE_ASSERT
-		-DNO_WARN_MBCS_MFC_DEPRECATION
 	)
-	if(NOT MODULE_DISABLE_MFC AND NOT MODULE_FORCE_STATIC)
-		target_compile_definitions( ${THIS_PROJECT} PRIVATE -D_AFXDLL)
+	if(MODULE_MFC_FREE)
+		# Stronger than DISABLE_MFC: mark the target so CryAtlMfc.h rejects
+		# attempts to enable either MFC or the MFC-based XT toolkit.
+		target_compile_definitions(${THIS_PROJECT} PRIVATE CRY_MFC_FREE)
+		set_property(TARGET ${THIS_PROJECT} PROPERTY MFC_FREE TRUE)
+	else()
+		target_compile_definitions(${THIS_PROJECT} PRIVATE -DNO_WARN_MBCS_MFC_DEPRECATION)
+		if(NOT MODULE_DISABLE_MFC AND NOT MODULE_FORCE_STATIC)
+			target_compile_definitions(${THIS_PROJECT} PRIVATE -D_AFXDLL)
+		endif()
 	endif()
 	target_link_libraries(${THIS_PROJECT} PRIVATE BoostPython Python)
 

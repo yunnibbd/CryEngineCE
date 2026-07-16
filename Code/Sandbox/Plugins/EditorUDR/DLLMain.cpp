@@ -2,10 +2,6 @@
 
 #include "StdAfx.h"
 
-#define VC_EXTRALEAN
-#include <afxwin.h>
-#include <afxext.h>
-
 #include <CryCore/Platform/platform.h>
 #include <CryCore/Platform/platform_impl.inl>
 
@@ -39,4 +35,3 @@ public:
 };
 
 REGISTER_PLUGIN(CUDRHistoryPlugin)
-

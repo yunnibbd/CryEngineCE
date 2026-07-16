@@ -13,6 +13,7 @@
 #include <DockedWidget.h>
 #include <Controls/EditorDialog.h>
 #include <IPostRenderer.h>
+#include <CryCore/smartptr.h>
 
 #include <CryUQS/Shared/SharedIncludes.h>
 #include <Serialization/QPropertyTreeLegacy/QPropertyTreeLegacy.h>
@@ -89,6 +90,6 @@ private:
 	QComboBox*                       m_pComboBoxHistoryOrigin;
 	QPushButton*                     m_pButtonClearCurrentHistory;
 	QPropertyTreeLegacy*                   m_pPropertyTree;
-	CUQSHistoryPostRenderer*         m_pHistoryPostRenderer;
+	_smart_ptr<CUQSHistoryPostRenderer> m_pHistoryPostRenderer;
 	QMenu*                           m_pPaneMenu;
 };

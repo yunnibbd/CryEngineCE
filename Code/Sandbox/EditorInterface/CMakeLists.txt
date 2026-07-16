@@ -11,6 +11,8 @@ add_sources("NoUberFile"
 		"IUndoManager.h"
 		"IAIManager.h"
 		"IEditorMaterial.h"
+		"IEditorMfcFree.h"
+		"IPropertyType.h"
 		"IViewportManager.h"
 		"ILevelEditor.h"
 )

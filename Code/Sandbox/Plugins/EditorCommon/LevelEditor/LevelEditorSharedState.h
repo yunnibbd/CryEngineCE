@@ -3,6 +3,7 @@
 #pragma once
 
 #include "EditorCommonAPI.h"
+#include "LevelEditor/LevelEditorTypes.h"
 
 // CryCommon
 #include <CryCore/smartptr.h>
@@ -44,18 +45,7 @@ public:
 		LastEditMode
 	};
 
-	enum class Axis
-	{
-		None = 0x0,
-		X    = 0x1,
-		Y    = 0x2,
-		Z    = 0x4,
-		View = 0x8,
-		XY   = X | Y,
-		XZ   = X | Z,
-		YZ   = Y | Z,
-		XYZ  = X | Y | Z
-	};
+	using Axis = ELevelEditorAxis;
 
 	enum eDisplayInfoLevel
 	{

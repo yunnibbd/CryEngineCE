@@ -14,6 +14,5 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorCryLink SOLUTION_FOLDER "Sandbox/Plugins/Extensions")
-use_xt()
+CryEditorPlugin(EditorCryLink SOLUTION_FOLDER "Sandbox/Plugins/Extensions" MFC_FREE)
 target_include_directories(${THIS_PROJECT} PRIVATE .. ../Interface)

@@ -117,7 +117,7 @@ CSystemControlsWidget::CSystemControlsWidget(QWidget* const pParent)
 	: CEditorWidget(pParent)
 	, m_pSystemFilterProxyModel(new CSystemFilterProxyModel(this))
 	, m_pSourceModel(new CSystemSourceModel(this))
-	, m_pTreeView(new CTreeView(this))
+	, m_pTreeView(new CAudioTreeView(this))
 	, m_isReloading(false)
 	, m_isCreatedFromMenu(false)
 	, m_suppressRenaming(false)
@@ -167,7 +167,7 @@ CSystemControlsWidget::CSystemControlsWidget(QWidget* const pParent)
 	RegisterAction("general.delete", &CSystemControlsWidget::DeleteSelectedControls);
 
 	QObject::connect(m_pMountingProxyModel, &CMountingProxyModel::rowsInserted, this, &CSystemControlsWidget::SelectNewAsset);
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CSystemControlsWidget::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CSystemControlsWidget::OnContextMenu);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::currentChanged, this, &CSystemControlsWidget::StopControlExecution);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::selectionChanged, [&]()
 		{

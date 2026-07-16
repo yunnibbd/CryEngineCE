@@ -20,6 +20,7 @@
 #include <QToolButton>
 #include "EditorFramework/PersonalizationManager.h"
 #include <IObjectManager.h>
+#include <LevelEditor/LevelEditorSharedState.h>
 
 REGISTER_VIEWPANE_FACTORY_AND_MENU(CObjectCreateToolPanel, "Create Object", "Level Editor", false, "Level Editor");
 

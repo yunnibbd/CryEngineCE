@@ -7,7 +7,6 @@
 
 class CTopRendererWnd : public C2DViewport
 {
-	DECLARE_DYNCREATE(CTopRendererWnd)
 public:
 	CTopRendererWnd();
 

@@ -757,7 +757,7 @@ IEditorMaterial* CModelViewport::GetMaterial()
 	return nullptr;
 }
 
-bool CModelViewport::CanDrop(CPoint point, IDataBaseItem* pItem)
+bool CModelViewport::CanDrop(POINT point, IDataBaseItem* pItem)
 {
 	if (!pItem)
 		return false;
@@ -769,7 +769,7 @@ bool CModelViewport::CanDrop(CPoint point, IDataBaseItem* pItem)
 	return true;
 }
 
-void CModelViewport::Drop(CPoint point, IDataBaseItem* pItem)
+void CModelViewport::Drop(POINT point, IDataBaseItem* pItem)
 {
 	if (!pItem)
 	{

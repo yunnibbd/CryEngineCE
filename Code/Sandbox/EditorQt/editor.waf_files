@@ -69,7 +69,8 @@
             "EditorDefs.h", 
             "Version.h", 
             "IEditorImpl.cpp", 
-            "IEditorImpl.h"
+            "IEditorImpl.h",
+            "MfcFreeEditorBridge.cpp"
         ], 
         "Util": [
             "LogFile.cpp", 

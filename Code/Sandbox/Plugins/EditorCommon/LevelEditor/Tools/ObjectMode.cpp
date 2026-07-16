@@ -266,7 +266,7 @@ void CObjectMode::DisplaySelectionPreview(SDisplayContext& dc)
 
 	IObjectManager* objMan = GetIEditor()->GetObjectManager();
 
-	CRect rc = pViewport->GetSelectionRectangle();
+	CRect rc(pViewport->GetSelectionRectangle());
 
 	for (CBaseObjectPtr& pObj : m_highlightedObjects)
 	{
@@ -663,7 +663,7 @@ bool CObjectMode::OnLButtonUp(CViewport* view, int nFlags, CPoint point)
 		                                           (bToggle ? IObjectManager::ESelectOp::eToggle : IObjectManager::ESelectOp::eSelect);
 
 		//If a rectangle is too small we don't want to create a selection from it
-		CRect selectRect = view->GetSelectionRectangle();
+		CRect selectRect(view->GetSelectionRectangle());
 		if (!selectRect.IsRectEmpty())
 		{
 			if (selectRect.Width() > m_areaRectMinSizeWidth && selectRect.Height() > m_areaRectMinSizeHeight)
@@ -690,7 +690,7 @@ bool CObjectMode::OnLButtonUp(CViewport* view, int nFlags, CPoint point)
 		view->ResetSelectionRegion();
 	}
 	// Reset selected rectangle.
-	view->SetSelectionRectangle(CPoint(0, 0), CPoint(0, 0));
+	view->SetSelectionRectangle(POINT{}, POINT{});
 
 	SetCommandMode(NothingMode);
 
@@ -1066,11 +1066,11 @@ bool CObjectMode::OnMouseMove(CViewport* view, int nFlags, CPoint point)
 		CRect rc(m_cMouseDownPos, point);
 		if (GetIEditor()->GetLevelEditorSharedState()->GetEditMode() == CLevelEditorSharedState::EditMode::SelectArea)
 		{
-			view->OnDragSelectRectangle(CPoint(rc.left, rc.top), CPoint(rc.right, rc.bottom), false);
+			view->OnDragSelectRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom }, false);
 		}
 		else
 		{
-			view->SetSelectionRectangle(rc.TopLeft(), rc.BottomRight());
+			view->SetSelectionRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom });
 		}
 		//else
 		//OnDragSelectRectangle( CPoint(rc.left,rc.top),CPoint(rc.right,rc.bottom),true );

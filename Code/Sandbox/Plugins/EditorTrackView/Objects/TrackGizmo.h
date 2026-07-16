@@ -18,7 +18,7 @@ public:
 	virtual void Display(SDisplayContext& dc);
 	virtual bool HitTest(HitContext& hc);
 	// TODO implement this
-	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags) { return false; }
+	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags) { return false; }
 
 	void         SetMatrix(const Matrix34& tm);
 	void         SetAnimNode(CTrackViewAnimNode* pNode);

@@ -336,9 +336,8 @@ public:
 	//! @}.
 
 #ifndef RESOURCE_COMPILER
-#ifdef _AFX
-	//! Gets CString attribute.
-	bool getAttr(const char* key, CString& value) const
+	//! Gets a CryEngine string attribute without requiring the MFC CString helpers.
+	bool getAttr(const char* key, string& value) const
 	{
 		if (!haveAttr(key))
 			return false;
@@ -346,8 +345,9 @@ public:
 		return true;
 	}
 
-	//! Gets string attribute.
-	bool getAttr(const char* key, string& value) const
+#ifdef _AFX
+	//! Gets CString attribute.
+	bool getAttr(const char* key, CString& value) const
 	{
 		if (!haveAttr(key))
 			return false;

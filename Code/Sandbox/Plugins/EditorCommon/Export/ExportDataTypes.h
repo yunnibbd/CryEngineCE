@@ -2,11 +2,14 @@
 
 #pragma once
 
-#include "Objects/BaseObject.h"
+#include "EditorCommonAPI.h"
 
+#include <CryCore/smartptr.h>
 #include <CryMovie/IMovieSystem.h>
 
 #define EXP_NAMESIZE 32
+class CBaseObject;
+struct IEditorMaterial;
 struct IStatObj;
 
 namespace Export

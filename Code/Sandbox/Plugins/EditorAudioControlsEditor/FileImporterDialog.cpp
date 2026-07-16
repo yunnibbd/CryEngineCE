@@ -50,7 +50,7 @@ CFileImporterDialog::CFileImporterDialog(
 	, m_pTargetDirLineEdit(new QLineEdit(this))
 	, m_pFileImporterModel(new CFileImporterModel(m_fileImportInfos, this))
 	, m_pAttributeFilterProxyModel(new QAttributeFilterProxyModel(QAttributeFilterProxyModel::BaseBehavior, this))
-	, m_pTreeView(new CTreeView(this, QAdvancedTreeView::BehaviorFlags(QAdvancedTreeView::Behavior::PreserveSelectionAfterReset | QAdvancedTreeView::Behavior::UseItemModelAttribute)))
+	, m_pTreeView(new CAudioTreeView(this, QAdvancedTreeView::BehaviorFlags(QAdvancedTreeView::Behavior::PreserveSelectionAfterReset | QAdvancedTreeView::Behavior::UseItemModelAttribute)))
 {
 	setAttribute(Qt::WA_DeleteOnClose);
 	setWindowTitle(tr("Audio File Importer"));

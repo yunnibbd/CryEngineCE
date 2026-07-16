@@ -42,7 +42,7 @@ CResourceSelectorDialog::CResourceSelectorDialog(EAssetType const type, bool con
 	, m_selectionIsValid(false)
 	, m_pFilterProxyModel(new CResourceFilterProxyModel(m_type, this))
 	, m_pSourceModel(new CResourceSourceModel(this))
-	, m_pTreeView(new CTreeView(this, QAdvancedTreeView::Behavior::None))
+	, m_pTreeView(new CAudioTreeView(this, QAdvancedTreeView::Behavior::None))
 	, m_pSearchBox(new QSearchBox(this))
 	, m_pDialogButtons(new QDialogButtonBox(this))
 {
@@ -79,8 +79,8 @@ CResourceSelectorDialog::CResourceSelectorDialog(EAssetType const type, bool con
 	pWindowLayout->addWidget(m_pTreeView);
 	pWindowLayout->addWidget(m_pDialogButtons);
 
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CResourceSelectorDialog::OnContextMenu);
-	QObject::connect(m_pTreeView, &CTreeView::doubleClicked, this, &CResourceSelectorDialog::OnItemDoubleClicked);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CResourceSelectorDialog::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::doubleClicked, this, &CResourceSelectorDialog::OnItemDoubleClicked);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &CResourceSelectorDialog::OnUpdateSelectedControl);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::currentChanged, this, &CResourceSelectorDialog::OnStopTrigger);
 	QObject::connect(m_pDialogButtons, &QDialogButtonBox::accepted, this, &CResourceSelectorDialog::accept);

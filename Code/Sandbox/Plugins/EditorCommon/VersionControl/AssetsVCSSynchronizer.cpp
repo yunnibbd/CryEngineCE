@@ -1,6 +1,7 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "AssetsVCSSynchronizer.h"
+
+#include "IEditor.h"
 #include "VersionControl/VersionControl.h"
 #include "AssetFilesProvider.h"
 #include "AssetSystem/IFileOperationsExecutor.h"
@@ -9,10 +10,16 @@
 #include "AssetsVCSStatusProvider.h"
 #include "Objects/IObjectLayer.h"
 #include "Objects/IObjectLayerManager.h"
-#include "Objects/ObjectManager.h"
+#include "IObjectManager.h"
 #include "PathUtils.h"
 #include "QtUtil.h"
+
 #include <QDir>
+
+#include <algorithm>
+#include <iterator>
+#include <memory>
+#include <utility>
 
 namespace Private_AssetsVCSSynchronizer
 {

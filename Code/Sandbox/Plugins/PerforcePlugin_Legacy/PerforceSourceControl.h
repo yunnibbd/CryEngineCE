@@ -126,7 +126,6 @@ public:
 	virtual ESystemClassID SystemClassID()       { return ESYSTEM_CLASS_SCM_PROVIDER; }
 	virtual const char*    ClassName()           { return "Perforce source control"; }
 	virtual const char*    Category()            { return "SourceControl"; }
-	virtual CRuntimeClass* GetRuntimeClass()     { return 0; }
 
 	CMyClientApi& GetClientApi()        { return m_client; }
 	bool          IsWorkOffline() const { return m_bIsWorkOffline; }

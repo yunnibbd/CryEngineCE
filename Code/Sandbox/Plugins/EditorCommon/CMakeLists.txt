@@ -8,6 +8,13 @@ add_sources("NoUberFile"
 	SOURCE_GROUP "DockingSystem"
 		"DockingSystem/DockableContainer.cpp"
 		"DockingSystem/DockableContainer.h"
+	SOURCE_GROUP "RuntimeType"
+		"RuntimeType/EditorRuntimeType.cpp"
+		"RuntimeType/EditorRuntimeType.h"
+		"RuntimeType/EditorRuntimeTypeMigration.md"
+	SOURCE_GROUP "VersionControl\\\\MFC-free"
+		"VersionControl/AssetsVCSReverter.cpp"
+		"VersionControl/AssetsVCSSynchronizer.cpp"
 	SOURCE_GROUP "Root"
 		"EditorCommon.qrc"
 		"EditorCommon.h"
@@ -372,6 +379,7 @@ add_sources("Uber_EditorFramework.cpp"
 	SOURCE_GROUP "LevelEditor"
 		"LevelEditor/LevelEditorSharedState.cpp"
 		"LevelEditor/LevelEditorSharedState.h"
+		"LevelEditor/LevelEditorTypes.h"
 		"LevelEditor/LayerFileGroupController.cpp"
 		"LevelEditor/LayerFileGroupController.h"
 		"LevelEditor/ILevelExplorerContext.h"
@@ -884,11 +892,9 @@ add_sources("Uber_VersionControl.cpp"
         "VersionControl/AssetFilesProvider.h"
         "VersionControl/AssetsVCSCheckerOut.h"
         "VersionControl/AssetsVCSCheckerOut.cpp"
-        "VersionControl/AssetsVCSReverter.cpp"
         "VersionControl/AssetsVCSReverter.h"
         "VersionControl/AssetsVCSStatusProvider.cpp"
         "VersionControl/AssetsVCSStatusProvider.h"
-        "VersionControl/AssetsVCSSynchronizer.cpp"
         "VersionControl/AssetsVCSSynchronizer.h"
         "VersionControl/EditorCommands_VersionControl.cpp"
         "VersionControl/IVersionControlAdapter.cpp"
@@ -950,6 +956,25 @@ set_property(SOURCE ${yasli_sources} APPEND_STRING PROPERTY COMPILE_FLAGS " /wd4
 
 CryEngineModule(EditorCommon EDITOR_COMPILE_SETTINGS PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox")
 
+# This source is intentionally independent of EditorCommon's Qt/MFC-heavy PCH.
+EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER("RuntimeType/EditorRuntimeType.cpp")
+
+# Keep this first migration batch in EditorCommon.dll while compiling it as a
+# separate MFC-free domain instead of through Uber_VersionControl/stdafx.h.
+set(editorcommon_mfc_free_sources
+	"VersionControl/AssetsVCSReverter.cpp"
+	"VersionControl/AssetsVCSSynchronizer.cpp"
+)
+EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER(${editorcommon_mfc_free_sources})
+set_property(SOURCE ${editorcommon_mfc_free_sources} APPEND PROPERTY
+	COMPILE_DEFINITIONS CRY_MFC_FREE
+)
+if(MSVC)
+	set_property(SOURCE ${editorcommon_mfc_free_sources} APPEND_STRING PROPERTY
+		COMPILE_FLAGS " /U_AFXDLL /UUSE_PCH /UNO_WARN_MBCS_MFC_DEPRECATION"
+	)
+endif()
+
 target_compile_definitions(${THIS_PROJECT} PRIVATE
 	-DEDITOR_COMMON_EXPORTS 
 	-DNOT_USE_CRY_MEMORY_MANAGER
@@ -967,4 +992,18 @@ target_include_directories(${THIS_PROJECT} PRIVATE "${CRY_EXTENSIONS_DIR}/CryLin
 target_include_directories(${THIS_PROJECT} PRIVATE "${CRYENGINE_DIR}/Code/Sandbox/Libs/CryQt")
 target_link_libraries(${THIS_PROJECT} PRIVATE CryQt)
 
-
+# Kept out of normal editor builds: this verifies that the runtime type foundation
+# compiles and runs without the EditorCommon PCH, Qt, MFC, or other engine libraries.
+add_executable(EditorRuntimeTypeProbe EXCLUDE_FROM_ALL
+	"RuntimeType/EditorRuntimeType.cpp"
+	"RuntimeType/EditorRuntimeTypeProbe.cpp"
+)
+target_include_directories(EditorRuntimeTypeProbe PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+if(MSVC)
+	target_compile_options(EditorRuntimeTypeProbe PRIVATE /EHsc)
+endif()
+set_target_properties(EditorRuntimeTypeProbe PROPERTIES
+	CXX_STANDARD 14
+	CXX_STANDARD_REQUIRED YES
+	FOLDER "Sandbox/Tests"
+)

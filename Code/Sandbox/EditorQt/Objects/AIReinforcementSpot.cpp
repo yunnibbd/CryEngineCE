@@ -3,6 +3,7 @@
 #include "StdAfx.h"
 #include "AIReinforcementSpot.h"
 #include "Gizmos/AxisHelper.h"
+#include "Gizmos/GizmoManager.h"
 #include "IIconManager.h"
 #include <CryAISystem/IAgent.h>
 #include "Objects/DisplayContext.h"

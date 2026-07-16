@@ -24,15 +24,13 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorGameSDK PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(EditorGameSDK PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 
 target_include_directories(${THIS_PROJECT} PRIVATE ..)
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} BEFORE PRIVATE ../../EditorQt)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
+target_include_directories(${THIS_PROJECT} BEFORE PRIVATE
+	${CMAKE_CURRENT_SOURCE_DIR}
+	../../EditorQt
+)
 
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)
-
-use_xt()
-

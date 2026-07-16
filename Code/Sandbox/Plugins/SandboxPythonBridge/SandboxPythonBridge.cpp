@@ -128,7 +128,6 @@ public:
 	virtual const char*    Category()  override       { return category.c_str(); }
 	virtual bool           NeedsMenuItem()            { return needsMenuItem; }
 	virtual const char*    GetMenuPath()              { return menuPath.c_str(); }
-	virtual CRuntimeClass* GetRuntimeClass() override { return 0; }
 	virtual const char*    GetPaneTitle() override    { return name.c_str(); }
 	virtual bool           SinglePane() override      { return unique; }
 	virtual IPane*         CreatePane() const override

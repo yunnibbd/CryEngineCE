@@ -129,7 +129,11 @@ void CGraphView::ShowGraphContextMenu(QPointF screenPos)
 void CGraphView::OnContextMenuEntryClicked(CAbstractDictionaryEntry& entry)
 {
 	CryGraphEditor::CAbstractNodeItem* pAssetNode = GetModel()->GetNodeItemById(entry.GetIdentifier());
-	MAKE_SURE(pAssetNode, return );
+	if (!pAssetNode)
+	{
+		CRY_ASSERT(pAssetNode);
+		return;
+	}
 	CryGraphEditor::CNodeWidget* pWidget = GetNodeWidget(*pAssetNode);
 	if (pWidget)
 	{

@@ -37,8 +37,9 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorUQS PCH "StdAfx.cpp" SOLUTION_FOLDER "CryPlugins/CryUQS")
+CryEditorPlugin(EditorUQS PCH "StdAfx.cpp" SOLUTION_FOLDER "CryPlugins/CryUQS" MFC_FREE)
 target_link_libraries (${THIS_PROJECT} PRIVATE
+	Sandbox
 	CryUQS_DataSource_XML
 )
 

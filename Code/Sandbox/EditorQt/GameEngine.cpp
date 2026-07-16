@@ -1061,7 +1061,7 @@ void CGameEngine::SetGameMode(bool bInGame)
 			// this is the actual handle to the viewport rendering context, because the hWnd is actually
 			// handle to some parent window in the hierarchy; we cannot use hWnd bacause mouse cursor
 			// should be confined exactly to the rendering context
-			gEnv->pHardwareMouse->SetConfinedWnd(bInGame ? pGameViewport->GetCWnd()->m_hWnd : nullptr);
+			gEnv->pHardwareMouse->SetConfinedWnd(bInGame ? static_cast<HWND>(pGameViewport->GetSafeHwnd()) : nullptr);
 			gEnv->pHardwareMouse->SetGameMode(bInGame);
 		}
 	}

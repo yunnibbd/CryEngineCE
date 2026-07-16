@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "PlaneTranslateGizmo.h"
 
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "Preferences/SnappingPreferences.h"
 #include "Gizmos/AxisHelper.h"
 #include "IDisplayViewport.h"
@@ -115,7 +117,7 @@ void CPlaneTranslateGizmo::Display(SDisplayContext& dc)
 	}
 }
 
-bool CPlaneTranslateGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CPlaneTranslateGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
 	if (GetFlag(EGIZMO_INTERACTING))
 	{

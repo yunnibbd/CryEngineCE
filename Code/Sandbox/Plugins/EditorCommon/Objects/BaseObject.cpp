@@ -2373,16 +2373,16 @@ bool CBaseObject::HitTestRectBounds(HitContext& hc, const AABB& box)
 		objrc.right += 1;
 	}
 
-	if (hc.rect.PtInRect(CPoint(objrc.left, objrc.top)) &&
-	    hc.rect.PtInRect(CPoint(objrc.left, objrc.bottom)) &&
-	    hc.rect.PtInRect(CPoint(objrc.right, objrc.top)) &&
-	    hc.rect.PtInRect(CPoint(objrc.right, objrc.bottom)))
+	if (::PtInRect(&hc.rect, CPoint(objrc.left, objrc.top)) &&
+	    ::PtInRect(&hc.rect, CPoint(objrc.left, objrc.bottom)) &&
+	    ::PtInRect(&hc.rect, CPoint(objrc.right, objrc.top)) &&
+	    ::PtInRect(&hc.rect, CPoint(objrc.right, objrc.bottom)))
 	{
 		hc.object = this;
 		return true;
 	}
 
-	if (temprc.IntersectRect(objrc, hc.rect))
+	if (temprc.IntersectRect(&objrc, &hc.rect))
 	{
 		AABB localAABB;
 		GetLocalBounds(localAABB);

@@ -34,8 +34,6 @@
 #include <QDrag>
 #include <QDropEvent>
 
-IMPLEMENT_DYNCREATE(CViewport, CObject)
-
 CViewport::CViewport()
 	: m_selectionTolerance{0}
 	, m_nCurViewportID{MAX_NUM_VIEWPORTS - 1}
@@ -295,7 +293,7 @@ void CViewport::ViewToWorldRay(POINT vp, Vec3& raySrc, Vec3& rayDir) const
 	rayDir(0, 0, -1);
 }
 
-Vec3 CViewport::ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const
+Vec3 CViewport::ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const
 {
 	return Vec3(0, 0, 0);
 }
@@ -319,16 +317,17 @@ void CViewport::ResetSelectionRegion()
 {
 	AABB box(Vec3(0, 0, 0), Vec3(0, 0, 0));
 	GetIEditor()->GetLevelEditorSharedState()->SetSelectedRegion(box);
-	m_selectedRect.SetRectEmpty();
+	::SetRectEmpty(&m_selectedRect);
 }
 
-void CViewport::SetSelectionRectangle(CPoint p1, CPoint p2)
+void CViewport::SetSelectionRectangle(POINT p1, POINT p2)
 {
-	m_selectedRect = CRect(p1, p2);
-	m_selectedRect.NormalizeRect();
+	CRect selectedRect(p1, p2);
+	selectedRect.NormalizeRect();
+	m_selectedRect = selectedRect;
 }
 
-void CViewport::OnDragSelectRectangle(CPoint pnt1, CPoint pnt2, bool bNormilizeRect)
+void CViewport::OnDragSelectRectangle(POINT pnt1, POINT pnt2, bool bNormilizeRect)
 {
 	Vec3 org;
 	AABB box;
@@ -401,7 +400,7 @@ void CViewport::AssignConstructionPlane(const Vec3& p1, const Vec3& p2, const Ve
 	m_constructionPlaneAxisY = p2 - p1;
 }
 
-void CViewport::MakeSnappingGridPlane(CLevelEditorSharedState::Axis axis)
+void CViewport::MakeSnappingGridPlane(ELevelEditorAxis axis)
 {
 	CPoint cursor;
 	GetCursorPos(&cursor);
@@ -477,7 +476,17 @@ void CViewport::MakeSnappingGridPlane(CLevelEditorSharedState::Axis axis)
 	}
 }
 
-Vec3 CViewport::MapViewToCP(CPoint point, CLevelEditorSharedState::Axis axis, bool aSnapToTerrain, float aTerrainOffset)
+Vec3 CViewport::MapViewToCP(POINT point)
+{
+	return MapViewToCP(point, GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint(), false, 0.f);
+}
+
+Vec3 CViewport::MapViewToCP(POINT point, bool aSnapToTerrain, float aTerrainOffset)
+{
+	return MapViewToCP(point, GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint(), aSnapToTerrain, aTerrainOffset);
+}
+
+Vec3 CViewport::MapViewToCP(POINT point, ELevelEditorAxis axis, bool aSnapToTerrain, float aTerrainOffset)
 {
 	if (((gSnappingPreferences.IsSnapToTerrainEnabled() || aSnapToTerrain) && axis != CLevelEditorSharedState::Axis::Z) || gSnappingPreferences.IsSnapToGeometryEnabled())
 	{
@@ -515,7 +524,12 @@ Vec3 CViewport::MapViewToCP(CPoint point, CLevelEditorSharedState::Axis axis, bo
 	return v;
 }
 
-Vec3 CViewport::GetCPVector(const Vec3& p1, const Vec3& p2, CLevelEditorSharedState::Axis axis)
+Vec3 CViewport::GetCPVector(const Vec3& p1, const Vec3& p2)
+{
+	return GetCPVector(p1, p2, GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint());
+}
+
+Vec3 CViewport::GetCPVector(const Vec3& p1, const Vec3& p2, ELevelEditorAxis axis)
 {
 	Vec3 v = p2 - p1;
 
@@ -571,7 +585,7 @@ Vec3 CViewport::GetCPVector(const Vec3& p1, const Vec3& p2, CLevelEditorSharedSt
 	return v;
 }
 
-bool CViewport::HitTest(CPoint point, HitContext& hitInfo)
+bool CViewport::HitTest(POINT point, HitContext& hitInfo)
 {
 	if (hitInfo.bSkipIfGizmoHighlighted && GetIEditor()->GetGizmoManager()->GetHighlightedGizmo())
 		return false;
@@ -640,9 +654,9 @@ bool CViewport::IsUndoRecording() const
 	return GetIEditor()->GetIUndoManager()->IsUndoRecording();
 }
 
-CSize CViewport::GetIdealSize() const
+SIZE CViewport::GetIdealSize() const
 {
-	return CSize(0, 0);
+	return { 0, 0 };
 }
 
 bool CViewport::IsBoundsVisible(const AABB& box) const
@@ -651,7 +665,7 @@ bool CViewport::IsBoundsVisible(const AABB& box) const
 	return true;
 }
 
-bool CViewport::HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const CPoint& hitpoint, int pixelRadius, float* pToCameraDistance) const
+bool CViewport::HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const POINT& hitpoint, int pixelRadius, float* pToCameraDistance) const
 {
 	CPoint p1 = WorldToView(lineP1);
 	CPoint p2 = WorldToView(lineP2);
@@ -677,7 +691,7 @@ bool CViewport::HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const CPoint
 	return false;
 }
 
-CLevelEditorSharedState::Axis CViewport::GetPerpendicularAxis(bool* pIs2D) const
+ELevelEditorAxis CViewport::GetPerpendicularAxis(bool* pIs2D) const
 {
 	if (pIs2D)
 		*pIs2D = false;
@@ -723,7 +737,7 @@ bool CViewport::GetAdvancedSelectModeFlag() const
 	return m_bAdvancedSelectMode;
 }
 
-bool CViewport::MouseCallback(EMouseEvent event, CPoint& point, int flags)
+bool CViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 {
 	// Ignore any mouse events in game mode.
 	if (GetIEditor()->IsInGameMode())
@@ -823,13 +837,19 @@ bool CViewport::MouseCallback(EMouseEvent event, CPoint& point, int flags)
 	//////////////////////////////////////////////////////////////////////////
 	// Asks current edit tool to handle mouse callback.
 	CEditTool* pEditTool = GetEditTool();
-	if (pEditTool && pEditTool->MouseCallback(this, event, point, flags))
+	if (pEditTool)
 	{
-		if (event == eMouseMove && !m_viewWidget->hasFocus())
+		CPoint legacyPoint(point);
+		const bool handled = pEditTool->MouseCallback(this, event, legacyPoint, flags);
+		point = legacyPoint;
+		if (handled)
 		{
-			m_viewWidget->setFocus();
+			if (event == eMouseMove && !m_viewWidget->hasFocus())
+			{
+				m_viewWidget->setFocus();
+			}
+			return true;
 		}
-		return true;
 	}
 
 	return false;
@@ -902,7 +922,7 @@ float CViewport::GetFOV() const
 	return gViewportPreferences.defaultFOV;
 }
 
-void CViewport::ClientToScreen(CPoint* pnt)
+void CViewport::ClientToScreen(POINT* pnt)
 {
 	QPoint local_qt_space = QtUtil::QtScale(m_viewWidget, QPoint(pnt->x, pnt->y));
 	QPoint global_qt_space = m_viewWidget->mapToGlobal(local_qt_space);
@@ -926,11 +946,6 @@ CRY_HWND CViewport::GetSafeHwnd() const
 	return (CRY_HWND)m_viewWidget->winId();
 }
 
-CWnd* CViewport::GetCWnd() const
-{
-	return CWnd::FromHandle((HWND)GetSafeHwnd());
-}
-
 void CViewport::GetClientRect(RECT* rc) const
 {
 	rc->left = 0;
@@ -939,7 +954,7 @@ void CViewport::GetClientRect(RECT* rc) const
 	rc->bottom = m_viewWidget->size().height() * m_viewWidget->devicePixelRatioF();
 }
 
-bool CViewport::IsMouseInWindow(CPoint* pnt, bool bIsLocal)
+bool CViewport::IsMouseInWindow(POINT* pnt, bool bIsLocal)
 {
 	QPoint p(pnt->x, pnt->y);
 	QSize size = m_viewWidget->size();

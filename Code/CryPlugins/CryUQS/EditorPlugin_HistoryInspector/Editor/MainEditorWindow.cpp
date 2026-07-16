@@ -29,10 +29,7 @@
 #include <EditorFramework/Events.h>
 
 // UQS 3d rendering
-#include <IViewportManager.h>
-#include <SandboxAPI.h> // SANDBOX_API
-struct IDataBaseItem;   // CViewport should have forward-declared this
-#include <Viewport.h>
+#include <IEditorMfcFree.h>
 
 //#pragma optimize("", off)
 
@@ -487,7 +484,8 @@ protected:
 	{
 		QAdvancedTreeView::mouseDoubleClickEvent(event);
 
-		if (CViewport* pActiveView = GetIEditor()->GetActiveView())
+		Matrix34 viewTM;
+		if (EditorMfcFree::TryGetActiveViewportViewTM(viewTM))
 		{
 			if (UQS::Core::IQueryHistoryManager* pQueryHistoryManager = GetHistoryQueryManager())
 			{
@@ -495,7 +493,6 @@ protected:
 
 				// construct the current camera view
 				{
-					const Matrix34& viewTM = pActiveView->GetViewTM();
 					Matrix33 orientation;
 					viewTM.GetRotation33(orientation);
 					cameraView.pos = viewTM.GetTranslation();
@@ -511,7 +508,7 @@ protected:
 				{
 					const Matrix33 orientation = Matrix33::CreateRotationVDir(cameraView.dir);
 					const Matrix34 transform(orientation, cameraView.pos);
-					pActiveView->SetViewTM(transform);
+					EditorMfcFree::SetActiveViewportViewTM(transform);
 				}
 			}
 		}
@@ -545,9 +542,9 @@ void CMainEditorWindow::CUQSHistoryPostRenderer::OnPostRender() const
 {
 	if (UQS::Core::IHub* pHub = UQS::Core::IHubPlugin::GetHubPtr())
 	{
-		if (const CViewport* pGameViewport = GetIEditor()->GetViewportManager()->GetGameViewport())
+		Matrix34 viewTM;
+		if (EditorMfcFree::TryGetGameViewportViewTM(viewTM))
 		{
-			const Matrix34& viewTM = pGameViewport->GetViewTM();
 			Matrix33 orientation;
 			viewTM.GetRotation33(orientation);
 			UQS::Core::SDebugCameraView uqsCameraView;
@@ -638,15 +635,17 @@ CMainEditorWindow::CMainEditorWindow()
 	QObject::connect(m_pButtonClearCurrentHistory, &QPushButton::clicked, this, &CMainEditorWindow::OnClearHistoryButtonClicked);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::currentChanged, this, &CMainEditorWindow::OnTreeViewCurrentChanged);
 
-	// instantiate the CUQSHistoryPostRenderer on the heap - it's IPostRenderer is refcounted and deletes itself when un-registering from the game's viewport
+	// Keep one plugin-owned reference in addition to the viewport registration.
 	m_pHistoryPostRenderer = new CUQSHistoryPostRenderer(*m_pTreeView);
 
-	if (CViewport* pGameViewport = GetIEditor()->GetViewportManager()->GetGameViewport())
+	if (EditorMfcFree::AddGameViewportPostRenderer(m_pHistoryPostRenderer.get()))
 	{
-		pGameViewport->AddPostRenderer(m_pHistoryPostRenderer); // this increments its refcount
+		// The viewport and this window each hold a reference. Keeping our own
+		// reference makes the renderer safe if the viewport is closed first.
 	}
 	else
 	{
+		m_pHistoryPostRenderer.reset();
 		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_ERROR, "UQS History Inspector needs a Viewport window to render UQS Primitives. If you wish to render UQS primitives, close the UQS History Inspector, open a new Viewport, and open the UQS History Inspector again.");
 	}
 
@@ -671,14 +670,11 @@ CMainEditorWindow::~CMainEditorWindow()
 		m_pQueryHistoryManager->UnregisterQueryHistoryListener(this);
 	}
 
-	// - remove the QueryHistoryPostRenderer
-	// - notice: we will *not* leak memory if the viewport-manager and/or the game-viewport are already gone, since they would then have decremented its refcount and eventually delete'd the object already
-	if (IViewportManager* pViewportManager = GetIEditor()->GetViewportManager())
+	// Release every live viewport registration first. Our smart pointer keeps the
+	// renderer valid when its original viewport was already destroyed.
+	if (m_pHistoryPostRenderer)
 	{
-		if (CViewport* pGameViewport = pViewportManager->GetGameViewport())
-		{
-			pGameViewport->RemovePostRenderer(m_pHistoryPostRenderer);  // this decrements its refcount, eventually delete'ing it
-		}
+		EditorMfcFree::RemoveGameViewportPostRenderer(m_pHistoryPostRenderer.get());
 	}
 }
 

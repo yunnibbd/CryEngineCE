@@ -7,21 +7,21 @@
 
 namespace ACE
 {
-class CTreeView final : public QAdvancedTreeView
+class CAudioTreeView final : public QAdvancedTreeView
 {
 	Q_OBJECT
 
 public:
 
-	CTreeView() = delete;
-	CTreeView(CTreeView const&) = delete;
-	CTreeView(CTreeView&&) = delete;
-	CTreeView& operator=(CTreeView const&) = delete;
-	CTreeView& operator=(CTreeView&&) = delete;
+	CAudioTreeView() = delete;
+	CAudioTreeView(CAudioTreeView const&) = delete;
+	CAudioTreeView(CAudioTreeView&&) = delete;
+	CAudioTreeView& operator=(CAudioTreeView const&) = delete;
+	CAudioTreeView& operator=(CAudioTreeView&&) = delete;
 
-	explicit CTreeView(QWidget* pParent);
-	explicit CTreeView(QWidget* pParent, QAdvancedTreeView::BehaviorFlags flags);
-	virtual ~CTreeView() override = default;
+	explicit CAudioTreeView(QWidget* pParent);
+	explicit CAudioTreeView(QWidget* pParent, QAdvancedTreeView::BehaviorFlags flags);
+	virtual ~CAudioTreeView() override = default;
 
 	bool IsEditing() const { return state() == QAbstractItemView::EditingState; }
 

@@ -3,6 +3,7 @@
 #include "StdAfx.h"
 #include "AxisHelper.h"
 
+#include "GizmoManager.h"
 #include "LevelEditor/LevelEditorSharedState.h"
 #include "Objects/DisplayContext.h"
 #include "Util/Math.h"
@@ -26,7 +27,7 @@ CAxisHelper::CAxisHelper()
 {
 	m_nModeFlags = MOVE_FLAG;
 	m_highlightMode = MOVE_MODE;
-	m_highlightAxis = CLevelEditorSharedState::Axis::None;
+	m_highlightAxis = ELevelEditorAxis::None;
 
 	m_bNeedX = true;
 	m_bNeedY = true;
@@ -50,20 +51,20 @@ void CAxisHelper::Prepare(const Matrix34& worldTM, IDisplayViewport* view, float
 	m_bNeedZ = true;
 
 	m_b2D = false;
-	CLevelEditorSharedState::Axis axis = view->GetPerpendicularAxis(&m_b2D);
+	ELevelEditorAxis axis = view->GetPerpendicularAxis(&m_b2D);
 
 	// Disable axis if needed (we could be smarter here and just disable based on dot product between gizmo axes and view direction)
 	if (m_b2D && coordSystem == CLevelEditorSharedState::CoordSystem::Local)
 	{
 		switch (axis)
 		{
-		case CLevelEditorSharedState::Axis::X:
+		case ELevelEditorAxis::X:
 			m_bNeedX = false;
 			break;
-		case CLevelEditorSharedState::Axis::Y:
+		case ELevelEditorAxis::Y:
 			m_bNeedY = false;
 			break;
-		case CLevelEditorSharedState::Axis::Z:
+		case ELevelEditorAxis::Z:
 			m_bNeedZ = false;
 			break;
 		}
@@ -117,8 +118,8 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 	if (m_bNeedZ && gGizmoPreferences.axisGizmoText)
 		dc.DrawTextLabel(ConvertToTextPos(z, worldTMWithoutScale, dc.view, dc.display2D), textSize, "z");
 
-	CLevelEditorSharedState::Axis axisConstraint = GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint();
-	if (m_highlightAxis != CLevelEditorSharedState::Axis::None)
+	ELevelEditorAxis axisConstraint = GetIEditor()->GetLevelEditorSharedState()->GetAxisConstraint();
+	if (m_highlightAxis != ELevelEditorAxis::None)
 		axisConstraint = m_highlightAxis;
 
 	int nBoldWidth = BOLD_LINE_3D;
@@ -141,11 +142,11 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 		colX = colY = colZ = disabledColor;
 	}
 	Vec3 colXArrow = colX, colYArrow = colY, colZArrow = colZ;
-	if (axisConstraint != CLevelEditorSharedState::Axis::None)
+	if (axisConstraint != ELevelEditorAxis::None)
 	{
 		float col[4] = { 1, 0, 0, 1 };
-		if (axisConstraint == CLevelEditorSharedState::Axis::X || axisConstraint == CLevelEditorSharedState::Axis::XY ||
-		    axisConstraint == CLevelEditorSharedState::Axis::XZ || axisConstraint == CLevelEditorSharedState::Axis::XYZ)
+		if (axisConstraint == ELevelEditorAxis::X || axisConstraint == ELevelEditorAxis::XY ||
+		    axisConstraint == ELevelEditorAxis::XZ || axisConstraint == ELevelEditorAxis::XYZ)
 		{
 			colX = colSelected;
 			dc.SetColor(colSelected);
@@ -153,8 +154,8 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 				dc.DrawTextLabel(ConvertToTextPos(x, worldTMWithoutScale, dc.view, dc.display2D), textSize, "x");
 			linew[0] = float(nBoldWidth);
 		}
-		if (axisConstraint == CLevelEditorSharedState::Axis::Y || axisConstraint == CLevelEditorSharedState::Axis::XY ||
-		    axisConstraint == CLevelEditorSharedState::Axis::YZ || axisConstraint == CLevelEditorSharedState::Axis::XYZ)
+		if (axisConstraint == ELevelEditorAxis::Y || axisConstraint == ELevelEditorAxis::XY ||
+		    axisConstraint == ELevelEditorAxis::YZ || axisConstraint == ELevelEditorAxis::XYZ)
 		{
 			colY = colSelected;
 			dc.SetColor(colSelected);
@@ -162,8 +163,8 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 				dc.DrawTextLabel(ConvertToTextPos(y, worldTMWithoutScale, dc.view, dc.display2D), textSize, "y");
 			linew[1] = float(nBoldWidth);
 		}
-		if (axisConstraint == CLevelEditorSharedState::Axis::Z || axisConstraint == CLevelEditorSharedState::Axis::XZ ||
-		    axisConstraint == CLevelEditorSharedState::Axis::YZ || axisConstraint == CLevelEditorSharedState::Axis::XYZ)
+		if (axisConstraint == ELevelEditorAxis::Z || axisConstraint == ELevelEditorAxis::XZ ||
+		    axisConstraint == ELevelEditorAxis::YZ || axisConstraint == ELevelEditorAxis::XYZ)
 		{
 			colZ = colSelected;
 			dc.SetColor(colSelected);
@@ -258,7 +259,7 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 	// Draw Scale Boxes.
 	if (m_nModeFlags & SCALE_FLAG)
 	{
-		if (axisConstraint == CLevelEditorSharedState::Axis::XYZ) dc.SetColor(colSelected); else dc.SetColor(RGB(128, 128, 0));
+		if (axisConstraint == ELevelEditorAxis::XYZ) dc.SetColor(colSelected); else dc.SetColor(RGB(128, 128, 0));
 		float size_scale = headScl[SCALE_MODE] * 0.1f;
 		Vec3 boxsz = Vec3(size_scale, size_scale, size_scale);
 		dc.DrawSolidBox(-boxsz, boxsz);
@@ -309,19 +310,19 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 
 		linew[0] = linew[1] = linew[2] = 0;
 
-		if (axisConstraint == CLevelEditorSharedState::Axis::XY)
+		if (axisConstraint == ELevelEditorAxis::XY)
 		{
 			colXY[0] = colSelected;
 			colXY[1] = colSelected;
 			linew[0] = float(nBoldWidth);
 		}
-		else if (axisConstraint == CLevelEditorSharedState::Axis::XZ)
+		else if (axisConstraint == ELevelEditorAxis::XZ)
 		{
 			colXZ[0] = colSelected;
 			colXZ[1] = colSelected;
 			linew[1] = float(nBoldWidth);
 		}
-		else if (axisConstraint == CLevelEditorSharedState::Axis::YZ)
+		else if (axisConstraint == ELevelEditorAxis::YZ)
 		{
 			colYZ[0] = colSelected;
 			colYZ[1] = colSelected;
@@ -381,21 +382,21 @@ void CAxisHelper::DrawAxis(const Matrix34& worldTM, SDisplayContext& dc, float f
 
 		colAlpha = 0.25f;
 
-		if (axisConstraint == CLevelEditorSharedState::Axis::XY && m_bNeedX && m_bNeedY)
+		if (axisConstraint == ELevelEditorAxis::XY && m_bNeedX && m_bNeedY)
 		{
 			dc.CullOff();
 			dc.SetColor(colSelected, colAlpha);
 			dc.DrawQuad(p1, p1 - x, p1 - x - y, p1 - y);
 			dc.CullOn();
 		}
-		else if (axisConstraint == CLevelEditorSharedState::Axis::XZ && m_bNeedX && m_bNeedZ)
+		else if (axisConstraint == ELevelEditorAxis::XZ && m_bNeedX && m_bNeedZ)
 		{
 			dc.CullOff();
 			dc.SetColor(colSelected, colAlpha);
 			dc.DrawQuad(p2, p2 - x, p2 - x - z, p2 - z);
 			dc.CullOn();
 		}
-		else if (axisConstraint == CLevelEditorSharedState::Axis::YZ && m_bNeedY && m_bNeedZ)
+		else if (axisConstraint == ELevelEditorAxis::YZ && m_bNeedY && m_bNeedZ)
 		{
 			dc.CullOff();
 			dc.SetColor(colSelected, colAlpha);
@@ -444,7 +445,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 	Sphere sphere(pos, m_size + 0.1f * m_fScreenScale);
 	if (!Intersect::Ray_SphereFirst(ray, sphere, intPoint))
 	{
-		m_highlightAxis = CLevelEditorSharedState::Axis::None;
+		m_highlightAxis = ELevelEditorAxis::None;
 		return false;
 	}
 
@@ -466,30 +467,30 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 	Vec3 planeZ = z * PLANE_SCALE;
 
 	int hitRadius = HIT_RADIUS;
-	CLevelEditorSharedState::Axis axis = CLevelEditorSharedState::Axis::None;
+	ELevelEditorAxis axis = ELevelEditorAxis::None;
 
 	if (hc.view->HitTestLine(pos, pos + x, hc.point2d, hitRadius))
-		axis = CLevelEditorSharedState::Axis::X;
+		axis = ELevelEditorAxis::X;
 	else if (hc.view->HitTestLine(pos, pos + y, hc.point2d, hitRadius))
-		axis = CLevelEditorSharedState::Axis::Y;
+		axis = ELevelEditorAxis::Y;
 	else if (hc.view->HitTestLine(pos, pos + z, hc.point2d, hitRadius))
-		axis = CLevelEditorSharedState::Axis::Z;
+		axis = ELevelEditorAxis::Z;
 	else if (m_nModeFlags == MOVE_FLAG)
 	{
 		// If only in move mode.
 		if (hc.view->HitTestLine(p1, p1 - planeX, hc.point2d, hitRadius))
-			axis = CLevelEditorSharedState::Axis::XY;
+			axis = ELevelEditorAxis::XY;
 		else if (hc.view->HitTestLine(p1, p1 - planeY, hc.point2d, hitRadius))
-			axis = CLevelEditorSharedState::Axis::XY;
+			axis = ELevelEditorAxis::XY;
 		else if (hc.view->HitTestLine(p2, p2 - planeX, hc.point2d, hitRadius))
-			axis = CLevelEditorSharedState::Axis::XZ;
+			axis = ELevelEditorAxis::XZ;
 		else if (hc.view->HitTestLine(p2, p2 - planeZ, hc.point2d, hitRadius))
-			axis = CLevelEditorSharedState::Axis::XZ;
+			axis = ELevelEditorAxis::XZ;
 		else if (hc.view->HitTestLine(p3, p3 - planeY, hc.point2d, hitRadius))
-			axis = CLevelEditorSharedState::Axis::YZ;
+			axis = ELevelEditorAxis::YZ;
 		else if (hc.view->HitTestLine(p3, p3 - planeZ, hc.point2d, hitRadius))
-			axis = CLevelEditorSharedState::Axis::YZ;
-		if (axis != CLevelEditorSharedState::Axis::None)
+			axis = ELevelEditorAxis::YZ;
+		if (axis != ELevelEditorAxis::None)
 			manipulatorMode = MOVE_MODE;
 	}
 
@@ -511,7 +512,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 		headOfs[SCALE_MODE] += 0.1f * m_fScreenScale;
 	}
 	//////////////////////////////////////////////////////////////////////////
-	if (axis == CLevelEditorSharedState::Axis::None && (m_nModeFlags & ROTATE_FLAG))
+	if (axis == ELevelEditorAxis::None && (m_nModeFlags & ROTATE_FLAG))
 	{
 		float ball_radius = headScl[ROTATE_MODE] * 0.1f;
 
@@ -525,7 +526,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 			if (Intersect::Ray_SphereFirst(rayObj, xsphere, intPoint))
 			{
-				axis = CLevelEditorSharedState::Axis::X;
+				axis = ELevelEditorAxis::X;
 				manipulatorMode = ROTATE_MODE;
 			}
 		}
@@ -535,7 +536,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 			if (Intersect::Ray_SphereFirst(rayObj, ysphere, intPoint))
 			{
-				axis = CLevelEditorSharedState::Axis::Y;
+				axis = ELevelEditorAxis::Y;
 				manipulatorMode = ROTATE_MODE;
 			}
 		}
@@ -545,7 +546,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 			if (Intersect::Ray_SphereFirst(rayObj, zsphere, intPoint))
 			{
-				axis = CLevelEditorSharedState::Axis::Z;
+				axis = ELevelEditorAxis::Z;
 				manipulatorMode = ROTATE_MODE;
 			}
 		}
@@ -557,17 +558,17 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 		if (Intersect::Ray_AABB(rayObj, centerBox, intPoint))
 		{
-			axis = CLevelEditorSharedState::Axis::XYZ;
+			axis = ELevelEditorAxis::XYZ;
 			manipulatorMode = SCALE_MODE;
 		}
-		if (axis == CLevelEditorSharedState::Axis::None)
+		if (axis == ELevelEditorAxis::None)
 		{
 			if (m_bNeedX)
 			{
 				AABB xBox(Vec3(m_size + cubeSize, 0.0f, 0.0f), cubeSize);
 				if (Intersect::Ray_AABB(rayObj, xBox, intPoint))
 				{
-					axis = CLevelEditorSharedState::Axis::X;
+					axis = ELevelEditorAxis::X;
 					manipulatorMode = SCALE_MODE;
 				}
 			}
@@ -576,7 +577,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 				AABB yBox(Vec3(0.0f, m_size + cubeSize, 0.0f), cubeSize);
 				if (Intersect::Ray_AABB(rayObj, yBox, intPoint))
 				{
-					axis = CLevelEditorSharedState::Axis::Y;
+					axis = ELevelEditorAxis::Y;
 					manipulatorMode = SCALE_MODE;
 				}
 			}
@@ -585,7 +586,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 				AABB zBox(Vec3(0.0f, 0.0f, m_size + cubeSize), cubeSize);
 				if (Intersect::Ray_AABB(rayObj, zBox, intPoint))
 				{
-					axis = CLevelEditorSharedState::Axis::Z;
+					axis = ELevelEditorAxis::Z;
 					manipulatorMode = SCALE_MODE;
 				}
 			}
@@ -604,14 +605,14 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 			arrowSize *= fac2d;
 		}
 
-		if (axis == CLevelEditorSharedState::Axis::None)
+		if (axis == ELevelEditorAxis::None)
 		{
 			if (m_bNeedX)
 			{
 				Cone xCone(Vec3(1.1f * m_size, 0.0f, 0.0f), Vec3(-1.0, 0.0f, 0.0f), arrowSize, arrowRadius);
 				if (Intersect::Ray_Cone(rayObj, xCone, intPoint))
 				{
-					axis = CLevelEditorSharedState::Axis::X;
+					axis = ELevelEditorAxis::X;
 					manipulatorMode = MOVE_MODE;
 				}
 			}
@@ -621,7 +622,7 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 				if (Intersect::Ray_Cone(rayObj, yCone, intPoint))
 				{
-					axis = CLevelEditorSharedState::Axis::Y;
+					axis = ELevelEditorAxis::Y;
 					manipulatorMode = MOVE_MODE;
 				}
 			}
@@ -631,14 +632,14 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 				if (Intersect::Ray_Cone(rayObj, zCone, intPoint))
 				{
-					axis = CLevelEditorSharedState::Axis::Z;
+					axis = ELevelEditorAxis::Z;
 					manipulatorMode = MOVE_MODE;
 				}
 			}
 		}
 	}
 
-	if (axis != CLevelEditorSharedState::Axis::None)
+	if (axis != ELevelEditorAxis::None)
 	{
 		if (manipulatorMode == HELPER_MODE_NONE)
 		{
@@ -663,11 +664,11 @@ bool CAxisHelper::HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* 
 
 	m_highlightAxis = axis;
 
-	return axis != CLevelEditorSharedState::Axis::None;
+	return axis != ELevelEditorAxis::None;
 }
 
-float CAxisHelper::GetDistance2D(IDisplayViewport* view, CPoint p, Vec3& wp)
+float CAxisHelper::GetDistance2D(IDisplayViewport* view, POINT p, Vec3& wp)
 {
-	CPoint vp = view->WorldToView(wp);
+	POINT vp = view->WorldToView(wp);
 	return sqrtf(float((p.x - vp.x) * (p.x - vp.x) + (p.y - vp.y) * (p.y - vp.y)));
 }

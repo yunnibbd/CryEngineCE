@@ -2,8 +2,10 @@
 #pragma once
 #include "EditorCommonAPI.h"
 
-#include "GizmoManager.h" // for AxisConstrains and CLevelEditorSharedState::CoordSystem
-#include "LevelEditor/LevelEditorSharedState.h"
+#include "LevelEditor/LevelEditorTypes.h"
+
+#include <CryCore/Platform/platform.h>
+#include <CryMath/Cry_Math.h>
 
 struct SDisplayContext;
 struct HitContext;
@@ -52,16 +54,16 @@ public:
 	bool HitTest(const Matrix34& worldTM, HitContext& hc, EHelperMode* manipulatorMode = nullptr, float fScaleRatio = 1.0f);
 
 	// 0 - X-Axis, 1 - Y-Axis, 2 - Z-Axis
-	void                          SetHighlightAxis(CLevelEditorSharedState::Axis axis) { m_highlightAxis = axis; }
-	CLevelEditorSharedState::Axis GetHighlightAxis() const                             { return m_highlightAxis; }
+	void             SetHighlightAxis(ELevelEditorAxis axis) { m_highlightAxis = axis; }
+	ELevelEditorAxis GetHighlightAxis() const                { return m_highlightAxis; }
 
 private:
 	void  Prepare(const Matrix34& worldTM, IDisplayViewport* view, float fScaleRatio);
-	float GetDistance2D(IDisplayViewport* view, CPoint p, Vec3& wp);
+	float GetDistance2D(IDisplayViewport* view, POINT p, Vec3& wp);
 
-	int                           m_nModeFlags;
-	CLevelEditorSharedState::Axis m_highlightAxis;
-	int                           m_highlightMode;
+	int              m_nModeFlags;
+	ELevelEditorAxis m_highlightAxis;
+	int              m_highlightMode;
 
 	float                         m_fScreenScale;
 	bool                          m_bNeedX;

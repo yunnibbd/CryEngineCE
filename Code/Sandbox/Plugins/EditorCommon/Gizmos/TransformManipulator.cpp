@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "TransformManipulator.h"
 
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "Gizmos/AxisHelper.h"
 #include "Gizmos/AxisHelperExtended.h"
 #include "Preferences/SnappingPreferences.h"
@@ -747,7 +749,7 @@ bool CTransformManipulator::NeedsSnappingGrid() const
 	return m_bDragging && GetIEditor()->GetLevelEditorSharedState()->GetEditMode() == CLevelEditorSharedState::EditMode::Move;
 }
 
-bool CTransformManipulator::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CTransformManipulator::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
 	if (m_highlightedGizmo)
 	{
@@ -767,7 +769,7 @@ bool CTransformManipulator::MouseCallback(IDisplayViewport* view, EMouseEvent ev
 	return false;
 }
 
-void CTransformManipulator::BeginMoveDrag(IDisplayViewport* view, CGizmo* gizmo, const Vec3& initialPosition, const CPoint& point, int nFlags)
+void CTransformManipulator::BeginMoveDrag(IDisplayViewport* view, CGizmo* gizmo, const Vec3& initialPosition, const POINT& point, int nFlags)
 {
 	GetIEditor()->GetIUndoManager()->Begin();
 	m_bDragging = true;
@@ -813,13 +815,13 @@ void CTransformManipulator::BeginMoveDrag(IDisplayViewport* view, CGizmo* gizmo,
 	SetFlag(EGIZMO_INTERACTING);
 }
 
-void CTransformManipulator::MoveDragging(IDisplayViewport* view, CGizmo* gizmo, const Vec3& totalMove, const Vec3& deltaMove, const CPoint& point, int nFlags)
+void CTransformManipulator::MoveDragging(IDisplayViewport* view, CGizmo* gizmo, const Vec3& totalMove, const Vec3& deltaMove, const POINT& point, int nFlags)
 {
 	SDragData data(nFlags, { point.x, point.y }, totalMove, deltaMove);
 	signalDragging(view, this, data);
 }
 
-void CTransformManipulator::BeginRotateDrag(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags)
+void CTransformManipulator::BeginRotateDrag(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags)
 {
 	GetIEditor()->GetIUndoManager()->Begin();
 	m_bDragging = true;
@@ -855,7 +857,7 @@ void CTransformManipulator::BeginRotateDrag(IDisplayViewport* view, CGizmo* gizm
 	SetFlag(EGIZMO_INTERACTING);
 }
 
-void CTransformManipulator::RotateDragging(IDisplayViewport* view, CGizmo* gizmo, const AngleAxis& totalRotation, const AngleAxis& deltaRotation, const CPoint& point, int nFlags)
+void CTransformManipulator::RotateDragging(IDisplayViewport* view, CGizmo* gizmo, const AngleAxis& totalRotation, const AngleAxis& deltaRotation, const POINT& point, int nFlags)
 {
 	SDragData data(nFlags, { point.x, point.y });
 
@@ -920,7 +922,7 @@ void CTransformManipulator::RotateDragging(IDisplayViewport* view, CGizmo* gizmo
 	signalDragging(view, this, data);
 }
 
-void CTransformManipulator::BeginScaleDrag(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags)
+void CTransformManipulator::BeginScaleDrag(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags)
 {
 	GetIEditor()->GetIUndoManager()->Begin();
 	m_bDragging = true;
@@ -963,7 +965,7 @@ void CTransformManipulator::BeginScaleDrag(IDisplayViewport* view, CGizmo* gizmo
 	SetFlag(EGIZMO_INTERACTING);
 }
 
-void CTransformManipulator::ScaleDragging(IDisplayViewport* view, CGizmo* gizmo, float scaleTotal, float scaleDelta, const CPoint& point, int nFlags)
+void CTransformManipulator::ScaleDragging(IDisplayViewport* view, CGizmo* gizmo, float scaleTotal, float scaleDelta, const POINT& point, int nFlags)
 {
 	SDragData dragData(nFlags, {point.x, point.y}, { 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f });
 
@@ -1020,7 +1022,7 @@ void CTransformManipulator::ScaleDragging(IDisplayViewport* view, CGizmo* gizmo,
 	signalDragging(view, this, dragData);
 }
 
-void CTransformManipulator::EndDrag(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags)
+void CTransformManipulator::EndDrag(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags)
 {
 	if (m_bDragging)
 	{

@@ -39,7 +39,7 @@ CConnectionsWidget::CConnectionsWidget(QWidget* const pParent)
 	, m_pConnectionModel(new CConnectionsModel(this))
 	, m_pAttributeFilterProxyModel(new QAttributeFilterProxyModel(QAttributeFilterProxyModel::BaseBehavior, this))
 	, m_pConnectionProperties(new QPropertyTreeLegacy(this))
-	, m_pTreeView(new CTreeView(this))
+	, m_pTreeView(new CAudioTreeView(this))
 {
 	m_pAttributeFilterProxyModel->setSourceModel(m_pConnectionModel);
 	m_pAttributeFilterProxyModel->setFilterKeyColumn(g_connectionsNameColumn);
@@ -62,7 +62,7 @@ CConnectionsWidget::CConnectionsWidget(QWidget* const pParent)
 	m_pTreeView->SetNameColumn(g_connectionsNameColumn);
 	m_pTreeView->TriggerRefreshHeaderColumns();
 
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CConnectionsWidget::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CConnectionsWidget::OnContextMenu);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::selectionChanged, [this]()
 		{
 			StopConnectionExecution();

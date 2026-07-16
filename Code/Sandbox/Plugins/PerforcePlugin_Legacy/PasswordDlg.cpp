@@ -6,12 +6,19 @@
 
 namespace PerforceConnection
 {
-#define MAX_STR 1023
-CString strPassword;
-CString strClient;
-CString strUser;
-CString strPort;
+constexpr int MaxConnectionStringLength = 1024;
+string strPassword;
+string strClient;
+string strUser;
+string strPort;
 bool isOnline;
+
+void ReadWindowText(HWND hWnd, string& value)
+{
+	char buffer[MaxConnectionStringLength] = {};
+	GetWindowTextA(hWnd, buffer, MaxConnectionStringLength);
+	value = buffer;
+}
 
 // PasswordDlg message handlers
 
@@ -26,19 +33,19 @@ INT_PTR CALLBACK PasswordDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM 
 	case WM_INITDIALOG:
 		if (pwwnd)
 		{
-			SetWindowText(pwwnd, strPassword);
+			SetWindowTextA(pwwnd, strPassword.c_str());
 		}
 		if (clientwnd)
 		{
-			SetWindowText(clientwnd, strClient);
+			SetWindowTextA(clientwnd, strClient.c_str());
 		}
 		if (userwnd)
 		{
-			SetWindowText(userwnd, strUser);
+			SetWindowTextA(userwnd, strUser.c_str());
 		}
 		if (portwnd)
 		{
-			SetWindowText(portwnd, strPort);
+			SetWindowTextA(portwnd, strPort.c_str());
 		}
 
 		if (isOnline)
@@ -53,21 +60,13 @@ INT_PTR CALLBACK PasswordDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM 
 		case IDOK:
 			{
 				if (pwwnd)
-				{
-					GetWindowText(pwwnd, strPassword.GetBuffer(MAX_STR), MAX_STR);
-				}
+					ReadWindowText(pwwnd, strPassword);
 				if (clientwnd)
-				{
-					GetWindowText(clientwnd, strClient.GetBuffer(MAX_STR), MAX_STR);
-				}
+					ReadWindowText(clientwnd, strClient);
 				if (userwnd)
-				{
-					GetWindowText(userwnd, strUser.GetBuffer(MAX_STR), MAX_STR);
-				}
+					ReadWindowText(userwnd, strUser);
 				if (portwnd)
-				{
-					GetWindowText(portwnd, strPort.GetBuffer(MAX_STR), MAX_STR);
-				}
+					ReadWindowText(portwnd, strPort);
 				isOnline = IsDlgButtonChecked(hWnd, IDC_WORKONLINE) != 0;
 				EndDialog(hWnd, IDOK);
 			}
@@ -86,10 +85,10 @@ INT_PTR CALLBACK PasswordDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM 
 
 bool OpenPasswordDlg(string& port, string& user, string& client, string& passwd, bool& bIsWorkOffline)
 {
-	strPort = port.GetString();
-	strUser = user.GetString();
-	strClient = client.GetString();
-	strPassword = passwd.GetString();
+	strPort = port;
+	strUser = user;
+	strClient = client;
+	strPassword = passwd;
 	isOnline = !bIsWorkOffline;
 
 	INT_PTR res = DialogBoxParam(nullptr, MAKEINTRESOURCE(IDD_PASSWD), GetActiveWindow(), PasswordDlgProc, 0);
@@ -98,10 +97,10 @@ bool OpenPasswordDlg(string& port, string& user, string& client, string& passwd,
 		bIsWorkOffline = !isOnline;
 		if (isOnline)
 		{
-			port = strPort.GetString();
-			user = strUser.GetString();
-			client = strClient.GetString();
-			passwd = strPassword.GetString();
+			port = strPort;
+			user = strUser;
+			client = strClient;
+			passwd = strPassword;
 		}
 		return true;
 	}

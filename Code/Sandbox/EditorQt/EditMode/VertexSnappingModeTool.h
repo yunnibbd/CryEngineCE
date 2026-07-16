@@ -3,6 +3,7 @@
 #pragma once
 
 #include <EditorFramework/Preferences.h>
+#include <LevelEditor/Tools/EditTool.h>
 #include <Objects/BaseObject.h>
 #include <CrySerialization/yasli/decorators/Range.h>
 #include <CryMath/Cry_Geo.h>

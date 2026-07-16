@@ -12,7 +12,6 @@ class CObjectRenderHelper;
  */
 class C2DViewport : public CViewport
 {
-	DECLARE_DYNCREATE(C2DViewport)
 public:
 	C2DViewport();
 	virtual ~C2DViewport();
@@ -34,7 +33,7 @@ public:
 	//! Map viewport position to world space ray from camera.
 	virtual void  ViewToWorldRay(POINT vp, Vec3& raySrc, Vec3& rayDir) const;
 	//! Project a point as close as possible to a world space axis based on screen space projection
-	virtual Vec3  ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const;
+	virtual Vec3  ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const;
 	//! Get view up direction - basically this is hack to compensate for fact of inconsistency between 2d-perspective view matrices
 	virtual Vec3  UpViewDirection() const;
 	//! Get view direction
@@ -42,14 +41,14 @@ public:
 	//! Get direction from camera to a world point - not necessarily normalized
 	virtual Vec3  CameraToWorld(Vec3 worldPoint) const;
 
-	virtual bool  HitTest(CPoint point, HitContext& hitInfo);
+	virtual bool  HitTest(POINT point, HitContext& hitInfo);
 	virtual bool  IsBoundsVisible(const AABB& box) const;
 
 	//Overrides from CViewport.
 	float GetScreenScaleFactor(const Vec3& worldPoint) const;
 
 	// Overrides from CViewport.
-	void OnDragSelectRectangle(CPoint p1, CPoint p2, bool bNormilizeRect = false);
+	void OnDragSelectRectangle(POINT p1, POINT p2, bool bNormilizeRect = false);
 	void CenterOnSelection();
 
 	/** Get 2D viewports origin.
@@ -118,7 +117,7 @@ protected:
 
 	void                OnResize() override;
 	void                OnPaint() override;
-	bool                MouseCallback(EMouseEvent event, CPoint& point, int flags) override;
+	bool                MouseCallback(EMouseEvent event, POINT& point, int flags) override;
 
 	void                SerializeDisplayOptions(Serialization::IArchive& ar);
 

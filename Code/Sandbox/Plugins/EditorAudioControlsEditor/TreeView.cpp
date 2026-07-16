@@ -11,7 +11,7 @@
 namespace ACE
 {
 //////////////////////////////////////////////////////////////////////////
-CTreeView::CTreeView(QWidget* pParent)
+CAudioTreeView::CAudioTreeView(QWidget* pParent)
 	: QAdvancedTreeView(QAdvancedTreeView::BehaviorFlags(UseItemModelAttribute), pParent)
 	, m_nameColumn(0)
 {
@@ -19,7 +19,7 @@ CTreeView::CTreeView(QWidget* pParent)
 }
 
 //////////////////////////////////////////////////////////////////////////
-CTreeView::CTreeView(QWidget* pParent, QAdvancedTreeView::BehaviorFlags flags)
+CAudioTreeView::CAudioTreeView(QWidget* pParent, QAdvancedTreeView::BehaviorFlags flags)
 	: QAdvancedTreeView(QAdvancedTreeView::BehaviorFlags(flags), pParent)
 	, m_nameColumn(0)
 {
@@ -27,13 +27,13 @@ CTreeView::CTreeView(QWidget* pParent, QAdvancedTreeView::BehaviorFlags flags)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::ExpandSelection()
+void CAudioTreeView::ExpandSelection()
 {
 	ExpandSelectionRecursively(selectedIndexes());
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::ExpandSelectionRecursively(QModelIndexList const& indexList)
+void CAudioTreeView::ExpandSelectionRecursively(QModelIndexList const& indexList)
 {
 	for (auto const& index : indexList)
 	{
@@ -54,13 +54,13 @@ void CTreeView::ExpandSelectionRecursively(QModelIndexList const& indexList)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::CollapseSelection()
+void CAudioTreeView::CollapseSelection()
 {
 	CollapseSelectionRecursively(selectedIndexes());
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::CollapseSelectionRecursively(QModelIndexList const& indexList)
+void CAudioTreeView::CollapseSelectionRecursively(QModelIndexList const& indexList)
 {
 	for (auto const& index : indexList)
 	{
@@ -81,7 +81,7 @@ void CTreeView::CollapseSelectionRecursively(QModelIndexList const& indexList)
 }
 
 //////////////////////////////////////////////////////////////////////////
-ControlId CTreeView::GetItemId(QModelIndex const& index) const
+ControlId CAudioTreeView::GetItemId(QModelIndex const& index) const
 {
 	auto itemId = static_cast<ControlId>(CryAudio::InvalidCRC32);
 
@@ -99,7 +99,7 @@ ControlId CTreeView::GetItemId(QModelIndex const& index) const
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::BackupExpanded()
+void CAudioTreeView::BackupExpanded()
 {
 	m_expandedBackup.clear();
 
@@ -112,7 +112,7 @@ void CTreeView::BackupExpanded()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::BackupExpandedRecursively(QModelIndex const& index)
+void CAudioTreeView::BackupExpandedRecursively(QModelIndex const& index)
 {
 	if (index.isValid())
 	{
@@ -134,7 +134,7 @@ void CTreeView::BackupExpandedRecursively(QModelIndex const& index)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::RestoreExpanded()
+void CAudioTreeView::RestoreExpanded()
 {
 	if (!m_expandedBackup.isEmpty())
 	{
@@ -150,7 +150,7 @@ void CTreeView::RestoreExpanded()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::RestoreExpandedRecursively(QModelIndex const& index)
+void CAudioTreeView::RestoreExpandedRecursively(QModelIndex const& index)
 {
 	if (index.isValid())
 	{
@@ -172,7 +172,7 @@ void CTreeView::RestoreExpandedRecursively(QModelIndex const& index)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::BackupSelection()
+void CAudioTreeView::BackupSelection()
 {
 	m_selectionBackup.clear();
 
@@ -185,7 +185,7 @@ void CTreeView::BackupSelection()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::RestoreSelection()
+void CAudioTreeView::RestoreSelection()
 {
 	if (!m_selectionBackup.isEmpty())
 	{
@@ -206,7 +206,7 @@ void CTreeView::RestoreSelection()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTreeView::RestoreSelectionRecursively(QModelIndex const& index)
+void CAudioTreeView::RestoreSelectionRecursively(QModelIndex const& index)
 {
 	if (index.isValid())
 	{

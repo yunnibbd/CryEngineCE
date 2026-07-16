@@ -32,7 +32,7 @@ CContextWidget::CContextWidget(QWidget* const pParent)
 	: CEditorWidget(pParent)
 	, m_pContextModel(new CContextModel(this))
 	, m_pAttributeFilterProxyModel(new QAttributeFilterProxyModel(QAttributeFilterProxyModel::BaseBehavior, this))
-	, m_pTreeView(new CTreeView(this))
+	, m_pTreeView(new CAudioTreeView(this))
 	, m_pSearchBox(new QSearchBox(this))
 {
 	m_pAttributeFilterProxyModel->setSourceModel(m_pContextModel);
@@ -57,8 +57,8 @@ CContextWidget::CContextWidget(QWidget* const pParent)
 	RegisterAction("general.delete", &CContextWidget::DeleteSelectedContexts);
 
 	QObject::connect(m_pContextModel, &CContextModel::rowsInserted, this, &CContextWidget::SelectNewContext);
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CContextWidget::OnContextMenu);
-	QObject::connect(m_pTreeView, &CTreeView::doubleClicked, this, &CContextWidget::OnItemDoubleClicked);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CContextWidget::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::doubleClicked, this, &CContextWidget::OnItemDoubleClicked);
 
 	m_pSearchBox->SetModel(m_pAttributeFilterProxyModel);
 	m_pSearchBox->EnableContinuousSearch(true);

@@ -9,6 +9,7 @@
 #include <CrySerialization/yasli/Archive.h>
 #include <CrySerialization/yasli/Enum.h>
 
+#include <QDialogButtonBox>
 #include <QVBoxLayout>
 
 namespace Private_FBXSettingsDlg

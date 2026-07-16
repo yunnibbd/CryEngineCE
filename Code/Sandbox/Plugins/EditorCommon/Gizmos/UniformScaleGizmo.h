@@ -5,6 +5,8 @@
 #include "EditorCommonAPI.h"
 #include "Gizmo.h"
 
+#include <CrySandbox/CrySignal.h>
+
 //////////////////////////////////////////////////////////////////////////
 // CUniformScaleGizmo Gizmo.
 //
@@ -28,20 +30,20 @@ public:
 
 	virtual void Display(SDisplayContext& dc) override;
 
-	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags) override;
+	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags) override;
 
 	virtual void GetWorldBounds(AABB& bbox) override;
 
 	virtual bool HitTest(HitContext& hc) override;
 
 	// emitted when user starts dragging the gizmo
-	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags)> signalBeginDrag;
+	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags)> signalBeginDrag;
 
 	// emitted while dragging.
-	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, float totalScale, float deltaScale, const CPoint& point, int nFlags)> signalDragging;
+	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, float totalScale, float deltaScale, const POINT& point, int nFlags)> signalDragging;
 
 	// emitted when finished dragging
-	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags)> signalEndDrag;
+	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags)> signalEndDrag;
 private:
 	// position and vectors defining the plane in world space
 	Vec3 m_position;
@@ -52,6 +54,6 @@ private:
 	//! custom scale of widget - final size is calculated from z-distance of widget to camera and global parameters
 	float  m_scale;
 
-	CPoint m_initPoint;
+	POINT m_initPoint = {};
 	float  m_interactionScale;
 };

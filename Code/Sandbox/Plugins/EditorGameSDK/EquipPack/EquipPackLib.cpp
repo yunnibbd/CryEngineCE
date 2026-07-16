@@ -3,14 +3,12 @@
 #include "StdAfx.h"
 #include "EquipPackLib.h"
 #include "EquipPack.h"
-#include "GameEngine.h"
-
-#include <Util/FileUtil.h>
-
-#include <Util/EditorUtils.h>
 
 #include <CrySandbox/IEditorGame.h>
+#include <CryString/CryPath.h>
+#include <CrySystem/File/ICryPak.h>
 #include <CrySystem/XML/IXml.h>
+#include <IEditorMfcFree.h>
 
 #include "UIEnumsDatabase.h"
 
@@ -53,21 +51,6 @@ bool CEquipPackLib::RemoveEquipPack(const string& name, bool /* bDeleteFromDisk 
 		return false;
 	delete iter->second;
 	m_equipmentPacks.erase(iter);
-
-#if 0
-	if (bDeleteFromDisk)
-	{
-		string path = PathUtil::GetGameFolder() + EQUIPMENTPACKS_PATH;
-		path += name;
-		path += ".xml";
-		bool bOK = CFileUtil::OverwriteFile(path);
-		if (bOK)
-		{
-			::DeleteFile(path);
-		}
-	}
-#endif
-
 	UpdateEnumDatabase();
 
 	return true;
@@ -84,13 +67,20 @@ CEquipPack* CEquipPackLib::FindEquipPack(const string& name)
 bool CEquipPackLib::RenameEquipPack(const string& name, const string& newName)
 {
 	TEquipPackMap::iterator iter = m_equipmentPacks.find(name);
-	if (iter == m_equipmentPacks.end())
+	if (iter == m_equipmentPacks.end() || newName.IsEmpty())
+		return false;
+	if (name == newName)
+		return true;
+	if (m_equipmentPacks.find(newName) != m_equipmentPacks.end())
 		return false;
 
 	CEquipPack* pPack = iter->second;
+	const auto inserted = m_equipmentPacks.insert(TEquipPackMap::value_type(newName, pPack));
+	if (!inserted.second)
+		return false;
+
 	pPack->SetName(newName);
 	m_equipmentPacks.erase(iter);
-	m_equipmentPacks.insert(TEquipPackMap::value_type(newName, pPack));
 
 	UpdateEnumDatabase();
 
@@ -99,23 +89,32 @@ bool CEquipPackLib::RenameEquipPack(const string& name, const string& newName)
 
 bool CEquipPackLib::LoadLibs(bool bExportToGame)
 {
-	IEquipmentSystemInterface* pESI = GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface();
+	IEquipmentSystemInterface* pESI = EditorMfcFree::GetEquipmentSystem();
 	if (bExportToGame && pESI)
 	{
 		pESI->DeleteAllEquipmentPacks();
 	}
 
 	string path = PathUtil::GetGameFolder() + EQUIPMENTPACKS_PATH;
-	// std::vector<string> files;
-	// CFileEnum::ScanDirectory(path, "*.xml", files);
+	std::vector<string> files;
+	ICryPak* pCryPak = GetIEditor()->GetSystem()->GetIPak();
+	_finddata_t findData;
+	const intptr_t findHandle = pCryPak->FindFirst(PathUtil::Make(path, "*.xml"), &findData);
+	if (findHandle != -1)
+	{
+		do
+		{
+			if (!(findData.attrib & _A_SUBDIR) && findData.name[0] != '.')
+				files.emplace_back(findData.name);
+		}
+		while (pCryPak->FindNext(findHandle, &findData) >= 0);
+		pCryPak->FindClose(findHandle);
+	}
 
-	std::vector<CFileUtil::FileDesc> files;
-	CFileUtil::ScanDirectory(path, "*.xml", files, false);
-
-	for (int iFile = 0; iFile < files.size(); ++iFile)
+	for (const string& file : files)
 	{
 		string filename = path;
-		filename += files[iFile].filename;
+		filename += file;
 		// CryLogAlways("Filename '%s'", filename);
 
 		XmlNodeRef node = XmlHelpers::LoadXmlFromFile(filename);
@@ -131,7 +130,7 @@ bool CEquipPackLib::LoadLibs(bool bExportToGame)
 			continue;
 		}
 
-		string packName;
+		XmlString packName;
 		if (!node->getAttr("name", packName))
 			packName = "Unnamed";
 
@@ -152,7 +151,7 @@ bool CEquipPackLib::LoadLibs(bool bExportToGame)
 
 bool CEquipPackLib::SaveLibs(bool bExportToGame)
 {
-	IEquipmentSystemInterface* pESI = GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface();
+	IEquipmentSystemInterface* pESI = EditorMfcFree::GetEquipmentSystem();
 	if (bExportToGame && pESI)
 	{
 		pESI->DeleteAllEquipmentPacks();
@@ -160,7 +159,7 @@ bool CEquipPackLib::SaveLibs(bool bExportToGame)
 
 	string libsPath = PathUtil::GetGameFolder() + EQUIPMENTPACKS_PATH;
 	if (!libsPath.IsEmpty())
-		CFileUtil::CreateDirectory(libsPath);
+		gEnv->pCryPak->MakeDir(libsPath);
 
 	for (TEquipPackMap::iterator iter = m_equipmentPacks.begin(); iter != m_equipmentPacks.end(); ++iter)
 	{
@@ -200,7 +199,7 @@ void CEquipPackLib::Serialize(XmlNodeRef& xmlNode, bool bLoading, bool bResetWhe
 				XmlNodeRef node = equipXMLNode->getChild(i);
 				if (node->isTag("EquipPack") == false)
 					continue;
-				string packName;
+				XmlString packName;
 				if (!node->getAttr("name", packName))
 				{
 					CryLog("Warning: Unnamed EquipPack found !");
@@ -215,7 +214,8 @@ void CEquipPackLib::Serialize(XmlNodeRef& xmlNode, bool bLoading, bool bResetWhe
 				}
 				pCurPack->Load(node);
 				pCurPack->SetModified(false);
-				GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface()->LoadEquipmentPack(node);
+				if (IEquipmentSystemInterface* pEquipmentSystem = EditorMfcFree::GetEquipmentSystem())
+					pEquipmentSystem->LoadEquipmentPack(node);
 			}
 		}
 	}
@@ -255,7 +255,7 @@ void CEquipPackLib::UpdateEnumDatabase()
 
 void CEquipPackLib::ExportToGame()
 {
-	IEquipmentSystemInterface* pESI = GetIEditor()->GetGameEngine()->GetIEquipmentSystemInterface();
+	IEquipmentSystemInterface* pESI = EditorMfcFree::GetEquipmentSystem();
 	if (pESI)
 	{
 		pESI->DeleteAllEquipmentPacks();

@@ -4,6 +4,7 @@
 
 #include <IEditor.h>
 #include <IPostRenderer.h>
+#include <CryCore/smartptr.h>
 #include <CryUQS/Client/ClientIncludes.h>
 #include "CentralEventManager.h"
 
@@ -91,5 +92,5 @@ private:
 	UQS::Client::CQueryHost m_queryHost;
 	ERunState m_runState;
 	ESingleStepState m_singleStepState;
-	CUQSHistoryPostRenderer* m_pHistoryPostRenderer;
+	_smart_ptr<CUQSHistoryPostRenderer> m_pHistoryPostRenderer;
 };

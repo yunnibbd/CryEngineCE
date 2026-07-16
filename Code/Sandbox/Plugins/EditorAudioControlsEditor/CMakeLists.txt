@@ -122,6 +122,6 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorAudioControlsEditor PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins/EditorAudioControlsEditor")
+CryEditorPlugin(EditorAudioControlsEditor PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins/EditorAudioControlsEditor" MFC_FREE)
 target_include_directories( ${THIS_PROJECT} PRIVATE "${CRYENGINE_DIR}/Code/CryEngine/CryAudioSystem/Common" "${CRYENGINE_DIR}/Code/CryEngine/CryAction")
 target_compile_definitions(${THIS_PROJECT} PRIVATE -DUSE_BACKWARDS_COMPATIBILITY)

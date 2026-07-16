@@ -5,6 +5,6 @@ def build(bld):
 		target      = 'EditorEnvironment',
 		vs_filter   = 'Sandbox/Plugins',
 		file_list   = 'editorenvironment.waf_files',
-		pch         = 'stdafx.cpp'
+		pch         = 'stdafx.cpp',
+		force_disable_mfc = True,
 	)
-

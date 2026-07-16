@@ -2,13 +2,14 @@
 
 #pragma once
 
-#include "StdAfx.h"
 #include "IBackgroundTaskManager.h"
 #include <IEditor.h>
 
+#include <functional>
 #include <future>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
 namespace ThreadingUtils
 {

@@ -12,7 +12,7 @@ class QDialogButtonBox;
 namespace ACE
 {
 class CListenerSelectorModel;
-class CTreeView;
+class CAudioTreeView;
 
 class CListenerSelectorDialog final : public CEditorDialog
 {
@@ -54,7 +54,7 @@ private:
 	CListenerSelectorModel* const     m_pModel;
 	QAttributeFilterProxyModel* const m_pAttributeFilterProxyModel;
 	QSearchBox* const                 m_pSearchBox;
-	CTreeView* const                  m_pTreeView;
+	CAudioTreeView* const             m_pTreeView;
 	QDialogButtonBox* const           m_pDialogButtons;
 
 	static string                     s_previousListenerName;

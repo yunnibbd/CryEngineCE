@@ -18,6 +18,7 @@
 #include <IObjectManager.h>
 #include <Controls/QuestionDialog.h>
 #include <FileDialogs/SystemFileDialog.h>
+#include <LevelEditor/LevelEditorSharedState.h>
 #include <Objects/BaseObject.h>
 #include <QT/Widgets/QWaitProgress.h>
 

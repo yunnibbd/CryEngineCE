@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "AxisScaleGizmo.h"
 
+#include "GizmoManager.h"
+#include "HitContext.h"
 #include "IDisplayViewport.h"
 #include "Gizmos/AxisHelper.h"
 #include "Preferences/SnappingPreferences.h"
@@ -120,7 +122,7 @@ void CAxisScaleGizmo::Display(SDisplayContext& dc)
 	dc.SetState(curflags);
 }
 
-bool CAxisScaleGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags)
+bool CAxisScaleGizmo::MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags)
 {
 	if (GetFlag(EGIZMO_INTERACTING))
 	{

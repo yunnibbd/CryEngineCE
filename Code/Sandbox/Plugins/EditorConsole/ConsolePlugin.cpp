@@ -2,10 +2,6 @@
 
 #include "StdAfx.h"
 
-#define CRY_USE_ATL
-#define CRY_USE_MFC
-#include <CryCore/Platform/CryAtlMfc.h>
-
 #include <IEditorClassFactory.h>
 #include "ConsolePlugin.h"
 #include "ConsoleWindow.h"

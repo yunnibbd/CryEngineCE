@@ -33,20 +33,20 @@ public:
 
 	virtual void Display(SDisplayContext& dc) override;
 
-	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags) override;
+	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags) override;
 
 	virtual void GetWorldBounds(AABB& bbox) override;
 
 	virtual bool HitTest(HitContext& hc) override;
 
 	// emitted when user starts dragging the gizmo
-	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const Vec3& initialPosition, const CPoint& point, int nFlags)> signalBeginDrag;
+	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const Vec3& initialPosition, const POINT& point, int nFlags)> signalBeginDrag;
 
 	// emitted while dragging.
-	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const Vec3& totalOffset, const Vec3& deltaOffset, const CPoint& point, int nFlags)> signalDragging;
+	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const Vec3& totalOffset, const Vec3& deltaOffset, const POINT& point, int nFlags)> signalDragging;
 
 	// emitted when finished dragging
-	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags)> signalEndDrag;
+	CCrySignal<void(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags)> signalEndDrag;
 
 private:
 	void DrawPlane(SDisplayContext& dc, Vec3 position);

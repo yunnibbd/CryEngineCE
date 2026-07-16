@@ -31,7 +31,6 @@ public:
 	virtual const char*    Category()        { return "Viewport"; }
 	virtual const char*    GetMenuPath()     { return "Viewport"; }
 	//////////////////////////////////////////////////////////////////////////
-	virtual CRuntimeClass* GetRuntimeClass() { return 0; }
 	virtual const char*    GetPaneTitle()    { return name.c_str(); }
 	virtual bool           SinglePane()      { return false; }
 	virtual IPane*         CreatePane() const override;

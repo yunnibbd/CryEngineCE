@@ -19,6 +19,4 @@ CryEditorPlugin(PrefabAssetType PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugin
 # PrefabManager stuff
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)

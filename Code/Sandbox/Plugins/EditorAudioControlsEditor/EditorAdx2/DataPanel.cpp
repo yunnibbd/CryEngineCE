@@ -34,7 +34,7 @@ CDataPanel::CDataPanel(CImpl const& impl, QWidget* const pParent)
 	, m_impl(impl)
 	, m_pFilterProxyModel(new CFilterProxyModel(this))
 	, m_pModel(new CItemModel(impl.GetRootItem(), this))
-	, m_pTreeView(new CTreeView(this))
+	, m_pTreeView(new CAudioTreeView(this))
 {
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
@@ -65,7 +65,7 @@ CDataPanel::CDataPanel(CImpl const& impl, QWidget* const pParent)
 	pMainLayout->setContentsMargins(0, 0, 0, 0);
 	pMainLayout->addWidget(m_pFilteringPanel);
 
-	QObject::connect(m_pTreeView, &CTreeView::customContextMenuRequested, this, &CDataPanel::OnContextMenu);
+	QObject::connect(m_pTreeView, &CAudioTreeView::customContextMenuRequested, this, &CDataPanel::OnContextMenu);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &CDataPanel::StopEvent);
 }
 

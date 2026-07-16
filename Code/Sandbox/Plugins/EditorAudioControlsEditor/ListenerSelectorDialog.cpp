@@ -24,7 +24,7 @@ CListenerSelectorDialog::CListenerSelectorDialog(QWidget* const pParent)
 	, m_selectionIsValid(false)
 	, m_pModel(new CListenerSelectorModel(this))
 	, m_pAttributeFilterProxyModel(new QAttributeFilterProxyModel(QAttributeFilterProxyModel::BaseBehavior, this))
-	, m_pTreeView(new CTreeView(this, QAdvancedTreeView::Behavior::None))
+	, m_pTreeView(new CAudioTreeView(this, QAdvancedTreeView::Behavior::None))
 	, m_pSearchBox(new QSearchBox(this))
 	, m_pDialogButtons(new QDialogButtonBox(this))
 {
@@ -58,7 +58,7 @@ CListenerSelectorDialog::CListenerSelectorDialog(QWidget* const pParent)
 	pWindowLayout->addWidget(m_pTreeView);
 	pWindowLayout->addWidget(m_pDialogButtons);
 
-	QObject::connect(m_pTreeView, &CTreeView::doubleClicked, this, &CListenerSelectorDialog::OnItemDoubleClicked);
+	QObject::connect(m_pTreeView, &CAudioTreeView::doubleClicked, this, &CListenerSelectorDialog::OnItemDoubleClicked);
 	QObject::connect(m_pTreeView->selectionModel(), &QItemSelectionModel::selectionChanged, this, &CListenerSelectorDialog::OnUpdateSelectedListener);
 	QObject::connect(m_pDialogButtons, &QDialogButtonBox::accepted, this, &CListenerSelectorDialog::accept);
 	QObject::connect(m_pDialogButtons, &QDialogButtonBox::rejected, this, &CListenerSelectorDialog::reject);

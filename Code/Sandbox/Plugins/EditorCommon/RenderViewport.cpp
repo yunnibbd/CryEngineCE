@@ -721,13 +721,13 @@ void CRenderViewport::OnEditorNotifyEvent(EEditorNotifyEvent event)
 
 void CRenderViewport::RenderSelectionRectangle(SDisplayContext& context)
 {
-	if (m_selectedRect.IsRectEmpty())
+	if (::IsRectEmpty(&m_selectedRect))
 	{
 		return;
 	}
 
-	CPoint topLeft(m_selectedRect.left, m_selectedRect.top);
-	CPoint bottomRight(m_selectedRect.right, m_selectedRect.bottom);
+	QPoint topLeft(m_selectedRect.left, m_selectedRect.top);
+	QPoint bottomRight(m_selectedRect.right, m_selectedRect.bottom);
 
 	context.SetColor(1, 1, 1, 0.4f);
 	context.DrawWireQuad2d(topLeft, bottomRight, 1, true, false);
@@ -985,10 +985,11 @@ void CRenderViewport::RenderSnapMarker(SDisplayContext& context)
 	point = WorldToView(p);
 
 	int s = 8;
-	context.DrawLine2d(point + CPoint(-s, -s), point + CPoint(s, -s), 0);
-	context.DrawLine2d(point + CPoint(-s, s), point + CPoint(s, s), 0);
-	context.DrawLine2d(point + CPoint(-s, -s), point + CPoint(-s, s), 0);
-	context.DrawLine2d(point + CPoint(s, -s), point + CPoint(s, s), 0);
+	const QPoint screenPoint(point.x, point.y);
+	context.DrawLine2d(screenPoint + QPoint(-s, -s), screenPoint + QPoint(s, -s), 0);
+	context.DrawLine2d(screenPoint + QPoint(-s, s), screenPoint + QPoint(s, s), 0);
+	context.DrawLine2d(screenPoint + QPoint(-s, -s), screenPoint + QPoint(-s, s), 0);
+	context.DrawLine2d(screenPoint + QPoint(s, -s), screenPoint + QPoint(s, s), 0);
 }
 
 void CRenderViewport::SetCamera(const CCamera& camera)
@@ -1468,7 +1469,7 @@ POINT CRenderViewport::WorldToView(const Vec3& wp) const
 	return p;
 }
 
-Vec3 CRenderViewport::ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const
+Vec3 CRenderViewport::ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const
 {
 	Vec3 raySrc, rayDir;
 	Vec3 cameraPos = m_Camera.GetPosition();
@@ -1615,7 +1616,7 @@ float CRenderViewport::GetScreenScaleFactor(const Vec3& worldPoint) const
 	return dist;
 }
 
-bool CRenderViewport::HitTest(CPoint point, HitContext& hitInfo)
+bool CRenderViewport::HitTest(POINT point, HitContext& hitInfo)
 {
 	hitInfo.camera = &m_Camera;
 
@@ -1843,7 +1844,7 @@ void CRenderViewport::OnPaint()
 	m_isOnPaint = false;
 }
 
-bool CRenderViewport::MouseCallback(EMouseEvent event, CPoint& point, int flags)
+bool CRenderViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseLUp)
 	{

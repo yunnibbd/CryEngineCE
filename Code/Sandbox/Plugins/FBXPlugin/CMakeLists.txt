@@ -21,9 +21,8 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(FBXPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(FBXPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" MFC_FREE)
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
 target_link_libraries(${THIS_PROJECT} PRIVATE Wininet FbxSdk)
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-

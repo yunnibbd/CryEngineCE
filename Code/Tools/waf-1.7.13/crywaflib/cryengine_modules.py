@@ -75,7 +75,7 @@ def SanitizeInput(ctx, kw):
 		if not isinstance(kw[entry],list):
 			kw[entry] = [ kw[entry] ]
 
-	for entry in 'output_file_name files additional_settings use_module export_definitions meta_includes file_list winres_includes winres_defines defines features java_source lib libpath linkflags use cflags cxxflags includes framework module_extensions additional_manifests'.split():
+	for entry in 'output_file_name files additional_settings use_module export_definitions meta_includes file_list winres_includes winres_defines defines remove_defines features java_source lib libpath linkflags use cflags cxxflags includes framework module_extensions additional_manifests'.split():
 	
 		# Base entry
 		_SanitizeInput(kw, entry)
@@ -820,7 +820,15 @@ def tg_apply_additional_settings(self):
 		
 		if not file_specific_settings:
 			continue
-			
+
+		# Compile tasks inherit their environment through a shallow ConfigSet derive.
+		# Detach before mutating list values so per-file settings cannot leak to siblings.
+		t.env.detach()
+
+		for define in file_specific_settings.get('remove_defines', []):
+			if define in t.env['DEFINES']:
+				t.env['DEFINES'].remove(define)
+
 		t.env['CFLAGS'] 	+= file_specific_settings.get('cflags', [])
 		t.env['CXXFLAGS'] += file_specific_settings.get('cxxflags', [])
 		t.env['DEFINES'] 	+= file_specific_settings.get('defines', [])
@@ -2144,4 +2152,3 @@ def convert_files_in_folder_to_cry_common(ctx, module_nodes):
 				Logs.warn(conversion_conflict) 
 			
 			conversion_unresolved_warning_summary = []
-

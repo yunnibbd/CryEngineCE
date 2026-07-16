@@ -28,5 +28,5 @@ struct EDITOR_COMMON_API IGizmoManager
 
 	virtual void                   Display(SDisplayContext& dc) = 0;
 
-	virtual bool                   HandleMouseInput(IDisplayViewport*, EMouseEvent event, CPoint& point, int flags) = 0;
+	virtual bool                   HandleMouseInput(IDisplayViewport*, EMouseEvent event, const POINT& point, int flags) = 0;
 };

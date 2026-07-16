@@ -12,6 +12,7 @@ def build(bld):
 		vs_filter = 'CryPlugins/CryUQS',
 		file_list = 'editorplugin_historyinspector.waf_files',
 		pch = 'StdAfx.cpp',
+		force_disable_mfc = True,
 		includes = [ Path('Code/GameUQS')],
 		use_module    = [ 'CryUQS_Interfaces', 'CryUQS_Shared' ]
 	)

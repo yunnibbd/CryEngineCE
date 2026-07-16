@@ -13,6 +13,7 @@ def build(bld):
 		file_list = 'editorplugin.waf_files',
 		pch = 'StdAfx.cpp',
 		features = 'qt',
+		force_disable_mfc = True,
 		includes = [ Path('Code/GameUQS')],
 		use_module    = [ 'CryUQS_Interfaces', 'CryUQS_Shared', 'CryUQS_DataSource_XML' ]
 	)

@@ -43,7 +43,7 @@ public:
 
 	Vec3 ViewToWorld(POINT vp, bool* collideWithTerrain = 0, bool onlyTerrain = false, bool bSkipVegetation = false, bool bTestRenderMesh = false) const override;
 	Vec3 ViewToWorldNormal(POINT vp, bool onlyTerrain, bool bTestRenderMesh = false) override;
-	bool MouseCallback(EMouseEvent event, CPoint& point, int flags) override;
+	bool MouseCallback(EMouseEvent event, POINT& point, int flags) override;
 private:
 
 	void OnCameraSpeedChanged() override;

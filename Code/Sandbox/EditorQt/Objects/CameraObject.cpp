@@ -361,7 +361,7 @@ bool CCameraObject::HitTestRect(HitContext& hc)
 {
 	// transform all 8 vertices into world space
 	CPoint p = hc.view->WorldToView(GetWorldPos());
-	if (hc.rect.PtInRect(p))
+	if (::PtInRect(&hc.rect, p))
 	{
 		hc.object = this;
 		return true;

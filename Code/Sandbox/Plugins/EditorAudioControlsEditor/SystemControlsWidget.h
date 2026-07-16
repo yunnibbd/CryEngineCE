@@ -18,7 +18,7 @@ class CControl;
 class CSystemSourceModel;
 class CSystemLibraryModel;
 class CSystemFilterProxyModel;
-class CTreeView;
+class CAudioTreeView;
 
 class CSystemControlsWidget final : public CEditorWidget
 {
@@ -76,7 +76,7 @@ private:
 	CAsset*             GetSelectedAsset() const;
 
 	QFilteringPanel*                  m_pFilteringPanel;
-	CTreeView* const                  m_pTreeView;
+	CAudioTreeView* const             m_pTreeView;
 	CSystemFilterProxyModel* const    m_pSystemFilterProxyModel;
 	CMountingProxyModel*              m_pMountingProxyModel;
 	CSystemSourceModel* const         m_pSourceModel;

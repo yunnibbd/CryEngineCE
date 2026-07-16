@@ -11,7 +11,7 @@ class QPushButton;
 namespace ACE
 {
 class CFolderSelectorFilterModel;
-class CTreeView;
+class CAudioTreeView;
 
 class CFolderSelectorDialog final : public CEditorDialog
 {
@@ -45,7 +45,7 @@ private:
 	CFolderSelectorFilterModel* const m_pFilterProxyModel;
 	QPushButton* const                m_pAddFolderButton;
 	QSearchBox* const                 m_pSearchBox;
-	CTreeView* const                  m_pTreeView;
+	CAudioTreeView* const             m_pTreeView;
 	QString const                     m_assetFolderPath;
 	QString                           m_targetPath;
 	QString                           m_targetFolder;

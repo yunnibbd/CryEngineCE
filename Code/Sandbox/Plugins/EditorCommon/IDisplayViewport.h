@@ -2,13 +2,16 @@
 
 #pragma once
 
+#include "LevelEditor/LevelEditorTypes.h"
+
+#include <CryCore/Platform/platform.h>
+#include <CryMath/Cry_Math.h>
+
 struct AABB;
 struct SViewportHelperSettings;
 
 class CBaseObjectsCache;
-class CPoint;
-
-#include "LevelEditor/LevelEditorSharedState.h"
+class QCursor;
 
 // Viewport functionality required for DisplayContext
 struct IDisplayViewport
@@ -17,17 +20,17 @@ struct IDisplayViewport
 
 	virtual void                          Update() = 0;
 	virtual float                         GetScreenScaleFactor(const Vec3& position) const = 0;
-	virtual bool                          HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const CPoint& hitpoint, int pixelRadius, float* pToCameraDistance = 0) const = 0;
+	virtual bool                          HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const POINT& hitpoint, int pixelRadius, float* pToCameraDistance = 0) const = 0;
 	virtual CBaseObjectsCache*            GetVisibleObjectsCache() = 0;
 
-	virtual CLevelEditorSharedState::Axis GetPerpendicularAxis(bool* is2D) const = 0;
+	virtual ELevelEditorAxis              GetPerpendicularAxis(bool* is2D) const = 0;
 
 	virtual const Matrix34&               GetViewTM() const = 0;
 	virtual POINT                         WorldToView(const Vec3& worldPoint) const = 0;
 	virtual Vec3                          WorldToView3D(const Vec3& worldPoint, int flags = 0) const = 0;
 	virtual Vec3                          ViewToWorld(POINT vp, bool* collideWithTerrain = 0, bool onlyTerrain = false, bool bSkipVegetation = false, bool bTestRenderMesh = false) const = 0;
 	virtual void                          ViewToWorldRay(POINT vp, Vec3& raySrc, Vec3& rayDir) const = 0;
-	virtual Vec3                          ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const = 0;
+	virtual Vec3                          ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const = 0;
 	virtual Vec3                          ViewDirection() const = 0;
 	virtual Vec3                          UpViewDirection() const = 0;
 	virtual Vec3                          CameraToWorld(Vec3 worldPoint) const = 0;
@@ -39,7 +42,7 @@ struct IDisplayViewport
 
 	virtual void                          ScreenToClient(POINT* pt) const = 0;
 	virtual void                          GetDimensions(int* width, int* height) const = 0;
-	virtual Vec3                          MapViewToCP(CPoint point, CLevelEditorSharedState::Axis axis, bool aSnapToTerrain = false, float aTerrainOffset = 0.f) = 0;
+	virtual Vec3                          MapViewToCP(POINT point, ELevelEditorAxis axis, bool aSnapToTerrain = false, float aTerrainOffset = 0.f) = 0;
 	virtual void                          SetConstructionMatrix(const Matrix34& xform) = 0;
 
 	virtual Vec3                          SnapToGrid(Vec3 vec) = 0;

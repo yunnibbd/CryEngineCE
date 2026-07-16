@@ -111,7 +111,7 @@ bool SelectTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 
 	if (m_SelectionType == eST_RectangleSelection || m_SelectionType == eST_EraseSelectionInRectangle)
 	{
-		view->SetSelectionRectangle(CPoint(0, 0), CPoint(0, 0));
+		view->SetSelectionRectangle(POINT{}, POINT{});
 		DesignerSession* pSession = DesignerSession::GetInstance();
 		GetDesigner()->UpdateTMManipulatorBasedOnElements(pSession->GetSelectedElements());
 		pSession->signalDesignerEvent(eDesignerNotify_Select, nullptr);
@@ -161,14 +161,14 @@ void SelectTool::SelectElementsInRectangle(CViewport* view, CPoint point, bool b
 	ElementSet* pSelected = pSession->GetSelectedElements();
 
 	CRect rc(m_MouseDownPos, point);
-	view->SetSelectionRectangle(rc.TopLeft(), rc.BottomRight());
+	view->SetSelectionRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom });
 	if (std::abs(rc.Width()) < 2 || std::abs(rc.Height()) < 2)
 		return;
 
 	pSession->GetExcludedEdgeManager()->Clear();
 	*pSelected = m_InitialSelectionElementsInRectangleSel;
 
-	CRect selectionRect = view->GetSelectionRectangle();
+	CRect selectionRect(view->GetSelectionRectangle());
 	PolygonPtr pRectPolygon = MakePolygonFromRectangle(selectionRect);
 
 	if (selectionRect.top != selectionRect.bottom && selectionRect.left != selectionRect.right)
@@ -226,14 +226,14 @@ void SelectTool::EraseElementsInRectangle(CViewport* view, CPoint point, bool bO
 	ElementSet* pSelected = pSession->GetSelectedElements();
 
 	CRect rc(m_MouseDownPos, point);
-	view->SetSelectionRectangle(rc.TopLeft(), rc.BottomRight());
+	view->SetSelectionRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom });
 	if (std::abs(rc.Width()) < 2 || std::abs(rc.Height()) < 2)
 		return;
 
 	pSession->GetExcludedEdgeManager()->Clear();
 	*pSelected = m_InitialSelectionElementsInRectangleSel;
 
-	CRect selectionRect = view->GetSelectionRectangle();
+	CRect selectionRect(view->GetSelectionRectangle());
 
 	if (selectionRect.top != selectionRect.bottom && selectionRect.left != selectionRect.right)
 	{

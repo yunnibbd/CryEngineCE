@@ -10,7 +10,7 @@
 #include "LensFlareUtil.h"
 #include "LogFile.h"
 
-#include "Controls/PropertyItem.h"
+#include <IPropertyType.h>
 #include "Objects/EntityScript.h"
 
 //////////////////////////////////////////////////////////////////////////

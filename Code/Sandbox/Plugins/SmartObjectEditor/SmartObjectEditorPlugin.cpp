@@ -6,7 +6,7 @@
 
 #include <CrySandbox/CryFunction.h>
 
-#include "Controls/PropertyItem.h"
+#include <IPropertyType.h>
 
 #include "SmartObjectClassDialog.h"
 #include "SmartObjectActionDialog.h"

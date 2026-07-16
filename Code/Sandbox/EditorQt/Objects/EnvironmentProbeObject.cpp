@@ -9,6 +9,7 @@
 #include "IBackgroundScheduleManager.h"
 
 #include <Gizmos/AxisHelper.h>
+#include <Gizmos/GizmoManager.h>
 #include <IObjectManager.h>
 #include <Objects/DisplayContext.h>
 #include <Objects/InspectorWidgetCreator.h>

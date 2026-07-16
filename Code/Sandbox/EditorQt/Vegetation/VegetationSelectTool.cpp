@@ -710,7 +710,7 @@ bool CVegetationSelectTool::OnLButtonUp(CViewport* pView, UINT flags, CPoint poi
 	}
 	if (m_opMode == OPMODE_SELECT)
 	{
-		auto rect = pView->GetSelectionRectangle();
+		CRect rect(pView->GetSelectionRectangle());
 		if (!rect.IsRectEmpty())
 		{
 			SelectThingsInRect(pView, rect, true);
@@ -733,7 +733,7 @@ bool CVegetationSelectTool::OnMouseMove(CViewport* pView, UINT flags, CPoint poi
 		{
 			// Define selection.
 			pView->SetSelectionRectangle(m_mouseDownPos, point);
-			CRect rect = pView->GetSelectionRectangle();
+			CRect rect(pView->GetSelectionRectangle());
 
 			if (!rect.IsRectEmpty())
 			{

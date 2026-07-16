@@ -38,21 +38,21 @@ public:
 	// ITransformManipulator implementation.
 	//////////////////////////////////////////////////////////////////////////
 	virtual Matrix34 GetTransform() const;
-	virtual bool     MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags);
+	virtual bool     MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags);
 	virtual void     SetCustomTransform(bool on, const Matrix34& m);
 
 	bool             NeedsSnappingGrid() const override;
 
-	void             BeginMoveDrag(IDisplayViewport* view, CGizmo* gizmo, const Vec3& initialPosition, const CPoint& point, int nFlags);
-	void             MoveDragging(IDisplayViewport* view, CGizmo* gizmo, const Vec3& totalMove, const Vec3& deltaMove, const CPoint& point, int nFlags);
+	void             BeginMoveDrag(IDisplayViewport* view, CGizmo* gizmo, const Vec3& initialPosition, const POINT& point, int nFlags);
+	void             MoveDragging(IDisplayViewport* view, CGizmo* gizmo, const Vec3& totalMove, const Vec3& deltaMove, const POINT& point, int nFlags);
 
-	void             BeginRotateDrag(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags);
-	void             RotateDragging(IDisplayViewport* view, CGizmo* gizmo, const AngleAxis& totalRotation, const AngleAxis& deltaRotation, const CPoint& point, int nFlags);
+	void             BeginRotateDrag(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags);
+	void             RotateDragging(IDisplayViewport* view, CGizmo* gizmo, const AngleAxis& totalRotation, const AngleAxis& deltaRotation, const POINT& point, int nFlags);
 
-	void             BeginScaleDrag(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags);
-	void             ScaleDragging(IDisplayViewport* view, CGizmo* gizmo, float scaleTotal, float scaleDelta, const CPoint& point, int nFlags);
+	void             BeginScaleDrag(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags);
+	void             ScaleDragging(IDisplayViewport* view, CGizmo* gizmo, float scaleTotal, float scaleDelta, const POINT& point, int nFlags);
 
-	void             EndDrag(IDisplayViewport* view, CGizmo* gizmo, const CPoint& point, int nFlags);
+	void             EndDrag(IDisplayViewport* view, CGizmo* gizmo, const POINT& point, int nFlags);
 
 	//////////////////////////////////////////////////////////////////////////
 
@@ -93,7 +93,7 @@ private:
 	CAxisHelperExtended m_pAxisHelperExtended;
 
 	bool                m_bDragging;
-	CPoint              m_cMouseDownPos;
+	POINT               m_cMouseDownPos = {};
 	Vec3                m_initPos;
 
 	Matrix34            m_matrix;

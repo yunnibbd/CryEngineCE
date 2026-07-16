@@ -18,10 +18,10 @@ float CDisplayViewportAdapter::GetScreenScaleFactor(const Vec3& position) const
 	return dist;
 }
 
-bool CDisplayViewportAdapter::HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const CPoint& hitpoint, int pixelRadius, float* pToCameraDistance) const
+bool CDisplayViewportAdapter::HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const POINT& hitpoint, int pixelRadius, float* pToCameraDistance) const
 {
-	CPoint p1 = WorldToView(lineP1);
-	CPoint p2 = WorldToView(lineP2);
+	POINT p1 = WorldToView(lineP1);
+	POINT p2 = WorldToView(lineP2);
 
 	float dist = PointToLineDistance2D(Vec3(float(p1.x), float(p1.y), 0), Vec3(float(p2.x), float(p2.y), 0), Vec3(float(hitpoint.x), float(hitpoint.y), 0));
 	if (dist <= pixelRadius)
@@ -44,18 +44,18 @@ bool CDisplayViewportAdapter::HitTestLine(const Vec3& lineP1, const Vec3& lineP2
 	return false;
 }
 
-CLevelEditorSharedState::Axis CDisplayViewportAdapter::GetPerpendicularAxis(bool* pIs2D) const
+ELevelEditorAxis CDisplayViewportAdapter::GetPerpendicularAxis(bool* pIs2D) const
 {
 	if (pIs2D)
 		*pIs2D = false;
 
 	if (m_bXYViewport)
 	{
-		return CLevelEditorSharedState::Axis::Z;
+		return ELevelEditorAxis::Z;
 	}
 	else
 	{
-		return CLevelEditorSharedState::Axis::None;
+		return ELevelEditorAxis::None;
 	}
 }
 
@@ -92,7 +92,7 @@ void CDisplayViewportAdapter::ViewToWorldRay(POINT vp, Vec3& raySrc, Vec3& rayDi
 	rayDir = ray.direction;
 }
 
-Vec3 CDisplayViewportAdapter::ViewToAxisConstraint(POINT& point, Vec3 axis, Vec3 origin) const
+Vec3 CDisplayViewportAdapter::ViewToAxisConstraint(const POINT& point, Vec3 axis, Vec3 origin) const
 {
 	Vec3 raySrc, rayDir;
 	Vec3 cameraPos = m_viewport->Camera()->GetPosition();

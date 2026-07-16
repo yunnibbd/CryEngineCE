@@ -12,11 +12,6 @@
 
 #include "Module/CryLinkService.h"
 
-// Force MFC to use this DllMain
-#ifdef _USRDLL
-extern "C" { int __afxForceUSRDLL; }
-#endif
-
 IEditor* g_pEditor;
 IEditor* GetIEditor() { return g_pEditor; }
 

@@ -11,7 +11,7 @@ class QLineEdit;
 
 namespace ACE
 {
-class CTreeView;
+class CAudioTreeView;
 class CFileImporterModel;
 
 class CFileImporterDialog final : public CEditorDialog
@@ -51,7 +51,7 @@ private:
 	void OnSetIgnoreAll();
 	void OnApplyImport();
 
-	CTreeView* const                  m_pTreeView;
+	CAudioTreeView* const             m_pTreeView;
 	CFileImporterModel* const         m_pFileImporterModel;
 	QAttributeFilterProxyModel* const m_pAttributeFilterProxyModel;
 	QLineEdit* const                  m_pTargetDirLineEdit;

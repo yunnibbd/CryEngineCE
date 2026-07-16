@@ -3,7 +3,7 @@
 #include "stdafx.h"
 #include "MissionProps.h"
 
-#include "Controls/PropertyItem.h"
+#include <IPropertyType.h>
 #include "CryEditDoc.h"
 #include "LogFile.h"
 #include "mission.h"

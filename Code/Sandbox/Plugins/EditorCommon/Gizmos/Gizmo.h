@@ -2,7 +2,10 @@
 
 #pragma once
 #include "EditorCommonAPI.h"
-#include "Objects/BaseObject.h"
+
+#include "IEditor.h"
+
+#include <CryCore/smartptr.h>
 
 struct HitContext;
 struct IDisplayViewport;
@@ -47,7 +50,7 @@ public:
 
 	/** Control interaction of gizmo with the mouse once it is active
 	 */
-	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int nFlags) = 0;
+	virtual bool MouseCallback(IDisplayViewport* view, EMouseEvent event, const POINT& point, int nFlags) = 0;
 
 	//! Is this gizmo need to be deleted?.
 	bool IsDelete() const { return GetFlag(EGIZMO_DELETE); }

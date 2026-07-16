@@ -17,7 +17,7 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorUQS_HistoryInspector PCH "StdAfx.cpp" SOLUTION_FOLDER "CryPlugins/CryUQS")
+CryEditorPlugin(EditorUQS_HistoryInspector PCH "StdAfx.cpp" SOLUTION_FOLDER "CryPlugins/CryUQS" MFC_FREE)
 target_link_libraries (${THIS_PROJECT} PRIVATE
 	Sandbox
 	EditorCommon
