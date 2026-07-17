@@ -32,3 +32,22 @@ Run the self-tests with:
 ```sh
 python -m unittest discover -s Tools/CI/tests -p 'test_check_mfc_free.py'
 ```
+
+## Whole-Sandbox MFC UI baseline
+
+`check_mfc_ui_baseline.py` complements the target-scoped check. It fingerprints
+legacy MFC UI class inheritance, `BEGIN_MESSAGE_MAP` declarations, and Win32
+`DIALOG` resources across `Code/Sandbox`. A fingerprint absent from the checked-in
+baseline is a regression; deleting a legacy fingerprint is allowed.
+
+```sh
+python Tools/CI/check_mfc_ui_baseline.py \
+  --baseline Tools/CI/mfc_ui_baseline.txt Code/Sandbox
+```
+
+After intentionally removing legacy UI, regenerate the output and review the
+baseline shrinkage before replacing the file:
+
+```sh
+python Tools/CI/check_mfc_ui_baseline.py --emit-baseline Code/Sandbox
+```

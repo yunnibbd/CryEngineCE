@@ -556,10 +556,21 @@ string CCryEditDoc::GetCurrentMissionName(TDocMultiArchive& arrXmlAr)
 	// If multiple missions, select specific mission to load.
 	if (GetMissionCount() > 1)
 	{
-		CMissionSelectDialog dlg;
-		if (dlg.DoModal() == IDOK)
+		std::vector<CMissionSelectDialog::SMissionData> missions;
+		missions.reserve(GetMissionCount());
+		for (int i = 0; i < GetMissionCount(); ++i)
 		{
-			currentMissionName = dlg.GetSelected();
+			CMission* pMission = GetMission(i);
+			missions.push_back({ pMission->GetName().GetString(), pMission->GetDescription().GetString() });
+		}
+
+		CMissionSelectDialog dlg(missions);
+		if (dlg.exec() == QDialog::Accepted)
+		{
+			const auto& editedMissions = dlg.GetMissions();
+			for (int i = 0; i < GetMissionCount(); ++i)
+				GetMission(i)->SetDescription(CString(editedMissions[i].description.c_str()));
+			currentMissionName = dlg.GetSelected().c_str();
 		}
 	}
 	return currentMissionName;

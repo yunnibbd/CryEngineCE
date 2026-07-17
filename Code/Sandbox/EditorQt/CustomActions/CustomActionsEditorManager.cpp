@@ -2,6 +2,7 @@
 
 #include "StdAfx.h"
 #include "CustomActionsEditorManager.h"
+#include "CustomActionDialogBridge.h"
 #include "IEditorImpl.h"
 
 #include <CryEntitySystem/IEntitySystem.h>
@@ -233,4 +234,52 @@ void CCustomActionsEditorManager::GetCustomActions(std::vector<CString>& values)
 			values.push_back(szActionName);
 		}
 	}
+}
+
+namespace CustomActionDialogBridge
+{
+bool CreateAction(std::string& actionName)
+{
+	CString fileName;
+	if (!GetIEditorImpl()->GetCustomActionManager()->NewCustomAction(fileName))
+		return false;
+
+	actionName = PathUtil::GetFileName(fileName.GetString()).c_str();
+	return true;
+}
+
+bool OpenAction(const std::string& actionName)
+{
+	if (!gEnv->pGameFramework)
+		return false;
+
+	ICustomActionManager* pCustomActionManager = gEnv->pGameFramework->GetICustomActionManager();
+	CRY_ASSERT(pCustomActionManager != nullptr);
+	if (!pCustomActionManager)
+		return false;
+
+	ICustomAction* pCustomAction = pCustomActionManager->GetCustomActionFromLibrary(actionName.c_str());
+	if (!pCustomAction)
+		return false;
+
+	CFlowGraphManager* pManager = GetIEditorImpl()->GetFlowGraphManager();
+	CHyperFlowGraph* pFlowGraph = pManager->FindGraphForCustomAction(pCustomAction);
+	CRY_ASSERT(pFlowGraph != nullptr);
+	if (!pFlowGraph)
+		return false;
+
+	pManager->OpenView(pFlowGraph);
+	return true;
+}
+
+void GetActions(std::vector<std::string>& actionNames)
+{
+	std::vector<CString> legacyNames;
+	GetIEditorImpl()->GetCustomActionManager()->GetCustomActions(legacyNames);
+
+	actionNames.clear();
+	actionNames.reserve(legacyNames.size());
+	for (const CString& name : legacyNames)
+		actionNames.emplace_back(name.GetString());
+}
 }

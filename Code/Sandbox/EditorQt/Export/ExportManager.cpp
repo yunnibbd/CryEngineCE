@@ -10,7 +10,6 @@
 #include "Objects/CameraObject.h"
 #include "Terrain/TerrainManager.h"
 #include "Vegetation/VegetationMap.h"
-#include "FBXExporterDialog.h"
 #include "GameEngine.h"
 #include "OCMExporter.h"
 #include "OBJExporter.h"

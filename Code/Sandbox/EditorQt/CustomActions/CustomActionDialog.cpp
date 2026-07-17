@@ -1,154 +1,119 @@
 // Copyright 2011-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "StdAfx.h"
-
 #include "CustomActionDialog.h"
-#include "IEditorImpl.h"
+#include "CustomActionDialogBridge.h"
 
-#include "HyperGraph/FlowGraphManager.h"
-#include "HyperGraph/FlowGraph.h"
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QVBoxLayout>
 
-#include "CustomActions/CustomActionsEditorManager.h"
-#include <CryAction/ICustomActions.h>
-#include <CryGame/IGameFramework.h>
-
-//////////////////////////////////////////////////////////////////////////
-// Dialog shown for custom action property
-//////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNAMIC(CCustomActionDialog, CDialog)
-CCustomActionDialog::CCustomActionDialog(CWnd* pParent /*=NULL*/)
-	: CDialog(CCustomActionDialog::IDD, pParent)
+CCustomActionDialog::CCustomActionDialog(QWidget* pParent)
+	: QDialog(pParent)
+	, m_pActionList(new QListWidget(this))
+	, m_pOkButton(nullptr)
 {
-}
+	setWindowTitle(tr("Custom Actions"));
+	resize(450, 360);
+	m_pActionList->setSortingEnabled(true);
 
-CCustomActionDialog::~CCustomActionDialog()
-{
-}
+	auto* pNewButton = new QPushButton(tr("&New..."), this);
+	auto* pEditButton = new QPushButton(tr("&Edit..."), this);
+	auto* pDeleteButton = new QPushButton(tr("&Delete..."), this);
+	auto* pRefreshButton = new QPushButton(tr("Re&fresh"), this);
+	pDeleteButton->setEnabled(false);
 
-//////////////////////////////////////////////////////////////////////////
-void CCustomActionDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_ANCHORS, m_wndActionList);
-}
+	auto* pSideLayout = new QVBoxLayout;
+	pSideLayout->addWidget(pNewButton);
+	pSideLayout->addWidget(pEditButton);
+	pSideLayout->addWidget(pDeleteButton);
+	pSideLayout->addWidget(pRefreshButton);
+	pSideLayout->addStretch();
 
-//////////////////////////////////////////////////////////////////////////
-bool CCustomActionDialog::OpenViewForCustomAction()
-{
-	if (!gEnv->pGameFramework)
-		return false;
+	auto* pContentLayout = new QHBoxLayout;
+	pContentLayout->addWidget(m_pActionList, 1);
+	pContentLayout->addLayout(pSideLayout);
 
-	ICustomActionManager* pCustomActionManager = gEnv->pGameFramework->GetICustomActionManager();
-	CRY_ASSERT(pCustomActionManager != NULL);
-	if (pCustomActionManager)
-	{
-		ICustomAction* pCustomAction = pCustomActionManager->GetCustomActionFromLibrary(m_customAction);
-		if (pCustomAction)
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	m_pOkButton = pButtons->button(QDialogButtonBox::Ok);
+	pButtons->button(QDialogButtonBox::Cancel)->setText(tr("Close"));
+	m_pOkButton->setEnabled(false);
+
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addWidget(new QLabel(tr("&Choose Custom Action:"), this));
+	pMainLayout->addLayout(pContentLayout);
+	pMainLayout->addWidget(pButtons);
+
+	connect(pNewButton, &QPushButton::clicked, this, &CCustomActionDialog::CreateAction);
+	connect(pEditButton, &QPushButton::clicked, this, &CCustomActionDialog::EditAction);
+	connect(pRefreshButton, &QPushButton::clicked, this, &CCustomActionDialog::RefreshActions);
+	connect(m_pActionList, &QListWidget::currentItemChanged, this,
+		[this](QListWidgetItem*, QListWidgetItem*) { OnSelectionChanged(); });
+	connect(m_pActionList, &QListWidget::itemDoubleClicked, this,
+		[this](QListWidgetItem*)
 		{
-			CFlowGraphManager* pManager = GetIEditorImpl()->GetFlowGraphManager();
-			CHyperFlowGraph* pFlowGraph = pManager->FindGraphForCustomAction(pCustomAction);
-			assert(pFlowGraph);
-			if (pFlowGraph)
-			{
-				pManager->OpenView(pFlowGraph);
-				return true;
-			}
-		}
-	}
+			OnSelectionChanged();
+			if (m_pActionList->currentItem())
+				accept();
+		});
+	connect(pButtons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-	return false;
+	RefreshActions();
 }
 
-BEGIN_MESSAGE_MAP(CCustomActionDialog, CDialog)
-ON_LBN_DBLCLK(IDC_ANCHORS, OnLbnDblClk)
-ON_LBN_SELCHANGE(IDC_ANCHORS, OnLbnSelchangeAction)
-ON_BN_CLICKED(IDC_NEW, OnNewBtn)
-ON_BN_CLICKED(IDEDIT, OnEditBtn)
-ON_BN_CLICKED(IDREFRESH, OnRefreshBtn)
-END_MESSAGE_MAP()
-
-// CCustomActionDialog message handlers
-
-//////////////////////////////////////////////////////////////////////////
-void CCustomActionDialog::OnNewBtn()
+void CCustomActionDialog::SetCustomAction(const std::string& customAction)
 {
-	CString filename;
-
-	if (GetIEditorImpl()->GetCustomActionManager()->NewCustomAction(filename))
-	{
-		m_customAction = PathUtil::GetFileName((const char*)filename);
-
-		bool bResult = OpenViewForCustomAction();
-		if (bResult)
-		{
-			EndDialog(IDOK);
-		}
-	}
+	m_customAction = customAction;
+	SelectCurrentAction();
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CCustomActionDialog::OnEditBtn()
+void CCustomActionDialog::CreateAction()
 {
-	//	EndDialog( IDCANCEL );
-
-	OpenViewForCustomAction();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CCustomActionDialog::OnRefreshBtn()
-{
-	// add empty string item
-	m_wndActionList.ResetContent();
-	m_wndActionList.AddString("");
-
-	typedef std::vector<CString> TCustomActionsVec;
-	TCustomActionsVec vecCustomActions;
-
-	CCustomActionsEditorManager* pCustomActionsManager = GetIEditorImpl()->GetCustomActionManager();
-	CRY_ASSERT(pCustomActionsManager != NULL);
-	if (pCustomActionsManager)
-	{
-		pCustomActionsManager->GetCustomActions(vecCustomActions);
-	}
-
-	for (TCustomActionsVec::iterator it = vecCustomActions.begin(); it != vecCustomActions.end(); ++it)
-		m_wndActionList.AddString(*it);
-	m_wndActionList.SelectString(-1, m_customAction);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CCustomActionDialog::OnLbnDblClk()
-{
-	if (m_wndActionList.GetCurSel() >= 0)
-		EndDialog(IDOK);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CCustomActionDialog::OnLbnSelchangeAction()
-{
-	SetDlgItemText(IDCANCEL, "Cancel");
-	GetDlgItem(IDOK)->EnableWindow(TRUE);
-
-	int nSel = m_wndActionList.GetCurSel();
-	if (nSel == LB_ERR)
+	if (!CustomActionDialogBridge::CreateAction(m_customAction))
 		return;
-	m_wndActionList.GetText(nSel, m_customAction);
+
+	if (CustomActionDialogBridge::OpenAction(m_customAction))
+		accept();
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CCustomActionDialog::OnInitDialog()
+void CCustomActionDialog::EditAction()
 {
-	CDialog::OnInitDialog();
-	SetWindowText("Custom Actions");
-	SetDlgItemText(IDC_LISTCAPTION, "&Choose Custom Action:");
+	OnSelectionChanged();
+	CustomActionDialogBridge::OpenAction(m_customAction);
+}
 
-	GetDlgItem(IDC_NEW)->EnableWindow(TRUE);
-	GetDlgItem(IDEDIT)->EnableWindow(TRUE);
-	GetDlgItem(IDDELETE)->EnableWindow(FALSE);
-	GetDlgItem(IDREFRESH)->EnableWindow(TRUE);
+void CCustomActionDialog::RefreshActions()
+{
+	std::vector<std::string> actionNames;
+	CustomActionDialogBridge::GetActions(actionNames);
 
-	OnRefreshBtn();
+	m_pActionList->clear();
+	m_pActionList->addItem(QString());
+	for (const std::string& actionName : actionNames)
+		m_pActionList->addItem(QString::fromUtf8(actionName.c_str()));
 
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
+	SelectCurrentAction();
+}
+
+void CCustomActionDialog::SelectCurrentAction()
+{
+	const QString currentAction = QString::fromUtf8(m_customAction.c_str());
+	const QList<QListWidgetItem*> matches = m_pActionList->findItems(currentAction, Qt::MatchExactly);
+	if (!matches.isEmpty())
+		m_pActionList->setCurrentItem(matches.front());
+	else if (m_pActionList->count() > 0)
+		m_pActionList->setCurrentRow(0);
+
+	OnSelectionChanged();
+}
+
+void CCustomActionDialog::OnSelectionChanged()
+{
+	QListWidgetItem* pCurrent = m_pActionList->currentItem();
+	m_pOkButton->setEnabled(pCurrent != nullptr);
+	if (pCurrent)
+		m_customAction = pCurrent->text().toUtf8().constData();
 }

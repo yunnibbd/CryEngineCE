@@ -60,7 +60,6 @@
 #define IDD_PANEL_BUILDING                                                                   61
 #define IDD_PANEL_ENTITY                                                                     62
 #define IDD_FILE_DIALOG                                                                      63
-#define IDD_MISSIONS                                                                         64
 #define IDD_PANEL_TERRAIN_MODIFY                                                             66
 #define IDR_TRACKVIEW                                                                        67
 #define IDD_PANEL_TERRAIN_HOLE                                                               68
@@ -145,7 +144,6 @@
 #define IDD_SELECT_GAMETOKEN                                                                 148
 #define IDD_DB_ENTITY                                                                        149
 #define IDD_DB_ENTITY_METHODS                                                                150
-#define IDD_AIANCHORS                                                                        151
 #define IDD_TV_EXPRKEY                                                                       152
 #define IDD_AIPFPROPERTIESLIST                                                               153
 #define IDD_AIENTITYCLASSES                                                                  154
@@ -320,7 +318,6 @@
 #define IDD_MANN_TAG_DEFINITION_EDITOR                                                       324
 #define IDB_MANN_TAGDEF_TREE                                                                 325
 #define IDB_MANN_TAGDEF_TOOLBAR                                                              326
-#define IDD_DUPLICATED_OBJECTS_HANDLER                                                       327
 #define IDD_FEEDBACK                                                                         328
 #define IDI_LIVECREATE_RUNNING                                                               329
 #define IDI_FEEDBACK                                                                         330
@@ -532,9 +529,7 @@
 #define IDB_CRYDEV_LOGO                                                                      546
 #define IDR_CRYDEV_EULATEXT                                                                  547
 #define RTF                                                                                  548
-#define IDD_TV_EXPORT_FBX                                                                    551
 #define IDD_TRACKVIEW_FBX_IMPORT_DLG                                                         552
-#define IDD_TV_EXPORT_KEY_TIME_DLG                                                           553
 #define IDD_CHARACTER_EDITOR_PROXIES                                                         554
 #define IDD_MANN_IMPORT_BACKGROUND                                                           555
 #define IDB_VALUE_TYPES                                                                      556
@@ -1024,7 +1019,6 @@
 #define IDC_GOTO_METHOD                                                                      1477
 #define IDC_RUN_METHOD                                                                       1478
 #define IDC_DISPLAY_DRAWCALLS                                                                1479
-#define IDC_MISSIONS                                                                         1480
 #define IDC_PROTOTYPE                                                                        1481
 #define IDC_DISPLAY_PROFILESHADERS                                                           1482
 #define IDC_DESCRIPTION                                                                      1483
@@ -1847,7 +1841,6 @@
 #define IDC_CHECK_DONT_SHOW_AGAIN                                                            2302
 #define IDC_EXECUTE                                                                          2303
 #define IDC_CHECK_AUTOLOAD_LAST_LEVEL                                                        2304
-#define IDC_EDIT_INFORMATION                                                                 2305
 #define IDC_EDIT_FEEDBACK_SENDER                                                             2306
 #define IDC_EDIT_FEEDBACK_FEATURE                                                            2307
 #define IDC_CHECK_ALLOW_FURTHER_EDITING                                                      2308
@@ -2034,11 +2027,6 @@
 #define IDC_HIDE_GEOMCACHES                                                                  2504
 #define IDC_DISPLAY_GEOMCACHES                                                               2505
 #define IDC_TRACKVIEW_FBX_IMPORT_SEL_TREE                                                    2506
-#define IDC_TV_EXPORT_KEYS_TIME_ANIM_CHK                                                     2507
-#define IDC_TV_EXPORT_KEYS_TIME_SOUND_CHK                                                    2508
-#define IDC_FBX_EXPORT_CAMSHAKEFPSCOMBO                                                      2509
-#define IDC_FBX_EXPORT_EXPORT_LOCAL_COORDINATES                                              2510
-#define IDC_FBX_EXPORT_EXPORT_ONLY_MASTER_CAMERA                                             2511
 #define IDC_TU_FRAMES                                                                        2519
 #define IDC_TU_SECONDS                                                                       2520
 #define IDC_DYMSEGX                                                                          2525
@@ -2142,7 +2130,6 @@
 #define ID_VIEW_TRANSITIONEDITOR                                                             33775
 #define ID_FILE_CONTEXTEDITOR                                                                33776
 #define ID_ASSET_BROWSER_DATABASE_REFRESH_DB_BUTTON                                          33777
-#define ID_OVERRIDE                                                                          33778
 #define ID_EXPORT                                                                            33779
 #define ID_TAGPOINT_REMEMBER                                                                 33780
 #define ID_CANCEL                                                                            33781
@@ -2279,7 +2266,6 @@
 #define ID_TERRAIN_COLLISION                                                                 33912
 #define ID_DB_MAKE_FROM_SELECTION                                                            33913
 #define ID_YES_ALL                                                                           33914
-#define ID_CREATE_COPIES                                                                     33915
 #define ID_MEASUREMENT_SYSTEM_TOOL                                                           33922
 #define ID_PREFERENCES_MANAGE_BTN                                                            33923
 #define ID_TOOL_FIRST                                                                        33924 // Begins range ID_TOOL

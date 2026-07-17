@@ -141,8 +141,6 @@
         "Export": [
             "AnimationSerializer.cpp", 
             "AnimationSerializer.h", 
-            "FBXExporterDialog.h", 
-            "FBXExporterDialog.cpp", 
             "GameExporter.cpp", 
             "GameResourcesExporter.cpp", 
             "ParticleExporter.cpp", 
@@ -174,7 +172,8 @@
             "CustomActions/CustomActionsEditorManager.cpp", 
             "CustomActions/CustomActionDialog.cpp", 
             "CustomActions/CustomActionsEditorManager.h", 
-            "CustomActions/CustomActionDialog.h"
+            "CustomActions/CustomActionDialog.h",
+            "CustomActions/CustomActionDialogBridge.h"
         ], 
         "HyperGraph/HyperFlowGraph": [
             "HyperGraph/FlowGraph.h", 

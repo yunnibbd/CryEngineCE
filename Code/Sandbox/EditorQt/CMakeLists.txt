@@ -136,8 +136,6 @@ add_sources("Editor_Uber_ExportManager.cpp"
 	SOURCE_GROUP "Export"
 		"AnimationSerializer.cpp"
 		"AnimationSerializer.h"
-		"FBXExporterDialog.h"
-		"FBXExporterDialog.cpp"
 		"GameExporter.cpp"
 		"GameResourcesExporter.cpp"
 		"ParticleExporter.cpp"
@@ -231,9 +229,7 @@ add_sources("Editor_Uber_HyperGraph.cpp"
 add_sources("Editor_Uber_HyperFlowGraph.cpp"
 	SOURCE_GROUP "HyperGraph\\\\CustomActions"
 		"CustomActions/CustomActionsEditorManager.cpp"
-		"CustomActions/CustomActionDialog.cpp"
 		"CustomActions/CustomActionsEditorManager.h"
-		"CustomActions/CustomActionDialog.h"
 	SOURCE_GROUP "HyperGraph\\\\HyperFlowGraph"
 		"HyperGraph/FlowGraph.h"
 		"HyperGraph/FlowGraph.cpp"
@@ -363,8 +359,6 @@ add_sources("Editor_Uber_LevelEditor.cpp"
 
 add_sources("Editor_Uber_LevelObjects0.cpp"
 	SOURCE_GROUP "LevelEditor\\\\Deprecated"
-		"Dialogs/DuplicatedObjectsHandlerDlg.h"
-		"Dialogs/DuplicatedObjectsHandlerDlg.cpp"
 		"Panels/ObjectBrowser.h"
 		"Panels/ObjectBrowser.cpp"
 		"Panels/ObjectCreateToolPanel.h"
@@ -671,8 +665,6 @@ add_sources("Editor_Uber_Misc1.cpp"
 		"MissionScript.h"
 		"MissionProps.cpp"
 		"MissionProps.h"
-		"MissionSelectDialog.cpp"
-		"MissionSelectDialog.h"
 )
 
 add_sources("Editor_Uber_NavDataGeneration.cpp"
@@ -1234,6 +1226,14 @@ add_sources("NoUberFile"
 		"TerrainFormulaDlg.h"
 		"ResizeResolutionDialog.cpp"
 		"ResizeResolutionDialog.h"
+	SOURCE_GROUP "Dialogs\\\\MFC-free"
+		"CustomActions/CustomActionDialog.cpp"
+		"CustomActions/CustomActionDialog.h"
+		"CustomActions/CustomActionDialogBridge.h"
+		"Dialogs/DuplicatedObjectsHandlerDlg.cpp"
+		"Dialogs/DuplicatedObjectsHandlerDlg.h"
+		"MissionSelectDialog.cpp"
+		"MissionSelectDialog.h"
 	SOURCE_GROUP "ResourceCompiler"
 		"Alembic/AlembicCompiler.cpp"
 		"Alembic/AlembicCompiler.h"
@@ -1504,10 +1504,13 @@ add_sources("NoUberFile" SOURCE_GROUP "Manifest" "${CMAKE_CURRENT_BINARY_DIR}/ed
 
 CryEditor(Sandbox PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox")
 
-# Compile the first Qt-only dialog batch without the MFC-enabled Sandbox PCH.
+# Compile migrated Qt-only dialogs without the MFC-enabled Sandbox PCH.
 set(sandbox_mfc_free_sources
 	"Alembic/AlembicCompileDialog.cpp"
+	"CustomActions/CustomActionDialog.cpp"
+	"Dialogs/DuplicatedObjectsHandlerDlg.cpp"
 	"Dialogs/ResourceCompilerDialog.cpp"
+	"MissionSelectDialog.cpp"
 	"ResizeResolutionDialog.cpp"
 	"TerrainFormulaDlg.cpp"
 )
@@ -1523,11 +1526,19 @@ endif()
 
 set(sandbox_mfc_free_headers
 	"Alembic/AlembicCompileDialog.h"
+	"CustomActions/CustomActionDialog.h"
+	"CustomActions/CustomActionDialogBridge.h"
+	"Dialogs/DuplicatedObjectsHandlerDlg.h"
 	"Dialogs/ResourceCompilerDialog.h"
+	"MissionSelectDialog.h"
 	"ResizeResolutionDialog.h"
 	"TerrainFormulaDlg.h"
 )
 enable_mfc_free_check(${THIS_PROJECT} ${sandbox_mfc_free_sources} ${sandbox_mfc_free_headers})
+enable_mfc_ui_baseline_check(${THIS_PROJECT}
+	"${CRYENGINE_DIR}/Tools/CI/mfc_ui_baseline.txt"
+	"${CRYENGINE_DIR}/Code/Sandbox"
+)
 
 use_xt()
 target_include_directories( ${THIS_PROJECT}

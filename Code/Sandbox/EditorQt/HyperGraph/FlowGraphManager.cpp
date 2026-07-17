@@ -176,10 +176,10 @@ bool CFlowGraphManager::OnSelectGameToken(const string& oldValue, string& newVal
 bool CFlowGraphManager::OnSelectCustomAction(const string& oldValue, string& newValue)
 {
 	CCustomActionDialog customActionDlg;
-	customActionDlg.SetCustomAction(CString(oldValue));
-	if (customActionDlg.DoModal() == IDOK)
+	customActionDlg.SetCustomAction(oldValue.c_str());
+	if (customActionDlg.exec() == QDialog::Accepted)
 	{
-		newValue = customActionDlg.GetCustomAction();
+		newValue = customActionDlg.GetCustomAction().c_str();
 		return true;
 	}
 	return false;

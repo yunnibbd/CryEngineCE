@@ -763,7 +763,7 @@ void LoadObjectsFromGrpFile()
 		}
 
 		CDuplicatedObjectsHandlerDlg dlg(msg);
-		if (dlg.DoModal() == IDCANCEL)
+		if (dlg.exec() != QDialog::Accepted)
 			return;
 		result = dlg.GetResult();
 	}

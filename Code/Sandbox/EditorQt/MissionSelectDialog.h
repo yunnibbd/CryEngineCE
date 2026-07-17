@@ -2,32 +2,36 @@
 
 #pragma once
 
-class CMissionSelectDialog : public CDialog
+#include <QDialog>
+
+#include <string>
+#include <vector>
+
+class QListWidget;
+class QListWidgetItem;
+class QTextEdit;
+
+class CMissionSelectDialog : public QDialog
 {
 public:
-	CMissionSelectDialog(CWnd* pParent = NULL);
+	struct SMissionData
+	{
+		std::string name;
+		std::string description;
+	};
 
-	// Dialog Data
-	//{{AFX_DATA(CMissionSelectDialog)
-	enum { IDD = IDD_MISSIONS };
-	CListBox m_missions;
-	CString  m_description;
-	CString  m_selected;
-	//}}AFX_DATA
+	explicit CMissionSelectDialog(std::vector<SMissionData> missions, QWidget* pParent = nullptr);
 
-	CString GetSelected() { return m_selected; }
+	const std::string&               GetSelected() const { return m_selected; }
+	const std::vector<SMissionData>& GetMissions() const { return m_missions; }
 
-	// Overrides
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);
+private:
+	void OnMissionSelected(QListWidgetItem* pCurrent);
+	void OnDescriptionChanged();
+	void ApplyAndAccept();
 
-	virtual void OnOK();
-	virtual void OnCancel();
-	virtual BOOL OnInitDialog();
-	afx_msg void OnSelectMission();
-	afx_msg void OnDblclkMissions();
-	afx_msg void OnUpdateDescription();
-	DECLARE_MESSAGE_MAP()
-
-	std::vector<CString> m_descriptions;
+	QListWidget*             m_pMissionList;
+	QTextEdit*               m_pDescription;
+	std::vector<SMissionData> m_missions;
+	std::string              m_selected;
 };

@@ -1,49 +1,48 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "StdAfx.h"
 #include "DuplicatedObjectsHandlerDlg.h"
 
-IMPLEMENT_DYNAMIC(CDuplicatedObjectsHandlerDlg, CDialogEx)
-CDuplicatedObjectsHandlerDlg::CDuplicatedObjectsHandlerDlg(const char* msg, CWnd* pParent)
-	: CDialogEx(CDuplicatedObjectsHandlerDlg::IDD, pParent)
+#include <QHBoxLayout>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+CDuplicatedObjectsHandlerDlg::CDuplicatedObjectsHandlerDlg(const char* message, QWidget* pParent)
+	: QDialog(pParent)
 	, m_result(eResult_None)
 {
-	m_msg = msg;
-}
+	setWindowTitle(tr("Duplicated Objects Dialog"));
+	resize(630, 300);
 
-CDuplicatedObjectsHandlerDlg::~CDuplicatedObjectsHandlerDlg()
-{
-}
+	auto* pInformation = new QPlainTextEdit(QString::fromUtf8(message ? message : ""), this);
+	pInformation->setReadOnly(true);
 
-void CDuplicatedObjectsHandlerDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialogEx::DoDataExchange(pDX);
-}
+	auto* pCancelButton = new QPushButton(tr("Cancel"), this);
+	auto* pOverrideButton = new QPushButton(tr("Override"), this);
+	auto* pCreateCopiesButton = new QPushButton(tr("Create Copies"), this);
+	pCreateCopiesButton->setDefault(true);
 
-BEGIN_MESSAGE_MAP(CDuplicatedObjectsHandlerDlg, CDialogEx)
-ON_BN_CLICKED(ID_OVERRIDE, OnBnClickedOverrideBtn)
-ON_BN_CLICKED(ID_CREATE_COPIES, OnBnClickedCreateCopiesBtn)
-END_MESSAGE_MAP()
+	auto* pButtonLayout = new QHBoxLayout;
+	pButtonLayout->addStretch();
+	pButtonLayout->addWidget(pCancelButton);
+	pButtonLayout->addWidget(pOverrideButton);
+	pButtonLayout->addWidget(pCreateCopiesButton);
 
-BOOL CDuplicatedObjectsHandlerDlg::OnInitDialog()
-{
-	CDialogEx::OnInitDialog();
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addWidget(pInformation);
+	pMainLayout->addLayout(pButtonLayout);
 
-	CEdit* pEdit = (CEdit*)GetDlgItem(IDC_EDIT_INFORMATION);
-	pEdit->SetWindowText(m_msg);
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
-}
-
-void CDuplicatedObjectsHandlerDlg::OnBnClickedOverrideBtn()
-{
-	m_result = eResult_Override;
-	OnOK();
-}
-
-void CDuplicatedObjectsHandlerDlg::OnBnClickedCreateCopiesBtn()
-{
-	m_result = eResult_CreateCopies;
-	OnOK();
+	connect(pCancelButton, &QPushButton::clicked, this, &QDialog::reject);
+	connect(pOverrideButton, &QPushButton::clicked, this,
+		[this]()
+		{
+			m_result = eResult_Override;
+			accept();
+		});
+	connect(pCreateCopiesButton, &QPushButton::clicked, this,
+		[this]()
+		{
+			m_result = eResult_CreateCopies;
+			accept();
+		});
 }

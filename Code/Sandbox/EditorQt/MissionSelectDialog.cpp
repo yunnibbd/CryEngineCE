@@ -1,110 +1,95 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "stdafx.h"
 #include "MissionSelectDialog.h"
-#include "Mission.h"
-#include "cryeditdoc.h"
 
-/////////////////////////////////////////////////////////////////////////////
-// CMissionSelectDialog dialog
+#include <QDialogButtonBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QTextEdit>
+#include <QVBoxLayout>
 
-CMissionSelectDialog::CMissionSelectDialog(CWnd* pParent /*=NULL*/)
-	: CDialog(CMissionSelectDialog::IDD, pParent)
+#include <utility>
+
+CMissionSelectDialog::CMissionSelectDialog(std::vector<SMissionData> missions, QWidget* pParent)
+	: QDialog(pParent)
+	, m_pMissionList(new QListWidget(this))
+	, m_pDescription(new QTextEdit(this))
+	, m_missions(std::move(missions))
 {
-	//{{AFX_DATA_INIT(CMissionSelectDialog)
-	m_description = _T("");
-	m_selected = _T("");
-	//}}AFX_DATA_INIT
-}
+	setWindowTitle(tr("Select Mission"));
+	resize(630, 320);
 
-void CMissionSelectDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	//{{AFX_DATA_MAP(CMissionSelectDialog)
-	DDX_Control(pDX, IDC_MISSIONS, m_missions);
-	DDX_Text(pDX, IDC_DESCRIPTION, m_description);
-	DDX_LBString(pDX, IDC_MISSIONS, m_selected);
-	//}}AFX_DATA_MAP
-}
-
-BEGIN_MESSAGE_MAP(CMissionSelectDialog, CDialog)
-//{{AFX_MSG_MAP(CMissionSelectDialog)
-ON_LBN_SELCHANGE(IDC_MISSIONS, OnSelectMission)
-ON_LBN_DBLCLK(IDC_MISSIONS, OnDblclkMissions)
-ON_EN_UPDATE(IDC_DESCRIPTION, OnUpdateDescription)
-//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-/////////////////////////////////////////////////////////////////////////////
-// CMissionSelectDialog message handlers
-
-void CMissionSelectDialog::OnOK()
-{
-	CCryEditDoc* doc = GetIEditorImpl()->GetDocument();
-	for (int i = 0; i < doc->GetMissionCount(); i++)
+	for (int i = 0; i < static_cast<int>(m_missions.size()); ++i)
 	{
-		CMission* m = doc->GetMission(i);
-		m->SetDescription(m_descriptions[i]);
+		auto* pItem = new QListWidgetItem(QString::fromUtf8(m_missions[i].name.c_str()), m_pMissionList);
+		pItem->setData(Qt::UserRole, i);
+	}
+	m_pMissionList->sortItems();
+
+	auto* pListLayout = new QVBoxLayout;
+	pListLayout->addWidget(new QLabel(tr("Missions:"), this));
+	pListLayout->addWidget(m_pMissionList);
+
+	auto* pDescriptionLayout = new QVBoxLayout;
+	pDescriptionLayout->addWidget(new QLabel(tr("Mission Description"), this));
+	pDescriptionLayout->addWidget(m_pDescription);
+
+	auto* pContentLayout = new QHBoxLayout;
+	pContentLayout->addLayout(pListLayout, 1);
+	pContentLayout->addLayout(pDescriptionLayout, 2);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	pButtons->button(QDialogButtonBox::Ok)->setText(tr("Select"));
+
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addLayout(pContentLayout);
+	pMainLayout->addWidget(pButtons);
+
+	connect(m_pMissionList, &QListWidget::currentItemChanged, this,
+		[this](QListWidgetItem* pCurrent, QListWidgetItem*) { OnMissionSelected(pCurrent); });
+	connect(m_pMissionList, &QListWidget::itemDoubleClicked, this,
+		[this](QListWidgetItem*) { ApplyAndAccept(); });
+	connect(m_pDescription, &QTextEdit::textChanged, this, &CMissionSelectDialog::OnDescriptionChanged);
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CMissionSelectDialog::ApplyAndAccept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+	if (m_pMissionList->count() > 0)
+		m_pMissionList->setCurrentRow(0);
+}
+
+void CMissionSelectDialog::OnMissionSelected(QListWidgetItem* pCurrent)
+{
+	const QSignalBlocker blocker(m_pDescription);
+	if (!pCurrent)
+	{
+		m_pDescription->clear();
+		return;
 	}
 
-	CDialog::OnOK();
+	const int missionIndex = pCurrent->data(Qt::UserRole).toInt();
+	m_pDescription->setPlainText(QString::fromUtf8(m_missions[missionIndex].description.c_str()));
 }
 
-void CMissionSelectDialog::OnCancel()
+void CMissionSelectDialog::OnDescriptionChanged()
 {
-	CDialog::OnCancel();
+	QListWidgetItem* pCurrent = m_pMissionList->currentItem();
+	if (!pCurrent)
+		return;
+
+	const int missionIndex = pCurrent->data(Qt::UserRole).toInt();
+	m_missions[missionIndex].description = m_pDescription->toPlainText().toUtf8().constData();
 }
 
-BOOL CMissionSelectDialog::OnInitDialog()
+void CMissionSelectDialog::ApplyAndAccept()
 {
-	CDialog::OnInitDialog();
+	QListWidgetItem* pCurrent = m_pMissionList->currentItem();
+	if (!pCurrent)
+		return;
 
-	// Init missions.
-	m_missions.ResetContent();
-	CCryEditDoc* doc = GetIEditorImpl()->GetDocument();
-
-	m_descriptions.resize(doc->GetMissionCount());
-	for (int i = 0; i < doc->GetMissionCount(); i++)
-	{
-		CMission* m = doc->GetMission(i);
-		m_missions.AddString(m->GetName());
-		m_descriptions[i] = m->GetDescription();
-	}
-
-	if (doc->GetMissionCount() > 0)
-	{
-		// Select first mission.
-		m_missions.SetCurSel(0);
-		OnSelectMission();
-	}
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	              // EXCEPTION: OCX Property Pages should return FALSE
-}
-
-void CMissionSelectDialog::OnSelectMission()
-{
-	// TODO: Add your control notification handler code here
-	int sel = m_missions.GetCurSel();
-	if (sel != LB_ERR)
-	{
-		UpdateData(TRUE);
-		m_description = m_descriptions[sel];
-		UpdateData(FALSE);
-	}
-}
-
-void CMissionSelectDialog::OnDblclkMissions()
-{
-	OnOK();
-}
-
-void CMissionSelectDialog::OnUpdateDescription()
-{
-	int sel = m_missions.GetCurSel();
-	if (sel != LB_ERR)
-	{
-		UpdateData(TRUE);
-		m_descriptions[sel] = m_description;
-	}
+	const int missionIndex = pCurrent->data(Qt::UserRole).toInt();
+	m_selected = m_missions[missionIndex].name;
+	accept();
 }

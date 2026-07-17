@@ -2,14 +2,11 @@
 
 #pragma once
 
-class CDuplicatedObjectsHandlerDlg : public CDialogEx
+#include <QDialog>
+
+class CDuplicatedObjectsHandlerDlg : public QDialog
 {
-	DECLARE_DYNAMIC(CDuplicatedObjectsHandlerDlg)
-
 public:
-	CDuplicatedObjectsHandlerDlg(const char* msg, CWnd* pParent = NULL);
-	virtual ~CDuplicatedObjectsHandlerDlg();
-
 	enum EResult
 	{
 		eResult_None,
@@ -17,24 +14,10 @@ public:
 		eResult_CreateCopies
 	};
 
-	EResult GetResult() const
-	{
-		return m_result;
-	}
+	explicit CDuplicatedObjectsHandlerDlg(const char* message, QWidget* pParent = nullptr);
 
-	// Dialog Data
-	enum { IDD = IDD_DUPLICATED_OBJECTS_HANDLER };
+	EResult GetResult() const { return m_result; }
 
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-protected:
-
-	CString m_msg;
+private:
 	EResult m_result;
-
-	virtual BOOL OnInitDialog();
-	afx_msg void OnBnClickedOverrideBtn();
-	afx_msg void OnBnClickedCreateCopiesBtn();
 };

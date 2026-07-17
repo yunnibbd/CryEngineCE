@@ -1,0 +1,610 @@
+# Existing MFC UI fingerprints. New entries fail check_mfc_ui_baseline.py.
+# Remove an entry after the corresponding legacy UI is deleted or migrated.
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ABOUTBOX
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AICHARACTERS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AICONFIG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIENTITYCLASSES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIMULTIPLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIMULTIPLESTATES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIPFPROPERTIESLIST
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AISTATEPATTERN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AITREEVIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AITVMULTIPLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ANIMATION_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_CACHING_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_FILTERS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_GENERAL_DB_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_MATERIAL_DB_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_METATAGGING
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_MODEL_DB_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_INFOBOX
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_MODEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_MODEL_FOOTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_TEXTURE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_SEARCH_BAR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_SOUND_DB_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_TEXTURE_DB_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_BONE_PROPS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_ANIMATIONCONTROL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_ATTACHMENTS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_AUTO_EVENTS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_CHARACTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_PROXIES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARPANEL_ANIMATION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARPANEL_BATTACH
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARPANEL_FATTACH
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHECKOUT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHOOSE_COLOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONFIG_PANEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONFIRM_OVERWRITE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONSOLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONSOLE_OPTIONS_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CRITICAL_ERROR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CRYDEV_PROJECT_SELECTION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CUSTOMMESSAGEBOX
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CUSTOM_ASPECT_RATIO
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CUSTOM_RESOLUTION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DASHBOARD
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DATABASE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DB_ENTITY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DB_ENTITY_METHODS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DESC_EDITOR_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DIALOGBAR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DIALOG_RENAME
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DIMENSIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DYNAMIC_HELP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EAXPRESETS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EDITEVENTPRESET
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EDIT_ACCELMAP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ENVIRONMENT_PANEL_PROBE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EQUIPPACKS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ERRORS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ERROR_REPORT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EXCEPTION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACEED_JOYSTICK_PROPERTIES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_EXPRESSION_INFO
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_SEQUENCE_TIME
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FEEDBACK
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_EDIT_GRAPH_TOKEN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_EDIT_MODULE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_NEW_GRAPH_TOKEN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_NEW_MODULE_INPUT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_SEARCH_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FILE_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FILE_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FRAGMENT_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERAL_PROGRESS_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERAL_SELECT_ITEM
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERATION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERIC_OVERWRITE_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERIC_TREE_SELECTION_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GOTO
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GRID_MAP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GRID_SETTINGS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ICON_LIST_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_BAR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_BAR_HOLDER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_PANEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_PROGRESS_BAR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ITEMDESCRIPTION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ITEMLOCDESC
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ITEMTEMPLATELOCDESC
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LAYERS_SELECT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LAYOUT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LEVEL_FILE_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_AGREEMENT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_CREATE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_KEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_LOGIN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LIGHTING
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LIGHTING_VIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LOADING
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LOD_GENERATOR_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MAINTOOLS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANNEQUINDIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_ADVANCED_PASTE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_ANIMDB_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_CONTEXT_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_DEBUG_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_ERROR_REPORT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_FILE_MANAGER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_FILE_MONITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_FRAGMENT_EDITOR_PAGE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_IMPORT_BACKGROUND
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_NEW_CONTEXT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_PREVIEWER_PAGE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_SUBADB_FILTER_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TAG_DEFINITION_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TAG_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITIONPICKER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITIONSETTINGS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITION_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITION_EDITOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITION_EDITOR_PAGE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATEDITMAINDLG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATEDITPREVIEWDLG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATERIAL_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATERIAL_SELECTOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MEASUREMENTSYSTEM_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MEASUREMENTSYSTEM_VIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MISSIONMAINPROPS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MODELVIEW_MULTIPART
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MOTION_ADAPTOR_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_NEWPRESET_DIALOGBOX
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_NEW_LEVEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_NUMBER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_OBJECT_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_OBJECT_PANEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_OBJTYPE_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PAK_MANAGER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_AIPOINT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_AITERRITORY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_BRUSH
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_BUILDING
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_CLOUDGROUP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DECAL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DESC_TREE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DISPLAY_HIDE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DISPLAY_LAYERS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DISPLAY_STEREO
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENTITY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENTITY_EVENTS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENTITY_LINKS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENVIRONMENT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_GEN_FILES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_GEN_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_GEN_TASK
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_PREVIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GRAVITYVOLUME
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GROUP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_LIGHT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MAT_LOD_GEN_LOD_ITEM_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MAT_LOD_GEN_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MAT_LOG_GEN_TASK
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_FILES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_OUTPUT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_TEXTUREPREVIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_VIEWADJUST
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MOVETOOL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_NAVIGATION_AREA
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PARTICLE_EFFECT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PICKENTITIES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PREFAB
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PREVIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PROPERTIES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PROPERTIES_FE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ROAD_SHAPE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ROPE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SEGMENT_SELECTION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SEGMENT_STATUS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SHADERTEMPLATE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SHAPE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SHAPE_MULTYSEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SIMPLETREEBROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SOLIDBRUSH
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SOLIDBRUSH_SUBOBJ
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SOUNDOBJECT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SPLINE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_STATICOBJ
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SUBSEL_DISPLAY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SUB_SELECTION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SUB_SELTYPE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_HOLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_LAYER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_MINIMAP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_MODIFY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_VOXEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TEXTURE_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TEXTURE_TOOL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TREEBROWER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEED_PARTS_TOOLS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEGETATION
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEGETATION_OBJECTS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEHICLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VOLUME
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VOXEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PREFERENCES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PROPERTIES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PYTHON_SCRIPTS_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_QUICK_ACCESS_BAR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ROLLUP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SCRIPT_HELP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SCRIPT_TERMINAL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECTPRESET
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECT_ENTITY_CLASS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECT_FILE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECT_GAMETOKEN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCERDIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCERFINDDLG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCER_EXPORT_COLLADA
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCE_BATCH_RENDER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCE_BROWSER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SETTINGS_MANAGER_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SETTINGS_MANAGER_VIEW
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SETVECTOR
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SET_HEIGHT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SHADERS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SIMPLE_EDIT_POPUP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SIZE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SKY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SMART_FILE_OPEN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOUNDPRESETS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOUND_EVENTPARAMETER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOURCECONTROL_ADD
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOURCECONTROL_DESC
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOURCESAFESETTINGS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STARTUP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STARTUP_LOGO
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STRING
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STRING_GROUP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STRING_MULTI
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SURFACE_TYPES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SW_SAVE_NAME
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TELEMETRY_FILTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_CURVE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_PANEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_TEXTURE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_TEXTURE_EXPORT
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TEXTURE_BROWSER_DIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TIP
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TOOLSCONFIG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEWDIALOG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEWFINDDLG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEW_EXPORT_COLLADA
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEW_FBX_IMPORT_DLG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_CHARACTER_KEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_CONSOLE_KEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_CUSTOMIZETRACKCOLORS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_ENTITY_KEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_EVENTS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_EVENT_KEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_EXPRKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_FACESEQKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_GOTO_KEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_LOOKATKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_NEWSEQ_DLG
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SELKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SEQUENCEKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SEQ_PROPS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SOUNDKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TCBKEY
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TRACK_PROPERTIES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TRACK_PROPS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UITOOLS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UNDO_DROPDOWN
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UPLOAD_ENTITY_DEPENDENCY_FILES
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UPLOAD_FILES_TO_CONSOLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VEED_MODS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VEED_SCALE_HELPERS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VEHICLE_PAINTS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VIDEO_CAPTURE_OPTIONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VIEWPORT_TITLE
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VISUAL_BUDGET_SYSTEM
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VL_CONTROLS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WATERLEVEL
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WEAPONS
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WHEELMASTER
+dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WIP_FEATURES
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_IDD_LIVECREATE_SETTINGS_PANEL
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_ADD_BY_IP
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_ADD_TARGETS
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_EDIT_CONNECTION
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_PEER_LIST
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_PICKER
+dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_TASK_WAIT
+dialog-resource	Code/Sandbox/Plugins/CryDesigner/CryDesigner.rc	IDD_PANEL_AREASOLID
+dialog-resource	Code/Sandbox/Plugins/CryDesigner/CryDesigner.rc	IDD_PANEL_CLIPVOLUME
+dialog-resource	Code/Sandbox/Plugins/CryDesigner/CryDesigner.rc	IDD_PANEL_DESIGNER_QT_PANEL
+dialog-resource	Code/Sandbox/Plugins/CryDesigner/CryDesigner.rc	IDD_PANEL_DESIGNER_SETTING_QT_PANEL
+dialog-resource	Code/Sandbox/Plugins/EditorSchematyc/Resource.rc	IDD_SCHEMATYC_NAME
+dialog-resource	Code/Sandbox/Plugins/EditorSchematyc/Resource.rc	IDD_SCHEMATYC_QUICK_SEARCH
+dialog-resource	Code/Sandbox/Plugins/FBXPlugin/FBXPlugin.rc	IDD_FBX_EXPORT_SETTINGS
+dialog-resource	Code/Sandbox/Plugins/PerforcePlugin_Legacy/PerforcePlugin.rc	IDD_PASSWD
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_AIANCHORS
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_AIMULTIPLESTATES
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_AISTATEPATTERN
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_AITREEVIEW
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_AITVMULTIPLE
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_ITEMDESCRIPTION
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_ITEMLOCDESC
+dialog-resource	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEditor.rc	IDD_ITEMTEMPLATELOCDESC
+message-map	Code/Sandbox/EditorQt/BaseLibraryDialog.cpp	CBaseLibraryDialog	CToolbarDialog
+message-map	Code/Sandbox/EditorQt/Controls/ClampedSplitterWnd.cpp	CClampedSplitterWnd	CXTSplitterWnd
+message-map	Code/Sandbox/EditorQt/Controls/FolderTreeCtrl.cpp	CFolderTreeCtrl	CTreeCtrl
+message-map	Code/Sandbox/EditorQt/Controls/ImageButton.cpp	CImageButton	CButton
+message-map	Code/Sandbox/EditorQt/DataBaseDialog.cpp	CDataBaseDialog	CToolbarDialog
+message-map	Code/Sandbox/EditorQt/DatabaseFrameWnd.cpp	CDatabaseFrameWnd	CBaseFrameWnd
+message-map	Code/Sandbox/EditorQt/EntityProtLibDialog.cpp	CEntityProtLibDialog	CBaseLibraryDialog
+message-map	Code/Sandbox/EditorQt/EntityScriptDialog.cpp	CEntityScriptDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenDialog	CBaseLibraryDialog
+message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenTreeContainerDialog	CToolbarDialog
+message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenTypeCombo	CComboBox
+message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenValueEdit	CComboBox
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/BreakPointsCtrl.cpp	CBreakpointsTreeCtrl	CTreeCtrl
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/DragNDropListBox.cpp	CDragNDropListBox	CListBox
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.cpp	CFlowGraphEditModuleDlg	CDialog
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.cpp	CFlowGraphNewModuleInputDlg	CDialog
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchCtrl	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchResultsCtrl	CXTPReportControl
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.cpp	CFlowGraphNewTokenDlg	CDialog
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.cpp	CFlowGraphTokensCtrl	CWnd
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.cpp	CFlowGraphTokensDlg	CDialog
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.cpp	CHyperGraphComponentsReportCtrl	CXTPReportControl
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.cpp	CHyperGraphDialog	CXTPFrameWnd
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CEditPropertyCtrl	CPropertyCtrl
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphView	CWnd
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphViewQuickSearchEdit	CEdit
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphViewRenameEdit	CEdit
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/SelectGameTokenDialog.cpp	CSelectGameTokenDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareAtomicList.cpp	CLensFlareAtomicList	CImageListCtrl
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareEditor.cpp	CLensFlareEditor	CDatabaseFrameWnd
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareElementTree.cpp	CLensFlareElementTree	CXTTreeCtrl
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareItemTree.cpp	CLensFlareItemTree	CXTTreeCtrl
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareLightEntityTree.cpp	CLensFlareLightEntityTree	CXTTreeCtrl
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareReferenceTree.cpp	CLensFlareReferenceTree	CXTTreeCtrl
+message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareView.cpp	CLensFlareView	CPreviewModelCtrl
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/FragmentBrowser.cpp	CFragmentBrowser	CXTResizeFormView
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/FragmentBrowser.cpp	CFragmentBrowser::CEditWithSelectAllOnLClick	CEdit
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/FragmentEditorPage.cpp	CFragmentEditorPage	CMannequinEditorPage
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/PreviewerPage.cpp	CPreviewerPage	CMannequinEditorPage
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/SequenceBrowser.cpp	CSequenceBrowser	CXTResizeFormView
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/TransitionBrowser.cpp	CTransitionBrowser	CXTResizeFormView
+message-map	Code/Sandbox/EditorQt/Mannequin/Controls/TransitionEditorPage.cpp	CTransitionEditorPage	CMannequinEditorPage
+message-map	Code/Sandbox/EditorQt/Mannequin/FragmentSplitter.cpp	CFragmentSplitter	CClampedSplitterWnd
+message-map	Code/Sandbox/EditorQt/Mannequin/MannAdvancedPasteDialog.cpp	CMannAdvancedPasteDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannAnimDBEditorDialog.cpp	CMannAnimDBEditorDialog	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannContextEditorDialog.cpp	CMannContextEditorDialog	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannDebugOptionsDialog.cpp	CMannequinDebugOptionsDialog	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannErrorReportDialog.cpp	CMannErrorReportDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannFileManager.cpp	CMannFileManager	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannKeyPropertiesDlgFE.cpp	CMannKeyPropertiesDlgFE	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannNewContextDialog.cpp	CMannNewContextDialog	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannNewSubADBFilterDialog.cpp	CMannNewSubADBFilterDialog	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannTagDefEditorDialog.cpp	CMannTagDefEditorDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannTagEditorDialog.cpp	CMannTagEditorDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannTransitionPicker.cpp	CMannTransitionPickerDlg	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannTransitionSettings.cpp	CMannTransitionSettingsDlg	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/MannequinDialog.cpp	CMannequinDialog	CBaseFrameWnd
+message-map	Code/Sandbox/EditorQt/Mannequin/MannequinNodes.cpp	CMannNodesCtrl	CTreeCtrlReport
+message-map	Code/Sandbox/EditorQt/Mannequin/SequencerDopeSheet.cpp	CSequencerDopeSheet	CSequencerDopeSheetBase
+message-map	Code/Sandbox/EditorQt/Mannequin/SequencerDopeSheetBase.cpp	CSequencerDopeSheetBase	CWnd
+message-map	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.cpp	CSequencerKeyPropertiesDlg	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.cpp	CSequencerTrackPropsDlg	CDialog
+message-map	Code/Sandbox/EditorQt/Mannequin/SequencerSplitter.cpp	CSequencerSplitter	CClampedSplitterWnd
+message-map	Code/Sandbox/EditorQt/MatEditPreviewDlg.cpp	CMatEditPreviewDlg	CToolbarDialog
+message-map	Code/Sandbox/EditorQt/Material/MaterialBrowser.cpp	CMaterialBrowserCtrl	CWnd
+message-map	Code/Sandbox/EditorQt/Material/MaterialBrowser.cpp	CMaterialBrowserTreeCtrl	CTreeCtrlReport
+message-map	Code/Sandbox/EditorQt/Material/MaterialDialog.cpp	CMaterialDialog	CBaseFrameWnd
+message-map	Code/Sandbox/EditorQt/Material/MaterialImageListCtrl.cpp	CMaterialImageListCtrl	CImageListCtrl
+message-map	Code/Sandbox/EditorQt/MissionProps.cpp	CMissionProps	CPropertyPage
+message-map	Code/Sandbox/EditorQt/Particles/ParticleDialog.cpp	CParticleDialog	CBaseLibraryDialog
+message-map	Code/Sandbox/EditorQt/SelectEntityClsDialog.cpp	CSelectEntityClsDialog	CXTResizeDialog
+message-map	Code/Sandbox/EditorQt/Terrain/GenerationParam.cpp	CGenerationParam	CDialog
+message-map	Code/Sandbox/EditorQt/TerrainDialog.cpp	CTerrainDialog	CBaseFrameWnd
+message-map	Code/Sandbox/EditorQt/TerrainTextureExport.cpp	CTerrainTextureExport	CDialog
+message-map	Code/Sandbox/EditorQt/TrackViewFBXImportPreviewDialog.cpp	CTrackViewFBXImportPreviewDialog	CDialog
+message-map	Code/Sandbox/EditorQt/Util/FileChangeMonitor.cpp	CFileChangeMonitorWindow	CWnd
+message-map	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CDialogEditorDialog	CXTPFrameWnd
+message-map	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CDialogFolderCtrl	CXTPReportControl
+message-map	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.cpp	CDialogScriptView	CXTPReportControl
+message-map	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.cpp	CDialogScriptViewView	CXTPReportView
+message-map	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.cpp	MyCXTPReportInplaceList	CListBox
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/Audio/WaveGraphCtrl.cpp	CWaveGraphCtrl	CWnd
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/Controls/JoystickCtrl.cpp	CJoystickCtrl	CScrollableWindow
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/Controls/ScrollableWindow.cpp	CScrollableWindow	CWnd
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/EffectorInfoWnd.cpp	CEffectorInfoWnd	CToolbarDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/EffectorInfoWnd.cpp	CFacialControllerContainerDialog	CToolbarDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialEditorDialog.cpp	CFacialEditorDialog	CXTPFrameWnd
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialExpressionsDialog.cpp	CExpressionsTabCtrl	CTabCtrl
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialExpressionsDialog.cpp	CExpressionsTreeCtrl	CXTTreeCtrl
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialExpressionsDialog.cpp	CFacialExpressionsDialog	CDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialJoystickDialog.cpp	CFacialJoystickDialog	CToolbarDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialPreviewDialog.cpp	CFacialPreviewDialog	CToolbarDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialPreviewOptionsDialog.cpp	CFacialPreviewOptionsDialog	CDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSequenceDialog.cpp	CFacialChannelTreeCtrl	CXTTreeCtrl
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSequenceDialog.cpp	CFacialSequenceDialog	CCustomFrameWnd
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSequenceDialog.cpp	CFacialSequencePropertiesDialog	CDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSlidersCtrl.cpp	CFacialSlidersCtrl	CListCtrlEx
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSlidersDialog.cpp	CFacialSlidersDialog	CDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/FacialVideoFrameDialog.cpp	CFacialVideoFrameDialog	CToolbarDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/JoystickPropertiesDlg.cpp	CJoystickPropertiesDlg	CDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/MultiLineStringDlg.cpp	CMultiLineStringDlg	CXTResizeDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/OverwriteConfirmDialog.cpp	COverwriteConfirmDialog	CDialog
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/PhonemesCtrl.cpp	CPhonemesCtrl	CWnd
+message-map	Code/Sandbox/Plugins/FacialEditorPlugin/ReportDialog.cpp	CReportDialog	CXTResizeDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/BitmapToolTip.cpp	CBitmapToolTip	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ColorButton.cpp	CColorButton	CButton
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ColorGradientCtrl.cpp	CColorGradientCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/DLGBARS.CPP	CDlgStatusBar	CStatusBar
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/DLGBARS.CPP	CDlgToolBar	CToolBar
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/FillSliderCtrl.cpp	CFillSliderCtrl	CSliderCtrlEx
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/HotTrackingTreeCtrl.cpp	CHotTrackingTreeCtrl	CTreeCtrl
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ImageHistogramCtrl.cpp	CImageHistogramCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ImageListCtrl.cpp	CImageListCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceButton.cpp	CInPlaceButton	CXTPButton
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceButton.cpp	CInPlaceColorButton	CColorButton
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.cpp	CInPlaceCBEdit	CEdit
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.cpp	CInPlaceCBListBox	CListBox
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.cpp	CInPlaceCBScrollBar	CXTPScrollBar
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.cpp	CInPlaceComboBox	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceEdit.cpp	CInPlaceEdit	CEdit
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ListCtrlEx.cpp	CControlsListBox	CListBox
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ListCtrlEx.cpp	CListCtrlEx	CXTListCtrl
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/MFCPropertyTree.cpp	CMFCPropertyTree	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/NumberCtrl.cpp	CNumberCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/NumberCtrlEdit.cpp	CNumberCtrlEdit	CEdit
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PreviewModelCtrl.cpp	CPreviewModelCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertiesPanel.cpp	CPropertiesPanel	CDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertyCtrl.cpp	CPropertyCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertyCtrlEx.cpp	CPropertyCategoryDialog	CDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertyCtrlEx.cpp	CPropertyCtrlEx	CPropertyCtrl
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/RollupCtrl.cpp	CRollupCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SliderCtrlEx.cpp	CSliderCtrlCustomDraw	CSliderCtrlEx
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SliderCtrlEx.cpp	CSliderCtrlEx	CSliderCtrl
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SplineCtrl.cpp	CSplineCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SplineCtrlEx.cpp	CSplineCtrlEx	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SplitterCtrl.cpp	CSplitterCtrl	CSplitterWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TimelineCtrl.cpp	CTimelineCtrl	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TreeCtrlEx.cpp	CTreeCtrlEx	CTreeCtrl
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TreeCtrlReport.cpp	CTreeCtrlReport	CXTPReportControl
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/BaseFrameWnd.cpp	CBaseFrameWnd	CXTPFrameWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/CheckOutDialog.cpp	CCheckOutDialog	CDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/CustomColorDialog.cpp	CCustomColorDialog	CMFCColorDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/CustomColorDialog.cpp	CScreenWnd	CWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/GenericOverwriteDialog.cpp	CGenericOverwriteDialog	CDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/GenericSelectItemDialog.cpp	CGenericSelectItemDialog	CXTResizeDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/SourceControlAddDlg.cpp	CSourceControlAddDlg	CDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/SourceControlDescDlg.cpp	CSourceControlDescDlg	CDialog
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/ToolbarDialog.cpp	CCustomFrameWnd	CXTPFrameWnd
+message-map	Code/Sandbox/Plugins/MFCToolsPlugin/QMfcApp/qmfcviewporthost.cpp	QMfcContainer	CWnd
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/ItemDescriptionDlg.cpp	CItemDescriptionDlg	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectActionDialog.cpp	CSmartObjectActionDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectClassDialog.cpp	CSmartObjectClassDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEventDialog.cpp	CSmartObjectEventDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectHelperDialog.cpp	CSmartObjectHelperDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectPatternDialog.cpp	CSmartObjectPatternDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectStateDialog.cpp	CSmartObjectStateDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectTemplateDialog.cpp	CSmartObjectTemplateDialog	CDialog
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectsEditorDialog.cpp	CDragReportCtrl	CXTPReportControl
+message-map	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectsEditorDialog.cpp	CSmartObjectsEditorDialog	CXTPFrameWnd
+message-map	Code/Sandbox/Plugins/VehicleEditor/PropertyCtrlExt.cpp	CPropertyCtrlExt	CPropertyCtrl
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehicleEditorDialog.cpp	CVehicleEditorDialog	CXTPFrameWnd
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehicleFXPanel.cpp	CVehicleFXPanel	CWnd
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehicleModificationDialog.h	CVehicleModificationDialog	CDialog
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehicleMovementPanel.cpp	CVehicleMovementPanel	CWnd
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehiclePaintsPanel.cpp	CVehiclePaintsPanel	CXTResizeDialog
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.cpp	CPartsToolsPanel	CDialog
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.cpp	CVehiclePartsPanel	CWnd
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.cpp	CVehicleScaleDialog	CDialog
+message-map	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.cpp	CWheelMasterDialog	CDialog
+ui-class	Code/Sandbox/EditorQt/DataBaseDialog.h	CDataBaseDialog	CToolbarDialog
+ui-class	Code/Sandbox/EditorQt/DataBaseDialog.h	CDataBaseDialogPage	CToolbarDialog
+ui-class	Code/Sandbox/EditorQt/DatabaseFrameWnd.h	CDatabaseFrameWnd	CBaseFrameWnd
+ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenRecord	CXTPReportRecord
+ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CGameTokenTreeContainerDialog	CToolbarDialog
+ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CXTPTaskPanelSpecific	CXTPTaskPanel
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.h	CFlowGraphEditModuleDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.h	CFlowGraphNewModuleInputDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGGraphPropsPanel	CWnd
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGSelNodeInfoPanel	CWnd
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CMyPaintManager	CXTPReportPaintManager
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CSearchResult	CXTPReportRecord
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.h	CFlowGraphSearchResultsCtrl	CXTPReportControl
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.h	CFlowGraphNewTokenDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.h	CFlowGraphTokensCtrl	CWnd
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.h	CFlowGraphTokensDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CComponentRecord	CXTPReportRecord
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CHyperGraphComponentsReportCtrl	CXTPReportControl
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.h	CHyperGraphDialog	CXTPFrameWnd
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.h	CHyperGraphView	CView
+ui-class	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareEditor.h	CLensFlareEditor	CDatabaseFrameWnd
+ui-class	Code/Sandbox/EditorQt/Mannequin/Controls/MannImportBackgroundDialog.h	CMannImportBackgroundDialog	CDialog
+ui-class	Code/Sandbox/EditorQt/Mannequin/Controls/MannequinEditorPage.h	CMannequinEditorPage	CToolbarDialog
+ui-class	Code/Sandbox/EditorQt/Mannequin/MannContextEditorDialog.cpp	CXTPMannContextRecord	CXTPReportRecord
+ui-class	Code/Sandbox/EditorQt/Mannequin/MannErrorReportDialog.cpp	CMannErrorMessageRecord	CXTPReportRecord
+ui-class	Code/Sandbox/EditorQt/Mannequin/MannFileManager.cpp	CXTPMannFileRecord	CXTPReportRecord
+ui-class	Code/Sandbox/EditorQt/Mannequin/MannequinDialog.h	CMannequinDialog	CBaseFrameWnd
+ui-class	Code/Sandbox/EditorQt/Mannequin/SequencerDopeSheetBase.h	CSequencerDopeSheetBase	CWnd
+ui-class	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.h	CSequencerKeyPropertiesDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.h	CSequencerTrackPropsDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/MatEditPreviewDlg.h	CMatEditPreviewDlg	CToolbarDialog
+ui-class	Code/Sandbox/EditorQt/Material/MaterialBrowser.h	CMaterialBrowserCtrl	CToolbarDialog
+ui-class	Code/Sandbox/EditorQt/Material/MaterialBrowser.h	CMaterialToolBar	CXTPToolBar
+ui-class	Code/Sandbox/EditorQt/Material/MaterialDialog.h	CMaterialDialog	CBaseFrameWnd
+ui-class	Code/Sandbox/EditorQt/MissionProps.h	CMissionProps	CPropertyPage
+ui-class	Code/Sandbox/EditorQt/Terrain/GenerationParam.h	CGenerationParam	CDialog
+ui-class	Code/Sandbox/EditorQt/TerrainDialog.h	CTerrainDialog	CBaseFrameWnd
+ui-class	Code/Sandbox/EditorQt/TerrainTextureExport.h	CTerrainTextureExport	CDialog
+ui-class	Code/Sandbox/EditorQt/TrackViewFBXImportPreviewDialog.h	CTrackViewFBXImportPreviewDialog	CDialog
+ui-class	Code/Sandbox/EditorQt/Util/FileChangeMonitor.cpp	CFileChangeMonitorWindow	CWnd
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CMyPaintManager	CXTPReportPaintManager
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CTreeScriptRecord	CXTPReportRecord
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.h	CDialogEditorDialog	CXTPFrameWnd
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.h	CDialogFolderCtrl	CXTPReportControl
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptRecord.cpp	CHelperCheckedItem	CXTPReportRecordItemText
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptRecord.cpp	CHelperConstraint	CXTPReportRecordItem
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptRecord.cpp	CLineNo	CXTPReportRecordItemText
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptRecord.h	CDialogScriptRecord	CXTPReportRecord
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.cpp	CDialogColumn	CXTPReportColumn
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.cpp	CDialogScriptView	CXTPReportPaintManager
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.h	CDialogScriptView	CXTPReportControl
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.h	CDialogScriptViewView	CXTPReportView
+ui-class	Code/Sandbox/Plugins/DialogEditor/DialogScriptView.h	MyCXTPReportInplaceList	CXTPReportInplaceControl
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/Audio/WaveGraphCtrl.h	CWaveGraphCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/Controls/ScrollableWindow.h	CScrollableWindow	CWnd
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/EffectorInfoWnd.cpp	CEffectorControllersTheme	CXTPTaskPanelPaintManagerPlain
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/EffectorInfoWnd.cpp	CFacialControllerContainerDialog	CToolbarDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/EffectorInfoWnd.h	CEffectorInfoWnd	CToolbarDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialEditorDialog.h	CFacialEditorDialog	CXTPFrameWnd
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialEditorDialog.h	CFacialEditorView	CView
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialExpressionsDialog.h	CFacialExpressionsDialog	CDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialJoystickDialog.h	CFacialJoystickDialog	CToolbarDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialPreviewDialog.h	CFacialPreviewDialog	CToolbarDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialPreviewOptionsDialog.h	CFacialPreviewOptionsDialog	CDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSequenceDialog.cpp	CFacialSequencePropertiesDialog	CDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialSlidersDialog.h	CFacialSlidersDialog	CDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/FacialVideoFrameDialog.h	CFacialVideoFrameDialog	CToolbarDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/JoystickPropertiesDlg.h	CJoystickPropertiesDlg	CDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/OverwriteConfirmDialog.h	COverwriteConfirmDialog	CDialog
+ui-class	Code/Sandbox/Plugins/FacialEditorPlugin/PhonemesCtrl.h	CPhonemesCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/BitmapToolTip.h	CBitmapToolTip	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ColorCheckBox.h	CCustomButton	CXTPButton
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ColorGradientCtrl.h	CColorGradientCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/DLGBARS.H	CDlgStatusBar	CStatusBar
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/DLGBARS.H	CDlgToolBar	CToolBar
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ImageHistogramCtrl.h	CImageHistogramCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/ImageListCtrl.h	CImageListCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceButton.h	CInPlaceButton	CXTPButton
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.h	CInPlaceCBEdit	CXTPEdit
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.h	CInPlaceCBScrollBar	CXTPScrollBar
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceComboBox.h	CInPlaceComboBox	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/InPlaceEdit.h	CInPlaceEdit	CXTPEdit
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/MFCPropertyTree.h	CMFCPropertyTree	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/NumberCtrl.h	CNumberCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PreviewModelCtrl.h	CPreviewModelCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertiesPanel.h	CPropertiesPanel	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertyCtrl.h	CPropertyCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/PropertyCtrlEx.h	CPropertyCategoryDialog	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/RollupCtrl.h	CRollupCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SplineCtrl.h	CSplineCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/SplineCtrlEx.h	CSplineCtrlEx	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TimelineCtrl.h	CTimelineCtrl	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TreeCtrlReport.cpp	CTreeCtrlReportPaintManager	CXTPReportPaintManager
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TreeCtrlReport.cpp	CXTPReportRecordItemText_Custom	CXTPReportRecordItemText
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TreeCtrlReport.h	CTreeCtrlReport	CXTPReportControl
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Controls/TreeCtrlReport.h	CTreeItemRecord	CXTPReportRecord
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/BaseFrameWnd.h	CBaseFrameWnd	CXTPFrameWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/CheckOutDialog.h	CCheckOutDialog	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/CustomColorDialog.cpp	CScreenWnd	CWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/GenericOverwriteDialog.h	CGenericOverwriteDialog	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/SourceControlAddDlg.h	CSourceControlAddDlg	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/SourceControlDescDlg.h	CSourceControlDescDlg	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/StringInputDialog.h	CStringInputDialog	CDialog
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/ToolbarDialog.h	CCustomFrameWnd	CXTPFrameWnd
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/Dialogs/ToolbarDialog.h	CToolbarDialog	CXTPDialogBase
+ui-class	Code/Sandbox/Plugins/MFCToolsPlugin/QMfcApp/qmfcviewporthost.h	QMfcContainer	CWnd
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/ItemDescriptionDlg.h	CItemDescriptionDlg	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectActionDialog.h	CSmartObjectActionDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectClassDialog.h	CSmartObjectClassDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectEventDialog.h	CSmartObjectEventDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectHelperDialog.h	CSmartObjectHelperDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectPatternDialog.h	CSmartObjectPatternDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectStateDialog.h	CSmartObjectStateDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectTemplateDialog.h	CSmartObjectTemplateDialog	CDialog
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectsEditorDialog.cpp	CMyPaintManager	CXTPReportPaintManager
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectsEditorDialog.cpp	CSmartObjectEntry	CXTPReportRecord
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectsEditorDialog.h	CDragReportCtrl	CXTPReportControl
+ui-class	Code/Sandbox/Plugins/SmartObjectEditor/SmartObjectsEditorDialog.h	CSmartObjectsEditorDialog	CXTPFrameWnd
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehicleEditorDialog.h	CVehicleEditorDialog	CXTPFrameWnd
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehicleFXPanel.h	CVehicleFXPanel	CWnd
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehicleModificationDialog.h	CVehicleModificationDialog	CDialog
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehicleMovementPanel.h	CVehicleMovementPanel	CWnd
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.cpp	CVehicleScaleDialog	CDialog
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.h	CPartsToolsPanel	CDialog
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.h	CVehiclePartsPanel	CWnd
+ui-class	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.h	CWheelMasterDialog	CDialog

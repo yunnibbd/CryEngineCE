@@ -48,7 +48,10 @@ def build(bld):
 			Settings(
 				files = [
 					'Alembic/AlembicCompileDialog.cpp',
+					'CustomActions/CustomActionDialog.cpp',
+					'Dialogs/DuplicatedObjectsHandlerDlg.cpp',
 					'Dialogs/ResourceCompilerDialog.cpp',
+					'MissionSelectDialog.cpp',
 					'ResizeResolutionDialog.cpp',
 					'TerrainFormulaDlg.cpp'
 				],
