@@ -10,8 +10,24 @@
             "RuntimeType/EditorRuntimeTypeMigration.md"
         ],
         "VersionControl/MFC-free": [
+            "VersionControl/AssetFilesProvider.cpp",
+            "VersionControl/AssetsVCSCheckerOut.cpp",
             "VersionControl/AssetsVCSReverter.cpp",
-            "VersionControl/AssetsVCSSynchronizer.cpp"
+            "VersionControl/AssetsVCSStatusProvider.cpp",
+            "VersionControl/AssetsVCSSynchronizer.cpp",
+            "VersionControl/IVersionControlAdapter.cpp",
+            "VersionControl/VersionControl.cpp",
+            "VersionControl/VersionControlCache.cpp",
+            "VersionControl/VersionControlErrorHandler.cpp",
+            "VersionControl/VersionControlFileOperationsExecutor.cpp",
+            "VersionControl/VersionControlInitializer.cpp",
+            "VersionControl/VersionControlTaskManager.cpp"
+        ],
+        "VersionControl/MFC-free/UI": [
+            "VersionControl/UI/ResolveConflictsDialog.cpp",
+            "VersionControl/UI/VersionControlHistoryTab.cpp",
+            "VersionControl/UI/VersionControlMainWindow.cpp",
+            "VersionControl/UI/VersionControlSettingsTab.cpp"
         ],
         "Root": [
             "EditorCommon.qrc", 
@@ -237,12 +253,14 @@
             "Objects/ISelectionGroup.h", 
             "Objects/ObjectLoader.cpp", 
             "Objects/ObjectLoader.h", 
+            "Objects/ObjectClassDescFactory.h",
             "Objects/ObjectPropertyWidget.cpp", 
             "Objects/ObjectPropertyWidget.h"
         ], 
         "LevelEditor/Tools": [
             "LevelEditor/Tools/EditTool.cpp", 
             "LevelEditor/Tools/EditTool.h", 
+            "LevelEditor/Tools/EditToolClassDesc.h",
             "LevelEditor/Tools/DeepSelection.cpp", 
             "LevelEditor/Tools/DeepSelection.h", 
             "LevelEditor/Tools/ObjectMode.cpp", 
@@ -884,45 +902,31 @@
     }, 
     "Uber_VersionControl.cpp": {
         "VersionControl": [
-            "VersionControl/AssetFilesProvider.cpp", 
             "VersionControl/AssetFilesProvider.h", 
             "VersionControl/AssetsVCSCheckerOut.h", 
-            "VersionControl/AssetsVCSCheckerOut.cpp", 
             "VersionControl/AssetsVCSReverter.h", 
-            "VersionControl/AssetsVCSStatusProvider.cpp", 
             "VersionControl/AssetsVCSStatusProvider.h", 
             "VersionControl/AssetsVCSSynchronizer.h", 
-            "VersionControl/IVersionControlAdapter.cpp", 
             "VersionControl/IVersionControlAdapter.h", 
-            "VersionControl/VersionControl.cpp", 
             "VersionControl/VersionControl.h", 
-            "VersionControl/VersionControlCache.cpp", 
             "VersionControl/VersionControlCache.h", 
             "VersionControl/VersionControlError.h", 
-            "VersionControl/VersionControlErrorHandler.cpp", 
             "VersionControl/VersionControlErrorHandler.h", 
             "VersionControl/VersionControlFileConflictStatus.h", 
-            "VersionControl/VersionControlFileOperationsExecutor.cpp", 
             "VersionControl/VersionControlFileOperationsExecutor.h", 
             "VersionControl/VersionControlFileStatus.h", 
             "VersionControl/VersionControlFileStatusUpdate.h", 
-            "VersionControl/VersionControlInitializer.cpp", 
             "VersionControl/VersionControlInitializer.h", 
             "VersionControl/VersionControlResult.h", 
-            "VersionControl/VersionControlTaskManager.cpp", 
             "VersionControl/VersionControlTaskManager.h"
         ], 
         "VersionControl/UI": [
-            "VersionControl/UI/ResolveConflictsDialog.cpp", 
             "VersionControl/UI/ResolveConflictsDialog.h", 
-            "VersionControl/UI/VersionControlHistoryTab.cpp", 
             "VersionControl/UI/VersionControlHistoryTab.h", 
-            "VersionControl/UI/VersionControlMainWindow.cpp", 
             "VersionControl/UI/VersionControlMainWindow.h", 
             "VersionControl/UI/VersionControlPendingChangesTab.cpp", 
             "VersionControl/UI/VersionControlPendingChangesTab.h", 
             "VersionControl/UI/VersionControlSettingsTab.h", 
-            "VersionControl/UI/VersionControlSettingsTab.cpp", 
             "VersionControl/UI/VersionControlTrayWidget.cpp", 
             "VersionControl/UI/VersionControlTrayWidget.h"
         ]

@@ -10,8 +10,6 @@ class CMaterialEditor;
 class CPickMaterialTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CPickMaterialTool)
-
 	CPickMaterialTool();
 
 	//! Use this to attach the edit tool to an editor. This means the asset picked will be opened in the current editor
@@ -21,13 +19,13 @@ public:
 	// CEditTool implementation
 	//////////////////////////////////////////////////////////////////////////
 	virtual string GetDisplayName() const override { return "Pick Material"; }
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   Display(SDisplayContext& dc);
 	//////////////////////////////////////////////////////////////////////////
 
 protected:
 
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point);
+	bool OnMouseMove(CViewport* view, UINT nFlags, POINT point);
 	void OnHover(IMaterial* pMaterial);
 	void OnPicked(IMaterial* pEditorMaterial);
 

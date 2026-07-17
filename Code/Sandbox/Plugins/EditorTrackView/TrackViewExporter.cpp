@@ -451,7 +451,7 @@ bool CTrackViewExporter::AddSelectedEntityObjects()
 		if (pEntityObject)
 		{
 			// Don't add selected cameraTarget nodes directly. Add them through GetLookAt, before you add camera object.
-			if (pEntityObject->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+			if (dynamic_cast<const CCameraObjectTarget*>(pEntityObject))
 			{
 				if (numSelectedNodes == 1)
 				{
@@ -464,7 +464,7 @@ bool CTrackViewExporter::AddSelectedEntityObjects()
 
 			CBaseObjectPtr pLookAt = pEntityObject->GetLookAt();
 
-			if (pLookAt && pLookAt->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+			if (pLookAt && dynamic_cast<const CCameraObjectTarget*>(pLookAt.get()))
 			{
 				AddObject(pLookAt);
 			}
@@ -504,7 +504,7 @@ bool CTrackViewExporter::AddObject(CBaseObject* pBaseObj)
 	 */
 	m_pBaseObj = pBaseObj;
 
-	if (pBaseObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pBaseObj))
 	{
 		AddEntityAnimationData(pBaseObj);
 		return true;
@@ -534,14 +534,14 @@ void CTrackViewExporter::AddEntityAnimationData(CBaseObject* pBaseObj)
 {
 	SExportObject* pObj = new SExportObject(m_pBaseObj->GetName());
 
-	if (pBaseObj->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+	if (dynamic_cast<const CCameraObject*>(pBaseObj))
 	{
 		pObj->SetObjectEntityType(Export::eCamera);
 
 		CBaseObjectPtr pLookAt = pBaseObj->GetLookAt();
 		if (pLookAt)
 		{
-			if (pLookAt->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+			if (dynamic_cast<const CCameraObjectTarget*>(pLookAt.get()))
 			{
 				cry_strcpy(pObj->cameraTargetNodeName, pLookAt->GetName());
 			}
@@ -549,7 +549,7 @@ void CTrackViewExporter::AddEntityAnimationData(CBaseObject* pBaseObj)
 
 		ProcessEntityAnimationTrack(pBaseObj, pObj, eAnimParamType_FOV);
 	}
-	else if (pBaseObj->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+	else if (dynamic_cast<const CCameraObjectTarget*>(pBaseObj))
 	{
 		pObj->SetObjectEntityType(Export::eCameraTarget);
 	}
@@ -682,14 +682,14 @@ void CTrackViewExporter::ProcessEntityAnimationTrack(const CBaseObject* pBaseObj
 {
 	CTrackViewAnimNode* pEntityNode = nullptr;
 
-	if (pBaseObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pBaseObj))
 	{
 		pEntityNode = CTrackViewPlugin::GetSequenceManager()->GetActiveAnimNode(static_cast<const CEntityObject*>(pBaseObj));
 	}
 
 	CTrackViewTrack* pEntityTrack = (pEntityNode ? pEntityNode->GetTrackForParameter(entityTrackParamType) : 0);
 
-	bool bIsCameraTargetObject = pBaseObj->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget));
+	bool bIsCameraTargetObject = dynamic_cast<const CCameraObjectTarget*>(pBaseObj) != nullptr;
 
 	if (!pEntityTrack)
 	{
@@ -708,7 +708,7 @@ void CTrackViewExporter::ProcessEntityAnimationTrack(const CBaseObject* pBaseObj
 		return;
 	}
 
-	bool bIsCameraObject = pBaseObj->IsKindOf(RUNTIME_CLASS(CCameraObject));
+	bool bIsCameraObject = dynamic_cast<const CCameraObject*>(pBaseObj) != nullptr;
 
 	if (pEntityTrack->GetParameterType() == eAnimParamType_Rotation && bIsCameraObject)
 	{
@@ -743,7 +743,7 @@ void CTrackViewExporter::ProcessEntityAnimationTrack(const CBaseObject* pBaseObj
 
 			CTrackViewAnimNode* pCameraNode = nullptr;
 
-			if (pBaseObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pBaseObj))
 			{
 				pCameraNode = CTrackViewPlugin::GetSequenceManager()->GetActiveAnimNode(static_cast<const CEntityObject*>(pBaseObj));
 			}
@@ -815,7 +815,7 @@ void CTrackViewExporter::AddPosRotScale(SExportObject* pObj, const CBaseObject* 
 	pObj->scale.y = scale.y;
 	pObj->scale.z = scale.z;
 
-	if (pBaseObj->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+	if (dynamic_cast<const CCameraObjectTarget*>(pBaseObj))
 	{
 		AddEntityData(pObj, eAnimParamType_PositionX, pBaseObj->GetPos().x, 0.0f);
 		AddEntityData(pObj, eAnimParamType_PositionY, pBaseObj->GetPos().y, 0.0f);
@@ -865,7 +865,7 @@ bool CTrackViewExporter::AddObjectsFromSequence(CTrackViewSequence* pSequence, X
 
 			SExportObject* pObj = new SExportObject(pEntityObject->GetName());
 
-			if (pEntityObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+			if (dynamic_cast<const CCameraObject*>(pEntityObject))
 			{
 				pObj->SetObjectEntityType(Export::eCamera);
 				CBaseObjectPtr pLookAt = pEntityObject->GetLookAt();
@@ -878,7 +878,7 @@ bool CTrackViewExporter::AddObjectsFromSequence(CTrackViewSequence* pSequence, X
 					}
 				}
 			}
-			else if (pEntityObject->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+			else if (dynamic_cast<const CCameraObjectTarget*>(pEntityObject))
 			{
 				// Add camera target through and before its camera object.
 				continue;
@@ -1078,7 +1078,7 @@ bool CTrackViewExporter::IsDuplicateObjectBeingAdded(const string& newObjectName
 
 bool CTrackViewExporter::AddCameraTargetObject(CBaseObjectPtr pLookAt)
 {
-	if (pLookAt && pLookAt->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+	if (pLookAt && dynamic_cast<const CCameraObjectTarget*>(pLookAt.get()))
 	{
 		if (IsDuplicateObjectBeingAdded(pLookAt->GetName()))
 		{
@@ -1238,7 +1238,7 @@ bool CTrackViewExporter::ProcessObjectsForExport()
 			entityData.dataType = (EAnimParamType)eAnimParamType_RotationZ;
 			pObj->AddEntityAnimationData(entityData);
 
-			if (pObject->IsKindOf(RUNTIME_CLASS(CCameraObject)) || pObj->GetObjectEntityType() == Export::eCamera)
+			if (dynamic_cast<const CCameraObject*>(pObject) || pObj->GetObjectEntityType() == Export::eCamera)
 			{
 				entityData.dataType = (EAnimParamType)eAnimParamType_FOV;
 				CCameraObject* pCameraObject = (CCameraObject*)pObject;

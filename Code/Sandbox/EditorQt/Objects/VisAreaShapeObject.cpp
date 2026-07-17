@@ -13,11 +13,6 @@ REGISTER_CLASS_DESC(COccluderAreaObjectClassDesc);
 REGISTER_CLASS_DESC(COccluderPlaneObjectClassDesc);
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CVisAreaShapeObject, CShapeObject)
-IMPLEMENT_DYNCREATE(COccluderAreaObject, CVisAreaShapeObject)
-IMPLEMENT_DYNCREATE(COccluderPlaneObject, CVisAreaShapeObject)
-IMPLEMENT_DYNCREATE(CPortalShapeObject, CVisAreaShapeObject)
-
 //////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////

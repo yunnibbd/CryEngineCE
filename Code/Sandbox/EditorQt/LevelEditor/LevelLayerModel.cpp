@@ -594,7 +594,7 @@ bool CLevelLayerModel::canDropMimeData(const QMimeData* pData, Qt::DropAction ac
 			//find if we have a prefab or a group in the hierarchy, if we do run the safety checks
 			CBaseObject* pFound = pTargetObject;
 
-			if (!pFound->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+			if (!dynamic_cast<const CPrefabObject*>(pFound))
 			{
 			  pFound = pFound->GetPrefab();
 			}
@@ -1026,7 +1026,7 @@ void CLevelLayerModel::RemoveObjects(const std::vector<CBaseObject*>& objects)
 void CLevelLayerModel::UpdateCachedDataForObject(const CBaseObject* pObject)
 {
 	string flowGraphName = "";
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		const CEntityObject* pEntity = static_cast<const CEntityObject*>(pObject);
 		std::vector<CHyperFlowGraph*> flowgraphs;
@@ -1595,7 +1595,7 @@ const char* CLevelLayerModel::GetMaterialName(CBaseObject* pObject, bool bUseCus
 	else
 	{
 		// Get default material stored in CGF file
-		if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+		if (dynamic_cast<const CBrushObject*>(pObject))
 		{
 			CBrushObject* pBrush = (CBrushObject*)pObject;
 
@@ -1612,7 +1612,7 @@ const char* CLevelLayerModel::GetMaterialName(CBaseObject* pObject, bool bUseCus
 				}
 			}
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		else if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntity = (CEntityObject*)pObject;
 			if (pEntity->GetProperties())
@@ -1684,7 +1684,7 @@ void CLevelLayerModel::GetMaterialBreakability(std::set<string>* breakTypes, CMa
 
 const char* CLevelLayerModel::GetSmartObject(CBaseObject* pObject) const
 {
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntity = (CEntityObject*)pObject;
 		return (const char*)pEntity->GetSmartObjectClass();
@@ -1704,18 +1704,18 @@ const char* CLevelLayerModel::GetFlowGraphNames(CBaseObject* pObject) const
 
 const char* CLevelLayerModel::GetGeometryFile(const CBaseObject* pObject) const
 {
-	if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		const CBrushObject* pObj = (const CBrushObject*)pObject;
 		return pObj->GetGeometryFile().c_str();
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CGeomEntity)))
+	else if (dynamic_cast<const CGeomEntity*>(pObject))
 	{
 		const CGeomEntity* pObj = (const CGeomEntity*)pObject;
 		return pObj->GetGeometryFile().c_str();
 
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		const CEntityObject* pEntity = static_cast<const CEntityObject*>(pObject);
 		IRenderNode* pEngineNode = pEntity->GetEngineNode();
@@ -1764,7 +1764,7 @@ uint CLevelLayerModel::GETLODNumber(CBaseObject* pObject) const
 {
 	IStatObj::SStatistics stats;
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		CBrushObject* pBrush = (CBrushObject*)pObject;
 
@@ -1778,7 +1778,7 @@ uint CLevelLayerModel::GETLODNumber(CBaseObject* pObject) const
 			}
 		}
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CGeomEntity)))
+	else if (dynamic_cast<const CGeomEntity*>(pObject))
 	{
 		CGeomEntity* pGeomEntity = (CGeomEntity*)pObject;
 		IRenderNode* pEngineNode = pGeomEntity->GetEngineNode();
@@ -1792,7 +1792,7 @@ uint CLevelLayerModel::GETLODNumber(CBaseObject* pObject) const
 			}
 		}
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntity = static_cast<CEntityObject*>(pObject);
 		IRenderNode* pEngineNode = pEntity->GetEngineNode();
@@ -1843,7 +1843,7 @@ uint CLevelLayerModel::GETLODNumber(CBaseObject* pObject) const
 
 int CLevelLayerModel::GetAIGroupID(CBaseObject* pObject) const
 {
-	if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntity = (CEntityObject*)pObject;
 		CVarBlock* pProperties = pEntity->GetProperties2();

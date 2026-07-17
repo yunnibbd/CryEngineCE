@@ -10,9 +10,9 @@
  */
 class CRiverObject : public CRoadObject
 {
-public:
-	DECLARE_DYNCREATE(CRiverObject)
+	friend class TObjectClassDesc<CRiverObject>;
 
+public:
 	CRiverObject();
 
 	virtual void       Serialize(CObjectArchive& ar);

@@ -56,7 +56,6 @@ public:
 };
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNAMIC(CLinkTool, CEditTool)
 
 namespace
 {
@@ -73,7 +72,7 @@ CLinkTool::CLinkTool()
 {
 }
 
-bool CLinkTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CLinkTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	view->SetCursorString("");
 
@@ -155,7 +154,7 @@ void CLinkTool::DrawObjectHelpers(CBaseObject* pObject, SDisplayContext& dc)
 	}
 
 #if defined(USE_GEOM_CACHES)
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntityObject = (CEntityObject*)pObject;
 
@@ -231,7 +230,7 @@ bool CLinkTool::HitTest(CBaseObject* pObject, HitContext& hc)
 	m_hitNodeIndex = 0;
 
 #if defined(USE_GEOM_CACHES)
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntityObject = (CEntityObject*)pObject;
 
@@ -315,7 +314,7 @@ namespace Private_LinkToolCommands
 {
 void Link()
 {
-	if (GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool() && GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()->IsKindOf(RUNTIME_CLASS(CLinkTool)))
+	if (dynamic_cast<CLinkTool*>(GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()))
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(nullptr);
 	else
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(new CLinkTool());

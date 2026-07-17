@@ -391,7 +391,7 @@ void CSurfaceInfoPicker::FindNearestInfoFromEntities(
 		CBaseObject* object((*m_pObjects)[i]);
 		if (object == NULL)
 			continue;
-		if (!object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (!dynamic_cast<const CEntityObject*>(object))
 			continue;
 		if (object->IsHidden() || IsFrozen(object))
 			continue;

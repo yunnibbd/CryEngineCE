@@ -199,8 +199,6 @@ protected:
 
 REGISTER_CLASS_DESC(CEnvironmentProbeObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CEnvironementProbeObject, CEntityObject)
-
 CEnvironementProbeObject::CEnvironementProbeObject()
 {
 	m_entityClass = "EnvironmentLight";
@@ -507,7 +505,7 @@ void CEnvironementProbeObject::UpdateLinks()
 			continue;
 
 		CEntityObject* pTarget = NULL;
-		if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 			pTarget = (CEntityObject*)pObject;
 
 		if (!pTarget)

@@ -26,7 +26,6 @@
 class CEditSplineObjectTool : public CEditTool, public ITransformManipulatorOwner
 {
 public:
-	DECLARE_DYNCREATE(CEditSplineObjectTool)
 
 	CEditSplineObjectTool() :
 		m_pSpline(0),
@@ -38,7 +37,7 @@ public:
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Edit Spline"; }
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags) override;
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags) override;
 	virtual void   SetUserData(const char* key, void* userData) override;
 	virtual void   Display(SDisplayContext& dc) override {}
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -59,7 +58,7 @@ private:
 
 	void SelectPoint(int index);
 	void SetCursor(EStdCursor cursor, bool bForce = false);
-	bool SnapPointToTerrainOrGeometry(CViewport* pView, CPoint& point);
+	bool SnapPointToTerrainOrGeometry(CViewport* pView, POINT& point);
 
 private:
 	CSplineObject*         m_pSpline;
@@ -71,7 +70,6 @@ private:
 	ITransformManipulator* m_pManipulator;
 };
 
-IMPLEMENT_DYNCREATE(CEditSplineObjectTool, CEditTool)
 
 void CEditSplineObjectTool::SetUserData(const char* key, void* userData)
 {
@@ -257,7 +255,7 @@ void CEditSplineObjectTool::OnManipulatorEnd(IDisplayViewport* view, ITransformM
 	}
 }
 
-bool CEditSplineObjectTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CEditSplineObjectTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (!m_pSpline)
 		return false;
@@ -377,7 +375,7 @@ void CEditSplineObjectTool::SetCursor(EStdCursor cursor, bool bForce)
 	}
 }
 
-bool CEditSplineObjectTool::SnapPointToTerrainOrGeometry(CViewport* pView, CPoint& point)
+bool CEditSplineObjectTool::SnapPointToTerrainOrGeometry(CViewport* pView, POINT& point)
 {
 	CRY_ASSERT(m_pSpline);
 
@@ -414,13 +412,12 @@ bool CEditSplineObjectTool::SnapPointToTerrainOrGeometry(CViewport* pView, CPoin
 class CSplitSplineObjectTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CSplitSplineObjectTool)
 
 	CSplitSplineObjectTool();
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Split Spline"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   SetUserData(const char* key, void* userData);
 	virtual void   Display(SDisplayContext& dc) {}
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -434,7 +431,6 @@ private:
 	int            m_curPoint;
 };
 
-IMPLEMENT_DYNCREATE(CSplitSplineObjectTool, CEditTool)
 
 CSplitSplineObjectTool::CSplitSplineObjectTool()
 {
@@ -473,7 +469,7 @@ bool CSplitSplineObjectTool::OnKeyDown(CViewport* view, uint32 nChar, uint32 nRe
 	return true;
 }
 
-bool CSplitSplineObjectTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CSplitSplineObjectTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (!m_pSpline)
 		return false;
@@ -524,13 +520,12 @@ bool CSplitSplineObjectTool::MouseCallback(CViewport* view, EMouseEvent event, C
 class CMergeSplineObjectsTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CMergeSplineObjectsTool)
 
 	CMergeSplineObjectsTool();
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Merge Splines"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   SetUserData(const char* key, void* userData);
 	virtual void   Display(SDisplayContext& dc) {}
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -543,7 +538,6 @@ protected:
 	CSplineObject* m_pSpline;
 };
 
-IMPLEMENT_DYNCREATE(CMergeSplineObjectsTool, CEditTool)
 
 CMergeSplineObjectsTool::CMergeSplineObjectsTool()
 {
@@ -584,7 +578,7 @@ bool CMergeSplineObjectsTool::OnKeyDown(CViewport* view, uint32 nChar, uint32 nR
 	return true;
 }
 
-bool CMergeSplineObjectsTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CMergeSplineObjectsTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseLDown || event == eMouseMove)
 	{
@@ -596,7 +590,7 @@ bool CMergeSplineObjectsTool::MouseCallback(CViewport* view, EMouseEvent event, 
 
 		CBaseObject* pObj = hc.object;
 
-		if (!pObj->IsKindOf(RUNTIME_CLASS(CSplineObject)))
+		if (!dynamic_cast<const CSplineObject*>(pObj))
 			return false;
 
 		CSplineObject* pSpline = (CSplineObject*)pObj;
@@ -664,8 +658,6 @@ bool CMergeSplineObjectsTool::MouseCallback(CViewport* view, EMouseEvent event, 
 
 	return false;
 }
-
-IMPLEMENT_DYNAMIC(CSplineObject, CBaseObject);
 
 //////////////////////////////////////////////////////////////////////////
 CSplineObject::CSplineObject() :
@@ -1110,18 +1102,18 @@ void CSplineObject::SerializeProperties(Serialization::IArchive& ar, bool bMulti
 		if (num_points > 1)
 		{
 			Serialization::SEditToolButton editButton("");
-			editButton.SetToolClass(RUNTIME_CLASS(CEditSplineObjectTool), "object", this);
+			editButton.SetToolClass<CEditSplineObjectTool>("object", this);
 			ar(editButton, "editspline", "^Edit");
 		}
 
 		if (num_points >= 2)
 		{
 			Serialization::SEditToolButton splitButton("");
-			splitButton.SetToolClass(RUNTIME_CLASS(CSplitSplineObjectTool), "object", this);
+			splitButton.SetToolClass<CSplitSplineObjectTool>("object", this);
 			ar(splitButton, "splitspline", "^Split");
 
 			Serialization::SEditToolButton mergeButton("");
-			mergeButton.SetToolClass(RUNTIME_CLASS(CMergeSplineObjectsTool), "object", this);
+			mergeButton.SetToolClass<CMergeSplineObjectsTool>("object", this);
 			ar(mergeButton, "mergespline", "^Merge");
 		}
 		ar.closeBlock();
@@ -1658,7 +1650,7 @@ void CSplineObject::EditSpline()
 
 	CEditTool* pEditTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
 
-	if (!pEditTool->IsKindOf(RUNTIME_CLASS(CEditSplineObjectTool)))
+	if (!dynamic_cast<const CEditSplineObjectTool*>(pEditTool))
 	{
 		pEditTool = new CEditSplineObjectTool;
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(pEditTool);

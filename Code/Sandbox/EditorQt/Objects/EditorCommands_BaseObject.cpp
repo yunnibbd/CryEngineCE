@@ -139,7 +139,7 @@ string PyGetDefaultMaterial(const char* objName)
 		return "";
 
 	string matName = "";
-	if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		CBrushObject* pBrush = static_cast<CBrushObject*>(pObject);
 
@@ -151,7 +151,7 @@ string PyGetDefaultMaterial(const char* objName)
 
 		matName = pBrush->GetIStatObj()->GetMaterial()->GetName();
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntity = static_cast<CEntityObject*>(pObject);
 		IRenderNode* pEngineNode = pEntity->GetEngineNode();
@@ -222,7 +222,7 @@ std::vector<std::string> PyGetFlowGraphsUsingThis(const char* objName)
 	if (pObject == NULL)
 		return list;
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntity = static_cast<CEntityObject*>(pObject);
 		std::vector<CHyperFlowGraph*> flowgraphs;
@@ -470,7 +470,7 @@ int PyGetObjectLodsCount(const char* pName)
 		throw std::runtime_error("Invalid object name.");
 	}
 
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (!dynamic_cast<const CBrushObject*>(pObject))
 	{
 		throw std::runtime_error("Invalid object type.");
 	}
@@ -534,7 +534,7 @@ void PyAttachObject(const char* pParent, const char* pChild, const char* pAttach
 
 	if (attachmentType != CEntityObject::eAT_Pivot)
 	{
-		if (!pParentObject->IsKindOf(RUNTIME_CLASS(CEntityObject)) || !pChildObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (!dynamic_cast<const CEntityObject*>(pParentObject) || !dynamic_cast<const CEntityObject*>(pChildObject))
 		{
 			throw std::runtime_error("Both parent and child must be entities if attaching to bone or node");
 		}

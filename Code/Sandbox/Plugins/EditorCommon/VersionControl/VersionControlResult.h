@@ -5,6 +5,8 @@
 #include "VersionControlError.h"
 #include "VersionControlFileStatusUpdate.h"
 
+#include <vector>
+
 //! This class is responsible for containing the results of execution of a VCS task.
 class EDITOR_COMMON_API CVersionControlResult
 {

@@ -4,6 +4,7 @@
 
 #include "Objects/AreaBox.h"
 #include "DesignerBaseObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 class ICrySizer;
 
@@ -11,9 +12,9 @@ namespace Designer
 {
 class AreaSolidObject final : public DesignerBaseObject<CAreaObjectBase>
 {
-public:
-	DECLARE_DYNCREATE(AreaSolidObject)
+	friend class TObjectClassDesc<AreaSolidObject>;
 
+public:
 	~AreaSolidObject();
 
 	bool                       CreateGameObject();
@@ -80,14 +81,13 @@ protected:
 	ICrySizer*       m_pSizer;
 };
 
-class AreaSolidClassDesc final : public CObjectClassDesc
+class AreaSolidClassDesc final : public TObjectClassDesc<AreaSolidObject>
 {
 public:
 	virtual ObjectType     GetObjectType() override    { return OBJTYPE_VOLUMESOLID; }
 	virtual const char*    ClassName() override        { return "AreaSolid"; }
 	virtual const char*    UIName() override           { return "Solid"; }
 	virtual const char*    Category() override         { return "Area"; }
-	virtual CRuntimeClass* GetRuntimeClass() override  { return RUNTIME_CLASS(AreaSolidObject); }
 	virtual const char*    GetToolClassName() override { return "EditTool.CreateAreaSolidTool"; }
 };
 } // namespace Designer

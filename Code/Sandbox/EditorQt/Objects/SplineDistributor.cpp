@@ -9,11 +9,10 @@
 #include "Material/Material.h"
 #include "Util/MFCUtil.h"
 #include "Objects/InspectorWidgetCreator.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include <Cry3DEngine/I3DEngine.h>
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CSplineDistributor, CSplineObject)
-
 //////////////////////////////////////////////////////////////////////////
 CSplineDistributor::CSplineDistributor() :
 	m_pGeometry(nullptr),
@@ -347,13 +346,12 @@ void CSplineDistributor::SetLayerId(uint16 nLayerId)
 // Class Description of SplineDistributor.
 
 //////////////////////////////////////////////////////////////////////////
-class CSplineDistributorClassDesc : public CObjectClassDesc
+class CSplineDistributorClassDesc : public TObjectClassDesc<CSplineDistributor>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "SplineDistributor"; }
 	const char*    Category()        { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CSplineDistributor); }
 };
 
 REGISTER_CLASS_DESC(CSplineDistributorClassDesc);

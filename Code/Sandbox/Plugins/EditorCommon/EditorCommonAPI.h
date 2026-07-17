@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <CryCore/Platform/platform.h>
+
 #if defined(EDITOR_COMMON_API)
 #error EDITOR_COMMON_API should only be defined in this header. Use EDITOR_COMMON_EXPORTS and EDITOR_COMMON_IMPORTS to control it.
 #endif

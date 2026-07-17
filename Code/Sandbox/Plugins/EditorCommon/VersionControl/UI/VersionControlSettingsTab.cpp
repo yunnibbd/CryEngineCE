@@ -1,7 +1,7 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "VersionControlSettingsTab.h"
 #include "EditorFramework/Preferences.h"
+
 #include <IEditor.h>
 #include <QVBoxLayout>
 

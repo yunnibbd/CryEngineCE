@@ -10,7 +10,6 @@
 #include <QDragLeaveEvent>
 #include <QDragMoveEvent>
 
-IMPLEMENT_DYNAMIC(CBaseObjectCreateTool, CEditTool)
 
 CBaseObjectCreateTool::CBaseObjectCreateTool()
 {}
@@ -18,7 +17,7 @@ CBaseObjectCreateTool::CBaseObjectCreateTool()
 CBaseObjectCreateTool::~CBaseObjectCreateTool()
 {}
 
-bool CBaseObjectCreateTool::MouseCallback(CViewport* pView, EMouseEvent eventId, CPoint& point, int flags)
+bool CBaseObjectCreateTool::MouseCallback(CViewport* pView, EMouseEvent eventId, POINT& point, int flags)
 {
 	switch (eventId)
 	{

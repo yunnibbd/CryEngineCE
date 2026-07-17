@@ -320,7 +320,7 @@ void CPropertyCtrlExt::OnGetEffect(CPropertyItem* pItem)
 	for (int i = 0; i < pSel->GetCount(); ++i)
 	{
 		CBaseObject* pObject = pSel->GetObject(i);
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntity = (CEntityObject*)pObject;
 			if (pEntity->GetProperties())

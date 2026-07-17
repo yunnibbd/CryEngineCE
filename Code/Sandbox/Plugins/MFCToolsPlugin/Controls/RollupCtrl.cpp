@@ -115,6 +115,7 @@ int CRollupCtrl::InsertPage(LPCTSTR caption, UINT nIDTemplate, CRuntimeClass* rt
 
 	//Create Template
 	ASSERT(rtc != NULL);
+	// MFC-COMPAT: MFCToolsPlugin intentionally creates dialog templates through MFC.
 	CDialog* pwndTemplate = (CDialog*)rtc->CreateObject();
 	BOOL b = pwndTemplate->Create(nIDTemplate, this);
 	if (!b) { delete pwndTemplate; return -1; }

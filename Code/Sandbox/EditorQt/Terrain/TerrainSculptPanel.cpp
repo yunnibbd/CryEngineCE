@@ -19,15 +19,15 @@ QTerrainSculptButtons::QTerrainSculptButtons(QWidget* parent)
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	localLayout->setAlignment(localLayout, Qt::AlignTop);
 
-	AddTool(RUNTIME_CLASS(CFlattenTool), "Flatten");
-	AddTool(RUNTIME_CLASS(CSmoothTool), "Smooth");
-	AddTool(RUNTIME_CLASS(CRiseLowerTool), "Raise/Lower");
-	AddTool(RUNTIME_CLASS(CTerrainMoveTool), "Duplicate");
-	AddTool(RUNTIME_CLASS(CMakeHolesTool), "Make Holes");
-	AddTool(RUNTIME_CLASS(CFillHolesTool), "Fill Holes");
+	AddTool(MakeEditToolFactory<CFlattenTool>(), "Flatten");
+	AddTool(MakeEditToolFactory<CSmoothTool>(), "Smooth");
+	AddTool(MakeEditToolFactory<CRiseLowerTool>(), "Raise/Lower");
+	AddTool(MakeEditToolFactory<CTerrainMoveTool>(), "Duplicate");
+	AddTool(MakeEditToolFactory<CMakeHolesTool>(), "Make Holes");
+	AddTool(MakeEditToolFactory<CFillHolesTool>(), "Fill Holes");
 }
 
-void QTerrainSculptButtons::AddTool(CRuntimeClass* pRuntimeClass, const char* text)
+void QTerrainSculptButtons::AddTool(SEditToolFactory toolFactory, const char* text)
 {
 	QString icon = QString("Terrain_%1.ico").arg(text);
 	icon.replace(" ", "_");
@@ -35,7 +35,7 @@ void QTerrainSculptButtons::AddTool(CRuntimeClass* pRuntimeClass, const char* te
 	icon = "icons:TerrainEditor/" + icon;
 
 	QEditToolButton* pToolButton = new QEditToolButton(nullptr);
-	pToolButton->SetToolClass(pRuntimeClass);
+	pToolButton->SetToolFactory(toolFactory);
 	pToolButton->setText(text);
 	pToolButton->setIcon(CryIcon(icon));
 	pToolButton->setIconSize(QSize(24, 24));
@@ -64,5 +64,5 @@ bool QTerrainSculptPanel::CanEditTool(CEditTool* pTool)
 	if (!pTool)
 		return false;
 
-	return pTool->IsKindOf(RUNTIME_CLASS(CTerrainTool)) || pTool->IsKindOf(RUNTIME_CLASS(CTerrainMoveTool));
+	return dynamic_cast<CTerrainTool*>(pTool) != nullptr || dynamic_cast<CTerrainMoveTool*>(pTool) != nullptr;
 }

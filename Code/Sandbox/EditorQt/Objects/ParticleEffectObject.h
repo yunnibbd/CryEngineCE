@@ -3,14 +3,15 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 class CParticleItem;
 
 class SANDBOX_API CParticleEffectObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CParticleEffectObject)
+	friend class TObjectClassDesc<CParticleEffectObject>;
 
+public:
 	void         Serialize(CObjectArchive& ar) override;
 
 	void         CreateInspectorWidgets(CInspectorWidgetCreator& creator) override;
@@ -67,13 +68,12 @@ private:
 /*!
  * Class Description of ParticleEffectObject
  */
-class CParticleEffectDesc : public CObjectClassDesc
+class CParticleEffectDesc : public TObjectClassDesc<CParticleEffectObject>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	const char*         ClassName()                         { return "ParticleEntity"; }
 	const char*         Category()                          { return "Particle Entity"; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CParticleEffectObject); }
 	const char*         GetFileSpec()                       { return "*ParticleEffects"; }
 	virtual const char* GetDataFilesFilterString() override { return "*.pfx"; }
 	virtual bool        IsCreatable() const override        { return CObjectClassDesc::IsEntityClassAvailable(); }

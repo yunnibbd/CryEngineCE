@@ -4,14 +4,16 @@
 
 #include "Objects/EntityObject.h"
 #include "Objects/DesignerBaseObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 namespace Designer
 {
 
 class ClipVolumeObject : public DesignerBaseObject<CEntityObject>
 {
+	friend class TObjectClassDesc<ClipVolumeObject>;
+
 public:
-	DECLARE_DYNCREATE(ClipVolumeObject)
 	ClipVolumeObject();
 	virtual ~ClipVolumeObject();
 
@@ -65,13 +67,12 @@ private:
 	static int           s_nGlobalFileClipVolumeID;
 };
 
-class ClipVolumeClassDesc : public CObjectClassDesc
+class ClipVolumeClassDesc : public TObjectClassDesc<ClipVolumeObject>
 {
 public:
 	ObjectType          GetObjectType()            { return OBJTYPE_VOLUMESOLID; }
 	const char*         ClassName()                { return "ClipVolume"; }
 	const char*         Category()                 { return "Area"; }
-	CRuntimeClass*      GetRuntimeClass()          { return RUNTIME_CLASS(ClipVolumeObject); }
 	const char*         GetTextureIcon()           { return "%EDITOR%/ObjectIcons/ClipVolume.bmp"; }
 	virtual bool        RenderTextureOnTop() const { return true; }
 	virtual const char* GetToolClassName()         { return "EditTool.CreateClipVolumeTool"; }

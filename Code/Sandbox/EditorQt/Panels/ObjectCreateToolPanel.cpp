@@ -389,7 +389,7 @@ void CObjectCreateToolPanel::StartCreation(CObjectClassDesc* cls, const char* fi
 	if (strcmp(cls->GetToolClassName(), "EditTool.ObjectCreate") == 0)
 	{
 		CEditTool* editTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		CObjectCreateTool* objectCreateTool = editTool ? DYNAMIC_DOWNCAST(CObjectCreateTool, editTool) : nullptr;
+		CObjectCreateTool* objectCreateTool = dynamic_cast<CObjectCreateTool*>(editTool);
 
 		if (!objectCreateTool)
 		{
@@ -408,7 +408,7 @@ void CObjectCreateToolPanel::StartCreation(CObjectClassDesc* cls, const char* fi
 void CObjectCreateToolPanel::AbortCreateTool()
 {
 	CEditTool* editTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	CObjectCreateTool* objectCreateTool = editTool ? DYNAMIC_DOWNCAST(CObjectCreateTool, editTool) : nullptr;
+	CObjectCreateTool* objectCreateTool = dynamic_cast<CObjectCreateTool*>(editTool);
 
 	if (objectCreateTool)
 		objectCreateTool->Abort();

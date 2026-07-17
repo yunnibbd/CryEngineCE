@@ -3207,7 +3207,7 @@ void CHyperGraphView::HandlePrefabMenu(CHyperNode* pNode, const uint cmd)
 	if (cmd == ID_GRAPHVIEW_TARGET_SELECTED_PREFAB)
 	{
 		pSelObj = GetIEditor()->GetSelectedObject();
-		if (pSelObj && !pSelObj->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (pSelObj && !dynamic_cast<const CPrefabObject*>(pSelObj))
 		{
 			pSelObj = nullptr; // selected object is not prefab
 		}

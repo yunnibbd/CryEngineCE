@@ -5,6 +5,8 @@
 #include <list>
 
 #include "Objects/EntityObject.h"
+#include "Objects/ObjectClassDescFactory.h"
+#include "LevelEditor/LevelEditorSharedState.h"
 #include "Util/Variable.h"
 
 class CVehicleHelper;
@@ -26,9 +28,9 @@ typedef std::list<CVehicleHelper*> THelperList;
  */
 class CVehiclePart : public CBaseObject, public CVeedObject
 {
-public:
-	DECLARE_DYNCREATE(CVehiclePart)
+	friend class TObjectClassDesc<CVehiclePart>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overwrites from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -100,11 +102,10 @@ protected:
 /*!
  * Class Description of VehiclePart.
  */
-class CVehiclePartClassDesc : public CObjectClassDesc
+class CVehiclePartClassDesc : public TObjectClassDesc<CVehiclePart>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*    ClassName()       { return "VehiclePart"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVehiclePart); }
 };

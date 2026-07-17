@@ -11,6 +11,7 @@
 #include <CryEntitySystem/IEntityClass.h>
 
 class CXmlArchive;
+class CBaseObject;
 struct IObjectEnumerator;
 struct IParticleEffect;
 
@@ -42,12 +43,8 @@ public:
 	//! Release class description.
 	virtual ObjectType GetObjectType() = 0;
 	//! Create instance of editor object.
-	virtual CObject*   Create()
-	{
-		return GetRuntimeClass()->CreateObject();
-	}
-	//! Get MFC runtime class for this object.
-	virtual CRuntimeClass* GetRuntimeClass() = 0;
+	//! Descriptors must provide a typed creator or delegate to one.
+	virtual CBaseObject* Create() = 0;
 	//! If this function return not empty string,object of this class must be created with file.
 	//! Return root path where to look for files this object supports.
 	//! Also wild card for files can be specified, ex: Objects\*.cgf

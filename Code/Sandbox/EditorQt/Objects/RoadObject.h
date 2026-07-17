@@ -4,6 +4,7 @@
 
 #include "SplineObject.h"
 #include <ObjectEvent.h>
+#include <Objects/ObjectClassDescFactory.h>
 #include <Util/Variable.h>
 
 struct SDisplayContext;
@@ -44,12 +45,12 @@ typedef std::vector<CRoadSector> CRoadSectorVector;
  */
 class CRoadObject : public CSplineObject
 {
+	friend class TObjectClassDesc<CRoadObject>;
+
 protected:
 	CRoadObject();
 
 public:
-	DECLARE_DYNCREATE(CRoadObject)
-
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////

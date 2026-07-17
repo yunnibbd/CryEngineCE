@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "EntityScript.h"
 #include "EntityPrototype.h"
 
@@ -60,9 +61,9 @@ struct IPickEntitesOwner
  */
 class SANDBOX_API CEntityObject : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CEntityObject)
+	friend class TObjectClassDesc<CEntityObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// CBaseObject.
 	virtual string    GetTypeDescription() const { return GetEntityClass(); }
@@ -585,13 +586,12 @@ private:
 /*!
  * Class Description of Entity
  */
-class CEntityClassDesc : public CObjectClassDesc
+class CEntityClassDesc : public TObjectClassDesc<CEntityObject>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	const char*         ClassName()                         { return "StdEntity"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CEntityObject); }
 	const char*         GetFileSpec()                       { return "*EntityClass"; }
 	virtual const char* GetDataFilesFilterString() override { return not_implemented; }
 };

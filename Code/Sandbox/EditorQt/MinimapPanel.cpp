@@ -18,16 +18,16 @@ QMinimapButtons::QMinimapButtons(QWidget* parent)
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	localLayout->setAlignment(localLayout, Qt::AlignTop);
 
-	AddTool(RUNTIME_CLASS(CTerrainMiniMapTool), "Mini Map");
+	AddTool(MakeEditToolFactory<CTerrainMiniMapTool>(), "Mini Map");
 }
 
-void QMinimapButtons::AddTool(CRuntimeClass* pRuntimeClass, const char* text)
+void QMinimapButtons::AddTool(SEditToolFactory toolFactory, const char* text)
 {
 	QString icon = QString("icons:TerrainEditor/Terrain_%1.ico").arg(text);
 	icon.replace(" ", "_");
 
 	QEditToolButton* pToolButton = new QEditToolButton(nullptr);
-	pToolButton->SetToolClass(pRuntimeClass);
+	pToolButton->SetToolFactory(toolFactory);
 	pToolButton->setText(text);
 	pToolButton->setIcon(CryIcon(icon));
 	pToolButton->setIconSize(QSize(24, 24));
@@ -55,5 +55,5 @@ bool QMinimapPanel::CanEditTool(CEditTool* pTool)
 	if (!pTool)
 		return false;
 
-	return pTool->IsKindOf(RUNTIME_CLASS(CTerrainMiniMapTool));
+	return dynamic_cast<CTerrainMiniMapTool*>(pTool) != nullptr;
 }

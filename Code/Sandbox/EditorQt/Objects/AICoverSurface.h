@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "Objects/ObjectLoader.h"
 #include "Util/Variable.h"
 
@@ -10,9 +11,9 @@
 class CAICoverSurface
 	: public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CAICoverSurface)
+	friend class TObjectClassDesc<CAICoverSurface>;
 
+public:
 	enum EGeneratedResult
 	{
 		None = 0,
@@ -210,7 +211,7 @@ protected:
 	EGeneratedResult m_samplerResult;
 };
 
-class CAICoverSurfaceClassDesc : public CObjectClassDesc
+class CAICoverSurfaceClassDesc : public TObjectClassDesc<CAICoverSurface>
 {
 public:
 	ObjectType GetObjectType()
@@ -228,8 +229,4 @@ public:
 		return "AI";
 	}
 
-	CRuntimeClass* GetRuntimeClass()
-	{
-		return RUNTIME_CLASS(CAICoverSurface);
-	}
 };

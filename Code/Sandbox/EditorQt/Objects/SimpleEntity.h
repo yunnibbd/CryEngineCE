@@ -3,12 +3,13 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 class CSimpleEntity : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CSimpleEntity)
+	friend class TObjectClassDesc<CSimpleEntity>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	bool   Init(CBaseObject* prev, const string& file);
 	bool   ConvertFromObject(CBaseObject* object);
@@ -26,13 +27,12 @@ private:
 /*!
  * Class Description of Entity
  */
-class CSimpleEntityClassDesc : public CObjectClassDesc
+class CSimpleEntityClassDesc : public TObjectClassDesc<CSimpleEntity>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	const char*         ClassName()                         { return "SimpleEntity"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CSimpleEntity); }
 	const char*         GetFileSpec()                       { return "*.cgf;*.chr;*.cga;*.cdf"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };

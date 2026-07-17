@@ -9,8 +9,6 @@
 
 REGISTER_CLASS_DESC(CAIWaveObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CAIWaveObject, CEntityObject)
-
 //////////////////////////////////////////////////////////////////////////
 CAIWaveObject::CAIWaveObject()
 {

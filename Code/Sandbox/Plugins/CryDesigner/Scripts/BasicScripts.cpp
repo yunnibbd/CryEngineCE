@@ -18,11 +18,11 @@ MainContext GetContext()
 {
 	const CSelectionGroup* pGroup = GetIEditor()->GetObjectManager()->GetSelection();
 	CBaseObject* pObject = pGroup->GetObject(0);
-	if (!pObject->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (!dynamic_cast<const DesignerObject*>(pObject))
 		throw std::logic_error("The selected object isn't a designer object type");
 
 	CEditTool* pEditor = GetIEditor()->GetLevelEditorSharedState()->GetEditTool();
-	if (pEditor == NULL || !pEditor->IsKindOf(RUNTIME_CLASS(DesignerEditor)))
+	if (pEditor == NULL || !dynamic_cast<const DesignerEditor*>(pEditor))
 		throw std::logic_error("The selected object isn't a designer object type");
 
 	DesignerObject* pDesignerObject = (DesignerObject*)pObject;

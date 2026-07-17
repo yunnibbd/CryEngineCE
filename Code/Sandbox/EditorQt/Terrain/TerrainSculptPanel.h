@@ -5,13 +5,15 @@
 #include "EditToolPanel.h"
 #include "TerrainBrushTool.h"
 
+class SEditToolFactory;
+
 class QTerrainSculptButtons : public QWidget
 {
 public:
 	QTerrainSculptButtons(QWidget* parent = nullptr);
 
 private:
-	void AddTool(CRuntimeClass* pRuntimeClass, const char* text);
+	void AddTool(SEditToolFactory toolFactory, const char* text);
 
 	int m_buttonCount;
 };

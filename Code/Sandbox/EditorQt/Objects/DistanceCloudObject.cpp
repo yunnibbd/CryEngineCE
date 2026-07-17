@@ -10,8 +10,6 @@
 
 REGISTER_CLASS_DESC(CDistanceCloudObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CDistanceCloudObject, CBaseObject)
-
 CDistanceCloudObject::CDistanceCloudObject()
 {
 	m_pRenderNode = 0;

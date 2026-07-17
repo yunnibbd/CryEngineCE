@@ -11,14 +11,13 @@ class QMimeData;
 //TODO : Replacement for CObjectCreateTool, work in progress
 class CObjectCreateTool : public CEditTool
 {
-	DECLARE_DYNCREATE(CObjectCreateTool)
 
 public:
 	CObjectCreateTool();
 	~CObjectCreateTool();
 
 	virtual string GetDisplayName() const override { return "Create Object"; }
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags) override;
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags) override;
 	virtual bool   OnDragEvent(CViewport* view, EDragEvent eventId, QEvent* event, uint32 flags) override;
 
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;

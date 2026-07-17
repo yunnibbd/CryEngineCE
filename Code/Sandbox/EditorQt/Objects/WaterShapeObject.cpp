@@ -11,8 +11,6 @@
 
 REGISTER_CLASS_DESC(CWaterShapeObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CWaterShapeObject, CShapeObject)
-
 CWaterShapeObject::CWaterShapeObject()
 {
 	m_pWVRN = 0;

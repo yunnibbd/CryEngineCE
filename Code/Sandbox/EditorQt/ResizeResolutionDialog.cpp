@@ -1,67 +1,52 @@
 // Copyright 2007-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "stdafx.h"
 #include "ResizeResolutionDialog.h"
 
-CResizeResolutionDialog::CResizeResolutionDialog(CWnd* pParent /*=NULL*/)
-	: CDialog(CResizeResolutionDialog::IDD, pParent)
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QVBoxLayout>
+
+CResizeResolutionDialog::CResizeResolutionDialog(QWidget* pParent)
+	: QDialog(pParent)
+	, m_pResolution(new QComboBox(this))
+	, m_initialSize(64)
 {
-}
+	setWindowTitle(tr("Resize Tile Resolution"));
 
-void CResizeResolutionDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_RESOLUTION, m_resolution);
-}
-
-BEGIN_MESSAGE_MAP(CResizeResolutionDialog, CDialog)
-ON_CBN_SELENDOK(IDC_RESOLUTION, OnCbnSelendokResolution)
-END_MESSAGE_MAP()
-
-BOOL CResizeResolutionDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-
-	m_resolution.AddString(_T("64x64"));
-	m_resolution.AddString(_T("128x128"));
-	m_resolution.AddString(_T("256x256"));
-	m_resolution.AddString(_T("512x512"));
-	m_resolution.AddString(_T("1024x1024"));
-	m_resolution.AddString(_T("2048x2048"));
-
-	uint32 dwSel = m_dwInitSize / 64;
-
-	int sel = 0;
-	while (dwSel != 1 && dwSel > 0)
+	for (uint32 size = 64; size <= 2048; size <<= 1)
 	{
-		dwSel = dwSel >> 1;
-		sel++;
+		m_pResolution->addItem(QStringLiteral("%1x%1").arg(size), size);
 	}
 
-	m_curSel = sel;
-	m_resolution.SetCurSel(sel);
+	auto* pFormLayout = new QFormLayout;
+	pFormLayout->addRow(tr("Select resolution:"), m_pResolution);
 
-	return TRUE;  // return TRUE unless you set the focus to a control
-	              // EXCEPTION: OCX Property Pages should return FALSE
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	connect(pButtons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addLayout(pFormLayout);
+	pMainLayout->addWidget(pButtons);
+
+	SelectInitialSize();
 }
 
-void CResizeResolutionDialog::OnCbnSelendokResolution()
+void CResizeResolutionDialog::SetSize(uint32 size)
 {
-	m_curSel = m_resolution.GetCurSel();
+	m_initialSize = size;
+	SelectInitialSize();
 }
 
-void CResizeResolutionDialog::SetSize(uint32 dwSize)
+uint32 CResizeResolutionDialog::GetSize() const
 {
-	m_dwInitSize = dwSize;
+	const int index = m_pResolution->currentIndex();
+	return index >= 0 ? m_pResolution->itemData(index).toUInt() : m_initialSize;
 }
 
-uint32 CResizeResolutionDialog::GetSize()
+void CResizeResolutionDialog::SelectInitialSize()
 {
-	int sel = m_curSel;
-	if (sel >= 0)
-	{
-		return 64 * (1 << sel);
-	}
-	return m_dwInitSize;
+	const int index = m_pResolution->findData(m_initialSize);
+	m_pResolution->setCurrentIndex(index >= 0 ? index : 0);
 }

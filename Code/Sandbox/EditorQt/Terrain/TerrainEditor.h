@@ -5,6 +5,7 @@
 #include "EditorFramework/Editor.h"
 
 class QTabWidget;
+class SEditToolFactory;
 
 class CTerrainEditor : public CDockableEditor
 {
@@ -21,7 +22,7 @@ private:
 
 	void                                      RegisterActions();
 	void                                      InitTerrainMenu();
-	void                                      SetTerrainTool(int tabIndex, CRuntimeClass* pTool);
+	void                                      SetTerrainTool(int tabIndex, SEditToolFactory toolFactory);
 
 	QTabWidget* m_pTabWidget;
 	int         m_sculptTabIdx;

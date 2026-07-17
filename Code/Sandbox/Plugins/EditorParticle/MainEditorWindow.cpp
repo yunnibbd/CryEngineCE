@@ -264,7 +264,7 @@ void CParticleEditor::OnCreateDefaultLayout(CDockableContainer* pSender, QWidget
 
 void CParticleEditor::AssignToEntity(CBaseObject* pObject, const string& newAssetName)
 {
-	CEntityObject* pEntityObject = DYNAMIC_DOWNCAST(CEntityObject, pObject);
+	CEntityObject* pEntityObject = dynamic_cast<CEntityObject*>(pObject);
 	if (pEntityObject == nullptr)
 		return;
 
@@ -277,7 +277,7 @@ void CParticleEditor::AssignToEntity(CBaseObject* pObject, const string& newAsse
 		pParticleComponent->LoadEffect(true);
 	}
 
-	CParticleEffectObject* pLegacyParticleObject = DYNAMIC_DOWNCAST(CParticleEffectObject, pObject);
+	CParticleEffectObject* pLegacyParticleObject = dynamic_cast<CParticleEffectObject*>(pObject);
 	if (pLegacyParticleObject != nullptr)
 	{
 		pLegacyParticleObject->AssignEffect(newAssetName);
@@ -371,7 +371,7 @@ void CParticleEditor::OnLoadFromSelectedEntity()
 
 	for (int objectIndex = 0, numObjects = pGroup->GetCount(); objectIndex < numObjects; ++objectIndex)
 	{
-		CEntityObject* pEntityObject = DYNAMIC_DOWNCAST(CEntityObject, pGroup->GetObject(objectIndex));
+		CEntityObject* pEntityObject = dynamic_cast<CEntityObject*>(pGroup->GetObject(objectIndex));
 		if (pEntityObject == nullptr)
 			continue;
 

@@ -1,11 +1,12 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "VersionControlTaskManager.h"
 #include "VersionControlCache.h"
+#include "VersionControlErrorHandler.h"
+
 #include "CryThreading/CryThread.h"
 #include "CryThreading/IThreadManager.h"
-#include "VersionControlErrorHandler.h"
 #include "IEditor.h"
+#include <CrySystem/ISystem.h>
 
 namespace Private_VersionControlTaskManager
 {

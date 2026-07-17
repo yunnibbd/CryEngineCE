@@ -9,11 +9,11 @@
 #include "Viewport.h"
 #include <IEditorClassFactory.h>
 #include <IUndoManager.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <Objects/BaseObject.h>
 
-IMPLEMENT_DYNCREATE(CVegetationPlaceTool, CBaseObjectCreateTool)
 
-class CVegetationPlaceTool_ClassDesc : public IClassDesc
+class CVegetationPlaceTool_ClassDesc : public TEditToolClassDesc<CVegetationPlaceTool>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -25,7 +25,6 @@ class CVegetationPlaceTool_ClassDesc : public IClassDesc
 	//! create panel.
 	virtual const char*    Category()        { return "Terrain"; }
 
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVegetationPlaceTool); }
 };
 
 REGISTER_CLASS_DESC(CVegetationPlaceTool_ClassDesc);
@@ -55,7 +54,7 @@ void CVegetationPlaceTool::SelectObjectToCreate(CVegetationObject* pSelectedObje
 	}
 }
 
-int CVegetationPlaceTool::ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const CPoint& point, uint32 flags)
+int CVegetationPlaceTool::ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const POINT& point, uint32 flags)
 {
 	if (m_pCreatedInstance && (eventId == eMouseMove || eventId == eMouseLDown))
 	{

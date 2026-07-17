@@ -16,7 +16,7 @@ MainContext GetMainContext(CryGUID objGuid)
 	MainContext mc;
 
 	CBaseObject* pObj = GetIEditor()->GetObjectManager()->FindObject(objGuid);
-	if (pObj == NULL || !pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (pObj == NULL || !dynamic_cast<const DesignerObject*>(pObj))
 		return mc;
 
 	mc.pObject = pObj;

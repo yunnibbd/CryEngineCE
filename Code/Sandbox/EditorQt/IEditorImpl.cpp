@@ -1438,12 +1438,12 @@ void CEditorImpl::RemoveMemberCGroup(CBaseObject* pGroup, CBaseObject* pObject)
 
 bool CEditorImpl::IsCGroup(CBaseObject* pObject)
 {
-	return pObject->IsKindOf(RUNTIME_CLASS(CGroup));
+	return dynamic_cast<const CGroup*>(pObject) != nullptr;
 }
 
 bool CEditorImpl::IsCPrefabObject(CBaseObject* pObject)
 {
-	return pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject));
+	return dynamic_cast<const CPrefabObject*>(pObject) != nullptr;
 }
 
 void CEditorImpl::RegisterEntity(IRenderNode* pRenderNode)

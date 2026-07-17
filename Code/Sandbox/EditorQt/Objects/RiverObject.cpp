@@ -7,14 +7,13 @@
 #include "EntityObject.h"
 #include "Objects/ObjectLoader.h"
 #include "Objects/InspectorWidgetCreator.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "Util/MFCUtil.h"
 #include "IEditorImpl.h"
 
 //////////////////////////////////////////////////////////////////////////
 // CRiverObject implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CRiverObject, CRoadObject)
-
 //////////////////////////////////////////////////////////////////////////
 CRiverObject::CRiverObject()
 {
@@ -362,13 +361,12 @@ XmlNodeRef CRiverObject::Export(const string& levelPath, XmlNodeRef& xmlNode)
 /*!
  * Class Description of RiverObject.
  */
-class CRiverObjectClassDesc : public CObjectClassDesc
+class CRiverObjectClassDesc : public TObjectClassDesc<CRiverObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ROAD; }
 	const char*    ClassName()       { return "River"; }
 	const char*    Category()        { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CRiverObject); }
 };
 
 REGISTER_CLASS_DESC(CRiverObjectClassDesc);

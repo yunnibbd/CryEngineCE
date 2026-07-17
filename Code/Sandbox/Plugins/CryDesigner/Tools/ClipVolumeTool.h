@@ -10,7 +10,6 @@ class ClipVolumeTool : public DesignerEditor
 {
 public:
 
-	DECLARE_DYNCREATE(ClipVolumeTool)
 	ClipVolumeTool();
 	virtual string      GetDisplayName() const override { return "Clip Volume"; }
 	bool                OnKeyDown(CViewport* pView, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
@@ -19,7 +18,6 @@ public:
 class CreateClipVolumeTool : public ClipVolumeTool
 {
 public:
-	DECLARE_DYNCREATE(CreateClipVolumeTool)
 	CreateClipVolumeTool();
 };
 }

@@ -12,8 +12,6 @@ using Cry::DefaultComponents::CStaticMeshComponent;
 using Cry::DefaultComponents::CRigidBodyComponent;
 
 REGISTER_CLASS_DESC(CEntityWithStaticMeshComponentClassDesc);
-IMPLEMENT_DYNCREATE(CEntityObjectWithStaticMeshComponent, CEntityObject)
-
 bool CEntityObjectWithStaticMeshComponent::Init(CBaseObject* prev, const string& file)
 {
 	if (prev != nullptr)
@@ -67,7 +65,7 @@ bool CEntityObjectWithStaticMeshComponent::ConvertFromObject(CBaseObject* pObjec
 {
 	bool bResult = CEntityObject::ConvertFromObject(pObject);
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntityObject = static_cast<CEntityObject*>(pObject);
 		IEntity* pIEntity = pEntityObject->GetIEntity();
@@ -96,7 +94,7 @@ bool CEntityObjectWithStaticMeshComponent::ConvertFromObject(CBaseObject* pObjec
 
 		return true;
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	else if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		CBrushObject* pBrushObject = static_cast<CBrushObject*>(pObject);
 		

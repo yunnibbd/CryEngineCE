@@ -20,7 +20,6 @@
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryRenderer/IRenderAuxGeom.h>
 
-IMPLEMENT_DYNAMIC(CEdMesh, CEdGeometry)
 
 //////////////////////////////////////////////////////////////////////////
 //! Undo object for Editable Mesh.

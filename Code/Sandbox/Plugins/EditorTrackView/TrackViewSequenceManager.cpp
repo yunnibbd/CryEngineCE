@@ -354,7 +354,7 @@ void CTrackViewSequenceManager::HandleAttachmentChange(const CBaseObject* pObjec
 	// If an object gets attached/detached from its parent we need to update all related anim nodes, otherwise
 	// they will end up very near the origin or very far away from the attached object when animated
 
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)) || pObject->CheckFlags(OBJFLAG_DELETED))
+	if (!dynamic_cast<const CEntityObject*>(pObject) || pObject->CheckFlags(OBJFLAG_DELETED))
 	{
 		return;
 	}
@@ -422,7 +422,7 @@ void CTrackViewSequenceManager::HandleAttachmentChange(const CBaseObject* pObjec
 
 void CTrackViewSequenceManager::HandleObjectRename(const CBaseObject* pObject)
 {
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pObject))
 	{
 		return;
 	}
@@ -440,7 +440,7 @@ void CTrackViewSequenceManager::HandleObjectRename(const CBaseObject* pObject)
 
 void CTrackViewSequenceManager::HandleObjectDelete(const CBaseObject* pObject)
 {
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pObject))
 	{
 		return;
 	}

@@ -19,8 +19,6 @@ REGISTER_CLASS_DESC(CVehiclePartClassDesc);
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CVehiclePart, CBaseObject)
-
 #define RADIUS 0.05f
 
 //////////////////////////////////////////////////////////////////////////
@@ -77,7 +75,7 @@ void CVehiclePart::DrawRotationLimits(SDisplayContext& dc, IVariable* pSpeed, IV
 
 				if (CBaseObject* pObj = GetIEditor()->GetObjectManager()->FindObject(name))
 				{
-					if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+					if (dynamic_cast<const CVehicleHelper*>(pObj))
 						sourcePos = pObj->GetWorldPos();
 				}
 			}

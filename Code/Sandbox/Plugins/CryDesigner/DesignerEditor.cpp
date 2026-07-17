@@ -14,21 +14,20 @@
 
 // EditorCommon
 #include <Gizmos/IGizmoManager.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 
 namespace Designer
 {
 
-class DesignerEditor_ClassDesc : public IClassDesc
+class DesignerEditor_ClassDesc : public TEditToolClassDesc<DesignerEditor>
 {
 	virtual ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_EDITTOOL; }
 	virtual const char*    ClassName()       { return "EditTool.DesignerEditor"; }
 	virtual const char*    Category()        { return "Brush"; }
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(DesignerEditor); }
 };
 
 REGISTER_CLASS_DESC(DesignerEditor_ClassDesc);
 
-IMPLEMENT_DYNCREATE(DesignerEditor, CEditTool);
 
 DesignerEditor::DesignerEditor()
 	: m_Tool(eDesigner_Invalid)
@@ -225,7 +224,7 @@ void DesignerEditor::Display(SDisplayContext& dc)
 bool DesignerEditor::MouseCallback(
 	CViewport* view,
 	EMouseEvent event,
-	CPoint& point,
+	POINT& point,
 	int flags)
 {
 	MainContext ctx = DesignerSession::GetInstance()->GetMainContext();
@@ -632,7 +631,7 @@ bool DesignerEditor::SelectDesignerObject(CPoint point)
 		if (!pPickedObj || pObject == pPickedObj)
 			return false;
 
-		if (!pPickedObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (!dynamic_cast<const DesignerObject*>(pPickedObj))
 			return false;
 
 		if (!gDesignerSettings.bSeamlessEdit && selectedObjectSet.size() > 2 &&
@@ -759,14 +758,12 @@ BrushRay DesignerEditor::GetRay() const
 	return ray;
 }
 
-IMPLEMENT_DYNCREATE(CreateDesignerObjectTool, DesignerEditor)
 
-class CreateDesignerObjectTool_ClassDesc : public IClassDesc
+class CreateDesignerObjectTool_ClassDesc : public TEditToolClassDesc<CreateDesignerObjectTool>
 {
 	ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_EDITTOOL; }
 	const char*    ClassName()       { return "EditTool.CreateDesignerObjectTool"; }
 	const char*    Category()        { return "Object"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CreateDesignerObjectTool); }
 };
 
 REGISTER_CLASS_DESC(CreateDesignerObjectTool_ClassDesc);

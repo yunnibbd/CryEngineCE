@@ -120,10 +120,10 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 	//! Find object by name.
 	// When runtime class is specified, returns valid object only if it belongs to specified runtime class.
-	CBaseObject* FindObject(const char* objectName, CRuntimeClass* pRuntimeClass = 0) const;
+	CBaseObject* FindObject(const char* objectName) const;
 	//////////////////////////////////////////////////////////////////////////
 	//! Find objects of given type.
-	void FindObjectsOfType(const CRuntimeClass* pClass, std::vector<CBaseObject*>& result) override;
+	void FindObjectsOfType(const SObjectTypeQuery& typeQuery, std::vector<CBaseObject*>& result) override;
 	void FindObjectsOfType(ObjectType type, std::vector<CBaseObject*>& result) override;
 	//////////////////////////////////////////////////////////////////////////
 	//! Find objects which intersect with a given AABB.
@@ -254,9 +254,9 @@ public:
 	//! @param bGenerateUnique If a name is duplicated then instead of failing we will generate a unique name
 	bool ChangeObjectName(CBaseObject* obj, const string& newName, bool bGenerateUnique = false) override;
 
-	void RegisterTypeConverter(CRuntimeClass* pSource, const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc) override;
+	void RegisterTypeConverter(const SObjectTypeQuery& sourceType, const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc) override;
 
-	void IterateTypeConverters(CRuntimeClass* pSource, std::function<void(const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)> callback) override;
+	void IterateTypeConverters(const CBaseObject& sourceObject, std::function<void(const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)> callback) override;
 
 	// Enables/Disables creating of game objects.
 	void SetCreateGameObject(bool enable) { m_createGameObjects = enable; }
@@ -422,7 +422,7 @@ private:
 
 	struct SConverter
 	{
-		CRuntimeClass*                            pSource;
+		SObjectTypeQuery                          sourceType;
 		string                                    targetName;
 		std::function<void(CBaseObject* pObject)> conversionFunc;
 	};

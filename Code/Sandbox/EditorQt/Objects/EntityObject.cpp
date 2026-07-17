@@ -75,7 +75,6 @@ namespace Private_EntityObject
 {
 class EntityLinkTool : public CPickObjectTool
 {
-	DECLARE_DYNCREATE(EntityLinkTool)
 
 	struct SEntityLinkPicker : IPickObjectCallback
 	{
@@ -94,7 +93,7 @@ class EntityLinkTool : public CPickObjectTool
 
 		bool OnPickFilter(CBaseObject* filterObject) override
 		{
-			return filterObject->IsKindOf(RUNTIME_CLASS(CEntityObject));
+			return dynamic_cast<const CEntityObject*>(filterObject) != nullptr;
 		}
 		
 		void OnCancelPick() override
@@ -125,12 +124,9 @@ private:
 	SEntityLinkPicker m_picker;
 };
 
-IMPLEMENT_DYNCREATE(EntityLinkTool, CPickObjectTool)
 
 std::map<EntityId, CEntityObject*> s_entityIdMap;
 }
-
-IMPLEMENT_DYNCREATE(CEntityObject, CBaseObject)
 
 int CEntityObject::m_rollupId = 0;
 float CEntityObject::m_helperScale = 1;
@@ -649,8 +645,7 @@ static void OnBnClickedAddComponent()
 	for (int i = 0, n = pSelectionGroup->GetCount(); i < n; ++i)
 	{
 		CBaseObject* pSelectedObject = pSelectionGroup->GetObject(i);
-		CRuntimeClass* pSelectedObjectClass = pSelectedObject->GetRuntimeClass();
-		CRY_ASSERT(pSelectedObjectClass == RUNTIME_CLASS(CEntityObject) || pSelectedObjectClass->IsDerivedFrom(RUNTIME_CLASS(CEntityObject)));
+		CRY_ASSERT(dynamic_cast<CEntityObject*>(pSelectedObject));
 
 		if (IEntity* pSelectedEntity = static_cast<CEntityObject*>(pSelectedObject)->GetIEntity())
 		{
@@ -770,8 +765,7 @@ static void OnBnClickedAddComponent()
 		for (int i = 0, n = pSelectionGroup->GetCount(); i < n; ++i)
 		{
 			CBaseObject* pSelectedObject = pSelectionGroup->GetObject(i);
-			CRuntimeClass* pSelectedObjectClass = pSelectedObject->GetRuntimeClass();
-			CRY_ASSERT(pSelectedObjectClass == RUNTIME_CLASS(CEntityObject) || pSelectedObjectClass->IsDerivedFrom(RUNTIME_CLASS(CEntityObject)));
+			CRY_ASSERT(dynamic_cast<CEntityObject*>(pSelectedObject));
 
 			if (IEntity* pSelectedEntity = static_cast<CEntityObject*>(pSelectedObject)->GetIEntity())
 			{
@@ -1092,7 +1086,7 @@ void CEntityObject::SerializeLinks(Serialization::IArchive& ar, bool bMultiEdit)
 		if (ar.openBlock("linktools", "Link Tools"))
 		{
 			Serialization::SEditToolButton pickToolButton("");
-			pickToolButton.SetToolClass(RUNTIME_CLASS(EntityLinkTool), nullptr, this);
+			pickToolButton.SetToolClass<EntityLinkTool>(nullptr, this);
 
 			ar(pickToolButton, "picker", "^Pick");
 			ar(Serialization::ActionButton([=]
@@ -1166,7 +1160,7 @@ bool CEntityObject::ConvertFromObject(CBaseObject* object)
 {
 	__super::ConvertFromObject(object);
 
-	if (object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(object))
 	{
 		CEntityObject* pObject = (CEntityObject*)object;
 
@@ -1996,7 +1990,7 @@ void CEntityObject::SpawnEntity()
 		// Set the parent entity, with the linked object having the highest priority
 		if (CBaseObject* pLinkedToObject = GetLinkedTo())
 		{
-			if (pLinkedToObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pLinkedToObject))
 			{
 				CEntityObject* pLinkedToEntityObject = static_cast<CEntityObject*>(pLinkedToObject);
 				params.pParent = pLinkedToEntityObject->GetIEntity();
@@ -2009,7 +2003,7 @@ void CEntityObject::SpawnEntity()
 		{
 			if (CBaseObject* pParent = GetParent())
 			{
-				if (pParent->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+				if (dynamic_cast<const CEntityObject*>(pParent))
 				{
 					CEntityObject* pParentEntityObject = static_cast<CEntityObject*>(pParent);
 					params.pParent = pParentEntityObject->GetIEntity();
@@ -2155,7 +2149,7 @@ void CEntityObject::UnloadScript()
 void CEntityObject::XFormGameEntity()
 {
 	CBaseObject* pBaseObject = GetParent();
-	if (pBaseObject && pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pBaseObject && dynamic_cast<const CEntityObject*>(pBaseObject))
 	{
 		static_cast<CEntityObject*>(pBaseObject)->XFormGameEntity();
 	}
@@ -3092,7 +3086,7 @@ XmlNodeRef CEntityObject::Export(const string& levelPath, XmlNodeRef& xmlExportN
 	if (!pParent)
 		pParent = GetParent();
 
-	if (GetGroup() && GetGroup()->GetParent() && GetGroup()->GetParent()->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (GetGroup() && GetGroup()->GetParent() && dynamic_cast<const CEntityObject*>(GetGroup()->GetParent()))
 	{
 		// Store the parent entity id of the group.
 		CEntityObject* parentEntity = (CEntityObject*)(GetGroup()->GetParent());
@@ -3110,7 +3104,7 @@ XmlNodeRef CEntityObject::Export(const string& levelPath, XmlNodeRef& xmlExportN
 	}
 	else if (pParent)
 	{
-		if (pParent->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pParent))
 		{
 			// Store parent entity id.
 			CEntityObject* parentEntity = (CEntityObject*)pParent;
@@ -3238,7 +3232,7 @@ XmlNodeRef CEntityObject::Export(const string& levelPath, XmlNodeRef& xmlExportN
 			EntityGUID entityGuid;
 			if (et.target)
 			{
-				if (et.target->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+				if (dynamic_cast<const CEntityObject*>(et.target))
 				{
 					entityId = ((CEntityObject*)et.target)->GetEntityId();
 					entityGuid = et.target->GetId();
@@ -3751,7 +3745,7 @@ void CEntityObject::InvalidateTM(int nWhyFlags)
 		if (!pParent)
 			pParent = GetParent();
 
-		if (pParent && pParent->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pParent && dynamic_cast<const CEntityObject*>(pParent))
 		{
 			CEntityObject* pParentEntityObject = static_cast<CEntityObject*>(pParent);
 			pParentEntity = pParentEntityObject->GetIEntity();
@@ -3789,7 +3783,7 @@ void CEntityObject::OnLink(CBaseObject* pParent)
 	}
 
 	CBaseObject* pLinkedTo = GetLinkedTo();
-	if (pLinkedTo && pLinkedTo->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pLinkedTo && dynamic_cast<const CEntityObject*>(pLinkedTo))
 	{
 		CEntityObject* pLinkedToEntity = static_cast<CEntityObject*>(pLinkedTo);
 		IEntity* pLinkedToIEntity = pLinkedToEntity->GetIEntity();
@@ -3814,7 +3808,7 @@ void CEntityObject::OnUnLink()
 	}
 
 	CBaseObject* pLinkedTo = GetLinkedTo();
-	if (pLinkedTo && pLinkedTo->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pLinkedTo && dynamic_cast<const CEntityObject*>(pLinkedTo))
 	{
 		CEntityObject* pLinkedToEntity = static_cast<CEntityObject*>(pLinkedTo);
 		if (pLinkedToEntity->GetIEntity())
@@ -3931,7 +3925,7 @@ void CEntityObject::ResolveEventTarget(CBaseObject* object, unsigned int index)
 	assert(index >= 0 && index < m_eventTargets.size());
 	if (object)
 	{
-		if (!object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (!dynamic_cast<const CEntityObject*>(object))
 		{
 			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ASSERT, "Attempting to link Object %s which is not an EntityObject to entity %s", object->GetName(), GetName());
 		}
@@ -3993,7 +3987,7 @@ void CEntityObject::LoadLink(XmlNodeRef xmlNode, CObjectArchive* pArchive)
 			if (version == 0 && name.GetLength() > 0 && name[0] == kOldBoneLinkPrefix)
 			{
 				CBaseObject* pObject = FindObject(newTargetId);
-				if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+				if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 				{
 					CEntityObject* pTargetEntity = static_cast<CEntityObject*>(pObject);
 
@@ -4122,7 +4116,7 @@ int CEntityObject::AddEntityLink(const string& name, CryGUID targetEntityId)
 	if (targetEntityId != CryGUID::Null())
 	{
 		CBaseObject* pObject = FindObject(targetEntityId);
-		if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 		{
 			target = (CEntityObject*)pObject;
 
@@ -4781,7 +4775,7 @@ void CEntityObject::GatherUsedResources(CUsedResources& resources)
 
 bool CEntityObject::IsSimilarObject(CBaseObject* pObject)
 {
-	if (pObject->GetClassDesc() == GetClassDesc() && pObject->GetRuntimeClass() == GetRuntimeClass())
+	if (pObject->GetClassDesc() == GetClassDesc() && IsSameRuntimeType(pObject))
 	{
 		CEntityObject* pEntity = (CEntityObject*)pObject;
 		if (m_entityClass == pEntity->m_entityClass &&
@@ -5004,7 +4998,7 @@ void CEntityObject::OnMenuReloadAllScripts()
 	for (itObject = allObjects.begin(), end = allObjects.end(); itObject != end; ++itObject)
 	{
 		CBaseObject* pObject = *itObject;
-		if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pThisEntity = (CEntityObject*)pObject;
 			if (pThisEntity && pThisEntity->IsSameClass(this))
@@ -5990,7 +5984,7 @@ SPyWrappedProperty PyGetEntityProperty(const char* pObjName, const char* pPropNa
 		throw std::logic_error(string("\"") + pObjName + "\" is an invalid object.");
 	}
 
-	if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntityObject = static_cast<CEntityObject*>(pObject);
 		return pEntityObject->PyGetEntityProperty(pPropName);
@@ -6002,7 +5996,7 @@ SPyWrappedProperty PyGetEntityProperty(const char* pObjName, const char* pPropNa
 void PySetEntityProperty(const char* entityName, const char* propName, SPyWrappedProperty value)
 {
 	CBaseObject* pObject = GetIEditorImpl()->GetObjectManager()->FindObject(entityName);
-	if (!pObject || !pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!pObject || !dynamic_cast<const CEntityObject*>(pObject))
 	{
 		throw std::logic_error(string("\"") + entityName + "\" is an invalid entity.");
 	}
@@ -6102,7 +6096,7 @@ SPyWrappedProperty PyGetEntityParam(const char* pObjName, const char* pVarPath)
 		return result;
 	}
 
-	if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 	{
 		if (CVarObject* pVarObject = pObject->GetVarObject())
 		{

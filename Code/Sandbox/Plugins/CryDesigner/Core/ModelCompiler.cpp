@@ -336,7 +336,7 @@ void ModelCompiler::UpdateRenderNode(CBaseObject* pBaseObject, ShelfID nShelf)
 	m_pRenderNode[nShelf]->SetMinSpec(pBaseObject->GetMinSpec());
 	m_pRenderNode[nShelf]->SetMaterialLayers(pBaseObject->GetMaterialLayersMask());
 
-	if (pBaseObject && pBaseObject->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (pBaseObject && dynamic_cast<const DesignerObject*>(pBaseObject))
 	{
 		string generatedFilename;
 		static_cast<DesignerObject*>(pBaseObject)->GenerateGameFilename(generatedFilename);

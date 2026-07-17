@@ -38,14 +38,13 @@ class CKDTree;
 class CVertexSnappingModeTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CVertexSnappingModeTool);
 
 	CVertexSnappingModeTool();
 	~CVertexSnappingModeTool();
 
 	virtual string GetDisplayName() const override { return "Snap to Vertex"; }
 	void           Display(SDisplayContext& dc) override;
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 
 protected:
 

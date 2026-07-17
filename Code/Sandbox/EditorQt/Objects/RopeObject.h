@@ -3,12 +3,14 @@
 #pragma once
 
 #include "ShapeObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 #include <Cry3DEngine/IRenderNode.h>
 
 //////////////////////////////////////////////////////////////////////////
 class CRopeObject : public CShapeObject
 {
-	DECLARE_DYNCREATE(CRopeObject)
+	friend class TObjectClassDesc<CRopeObject>;
+
 public:
 	CRopeObject();
 
@@ -83,12 +85,11 @@ private:
 /*!
  * Class Description of CVisAreaShapeObject.
  */
-class CRopeObjectClassDesc : public CObjectClassDesc
+class CRopeObjectClassDesc : public TObjectClassDesc<CRopeObject>
 {
 public:
 	ObjectType          GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*         ClassName()       { return "Rope"; }
 	const char*         Category()        { return "Misc"; }
 	virtual const char* GetTextureIcon()  { return "%EDITOR%/ObjectIcons/rope.bmp"; }
-	CRuntimeClass*      GetRuntimeClass() { return RUNTIME_CLASS(CRopeObject); }
 };

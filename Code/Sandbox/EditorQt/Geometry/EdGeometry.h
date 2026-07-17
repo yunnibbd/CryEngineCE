@@ -27,7 +27,6 @@ enum EEdGeometryType
 //////////////////////////////////////////////////////////////////////////
 class SANDBOX_API CEdGeometry : public _i_reference_target_t
 {
-	DECLARE_DYNAMIC(CEdGeometry)
 public:
 	CEdGeometry() {}
 

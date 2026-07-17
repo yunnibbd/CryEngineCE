@@ -11,6 +11,7 @@
 #include "IEditorImpl.h"
 
 #include <EditorFramework/Editor.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <IUndoManager.h>
 #include <Util/Math.h>
 #include <Cry3DEngine/I3DEngine.h>
@@ -18,7 +19,6 @@
 #include <Cry3DEngine/IStatObj.h>
 #include <CrySystem/ConsoleRegistration.h>
 
-IMPLEMENT_DYNCREATE(CVertexSnappingModeTool, CEditTool)
 
 SVertexSnappingPreferences gVertexSnappingPreferences;
 REGISTER_PREFERENCES_PAGE_PTR(SVertexSnappingPreferences, &gVertexSnappingPreferences)
@@ -40,12 +40,11 @@ struct VertexSnappingCVars
 
 int VertexSnappingCVars::ed_vert_snapping_show_spatial_partition = 0;
 
-class CVertexSnappingModeToolClassDesc : public IClassDesc
+class CVertexSnappingModeToolClassDesc : public TEditToolClassDesc<CVertexSnappingModeTool>
 {
 	ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_EDITTOOL; }
 	const char*    ClassName()       { return "EditTool.VertexSnappingMode"; }
 	const char*    Category()        { return "Select"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVertexSnappingModeTool); }
 };
 
 REGISTER_CLASS_DESC(CVertexSnappingModeToolClassDesc);
@@ -84,7 +83,7 @@ CVertexSnappingModeTool::~CVertexSnappingModeTool()
 		delete ii->second;
 }
 
-bool CVertexSnappingModeTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CVertexSnappingModeTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	CBaseObjectPtr pExcludedObject = NULL;
 	if (m_modeStatus == eVSS_MoveSelectVertexToAnotherVertex)

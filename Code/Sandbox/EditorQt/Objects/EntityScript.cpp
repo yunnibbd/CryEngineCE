@@ -1184,7 +1184,7 @@ void CEntityScript::SetEventsTable(CEntityObject* pEntity)
 				EntityId entityId = 0;
 				if (et.target)
 				{
-					if (et.target->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+					if (dynamic_cast<const CEntityObject*>(et.target))
 					{
 						entityId = ((CEntityObject*)et.target)->GetEntityId();
 					}

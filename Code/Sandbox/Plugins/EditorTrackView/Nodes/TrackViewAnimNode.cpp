@@ -754,17 +754,17 @@ CTrackViewAnimNodeBundle CTrackViewAnimNode::AddSelectedEntities()
 
 		// Get node type (either entity or camera)
 		CTrackViewAnimNode* pAnimNode = nullptr;
-		if (pObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+		if (dynamic_cast<const CCameraObject*>(pObject))
 		{
 			pAnimNode = CreateSubNode(pObject->GetName().GetString(), eAnimNodeType_Camera, static_cast<CEntityObject*>(pObject));
 		}
 #if defined(USE_GEOM_CACHES)
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CGeomCacheEntity)))
+		else if (dynamic_cast<const CGeomCacheEntity*>(pObject))
 		{
 			pAnimNode = CreateSubNode(pObject->GetName().GetString(), eAnimNodeType_GeomCache, static_cast<CEntityObject*>(pObject));
 		}
 #endif
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		else if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			pAnimNode = CreateSubNode(pObject->GetName().GetString(), eAnimNodeType_Entity, static_cast<CEntityObject*>(pObject));
 		}

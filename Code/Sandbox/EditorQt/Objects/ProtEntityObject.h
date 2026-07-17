@@ -3,6 +3,7 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 class CEntityPrototype;
 /*!
@@ -11,9 +12,9 @@ class CEntityPrototype;
  */
 class CProtEntityObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CProtEntityObject)
+	friend class TObjectClassDesc<CProtEntityObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -57,13 +58,12 @@ protected:
 /*!
  * Class Description of StaticObject
  */
-class CProtEntityObjectClassDesc : public CObjectClassDesc
+class CProtEntityObjectClassDesc : public TObjectClassDesc<CProtEntityObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ENTITY; }
 	const char*    ClassName()       { return "EntityArchetype"; }
 	const char*    Category()        { return "Archetype Entity"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CProtEntityObject); }
 
 	//! Select all entity prototypes.
 	//! ObjectTreeBrowser object can recognize this hardcoded name.

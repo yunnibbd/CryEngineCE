@@ -6,6 +6,7 @@
 #include "Commands/ICommandManager.h"
 #include "Commands/QCommandAction.h"
 #include "LevelEditor/Tools/EditTool.h"
+#include "LevelEditor/Tools/EditToolClassDesc.h"
 #include "LevelEditor/Tools/PickObjectTool.h"
 #include "LevelEditor/Tools/ObjectMode.h"
 #include "EditorFramework/PersonalizationManager.h"
@@ -272,7 +273,7 @@ void CLevelEditorSharedState::SetEditTool(CEditTool* tool, bool bStopCurrentTool
 	if (tool == nullptr)
 	{
 		// Replace tool with the object modify edit tool.
-		if (m_pEditTool && m_pEditTool->IsKindOf(RUNTIME_CLASS(CObjectMode)))
+		if (dynamic_cast<CObjectMode*>(m_pEditTool.get()))
 		{
 			// Do not change.
 			return;
@@ -309,31 +310,29 @@ void CLevelEditorSharedState::SetEditTool(const string& sEditToolName, bool bSto
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Class name %s is not a valid Edit Tool class.", (const char*)sEditToolName);
 		return;
 	}
-	CRuntimeClass* pRtClass = pClass->GetRuntimeClass();
-	if (pRtClass && pRtClass->IsDerivedFrom(RUNTIME_CLASS(CEditTool)))
+	if (IEditToolClassDesc* pToolClass = GetEditToolClassDesc(pClass))
 	{
 		CEditTool* pTool = GetEditTool();
-		if (pTool)
+		if (pTool && pToolClass->IsToolInstance(pTool))
+			return;
+
+		CEditTool* pEditTool = pToolClass->CreateEditTool();
+		if (!pEditTool)
 		{
-			// Check if already selected.
-			if (pTool->GetRuntimeClass() == pRtClass)
-				return;
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Editor Tool %s could not be created.", (const char*)sEditToolName);
+			return;
 		}
 
-		CEditTool* pEditTool = (CEditTool*)pRtClass->CreateObject();
 		SetEditTool(pEditTool);
 		return;
 	}
-	else
-	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Class name %s is not a valid Edit Tool class.", (const char*)sEditToolName);
-		return;
-	}
+
+	CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Class name %s does not provide a typed edit-tool factory.", (const char*)sEditToolName);
 }
 
-void CLevelEditorSharedState::PickObject(IPickObjectCallback* callback, CRuntimeClass* targetClass, bool bMultipick)
+void CLevelEditorSharedState::PickObject(IPickObjectCallback* callback, bool bMultipick)
 {
-	m_pPickTool = new CPickObjectTool(callback, targetClass);
+	m_pPickTool = new CPickObjectTool(callback);
 	m_pPickTool->SetMultiplePicks(bMultipick);
 	SetEditTool(m_pPickTool);
 }

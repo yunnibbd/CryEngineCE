@@ -16,8 +16,6 @@ REGISTER_CLASS_DESC(CVehicleSeatClassDesc);
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CVehicleSeat, CBaseObject)
-
 namespace
 {
 IVariable* CreateWeaponVar()
@@ -134,7 +132,7 @@ void CVehicleSeat::UpdateObjectFromVar()
 		DetachThis();
 		CBaseObject* pPartObj = GetIEditor()->GetObjectManager()->FindObject(val);
 
-		if (val == "" || !pPartObj || !pPartObj->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+		if (val == "" || !pPartObj || !dynamic_cast<const CVehiclePart*>(pPartObj))
 		{
 			m_pVehicle->AttachChild(this);
 		}

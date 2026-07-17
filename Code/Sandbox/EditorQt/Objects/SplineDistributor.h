@@ -3,6 +3,7 @@
 #pragma once
 
 #include "SplineObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 #include <Util/Variable.h>
 #include <CryCore/smartptr.h>
 #include <vector>
@@ -11,6 +12,8 @@ class CEdMesh;
 
 class CSplineDistributor : public CSplineObject
 {
+	friend class TObjectClassDesc<CSplineDistributor>;
+
 protected:
 	CSplineDistributor();
 
@@ -20,8 +23,6 @@ public:
 	void SetLayerId(uint16 nLayerId) override;
 
 protected:
-	DECLARE_DYNCREATE(CSplineDistributor)
-
 	//overrided from CBaseObject.
 	void       Done() override;
 	bool       CreateGameObject() override;

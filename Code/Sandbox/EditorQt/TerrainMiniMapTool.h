@@ -10,7 +10,6 @@ struct SDisplayContext;
 
 class CTerrainMiniMapTool : public CEditTool, public IEditorNotifyListener, public IScreenshotCallback
 {
-	DECLARE_DYNCREATE(CTerrainMiniMapTool)
 public:
 	CTerrainMiniMapTool();
 	virtual ~CTerrainMiniMapTool();
@@ -20,7 +19,7 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 	virtual string GetDisplayName() const override { return "Minimap Tool"; }
 	virtual void   Display(SDisplayContext& dc);
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   DeleteThis() { delete this; }
 	//////////////////////////////////////////////////////////////////////////
 

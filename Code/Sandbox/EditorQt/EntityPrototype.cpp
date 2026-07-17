@@ -7,6 +7,7 @@
 #include "LogFile.h"
 #include "Objects/EntityObject.h"
 #include "Objects/EntityScript.h"
+#include "Objects/ObjectClassDescFactory.h"
 
 #include <IObjectManager.h>
 #include <CryEntitySystem/IEntitySystem.h>
@@ -61,7 +62,7 @@ void CEntityPrototype::SetEntityClassName(const string& className)
 		m_pArchetype = gEnv->pEntitySystem->CreateEntityArchetype(m_script->GetClass(), GetFullName());
 	}
 
-	_smart_ptr<CBaseObject> pBaseObj = (CBaseObject*)RUNTIME_CLASS(CEntityObject)->CreateObject();
+	_smart_ptr<CBaseObject> pBaseObj = TObjectClassDesc<CEntityObject>::CreateInstance();
 	if (pBaseObj)
 	{
 		pBaseObj->InitVariables();
@@ -311,7 +312,7 @@ void CEntityPrototype::Update()
 		for (CBaseObjectsArray::iterator it = cstBaseObject.begin(); it != cstBaseObject.end(); ++it)
 		{
 			CBaseObject* obj = *it;
-			if (obj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(obj))
 			{
 				CEntityObject* pEntity((CEntityObject*)obj);
 				if (pEntity->GetPrototype() == this)

@@ -23,8 +23,6 @@
 
 namespace Designer
 {
-IMPLEMENT_DYNCREATE(DesignerObject, CBaseObject)
-
 REGISTER_CLASS_DESC(BoxObjectClassDesc)
 REGISTER_CLASS_DESC(SphereObjectClassDesc)
 REGISTER_CLASS_DESC(ConeObjectClassDesc)
@@ -531,7 +529,7 @@ void DesignerObject::SetMinSpec(uint32 nSpec, bool bSetChildren)
 
 bool DesignerObject::IsSimilarObject(CBaseObject* pObject) const
 {
-	if (pObject->GetClassDesc() == GetClassDesc() && GetRuntimeClass() == pObject->GetRuntimeClass())
+	if (pObject->GetClassDesc() == GetClassDesc() && IsSameRuntimeType(pObject))
 		return true;
 	return false;
 }

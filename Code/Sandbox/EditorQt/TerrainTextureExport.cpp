@@ -430,7 +430,7 @@ void CTerrainTextureExport::OnChangeResolutionBtn()
 	CResizeResolutionDialog dlg;
 	uint32 dwCurSize = pHeightmap->GetRGBLayer()->GetTileResolution(dwTileX, dwTileY);
 	dlg.SetSize(dwCurSize);
-	if (dlg.DoModal() != IDOK)
+	if (dlg.exec() != QDialog::Accepted)
 		return;
 
 	uint32 dwNewSize = dlg.GetSize();

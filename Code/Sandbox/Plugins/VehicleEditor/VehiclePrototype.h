@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Objects/EntityObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "VehicleDialogComponent.h"
 
 struct IVehicleData;
@@ -21,9 +22,9 @@ struct IVehiclePrototype
  */
 class CVehiclePrototype : public CBaseObject, public CVeedObject, public IVehiclePrototype
 {
-public:
-	DECLARE_DYNCREATE(CVehiclePrototype)
+	friend class TObjectClassDesc<CVehiclePrototype>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overwrites from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -90,13 +91,12 @@ protected:
 /*!
  * Class Description of VehicleObject.
  */
-class CVehiclePrototypeClassDesc : public CObjectClassDesc
+class CVehiclePrototypeClassDesc : public TObjectClassDesc<CVehiclePrototype>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_OTHER; }
 	const char*         ClassName()                         { return "VehiclePrototype"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CVehiclePrototype); }
 	const char*         GetFileSpec()                       { return "Scripts/Entities/Vehicles/Implementations/Xml/*.xml"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };

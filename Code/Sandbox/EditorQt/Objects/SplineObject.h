@@ -73,7 +73,6 @@ public:
 	virtual void  OnContextMenu(CPopupMenuItem* menu);
 
 protected:
-	DECLARE_DYNAMIC(CSplineObject);
 	void          OnUpdateUI();
 
 	void          DrawJoints(SDisplayContext& dc);

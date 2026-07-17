@@ -11,6 +11,7 @@
 
 #include <Objects/ObjectLoader.h>
 #include <Objects/InspectorWidgetCreator.h>
+#include <Objects/ObjectClassDescFactory.h>
 #include <Preferences/ViewportPreferences.h>
 #include <Serialization/Decorators/EditorActionButton.h>
 #include <Util/MFCUtil.h>
@@ -32,8 +33,6 @@ void CRoadSector::Release()
 //////////////////////////////////////////////////////////////////////////
 // CRoadObject implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CRoadObject, CSplineObject)
-
 #define RAY_DISTANCE 100000.0f
 
 //////////////////////////////////////////////////////////////////////////
@@ -813,13 +812,12 @@ void CRoadObject::SetPhysics(bool isPhysics)
 }
 
 //////////////////////////////////////////////////////////////////////////
-class CRoadObjectClassDesc : public CObjectClassDesc
+class CRoadObjectClassDesc : public TObjectClassDesc<CRoadObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ROAD; }
 	const char*    ClassName()       { return "Road"; }
 	const char*    Category()        { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CRoadObject); }
 };
 
 REGISTER_CLASS_DESC(CRoadObjectClassDesc);

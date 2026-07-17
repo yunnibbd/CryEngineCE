@@ -445,7 +445,7 @@ CEntityObject* GetSelectedLightEntity()
 	CBaseObject* pSelectedObj = GetIEditorImpl()->GetSelectedObject();
 	if (pSelectedObj == NULL)
 		return NULL;
-	if (!pSelectedObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pSelectedObj))
 		return NULL;
 	CEntityObject* pEntity = (CEntityObject*)pSelectedObj;
 	if (!pEntity->IsLight())
@@ -463,7 +463,7 @@ void GetSelectedLightEntities(std::vector<CEntityObject*>& outLightEntities)
 	for (int i = 0; i < nSelectionCount; ++i)
 	{
 		CBaseObject* pSelectedObj = pSelectionGroup->GetObject(i);
-		if (!pSelectedObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (!dynamic_cast<const CEntityObject*>(pSelectedObj))
 			continue;
 		CEntityObject* pEntity = (CEntityObject*)pSelectedObj;
 		if (!pEntity->IsLight())
@@ -650,7 +650,7 @@ IFuncVariable* GetFuncVariable(IOpticsElementBasePtr pOptics, int nFuncKey)
 void GetLightEntityObjects(std::vector<CEntityObject*>& outEntityLights)
 {
 	std::vector<CBaseObject*> pEntityObjects;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEntityObject), pEntityObjects);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEntityObject>(), pEntityObjects);
 	for (int i = 0, iObjectSize(pEntityObjects.size()); i < iObjectSize; ++i)
 	{
 		CEntityObject* pEntityObject = (CEntityObject*)pEntityObjects[i];

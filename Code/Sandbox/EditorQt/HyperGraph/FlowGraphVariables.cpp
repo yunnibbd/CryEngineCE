@@ -139,7 +139,7 @@ IEntity* GetRefEntityByUIConfig(CFlowNodeGetCustomItemsBase* pGetCustomItems, co
 	{
 		IEntity* pSelEntity = 0;
 		CBaseObject* pObject = GetIEditorImpl()->GetSelectedObject();
-		if (pObject != 0 && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObject != 0 && dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pCEntity = static_cast<CEntityObject*>(pObject);
 			pSelEntity = pCEntity->GetIEntity();

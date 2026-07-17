@@ -3,6 +3,7 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 /*!
  *	CTagComment is an object that represent text commentary added to named 3d position in world.
@@ -10,9 +11,9 @@
  */
 class CTagComment : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CTagComment)
+	friend class TObjectClassDesc<CTagComment>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CEntityObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -28,12 +29,11 @@ protected:
 /*!
  * Class Description of CTagComment.
  */
-class CTagCommentClassDesc : public CObjectClassDesc
+class CTagCommentClassDesc : public TObjectClassDesc<CTagComment>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_TAGPOINT; }
 	const char*    ClassName()                  { return "Comment"; }
 	const char*    Category()                   { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CTagComment); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("Comment") != nullptr; }
 };

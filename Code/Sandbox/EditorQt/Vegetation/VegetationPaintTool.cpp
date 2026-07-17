@@ -17,11 +17,12 @@
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryPhysics/IPhysics.h>
 #include <CryRenderer/IRenderAuxGeom.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 
 //////////////////////////////////////////////////////////////////////////
 // Class description.
 //////////////////////////////////////////////////////////////////////////
-class CVegetationPaintTool_ClassDesc : public IClassDesc
+class CVegetationPaintTool_ClassDesc : public TEditToolClassDesc<CVegetationPaintTool>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -33,14 +34,12 @@ class CVegetationPaintTool_ClassDesc : public IClassDesc
 	//! create panel.
 	virtual const char*    Category()        { return "Terrain"; }
 
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVegetationPaintTool); }
 };
 
 REGISTER_CLASS_DESC(CVegetationPaintTool_ClassDesc);
 REGISTER_PYTHON_COMMAND(CVegetationPaintTool::Command_Activate, edit_mode, vegetation, "Activates vegetation editing mode");
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CVegetationPaintTool, CEditTool)
 
 const float CVegetationPaintTool::s_minBrushRadius = 1.0f;
 const float CVegetationPaintTool::s_maxBrushRadius = 200.0f;
@@ -101,7 +100,7 @@ void CVegetationPaintTool::OnMouseMove(CViewport* pView, int flags, const CPoint
 	}
 }
 
-bool CVegetationPaintTool::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags)
+bool CVegetationPaintTool::MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags)
 {
 	if (eMouseWheel == event)
 		return false;
@@ -269,7 +268,7 @@ QEditToolButtonPanel::SButtonInfo CVegetationPaintTool::CreatePaintToolButtonInf
 	QEditToolButtonPanel::SButtonInfo paintToolButtonInfo;
 	paintToolButtonInfo.name = string(QObject::tr("Paint").toStdString().c_str()); // string copies contents of parameter
 	paintToolButtonInfo.toolTip = string(QObject::tr("Paints all vegetation objects selected in the tree. Hold Shift to erase").toStdString().c_str());
-	paintToolButtonInfo.pToolClass = RUNTIME_CLASS(CVegetationPaintTool);
+	paintToolButtonInfo.SetToolClass<CVegetationPaintTool>();
 	paintToolButtonInfo.icon = "icons:Vegetation/Vegetation_Paint.ico";
 	return paintToolButtonInfo;
 }
@@ -318,7 +317,7 @@ void CVegetationPaintTool::SetBrushRadius(float r)
 void CVegetationPaintTool::Command_Activate(bool activateEraseMode)
 {
 	CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationPaintTool)))
+	if (dynamic_cast<CVegetationPaintTool*>(pTool))
 	{
 		// Already active.
 		return;

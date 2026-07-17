@@ -8,13 +8,12 @@ struct IGeomCacheRenderNode;
 class CLinkTool : public CEditTool
 {
 public:
-	DECLARE_DYNAMIC(CLinkTool)
 
 	CLinkTool();
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Link Objects"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	virtual void   Display(SDisplayContext& dc);
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);

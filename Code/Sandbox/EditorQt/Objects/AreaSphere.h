@@ -4,6 +4,7 @@
 
 #include "EntityObject.h"
 #include "AreaBox.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 /*!
  *	CAreaSphere is a sphere volume in space where entities can be attached to.
@@ -11,9 +12,9 @@
  */
 class CAreaSphere : public CAreaObjectBase
 {
-public:
-	DECLARE_DYNCREATE(CAreaSphere)
+	friend class TObjectClassDesc<CAreaSphere>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -69,12 +70,11 @@ protected:
 /*!
  * Class Description of AreaBox.
  */
-class CAreaSphereClassDesc : public CObjectClassDesc
+class CAreaSphereClassDesc : public TObjectClassDesc<CAreaSphere>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_VOLUME; }
 	const char*    ClassName()       { return "AreaSphere"; }
 	const char*    UIName()          { return "Sphere"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAreaSphere); }
 };

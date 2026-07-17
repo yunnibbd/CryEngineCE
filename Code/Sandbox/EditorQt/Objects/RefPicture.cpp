@@ -26,8 +26,6 @@ REGISTER_CLASS_DESC(CRefPictureClassDesc);
 
 _smart_ptr<CMaterial> g_RefPictureMaterialTemplate = 0;
 
-IMPLEMENT_DYNCREATE(CRefPicture, CBaseObject)
-
 IMaterial * GetRefPictureMaterial()
 {
 	if (!g_RefPictureMaterialTemplate)

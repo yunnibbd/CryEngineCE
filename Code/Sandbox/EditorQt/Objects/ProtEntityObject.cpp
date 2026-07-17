@@ -14,8 +14,6 @@
 #include <CrySystem/ICryLink.h>
 
 REGISTER_CLASS_DESC(CProtEntityObjectClassDesc);
-IMPLEMENT_DYNCREATE(CProtEntityObject, CEntityObject)
-
 CProtEntityObject::CProtEntityObject()
 {
 	ZeroStruct(m_prototypeGUID);

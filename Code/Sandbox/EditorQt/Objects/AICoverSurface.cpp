@@ -17,8 +17,6 @@
 #include <CrySystem/ICryLink.h>
 #include <CryRenderer/IRenderAuxGeom.h>
 
-IMPLEMENT_DYNCREATE(CAICoverSurface, CBaseObject);
-
 REGISTER_CLASS_DESC(CAICoverSurfaceClassDesc);
 
 CAICoverSurface::CAICoverSurface()

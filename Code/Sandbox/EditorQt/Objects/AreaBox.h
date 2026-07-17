@@ -4,6 +4,7 @@
 
 #include "EntityObject.h"
 #include "SafeObjectsArray.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 //////////////////////////////////////////////////////////////////////////
 // Base class for area objects.
@@ -54,9 +55,9 @@ private:
  */
 class CAreaBox : public CAreaObjectBase
 {
-public:
-	DECLARE_DYNCREATE(CAreaBox)
+	friend class TObjectClassDesc<CAreaBox>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -148,12 +149,11 @@ protected:
 /*!
  * Class Description of AreaBox.
  */
-class CAreaBoxClassDesc : public CObjectClassDesc
+class CAreaBoxClassDesc : public TObjectClassDesc<CAreaBox>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_VOLUME; }
 	const char*    ClassName()       { return "AreaBox"; }
 	const char*    UIName()          { return "Box"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAreaBox); }
 };

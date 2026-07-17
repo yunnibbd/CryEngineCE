@@ -188,7 +188,7 @@ void CubemapUtils::GenHDRCubemapTiff(const string& fileName, size_t nDstSize, Ve
 void CubemapUtils::RegenerateAllEnvironmentProbeCubemaps()
 {
 	std::vector<CBaseObject*> results;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEnvironementProbeObject), results);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEnvironementProbeObject>(), results);
 
 	IBackgroundSchedule* envmapTexSchedule = GetIEditorImpl()->GetBackgroundScheduleManager()->CreateSchedule("Cubemap Texgen Schedule");
 	IBackgroundScheduleItem* scheduleItem = GetIEditorImpl()->GetBackgroundScheduleManager()->CreateScheduleItem("Cubemap Texgen ScheduleItem");

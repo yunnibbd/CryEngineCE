@@ -2073,7 +2073,7 @@ void CMaterialBrowserCtrl::OnDataBaseItemEvent(IDataBaseItem* pItem, EDataBaseIt
 	case EDB_ITEM_EVENT_SELECTED:
 		{
 			CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-			if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CMaterialPickTool)))
+			if (dynamic_cast<CMaterialPickTool*>(pTool))
 			{
 				m_wndToolBar.Reset();
 				m_tree.SetFilterText("");

@@ -231,7 +231,7 @@ public:
 		m_Links.reserve(objects.size());
 		for (CBaseObject* pObj : objects)
 		{
-			if (pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pObj))
 			{
 				SLink link;
 				link.entityID = pObj->GetId();
@@ -255,7 +255,7 @@ protected:
 			CBaseObject* pObj = GetIEditorImpl()->GetObjectManager()->FindObject(link.entityID);
 			if (pObj == NULL)
 				continue;
-			if (!pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (!dynamic_cast<const CEntityObject*>(pObj))
 				continue;
 			CEntityObject* pEntity = (CEntityObject*)pObj;
 			if (link.linkXmlNode->getChildCount() == 0)

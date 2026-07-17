@@ -10,8 +10,6 @@ using Cry::DefaultComponents::CAnimatedMeshComponent;
 using Cry::DefaultComponents::CRigidBodyComponent;
 
 REGISTER_CLASS_DESC(CEntityObjectWithAnimatedMeshComponentDesc);
-IMPLEMENT_DYNCREATE(CEntityObjectWithAnimatedMeshComponent, CEntityObject)
-
 bool CEntityObjectWithAnimatedMeshComponent::Init(CBaseObject* prev, const string& file)
 {
 	if (prev != nullptr)

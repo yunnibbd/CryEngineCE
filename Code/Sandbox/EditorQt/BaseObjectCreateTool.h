@@ -7,7 +7,6 @@ class QMimeData;
 
 class CBaseObjectCreateTool : public CEditTool
 {
-	DECLARE_DYNAMIC(CBaseObjectCreateTool)
 
 public:
 	CBaseObjectCreateTool();
@@ -15,12 +14,12 @@ public:
 
 public:
 	// Overides from CEditTool
-	virtual bool MouseCallback(CViewport* pView, EMouseEvent eventId, CPoint& point, int flags) override;
+	virtual bool MouseCallback(CViewport* pView, EMouseEvent eventId, POINT& point, int flags) override;
 	virtual bool OnDragEvent(CViewport* pView, EDragEvent eventId, QEvent* pEvent, uint32 flags) override;
 	virtual bool OnKeyDown(CViewport* pView, uint32 key, uint32 repCnt, uint32 flags) override;
 
 private:
-	virtual int  ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const CPoint& point, uint32 flags) = 0;
+	virtual int  ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const POINT& point, uint32 flags) = 0;
 
 	virtual bool CanStartCreation() = 0;
 	// Has view and click point parameter to calculate a start location for the newly created object

@@ -839,9 +839,7 @@ bool CViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 	CEditTool* pEditTool = GetEditTool();
 	if (pEditTool)
 	{
-		CPoint legacyPoint(point);
-		const bool handled = pEditTool->MouseCallback(this, event, legacyPoint, flags);
-		point = legacyPoint;
+		const bool handled = pEditTool->MouseCallback(this, event, point, flags);
 		if (handled)
 		{
 			if (event == eMouseMove && !m_viewWidget->hasFocus())

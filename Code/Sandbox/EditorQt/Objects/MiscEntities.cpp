@@ -17,13 +17,6 @@ REGISTER_CLASS_DESC(CGeomCacheEntityClassDesc);
 #endif
 REGISTER_CLASS_DESC(CJointGenEntityClassDesc);
 
-IMPLEMENT_DYNCREATE(CConstraintEntity, CEntityObject)
-IMPLEMENT_DYNCREATE(CWindAreaEntity, CEntityObject)
-#if defined(USE_GEOM_CACHES)
-IMPLEMENT_DYNCREATE(CGeomCacheEntity, CEntityObject)
-#endif
-IMPLEMENT_DYNCREATE(CJointGenEntity, CEntityObject)
-
 //////////////////////////////////////////////////////////////////////////
 // CConstraintEntity
 //////////////////////////////////////////////////////////////////////////

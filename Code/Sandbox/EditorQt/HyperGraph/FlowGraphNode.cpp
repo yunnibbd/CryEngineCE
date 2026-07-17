@@ -205,7 +205,7 @@ IUndoObject* CFlowNode::CreateUndo()
 void CFlowNode::SetSelectedEntity()
 {
 	CBaseObject* pSelObj = GetIEditorImpl()->GetSelectedObject();
-	if (pSelObj && pSelObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pSelObj && dynamic_cast<const CEntityObject*>(pSelObj))
 	{
 		SetEntity((CEntityObject*)pSelObj);
 	}
@@ -452,7 +452,7 @@ void CFlowNode::Serialize(XmlNodeRef& node, bool bLoading, CObjectArchive* ar)
 							CryWarning(VALIDATOR_MODULE_FLOWGRAPH, VALIDATOR_WARNING, "FlowGraph %s Node %d (Class %s) targets unknown entity %s",
 								m_pGraph->GetName(), GetId(), GetClassName(), origGuid.ToString());
 						}
-						else if (pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+						else if (dynamic_cast<const CEntityObject*>(pObj))
 						{
 							SetEntity((CEntityObject*)pObj);
 						}
@@ -512,7 +512,7 @@ void CFlowNode::PostClone(CBaseObject* pFromObject, CObjectCloneContext& ctx)
 	// fix up all references
 	CBaseObject* pOld = GetIEditorImpl()->GetObjectManager()->FindObject(m_entityGuid);
 	CBaseObject* pNew = ctx.FindClone(pOld);
-	if (pNew && pNew->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pNew && dynamic_cast<const CEntityObject*>(pNew))
 	{
 		SetEntity((CEntityObject*)pNew);
 	}

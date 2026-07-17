@@ -5,8 +5,12 @@
 #include "VersionControlFileStatusUpdate.h"
 #include "EditorCommonAPI.h"
 #include <CrySandbox/CrySignal.h>
-#include <unordered_map>
+
+#include <functional>
+#include <memory>
 #include <mutex>
+#include <unordered_map>
+#include <vector>
 
 class CVersionControlFileStatusUpdate;
 

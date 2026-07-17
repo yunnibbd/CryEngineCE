@@ -1,5 +1,4 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "AssetsVCSCheckerOut.h"
 #include "VersionControl/VersionControl.h"
 #include "AssetFilesProvider.h"
@@ -10,6 +9,9 @@
 #include <CrySystem/ISystem.h>
 
 #include <algorithm>
+#include <iterator>
+#include <memory>
+#include <utility>
 
 namespace Private_AssetsVCSCheckerOut
 {

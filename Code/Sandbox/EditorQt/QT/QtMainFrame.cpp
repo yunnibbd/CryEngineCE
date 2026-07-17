@@ -1527,7 +1527,7 @@ void CEditorMainFrame::OnToolBarRemoved(const char* szToolBarName)
 
 void CEditorMainFrame::OnEditToolChanged()
 {
-	if (!GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()->IsKindOf(RUNTIME_CLASS(CLinkTool)))
+	if (!dynamic_cast<CLinkTool*>(GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()))
 	{
 		if (QAction* pAction = GetIEditorImpl()->GetICommandManager()->GetAction("tools.link"))
 		{

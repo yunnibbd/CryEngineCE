@@ -2124,7 +2124,7 @@ void CMaterialDialog::OnUpdateObjectSelected(CCmdUI* pCmdUI)
 void CMaterialDialog::OnPickMtl()
 {
 	CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	if (pTool && pTool->GetRuntimeClass()->m_lpszClassName == "CMaterialPickTool")
+	if (dynamic_cast<CMaterialPickTool*>(pTool))
 	{
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(NULL);
 	}
@@ -2136,7 +2136,7 @@ void CMaterialDialog::OnPickMtl()
 void CMaterialDialog::OnUpdatePickMtl(CCmdUI* pCmdUI)
 {
 	CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	if (pTool && pTool->GetRuntimeClass()->m_lpszClassName == "CMaterialPickTool")
+	if (dynamic_cast<CMaterialPickTool*>(pTool))
 	{
 		pCmdUI->SetCheck(1);
 	}

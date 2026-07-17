@@ -13,9 +13,6 @@
 REGISTER_CLASS_DESC(CTagPointClassDesc);
 REGISTER_CLASS_DESC(CNavigationSeedPointClassDesc);
 
-IMPLEMENT_DYNCREATE(CTagPoint, CEntityObject)
-IMPLEMENT_DYNCREATE(CNavigationSeedPoint, CTagPoint)
-
 STagPointPreferences tagPointPreferences;
 REGISTER_PREFERENCES_PAGE_PTR(STagPointPreferences, &tagPointPreferences)
 

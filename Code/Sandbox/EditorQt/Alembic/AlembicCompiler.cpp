@@ -209,17 +209,17 @@ bool CAlembicCompiler::CompileAlembic(string& fileName, const string& fullPath, 
 	XmlNodeRef config = FileUtils::FileExists(configPath) ? XmlHelpers::LoadXmlFromFile(configPath) : XmlNodeRef();
 	CAlembicCompileDialog dialog(config);
 
-	if (!showDialog || dialog.DoModal() == IDOK)
+	if (!showDialog || dialog.exec() == QDialog::Accepted)
 	{
-		const CString upAxis = dialog.GetUpAxis();
-		const CString playbackFromMemory = dialog.GetPlaybackFromMemory();
-		const CString blockCompressionFormat = dialog.GetBlockCompressionFormat();
-		const CString meshPrediction = dialog.GetMeshPrediction();
-		const CString useBFrames = dialog.GetUseBFrames();
-		const CString faceSetNumberingBase = dialog.GetFaceSetNumberingBase();
+		const string& upAxis = dialog.GetUpAxis();
+		const string& playbackFromMemory = dialog.GetPlaybackFromMemory();
+		const string& blockCompressionFormat = dialog.GetBlockCompressionFormat();
+		const string& meshPrediction = dialog.GetMeshPrediction();
+		const string& useBFrames = dialog.GetUseBFrames();
+		const string& faceSetNumberingBase = dialog.GetFaceSetNumberingBase();
 		const uint indexFrameDistance = dialog.GetIndexFrameDistance();
 		const double positionPrecision = dialog.GetPositionPrecision();
-		const CString vertexIndexFormat = (sizeof(vtx_idx) == sizeof(uint16)) ? "u16" : "u32";
+		const char* const vertexIndexFormat = (sizeof(vtx_idx) == sizeof(uint16)) ? "u16" : "u32";
 
 		string targetPath = PathUtil::ReplaceExtension(rcFilePath.GetString(), CRY_GEOM_CACHE_FILE_EXT);
 		Private_AlembicCompiler::CTemporaryAsset tmpAsset(targetPath);
@@ -229,11 +229,11 @@ bool CAlembicCompiler::CompileAlembic(string& fileName, const string& fullPath, 
 		additionalSettings.Format("/refresh /threads=\"processors\" /targetroot=\"%s\" /upAxis=\"%s\" /playbackFromMemory=\"%s\""
 		                          " /blockCompressionFormat=\"%s\" /meshPrediction=\"%s\" /useBFrames=\"%s\" /indexFrameDistance=\"%d\" /positionPrecision=\"%g\""
 		                          " /vertexIndexFormat=\"%s\" /faceSetNumberingBase=\"%s\"",
-		                          tmpDir, upAxis, playbackFromMemory, blockCompressionFormat, meshPrediction, useBFrames, indexFrameDistance, positionPrecision, vertexIndexFormat, faceSetNumberingBase);
+		                          tmpDir.c_str(), upAxis.c_str(), playbackFromMemory.c_str(), blockCompressionFormat.c_str(), meshPrediction.c_str(), useBFrames.c_str(), indexFrameDistance, positionPrecision, vertexIndexFormat, faceSetNumberingBase.c_str());
 
 		bool bResult = false;
 
-		CResourceCompilerDialog rcDialog(rcFilePath, additionalSettings, [&](const CResourceCompilerHelper::ERcCallResult result)
+		CResourceCompilerDialog rcDialog(rcFilePath.GetString(), additionalSettings.GetString(), [&](const CResourceCompilerHelper::ERcCallResult result)
 		{
 			if (result != CResourceCompilerHelper::eRcCallResult_success || !tmpAsset.CreateDestinationAssets())
 			{
@@ -245,7 +245,7 @@ bool CAlembicCompiler::CompileAlembic(string& fileName, const string& fullPath, 
 			bResult = true;
 		});
 
-		rcDialog.DoModal();
+		rcDialog.exec();
 		return bResult;
 	}
 

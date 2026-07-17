@@ -4,8 +4,6 @@
 #include "ProximityTriggerObject.h"
 
 REGISTER_CLASS_DESC(CProximityTriggerClassDesc);
-IMPLEMENT_DYNCREATE(CProximityTrigger, CEntityObject)
-
 CProximityTrigger::CProximityTrigger()
 {
 	m_entityClass = "ProximityTrigger";

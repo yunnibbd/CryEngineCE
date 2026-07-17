@@ -1,11 +1,15 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "DeletedWorkFilesStorage.h"
 #include "PathUtils.h"
 #include "QtUtil.h"
 
+#include <CrySystem/ISystem.h>
+
 #include <QFile>
 #include <QTextStream>
+
+#include <algorithm>
+#include <vector>
 
 namespace Private_DeletedWorkFilesStorage
 {

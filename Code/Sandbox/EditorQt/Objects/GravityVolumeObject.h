@@ -3,6 +3,7 @@
 
 #include "EntityObject.h"
 #include "SafeObjectsArray.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 #define GravityVolume_CLOSE_DISTANCE 0.8f
 #define GravityVolume_Z_OFFSET       0.1f
@@ -32,9 +33,9 @@ typedef std::vector<CGravityVolumePoint> CGravityVolumePointVector;
  */
 class CGravityVolumeObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CGravityVolumeObject)
+	friend class TObjectClassDesc<CGravityVolumeObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -168,12 +169,11 @@ protected:
 /*!
  * Class Description of GravityVolumeObject.
  */
-class CGravityVolumeObjectClassDesc : public CObjectClassDesc
+class CGravityVolumeObjectClassDesc : public TObjectClassDesc<CGravityVolumeObject>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_OTHER; }
 	const char*    ClassName()                  { return "GravityVolume"; }
 	const char*    Category()                   { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CGravityVolumeObject); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("AreaBezierVolume") != nullptr; }
 };

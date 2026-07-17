@@ -106,7 +106,7 @@ CBaseObject* CSelectionGroup::GetObjectByGuidInPrefab(CryGUID guid) const
 	for (size_t i = 0, count(m_objects.size()); i < count; ++i)
 	{
 		//Recurse through the groups
-		if (m_objects[i]->IsKindOf(RUNTIME_CLASS(CGroup)))
+		if (dynamic_cast<const CGroup*>(m_objects[i].get()))
 		{
 			groups.push(m_objects[i]);
 			while (!groups.empty())
@@ -123,7 +123,7 @@ CBaseObject* CSelectionGroup::GetObjectByGuidInPrefab(CryGUID guid) const
 
 					if (pChild->GetIdInPrefab() == guid)
 						return pChild;
-					else if (pChild->IsKindOf(RUNTIME_CLASS(CGroup)))
+					else if (dynamic_cast<const CGroup*>(pChild))
 						groups.push(pChild);
 				}
 			}
@@ -578,7 +578,7 @@ void CSelectionGroup::ResetTransformation() const
 
 static void RecursiveFlattenHierarchy(CBaseObject* pObj, CSelectionGroup& newGroup, bool flattenGroups)
 {
-	if (!pObj->IsKindOf(RUNTIME_CLASS(CGroup)))
+	if (!dynamic_cast<const CGroup*>(pObj))
 	{
 		for (int i = 0; i < pObj->GetChildCount(); i++)
 		{

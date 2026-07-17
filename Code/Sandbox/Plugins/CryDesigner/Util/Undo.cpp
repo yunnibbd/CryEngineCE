@@ -16,7 +16,7 @@ namespace Designer
 
 bool DesignerUndo::IsAKindOfDesignerTool(CEditTool* pEditor)
 {
-	return pEditor && pEditor->IsKindOf(RUNTIME_CLASS(DesignerEditor));
+	return pEditor && dynamic_cast<const DesignerEditor*>(pEditor);
 }
 
 DesignerUndo::DesignerUndo(CBaseObject* pObj, const Model* pModel, const char* undoDescription) :
@@ -330,7 +330,7 @@ void UndoTextureMapping::RestoreTexInfo(const std::vector<ContextInfo>& contextL
 	}
 
 	CBaseObject* pObj = GetIEditor()->GetObjectManager()->FindObject(m_ObjGUID);
-	if (pObj && pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (pObj && dynamic_cast<const DesignerObject*>(pObj))
 	{
 		DesignerObject* pDesignerObject = ((DesignerObject*)pObj);
 		ApplyPostProcess(pDesignerObject->GetMainContext(), ePostProcess_Mesh | ePostProcess_SyncPrefab);

@@ -4,6 +4,9 @@
 #include "EditorCommonAPI.h"
 #include "AssetSystem/Asset.h"
 #include "VersionControlFileStatus.h"
+
+#include <functional>
+#include <memory>
 #include <vector>
 
 class CAsset;

@@ -353,7 +353,7 @@ IOpticsElementBasePtr CLensFlareEditor::FindOptics(const string& itemPath, const
 void CLensFlareEditor::UpdateLensOpticsNames(const string& oldFullName, const string& newFullName)
 {
 	std::vector<CBaseObject*> pEntityObjects;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEntityObject), pEntityObjects);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEntityObject>(), pEntityObjects);
 	for (int i = 0, iObjectSize(pEntityObjects.size()); i < iObjectSize; ++i)
 	{
 		CEntityObject* pEntity = (CEntityObject*)pEntityObjects[i];

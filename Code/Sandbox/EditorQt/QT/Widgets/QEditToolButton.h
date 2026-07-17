@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <QToolButton>
 
 //////////////////////////////////////////////////////////////////////////
@@ -14,7 +15,8 @@ public:
 	QEditToolButton(QWidget* parent);
 	~QEditToolButton();
 
-	void SetToolClass(CRuntimeClass* toolClass);
+	void SetToolFactory(SEditToolFactory toolFactory);
+	template<typename T> void SetToolClass() { SetToolFactory(MakeEditToolFactory<T>()); }
 	void SetToolName(const string& sEditToolName);
 	// Set if this tool button relies on a loaded level / ready document. By default every tool button only works if a level is loaded.
 	// However some tools are also used without a loaded level (e.g. UI Emulator)
@@ -25,12 +27,15 @@ protected Q_SLOTS:
 
 private:
 	void DetermineCheckedState();
-	//! Tool associated with this button.
-	CRuntimeClass* m_toolClass;
-	string         m_userDataKey;
-	bool           m_bNeedDocument;
-	bool           m_ignoreClick;
-	void*          m_userData;
+	bool HasTool() const;
+	bool IsToolInstance(const CEditTool* pTool) const;
+	CEditTool* CreateTool() const;
+	IEditToolClassDesc* m_toolClassDesc;
+	SEditToolFactory    m_toolFactory;
+	string               m_userDataKey;
+	bool                 m_bNeedDocument;
+	bool                 m_ignoreClick;
+	void*                m_userData;
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -46,9 +51,15 @@ public:
 		string         toolTip;
 		string         icon;
 		bool           bNeedDocument;
-		CRuntimeClass* pToolClass;
+		SEditToolFactory toolFactory;
 
-		SButtonInfo() : pToolClass(0), bNeedDocument(true) {}
+		SButtonInfo() : bNeedDocument(true) {}
+
+		template<typename T>
+		void SetToolClass()
+		{
+			toolFactory = MakeEditToolFactory<T>();
+		}
 	};
 
 	enum class LayoutType
@@ -63,7 +74,6 @@ public:
 
 	void AddButton(const SButtonInfo& button);
 	void AddButton(string name, string toolClass);
-	void AddButton(string name, CRuntimeClass* pToolClass);
 	void EnableButton(string buttonName, bool disable);
 	void ClearButtons();
 

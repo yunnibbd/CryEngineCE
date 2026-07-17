@@ -14,8 +14,6 @@
 
 REGISTER_CLASS_DESC(CSequenceObjectClassDesc)
 
-IMPLEMENT_DYNCREATE(CSequenceObject, CBaseObject)
-
 CSequenceObject::CSequenceObject()
 	: m_pSequence(nullptr)
 	, m_sequenceId(0)

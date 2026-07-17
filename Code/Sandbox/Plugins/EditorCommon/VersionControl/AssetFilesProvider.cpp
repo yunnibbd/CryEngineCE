@@ -1,6 +1,4 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
-
 #include "AssetFilesProvider.h"
 
 #include "AssetSystem/Asset.h"
@@ -15,6 +13,11 @@
 #include "VersionControlPathUtils.h"
 
 #include <QFileInfo>
+
+#include <algorithm>
+#include <iterator>
+#include <memory>
+#include <utility>
 
 namespace Private_AssetFileProvider
 {

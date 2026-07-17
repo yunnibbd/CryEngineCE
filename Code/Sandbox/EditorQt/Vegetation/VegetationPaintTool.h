@@ -12,7 +12,6 @@ class CVegetationObject;
 
 class CVegetationPaintTool : public CEditTool
 {
-	DECLARE_DYNCREATE(CVegetationPaintTool)
 public:
 	CVegetationPaintTool();
 
@@ -20,7 +19,7 @@ public:
 	virtual void   Display(SDisplayContext& dc);
 
 	// Overrides from CEditTool
-	virtual bool MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags) override;
+	virtual bool MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags) override;
 
 	// Key down.
 	virtual bool                             OnKeyDown(CViewport* pView, uint32 key, uint32 repCnt, uint32 flags) override;

@@ -9,7 +9,6 @@ struct CVegetationInstance;
 
 class CVegetationPlaceTool : public CBaseObjectCreateTool
 {
-	DECLARE_DYNCREATE(CVegetationPlaceTool)
 
 public:
 	CVegetationPlaceTool();
@@ -24,7 +23,7 @@ protected:
 	virtual void DeleteThis() override { delete this; }
 
 private:
-	virtual int  ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const CPoint& point, uint32 flags) override;
+	virtual int  ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const POINT& point, uint32 flags) override;
 	virtual bool CanStartCreation() override;
 	virtual void StartCreation(CViewport* pView = nullptr, const CPoint& point = CPoint()) override;
 	virtual void FinishObjectCreation() override;

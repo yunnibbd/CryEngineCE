@@ -62,14 +62,13 @@ CNavigation* GetNavigation()
 class CEditShapeTool : public CEditTool, public ITransformManipulatorOwner
 {
 public:
-	DECLARE_DYNCREATE(CEditShapeTool)
 
 	CEditShapeTool();
 
 	virtual string GetDisplayName() const override { return "Edit Shape"; }
 	// Overrides from CEditTool
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
-	bool           SnapSelectedPointToTerrainOrGeometry(CViewport* pView, CPoint& point);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
+	bool           SnapSelectedPointToTerrainOrGeometry(CViewport* pView, POINT& point);
 
 	virtual void   SetUserData(const char* key, void* userData);
 
@@ -103,7 +102,6 @@ private:
 	ITransformManipulator* m_pManipulator;
 };
 
-IMPLEMENT_DYNCREATE(CEditShapeTool, CEditTool)
 
 CEditShapeTool::CEditShapeTool()
 {
@@ -254,7 +252,7 @@ void CEditShapeTool::OnShapePropertyChange(const CBaseObject* pObject, const COb
 	}
 }
 
-bool CEditShapeTool::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags)
+bool CEditShapeTool::MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags)
 {
 	if (!m_shape)
 		return false;
@@ -437,7 +435,7 @@ bool CEditShapeTool::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& 
 	return false;
 }
 
-bool CEditShapeTool::SnapSelectedPointToTerrainOrGeometry(CViewport* pView, CPoint& point)
+bool CEditShapeTool::SnapSelectedPointToTerrainOrGeometry(CViewport* pView, POINT& point)
 {
 	CRY_ASSERT(m_shape);
 
@@ -472,13 +470,12 @@ bool CEditShapeTool::SnapSelectedPointToTerrainOrGeometry(CViewport* pView, CPoi
 class CMergeShapesTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CMergeShapesTool)
 
 	CMergeShapesTool();
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Merge Shapes"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   SetUserData(const char* key, void* userData);
 	virtual void   Display(SDisplayContext& dc) {}
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -491,7 +488,6 @@ protected:
 	CShapeObject* m_shape;
 };
 
-IMPLEMENT_DYNCREATE(CMergeShapesTool, CEditTool)
 
 CMergeShapesTool::CMergeShapesTool()
 {
@@ -527,7 +523,7 @@ bool CMergeShapesTool::OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, 
 	return true;
 }
 
-bool CMergeShapesTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CMergeShapesTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	//return true;
 	if (event == eMouseLDown || event == eMouseMove)
@@ -539,7 +535,7 @@ bool CMergeShapesTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint&
 		for (int i = 0; i < pSel->GetCount(); i++)
 		{
 			CBaseObject* pObj = pSel->GetObject(i);
-			if (!pObj->IsKindOf(RUNTIME_CLASS(CShapeObject)))
+			if (!dynamic_cast<const CShapeObject*>(pObj))
 				continue;
 
 			CShapeObject* shape = (CShapeObject*)pObj;
@@ -602,13 +598,12 @@ bool CMergeShapesTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint&
 class CSplitShapeTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CSplitShapeTool)
 
 	CSplitShapeTool();
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Split Shape"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   SetUserData(const char* key, void* userData);
 	virtual void   Display(SDisplayContext& dc);
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -628,7 +623,6 @@ private:
 	Vec3 m_curPoint;
 };
 
-IMPLEMENT_DYNCREATE(CSplitShapeTool, CEditTool)
 
 CSplitShapeTool::CSplitShapeTool()
 {
@@ -688,7 +682,7 @@ void CSplitShapeTool::Display(SDisplayContext& dc)
 	}
 }
 
-bool CSplitShapeTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CSplitShapeTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (!m_shape)
 		return false;
@@ -758,7 +752,6 @@ bool CSplitShapeTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& 
 
 class ShapeTargetTool : public CPickObjectTool
 {
-	DECLARE_DYNCREATE(ShapeTargetTool)
 
 	struct SShapeTargetPicker : IPickObjectCallback
 	{
@@ -802,7 +795,6 @@ private:
 	SShapeTargetPicker m_picker;
 };
 
-IMPLEMENT_DYNCREATE(ShapeTargetTool, CPickObjectTool)
 
 //////////////////////////////////////////////////////////////////////////
 //! Undo Shape Target
@@ -815,7 +807,7 @@ public:
 		m_Links.reserve(nObjectSize);
 		for (CBaseObject* pObj : objects)
 		{
-			if (pObj->IsKindOf(RUNTIME_CLASS(CShapeObject)))
+			if (dynamic_cast<const CShapeObject*>(pObj))
 			{
 				SLink link;
 				link.shapeID = pObj->GetId();
@@ -839,7 +831,7 @@ protected:
 			CBaseObject* pObj = GetIEditorImpl()->GetObjectManager()->FindObject(link.shapeID);
 			if (pObj == NULL)
 				continue;
-			if (!pObj->IsKindOf(RUNTIME_CLASS(CShapeObject)))
+			if (!dynamic_cast<const CShapeObject*>(pObj))
 				continue;
 			CShapeObject* pShape = (CShapeObject*)pObj;
 			if (link.linkXmlNode->getChildCount() == 0)
@@ -863,17 +855,6 @@ private:
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CShapeObject, CEntityObject)
-IMPLEMENT_DYNCREATE(CAIPathObject, CShapeObject)
-IMPLEMENT_DYNCREATE(CAIShapeObject, CShapeObject)
-IMPLEMENT_DYNCREATE(CAIOcclusionPlaneObject, CShapeObject)
-IMPLEMENT_DYNCREATE(CAIPerceptionModifierObject, CShapeObject)
-IMPLEMENT_DYNCREATE(CAITerritoryObject, CShapeObject)
-IMPLEMENT_DYNCREATE(CGameShapeObject, CShapeObject)
-IMPLEMENT_DYNCREATE(CGameShapeLedgeObject, CGameShapeObject)
-IMPLEMENT_DYNCREATE(CGameShapeLedgeStaticObject, CGameShapeLedgeObject)
-IMPLEMENT_DYNCREATE(CNavigationAreaObject, CShapeObject)
-
 #define RAY_DISTANCE 100000.0f
 
 //////////////////////////////////////////////////////////////////////////
@@ -1056,7 +1037,7 @@ bool CShapeObject::ConvertFromObject(CBaseObject* pObject)
 {
 	__super::ConvertFromObject(pObject);
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CShapeObject)))
+	if (dynamic_cast<const CShapeObject*>(pObject))
 	{
 		CShapeObject* pShapeObject = (CShapeObject*)pObject;
 		ClearPoints();
@@ -2269,7 +2250,7 @@ void CShapeObject::AddEntity(CBaseObject* const pBaseObject)
 	StoreUndo("Add Entity");
 	m_entities.Add(pBaseObject);
 
-	if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pBaseObject))
 	{
 		OnEntityAdded(static_cast<CEntityObject*>(pBaseObject)->GetIEntity());
 	}
@@ -2290,12 +2271,12 @@ void CShapeObject::RemoveEntity(size_t const index)
 
 		if (pBaseObject != nullptr)
 		{
-			if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pBaseObject))
 			{
 				OnEntityRemoved(static_cast<CEntityObject*>(pBaseObject)->GetIEntity());
 			}
 
-			if (this->IsKindOf(RUNTIME_CLASS(CAITerritoryObject)) && pBaseObject->IsKindOf(RUNTIME_CLASS(CAIWaveObject)))
+			if (dynamic_cast<const CAITerritoryObject*>(this) && dynamic_cast<const CAIWaveObject*>(pBaseObject))
 			{
 				GetObjectManager()->FindAndRenameProperty2If("aiwave_Wave", pBaseObject->GetName(), "<None>", "aiterritory_Territory", this->GetName());
 			}
@@ -2312,7 +2293,7 @@ void CShapeObject::OnObjectEvent(CBaseObject* const pBaseObject, int const event
 {
 	if (event == OBJECT_ON_PREDELETE)
 	{
-		if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pBaseObject))
 		{
 			CEntityObject const* const pEntityObject = static_cast<CEntityObject*>(pBaseObject);
 			const IEntity* pEntity = pEntityObject->GetIEntity();
@@ -2586,7 +2567,7 @@ void CShapeObject::EditShape()
 
 	CEditTool* pEditTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
 
-	if (!pEditTool->IsKindOf(RUNTIME_CLASS(CEditShapeTool)))
+	if (!dynamic_cast<const CEditShapeTool*>(pEditTool))
 	{
 		pEditTool = new CEditShapeTool;
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(pEditTool);
@@ -2819,7 +2800,7 @@ void CShapeObject::SerializeShapeTargets(Serialization::IArchive& ar)
 		{
 
 			Serialization::SEditToolButton pickToolButton("");
-			pickToolButton.SetToolClass(RUNTIME_CLASS(ShapeTargetTool), nullptr, this);
+			pickToolButton.SetToolClass<ShapeTargetTool>(nullptr, this);
 
 			ar(pickToolButton, "picker", "^Pick");
 			ar(Serialization::ActionButton([ = ]
@@ -2945,7 +2926,7 @@ void CShapeObject::SerializeProperties(Serialization::IArchive& ar, bool bMultiE
 			if (ar.openBlock("shape", "Shape"))
 			{
 				Serialization::SEditToolButton mergeButton("");
-				mergeButton.SetToolClass(RUNTIME_CLASS(CMergeShapesTool), 0);
+				mergeButton.SetToolClass<CMergeShapesTool>(nullptr);
 				ar(mergeButton, "merge", "^Merge");
 				ar.closeBlock();
 			}
@@ -2955,11 +2936,11 @@ void CShapeObject::SerializeProperties(Serialization::IArchive& ar, bool bMultiE
 			if (ar.openBlock("shape", "Shape"))
 			{
 				Serialization::SEditToolButton editShapeButton("");
-				editShapeButton.SetToolClass(RUNTIME_CLASS(CEditShapeTool), "object", this);
+				editShapeButton.SetToolClass<CEditShapeTool>("object", this);
 				ar(editShapeButton, "edit_shape", "^Edit Shape");
 
 				Serialization::SEditToolButton splitShapeButton("");
-				splitShapeButton.SetToolClass(RUNTIME_CLASS(CSplitShapeTool), "object", this);
+				splitShapeButton.SetToolClass<CSplitShapeTool>("object", this);
 				ar(splitShapeButton, "split_shape", "^Split");
 
 				ar.closeBlock();
@@ -3634,7 +3615,7 @@ void CAITerritoryObject::GetLinkedWaves(std::vector<CAIWaveObject*>& result)
 	for (size_t i = 0; i < numEntities; ++i)
 	{
 		CBaseObject* pBaseObject = GetEntity(i);
-		if (pBaseObject->IsKindOf(RUNTIME_CLASS(CAIWaveObject)))
+		if (dynamic_cast<const CAIWaveObject*>(pBaseObject))
 		{
 			result.push_back(static_cast<CAIWaveObject*>(pBaseObject));
 		}
@@ -4270,18 +4251,18 @@ void CNavigationAreaObject::CreateInspectorWidgets(CInspectorWidgetCreator& crea
 		  if (bMultiEdit)
 		  {
 		    Serialization::SEditToolButton mergeButton("");
-		    mergeButton.SetToolClass(RUNTIME_CLASS(CMergeShapesTool), 0);
+		    mergeButton.SetToolClass<CMergeShapesTool>(nullptr);
 		    ar(mergeButton, "merge", "^Merge");
 		    ar.closeBlock();
 		  }
 		  else
 		  {
 		    Serialization::SEditToolButton editShapeButton("");
-		    editShapeButton.SetToolClass(RUNTIME_CLASS(CEditShapeTool), "object", pObject);
+		    editShapeButton.SetToolClass<CEditShapeTool>("object", pObject);
 		    ar(editShapeButton, "edit_shape", "^Edit");
 
 		    Serialization::SEditToolButton splitShapeButton("");
-		    splitShapeButton.SetToolClass(RUNTIME_CLASS(CSplitShapeTool), "object", pObject);
+		    splitShapeButton.SetToolClass<CSplitShapeTool>("object", pObject);
 		    ar(splitShapeButton, "split_shape", "^Split");
 		    ar.closeBlock();
 		  }
@@ -4884,7 +4865,7 @@ static void PyInsertPoint(const char* objName, int idx, float xPos, float yPos, 
 	else
 		throw std::logic_error(string("\"") + objName + "\" is an invalid object.");
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CNavigationAreaObject)))
+	if (dynamic_cast<const CNavigationAreaObject*>(pObject))
 	{
 		CNavigationAreaObject* pNavArea = static_cast<CNavigationAreaObject*>(pObject);
 		if (pNavArea != NULL)

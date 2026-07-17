@@ -4,13 +4,15 @@
 #include <QWidget>
 #include "EditToolPanel.h"
 
+class SEditToolFactory;
+
 class QMinimapButtons : public QWidget
 {
 public:
 	QMinimapButtons(QWidget* parent = nullptr);
 
 private:
-	void AddTool(CRuntimeClass* pRuntimeClass, const char* text);
+	void AddTool(SEditToolFactory toolFactory, const char* text);
 };
 
 class QMinimapPanel : public QEditToolPanel

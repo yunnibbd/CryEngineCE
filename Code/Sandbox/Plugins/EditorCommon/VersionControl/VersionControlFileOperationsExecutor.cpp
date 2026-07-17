@@ -1,7 +1,6 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
 #pragma once
 
-#include "StdAfx.h"
 #include "VersionControlFileOperationsExecutor.h"
 
 #include "VersionControl.h"
@@ -14,6 +13,13 @@
 #include "FileUtils.h"
 #include "PathUtils.h"
 #include "ThreadingUtils.h"
+
+#include <CrySystem/ISystem.h>
+
+#include <algorithm>
+#include <iterator>
+#include <memory>
+#include <utility>
 
 namespace Private_VersionControlFileOperationsExecutor
 {

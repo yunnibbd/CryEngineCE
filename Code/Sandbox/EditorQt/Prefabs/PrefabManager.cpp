@@ -153,7 +153,7 @@ void GetSelectedPrefabs(std::vector<CPrefabObject*>& outResult)
 
 	for (int i = 0, count = pSelection->GetCount(); i < count; i++)
 	{
-		if (pSelection->GetObject(i) && pSelection->GetObject(i)->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (pSelection->GetObject(i) && dynamic_cast<const CPrefabObject*>(pSelection->GetObject(i)))
 		{
 			CPrefabObject* pPrefab = static_cast<CPrefabObject*>(pSelection->GetObject(i));
 			outResult.push_back(pPrefab);
@@ -331,7 +331,7 @@ void CPrefabManager::AddSelectionToPrefab(const CSelectionGroup& selection)
 	//Get all the prefabs in the selection
 	std::vector<CBaseObject*> prefabsInSelection = selection.GetObjectsByFilter([](CBaseObject* pObject)
 	{
-		return static_cast<bool>(pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)));
+		return dynamic_cast<const CPrefabObject*>(pObject) != nullptr;
 	});
 
 	Private_PrefabManager::CObjectsRefOwner objectOwner(prefabsInSelection);
@@ -548,7 +548,7 @@ bool CPrefabManager::ClosePrefabs(std::vector<CPrefabObject*>& prefabObjects)
 void CPrefabManager::GetPrefabObjects(std::vector<CPrefabObject*>& outPrefabObjects)
 {
 	std::vector<CBaseObject*> prefabObjects;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CPrefabObject), prefabObjects);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CPrefabObject>(), prefabObjects);
 	if (prefabObjects.empty())
 		return;
 
@@ -687,7 +687,7 @@ std::vector<CPrefabItem*> CPrefabManager::GetAllPrefabItems(const std::vector<CB
 
 	for (const CBaseObject* pObject : objects)
 	{
-		if (pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (dynamic_cast<const CPrefabObject*>(pObject))
 		{
 			const CPrefabObject* pPrefabObject = static_cast<const CPrefabObject*>(pObject);
 			CPrefabItem* pItem = pPrefabObject->GetPrefabItem();
@@ -742,7 +742,7 @@ void CPrefabManager::DeleteItem(IDataBaseItem* pItem)
 	for (int i = 0; i < objects.size(); ++i)
 	{
 		CBaseObject* pObj = objects[i];
-		if (pObj->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (dynamic_cast<const CPrefabObject*>(pObj))
 		{
 			CPrefabObject* pPrefab = (CPrefabObject*) pObj;
 			if (pPrefab->GetPrefabItem() == pPrefabItem)

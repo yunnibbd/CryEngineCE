@@ -183,13 +183,13 @@ void SliceTool::Clip()
 		(*GetModel()) = *frontPart;
 
 		CBaseObject* pClonedObject = GetIEditor()->GetObjectManager()->CloneObject(GetBaseObject());
-		if (pClonedObject->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (dynamic_cast<const DesignerObject*>(pClonedObject))
 		{
 			DesignerObject* pBackObj = ((DesignerObject*)pClonedObject);
 			pBackObj->SetModel(backPart);
 			pBackObj->GetCompiler()->Compile(pBackObj, pBackObj->GetModel());
 		}
-		else if (pClonedObject->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+		else if (dynamic_cast<const AreaSolidObject*>(pClonedObject))
 		{
 			AreaSolidObject* pBackObj = ((AreaSolidObject*)pClonedObject);
 			pBackObj->SetModel(backPart);

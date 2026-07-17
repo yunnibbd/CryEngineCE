@@ -65,7 +65,7 @@ void CAlignPickCallback::OnPick(CBaseObject* picked)
 			}
 			else if (bAlignToBoundBox)  // align to the bounding box.
 			{
-				if (pMovedObj->IsKindOf(RUNTIME_CLASS(CShapeObject)))
+				if (dynamic_cast<const CShapeObject*>(pMovedObj))
 				{
 					CVarObject* pVarObject = pMovedObj->GetVarObject();
 					if (pVarObject == nullptr)

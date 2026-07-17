@@ -40,6 +40,19 @@ const char* const g_szRiseLowerToolPersonalizationModule = "RiseLowerTool";
 const char* const g_szMakeHolesToolPersonalizationModule = "MakeHolesTool";
 const char* const g_szFillHolesToolPersonalizationModule = "FillHolesTool";
 
+SEditToolFactory GetTerrainBrushToolFactory(const CBrushTool* pTool)
+{
+	if (dynamic_cast<const CFlattenTool*>(pTool))
+		return MakeEditToolFactory<CFlattenTool>();
+	if (dynamic_cast<const CRiseLowerTool*>(pTool))
+		return MakeEditToolFactory<CRiseLowerTool>();
+	if (dynamic_cast<const CMakeHolesTool*>(pTool))
+		return MakeEditToolFactory<CMakeHolesTool>();
+	if (dynamic_cast<const CFillHolesTool*>(pTool))
+		return MakeEditToolFactory<CFillHolesTool>();
+	return SEditToolFactory();
+}
+
 } // unnamed namespace
 
 struct SBrushPreferences : public SPreferencePage
@@ -215,7 +228,7 @@ CTerrainBrush& CBrushTool::GetBrush()
 	return s_bSharedBrushMode ? s_sharedBrush : m_brush;
 }
 
-bool CBrushTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CBrushTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	// If it's a mouse wheel event and Alt is not pressed, then early out
 	if (event == eMouseWheel && MK_ALT & ~flags)
@@ -377,10 +390,14 @@ bool CBrushTool::OnKeyDown(CViewport* view, uint32 key, uint32 nRepCnt, uint32 n
 
 	case Qt::Key_Shift:
 		{
-			if (!IsKindOf(RUNTIME_CLASS(CSmoothTool)))
+			if (dynamic_cast<CSmoothTool*>(this) == nullptr)
 			{
+				const SEditToolFactory previousToolFactory = GetTerrainBrushToolFactory(this);
+				if (!previousToolFactory.IsValid())
+					return false;
+
 				CSmoothTool* pSmoothTool = new CSmoothTool;
-				pSmoothTool->SetPrevToolClass(GetRuntimeClass());
+				pSmoothTool->SetPrevToolFactory(previousToolFactory);
 				GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(pSmoothTool);
 				return true;
 			}
@@ -509,8 +526,6 @@ void CBrushTool::Paint()
 	GetIEditorImpl()->UpdateViews(eUpdateHeightmap, &brushBox);
 }
 
-IMPLEMENT_DYNAMIC(CBrushTool, CEditTool)
-IMPLEMENT_DYNAMIC(CTerrainTool, CBrushTool)
 
 //////////////////////////////////////////////////////////////////////////
 CFlattenTool::CFlattenTool()
@@ -583,12 +598,10 @@ void CFlattenTool::PaintTerrain(CHeightmap* pHeightmap, int tx, int ty, int tsiz
 	                     (GetBrush().bDisplacement && GetBrush().displacementMapData.GetData()) ? &GetBrush().displacementMapData : nullptr, GetBrush().displacementScale);
 }
 
-IMPLEMENT_DYNCREATE(CFlattenTool, CTerrainTool)
 
 //////////////////////////////////////////////////////////////////////////
 CSmoothTool::CSmoothTool()
 	: CTerrainTool(g_szSmoothToolPersonalizationModule)
-	, m_pPrevToolClass(nullptr)
 {}
 
 void CSmoothTool::Serialize(Serialization::IArchive& ar)
@@ -626,11 +639,10 @@ bool CSmoothTool::OnKeyUp(CViewport* view, uint32 key, uint32 nRepCnt, uint32 nF
 	{
 	case Qt::Key_Shift:
 		{
-			CSmoothTool* pSmoothTool = (CSmoothTool*)this;
-			CRuntimeClass* pPrevToolClass = pSmoothTool->GetPrevToolClass();
-			if (pPrevToolClass)
+			const SEditToolFactory& previousToolFactory = GetPrevToolFactory();
+			if (previousToolFactory.IsValid())
 			{
-				CEditTool* pTool = (CEditTool*)pPrevToolClass->CreateObject();
+				CEditTool* pTool = previousToolFactory.CreateEditTool();
 				if (pTool)
 				{
 					GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(pTool);
@@ -644,7 +656,6 @@ bool CSmoothTool::OnKeyUp(CViewport* view, uint32 key, uint32 nRepCnt, uint32 nF
 	return __super::OnKeyUp(view, key, nRepCnt, nFlags);
 }
 
-IMPLEMENT_DYNCREATE(CSmoothTool, CTerrainTool)
 
 //////////////////////////////////////////////////////////////////////////
 CRiseLowerTool::CRiseLowerTool()
@@ -668,7 +679,7 @@ bool CRiseLowerTool::OnKeyUp(CViewport* view, uint32 key, uint32 nRepCnt, uint32
 	return __super::OnKeyUp(view, key, nRepCnt, nFlags);
 }
 
-bool CRiseLowerTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CRiseLowerTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if ((flags & MK_CONTROL) && !m_lowerTool)
 	{
@@ -766,7 +777,6 @@ void CRiseLowerTool::PaintTerrain(CHeightmap* pHeightmap, int tx, int ty, int ts
 	                          (GetBrush().bDisplacement && GetBrush().displacementMapData.GetData()) ? &GetBrush().displacementMapData : nullptr, GetBrush().displacementScale);
 }
 
-IMPLEMENT_DYNCREATE(CRiseLowerTool, CTerrainTool)
 
 //////////////////////////////////////////////////////////////////////////
 CHolesTool::CHolesTool(const char* const szPersonalizationModuleName)
@@ -812,7 +822,7 @@ void CHolesTool::Display(SDisplayContext& dc)
 	dc.DrawTerrainRect(min.y * unitSize, min.x * unitSize, max.y * unitSize + unitSize, max.x * unitSize + unitSize, 0.2f);
 }
 
-bool CHolesTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CHolesTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	bool bHitTerrain = false;
 	Vec3 stPointerPos = view->ViewToWorld(point, &bHitTerrain, true);
@@ -883,7 +893,6 @@ bool CHolesTool::CalculateHoleArea(const Vec3& pointer, float radius, Vec2i& min
 	return true;
 }
 
-IMPLEMENT_DYNAMIC(CHolesTool, CTerrainTool)
 
 //////////////////////////////////////////////////////////////////////////
 CMakeHolesTool::CMakeHolesTool()
@@ -904,7 +913,6 @@ void CMakeHolesTool::PaintTerrain(CHeightmap* pHeightmap, int tx, int ty, int ts
 	}
 }
 
-IMPLEMENT_DYNCREATE(CMakeHolesTool, CHolesTool)
 
 //////////////////////////////////////////////////////////////////////////
 CFillHolesTool::CFillHolesTool()
@@ -924,5 +932,3 @@ void CFillHolesTool::PaintTerrain(CHeightmap* pHeightmap, int tx, int ty, int ts
 		pHeightmap->MakeHole(min.x, min.y, max.x - min.x, max.y - min.y, false);
 	}
 }
-
-IMPLEMENT_DYNCREATE(CFillHolesTool, CHolesTool)

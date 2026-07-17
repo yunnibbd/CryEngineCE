@@ -155,7 +155,7 @@ static void PyFloodTerrainLayer()
 {
 	CLevelEditorSharedState* pLevelEditor = GetIEditorImpl()->GetLevelEditorSharedState();
 	CEditTool* pTool = pLevelEditor->GetEditTool();
-	if (!pTool || !pTool->IsKindOf(RUNTIME_CLASS(CTerrainTexturePainter)))
+	if (!dynamic_cast<CTerrainTexturePainter*>(pTool))
 	{
 		pTool = new CTerrainTexturePainter();
 		pLevelEditor->SetEditTool(pTool);

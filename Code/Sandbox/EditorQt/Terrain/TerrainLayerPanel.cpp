@@ -38,16 +38,16 @@ QTerrainLayerButtons::QTerrainLayerButtons(QWidget* parent)
 	setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	localLayout->setAlignment(localLayout, Qt::AlignTop);
 
-	AddTool(RUNTIME_CLASS(CTerrainTexturePainter), "Paint");
+	AddTool(MakeEditToolFactory<CTerrainTexturePainter>(), "Paint");
 }
 
-void QTerrainLayerButtons::AddTool(CRuntimeClass* pRuntimeClass, const char* text)
+void QTerrainLayerButtons::AddTool(SEditToolFactory toolFactory, const char* text)
 {
 	QString icon = QString("icons:TerrainEditor/Terrain_%1.ico").arg(text);
 	icon.replace(" ", "_");
 
 	QEditToolButton* pToolButton = new QEditToolButton(nullptr);
-	pToolButton->SetToolClass(pRuntimeClass);
+	pToolButton->SetToolFactory(toolFactory);
 	pToolButton->setText(text);
 	pToolButton->setIcon(CryIcon(icon));
 	pToolButton->setIconSize(QSize(24, 24));
@@ -105,7 +105,7 @@ bool QTerrainLayerPanel::CanEditTool(CEditTool* pTool)
 	if (!pTool)
 		return false;
 
-	return pTool->IsKindOf(RUNTIME_CLASS(CTerrainTexturePainter));
+	return dynamic_cast<CTerrainTexturePainter*>(pTool) != nullptr;
 }
 
 void QTerrainLayerPanel::SetTool(CEditTool* pTool)

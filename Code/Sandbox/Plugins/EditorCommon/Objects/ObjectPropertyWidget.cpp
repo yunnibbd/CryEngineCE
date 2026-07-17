@@ -97,10 +97,10 @@ void CObjectPropertyWidget::CreatePropertyTrees()
 	{
 		bMultiEdit = true;
 
-		CRuntimeClass* clstype = pSelectionGroup->GetObject(0)->GetRuntimeClass();
+		const CBaseObject* pFirstObject = pSelectionGroup->GetObject(0);
 		for (size_t i = 0, n = pSelectionGroup->GetCount(); i < n; ++i)
 		{
-			if (clstype != pSelectionGroup->GetObject(i)->GetRuntimeClass())
+			if (!pFirstObject->IsSameRuntimeType(pSelectionGroup->GetObject(i)))
 			{
 				bMultiEdit = false;
 				break;

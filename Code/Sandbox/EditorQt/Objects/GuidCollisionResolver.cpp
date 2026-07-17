@@ -114,7 +114,7 @@ void CGuidCollisionResolver::SavePrefabHierarchy(CPrefabObject* pPrefabObject)
 
 		for (auto pChild : pair.second)
 		{
-			if (pChild->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+			if (dynamic_cast<const CPrefabObject*>(pChild))
 			{
 				auto pPrefabChild = static_cast<CPrefabObject*>(pChild);
 				// some prefab children of pPrefabParent might not have been initialized yet, so they won't have a reference to
@@ -166,7 +166,7 @@ bool CGuidCollisionResolver::RegenerateGuidsForPrefabHierarchy(CPrefabObject* pP
 		}
 		m_archive.RemapID(pObject->GetIdInPrefab(), newGuid);
 		pObjectManager->ChangeObjectId(pObject->GetId(), newGuid);
-		if (pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (dynamic_cast<const CPrefabObject*>(pObject))
 		{
 			CPrefabObject* pPrefabChild = static_cast<CPrefabObject*>(pObject);
 			// See comment in SavePrefabHierarchy() regarding not-yet-initialized prefabs

@@ -13,6 +13,7 @@
 #include <IEditorClassFactory.h>
 #include <IObjectManager.h>
 #include <IUndoObject.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <Objects/DisplayContext.h>
 #include <QtUtil.h>
 #include <Viewport.h>
@@ -346,7 +347,6 @@ private:
 	CUndoTPElement* m_pUndo;
 };
 
-IMPLEMENT_DYNCREATE(CTerrainTexturePainter, CEditTool)
 
 CTextureBrush CTerrainTexturePainter::m_brush;
 
@@ -389,7 +389,7 @@ CTerrainTexturePainter::~CTerrainTexturePainter()
 		GetIEditorImpl()->GetIUndoManager()->Cancel();
 }
 
-bool CTerrainTexturePainter::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CTerrainTexturePainter::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (eMouseWheel == event)
 		return false;
@@ -833,7 +833,7 @@ void CTerrainTexturePainter::Action_StopUndo()
 }
 
 //////////////////////////////////////////////////////////////////////////
-class CTerrainTexturePainter_ClassDesc : public IClassDesc
+class CTerrainTexturePainter_ClassDesc : public TEditToolClassDesc<CTerrainTexturePainter>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -845,7 +845,6 @@ class CTerrainTexturePainter_ClassDesc : public IClassDesc
 	//! create panel.
 	virtual const char*    Category()        { return "Terrain"; }
 
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CTerrainTexturePainter); }
 };
 
 REGISTER_CLASS_DESC(CTerrainTexturePainter_ClassDesc);

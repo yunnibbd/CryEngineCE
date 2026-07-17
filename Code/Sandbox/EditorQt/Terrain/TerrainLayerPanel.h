@@ -5,6 +5,7 @@
 
 class CEditTool;
 class CLayer;
+class SEditToolFactory;
 
 struct STexturePainterSerializer
 {
@@ -28,7 +29,7 @@ public:
 	QTerrainLayerButtons(QWidget* parent = nullptr);
 
 private:
-	void AddTool(CRuntimeClass* pRuntimeClass, const char* text);
+	void AddTool(SEditToolFactory toolFactory, const char* text);
 };
 
 class QTerrainLayerPanel : public QEditToolPanel

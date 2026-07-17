@@ -1786,7 +1786,7 @@ void CHeightmap::MakeBeaches()
 	TerrainFormulaDlg.m_dParam1 = 5;
 	TerrainFormulaDlg.m_dParam2 = 1000;
 	TerrainFormulaDlg.m_dParam3 = 1;
-	if (TerrainFormulaDlg.DoModal() != IDOK)
+	if (TerrainFormulaDlg.exec() != QDialog::Accepted)
 		return;
 
 	CLogFile::WriteLine("Applying formula ...");

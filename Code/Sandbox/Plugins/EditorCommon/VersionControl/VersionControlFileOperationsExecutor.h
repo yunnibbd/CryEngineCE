@@ -1,9 +1,14 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
 #pragma once
 
+#include <CryCore/Platform/platform.h>
+
 #include "EditorCommonAPI.h"
 #include "AssetSystem/IFileOperationsExecutor.h"
 #include "CryString/CryString.h"
+
+#include <functional>
+#include <memory>
 #include <vector>
 
 class EDITOR_COMMON_API CVersionControlFileOperationsExecutor : public IFileOperationsExecutor

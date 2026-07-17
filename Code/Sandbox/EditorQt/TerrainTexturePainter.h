@@ -53,7 +53,6 @@ struct CTextureBrush
 //////////////////////////////////////////////////////////////////////////
 class CTerrainTexturePainter : public CEditTool
 {
-	DECLARE_DYNCREATE(CTerrainTexturePainter)
 public:
 	CTerrainTexturePainter();
 	virtual ~CTerrainTexturePainter();
@@ -63,7 +62,7 @@ public:
 	virtual void   Display(SDisplayContext& dc);
 
 	// Overrides from CEditTool
-	bool MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	// Key down.
 	bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);

@@ -8,16 +8,15 @@ struct IPickObjectCallback;
 class EDITOR_COMMON_API CPickObjectTool : public CEditTool
 {
 public:
-	DECLARE_DYNAMIC(CPickObjectTool)
 
-	CPickObjectTool(IPickObjectCallback* callback, CRuntimeClass* targetClass = NULL);
+	explicit CPickObjectTool(IPickObjectCallback* callback);
 
 	//! If set to true, pick tool will not stop picking after first pick.
 	void SetMultiplePicks(bool bEnable) { m_bMultiPick = bEnable; }
 
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Pick Object"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	virtual void   Display(SDisplayContext& dc)                                          {}
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
@@ -33,9 +32,6 @@ private:
 
 	//! Object that requested pick.
 	IPickObjectCallback* m_callback;
-
-	//! If target class specified, will pick only objects that belongs to that runtime class.
-	CRuntimeClass* m_targetClass;
 
 	bool           m_bMultiPick;
 };

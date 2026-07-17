@@ -57,7 +57,7 @@ void SubdivisionTool::Subdivide(int nLevel, bool bUpdateBrush)
 	for (int i = 0, iCount(pSelection->GetCount()); i < iCount; ++i)
 	{
 		CBaseObject* pObj = pSelection->GetObject(i);
-		if (!pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (!dynamic_cast<const DesignerObject*>(pObj))
 			continue;
 		DesignerObject* pDesignerObj = (DesignerObject*)pObj;
 		pDesignerObj->GetModel()->SetSubdivisionLevel(nLevel);

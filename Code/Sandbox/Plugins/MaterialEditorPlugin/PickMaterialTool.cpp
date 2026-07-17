@@ -2,6 +2,8 @@
 #include "StdAfx.h"
 #include "PickMaterialTool.h"
 
+#include <LevelEditor/Tools/EditToolClassDesc.h>
+
 #include <CryRenderer/IRenderAuxGeom.h>
 #include <Cry3DEngine/ISurfaceType.h>
 
@@ -17,9 +19,6 @@
 #define RENDER_MESH_TEST_DISTANCE 0.2f
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CPickMaterialTool, CEditTool)
-
-//////////////////////////////////////////////////////////////////////////
 CPickMaterialTool::CPickMaterialTool()
 	: m_pMaterialEditor(nullptr)
 {
@@ -32,7 +31,7 @@ CPickMaterialTool::~CPickMaterialTool()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CPickMaterialTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CPickMaterialTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseLDown)
 	{
@@ -96,7 +95,7 @@ void CPickMaterialTool::Display(SDisplayContext& dc)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CPickMaterialTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool CPickMaterialTool::OnMouseMove(CViewport* view, UINT nFlags, POINT point)
 {
 	view->SetCurrentCursor(STD_CURSOR_HIT, "");
 
@@ -119,12 +118,10 @@ bool CPickMaterialTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 //////////////////////////////////////////////////////////////////////////
 // Class description.
 //////////////////////////////////////////////////////////////////////////
-class CMaterialPickTool_ClassDesc : public IClassDesc
+class CMaterialPickTool_ClassDesc : public TEditToolClassDesc<CPickMaterialTool>
 {
-	virtual ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_EDITTOOL; }
-	virtual const char*    ClassName()       { return "Material.PickTool"; }
-	virtual const char*    Category()        { return "Material"; }
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CPickMaterialTool); }
+	virtual const char* ClassName() { return "Material.PickTool"; }
+	virtual const char* Category()  { return "Material"; }
 };
 
 REGISTER_CLASS_DESC(CMaterialPickTool_ClassDesc);

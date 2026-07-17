@@ -24,8 +24,6 @@ namespace Designer
 {
 REGISTER_CLASS_DESC(ClipVolumeClassDesc)
 
-IMPLEMENT_DYNCREATE(ClipVolumeObject, CEntityObject)
-
 int ClipVolumeObject::s_nGlobalFileClipVolumeID = 0;
 
 ClipVolumeObject::ClipVolumeObject()
@@ -370,7 +368,7 @@ void ClipVolumeObject::EntityLinked(const string& name, CryGUID targetEntityId)
 	if (targetEntityId != CryGUID::Null())
 	{
 		CBaseObject* pObject = FindObject(targetEntityId);
-		if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* target = static_cast<CEntityObject*>(pObject);
 			string type = target->GetTypeDescription();

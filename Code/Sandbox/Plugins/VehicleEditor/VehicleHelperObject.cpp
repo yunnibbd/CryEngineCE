@@ -11,8 +11,6 @@
 #include <Viewport.h>
 
 REGISTER_CLASS_DESC(CVehicleHelperClassDesc);
-IMPLEMENT_DYNCREATE(CVehicleHelper, CBaseObject)
-
 #define RADIUS 0.05f
 
 const ColorB g_vehicleHelperColor(255, 255, 120);

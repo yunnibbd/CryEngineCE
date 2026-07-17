@@ -7,12 +7,11 @@
 class CMaterialPickTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CMaterialPickTool)
 
 	CMaterialPickTool();
 
 	virtual string GetDisplayName() const override { return "Pick Material"; }
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void   Display(SDisplayContext& dc);
 
 protected:

@@ -129,7 +129,7 @@ void CLensFlareItemTree::AssignLensFlareToLightEntity(XmlNodeRef xmlNode, const 
 	if (!pViewport->HitTest(viewportPos, hit))
 		return;
 
-	if (hit.object && hit.object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (hit.object && dynamic_cast<const CEntityObject*>(hit.object))
 	{
 		CEntityObject* pEntity = (CEntityObject*)hit.object;
 		if (pEntity->IsLight() && xmlNode->getChildCount() > 0)

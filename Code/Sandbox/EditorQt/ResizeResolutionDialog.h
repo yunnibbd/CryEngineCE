@@ -2,24 +2,23 @@
 
 #pragma once
 
-class CResizeResolutionDialog : public CDialog
+#include <CryCore/Platform/platform.h>
+
+#include <QDialog>
+
+class QComboBox;
+
+class CResizeResolutionDialog : public QDialog
 {
 public:
-	CResizeResolutionDialog(CWnd* pParent = nullptr);
+	explicit CResizeResolutionDialog(QWidget* pParent = nullptr);
 
-	enum { IDD = IDD_RESIZETILERESOLUTION };
-
-	void   SetSize(uint32 dwSize);
-	uint32 GetSize();
+	void   SetSize(uint32 size);
+	uint32 GetSize() const;
 
 private:
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
-	void         OnCbnSelendokResolution();
+	void SelectInitialSize();
 
-	DECLARE_MESSAGE_MAP()
-
-	CComboBox m_resolution;
-	uint32 m_dwInitSize;
-	int    m_curSel;
+	QComboBox* m_pResolution;
+	uint32     m_initialSize;
 };

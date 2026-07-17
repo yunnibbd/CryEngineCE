@@ -589,7 +589,7 @@ const bool CTerrainGIGen::PrepareBrush
   AABB& rBoxObject
 )
 {
-	if (!pBaseObj->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (!dynamic_cast<const CBrushObject*>(pBaseObj))
 	{
 		return false;
 	}
@@ -830,7 +830,7 @@ const bool CTerrainGIGen::PrepareEntity
   const bool cIsPrefab
 )
 {
-	if (!pBaseObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pBaseObj))
 		return false;
 	CEntityObject* pEntity = (CEntityObject*)pBaseObj;
 	assert(pEntity);

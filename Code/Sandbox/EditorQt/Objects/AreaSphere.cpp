@@ -12,8 +12,6 @@
 
 REGISTER_CLASS_DESC(CAreaSphereClassDesc);
 
-IMPLEMENT_DYNCREATE(CAreaSphere, CEntityObject)
-
 CAreaSphere::CAreaSphere()
 	: m_innerFadeDistance(0.0f)
 {

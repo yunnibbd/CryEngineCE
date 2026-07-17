@@ -6,13 +6,11 @@
 #include "Viewport.h"
 #include <IEditor.h>
 
-IMPLEMENT_DYNAMIC(CPickObjectTool, CEditTool)
 
-CPickObjectTool::CPickObjectTool(IPickObjectCallback* callback, CRuntimeClass* targetClass)
+CPickObjectTool::CPickObjectTool(IPickObjectCallback* callback)
 {
 	assert(callback != 0);
 	m_callback = callback;
-	m_targetClass = targetClass;
 	m_bMultiPick = false;
 }
 
@@ -20,7 +18,7 @@ CPickObjectTool::~CPickObjectTool()
 {
 }
 
-bool CPickObjectTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CPickObjectTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseLDown)
 	{
@@ -87,16 +85,5 @@ bool CPickObjectTool::IsRelevant(CBaseObject* obj)
 	if (!m_callback)
 		return false;
 
-	if (!m_targetClass)
-	{
-		return m_callback->OnPickFilter(obj);
-	}
-	else
-	{
-		if (obj->GetRuntimeClass() == m_targetClass || obj->GetRuntimeClass()->IsDerivedFrom(m_targetClass))
-		{
-			return m_callback->OnPickFilter(obj);
-		}
-	}
-	return false;
+	return m_callback->OnPickFilter(obj);
 }

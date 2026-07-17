@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "Util/Variable.h"
 
 class CVehicleHelper;
@@ -19,9 +20,9 @@ class CVehicleComponent
 	: public CBaseObject
 	  , public CVeedObject
 {
-public:
-	DECLARE_DYNCREATE(CVehicleComponent)
+	friend class TObjectClassDesc<CVehicleComponent>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overwrites from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -83,11 +84,10 @@ private:
 /*!
  * Class Description of VehicleComponent.
  */
-class CVehicleComponentClassDesc : public CObjectClassDesc
+class CVehicleComponentClassDesc : public TObjectClassDesc<CVehicleComponent>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*    ClassName()       { return "VehicleComponent"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVehicleComponent); }
 };

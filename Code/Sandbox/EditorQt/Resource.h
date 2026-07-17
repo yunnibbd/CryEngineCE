@@ -45,7 +45,6 @@
 #define IDD_STARTUP_LOGO                                                                     44
 #define IDB_ABOUT_DARK                                                                       45
 #define IDB_ABOUT_LIGHT                                                                      46
-#define IDD_TERRAIN_FORMULA                                                                  47
 #define IDB_TREE_VIEW1                                                                       48
 #define IDD_SURFACE_TYPES                                                                    49
 #define IDD_PANEL_TREEBROWER                                                                 50
@@ -470,7 +469,6 @@
 #define IDD_PANEL_SHAPE_MULTYSEL                                                             478
 #define IDD_PANEL_ROPE                                                                       479
 #define IDD_PANEL_TERRAIN_MINIMAP                                                            480
-#define IDD_RESIZETILERESOLUTION                                                             481
 #define IDD_TERRAIN_TEXTURE_EXPORT                                                           482
 #define IDD_TV_FACESEQKEY                                                                    483
 #define IDD_TV_LOOKATKEY                                                                     484
@@ -534,8 +532,6 @@
 #define IDB_CRYDEV_LOGO                                                                      546
 #define IDR_CRYDEV_EULATEXT                                                                  547
 #define RTF                                                                                  548
-#define IDD_ABCCOMPILE                                                                       549
-#define IDD_RCPROGRESS                                                                       550
 #define IDD_TV_EXPORT_FBX                                                                    551
 #define IDD_TRACKVIEW_FBX_IMPORT_DLG                                                         552
 #define IDD_TV_EXPORT_KEY_TIME_DLG                                                           553
@@ -931,10 +927,7 @@
 #define IDC_ANIMATE_LIGHTS                                                                   1377
 #define IDC_INFO_TEXT                                                                        1378
 #define IDC_VERSION                                                                          1379
-#define IDC_EDIT_FORMULA_PARAM1                                                              1380
-#define IDC_EDIT_FORMULA_PARAM2                                                              1381
 #define IDC_AUTO_GEN_MASK                                                                    1382
-#define IDC_EDIT_FORMULA_PARAM3                                                              1383
 #define IDC_LOAD_MASK                                                                        1384
 #define IDC_EXPORT_MASK                                                                      1385
 #define IDC_SURFACE_TYPES                                                                    1386
@@ -2046,19 +2039,8 @@
 #define IDC_FBX_EXPORT_CAMSHAKEFPSCOMBO                                                      2509
 #define IDC_FBX_EXPORT_EXPORT_LOCAL_COORDINATES                                              2510
 #define IDC_FBX_EXPORT_EXPORT_ONLY_MASTER_CAMERA                                             2511
-#define IDC_SHOWLOG                                                                          2512
-#define IDC_RICHEDIT                                                                         2513
-#define IDC_MESHPREDICTION                                                                   2514
-#define IDC_USEBFRAMES                                                                       2515
-#define IDC_RADIO_YUP                                                                        2516
-#define IDC_RADIO_ZUP                                                                        2517
-#define IDC_PRESET                                                                           2518
 #define IDC_TU_FRAMES                                                                        2519
 #define IDC_TU_SECONDS                                                                       2520
-#define IDC_INDEXFRAMEDISTANCE                                                               2521
-#define IDC_BLOCKCOMPRESSION                                                                 2522
-#define IDC_PLAYBACKFROMMEMORY                                                               2523
-#define IDC_PRECISION                                                                        2524
 #define IDC_DYMSEGX                                                                          2525
 #define IDC_DYMSEGY                                                                          2526
 #define IDC_PROXIES                                                                          2527
@@ -2150,8 +2132,6 @@
 #define IDC_PREVIEW_SMOOTHNESS                                                               2613
 #define IDC_LABEL_SMOOTHNESS                                                                 2614
 #define IDC_PLATFORM_LINUX                                                                   2615
-#define IDC_RADIO_BASE0                                                                      2616
-#define IDC_RADIO_BASE1                                                                      2617
 #define ID_SHELF_RESERVED_FIRST                                                              32771 // Begins range ID_SHELF_RESERVED
 #define ID_SHELF_RESERVED_LAST                                                               33769 // Ends range ID_SHELF_RESERVED
 #define ID_MANN_LOOKAT_TOGGLE                                                                33770

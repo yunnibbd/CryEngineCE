@@ -4,6 +4,7 @@
 
 #include "EntityObject.h"
 #include "SafeObjectsArray.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 #include <Gizmos/AxisHelper.h>
 
@@ -20,9 +21,9 @@ class CSelectionGroup;
  */
 class SANDBOX_API CShapeObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CShapeObject)
+	friend class TObjectClassDesc<CShapeObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -253,13 +254,12 @@ protected:
 /*!
  * Class Description of ShapeObject.
  */
-class CShapeObjectClassDesc : public CObjectClassDesc
+class CShapeObjectClassDesc : public TObjectClassDesc<CShapeObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "Shape"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CShapeObject); }
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -290,7 +290,8 @@ protected:
 //////////////////////////////////////////////////////////////////////////
 class CAIPathObject : public CAIShapeObjectBase
 {
-	DECLARE_DYNCREATE(CAIPathObject)
+	friend class TObjectClassDesc<CAIPathObject>;
+
 public:
 
 	CAIPathObject();
@@ -327,7 +328,8 @@ private:
 //////////////////////////////////////////////////////////////////////////
 class CAIShapeObject : public CAIShapeObjectBase
 {
-	DECLARE_DYNCREATE(CAIShapeObject)
+	friend class TObjectClassDesc<CAIShapeObject>;
+
 public:
 	CAIShapeObject();
 
@@ -351,7 +353,8 @@ private:
 //////////////////////////////////////////////////////////////////////////
 class CAIOcclusionPlaneObject : public CAIShapeObjectBase
 {
-	DECLARE_DYNCREATE(CAIOcclusionPlaneObject)
+	friend class TObjectClassDesc<CAIOcclusionPlaneObject>;
+
 public:
 	CAIOcclusionPlaneObject();
 
@@ -368,7 +371,8 @@ protected:
 //////////////////////////////////////////////////////////////////////////
 class CAIPerceptionModifierObject : public CAIShapeObjectBase
 {
-	DECLARE_DYNCREATE(CAIPerceptionModifierObject)
+	friend class TObjectClassDesc<CAIPerceptionModifierObject>;
+
 public:
 	CAIPerceptionModifierObject();
 	// Override init variables to add our own, and not put irrelevant ones on the roll up bar
@@ -393,7 +397,8 @@ private:
 //////////////////////////////////////////////////////////////////////////
 class CAITerritoryObject : public CAIShapeObjectBase
 {
-	DECLARE_DYNCREATE(CAITerritoryObject)
+	friend class TObjectClassDesc<CAITerritoryObject>;
+
 public:
 	CAITerritoryObject();
 
@@ -423,7 +428,8 @@ struct IGameVolumesEdit;
 
 class SANDBOX_API CGameShapeObject : public CShapeObject
 {
-	DECLARE_DYNCREATE(CGameShapeObject)
+	friend class TObjectClassDesc<CGameShapeObject>;
+
 public:
 	CGameShapeObject();
 
@@ -490,7 +496,8 @@ private:
 
 class CGameShapeLedgeObject : public CGameShapeObject
 {
-	DECLARE_DYNCREATE(CGameShapeLedgeObject)
+	friend class TObjectClassDesc<CGameShapeLedgeObject>;
+
 public:
 	CGameShapeLedgeObject();
 
@@ -504,7 +511,8 @@ protected:
 
 class CGameShapeLedgeStaticObject : public CGameShapeLedgeObject
 {
-	DECLARE_DYNCREATE(CGameShapeLedgeStaticObject)
+	friend class TObjectClassDesc<CGameShapeLedgeStaticObject>;
+
 public:
 	CGameShapeLedgeStaticObject();
 };
@@ -514,7 +522,7 @@ public:
 //////////////////////////////////////////////////////////////////////////
 class CNavigationAreaObject : public CAIShapeObjectBase, public INavigationSystem::INavigationSystemListener
 {
-	DECLARE_DYNCREATE(CNavigationAreaObject)
+	friend class TObjectClassDesc<CNavigationAreaObject>;
 
 protected:
 	enum ERelinkWithMeshesMode
@@ -593,61 +601,56 @@ protected:
 /*!
  * Class Description of CAIPathObject.
  */
-class CAIPathObjectClassDesc : public CObjectClassDesc
+class CAIPathObjectClassDesc : public TObjectClassDesc<CAIPathObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "AIPath"; }
 	const char*    Category()        { return "AI"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAIPathObject); }
 };
 
 /*!
  * Class Description of CAIShapeObject.
  */
-class CAIShapeObjectClassDesc : public CObjectClassDesc
+class CAIShapeObjectClassDesc : public TObjectClassDesc<CAIShapeObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "AIShape"; }
 	const char*    Category()        { return "AI"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAIShapeObject); }
 };
 
 /*!
  * Class Description of CAIOcclusionPlaneObject.
  */
-class CAIOcclusionPlaneObjectClassDesc : public CObjectClassDesc
+class CAIOcclusionPlaneObjectClassDesc : public TObjectClassDesc<CAIOcclusionPlaneObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "AIHorizontalOcclusionPlane"; }
 	const char*    Category()        { return "AI"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAIOcclusionPlaneObject); }
 };
 
 /*!
  * Class Description of CAIPerceptionModifierObject.
  */
-class CAIPerceptionModifierObjectClassDesc : public CObjectClassDesc
+class CAIPerceptionModifierObjectClassDesc : public TObjectClassDesc<CAIPerceptionModifierObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "AIPerceptionModifier"; }
 	const char*    Category()        { return "AI"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAIPerceptionModifierObject); }
 };
 
 /*!
  * Class Description of CGameShapeObject
  */
-class CGameShapeObjectClassDesc : public CObjectClassDesc
+class CGameShapeObjectClassDesc : public TObjectClassDesc<CGameShapeObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "GameVolume"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CGameShapeObject); }
 	virtual bool   IsCreatable() const override
 	{
 		if (gEnv->pGameFramework == nullptr)
@@ -669,48 +672,44 @@ public:
 /*!
  * Class Description of CGameShapeLedgeObject
  */
-class CGameShapeLedgeObjectClassDesc : public CObjectClassDesc
+class CGameShapeLedgeObjectClassDesc : public TObjectClassDesc<CGameShapeLedgeObject>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_SHAPE; }
 	const char*    ClassName()                  { return "Ledge"; }
 	const char*    Category()                   { return "GameCustom"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CGameShapeLedgeObject); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("LedgeObject") != nullptr; }
 };
 
 /*!
  * Class Description of CGameShapeLedgeStaticObject
  */
-class CGameShapeLedgeStaticObjectClassDesc : public CObjectClassDesc
+class CGameShapeLedgeStaticObjectClassDesc : public TObjectClassDesc<CGameShapeLedgeStaticObject>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_SHAPE; }
 	const char*    ClassName()                  { return "LedgeStatic"; }
 	const char*    Category()                   { return "GameCustom"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CGameShapeLedgeStaticObject); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("LedgeObjectStatic") != nullptr; }
 };
 /*!
  * Class Description of CNavigationAreaObject, Surface
  */
-class CNavigationAreaObjectDesc : public CObjectClassDesc
+class CNavigationAreaObjectDesc : public TObjectClassDesc<CNavigationAreaObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "NavigationArea"; }
 	const char*    Category()        { return "AI"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CNavigationAreaObject); }
 };
 
 /*!
  * Class Description of CAITerritoryObject.
  */
-class CAITerritoryObjectClassDesc : public CObjectClassDesc
+class CAITerritoryObjectClassDesc : public TObjectClassDesc<CAITerritoryObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SHAPE; }
 	const char*    ClassName()       { return "Entity::AITerritory"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAITerritoryObject); }
 };

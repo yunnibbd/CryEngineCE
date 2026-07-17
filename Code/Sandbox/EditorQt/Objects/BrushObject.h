@@ -6,12 +6,13 @@
 #include "CollisionFilteringProperties.h"
 
 #include <Objects/BaseObject.h>
+#include <Objects/ObjectClassDescFactory.h>
 
 class SANDBOX_API CBrushObject : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CBrushObject)
+	friend class TObjectClassDesc<CBrushObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -168,13 +169,12 @@ private:
 /*!
  * Class Description of CBrushObject.
  */
-class CBrushObjectClassDesc : public CObjectClassDesc
+class CBrushObjectClassDesc : public TObjectClassDesc<CBrushObject>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_BRUSH; }
 	const char*         ClassName()                         { return "Brush"; }
 	const char*         Category()                          { return "Brush"; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CBrushObject); }
 	const char*         GetFileSpec()                       { return "*.cgf"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };

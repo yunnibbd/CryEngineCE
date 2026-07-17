@@ -50,7 +50,7 @@ private:
 	virtual void        Undo(bool bUndo)
 	{
 		CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		if (!pTool || !pTool->IsKindOf(RUNTIME_CLASS(CTerrainMoveTool)))
+		if (!dynamic_cast<CTerrainMoveTool*>(pTool))
 			return;
 		CTerrainMoveTool* pMoveTool = (CTerrainMoveTool*)pTool;
 		if (bUndo)
@@ -68,7 +68,7 @@ private:
 	virtual void Redo()
 	{
 		CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		if (!pTool || !pTool->IsKindOf(RUNTIME_CLASS(CTerrainMoveTool)))
+		if (!dynamic_cast<CTerrainMoveTool*>(pTool))
 			return;
 		CTerrainMoveTool* pMoveTool = (CTerrainMoveTool*)pTool;
 		pMoveTool->m_source.pos = m_posSourceRedo;
@@ -88,7 +88,6 @@ private:
 //////////////////////////////////////////////////////////////////////////
 //class CTerrainMoveTool
 
-IMPLEMENT_DYNCREATE(CTerrainMoveTool, CEditTool)
 
 Vec3 CTerrainMoveTool::m_dym(512, 512, 1024);
 int CTerrainMoveTool::m_targetRot = 0.0f;
@@ -132,7 +131,7 @@ CTerrainMoveTool::~CTerrainMoveTool()
 	}
 }
 
-bool CTerrainMoveTool::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags)
+bool CTerrainMoveTool::MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove)
 	{

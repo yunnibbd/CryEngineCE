@@ -25,7 +25,7 @@ CAIMoveSimulation::~CAIMoveSimulation()
 	CancelMove();
 }
 
-bool CAIMoveSimulation::HandleMouseEvent(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CAIMoveSimulation::HandleMouseEvent(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (!GetIEditor()->GetGameEngine()->GetSimulationMode())
 		return false;
@@ -72,7 +72,7 @@ bool CAIMoveSimulation::UpdateAIMoveSimulation(CViewport* pView, const CPoint& p
 	for (int i = 0; i < selection->GetCount(); ++i)
 	{
 		CBaseObject* selectedObject = selection->GetObject(i);
-		if (selectedObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(selectedObject))
 		{
 			selectedEntityObjects.push_back(static_cast<CEntityObject*>(selectedObject));
 		}

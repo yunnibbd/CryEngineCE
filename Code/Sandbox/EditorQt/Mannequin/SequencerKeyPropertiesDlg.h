@@ -11,9 +11,8 @@
 class CSequencerKeyPropertiesDlg;
 
 //////////////////////////////////////////////////////////////////////////
-class CSequencerKeyUIControls : public CObject, public _i_reference_target_t
+class CSequencerKeyUIControls : public _i_reference_target_t
 {
-	DECLARE_DYNAMIC(CSequencerKeyUIControls)
 public:
 	typedef CSequencerUtils::SelectedKey  SelectedKey;
 	typedef CSequencerUtils::SelectedKeys SelectedKeys;

@@ -55,7 +55,7 @@ CTrackViewExporter* CTrackViewPlugin::GetExporter()
 
 void CTrackViewPlugin::OnOpenObjectContextMenu(CPopupMenuItem* pMenu, const CBaseObject* pObject)
 {
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pObject))
 	{
 		return;
 	}

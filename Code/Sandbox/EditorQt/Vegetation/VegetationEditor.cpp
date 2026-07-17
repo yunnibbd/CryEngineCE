@@ -70,7 +70,7 @@ void Select()
 void TryClearSelection()
 {
 	auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationSelectTool)))
+	if (dynamic_cast<CVegetationSelectTool*>(pTool))
 	{
 		auto pVegetationTool = static_cast<CVegetationSelectTool*>(pTool);
 		pVegetationTool->ClearThingSelection();
@@ -739,7 +739,7 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 		QObject::connect(m_actions.pMoveSelectionToGroupAction, &QAction::triggered, [this]
 		{
 			auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-			if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationSelectTool)))
+			if (dynamic_cast<CVegetationSelectTool*>(pTool))
 			{
 			  auto pVegetationTool = static_cast<CVegetationSelectTool*>(pTool);
 			  if (pVegetationTool->GetCountSelectedInstances() <= 0)
@@ -895,12 +895,12 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 		auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
 		if (pTool)
 		{
-			if (pTool->IsKindOf(RUNTIME_CLASS(CVegetationPaintTool)))
+			if (dynamic_cast<CVegetationPaintTool*>(pTool))
 			{
 				auto pPaintTool = static_cast<CVegetationPaintTool*>(pTool);
 				pPaintTool->signalBrushRadiusChanged.Connect(this, &SImplementation::UpdateBrushRadius);
 			}
-			else if (pTool->IsKindOf(RUNTIME_CLASS(CVegetationSelectTool)))
+			else if (dynamic_cast<CVegetationSelectTool*>(pTool))
 			{
 				auto pSelectTool = static_cast<CVegetationSelectTool*>(pTool);
 				pSelectTool->signalSelectionChanged.Connect(this, &SImplementation::InstanceSelected);
@@ -963,7 +963,7 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 
 		// if paint tool is active the brush has to be serializable
 		auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationPaintTool)))
+		if (dynamic_cast<CVegetationPaintTool*>(pTool))
 		{
 			AddVegetationSerializer();
 		}
@@ -975,7 +975,7 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 	{
 		CVegetationPaintTool* pPaintTool = nullptr;
 		auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationPaintTool)))
+		if (dynamic_cast<CVegetationPaintTool*>(pTool))
 		{
 			pPaintTool = static_cast<CVegetationPaintTool*>(pTool);
 		}
@@ -1003,7 +1003,7 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 		auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
 		auto pPlaceTool = [pTool]() -> CVegetationPlaceTool*
 											{
-												if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationPlaceTool)))
+												if (dynamic_cast<CVegetationPlaceTool*>(pTool))
 												{
 													return static_cast<CVegetationPlaceTool*>(pTool);
 												}
@@ -1019,7 +1019,7 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 	void AbortPlaceTool()
 	{
 		auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CVegetationPlaceTool)))
+		if (dynamic_cast<CVegetationPlaceTool*>(pTool))
 		{
 			pTool->Abort();
 		}
@@ -1156,7 +1156,7 @@ struct CVegetationEditor::SImplementation : public IEditorNotifyListener
 	void InstanceSelected()
 	{
 		auto pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-		if (!pTool || !pTool->IsKindOf(RUNTIME_CLASS(CVegetationSelectTool)))
+		if (!dynamic_cast<CVegetationSelectTool*>(pTool))
 		{
 			return;
 		}

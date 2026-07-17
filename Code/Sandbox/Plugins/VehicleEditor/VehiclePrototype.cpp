@@ -24,8 +24,6 @@ REGISTER_CLASS_DESC(CVehiclePrototypeClassDesc);
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CVehiclePrototype, CBaseObject)
-
 #define VEHICLE_RADIUS 1.f
 
 //////////////////////////////////////////////////////////////////////////
@@ -394,7 +392,7 @@ const CVehicleHelper* CVehiclePrototype::GetHelper(const string& name) const
 	for (int i = 0; i < GetChildCount(); ++i)
 	{
 		CBaseObject* child = GetChild(i);
-		if (child->IsKindOf(RUNTIME_CLASS(CVehicleHelper)) && child->GetName() == name)
+		if (dynamic_cast<const CVehicleHelper*>(child) && child->GetName() == name)
 		{
 			return (CVehicleHelper*)child;
 		}

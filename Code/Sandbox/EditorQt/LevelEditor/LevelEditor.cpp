@@ -438,7 +438,7 @@ void CLevelEditor::EnableSurfaceNormalSnapping(bool bEnable)
 bool CLevelEditor::IsVertexSnappingEnabled() const
 {
 	CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	return pTool && pTool->IsKindOf(RUNTIME_CLASS(CVertexSnappingModeTool));
+	return dynamic_cast<CVertexSnappingModeTool*>(pTool) != nullptr;
 }
 
 bool CLevelEditor::IsPivotSnappingEnabled() const

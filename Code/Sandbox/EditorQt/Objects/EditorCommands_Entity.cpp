@@ -33,15 +33,15 @@ string GetEntityGeometryFile(const char* objName)
 		return "";
 
 	string result = "";
-	if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		result = static_cast<CBrushObject*>(pObject)->GetGeometryFile();
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CGeomEntity)))
+	else if (dynamic_cast<const CGeomEntity*>(pObject))
 	{
 		result = static_cast<CGeomEntity*>(pObject)->GetGeometryFile();
 	}
-	else if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		result = static_cast<CEntityObject*>(pObject)->GetEntityPropertyString("object_Model");
 	}
@@ -58,7 +58,7 @@ void SetEntityGeometryFile(const char* objName, const char* filePath)
 	if (pObject == NULL)
 		return;
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		static_cast<CBrushObject*>(pObject)->SetGeometryFile(filePath);
 	}
@@ -78,7 +78,7 @@ void AddEntityLink(const char* pObjectName, const char* pTargetName, const char*
 		throw std::runtime_error("Could not find target object");
 	}
 
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)) || !pTargetObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pObject) || !dynamic_cast<const CEntityObject*>(pTargetObject))
 	{
 		throw std::runtime_error("Both object and target must be entities");
 	}

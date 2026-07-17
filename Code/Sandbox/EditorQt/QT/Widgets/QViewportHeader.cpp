@@ -886,18 +886,18 @@ void QViewportHeader::OnMenuResolutionCustomClear()
 
 void QViewportHeader::OnEditToolChanged()
 {
-	if (!GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()->IsKindOf(RUNTIME_CLASS(CVertexSnappingModeTool)))
+	if (!dynamic_cast<CVertexSnappingModeTool*>(GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()))
 	{
 		m_vertexSnapping->setChecked(false);
 	}
 
-	if (!GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()->IsKindOf(RUNTIME_CLASS(CPickObjectTool)))
+	if (!dynamic_cast<CPickObjectTool*>(GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()))
 	{
 		m_pivotSnapping->setChecked(false);
 	}
 
 	// hide the current tool text and button if we're in the root tool mode
-	if (!GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool() || GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()->IsKindOf(RUNTIME_CLASS(CObjectMode)))
+	if (!GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool() || dynamic_cast<CObjectMode*>(GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()))
 	{
 		m_currentToolText->setVisible(false);
 		m_currentToolExit->setVisible(false);

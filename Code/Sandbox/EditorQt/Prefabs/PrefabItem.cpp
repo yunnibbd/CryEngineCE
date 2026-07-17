@@ -279,7 +279,7 @@ void CPrefabItem::UpdateFromPrefabObject(CPrefabObject* pPrefabObject, const SOb
 			CScopedSuspendUndo suspendUndo;
 
 			CBaseObjectsArray allInstancedPrefabs;
-			pObjectManager->FindObjectsOfType(RUNTIME_CLASS(CPrefabObject), allInstancedPrefabs);
+			pObjectManager->FindObjectsOfType(MakeObjectTypeQuery<CPrefabObject>(), allInstancedPrefabs);
 
 			for (size_t i = 0, prefabsCount = allInstancedPrefabs.size(); i < prefabsCount; ++i)
 			{
@@ -315,11 +315,11 @@ void CPrefabItem::UpdateFromPrefabObject(CPrefabObject* pPrefabObject, const SOb
 void CPrefabItem::UpdateObjects()
 {
 	std::vector<CBaseObject*> pPrefabObjects;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CPrefabObject), pPrefabObjects);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CPrefabObject>(), pPrefabObjects);
 	for (int i = 0; i < pPrefabObjects.size(); ++i)
 	{
 		//SetPrefab actually changes the prefabs hierarchy, some objects wont be prefabs anymore
-		if (!pPrefabObjects[i]->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (!dynamic_cast<const CPrefabObject*>(pPrefabObjects[i]))
 		{
 			continue;
 		}
@@ -934,7 +934,7 @@ void CPrefabItem::RemoveAllChildrenOf(CryGUID guid)
 
 void CPrefabItem::RegisterPrefabEventFlowNodes(CBaseObject* const pEntityObj)
 {
-	if (pEntityObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pEntityObj))
 	{
 		CEntityObject* pEntity = static_cast<CEntityObject*>(pEntityObj);
 		if (CHyperFlowGraph* pFG = pEntity->GetFlowGraph())

@@ -10,8 +10,6 @@
 
 REGISTER_CLASS_DESC(CGeomEntityClassDesc);
 
-IMPLEMENT_DYNCREATE(CGeomEntity, CEntityObject)
-
 //////////////////////////////////////////////////////////////////////////
 bool CGeomEntity::Init(CBaseObject* prev, const string& file)
 {
@@ -138,7 +136,7 @@ bool CGeomEntity::ConvertFromObject(CBaseObject* object)
 {
 	Super::ConvertFromObject(object);
 
-	if (object->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(object))
 	{
 		CBrushObject* pBrushObject = (CBrushObject*)object;
 
@@ -163,7 +161,7 @@ bool CGeomEntity::ConvertFromObject(CBaseObject* object)
 		SetGeometryFile(prefab->GetFilePath());
 		return true;
 	}
-	else if (object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(object))
 	{
 		CEntityObject* pObject = (CEntityObject*)object;
 		if (!pObject->GetIEntity())
@@ -188,7 +186,7 @@ bool CGeomEntity::ConvertFromObject(CBaseObject* object)
 //////////////////////////////////////////////////////////////////////////
 bool CGeomEntity::IsSimilarObject(CBaseObject* pObject)
 {
-	if (pObject->GetClassDesc() == GetClassDesc() && pObject->GetRuntimeClass() == GetRuntimeClass())
+	if (pObject->GetClassDesc() == GetClassDesc() && IsSameRuntimeType(pObject))
 	{
 		CGeomEntity* pEntity = (CGeomEntity*)pObject;
 		if (GetGeometryFile() == pEntity->GetGeometryFile())

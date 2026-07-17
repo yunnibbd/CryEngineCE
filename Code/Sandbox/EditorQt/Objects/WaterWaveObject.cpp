@@ -8,14 +8,13 @@
 #include "IEditorImpl.h"
 #include "Objects/ObjectLoader.h"
 #include "Objects/InspectorWidgetCreator.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "Util/MFCUtil.h"
 #include <Cry3DEngine/I3DEngine.h>
 
 //////////////////////////////////////////////////////////////////////////
 // CWaterWaveObject implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CWaterWaveObject, CRoadObject)
-
 //////////////////////////////////////////////////////////////////////////
 CWaterWaveObject::CWaterWaveObject()
 {
@@ -395,13 +394,12 @@ int CWaterWaveObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent ev
 /*!
  * Class Description of WaterWaveObject.
  */
-class CWaterWaveObjectClassDesc : public CObjectClassDesc
+class CWaterWaveObjectClassDesc : public TObjectClassDesc<CWaterWaveObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ROAD; }
 	const char*    ClassName()       { return "Water wave"; }
 	const char*    Category()        { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CWaterWaveObject); }
 };
 
 // Disabled by AdamJ 10/04/2014 - Causing crashes on adding. This needs complete removal! See CL 43640

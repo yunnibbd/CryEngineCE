@@ -12,11 +12,11 @@
 #include <CryRenderer/IRenderAuxGeom.h>
 #include <Cry3DEngine/ISurfaceType.h>
 #include <Cry3DEngine/I3DEngine.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 
 #define RENDER_MESH_TEST_DISTANCE 0.2f
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CMaterialPickTool, CEditTool)
 
 //////////////////////////////////////////////////////////////////////////
 CMaterialPickTool::CMaterialPickTool()
@@ -30,7 +30,7 @@ CMaterialPickTool::~CMaterialPickTool()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CMaterialPickTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CMaterialPickTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseLDown)
 	{
@@ -124,12 +124,11 @@ bool CMaterialPickTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 //////////////////////////////////////////////////////////////////////////
 // Class description.
 //////////////////////////////////////////////////////////////////////////
-class CMaterialPickTool_ClassDesc : public IClassDesc
+class CMaterialPickTool_ClassDesc : public TEditToolClassDesc<CMaterialPickTool>
 {
 	virtual ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_EDITTOOL; }
 	virtual const char*    ClassName()       { return "EditTool.PickMaterial"; }
 	virtual const char*    Category()        { return "Material"; }
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CMaterialPickTool); }
 };
 
 REGISTER_CLASS_DESC(CMaterialPickTool_ClassDesc);

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Objects/BaseObject.h>
+#include <Objects/ObjectClassDescFactory.h>
 #include <Util/Variable.h>
 #include <Cry3DEngine/IRenderNode.h>
 
@@ -10,9 +11,9 @@ struct IDecalRenderNode;
 
 class CDecalObject : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CDecalObject)
+	friend class TObjectClassDesc<CDecalObject>;
 
+public:
 	// CBaseObject overrides
 	virtual void         Display(CObjectRenderHelper& objRenderHelper);
 
@@ -32,7 +33,7 @@ public:
 	virtual IRenderNode* GetEngineNode() const { return m_pRenderNode; }
 
 	// special input handler (to be reused by this class as well as the decal object tool)
-	void MouseCallbackImpl(CViewport* view, EMouseEvent event, CPoint& point, int flags, bool callerIsMouseCreateCallback = false);
+	void MouseCallbackImpl(CViewport* view, EMouseEvent event, POINT& point, int flags, bool callerIsMouseCreateCallback = false);
 
 	void UpdateProjection();
 	int  GetProjectionType() const;
@@ -64,13 +65,12 @@ private:
 	IDecalRenderNode*  m_pPrevRenderNode;
 };
 
-class CDecalObjectClassDesc : public CObjectClassDesc
+class CDecalObjectClassDesc : public TObjectClassDesc<CDecalObject>
 {
 public:
 	ObjectType          GetObjectType()   { return OBJTYPE_DECAL; }
 	const char*         ClassName()       { return "Decal"; }
 	const char*         Category()        { return "Misc"; }
-	CRuntimeClass*      GetRuntimeClass() { return RUNTIME_CLASS(CDecalObject); }
 	const char*         GetFileSpec()     { return ""; }
 	virtual const char* GetTextureIcon()  { return "%EDITOR%/ObjectIcons/Decal.bmp"; }
 };

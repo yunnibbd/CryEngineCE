@@ -10,6 +10,7 @@
 #include "IEditor.h"
 #include "IEditorClassFactory.h"
 #include "LevelEditor/Tools/EditTool.h"
+#include "LevelEditor/Tools/EditToolClassDesc.h"
 #include "LevelEditor/LevelEditorSharedState.h"
 
 namespace Serialization
@@ -23,7 +24,8 @@ struct SEditToolButton
 {
 	string         icon;
 	// Tool associated with this button.
-	CRuntimeClass* m_toolClass;
+	IEditToolClassDesc* m_toolClassDesc;
+	SEditToolFactory    m_toolFactory;
 	string         m_userDataKey;
 	bool           m_bNeedDocument;
 	int            buttonflags;
@@ -33,9 +35,11 @@ struct SEditToolButton
 
 	explicit SEditToolButton(const char* icon)
 		: icon(icon)
+		, m_toolClassDesc(nullptr)
+		, m_toolFactory()
 		, m_bNeedDocument(false)
-		, m_toolClass(nullptr)
 		, buttonflags(0)
+		, m_userData(nullptr)
 		, tree(nullptr)
 		, m_activeTool(nullptr)
 	{
@@ -67,12 +71,16 @@ struct SEditToolButton
 		{
 			return;
 		}
-		CRuntimeClass* pRtClass = pClass->GetRuntimeClass();
-		if (!pRtClass || !pRtClass->IsDerivedFrom(RUNTIME_CLASS(CEditTool)))
+		IEditToolClassDesc* pToolClassDesc = GetEditToolClassDesc(pClass);
+		if (pToolClassDesc)
+		{
+			m_toolClassDesc = pToolClassDesc;
+			m_toolFactory = SEditToolFactory();
+		}
+		else
 		{
 			return;
 		}
-		m_toolClass = pRtClass;
 
 		m_userData = userData;
 		if (userDataKey)
@@ -82,21 +90,56 @@ struct SEditToolButton
 		DetermineCheckedState();
 	}
 
-	void SetToolClass(CRuntimeClass* toolClass, const char* userDataKey = nullptr, void* userData = nullptr)
+	void SetToolFactory(SEditToolFactory toolFactory, const char* userDataKey = nullptr, void* userData = nullptr)
 	{
-		m_toolClass = toolClass;
+		m_toolClassDesc = nullptr;
+		m_toolFactory = toolFactory;
+		SetToolUserData(userDataKey, userData);
+		DetermineCheckedState();
+	}
+
+	template<typename T>
+	void SetToolClass(const char* userDataKey = nullptr, void* userData = nullptr)
+	{
+		SetToolFactory(MakeEditToolFactory<T>(), userDataKey, userData);
+	}
+
+	void SetToolUserData(const char* userDataKey, void* userData)
+	{
 
 		m_userData = userData;
 		if (userDataKey)
 			m_userDataKey = userDataKey;
+	}
 
-		// Now we can determine if we can be checked or not, since we have a valid tool class
-		DetermineCheckedState();
+	bool HasTool() const
+	{
+		return m_toolClassDesc != nullptr || m_toolFactory.IsValid();
+	}
+
+	bool IsToolInstance(const CEditTool* pTool) const
+	{
+		if (pTool == nullptr)
+			return false;
+		if (m_toolClassDesc)
+			return m_toolClassDesc->IsToolInstance(pTool);
+		if (m_toolFactory.IsValid())
+			return m_toolFactory.IsToolInstance(pTool);
+		return false;
+	}
+
+	CEditTool* CreateTool() const
+	{
+		if (m_toolClassDesc)
+			return m_toolClassDesc->CreateEditTool();
+		if (m_toolFactory.IsValid())
+			return m_toolFactory.CreateEditTool();
+		return nullptr;
 	}
 
 	void DetermineCheckedState()
 	{
-		if (!m_toolClass)
+		if (!HasTool())
 		{
 			buttonflags &= ~BUTTON_PRESSED;
 			buttonflags |= BUTTON_DISABLED;
@@ -105,13 +148,11 @@ struct SEditToolButton
 
 		// Check tool state.
 		CEditTool* tool = GetIEditor()->GetLevelEditorSharedState()->GetEditTool();
-		CRuntimeClass* toolClass = 0;
-		if (tool)
-			toolClass = tool->GetRuntimeClass();
+		const bool isCurrentTool = IsToolInstance(tool);
 
 		buttonflags &= ~BUTTON_DISABLED;
 
-		if (toolClass != m_toolClass)
+		if (!isCurrentTool)
 		{
 			if (buttonflags & BUTTON_PRESSED)
 			{
@@ -139,7 +180,7 @@ struct SEditToolButton
 
 	void OnClicked()
 	{
-		if (!m_toolClass || (m_bNeedDocument && !GetIEditor()->IsDocumentReady()))
+		if (!HasTool() || (m_bNeedDocument && !GetIEditor()->IsDocumentReady()))
 		{
 			buttonflags &= ~BUTTON_PRESSED;
 			return;
@@ -157,7 +198,7 @@ struct SEditToolButton
 		}
 		else
 		{
-			m_activeTool = (CEditTool*)m_toolClass->CreateObject();
+			m_activeTool = CreateTool();
 			if (!m_activeTool)
 				return;
 

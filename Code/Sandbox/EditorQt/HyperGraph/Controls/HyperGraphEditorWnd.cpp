@@ -1709,7 +1709,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 		{
 		case OBJECT_ON_ATTACHED:
 		{
-			if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pObject))
 			{
 				if (CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pObject)->GetFlowGraph())
 				{
@@ -1729,7 +1729,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 		break;
 		case OBJECT_ON_DETACHED:
 		{
-			if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pObject))
 			{
 				if (CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pObject)->GetFlowGraph())
 				{
@@ -1749,7 +1749,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 		case OBJECT_ON_GROUP_OPEN:
 			{
 				// add all graphs from the prefab entities that have containers
-				if (pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+				if (dynamic_cast<const CPrefabObject*>(pObject))
 				{
 					m_graphsTreeCtrl.SetRedraw(FALSE);
 					const CPrefabObject* pPrefabObject = static_cast<const CPrefabObject*>(pObject);
@@ -1757,7 +1757,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 					pPrefabObject->GetAllPrefabFlagedDescendants(prefabDescendants);
 					for (size_t i = 0, numChildren = prefabDescendants.size(); i < numChildren; ++i)
 					{
-						if (prefabDescendants[i]->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+						if (dynamic_cast<const CEntityObject*>(prefabDescendants[i]))
 						{
 							CBaseObject* pEntityObject = prefabDescendants[i];
 							CHyperFlowGraph* pFlowGraph = static_cast<CEntityObject*>(pEntityObject)->GetFlowGraph();
@@ -1776,13 +1776,13 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 		case OBJECT_ON_GROUP_CLOSE:
 			{
 				// remove all graphs from the prefab entities that have containers
-				if (pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+				if (dynamic_cast<const CPrefabObject*>(pObject))
 				{
 					std::vector<CBaseObject*> prefabDescendants;
 					pObject->GetAllPrefabFlagedDescendants(prefabDescendants);
 					for (size_t i = 0, numChildren = prefabDescendants.size(); i < numChildren; ++i)
 					{
-						if (prefabDescendants[i]->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+						if (dynamic_cast<const CEntityObject*>(prefabDescendants[i]))
 						{
 							CBaseObject* pEntityObject = prefabDescendants[i];
 							CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pEntityObject)->GetFlowGraph();
@@ -1797,13 +1797,13 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 			break;
 		case OBJECT_ON_RENAME:
 			{
-				if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+				if (dynamic_cast<const CEntityObject*>(pObject))
 				{
 					CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pObject)->GetFlowGraph();
 					CString newName = pObject->GetName().c_str();
 					RenameFlowGraph(pFlowGraph, newName);
 				}
-				else if (pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+				else if (dynamic_cast<const CPrefabObject*>(pObject))
 				{
 					const CPrefabObject* pPrefabObject = static_cast<const CPrefabObject*>(pObject);
 					if (pPrefabObject->IsOpen())
@@ -1812,7 +1812,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 						pPrefabObject->GetAllPrefabFlagedDescendants(prefabDescendants);
 						for (size_t i = 0, numChildren = prefabDescendants.size(); i < numChildren; ++i)
 						{
-							if (prefabDescendants[i]->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+							if (dynamic_cast<const CEntityObject*>(prefabDescendants[i]))
 							{
 								CBaseObject* pEntityObject = prefabDescendants[i];
 								CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pEntityObject)->GetFlowGraph();
@@ -1830,13 +1830,13 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 						}
 					}
 				}
-				else if (pObject->IsKindOf(RUNTIME_CLASS(CGroup)))
+				else if (dynamic_cast<const CGroup*>(pObject))
 				{
 					TBaseObjects descendants;
 					pObject->GetAllDescendants(descendants);
 					for (size_t i = 0, numChildren = descendants.size(); i < numChildren; ++i)
 					{
-						if (descendants[i]->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+						if (dynamic_cast<const CEntityObject*>(descendants[i].get()))
 						{
 							CBaseObject* pEntityObject = descendants[i];
 							CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pEntityObject)->GetFlowGraph();

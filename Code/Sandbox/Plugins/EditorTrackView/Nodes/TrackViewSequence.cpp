@@ -443,7 +443,7 @@ void CTrackViewSequence::SelectSelectedNodesInViewport()
 
 		// Check all entities if any is referencing any selected light node
 		std::vector<CBaseObject*> entityObjects;
-		GetIEditor()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEntityObject), entityObjects);
+		GetIEditor()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEntityObject>(), entityObjects);
 
 		for (size_t i = 0; i < entityObjects.size(); ++i)
 		{
@@ -534,7 +534,7 @@ void CTrackViewSequence::SyncSelectedTracksFromBase()
 void CTrackViewSequence::UpdateLightAnimationRefs(const char* szOldName, const char* szNewName)
 {
 	std::vector<CBaseObject*> entityObjects;
-	GetIEditor()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEntityObject), entityObjects);
+	GetIEditor()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEntityObject>(), entityObjects);
 	std::for_each(std::begin(entityObjects), std::end(entityObjects), [&szOldName, &szNewName](CBaseObject* pBaseObject)
 	{
 		CEntityObject* pEntityObject = static_cast<CEntityObject*>(pBaseObject);

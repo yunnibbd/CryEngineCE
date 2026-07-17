@@ -1,47 +1,66 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #pragma once
+
+#include <CryCore/Platform/platform.h>
 #include <CryCore/ToolsHelpers/ResourceCompilerHelper.h>
 #include <CryThreading/IThreadManager.h>
 
-class CResourceCompilerDialog : public CXTResizeDialog, public IThread, public IResourceCompilerListener
+#include <QDialog>
+
+#include <atomic>
+#include <functional>
+#include <string>
+
+class QCloseEvent;
+class QColor;
+class QProgressBar;
+class QPushButton;
+class QShowEvent;
+class QString;
+class QTextEdit;
+
+class CResourceCompilerDialog : public QDialog, public IThread, public IResourceCompilerListener
 {
+	Q_OBJECT
+
 public:
-	CResourceCompilerDialog(const CString& fileName, const CString& additionalSettings,
-	                        std::function<void(const CResourceCompilerHelper::ERcCallResult)> finishedCallback);
+	CResourceCompilerDialog(const std::string& fileName, const std::string& additionalSettings,
+	                        std::function<void(CResourceCompilerHelper::ERcCallResult)> finishedCallback,
+	                        QWidget* pParent = nullptr);
+	~CResourceCompilerDialog() override;
 
-	virtual ~CResourceCompilerDialog();
-
-	virtual BOOL OnInitDialog() override;
+protected:
+	void closeEvent(QCloseEvent* pEvent) override;
+	void showEvent(QShowEvent* pEvent) override;
 
 private:
-	virtual void DoDataExchange(CDataExchange* pDX);
+	void ThreadEntry() override;
+	void OnRCMessage(MessageSeverity severity, const char* pText) override;
 
-	// Start accepting work on thread
-	virtual void ThreadEntry() override;
-	virtual void OnRCMessage(MessageSeverity severity, const char* pText);
+	void AppendToOutput(const QString& text, const QColor& color);
+	void OnCompilerFinished(CResourceCompilerHelper::ERcCallResult result);
+	void OnShowLog();
 
-	void         AppendError(const char* pText);
-	void         AppendToOutput(CString string, bool bUseDefaultColor, COLORREF color);
-	int          GetNumVisibleLines();
+signals:
+	void CompilerMessage(int severity, const QString& text);
+	void CompilerFinished(int result);
 
-	afx_msg void OnClose();
-	afx_msg void OnShowLog();
+private:
+	std::string m_fileName;
+	std::string m_additionalSettings;
 
-	CString                                                           m_fileName;
-	CString                                                           m_additionalSettings;
+	QProgressBar* m_pProgressBar;
+	QTextEdit*    m_pOutput;
+	QPushButton*  m_pShowLogButton;
+	QPushButton*  m_pCloseButton;
 
-	CButton                                                           m_closeButton;
-	CFont                                                             m_outputFont;
-	CRichEditCtrl                                                     m_outputCtrl;
-	CProgressCtrl                                                     m_progressCtrl;
+	CResourceCompilerHelper m_rcHelper;
+	std::atomic_bool        m_rcCanceled;
+	std::atomic_bool        m_workerFinished;
+	std::atomic_int         m_rcCallResult;
+	bool                    m_rcFinished;
+	bool                    m_threadStarted;
 
-	CResourceCompilerHelper                                           m_rcHelper;
-	volatile bool                                                     m_bRcCanceled;
-	volatile bool                                                     m_bRcFinished;
-	CResourceCompilerHelper::ERcCallResult                            m_rcCallResult;
-
-	std::function<void(const CResourceCompilerHelper::ERcCallResult)> m_finishedCallback;
-
-	DECLARE_MESSAGE_MAP()
+	std::function<void(CResourceCompilerHelper::ERcCallResult)> m_finishedCallback;
 };

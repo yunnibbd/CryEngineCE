@@ -31,7 +31,7 @@ DesignerSession::DesignerSession()
 	GetIEditor()->GetMaterialManager()->AddListener(this);
 
 	// Brush to Designer
-	GetIEditor()->GetObjectManager()->RegisterTypeConverter(RUNTIME_CLASS(CBrushObject), "Designer", [](CBaseObject* pObject)
+	GetIEditor()->GetObjectManager()->RegisterTypeConverter(MakeObjectTypeQuery<CBrushObject>(), "Designer", [](CBaseObject* pObject)
 		{
 			Converter converter;
 			if (!converter.ConvertToDesignerObject())
@@ -39,7 +39,7 @@ DesignerSession::DesignerSession()
 	  });
 
 	// Entity to Designer
-	GetIEditor()->GetObjectManager()->RegisterTypeConverter(RUNTIME_CLASS(CEntityObject), "Designer", [](CBaseObject* pObject)
+	GetIEditor()->GetObjectManager()->RegisterTypeConverter(MakeObjectTypeQuery<CEntityObject>(), "Designer", [](CBaseObject* pObject)
 		{
 			Converter converter;
 			if (!converter.ConvertToDesignerObject())
@@ -311,17 +311,17 @@ std::vector<EDesignerTool> DesignerSession::GetIncompatibleSubtools()
 	if (!m_pBaseObject)
 		return std::vector<EDesignerTool>();
 
-	if (m_pBaseObject->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (dynamic_cast<const DesignerObject*>(m_pBaseObject.get()))
 	{
 		DesignerObject* pModelObj = static_cast<DesignerObject*>(m_pBaseObject.get());
 		return pModelObj->GetIncompatibleSubtools();
 	}
-	else if (m_pBaseObject->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+	else if (dynamic_cast<const AreaSolidObject*>(m_pBaseObject.get()))
 	{
 		AreaSolidObject* pArea = static_cast<AreaSolidObject*>(m_pBaseObject.get());
 		return pArea->GetIncompatibleSubtools();
 	}
-	else if (m_pBaseObject->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+	else if (dynamic_cast<const ClipVolumeObject*>(m_pBaseObject.get()))
 	{
 		ClipVolumeObject* pVolume = static_cast<ClipVolumeObject*>(m_pBaseObject.get());
 		return pVolume->GetIncompatibleSubtools();

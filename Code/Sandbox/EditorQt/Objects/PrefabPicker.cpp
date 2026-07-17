@@ -349,7 +349,7 @@ void CPrefabPicker::GetAllPrefabObjectDescendants(const CBaseObject* pObject, st
 		CBaseObject* pChild = pObject->GetChild(i);
 		if (pChild == NULL)
 			continue;
-		if (pChild->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (dynamic_cast<const CPrefabObject*>(pChild))
 		{
 			outAllChildren.push_back(static_cast<CPrefabObject*>(pChild));
 		}

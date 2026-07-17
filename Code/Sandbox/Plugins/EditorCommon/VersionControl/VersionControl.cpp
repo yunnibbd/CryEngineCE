@@ -1,5 +1,4 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "VersionControl.h"
 #include "IEditor.h"
 #include "IVersionControlAdapter.h"
@@ -7,7 +6,10 @@
 #include "EditorFramework/Preferences.h"
 #include <CrySerialization/StringList.h>
 #include <CrySystem/ISystem.h>
+
+#include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace Private_VersionControl
 {

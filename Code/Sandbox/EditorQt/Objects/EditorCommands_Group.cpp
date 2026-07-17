@@ -69,7 +69,7 @@ void UngroupSelected()
 	// find all groups in selection.
 	std::vector<CBaseObject*> objects = GetIEditorImpl()->GetSelection()->GetObjectsByFilter([](CBaseObject* pObject)
 	{
-		return static_cast<bool>(pObject->IsKindOf(RUNTIME_CLASS(CGroup)));
+		return dynamic_cast<const CGroup*>(pObject) != nullptr;
 	});
 
 	//For each group in selection ungroup and the remove the object (if the object is inside a prefab then it will be removed and the prefab will be updated)
@@ -99,7 +99,7 @@ void OpenGroup()
 		for (int i = 0; i < sel->GetCount(); i++)
 		{
 			CBaseObject* pObject = sel->GetObject(i);
-			if (pObject && pObject->GetRuntimeClass() == RUNTIME_CLASS(CGroup))
+			if (IsExactObjectType<CGroup>(pObject))
 			{
 				static_cast<CGroup*>(pObject)->Open();
 			}
@@ -118,7 +118,7 @@ void CloseGroup()
 		for (int i = 0; i < sel->GetCount(); i++)
 		{
 			CBaseObject* pObject = sel->GetObject(i);
-			if (pObject && pObject->GetRuntimeClass() == RUNTIME_CLASS(CGroup))
+			if (IsExactObjectType<CGroup>(pObject))
 			{
 				static_cast<CGroup*>(pObject)->Close();
 			}
@@ -147,7 +147,7 @@ void AddObjectsToGroup(const std::vector<std::string>& objectsToAttachNames, con
 	{
 		throw std::logic_error(string("\"") + groupName.c_str() + "\" is not an existing group.");
 	}
-	if (!pGroup->IsKindOf(RUNTIME_CLASS(CGroup)))
+	if (!dynamic_cast<const CGroup*>(pGroup))
 	{
 		throw std::logic_error(string("\"") + groupName.c_str() + "\" is not a group.");
 	}

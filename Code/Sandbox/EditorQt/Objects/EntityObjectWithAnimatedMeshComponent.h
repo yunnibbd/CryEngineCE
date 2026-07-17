@@ -6,9 +6,9 @@
 
 class CEntityObjectWithAnimatedMeshComponent : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CEntityObjectWithAnimatedMeshComponent)
+	friend class TObjectClassDesc<CEntityObjectWithAnimatedMeshComponent>;
 
+public:
 	// CEntityObject
 	virtual bool Init(CBaseObject* prev, const string& file) override;
 	virtual bool CreateGameObject() override;
@@ -21,13 +21,12 @@ protected:
 /*!
  * Class Description of Entity with a default component
  */
-class CEntityObjectWithAnimatedMeshComponentDesc : public CObjectClassDesc
+class CEntityObjectWithAnimatedMeshComponentDesc : public TObjectClassDesc<CEntityObjectWithAnimatedMeshComponent>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	const char*         ClassName()                         { return "EntityWithAnimatedMeshComponent"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CEntityObjectWithAnimatedMeshComponent); }
 	const char*         GetFileSpec()                       { return "*.cga;*.cdf"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };

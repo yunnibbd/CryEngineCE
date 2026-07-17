@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "SandboxAPI.h"
 
 class CGroupPanel;
@@ -19,9 +20,9 @@ class CUndoBatchAttachBaseObject;
  */
 class SANDBOX_API CGroup : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CGroup)
+	friend class TObjectClassDesc<CGroup>;
 
+public:
 	static void    ForEachParentOf(const std::vector<CBaseObject*>& objects, std::function<void(CGroup*, std::vector<CBaseObject*>&)> );
 	static bool    CanCreateFrom(std::vector<CBaseObject*>& objects);
 	static CGroup* CreateFrom(std::vector<CBaseObject*>& objects, Vec3 center);
@@ -153,11 +154,10 @@ protected:
 /*!
  * Class Description of Group.
  */
-class CGroupClassDesc : public CObjectClassDesc
+class CGroupClassDesc : public TObjectClassDesc<CGroup>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_GROUP; }
 	const char*    ClassName()       { return "Group"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CGroup); }
 };

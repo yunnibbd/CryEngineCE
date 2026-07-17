@@ -3,6 +3,7 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 /*!
  *	CEnvironmentProbeObject is an object that represent an environment map generator
@@ -14,9 +15,9 @@ struct IMaterial;
 
 class SANDBOX_API CEnvironementProbeObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CEnvironementProbeObject)
+	friend class TObjectClassDesc<CEnvironementProbeObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -56,13 +57,12 @@ protected:
 /*!
  * Class Description of EnvironmentProbeObject.
  */
-class CEnvironmentProbeObjectClassDesc : public CObjectClassDesc
+class CEnvironmentProbeObjectClassDesc : public TObjectClassDesc<CEnvironementProbeObject>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_ENTITY; }
 	const char*    ClassName()                  { return "EnvironmentProbe"; }
 	const char*    Category()                   { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CEnvironementProbeObject); }
 	const char*    GetTextureIcon()             { return "%EDITOR%/ObjectIcons/environmentProbe.bmp"; }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("EnvironmentLight"); }
 };

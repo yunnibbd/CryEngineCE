@@ -3235,7 +3235,7 @@ static inline bool AlphabeticalBaseObjectLess(const CBaseObject* p1, const CBase
    pVariable->AddEnumItem("<None>", "<None>");
 
    std::vector<CBaseObject*> vTerritories;
-   GetIEditor()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CAITerritoryObject), vTerritories);
+   GetIEditor()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CAITerritoryObject>(), vTerritories);
    std::sort(vTerritories.begin(), vTerritories.end(), AlphabeticalBaseObjectLess);
 
    for (std::vector<CBaseObject*>::iterator it = vTerritories.begin(); it != vTerritories.end(); ++it)
@@ -3269,7 +3269,7 @@ static inline bool AlphabeticalBaseObjectLess(const CBaseObject* p1, const CBase
       std::vector<CAIWaveObject*> vLinkedAIWaves;
 
       CBaseObject* pBaseObject = GetIEditor()->GetObjectManager()->FindObject(sTerritoryName);
-      if (pBaseObject && pBaseObject->IsKindOf(RUNTIME_CLASS(CAITerritoryObject)))
+      if (dynamic_cast<CAITerritoryObject*>(pBaseObject))
       {
         CAITerritoryObject* pTerritory = static_cast<CAITerritoryObject*>(pBaseObject);
         pTerritory->GetLinkedWaves(vLinkedAIWaves);

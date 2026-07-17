@@ -931,11 +931,11 @@ CFlowNode* CFlowGraphManager::CreateSelectedEntityNode(CHyperFlowGraph* pFlowGra
 {
 	if (pSelObj)
 	{
-		if (pSelObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pSelObj))
 		{
 			return CreateEntityNode(pFlowGraph, (CEntityObject*)pSelObj);
 		}
-		else if (pSelObj->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		else if (dynamic_cast<const CPrefabObject*>(pSelObj))
 		{
 			return CreatePrefabInstanceNode(pFlowGraph, (CPrefabObject*)pSelObj);
 		}

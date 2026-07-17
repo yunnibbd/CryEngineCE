@@ -4,6 +4,7 @@
 #include <list>
 
 #include "Objects/EntityObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "Util/Variable.h"
 
 class CVehiclePrototype;
@@ -25,9 +26,9 @@ typedef enum
  */
 class CVehicleSeat : public CBaseObject, public CVeedObject
 {
-public:
-	DECLARE_DYNCREATE(CVehicleSeat)
+	friend class TObjectClassDesc<CVehicleSeat>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overwrites from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -82,11 +83,10 @@ protected:
 /*!
  * Class Description of VehicleSeat.
  */
-class CVehicleSeatClassDesc : public CObjectClassDesc
+class CVehicleSeatClassDesc : public TObjectClassDesc<CVehicleSeat>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*    ClassName()       { return "VehicleSeat"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVehicleSeat); }
 };

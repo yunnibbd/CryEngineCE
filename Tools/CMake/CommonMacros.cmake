@@ -1000,6 +1000,54 @@ function(CryFileContainer target)
 	endif()
 endfunction()
 
+function(enable_mfc_free_check target)
+	find_package(PythonInterp 3 QUIET)
+	if(NOT PYTHONINTERP_FOUND)
+		message(FATAL_ERROR "Python 3 is required to validate MFC-free target ${target}")
+	endif()
+
+	set(scan_paths)
+	foreach(scan_path IN LISTS ARGN)
+		if(IS_ABSOLUTE "${scan_path}")
+			list(APPEND scan_paths "${scan_path}")
+		else()
+			get_filename_component(scan_path_absolute "${scan_path}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+			list(APPEND scan_paths "${scan_path_absolute}")
+		endif()
+	endforeach()
+
+	add_custom_command(TARGET ${target} PRE_BUILD
+		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
+			"${CRYENGINE_DIR}/Tools/CI/check_mfc_free.py" ${scan_paths}
+		WORKING_DIRECTORY "${CRYENGINE_DIR}"
+		VERBATIM
+	)
+endfunction()
+
+function(enable_editor_factory_check target)
+	find_package(PythonInterp 3 QUIET)
+	if(NOT PYTHONINTERP_FOUND)
+		message(FATAL_ERROR "Python 3 is required to validate editor factories for ${target}")
+	endif()
+
+	set(scan_paths)
+	foreach(scan_path IN LISTS ARGN)
+		if(IS_ABSOLUTE "${scan_path}")
+			list(APPEND scan_paths "${scan_path}")
+		else()
+			get_filename_component(scan_path_absolute "${scan_path}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+			list(APPEND scan_paths "${scan_path_absolute}")
+		endif()
+	endforeach()
+
+	add_custom_command(TARGET ${target} PRE_BUILD
+		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
+			"${CRYENGINE_DIR}/Tools/CI/check_editor_factory.py" ${scan_paths}
+		WORKING_DIRECTORY "${CRYENGINE_DIR}"
+		VERBATIM
+	)
+endfunction()
+
 macro(set_editor_module_flags)
 	target_include_directories( ${THIS_PROJECT} PRIVATE
 		"${CRYENGINE_DIR}/Code/Sandbox/Plugins/EditorCommon"
@@ -1019,6 +1067,7 @@ macro(set_editor_module_flags)
 		# attempts to enable either MFC or the MFC-based XT toolkit.
 		target_compile_definitions(${THIS_PROJECT} PRIVATE CRY_MFC_FREE)
 		set_property(TARGET ${THIS_PROJECT} PROPERTY MFC_FREE TRUE)
+		enable_mfc_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 	else()
 		target_compile_definitions(${THIS_PROJECT} PRIVATE -DNO_WARN_MBCS_MFC_DEPRECATION)
 		if(NOT MODULE_DISABLE_MFC AND NOT MODULE_FORCE_STATIC)
@@ -1043,6 +1092,7 @@ function(CryEditor target)
 		add_executable(${THIS_PROJECT} ${${THIS_PROJECT}_SOURCES})
 	endif()
 	set_editor_module_flags()
+	enable_editor_factory_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 	add_metadata()
 	target_compile_options(${THIS_PROJECT} PRIVATE /Zm200)
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DSANDBOX_EXPORTS -DEDITOR_COMMON_IMPORTS)
@@ -1056,6 +1106,7 @@ function(CryEditorPlugin target)
 	prepare_project(${ARGN})
 	add_library(${THIS_PROJECT} ${${THIS_PROJECT}_SOURCES})
 	set_editor_module_flags()
+	enable_editor_factory_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 	target_compile_options(${THIS_PROJECT} PRIVATE /Zm200)
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DSANDBOX_IMPORTS -DEDITOR_COMMON_IMPORTS -DNOT_USE_CRY_MEMORY_MANAGER)
 	set_property(TARGET ${THIS_PROJECT} PROPERTY LIBRARY_OUTPUT_DIRECTORY "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}/EditorPlugins")

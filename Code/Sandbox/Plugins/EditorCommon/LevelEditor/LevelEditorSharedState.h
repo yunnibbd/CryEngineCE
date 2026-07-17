@@ -86,7 +86,7 @@ public:
 	virtual void       SetEditTool(const string& sEditToolName, bool bStopCurrentTool = true);
 	virtual CEditTool* GetEditTool();
 
-	void               PickObject(IPickObjectCallback* callback, CRuntimeClass* targetClass = nullptr, bool bMultipick = false);
+	void               PickObject(IPickObjectCallback* callback, bool bMultipick = false);
 	void               CancelPick();
 	bool               IsPicking();
 

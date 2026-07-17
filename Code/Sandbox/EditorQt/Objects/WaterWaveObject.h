@@ -11,9 +11,9 @@
 
 class CWaterWaveObject : public CRoadObject
 {
-public:
-	DECLARE_DYNCREATE(CWaterWaveObject)
+	friend class TObjectClassDesc<CWaterWaveObject>;
 
+public:
 	CWaterWaveObject();
 
 	virtual void       Serialize(CObjectArchive& ar);

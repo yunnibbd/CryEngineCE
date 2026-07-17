@@ -104,7 +104,7 @@ public:
 	void          ReloadTreeCtrl();
 	void          OnApplyChanges(IVariable* pVar);
 	void          OnObjectEvent(const CBaseObject* pObject, const CObjectEvent& event);
-	void          DeleteTreeObjects(const CRuntimeClass* pClass);
+	void          DeleteTreeObjects(const SObjectTypeQuery& typeQuery);
 	CVehiclePart* GetPartForHelper(CVehicleHelper* pHelper);
 
 	void          ReloadPropsCtrl();

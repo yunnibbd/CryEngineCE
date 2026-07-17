@@ -20,7 +20,7 @@ namespace Script
 DesignerEditor* GetDesignerEditTool()
 {
 	CEditTool* pEditor = GetIEditor()->GetLevelEditorSharedState()->GetEditTool();
-	if (pEditor->IsKindOf(RUNTIME_CLASS(DesignerEditor)))
+	if (dynamic_cast<const DesignerEditor*>(pEditor))
 		return (DesignerEditor*)pEditor;
 	return NULL;
 }

@@ -43,8 +43,6 @@
 
 REGISTER_CLASS_DESC(CPrefabObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CPrefabObject, CGroup)
-
 namespace Private_PrefabObject
 {
 class CScopedPrefabEventsDelay
@@ -228,7 +226,6 @@ void CUndoChangePivot::Redo()
 
 class PrefabLinkTool : public CPickObjectTool
 {
-	DECLARE_DYNCREATE(PrefabLinkTool)
 
 	struct PrefabLinkPicker : IPickObjectCallback
 	{
@@ -284,7 +281,6 @@ private:
 	PrefabLinkPicker m_picker;
 };
 
-IMPLEMENT_DYNCREATE(PrefabLinkTool, CPickObjectTool)
 
 CPrefabObject::CPrefabObject()
 {
@@ -418,6 +414,7 @@ void CPrefabObject::PostInit(const string& file)
 void CPrefabObject::OnShowInFG()
 {
 	CWnd* pWnd = GetIEditor()->OpenView("Flow Graph");
+	// MFC-COMPAT: the legacy HyperGraph editor is still an MFC window.
 	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
 	{
 		CHyperGraphDialog* pHGDlg = static_cast<CHyperGraphDialog*>(pWnd);
@@ -450,7 +447,7 @@ void CPrefabObject::OnContextMenu(CPopupMenuItem* menu)
 	
 		for (int i = 0; i < selection->GetCount(); i++)
 		{
-			if (selection->GetObject(i)->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+			if (dynamic_cast<const CPrefabObject*>(selection->GetObject(i)))
 			{
 				prefabsInSelection.push_back(static_cast<CPrefabObject*>(selection->GetObject(i)));
 			}
@@ -936,7 +933,7 @@ void CPrefabObject::SerializeMembers(Serialization::IArchive& ar)
 		if (ar.openBlock("prefabtools", "Prefab Tools"))
 		{
 			Serialization::SEditToolButton pickButton("");
-			pickButton.SetToolClass(RUNTIME_CLASS(PrefabLinkTool), nullptr, this);
+			pickButton.SetToolClass<PrefabLinkTool>(nullptr, this);
 
 			ar(pickButton, "picker", "^Pick");
 			ar(Serialization::ActionButton([=]
@@ -1368,7 +1365,7 @@ void CPrefabObject::GenerateGUIDsForObjectAndChildren(CBaseObject* pObject)
 
 	objectsToAssign.push_back(pObject);
 
-	bool isObjectPrefab = pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject));
+	bool isObjectPrefab = dynamic_cast<const CPrefabObject*>(pObject) != nullptr;
 
 	if (isObjectPrefab)
 	{
@@ -1489,7 +1486,7 @@ bool CPrefabObject::CanAddMembers(std::vector<CBaseObject*>& objects)
 		std::vector<CPrefabObject*> toAddPrefabDescendants;
 		CPrefabPicker::GetAllPrefabObjectDescendants(pToAddRoot, toAddPrefabDescendants);
 		//we also need to check against pToAddTop as it could be a prefab
-		if (pToAddRoot->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (dynamic_cast<const CPrefabObject*>(pToAddRoot))
 		{
 			toAddPrefabDescendants.push_back(static_cast<CPrefabObject*>(pToAddRoot));
 		}
@@ -1580,7 +1577,7 @@ void CPrefabObject::UpdatePivot(const Vec3& newWorldPivotPos)
 
 	// Update all the rest prefab instance of the same type
 	CBaseObjectsArray objects;
-	GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CPrefabObject), objects);
+	GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CPrefabObject>(), objects);
 
 	for (int i = 0, iCount(objects.size()); i < iCount; ++i)
 	{
@@ -1640,4 +1637,3 @@ bool CPrefabObjectClassDesc::IsCreatable() const
 	// Prefabs can only be placed from Asset Browser
 	return false;
 }
-

@@ -2,13 +2,14 @@
 #pragma once
 
 #include <Objects/BaseObject.h>
+#include <Objects/ObjectClassDescFactory.h>
 #include <Util/Variable.h>
 
 class CCloudObject : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CCloudObject)
+	friend class TObjectClassDesc<CCloudObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -44,12 +45,11 @@ protected:
 /*!
  * Class Description of CCloudObject.
  */
-class CCloudObjectClassDesc : public CObjectClassDesc
+class CCloudObjectClassDesc : public TObjectClassDesc<CCloudObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_CLOUD; }
 	const char*    ClassName()       { return "CloudVolume"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CCloudObject); }
 	const char*    GetFileSpec()     { return ""; }
 };

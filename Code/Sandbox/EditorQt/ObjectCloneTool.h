@@ -15,14 +15,13 @@ class CViewport;
 class CObjectCloneTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CObjectCloneTool)
 
 	CObjectCloneTool();
 
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CEditTool
 	virtual string GetDisplayName() const override { return "Clone Object"; }
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	virtual void   Display(SDisplayContext& dc);
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);

@@ -93,7 +93,6 @@ private:
 //////////////////////////////////////////////////////////////////////////
 // CTerrainMiniMapTool
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CTerrainMiniMapTool, CEditTool)
 
 CTerrainMiniMapTool::CTerrainMiniMapTool()
 	: m_minimap(GetIEditorImpl()->GetDocument()->GetCurrentMission()->GetMinimap())
@@ -146,7 +145,7 @@ void CTerrainMiniMapTool::SetCameraHeight(float fHeight)
 	GetIEditorImpl()->GetIUndoManager()->Accept("Mini Map Camera Height");
 }
 
-bool CTerrainMiniMapTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CTerrainMiniMapTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseLDown || (event == eMouseMove && (flags & MK_LBUTTON)))
 	{

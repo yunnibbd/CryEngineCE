@@ -22,6 +22,7 @@ struct HitContext;
 struct IGizmoManager;
 struct IObjectLayerManager;
 struct SDisplayContext;
+struct SObjectTypeQuery;
 
 enum EObjectListenerEvent;
 
@@ -159,11 +160,10 @@ struct IObjectManager
 	virtual CBaseObject* FindObject(const CryGUID& guid) const = 0;
 	//////////////////////////////////////////////////////////////////////////
 	//! Find object by name.
-	// When runtime class is specified, returns valid object only if it belongs to specified runtime class.
-	virtual CBaseObject* FindObject(const char* objectName, CRuntimeClass* pRuntimeClass = 0) const = 0;
+	virtual CBaseObject* FindObject(const char* objectName) const = 0;
 	//////////////////////////////////////////////////////////////////////////
 	//! Find objects of given type.
-	virtual void FindObjectsOfType(const CRuntimeClass* pClass, std::vector<CBaseObject*>& result) = 0;
+	virtual void FindObjectsOfType(const SObjectTypeQuery& typeQuery, std::vector<CBaseObject*>& result) = 0;
 	virtual void FindObjectsOfType(ObjectType type, std::vector<CBaseObject*>& result) = 0;
 	//////////////////////////////////////////////////////////////////////////
 	//! Find objects which intersect with a given AABB.
@@ -268,10 +268,10 @@ struct IObjectManager
 	virtual void   ForceID(uint32 FID) = 0;
 
 	//! Registers a method of converting one object type to another
-	virtual void RegisterTypeConverter(CRuntimeClass* pSource, const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc) = 0;
+	virtual void RegisterTypeConverter(const SObjectTypeQuery& sourceType, const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc) = 0;
 
 	//! Goes through available converters for the source type
-	virtual void IterateTypeConverters(CRuntimeClass* pSource, std::function<void(const char* szTargetName, std::function<void(CBaseObject*)> )> callback) = 0;
+	virtual void IterateTypeConverters(const CBaseObject& sourceObject, std::function<void(const char* szTargetName, std::function<void(CBaseObject*)> )> callback) = 0;
 
 	//TODO: this is always true, remove this mechanic entirely
 	// Enables/Disables creating of game objects.

@@ -14,8 +14,6 @@
 
 REGISTER_CLASS_DESC(CSmartObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CSmartObject, CEntityObject)
-
 CSmartObject::CSmartObject()
 {
 	m_entityClass = "SmartObject";

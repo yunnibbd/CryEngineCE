@@ -2,6 +2,7 @@
 #pragma once
 
 #include <Objects/BaseObject.h>
+#include <Objects/ObjectClassDescFactory.h>
 #include <Util/Variable.h>
 
 class CMaterial;
@@ -10,9 +11,9 @@ class CEdMesh;
 //////////////////////////////////////////////////////////////////////////
 class CRefPicture : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CRefPicture)
+	friend class TObjectClassDesc<CRefPicture>;
 
+public:
 	CRefPicture();
 
 	void          Display(CObjectRenderHelper& objRenderHelper);
@@ -49,7 +50,7 @@ private:
 };
 
 //////////////////////////////////////////////////////////////////////////
-class CRefPictureClassDesc : public CObjectClassDesc
+class CRefPictureClassDesc : public TObjectClassDesc<CRefPicture>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_REFPICTURE; }
@@ -58,5 +59,4 @@ public:
 
 	const char*    Category()        { return "Misc"; }
 
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CRefPicture); }
 };

@@ -877,7 +877,7 @@ bool CMannequinDialog::InitialiseToPreviewFile(const char* previewFile)
 							backgroundObjects.push_back(pObj);
 
 							//--- Store off the IDs for each prop
-							if (pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+							if (dynamic_cast<const CEntityObject*>(pObj))
 							{
 								CEntityObject* pEntObject = (CEntityObject*)pObj;
 								const uint32 numProps = m_contexts.backgroundProps.size();

@@ -71,7 +71,7 @@ namespace Private_ObjectManager
 {
 void FindSelectableObjectsInRectRecursive(CObjectManager* manager, CViewport* view, CBaseObject* obj, HitContext& hc, std::vector<CBaseObject*>& selectableObjects)
 {
-	if (obj->IsKindOf(RUNTIME_CLASS(CGroup)))
+	if (dynamic_cast<const CGroup*>(obj))
 	{
 		CGroup* pGroup = static_cast<CGroup*>(obj);
 		// If the group is open check children
@@ -104,7 +104,7 @@ void StoreUndoLinkInformation(const std::vector<CBaseObject*>& objects)
 	// if the object contains an entity which has link, the link information should be recorded for undo separately.
 	for (auto pObject : objects)
 	{
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntity = (CEntityObject*)pObject;
 			if (pEntity->GetEntityLinkCount() > 0)
@@ -112,7 +112,7 @@ void StoreUndoLinkInformation(const std::vector<CBaseObject*>& objects)
 				CEntityObject::StoreUndoEntityLink(objects);
 			}
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CShapeObject)))
+		else if (dynamic_cast<const CShapeObject*>(pObject))
 		{
 			CShapeObject* pShape = (CShapeObject*)pObject;
 			if (pShape->GetEntityCount() > 0)
@@ -128,25 +128,25 @@ void ProcessDeletionPerType(CObjectManager* pManager, const std::vector<CBaseObj
 	for (auto pObject : objects)
 	{
 		// Check if object is a group then delete all children.
-		if (pObject->IsKindOf(RUNTIME_CLASS(CGroup)))
+		if (dynamic_cast<const CGroup*>(pObject))
 		{
 			((CGroup*)pObject)->DeleteAllMembers();
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CAITerritoryObject)))
+		else if (dynamic_cast<const CAITerritoryObject*>(pObject))
 		{
 			pManager->FindAndRenameProperty2("aiterritory_Territory", pObject->GetName(), "<None>");
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CAIWaveObject)))
+		else if (dynamic_cast<const CAIWaveObject*>(pObject))
 		{
 			pManager->FindAndRenameProperty2("aiwave_Wave", pObject->GetName(), "<None>");
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+		else if (dynamic_cast<const CCameraObject*>(pObject))
 		{
 			CCameraObject* pCamera = (CCameraObject*)pObject;
 			CBaseObjectPtr lookat = pCamera->GetLookAt();
 
 			// If look at is also camera class, delete lookat target.
-			if (lookat && lookat->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+			if (lookat && dynamic_cast<const CCameraObjectTarget*>(lookat.get()))
 			{
 				pManager->DeleteObject(lookat);
 			}
@@ -254,6 +254,7 @@ void RemapObjectsInPrefab(CBaseObject* pPrefab, const TGUIDRemap& remapInfo)
  *	Class Description used for object templates.
  *	This description filled from Xml template files.
  */
+// MFC-COMPAT: XML templates delegate creation to a runtime-selected typed super descriptor.
 class CXMLObjectClassDesc : public CObjectClassDesc
 {
 public:
@@ -280,7 +281,7 @@ public:
 	ObjectType     GetObjectType()   { return superType->GetObjectType(); }
 	const char*    ClassName()       { return type; }
 	const char*    Category()        { return category; }
-	CRuntimeClass* GetRuntimeClass() { return superType->GetRuntimeClass(); }
+	CBaseObject*   Create() override { return superType->Create(); }
 	const char*    GetTextureIcon()  { return superType->GetTextureIcon(); }
 	const char*    GetFileSpec()
 	{
@@ -422,7 +423,7 @@ public:
 		m_objectGUID = pObject->GetId();
 		m_object = pObject;
 
-		m_isPrefab = pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject));
+		m_isPrefab = dynamic_cast<const CPrefabObject*>(pObject) != nullptr;
 
 		if (m_isPrefab)
 		{
@@ -544,7 +545,7 @@ public:
 		m_bSelected = m_object->IsSelected();
 		m_object->Serialize(ar);
 
-		m_isPrefab = pObj->IsKindOf(RUNTIME_CLASS(CPrefabObject));
+		m_isPrefab = dynamic_cast<const CPrefabObject*>(pObj) != nullptr;
 
 		if (m_isPrefab)
 			ExtractRemapingInformation(m_object, m_remaping);
@@ -766,7 +767,7 @@ CObjectManager::CObjectManager()
 
 	m_forceID = 0;
 
-	RegisterTypeConverter(RUNTIME_CLASS(CBrushObject), "Entity", [](CBaseObject* pObject)
+	RegisterTypeConverter(MakeObjectTypeQuery<CBrushObject>(), "Entity", [](CBaseObject* pObject)
 	{
 		if (CBaseObjectPtr pNewObject = GetIEditorImpl()->NewObject("EntityWithStaticMeshComponent"))
 		{
@@ -781,7 +782,7 @@ CObjectManager::CObjectManager()
 		}
 	});
 
-	RegisterTypeConverter(RUNTIME_CLASS(CEntityObject), "Brush", [](CBaseObject* pObject)
+	RegisterTypeConverter(MakeObjectTypeQuery<CEntityObject>(), "Brush", [](CBaseObject* pObject)
 	{
 		if (CBaseObjectPtr pNewObject = GetIEditorImpl()->NewObject("Brush"))
 		{
@@ -827,8 +828,6 @@ CBaseObject* CObjectManager::NewObject(CObjectClassDesc* cls, CBaseObject* prev,
 		return nullptr;
 	}
 
-	CRuntimeClass* rtClass = cls->GetRuntimeClass();
-	CRY_ASSERT(rtClass->IsDerivedFrom(RUNTIME_CLASS(CBaseObject)));
 	if (prev)
 	{
 		// Both current and previous object must be of same type.
@@ -840,7 +839,12 @@ CBaseObject* CObjectManager::NewObject(CObjectClassDesc* cls, CBaseObject* prev,
 
 	CBaseObjectPtr obj;
 	{
-		obj = (CBaseObject*)rtClass->CreateObject();
+		obj = cls->Create();
+		if (!obj)
+		{
+			GetIEditorImpl()->GetIUndoManager()->Resume();
+			return nullptr;
+		}
 		obj->SetClassDesc(cls);
 		obj->SetScriptName(file, prev);
 		obj->SetLayer(m_pLayerManager->GetCurrentLayer());
@@ -958,10 +962,12 @@ CBaseObject* CObjectManager::NewObject(CObjectArchive& ar, CBaseObject* pUndoObj
 			cls = FindClass(cls->GetSuccessorClassName());
 		}
 
-		CRuntimeClass* rtClass = cls->GetRuntimeClass();
-		CRY_ASSERT(rtClass->IsDerivedFrom(RUNTIME_CLASS(CBaseObject)));
-
-		pObject = (CBaseObject*)rtClass->CreateObject();
+		pObject = cls->Create();
+		if (!pObject)
+		{
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Object class %s could not be created", (const char*)typeName);
+			return nullptr;
+		}
 		pObject->SetClassDesc(cls);
 		pObject->SetScriptName(typeName, pUndoObject);
 		pObject->m_guid = id;
@@ -1257,27 +1263,20 @@ CBaseObject* CObjectManager::FindObject(const CryGUID& guid) const
 	return result;
 }
 
-CBaseObject* CObjectManager::FindObject(const char* objectName, CRuntimeClass* pRuntimeClass) const
+CBaseObject* CObjectManager::FindObject(const char* objectName) const
 {
 	for (Objects::const_iterator it = m_objects.begin(); it != m_objects.end(); ++it)
 	{
 		CBaseObject* pObj = it->second;
 		if (strcmp(pObj->GetName(), objectName) == 0)
 		{
-			if (pRuntimeClass)
-			{
-				if (pObj->IsKindOf(pRuntimeClass))
-					return pObj;
-				else
-					return NULL;
-			}
 			return pObj;
 		}
 	}
 	return NULL;
 }
 
-void CObjectManager::FindObjectsOfType(const CRuntimeClass* pClass, std::vector<CBaseObject*>& result)
+void CObjectManager::FindObjectsOfType(const SObjectTypeQuery& typeQuery, std::vector<CBaseObject*>& result)
 {
 	result.clear();
 
@@ -1287,7 +1286,7 @@ void CObjectManager::FindObjectsOfType(const CRuntimeClass* pClass, std::vector<
 	for (size_t i = 0, n = objects.size(); i < n; ++i)
 	{
 		CBaseObject* pObject = objects[i];
-		if (pObject->IsKindOf(pClass))
+		if (typeQuery.Matches(pObject))
 		{
 			result.push_back(pObject);
 		}
@@ -1717,7 +1716,7 @@ void CObjectManager::Link(const std::vector<CBaseObject*>& objects, CBaseObject*
 	IGeomCacheRenderNode* pGeomCacheRenderNode = NULL;
 #endif
 
-	if (pLinkTo->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pLinkTo))
 	{
 		CEntityObject* pEntity = static_cast<CEntityObject*>(pLinkTo);
 		IEntity* pIEntity = pEntity->GetIEntity();
@@ -1729,7 +1728,7 @@ void CObjectManager::Link(const std::vector<CBaseObject*>& objects, CBaseObject*
 				pSkeletonPose = pCharacter->GetISkeletonPose();
 			}
 #if defined(USE_GEOM_CACHES)
-			else if (szTargetName && pLinkTo->IsKindOf(RUNTIME_CLASS(CGeomCacheEntity)))
+			else if (szTargetName && dynamic_cast<const CGeomCacheEntity*>(pLinkTo))
 			{
 				pGeomCacheRenderNode = pIEntity->GetGeomCacheRenderNode(0);
 			}
@@ -1760,7 +1759,7 @@ void CObjectManager::LinkToObject(CBaseObject* pObject, CBaseObject* pLinkTo)
 
 	CUndo undo("Link Object");
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		static_cast<CEntityObject*>(pObject)->SetAttachTarget("");
 		static_cast<CEntityObject*>(pObject)->SetAttachType(CEntityObject::eAT_Pivot);
@@ -1813,7 +1812,7 @@ void CObjectManager::LinkToBone(const std::vector<CBaseObject*>& objects, CEntit
 			for (CBaseObject* pObject : objects)
 			{
 			  // If the current object is not an entity, then fall back to linking to object
-			  if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			  if (!dynamic_cast<const CEntityObject*>(pObject))
 			  {
 			    LinkToObject(pObject, pLinkTo);
 			    continue;
@@ -1841,7 +1840,7 @@ void CObjectManager::LinkToGeomCacheNode(const std::vector<CBaseObject*>& object
 	for (CBaseObject* pObject : objects)
 	{
 		// If the current object is not an entity, then fall back to linking to object
-		if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (!dynamic_cast<const CEntityObject*>(pObject))
 		{
 			LinkToObject(pObject, pLinkTo);
 			continue;
@@ -1904,12 +1903,12 @@ void CObjectManager::GetCameras(std::vector<CEntityObject*>& objects)
 	for (Objects::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
 	{
 		CBaseObject* object = it->second;
-		if (object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(object))
 		{
 			CEntityObject* pEntityObject = static_cast<CEntityObject*>(object);
 
 			// Legacy cameras
-			if (pEntityObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+			if (dynamic_cast<const CCameraObject*>(pEntityObject))
 			{
 				// Only consider camera sources.
 				if (pEntityObject->IsLookAtTarget())
@@ -2520,7 +2519,7 @@ bool CObjectManager::IsObjectDeletionAllowed(CBaseObject* pObject)
 	// Test AI object against AI/Physics activation
 	if (GetIEditorImpl()->GetGameEngine()->GetSimulationMode())
 	{
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntityObj = (CEntityObject*)pObject;
 
@@ -2583,7 +2582,7 @@ bool CObjectManager::HitTestObject(CBaseObject* pObject, HitContext& hc)
 	// Check if this object type is masked for selection.
 	if (!(objType & gViewportSelectionPreferences.objectSelectMask))
 	{
-		return pObject->IsKindOf(RUNTIME_CLASS(CGroup)) && pObject->HitTest(hc);
+		return dynamic_cast<const CGroup*>(pObject) && pObject->HitTest(hc);
 	}
 
 	const bool bSelectionHelperHit = pObject->HitHelperTest(hc);
@@ -3176,7 +3175,7 @@ void CObjectManager::Export(const string& levelPath, XmlNodeRef& rootNode, bool 
 		if ((pObject->CheckFlags(OBJFLAG_SHARED) && onlyShared) ||
 		    (!pObject->CheckFlags(OBJFLAG_SHARED) && !onlyShared))
 		{
-			if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pObject))
 			{
 				int sortOrder = 0;
 				CBaseObject* pSortedObject = pObject;
@@ -3271,16 +3270,16 @@ void CObjectManager::UpdateVisibilityList()
 	m_isUpdateVisibilityList = false;
 }
 
-void CObjectManager::RegisterTypeConverter(CRuntimeClass* pSource, const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)
+void CObjectManager::RegisterTypeConverter(const SObjectTypeQuery& sourceType, const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)
 {
-	m_typeConverters.emplace_back(SConverter { pSource, szTargetName, conversionFunc });
+	m_typeConverters.emplace_back(SConverter { sourceType, szTargetName, conversionFunc });
 }
 
-void CObjectManager::IterateTypeConverters(CRuntimeClass* pSource, std::function<void(const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)> callback)
+void CObjectManager::IterateTypeConverters(const CBaseObject& sourceObject, std::function<void(const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)> callback)
 {
 	for (const SConverter& converter : m_typeConverters)
 	{
-		if (converter.pSource == pSource || pSource->IsDerivedFrom(converter.pSource))
+		if (converter.sourceType.Matches(&sourceObject))
 		{
 			callback(converter.targetName.c_str(), converter.conversionFunc);
 		}
@@ -3365,12 +3364,12 @@ IStatObj* CObjectManager::GetGeometryFromObject(CBaseObject* pObject)
 {
 	CRY_ASSERT(pObject);
 
-	if (pObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pObject))
 	{
 		CBrushObject* pBrushObj = (CBrushObject*)pObject;
 		return pBrushObj->GetIStatObj();
 	}
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntityObj = (CEntityObject*)pObject;
 		if (pEntityObj->GetIEntity())
@@ -3389,7 +3388,7 @@ IStatObj* CObjectManager::GetGeometryFromObject(CBaseObject* pObject)
 ICharacterInstance* CObjectManager::GetCharacterFromObject(CBaseObject* pObject)
 {
 	CRY_ASSERT(pObject);
-	if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pObject))
 	{
 		CEntityObject* pEntityObj = (CEntityObject*)pObject;
 		if (pEntityObj->GetIEntity())
@@ -3486,7 +3485,7 @@ void CObjectManager::FindAndRenameProperty2(const char* property2Name, const str
 	for (size_t i = 0, n = objects.size(); i < n; ++i)
 	{
 		CBaseObject* pObject = objects[i];
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntity = static_cast<CEntityObject*>(pObject);
 			CVarBlock* pProperties2 = pEntity->GetProperties2();
@@ -3531,7 +3530,7 @@ void CObjectManager::FindAndRenameProperty2If(const char* property2Name, const s
 	for (size_t i = 0, n = objects.size(); i < n; ++i)
 	{
 		CBaseObject* pObject = objects[i];
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntity = static_cast<CEntityObject*>(pObject);
 			CVarBlock* pProperties2 = pEntity->GetProperties2();
@@ -3603,7 +3602,7 @@ void CObjectManager::ResolveMissingObjects()
 		string geometryFile;
 		IVariable* pModelVar = 0;
 
-		if (obj->IsKindOf(RUNTIME_CLASS(CGeomEntity)))
+		if (dynamic_cast<const CGeomEntity*>(obj))
 		{
 			IEntity* pEntityObj = ((CGeomEntity*)obj)->GetIEntity();
 			if (pEntityObj && pEntityObj->GetStatObj(0) && pEntityObj->GetStatObj(0)->IsDefaultObject())
@@ -3612,7 +3611,7 @@ void CObjectManager::ResolveMissingObjects()
 				geometryFile = pGeomEntity->GetGeometryFile();
 			}
 		}
-		else if (obj->IsKindOf(RUNTIME_CLASS(CSimpleEntity)))
+		else if (dynamic_cast<const CSimpleEntity*>(obj))
 		{
 			IEntity* pEntityObj = ((CSimpleEntity*)obj)->GetIEntity();
 			if (pEntityObj && pEntityObj->GetStatObj(0) && pEntityObj->GetStatObj(0)->IsDefaultObject())
@@ -3621,7 +3620,7 @@ void CObjectManager::ResolveMissingObjects()
 				geometryFile = pSimpleEntity->GetGeometryFile();
 			}
 		}
-		else if (obj->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+		else if (dynamic_cast<const CBrushObject*>(obj))
 		{
 			CBrushObject* pBrushObj = (CBrushObject*)obj;
 			if (pBrushObj->GetGeometry() && ((CEdMesh*)pBrushObj->GetGeometry())->IsDefaultObject())
@@ -3630,7 +3629,7 @@ void CObjectManager::ResolveMissingObjects()
 				geometryFile = pBrush->GetGeometryFile();
 			}
 		}
-		else if (obj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		else if (dynamic_cast<const CEntityObject*>(obj))
 		{
 			IEntity* pEntityObj = ((CEntityObject*)obj)->GetIEntity();
 			if (pEntityObj && pEntityObj->GetStatObj(0) && pEntityObj->GetStatObj(0)->IsDefaultObject())
@@ -3866,7 +3865,7 @@ void CObjectManager::UpdateAttachedEntities()
 	for (Objects::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
 	{
 		CBaseObject* obj = it->second;
-		if (obj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(obj))
 		{
 			CEntityObject* pEntity = static_cast<CEntityObject*>(obj);
 			pEntity->UpdateTransform();
@@ -3917,7 +3916,7 @@ void CObjectManager::SaveEntitiesInternalState(IDataWriteStream& writer) const
 	for (uint32 i = 0; i < allObjects.size(); ++i)
 	{
 		const CBaseObject* pObject = allObjects[i];
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
 			const CEntityObject& entity = static_cast<const CEntityObject&>(*pObject);
 
@@ -3974,7 +3973,7 @@ void CObjectManager::HitTestObjectAgainstRect(CBaseObject* pObj, CViewport* view
 	if (!view->IsBoundsVisible(box))
 		return;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(CGroup)))
+	if (dynamic_cast<const CGroup*>(pObj))
 	{
 		CGroup* pGroup = static_cast<CGroup*>(pObj);
 		// If the group is open check children
@@ -4005,7 +4004,7 @@ void CObjectManager::SelectObjectInRect(CBaseObject* pObj, CViewport* view, HitC
 	if (!view->IsBoundsVisible(box))
 		return;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(CGroup)))
+	if (dynamic_cast<const CGroup*>(pObj))
 	{
 		CGroup* pGroup = static_cast<CGroup*>(pObj);
 		// If the group is open check children

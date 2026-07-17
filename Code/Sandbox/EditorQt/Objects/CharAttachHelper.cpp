@@ -6,8 +6,6 @@
 
 REGISTER_CLASS_DESC(CCharacterAttachHelperObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CCharacterAttachHelperObject, CEntityObject)
-
 float CCharacterAttachHelperObject::m_charAttachHelperScale = 1.0f;
 
 //////////////////////////////////////////////////////////////////////////

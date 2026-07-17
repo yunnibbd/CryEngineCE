@@ -504,8 +504,6 @@ void CUndoBaseObjectMinimal::SetTransformsFromState(CBaseObject* pObject, const 
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNAMIC(CBaseObject, CObject);
-
 void CObjectCloneContext::AddClone(CBaseObject* pFromObject, CBaseObject* pToObject)
 {
 	m_objectsMap[pFromObject] = pToObject;
@@ -727,6 +725,11 @@ string CBaseObject::GetWarningsText() const
 bool CBaseObject::IsSameClass(CBaseObject* obj)
 {
 	return GetClassDesc() == obj->GetClassDesc();
+}
+
+bool CBaseObject::IsSameRuntimeType(const CBaseObject* pObject) const
+{
+	return pObject && typeid(*this) == typeid(*pObject);
 }
 
 bool CBaseObject::SetPos(const Vec3& pos, int flags)
@@ -3309,7 +3312,7 @@ void CBaseObject::GatherUsedResources(CUsedResources& resources)
 
 bool CBaseObject::IsSimilarObject(CBaseObject* pObject)
 {
-	if (pObject->GetClassDesc() == GetClassDesc() && pObject->GetRuntimeClass() == GetRuntimeClass())
+	if (pObject->GetClassDesc() == GetClassDesc() && IsSameRuntimeType(pObject))
 	{
 		return true;
 	}
@@ -3511,7 +3514,7 @@ void CBaseObject::OnContextMenu(CPopupMenuItem* menu)
 	// Register converters
 	bool bAddedSeparator = false;
 
-	GetIEditor()->GetObjectManager()->IterateTypeConverters(GetRuntimeClass(), [menu, this, &bAddedSeparator](const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)
+	GetIEditor()->GetObjectManager()->IterateTypeConverters(*this, [menu, this, &bAddedSeparator](const char* szTargetName, std::function<void(CBaseObject* pObject)> conversionFunc)
 	{
 		if (!bAddedSeparator)
 		{

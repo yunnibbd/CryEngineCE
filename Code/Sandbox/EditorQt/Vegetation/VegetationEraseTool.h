@@ -5,7 +5,6 @@
 
 class CVegetationEraseTool : public CVegetationPaintTool
 {
-	DECLARE_DYNCREATE(CVegetationEraseTool)
 public:
 	CVegetationEraseTool();
 

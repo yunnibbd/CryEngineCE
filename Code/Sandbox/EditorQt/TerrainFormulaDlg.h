@@ -2,17 +2,27 @@
 
 #pragma once
 
-class CTerrainFormulaDlg : public CDialog
+#include <QDialog>
+
+class QLineEdit;
+class QShowEvent;
+
+class CTerrainFormulaDlg : public QDialog
 {
 public:
-	CTerrainFormulaDlg(CWnd* pParent = nullptr);
+	explicit CTerrainFormulaDlg(QWidget* pParent = nullptr);
 
-	enum { IDD = IDD_TERRAIN_FORMULA };
 	double m_dParam1;
 	double m_dParam2;
 	double m_dParam3;
 
+protected:
+	void showEvent(QShowEvent* pEvent) override;
+
 private:
-	virtual void DoDataExchange(CDataExchange* pDX);
-	DECLARE_MESSAGE_MAP()
+	void ApplyAndAccept();
+
+	QLineEdit* m_pParam1;
+	QLineEdit* m_pParam2;
+	QLineEdit* m_pParam3;
 };

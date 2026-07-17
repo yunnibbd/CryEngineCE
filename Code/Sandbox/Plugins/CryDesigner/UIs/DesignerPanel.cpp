@@ -282,7 +282,7 @@ void DesignerPanel::OnClickedButton(EDesignerTool tool, bool ensureDesigner)
 	CRY_ASSERT(GetDesigner());
 
 	CEditTool* pEditTool = GetIEditor()->GetLevelEditorSharedState()->GetEditTool();
-	if (pEditTool->IsKindOf(RUNTIME_CLASS(DesignerEditor)))
+	if (dynamic_cast<const DesignerEditor*>(pEditTool))
 	{
 		DesignerEditor* pDesignerEditor = static_cast<DesignerEditor*>(pEditTool);
 		// Make sure that a designer object is set before we start editing
@@ -402,7 +402,7 @@ void DesignerPanel::UpdateCloneArrayButtons()
 		GetButton(eDesigner_CircleClone)->setEnabled(false);
 		GetButton(eDesigner_ArrayClone)->setEnabled(false);
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	else if (dynamic_cast<const DesignerObject*>(pObj))
 	{
 		GetButton(eDesigner_CircleClone)->setEnabled(true);
 		GetButton(eDesigner_ArrayClone)->setEnabled(true);

@@ -897,6 +897,7 @@ IPane* CTabPaneManager::CreatePaneContents(QTabPane* pTool)
 		{
 			CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "Loading MFC Tool");
 			assert(pRuntimeClass->IsDerivedFrom(RUNTIME_CLASS(CWnd)) || pRuntimeClass == RUNTIME_CLASS(CWnd));
+			// MFC-COMPAT: the legacy tool-tab host still instantiates MFC panes.
 			pTool->m_MfcWnd = (CWnd*)pRuntimeClass->CreateObject();
 			assert(pTool->m_MfcWnd);
 			mfcHostWidget->setWindow(pTool->m_MfcWnd->GetSafeHwnd());

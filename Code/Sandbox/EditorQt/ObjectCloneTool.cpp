@@ -11,7 +11,6 @@
 #include <Preferences/SnappingPreferences.h>
 #include <Viewport.h>
 
-IMPLEMENT_DYNCREATE(CObjectCloneTool, CEditTool)
 
 CObjectCloneTool::CObjectCloneTool()
 {
@@ -94,7 +93,7 @@ void CObjectCloneTool::Display(SDisplayContext& dc)
 	//dc.DrawBall( gP2,1.1f );
 }
 
-bool CObjectCloneTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CObjectCloneTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (m_pSelection)
 	{

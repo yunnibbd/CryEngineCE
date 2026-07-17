@@ -458,7 +458,7 @@ void CVehiclePartsPanel::OnSelect(NMHDR* pNMHDR, LRESULT* pResult)
 
 	CBaseObject* pObj = (CBaseObject*)m_treeCtrl.GetItemData(tvItem.hItem);
 
-	if (!pObj || pObj->IsKindOf(RUNTIME_CLASS(CVehiclePrototype)))
+	if (!pObj || dynamic_cast<const CVehiclePrototype*>(pObj))
 	{
 		return;
 	}
@@ -487,7 +487,7 @@ void CVehiclePartsPanel::OnSelect(NMHDR* pNMHDR, LRESULT* pResult)
 		m_propsCtrl.EnableUpdateCallback(true);
 
 		// if its a Part, also expand SubVariable
-		if (pObj->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+		if (dynamic_cast<const CVehiclePart*>(pObj))
 		{
 			if (IVariable* pSubVar = GetChildVar(pVar, ((CVehiclePart*)pObj)->GetPartClass()))
 			{
@@ -566,7 +566,7 @@ void CVehiclePartsPanel::OnItemRClick(NMHDR* pNMHDR, LRESULT* pResult)
 		//menu.AppendMenu( MF_STRING, ID_VEED_PART_SELECT, "Select" );
 
 		// check what kind of item we're clicking on
-		if (pObj->IsKindOf(RUNTIME_CLASS(CVehiclePrototype)))
+		if (dynamic_cast<const CVehiclePrototype*>(pObj))
 		{
 			menu.AppendMenu(MF_STRING, ID_VEED_PART_NEW, "Add Part");
 			menu.AppendMenu(MF_STRING, ID_VEED_SEAT_NEW, "Add Seat");
@@ -575,7 +575,7 @@ void CVehiclePartsPanel::OnItemRClick(NMHDR* pNMHDR, LRESULT* pResult)
 			menu.AppendMenu(MF_SEPARATOR);
 			menu.AppendMenu(MF_STRING, ID_VEED_HELPERS_SCALE, "Update Scale");
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+		else if (dynamic_cast<const CVehiclePart*>(pObj))
 		{
 			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
 			menu.AppendMenu(MF_STRING, ID_VEED_PART_DELETE, "Delete");
@@ -597,14 +597,14 @@ void CVehiclePartsPanel::OnItemRClick(NMHDR* pNMHDR, LRESULT* pResult)
 				}
 			}
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleSeat)))
+		else if (dynamic_cast<const CVehicleSeat*>(pObj))
 		{
 			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
 			menu.AppendMenu(MF_STRING, ID_VEED_SEAT_DELETE, "Delete");
 			menu.AppendMenu(MF_SEPARATOR);
 			menu.AppendMenu(MF_STRING, ID_VEED_WEAPON_NEW, "Add Primary Weapon");
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+		else if (dynamic_cast<const CVehicleHelper*>(pObj))
 		{
 			if (!((CVehicleHelper*)pObj)->IsFromGeometry())
 			{
@@ -612,7 +612,7 @@ void CVehiclePartsPanel::OnItemRClick(NMHDR* pNMHDR, LRESULT* pResult)
 				menu.AppendMenu(MF_STRING, ID_VEED_HELPER_DELETE, "Delete");
 			}
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleComponent)))
+		else if (dynamic_cast<const CVehicleComponent*>(pObj))
 		{
 			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
 			menu.AppendMenu(MF_STRING, ID_VEED_COMPONENT_DELETE, "Delete");
@@ -674,7 +674,7 @@ void CVehiclePartsPanel::OnPartNew()
 			{
 				((CVehiclePrototype*)pParent)->AddPart(pObj);
 			}
-			else if (pParent->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+			else if (dynamic_cast<const CVehiclePart*>(pParent))
 			{
 				((CVehiclePart*)pParent)->AddPart(pObj);
 			}
@@ -1097,7 +1097,7 @@ CVehicleHelper* CVehiclePartsPanel::CreateHelperObject(const Vec3& pos, const Ve
 	static IObjectManager* pObjMan = GetIEditor()->GetObjectManager();
 	CVehicleHelper* pObj = (CVehicleHelper*)pObjMan->NewObject("VehicleHelper");
 
-	if (pObj && pObj->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+	if (pObj && dynamic_cast<const CVehicleHelper*>(pObj))
 	{
 		pObj->SetHidden(false);
 
@@ -1219,7 +1219,7 @@ void CVehiclePartsPanel::ShowVeedHelpers(bool bShow)
 {
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+		if (dynamic_cast<const CVehicleHelper*>((*it).first))
 		{
 			CVehicleHelper* pHelper = (CVehicleHelper*)it->first;
 
@@ -1236,7 +1236,7 @@ void CVehiclePartsPanel::ShowSeats(bool bShow)
 {
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehicleSeat)))
+		if (dynamic_cast<const CVehicleSeat*>((*it).first))
 		{
 			ShowObject(it, bShow);
 		}
@@ -1248,7 +1248,7 @@ void CVehiclePartsPanel::ShowComps(bool bShow)
 {
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehicleComponent)))
+		if (dynamic_cast<const CVehicleComponent*>((*it).first))
 		{
 			ShowObject(it, bShow);
 		}
@@ -1260,7 +1260,7 @@ void CVehiclePartsPanel::ShowWheels(bool bShow)
 {
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+		if (dynamic_cast<const CVehiclePart*>((*it).first))
 		{
 			CVehiclePart* pPart = (CVehiclePart*)it->first;
 
@@ -1383,7 +1383,7 @@ void CVehiclePartsPanel::RemoveAssetHelpers()
 	{
 		bool found = false;
 
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+		if (dynamic_cast<const CVehicleHelper*>((*it).first))
 		{
 			CVehicleHelper* pHelper = (CVehicleHelper*)(it->first);
 
@@ -1410,7 +1410,7 @@ void CVehiclePartsPanel::HideAssetHelpers()
 	{
 		bool found = false;
 
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+		if (dynamic_cast<const CVehicleHelper*>((*it).first))
 		{
 			CVehicleHelper* pHelper = (CVehicleHelper*)(it->first);
 
@@ -1538,7 +1538,7 @@ CVehicleWeapon* CVehiclePartsPanel::CreateWeapon(int weaponType, CVehicleSeat* p
 //////////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::DeleteSeats()
 {
-	DeleteTreeObjects(RUNTIME_CLASS(CVehicleSeat));
+	DeleteTreeObjects(MakeObjectTypeQuery<CVehicleSeat>());
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1554,7 +1554,7 @@ void CVehiclePartsPanel::DumpPartTreeMap()
 }
 
 //////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::DeleteTreeObjects(const CRuntimeClass* pClass)
+void CVehiclePartsPanel::DeleteTreeObjects(const SObjectTypeQuery& typeQuery)
 {
 	CScopedSuspendUndo susp;
 
@@ -1564,7 +1564,7 @@ void CVehiclePartsPanel::DeleteTreeObjects(const CRuntimeClass* pClass)
 
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); )
 	{
-		if ((*it).first->IsKindOf(pClass))
+		if (typeQuery.Matches((*it).first))
 		{
 			// delete tree item, delete editor object, erase from map
 			m_treeCtrl.DeleteItem((*it).second.item);
@@ -1588,7 +1588,7 @@ CVehiclePart* CVehiclePartsPanel::FindPart(CString name)
 	{
 		CBaseObject* pObj = (*it).first;
 
-		if (pObj->IsKindOf(RUNTIME_CLASS(CVehiclePart)) && pObj->GetName() == name.GetString())
+		if (dynamic_cast<const CVehiclePart*>(pObj) && pObj->GetName() == name.GetString())
 		{
 			return (CVehiclePart*)pObj;
 		}
@@ -1602,7 +1602,7 @@ CVehiclePart* CVehiclePartsPanel::GetMainPart()
 {
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
-		if ((*it).first->IsKindOf(RUNTIME_CLASS(CVehiclePart)) && ((CVehiclePart*)it->first)->IsMainPart())
+		if (dynamic_cast<const CVehiclePart*>((*it).first) && ((CVehiclePart*)it->first)->IsMainPart())
 		{
 			return (CVehiclePart*)it->first;
 		}
@@ -2021,7 +2021,7 @@ void CVehiclePartsPanel::GetWheels(std::vector<CVehiclePart*>& wheels)
 
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
-		if (it->first->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+		if (dynamic_cast<const CVehiclePart*>(it->first))
 		{
 			CVehiclePart* pPart = (CVehiclePart*)it->first;
 

@@ -47,7 +47,7 @@ public:
 	void               RecalcLayout(BOOL bNotify = TRUE);
 	void               Close();
 
-	void               GetObjectsByClass(const CRuntimeClass* pClass, std::vector<CBaseObject*>& objects);
+	void               GetObjectsByClass(const SObjectTypeQuery& typeQuery, std::vector<CBaseObject*>& objects);
 
 protected:
 	DECLARE_MESSAGE_MAP()

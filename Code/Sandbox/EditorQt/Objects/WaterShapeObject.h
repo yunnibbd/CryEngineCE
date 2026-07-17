@@ -3,13 +3,15 @@
 #pragma once
 
 #include "ShapeObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 #include <Cry3DEngine/IRenderNode.h>
 
 struct IWaterVolumeRenderNode;
 
 class CWaterShapeObject : public CShapeObject
 {
-	DECLARE_DYNCREATE(CWaterShapeObject)
+	friend class TObjectClassDesc<CWaterShapeObject>;
+
 public:
 	CWaterShapeObject();
 
@@ -94,11 +96,10 @@ protected:
 /*!
  * Class Description of ShapeObject.
  */
-class CWaterShapeObjectClassDesc : public CObjectClassDesc
+class CWaterShapeObjectClassDesc : public TObjectClassDesc<CWaterShapeObject>
 {
 public:
 	ObjectType     GetObjectType()     { return OBJTYPE_VOLUME; }
 	const char*    ClassName()         { return "WaterVolume"; }
 	const char*    Category()          { return "Area"; }
-	CRuntimeClass* GetRuntimeClass()   { return RUNTIME_CLASS(CWaterShapeObject); }
 };

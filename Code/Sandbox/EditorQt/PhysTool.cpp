@@ -18,7 +18,6 @@
 #include "IEditorImpl.h"
 #include "CrySystem/ConsoleRegistration.h"
 
-IMPLEMENT_DYNAMIC(CPhysPullTool, CEditTool)
 
 //////////////////////////////////////////////////////////////////////////
 
@@ -63,7 +62,7 @@ float CPhysPullTool::cv_HitExplPress1 = 250;
 float CPhysPullTool::cv_IKprec = 0.01f;
 int   CPhysPullTool::cv_IKStiffMode = 0;
 
-bool CPhysPullTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CPhysPullTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	m_lastMousePos = point;
 	Vec3 org, dir;

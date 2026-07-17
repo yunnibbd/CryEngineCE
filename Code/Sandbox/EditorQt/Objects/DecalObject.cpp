@@ -21,13 +21,12 @@
 class CDecalObjectTool : public CEditTool
 {
 public:
-	DECLARE_DYNCREATE(CDecalObjectTool)
 
 	CDecalObjectTool();
 
 	virtual string GetDisplayName() const override { return "Decal Object"; }
 	virtual void   Display(SDisplayContext& dc)    {}
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 	virtual bool   OnKeyUp(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 	virtual void   SetUserData(const char* userKey, void* userData);
@@ -39,7 +38,6 @@ private:
 	CDecalObject* m_pDecalObj;
 };
 
-IMPLEMENT_DYNCREATE(CDecalObjectTool, CEditTool)
 
 CDecalObjectTool::CDecalObjectTool()
 {
@@ -55,7 +53,7 @@ bool CDecalObjectTool::OnKeyUp(CViewport* view, uint32 nChar, uint32 nRepCnt, ui
 	return false;
 }
 
-bool CDecalObjectTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CDecalObjectTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (m_pDecalObj)
 		m_pDecalObj->MouseCallbackImpl(view, event, point, flags);
@@ -72,8 +70,6 @@ void CDecalObjectTool::SetUserData(const char* userKey, void* userData)
 //////////////////////////////////////////////////////////////////////////
 
 REGISTER_CLASS_DESC(CDecalObjectClassDesc);
-
-IMPLEMENT_DYNCREATE(CDecalObject, CBaseObject)
 
 CDecalObject::CDecalObject()
 {
@@ -127,7 +123,7 @@ void CDecalObject::CreateInspectorWidgets(CInspectorWidgetCreator& creator)
 		if (ar.openBlock("decal", "<Decal"))
 		{
 		  Serialization::SEditToolButton reorientateButton("");
-		  reorientateButton.SetToolClass(RUNTIME_CLASS(CDecalObjectTool), "decal", pObject);
+		  reorientateButton.SetToolClass<CDecalObjectTool>("decal", pObject);
 		  ar(reorientateButton, "reorientate", "^Reorientate");
 		  ar(Serialization::ActionButton(std::bind(&CDecalObject::UpdateProjection, pObject)), "update_projection", "^Update Projection");
 		  ar.closeBlock();
@@ -344,7 +340,7 @@ void CDecalObject::GetLocalBounds(AABB& box)
 	box = AABB(Vec3(-1, -1, -1), Vec3(1, 1, 1));
 }
 
-void CDecalObject::MouseCallbackImpl(CViewport* view, EMouseEvent event, CPoint& point, int flags, bool callerIsMouseCreateCallback)
+void CDecalObject::MouseCallbackImpl(CViewport* view, EMouseEvent event, POINT& point, int flags, bool callerIsMouseCreateCallback)
 {
 	static bool s_mousePosTracked(false);
 

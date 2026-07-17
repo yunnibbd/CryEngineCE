@@ -18,22 +18,22 @@ IVeedObject* IVeedObject::GetVeedObject(CBaseObject* pObj)
 	if (!pObj)
 		return NULL;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(CVehiclePart)))
+	if (dynamic_cast<const CVehiclePart*>(pObj))
 		return (CVehiclePart*)pObj;
 
-	else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleHelper)))
+	else if (dynamic_cast<const CVehicleHelper*>(pObj))
 		return (CVehicleHelper*)pObj;
 
-	else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleSeat)))
+	else if (dynamic_cast<const CVehicleSeat*>(pObj))
 		return (CVehicleSeat*)pObj;
 
-	else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleWeapon)))
+	else if (dynamic_cast<const CVehicleWeapon*>(pObj))
 		return (CVehicleWeapon*)pObj;
 
-	else if (pObj->IsKindOf(RUNTIME_CLASS(CVehicleComponent)))
+	else if (dynamic_cast<const CVehicleComponent*>(pObj))
 		return (CVehicleComponent*)pObj;
 
-	else if (pObj->IsKindOf(RUNTIME_CLASS(CVehiclePrototype)))
+	else if (dynamic_cast<const CVehiclePrototype*>(pObj))
 		return (CVehiclePrototype*)pObj;
 
 	return 0;

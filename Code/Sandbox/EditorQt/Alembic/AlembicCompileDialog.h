@@ -1,32 +1,45 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #pragma once
+
 #include <CrySystem/XML/IXml.h>
 
-class CAlembicCompileDialog : public CDialog
+#include <QDialog>
+
+#include <vector>
+
+class QCheckBox;
+class QComboBox;
+class QLineEdit;
+class QRadioButton;
+
+class CAlembicCompileDialog : public QDialog
 {
-	DECLARE_DYNAMIC(CAlembicCompileDialog)
-
 public:
-	CAlembicCompileDialog(const XmlNodeRef config);
+	explicit CAlembicCompileDialog(const XmlNodeRef config, QWidget* pParent = nullptr);
 
-	virtual BOOL OnInitDialog() override;
-
-	CString      GetUpAxis() const;
-	CString      GetPlaybackFromMemory() const;
-	CString      GetBlockCompressionFormat() const;
-	CString      GetMeshPrediction() const;
-	CString      GetUseBFrames() const;
-	CString      GetFaceSetNumberingBase() const;
-	uint         GetIndexFrameDistance() const;
-	double       GetPositionPrecision() const;
+	const string& GetUpAxis() const;
+	const string& GetPlaybackFromMemory() const;
+	const string& GetBlockCompressionFormat() const;
+	const string& GetMeshPrediction() const;
+	const string& GetUseBFrames() const;
+	const string& GetFaceSetNumberingBase() const;
+	uint          GetIndexFrameDistance() const;
+	double        GetPositionPrecision() const;
 
 private:
 	struct SConfig
 	{
-		SConfig() : m_upAxis("Y"), m_playbackFromMemory("0"),
-			m_blockCompressionFormat("deflate"), m_meshPrediction("1"),
-			m_useBFrames("1"), m_faceSetNumberingBase("1"), m_indexFrameDistance(10), m_positionPrecision(1.0) {}
+		SConfig()
+			: m_upAxis("Y")
+			, m_playbackFromMemory("0")
+			, m_blockCompressionFormat("deflate")
+			, m_meshPrediction("1")
+			, m_useBFrames("1")
+			, m_faceSetNumberingBase("1")
+			, m_indexFrameDistance(10)
+			, m_positionPrecision(1.0)
+		{}
 
 		bool operator==(const SConfig& other) const
 		{
@@ -40,50 +53,48 @@ private:
 			       && m_positionPrecision == other.m_positionPrecision;
 		}
 
-		CString m_name;
-		CString m_blockCompressionFormat;
-		CString m_upAxis;
-		CString m_playbackFromMemory;
-		CString m_meshPrediction;
-		CString m_useBFrames;
-		CString m_faceSetNumberingBase; // Either "0" or "1"
-		uint    m_indexFrameDistance;
-		double  m_positionPrecision;
+		string m_name;
+		string m_blockCompressionFormat;
+		string m_upAxis;
+		string m_playbackFromMemory;
+		string m_meshPrediction;
+		string m_useBFrames;
+		string m_faceSetNumberingBase;
+		uint   m_indexFrameDistance;
+		double m_positionPrecision;
 	};
 
-	void         SetFromConfig(const SConfig& config);
-	void         UpdateEnabledStates();
-	void         UpdatePresetSelection();
-	SConfig      LoadConfig(const CString& fileName, XmlNodeRef xml) const;
+	void    BuildUi();
+	void    ConnectSignals();
+	void    SetFromConfig(const SConfig& config);
+	void    UpdateEnabledStates();
+	void    UpdatePresetSelection();
+	SConfig LoadConfig(const string& fileName, XmlNodeRef xml) const;
 
-	virtual void DoDataExchange(CDataExchange* pDX);
+	void OnRadioYUp();
+	void OnRadioZUp();
+	void OnFaceSetNumberingBase0();
+	void OnFaceSetNumberingBase1();
+	void OnPlaybackFromMemory();
+	void OnBlockCompressionSelected();
+	void OnMeshPredictionCheckBox();
+	void OnUseBFramesCheckBox();
+	void OnIndexFrameDistanceChanged();
+	void OnPositionPrecisionChanged();
+	void OnPresetSelected();
 
-	afx_msg void OnRadioYUp();
-	afx_msg void OnRadioZUp();
-	afx_msg void OnFaceSetNumberingBase0();
-	afx_msg void OnFaceSetNumberingBase1();
-	afx_msg void OnPlaybackFromMemory();
-	afx_msg void OnBlockCompressionSelected();
-	afx_msg void OnMeshPredictionCheckBox();
-	afx_msg void OnUseBFramesCheckBox();
-	afx_msg void OnIndexFrameDistanceChanged();
-	afx_msg void OnPositionPrecisionChanged();
-	afx_msg void OnPresetSelected();
-
-	CComboBox            m_presetComboBox;
-	CComboBox            m_blockCompressionFormatCombo;
-	CButton              m_yUpRadio;
-	CButton              m_zUpRadio;
-	CButton              m_faceSetNumberingBase0Radio;
-	CButton              m_faceSetNumberingBase1Radio;
-	CButton              m_playbackFromMemoryCheckBox;
-	CButton              m_meshPredictionCheckBox;
-	CButton              m_useBFramesCheckBox;
-	CEdit                m_indexFrameDistanceEdit;
-	CEdit                m_positionPrecisionEdit;
+	QComboBox*   m_presetComboBox;
+	QComboBox*   m_blockCompressionFormatCombo;
+	QRadioButton* m_yUpRadio;
+	QRadioButton* m_zUpRadio;
+	QRadioButton* m_faceSetNumberingBase0Radio;
+	QRadioButton* m_faceSetNumberingBase1Radio;
+	QCheckBox*   m_playbackFromMemoryCheckBox;
+	QCheckBox*   m_meshPredictionCheckBox;
+	QCheckBox*   m_useBFramesCheckBox;
+	QLineEdit*   m_indexFrameDistanceEdit;
+	QLineEdit*   m_positionPrecisionEdit;
 
 	SConfig              m_config;
 	std::vector<SConfig> m_presets;
-
-	DECLARE_MESSAGE_MAP()
 };

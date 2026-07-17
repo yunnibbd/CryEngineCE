@@ -1748,7 +1748,7 @@ void CGameExporter::ExportMaterials(XmlNodeRef& levelDataNode, const string& pat
 void CGameExporter::ExportLevelLensFlares(const string& path)
 {
 	std::vector<CBaseObject*> objects;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEntityObject), objects);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEntityObject>(), objects);
 	std::set<string> flareNameSet;
 	for (int i = 0, iObjectSize(objects.size()); i < iObjectSize; ++i)
 	{

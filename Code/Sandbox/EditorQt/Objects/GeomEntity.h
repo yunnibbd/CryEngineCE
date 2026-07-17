@@ -3,17 +3,18 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 //////////////////////////////////////////////////////////////////////////
 // Geometry entity.
 //////////////////////////////////////////////////////////////////////////
 class CGeomEntity : public CEntityObject
 {
+	friend class TObjectClassDesc<CGeomEntity>;
+
 	typedef CEntityObject Super;
 
 public:
-	DECLARE_DYNCREATE(CGeomEntity)
-
 	//////////////////////////////////////////////////////////////////////////
 	// CEntity
 	//////////////////////////////////////////////////////////////////////////
@@ -42,13 +43,12 @@ protected:
 /*!
  * Class Description of Entity
  */
-class CGeomEntityClassDesc : public CObjectClassDesc
+class CGeomEntityClassDesc : public TObjectClassDesc<CGeomEntity>
 {
 public:
 	virtual ObjectType     GetObjectType() override { return OBJTYPE_ENTITY; }
 	virtual const char*    ClassName() override { return "GeomEntity"; }
 	virtual const char*    Category() override { return "Geom Entity"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CGeomEntity); }
 	virtual const char*    GetFileSpec()  override { return "*.cgf;*.chr;*.cga;*.cdf"; }
 	virtual const char*    GetDataFilesFilterString() override { return GetFileSpec(); }
 	virtual bool           IsCreatable() const override { return CObjectClassDesc::IsEntityClassAvailable(); }

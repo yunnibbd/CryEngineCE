@@ -609,7 +609,7 @@ void CAnimationContext::UpdateAnimatedLights()
 		return;
 
 	std::vector<CBaseObject*> entityObjects;
-	GetIEditor()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CEntityObject), entityObjects);
+	GetIEditor()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CEntityObject>(), entityObjects);
 	std::for_each(std::begin(entityObjects), std::end(entityObjects), [this](CBaseObject* pBaseObject)
 	{
 		CEntityObject* pEntityObject = static_cast<CEntityObject*>(pBaseObject);

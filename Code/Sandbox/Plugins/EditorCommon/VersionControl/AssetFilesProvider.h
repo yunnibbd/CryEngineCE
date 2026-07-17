@@ -1,8 +1,12 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
 #pragma once
 
+#include <CryCore/Platform/platform.h>
+
 #include "EditorCommonAPI.h"
 #include "CryString/CryString.h"
+
+#include <memory>
 #include <vector>
 
 class CAsset;

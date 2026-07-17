@@ -57,7 +57,7 @@ void ed_randomize_variations(IConsoleCmdArgs* pArgs)
 	for (int i = 0; i < (int)objects.size(); i++)
 	{
 		CBaseObject* pObject = objects[i];
-		if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObject && dynamic_cast<const CEntityObject*>(pObject))
 		{
 			CEntityObject* pEntityObject = (CEntityObject*)pObject;
 			if (pEntityObject->GetProperties2())

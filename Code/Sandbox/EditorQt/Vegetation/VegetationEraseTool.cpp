@@ -2,11 +2,12 @@
 #include <StdAfx.h>
 #include "VegetationEraseTool.h"
 #include <IEditorClassFactory.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 
 //////////////////////////////////////////////////////////////////////////
 // Class description.
 //////////////////////////////////////////////////////////////////////////
-class CVegetationEraseTool_ClassDesc : public IClassDesc
+class CVegetationEraseTool_ClassDesc : public TEditToolClassDesc<CVegetationEraseTool>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -18,12 +19,10 @@ class CVegetationEraseTool_ClassDesc : public IClassDesc
 	//! create panel.
 	virtual const char*    Category()        { return "Terrain"; }
 
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVegetationEraseTool); }
 };
 
 REGISTER_CLASS_DESC(CVegetationEraseTool_ClassDesc);
 
-IMPLEMENT_DYNCREATE(CVegetationEraseTool, CVegetationPaintTool)
 
 //////////////////////////////////////////////////////////////////////////
 CVegetationEraseTool::CVegetationEraseTool()
@@ -39,7 +38,7 @@ QEditToolButtonPanel::SButtonInfo CVegetationEraseTool::CreateEraseToolButtonInf
 	QEditToolButtonPanel::SButtonInfo eraseToolButtonInfo;
 	eraseToolButtonInfo.name = string(QObject::tr("Erase").toStdString().c_str()); // string copies contents of assignment operand
 	eraseToolButtonInfo.toolTip = string(QObject::tr("Erases all vegetation objects selected in the tree").toStdString().c_str());
-	eraseToolButtonInfo.pToolClass = RUNTIME_CLASS(CVegetationEraseTool);
+	eraseToolButtonInfo.SetToolClass<CVegetationEraseTool>();
 	eraseToolButtonInfo.icon = "icons:Vegetation/Vegetation_Erase.ico";
 	return eraseToolButtonInfo;
 }

@@ -276,7 +276,7 @@ bool CLevelEditorViewport::HandleDragEvent(EDragEvent eventId, QEvent* event, in
 	QObject::connect(pDrag, &QObject::destroyed, [](auto)
 	{
 		CEditTool* pEditTool = GetIEditor()->GetLevelEditorSharedState()->GetEditTool();
-		CObjectCreateTool* objectCreateTool = pEditTool ? DYNAMIC_DOWNCAST(CObjectCreateTool, pEditTool) : nullptr;
+		CObjectCreateTool* objectCreateTool = dynamic_cast<CObjectCreateTool*>(pEditTool);
 
 		if (objectCreateTool)
 		{
@@ -493,11 +493,11 @@ void CLevelEditorViewport::OnRender(SDisplayContext& context)
 	{
 		m_viewTM = cameraObject->GetWorldTM();
 
-		if (cameraObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(cameraObject))
 		{
 			m_Camera.m_bOmniCamera = false;
 
-			if (cameraObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+			if (dynamic_cast<const CCameraObject*>(cameraObject))
 			{
 				CCameraObject* camObj = (CCameraObject*)cameraObject;
 				fNearZ = camObj->GetNearZ();
@@ -851,7 +851,7 @@ void CLevelEditorViewport::SetFOV(float fov)
 {
 	if (CEntityObject* pCameraObject = static_cast<CEntityObject*>(GetCameraObject()))
 	{
-		if (pCameraObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+		if (dynamic_cast<const CCameraObject*>(pCameraObject))
 		{
 			static_cast<CCameraObject*>(pCameraObject)->SetFOV(fov);
 		}
@@ -881,7 +881,7 @@ float CLevelEditorViewport::GetFOV() const
 {
 	if (CEntityObject* pCameraObject = static_cast<CEntityObject*>(GetCameraObject()))
 	{
-		if (pCameraObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+		if (dynamic_cast<const CCameraObject*>(pCameraObject))
 		{
 			return static_cast<CCameraObject*>(pCameraObject)->GetFOV();
 		}
@@ -901,9 +901,9 @@ void CLevelEditorViewport::SetSelectedCamera()
 {
 	if (CBaseObject* pObject = GetIEditor()->GetSelectedObject())
 	{
-		if (pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pObject))
 		{
-			if (pObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+			if (dynamic_cast<const CCameraObject*>(pObject))
 			{
 				SetCameraObject(static_cast<CEntityObject*>(pObject));
 			}

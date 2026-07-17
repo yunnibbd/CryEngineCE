@@ -1,8 +1,12 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
 #pragma once
 
+#include <CryCore/Platform/platform.h>
+
 #include "EditorCommonAPI.h"
 #include "CrySandbox/CrySignal.h"
+
+#include <CryString/CryString.h>
 
 //! This class stores deleted work files in a file
 //! This list is used by VCS because otherwise it has no way of figuring out if they were deleted. 

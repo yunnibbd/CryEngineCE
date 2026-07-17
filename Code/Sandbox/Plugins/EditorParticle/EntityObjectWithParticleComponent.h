@@ -3,12 +3,13 @@
 #pragma once
 
 #include "Objects/EntityObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 
 class CEntityObjectWithParticleComponent : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CEntityObjectWithParticleComponent)
+	friend class TObjectClassDesc<CEntityObjectWithParticleComponent>;
 
+public:
 	// CEntityObject
 	virtual bool Init(CBaseObject* prev, const string& file) override;
 	virtual bool CreateGameObject() override;
@@ -21,13 +22,12 @@ protected:
 /*!
 * Class Description of Entity with a default component
 */
-class CEntityObjectWithParticleComponentClassDesc : public CObjectClassDesc
+class CEntityObjectWithParticleComponentClassDesc : public TObjectClassDesc<CEntityObjectWithParticleComponent>
 {
 public:
 	ObjectType          GetObjectType() { return OBJTYPE_ENTITY; }
 	const char*         ClassName() { return "EntityWithParticleComponent"; }
 	const char*         Category() { return "Particle Emitter"; }
-	CRuntimeClass*      GetRuntimeClass() { return RUNTIME_CLASS(CEntityObjectWithParticleComponent); }
 	const char*         GetFileSpec() { return "*.pfx;*.pfx2"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 	// Disallow creation from the Create Object panel, only use the Asset Browser

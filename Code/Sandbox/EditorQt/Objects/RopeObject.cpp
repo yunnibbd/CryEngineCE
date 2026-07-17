@@ -18,8 +18,6 @@
 
 REGISTER_CLASS_DESC(CRopeObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CRopeObject, CShapeObject)
-
 const ColorB g_lineConnectedColor(0, 255, 0);
 const ColorB g_lineDisconnectedColor(255, 255, 0);
 

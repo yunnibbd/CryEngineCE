@@ -11,7 +11,7 @@ public:
 	virtual ~CAIMoveSimulation();
 
 	bool UpdateAIMoveSimulation(CViewport* pView, const CPoint& point);
-	bool HandleMouseEvent(CViewport* view, EMouseEvent event, CPoint& point, int flags) override;
+	bool HandleMouseEvent(CViewport* view, EMouseEvent event, POINT& point, int flags) override;
 private:
 	void CancelMove();
 

@@ -34,7 +34,6 @@ class CXmlArchive;
 //This tool actually mostly does Cloning from source to destination place, and in some cases it moves objects.
 class CTerrainMoveTool : public CEditTool, public ITransformManipulatorOwner
 {
-	DECLARE_DYNCREATE(CTerrainMoveTool)
 public:
 	CTerrainMoveTool();
 	virtual ~CTerrainMoveTool();
@@ -44,7 +43,7 @@ public:
 	virtual void   Display(SDisplayContext& dc);
 
 	// Overrides from CEditTool
-	bool MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags);
+	bool MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags);
 
 	// Key down.
 	bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);

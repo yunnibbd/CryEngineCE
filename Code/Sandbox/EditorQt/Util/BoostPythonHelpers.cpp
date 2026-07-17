@@ -613,27 +613,27 @@ PyGameObject::PyGameObject(void* objPtr)
 	// Identify what class this object is and store its pointer in a struct used for easy conversion to PyClasses
 	pSPyWrappedClass cls(new SPyWrappedClass);
 
-	if (pBaseObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pBaseObject))
 	{
 		cls->type = SPyWrappedClass::eType_Brush;
 		cls->ptr.reset(new PyGameBrush(m_objPtr, cls));
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(pBaseObject))
 	{
 		cls->type = SPyWrappedClass::eType_Entity;
 		cls->ptr.reset(new PyGameEntity(m_objPtr, cls));
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+	else if (dynamic_cast<const CPrefabObject*>(pBaseObject))
 	{
 		cls->type = SPyWrappedClass::eType_Prefab;
 		cls->ptr.reset(new PyGamePrefab(m_objPtr, cls));
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CGroup)))
+	else if (dynamic_cast<const CGroup*>(pBaseObject))
 	{
 		cls->type = SPyWrappedClass::eType_Group;
 		cls->ptr.reset(new PyGameGroup(m_objPtr, cls));
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+	else if (dynamic_cast<const CCameraObject*>(pBaseObject))
 	{
 		cls->type = SPyWrappedClass::eType_Camera;
 		cls->ptr.reset(new PyGameCamera(m_objPtr, cls));
@@ -674,7 +674,7 @@ void PyGameObject::SetParent(pPyGameObject pParent)
 
 				if (pSrcParent == nullptr)
 				{
-					if (static_cast<CGroup*>(pDstParent)->IsKindOf(RUNTIME_CLASS(CGroup)))
+					if (dynamic_cast<const CGroup*>(pDstParent))
 					{
 						static_cast<CGroup*>(pDstParent)->AddMember(pSrc, false);
 					}
@@ -683,7 +683,7 @@ void PyGameObject::SetParent(pPyGameObject pParent)
 				}
 				else if (pDstParent != pSrcParent)
 				{
-					if (pSrcParent->IsKindOf(RUNTIME_CLASS(CGroup)))
+					if (dynamic_cast<const CGroup*>(pSrcParent))
 					{
 						static_cast<CGroup*>(pSrcParent)->RemoveMember(pSrc, false);
 						static_cast<CGroup*>(pDstParent)->AddMember(pSrc, false);
@@ -740,23 +740,23 @@ void PyGameObject::UpdateObject()
 	pBaseObject->SetFrozen(m_objFrozen);
 
 	// Lets assume since an update was requested that it is desired to run on the subobject also.
-	if (pBaseObject->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(pBaseObject))
 	{
 		std::static_pointer_cast<PyGameBrush>(m_objClass->ptr).get()->UpdateBrush();
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	else if (dynamic_cast<const CEntityObject*>(pBaseObject))
 	{
 		std::static_pointer_cast<PyGameEntity>(m_objClass->ptr).get()->UpdateEntity();
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+	else if (dynamic_cast<const CPrefabObject*>(pBaseObject))
 	{
 		std::static_pointer_cast<PyGamePrefab>(m_objClass->ptr).get()->UpdatePrefab();
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CGroup)))
+	else if (dynamic_cast<const CGroup*>(pBaseObject))
 	{
 		std::static_pointer_cast<PyGameGroup>(m_objClass->ptr).get()->UpdateGroup();
 	}
-	else if (pBaseObject->IsKindOf(RUNTIME_CLASS(CCameraObject)))
+	else if (dynamic_cast<const CCameraObject*>(pBaseObject))
 	{
 		std::static_pointer_cast<PyGameCamera>(m_objClass->ptr).get()->UpdateCamera();
 	}
@@ -1040,7 +1040,7 @@ PyGameEntity::PyGameEntity(void* entityPtr, pSPyWrappedClass sharedPtr)
 		m_entityModel.Replace("\\", "/");
 	}
 
-	if (pEntity->IsKindOf(RUNTIME_CLASS(CGeomEntity)))
+	if (dynamic_cast<const CGeomEntity*>(pEntity))
 	{
 		CGeomEntity* pGeomEntity = static_cast<CGeomEntity*>(pEntity);
 

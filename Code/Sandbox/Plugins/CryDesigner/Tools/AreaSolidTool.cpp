@@ -6,19 +6,19 @@
 #include "Tools/BaseTool.h"
 #include "ToolFactory.h"
 
+#include <LevelEditor/Tools/EditToolClassDesc.h>
+
 namespace Designer
 {
 
 // General area solid tool. Used for editing area solids
 
-IMPLEMENT_DYNCREATE(AreaSolidTool, DesignerEditor)
 
-class AreaSolidTool_ClassDesc : public IClassDesc
+class AreaSolidTool_ClassDesc : public TEditToolClassDesc<AreaSolidTool>
 {
 	virtual ESystemClassID SystemClassID() override   { return ESYSTEM_CLASS_EDITTOOL; }
 	virtual const char*    ClassName() override       { return "EditTool.AreaSolidTool"; }
 	virtual const char*    Category() override        { return "Brush"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(AreaSolidTool); }
 };
 
 REGISTER_CLASS_DESC(AreaSolidTool_ClassDesc);
@@ -66,14 +66,12 @@ bool AreaSolidTool::OnKeyDown(CViewport* pView, uint32 nChar, uint32 nRepCnt, ui
 
 // Area Solid creation tool
 
-IMPLEMENT_DYNCREATE(CreateAreaSolidTool, AreaSolidTool)
 
-class CreateAreaSolidTool_ClassDesc : public IClassDesc
+class CreateAreaSolidTool_ClassDesc : public TEditToolClassDesc<CreateAreaSolidTool>
 {
 	virtual ESystemClassID SystemClassID() override { return ESYSTEM_CLASS_EDITTOOL; }
 	virtual const char*    ClassName() override { return "EditTool.CreateAreaSolidTool"; }
 	virtual const char*    Category() override { return "Object"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CreateAreaSolidTool); }
 };
 
 REGISTER_CLASS_DESC(CreateAreaSolidTool_ClassDesc);

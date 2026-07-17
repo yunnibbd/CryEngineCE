@@ -49,7 +49,7 @@ void BooleanTool::BooleanOperation(EBooleanOperationEnum booleanType)
 	for (int i = 0, iSelectionCount(pSelection->GetCount()); i < iSelectionCount; ++i)
 	{
 		CBaseObject* pObj = pSelection->GetObject(iSelectionCount - i - 1);
-		if (!pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (!dynamic_cast<const DesignerObject*>(pObj))
 			continue;
 		designerObjList.push_back((DesignerObject*)pObj);
 	}

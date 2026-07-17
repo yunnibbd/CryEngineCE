@@ -7,7 +7,10 @@
 #include "VersionControlError.h"
 #include <CrySandbox/CrySignal.h>
 #include <CryCore/StlUtils.h>
+
+#include <memory>
 #include <unordered_map>
+#include <vector>
 
 struct SPreferencePage;
 class CVersionControlCache;

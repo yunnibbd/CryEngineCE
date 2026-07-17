@@ -26,9 +26,9 @@ struct ICameraObjectListener
  */
 class SANDBOX_API CCameraObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CCameraObject)
+	friend class TObjectClassDesc<CCameraObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -159,13 +159,12 @@ private:
 /*!
  * Class Description of CameraObject.
  */
-class CCameraObjectClassDesc : public CObjectClassDesc
+class CCameraObjectClassDesc : public TObjectClassDesc<CCameraObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ENTITY; }
 	const char*    ClassName()       { return "Camera"; }
 	const char*    Category()        { return "Misc"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CCameraObject); }
 };
 
 /*!
@@ -174,9 +173,9 @@ public:
  */
 class SANDBOX_API CCameraObjectTarget : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CCameraObjectTarget)
+	friend class TObjectClassDesc<CCameraObjectTarget>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -201,11 +200,10 @@ protected:
 /*!
  * Class Description of CameraObjectTarget.
  */
-class CCameraObjectTargetClassDesc : public CObjectClassDesc
+class CCameraObjectTargetClassDesc : public TObjectClassDesc<CCameraObjectTarget>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ENTITY; }
 	const char*    ClassName()       { return "CameraTarget"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CCameraObjectTarget); }
 };

@@ -3,15 +3,16 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 #include <CrySchematyc/Env/IEnvRegistry.h>
 #include <CrySchematyc/Env/Elements/EnvComponent.h>
 
 class CEntityObjectWithComponent : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CEntityObjectWithComponent)
+	friend class TObjectClassDesc<CEntityObjectWithComponent>;
 
+public:
 	// CEntityObject
 	virtual bool Init(CBaseObject* prev, const string& file) override;
 	virtual bool CreateGameObject() override;
@@ -24,13 +25,12 @@ protected:
 /*!
 * Class Description of Entity with a default component
 */
-class CEntityWithComponentClassDesc : public CObjectClassDesc
+class CEntityWithComponentClassDesc : public TObjectClassDesc<CEntityObjectWithComponent>
 {
 public:
 	ObjectType          GetObjectType() { return OBJTYPE_ENTITY; }
 	const char*         ClassName() { return "EntityWithComponent"; }
 	const char*         Category() { return "Components"; }
-	CRuntimeClass*      GetRuntimeClass() { return RUNTIME_CLASS(CEntityObjectWithComponent); }
 	const char*         GetFileSpec() { return ""; }
 	virtual const char* GetDataFilesFilterString() override { return ""; }
 	void                EnumerateObjects(IObjectEnumerator* pEnumerator)

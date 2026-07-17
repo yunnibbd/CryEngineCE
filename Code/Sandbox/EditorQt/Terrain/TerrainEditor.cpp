@@ -16,6 +16,7 @@
 #include <Commands/QCommandAction.h>
 #include <EditorFramework/Events.h>
 #include <LevelEditor/LevelEditorSharedState.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 
 extern CCryEditApp theApp;
 
@@ -212,27 +213,27 @@ CTerrainEditor::CTerrainEditor(QWidget* parent)
 
 void CTerrainEditor::RegisterActions()
 {
-	RegisterAction("terrain.flatten_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, RUNTIME_CLASS(CFlattenTool)); });
-	RegisterAction("terrain.smooth_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, RUNTIME_CLASS(CSmoothTool)); });
-	RegisterAction("terrain.raise_lower_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, RUNTIME_CLASS(CRiseLowerTool)); });
-	RegisterAction("terrain.duplicate_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, RUNTIME_CLASS(CTerrainMoveTool)); });
-	RegisterAction("terrain.make_holes_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, RUNTIME_CLASS(CMakeHolesTool)); });
-	RegisterAction("terrain.fill_holes_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, RUNTIME_CLASS(CFillHolesTool)); });
-	RegisterAction("terrain.paint_texture_tool", [this]() { CTerrainEditor::SetTerrainTool(m_paintTabIdx, RUNTIME_CLASS(CTerrainTexturePainter)); });
+	RegisterAction("terrain.flatten_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, MakeEditToolFactory<CFlattenTool>()); });
+	RegisterAction("terrain.smooth_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, MakeEditToolFactory<CSmoothTool>()); });
+	RegisterAction("terrain.raise_lower_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, MakeEditToolFactory<CRiseLowerTool>()); });
+	RegisterAction("terrain.duplicate_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, MakeEditToolFactory<CTerrainMoveTool>()); });
+	RegisterAction("terrain.make_holes_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, MakeEditToolFactory<CMakeHolesTool>()); });
+	RegisterAction("terrain.fill_holes_tool", [this]() { CTerrainEditor::SetTerrainTool(m_sculptTabIdx, MakeEditToolFactory<CFillHolesTool>()); });
+	RegisterAction("terrain.paint_texture_tool", [this]() { CTerrainEditor::SetTerrainTool(m_paintTabIdx, MakeEditToolFactory<CTerrainTexturePainter>()); });
 	// Terrain Editor doesn't register actions for general delete or new yet it tries to handle the command
 	// Ideally terrain editor in the future should reuse general commands for delete, new, copy, paste, etc
 	RegisterAction("general.delete", []() {});
 }
 
-void CTerrainEditor::SetTerrainTool(int tabIndex, CRuntimeClass* pToolClass)
+void CTerrainEditor::SetTerrainTool(int tabIndex, SEditToolFactory toolFactory)
 {
 	auto pLevelEditorState = GetIEditorImpl()->GetLevelEditorSharedState();
 	auto pCurrentTool = pLevelEditorState->GetEditTool();
 
-	if (pCurrentTool && pCurrentTool->GetRuntimeClass() == pToolClass)
+	if (toolFactory.IsToolInstance(pCurrentTool))
 		return;
 
-	CEditTool* pTerrainTool = (CEditTool*)pToolClass->CreateObject();
+	CEditTool* pTerrainTool = toolFactory.CreateEditTool();
 
 	if (!pTerrainTool)
 		return;

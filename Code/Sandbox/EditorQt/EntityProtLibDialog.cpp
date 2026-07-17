@@ -721,7 +721,7 @@ void CEntityProtLibDialog::OnAssignToSelection()
 		for (int i = 0; i < pSel->GetCount(); i++)
 		{
 			CBaseObject* pObject = pSel->GetObject(i);
-			if (pObject->IsKindOf(RUNTIME_CLASS(CProtEntityObject)))
+			if (dynamic_cast<const CProtEntityObject*>(pObject))
 			{
 				CProtEntityObject* pProtEntity = (CProtEntityObject*)pObject;
 				pProtEntity->SetPrototype(pPrototype, true);
@@ -741,7 +741,7 @@ void CEntityProtLibDialog::OnSelectAssignedObjects()
 	for (int i = 0; i < objects.size(); i++)
 	{
 		CBaseObject* pObject = objects[i];
-		if (pObject->IsKindOf(RUNTIME_CLASS(CProtEntityObject)))
+		if (dynamic_cast<const CProtEntityObject*>(pObject))
 		{
 			CProtEntityObject* protEntity = (CProtEntityObject*)pObject;
 			if (protEntity->GetPrototype() != pItem)
@@ -880,7 +880,7 @@ void CEntityProtLibDialog::OnMouseMove(UINT nFlags, CPoint point)
 				HitContext hit(viewport);
 				if (viewport->HitTest(vp, hit))
 				{
-					if (hit.object && hit.object->IsKindOf(RUNTIME_CLASS(CProtEntityObject)))
+					if (hit.object && dynamic_cast<const CProtEntityObject*>(hit.object))
 					{
 						SetCursor(m_hCursorReplace);
 					}
@@ -920,7 +920,7 @@ void CEntityProtLibDialog::OnLButtonUp(UINT nFlags, CPoint point)
 			{
 				if (hit.object)
 				{
-					if (hit.object->IsKindOf(RUNTIME_CLASS(CProtEntityObject)))
+					if (dynamic_cast<const CProtEntityObject*>(hit.object))
 					{
 						bHit = true;
 						CUndo undo("Assign Archetype");
@@ -1001,7 +1001,7 @@ void CEntityProtLibDialog::OnChangeEntityClass()
 		for (int i = 0; i < objects.size(); i++)
 		{
 			CBaseObject* pObject = objects[i];
-			if (pObject->IsKindOf(RUNTIME_CLASS(CProtEntityObject)))
+			if (dynamic_cast<const CProtEntityObject*>(pObject))
 			{
 				CProtEntityObject* pProtEntity = (CProtEntityObject*)pObject;
 				if (pProtEntity->GetPrototype()->GetGUID() == pPrototype->GetGUID())
@@ -1026,7 +1026,7 @@ void CEntityProtLibDialog::OnRemoveLibrary()
 		for (int i = 0; i < objects.size(); i++)
 		{
 			CBaseObject* pObject = objects[i];
-			if (pObject->IsKindOf(RUNTIME_CLASS(CProtEntityObject)))
+			if (dynamic_cast<const CProtEntityObject*>(pObject))
 			{
 				CProtEntityObject* pProtEntity = (CProtEntityObject*)pObject;
 				if (pProtEntity && pProtEntity->GetPrototype() && pProtEntity->GetPrototype()->GetLibrary())

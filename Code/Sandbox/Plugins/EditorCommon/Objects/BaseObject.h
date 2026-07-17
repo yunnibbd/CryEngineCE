@@ -17,9 +17,12 @@
 #include <CryMath/Cry_Geo.h>
 #include <CrySandbox/CrySignal.h>
 
+#include <type_traits>
+#include <typeinfo>
 #include <vector>
 
 class CAsset;
+class CBaseObject;
 class CEdGeometry;
 class CGuidCollisionResolver;
 class CGroup;
@@ -46,6 +49,23 @@ struct SDisplayContext;
 //////////////////////////////////////////////////////////////////////////
 typedef _smart_ptr<CBaseObject>     CBaseObjectPtr;
 typedef std::vector<CBaseObjectPtr> TBaseObjects;
+
+//! Lightweight, typed query used by object-manager APIs instead of CRuntimeClass.
+//! The predicate is emitted by the module that owns T and uses standard C++ RTTI.
+struct SObjectTypeQuery
+{
+	typedef bool (*Predicate)(const CBaseObject* pObject);
+
+	constexpr SObjectTypeQuery() noexcept : predicate(nullptr) {}
+	explicit constexpr SObjectTypeQuery(Predicate typePredicate) noexcept : predicate(typePredicate) {}
+
+	bool Matches(const CBaseObject* pObject) const
+	{
+		return predicate && predicate(pObject);
+	}
+
+	Predicate predicate;
+};
 
 //////////////////////////////////////////////////////////////////////////
 /*!
@@ -223,9 +243,8 @@ private:
  *	is destroyed.
  */
 
-class EDITOR_COMMON_API CBaseObject : public CObject, public _i_reference_target_t
+class EDITOR_COMMON_API CBaseObject : public _i_reference_target_t
 {
-	DECLARE_DYNAMIC(CBaseObject);
 public:
 
 	//! This callback will be called if object is deleted.
@@ -239,6 +258,8 @@ public:
 
 	//! Check if both object are of same class.
 	virtual bool       IsSameClass(CBaseObject* obj);
+	//! Check the concrete C++ type without depending on MFC runtime metadata.
+	bool               IsSameRuntimeType(const CBaseObject* pObject) const;
 
 	virtual ObjectType GetType() const            { return m_classDesc->GetObjectType(); }
 	string             GetTypeName() const;
@@ -855,7 +876,6 @@ private:
 	void SetClassDesc(CObjectClassDesc* classDesc);
 
 	// From CObject, (not implemented)
-	virtual void          Serialize(CArchive& ar) {}
 
 	EScaleWarningLevel    GetScaleWarningLevel() const;
 	ERotationWarningLevel GetRotationWarningLevel() const;
@@ -968,6 +988,29 @@ protected:
 //////////////////////////////////////////////////////////////////////////
 // Array of editor objects.
 //////////////////////////////////////////////////////////////////////////
+template<typename T>
+struct TObjectTypeQueryPredicate
+{
+	static bool Matches(const CBaseObject* pObject)
+	{
+		return dynamic_cast<const T*>(pObject) != nullptr;
+	}
+};
+
+template<typename T>
+SObjectTypeQuery MakeObjectTypeQuery()
+{
+	static_assert(std::is_base_of<CBaseObject, T>::value, "T must derive from CBaseObject");
+	return SObjectTypeQuery(&TObjectTypeQueryPredicate<T>::Matches);
+}
+
+template<typename T>
+bool IsExactObjectType(const CBaseObject* pObject)
+{
+	static_assert(std::is_base_of<CBaseObject, T>::value, "T must derive from CBaseObject");
+	return pObject && typeid(*pObject) == typeid(T);
+}
+
 class CBaseObjectsCache
 {
 public:

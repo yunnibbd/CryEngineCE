@@ -1,5 +1,4 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "AssetsVCSStatusProvider.h"
 #include "VersionControl.h"
 #include "AssetFilesProvider.h"
@@ -7,6 +6,8 @@
 #include "AssetSystem/AssetManagerHelpers.h"
 #include "Objects/IObjectLayer.h"
 #include <CryString/CryPath.h>
+
+#include <utility>
 
 namespace Private_AssetsVCSStatusProvider
 {

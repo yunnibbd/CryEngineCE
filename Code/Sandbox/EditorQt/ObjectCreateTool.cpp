@@ -8,13 +8,13 @@
 #include <DragDrop.h>
 #include <IObjectManager.h>
 #include <IUndoManager.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <Viewport.h>
 
 #include <QDragEnterEvent>
 
-IMPLEMENT_DYNCREATE(CObjectCreateTool, CEditTool)
 
-class CObjectCreateTool_ClassDesc : public IClassDesc
+class CObjectCreateTool_ClassDesc : public TEditToolClassDesc<CObjectCreateTool>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -24,7 +24,6 @@ class CObjectCreateTool_ClassDesc : public IClassDesc
 
 	//! This method returns Category of this class, Category is specifing where this plugin class fits best in create panel.
 	virtual const char*    Category()        { return "Object"; }
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CObjectCreateTool); }
 };
 
 REGISTER_CLASS_DESC(CObjectCreateTool_ClassDesc)
@@ -43,7 +42,7 @@ CObjectCreateTool::~CObjectCreateTool()
 	CancelCreation(false);
 }
 
-bool CObjectCreateTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CObjectCreateTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	switch (event)
 	{
@@ -73,7 +72,9 @@ bool CObjectCreateTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint
 		if (m_createdObject)
 		{
 			GetIEditorImpl()->GetIUndoManager()->Suspend();
-			int res = m_createdObject->MouseCreateCallback(view, event, point, flags);
+			CPoint legacyPoint(point);
+			int res = m_createdObject->MouseCreateCallback(view, event, legacyPoint, flags);
+			point = legacyPoint;
 			GetIEditorImpl()->GetIUndoManager()->Resume();
 
 			if (res == MOUSECREATE_ABORT)

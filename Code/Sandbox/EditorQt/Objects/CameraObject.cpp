@@ -16,9 +16,6 @@ REGISTER_CLASS_DESC(CCameraObjectTargetClassDesc);
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CCameraObject, CEntityObject)
-IMPLEMENT_DYNCREATE(CCameraObjectTarget, CEntityObject)
-
 const ColorB g_cameraColor(0, 255, 255);
 
 #define CAMERA_CONE_LENGTH 4
@@ -251,7 +248,7 @@ Vec3 CCameraObject::GetLookAtEntityPos() const
 	{
 		pos = GetLookAt()->GetWorldPos();
 
-		if (GetLookAt()->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(GetLookAt()))
 		{
 			IEntity* pIEntity = ((CEntityObject*)GetLookAt())->GetIEntity();
 			if (pIEntity)

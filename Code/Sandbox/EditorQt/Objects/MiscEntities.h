@@ -4,6 +4,7 @@
 
 #include "SandboxAPI.h"
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 struct IGeometry;
 struct IStatObj;
@@ -13,22 +14,21 @@ struct IStatObj;
 //////////////////////////////////////////////////////////////////////////
 class CWindAreaEntity : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CWindAreaEntity)
+	friend class TObjectClassDesc<CWindAreaEntity>;
 
+public:
 	virtual void Display(CObjectRenderHelper& objRenderHelper);
 };
 
 /*!
  * Class Description of Entity
  */
-class CWindAreaEntityClassDesc : public CObjectClassDesc
+class CWindAreaEntityClassDesc : public TObjectClassDesc<CWindAreaEntity>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	const char*         ClassName()                         { return "Entity::WindArea"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CWindAreaEntity); }
 	const char*         GetFileSpec()                       { return "*.cgf;*.chr;*.cga;*.cdf"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };
@@ -37,9 +37,9 @@ public:
 //////////////////////////////////////////////////////////////////////////
 class CConstraintEntity : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CConstraintEntity)
+	friend class TObjectClassDesc<CConstraintEntity>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	CConstraintEntity() : m_body0(NULL), m_body1(NULL) {}
 
@@ -59,14 +59,13 @@ private:
 /*!
  * Class Description of Entity
  */
-class CConstraintEntityClassDesc : public CObjectClassDesc
+class CConstraintEntityClassDesc : public TObjectClassDesc<CConstraintEntity>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	// this was done because the string was prefixed in the object manager and would otherwise return by default CEntityObject
 	const char*         ClassName()                         { return "Entity::Constraint"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CConstraintEntity); }
 	const char*         GetFileSpec()                       { return "*.cgf;*.chr;*.cga;*.cdf"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };
@@ -75,9 +74,9 @@ public:
 // GeomCache entity.
 class SANDBOX_API CGeomCacheEntity : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CGeomCacheEntity)
+	friend class TObjectClassDesc<CGeomCacheEntity>;
 
+public:
 	CGeomCacheEntity() {}
 
 	virtual bool HitTestEntity(HitContext& hc, bool& bHavePhysics) override;
@@ -88,13 +87,12 @@ public:
 /*!
  * Class Description of Entity
  */
-class CGeomCacheEntityClassDesc : public CObjectClassDesc
+class CGeomCacheEntityClassDesc : public TObjectClassDesc<CGeomCacheEntity>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_GEOMCACHE; }
 	const char*         ClassName()                         { return "Entity::GeomCache"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CGeomCacheEntity); }
 	const char*         GetFileSpec()                       { return "*.cax"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 	virtual bool        RenderTextureOnTop() const override { return true; }
@@ -106,8 +104,9 @@ public:
 //////////////////////////////////////////////////////////////////////////
 class CJointGenEntity : public CEntityObject
 {
+	friend class TObjectClassDesc<CJointGenEntity>;
+
 public:
-	DECLARE_DYNCREATE(CJointGenEntity)
 	CJointGenEntity();
 	virtual void Display(CObjectRenderHelper& objRenderHelper);
 private:
@@ -116,13 +115,12 @@ private:
 	_smart_ptr<IGeometry> m_pSph;
 };
 
-class CJointGenEntityClassDesc : public CObjectClassDesc
+class CJointGenEntityClassDesc : public TObjectClassDesc<CJointGenEntity>
 {
 public:
 	ObjectType          GetObjectType()                     { return OBJTYPE_ENTITY; }
 	const char*         ClassName()                         { return "Entity::JointGen"; }
 	const char*         Category()                          { return ""; }
-	CRuntimeClass*      GetRuntimeClass()                   { return RUNTIME_CLASS(CJointGenEntity); }
 	const char*         GetFileSpec()                       { return "*.cgf"; }
 	virtual const char* GetDataFilesFilterString() override { return GetFileSpec(); }
 };

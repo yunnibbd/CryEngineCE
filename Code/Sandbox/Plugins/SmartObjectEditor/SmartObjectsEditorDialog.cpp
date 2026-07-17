@@ -2076,7 +2076,7 @@ void CSmartObjectsEditorDialog::SyncSelection()
 	// Block UI updates
 	m_View.BeginUpdate();
 
-	m_pItemHelpersDelete->SetEnabled(!m_sEditedClass.IsEmpty() && selCount == 1 && pSelection->GetObject(0)->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)));
+	m_pItemHelpersDelete->SetEnabled(!m_sEditedClass.IsEmpty() && selCount == 1 && dynamic_cast<const CSmartObjectHelperObject*>(pSelection->GetObject(0)));
 
 	// Update helpers
 	m_bIgnoreNotifications = true;
@@ -2106,7 +2106,7 @@ void CSmartObjectsEditorDialog::SyncSelection()
 			CBaseObject* pSelected = pSelection->GetObject(i);
 			if (pSelected->GetType() & OBJTYPE_OTHER)
 			{
-				if (pSelected->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+				if (dynamic_cast<const CSmartObjectHelperObject*>(pSelected))
 					pSelected = pSelected->GetParent();
 			}
 
@@ -2175,7 +2175,7 @@ void CSmartObjectsEditorDialog::SyncSelection()
 				while (i--)
 				{
 					CBaseObject* pChild = pEntity->GetChild(i);
-					if ((pChild->GetType() & OBJTYPE_OTHER) != 0 && pChild->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+					if ((pChild->GetType() & OBJTYPE_OTHER) != 0 && dynamic_cast<const CSmartObjectHelperObject*>(pChild))
 					{
 						pHelperObject = static_cast<CSmartObjectHelperObject*>(pChild);
 						if (helper.name == pHelperObject->GetName().GetString())
@@ -2216,7 +2216,7 @@ void CSmartObjectsEditorDialog::SyncSelection()
 	pSelection = GetIEditor()->GetObjectManager()->GetSelection();
 	selCount = pSelection->GetCount();
 
-	m_pItemHelpersDelete->SetEnabled(!m_sEditedClass.IsEmpty() && selCount == 1 && pSelection->GetObject(0)->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)));
+	m_pItemHelpersDelete->SetEnabled(!m_sEditedClass.IsEmpty() && selCount == 1 && dynamic_cast<const CSmartObjectHelperObject*>(pSelection->GetObject(0)));
 
 	// make a list of all selected SmartObjectClass properties
 	int j = selCount;
@@ -2458,14 +2458,14 @@ void CSmartObjectsEditorDialog::OnObjectChanged(const CBaseObject* pObject, cons
 	switch (event.m_type)
 	{
 	case OBJECT_ON_DELETE:     // Sent after object was deleted from object manager.
-		if (!m_sEditedClass.IsEmpty() && pObject->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+		if (!m_sEditedClass.IsEmpty() && dynamic_cast<const CSmartObjectHelperObject*>(pObject))
 		{
 			DeleteHelper(m_sEditedClass, pObject->GetName().GetString());
 		}
 		m_bSinkNeeded = true;
 		break;
 	case OBJECT_ON_TRANSFORM:  // Sent when object transformed.
-		if (pObject->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+		if (dynamic_cast<const CSmartObjectHelperObject*>(pObject))
 		{
 			const CSmartObjectHelperObject* pHelperObject = (const CSmartObjectHelperObject*)pObject;
 			CSOLibrary::VectorHelperData::iterator it = CSOLibrary::FindHelper(m_sEditedClass, pHelperObject->GetName().GetString());
@@ -2779,7 +2779,7 @@ void CSmartObjectsEditorDialog::OnHelpersEdit()
 		if (!pSelectedObject)
 			return;
 
-		if (pSelectedObject->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+		if (dynamic_cast<const CSmartObjectHelperObject*>(pSelectedObject))
 			sSelectedHelper = pSelectedObject->GetName();
 
 		CSmartObjectHelperDialog dlg(this, false, false, false);
@@ -2834,7 +2834,7 @@ void CSmartObjectsEditorDialog::OnHelpersNew()
 			CBaseObject* pSelected = GetIEditor()->GetSelectedObject();
 			if (pSelected)
 			{
-				if (pSelected->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+				if (dynamic_cast<const CSmartObjectHelperObject*>(pSelected))
 					pSelected = pSelected->GetParent();
 
 				int i = pSelected->GetChildCount();
@@ -2857,7 +2857,7 @@ void CSmartObjectsEditorDialog::OnHelpersDelete()
 	const CSelectionGroup* pSelection = GetIEditor()->GetObjectManager()->GetSelection();
 	int selCount = pSelection->GetCount();
 
-	if (!m_sEditedClass.IsEmpty() && selCount == 1 && pSelection->GetObject(0)->IsKindOf(RUNTIME_CLASS(CSmartObjectHelperObject)))
+	if (!m_sEditedClass.IsEmpty() && selCount == 1 && dynamic_cast<const CSmartObjectHelperObject*>(pSelection->GetObject(0)))
 	{
 		CString msg;
 		msg.Format("Delete helper '%s'?", pSelection->GetObject(0)->GetName());

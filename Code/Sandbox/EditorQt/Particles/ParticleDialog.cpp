@@ -673,7 +673,7 @@ CEntityObject* CParticleDialog::GetItemFromEntity()
 	const CSelectionGroup* pSel = GetIEditorImpl()->GetSelection();
 	for (int i = 0; i < pSel->GetCount(); i++)
 	{
-		if (CEntityObject* pEntity = DYNAMIC_DOWNCAST(CEntityObject, pSel->GetObject(i)))
+		if (CEntityObject* pEntity = dynamic_cast<CEntityObject*>(pSel->GetObject(i)))
 		{
 			if (pEntity->GetProperties())
 			{
@@ -715,7 +715,7 @@ bool CParticleDialog::AssignToEntity(CParticleItem* pItem, CBaseObject* pObject,
 	// Otherwise, spawn/attach an emitter to the entity
 	assert(pItem);
 	assert(pObject);
-	if (CParticleEffectObject* pEntity = DYNAMIC_DOWNCAST(CParticleEffectObject, pObject))
+	if (CParticleEffectObject* pEntity = dynamic_cast<CParticleEffectObject*>(pObject))
 	{
 		string effect = pItem->GetFullName();
 		pEntity->AssignEffect(effect);
@@ -874,7 +874,7 @@ void CParticleDialog::OnMouseMove(UINT nFlags, CPoint point)
 				HitContext hit(viewport);
 				if (viewport->HitTest(vp, hit))
 				{
-					if (hit.object && DYNAMIC_DOWNCAST(CEntityObject, hit.object))
+					if (hit.object && dynamic_cast<CEntityObject*>(hit.object))
 					{
 						SetCursor(m_hCursorReplace);
 					}

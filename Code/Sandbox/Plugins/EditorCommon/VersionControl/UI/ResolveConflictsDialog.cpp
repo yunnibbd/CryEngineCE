@@ -1,12 +1,14 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "VersionControl/UI/ResolveConflictsDialog.h"
 #include "QtUtil.h"
-#include <QVBoxLayout>
-#include <QTreeView>
+
 #include <QAbstractTableModel>
 #include <QApplication>
 #include <QPushButton>
+#include <QVBoxLayout>
+#include <QTreeView>
+
+#include <utility>
 
 namespace Private_ResolveConflict
 {

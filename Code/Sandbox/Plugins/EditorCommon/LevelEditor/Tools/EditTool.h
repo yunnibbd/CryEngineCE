@@ -20,10 +20,9 @@ struct HitContext;
  *	CEditTool is an abstract base class for All Editing	Tools supported by Editor.
  *	Edit tools handle specific editing modes in viewports.
  */
-class EDITOR_COMMON_API CEditTool : public CObject
+class EDITOR_COMMON_API CEditTool
 {
 public:
-	DECLARE_DYNAMIC(CEditTool);
 
 	CEditTool();
 
@@ -54,7 +53,7 @@ public:
 	//! @param event Indicate what kind of event occurred in viewport.
 	//! @param point 2D coordinate in viewport where event occurred.
 	//! @param flags Additional flags (MK_LBUTTON,etc..) or from (MouseEventFlags) specified by viewport when calling callback.
-	virtual bool MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags) = 0;
+	virtual bool MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags) = 0;
 
 	//! Called when key in viewport is pressed while using this tool.
 	//! Returns true if event processed by callback, and all other processing for this event should abort.

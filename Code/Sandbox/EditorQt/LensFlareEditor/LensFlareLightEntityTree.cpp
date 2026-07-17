@@ -57,7 +57,7 @@ void CLensFlareLightEntityTree::OnObjectEvent(const std::vector<CBaseObject*>& o
 {
 	for (const CBaseObject* pObject : objects)
 	{
-		if (!pObject || !pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (!pObject || !dynamic_cast<const CEntityObject*>(pObject))
 			continue;
 
 		switch (event.m_type)
@@ -140,7 +140,7 @@ void CLensFlareLightEntityTree::OnTvnItemDoubleClicked(NMHDR* pNMHDR, LRESULT* p
 	if (pObject == NULL)
 		return;
 
-	if (!pObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(pObject))
 		return;
 
 	const CSelectionGroup* pSelection = GetIEditorImpl()->GetObjectManager()->GetSelection();

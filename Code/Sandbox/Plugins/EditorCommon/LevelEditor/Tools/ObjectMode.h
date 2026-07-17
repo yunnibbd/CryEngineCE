@@ -74,10 +74,9 @@ public:
 	struct EDITOR_COMMON_API ISubTool
 	{
 		virtual ~ISubTool() {}
-		virtual bool HandleMouseEvent(CViewport* view, EMouseEvent event, CPoint& point, int flags) = 0;
+		virtual bool HandleMouseEvent(CViewport* view, EMouseEvent event, POINT& point, int flags) = 0;
 	};
 
-	DECLARE_DYNCREATE(CObjectMode);
 
 	CObjectMode();
 	virtual ~CObjectMode();
@@ -91,7 +90,7 @@ public:
 	virtual void   Display(SDisplayContext& dc);
 	virtual void   DisplaySelectionPreview(SDisplayContext& dc);
 
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual bool   OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 	virtual bool   OnKeyUp(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 
@@ -205,7 +204,7 @@ typedef CAutoRegister<CObjectMode::ISubTool> CAutoRegisterObjectModeSubToolHelpe
   void RegisterObjectModeSubTool ## Type()                                                                          \
   {                                                                                                                 \
     CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();                                \
-    if (!pTool || !pTool->IsKindOf(RUNTIME_CLASS(CObjectMode)))                                                     \
+    if (!dynamic_cast<CObjectMode*>(pTool))                                                                        \
       return;                                                                                                       \
     CObjectMode* pObjectMode = static_cast<CObjectMode*>(pTool);                                                    \
     pObjectMode->RegisterSubTool(typePtr);                                                                          \

@@ -16,7 +16,6 @@ class QVector;
 
 class CVegetationSelectTool : public CEditTool, public ITransformManipulatorOwner
 {
-	DECLARE_DYNCREATE(CVegetationSelectTool)
 
 public:
 	CVegetationSelectTool();
@@ -25,7 +24,7 @@ public:
 	virtual void   Display(SDisplayContext& dc);
 
 	// Overrides from CEditTool
-	virtual bool MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags);
+	virtual bool MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags);
 	virtual void OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator* pManipulator, const SDragData& dragData);
 
 	// Key down.

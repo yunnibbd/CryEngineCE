@@ -25,13 +25,12 @@
 class CEditGravityVolumeTool : public CEditTool, public ITransformManipulatorOwner
 {
 public:
-	DECLARE_DYNCREATE(CEditGravityVolumeTool)
 
 	CEditGravityVolumeTool();
 
 	virtual string GetDisplayName() const override { return "Edit Gravity Volume"; }
 
-	bool           MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags);
+	bool           MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	virtual void   SetUserData(const char* key, void* userData);
 
@@ -63,7 +62,6 @@ private:
 	ITransformManipulator* m_pManipulator;
 };
 
-IMPLEMENT_DYNCREATE(CEditGravityVolumeTool, CEditTool)
 
 CEditGravityVolumeTool::CEditGravityVolumeTool()
 {
@@ -196,7 +194,7 @@ bool CEditGravityVolumeTool::IsManipulatorVisible()
 	return m_GravityVolume->GetSelectedPoint() >= 0;
 }
 
-bool CEditGravityVolumeTool::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CEditGravityVolumeTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (!m_GravityVolume)
 		return false;
@@ -357,8 +355,6 @@ bool CEditGravityVolumeTool::MouseCallback(CViewport* view, EMouseEvent event, C
 
 REGISTER_CLASS_DESC(CGravityVolumeObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CGravityVolumeObject, CEntityObject)
-
 #define RAY_DISTANCE 100000.0f
 
 //////////////////////////////////////////////////////////////////////////
@@ -448,7 +444,7 @@ void CGravityVolumeObject::CreateInspectorWidgets(CInspectorWidgetCreator& creat
 		  ar(num_points, "num_points", "!Number Of Points:");
 
 		  Serialization::SEditToolButton editShapeButton("");
-		  editShapeButton.SetToolClass(RUNTIME_CLASS(CEditGravityVolumeTool), "object", pObject);
+		  editShapeButton.SetToolClass<CEditGravityVolumeTool>("object", pObject);
 		  ar(editShapeButton, "edit_shape", "^Edit Shape");
 
 		  ar.closeBlock();

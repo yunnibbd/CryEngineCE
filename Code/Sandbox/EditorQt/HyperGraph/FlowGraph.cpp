@@ -84,7 +84,7 @@ protected:
 		}
 		CBaseObject* pObj = GetIEditorImpl()->GetObjectManager()->FindObject(m_entityGUID);
 		assert(pObj != 0);
-		if (pObj && pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pObj && dynamic_cast<const CEntityObject*>(pObj))
 		{
 			CEntityObject* pEntity = static_cast<CEntityObject*>(pObj);
 			CHyperFlowGraph* pFG = pEntity->GetFlowGraph();

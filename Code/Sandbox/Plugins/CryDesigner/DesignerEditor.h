@@ -16,7 +16,6 @@ class ElementSet;
 //! and dispatching and receiving windows, editor and designer tool messages or vice versa.
 class DesignerEditor : public CEditTool, public ITransformManipulatorOwner
 {
-	DECLARE_DYNCREATE(DesignerEditor)
 
 public:
 	DesignerEditor();
@@ -35,7 +34,7 @@ public:
 	bool MouseCallback(
 	  CViewport* view,
 	  EMouseEvent event,
-	  CPoint& point, int flags) override;
+	  POINT& point, int flags) override;
 	void OnManipulatorDrag(IDisplayViewport* view, ITransformManipulator* pManipulator, const SDragData& dragData);
 	void OnManipulatorBegin(
 	  IDisplayViewport* view,
@@ -133,7 +132,6 @@ protected:
 class CreateDesignerObjectTool : public DesignerEditor
 {
 public:
-	DECLARE_DYNCREATE(CreateDesignerObjectTool)
 	CreateDesignerObjectTool();
 };
 

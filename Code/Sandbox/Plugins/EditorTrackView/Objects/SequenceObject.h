@@ -3,13 +3,14 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include <CryMovie/IMovieSystem.h>
 
 class CSequenceObject : public CBaseObject, public IAnimSequenceOwner
 {
-public:
-	DECLARE_DYNCREATE(CSequenceObject)
+	friend class TObjectClassDesc<CSequenceObject>;
 
+public:
 	// Overrides from CBaseObject.
 	bool           Init(CBaseObject* prev, const string& file) override;
 	void           Display(CObjectRenderHelper& objRenderHelper) override;
@@ -41,13 +42,12 @@ private:
 /*!
  * Class Description of CSequenceObject.
  */
-class CSequenceObjectClassDesc : public CObjectClassDesc
+class CSequenceObjectClassDesc : public TObjectClassDesc<CSequenceObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*    ClassName()       { return "SequenceObject"; }
 	const char*    Category()        { return ""; }   // Empty category name to prevent showing object in creation tab
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CSequenceObject); }
 	const char*    GetFileSpec()     { return ""; }
 	const char*    GetTextureIcon()  { return "%EDITOR%/ObjectIcons/sequence.bmp"; }
 };

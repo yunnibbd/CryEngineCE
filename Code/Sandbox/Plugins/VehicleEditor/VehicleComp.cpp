@@ -15,8 +15,6 @@ REGISTER_CLASS_DESC(CVehicleComponentClassDesc);
 //////////////////////////////////////////////////////////////////////////
 // CBase implementation.
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CVehicleComponent, CBaseObject)
-
 //////////////////////////////////////////////////////////////////////////
 CVehicleComponent::CVehicleComponent()
 	: m_pVehicle(NULL)
@@ -368,7 +366,7 @@ void CVehicleComponent::PostClone(CBaseObject* pFromObject, CObjectCloneContext&
 		else
 		{
 			// component was cloned and attached to same parent
-			if (pFromParent->IsKindOf(RUNTIME_CLASS(CVehiclePrototype)))
+			if (dynamic_cast<const CVehiclePrototype*>(pFromParent))
 			{
 				CVehiclePrototype* pFromParentVehicle = static_cast<CVehiclePrototype*>(pFromParent);
 				pFromParentVehicle->AddComponent(this);

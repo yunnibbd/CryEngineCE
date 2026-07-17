@@ -3,12 +3,13 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 class CAIWaveObject : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CAIWaveObject)
+	friend class TObjectClassDesc<CAIWaveObject>;
 
+public:
 	virtual void InitVariables() {}
 
 	void         SetName(const string& newName);
@@ -20,11 +21,10 @@ protected:
 	void DeleteThis() { delete this; }
 };
 
-class CAIWaveObjectClassDesc : public CObjectClassDesc
+class CAIWaveObjectClassDesc : public TObjectClassDesc<CAIWaveObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_ENTITY; }
 	const char*    ClassName()       { return "Entity::AIWave"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CAIWaveObject); }
 };

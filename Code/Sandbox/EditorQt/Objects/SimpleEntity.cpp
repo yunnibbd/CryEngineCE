@@ -8,8 +8,6 @@
 
 REGISTER_CLASS_DESC(CSimpleEntityClassDesc);
 
-IMPLEMENT_DYNCREATE(CSimpleEntity, CEntityObject)
-
 //////////////////////////////////////////////////////////////////////////
 bool CSimpleEntity::Init(CBaseObject* prev, const string& file)
 {
@@ -62,7 +60,7 @@ bool CSimpleEntity::ConvertFromObject(CBaseObject* object)
 {
 	__super::ConvertFromObject(object);
 
-	if (object->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+	if (dynamic_cast<const CBrushObject*>(object))
 	{
 		CBrushObject* pBrushObject = (CBrushObject*)object;
 
@@ -111,7 +109,7 @@ void CSimpleEntity::Validate()
 //////////////////////////////////////////////////////////////////////////
 bool CSimpleEntity::IsSimilarObject(CBaseObject* pObject)
 {
-	if (pObject->GetClassDesc() == GetClassDesc() && pObject->GetRuntimeClass() == GetRuntimeClass())
+	if (pObject->GetClassDesc() == GetClassDesc() && IsSameRuntimeType(pObject))
 	{
 		CSimpleEntity* pEntity = (CSimpleEntity*)pObject;
 		if (GetGeometryFile() == pEntity->GetGeometryFile())

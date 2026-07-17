@@ -40,8 +40,9 @@ private:
  */
 class SANDBOX_API CPrefabObject : public CGroup
 {
+	friend class TObjectClassDesc<CPrefabObject>;
+
 public:
-	DECLARE_DYNCREATE(CPrefabObject)
 	static CPrefabObject* CreateFrom(std::vector<CBaseObject*>& objects, Vec3 center, CPrefabItem* pItem);
 
 	//! CBaseObject overrides.
@@ -169,14 +170,13 @@ public:
 /*!
  * Class Description of Prefab.
  */
-class CPrefabObjectClassDesc : public CObjectClassDesc
+class CPrefabObjectClassDesc : public TObjectClassDesc<CPrefabObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_PREFAB; }
 	const char*    ClassName()       { return PREFAB_OBJECT_CLASS_NAME; }
 	const char* GenerateObjectName(const char* szCreationParams);
 	const char*    Category()        { return CATEGORY_PREFABS; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CPrefabObject); }
 
 	//! Select all prefabs.
 	//! ObjectTreeBrowser object can recognize this hard-coded name.

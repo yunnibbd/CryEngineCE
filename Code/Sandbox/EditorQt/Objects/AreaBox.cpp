@@ -24,7 +24,6 @@ REGISTER_CLASS_DESC(CAreaBoxClassDesc);
 
 class AreaTargetTool : public CPickObjectTool
 {
-	DECLARE_DYNCREATE(AreaTargetTool)
 
 	struct SAreaTargetPicker : IPickObjectCallback
 	{
@@ -68,7 +67,6 @@ private:
 	SAreaTargetPicker m_picker;
 };
 
-IMPLEMENT_DYNCREATE(AreaTargetTool, CPickObjectTool)
 
 CAreaObjectBase::CAreaObjectBase()
 {
@@ -128,7 +126,7 @@ void CAreaObjectBase::SerializeEntityTargets(Serialization::IArchive& ar, bool b
 		if (ar.openBlock("linktools", "Target Tools"))
 		{
 			Serialization::SEditToolButton pickToolButton("");
-			pickToolButton.SetToolClass(RUNTIME_CLASS(AreaTargetTool), nullptr, this);
+			pickToolButton.SetToolClass<AreaTargetTool>(nullptr, this);
 
 			ar(pickToolButton, "picker", "^Pick");
 			ar(Serialization::ActionButton([=]
@@ -187,7 +185,7 @@ void CAreaObjectBase::OnObjectEvent(CBaseObject* const pBaseObject, int const ev
 {
 	if (event == OBJECT_ON_PREDELETE)
 	{
-		if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pBaseObject))
 		{
 			CEntityObject const* const pEntityObject = static_cast<CEntityObject*>(pBaseObject);
 
@@ -205,7 +203,7 @@ void CAreaObjectBase::AddEntity(CBaseObject* const pBaseObject)
 	StoreUndo("Add Entity");
 	m_entities.Add(pBaseObject);
 
-	if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(pBaseObject))
 	{
 		OnEntityAdded(static_cast<CEntityObject*>(pBaseObject)->GetIEntity());
 	}
@@ -239,7 +237,7 @@ CEntityObject* CAreaObjectBase::GetEntity(size_t const index)
 	CRY_ASSERT(index >= 0 && index < m_entities.GetCount());
 	CBaseObject* const pBaseObject = m_entities.Get(index);
 
-	if (pBaseObject != nullptr && pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (pBaseObject != nullptr && dynamic_cast<const CEntityObject*>(pBaseObject))
 	{
 		return static_cast<CEntityObject*>(pBaseObject);
 	}
@@ -313,8 +311,6 @@ void CAreaObjectBase::DrawEntityLinks(SDisplayContext& dc)
 }
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CAreaBox, CEntityObject)
-
 CAreaBox::CAreaBox()
 	: m_innerFadeDistance(0.0f)
 {

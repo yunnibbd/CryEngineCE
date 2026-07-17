@@ -3,6 +3,7 @@
 #pragma once
 
 #include "DesignerBaseObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 struct IObjectEnumerator;
 
@@ -38,9 +39,9 @@ struct DesignerObjectFlags
 
 class DesignerObject : public DesignerBaseObject<::CBaseObject>
 {
-public:
-	DECLARE_DYNCREATE(DesignerObject)
+	friend class TObjectClassDesc<DesignerObject>;
 
+public:
 	DesignerObject();
 
 	bool                       Init(::CBaseObject* prev, const string& file) override;
@@ -105,13 +106,12 @@ private:
 	string              m_materialNameOverride; // Used to store the material name in case that the material could not be loaded
 };
 
-class DesignerObjectClassDesc : public CObjectClassDesc
+class DesignerObjectClassDesc : public TObjectClassDesc<DesignerObject>
 {
 public:
 	ObjectType     GetObjectType()                       { return OBJTYPE_SOLID; }
 	const char*    ClassName()                           { return "Designer"; }
 	const char*    Category()                            { return "Designer"; }
-	CRuntimeClass* GetRuntimeClass()                     { return RUNTIME_CLASS(DesignerObject); }
 	const char*    GetFileSpec()                         { return ""; }
 
 	virtual bool   IsCreatedByListEnumeration() override { return false; }
@@ -126,62 +126,57 @@ public:
 
 ////////// Primitive designer object types : WARNING - LEGACY CODE, DO NOT USE! /////////////
 
-class BoxObjectClassDesc : public CObjectClassDesc
+class BoxObjectClassDesc : public TObjectClassDesc<DesignerObject>
 {
 public:
 	ObjectType     GetObjectType()                  { return OBJTYPE_SOLID; }
 	const char*    ClassName()                      { return "Designer Box"; }
 	const char*    Category()                       { return "Designer"; }
-	CRuntimeClass* GetRuntimeClass()                { return RUNTIME_CLASS(DesignerObject); }
 	const char*    GetFileSpec()                    { return ""; }
 	bool           IsCreatable() const              { return false; }
 	const char*    GetSuccessorClassName() override { return "Designer"; }
 };
 
-class SphereObjectClassDesc : public CObjectClassDesc
+class SphereObjectClassDesc : public TObjectClassDesc<DesignerObject>
 {
 public:
 	ObjectType     GetObjectType()                  { return OBJTYPE_SOLID; }
 	const char*    ClassName()                      { return "Designer Sphere"; }
 	const char*    Category()                       { return "Designer"; }
-	CRuntimeClass* GetRuntimeClass()                { return RUNTIME_CLASS(DesignerObject); }
 	const char*    GetFileSpec()                    { return ""; }
 
 	bool           IsCreatable() const              { return false; }
 	const char*    GetSuccessorClassName() override { return "Designer"; }
 };
 
-class ConeObjectClassDesc : public CObjectClassDesc
+class ConeObjectClassDesc : public TObjectClassDesc<DesignerObject>
 {
 public:
 	ObjectType     GetObjectType()                  { return OBJTYPE_SOLID; }
 	const char*    ClassName()                      { return "Designer Cone"; }
 	const char*    Category()                       { return "Designer"; }
-	CRuntimeClass* GetRuntimeClass()                { return RUNTIME_CLASS(DesignerObject); }
 	const char*    GetFileSpec()                    { return ""; }
 	bool           IsCreatable() const              { return false; }
 	const char*    GetSuccessorClassName() override { return "Designer"; }
 };
 
-class CylinderObjectClassDesc : public CObjectClassDesc
+class CylinderObjectClassDesc : public TObjectClassDesc<DesignerObject>
 {
 public:
 	ObjectType     GetObjectType()                  { return OBJTYPE_SOLID; }
 	const char*    ClassName()                      { return "Designer Cylinder"; }
 	const char*    Category()                       { return "Designer"; }
-	CRuntimeClass* GetRuntimeClass()                { return RUNTIME_CLASS(DesignerObject); }
 	const char*    GetFileSpec()                    { return ""; }
 	bool           IsCreatable() const              { return false; }
 	const char*    GetSuccessorClassName() override { return "Designer"; }
 };
 
-class SolidObjectClassDesc : public CObjectClassDesc
+class SolidObjectClassDesc : public TObjectClassDesc<DesignerObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_SOLID; }
 	const char*    ClassName()       { return "Solid"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(DesignerObject); }
 	const char*    GetFileSpec()     { return ""; }
 };
 }

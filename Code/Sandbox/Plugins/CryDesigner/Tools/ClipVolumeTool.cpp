@@ -9,19 +9,19 @@
 #include "Objects/ClipVolumeObject.h"
 #include "DesignerSession.h"
 
+#include <LevelEditor/Tools/EditToolClassDesc.h>
+
 namespace Designer
 {
 
 // General clip volume tool. Used for editing clip volumes
 
-IMPLEMENT_DYNCREATE(ClipVolumeTool, DesignerEditor)
 
-class ClipVolumeTool_ClassDesc : public IClassDesc
+class ClipVolumeTool_ClassDesc : public TEditToolClassDesc<ClipVolumeTool>
 {
 	ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_EDITTOOL; }
 	const char*    ClassName()       { return "EditTool.ClipVolumeTool"; }
 	const char*    Category()        { return "Brush"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(ClipVolumeTool); }
 };
 
 REGISTER_CLASS_DESC(ClipVolumeTool_ClassDesc);
@@ -70,15 +70,13 @@ bool ClipVolumeTool::OnKeyDown(CViewport* pView, uint32 nChar, uint32 nRepCnt, u
 
 // Clip Volume creation tool
 
-IMPLEMENT_DYNCREATE(CreateClipVolumeTool, ClipVolumeTool)
 
-class CreateClipVolumeTool_ClassDesc : public IClassDesc
+class CreateClipVolumeTool_ClassDesc : public TEditToolClassDesc<CreateClipVolumeTool>
 {
 	ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
 	const char*    ClassName() { return "EditTool.CreateClipVolumeTool"; }
 	const char*    Category() { return "Object"; }
 
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CreateClipVolumeTool); }
 };
 
 REGISTER_CLASS_DESC(CreateClipVolumeTool_ClassDesc);

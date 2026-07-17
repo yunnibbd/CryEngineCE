@@ -123,7 +123,7 @@ void Converter::GetSelectedObjects(std::vector<SelectedMesh>& pObjects) const
 		if (pObj->GetMaterial())
 			s.m_pMaterial = (CMaterial*)pObj->GetMaterial();
 
-		if (pObj->IsKindOf(RUNTIME_CLASS(CBrushObject)))
+		if (dynamic_cast<const CBrushObject*>(pObj))
 		{
 			CBrushObject* pBrushObj = (CBrushObject*)pObj;
 			if (pBrushObj->GetGeometry())
@@ -134,7 +134,7 @@ void Converter::GetSelectedObjects(std::vector<SelectedMesh>& pObjects) const
 					s.m_pMaterial = GetIEditor()->GetMaterialManager()->FromIMaterial(pStatObj->GetMaterial());
 			}
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		else if (dynamic_cast<const CEntityObject*>(pObj))
 		{
 			CEntityObject* pEntityObject = (CEntityObject*)pObj;
 			IEntity* pEntity = pEntityObject->GetIEntity();

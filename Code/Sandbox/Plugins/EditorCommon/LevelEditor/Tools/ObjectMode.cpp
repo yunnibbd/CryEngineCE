@@ -6,6 +6,7 @@
 #include "Controls/DynamicPopupMenu.h"
 #include "Gizmos/IGizmoManager.h"
 #include "LevelEditor/Tools/DeepSelection.h"
+#include "LevelEditor/Tools/EditToolClassDesc.h"
 #include "LevelEditor/Tools/SubObjectSelectionReferenceFrameCalculator.h"
 #include "Objects/ISelectionGroup.h"
 #include "Preferences/SnappingPreferences.h"
@@ -167,7 +168,6 @@ void CObjectManipulatorOwner::UpdateVisibilityState()
 }
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CObjectMode, CEditTool)
 
 SDeepSelectionPreferences gDeepSelectionPreferences;
 REGISTER_PREFERENCES_PAGE_PTR(SDeepSelectionPreferences, &gDeepSelectionPreferences)
@@ -175,7 +175,7 @@ REGISTER_PREFERENCES_PAGE_PTR(SDeepSelectionPreferences, &gDeepSelectionPreferen
 //////////////////////////////////////////////////////////////////////////
 // Class description.
 //////////////////////////////////////////////////////////////////////////
-class CObjectMode_ClassDesc : public IClassDesc
+class CObjectMode_ClassDesc : public TEditToolClassDesc<CObjectMode>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -186,7 +186,6 @@ class CObjectMode_ClassDesc : public IClassDesc
 	//! This method returns Category of this class, Category is specifing where this plugin class fits best in
 	//! create panel.
 	virtual const char*    Category()        { return "Select"; }
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CObjectMode); }
 };
 
 REGISTER_CLASS_DESC(CObjectMode_ClassDesc);
@@ -317,7 +316,7 @@ void CObjectMode::Display(SDisplayContext& dc)
 	DisplaySelectionPreview(dc);
 }
 
-bool CObjectMode::MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags)
+bool CObjectMode::MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	// Sub tools get to handle the event first, if it goes unhandled, object mode will then try to handle it
 	for (ISubTool* pSubTool : m_subTools)

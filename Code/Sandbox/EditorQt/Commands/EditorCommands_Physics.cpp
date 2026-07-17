@@ -31,7 +31,7 @@ void PyPhysicsSingleStep()
 
 void PySetPhysicsTool()
 {
-	if (GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool() && GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()->IsKindOf(RUNTIME_CLASS(CPhysPullTool)))
+	if (dynamic_cast<CPhysPullTool*>(GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool()))
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(nullptr);
 	else
 		GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(new CPhysPullTool());

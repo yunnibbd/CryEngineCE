@@ -18,8 +18,6 @@
 
 REGISTER_CLASS_DESC(CParticleEffectDesc);
 
-IMPLEMENT_DYNCREATE(CParticleEffectObject, CEntityObject)
-
 void CParticleEffectObject::CreateInspectorWidgets(CInspectorWidgetCreator& creator)
 {
 	CEntityObject::CreateInspectorWidgets(creator);

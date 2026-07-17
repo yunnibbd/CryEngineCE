@@ -27,8 +27,6 @@
 #include <algorithm>
 
 REGISTER_CLASS_DESC(CGroupClassDesc);
-IMPLEMENT_DYNCREATE(CGroup, CBaseObject)
-
 namespace Private_Group
 {
 void RemoveIfAlreadyChildrenOf(CBaseObject* pParent, std::vector<CBaseObject*>& objects)

@@ -1,5 +1,4 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "VersionControlInitializer.h"
 #include "VersionControl.h"
 #include "VersionControlPathUtils.h"
@@ -17,6 +16,12 @@
 #include "Objects/IObjectLayer.h"
 #include "ThreadingUtils.h"
 #include "PathUtils.h"
+
+#include <QIcon>
+#include <QVariant>
+
+#include <algorithm>
+#include <utility>
 
 namespace Private_VersionControlInitializer
 {

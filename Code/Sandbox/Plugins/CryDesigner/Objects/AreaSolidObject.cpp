@@ -28,8 +28,6 @@ REGISTER_CLASS_DESC(AreaSolidClassDesc);
 
 int AreaSolidObject::s_nGlobalFileAreaSolidID = 0;
 
-IMPLEMENT_DYNCREATE(AreaSolidObject, CEntityObject)
-
 AreaSolidObject::AreaSolidObject()
 	: m_innerFadeDistance(0.0f)
 {

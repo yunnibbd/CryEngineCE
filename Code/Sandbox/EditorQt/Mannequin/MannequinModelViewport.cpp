@@ -331,7 +331,7 @@ void CMannequinModelViewport::UpdatePropEntities(SMannequinContexts* pContexts, 
 		for (uint32 i = 0; i < numBGObjects; i++)
 		{
 			const CBaseObject* pBaseObject = backgroundObjects[i];
-			if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pBaseObject))
 			{
 				if (prop.entity == pBaseObject->GetName().GetString())
 				{
@@ -355,7 +355,7 @@ bool CMannequinModelViewport::HitTest(HitContext& hc, const bool bIsClick)
 	for (uint32 i = 0; i < numBGObjects; i++)
 	{
 		CBaseObject* pBaseObject = backgroundObjects[i];
-		if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pBaseObject))
 		{
 			if (pBaseObject->HitTest(hc))
 			{
@@ -589,7 +589,7 @@ void CMannequinModelViewport::OnRender(SDisplayContext& context)
 	{
 		const char* currentPropName = "Click to Assign Prop";
 		Vec3 pos = m_pHoverBaseObject->GetPos();
-		if (m_pHoverBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(m_pHoverBaseObject))
 		{
 			CEntityObject* pEntObject = (CEntityObject*)m_pHoverBaseObject;
 			if (pEntObject->GetIEntity())
@@ -1058,7 +1058,7 @@ void CMannequinModelViewport::DrawEntityAndChildren(CEntityObject* pEntityObject
 	{
 		if (CBaseObject* pObjectChild = pEntityObject->GetChild(idx))
 		{
-			if (pObjectChild->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+			if (dynamic_cast<const CEntityObject*>(pObjectChild))
 			{
 				DrawEntityAndChildren((CEntityObject*)pObjectChild, rp, passInfo);
 			}
@@ -1086,7 +1086,7 @@ void CMannequinModelViewport::DrawCharacter(ICharacterInstance* pInstance, const
 	for (uint32 i = 0; i < numBGObjects; i++)
 	{
 		CBaseObject* pBaseObject = backgroundObjects[i];
-		if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pBaseObject))
 		{
 			CEntityObject* pEntObject = (CEntityObject*)pBaseObject;
 			DrawEntityAndChildren(pEntObject, rRP, passInfo);
@@ -1337,7 +1337,7 @@ void CMannequinModelViewport::OnSequenceRestart(float timePassed)
 	for (uint32 i = 0; i < numBGObjects; i++)
 	{
 		CBaseObject* pBaseObject = backgroundObjects[i];
-		if (pBaseObject->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(pBaseObject))
 		{
 			CEntityObject* pEntObject = (CEntityObject*)pBaseObject;
 			Vec3 oldPos = pEntObject->GetPos();

@@ -244,7 +244,7 @@ static void PyExtractAllFromPrefabs(const std::vector<std::string>& prefabNames)
 	{
 		//Find an object and make sure it's a prefab, if not log errors
 		CBaseObject* pObject = GetIEditor()->GetObjectManager()->FindObject(prefabName.c_str());
-		if (pObject && pObject->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (pObject && dynamic_cast<const CPrefabObject*>(pObject))
 		{
 			CPrefabObject* pPrefabObject = static_cast<CPrefabObject*>(pObject);
 			prefabObjects.push_back(pPrefabObject);

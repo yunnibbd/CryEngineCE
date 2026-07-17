@@ -92,7 +92,7 @@ void ReloadAIScripts()
 	{
 		CBaseObject* obj = *it;
 
-		if (obj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (dynamic_cast<const CEntityObject*>(obj))
 		{
 			CEntityObject* entity = static_cast<CEntityObject*>(obj);
 			const EntityId entityId = entity->GetEntityId();

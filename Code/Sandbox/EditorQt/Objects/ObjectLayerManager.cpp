@@ -1072,14 +1072,14 @@ bool CObjectLayerManager::InitLayerSwitches(bool isOnlyClear)
 				CBaseObject* pObj = objects[k];
 				if (pObj->GetLayer() == pLayer)
 				{
-					if (pObj->IsKindOf(RUNTIME_CLASS(CSplineObject)))
+					if (dynamic_cast<const CSplineObject*>(pObj))
 					{
 						CSplineObject* pSpline = (CSplineObject*)pObj;
 						pSpline->SetLayerId(0);
 						if (!pLayer->HasPhysics())
 							pSpline->SetPhysics(true); // restore init state
 					}
-					else if (!pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)) || !((CEntityObject*)pObj)->GetIEntity())
+					else if (!dynamic_cast<const CEntityObject*>(pObj) || !((CEntityObject*)pObj)->GetIEntity())
 					{
 						IRenderNode* pRenderNode = pObj->GetEngineNode();
 						if (pRenderNode)
@@ -1159,12 +1159,12 @@ void CObjectLayerManager::AssignLayerIDsToRenderNodes()
 		CObjectLayer* pLayer = (CObjectLayer*)pObj->GetLayer();
 		if (pLayer != NULL)
 		{
-			if (pObj->IsKindOf(RUNTIME_CLASS(CRoadObject)))
+			if (dynamic_cast<const CRoadObject*>(pObj))
 			{
 				CRoadObject* pRoad = (CRoadObject*)pObj;
 				pRoad->SetLayerId(pLayer->GetLayerID());
 			}
-			else if (!pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)) || !((CEntityObject*)pObj)->GetIEntity())
+			else if (!dynamic_cast<const CEntityObject*>(pObj) || !((CEntityObject*)pObj)->GetIEntity())
 			{
 				IRenderNode* pRenderNode = pObj->GetEngineNode();
 				if (NULL != pRenderNode)
@@ -1197,7 +1197,7 @@ void CObjectLayerManager::SetupLayerSwitches(bool isOnlyClear, bool isOnlyRender
 		for (int k = 0; k < objects.size(); k++)
 		{
 			CBaseObject* pObj = objects[k];
-			if (!pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)) && pObj->IsHidden())
+			if (!dynamic_cast<const CEntityObject*>(pObj) && pObj->IsHidden())
 			{
 				pObj->UpdateVisibility(true); // need for invalidation
 				pObj->UpdateVisibility(false);
@@ -1220,14 +1220,14 @@ void CObjectLayerManager::SetupLayerSwitches(bool isOnlyClear, bool isOnlyRender
 
 			if (pObj->GetLayer() == pLayer)
 			{
-				if (pObj->IsKindOf(RUNTIME_CLASS(CSplineObject)))
+				if (dynamic_cast<const CSplineObject*>(pObj))
 				{
 					CSplineObject* pSpline = (CSplineObject*)pObj;
 					pSpline->SetLayerId(pLayer->GetLayerID());
 					if (!pLayer->HasPhysics())
 						pSpline->SetPhysics(false);
 				}
-				else if (!pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)) || !((CEntityObject*)pObj)->GetIEntity())
+				else if (!dynamic_cast<const CEntityObject*>(pObj) || !((CEntityObject*)pObj)->GetIEntity())
 				{
 					IRenderNode* pRenderNode = pObj->GetEngineNode();
 					if (pRenderNode)
@@ -1249,7 +1249,7 @@ void CObjectLayerManager::SetupLayerSwitches(bool isOnlyClear, bool isOnlyRender
 				CBaseObject* pObj = objects[k];
 				if (pObj->GetLayer() == pLayer)
 				{
-					if (pObj->IsKindOf(RUNTIME_CLASS(CEntityObject)) && ((CEntityObject*)pObj)->GetIEntity())
+					if (dynamic_cast<const CEntityObject*>(pObj) && ((CEntityObject*)pObj)->GetIEntity())
 					{
 						if (IRenderNode* node = pObj->GetEngineNode())
 						{

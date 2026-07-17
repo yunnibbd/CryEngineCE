@@ -12,6 +12,7 @@
 #include <Objects/DisplayContext.h>
 #include <IUndoManager.h>
 #include <IUndoObject.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <QtUtil.h>
 
 #include <Cry3DEngine/I3DEngine.h>
@@ -19,9 +20,8 @@
 #include <CryMath/Random.h>
 #include <QVector>
 
-IMPLEMENT_DYNCREATE(CVegetationSelectTool, CEditTool)
 
-class CVegetationSelectTool_ClassDesc : public IClassDesc
+class CVegetationSelectTool_ClassDesc : public TEditToolClassDesc<CVegetationSelectTool>
 {
 	//! This method returns an Editor defined GUID describing the class this plugin class is associated with.
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_EDITTOOL; }
@@ -33,7 +33,6 @@ class CVegetationSelectTool_ClassDesc : public IClassDesc
 	//! create panel.
 	virtual const char*    Category()        { return "Terrain"; }
 
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVegetationSelectTool); }
 };
 
 REGISTER_CLASS_DESC(CVegetationSelectTool_ClassDesc);
@@ -140,7 +139,7 @@ void CVegetationSelectTool::Display(SDisplayContext& dc)
 	}
 }
 
-bool CVegetationSelectTool::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags)
+bool CVegetationSelectTool::MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags)
 {
 	auto selectedObjects = m_pVegetationMap->GetSelectedObjects();
 	bool isAffectedByBrushes = !selectedObjects.empty() && selectedObjects[0]->IsAffectedByBrushes();
@@ -792,7 +791,7 @@ QEditToolButtonPanel::SButtonInfo CVegetationSelectTool::CreateSelectToolButtonI
 	selectToolButtonInfo.name = string(QObject::tr("Select").toStdString().c_str()); // string copies contents of assignment operand
 	selectToolButtonInfo.toolTip = string(QObject::tr("Select/Move/Scale/Rotate/Remove selected vegetation object instances.\n"
 	                                                  "Ctrl: Add To Selection  Alt: Scale Selected  Alt+Ctrl: Rotate Selected DEL: Delete Selected").toStdString().c_str());
-	selectToolButtonInfo.pToolClass = RUNTIME_CLASS(CVegetationSelectTool);
+	selectToolButtonInfo.SetToolClass<CVegetationSelectTool>();
 	selectToolButtonInfo.icon = "icons:Vegetation/Vegetation_Select.ico";
 	return selectToolButtonInfo;
 }

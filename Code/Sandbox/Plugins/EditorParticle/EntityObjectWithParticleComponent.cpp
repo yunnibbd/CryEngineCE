@@ -6,8 +6,6 @@
 #include <../../CryPlugins/CryDefaultEntities/Module/DefaultComponents/Effects/ParticleComponent.h>
 
 REGISTER_CLASS_DESC(CEntityObjectWithParticleComponentClassDesc);
-IMPLEMENT_DYNCREATE(CEntityObjectWithParticleComponent, CEntityObject)
-
 using Cry::DefaultComponents::CParticleComponent;
 
 bool CEntityObjectWithParticleComponent::Init(CBaseObject* prev, const string& file)

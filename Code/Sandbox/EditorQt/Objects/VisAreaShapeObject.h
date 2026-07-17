@@ -3,6 +3,7 @@
 #pragma once
 
 #include "ShapeObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 //////////////////////////////////////////////////////////////////////////
 class C3DEngineAreaObjectBase : public CShapeObject
@@ -26,7 +27,8 @@ protected:
  */
 class CVisAreaShapeObject : public C3DEngineAreaObjectBase
 {
-	DECLARE_DYNCREATE(CVisAreaShapeObject)
+	friend class TObjectClassDesc<CVisAreaShapeObject>;
+
 public:
 	CVisAreaShapeObject();
 
@@ -59,7 +61,8 @@ protected:
  */
 class CPortalShapeObject : public CVisAreaShapeObject
 {
-	DECLARE_DYNCREATE(CPortalShapeObject)
+	friend class TObjectClassDesc<CPortalShapeObject>;
+
 public:
 	CPortalShapeObject();
 	void InitVariables();
@@ -79,7 +82,8 @@ protected:
  */
 class COccluderPlaneObject : public C3DEngineAreaObjectBase
 {
-	DECLARE_DYNCREATE(COccluderPlaneObject)
+	friend class TObjectClassDesc<COccluderPlaneObject>;
+
 public:
 	COccluderPlaneObject();
 
@@ -100,7 +104,8 @@ protected:
  */
 class COccluderAreaObject : public C3DEngineAreaObjectBase
 {
-	DECLARE_DYNCREATE(COccluderAreaObject)
+	friend class TObjectClassDesc<COccluderAreaObject>;
+
 public:
 	COccluderAreaObject();
 
@@ -118,48 +123,44 @@ protected:
 /*!
  * Class Description of CVisAreaShapeObject.
  */
-class CVisAreaShapeObjectClassDesc : public CObjectClassDesc
+class CVisAreaShapeObjectClassDesc : public TObjectClassDesc<CVisAreaShapeObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_VOLUME; }
 	const char*    ClassName()       { return "VisArea"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVisAreaShapeObject); }
 };
 
 /*!
  * Class Description of CPortalShapeObject.
  */
-class CPortalShapeObjectClassDesc : public CObjectClassDesc
+class CPortalShapeObjectClassDesc : public TObjectClassDesc<CPortalShapeObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_VOLUME; }
 	const char*    ClassName()       { return "Portal"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CPortalShapeObject); }
 };
 
 /*!
  * Class Description of COccluderPlaneObject.
  */
-class COccluderPlaneObjectClassDesc : public CObjectClassDesc
+class COccluderPlaneObjectClassDesc : public TObjectClassDesc<COccluderPlaneObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_VOLUME; }
 	const char*    ClassName()       { return "OccluderPlane"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(COccluderPlaneObject); }
 };
 
 /*!
  * Class Description of COccluderAreaObject.
  */
-class COccluderAreaObjectClassDesc : public CObjectClassDesc
+class COccluderAreaObjectClassDesc : public TObjectClassDesc<COccluderAreaObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_VOLUME; }
 	const char*    ClassName()       { return "OccluderArea"; }
 	const char*    UIName()          { return "Occluder"; }
 	const char*    Category()        { return "Area"; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(COccluderAreaObject); }
 };

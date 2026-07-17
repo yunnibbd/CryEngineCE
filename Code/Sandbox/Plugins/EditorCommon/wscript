@@ -26,8 +26,24 @@ def build(bld):
 			),
 			Settings(
 				files = [
+					'LevelEditor/Tools/EditTool.cpp',
+					'Objects/ClassDesc.cpp',
+					'VersionControl/AssetFilesProvider.cpp',
+					'VersionControl/AssetsVCSCheckerOut.cpp',
 					'VersionControl/AssetsVCSReverter.cpp',
-					'VersionControl/AssetsVCSSynchronizer.cpp'
+					'VersionControl/AssetsVCSStatusProvider.cpp',
+					'VersionControl/AssetsVCSSynchronizer.cpp',
+					'VersionControl/IVersionControlAdapter.cpp',
+					'VersionControl/VersionControl.cpp',
+					'VersionControl/VersionControlCache.cpp',
+					'VersionControl/VersionControlErrorHandler.cpp',
+					'VersionControl/VersionControlFileOperationsExecutor.cpp',
+					'VersionControl/VersionControlInitializer.cpp',
+					'VersionControl/VersionControlTaskManager.cpp',
+					'VersionControl/UI/ResolveConflictsDialog.cpp',
+					'VersionControl/UI/VersionControlHistoryTab.cpp',
+					'VersionControl/UI/VersionControlMainWindow.cpp',
+					'VersionControl/UI/VersionControlSettingsTab.cpp'
 				],
 				disable_pch = True,
 				defines = ['CRY_MFC_FREE'],

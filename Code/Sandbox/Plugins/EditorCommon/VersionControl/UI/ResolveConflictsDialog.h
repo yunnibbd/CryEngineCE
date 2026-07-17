@@ -5,6 +5,8 @@
 #include "QDialog"
 #include "VersionControl/VersionControlFileConflictStatus.h"
 
+#include <vector>
+
 class QTreeView;
 
 class EDITOR_COMMON_API CResolveConflictsDialog : public QDialog

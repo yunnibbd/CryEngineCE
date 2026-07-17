@@ -299,7 +299,7 @@ void CloneTool::FinishCloning()
 	if (pSelection && !pSelection->IsEmpty())
 	{
 		CBaseObject* pSelected = pSelection->GetObject(0);
-		if (pSelected->IsKindOf(RUNTIME_CLASS(CPrefabObject)))
+		if (dynamic_cast<const CPrefabObject*>(pSelected))
 		{
 			CPrefabObject* pPrefabObject = ((CPrefabObject*)pSelected);
 			pPrefabObject->Open();

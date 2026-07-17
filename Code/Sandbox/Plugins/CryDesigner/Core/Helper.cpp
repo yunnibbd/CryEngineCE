@@ -24,9 +24,9 @@ namespace Designer
 		if (pObj == NULL)
 			return false;
 
-		if (pObj->IsKindOf(RUNTIME_CLASS(DesignerObject))
-		|| pObj->IsKindOf(RUNTIME_CLASS(AreaSolidObject))
-		|| pObj->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+		if (dynamic_cast<const DesignerObject*>(pObj)
+		|| dynamic_cast<const AreaSolidObject*>(pObj)
+		|| dynamic_cast<const ClipVolumeObject*>(pObj))
 		{
 			return true;
 		}
@@ -71,13 +71,13 @@ bool UpdateGameResource(CBaseObject* pObj)
 	if (pObj == NULL)
 		return false;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+	if (dynamic_cast<const AreaSolidObject*>(pObj))
 	{
 		AreaSolidObject* pArea = (AreaSolidObject*)pObj;
 		pArea->InvalidateTM(0);
 		return true;
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+	else if (dynamic_cast<const ClipVolumeObject*>(pObj))
 	{
 		ClipVolumeObject* pVolume = (ClipVolumeObject*)pObj;
 		pVolume->InvalidateTM(0);
@@ -107,19 +107,19 @@ bool GenerateGameFilename(CBaseObject* pObj, string& outFileName)
 	if (pObj == NULL)
 		return false;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (dynamic_cast<const DesignerObject*>(pObj))
 	{
 		DesignerObject* pModel = (DesignerObject*)pObj;
 		pModel->GenerateGameFilename(outFileName);
 		return true;
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+	else if (dynamic_cast<const AreaSolidObject*>(pObj))
 	{
 		AreaSolidObject* pArea = (AreaSolidObject*)pObj;
 		pArea->GenerateGameFilename(outFileName);
 		return true;
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+	else if (dynamic_cast<const ClipVolumeObject*>(pObj))
 	{
 		ClipVolumeObject* pVolume = (ClipVolumeObject*)pObj;
 		outFileName = pVolume->GenerateGameFilename();
@@ -151,17 +151,17 @@ bool GetCompiler(CBaseObject* pObj, ModelCompiler*& pCompiler)
 
 	pCompiler = NULL;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (dynamic_cast<const DesignerObject*>(pObj))
 	{
 		DesignerObject* pModel = (DesignerObject*)pObj;
 		pCompiler = pModel->GetCompiler();
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+	else if (dynamic_cast<const AreaSolidObject*>(pObj))
 	{
 		AreaSolidObject* pArea = (AreaSolidObject*)pObj;
 		pCompiler = pArea->GetCompiler();
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+	else if (dynamic_cast<const ClipVolumeObject*>(pObj))
 	{
 		ClipVolumeObject* pVolume = (ClipVolumeObject*)pObj;
 		pCompiler = pVolume->GetCompiler();
@@ -177,17 +177,17 @@ bool GetModel(CBaseObject* pObj, Model*& pModel)
 
 	pModel = NULL;
 
-	if (pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+	if (dynamic_cast<const DesignerObject*>(pObj))
 	{
 		DesignerObject* pModelObj = (DesignerObject*)pObj;
 		pModel = pModelObj->GetModel();
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+	else if (dynamic_cast<const AreaSolidObject*>(pObj))
 	{
 		AreaSolidObject* pArea = (AreaSolidObject*)pObj;
 		pModel = pArea->GetModel();
 	}
-	else if (pObj->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+	else if (dynamic_cast<const ClipVolumeObject*>(pObj))
 	{
 		ClipVolumeObject* pVolume = (ClipVolumeObject*)pObj;
 		pModel = pVolume->GetModel();
@@ -228,19 +228,19 @@ void SwitchToDesignerToolForObject(CBaseObject * pObj)
 	{
 		CEditTool* pEditTool = pLevelEditor->GetEditTool();
 
-		if (pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (dynamic_cast<const DesignerObject*>(pObj))
 		{
-			if (!pEditTool || pEditTool->GetRuntimeClass() != RUNTIME_CLASS(DesignerEditor))
+			if (!dynamic_cast<DesignerEditor*>(pEditTool))
 				pLevelEditor->SetEditTool("EditTool.DesignerEditor", false);
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+		else if (dynamic_cast<const AreaSolidObject*>(pObj))
 		{
-			if (!pEditTool || pEditTool->GetRuntimeClass() != RUNTIME_CLASS(AreaSolidTool))
+			if (!dynamic_cast<AreaSolidTool*>(pEditTool))
 				GetIEditor()->GetLevelEditorSharedState()->SetEditTool("EditTool.AreaSolidTool", false);
 		}
-		else if (pObj->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+		else if (dynamic_cast<const ClipVolumeObject*>(pObj))
 		{
-			if (!pEditTool || pEditTool->GetRuntimeClass() != RUNTIME_CLASS(ClipVolumeTool))
+			if (!dynamic_cast<ClipVolumeTool*>(pEditTool))
 				pLevelEditor->SetEditTool("EditTool.ClipVolumeTool", false);
 		}
 	}
@@ -767,7 +767,7 @@ std::vector<DesignerObject*> GetSelectedDesignerObjects()
 	for (int i = 0, iSelectionCount(pSelection->GetCount()); i < iSelectionCount; ++i)
 	{
 		CBaseObject* pObj = pSelection->GetObject(i);
-		if (!pObj->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (!dynamic_cast<const DesignerObject*>(pObj))
 			continue;
 		designerObjectSet.push_back((DesignerObject*)pObj);
 	}
@@ -776,7 +776,7 @@ std::vector<DesignerObject*> GetSelectedDesignerObjects()
 
 bool IsDesignerRelated(CBaseObject* pObject)
 {
-	return pObject->IsKindOf(RUNTIME_CLASS(DesignerObject)) || pObject->IsKindOf(RUNTIME_CLASS(AreaSolidObject)) || pObject->IsKindOf(RUNTIME_CLASS(ClipVolumeObject));
+	return dynamic_cast<const DesignerObject*>(pObject) || dynamic_cast<const AreaSolidObject*>(pObject) || dynamic_cast<const ClipVolumeObject*>(pObject);
 }
 
 void RemoveAllEmptyDesignerObjects()
@@ -785,7 +785,7 @@ void RemoveAllEmptyDesignerObjects()
 	GetIEditor()->GetObjectManager()->GetObjects(objects);
 	for (int i = 0, iCount(objects.size()); i < iCount; ++i)
 	{
-		if (!objects[i]->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		if (!dynamic_cast<const DesignerObject*>(objects[i]))
 			continue;
 		DesignerObject* pDesignerObj = (DesignerObject*)objects[i];
 		if (pDesignerObj->IsEmpty())

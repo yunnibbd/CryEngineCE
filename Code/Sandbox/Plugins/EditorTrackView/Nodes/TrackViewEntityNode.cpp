@@ -289,12 +289,12 @@ void CTrackViewEntityNode::SetNodeEntity(CEntityObject* pEntity)
 		const EntityGUID guid = pEntity->GetId();
 		SetEntityGuid(guid);
 
-		if (pEntity->GetLookAt() && pEntity->GetLookAt()->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pEntity->GetLookAt() && dynamic_cast<const CEntityObject*>(pEntity->GetLookAt()))
 		{
 			CEntityObject* target = static_cast<CEntityObject*>(pEntity->GetLookAt());
 			SetEntityGuidTarget(target->GetId());
 		}
-		if (pEntity->GetLookAtSource() && pEntity->GetLookAtSource()->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+		if (pEntity->GetLookAtSource() && dynamic_cast<const CEntityObject*>(pEntity->GetLookAtSource()))
 		{
 			CEntityObject* source = static_cast<CEntityObject*>(pEntity->GetLookAtSource());
 			SetEntityGuidSource(source->GetId());

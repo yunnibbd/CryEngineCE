@@ -10,8 +10,6 @@
 
 REGISTER_CLASS_DESC(CVehicleWeaponClassDesc);
 
-IMPLEMENT_DYNCREATE(CVehicleWeapon, CBaseObject)
-
 //////////////////////////////////////////////////////////////////////////
 CVehicleWeapon::CVehicleWeapon()
 {

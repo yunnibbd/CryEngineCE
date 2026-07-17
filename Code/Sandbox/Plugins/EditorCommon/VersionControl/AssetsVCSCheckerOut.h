@@ -2,6 +2,8 @@
 #pragma once
 
 #include "EditorCommonAPI.h"
+
+#include <memory>
 #include <vector>
 
 class CAsset;

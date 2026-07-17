@@ -9,6 +9,7 @@
 
 #include <IEditorClassFactory.h>
 #include <LevelEditor/LevelEditorSharedState.h>
+#include <LevelEditor/Tools/EditToolClassDesc.h>
 #include <RecursionLoopGuard.h>
 
 #include <QGridLayout>
@@ -18,9 +19,11 @@
 
 QEditToolButton::QEditToolButton(QWidget* parent)
 	: QToolButton(parent)
-	, m_toolClass(nullptr)
+	, m_toolClassDesc(nullptr)
+	, m_toolFactory()
 	, m_bNeedDocument(false)
 	, m_ignoreClick(false)
+	, m_userData(nullptr)
 {
 	setCheckable(true);
 	connect(this, SIGNAL(toggled(bool)), this, SLOT(OnClicked(bool)));
@@ -45,29 +48,55 @@ void QEditToolButton::SetToolName(const string& sEditToolName)
 		Warning("Class name %s is not a valid Edit Tool class.", (const char*)sEditToolName);
 		return;
 	}
-	CRuntimeClass* pRtClass = pClass->GetRuntimeClass();
-	if (!pRtClass || !pRtClass->IsDerivedFrom(RUNTIME_CLASS(CEditTool)))
+	IEditToolClassDesc* pToolClassDesc = GetEditToolClassDesc(pClass);
+	if (pToolClassDesc)
 	{
-		Warning("Class name %s is not a valid Edit Tool class.", (const char*)sEditToolName);
+		m_toolClassDesc = pToolClassDesc;
+		m_toolFactory = SEditToolFactory();
+		DetermineCheckedState();
 		return;
 	}
-	m_toolClass = pRtClass;
+
+	Warning("Edit Tool class %s does not provide a typed descriptor.", (const char*)sEditToolName);
 }
 
-void QEditToolButton::SetToolClass(CRuntimeClass* toolClass)
+void QEditToolButton::SetToolFactory(SEditToolFactory toolFactory)
 {
-	m_toolClass = toolClass;
-
-	// Now we can determine if we can be checked or not, since we have a valid tool class
+	m_toolClassDesc = nullptr;
+	m_toolFactory = toolFactory;
 	DetermineCheckedState();
 }
 
+bool QEditToolButton::HasTool() const
+{
+	return m_toolClassDesc != nullptr || m_toolFactory.IsValid();
+}
+
+bool QEditToolButton::IsToolInstance(const CEditTool* pTool) const
+{
+	if (pTool == nullptr)
+		return false;
+	if (m_toolClassDesc)
+		return m_toolClassDesc->IsToolInstance(pTool);
+	if (m_toolFactory.IsValid())
+		return m_toolFactory.IsToolInstance(pTool);
+	return false;
+}
+
+CEditTool* QEditToolButton::CreateTool() const
+{
+	if (m_toolClassDesc)
+		return m_toolClassDesc->CreateEditTool();
+	if (m_toolFactory.IsValid())
+		return m_toolFactory.CreateEditTool();
+	return nullptr;
+}
 
 void QEditToolButton::DetermineCheckedState()
 {
 	RECURSION_GUARD(m_ignoreClick);
 
-	if (!m_toolClass)
+	if (!HasTool())
 	{
 		if (isChecked())
 			setChecked(false);
@@ -76,11 +105,9 @@ void QEditToolButton::DetermineCheckedState()
 
 	// Check tool state.
 	CEditTool* tool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	CRuntimeClass* toolClass = 0;
-	if (tool)
-		toolClass = tool->GetRuntimeClass();
+	const bool isCurrentTool = IsToolInstance(tool);
 
-	if (toolClass != m_toolClass)
+	if (!isCurrentTool)
 	{
 		if (isChecked())
 			setChecked(false);
@@ -96,7 +123,7 @@ void QEditToolButton::OnClicked(bool bChecked)
 {
 	RECURSION_GUARD(m_ignoreClick);
 
-	if (!m_toolClass || m_bNeedDocument && !GetIEditorImpl()->IsDocumentReady())
+	if (!HasTool() || m_bNeedDocument && !GetIEditorImpl()->IsDocumentReady())
 	{
 		if (isChecked())
 			setChecked(false);
@@ -106,7 +133,7 @@ void QEditToolButton::OnClicked(bool bChecked)
 	CEditTool* tool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
 	if (!bChecked)
 	{
-		if (tool && tool->GetRuntimeClass() == m_toolClass)
+		if (IsToolInstance(tool))
 		{
 			GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(nullptr);
 		}
@@ -114,7 +141,7 @@ void QEditToolButton::OnClicked(bool bChecked)
 	}
 	else
 	{
-		CEditTool* pNewTool = (CEditTool*)m_toolClass->CreateObject();
+		CEditTool* pNewTool = CreateTool();
 		if (!pNewTool)
 			return;
 
@@ -182,9 +209,9 @@ void QEditToolButtonPanel::AddButton(const SButtonInfo& button)
 		layout()->addWidget(b.pButton);
 	}
 
-	if (b.info.pToolClass)
+	if (b.info.toolFactory.IsValid())
 	{
-		b.pButton->SetToolClass(b.info.pToolClass);
+		b.pButton->SetToolFactory(b.info.toolFactory);
 	}
 	else if (!b.info.toolClassName.empty())
 	{
@@ -197,14 +224,6 @@ void QEditToolButtonPanel::AddButton(string name, string toolClass)
 	SButtonInfo bi;
 	bi.name = name;
 	bi.toolClassName = toolClass;
-	AddButton(bi);
-}
-
-void QEditToolButtonPanel::AddButton(string name, CRuntimeClass* pToolClass)
-{
-	SButtonInfo bi;
-	bi.name = name;
-	bi.pToolClass = pToolClass;
 	AddButton(bi);
 }
 

@@ -472,7 +472,7 @@ void CExportManager::AddPosRotScale(SExportObject* pObj, const CBaseObject* pBas
 	pObj->scale.y = scale.y;
 	pObj->scale.z = scale.z;
 
-	if (pBaseObj->IsKindOf(RUNTIME_CLASS(CCameraObjectTarget)))
+	if (dynamic_cast<const CCameraObjectTarget*>(pBaseObj))
 	{
 		AddEntityData(pObj, eAnimParamType_PositionX, pBaseObj->GetPos().x, 0.0f);
 		AddEntityData(pObj, eAnimParamType_PositionY, pBaseObj->GetPos().y, 0.0f);
@@ -825,7 +825,7 @@ bool CExportManager::AddOcclusionObjects()
 {
 
 	std::vector<CBaseObject*> objects, objectsTmp;
-	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(RUNTIME_CLASS(CBrushObject), objects);
+	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(MakeObjectTypeQuery<CBrushObject>(), objects);
 	GetIEditorImpl()->GetObjectManager()->FindObjectsOfType(OBJTYPE_SOLID, objectsTmp);
 	objects.insert(objects.end(), objectsTmp.begin(), objectsTmp.end());
 

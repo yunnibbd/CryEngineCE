@@ -1095,8 +1095,6 @@ add_sources("Editor_Uber_Terrain.cpp"
 		"Util/ImagePainter.h"
 		"TerrainDialog.cpp"
 		"TerrainDialog.h"
-		"TerrainFormulaDlg.cpp"
-		"TerrainFormulaDlg.h"
 		"TerrainLighting.h"
 		"TerrainTextureExport.cpp"
 		"TerrainTextureExport.h"
@@ -1107,8 +1105,6 @@ add_sources("Editor_Uber_Terrain.cpp"
 		"Terrain/Dialogs/ResizeTerrainDialog.h"
 		"Terrain/Dialogs/ResizeTerrainTextureDialog.cpp"
 		"Terrain/Dialogs/ResizeTerrainTextureDialog.h"
-		"ResizeResolutionDialog.cpp"
-		"ResizeResolutionDialog.h"
 	SOURCE_GROUP "Terrain\\\\Sky Accessiblity"
 		"Terrain/Sky Accessibility/HeightmapAccessibility.h"
 		"Terrain/Sky Accessibility/HorizonTracker.h"
@@ -1233,6 +1229,11 @@ add_sources("NoUberFile"
 	SOURCE_GROUP "Dev"
 		"PlaygroundDockable.h"
 		"PlaygroundDockable.cpp"
+	SOURCE_GROUP "Terrain\\\\MFC-free"
+		"TerrainFormulaDlg.cpp"
+		"TerrainFormulaDlg.h"
+		"ResizeResolutionDialog.cpp"
+		"ResizeResolutionDialog.h"
 	SOURCE_GROUP "ResourceCompiler"
 		"Alembic/AlembicCompiler.cpp"
 		"Alembic/AlembicCompiler.h"
@@ -1503,6 +1504,31 @@ add_sources("NoUberFile" SOURCE_GROUP "Manifest" "${CMAKE_CURRENT_BINARY_DIR}/ed
 
 CryEditor(Sandbox PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox")
 
+# Compile the first Qt-only dialog batch without the MFC-enabled Sandbox PCH.
+set(sandbox_mfc_free_sources
+	"Alembic/AlembicCompileDialog.cpp"
+	"Dialogs/ResourceCompilerDialog.cpp"
+	"ResizeResolutionDialog.cpp"
+	"TerrainFormulaDlg.cpp"
+)
+EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER(${sandbox_mfc_free_sources})
+set_property(SOURCE ${sandbox_mfc_free_sources} APPEND PROPERTY
+	COMPILE_DEFINITIONS CRY_MFC_FREE
+)
+if(MSVC)
+	set_property(SOURCE ${sandbox_mfc_free_sources} APPEND_STRING PROPERTY
+		COMPILE_FLAGS " /U_AFXDLL /UUSE_PCH /UNO_WARN_MBCS_MFC_DEPRECATION"
+	)
+endif()
+
+set(sandbox_mfc_free_headers
+	"Alembic/AlembicCompileDialog.h"
+	"Dialogs/ResourceCompilerDialog.h"
+	"ResizeResolutionDialog.h"
+	"TerrainFormulaDlg.h"
+)
+enable_mfc_free_check(${THIS_PROJECT} ${sandbox_mfc_free_sources} ${sandbox_mfc_free_headers})
+
 use_xt()
 target_include_directories( ${THIS_PROJECT}
 PRIVATE
@@ -1532,4 +1558,3 @@ endif()
 
 target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)
 # target_include_directories(${THIS_PROJECT} PRIVATE ${CRY_EXTENSIONS_DIR}/CryLink/Interface)
-

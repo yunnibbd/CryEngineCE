@@ -1,9 +1,11 @@
 // Copyright 2018-2021 Crytek GmbH / Crytek Group. All rights reserved.
-#include "StdAfx.h"
 #include "VersionControlPathUtils.h"
 #include "VersionControl.h"
 #include "PathUtils.h"
+
 #include <IEditor.h>
+
+#include <utility>
 
 namespace VersionControlPathUtils
 {

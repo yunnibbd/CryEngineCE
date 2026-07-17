@@ -2,15 +2,16 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include <Cry3DEngine/IRenderNode.h>
 
 struct IDistanceCloudRenderNode;
 
 class CDistanceCloudObject : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CDistanceCloudObject)
+	friend class TObjectClassDesc<CDistanceCloudObject>;
 
+public:
 	// CBaseObject overrides
 	virtual void         Display(CObjectRenderHelper& objRenderHelper);
 
@@ -48,13 +49,12 @@ private:
 	int                       m_renderFlags;
 };
 
-class CDistanceCloudObjectClassDesc : public CObjectClassDesc
+class CDistanceCloudObjectClassDesc : public TObjectClassDesc<CDistanceCloudObject>
 {
 public:
 	ObjectType          GetObjectType()   { return OBJTYPE_DISTANCECLOUD; }
 	const char*         ClassName()       { return "DistanceCloud"; }
 	const char*         Category()        { return "Misc"; }
-	CRuntimeClass*      GetRuntimeClass() { return RUNTIME_CLASS(CDistanceCloudObject); }
 	const char*         GetFileSpec()     { return ""; }
 	virtual const char* GetTextureIcon()  { return "%EDITOR%/ObjectIcons/Clouds.bmp"; }
 };

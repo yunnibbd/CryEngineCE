@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 
 class CEntityObject;
 class CSmartObjectClass;
@@ -12,9 +13,9 @@ class CSmartObjectClass;
  */
 class CSmartObjectHelperObject : public CBaseObject
 {
-public:
-	DECLARE_DYNCREATE(CSmartObjectHelperObject)
+	friend class TObjectClassDesc<CSmartObjectHelperObject>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -71,11 +72,10 @@ protected:
 /*!
  * Class Description of SmartObjectHelper.
  */
-class CSmartObjectHelperClassDesc : public CObjectClassDesc
+class CSmartObjectHelperClassDesc : public TObjectClassDesc<CSmartObjectHelperObject>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*    ClassName()       { return "SmartObjectHelper"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CSmartObjectHelperObject); }
 };

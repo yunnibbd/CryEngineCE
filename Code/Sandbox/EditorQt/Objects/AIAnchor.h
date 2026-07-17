@@ -2,6 +2,7 @@
 #pragma once
 
 #include "EntityObject.h"
+#include <Objects/ObjectClassDescFactory.h>
 
 // forward declaration.
 struct IAIObject;
@@ -12,9 +13,9 @@ struct IAIObject;
  */
 class CAIAnchor : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CAIAnchor)
+	friend class TObjectClassDesc<CAIAnchor>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -42,12 +43,11 @@ protected:
 /*!
  * Class Description of TagPoint.
  */
-class CAIAnchorClassDesc : public CObjectClassDesc
+class CAIAnchorClassDesc : public TObjectClassDesc<CAIAnchor>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_AIPOINT; }
 	const char*    ClassName()                  { return "AIAnchor"; }
 	const char*    Category()                   { return "AI"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CAIAnchor); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("AIAnchor"); }
 };

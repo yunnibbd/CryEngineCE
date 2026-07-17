@@ -73,19 +73,19 @@ void Exporter::ExportBrushes(const string& path, CPakFile& pakFile)
 		if (pObject->GetType() != OBJTYPE_SOLID && pObject->GetType() != OBJTYPE_VOLUMESOLID)
 			continue;
 
-		if (pObject->IsKindOf(RUNTIME_CLASS(AreaSolidObject)))
+		if (dynamic_cast<const AreaSolidObject*>(pObject))
 		{
 			AreaSolidObject* obj = (AreaSolidObject*)pObject;
 			if (!ExportAreaSolid(path, obj, pakFile))
 				assert(0);
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(ClipVolumeObject)))
+		else if (dynamic_cast<const ClipVolumeObject*>(pObject))
 		{
 			ClipVolumeObject* pClipVolume = static_cast<ClipVolumeObject*>(pObject);
 			if (!ExportClipVolume(path, pClipVolume, pakFile))
 				assert(0);
 		}
-		else if (pObject->IsKindOf(RUNTIME_CLASS(DesignerObject)))
+		else if (dynamic_cast<const DesignerObject*>(pObject))
 		{
 			_smart_ptr<IStatObj> pStatObj = NULL;
 			if (GetIStatObj(pObject, &pStatObj) == false)

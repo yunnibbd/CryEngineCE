@@ -22,7 +22,6 @@
 //////////////////////////////////////////////////////////////////////////
 class CAnimClipUIControls : public CSequencerKeyUIControls
 {
-	DECLARE_DYNCREATE(CAnimClipUIControls)
 public:
 
 	bool m_settingUp;
@@ -85,7 +84,6 @@ private:
 	CSmartVariable<int>         mv_jointMask;
 	CSmartVariable<float>       mv_blendChannel[MANN_NUMBER_BLEND_CHANNELS];
 };
-IMPLEMENT_DYNCREATE(CAnimClipUIControls, CSequencerKeyUIControls)
 
 bool SynchFlag(int& dest, int flag, IVariable* pVar, CSmartVariable<bool>& flagVar)
 {
@@ -203,7 +201,6 @@ void CAnimClipUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKeys
 //////////////////////////////////////////////////////////////////////////
 class CTransitionPropertyUIControls : public CSequencerKeyUIControls
 {
-	DECLARE_DYNCREATE(CTransitionPropertyUIControls)
 public:
 	CMannKeyPropertiesDlgFE* m_parent;
 
@@ -238,7 +235,6 @@ private:
 	CSmartVariable<float> mv_selectTime;
 	CSmartVariable<float> mv_startTime;
 };
-IMPLEMENT_DYNCREATE(CTransitionPropertyUIControls, CSequencerKeyUIControls)
 
 //////////////////////////////////////////////////////////////////////////
 bool CTransitionPropertyUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
@@ -365,7 +361,6 @@ void CTransitionPropertyUIControls::OnUIChange(IVariable* pVar, SelectedKeys& se
 //////////////////////////////////////////////////////////////////////////
 class CFragmentIDUIControls : public CSequencerKeyUIControls
 {
-	DECLARE_DYNCREATE(CFragmentIDUIControls)
 public:
 	CTagControl              m_tagControls;
 
@@ -451,7 +446,6 @@ private:
 	CSmartVariable<float>       mv_startTime;
 
 };
-IMPLEMENT_DYNCREATE(CFragmentIDUIControls, CSequencerKeyUIControls)
 
 //////////////////////////////////////////////////////////////////////////
 bool CFragmentIDUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
@@ -675,7 +669,6 @@ void CFragmentIDUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKe
 //////////////////////////////////////////////////////////////////////////
 class CProcClipUIControls : public CSequencerKeyUIControls
 {
-	DECLARE_DYNCREATE(CProcClipUIControls)
 public:
 	CMannKeyPropertiesDlgFE* m_parent;
 
@@ -711,7 +704,6 @@ private:
 	_smart_ptr<IVariable>       mv_params;
 };
 
-IMPLEMENT_DYNCREATE(CProcClipUIControls, CSequencerKeyUIControls)
 
 void AddOnSetCallback(IVariable* const pVariable, const IVariable::OnSetCallback& callback)
 {
@@ -947,7 +939,6 @@ void CProcClipUIControls::OnProceduralParamsVariableChanged(IVariable* pVar)
 //////////////////////////////////////////////////////////////////////////
 class CTagStateUIControls : public CSequencerKeyUIControls
 {
-	DECLARE_DYNCREATE(CTagStateUIControls)
 public:
 
 	CTagControl              m_tagControls;
@@ -975,7 +966,6 @@ protected:
 	}
 };
 
-IMPLEMENT_DYNCREATE(CTagStateUIControls, CSequencerKeyUIControls)
 
 //////////////////////////////////////////////////////////////////////////
 bool CTagStateUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
@@ -1053,7 +1043,6 @@ void CTagStateUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKeys
 //////////////////////////////////////////////////////////////////////////
 class CMannParamUIControls : public CSequencerKeyUIControls
 {
-	DECLARE_DYNCREATE(CMannParamUIControls)
 public:
 	static const uint32      NUM_PARAMS_EXPOSED = 7;
 
@@ -1091,7 +1080,6 @@ private:
 	CSmartVariable<bool>        mv_paramIsLocator;
 };
 
-IMPLEMENT_DYNCREATE(CMannParamUIControls, CSequencerKeyUIControls)
 
 //////////////////////////////////////////////////////////////////////////
 bool CMannParamUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
@@ -1297,4 +1285,3 @@ void CMannKeyPropertiesDlgFE::OnUpdate()
 		OnKeySelectionChange();
 	}
 }
-

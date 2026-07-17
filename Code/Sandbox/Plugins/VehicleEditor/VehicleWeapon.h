@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Objects/BaseObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "VehicleDialogComponent.h"
 
 class CVehiclePart;
@@ -14,8 +15,9 @@ class CVehiclePrototype;
  */
 class CVehicleWeapon : public CBaseObject, public CVeedObject
 {
+	friend class TObjectClassDesc<CVehicleWeapon>;
+
 public:
-	DECLARE_DYNCREATE(CVehicleWeapon)
 	~CVehicleWeapon(){}
 
 	//////////////////////////////////////////////////////////////////////////
@@ -55,11 +57,10 @@ protected:
 /*!
  * Class Description of VehicleWeapon.
  */
-class CVehicleWeaponClassDesc : public CObjectClassDesc
+class CVehicleWeaponClassDesc : public TObjectClassDesc<CVehicleWeapon>
 {
 public:
 	ObjectType     GetObjectType()   { return OBJTYPE_OTHER; }
 	const char*    ClassName()       { return "VehicleWeapon"; }
 	const char*    Category()        { return ""; }
-	CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CVehicleWeapon); }
 };

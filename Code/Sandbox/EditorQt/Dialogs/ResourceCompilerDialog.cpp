@@ -1,206 +1,201 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "StdAfx.h"
 #include "ResourceCompilerDialog.h"
 #include "Controls/QuestionDialog.h"
 
-BEGIN_MESSAGE_MAP(CResourceCompilerDialog, CXTResizeDialog)
-ON_COMMAND(IDC_CLOSE, OnClose)
-ON_COMMAND(IDC_SHOWLOG, OnShowLog)
-END_MESSAGE_MAP()
+#include <CrySystem/ISystem.h>
 
-CResourceCompilerDialog::CResourceCompilerDialog(const CString& fileName, const CString& additionalSettings,
-                                                 std::function<void(const CResourceCompilerHelper::ERcCallResult)> finishedCallback) : CXTResizeDialog(IDD_RCPROGRESS),
-	m_fileName(fileName), m_additionalSettings(additionalSettings), m_bRcCanceled(false), m_bRcFinished(false),
-	m_finishedCallback(finishedCallback)
+#include <QApplication>
+#include <QCloseEvent>
+#include <QColor>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFontDatabase>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPalette>
+#include <QProcess>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QShowEvent>
+#include <QStringList>
+#include <QTextCharFormat>
+#include <QTextCursor>
+#include <QTextEdit>
+#include <QVBoxLayout>
+
+#include <utility>
+
+CResourceCompilerDialog::CResourceCompilerDialog(const std::string& fileName, const std::string& additionalSettings,
+	std::function<void(CResourceCompilerHelper::ERcCallResult)> finishedCallback, QWidget* pParent)
+	: QDialog(pParent ? pParent : QApplication::activeWindow())
+	, m_fileName(fileName)
+	, m_additionalSettings(additionalSettings)
+	, m_pProgressBar(new QProgressBar(this))
+	, m_pOutput(new QTextEdit(this))
+	, m_pShowLogButton(new QPushButton(tr("Show Log in Explorer"), this))
+	, m_pCloseButton(new QPushButton(tr("Close"), this))
+	, m_rcCanceled(false)
+	, m_workerFinished(false)
+	, m_rcCallResult(static_cast<int>(CResourceCompilerHelper::eRcCallResult_error))
+	, m_rcFinished(false)
+	, m_threadStarted(false)
+	, m_finishedCallback(std::move(finishedCallback))
 {
+	setWindowTitle(tr("Running Resource Compiler"));
+	resize(650, 420);
+
+	m_pProgressBar->setRange(0, 100);
+	m_pProgressBar->setValue(0);
+	m_pOutput->setReadOnly(true);
+	m_pOutput->setLineWrapMode(QTextEdit::NoWrap);
+	m_pOutput->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+	m_pCloseButton->setDefault(true);
+
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addWidget(new QLabel(tr("Progress:"), this));
+	pMainLayout->addWidget(m_pProgressBar);
+	pMainLayout->addWidget(new QLabel(tr("Resource Compiler Output:"), this));
+	pMainLayout->addWidget(m_pOutput, 1);
+
+	auto* pButtonLayout = new QHBoxLayout;
+	pButtonLayout->addWidget(m_pShowLogButton);
+	pButtonLayout->addStretch();
+	pButtonLayout->addWidget(m_pCloseButton);
+	pMainLayout->addLayout(pButtonLayout);
+
+	connect(m_pShowLogButton, &QPushButton::clicked, this, &CResourceCompilerDialog::OnShowLog);
+	connect(m_pCloseButton, &QPushButton::clicked, this, &QDialog::close);
+	connect(this, &CResourceCompilerDialog::CompilerMessage, this,
+		[this](int severityValue, const QString& text)
+		{
+			const MessageSeverity severity = static_cast<MessageSeverity>(severityValue);
+			if (severity == MessageSeverity_Info)
+			{
+				AppendToOutput(text, palette().color(QPalette::Text));
+				if (text.contains(QLatin1Char('%')))
+					m_pProgressBar->setValue(text.toInt());
+			}
+			else if (severity == MessageSeverity_Warning)
+			{
+				AppendToOutput(text, QColor(221, 72, 0));
+			}
+			else if (severity == MessageSeverity_Error)
+			{
+				AppendToOutput(text, QColor(150, 0, 0));
+			}
+		}, Qt::QueuedConnection);
+	connect(this, &CResourceCompilerDialog::CompilerFinished, this,
+		[this](int result)
+		{
+			OnCompilerFinished(static_cast<CResourceCompilerHelper::ERcCallResult>(result));
+		}, Qt::QueuedConnection);
 }
 
 CResourceCompilerDialog::~CResourceCompilerDialog()
 {
-	m_bRcCanceled = true;
-	gEnv->pThreadManager->JoinThread(this, eJM_Join);
+	if (m_threadStarted)
+	{
+		if (!m_workerFinished.load(std::memory_order_acquire))
+		{
+			m_rcCanceled.store(true, std::memory_order_release);
+			m_rcHelper.TerminateCalledResourceCompiler();
+		}
+		gEnv->pThreadManager->JoinThread(this, eJM_Join);
+	}
 }
 
-BOOL CResourceCompilerDialog::OnInitDialog()
+void CResourceCompilerDialog::showEvent(QShowEvent* pEvent)
 {
-	CXTResizeDialog::OnInitDialog();
+	QDialog::showEvent(pEvent);
+	if (m_threadStarted)
+		return;
 
-	if (m_outputFont.CreateFont(
-	      14,                       // nHeight
-	      0,                        // nWidth
-	      0,                        // nEscapement
-	      0,                        // nOrientation
-	      FW_NORMAL,                // nWeight
-	      FALSE,                    // bItalic
-	      FALSE,                    // bUnderline
-	      0,                        // cStrikeOut
-	      ANSI_CHARSET,             // nCharSet
-	      OUT_DEFAULT_PRECIS,       // nOutPrecision
-	      CLIP_DEFAULT_PRECIS,      // nClipPrecision
-	      DEFAULT_QUALITY,          // nQuality
-	      DEFAULT_PITCH | FF_SWISS, // nPitchAndFamily
-	      "Consolas") != 0)
-	{
-		m_outputCtrl.SetFont(&m_outputFont, true);
-	}
-	else if (m_outputFont.CreateFont(
-	           14,                       // nHeight
-	           0,                        // nWidth
-	           0,                        // nEscapement
-	           0,                        // nOrientation
-	           FW_NORMAL,                // nWeight
-	           FALSE,                    // bItalic
-	           FALSE,                    // bUnderline
-	           0,                        // cStrikeOut
-	           ANSI_CHARSET,             // nCharSet
-	           OUT_DEFAULT_PRECIS,       // nOutPrecision
-	           CLIP_DEFAULT_PRECIS,      // nClipPrecision
-	           DEFAULT_QUALITY,          // nQuality
-	           DEFAULT_PITCH | FF_SWISS, // nPitchAndFamily
-	           "Courier New") != 0)
-	{
-		m_outputCtrl.SetFont(&m_outputFont, true);
-	}
-
-	SetResize(IDC_PROGRESS, CXTResizeRect(0, 0, 1, 0));
-	SetResize(IDC_RICHEDIT, CXTResizeRect(0, 0, 1, 1));
-	SetResize(IDC_SHOWLOG, CXTResizeRect(0, 1, 0, 1));
-	SetResize(IDC_CLOSE, CXTResizeRect(1, 1, 1, 1));
-
+	m_threadStarted = true;
 	if (!gEnv->pThreadManager->SpawnThread(this, "ResourceCompilerDialog"))
 	{
 		CryFatalError("Error spawning \"ResourceCompilerDialog\" thread.");
 	}
-
-	return TRUE;
-}
-
-void CResourceCompilerDialog::DoDataExchange(CDataExchange* pDX)
-{
-	DDX_Control(pDX, IDC_PROGRESS, m_progressCtrl);
-	DDX_Control(pDX, IDC_RICHEDIT, m_outputCtrl);
-	DDX_Control(pDX, IDC_CLOSE, m_closeButton);
 }
 
 void CResourceCompilerDialog::ThreadEntry()
 {
-	m_rcCallResult = m_rcHelper.CallResourceCompiler(m_fileName, m_additionalSettings, this, true, CResourceCompilerHelper::eRcExePath_editor);
+	const CResourceCompilerHelper::ERcCallResult result = m_rcHelper.CallResourceCompiler(
+		m_fileName.c_str(), m_additionalSettings.c_str(), this, true, CResourceCompilerHelper::eRcExePath_editor);
+	m_rcCallResult.store(static_cast<int>(result), std::memory_order_release);
+	m_workerFinished.store(true, std::memory_order_release);
 
-	if (!m_bRcCanceled)
-	{
-		m_progressCtrl.SetPos(100);
-		m_bRcFinished = true;
-
-		m_finishedCallback(m_rcCallResult);
-	}
+	if (!m_rcCanceled.load(std::memory_order_acquire))
+		Q_EMIT CompilerFinished(static_cast<int>(result));
 }
 
 void CResourceCompilerDialog::OnRCMessage(MessageSeverity severity, const char* pText)
 {
-	if (severity == IResourceCompilerListener::MessageSeverity_Info)
-	{
-		AppendToOutput(pText, true, RGB(0, 0, 0));
+	Q_EMIT CompilerMessage(static_cast<int>(severity), QString::fromLocal8Bit(pText ? pText : ""));
+}
 
-		if (strstr(pText, "%") != nullptr)
+void CResourceCompilerDialog::AppendToOutput(const QString& text, const QColor& color)
+{
+	QTextCharFormat format;
+	format.setForeground(color);
+
+	QTextCursor cursor = m_pOutput->textCursor();
+	cursor.movePosition(QTextCursor::End);
+	cursor.insertText(text + QLatin1Char('\n'), format);
+	if (!m_pOutput->hasFocus())
+	{
+		m_pOutput->setTextCursor(cursor);
+		m_pOutput->ensureCursorVisible();
+	}
+}
+
+void CResourceCompilerDialog::OnCompilerFinished(CResourceCompilerHelper::ERcCallResult result)
+{
+	if (m_rcFinished || m_rcCanceled.load(std::memory_order_acquire))
+		return;
+
+	m_rcFinished = true;
+	m_pProgressBar->setValue(100);
+	if (m_finishedCallback)
+		m_finishedCallback(result);
+}
+
+void CResourceCompilerDialog::closeEvent(QCloseEvent* pEvent)
+{
+	if (!m_rcFinished && m_workerFinished.load(std::memory_order_acquire))
+	{
+		OnCompilerFinished(static_cast<CResourceCompilerHelper::ERcCallResult>(m_rcCallResult.load(std::memory_order_acquire)));
+	}
+
+	if (!m_rcFinished && !m_rcCanceled.load(std::memory_order_acquire))
+	{
+		const auto answer = CQuestionDialog::SQuestion(
+			QString(), tr("Do you want to cancel the computation?"),
+			QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+		if (answer != QDialogButtonBox::Ok)
 		{
-			m_progressCtrl.SetPos(atoi(pText));
+			pEvent->ignore();
+			return;
+		}
+
+		if (m_workerFinished.load(std::memory_order_acquire))
+		{
+			OnCompilerFinished(static_cast<CResourceCompilerHelper::ERcCallResult>(m_rcCallResult.load(std::memory_order_acquire)));
+		}
+		else if (!m_rcCanceled.exchange(true, std::memory_order_acq_rel))
+		{
+			m_rcHelper.TerminateCalledResourceCompiler();
+			if (m_finishedCallback)
+				m_finishedCallback(CResourceCompilerHelper::eRcCallResult_crash);
 		}
 	}
-	else if (severity == IResourceCompilerListener::MessageSeverity_Warning)
-	{
-		AppendToOutput(pText, false, RGB(221, 72, 0));
-	}
-	else if (severity == IResourceCompilerListener::MessageSeverity_Error)
-	{
-		AppendToOutput(pText, false, RGB(150, 0, 0));
-	}
-}
 
-void CResourceCompilerDialog::AppendToOutput(CString text, bool bUseDefaultColor, COLORREF color)
-{
-	text += "\r\n";
-
-	CHARFORMAT charFormat;
-	// Initialize character format structure
-	charFormat.cbSize = sizeof(CHARFORMAT);
-	charFormat.dwMask = CFM_COLOR;
-	charFormat.dwEffects = bUseDefaultColor ? CFE_AUTOCOLOR : 0;
-	charFormat.crTextColor = color;
-
-	// Get the initial text length.
-	const int length = m_outputCtrl.GetWindowTextLength();
-	// Put the selection at the end of text.
-	m_outputCtrl.SetSel(length, -1);
-
-	//  Set the character format
-	m_outputCtrl.SetSelectionCharFormat(charFormat);
-
-	// Replace the selection.
-	m_outputCtrl.ReplaceSel(text);
-
-	const int visibleLines = GetNumVisibleLines();
-	if (&m_outputCtrl != m_outputCtrl.GetFocus())
-	{
-		m_outputCtrl.LineScroll(INT_MAX);
-		m_outputCtrl.LineScroll(1 - visibleLines);
-	}
-}
-
-int CResourceCompilerDialog::GetNumVisibleLines()
-{
-	CRect rect;
-	long firstChar, lastChar;
-	long firstLine, lastLine;
-
-	// Get client rect of rich edit control
-	m_outputCtrl.GetClientRect(rect);
-
-	// Get character index close to upper left corner
-	firstChar = m_outputCtrl.CharFromPos(CPoint(0, 0));
-
-	// Get character index close to lower right corner
-	lastChar = m_outputCtrl.CharFromPos(CPoint(rect.right, rect.bottom));
-	if (lastChar < 0)
-	{
-		lastChar = m_outputCtrl.GetTextLength();
-	}
-
-	// Convert to lines
-	firstLine = m_outputCtrl.LineFromChar(firstChar);
-	lastLine = m_outputCtrl.LineFromChar(lastChar);
-
-	return (lastLine - firstLine);
-}
-
-void CResourceCompilerDialog::OnClose()
-{
-
-	if (!m_bRcFinished &&
-	    QDialogButtonBox::StandardButton::Ok == CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr("Do you want to cancel the computation?"), QDialogButtonBox::StandardButton::Ok | QDialogButtonBox::StandardButton::Cancel))
-	{
-		m_bRcCanceled = true;
-		m_rcHelper.TerminateCalledResourceCompiler();
-		m_finishedCallback(CResourceCompilerHelper::eRcCallResult_crash);
-		EndDialog(IDCANCEL);
-	}
-	else
-	{
-		EndDialog(IDOK);
-	}
+	pEvent->accept();
 }
 
 void CResourceCompilerDialog::OnShowLog()
 {
-	char workingDirectory[MAX_PATH];
-	GetCurrentDirectory(MAX_PATH, workingDirectory);
-
-	CString path(workingDirectory);
-	path.Append("/Bin64/rc/rc_log.log");
-
-	// Explorer command lines needs windows style paths
-	path.Replace('/', '\\');
-
-	const CString parameters = "/select," + path;
-	ShellExecute(NULL, "Open", "explorer.exe", parameters, "", SW_NORMAL);
+	const QString logPath = QDir::current().absoluteFilePath(QStringLiteral("Bin64/rc/rc_log.log"));
+	QProcess::startDetached(QStringLiteral("explorer.exe"),
+		QStringList() << (QStringLiteral("/select,") + QDir::toNativeSeparators(logPath)));
 }

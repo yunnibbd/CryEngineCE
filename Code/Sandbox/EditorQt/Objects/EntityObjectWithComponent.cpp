@@ -6,8 +6,6 @@
 #include <IObjectManager.h>
 
 REGISTER_CLASS_DESC(CEntityWithComponentClassDesc);
-IMPLEMENT_DYNCREATE(CEntityObjectWithComponent, CEntityObject)
-
 bool CEntityObjectWithComponent::Init(CBaseObject* prev, const string& file)
 {
 	if (file.size() > 0)

@@ -980,7 +980,7 @@ void CCryEditApp::OnEditDuplicate()
 	}
 
 	CEditTool* pTool = GetIEditorImpl()->GetLevelEditorSharedState()->GetEditTool();
-	if (pTool && pTool->IsKindOf(RUNTIME_CLASS(CObjectCloneTool)))
+	if (dynamic_cast<CObjectCloneTool*>(pTool))
 	{
 		((CObjectCloneTool*)pTool)->Accept();
 	}

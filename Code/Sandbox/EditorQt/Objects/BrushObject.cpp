@@ -34,8 +34,6 @@
 
 REGISTER_CLASS_DESC(CBrushObjectClassDesc);
 
-IMPLEMENT_DYNCREATE(CBrushObject, CBaseObject)
-
 class CUndoSetGeometryFile : public IUndoObject
 {
 public:
@@ -776,7 +774,7 @@ void CBrushObject::CreateInspectorWidgets(CInspectorWidgetCreator& creator)
 bool CBrushObject::ConvertFromObject(CBaseObject* object)
 {
 	__super::ConvertFromObject(object);
-	if (object->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (dynamic_cast<const CEntityObject*>(object))
 	{
 		CEntityObject* entity = (CEntityObject*)object;
 		IEntity* pIEntity = entity->GetIEntity();
@@ -1055,7 +1053,7 @@ void CBrushObject::GatherUsedResources(CUsedResources& resources)
 
 bool CBrushObject::IsSimilarObject(CBaseObject* pObject)
 {
-	if (pObject->GetClassDesc() == GetClassDesc() && GetRuntimeClass() == pObject->GetRuntimeClass())
+	if (pObject->GetClassDesc() == GetClassDesc() && IsSameRuntimeType(pObject))
 	{
 		CBrushObject* pBrush = (CBrushObject*)pObject;
 		if ((string)mv_geometryFile == (string)pBrush->mv_geometryFile)

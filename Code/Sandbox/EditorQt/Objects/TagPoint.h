@@ -31,9 +31,9 @@ struct STagPointPreferences : public SPreferencePage
 
 class CTagPoint : public CEntityObject
 {
-public:
-	DECLARE_DYNCREATE(CTagPoint)
+	friend class TObjectClassDesc<CTagPoint>;
 
+public:
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -64,8 +64,9 @@ protected:
  */
 class CNavigationSeedPoint : public CTagPoint
 {
+	friend class TObjectClassDesc<CNavigationSeedPoint>;
+
 public:
-	DECLARE_DYNCREATE(CNavigationSeedPoint)
 	virtual void Display(CObjectRenderHelper& objRenderHelper) override
 	{
 		DrawDefault(objRenderHelper.GetDisplayContextRef());
@@ -81,23 +82,21 @@ protected:
 /*!
  * Class Description of TagPoint.
  */
-class CTagPointClassDesc : public CObjectClassDesc
+class CTagPointClassDesc : public TObjectClassDesc<CTagPoint>
 {
 public:
 	ObjectType          GetObjectType()              { return OBJTYPE_TAGPOINT; }
 	const char*         ClassName()                  { return "StdTagPoint"; }
 	const char*         Category()                   { return ""; }
-	CRuntimeClass*      GetRuntimeClass()            { return RUNTIME_CLASS(CTagPoint); }
 	virtual const char* GetTextureIcon()             { return "%EDITOR%/ObjectIcons/TagPoint.bmp"; }
 	virtual bool        IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("TagPoint") != nullptr; }
 };
 
-class CNavigationSeedPointClassDesc : public CObjectClassDesc
+class CNavigationSeedPointClassDesc : public TObjectClassDesc<CNavigationSeedPoint>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_TAGPOINT; }
 	const char*    ClassName()                  { return "NavigationSeedPoint"; }
 	const char*    Category()                   { return "AI"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CNavigationSeedPoint); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("NavigationSeedPoint") != nullptr; }
 };

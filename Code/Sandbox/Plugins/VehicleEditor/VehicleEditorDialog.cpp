@@ -853,14 +853,14 @@ void CVehicleEditorDialog::OnFileSaveAs()
 //////////////////////////////////////////////////////////////////////////////
 namespace
 {
-void GetObjectsByClassRec(CBaseObject* pObject, const CRuntimeClass* pClass, std::vector<CBaseObject*>& objectsOut)
+void GetObjectsByClassRec(CBaseObject* pObject, const SObjectTypeQuery& typeQuery, std::vector<CBaseObject*>& objectsOut)
 {
 	if (pObject == NULL)
 	{
 		return;
 	}
 
-	if (pObject->IsKindOf(pClass))
+	if (typeQuery.Matches(pObject))
 	{
 		objectsOut.push_back(pObject);
 	}
@@ -868,14 +868,14 @@ void GetObjectsByClassRec(CBaseObject* pObject, const CRuntimeClass* pClass, std
 	for (int i = 0; i < pObject->GetChildCount(); i++)
 	{
 		CBaseObject* pChildObject = pObject->GetChild(i);
-		GetObjectsByClassRec(pChildObject, pClass, objectsOut);
+		GetObjectsByClassRec(pChildObject, typeQuery, objectsOut);
 	}
 }
 }
 
-void CVehicleEditorDialog::GetObjectsByClass(const CRuntimeClass* pClass, std::vector<CBaseObject*>& objects)
+void CVehicleEditorDialog::GetObjectsByClass(const SObjectTypeQuery& typeQuery, std::vector<CBaseObject*>& objects)
 {
-	GetObjectsByClassRec(m_pVehicle, pClass, objects);
+	GetObjectsByClassRec(m_pVehicle, typeQuery, objects);
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -907,17 +907,17 @@ void CVehicleEditorDialog::OnPropsSelChanged(CPropertyItem* pItem)
 	switch (varType)
 	{
 	case IVariable::DT_VEEDHELPER:
-		GetObjectsByClass(RUNTIME_CLASS(CVehicleHelper), objects);
+		GetObjectsByClass(MakeObjectTypeQuery<CVehicleHelper>(), objects);
 		// Components can be also specified as helpers...
-		GetObjectsByClass(RUNTIME_CLASS(CVehicleComponent), objects);
+		GetObjectsByClass(MakeObjectTypeQuery<CVehicleComponent>(), objects);
 		break;
 
 	case IVariable::DT_VEEDPART:
-		GetObjectsByClass(RUNTIME_CLASS(CVehiclePart), objects);
+		GetObjectsByClass(MakeObjectTypeQuery<CVehiclePart>(), objects);
 		break;
 
 	case IVariable::DT_VEEDCOMP:
-		GetObjectsByClass(RUNTIME_CLASS(CVehicleComponent), objects);
+		GetObjectsByClass(MakeObjectTypeQuery<CVehicleComponent>(), objects);
 		break;
 	}
 
@@ -1015,7 +1015,7 @@ bool CVehicleEditorDialog::OpenVehicle(bool silent /*=false*/)
 		return false;
 	}
 
-	if (!obj->IsKindOf(RUNTIME_CLASS(CEntityObject)))
+	if (!dynamic_cast<const CEntityObject*>(obj))
 	{
 		if (!silent)
 		{

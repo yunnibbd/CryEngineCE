@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Objects/EntityObject.h"
+#include "Objects/ObjectClassDescFactory.h"
 #include "SmartObjectsEditorDialog.h"
 
 /*!
@@ -10,6 +11,8 @@
  */
 class CSmartObject : public CEntityObject
 {
+	friend class TObjectClassDesc<CSmartObject>;
+
 private:
 	Matrix34                              m_statObjWorldMatrix;
 
@@ -20,8 +23,6 @@ protected:
 	CSOLibrary::CClassTemplateData const* m_pClassTemplate;
 
 public:
-	DECLARE_DYNCREATE(CSmartObject)
-
 	//////////////////////////////////////////////////////////////////////////
 	// Overrides from CBaseObject.
 	//////////////////////////////////////////////////////////////////////////
@@ -57,12 +58,11 @@ public:
 /*!
  * Class Description of SmartObject.
  */
-class CSmartObjectClassDesc : public CObjectClassDesc
+class CSmartObjectClassDesc : public TObjectClassDesc<CSmartObject>
 {
 public:
 	ObjectType     GetObjectType()              { return OBJTYPE_AIPOINT; }
 	const char*    ClassName()                  { return "SmartObject"; }
 	const char*    Category()                   { return "AI"; }
-	CRuntimeClass* GetRuntimeClass()            { return RUNTIME_CLASS(CSmartObject); }
 	virtual bool   IsCreatable() const override { return gEnv->pEntitySystem->GetClassRegistry()->FindClass("SmartObject") != nullptr; }
 };

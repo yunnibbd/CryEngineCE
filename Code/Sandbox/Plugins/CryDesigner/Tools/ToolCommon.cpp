@@ -68,7 +68,7 @@ void GetSelectedObjectList(std::vector<MainContext>& selections)
 DesignerEditor* GetDesigner()
 {
 	CEditTool* pEditor = GetIEditor()->GetLevelEditorSharedState()->GetEditTool();
-	if (!pEditor || !pEditor->IsKindOf(RUNTIME_CLASS(DesignerEditor)))
+	if (!pEditor || !dynamic_cast<const DesignerEditor*>(pEditor))
 		return NULL;
 	return (DesignerEditor*)pEditor;
 }
