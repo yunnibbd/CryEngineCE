@@ -485,7 +485,7 @@ afx_msg void CMannContextEditorDialog::OnImportBackground()
 		StripBackgroundXML(xmlData);
 
 		const uint32 numObjects = xmlData->getChildCount();
-		std::vector<CString> objectNames;
+		std::vector<std::string> objectNames;
 		objectNames.resize(numObjects);
 		for (uint32 i = 0; i < numObjects; i++)
 		{
@@ -494,7 +494,7 @@ afx_msg void CMannContextEditorDialog::OnImportBackground()
 		}
 
 		CMannImportBackgroundDialog dlgImportBackground(objectNames);
-		if (dlgImportBackground.DoModal() == IDOK)
+		if (dlgImportBackground.exec() == QDialog::Accepted)
 		{
 			int curRoot = dlgImportBackground.GetCurrentRoot();
 			QuatT rootTran(IDENTITY);

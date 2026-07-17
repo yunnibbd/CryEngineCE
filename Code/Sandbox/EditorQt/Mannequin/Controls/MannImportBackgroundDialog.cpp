@@ -1,53 +1,40 @@
 // Copyright 2014-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-// This is the source file for importing background objects into Mannequin.
-// The recomended way to call this dialog is through DoModal() method.
-
-#include "stdafx.h"
 #include "MannImportBackgroundDialog.h"
 
-//////////////////////////////////////////////////////////////////////////
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QVBoxLayout>
 
-CMannImportBackgroundDialog::CMannImportBackgroundDialog(std::vector<CString>& loadedObjects) :
-	CDialog(IDD_MANN_IMPORT_BACKGROUND),
-	m_loadedObjects(loadedObjects),
-	m_selectedRoot(-1)
+CMannImportBackgroundDialog::CMannImportBackgroundDialog(
+	const std::vector<std::string>& loadedObjects, QWidget* pParent)
+	: QDialog(pParent)
+	, m_pRootObject(new QComboBox(this))
+	, m_selectedRoot(-1)
 {
+	setWindowTitle(tr("Import Background"));
+	resize(480, 150);
+
+	m_pRootObject->addItem(tr("None"));
+	for (const std::string& objectName : loadedObjects)
+		m_pRootObject->addItem(QString::fromUtf8(objectName.c_str()));
+	m_pRootObject->setCurrentIndex(0);
+
+	auto* pFormLayout = new QFormLayout;
+	pFormLayout->addRow(tr("Root Object"), m_pRootObject);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addLayout(pFormLayout);
+	pMainLayout->addStretch();
+	pMainLayout->addWidget(pButtons);
+
+	connect(pButtons, &QDialogButtonBox::accepted, this,
+		[this]()
+		{
+			m_selectedRoot = m_pRootObject->currentIndex() - 1;
+			accept();
+		});
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 }
-
-//////////////////////////////////////////////////////////////////////////
-
-void CMannImportBackgroundDialog::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_ROOT_OBJECT, m_comboRoot);
-}
-
-//////////////////////////////////////////////////////////////////////////
-
-BOOL CMannImportBackgroundDialog::OnInitDialog()
-{
-	if (__super::OnInitDialog() == FALSE)
-		return FALSE;
-
-	// Context combos
-	const uint32 numObjects = m_loadedObjects.size();
-	m_comboRoot.AddString("None");
-	for (uint32 i = 0; i < numObjects; i++)
-	{
-		m_comboRoot.AddString(m_loadedObjects[i]);
-	}
-
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-
-void CMannImportBackgroundDialog::OnOK()
-{
-	__super::OnOK();
-
-	m_selectedRoot = m_comboRoot.GetCurSel() - 1;
-}
-
-//////////////////////////////////////////////////////////////////////////

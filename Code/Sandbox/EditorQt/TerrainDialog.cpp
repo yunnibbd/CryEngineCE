@@ -269,39 +269,46 @@ void CTerrainDialog::OnTerrainGenerate()
 	// Generate a terrain
 	////////////////////////////////////////////////////////////////////////
 
-	SNoiseParams sParam;
-	CGenerationParam cDialog;
+	STerrainGenerationParameters parameters;
 
 	if (GetLastParam()->bValid)
 	{
-		// Use last parameters
-		cDialog.LoadParam(GetLastParam());
-	}
-	else
-	{
-		// Set default parameters for the dialog
-		cDialog.m_sldFrequency = (int) (7.0f * 10); // Feature Size
-		cDialog.m_sldFade = (int) (0.46f * 10);     // Bumpiness
-		cDialog.m_sldPasses = 8;                    // Detail (Passes)
-		cDialog.m_sldRandomBase = 1;                // Variation
-		cDialog.m_sldBlur = 0;
-		cDialog.m_sldCover = 0;
-		cDialog.m_sldSharpness = (int) (0.999f * 1000);
-		cDialog.m_sldFrequencyStep = (int) (2.0f * 10);
+		const SNoiseParams* pLastParameters = GetLastParam();
+		parameters.passes = pLastParameters->iPasses;
+		parameters.frequency = pLastParameters->fFrequency;
+		parameters.frequencyStep = pLastParameters->fFrequencyStep;
+		parameters.fade = pLastParameters->fFade;
+		parameters.cover = pLastParameters->iCover;
+		parameters.random = pLastParameters->iRandom;
+		parameters.sharpness = pLastParameters->iSharpness;
+		parameters.blur = pLastParameters->iSmoothness;
 	}
 
 	// Show the generation parameter dialog
-	if (cDialog.DoModal() == IDCANCEL)
+	CLogFile::WriteLine("Opening generation parameter dialog...");
+	CGenerationParam cDialog(parameters);
+	if (cDialog.exec() != QDialog::Accepted)
 		return;
 
 	CLogFile::WriteLine("Generating new terrain...");
 	CUndo undo("Generate Terrain");
 
-	// Fill the parameter structure for the terrain generation
-	cDialog.FillParam(&sParam);
+	// Fill the parameter structure for the terrain generation.
+	const STerrainGenerationParameters& selectedParameters = cDialog.GetParameters();
+	SNoiseParams sParam;
+	sParam.iCover = selectedParameters.cover;
+	sParam.iPasses = selectedParameters.passes;
+	sParam.fFrequencyStep = selectedParameters.frequencyStep;
+	sParam.fFrequency = selectedParameters.frequency;
+	sParam.iSmoothness = selectedParameters.blur;
+	sParam.iRandom = selectedParameters.random;
+	sParam.fFade = selectedParameters.fade;
+	sParam.iSharpness = selectedParameters.sharpness;
 	sParam.iWidth = m_pHeightmap->GetWidth();
 	sParam.iHeight = m_pHeightmap->GetHeight();
 	sParam.bBlueSky = false;
+	CryLog("Retrieving parameters (fFade: %f, fFreq: %f, fFreqStep: %f) from dialog...",
+	       sParam.fFade, sParam.fFrequency, sParam.fFrequencyStep);
 
 	// Save the parameters
 	ZeroStruct(*m_sLastParam);

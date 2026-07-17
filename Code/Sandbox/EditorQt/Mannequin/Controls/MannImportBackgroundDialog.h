@@ -2,25 +2,21 @@
 
 #pragma once
 
-// This is the header file for importing background objects into Mannequin.
-// The recomended way to call this dialog is through DoModal() method.
+#include <QDialog>
 
-class CMannImportBackgroundDialog : public CDialog
+#include <string>
+#include <vector>
+
+class QComboBox;
+
+class CMannImportBackgroundDialog : public QDialog
 {
 public:
-	CMannImportBackgroundDialog(std::vector<CString>& loadedObjects);
+	explicit CMannImportBackgroundDialog(const std::vector<std::string>& loadedObjects, QWidget* pParent = nullptr);
 
-	void DoDataExchange(CDataExchange* pDX);
-	BOOL OnInitDialog();
-	void OnOK();
+	int GetCurrentRoot() const { return m_selectedRoot; }
 
-	int  GetCurrentRoot() const
-	{
-		return m_selectedRoot;
-	}
-
-protected:
-	const std::vector<CString>& m_loadedObjects;
-	CComboBox                   m_comboRoot;
-	int                         m_selectedRoot;
+private:
+	QComboBox* m_pRootObject;
+	int        m_selectedRoot;
 };

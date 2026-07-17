@@ -1,169 +1,95 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "stdafx.h"
 #include "GenerationParam.h"
-#include "Noise.h"
-#include "LogFile.h"
 
-CGenerationParam::CGenerationParam(CWnd* pParent /*=NULL*/)
-	: CDialog(CGenerationParam::IDD, pParent)
+#include <QDialogButtonBox>
+#include <QGridLayout>
+#include <QLabel>
+#include <QSlider>
+#include <QVBoxLayout>
+
+namespace
 {
+struct SSliderDefinition
+{
+	const char* label;
+	int         minimum;
+	int         maximum;
+	int         value;
+};
 }
 
-void CGenerationParam::DoDataExchange(CDataExchange* pDX)
+CGenerationParam::CGenerationParam(const STerrainGenerationParameters& parameters, QWidget* pParent)
+	: QDialog(pParent)
+	, m_parameters(parameters)
+	, m_sliders{}
+	, m_valueLabels{}
 {
-	CDialog::DoDataExchange(pDX);
-	//{{AFX_DATA_MAP(CGenerationParam)
-	DDX_Slider(pDX, IDC_PASSES, m_sldPasses);
-	DDX_Slider(pDX, IDC_FREQUENCY, m_sldFrequency);
-	DDX_Slider(pDX, IDC_FREQSTEP, m_sldFrequencyStep);
-	DDX_Slider(pDX, IDC_FADE, m_sldFade);
-	DDX_Slider(pDX, IDC_COVER, m_sldCover);
-	DDX_Slider(pDX, IDC_RAND, m_sldRandomBase);
-	DDX_Slider(pDX, IDC_SHARPNESS, m_sldSharpness);
-	DDX_Slider(pDX, IDC_BLUR, m_sldBlur);
-	//}}AFX_DATA_MAP
+	setWindowTitle(tr("Generation"));
+	resize(560, 330);
+
+	const std::array<SSliderDefinition, eParameter_Count> definitions = {{
+		{ "Detail (Passes)", 1, 10, parameters.passes },
+		{ "Feature Size (Frequency)", 11, 100, static_cast<int>(parameters.frequency * 10.0f) },
+		{ "Bumpiness / Noise (Fade)", 1, 20, static_cast<int>(parameters.fade * 10.0f) },
+		{ "Variation (Random Base)", 0, 32, parameters.random },
+		{ "Blurring (Blur Passes)", 0, 3, parameters.blur },
+		{ "Cover (Exp. Subtract)", 0, 255, parameters.cover },
+		{ "Sharpness (Exp. Base)", 990, 999, static_cast<int>(parameters.sharpness * 1000.0f) },
+		{ "Sharpness (Freq. Step)", 10, 25, static_cast<int>(parameters.frequencyStep * 10.0f) },
+	}};
+
+	auto* pGridLayout = new QGridLayout;
+	for (int i = 0; i < eParameter_Count; ++i)
+	{
+		const SSliderDefinition& definition = definitions[i];
+		m_sliders[i] = new QSlider(Qt::Horizontal, this);
+		m_sliders[i]->setRange(definition.minimum, definition.maximum);
+		m_sliders[i]->setValue(definition.value);
+		m_valueLabels[i] = new QLabel(this);
+		m_valueLabels[i]->setMinimumWidth(55);
+		m_valueLabels[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+
+		pGridLayout->addWidget(new QLabel(tr(definition.label), this), i, 0);
+		pGridLayout->addWidget(m_sliders[i], i, 1);
+		pGridLayout->addWidget(m_valueLabels[i], i, 2);
+		connect(m_sliders[i], &QSlider::valueChanged, this,
+			[this](int) { UpdateValueLabels(); });
+	}
+	pGridLayout->setColumnStretch(1, 1);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->addLayout(pGridLayout);
+	pMainLayout->addStretch();
+	pMainLayout->addWidget(pButtons);
+
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CGenerationParam::ApplyAndAccept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	UpdateValueLabels();
 }
 
-BEGIN_MESSAGE_MAP(CGenerationParam, CDialog)
-//{{AFX_MSG_MAP(CGenerationParam)
-ON_WM_HSCROLL()
-//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-BOOL CGenerationParam::OnInitDialog()
+void CGenerationParam::UpdateValueLabels()
 {
-	////////////////////////////////////////////////////////////////////////
-	// Set the ranges for the slider controls
-	////////////////////////////////////////////////////////////////////////
-
-	CSliderCtrl ctrlSlider;
-
-	CLogFile::WriteLine("Opening generation parameter dialog...");
-
-	CDialog::OnInitDialog();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_PASSES)->m_hWnd));
-	ctrlSlider.SetRange(1, 10, TRUE);
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_FREQUENCY)->m_hWnd));
-	ctrlSlider.SetRange(11, 100, TRUE); // Has to be divided by 10
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_FREQSTEP)->m_hWnd));
-	ctrlSlider.SetRange(10, 25, TRUE); // Has to be divided by 10
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_FADE)->m_hWnd));
-	ctrlSlider.SetRange(1, 20, TRUE); // Has to be divided by 10
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_COVER)->m_hWnd));
-	ctrlSlider.SetRange(0, 255, TRUE);
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_RAND)->m_hWnd));
-	ctrlSlider.SetRange(0, 32, TRUE);
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_SHARPNESS)->m_hWnd));
-	ctrlSlider.SetRange(990, 999, TRUE); // Has to be divided by 1000
-	ctrlSlider.Detach();
-
-	VERIFY(ctrlSlider.Attach(GetDlgItem(IDC_BLUR)->m_hWnd));
-	ctrlSlider.SetRange(0, 3, TRUE);
-	ctrlSlider.Detach();
-
-	UpdateStaticNum();
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	              // EXCEPTION: OCX Property Pages should return FALSE
+	m_valueLabels[eParameter_Passes]->setText(QString::number(m_sliders[eParameter_Passes]->value()));
+	m_valueLabels[eParameter_Frequency]->setText(QString::number(m_sliders[eParameter_Frequency]->value() / 10.0f, 'f', 1));
+	m_valueLabels[eParameter_Fade]->setText(QString::number(m_sliders[eParameter_Fade]->value() / 10.0f, 'f', 1));
+	m_valueLabels[eParameter_Random]->setText(QString::number(m_sliders[eParameter_Random]->value()));
+	m_valueLabels[eParameter_Blur]->setText(QString::number(m_sliders[eParameter_Blur]->value()));
+	m_valueLabels[eParameter_Cover]->setText(QString::number(m_sliders[eParameter_Cover]->value()));
+	m_valueLabels[eParameter_Sharpness]->setText(QString::number(m_sliders[eParameter_Sharpness]->value() / 1000.0f, 'f', 3));
+	m_valueLabels[eParameter_FrequencyStep]->setText(QString::number(m_sliders[eParameter_FrequencyStep]->value() / 10.0f, 'f', 1));
 }
 
-void CGenerationParam::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
+void CGenerationParam::ApplyAndAccept()
 {
-	UpdateStaticNum();
-
-	CDialog::OnHScroll(nSBCode, nPos, pScrollBar);
-}
-
-void CGenerationParam::UpdateStaticNum()
-{
-	////////////////////////////////////////////////////////////////////////
-	// Update the static number controls with the values from the sliders
-	////////////////////////////////////////////////////////////////////////
-
-	char szFloatNum[32];
-
-	VERIFY(UpdateData(TRUE));
-
-	// Passes
-	SetDlgItemInt(IDC_PASSES_NUM, m_sldPasses, FALSE);
-
-	// Frequency
-	cry_sprintf(szFloatNum, "%f", m_sldFrequency / 10.0f);
-	SetDlgItemText(IDC_FREQUENCY_NUM, szFloatNum);
-
-	// Frequency step
-	cry_sprintf(szFloatNum, "%f", m_sldFrequencyStep / 10.0f);
-	SetDlgItemText(IDC_FREQSTEP_NUM, szFloatNum);
-
-	// Fade
-	cry_sprintf(szFloatNum, "%f", m_sldFade / 10.0f);
-	SetDlgItemText(IDC_FADE_NUM, szFloatNum);
-
-	// Cover
-	SetDlgItemInt(IDC_COVER_NUM, m_sldCover, FALSE);
-
-	// Random base
-	SetDlgItemInt(IDC_RAND_NUM, m_sldRandomBase, FALSE);
-
-	// Sharpness
-	cry_sprintf(szFloatNum, "%f", m_sldSharpness / 1000.0f);
-	SetDlgItemText(IDC_SHARPNESS_NUM, szFloatNum);
-
-	// Blurring
-	SetDlgItemInt(IDC_BLUR_NUM, m_sldBlur, FALSE);
-}
-
-void CGenerationParam::FillParam(SNoiseParams* pParam)
-{
-	////////////////////////////////////////////////////////////////////////
-	// Fill a SNoiseParams structure with the data from the dialog
-	////////////////////////////////////////////////////////////////////////
-
-	pParam->bBlueSky = false;
-	pParam->fFade = m_sldFade / 10.0f;
-	pParam->fFrequency = m_sldFrequency / 10.0f;
-	pParam->fFrequencyStep = m_sldFrequencyStep / 10.0f;
-	pParam->iCover = m_sldCover;
-	pParam->iHeight = 512;
-	pParam->iPasses = m_sldPasses;
-	pParam->iRandom = m_sldRandomBase;
-	pParam->iSharpness = m_sldSharpness / 1000.0f;
-	pParam->iSmoothness = m_sldBlur;
-	pParam->iWidth = 512;
-
-	CryLog("Retrieving parameters (fFade: %f, fFreq: %f, fFreqStep: %f) from dialog...",
-	       pParam->fFade, pParam->fFrequency, pParam->fFrequencyStep);
-}
-
-void CGenerationParam::LoadParam(SNoiseParams* pParam)
-{
-	////////////////////////////////////////////////////////////////////////
-	// Fill the dialog with the data from the SNoiseParams structure
-	////////////////////////////////////////////////////////////////////////
-
-	m_sldFade = (int) (pParam->fFade * 10.0f);
-	m_sldFrequency = (int) (pParam->fFrequency * 10.0f);
-	m_sldFrequencyStep = (int) (pParam->fFrequencyStep * 10.0f);
-	m_sldCover = pParam->iCover;
-	m_sldPasses = pParam->iPasses;
-	m_sldRandomBase = pParam->iRandom;
-	m_sldSharpness = (int) (pParam->iSharpness * 1000.0f);
-	m_sldBlur = pParam->iSmoothness;
-
-	CryLog("Loading parameters (fFade: %f, fFreq: %f, fFreqStep: %f) to dialog...",
-	       pParam->fFade, pParam->fFrequency, pParam->fFrequencyStep);
+	m_parameters.passes = m_sliders[eParameter_Passes]->value();
+	m_parameters.frequency = m_sliders[eParameter_Frequency]->value() / 10.0f;
+	m_parameters.fade = m_sliders[eParameter_Fade]->value() / 10.0f;
+	m_parameters.random = m_sliders[eParameter_Random]->value();
+	m_parameters.blur = m_sliders[eParameter_Blur]->value();
+	m_parameters.cover = m_sliders[eParameter_Cover]->value();
+	m_parameters.sharpness = m_sliders[eParameter_Sharpness]->value() / 1000.0f;
+	m_parameters.frequencyStep = m_sliders[eParameter_FrequencyStep]->value() / 10.0f;
+	accept();
 }

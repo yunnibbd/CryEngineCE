@@ -51,8 +51,10 @@ def build(bld):
 					'CustomActions/CustomActionDialog.cpp',
 					'Dialogs/DuplicatedObjectsHandlerDlg.cpp',
 					'Dialogs/ResourceCompilerDialog.cpp',
+					'Mannequin/Controls/MannImportBackgroundDialog.cpp',
 					'MissionSelectDialog.cpp',
 					'ResizeResolutionDialog.cpp',
+					'Terrain/GenerationParam.cpp',
 					'TerrainFormulaDlg.cpp'
 				],
 				disable_pch = True,
