@@ -3,93 +3,57 @@
 #pragma once
 
 #include <CryFlowGraph/IFlowGraphModuleManager.h>
-#include "resource.h"
-#include "DragNDropListBox.h"
 
-class CHyperGraphDialog;
-class CXTPTaskPanel;
-class CHyperGraph;
+#include <QDialog>
 
+class QComboBox;
+class QLineEdit;
+class QLayout;
+class QListWidget;
 
-typedef std::vector<IFlowGraphModule::SModulePortConfig> TPorts;
+using TPorts = std::vector<IFlowGraphModule::SModulePortConfig>;
 
-//////////////////////////////////////////////////////////////////////////
-//! CFlowGraphEditModuleDlg - popup dialog allowing adding/removing/editing module inputs + outputs
-class CFlowGraphEditModuleDlg : public CDialog
+//! Popup dialog allowing adding/removing/editing module inputs and outputs.
+class CFlowGraphEditModuleDlg final : public QDialog
 {
-	DECLARE_DYNAMIC(CFlowGraphEditModuleDlg)
-
 public:
-	CFlowGraphEditModuleDlg(IFlowGraphModule* pModule, CWnd* pParent = NULL);   // standard constructor
+	explicit CFlowGraphEditModuleDlg(IFlowGraphModule* pModule, QWidget* pParent = nullptr);
 
-	static CString        GetDataTypeName(EFlowDataTypes type);
-	static EFlowDataTypes GetDataType(const CString& itemType);
-	static void           FillDataTypes(CComboBox& comboBox);
+	static QString        GetDataTypeName(EFlowDataTypes type);
+	static EFlowDataTypes GetDataType(const QString& itemType);
+	static void           FillDataTypes(QComboBox& comboBox);
 
 protected:
-
-	// Dialog Data
-	enum { IDD = IDD_FG_EDIT_MODULE };
-
-	CDragNDropListBox m_inputListCtrl;
-	CDragNDropListBox m_outputListCtrl;
-
-	void         RefreshControl();
-
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-	virtual BOOL OnInitDialog();
-
-	afx_msg void OnCommand_NewInput();
-	afx_msg void OnCommand_DeleteInput();
-	afx_msg void OnCommand_EditInput();
-	void OnCommand_ReorderInput(int oldPos, int newPos);
-
-	afx_msg void OnCommand_NewOutput();
-	afx_msg void OnCommand_DeleteOutput();
-	afx_msg void OnCommand_EditOutput();
-	void OnCommand_ReorderOutput(int oldPos, int newPos);
-
-	virtual void OnOK();
-
-	DECLARE_MESSAGE_MAP()
-	
-	IFlowGraphModule* m_pModule;
-	TPorts m_inputs;
-	TPorts m_outputs;
+	void accept() override;
 
 private:
-	void AddDataTypes();
-	typedef std::map<EFlowDataTypes, CString> TDataTypes;
-	static TDataTypes m_flowDataTypes;
+	void CreatePortList(const QString& title, TPorts& ports, QListWidget*& pList, QLayout& parentLayout);
+	void AddPort(TPorts& ports, QListWidget& list, bool input);
+	void DeletePorts(TPorts& ports, QListWidget& list);
+	void EditPort(TPorts& ports, QListWidget& list);
+	void ApplyListOrder(QListWidget& list, TPorts& ports);
+	void RefreshControl();
+	void RefreshList(QListWidget& list, const TPorts& ports);
+
+	IFlowGraphModule* m_pModule = nullptr;
+	QListWidget*      m_pInputList = nullptr;
+	QListWidget*      m_pOutputList = nullptr;
+	TPorts            m_inputs;
+	TPorts            m_outputs;
 };
 
-//////////////////////////////////////////////////////////////////////////
-//! Popup dialog creating a new module input/output or editing an existing one
-class CFlowGraphNewModuleInputDlg : public CDialog
+//! Popup dialog creating a new module input/output or editing an existing one.
+class CFlowGraphNewModuleInputDlg final : public QDialog
 {
-	DECLARE_DYNAMIC(CFlowGraphNewModuleInputDlg)
-
 public:
-	CFlowGraphNewModuleInputDlg(IFlowGraphModule::SModulePortConfig* pPort, TPorts* pOtherPorts, CWnd* pParent = NULL);   // standard constructor
-	virtual ~CFlowGraphNewModuleInputDlg() {}
+	CFlowGraphNewModuleInputDlg(IFlowGraphModule::SModulePortConfig* pPort, TPorts* pOtherPorts, QWidget* pParent = nullptr);
 
 protected:
+	void accept() override;
 
-	// Dialog Data
-	enum { IDD = IDD_FG_NEW_MODULE_INPUT };
-
-	CComboBox m_inputTypesCtrl;
-	CEdit     m_inputNameCtrl;
-
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-	virtual BOOL OnInitDialog();
-
-	virtual void OnOK();
-
-	DECLARE_MESSAGE_MAP()
-
-	void RefreshControl();
-
-	IFlowGraphModule::SModulePortConfig* m_pPort;
-	TPorts* m_pOtherPorts;
+private:
+	IFlowGraphModule::SModulePortConfig* m_pPort = nullptr;
+	TPorts*                              m_pOtherPorts = nullptr;
+	QLineEdit*                           m_pName = nullptr;
+	QComboBox*                           m_pType = nullptr;
 };

@@ -2,54 +2,50 @@
 
 #pragma once
 
-#include "Controls/ColorCheckBox.h"
-#include <Util/Image.h>
+#include <CryCore/Platform/platform.h>
+#include <CryString/CryString.h>
 
-class CTerrainTextureExport : public CDialog
+#include <QDialog>
+#include <QImage>
+
+#include <memory>
+
+class CTerrainTexGen;
+class QEvent;
+class QLineEdit;
+class QWidget;
+
+class CTerrainTextureExport final : public QDialog
 {
 public:
-	CTerrainTextureExport(CWnd* pParent = nullptr);
-	~CTerrainTextureExport();
-
-	enum { IDD = IDD_TERRAIN_TEXTURE_EXPORT };
-
-	void ImportExport(bool bIsImport, bool bIsClipboard = false);
+	explicit CTerrainTextureExport(QWidget* pParent = nullptr);
+	~CTerrainTextureExport() override;
 
 protected:
-	virtual void DoDataExchange(CDataExchange* pDX);
-	string       BrowseTerrainTexture(bool bIsSave);
+	bool eventFilter(QObject* pObject, QEvent* pEvent) override;
 
-	void         DrawPreview(CDC& dc);
-	void         PreviewToTile(uint32& outX, uint32& outY, uint32 x, uint32 y);
+private:
+	void GeneratePreview();
+	void PaintPreview();
+	void PreviewToTile(uint32& outX, uint32& outY, uint32 x, uint32 y) const;
+	void ImportExport(bool isImport, bool isClipboard = false);
+	void ExportTexture();
+	void ImportTexture();
+	void ChangeResolution();
+	string BrowseTerrainTexture(bool isSave);
+	bool HasSelection() const { return m_selLeft >= 0 && m_selTop >= 0; }
+	void UpdateSelectionButtons();
 
-protected:
-	CBitmap               m_bmpLightmap;
-	CDC                   m_dcLightmap;
-	class CTerrainTexGen* m_pTexGen;
-	CImageEx              m_terrain;
-
-	CCustomButton         m_importBtn;
-	CCustomButton         m_exportBtn;
-	CCustomButton         m_closeBtn;
-	CCustomButton         m_changeResolutionBtn;
-
-	int                   m_cx;
-	int                   m_cy;
-
-	bool                  m_bSelectMode;
-	RECT                  rcSel;
-
-	// Generated message map functions
-	//{{AFX_MSG(CTerrainTextureExport)
-	afx_msg void OnPaint();
-	afx_msg void OnGenerate();
-	virtual BOOL OnInitDialog();
-	afx_msg void OnExport();
-	afx_msg void OnImport();
-	afx_msg void OnChangeResolutionBtn();
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-	//}}AFX_MSG
-	DECLARE_MESSAGE_MAP()
+	std::unique_ptr<CTerrainTexGen> m_pTexGen;
+	QWidget*                        m_pPreview = nullptr;
+	QLineEdit*                      m_pFile = nullptr;
+	QWidget*                        m_pImportButton = nullptr;
+	QWidget*                        m_pExportButton = nullptr;
+	QWidget*                        m_pChangeResolutionButton = nullptr;
+	QImage                          m_previewImage;
+	int                             m_selLeft = -1;
+	int                             m_selTop = -1;
+	int                             m_selRight = -1;
+	int                             m_selBottom = -1;
+	bool                            m_selectMode = false;
 };

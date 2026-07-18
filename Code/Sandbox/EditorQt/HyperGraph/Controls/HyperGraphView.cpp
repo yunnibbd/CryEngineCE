@@ -3379,8 +3379,8 @@ void CHyperGraphView::HandleEditModulePortsFromNode(const string &moduleGraphNam
 		IFlowGraphModule* pModule = gEnv->pFlowSystem->GetIModuleManager()->GetModule(moduleGraphName);
 		if (pModule)
 		{
-			CFlowGraphEditModuleDlg dlg(pModule, this);
-			dlg.DoModal();
+			CFlowGraphEditModuleDlg dlg(pModule);
+			dlg.exec();
 		}
 	}
 }

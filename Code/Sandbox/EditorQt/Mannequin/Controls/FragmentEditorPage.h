@@ -20,6 +20,7 @@ struct SMannequinContexts;
 class CMannequinModelViewport;
 class CFragmentPlayback;
 class CFragmentSequencePlayback;
+class QWinWidget;
 
 class CFragmentEditorPage : public CMannequinEditorPage
 {
@@ -34,7 +35,7 @@ public:
 	virtual CMannequinModelViewport* ModelViewport() const { return m_modelViewport; }
 	virtual CMannFragmentEditor*     TrackPanel()          { return &m_wndTrackPanel; }
 	virtual CMannNodesCtrl*          Nodes()               { return &m_wndNodes; }
-	CMannKeyPropertiesDlgFE*         KeyProperties()       { return &m_wndKeyProperties; }
+	CMannKeyPropertiesDlgFE*         KeyProperties()       { return m_pKeyProperties; }
 
 	void                             SaveLayout(const XmlNodeRef& xmlLayout);
 	void                             LoadLayout(const XmlNodeRef& xmlLayout);
@@ -105,12 +106,14 @@ private:
 	CPropertiesPanel           m_tagsPanel;
 	CMannFragmentEditor        m_wndTrackPanel;
 	CMannNodesCtrl             m_wndNodes;
-	CMannKeyPropertiesDlgFE    m_wndKeyProperties;
 	CSequencerDopeSheetToolbar m_cDlgToolBar;
 	CMannequinModelViewport*   m_modelViewport;
 
 	QMfcContainer              m_viewportHost;
 	QMfcViewportHost*          m_pViewportWidget;
+	QMfcContainer              m_keyPropertiesHost;
+	QWinWidget*                m_pKeyPropertiesWidget = nullptr;
+	CMannKeyPropertiesDlgFE*   m_pKeyProperties = nullptr;
 
 	SMannequinContexts*        m_contexts;
 

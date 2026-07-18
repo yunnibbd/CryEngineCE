@@ -39,6 +39,7 @@
 #include "FlowGraphDebuggerEditor.h"
 #include "FlowGraphModuleDialogs.h"
 #include "FlowGraphTokensDialogs.h"
+#include "FlowGraphTokensCtrl.h"
 
 #include "QtViewPane.h"
 #include "EditorFramework/PersonalizationManager.h"
@@ -947,10 +948,11 @@ void CHyperGraphDialog::OnEditGraphTokens()
 					newTokens.push_back(newToken);
 				}
 
-				CFlowGraphTokensDlg dlg(this);
+				CFlowGraphTokensDlg dlg;
 				dlg.SetTokenData(newTokens);
 
-				dlg.DoModal();
+				if (dlg.exec() != QDialog::Accepted)
+					return;
 
 				// get token list from dialog, set on graph
 				TTokens tokens = dlg.GetTokenData();
@@ -961,7 +963,7 @@ void CHyperGraphDialog::OnEditGraphTokens()
 				for (size_t i = 0; i < tokenCount; ++i)
 				{
 					IFlowGraph::SGraphToken graphToken;
-					graphToken.name = tokens[i].name.GetBuffer();
+					graphToken.name = tokens[i].name.c_str();
 					graphToken.type = tokens[i].type;
 
 					pIFlowGraph->AddGraphToken(graphToken);
@@ -991,8 +993,8 @@ void CHyperGraphDialog::OnEditModuleInputsOutputs()
 
 				if (pModule)
 				{
-					CFlowGraphEditModuleDlg dlg(pModule, this);
-					dlg.DoModal();
+					CFlowGraphEditModuleDlg dlg(pModule);
+					dlg.exec();
 				}
 			}
 		}

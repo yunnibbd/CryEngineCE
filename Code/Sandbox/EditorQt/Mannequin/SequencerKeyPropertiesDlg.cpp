@@ -2,249 +2,292 @@
 
 #include "StdAfx.h"
 #include "SequencerKeyPropertiesDlg.h"
-#include "SequencerSequence.h"
+
 #include "IEditorImpl.h"
 
+#include <QDoubleSpinBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
-//////////////////////////////////////////////////////////////////////////
+namespace
+{
+constexpr int variablePointerRole = Qt::UserRole;
+}
+
 void CSequencerKeyUIControls::OnInternalVariableChange(IVariable* pVar)
 {
 	SelectedKeys keys;
 	CSequencerUtils::GetSelectedKeys(m_pKeyPropertiesDlg->GetSequence(), keys);
-
 	OnUIChange(pVar, keys);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CSequencerKeyUIControls::RefreshSequencerKeys()
 {
 	GetIEditorImpl()->Notify(eNotify_OnUpdateSequencerKeys);
 }
 
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CSequencerKeyPropertiesDlg, CDialog)
-ON_WM_SIZE()
-END_MESSAGE_MAP()
+CSequencerTrackPropsDlg::CSequencerTrackPropsDlg(QWidget* pParent)
+	: QWidget(pParent)
+{
+	auto* pLayout = new QHBoxLayout(this);
+	pLayout->setContentsMargins(4, 4, 4, 4);
+	pLayout->addWidget(new QLabel(tr("Key"), this));
+	m_pKeyNumber = new QSpinBox(this);
+	m_pKeyNumber->setWrapping(true);
+	m_pKeyNumber->setEnabled(false);
+	pLayout->addWidget(m_pKeyNumber);
+	pLayout->addWidget(new QLabel(tr("Time"), this));
+	m_pTime = new QDoubleSpinBox(this);
+	m_pTime->setDecimals(4);
+	m_pTime->setSingleStep(0.01);
+	m_pTime->setEnabled(false);
+	pLayout->addWidget(m_pTime, 1);
+	connect(m_pKeyNumber, qOverload<int>(&QSpinBox::valueChanged), this, &CSequencerTrackPropsDlg::OnKeyNumberChanged);
+	connect(m_pTime, qOverload<double>(&QDoubleSpinBox::valueChanged), this, &CSequencerTrackPropsDlg::OnTimeChanged);
+}
 
-//////////////////////////////////////////////////////////////////////////
-CSequencerKeyPropertiesDlg::CSequencerKeyPropertiesDlg(bool overrideConstruct)
-	: m_pLastTrackSelected(NULL)
+void CSequencerTrackPropsDlg::SetSequence(CSequencerSequence* pSequence)
+{
+	if (pSequence)
+	{
+		const Range range = pSequence->GetTimeRange();
+		m_pTime->setRange(range.start, range.end);
+	}
+}
+
+bool CSequencerTrackPropsDlg::OnKeySelectionChange(CSequencerUtils::SelectedKeys& selectedKeys)
+{
+	m_track = nullptr;
+	m_key = -1;
+	if (selectedKeys.keys.size() == 1)
+	{
+		m_track = selectedKeys.keys[0].pTrack;
+		m_key = selectedKeys.keys[0].nKey;
+	}
+
+	const QSignalBlocker keyBlocker(m_pKeyNumber);
+	const QSignalBlocker timeBlocker(m_pTime);
+	const bool enabled = m_track != nullptr;
+	m_pKeyNumber->setEnabled(enabled);
+	m_pTime->setEnabled(enabled);
+	if (enabled)
+	{
+		m_pTime->setValue(m_track->GetKeyTime(m_key));
+		m_pKeyNumber->setRange(1, m_track->GetNumKeys());
+		m_pKeyNumber->setValue(m_key + 1);
+	}
+	return true;
+}
+
+void CSequencerTrackPropsDlg::OnKeyNumberChanged(int keyNumber)
+{
+	if (m_track)
+		SetCurrKey(keyNumber - 1);
+}
+
+void CSequencerTrackPropsDlg::OnTimeChanged(double time)
+{
+	if (!m_track || m_key < 0 || m_key >= m_track->GetNumKeys())
+		return;
+	m_track->SetKeyTime(m_key, static_cast<float>(time));
+	m_track->SortKeys();
+	const int sortedKey = m_track->FindKey(static_cast<float>(time));
+	if (sortedKey != m_key)
+		SetCurrKey(sortedKey);
+}
+
+void CSequencerTrackPropsDlg::SetCurrKey(int key)
+{
+	if (!m_track)
+		return;
+	if (m_key >= 0 && m_key < m_track->GetNumKeys())
+		m_track->SelectKey(m_key, false);
+	if (key >= 0 && key < m_track->GetNumKeys())
+		m_track->SelectKey(key, true);
+	GetIEditorImpl()->Notify(eNotify_OnUpdateSequencerKeySelection);
+}
+
+CSequencerKeyPropertiesDlg::CSequencerKeyPropertiesDlg(bool overrideConstruct, QWidget* pParent)
+	: QWidget(pParent)
+	, m_wndTrackProps(this)
 {
 	m_pVarBlock = new CVarBlock;
-
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	pLayout->setSpacing(2);
+	pLayout->addWidget(&m_wndTrackProps);
+	m_pPropertyTree = new QTreeWidget(this);
+	m_pPropertyTree->setColumnCount(2);
+	m_pPropertyTree->setHeaderLabels({ tr("Property"), tr("Value") });
+	m_pPropertyTree->setAlternatingRowColors(true);
+	m_pPropertyTree->setRootIsDecorated(true);
+	pLayout->addWidget(m_pPropertyTree, 1);
+	connect(m_pPropertyTree, &QTreeWidget::itemChanged, this, &CSequencerKeyPropertiesDlg::OnTreeItemChanged);
 	if (!overrideConstruct)
-	{
-		// Add key UI classes
-		/*std::vector<IClassDesc*> classes;
-		   GetIEditorImpl()->GetClassFactory()->GetClassesBySystemID( ESYSTEM_CLASS_SEQUENCER_KEYUI,classes );
-		   for (int i = 0; i < (int)classes.size(); i++)
-		   {
-		   CObject *pObj = classes[i]->GetRuntimeClass()->CreateObject();
-		   if (pObj->IsKindOf(RUNTIME_CLASS(CSequencerKeyUIControls)))
-		   {
-		    m_keyControls.push_back( (CSequencerKeyUIControls*)pObj );
-		   }
-		   }*/
-
 		CreateAllVars();
-	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CSequencerKeyPropertiesDlg::OnInitDialog()
-{
-	BOOL bRes = __super::OnInitDialog();
+CSequencerKeyPropertiesDlg::~CSequencerKeyPropertiesDlg() = default;
 
-	if (bRes)
-	{
-		CRect rc;
-		GetClientRect(rc);
-		m_wndProps.Create(WS_CHILD | WS_VISIBLE, rc, this);
-		m_wndProps.ModifyStyleEx(0, WS_EX_CLIENTEDGE);
+void CSequencerKeyPropertiesDlg::OnVarChange(IVariable*)
+{}
 
-		m_wndTrackProps.Create(CSequencerTrackPropsDlg::IDD, this);
-
-		/*{
-		   CBrush m_bkgBrush;
-		   m_bkgBrush.CreateSolidBrush(RGB(0xE0,0xE0,0xE0));
-		   WNDCLASS wndcls;
-		   ZeroStruct(wndcls);
-		   //you can specify your own window procedure
-		   wndcls.lpfnWndProc = ::DefWindowProc;
-		   wndcls.hInstance = AfxGetInstanceHandle();
-		   wndcls.hbrBackground = (HBRUSH) (COLOR_3DFACE + 1);
-		   wndcls.lpszClassName = _T("SequencerTcbPreviewClass");
-		   AfxRegisterClass(&wndcls);
-		   m_wndTcbPreview.Create( _T("SequencerTcbPreviewClass"),NULL,WS_CHILD|WS_VISIBLE,CRect(0,0,60,60),this,0 );
-		   }*/
-	}
-
-	return bRes;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CSequencerKeyPropertiesDlg::OnSize(UINT nType, int cx, int cy)
-{
-	if (m_wndProps.m_hWnd)
-	{
-		CRect rcClient;
-		GetClientRect(rcClient);
-
-		CRect rcTrackWnd;
-		m_wndTrackProps.GetWindowRect(rcTrackWnd);
-		CRect rcTrack(rcClient.left, rcClient.top, rcClient.right, rcClient.top + rcTrackWnd.Height());
-		m_wndTrackProps.MoveWindow(rcTrack);
-
-		int tcbPreview = 0;
-
-		CRect rcProps(2, rcTrack.bottom + 4, rcClient.right - 2, rcClient.bottom - 4 - tcbPreview);
-		m_wndProps.MoveWindow(rcProps);
-
-		//CRect rcPreview( 2,rcProps.bottom+4,rcClient.left + tcbPreview + 20,rcClient.bottom - 4 );
-		//m_wndTcbPreview.MoveWindow( rcPreview );
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-//BOOL CSequencerKeyPropertiesDlg::PreTranslateMessage( MSG* pMsg )
-//{
-//if (pMsg->message == WM_KEYDOWN)
-//{
-//	// In case of arrow keys, pass the message to keys window so that it can handle
-//	// a key selection change by arrow keys.
-//	int nVirtKey = (int) pMsg->wParam;
-//	if (nVirtKey == VK_UP || nVirtKey == VK_DOWN || nVirtKey == VK_RIGHT || nVirtKey == VK_LEFT)
-//	{
-//		if (m_keysCtrl)
-//			m_keysCtrl->SendMessage(WM_KEYDOWN, pMsg->wParam, pMsg->lParam);
-//	}
-//}
-
-//return __super::PreTranslateMessage(pMsg);
-//return false;
-//}
-
-//////////////////////////////////////////////////////////////////////////
-void CSequencerKeyPropertiesDlg::OnVarChange(IVariable* pVar)
-{
-
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CSequencerKeyPropertiesDlg::CreateAllVars()
 {
-	for (int i = 0; i < (int)m_keyControls.size(); i++)
+	for (auto& pControl : m_keyControls)
 	{
-		m_keyControls[i]->SetKeyPropertiesDlg(this);
-		m_keyControls[i]->CreateVars();
+		pControl->SetKeyPropertiesDlg(this);
+		pControl->CreateVars();
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CSequencerKeyPropertiesDlg::PopulateVariables()
 {
-	//SetVarBlock( m_pVarBlock,functor(*this,&CSequencerKeyPropertiesDlg::OnVarChange) );
-
-	// Must first clear any selection in properties window.
-	m_wndProps.ClearSelection();
-	m_wndProps.DeleteAllItems();
-	m_wndProps.AddVarBlock(m_pVarBlock);
-
-	m_wndProps.SetUpdateCallback(functor(*this, &CSequencerKeyPropertiesDlg::OnVarChange));
-	//m_wndProps.ExpandAll();
-
+	RebuildPropertyTree();
 	ReloadValues();
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CSequencerKeyPropertiesDlg::PopulateVariables(CPropertyCtrl& propCtrl)
 {
 	propCtrl.ClearSelection();
 	propCtrl.DeleteAllItems();
 	propCtrl.AddVarBlock(m_pVarBlock);
-
 	propCtrl.ReloadValues();
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CSequencerKeyPropertiesDlg::OnKeySelectionChange()
 {
 	CSequencerUtils::SelectedKeys selectedKeys;
 	CSequencerUtils::GetSelectedKeys(GetSequence(), selectedKeys);
+	m_wndTrackProps.OnKeySelectionChange(selectedKeys);
 
-	if (m_wndTrackProps.m_hWnd)
-		m_wndTrackProps.OnKeySelectionChange(selectedKeys);
-
-	bool bSelectChangedInSameTrack
-	  = m_pLastTrackSelected
-	    && selectedKeys.keys.size() == 1
-	    && selectedKeys.keys[0].pTrack == m_pLastTrackSelected;
-
-	if (selectedKeys.keys.size() == 1)
-		m_pLastTrackSelected = selectedKeys.keys[0].pTrack;
-	else
-		m_pLastTrackSelected = NULL;
-
-	if (bSelectChangedInSameTrack == false)
+	const bool sameTrack = m_pLastTrackSelected && selectedKeys.keys.size() == 1 && selectedKeys.keys[0].pTrack == m_pLastTrackSelected;
+	m_pLastTrackSelected = selectedKeys.keys.size() == 1 ? selectedKeys.keys[0].pTrack : nullptr;
+	if (!sameTrack)
 		m_pVarBlock->DeleteAllVariables();
 
-	bool bAssigned = false;
-	if (selectedKeys.keys.size() > 0)
+	bool assigned = false;
+	if (!selectedKeys.keys.empty())
 	{
-		for (int i = 0; i < (int)m_keyControls.size(); i++)
+		for (auto& pControl : m_keyControls)
 		{
-			const ESequencerParamType valueType = selectedKeys.keys[0].pTrack->GetParameterType();
-			if (m_keyControls[i]->SupportTrackType(valueType))
+			if (pControl->SupportTrackType(selectedKeys.keys[0].pTrack->GetParameterType()))
 			{
-				if (bSelectChangedInSameTrack == false)
-					AddVars(m_keyControls[i]);
-				if (m_keyControls[i]->OnKeySelectionChange(selectedKeys))
-					bAssigned = true;
-
+				if (!sameTrack)
+					AddVars(pControl);
+				assigned = pControl->OnKeySelectionChange(selectedKeys);
 				break;
 			}
 		}
-		m_wndProps.EnableWindow(TRUE);
+		SetPropertiesEnabled(true);
 	}
 	else
-	{
-		m_wndProps.EnableWindow(FALSE);
-	}
+		SetPropertiesEnabled(false);
 
-	if (bSelectChangedInSameTrack)
+	if (sameTrack)
 	{
-		m_wndProps.ClearSelection();
+		ClearPropertySelection();
 		ReloadValues();
 	}
 	else
-	{
 		PopulateVariables();
-	}
-
-	if (selectedKeys.keys.size() > 1 || !bAssigned)
-		m_wndProps.SetDisplayOnlyModified(true);
-	else
-		m_wndProps.SetDisplayOnlyModified(false);
+	SetDisplayOnlyModified(selectedKeys.keys.size() > 1 || !assigned);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CSequencerKeyPropertiesDlg::AddVars(CSequencerKeyUIControls* pUI)
 {
-	CVarBlock* pVB = pUI->GetVarBlock();
-	for (int i = 0, num = pVB->GetNumVariables(); i < num; i++)
+	CVarBlock* pBlock = pUI->GetVarBlock();
+	for (int i = 0; i < pBlock->GetNumVariables(); ++i)
+		m_pVarBlock->AddVariable(pBlock->GetVariable(i));
+}
+
+void CSequencerKeyPropertiesDlg::RebuildPropertyTree()
+{
+	m_updatingTree = true;
+	m_pPropertyTree->clear();
+	for (int i = 0; i < m_pVarBlock->GetNumVariables(); ++i)
+		AddVariableToTree(m_pVarBlock->GetVariable(i), nullptr);
+	m_pPropertyTree->expandAll();
+	m_updatingTree = false;
+}
+
+void CSequencerKeyPropertiesDlg::AddVariableToTree(IVariable* pVariable, QTreeWidgetItem* pParent)
+{
+	if (!pVariable || (pVariable->GetFlags() & IVariable::UI_INVISIBLE))
+		return;
+	auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pPropertyTree);
+	pItem->setText(0, QString::fromUtf8(pVariable->GetHumanName()));
+	pItem->setData(0, variablePointerRole, QVariant::fromValue<qulonglong>(reinterpret_cast<qulonglong>(pVariable)));
+	const int childCount = pVariable->GetNumVariables();
+	if (childCount == 0)
 	{
-		IVariable* pVar = pVB->GetVariable(i);
-		m_pVarBlock->AddVariable(pVar);
+		pItem->setText(1, QString::fromUtf8(pVariable->GetDisplayValue().c_str()));
+		if (!m_readOnly && !(pVariable->GetFlags() & IVariable::UI_DISABLED))
+			pItem->setFlags(pItem->flags() | Qt::ItemIsEditable);
+	}
+	for (int i = 0; i < childCount; ++i)
+		AddVariableToTree(pVariable->GetVariable(i), pItem);
+}
+
+void CSequencerKeyPropertiesDlg::ReloadValues()
+{
+	m_updatingTree = true;
+	QTreeWidgetItemIterator iterator(m_pPropertyTree);
+	while (*iterator)
+	{
+		QTreeWidgetItem* pItem = *iterator;
+		auto* pVariable = reinterpret_cast<IVariable*>(pItem->data(0, variablePointerRole).toULongLong());
+		if (pVariable && pVariable->GetNumVariables() == 0)
+			pItem->setText(1, QString::fromUtf8(pVariable->GetDisplayValue().c_str()));
+		++iterator;
+	}
+	m_updatingTree = false;
+}
+
+void CSequencerKeyPropertiesDlg::OnTreeItemChanged(QTreeWidgetItem* pItem, int column)
+{
+	if (m_updatingTree || column != 1 || m_readOnly)
+		return;
+	auto* pVariable = reinterpret_cast<IVariable*>(pItem->data(0, variablePointerRole).toULongLong());
+	if (pVariable && !(pVariable->GetFlags() & IVariable::UI_DISABLED))
+	{
+		pVariable->SetDisplayValue(pItem->text(1).toUtf8().constData());
+		OnVarChange(pVariable);
+		ReloadValues();
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CSequencerKeyPropertiesDlg::ReloadValues()
+void CSequencerKeyPropertiesDlg::RedrawProperties()
 {
-	if (m_wndProps.m_hWnd)
+	m_pPropertyTree->viewport()->update();
+}
+
+void CSequencerKeyPropertiesDlg::ClearPropertySelection()
+{
+	m_pPropertyTree->clearSelection();
+}
+
+void CSequencerKeyPropertiesDlg::SetPropertiesEnabled(bool enabled)
+{
+	m_pPropertyTree->setEnabled(enabled);
+}
+
+void CSequencerKeyPropertiesDlg::SetPropertiesReadOnly(bool readOnly)
+{
+	if (m_readOnly != readOnly)
 	{
-		m_wndProps.ReloadValues();
+		m_readOnly = readOnly;
+		RebuildPropertyTree();
 	}
+}
+
+void CSequencerKeyPropertiesDlg::SetDisplayOnlyModified(bool displayOnlyModified)
+{
+	m_displayOnlyModified = displayOnlyModified;
 }
 
 void CSequencerKeyPropertiesDlg::SetSequence(CSequencerSequence* pSequence)
@@ -255,176 +298,20 @@ void CSequencerKeyPropertiesDlg::SetSequence(CSequencerSequence* pSequence)
 
 void CSequencerKeyPropertiesDlg::SetVarValue(const char* varName, const char* varValue)
 {
-	if (varName == NULL || varName[0] == 0)
-	{
+	if (!varName || !varName[0] || !varValue || !varValue[0] || !m_pVarBlock)
 		return;
-	}
-
-	if (varValue == NULL || varValue[0] == 0)
-	{
-		return;
-	}
-
-	if (!m_pVarBlock)
-	{
-		return;
-	}
-
-	IVariable* pVar = NULL;
-
-	string varNameList = varName;
+	IVariable* pVariable = nullptr;
+	string path = varName;
 	int start = 0;
-	string token = varNameList.Tokenize(".", start);
-	CRY_ASSERT(!token.empty());
-
+	string token = path.Tokenize(".", start);
 	while (!token.empty())
 	{
-		if (pVar == NULL)
-		{
-			const bool recursiveSearch = true;
-			pVar = m_pVarBlock->FindVariable(token.c_str(), recursiveSearch);
-		}
-		else
-		{
-			const bool recursiveSearch = false;
-			pVar = pVar->FindVariable(token.c_str(), recursiveSearch);
-		}
-
-		if (pVar == NULL)
-		{
+		pVariable = pVariable ? pVariable->FindVariable(token.c_str(), false)
+		                      : m_pVarBlock->FindVariable(token.c_str(), true);
+		if (!pVariable)
 			return;
-		}
-
-		token = varNameList.Tokenize(".", start);
+		token = path.Tokenize(".", start);
 	}
-
-	pVar->Set(varValue);
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-CSequencerTrackPropsDlg::CSequencerTrackPropsDlg()
-{
-	m_track = 0;
-	m_key = -1;
-}
-
-void CSequencerTrackPropsDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_PREVNEXT, m_keySpinBtn);
-	DDX_Control(pDX, IDC_KEYNUM, m_keynum);
-}
-
-BEGIN_MESSAGE_MAP(CSequencerTrackPropsDlg, CDialog)
-ON_NOTIFY(UDN_DELTAPOS, IDC_PREVNEXT, OnDeltaposPrevnext)
-ON_EN_UPDATE(IDC_TIME, OnUpdateTime)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CSequencerTrackPropsDlg::OnInitDialog()
-{
-	BOOL bRes = CDialog::OnInitDialog();
-
-	m_time.Create(this, IDC_TIME);
-	m_time.SetRange(0, 0);
-
-	m_keySpinBtn.SetPos(0);
-	m_keySpinBtn.SetBuddy(&m_keynum);
-	m_keySpinBtn.SetRange(-10000, 10000);
-
-	return bRes;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CSequencerTrackPropsDlg::SetSequence(CSequencerSequence* pSequence)
-{
-	if (pSequence)
-	{
-		Range range = pSequence->GetTimeRange();
-		m_time.SetRange(range.start, range.end);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-bool CSequencerTrackPropsDlg::OnKeySelectionChange(CSequencerUtils::SelectedKeys& selectedKeys)
-{
-	if (!IsWindow(m_hWnd))
-		return false;
-
-	m_track = 0;
-	m_key = 0;
-
-	if (selectedKeys.keys.size() == 1)
-	{
-		m_track = selectedKeys.keys[0].pTrack;
-		m_key = selectedKeys.keys[0].nKey;
-	}
-
-	if (m_track != NULL)
-	{
-		m_time.SetValue(m_track->GetKeyTime(m_key));
-		m_keySpinBtn.SetRange(1, m_track->GetNumKeys());
-		m_keySpinBtn.SetPos(m_key + 1);
-
-		m_keySpinBtn.EnableWindow(TRUE);
-		m_time.EnableWindow(TRUE);
-	}
-	else
-	{
-		m_keySpinBtn.EnableWindow(FALSE);
-		m_time.EnableWindow(FALSE);
-	}
-	return true;
-}
-
-void CSequencerTrackPropsDlg::OnDeltaposPrevnext(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	LPNMUPDOWN pNMUpDown = reinterpret_cast<LPNMUPDOWN>(pNMHDR);
-
-	if (!m_track)
-		return;
-
-	int nkey = m_key + pNMUpDown->iDelta;
-	if (nkey < 0)
-		nkey = m_track->GetNumKeys() - 1;
-	if (nkey > m_track->GetNumKeys() - 1)
-		nkey = 0;
-
-	SetCurrKey(nkey);
-
-	*pResult = 1;
-}
-
-void CSequencerTrackPropsDlg::OnUpdateTime()
-{
-	if (!m_track)
-		return;
-
-	if (m_key < 0 || m_key >= m_track->GetNumKeys())
-		return;
-
-	float time = m_time.GetValue();
-	m_track->SetKeyTime(m_key, time);
-	m_track->SortKeys();
-
-	int k = m_track->FindKey(time);
-	if (k != m_key)
-	{
-		SetCurrKey(k);
-	}
-}
-
-void CSequencerTrackPropsDlg::SetCurrKey(int nkey)
-{
-	if (m_key >= 0 && m_key < m_track->GetNumKeys())
-	{
-		m_track->SelectKey(m_key, false);
-	}
-	if (nkey >= 0 && nkey < m_track->GetNumKeys())
-	{
-		m_track->SelectKey(nkey, true);
-	}
-	GetIEditorImpl()->Notify(eNotify_OnUpdateSequencerKeySelection);
+	pVariable->Set(varValue);
+	ReloadValues();
 }

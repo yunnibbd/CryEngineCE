@@ -2,9 +2,7 @@
 
 #pragma once
 
-#include "Dialogs/ToolbarDialog.h"
 #include "SequencerKeyPropertiesDlg.h"
-#include "Dialogs/BaseFrameWnd.h"
 
 struct IAnimationDatabase;
 struct SMannequinContexts;
@@ -14,8 +12,6 @@ class CMannKeyPropertiesDlgFE : public CSequencerKeyPropertiesDlg
 {
 public:
 	CMannKeyPropertiesDlgFE();
-
-	enum { IDD = IDD_PANEL_PROPERTIES_FE };
 
 	//////////////////////////////////////////////////////////////////////////
 	// ISequencerEventsListener interface implementation
@@ -37,10 +33,6 @@ public:
 	SMannequinContexts* m_contexts;
 
 protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual BOOL OnInitDialog();
-
 	int  m_lastPropertyType;
 	bool m_forceUpdate;
 };

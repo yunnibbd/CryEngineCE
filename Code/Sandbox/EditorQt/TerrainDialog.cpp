@@ -760,7 +760,7 @@ void CTerrainDialog::TerrainTextureExport()
 	GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(nullptr);
 
 	CTerrainTextureExport cDialog;
-	cDialog.DoModal();
+	cDialog.exec();
 }
 
 void CTerrainDialog::OnExportTerrainArea()

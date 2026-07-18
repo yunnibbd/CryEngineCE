@@ -1,442 +1,316 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "StdAfx.h"
 #include "FlowGraphModuleDialogs.h"
+
+#include "HyperGraph/FlowGraph.h"
+#include "HyperGraph/FlowGraphManager.h"
+#include "HyperGraph/FlowGraphModuleManager.h"
 #include "IEditorImpl.h"
 
-#include <regex>
+#include <algorithm>
+#include <functional>
 
-#include "HyperGraph/FlowGraphModuleManager.h"
-#include "HyperGraph/FlowGraphManager.h"
-#include "HyperGraph/FlowGraph.h"
-#include "HyperGraphEditorWnd.h"
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QVBoxLayout>
 
+namespace
+{
+struct SFlowDataTypeName
+{
+	EFlowDataTypes type;
+	const char*    name;
+};
 
-//////////////////////////////////////////////////////////////////////////
-// CFlowGraphEditModuleDlg
-//////////////////////////////////////////////////////////////////////////
+constexpr SFlowDataTypeName flowDataTypes[] =
+{
+	{ eFDT_Any, "Any" },
+	{ eFDT_Int, "Int" },
+	{ eFDT_Float, "Float" },
+	{ eFDT_String, "String" },
+	{ eFDT_Vec3, "Vec3" },
+	{ eFDT_EntityId, "EntityId" },
+	{ eFDT_Bool, "Bool" }
+};
 
-std::map<EFlowDataTypes, CString> CFlowGraphEditModuleDlg::m_flowDataTypes;
+void SetListButtonsEnabled(QListWidget* pList, QPushButton* pDelete, QPushButton* pEdit)
+{
+	const int selectedCount = pList->selectedItems().size();
+	pDelete->setEnabled(selectedCount > 0);
+	pEdit->setEnabled(selectedCount == 1);
+}
+}
 
-IMPLEMENT_DYNAMIC(CFlowGraphEditModuleDlg, CDialog)
-
-CFlowGraphEditModuleDlg::CFlowGraphEditModuleDlg(IFlowGraphModule* pModule, CWnd* pParent /*=NULL*/)
-	: CDialog(CFlowGraphEditModuleDlg::IDD, pParent)
-	, m_inputListCtrl(functor(*this, &CFlowGraphEditModuleDlg::OnCommand_ReorderInput))
-	, m_outputListCtrl(functor(*this, &CFlowGraphEditModuleDlg::OnCommand_ReorderOutput))
+CFlowGraphEditModuleDlg::CFlowGraphEditModuleDlg(IFlowGraphModule* pModule, QWidget* pParent)
+	: QDialog(pParent)
 	, m_pModule(pModule)
 {
-	assert(m_pModule);
+	CRY_ASSERT(m_pModule);
+	setWindowTitle(tr("Edit Module Ports"));
+	resize(720, 440);
 
-	// extract copy of ports from graph, so we can edit locally yet still cancel changes
-	const size_t inPortCount = m_pModule->GetModuleInputPortCount();
-	m_inputs.reserve(inPortCount);
-	for(size_t i = 0; i < inPortCount; ++i)
-	{
-		m_inputs.push_back(*(m_pModule->GetModuleInputPort(i)));
-	}
-
-	const size_t outPortCount = m_pModule->GetModuleOutputPortCount();
-	m_outputs.reserve(outPortCount);
-	for (size_t i = 0; i <outPortCount; ++i)
-	{
-		m_outputs.push_back(*(m_pModule->GetModuleOutputPort(i)));
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_FG_MODULE_INPUT_LIST, m_inputListCtrl);
-	DDX_Control(pDX, IDC_FG_MODULE_OUTPUT_LIST, m_outputListCtrl);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFlowGraphEditModuleDlg::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-	AddDataTypes();
-	RefreshControl();
-
-	return TRUE;
-}
-
-void CFlowGraphEditModuleDlg::AddDataTypes()
-{
-	m_flowDataTypes[eFDT_Any] = "Any";
-	m_flowDataTypes[eFDT_Int] = "Int";
-	m_flowDataTypes[eFDT_Float] = "Float";
-	m_flowDataTypes[eFDT_String] = "String";
-	m_flowDataTypes[eFDT_Vec3] = "Vec3";
-	m_flowDataTypes[eFDT_EntityId] = "EntityId";
-	m_flowDataTypes[eFDT_Bool] = "Bool";
-}
-
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFlowGraphEditModuleDlg, CDialog)
-ON_COMMAND(IDC_ADD_MODULE_INPUT, OnCommand_NewInput)
-ON_COMMAND(IDC_DELETE_MODULE_INPUT, OnCommand_DeleteInput)
-ON_COMMAND(IDC_EDIT_MODULE_INPUT, OnCommand_EditInput)
-ON_LBN_DBLCLK(IDC_FG_MODULE_INPUT_LIST, OnCommand_EditInput)
-ON_COMMAND(IDC_ADD_MODULE_OUTPUT, OnCommand_NewOutput)
-ON_COMMAND(IDC_DELETE_MODULE_OUTPUT, OnCommand_DeleteOutput)
-ON_COMMAND(IDC_EDIT_MODULE_OUTPUT, OnCommand_EditOutput)
-ON_LBN_DBLCLK(IDC_FG_MODULE_OUTPUT_LIST, OnCommand_EditOutput)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_NewInput()
-{
-	IFlowGraphModule::SModulePortConfig input;
-	input.input = true;
-	input.type = eFDT_Any;
-	CFlowGraphNewModuleInputDlg dlg(&input, &m_inputs);
-	if(dlg.DoModal() == IDOK)
-	{
-		m_inputs.push_back(input);
-	}
-
-	RefreshControl();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_DeleteInput()
-{
-	int selected = m_inputListCtrl.GetSelCount();
-	CArray<int, int> listSelections;
-	listSelections.SetSize(selected);
-	m_inputListCtrl.GetSelItems(selected, listSelections.GetData());
-
-	for (int i = 0; i < selected; ++i)
-	{
-		int item = listSelections[i];
-
-		CString temp;
-		m_inputListCtrl.GetText(item, temp);
-		m_inputs[item] = IFlowGraphModule::SModulePortConfig();
-	}
-
-	stl::find_and_erase_all(m_inputs, IFlowGraphModule::SModulePortConfig());
-	RefreshControl();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_EditInput()
-{
-	int selected = m_inputListCtrl.GetSelCount();
-
-	if (selected == 1)
-	{
-		CArray<int, int> listSelections;
-		listSelections.SetSize(selected);
-		m_inputListCtrl.GetSelItems(selected, listSelections.GetData());
-
-		int item = listSelections[0];
-
-		CFlowGraphNewModuleInputDlg dlg(&m_inputs[item], &m_inputs);
-		dlg.DoModal();
-		RefreshControl();
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_ReorderInput(int oldPos, int newPos)
-{
-	if (oldPos >= 0 && oldPos < m_inputs.size() && newPos >= 0 && newPos <= m_inputs.size())
-	{
-		IFlowGraphModule::SModulePortConfig portConfig(m_inputs[oldPos]);
-		TPorts::iterator it = m_inputs.begin();
-		m_inputs.insert(it + newPos, std::move(portConfig));
-		it = m_inputs.begin();
-		if (newPos <= oldPos) oldPos++;
-		m_inputs.erase(it + oldPos);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_NewOutput()
-{
-	IFlowGraphModule::SModulePortConfig output;
-	output.input = false;
-	output.type = eFDT_Any;
-	CFlowGraphNewModuleInputDlg dlg(&output, &m_outputs);
-	if (dlg.DoModal() == IDOK)
-	{
-		m_outputs.push_back(output);
-	}
-
-	RefreshControl();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_DeleteOutput()
-{
-	int selected = m_outputListCtrl.GetSelCount();
-	CArray<int, int> listSelections;
-	listSelections.SetSize(selected);
-	m_outputListCtrl.GetSelItems(selected, listSelections.GetData());
-
-	for (int i = 0; i < selected; ++i)
-	{
-		int item = listSelections[i];
-
-		CString temp;
-		m_outputListCtrl.GetText(item, temp);
-
-		m_outputs[item] = IFlowGraphModule::SModulePortConfig();
-	}
-
-	stl::find_and_erase_all(m_outputs, IFlowGraphModule::SModulePortConfig());
-	RefreshControl();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_EditOutput()
-{
-	int selected = m_outputListCtrl.GetSelCount();
-
-	if (selected == 1)
-	{
-		CArray<int, int> listSelections;
-		listSelections.SetSize(selected);
-		m_outputListCtrl.GetSelItems(selected, listSelections.GetData());
-
-		int item = listSelections[0];
-
-		CFlowGraphNewModuleInputDlg dlg(&m_outputs[item], &m_outputs);
-		dlg.DoModal();
-		RefreshControl();
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnCommand_ReorderOutput(int oldPos, int newPos)
-{
-	if (oldPos >= 0 && oldPos < m_outputs.size() && newPos >= 0 && newPos <= m_outputs.size())
-	{
-		IFlowGraphModule::SModulePortConfig portConfig(m_outputs[oldPos]);
-		TPorts::iterator it = m_outputs.begin();
-		m_outputs.insert(it + newPos, std::move(portConfig));
-		it = m_outputs.begin();
-		if (newPos <= oldPos) oldPos++;
-		m_outputs.erase(it + oldPos);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::RefreshControl()
-{
-	m_inputListCtrl.ResetContent();
-	m_outputListCtrl.ResetContent();
-
-	for (TPorts::const_iterator it = m_inputs.begin(), end = m_inputs.end(); it != end; ++it)
-	{
-		assert(it->input);
-
-		CString text = it->name;
-		text += " (";
-		text += GetDataTypeName(it->type);
-		text += ")";
-		m_inputListCtrl.AddString(text.GetBuffer());
-	}
-
-	for (TPorts::const_iterator it = m_outputs.begin(), end = m_outputs.end(); it != end; ++it)
-	{
-		assert(!it->input);
-
-		CString text = it->name;
-		text += " (";
-		text += GetDataTypeName(it->type);
-		text += ")";
-		m_outputListCtrl.AddString(text.GetBuffer());
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphEditModuleDlg::OnOK()
-{
 	if (m_pModule)
 	{
-		// write inputs/outputs back to graph
-		m_pModule->RemoveModulePorts();
+		const size_t inputCount = m_pModule->GetModuleInputPortCount();
+		m_inputs.reserve(inputCount);
+		for (size_t i = 0; i < inputCount; ++i)
+			m_inputs.push_back(*m_pModule->GetModuleInputPort(i));
 
-		for (TPorts::const_iterator it = m_inputs.begin(), end = m_inputs.end(); it != end; ++it)
-		{
-			assert(it->input);
-			m_pModule->AddModulePort(*it);
-		}
-
-		for (TPorts::const_iterator it = m_outputs.begin(), end = m_outputs.end(); it != end; ++it)
-		{
-			assert(!it->input);
-			m_pModule->AddModulePort(*it);
-		}
-
-		GetIEditorImpl()->GetFlowGraphModuleManager()->CreateModuleNodes(m_pModule->GetName());
-
-		if (CHyperFlowGraph* pModuleFlowGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(m_pModule->GetRootGraph()))
-		{
-			XmlNodeRef tempNode = gEnv->pSystem->CreateXmlNode("Graph");
-			pModuleFlowGraph->Serialize(tempNode, false);
-			pModuleFlowGraph->SetModified(true);
-		}
+		const size_t outputCount = m_pModule->GetModuleOutputPortCount();
+		m_outputs.reserve(outputCount);
+		for (size_t i = 0; i < outputCount; ++i)
+			m_outputs.push_back(*m_pModule->GetModuleOutputPort(i));
 	}
 
-	CDialog::OnOK();
+	auto* pMainLayout = new QVBoxLayout(this);
+	auto* pListsLayout = new QHBoxLayout();
+	CreatePortList(tr("Inputs"), m_inputs, m_pInputList, *pListsLayout);
+	CreatePortList(tr("Outputs"), m_outputs, m_pOutputList, *pListsLayout);
+	pMainLayout->addLayout(pListsLayout);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CFlowGraphEditModuleDlg::accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &CFlowGraphEditModuleDlg::reject);
+	pMainLayout->addWidget(pButtons);
+
+	RefreshControl();
 }
 
-CString CFlowGraphEditModuleDlg::GetDataTypeName(EFlowDataTypes type)
+QString CFlowGraphEditModuleDlg::GetDataTypeName(EFlowDataTypes type)
 {
-	return stl::find_in_map(m_flowDataTypes, type, "");
-}
-
-EFlowDataTypes CFlowGraphEditModuleDlg::GetDataType(const CString& itemType)
-{
-	for (TDataTypes::iterator iter = m_flowDataTypes.begin(); iter != m_flowDataTypes.end(); ++iter)
+	for (const auto& entry : flowDataTypes)
 	{
-		if (iter->second == itemType)
-		{
-			return iter->first;
-		}
+		if (entry.type == type)
+			return QString::fromLatin1(entry.name);
+	}
+	return QString();
+}
+
+EFlowDataTypes CFlowGraphEditModuleDlg::GetDataType(const QString& itemType)
+{
+	for (const auto& entry : flowDataTypes)
+	{
+		if (itemType == QLatin1String(entry.name))
+			return entry.type;
 	}
 	return eFDT_Void;
 }
 
-void CFlowGraphEditModuleDlg::FillDataTypes(CComboBox& comboBox)
+void CFlowGraphEditModuleDlg::FillDataTypes(QComboBox& comboBox)
 {
-	for (TDataTypes::iterator iter = m_flowDataTypes.begin(); iter != m_flowDataTypes.end(); ++iter)
+	for (const auto& entry : flowDataTypes)
+		comboBox.addItem(QString::fromLatin1(entry.name), static_cast<int>(entry.type));
+}
+
+void CFlowGraphEditModuleDlg::CreatePortList(const QString& title, TPorts& ports, QListWidget*& pList, QLayout& parentLayout)
+{
+	auto* pGroup = new QGroupBox(title, this);
+	auto* pLayout = new QVBoxLayout(pGroup);
+	pList = new QListWidget(pGroup);
+	pList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	pList->setDragDropMode(QAbstractItemView::InternalMove);
+	pList->setDefaultDropAction(Qt::MoveAction);
+	pLayout->addWidget(pList);
+
+	auto* pButtonLayout = new QHBoxLayout();
+	auto* pAdd = new QPushButton(tr("Add"), pGroup);
+	auto* pEdit = new QPushButton(tr("Edit"), pGroup);
+	auto* pDelete = new QPushButton(tr("Delete"), pGroup);
+	pButtonLayout->addWidget(pAdd);
+	pButtonLayout->addWidget(pEdit);
+	pButtonLayout->addWidget(pDelete);
+	pLayout->addLayout(pButtonLayout);
+	parentLayout.addWidget(pGroup);
+
+	const bool input = (&ports == &m_inputs);
+	connect(pAdd, &QPushButton::clicked, this, [this, &ports, pList, input]() { AddPort(ports, *pList, input); });
+	connect(pEdit, &QPushButton::clicked, this, [this, &ports, pList]() { EditPort(ports, *pList); });
+	connect(pDelete, &QPushButton::clicked, this, [this, &ports, pList]() { DeletePorts(ports, *pList); });
+	connect(pList, &QListWidget::itemDoubleClicked, this, [this, &ports, pList](QListWidgetItem*) { EditPort(ports, *pList); });
+	connect(pList, &QListWidget::itemSelectionChanged, this, [pList, pDelete, pEdit]() { SetListButtonsEnabled(pList, pDelete, pEdit); });
+	SetListButtonsEnabled(pList, pDelete, pEdit);
+}
+
+void CFlowGraphEditModuleDlg::ApplyListOrder(QListWidget& list, TPorts& ports)
+{
+	if (list.count() != static_cast<int>(ports.size()))
+		return;
+
+	TPorts ordered;
+	ordered.reserve(ports.size());
+	for (int row = 0; row < list.count(); ++row)
 	{
-		comboBox.AddString(iter->second);
+		const int sourceIndex = list.item(row)->data(Qt::UserRole).toInt();
+		if (sourceIndex >= 0 && sourceIndex < static_cast<int>(ports.size()))
+			ordered.push_back(ports[sourceIndex]);
+	}
+	if (ordered.size() == ports.size())
+		ports.swap(ordered);
+}
+
+void CFlowGraphEditModuleDlg::AddPort(TPorts& ports, QListWidget& list, bool input)
+{
+	ApplyListOrder(list, ports);
+	IFlowGraphModule::SModulePortConfig port;
+	port.input = input;
+	port.type = eFDT_Any;
+	CFlowGraphNewModuleInputDlg dialog(&port, &ports, this);
+	if (dialog.exec() == QDialog::Accepted)
+		ports.push_back(port);
+	RefreshControl();
+}
+
+void CFlowGraphEditModuleDlg::DeletePorts(TPorts& ports, QListWidget& list)
+{
+	ApplyListOrder(list, ports);
+	QList<int> rows;
+	for (QListWidgetItem* pItem : list.selectedItems())
+		rows.push_back(list.row(pItem));
+	std::sort(rows.begin(), rows.end(), std::greater<int>());
+	for (int row : rows)
+	{
+		if (row >= 0 && row < static_cast<int>(ports.size()))
+			ports.erase(ports.begin() + row);
+	}
+	RefreshControl();
+}
+
+void CFlowGraphEditModuleDlg::EditPort(TPorts& ports, QListWidget& list)
+{
+	ApplyListOrder(list, ports);
+	const int row = list.currentRow();
+	if (list.selectedItems().size() == 1 && row >= 0 && row < static_cast<int>(ports.size()))
+	{
+		CFlowGraphNewModuleInputDlg dialog(&ports[row], &ports, this);
+		dialog.exec();
+	}
+	RefreshControl();
+}
+
+void CFlowGraphEditModuleDlg::RefreshList(QListWidget& list, const TPorts& ports)
+{
+	list.clear();
+	for (int index = 0; index < static_cast<int>(ports.size()); ++index)
+	{
+		const auto& port = ports[index];
+		auto* pItem = new QListWidgetItem(QStringLiteral("%1 (%2)")
+			.arg(QString::fromUtf8(port.name.c_str()), GetDataTypeName(port.type)), &list);
+		pItem->setData(Qt::UserRole, index);
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-// CFlowGraphNewModuleInputDlg
-//////////////////////////////////////////////////////////////////////////
+void CFlowGraphEditModuleDlg::RefreshControl()
+{
+	RefreshList(*m_pInputList, m_inputs);
+	RefreshList(*m_pOutputList, m_outputs);
+}
 
-IMPLEMENT_DYNAMIC(CFlowGraphNewModuleInputDlg, CDialog)
+void CFlowGraphEditModuleDlg::accept()
+{
+	ApplyListOrder(*m_pInputList, m_inputs);
+	ApplyListOrder(*m_pOutputList, m_outputs);
+	if (m_pModule)
+	{
+		m_pModule->RemoveModulePorts();
+		for (const auto& input : m_inputs)
+			m_pModule->AddModulePort(input);
+		for (const auto& output : m_outputs)
+			m_pModule->AddModulePort(output);
 
-CFlowGraphNewModuleInputDlg::CFlowGraphNewModuleInputDlg(IFlowGraphModule::SModulePortConfig* pPort, TPorts* pOtherPorts, CWnd* pParent /*=NULL*/)
-	: CDialog(CFlowGraphNewModuleInputDlg::IDD, pParent)
+		GetIEditorImpl()->GetFlowGraphModuleManager()->CreateModuleNodes(m_pModule->GetName());
+		if (CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(m_pModule->GetRootGraph()))
+		{
+			XmlNodeRef tempNode = gEnv->pSystem->CreateXmlNode("Graph");
+			pGraph->Serialize(tempNode, false);
+			pGraph->SetModified(true);
+		}
+	}
+	QDialog::accept();
+}
+
+CFlowGraphNewModuleInputDlg::CFlowGraphNewModuleInputDlg(IFlowGraphModule::SModulePortConfig* pPort, TPorts* pOtherPorts, QWidget* pParent)
+	: QDialog(pParent)
 	, m_pPort(pPort)
 	, m_pOtherPorts(pOtherPorts)
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphNewModuleInputDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_MODULE_INPUT_TYPE, m_inputTypesCtrl);
-	DDX_Control(pDX, IDC_MODULE_INPUT_NAME, m_inputNameCtrl);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFlowGraphNewModuleInputDlg::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-
-	CFlowGraphEditModuleDlg::FillDataTypes(m_inputTypesCtrl);
-
-	m_inputNameCtrl.SetWindowText(m_pPort->name.c_str());
-	m_inputTypesCtrl.SetWindowText(CFlowGraphEditModuleDlg::GetDataTypeName(m_pPort->type));
-
-	if (m_pPort->input)
-		SetWindowText("Edit Module Input");
-	else
-		SetWindowText("Edit Module Output");
-
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFlowGraphNewModuleInputDlg, CDialog)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphNewModuleInputDlg::OnOK()
-{
+	setWindowTitle(pPort && pPort->input ? tr("Edit Module Input") : tr("Edit Module Output"));
+	auto* pLayout = new QVBoxLayout(this);
+	auto* pForm = new QFormLayout();
+	m_pName = new QLineEdit(this);
+	m_pType = new QComboBox(this);
+	CFlowGraphEditModuleDlg::FillDataTypes(*m_pType);
 	if (m_pPort)
 	{
-		CString itemName;
-		m_inputNameCtrl.GetWindowText(itemName);
-		string dialogName = itemName.GetBuffer();
+		m_pName->setText(QString::fromUtf8(m_pPort->name.c_str()));
+		m_pType->setCurrentIndex(m_pType->findData(static_cast<int>(m_pPort->type)));
+	}
+	pForm->addRow(tr("Name"), m_pName);
+	pForm->addRow(tr("Type"), m_pType);
+	pLayout->addLayout(pForm);
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CFlowGraphNewModuleInputDlg::accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &CFlowGraphNewModuleInputDlg::reject);
+	pLayout->addWidget(pButtons);
+}
 
-		CString itemType;
-		m_inputTypesCtrl.GetWindowText(itemType);
-		EFlowDataTypes dialogType = CFlowGraphEditModuleDlg::GetDataType(itemType);
+void CFlowGraphNewModuleInputDlg::accept()
+{
+	if (!m_pPort)
+		return;
 
-
-		if (dialogType == eFDT_Void)
-		{
-			CryMessageBox("The port can not have type Void.", "Error Invalid Port Type", eMB_Error);
-			return;
-		}
-
-		if (dialogName.empty())
-		{
-			CryMessageBox("The port name can not be empty.", "Error Invalid Port Name", eMB_Error);
-			return;
-		}
-
-		// check to give an obvious message, the regex would get this
-		if (isdigit(dialogName[0]) || dialogName[0] == ':' || dialogName[0] == '_' )
-		{
-			CryMessageBox("The port name must start with an A-Z letter, ':' or '_'.", "Error Invalid Port Name", eMB_Error);
-			return;
-		}
-
-		std::regex validXml("^[a-zA-Z_:][-a-zA-Z0-9_:.]*$"); // Matches valid XML attribute names
-		if (!std::regex_match(dialogName.c_str(), validXml))
-		{
-			MessageBox("Invalid port name! Only letters, numbers, and '-' '_' ':' '.' are allowed.", "Error Invalid Port Name", eMB_Error);
-			return;
-		}
-
-		if (m_pPort->input)
-		{
-			// reject port names that are fixed in the Module Call and Start nodes
-			if ( dialogName.compareNoCase("Call") == 0 // no case because it saves the casing but then doesn't use it most of the time -.-
-				|| dialogName.compareNoCase("Start") == 0
-				|| dialogName.compareNoCase("Update") == 0
-				|| dialogName.compareNoCase("Cancel") == 0
-				|| dialogName.compareNoCase("GlobalController") == 0
-				|| dialogName.compareNoCase("EntityId") == 0
-				|| dialogName.compareNoCase("ContinuousInput") == 0
-				|| dialogName.compareNoCase("ContinuousOutput") == 0
-				)
-			{
-				CryMessageBox("Invalid port name! A default port with that name already exists.", "Error Invalid Port Name", eMB_Error);
-				return;
-			}
-		}
-		else
-		{
-			// reject port names that are fixed in the Module Call and End nodes
-			if ( dialogName.compareNoCase("OnCalled") == 0
-				|| dialogName.compareNoCase("Done") == 0
-				|| dialogName.compareNoCase("Success") == 0
-				|| dialogName.compareNoCase("Cancel") == 0
-				)
-			{
-				CryMessageBox("Invalid port name! A default port with that name already exists.", "Error Invalid Port Name", eMB_Error);
-				return;
-			}
-		}
-
-		for (TPorts::const_iterator it = m_pOtherPorts->begin(), end = m_pOtherPorts->end(); it != end; ++it)
-		{
-			if (dialogName.compareNoCase(it->name) == 0)
-			{
-				CryMessageBox("Invalid port name! A port with that name already exists.", "Error Invalid Port Name", eMB_Error);
-				return;
-			}
-		}
-
-		m_pPort->name = dialogName;
-		m_pPort->type = dialogType;
+	const QString name = m_pName->text().trimmed();
+	const EFlowDataTypes type = static_cast<EFlowDataTypes>(m_pType->currentData().toInt());
+	if (type == eFDT_Void)
+	{
+		QMessageBox::critical(this, tr("Invalid Port Type"), tr("The port cannot have type Void."));
+		return;
+	}
+	if (name.isEmpty())
+	{
+		QMessageBox::critical(this, tr("Invalid Port Name"), tr("The port name cannot be empty."));
+		return;
+	}
+	static const QRegularExpression validXml(QStringLiteral("^[a-zA-Z][-a-zA-Z0-9_:.]*$"));
+	if (!validXml.match(name).hasMatch())
+	{
+		QMessageBox::critical(this, tr("Invalid Port Name"), tr("The port name must start with a letter and may contain letters, numbers, '-', '_', ':' or '.'."));
+		return;
 	}
 
-	CDialog::OnOK();
+	const QStringList reservedInputs = { "Call", "Start", "Update", "Cancel", "GlobalController", "EntityId", "ContinuousInput", "ContinuousOutput" };
+	const QStringList reservedOutputs = { "OnCalled", "Done", "Success", "Cancel" };
+	const QStringList& reserved = m_pPort->input ? reservedInputs : reservedOutputs;
+	for (const QString& value : reserved)
+	{
+		if (name.compare(value, Qt::CaseInsensitive) == 0)
+		{
+			QMessageBox::critical(this, tr("Invalid Port Name"), tr("A default port with that name already exists."));
+			return;
+		}
+	}
+
+	if (m_pOtherPorts)
+	{
+		for (const auto& port : *m_pOtherPorts)
+		{
+			if (&port != m_pPort && name.compare(QString::fromUtf8(port.name.c_str()), Qt::CaseInsensitive) == 0)
+			{
+				QMessageBox::critical(this, tr("Invalid Port Name"), tr("A port with that name already exists."));
+				return;
+			}
+		}
+	}
+
+	m_pPort->name = name.toUtf8().constData();
+	m_pPort->type = type;
+	QDialog::accept();
 }

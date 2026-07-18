@@ -261,6 +261,8 @@
             "HyperGraph/Controls/FlowGraphModuleDialogs.cpp", 
             "HyperGraph/Controls/FlowGraphTokensDialogs.h", 
             "HyperGraph/Controls/FlowGraphTokensDialogs.cpp", 
+            "HyperGraph/Controls/FlowGraphTokensCtrl.h",
+            "HyperGraph/Controls/FlowGraphTokensCtrl.cpp",
             "HyperGraph/Controls/SelectGameTokenDialog.h", 
             "HyperGraph/Controls/SelectGameTokenDialog.cpp"
         ]

@@ -1161,23 +1161,12 @@ void CMannParamUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKey
 }
 
 //////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CMannKeyPropertiesDlgFE, CDialog)
-ON_WM_SIZE()
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
 CMannKeyPropertiesDlgFE::CMannKeyPropertiesDlgFE()
-	:
-	CSequencerKeyPropertiesDlg(true),
-	m_contexts(NULL),
-	m_lastPropertyType(-1)
+	: CSequencerKeyPropertiesDlg(true)
+	, m_contexts(CMannequinDialog::GetCurrentInstance()->Contexts())
+	, m_lastPropertyType(-1)
+	, m_forceUpdate(false)
 {
-}
-
-BOOL CMannKeyPropertiesDlgFE::OnInitDialog()
-{
-	BOOL result = __super::OnInitDialog();
-
-	m_contexts = CMannequinDialog::GetCurrentInstance()->Contexts();
 
 	m_keyControls.push_back(new CAnimClipUIControls());
 	CProcClipUIControls* pProcControls = new CProcClipUIControls();
@@ -1196,13 +1185,11 @@ BOOL CMannKeyPropertiesDlgFE::OnInitDialog()
 	pMannParamControls->m_parent = this;
 	m_keyControls.push_back(pMannParamControls);
 	CreateAllVars();
-
-	return result;
 }
 
 void CMannKeyPropertiesDlgFE::RedrawProps()
 {
-	m_wndProps.RedrawWindow();
+	RedrawProperties();
 }
 
 void CMannKeyPropertiesDlgFE::RepopulateUI(CSequencerKeyUIControls* controls)
@@ -1217,8 +1204,7 @@ void CMannKeyPropertiesDlgFE::OnKeySelectionChange()
 	CSequencerUtils::SelectedKeys selectedKeys;
 	CSequencerUtils::GetSelectedKeys(GetSequence(), selectedKeys);
 
-	if (m_wndTrackProps.m_hWnd)
-		m_wndTrackProps.OnKeySelectionChange(selectedKeys);
+	m_wndTrackProps.OnKeySelectionChange(selectedKeys);
 
 	bool isInSameTrack = false;
 	bool bAssigned = false;
@@ -1246,23 +1232,19 @@ void CMannKeyPropertiesDlgFE::OnKeySelectionChange()
 		}
 
 		const bool canEditKey = track->CanEditKey(selectedKey.nKey);
-		if (canEditKey)
-			m_wndProps.SetFlags(m_wndProps.GetFlags() & ~CPropertyCtrl::F_READ_ONLY);
-		else
-			m_wndProps.SetFlags(m_wndProps.GetFlags() | CPropertyCtrl::F_READ_ONLY);
-
-		m_wndProps.EnableWindow(TRUE);
+		SetPropertiesReadOnly(!canEditKey);
+		SetPropertiesEnabled(true);
 	}
 	else
 	{
 		m_pVarBlock->DeleteAllVariables();
 		m_lastPropertyType = -1;
-		m_wndProps.EnableWindow(FALSE);
+		SetPropertiesEnabled(false);
 	}
 
 	if (isInSameTrack && !m_forceUpdate)
 	{
-		m_wndProps.ClearSelection();
+		ClearPropertySelection();
 		ReloadValues();
 	}
 	else
@@ -1272,9 +1254,9 @@ void CMannKeyPropertiesDlgFE::OnKeySelectionChange()
 	}
 
 	if (!bAssigned)
-		m_wndProps.SetDisplayOnlyModified(true);
+		SetDisplayOnlyModified(true);
 	else
-		m_wndProps.SetDisplayOnlyModified(false);
+		SetDisplayOnlyModified(false);
 
 }
 

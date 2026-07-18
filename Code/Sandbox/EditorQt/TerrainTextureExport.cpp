@@ -3,471 +3,378 @@
 #include "StdAfx.h"
 #include "TerrainTextureExport.h"
 
-// Sandbox
-#include "Terrain/TerrainTexGen.h"
-#include "Terrain/TerrainManager.h"
 #include "CryEditDoc.h"
+#include "IEditorImpl.h"
 #include "ResizeResolutionDialog.h"
+#include "Terrain/TerrainManager.h"
+#include "Terrain/TerrainTexGen.h"
 #include "TerrainLighting.h"
 
-// MFC Tools
-#include <Util/FileUtil.h>
-
-// Editor Common
-#include <Controls/QuestionDialog.h>
 #include <EditorFramework/PersonalizationManager.h>
 #include <FileDialogs/SystemFileDialog.h>
 #include <PathUtils.h>
-#include <QtUtil.h>
 #include <Viewport.h>
 
-#define TERRAIN_PREVIEW_RESOLUTION 256
-const char* szFileProperty = "File";
+#include <QApplication>
+#include <QDialogButtonBox>
+#include <QEvent>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPushButton>
+#include <QVBoxLayout>
 
-CTerrainTextureExport::CTerrainTextureExport(CWnd* pParent /*=NULL*/)
-	: CDialog(CTerrainTextureExport::IDD, pParent)
+namespace
 {
-	m_cx = 19;
-	m_cy = 24;
+constexpr int terrainPreviewResolution = 256;
+constexpr const char* fileProperty = "File";
 
-	m_bSelectMode = false;
-	rcSel.left = rcSel.top = rcSel.right = rcSel.bottom = -1;
-
-	m_pTexGen = new CTerrainTexGen;
-	m_pTexGen->Init(TERRAIN_PREVIEW_RESOLUTION, true);
+QString ResolutionLabel(uint32 resolution)
+{
+	switch (resolution)
+	{
+	case 1024: return QStringLiteral("1k");
+	case 2048: return QStringLiteral("2k");
+	case 4096: return QStringLiteral("4k");
+	default:   return QString::number(resolution);
+	}
+}
 }
 
-CTerrainTextureExport::~CTerrainTextureExport()
+CTerrainTextureExport::CTerrainTextureExport(QWidget* pParent)
+	: QDialog(pParent)
+	, m_pTexGen(new CTerrainTexGen)
 {
-	delete m_pTexGen;
+	setWindowTitle(tr("Terrain Texture Import / Export"));
+	setModal(true);
+	m_pTexGen->Init(terrainPreviewResolution, true);
+
+	auto* pMainLayout = new QVBoxLayout(this);
+	auto* pInfo = new QLabel(this);
+	if (CRGBLayer* pLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer())
+	{
+		const int extent = pLayer->CalcMinRequiredTextureExtend();
+		pInfo->setText(tr("RGB (%1 x %1)").arg(extent));
+	}
+	pMainLayout->addWidget(pInfo);
+
+	m_pPreview = new QWidget(this);
+	m_pPreview->setFixedSize(terrainPreviewResolution, terrainPreviewResolution);
+	m_pPreview->setMouseTracking(true);
+	m_pPreview->installEventFilter(this);
+	pMainLayout->addWidget(m_pPreview, 0, Qt::AlignHCenter);
+
+	auto* pFileLayout = new QFormLayout();
+	m_pFile = new QLineEdit(this);
+	m_pFile->setReadOnly(true);
+	m_pFile->setText(GET_PERSONALIZATION_PROPERTY(CTerrainTextureExport, fileProperty).toString());
+	pFileLayout->addRow(tr("Last file"), m_pFile);
+	pMainLayout->addLayout(pFileLayout);
+
+	auto* pActionLayout = new QHBoxLayout();
+	auto* pImport = new QPushButton(tr("Import"), this);
+	auto* pExport = new QPushButton(tr("Export"), this);
+	auto* pChange = new QPushButton(tr("Change Resolution"), this);
+	m_pImportButton = pImport;
+	m_pExportButton = pExport;
+	m_pChangeResolutionButton = pChange;
+	pActionLayout->addWidget(pImport);
+	pActionLayout->addWidget(pExport);
+	pActionLayout->addWidget(pChange);
+	pMainLayout->addLayout(pActionLayout);
+
+	auto* pClose = new QDialogButtonBox(QDialogButtonBox::Close, this);
+	pMainLayout->addWidget(pClose);
+	connect(pImport, &QPushButton::clicked, this, &CTerrainTextureExport::ImportTexture);
+	connect(pExport, &QPushButton::clicked, this, &CTerrainTextureExport::ExportTexture);
+	connect(pChange, &QPushButton::clicked, this, &CTerrainTextureExport::ChangeResolution);
+	connect(pClose, &QDialogButtonBox::rejected, this, &CTerrainTextureExport::reject);
+
+	UpdateSelectionButtons();
+	GeneratePreview();
 }
 
-void CTerrainTextureExport::DoDataExchange(CDataExchange* pDX)
+CTerrainTextureExport::~CTerrainTextureExport() = default;
+
+bool CTerrainTextureExport::eventFilter(QObject* pObject, QEvent* pEvent)
 {
-	CDialog::DoDataExchange(pDX);
-	//{{AFX_DATA_MAP(CTerrainTextureExport)
-	DDX_Control(pDX, IDC_IMPORT, m_importBtn);
-	DDX_Control(pDX, IDC_EXPORT, m_exportBtn);
-	DDX_Control(pDX, IDCANCEL, m_closeBtn);
-	DDX_Control(pDX, IDC_CHANGE, m_changeResolutionBtn);
-	//}}AFX_DATA_MAP
+	if (pObject != m_pPreview)
+		return QDialog::eventFilter(pObject, pEvent);
+
+	CRGBLayer* pLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
+	const int tileCountX = static_cast<int>(pLayer->GetTileCountX());
+	const int tileCountY = static_cast<int>(pLayer->GetTileCountY());
+	if (pEvent->type() == QEvent::Paint)
+	{
+		PaintPreview();
+		return true;
+	}
+	if (tileCountX <= 0 || tileCountY <= 0)
+		return QDialog::eventFilter(pObject, pEvent);
+
+	auto tileAt = [tileCountX, tileCountY](const QPoint& point)
+	{
+		return QPoint(point.x() * tileCountX / terrainPreviewResolution,
+		              point.y() * tileCountY / terrainPreviewResolution);
+	};
+
+	if (pEvent->type() == QEvent::MouseButtonPress)
+	{
+		auto* pMouseEvent = static_cast<QMouseEvent*>(pEvent);
+		if (pMouseEvent->button() != Qt::LeftButton)
+			return false;
+		const QPoint tile = tileAt(pMouseEvent->pos());
+		if (tile.x() >= 0 && tile.y() >= 0 && tile.x() < tileCountX && tile.y() < tileCountY)
+		{
+			if (m_selLeft == tile.x() && m_selTop == tile.y() && m_selRight == tile.x() && m_selBottom == tile.y())
+			{
+				m_selLeft = m_selTop = m_selRight = m_selBottom = -1;
+			}
+			else
+			{
+				m_selLeft = m_selRight = tile.x();
+				m_selTop = m_selBottom = tile.y();
+				m_selectMode = true;
+				m_pPreview->grabMouse();
+			}
+			UpdateSelectionButtons();
+			m_pPreview->update();
+		}
+		return true;
+	}
+	if (pEvent->type() == QEvent::MouseMove && m_selectMode)
+	{
+		auto* pMouseEvent = static_cast<QMouseEvent*>(pEvent);
+		if (pMouseEvent->buttons() & Qt::LeftButton)
+		{
+			const QPoint tile = tileAt(pMouseEvent->pos());
+			if (tile.x() >= m_selLeft && tile.y() >= m_selTop && tile.x() < tileCountX && tile.y() < tileCountY)
+			{
+				m_selRight = tile.x();
+				m_selBottom = tile.y();
+				m_pPreview->update();
+			}
+		}
+		return true;
+	}
+	if (pEvent->type() == QEvent::MouseButtonRelease && m_selectMode)
+	{
+		m_pPreview->releaseMouse();
+		m_selectMode = false;
+		return true;
+	}
+	return QDialog::eventFilter(pObject, pEvent);
 }
 
-BEGIN_MESSAGE_MAP(CTerrainTextureExport, CDialog)
-//{{AFX_MSG_MAP(CTerrainTextureExport)
-ON_WM_PAINT()
-ON_COMMAND(IDC_EXPORT, OnExport)
-ON_COMMAND(IDC_IMPORT, OnImport)
-ON_COMMAND(IDC_CHANGE, OnChangeResolutionBtn)
-ON_WM_MOUSEMOVE()
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-
-BOOL CTerrainTextureExport::OnInitDialog()
+void CTerrainTextureExport::PreviewToTile(uint32& outX, uint32& outY, uint32 x, uint32 y) const
 {
-	CDialog::OnInitDialog();
-
-	m_terrain.Allocate(TERRAIN_PREVIEW_RESOLUTION, TERRAIN_PREVIEW_RESOLUTION);
-
-	string filePath(QtUtil::ToString(GET_PERSONALIZATION_PROPERTY(CTerrainTextureExport, szFileProperty).toString()));
-	GetDlgItem(IDC_FILE)->SetWindowText(filePath);
-
-	CRGBLayer* pRGBLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
-	string maskInfoText;
-	maskInfoText.Format("RGB(%dx%d)",
-	                    pRGBLayer->CalcMinRequiredTextureExtend(),
-	                    pRGBLayer->CalcMinRequiredTextureExtend());
-	GetDlgItem(IDC_INFO_TEXT)->SetWindowText(maskInfoText);
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	              // EXCEPTION: OCX Property Pages should return FALSE
-}
-
-void CTerrainTextureExport::OnPaint()
-{
-	CPaintDC dc(this);
-	DrawPreview(dc);
-}
-
-void CTerrainTextureExport::PreviewToTile(uint32& outX, uint32& outY, uint32 x, uint32 y)
-{
-	uint32 dwTileCountY = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer()->GetTileCountY();
-
-	// rotate 90 deg
-	outX = dwTileCountY - 1 - y;
+	const uint32 tileCountY = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer()->GetTileCountY();
+	outX = tileCountY - 1 - y;
 	outY = x;
 }
 
-void CTerrainTextureExport::DrawPreview(CDC& dc)
+void CTerrainTextureExport::PaintPreview()
 {
-	//CPaintDC dc(this); // device context for painting
-	CPen cGrayPen(PS_SOLID, 1, 0x007F7F7F);
-	CPen cRedPen(PS_SOLID, 1, 0x004040ff);
-	CPen cGreenPen(PS_SOLID, 1, 0x0000ff00);
-	CBrush brush(0x00808080);
+	QPainter painter(m_pPreview);
+	painter.fillRect(m_pPreview->rect(), palette().brush(QPalette::Base));
+	if (!m_previewImage.isNull())
+		painter.drawImage(m_pPreview->rect(), m_previewImage);
 
-	CRGBLayer* pRGBLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
-
-	uint32 dwTileCountX = pRGBLayer->GetTileCountX();
-	uint32 dwTileCountY = pRGBLayer->GetTileCountY();
-	if (dwTileCountX == 0 || dwTileCountY == 0)
+	CRGBLayer* pLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
+	const int tileCountX = static_cast<int>(pLayer->GetTileCountX());
+	const int tileCountY = static_cast<int>(pLayer->GetTileCountY());
+	if (tileCountX <= 0 || tileCountY <= 0)
 		return;
 
-	// Generate a preview if we don't have one
-	if (!m_dcLightmap.m_hDC)
-		OnGenerate();
-
-	// Draw the preview
-	dc.BitBlt(m_cx, m_cy, TERRAIN_PREVIEW_RESOLUTION, TERRAIN_PREVIEW_RESOLUTION, &m_dcLightmap, 0, 0, SRCCOPY);
-
-	CPen* prevPen = dc.SelectObject(&cGrayPen);
+	painter.setRenderHint(QPainter::TextAntialiasing);
+	for (int x = 0; x < tileCountX; ++x)
 	{
-		dc.SetBkMode(TRANSPARENT);
-		for (int x = 0; x < dwTileCountX; x++)
-			for (int y = 0; y < dwTileCountY; y++)
-			{
-				RECT rc = {
-					m_cx + x * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX,       m_cy + y * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY,
-					m_cx + (x + 1) * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX, m_cy + (y + 1) * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY
-				};
-
-				uint32 dwTileX;
-				uint32 dwTileY;
-				PreviewToTile(dwTileX, dwTileY, x, y);
-				uint32 dwLocalSize = pRGBLayer->GetTileResolution(dwTileX, dwTileY);
-				dc.SetTextColor(RGB(SATURATEB(dwLocalSize / 8), 0, 0));
-
-				if (rcSel.left <= x && rcSel.right >= x && rcSel.top <= y && rcSel.bottom >= y)
-				{
-					RECT rc = {
-						m_cx + x * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX + 4,       m_cy + y * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY + 4,
-						m_cx + (x + 1) * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX - 4, m_cy + (y + 1) * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY - 4
-					};
-					dc.FillRect(&rc, &brush);
-				}
-
-				char str[32];
-				if (dwLocalSize == 1024)
-					cry_sprintf(str, "1k");
-				else if (dwLocalSize == 2048)
-					cry_sprintf(str, "2k");
-				else if (dwLocalSize == 4096)
-					cry_sprintf(str, "4k");
-				else
-					cry_sprintf(str, "%d", dwLocalSize);
-				dc.DrawText(str, &rc, DT_SINGLELINE | DT_CENTER | DT_VCENTER);
-			}
+		for (int y = 0; y < tileCountY; ++y)
+		{
+			QRect rect(x * terrainPreviewResolution / tileCountX,
+			           y * terrainPreviewResolution / tileCountY,
+			           (x + 1) * terrainPreviewResolution / tileCountX - x * terrainPreviewResolution / tileCountX,
+			           (y + 1) * terrainPreviewResolution / tileCountY - y * terrainPreviewResolution / tileCountY);
+			uint32 tileX = 0;
+			uint32 tileY = 0;
+			PreviewToTile(tileX, tileY, x, y);
+			const uint32 resolution = pLayer->GetTileResolution(tileX, tileY);
+			if (HasSelection() && x >= m_selLeft && x <= m_selRight && y >= m_selTop && y <= m_selBottom)
+				painter.fillRect(rect.adjusted(4, 4, -4, -4), QColor(128, 128, 128, 180));
+			painter.setPen(QColor(qMin(static_cast<int>(resolution / 8), 255), 0, 0));
+			painter.drawText(rect, Qt::AlignCenter, ResolutionLabel(resolution));
+		}
 	}
 
-	dc.SelectObject(&cGreenPen);
-	for (int x = 0; x <= dwTileCountX; x++)
+	painter.setPen(QColor(0, 255, 0));
+	for (int x = 0; x <= tileCountX; ++x)
 	{
-		dc.MoveTo(m_cx + x * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX, m_cy);
-		dc.LineTo(m_cx + x * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX, m_cy + TERRAIN_PREVIEW_RESOLUTION);
+		const int px = x * terrainPreviewResolution / tileCountX;
+		painter.drawLine(px, 0, px, terrainPreviewResolution);
 	}
-	for (int y = 0; y <= dwTileCountY; y++)
+	for (int y = 0; y <= tileCountY; ++y)
 	{
-		dc.MoveTo(m_cx, m_cy + y * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY);
-		dc.LineTo(m_cx + TERRAIN_PREVIEW_RESOLUTION, m_cy + y * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY);
-	}
-
-	if (rcSel.top >= 0)
-	{
-		RECT rc = {
-			m_cx + rcSel.left * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX + 1,        m_cy + rcSel.top * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY + 1,
-			m_cx + (rcSel.right + 1) * TERRAIN_PREVIEW_RESOLUTION / dwTileCountX - 1, m_cy + (rcSel.bottom + 1) * TERRAIN_PREVIEW_RESOLUTION / dwTileCountY - 1
-		};
-
-		dc.SelectObject(&cRedPen);
-
-		dc.MoveTo(rc.left, rc.top);
-		dc.LineTo(rc.right, rc.top);
-		dc.LineTo(rc.right, rc.bottom);
-		dc.LineTo(rc.left, rc.bottom);
-		dc.LineTo(rc.left, rc.top);
+		const int py = y * terrainPreviewResolution / tileCountY;
+		painter.drawLine(0, py, terrainPreviewResolution, py);
 	}
 
-	dc.SelectObject(prevPen);
+	if (HasSelection())
+	{
+		const QRect selected(m_selLeft * terrainPreviewResolution / tileCountX + 1,
+		                     m_selTop * terrainPreviewResolution / tileCountY + 1,
+		                     (m_selRight + 1) * terrainPreviewResolution / tileCountX - m_selLeft * terrainPreviewResolution / tileCountX - 2,
+		                     (m_selBottom + 1) * terrainPreviewResolution / tileCountY - m_selTop * terrainPreviewResolution / tileCountY - 2);
+		painter.setPen(QPen(QColor(255, 64, 64), 2));
+		painter.drawRect(selected);
+	}
 }
 
-void CTerrainTextureExport::OnGenerate()
+void CTerrainTextureExport::GeneratePreview()
 {
-	RECT rcUpdate;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	LightingSettings* pLighting = GetIEditorImpl()->GetDocument()->GetLighting();
+	const int skyQuality = pLighting->iHemiSamplQuality;
+	pLighting->iHemiSamplQuality = 0;
 
-	BeginWaitCursor();
-
-	LightingSettings* ls = GetIEditorImpl()->GetDocument()->GetLighting();
-
-	int skyQuality = ls->iHemiSamplQuality;
-	ls->iHemiSamplQuality = 0;
-
-	// Create a DC and a bitmap
-	if (!m_dcLightmap.m_hDC)
-		VERIFY(m_dcLightmap.CreateCompatibleDC(NULL));
-	if (!m_bmpLightmap.m_hObject)
-		VERIFY(m_bmpLightmap.CreateBitmap(TERRAIN_PREVIEW_RESOLUTION, TERRAIN_PREVIEW_RESOLUTION, 1, 32, NULL));
-	m_dcLightmap.SelectObject(&m_bmpLightmap);
-
-	// Calculate the lighting.
-	CImageEx terrainImgTmp;
-	terrainImgTmp.Allocate(TERRAIN_PREVIEW_RESOLUTION, TERRAIN_PREVIEW_RESOLUTION);
+	CImageEx source;
+	CImageEx rotated;
+	source.Allocate(terrainPreviewResolution, terrainPreviewResolution);
+	rotated.Allocate(terrainPreviewResolution, terrainPreviewResolution);
 	m_pTexGen->InvalidateLighting();
-	m_pTexGen->GenerateSurfaceTexture(ETTG_LIGHTING | ETTG_QUIET | ETTG_ABGR | ETTG_BAKELIGHTING | ETTG_NOTEXTURE | ETTG_SHOW_WATER, terrainImgTmp);
-
-	m_terrain.RotateOrt(terrainImgTmp, 1);
-
-	// put m_terrain into m_bmpLightmap
-	{
-		BITMAPINFO bi;
-
-		ZeroStruct(bi);
-		bi.bmiHeader.biSize = sizeof(bi);
-		bi.bmiHeader.biWidth = m_terrain.GetWidth();
-		bi.bmiHeader.biHeight = -m_terrain.GetHeight();
-		bi.bmiHeader.biBitCount = 32;
-		bi.bmiHeader.biPlanes = 1;
-		bi.bmiHeader.biCompression = BI_RGB;
-
-		SetDIBits(m_dcLightmap.m_hDC, (HBITMAP)m_bmpLightmap.GetSafeHandle(), 0, m_terrain.GetHeight(), m_terrain.GetData(), &bi, false);
-	}
-
-	// Update the preview
-	::SetRect(&rcUpdate, 10, 10, 20 + TERRAIN_PREVIEW_RESOLUTION, 30 + TERRAIN_PREVIEW_RESOLUTION);
-	InvalidateRect(&rcUpdate, FALSE);
-	UpdateWindow();
-	ls->iHemiSamplQuality = skyQuality;
-
-	EndWaitCursor();
+	m_pTexGen->GenerateSurfaceTexture(ETTG_LIGHTING | ETTG_QUIET | ETTG_ABGR | ETTG_BAKELIGHTING | ETTG_NOTEXTURE | ETTG_SHOW_WATER, source);
+	rotated.RotateOrt(source, 1);
+	m_previewImage = QImage(reinterpret_cast<const uchar*>(rotated.GetData()), rotated.GetWidth(), rotated.GetHeight(), QImage::Format_ARGB32).copy();
+	pLighting->iHemiSamplQuality = skyQuality;
+	QApplication::restoreOverrideCursor();
+	m_pPreview->update();
 }
 
-string CTerrainTextureExport::BrowseTerrainTexture(bool bIsSave)
+string CTerrainTextureExport::BrowseTerrainTexture(bool isSave)
 {
-	string filePath(QtUtil::ToString(GET_PERSONALIZATION_PROPERTY(CTerrainTextureExport, szFileProperty).toString()));
-	if (filePath.empty())
-		filePath = CFileUtil::FormatInitialFolderForFileDialog(PathUtil::GamePathToCryPakPath("", true).c_str()) + "terraintex.bmp";
+	QString filePath = GET_PERSONALIZATION_PROPERTY(CTerrainTextureExport, fileProperty).toString();
+	if (filePath.isEmpty())
+		filePath = QString::fromLocal8Bit(PathUtil::GamePathToCryPakPath("", true).c_str()) + QStringLiteral("terraintex.bmp");
 
-	CSystemFileDialog::RunParams runParams;
-	runParams.extensionFilters << CExtensionFilter("Bitmap Image File (*.bmp)", "bmp");
-	runParams.initialFile = QString::fromLocal8Bit(filePath.c_str());
-
-	if (bIsSave)
-	{
-		QString file = CSystemFileDialog::RunExportFile(runParams, nullptr);
-		if (!file.isEmpty())
-			return file.toLocal8Bit().data();
-	}
-	else
-	{
-		QString file = CSystemFileDialog::RunImportFile(runParams, nullptr);
-		if (!file.isEmpty())
-			return file.toLocal8Bit().data();
-	}
-
-	return "";
+	CSystemFileDialog::RunParams params;
+	params.extensionFilters << CExtensionFilter("Bitmap Image File (*.bmp)", "bmp");
+	params.initialFile = filePath;
+	const QString selected = isSave ? CSystemFileDialog::RunExportFile(params, this)
+	                                : CSystemFileDialog::RunImportFile(params, this);
+	return selected.toLocal8Bit().constData();
 }
 
-void CTerrainTextureExport::ImportExport(bool bIsImport, bool bIsClipboard)
+void CTerrainTextureExport::ImportExport(bool isImport, bool isClipboard)
 {
 	string filePath;
-	if (!bIsClipboard)
+	if (!isClipboard)
 	{
-		filePath = BrowseTerrainTexture(!bIsImport);
-		SET_PERSONALIZATION_PROPERTY(CTerrainTextureExport, szFileProperty, filePath.c_str());
+		filePath = BrowseTerrainTexture(!isImport);
 		if (filePath.empty())
 			return;
-
-		GetDlgItem(IDC_FILE)->SetWindowText(filePath);
+		SET_PERSONALIZATION_PROPERTY(CTerrainTextureExport, fileProperty, filePath.c_str());
+		m_pFile->setText(QString::fromLocal8Bit(filePath.c_str()));
 	}
 
 	CHeightmap* pHeightmap = GetIEditorImpl()->GetHeightmap();
-	CRGBLayer* pRGBLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
+	CRGBLayer* pLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
+	const uint32 tileCountX = pLayer->GetTileCountX();
+	const uint32 tileCountY = pLayer->GetTileCountY();
+	uint32 left = 0, top = 0, right = 0, bottom = 0;
+	PreviewToTile(right, top, m_selLeft, m_selTop);
+	PreviewToTile(left, bottom, m_selRight, m_selBottom);
+	uint32 square = 0;
+	pLayer->ImportExportBlock(isClipboard ? 0 : filePath, left, top, right + 1, bottom + 1, &square, isImport);
 
-	uint32 dwTileCountX = pRGBLayer->GetTileCountX();
-	uint32 dwTileCountY = pRGBLayer->GetTileCountY();
-
-	uint32 left;
-	uint32 top;
-	uint32 right;
-	uint32 bottom;
-
-	PreviewToTile(right, top, rcSel.left, rcSel.top);
-	PreviewToTile(left, bottom, rcSel.right, rcSel.bottom);
-
-	uint32 square;
-	pRGBLayer->ImportExportBlock(bIsClipboard ? 0 : filePath, left, top, right + 1, bottom + 1, &square, bIsImport);
-
-	if (bIsImport)
+	if (isImport)
 	{
 		if (square > 2048 * 2048)
-		{
-			CQuestionDialog::SWarning(QObject::tr(""), QObject::tr("Save a level and generate terrain texture to see the result."));
-		}
+			QMessageBox::warning(this, tr("Terrain Texture"), tr("Save the level and generate the terrain texture to see the result."));
 		else
 		{
-			RECT rc = {
-				left* pHeightmap->GetWidth() / dwTileCountX,         top * pHeightmap->GetHeight() / dwTileCountY,
-				(right + 1) * pHeightmap->GetWidth() / dwTileCountX, (bottom + 1) * pHeightmap->GetHeight() / dwTileCountY
+			RECT rect = {
+				static_cast<LONG>(left * pHeightmap->GetWidth() / tileCountX),
+				static_cast<LONG>(top * pHeightmap->GetHeight() / tileCountY),
+				static_cast<LONG>((right + 1) * pHeightmap->GetWidth() / tileCountX),
+				static_cast<LONG>((bottom + 1) * pHeightmap->GetHeight() / tileCountY)
 			};
-			pHeightmap->UpdateLayerTexture(rc);
+			pHeightmap->UpdateLayerTexture(rect);
 		}
 	}
 }
 
-void CTerrainTextureExport::OnExport()
+void CTerrainTextureExport::ExportTexture()
 {
-	if (rcSel.top < 0)
-		return;
+	if (HasSelection() && GetIEditorImpl()->GetHeightmap()->IsAllocated())
+		ImportExport(false);
+}
 
+void CTerrainTextureExport::ImportTexture()
+{
+	if (HasSelection() && GetIEditorImpl()->GetHeightmap()->IsAllocated())
+	{
+		ImportExport(true);
+		GetIEditorImpl()->SetModifiedFlag();
+		GeneratePreview();
+	}
+}
+
+void CTerrainTextureExport::ChangeResolution()
+{
+	if (!HasSelection())
+	{
+		QMessageBox::critical(this, tr("Error"), tr("Select a terrain sector first."));
+		return;
+	}
+
+	uint32 tileX = 0;
+	uint32 tileY = 0;
+	PreviewToTile(tileX, tileY, m_selLeft, m_selTop);
 	CHeightmap* pHeightmap = GetIEditorImpl()->GetHeightmap();
-	if (!pHeightmap->IsAllocated())
+	CResizeResolutionDialog dialog(this);
+	dialog.SetSize(pHeightmap->GetRGBLayer()->GetTileResolution(tileX, tileY));
+	if (dialog.exec() != QDialog::Accepted)
 		return;
+	const uint32 newSize = dialog.GetSize();
 
-	ImportExport(false /*bIsImport*/);
-}
-
-void CTerrainTextureExport::OnImport()
-{
-	if (rcSel.top < 0)
-		return;
-
-	CHeightmap* pHeightmap = GetIEditorImpl()->GetHeightmap();
-	if (!pHeightmap->IsAllocated())
-		return;
-
-	ImportExport(true /*bIsImport*/);
-
-	GetIEditorImpl()->SetModifiedFlag();
-}
-
-void CTerrainTextureExport::OnLButtonDown(UINT nFlags, CPoint point)
-{
-	CDialog::OnLButtonDown(nFlags, point);
-
-	CRGBLayer* pRGBLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
-
-	uint32 dwTileCountX = pRGBLayer->GetTileCountX();
-	uint32 dwTileCountY = pRGBLayer->GetTileCountY();
-	if (dwTileCountX == 0 || dwTileCountY == 0)
-		return;
-
-	int x = (point.x - m_cx) * dwTileCountX / TERRAIN_PREVIEW_RESOLUTION;
-	int y = (point.y - m_cy) * dwTileCountY / TERRAIN_PREVIEW_RESOLUTION;
-
-	if (x >= 0 && y >= 0 && x < dwTileCountX && y < dwTileCountY)
+	for (uint32 y = m_selTop; y <= static_cast<uint32>(m_selBottom); ++y)
 	{
-		if (rcSel.left == x && rcSel.top == y && rcSel.right == x && rcSel.bottom == y)
+		for (uint32 x = m_selLeft; x <= static_cast<uint32>(m_selRight); ++x)
 		{
-			rcSel.left = rcSel.top = rcSel.right = rcSel.bottom = -1;
-		}
-		else
-		{
-			rcSel.left = x;
-			rcSel.top = y;
-			rcSel.right = x;
-			rcSel.bottom = y;
-			m_bSelectMode = true;
-			SetCapture();
-		}
-	}
-
-	DrawPreview(*(GetDC()));
-}
-
-void CTerrainTextureExport::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	if (m_bSelectMode)
-	{
-		ReleaseCapture();
-		m_bSelectMode = false;
-	}
-	CDialog::OnLButtonUp(nFlags, point);
-}
-
-void CTerrainTextureExport::OnMouseMove(UINT nFlags, CPoint point)
-{
-	CDialog::OnMouseMove(nFlags, point);
-
-	if (!m_bSelectMode)
-		return;
-
-	if (nFlags & MK_LBUTTON)
-	{
-		CRGBLayer* pRGBLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
-
-		uint32 dwTileCountX = pRGBLayer->GetTileCountX();
-		uint32 dwTileCountY = pRGBLayer->GetTileCountY();
-
-		int x = (point.x - m_cx) * dwTileCountX / TERRAIN_PREVIEW_RESOLUTION;
-		int y = (point.y - m_cy) * dwTileCountY / TERRAIN_PREVIEW_RESOLUTION;
-
-		if (x >= 0 && y >= 0 && x >= rcSel.left && y >= rcSel.top && x < dwTileCountX && y < dwTileCountY
-		    && (x != rcSel.right || y != rcSel.bottom))
-		{
-			rcSel.right = x;
-			rcSel.bottom = y;
-			DrawPreview(*(GetDC()));
-		}
-	}
-}
-
-void CTerrainTextureExport::OnChangeResolutionBtn()
-{
-	if (rcSel.left == -1 || rcSel.top == -1)
-	{
-		CQuestionDialog::SCritical(QObject::tr("Error"), QObject::tr("Error: You have to select a sector."));
-		return;
-	}
-
-	uint32 dwTileX;
-	uint32 dwTileY;
-	PreviewToTile(dwTileX, dwTileY, rcSel.left, rcSel.top);
-
-	CHeightmap* pHeightmap = GetIEditorImpl()->GetHeightmap();
-
-	CResizeResolutionDialog dlg;
-	uint32 dwCurSize = pHeightmap->GetRGBLayer()->GetTileResolution(dwTileX, dwTileY);
-	dlg.SetSize(dwCurSize);
-	if (dlg.exec() != QDialog::Accepted)
-		return;
-
-	uint32 dwNewSize = dlg.GetSize();
-
-	for (uint32 y = rcSel.top; y <= rcSel.bottom; ++y)
-		for (uint32 x = rcSel.left; x <= rcSel.right; ++x)
-		{
-			PreviewToTile(dwTileX, dwTileY, x, y);
-
-			uint32 dwOldSize = pHeightmap->GetRGBLayer()->GetTileResolution(dwTileX, dwTileY);
-			if (dwOldSize == dwNewSize || dwNewSize < 64 || dwNewSize > 2048)
+			PreviewToTile(tileX, tileY, x, y);
+			CRGBLayer* pLayer = pHeightmap->GetRGBLayer();
+			if (pLayer->GetTileResolution(tileX, tileY) == newSize || newSize < 64 || newSize > 2048)
 				continue;
-
-			GetIEditorImpl()->GetTerrainManager()->GetHeightmap()->GetRGBLayer()->ChangeTileResolution(dwTileX, dwTileY, dwNewSize);
+			pLayer->ChangeTileResolution(tileX, tileY, newSize);
 			GetIEditorImpl()->GetDocument()->SetModifiedFlag(TRUE);
 
-			// update terrain preview image in the dialog
-			DrawPreview(*(GetDC()));
-
-			// update 3D Engine display
-			I3DEngine* p3DEngine = GetIEditorImpl()->Get3DEngine();
-
-			int nTerrainSize = p3DEngine->GetTerrainSize();
-			int nTexSectorSize = p3DEngine->GetTerrainTextureNodeSizeMeters();
-			uint32 dwCountX = pHeightmap->GetRGBLayer()->GetTileCountX();
-			uint32 dwCountY = pHeightmap->GetRGBLayer()->GetTileCountY();
-
-			if (!nTexSectorSize || !nTerrainSize || !dwCountX)
+			I3DEngine* pEngine = GetIEditorImpl()->Get3DEngine();
+			const int terrainSize = pEngine->GetTerrainSize();
+			const int textureSectorSize = pEngine->GetTerrainTextureNodeSizeMeters();
+			const uint32 countX = pLayer->GetTileCountX();
+			const uint32 countY = pLayer->GetTileCountY();
+			if (!textureSectorSize || !terrainSize || !countX || !countY)
 				continue;
-
-			int numTexSectorsX = nTerrainSize / dwCountX / nTexSectorSize;
-			int numTexSectorsY = nTerrainSize / dwCountY / nTexSectorSize;
-
-			for (int iY = 0; iY < numTexSectorsY; ++iY)
-				for (int iX = 0; iX < numTexSectorsX; ++iX)
-					pHeightmap->UpdateSectorTexture(CPoint(iX + dwTileX * numTexSectorsY, iY + dwTileY * numTexSectorsX), 0, 0, 1, 1);
+			const int sectorsX = terrainSize / countX / textureSectorSize;
+			const int sectorsY = terrainSize / countY / textureSectorSize;
+			for (int sectorY = 0; sectorY < sectorsY; ++sectorY)
+			{
+				for (int sectorX = 0; sectorX < sectorsX; ++sectorX)
+					pHeightmap->UpdateSectorTexture(CPoint(sectorX + tileX * sectorsY, sectorY + tileY * sectorsX), 0, 0, 1, 1);
+			}
 		}
-
+	}
+	m_pPreview->update();
 	GetIEditorImpl()->GetActiveView()->Update();
+}
+
+void CTerrainTextureExport::UpdateSelectionButtons()
+{
+	const bool enabled = HasSelection();
+	m_pImportButton->setEnabled(enabled);
+	m_pExportButton->setEnabled(enabled);
+	m_pChangeResolutionButton->setEnabled(enabled);
 }

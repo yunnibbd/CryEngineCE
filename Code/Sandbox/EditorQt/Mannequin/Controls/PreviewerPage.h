@@ -22,6 +22,7 @@ class CMannequinModelViewport;
 class CSequencerSequence;
 class CFragmentSequencePlayback;
 class QMfcViewportHost;
+class QWinWidget;
 
 class CPreviewerPage : public CMannequinEditorPage
 {
@@ -36,7 +37,7 @@ public:
 	virtual CMannequinModelViewport* ModelViewport() const   { return m_modelViewport; }
 	virtual CMannDopeSheet*          TrackPanel()            { return &m_wndTrackPanel; }
 	virtual CMannNodesCtrl*          Nodes()                 { return &m_wndNodes; }
-	CMannKeyPropertiesDlgFE*         KeyProperties()         { return &m_wndKeyProperties; }
+	CMannKeyPropertiesDlgFE*         KeyProperties()         { return m_pKeyProperties; }
 
 	CSequencerSequence*              Sequence() const        { return m_sequence.get(); }
 	SFragmentHistoryContext*         FragmentHistory() const { return m_fragmentHistory.get(); }
@@ -116,7 +117,6 @@ private:
 	CMannDopeSheet                           m_wndTrackPanel;
 	CMannNodesCtrl                           m_wndNodes;
 	CPropertiesPanel                         m_tagsPanel;
-	CMannKeyPropertiesDlgFE                  m_wndKeyProperties;
 	CSequencerSplitter                       m_wndSplitterTracks;
 	CClampedSplitterWnd                      m_wndSplitterHorz;
 	CClampedSplitterWnd                      m_wndSplitterVert;
@@ -124,6 +124,9 @@ private:
 	CMannequinModelViewport*                 m_modelViewport;
 	QMfcContainer                            m_viewportHost;
 	QMfcViewportHost*                        m_pViewportWidget;
+	QMfcContainer                            m_keyPropertiesHost;
+	QWinWidget*                              m_pKeyPropertiesWidget = nullptr;
+	CMannKeyPropertiesDlgFE*                 m_pKeyProperties = nullptr;
 
 	SMannequinContexts*                      m_contexts;
 	CFragmentSequencePlayback*               m_sequencePlayback;

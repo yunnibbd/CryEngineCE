@@ -337,10 +337,6 @@
 #define IDD_MANN_ANIMDB_EDITOR                                                               344
 #define IDD_MANN_SUBADB_FILTER_EDITOR                                                        345
 #define IDB_FLOWGRAPH_DEBUGGER                                                               346
-#define IDD_FG_EDIT_GRAPH_TOKEN                                                              347
-#define IDD_FG_NEW_GRAPH_TOKEN                                                               348
-#define IDD_FG_EDIT_MODULE                                                                   349
-#define IDD_FG_NEW_MODULE_INPUT                                                              350
 #define IDR_UIEDITOR_MAIN                                                                    351
 #define IDD_MANN_TRANSITION_BROWSER                                                          352
 #define IDD_MANN_TRANSITIONPICKER                                                            353
@@ -465,7 +461,6 @@
 #define IDD_PANEL_SHAPE_MULTYSEL                                                             478
 #define IDD_PANEL_ROPE                                                                       479
 #define IDD_PANEL_TERRAIN_MINIMAP                                                            480
-#define IDD_TERRAIN_TEXTURE_EXPORT                                                           482
 #define IDD_TV_FACESEQKEY                                                                    483
 #define IDD_TV_LOOKATKEY                                                                     484
 #define IDD_TV_EVENT_KEY                                                                     485
@@ -474,7 +469,6 @@
 #define IDD_ENVIRONMENT_PANEL_PROBE                                                          488
 #define IDD_BONE_PROPS                                                                       489
 #define IDD_PANEL_GROUP                                                                      490
-#define IDD_TV_TRACK_PROPERTIES                                                              491
 #define IDD_TV_GOTO_KEY                                                                      492
 #define IDD_PANEL_LIGHT                                                                      494
 #define IDD_CUSTOMMESSAGEBOX                                                                 495
@@ -490,7 +484,6 @@
 #define IDD_PANEL_DISPLAY_STEREO                                                             505
 #define IDD_PANEL_PARTICLE_EFFECT                                                            506
 #define IDD_FRAGMENT_BROWSER                                                                 507
-#define IDD_PANEL_PROPERTIES_FE                                                              508
 #define IDD_MANN_TRANSITION_EDITOR                                                           509
 #define IDD_SEQUENCERDIALOG                                                                  510
 #define IDD_SEQUENCERFINDDLG                                                                 511
@@ -642,22 +635,6 @@
 #define IDC_STARTPOSZ_EDIT                                                                   1100
 #define IDC_STARTROTY_EDIT                                                                   1101
 #define IDC_NAME_EDIT                                                                        1102
-#define IDC_ADD_GRAPHTOKEN                                                                   1103
-#define IDC_DELETE_GRAPHTOKEN                                                                1104
-#define IDC_GRAPH_TOKEN_LIST                                                                 1105
-#define IDC_EDIT_GRAPHTOKEN                                                                  1106
-#define IDC_GRAPH_TOKEN_NAME                                                                 1107
-#define IDC_GRAPH_TOKEN_TYPE                                                                 1108
-#define IDC_EDIT_MODULE_OUTPUT                                                               1109
-#define IDC_FG_MODULE_OUTPUT_LIST                                                            1110
-#define IDC_DELETE_MODULE_OUTPUT                                                             1111
-#define IDC_ADD_MODULE_OUTPUT                                                                1112
-#define IDC_FG_MODULE_INPUT_LIST                                                             1113
-#define IDC_ADD_MODULE_INPUT                                                                 1114
-#define IDC_DELETE_MODULE_INPUT                                                              1115
-#define IDC_EDIT_MODULE_INPUT                                                                1116
-#define IDC_MODULE_INPUT_NAME                                                                1117
-#define IDC_MODULE_INPUT_TYPE                                                                1118
 #define IDC_EDIT_Firstname                                                                   1119
 #define IDC_EDIT_LASTNAME                                                                    1120
 #define IDC_EDIT_EMAIL                                                                       1121

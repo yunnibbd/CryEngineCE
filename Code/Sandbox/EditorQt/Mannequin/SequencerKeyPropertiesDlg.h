@@ -3,67 +3,45 @@
 #pragma once
 
 #include "Controls/PropertyCtrl.h"
-#include "Controls/NumberCtrl.h"
-#include "SequencerUtils.h"
 #include "SequencerDopeSheetBase.h"
 #include "SequencerSequence.h"
+#include "SequencerUtils.h"
+
+#include <QWidget>
 
 class CSequencerKeyPropertiesDlg;
+class QDoubleSpinBox;
+class QSpinBox;
+class QTreeWidget;
 
-//////////////////////////////////////////////////////////////////////////
 class CSequencerKeyUIControls : public _i_reference_target_t
 {
 public:
-	typedef CSequencerUtils::SelectedKey  SelectedKey;
-	typedef CSequencerUtils::SelectedKeys SelectedKeys;
+	using SelectedKey = CSequencerUtils::SelectedKey;
+	using SelectedKeys = CSequencerUtils::SelectedKeys;
 
 	CSequencerKeyUIControls() { m_pVarBlock = new CVarBlock; }
-
 	void SetKeyPropertiesDlg(CSequencerKeyPropertiesDlg* pDlg) { m_pKeyPropertiesDlg = pDlg; }
-
-	// Return internal variable block.
 	CVarBlock* GetVarBlock() const { return m_pVarBlock; }
 
-	//////////////////////////////////////////////////////////////////////////
-	// Callbacks that must be implemented in derived class
-	//////////////////////////////////////////////////////////////////////////
-	// Returns true if specified animation track type is supported by this UI.
 	virtual bool SupportTrackType(ESequencerParamType type) const = 0;
-
-	// Called when UI variable changes.
-	void CreateVars()
-	{
-		m_pVarBlock->DeleteAllVariables();
-		OnCreateVars();
-	}
-
-	// Called when user changes selected keys.
-	// Return true if control update UI values
+	void CreateVars() { m_pVarBlock->DeleteAllVariables(); OnCreateVars(); }
 	virtual bool OnKeySelectionChange(SelectedKeys& keys) = 0;
-
-	// Called when UI variable changes.
 	virtual void OnUIChange(IVariable* pVar, SelectedKeys& keys) = 0;
-
-	void         OnInternalVariableChange(IVariable* pVar);
+	void OnInternalVariableChange(IVariable* pVar);
 
 protected:
-
 	virtual void OnCreateVars() = 0;
 
-	//////////////////////////////////////////////////////////////////////////
-	// Helper functions.
-	//////////////////////////////////////////////////////////////////////////
 	template<class T, class U>
-	static void SyncValue(CSmartVariable<T>& var, U& value, bool bCopyToUI, IVariable* pSrcVar = NULL)
+	static void SyncValue(CSmartVariable<T>& var, U& value, bool copyToUI, IVariable* pSrcVar = nullptr)
 	{
-		if (bCopyToUI)
+		if (copyToUI)
 			var = value;
-		else
-		{
-			if (!pSrcVar || pSrcVar == var.GetVar())
-				value = var;
-		}
+		else if (!pSrcVar || pSrcVar == var.GetVar())
+			value = var;
 	}
+
 	void AddVariable(CVariableBase& varArray, IVariable& var, const char* varName, unsigned char dataType = IVariable::DT_SIMPLE)
 	{
 		if (varName)
@@ -72,7 +50,7 @@ protected:
 		var.AddOnSetCallback(functor(*this, &CSequencerKeyUIControls::OnInternalVariableChange));
 		varArray.AddVariable(&var);
 	}
-	//////////////////////////////////////////////////////////////////////////
+
 	void AddVariable(CVariableBase& var, const char* varName, unsigned char dataType = IVariable::DT_SIMPLE)
 	{
 		if (varName)
@@ -84,54 +62,35 @@ protected:
 
 	void RefreshSequencerKeys();
 
-protected:
 	_smart_ptr<CVarBlock>       m_pVarBlock;
-	CSequencerKeyPropertiesDlg* m_pKeyPropertiesDlg;
+	CSequencerKeyPropertiesDlg* m_pKeyPropertiesDlg = nullptr;
 };
 
-//////////////////////////////////////////////////////////////////////////
-class CSequencerTrackPropsDlg : public CDialog
+//! Compact Qt header shown above the selected key properties.
+class CSequencerTrackPropsDlg final : public QWidget
 {
 public:
-	CSequencerTrackPropsDlg();   // standard constructor
+	explicit CSequencerTrackPropsDlg(QWidget* pParent = nullptr);
 
 	void SetSequence(CSequencerSequence* pSequence);
 	bool OnKeySelectionChange(CSequencerUtils::SelectedKeys& keys);
-	void ReloadKey();
 
-	// Dialog Data
-	enum { IDD = IDD_TV_TRACK_PROPERTIES };
-
-protected:
-	void         SetCurrKey(int nkey);
-
-	virtual BOOL OnInitDialog();
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-	virtual void DoDataExchange(CDataExchange* pDX);
-
-	afx_msg void OnDeltaposPrevnext(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnUpdateTime();
-	afx_msg void OnDestroy();
-
-	DECLARE_MESSAGE_MAP()
-
-	CSpinButtonCtrl m_keySpinBtn;
-	CStatic                     m_keynum;
+private:
+	void SetCurrKey(int key);
+	void OnKeyNumberChanged(int keyNumber);
+	void OnTimeChanged(double time);
 
 	_smart_ptr<CSequencerTrack> m_track;
-	int                         m_key;
-	CNumberCtrl                 m_time;
+	int                         m_key = -1;
+	QSpinBox*                   m_pKeyNumber = nullptr;
+	QDoubleSpinBox*             m_pTime = nullptr;
 };
 
-//////////////////////////////////////////////////////////////////////////
-class SequencerKeys;
-class CSequencerKeyPropertiesDlg : public CDialog, public ISequencerEventsListener
+class CSequencerKeyPropertiesDlg : public QWidget, public ISequencerEventsListener
 {
 public:
-	CSequencerKeyPropertiesDlg(bool overrideConstruct = false);
-
-	enum { IDD = IDD_PANEL_PROPERTIES };
+	explicit CSequencerKeyPropertiesDlg(bool overrideConstruct = false, QWidget* pParent = nullptr);
+	~CSequencerKeyPropertiesDlg() override;
 
 	void SetKeysCtrl(CSequencerDopeSheetBase* pKeysCtrl)
 	{
@@ -140,48 +99,39 @@ public:
 			m_keysCtrl->SetKeyPropertiesDlg(this);
 	}
 
-	void                SetSequence(CSequencerSequence* pSequence);
+	void SetSequence(CSequencerSequence* pSequence);
 	CSequencerSequence* GetSequence() { return m_pSequence; }
 
-	void                PopulateVariables();
-	void                PopulateVariables(CPropertyCtrl& propCtrl);
-
-	//////////////////////////////////////////////////////////////////////////
-	// ISequencerEventsListener interface implementation
-	//////////////////////////////////////////////////////////////////////////
-	virtual void OnKeySelectionChange();
-	//////////////////////////////////////////////////////////////////////////
-
+	void PopulateVariables();
+	void PopulateVariables(CPropertyCtrl& propCtrl);
+	void OnKeySelectionChange() override;
 	void CreateAllVars();
-
 	void SetVarValue(const char* varName, const char* varValue);
 
 protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-
-	virtual BOOL OnInitDialog();
-	//virtual BOOL PreTranslateMessage(MSG* pMsg);
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-
-	//////////////////////////////////////////////////////////////////////////
-	void OnVarChange(IVariable* pVar);
-
 	void AddVars(CSequencerKeyUIControls* pUI);
 	void ReloadValues();
+	void RedrawProperties();
+	void ClearPropertySelection();
+	void SetPropertiesEnabled(bool enabled);
+	void SetPropertiesReadOnly(bool readOnly);
+	void SetDisplayOnlyModified(bool displayOnlyModified);
 
-protected:
 	std::vector<_smart_ptr<CSequencerKeyUIControls>> m_keyControls;
-
 	_smart_ptr<CVarBlock>                            m_pVarBlock;
 	_smart_ptr<CSequencerSequence>                   m_pSequence;
+	CSequencerTrackPropsDlg                          m_wndTrackProps;
+	CSequencerDopeSheetBase*                         m_keysCtrl = nullptr;
+	CSequencerTrack*                                 m_pLastTrackSelected = nullptr;
 
-	CPropertyCtrl           m_wndProps;
-	CSequencerTrackPropsDlg m_wndTrackProps;
-	//CTcbPreviewCtrl m_wndTcbPreview;
+private:
+	void OnVarChange(IVariable* pVar);
+	void RebuildPropertyTree();
+	void AddVariableToTree(IVariable* pVariable, class QTreeWidgetItem* pParent);
+	void OnTreeItemChanged(class QTreeWidgetItem* pItem, int column);
 
-	CSequencerDopeSheetBase* m_keysCtrl;
-
-	CSequencerTrack*         m_pLastTrackSelected;
+	QTreeWidget* m_pPropertyTree = nullptr;
+	bool         m_updatingTree = false;
+	bool         m_readOnly = false;
+	bool         m_displayOnlyModified = false;
 };

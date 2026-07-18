@@ -4,6 +4,8 @@
 #include "FragmentEditorPage.h"
 
 #include <ICryMannequinEditor.h>
+#include <QMfcApp/qwinwidget.h>
+#include <QVBoxLayout>
 
 #include "FragmentBrowser.h"
 #include "PreviewerPage.h"
@@ -65,6 +67,7 @@ CFragmentEditorPage::~CFragmentEditorPage()
 	const CString strSection = _T("Settings\\Mannequin\\FragmentEditorLayout");
 	CXTRegistryManager regMgr;
 	regMgr.WriteProfileInt(strSection, "TimelineUnits", m_wndTrackPanel.GetTickDisplayMode());
+	delete m_pKeyPropertiesWidget;
 
 	if (m_pViewportWidget)
 	{
@@ -142,10 +145,17 @@ BOOL CFragmentEditorPage::OnInitDialog()
 	m_wndNodes.SetSequence(m_wndTrackPanel.GetSequence());
 
 	// Properties panel
-	m_wndKeyProperties.Create(CMannKeyPropertiesDlgFE::IDD, this);
-	m_wndKeyProperties.SetKeysCtrl(&m_wndTrackPanel);
-	m_wndKeyProperties.SetSequence(m_wndTrackPanel.GetSequence());
-	m_wndKeyProperties.ShowWindow(SW_SHOW);
+	m_keyPropertiesHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                           CRect(0, 0, 200, 300), this, 0);
+	m_pKeyPropertiesWidget = new QWinWidget(&m_keyPropertiesHost);
+	auto* pKeyPropertiesLayout = new QVBoxLayout(m_pKeyPropertiesWidget);
+	pKeyPropertiesLayout->setContentsMargins(0, 0, 0, 0);
+	m_pKeyProperties = new CMannKeyPropertiesDlgFE();
+	pKeyPropertiesLayout->addWidget(m_pKeyProperties);
+	m_pKeyProperties->SetKeysCtrl(&m_wndTrackPanel);
+	m_pKeyProperties->SetSequence(m_wndTrackPanel.GetSequence());
+	m_keyPropertiesHost.SetWidgetHost(m_pKeyPropertiesWidget);
+	m_pKeyPropertiesWidget->show();
 
 	// 3-way sequencer splitter
 	m_wndSplitterTracks.CreateStatic(&m_wndSplitterVert, 1, 3, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 59749);
@@ -154,7 +164,7 @@ BOOL CFragmentEditorPage::OnInitDialog()
 	m_wndSplitterTracks.SetColumnInfo(2, 100, CMannequinDialog::s_minPanelSize);
 	m_wndSplitterTracks.SetPane(0, 0, &m_wndNodes, CSize(200, 200));
 	m_wndSplitterTracks.SetPane(0, 1, &m_wndTrackPanel, CSize(400, 200));
-	m_wndSplitterTracks.SetPane(0, 2, &m_wndKeyProperties, CSize(200, 200));
+	m_wndSplitterTracks.SetPane(0, 2, &m_keyPropertiesHost, CSize(200, 200));
 	m_wndSplitterTracks.SetDlgCtrlID(m_wndSplitterVert.IdFromRowCol(1, 0));
 
 	// Tags panel
@@ -364,7 +374,7 @@ void CFragmentEditorPage::Update()
 		m_wndTrackPanel.SetCurrTime(m_fTime, true);
 	}
 
-	m_wndKeyProperties.OnUpdate();
+	m_pKeyProperties->OnUpdate();
 
 	m_bRestartingSequence = false;
 
@@ -906,5 +916,5 @@ void CFragmentEditorPage::InitialiseToPreviewFile(const XmlNodeRef& xmlSequenceR
 void CFragmentEditorPage::Reset()
 {
 	m_wndTrackPanel.SetFragment(FRAGMENT_ID_INVALID);
-	m_wndKeyProperties.ForceUpdate();
+	m_pKeyProperties->ForceUpdate();
 }

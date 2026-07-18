@@ -7,6 +7,8 @@
 
 #include <ICryMannequinEditor.h>
 #include <CryGame/IGameFramework.h>
+#include <QMfcApp/qwinwidget.h>
+#include <QVBoxLayout>
 
 #include "Mannequin/FragmentEditor.h"
 #include "Mannequin/MannKeyPropertiesDlgFE.h"
@@ -83,6 +85,7 @@ CPreviewerPage::~CPreviewerPage()
 	const CString strSection = _T("Settings\\Mannequin\\PreviewerLayout");
 	CXTRegistryManager regMgr;
 	regMgr.WriteProfileInt(strSection, "TimelineUnits", m_wndTrackPanel.GetTickDisplayMode());
+	delete m_pKeyPropertiesWidget;
 	delete m_pViewportWidget;
 }
 
@@ -156,10 +159,17 @@ BOOL CPreviewerPage::OnInitDialog()
 	m_wndNodes.SetSequence(m_sequence.get());
 
 	// Properties panel
-	m_wndKeyProperties.Create(CMannKeyPropertiesDlgFE::IDD, this);
-	m_wndKeyProperties.SetKeysCtrl(&m_wndTrackPanel);
-	m_wndKeyProperties.SetSequence(m_sequence.get());
-	m_wndKeyProperties.ShowWindow(SW_SHOW);
+	m_keyPropertiesHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                           CRect(0, 0, 200, 300), this, 0);
+	m_pKeyPropertiesWidget = new QWinWidget(&m_keyPropertiesHost);
+	auto* pKeyPropertiesLayout = new QVBoxLayout(m_pKeyPropertiesWidget);
+	pKeyPropertiesLayout->setContentsMargins(0, 0, 0, 0);
+	m_pKeyProperties = new CMannKeyPropertiesDlgFE();
+	pKeyPropertiesLayout->addWidget(m_pKeyProperties);
+	m_pKeyProperties->SetKeysCtrl(&m_wndTrackPanel);
+	m_pKeyProperties->SetSequence(m_sequence.get());
+	m_keyPropertiesHost.SetWidgetHost(m_pKeyPropertiesWidget);
+	m_pKeyPropertiesWidget->show();
 
 	// 3-way sequencer splitter
 	m_wndSplitterTracks.CreateStatic(&m_wndSplitterVert, 1, 3, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 59748);
@@ -168,7 +178,7 @@ BOOL CPreviewerPage::OnInitDialog()
 	m_wndSplitterTracks.SetColumnInfo(2, 100, CMannequinDialog::s_minPanelSize);
 	m_wndSplitterTracks.SetPane(0, 0, &m_wndNodes, CSize(200, 200));
 	m_wndSplitterTracks.SetPane(0, 1, &m_wndTrackPanel, CSize(800, 200));
-	m_wndSplitterTracks.SetPane(0, 2, &m_wndKeyProperties, CSize(200, 200));
+	m_wndSplitterTracks.SetPane(0, 2, &m_keyPropertiesHost, CSize(200, 200));
 	m_wndSplitterTracks.SetDlgCtrlID(m_wndSplitterVert.IdFromRowCol(1, 0));
 
 	// Tags panel
@@ -344,7 +354,7 @@ void CPreviewerPage::Update()
 		OnUpdateTV();
 	}
 
-	m_wndKeyProperties.OnUpdate();
+	m_pKeyProperties->OnUpdate();
 	m_bRestartingSequence = false;
 
 	// update the button logic
@@ -1205,7 +1215,7 @@ void CPreviewerPage::LoadSequence(const char* szFilename)
 		SetUIFromHistory();
 
 		m_wndNodes.SetSequence(m_sequence.get());
-		m_wndKeyProperties.SetSequence(m_sequence.get());
+		m_pKeyProperties->SetSequence(m_sequence.get());
 	}
 }
 
@@ -1225,7 +1235,7 @@ void CPreviewerPage::LoadSequence(const int scopeContextIdx, const FragmentID fr
 	SetUIFromHistory();
 
 	m_wndNodes.SetSequence(m_sequence.get());
-	m_wndKeyProperties.SetSequence(m_sequence.get());
+	m_pKeyProperties->SetSequence(m_sequence.get());
 }
 
 //////////////////////////////////////////////////////////////////////////

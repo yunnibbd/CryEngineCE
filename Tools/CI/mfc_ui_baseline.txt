@@ -67,10 +67,6 @@ dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACEED_JOYSTICK_PROPERTIES
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_EXPRESSION_INFO
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_SEQUENCE_TIME
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FEEDBACK
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_EDIT_GRAPH_TOKEN
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_EDIT_MODULE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_NEW_GRAPH_TOKEN
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_NEW_MODULE_INPUT
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_SEARCH_OPTIONS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FILE_BROWSER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FILE_DIALOG
@@ -174,7 +170,6 @@ dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PICKENTITIES
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PREFAB
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PREVIEW
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PROPERTIES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PROPERTIES_FE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ROAD_SHAPE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ROPE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SEGMENT_SELECTION
@@ -247,7 +242,6 @@ dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_CURVE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_PANEL
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_TEXTURE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_TEXTURE_EXPORT
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TEXTURE_BROWSER_DIALOG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TIP
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TOOLSCONFIG
@@ -270,7 +264,6 @@ dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SEQUENCEKEY
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SEQ_PROPS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SOUNDKEY
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TCBKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TRACK_PROPERTIES
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TRACK_PROPS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UITOOLS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UNDO_DROPDOWN
@@ -324,13 +317,9 @@ message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenTypeC
 message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenValueEdit	CComboBox
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/BreakPointsCtrl.cpp	CBreakpointsTreeCtrl	CTreeCtrl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/DragNDropListBox.cpp	CDragNDropListBox	CListBox
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.cpp	CFlowGraphEditModuleDlg	CDialog
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.cpp	CFlowGraphNewModuleInputDlg	CDialog
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchCtrl	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchResultsCtrl	CXTPReportControl
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.cpp	CFlowGraphNewTokenDlg	CDialog
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.cpp	CFlowGraphTokensCtrl	CWnd
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.cpp	CFlowGraphTokensDlg	CDialog
+message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensCtrl.cpp	CFlowGraphTokensCtrl	CWnd
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.cpp	CHyperGraphComponentsReportCtrl	CXTPReportControl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.cpp	CHyperGraphDialog	CXTPFrameWnd
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CEditPropertyCtrl	CPropertyCtrl
@@ -359,7 +348,6 @@ message-map	Code/Sandbox/EditorQt/Mannequin/MannContextEditorDialog.cpp	CMannCon
 message-map	Code/Sandbox/EditorQt/Mannequin/MannDebugOptionsDialog.cpp	CMannequinDebugOptionsDialog	CDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/MannErrorReportDialog.cpp	CMannErrorReportDialog	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/MannFileManager.cpp	CMannFileManager	CXTResizeDialog
-message-map	Code/Sandbox/EditorQt/Mannequin/MannKeyPropertiesDlgFE.cpp	CMannKeyPropertiesDlgFE	CDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/MannNewContextDialog.cpp	CMannNewContextDialog	CDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/MannNewSubADBFilterDialog.cpp	CMannNewSubADBFilterDialog	CDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/MannTagDefEditorDialog.cpp	CMannTagDefEditorDialog	CXTResizeDialog
@@ -370,8 +358,6 @@ message-map	Code/Sandbox/EditorQt/Mannequin/MannequinDialog.cpp	CMannequinDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/MannequinNodes.cpp	CMannNodesCtrl	CTreeCtrlReport
 message-map	Code/Sandbox/EditorQt/Mannequin/SequencerDopeSheet.cpp	CSequencerDopeSheet	CSequencerDopeSheetBase
 message-map	Code/Sandbox/EditorQt/Mannequin/SequencerDopeSheetBase.cpp	CSequencerDopeSheetBase	CWnd
-message-map	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.cpp	CSequencerKeyPropertiesDlg	CDialog
-message-map	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.cpp	CSequencerTrackPropsDlg	CDialog
 message-map	Code/Sandbox/EditorQt/Mannequin/SequencerSplitter.cpp	CSequencerSplitter	CClampedSplitterWnd
 message-map	Code/Sandbox/EditorQt/MatEditPreviewDlg.cpp	CMatEditPreviewDlg	CToolbarDialog
 message-map	Code/Sandbox/EditorQt/Material/MaterialBrowser.cpp	CMaterialBrowserCtrl	CWnd
@@ -382,7 +368,6 @@ message-map	Code/Sandbox/EditorQt/MissionProps.cpp	CMissionProps	CPropertyPage
 message-map	Code/Sandbox/EditorQt/Particles/ParticleDialog.cpp	CParticleDialog	CBaseLibraryDialog
 message-map	Code/Sandbox/EditorQt/SelectEntityClsDialog.cpp	CSelectEntityClsDialog	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/TerrainDialog.cpp	CTerrainDialog	CBaseFrameWnd
-message-map	Code/Sandbox/EditorQt/TerrainTextureExport.cpp	CTerrainTextureExport	CDialog
 message-map	Code/Sandbox/EditorQt/Util/FileChangeMonitor.cpp	CFileChangeMonitorWindow	CWnd
 message-map	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CDialogEditorDialog	CXTPFrameWnd
 message-map	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CDialogFolderCtrl	CXTPReportControl
@@ -483,16 +468,12 @@ ui-class	Code/Sandbox/EditorQt/DatabaseFrameWnd.h	CDatabaseFrameWnd	CBaseFrameWn
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenRecord	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CGameTokenTreeContainerDialog	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CXTPTaskPanelSpecific	CXTPTaskPanel
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.h	CFlowGraphEditModuleDlg	CDialog
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphModuleDialogs.h	CFlowGraphNewModuleInputDlg	CDialog
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGGraphPropsPanel	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGSelNodeInfoPanel	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CMyPaintManager	CXTPReportPaintManager
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CSearchResult	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.h	CFlowGraphSearchResultsCtrl	CXTPReportControl
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.h	CFlowGraphNewTokenDlg	CDialog
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.h	CFlowGraphTokensCtrl	CWnd
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensDialogs.h	CFlowGraphTokensDlg	CDialog
+ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensCtrl.h	CFlowGraphTokensCtrl	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CComponentRecord	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CHyperGraphComponentsReportCtrl	CXTPReportControl
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.h	CHyperGraphDialog	CXTPFrameWnd
@@ -504,15 +485,12 @@ ui-class	Code/Sandbox/EditorQt/Mannequin/MannErrorReportDialog.cpp	CMannErrorMes
 ui-class	Code/Sandbox/EditorQt/Mannequin/MannFileManager.cpp	CXTPMannFileRecord	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/Mannequin/MannequinDialog.h	CMannequinDialog	CBaseFrameWnd
 ui-class	Code/Sandbox/EditorQt/Mannequin/SequencerDopeSheetBase.h	CSequencerDopeSheetBase	CWnd
-ui-class	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.h	CSequencerKeyPropertiesDlg	CDialog
-ui-class	Code/Sandbox/EditorQt/Mannequin/SequencerKeyPropertiesDlg.h	CSequencerTrackPropsDlg	CDialog
 ui-class	Code/Sandbox/EditorQt/MatEditPreviewDlg.h	CMatEditPreviewDlg	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/Material/MaterialBrowser.h	CMaterialBrowserCtrl	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/Material/MaterialBrowser.h	CMaterialToolBar	CXTPToolBar
 ui-class	Code/Sandbox/EditorQt/Material/MaterialDialog.h	CMaterialDialog	CBaseFrameWnd
 ui-class	Code/Sandbox/EditorQt/MissionProps.h	CMissionProps	CPropertyPage
 ui-class	Code/Sandbox/EditorQt/TerrainDialog.h	CTerrainDialog	CBaseFrameWnd
-ui-class	Code/Sandbox/EditorQt/TerrainTextureExport.h	CTerrainTextureExport	CDialog
 ui-class	Code/Sandbox/EditorQt/Util/FileChangeMonitor.cpp	CFileChangeMonitorWindow	CWnd
 ui-class	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CMyPaintManager	CXTPReportPaintManager
 ui-class	Code/Sandbox/Plugins/DialogEditor/DialogEditorDialog.cpp	CTreeScriptRecord	CXTPReportRecord

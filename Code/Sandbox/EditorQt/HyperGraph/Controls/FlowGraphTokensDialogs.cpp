@@ -1,345 +1,178 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "StdAfx.h"
 #include "FlowGraphTokensDialogs.h"
 
-#include "HyperGraph/FlowGraph.h"
-#include "HyperGraphEditorWnd.h"
+#include <algorithm>
+#include <functional>
 
-#include "Controls/QuestionDialog.h"
-
-#define IDC_GRAPH_PROPERTIES 6
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QVBoxLayout>
 
 namespace
 {
-CString typeNames[] =
+const char* const typeNames[] =
 {
-	"Void",       //  eFDT_Void
-	"Int",        //  eFDT_Int
-	"Float",      //  eFDT_Float
-	"EntityId",   //  eFDT_EntityId
-	"Vec3",       //  eFDT_Vec3
-	"String",     //  eFDT_String
-	"Bool",       //  eFDT_Bool
+	"Void",
+	"Int",
+	"Float",
+	"EntityId",
+	"Vec3",
+	"String",
+	"Bool"
 };
-};
 
-//////////////////////////////////////////////////////////////////////////
-// CFlowGraphTokensCtrl
-//////////////////////////////////////////////////////////////////////////
-
-IMPLEMENT_DYNAMIC(CFlowGraphTokensCtrl, CWnd)
-
-CFlowGraphTokensCtrl::CFlowGraphTokensCtrl(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel)
-	: m_pParent(pParent),
-	m_pTaskPanel(pPanel)
-{}
-
-CFlowGraphTokensCtrl::~CFlowGraphTokensCtrl()
+QString TypeName(EFlowDataTypes type)
 {
+	const int index = static_cast<int>(type);
+	return index >= 0 && index < static_cast<int>(CRY_ARRAY_COUNT(typeNames))
+		? QString::fromLatin1(typeNames[index]) : QString();
+}
 }
 
-BEGIN_MESSAGE_MAP(CFlowGraphTokensCtrl, CWnd)
-END_MESSAGE_MAP()
-
-BOOL CFlowGraphTokensCtrl::Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID)
+CFlowGraphTokensDlg::CFlowGraphTokensDlg(QWidget* pParent)
+	: QDialog(pParent)
 {
-	__super::Create(NULL, NULL, dwStyle, rc, pParentWnd, nID);
-	Init(nID);
-	return TRUE;
-}
+	setWindowTitle(tr("Graph Tokens"));
+	resize(460, 360);
+	auto* pLayout = new QVBoxLayout(this);
+	m_pTokenList = new QListWidget(this);
+	m_pTokenList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+	pLayout->addWidget(m_pTokenList);
 
-void CFlowGraphTokensCtrl::Init(int nID)
-{
-	m_pGroup = m_pTaskPanel->AddGroup(nID);
-	m_pGroup->SetCaption(_T("Graph Tokens"));
-	m_pGroup->SetItemLayout(xtpTaskItemLayoutDefault);
+	auto* pEditButtons = new QHBoxLayout();
+	auto* pAdd = new QPushButton(tr("Add"), this);
+	auto* pEdit = new QPushButton(tr("Edit"), this);
+	auto* pDelete = new QPushButton(tr("Delete"), this);
+	pEditButtons->addWidget(pAdd);
+	pEditButtons->addWidget(pEdit);
+	pEditButtons->addWidget(pDelete);
+	pEditButtons->addStretch();
+	pLayout->addLayout(pEditButtons);
 
-	m_graphProps.Create(WS_CHILD | WS_VISIBLE, CRect(0, 0, 100, 100), this, IDC_GRAPH_PROPERTIES);
-	m_graphProps.ModifyStyleEx(0, WS_EX_CLIENTEDGE);
-	m_graphProps.SetParent(m_pTaskPanel);
-	m_graphProps.SetItemHeight(16);
-	m_graphProps.SetFlags(m_graphProps.GetFlags() | CPropertyCtrl::F_READ_ONLY);
-
-	m_pPropItem = m_pGroup->AddControlItem(m_graphProps.GetSafeHwnd());
-
-	FillProps();
-
-	ResizeProps(true);
-	m_pTaskPanel->ExpandGroup(m_pGroup, TRUE);
-}
-
-void CFlowGraphTokensCtrl::SetGraph(CHyperGraph* pGraph)
-{
-	if (pGraph && pGraph->IsFlowGraph())
+	auto updateButtons = [this, pEdit, pDelete]()
 	{
-		m_pGraph = static_cast<CHyperFlowGraph*>(pGraph);
-	}
-	else
-		m_pGraph = 0;
+		const int count = m_pTokenList->selectedItems().size();
+		pEdit->setEnabled(count == 1);
+		pDelete->setEnabled(count > 0);
+	};
+	connect(m_pTokenList, &QListWidget::itemSelectionChanged, this, updateButtons);
+	connect(m_pTokenList, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem*) { EditToken(); });
+	connect(pAdd, &QPushButton::clicked, this, &CFlowGraphTokensDlg::AddToken);
+	connect(pEdit, &QPushButton::clicked, this, &CFlowGraphTokensDlg::EditToken);
+	connect(pDelete, &QPushButton::clicked, this, &CFlowGraphTokensDlg::DeleteTokens);
+	updateButtons();
 
-	if (m_pGraph)
-	{
-		FillProps();
-	}
-	else
-	{
-		m_graphProps.RemoveAllItems();
-		ResizeProps(true);
-	}
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CFlowGraphTokensDlg::accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &CFlowGraphTokensDlg::reject);
+	pLayout->addWidget(pButtons);
 }
 
-void CFlowGraphTokensCtrl::FillProps()
+void CFlowGraphTokensDlg::AddToken()
 {
-	if (m_pGraph == 0)
-		return;
-
-	CVarBlockPtr pVB = new CVarBlock;
-
-	if (m_pGraph)
-	{
-		IFlowGraph* pIFlowGraph = m_pGraph->GetIFlowGraph();
-		if (pIFlowGraph)
-		{
-			size_t gtCount = pIFlowGraph->GetGraphTokenCount();
-			for (size_t i = 0; i < gtCount; ++i)
-			{
-				const IFlowGraph::SGraphToken* pToken = pIFlowGraph->GetGraphToken(i);
-				if (pToken)
-				{
-					pVB->AddVariable(CreateVariable(pToken->name.c_str(), pToken->type), pToken->name.c_str());
-				}
-			}
-		}
-	}
-
-	m_graphProps.RemoveAllItems();
-	m_graphProps.AddVarBlock(pVB);
-
-	ResizeProps(pVB->IsEmpty());
-}
-
-void CFlowGraphTokensCtrl::ResizeProps(bool bHide)
-{
-	CRect rc;
-	m_pTaskPanel->GetClientRect(rc);
-	// Resize to fit properties.
-	int h = m_graphProps.GetVisibleHeight();
-	m_graphProps.SetWindowPos(NULL, 0, 0, rc.right, h + 1 + 4, SWP_NOMOVE);
-	m_pPropItem->SetControlHandle(m_graphProps.GetSafeHwnd());
-	m_pPropItem->SetVisible(!bHide);
-	m_pTaskPanel->Reposition(false);
-}
-
-void CFlowGraphTokensCtrl::UpdateGraphProperties(CHyperGraph* pGraph)
-{
-	if (m_bUpdate)
-		return;
-
-	if (pGraph && pGraph->IsFlowGraph())
-	{
-		CHyperFlowGraph* pFG = static_cast<CHyperFlowGraph*>(pGraph);
-		if (pFG == m_pGraph)
-		{
-			FillProps();
-		}
-	}
-}
-
-CSmartVariableEnum<CString> CFlowGraphTokensCtrl::CreateVariable(const char* name, EFlowDataTypes type)
-{
-	CSmartVariableEnum<CString> variable;
-	variable->SetDescription(name);
-	variable->Set(typeNames[type]);
-
-	return variable;
-}
-
-//////////////////////////////////////////////////////////////////////////
-// CFlowGraphEditTokensDlg
-//////////////////////////////////////////////////////////////////////////
-
-IMPLEMENT_DYNAMIC(CFlowGraphTokensDlg, CDialog)
-
-CFlowGraphTokensDlg::CFlowGraphTokensDlg(CWnd* pParent /*=NULL*/)
-	: CDialog(CFlowGraphTokensDlg::IDD, pParent)
-{
-}
-
-void CFlowGraphTokensDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_ADD_GRAPHTOKEN, m_newTokenButton);
-	DDX_Control(pDX, IDC_DELETE_GRAPHTOKEN, m_deleteTokenButton);
-	DDX_Control(pDX, IDC_GRAPH_TOKEN_LIST, m_tokenListCtrl);
-}
-
-BOOL CFlowGraphTokensDlg::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-
-	RefreshControl();
-
-	return TRUE;
-}
-
-BEGIN_MESSAGE_MAP(CFlowGraphTokensDlg, CDialog)
-ON_COMMAND(IDC_ADD_GRAPHTOKEN, OnCommand_NewToken)
-ON_COMMAND(IDC_DELETE_GRAPHTOKEN, OnCommand_DeleteToken)
-ON_COMMAND(IDC_EDIT_GRAPHTOKEN, OnCommand_EditToken)
-END_MESSAGE_MAP()
-
-void CFlowGraphTokensDlg::OnCommand_NewToken()
-{
-	STokenData temp;
-	temp.type = eFDT_Bool;
-	CFlowGraphNewTokenDlg dlg(&temp, m_tokens);
-	if (dlg.DoModal() == IDOK && temp.name != "" && temp.type != eFDT_Void)
-	{
-		m_tokens.push_back(temp);
-	}
-
+	STokenData token;
+	token.type = eFDT_Bool;
+	CFlowGraphNewTokenDlg dialog(&token, m_tokens, this);
+	if (dialog.exec() == QDialog::Accepted && !token.name.empty() && token.type != eFDT_Void)
+		m_tokens.push_back(token);
 	RefreshControl();
 }
 
-void CFlowGraphTokensDlg::OnCommand_DeleteToken()
+void CFlowGraphTokensDlg::DeleteTokens()
 {
-	int selected = m_tokenListCtrl.GetSelCount();
-	std::vector<int> listSelections(selected);
-	m_tokenListCtrl.GetSelItems(selected, &listSelections[0]);
-
-	for (int i = 0; i < selected; ++i)
+	QList<int> rows;
+	for (QListWidgetItem* pItem : m_pTokenList->selectedItems())
+		rows.push_back(m_pTokenList->row(pItem));
+	std::sort(rows.begin(), rows.end(), std::greater<int>());
+	for (int row : rows)
 	{
-		int item = listSelections[i];
-
-		CString temp;
-		m_tokenListCtrl.GetText(item, temp);
-
-		m_tokens[item].name = "";
-		m_tokens[item].type = eFDT_Void;
+		if (row >= 0 && row < static_cast<int>(m_tokens.size()))
+			m_tokens.erase(m_tokens.begin() + row);
 	}
-
-	stl::find_and_erase_all(m_tokens, STokenData());
-
 	RefreshControl();
 }
 
-void CFlowGraphTokensDlg::OnCommand_EditToken()
+void CFlowGraphTokensDlg::EditToken()
 {
-	int selected = m_tokenListCtrl.GetSelCount();
-
-	if (selected == 1)
+	const int row = m_pTokenList->currentRow();
+	if (m_pTokenList->selectedItems().size() == 1 && row >= 0 && row < static_cast<int>(m_tokens.size()))
 	{
-		std::vector<int> listSelections(selected);
-		m_tokenListCtrl.GetSelItems(selected, &listSelections[0]);
-
-		int item = listSelections[0];
-
-		CFlowGraphNewTokenDlg dlg(&m_tokens[item], m_tokens);
-		dlg.DoModal();
-
-		RefreshControl();
+		CFlowGraphNewTokenDlg dialog(&m_tokens[row], m_tokens, this);
+		dialog.exec();
 	}
+	RefreshControl();
 }
 
 void CFlowGraphTokensDlg::RefreshControl()
 {
-	m_tokenListCtrl.ResetContent();
-	int i = 0;
-	std::sort(m_tokens.begin(), m_tokens.end(), SortByAsc);
-	for (TTokens::const_iterator it = m_tokens.begin(), end = m_tokens.end(); it != end; ++it, ++i)
-	{
-		CString text = it->name;
-		text += " (";
-		text += typeNames[it->type];
-		text += ")";
-		m_tokenListCtrl.AddString(text.GetBuffer());
-	}
+	if (!m_pTokenList)
+		return;
+	std::sort(m_tokens.begin(), m_tokens.end(), [](const STokenData& lhs, const STokenData& rhs) { return lhs.name < rhs.name; });
+	m_pTokenList->clear();
+	for (const auto& token : m_tokens)
+		m_pTokenList->addItem(QStringLiteral("%1 (%2)").arg(QString::fromUtf8(token.name.c_str()), TypeName(token.type)));
 }
 
-//////////////////////////////////////////////////////////////////////////
-// CFlowGraphNewTokenDlg
-//////////////////////////////////////////////////////////////////////////
-
-IMPLEMENT_DYNAMIC(CFlowGraphNewTokenDlg, CDialog)
-
-CFlowGraphNewTokenDlg::CFlowGraphNewTokenDlg(STokenData* pTokenData, TTokens tokenList, CWnd* pParent /*=NULL*/)
-	: CDialog(CFlowGraphNewTokenDlg::IDD, pParent)
+CFlowGraphNewTokenDlg::CFlowGraphNewTokenDlg(STokenData* pTokenData, const TTokens& tokenList, QWidget* pParent)
+	: QDialog(pParent)
 	, m_pTokenData(pTokenData)
 	, m_tokens(tokenList)
 {
-}
-
-void CFlowGraphNewTokenDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_GRAPH_TOKEN_TYPE, m_tokenTypesCtrl);
-	DDX_Control(pDX, IDC_GRAPH_TOKEN_NAME, m_tokenNameCtrl);
-}
-
-BOOL CFlowGraphNewTokenDlg::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-
-	// start at 1 to skip 'void' type
-	for (int i = 1; i < sizeof(typeNames) / sizeof(CString); ++i)
-	{
-		m_tokenTypesCtrl.AddString(typeNames[i]);
-		m_tokenTypesCtrl.SetItemData(i, i);
-	}
-
-	m_tokenNameCtrl.SetWindowText(m_pTokenData->name.GetBuffer());
-
-	m_tokenTypesCtrl.SetWindowText(typeNames[m_pTokenData->type]);
-
-	return TRUE;
-}
-
-BEGIN_MESSAGE_MAP(CFlowGraphNewTokenDlg, CDialog)
-END_MESSAGE_MAP()
-
-void CFlowGraphNewTokenDlg::OnOK()
-{
-	// set token data from controls; close
+	setWindowTitle(pTokenData && pTokenData->name.empty() ? tr("New Graph Token") : tr("Edit Graph Token"));
+	auto* pLayout = new QVBoxLayout(this);
+	auto* pForm = new QFormLayout();
+	m_pName = new QLineEdit(this);
+	m_pType = new QComboBox(this);
+	for (int i = 1; i < static_cast<int>(CRY_ARRAY_COUNT(typeNames)); ++i)
+		m_pType->addItem(QString::fromLatin1(typeNames[i]), i);
 	if (m_pTokenData)
 	{
-		CString newTokenName;
-		m_tokenNameCtrl.GetWindowText(newTokenName);
-
-		// handle 'edit' or 'new' token command
-		if (m_pTokenData->name == newTokenName || !DoesTokenExist(newTokenName))
-		{
-			m_pTokenData->name = newTokenName;
-
-			CString itemType;
-			m_tokenTypesCtrl.GetWindowText(itemType);
-
-			for (int i = 0; i < sizeof(typeNames) / sizeof(CString); ++i)
-			{
-				if (itemType == typeNames[i])
-				{
-					m_pTokenData->type = (EFlowDataTypes)i;
-					break;
-				}
-			}
-
-			CDialog::OnOK();
-		}
-		else
-		{
-			CQuestionDialog::SWarning(QObject::tr(""), QObject::tr("Token name already in use"));
-		}
+		m_pName->setText(QString::fromUtf8(m_pTokenData->name.c_str()));
+		m_pType->setCurrentIndex(m_pType->findData(static_cast<int>(m_pTokenData->type)));
 	}
+	pForm->addRow(tr("Name"), m_pName);
+	pForm->addRow(tr("Type"), m_pType);
+	pLayout->addLayout(pForm);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CFlowGraphNewTokenDlg::accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &CFlowGraphNewTokenDlg::reject);
+	pLayout->addWidget(pButtons);
 }
 
-bool CFlowGraphNewTokenDlg::DoesTokenExist(CString tokenName)
+void CFlowGraphNewTokenDlg::accept()
 {
-	for (int i = 0; i < m_tokens.size(); ++i)
+	if (!m_pTokenData)
+		return;
+	const QString name = m_pName->text().trimmed();
+	if (name.isEmpty())
 	{
-		if (m_tokens[i].name == tokenName)
-		{
+		QMessageBox::warning(this, tr("Invalid Token"), tr("The token name cannot be empty."));
+		return;
+	}
+	if (QString::fromUtf8(m_pTokenData->name.c_str()) != name && DoesTokenExist(name))
+	{
+		QMessageBox::warning(this, tr("Invalid Token"), tr("Token name already in use."));
+		return;
+	}
+	m_pTokenData->name = name.toUtf8().constData();
+	m_pTokenData->type = static_cast<EFlowDataTypes>(m_pType->currentData().toInt());
+	QDialog::accept();
+}
+
+bool CFlowGraphNewTokenDlg::DoesTokenExist(const QString& tokenName) const
+{
+	for (const auto& token : m_tokens)
+	{
+		if (tokenName == QString::fromUtf8(token.name.c_str()))
 			return true;
-		}
 	}
 	return false;
 }
