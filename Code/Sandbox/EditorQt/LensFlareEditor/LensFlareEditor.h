@@ -8,6 +8,8 @@
 #include "LensFlareItemTree.h"
 #include "UserMessageDefines.h"
 
+#include <QMfcApp/qmfcviewporthost.h>
+
 class CLensFlareAtomicList;
 class CLensFlareElementPropertyView;
 class CLensFlareElementTree;
@@ -16,7 +18,7 @@ class CLensFlareLibrary;
 class CLensFlareLightEntityTree;
 class CLensFlareReferenceTree;
 class CLensFlareView;
-class CPropertyCtrl;
+class QVarBlockPropertyTree;
 
 class CLensFlareEditor : public CDatabaseFrameWnd, public ILensFlareChangeElementListener
 {
@@ -60,11 +62,6 @@ public:
 	}
 
 	void           RemovePropertyItems();
-
-	CPropertyCtrl* GetPropertyCtrl()
-	{
-		return m_pWndProps;
-	}
 
 	bool                     IsPointInLensFlareElementTree(const CPoint& screenPos) const;
 	bool                     IsPointInLensFlareItemTree(const CPoint& screenPos) const;
@@ -192,7 +189,9 @@ private:
 	CLensFlareView*                            m_pLensFlareView;
 	CLensFlareAtomicList*                      m_pLensFlareAtomicList;
 	CLensFlareElementTree*                     m_pLensFlareElementTree;
-	CPropertyCtrl*                             m_pWndProps;
+	QMfcContainer*                             m_pPropertiesHost;
+	QWinWidget*                                m_pPropertiesWidget;
+	QVarBlockPropertyTree*                     m_pPropertiesTree;
 	CLensFlareLightEntityTree*                 m_pLensFlareLightEntityTree;
 	CLensFlareReferenceTree*                   m_pLensFlareReferenceTree;
 	CLensFlareItemTree                         m_LensFlareItemTree;

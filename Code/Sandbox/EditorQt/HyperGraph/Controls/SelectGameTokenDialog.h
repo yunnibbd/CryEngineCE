@@ -2,37 +2,29 @@
 
 #pragma once
 
-struct IDataBaseItem;
+#include <QDialog>
+#include <QString>
 
-//! Dialog to list and select all library and level game tokens (but not graph tokens). Used as picker by Nodes with a token port.
-class CSelectGameTokenDialog : public CXTResizeDialog
+class QDialogButtonBox;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+//! Dialog to list and select all library and level game tokens (but not graph tokens).
+//! Used as a picker by nodes with a token port.
+class CSelectGameTokenDialog final : public QDialog
 {
-	DECLARE_DYNAMIC(CSelectGameTokenDialog)
-
 public:
-	CSelectGameTokenDialog(CWnd* pParent = NULL);   // standard constructor
-	virtual ~CSelectGameTokenDialog();
+	explicit CSelectGameTokenDialog(QWidget* pParent = nullptr);
 
-	CString GetSelectedGameToken() const { return m_selectedItem; }
-	void    PreSelectGameToken(const CString& name) { m_preselect = name; }
+	QString GetSelectedGameToken() const { return m_selectedItem; }
+	void PreSelectGameToken(const QString& name);
 
-	// Dialog Data
-	enum { IDD = IDD_SELECT_GAMETOKEN };
+private:
+	void ReloadGameTokens();
+	void OnCurrentItemChanged(QTreeWidgetItem* pCurrent);
 
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-	afx_msg void OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnTvnDoubleClick(NMHDR* pNMHDR, LRESULT* pResult);
-	BOOL         OnInitDialog();
-
-	void         ReloadGameTokens();
-
-	DECLARE_MESSAGE_MAP()
-
-	CString     m_preselect;
-	CTreeCtrl   m_tree;
-	CImageList  m_imageList;
-	CString     m_selectedItem;
-
-	std::map<HTREEITEM, CString> m_itemsMap;
+	QString           m_preselect;
+	QString           m_selectedItem;
+	QTreeWidget*      m_pTree = nullptr;
+	QDialogButtonBox* m_pButtonBox = nullptr;
 };

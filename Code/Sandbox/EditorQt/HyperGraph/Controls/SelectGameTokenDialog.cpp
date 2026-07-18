@@ -1,212 +1,182 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "SelectGameTokenDialog.h"
-#include "IEditorImpl.h"
 
-#include <IDataBaseItem.h>
-#include <IDataBaseManager.h>
-#include <IDataBaseLibrary.h>
-#include <GameTokens/GameTokenItem.h>
-#include <GameTokens/GameTokenManager.h>
+#include "IEditorImpl.h"
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraphEditorWnd.h"
-#include "Util/MFCUtil.h"
 
-IMPLEMENT_DYNAMIC(CSelectGameTokenDialog, CXTResizeDialog)
-CSelectGameTokenDialog::CSelectGameTokenDialog(CWnd* pParent /*=NULL*/)
-	: CXTResizeDialog(CSelectGameTokenDialog::IDD, pParent)
-{}
+#include <GameTokens/GameTokenItem.h>
+#include <GameTokens/GameTokenManager.h>
+#include <IDataBaseItem.h>
+#include <IDataBaseLibrary.h>
+#include <IDataBaseManager.h>
 
-CSelectGameTokenDialog::~CSelectGameTokenDialog() {}
+#include <QDialogButtonBox>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
-
-void CSelectGameTokenDialog::DoDataExchange(CDataExchange* pDX)
+namespace
 {
-	CXTResizeDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_TREE, m_tree);
+constexpr int TokenNameRole = Qt::UserRole;
+
+QTreeWidgetItem* AddTreeItem(QTreeWidget& tree, QTreeWidgetItem* pParent, const QString& text)
+{
+	auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(&tree);
+	pItem->setText(0, text);
+	return pItem;
 }
 
-BEGIN_MESSAGE_MAP(CSelectGameTokenDialog, CXTResizeDialog)
-ON_NOTIFY(TVN_SELCHANGED, IDC_TREE, OnTvnSelchangedTree)
-ON_NOTIFY(NM_DBLCLK, IDC_TREE, OnTvnDoubleClick)
-END_MESSAGE_MAP()
-
-
-BOOL CSelectGameTokenDialog::OnInitDialog()
+void MarkAsToken(QTreeWidgetItem& item, const QString& tokenName)
 {
-	CXTResizeDialog::OnInitDialog();
+	item.setData(0, TokenNameRole, tokenName);
+	QFont font = item.font(0);
+	font.setBold(true);
+	item.setFont(0, font);
+}
+}
 
-	// Create the list
-	//m_imageList.Create(IDB_TREE_VIEW, 16, 1, RGB (255, 0, 255));
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_ENTITY_TREE, 16, RGB(255, 0, 255));
+CSelectGameTokenDialog::CSelectGameTokenDialog(QWidget* pParent)
+	: QDialog(pParent)
+{
+	setWindowTitle(tr("Select Game Token"));
+	resize(520, 620);
 
-	// Attach it to the control
-	m_tree.SetImageList(&m_imageList, TVSIL_NORMAL);
-	//m_tree.SetImageList(&m_imageList, TVSIL_STATE);
+	auto* pLayout = new QVBoxLayout(this);
+	m_pTree = new QTreeWidget(this);
+	m_pTree->setHeaderHidden(true);
+	m_pTree->setUniformRowHeights(true);
+	pLayout->addWidget(m_pTree, 1);
 
-	m_tree.SetIndent(0);
+	m_pButtonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	m_pButtonBox->button(QDialogButtonBox::Ok)->setEnabled(false);
+	pLayout->addWidget(m_pButtonBox);
 
-	SetResize(IDC_TREE, SZ_RESIZE(1));
-	SetResize(IDOK, SZ_REPOS(1));
-	SetResize(IDCANCEL, SZ_REPOS(1));
+	connect(m_pTree, &QTreeWidget::currentItemChanged, this,
+	        [this](QTreeWidgetItem* pCurrent) { OnCurrentItemChanged(pCurrent); });
+	connect(m_pTree, &QTreeWidget::itemDoubleClicked, this,
+	        [this](QTreeWidgetItem* pItem)
+	        {
+		        OnCurrentItemChanged(pItem);
+		        if (!m_selectedItem.isEmpty())
+			        accept();
+	        });
+	connect(m_pButtonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
+	connect(m_pButtonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
 
+void CSelectGameTokenDialog::PreSelectGameToken(const QString& name)
+{
+	m_preselect = name;
 	ReloadGameTokens();
-
-	AutoLoadPlacement("Dialogs\\SelGameToken");
-
-	return TRUE;
 }
 
 void CSelectGameTokenDialog::ReloadGameTokens()
 {
-	std::map<CString, HTREEITEM> treeItems;
-
-	CGameTokenManager* pMgr = GetIEditorImpl()->GetGameTokenManager();
-	IDataBaseItemEnumerator* pEnum = pMgr->GetItemEnumerator();
-	IDataBaseItem* pItem = pEnum->GetFirst();
-
-	std::map<CString, CGameTokenItem*> items;
-
-	while (pItem)
-	{
-		CGameTokenItem* pToken = (CGameTokenItem*) pItem;
-		items[pToken->GetFullName().GetString()] = pToken;
-		pItem = pEnum->GetNext();
-	}
-	pEnum->Release();
-
-	// items now sorted, make the tree
-	std::map<CString, CGameTokenItem*>::iterator iter = items.begin();
-	HTREEITEM hSelected = 0;
+	m_pTree->clear();
+	m_selectedItem.clear();
+	QTreeWidgetItem* pSelectedItem = nullptr;
+	QHash<QString, QTreeWidgetItem*> treeItems;
 
 	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
 	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
 	{
-		CHyperGraphDialog* pHyperGraphDialog = static_cast<CHyperGraphDialog*>(pWnd);
-
+		auto* pHyperGraphDialog = static_cast<CHyperGraphDialog*>(pWnd);
 		if (CHyperGraphView* pGraphView = pHyperGraphDialog->GetGraphView())
 		{
-			if (CHyperGraph* pGraph = pGraphView->GetGraph())
+			CHyperGraph* pGraph = pGraphView->GetGraph();
+			if (pGraph && pGraph->IsFlowGraph())
 			{
-				if (pGraph->IsFlowGraph())
+				IFlowGraph* pFlowGraph = static_cast<CHyperFlowGraph*>(pGraph)->GetIFlowGraph();
+				const size_t tokenCount = pFlowGraph->GetGraphTokenCount();
+				if (tokenCount > 0)
 				{
-					IFlowGraph* pIFlowGraph = ((CHyperFlowGraph*)pGraph)->GetIFlowGraph();
-
-					if (size_t tokenCount = pIFlowGraph->GetGraphTokenCount())
+					QTreeWidgetItem* pGraphTokens = AddTreeItem(*m_pTree, nullptr, tr("Graph Tokens"));
+					for (size_t i = 0; i < tokenCount; ++i)
 					{
-						HTREEITEM hRoot = TVI_ROOT;
-						HTREEITEM hRootGraphTokens = m_tree.InsertItem("Graph Tokens", 0, 1, hRoot);
-
-						for (size_t i = 0; i < tokenCount; ++i)
-						{
-							string graphTokenName = pIFlowGraph->GetGraphToken(i)->name;
-							HTREEITEM hNewItem = m_tree.InsertItem(graphTokenName, 2, 3, hRootGraphTokens);
-							m_tree.SetItemState(hNewItem, TVIS_BOLD, TVIS_BOLD);
-							m_itemsMap[hNewItem] = graphTokenName;
-
-							if (!m_preselect.IsEmpty() && m_preselect.CompareNoCase(graphTokenName) == 0)
-								hSelected = hNewItem;
-						}
+						const QString tokenName = QString::fromUtf8(pFlowGraph->GetGraphToken(i)->name.c_str());
+						QTreeWidgetItem* pItem = AddTreeItem(*m_pTree, pGraphTokens, tokenName);
+						MarkAsToken(*pItem, tokenName);
+						if (!m_preselect.isEmpty() && m_preselect.compare(tokenName, Qt::CaseInsensitive) == 0)
+							pSelectedItem = pItem;
 					}
 				}
 			}
 		}
 	}
 
-	while (iter != items.end())
+	CGameTokenManager* pManager = GetIEditorImpl()->GetGameTokenManager();
+	IDataBaseItemEnumerator* pEnumerator = pManager->GetItemEnumerator();
+	std::map<string, CGameTokenItem*> items;
+	for (IDataBaseItem* pItem = pEnumerator->GetFirst(); pItem; pItem = pEnumerator->GetNext())
 	{
-		HTREEITEM hRootTokens = TVI_ROOT;
+		auto* pToken = static_cast<CGameTokenItem*>(pItem);
+		items[pToken->GetFullName().GetString()] = pToken;
+	}
+	pEnumerator->Release();
 
-		string libName;
-		IDataBaseLibrary* pLib = (*iter).second->GetLibrary();
-		if (pLib != 0)
-			libName = pLib->GetName();
-		const string& groupName = (*iter).second->GetGroupName();
+	for (const auto& entry : items)
+	{
+		CGameTokenItem* pToken = entry.second;
+		QTreeWidgetItem* pParent = nullptr;
 
-		// for now circumvent a bug in the database GetShortName when the item name
-		// contains a ".". then short name returns only the last piece of it
-		// which is wrong (say group: GROUP1 and name "NAME.SUBNAME" then
-		// short name returns only SUBNAME.
-		string shortName = (*iter).second->GetName(); // incl. group
-		int i = shortName.Find(groupName + ".");
-		if (i >= 0)
-			shortName = shortName.Mid(groupName.GetLength() + 1);
+		string libraryName;
+		if (IDataBaseLibrary* pLibrary = pToken->GetLibrary())
+			libraryName = pLibrary->GetName();
+		const string& groupName = pToken->GetGroupName();
 
-		if (!libName.IsEmpty())
+		if (!libraryName.IsEmpty())
 		{
-			auto treeItemIt = treeItems.find(libName.GetString());
-
-			if (treeItemIt != treeItems.end())
+			const QString key = QString::fromUtf8(libraryName.c_str());
+			pParent = treeItems.value(key, nullptr);
+			if (!pParent)
 			{
-				hRootTokens = treeItemIt->second;
-			}
-			else
-			{
-				hRootTokens = m_tree.InsertItem(libName, 0, 1, hRootTokens);
-				treeItems.emplace(std::make_pair(libName.GetString(), hRootTokens));
+				pParent = AddTreeItem(*m_pTree, nullptr, key);
+				treeItems.insert(key, pParent);
 			}
 		}
+
 		if (!groupName.IsEmpty())
 		{
-			string combinedName = libName;
-			if (!libName.IsEmpty())
+			string combinedName = libraryName;
+			if (!combinedName.IsEmpty())
 				combinedName += ".";
 			combinedName += groupName;
-
-			auto treeItemIt = treeItems.find(combinedName.GetString());
-
-			if (treeItemIt != treeItems.end())
+			const QString key = QString::fromUtf8(combinedName.c_str());
+			QTreeWidgetItem* pGroup = treeItems.value(key, nullptr);
+			if (!pGroup)
 			{
-				hRootTokens = treeItemIt->second;
+				pGroup = AddTreeItem(*m_pTree, pParent, QString::fromUtf8(groupName.c_str()));
+				treeItems.insert(key, pGroup);
 			}
-			else
-			{
-				hRootTokens = m_tree.InsertItem(groupName.GetString(), 0, 1, hRootTokens);
-				treeItems.emplace(std::make_pair(combinedName.GetString(), hRootTokens));
-			}
+			pParent = pGroup;
 		}
 
-		HTREEITEM hNewItem = m_tree.InsertItem(shortName, 2, 3, hRootTokens);
-		m_tree.SetItemState(hNewItem, TVIS_BOLD, TVIS_BOLD);
-		m_itemsMap[hNewItem] = (*iter).second->GetFullName();
-		if (!m_preselect.IsEmpty() && m_preselect.CompareNoCase((*iter).first) == 0)
-			hSelected = hNewItem;
+		string shortName = pToken->GetName();
+		const int groupPrefix = shortName.Find(groupName + ".");
+		if (groupPrefix >= 0)
+			shortName = shortName.Mid(groupName.GetLength() + 1);
 
-		++iter;
+		const QString fullName = QString::fromUtf8(pToken->GetFullName().GetString());
+		QTreeWidgetItem* pItem = AddTreeItem(*m_pTree, pParent, QString::fromUtf8(shortName.c_str()));
+		MarkAsToken(*pItem, fullName);
+		if (!m_preselect.isEmpty() && m_preselect.compare(fullName, Qt::CaseInsensitive) == 0)
+			pSelectedItem = pItem;
 	}
-	m_selectedItem = "";
 
-	if (hSelected != 0)
+	if (pSelectedItem)
 	{
-		// all parent nodes have to be expanded first
-		HTREEITEM hParent = hSelected;
-		while (hParent = m_tree.GetParentItem(hParent))
-			m_tree.Expand(hParent, TVE_EXPAND);
-
-		m_tree.Select(hSelected, TVGN_CARET);
-		m_tree.EnsureVisible(hSelected);
+		for (QTreeWidgetItem* pParent = pSelectedItem->parent(); pParent; pParent = pParent->parent())
+			pParent->setExpanded(true);
+		m_pTree->setCurrentItem(pSelectedItem);
+		m_pTree->scrollToItem(pSelectedItem);
 	}
 }
 
-
-void CSelectGameTokenDialog::OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult)
+void CSelectGameTokenDialog::OnCurrentItemChanged(QTreeWidgetItem* pCurrent)
 {
-	LPNMTREEVIEW pNMTreeView = reinterpret_cast<LPNMTREEVIEW>(pNMHDR);
-
-	std::map<HTREEITEM, CString>::const_iterator found;
-	found = m_itemsMap.find(pNMTreeView->itemNew.hItem);
-	if (found != m_itemsMap.end())
-		m_selectedItem = (*found).second;
-	else
-		m_selectedItem = "";
-	*pResult = 0;
-}
-
-void CSelectGameTokenDialog::OnTvnDoubleClick(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	if (m_selectedItem != "")
-	{
-		EndDialog(IDOK);
-	}
+	m_selectedItem = pCurrent ? pCurrent->data(0, TokenNameRole).toString() : QString();
+	m_pButtonBox->button(QDialogButtonBox::Ok)->setEnabled(!m_selectedItem.isEmpty());
 }

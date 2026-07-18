@@ -4,7 +4,6 @@
 
 #include "SandboxAPI.h"
 #include "Dialogs/ToolbarDialog.h"
-#include "Controls/PropertyCtrl.h"
 #include "Controls/ColorCtrl.h"
 
 #include "HyperGraphView.h"
@@ -25,6 +24,8 @@ class CFlowGraphTokensCtrl;
 class CHyperGraphsTreeCtrl;
 class CHyperGraphComponentsReportCtrl;
 class CBaseObject;
+class QVarBlockPropertyTree;
+class QWinWidget;
 struct CObjectEvent;
 
 
@@ -234,7 +235,8 @@ private:
 
 	CXTPDockingPaneManager            m_paneManager;
 	CXTPTaskPanel                     m_wndTaskPanel;
-	std::unique_ptr<CPropertyCtrl>      m_pWndProps;
+	QWinWidget*                       m_pPropertiesHost;
+	QVarBlockPropertyTree*            m_pPropertiesTree;
 
 	CXTPStatusBar                     m_titleBar; //! displays the name/path of the current graph. technically it's a status bar
 	bool                              m_isTitleBarVisible; //! if the title bar is being displayed. saved to personalization.

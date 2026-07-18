@@ -3,7 +3,9 @@
 #pragma once
 
 #include <ICryMannequin.h>
-#include "Controls/PropertyCtrl.h"
+#include <QMfcApp/qmfcviewporthost.h>
+
+class QVarBlockPropertyTree;
 
 class CTagSelectionControl
 	: public CXTResizeDialog
@@ -42,7 +44,9 @@ private:
 	std::vector<CSmartVariable<bool>>    m_tagVarList;
 	std::vector<CSmartVariableEnum<int>> m_tagGroupList;
 
-	CPropertyCtrl                        m_propertyControl;
+	QMfcContainer                        m_propertyHost;
+	QWinWidget*                          m_pPropertyWidget = nullptr;
+	QVarBlockPropertyTree*               m_pPropertyTree = nullptr;
 
 	bool                     m_ignoreInternalVariableChange;
 

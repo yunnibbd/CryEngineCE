@@ -7,14 +7,12 @@
 #include "HyperGraphEditorWnd.h"
 #include "QT/Widgets/QVarBlockPropertyTree.h"
 
-#include "Controls/SharedFonts.h"
-
 #include <QMfcApp/qwinwidget.h>
 
+#include <QTextEdit>
 #include <QVBoxLayout>
 
-#define IDC_NODE_INFO        4
-#define IDC_NODE_DESCRIPTION 5
+#define IDC_NODE_INFO 4
 
 CHGGraphPropsPanel::CHGGraphPropsPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel)
 	: QWidget(nullptr)
@@ -163,21 +161,30 @@ void CHGGraphPropsPanel::UpdateGraphProperties(CHyperGraph* pGraph)
 ////////////////////////////////////////////////////////////////////////////////
 
 
-IMPLEMENT_DYNAMIC(CHGSelNodeInfoPanel, CWnd)
-
 CHGSelNodeInfoPanel::CHGSelNodeInfoPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel)
-	: m_pParent(pParent)
+	: QWidget(nullptr)
+	, m_pParent(pParent)
 	, m_pTaskPanel(pPanel)
 {
 }
 
 CHGSelNodeInfoPanel::~CHGSelNodeInfoPanel()
 {
+	if (m_pHost)
+	{
+		setParent(nullptr);
+		delete m_pHost;
+		m_pHost = nullptr;
+	}
 }
 
-BOOL CHGSelNodeInfoPanel::Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID)
+BOOL CHGSelNodeInfoPanel::Create(DWORD, const CRect&, CWnd*, UINT nID)
 {
-	__super::Create(NULL, NULL, dwStyle, rc, pParentWnd, nID);
+	m_pHost = new QWinWidget(m_pTaskPanel);
+	auto* pHostLayout = new QVBoxLayout(m_pHost);
+	pHostLayout->setContentsMargins(0, 0, 0, 0);
+	pHostLayout->addWidget(this);
+	m_pHost->show();
 	Init(nID);
 	return TRUE;
 }
@@ -193,11 +200,13 @@ void CHGSelNodeInfoPanel::Init(int nID)
 	m_pInfoItem->SetType(xtpTaskItemTypeText);
 
 	m_pDescTitleHeaderItem = m_pGroup->AddTextItem(_T("Description:"));
-	m_nodeDescription.Create(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE, CRect(0, 0, 100, 50), this, IDC_NODE_DESCRIPTION);
-	m_nodeDescription.SetFont(CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont));
-	m_nodeDescription.SetParent(m_pTaskPanel);
-	m_nodeDescription.SetReadOnly(true);
-	m_pDescItem = m_pGroup->AddControlItem(m_nodeDescription.GetSafeHwnd());
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	m_pNodeDescription = new QTextEdit(this);
+	m_pNodeDescription->setReadOnly(true);
+	m_pNodeDescription->setFixedHeight(60);
+	pLayout->addWidget(m_pNodeDescription);
+	m_pDescItem = m_pGroup->AddControlItem(reinterpret_cast<HWND>(m_pHost->winId()));
 	m_pDescItem->SetVisible(false);
 	m_pDescTitleHeaderItem->SetVisible(false);
 
@@ -224,7 +233,7 @@ void CHGSelNodeInfoPanel::SetNodeInfo(std::vector<CHyperNode*>& nodes)
 		{
 			m_pInfoItem->SetCaption(pNode->GetInfoAsString());
 
-			m_nodeDescription.SetWindowText(pNode->GetDescription());
+			m_pNodeDescription->setPlainText(QString::fromUtf8(pNode->GetDescription()));
 			m_pDescItem->SetVisible(true);
 			m_pDescTitleHeaderItem->SetVisible(true);
 		}

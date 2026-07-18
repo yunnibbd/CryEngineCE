@@ -257,8 +257,6 @@
             "HyperGraph/Controls/BreakPointsCtrl.h", 
             "HyperGraph/Controls/FlowGraphSearchCtrl.h", 
             "HyperGraph/Controls/FlowGraphSearchCtrl.cpp", 
-            "HyperGraph/Controls/DragNDropListBox.cpp", 
-            "HyperGraph/Controls/DragNDropListBox.h", 
             "HyperGraph/Controls/FlowGraphModuleDialogs.h", 
             "HyperGraph/Controls/FlowGraphModuleDialogs.cpp", 
             "HyperGraph/Controls/FlowGraphTokensDialogs.h", 

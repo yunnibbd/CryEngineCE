@@ -3,6 +3,10 @@
 #include "stdafx.h"
 #include "TagSelectionControl.h"
 
+#include "QT/Widgets/QVarBlockPropertyTree.h"
+
+#include <QVBoxLayout>
+
 //////////////////////////////////////////////////////////////////////////
 IMPLEMENT_DYNCREATE(CTagSelectionControl, CXTResizeDialog)
 
@@ -23,6 +27,7 @@ CTagSelectionControl::CTagSelectionControl()
 //////////////////////////////////////////////////////////////////////////
 CTagSelectionControl::~CTagSelectionControl()
 {
+	delete m_pPropertyWidget;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -32,9 +37,16 @@ BOOL CTagSelectionControl::OnInitDialog()
 
 	CRect rc;
 	GetClientRect(rc);
-	m_propertyControl.Create(WS_CHILD | WS_VISIBLE, rc, this, IDC_PROPERTIES_CONTROL);
-	m_propertyControl.ModifyStyleEx(0, WS_EX_CLIENTEDGE);
-	m_propertyControl.AddVarBlock(m_pVarBlock);
+	m_propertyHost.Create(nullptr, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                      rc, this, IDC_PROPERTIES_CONTROL);
+	m_pPropertyWidget = new QWinWidget(&m_propertyHost);
+	auto* pLayout = new QVBoxLayout(m_pPropertyWidget);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropertyTree = new QVarBlockPropertyTree(m_pPropertyWidget);
+	m_pPropertyTree->SetVarBlock(m_pVarBlock);
+	pLayout->addWidget(m_pPropertyTree);
+	m_propertyHost.SetWidgetHost(m_pPropertyWidget);
+	m_pPropertyWidget->show();
 
 	Reset();
 
@@ -108,7 +120,8 @@ void CTagSelectionControl::SetTagDef(const CTagDefinition* pTagDef)
 		}
 	}
 
-	m_propertyControl.ReplaceVarBlock(m_propertyControl.GetRootItem(), m_pVarBlock);
+	if (m_pPropertyTree)
+		m_pPropertyTree->SetVarBlock(m_pVarBlock);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -223,6 +236,9 @@ void CTagSelectionControl::Reset()
 	m_tagVarList.clear();
 	m_tagGroupList.clear();
 	m_pTagDef = NULL;
+
+	if (m_pPropertyTree)
+		m_pPropertyTree->SetVarBlock(m_pVarBlock);
 }
 
 //////////////////////////////////////////////////////////////////////////

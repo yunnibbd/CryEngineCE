@@ -1,105 +1,30 @@
 # Existing MFC UI fingerprints. New entries fail check_mfc_ui_baseline.py.
 # Remove an entry after the corresponding legacy UI is deleted or migrated.
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ABOUTBOX
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AICHARACTERS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AICONFIG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIENTITYCLASSES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIMULTIPLE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIMULTIPLESTATES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AIPFPROPERTIESLIST
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AISTATEPATTERN
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AITREEVIEW
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_AITVMULTIPLE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ANIMATION_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_CACHING_OPTIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_FILTERS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_GENERAL_DB_FILTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_MATERIAL_DB_FILTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_METATAGGING
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_MODEL_DB_FILTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_INFOBOX
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_MODEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_MODEL_FOOTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_PREVIEW_TEXTURE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_SEARCH_BAR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_SOUND_DB_FILTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ASSET_BROWSER_TEXTURE_DB_FILTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_BONE_PROPS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_ANIMATIONCONTROL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_ATTACHMENTS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_AUTO_EVENTS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_CHARACTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARACTER_EDITOR_PROXIES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARPANEL_ANIMATION
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARPANEL_BATTACH
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHARPANEL_FATTACH
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHECKOUT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CHOOSE_COLOR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONFIG_PANEL
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONFIRM_OVERWRITE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONSOLE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CONSOLE_OPTIONS_DIALOG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CRITICAL_ERROR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CRYDEV_PROJECT_SELECTION
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CUSTOMMESSAGEBOX
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CUSTOM_ASPECT_RATIO
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_CUSTOM_RESOLUTION
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DASHBOARD
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DATABASE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DB_ENTITY
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DB_ENTITY_METHODS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DESC_EDITOR_FILTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DIALOGBAR
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DIALOG_RENAME
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DIMENSIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_DYNAMIC_HELP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EAXPRESETS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EDITEVENTPRESET
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EDIT_ACCELMAP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ENVIRONMENT_PANEL_PROBE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EQUIPPACKS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ERRORS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ERROR_REPORT
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EXCEPTION
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACEED_JOYSTICK_PROPERTIES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_EXPRESSION_INFO
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_SEQUENCE_TIME
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FEEDBACK
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_SEARCH_OPTIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FILE_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FILE_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FOG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FRAGMENT_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERAL_PROGRESS_DIALOG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERAL_SELECT_ITEM
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERIC_OVERWRITE_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERIC_TREE_SELECTION_DIALOG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GOTO
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GRID_MAP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GRID_SETTINGS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ICON_LIST_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_BAR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_BAR_HOLDER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_PANEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_INFO_PROGRESS_BAR
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ITEMDESCRIPTION
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ITEMLOCDESC
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ITEMTEMPLATELOCDESC
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LAYERS_SELECT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LAYOUT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LEVEL_FILE_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_AGREEMENT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_CREATE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_KEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LICENSE_LOGIN
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LIGHTING
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LIGHTING_VIEW
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LOADING
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_LOD_GENERATOR_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MAINTOOLS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANNEQUINDIALOG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_ADVANCED_PASTE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_ANIMDB_EDITOR
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_CONTEXT_EDITOR
@@ -116,170 +41,23 @@ dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TAG_EDITOR
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITIONPICKER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITIONSETTINGS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITION_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITION_EDITOR
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MANN_TRANSITION_EDITOR_PAGE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATEDITMAINDLG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATEDITPREVIEWDLG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATERIAL_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MATERIAL_SELECTOR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MEASUREMENTSYSTEM_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MEASUREMENTSYSTEM_VIEW
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MISSIONMAINPROPS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MODELVIEW_MULTIPART
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_MOTION_ADAPTOR_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_NEWPRESET_DIALOGBOX
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_NEW_LEVEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_NUMBER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_OBJECT_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_OBJECT_PANEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_OBJTYPE_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PAK_MANAGER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_AIPOINT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_AITERRITORY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_BRUSH
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_BUILDING
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_CLOUDGROUP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DECAL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DESC_TREE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DISPLAY_HIDE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DISPLAY_LAYERS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_DISPLAY_STEREO
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENTITY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENTITY_EVENTS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENTITY_LINKS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ENVIRONMENT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_GEN_FILES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_GEN_OPTIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_GEN_TASK
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GEOM_LOD_PREVIEW
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GRAVITYVOLUME
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_GROUP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_LIGHT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MAT_LOD_GEN_LOD_ITEM_OPTIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MAT_LOD_GEN_OPTIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MAT_LOG_GEN_TASK
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_FILES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_OUTPUT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_TEXTUREPREVIEW
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MESHBAKER_VIEWADJUST
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_MOVETOOL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_NAVIGATION_AREA
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PARTICLE_EFFECT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PICKENTITIES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PREFAB
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PREVIEW
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_PROPERTIES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ROAD_SHAPE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_ROPE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SEGMENT_SELECTION
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SEGMENT_STATUS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SHADERTEMPLATE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SHAPE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SHAPE_MULTYSEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SIMPLETREEBROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SOLIDBRUSH
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SOLIDBRUSH_SUBOBJ
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SOUNDOBJECT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SPLINE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_STATICOBJ
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SUBSEL_DISPLAY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SUB_SELECTION
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_SUB_SELTYPE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_HOLE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_LAYER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_MINIMAP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_MODIFY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TERRAIN_VOXEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TEXTURE_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TEXTURE_TOOL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_TREEBROWER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEED_PARTS_TOOLS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEGETATION
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEGETATION_OBJECTS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VEHICLE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VOLUME
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PANEL_VOXEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PREFERENCES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PROPERTIES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_PYTHON_SCRIPTS_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_QUICK_ACCESS_BAR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ROLLUP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SCRIPT_HELP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SCRIPT_TERMINAL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECTPRESET
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECT_ENTITY_CLASS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECT_FILE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SELECT_GAMETOKEN
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCERDIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCERFINDDLG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCER_EXPORT_COLLADA
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCE_BATCH_RENDER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SEQUENCE_BROWSER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SETTINGS_MANAGER_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SETTINGS_MANAGER_VIEW
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SETVECTOR
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SET_HEIGHT
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SHADERS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SIMPLE_EDIT_POPUP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SIZE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SKY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SMART_FILE_OPEN
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOUNDPRESETS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOUND_EVENTPARAMETER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOURCECONTROL_ADD
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOURCECONTROL_DESC
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SOURCESAFESETTINGS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STARTUP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STARTUP_LOGO
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STRING
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STRING_GROUP
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_STRING_MULTI
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SURFACE_TYPES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_SW_SAVE_NAME
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TELEMETRY_FILTER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_CURVE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_PANEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TERRAIN_TEXTURE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TEXTURE_BROWSER_DIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TIP
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TOOLSCONFIG
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEWDIALOG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEWFINDDLG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TRACKVIEW_EXPORT_COLLADA
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_CHARACTER_KEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_CONSOLE_KEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_CUSTOMIZETRACKCOLORS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_ENTITY_KEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_EVENTS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_EVENT_KEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_EXPRKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_FACESEQKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_GOTO_KEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_LOOKATKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_NEWSEQ_DLG
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SELKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SEQUENCEKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SEQ_PROPS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_SOUNDKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TCBKEY
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_TV_TRACK_PROPS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UITOOLS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UNDO_DROPDOWN
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UPLOAD_ENTITY_DEPENDENCY_FILES
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_UPLOAD_FILES_TO_CONSOLE
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VEED_MODS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VEED_SCALE_HELPERS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VEHICLE_PAINTS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VIDEO_CAPTURE_OPTIONS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VIEWPORT_TITLE
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VISUAL_BUDGET_SYSTEM
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_VL_CONTROLS
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WATERLEVEL
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WEAPONS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WHEELMASTER
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_WIP_FEATURES
 dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_IDD_LIVECREATE_SETTINGS_PANEL
 dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_ADD_BY_IP
 dialog-resource	Code/Sandbox/EditorQt/CryEditLiveCreate.rc	IDD_LIVECREATE_ADD_TARGETS
@@ -312,20 +90,14 @@ message-map	Code/Sandbox/EditorQt/DatabaseFrameWnd.cpp	CDatabaseFrameWnd	CBaseFr
 message-map	Code/Sandbox/EditorQt/EntityProtLibDialog.cpp	CEntityProtLibDialog	CBaseLibraryDialog
 message-map	Code/Sandbox/EditorQt/EntityScriptDialog.cpp	CEntityScriptDialog	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenDialog	CBaseLibraryDialog
-message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenTreeContainerDialog	CToolbarDialog
 message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenTypeCombo	CComboBox
 message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenValueEdit	CComboBox
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/BreakPointsCtrl.cpp	CBreakpointsTreeCtrl	CTreeCtrl
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/DragNDropListBox.cpp	CDragNDropListBox	CListBox
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchCtrl	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchResultsCtrl	CXTPReportControl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.cpp	CHyperGraphComponentsReportCtrl	CXTPReportControl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.cpp	CHyperGraphDialog	CXTPFrameWnd
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CEditPropertyCtrl	CPropertyCtrl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphView	CWnd
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphViewQuickSearchEdit	CEdit
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphViewRenameEdit	CEdit
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/SelectGameTokenDialog.cpp	CSelectGameTokenDialog	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareAtomicList.cpp	CLensFlareAtomicList	CImageListCtrl
 message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareEditor.cpp	CLensFlareEditor	CDatabaseFrameWnd
 message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareElementTree.cpp	CLensFlareElementTree	CXTTreeCtrl
@@ -465,9 +237,7 @@ ui-class	Code/Sandbox/EditorQt/DataBaseDialog.h	CDataBaseDialog	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/DataBaseDialog.h	CDataBaseDialogPage	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/DatabaseFrameWnd.h	CDatabaseFrameWnd	CBaseFrameWnd
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenRecord	CXTPReportRecord
-ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CGameTokenTreeContainerDialog	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CXTPTaskPanelSpecific	CXTPTaskPanel
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGSelNodeInfoPanel	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CMyPaintManager	CXTPReportPaintManager
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CSearchResult	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.h	CFlowGraphSearchResultsCtrl	CXTPReportControl

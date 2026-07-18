@@ -18,6 +18,7 @@
 #include "Objects/SelectionGroup.h"
 #include "ViewManager.h"
 #include "CryEditDoc.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 #include "Util/Clipboard.h"
 
 #include <Cry3DEngine/I3DEngine.h>
@@ -34,6 +35,7 @@
 #include <FileDialogs/EngineFileDialog.h>
 #include <PathUtils.h>
 #include <QtUtil.h>
+#include <QVBoxLayout>
 
 #include "FileSystem/FileSystem_Enumerator.h"
 #include "FileSystem/FileSystem_FileFilter.h"
@@ -241,6 +243,8 @@ CParticleDialog::CParticleDialog(CWnd* pParent)
 
 CParticleDialog::~CParticleDialog()
 {
+	delete m_pPropsWidget;
+	m_pPropsTree = nullptr;
 	delete pParticleUI;
 }
 
@@ -331,17 +335,25 @@ BOOL CParticleDialog::OnInitDialog()
 	m_previewCtrl.SetAxis(true);
 	m_previewCtrl.EnableUpdate(true);
 
-	m_propsCtrl.Create(WS_VISIBLE | WS_CHILD | WS_BORDER, rc, &m_wndVSplitter, 2);
+	m_propsHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                  rc, &m_wndVSplitter, 2);
+	m_pPropsWidget = new QWinWidget(&m_propsHost);
+	auto* pPropsLayout = new QVBoxLayout(m_pPropsWidget);
+	pPropsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropsTree = new QVarBlockPropertyTree(m_pPropsWidget);
+	pPropsLayout->addWidget(m_pPropsTree);
+	m_propsHost.SetWidgetHost(m_pPropsWidget);
+	m_pPropsWidget->show();
+
 	m_vars = pParticleUI->CreateVars();
-	m_propsCtrl.AddVarBlock(m_vars);
-	m_propsCtrl.ExpandAllChilds(m_propsCtrl.GetRootItem(), false);
-	m_propsCtrl.EnableWindow(FALSE);
+	m_pPropsTree->SetVarBlock(m_vars);
+	m_pPropsTree->setEnabled(false);
 
 	m_wndHSplitter.SetPane(0, 0, &m_treeCtrl, CSize(100, HSplitter));
 	m_wndHSplitter.SetPane(1, 0, &m_previewCtrl, CSize(100, HSplitter));
 
 	m_wndVSplitter.SetPane(0, 0, &m_wndHSplitter, CSize(VSplitter, 100));
-	m_wndVSplitter.SetPane(0, 1, &m_propsCtrl, CSize(VSplitter, 100));
+	m_wndVSplitter.SetPane(0, 1, &m_propsHost, CSize(VSplitter, 100));
 
 	RecalcLayout();
 
@@ -473,36 +485,34 @@ bool CParticleDialog::AddItem(bool bFromParent)
 void CParticleDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 {
 	bool bChanged = item != m_pCurrentItem || bForceReload;
-	m_propsCtrl.Flush();
+	m_pPropsTree->Flush();
 	CBaseLibraryDialog::SelectItem(item, bForceReload);
 
 	if (!item)
 	{
-		m_propsCtrl.EnableWindow(FALSE);
+		m_pPropsTree->setEnabled(false);
 		return;
 	}
 
 	if (!bChanged)
 		return;
 
-	if (m_propsCtrl.IsWindowEnabled() != TRUE)
-		m_propsCtrl.EnableWindow(TRUE);
+	if (!m_pPropsTree->isEnabled())
+		m_pPropsTree->setEnabled(true);
 
-	m_propsCtrl.EnableUpdateCallback(false);
+	m_pPropsTree->SetUpdatesEnabled(false);
 
 	// Update variables.
-	m_propsCtrl.EnableUpdateCallback(false);
+	m_pPropsTree->SetUpdatesEnabled(false);
 	pParticleUI->SetFromParticles(GetSelected());
-	m_propsCtrl.EnableUpdateCallback(true);
+	m_pPropsTree->SetUpdatesEnabled(true);
 
-	m_propsCtrl.SetUpdateCallback(functor(*this, &CParticleDialog::OnUpdateProperties));
-	m_propsCtrl.EnableUpdateCallback(true);
+	m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+	m_pPropsTree->SetUpdatesEnabled(true);
 
 	if (m_bForceReloadPropsCtrl)
 	{
-		m_propsCtrl.ReloadItems();
-		m_propsCtrl.ShowWindow(SW_HIDE);
-		m_propsCtrl.ShowWindow(SW_SHOW);
+		m_pPropsTree->SetVarBlock(m_vars);
 		m_bForceReloadPropsCtrl = false;
 	}
 
@@ -598,12 +608,12 @@ void CParticleDialog::Enable(bool bAll)
 		pParticles->GetEffect()->SetEnabled(!(pParticles->GetEnabledState() & 1));
 
 	// Update variables.
-	m_propsCtrl.EnableUpdateCallback(false);
+	m_pPropsTree->SetUpdatesEnabled(false);
 	pParticleUI->SetFromParticles(pParticles);
-	m_propsCtrl.EnableUpdateCallback(true);
+	m_pPropsTree->SetUpdatesEnabled(true);
 
-	m_propsCtrl.SetUpdateCallback(functor(*this, &CParticleDialog::OnUpdateProperties));
-	m_propsCtrl.EnableUpdateCallback(true);
+	m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+	m_pPropsTree->SetUpdatesEnabled(true);
 
 	UpdateItemState(pParticles, bAll);
 	pParticles->Update();

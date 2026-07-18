@@ -10,8 +10,8 @@
 #include "DataBaseDialog.h"
 #include "Viewport.h"
 #include "Controls/MemDC.h"
-#include "Controls/PropertyCtrl.h"
 #include "Controls/SharedFonts.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 #include "Util/Clipboard.h"
 #include "GameEngine.h"
 
@@ -44,6 +44,13 @@
 #include "Objects/PrefabObject.h"
 #include "Prefabs/PrefabManager.h"
 #include "Prefabs/PrefabEvents.h"
+
+#include <QMfcApp/qwinwidget.h>
+#include <QFocusEvent>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QVBoxLayout>
 
 
 enum
@@ -121,204 +128,96 @@ enum
 
 #define PORT_HEIGHT            16
 
-//////////////////////////////////////////////////////////////////////////
-// CHyperGraphViewQuickSearchEdit implementation.
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CHyperGraphViewQuickSearchEdit, CEdit)
-ON_WM_GETDLGCODE()
-ON_WM_KILLFOCUS()
-ON_CONTROL_REFLECT(EN_KILLFOCUS, OnSearchKillFocus)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphViewQuickSearchEdit::PreTranslateMessage(MSG* msg)
+namespace
 {
-	if (!m_pView)
-		return TRUE;
+class QHyperGraphRenameEdit final : public QPlainTextEdit
+{
+public:
+	QHyperGraphRenameEdit(std::function<void()> accept, std::function<void()> cancel, QWidget* pParent)
+		: QPlainTextEdit(pParent)
+		, m_accept(std::move(accept))
+		, m_cancel(std::move(cancel))
+	{}
 
-	if (msg->message == WM_LBUTTONDOWN || msg->message == WM_RBUTTONDOWN)
+protected:
+	void keyPressEvent(QKeyEvent* pEvent) override
 	{
-		CPoint pnt;
-		GetCursorPos(&pnt);
-		CRect rc;
-		GetWindowRect(rc);
-		if (!rc.PtInRect(pnt))
+		if ((pEvent->key() == Qt::Key_Return || pEvent->key() == Qt::Key_Enter) &&
+		    !(pEvent->modifiers() & Qt::ControlModifier))
 		{
-			// Accept edit.
-			m_pView->OnAcceptSearch();
-			return TRUE;
+			m_accept();
+			return;
 		}
-	}
-	else if (msg->message == WM_KEYDOWN)
-	{
-		switch (msg->wParam)
+		if (pEvent->key() == Qt::Key_Escape)
 		{
-		case VK_UP:
-			return TRUE;
-			break;
+			m_cancel();
+			return;
 		}
+		QPlainTextEdit::keyPressEvent(pEvent);
 	}
-	else if (msg->message == WM_KEYUP)
+
+	void focusOutEvent(QFocusEvent* pEvent) override
 	{
-		switch (msg->wParam)
+		QPlainTextEdit::focusOutEvent(pEvent);
+		m_accept();
+	}
+
+private:
+	std::function<void()> m_accept;
+	std::function<void()> m_cancel;
+};
+
+class QHyperGraphQuickSearchEdit final : public QLineEdit
+{
+public:
+	QHyperGraphQuickSearchEdit(std::function<void()> accept, std::function<void()> cancel,
+	                          std::function<void(bool)> selectNext, QWidget* pParent)
+		: QLineEdit(pParent)
+		, m_accept(std::move(accept))
+		, m_cancel(std::move(cancel))
+		, m_selectNext(std::move(selectNext))
+	{}
+
+protected:
+	void keyPressEvent(QKeyEvent* pEvent) override
+	{
+		if ((pEvent->key() == Qt::Key_Return || pEvent->key() == Qt::Key_Enter) &&
+		    !(pEvent->modifiers() & Qt::ControlModifier))
 		{
-		case VK_RETURN:
-			{
-				GetAsyncKeyState(VK_CONTROL);
-				if (!GetAsyncKeyState(VK_CONTROL))
-				{
-					// Send accept message.
-					m_pView->OnAcceptSearch();
-					return TRUE;
-				}
-			}
-			break;
-
-		case VK_ESCAPE:
-			// Cancel edit.
-			m_pView->OnCancelSearch();
-			return TRUE;
-			break;
-		case VK_UP:
-			m_pView->OnSelectNextSearchResult(true);
-			return TRUE;
-			break;
-		case VK_DOWN:
-		case VK_TAB:
-			m_pView->OnSelectNextSearchResult(false);
-			return TRUE;
-			break;
-		default:
-			if ((msg->wParam >= 'A' && msg->wParam <= 'Z') || msg->wParam == VK_BACK)
-				m_pView->OnSearchNodes();
-			break;
+			m_accept();
+			return;
 		}
-	}
-	return CEdit::PreTranslateMessage(msg);
-}
-
-void CHyperGraphViewQuickSearchEdit::OnKillFocus(CWnd* pWnd)
-{
-	// Send accept
-	if (m_pView)
-		m_pView->OnCancelSearch();
-
-	CEdit::OnKillFocus(pWnd);
-}
-
-void CHyperGraphViewQuickSearchEdit::OnSearchKillFocus()
-{
-	// Send accept
-	if (m_pView)
-		m_pView->OnAcceptSearch();
-}
-
-//////////////////////////////////////////////////////////////////////////
-// CHyperGraphViewRenameEdit implementation.
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CHyperGraphViewRenameEdit, CEdit)
-ON_WM_GETDLGCODE()
-ON_WM_KILLFOCUS()
-ON_CONTROL_REFLECT(EN_KILLFOCUS, OnEditKillFocus)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphViewRenameEdit::PreTranslateMessage(MSG* msg)
-{
-	if (msg->message == WM_LBUTTONDOWN || msg->message == WM_RBUTTONDOWN)
-	{
-		CPoint pnt;
-		GetCursorPos(&pnt);
-		CRect rc;
-		GetWindowRect(rc);
-		if (!rc.PtInRect(pnt))
+		if (pEvent->key() == Qt::Key_Escape)
 		{
-			// Accept edit.
-			m_pView->OnAcceptRename();
-			return TRUE;
+			m_cancel();
+			return;
 		}
-	}
-	else if (msg->message == WM_KEYDOWN)
-	{
-		switch (msg->wParam)
+		if (pEvent->key() == Qt::Key_Up)
 		{
-		case VK_RETURN:
-			{
-				GetAsyncKeyState(VK_CONTROL);
-				if (!GetAsyncKeyState(VK_CONTROL))
-				{
-					// Send accept message.
-					m_pView->OnAcceptRename();
-					return TRUE;
-				}
-
-				/*
-				   // Add carriege return into the end of string.
-				   const char *szStr = "\n";
-				   int len = GetWindowTextLength();
-				   SendMessage( EM_SETSEL,len,-1 );
-				   SendMessage( EM_SCROLLCARET, 0,0 );
-				   SendMessage( EM_REPLACESEL, FALSE, (LPARAM)szStr );
-				 */
-			}
-			break;
-
-		case VK_ESCAPE:
-			// Cancel edit.
-			m_pView->OnCancelRename();
-			return TRUE;
-			break;
+			m_selectNext(true);
+			return;
 		}
+		if (pEvent->key() == Qt::Key_Down || pEvent->key() == Qt::Key_Tab)
+		{
+			m_selectNext(false);
+			return;
+		}
+		QLineEdit::keyPressEvent(pEvent);
 	}
-	return CEdit::PreTranslateMessage(msg);
-}
 
-void CHyperGraphViewRenameEdit::OnKillFocus(CWnd* pWnd)
-{
-	// Send accept
-	m_pView->OnAcceptRename();
-	CEdit::OnKillFocus(pWnd);
-}
-
-void CHyperGraphViewRenameEdit::OnEditKillFocus()
-{
-	// Send accept
-	m_pView->OnAcceptRename();
-}
-
-//////////////////////////////////////////////////////////////////////////
-// CEditPropertyCtrl implementation.
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CEditPropertyCtrl, CPropertyCtrl)
-ON_WM_KEYDOWN()
-END_MESSAGE_MAP()
-
-void CEditPropertyCtrl::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
-{
-	CPropertyCtrl::OnKeyDown(nChar, nRepCnt, nFlags);
-
-	switch (nChar)
+	void focusOutEvent(QFocusEvent* pEvent) override
 	{
-	case VK_RETURN:
-		m_pView->HideEditPort();
-		break;
+		QLineEdit::focusOutEvent(pEvent);
+		m_cancel();
 	}
+
+private:
+	std::function<void()>     m_accept;
+	std::function<void()>     m_cancel;
+	std::function<void(bool)> m_selectNext;
+};
 }
 
-void CEditPropertyCtrl::SelectItem(CPropertyItem* item)
-{
-	CPropertyCtrl::SelectItem(item);
-	if (!item)
-		m_pView->HideEditPort();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CEditPropertyCtrl::Expand(CPropertyItem* item, bool bExpand, bool bRedraw)
-{
-	// Avoid parent method calling
-}
-
-//////////////////////////////////////////////////////////////////////////
 IMPLEMENT_DYNAMIC(CHyperGraphView, CWnd)
 
 BEGIN_MESSAGE_MAP(CHyperGraphView, CWnd)
@@ -386,7 +285,15 @@ CHyperGraphView::CHyperGraphView()
 	m_rcSelect.SetRect(0, 0, 0, 0);
 	m_mode = NothingMode;
 
-	m_pPropertiesCtrl = 0;
+	m_pPropertiesTree = nullptr;
+	m_pRenameHost = nullptr;
+	m_pRenameEdit = nullptr;
+	m_bClosingRenameEdit = false;
+	m_pQuickSearchHost = nullptr;
+	m_pQuickSearchEdit = nullptr;
+	m_bClosingQuickSearchEdit = false;
+	m_pEditParamHost = nullptr;
+	m_pEditParamTree = nullptr;
 	m_isEditPort = false;
 	m_zoom = 1.0f;
 	m_bCopiedBlackBox = false;
@@ -407,19 +314,27 @@ CHyperGraphView::CHyperGraphView()
 //////////////////////////////////////////////////////////////////////////
 CHyperGraphView::~CHyperGraphView()
 {
+	m_bClosingRenameEdit = true;
+	m_bClosingQuickSearchEdit = true;
+	delete m_pRenameHost;
+	m_pRenameEdit = nullptr;
+	delete m_pQuickSearchHost;
+	m_pQuickSearchEdit = nullptr;
+	delete m_pEditParamHost;
+	m_pEditParamTree = nullptr;
 	m_graphVisuallyChangedHelper.Reset(true);
 	SetGraph(NULL);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::SetPropertyCtrl(CPropertyCtrl* propsCtrl)
+void CHyperGraphView::SetPropertyTree(QVarBlockPropertyTree* pPropertyTree)
 {
-	m_pPropertiesCtrl = propsCtrl;
+	m_pPropertiesTree = pPropertyTree;
 
-	if (m_pPropertiesCtrl)
+	if (m_pPropertiesTree)
 	{
-		m_pPropertiesCtrl->SetUpdateCallback(functor(*this, &CHyperGraphView::OnUpdateProperties));
-		m_pPropertiesCtrl->EnableUpdateCallback(true);
+		m_pPropertiesTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+		m_pPropertiesTree->SetUpdatesEnabled(true);
 	}
 }
 
@@ -438,11 +353,37 @@ BOOL CHyperGraphView::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, 
 		if (!m_hWnd)
 			return FALSE;
 
-		CRect rc(0, 0, 220, 18);
-		m_editParamCtrl.Create(WS_CHILD, rc, this);
-		m_editParamCtrl.SetView(this);
-		m_editParamCtrl.SetFlags(CPropertyCtrl::F_NOBITMAPS);
-		m_editParamCtrl.ExpandAll();
+		m_pRenameHost = new QWinWidget(this);
+		auto* pRenameLayout = new QVBoxLayout(m_pRenameHost);
+		pRenameLayout->setContentsMargins(0, 0, 0, 0);
+		m_pRenameEdit = new QHyperGraphRenameEdit(
+		  [this]() { if (!m_bClosingRenameEdit) OnAcceptRename(); },
+		  [this]() { if (!m_bClosingRenameEdit) OnCancelRename(); },
+		  m_pRenameHost);
+		pRenameLayout->addWidget(m_pRenameEdit);
+		m_pRenameHost->hide();
+
+		m_pQuickSearchHost = new QWinWidget(this);
+		auto* pQuickSearchLayout = new QVBoxLayout(m_pQuickSearchHost);
+		pQuickSearchLayout->setContentsMargins(0, 0, 0, 0);
+		m_pQuickSearchEdit = new QHyperGraphQuickSearchEdit(
+		  [this]() { if (!m_bClosingQuickSearchEdit) OnAcceptSearch(); },
+		  [this]() { if (!m_bClosingQuickSearchEdit) OnCancelSearch(); },
+		  [this](bool bUp) { OnSelectNextSearchResult(bUp); },
+		  m_pQuickSearchHost);
+		QObject::connect(m_pQuickSearchEdit, &QLineEdit::textEdited, m_pQuickSearchEdit,
+		                 [this]() { OnSearchNodes(); });
+		pQuickSearchLayout->addWidget(m_pQuickSearchEdit);
+		m_pQuickSearchHost->hide();
+
+		m_pEditParamHost = new QWinWidget(this);
+		auto* pEditParamLayout = new QVBoxLayout(m_pEditParamHost);
+		pEditParamLayout->setContentsMargins(0, 0, 0, 0);
+		m_pEditParamTree = new QVarBlockPropertyTree(m_pEditParamHost);
+		m_pEditParamTree->setHeaderHidden(true);
+		m_pEditParamTree->SetEnterCallback([this]() { HideEditPort(); });
+		pEditParamLayout->addWidget(m_pEditParamTree);
+		m_pEditParamHost->hide();
 	}
 	return TRUE;
 }
@@ -4405,39 +4346,33 @@ void CHyperGraphView::RenameNode(CHyperNode* pNode)
 	CRect rc = LocalToViewRect(pNode->GetRect());
 	rc.DeflateRect(1, 1);
 	rc.bottom = rc.top + DEFAULT_EDIT_HEIGHT;
-	if (m_renameEdit.m_hWnd)
-		m_renameEdit.DestroyWindow();
-
-	m_renameEdit.SetView(this);
-	int nEditFlags = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL;
 	if (pNode->IsEditorSpecialNode())
-	{
-		nEditFlags |= ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN;
 		rc.bottom += 42;
-	}
-	m_renameEdit.Create(nEditFlags, rc, this, IDC_RENAME);
-	m_renameEdit.SetWindowText(m_pRenameNode->GetName());
-	m_renameEdit.SetFont(CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont));
-	m_renameEdit.SetCapture();
-	m_renameEdit.SetSel(0, -1);
-	m_renameEdit.SetFocus();
+
+	m_pRenameHost->setGeometry(rc.left, rc.top, rc.Width(), rc.Height());
+	m_pRenameEdit->setPlainText(QString::fromUtf8(m_pRenameNode->GetName()));
+	m_pRenameEdit->selectAll();
+	m_pRenameHost->show();
+	m_pRenameEdit->setFocus();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::OnAcceptRename()
 {
-	CString text;
-	m_renameEdit.GetWindowText(text);
-	if (m_pRenameNode)
-	{
-		text.Replace("\n", "\\n");
-		text.Replace("\r", "");
-		text.Replace(" ", "_");
-		m_pRenameNode->SetName(text);
-		InvalidateNode(m_pRenameNode);
-	}
+	if (!m_pRenameNode)
+		return;
+
+	QString text = m_pRenameEdit->toPlainText();
+	text.replace(QLatin1String("\n"), QLatin1String("\\n"));
+	text.remove(QLatin1Char('\r'));
+	text.replace(QLatin1Char(' '), QLatin1Char('_'));
+	const QByteArray utf8Text = text.toUtf8();
+	m_pRenameNode->SetName(utf8Text.constData());
+	InvalidateNode(m_pRenameNode);
 	m_pRenameNode = NULL;
-	m_renameEdit.DestroyWindow();
+	m_bClosingRenameEdit = true;
+	m_pRenameHost->hide();
+	m_bClosingRenameEdit = false;
 	Invalidate();
 	OnNodeRenamed();
 }
@@ -4446,14 +4381,16 @@ void CHyperGraphView::OnAcceptRename()
 void CHyperGraphView::OnCancelRename()
 {
 	m_pRenameNode = NULL;
-	m_renameEdit.DestroyWindow();
+	m_bClosingRenameEdit = true;
+	m_pRenameHost->hide();
+	m_bClosingRenameEdit = false;
 	Invalidate();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::OnSelectionChange()
 {
-	if (!m_pPropertiesCtrl)
+	if (!m_pPropertiesTree)
 		return;
 
 	m_pEditedNode = 0;
@@ -4462,7 +4399,7 @@ void CHyperGraphView::OnSelectionChange()
 
 	std::vector<CHyperNode*> nodes;
 	GetSelectedNodes(nodes, SELECTION_SET_ONLY_PARENTS);
-	m_pPropertiesCtrl->RemoveAllItems();
+	m_pPropertiesTree->Clear();
 
 	if (nodes.size() >= 1 && !m_bIsFrozen)
 	{
@@ -4477,8 +4414,8 @@ void CHyperGraphView::OnSelectionChange()
 
 			if (pVarBlock)
 			{
-				m_pPropertiesCtrl->AddVarBlock(pVarBlock);
-				m_pPropertiesCtrl->SetDisplayOnlyModified(false);
+				m_pPropertiesTree->SetVarBlock(pVarBlock);
+				m_pPropertiesTree->SetDisplayOnlyModified(false);
 			}
 		}
 		else
@@ -4499,7 +4436,7 @@ void CHyperGraphView::OnSelectionChange()
 				if (pVarBlock)
 				{
 					m_pMultiEditVars = pVarBlock->Clone(true);
-					m_pPropertiesCtrl->AddVarBlock(m_pMultiEditVars);
+					m_pPropertiesTree->SetVarBlock(m_pMultiEditVars);
 				}
 
 				for (int i = 0; i < nodes.size(); ++i)
@@ -4511,7 +4448,7 @@ void CHyperGraphView::OnSelectionChange()
 					}
 				}
 
-				m_pPropertiesCtrl->SetDisplayOnlyModified(true);
+				m_pPropertiesTree->SetDisplayOnlyModified(true);
 			}
 		}
 	}
@@ -5085,30 +5022,27 @@ void CHyperGraphView::DeleteLinks(CHyperNode* pNode, bool isInput)
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::ShowEditPort(CHyperNode* pNode, CHyperNodePort* pPort)
 {
-	m_editParamCtrl.RemoveAllItems();
+	m_pEditParamTree->Clear();
 	_smart_ptr<CVarBlock> pVarBlock = pNode->GetInputsVarBlock();
 	if (pVarBlock)
 	{
+		QFont editFont = m_pEditParamTree->font();
+		const int defaultPixelSize = abs(SMFCFonts::GetInstance().nDefaultFontHieght);
 		if (m_zoom > MIN_ZOOM_CHANGE_HEIGHT)
-		{
-			m_editParamCtrl.SetFontHeight(abs(SMFCFonts::GetInstance().nDefaultFontHieght) * m_zoom);
-			m_editParamCtrl.SetItemHeight(DEFAULT_EDIT_HEIGHT * m_zoom);
-		}
+			editFont.setPixelSize(qMax(1, static_cast<int>(defaultPixelSize * m_zoom)));
 		else
-		{
-			m_editParamCtrl.SetFontHeight(0);
-			m_editParamCtrl.SetItemHeight(DEFAULT_EDIT_HEIGHT);
-		}
+			editFont.setPixelSize(qMax(1, defaultPixelSize));
+		m_pEditParamTree->setFont(editFont);
 
 		_smart_ptr<CVarBlock> pEditVarBlock = new CVarBlock;
 		pEditVarBlock->AddVariable(pPort->pVar);
 		if (pNode->GetTypeId() == gEnv->pFlowSystem->GetTypeId("Engine:LayerSwitch"))
 		{
 			SetupLayerList(pEditVarBlock);
-			m_editParamCtrl.SetUpdateCallback(functor(*this, &CHyperGraphView::OnUpdateProperties));
-			m_editParamCtrl.EnableUpdateCallback(true);
+			m_pEditParamTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+			m_pEditParamTree->SetUpdatesEnabled(true);
 		}
-		m_editParamCtrl.AddVarBlock(pEditVarBlock);
+		m_pEditParamTree->SetVarBlock(pEditVarBlock);
 
 		Gdiplus::RectF rect = pNode->GetRect();
 		Gdiplus::RectF rectPort;
@@ -5120,15 +5054,10 @@ void CHyperGraphView::ShowEditPort(CHyperNode* pNode, CHyperNodePort* pPort)
 		CPoint LeftTop = LocalToView(Gdiplus::PointF(rectPort.X, rectPort.Y));
 		CPoint RightBottom = LocalToView(Gdiplus::PointF(rect.X + rect.Width, rectPort.Y + rectPort.Height));
 		int w = RightBottom.x - LeftTop.x - 2;
-		int h = MAX(m_editParamCtrl.GetVisibleHeight(), RightBottom.y - LeftTop.y);
-		m_editParamCtrl.SetWindowPos(NULL, LeftTop.x + 1, LeftTop.y, w, h + 1, SWP_SHOWWINDOW);
-		m_editParamCtrl.ShowWindow(SW_SHOW);
-		CPropertyItem* pItem = m_editParamCtrl.FindItemByVar(pPort->pVar);
-		if (pItem)
-			m_editParamCtrl.SelectItem(pItem);
-
-		if (rect.Width < SMALLNODE_WIDTH)
-			m_editParamCtrl.SetSplitter(m_zoom > MIN_ZOOM_CHANGE_HEIGHT ? SMALLNODE_SPLITTER * m_zoom : SMALLNODE_SPLITTER);
+		int h = MAX(m_pEditParamTree->GetVisibleHeight(), RightBottom.y - LeftTop.y);
+		m_pEditParamHost->setGeometry(LeftTop.x + 1, LeftTop.y, w, h + 1);
+		m_pEditParamHost->show();
+		m_pEditParamTree->SelectVariable(pPort->pVar);
 
 		m_isEditPort = true;
 	}
@@ -5142,10 +5071,11 @@ void CHyperGraphView::HideEditPort()
 		return;
 
 	// Kill focus from control before Removing items to assign changes
+	m_pEditParamTree->Flush();
 	SetFocus();
 
-	m_editParamCtrl.RemoveAllItems();
-	m_editParamCtrl.ShowWindow(SW_HIDE);
+	m_pEditParamTree->Clear();
+	m_pEditParamHost->hide();
 	m_isEditPort = false;
 }
 
@@ -5208,25 +5138,18 @@ void CHyperGraphView::QuickSearchNode(CHyperNode* pNode)
 	rc.DeflateRect(1, 1);
 	rc.bottom = rc.top + DEFAULT_EDIT_HEIGHT * m_zoom;
 
-	if (m_quickSearchEdit.m_hWnd)
-		m_quickSearchEdit.DestroyWindow();
-
-	m_quickSearchEdit.SetView(this);
-	int nEditFlags = WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL;
-
-	m_quickSearchEdit.Create(nEditFlags, rc, this, IDC_RENAME);
-	m_quickSearchEdit.SetWindowText(m_pQuickSearchNode->GetName());
-
-	HFONT font = ::CreateFont(12 * m_zoom, 0, 0, 0, FW_BOLD, 0, 0, 0,
-	                          DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-	                          CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-	                          DEFAULT_PITCH, "Ms Shell Dlg 2");
-
-	m_quickSearchEdit.SetFont(CFont::FromHandle(font));
-	m_quickSearchEdit.SetCapture();
-	m_quickSearchEdit.SetSel(0, -1);
-	m_quickSearchEdit.SetFocus();
-	DeleteObject(font);
+	m_bClosingQuickSearchEdit = true;
+	m_pQuickSearchHost->hide();
+	m_bClosingQuickSearchEdit = false;
+	m_pQuickSearchHost->setGeometry(rc.left, rc.top, rc.Width(), rc.Height());
+	m_pQuickSearchEdit->setText(QString::fromUtf8(m_pQuickSearchNode->GetName()));
+	QFont font = m_pQuickSearchEdit->font();
+	font.setBold(true);
+	font.setPixelSize(qMax(1, static_cast<int>(12 * m_zoom)));
+	m_pQuickSearchEdit->setFont(font);
+	m_pQuickSearchEdit->selectAll();
+	m_pQuickSearchHost->show();
+	m_pQuickSearchEdit->setFocus();
 }
 
 void CHyperGraphView::OnAcceptSearch()
@@ -5246,8 +5169,10 @@ void CHyperGraphView::OnAcceptSearch()
 		{
 			auto mode = m_mode;
 
-			// Destroy the window before creating the node
-			m_quickSearchEdit.DestroyWindow();
+			// Hide the editor before creating the node.
+			m_bClosingQuickSearchEdit = true;
+			m_pQuickSearchHost->hide();
+			m_bClosingQuickSearchEdit = false;
 
 			auto pNewNode = CreateNode(sName, point);
 			if (mode == DragQuickSearchMode)
@@ -5315,7 +5240,9 @@ void CHyperGraphView::OnCancelSearch()
 		InvalidateEdge(m_draggingEdges[0]);
 		m_draggingEdges.clear();
 	}
-	m_quickSearchEdit.DestroyWindow();
+	m_bClosingQuickSearchEdit = true;
+	m_pQuickSearchHost->hide();
+	m_bClosingQuickSearchEdit = false;
 	m_SearchResults.clear();
 	m_sCurrentSearchSelection = "";
 	m_pQuickSearchNode = NULL;
@@ -5337,9 +5264,7 @@ void CHyperGraphView::OnSearchNodes()
 	CString fullname = "";
 	CString fullnameLower = "";
 	std::vector<CString> searchStrings;
-	CString quickSearchtext = "";
-
-	m_quickSearchEdit.GetWindowText(quickSearchtext);
+	CString quickSearchtext = m_pQuickSearchEdit->text().toUtf8().constData();
 	quickSearchtext.MakeLower();
 
 	std::vector<CString> quickSearchTokens;

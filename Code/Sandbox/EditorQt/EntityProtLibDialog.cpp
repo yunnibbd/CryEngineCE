@@ -11,16 +11,17 @@
 #include "SelectEntityClsDialog.h"
 #include "ViewManager.h"
 #include "IEditorImpl.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
 #include <IObjectManager.h>
 #include <Controls/MFCPropertyTree.h>
-#include <Controls/PropertyItem.h>
 #include <Controls/QuestionDialog.h>
 #include <Util/Clipboard.h>
 #include <Util/MFCUtil.h>
 
 #include <Dialogs/QGroupDialog.h>
 #include <QDialogButtonBox>
+#include <QVBoxLayout>
 
 
 #define IDC_PROTOTYPES_TREE     AFX_IDW_PANE_FIRST
@@ -73,6 +74,10 @@ CEntityProtLibDialog::CEntityProtLibDialog(CWnd* pParent)
 
 CEntityProtLibDialog::~CEntityProtLibDialog()
 {
+	delete m_pPropsWidget;
+	delete m_pObjectPropsWidget;
+	m_pPropsTree = nullptr;
+	m_pObjectPropsTree = nullptr;
 	SAFE_DELETE(m_pArchetypeExtensionPropsCtrl);
 }
 
@@ -147,8 +152,25 @@ BOOL CEntityProtLibDialog::OnInitDialog()
 
 	m_previewCtrl.Create(&m_wndScriptPreviewSplitter, rc, WS_CHILD | WS_VISIBLE);
 
-	m_propsCtrl.Create(WS_VISIBLE | WS_CHILD | WS_BORDER, rc, &m_wndHSplitter, 2);
-	m_objectPropsCtrl.Create(WS_VISIBLE | WS_CHILD | WS_BORDER, rc, this);
+	m_propsHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                  rc, &m_wndHSplitter, 2);
+	m_pPropsWidget = new QWinWidget(&m_propsHost);
+	auto* pPropsLayout = new QVBoxLayout(m_pPropsWidget);
+	pPropsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropsTree = new QVarBlockPropertyTree(m_pPropsWidget);
+	pPropsLayout->addWidget(m_pPropsTree);
+	m_propsHost.SetWidgetHost(m_pPropsWidget);
+	m_pPropsWidget->show();
+
+	m_objectPropsHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                        rc, this, 3);
+	m_pObjectPropsWidget = new QWinWidget(&m_objectPropsHost);
+	auto* pObjectPropsLayout = new QVBoxLayout(m_pObjectPropsWidget);
+	pObjectPropsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pObjectPropsTree = new QVarBlockPropertyTree(m_pObjectPropsWidget);
+	pObjectPropsLayout->addWidget(m_pObjectPropsTree);
+	m_objectPropsHost.SetWidgetHost(m_pObjectPropsWidget);
+	m_pObjectPropsWidget->show();
 
 	m_pArchetypeExtensionPropsCtrl = new CMFCPropertyTree();
 	m_pArchetypeExtensionPropsCtrl->Create(&m_wndPropsHSplitter, CRect(0, 0, 400, 100));
@@ -169,19 +191,19 @@ BOOL CEntityProtLibDialog::OnInitDialog()
 	  NULL,                  // caption text.
 	  NULL);                 // caption icon.
 
-	m_wndSplitter4.SetPane(0, 0, &m_objectPropsCtrl, CSize(100, 300));
+	m_wndSplitter4.SetPane(0, 0, &m_objectPropsHost, CSize(100, 300));
 	m_wndSplitter4.SetPane(1, 0, &m_previewCtrl, CSize(100, 100));
 
 	if (m_pEntitySystem->GetEntityArchetypeManagerExtension())
 	{
-		m_wndPropsHSplitter.SetPane(0, 0, &m_propsCtrl, CSize(scriptDlgRc.Width(), scriptDlgRc.Height() - 10));
+		m_wndPropsHSplitter.SetPane(0, 0, &m_propsHost, CSize(scriptDlgRc.Width(), scriptDlgRc.Height() - 10));
 		m_wndPropsHSplitter.SetPane(1, 0, m_pArchetypeExtensionPropsCtrl, CSize(scriptDlgRc.Width(), 10));
 
 		m_wndScriptPreviewSplitter.SetPane(0, 0, &m_wndPropsHSplitter, CSize(scriptDlgRc.Width() + 4, scriptDlgRc.Height() + 4));
 	}
 	else
 	{
-		m_wndScriptPreviewSplitter.SetPane(0, 0, &m_propsCtrl, CSize(scriptDlgRc.Width() + 4, scriptDlgRc.Height() + 4));
+		m_wndScriptPreviewSplitter.SetPane(0, 0, &m_propsHost, CSize(scriptDlgRc.Width() + 4, scriptDlgRc.Height() + 4));
 	}
 
 	m_wndScriptPreviewSplitter.SetPane(0, 1, &m_wndSplitter4, CSize(200, 100));
@@ -306,15 +328,12 @@ bool CEntityProtLibDialog::MarkOrUnmarkPropertyField(IVariable* varArchetype, IV
 		}
 
 		// Set/Clear the script default shown in conjunction with the tooltip.
-		CPropertyItem* pItem = m_propsCtrl.FindItemByVar(varArchetype);
-		ASSERT(pItem);
-		if (pItem)
+		ASSERT(m_pPropsTree && m_pPropsTree->ContainsVariable(varArchetype));
+		if (m_pPropsTree)
 		{
-			// Clear script default if property matches; set it otherwise.
-			if (strArchetypeValue == strEntScriptValue)
-				pItem->ClearScriptDefault();
-			else
-				pItem->SetScriptDefault(strEntScriptValue);
+			m_pPropsTree->SetScriptDefault(
+			  varArchetype,
+			  strArchetypeValue == strEntScriptValue ? nullptr : strEntScriptValue.c_str());
 		}
 	}
 
@@ -403,8 +422,8 @@ void CEntityProtLibDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	m_previewCtrl.LoadFile("", false);
 
 	m_wndCaptionEntityClass.UpdateCaption("", NULL);
-	m_propsCtrl.DeleteAllItems();
-	m_objectPropsCtrl.DeleteAllItems();
+	m_pPropsTree->Clear();
+	m_pObjectPropsTree->Clear();
 
 	string scriptName;
 	if (prototype && prototype->GetScript())
@@ -417,20 +436,17 @@ void CEntityProtLibDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 
 	if (prototype && prototype->GetProperties())
 	{
-		m_propsCtrl.AddVarBlock(prototype->GetProperties());
-		m_propsCtrl.SetRootName("Class Properties");
-		m_propsCtrl.ExpandAll();
-		m_propsCtrl.SetUpdateCallback(functor(*this, &CEntityProtLibDialog::OnUpdateProperties));
-		m_propsCtrl.SetCallbackOnNonModified(false);
+		m_pPropsTree->SetRootName(QStringLiteral("Class Properties"));
+		m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+		m_pPropsTree->SetVarBlock(prototype->GetProperties());
 
 		CVarBlock* pArchetypeVarBlock = prototype->GetProperties();
 		CVarBlock* pEntScriptVarBlock = prototype->GetScript() ? prototype->GetScript()->GetDefaultProperties() : NULL;
 		MarkFieldsThatDifferFromScriptDefaults(pArchetypeVarBlock, pEntScriptVarBlock);
 
-		m_objectPropsCtrl.AddVarBlock(prototype->GetObjectVarBlock());
-		m_objectPropsCtrl.SetRootName("Object Params");
-		m_objectPropsCtrl.ExpandAll();
-		m_objectPropsCtrl.SetUpdateCallback(functor(*this, &CEntityProtLibDialog::OnUpdateProperties));
+		m_pObjectPropsTree->SetRootName(QStringLiteral("Object Params"));
+		m_pObjectPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+		m_pObjectPropsTree->SetVarBlock(prototype->GetObjectVarBlock());
 	}
 
 	if (prototype)
@@ -615,12 +631,8 @@ void CEntityProtLibDialog::OnUpdateProperties(IVariable* var)
 		if (var && varEntScript && MarkOrUnmarkPropertyField(var, varEntScript))
 		{
 			// If flags have been changed for this field, make sure the item gets redrawn.
-			CPropertyItem* pItem = m_propsCtrl.FindItemByVar(var);
-			ASSERT(pItem);
-			if (pItem)
-			{
-				m_propsCtrl.Invalidate(FALSE);
-			}
+			ASSERT(m_pPropsTree->ContainsVariable(var));
+			m_pPropsTree->ReloadValues();
 		}
 	}
 

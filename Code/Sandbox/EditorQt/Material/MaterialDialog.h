@@ -3,9 +3,10 @@
 #pragma once
 
 #include "BaseLibraryDialog.h"
-#include "Controls/PropertyCtrlEx.h"
 #include "MaterialBrowser.h"
 #include "Dialogs/BaseFrameWnd.h"
+
+#include <QMfcApp/qmfcviewporthost.h>
 
 #define MATERIAL_EDITOR_NAME "Material Editor Legacy"
 #define MATERIAL_EDITOR_VER  "1.00"
@@ -15,6 +16,7 @@ class CMaterialManager;
 class CMatEditPreviewDlg;
 class CMaterialSender;
 class CMaterialImageListCtrl;
+class QVarBlockPropertyTree;
 
 /** Dialog which hosts entity prototype library.
  */
@@ -108,7 +110,9 @@ protected:
 	// Library control.
 	CComboBox         m_listTypeCtrl;
 
-	CPropertyCtrlEx   m_propsCtrl;
+	QMfcContainer     m_propsHost;
+	QWinWidget*       m_pPropsWidget { nullptr };
+	QVarBlockPropertyTree* m_pPropsTree { nullptr };
 	bool              m_bForceReloadPropsCtrl;
 
 	CDialog           m_emptyDlg;
@@ -127,11 +131,11 @@ protected:
 	// when updating shader params
 	SMaterialExcludedVars                 m_excludedPublicVars;
 
-	CPropertyItem*                        m_publicVarsItems;
+	IVariable*                           m_publicVarsItems;
 	CVarBlockPtr                          m_shaderGenParamsVars;
-	CPropertyItem*                        m_shaderGenParamsVarsItem;
+	IVariable*                           m_shaderGenParamsVarsItem;
 	CVarBlockPtr                          m_textureSlots;
-	CPropertyItem*                        m_textureSlotsItem;
+	IVariable*                           m_textureSlotsItem;
 
 	class CMaterialUI*                    m_pMaterialUI;
 

@@ -12,6 +12,7 @@
 #include "MatEditPreviewDlg.h"
 #include "Objects/SelectionGroup.h"
 #include "LogFile.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
 #include "ViewManager.h"
 #include "Util/Clipboard.h"
@@ -24,6 +25,7 @@
 #include <QtViewPane.h>
 #include <Objects/BaseObject.h>
 #include <IUndoObject.h>
+#include <QVBoxLayout>
 
 #include "Controls/QuestionDialog.h"
 #include <CrySystem/Scaleform/IFlashUI.h>
@@ -1360,8 +1362,6 @@ CMaterialDialog::CMaterialDialog()
 	m_pMaterialImageListCtrl.reset(new CMaterialImageListCtrl());
 
 	m_pMatManager->AddListener(this);
-	m_propsCtrl.SetUndoCallback(functor(*this, &CMaterialDialog::OnUndo));
-	m_propsCtrl.SetStoreUndoByItems(false);
 
 	// Immediately create dialog.
 	CRect rc(0, 0, 0, 0);
@@ -1388,8 +1388,6 @@ CMaterialDialog::CMaterialDialog(CWnd* pParent, RECT rc)
 	m_pMaterialImageListCtrl.reset(new CMaterialImageListCtrl());
 
 	m_pMatManager->AddListener(this);
-	m_propsCtrl.SetUndoCallback(functor(*this, &CMaterialDialog::OnUndo));
-	m_propsCtrl.SetStoreUndoByItems(false);
 
 	// Immediately create dialog.
 	Create(WS_CHILD | WS_VISIBLE, rc, pParent);
@@ -1398,13 +1396,13 @@ CMaterialDialog::CMaterialDialog(CWnd* pParent, RECT rc)
 //////////////////////////////////////////////////////////////////////////
 CMaterialDialog::~CMaterialDialog()
 {
+	delete m_pPropsWidget;
+	m_pPropsTree = nullptr;
 	delete m_pMaterialUI;
 
 	m_pMatManager->RemoveListener(this);
 	m_wndMtlBrowser.SetImageListCtrl(NULL);
 
-	m_propsCtrl.ClearUndoCallback();
-	m_propsCtrl.RemoveAllItems();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1470,16 +1468,26 @@ BOOL CMaterialDialog::OnInitDialog()
 		m_statusBar.SetFont(CFont::FromHandle(SMFCFonts::GetInstance().hSystemFontBold));
 	}
 
-	m_propsCtrl.Create(WS_CHILD | WS_BORDER, rc, this, AFX_IDW_PANE_FIRST);
+	m_propsHost.Create(nullptr, nullptr, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                  rc, this, AFX_IDW_PANE_FIRST);
+	m_pPropsWidget = new QWinWidget(&m_propsHost);
+	auto* pPropsLayout = new QVBoxLayout(m_pPropsWidget);
+	pPropsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropsTree = new QVarBlockPropertyTree(m_pPropsWidget);
+	m_pPropsTree->SetUndoCallback([this](IVariable* pVariable) { OnUndo(pVariable); });
+	pPropsLayout->addWidget(m_pPropsTree);
+	m_propsHost.SetWidgetHost(m_pPropsWidget);
+	m_pPropsWidget->show();
+
 	m_vars = m_pMaterialUI->CreateVars();
-	m_propsCtrl.AddVarBlock(m_vars);
+	m_pPropsTree->SetVarBlock(m_vars);
 
-	m_publicVarsItems = m_propsCtrl.FindItemByVar(m_pMaterialUI->tableShaderParams.GetVar());
-	m_shaderGenParamsVarsItem = m_propsCtrl.FindItemByVar(m_pMaterialUI->tableShaderGenParams.GetVar());
-	m_textureSlotsItem = m_propsCtrl.FindItemByVar(m_pMaterialUI->tableTexture.GetVar());
+	m_publicVarsItems = m_pMaterialUI->tableShaderParams.GetVar();
+	m_shaderGenParamsVarsItem = m_pMaterialUI->tableShaderGenParams.GetVar();
+	m_textureSlotsItem = m_pMaterialUI->tableTexture.GetVar();
 
-	m_propsCtrl.EnableWindow(FALSE);
-	m_propsCtrl.ShowWindow(SW_HIDE);
+	m_pPropsTree->setEnabled(false);
+	m_propsHost.ShowWindow(SW_HIDE);
 
 	//CXTPDockingPane *pDockPane1,*pDockPane2;
 
@@ -1514,14 +1522,6 @@ BOOL CMaterialDialog::OnInitDialog()
 
 		CXTPDockingPane* pDockPane = CreateDockingPane("Browser", &m_wndMtlBrowser, IDW_MTL_BROWSER_PANE, CRect(0, 0, 210, 300), xtpPaneDockLeft);
 		pDockPane->SetOptions(xtpPaneNoCloseable | xtpPaneNoCaption | xtpPaneNoHideable | xtpPaneNoFloatable);
-	}
-
-	//////////////////////////////////////////////////////////////////////////
-	// Properties pane
-	//////////////////////////////////////////////////////////////////////////
-	{
-		//CXTPDockingPane *pDockPane = CreateDockingPane( "Properties",&m_propsCtrl,IDW_MTL_PROPERTIES_PANE,CRect(0,0,200,300),xtpPaneDockRight);
-		//pDockPane->SetOptions(xtpPaneNoCloseable|xtpPaneNoCaption|xtpPaneNoHideable|xtpPaneNoFloatable);
 	}
 
 	m_wndMtlBrowser.ReloadItems(CMaterialBrowserCtrl::VIEW_ALL);
@@ -1622,7 +1622,7 @@ void CMaterialDialog::UpdateShaderParamsUI(CMaterial* pMtl)
 	if (m_shaderGenParamsVarsItem)
 	{
 		m_shaderGenParamsVars = pMtl->GetShaderGenParamsVars();
-		m_propsCtrl.ReplaceVarBlock(m_shaderGenParamsVarsItem, m_shaderGenParamsVars);
+		m_pPropsTree->ReplaceVarBlock(m_shaderGenParamsVarsItem, m_shaderGenParamsVars);
 	}
 
 	//////////////////////////////////////////////////////////////////////////
@@ -1707,7 +1707,7 @@ void CMaterialDialog::UpdateShaderParamsUI(CMaterial* pMtl)
 		if (m_publicVars)
 		{
 			m_publicVars->Sort();
-			m_propsCtrl.ReplaceVarBlock(m_publicVarsItems, m_publicVars);
+			m_pPropsTree->ReplaceVarBlock(m_publicVarsItems, m_publicVars);
 			if (bNeedUpdateMaterialFromUI)
 				pMtl->SetPublicVars(m_publicVars, pMtl);
 		}
@@ -1716,7 +1716,7 @@ void CMaterialDialog::UpdateShaderParamsUI(CMaterial* pMtl)
 	if (m_textureSlotsItem)
 	{
 		m_textureSlots = pMtl->UpdateTextureNames(m_pMaterialUI->textureVars);
-		m_propsCtrl.ReplaceVarBlock(m_textureSlotsItem, m_textureSlots);
+		m_pPropsTree->ReplaceVarBlock(m_textureSlotsItem, m_textureSlots);
 	}
 
 	//////////////////////////////////////////////////////////////////////////
@@ -1729,7 +1729,7 @@ void CMaterialDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	if (bNoRecursiveSelect)
 		return;
 
-	m_propsCtrl.Flush();
+	m_pPropsTree->Flush();
 
 	bool bChanged = item != m_pPrevSelectedItem || bForceReload;
 
@@ -1749,8 +1749,8 @@ void CMaterialDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	if (!item)
 	{
 		m_statusBar.SetWindowText("");
-		m_propsCtrl.EnableWindow(FALSE);
-		m_propsCtrl.ShowWindow(SW_HIDE);
+		m_pPropsTree->setEnabled(false);
+		m_propsHost.ShowWindow(SW_HIDE);
 		return;
 	}
 
@@ -1786,31 +1786,28 @@ void CMaterialDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	if (mtl->IsMultiSubMaterial())
 	{
 		// Cannot edit it.
-		m_propsCtrl.EnableWindow(FALSE);
-		m_propsCtrl.EnableUpdateCallback(false);
-		m_propsCtrl.ShowWindow(SW_HIDE);
+		m_pPropsTree->setEnabled(false);
+		m_pPropsTree->SetUpdatesEnabled(false);
+		m_propsHost.ShowWindow(SW_HIDE);
 		return;
 	}
 
-	m_propsCtrl.EnableWindow(TRUE);
-	m_propsCtrl.EnableUpdateCallback(false);
-	m_propsCtrl.ShowWindow(SW_SHOW);
+	m_pPropsTree->setEnabled(true);
+	m_pPropsTree->SetUpdatesEnabled(false);
+	m_propsHost.ShowWindow(SW_SHOW);
 
 	if (m_bForceReloadPropsCtrl)
 	{
-		// CPropertyCtrlEx skip OnPaint and another methods for redraw
-		// OnSize method is forced to invalidate control for redraw
-		m_propsCtrl.ShowWindow(SW_HIDE);
-		m_propsCtrl.ShowWindow(SW_SHOW);
+		m_pPropsTree->ReloadValues();
 		m_bForceReloadPropsCtrl = false;
 	}
 
 	UpdatePreview();
 
 	// Update variables.
-	m_propsCtrl.EnableUpdateCallback(false);
+	m_pPropsTree->SetUpdatesEnabled(false);
 	m_pMaterialUI->SetFromMaterial(mtl);
-	m_propsCtrl.EnableUpdateCallback(true);
+	m_pPropsTree->SetUpdatesEnabled(true);
 
 	//////////////////////////////////////////////////////////////////////////
 
@@ -1820,28 +1817,19 @@ void CMaterialDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	UpdateShaderParamsUI(mtl);
 	//////////////////////////////////////////////////////////////////////////
 
-	m_propsCtrl.SetUpdateCallback(functor(*this, &CMaterialDialog::OnUpdateProperties));
-	m_propsCtrl.EnableUpdateCallback(true);
+	m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+	m_pPropsTree->SetUpdatesEnabled(true);
 
 	if (mtl->IsDummy())
 	{
-		m_propsCtrl.EnableWindow(FALSE);
+		m_pPropsTree->setEnabled(false);
 	}
 	else
 	{
-		m_propsCtrl.EnableWindow(TRUE);
-		m_propsCtrl.SetUpdateCallback(functor(*this, &CMaterialDialog::OnUpdateProperties));
-		m_propsCtrl.EnableUpdateCallback(true);
-		if (mtl->CanModify())
-		{
-			// Material can be modified.
-			m_propsCtrl.SetFlags(m_propsCtrl.GetFlags() & (~CPropertyCtrl::F_GRAYED));
-		}
-		else
-		{
-			// Material cannot be modified.
-			m_propsCtrl.SetFlags(m_propsCtrl.GetFlags() | CPropertyCtrl::F_GRAYED);
-		}
+		m_pPropsTree->setEnabled(true);
+		m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+		m_pPropsTree->SetUpdatesEnabled(true);
+		m_pPropsTree->SetReadOnly(!mtl->CanModify());
 	}
 	if (mtl)
 	{
@@ -1996,35 +1984,11 @@ void CMaterialDialog::OnUpdateProperties(IVariable* var)
 	// When shader changed.
 	if (bShaderChanged || bShaderGenMaskChanged || bMtlLayersChanged)
 	{
-		//////////////////////////////////////////////////////////////////////////
-		// Set material layers params
-		//////////////////////////////////////////////////////////////////////////
-		/*
-		    if( bMtlLayersChanged) // only update changed shader in material layers
-		    {
-		      SMaterialLayerResources *pCurrResource = &pMtlLayerResources[nCurrLayer];
-
-		      // delete old property item
-		      if ( m_varsMtlLayersShaderParamsItems[nCurrLayer] )
-		      {
-		        m_propsCtrl.DeleteItem( m_varsMtlLayersShaderParamsItems[nCurrLayer] );
-		        m_varsMtlLayersShaderParamsItems[nCurrLayer] = 0;
-		      }
-
-		      m_varsMtlLayersShaderParams[nCurrLayer] = mtl->GetPublicVars( pCurrResource->m_shaderResources );
-
-		      if ( m_varsMtlLayersShaderParams[nCurrLayer] )
-		      {
-		        m_varsMtlLayersShaderParamsItems[nCurrLayer] = m_propsCtrl.AddVarBlockAt( m_varsMtlLayersShaderParams[nCurrLayer], "Shader Params", m_varsMtlLayersShaderItems[nCurrLayer] );
-		      }
-		    }
-		 */
-
 		UpdateShaderParamsUI(mtl);
 	}
 
 	if (bShaderGenMaskChanged || bShaderChanged || bMtlLayersChanged)
-		m_propsCtrl.Invalidate();
+		m_pPropsTree->ReloadValues();
 
 	m_pMaterialImageListCtrl->InvalidateMaterial(mtl);
 	m_wndMtlBrowser.IdleSaveMaterial();

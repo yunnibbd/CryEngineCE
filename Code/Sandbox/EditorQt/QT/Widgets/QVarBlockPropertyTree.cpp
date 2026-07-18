@@ -7,11 +7,13 @@
 
 #include <IResourceSelectorHost.h>
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QHeaderView>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -92,7 +94,20 @@ void QVarBlockPropertyTree::SetVarBlock(CVarBlock* pVarBlock)
 {
 	DetachVariables();
 	m_pVarBlock = pVarBlock;
+	m_replacementBlocks.clear();
 	m_modifiedVariables.clear();
+	Rebuild();
+}
+
+void QVarBlockPropertyTree::ReplaceVarBlock(IVariable* pParentVariable, CVarBlock* pVarBlock)
+{
+	if (!pParentVariable)
+		return;
+
+	if (pVarBlock)
+		m_replacementBlocks.insert(pParentVariable, pVarBlock);
+	else
+		m_replacementBlocks.remove(pParentVariable);
 	Rebuild();
 }
 
@@ -101,9 +116,17 @@ void QVarBlockPropertyTree::Clear()
 	DetachVariables();
 	m_pVarBlock = nullptr;
 	m_modifiedVariables.clear();
+	m_replacementBlocks.clear();
 	QTreeWidget::clear();
 	m_items.clear();
 	m_editors.clear();
+}
+
+void QVarBlockPropertyTree::Flush()
+{
+	QWidget* pFocusWidget = QApplication::focusWidget();
+	if (pFocusWidget && isAncestorOf(pFocusWidget))
+		pFocusWidget->clearFocus();
 }
 
 void QVarBlockPropertyTree::ReloadValues()
@@ -111,7 +134,16 @@ void QVarBlockPropertyTree::ReloadValues()
 	m_modifiedVariables.clear();
 	m_updatingEditors = true;
 	for (IVariable* pVariable : m_trackedVariables)
+	{
 		UpdateEditor(pVariable);
+		if (QTreeWidgetItem* pItem = m_items.value(pVariable, nullptr))
+		{
+			QFont font = pItem->font(0);
+			font.setBold((pVariable->GetFlags() & IVariable::UI_BOLD) != 0);
+			pItem->setFont(0, font);
+			pItem->setFont(1, font);
+		}
+	}
 	m_updatingEditors = false;
 	ApplyModifiedFilter();
 }
@@ -120,6 +152,45 @@ void QVarBlockPropertyTree::ClearSelection()
 {
 	clearSelection();
 	setCurrentItem(nullptr);
+}
+
+void QVarBlockPropertyTree::SetRootName(const QString& rootName)
+{
+	headerItem()->setText(0, rootName);
+}
+
+void QVarBlockPropertyTree::SetScriptDefault(IVariable* pVariable, const char* pDefaultValue)
+{
+	QTreeWidgetItem* pItem = m_items.value(pVariable, nullptr);
+	if (!pItem)
+		return;
+
+	QString toolTip = QString::fromUtf8(pVariable->GetDescription());
+	if (pDefaultValue && pDefaultValue[0])
+	{
+		if (!toolTip.isEmpty())
+			toolTip += QLatin1String("\n\n");
+		toolTip += tr("Script default: %1").arg(QString::fromUtf8(pDefaultValue));
+	}
+	pItem->setToolTip(0, toolTip);
+	pItem->setToolTip(1, toolTip);
+}
+
+bool QVarBlockPropertyTree::ContainsVariable(IVariable* pVariable) const
+{
+	return m_items.contains(pVariable);
+}
+
+void QVarBlockPropertyTree::SelectVariable(IVariable* pVariable)
+{
+	QTreeWidgetItem* pItem = m_items.value(pVariable, nullptr);
+	if (!pItem)
+		return;
+
+	setCurrentItem(pItem);
+	scrollToItem(pItem);
+	if (QWidget* pEditor = m_editors.value(pVariable, nullptr))
+		pEditor->setFocus();
 }
 
 void QVarBlockPropertyTree::SetReadOnly(bool readOnly)
@@ -150,6 +221,30 @@ void QVarBlockPropertyTree::SetUpdatesEnabled(bool enabled)
 void QVarBlockPropertyTree::SetUpdateCallback(std::function<void(IVariable*)> callback)
 {
 	m_updateCallback = std::move(callback);
+}
+
+void QVarBlockPropertyTree::SetUndoCallback(std::function<void(IVariable*)> callback)
+{
+	m_undoCallback = std::move(callback);
+}
+
+void QVarBlockPropertyTree::SetEnterCallback(std::function<void()> callback)
+{
+	m_enterCallback = std::move(callback);
+}
+
+bool QVarBlockPropertyTree::eventFilter(QObject* pWatched, QEvent* pEvent)
+{
+	if (pEvent->type() == QEvent::KeyPress)
+	{
+		auto* pKeyEvent = static_cast<QKeyEvent*>(pEvent);
+		if ((pKeyEvent->key() == Qt::Key_Return || pKeyEvent->key() == Qt::Key_Enter) && m_enterCallback)
+		{
+			m_enterCallback();
+			return true;
+		}
+	}
+	return QTreeWidget::eventFilter(pWatched, pEvent);
 }
 
 int QVarBlockPropertyTree::GetVisibleHeight() const
@@ -214,13 +309,18 @@ void QVarBlockPropertyTree::AddVariable(IVariable* pVariable, QTreeWidgetItem* p
 	pItem->setText(0, GetVariableName(pVariable));
 	pItem->setToolTip(0, QString::fromUtf8(pVariable->GetDescription()));
 	pItem->setToolTip(1, QString::fromUtf8(pVariable->GetDescription()));
+	QFont font = pItem->font(0);
+	font.setBold((pVariable->GetFlags() & IVariable::UI_BOLD) != 0);
+	pItem->setFont(0, font);
+	pItem->setFont(1, font);
 	m_items.insert(pVariable, pItem);
 
-	const int childCount = pVariable->GetNumVariables();
+	const CVarBlockPtr replacementBlock = m_replacementBlocks.value(pVariable);
+	const int childCount = replacementBlock ? replacementBlock->GetNumVariables() : pVariable->GetNumVariables();
 	if (childCount > 0)
 	{
 		for (int i = 0; i < childCount; ++i)
-			AddVariable(pVariable->GetVariable(i), pItem);
+			AddVariable(replacementBlock ? replacementBlock->GetVariable(i) : pVariable->GetVariable(i), pItem);
 		pItem->setExpanded((pVariable->GetFlags() & IVariable::UI_COLLAPSED) == 0);
 		return;
 	}
@@ -228,6 +328,9 @@ void QVarBlockPropertyTree::AddVariable(IVariable* pVariable, QTreeWidgetItem* p
 	QWidget* pEditor = CreateEditor(pVariable);
 	if (pEditor)
 	{
+		pEditor->installEventFilter(this);
+		for (QWidget* pChild : pEditor->findChildren<QWidget*>())
+			pChild->installEventFilter(this);
 		m_editors.insert(pVariable, pEditor);
 		setItemWidget(pItem, 1, pEditor);
 	}
@@ -276,7 +379,16 @@ QWidget* QVarBlockPropertyTree::CreateEditor(IVariable* pVariable)
 		connect(pCheckBox, &QCheckBox::toggled, this, [this, pVariable](bool checked)
 		{
 			if (!m_updatingEditors)
-				pVariable->Set(checked);
+			{
+				bool previousValue = false;
+				pVariable->Get(previousValue);
+				if (previousValue != checked)
+				{
+					if (m_undoCallback)
+						m_undoCallback(pVariable);
+					pVariable->Set(checked);
+				}
+			}
 		});
 		return pCheckBox;
 	}
@@ -300,7 +412,16 @@ QWidget* QVarBlockPropertyTree::CreateEditor(IVariable* pVariable)
 		connect(pSpinBox, &QSpinBox::editingFinished, this, [this, pVariable, pSpinBox]()
 		{
 			if (!m_updatingEditors)
-				pVariable->Set(pSpinBox->value());
+			{
+				int previousValue = 0;
+				pVariable->Get(previousValue);
+				if (previousValue != pSpinBox->value())
+				{
+					if (m_undoCallback)
+						m_undoCallback(pVariable);
+					pVariable->Set(pSpinBox->value());
+				}
+			}
 		});
 		return pSpinBox;
 	}
@@ -324,7 +445,17 @@ QWidget* QVarBlockPropertyTree::CreateEditor(IVariable* pVariable)
 		connect(pSpinBox, &QDoubleSpinBox::editingFinished, this, [this, pVariable, pSpinBox]()
 		{
 			if (!m_updatingEditors)
-				pVariable->Set(static_cast<float>(pSpinBox->value()));
+			{
+				float previousValue = 0.0f;
+				pVariable->Get(previousValue);
+				const float newValue = static_cast<float>(pSpinBox->value());
+				if (previousValue != newValue)
+				{
+					if (m_undoCallback)
+						m_undoCallback(pVariable);
+					pVariable->Set(newValue);
+				}
+			}
 		});
 		return pSpinBox;
 	}
@@ -442,6 +573,10 @@ void QVarBlockPropertyTree::CommitDisplayValue(IVariable* pVariable, const QStri
 {
 	if (m_updatingEditors || m_readOnly || (pVariable->GetFlags() & IVariable::UI_DISABLED))
 		return;
+	if (QString::fromUtf8(pVariable->GetDisplayValue().c_str()) == value)
+		return;
+	if (m_undoCallback)
+		m_undoCallback(pVariable);
 	const QByteArray utf8Value = value.toUtf8();
 	pVariable->SetDisplayValue(utf8Value.constData());
 }

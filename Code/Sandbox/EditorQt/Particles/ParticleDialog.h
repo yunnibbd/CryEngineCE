@@ -4,13 +4,15 @@
 
 #include "BaseLibraryDialog.h"
 #include "Controls/PreviewModelCtrl.h"
-#include "Controls/PropertyCtrlEx.h"
 #include "Controls/SplitterCtrl.h"
 #include "Controls/TreeCtrlEx.h"
 #include "Objects/EntityScript.h"
 
+#include <QMfcApp/qmfcviewporthost.h>
+
 class CParticleItem;
 class CParticleManager;
+class QVarBlockPropertyTree;
 
 /** Dialog which hosts entity prototype library.
  */
@@ -100,7 +102,9 @@ protected:
 	CSplitterCtrl     m_wndVSplitter;
 
 	CPreviewModelCtrl m_previewCtrl;
-	CPropertyCtrlEx   m_propsCtrl;
+	QMfcContainer     m_propsHost;
+	QWinWidget*       m_pPropsWidget { nullptr };
+	QVarBlockPropertyTree* m_pPropsTree { nullptr };
 	CImageList        m_imageList;
 
 	bool              m_bForceReloadPropsCtrl;

@@ -6,63 +6,14 @@
 
 #include "HyperGraph/HyperGraph.h"
 
-#include "Controls/PropertyCtrl.h"
 #include "UserMessageDefines.h"
 
 class CHyperGraphView;
 class CHyperGraphNode;
-
-//////////////////////////////////////////////////////////////////////////
-class CHyperGraphViewRenameEdit : public CEdit
-{
-public:
-	DECLARE_MESSAGE_MAP()
-
-public:
-	void SetView(CHyperGraphView* pView) { m_pView = pView; }
-
-protected:
-	afx_msg UINT OnGetDlgCode() { return CEdit::OnGetDlgCode() | DLGC_WANTALLKEYS | DLGC_WANTMESSAGE; }
-	afx_msg void OnKillFocus(CWnd* pWnd);
-	afx_msg void OnEditKillFocus();
-
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-
-	CHyperGraphView* m_pView;
-};
-
-class CEditPropertyCtrl : public CPropertyCtrl
-{
-public:
-	void SetView(CHyperGraphView* pView) { m_pView = pView; }
-	void SelectItem(CPropertyItem* item);
-	void Expand(CPropertyItem* item, bool bExpand, bool bRedraw);
-
-	DECLARE_MESSAGE_MAP()
-protected:
-	afx_msg void OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags);
-
-private:
-	CHyperGraphView* m_pView;
-};
-
-class CHyperGraphViewQuickSearchEdit : public CEdit
-{
-public:
-	DECLARE_MESSAGE_MAP()
-
-public:
-	void SetView(CHyperGraphView* pView) { m_pView = pView; }
-
-protected:
-	afx_msg UINT OnGetDlgCode() { return CEdit::OnGetDlgCode() | DLGC_WANTALLKEYS | DLGC_WANTMESSAGE; }
-	afx_msg void OnKillFocus(CWnd* pWnd);
-	afx_msg void OnSearchKillFocus();
-
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-
-	CHyperGraphView* m_pView;
-};
+class QLineEdit;
+class QPlainTextEdit;
+class QVarBlockPropertyTree;
+class QWinWidget;
 
 //////////////////////////////////////////////////////////////////////////
 //
@@ -84,7 +35,7 @@ public:
 	void         SetGraph(CHyperGraph* pGraph);
 	CHyperGraph* GetGraph() const { return m_pGraph; }
 
-	void         SetPropertyCtrl(CPropertyCtrl* propsWnd);
+	void         SetPropertyTree(QVarBlockPropertyTree* pPropertyTree);
 
 	// Transform local rectangle into the view rectangle.
 	CRect           LocalToViewRect(const Gdiplus::RectF& localRect) const;
@@ -285,8 +236,6 @@ private:
 
 	bool QuickSearchMatch(std::vector<CString> tokens, CString name);
 private:
-	friend CHyperGraphViewRenameEdit;
-	friend CHyperGraphViewQuickSearchEdit;
 	enum EOperationMode
 	{
 		NothingMode = 0,
@@ -343,21 +292,25 @@ private:
 
 	bool                           m_bCopiedBlackBox;
 
-	CHyperGraphViewRenameEdit      m_renameEdit;
-	THyperNodePtr                  m_pRenameNode;
-	THyperNodePtr                  m_pEditedNode;
-	std::vector<CHyperNode*>       m_pMultiEditedNodes;
-	_smart_ptr<CVarBlock>          m_pMultiEditVars;
+	QWinWidget*               m_pRenameHost;
+	QPlainTextEdit*           m_pRenameEdit;
+	bool                      m_bClosingRenameEdit;
+	THyperNodePtr             m_pRenameNode;
+	THyperNodePtr             m_pEditedNode;
+	std::vector<CHyperNode*>  m_pMultiEditedNodes;
+	_smart_ptr<CVarBlock>     m_pMultiEditVars;
 
-	CHyperGraphViewQuickSearchEdit m_quickSearchEdit;
-	THyperNodePtr                  m_pQuickSearchNode;
-	std::vector<CString>           m_SearchResults;
-	CString                        m_sCurrentSearchSelection;
+	QWinWidget*               m_pQuickSearchHost;
+	QLineEdit*                m_pQuickSearchEdit;
+	bool                      m_bClosingQuickSearchEdit;
+	THyperNodePtr             m_pQuickSearchNode;
+	std::vector<CString>      m_SearchResults;
+	CString                   m_sCurrentSearchSelection;
 
 	THyperNodePtr                  m_pMouseOverNode;
 	CHyperNodePort*                m_pMouseOverPort;
 
-	CPropertyCtrl*                 m_pPropertiesCtrl;
+	QVarBlockPropertyTree*         m_pPropertiesTree;
 
 	CToolTipCtrl                   m_tooltip;
 
@@ -378,10 +331,11 @@ private:
 
 	CPoint            prevMovePoint;
 
-	CEditPropertyCtrl m_editParamCtrl;
-	bool              m_isEditPort;
-	CHyperNodePort*   m_pEditPort;
-	CHyperNode*       m_pSrcDragNode;
+	QWinWidget*           m_pEditParamHost;
+	QVarBlockPropertyTree* m_pEditParamTree;
+	bool                  m_isEditPort;
+	CHyperNodePort*       m_pEditPort;
+	CHyperNode*           m_pSrcDragNode;
 
 	// struct for easier operation batching indication
 	struct SStartNodeOperationBatching

@@ -4,34 +4,8 @@
 
 #include "BaseLibraryDialog.h"
 
-#include "Controls/ListCtrlEx.h"
-#include "Controls/PreviewModelCtrl.h"
-#include "Controls/PropertyCtrl.h"
-#include "Controls/SplitterCtrl.h"
-#include "Controls/TreeCtrlEx.h"
-
 class CGameTokenItem;
 class CGameTokenManager;
-
-class CGameTokenTreeContainerDialog : public CToolbarDialog
-{
-public:
-	CTreeCtrl* m_pTreeCtrl;
-
-public:
-	enum { IDD = IDD_DATABASE };
-	CGameTokenTreeContainerDialog() : CToolbarDialog(IDD) { m_pTreeCtrl = 0; }
-
-protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnSize(UINT nType, int cx, int cy)
-	{
-		__super::OnSize(nType, cx, cy);
-		if (m_pTreeCtrl)
-			m_pTreeCtrl->SetWindowPos(NULL, 0, 0, cx, cy, SWP_NOREDRAW | SWP_NOCOPYBITS);
-		RecalcLayout();
-	}
-};
 
 /** Dialog which hosts entity prototype library.
  */
@@ -111,22 +85,11 @@ protected:
 	virtual void OnEditorNotifyEvent(EEditorNotifyEvent event);
 	//////////////////////////////////////////////////////////////////////////
 
-	//////////////////////////////////////////////////////////////////////////
-	//void OnUpdateProperties( IVariable *var );
-
 	void DropToItem(HTREEITEM hItem, HTREEITEM hSrcItem, CGameTokenItem* pMtl);
 
 	DECLARE_MESSAGE_MAP()
 
 private:
-	CSplitterCtrl                 m_wndHSplitter;
-	CSplitterCtrl                 m_wndVSplitter;
-
-	CGameTokenTreeContainerDialog m_treeContainerDlg;
-
-	CPropertyCtrl                 m_propsCtrl;
-	CImageList                    m_imageList;
-
 	// Manager.
 	CGameTokenManager*    m_pGameTokenManager;
 

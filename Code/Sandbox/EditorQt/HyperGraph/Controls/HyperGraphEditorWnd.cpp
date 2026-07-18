@@ -47,14 +47,17 @@
 #include "Dialogs/StringInputDialog.h"
 #include "Dialogs/QStringDialog.h"
 #include "Controls/QuestionDialog.h"
-#include "Controls/PropertyCtrl.h"
 #include "Controls/SharedFonts.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 #include "Util/MFCUtil.h"
 #include "Util/FileUtil.h"
 
 #include "Objects/EntityObject.h"
 #include "Objects/PrefabObject.h"
 #include "Commands/CommandManager.h"
+
+#include <QMfcApp/qwinwidget.h>
+#include <QVBoxLayout>
 
 namespace
 {
@@ -203,6 +206,8 @@ CHyperGraphDialog::CHyperGraphDialog()
 	, m_dragNodeClass("")
 	, m_pSearchOptionsView(nullptr)
 	, m_pSearchResultsCtrl(nullptr)
+	, m_pPropertiesHost(nullptr)
+	, m_pPropertiesTree(nullptr)
 	, m_pPropertiesFolder(nullptr)
 	, m_pPropertiesItem(nullptr)
 	, m_pSelNodeInfo(nullptr)
@@ -212,7 +217,6 @@ CHyperGraphDialog::CHyperGraphDialog()
 	, m_bIgnoreObjectEvents(false)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
-	m_pWndProps.reset(new CPropertyCtrl());
 
 	GetIEditorImpl()->RegisterNotifyListener(this);
 	GetIEditorImpl()->GetObjectManager()->signalObjectsChanged.Connect(this, &CHyperGraphDialog::OnObjectEvent);
@@ -255,6 +259,9 @@ CHyperGraphDialog::~CHyperGraphDialog()
 	SAFE_DELETE(m_pSearchOptionsView);
 	SAFE_DELETE(m_pGraphProperties);
 	SAFE_DELETE(m_pGraphTokens);
+	m_view.SetPropertyTree(nullptr);
+	SAFE_DELETE(m_pPropertiesHost);
+	m_pPropertiesTree = nullptr;
 
 	if (GetIEditorImpl()->GetFlowGraphManager())
 		GetIEditorImpl()->GetFlowGraphManager()->RemoveListener(this);
@@ -474,15 +481,19 @@ void CHyperGraphDialog::CreateRightPane()
 	m_wndTaskPanel.GetPaintManager()->m_rcControlMargins.SetRect(2, 0, 2, 0);
 	m_wndTaskPanel.GetPaintManager()->m_nGroupSpacing = 0;
 
-	m_pWndProps->Create(WS_CHILD, rc, &m_wndTaskPanel);
-	m_pWndProps->SetItemHeight(16);
-	m_view.SetPropertyCtrl(m_pWndProps.get());
+	m_pPropertiesHost = new QWinWidget(&m_wndTaskPanel);
+	auto* pPropertiesLayout = new QVBoxLayout(m_pPropertiesHost);
+	pPropertiesLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropertiesTree = new QVarBlockPropertyTree(m_pPropertiesHost);
+	pPropertiesLayout->addWidget(m_pPropertiesTree);
+	m_pPropertiesHost->show();
+	m_view.SetPropertyTree(m_pPropertiesTree);
 
 	// sel. node inputs
 	m_pPropertiesFolder = m_wndTaskPanel.AddGroup(ID_NODE_INPUTS_GROUP);
 	m_pPropertiesFolder->SetCaption("Selected Node Inputs");
 	m_pPropertiesFolder->SetItemLayout(xtpTaskItemLayoutDefault);
-	m_pPropertiesItem = m_pPropertiesFolder->AddControlItem(m_pWndProps->GetSafeHwnd());
+	m_pPropertiesItem = m_pPropertiesFolder->AddControlItem(reinterpret_cast<HWND>(m_pPropertiesHost->winId()));
 	m_wndTaskPanel.ExpandGroup(m_pPropertiesFolder, FALSE);
 
 	// sel. node info
@@ -581,14 +592,9 @@ void CHyperGraphDialog::OnViewSelectionChange()
 	CRect rc;
 	m_wndTaskPanel.GetClientRect(rc);
 	// Resize to fit properties.
-	int h = m_pWndProps->GetVisibleHeight();
-	m_pWndProps->SetWindowPos(NULL, 0, 0, rc.right, h + 1, SWP_NOMOVE);
-
-	m_pWndProps->GetClientRect(rc);
-
-	::GetClientRect(m_pWndProps->GetSafeHwnd(), rc);
-
-	m_pPropertiesItem->SetControlHandle(m_pWndProps->GetSafeHwnd());
+	int h = m_pPropertiesTree->GetVisibleHeight();
+	m_pPropertiesHost->setGeometry(0, 0, rc.right, h + 1);
+	m_pPropertiesItem->SetControlHandle(reinterpret_cast<HWND>(m_pPropertiesHost->winId()));
 	m_wndTaskPanel.Reposition(FALSE);
 
 	std::vector<CHyperNode*> nodes;

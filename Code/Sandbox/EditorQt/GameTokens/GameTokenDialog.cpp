@@ -164,10 +164,6 @@ void CGameTokenDialog::DoDataExchange(CDataExchange* pDX)
 	CBaseLibraryDialog::DoDataExchange(pDX);
 }
 
-BEGIN_MESSAGE_MAP(CGameTokenTreeContainerDialog, CToolbarDialog)
-ON_WM_SIZE()
-END_MESSAGE_MAP()
-
 BEGIN_MESSAGE_MAP(CGameTokenDialog, CBaseLibraryDialog)
 ON_COMMAND(ID_DB_ADD, OnAddItem)
 ON_NOTIFY(TVN_BEGINDRAG, IDC_GAMETOKENS_TREE, OnBeginDrag)
@@ -190,16 +186,6 @@ END_MESSAGE_MAP()
 //////////////////////////////////////////////////////////////////////////
 void CGameTokenDialog::OnDestroy()
 {
-	/*
-	   int temp;
-	   int HSplitter=0,VSplitter=0;
-	   //m_wndHSplitter.GetRowInfo( 0,HSplitter,temp );
-	   m_wndVSplitter.GetColumnInfo( 0,VSplitter,temp );
-	   AfxGetApp()->WriteProfileInt("Dialogs\\GameTokensEditor","HSplitter",HSplitter );
-	   AfxGetApp()->WriteProfileInt("Dialogs\\GameTokensEditor","VSplitter",VSplitter );
-	 */
-
-	//ReleaseGeometry();
 	CBaseLibraryDialog::OnDestroy();
 }
 
@@ -323,43 +309,6 @@ BOOL CGameTokenDialog::OnInitDialog()
 
 	//m_listCtrl.EnableUserRowColor(true);
 
-	/*
-	   // Create left panel tree control.
-	   m_treeCtrl.Create( WS_VISIBLE|WS_CHILD|WS_TABSTOP|WS_BORDER|TVS_HASBUTTONS|TVS_SHOWSELALWAYS|
-	   TVS_LINESATROOT|TVS_HASLINES|TVS_FULLROWSELECT,rc,this,IDC_LIBRARY_ITEMS_TREE );
-
-	   //int h2 = rc.Height()/2;
-	   int h2 = 200;
-
-	   int HSplitter = AfxGetApp()->GetProfileInt("Dialogs\\GameTokensEditor","HSplitter",200 );
-	   int VSplitter = AfxGetApp()->GetProfileInt("Dialogs\\GameTokensEditor","VSplitter",200 );
-
-	   m_wndVSplitter.CreateStatic( this,1,2,WS_CHILD|WS_VISIBLE );
-	   //m_wndHSplitter.CreateStatic( &m_wndVSplitter,2,1,WS_CHILD|WS_VISIBLE );
-
-	   //m_imageList.Create(IDC_GAMETOKENS_TREE, 16, 1, RGB (255, 0, 255));
-	   CMFCUtils::LoadTrueColorImageList( m_imageList,IDB_TREE_VIEW,16,RGB(255,0,255) );
-
-	   // TreeCtrl must be already created.
-	   m_treeCtrl.SetParent( &m_wndVSplitter );
-	   m_treeCtrl.SetImageList(&m_imageList,TVSIL_NORMAL);
-
-	   //m_propsCtrl.Create( WS_VISIBLE|WS_CHILD|WS_BORDER,rc,&m_wndHSplitter,2 );
-	   m_propsCtrl.Create( WS_VISIBLE|WS_CHILD|WS_BORDER,rc,&m_wndVSplitter,2 );
-
-
-	   m_propsCtrl.AddVarBlock( gGameTokenUI.CreateVars() );
-	   m_propsCtrl.SetUpdateCallback( functor(*this,OnUpdateProperties) );
-	   m_propsCtrl.ExpandAllChilds( m_propsCtrl.GetRootItem(),false );
-	   m_propsCtrl.EnableWindow( FALSE );
-
-	   //m_wndHSplitter.SetPane( 0,0,&m_previewCtrl,CSize(100,HSplitter) );
-	   //m_wndHSplitter.SetPane( 1,0,&m_propsCtrl,CSize(100,HSplitter) );
-
-	   m_wndVSplitter.SetPane( 0,0,&m_treeCtrl,CSize(VSplitter,100) );
-	   //m_wndVSplitter.SetPane( 0,1,&m_wndHSplitter,CSize(VSplitter,100) );
-	   m_wndVSplitter.SetPane( 0,1,&m_propsCtrl,CSize(100,HSplitter) );
-	 */
 	RecalcLayout();
 
 	ReloadLibs();
@@ -581,7 +530,6 @@ void CGameTokenDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 
 	if (!item)
 	{
-		//m_propsCtrl.EnableWindow(FALSE);
 		return;
 	}
 
@@ -599,20 +547,6 @@ void CGameTokenDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	m_tokenInfoEdit.SetWindowText(text);
 	m_bSkipUpdateItems = false;
 
-	/*
-
-
-	   m_propsCtrl.EnableWindow(TRUE);
-	   m_propsCtrl.EnableUpdateCallback(false);
-
-	   CGameTokenItem *pGameToken = GetSelectedGameToken();
-	   if (pGameToken)
-	   {
-	   // Update UI with new item content.
-	   gGameTokenUI.WriteToUI( pGameToken );
-	   }
-	   m_propsCtrl.EnableUpdateCallback(true);
-	 */
 }
 
 //////////////////////////////////////////////////////////////////////////

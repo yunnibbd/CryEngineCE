@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include "Controls/ColorCtrl.h"
 #include "HyperGraph/HyperGraph.h"
 
 #include <Util/Variable.h>
@@ -15,6 +14,7 @@ class CHyperGraph;
 class CHyperFlowGraph;
 class QVarBlockPropertyTree;
 class QWinWidget;
+class QTextEdit;
 
 class CHGGraphPropsPanel : public QWidget
 {
@@ -50,13 +50,11 @@ protected:
 
 ////////////////////////////////////////////////////////////////////////////////
 
-class CHGSelNodeInfoPanel : public CWnd
+class CHGSelNodeInfoPanel : public QWidget
 {
 public:
-	DECLARE_DYNAMIC(CHGSelNodeInfoPanel)
-
 	CHGSelNodeInfoPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel);
-	virtual ~CHGSelNodeInfoPanel();
+	~CHGSelNodeInfoPanel() override;
 
 	BOOL Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
 
@@ -73,5 +71,6 @@ protected:
 	CXTPTaskPanelItem*      m_pInfoItem{ nullptr };
 	CXTPTaskPanelGroupItem* m_pDescTitleHeaderItem{ nullptr };
 	CXTPTaskPanelGroupItem* m_pDescItem{ nullptr };
-	CColorCtrl<CEdit>       m_nodeDescription;
+	QWinWidget*             m_pHost{ nullptr };
+	QTextEdit*              m_pNodeDescription{ nullptr };
 };

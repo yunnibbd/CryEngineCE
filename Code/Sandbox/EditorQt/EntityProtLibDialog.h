@@ -3,10 +3,11 @@
 #pragma once
 
 #include "Controls/SplitterCtrl.h"
-#include "Controls/PropertyCtrl.h"
 #include "Controls/PreviewModelCtrl.h"
 #include "BaseLibraryDialog.h"
 #include "EntityScriptDialog.h"
+
+#include <QMfcApp/qmfcviewporthost.h>
 
 struct IEntitySystem;
 struct IEntity;
@@ -14,6 +15,7 @@ struct IEntity;
 class CEntityPrototypeManager;
 class CEntityPrototype;
 class CMFCPropertyTree;
+class QVarBlockPropertyTree;
 
 /** Dialog which hosts entity prototype library.
  */
@@ -77,8 +79,12 @@ protected:
 	//CModelPreview
 	CEntityScriptDialog m_scriptDialog;
 	CPreviewModelCtrl   m_previewCtrl;
-	CPropertyCtrl       m_propsCtrl;
-	CPropertyCtrl       m_objectPropsCtrl;
+	QMfcContainer       m_propsHost;
+	QMfcContainer       m_objectPropsHost;
+	QWinWidget*         m_pPropsWidget { nullptr };
+	QWinWidget*         m_pObjectPropsWidget { nullptr };
+	QVarBlockPropertyTree* m_pPropsTree { nullptr };
+	QVarBlockPropertyTree* m_pObjectPropsTree { nullptr };
 	CMFCPropertyTree*   m_pArchetypeExtensionPropsCtrl { nullptr };
 	CXTEdit             m_descriptionEditBox;
 	CImageList          m_imageList;

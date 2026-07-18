@@ -15,10 +15,11 @@
 #include "LensFlareReferenceTree.h"
 #include "LogFile.h"
 #include "Objects/EntityObject.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
-#include <Controls/PropertyCtrl.h>
 #include <Controls/QuestionDialog.h>
 #include <Dialogs/QGroupDialog.h>
+#include <QVBoxLayout>
 #include <IObjectManager.h>
 #include <Util/Clipboard.h>
 #include <Util/FileUtil.h>
@@ -63,7 +64,9 @@ enum
 static const char* LENS_FLARES_CLASSNAME("LENS_FLARE_EDITOR");
 
 CLensFlareEditor::CLensFlareEditor() :
-	m_pWndProps(NULL),
+	m_pPropertiesHost(NULL),
+	m_pPropertiesWidget(NULL),
+	m_pPropertiesTree(NULL),
 	m_pLensFlareAtomicList(NULL),
 	m_pLensFlareView(NULL),
 	m_pLensFlareElementTree(NULL),
@@ -144,7 +147,7 @@ void CLensFlareEditor::CreateWindowsToBePutIntoPanels()
 {
 	ReleaseWindowsToBePutIntoPanels();
 
-	m_pWndProps = new CPropertyCtrl;
+	m_pPropertiesHost = new QMfcContainer;
 	m_pLensFlareAtomicList = new CLensFlareAtomicList;
 	m_pLensFlareView = new CLensFlareView;
 	m_pLensFlareElementTree = new CLensFlareElementTree;
@@ -165,18 +168,25 @@ void CLensFlareEditor::CreateWindowsToBePutIntoPanels()
 #ifndef DISABLE_REFERENCETREE
 	m_pLensFlareReferenceTree->Create(dwCommonTreeStyle, kDefaultRect, this, 0x1009);
 #endif
-	m_pWndProps->Create(WS_CHILD, kDefaultRect, this);
-	m_pWndProps->SetItemHeight(16);
-	m_pWndProps->ExpandAll();
-	m_pWndProps->SetUpdateCallback(functor(*this, &CLensFlareEditor::OnUpdateProperties));
-	m_pWndProps->SetCallbackOnNonModified(false);
+	m_pPropertiesHost->Create(nullptr, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
+	                         kDefaultRect, this, 0x100A);
+	m_pPropertiesWidget = new QWinWidget(m_pPropertiesHost);
+	auto* pPropertiesLayout = new QVBoxLayout(m_pPropertiesWidget);
+	pPropertiesLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropertiesTree = new QVarBlockPropertyTree(m_pPropertiesWidget);
+	m_pPropertiesTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
+	pPropertiesLayout->addWidget(m_pPropertiesTree);
+	m_pPropertiesHost->SetWidgetHost(m_pPropertiesWidget);
+	m_pPropertiesWidget->show();
 
 	m_pLensFlareView->Create(this, kDefaultRect, WS_CHILD | WS_CLIPCHILDREN | WS_VISIBLE, IDW_LENSFLARE_PREVIEW_PANE);
 }
 
 void CLensFlareEditor::ReleaseWindowsToBePutIntoPanels()
 {
-	SAFE_DELETE(m_pWndProps);
+	SAFE_DELETE(m_pPropertiesWidget);
+	m_pPropertiesTree = nullptr;
+	SAFE_DELETE(m_pPropertiesHost);
 	SAFE_DELETE(m_pLensFlareAtomicList);
 	SAFE_DELETE(m_pLensFlareView);
 	SAFE_DELETE(m_pLensFlareElementTree);
@@ -194,7 +204,7 @@ void CLensFlareEditor::AttachWindowsToPanes()
 #ifndef DISABLE_REFERENCETREE
 	AttachWindowToPane(IDW_LENSFLARE_REFERENCETREE_PANE, m_pLensFlareReferenceTree);
 #endif
-	AttachWindowToPane(IDW_LENSFLARE_PROPERTY_PANE, m_pWndProps);
+	AttachWindowToPane(IDW_LENSFLARE_PROPERTY_PANE, m_pPropertiesHost);
 	AttachWindowToPane(IDW_LENSFLARE_PREVIEW_PANE, m_pLensFlareView);
 	AttachWindowToPane(IDW_LENSFLARE_LIGHTENTITYTREE_PANE, m_pLensFlareLightEntityTree);
 }
@@ -262,7 +272,7 @@ void CLensFlareEditor::SelectLensFlareItem(HTREEITEM hItem, HTREEITEM hPrevItem)
 		if (GetFullLensFlareItemName(hPrevItem, fullItemName))
 			CUndo::Record(new CUndoLensFlareItemSelectionChange(fullItemName));
 	}
-	m_pWndProps->DeleteAllItems();
+	m_pPropertiesTree->Clear();
 	if (hItem == NULL)
 		return;
 	HTREEITEM hParentItem = GetTreeCtrl().GetParentItem(hItem);
@@ -296,7 +306,7 @@ HTREEITEM CLensFlareEditor::FindLensFlareItemByFullName(const string& fullName) 
 
 void CLensFlareEditor::RemovePropertyItems()
 {
-	m_pWndProps->DeleteAllItems();
+	m_pPropertiesTree->Clear();
 }
 
 bool CLensFlareEditor::IsExistTreeItem(const string& name, bool bExclusiveSelectedItem)
@@ -1233,8 +1243,7 @@ void CLensFlareEditor::UpdateLensFlareItem(CLensFlareItem* pLensFlareItem)
 
 void CLensFlareEditor::OnLensFlareChangeElement(CLensFlareElement* pLensFlareElement)
 {
-	CPropertyCtrl* pPropertyCtrl = m_pWndProps;
-	pPropertyCtrl->DeleteAllItems();
+	m_pPropertiesTree->Clear();
 
 	if (pLensFlareElement == NULL)
 		return;
@@ -1242,9 +1251,8 @@ void CLensFlareEditor::OnLensFlareChangeElement(CLensFlareElement* pLensFlareEle
 	// Update properties in a property panel
 	if (pLensFlareElement && pLensFlareElement->GetProperties())
 	{
-		pPropertyCtrl->AddVarBlock(pLensFlareElement->GetProperties());
-		pPropertyCtrl->ExpandAllChilds(pPropertyCtrl->GetRootItem(), false);
-		pPropertyCtrl->EnableWindow(TRUE);
+		m_pPropertiesTree->SetVarBlock(pLensFlareElement->GetProperties());
+		m_pPropertiesTree->setEnabled(true);
 	}
 }
 

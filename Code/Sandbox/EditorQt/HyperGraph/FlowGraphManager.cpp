@@ -164,10 +164,10 @@ void CFlowGraphManager::Init()
 bool CFlowGraphManager::OnSelectGameToken(const string& oldValue, string& newValue)
 {
 	CSelectGameTokenDialog gtDlg;
-	gtDlg.PreSelectGameToken(CString(oldValue));
-	if (gtDlg.DoModal() == IDOK)
+	gtDlg.PreSelectGameToken(QString::fromUtf8(oldValue.c_str()));
+	if (gtDlg.exec() == QDialog::Accepted)
 	{
-		newValue = gtDlg.GetSelectedGameToken();
+		newValue = gtDlg.GetSelectedGameToken().toUtf8().constData();
 		return true;
 	}
 	return false;
