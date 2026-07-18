@@ -8,7 +8,9 @@
 #include "Mannequin/MannequinDialog.h"
 #include "Mannequin/MannequinUtil.h"
 #include "Mannequin/MannPreferences.h"
+#include "Mannequin/SequencerKeyPropertiesDlg.h"
 #include "Mannequin/SequencerUndo.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
 #include <Controls/MemDC.h>
 #include <Controls/SharedFonts.h>
@@ -18,6 +20,9 @@
 #include <ISourceControl.h>
 #include <QtUtil.h>
 #include <Util/FileUtil.h>
+
+#include <QFrame>
+#include <QVBoxLayout>
 
 enum ETVMouseMode
 {
@@ -151,6 +156,10 @@ CSequencerDopeSheetBase::CSequencerDopeSheetBase()
 CSequencerDopeSheetBase::~CSequencerDopeSheetBase()
 {
 	GetIEditorImpl()->UnregisterNotifyListener(this);
+
+	delete m_pPropsOnSpotPopup;
+	m_pPropsOnSpotPopup = nullptr;
+	m_pPropsOnSpot = nullptr;
 
 	m_descriptionFont->DeleteObject();
 	delete m_descriptionFont;
@@ -3782,37 +3791,40 @@ void CSequencerDopeSheetBase::ShowKeyPropertyCtrlOnSpot(int x, int y, bool bMult
 	if (m_keyPropertiesDlg == NULL)
 		return;
 
-	if (m_wndPropsOnSpot.m_hWnd == 0)
+	if (!m_pPropsOnSpotPopup)
 	{
-		CRect rc;
-		GetClientRect(rc);
-		m_wndPropsOnSpot.Create(WS_POPUP, rc, this);
-		m_wndPropsOnSpot.ModifyStyleEx(0, WS_EX_PALETTEWINDOW | WS_EX_CLIENTEDGE);
+		auto* pPopup = new QFrame(nullptr, Qt::Tool | Qt::FramelessWindowHint);
+		pPopup->setFrameShape(QFrame::StyledPanel);
+		pPopup->setFrameShadow(QFrame::Raised);
+		auto* pLayout = new QVBoxLayout(pPopup);
+		pLayout->setContentsMargins(1, 1, 1, 1);
+		m_pPropsOnSpot = new QVarBlockPropertyTree(pPopup);
+		pLayout->addWidget(m_pPropsOnSpot);
+		m_pPropsOnSpotPopup = pPopup;
 		bKeyChangeInSameTrack = false;
 	}
-	m_wndPropsOnSpot.MoveWindow(x, y, 200, 200);
+	m_pPropsOnSpotPopup->setGeometry(x, y, 200, 200);
 	if (bKeyChangeInSameTrack)
 	{
-		m_wndPropsOnSpot.ClearSelection();
-		m_wndPropsOnSpot.ReloadValues();
+		m_pPropsOnSpot->ClearSelection();
+		m_pPropsOnSpot->ReloadValues();
 	}
 	else
 	{
-		m_keyPropertiesDlg->PopulateVariables(m_wndPropsOnSpot);
+		m_keyPropertiesDlg->PopulateVariables(*m_pPropsOnSpot);
 	}
-	if (bMultipleKeysSelected)
-		m_wndPropsOnSpot.SetDisplayOnlyModified(true);
-	else
-		m_wndPropsOnSpot.SetDisplayOnlyModified(false);
-	m_wndPropsOnSpot.ShowWindow(SW_SHOW);
+	m_pPropsOnSpot->SetDisplayOnlyModified(bMultipleKeysSelected);
+	m_pPropsOnSpotPopup->show();
+	m_pPropsOnSpotPopup->raise();
+	m_pPropsOnSpot->setFocus();
 }
 
 void CSequencerDopeSheetBase::HideKeyPropertyCtrlOnSpot()
 {
-	if (m_wndPropsOnSpot.m_hWnd)
+	if (m_pPropsOnSpotPopup)
 	{
-		m_wndPropsOnSpot.ShowWindow(SW_HIDE);
-		m_wndPropsOnSpot.ClearSelection();
+		m_pPropsOnSpotPopup->hide();
+		m_pPropsOnSpot->ClearSelection();
 	}
 }
 

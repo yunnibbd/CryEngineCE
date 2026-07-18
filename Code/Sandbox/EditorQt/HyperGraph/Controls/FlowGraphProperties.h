@@ -2,21 +2,25 @@
 
 #pragma once
 
-#include "Controls/PropertyCtrl.h"
 #include "Controls/ColorCtrl.h"
 #include "HyperGraph/HyperGraph.h"
+
+#include <Util/Variable.h>
+
+#include <QWidget>
 
 class CHyperGraphDialog;
 class CXTPTaskPanel;
 class CHyperGraph;
 class CHyperFlowGraph;
+class QVarBlockPropertyTree;
+class QWinWidget;
 
-class CHGGraphPropsPanel : public CWnd
+class CHGGraphPropsPanel : public QWidget
 {
 public:
-	DECLARE_DYNAMIC(CHGGraphPropsPanel)
-
 	CHGGraphPropsPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel);
+	~CHGGraphPropsPanel() override;
 
 	BOOL Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
 
@@ -35,7 +39,8 @@ protected:
 	CXTPTaskPanel*          m_pTaskPanel{ nullptr };
 	CXTPTaskPanelGroup*     m_pGroup{ nullptr };
 	CXTPTaskPanelGroupItem* m_pPropItem{ nullptr };
-	CPropertyCtrl           m_graphProps;
+	QWinWidget*             m_pHost{ nullptr };
+	QVarBlockPropertyTree*  m_pPropertyTree{ nullptr };
 
 	CSmartVariable<bool>    m_varEnabled;
 	CSmartVariableEnum<int> m_varMultiPlayer;

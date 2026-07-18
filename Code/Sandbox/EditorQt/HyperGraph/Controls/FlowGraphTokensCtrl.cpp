@@ -4,29 +4,39 @@
 #include "FlowGraphTokensCtrl.h"
 
 #include "HyperGraphEditorWnd.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
-#define IDC_GRAPH_PROPERTIES 6
+#include <QMfcApp/qwinwidget.h>
+
+#include <QVBoxLayout>
 
 namespace
 {
 const char* const graphTokenTypeNames[] = { "Void", "Int", "Float", "EntityId", "Vec3", "String", "Bool" };
 }
 
-IMPLEMENT_DYNAMIC(CFlowGraphTokensCtrl, CWnd)
-
-CFlowGraphTokensCtrl::CFlowGraphTokensCtrl(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel)
-	: m_pParent(pParent)
+CFlowGraphTokensCtrl::CFlowGraphTokensCtrl(CHyperGraphDialog*, CXTPTaskPanel* pPanel)
+	: QWidget(nullptr)
 	, m_pTaskPanel(pPanel)
 {}
 
-CFlowGraphTokensCtrl::~CFlowGraphTokensCtrl() = default;
-
-BEGIN_MESSAGE_MAP(CFlowGraphTokensCtrl, CWnd)
-END_MESSAGE_MAP()
-
-BOOL CFlowGraphTokensCtrl::Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID)
+CFlowGraphTokensCtrl::~CFlowGraphTokensCtrl()
 {
-	__super::Create(nullptr, nullptr, dwStyle, rc, pParentWnd, nID);
+	if (m_pHost)
+	{
+		setParent(nullptr);
+		delete m_pHost;
+		m_pHost = nullptr;
+	}
+}
+
+BOOL CFlowGraphTokensCtrl::Create(DWORD, const CRect&, CWnd*, UINT nID)
+{
+	m_pHost = new QWinWidget(m_pTaskPanel);
+	auto* pHostLayout = new QVBoxLayout(m_pHost);
+	pHostLayout->setContentsMargins(0, 0, 0, 0);
+	pHostLayout->addWidget(this);
+	m_pHost->show();
 	Init(nID);
 	return TRUE;
 }
@@ -36,12 +46,12 @@ void CFlowGraphTokensCtrl::Init(int nID)
 	m_pGroup = m_pTaskPanel->AddGroup(nID);
 	m_pGroup->SetCaption(_T("Graph Tokens"));
 	m_pGroup->SetItemLayout(xtpTaskItemLayoutDefault);
-	m_graphProps.Create(WS_CHILD | WS_VISIBLE, CRect(0, 0, 100, 100), this, IDC_GRAPH_PROPERTIES);
-	m_graphProps.ModifyStyleEx(0, WS_EX_CLIENTEDGE);
-	m_graphProps.SetParent(m_pTaskPanel);
-	m_graphProps.SetItemHeight(16);
-	m_graphProps.SetFlags(m_graphProps.GetFlags() | CPropertyCtrl::F_READ_ONLY);
-	m_pPropItem = m_pGroup->AddControlItem(m_graphProps.GetSafeHwnd());
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropertyTree = new QVarBlockPropertyTree(this);
+	m_pPropertyTree->SetReadOnly(true);
+	pLayout->addWidget(m_pPropertyTree);
+	m_pPropItem = m_pGroup->AddControlItem(reinterpret_cast<HWND>(m_pHost->winId()));
 	FillProps();
 	ResizeProps(true);
 	m_pTaskPanel->ExpandGroup(m_pGroup, TRUE);
@@ -54,7 +64,7 @@ void CFlowGraphTokensCtrl::SetGraph(CHyperGraph* pGraph)
 		FillProps();
 	else
 	{
-		m_graphProps.RemoveAllItems();
+		m_pPropertyTree->Clear();
 		ResizeProps(true);
 	}
 }
@@ -72,8 +82,7 @@ void CFlowGraphTokensCtrl::FillProps()
 				pVarBlock->AddVariable(CreateVariable(pToken->name.c_str(), pToken->type), pToken->name.c_str());
 		}
 	}
-	m_graphProps.RemoveAllItems();
-	m_graphProps.AddVarBlock(pVarBlock);
+	m_pPropertyTree->SetVarBlock(pVarBlock);
 	ResizeProps(pVarBlock->IsEmpty());
 }
 
@@ -81,15 +90,15 @@ void CFlowGraphTokensCtrl::ResizeProps(bool bHide)
 {
 	CRect rect;
 	m_pTaskPanel->GetClientRect(rect);
-	m_graphProps.SetWindowPos(nullptr, 0, 0, rect.right, m_graphProps.GetVisibleHeight() + 5, SWP_NOMOVE);
-	m_pPropItem->SetControlHandle(m_graphProps.GetSafeHwnd());
+	m_pHost->resize(rect.right, m_pPropertyTree->GetVisibleHeight() + 5);
+	m_pPropItem->SetControlHandle(reinterpret_cast<HWND>(m_pHost->winId()));
 	m_pPropItem->SetVisible(!bHide);
 	m_pTaskPanel->Reposition(false);
 }
 
 void CFlowGraphTokensCtrl::UpdateGraphProperties(CHyperGraph* pGraph)
 {
-	if (!m_bUpdate && pGraph && pGraph->IsFlowGraph() && static_cast<CHyperFlowGraph*>(pGraph) == m_pGraph)
+	if (pGraph && pGraph->IsFlowGraph() && static_cast<CHyperFlowGraph*>(pGraph) == m_pGraph)
 		FillProps();
 }
 

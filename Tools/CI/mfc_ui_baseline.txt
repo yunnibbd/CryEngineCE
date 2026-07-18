@@ -319,7 +319,6 @@ message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/BreakPointsCtrl.cpp	CBreak
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/DragNDropListBox.cpp	CDragNDropListBox	CListBox
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchCtrl	CXTResizeDialog
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchResultsCtrl	CXTPReportControl
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensCtrl.cpp	CFlowGraphTokensCtrl	CWnd
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.cpp	CHyperGraphComponentsReportCtrl	CXTPReportControl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.cpp	CHyperGraphDialog	CXTPFrameWnd
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CEditPropertyCtrl	CPropertyCtrl
@@ -468,12 +467,10 @@ ui-class	Code/Sandbox/EditorQt/DatabaseFrameWnd.h	CDatabaseFrameWnd	CBaseFrameWn
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenRecord	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CGameTokenTreeContainerDialog	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CXTPTaskPanelSpecific	CXTPTaskPanel
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGGraphPropsPanel	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphProperties.h	CHGSelNodeInfoPanel	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CMyPaintManager	CXTPReportPaintManager
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CSearchResult	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.h	CFlowGraphSearchResultsCtrl	CXTPReportControl
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphTokensCtrl.h	CFlowGraphTokensCtrl	CWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CComponentRecord	CXTPReportRecord
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CHyperGraphComponentsReportCtrl	CXTPReportControl
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.h	CHyperGraphDialog	CXTPFrameWnd

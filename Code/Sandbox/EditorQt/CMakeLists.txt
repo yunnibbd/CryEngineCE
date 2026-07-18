@@ -24,6 +24,8 @@ add_sources("Editor_Uber_ControlsQt.cpp"
 		"QT/Widgets/QEditToolButton.h"
 		"QT/Widgets/QPreviewWidget.cpp"
 		"QT/Widgets/QPreviewWidget.h"
+		"QT/Widgets/QVarBlockPropertyTree.cpp"
+		"QT/Widgets/QVarBlockPropertyTree.h"
 )
 
 add_sources("Editor_Uber_Core.cpp"

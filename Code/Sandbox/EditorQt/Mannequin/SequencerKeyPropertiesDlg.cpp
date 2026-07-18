@@ -4,19 +4,14 @@
 #include "SequencerKeyPropertiesDlg.h"
 
 #include "IEditorImpl.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
 #include <QDoubleSpinBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSignalBlocker>
 #include <QSpinBox>
-#include <QTreeWidget>
 #include <QVBoxLayout>
-
-namespace
-{
-constexpr int variablePointerRole = Qt::UserRole;
-}
 
 void CSequencerKeyUIControls::OnInternalVariableChange(IVariable* pVar)
 {
@@ -120,21 +115,13 @@ CSequencerKeyPropertiesDlg::CSequencerKeyPropertiesDlg(bool overrideConstruct, Q
 	pLayout->setContentsMargins(0, 0, 0, 0);
 	pLayout->setSpacing(2);
 	pLayout->addWidget(&m_wndTrackProps);
-	m_pPropertyTree = new QTreeWidget(this);
-	m_pPropertyTree->setColumnCount(2);
-	m_pPropertyTree->setHeaderLabels({ tr("Property"), tr("Value") });
-	m_pPropertyTree->setAlternatingRowColors(true);
-	m_pPropertyTree->setRootIsDecorated(true);
+	m_pPropertyTree = new QVarBlockPropertyTree(this);
 	pLayout->addWidget(m_pPropertyTree, 1);
-	connect(m_pPropertyTree, &QTreeWidget::itemChanged, this, &CSequencerKeyPropertiesDlg::OnTreeItemChanged);
 	if (!overrideConstruct)
 		CreateAllVars();
 }
 
 CSequencerKeyPropertiesDlg::~CSequencerKeyPropertiesDlg() = default;
-
-void CSequencerKeyPropertiesDlg::OnVarChange(IVariable*)
-{}
 
 void CSequencerKeyPropertiesDlg::CreateAllVars()
 {
@@ -147,16 +134,15 @@ void CSequencerKeyPropertiesDlg::CreateAllVars()
 
 void CSequencerKeyPropertiesDlg::PopulateVariables()
 {
-	RebuildPropertyTree();
+	m_pPropertyTree->SetVarBlock(m_pVarBlock);
 	ReloadValues();
 }
 
-void CSequencerKeyPropertiesDlg::PopulateVariables(CPropertyCtrl& propCtrl)
+void CSequencerKeyPropertiesDlg::PopulateVariables(QVarBlockPropertyTree& propertyTree)
 {
-	propCtrl.ClearSelection();
-	propCtrl.DeleteAllItems();
-	propCtrl.AddVarBlock(m_pVarBlock);
-	propCtrl.ReloadValues();
+	propertyTree.ClearSelection();
+	propertyTree.SetVarBlock(m_pVarBlock);
+	propertyTree.ReloadValues();
 }
 
 void CSequencerKeyPropertiesDlg::OnKeySelectionChange()
@@ -205,60 +191,9 @@ void CSequencerKeyPropertiesDlg::AddVars(CSequencerKeyUIControls* pUI)
 		m_pVarBlock->AddVariable(pBlock->GetVariable(i));
 }
 
-void CSequencerKeyPropertiesDlg::RebuildPropertyTree()
-{
-	m_updatingTree = true;
-	m_pPropertyTree->clear();
-	for (int i = 0; i < m_pVarBlock->GetNumVariables(); ++i)
-		AddVariableToTree(m_pVarBlock->GetVariable(i), nullptr);
-	m_pPropertyTree->expandAll();
-	m_updatingTree = false;
-}
-
-void CSequencerKeyPropertiesDlg::AddVariableToTree(IVariable* pVariable, QTreeWidgetItem* pParent)
-{
-	if (!pVariable || (pVariable->GetFlags() & IVariable::UI_INVISIBLE))
-		return;
-	auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pPropertyTree);
-	pItem->setText(0, QString::fromUtf8(pVariable->GetHumanName()));
-	pItem->setData(0, variablePointerRole, QVariant::fromValue<qulonglong>(reinterpret_cast<qulonglong>(pVariable)));
-	const int childCount = pVariable->GetNumVariables();
-	if (childCount == 0)
-	{
-		pItem->setText(1, QString::fromUtf8(pVariable->GetDisplayValue().c_str()));
-		if (!m_readOnly && !(pVariable->GetFlags() & IVariable::UI_DISABLED))
-			pItem->setFlags(pItem->flags() | Qt::ItemIsEditable);
-	}
-	for (int i = 0; i < childCount; ++i)
-		AddVariableToTree(pVariable->GetVariable(i), pItem);
-}
-
 void CSequencerKeyPropertiesDlg::ReloadValues()
 {
-	m_updatingTree = true;
-	QTreeWidgetItemIterator iterator(m_pPropertyTree);
-	while (*iterator)
-	{
-		QTreeWidgetItem* pItem = *iterator;
-		auto* pVariable = reinterpret_cast<IVariable*>(pItem->data(0, variablePointerRole).toULongLong());
-		if (pVariable && pVariable->GetNumVariables() == 0)
-			pItem->setText(1, QString::fromUtf8(pVariable->GetDisplayValue().c_str()));
-		++iterator;
-	}
-	m_updatingTree = false;
-}
-
-void CSequencerKeyPropertiesDlg::OnTreeItemChanged(QTreeWidgetItem* pItem, int column)
-{
-	if (m_updatingTree || column != 1 || m_readOnly)
-		return;
-	auto* pVariable = reinterpret_cast<IVariable*>(pItem->data(0, variablePointerRole).toULongLong());
-	if (pVariable && !(pVariable->GetFlags() & IVariable::UI_DISABLED))
-	{
-		pVariable->SetDisplayValue(pItem->text(1).toUtf8().constData());
-		OnVarChange(pVariable);
-		ReloadValues();
-	}
+	m_pPropertyTree->ReloadValues();
 }
 
 void CSequencerKeyPropertiesDlg::RedrawProperties()
@@ -268,7 +203,7 @@ void CSequencerKeyPropertiesDlg::RedrawProperties()
 
 void CSequencerKeyPropertiesDlg::ClearPropertySelection()
 {
-	m_pPropertyTree->clearSelection();
+	m_pPropertyTree->ClearSelection();
 }
 
 void CSequencerKeyPropertiesDlg::SetPropertiesEnabled(bool enabled)
@@ -278,16 +213,12 @@ void CSequencerKeyPropertiesDlg::SetPropertiesEnabled(bool enabled)
 
 void CSequencerKeyPropertiesDlg::SetPropertiesReadOnly(bool readOnly)
 {
-	if (m_readOnly != readOnly)
-	{
-		m_readOnly = readOnly;
-		RebuildPropertyTree();
-	}
+	m_pPropertyTree->SetReadOnly(readOnly);
 }
 
 void CSequencerKeyPropertiesDlg::SetDisplayOnlyModified(bool displayOnlyModified)
 {
-	m_displayOnlyModified = displayOnlyModified;
+	m_pPropertyTree->SetDisplayOnlyModified(displayOnlyModified);
 }
 
 void CSequencerKeyPropertiesDlg::SetSequence(CSequencerSequence* pSequence)

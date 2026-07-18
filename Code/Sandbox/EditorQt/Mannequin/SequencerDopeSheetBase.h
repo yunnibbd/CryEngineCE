@@ -3,13 +3,14 @@
 #pragma once
 
 #include "ISequencerSystem.h"
-#include "Controls/PropertyCtrl.h"
 #include "SequencerNode.h"
 #include "IEditor.h"
 
 class CSequencerTrackPropsDialog;
 class CSequencerKeyPropertiesDlg;
 class CSequencerNode;
+class QVarBlockPropertyTree;
+class QWidget;
 
 // CSequencerKeys
 
@@ -386,8 +387,9 @@ protected:
 	XmlNodeRef                  m_prePasteSheetData;
 	COleDropTarget*             m_pDropTarget;
 
-	CSequencerKeyPropertiesDlg* m_keyPropertiesDlg;
-	CPropertyCtrl               m_wndPropsOnSpot;
+	CSequencerKeyPropertiesDlg* m_keyPropertiesDlg = nullptr;
+	QWidget*                    m_pPropsOnSpotPopup = nullptr;
+	QVarBlockPropertyTree*      m_pPropsOnSpot = nullptr;
 	CSequencerTrack*            m_pLastTrackSelectedOnSpot;
 
 	CFont*                      m_descriptionFont;

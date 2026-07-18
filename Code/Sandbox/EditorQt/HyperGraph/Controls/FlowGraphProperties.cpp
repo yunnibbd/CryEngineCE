@@ -5,23 +5,40 @@
 
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraphEditorWnd.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
 #include "Controls/SharedFonts.h"
 
+#include <QMfcApp/qwinwidget.h>
+
+#include <QVBoxLayout>
+
 #define IDC_NODE_INFO        4
 #define IDC_NODE_DESCRIPTION 5
-#define IDC_GRAPH_PROPERTIES 6
-
-IMPLEMENT_DYNAMIC(CHGGraphPropsPanel, CWnd)
 
 CHGGraphPropsPanel::CHGGraphPropsPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel)
-	: m_pParent(pParent),
-	m_pTaskPanel(pPanel)
+	: QWidget(nullptr)
+	, m_pParent(pParent)
+	, m_pTaskPanel(pPanel)
 {}
 
-BOOL CHGGraphPropsPanel::Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID)
+CHGGraphPropsPanel::~CHGGraphPropsPanel()
 {
-	__super::Create(NULL, NULL, dwStyle, rc, pParentWnd, nID);
+	if (m_pHost)
+	{
+		setParent(nullptr);
+		delete m_pHost;
+		m_pHost = nullptr;
+	}
+}
+
+BOOL CHGGraphPropsPanel::Create(DWORD, const CRect&, CWnd*, UINT nID)
+{
+	m_pHost = new QWinWidget(m_pTaskPanel);
+	auto* pHostLayout = new QVBoxLayout(m_pHost);
+	pHostLayout->setContentsMargins(0, 0, 0, 0);
+	pHostLayout->addWidget(this);
+	m_pHost->show();
 	Init(nID);
 	return TRUE;
 }
@@ -32,11 +49,12 @@ void CHGGraphPropsPanel::Init(int nID)
 	m_pGroup->SetCaption(_T("Graph Properties"));
 	m_pGroup->SetItemLayout(xtpTaskItemLayoutDefault);
 
-	m_graphProps.Create(WS_CHILD | WS_VISIBLE, CRect(0, 0, 100, 100), this, IDC_GRAPH_PROPERTIES);
-	m_graphProps.ModifyStyleEx(0, WS_EX_CLIENTEDGE);
-	m_graphProps.SetParent(m_pTaskPanel);
-	m_graphProps.SetItemHeight(16);
-	m_pPropItem = m_pGroup->AddControlItem(m_graphProps.GetSafeHwnd());
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	m_pPropertyTree = new QVarBlockPropertyTree(this);
+	m_pPropertyTree->SetUpdateCallback([this](IVariable* pVariable) { OnVarChange(pVariable); });
+	pLayout->addWidget(m_pPropertyTree);
+	m_pPropItem = m_pGroup->AddControlItem(reinterpret_cast<HWND>(m_pHost->winId()));
 
 	m_varEnabled->SetDescription(_T("Enable/Disable the FlowGraph"));
 
@@ -66,7 +84,7 @@ void CHGGraphPropsPanel::SetGraph(CHyperGraph* pGraph)
 	}
 	else
 	{
-		m_graphProps.RemoveAllItems();
+		m_pPropertyTree->Clear();
 		ResizeProps(true);
 	}
 }
@@ -76,10 +94,10 @@ void CHGGraphPropsPanel::FillProps()
 	if (!m_pGraph)
 		return;
 
-	m_graphProps.EnableUpdateCallback(false);
+	m_pPropertyTree->SetUpdatesEnabled(false);
 	m_varEnabled = m_pGraph->IsEnabled();
 	m_varMultiPlayer = m_pGraph->GetMPType();
-	m_graphProps.EnableUpdateCallback(true);
+	m_pPropertyTree->SetUpdatesEnabled(true);
 
 	CVarBlockPtr pVB = new CVarBlock;
 	if (m_pGraph->GetAIAction() == 0)
@@ -88,9 +106,7 @@ void CHGGraphPropsPanel::FillProps()
 		pVB->AddVariable(m_varMultiPlayer, "MultiPlayer Options");
 	}
 
-	m_graphProps.RemoveAllItems();
-	m_graphProps.AddVarBlock(pVB);
-	m_graphProps.SetUpdateCallback(functor(*this, &CHGGraphPropsPanel::OnVarChange));
+	m_pPropertyTree->SetVarBlock(pVB);
 
 	ResizeProps(pVB->IsEmpty());
 }
@@ -103,9 +119,9 @@ void CHGGraphPropsPanel::ResizeProps(bool bHide)
 	CRect rc;
 	m_pTaskPanel->GetClientRect(rc);
 	// Resize to fit properties.
-	int h = m_graphProps.GetVisibleHeight();
-	m_graphProps.SetWindowPos(NULL, 0, 0, rc.right, h + 1 + 4, SWP_NOMOVE);
-	m_pPropItem->SetControlHandle(m_graphProps.GetSafeHwnd());
+	const int h = m_pPropertyTree->GetVisibleHeight();
+	m_pHost->resize(rc.right, h + 5);
+	m_pPropItem->SetControlHandle(reinterpret_cast<HWND>(m_pHost->winId()));
 	m_pPropItem->SetVisible(!bHide);
 	m_pTaskPanel->Reposition(false);
 

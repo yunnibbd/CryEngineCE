@@ -2,17 +2,18 @@
 
 #pragma once
 
-#include "Controls/PropertyCtrl.h"
 #include "SequencerDopeSheetBase.h"
 #include "SequencerSequence.h"
 #include "SequencerUtils.h"
+
+#include <Util/Variable.h>
 
 #include <QWidget>
 
 class CSequencerKeyPropertiesDlg;
 class QDoubleSpinBox;
 class QSpinBox;
-class QTreeWidget;
+class QVarBlockPropertyTree;
 
 class CSequencerKeyUIControls : public _i_reference_target_t
 {
@@ -103,7 +104,7 @@ public:
 	CSequencerSequence* GetSequence() { return m_pSequence; }
 
 	void PopulateVariables();
-	void PopulateVariables(CPropertyCtrl& propCtrl);
+	void PopulateVariables(QVarBlockPropertyTree& propertyTree);
 	void OnKeySelectionChange() override;
 	void CreateAllVars();
 	void SetVarValue(const char* varName, const char* varValue);
@@ -125,13 +126,5 @@ protected:
 	CSequencerTrack*                                 m_pLastTrackSelected = nullptr;
 
 private:
-	void OnVarChange(IVariable* pVar);
-	void RebuildPropertyTree();
-	void AddVariableToTree(IVariable* pVariable, class QTreeWidgetItem* pParent);
-	void OnTreeItemChanged(class QTreeWidgetItem* pItem, int column);
-
-	QTreeWidget* m_pPropertyTree = nullptr;
-	bool         m_updatingTree = false;
-	bool         m_readOnly = false;
-	bool         m_displayOnlyModified = false;
+	QVarBlockPropertyTree* m_pPropertyTree = nullptr;
 };
