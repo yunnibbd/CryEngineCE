@@ -57,11 +57,45 @@
 #include "Commands/CommandManager.h"
 
 #include <QMfcApp/qwinwidget.h>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPoint>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace
 {
 const int FlowGraphLayoutVersion = 0x0004;   // bump this up on every substantial pane layout change
+
+void FitEmbeddedQtHostToNativeParent(QWinWidget* pHost)
+{
+	if (!pHost)
+		return;
+
+	auto fitHost = [pHost]()
+	{
+		const HWND hHost = reinterpret_cast<HWND>(pHost->winId());
+		const HWND hParent = ::GetParent(hHost);
+		RECT rc = {};
+		if (!hParent || !::GetClientRect(hParent, &rc))
+			return;
+
+		const int width = rc.right - rc.left;
+		const int height = rc.bottom - rc.top;
+		if (width <= 0 || height <= 0)
+			return;
+
+		pHost->setGeometry(0, 0, width, height);
+		if (pHost->layout())
+		{
+			pHost->layout()->invalidate();
+			pHost->layout()->activate();
+		}
+	};
+
+	fitHost();
+	QTimer::singleShot(0, pHost, fitHost);
+}
 }
 
 #define GRAPH_FILE_FILTER                 "Graph XML Files (*.xml)|*.xml"
@@ -76,17 +110,11 @@ const int FlowGraphLayoutVersion = 0x0004;   // bump this up on every substantia
 
 #define HYPERGRAPH_DIALOGFRAME_CLASSNAME  "HyperGraphDialog"
 
-#define IDC_HYPERGRAPH_COMPONENTS         1
 #define IDC_HYPERGRAPH_GRAPHS             2
-#define IDC_COMPONENT_SEARCH              3
-#define IDC_BREAKPOINTS                   4
-
 #define ID_NODE_INPUTS_GROUP              1
 #define ID_NODE_INFO_GROUP                2
 #define ID_GRAPH_INFO_GROUP               3
 #define ID_GRAPH_TOKENS_GROUP             4
-
-#define ID_COMPONENTS_GROUP               1
 
 #define ID_NODE_INFO                      100
 #define ID_GRAPH_INFO                     110
@@ -124,8 +152,6 @@ IMPLEMENT_DYNCREATE(CHyperGraphDialog, CXTPFrameWnd)
 
 BEGIN_MESSAGE_MAP(CHyperGraphDialog, CXTPFrameWnd)
 ON_WM_DESTROY()
-ON_WM_LBUTTONUP()
-ON_WM_MOUSEMOVE()
 ON_COMMAND(ID_FILE_NEW, OnFileNew)
 ON_COMMAND(ID_FILE_SAVE, OnFileSaveAllExternal)
 ON_COMMAND(ID_FILE_NEWACTION, OnFileNewAction)
@@ -170,8 +196,6 @@ ON_UPDATE_COMMAND_UI(ID_VIEW_TITLEBAR, OnUpdateControlBar)
 
 ON_NOTIFY(TVN_SELCHANGED, IDC_HYPERGRAPH_GRAPHS, OnGraphsSelChanged)
 ON_NOTIFY(NM_RCLICK, IDC_HYPERGRAPH_GRAPHS, OnGraphsRightClick)
-ON_NOTIFY(NM_RCLICK, IDC_BREAKPOINTS, OnBreakpointsRightClick)
-ON_NOTIFY(NM_CLICK, IDC_BREAKPOINTS, OnBreakpointsClick)
 ON_NOTIFY(NM_DBLCLK, IDC_HYPERGRAPH_GRAPHS, OnGraphsDblClick)
 
 ON_COMMAND(ID_UNDO, OnUndo)
@@ -190,8 +214,6 @@ ON_COMMAND(ID_FG_BACK, OnNavBack)
 ON_COMMAND(ID_TOOLS_CUSTOMIZEKEYBOARD, OnCustomize)
 ON_COMMAND(ID_TOOLS_EXPORT_SHORTCUTS, OnExportShortcuts)
 ON_COMMAND(ID_TOOLS_IMPORT_SHORTCUTS, OnImportShortcuts)
-ON_EN_CHANGE(IDC_COMPONENT_SEARCH, OnComponentSearchEditChange)
-
 // XT Commands.
 ON_MESSAGE(XTPWM_DOCKINGPANE_NOTIFY, OnDockingPaneNotify)
 ON_XTP_CREATECONTROL()
@@ -201,11 +223,15 @@ END_MESSAGE_MAP()
 //////////////////////////////////////////////////////////////////////////
 CHyperGraphDialog::CHyperGraphDialog()
 	: m_isTitleBarVisible(true)
+	, m_pComponentsHost(nullptr)
+	, m_pComponentsReportCtrl(nullptr)
 	, m_componentsViewMask(EFLN_APPROVED | EFLN_ADVANCED | EFLN_DEBUG)
-	, m_pDragImage(nullptr)
-	, m_dragNodeClass("")
 	, m_pSearchOptionsView(nullptr)
 	, m_pSearchResultsCtrl(nullptr)
+	, m_pSearchOptionsHost(nullptr)
+	, m_pSearchResultsHost(nullptr)
+	, m_pBreakpointsHost(nullptr)
+	, m_pBreakpointsTreeCtrl(nullptr)
 	, m_pPropertiesHost(nullptr)
 	, m_pPropertiesTree(nullptr)
 	, m_pPropertiesFolder(nullptr)
@@ -255,8 +281,22 @@ CHyperGraphDialog::CHyperGraphDialog()
 
 CHyperGraphDialog::~CHyperGraphDialog()
 {
-	SAFE_DELETE(m_pSearchResultsCtrl);
-	SAFE_DELETE(m_pSearchOptionsView);
+	if (m_breakpointsHostWindow.GetSafeHwnd())
+		m_breakpointsHostWindow.Detach();
+	m_pBreakpointsTreeCtrl = nullptr;
+	SAFE_DELETE(m_pBreakpointsHost);
+	if (m_componentsHostWindow.GetSafeHwnd())
+		m_componentsHostWindow.Detach();
+	m_pComponentsReportCtrl = nullptr;
+	SAFE_DELETE(m_pComponentsHost);
+	if (m_searchResultsHostWindow.GetSafeHwnd())
+		m_searchResultsHostWindow.Detach();
+	if (m_searchOptionsHostWindow.GetSafeHwnd())
+		m_searchOptionsHostWindow.Detach();
+	m_pSearchResultsCtrl = nullptr;
+	m_pSearchOptionsView = nullptr;
+	SAFE_DELETE(m_pSearchResultsHost);
+	SAFE_DELETE(m_pSearchOptionsHost);
 	SAFE_DELETE(m_pGraphProperties);
 	SAFE_DELETE(m_pGraphTokens);
 	m_view.SetPropertyTree(nullptr);
@@ -365,7 +405,6 @@ BOOL CHyperGraphDialog::OnInitDialog()
 
 	// set tool status
 	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(true);
-	m_componentsReportCtrl.SetComponentFilterMask(m_componentsViewMask);
 	m_view.SetComponentViewMask(m_componentsViewMask);
 
 	// Right pane needs to be created before left pane since left pane will receive window events right after creation
@@ -512,25 +551,40 @@ void CHyperGraphDialog::CreateRightPane()
 	// Search
 	CXTPDockingPane* pSearchPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_SEARCH_PANE, CRect(0, 0, panelWidth, 285), xtpPaneDockBottom, pDockPane);
 	pSearchPane->SetTitle(_T("Search"));
-	m_pSearchOptionsView = new CFlowGraphSearchCtrl(this);
+	m_pSearchOptionsHost = new QWinWidget(this);
+	auto* pSearchOptionsLayout = new QVBoxLayout(m_pSearchOptionsHost);
+	pSearchOptionsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pSearchOptionsView = new CFlowGraphSearchCtrl(this, m_pSearchOptionsHost);
+	pSearchOptionsLayout->addWidget(m_pSearchOptionsView);
+	m_pSearchOptionsHost->show();
+	VERIFY(m_searchOptionsHostWindow.Attach(reinterpret_cast<HWND>(m_pSearchOptionsHost->winId())));
 
 	CXTPDockingPane* pSearchResultsPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_SEARCHRESULTS_PANE, rc, xtpPaneDockBottom, pSearchPane);
 	pSearchResultsPane->SetTitle(_T("SearchResults"));
 	//pSearchResultsPane->SetMinTrackSize(CSize(100,50));
 
-	m_pSearchResultsCtrl = new CFlowGraphSearchResultsCtrl(this);
-	m_pSearchResultsCtrl->Create(WS_CHILD | WS_BORDER, CRect(0, 0, 0, 0), this, 0);
-	m_pSearchResultsCtrl->SetOwner(this);
+	m_pSearchResultsHost = new QWinWidget(this);
+	auto* pSearchResultsLayout = new QVBoxLayout(m_pSearchResultsHost);
+	pSearchResultsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pSearchResultsCtrl = new CFlowGraphSearchResultsCtrl(this, m_pSearchResultsHost);
+	pSearchResultsLayout->addWidget(m_pSearchResultsCtrl);
+	m_pSearchResultsHost->show();
+	VERIFY(m_searchResultsHostWindow.Attach(reinterpret_cast<HWND>(m_pSearchResultsHost->winId())));
 
 	// set the results control for the search control
 	m_pSearchOptionsView->SetResultsCtrl(m_pSearchResultsCtrl);
-	m_pSearchOptionsView->SetOwner(this);
 
 	//////////////////////////////////////////////////////////////////////////
 	// Breakpoints
 	CXTPDockingPane* pBreakpoints = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_BREAKPOINTS_PANE, CRect(0, 0, panelWidth, 200), xtpPaneDockBottom, pSearchResultsPane);
 	pBreakpoints->SetTitle(_T("Breakpoints"));
-	m_breakpointsTreeCtrl.Create(WS_CHILD | WS_TABSTOP, rc, this, IDC_BREAKPOINTS);
+	m_pBreakpointsHost = new QWinWidget(this);
+	auto* pBreakpointsLayout = new QVBoxLayout(m_pBreakpointsHost);
+	pBreakpointsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pBreakpointsTreeCtrl = new CBreakpointsTreeCtrl(this, m_pBreakpointsHost);
+	pBreakpointsLayout->addWidget(m_pBreakpointsTreeCtrl);
+	m_pBreakpointsHost->show();
+	VERIFY(m_breakpointsHostWindow.Attach(reinterpret_cast<HWND>(m_pBreakpointsHost->winId())));
 }
 
 void CHyperGraphDialog::CreateLeftPane()
@@ -542,34 +596,23 @@ void CHyperGraphDialog::CreateLeftPane()
 	CXTPDockingPane* pComponentsPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_COMPONENTS_PANE, rc, xtpPaneDockLeft);
 	pComponentsPane->SetTitle(_T("Nodes"));
 
-	m_componentsTaskPanel.Create(WS_CHILD, rc, this, 0);
-	m_componentsTaskPanel.SetBehaviour(xtpTaskPanelBehaviourExplorer);
-	m_componentsTaskPanel.SetTheme(xtpTaskPanelThemeNativeWinXP);
-	m_componentsTaskPanel.SetHotTrackStyle(xtpTaskPanelHighlightItem);
-	m_componentsTaskPanel.SetSelectItemOnFocus(TRUE);
-	m_componentsTaskPanel.AllowDrag(FALSE);
-	m_componentsTaskPanel.SetAnimation(xtpTaskPanelAnimationNo);
-	m_componentsTaskPanel.GetPaintManager()->m_rcGroupOuterMargins.SetRect(0, 0, 0, 0);
-	m_componentsTaskPanel.GetPaintManager()->m_rcGroupInnerMargins.SetRect(0, 0, 0, 0);
-	m_componentsTaskPanel.GetPaintManager()->m_rcItemOuterMargins.SetRect(0, 0, 0, 0);
-	m_componentsTaskPanel.GetPaintManager()->m_rcItemInnerMargins.SetRect(1, 1, 1, 1);
-	m_componentsTaskPanel.GetPaintManager()->m_rcControlMargins.SetRect(2, 0, 2, 0);
-	m_componentsTaskPanel.GetPaintManager()->m_nGroupSpacing = 0;
-
-	CXTPTaskPanelGroup* pNodeGroup = m_componentsTaskPanel.AddGroup(ID_COMPONENTS_GROUP);
-	pNodeGroup->ShowCaption(FALSE);
-	pNodeGroup->AddTextItem(_T("Search keyword:"));
-	m_componentSearchEdit.Create(WS_CHILD | WS_VISIBLE | WS_BORDER | ES_MULTILINE, CRect(0, 0, 90, 20), this, IDC_COMPONENT_SEARCH);
-	m_componentSearchEdit.SetFont(CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont));
-	m_componentSearchEdit.SetParent(&m_componentsTaskPanel);
-	pNodeGroup->AddControlItem(m_componentSearchEdit.GetSafeHwnd());
-
-	pNodeGroup->AddTextItem(_T("Reference:"));
-	m_componentsReportCtrl.Create(WS_CHILD | WS_TABSTOP, CRect(0, 0, 220, 1100), this, IDC_HYPERGRAPH_COMPONENTS);
-	m_componentsReportCtrl.SetDialog(this);
-	m_componentsReportCtrl.SetParent(&m_componentsTaskPanel);
-	m_componentsReportCtrl.Reload();
-	pNodeGroup->AddControlItem(m_componentsReportCtrl.GetSafeHwnd());
+	m_pComponentsHost = new QWinWidget(this);
+	auto* pComponentsLayout = new QVBoxLayout(m_pComponentsHost);
+	pComponentsLayout->setContentsMargins(6, 6, 6, 6);
+	pComponentsLayout->addWidget(new QLabel(QObject::tr("Search keyword:"), m_pComponentsHost));
+	auto* pSearchEdit = new QLineEdit(m_pComponentsHost);
+	pSearchEdit->setClearButtonEnabled(true);
+	pComponentsLayout->addWidget(pSearchEdit);
+	pComponentsLayout->addWidget(new QLabel(QObject::tr("Reference:"), m_pComponentsHost));
+	m_pComponentsReportCtrl = new CHyperGraphComponentsReportCtrl(m_pComponentsHost);
+	m_pComponentsReportCtrl->SetDialog(this);
+	m_pComponentsReportCtrl->SetComponentFilterMask(m_componentsViewMask);
+	m_pComponentsReportCtrl->Reload();
+	pComponentsLayout->addWidget(m_pComponentsReportCtrl, 1);
+	QObject::connect(pSearchEdit, &QLineEdit::textChanged, m_pComponentsReportCtrl,
+	                 [this](const QString& keyword) { m_pComponentsReportCtrl->SetSearchKeyword(keyword); });
+	m_pComponentsHost->show();
+	VERIFY(m_componentsHostWindow.Attach(reinterpret_cast<HWND>(m_pComponentsHost->winId())));
 
 	//////////////////////////////////////////////////////////////////////////
 	// Graphs
@@ -627,20 +670,24 @@ LRESULT CHyperGraphDialog::OnDockingPaneNotify(WPARAM wParam, LPARAM lParam)
 				m_graphsTreeCtrl.ShowWindow(SW_SHOW);
 				break;
 			case IDW_HYPERGRAPH_COMPONENTS_PANE:
-				pwndDockWindow->Attach(&m_componentsTaskPanel);
-				m_componentsTaskPanel.ShowWindow(SW_SHOW);
+				pwndDockWindow->Attach(&m_componentsHostWindow);
+				m_componentsHostWindow.ShowWindow(SW_SHOW);
+				FitEmbeddedQtHostToNativeParent(m_pComponentsHost);
 				break;
 			case IDW_HYPERGRAPH_SEARCH_PANE:
-				pwndDockWindow->Attach(m_pSearchOptionsView);
-				m_pSearchOptionsView->ShowWindow(SW_SHOW);
+				pwndDockWindow->Attach(&m_searchOptionsHostWindow);
+				m_searchOptionsHostWindow.ShowWindow(SW_SHOW);
+				FitEmbeddedQtHostToNativeParent(m_pSearchOptionsHost);
 				break;
 			case IDW_HYPERGRAPH_SEARCHRESULTS_PANE:
-				pwndDockWindow->Attach(m_pSearchResultsCtrl);
-				m_pSearchResultsCtrl->ShowWindow(SW_SHOW);
+				pwndDockWindow->Attach(&m_searchResultsHostWindow);
+				m_searchResultsHostWindow.ShowWindow(SW_SHOW);
+				FitEmbeddedQtHostToNativeParent(m_pSearchResultsHost);
 				break;
 			case IDW_HYPERGRAPH_BREAKPOINTS_PANE:
-				pwndDockWindow->Attach(&m_breakpointsTreeCtrl);
-				m_breakpointsTreeCtrl.ShowWindow(SW_SHOW);
+				pwndDockWindow->Attach(&m_breakpointsHostWindow);
+				m_breakpointsHostWindow.ShowWindow(SW_SHOW);
+				FitEmbeddedQtHostToNativeParent(m_pBreakpointsHost);
 				break;
 			default:
 				return FALSE;
@@ -1106,10 +1153,7 @@ void CHyperGraphDialog::OnFind()
 	// show the pane
 	GetDockingPaneManager()->ShowPane(pSearchPane);
 
-	// goto combo box
-	CWnd* pWnd = m_pSearchOptionsView->GetDlgItem(IDC_COMBO_FIND);
-	assert(pWnd != 0);
-	m_pSearchOptionsView->GotoDlgCtrl(pWnd);
+	m_pSearchOptionsView->FocusSearchInput();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1133,8 +1177,8 @@ BOOL CHyperGraphDialog::OnComponentsViewToggle(UINT nID)
 		return FALSE;
 	}
 	SavePersonalization();
-	m_componentsReportCtrl.SetComponentFilterMask(m_componentsViewMask);
-	m_componentsReportCtrl.Reload();
+	m_pComponentsReportCtrl->SetComponentFilterMask(m_componentsViewMask);
+	m_pComponentsReportCtrl->Reload();
 	m_view.SetComponentViewMask(m_componentsViewMask);
 	return TRUE;
 }
@@ -1228,82 +1272,15 @@ void CHyperGraphDialog::OnDebugFlowgraphTypeUpdate(CCmdUI* pCmdUI)
 	pCmdUI->SetCheck(ignored ? 1 : 0);
 }
 
-void CHyperGraphDialog::OnComponentBeginDrag(CXTPReportRow* pRow, CPoint pt)
+void CHyperGraphDialog::CreateNodeFromList(const CString& nodeClass, const QPoint& globalPosition)
 {
-	if (!pRow)
-		return;
-	CComponentRecord* pRec = static_cast<CComponentRecord*>(pRow->GetRecord());
-	if (!pRec)
-		return;
-	if (pRec->IsGroup())
-		return;
-
-	m_pDragImage = m_componentsReportCtrl.CreateDragImage(pRow);
-	if (m_pDragImage)
+	CPoint point(globalPosition.x(), globalPosition.y());
+	CWnd* pWindow = CWnd::WindowFromPoint(point);
+	if (pWindow == &m_view)
 	{
-		m_pDragImage->BeginDrag(0, CPoint(-10, -10));
-
-		m_dragNodeClass = pRec->GetName();
-
-		ScreenToClient(&pt);
-
-		CRect rc;
-		GetWindowRect(rc);
-
-		CPoint p = pt;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-
-		m_componentsReportCtrl.RedrawControl();
-		m_pDragImage->DragEnter(this, p);
-		SetCapture();
+		m_view.ScreenToClient(&point);
+		m_view.CreateNode(nodeClass, point);
 	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnMouseMove(UINT nFlags, CPoint point)
-{
-	if (m_pDragImage)
-	{
-		CRect rc;
-		GetWindowRect(rc);
-		CPoint p = point;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-		m_pDragImage->DragMove(p);
-		return;
-	}
-
-	__super::OnMouseMove(nFlags, point);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	if (m_pDragImage)
-	{
-		CPoint p;
-		GetCursorPos(&p);
-
-		::ReleaseCapture();
-		m_pDragImage->DragLeave(this);
-		m_pDragImage->EndDrag();
-		m_pDragImage->DeleteImageList();
-		// delete m_pDragImage; // FIXME: crashes
-		m_pDragImage = 0;
-
-		CWnd* wnd = CWnd::WindowFromPoint(p);
-		if (wnd == &m_view)
-		{
-			m_view.ScreenToClient(&p);
-			m_view.CreateNode(m_dragNodeClass, p);
-		}
-
-		return;
-	}
-	__super::OnLButtonUp(nFlags, point);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1444,29 +1421,6 @@ void CHyperGraphDialog::OnGraphsRightClick(NMHDR* pNMHDR, LRESULT* pResult)
 	{
 		int nCmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, screenPoint.x, screenPoint.y, this);
 		ProcessMenu(nCmd, chTreeItems);
-	}
-}
-
-void CHyperGraphDialog::OnBreakpointsRightClick(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	*pResult = 0;
-
-	CPoint screenPoint;
-	if (GetCursorPos(&screenPoint))
-	{
-		UINT uFlags;
-		CPoint point(screenPoint);
-		m_breakpointsTreeCtrl.ScreenToClient(&point);
-		const HTREEITEM hCurrentItem = m_breakpointsTreeCtrl.HitTest(point, &uFlags);
-		if (hCurrentItem && (TVHT_ONITEM & uFlags))
-		{
-			CMenu menu;
-			if (CreateBreakpointContextMenu(menu, hCurrentItem))
-			{
-				const int nCmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, screenPoint.x, screenPoint.y, this);
-				ProcessBreakpointMenu(nCmd, hCurrentItem);
-			}
-		}
 	}
 }
 
@@ -1901,8 +1855,8 @@ void CHyperGraphDialog::SetIgnoreEvents(bool bIgnore, bool bRefresh)
 	if (bRefresh)
 	{
 		m_graphsTreeCtrl.FullReload();
-		m_componentsReportCtrl.Reload();
-		m_breakpointsTreeCtrl.FillBreakpoints();
+		m_pComponentsReportCtrl->Reload();
+		m_pBreakpointsTreeCtrl->FillBreakpoints();
 		m_pGraphProperties->UpdateGraphProperties(m_view.GetGraph());
 		m_pGraphTokens->UpdateGraphProperties(m_view.GetGraph());
 	}
@@ -2181,15 +2135,6 @@ void CHyperGraphDialog::OnSave()
 	GetIEditorImpl()->GetCommandManager()->Execute("general.save_level");
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnComponentSearchEditChange()
-{
-	CString keyword;
-	m_componentSearchEdit.GetWindowText(keyword);
-	m_componentsReportCtrl.SetSearchKeyword(keyword);
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::UpdateNavHistory()
 {
 	// early return, when history is empty anyway [loading...]
@@ -2945,137 +2890,28 @@ void CHyperGraphDialog::OnImportShortcuts()
 	CMFCUtils::ImportShortcuts(GetCommandBars()->GetShortcutManager(), "FlowGraph");
 }
 
-bool CHyperGraphDialog::CreateBreakpointContextMenu(CMenu& roMenu, HTREEITEM hItem)
+void CHyperGraphDialog::ShowBreakpointItem(const SBreakpointItem& breakpointItem)
 {
-	SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(m_breakpointsTreeCtrl.GetItemData(hItem));
+	CHyperFlowGraph* pFlowGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem.flowgraph);
+	if (!pFlowGraph)
+		return;
 
-	if (breakpointItem == NULL)
-		return false;
-
-	roMenu.CreatePopupMenu();
-
-	switch (breakpointItem->type)
+	switch (breakpointItem.type)
 	{
 	case SBreakpointItem::eIT_Graph:
-		{
-			roMenu.AppendMenu(MF_STRING, ID_BREAKPOINT_REMOVE_GRAPH, "Remove Breakpoints for Graph");
-		}
+		SetGraph(pFlowGraph);
+		m_view.FitFlowGraphToView();
 		break;
 	case SBreakpointItem::eIT_Node:
-		{
-			roMenu.AppendMenu(MF_STRING, ID_BREAKPOINT_REMOVE_NODE, "Remove Breakpoints for Node");
-		}
-		break;
 	case SBreakpointItem::eIT_Port:
+		SetGraph(pFlowGraph);
+		if (CFlowNode* pNode = pFlowGraph->FindFlowNode(breakpointItem.addr.node))
 		{
-			if (m_pFlowGraphDebugger)
-			{
-				roMenu.AppendMenu(MF_STRING, ID_BREAKPOINT_REMOVE_PORT, "Remove Breakpoint");
-				roMenu.AppendMenu(MF_SEPARATOR);
-
-				const bool bIsEnabled = m_pFlowGraphDebugger->IsBreakpointEnabled(breakpointItem->flowgraph, breakpointItem->addr);
-				roMenu.AppendMenu(MF_STRING | (bIsEnabled ? MF_CHECKED : MF_UNCHECKED), ID_BREAKPOINT_ENABLE, "Enabled");
-				const bool bIsTracepoint = m_pFlowGraphDebugger->IsTracepoint(breakpointItem->flowgraph, breakpointItem->addr);
-				roMenu.AppendMenu(MF_STRING | (bIsTracepoint ? MF_CHECKED : MF_UNCHECKED), ID_TRACEPOINT_ENABLE, "Tracepoint");
-			}
-		}
-
-		break;
-	}
-
-	return true;
-}
-
-void CHyperGraphDialog::ProcessBreakpointMenu(int nMenuOption, HTREEITEM hItem)
-{
-	switch (nMenuOption)
-	{
-	case ID_BREAKPOINT_REMOVE_GRAPH:
-		{
-			m_breakpointsTreeCtrl.RemoveBreakpointsForGraph(hItem);
+			m_view.CenterViewAroundNode(pNode);
+			pFlowGraph->UnselectAll();
+			pNode->SetSelected(true);
 		}
 		break;
-	case ID_BREAKPOINT_REMOVE_NODE:
-		{
-			m_breakpointsTreeCtrl.RemoveBreakpointsForNode(hItem);
-		}
-		break;
-	case ID_BREAKPOINT_REMOVE_PORT:
-		{
-			m_breakpointsTreeCtrl.RemoveBreakpointForPort(hItem);
-		}
-		break;
-	case ID_BREAKPOINT_ENABLE:
-	case ID_TRACEPOINT_ENABLE:
-		{
-			if (m_pFlowGraphDebugger)
-			{
-				SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(m_breakpointsTreeCtrl.GetItemData(hItem));
-
-				if (breakpointItem == NULL)
-					return;
-
-				if (nMenuOption == ID_BREAKPOINT_ENABLE)
-				{
-					const bool bIsEnabled = m_pFlowGraphDebugger->IsBreakpointEnabled(breakpointItem->flowgraph, breakpointItem->addr);
-					m_breakpointsTreeCtrl.EnableBreakpoint(hItem, !bIsEnabled);
-				}
-				else
-				{
-					const bool bIsTracepoint = m_pFlowGraphDebugger->IsTracepoint(breakpointItem->flowgraph, breakpointItem->addr);
-					m_breakpointsTreeCtrl.EnableTracepoint(hItem, !bIsTracepoint);
-				}
-			}
-		}
-		break;
-	}
-}
-
-void CHyperGraphDialog::OnBreakpointsClick(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	DWORD dw = GetMessagePos();
-	CPoint p(GET_X_LPARAM(dw), GET_Y_LPARAM(dw));
-	m_breakpointsTreeCtrl.ScreenToClient(&p);
-
-	UINT htFlags = 0;
-	HTREEITEM hHitItem = m_breakpointsTreeCtrl.HitTest(p, &htFlags);
-
-	if ((hHitItem != NULL) && (htFlags & TVHT_ONITEM))
-	{
-		SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(m_breakpointsTreeCtrl.GetItemData(hHitItem));
-
-		if (breakpointItem)
-		{
-			CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem->flowgraph);
-
-			if (pFlowgraph == NULL)
-				return;
-
-			switch (breakpointItem->type)
-			{
-			case SBreakpointItem::eIT_Graph:
-				{
-					SetGraph(pFlowgraph);
-					m_view.FitFlowGraphToView();
-				}
-				break;
-			case SBreakpointItem::eIT_Node:
-			case SBreakpointItem::eIT_Port:
-				{
-					SetGraph(pFlowgraph);
-
-					CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpointItem->addr.node);
-
-					if (pNode)
-					{
-						m_view.CenterViewAroundNode(pNode);
-						pFlowgraph->UnselectAll();
-						pNode->SetSelected(true);
-					}
-				}
-				break;
-			}
-		}
 	}
 }
 

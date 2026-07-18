@@ -10,6 +10,7 @@
 
 class CHyperGraphView;
 class CHyperGraphNode;
+class QLabel;
 class QLineEdit;
 class QPlainTextEdit;
 class QVarBlockPropertyTree;
@@ -209,6 +210,10 @@ private:
 
 	void OnAcceptRename();
 	void OnCancelRename();
+	void CreateQuickSearchEdit();
+	void DestroyQuickSearchEdit();
+	void DestroyQtHosts();
+	void UpdateQuickSearchDisplay();
 	void QuickSearchNode(CHyperNode* pNode);
 	void OnAcceptSearch();
 	void OnCancelSearch();
@@ -302,6 +307,8 @@ private:
 
 	QWinWidget*               m_pQuickSearchHost;
 	QLineEdit*                m_pQuickSearchEdit;
+	QLabel*                   m_pQuickSearchResult;
+	QLabel*                   m_pQuickSearchCount;
 	bool                      m_bClosingQuickSearchEdit;
 	THyperNodePtr             m_pQuickSearchNode;
 	std::vector<CString>      m_SearchResults;

@@ -4,592 +4,410 @@
 #include "BreakPointsCtrl.h"
 #include "IEditorImpl.h"
 
-#include <CryFlowGraph/IFlowGraphModuleManager.h>
-
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraph/FlowGraphNode.h"
 #include "HyperGraph/Controls/FlowGraphDebuggerEditor.h"
+#include "HyperGraphEditorWnd.h"
 
-#include "Util/MFCUtil.h"
+#include <QAction>
+#include <QMenu>
+#include <QStyle>
 
-static const int FLOWGRAPH_ICON = 0;
-static const int FLOWNODE_ICON = 1;
-static const int BREAKPOINT_ICON = 2;
-static const int OUTPUT_PORT_ICON = 3;
-static const int INPUT_PORT_ICON = 4;
-static const int DISABLED_BREAKPOINT = 5;
-static const int TRACEPOINT = 6;
-
-#define VALIDATE_DEBUGGER(a) if (!a) return;
-
-IMPLEMENT_DYNAMIC(CBreakpointsTreeCtrl, CTreeCtrl)
-
-BEGIN_MESSAGE_MAP(CBreakpointsTreeCtrl, CTreeCtrl)
-ON_WM_DESTROY()
-END_MESSAGE_MAP()
-
-BOOL CBreakpointsTreeCtrl::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID)
+namespace
 {
-	BOOL ret = __super::Create(dwStyle | WS_BORDER | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_HASLINES | TVS_SHOWSELALWAYS, rect, pParentWnd, nID);
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_FLOWGRAPH_DEBUGGER, 16, RGB(255, 0, 255));
-	SetImageList(&m_imageList, TVSIL_NORMAL);
+enum
+{
+	BreakpointItemType = QTreeWidgetItem::UserType + 20
+};
 
-	m_pFlowGraphDebugger = GetIFlowGraphDebuggerPtr();
+class CBreakpointTreeItem final : public QTreeWidgetItem
+{
+public:
+	CBreakpointTreeItem(QTreeWidget* pTree, const QString& text, const SBreakpointItem& breakpoint)
+		: QTreeWidgetItem(pTree, QStringList(text), BreakpointItemType)
+		, data(breakpoint)
+	{}
+
+	CBreakpointTreeItem(QTreeWidgetItem* pParent, const QString& text, const SBreakpointItem& breakpoint)
+		: QTreeWidgetItem(pParent, QStringList(text), BreakpointItemType)
+		, data(breakpoint)
+	{}
+
+	SBreakpointItem data;
+};
+
+CBreakpointTreeItem* ToBreakpointItem(QTreeWidgetItem* pItem)
+{
+	return pItem && pItem->type() == BreakpointItemType ? static_cast<CBreakpointTreeItem*>(pItem) : nullptr;
+}
+
+const CBreakpointTreeItem* ToBreakpointItem(const QTreeWidgetItem* pItem)
+{
+	return pItem && pItem->type() == BreakpointItemType ? static_cast<const CBreakpointTreeItem*>(pItem) : nullptr;
+}
+
+QString BreakpointToQString(const char* text)
+{
+	return QString::fromLocal8Bit(text ? text : "");
+}
+}
+
+CBreakpointsTreeCtrl::CBreakpointsTreeCtrl(CHyperGraphDialog* pDialog, QWidget* pParent)
+	: QTreeWidget(pParent)
+	, m_pDialog(pDialog)
+	, m_pFlowGraphDebugger(GetIFlowGraphDebuggerPtr())
+	, m_pFlowGraphDebuggerEditor(GetIEditorImpl()->GetFlowGraphDebuggerEditor())
+{
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::SingleSelection);
+	setRootIsDecorated(true);
+	setUniformRowHeights(true);
+	setContextMenuPolicy(Qt::CustomContextMenu);
+
+	QObject::connect(this, &QTreeWidget::customContextMenuRequested, this,
+	                 [this](const QPoint& position) { ShowContextMenu(position); });
+	QObject::connect(this, &QTreeWidget::itemClicked, this,
+	                 [this](QTreeWidgetItem* pItem)
+	                 {
+		                 if (const CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem))
+			                 m_pDialog->ShowBreakpointItem(pBreakpointItem->data);
+	                 });
 
 	if (m_pFlowGraphDebugger)
 	{
 		if (!m_pFlowGraphDebugger->RegisterListener(this, "CBreakpointsTreeCtrl"))
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Could not register as Flowgraph Debugger listener! [CBreakpointsTreeCtrl::Create]");
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING,
+			           "Could not register as Flowgraph Debugger listener! [CBreakpointsTreeCtrl]");
 		}
-
 		FillBreakpoints();
 	}
-
-	m_pFlowGraphDebuggerEditor = GetIEditorImpl()->GetFlowGraphDebuggerEditor();
-
-	return ret;
 }
 
-BOOL CBreakpointsTreeCtrl::DestroyWindow()
+CBreakpointsTreeCtrl::~CBreakpointsTreeCtrl()
 {
 	if (m_pFlowGraphDebugger)
-	{
 		m_pFlowGraphDebugger->UnregisterListener(this);
-	}
-
-	DeleteAllItems();
-
-	return __super::DestroyWindow();
 }
 
-void CBreakpointsTreeCtrl::OnDestroy()
+QTreeWidgetItem* CBreakpointsTreeCtrl::FindItemByGraph(IFlowGraphPtr pFlowGraph) const
 {
-	if (m_pFlowGraphDebugger)
+	for (int index = 0; index < topLevelItemCount(); ++index)
 	{
-		m_pFlowGraphDebugger->UnregisterListener(this);
+		QTreeWidgetItem* pItem = topLevelItem(index);
+		const CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+		if (pBreakpointItem && pBreakpointItem->data.flowgraph == pFlowGraph)
+			return pItem;
 	}
-
-	DeleteAllItems();
-
-	return __super::OnDestroy();
+	return nullptr;
 }
 
-void CBreakpointsTreeCtrl::DeleteItem(HTREEITEM hItem)
+QTreeWidgetItem* CBreakpointsTreeCtrl::FindItemByNode(QTreeWidgetItem* pGraphItem, TFlowNodeId nodeId) const
 {
-	if (hItem)
+	if (!pGraphItem)
+		return nullptr;
+	for (int index = 0; index < pGraphItem->childCount(); ++index)
 	{
-		SBreakpointItem* pBreakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-		SAFE_DELETE(pBreakpointItem);
+		QTreeWidgetItem* pItem = pGraphItem->child(index);
+		const CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+		if (pBreakpointItem && pBreakpointItem->data.addr.node == nodeId)
+			return pItem;
 	}
-
-	__super::DeleteItem(hItem);
+	return nullptr;
 }
 
-void CBreakpointsTreeCtrl::DeleteAllItems()
+QTreeWidgetItem* CBreakpointsTreeCtrl::FindItemByPort(QTreeWidgetItem* pNodeItem, TFlowPortId portId, bool isOutput) const
 {
-	for (HTREEITEM hItem = GetRootItem(); hItem; hItem = GetNextItem(hItem))
+	if (!pNodeItem)
+		return nullptr;
+	for (int index = 0; index < pNodeItem->childCount(); ++index)
 	{
-		SBreakpointItem* pBreakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-		SAFE_DELETE(pBreakpointItem);
+		QTreeWidgetItem* pItem = pNodeItem->child(index);
+		const CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+		if (pBreakpointItem && pBreakpointItem->data.addr.port == portId && pBreakpointItem->data.addr.isOutput == isOutput)
+			return pItem;
 	}
-
-	__super::DeleteAllItems();
-}
-
-HTREEITEM CBreakpointsTreeCtrl::GetNextItem(HTREEITEM hItem)
-{
-	if (ItemHasChildren(hItem))
-		return GetChildItem(hItem);
-
-	HTREEITEM tmp;
-	if ((tmp = GetNextSiblingItem(hItem)) != NULL)
-		return tmp;
-
-	HTREEITEM p = hItem;
-	while ((p = GetParentItem(p)) != NULL)
-	{
-		if ((tmp = GetNextSiblingItem(p)) != NULL)
-			return tmp;
-	}
-	return NULL;
-}
-
-HTREEITEM CBreakpointsTreeCtrl::FindItemByGraph(CTreeCtrl* pTreeCtrl, HTREEITEM hRootItem, IFlowGraphPtr pFlowgraph)
-{
-	if (pTreeCtrl->ItemHasChildren(hRootItem))
-	{
-		do
-		{
-			if (HTREEITEM hNodeItem = pTreeCtrl->GetChildItem(hRootItem))
-			{
-				if (HTREEITEM hPortItem = pTreeCtrl->GetChildItem(hNodeItem))
-				{
-					SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(pTreeCtrl->GetItemData(hPortItem));
-					if (breakpointItem && (breakpointItem->flowgraph == pFlowgraph))
-						return hRootItem;
-				}
-			}
-		}
-		while (hRootItem = pTreeCtrl->GetNextSiblingItem(hRootItem));
-	}
-
-	return NULL;
-}
-
-HTREEITEM CBreakpointsTreeCtrl::FindItemByNode(CTreeCtrl* pTreeCtrl, HTREEITEM hGraphItem, TFlowNodeId nodeId)
-{
-	if (pTreeCtrl->ItemHasChildren(hGraphItem))
-	{
-		HTREEITEM hNodeItem = pTreeCtrl->GetChildItem(hGraphItem);
-
-		if (hNodeItem)
-		{
-			do
-			{
-				HTREEITEM hPortItem = pTreeCtrl->GetChildItem(hNodeItem);
-				do
-				{
-					SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(pTreeCtrl->GetItemData(hPortItem));
-					if (breakpointItem && (breakpointItem->addr.node == nodeId))
-						return hNodeItem;
-				}
-				while (hPortItem = pTreeCtrl->GetNextSiblingItem(hPortItem));
-
-			}
-			while (hNodeItem = pTreeCtrl->GetNextSiblingItem(hNodeItem));
-		}
-	}
-
-	return NULL;
-}
-
-HTREEITEM CBreakpointsTreeCtrl::FindItemByPort(CTreeCtrl* pTreeCtrl, HTREEITEM hNodeItem, TFlowPortId portId, bool isOutput)
-{
-	if (pTreeCtrl->ItemHasChildren(hNodeItem))
-	{
-		HTREEITEM hPortItem = pTreeCtrl->GetChildItem(hNodeItem);
-
-		if (hPortItem)
-		{
-			do
-			{
-				SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(pTreeCtrl->GetItemData(hPortItem));
-				if (breakpointItem && (breakpointItem->addr.port == portId) && (breakpointItem->addr.isOutput == isOutput))
-					return hPortItem;
-			}
-			while (hPortItem = pTreeCtrl->GetNextSiblingItem(hPortItem));
-		}
-	}
-
-	return NULL;
+	return nullptr;
 }
 
 void CBreakpointsTreeCtrl::OnBreakpointAdded(const SBreakPoint& breakpoint)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
+	if (!m_pFlowGraphDebugger)
+		return;
 
 	IFlowGraphPtr pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(breakpoint.flowGraph);
-	CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pFlowGraph);
+	CHyperFlowGraph* pHyperGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pFlowGraph);
+	if (!pHyperGraph)
+		return;
 
-	if (pFlowgraph)
+	SBreakpointItem graphData { pFlowGraph, breakpoint.addr, SBreakpointItem::eIT_Graph };
+	QTreeWidgetItem* pGraphItem = FindItemByGraph(pFlowGraph);
+	if (!pGraphItem)
 	{
-		HTREEITEM hGraphItem = FindItemByGraph(this, GetRootItem(), pFlowGraph);
+		pGraphItem = new CBreakpointTreeItem(this, BreakpointToQString(pHyperGraph->GetName()), graphData);
+		pGraphItem->setIcon(0, style()->standardIcon(QStyle::SP_DirIcon));
+	}
 
-		if (hGraphItem)
+	CFlowNode* pNode = pHyperGraph->FindFlowNode(breakpoint.addr.node);
+	if (!pNode)
+		return;
+
+	SBreakpointItem nodeData { pFlowGraph, breakpoint.addr, SBreakpointItem::eIT_Node };
+	QTreeWidgetItem* pNodeItem = FindItemByNode(pGraphItem, breakpoint.addr.node);
+	if (!pNodeItem)
+	{
+		pNodeItem = new CBreakpointTreeItem(pGraphItem, BreakpointToQString(pNode->GetUIClassName()), nodeData);
+		pNodeItem->setIcon(0, style()->standardIcon(QStyle::SP_FileIcon));
+	}
+
+	if (!FindItemByPort(pNodeItem, breakpoint.addr.port, breakpoint.addr.isOutput))
+	{
+		CHyperNodePort* pPort = pNode->FindPort(breakpoint.addr.port, !breakpoint.addr.isOutput);
+		if (pPort)
 		{
-			HTREEITEM nodeItem = FindItemByNode(this, hGraphItem, breakpoint.addr.node);
-			CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpoint.addr.node);
-			CHyperNodePort* pPort = pNode->FindPort(breakpoint.addr.port, !breakpoint.addr.isOutput);
-
-			if (nodeItem)
-			{
-				HTREEITEM portItem = FindItemByPort(this, nodeItem, breakpoint.addr.port, breakpoint.addr.isOutput);
-
-				if (!portItem)
-				{
-					if (pPort)
-					{
-						const int icon = breakpoint.addr.isOutput ? OUTPUT_PORT_ICON : INPUT_PORT_ICON;
-						portItem = InsertItem(pPort->GetHumanName(), icon, icon, nodeItem, TVI_SORT);
-
-						SBreakpointItem* breakPointData = new SBreakpointItem();
-						breakPointData->flowgraph = pFlowGraph;
-						breakPointData->addr = breakpoint.addr;
-						breakPointData->type = SBreakpointItem::eIT_Port;
-
-						SetItemData(portItem, (DWORD_PTR)breakPointData);
-						Expand(nodeItem, TVE_EXPAND);
-					}
-				}
-			}
-			else
-			{
-				nodeItem = InsertItem(pNode->GetUIClassName(), FLOWNODE_ICON, FLOWNODE_ICON, hGraphItem, TVI_SORT);
-
-				SBreakpointItem* breakPointData = new SBreakpointItem();
-				breakPointData->flowgraph = pFlowGraph;
-				breakPointData->addr = breakpoint.addr;
-				breakPointData->type = SBreakpointItem::eIT_Node;
-				SetItemData(nodeItem, (DWORD_PTR)breakPointData);
-
-				if (pPort)
-				{
-					const int icon = breakpoint.addr.isOutput ? OUTPUT_PORT_ICON : INPUT_PORT_ICON;
-					HTREEITEM portItem = InsertItem(pPort->GetHumanName(), icon, icon, nodeItem, TVI_SORT);
-					SBreakpointItem* breakPointData = new SBreakpointItem();
-					breakPointData->flowgraph = pFlowGraph;
-					breakPointData->addr = breakpoint.addr;
-					breakPointData->type = SBreakpointItem::eIT_Port;
-
-					SetItemData(portItem, (DWORD_PTR)breakPointData);
-					Expand(nodeItem, TVE_EXPAND);
-				}
-			}
-		}
-		else
-		{
-			hGraphItem = InsertItem(pFlowgraph->GetName(), FLOWGRAPH_ICON, FLOWGRAPH_ICON, NULL, TVI_SORT);
-
-			SBreakpointItem* breakPointData = new SBreakpointItem();
-			breakPointData->flowgraph = pFlowGraph;
-			breakPointData->addr = breakpoint.addr;
-			breakPointData->type = SBreakpointItem::eIT_Graph;
-			SetItemData(hGraphItem, (DWORD_PTR)breakPointData);
-
-			CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpoint.addr.node);
-
-			if (pNode)
-			{
-				HTREEITEM nodeItem = InsertItem(pNode->GetUIClassName(), FLOWNODE_ICON, FLOWNODE_ICON, hGraphItem, TVI_SORT);
-				CHyperNodePort* pPort = pNode->FindPort(breakpoint.addr.port, !breakpoint.addr.isOutput);
-
-				SBreakpointItem* breakPointData = new SBreakpointItem();
-				breakPointData->flowgraph = pFlowGraph;
-				breakPointData->addr = breakpoint.addr;
-				breakPointData->type = SBreakpointItem::eIT_Node;
-				SetItemData(nodeItem, (DWORD_PTR)breakPointData);
-
-				if (pPort)
-				{
-					const int icon = breakpoint.addr.isOutput ? OUTPUT_PORT_ICON : INPUT_PORT_ICON;
-					HTREEITEM portItem = InsertItem(pPort->GetHumanName(), icon, icon, nodeItem, TVI_SORT);
-
-					SBreakpointItem* breakPointData = new SBreakpointItem();
-					breakPointData->flowgraph = pFlowGraph;
-					breakPointData->addr = breakpoint.addr;
-					breakPointData->type = SBreakpointItem::eIT_Port;
-
-					SetItemData(portItem, (DWORD_PTR)breakPointData);
-					Expand(hGraphItem, TVE_EXPAND);
-					Expand(nodeItem, TVE_EXPAND);
-				}
-			}
+			SBreakpointItem portData { pFlowGraph, breakpoint.addr, SBreakpointItem::eIT_Port };
+			auto* pPortItem = new CBreakpointTreeItem(pNodeItem, BreakpointToQString(pPort->GetHumanName()), portData);
+			const bool enabled = m_pFlowGraphDebugger->IsBreakpointEnabled(breakpoint.flowGraph, breakpoint.addr);
+			const bool tracepoint = m_pFlowGraphDebugger->IsTracepoint(breakpoint.flowGraph, breakpoint.addr);
+			UpdatePortAppearance(pPortItem, enabled, tracepoint);
 		}
 	}
+
+	pGraphItem->setExpanded(true);
+	pNodeItem->setExpanded(true);
+	sortItems(0, Qt::AscendingOrder);
 }
 
 void CBreakpointsTreeCtrl::OnBreakpointRemoved(const SBreakPoint& breakpoint)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
+	QTreeWidgetItem* pPortItem = GetPortItem(breakpoint);
+	if (!pPortItem)
+		return;
 
-	IFlowGraphPtr pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(breakpoint.flowGraph);
-	HTREEITEM hGraphItem = FindItemByGraph(this, GetRootItem(), pFlowGraph);
-
-	if (hGraphItem)
-	{
-		HTREEITEM nodeItem = FindItemByNode(this, hGraphItem, breakpoint.addr.node);
-		HTREEITEM portItem = FindItemByPort(this, nodeItem, breakpoint.addr.port, breakpoint.addr.isOutput);
-
-		if (portItem && nodeItem)
-		{
-			DeleteItem(portItem);
-
-			if (ItemHasChildren(nodeItem) == FALSE)
-			{
-				DeleteItem(nodeItem);
-			}
-
-			if (ItemHasChildren(hGraphItem) == FALSE)
-			{
-				DeleteItem(hGraphItem);
-			}
-		}
-	}
+	QTreeWidgetItem* pNodeItem = pPortItem->parent();
+	QTreeWidgetItem* pGraphItem = pNodeItem ? pNodeItem->parent() : nullptr;
+	delete pPortItem;
+	if (pNodeItem && pNodeItem->childCount() == 0)
+		delete pNodeItem;
+	if (pGraphItem && pGraphItem->childCount() == 0)
+		delete pGraphItem;
 }
 
-void CBreakpointsTreeCtrl::OnAllBreakpointsRemovedForNode(IFlowGraphPtr pFlowGraph, TFlowNodeId nodeID)
+void CBreakpointsTreeCtrl::OnAllBreakpointsRemovedForNode(IFlowGraphPtr pFlowGraph, TFlowNodeId nodeId)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
-
+	if (!m_pFlowGraphDebugger)
+		return;
 	pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(pFlowGraph);
-	HTREEITEM hGraphItem = FindItemByGraph(this, GetRootItem(), pFlowGraph);
-
-	if (hGraphItem)
-	{
-		HTREEITEM nodeItem = FindItemByNode(this, hGraphItem, nodeID);
-
-		if (nodeItem)
-		{
-			HTREEITEM portItem = GetChildItem(nodeItem);
-			while (portItem && ItemHasChildren(nodeItem))
-			{
-				HTREEITEM tempPortItem = portItem;
-				portItem = GetNextSiblingItem(tempPortItem);
-				DeleteItem(tempPortItem);
-			}
-
-			DeleteItem(nodeItem);
-
-			if (ItemHasChildren(hGraphItem) == FALSE)
-			{
-				DeleteItem(hGraphItem);
-			}
-		}
-	}
-}
-
-void CBreakpointsTreeCtrl::OnBreakpointHit(const SBreakPoint& breakpoint)
-{
-	HTREEITEM hPortItem = GetPortItem(breakpoint);
-
-	if (hPortItem)
-	{
-		string val;
-		breakpoint.value.GetValueWithConversion(val);
-		string itemtext = GetItemText(hPortItem);
-		SetItemText(hPortItem, itemtext + " - (" + val + ")");
-		SetItemImage(hPortItem, BREAKPOINT_ICON, BREAKPOINT_ICON);
-		SelectItem(hPortItem);
-	}
+	QTreeWidgetItem* pGraphItem = FindItemByGraph(pFlowGraph);
+	QTreeWidgetItem* pNodeItem = FindItemByNode(pGraphItem, nodeId);
+	if (pNodeItem)
+		delete pNodeItem;
+	if (pGraphItem && pGraphItem->childCount() == 0)
+		delete pGraphItem;
 }
 
 void CBreakpointsTreeCtrl::OnAllBreakpointsRemovedForGraph(IFlowGraphPtr pFlowGraph)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
-
+	if (!m_pFlowGraphDebugger)
+		return;
 	pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(pFlowGraph);
-	HTREEITEM hGraphItem = FindItemByGraph(this, GetRootItem(), pFlowGraph);
+	delete FindItemByGraph(pFlowGraph);
+}
 
-	if (hGraphItem)
-	{
-		HTREEITEM nodeItem = GetChildItem(hGraphItem);
+QTreeWidgetItem* CBreakpointsTreeCtrl::GetPortItem(const SBreakPointBase& breakpoint) const
+{
+	if (!m_pFlowGraphDebugger)
+		return nullptr;
 
-		while (nodeItem && ItemHasChildren(hGraphItem))
-		{
-			HTREEITEM portItem = GetChildItem(nodeItem);
+	IFlowGraphPtr pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(breakpoint.flowGraph);
+	QTreeWidgetItem* pGraphItem = FindItemByGraph(pFlowGraph);
+	QTreeWidgetItem* pNodeItem = FindItemByNode(pGraphItem, breakpoint.addr.node);
+	return FindItemByPort(pNodeItem, breakpoint.addr.port, breakpoint.addr.isOutput);
+}
 
-			while (portItem && ItemHasChildren(nodeItem))
-			{
-				HTREEITEM tempPortItem = portItem;
-				portItem = GetNextSiblingItem(tempPortItem);
-				DeleteItem(tempPortItem);
-			}
+void CBreakpointsTreeCtrl::OnBreakpointHit(const SBreakPoint& breakpoint)
+{
+	QTreeWidgetItem* pPortItem = GetPortItem(breakpoint);
+	if (!pPortItem)
+		return;
 
-			HTREEITEM tempItem = nodeItem;
-			nodeItem = GetNextSiblingItem(tempItem);
-			DeleteItem(tempItem);
-		}
-
-		DeleteItem(hGraphItem);
-	}
+	string value;
+	breakpoint.value.GetValueWithConversion(value);
+	pPortItem->setText(0, QString("%1 - (%2)").arg(pPortItem->text(0), BreakpointToQString(value.c_str())));
+	pPortItem->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxWarning));
+	setCurrentItem(pPortItem);
+	scrollToItem(pPortItem);
 }
 
 void CBreakpointsTreeCtrl::OnBreakpointInvalidated(const SBreakPoint& breakpoint)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
+	QTreeWidgetItem* pPortItem = GetPortItem(breakpoint);
+	if (!pPortItem || !m_pFlowGraphDebugger)
+		return;
 
-	HTREEITEM hPortItem = GetPortItem(breakpoint);
+	IFlowGraphPtr pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(breakpoint.flowGraph);
+	CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pFlowGraph);
+	CFlowNode* pNode = pGraph ? pGraph->FindFlowNode(breakpoint.addr.node) : nullptr;
+	CHyperNodePort* pPort = pNode ? pNode->FindPort(breakpoint.addr.port, !breakpoint.addr.isOutput) : nullptr;
+	if (pPort)
+		pPortItem->setText(0, BreakpointToQString(pPort->GetHumanName()));
 
-	if (hPortItem)
-	{
-		IFlowGraphPtr pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(breakpoint.flowGraph);
-		CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pFlowGraph);
-		CFlowNode* pNode = pGraph->FindFlowNode(breakpoint.addr.node);
-
-		if (pNode)
-		{
-			CHyperNodePort* pPort = pNode->FindPort(breakpoint.addr.port, !breakpoint.addr.isOutput);
-
-			if (pPort)
-			{
-				SetItemText(hPortItem, pPort->GetHumanName());
-			}
-		}
-		const int icon = breakpoint.addr.isOutput ? OUTPUT_PORT_ICON : INPUT_PORT_ICON;
-		SetItemImage(hPortItem, icon, icon);
-		SelectItem(NULL);
-	}
+	UpdatePortAppearance(pPortItem, true, false);
+	setCurrentItem(nullptr);
 }
 
 void CBreakpointsTreeCtrl::OnEnableBreakpoint(const SBreakPoint& breakpoint, bool enable)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
-
-	HTREEITEM hPortItem = GetPortItem(breakpoint);
-
-	if (hPortItem)
-	{
-		const int defaultIcon = breakpoint.addr.isOutput ? OUTPUT_PORT_ICON : INPUT_PORT_ICON;
-		int icon = defaultIcon;
-
-		const bool bIsTracepoint = m_pFlowGraphDebugger->IsTracepoint(breakpoint.flowGraph, breakpoint.addr);
-
-		if (enable && bIsTracepoint)
-			icon = TRACEPOINT;
-		else if (!enable)
-			icon = DISABLED_BREAKPOINT;
-
-		SetItemImage(hPortItem, icon, icon);
-	}
+	QTreeWidgetItem* pPortItem = GetPortItem(breakpoint);
+	if (!pPortItem || !m_pFlowGraphDebugger)
+		return;
+	UpdatePortAppearance(pPortItem, enable, m_pFlowGraphDebugger->IsTracepoint(breakpoint.flowGraph, breakpoint.addr));
 }
 
 void CBreakpointsTreeCtrl::OnEnableTracepoint(const STracePoint& tracepoint, bool enable)
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
+	QTreeWidgetItem* pPortItem = GetPortItem(tracepoint);
+	if (!pPortItem || !m_pFlowGraphDebugger)
+		return;
+	const bool breakpointEnabled = m_pFlowGraphDebugger->IsBreakpointEnabled(tracepoint.flowGraph, tracepoint.addr);
+	UpdatePortAppearance(pPortItem, breakpointEnabled, enable);
+}
 
-	HTREEITEM hPortItem = GetPortItem(tracepoint);
-	const bool bIsEnabled = m_pFlowGraphDebugger->IsBreakpointEnabled(tracepoint.flowGraph, tracepoint.addr);
+void CBreakpointsTreeCtrl::UpdatePortAppearance(QTreeWidgetItem* pItem, bool enabled, bool tracepoint)
+{
+	if (!pItem)
+		return;
+	const CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (!pBreakpointItem)
+		return;
 
-	if (hPortItem && bIsEnabled)
+	QStyle::StandardPixmap icon = pBreakpointItem->data.addr.isOutput ? QStyle::SP_ArrowRight : QStyle::SP_ArrowLeft;
+	if (!enabled)
+		icon = QStyle::SP_DialogCancelButton;
+	else if (tracepoint)
+		icon = QStyle::SP_MessageBoxInformation;
+	pItem->setIcon(0, style()->standardIcon(icon));
+	pItem->setForeground(0, enabled ? palette().brush(QPalette::Text) : palette().brush(QPalette::Disabled, QPalette::Text));
+}
+
+void CBreakpointsTreeCtrl::RemoveBreakpointForPort(QTreeWidgetItem* pItem)
+{
+	CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (!pBreakpointItem || !m_pFlowGraphDebuggerEditor)
+		return;
+	CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pBreakpointItem->data.flowgraph);
+	CFlowNode* pNode = pGraph ? pGraph->FindFlowNode(pBreakpointItem->data.addr.node) : nullptr;
+	CHyperNodePort* pPort = pNode ? pNode->FindPort(pBreakpointItem->data.addr.port, !pBreakpointItem->data.addr.isOutput) : nullptr;
+	if (pNode && pPort)
 	{
-		const int defaultIcon = tracepoint.addr.isOutput ? OUTPUT_PORT_ICON : INPUT_PORT_ICON;
-		const int icon = enable ? TRACEPOINT : defaultIcon;
-		SetItemImage(hPortItem, icon, icon);
+		m_pFlowGraphDebuggerEditor->RemoveBreakpoint(pNode, pPort);
+		pNode->Invalidate(true, false);
 	}
 }
 
-HTREEITEM CBreakpointsTreeCtrl::GetPortItem(const SBreakPointBase& breakpoint)
+void CBreakpointsTreeCtrl::RemoveBreakpointsForGraph(QTreeWidgetItem* pItem)
 {
-	if (!m_pFlowGraphDebugger)
-	{
-		return NULL;
-	}
-
-	IFlowGraphPtr pFlowGraph = m_pFlowGraphDebugger->GetRootGraph(breakpoint.flowGraph);
-	const HTREEITEM hGraphItem = FindItemByGraph(this, GetRootItem(), pFlowGraph);
-
-	if (hGraphItem)
-	{
-		const HTREEITEM nodeItem = FindItemByNode(this, hGraphItem, breakpoint.addr.node);
-		HTREEITEM portItem = FindItemByPort(this, nodeItem, breakpoint.addr.port, breakpoint.addr.isOutput);
-
-		return portItem;
-	}
-
-	return NULL;
+	CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (pBreakpointItem && m_pFlowGraphDebuggerEditor)
+		m_pFlowGraphDebuggerEditor->RemoveAllBreakpointsForGraph(pBreakpointItem->data.flowgraph);
 }
 
-void CBreakpointsTreeCtrl::RemoveBreakpointForPort(HTREEITEM hItem)
+void CBreakpointsTreeCtrl::RemoveBreakpointsForNode(QTreeWidgetItem* pItem)
 {
-	SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-
-	if (breakpointItem)
-	{
-		if (m_pFlowGraphDebuggerEditor)
-		{
-			CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem->flowgraph);
-			if (pFlowgraph)
-			{
-				CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpointItem->addr.node);
-				CHyperNodePort* pPort = pNode->FindPort(breakpointItem->addr.port, !breakpointItem->addr.isOutput);
-				m_pFlowGraphDebuggerEditor->RemoveBreakpoint(pNode, pPort);
-				pNode->Invalidate(true, false);
-			}
-		}
-	}
-}
-
-void CBreakpointsTreeCtrl::RemoveBreakpointsForGraph(HTREEITEM hItem)
-{
-	SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-
-	if (breakpointItem)
-	{
-		if (m_pFlowGraphDebuggerEditor)
-		{
-			CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem->flowgraph);
-			if (pFlowgraph)
-			{
-				m_pFlowGraphDebuggerEditor->RemoveAllBreakpointsForGraph(breakpointItem->flowgraph);
-			}
-		}
-	}
-}
-
-void CBreakpointsTreeCtrl::RemoveBreakpointsForNode(HTREEITEM hItem)
-{
-	SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-
-	if (breakpointItem)
-	{
-		if (m_pFlowGraphDebuggerEditor)
-		{
-			CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem->flowgraph);
-			if (pFlowgraph)
-			{
-				CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpointItem->addr.node);
-				m_pFlowGraphDebuggerEditor->RemoveAllBreakpointsForNode(pNode);
-			}
-		}
-	}
+	CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (!pBreakpointItem || !m_pFlowGraphDebuggerEditor)
+		return;
+	CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pBreakpointItem->data.flowgraph);
+	CFlowNode* pNode = pGraph ? pGraph->FindFlowNode(pBreakpointItem->data.addr.node) : nullptr;
+	if (pNode)
+		m_pFlowGraphDebuggerEditor->RemoveAllBreakpointsForNode(pNode);
 }
 
 void CBreakpointsTreeCtrl::FillBreakpoints()
 {
-	VALIDATE_DEBUGGER(m_pFlowGraphDebugger);
+	if (!m_pFlowGraphDebugger)
+		return;
 
-	DeleteAllItems();
+	clear();
 	DynArray<SBreakPoint> breakpoints;
 	if (m_pFlowGraphDebugger->GetBreakpoints(breakpoints))
 	{
-		DynArray<SBreakPoint>::iterator it = breakpoints.begin();
-		DynArray<SBreakPoint>::iterator end = breakpoints.end();
-
-		for (; it != end; ++it)
-		{
-			OnBreakpointAdded(*it);
-		}
+		for (const SBreakPoint& breakpoint : breakpoints)
+			OnBreakpointAdded(breakpoint);
 	}
 }
 
-void CBreakpointsTreeCtrl::EnableBreakpoint(HTREEITEM hItem, bool enable)
+void CBreakpointsTreeCtrl::EnableBreakpoint(QTreeWidgetItem* pItem, bool enable)
 {
-	SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-
-	if (breakpointItem)
-	{
-		if (m_pFlowGraphDebuggerEditor)
-		{
-			CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem->flowgraph);
-			if (pFlowgraph)
-			{
-				CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpointItem->addr.node);
-				CHyperNodePort* pPort = pNode->FindPort(breakpointItem->addr.port, !breakpointItem->addr.isOutput);
-				m_pFlowGraphDebuggerEditor->EnableBreakpoint(pNode, pPort, enable);
-			}
-		}
-	}
+	CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (!pBreakpointItem || !m_pFlowGraphDebuggerEditor)
+		return;
+	CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pBreakpointItem->data.flowgraph);
+	CFlowNode* pNode = pGraph ? pGraph->FindFlowNode(pBreakpointItem->data.addr.node) : nullptr;
+	CHyperNodePort* pPort = pNode ? pNode->FindPort(pBreakpointItem->data.addr.port, !pBreakpointItem->data.addr.isOutput) : nullptr;
+	if (pNode && pPort)
+		m_pFlowGraphDebuggerEditor->EnableBreakpoint(pNode, pPort, enable);
 }
 
-void CBreakpointsTreeCtrl::EnableTracepoint(HTREEITEM hItem, bool enable)
+void CBreakpointsTreeCtrl::EnableTracepoint(QTreeWidgetItem* pItem, bool enable)
 {
-	SBreakpointItem* breakpointItem = reinterpret_cast<SBreakpointItem*>(GetItemData(hItem));
-
-	if (breakpointItem)
-	{
-		if (m_pFlowGraphDebuggerEditor)
-		{
-			CHyperFlowGraph* pFlowgraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(breakpointItem->flowgraph);
-			if (pFlowgraph)
-			{
-				CFlowNode* pNode = pFlowgraph->FindFlowNode(breakpointItem->addr.node);
-				CHyperNodePort* pPort = pNode->FindPort(breakpointItem->addr.port, !breakpointItem->addr.isOutput);
-				m_pFlowGraphDebuggerEditor->EnableTracepoint(pNode, pPort, enable);
-			}
-		}
-	}
+	CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (!pBreakpointItem || !m_pFlowGraphDebuggerEditor)
+		return;
+	CHyperFlowGraph* pGraph = GetIEditorImpl()->GetFlowGraphManager()->FindGraph(pBreakpointItem->data.flowgraph);
+	CFlowNode* pNode = pGraph ? pGraph->FindFlowNode(pBreakpointItem->data.addr.node) : nullptr;
+	CHyperNodePort* pPort = pNode ? pNode->FindPort(pBreakpointItem->data.addr.port, !pBreakpointItem->data.addr.isOutput) : nullptr;
+	if (pNode && pPort)
+		m_pFlowGraphDebuggerEditor->EnableTracepoint(pNode, pPort, enable);
 }
 
-#undef VALIDATE_DEBUGGER
+void CBreakpointsTreeCtrl::ShowContextMenu(const QPoint& position)
+{
+	QTreeWidgetItem* pItem = itemAt(position);
+	CBreakpointTreeItem* pBreakpointItem = ToBreakpointItem(pItem);
+	if (!pBreakpointItem)
+		return;
+
+	QMenu menu(this);
+	QAction* pRemoveGraph = nullptr;
+	QAction* pRemoveNode = nullptr;
+	QAction* pRemovePort = nullptr;
+	QAction* pEnabled = nullptr;
+	QAction* pTracepoint = nullptr;
+
+	switch (pBreakpointItem->data.type)
+	{
+	case SBreakpointItem::eIT_Graph:
+		pRemoveGraph = menu.addAction(tr("Remove Breakpoints for Graph"));
+		break;
+	case SBreakpointItem::eIT_Node:
+		pRemoveNode = menu.addAction(tr("Remove Breakpoints for Node"));
+		break;
+	case SBreakpointItem::eIT_Port:
+		pRemovePort = menu.addAction(tr("Remove Breakpoint"));
+		menu.addSeparator();
+		if (m_pFlowGraphDebugger)
+		{
+			pEnabled = menu.addAction(tr("Enabled"));
+			pEnabled->setCheckable(true);
+			pEnabled->setChecked(m_pFlowGraphDebugger->IsBreakpointEnabled(pBreakpointItem->data.flowgraph, pBreakpointItem->data.addr));
+			pTracepoint = menu.addAction(tr("Tracepoint"));
+			pTracepoint->setCheckable(true);
+			pTracepoint->setChecked(m_pFlowGraphDebugger->IsTracepoint(pBreakpointItem->data.flowgraph, pBreakpointItem->data.addr));
+		}
+		break;
+	}
+
+	QAction* pSelected = menu.exec(viewport()->mapToGlobal(position));
+	if (pSelected == pRemoveGraph)
+		RemoveBreakpointsForGraph(pItem);
+	else if (pSelected == pRemoveNode)
+		RemoveBreakpointsForNode(pItem);
+	else if (pSelected == pRemovePort)
+		RemoveBreakpointForPort(pItem);
+	else if (pSelected == pEnabled)
+		EnableBreakpoint(pItem, pEnabled->isChecked());
+	else if (pSelected == pTracepoint)
+		EnableTracepoint(pItem, pTracepoint->isChecked());
+}

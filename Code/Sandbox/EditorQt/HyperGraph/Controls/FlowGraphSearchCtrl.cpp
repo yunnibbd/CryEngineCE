@@ -15,6 +15,16 @@
 
 #include "Objects/EntityObject.h"
 
+#include <QCheckBox>
+#include <QComboBox>
+#include <QFormLayout>
+#include <QHash>
+#include <QHeaderView>
+#include <QKeyEvent>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTreeWidgetItem>
+#include <QVBoxLayout>
 
 #define MAX_HISTORY_ENTRIES 20
 
@@ -88,220 +98,156 @@ void CFlowGraphSearchOptions::Serialize(bool bLoading)
 	}
 }
 
-void AFXAPI _DDX_CBString(CDataExchange* pDX, int nIDC, CString& value)
+namespace
 {
-	HWND hWndCtrl = pDX->PrepareCtrl(nIDC);
-	if (pDX->m_bSaveAndValidate)
+enum
+{
+	SearchResultItemType = QTreeWidgetItem::UserType + 1
+};
+
+QString ToQString(const CString& value)
+
+
+{
+	return QString::fromLocal8Bit(value.GetString());
+}
+
+CString ToCString(const QString& value)
+
+
+{
+	return CString(value.toLocal8Bit().constData());
+}
+
+void AddComboHistory(QComboBox& combo, const CString& text, CStringList& history)
+
+
+{
+	if (text.IsEmpty())
+		return;
+
+	const QString itemText = ToQString(text);
+	if (combo.findText(itemText) < 0)
 	{
-		// Get current edit item text (or drop list static)
-		int nLen = ::GetWindowTextLength(hWndCtrl);
-		if (nLen != -1 && nLen != 0xFFFF)
-		{
-			// Get known length
-			::GetWindowText(hWndCtrl, value.GetBufferSetLength(nLen), nLen + 1);
-		}
-		else
-		{
-			// GetWindowTextLength does not work for drop lists assume
-			// max of 255 characters
-			::GetWindowText(hWndCtrl, value.GetBuffer(255), 255 + 1);
-		}
-		value.ReleaseBuffer();
+		combo.insertItem(0, itemText);
+		history.AddHead(text);
+		while (history.GetCount() > MAX_HISTORY_ENTRIES)
+			history.RemoveTail();
+		while (combo.count() > MAX_HISTORY_ENTRIES)
+			combo.removeItem(combo.count() - 1);
+	}
+}
+
+void RestoreCombo(QComboBox& combo, CStringList& history)
+
+
+{
+	POSITION position = history.GetHeadPosition();
+	int count = 0;
+	while (position && count < MAX_HISTORY_ENTRIES)
+	{
+		combo.addItem(ToQString(history.GetNext(position)));
+		++count;
+	}
+}
+
+const CString& GetFlowGraphName(CHyperFlowGraph* pGraph)
+
+
+{
+	static CString name;
+	CEntityObject* pEntity = pGraph->GetEntity();
+	IAIAction* pAiAction = pGraph->GetAIAction();
+	name = pGraph->GetGroupName();
+	if (!name.IsEmpty())
+		name += ":";
+	if (pEntity)
+	{
+		name += pEntity->GetName();
+	}
+	else if (pAiAction)
+	{
+		name += pAiAction->GetName();
 	}
 	else
 	{
-		// Set current selection based on model string
-		if (::SendMessage(hWndCtrl, CB_SELECTSTRING, (WPARAM)-1,
-		                  (LPARAM)(LPCTSTR)value) == CB_ERR)
-		{
-			// Set the edit text (will be ignored if DROPDOWNLIST)
-			::SetWindowText(hWndCtrl, value);
-		}
+		name += pGraph->GetName();
 	}
+	return name;
 }
 
-void AddComboHistory(CComboBox& cmb, CString strText, CStringList& lstHistory)
+class CFlowGraphSearchResultItem final : public QTreeWidgetItem
 {
-	if (strText.IsEmpty())
-		return;
-
-	int nIndex = cmb.FindString(-1, strText);
-	if (nIndex == -1)
-	{
-		cmb.InsertString(0, strText);
-		lstHistory.AddHead(strText);
-		while (lstHistory.GetCount() > MAX_HISTORY_ENTRIES)
-			lstHistory.RemoveTail();
-		while (cmb.GetCount() > MAX_HISTORY_ENTRIES)
-			cmb.DeleteString(cmb.GetCount() - 1);
-	}
-}
-
-void RestoryCombo(CComboBox& cmb, CStringList& lstHistory, LPCTSTR lpszDefault = 0)
-{
-	if (lstHistory.GetCount() > 0)
-	{
-		POSITION pos = lstHistory.GetHeadPosition();
-		int count = 0;
-		while (pos && count < MAX_HISTORY_ENTRIES)
-		{
-			cmb.AddString(lstHistory.GetNext(pos));
-			++count;
-		}
-	}
-	else if (lpszDefault)
-	{
-		cmb.AddString(lpszDefault);
-		lstHistory.AddTail(lpszDefault);
-	}
-}
-
-IMPLEMENT_DYNAMIC(CFlowGraphSearchCtrl, CXTResizeDialog)
-
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFlowGraphSearchCtrl, CXTResizeDialog)
-ON_BN_CLICKED(IDC_BUTTON_FINDALL, OnButtonFindAll)
-ON_CBN_SELENDOK(IDC_COMBO_FIND, OnOptionChanged)
-ON_CBN_SELENDOK(IDC_COMBO_LOOKIN, OnOptionChanged)
-ON_CBN_SELENDOK(IDC_COMBO_SPECIAL, OnOptionChanged)
-
-ON_BN_CLICKED(IDC_CHECK_INCLUDE_PORTS, OnIncludePortsClicked)
-ON_BN_CLICKED(IDC_CHECK_INCLUDE_VALUES, OnIncludeValuesClicked)
-ON_BN_CLICKED(IDC_CHECK_INCLUDE_ENTITIES, OnIncludeEntitiesClicked)
-ON_BN_CLICKED(IDC_CHECK_INCLUDE_IDS, OnIncludeIDsClicked)
-
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-CFlowGraphSearchCtrl::CFlowGraphSearchCtrl(CHyperGraphDialog* pDialog)
-	: CXTResizeDialog(CFlowGraphSearchCtrl::IDD, pDialog)
-{
-	m_pResultsCtrl = 0;
-	m_pDialog = pDialog;
-	Create(CFlowGraphSearchCtrl::IDD, pDialog);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::DoDataExchange(CDataExchange* pDX)
-{
-	CXTResizeDialog::DoDataExchange(pDX);
-	// controls
-	DDX_Control(pDX, IDC_COMBO_LOOKIN, m_cmbLookin);
-	DDX_Control(pDX, IDC_COMBO_FIND, m_cmbFind);
-	DDX_Control(pDX, IDC_COMBO_SPECIAL, m_cmbSpecial);
-
-	// data
-	DDX_CBIndex(pDX, IDC_COMBO_LOOKIN, CFlowGraphSearchOptions::GetSearchOptions()->m_LookinIndex);
-	DDX_CBIndex(pDX, IDC_COMBO_SPECIAL, CFlowGraphSearchOptions::GetSearchOptions()->m_findSpecial);
-	DDX_CBString(pDX, IDC_COMBO_FIND, CFlowGraphSearchOptions::GetSearchOptions()->m_strFind);
-	DDX_Check(pDX, IDC_CHECK_INCLUDE_PORTS, CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludePorts);
-	DDX_Check(pDX, IDC_CHECK_INCLUDE_VALUES, CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludeValues);
-	DDX_Check(pDX, IDC_CHECK_INCLUDE_ENTITIES, CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludeEntities);
-	DDX_Check(pDX, IDC_CHECK_INCLUDE_IDS, CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludeIDs);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFlowGraphSearchCtrl::OnInitDialog()
-{
-	CXTResizeDialog::OnInitDialog();
-
-	// ModifyStyle(WS_CLIPSIBLINGS, WS_CLIPCHILDREN);
-	SetFlag(xtResizeNoClipChildren);
-
-	SetResize(IDC_COMBO_FIND, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_COMBO_LOOKIN, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_COMBO_SPECIAL, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_BUTTON_FINDALL, SZ_TOP_RIGHT, SZ_TOP_RIGHT);
-	SetResize(IDC_CHECK_INCLUDE_PORTS, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_CHECK_INCLUDE_VALUES, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_CHECK_INCLUDE_ENTITIES, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_CHECK_INCLUDE_IDS, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-
-	RestoryCombo(m_cmbFind, CFlowGraphSearchOptions::GetSearchOptions()->m_lstFindHistory);
-
-	// Order must match EFindLocation order in FlowGraphSearchCtrl.h
-	m_cmbLookin.AddString(_T("Current"));
-	m_cmbLookin.AddString(_T("AIActions"));
-	m_cmbLookin.AddString(_T("CustomActions"));
-	m_cmbLookin.AddString(_T("Entities"));
-	m_cmbLookin.AddString(_T("All FlowGraphs"));
-
-	// Order must match EFindSpecial order in FlowGraphSearchCtrl.h
-	m_cmbSpecial.AddString(_T("---"));
-	m_cmbSpecial.AddString(_T("No Entity"));
-	m_cmbSpecial.AddString(_T("No Links"));
-	m_cmbSpecial.AddString(_T("Cat: Approved"));
-	m_cmbSpecial.AddString(_T("Cat: Advanced"));
-	m_cmbSpecial.AddString(_T("Cat: Debug"));
-	m_cmbSpecial.AddString(_T("Cat: Obsolete"));
-
-	UpdateData(false);
-	UpdateOptions();
-
-	m_cmbFind.SetCurSel(-1);
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-class CSearchResult : public CXTPReportRecord
-{
-	// returns reference to a STATIC string to speed things up -> beware
-	static const CString& GetFGName(CHyperFlowGraph* pFG)
-	{
-		static CString temp;
-		CEntityObject* pEntity = pFG->GetEntity();
-		IAIAction* pAIAction = pFG->GetAIAction();
-		temp = pFG->GetGroupName();
-		if (!temp.IsEmpty()) temp += ":";
-		if (pEntity)
-		{
-			temp += pEntity->GetName();
-		}
-		else if (pAIAction)
-		{
-			temp += pAIAction->GetName();
-		}
-		else
-		{
-			temp += pFG->GetName();
-		}
-		return temp;
-	}
-
 public:
-	CSearchResult(CHyperFlowGraph* pGraph, HyperNodeID nodeId, CString context)
+	CFlowGraphSearchResultItem(QTreeWidgetItem* pParent, CHyperFlowGraph* pGraph, HyperNodeID nodeId, const CString& context)
+		: QTreeWidgetItem(pParent, SearchResultItemType)
+		, m_pGraph(pGraph)
+		, m_nodeId(nodeId)
 	{
-		assert(pGraph != 0);
-		m_pGraph = pGraph;
-		m_nodeId = nodeId;
-		CString name;
-		CHyperNode* pNode = (CHyperNode*) pGraph->FindNode(m_nodeId);
-		assert(pNode != 0);
-		AddItem(new CXTPReportRecordItemText(GetFGName(m_pGraph)));
-		CString node = pNode->GetTitle();
-		node.AppendFormat("  (ID=%d)", m_nodeId);
-		AddItem(new CXTPReportRecordItemText(node));
-		CXTPReportRecordItem* pItem = AddItem(new CXTPReportRecordItemText(context));
-		CXTPReportRecordItemPreview* pPreviewItem = new CXTPReportRecordItemPreview(context);
-		SetPreviewItem(pPreviewItem);
-
-		const CString delimiter(_T(": "));
-		int hyPos = context.Find(delimiter);
-		if (hyPos >= 0)
+		CHyperNode* pNode = static_cast<CHyperNode*>(pGraph->FindNode(nodeId));
+		if (pNode)
 		{
-			hyPos += delimiter.GetLength();
-			int len = context.GetLength() - hyPos;
-			assert(hyPos + len == context.GetLength());
-			pItem->AddHyperlink(new CXTPReportHyperlink(hyPos, len));
-			pPreviewItem->AddHyperlink(new CXTPReportHyperlink(hyPos, len));
+			CString node = pNode->GetTitle();
+			node.AppendFormat("  (ID=%d)", nodeId);
+			setText(1, ToQString(node));
 		}
+		setText(2, ToQString(context));
 	}
 
-	CHyperFlowGraph* m_pGraph;
-	HyperNodeID      m_nodeId;
+	CHyperFlowGraph* m_pGraph = nullptr;
+	HyperNodeID m_nodeId = 0;
 };
+}
 
+CFlowGraphSearchCtrl::CFlowGraphSearchCtrl(CHyperGraphDialog* pDialog, QWidget* pParent)
+	: QWidget(pParent)
+	, m_pResultsCtrl(nullptr)
+	, m_pDialog(pDialog)
+{
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(6, 6, 6, 6);
+
+	auto* pForm = new QFormLayout();
+	m_pFind = new QComboBox(this);
+	m_pFind->setEditable(true);
+	RestoreCombo(*m_pFind, CFlowGraphSearchOptions::GetSearchOptions()->m_lstFindHistory);
+	pForm->addRow(tr("Find:"), m_pFind);
+
+	m_pLookIn = new QComboBox(this);
+	m_pLookIn->addItems({ tr("Current"), tr("AI Actions"), tr("Custom Actions"), tr("Entities"), tr("All FlowGraphs") });
+	pForm->addRow(tr("Look in:"), m_pLookIn);
+
+	m_pSpecial = new QComboBox(this);
+	m_pSpecial->addItems({ tr("---"), tr("No Entity"), tr("No Links"), tr("Cat: Approved"),
+	                      tr("Cat: Advanced"), tr("Cat: Debug"), tr("Cat: Obsolete") });
+	pForm->addRow(tr("Special:"), m_pSpecial);
+	pLayout->addLayout(pForm);
+
+	m_pIncludePorts = new QCheckBox(tr("Include ports"), this);
+	m_pIncludeValues = new QCheckBox(tr("Include values"), this);
+	m_pIncludeEntities = new QCheckBox(tr("Include entities"), this);
+	m_pIncludeIds = new QCheckBox(tr("Include IDs"), this);
+	pLayout->addWidget(m_pIncludePorts);
+	pLayout->addWidget(m_pIncludeValues);
+	pLayout->addWidget(m_pIncludeEntities);
+	pLayout->addWidget(m_pIncludeIds);
+
+	auto* pFindAll = new QPushButton(tr("Find All"), this);
+	pLayout->addWidget(pFindAll);
+	pLayout->addStretch();
+
+	connect(pFindAll, &QPushButton::clicked, this, [this]() { FindAll(false); });
+	connect(m_pFind->lineEdit(), &QLineEdit::returnPressed, this, [this]() { FindAll(false); });
+	connect(m_pLookIn, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) { UpdateOptions(); });
+	connect(m_pSpecial, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) { UpdateOptions(); });
+	for (QCheckBox* pCheckBox : { m_pIncludePorts, m_pIncludeValues, m_pIncludeEntities, m_pIncludeIds })
+		connect(pCheckBox, &QCheckBox::toggled, this, [this](bool) { SyncOptionsFromUi(); });
+
+	SyncUiFromOptions();
+	UpdateOptions();
+}
+
+//////////////////////////////////////////////////////////////////////////
 uint32 Option2Cat(CFlowGraphSearchOptions::EFindSpecial o)
 {
 	switch (o)
@@ -574,64 +520,23 @@ void CFlowGraphSearchCtrl::DoTheFind(ResultVec& vec)
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::OnButtonFindAll()
-{
-	FindAll(false);
-}
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::OnIncludePortsClicked()
-{
-	CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludePorts = IsDlgButtonChecked(IDC_CHECK_INCLUDE_PORTS);
-	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
-}
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::OnIncludeValuesClicked()
-{
-	CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludeValues = IsDlgButtonChecked(IDC_CHECK_INCLUDE_VALUES);
-	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
-}
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::OnIncludeEntitiesClicked()
-{
-	CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludeEntities = IsDlgButtonChecked(IDC_CHECK_INCLUDE_ENTITIES);
-	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
-}
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::OnIncludeIDsClicked()
-{
-	CFlowGraphSearchOptions::GetSearchOptions()->m_bIncludeIDs = IsDlgButtonChecked(IDC_CHECK_INCLUDE_IDS);
-	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
-}
-//////////////////////////////////////////////////////////////////////////
 void CFlowGraphSearchCtrl::FindAll(bool bSelectFirst)
 {
 	assert(m_pResultsCtrl != 0);
 
 	// update search options
-	UpdateData();
+	SyncOptionsFromUi();
 	CFlowGraphSearchOptions* pOptions = CFlowGraphSearchOptions::GetSearchOptions();
 
 	// add search string to history
-	AddComboHistory(m_cmbFind, pOptions->m_strFind, pOptions->m_lstFindHistory);
+	AddComboHistory(*m_pFind, pOptions->m_strFind, pOptions->m_lstFindHistory);
 
 	// perform search
 	ResultVec resultVec;
 	DoTheFind(resultVec);
 
 	// update result control
-	m_pResultsCtrl->BeginUpdate();
-	CXTPReportRecords* pRecords = m_pResultsCtrl->GetRecords();
-	pRecords->RemoveAll();
-	ResultVec::iterator iter(resultVec.begin());
-	while (iter != resultVec.end())
-	{
-		const Result& result = *iter;
-		pRecords->Add(new CSearchResult(result.m_pGraph, result.m_nodeId, result.m_context));
-		++iter;
-	}
-	m_pResultsCtrl->EndUpdate();
-	m_pResultsCtrl->Populate();
+	m_pResultsCtrl->SetResults(resultVec);
 
 	// force showing of results pane if we found something
 	m_pDialog->ShowResultsPane(true, resultVec.size() != 0);
@@ -650,38 +555,41 @@ void CFlowGraphSearchCtrl::FindAll(bool bSelectFirst)
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CFlowGraphSearchCtrl::PreTranslateMessage(MSG* pMsg)
+void CFlowGraphSearchCtrl::SyncOptionsFromUi()
 {
-#if 0
-	if (pMsg->message == WM_KEYDOWN || pMsg->message == WM_SYSKEYDOWN)
-	{
-		if (::GetFocus() == m_hWnd)
-		{
-			if (IsDialogMessage(pMsg))
-				return TRUE;
-		}
-		CDialog
-	}
-#endif
-	return CXTResizeDialog::PreTranslateMessage(pMsg);
+	CFlowGraphSearchOptions* pOptions = CFlowGraphSearchOptions::GetSearchOptions();
+	pOptions->m_strFind = ToCString(m_pFind->currentText());
+	pOptions->m_LookinIndex = m_pLookIn->currentIndex();
+	pOptions->m_findSpecial = m_pSpecial->currentIndex();
+	pOptions->m_bIncludePorts = m_pIncludePorts->isChecked();
+	pOptions->m_bIncludeValues = m_pIncludeValues->isChecked();
+	pOptions->m_bIncludeEntities = m_pIncludeEntities->isChecked();
+	pOptions->m_bIncludeIDs = m_pIncludeIds->isChecked();
+	pOptions->Serialize(false);
+}
+
+void CFlowGraphSearchCtrl::SyncUiFromOptions()
+{
+	const CFlowGraphSearchOptions* pOptions = CFlowGraphSearchOptions::GetSearchOptions();
+	m_pFind->setEditText(ToQString(pOptions->m_strFind));
+	m_pLookIn->setCurrentIndex(pOptions->m_LookinIndex);
+	m_pSpecial->setCurrentIndex(pOptions->m_findSpecial);
+	m_pIncludePorts->setChecked(pOptions->m_bIncludePorts != FALSE);
+	m_pIncludeValues->setChecked(pOptions->m_bIncludeValues != FALSE);
+	m_pIncludeEntities->setChecked(pOptions->m_bIncludeEntities != FALSE);
+	m_pIncludeIds->setChecked(pOptions->m_bIncludeIDs != FALSE);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFlowGraphSearchCtrl::UpdateOptions()
 {
-	UpdateData();
-	bool enable = CFlowGraphSearchOptions::GetSearchOptions()->m_findSpecial == CFlowGraphSearchOptions::eFLS_None;
-	m_cmbFind.EnableWindow(enable);
-	GetDlgItem(IDC_CHECK_INCLUDE_PORTS)->EnableWindow(enable);
-	GetDlgItem(IDC_CHECK_INCLUDE_VALUES)->EnableWindow(enable);
-	GetDlgItem(IDC_CHECK_INCLUDE_ENTITIES)->EnableWindow(enable);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::OnOptionChanged()
-{
-	UpdateOptions();
-	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
+	SyncOptionsFromUi();
+	const bool enable = CFlowGraphSearchOptions::GetSearchOptions()->m_findSpecial == CFlowGraphSearchOptions::eFLS_None;
+	m_pFind->setEnabled(enable);
+	m_pIncludePorts->setEnabled(enable);
+	m_pIncludeValues->setEnabled(enable);
+	m_pIncludeEntities->setEnabled(enable);
+	m_pIncludeIds->setEnabled(enable);
 }
 
 // called from CHyperGraphDialog...
@@ -690,12 +598,19 @@ void CFlowGraphSearchCtrl::SetResultsCtrl(CFlowGraphSearchResultsCtrl* pCtrl)
 	m_pResultsCtrl = pCtrl;
 }
 
+void CFlowGraphSearchCtrl::FocusSearchInput()
+{
+	m_pFind->setFocus(Qt::ShortcutFocusReason);
+	if (m_pFind->lineEdit())
+		m_pFind->lineEdit()->selectAll();
+}
+
 //////////////////////////////////////////////////////////////////////////
 void CFlowGraphSearchCtrl::Find(const CString& searchString, bool bSetTextOnly, bool bSelectFirst, bool bTempExactMatch)
 {
 	CFlowGraphSearchOptions::GetSearchOptions()->m_strFind = searchString;
 	CFlowGraphSearchOptions::GetSearchOptions()->m_bExactMatch = bTempExactMatch ? TRUE : FALSE;
-	UpdateData(false);
+	SyncUiFromOptions();
 	UpdateOptions();
 	if (bSetTextOnly == false)
 	{
@@ -708,263 +623,66 @@ void CFlowGraphSearchCtrl::Find(const CString& searchString, bool bSetTextOnly, 
 // CFlowGraphSearchResultsCtrl
 //////////////////////////////////////////////////////////////////////////
 
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFlowGraphSearchResultsCtrl, CXTPReportControl)
-ON_WM_DESTROY()
-ON_NOTIFY_REFLECT(NM_RETURN, OnReportItemDblClick)
-ON_NOTIFY_REFLECT(NM_KEYDOWN, OnReportKeyDown)
-ON_NOTIFY_REFLECT(NM_DBLCLK, OnReportItemDblClick)
-ON_NOTIFY_REFLECT(XTP_NM_REPORT_HYPERLINK, OnReportItemHyperlink)
-ON_NOTIFY_REFLECT(XTP_NM_REPORT_HEADER_RCLICK, OnReportColumnRClick)
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-CFlowGraphSearchResultsCtrl::CFlowGraphSearchResultsCtrl(CHyperGraphDialog* pDialog)
+CFlowGraphSearchResultsCtrl::CFlowGraphSearchResultsCtrl(CHyperGraphDialog* pDialog, QWidget* pParent)
+	: QTreeWidget(pParent)
+	, m_pDialog(pDialog)
 {
-	class CMyPaintManager : public CXTPReportPaintManager
-	{
-	public:
-		/*
-		   virtual void DrawGroupRow( CDC* pDC, CXTPReportGroupRow* pRow, CRect rcRow)
-		   {
-		   HGDIOBJ oldFont = m_fontText.Detach();
-		   m_fontText.Attach( m_fontBoldText.Detach() );
-		   __super::DrawGroupRow( pDC, pRow, rcRow );
-		   m_fontBoldText.Attach( m_fontText.Detach() );
-		   m_fontText.Attach( oldFont );
+	setColumnCount(3);
+	setHeaderLabels({ tr("Graph"), tr("Node"), tr("Context") });
+	setSelectionMode(QAbstractItemView::SingleSelection);
+	setSelectionBehavior(QAbstractItemView::SelectRows);
+	setRootIsDecorated(true);
+	setUniformRowHeights(true);
+	setSortingEnabled(true);
+	header()->setSectionsMovable(true);
+	header()->setSectionResizeMode(QHeaderView::Interactive);
+	header()->resizeSection(0, 180);
+	header()->resizeSection(1, 220);
+	header()->setStretchLastSection(true);
 
-		   if ( !pRow->GetTreeDepth() )
-		   {
-		    rcRow.bottom = rcRow.top + 1;
-		    pDC->FillSolidRect( rcRow, 0 );
-		   }
-		   }
-		   virtual void DrawFocusedRow( CDC* pDC, CRect rcRow )
-		   {
-		   }
-		 */
-		virtual int GetRowHeight(CDC* pDC, CXTPReportRow* pRow)
+	connect(this, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem*, int) { ShowSelectedResult(); });
+}
+
+void CFlowGraphSearchResultsCtrl::SetResults(const CFlowGraphSearchCtrl::ResultVec& results)
+{
+	setUpdatesEnabled(false);
+	setSortingEnabled(false);
+	clear();
+
+	QHash<QString, QTreeWidgetItem*> graphItems;
+	for (const CFlowGraphSearchCtrl::Result& result : results)
+	{
+		const QString graphName = ToQString(GetFlowGraphName(result.m_pGraph));
+		QTreeWidgetItem* pGraphItem = graphItems.value(graphName, nullptr);
+		if (!pGraphItem)
 		{
-			return __super::GetRowHeight(pDC, pRow) + (pRow->IsGroupRow() ? 2 : 0);
+			pGraphItem = new QTreeWidgetItem(this);
+			pGraphItem->setText(0, graphName);
+			setFirstItemColumnSpanned(pGraphItem, true);
+			pGraphItem->setFlags(Qt::ItemIsEnabled);
+			QFont groupFont = pGraphItem->font(0);
+			groupFont.setBold(true);
+			pGraphItem->setFont(0, groupFont);
+			graphItems.insert(graphName, pGraphItem);
 		}
-		virtual int GetHeaderHeight()
-		{
-			return CXTPReportPaintManager::GetHeaderHeight();
-		}
-	};
-
-	m_pDialog = pDialog;
-	CXTPReportColumn* pGraphCol = AddColumn(new CXTPReportColumn(0, _T("Graph"), 50, TRUE, XTP_REPORT_NOICON, TRUE, TRUE));
-	AddColumn(new CXTPReportColumn(1, _T("Node"), 50, TRUE, XTP_REPORT_NOICON, TRUE, TRUE));
-	AddColumn(new CXTPReportColumn(2, _T("Context"), 50, TRUE, XTP_REPORT_NOICON, TRUE, TRUE));
-	GetReportHeader()->AllowColumnRemove(TRUE);
-	ShadeGroupHeadings(TRUE);
-	SkipGroupsFocus(TRUE);
-	SetMultipleSelection(FALSE);
-	SetPaintManager(new CMyPaintManager);
-	GetPaintManager()->m_bShadeSortColumn = FALSE;
-	GroupBy(pGraphCol);
-
-	// Serialize states
-	UINT nSize = 0;
-	LPBYTE pbtData = NULL;
-	CXTRegistryManager regManager;
-	if (regManager.GetProfileBinary("Dialogs\\FlowGraphSearchResults", "Configuration", &pbtData, &nSize))
-	{
-		CCryMemFile memFile(pbtData, nSize);
-		CArchive ar(&memFile, CArchive::load);
-		SerializeState(ar);
-		RedrawControl();
+		new CFlowGraphSearchResultItem(pGraphItem, result.m_pGraph, result.m_nodeId, result.m_context);
 	}
+
+	expandAll();
+	setSortingEnabled(true);
+	setUpdatesEnabled(true);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchResultsCtrl::OnDestroy()
-{
-	CCryMemFile memFile(new BYTE[256], 256, 256);
-	CArchive ar(&memFile, CArchive::store);
-	SerializeState(ar);
-	ar.Close();
-
-	UINT nSize = (UINT)memFile.GetLength();
-	LPBYTE pbtData = memFile.GetMemPtr();
-	CXTRegistryManager regManager;
-	regManager.WriteProfileBinary("Dialogs\\FlowGraphSearchResults", "Configuration", pbtData, nSize);
-
-	__super::OnDestroy();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchResultsCtrl::OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* result)
-{
-	LPNMKEY lpNMKey = (LPNMKEY)pNotifyStruct;
-	if (lpNMKey->nVKey == VK_RETURN)
-		ShowSelectedResult();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchResultsCtrl::OnReportItemHyperlink(NMHDR* pNotifyStruct, LRESULT* result)
-{
-}
-
-#define ID_GROUP_BY_THIS   1
-#define ID_COLUMN_BEST_FIT 2
-#define ID_SORT_ASC        3
-#define ID_SORT_DESC       4
-#define ID_SHOW_GROUPBOX   5
-#define ID_UNGROUP         6
-#define ID_ENABLE_PREVIEW  7
-
-#define ID_COLUMN_SHOW     100
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchResultsCtrl::OnReportColumnRClick(NMHDR* pNotifyStruct, LRESULT* result)
-{
-	XTP_NM_REPORTRECORDITEM* pItemNotify = (XTP_NM_REPORTRECORDITEM*) pNotifyStruct;
-	ASSERT(pItemNotify->pColumn);
-	CPoint ptClick = pItemNotify->pt;
-
-	CMenu menu;
-	VERIFY(menu.CreatePopupMenu());
-
-	// create main menu items
-	menu.AppendMenu(MF_STRING, ID_SORT_ASC, _T("Sort ascending"));
-	menu.AppendMenu(MF_STRING, ID_SORT_DESC, _T("Sort descending"));
-	menu.AppendMenu(MF_SEPARATOR, (UINT)-1, (LPCTSTR)NULL);
-	menu.AppendMenu(MF_STRING, ID_GROUP_BY_THIS, _T("Group by this field"));
-	menu.AppendMenu(MF_STRING, ID_UNGROUP, _T("Ungroup"));
-	// menu.AppendMenu(MF_STRING, ID_SHOW_GROUPBOX, _T("Show GroupBy Box"));
-	menu.AppendMenu(MF_SEPARATOR, (UINT)-1, (LPCTSTR)NULL);
-	menu.AppendMenu(MF_STRING, ID_ENABLE_PREVIEW, _T("Enable Preview"));
-
-	if (IsGroupByVisible())
-	{
-		menu.CheckMenuItem(ID_SHOW_GROUPBOX, MF_BYCOMMAND | MF_CHECKED);
-	}
-	if (GetReportHeader()->IsShowItemsInGroups())
-	{
-		menu.EnableMenuItem(ID_GROUP_BY_THIS, MF_BYCOMMAND | MF_DISABLED);
-	}
-	if (IsPreviewMode())
-	{
-		menu.CheckMenuItem(ID_ENABLE_PREVIEW, MF_BYCOMMAND | MF_CHECKED);
-	}
-
-	CXTPReportColumns* pColumns = GetColumns();
-	CXTPReportColumn* pColumn = pItemNotify->pColumn;
-
-	// create columns items
-	int nColumnCount = pColumns->GetCount();
-	int nColumn;
-	CMenu menuColumns;
-	VERIFY(menuColumns.CreatePopupMenu());
-	for (nColumn = 0; nColumn < nColumnCount; nColumn++)
-	{
-		CXTPReportColumn* pCol = pColumns->GetAt(nColumn);
-		CString sCaption = pCol->GetCaption();
-		//if (!sCaption.IsEmpty())
-		menuColumns.AppendMenu(MF_STRING, ID_COLUMN_SHOW + nColumn, sCaption);
-		menuColumns.CheckMenuItem(ID_COLUMN_SHOW + nColumn,
-		                          MF_BYCOMMAND | (pCol->IsVisible() ? MF_CHECKED : MF_UNCHECKED));
-	}
-
-	menu.InsertMenu(0, MF_BYPOSITION | MF_POPUP, (UINT_PTR) menuColumns.m_hMenu, _T("Columns"));
-
-	// track menu
-	int nMenuResult = CXTPCommandBars::TrackPopupMenu(&menu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON, ptClick.x, ptClick.y, this, NULL);
-
-	// process column selection item
-	if (nMenuResult >= ID_COLUMN_SHOW)
-	{
-		CXTPReportColumn* pCol = pColumns->GetAt(nMenuResult - ID_COLUMN_SHOW);
-		if (pCol)
-		{
-			pCol->SetVisible(!pCol->IsVisible());
-			// sanity check: at least one column must be visible
-			int visible = 0;
-			for (int i = 0; i < nColumnCount; ++i)
-				visible += pColumns->GetAt(i)->IsVisible() ? 1 : 0;
-			if (visible == 0)
-				pCol->SetVisible(TRUE);
-		}
-	}
-
-	// other general items
-	switch (nMenuResult)
-	{
-	case ID_SORT_ASC:
-	case ID_SORT_DESC:
-		if (pColumn && pColumn->IsSortable())
-		{
-			pColumns->SetSortColumn(pColumn, nMenuResult == ID_SORT_ASC);
-			Populate();
-		}
-		break;
-	case ID_UNGROUP:
-		GroupBy(0);
-		break;
-	case ID_GROUP_BY_THIS:
-		GroupBy(pColumn);
-		break;
-	case ID_SHOW_GROUPBOX:
-		ShowGroupBy(!IsGroupByVisible());
-		break;
-	case ID_COLUMN_BEST_FIT:
-		GetColumns()->GetReportHeader()->BestFit(pColumn);
-		break;
-	case ID_ENABLE_PREVIEW:
-		EnablePreviewMode(!IsPreviewMode());
-		Populate();
-		break;
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchResultsCtrl::GroupBy(CXTPReportColumn* pColumn)
-{
-	CXTPReportColumns* pColumns = GetColumns();
-
-	while (pColumns->GetGroupsOrder()->GetCount() > 0)
-	{
-		CXTPReportColumn* pTCol = pColumns->GetGroupsOrder()->GetAt(0);
-		pTCol->SetVisible(TRUE);
-		pColumns->GetGroupsOrder()->Remove(pTCol);
-	}
-	if (pColumn)
-	{
-		pColumns->GetGroupsOrder()->Add(pColumn);
-		pColumn->SetVisible(FALSE);
-	}
-	Populate();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchResultsCtrl::OnReportItemDblClick(NMHDR* /* pNotifyStruct*/, LRESULT* /* result */)
-{
-	ShowSelectedResult();
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CFlowGraphSearchResultsCtrl::SelectFirstResult()
 {
-	CXTPReportRows* pRows = GetRows();
-	if (pRows == 0)
-		return;
-	int count = pRows->GetCount();
-	if (count <= 0)
-		return;
-	for (int i = 0; i < count; ++i)
+	for (int index = 0; index < topLevelItemCount(); ++index)
 	{
-		CXTPReportRow* pRow = pRows->GetAt(i);
-		if (pRow != 0)
+		QTreeWidgetItem* pGraphItem = topLevelItem(index);
+		if (pGraphItem && pGraphItem->childCount() > 0)
 		{
-			CSearchResult* pRecord = DYNAMIC_DOWNCAST(CSearchResult, pRow->GetRecord());
-			if (pRecord)
-			{
-				SetFocusedRow(pRow, true);
-				return;
-			}
+			setCurrentItem(pGraphItem->child(0));
+			scrollToItem(pGraphItem->child(0));
+			return;
 		}
 	}
 }
@@ -972,28 +690,25 @@ void CFlowGraphSearchResultsCtrl::SelectFirstResult()
 //////////////////////////////////////////////////////////////////////////
 void CFlowGraphSearchResultsCtrl::ShowSelectedResult()
 {
-	CXTPReportRow* pRow = this->GetFocusedRow();
-	if (pRow != 0)
+	QTreeWidgetItem* pCurrent = currentItem();
+	if (pCurrent && pCurrent->type() == SearchResultItemType)
 	{
-		CSearchResult* pRecord = DYNAMIC_DOWNCAST(CSearchResult, pRow->GetRecord());
-		if (pRecord)
+		auto* pResult = static_cast<CFlowGraphSearchResultItem*>(pCurrent);
+		// make sure graph still exists
+		CFlowGraphManager* pFGMgr = GetIEditorImpl()->GetFlowGraphManager();
+		size_t numFG = pFGMgr->GetFlowGraphCount();
+		for (size_t i = 0; i < numFG; ++i)
 		{
-			// make sure graph still exists
-			CFlowGraphManager* pFGMgr = GetIEditorImpl()->GetFlowGraphManager();
-			size_t numFG = pFGMgr->GetFlowGraphCount();
-			for (size_t i = 0; i < numFG; ++i)
+			CHyperFlowGraph* pGraph = pFGMgr->GetFlowGraph(i);
+			if (pGraph == pResult->m_pGraph)
 			{
-				CHyperFlowGraph* pFG = pFGMgr->GetFlowGraph(i);
-				if (pFG == pRecord->m_pGraph)
+				m_pDialog->SetGraph(pResult->m_pGraph);
+				CHyperNode* pNode = static_cast<CHyperNode*>(pResult->m_pGraph->FindNode(pResult->m_nodeId));
+				if (pNode)
 				{
-					m_pDialog->SetGraph(pRecord->m_pGraph);
-					CHyperNode* pNode = (CHyperNode*) pRecord->m_pGraph->FindNode(pRecord->m_nodeId);
-					if (pNode)
-					{
-						m_pDialog->GetGraphView()->ShowAndSelectNode(pNode, true);
-					}
-					break;
+					m_pDialog->GetGraphView()->ShowAndSelectNode(pNode, true);
 				}
+				break;
 			}
 		}
 	}

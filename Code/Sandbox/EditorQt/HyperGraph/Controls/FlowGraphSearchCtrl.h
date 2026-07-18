@@ -5,6 +5,11 @@
 
 #include "HyperGraph/FlowGraph.h"
 
+#include <QTreeWidget>
+#include <QWidget>
+
+class QCheckBox;
+class QComboBox;
 class CFlowGraphSearchResultsCtrl;
 class CHyperGraphDialog;
 
@@ -58,16 +63,14 @@ protected:
 };
 
 //////////////////////////////////////////////////////////////////////////
-class CFlowGraphSearchCtrl : public CXTResizeDialog
+class CFlowGraphSearchCtrl : public QWidget
 {
-	DECLARE_DYNAMIC(CFlowGraphSearchCtrl)
 public:
-	CFlowGraphSearchCtrl(CHyperGraphDialog* pDialog);
-
-	enum { IDD = IDD_FG_SEARCH_OPTIONS };
+	explicit CFlowGraphSearchCtrl(CHyperGraphDialog* pDialog, QWidget* pParent = nullptr);
 
 	// called from CHyperGraphDialog...
 	void SetResultsCtrl(CFlowGraphSearchResultsCtrl* pCtrl);
+	void FocusSearchInput();
 
 	void Find(const CString& searchString, bool bSetTextOnly = false, bool bSelectFirst = false, bool bTempExactMatch = false);
 
@@ -86,56 +89,33 @@ public:
 	typedef std::vector<Result> ResultVec;
 
 protected:
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-	virtual BOOL OnInitDialog();
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-
-	void         UpdateOptions();
-	void         DoTheFind(ResultVec& vec);
-	void         FindAll(bool bSelectFirst = false);
+	void UpdateOptions();
+	void SyncOptionsFromUi();
+	void SyncUiFromOptions();
+	void DoTheFind(ResultVec& vec);
+	void FindAll(bool bSelectFirst = false);
 
 protected:
-	CComboBox                    m_cmbLookin;
-	CComboBox                    m_cmbFind;
-	CComboBox                    m_cmbSpecial;
+	QComboBox*                   m_pLookIn = nullptr;
+	QComboBox*                   m_pFind = nullptr;
+	QComboBox*                   m_pSpecial = nullptr;
+	QCheckBox*                   m_pIncludePorts = nullptr;
+	QCheckBox*                   m_pIncludeValues = nullptr;
+	QCheckBox*                   m_pIncludeEntities = nullptr;
+	QCheckBox*                   m_pIncludeIds = nullptr;
 	CFlowGraphSearchResultsCtrl* m_pResultsCtrl;
 	CHyperGraphDialog*           m_pDialog;
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnButtonFindAll();
-	afx_msg void OnIncludePortsClicked();
-	afx_msg void OnIncludeValuesClicked();
-	afx_msg void OnIncludeEntitiesClicked();
-	afx_msg void OnIncludeIDsClicked();
-	afx_msg void OnOptionChanged();
 };
 
-class CFlowGraphSearchResultsCtrl : public CXTPReportControl
+class CFlowGraphSearchResultsCtrl : public QTreeWidget
 {
 public:
-	enum { IDD_FG_SEARCH_RESULTS = 2410 };
-	enum { IDD = IDD_FG_SEARCH_RESULTS };
+	explicit CFlowGraphSearchResultsCtrl(CHyperGraphDialog* pDialog, QWidget* pParent = nullptr);
 
-	CFlowGraphSearchResultsCtrl(CHyperGraphDialog* pDialog);
-
+	void SetResults(const CFlowGraphSearchCtrl::ResultVec& results);
 	void SelectFirstResult();
 	void ShowSelectedResult();
 
 protected:
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemHyperlink(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportColumnRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* result);
-
-	afx_msg void OnDestroy();
-
-protected:
-	void GroupBy(CXTPReportColumn* pColumn); // pColumn may be 0 -> ungroup
 	CHyperGraphDialog* m_pDialog;
 };

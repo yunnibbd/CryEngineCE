@@ -17,7 +17,6 @@ dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_ERROR_REPORT
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_EXCEPTION
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACEED_JOYSTICK_PROPERTIES
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FACIAL_SEQUENCE_TIME
-dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FG_SEARCH_OPTIONS
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_FRAGMENT_BROWSER
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERAL_SELECT_ITEM
 dialog-resource	Code/Sandbox/EditorQt/CryEdit.rc	IDD_GENERIC_OVERWRITE_DIALOG
@@ -89,13 +88,6 @@ message-map	Code/Sandbox/EditorQt/DataBaseDialog.cpp	CDataBaseDialog	CToolbarDia
 message-map	Code/Sandbox/EditorQt/DatabaseFrameWnd.cpp	CDatabaseFrameWnd	CBaseFrameWnd
 message-map	Code/Sandbox/EditorQt/EntityProtLibDialog.cpp	CEntityProtLibDialog	CBaseLibraryDialog
 message-map	Code/Sandbox/EditorQt/EntityScriptDialog.cpp	CEntityScriptDialog	CXTResizeDialog
-message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenDialog	CBaseLibraryDialog
-message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenTypeCombo	CComboBox
-message-map	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenValueEdit	CComboBox
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/BreakPointsCtrl.cpp	CBreakpointsTreeCtrl	CTreeCtrl
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchCtrl	CXTResizeDialog
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CFlowGraphSearchResultsCtrl	CXTPReportControl
-message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.cpp	CHyperGraphComponentsReportCtrl	CXTPReportControl
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.cpp	CHyperGraphDialog	CXTPFrameWnd
 message-map	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.cpp	CHyperGraphView	CWnd
 message-map	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareAtomicList.cpp	CLensFlareAtomicList	CImageListCtrl
@@ -236,13 +228,6 @@ message-map	Code/Sandbox/Plugins/VehicleEditor/VehiclePartsPanel.cpp	CWheelMaste
 ui-class	Code/Sandbox/EditorQt/DataBaseDialog.h	CDataBaseDialog	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/DataBaseDialog.h	CDataBaseDialogPage	CToolbarDialog
 ui-class	Code/Sandbox/EditorQt/DatabaseFrameWnd.h	CDatabaseFrameWnd	CBaseFrameWnd
-ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.cpp	CGameTokenRecord	CXTPReportRecord
-ui-class	Code/Sandbox/EditorQt/GameTokens/GameTokenDialog.h	CXTPTaskPanelSpecific	CXTPTaskPanel
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CMyPaintManager	CXTPReportPaintManager
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.cpp	CSearchResult	CXTPReportRecord
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/FlowGraphSearchCtrl.h	CFlowGraphSearchResultsCtrl	CXTPReportControl
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CComponentRecord	CXTPReportRecord
-ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorNodeList.h	CHyperGraphComponentsReportCtrl	CXTPReportControl
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphEditorWnd.h	CHyperGraphDialog	CXTPFrameWnd
 ui-class	Code/Sandbox/EditorQt/HyperGraph/Controls/HyperGraphView.h	CHyperGraphView	CView
 ui-class	Code/Sandbox/EditorQt/LensFlareEditor/LensFlareEditor.h	CLensFlareEditor	CDatabaseFrameWnd

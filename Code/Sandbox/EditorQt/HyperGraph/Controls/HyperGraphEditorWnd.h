@@ -24,6 +24,7 @@ class CFlowGraphTokensCtrl;
 class CHyperGraphsTreeCtrl;
 class CHyperGraphComponentsReportCtrl;
 class CBaseObject;
+class QPoint;
 class QVarBlockPropertyTree;
 class QWinWidget;
 struct CObjectEvent;
@@ -63,12 +64,13 @@ public:
 	void                  SetIgnoreEvents(bool bIgnore, bool bRefresh);
 	//! Update the Graph Properties and Tokens Panels. Send notification that a graph property was modified.
 	void                  UpdateGraphProperties(CHyperGraph* pGraph);
-	void                  ReloadBreakpoints() { m_breakpointsTreeCtrl.FillBreakpoints(); }
-	void                  ClearBreakpoints() { m_breakpointsTreeCtrl.DeleteAllItems(); }
+	void                  ReloadBreakpoints() { if (m_pBreakpointsTreeCtrl) m_pBreakpointsTreeCtrl->FillBreakpoints(); }
+	void                  ClearBreakpoints() { if (m_pBreakpointsTreeCtrl) m_pBreakpointsTreeCtrl->clear(); }
 	void                  ReloadGraphTreeList() { m_graphsTreeCtrl.FullReload(); }
-	void                  ReloadComponents() { m_componentsReportCtrl.Reload(); }
+	void                  ReloadComponents() { if (m_pComponentsReportCtrl) m_pComponentsReportCtrl->Reload(); }
 
-	void                  OnComponentBeginDrag(CXTPReportRow* pRow, CPoint pt);
+	void                  CreateNodeFromList(const CString& nodeClass, const QPoint& globalPosition);
+	void                  ShowBreakpointItem(const SBreakpointItem& breakpointItem);
 
 	typedef std::vector<HTREEITEM> TDTreeItems;
 
@@ -89,11 +91,6 @@ public:
 		ID_GRAPHS_DISABLE_ALL,
 		ID_GRAPHS_RENAME_FOLDER,
 		ID_GRAPHS_RENAME_GRAPH,
-		ID_BREAKPOINT_REMOVE_GRAPH,
-		ID_BREAKPOINT_REMOVE_NODE,
-		ID_BREAKPOINT_REMOVE_PORT,
-		ID_BREAKPOINT_ENABLE,
-		ID_TRACEPOINT_ENABLE,
 		ID_GRAPHS_NEW_GLOBAL_MODULE,
 		ID_GRAPHS_NEW_LEVEL_MODULE,
 		ID_GRAPHS_ENABLE_DEBUGGING,
@@ -110,8 +107,6 @@ protected:
 	virtual BOOL            PreTranslateMessage(MSG* pMsg);
 	virtual BOOL            OnInitDialog();
 	virtual void            PostNcDestroy();
-	afx_msg void            OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void            OnLButtonUp(UINT nFlags, CPoint point);
 	afx_msg void            OnDestroy();
 	afx_msg void            OnFileNew();
 	afx_msg void            OnFileOpen();
@@ -131,8 +126,6 @@ protected:
 	afx_msg void            OnGraphsRightClick(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void            OnGraphsDblClick(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void            OnGraphsSelChanged(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void            OnBreakpointsRightClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void            OnBreakpointsClick(NMHDR* pNMHDR, LRESULT* pResult);
 	afx_msg void            OnPlay();
 	afx_msg void            OnStop();
 	afx_msg void            OnToggleDebug();
@@ -161,8 +154,6 @@ protected:
 	afx_msg void            OnCustomize();
 	afx_msg void            OnExportShortcuts();
 	afx_msg void            OnImportShortcuts();
-	afx_msg void            OnComponentSearchEditChange();
-
 	virtual BOOL            OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo);
 
 	void                    NewGraph();
@@ -186,9 +177,6 @@ protected:
 	// This function will take the result of the menu and will process its
 	// results applying the appropriate changes.
 	void ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedItems);
-
-	bool CreateBreakpointContextMenu(CMenu& roMenu, HTREEITEM hItem);
-	void ProcessBreakpointMenu(int nMenuOption, HTREEITEM hItem);
 
 	//////////////////////////////////////////////////////////////////////////
 	// This set of functions is used to help determining which menu items will
@@ -245,17 +233,21 @@ private:
 
 	CHyperGraphsTreeCtrl              m_graphsTreeCtrl; //! panel with the tree list of available graphs.
 
-	CXTPTaskPanel                     m_componentsTaskPanel; //! panel for available nodes (previously called components).
-	CHyperGraphComponentsReportCtrl   m_componentsReportCtrl; //! tree list of available nodes per category.
-	CColorCtrl<CEdit>                 m_componentSearchEdit; //! search bar for available nodes.
+	QWinWidget*                       m_pComponentsHost;
+	CWnd                              m_componentsHostWindow;
+	CHyperGraphComponentsReportCtrl*  m_pComponentsReportCtrl; //! tree list of available nodes per category.
 	uint32                            m_componentsViewMask; //! which node categories (EFLN_DEBUG, EFLN_ADVANCED..) should be displayed.
-	CImageList*                       m_pDragImage; //! for the drag&drop visual effect from the nodes list to the graph view.
-	CString                           m_dragNodeClass; //! for the drag&drop visual effect from the nodes list to the graph view.
 
 	CFlowGraphSearchCtrl*             m_pSearchOptionsView; //! panel with the input and options for searching.
 	CFlowGraphSearchResultsCtrl*      m_pSearchResultsCtrl; //! panel with the sortable result list of the search.
+	QWinWidget*                       m_pSearchOptionsHost;
+	QWinWidget*                       m_pSearchResultsHost;
+	CWnd                              m_searchOptionsHostWindow;
+	CWnd                              m_searchResultsHostWindow;
 
-	CBreakpointsTreeCtrl              m_breakpointsTreeCtrl; //! panel with the breakpoints list.
+	QWinWidget*                       m_pBreakpointsHost;
+	CWnd                              m_breakpointsHostWindow;
+	CBreakpointsTreeCtrl*             m_pBreakpointsTreeCtrl; //! panel with the breakpoints list.
 
 	CXTPTaskPanelGroup*               m_pPropertiesFolder; //! panel with the selected node's inputs.
 	CXTPTaskPanelGroupItem*           m_pPropertiesItem; //! internal content of m_pPropertiesFolder.

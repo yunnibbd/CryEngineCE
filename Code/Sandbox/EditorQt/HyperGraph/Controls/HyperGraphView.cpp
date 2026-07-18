@@ -48,6 +48,7 @@
 #include <QMfcApp/qwinwidget.h>
 #include <QFocusEvent>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QVBoxLayout>
@@ -291,6 +292,8 @@ CHyperGraphView::CHyperGraphView()
 	m_bClosingRenameEdit = false;
 	m_pQuickSearchHost = nullptr;
 	m_pQuickSearchEdit = nullptr;
+	m_pQuickSearchResult = nullptr;
+	m_pQuickSearchCount = nullptr;
 	m_bClosingQuickSearchEdit = false;
 	m_pEditParamHost = nullptr;
 	m_pEditParamTree = nullptr;
@@ -314,14 +317,7 @@ CHyperGraphView::CHyperGraphView()
 //////////////////////////////////////////////////////////////////////////
 CHyperGraphView::~CHyperGraphView()
 {
-	m_bClosingRenameEdit = true;
-	m_bClosingQuickSearchEdit = true;
-	delete m_pRenameHost;
-	m_pRenameEdit = nullptr;
-	delete m_pQuickSearchHost;
-	m_pQuickSearchEdit = nullptr;
-	delete m_pEditParamHost;
-	m_pEditParamTree = nullptr;
+	DestroyQtHosts();
 	m_graphVisuallyChangedHelper.Reset(true);
 	SetGraph(NULL);
 }
@@ -363,19 +359,6 @@ BOOL CHyperGraphView::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, 
 		pRenameLayout->addWidget(m_pRenameEdit);
 		m_pRenameHost->hide();
 
-		m_pQuickSearchHost = new QWinWidget(this);
-		auto* pQuickSearchLayout = new QVBoxLayout(m_pQuickSearchHost);
-		pQuickSearchLayout->setContentsMargins(0, 0, 0, 0);
-		m_pQuickSearchEdit = new QHyperGraphQuickSearchEdit(
-		  [this]() { if (!m_bClosingQuickSearchEdit) OnAcceptSearch(); },
-		  [this]() { if (!m_bClosingQuickSearchEdit) OnCancelSearch(); },
-		  [this](bool bUp) { OnSelectNextSearchResult(bUp); },
-		  m_pQuickSearchHost);
-		QObject::connect(m_pQuickSearchEdit, &QLineEdit::textEdited, m_pQuickSearchEdit,
-		                 [this]() { OnSearchNodes(); });
-		pQuickSearchLayout->addWidget(m_pQuickSearchEdit);
-		m_pQuickSearchHost->hide();
-
 		m_pEditParamHost = new QWinWidget(this);
 		auto* pEditParamLayout = new QVBoxLayout(m_pEditParamHost);
 		pEditParamLayout->setContentsMargins(0, 0, 0, 0);
@@ -397,6 +380,7 @@ void CHyperGraphView::OnDestroy()
 {
 	if (m_pGraph)
 		m_pGraph->RemoveListener(this);
+	DestroyQtHosts();
 	__super::OnDestroy();
 }
 
@@ -5130,13 +5114,118 @@ void CHyperGraphView::SetupLayerList(CVarBlock* pVarBlock)
 	pVarBlock->AddVariable(pEnumVar);
 }
 
+void CHyperGraphView::CreateQuickSearchEdit()
+{
+	if (m_pQuickSearchHost)
+		return;
+
+	m_pQuickSearchHost = new QWinWidget(this);
+	auto* pQuickSearchLayout = new QVBoxLayout(m_pQuickSearchHost);
+	pQuickSearchLayout->setContentsMargins(0, 0, 0, 0);
+	pQuickSearchLayout->setSpacing(0);
+	m_pQuickSearchEdit = new QHyperGraphQuickSearchEdit(
+	  [this]() { if (!m_bClosingQuickSearchEdit) OnAcceptSearch(); },
+	  [this]() { if (!m_bClosingQuickSearchEdit) OnCancelSearch(); },
+	  [this](bool bUp) { OnSelectNextSearchResult(bUp); },
+	  m_pQuickSearchHost);
+	QObject::connect(m_pQuickSearchEdit, &QLineEdit::textEdited, m_pQuickSearchEdit,
+	                 [this]() { OnSearchNodes(); });
+	pQuickSearchLayout->addWidget(m_pQuickSearchEdit);
+
+	auto colorToCss = [](COLORREF color)
+	{
+		return QStringLiteral("rgb(%1,%2,%3)")
+		  .arg(GetRValue(color))
+		  .arg(GetGValue(color))
+		  .arg(GetBValue(color));
+	};
+	const QString backgroundColor = colorToCss(gFlowGraphColorPreferences.colorQuickSearchBackground);
+	const QString borderColor = colorToCss(gFlowGraphColorPreferences.colorQuickSearchBorder);
+
+	m_pQuickSearchResult = new QLabel(m_pQuickSearchHost);
+	m_pQuickSearchResult->setAlignment(Qt::AlignCenter);
+	m_pQuickSearchResult->setFixedHeight(CQuickSearchNode::SCREEN_RESULT_HEIGHT);
+	m_pQuickSearchResult->setStyleSheet(QStringLiteral(
+	  "QLabel { background-color: %1; color: %2; border: 1px solid %3; }")
+	                                     .arg(backgroundColor)
+	                                     .arg(colorToCss(gFlowGraphColorPreferences.colorQuickSearchResultText))
+	                                     .arg(borderColor));
+	pQuickSearchLayout->addWidget(m_pQuickSearchResult);
+
+	m_pQuickSearchCount = new QLabel(m_pQuickSearchHost);
+	m_pQuickSearchCount->setAlignment(Qt::AlignCenter);
+	m_pQuickSearchCount->setFixedHeight(CQuickSearchNode::SCREEN_COUNT_HEIGHT);
+	m_pQuickSearchCount->setStyleSheet(QStringLiteral(
+	  "QLabel { background-color: %1; color: %2; border: 1px solid %3; }")
+	                                    .arg(backgroundColor)
+	                                    .arg(colorToCss(gFlowGraphColorPreferences.colorQuickSearchCountText))
+	                                    .arg(borderColor));
+	pQuickSearchLayout->addWidget(m_pQuickSearchCount);
+
+	QFont resultFont = m_pQuickSearchResult->font();
+	resultFont.setBold(true);
+	resultFont.setPixelSize(12);
+	m_pQuickSearchResult->setFont(resultFont);
+	m_pQuickSearchCount->setFont(resultFont);
+	m_pQuickSearchEdit->setFixedHeight(CQuickSearchNode::SCREEN_EDIT_HEIGHT);
+	m_pQuickSearchHost->hide();
+}
+
+void CHyperGraphView::DestroyQuickSearchEdit()
+{
+	if (!m_pQuickSearchHost)
+		return;
+
+	m_bClosingQuickSearchEdit = true;
+	m_pQuickSearchHost->hide();
+	m_bClosingQuickSearchEdit = false;
+}
+
+void CHyperGraphView::DestroyQtHosts()
+{
+	m_bClosingRenameEdit = true;
+	m_bClosingQuickSearchEdit = true;
+	delete m_pRenameHost;
+	delete m_pQuickSearchHost;
+	delete m_pEditParamHost;
+	m_pRenameHost = nullptr;
+	m_pRenameEdit = nullptr;
+	m_pQuickSearchHost = nullptr;
+	m_pQuickSearchEdit = nullptr;
+	m_pQuickSearchResult = nullptr;
+	m_pQuickSearchCount = nullptr;
+	m_pEditParamHost = nullptr;
+	m_pEditParamTree = nullptr;
+	m_bClosingRenameEdit = false;
+	m_bClosingQuickSearchEdit = false;
+}
+
+void CHyperGraphView::UpdateQuickSearchDisplay()
+{
+	if (!m_pQuickSearchNode || !m_pQuickSearchResult || !m_pQuickSearchCount)
+		return;
+
+	QString result = QString::fromUtf8(m_pQuickSearchNode->GetName());
+	result.replace(QLatin1Char('_'), QLatin1Char(' '));
+	result.replace(QLatin1String("\\n"), QLatin1String(" "));
+	m_pQuickSearchResult->setText(result);
+	m_pQuickSearchResult->setToolTip(result);
+
+	const CQuickSearchNode* pQuickSearchNode = static_cast<const CQuickSearchNode*>(m_pQuickSearchNode.get());
+	m_pQuickSearchCount->setText(QStringLiteral("%1 / %2")
+	                              .arg(pQuickSearchNode->GetIndex())
+	                              .arg(pQuickSearchNode->GetSearchResultCount()));
+}
+
 void CHyperGraphView::QuickSearchNode(CHyperNode* pNode)
 {
 	assert(pNode);
+	CreateQuickSearchEdit();
 	m_pQuickSearchNode = pNode;
 	CRect rc = LocalToViewRect(pNode->GetRect());
 	rc.DeflateRect(1, 1);
-	rc.bottom = rc.top + DEFAULT_EDIT_HEIGHT * m_zoom;
+	rc.right = rc.left + CQuickSearchNode::SCREEN_WIDTH;
+	rc.bottom = rc.top + CQuickSearchNode::SCREEN_HEIGHT;
 
 	m_bClosingQuickSearchEdit = true;
 	m_pQuickSearchHost->hide();
@@ -5145,8 +5234,9 @@ void CHyperGraphView::QuickSearchNode(CHyperNode* pNode)
 	m_pQuickSearchEdit->setText(QString::fromUtf8(m_pQuickSearchNode->GetName()));
 	QFont font = m_pQuickSearchEdit->font();
 	font.setBold(true);
-	font.setPixelSize(qMax(1, static_cast<int>(12 * m_zoom)));
+	font.setPixelSize(12);
 	m_pQuickSearchEdit->setFont(font);
+	UpdateQuickSearchDisplay();
 	m_pQuickSearchEdit->selectAll();
 	m_pQuickSearchHost->show();
 	m_pQuickSearchEdit->setFocus();
@@ -5169,10 +5259,7 @@ void CHyperGraphView::OnAcceptSearch()
 		{
 			auto mode = m_mode;
 
-			// Hide the editor before creating the node.
-			m_bClosingQuickSearchEdit = true;
-			m_pQuickSearchHost->hide();
-			m_bClosingQuickSearchEdit = false;
+			DestroyQuickSearchEdit();
 
 			auto pNewNode = CreateNode(sName, point);
 			if (mode == DragQuickSearchMode)
@@ -5240,9 +5327,7 @@ void CHyperGraphView::OnCancelSearch()
 		InvalidateEdge(m_draggingEdges[0]);
 		m_draggingEdges.clear();
 	}
-	m_bClosingQuickSearchEdit = true;
-	m_pQuickSearchHost->hide();
-	m_bClosingQuickSearchEdit = false;
+	DestroyQuickSearchEdit();
 	m_SearchResults.clear();
 	m_sCurrentSearchSelection = "";
 	m_pQuickSearchNode = NULL;
@@ -5318,6 +5403,7 @@ void CHyperGraphView::OnSearchNodes()
 		m_pQuickSearchNode->SetName(fullname);
 		m_sCurrentSearchSelection = fullname;
 	}
+	UpdateQuickSearchDisplay();
 }
 
 bool CHyperGraphView::QuickSearchMatch(std::vector<CString> tokens, CString name)
@@ -5390,6 +5476,7 @@ void CHyperGraphView::OnSelectNextSearchResult(bool bUp)
 			}
 		}
 	}
+	UpdateQuickSearchDisplay();
 }
 
 void CHyperGraphView::UpdateNodeEntity(CHyperNode* pNode, const uint cmd)

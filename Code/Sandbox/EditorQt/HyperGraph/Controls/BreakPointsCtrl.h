@@ -4,7 +4,10 @@
 
 #include <CryFlowGraph/IFlowGraphDebugger.h>
 
+#include <QTreeWidget>
+
 class CFlowGraphDebuggerEditor;
+class CHyperGraphDialog;
 
 struct SBreakpointItem
 {
@@ -20,56 +23,40 @@ struct SBreakpointItem
 	EItemType     type;
 };
 
-#pragma warning (push)
-#pragma warning (disable:4264) // 'BOOL CWnd::Create(LPCTSTR,LPCTSTR,DWORD,const RECT &,CWnd *,UINT,CCreateContext *)': no override available for virtual member function from base 'CWnd'; function is hidden
-class CBreakpointsTreeCtrl : public CTreeCtrl, IFlowGraphDebugListener
+class CBreakpointsTreeCtrl : public QTreeWidget, public IFlowGraphDebugListener
 {
-	DECLARE_DYNAMIC(CBreakpointsTreeCtrl)
-
 public:
-	CBreakpointsTreeCtrl() {}
-
-	virtual BOOL Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID);
-	virtual BOOL DestroyWindow();
+	explicit CBreakpointsTreeCtrl(CHyperGraphDialog* pDialog, QWidget* pParent = nullptr);
+	~CBreakpointsTreeCtrl() override;
 
 	// IFlowgraphDebugListener
-	void OnBreakpointAdded(const SBreakPoint& breakpoint);
-	void OnBreakpointRemoved(const SBreakPoint& breakpoint);
-	void OnAllBreakpointsRemovedForNode(IFlowGraphPtr pFlowGraph, TFlowNodeId nodeID);
-	void OnAllBreakpointsRemovedForGraph(IFlowGraphPtr pFlowGraph);
-	void OnBreakpointHit(const SBreakPoint& breakpoint);
-	void OnTracepointHit(const STracePoint& tracepoint) {}
-	void OnBreakpointInvalidated(const SBreakPoint& breakpoint);
-	void OnEnableBreakpoint(const SBreakPoint& breakpoint, bool enable);
-	void OnEnableTracepoint(const STracePoint& tracepoint, bool enable);
-	//~ IFlowgraphDebugListener
+	void OnBreakpointAdded(const SBreakPoint& breakpoint) override;
+	void OnBreakpointRemoved(const SBreakPoint& breakpoint) override;
+	void OnAllBreakpointsRemovedForNode(IFlowGraphPtr pFlowGraph, TFlowNodeId nodeID) override;
+	void OnAllBreakpointsRemovedForGraph(IFlowGraphPtr pFlowGraph) override;
+	void OnBreakpointHit(const SBreakPoint& breakpoint) override;
+	void OnTracepointHit(const STracePoint&) override {}
+	void OnBreakpointInvalidated(const SBreakPoint& breakpoint) override;
+	void OnEnableBreakpoint(const SBreakPoint& breakpoint, bool enable) override;
+	void OnEnableTracepoint(const STracePoint& tracepoint, bool enable) override;
 
-	void      RemoveBreakpointsForGraph(HTREEITEM hItem);
-	void      RemoveBreakpointsForNode(HTREEITEM hItem);
-	void      RemoveBreakpointForPort(HTREEITEM hItem);
-	void      EnableBreakpoint(HTREEITEM hItem, bool enable);
-	void      EnableTracepoint(HTREEITEM hItem, bool enable);
-
-	void      DeleteItem(HTREEITEM hItem);
-	void      DeleteAllItems();
-	void      FillBreakpoints();
-
-	HTREEITEM GetNextItem(HTREEITEM hItem);
-	HTREEITEM FindItemByGraph(CTreeCtrl* pTreeCtrl, HTREEITEM hRootItem, IFlowGraphPtr pFlowgraph);
-	HTREEITEM FindItemByNode(CTreeCtrl* pTreeCtrl, HTREEITEM hGraphItem, TFlowNodeId nodeId);
-	HTREEITEM FindItemByPort(CTreeCtrl* pTreeCtrl, HTREEITEM hNodeItem, TFlowPortId portId, bool isOutput);
-
-protected:
-	CImageList m_imageList;
-
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnDestroy();
+	void FillBreakpoints();
 
 private:
+	QTreeWidgetItem* FindItemByGraph(IFlowGraphPtr pFlowGraph) const;
+	QTreeWidgetItem* FindItemByNode(QTreeWidgetItem* pGraphItem, TFlowNodeId nodeId) const;
+	QTreeWidgetItem* FindItemByPort(QTreeWidgetItem* pNodeItem, TFlowPortId portId, bool isOutput) const;
+	QTreeWidgetItem* GetPortItem(const SBreakPointBase& breakpoint) const;
 
-	HTREEITEM GetPortItem(const SBreakPointBase& breakpoint);
+	void RemoveBreakpointsForGraph(QTreeWidgetItem* pItem);
+	void RemoveBreakpointsForNode(QTreeWidgetItem* pItem);
+	void RemoveBreakpointForPort(QTreeWidgetItem* pItem);
+	void EnableBreakpoint(QTreeWidgetItem* pItem, bool enable);
+	void EnableTracepoint(QTreeWidgetItem* pItem, bool enable);
+	void ShowContextMenu(const QPoint& position);
+	void UpdatePortAppearance(QTreeWidgetItem* pItem, bool enabled, bool tracepoint);
 
-	IFlowGraphDebuggerPtr     m_pFlowGraphDebugger;
-	CFlowGraphDebuggerEditor* m_pFlowGraphDebuggerEditor{ nullptr };
+	CHyperGraphDialog*       m_pDialog = nullptr;
+	IFlowGraphDebuggerPtr    m_pFlowGraphDebugger;
+	CFlowGraphDebuggerEditor* m_pFlowGraphDebuggerEditor = nullptr;
 };
-#pragma warning (pop)

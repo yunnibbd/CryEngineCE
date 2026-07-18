@@ -7,6 +7,15 @@
 class CQuickSearchNode : public CHyperNode
 {
 public:
+	enum
+	{
+		SCREEN_WIDTH = 300,
+		SCREEN_EDIT_HEIGHT = 22,
+		SCREEN_RESULT_HEIGHT = 24,
+		SCREEN_COUNT_HEIGHT = 24,
+		SCREEN_HEIGHT = SCREEN_EDIT_HEIGHT + SCREEN_RESULT_HEIGHT + SCREEN_COUNT_HEIGHT
+	};
+
 	static const char* GetClassType()
 	{
 		return "QuickSearch";
@@ -22,10 +31,10 @@ public:
 	// ~CHyperNode
 
 	void         SetSearchResultCount(int count)      { m_iSearchResultCount = count; }
-	int          GetSearchResultCount()               { return m_iSearchResultCount; }
+	int          GetSearchResultCount() const         { return m_iSearchResultCount; }
 
 	void         SetIndex(int index)                  { m_iIndex = index; }
-	int          GetIndex()                           { return m_iIndex; }
+	int          GetIndex() const                     { return m_iIndex; }
 
 private:
 	int m_iSearchResultCount;

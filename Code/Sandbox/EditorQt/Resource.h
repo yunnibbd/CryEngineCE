@@ -202,7 +202,6 @@
 #define IDB_SEQUENCE_KEY_COL_7                                                               343
 #define IDD_MANN_ANIMDB_EDITOR                                                               344
 #define IDD_MANN_SUBADB_FILTER_EDITOR                                                        345
-#define IDB_FLOWGRAPH_DEBUGGER                                                               346
 #define IDR_UIEDITOR_MAIN                                                                    351
 #define IDD_MANN_TRANSITION_BROWSER                                                          352
 #define IDD_MANN_TRANSITIONPICKER                                                            353
@@ -249,10 +248,8 @@
 #define IDB_FILE_STATUS                                                                      429
 #define IDB_SUBOBJ_SELTYPE                                                                   430
 #define IDB_HYPERGRAPH_TREE                                                                  431
-#define IDB_HYPERGRAPH_COMPONENTS                                                            432
 #define IDB_FACED_LIBTREE                                                                    433
 #define IDR_PANEL_VEEDTASKBAR                                                                434
-#define IDR_DB_GAMETOKENS_BAR                                                                435
 #define IDR_FACEIT_PLAY_BAR                                                                  436
 #define IDR_TIME_OF_DAY_BAR                                                                  437
 #define IDR_FACE_SEQUENCE                                                                    439
@@ -281,7 +278,6 @@
 #define IDB_ANIMATIONS_TREE_SOUNDEVENT                                                       464
 #define IDD_PANEL_VEED_PARTS_TOOLS                                                           465
 #define IDD_FACIAL_SEQUENCE_TIME                                                             468
-#define IDD_FG_SEARCH_OPTIONS                                                                469
 #define IDD_GENERAL_SELECT_ITEM                                                              470
 #define IDD_STRING_MULTI                                                                     471
 #define IDD_SOURCECONTROL_DESC                                                               473
@@ -831,7 +827,6 @@
 #define IDC_DECAL_REORIENTATE                                                                1554
 #define IDC_ADD_EVENT                                                                        1555
 #define IDC_VEEDMOD_NEW                                                                      1556
-#define IDC_BUTTON_FINDALL                                                                   1557
 #define IDC_BRUSH_SETTOLAYER                                                                 1558
 #define IDC_SETUPPOSITION                                                                    1559
 #define IDC_REMOVEDUPLICATED                                                                 1560
@@ -1275,14 +1270,8 @@
 #define IDC_DYMANGLEZ                                                                        1999
 #define IDC_FROM_SOUND                                                                       2000
 #define IDC_VEEDMOD_DELETE                                                                   2001
-#define IDC_COMBO_FIND                                                                       2002
-#define IDC_COMBO_LOOKIN                                                                     2003
-#define IDC_CHECK_INCLUDE_PORTS                                                              2004
-#define IDC_CHECK_INCLUDE_VALUES                                                             2005
 #define IDC_EDIT_SCALE                                                                       2006
-#define IDC_CHECK_INCLUDE_ENTITIES                                                           2007
 #define IDC_BLENDSPACESLIDER_Para1                                                           2008
-#define IDC_CHECK_INCLUDE_IDS                                                                2009
 #define IDC_BLENDSPACESLIDER_Para2                                                           2010
 #define IDC_BLENDSPACENUMBER_Para1                                                           2011
 #define IDC_BLENDSPACENUMBER_Para2                                                           2012
@@ -1290,7 +1279,6 @@
 #define IDC_MATERIAL_BROWSER_PARENT                                                          2014
 #define IDC_MATERIAL_NAME                                                                    2015
 #define IDC_BLENDSPACESLIDER_Para4                                                           2016
-#define IDC_COMBO_SPECIAL                                                                    2017
 #define IDC_BLENDSPACENUMBER_Para4                                                           2018
 #define IDC_MATERIAL_IMAGE_PARENT                                                            2019
 #define IDC_BLENDSPACENUMBER_Para5                                                           2020

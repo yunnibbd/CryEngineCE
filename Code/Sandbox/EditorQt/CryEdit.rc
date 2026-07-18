@@ -352,23 +352,6 @@ BEGIN
     CONTROL         "From Sound",IDC_FROM_SOUND,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,17,54,10
 END
 
-IDD_FG_SEARCH_OPTIONS DIALOGEX 0, 0, 132, 93
-STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
-FONT 8, "MS Shell Dlg 2", 400, 0, 0x1
-BEGIN
-    DEFPUSHBUTTON   "&Find All",IDC_BUTTON_FINDALL,77,76,50,14
-    COMBOBOX        IDC_COMBO_FIND,41,5,86,30,CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_GROUP | WS_TABSTOP
-    LTEXT           "Fi&nd what:",IDC_STATIC,4,7,34,8
-    COMBOBOX        IDC_COMBO_LOOKIN,41,21,86,30,CBS_DROPDOWNLIST | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "&Look in:",IDC_STATIC,4,24,26,8
-    CONTROL         "Include Ports",IDC_CHECK_INCLUDE_PORTS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,3,51,57,10
-    CONTROL         "Include Values",IDC_CHECK_INCLUDE_VALUES,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,3,61,63,10
-    CONTROL         "Include Entities",IDC_CHECK_INCLUDE_ENTITIES,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,3,71,64,10
-    COMBOBOX        IDC_COMBO_SPECIAL,41,36,86,12,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "&Special:",IDC_STATIC,4,39,26,8
-    CONTROL         "Include IDs",IDC_CHECK_INCLUDE_IDS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,3,81,52,10
-END
-
 IDD_GENERAL_SELECT_ITEM DIALOGEX 0, 0, 142, 180
 STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
 CAPTION "Select Item"
@@ -973,9 +956,7 @@ IDR_DB_PARTICLES_BAR    BITMAP                  "res\\particlesbar.bmp"
 IDB_TOOLBOX             BITMAP                  "res\\toolbox.bmp"
 IDB_HYPERGRAPH_TREE     BITMAP                  "res\\hypergraphtree.bmp"
 IDR_FLOWGRAPH_BAR       BITMAP                  "res\\flowgraph_toolbar.bmp"
-IDB_HYPERGRAPH_COMPONENTS BITMAP                  "res\\hypergraph_components.bmp"
 IDB_FACED_LIBTREE       BITMAP                  "res\\bmp00001.bmp"
-IDR_DB_GAMETOKENS_BAR   BITMAP                  "res\\db_gametoken.bmp"
 IDR_FACEIT_PLAY_BAR     BITMAP                  "res\\faceit_playbar.bmp"
 IDR_FACE_SEQUENCE       BITMAP                  "res\\facesequence_bar.bmp"
 IDB_SOSTATES_TREE       BITMAP                  "res\\sostates.bmp"
@@ -1038,7 +1019,6 @@ IDB_SEQUENCE_KEY_COL_4  BITMAP                  "res\\seq_4_colour_keys.bmp"
 IDB_SEQUENCE_KEY_COL_5  BITMAP                  "res\\seq_5_colour_keys.bmp"
 IDB_SEQUENCE_KEY_COL_6  BITMAP                  "res\\seq_6_colour_keys.bmp"
 IDB_SEQUENCE_KEY_COL_7  BITMAP                  "res\\seq_7_colour_keys.bmp"
-IDB_FLOWGRAPH_DEBUGGER  BITMAP                  "res\\flowgraph_debugger.bmp"
 IDR_UIEDITOR_MAIN       BITMAP                  "res\\uieditor_main.bmp"
 IDR_DESC_EDITOR_FILTER_TOOLBAR BITMAP           "res\\motion_b.bmp"
 IDB_VALUE_TYPES         BITMAP                  "res\\value_types.bmp"
@@ -1409,22 +1389,6 @@ IDR_DIALOGEDITOR_TOOLBAR TOOLBAR 16, 15
 BEGIN
     BUTTON      ID_DE_ADDLINE
     BUTTON      ID_DE_DELLINE
-END
-
-IDR_DB_GAMETOKENS_BAR TOOLBAR 32, 32
-BEGIN
-    BUTTON      ID_DB_SAVE
-    BUTTON      ID_DB_LOADLIB
-    BUTTON      ID_DB_ADDLIB
-    BUTTON      ID_DB_DELLIB
-    BUTTON      ID_DB_RELOAD
-    BUTTON      ID_DB_LIBRARY
-    SEPARATOR
-    BUTTON      ID_DB_ADD
-    BUTTON      ID_DB_CLONE
-    BUTTON      ID_DB_REMOVE
-    BUTTON      ID_DB_MTL_COPY
-    BUTTON      ID_DB_MTL_PASTE
 END
 
 IDR_FACEIT_PLAY_BAR TOOLBAR 16, 15

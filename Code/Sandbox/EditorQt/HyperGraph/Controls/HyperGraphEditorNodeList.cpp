@@ -7,378 +7,193 @@
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraph/FlowGraphNode.h"
 #include "HyperGraphEditorWnd.h"
-#include "Util/MFCUtil.h"
 
-//////////////////////////////////////////////////////////////////////////
-// CHyperGraphComponentsReportCtrl
-
-BEGIN_MESSAGE_MAP(CHyperGraphComponentsReportCtrl, CXTPReportControl)
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-ON_WM_MOUSEMOVE()
-ON_WM_CAPTURECHANGED()
-ON_NOTIFY_REFLECT(NM_DBLCLK, OnReportItemDblClick)
-END_MESSAGE_MAP()
-
-CHyperGraphComponentsReportCtrl::CHyperGraphComponentsReportCtrl()
-{
-	m_pDialog = 0;
-
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_HYPERGRAPH_COMPONENTS, 16, RGB(255, 0, 255));
-	SetImageList(&m_imageList);
-
-	CXTPReportColumn* pNodeCol = AddColumn(new CXTPReportColumn(0, _T("Node"), 150, TRUE, XTP_REPORT_NOICON, TRUE, TRUE));
-	CXTPReportColumn* pCatCol = AddColumn(new CXTPReportColumn(1, _T("Category"), 50, TRUE, XTP_REPORT_NOICON, TRUE, TRUE));
-	pNodeCol->SetTreeColumn(true);
-	pNodeCol->SetSortable(FALSE);
-	pCatCol->SetSortable(FALSE);
-	GetColumns()->SetSortColumn(pNodeCol, true);
-	GetReportHeader()->AllowColumnRemove(FALSE);
-	ShowHeader(FALSE);
-	ShadeGroupHeadings(FALSE);
-	SkipGroupsFocus(TRUE);
-	SetMultipleSelection(FALSE);
-
-	m_bDragging = false;
-	m_bDragEx = false;
-	m_ptDrag.SetPoint(0, 0);
-
-	GetPaintManager()->m_nTreeIndent = 0x0f;
-	GetPaintManager()->m_bShadeSortColumn = false;
-	GetPaintManager()->m_strNoItems = _T("Use View->Nodes menu\nto show items");
-	GetPaintManager()->SetGridStyle(FALSE, xtpGridNoLines);
-	GetPaintManager()->SetGridStyle(TRUE, xtpGridNoLines);
-}
-
-
-void CHyperGraphComponentsReportCtrl::OnLButtonDown(UINT nFlags, CPoint point)
-{
-	if (!m_bDragging)
-	{
-		__super::OnLButtonDown(nFlags, point);
-
-		CRect reportArea = GetReportRectangle();
-		if (reportArea.PtInRect(point))
-		{
-			CXTPReportRow* pRow = HitTest(point);
-			if (pRow)
-			{
-				if (pRow->GetParentRow() != 0)
-				{
-					m_ptDrag = point;
-					m_bDragEx = true;
-				}
-			}
-		}
-	}
-}
-
-void CHyperGraphComponentsReportCtrl::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	m_bDragEx = false;
-
-	if (!m_bDragging)
-	{
-		__super::OnLButtonUp(nFlags, point);
-	}
-	else
-	{
-		m_bDragging = false;
-		ReleaseCapture();
-	}
-}
-
-void CHyperGraphComponentsReportCtrl::OnMouseMove(UINT nFlags, CPoint point)
-{
-	if (!m_bDragging)
-	{
-		__super::OnMouseMove(nFlags, point);
-
-		const int dragX = ::GetSystemMetrics(SM_CXDRAG);
-		const int dragY = ::GetSystemMetrics(SM_CYDRAG);
-		if ((m_ptDrag.x || m_ptDrag.y) && (abs(point.x - m_ptDrag.x) > dragX || abs(point.y - m_ptDrag.y) > dragY))
-		{
-			CXTPReportRow* pRow = HitTest(m_ptDrag);
-			if (pRow)
-			{
-				m_bDragging = true;
-				SetCapture();
-				point = m_ptDrag;
-				ClientToScreen(&point);
-				m_pDialog->OnComponentBeginDrag(pRow, point);
-			}
-		}
-	}
-}
-
-void CHyperGraphComponentsReportCtrl::OnCaptureChanged(CWnd* pWnd)
-{
-	// Stop the dragging
-	m_bDragging = false;
-	m_bDragEx = false;
-	m_ptDrag.SetPoint(0, 0);
-	__super::OnCaptureChanged(pWnd);
-}
-
-void CHyperGraphComponentsReportCtrl::OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result)
-{
-	XTP_NM_REPORTRECORDITEM* pItemNotify = (XTP_NM_REPORTRECORDITEM*) pNotifyStruct;
-	CXTPReportRow* pRow = pItemNotify->pRow;
-	if (pRow)
-	{
-		pRow->SetExpanded(pRow->IsExpanded() ? FALSE : TRUE);
-	}
-}
+#include <QCursor>
+#include <QDrag>
+#include <QHash>
+#include <QMimeData>
 
 namespace
 {
+constexpr int NodeClassRole = Qt::UserRole;
+
+QString NodeListToQString(const CString& value)
+{
+	return QString::fromLocal8Bit(value.GetString());
+}
+
 struct NodeFilter
 {
-public:
-	NodeFilter(uint32 mask) : mask(mask) {}
+	explicit NodeFilter(uint32 mask)
+		: mask(mask)
+	{}
+
 	bool Visit(CHyperNode* pNode)
 	{
 		if (pNode->IsEditorSpecialNode())
 			return false;
-		CFlowNode* pFlowNode = static_cast<CFlowNode*>(pNode);
-		if ((pFlowNode->GetCategory() & mask) == 0)
-			return false;
-		return true;
 
-		// Only if the usage mask is set check if fulfilled -> this is an exclusive thing
-		if ((mask & EFLN_USAGE_MASK) != 0 && (pFlowNode->GetUsageFlags() & mask) == 0)
-			return false;
-		return true;
+		const CFlowNode* pFlowNode = static_cast<CFlowNode*>(pNode);
+		return (pFlowNode->GetCategory() & mask) != 0;
 	}
+
 	uint32 mask;
 };
-};
 
-void CHyperGraphComponentsReportCtrl::SetSearchKeyword(const CString& keyword)
+QColor GetCategoryColor(uint32 category)
 {
-	CString searchwords = keyword;
-	searchwords.MakeLower();
+	switch (category)
+	{
+	case EFLN_APPROVED:
+		return QColor(104, 215, 142);
+	case EFLN_ADVANCED:
+		return QColor(104, 162, 255);
+	case EFLN_DEBUG:
+		return QColor(220, 180, 20);
+	case EFLN_OBSOLETE:
+		return QColor(255, 0, 0);
+	default:
+		return QColor();
+	}
+}
+}
+
+CHyperGraphComponentsReportCtrl::CHyperGraphComponentsReportCtrl(QWidget* pParent)
+	: QTreeWidget(pParent)
+{
+	setColumnCount(2);
+	setHeaderLabels({ tr("Node"), tr("Category") });
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::SingleSelection);
+	setDragEnabled(true);
+	setDragDropMode(QAbstractItemView::DragOnly);
+	setRootIsDecorated(true);
+	setUniformRowHeights(true);
+	setExpandsOnDoubleClick(true);
+}
+
+void CHyperGraphComponentsReportCtrl::SetSearchKeyword(const QString& keyword)
+{
+	CString searchWords(keyword.toLocal8Bit().constData());
+	searchWords.MakeLower();
 
 	m_searchKeywords.clear();
-
-	int pos = 0;
+	int position = 0;
 	do
 	{
-		CString search = searchwords.Tokenize(" ", pos);
+		CString search = searchWords.Tokenize(" ", position);
 		search.Trim();
-		m_searchKeywords.push_back(search);
+		if (!search.IsEmpty())
+			m_searchKeywords.push_back(search);
 	}
-	while (pos != -1);
+	while (position != -1);
 
 	Reload();
 }
 
 void CHyperGraphComponentsReportCtrl::Reload()
 {
-	std::map<CString, CComponentRecord*> groupMap;
+	setUpdatesEnabled(false);
+	clear();
 
-	BeginUpdate();
-	GetRecords()->RemoveAll();
-
-	CFlowGraphManager* pMgr = GetIEditorImpl()->GetFlowGraphManager();
+	QHash<QString, QTreeWidgetItem*> groups;
+	CFlowGraphManager* pManager = GetIEditorImpl()->GetFlowGraphManager();
 	std::vector<THyperNodePtr> prototypes;
 	NodeFilter filter(m_mask);
+	pManager->GetPrototypesEx(prototypes, true, functor_ret(filter, &NodeFilter::Visit));
 
-	pMgr->GetPrototypesEx(prototypes, true, functor_ret(filter, &NodeFilter::Visit));
-	for (int i = 0; i < prototypes.size(); i++)
+	for (const THyperNodePtr& pPrototype : prototypes)
 	{
-		const CHyperNode* pNode = prototypes[i];
+		const CHyperNode* pNode = pPrototype;
 		const CFlowNode* pFlowNode = static_cast<const CFlowNode*>(pNode);
-
 		CString fullClassName = pFlowNode->GetUIClassName();
 
-		// If search keyword is given,
 		if (!m_searchKeywords.empty())
 		{
-			CString text = fullClassName;
-			text.MakeLower();
-
-			bool ok = true;
-			for (size_t word = 0; word < m_searchKeywords.size(); ++word)
+			CString searchableText = fullClassName;
+			searchableText.MakeLower();
+			bool matches = true;
+			for (const CString& word : m_searchKeywords)
 			{
-				if (-1 == text.Find(m_searchKeywords[word]))
+				if (searchableText.Find(word) < 0)
 				{
-					ok = false;
+					matches = false;
 					break;
 				}
 			}
-
-			if (!ok)
+			if (!matches)
 				continue;
 		}
 
-		CComponentRecord* pItemGroupRec = 0;
-		int midPos = 0;
-		int pos = 0;
-		int len = fullClassName.GetLength();
-		bool bUsePrototypeName = false; // use real prototype name or stripped from fullClassName
-
-		CString nodeShortName;
-		CString groupName = fullClassName.Tokenize(":", pos);
-
-		// check if a group name is given. if not, fake 'Misc:' group
-		if (pos < 0 || pos >= len)
+		int position = 0;
+		const int length = fullClassName.GetLength();
+		CString segment = fullClassName.Tokenize(":", position);
+		if (position < 0 || position >= length)
 		{
-			bUsePrototypeName = true; // re-fetch real prototype name
 			fullClassName.Insert(0, "Misc:");
-			pos = 0;
-			len = fullClassName.GetLength();
-			groupName = fullClassName.Tokenize(":", pos);
+			position = 0;
+			segment = fullClassName.Tokenize(":", position);
 		}
 
-		CString pathName = "";
-		while (pos >= 0 && pos < len)
+		QString path;
+		QTreeWidgetItem* pParent = nullptr;
+		int shortNamePosition = position;
+		while (position >= 0 && position < fullClassName.GetLength())
 		{
-			pathName += groupName;
-			pathName += ":";
-			midPos = pos;
+			path += NodeListToQString(segment) + ":";
+			shortNamePosition = position;
 
-			CComponentRecord* pGroupRec = stl::find_in_map(groupMap, pathName, 0);
-			if (pGroupRec == 0)
+			QTreeWidgetItem* pGroup = groups.value(path, nullptr);
+			if (!pGroup)
 			{
-				pGroupRec = new CComponentRecord();
-				CXTPReportRecordItem* pNewItem = new CXTPReportRecordItemText(groupName);
-				pNewItem->SetIconIndex(0);
-				pGroupRec->AddItem(pNewItem);
-				pGroupRec->AddItem(new CXTPReportRecordItemText(""));
-
-				if (pItemGroupRec != 0)
-				{
-					pItemGroupRec->GetChilds()->Add(pGroupRec);
-				}
-				else
-				{
-					AddRecord(pGroupRec);
-				}
-				groupMap[pathName] = pGroupRec;
-				pItemGroupRec = pGroupRec;
+				pGroup = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(this);
+				pGroup->setText(0, NodeListToQString(segment));
+				pGroup->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+				groups.insert(path, pGroup);
 			}
-			else
-			{
-				pItemGroupRec = pGroupRec;
-			}
-
-			// continue stripping
-			groupName = fullClassName.Tokenize(":", pos);
+			pParent = pGroup;
+			segment = fullClassName.Tokenize(":", position);
 		}
 
-		// short node name without ':'. used for display in last column
-		nodeShortName = fullClassName.Mid(midPos);
+		if (!pParent)
+			continue;
 
-		CComponentRecord* pRec = new CComponentRecord(false, pFlowNode->GetClassName());
-		CXTPReportRecordItemText* pNewItem = new CXTPReportRecordItemText(nodeShortName);
-		CXTPReportRecordItemText* pNewCatItem = new CXTPReportRecordItemText(pFlowNode->GetCategoryName());
-		pRec->AddItem(pNewItem);
-		pRec->AddItem(pNewCatItem);
+		CString shortName = fullClassName.Mid(shortNamePosition);
+		auto* pNodeItem = new QTreeWidgetItem(pParent);
+		pNodeItem->setText(0, NodeListToQString(shortName));
+		pNodeItem->setText(1, QString::fromLocal8Bit(pFlowNode->GetCategoryName()));
+		pNodeItem->setData(0, NodeClassRole, QString::fromLocal8Bit(pFlowNode->GetClassName()));
+		pNodeItem->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsDragEnabled);
 
-		switch (pFlowNode->GetCategory())
+		const QColor color = GetCategoryColor(pFlowNode->GetCategory());
+		if (color.isValid())
 		{
-		case EFLN_APPROVED:
-			pNewItem->SetTextColor(RGB(104, 215, 142));
-			pNewCatItem->SetTextColor(RGB(104, 215, 142));
-			break;
-		case EFLN_ADVANCED:
-			pNewItem->SetTextColor(RGB(104, 162, 255));
-			pNewCatItem->SetTextColor(RGB(104, 162, 255));
-			break;
-		case EFLN_DEBUG:
-			pNewItem->SetTextColor(RGB(220, 180, 20));
-			pNewCatItem->SetTextColor(RGB(220, 180, 20));
-			break;
-		case EFLN_OBSOLETE:
-			pNewItem->SetTextColor(RGB(255, 0, 0));
-			pNewCatItem->SetTextColor(RGB(255, 0, 0));
-			break;
-		default:
-			pNewItem->SetTextColor(RGB(0, 0, 0));
-			pNewCatItem->SetTextColor(RGB(0, 0, 0));
-			break;
+			pNodeItem->setForeground(0, color);
+			pNodeItem->setForeground(1, color);
 		}
-
-		assert(pItemGroupRec != 0);
-		if (pItemGroupRec)
-			pItemGroupRec->GetChilds()->Add(pRec);
-		else
-			AddRecord(pRec);
 	}
 
-	EndUpdate();
-	Populate();
+	expandToDepth(0);
+	setUpdatesEnabled(true);
 }
 
-CImageList* CHyperGraphComponentsReportCtrl::CreateDragImage(CXTPReportRow* pRow)
+void CHyperGraphComponentsReportCtrl::startDrag(Qt::DropActions)
 {
-	CXTPReportRecord* pRecord = pRow->GetRecord();
-	if (pRecord == 0)
-		return 0;
+	QTreeWidgetItem* pItem = currentItem();
+	if (!pItem || !m_pDialog)
+		return;
 
-	CXTPReportRecordItem* pItem = pRecord->GetItem(0);
-	if (pItem == 0)
-		return 0;
+	const QString nodeClass = pItem->data(0, NodeClassRole).toString();
+	if (nodeClass.isEmpty())
+		return;
 
-	CXTPReportColumn* pCol = GetColumns()->GetAt(0);
-	assert(pCol != 0);
+	auto* pMimeData = new QMimeData();
+	pMimeData->setData("application/x-cryengine-flowgraph-node", nodeClass.toUtf8());
+	pMimeData->setText(nodeClass);
 
-	CClientDC dc(this);
-	CDC memDC;
-	if (!memDC.CreateCompatibleDC(&dc))
-		return NULL;
+	QDrag drag(this);
+	drag.setMimeData(pMimeData);
+	drag.exec(Qt::CopyAction);
 
-	CRect rect;
-	rect.SetRectEmpty();
-
-	XTP_REPORTRECORDITEM_DRAWARGS drawArgs;
-	drawArgs.pDC = &memDC;
-	drawArgs.pControl = this;
-	drawArgs.pRow = pRow;
-	drawArgs.pColumn = pCol;
-	drawArgs.pItem = pItem;
-	drawArgs.rcItem = rect;
-	XTP_REPORTRECORDITEM_METRICS metrics;
-	pRow->GetItemMetrics(&drawArgs, &metrics);
-
-	CString text = pItem->GetCaption(drawArgs.pColumn);
-
-	CFont* pOldFont = memDC.SelectObject(GetFont());
-	memDC.SelectObject(metrics.pFont);
-	memDC.DrawText(text, &rect, DT_CALCRECT);
-
-	HICON hIcon = m_imageList.ExtractIcon(pItem->GetIconIndex());
-	int sx, sy;
-	ImageList_GetIconSize(*&m_imageList, &sx, &sy);
-	rect.right += sx + 6;
-	rect.bottom = sy > rect.bottom ? sy : rect.bottom;
-	CRect boundingRect = rect;
-
-	CBitmap bitmap;
-	if (!bitmap.CreateCompatibleBitmap(&dc, rect.Width(), rect.Height()))
-		return NULL;
-
-	CBitmap* pOldMemDCBitmap = memDC.SelectObject(&bitmap);
-	memDC.SetBkColor(metrics.clrBackground);
-	memDC.FillSolidRect(&rect, metrics.clrBackground);
-	memDC.SetTextColor(GetPaintManager()->m_clrWindowText);
-
-	::DrawIconEx(*&memDC, rect.left + 2, rect.top, hIcon, sx, sy, 0, NULL, DI_NORMAL);
-
-	rect.left += sx + 4;
-	rect.top -= 1;
-	memDC.DrawText(text, &rect, 0);
-	memDC.SelectObject(pOldFont);
-	memDC.SelectObject(pOldMemDCBitmap);
-
-	// Create image list
-	CImageList* pImageList = new CImageList;
-	pImageList->Create(boundingRect.Width(), boundingRect.Height(),
-	                   ILC_COLOR | ILC_MASK, 0, 1);
-	pImageList->Add(&bitmap, metrics.clrBackground); // Here green is used as mask color
-
-	::DestroyIcon(hIcon);
-	bitmap.DeleteObject();
-	return pImageList;
+	m_pDialog->CreateNodeFromList(CString(nodeClass.toLocal8Bit().constData()), QCursor::pos());
 }

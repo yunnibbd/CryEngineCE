@@ -6,104 +6,72 @@
 
 class CGameTokenItem;
 class CGameTokenManager;
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QTextEdit;
+class QTreeWidget;
+class QTreeWidgetItem;
+class QWinWidget;
 
-/** Dialog which hosts entity prototype library.
- */
 class CGameTokenDialog : public CBaseLibraryDialog
 {
-	DECLARE_DYNAMIC(CGameTokenDialog);
-
-	// Copy/Paste/Modify from CTextureBrowserPanel::CXTPTaskPanelSpecific
-	class CXTPTaskPanelSpecific : public CXTPTaskPanel
-	{
-	public:
-		CXTPTaskPanelSpecific()
-			: CXTPTaskPanel()
-			, m_poMyOwner(nullptr)
-		{}
-
-		~CXTPTaskPanelSpecific(){}
-
-		BOOL              OnCommand(WPARAM wParam, LPARAM lParam);
-
-		CGameTokenDialog* GetOwner() const                { return m_poMyOwner; }
-		void              SetOwner(CGameTokenDialog* val) { m_poMyOwner = val; }
-	protected:
-		CGameTokenDialog* m_poMyOwner;
-	};
+	DECLARE_DYNAMIC(CGameTokenDialog)
 
 public:
-	CGameTokenDialog(CWnd* pParent);
-	~CGameTokenDialog();
+	explicit CGameTokenDialog(CWnd* pParent);
+	~CGameTokenDialog() override;
 
-	// Called every frame.
-	void            Update();
-
-	virtual UINT    GetDialogMenuID();
+	void Update() override;
+	UINT GetDialogMenuID() override;
 
 	CGameTokenItem* GetSelectedGameToken();
-	void            SetSelectedGameToken(CGameTokenItem* item);
-	void            UpdateSelectedItemInReport();
+	void SetSelectedGameToken(CGameTokenItem* pItem);
+	void UpdateSelectedItemInReport();
+	void SelectLibrary(const string& library, bool bForceSelect = false) override;
 
 protected:
-	void            UpdateField(int nControlId, const CString& strValue, bool bBoolValue = false);
+	BOOL OnInitDialog() override;
+	BOOL OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo) override;
+	LRESULT WindowProc(UINT message, WPARAM wParam, LPARAM lParam) override;
 
-	void            DoDataExchange(CDataExchange* pDX);
-	BOOL            OnInitDialog();
-
-	afx_msg void    OnDestroy();
-	afx_msg void    OnSize(UINT nType, int cx, int cy);
-	afx_msg void    OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void    OnLButtonUp(UINT nFlags, CPoint point);
-
-	afx_msg void    OnAddItem();
-	afx_msg void    OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void    OnTreeRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void    OnCopy();
-	afx_msg void    OnPaste();
-
-	afx_msg LRESULT OnTaskPanelNotify(WPARAM wParam, LPARAM lParam);
-	afx_msg void    OnReportDblClick(NMHDR* pNotifyStruct, LRESULT* /*result*/);
-	afx_msg void    OnReportSelChange(NMHDR* pNotifyStruct, LRESULT* /*result*/);
-
-	afx_msg void    OnTokenTypeChange();
-	afx_msg void    OnTokenValueChange();
-	afx_msg void    OnTokenInfoChnage();
-	afx_msg void    OnTokenLocalOnlyChange();
-
-	//////////////////////////////////////////////////////////////////////////
-	// Some functions can be overridden to modify standard functionality.
-	//////////////////////////////////////////////////////////////////////////
-	virtual void InitToolbar(UINT nToolbarResID);
-	virtual void ReloadItems();
-	virtual void SelectItem(CBaseLibraryItem* item, bool bForceReload = false);
-	virtual void DeleteItem(CBaseLibraryItem* pItem);
-
-	//////////////////////////////////////////////////////////////////////////
-	// IEditorNotifyListener listener implementation
-	//////////////////////////////////////////////////////////////////////////
-	virtual void OnEditorNotifyEvent(EEditorNotifyEvent event);
-	//////////////////////////////////////////////////////////////////////////
-
-	void DropToItem(HTREEITEM hItem, HTREEITEM hSrcItem, CGameTokenItem* pMtl);
-
-	DECLARE_MESSAGE_MAP()
+	void ReloadLibs() override;
+	void ReloadItems() override;
+	void SelectItem(CBaseLibraryItem* pItem, bool bForceReload = false) override;
+	void DeleteItem(CBaseLibraryItem* pItem) override;
+	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
+	void OnCopy() override;
+	void OnPaste() override;
+	void OnAddItem() override;
 
 private:
-	// Manager.
-	CGameTokenManager*    m_pGameTokenManager;
+	enum class ETokenField
+	{
+		Type,
+		Value,
+		Description,
+		LocalOnly
+	};
 
-	HTREEITEM             m_hDropItem;
-	HTREEITEM             m_hDraggedItem;
+	void ResizeQtHost();
+	void SyncLibraryCombo();
+	void OnTreeSelectionChanged();
+	void OnTreeItemChanged(QTreeWidgetItem* pItem, int column);
+	void UpdateDetails();
+	void UpdateField(ETokenField field, const CString& value = "", bool boolValue = false);
+	void RemoveSelectedItems();
+	std::vector<CGameTokenItem*> GetSelectedItems() const;
 
-	CXTPReportControl     m_wndReport;
-	CXTPTaskPanelSpecific m_wndTaskPanel;
-	CImageList            m_taskImageList;
-
-	CEdit                 m_tokenValueEdit;
-	CEdit                 m_tokenInfoEdit;
-	CButton               m_tokenLocalOnlyCheck;
-	CComboBox             m_tokenTypeCombo;
-
-	bool                  m_bSkipUpdateItems;
+	CGameTokenManager* m_pGameTokenManager = nullptr;
+	QWinWidget*        m_pQtHost = nullptr;
+	QComboBox*         m_pLibraryCombo = nullptr;
+	QTreeWidget*       m_pTokenTree = nullptr;
+	QLabel*            m_pTokenName = nullptr;
+	QComboBox*         m_pTokenType = nullptr;
+	QLineEdit*         m_pTokenValue = nullptr;
+	QCheckBox*         m_pTokenLocalOnly = nullptr;
+	QTextEdit*         m_pTokenDescription = nullptr;
+	bool               m_bSkipUpdateItems = false;
+	bool               m_bBatchDelete = false;
 };
