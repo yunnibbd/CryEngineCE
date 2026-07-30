@@ -24,6 +24,7 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QMenu>
+#include <QSettings>
 #include <QSizePolicy>
 #include <QSplitter>
 #include <QTimer>
@@ -34,6 +35,7 @@ CEntityProtLibDialog::CEntityProtLibDialog(QWidget* pParent)
 	: CQtLibraryDialog(GetIEditorImpl()->GetEntityProtManager(), pParent)
 	, m_pEntityManager(GetIEditorImpl()->GetEntityProtManager())
 {
+	SetLayoutSettingsKey(QStringLiteral("DataBaseView/EntityLibrary/QtLayout2"));
 	m_pEntitySystem = GetIEditorImpl()->GetSystem()->GetIEntitySystem();
 	BuildEntityUi();
 	ReloadLibs();
@@ -41,6 +43,16 @@ CEntityProtLibDialog::CEntityProtLibDialog(QWidget* pParent)
 
 CEntityProtLibDialog::~CEntityProtLibDialog()
 {
+	if (IsLayoutInitialized())
+	{
+		QSettings settings;
+		if (m_pHorizontalSplitter)
+			settings.setValue(QStringLiteral("DataBaseView/EntityLibrary/QtLayout2/HorizontalSplitter"), m_pHorizontalSplitter->saveState());
+		if (m_pPropertiesSplitter)
+			settings.setValue(QStringLiteral("DataBaseView/EntityLibrary/QtLayout2/PropertiesSplitter"), m_pPropertiesSplitter->saveState());
+		if (m_pPreviewSplitter)
+			settings.setValue(QStringLiteral("DataBaseView/EntityLibrary/QtLayout2/PreviewSplitter"), m_pPreviewSplitter->saveState());
+	}
 	ReleaseEntity();
 }
 
@@ -61,8 +73,8 @@ void CEntityProtLibDialog::BuildEntityUi()
 	m_pEntityClassCaption->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	pDetailsLayout->addWidget(m_pEntityClassCaption);
 
-	auto* pHorizontalSplitter = new QSplitter(Qt::Horizontal, pDetails);
-	auto* pPropertiesSplitter = new QSplitter(Qt::Vertical);
+	m_pHorizontalSplitter = new QSplitter(Qt::Horizontal, pDetails);
+	m_pPropertiesSplitter = new QSplitter(Qt::Vertical);
 	m_pPropsTree = new QVarBlockPropertyTree;
 	m_pArchetypeExtensionPropsTree = new QPropertyTreeLegacy;
 	m_pArchetypeExtensionPropsTree->setUndoEnabled(true);
@@ -73,29 +85,29 @@ void CEntityProtLibDialog::BuildEntityUi()
 	m_pArchetypeExtensionPropsTree->setHideSelection(true);
 	m_pArchetypeExtensionPropsTree->setExpandLevels(1);
 	connect(m_pArchetypeExtensionPropsTree, &QPropertyTreeLegacy::signalChanged, this, [this]() { OnArchetypeExtensionPropsChanged(); });
-	pPropertiesSplitter->addWidget(m_pPropsTree);
+	m_pPropertiesSplitter->addWidget(m_pPropsTree);
 	if (m_pEntitySystem->GetEntityArchetypeManagerExtension())
 	{
-		pPropertiesSplitter->addWidget(m_pArchetypeExtensionPropsTree);
-		pPropertiesSplitter->setStretchFactor(0, 1);
-		pPropertiesSplitter->setStretchFactor(1, 0);
-		pPropertiesSplitter->setSizes({ 1000, 10 });
+		m_pPropertiesSplitter->addWidget(m_pArchetypeExtensionPropsTree);
+		m_pPropertiesSplitter->setStretchFactor(0, 1);
+		m_pPropertiesSplitter->setStretchFactor(1, 0);
+		m_pPropertiesSplitter->setSizes({ 1000, 10 });
 	}
 
-	auto* pPreviewSplitter = new QSplitter(Qt::Vertical);
+	m_pPreviewSplitter = new QSplitter(Qt::Vertical);
 	m_pObjectPropsTree = new QVarBlockPropertyTree;
 	m_pPreviewCtrl = new QPreviewWidget(QString());
-	pPreviewSplitter->addWidget(m_pObjectPropsTree);
-	pPreviewSplitter->addWidget(m_pPreviewCtrl);
-	pPreviewSplitter->setStretchFactor(0, 3);
-	pPreviewSplitter->setStretchFactor(1, 1);
-	pPreviewSplitter->setSizes({ 300, 100 });
-	pHorizontalSplitter->addWidget(pPropertiesSplitter);
-	pHorizontalSplitter->addWidget(pPreviewSplitter);
-	pHorizontalSplitter->setStretchFactor(0, 0);
-	pHorizontalSplitter->setStretchFactor(1, 1);
-	pHorizontalSplitter->setSizes({ 400, 1000 });
-	pDetailsLayout->addWidget(pHorizontalSplitter, 1);
+	m_pPreviewSplitter->addWidget(m_pObjectPropsTree);
+	m_pPreviewSplitter->addWidget(m_pPreviewCtrl);
+	m_pPreviewSplitter->setStretchFactor(0, 3);
+	m_pPreviewSplitter->setStretchFactor(1, 1);
+	m_pPreviewSplitter->setSizes({ 300, 100 });
+	m_pHorizontalSplitter->addWidget(m_pPropertiesSplitter);
+	m_pHorizontalSplitter->addWidget(m_pPreviewSplitter);
+	m_pHorizontalSplitter->setStretchFactor(0, 0);
+	m_pHorizontalSplitter->setStretchFactor(1, 1);
+	m_pHorizontalSplitter->setSizes({ 400, 1000 });
+	pDetailsLayout->addWidget(m_pHorizontalSplitter, 1);
 	GetContentSplitter()->addWidget(pDetails);
 	GetContentSplitter()->setStretchFactor(0, 0);
 	GetContentSplitter()->setStretchFactor(1, 1);
@@ -105,7 +117,7 @@ void CEntityProtLibDialog::BuildEntityUi()
 	AddPageToolBarAction("icons:General/Go_To_Selection.ico", tr("Select Assigned Objects"), [this]() { OnSelectAssignedObjects(); });
 	AddPageToolBarAction("icons:General/Reload.ico", tr("Reload Entity Script"), [this]() { OnReloadEntityScript(); });
 
-	QTimer::singleShot(0, this, [pHorizontalSplitter, pPropertiesSplitter, pPreviewSplitter]()
+	QTimer::singleShot(0, this, [this]()
 	{
 		auto setFirstPaneSize = [](QSplitter* pSplitter, int firstPaneSize)
 		{
@@ -118,9 +130,18 @@ void CEntityProtLibDialog::BuildEntityUi()
 			pSplitter->setSizes({ firstSize, extent - firstSize });
 		};
 
-		setFirstPaneSize(pHorizontalSplitter, 400);
-		setFirstPaneSize(pPropertiesSplitter, pPropertiesSplitter->height() - pPropertiesSplitter->handleWidth() - 10);
-		setFirstPaneSize(pPreviewSplitter, (pPreviewSplitter->height() - pPreviewSplitter->handleWidth()) * 3 / 4);
+		QSettings settings;
+		const auto restoreOrDefault = [&settings, &setFirstPaneSize](QSplitter* pSplitter, const char* key, int defaultSize)
+		{
+			const QByteArray state = settings.value(QString::fromLatin1(key)).toByteArray();
+			if (state.isEmpty() || !pSplitter->restoreState(state))
+				setFirstPaneSize(pSplitter, defaultSize);
+		};
+
+		restoreOrDefault(m_pHorizontalSplitter, "DataBaseView/EntityLibrary/QtLayout2/HorizontalSplitter", 400);
+		if (m_pPropertiesSplitter->count() > 1)
+			restoreOrDefault(m_pPropertiesSplitter, "DataBaseView/EntityLibrary/QtLayout2/PropertiesSplitter", m_pPropertiesSplitter->height() - m_pPropertiesSplitter->handleWidth() - 10);
+		restoreOrDefault(m_pPreviewSplitter, "DataBaseView/EntityLibrary/QtLayout2/PreviewSplitter", (m_pPreviewSplitter->height() - m_pPreviewSplitter->handleWidth()) * 3 / 4);
 	});
 }
 

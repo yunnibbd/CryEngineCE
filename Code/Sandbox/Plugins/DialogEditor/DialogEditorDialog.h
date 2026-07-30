@@ -13,6 +13,7 @@ class QAction;
 class QGroupBox;
 class QPlainTextEdit;
 class QPushButton;
+class QSplitter;
 class QTreeWidgetItem;
 
 #define DIALOG_EDITOR_NAME "Dialog Editor"
@@ -91,6 +92,8 @@ private:
 	QAction*           m_pDeleteLineAction;
 	QPushButton*       m_pDeleteDialogButton;
 	QPushButton*       m_pRenameDialogButton;
+	QSplitter*         m_pMainSplitter;
+	QSplitter*         m_pRightSplitter;
 	CDialogManager*    m_pDM;
 	bool               m_updatingDescription;
 };

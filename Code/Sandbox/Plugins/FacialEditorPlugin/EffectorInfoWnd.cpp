@@ -10,6 +10,7 @@
 #include "../../EditorQt/QT/Widgets/QVarBlockPropertyTree.h"
 #include "../EditorCommon/CurveEditor.h"
 
+#include <CryIcon.h>
 #include <QAction>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -157,14 +158,14 @@ CEffectorInfoWnd::CEffectorInfoWnd(QWidget* pParent)
 	m_nSplineHeight = settings.value(QStringLiteral("Dialogs/FaceEd/SplineHeight"), m_nSplineHeight).toInt();
 
 	m_pToolBar->setMovable(false);
-	m_pPlayAction = m_pToolBar->addAction(tr("Play"));
+	m_pPlayAction = m_pToolBar->addAction(CryIcon("icons:common/animation_play.ico"), tr("Play"));
 	m_pPlayAction->setCheckable(true);
 	connect(m_pPlayAction, &QAction::toggled, this, [this](bool checked)
 	{
 		m_bAnimation = checked;
 		m_fCurrWeight = 0.0f;
 	});
-	m_pPlayFromZeroAction = m_pToolBar->addAction(tr("From 0"));
+	m_pPlayFromZeroAction = m_pToolBar->addAction(CryIcon("icons:Trackview/Rewind_Backward_End.ico"), tr("From 0"));
 	m_pPlayFromZeroAction->setCheckable(true);
 	connect(m_pPlayFromZeroAction, &QAction::toggled, this, [this](bool checked) { m_bPlayFrom0 = checked; });
 	m_pToolBar->addSeparator();

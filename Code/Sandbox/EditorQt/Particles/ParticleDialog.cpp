@@ -38,6 +38,7 @@
 #include <QContextMenuEvent>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QSettings>
 #include <QSplitter>
 #include <QTimer>
 #include <QTreeWidget>
@@ -221,6 +222,7 @@ CParticleDialog::CParticleDialog(QWidget* pParent)
 	: CQtLibraryDialog(static_cast<CParticleManager*>(GetIEditorImpl()->GetParticleManager()), pParent)
 	, m_pPartManager(static_cast<CParticleManager*>(GetIEditorImpl()->GetParticleManager()))
 {
+	SetLayoutSettingsKey(QStringLiteral("DataBaseView/Particles/QtLayout2"));
 	s_poCurrentInstance = this;
 	m_pParticleUI = new CParticleUIDefinition;
 	BuildParticleUi();
@@ -229,6 +231,8 @@ CParticleDialog::CParticleDialog(QWidget* pParent)
 
 CParticleDialog::~CParticleDialog()
 {
+	if (IsLayoutInitialized() && m_pRightSplitter)
+		QSettings().setValue(QStringLiteral("DataBaseView/Particles/QtLayout2/RightSplitter"), m_pRightSplitter->saveState());
 	ReleasePreviewControl();
 	delete m_pParticleUI;
 	m_pParticleUI = nullptr;
@@ -246,19 +250,25 @@ void CParticleDialog::BuildParticleUi()
 	pTree->installEventFilter(this);
 	connect(pTree, &QWidget::customContextMenuRequested, this, &CParticleDialog::ShowTreeContextMenu);
 
-	auto* pRightSplitter = new QSplitter(Qt::Vertical, GetContentSplitter());
-	m_pPreviewCtrl = new QPreviewWidget(QString(), pRightSplitter);
+	m_pRightSplitter = new QSplitter(Qt::Vertical, GetContentSplitter());
+	m_pPreviewCtrl = new QPreviewWidget(QString(), m_pRightSplitter);
 	m_pPreviewCtrl->SetGrid(true);
 	m_pPreviewCtrl->SetAxis(true);
 	m_pPreviewCtrl->EnableUpdate(true);
-	m_pPropsTree = new QVarBlockPropertyTree(pRightSplitter);
-	pRightSplitter->addWidget(m_pPreviewCtrl);
-	pRightSplitter->addWidget(m_pPropsTree);
-	pRightSplitter->setSizes({ 260, 360 });
-	GetContentSplitter()->addWidget(pRightSplitter);
+	m_pPropsTree = new QVarBlockPropertyTree(m_pRightSplitter);
+	m_pRightSplitter->addWidget(m_pPreviewCtrl);
+	m_pRightSplitter->addWidget(m_pPropsTree);
+	m_pRightSplitter->setSizes({ 260, 360 });
+	GetContentSplitter()->addWidget(m_pRightSplitter);
 	GetContentSplitter()->setStretchFactor(0, 0);
 	GetContentSplitter()->setStretchFactor(1, 1);
 	GetContentSplitter()->setSizes({ 200, 1000 });
+	QTimer::singleShot(0, this, [this]()
+	{
+		const QByteArray state = QSettings().value(QStringLiteral("DataBaseView/Particles/QtLayout2/RightSplitter")).toByteArray();
+		if (!state.isEmpty())
+			m_pRightSplitter->restoreState(state);
+	});
 
 	m_vars = m_pParticleUI->CreateVars();
 	m_pPropsTree->SetVarBlock(m_vars);

@@ -25,10 +25,13 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSettings>
+#include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyledItemDelegate>
 #include <QTextEdit>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -157,7 +160,15 @@ CGameTokenDialog::CGameTokenDialog(QWidget* pParent)
 
 CGameTokenDialog::~CGameTokenDialog()
 {
+	if (m_bLayoutInitialized && m_pMainSplitter)
+		QSettings().setValue(QStringLiteral("DataBaseView/GameTokens/QtLayout2/MainSplitter"), m_pMainSplitter->saveState());
 	GetIEditorImpl()->UnregisterNotifyListener(this);
+}
+
+void CGameTokenDialog::showEvent(QShowEvent* pEvent)
+{
+	QWidget::showEvent(pEvent);
+	m_bLayoutInitialized = true;
 }
 
 void CGameTokenDialog::BuildUi()
@@ -179,8 +190,8 @@ void CGameTokenDialog::BuildUi()
 	pLibraryRow->addWidget(pSaveLibraries);
 	pRootLayout->addLayout(pLibraryRow);
 
-	auto* pSplitter = new QSplitter(Qt::Horizontal, this);
-	auto* pTasks = new QWidget(pSplitter);
+	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	auto* pTasks = new QWidget(m_pMainSplitter);
 	auto* pTasksLayout = new QVBoxLayout(pTasks);
 	pTasksLayout->setContentsMargins(0, 0, 0, 0);
 
@@ -212,7 +223,7 @@ void CGameTokenDialog::BuildUi()
 	pTasksLayout->addWidget(pSelectedToken);
 	pTasksLayout->addStretch();
 
-	m_pTokenTree = new QTreeWidget(pSplitter);
+	m_pTokenTree = new QTreeWidget(m_pMainSplitter);
 	m_pTokenTree->setColumnCount(TokenColumnCount);
 	m_pTokenTree->setHeaderLabels({ QObject::tr("Name"), QObject::tr("Group"), QObject::tr("Value"),
 	                               QObject::tr("Type"), QObject::tr("Description") });
@@ -230,12 +241,18 @@ void CGameTokenDialog::BuildUi()
 	m_pTokenTree->header()->resizeSection(TokenColumnType, 80);
 	m_pTokenTree->header()->setStretchLastSection(true);
 
-	pSplitter->addWidget(pTasks);
-	pSplitter->addWidget(m_pTokenTree);
-	pSplitter->setStretchFactor(0, 0);
-	pSplitter->setStretchFactor(1, 1);
-	pSplitter->setSizes({ 230, 700 });
-	pRootLayout->addWidget(pSplitter, 1);
+	m_pMainSplitter->addWidget(pTasks);
+	m_pMainSplitter->addWidget(m_pTokenTree);
+	m_pMainSplitter->setStretchFactor(0, 0);
+	m_pMainSplitter->setStretchFactor(1, 1);
+	m_pMainSplitter->setSizes({ 230, 700 });
+	pRootLayout->addWidget(m_pMainSplitter, 1);
+	QTimer::singleShot(0, this, [this]()
+	{
+		const QByteArray state = QSettings().value(QStringLiteral("DataBaseView/GameTokens/QtLayout2/MainSplitter")).toByteArray();
+		if (!state.isEmpty())
+			m_pMainSplitter->restoreState(state);
+	});
 
 	QObject::connect(m_pLibraryCombo, &QComboBox::currentTextChanged, this,
 	                 [this](const QString& library)

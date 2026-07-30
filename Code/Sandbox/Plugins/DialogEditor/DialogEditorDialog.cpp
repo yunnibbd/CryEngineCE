@@ -8,6 +8,7 @@
 #include "Controls/QuestionDialog.h"
 
 #include <ISourceControl.h>
+#include <CryIcon.h>
 
 #include <QBrush>
 #include <QFile>
@@ -18,9 +19,11 @@
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyle>
+#include <QTimer>
 #include <QToolBar>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -338,6 +341,8 @@ CDialogEditorDialog::CDialogEditorDialog(QWidget* pParent)
 	, m_pDeleteLineAction(nullptr)
 	, m_pDeleteDialogButton(nullptr)
 	, m_pRenameDialogButton(nullptr)
+	, m_pMainSplitter(nullptr)
+	, m_pRightSplitter(nullptr)
 	, m_pDM(new CDialogManager)
 	, m_updatingDescription(false)
 {
@@ -351,6 +356,11 @@ CDialogEditorDialog::CDialogEditorDialog(QWidget* pParent)
 
 CDialogEditorDialog::~CDialogEditorDialog()
 {
+	QSettings settings;
+	if (m_pMainSplitter)
+		settings.setValue(QStringLiteral("DialogEditor/QtLayout2/MainSplitter"), m_pMainSplitter->saveState());
+	if (m_pRightSplitter)
+		settings.setValue(QStringLiteral("DialogEditor/QtLayout2/RightSplitter"), m_pRightSplitter->saveState());
 	SaveCurrent();
 	GetIEditor()->UnregisterNotifyListener(this);
 	SAFE_DELETE(m_pDM);
@@ -364,12 +374,13 @@ void CDialogEditorDialog::BuildUi()
 
 	auto* pToolbar = new QToolBar(this);
 	pToolbar->setMovable(false);
-	m_pAddLineAction = pToolbar->addAction(tr("Add ScriptLine"));
-	m_pDeleteLineAction = pToolbar->addAction(tr("Delete ScriptLine"));
+	pToolbar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	m_pAddLineAction = pToolbar->addAction(CryIcon("icons:General/File_Add.ico"), tr("Add ScriptLine"));
+	m_pDeleteLineAction = pToolbar->addAction(CryIcon("icons:General/Delete.ico"), tr("Delete ScriptLine"));
 	pRootLayout->addWidget(pToolbar);
 
-	auto* pMainSplitter = new QSplitter(Qt::Horizontal, this);
-	auto* pLeft = new QWidget(pMainSplitter);
+	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	auto* pLeft = new QWidget(m_pMainSplitter);
 	auto* pLeftLayout = new QVBoxLayout(pLeft);
 	pLeftLayout->setContentsMargins(4, 4, 4, 4);
 	auto* pDialogButtons = new QHBoxLayout;
@@ -384,30 +395,40 @@ void CDialogEditorDialog::BuildUi()
 	m_pCtrlBrowser->SetDialog(this);
 	pLeftLayout->addWidget(m_pCtrlBrowser);
 
-	auto* pRightSplitter = new QSplitter(Qt::Vertical, pMainSplitter);
-	m_pDescriptionGroup = new QGroupBox(tr("Description"), pRightSplitter);
+	m_pRightSplitter = new QSplitter(Qt::Vertical, m_pMainSplitter);
+	m_pDescriptionGroup = new QGroupBox(tr("Description"), m_pRightSplitter);
 	auto* pDescriptionLayout = new QVBoxLayout(m_pDescriptionGroup);
 	m_pDescription = new QPlainTextEdit(m_pDescriptionGroup);
 	pDescriptionLayout->addWidget(m_pDescription);
 	m_pDescriptionGroup->setMinimumHeight(75);
 
-	m_pView = new CDialogScriptView(pRightSplitter);
+	m_pView = new CDialogScriptView(m_pRightSplitter);
 	m_pView->SetDialogEditor(this);
 
-	auto* pHelpGroup = new QGroupBox(tr("Dynamic Help"), pRightSplitter);
+	auto* pHelpGroup = new QGroupBox(tr("Dynamic Help"), m_pRightSplitter);
 	auto* pHelpLayout = new QVBoxLayout(pHelpGroup);
 	m_pHelp = new QPlainTextEdit(pHelpGroup);
 	m_pHelp->setReadOnly(true);
 	pHelpLayout->addWidget(m_pHelp);
 	pHelpGroup->setMinimumHeight(75);
 
-	pRightSplitter->setStretchFactor(0, 0);
-	pRightSplitter->setStretchFactor(1, 1);
-	pRightSplitter->setStretchFactor(2, 0);
-	pMainSplitter->setStretchFactor(0, 0);
-	pMainSplitter->setStretchFactor(1, 1);
-	pMainSplitter->setSizes({ 260, 900 });
-	pRootLayout->addWidget(pMainSplitter);
+	m_pRightSplitter->setStretchFactor(0, 0);
+	m_pRightSplitter->setStretchFactor(1, 1);
+	m_pRightSplitter->setStretchFactor(2, 0);
+	m_pMainSplitter->setStretchFactor(0, 0);
+	m_pMainSplitter->setStretchFactor(1, 1);
+	m_pMainSplitter->setSizes({ 260, 900 });
+	pRootLayout->addWidget(m_pMainSplitter);
+	QTimer::singleShot(0, this, [this]()
+	{
+		QSettings settings;
+		const QByteArray mainState = settings.value(QStringLiteral("DialogEditor/QtLayout2/MainSplitter")).toByteArray();
+		if (!mainState.isEmpty())
+			m_pMainSplitter->restoreState(mainState);
+		const QByteArray rightState = settings.value(QStringLiteral("DialogEditor/QtLayout2/RightSplitter")).toByteArray();
+		if (!rightState.isEmpty())
+			m_pRightSplitter->restoreState(rightState);
+	});
 
 	connect(m_pAddLineAction, &QAction::triggered, this, [this]() { m_pView->AddLine(false); });
 	connect(m_pDeleteLineAction, &QAction::triggered, this, [this]() { m_pView->DeleteSelectedLines(); });

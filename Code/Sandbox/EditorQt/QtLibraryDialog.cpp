@@ -20,6 +20,7 @@
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QMenu>
+#include <QSettings>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -175,6 +176,11 @@ QAction* CQtLibraryDialog::AddPageToolBarAction(const char* szIcon, const QStrin
 
 CQtLibraryDialog::~CQtLibraryDialog()
 {
+	if (m_bInitialLayoutApplied && !m_layoutSettingsKey.isEmpty() && m_pContentSplitter)
+	{
+		QSettings settings;
+		settings.setValue(m_layoutSettingsKey + QStringLiteral("/ContentSplitter"), m_pContentSplitter->saveState());
+	}
 	GetIEditorImpl()->UnregisterNotifyListener(this);
 }
 
@@ -192,6 +198,15 @@ void CQtLibraryDialog::showEvent(QShowEvent* pEvent)
 	{
 		if (m_pContentSplitter->count() < 2)
 			return;
+
+		if (!m_layoutSettingsKey.isEmpty())
+		{
+			QSettings settings;
+			const QByteArray state = settings.value(m_layoutSettingsKey + QStringLiteral("/ContentSplitter")).toByteArray();
+			if (!state.isEmpty() && m_pContentSplitter->restoreState(state))
+				return;
+		}
+
 		const int availableWidth = m_pContentSplitter->width() - m_pContentSplitter->handleWidth();
 		if (availableWidth > 1)
 		{

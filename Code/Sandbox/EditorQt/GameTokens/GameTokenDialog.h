@@ -14,9 +14,11 @@ class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
+class QShowEvent;
 class QTextEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
+class QSplitter;
 
 class CGameTokenDialog final : public QWidget, public CDataBaseDialogPage, public IEditorNotifyListener
 {
@@ -65,6 +67,7 @@ private:
 	void OnClone();
 	void OnCopy();
 	void OnPaste();
+	void showEvent(QShowEvent* pEvent) override;
 
 	void SyncLibraryCombo();
 	void OnTreeSelectionChanged();
@@ -88,7 +91,9 @@ private:
 	QLineEdit*                      m_pTokenValue = nullptr;
 	QCheckBox*                      m_pTokenLocalOnly = nullptr;
 	QTextEdit*                      m_pTokenDescription = nullptr;
+	QSplitter*                      m_pMainSplitter = nullptr;
 	bool                            m_bLibsLoaded = false;
 	bool                            m_bSkipUpdateItems = false;
 	bool                            m_bBatchDelete = false;
+	bool                            m_bLayoutInitialized = false;
 };

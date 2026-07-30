@@ -8,6 +8,7 @@
 #include "IEditorImpl.h"
 
 #include <functional>
+#include <QString>
 
 class CBaseLibraryManager;
 class QAction;
@@ -75,6 +76,8 @@ protected:
 	QSplitter*   GetContentSplitter() const { return m_pContentSplitter; }
 	QTreeWidget* GetTreeWidget() const { return m_pTreeWidget; }
 	void         SetInitialTreeWidth(int width) { m_initialTreeWidth = width; }
+	void         SetLayoutSettingsKey(const QString& key) { m_layoutSettingsKey = key; }
+	bool         IsLayoutInitialized() const { return m_bInitialLayoutApplied; }
 	CBaseLibraryItem* ItemFromTree(QTreeWidgetItem* pTreeItem) const;
 	void DoesItemExist(const string& itemName, bool& exists) const;
 	void DoesGroupExist(const string& groupName, bool& exists) const;
@@ -98,6 +101,7 @@ private:
 	QComboBox*   m_pLibraryCombo { nullptr };
 	QSplitter*   m_pContentSplitter { nullptr };
 	QTreeWidget* m_pTreeWidget { nullptr };
+	QString      m_layoutSettingsKey;
 	bool         m_bInitialLayoutApplied { false };
 	int          m_initialTreeWidth { 200 };
 };

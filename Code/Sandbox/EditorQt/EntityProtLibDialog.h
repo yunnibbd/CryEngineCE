@@ -12,6 +12,7 @@ class CEntityPrototype;
 class QLabel;
 class QPreviewWidget;
 class QPropertyTreeLegacy;
+class QSplitter;
 class QVarBlockPropertyTree;
 
 /** Qt entity-archetype library page. */
@@ -58,6 +59,9 @@ private:
 	QVarBlockPropertyTree* m_pObjectPropsTree { nullptr };
 	QPropertyTreeLegacy*  m_pArchetypeExtensionPropsTree { nullptr };
 	QLabel*               m_pEntityClassCaption { nullptr };
+	QSplitter*            m_pHorizontalSplitter { nullptr };
+	QSplitter*            m_pPropertiesSplitter { nullptr };
+	QSplitter*            m_pPreviewSplitter { nullptr };
 
 	IEntity*       m_entity { nullptr };
 	IEntitySystem* m_pEntitySystem { nullptr };

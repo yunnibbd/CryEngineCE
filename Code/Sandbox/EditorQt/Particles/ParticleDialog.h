@@ -10,6 +10,7 @@ class CBaseObject;
 class CEntityObject;
 class QContextMenuEvent;
 class QPreviewWidget;
+class QSplitter;
 class QTreeWidgetItem;
 class QVarBlockPropertyTree;
 struct SResourceSelectionResult;
@@ -73,6 +74,7 @@ private:
 	class CParticleUIDefinition*    m_pParticleUI { nullptr };
 	QPreviewWidget*                 m_pPreviewCtrl { nullptr };
 	QVarBlockPropertyTree*          m_pPropsTree { nullptr };
+	QSplitter*                      m_pRightSplitter { nullptr };
 };
 
 SResourceSelectionResult ParticleResourceSelector(const SResourceSelectorContext& context, const char* szPreviousValue);

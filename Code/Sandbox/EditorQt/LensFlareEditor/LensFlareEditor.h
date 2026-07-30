@@ -112,6 +112,10 @@ private:
 	CLensFlareElementTree* m_pLensFlareElementTree = nullptr;
 	QVarBlockPropertyTree* m_pPropertiesTree = nullptr;
 	CLensFlareLightEntityTree* m_pLensFlareLightEntityTree = nullptr;
+	QSplitter* m_pWorkspaceSplitter = nullptr;
+	QSplitter* m_pCenterSplitter = nullptr;
+	QSplitter* m_pCenterBottomSplitter = nullptr;
+	QSplitter* m_pRightSplitter = nullptr;
 	std::vector<ILensFlareChangeItemListener*> m_LensFlareChangeItemListenerList;
 	std::vector<QTreeWidgetItem*> m_AllLensFlareTreeItems;
 };

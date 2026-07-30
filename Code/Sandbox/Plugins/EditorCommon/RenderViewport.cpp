@@ -885,14 +885,13 @@ void CRenderViewport::DrawBackground(SDisplayContext& context)
 	Vec3 topLeft(startX, endY, 0);
 	Vec3 topRight(endX, endY, 0);
 
-	COLORREF topColor = ::GetSysColor(COLOR_MENU);
-	COLORREF bottomColor = ::GetSysColor(COLOR_GRAYTEXT);
-
-	ColorB secondC(GetRValue(topColor), GetGValue(topColor), GetBValue(topColor), 255.0f);
-	ColorB firstC(GetRValue(bottomColor), GetGValue(bottomColor), GetBValue(bottomColor), 255.0f);
+	// Keep the empty editor viewport visually consistent with the dark editor theme.
+	// Using COLOR_MENU/COLOR_GRAYTEXT made this background white on light Windows themes.
+	const ColorB topColor(0x46, 0x54, 0x5E, 0xFF);
+	const ColorB bottomColor(0x30, 0x37, 0x3D, 0xFF);
 
 	context.SetState(e_Mode2D | e_AlphaBlended | e_FillModeSolid | e_CullModeBack | e_DepthWriteOn | e_DepthTestOn);
-	context.DrawQuadGradient(bottomRight, bottomLeft, topLeft, topRight, secondC, firstC);
+	context.DrawQuadGradient(bottomRight, bottomLeft, topLeft, topRight, topColor, bottomColor);
 }
 
 void CRenderViewport::RenderCursorString()
@@ -1701,7 +1700,8 @@ bool CRenderViewport::CreateRenderContext(CRY_HWND hWnd, IRenderer::EViewportTyp
 
 		desc.handle = hWnd;
 		desc.type = viewportType;
-		desc.clearColor = ColorF(0.4f, 0.4f, 0.4f, 1.0f);
+		// Neutral blue-gray fallback used before the empty-viewport gradient is drawn.
+		desc.clearColor = ColorF(60.0f / 255.0f, 69.0f / 255.0f, 76.0f / 255.0f, 1.0f);
 		desc.renderFlags = FRT_CLEAR | FRT_OVERLAY_DEPTH;
 		desc.superSamplingFactor.x = 1;
 		desc.superSamplingFactor.y = 1;

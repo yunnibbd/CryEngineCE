@@ -10,6 +10,7 @@ class CSOParamBase;
 class IVariable;
 class QLineEdit;
 class QPushButton;
+class QSplitter;
 class QTableWidget;
 class QTableWidgetItem;
 class QTextEdit;
@@ -89,6 +90,7 @@ private:
 	QPushButton*            m_pRemoveButton;
 	QPushButton*            m_pMoveUpButton;
 	QPushButton*            m_pMoveDownButton;
+	QSplitter*              m_pMainSplitter;
 	SmartObjectCondition*   m_pEditedCondition;
 	bool                    m_ignoreUiChanges;
 };

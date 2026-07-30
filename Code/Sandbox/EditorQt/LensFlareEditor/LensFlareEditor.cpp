@@ -29,6 +29,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QSettings>
 #include <QSplitter>
 #include <QTimer>
 #include <QTreeWidgetItemIterator>
@@ -83,6 +84,7 @@ CLensFlareEditor::CLensFlareEditor(QWidget* pParent)
 {
 	assert(!s_pLensFlareEditor);
 	s_pLensFlareEditor = this;
+	SetLayoutSettingsKey(QStringLiteral("LensFlareEditor/QtLayout2"));
 	SetInitialTreeWidth(400);
 	BuildUi();
 	ReloadLibs();
@@ -90,6 +92,16 @@ CLensFlareEditor::CLensFlareEditor(QWidget* pParent)
 
 CLensFlareEditor::~CLensFlareEditor()
 {
+	QSettings settings;
+	if (m_pWorkspaceSplitter)
+		settings.setValue(QStringLiteral("LensFlareEditor/QtLayout2/WorkspaceSplitter"), m_pWorkspaceSplitter->saveState());
+	if (m_pCenterSplitter)
+		settings.setValue(QStringLiteral("LensFlareEditor/QtLayout2/CenterSplitter"), m_pCenterSplitter->saveState());
+	if (m_pCenterBottomSplitter)
+		settings.setValue(QStringLiteral("LensFlareEditor/QtLayout2/CenterBottomSplitter"), m_pCenterBottomSplitter->saveState());
+	if (m_pRightSplitter)
+		settings.setValue(QStringLiteral("LensFlareEditor/QtLayout2/RightSplitter"), m_pRightSplitter->saveState());
+
 	if (m_pLensFlareElementTree)
 	{
 		m_pLensFlareElementTree->UnregisterListener(this);
@@ -120,10 +132,10 @@ void CLensFlareEditor::BuildUi()
 	QWidget* pLibraryTreePanel = CreateLensFlarePanel(tr("Lens Flare Tree"), pLibraryTree);
 	GetContentSplitter()->addWidget(pLibraryTreePanel);
 
-	auto* pWorkspace = new QSplitter(Qt::Horizontal);
-	auto* pCenter = new QSplitter(Qt::Vertical);
-	auto* pCenterBottom = new QSplitter(Qt::Horizontal);
-	auto* pRight = new QSplitter(Qt::Vertical);
+	m_pWorkspaceSplitter = new QSplitter(Qt::Horizontal);
+	m_pCenterSplitter = new QSplitter(Qt::Vertical);
+	m_pCenterBottomSplitter = new QSplitter(Qt::Horizontal);
+	m_pRightSplitter = new QSplitter(Qt::Vertical);
 
 	m_pLensFlareView = new CLensFlareView;
 	m_pLensFlareElementTree = new CLensFlareElementTree;
@@ -133,27 +145,27 @@ void CLensFlareEditor::BuildUi()
 	m_pPropertiesTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
 	m_pLensFlareLightEntityTree = new CLensFlareLightEntityTree;
 
-	pCenter->addWidget(CreateLensFlarePanel(tr("Preview"), m_pLensFlareView));
-	pCenterBottom->addWidget(CreateLensFlarePanel(tr("Basic Set"), m_pLensFlareAtomicList));
-	pCenterBottom->addWidget(CreateLensFlarePanel(tr("Element Tree"), m_pLensFlareElementTree));
-	pCenter->addWidget(pCenterBottom);
-	pRight->addWidget(CreateLensFlarePanel(tr("Properties"), m_pPropertiesTree));
-	pRight->addWidget(CreateLensFlarePanel(tr("Light Entities"), m_pLensFlareLightEntityTree));
-	pCenter->setStretchFactor(0, 1);
-	pCenter->setStretchFactor(1, 1);
-	pCenterBottom->setStretchFactor(0, 1);
-	pCenterBottom->setStretchFactor(1, 1);
-	pRight->setStretchFactor(0, 1);
-	pRight->setStretchFactor(1, 0);
-	pWorkspace->addWidget(pCenter);
-	pWorkspace->addWidget(pRight);
-	pWorkspace->setStretchFactor(0, 1);
-	pWorkspace->setStretchFactor(1, 0);
-	GetContentSplitter()->addWidget(pWorkspace);
+	m_pCenterSplitter->addWidget(CreateLensFlarePanel(tr("Preview"), m_pLensFlareView));
+	m_pCenterBottomSplitter->addWidget(CreateLensFlarePanel(tr("Basic Set"), m_pLensFlareAtomicList));
+	m_pCenterBottomSplitter->addWidget(CreateLensFlarePanel(tr("Element Tree"), m_pLensFlareElementTree));
+	m_pCenterSplitter->addWidget(m_pCenterBottomSplitter);
+	m_pRightSplitter->addWidget(CreateLensFlarePanel(tr("Properties"), m_pPropertiesTree));
+	m_pRightSplitter->addWidget(CreateLensFlarePanel(tr("Light Entities"), m_pLensFlareLightEntityTree));
+	m_pCenterSplitter->setStretchFactor(0, 1);
+	m_pCenterSplitter->setStretchFactor(1, 1);
+	m_pCenterBottomSplitter->setStretchFactor(0, 1);
+	m_pCenterBottomSplitter->setStretchFactor(1, 1);
+	m_pRightSplitter->setStretchFactor(0, 1);
+	m_pRightSplitter->setStretchFactor(1, 0);
+	m_pWorkspaceSplitter->addWidget(m_pCenterSplitter);
+	m_pWorkspaceSplitter->addWidget(m_pRightSplitter);
+	m_pWorkspaceSplitter->setStretchFactor(0, 1);
+	m_pWorkspaceSplitter->setStretchFactor(1, 0);
+	GetContentSplitter()->addWidget(m_pWorkspaceSplitter);
 	GetContentSplitter()->setStretchFactor(0, 0);
 	GetContentSplitter()->setStretchFactor(1, 1);
 
-	QTimer::singleShot(0, this, [pWorkspace, pCenter, pCenterBottom, pRight]()
+	QTimer::singleShot(0, this, [this]()
 	{
 		auto setFirstPaneSize = [](QSplitter* pSplitter, int firstPaneSize)
 		{
@@ -164,10 +176,18 @@ void CLensFlareEditor::BuildUi()
 			pSplitter->setSizes({ firstSize, extent - firstSize });
 		};
 
-		setFirstPaneSize(pWorkspace, pWorkspace->width() - pWorkspace->handleWidth() - 400);
-		setFirstPaneSize(pCenter, (pCenter->height() - pCenter->handleWidth()) / 2);
-		setFirstPaneSize(pCenterBottom, (pCenterBottom->width() - pCenterBottom->handleWidth()) / 2);
-		setFirstPaneSize(pRight, pRight->height() - pRight->handleWidth() - 200);
+		QSettings settings;
+		const auto restoreOrDefault = [&settings, &setFirstPaneSize](QSplitter* pSplitter, const char* key, int defaultSize)
+		{
+			const QByteArray state = settings.value(QString::fromLatin1(key)).toByteArray();
+			if (state.isEmpty() || !pSplitter->restoreState(state))
+				setFirstPaneSize(pSplitter, defaultSize);
+		};
+
+		restoreOrDefault(m_pWorkspaceSplitter, "LensFlareEditor/QtLayout2/WorkspaceSplitter", m_pWorkspaceSplitter->width() - m_pWorkspaceSplitter->handleWidth() - 400);
+		restoreOrDefault(m_pCenterSplitter, "LensFlareEditor/QtLayout2/CenterSplitter", (m_pCenterSplitter->height() - m_pCenterSplitter->handleWidth()) / 2);
+		restoreOrDefault(m_pCenterBottomSplitter, "LensFlareEditor/QtLayout2/CenterBottomSplitter", (m_pCenterBottomSplitter->width() - m_pCenterBottomSplitter->handleWidth()) / 2);
+		restoreOrDefault(m_pRightSplitter, "LensFlareEditor/QtLayout2/RightSplitter", m_pRightSplitter->height() - m_pRightSplitter->handleWidth() - 200);
 	});
 
 	m_pLensFlareElementTree->RegisterListener(this);

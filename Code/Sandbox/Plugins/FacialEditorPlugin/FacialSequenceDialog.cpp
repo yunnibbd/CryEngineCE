@@ -13,6 +13,7 @@
 #include "IUndoManager.h"
 #include "Resource.h"
 #include <Controls/EditorDialog.h>
+#include <CryIcon.h>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -456,11 +457,13 @@ void CFacialSequenceDialog::BuildUi()
 	pMainLayout->setSpacing(0);
 
 	auto* pSequenceBar = new QToolBar(tr("Sequence"), this);
-	m_pPlayAction = pSequenceBar->addAction(tr("Play"));
+	pSequenceBar->setMovable(false);
+	pSequenceBar->setIconSize(QSize(16, 16));
+	m_pPlayAction = pSequenceBar->addAction(CryIcon("icons:common/animation_play.ico"), tr("Play"));
 	m_pPlayAction->setCheckable(true);
 	connect(m_pPlayAction, &QAction::triggered, this, [this](bool) { OnPlay(); });
-	connect(pSequenceBar->addAction(tr("Stop")), &QAction::triggered, this, [this](bool) { OnStop(); });
-	connect(pSequenceBar->addAction(tr("Properties")), &QAction::triggered, this, [this](bool) { OnSequenceProperties(); });
+	connect(pSequenceBar->addAction(CryIcon("icons:Trackview/Stop_Sequence.ico"), tr("Stop")), &QAction::triggered, this, [this](bool) { OnStop(); });
+	connect(pSequenceBar->addAction(CryIcon("icons:Tools/tools_properties.ico"), tr("Properties")), &QAction::triggered, this, [this](bool) { OnSequenceProperties(); });
 
 	m_pTimeEdit = new QLineEdit(QStringLiteral("00:00.000"), pSequenceBar);
 	m_pTimeEdit->setReadOnly(true);
@@ -475,31 +478,33 @@ void CFacialSequenceDialog::BuildUi()
 	pSequenceBar->addWidget(m_pSpeedEdit);
 	connect(m_pSpeedEdit, &QLineEdit::editingFinished, this, &CFacialSequenceDialog::OnSpeedChange);
 
-	auto addToggleAction = [this, pSequenceBar](const QString& text, void (CFacialSequenceDialog::*handler)())
+	auto addToggleAction = [this, pSequenceBar](const char* szIcon, const QString& text, void (CFacialSequenceDialog::*handler)())
 	{
-		QAction* pAction = pSequenceBar->addAction(text);
+		QAction* pAction = pSequenceBar->addAction(CryIcon(szIcon), text);
 		pAction->setCheckable(true);
 		connect(pAction, &QAction::triggered, this, [this, handler](bool) { (this->*handler)(); });
 		return pAction;
 	};
-	m_pAnimSkeletonButton = addToggleAction(tr("Animate Skeleton"), &CFacialSequenceDialog::OnSkeletonAnim);
-	m_pAnimCameraButton = addToggleAction(tr("Sequence Camera"), &CFacialSequenceDialog::OnCameraAnim);
-	m_pOverlapSoundsButton = addToggleAction(tr("Overlap Sounds"), &CFacialSequenceDialog::OnOverlapSounds);
+	m_pAnimSkeletonButton = addToggleAction("icons:common/animation_skeleton.ico", tr("Animate Skeleton"), &CFacialSequenceDialog::OnSkeletonAnim);
+	m_pAnimCameraButton = addToggleAction("icons:General/Camera.ico", tr("Sequence Camera"), &CFacialSequenceDialog::OnCameraAnim);
+	m_pOverlapSoundsButton = addToggleAction("icons:common/animation_audio_event.ico", tr("Overlap Sounds"), &CFacialSequenceDialog::OnOverlapSounds);
 	pMainLayout->addWidget(pSequenceBar);
 
 	auto* pSplineBar = new QToolBar(tr("Curve"), this);
-	struct CurveCommand { unsigned id; const char* text; };
+	pSplineBar->setMovable(false);
+	pSplineBar->setIconSize(QSize(16, 16));
+	struct CurveCommand { unsigned id; const char* text; const char* icon; };
 	const CurveCommand curveCommands[] = {
-		{ ID_TANGENT_IN_ZERO, "In Zero" }, { ID_TANGENT_IN_STEP, "In Step" },
-		{ ID_TANGENT_IN_LINEAR, "In Linear" }, { ID_TANGENT_OUT_ZERO, "Out Zero" },
-		{ ID_TANGENT_OUT_STEP, "Out Step" }, { ID_TANGENT_OUT_LINEAR, "Out Linear" },
-		{ ID_TANGENT_AUTO, "Auto" }, { ID_TANGENT_UNIFY, "Unify" },
-		{ ID_SPLINE_FIT_X, "Fit X" }, { ID_SPLINE_FIT_Y, "Fit Y" },
-		{ ID_SPLINE_SNAP_GRID_X, "Snap Time" }, { ID_SPLINE_SNAP_GRID_Y, "Snap Value" }
+		{ ID_TANGENT_IN_ZERO, "In Zero", "icons:CurveEditor/zero_in.ico" }, { ID_TANGENT_IN_STEP, "In Step", "icons:CurveEditor/step_in.ico" },
+		{ ID_TANGENT_IN_LINEAR, "In Linear", "icons:CurveEditor/linear_in.ico" }, { ID_TANGENT_OUT_ZERO, "Out Zero", "icons:CurveEditor/zero_out.ico" },
+		{ ID_TANGENT_OUT_STEP, "Out Step", "icons:CurveEditor/step_out.ico" }, { ID_TANGENT_OUT_LINEAR, "Out Linear", "icons:CurveEditor/linear_out.ico" },
+		{ ID_TANGENT_AUTO, "Auto", "icons:CurveEditor/auto.ico" }, { ID_TANGENT_UNIFY, "Unify", "icons:CurveEditor/unify.ico" },
+		{ ID_SPLINE_FIT_X, "Fit X", "icons:CurveEditor/fit_horizontal.ico" }, { ID_SPLINE_FIT_Y, "Fit Y", "icons:CurveEditor/fit_vertical.ico" },
+		{ ID_SPLINE_SNAP_GRID_X, "Snap Time", "icons:CurveEditor/Snap_To_Time.ico" }, { ID_SPLINE_SNAP_GRID_Y, "Snap Value", "icons:CurveEditor/Snap_To_Value.ico" }
 	};
 	for (const CurveCommand& command : curveCommands)
 	{
-		QAction* pAction = pSplineBar->addAction(tr(command.text));
+		QAction* pAction = pSplineBar->addAction(CryIcon(command.icon), tr(command.text));
 		if (command.id == ID_SPLINE_SNAP_GRID_X || command.id == ID_SPLINE_SNAP_GRID_Y)
 			pAction->setCheckable(true);
 		connect(pAction, &QAction::triggered, this, [this, command](bool) { OnSplineCmd(command.id); });
@@ -507,26 +512,28 @@ void CFacialSequenceDialog::BuildUi()
 	pMainLayout->addWidget(pSplineBar);
 
 	auto* pSplineExtraBar = new QToolBar(tr("Curve Tools"), this);
-	connect(pSplineExtraBar->addAction(tr("Zero All")), &QAction::triggered, this, [this](bool) { OnZeroAll(); });
-	connect(pSplineExtraBar->addAction(tr("Key All")), &QAction::triggered, this, [this](bool) { OnKeyAll(); });
-	m_pControlAmplitudeButton = pSplineExtraBar->addAction(tr("Amplitude"));
+	pSplineExtraBar->setMovable(false);
+	pSplineExtraBar->setIconSize(QSize(16, 16));
+	connect(pSplineExtraBar->addAction(CryIcon("icons:CurveEditor/zero_out.ico"), tr("Zero All")), &QAction::triggered, this, [this](bool) { OnZeroAll(); });
+	connect(pSplineExtraBar->addAction(CryIcon("icons:Trackview/trackview_keys-add.ico"), tr("Key All")), &QAction::triggered, this, [this](bool) { OnKeyAll(); });
+	m_pControlAmplitudeButton = pSplineExtraBar->addAction(CryIcon("icons:CurveEditor/fit_vertical.ico"), tr("Amplitude"));
 	m_pControlAmplitudeButton->setCheckable(true);
 	connect(m_pControlAmplitudeButton, &QAction::triggered, this, [this](bool) { OnControlAmplitude(); });
 
-	auto addValueTool = [this, pSplineExtraBar](const QString& label, QLineEdit*& pEdit,
+	auto addValueTool = [this, pSplineExtraBar](const char* szIcon, const QString& label, QLineEdit*& pEdit,
 	                                          void (CFacialSequenceDialog::*actionHandler)(),
 	                                          void (CFacialSequenceDialog::*valueChangedHandler)())
 	{
-		QAction* pAction = pSplineExtraBar->addAction(label);
+		QAction* pAction = pSplineExtraBar->addAction(CryIcon(szIcon), label);
 		connect(pAction, &QAction::triggered, this, [this, actionHandler](bool) { (this->*actionHandler)(); });
 		pEdit = new QLineEdit(pSplineExtraBar);
 		pEdit->setFixedWidth(60);
 		pSplineExtraBar->addWidget(pEdit);
 		connect(pEdit, &QLineEdit::editingFinished, this, [this, valueChangedHandler]() { (this->*valueChangedHandler)(); });
 	};
-	addValueTool(tr("Smooth"), m_pSmoothValueEdit, &CFacialSequenceDialog::SmoothKeys, &CFacialSequenceDialog::OnSmoothSplineSigmaChange);
-	addValueTool(tr("Cleanup"), m_pCleanupKeysValueEdit, &CFacialSequenceDialog::CleanupKeys, &CFacialSequenceDialog::OnKeyCleanupErrorMaxChange);
-	addValueTool(tr("Remove Noise"), m_pRemoveNoiseValueEdit, &CFacialSequenceDialog::RemoveNoiseFromKeys, &CFacialSequenceDialog::OnRemoveNoiseSigmaChange);
+	addValueTool("icons:Navigation/Smooth.ico", tr("Smooth"), m_pSmoothValueEdit, &CFacialSequenceDialog::SmoothKeys, &CFacialSequenceDialog::OnSmoothSplineSigmaChange);
+	addValueTool("icons:General/Reset_Selection.ico", tr("Cleanup"), m_pCleanupKeysValueEdit, &CFacialSequenceDialog::CleanupKeys, &CFacialSequenceDialog::OnKeyCleanupErrorMaxChange);
+	addValueTool("icons:ObjectTypes/node_track_noise.ico", tr("Remove Noise"), m_pRemoveNoiseValueEdit, &CFacialSequenceDialog::RemoveNoiseFromKeys, &CFacialSequenceDialog::OnRemoveNoiseSigmaChange);
 	pMainLayout->addWidget(pSplineExtraBar);
 
 	UpdateKeyCleanupErrorMax();

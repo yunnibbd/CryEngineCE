@@ -5,6 +5,7 @@
 
 #include <ICryMannequinEditor.h>
 #include <CryGame/IGameFramework.h>
+#include <CryIcon.h>
 #include <QAction>
 #include <QCursor>
 #include <QLabel>
@@ -136,27 +137,33 @@ void CTransitionEditorPage::Initialize()
 void CTransitionEditorPage::InitToolbar()
 {
 	m_pToolBar = new QToolBar(this);
-	auto addAction = [this](const char* text, auto callback, bool checkable = false)
+	m_pToolBar->setMovable(false);
+	m_pToolBar->setFloatable(false);
+	m_pToolBar->setIconSize(QSize(16, 16));
+	m_pToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	m_pToolBar->setFixedHeight(29);
+	m_pToolBar->setStyleSheet(QStringLiteral("QToolBar { border-top: 1px solid rgb(28, 28, 28); spacing: 1px; }"));
+	auto addAction = [this](const char* szIcon, const char* text, auto callback, bool checkable = false)
 	{
-		QAction* pAction = m_pToolBar->addAction(tr(text));
+		QAction* pAction = m_pToolBar->addAction(CryIcon(szIcon), tr(text));
 		pAction->setCheckable(checkable);
 		connect(pAction, &QAction::triggered, this, callback);
 		return pAction;
 	};
-	addAction("Start", [this]() { OnGoToStart(); });
-	addAction("End", [this]() { OnGoToEnd(); });
-	m_pPlayAction = addAction("Play", [this]() { OnPlay(); }, true);
-	addAction("Speed", [this]() { OnPlayMenu(); });
-	m_pLoopAction = addAction("Loop", [this]() { OnLoop(); }, true);
-	m_pFirstPersonAction = addAction("1P", [this]() { OnToggle1P(); }, true);
-	addAction("Debug", [this]() { OnShowDebugOptions(); });
-	addAction("Units", [this]() { OnToggleTimelineUnits(); });
-	addAction("Reload", [this]() { OnReloadAnimations(); });
-	m_pLookAtAction = addAction("Look At", [this]() { OnToggleLookat(); }, true);
-	m_pRotateAction = addAction("Rotate", [this]() { OnClickRotateLocator(); }, true);
-	m_pTranslateAction = addAction("Translate", [this]() { OnClickTranslateLocator(); }, true);
-	m_pAttachAction = addAction("Attach", [this]() { OnToggleAttachToEntity(); }, true);
-	m_pSceneRootsAction = addAction("Scene Roots", [this]() { OnToggleShowSceneRoots(); }, true);
+	addAction("icons:Trackview/Rewind_Backward_End.ico", "Start", [this]() { OnGoToStart(); });
+	addAction("icons:Trackview/Rewind_Forward_End.ico", "End", [this]() { OnGoToEnd(); });
+	m_pPlayAction = addAction("icons:common/animation_play.ico", "Play", [this]() { OnPlay(); }, true);
+	addAction("icons:ObjectTypes/Time_Clock.ico", "Speed", [this]() { OnPlayMenu(); });
+	m_pLoopAction = addAction("icons:Trackview/trackview_time_loop.ico", "Loop", [this]() { OnLoop(); }, true);
+	m_pFirstPersonAction = addAction("icons:General/Camera.ico", "1P", [this]() { OnToggle1P(); }, true);
+	addAction("icons:General/Debug.ico", "Debug", [this]() { OnShowDebugOptions(); });
+	addAction("icons:Trackview/Time_Snapping.ico", "Units", [this]() { OnToggleTimelineUnits(); });
+	addAction("icons:General/Reload.ico", "Reload", [this]() { OnReloadAnimations(); });
+	m_pLookAtAction = addAction("icons:common/animation_lookpose.ico", "Look At", [this]() { OnToggleLookat(); }, true);
+	m_pRotateAction = addAction("icons:Navigation/Basics_Rotate.ico", "Rotate", [this]() { OnClickRotateLocator(); }, true);
+	m_pTranslateAction = addAction("icons:Navigation/Basics_Move.ico", "Translate", [this]() { OnClickTranslateLocator(); }, true);
+	m_pAttachAction = addAction("icons:common/animation_attachement.ico", "Attach", [this]() { OnToggleAttachToEntity(); }, true);
+	m_pSceneRootsAction = addAction("icons:level_explorer_full_hierarchy.ico", "Scene Roots", [this]() { OnToggleShowSceneRoots(); }, true);
 	m_pToolBar->addSeparator();
 	m_pTimeLabel = new QLabel(m_pToolBar);
 	m_pToolBar->addWidget(m_pTimeLabel);

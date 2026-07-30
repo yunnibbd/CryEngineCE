@@ -641,6 +641,7 @@
         <file alias="Tools/tools_LiveMockup.ico">icons/tools_livemockup.ico</file>
         <file alias="Tools/tools_audio-controls-editor.ico">icons/tools_audio-controls-editor.ico</file>
         <file alias="Tools/tools_audio-editor.ico">icons/tools_audio-editor.ico</file>
+        <file alias="Tools/tools_behavior-tree-editor.ico">icons/tree_htree_ai.ico</file>
         <file alias="Tools/tools_character-tool.ico">icons/tools_character-tool.ico</file>
         <file alias="Tools/tools_console.ico">icons/tools_console.ico</file>
         <file alias="Tools/tools_create-object.ico">icons/tools_create-object.ico</file>
@@ -663,6 +664,7 @@
         <file alias="Tools/tools_notification-center.ico">icons/tools_notification-center.ico</file>
         <file alias="Tools/tools_asset-browser.ico">icons/tools_asset-browser.ico</file>
         <file alias="Tools/tools_particle-editor.ico">icons/tools_particle-editor.ico</file>
+        <file alias="Tools/tools_smart-objects-editor.ico">icons/object_type_node_flowgraph_smartobject.ico</file>
         <file alias="Tools/tools_properties.ico">icons/tools_properties.ico</file>
         <file alias="Tools/tools_python-scripts.ico">icons/tools_python-scripts.ico</file>
         <file alias="Tools/tools_schematyc-editor.ico">icons/tools_schematyc-editor.ico</file>
@@ -810,6 +812,7 @@
         <file alias="Viewport/pointer_plus.png">icons/viewport_pointer_plus.png</file>
         <file alias="Viewport/pointer_minus.png">icons/viewport_pointer_minus.png</file>
         <file alias="Viewport/pointer_so_select.png">icons/viewport_pointer_so_select.png</file>
+        <file alias="Viewport/pointer_so_sel_plus.png">icons/viewport_pointer_so_sel_plus.png</file>
         <file alias="Viewport/pointer_.png">icons/viewport_pointer_.png</file>
         <file alias="Viewport/Mouse.png">icons/viewport_Mouse.png</file>
 

@@ -26,10 +26,12 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QTableWidget>
 #include <QTextEdit>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
@@ -729,6 +731,7 @@ CSmartObjectsEditorDialog::CSmartObjectsEditorDialog(QWidget* pParent)
 	, m_pRemoveButton(new QPushButton(tr("Delete"), this))
 	, m_pMoveUpButton(new QPushButton(tr("Move Up"), this))
 	, m_pMoveDownButton(new QPushButton(tr("Move Down"), this))
+	, m_pMainSplitter(nullptr)
 	, m_pEditedCondition(nullptr)
 	, m_ignoreUiChanges(false)
 {
@@ -797,19 +800,25 @@ CSmartObjectsEditorDialog::CSmartObjectsEditorDialog(QWidget* pParent)
 	pCenterLayout->addWidget(new QLabel(tr("Description:"), pCenter));
 	pCenterLayout->addWidget(m_pDescription);
 
-	auto* pSplitter = new QSplitter(Qt::Horizontal, this);
-	pSplitter->addWidget(m_pFolders);
-	pSplitter->addWidget(pCenter);
-	pSplitter->addWidget(m_pProperties);
-	pSplitter->setStretchFactor(0, 0);
-	pSplitter->setStretchFactor(1, 1);
-	pSplitter->setStretchFactor(2, 0);
-	pSplitter->setSizes({ 190, 760, 330 });
+	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	m_pMainSplitter->addWidget(m_pFolders);
+	m_pMainSplitter->addWidget(pCenter);
+	m_pMainSplitter->addWidget(m_pProperties);
+	m_pMainSplitter->setStretchFactor(0, 0);
+	m_pMainSplitter->setStretchFactor(1, 1);
+	m_pMainSplitter->setStretchFactor(2, 0);
+	m_pMainSplitter->setSizes({ 190, 760, 330 });
 
 	auto* pLayout = new QVBoxLayout(this);
 	pLayout->setContentsMargins(4, 4, 4, 4);
 	pLayout->addLayout(pCommands);
-	pLayout->addWidget(pSplitter, 1);
+	pLayout->addWidget(m_pMainSplitter, 1);
+	QTimer::singleShot(0, this, [this]()
+	{
+		const QByteArray state = QSettings().value(QStringLiteral("SmartObjectsEditor/QtLayout2/MainSplitter")).toByteArray();
+		if (!state.isEmpty())
+			m_pMainSplitter->restoreState(state);
+	});
 
 	connect(pAddButton, &QPushButton::clicked, this, [this]() { AddEntry(); });
 	connect(m_pDuplicateButton, &QPushButton::clicked, this, [this]() { DuplicateEntry(); });
@@ -838,6 +847,9 @@ CSmartObjectsEditorDialog::CSmartObjectsEditorDialog(QWidget* pParent)
 
 CSmartObjectsEditorDialog::~CSmartObjectsEditorDialog()
 {
+	if (m_pMainSplitter)
+		QSettings().setValue(QStringLiteral("SmartObjectsEditor/QtLayout2/MainSplitter"), m_pMainSplitter->saveState());
+
 	if (m_pEditedCondition)
 		m_pProperties->Flush();
 
