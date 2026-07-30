@@ -10,6 +10,11 @@
 #include <../../CryPlugins/CryDefaultEntities/Module/DefaultComponents/Lights/ILightComponent.h>
 #include <IObjectManager.h>
 
+#include <QCursor>
+#include <QPoint>
+#include <QTreeWidget>
+#include <QWidget>
+
 namespace LensFlareUtil
 {
 IOpticsElementBasePtr CreateOptics(XmlNodeRef& xmlNode)
@@ -854,158 +859,67 @@ void GetExpandedItemNames(CBaseLibraryItem* item, const string& groupName, const
 	outFullName = fullName;
 }
 
-bool CreateDragImage(CTreeCtrl& treeCtrl, HTREEITEM hItem, CImageList& imageList)
+QTreeWidgetItem* GetTreeItemByHitTest(QTreeWidget& tree)
 {
-	if (hItem == NULL)
-		return false;
-
-	CBitmap bitmap;
-	CDC* pDC = treeCtrl.GetDC();
-	if (pDC == NULL)
-		return false;
-
-	CString itemText = treeCtrl.GetItemText(hItem);
-
-	CSize stringSize = pDC->GetTextExtent(itemText);
-	CRect itemRect(0, 0, stringSize.cx, stringSize.cy);
-	if (!bitmap.CreateCompatibleBitmap(pDC, itemRect.Width(), itemRect.Height()))
-		return false;
-
-	CDC memDC;
-	memDC.CreateCompatibleDC(pDC);
-	memDC.SelectObject(bitmap);
-	memDC.SetBkColor(RGB(255, 255, 255));
-	memDC.Rectangle(itemRect);
-	memDC.DrawText(itemText, itemRect, DT_NOCLIP);
-
-	imageList.DeleteImageList();
-	imageList.Create(itemRect.Width(), itemRect.Height(), ILC_COLOR, 1, 2);
-	if (imageList.Add(&bitmap, RGB(255, 255, 255)) < 0)
-		return false;
-
-	return true;
+	return tree.itemAt(tree.viewport()->mapFromGlobal(QCursor::pos()));
 }
 
-CPoint GetDragCursorPos(CWnd* pWnd, const CPoint& point)
+void BeginDragDrop(QTreeWidget& tree, const QPoint&, XmlNodeRef xmlData)
 {
-	CRect rc;
-	AfxGetMainWnd()->GetWindowRect(rc);
-	CPoint p(point);
-	pWnd->ClientToScreen(&p);
-	p.x -= rc.left;
-	p.y -= rc.top;
-	return p;
-}
-
-HTREEITEM GetTreeItemByHitTest(CTreeCtrl& treeCtrl)
-{
-	CPoint point;
-	GetCursorPos(&point);
-	treeCtrl.ScreenToClient(&point);
-	UINT uFlags;
-	HTREEITEM hItem = treeCtrl.HitTest(point, &uFlags);
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
-		return hItem;
-	return NULL;
-}
-
-void BeginDragDrop(CTreeCtrl& treeCtrl, const CPoint& startPos, XmlNodeRef xmlData)
-{
-	HTREEITEM hSelectedItem = treeCtrl.GetSelectedItem();
-
-	if (hSelectedItem == NULL)
+	QTreeWidgetItem* pSelectedItem = tree.currentItem();
+	if (!pSelectedItem || !xmlData)
 		return;
 
-	LensFlareUtil::SDragAndDropInfo& dragInfo = LensFlareUtil::GetDragDropInfo();
-
-	dragInfo.m_hDraggedItem = hSelectedItem;
-	dragInfo.m_hPrevSelectedItem = hSelectedItem;
+	SDragAndDropInfo& dragInfo = GetDragDropInfo();
+	dragInfo.m_pDraggedItem = pSelectedItem;
+	dragInfo.m_pPreviousItem = pSelectedItem;
 	dragInfo.m_XMLContents = xmlData;
-
-	if (LensFlareUtil::CreateDragImage(treeCtrl, dragInfo.m_hDraggedItem, dragInfo.m_Image))
-	{
-		IMAGEINFO imageInfo;
-		if (dragInfo.m_Image.GetImageInfo(0, &imageInfo))
-		{
-			dragInfo.m_Image.EndDrag();
-			int half_width = (imageInfo.rcImage.right - imageInfo.rcImage.left) / 2;
-			int half_height = (imageInfo.rcImage.bottom - imageInfo.rcImage.top) / 2;
-			if (dragInfo.m_Image.BeginDrag(0, CPoint(half_width, half_height)))
-			{
-				if (dragInfo.m_Image.DragEnter(AfxGetMainWnd(), LensFlareUtil::GetDragCursorPos(&treeCtrl, startPos)))
-				{
-					dragInfo.m_bDragging = true;
-					::SetCapture(treeCtrl.GetSafeHwnd());
-					GetIEditorImpl()->GetIUndoManager()->Suspend();
-				}
-			}
-		}
-	}
-
-	if (!dragInfo.m_bDragging)
-		dragInfo.Reset();
+	dragInfo.m_bDragging = true;
+	tree.grabMouse();
+	GetIEditorImpl()->GetIUndoManager()->Suspend();
 }
 
-void MoveDragDrop(CTreeCtrl& treeCtrl, const CPoint& cursorPos, Functor2<HTREEITEM, const CPoint&>* pUpdateFunctor)
+void MoveDragDrop(QTreeWidget& tree, const QPoint& cursorPos, const std::function<void(QTreeWidgetItem*, const QPoint&)>& update)
 {
-	LensFlareUtil::SDragAndDropInfo& dragInfo = LensFlareUtil::GetDragDropInfo();
-	if (dragInfo.m_bDragging)
-	{
-		dragInfo.m_Image.DragMove(LensFlareUtil::GetDragCursorPos(&treeCtrl, cursorPos));
-		HTREEITEM hItem = LensFlareUtil::GetTreeItemByHitTest(treeCtrl);
-
-		CPoint screenPos(cursorPos);
-		treeCtrl.ClientToScreen(&screenPos);
-
-		if (hItem)
-		{
-			if (treeCtrl.ItemHasChildren(hItem))
-			{
-				treeCtrl.Expand(hItem, TVE_EXPAND);
-				treeCtrl.RedrawWindow();
-			}
-			if (dragInfo.m_hPrevSelectedItem != hItem)
-			{
-				if (pUpdateFunctor)
-					(*pUpdateFunctor)(hItem, screenPos);
-				dragInfo.m_hPrevSelectedItem = hItem;
-			}
-		}
-		else if (pUpdateFunctor)
-		{
-			(*pUpdateFunctor)(hItem, screenPos);
-		}
-	}
-}
-
-void EndDragDrop(CTreeCtrl& treeCtrl, const CPoint& cursorPos, Functor2<XmlNodeRef, const CPoint&>* pPasteFunctor)
-{
-	LensFlareUtil::SDragAndDropInfo& dragInfo = LensFlareUtil::GetDragDropInfo();
+	SDragAndDropInfo& dragInfo = GetDragDropInfo();
 	if (!dragInfo.m_bDragging)
 		return;
-	dragInfo.m_Image.DragLeave(AfxGetMainWnd());
-	treeCtrl.SelectItem(dragInfo.m_hPrevSelectedItem);
-	GetIEditorImpl()->GetIUndoManager()->Resume();
-	if (pPasteFunctor)
+
+	QTreeWidgetItem* pItem = tree.itemAt(cursorPos);
+	const QPoint screenPos = tree.viewport()->mapToGlobal(cursorPos);
+	if (pItem)
 	{
-		CPoint screenPos(cursorPos);
-		treeCtrl.ClientToScreen(&screenPos);
-		(*pPasteFunctor)(dragInfo.m_XMLContents, screenPos);
+		if (pItem->childCount())
+			pItem->setExpanded(true);
+		if (dragInfo.m_pPreviousItem != pItem)
+		{
+			if (update)
+				update(pItem, screenPos);
+			dragInfo.m_pPreviousItem = pItem;
+		}
 	}
-	dragInfo.m_Image.EndDrag();
-	dragInfo.Reset();
-	::ReleaseCapture();
+	else if (update)
+		update(nullptr, screenPos);
 }
 
-bool IsPointInWindow(const CWnd* pWindow, const CPoint& screenPos)
+void EndDragDrop(QTreeWidget& tree, const QPoint& cursorPos, const std::function<void(XmlNodeRef, const QPoint&)>& paste)
 {
-	if (pWindow == NULL)
+	SDragAndDropInfo& dragInfo = GetDragDropInfo();
+	if (!dragInfo.m_bDragging)
+		return;
+	tree.setCurrentItem(dragInfo.m_pPreviousItem);
+	GetIEditorImpl()->GetIUndoManager()->Resume();
+	if (paste)
+		paste(dragInfo.m_XMLContents, tree.viewport()->mapToGlobal(cursorPos));
+	tree.releaseMouse();
+	dragInfo.Reset();
+}
+
+bool IsPointInWindow(const QWidget* pWindow, const QPoint& screenPos)
+{
+	if (!pWindow)
 		return false;
-
-	CRect windowRect;
-	pWindow->GetWindowRect(&windowRect);
-
-	return windowRect.PtInRect(screenPos) ? true : false;
+	return pWindow->rect().contains(pWindow->mapFromGlobal(screenPos));
 }
 
 int FindOpticsIndexUnderParentOptics(IOpticsElementBasePtr pOptics, IOpticsElementBasePtr pParentOptics)

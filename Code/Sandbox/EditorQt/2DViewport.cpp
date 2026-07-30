@@ -7,7 +7,7 @@
 #include "IEditorImpl.h"
 #include "IObjectManager.h"
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <Objects/BaseObject.h>
 #include <Objects/DisplayContext.h>
@@ -38,7 +38,6 @@
 C2DViewport::C2DViewport()
 {
 	// Scroll offset equals origin
-	m_rcSelect.SetRect(0, 0, 0, 0);
 
 	m_viewType = ET_ViewportXY;
 	m_axis = VPA_XY;
@@ -228,7 +227,7 @@ void C2DViewport::GetScrollOffset(float& x, float& y)
 	}
 }
 
-void C2DViewport::SetZoom(float fZoomFactor, CPoint center)
+void C2DViewport::SetZoom(float fZoomFactor, SEditorPoint center)
 {
 	if (fZoomFactor < 0.01f)
 		fZoomFactor = 0.01f;
@@ -261,7 +260,7 @@ void C2DViewport::OnPaint()
 
 bool C2DViewport::CreateRenderContext(CRY_HWND hWnd)
 {
-	Vec3 clCol = CMFCUtils::Rgb2Vec(m_colorBackground);
+	Vec3 clCol = Win32ColorUtils::RgbToVec(m_colorBackground);
 
 	int width = 0;
 	int height = 0;
@@ -300,7 +299,7 @@ void C2DViewport::Update()
 POINT C2DViewport::WorldToView(const Vec3& wp) const
 {
 	Vec3 sp = m_screenTM.TransformPoint(wp);
-	CPoint p = CPoint(sp.x, sp.y);
+	POINT p{ static_cast<LONG>(sp.x), static_cast<LONG>(sp.y) };
 	return p;
 }
 
@@ -421,8 +420,8 @@ void C2DViewport::Render()
 
 		CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 
-		CRect rc;
-		GetClientRect(rc);
+		SEditorRect rc;
+		GetClientRect(&rc);
 
 		CalculateViewTM();
 
@@ -437,7 +436,7 @@ void C2DViewport::Render()
 			// Draw viewport elements here.
 			//////////////////////////////////////////////////////////////////////////
 			// Calc world bounding box for objects rendering.
-			m_displayBounds = GetWorldBounds(CPoint(0, 0), CPoint(rc.Width(), rc.Height()));
+			m_displayBounds = GetWorldBounds(SEditorPoint(0, 0), SEditorPoint(rc.Width(), rc.Height()));
 
 			// Draw all objects.
 			SDisplayContext dc;
@@ -856,7 +855,7 @@ void C2DViewport::MakeSnappingGridPlane(CLevelEditorSharedState::Axis axis)
 	}
 }
 
-AABB C2DViewport::GetWorldBounds(CPoint pnt1, CPoint pnt2)
+AABB C2DViewport::GetWorldBounds(SEditorPoint pnt1, SEditorPoint pnt2)
 {
 	Vec3 org;
 	AABB box;
@@ -961,8 +960,8 @@ void C2DViewport::CenterOnSelection()
 	AABB bounds = sel->GetBounds();
 	Vec3 selPos = sel->GetCenter();
 
-	Vec3 v1 = ViewToWorld(CPoint(m_rcClient.left, m_rcClient.bottom));
-	Vec3 v2 = ViewToWorld(CPoint(m_rcClient.right, m_rcClient.top));
+	Vec3 v1 = ViewToWorld(POINT{ m_rcClient.left, m_rcClient.bottom });
+	Vec3 v2 = ViewToWorld(POINT{ m_rcClient.right, m_rcClient.top });
 	Vec3 vofs = (v2 - v1) * 0.5f;
 	selPos -= vofs;
 	SetOrigin2D(selPos);
@@ -1061,7 +1060,6 @@ bool C2DViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 		////////////////////////////////////////////////////////////////////////
 		if (GetViewMode() == NothingMode)
 		{
-			m_cMouseDownPos = point;
 			m_prevZoomFactor = GetZoomFactor();
 			//m_prevScrollOffset = m_cScrollOffset;
 
@@ -1097,18 +1095,11 @@ bool C2DViewport::MouseCallback(EMouseEvent event, POINT& point, int flags)
 
 		if (GetViewMode() == ScrollZoomMode)
 		{
-			CRect rc;
 			// You can only scroll while the middle mouse button is down
 			if (flags & MK_RBUTTON || flags & MK_MBUTTON)
 			{
 				if (flags & MK_SHIFT)
 				{
-					// Get the dimensions of the window
-					GetClientRect(&rc);
-
-					CRect rc;
-					GetClientRect(rc);
-
 					// Zoom to mouse position.
 					float z = m_prevZoomFactor + (point.y - m_RMouseDownPos.y) * 0.02f;
 					SetZoom(z, m_RMouseDownPos);

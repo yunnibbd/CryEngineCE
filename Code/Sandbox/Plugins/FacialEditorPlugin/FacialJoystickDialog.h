@@ -4,72 +4,59 @@
 
 #include "FacialEdContext.h"
 #include "Controls/JoystickCtrl.h"
-#include "Dialogs/ToolbarDialog.h"
 
-class CFacialJoystickDialog : public CToolbarDialog, public IFacialEdListener, IJoystickCtrlContainer, IEditorNotifyListener
+#include <QWidget>
+
+class QComboBox;
+class QEvent;
+class QObject;
+class QToolButton;
+class QWheelEvent;
+
+class CFacialJoystickDialog : public QWidget, public IFacialEdListener, public IJoystickCtrlContainer, public IEditorNotifyListener
 {
-	DECLARE_DYNAMIC(CFacialJoystickDialog)
-	friend class CJoystickDialogDropTarget;
 public:
-
-	CFacialJoystickDialog();
-	~CFacialJoystickDialog();
+	explicit CFacialJoystickDialog(QWidget* pParent = nullptr);
+	~CFacialJoystickDialog() override;
 
 	void SetContext(CFacialEdContext* pContext);
 
 protected:
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-	virtual BOOL OnInitDialog();
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual void OnSize(UINT nType, int cx, int cy);
-	virtual void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels);
-	void         RecalcLayout();
-	void         UpdateFreezeLayoutStatus();
-	void         UpdateAutoCreateKeyStatus();
-	void         ReadDisplayedSnapMargin();
-	void         Update();
+	bool eventFilter(QObject* pWatched, QEvent* pEvent) override;
+	void wheelEvent(QWheelEvent* pEvent) override;
 
-	// IJoystickCtrlContainer
-	virtual void              OnAction(JoystickAction action);
-	virtual void              OnFreezeLayoutChanged();
-	virtual IJoystickChannel* GetPotentialJoystickChannel();
-	virtual float             GetCurrentEvaluationTime();
-	virtual float             GetMaxEvaluationTime();
-	virtual void              OnSplineChanged();
-	virtual void              OnJoysticksChanged();
-	virtual void              OnBeginDraggingJoystickKnob(IJoystick* pJoystick);
-	virtual void              OnJoystickSelected(IJoystick* pJoystick, bool exclusive);
-	virtual bool              GetPlaying() const;
-	virtual void              SetPlaying(bool playing);
+private:
+	void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels) override;
+	void OnAction(JoystickAction action) override;
+	void OnFreezeLayoutChanged() override;
+	IJoystickChannel* GetPotentialJoystickChannel() override;
+	float GetCurrentEvaluationTime() override;
+	float GetMaxEvaluationTime() override;
+	void OnSplineChanged() override;
+	void OnJoysticksChanged() override;
+	void OnBeginDraggingJoystickKnob(IJoystick* pJoystick) override;
+	void OnJoystickSelected(IJoystick* pJoystick, bool exclusive) override;
+	bool GetPlaying() const override;
+	void SetPlaying(bool playing) override;
+	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 
-	// IEditorNotifyListener implementation
-	virtual void OnEditorNotifyEvent(EEditorNotifyEvent event);
-
-	void         RefreshControlJoystickSet();
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnFreezeLayout();
-	afx_msg void OnSnapMarginChanged(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnUpdateSnapMarginSizeUI(CCmdUI* pCmdUI);
-	afx_msg void OnAutoCreateKeyChanged();
-	afx_msg void OnKeyAll();
-	afx_msg void OnZeroAll();
-	afx_msg BOOL OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
-	afx_msg void OnDestroy();
+	void OnFreezeLayout();
+	void OnAutoCreateKeyChanged();
+	void OnKeyAll();
+	void OnZeroAll();
+	void UpdateFreezeLayoutStatus();
+	void UpdateAutoCreateKeyStatus();
+	void ReadDisplayedSnapMargin();
+	void Update();
+	void RefreshControlJoystickSet();
+	bool HandleChannelDrop(const QPoint& point, const string& channelDescriptor);
 
 	CFacialEdContext*  m_pContext;
 	CJoystickCtrl      m_ctrl;
-	CXTPToolBar        m_toolbar;
-	CXTPControlButton* m_pFreezeLayoutButton;
-	CXTPControlButton* m_pAutoCreateKeyButton;
-
-	typedef std::vector<int> SnapMarginList;
-	SnapMarginList  m_snapMargins;
-	int             m_displayedSnapMargin;
-	bool            m_bIgnoreSplineChangeEvents;
-	HACCEL          m_hAccelerators;
-	COleDropTarget* m_pDropTarget;
+	QToolButton*       m_pFreezeLayoutButton;
+	QToolButton*       m_pAutoCreateKeyButton;
+	QComboBox*         m_pSnapMarginCombo;
+	std::vector<int>   m_snapMargins;
+	int                m_displayedSnapMargin;
+	bool               m_bIgnoreSplineChangeEvents;
 };

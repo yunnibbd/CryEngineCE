@@ -30,7 +30,6 @@ public:
 	//! Update/Add a registered type's prototype without reloading all graphs
 	virtual void         UpdateNodePrototypeWithoutReload(const char* nodeClassName) = 0;
 
-	void                 GetPrototypes(std::vector<CString>& prototypes, bool bForUI, NodeFilterFunctor filterFunc = NodeFilterFunctor());
 	void                 GetPrototypesEx(std::vector<THyperNodePtr>& prototypes, bool bForUI, NodeFilterFunctor filterFunc = NodeFilterFunctor());
 
 	virtual CHyperGraph* CreateGraph() = 0;

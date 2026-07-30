@@ -97,7 +97,7 @@ void CloneTool::Serialize(Serialization::IArchive& ar)
 	m_CloneParameter.Serialize(ar);
 }
 
-bool CloneTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool CloneTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	UpdateCloneList();
 	m_vPickedPos = m_vStartPos;
@@ -112,7 +112,7 @@ bool CloneTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool CloneTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool CloneTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (nFlags & MK_LBUTTON)
 	{

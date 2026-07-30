@@ -91,7 +91,7 @@ bool StairProfileTool::OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, 
 	return true;
 }
 
-bool StairProfileTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool StairProfileTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_SideStairMode == eSideStairMode_PlaceFirstPoint)
 	{
@@ -159,7 +159,7 @@ bool StairProfileTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool StairProfileTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool StairProfileTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_SideStairMode == eSideStairMode_SelectDirection)
 	{

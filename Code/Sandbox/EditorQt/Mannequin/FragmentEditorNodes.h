@@ -20,8 +20,7 @@ public:
 
 	virtual IEntity*           GetEntity();
 
-	virtual void               InsertMenuOptions(CMenu& menu);
-	virtual void               ClearMenuOptions(CMenu& menu);
+	virtual void               InsertMenuOptions(QMenu& menu);
 	virtual void               OnMenuOption(int menuOption);
 
 	virtual int                GetParamCount() const;

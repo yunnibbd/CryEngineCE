@@ -2,12 +2,8 @@
 
 #pragma once
 
-#include "Dialogs/ToolbarDialog.h"
-#include "SequencerSplitter.h"
 #include "Controls/MannDopeSheet.h"
 #include "Controls/PropertiesPanel.h"
-
-#include "Dialogs/BaseFrameWnd.h"
 
 #include "ICryMannequin.h"
 
@@ -20,8 +16,6 @@ class CFragment;
 // CMannFragmentEditor dialog
 class CMannFragmentEditor : public CMannDopeSheet
 {
-	DECLARE_DYNAMIC(CMannFragmentEditor)
-
 public:
 	CMannFragmentEditor();
 	~CMannFragmentEditor();

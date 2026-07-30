@@ -2,43 +2,30 @@
 
 #pragma once
 
-#include "PropertyCtrlExt.h"
 #include "VehicleDialogComponent.h"
 
+#include <Util/Variable.h>
+#include <QWidget>
+
 class CVehicleEditorDialog;
+class QVarBlockPropertyTree;
 
-/*!
- * CVehicleMovementPanel
- */
-class CVehicleMovementPanel : public CWnd, public IVehicleDialogComponent
+class CVehicleMovementPanel final : public QWidget, public IVehicleDialogComponent
 {
-	DECLARE_DYNAMIC(CVehicleMovementPanel)
 public:
-	CVehicleMovementPanel(CVehicleEditorDialog* pDialog);
-	virtual ~CVehicleMovementPanel();
+	CVehicleMovementPanel(CVehicleEditorDialog* pDialog, QWidget* pParent = nullptr);
+	~CVehicleMovementPanel() override;
 
-	void UpdateVehiclePrototype(CVehiclePrototype* pProt);
-	void OnPaneClose() {}
+	void UpdateVehiclePrototype(CVehiclePrototype* pPrototype) override;
+	void OnPaneClose() override {}
 
-	void OnMovementTypeChange(IVariable* pVar);
+private:
+	void OnMovementTypeChange(IVariable* pVariable);
+	void RefreshPropertyTree();
 
-protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg int  OnCreate(LPCREATESTRUCT lpCreateStruct);
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-
-	void         ExpandProps(CPropertyItem* pItem, bool expand = true);
-
-	CVehiclePrototype* m_pVehicle;
-
-	// pointer to main dialog
-	CVehicleEditorDialog* m_pDialog;
-
-	// controls
-	CPropertyCtrlExt         m_propsCtrl;
-	CVarBlockPtr             m_pMovementBlock;
-	CVarBlockPtr             m_pPhysicsBlock;
-	CVarBlockPtr             m_pTypeBlock;
-
-	IVariable::OnSetCallback m_onSetCallback;
+	CVehiclePrototype*     m_pVehicle = nullptr;
+	CVehicleEditorDialog*  m_pDialog;
+	QVarBlockPropertyTree* m_pProperties;
+	CVarBlockPtr           m_pDisplayBlock;
+	IVariablePtr           m_pTypeVariable;
 };

@@ -184,7 +184,7 @@ void CCameraObject::SetName(const string& name)
 }
 
 //////////////////////////////////////////////////////////////////////////
-int CCameraObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CCameraObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown || event == eMouseLUp)
 	{
@@ -357,7 +357,7 @@ void CCameraObject::Display(CObjectRenderHelper& objRenderHelper)
 bool CCameraObject::HitTestRect(HitContext& hc)
 {
 	// transform all 8 vertices into world space
-	CPoint p = hc.view->WorldToView(GetWorldPos());
+	SEditorPoint p = hc.view->WorldToView(GetWorldPos());
 	if (::PtInRect(&hc.rect, p))
 	{
 		hc.object = this;

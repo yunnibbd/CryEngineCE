@@ -9,7 +9,6 @@
 
 #include "HyperGraphManager.h"
 #include "Nodes/MissingNode.h"
-#include "Controls/HyperGraphEditorWnd.h"
 #include "FlowGraphPreferences.h"
 #include <Objects/SelectionGroup.h>
 
@@ -439,7 +438,6 @@ IHyperGraphEnumerator* CHyperGraph::GetNodesEnumerator()
 //////////////////////////////////////////////////////////////////////////
 CHyperGraph::CHyperGraph(CHyperGraphManager* pManager)
 	: m_pManager(pManager)
-	, m_HGVTreeItem(nullptr)
 	, m_name("Default")
 	, m_filename("")
 	, m_groupName("")
@@ -453,7 +451,7 @@ CHyperGraph::CHyperGraph(CHyperGraphManager* pManager)
 	, m_iMissingPorts(0)
 	, m_bLoadingNow(false)
 {
-	m_viewOffset.SetPoint(0, 0);
+	m_viewOffset = Vec2i(0, 0);
 }
 
 CHyperGraph::~CHyperGraph()
@@ -1065,7 +1063,7 @@ bool CHyperGraph::Save(const char* filename)
 	bool bWasModified = IsModified();
 
 	m_filename = PathUtil::GamePathToCryPakPath(filename);
-	m_filename = PathUtil::AbsolutePathToCryPakPath(m_filename.GetString());
+	m_filename = PathUtil::AbsolutePathToCryPakPath(m_filename.c_str());
 
 	XmlNodeRef graphNode = XmlHelpers::CreateXmlNode("Graph");
 	Serialize(graphNode, false);
@@ -1080,10 +1078,10 @@ bool CHyperGraph::Load(const char* filename)
 {
 	CRY_PROFILE_FUNCTION_ARG(PROFILE_LOADING_ONLY, filename);
 	m_filename = filename;
-	if (m_name.IsEmpty())
+	if (m_name.empty())
 	{
 		m_name = m_filename;
-		m_name = PathUtil::RemoveExtension(m_name.GetString());
+		m_name = PathUtil::RemoveExtension(m_name.c_str());
 	}
 
 	XmlNodeRef graphNode = XmlHelpers::LoadXmlFromFile(filename);
@@ -1100,19 +1098,8 @@ bool CHyperGraph::Reload(bool bForceReload)
 {
 	if (bForceReload || IsModified())
 	{
-		if (Load(m_filename))
+		if (Load(m_filename.c_str()))
 		{
-			CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-			if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-			{
-				CHyperGraphDialog* pHGDlg = (CHyperGraphDialog*)pWnd;
-				CHyperGraphView* pGraphView = pHGDlg->GetGraphView();
-				if (pGraphView && pGraphView->GetGraph() == this)
-				{
-					pGraphView->InvalidateView(true);
-					pGraphView->ClearSelection();
-				}
-			}
 			SetModified(false);
 
 			string logMessage;
@@ -1166,14 +1153,14 @@ void CHyperGraph::EditEdge(CHyperEdge* pEdge)
 	}
 }
 
-void CHyperGraph::SetViewPosition(CPoint point, float zoom)
+void CHyperGraph::SetViewPosition(const Vec2i& point, float zoom)
 {
 	m_bViewPosInitialized = true;
 	m_viewOffset = point;
 	m_fViewZoom = zoom;
 }
 
-bool CHyperGraph::GetViewPosition(CPoint& point, float& zoom)
+bool CHyperGraph::GetViewPosition(Vec2i& point, float& zoom)
 {
 	point = m_viewOffset;
 	zoom = m_fViewZoom;

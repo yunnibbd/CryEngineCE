@@ -36,13 +36,15 @@ CLensFlareManager::~CLensFlareManager()
 
 bool CLensFlareManager::OnPickFlare(const string& oldValue, string& newValue)
 {
-	CWnd* pLensFlareEditor = GetIEditorImpl()->OpenView(CLensFlareEditor::s_pLensFlareEditorClassName);
-	if (pLensFlareEditor)
-	{
-		pLensFlareEditor->PostMessage(WM_FLAREEDITOR_UPDATETREECONTROL, 0, 0);
-		return true;
-	}
-	return false;
+	IPane* pPane = GetIEditorImpl()->FindDockable(CLensFlareEditor::s_pLensFlareEditorClassName);
+	if (!pPane)
+		pPane = GetIEditorImpl()->CreateDockable(CLensFlareEditor::s_pLensFlareEditorClassName);
+	auto* pEditor = pPane ? dynamic_cast<CLensFlareEditor*>(pPane->GetWidget()) : nullptr;
+	if (!pEditor)
+		return false;
+	GetIEditorImpl()->RaiseDockable(pPane);
+	pEditor->SelectFlareFromCurrentSelection();
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -156,7 +158,7 @@ IDataBaseLibrary* CLensFlareManager::LoadLibrary(const string& filename, bool bR
 		if (bSameAsCurrentLibrary && pEditor)
 		{
 			pEditor->ResetElementTreeControl();
-			pEditor->SelectLibrary(pLib, true);
+			pEditor->SelectLibrary(pLib->GetName(), true);
 		}
 	}
 	else

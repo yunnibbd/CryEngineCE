@@ -7,7 +7,6 @@
 #include "Core/Helper.h"
 #include "Core/LoopPolygons.h"
 #include "DesignerEditor.h"
-#include "Util/MFCUtil.h"
 
 namespace Designer
 {
@@ -63,7 +62,7 @@ void OffsetTool::Enter()
 	}
 }
 
-bool OffsetTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool OffsetTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Params.bMultipleOffset)
 	{
@@ -71,7 +70,7 @@ bool OffsetTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 		return true;
 	}
 
-	if (Deprecated::CheckVirtualKey(VK_MENU))
+	if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
 	{
 		CUndo undo("Designer : Offset");
 		GetModel()->RecordUndo("Offset", GetBaseObject());
@@ -96,7 +95,7 @@ bool OffsetTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-PolygonPtr OffsetTool::QueryOffsetPolygon(CViewport* view, CPoint point) const
+PolygonPtr OffsetTool::QueryOffsetPolygon(CViewport* view, SDesignerPoint point) const
 {
 	int nPolygonIndex = 0;
 	if (GetModel()->QueryPolygon(GetDesigner()->GetRay(), nPolygonIndex))
@@ -108,7 +107,7 @@ PolygonPtr OffsetTool::QueryOffsetPolygon(CViewport* view, CPoint point) const
 	return NULL;
 }
 
-bool OffsetTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool OffsetTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Params.bMultipleOffset)
 	{
@@ -127,7 +126,7 @@ bool OffsetTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool OffsetTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool OffsetTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	DesignerSession* pSession = DesignerSession::GetInstance();
 
@@ -256,13 +255,13 @@ void OffsetTool::RepeatPrevAction(PolygonPtr polygon)
 	AddScaledPolygon(pOffsetPolygon, polygon, holes, m_Params.bBridgeEdges);
 }
 
-void OffsetTool::OnLButtonDownForMultipleOffset(CViewport* view, UINT nFlags, CPoint point)
+void OffsetTool::OnLButtonDownForMultipleOffset(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	ElementSet* pSelect = DesignerSession::GetInstance()->GetSelectedElements();
 	PolygonPtr polygon = QueryOffsetPolygon(view, point);
 	if (polygon && pSelect->HasPolygonSelected(polygon))
 	{
-		if (Deprecated::CheckVirtualKey(VK_MENU))
+		if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
 		{
 			CUndo undo("Designer : Offset");
 			GetModel()->RecordUndo("Offset", GetBaseObject());
@@ -296,7 +295,7 @@ void OffsetTool::OnLButtonDownForMultipleOffset(CViewport* view, UINT nFlags, CP
 	}
 }
 
-void OffsetTool::OnMouseMoveForMultipleOffset(CViewport* view, UINT nFlags, CPoint point)
+void OffsetTool::OnMouseMoveForMultipleOffset(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!m_OffsetManipulators.empty())
 	{
@@ -309,7 +308,7 @@ void OffsetTool::OnMouseMoveForMultipleOffset(CViewport* view, UINT nFlags, CPoi
 	}
 }
 
-void OffsetTool::OnLButtonUpForMultipleOffset(CViewport* view, UINT nFlags, CPoint point)
+void OffsetTool::OnLButtonUpForMultipleOffset(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!m_OffsetManipulators.empty())
 	{
@@ -333,7 +332,7 @@ OffsetManipulator* OffsetTool::GetOffsetManipulator() const
 	return m_OffsetManipulators[0];
 }
 
-void OffsetTool::UpdateAllOffsetManipulators(CViewport* view, CPoint point)
+void OffsetTool::UpdateAllOffsetManipulators(CViewport* view, SDesignerPoint point)
 {
 	if (!GetOffsetManipulator())
 		return;

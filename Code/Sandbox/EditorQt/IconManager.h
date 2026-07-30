@@ -52,9 +52,4 @@ private:
 	IStatObj*             m_objects[eStatObject_COUNT];
 	int                   m_icons[eIcon_COUNT];
 
-	//////////////////////////////////////////////////////////////////////////
-	// Icons bitmaps.
-	//////////////////////////////////////////////////////////////////////////
-	typedef std::map<string, CBitmap*> IconsMap;
-	IconsMap m_iconBitmapsMap;
 };

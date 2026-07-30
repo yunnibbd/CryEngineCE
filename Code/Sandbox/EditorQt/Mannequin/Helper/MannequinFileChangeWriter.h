@@ -10,8 +10,8 @@ enum EFileManagerResponse { eFMR_OK, eFMR_Cancel, eFMR_NoChanges };
 struct SFileEntry
 {
 	XmlNodeRef     xmlNode;
-	CString        filename;
-	CString        typeDesc;
+	string         filename;
+	string         typeDesc;
 	EFileEntryType type;
 };
 
@@ -25,9 +25,9 @@ public:
 	const SFileEntry& GetModifiedFileEntry(const size_t index) const;
 
 	void              WriteNewFile(const char* filename);
-	void              UndoModifiedFile(const CString& filename);
+	void              UndoModifiedFile(const string& filename);
 
-	bool              SaveFile(const char* filename, XmlNodeRef xmlNode, CString& path);
+	bool              SaveFile(const char* filename, XmlNodeRef xmlNode, string& path);
 
 	// IMannequinWriter
 	virtual void SaveFile(const char* filename, XmlNodeRef xmlNode, EFileEntryType fileEntryType);
@@ -55,8 +55,8 @@ public:
 	}
 
 private:
-	void        AddEntry(const CString& filename, XmlNodeRef xmlNode, EFileEntryType fileEntryType);
-	SFileEntry* FindEntryByFilename(const CString& filename);
+	void        AddEntry(const string& filename, XmlNodeRef xmlNode, EFileEntryType fileEntryType);
+	SFileEntry* FindEntryByFilename(const string& filename);
 	void        SetModifiedFileType(SFileEntry& fileEntry) const;
 
 private:

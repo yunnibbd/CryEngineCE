@@ -5,16 +5,19 @@
 
 #include "Controls/QuestionDialog.h"
 #include "Dialogs/QGroupDialog.h"
+#include "Dialogs/QStringDialog.h"
 #include "GameTokenItem.h"
 #include "GameTokenLibrary.h"
 #include "GameTokenManager.h"
 #include "IEditorImpl.h"
 #include "Util/Clipboard.h"
 
-#include <QMfcApp/qwinwidget.h>
+#include <PathUtils.h>
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -51,14 +54,14 @@ QString GameTokenToQString(const char* value)
 	return QString::fromLocal8Bit(value ? value : "");
 }
 
-QString GameTokenToQString(const CString& value)
+QString GameTokenToQString(const string& value)
 {
-	return GameTokenToQString(value.GetString());
+	return GameTokenToQString(value.c_str());
 }
 
-CString GameTokenToCString(const QString& value)
+string GameTokenToString(const QString& value)
 {
-	return CString(value.toLocal8Bit().constData());
+	return value.toLocal8Bit().constData();
 }
 
 class CGameTokenTreeItem final : public QTreeWidgetItem
@@ -142,51 +145,41 @@ QPushButton* AddTaskButton(QVBoxLayout* pLayout, const QString& text, const std:
 }
 }
 
-IMPLEMENT_DYNAMIC(CGameTokenDialog, CBaseLibraryDialog)
-
-CGameTokenDialog::CGameTokenDialog(CWnd* pParent)
-	: CBaseLibraryDialog(IDD_DB_ENTITY, pParent)
+CGameTokenDialog::CGameTokenDialog(QWidget* pParent)
+	: QWidget(pParent)
 	, m_pGameTokenManager(GetIEditorImpl()->GetGameTokenManager())
+	, m_pItemManager(m_pGameTokenManager)
 {
-	m_pItemManager = m_pGameTokenManager;
-	Create(IDD_DB_ENTITY, pParent);
+	BuildUi();
+	GetIEditorImpl()->RegisterNotifyListener(this);
+	ReloadLibs();
 }
 
 CGameTokenDialog::~CGameTokenDialog()
 {
-	SAFE_DELETE(m_pQtHost);
-	m_pLibraryCombo = nullptr;
-	m_pTokenTree = nullptr;
-	m_pTokenName = nullptr;
-	m_pTokenType = nullptr;
-	m_pTokenValue = nullptr;
-	m_pTokenLocalOnly = nullptr;
-	m_pTokenDescription = nullptr;
+	GetIEditorImpl()->UnregisterNotifyListener(this);
 }
 
-BOOL CGameTokenDialog::OnInitDialog()
+void CGameTokenDialog::BuildUi()
 {
-	CBaseLibraryDialog::OnInitDialog();
-
-	m_pQtHost = new QWinWidget(this);
-	auto* pRootLayout = new QVBoxLayout(m_pQtHost);
+	auto* pRootLayout = new QVBoxLayout(this);
 	pRootLayout->setContentsMargins(6, 6, 6, 6);
 
 	auto* pLibraryRow = new QHBoxLayout();
-	pLibraryRow->addWidget(new QLabel(QObject::tr("Library:"), m_pQtHost));
-	m_pLibraryCombo = new QComboBox(m_pQtHost);
+	pLibraryRow->addWidget(new QLabel(QObject::tr("Library:"), this));
+	m_pLibraryCombo = new QComboBox(this);
 	pLibraryRow->addWidget(m_pLibraryCombo, 1);
-	auto* pNewLibrary = new QPushButton(QObject::tr("New"), m_pQtHost);
-	auto* pRemoveLibrary = new QPushButton(QObject::tr("Remove"), m_pQtHost);
-	auto* pLoadLibrary = new QPushButton(QObject::tr("Load"), m_pQtHost);
-	auto* pSaveLibraries = new QPushButton(QObject::tr("Save All"), m_pQtHost);
+	auto* pNewLibrary = new QPushButton(QObject::tr("New"), this);
+	auto* pRemoveLibrary = new QPushButton(QObject::tr("Remove"), this);
+	auto* pLoadLibrary = new QPushButton(QObject::tr("Load"), this);
+	auto* pSaveLibraries = new QPushButton(QObject::tr("Save All"), this);
 	pLibraryRow->addWidget(pNewLibrary);
 	pLibraryRow->addWidget(pRemoveLibrary);
 	pLibraryRow->addWidget(pLoadLibrary);
 	pLibraryRow->addWidget(pSaveLibraries);
 	pRootLayout->addLayout(pLibraryRow);
 
-	auto* pSplitter = new QSplitter(Qt::Horizontal, m_pQtHost);
+	auto* pSplitter = new QSplitter(Qt::Horizontal, this);
 	auto* pTasks = new QWidget(pSplitter);
 	auto* pTasksLayout = new QVBoxLayout(pTasks);
 	pTasksLayout->setContentsMargins(0, 0, 0, 0);
@@ -244,101 +237,51 @@ BOOL CGameTokenDialog::OnInitDialog()
 	pSplitter->setSizes({ 230, 700 });
 	pRootLayout->addWidget(pSplitter, 1);
 
-	QObject::connect(m_pLibraryCombo, &QComboBox::currentTextChanged, m_pQtHost,
+	QObject::connect(m_pLibraryCombo, &QComboBox::currentTextChanged, this,
 	                 [this](const QString& library)
 	                 {
 		                 if (!m_bSkipUpdateItems)
 			                 SelectLibrary(library.toLocal8Bit().constData());
 	                 });
-	QObject::connect(pNewLibrary, &QPushButton::clicked, m_pQtHost, [this]() { OnAddLibrary(); });
-	QObject::connect(pRemoveLibrary, &QPushButton::clicked, m_pQtHost, [this]() { OnRemoveLibrary(); });
-	QObject::connect(pLoadLibrary, &QPushButton::clicked, m_pQtHost, [this]() { OnLoadLibrary(); });
-	QObject::connect(pSaveLibraries, &QPushButton::clicked, m_pQtHost, [this]() { OnSave(); });
-	QObject::connect(m_pTokenTree, &QTreeWidget::itemSelectionChanged, m_pQtHost,
+	QObject::connect(pNewLibrary, &QPushButton::clicked, this, [this]() { OnAddLibrary(); });
+	QObject::connect(pRemoveLibrary, &QPushButton::clicked, this, [this]() { OnRemoveLibrary(); });
+	QObject::connect(pLoadLibrary, &QPushButton::clicked, this, [this]() { OnLoadLibrary(); });
+	QObject::connect(pSaveLibraries, &QPushButton::clicked, this, [this]() { OnSave(); });
+	QObject::connect(m_pTokenTree, &QTreeWidget::itemSelectionChanged, this,
 	                 [this]() { OnTreeSelectionChanged(); });
-	QObject::connect(m_pTokenTree, &QTreeWidget::itemChanged, m_pQtHost,
+	QObject::connect(m_pTokenTree, &QTreeWidget::itemChanged, this,
 	                 [this](QTreeWidgetItem* pItem, int column) { OnTreeItemChanged(pItem, column); });
-	QObject::connect(m_pTokenType, qOverload<int>(&QComboBox::currentIndexChanged), m_pQtHost,
-	                 [this](int) { if (!m_bSkipUpdateItems) UpdateField(ETokenField::Type, GameTokenToCString(m_pTokenType->currentText())); });
-	QObject::connect(m_pTokenValue, &QLineEdit::textEdited, m_pQtHost,
-	                 [this](const QString& value) { UpdateField(ETokenField::Value, GameTokenToCString(value)); });
-	QObject::connect(m_pTokenDescription, &QTextEdit::textChanged, m_pQtHost,
+	QObject::connect(m_pTokenType, qOverload<int>(&QComboBox::currentIndexChanged), this,
+	                 [this](int) { if (!m_bSkipUpdateItems) UpdateField(ETokenField::Type, GameTokenToString(m_pTokenType->currentText())); });
+	QObject::connect(m_pTokenValue, &QLineEdit::textEdited, this,
+	                 [this](const QString& value) { UpdateField(ETokenField::Value, GameTokenToString(value)); });
+	QObject::connect(m_pTokenDescription, &QTextEdit::textChanged, this,
 	                 [this]()
 	                 {
 		                 if (!m_bSkipUpdateItems)
 		                 {
 			                 QString description = m_pTokenDescription->toPlainText();
 			                 description.replace("\n", "\\n");
-			                 UpdateField(ETokenField::Description, GameTokenToCString(description));
+			                 UpdateField(ETokenField::Description, GameTokenToString(description));
 		                 }
 	                 });
-	QObject::connect(m_pTokenLocalOnly, &QCheckBox::toggled, m_pQtHost,
+	QObject::connect(m_pTokenLocalOnly, &QCheckBox::toggled, this,
 	                 [this](bool checked) { if (!m_bSkipUpdateItems) UpdateField(ETokenField::LocalOnly, "", checked); });
-
-	m_pQtHost->show();
-	ResizeQtHost();
-	ReloadLibs();
-	return TRUE;
-}
-
-BOOL CGameTokenDialog::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo)
-{
-	if (nCode == CN_COMMAND)
-	{
-		switch (nID)
-		{
-		case ID_DB_ADD:
-			OnAddItem();
-			return TRUE;
-		case ID_DB_COPY:
-			OnCopy();
-			return TRUE;
-		case ID_DB_PASTE:
-			OnPaste();
-			return TRUE;
-		case ID_DB_CLONE:
-			OnClone();
-			return TRUE;
-		case ID_DB_REMOVE:
-			RemoveSelectedItems();
-			return TRUE;
-		case ID_DB_RENAME:
-			OnRenameItem();
-			return TRUE;
-		case ID_DB_CUT:
-			OnCopy();
-			RemoveSelectedItems();
-			return TRUE;
-		}
-	}
-	return CBaseLibraryDialog::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
-}
-
-LRESULT CGameTokenDialog::WindowProc(UINT message, WPARAM wParam, LPARAM lParam)
-{
-	const LRESULT result = CBaseLibraryDialog::WindowProc(message, wParam, lParam);
-	if (message == WM_SIZE)
-		ResizeQtHost();
-	return result;
-}
-
-void CGameTokenDialog::ResizeQtHost()
-{
-	if (!m_pQtHost || !GetSafeHwnd())
-		return;
-	CRect rect;
-	GetClientRect(rect);
-	m_pQtHost->setGeometry(0, 0, rect.Width(), rect.Height());
-}
-
-UINT CGameTokenDialog::GetDialogMenuID()
-{
-	return IDR_DB_ENTITY;
 }
 
 void CGameTokenDialog::ReloadLibs()
 {
-	CBaseLibraryDialog::ReloadLibs();
+	if (!m_pItemManager)
+		return;
+
+	SelectItem(nullptr);
+	string firstLibrary;
+	if (m_pItemManager->GetLibraryCount() > 0)
+		firstLibrary = m_pItemManager->GetLibrary(0)->GetName();
+
+	m_selectedLib.clear();
+	SelectLibrary(firstLibrary);
+	m_bLibsLoaded = true;
 	SyncLibraryCombo();
 }
 
@@ -357,7 +300,13 @@ void CGameTokenDialog::SyncLibraryCombo()
 
 void CGameTokenDialog::SelectLibrary(const string& library, bool bForceSelect)
 {
-	CBaseLibraryDialog::SelectLibrary(library, bForceSelect);
+	if (m_selectedLib != library || bForceSelect)
+	{
+		SelectItem(nullptr);
+		m_pLibrary = static_cast<CBaseLibrary*>(m_pItemManager->FindLibrary(library));
+		m_selectedLib = m_pLibrary ? library : string();
+		ReloadItems();
+	}
 	if (m_pLibraryCombo)
 	{
 		const QSignalBlocker blocker(m_pLibraryCombo);
@@ -375,7 +324,7 @@ void CGameTokenDialog::ReloadItems()
 	m_pTokenTree->setUpdatesEnabled(false);
 	m_pTokenTree->setSortingEnabled(false);
 	m_pTokenTree->clear();
-	m_cpoSelectedLibraryItems.clear();
+	m_selectedItems.clear();
 
 	QTreeWidgetItem* pSelectedItem = nullptr;
 	if (m_pLibrary)
@@ -406,9 +355,16 @@ void CGameTokenDialog::ReloadItems()
 void CGameTokenDialog::SelectItem(CBaseLibraryItem* pItem, bool bForceReload)
 {
 	const bool changed = pItem != m_pCurrentItem || bForceReload;
-	CBaseLibraryDialog::SelectItem(pItem, bForceReload);
+	if (!changed)
+		return;
+
+	if (pItem && pItem->GetLibrary() && pItem->GetLibrary() != m_pLibrary)
+		SelectLibrary(pItem->GetLibrary()->GetName());
+
+	m_pCurrentItem = pItem;
+	m_selectedGroup = pItem ? pItem->GetGroupName() : string();
 	m_pGameTokenManager->SetSelectedItem(pItem);
-	if (!changed || !m_pTokenTree)
+	if (!m_pTokenTree)
 		return;
 
 	m_bSkipUpdateItems = true;
@@ -433,18 +389,17 @@ void CGameTokenDialog::OnTreeSelectionChanged()
 	if (m_bSkipUpdateItems)
 		return;
 
-	m_cpoSelectedLibraryItems.clear();
+	m_selectedItems.clear();
 	CGameTokenItem* pCurrent = nullptr;
 	for (QTreeWidgetItem* pItem : m_pTokenTree->selectedItems())
 	{
 		if (CGameTokenTreeItem* pTokenItem = GameTokenTreeItem(pItem))
 		{
-			m_cpoSelectedLibraryItems.insert(pTokenItem->m_pToken);
+			m_selectedItems.insert(pTokenItem->m_pToken);
 			pCurrent = pTokenItem->m_pToken;
 		}
 	}
-	CBaseLibraryDialog::SelectItem(pCurrent);
-	m_pGameTokenManager->SetSelectedItem(pCurrent);
+	SelectItem(pCurrent);
 	UpdateDetails();
 }
 
@@ -460,14 +415,14 @@ void CGameTokenDialog::OnTreeItemChanged(QTreeWidgetItem* pItem, int column)
 	switch (column)
 	{
 	case TokenColumnValue:
-		pTokenItem->m_pToken->SetValueString(GameTokenToCString(pItem->text(column)));
+		pTokenItem->m_pToken->SetValueString(GameTokenToString(pItem->text(column)));
 		break;
 	case TokenColumnType:
-		pTokenItem->m_pToken->SetTypeName(GameTokenToCString(pItem->text(column)));
+		pTokenItem->m_pToken->SetTypeName(GameTokenToString(pItem->text(column)));
 		recreateToken = true;
 		break;
 	case TokenColumnDescription:
-		pTokenItem->m_pToken->SetDescription(GameTokenToCString(pItem->text(column)));
+		pTokenItem->m_pToken->SetDescription(GameTokenToString(pItem->text(column)));
 		break;
 	default:
 		return;
@@ -512,7 +467,7 @@ std::vector<CGameTokenItem*> CGameTokenDialog::GetSelectedItems() const
 	return items;
 }
 
-void CGameTokenDialog::UpdateField(ETokenField field, const CString& value, bool boolValue)
+void CGameTokenDialog::UpdateField(ETokenField field, const string& value, bool boolValue)
 {
 	if (m_bSkipUpdateItems)
 		return;
@@ -528,14 +483,14 @@ void CGameTokenDialog::UpdateField(ETokenField field, const CString& value, bool
 		switch (field)
 		{
 		case ETokenField::Type:
-			pToken->SetTypeName(value);
+			pToken->SetTypeName(value.c_str());
 			recreateToken = true;
 			break;
 		case ETokenField::Value:
-			pToken->SetValueString(value);
+			pToken->SetValueString(value.c_str());
 			break;
 		case ETokenField::Description:
-			pToken->SetDescription(value);
+			pToken->SetDescription(value.c_str());
 			break;
 		case ETokenField::LocalOnly:
 			pToken->SetLocalOnly(boolValue);
@@ -559,6 +514,141 @@ void CGameTokenDialog::UpdateSelectedItemInReport()
 	}
 }
 
+bool CGameTokenDialog::CanSelectItem(CBaseLibraryItem* pItem) const
+{
+	if (!pItem || !m_pItemManager)
+		return false;
+	if (m_pItemManager->HasUidMap() && m_pItemManager->FindItem(pItem->GetGUID()) == pItem)
+		return true;
+	return m_pItemManager->HasNameMap() && m_pItemManager->FindItemByName(pItem->GetFullName()) == pItem;
+}
+
+bool CGameTokenDialog::SetItemName(CBaseLibraryItem* pItem, const string& groupName, const string& itemName)
+{
+	CRY_ASSERT(pItem);
+	if (!pItem)
+		return false;
+
+	string name = groupName;
+	if (!name.empty())
+		name += ".";
+	name += itemName;
+
+	string fullName = name;
+	if (pItem->GetLibrary())
+		fullName = pItem->GetLibrary()->GetName() + "." + name;
+	IDataBaseItem* pOtherItem = m_pItemManager->FindItemByName(fullName);
+	if (pOtherItem && pOtherItem != pItem)
+	{
+		Warning("Duplicate Item Name %s", name.c_str());
+		return false;
+	}
+
+	pItem->SetName(name);
+	return true;
+}
+
+void CGameTokenDialog::OnAddLibrary()
+{
+	QStringDialog dialog(tr("New Library Name"), this, false, true);
+	dialog.SetCheckCallback([this](const string& library)
+	{
+		if (QFileInfo::exists(QString::fromLocal8Bit(m_pItemManager->MakeFilename(library).GetString())))
+		{
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Library '%s' already exists.", library.c_str());
+			return false;
+		}
+		return true;
+	});
+
+	if (dialog.exec() != QDialog::Accepted || dialog.GetString().IsEmpty())
+		return;
+
+	SelectItem(nullptr);
+	const string library = dialog.GetString();
+	m_pItemManager->AddLibrary(library, true);
+	ReloadLibs();
+	SelectLibrary(library);
+	GetIEditorImpl()->SetModifiedFlag();
+}
+
+void CGameTokenDialog::OnRemoveLibrary()
+{
+	if (!m_pLibrary)
+		return;
+
+	if (m_pLibrary->IsModified())
+	{
+		const QString question = tr("Save changes to library %1?").arg(GameTokenToQString(m_selectedLib.c_str()));
+		if (CQuestionDialog::SQuestion(tr("Remove Library"), question) == QDialogButtonBox::Yes)
+			OnSave();
+	}
+
+	const QString warning = tr("Removing library %1 deletes all items in it. The library file remains on disk. Continue?")
+	  .arg(GameTokenToQString(m_selectedLib.c_str()));
+	if (CQuestionDialog::SQuestion(tr("Remove Library"), warning) != QDialogButtonBox::Yes)
+		return;
+
+	SelectItem(nullptr);
+	m_pItemManager->DeleteLibrary(m_pLibrary->GetName());
+	m_pLibrary = nullptr;
+	m_selectedLib = "";
+	ReloadLibs();
+	GetIEditorImpl()->SetModifiedFlag();
+}
+
+void CGameTokenDialog::OnLoadLibrary()
+{
+	const string initialDirectory = PathUtil::GamePathToCryPakPath(m_pItemManager->GetLibsPath().GetString());
+	const QStringList selectedFiles = QFileDialog::getOpenFileNames(
+	  this, tr("Load Game Token Libraries"), QString::fromLocal8Bit(initialDirectory.c_str()), tr("XML Files (*.xml)"));
+	if (selectedFiles.empty())
+		return;
+
+	GetIEditorImpl()->GetIUndoManager()->Suspend();
+	IDataBaseLibrary* pLastLibrary = nullptr;
+	for (const QString& file : selectedFiles)
+		pLastLibrary = m_pItemManager->LoadLibrary(GameTokenToString(file));
+	GetIEditorImpl()->GetIUndoManager()->Resume();
+
+	ReloadLibs();
+	if (pLastLibrary)
+		SelectLibrary(pLastLibrary->GetName());
+}
+
+void CGameTokenDialog::OnSave()
+{
+	m_pItemManager->SaveAllLibs();
+}
+
+void CGameTokenDialog::OnRenameItem()
+{
+	if (!m_pCurrentItem)
+		return;
+
+	QGroupDialog dialog;
+	dialog.SetGroup(m_pCurrentItem->GetGroupName());
+	dialog.SetString(m_pCurrentItem->GetShortName());
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	CUndo undo("Rename game token");
+	_smart_ptr<CBaseLibraryItem> pItem = m_pCurrentItem;
+	if (SetItemName(pItem, dialog.GetGroup().GetString(), dialog.GetString().GetString()))
+	{
+		pItem->SetModified();
+		ReloadItems();
+		SelectItem(pItem, true);
+		GetIEditorImpl()->SetModifiedFlag();
+	}
+}
+
+void CGameTokenDialog::OnClone()
+{
+	OnCopy();
+	OnPaste();
+}
+
 void CGameTokenDialog::OnAddItem()
 {
 	if (!m_pLibrary)
@@ -569,10 +659,10 @@ void CGameTokenDialog::OnAddItem()
 	if (dialog.exec() != QDialog::Accepted || dialog.GetString().IsEmpty())
 		return;
 
-	CString fullName = m_pItemManager->MakeFullItemName(m_pLibrary, dialog.GetGroup().GetString(), dialog.GetString().GetString());
+	string fullName = m_pItemManager->MakeFullItemName(m_pLibrary, dialog.GetGroup().GetString(), dialog.GetString().GetString());
 	if (m_pItemManager->FindItemByName(fullName))
 	{
-		Warning("Item with name %s already exists", fullName.GetString());
+		Warning("Item with name %s already exists", fullName.c_str());
 		return;
 	}
 
@@ -585,7 +675,7 @@ void CGameTokenDialog::OnAddItem()
 
 void CGameTokenDialog::DeleteItem(CBaseLibraryItem* pItem)
 {
-	CBaseLibraryDialog::DeleteItem(pItem);
+	m_pItemManager->DeleteItem(pItem);
 	if (!m_bBatchDelete)
 		ReloadItems();
 }
@@ -605,9 +695,9 @@ void CGameTokenDialog::RemoveSelectedItems()
 	CUndo undo("Remove game tokens");
 	m_bBatchDelete = true;
 	for (CGameTokenItem* pItem : items)
-		CBaseLibraryDialog::DeleteItem(pItem);
+		m_pItemManager->DeleteItem(pItem);
 	m_bBatchDelete = false;
-	CBaseLibraryDialog::SelectItem(nullptr);
+	SelectItem(nullptr);
 	m_pGameTokenManager->SetSelectedItem(nullptr);
 	GetIEditorImpl()->SetModifiedFlag();
 	ReloadItems();
@@ -652,7 +742,30 @@ void CGameTokenDialog::OnPaste()
 
 void CGameTokenDialog::OnEditorNotifyEvent(EEditorNotifyEvent event)
 {
-	CBaseLibraryDialog::OnEditorNotifyEvent(event);
+	switch (event)
+	{
+	case eNotify_OnBeginNewScene:
+		m_bLibsLoaded = false;
+		m_selectedLib.clear();
+		m_pLibrary = nullptr;
+		SelectItem(nullptr);
+		break;
+	case eNotify_OnEndSceneOpen:
+		m_bLibsLoaded = false;
+		ReloadLibs();
+		break;
+	case eNotify_OnClearLevelContents:
+		m_bLibsLoaded = false;
+		SelectLibrary("");
+		SelectItem(nullptr);
+		break;
+	case eNotify_OnDataBaseUpdate:
+		if (m_pLibrary && m_pLibrary->IsModified())
+			ReloadItems();
+		break;
+	default:
+		break;
+	}
 	if ((event == eNotify_OnBeginNewScene || event == eNotify_OnClearLevelContents) && m_pTokenTree)
 	{
 		m_bSkipUpdateItems = true;
@@ -664,6 +777,21 @@ void CGameTokenDialog::OnEditorNotifyEvent(EEditorNotifyEvent event)
 
 void CGameTokenDialog::Update()
 {
+}
+
+void CGameTokenDialog::SetActive(bool bActive)
+{
+	if (bActive && !m_bLibsLoaded)
+		ReloadLibs();
+}
+
+bool CGameTokenDialog::TrySelectItem(IDataBaseItem* pItem)
+{
+	auto* pLibraryItem = static_cast<CBaseLibraryItem*>(pItem);
+	if (!pLibraryItem || !CanSelectItem(pLibraryItem))
+		return false;
+	SelectItem(pLibraryItem);
+	return true;
 }
 
 CGameTokenItem* CGameTokenDialog::GetSelectedGameToken()

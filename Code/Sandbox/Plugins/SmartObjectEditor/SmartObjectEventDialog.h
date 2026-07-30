@@ -2,40 +2,29 @@
 
 #pragma once
 
-// CSmartObjectEventDialog dialog
+#include "SmartObjectListDialog.h"
 
-class CSmartObjectEventDialog : public CDialog
+#include <CryString/CryString.h>
+
+class CSmartObjectEventDialog : public CSmartObjectListDialog
 {
-	DECLARE_DYNAMIC(CSmartObjectEventDialog)
+public:
+	explicit CSmartObjectEventDialog(QWidget* pParent = nullptr);
+
+	void SetSOEvent(const string& eventName)
+	{
+		m_soEvent = eventName;
+		SelectItem(QString::fromLocal8Bit(m_soEvent.c_str()));
+	}
+	const string& GetSOEvent() const                  { return m_soEvent; }
 
 private:
-	CString  m_sSOEvent;
-	CListBox m_wndEventList;
+	void OnSelectionChanged() override;
+	void OnNewBtn() override;
+	void OnEditBtn() override;
+	void OnDeleteBtn() override;
+	void OnRefreshBtn() override;
+	void UpdateDescription();
 
-public:
-	CSmartObjectEventDialog(CWnd* pParent = NULL);     // standard constructor
-	virtual ~CSmartObjectEventDialog();
-
-	void    SetSOEvent(const CString& sSOEvent) { m_sSOEvent = sSOEvent; }
-	CString GetSOEvent()                        { return m_sSOEvent; }
-
-	// Dialog Data
-	enum { IDD = IDD_AIANCHORS };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);      // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnLbnDblClk();
-	afx_msg void OnLbnSelchangeEvent();
-	afx_msg void OnNewBtn();
-	afx_msg void OnEditBtn();
-	afx_msg void OnDeleteBtn();
-	afx_msg void OnRefreshBtn();
-
-	void         UpdateDescription();
-
-public:
-	virtual BOOL OnInitDialog();
+	string m_soEvent;
 };

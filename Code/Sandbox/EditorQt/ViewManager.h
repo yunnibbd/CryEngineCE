@@ -53,7 +53,7 @@ public:
 	CViewport* GetActiveViewport() const;
 
 	//! Find viewport at Screen point.
-	CViewport* GetViewportAtPoint(CPoint point) const;
+	CViewport* GetViewportAtPoint(POINT point) const;
 	bool       IsViewport(QWidget* w);
 	void       SelectViewport(CViewport* pViewport);
 	CViewport* GetSelectedViewport() const { return m_pSelectedView; }

@@ -122,7 +122,7 @@ void MirrorTool::OnManipulatorEnd(IDisplayViewport* pView, ITransformManipulator
 	}
 }
 
-void MirrorTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags)
+void MirrorTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags)
 {
 	if (GetModel()->CheckFlag(eModelFlag_Mirror))
 	{

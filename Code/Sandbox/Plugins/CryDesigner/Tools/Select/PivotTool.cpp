@@ -115,7 +115,7 @@ void PivotTool::Display(SDisplayContext& dc)
 	dc.DepthTestOn();
 }
 
-bool PivotTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool PivotTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_nSelectedCandidate != -1)
 	{
@@ -127,7 +127,7 @@ bool PivotTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool PivotTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool PivotTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	Vec3 raySrc, rayDir;
 	view->ViewToWorldRay(point, raySrc, rayDir);
@@ -166,7 +166,7 @@ void PivotTool::OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator
 	GetDesigner()->UpdateTMManipulator(m_PivotPos, BrushVec3(0, 0, 1));
 }
 
-void PivotTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags)
+void PivotTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags)
 {
 	m_StartingDragManipulatorPos = m_PivotPos;
 }

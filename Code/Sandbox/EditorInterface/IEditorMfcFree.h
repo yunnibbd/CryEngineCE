@@ -4,6 +4,7 @@
 
 #include <CryCore/Platform/platform.h>
 #include <CryMath/Cry_Math.h>
+#include <CryString/CryString.h>
 
 #if defined(SANDBOX_EXPORTS) && defined(SANDBOX_IMPORTS)
 	#error SANDBOX_EXPORTS and SANDBOX_IMPORTS cannot be defined at the same time
@@ -30,6 +31,7 @@
 #endif
 
 class IPostRenderer;
+class CPakFile;
 struct IEquipmentSystemInterface;
 
 //! Narrow, ABI-stable bridges for editor plugins that must not include the
@@ -40,6 +42,14 @@ namespace EditorMfcFree
 
 EDITOR_MFC_FREE_API IEquipmentSystemInterface* GetEquipmentSystem();
 EDITOR_MFC_FREE_API void UnregisterDeprecatedPropertyEditor(int propertyType);
+
+//! Opens the Flow Graph that owns the named Smart Object AI action without
+//! exposing the legacy HyperGraph implementation to MFC-free plugins.
+EDITOR_MFC_FREE_API bool OpenSmartObjectAction(const char* actionName);
+
+//! Returns the active game-export path and pak writer without exposing the
+//! legacy CGameExporter implementation to MFC-free plugins.
+EDITOR_MFC_FREE_API bool TryGetCurrentGameExportContext(string& levelPakPath, CPakFile*& pPakFile);
 
 //! Viewport bridges are editor/UI-thread only.
 EDITOR_MFC_FREE_API bool TryGetGameViewportViewTM(Matrix34& viewTM);

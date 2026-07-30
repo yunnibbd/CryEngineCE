@@ -34,9 +34,9 @@ public:
 	virtual ~CurveTool(){}
 
 	void Leave();
-	bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) { return true; }
-	bool OnLButtonUp(CViewport* view, UINT nFlags, CPoint point);
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point);
+	bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) { return true; }
+	bool OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point);
+	bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point);
 	void Display(SDisplayContext& dc);
 	bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 
@@ -44,7 +44,7 @@ public:
 	void Serialize(Serialization::IArchive& ar) override;
 
 protected:
-	void PrepareArcSpots(CViewport* view, UINT nFlags, CPoint point);
+	void PrepareArcSpots(CViewport* view, UINT nFlags, SDesignerPoint point);
 
 	enum EDrawingArcState
 	{

@@ -122,7 +122,7 @@ void UVMappingTool::OpenUVMappingWnd()
 	GetIEditor()->ExecuteCommand("general.open_pane '%s'", ToolName());
 }
 
-bool UVMappingTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool UVMappingTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	bool bOnlyIncludeCube = GetKeyState(VK_SPACE) & (1 << 15);
 	ElementSet pickedElements;
@@ -144,7 +144,7 @@ bool UVMappingTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return __super::OnLButtonDown(view, nFlags, point);
 }
 
-bool UVMappingTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool UVMappingTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnLButtonUp(view, nFlags, point);
 
@@ -411,7 +411,7 @@ void UVMappingTool::OnManipulatorDrag(IDisplayViewport* pView, ITransformManipul
 	}
 }
 
-void UVMappingTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags)
+void UVMappingTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags)
 {
 	m_bHitGizmo = true;
 

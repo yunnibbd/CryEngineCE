@@ -117,8 +117,8 @@ struct SScopeContextData
 		return rhs.dataID == dataID;
 	}
 
-	CString                   name;
-	CString                   scopes;
+	string                    name;
+	string                    scopes;
 	IAnimationDatabase*       database;
 	IAnimationSet*            animSet;
 	const SControllerDef*     pControllerDef;
@@ -154,7 +154,7 @@ struct SScopeData
 		}
 	}
 
-	CString                    name;
+	string                     name;
 	uint32                     scopeID;
 	uint32                     contextID;
 	int                        layer;
@@ -187,8 +187,8 @@ struct SMannequinContexts
 {
 	struct SProp
 	{
-		CString name;
-		CString entity;
+		string  name;
+		string  entity;
 		int     entityID[eMEM_Max];
 	};
 
@@ -332,7 +332,7 @@ public:
 		uint32         fragOptionIdx;
 		uint32         fragOptionIdxSel;
 		SMannParameter param;
-		CString        paramName;
+		string         paramName;
 		ActionScopes   installedScopeMask;
 		float          startTime;
 		bool           trumpsPrevious;
@@ -440,14 +440,8 @@ void                     SerializeFragTagState(SFragTagState& tagState, const SC
 
 bool                     IsSequenceDirty(SMannequinContexts* contexts, CSequencerSequence* sequence, SLastChange& lastChange, EMannequinEditorMode editorMode);
 
-void                     SaveSplitterToXml(const XmlNodeRef& xmlLayout, const CString& name, const CSplitterWnd& splitter);
-void                     LoadSplitterFromXml(const XmlNodeRef& xmlLayout, const CString& name, CSplitterWnd& splitter, int min = 0);
-void                     SaveCheckboxToXml(const XmlNodeRef& xmlLayout, const CString& name, const CButton& checkbox);
-void                     LoadCheckboxFromXml(const XmlNodeRef& xmlLayout, const CString& name, CButton& checkbox);
-void                     SaveDockingPaneToXml(const XmlNodeRef& xmlLayout, const CString& name, const CXTPDockingPane& dockingPane);
-void                     LoadDockingPaneFromXml(const XmlNodeRef& xmlLayout, const CString& name, CXTPDockingPane& dockingPane, CXTPDockingPaneManager* dockingPaneManager);
-void                     SaveWindowSizeToXml(const XmlNodeRef& xmlLayout, const CString& name, const CRect& windowRect);
-void                     LoadWindowSizeFromXml(const XmlNodeRef& xmlLayout, const CString& name, CRect& windowRect);
+void                     SaveCheckboxToXml(const XmlNodeRef& xmlLayout, const char* name, bool checked);
+void                     LoadCheckboxFromXml(const XmlNodeRef& xmlLayout, const char* name, bool& checked);
 
 EMotionParamID           GetMotionParam(const char* paramName);
 void                     AdjustFragDataForVEGs(SFragmentData& fragData, SScopeContextData& context, EMannequinEditorMode editorMode, float motionParams[eMotionParamID_COUNT]);

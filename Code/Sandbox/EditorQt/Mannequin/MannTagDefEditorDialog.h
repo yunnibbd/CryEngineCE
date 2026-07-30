@@ -2,30 +2,39 @@
 
 #pragma once
 
+#include <Controls/EditorDialog.h>
+#include <CryString/CryString.h>
 #include <ICryMannequinEditor.h>
 #include <ICryMannequinDefs.h>
-#include "Controls/InPlaceButton.h"
 
 class CTagDefinition;
 class CTagDefTreeCtrl;
+class QLineEdit;
+class QListWidget;
+class QListWidgetItem;
+class QPushButton;
+class QSpinBox;
+class QToolButton;
+class QTreeWidgetItem;
 
-class CMannTagDefEditorDialog : public CXTResizeDialog
+class CMannTagDefEditorDialog : public CEditorDialog
 {
 public:
-	CMannTagDefEditorDialog(const CString& tagFilename = "", CWnd* pParent = NULL);
-	virtual ~CMannTagDefEditorDialog();
+	explicit CMannTagDefEditorDialog(const QString& tagFilename = QString(), QWidget* pParent = nullptr);
+	~CMannTagDefEditorDialog() override;
 
-	enum { IDD = IDD_MANN_TAG_DEFINITION_EDITOR };
+	int DoModal();
 
-protected:
-	DECLARE_MESSAGE_MAP()
-
-	typedef std::unique_ptr<CInPlaceButton> CInPlaceButtonPtr;
+private:
 	friend class CTagDefTreeCtrl;
 
 	struct STagDefPair
 	{
-		STagDefPair(const CTagDefinition* pOriginal, CTagDefinition* pCopy) : m_pOriginal(pOriginal), m_pCopy(pCopy), m_modified(false) {}
+		STagDefPair(const CTagDefinition* pOriginal, CTagDefinition* pCopy)
+			: m_pOriginal(pOriginal)
+			, m_pCopy(pCopy)
+			, m_modified(false)
+		{}
 
 		const CTagDefinition* m_pOriginal;
 		CTagDefinition*       m_pCopy;
@@ -33,45 +42,24 @@ protected:
 
 		struct SRenameInfo
 		{
-			CString m_newName;
-			int32   m_originalCRC;
-			bool    m_isGroup;
+			string m_newName;
+			int32  m_originalCRC;
+			bool   m_isGroup;
 		};
 		DynArray<SRenameInfo> m_renameInfo;
 	};
 
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
-	virtual void OnOK() {}
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
+	void SetupUi();
+	void PopulateTagDefList();
+	void PopulateTagDefListRec(const string& baseDir);
+	void AddTagDefToList(CTagDefinition* pTagDef, bool select = false);
+	QTreeWidgetItem* AddGroupToTree(const char* szGroup, TagGroupID groupID, bool select = false);
+	QTreeWidgetItem* AddTagToTree(const char* szTag, TagID tagID, QTreeWidgetItem* pParent, bool select = false);
+	void PopulateTagDefTree();
+	void EnableControls();
+	void RemoveUnmodifiedTagDefs();
+	void MarkSelectedTagDefModified();
 
-	void         CreateToolbarButton(CInPlaceButtonPtr& button, const char* text, CRect& rc, int index, int nID, CStatic* parent, CInPlaceButton::OnClick onClick);
-	void         PopulateTagDefList();
-	void         AddTagDefToList(CTagDefinition* pTagDef, bool select = false);
-	HTREEITEM    AddGroupToTree(const char* szGroup, TagGroupID groupID, bool select = false);
-	HTREEITEM    AddTagToTree(const char* szTag, TagID tagID, HTREEITEM parent, bool select = false);
-	void         MoveTagInTree(HTREEITEM hItem, HTREEITEM hNewItem);
-	void         EnableControls();
-	void         PopulateTagDefTree();
-	bool         ConfirmDelete(CString& text);
-	void         AdjustTagsForDelete(TagID deletedTagID, HTREEITEM hItem = TVI_ROOT);
-	void         AdjustGroupsForDelete(TagGroupID deletedGroupID);
-	TagID        GetSelectedTagID();
-	TagGroupID   GetSelectedTagGroupID();
-	bool         IsTagTreeItem(HTREEITEM hItem, TagID& tagID);
-
-	bool         ValidateTagName(const CString& name);
-	bool         ValidateGroupName(const CString& name);
-	bool         ValidateTagDefName(CString& name);
-
-	afx_msg void OnTagDefListItemChanged(NMHDR*, LRESULT*);
-	afx_msg void OnTagTreeSelChanged(NMHDR*, LRESULT*);
-	afx_msg void OnTagTreeEndLabelEdit(NMHDR*, LRESULT*);
-	afx_msg void OnPriorityChanged();
-	afx_msg void OnPriorityEditChanged();
-	afx_msg void OnOKButton();
-
-private:
 	void OnNewDefButton();
 	void OnNewGroupButton();
 	void OnEditGroupButton();
@@ -80,35 +68,41 @@ private:
 	void OnEditTagButton();
 	void OnDeleteTagButton();
 	void OnFilterTagsButton();
+	void OnTagDefListItemChanged(QListWidgetItem* pCurrent);
+	void OnTagTreeSelChanged();
+	void OnTagTreeItemChanged(QTreeWidgetItem* pItem, int column);
+	void OnPriorityEditChanged();
+	void OnOKButton();
 
-	void PopulateTagDefListRec(const CString& baseDir);
-	void RemoveUnmodifiedTagDefs();
+	bool ConfirmDelete(const QString& text) const;
+	bool ValidateTagName(const string& name);
+	bool ValidateGroupName(const string& name);
+	bool ValidateTagDefName(string& name);
 
-	std::unique_ptr<CTagDefTreeCtrl> m_tagsTree;
+	TagID GetSelectedTagID() const;
+	TagGroupID GetSelectedTagGroupID() const;
+	bool IsTagTreeItem(const QTreeWidgetItem* pItem, TagID& tagID) const;
+	void MoveTagInTree(QTreeWidgetItem* pItem);
+	void AdjustTagsForDelete(TagID deletedTagID, QTreeWidgetItem* pParent = nullptr);
+	void AdjustGroupsForDelete(TagGroupID deletedGroupID);
 
-	CStatic                          m_tagDefsGroupBox;
-	CStatic                          m_tagsGroupBox;
-	CListCtrl                        m_tagDefList;
-	CImageList                       m_imageList;
-	CImageList                       m_imageListToolbar;
-	CStatic                          m_priorityLabel;
-	CEdit                            m_priorityEdit;
-	CEdit*                           m_pCurrentTagFile;
+	CTagDefTreeCtrl* m_pTagsTree;
+	QListWidget*     m_pTagDefList;
+	QLineEdit*       m_pCurrentTagFile;
+	QSpinBox*        m_pPrioritySpin;
+	QToolButton*     m_pNewDefButton;
+	QToolButton*     m_pFilterTagsButton;
+	QToolButton*     m_pNewGroupButton;
+	QToolButton*     m_pEditGroupButton;
+	QToolButton*     m_pDeleteGroupButton;
+	QToolButton*     m_pNewTagButton;
+	QToolButton*     m_pEditTagButton;
+	QToolButton*     m_pDeleteTagButton;
+	QPushButton*     m_pOkButton;
 
-	CInPlaceButtonPtr                m_newDefButton;
-	CInPlaceButtonPtr                m_newGroupButton;
-	CInPlaceButtonPtr                m_editGroupButton;
-	CInPlaceButtonPtr                m_deleteGroupButton;
-	CInPlaceButtonPtr                m_newTagButton;
-	CInPlaceButtonPtr                m_editTagButton;
-	CInPlaceButtonPtr                m_deleteTagButton;
-	CInPlaceButtonPtr                m_filterTagsButton;
-
-	CToolTipCtrl*                    m_tooltip;
-	CTagDefinition*                  m_selectedTagDef;
-	DynArray<STagDefPair>            m_tagDefLocalCopy;
-
-	SSnapshotCollection              m_snapshotCollection;
-
-	CString                          m_initialTagFilename;
+	CTagDefinition*     m_pSelectedTagDef;
+	DynArray<STagDefPair> m_tagDefLocalCopy;
+	SSnapshotCollection m_snapshotCollection;
+	QString             m_initialTagFilename;
+	bool                m_updatingTree;
 };

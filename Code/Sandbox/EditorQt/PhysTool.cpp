@@ -28,7 +28,7 @@ struct SMiniCamera
 	const Matrix34& mtx;
 	Vec2i           sz;
 	float           fov;
-	Vec3            Screen2World(const CPoint& point, float dist) const
+	Vec3            Screen2World(const POINT& point, float dist) const
 	{
 		float k = 2 * tan(fov * 0.5f) / sz.y;
 		return mtx.GetTranslation() + mtx.TransformVector(Vec3((point.x - sz.x * 0.5f) * k, 1, (sz.y * 0.5f - point.y) * k) * dist);
@@ -479,7 +479,7 @@ void CPhysPullTool::Display(SDisplayContext& dc)
 		m_pEntPull->GetParams(&pr);
 		dc.DrawLine(m_lastAttachPos, pr.pPoints[m_partid], ColorF(0, 0, 1), ColorF(0, 0, 1));
 		m_pEntPull->GetParams(&pfd);
-		dc.DrawTextLabel(pr.pPoints[m_partid] + mc.Screen2World(CPoint(m_lastMousePos.x, m_lastMousePos.y + 20), m_attachDist) - mc.Screen2World(m_lastMousePos, m_attachDist), 1.2f,
+		dc.DrawTextLabel(pr.pPoints[m_partid] + mc.Screen2World(POINT{ m_lastMousePos.x, m_lastMousePos.y + 20 }, m_attachDist) - mc.Screen2World(m_lastMousePos, m_attachDist), 1.2f,
 		                 gEnv->pSystem->GetIPhysRenderer()->GetForeignName(pfd.pForeignData, pfd.iForeignData, pfd.iForeignFlags), true);
 	}
 	else if (m_pEntPull && (m_pEntPull->GetType() != PE_SOFT || GetKeyState(VK_CONTROL) & 0x8000 && !m_nAttachPoints) && drawPull && !is_unused(m_partid) && m_pEntPull->GetStatus(&sp))
@@ -491,7 +491,7 @@ void CPhysPullTool::Display(SDisplayContext& dc)
 		m_pEntPull->GetStatus(&sd);
 		char buf[256];
 		cry_sprintf(buf, "%s\n%.2fkg", gEnv->pSystem->GetIPhysRenderer()->GetForeignName(pfd.pForeignData, pfd.iForeignData, pfd.iForeignFlags), sd.mass);
-		dc.DrawTextLabel(ptObj + mc.Screen2World(CPoint(m_lastMousePos.x, m_lastMousePos.y + 20), m_attachDist) - mc.Screen2World(m_lastMousePos, m_attachDist), 1.2f, buf, true);
+		dc.DrawTextLabel(ptObj + mc.Screen2World(POINT{ m_lastMousePos.x, m_lastMousePos.y + 20 }, m_attachDist) - mc.Screen2World(m_lastMousePos, m_attachDist), 1.2f, buf, true);
 	}
 	if (drawPull)
 		gEnv->pPhysicalWorld->DrawEntityHelperInformation(gEnv->pSystem->GetIPhysRenderer(), gEnv->pPhysicalWorld->GetPhysicalEntityId(m_pEntPull), 24354);
@@ -562,7 +562,7 @@ void CPhysPullTool::Display(SDisplayContext& dc)
 	SetCursor(m_hcur[icur]);
 }
 
-void CPhysPullTool::UpdateAttachPos(const SMiniCamera& cam, const CPoint& point)
+void CPhysPullTool::UpdateAttachPos(const SMiniCamera& cam, const POINT& point)
 {
 	if (m_pEntAttach && m_pEntPull)
 	{
@@ -603,12 +603,13 @@ int CPhysPullTool::OnPostStepGlobal(const EventPhysPostStep* epps)
 
 CPhysPullTool::CPhysPullTool() : m_pEntPull(0), m_pEntAttach(0), m_pBullet(0), m_pRope(0), m_pRagdoll(0), m_timeHit(0)
 {
-	m_hcur[0] = AfxGetApp()->LoadCursor(IDC_PHYS_PINCH);
-	m_hcur[1] = AfxGetApp()->LoadCursor(IDC_PHYS_GRAB);
-	m_hcur[2] = AfxGetApp()->LoadCursor(IDC_PHYS_AIM);
-	m_hcur[3] = AfxGetApp()->LoadCursor(IDC_SCISSORS);
-	m_hcur[4] = AfxGetApp()->LoadCursor(IDC_PHYS_PIN);
-	m_hcur[5] = AfxGetApp()->LoadCursor(IDC_PHYS_FORK);
+	const HMODULE module = GetModuleHandle(nullptr);
+	m_hcur[0] = ::LoadCursor(module, MAKEINTRESOURCE(IDC_PHYS_PINCH));
+	m_hcur[1] = ::LoadCursor(module, MAKEINTRESOURCE(IDC_PHYS_GRAB));
+	m_hcur[2] = ::LoadCursor(module, MAKEINTRESOURCE(IDC_PHYS_AIM));
+	m_hcur[3] = ::LoadCursor(module, MAKEINTRESOURCE(IDC_SCISSORS));
+	m_hcur[4] = ::LoadCursor(module, MAKEINTRESOURCE(IDC_PHYS_PIN));
+	m_hcur[5] = ::LoadCursor(module, MAKEINTRESOURCE(IDC_PHYS_FORK));
 	GetIEditorImpl()->RegisterNotifyListener(this);
 	if (QAction* pAction = GetIEditorImpl()->GetICommandManager()->GetAction("physics.set_physics_tool"))
 	{

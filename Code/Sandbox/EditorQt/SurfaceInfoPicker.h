@@ -55,7 +55,7 @@ public:
 
 public:
 
-	bool PickObject(const CPoint& point,
+	bool PickObject(const POINT& point,
 	                SRayHitInfo& outHitInfo,
 	                CBaseObject* pObject);
 
@@ -80,7 +80,7 @@ public:
 		return PickImpl(vWorldRaySrc, vWorldRayDir, NULL, outHitInfo, pExcludedObjects, nFlag);
 	}
 
-	bool Pick(const CPoint& point,
+	bool Pick(const POINT& point,
 	          SRayHitInfo& outHitInfo,
 	          CExcludedObjects* pExcludedObjects = NULL,
 	          int nFlag = ePOG_All)
@@ -88,7 +88,7 @@ public:
 		return PickImpl(point, NULL, outHitInfo, pExcludedObjects, nFlag);
 	}
 
-	bool Pick(const CPoint& point,
+	bool Pick(const POINT& point,
 	          IMaterial*& ppOutLastMaterial,
 	          SRayHitInfo& outHitInfo,
 	          CExcludedObjects* pExcludedObjects = NULL,
@@ -97,7 +97,7 @@ public:
 		return PickImpl(point, &ppOutLastMaterial, outHitInfo, pExcludedObjects, nFlag);
 	}
 
-	bool           PickByAABB(const CPoint& point, int nFlag = ePOG_All, IDisplayViewport* pView = NULL, CExcludedObjects* pExcludedObjects = NULL, std::vector<CBaseObjectPtr>* pOutObjects = NULL);
+	bool           PickByAABB(const POINT& point, int nFlag = ePOG_All, IDisplayViewport* pView = NULL, CExcludedObjects* pExcludedObjects = NULL, std::vector<CBaseObjectPtr>* pOutObjects = NULL);
 
 	void           SetObjects(CBaseObjectsArray* pSetObjects) { m_pSetObjects = pSetObjects; }
 
@@ -122,7 +122,7 @@ private:
 		return !(m_PickOption & ePickOption_IncludeFrozenObject) && pBaseObject->IsFrozen();
 	}
 
-	bool PickImpl(const CPoint& point,
+	bool PickImpl(const POINT& point,
 	              IMaterial** ppOutLastMaterial,
 	              SRayHitInfo& outHitInfo,
 	              CExcludedObjects* pExcludedObjects = NULL,

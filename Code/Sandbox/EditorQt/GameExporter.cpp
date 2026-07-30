@@ -149,7 +149,7 @@ bool CGameExporter::DoExport(unsigned int flags, const char* subdirectory)
 {
 	CAutoDocNotReady autoDocNotReady;
 	CObjectManagerLevelIsExporting levelIsExportingFlag;
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	CGameEngine* pGameEngine = GetIEditorImpl()->GetGameEngine();
 	CObjectManager* pObjectManager = static_cast<CObjectManager*>(GetIEditorImpl()->GetObjectManager());
@@ -533,13 +533,13 @@ void CGameExporter::ExportOcclusionMesh(const char* pszGamePath)
 	XmlNodeRef root = GetIEditorImpl()->GetObjectManager()->GetLayersManager()->GenerateDynTexSrcLayerInfo();
 
 	string levelDataFile = string(pszGamePath) + "occluder.ocm";
-	CFile FileIn;
-	if (FileIn.Open(levelDataFile, CFile::modeRead))
+	CCryFile FileIn;
+	if (FileIn.Open(levelDataFile, "rb"))
 	{
 		CMemoryBlock Temp;
 		const size_t Size = FileIn.GetLength();
 		Temp.Allocate(Size);
-		FileIn.Read(Temp.GetBuffer(), Size);
+		FileIn.ReadRaw(Temp.GetBuffer(), Size);
 		FileIn.Close();
 		CCryMemFile FileOut;
 		FileOut.Write(Temp.GetBuffer(), Size);
@@ -897,7 +897,7 @@ bool CGameExporter::ExportSurfaceTexture(CPakFile& levelPakFile, const char* szF
 		LightGen.Init(pHeightmap->GetWidth(), false);
 
 		CWaitProgress progress("Generating Terrain Texture");
-		SProgressHelper phelper(progress, dwUsedTextureIds, LightGen, ctcFile, IndexBlock, DataSeekPos, ElementFileSize, szFilePathName);
+		SProgressHelper phelper(progress, dwUsedTextureIds, LightGen, IndexBlock, DataSeekPos, ElementFileSize, szFilePathName);
 
 		phelper.m_dwLayerExtends[0] = lSectorDimensions[0];
 		phelper.m_dwLayerExtends[1] = lSectorDimensions[1];
@@ -1329,8 +1329,6 @@ bool CGameExporter::SeekToSectorAndStore(CPakFile& levelPakFile, CCryMemFile& fi
 	    }
 	   }*/
 
-	//	phelper.m_toFile.Seek(phelper.m_FileTileOffset + phelper.m_ElementFileSize*iParentIndex,CFile::begin);
-
 	CTextureCompression texcomp(m_settings.bHiQualityCompression);
 
 	//	char str[256];
@@ -1536,12 +1534,12 @@ void CGameExporter::ExportAINavigationData(const string& path)
 
 	cry_sprintf(fileNameNavigation, "%s\\mnmnav%s.bai", szLevel, szMission);
 
-	CFile file;
-	if (file.Open(fileNameNavigation, CFile::modeRead))
+	CCryFile file;
+	if (file.Open(fileNameNavigation, "rb"))
 	{
 		CMemoryBlock mem;
 		mem.Allocate(file.GetLength());
-		file.Read(mem.GetBuffer(), file.GetLength());
+		file.ReadRaw(mem.GetBuffer(), file.GetLength());
 		file.Close();
 
 		if (!m_levelPak.m_pakFile.UpdateFile(fileNameNavigation, mem))
@@ -1560,7 +1558,7 @@ void CGameExporter::ExportGameData(const string& path)
 
 	CWaitProgress wait("Saving game level data");
 
-	const string& missionName = GetIEditorImpl()->GetDocument()->GetCurrentMission()->GetName().GetString();
+	const string& missionName = GetIEditorImpl()->GetDocument()->GetCurrentMission()->GetName();
 
 	const IGame::ExportFilesInfo exportedFiles = pGame->ExportLevelData(m_levelPath, missionName);
 
@@ -1570,12 +1568,12 @@ void CGameExporter::ExportGameData(const string& path)
 	{
 		IGame::ExportFilesInfo::GetNameForFile(exportedFiles.GetBaseFileName(), fileIdx, fileName, sizeof(fileName));
 
-		CFile file;
-		if (file.Open(fileName, CFile::modeRead))
+		CCryFile file;
+		if (file.Open(fileName, "rb"))
 		{
 			CMemoryBlock mem;
 			mem.Allocate(file.GetLength());
-			file.Read(mem.GetBuffer(), file.GetLength());
+			file.ReadRaw(mem.GetBuffer(), file.GetLength());
 			file.Close();
 
 			if (!m_levelPak.m_pakFile.UpdateFile(fileName, mem))
@@ -1604,15 +1602,15 @@ string CGameExporter::ExportAIAreas(const string& path)
 	cry_sprintf(fileNameAreas, "%s\\areas%s.bai", szLevel, szMission);
 
 	string result;
-	CFile file;
+	CCryFile file;
 
 	// Read these files back and put them to Pak file.
 	GetIEditorImpl()->GetGameEngine()->ExportAiData(0, fileNameAreas, 0, 0, 0, 0);
-	if (file.Open(fileNameAreas, CFile::modeRead))
+	if (file.Open(fileNameAreas, "rb"))
 	{
 		CMemoryBlock mem;
 		mem.Allocate(file.GetLength());
-		file.Read(mem.GetBuffer(), file.GetLength());
+		file.ReadRaw(mem.GetBuffer(), file.GetLength());
 		file.Close();
 		if (false == m_levelPak.m_pakFile.UpdateFile(fileNameAreas, mem))
 			result += string("Failed to update pak file with ") + fileNameAreas + "\n";
@@ -1642,12 +1640,12 @@ string CGameExporter::ExportAICoverSurfaces(const string& path)
 
 	string result;
 
-	CFile file;
-	if (file.Open(fileNameCoverSurfaces, CFile::modeRead))
+	CCryFile file;
+	if (file.Open(fileNameCoverSurfaces, "rb"))
 	{
 		CMemoryBlock mem;
 		mem.Allocate(file.GetLength());
-		file.Read(mem.GetBuffer(), file.GetLength());
+		file.ReadRaw(mem.GetBuffer(), file.GetLength());
 		file.Close();
 
 		if (!m_levelPak.m_pakFile.UpdateFile(fileNameCoverSurfaces, mem))
@@ -1689,14 +1687,6 @@ void CGameExporter::ForceDeleteFile(const char* filename)
 
 void CGameExporter::EncryptPakFile(string& rPakFilename)
 {
-	// Disabled, for now. (inside EncryptPakFile)
-#if 0
-	string args;
-
-	args.Format("/zip_encrypt=1 \"%s\"", rPakFilename.GetBuffer());
-	Log("Encrypting PAK: %s", rPakFilename.GetBuffer());
-	::ShellExecute(AfxGetMainWnd()->GetSafeHwnd(), "open", "Bin32\\rc\\rc.exe", args, "", SW_HIDE);
-#endif
 }
 
 void CGameExporter::DeleteOldFiles(const string& levelDir, bool bSurfaceTexture)

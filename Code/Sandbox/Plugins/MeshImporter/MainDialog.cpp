@@ -59,7 +59,6 @@
 #include <../../CryEngine/Cry3DEngine/MeshCompiler/MeshCompiler.h>
 #include <../../CryEngine/Cry3DEngine/MeshCompiler/TransformHelpers.h>
 #include <Cry3DEngine/CGF/CGFContent.h>  // CGF_NODE_NAME_LOD_PREFIX
-#include <Util/FileUtil.h>
 #include <CryIcon.h>
 #include <FileDialogs/SystemFileDialog.h>
 #include <FileDialogs/ExtensionFilter.h>

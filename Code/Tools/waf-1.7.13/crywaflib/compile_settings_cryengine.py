@@ -97,7 +97,7 @@ def set_editor_module_flags(self, kw):
 	kw['defines'] += [
 		'WIN32',
 		'CRY_ENABLE_RC_HELPER',
-		'_AFXDLL', # For MFC see MSDN: "Regular DLLs Dynamically Linked to MFC"
+		'CRY_MFC_FREE',
 		'IS_EDITOR_BUILD',
 		'QT_FORCE_ASSERT '
 		]

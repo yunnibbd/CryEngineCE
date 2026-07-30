@@ -120,20 +120,20 @@ void CTrackEventNode::Serialize(XmlNodeRef& node, bool bLoading, CObjectArchive*
 }
 
 ////////////////////////////////////////////////////////////////////////////
-CString CTrackEventNode::GetTitle() const
+string CTrackEventNode::GetTitle() const
 {
-	CString title = TRACKEVENTNODE_TITLE;
+	string title = TRACKEVENTNODE_TITLE;
 	if (!m_inputs.empty())
 	{
 		int id = 0;
-		CString value;
+		string value;
 		m_inputs[kSequenceId].pVar->Get(id);
 		IAnimSequence* pSeq = GetIEditorImpl()->GetMovieSystem()->FindSequenceById((uint32)id);
 		if (pSeq)
 			value = pSeq->GetName();
 		else
 			m_inputs[kSequenceName].pVar->Get(value);
-		if (!value.IsEmpty() && value != "")
+		if (!value.empty())
 		{
 			title += ":";
 			title += value;
@@ -175,13 +175,13 @@ void CTrackEventNode::PopulateOutput(bool bLoading)
 	}
 
 	int id = 0;
-	CString sequence;
+	string sequence;
 	m_inputs[kSequenceId].pVar->Get(id);
 	m_pSequence = GetIEditorImpl()->GetMovieSystem()->FindSequenceById((uint32)id);
 	if (m_pSequence == NULL)
 	{
 		m_inputs[kSequenceName].pVar->Get(sequence);
-		m_pSequence = GetIEditorImpl()->GetMovieSystem()->FindSequence(sequence);
+		m_pSequence = GetIEditorImpl()->GetMovieSystem()->FindSequence(sequence.c_str());
 	}
 
 	// Check if sequence exists
@@ -223,7 +223,7 @@ void CTrackEventNode::PopulateOutput(bool bLoading)
 ////////////////////////////////////////////////////////////////////////////
 void CTrackEventNode::AddOutputEvent(const char* event)
 {
-	CString desc;
+	stack_string desc;
 	desc.Format("Called when %s is triggered from sequence", event);
 	IVariablePtr pVar = new CVariableFlowNode<string>;
 	pVar->SetName(event);
@@ -300,7 +300,7 @@ void CTrackEventNode::RenameOutputEvent(const char* event, const char* newName)
 		{
 			i->pVar->SetName(newName);
 			i->pVar->SetHumanName(newName);
-			CString desc;
+			stack_string desc;
 			desc.Format("Called when %s is triggered from sequence", newName);
 			i->pVar->SetDescription(desc);
 

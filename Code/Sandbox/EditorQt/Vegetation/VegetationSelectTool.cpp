@@ -384,7 +384,7 @@ void CVegetationSelectTool::SelectThing(CVegetationInstance* pVegetationInstance
 	}
 }
 
-CVegetationInstance* CVegetationSelectTool::SelectThingAtPoint(CViewport* pView, CPoint point, bool notSelect, bool showManipulator)
+CVegetationInstance* CVegetationSelectTool::SelectThingAtPoint(CViewport* pView, SEditorPoint point, bool notSelect, bool showManipulator)
 {
 	Vec3 raySrc, rayDir;
 	pView->ViewToWorldRay(point, raySrc, rayDir);
@@ -481,7 +481,7 @@ bool CVegetationSelectTool::IsThingSelected(CVegetationInstance* pInstance)
 	return false;
 }
 
-void CVegetationSelectTool::SelectThingsInRect(CViewport* pView, CRect rect, bool showManipulator)
+void CVegetationSelectTool::SelectThingsInRect(CViewport* pView, SEditorRect rect, bool showManipulator)
 {
 	AABB box;
 	std::vector<CVegetationInstance*> things;
@@ -638,7 +638,7 @@ void CVegetationSelectTool::SetModified(bool withBounds, AABB& bounds, bool noti
 	}
 }
 
-bool CVegetationSelectTool::OnLButtonDown(CViewport* pView, UINT flags, CPoint point)
+bool CVegetationSelectTool::OnLButtonDown(CViewport* pView, UINT flags, SEditorPoint point)
 {
 	m_mouseDownPos = point;
 
@@ -687,7 +687,7 @@ bool CVegetationSelectTool::OnLButtonDown(CViewport* pView, UINT flags, CPoint p
 	return true;
 }
 
-bool CVegetationSelectTool::OnLButtonUp(CViewport* pView, UINT flags, CPoint point)
+bool CVegetationSelectTool::OnLButtonUp(CViewport* pView, UINT flags, SEditorPoint point)
 {
 	if (GetIEditorImpl()->GetIUndoManager()->IsUndoRecording())
 	{
@@ -709,7 +709,7 @@ bool CVegetationSelectTool::OnLButtonUp(CViewport* pView, UINT flags, CPoint poi
 	}
 	if (m_opMode == OPMODE_SELECT)
 	{
-		CRect rect(pView->GetSelectionRectangle());
+		SEditorRect rect(pView->GetSelectionRectangle());
 		if (!rect.IsRectEmpty())
 		{
 			SelectThingsInRect(pView, rect, true);
@@ -724,7 +724,7 @@ bool CVegetationSelectTool::OnLButtonUp(CViewport* pView, UINT flags, CPoint poi
 	return true;
 }
 
-bool CVegetationSelectTool::OnMouseMove(CViewport* pView, UINT flags, CPoint point)
+bool CVegetationSelectTool::OnMouseMove(CViewport* pView, UINT flags, SEditorPoint point)
 {
 	switch (m_opMode)
 	{
@@ -732,7 +732,7 @@ bool CVegetationSelectTool::OnMouseMove(CViewport* pView, UINT flags, CPoint poi
 		{
 			// Define selection.
 			pView->SetSelectionRectangle(m_mouseDownPos, point);
-			CRect rect(pView->GetSelectionRectangle());
+			SEditorRect rect(pView->GetSelectionRectangle());
 
 			if (!rect.IsRectEmpty())
 			{

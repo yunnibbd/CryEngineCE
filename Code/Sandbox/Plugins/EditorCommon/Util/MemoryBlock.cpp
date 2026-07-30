@@ -160,25 +160,3 @@ void CMemoryBlock::Uncompress(CMemoryBlock& toBlock) const
 	CRY_ASSERT(result == Z_OK);
 	CRY_ASSERT(destSize == m_uncompressedSize);
 }
-
-void CMemoryBlock::Serialize(CArchive& ar)
-{
-	if (ar.IsLoading())
-	{
-		int size;
-		// Loading.
-		ar >> size;
-		if (size != m_size)
-			Allocate(size);
-		m_size = size;
-		ar >> m_uncompressedSize;
-		ar.Read(m_buffer, m_size);
-	}
-	else
-	{
-		// Saving.
-		ar << m_size;
-		ar << m_uncompressedSize;
-		ar.Write(m_buffer, m_size);
-	}
-}

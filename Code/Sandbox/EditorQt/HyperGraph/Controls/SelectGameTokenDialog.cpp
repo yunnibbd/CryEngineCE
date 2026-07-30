@@ -5,7 +5,7 @@
 
 #include "IEditorImpl.h"
 #include "HyperGraph/FlowGraph.h"
-#include "HyperGraphEditorWnd.h"
+#include "HyperGraphEditorBridge.h"
 
 #include <GameTokens/GameTokenItem.h>
 #include <GameTokens/GameTokenManager.h>
@@ -80,29 +80,19 @@ void CSelectGameTokenDialog::ReloadGameTokens()
 	QTreeWidgetItem* pSelectedItem = nullptr;
 	QHash<QString, QTreeWidgetItem*> treeItems;
 
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
+	if (IFlowGraph* pFlowGraph = GetCurrentHyperGraphFlowGraph())
 	{
-		auto* pHyperGraphDialog = static_cast<CHyperGraphDialog*>(pWnd);
-		if (CHyperGraphView* pGraphView = pHyperGraphDialog->GetGraphView())
+		const size_t tokenCount = pFlowGraph->GetGraphTokenCount();
+		if (tokenCount > 0)
 		{
-			CHyperGraph* pGraph = pGraphView->GetGraph();
-			if (pGraph && pGraph->IsFlowGraph())
+			QTreeWidgetItem* pGraphTokens = AddTreeItem(*m_pTree, nullptr, tr("Graph Tokens"));
+			for (size_t i = 0; i < tokenCount; ++i)
 			{
-				IFlowGraph* pFlowGraph = static_cast<CHyperFlowGraph*>(pGraph)->GetIFlowGraph();
-				const size_t tokenCount = pFlowGraph->GetGraphTokenCount();
-				if (tokenCount > 0)
-				{
-					QTreeWidgetItem* pGraphTokens = AddTreeItem(*m_pTree, nullptr, tr("Graph Tokens"));
-					for (size_t i = 0; i < tokenCount; ++i)
-					{
-						const QString tokenName = QString::fromUtf8(pFlowGraph->GetGraphToken(i)->name.c_str());
-						QTreeWidgetItem* pItem = AddTreeItem(*m_pTree, pGraphTokens, tokenName);
-						MarkAsToken(*pItem, tokenName);
-						if (!m_preselect.isEmpty() && m_preselect.compare(tokenName, Qt::CaseInsensitive) == 0)
-							pSelectedItem = pItem;
-					}
-				}
+				const QString tokenName = QString::fromUtf8(pFlowGraph->GetGraphToken(i)->name.c_str());
+				QTreeWidgetItem* pItem = AddTreeItem(*m_pTree, pGraphTokens, tokenName);
+				MarkAsToken(*pItem, tokenName);
+				if (!m_preselect.isEmpty() && m_preselect.compare(tokenName, Qt::CaseInsensitive) == 0)
+					pSelectedItem = pItem;
 			}
 		}
 	}

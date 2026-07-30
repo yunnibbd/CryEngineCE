@@ -7,8 +7,6 @@
 #include "Core/Helper.h"
 #include "DesignerEditor.h"
 #include "Tools/ToolCommon.h"
-#include "Util/MFCUtil.h"
-
 namespace Designer
 {
 Element Element::GetMirroredElement(const BrushPlane& mirrorPlane) const
@@ -133,7 +131,7 @@ bool ElementSet::Add(const Element& element)
 	return true;
 }
 
-bool ElementSet::PickFromModel(CBaseObject* pObject, Model* pModel, CViewport* viewport, CPoint point, int nFlag, bool bOnlyIncludeCube, BrushVec3* pOutPickedPos)
+bool ElementSet::PickFromModel(CBaseObject* pObject, Model* pModel, CViewport* viewport, SDesignerPoint point, int nFlag, bool bOnlyIncludeCube, BrushVec3* pOutPickedPos)
 {
 	BrushVec3 outNearestPos;
 	if (nFlag & ePF_Vertex)
@@ -156,7 +154,7 @@ bool ElementSet::PickFromModel(CBaseObject* pObject, Model* pModel, CViewport* v
 	if (nFlag & ePF_Edge)
 	{
 		std::vector<std::pair<BrushEdge3D, BrushVec3>> edges;
-		CRect selectionRect(CPoint(point.x - 5, point.y - 5), CPoint(point.x + 5, point.y + 5));
+		SDesignerRect selectionRect(SDesignerPoint(point.x - 5, point.y - 5), SDesignerPoint(point.x + 5, point.y + 5));
 		PolygonPtr pRectPolygon = MakePolygonFromRectangle(selectionRect);
 		pModel->QueryIntersectionEdgesWith2DRect(viewport, pObject->GetWorldTM(), pRectPolygon, false, edges);
 		if (!edges.empty())
@@ -237,7 +235,7 @@ void ElementSet::Display(CBaseObject* pObject, SDisplayContext& dc) const
 
 	dc.PopMatrix();
 
-	if (Deprecated::CheckVirtualKey(VK_SPACE))
+	if ((GetAsyncKeyState(VK_SPACE) & 0x8000) != 0)
 		dc.DepthTestOff();
 
 	for (int i = 0, iElementCount(m_Elements.size()); i < iElementCount; ++i)
@@ -271,7 +269,7 @@ void ElementSet::Display(CBaseObject* pObject, SDisplayContext& dc) const
 	dc.DepthTestOn();
 }
 
-void ElementSet::FindElementsInRect(const CRect& rect, CViewport* pView, const Matrix34& worldTM, bool bOnlyUseSelectionCube, std::vector<Element>& elements) const
+void ElementSet::FindElementsInRect(const SDesignerRect& rect, CViewport* pView, const Matrix34& worldTM, bool bOnlyUseSelectionCube, std::vector<Element>& elements) const
 {
 	for (int i = 0, iCount(m_Elements.size()); i < iCount; ++i)
 	{
@@ -279,8 +277,8 @@ void ElementSet::FindElementsInRect(const CRect& rect, CViewport* pView, const M
 
 		if (element.IsVertex())
 		{
-			CPoint pt = pView->WorldToView(worldTM.TransformPoint(element.GetPos()));
-			if (rect.PtInRect(pt))
+			SDesignerPoint pt = pView->WorldToView(worldTM.TransformPoint(element.GetPos()));
+			if (rect.Contains(pt))
 				elements.push_back(element);
 		}
 
@@ -576,7 +574,7 @@ PolygonPtr ElementSet::QueryNearestVertex(
   CBaseObject* pObject,
   Model* pModel,
   CViewport* pView,
-  CPoint point,
+  SDesignerPoint point,
   const BrushRay& ray,
   bool bOnlyPickFirstVertexInOpenPolygon,
   BrushVec3& outPos,
@@ -647,7 +645,7 @@ bool ElementSet::HasPolygonSelected(PolygonPtr pPolygon) const
 	return false;
 }
 
-PolygonPtr ElementSet::PickPolygonFromRepresentativeBox(CBaseObject* pObject, Model* pModel, CViewport* pView, CPoint point, BrushVec3& outPickedPos) const
+PolygonPtr ElementSet::PickPolygonFromRepresentativeBox(CBaseObject* pObject, Model* pModel, CViewport* pView, SDesignerPoint point, BrushVec3& outPickedPos) const
 {
 	if (!gDesignerSettings.bHighlightElements)
 		return NULL;

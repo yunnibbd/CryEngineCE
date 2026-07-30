@@ -5,7 +5,14 @@
 
 #include <ICryMannequinEditor.h>
 #include <CryGame/IGameFramework.h>
-#include <QMfcApp/qwinwidget.h>
+#include <QAction>
+#include <QCursor>
+#include <QLabel>
+#include <QMenu>
+#include <QSettings>
+#include <QShowEvent>
+#include <QSplitter>
+#include <QToolBar>
 #include <QVBoxLayout>
 
 #include "Mannequin/FragmentEditor.h"
@@ -18,6 +25,7 @@
 #include "Mannequin/FragmentTrack.h"
 #include "Mannequin/SequenceAnalyzerNodes.h"
 #include "Mannequin/MannDebugOptionsDialog.h"
+#include <QViewportPane.h>
 
 namespace
 {
@@ -25,37 +33,12 @@ static const float TRANSITION_MIN_TIME_RANGE = 1.0f;
 static const int TRANSITION_CHAR_BUFFER_SIZE = 512;
 };
 
-IMPLEMENT_DYNAMIC(CTransitionEditorPage, CMannequinEditorPage)
-
-BEGIN_MESSAGE_MAP(CTransitionEditorPage, CMannequinEditorPage)
-ON_COMMAND(ID_TV_JUMPSTART, OnGoToStart)
-ON_COMMAND(ID_TV_JUMPEND, OnGoToEnd)
-ON_COMMAND(ID_TV_PLAY, OnPlay)
-ON_COMMAND(ID_PLAY_LOOP, OnLoop)
-ON_COMMAND(ID_BTN_TOGGLE_1P, OnToggle1P)
-ON_COMMAND(ID_SHOW_DEBUG_OPTIONS, OnShowDebugOptions)
-ON_COMMAND(ID_TOGGLE_PREVIEW_UNITS, OnToggleTimelineUnits)
-ON_COMMAND(ID_MANN_RELOAD_ANIMS, OnReloadAnimations)
-ON_COMMAND(ID_MANN_LOOKAT_TOGGLE, OnToggleLookat)
-ON_COMMAND(ID_MANN_ROTATE_LOCATOR, OnClickRotateLocator)
-ON_COMMAND(ID_MANN_TRANSLATE_LOCATOR, OnClickTranslateLocator)
-ON_COMMAND(ID_MANN_ATTACH_TO_ENTITY, OnToggleAttachToEntity)
-ON_COMMAND(ID_MANN_SHOW_SCENE_ROOTS, OnToggleShowSceneRoots)
-ON_UPDATE_COMMAND_UI(ID_TV_JUMPSTART, OnUpdateGoToStart)
-ON_UPDATE_COMMAND_UI(ID_TV_JUMPEND, OnUpdateGoToEnd)
-ON_UPDATE_COMMAND_UI(ID_TV_PLAY, OnUpdatePlay)
-ON_UPDATE_COMMAND_UI(ID_PLAY_LOOP, OnUpdateLoop)
-ON_NOTIFY(TBN_DROPDOWN, AFX_IDW_TOOLBAR, OnToolbarDropDown)
-ON_NOTIFY_EX_RANGE(TTN_NEEDTEXTA, 0, 0xFFFF, OnToolTipText)
-ON_WM_SETFOCUS()
-END_MESSAGE_MAP()
-
 #define SEQUENCE_FILE_FILTER "Sequence XML Files (*.xml)|*.xml"
 
 //////////////////////////////////////////////////////////////////////////
 
-CTransitionEditorPage::CTransitionEditorPage(CWnd* pParent)
-	: CMannequinEditorPage(CTransitionEditorPage::IDD)
+CTransitionEditorPage::CTransitionEditorPage(QWidget* pParent)
+	: CMannequinEditorPage(pParent)
 	, m_contexts(NULL)
 	, m_modelViewport(NULL)
 	, m_sequence(NULL)
@@ -66,27 +49,17 @@ CTransitionEditorPage::CTransitionEditorPage(CWnd* pParent)
 	, m_toFragTag()
 	, m_scopeMaskFrom(ACTION_SCOPES_NONE)
 	, m_scopeMaskTo(ACTION_SCOPES_NONE)
-	, m_hAccelerators(0)
-	, m_pViewportWidget(NULL)
 {
 }
 
 CTransitionEditorPage::~CTransitionEditorPage()
 {
-	const CString strSection = _T("Settings\\Mannequin\\TransitionEditorLayout");
-	CXTRegistryManager regMgr;
-	regMgr.WriteProfileInt(strSection, "TimelineUnits", m_wndTrackPanel.GetTickDisplayMode());
-	delete m_pKeyPropertiesWidget;
-	delete m_pViewportWidget;
+	QSettings().setValue("Mannequin/TransitionEditor/TimelineUnits", m_wndTrackPanel.GetTickDisplayMode());
 }
 
-BOOL CTransitionEditorPage::OnInitDialog()
+void CTransitionEditorPage::Initialize()
 {
-	__super::OnInitDialog();
-
 	m_contexts = CMannequinDialog::GetCurrentInstance()->Contexts();
-
-	m_hAccelerators = LoadAccelerators(AfxGetApp()->m_hInstance, MAKEINTRESOURCE(IDR_MANN_ACCELERATOR));
 
 	m_fTime = 0.0f;
 	m_fMaxTime = 0.0f;
@@ -100,175 +73,131 @@ BOOL CTransitionEditorPage::OnInitDialog()
 
 	m_tagVars.reset(new CVarBlock());
 
-	ModifyStyleEx(0, WS_EX_CLIENTEDGE);
-
-	SetWindowText("TransitionEditor Page");
-
 	const char* SEQUENCE_NAME = "Transition Preview";
 	m_sequence = new CSequencerSequence();
 	m_sequence->SetName(SEQUENCE_NAME);
 
-	// Main splitters
-	m_wndSplitterVert.CreateStatic(this, 2, 1, WS_CHILD | WS_VISIBLE, AFX_IDW_PANE_FIRST);
-	m_wndSplitterVert.ModifyStyle(0, WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
-	m_wndSplitterVert.SetRowInfo(0, 600, CMannequinDialog::s_minPanelSize);
-	m_wndSplitterVert.SetRowInfo(1, 600, CMannequinDialog::s_minPanelSize);
-
-	m_wndSplitterHorz.CreateStatic(&m_wndSplitterVert, 1, 2, WS_CHILD | WS_VISIBLE, AFX_IDW_PANE_FIRST);
-	m_wndSplitterHorz.ModifyStyle(0, WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
-	m_wndSplitterHorz.SetColumnInfo(0, 600, CMannequinDialog::s_minPanelSize);
-	m_wndSplitterHorz.SetColumnInfo(1, 600, CMannequinDialog::s_minPanelSize);
-	m_wndSplitterHorz.SetDlgCtrlID(m_wndSplitterVert.IdFromRowCol(0, 0));
-
-	// Model viewport
 	m_modelViewport = new CMannequinModelViewport(eMEM_TransitionEditor);
-	m_viewportHost.Create(NULL, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_HSCROLL, CRect(200, 0, 500, 300), this, NULL);
-	m_viewportHost.ModifyStyle(WS_POPUP, WS_VISIBLE | WS_CHILD, 0);
-	m_viewportHost.SetDlgCtrlID(m_wndSplitterHorz.IdFromRowCol(0, 0));
-	m_viewportHost.SetParent(&m_wndSplitterHorz);
-	m_viewportHost.SetOwner(this);
 	m_modelViewport->SetType(ET_ViewportModel);
+	m_pViewportWidget = new QViewportWidget(m_modelViewport);
+	m_pViewportWidget->setMinimumSize(50, 50);
+	m_modelViewport->SetViewWidget(static_cast<QViewportWidget*>(m_pViewportWidget));
 
-	CRect viewRect;
-	m_viewportHost.GetClientRect(viewRect);
-	m_pViewportWidget = new QMfcViewportHost(&m_viewportHost, m_modelViewport, viewRect);
-	m_viewportHost.SetWidgetHost(m_pViewportWidget->GetHostWidget());
-	m_viewportHost.ShowWindow(SW_SHOW);
-
-	// Track view
-	//m_wndTrackPanel.SetDragAndDrop(false);
-	m_wndTrackPanel.Create(NULL, NULL, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS | WS_HSCROLL, CRect(200, 0, 500, 300), this, NULL);
 	m_wndTrackPanel.SetTimeRange(0, m_fMaxTime);
 	m_wndTrackPanel.SetTimeScale(100, 0);
 	m_wndTrackPanel.SetCurrTime(0);
-	m_wndTrackPanel.SetOwner(this);
 	m_wndTrackPanel.SetSequence(m_sequence.get());
 
 	// Nodes tree view
-	m_wndNodes.Create(WS_VISIBLE | WS_CHILD | WS_TABSTOP, CRect(0, 0, 200, 300), this, NULL);
 	m_wndNodes.SetKeyListCtrl(&m_wndTrackPanel);
 	m_wndNodes.SetSequence(m_sequence.get());
 
-	// Properties panel
-	m_keyPropertiesHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-	                           CRect(0, 0, 200, 300), this, 0);
-	m_pKeyPropertiesWidget = new QWinWidget(&m_keyPropertiesHost);
-	auto* pKeyPropertiesLayout = new QVBoxLayout(m_pKeyPropertiesWidget);
-	pKeyPropertiesLayout->setContentsMargins(0, 0, 0, 0);
 	m_pKeyProperties = new CMannKeyPropertiesDlgFE();
-	pKeyPropertiesLayout->addWidget(m_pKeyProperties);
 	m_pKeyProperties->SetKeysCtrl(&m_wndTrackPanel);
 	m_pKeyProperties->SetSequence(m_sequence.get());
-	m_keyPropertiesHost.SetWidgetHost(m_pKeyPropertiesWidget);
-	m_pKeyPropertiesWidget->show();
+	m_pTagsPanel = new CPropertiesPanel(this);
+	m_pTagsPanel->SetTitle("Preview Filter Tags");
 
-	// 3-way sequencer splitter
-	m_wndSplitterTracks.CreateStatic(&m_wndSplitterVert, 1, 3, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS, 59748);
-	m_wndSplitterTracks.SetColumnInfo(0, 100, CMannequinDialog::s_minPanelSize);
-	m_wndSplitterTracks.SetColumnInfo(1, 100, CMannequinDialog::s_minPanelSize);
-	m_wndSplitterTracks.SetColumnInfo(2, 100, CMannequinDialog::s_minPanelSize);
-	m_wndSplitterTracks.SetPane(0, 0, &m_wndNodes, CSize(200, 200));
-	m_wndSplitterTracks.SetPane(0, 1, &m_wndTrackPanel, CSize(800, 200));
-	m_wndSplitterTracks.SetPane(0, 2, &m_keyPropertiesHost, CSize(200, 200));
-	m_wndSplitterTracks.SetDlgCtrlID(m_wndSplitterVert.IdFromRowCol(1, 0));
+	m_pMainSplitter = new QSplitter(Qt::Vertical, this);
+	m_pTopSplitter = new QSplitter(Qt::Horizontal, m_pMainSplitter);
+	m_pTopSplitter->addWidget(m_pViewportWidget);
+	m_pTopSplitter->addWidget(m_pTagsPanel);
+	m_pTopSplitter->setSizes({ 700, 250 });
+	m_pTrackSplitter = new QSplitter(Qt::Horizontal, m_pMainSplitter);
+	m_pTrackSplitter->addWidget(&m_wndNodes);
+	m_pTrackSplitter->addWidget(&m_wndTrackPanel);
+	m_pTrackSplitter->addWidget(m_pKeyProperties);
+	m_pTrackSplitter->setSizes({ 220, 580, 260 });
+	m_pMainSplitter->addWidget(m_pTopSplitter);
+	m_pMainSplitter->addWidget(m_pTrackSplitter);
+	m_pMainSplitter->setSizes({ 580, 260 });
 
-	// Tags panel
-	m_tagsPanel.SetParent(&m_wndSplitterHorz);
-	m_tagsPanel.SetTitle("Preview Filter Tags");
-	m_tagsPanel.SetDlgCtrlID(m_wndSplitterHorz.IdFromRowCol(0, 1));
-	m_tagsPanel.ShowWindow(SW_SHOW);
-
-	// Toolbar
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	pLayout->setSpacing(0);
 	InitToolbar();
+	pLayout->addWidget(m_pToolBar);
+	pLayout->addWidget(m_pMainSplitter, 1);
 
-	// Calculate toolbar size
-	CRect rcToolbar;
-	RepositionBars(AFX_IDW_CONTROLBAR_FIRST, AFX_IDW_CONTROLBAR_LAST, 0, reposQuery, rcToolbar);
-
-	// Position and set resizing properties
-	CRect rc;
-	GetClientRect(&rc);
-	rc.bottom -= rcToolbar.top;
-	SetResize(&m_wndSplitterVert, SZ_RESIZE(1), rc);
-	GetClientRect(&rc);
-	rc.top = rc.bottom - rcToolbar.top;
-	SetResize(&m_cDlgToolBar, CXTResizeRect(0, 1, 1, 1), rc);
-
-	return TRUE;
+	const int timelineUnits = QSettings().value("Mannequin/TransitionEditor/TimelineUnits", m_wndTrackPanel.GetTickDisplayMode()).toInt();
+	if (timelineUnits != m_wndTrackPanel.GetTickDisplayMode())
+		OnToggleTimelineUnits();
 }
 
 void CTransitionEditorPage::InitToolbar()
 {
-	m_cDlgToolBar.CreateEx(this, TBSTYLE_FLAT,
-	                       WS_CHILD | WS_VISIBLE | CBRS_TOP | CBRS_TOOLTIPS | CBRS_FLYBY | CBRS_SIZE_DYNAMIC);
-	m_cDlgToolBar.LoadToolBar24(IDR_MANN_TRANSITIONEDITOR_TOOLBAR);
-	m_cDlgToolBar.GetToolBarCtrl().SetExtendedStyle(TBSTYLE_EX_DRAWDDARROWS);
-
-	m_cDlgToolBar.InitToolbar();
-	m_cDlgToolBar.SetTime(m_fTime, m_wndTrackPanel.GetSnapFps());
-
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_TV_PLAY), TBBS_CHECKBOX | TBSTYLE_DROPDOWN);
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_BTN_TOGGLE_1P), TBBS_CHECKBOX);
-
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_MANN_LOOKAT_TOGGLE), TBBS_CHECKBOX);
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_MANN_ROTATE_LOCATOR), TBBS_CHECKBOX);
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_MANN_TRANSLATE_LOCATOR), TBBS_CHECKBOX);
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_MANN_ATTACH_TO_ENTITY), TBBS_CHECKBOX);
-	m_cDlgToolBar.SetButtonStyle(m_cDlgToolBar.CommandToIndex(ID_MANN_SHOW_SCENE_ROOTS), TBBS_CHECKBOX);
-
+	m_pToolBar = new QToolBar(this);
+	auto addAction = [this](const char* text, auto callback, bool checkable = false)
+	{
+		QAction* pAction = m_pToolBar->addAction(tr(text));
+		pAction->setCheckable(checkable);
+		connect(pAction, &QAction::triggered, this, callback);
+		return pAction;
+	};
+	addAction("Start", [this]() { OnGoToStart(); });
+	addAction("End", [this]() { OnGoToEnd(); });
+	m_pPlayAction = addAction("Play", [this]() { OnPlay(); }, true);
+	addAction("Speed", [this]() { OnPlayMenu(); });
+	m_pLoopAction = addAction("Loop", [this]() { OnLoop(); }, true);
+	m_pFirstPersonAction = addAction("1P", [this]() { OnToggle1P(); }, true);
+	addAction("Debug", [this]() { OnShowDebugOptions(); });
+	addAction("Units", [this]() { OnToggleTimelineUnits(); });
+	addAction("Reload", [this]() { OnReloadAnimations(); });
+	m_pLookAtAction = addAction("Look At", [this]() { OnToggleLookat(); }, true);
+	m_pRotateAction = addAction("Rotate", [this]() { OnClickRotateLocator(); }, true);
+	m_pTranslateAction = addAction("Translate", [this]() { OnClickTranslateLocator(); }, true);
+	m_pAttachAction = addAction("Attach", [this]() { OnToggleAttachToEntity(); }, true);
+	m_pSceneRootsAction = addAction("Scene Roots", [this]() { OnToggleShowSceneRoots(); }, true);
+	m_pToolBar->addSeparator();
+	m_pTimeLabel = new QLabel(m_pToolBar);
+	m_pToolBar->addWidget(m_pTimeLabel);
+	SetTimeDisplay(m_fTime);
 	ValidateToolbarButtonsState();
-
-	m_cDlgToolBar.CalcFixedLayout(0, TRUE);
 }
 
 void CTransitionEditorPage::ValidateToolbarButtonsState()
 {
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_LOOKAT_TOGGLE, m_modelViewport->IsLookingAtCamera());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ROTATE_LOCATOR, !m_modelViewport->IsTranslateLocatorMode());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_TRANSLATE_LOCATOR, m_modelViewport->IsTranslateLocatorMode());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ATTACH_TO_ENTITY, m_modelViewport->IsAttachedToEntity());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_SHOW_SCENE_ROOTS, m_modelViewport->IsShowingSceneRoots());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_BTN_TOGGLE_1P, m_modelViewport->IsCameraAttached());
-}
-
-BOOL CTransitionEditorPage::PreTranslateMessage(MSG* pMsg)
-{
-	bool bHandled = false;
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST && m_hAccelerators)
-		bHandled = ::TranslateAccelerator(m_hWnd, m_hAccelerators, pMsg);
-
-	if (!bHandled)
-		return CMannequinEditorPage::PreTranslateMessage(pMsg);
-
-	return bHandled;
+	UpdateToolbarState();
 }
 
 void CTransitionEditorPage::SaveLayout(const XmlNodeRef& xmlLayout)
 {
-	MannUtils::SaveSplitterToXml(xmlLayout, _T("SequencerSplitter"), m_wndSplitterTracks);
-	MannUtils::SaveSplitterToXml(xmlLayout, _T("VerticalSplitter"), m_wndSplitterVert);
-	MannUtils::SaveSplitterToXml(xmlLayout, _T("HorizontalSplitter"), m_wndSplitterHorz);
+	const QList<int> mainSizes = m_pMainSplitter->sizes();
+	const QList<int> topSizes = m_pTopSplitter->sizes();
+	const QList<int> trackSizes = m_pTrackSplitter->sizes();
+	xmlLayout->setAttr("TransitionMainTop", mainSizes.value(0));
+	xmlLayout->setAttr("TransitionMainBottom", mainSizes.value(1));
+	xmlLayout->setAttr("TransitionViewport", topSizes.value(0));
+	xmlLayout->setAttr("TransitionTags", topSizes.value(1));
+	xmlLayout->setAttr("TransitionNodes", trackSizes.value(0));
+	xmlLayout->setAttr("TransitionTimeline", trackSizes.value(1));
+	xmlLayout->setAttr("TransitionProperties", trackSizes.value(2));
 }
 
 void CTransitionEditorPage::LoadLayout(const XmlNodeRef& xmlLayout)
 {
-	MannUtils::LoadSplitterFromXml(xmlLayout, _T("SequencerSplitter"), m_wndSplitterTracks, CMannequinDialog::s_minPanelSize);
-	MannUtils::LoadSplitterFromXml(xmlLayout, _T("VerticalSplitter"), m_wndSplitterVert, CMannequinDialog::s_minPanelSize);
-	MannUtils::LoadSplitterFromXml(xmlLayout, _T("HorizontalSplitter"), m_wndSplitterHorz, CMannequinDialog::s_minPanelSize);
+	int mainTop = 580, mainBottom = 260, viewport = 700, tags = 250, nodes = 220, timeline = 580, properties = 260;
+	xmlLayout->getAttr("TransitionMainTop", mainTop);
+	xmlLayout->getAttr("TransitionMainBottom", mainBottom);
+	xmlLayout->getAttr("TransitionViewport", viewport);
+	xmlLayout->getAttr("TransitionTags", tags);
+	xmlLayout->getAttr("TransitionNodes", nodes);
+	xmlLayout->getAttr("TransitionTimeline", timeline);
+	xmlLayout->getAttr("TransitionProperties", properties);
+	m_pMainSplitter->setSizes({ mainTop, mainBottom });
+	m_pTopSplitter->setSizes({ viewport, tags });
+	m_pTrackSplitter->setSizes({ nodes, timeline, properties });
 }
 
-void CTransitionEditorPage::OnSetFocus(CWnd* pOldWnd)
+void CTransitionEditorPage::showEvent(QShowEvent* pEvent)
 {
-	__super::OnSetFocus(pOldWnd);
+	CMannequinEditorPage::showEvent(pEvent);
 
 	if (auto pMannequinDialog = CMannequinDialog::GetCurrentInstance())
 	{
 		m_wndNodes.SyncKeyCtrl();
 
-		if (auto pDockingPaneManager = pMannequinDialog->GetDockingPaneManager())
-		{
-			pDockingPaneManager->ShowPane(CMannequinDialog::IDW_TRANSITIONS_PANE, FALSE);
-		}
+		pMannequinDialog->ShowTransitionsPane();
 	}
 }
 
@@ -303,7 +232,7 @@ void CTransitionEditorPage::Update()
 		effectiveSpeed = 0.0f;
 	}
 
-	m_cDlgToolBar.SetTime(m_fTime, m_wndTrackPanel.GetSnapFps());
+	SetTimeDisplay(m_fTime);
 
 	m_modelViewport->SetPlaybackMultiplier(effectiveSpeed);
 
@@ -350,11 +279,7 @@ void CTransitionEditorPage::Update()
 	m_pKeyProperties->OnUpdate();
 	m_bRestartingSequence = false;
 
-	// update the button logic
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_LOOKAT_TOGGLE, m_modelViewport->IsLookingAtCamera());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ROTATE_LOCATOR, !m_modelViewport->IsTranslateLocatorMode());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_TRANSLATE_LOCATOR, m_modelViewport->IsTranslateLocatorMode());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ATTACH_TO_ENTITY, m_modelViewport->IsAttachedToEntity());
+	UpdateToolbarState();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -404,31 +329,7 @@ void CTransitionEditorPage::OnLoop()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CTransitionEditorPage::OnToolbarDropDown(NMHDR* pnhdr, LRESULT* plr)
-{
-	CRect rc;
-	CPoint pos;
-	GetCursorPos(&pos);
-	NMTOOLBAR* pnmtb = (NMTOOLBAR*)pnhdr;
-	m_cDlgToolBar.GetToolBarCtrl().GetRect(pnmtb->iItem, rc);
-	m_cDlgToolBar.ClientToScreen(rc);
-	pos.x = rc.left;
-	pos.y = rc.bottom;
-
-	// Switch on button command ids.
-	switch (pnmtb->iItem)
-	{
-	case ID_TV_PLAY:
-		OnPlayMenu(pos);
-		break;
-	default:
-		return;
-	}
-	*plr = TBDDRET_DEFAULT;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CTransitionEditorPage::OnPlayMenu(CPoint pos)
+void CTransitionEditorPage::OnPlayMenu()
 {
 	struct SScales
 	{
@@ -443,49 +344,20 @@ void CTransitionEditorPage::OnPlayMenu(CPoint pos)
 		{ "1/8", 0.125f },
 	};
 
-	int nScales = sizeof(Scales) / sizeof(SScales);
-	CMenu menu;
-	menu.CreatePopupMenu();
+	const int nScales = sizeof(Scales) / sizeof(Scales[0]);
+	QMenu menu(this);
 	for (int i = 0; i < nScales; i++)
 	{
-		int flags = 0;
-		if (m_playSpeed == Scales[i].fScale)
-			flags |= MF_CHECKED;
-		menu.AppendMenu(MF_STRING | flags, i + 1, Scales[i].pszText);
+		QAction* pAction = menu.addAction(Scales[i].pszText);
+		pAction->setCheckable(true);
+		pAction->setChecked(m_playSpeed == Scales[i].fScale);
+		pAction->setData(i);
 	}
 
-	int cmd = CXTPCommandBars::TrackPopupMenu(&menu,
-	                                          TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON, pos.x, pos.y, this, NULL);
-	if (cmd >= 1 && cmd <= nScales)
+	if (QAction* pSelected = menu.exec(QCursor::pos()))
 	{
-		m_playSpeed = Scales[cmd - 1].fScale;
+		m_playSpeed = Scales[pSelected->data().toInt()].fScale;
 	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CTransitionEditorPage::OnUpdateGoToStart(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(true);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CTransitionEditorPage::OnUpdateGoToEnd(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(true);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CTransitionEditorPage::OnUpdatePlay(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(true);
-	pCmdUI->SetCheck(m_bPlay ? TRUE : FALSE);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CTransitionEditorPage::OnUpdateLoop(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(true);
-	pCmdUI->SetCheck(m_bLoop ? TRUE : FALSE);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -499,7 +371,7 @@ void CTransitionEditorPage::OnShowDebugOptions()
 {
 	CMannequinDebugOptionsDialog dialog(m_modelViewport, this);
 	dialog.DoModal();
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_BTN_TOGGLE_1P, m_modelViewport->IsCameraAttached());
+	UpdateToolbarState();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -552,30 +424,29 @@ void CTransitionEditorPage::OnReloadAnimations()
 //////////////////////////////////////////////////////////////////////////
 void CTransitionEditorPage::OnToggleLookat()
 {
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_LOOKAT_TOGGLE, m_modelViewport->ToggleLookingAtCamera());
+	m_modelViewport->ToggleLookingAtCamera();
+	UpdateToolbarState();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CTransitionEditorPage::OnClickRotateLocator()
 {
 	m_modelViewport->SetLocatorRotateMode();
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ROTATE_LOCATOR, !m_modelViewport->IsTranslateLocatorMode());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_TRANSLATE_LOCATOR, m_modelViewport->IsTranslateLocatorMode());
+	UpdateToolbarState();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CTransitionEditorPage::OnClickTranslateLocator()
 {
 	m_modelViewport->SetLocatorTranslateMode();
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ROTATE_LOCATOR, !m_modelViewport->IsTranslateLocatorMode());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_TRANSLATE_LOCATOR, m_modelViewport->IsTranslateLocatorMode());
+	UpdateToolbarState();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CTransitionEditorPage::OnToggleShowSceneRoots()
 {
 	m_modelViewport->SetShowSceneRoots(!m_modelViewport->IsShowingSceneRoots());
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_SHOW_SCENE_ROOTS, m_modelViewport->IsShowingSceneRoots());
+	UpdateToolbarState();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -589,7 +460,24 @@ void CTransitionEditorPage::OnToggleAttachToEntity()
 	{
 		m_modelViewport->AttachToEntity();
 	}
-	m_cDlgToolBar.GetToolBarCtrl().CheckButton(ID_MANN_ATTACH_TO_ENTITY, m_modelViewport->IsAttachedToEntity());
+	UpdateToolbarState();
+}
+
+void CTransitionEditorPage::SetTimeDisplay(float time)
+{
+	m_pTimeLabel->setText(QString::number(time, 'f', 3));
+}
+
+void CTransitionEditorPage::UpdateToolbarState()
+{
+	m_pPlayAction->setChecked(m_bPlay);
+	m_pLoopAction->setChecked(m_bLoop);
+	m_pLookAtAction->setChecked(m_modelViewport->IsLookingAtCamera());
+	m_pRotateAction->setChecked(!m_modelViewport->IsTranslateLocatorMode());
+	m_pTranslateAction->setChecked(m_modelViewport->IsTranslateLocatorMode());
+	m_pAttachAction->setChecked(m_modelViewport->IsAttachedToEntity());
+	m_pSceneRootsAction->setChecked(m_modelViewport->IsShowingSceneRoots());
+	m_pFirstPersonAction->setChecked(m_modelViewport->IsCameraAttached());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1619,8 +1507,8 @@ void CTransitionEditorPage::PopulateTagList()
 	m_tagVars->DeleteAllVariables();
 	m_tagControls.Init(m_tagVars, m_contexts->viewData[eMEM_TransitionEditor].m_pAnimContext->state.GetDef(), enabledControls);
 
-	m_tagsPanel.DeleteVars();
-	m_tagsPanel.SetVarBlock(m_tagVars.get(), functor(*this, &CTransitionEditorPage::OnInternalVariableChange), false);
+	m_pTagsPanel->DeleteVars();
+	m_pTagsPanel->SetVarBlock(m_tagVars.get(), functor(*this, &CTransitionEditorPage::OnInternalVariableChange), false);
 
 	// set this up with the initial values we've already got
 	SFragTagState fragTagState;
@@ -1644,8 +1532,7 @@ void CTransitionEditorPage::OnInternalVariableChange(IVariable* pVar)
 				const bool res = CMannequinDialog::GetCurrentInstance()->EnableContextData(eMEM_TransitionEditor, contextData->dataID);
 				if (!res)
 				{
-					// Write out error msg via MessageBox
-					MessageBox("Cannot set that value as it has no parent context.\nIs it a scope/barrel attachment that needs a gun tag setting first?", "Mannequin Error");
+					CQuestionDialog::SWarning(tr("Mannequin Error"), tr("Cannot set that value as it has no parent context.\nIs it a scope/barrel attachment that needs a gun tag setting first?"));
 
 					// reset the displayed info?
 					CMannequinDialog::GetCurrentInstance()->ClearContextData(eMEM_TransitionEditor, i);

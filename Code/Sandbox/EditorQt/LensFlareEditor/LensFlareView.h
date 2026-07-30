@@ -3,42 +3,33 @@
 #pragma once
 
 #include "ILensFlareListener.h"
-#include "Controls/PreviewModelCtrl.h"
+#include "QT/Widgets/QPreviewWidget.h"
 
 struct IVariable;
 
-class CLensFlareView : public CPreviewModelCtrl, public ILensFlareChangeItemListener, public ILensFlareChangeElementListener
+class CLensFlareView : public QPreviewWidget, public ILensFlareChangeItemListener, public ILensFlareChangeElementListener
 {
 public:
-
-	CLensFlareView();
-	virtual ~CLensFlareView();
+	explicit CLensFlareView(QWidget* pParent = nullptr);
+	~CLensFlareView() override;
 
 	void OnInternalVariableChange(IVariable* pVar);
-	void OnEditorNotifyEvent(EEditorNotifyEvent event);
+	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 
 protected:
-
-	void ProcessKeys() {}
-	void RenderEffect(IMaterial* pMaterial, const SRenderingPassInfo& passInfo);
+	void RenderObject(IMaterial* pMaterial, const SRenderingPassInfo& passInfo) override;
 
 	void OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem);
 	void OnLensFlareDeleteItem(CLensFlareItem* pLensFlareItem);
 	void OnLensFlareChangeElement(CLensFlareElement* pLensFlareElement);
 
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg int  OnCreate(LPCREATESTRUCT lpCreateStruct);
-	afx_msg void OnMButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnMButtonUp(UINT nFlags, CPoint point);
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnRButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnRButtonUp(UINT nFlags, CPoint point);
-	afx_msg void OnSize(UINT nType, int cx, int cy);
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void mouseReleaseEvent(QMouseEvent* pEvent) override;
+	void mouseMoveEvent(QMouseEvent* pEvent) override;
+	void resizeEvent(QResizeEvent* pEvent) override;
 
 private:
-
-	CPoint                     m_prevPoint;
+	QPoint                     m_prevPoint;
 	Vec3                       m_InitCameraPos;
 
 	_smart_ptr<CMaterial>      m_pLensFlareMaterial;

@@ -61,13 +61,6 @@ CLayer::CLayer()
 
 	m_guid = CryGUID::Create();
 
-	// Create the DCs
-	m_dcLayerTexPrev.CreateCompatibleDC(NULL);
-
-	// Create the bitmap
-	VERIFY(m_bmpLayerTexPrev.CreateBitmap(LAYER_TEX_PREVIEW_CX, LAYER_TEX_PREVIEW_CX, 1, 32, NULL));
-	m_dcLayerTexPrev.SelectObject(&m_bmpLayerTexPrev);
-
 	// Layer is used
 	m_bLayerInUse = true;
 	m_bSelected = false;
@@ -113,9 +106,6 @@ uint32 CLayer::GetOrRequestLayerId()
 CLayer::~CLayer()
 {
 	m_iInstanceCount--;
-
-	// Make sure the DCs are freed correctly
-	m_dcLayerTexPrev.SelectObject((CBitmap*) nullptr);
 }
 
 string CLayer::GetTextureFilename()
@@ -126,26 +116,6 @@ string CLayer::GetTextureFilename()
 string CLayer::GetTextureFilenameWithPath() const
 {
 	return m_strLayerTexPath;
-}
-
-void CLayer::DrawLayerTexturePreview(LPRECT rcPos, CDC* pDC)
-{
-	ASSERT(rcPos);
-	ASSERT(pDC);
-	CBrush brshGray;
-
-	if (m_bmpLayerTexPrev.m_hObject)
-	{
-		pDC->SetStretchBltMode(HALFTONE);
-		pDC->StretchBlt(rcPos->left, rcPos->top, rcPos->right - rcPos->left,
-		                rcPos->bottom - rcPos->top, &m_dcLayerTexPrev, 0, 0,
-		                LAYER_TEX_PREVIEW_CX, LAYER_TEX_PREVIEW_CY, SRCCOPY);
-	}
-	else
-	{
-		brshGray.CreateSysColorBrush(COLOR_BTNFACE);
-		pDC->FillRect(rcPos, &brshGray);
-	}
 }
 
 void CLayer::Serialize(CXmlArchive& xmlAr)
@@ -481,10 +451,10 @@ void CLayer::SetAutoGen(bool bAutoGen)
 
 void CLayer::FillWithColor(COLORREF col, int width, int height)
 {
-	m_cTextureDimensions = CSize(width, height);
+	m_cTextureDimensions = { width, height };
 
 	// Allocate new memory to hold the bitmap data
-	m_cTextureDimensions = CSize(width, height);
+	m_cTextureDimensions = { width, height };
 	m_texture.Allocate(width, height);
 	uint32* pTex = m_texture.GetData();
 	for (int i = 0; i < width * height; i++)
@@ -499,33 +469,29 @@ bool CLayer::LoadTexture(LPCTSTR lpBitmapName, UINT iWidth, UINT iHeight)
 	// Load a layer texture out of a resource
 	////////////////////////////////////////////////////////////////////////
 
-	CBitmap bmpLoad;
-	BOOL bReturn;
-
 	ASSERT(lpBitmapName);
 	ASSERT(iWidth);
 	ASSERT(iHeight);
 
-	// Load the bitmap
-	bReturn = bmpLoad.Attach(::LoadBitmap(AfxGetInstanceHandle(), lpBitmapName));
-
-	if (!bReturn)
+	HBITMAP bitmap = ::LoadBitmap(::GetModuleHandle(nullptr), lpBitmapName);
+	if (!bitmap)
 	{
-		ASSERT(bReturn);
+		ASSERT(bitmap);
 		return false;
 	}
 
 	// Save the bitmap's dimensions
-	m_cTextureDimensions = CSize(iWidth, iHeight);
+	m_cTextureDimensions = { static_cast<LONG>(iWidth), static_cast<LONG>(iHeight) };
 
 	// Free old texture data
 
 	// Allocate new memory to hold the bitmap data
-	m_cTextureDimensions = CSize(iWidth, iHeight);
+	m_cTextureDimensions = { static_cast<LONG>(iWidth), static_cast<LONG>(iHeight) };
 	m_texture.Allocate(iWidth, iHeight);
 
 	// Retrieve the bits from the bitmap
-	VERIFY(bmpLoad.GetBitmapBits(m_texture.GetSize(), m_texture.GetData()));
+	VERIFY(::GetBitmapBits(bitmap, m_texture.GetSize(), m_texture.GetData()));
+	::DeleteObject(bitmap);
 
 	// Convert from BGR tp RGB
 	BGRToRGB();
@@ -587,12 +553,7 @@ bool CLayer::LoadTexture(string strFileName)
 	}
 
 	// Store the size
-	m_cTextureDimensions = CSize(m_texture.GetWidth(), m_texture.GetHeight());
-
-	CBitmap bmpLoad;
-	CDC dcLoad;
-	// Create the DC for blitting from the loaded bitmap
-	VERIFY(dcLoad.CreateCompatibleDC(NULL));
+	m_cTextureDimensions = { m_texture.GetWidth(), m_texture.GetHeight() };
 
 	CImageEx inverted;
 	inverted.Allocate(m_texture.GetWidth(), m_texture.GetHeight());
@@ -604,17 +565,6 @@ bool CLayer::LoadTexture(string strFileName)
 			inverted.ValueAt(x, y) = 0xFF000000 | RGB(GetBValue(val), GetGValue(val), GetRValue(val));
 		}
 	}
-
-	bmpLoad.CreateBitmap(m_texture.GetWidth(), m_texture.GetHeight(), 1, 32, inverted.GetData());
-
-	// Select it into the DC
-	dcLoad.SelectObject(&bmpLoad);
-
-	// Copy it to the preview bitmap
-	m_dcLayerTexPrev.SetStretchBltMode(COLORONCOLOR);
-	m_dcLayerTexPrev.StretchBlt(0, 0, LAYER_TEX_PREVIEW_CX, LAYER_TEX_PREVIEW_CY, &dcLoad,
-	                            0, 0, m_texture.GetWidth(), m_texture.GetHeight(), SRCCOPY);
-	dcLoad.DeleteDC();
 
 	CImageEx filteredImage;
 	filteredImage.Allocate(m_texture.GetWidth(), m_texture.GetHeight());
@@ -646,8 +596,6 @@ bool CLayer::LoadTexture(string strFileName)
 
 bool CLayer::LoadTexture(DWORD* pBitmapData, UINT iWidth, UINT iHeight)
 {
-	CDC dcLoad;
-	CBitmap bmpLoad;
 	DWORD* pPixData = NULL, * pPixDataEnd = NULL;
 
 	if (iWidth == 0 || iHeight == 0)
@@ -656,7 +604,7 @@ bool CLayer::LoadTexture(DWORD* pBitmapData, UINT iWidth, UINT iHeight)
 	}
 
 	// Allocate new memory to hold the bitmap data
-	m_cTextureDimensions = CSize(iWidth, iHeight);
+	m_cTextureDimensions = { static_cast<LONG>(iWidth), static_cast<LONG>(iHeight) };
 	m_texture.Allocate(iWidth, iHeight);
 
 	// Copy the image data into the layer
@@ -678,23 +626,8 @@ bool CLayer::LoadTexture(DWORD* pBitmapData, UINT iWidth, UINT iHeight)
 		              (*pPixData & 0x0000FF00) | ((*pPixData & 0x000000FF) << 16);
 	}
 
-	// Create the DC for blitting from the loaded bitmap
-	VERIFY(dcLoad.CreateCompatibleDC(NULL));
-
-	// Create the matching bitmap
-	if (!bmpLoad.CreateBitmap(iWidth, iHeight, 1, 32, pBitmapData))
-	{
-		ASSERT(FALSE);
-		return false;
-	}
-
-	// Select it into the DC
-	dcLoad.SelectObject(&bmpLoad);
-
-	// Copy it to the preview bitmap
-	m_dcLayerTexPrev.SetStretchBltMode(COLORONCOLOR);
-	m_dcLayerTexPrev.StretchBlt(0, 0, LAYER_TEX_PREVIEW_CX, LAYER_TEX_PREVIEW_CY, &dcLoad,
-	                            0, 0, iWidth, iHeight, SRCCOPY);
+	m_previewImage.Allocate(LAYER_TEX_PREVIEW_CX, LAYER_TEX_PREVIEW_CY);
+	CImageUtil::ScaleToFit(m_texture, m_previewImage);
 
 	return true;
 }
@@ -918,13 +851,13 @@ void CLayer::ExportMask(const string& strFileName)
 		int nativeResolution = GetNativeMaskResolution();
 		w = h = nativeResolution;
 		// Create mask at native texture resolution.
-		CRect rect(0, 0, nativeResolution, nativeResolution);
+		SEditorRect rect(0, 0, nativeResolution, nativeResolution);
 		CFloatImage hmap;
 		hmap.Allocate(nativeResolution, nativeResolution);
 		layerMask.Allocate(nativeResolution, nativeResolution);
 		// Get hmap at native resolution.
-		GetIEditorImpl()->GetHeightmap()->GetData(rect, hmap.GetWidth(), CPoint(0, 0), hmap, true, true);
-		AutogenLayerMask(rect, nativeResolution, CPoint(0, 0), hmap, layerMask);
+		GetIEditorImpl()->GetHeightmap()->GetData(rect, hmap.GetWidth(), SEditorPoint(), hmap, true, true);
+		AutogenLayerMask(rect, nativeResolution, SEditorPoint(), hmap, layerMask);
 
 		pLayerMask = layerMask.GetData();
 	}
@@ -985,14 +918,14 @@ void CLayer::PrecacheTexture()
 
 	if (m_strLayerTexPath.IsEmpty())
 	{
-		m_cTextureDimensions = CSize(4, 4);
+		m_cTextureDimensions = { 4, 4 };
 		m_texture.Allocate(m_cTextureDimensions.cx, m_cTextureDimensions.cy);
 		m_texture.Fill(0xff);
 	}
 	else if (!CImageUtil::LoadImage(m_strLayerTexPath, m_texture))
 	{
 		Error("Error loading layer texture (%s)...", (const char*)m_strLayerTexPath);
-		m_cTextureDimensions = CSize(4, 4);
+		m_cTextureDimensions = { 4, 4 };
 		m_texture.Allocate(m_cTextureDimensions.cx, m_cTextureDimensions.cy);
 		m_texture.Fill(0xff);
 		return;
@@ -1017,7 +950,7 @@ void CLayer::SetAllSectorsValid()
 		memset(&m_maskGrid[0], 0xFF, m_maskGrid.size() * sizeof(m_maskGrid[0]));
 }
 
-void CLayer::InvalidateMaskSector(CPoint sector)
+void CLayer::InvalidateMaskSector(SEditorPoint sector)
 {
 	GetSector(sector) = 0;
 	m_bCompressedMaskValid = false;
@@ -1081,7 +1014,7 @@ CByteImage& CLayer::GetMask()
 	return m_layerMask;
 }
 
-bool CLayer::UpdateMaskForSector(CPoint sector, const CRect& sectorRect, const int resolution, const CPoint vTexOffset,
+bool CLayer::UpdateMaskForSector(SEditorPoint sector, const SEditorRect& sectorRect, const int resolution, const SEditorPoint vTexOffset,
                                  const CFloatImage& hmap, CByteImage& mask)
 {
 	////////////////////////////////////////////////////////////////////////
@@ -1206,16 +1139,16 @@ bool CLayer::UpdateMask(const CFloatImage& hmap, CByteImage& mask)
 
 	mask.Attach(m_layerMask);
 
-	CRect rect(0, 0, resolution, resolution);
-	AutogenLayerMask(rect, hmap.GetWidth(), CPoint(0, 0), hmap, m_layerMask);
+	SEditorRect rect(0, 0, resolution, resolution);
+	AutogenLayerMask(rect, hmap.GetWidth(), SEditorPoint(), hmap, m_layerMask);
 	SetAllSectorsValid();
 
 	return true;
 }
 
-void CLayer::AutogenLayerMask(const CRect& rc, const int resolution, const CPoint vHTexOffset, const CFloatImage& hmap, CByteImage& mask)
+void CLayer::AutogenLayerMask(const SEditorRect& rc, const int resolution, const SEditorPoint vHTexOffset, const CFloatImage& hmap, CByteImage& mask)
 {
-	CRect rect = rc;
+	SEditorRect rect = rc;
 
 	assert(hmap.IsValid());
 	assert(mask.IsValid());
@@ -1342,7 +1275,7 @@ void CLayer::AllocateMaskGrid()
 	m_maskResolution = si.surfaceTextureSize;
 }
 
-uint8& CLayer::GetSector(CPoint sector)
+uint8& CLayer::GetSector(SEditorPoint sector)
 {
 	int p = sector.x + sector.y * m_numSectors;
 	assert(p >= 0 && p < m_maskGrid.size());
@@ -1387,7 +1320,7 @@ int CLayer::GetSize() const
 	return size;
 }
 
-void CLayer::ExportBlock(const CRect& rect, CXmlArchive& xmlAr)
+void CLayer::ExportBlock(const SEditorRect& rect, CXmlArchive& xmlAr)
 {
 	// ignore autogenerated layers.
 	//if (m_bAutoGen)
@@ -1403,7 +1336,7 @@ void CLayer::ExportBlock(const CRect& rect, CXmlArchive& xmlAr)
 	node->setAttr("MaskWidth", m_layerMask.GetWidth());
 	node->setAttr("MaskHeight", m_layerMask.GetHeight());
 
-	CRect subRc(0, 0, m_layerMask.GetWidth(), m_layerMask.GetHeight());
+	SEditorRect subRc(0, 0, m_layerMask.GetWidth(), m_layerMask.GetHeight());
 	subRc &= rect;
 
 	node->setAttr("X1", subRc.left);
@@ -1421,7 +1354,7 @@ void CLayer::ExportBlock(const CRect& rect, CXmlArchive& xmlAr)
 	}
 }
 
-void CLayer::ImportBlock(CXmlArchive& xmlAr, const CPoint& offset, int nRot)
+void CLayer::ImportBlock(CXmlArchive& xmlAr, const SEditorPoint& offset, int nRot)
 {
 	// ignore autogenerated layers.
 	//if (m_bAutoGen)
@@ -1433,20 +1366,20 @@ void CLayer::ImportBlock(CXmlArchive& xmlAr, const CPoint& offset, int nRot)
 	if (!m_layerMask.IsValid())
 		return;
 
-	CRect subRc;
-	CRect dstRc;
+	SEditorRect subRc;
+	SEditorRect dstRc;
 
 	node->getAttr("X1", subRc.left);
 	node->getAttr("Y1", subRc.top);
 	node->getAttr("X2", subRc.right);
 	node->getAttr("Y2", subRc.bottom);
 
-	CPoint src((subRc.left + subRc.right) / 2, (subRc.top + subRc.bottom) / 2);
-	CPoint dst = src + offset;
+	SEditorPoint src((subRc.left + subRc.right) / 2, (subRc.top + subRc.bottom) / 2);
+	SEditorPoint dst = src + offset;
 
-	CPoint dstMin = dst - CPoint(subRc.Width() / 2, subRc.Height() / 2);
+	SEditorPoint dstMin = dst - SEditorPoint(subRc.Width() / 2, subRc.Height() / 2);
 	if (nRot == 1 || nRot == 3)
-		dstMin = dst - CPoint(subRc.Height() / 2, subRc.Width() / 2);
+		dstMin = dst - SEditorPoint(subRc.Height() / 2, subRc.Width() / 2);
 
 	void* pData;
 	int nSize;
@@ -1471,11 +1404,6 @@ int CLayer::GetNativeMaskResolution() const
 	SSectorInfo si;
 	pHeightmap->GetSectorsInfo(si);
 	return si.surfaceTextureSize;
-}
-
-CBitmap& CLayer::GetTexturePreviewBitmap()
-{
-	return m_bmpLayerTexPrev;
 }
 
 CImageEx& CLayer::GetTexturePreviewImage()

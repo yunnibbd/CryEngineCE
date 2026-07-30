@@ -8,57 +8,47 @@
 #include "LensFlareUndo.h"
 #include "LensFlareEditor.h"
 #include "LensFlareLibrary.h"
-#include "LensFlareItemTree.h"
 #include "Util/Clipboard.h"
 
-#include "QtUtil.h"
+#include <Controls/QuestionDialog.h>
 
-enum
-{
-	ID_DB_FLARE_ADDGROUP = 1,
-	ID_DB_FLARE_COPY,
-	ID_DB_FLARE_CUT,
-	ID_DB_FLARE_PASTE,
-	ID_DB_FLARE_CLONE,
-	ID_DB_FLARE_RENAME,
-	ID_DB_FLARE_REMOVE,
-	ID_DB_FLARE_REMOVEALL,
-	ID_DB_FLARE_ITEMUP,
-	ID_DB_FLARE_ITEMDOWN
-};
+#include <QContextMenuEvent>
+#include <QCursor>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QSignalBlocker>
+#include <QTreeWidgetItemIterator>
 
-BEGIN_MESSAGE_MAP(CLensFlareElementTree, CXTTreeCtrl)
-ON_NOTIFY_REFLECT(NM_RCLICK, OnNotifyTreeRClick)
-ON_NOTIFY_REFLECT(TVN_SELCHANGED, OnTvnSelchangedTree)
-ON_NOTIFY_REFLECT(TVN_BEGINLABELEDIT, OnTvnBeginlabeleditTree)
-ON_NOTIFY_REFLECT(NM_CLICK, OnTvnItemClicked)
-ON_NOTIFY_REFLECT(TVN_ENDLABELEDIT, OnTvnEndlabeleditTree)
-ON_NOTIFY_REFLECT(TVN_KEYDOWN, OnTvnKeydownTree)
-ON_NOTIFY_REFLECT(TVN_BEGINDRAG, OnBeginDrag)
-ON_COMMAND(ID_DB_FLARE_ADDGROUP, OnAddGroup)
-ON_COMMAND(ID_DB_FLARE_RENAME, OnRenameItem)
-ON_COMMAND(ID_DB_FLARE_COPY, OnCopy)
-ON_COMMAND(ID_DB_FLARE_CUT, OnCut)
-ON_COMMAND(ID_DB_FLARE_PASTE, OnPaste)
-ON_COMMAND(ID_DB_FLARE_CLONE, OnClone)
-ON_COMMAND(ID_DB_FLARE_REMOVE, OnRemoveItem)
-ON_COMMAND(ID_DB_FLARE_REMOVEALL, OnRemoveAll)
-ON_COMMAND(ID_DB_FLARE_ITEMUP, OnItemUp)
-ON_COMMAND(ID_DB_FLARE_ITEMDOWN, OnItemDown)
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-ON_WM_MOUSEMOVE()
-ON_WM_KEYDOWN()
-END_MESSAGE_MAP()
-
-CLensFlareElementTree::CLensFlareElementTree()
+CLensFlareElementTree::CLensFlareElementTree(QWidget* pParent)
+	: CLensFlareTreeWidget(pParent)
 {
 	CLensFlareEditor::GetLensFlareEditor()->RegisterLensFlareItemChangeListener(this);
+	setDragEnabled(true);
+	setMouseTracking(true);
+	connect(this, &QTreeWidget::currentItemChanged, this, &CLensFlareElementTree::OnCurrentItemChanged);
+	connect(this, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* pItem, int) { OnItemChanged(pItem); });
 }
 
 CLensFlareElementTree::~CLensFlareElementTree()
 {
 	CLensFlareEditor::GetLensFlareEditor()->UnregisterLensFlareItemChangeListener(this);
+}
+
+void CLensFlareElementTree::RegisterListener(ILensFlareChangeElementListener* pListener)
+{
+	if (pListener)
+		m_LensFlaresElementListeners.push_back(pListener);
+}
+
+void CLensFlareElementTree::UnregisterListener(ILensFlareChangeElementListener* pListener)
+{
+	stl::find_and_erase(m_LensFlaresElementListeners, pListener);
+}
+
+CLensFlareElement::LensFlareElementPtr CLensFlareElementTree::GetElement(int index) const
+{
+	return index >= 0 && index < static_cast<int>(m_LensFlareElements.size()) ? m_LensFlareElements[index] : nullptr;
 }
 
 void CLensFlareElementTree::UpdateLensFlareItem(CLensFlareItem* pLensFlareItem)
@@ -101,52 +91,55 @@ int CLensFlareElementTree::FindElementIndexByOptics(IOpticsElementBasePtr pOptic
 	return -1;
 }
 
-void CLensFlareElementTree::AddLensElementRecursively(HTREEITEM hParent, IOpticsElementBasePtr pOptics)
+void CLensFlareElementTree::AddLensElementRecursively(QTreeWidgetItem* pParent, IOpticsElementBasePtr pOptics)
 {
 	if (pOptics == NULL)
 		return;
 
-	CString shortName = LensFlareUtil::GetShortName(pOptics->GetName());
-	HTREEITEM hItem = InsertItem(shortName, 2, 3, hParent);
-	if (hItem == NULL)
+	const QString shortName = QString::fromLocal8Bit(LensFlareUtil::GetShortName(pOptics->GetName()).c_str());
+	QTreeWidgetItem* pItem = InsertItem(shortName, 2, 3, pParent);
+	if (!pItem)
 		return;
 
 	int nIndex = FindElementIndexByOptics(pOptics);
 	if (nIndex == -1)
 		return;
 
-	SetItemData(hItem, (DWORD_PTR)nIndex);
-	SetCheck(hItem, m_LensFlareElements[nIndex]->IsEnable());
+	SetItemData(pItem, static_cast<quintptr>(nIndex));
+	SetCheck(pItem, m_LensFlareElements[nIndex]->IsEnable());
 
 	for (int i = 0, iChildCount(pOptics->GetElementCount()); i < iChildCount; ++i)
 	{
 		IOpticsElementBasePtr pChild = pOptics->GetElementAt(i);
 		if (pChild == NULL)
 			continue;
-		AddLensElementRecursively(hItem, pChild);
+		AddLensElementRecursively(pItem, pChild);
 	}
 }
 
 void CLensFlareElementTree::Reload()
 {
+	m_reloading = true;
 	DeleteAllItems();
 
 	CLensFlareElement::LensFlareElementPtr pRootElement = FindRootElement();
 	if (pRootElement == NULL)
+	{
+		m_reloading = false;
 		return;
+	}
 
 	IOpticsElementBasePtr pRootOptics = pRootElement->GetOpticsElement();
 	if (pRootOptics == NULL)
+	{
+		m_reloading = false;
 		return;
+	}
 
 	AddLensElementRecursively(NULL, pRootOptics);
 
-	HTREEITEM hVisibleItem = GetFirstVisibleItem();
-	while (hVisibleItem)
-	{
-		Expand(hVisibleItem, TVE_EXPAND);
-		hVisibleItem = GetNextVisibleItem(hVisibleItem);
-	}
+	expandAll();
+	m_reloading = false;
 }
 
 IOpticsElementBasePtr CLensFlareElementTree::GetOpticsElement() const
@@ -249,12 +242,12 @@ bool CLensFlareElementTree::AddElement(EFlareType flareType)
 
 	if (!LensFlareUtil::IsGroup(pSelectedElement->GetOpticsType()))
 	{
-		HTREEITEM hCurrentItem = GetSelectedItem();
-		if (!hCurrentItem)
+		QTreeWidgetItem* pCurrentItem = GetSelectedItem();
+		if (!pCurrentItem)
 			return false;
 
-		HTREEITEM hParentItem = GetParentItem(hCurrentItem);
-		CLensFlareElement* pParentElement = GetLensFlareElement(hParentItem);
+		QTreeWidgetItem* pParentItem = GetParentItem(pCurrentItem);
+		CLensFlareElement* pParentElement = GetLensFlareElement(pParentItem);
 		if (pParentElement == NULL)
 			return false;
 
@@ -289,14 +282,14 @@ bool CLensFlareElementTree::AddElement(EFlareType flareType)
 	return true;
 }
 
-void CLensFlareElementTree::StoreUndo(const CString& undoDescription)
+void CLensFlareElementTree::StoreUndo(const string& undoDescription)
 {
 	if (CUndo::IsRecording())
 	{
-		if (undoDescription.IsEmpty())
+		if (undoDescription.empty())
 			CUndo::Record(new CUndoLensFlareItem(GetLensFlareItem()));
 		else
-			CUndo::Record(new CUndoLensFlareItem(GetLensFlareItem(), undoDescription));
+			CUndo::Record(new CUndoLensFlareItem(GetLensFlareItem(), undoDescription.c_str()));
 	}
 }
 
@@ -359,7 +352,7 @@ void CLensFlareElementTree::UpdateLensFlareElementsRecusively(IOpticsElementBase
 		UpdateLensFlareElementsRecusively(pOptics->GetElementAt(i));
 }
 
-HTREEITEM CLensFlareElementTree::InsertElementToTree(int nIndex, HTREEITEM hParent)
+QTreeWidgetItem* CLensFlareElementTree::InsertElementToTree(int nIndex, QTreeWidgetItem* pParent)
 {
 	if (nIndex < 0 || nIndex >= m_LensFlareElements.size())
 		return NULL;
@@ -369,12 +362,12 @@ HTREEITEM CLensFlareElementTree::InsertElementToTree(int nIndex, HTREEITEM hPare
 	string shortName;
 	if (!pElement->GetShortName(shortName))
 		return NULL;
-	HTREEITEM hItem = InsertItem(CString(shortName), 2, 3, hParent);
-	if (hItem == NULL)
+	QTreeWidgetItem* pItem = InsertItem(QString::fromLocal8Bit(shortName.c_str()), 2, 3, pParent);
+	if (!pItem)
 		return NULL;
-	SetItemData(hItem, (DWORD_PTR)nIndex);
-	SetCheck(hItem, pElement->IsEnable());
-	return hItem;
+	SetItemData(pItem, static_cast<quintptr>(nIndex));
+	SetCheck(pItem, pElement->IsEnable());
+	return pItem;
 }
 
 void CLensFlareElementTree::OnInternalVariableChange(IVariable* pVar)
@@ -390,11 +383,11 @@ CLensFlareElement::LensFlareElementPtr CLensFlareElementTree::GetCurrentLensFlar
 	return GetLensFlareElement(GetSelectedItem());
 }
 
-CLensFlareElement::LensFlareElementPtr CLensFlareElementTree::GetLensFlareElement(HTREEITEM hItem) const
+CLensFlareElement::LensFlareElementPtr CLensFlareElementTree::GetLensFlareElement(QTreeWidgetItem* pItem) const
 {
-	if (hItem == NULL)
+	if (!pItem)
 		return NULL;
-	int nItemIndex = (int)GetItemData(hItem);
+	int nItemIndex = static_cast<int>(GetItemData(pItem));
 	if (nItemIndex < 0 || nItemIndex >= m_LensFlareElements.size())
 		return NULL;
 	return m_LensFlareElements[nItemIndex];
@@ -406,79 +399,60 @@ void CLensFlareElementTree::SelectTreeItemByLensFlareElement(const CLensFlareEle
 		return;
 
 	// Select an item in tree ctrl.
-	HTREEITEM hVisibleItem = GetFirstVisibleItem();
-	while (hVisibleItem)
+	QTreeWidgetItemIterator iterator(const_cast<CLensFlareElementTree*>(this));
+	while (*iterator)
 	{
-		int nItemIndex = (int)GetItemData(hVisibleItem);
+		QTreeWidgetItem* pVisibleItem = *iterator;
+		int nItemIndex = static_cast<int>(GetItemData(pVisibleItem));
 		CLensFlareElement::LensFlareElementPtr pLensFlareElement = m_LensFlareElements[nItemIndex];
 		if (pElement == pLensFlareElement)
 		{
-			SelectItem(hVisibleItem);
+			SelectItem(pVisibleItem);
 			break;
 		}
-		hVisibleItem = GetNextVisibleItem(hVisibleItem);
+		++iterator;
 	}
 }
 
-void CLensFlareElementTree::StartEditItem(HTREEITEM hItem)
+void CLensFlareElementTree::StartEditItem(QTreeWidgetItem* pItem)
 {
-	if (hItem == NULL)
+	if (!pItem)
 		return;
-	SetFocus();
-	EditLabel(hItem);
+	setFocus();
+	EditLabel(pItem);
 }
 
-void CLensFlareElementTree::OnNotifyTreeRClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CLensFlareElementTree::contextMenuEvent(QContextMenuEvent* pEvent)
 {
-	CLensFlareElement* pLensFlareElement = 0;
-
-	HTREEITEM hItem = LensFlareUtil::GetTreeItemByHitTest(*this);
-	if (hItem)
-		pLensFlareElement = GetLensFlareElement(hItem);
-
-	// Copy, Cut and Clone can't be done about a Root item so those menus should be disable when the selected item is a root item.
-	int bGrayed = 0;
-	if (GetParentItem(hItem) == NULL)
-		bGrayed = MF_GRAYED;
-
-	SelectTreeItemByLensFlareElement(pLensFlareElement);
+	QTreeWidgetItem* pItem = itemAt(pEvent->pos());
+	CLensFlareElement* pElement = GetLensFlareElement(pItem);
+	if (pElement)
+		SelectTreeItemByLensFlareElement(pElement);
 	CallChangeListeners();
 
-	CMenu menu;
-	menu.CreatePopupMenu();
-
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_ADDGROUP, "Add Group");
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_COPY, "Copy");
-	menu.AppendMenu(MF_STRING | bGrayed, ID_DB_FLARE_CUT, "Cut");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_PASTE, "Paste");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_CLONE, "Clone");
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_RENAME, "Rename\tF2");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_REMOVE, "Delete\tDel");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_REMOVEALL, "Delete All");
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_ITEMUP, "Up");
-	menu.AppendMenu(MF_STRING, ID_DB_FLARE_ITEMDOWN, "Down");
-
-	CPoint point;
-	GetCursorPos(&point);
-	menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_LEFTBUTTON, point.x, point.y, this);
-
-	// Mark message as handled and suppress default handling
-	*pResult = 1;
+	QMenu menu(this);
+	menu.addAction(tr("Add Group"), this, &CLensFlareElementTree::OnAddGroup);
+	menu.addSeparator();
+	menu.addAction(tr("Copy"), this, &CLensFlareElementTree::OnCopy);
+	QAction* pCut = menu.addAction(tr("Cut"), this, &CLensFlareElementTree::OnCut);
+	pCut->setEnabled(pItem && pItem->parent());
+	menu.addAction(tr("Paste"), this, &CLensFlareElementTree::OnPaste);
+	menu.addAction(tr("Clone"), this, &CLensFlareElementTree::OnClone);
+	menu.addSeparator();
+	menu.addAction(tr("Rename\tF2"), this, &CLensFlareElementTree::OnRenameItem);
+	menu.addAction(tr("Delete\tDel"), this, &CLensFlareElementTree::OnRemoveItem);
+	menu.addAction(tr("Delete All"), this, &CLensFlareElementTree::OnRemoveAll);
+	menu.addSeparator();
+	menu.addAction(tr("Up"), this, &CLensFlareElementTree::OnItemUp);
+	menu.addAction(tr("Down"), this, &CLensFlareElementTree::OnItemDown);
+	menu.exec(pEvent->globalPos());
 }
 
-void CLensFlareElementTree::OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult)
+void CLensFlareElementTree::OnCurrentItemChanged(QTreeWidgetItem*, QTreeWidgetItem* pPrevious)
 {
-	NMTREEVIEW* pNMTreeView = (NMTREEVIEW*)pNMHDR;
-
-	if (pNMTreeView->itemOld.hItem)
-		ElementChanged(GetLensFlareElement(pNMTreeView->itemOld.hItem));
-
+	if (pPrevious)
+		ElementChanged(GetLensFlareElement(pPrevious));
 	CallChangeListeners();
-
-	*pResult = 1;
 }
 
 void CLensFlareElementTree::ElementChanged(CLensFlareElement* pPrevLensFlareElement)
@@ -493,150 +467,78 @@ void CLensFlareElementTree::ElementChanged(CLensFlareElement* pPrevLensFlareElem
 	}
 }
 
-void CLensFlareElementTree::OnTvnBeginlabeleditTree(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	// Mark message as handled and suppress default handling
-	*pResult = 0;
-}
-
-void CLensFlareElementTree::OnTvnItemClicked(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	TVHITTESTINFO ht = { 0 };
-	DWORD dwPos = ::GetMessagePos();
-	ht.pt.x = GET_X_LPARAM(dwPos);
-	ht.pt.y = GET_Y_LPARAM(dwPos);
-
-	::MapWindowPoints(HWND_DESKTOP, pNMHDR->hwndFrom, &ht.pt, 1);
-	TreeView_HitTest(pNMHDR->hwndFrom, &ht);
-
-	CUndo undo("Update an enable checkbox for tree ctrl.");
-
-	if (TVHT_ONITEMSTATEICON & ht.flags)
-	{
-		HTREEITEM hItem(ht.hItem);
-		if (hItem == NULL)
-			return;
-
-		CLensFlareElement* pLensFlareElement = GetLensFlareElement(hItem);
-		if (pLensFlareElement == NULL)
-			return;
-
-		EnableElement(pLensFlareElement, !(GetCheck(hItem)));
-		SelectItem(hItem);
-
-		CallChangeListeners();
-	}
-
-	*pResult = 0;
-}
-
 void CLensFlareElementTree::EnableElement(CLensFlareElement* pLensFlareElement, bool bEnable)
 {
 	StoreUndo();
 	pLensFlareElement->SetEnable(bEnable);
 }
 
-void CLensFlareElementTree::OnTvnEndlabeleditTree(NMHDR* pNMHDR, LRESULT* pResult)
+void CLensFlareElementTree::OnItemChanged(QTreeWidgetItem* pItem)
 {
-	LPNMTVDISPINFO pTVDispInfo = reinterpret_cast<LPNMTVDISPINFO>(pNMHDR);
-	HTREEITEM hItem = GetSelectedItem();
-
-	if (hItem == NULL)
+	if (m_reloading || !pItem)
 		return;
 
-	if (pTVDispInfo->item.pszText == NULL)
+	CLensFlareElement* pLensFlareElement = GetLensFlareElement(pItem);
+	if (!pLensFlareElement)
 		return;
+
+	const bool enabled = pItem->checkState(0) == Qt::Checked;
+	if (enabled != pLensFlareElement->IsEnable())
+	{
+		CUndo undo("Update an enable checkbox for tree ctrl.");
+		EnableElement(pLensFlareElement, enabled);
+		CallChangeListeners();
+	}
+
+	string currentShortName;
+	pLensFlareElement->GetShortName(currentShortName);
+	const string editedName = pItem->text(0).toLocal8Bit().constData();
+	if (editedName == currentShortName)
+		return;
+
+	if (editedName.empty() || editedName.find('.') != string::npos || IsExistElement(editedName))
+	{
+		const QSignalBlocker blocker(this);
+		pItem->setText(0, QString::fromLocal8Bit(currentShortName.c_str()));
+		CQuestionDialog::SWarning(tr("Warning"), editedName.find('.') != string::npos
+			? tr("The name must not contain '.'.") : tr("The identical name exists in the database."));
+		return;
+	}
 
 	CUndo undo("Rename library item");
-
-	if (IsExistElement(pTVDispInfo->item.pszText))
+	string previousName;
+	if (pLensFlareElement->GetName(previousName))
 	{
-		MessageBox("The identical name exists in a database", "Warning", MB_OK);
-		StartEditItem(hItem);
-	}
-	else if (strstr(pTVDispInfo->item.pszText, "."))
-	{
-		MessageBox("The name must not contain \".\"", "Warning", MB_OK);
-		StartEditItem(hItem);
-	}
-	else
-	{
-		CLensFlareElement* pLensFlareElement = GetCurrentLensFlareElement();
-
-		string prevName;
-		if (pLensFlareElement && pLensFlareElement->GetName(prevName))
+		const int offset = previousName.ReverseFind('.');
+		const string parentName = offset < 0 ? string() : previousName.Left(offset + 1);
+		if (pItem == GetRootItem())
 		{
-			string parentName(prevName);
-			int offset = parentName.ReverseFind('.');
-			if (offset == -1)
-				parentName = "";
-			else
-				parentName.Delete(offset + 1, parentName.GetLength() - offset);
-
-			if (hItem == GetRootItem())
+			auto* pEditor = CLensFlareEditor::GetLensFlareEditor();
+			auto* pLensFlareItem = pEditor ? pEditor->GetSelectedLensFlareItem() : nullptr;
+			const string candidateName = pLensFlareItem ? LensFlareUtil::ReplaceLastName(pLensFlareItem->GetName(), editedName) : string();
+			if (!pLensFlareItem || pEditor->IsExistTreeItem(candidateName, true))
 			{
-				CLensFlareEditor* pLensFlareEditor = CLensFlareEditor::GetLensFlareEditor();
-				if (pLensFlareEditor)
-				{
-					CLensFlareItem* pLensFlareItem = pLensFlareEditor->GetSelectedLensFlareItem();
-					if (pLensFlareItem)
-					{
-						string candidateName = LensFlareUtil::ReplaceLastName(pLensFlareItem->GetName(), pTVDispInfo->item.pszText);
-						if (pLensFlareEditor->IsExistTreeItem(candidateName, true))
-						{
-							MessageBox("The identical name exists in a database", "Warning", MB_OK);
-							*pResult = 0;
-							return;
-						}
-						pLensFlareEditor->RenameLensFlareItem(pLensFlareItem, pLensFlareItem->GetGroupName(), pTVDispInfo->item.pszText);
-					}
-				}
-				else
-				{
-					MessageBox("Renaming is not possible.", "Warning", MB_OK);
-					*pResult = 0;
-					return;
-				}
+				const QSignalBlocker blocker(this);
+				pItem->setText(0, QString::fromLocal8Bit(currentShortName.c_str()));
+				CQuestionDialog::SWarning(tr("Warning"), tr("Renaming is not possible."));
+				return;
 			}
-
-			SetItemText(hItem, pTVDispInfo->item.pszText);
-			RenameElement(pLensFlareElement, CString(parentName) + pTVDispInfo->item.pszText);
-
-			CallChangeListeners();
-			GetIEditorImpl()->GetLensFlareManager()->Modified();
+			pEditor->RenameLensFlareItem(pLensFlareItem, pLensFlareItem->GetGroupName(), editedName);
 		}
+		RenameElement(pLensFlareElement, parentName + editedName);
+		CallChangeListeners();
+		GetIEditorImpl()->GetLensFlareManager()->Modified();
 	}
-
-	// Mark message as handled and suppress default handling
-	*pResult = 0;
 }
 
-void CLensFlareElementTree::RenameElement(CLensFlareElement* pLensFlareElement, const CString& newName)
+void CLensFlareElementTree::RenameElement(CLensFlareElement* pLensFlareElement, const string& newName)
 {
 	StoreUndo();
-	IOpticsElementBasePtr pOptics = pLensFlareElement->GetOpticsElement();
-	if (pOptics)
+	if (IOpticsElementBasePtr pOptics = pLensFlareElement->GetOpticsElement())
 	{
 		pOptics->SetName(newName);
 		LensFlareUtil::UpdateOpticsName(pOptics);
 	}
-}
-
-void CLensFlareElementTree::OnTvnKeydownTree(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	LPNMTVKEYDOWN pTVKeyDown = reinterpret_cast<LPNMTVKEYDOWN>(pNMHDR);
-
-	if (pTVKeyDown->wVKey == VK_F2)
-	{
-		OnRenameItem();
-	}
-	else if (pTVKeyDown->wVKey == VK_DELETE)
-	{
-		OnRemoveItem();
-	}
-
-	// Mark message as handled and suppress default handling
-	*pResult = 0;
 }
 
 XmlNodeRef CLensFlareElementTree::CreateXML(const char* type) const
@@ -718,18 +620,18 @@ void CLensFlareElementTree::Paste(XmlNodeRef xmlNode)
 	if (pEditor == NULL)
 		return;
 
-	CString type;
+	string type;
 	xmlNode->getAttr("Type", type);
 
 	bool bPasteAtSameLevel = false;
 	xmlNode->getAttr("PasteAtSameLevel", bPasteAtSameLevel);
 
-	HTREEITEM hParentItem = NULL;
-	HTREEITEM hSelectedTreeItem = GetSelectedItem();
-	if (hSelectedTreeItem == NULL)
+	QTreeWidgetItem* pParentItem = nullptr;
+	QTreeWidgetItem* pSelectedTreeItem = GetSelectedItem();
+	if (!pSelectedTreeItem)
 		return;
 
-	IOpticsElementBasePtr pSelectedOptics = GetOpticsElementByTreeItem(hSelectedTreeItem);
+	IOpticsElementBasePtr pSelectedOptics = GetOpticsElementByTreeItem(pSelectedTreeItem);
 	if (pSelectedOptics == NULL)
 		return;
 
@@ -739,24 +641,20 @@ void CLensFlareElementTree::Paste(XmlNodeRef xmlNode)
 
 	if (!LensFlareUtil::IsGroup(pSelectedOptics->GetType()))
 	{
-		HTREEITEM hParentTreeItem = GetParentItem(hSelectedTreeItem);
-		if (hParentTreeItem == NULL)
-			hParentItem = TVI_ROOT;
-		else
-			hParentItem = hParentTreeItem;
+		pParentItem = GetParentItem(pSelectedTreeItem);
 	}
 	else
 	{
 		if (bPasteAtSameLevel)
-			hParentItem = GetParentItem(hSelectedTreeItem);
+			pParentItem = GetParentItem(pSelectedTreeItem);
 		else
-			hParentItem = hSelectedTreeItem;
+			pParentItem = pSelectedTreeItem;
 	}
 
-	if (hParentItem == NULL)
+	if (!pParentItem)
 		return;
 
-	IOpticsElementBasePtr pParentOptics = GetOpticsElementByTreeItem(hParentItem);
+	IOpticsElementBasePtr pParentOptics = GetOpticsElementByTreeItem(pParentItem);
 	if (pParentOptics == NULL)
 		return;
 
@@ -783,7 +681,7 @@ void CLensFlareElementTree::Paste(XmlNodeRef xmlNode)
 		{
 			if (pSelectedLensFlareItem->GetFullName() == clipboardData.m_LensFlareFullPath && LensFlareUtil::FindOptics(pSourceOptics, pSelectedOptics->GetName()))
 			{
-				MessageBox("You can't paste this item here.", "Warning", MB_OK);
+				CQuestionDialog::SWarning(tr("Warning"), tr("You can't paste this item here."));
 				return;
 			}
 		}
@@ -827,7 +725,7 @@ void CLensFlareElementTree::Paste(XmlNodeRef xmlNode)
 		assert(pNewElement);
 		if (!pNewElement)
 			return;
-		if (hParentItem == hSelectedTreeItem)
+		if (pParentItem == pSelectedTreeItem)
 		{
 			pParentOptics->InsertElement(0, pNewOptics);
 		}
@@ -848,21 +746,21 @@ void CLensFlareElementTree::Paste(XmlNodeRef xmlNode)
 	}
 }
 
-void CLensFlareElementTree::GatherItemsRecusively(HTREEITEM hItem, CLensFlareElement::LensFlareElementList& outList)
+void CLensFlareElementTree::GatherItemsRecusively(QTreeWidgetItem* pItem, CLensFlareElement::LensFlareElementList& outList)
 {
-	if (hItem == NULL)
+	if (!pItem)
 		return;
 
-	int nIndex = (int)GetItemData(hItem);
+	int nIndex = static_cast<int>(GetItemData(pItem));
 	CLensFlareElement* pElement = GetElement(nIndex);
 	if (pElement)
 		outList.push_back(pElement);
 
-	HTREEITEM hChildItem = GetChildItem(hItem);
-	while (hChildItem)
+	QTreeWidgetItem* pChildItem = GetChildItem(pItem);
+	while (pChildItem)
 	{
-		GatherItemsRecusively(hChildItem, outList);
-		hChildItem = GetNextSiblingItem(hChildItem);
+		GatherItemsRecusively(pChildItem, outList);
+		pChildItem = GetNextSiblingItem(pChildItem);
 	}
 }
 
@@ -904,30 +802,28 @@ void CLensFlareElementTree::OnRenameItem()
 
 void CLensFlareElementTree::OnRemoveItem()
 {
-	HTREEITEM hItem = GetSelectedItem();
-	if (hItem == NULL)
+	QTreeWidgetItem* pItem = GetSelectedItem();
+	if (!pItem)
 		return;
 
 	// A root item must not be removed.
-	HTREEITEM hParent = GetParentItem(hItem);
-	if (hParent == NULL)
+	if (!GetParentItem(pItem))
 		return;
 
-	CLensFlareElement::LensFlareElementPtr pCurrentElement = GetLensFlareElement(hItem);
+	CLensFlareElement::LensFlareElementPtr pCurrentElement = GetLensFlareElement(pItem);
 	if (pCurrentElement == NULL)
 		return;
 
 	string name;
 	pCurrentElement->GetName(name);
 
-	string str;
-	str.Format(_T("Delete %s?"), name.GetString());
-	if (MessageBox(str, _T("Delete Confirmation"), MB_YESNO | MB_ICONQUESTION) == IDYES)
+	const QString question = tr("Delete %1?").arg(QString::fromLocal8Bit(name.c_str()));
+	if (CQuestionDialog::SQuestion(tr("Delete Confirmation"), question) == QDialogButtonBox::Yes)
 	{
 		CUndo undo("Remove an optics element");
-		HTREEITEM hNextItem = GetNextSiblingItem(hItem);
-		RemoveElement(hItem);
-		SelectItem(hNextItem);
+		QTreeWidgetItem* pNextItem = GetNextSiblingItem(pItem);
+		RemoveElement(pItem);
+		SelectItem(pNextItem);
 		CallChangeListeners();
 		if (m_pLensFlareItem)
 			m_pLensFlareItem->UpdateLights();
@@ -939,7 +835,7 @@ void CLensFlareElementTree::OnRemoveAll()
 {
 	CUndo undo("Remove All in FlareTreeCtrl");
 
-	if (MessageBox(_T("Do you want delete all?"), _T("Delete Confirmation"), MB_YESNO | MB_ICONQUESTION) == IDYES)
+	if (CQuestionDialog::SQuestion(tr("Delete Confirmation"), tr("Do you want to delete all elements?")) == QDialogButtonBox::Yes)
 	{
 		RemoveAllElements();
 		UpdateLensFlareItem(m_pLensFlareItem);
@@ -965,52 +861,52 @@ void CLensFlareElementTree::RemoveAllElements()
 
 void CLensFlareElementTree::OnItemUp()
 {
-	HTREEITEM hSelectedItem = GetSelectedItem();
-	if (hSelectedItem == NULL)
+	QTreeWidgetItem* pSelectedItem = GetSelectedItem();
+	if (!pSelectedItem)
 		return;
 
-	HTREEITEM hPrevItem = GetPrevSiblingItem(hSelectedItem);
-	if (hPrevItem == NULL)
+	QTreeWidgetItem* pPreviousItem = GetPrevSiblingItem(pSelectedItem);
+	if (!pPreviousItem)
 		return;
 
-	hPrevItem = GetPrevSiblingItem(hPrevItem);
+	pPreviousItem = GetPrevSiblingItem(pPreviousItem);
 
 	bool bPasteAtSameLevel = true;
-	if (!hPrevItem)
+	if (!pPreviousItem)
 	{
 		bPasteAtSameLevel = false;
-		hPrevItem = GetParentItem(hSelectedItem);
+		pPreviousItem = GetParentItem(pSelectedItem);
 	}
 
-	if (hPrevItem)
+	if (pPreviousItem)
 	{
 		Cut(bPasteAtSameLevel);
-		SelectItem(hPrevItem);
+		SelectItem(pPreviousItem);
 		OnPaste();
 	}
 }
 
 void CLensFlareElementTree::OnItemDown()
 {
-	HTREEITEM hSelectedItem = GetSelectedItem();
-	if (hSelectedItem == NULL)
+	QTreeWidgetItem* pSelectedItem = GetSelectedItem();
+	if (!pSelectedItem)
 		return;
 
-	HTREEITEM hNextItem = GetNextSiblingItem(hSelectedItem);
-	if (hNextItem)
+	QTreeWidgetItem* pNextItem = GetNextSiblingItem(pSelectedItem);
+	if (pNextItem)
 	{
 		Cut(true);
-		SelectItem(hNextItem);
+		SelectItem(pNextItem);
 		OnPaste();
 	}
 }
 
-IOpticsElementBasePtr CLensFlareElementTree::GetOpticsElementByTreeItem(HTREEITEM hItem) const
+IOpticsElementBasePtr CLensFlareElementTree::GetOpticsElementByTreeItem(QTreeWidgetItem* pItem) const
 {
-	if (hItem == NULL)
+	if (!pItem)
 		return NULL;
 
-	int nIndex = (int)GetItemData(hItem);
+	int nIndex = static_cast<int>(GetItemData(pItem));
 	CLensFlareElement::LensFlareElementPtr pElement = GetElement(nIndex);
 
 	if (pElement == NULL)
@@ -1019,65 +915,65 @@ IOpticsElementBasePtr CLensFlareElementTree::GetOpticsElementByTreeItem(HTREEITE
 	return pElement->GetOpticsElement();
 }
 
-HTREEITEM CLensFlareElementTree::GetTreeItemByOpticsElement(const IOpticsElementBasePtr pOptics) const
+QTreeWidgetItem* CLensFlareElementTree::GetTreeItemByOpticsElement(const IOpticsElementBasePtr pOptics) const
 {
-	HTREEITEM hItem = GetFirstVisibleItem();
-
-	while (hItem)
+	QTreeWidgetItemIterator iterator(const_cast<CLensFlareElementTree*>(this));
+	while (*iterator)
 	{
-		CLensFlareElement::LensFlareElementPtr pElement = GetElement((int)GetItemData(hItem));
+		QTreeWidgetItem* pItem = *iterator;
+		CLensFlareElement::LensFlareElementPtr pElement = GetElement(static_cast<int>(GetItemData(pItem)));
 		if (pElement)
 		{
 			if (pElement->GetOpticsElement() == pOptics)
-				return hItem;
+				return pItem;
 		}
-		hItem = GetNextVisibleItem(hItem);
+		++iterator;
 	}
 
 	return NULL;
 }
 
-void CLensFlareElementTree::RemoveElement(HTREEITEM hItem)
+void CLensFlareElementTree::RemoveElement(QTreeWidgetItem* pItem)
 {
 	StoreUndo();
-	IOpticsElementBasePtr pOptics = GetOpticsElementByTreeItem(hItem);
+	IOpticsElementBasePtr pOptics = GetOpticsElementByTreeItem(pItem);
 	if (pOptics)
 		LensFlareUtil::RemoveOptics(pOptics);
 	CLensFlareElement::LensFlareElementList removedElementList;
-	GatherItemsRecusively(hItem, removedElementList);
+	GatherItemsRecusively(pItem, removedElementList);
 	DeleteOnesInElementList(removedElementList);
 }
 
-void CLensFlareElementTree::SelectTreeItemByName(const CString& name)
+void CLensFlareElementTree::SelectTreeItemByName(const string& name)
 {
-	HTREEITEM hVisibleItem = GetFirstVisibleItem();
-	while (hVisibleItem)
+	QTreeWidgetItemIterator iterator(this);
+	while (*iterator)
 	{
-		int nItemIndex = (int)GetItemData(hVisibleItem);
+		QTreeWidgetItem* pVisibleItem = *iterator;
+		int nItemIndex = static_cast<int>(GetItemData(pVisibleItem));
 		CLensFlareElement::LensFlareElementPtr pElement = GetElement(nItemIndex);
 		string flareName;
 		if (pElement->GetName(flareName))
 		{
-			if (flareName == name.GetString())
+			if (flareName == name)
 			{
-				SelectItem(hVisibleItem);
+				SelectItem(pVisibleItem);
 				break;
 			}
 		}
-
-		hVisibleItem = GetNextVisibleItem(hVisibleItem);
+		++iterator;
 	}
 }
 
 void CLensFlareElementTree::SelectTreeItemByCursorPos(bool* pOutChanged)
 {
-	HTREEITEM hOldItem = GetSelectedItem();
-	HTREEITEM hItem = LensFlareUtil::GetTreeItemByHitTest(*this);
-	if (hItem == NULL)
+	QTreeWidgetItem* pOldItem = GetSelectedItem();
+	QTreeWidgetItem* pItem = LensFlareUtil::GetTreeItemByHitTest(*this);
+	if (!pItem)
 		return;
 	if (pOutChanged)
-		*pOutChanged = hOldItem != hItem;
-	SelectItem(hItem);
+		*pOutChanged = pOldItem != pItem;
+	SelectItem(pItem);
 }
 
 void CLensFlareElementTree::OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem)
@@ -1109,52 +1005,54 @@ CLensFlareElement::LensFlareElementPtr CLensFlareElementTree::CreateElement(IOpt
 	return pElement;
 }
 
-void CLensFlareElementTree::OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult)
+void CLensFlareElementTree::startDrag(Qt::DropActions)
 {
-	NM_TREEVIEW* pNMTreeView = (NM_TREEVIEW*)pNMHDR;
-	if (!pNMTreeView)
+	if (!currentItem())
 		return;
 
-	if (!pNMTreeView->itemNew.hItem)
+	const bool copy = QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);
+	XmlNodeRef xmlNode = CreateXML(copy ? FLARECLIPBOARDTYPE_COPY : FLARECLIPBOARDTYPE_CUT);
+	if (!xmlNode)
 		return;
-
-	SelectItem(pNMTreeView->itemNew.hItem);
-
-	bool bControlPressed = QtUtil::IsModifierKeyDown(Qt::ControlModifier);
-
-	XmlNodeRef XMLNode;
-	XMLNode = CreateXML(bControlPressed ? FLARECLIPBOARDTYPE_COPY : FLARECLIPBOARDTYPE_CUT);
-	if (XMLNode == NULL)
-		return;
-
-	LensFlareUtil::BeginDragDrop(*this, pNMTreeView->ptDrag, XMLNode);
+	LensFlareUtil::BeginDragDrop(*this, viewport()->mapFromGlobal(QCursor::pos()), xmlNode);
 }
 
-void CLensFlareElementTree::OnMouseMove(UINT nFlags, CPoint point)
+void CLensFlareElementTree::mouseMoveEvent(QMouseEvent* pEvent)
 {
-	LensFlareUtil::MoveDragDrop(*this, point, &functor(*this, &CLensFlareElementTree::UpdateLensFlareElement));
-	__super::OnMouseMove(nFlags, point);
+	LensFlareUtil::MoveDragDrop(*this, pEvent->pos(), [this](QTreeWidgetItem* pItem, const QPoint& globalPos)
+	{
+		UpdateLensFlareElement(pItem, globalPos);
+	});
+	CLensFlareTreeWidget::mouseMoveEvent(pEvent);
 }
 
-void CLensFlareElementTree::OnLButtonUp(UINT nFlags, CPoint point)
+void CLensFlareElementTree::mouseReleaseEvent(QMouseEvent* pEvent)
 {
-	LensFlareUtil::EndDragDrop(*this, point, &functor(*this, &CLensFlareElementTree::Drop));
-	__super::OnLButtonUp(nFlags, point);
+	LensFlareUtil::EndDragDrop(*this, pEvent->pos(), [this](XmlNodeRef xmlNode, const QPoint& globalPos)
+	{
+		Drop(xmlNode, globalPos);
+	});
+	CLensFlareTreeWidget::mouseReleaseEvent(pEvent);
 }
 
-void CLensFlareElementTree::OnLButtonDown(UINT nFlags, CPoint point)
+void CLensFlareElementTree::mousePressEvent(QMouseEvent* pEvent)
 {
 	CUndo undo("Changed Lens flares element");
-	__super::OnLButtonDown(nFlags, point);
+	CLensFlareTreeWidget::mousePressEvent(pEvent);
 }
 
-void CLensFlareElementTree::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
+void CLensFlareElementTree::keyPressEvent(QKeyEvent* pEvent)
 {
 	CUndo undo("Changed Lens flares element");
-	__super::OnKeyDown(nChar, nRepCnt, nFlags);
+	if (pEvent->key() == Qt::Key_F2)
+		OnRenameItem();
+	else if (pEvent->key() == Qt::Key_Delete)
+		OnRemoveItem();
+	else
+		CLensFlareTreeWidget::keyPressEvent(pEvent);
 }
 
-void CLensFlareElementTree::UpdateLensFlareElement(HTREEITEM hSelectedItem, const CPoint& screenPos)
+void CLensFlareElementTree::UpdateLensFlareElement(QTreeWidgetItem*, const QPoint& screenPos)
 {
 	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
 	if (!pEditor)
@@ -1170,7 +1068,7 @@ void CLensFlareElementTree::UpdateLensFlareElement(HTREEITEM hSelectedItem, cons
 	}
 }
 
-void CLensFlareElementTree::Drop(XmlNodeRef xmlNode, const CPoint& screenPos)
+void CLensFlareElementTree::Drop(XmlNodeRef xmlNode, const QPoint& screenPos)
 {
 	if (xmlNode == NULL)
 		return;

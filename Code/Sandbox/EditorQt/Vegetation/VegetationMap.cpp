@@ -3,6 +3,8 @@
 #include "StdAfx.h"
 #include "VegetationMap.h"
 
+#include <QMessageBox>
+
 #include "IEditorImpl.h"
 #include "LogFile.h"
 #include "VegetationSelectTool.h"
@@ -1120,7 +1122,7 @@ CVegetationInstance* CVegetationMap::PlaceObjectInstance(const Vec3& worldPos, C
 	return pInst;
 }
 
-void CVegetationMap::PaintBrush(CRect& rc, bool bCircle, CVegetationObject* object, Vec3* pPos)
+void CVegetationMap::PaintBrush(SEditorRect& rc, bool bCircle, CVegetationObject* object, Vec3* pPos)
 {
 	assert(object != 0);
 
@@ -1138,7 +1140,7 @@ void CVegetationMap::PaintBrush(CRect& rc, bool bCircle, CVegetationObject* obje
 	// Intersect with map rectangle.
 	// Offset by 1 from each side.
 	float brushRadius2 = (rc.right - rc.left) * (rc.right - rc.left) / 4;
-	rc &= CRect(1, 1, mapSize - 2, mapSize - 2);
+	rc &= SEditorRect(1, 1, mapSize - 2, mapSize - 2);
 
 	float AltMin = object->GetElevationMin();
 	float AltMax = object->GetElevationMax();
@@ -1335,7 +1337,7 @@ void CVegetationMap::PaintBrightness(float x, float y, float w, float h, uint8 b
 	}
 }
 
-void CVegetationMap::ClearBrush(CRect& rc, bool bCircle, CVegetationObject* pObject)
+void CVegetationMap::ClearBrush(SEditorRect& rc, bool bCircle, CVegetationObject* pObject)
 {
 	StoreBaseUndo();
 
@@ -1426,7 +1428,7 @@ void CVegetationMap::ClearMask(const string& maskFile)
 	{
 		string str;
 		str.Format("Error loading mask file %s", (const char*)maskFile);
-		AfxGetMainWnd()->MessageBox(str, "Warning", MB_OK | MB_ICONEXCLAMATION);
+		QMessageBox::warning(nullptr, QObject::tr("Warning"), QString::fromUtf8(str.c_str()));
 		return;
 	}
 	int layerSize = m_numSectors;
@@ -1723,14 +1725,14 @@ void CVegetationMap::ClearRotateInstances(CVegetationObject* object)
 
 void CVegetationMap::DistributeVegetationObject(CVegetationObject* object)
 {
-	CRect rc(0, 0, GetSize(), GetSize());
+	SEditorRect rc(0, 0, GetSize(), GetSize());
 	// emits signalVegetationObjectChanged
 	PaintBrush(rc, false, object);
 }
 
 void CVegetationMap::ClearVegetationObject(CVegetationObject* object)
 {
-	CRect rc(0, 0, GetSize(), GetSize());
+	SEditorRect rc(0, 0, GetSize(), GetSize());
 	// emits signalVegetationObjectChanged
 	ClearBrush(rc, false, object);
 }
@@ -1819,7 +1821,7 @@ void CVegetationMap::SerializeObjects(XmlNodeRef& vegetationNode)
 	}
 }
 
-void CVegetationMap::SerializeInstances(CXmlArchive& xmlAr, CRect* saveRect)
+void CVegetationMap::SerializeInstances(CXmlArchive& xmlAr, SEditorRect* saveRect)
 {
 	using namespace Private_VegetationMap;
 	if (xmlAr.bLoading)
@@ -2327,7 +2329,7 @@ void CVegetationMap::GenerateShadowMap(CByteImage& shadowmap, float shadowAmmoun
 	free(sectorImage2);
 }
 
-int CVegetationMap::ExportObject(CVegetationObject* object, XmlNodeRef& node, CRect* saveRect)
+int CVegetationMap::ExportObject(CVegetationObject* object, XmlNodeRef& node, SEditorRect* saveRect)
 {
 	int numSaved = 0;
 	assert(object != 0);
@@ -2504,7 +2506,7 @@ void CVegetationMap::UnloadObjectsGeometry()
 	}
 }
 
-void CVegetationMap::ExportBlock(const CRect& subRc, CXmlArchive& ar)
+void CVegetationMap::ExportBlock(const SEditorRect& subRc, CXmlArchive& ar)
 {
 	XmlNodeRef mainNode = ar.root->newChild("VegetationMap");
 	mainNode->setAttr("X1", subRc.left);
@@ -2512,7 +2514,7 @@ void CVegetationMap::ExportBlock(const CRect& subRc, CXmlArchive& ar)
 	mainNode->setAttr("X2", subRc.right);
 	mainNode->setAttr("Y2", subRc.bottom);
 
-	CRect rect = subRc;
+	SEditorRect rect = subRc;
 	for (int i = 0; i < GetObjectCount(); i++)
 	{
 		XmlNodeRef vegObjNode = mainNode->createNode("VegetationObject");
@@ -2527,13 +2529,13 @@ void CVegetationMap::ExportBlock(const CRect& subRc, CXmlArchive& ar)
 	//SerializeInstances( ar,&rect );
 }
 
-void CVegetationMap::ImportBlock(CXmlArchive& ar, CPoint placeOffset)
+void CVegetationMap::ImportBlock(CXmlArchive& ar, SEditorPoint placeOffset)
 {
 	XmlNodeRef mainNode = ar.root->findChild("VegetationMap");
 	if (!mainNode)
 		return;
 
-	CRect subRc(0, 0, 1, 1);
+	SEditorRect subRc(0, 0, 1, 1);
 	mainNode->getAttr("X1", subRc.left);
 	mainNode->getAttr("Y1", subRc.top);
 	mainNode->getAttr("X2", subRc.right);
@@ -2551,7 +2553,7 @@ void CVegetationMap::ImportBlock(CXmlArchive& ar, CPoint placeOffset)
 		ImportObject(vegObjNode, Vec3(placeOffset.x, placeOffset.y, 0));
 	}
 	// Clear object in this rectangle.
-	CRect rect(placeOffset.x, placeOffset.y, placeOffset.x, placeOffset.y);
+	SEditorRect rect(placeOffset.x, placeOffset.y, placeOffset.x, placeOffset.y);
 	SerializeInstances(ar, &rect);
 
 	// Now display all objects on terrain.
@@ -2938,14 +2940,14 @@ void CVegetationMap::GenerateBillboards(IConsoleCmdArgs*)
 		}
 		const char* szName = pObj->GetFilePath();
 
-		CString fileName = PathUtil::GetFileName(szName);
-		CString pathName = PathUtil::GetPathWithoutFilename(szName);
-		CString fullGameFolder = PathUtil::AddSlash(PathUtil::GetGameFolder());
+		string fileName = PathUtil::GetFileName(szName);
+		string pathName = PathUtil::GetPathWithoutFilename(szName);
+		string fullGameFolder = PathUtil::AddSlash(PathUtil::GetGameFolder());
 
-		CString fullFolder = fullGameFolder + pathName;
-		CString fullFilename = fullFolder + fileName;
-		CString nameAlbedo = fullFilename + "_billbAlb.tif";
-		CString nameNormal = fullFilename + "_billbNorm.tif";
+		string fullFolder = fullGameFolder + pathName;
+		string fullFilename = fullFolder + fileName;
+		string nameAlbedo = fullFilename + "_billbAlb.tif";
+		string nameNormal = fullFilename + "_billbNorm.tif";
 		CFileUtil::CreateDirectory(fullFolder);
 
 		vegMap->SaveBillboardTIFF(nameAlbedo, pAtlasD, "Diffuse_highQ", true);
@@ -2959,7 +2961,7 @@ void CVegetationMap::GenerateBillboards(IConsoleCmdArgs*)
 	gEnv->pLog->Log("%d billboard textures produced", nProducedTexturesCounter);
 }
 
-bool CVegetationMap::SaveBillboardTIFF(const CString& fileName, ITexture* pTexture, const char* szPreset, bool bConvertToSRGB)
+bool CVegetationMap::SaveBillboardTIFF(const string& fileName, ITexture* pTexture, const char* szPreset, bool bConvertToSRGB)
 {
 	int nWidth = pTexture->GetWidth();
 	int nHeight = pTexture->GetHeight();
@@ -2999,7 +3001,7 @@ bool CVegetationMap::SaveBillboardTIFF(const CString& fileName, ITexture* pTextu
 	// save data to tiff
 
 	CImageTIF tif;
-	const bool res = tif.SaveRAW(fileName.GetString(), pSrcData, nWidth, nHeight, 1, 4, true, szPreset);
+	const bool res = tif.SaveRAW(fileName.c_str(), pSrcData, nWidth, nHeight, 1, 4, true, szPreset);
 	assert(res);
 
 	SAFE_DELETE_ARRAY(pSrcData);

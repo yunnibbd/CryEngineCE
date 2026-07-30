@@ -17,6 +17,7 @@
             "FacialPreviewDialog.cpp",
             "FacialPreviewOptionsDialog.cpp",
             "FacialSequenceDialog.cpp",
+            "FacialSequenceCurveEditor.cpp",
             "FacialSlidersCtrl.cpp",
             "FacialSlidersDialog.cpp",
             "FacialVideoFrameDialog.cpp",
@@ -33,6 +34,7 @@
             "FacialPreviewDialog.h",
             "FacialPreviewOptionsDialog.h",
             "FacialSequenceDialog.h",
+            "FacialSequenceCurveEditor.h",
             "FacialSlidersCtrl.h",
             "FacialSlidersDialog.h",
             "FacialVideoFrameDialog.h",
@@ -53,9 +55,6 @@
             "Audio/WaveGraphCtrl.h"
         ],
         "FacialEditor/Controls": [
-            "Controls/ScrollableWindow.cpp",
-            "Controls/ScrollableWindow.h",
-            "Controls/TreeCtrlUtils.h",
             "Controls/JoystickCtrl.cpp",
             "Controls/JoystickCtrl.h"
         ],

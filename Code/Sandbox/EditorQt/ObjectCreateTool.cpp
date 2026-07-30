@@ -72,9 +72,7 @@ bool CObjectCreateTool::MouseCallback(CViewport* view, EMouseEvent event, POINT&
 		if (m_createdObject)
 		{
 			GetIEditorImpl()->GetIUndoManager()->Suspend();
-			CPoint legacyPoint(point);
-			int res = m_createdObject->MouseCreateCallback(view, event, legacyPoint, flags);
-			point = legacyPoint;
+			int res = m_createdObject->MouseCreateCallback(view, event, point, flags);
 			GetIEditorImpl()->GetIUndoManager()->Resume();
 
 			if (res == MOUSECREATE_ABORT)
@@ -152,7 +150,7 @@ bool CObjectCreateTool::OnDragEvent(CViewport* view, EDragEvent eventId, QEvent*
 				QDragMoveEvent* dragMove = static_cast<QDragMoveEvent*>(event);
 				CRY_ASSERT(m_createdObject);
 				GetIEditorImpl()->GetIUndoManager()->Suspend();
-				CPoint point(dragMove->pos().x(), dragMove->pos().y());
+				POINT point{ dragMove->pos().x(), dragMove->pos().y() };
 				m_createdObject->MouseCreateCallback(view, eMouseMove, point, flags);
 				GetIEditorImpl()->GetIUndoManager()->Resume();
 				dragMove->accept();
@@ -166,7 +164,7 @@ bool CObjectCreateTool::OnDragEvent(CViewport* view, EDragEvent eventId, QEvent*
 			if (IsValidDragData(drop->mimeData(), false) && m_createdObject)
 			{
 				drop->acceptProposedAction();
-				CPoint point(drop->pos().x(), drop->pos().y());
+				POINT point{ drop->pos().x(), drop->pos().y() };
 				m_createdObject->MouseCreateCallback(view, eMouseLDown, point, flags);
 				FinishCreation(flags & MK_CONTROL);
 				drop->accept();

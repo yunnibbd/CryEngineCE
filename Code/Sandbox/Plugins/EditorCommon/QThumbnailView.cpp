@@ -25,10 +25,10 @@
 
 namespace Private_QThumbnailView
 {
-class CListView : public QListView
+class CThumbnailListView : public QListView
 {
 public:
-	CListView(QWidget* pParent = nullptr)
+	CThumbnailListView(QWidget* pParent = nullptr)
 		: QListView(pParent)
 	{
 	}
@@ -373,7 +373,7 @@ QThumbnailsView::QThumbnailsView(QListView* pListView, bool showSizeButtons /* =
 	, m_restoreSelection(true)
 	, m_previewSizeButtons(nullptr)
 {
-	m_listView = pListView ? pListView : new Private_QThumbnailView::CListView();
+	m_listView = pListView ? pListView : new Private_QThumbnailView::CThumbnailListView();
 	m_listView->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(m_listView, &QTreeView::customContextMenuRequested, [this]() { signalShowContextMenu(); });
 

@@ -1,48 +1,39 @@
 // Copyright 2016-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "stdafx.h"
-
 #include "MultiLineStringDlg.h"
 
-CMultiLineStringDlg::CMultiLineStringDlg(const char* title, CWnd* pParent)
-	: CXTResizeDialog(CMultiLineStringDlg::IDD, pParent)
+#include <QDialogButtonBox>
+#include <QPlainTextEdit>
+#include <QVBoxLayout>
+
+CMultiLineStringDlg::CMultiLineStringDlg(const char* title, QWidget* pParent)
+	: CEditorDialog(QStringLiteral("FacialMultiLineString"), pParent)
+	, m_title(title ? title : "")
+	, m_pTextEdit(new QPlainTextEdit(this))
 {
-	m_strString = _T("");
+	setWindowTitle(QString::fromLocal8Bit(m_title.c_str()));
+	m_pTextEdit->setLineWrapMode(QPlainTextEdit::NoWrap);
 
-	if (title)
-		m_title = title;
-}
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addWidget(m_pTextEdit, 1);
+	pLayout->addWidget(pButtons);
+	setLayout(pLayout);
 
-//////////////////////////////////////////////////////////////////////////
-void CMultiLineStringDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-
-	DDX_Text(pDX, IDC_STRING, m_strString);
-}
-
-BEGIN_MESSAGE_MAP(CMultiLineStringDlg, CXTResizeDialog)
-	//{{AFX_MSG_MAP(CMultiLineStringDlg)
-	//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-/////////////////////////////////////////////////////////////////////////////
-// CMultiLineStringDlg message handlers
-BOOL CMultiLineStringDlg::OnInitDialog()
-{
-	BOOL res = __super::OnInitDialog();
-
-	if (res)
+	connect(pButtons, &QDialogButtonBox::accepted, this, [this]()
 	{
-		if (!m_title.IsEmpty())
-			SetWindowText(m_title);
+		m_string = m_pTextEdit->toPlainText().toLocal8Bit().constData();
+		accept();
+	});
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-		SetResize(IDOK, SZ_REPOS(1));
-		SetResize(IDCANCEL, SZ_REPOS(1));
+	resize(520, 260);
+}
 
-		SetResize(IDC_STATIC, CXTResizeRect(0, 1, 1, 1));
-		SetResize(IDC_STRING, SZ_RESIZE(1));
-	}
-
-	return res;  // return TRUE unless you set the focus to a control
+int CMultiLineStringDlg::DoModal()
+{
+	m_pTextEdit->setPlainText(QString::fromLocal8Bit(m_string.c_str()));
+	m_pTextEdit->setFocus();
+	return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
 }

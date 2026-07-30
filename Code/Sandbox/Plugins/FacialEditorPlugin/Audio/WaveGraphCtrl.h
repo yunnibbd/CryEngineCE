@@ -5,20 +5,23 @@
 #include <CryAnimation/IFacialAnimation.h>
 #include "../FacialEdContext.h"
 #include "WaveFileReader.h"
-#include "Controls/WndGridHelper.h"
 
-//struct ISound;
+#include <QPoint>
+#include <QRect>
+#include <QWidget>
+#include <functional>
 
-// Custom styles for this control.
-#define WAVCTRLN_STYLE_NOGRID         0x0001
-#define WAVCTRLN_STYLE_NO_TIME_MARKER 0x0002
+class QMouseEvent;
+class QPaintEvent;
+class QPainter;
+class QResizeEvent;
+class QTimerEvent;
 
 #define WAVCTRLN_SCROLL_ZOOM          (0x0003)
 #define WAVCTRLN_TIME_CHANGE          (0x0004)
 
 struct WaveGraphCtrlWaveformChangeNotification
 {
-	NMHDR hdr;
 	int   waveformIndex;
 	float deltaTime;
 };
@@ -30,23 +33,21 @@ struct WaveGraphCtrlWaveformChangeNotification
 
 struct WaveGraphCtrlRClickNotification
 {
-	NMHDR hdr;
 	int   waveformIndex;
 };
 #define WAVECTRLN_RCLICK (0x0009)
 
-//////////////////////////////////////////////////////////////////////////
-// Spline control.
-//////////////////////////////////////////////////////////////////////////
-class CWaveGraphCtrl : public CWnd, public IFacialEdListener
+// Qt waveform/timeline surface. The audio decoding path is intentionally kept
+// disabled, matching the legacy control, while timeline interaction remains live.
+class CWaveGraphCtrl : public QWidget, public IFacialEdListener
 {
 public:
-	DECLARE_DYNAMIC(CWaveGraphCtrl)
+	explicit CWaveGraphCtrl(QWidget* pParent = nullptr);
+	~CWaveGraphCtrl() override;
 
-	CWaveGraphCtrl();
-	virtual ~CWaveGraphCtrl();
-
-	BOOL  Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
+	void SetNotifyCallback(std::function<void(int, const void*)> callback);
+	explicit operator bool() const { return true; }
+	void RedrawWindow() { update(); }
 
 	void  SetContext(CFacialEdContext* pContext);
 
@@ -54,96 +55,61 @@ public:
 	void  DeleteWaveform(int index);
 	int   GetWaveformCount();
 	void  SetWaveformTime(int index, float time);
-	void  LoadWaveformSound(int index, const CString& soundFile);
+	void  LoadWaveformSound(int index, const string& soundFile);
 	void  DeleteUnusedSounds();
 	float GetWaveformLength(int waveformIndex);
-	void  SetWaveformTextString(int waveformIndex, const CString& text);
+	void  SetWaveformTextString(int waveformIndex, const string& text);
 
-	void  SetTimeRange(const Range& r) { m_timeRange = r; if (m_hWnd) Invalidate(); }
-	void  SetTimeMarker(float fTime);
+	void  SetTimeRange(const Range& range) { m_timeRange = range; update(); }
+	void  SetTimeMarker(float time);
 	float GetTimeMarker();
 
 	float CalculateTimeRange();
 
-	void  StartPlayback(); // starts the sound to play from current marker position
-	void  StopPlayback();  // stops the sounds
+	void  StartPlayback();
+	void  StopPlayback();
 	void  PausePlayback();
 
 	void  BeginScrubbing();
 	void  EndScrubbing();
 
-	void  SetPlaybackSpeed(float fSpeed);
+	void  SetPlaybackSpeed(float speed);
 	float GetPlaybackSpeed();
 
-	//////////////////////////////////////////////////////////////////////////
-	// Scrolling/Zooming.
-	//////////////////////////////////////////////////////////////////////////
-	Vec2   ClientToWorld(CPoint point);
-	CPoint WorldToClient(Vec2 v);
-	void   SetZoom(Vec2 zoom, CPoint center);
+	Vec2   ClientToWorld(const QPoint& point);
+	QPoint WorldToClient(Vec2 value);
+	void   SetZoom(Vec2 zoom, const QPoint& center);
 	void   SetZoom(Vec2 zoom);
 	Vec2   GetZoom() const         { return m_grid.zoom; }
-	void   SetScrollOffset(Vec2 ofs);
+	void   SetScrollOffset(Vec2 offset);
 	Vec2   GetScrollOffset() const { return m_grid.origin; }
-	float  SnapTime(float time);
-	float  SnapValue(float val);
-	void   SetLeftOffset(int nLeft);
-	//////////////////////////////////////////////////////////////////////////
-	//////////////////////////////////////////////////////////////////////////
-
-	void  SetBottomWnd(CWnd* pWnd, int nHeight);
+	float  SnapTime(float time)    { return time; }
+	float  SnapValue(float value)  { return value; }
+	void   SetLeftOffset(int left);
 
 	float FindEndOfWaveforms();
-
 	void  UpdatePlayback();
 
-	struct SoundCacheEntry
-	{
-		/*SoundCacheEntry(const CString& soundFilename, CWaveFileReader* pWaveFileReader, _smart_ptr<ISound> pSound, int refcount)
-		   : soundFilename(soundFilename), pWaveFileReader(pWaveFileReader), pSound(pSound), refcount(refcount) {}
-
-		   CString soundFilename;
-		   CWaveFileReader* pWaveFileReader;
-		   _smart_ptr<ISound> pSound;
-		   int refcount;*/
-	};
-	typedef std::map<CString, SoundCacheEntry> SoundCache;
+	struct SoundCacheEntry {};
+	typedef std::map<string, SoundCacheEntry> SoundCache;
 
 	struct Waveform
 	{
 		Waveform() : time(0) {}
 		float                time;
-		CString              text;
+		string               text;
 		SoundCache::iterator itSound;
 	};
 
 protected:
-	DECLARE_MESSAGE_MAP()
+	void paintEvent(QPaintEvent* pEvent) override;
+	void resizeEvent(QResizeEvent* pEvent) override;
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void mouseMoveEvent(QMouseEvent* pEvent) override;
+	void mouseReleaseEvent(QMouseEvent* pEvent) override;
+	void timerEvent(QTimerEvent* pEvent) override;
 
-	afx_msg BOOL OnEraseBkgnd(CDC* pDC);
-	afx_msg void OnPaint();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-	afx_msg BOOL OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message);
-	afx_msg void OnRButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnTimer(UINT_PTR nIDEvent);
-
-	// Drawing functions
-	void         DrawGrid(CDC* pDC);
-	void         DrawWaveGraph(CDC* pDC);
-	void         DrawTimeMarker(CDC* pDC);
-
-	virtual void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels);
-
-	int          HitTestWaveforms(const CPoint point);
-
-	void         SendNotifyMessage(int code);
-	void         SendNotifyMessageStructure(NMHDR* hdr);
-
-	void         StartSoundsAtTime(float fTime, bool bForceStart);
-	void         SetTimeMarkerInternal(float fTime);
+	void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int channelCount, IFacialAnimChannel** ppChannels) override;
 
 private:
 	enum EditMode
@@ -154,37 +120,53 @@ private:
 		eWaveDragMode
 	};
 
-	int                   m_nWaveformBeingDragged;
-	CPoint                m_StartClickPoint;
+	void DrawGrid(QPainter& painter);
+	void DrawWaveGraph(QPainter& painter);
+	void DrawTimeMarker(QPainter& painter);
+	int  HitTestWaveforms(const QPoint& point);
 
-	CRect                 m_rcClient;
-	CRect                 m_rcClipRect;
-	CRect                 m_rcWaveGraph;
+	void SendNotification(int code, const void* pDetails = nullptr);
+	void StartSoundsAtTime(float time, bool forceStart);
+	void SetTimeMarkerInternal(float time);
+	void UpdateRects();
 
-	CBitmap               m_offscreenBitmap;
+	struct Grid
+	{
+		Grid();
+		Vec2   ClientToWorld(const QPoint& point) const;
+		QPoint WorldToClient(Vec2 value) const;
+		void   SetZoom(Vec2 newZoom, const QPoint& center);
+		void   CalculateGridLines();
+		int    GetGridLineY(int gridLineY) const;
 
-	EditMode              m_editMode;
+		Vec2   zoom;
+		Vec2   origin;
+		Vec2   step;
+		Vec2   pixelsPerGrid;
+		int    majorLines;
+		QRect  rect;
+		QPoint minPixelsPerGrid;
+		QPoint maxPixelsPerGrid;
+		QPoint firstGridLine;
+		QPoint numGridLines;
+	};
 
-	CFacialEdContext*     m_pContext;
-
-	CRect                 m_TimeUpdateRect;
-	Range                 m_timeRange;
-	float                 m_fTimeMarker;
-	//CTimeValue m_fLastTimeCheck;
-	DWORD                 m_lastTimeCheck;
-	CWndGridHelper        m_grid;
-	int                   m_nLeftOffset;
-
-	bool                  m_bScrubbing;
-
-	SoundCache            m_soundCache;
-
+	int               m_nWaveformBeingDragged;
+	QPoint            m_startClickPoint;
+	QRect             m_rcClient;
+	QRect             m_rcWaveGraph;
+	EditMode          m_editMode;
+	CFacialEdContext* m_pContext;
+	std::function<void(int, const void*)> m_notifyCallback;
+	Range             m_timeRange;
+	float             m_fTimeMarker;
+	uint32            m_lastTimeCheck;
+	Grid              m_grid;
+	int               m_nLeftOffset;
+	bool              m_bScrubbing;
+	SoundCache        m_soundCache;
 	std::vector<Waveform> m_waveforms;
-
-	int                   m_nTimer;
-
-	CWnd*                 m_pBottomWnd;
-	int                   m_bottomWndHeight;
-	bool                  m_bPlaying;
-	float                 m_fPlaybackSpeed;
+	int               m_nTimer;
+	bool              m_bPlaying;
+	float             m_fPlaybackSpeed;
 };

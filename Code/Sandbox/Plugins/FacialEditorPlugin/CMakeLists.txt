@@ -34,6 +34,7 @@ add_sources("Editor_Uber_FacialEditor.cpp"
 		"FacialPreviewDialog.cpp"
 		"FacialPreviewOptionsDialog.cpp"
 		"FacialSequenceDialog.cpp"
+		"FacialSequenceCurveEditor.cpp"
 		"FacialSlidersCtrl.cpp"
 		"FacialSlidersDialog.cpp"
 		"FacialVideoFrameDialog.cpp"
@@ -50,6 +51,7 @@ add_sources("Editor_Uber_FacialEditor.cpp"
 		"FacialPreviewDialog.h"
 		"FacialPreviewOptionsDialog.h"
 		"FacialSequenceDialog.h"
+		"FacialSequenceCurveEditor.h"
 		"FacialSlidersCtrl.h"
 		"FacialSlidersDialog.h"
 		"FacialVideoFrameDialog.h"
@@ -61,9 +63,6 @@ add_sources("Editor_Uber_FacialEditor.cpp"
 		"AnimUtils.cpp"
 		"AnimUtils.h"
 	SOURCE_GROUP "FacialEditor\\\\Controls"
-		"Controls/ScrollableWindow.cpp"
-		"Controls/ScrollableWindow.h"
-		"Controls/TreeCtrlUtils.h"
 		"Controls/JoystickCtrl.cpp"
 		"Controls/JoystickCtrl.h"
 	SOURCE_GROUP "FacialEditor\\\\Audio"
@@ -83,12 +82,3 @@ end_sources()
 #END-FILE-LIST
 
 CryEditorPlugin(FacialEditorPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
-
-use_xt()
-
-#target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
-#target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
-
-#target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)

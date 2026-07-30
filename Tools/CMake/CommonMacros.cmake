@@ -627,8 +627,8 @@ function(CryEngineModule target)
 	endif()
 
 	if (MSVC)
-		if (${THIS_PROJECT} STREQUAL "EditorCommon" OR ${THIS_PROJECT} STREQUAL "MFCToolsPlugin")
-			# These editor plugins are built using CryEngineModule, but need to have RTTI enabled.
+		if (${THIS_PROJECT} STREQUAL "EditorCommon")
+			# EditorCommon is built using CryEngineModule, but needs RTTI enabled.
 			target_compile_options(${THIS_PROJECT} PRIVATE /GR)
 		else()
 			target_compile_options(${THIS_PROJECT} PRIVATE /GR-)
@@ -1087,18 +1087,11 @@ macro(set_editor_module_flags)
 		-DIS_EDITOR_BUILD
 		-DQT_FORCE_ASSERT
 	)
-	if(MODULE_MFC_FREE)
-		# Stronger than DISABLE_MFC: mark the target so CryAtlMfc.h rejects
-		# attempts to enable either MFC or the MFC-based XT toolkit.
-		target_compile_definitions(${THIS_PROJECT} PRIVATE CRY_MFC_FREE)
-		set_property(TARGET ${THIS_PROJECT} PROPERTY MFC_FREE TRUE)
-		enable_mfc_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
-	else()
-		target_compile_definitions(${THIS_PROJECT} PRIVATE -DNO_WARN_MBCS_MFC_DEPRECATION)
-		if(NOT MODULE_DISABLE_MFC AND NOT MODULE_FORCE_STATIC)
-			target_compile_definitions(${THIS_PROJECT} PRIVATE -D_AFXDLL)
-		endif()
-	endif()
+	# Every editor module is Qt-only. Keep this compile-time guard and source
+	# audit on all targets so legacy UI dependencies cannot be reintroduced.
+	target_compile_definitions(${THIS_PROJECT} PRIVATE CRY_MFC_FREE)
+	set_property(TARGET ${THIS_PROJECT} PROPERTY MFC_FREE TRUE)
+	enable_mfc_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 	target_link_libraries(${THIS_PROJECT} PRIVATE BoostPython Python)
 
 	use_qt()
@@ -1395,13 +1388,6 @@ function(add_metadata)
 		target_compile_definitions(${THIS_PROJECT} PRIVATE EXE_VERSION_INFO_3=${VERSION_BUILD})
 	endif()
 endfunction()
-
-macro(use_xt)
-	set(XT_VERSION vc14)
-	target_include_directories( ${THIS_PROJECT} PRIVATE "${SDK_DIR}/XT_13_4/Include" )
-	set_libpath_flag()
-	set_property(TARGET ${THIS_PROJECT} APPEND_STRING PROPERTY LINK_FLAGS " ${LIBPATH_FLAG}\"${SDK_DIR}/XT_13_4/lib_${XT_VERSION}\"")
-endmacro()
 
 # Function lists the subdirectories using the glob expression
 function(list_subdirectories_glob globPattern result)

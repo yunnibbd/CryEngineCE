@@ -2,28 +2,27 @@
 
 #pragma once
 
-#include "LensFlareElement.h"
-#include "ILensFlareListener.h"
+#include "LensFlareTreeWidget.h"
 
-class CLensFlareItem;
+#include <CrySystem/XML/IXml.h>
 
-class CLensFlareItemTree : public CXTTreeCtrl
+class CLensFlareItemTree final : public CLensFlareTreeWidget
 {
-	DECLARE_MESSAGE_MAP()
-
 public:
-	void UpdateLensFlareItem(HTREEITEM hSelectedItem, const CPoint& screenPos);
+	explicit CLensFlareItemTree(QWidget* pParent = nullptr);
+
+	void UpdateLensFlareItem(QTreeWidgetItem* pSelectedItem, const QPoint& screenPos);
 	void UpdateDraggingFromOtherWindow();
-	bool SelectItemByCursorPos(bool* pOutChanged = NULL);
-	void Drop(XmlNodeRef xmlNode, const CPoint& screenPos);
+	bool SelectItemByCursorPos(bool* pOutChanged = nullptr);
+	void Drop(XmlNodeRef xmlNode, const QPoint& screenPos);
+
+protected:
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void mouseMoveEvent(QMouseEvent* pEvent) override;
+	void mouseReleaseEvent(QMouseEvent* pEvent) override;
+	void keyPressEvent(QKeyEvent* pEvent) override;
+	void startDrag(Qt::DropActions supportedActions) override;
 
 private:
-	void         AssignLensFlareToLightEntity(XmlNodeRef xmlNode, const CPoint& screenPos) const;
-
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags);
-	afx_msg void OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-
+	void AssignLensFlareToLightEntity(XmlNodeRef xmlNode, const QPoint& screenPos) const;
 };

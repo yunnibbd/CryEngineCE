@@ -40,7 +40,7 @@ protected:
 
 private:
 	void CloneSelection();
-	void SetConstrPlane(CViewport* view, CPoint point);
+	void SetConstrPlane(CViewport* view, POINT point);
 
 	const CSelectionGroup* m_pSelection;
 	Vec3                   m_origin;

@@ -54,7 +54,7 @@ protected:
 
 private:
 
-	bool     HitTest(CViewport* view, const CPoint& point, CBaseObject* pExcludedObj, Vec3* outHitPos, CBaseObjectPtr& pHitObject, std::vector<CBaseObjectPtr>& outObjects);
+	bool     HitTest(CViewport* view, const POINT& point, CBaseObject* pExcludedObj, Vec3* outHitPos, CBaseObjectPtr& pHitObject, std::vector<CBaseObjectPtr>& outObjects);
 	CKDTree* GetKDTree(CBaseObject* pObject);
 
 	enum EVertexSnappingStatus

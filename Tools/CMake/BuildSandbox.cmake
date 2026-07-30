@@ -64,7 +64,6 @@ endif()
 add_subdirectory("Code/Sandbox/Plugins/VehicleEditor")
 add_subdirectory("Code/Sandbox/Plugins/SmartObjectEditor")
 add_subdirectory("Code/Sandbox/Plugins/DialogEditor")
-add_subdirectory("Code/Sandbox/Plugins/MFCToolsPlugin")
 add_subdirectory("Code/Sandbox/Plugins/FacialEditorPlugin")
 add_subdirectory("Code/Sandbox/Plugins/DependencyGraph")
 add_subdirectory("Code/Sandbox/Plugins/MaterialEditorPlugin")
@@ -83,4 +82,3 @@ if(OPTION_UNIT_TEST AND PLUGIN_SAMPLE_EDITOR_PLUGIN)
 endif()
 #libs
 add_subdirectory ("Code/Libs/prt")
-

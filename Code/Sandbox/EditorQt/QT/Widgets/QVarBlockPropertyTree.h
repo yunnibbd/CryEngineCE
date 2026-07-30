@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <EditorCommonAPI.h>
 #include <Util/Variable.h>
 
 #include <QHash>
@@ -16,7 +17,7 @@
 //! This class is the migration boundary between legacy editor data models and
 //! Qt UI. New panels can keep their existing variable blocks without depending
 //! on the former property-control implementation.
-class QVarBlockPropertyTree final : public QTreeWidget
+class EDITOR_COMMON_API QVarBlockPropertyTree : public QTreeWidget
 {
 public:
 	explicit QVarBlockPropertyTree(QWidget* pParent = nullptr);
@@ -32,11 +33,15 @@ public:
 	void SetScriptDefault(IVariable* pVariable, const char* pDefaultValue);
 	bool ContainsVariable(IVariable* pVariable) const;
 	void SelectVariable(IVariable* pVariable);
+	void SetVariableExpanded(IVariable* pVariable, bool expanded);
+	IVariable* GetSelectedVariable() const;
+	IVariable* GetParentVariable(IVariable* pVariable) const;
 
 	void SetReadOnly(bool readOnly);
 	void SetDisplayOnlyModified(bool displayOnlyModified);
 	void SetUpdatesEnabled(bool enabled);
 	void SetUpdateCallback(std::function<void(IVariable*)> callback);
+	void SetSelectionCallback(std::function<void(IVariable*)> callback);
 	void SetUndoCallback(std::function<void(IVariable*)> callback);
 	void SetEnterCallback(std::function<void()> callback);
 
@@ -65,6 +70,7 @@ private:
 	QHash<IVariable*, QWidget*>          m_editors;
 	QHash<IVariable*, CVarBlockPtr>      m_replacementBlocks;
 	std::function<void(IVariable*)>      m_updateCallback;
+	std::function<void(IVariable*)>      m_selectionCallback;
 	std::function<void(IVariable*)>      m_undoCallback;
 	std::function<void()>                m_enterCallback;
 	bool                                m_readOnly = false;

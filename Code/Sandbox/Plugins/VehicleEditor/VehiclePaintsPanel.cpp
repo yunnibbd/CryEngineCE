@@ -3,278 +3,189 @@
 #include "StdAfx.h"
 #include "VehiclePaintsPanel.h"
 
-#include "VehicleData.h"
 #include "PathUtils.h"
-
-#include "CryRenderer/IRenderer.h"
+#include "VehicleData.h"
 
 #include "Material/MaterialManager.h"
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
-IMPLEMENT_DYNAMIC(CVehiclePaintsPanel, CXTResizeDialog)
+#include <QHBoxLayout>
+#include <QListWidget>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
 
-BEGIN_MESSAGE_MAP(CVehiclePaintsPanel, CXTResizeDialog)
-ON_BN_CLICKED(IDC_VEHICLE_PAINTS_NEW, OnAddNewPaint)
-ON_BN_CLICKED(IDC_VEHICLE_PAINTS_REMOVE, OnRemoveSelectedPaint)
-ON_BN_CLICKED(IDC_VEHICLE_PAINTS_ASSIGN_MATERIAL, OnAssignMaterialToSelectedPaint)
-ON_BN_CLICKED(IDC_VEHICLE_PAINTS_APPLY, OnApplyPaintToVehicle)
-ON_LBN_SELCHANGE(IDC_VEHICLE_PAINTS_NAMES, OnPaintNameSelectionChanged)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-CVehiclePaintsPanel::CVehiclePaintsPanel()
-	: m_pPaints(NULL)
-	, m_pSelectedPaint(NULL)
+CVehiclePaintsPanel::CVehiclePaintsPanel(QWidget* pParent)
+	: QWidget(pParent)
+	, m_pPaintNames(new QListWidget(this))
+	, m_pPaintProperties(new QVarBlockPropertyTree(this))
+	, m_pAssignMaterialButton(new QPushButton(tr("Assign Material"), this))
 {
+	auto* pNewButton = new QPushButton(tr("+"), this);
+	auto* pRemoveButton = new QPushButton(tr("-"), this);
+	pNewButton->setToolTip(tr("Add paint"));
+	pRemoveButton->setToolTip(tr("Remove selected paint"));
+	m_pPaintNames->setSortingEnabled(true);
+
+	auto* pToolbar = new QHBoxLayout;
+	pToolbar->setContentsMargins(0, 0, 0, 0);
+	pToolbar->addWidget(pNewButton);
+	pToolbar->addWidget(pRemoveButton);
+	pToolbar->addWidget(m_pAssignMaterialButton);
+	pToolbar->addStretch(1);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(2, 2, 2, 2);
+	pLayout->addLayout(pToolbar);
+	pLayout->addWidget(m_pPaintNames, 1);
+	pLayout->addWidget(m_pPaintProperties, 1);
+
+	connect(pNewButton, &QPushButton::clicked, this, &CVehiclePaintsPanel::OnAddNewPaint);
+	connect(pRemoveButton, &QPushButton::clicked, this, &CVehiclePaintsPanel::OnRemoveSelectedPaint);
+	connect(m_pAssignMaterialButton, &QPushButton::clicked, this, &CVehiclePaintsPanel::OnAssignMaterialToSelectedPaint);
+	connect(m_pPaintNames, &QListWidget::currentRowChanged, this, [this](int) { OnPaintNameSelectionChanged(); });
+	m_pPaintProperties->SetUpdateCallback([this](IVariable* pVariable)
+	{
+		if (m_pSelectedPaint && pVariable == GetChildVar(m_pSelectedPaint, "name"))
+			OnSelectedPaintNameChanged(pVariable);
+	});
+
 	GetIEditor()->GetMaterialManager()->AddListener(this);
+	UpdateAssignMaterialButtonState();
 }
 
-//////////////////////////////////////////////////////////////////////////
 CVehiclePaintsPanel::~CVehiclePaintsPanel()
 {
 	GetIEditor()->GetMaterialManager()->RemoveListener(this);
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CVehiclePaintsPanel::OnInitDialog()
-{
-	__super::OnInitDialog();
-
-	SetResize(IDC_VEHICLE_PAINTS_NAMES, SZ_TOP_LEFT, SZ_BOTTOM_RIGHT);
-	SetResize(IDC_VEHICLE_PAINTS_NEW, SZ_TOP_LEFT, SZ_TOP_LEFT);
-	SetResize(IDC_VEHICLE_PAINTS_REMOVE, SZ_TOP_LEFT, SZ_TOP_LEFT);
-	SetResize(IDC_VEHICLE_PAINTS_ASSIGN_MATERIAL, SZ_TOP_LEFT, SZ_TOP_LEFT);
-	SetResize(IDC_VEHICLE_PAINTS_APPLY, SZ_TOP_RIGHT, SZ_TOP_RIGHT);
-	SetResize(IDC_VEHICLE_PAINTS_PROPERTIES, SZ_BOTTOM_LEFT, SZ_BOTTOM_RIGHT);
-
-	UpdateAssignMaterialButtonState();
-
-	// Hiding the apply to vehicle button as this functionality is not yet implemented.
-	m_applyToVehicleButton.ShowWindow(SW_HIDE);
-
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CVehiclePaintsPanel::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_VEHICLE_PAINTS_NAMES, m_paintNames);
-	DDX_Control(pDX, IDC_VEHICLE_PAINTS_PROPERTIES, m_paintProperties);
-	DDX_Control(pDX, IDC_VEHICLE_PAINTS_ASSIGN_MATERIAL, m_applyMaterialButton);
-	DDX_Control(pDX, IDC_VEHICLE_PAINTS_APPLY, m_applyToVehicleButton);
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::InitPaints(IVariable* pPaints)
 {
-	if (pPaints)
-	{
-		m_pPaints = pPaints;
-		RebuildPaintNames();
-	}
-	else
+	if (!pPaints)
 	{
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Could not initialize paints for vehicle");
+		return;
 	}
+	m_pPaints = pPaints;
+	RebuildPaintNames();
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::Clear()
 {
 	ClearPaintNames();
-	m_pPaints = NULL;
+	m_pPaints = nullptr;
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::RebuildPaintNames()
 {
-	assert(m_pPaints != NULL);
-	if (m_pPaints == NULL)
-	{
+	if (!m_pPaints)
 		return;
-	}
 
 	ClearPaintNames();
-
-	for (int i = 0; i < m_pPaints->GetNumVariables(); i++)
+	for (int index = 0; index < m_pPaints->GetNumVariables(); ++index)
 	{
-		IVariable* pPaint = m_pPaints->GetVariable(i);
-		IVariable* pPaintName = GetChildVar(pPaint, "name");
-		if (pPaintName != NULL)
+		IVariable* pPaint = m_pPaints->GetVariable(index);
+		if (IVariable* pPaintName = GetChildVar(pPaint, "name"))
 		{
 			string paintName;
 			pPaintName->Get(paintName);
-
-			AddPaintName(paintName, i);
+			AddPaintName(paintName, index);
 		}
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::CreateNewPaint(const string& paintName)
 {
-	if (m_pPaints == NULL)
-	{
+	if (!m_pPaints)
 		return;
-	}
 
 	IVariablePtr pNewPaint(new CVariableArray());
 	pNewPaint->SetName("Paint");
-
 	IVariablePtr pPaintName(new CVariable<string>());
 	pPaintName->SetName("name");
 	pPaintName->Set(paintName);
 	pNewPaint->AddVariable(pPaintName);
-
 	IVariablePtr pPaintMaterial(new CVariable<string>());
 	pPaintMaterial->SetName("material");
 	pNewPaint->AddVariable(pPaintMaterial);
-
 	m_pPaints->AddVariable(pNewPaint);
-	int paintVarIndex = m_pPaints->GetNumVariables() - 1;
-
-	AddPaintName(paintName, paintVarIndex);
+	AddPaintName(paintName, m_pPaints->GetNumVariables() - 1);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::OnAddNewPaint()
 {
 	CreateNewPaint("NewPaint");
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::OnRemoveSelectedPaint()
 {
-	if (m_pPaints == NULL)
-	{
+	if (!m_pPaints || !IsPaintNameSelected())
 		return;
-	}
-	int selectedPaintVarIndex = GetSelectedPaintNameVarIndex();
-
-	IVariable* pPaintToRemove = GetPaintVarByIndex(selectedPaintVarIndex);
-	if (pPaintToRemove == NULL)
+	if (IVariable* pPaint = GetPaintVarByIndex(GetSelectedPaintNameVarIndex()))
 	{
-		return;
+		m_pPaints->DeleteVariable(pPaint);
+		RebuildPaintNames();
 	}
-
-	m_pPaints->DeleteVariable(pPaintToRemove);
-
-	// Removing a paint invalidates the indices stored in the user data of the paint names control
-	// The easiest way to restore it is to just rebuild the items stored in there.
-	RebuildPaintNames();
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CVehiclePaintsPanel::OnDataBaseItemEvent(IDataBaseItem* pItem, EDataBaseItemEvent event)
+void CVehiclePaintsPanel::OnDataBaseItemEvent(IDataBaseItem*, EDataBaseItemEvent event)
 {
-	// Listening to material browser item selection changes.
 	if (event == EDB_ITEM_EVENT_SELECTED)
-	{
 		UpdateAssignMaterialButtonState();
-	}
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::OnAssignMaterialToSelectedPaint()
 {
-	if (m_pSelectedPaint == NULL)
-	{
+	if (!m_pSelectedPaint)
 		return;
-	}
-
 	CMaterial* pMaterial = GetIEditor()->GetMaterialManager()->GetCurrentMaterial();
-	assert(pMaterial != NULL);
-	if (pMaterial == NULL)
-	{
+	IVariable* pMaterialVariable = GetChildVar(m_pSelectedPaint, "material");
+	if (!pMaterial || !pMaterialVariable)
 		return;
-	}
-
-	IVariable* pMaterialVar = GetChildVar(m_pSelectedPaint, "material");
-	if (pMaterialVar == NULL)
-	{
-		return;
-	}
-
-	string materialName = PathUtil::AbsolutePathToGamePath(pMaterial->GetFilename().GetString());
-	pMaterialVar->Set(materialName);
+	const string materialName = PathUtil::AbsolutePathToGamePath(pMaterial->GetFilename().GetString());
+	pMaterialVariable->Set(materialName);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CVehiclePaintsPanel::OnApplyPaintToVehicle()
-{
-
-}
-
-//////////////////////////////////////////////////////////////////////////
 bool CVehiclePaintsPanel::IsPaintNameSelected() const
 {
-	int selectedItemIndex = m_paintNames.GetCurSel();
-	bool validItemIndex = (0 <= selectedItemIndex && selectedItemIndex < m_paintNames.GetCount());
-	return validItemIndex;
+	return m_pPaintNames->currentItem() != nullptr;
 }
 
-//////////////////////////////////////////////////////////////////////////
 string CVehiclePaintsPanel::GetSelectedPaintName() const
 {
-	assert(IsPaintNameSelected());
-
-	CString selectedPaintName;
-
-	int selectedItemIndex = m_paintNames.GetCurSel();
-	m_paintNames.GetText(selectedItemIndex, selectedPaintName);
-
-	return selectedPaintName.GetString();
+	if (!IsPaintNameSelected())
+		return string();
+	return m_pPaintNames->currentItem()->text().toUtf8().constData();
 }
 
-//////////////////////////////////////////////////////////////////////////
 int CVehiclePaintsPanel::GetSelectedPaintNameVarIndex() const
 {
-	assert(IsPaintNameSelected());
-
-	int selectedItemIndex = m_paintNames.GetCurSel();
-	int paintVarIndex = static_cast<int>(m_paintNames.GetItemData(selectedItemIndex));
-
-	return paintVarIndex;
+	return IsPaintNameSelected() ? m_pPaintNames->currentItem()->data(Qt::UserRole).toInt() : -1;
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::RenameSelectedPaintName(const string& name)
 {
 	if (!IsPaintNameSelected())
-	{
 		return;
-	}
-
-	int selectedItemIndex = m_paintNames.GetCurSel();
-
-	DWORD_PTR itemData = m_paintNames.GetItemData(selectedItemIndex);
-
-	m_paintNames.DeleteString(selectedItemIndex);
-	int newSelectedItemIndex = m_paintNames.AddString(name);
-
-	m_paintNames.SetItemData(newSelectedItemIndex, itemData);
-	m_paintNames.SetCurSel(newSelectedItemIndex);
+	QListWidgetItem* pItem = m_pPaintNames->currentItem();
+	pItem->setText(QString::fromUtf8(name.c_str()));
+	m_pPaintNames->sortItems();
+	m_pPaintNames->setCurrentItem(pItem);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::AddPaintName(const string& paintName, int paintVarIndex)
 {
-	int itemPosition = m_paintNames.AddString(paintName);
-	m_paintNames.SetItemData(itemPosition, static_cast<DWORD_PTR>(paintVarIndex));
-
-	m_paintNames.SetCurSel(itemPosition);
-	OnPaintNameSelectionChanged(); // Called manually as SetCurSel doesn't trigger ON_LBN_SELCHANGE
+	auto* pItem = new QListWidgetItem(QString::fromUtf8(paintName.c_str()), m_pPaintNames);
+	pItem->setData(Qt::UserRole, paintVarIndex);
+	m_pPaintNames->setCurrentItem(pItem);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::ClearPaintNames()
 {
 	HidePaintProperties();
-	m_paintNames.ResetContent();
+	const QSignalBlocker blocker(m_pPaintNames);
+	m_pPaintNames->clear();
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::OnPaintNameSelectionChanged()
 {
 	if (!IsPaintNameSelected())
@@ -282,145 +193,70 @@ void CVehiclePaintsPanel::OnPaintNameSelectionChanged()
 		HidePaintProperties();
 		return;
 	}
-
-	int selectedPaintVarIndex = GetSelectedPaintNameVarIndex();
-	ShowPaintPropertiesByVarIndex(selectedPaintVarIndex);
+	ShowPaintPropertiesByVarIndex(GetSelectedPaintNameVarIndex());
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::HidePaintProperties()
 {
-	if (m_pSelectedPaint != NULL)
-	{
-		IVariable* pSelectedPaintName = GetChildVar(m_pSelectedPaint, "name");
-		if (pSelectedPaintName != NULL)
-		{
-			pSelectedPaintName->RemoveOnSetCallback(functor(*this, &CVehiclePaintsPanel::OnSelectedPaintNameChanged));
-		}
-
-		IVariable* pSeletedPaintMaterial = GetChildVar(m_pSelectedPaint, "material");
-		if (pSeletedPaintMaterial != NULL)
-		{
-			pSeletedPaintMaterial->RemoveOnSetCallback(functor(*this, &CVehiclePaintsPanel::OnSelectedPaintMaterialChanged));
-		}
-	}
-
-	m_paintProperties.RemoveAllItems();
-	m_pSelectedPaint = NULL;
+	m_pPaintProperties->Clear();
+	m_pSelectedPaint = nullptr;
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::ShowPaintPropertiesByName(const string& paintName)
 {
-	IVariable* pPaint = GetPaintVarByName(paintName);
-	ShowPaintProperties(pPaint);
+	ShowPaintProperties(GetPaintVarByName(paintName));
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::ShowPaintPropertiesByVarIndex(int paintVarIndex)
 {
-	IVariable* pPaint = GetPaintVarByIndex(paintVarIndex);
-	ShowPaintProperties(pPaint);
+	ShowPaintProperties(GetPaintVarByIndex(paintVarIndex));
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::ShowPaintProperties(IVariable* pPaint)
 {
-	assert(pPaint);
-	if (pPaint == NULL)
-	{
-		return;
-	}
-
 	HidePaintProperties();
+	if (!pPaint)
+		return;
 	CVarBlockPtr pVarBlock(new CVarBlock());
 	pVarBlock->AddVariable(pPaint);
-	m_paintProperties.AddVarBlock(pVarBlock);
-	m_paintProperties.EnableUpdateCallback(true);
-
 	m_pSelectedPaint = pPaint;
-
-	if (m_pSelectedPaint != NULL)
-	{
-		IVariable* pSelectedPaintName = GetChildVar(m_pSelectedPaint, "name");
-		if (pSelectedPaintName != NULL)
-		{
-			pSelectedPaintName->AddOnSetCallback(functor(*this, &CVehiclePaintsPanel::OnSelectedPaintNameChanged));
-		}
-
-		IVariable* pSeletedPaintMaterial = GetChildVar(m_pSelectedPaint, "material");
-		if (pSeletedPaintMaterial != NULL)
-		{
-			pSeletedPaintMaterial->AddOnSetCallback(functor(*this, &CVehiclePaintsPanel::OnSelectedPaintMaterialChanged));
-		}
-	}
+	m_pPaintProperties->SetVarBlock(pVarBlock);
+	m_pPaintProperties->expandAll();
 }
 
-//////////////////////////////////////////////////////////////////////////
 IVariable* CVehiclePaintsPanel::GetPaintVarByName(const string& paintName)
 {
-	if (m_pPaints == NULL)
+	if (!m_pPaints)
+		return nullptr;
+	for (int index = 0; index < m_pPaints->GetNumVariables(); ++index)
 	{
-		return NULL;
-	}
-
-	for (int i = 0; i < m_pPaints->GetNumVariables(); i++)
-	{
-		IVariable* pPaint = m_pPaints->GetVariable(i);
-		IVariable* pPaintName = GetChildVar(pPaint, "name");
-		if (pPaintName != NULL)
+		IVariable* pPaint = m_pPaints->GetVariable(index);
+		if (IVariable* pName = GetChildVar(pPaint, "name"))
 		{
-			string currentPaintName;
-			pPaintName->Get(currentPaintName);
-
-			if (paintName.CompareNoCase(currentPaintName) == 0)
-			{
+			string currentName;
+			pName->Get(currentName);
+			if (paintName.CompareNoCase(currentName) == 0)
 				return pPaint;
-			}
 		}
 	}
-
-	return NULL;
+	return nullptr;
 }
 
-//////////////////////////////////////////////////////////////////////////
 IVariable* CVehiclePaintsPanel::GetPaintVarByIndex(int index)
 {
-	if (m_pPaints == NULL)
-	{
-		return NULL;
-	}
-
-	if (index < 0 || m_pPaints->GetNumVariables() <= index)
-	{
-		return NULL;
-	}
-
-	return m_pPaints->GetVariable(index);
+	return m_pPaints && index >= 0 && index < m_pPaints->GetNumVariables() ? m_pPaints->GetVariable(index) : nullptr;
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CVehiclePaintsPanel::OnSelectedPaintNameChanged(IVariable* pVar)
+void CVehiclePaintsPanel::OnSelectedPaintNameChanged(IVariable* pVariable)
 {
-	assert(pVar != NULL);
-
+	if (!pVariable)
+		return;
 	string name;
-	pVar->Get(name);
-
+	pVariable->Get(name);
 	RenameSelectedPaintName(name);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CVehiclePaintsPanel::OnSelectedPaintMaterialChanged(IVariable* pVar)
-{
-
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CVehiclePaintsPanel::UpdateAssignMaterialButtonState()
 {
-	CMaterial* pMaterial = GetIEditor()->GetMaterialManager()->GetCurrentMaterial();
-	bool materialSelected = (pMaterial != NULL);
-
-	m_applyMaterialButton.EnableWindow(materialSelected);
+	m_pAssignMaterialButton->setEnabled(GetIEditor()->GetMaterialManager()->GetCurrentMaterial() != nullptr);
 }

@@ -14,7 +14,6 @@ def build(bld):
 		target = 'EditorCryLink',
 		vs_filter = 'Sandbox/Plugins/Extensions',
 		file_list = 'editorplugin.waf_files',
-		force_disable_mfc = True,
 		includes = [
 			'..',
 			Path('Code/CryExtensions/CryLink/Interface')

@@ -2,44 +2,34 @@
 
 #pragma once
 
-// CSmartObjectHelperDialog dialog
+#include "SmartObjectListDialog.h"
 
-class CSmartObjectHelperDialog : public CDialog
+#include <CryString/CryString.h>
+
+class CSmartObjectHelperDialog : public CSmartObjectListDialog
 {
-	DECLARE_DYNAMIC(CSmartObjectHelperDialog)
+public:
+	CSmartObjectHelperDialog(QWidget* pParent = nullptr, bool allowEmpty = true, bool fromTemplate = false, bool showAuto = false);
+
+	void SetSOHelper(const string& className, const string& helper)
+	{
+		m_className = className;
+		m_soHelper = helper;
+		OnRefreshBtn();
+	}
+	const string& GetSOHelper() const { return m_soHelper; }
 
 private:
-	CString  m_sClassName;
-	CString  m_sSOHelper;
-	CListBox m_wndHelperList;
-	bool     m_bAllowEmpty;
-	bool     m_bFromTemplate;
-	bool     m_bShowAuto;
+	void OnSelectionChanged() override;
+	void OnNewBtn() override;
+	void OnEditBtn() override;
+	void OnDeleteBtn() override;
+	void OnRefreshBtn() override;
+	void UpdateDescription();
 
-public:
-	CSmartObjectHelperDialog(CWnd* pParent = NULL, bool bAllowEmpty = true, bool bFromTemplate = false, bool bShowAuto = false);
-	virtual ~CSmartObjectHelperDialog();
-
-	void    SetSOHelper(const CString& sClassName, const CString& sSOHelper) { m_sClassName = sClassName; m_sSOHelper = sSOHelper; }
-	CString GetSOHelper()                                                    { return m_sSOHelper; }
-
-	// Dialog Data
-	enum { IDD = IDD_AIANCHORS };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);      // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnLbnDblClk();
-	afx_msg void OnLbnSelchangeHelper();
-	afx_msg void OnNewBtn();
-	afx_msg void OnEditBtn();
-	afx_msg void OnDeleteBtn();
-	afx_msg void OnRefreshBtn();
-
-	void         UpdateDescription();
-
-public:
-	virtual BOOL OnInitDialog();
+	string m_className;
+	string m_soHelper;
+	bool   m_allowEmpty;
+	bool   m_fromTemplate;
+	bool   m_showAuto;
 };

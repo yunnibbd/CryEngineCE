@@ -11,7 +11,7 @@
 #include <Cry3DEngine/ImageExtensionHelper.h>
 #include <CryRenderer/IRenderer.h>
 
-CFile* CTextureCompression::m_pFile = NULL;
+CCryMemFile* CTextureCompression::m_pFile = NULL;
 CryCriticalSection CTextureCompression::m_sFileLock;
 
 CTextureCompression::CTextureCompression(const bool bHighQuality)
@@ -27,7 +27,7 @@ void CTextureCompression::SaveCompressedMipmapLevel(const void* data, size_t siz
 	m_pFile->Write(data, size);
 }
 
-void CTextureCompression::WriteDDSToFile(CFile& file, unsigned char* dat, int w, int h, int Size, ETEX_Format eSrcF, ETEX_Format eDstF, int NumMips, const bool bHeader, const bool bDither)
+void CTextureCompression::WriteDDSToFile(CCryMemFile& file, unsigned char* dat, int w, int h, int Size, ETEX_Format eSrcF, ETEX_Format eDstF, int NumMips, const bool bHeader, const bool bDither)
 {
 	if (bHeader)
 	{

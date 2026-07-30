@@ -2,75 +2,65 @@
 
 #pragma once
 
-#include "Dialogs/ToolbarDialog.h"
 #include "IDataBaseItem.h"
+
+#include <EditorFramework/Editor.h>
+
+class CEntityProtLibDialog;
+class QTabWidget;
 
 #define DATABASE_VIEW_NAME "DataBase View"
 #define DATABASE_VIEW_VER  "1.00"
 
-class CEntityProtLibDialog;
-
 //////////////////////////////////////////////////////////////////////////
-// Pages of the data base dialog.
+// Pages of the data base dialog. The page implementations are being
+// migrated independently; this small interface keeps the Qt container
+// decoupled from their temporary native-window representation.
 //////////////////////////////////////////////////////////////////////////
-class CDataBaseDialogPage : public CToolbarDialog
+class CDataBaseDialogPage
 {
-	DECLARE_DYNAMIC(CDataBaseDialogPage)
 public:
-	CDataBaseDialogPage(UINT nIDTemplate, CWnd* pParentWnd = NULL) : CToolbarDialog(nIDTemplate, pParentWnd) {}
+	virtual ~CDataBaseDialogPage() = default;
 
-	//! This dialog is activated.
 	virtual void SetActive(bool bActive) = 0;
 	virtual void Update() = 0;
+	virtual QWidget* GetWidget() { return nullptr; }
+	virtual bool     TrySelectItem(IDataBaseItem*) { return false; }
+	virtual void     ReloadLibraries() {}
+	virtual void     SelectLibraryByName(const string&) {}
 };
 
-/** Main dialog window of DataBase window.
+/** Qt container for the legacy library pages.
+ *
+ * The former MFC tab dialog has been removed. Individual library pages are
+ * displayed directly as native QWidget pages.
  */
-class CDataBaseDialog : public CToolbarDialog
+class CDataBaseDialog final : public CDockableEditor
 {
-	DECLARE_DYNCREATE(CDataBaseDialog)
+	Q_OBJECT
+
 public:
-	CDataBaseDialog(CWnd* pParent = NULL);
-	virtual ~CDataBaseDialog();
+	explicit CDataBaseDialog(QWidget* pParent = nullptr);
+	~CDataBaseDialog() override;
 
-	enum { IDD = IDD_DATABASE };
+	static CDataBaseDialog* Open();
 
-	//! Select Object/Terrain
-	CDataBaseDialogPage* SelectDialog(EDataBaseItemType type, IDataBaseItem* pItem = NULL);
+	const char* GetEditorName() const override { return DATABASE_VIEW_NAME; }
+	QRect       GetPaneRect() override { return QRect(0, 0, 800, 500); }
 
+	CDataBaseDialogPage* SelectDialog(EDataBaseItemType type, IDataBaseItem* pItem = nullptr);
 	CDataBaseDialogPage* GetPage(int num);
-	int                  GetSelection() { return m_selectedCtrl; }
+	int                  GetSelection() const { return m_selectedCtrl; }
 
-	void                 AddTab(const char* szTitle, CDataBaseDialogPage* wnd);
-	CDataBaseDialogPage* GetCurrent();
+	void                 AddTab(const char* szTitle, CDataBaseDialogPage* pPage);
+	CDataBaseDialogPage* GetCurrent() const;
+	void                 Update();
 
-	//! Called every frame.
-	void Update();
+private:
+	void Activate(CDataBaseDialogPage* pPage, bool bActive);
+	void Select(int num);
 
-protected:
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-	virtual void PostNcDestroy();
-
-	void         DoDataExchange(CDataExchange* pDX);
-	BOOL         OnInitDialog();
-	BOOL         OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo);
-
-	//! Activates/Deactivates dialog window.
-	void         Activate(CDataBaseDialogPage* dlg, bool bActive);
-	void         Select(int num);
-
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnTabSelect(NMHDR* pNMHDR, LRESULT* pResult);
-
-	DECLARE_MESSAGE_MAP()
-
-	CTabCtrl m_tabCtrl;
-	CImageList                        m_tabImageList;
+	QTabWidget*                       m_pTabWidget { nullptr };
 	std::vector<CDataBaseDialogPage*> m_windows;
-	int                               m_selectedCtrl;
-
-	//////////////////////////////////////////////////////////////////////////
-	// Menu.
-	//CXTMenuBar m_menubar;
+	int                               m_selectedCtrl { -1 };
 };

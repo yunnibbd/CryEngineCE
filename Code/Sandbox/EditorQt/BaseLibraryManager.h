@@ -58,9 +58,9 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 	//! Add Item library.
 	virtual IDataBaseLibrary* AddLibrary(const string& library, bool bSetFullFilename = false);
-	inline IDataBaseLibrary*  AddLibrary(const char* library, bool bSetFullFilename = false) { return AddLibrary(string(library), bSetFullFilename); } // for CString conversion
+	inline IDataBaseLibrary*  AddLibrary(const char* library, bool bSetFullFilename = false) { return AddLibrary(string(library), bSetFullFilename); }
 	virtual void              DeleteLibrary(const string& library);
-	inline void               DeleteLibrary(const char* library)                             { return DeleteLibrary(string(library)); } // for CString conversion
+	inline void               DeleteLibrary(const char* library)                             { return DeleteLibrary(string(library)); }
 	//! Get number of libraries.
 	virtual int               GetLibraryCount() const                                        { return m_libs.size(); }
 	//! Get number of modified libraries.
@@ -76,13 +76,13 @@ public:
 	virtual IDataBaseLibrary* FindLibrary(const string& library);
 
 	//! Find Items Library by name.
-	inline IDataBaseLibrary* FindLibrary(const char* library) { return FindLibrary(string(library)); } // for CString conversion
+	inline IDataBaseLibrary* FindLibrary(const char* library) { return FindLibrary(string(library)); }
 
 	//! Load Items library.
 	virtual IDataBaseLibrary* LoadLibrary(const string& filename, bool bReload = false);
 
 	//! Load Items library.
-	inline IDataBaseLibrary* LoadLibrary(const char* filename, bool bReload = false) { return LoadLibrary(string(filename), bReload); } // for CString conversion
+	inline IDataBaseLibrary* LoadLibrary(const char* filename, bool bReload = false) { return LoadLibrary(string(filename), bReload); }
 
 	//! Save all modified libraries.
 	virtual void SaveAllLibs();

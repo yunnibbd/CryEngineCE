@@ -2,84 +2,102 @@
 
 #include "stdafx.h"
 #include "JoystickPropertiesDlg.h"
-#include "Resource.h"
 
-// CJoystickPropertiesDlg dialog
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QGridLayout>
+#include <QGroupBox>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
 
-IMPLEMENT_DYNAMIC(CJoystickPropertiesDlg, CDialog)
-
-CJoystickPropertiesDlg::CJoystickPropertiesDlg(CWnd* pParent /*=NULL*/)
-	: CDialog(IDD_FACEED_JOYSTICK_PROPERTIES, pParent)
+CJoystickPropertiesDlg::CJoystickPropertiesDlg(QWidget* pParent)
+	: CEditorDialog(QStringLiteral("FacialJoystickProperties"), pParent)
 {
 	m_names[0] = m_names[1] = "<UNSET>";
 	m_scales[0] = m_scales[1] = 1.0f;
 	m_flippeds[0] = m_flippeds[1] = false;
 	m_offsets[0] = m_offsets[1] = 0.0f;
 	m_enableds[0] = m_enableds[1] = true;
-}
 
-CJoystickPropertiesDlg::~CJoystickPropertiesDlg()
-{
-}
+	setWindowTitle(tr("Joystick Properties"));
 
-void CJoystickPropertiesDlg::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_CHANNEL_X, m_nameEdits[0]);
-	DDX_Control(pDX, IDC_FLIPPED_X, m_flippedButtons[0]);
-
-	DDX_Control(pDX, IDC_CHANNEL_Y, m_nameEdits[1]);
-	DDX_Control(pDX, IDC_FLIPPED_Y, m_flippedButtons[1]);
-}
-
-BEGIN_MESSAGE_MAP(CJoystickPropertiesDlg, CDialog)
-END_MESSAGE_MAP()
-
-// CJoystickPropertiesDlg message handlers
-
-BOOL CJoystickPropertiesDlg::OnInitDialog()
-{
-	BOOL bReturnValue = __super::OnInitDialog();
-
-	m_scaleEdits[0].Create(this, IDC_VIDEO_SCALE_X);
-	m_scaleEdits[0].SetRange(-(1e+10), (1e+10));
-	m_offsetEdits[0].Create(this, IDC_VIDEO_OFFSET_X);
-	m_offsetEdits[0].SetRange(-(1e+10), (1e+10));
-
-	m_scaleEdits[1].Create(this, IDC_VIDEO_SCALE_Y);
-	m_scaleEdits[1].SetRange(-(1e+10), (1e+10));
-	m_offsetEdits[1].Create(this, IDC_VIDEO_OFFSET_Y);
-	m_offsetEdits[1].SetRange(-(1e+10), (1e+10));
+	auto* pChannels = new QGroupBox(tr("Channels"), this);
+	auto* pChannelsLayout = new QGridLayout(pChannels);
+	auto* pVideo = new QGroupBox(tr("Video Import Settings"), this);
+	auto* pVideoLayout = new QGridLayout(pVideo);
+	const char* axisNames[] = { "X", "Y" };
 
 	for (int axis = 0; axis < 2; ++axis)
 	{
-		m_nameEdits[axis].SetWindowText(m_names[axis].c_str());
-		m_nameEdits[axis].EnableWindow(m_enableds[axis]);
-		m_flippedButtons[axis].SetCheck(m_flippeds[axis]);
-		m_flippedButtons[axis].EnableWindow(m_enableds[axis]);
-		m_scaleEdits[axis].SetValue(m_scales[axis]);
-		m_scaleEdits[axis].EnableWindow(m_enableds[axis]);
-		m_offsetEdits[axis].SetValue(m_offsets[axis]);
-		m_offsetEdits[axis].EnableWindow(m_enableds[axis]);
+		m_nameEdits[axis] = new QLineEdit(this);
+		m_nameEdits[axis]->setReadOnly(true);
+		m_flippedButtons[axis] = new QCheckBox(tr("Flipped"), this);
+		m_scaleEdits[axis] = new QDoubleSpinBox(this);
+		m_offsetEdits[axis] = new QDoubleSpinBox(this);
+		for (QDoubleSpinBox* pSpinBox : { m_scaleEdits[axis], m_offsetEdits[axis] })
+		{
+			pSpinBox->setRange(-1.0e10, 1.0e10);
+			pSpinBox->setDecimals(6);
+		}
+
+		pChannelsLayout->addWidget(new QLabel(tr("%1 Channel:").arg(axisNames[axis]), this), axis, 0);
+		pChannelsLayout->addWidget(m_nameEdits[axis], axis, 1);
+		pChannelsLayout->addWidget(m_flippedButtons[axis], axis, 2);
+		pVideoLayout->addWidget(new QLabel(tr("%1 Scale:").arg(axisNames[axis]), this), axis, 0);
+		pVideoLayout->addWidget(m_scaleEdits[axis], axis, 1);
+		pVideoLayout->addWidget(new QLabel(tr("Offset:"), this), axis, 2);
+		pVideoLayout->addWidget(m_offsetEdits[axis], axis, 3);
 	}
 
-	return bReturnValue;
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addWidget(pChannels);
+	pLayout->addWidget(pVideo);
+	pLayout->addWidget(pButtons);
+	setLayout(pLayout);
+
+	connect(pButtons, &QDialogButtonBox::accepted, this, [this]()
+	{
+		StoreValues();
+		accept();
+	});
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	resize(560, 260);
 }
 
-void CJoystickPropertiesDlg::OnOK()
+int CJoystickPropertiesDlg::DoModal()
+{
+	LoadValues();
+	return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
+}
+
+void CJoystickPropertiesDlg::LoadValues()
 {
 	for (int axis = 0; axis < 2; ++axis)
 	{
-		CString text;
-		m_nameEdits[axis].GetWindowText(text);
-		m_names[axis] = text.GetString();
-		m_flippeds[axis] = m_flippedButtons[axis].GetCheck();
-		m_scales[axis] = m_scaleEdits[axis].GetValue();
-		m_offsets[axis] = m_offsetEdits[axis].GetValue();
+		m_nameEdits[axis]->setText(QString::fromLocal8Bit(m_names[axis].c_str()));
+		m_flippedButtons[axis]->setChecked(m_flippeds[axis]);
+		m_scaleEdits[axis]->setValue(m_scales[axis]);
+		m_offsetEdits[axis]->setValue(m_offsets[axis]);
+		m_nameEdits[axis]->setEnabled(m_enableds[axis]);
+		m_flippedButtons[axis]->setEnabled(m_enableds[axis]);
+		m_scaleEdits[axis]->setEnabled(m_enableds[axis]);
+		m_offsetEdits[axis]->setEnabled(m_enableds[axis]);
 	}
+}
 
-	CDialog::OnOK();
+void CJoystickPropertiesDlg::StoreValues()
+{
+	for (int axis = 0; axis < 2; ++axis)
+	{
+		m_names[axis] = m_nameEdits[axis]->text().toLocal8Bit().constData();
+		m_flippeds[axis] = m_flippedButtons[axis]->isChecked();
+		m_scales[axis] = float(m_scaleEdits[axis]->value());
+		m_offsets[axis] = float(m_offsetEdits[axis]->value());
+	}
 }
 
 void CJoystickPropertiesDlg::SetChannelName(int axis, const string& channelName)

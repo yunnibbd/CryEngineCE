@@ -232,8 +232,6 @@ macro(copy_binary_files_to_target)
 			deploy_runtime_files("${QT_DEPLOY_ROOT}/PySide2/shiboken2.cp37-win_amd64.pyd" "")
 			file(COPY ${QT_DEPLOY_ROOT}/Qt/plugins DESTINATION ${base_outdir})
 
-			deploy_runtime_files("${SDK_DIR}/XT_13_4/bin_vc14/*.dll" "")
-			deploy_runtime_files("${SDK_DIR}/XT_13_4/bin_vc14/*.pdb" "")
 			deploy_pyside()
 		endif()
 	endif ()
@@ -271,4 +269,3 @@ macro(copy_binary_files_to_target)
 	endif()
   message( STATUS "copy_binary_files_to_target end" )
 endmacro()
-

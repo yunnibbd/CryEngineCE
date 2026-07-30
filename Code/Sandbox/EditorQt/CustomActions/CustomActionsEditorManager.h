@@ -18,8 +18,8 @@ public:
 	void ReloadCustomActionGraphs();
 	void SaveCustomActionGraphs();
 	void SaveAndReloadCustomActionGraphs();
-	bool NewCustomAction(CString& filename);
-	void GetCustomActions(std::vector<CString>& values) const;
+	bool NewCustomAction(string& filename);
+	void GetCustomActions(std::vector<string>& values) const;
 
 private:
 	void LoadCustomActionGraphs();

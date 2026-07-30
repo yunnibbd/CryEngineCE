@@ -177,9 +177,9 @@ public:
 	int  MoveObjects(const AABB& box, const Vec3& offset, int nRot = 0, bool bIsCopy = false);
 
 	//! Selects/Unselects all objects within 2d rectangle in given viewport.
-	void SelectObjectsInRect(CViewport* view, const CRect& rect, ESelectOp bSelect);
-	void FindSelectableObjectsInRect(CViewport* view, const CRect& rect, std::vector<CBaseObject*>& selectableObjects);
-	void FindObjectsInRect(CViewport* view, const CRect& rect, std::vector<CryGUID>& guids);
+	void SelectObjectsInRect(CViewport* view, const RECT& rect, ESelectOp bSelect);
+	void FindSelectableObjectsInRect(CViewport* view, const RECT& rect, std::vector<CBaseObject*>& selectableObjects);
+	void FindObjectsInRect(CViewport* view, const RECT& rect, std::vector<CryGUID>& guids);
 
 	bool IsObjectSelectableInHitContext(CViewport* view, HitContext& hc, CBaseObject* obj);
 

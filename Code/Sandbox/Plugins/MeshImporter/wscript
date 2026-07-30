@@ -21,12 +21,10 @@ def build(bld):
 		vs_filter                   = 'Sandbox/Plugins',
 		file_list                   = 'meshimporter.waf_files',
 		defines                     = [ 'BUILDING_FBX_TOOL' ],
-		includes                    = [ Path('Code/SDKs/FbxSdk/include'), Path('Code/Sandbox/Plugins/MFCToolsPlugin') ],
-		use                         = [ 'MFCToolsPlugin'],
+		includes                    = [ Path('Code/SDKs/FbxSdk/include') ],
 		use_module                  = ['mikkelsen'],
 		pch                         = 'StdAfx.cpp',
 		win_x64_debug_libpath       = Path('Code/SDKs/FbxSdk/lib/' + fbx_sdk_subfolder + '/x64/debug'),
 		win_x64_profile_libpath     = Path('Code/SDKs/FbxSdk/lib/' + fbx_sdk_subfolder + '/x64/release'),
 		lib                         = 'libfbxsdk-md',
 	)
-

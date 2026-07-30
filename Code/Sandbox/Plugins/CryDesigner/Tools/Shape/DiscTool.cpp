@@ -42,7 +42,7 @@ void DiscTool::Register()
 	Register2DShape(m_pBasePolygon->Flip());
 }
 
-bool DiscTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool DiscTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	bool bKeepInitPlane = m_Phase == eDiscPhase_Radius ? true : false;
 	bool kSearchAllShelves = m_Phase == eDiscPhase_Done ? true : false;
@@ -105,7 +105,7 @@ bool DiscTool::SnapAngleBy90Degrees(float angle, float& outSnappedAngle)
 	return true;
 }
 
-bool DiscTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool DiscTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase == eDiscPhase_Done)
 	{

@@ -8,12 +8,6 @@
 
 #include <CryCore/Platform/platform.h>
 
-// MFC & XTToolkit Pro headers.
-#define CRY_USE_MFC
-#define CRY_USE_ATL
-#define CRY_USE_XT
-#include <CryCore/Platform/CryAtlMfc.h>
-
 // STL headers.
 
 #include <vector>

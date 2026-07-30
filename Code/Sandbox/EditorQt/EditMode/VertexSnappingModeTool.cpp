@@ -130,7 +130,7 @@ bool CVertexSnappingModeTool::MouseCallback(CViewport* view, EMouseEvent event, 
 	return true;
 }
 
-bool CVertexSnappingModeTool::HitTest(CViewport* view, const CPoint& point, CBaseObject* pExcludedObj, Vec3* outHitPos, CBaseObjectPtr& pHitObject, std::vector<CBaseObjectPtr>& outObjects)
+bool CVertexSnappingModeTool::HitTest(CViewport* view, const POINT& point, CBaseObject* pExcludedObj, Vec3* outHitPos, CBaseObjectPtr& pHitObject, std::vector<CBaseObjectPtr>& outObjects)
 {
 	if (VertexSnappingCVars::ed_vert_snapping_show_spatial_partition)
 		m_DebugBoxes.clear();

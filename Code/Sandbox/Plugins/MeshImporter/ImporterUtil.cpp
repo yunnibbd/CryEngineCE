@@ -13,13 +13,14 @@
 
 // EditorQt.
 #include <AssetSystem/Asset.h>
-#include "Util/FileUtil.h"
 
 #include <CrySystem/IProjectManager.h>
 #include <CryRenderer/IRenderAuxGeom.h>
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 #include <QTextStream>
@@ -193,11 +194,37 @@ bool IsAssetPath(const string& filePath)
 	return !IsPathAbsolute(filePath) || IsInDirectory(filePath, PathUtil::GetGameProjectAssetsPath());
 }
 
+bool FilesAreIdentical(const QString& first, const QString& second)
+{
+	QFile firstFile(first);
+	QFile secondFile(second);
+	if (!firstFile.open(QIODevice::ReadOnly) || !secondFile.open(QIODevice::ReadOnly) || firstFile.size() != secondFile.size())
+	{
+		return false;
+	}
+
+	constexpr qint64 chunkSize = 64 * 1024;
+	while (!firstFile.atEnd())
+	{
+		if (firstFile.read(chunkSize) != secondFile.read(chunkSize))
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+bool FilesAreIdentical(const string& first, const string& second)
+{
+	return FilesAreIdentical(QtUtil::ToQString(first), QtUtil::ToQString(second));
+}
+
 bool CopyNoOverwrite(const QString& from, const QString& to, bool bSilent)
 {
 	if (QFileInfo(to).exists())
 	{
-		if (CFileUtil::CompareFiles(QtUtil::ToString(to).c_str(), QtUtil::ToString(from).c_str()))
+		if (FilesAreIdentical(to, from))
 		{
 			LogPrintf("File %s already exists and is identical to %s. Skip copying.",
 			          QtUtil::ToString(to).c_str(),
@@ -248,7 +275,7 @@ bool CopyAllowOverwrite(const string& from, const string& to)
 		return false; // Source file does not exist and copy operation is considered to be unsuccessful.
 	}
 
-	if (CFileUtil::CompareFiles(to.c_str(), from.c_str()))
+	if (FilesAreIdentical(to, from))
 	{
 		return true; // Files are identical and copy operation is considered to be successful.
 	}

@@ -5,10 +5,6 @@
 #include <CryCore/Project/CryModuleDefs.h>
 #include <CryCore/Platform/platform.h>
 
-//TODO : remove this, but there are many compilation errors. The particle editor should not include MFC.
-#define CRY_USE_MFC
-#include <CryCore/Platform/CryAtlMfc.h>
-
 #include "EditorCommon.h"
 #include "IEditor.h"
 #include "IPlugin.h"

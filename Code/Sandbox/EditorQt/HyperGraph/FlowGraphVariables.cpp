@@ -50,7 +50,9 @@ bool ChooseDialog(IVariable* pVar, std::vector<SItem>& outItems, string& outText
 		{
 			item.desc += _T(" [Excel]");
 		}
-		item.desc.AppendFormat(" - Required Actors: %d", script.numRequiredActors);
+		string actorCount;
+		actorCount.Format(" - Required Actors: %d", script.numRequiredActors);
+		item.desc += actorCount;
 		if (script.desc && script.desc[0] != '\0')
 		{
 			item.desc += _T("\r\nDescription: ");

@@ -21,7 +21,7 @@ public:
 
 	void                 CreateInspectorWidgets(CInspectorWidgetCreator& creator) override;
 
-	virtual int          MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual int          MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags);
 	virtual void         GetLocalBounds(AABB& box);
 	virtual void         SetHidden(bool bHidden);
 	virtual void         UpdateVisibility(bool visible);

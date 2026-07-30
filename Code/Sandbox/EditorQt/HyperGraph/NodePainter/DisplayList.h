@@ -3,6 +3,7 @@
 #pragma once
 
 #include <Gdiplus.h>
+#include <CryString/StringUtils.h>
 #include <map>
 #include <vector>
 
@@ -335,23 +336,23 @@ public:
 		if (m_rect.IsEmptyArea())
 		{
 			if (m_pFormat)
-				pGr->DrawString(m_string, m_string.GetLength(), m_pFont, m_location, m_pFormat, m_pBrush);
+				pGr->DrawString(m_string.c_str(), static_cast<INT>(m_string.length()), m_pFont, m_location, m_pFormat, m_pBrush);
 			else
-				pGr->DrawString(m_string, m_string.GetLength(), m_pFont, m_location, m_pBrush);
+				pGr->DrawString(m_string.c_str(), static_cast<INT>(m_string.length()), m_pFont, m_location, m_pBrush);
 		}
 		else
 		{
 			if (m_pFormat)
 			{
 				m_pFormat->SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-				pGr->DrawString(m_string, m_string.GetLength(), m_pFont, m_rect, m_pFormat, m_pBrush);
+				pGr->DrawString(m_string.c_str(), static_cast<INT>(m_string.length()), m_pFont, m_rect, m_pFormat, m_pBrush);
 			}
 			else
 			{
 				Gdiplus::StringFormat format;
 				format.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
 				format.SetAlignment(Gdiplus::StringAlignmentNear);
-				pGr->DrawString(m_string, m_string.GetLength(), m_pFont, m_rect, &format, m_pBrush);
+				pGr->DrawString(m_string.c_str(), static_cast<INT>(m_string.length()), m_pFont, m_rect, &format, m_pBrush);
 			}
 		}
 	}
@@ -368,9 +369,9 @@ public:
 			return Gdiplus::RectF(0, 0, 0, 0);
 		Gdiplus::RectF rect;
 		if (m_pFormat)
-			pGr->MeasureString(m_string, m_string.GetLength(), m_pFont, m_location, m_pFormat, &rect);
+			pGr->MeasureString(m_string.c_str(), static_cast<INT>(m_string.length()), m_pFont, m_location, m_pFormat, &rect);
 		else
-			pGr->MeasureString(m_string, m_string.GetLength(), m_pFont, m_location, &rect);
+			pGr->MeasureString(m_string.c_str(), static_cast<INT>(m_string.length()), m_pFont, m_location, &rect);
 		return rect;
 	}
 
@@ -381,12 +382,14 @@ public:
 	CDisplayString* SetLocation(const Gdiplus::PointF& location)    { m_location = location; InvalidateBoundsCache(); return this; }
 	CDisplayString* SetFont(Gdiplus::Font* pFont)                   { m_pFont = pFont; InvalidateBoundsCache(); return this; }
 	CDisplayString* SetBrush(Gdiplus::Brush* pBrush)                { m_pBrush = pBrush; InvalidateBoundsCache(); return this; }
-	CDisplayString* SetText(const CStringW& text)                   { m_string = text; InvalidateBoundsCache(); return this; }
-	CDisplayString* SetText(const CString& text)                    { m_string = text; InvalidateBoundsCache(); return this; }
+	CDisplayString* SetText(const wchar_t* text)                    { m_string = text ? text : L""; InvalidateBoundsCache(); return this; }
+	CDisplayString* SetText(const std::wstring& text)               { m_string = text; InvalidateBoundsCache(); return this; }
+	CDisplayString* SetText(const char* text)                       { m_string = CryStringUtils::UTF8ToWStr(text ? text : "").c_str(); InvalidateBoundsCache(); return this; }
+	CDisplayString* SetText(const string& text)                     { return SetText(text.c_str()); }
 	CDisplayString* SetStringFormat(Gdiplus::StringFormat* pFormat) { m_pFormat = pFormat; InvalidateBoundsCache(); return this; }
 
 private:
-	CStringW               m_string;
+	std::wstring           m_string;
 	Gdiplus::Font*         m_pFont;
 	Gdiplus::Brush*        m_pBrush;
 	Gdiplus::StringFormat* m_pFormat;

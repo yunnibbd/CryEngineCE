@@ -5,11 +5,15 @@
 #include <CryCore/Project/CryModuleDefs.h>
 #include <CryCore/Platform/platform.h>
 
-#define CRY_USE_MFC
 #define CRY_SUPPRESS_CRYENGINE_WINDOWS_FUNCTION_RENAMING
-#include <CryCore/Platform/CryAtlMfc.h>
+
+#ifndef MK_ALT
+	#define MK_ALT 0x20
+#endif
 
 #include <CryExtension/CryGUID.h>
+
+#include "EditorGeometry.h"
 
 #include <QMetaType>
 Q_DECLARE_METATYPE(CryGUID);

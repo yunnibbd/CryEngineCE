@@ -1,5 +1,62 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
+// Windows command and status identifiers historically supplied by afxres.h.
+// Keep the established numeric values so existing menus and accelerators remain stable.
+#define IDS_EDITOR_APP_TITLE                                                               0xE000
+#define IDS_EDITOR_IDLE_MESSAGE                                                            0xE001
+#define ID_FILE_NEW                                                                        0xE100
+#define ID_FILE_OPEN                                                                       0xE101
+#define ID_FILE_CLOSE                                                                      0xE102
+#define ID_FILE_SAVE                                                                       0xE103
+#define ID_FILE_SAVE_AS                                                                    0xE104
+#define ID_FILE_MRU_FILE1                                                                  0xE110
+#define ID_FILE_MRU_FILE2                                                                  0xE111
+#define ID_FILE_MRU_FILE3                                                                  0xE112
+#define ID_FILE_MRU_FILE4                                                                  0xE113
+#define ID_FILE_MRU_FILE5                                                                  0xE114
+#define ID_FILE_MRU_FILE6                                                                  0xE115
+#define ID_FILE_MRU_FILE7                                                                  0xE116
+#define ID_FILE_MRU_FILE8                                                                  0xE117
+#define ID_FILE_MRU_FILE9                                                                  0xE118
+#define ID_FILE_MRU_FILE10                                                                 0xE119
+#define ID_FILE_MRU_FILE11                                                                 0xE11A
+#define ID_FILE_MRU_FILE12                                                                 0xE11B
+#define ID_FILE_MRU_FILE13                                                                 0xE11C
+#define ID_FILE_MRU_FILE14                                                                 0xE11D
+#define ID_FILE_MRU_FILE15                                                                 0xE11E
+#define ID_FILE_MRU_FILE16                                                                 0xE11F
+#define ID_EDIT_CLEAR                                                                      0xE120
+#define ID_EDIT_CLEAR_ALL                                                                  0xE121
+#define ID_EDIT_COPY                                                                       0xE122
+#define ID_EDIT_CUT                                                                        0xE123
+#define ID_EDIT_FIND                                                                       0xE124
+#define ID_EDIT_PASTE                                                                      0xE125
+#define ID_EDIT_REPEAT                                                                     0xE128
+#define ID_EDIT_REPLACE                                                                    0xE129
+#define ID_EDIT_SELECT_ALL                                                                 0xE12A
+#define ID_EDIT_UNDO                                                                       0xE12B
+#define ID_EDIT_REDO                                                                       0xE12C
+#define ID_WINDOW_SPLIT                                                                    0xE135
+#define ID_APP_ABOUT                                                                       0xE140
+#define ID_APP_EXIT                                                                        0xE141
+#define ID_NEXT_PANE                                                                       0xE150
+#define ID_PREV_PANE                                                                       0xE151
+#define ID_INDICATOR_EXT                                                                   0xE700
+#define ID_INDICATOR_OVR                                                                   0xE704
+#define ID_INDICATOR_REC                                                                   0xE705
+#define ID_VIEW_TOOLBAR                                                                    0xE800
+#define ID_VIEW_STATUS_BAR                                                                 0xE801
+#define IDS_EDITOR_SC_SIZE                                                                 0xEF00
+#define IDS_EDITOR_SC_MOVE                                                                 0xEF01
+#define IDS_EDITOR_SC_MINIMIZE                                                             0xEF02
+#define IDS_EDITOR_SC_MAXIMIZE                                                             0xEF03
+#define IDS_EDITOR_SC_NEXT_WINDOW                                                          0xEF04
+#define IDS_EDITOR_SC_PREV_WINDOW                                                          0xEF05
+#define IDS_EDITOR_SC_CLOSE                                                                0xEF06
+#define IDS_EDITOR_SC_RESTORE                                                              0xEF12
+#define IDS_EDITOR_SC_TASK_LIST                                                            0xEF13
+#define IDC_STATIC                                                                         (-1)
+
 #define IDB_MAIL                                                                             2
 #define IDEDIT                                                                               3
 #define IDDELETE                                                                             4
@@ -19,7 +76,6 @@
 #define IDD_VEED_SEATS_PANEL                                                                 22
 #define IDS_VEED_NEW                                                                         23
 #define IDR_MAINFRAME_SW                                                                     24
-#define IDR_MATEDIT                                                                          25
 #define IDB_PREFERENCES                                                                      26
 #define IDR_CGF                                                                              28
 #define IDR_EDIT_MODE                                                                        33
@@ -69,16 +125,12 @@
 #define IDB_LAYOUTS                                                                          128
 #define IDB_OBJECTS_BROWSER                                                                  130
 #define IDR_SOUNDPRESETS                                                                     132
-#define IDR_MATERIAL_PREVIEW                                                                 133
 #define IDI_FILE_BROWSE                                                                      139
-#define IDD_DATABASE                                                                         140
 #define IDR_DB_LIBRARY_ITEM_BAR                                                              141
-#define IDR_DB_MATERIAL_BAR                                                                  142
 #define IDB_MATERIAL_TREE                                                                    143
 #define IDD_SELECT_ENTITY_CLASS                                                              144
 #define IDR_EAXPRESETS                                                                       145
 #define IDR_DB_ENTITY                                                                        147
-#define IDD_DB_ENTITY                                                                        149
 #define IDD_DB_ENTITY_METHODS                                                                150
 #define IDD_CHECKOUT                                                                         158
 #define IDD_ERROR_REPORT                                                                     160
@@ -88,7 +140,6 @@
 #define IDI_FILEOPEN_UP                                                                      169
 #define IDR_PANEL_VEGETATION                                                                 170
 #define IDR_DYNAMIC_HELP                                                                     171
-#define IDR_DB_PREFAB_BAR                                                                    172
 #define IDB_SELECT_OBJECT_LIST                                                               173
 #define IDB_ERROR_REPORT                                                                     174
 #define IDB_FILES_IMAGE                                                                      175
@@ -101,7 +152,6 @@
 #define IDB_ENTITY_TREE                                                                      182
 #define IDR_CHARACTER_EDITOR                                                                 183
 #define IDD_CHARACTER_EDITOR                                                                 184
-#define IDD_MATEDITPREVIEWDLG                                                                189
 #define IDB_TOOLBOX                                                                          192
 #define IDI_HYPERGRAPH_GRIPPER                                                               193
 #define IDR_VEHICLE_EDITOR                                                                   194
@@ -171,8 +221,6 @@
 #define IDD_IDD_LIVECREATE_SETTINGS_PANEL                                                    306
 #define IDI_BALL_ONLINE                                                                      307
 #define IDI_BALL_OFFLINE                                                                     308
-#define IDD_MANN_FRAGMENT_EDITOR_PAGE                                                        309
-#define IDD_MANN_PREVIEWER_PAGE                                                              310
 #define IDB_MODEL_PREVIEW_FULLSCREEN                                                         312
 #define IDR_MANNEQUIN_DIALOG                                                                 313
 #define IDD_LIVECREATE_EDIT_CONNECTION                                                       314
@@ -183,7 +231,6 @@
 #define IDD_MANN_TAG_EDITOR                                                                  320
 #define IDB_WELCOME_BANNER_LIGHT                                                             322
 #define IDD_SEQUENCE_BROWSER                                                                 323
-#define IDD_MANN_TAG_DEFINITION_EDITOR                                                       324
 #define IDB_MANN_TAGDEF_TREE                                                                 325
 #define IDB_MANN_TAGDEF_TOOLBAR                                                              326
 #define IDI_LIVECREATE_RUNNING                                                               329
@@ -203,7 +250,6 @@
 #define IDD_MANN_ANIMDB_EDITOR                                                               344
 #define IDD_MANN_SUBADB_FILTER_EDITOR                                                        345
 #define IDR_UIEDITOR_MAIN                                                                    351
-#define IDD_MANN_TRANSITION_BROWSER                                                          352
 #define IDD_MANN_TRANSITIONPICKER                                                            353
 #define IDD_LIVECREATE_PICKER                                                                358
 #define IDD_LIVECREATE_ADD_TARGETS                                                           360
@@ -233,7 +279,6 @@
 #define IDR_BRUSHES                                                                          393
 #define IDR_SKY                                                                              395
 #define IDR_VIEW                                                                             396
-#define IDR_MATERIAL_BROWSER                                                                 397
 #define IDR_STDVIEWS_BAR                                                                     398
 #define IDB_BRUSH                                                                            399
 #define IDR_DB_PARTICLES_BAR                                                                 401
@@ -283,7 +328,6 @@
 #define IDD_SOURCECONTROL_DESC                                                               473
 #define IDD_GOTO                                                                             474
 #define IDD_SETTINGS_MANAGER_SKIPTOOLS                                                       501
-#define IDD_FRAGMENT_BROWSER                                                                 507
 #define IDD_SEQUENCERDIALOG                                                                  510
 #define IDD_MANN_ERROR_REPORT                                                                514
 #define IDD_MANN_FILE_MANAGER                                                                515
@@ -296,7 +340,6 @@
 #define IDD_MANN_TRANSITIONSETTINGS                                                          542
 #define IDR_MANN_TRANSITIONEDITOR_TOOLBAR                                                    543
 #define IDR_MANN_ACCELERATOR                                                                 544
-#define IDD_MANN_TRANSITION_EDITOR_PAGE                                                      545
 #define IDB_CRYDEV_LOGO                                                                      546
 #define IDR_CRYDEV_EULATEXT                                                                  547
 #define RTF                                                                                  548
@@ -373,7 +416,6 @@
 #define IDC_POINTER_GET_HEIGHT                                                               1063
 #define IDC_POINTER_FLATTEN                                                                  1064
 #define IDC_POINTER_SMOOTH                                                                   1065
-#define IDC_MATERIAL_BROWSER_LISTTYPE                                                        1066
 #define IDC_CRYSISCURSOR                                                                     1067
 #define IDC_EDIT_AGREEMENT                                                                   1068
 #define IDC_BUTTON_ACCEPT                                                                    1069
@@ -684,7 +726,6 @@
 #define IDC_BATCH_RENDER_SEQ_LIST                                                            1409
 #define IDC_ICON_LIST                                                                        1410
 #define IDC_LIST_FILES                                                                       1411
-#define IDC_TAG_DEFS_LIST                                                                    1412
 #define IDC_LIST_RECENT_LEVELS                                                               1413
 #define IDC_EVENTPRESET_LISTBOX                                                              1414
 #define IDC_AVAILABLE                                                                        1415
@@ -1554,12 +1595,8 @@
 #define IDC_ASSET_BROWSER_AMBIENT_VALUE                                                      2290
 #define IDC_TAGS_TREE                                                                        2291
 #define IDC_ASSET_TAGGING_DESCRIPTION                                                        2292
-#define IDC_PRIORITY_COMBO                                                                   2293
-#define IDC_TAGDEF_GROUPBOX                                                                  2294
 #define IDC_CMD_OPEN_LEVEL                                                                   2295
-#define IDC_TAG_GROUPBOX                                                                     2296
 #define IDC_CMD_CREATE_NEW_LEVEL                                                             2297
-#define IDC_PRIORITY_LABEL                                                                   2298
 #define IDC_IS_PERSISTENT                                                                    2299
 #define IDC_EDIT_ADBFILE                                                                     2300
 #define IDC_FRAGFILE_COMBO                                                                   2301
@@ -1737,9 +1774,6 @@
 #define IDC_SW_SEL_SIZE                                                                      2489
 #define IDC_SW_SEL_SIZE_SLIDER                                                               2490
 #define IDC_RADIUS_SLIDER                                                                    2491
-#define IDC_CURRENT_TAG_FILE                                                                 2492
-#define IDC_PRIORITY_EDIT                                                                    2493
-#define IDC_OKBUTTON                                                                         2494
 #define IDC_CHILD_CONTROL                                                                    2495
 #define IDC_FRAGMENT_FILTER_ICON_LHS                                                         2496
 #define IDC_FRAGMENT_FILTER_ICON_RHS                                                         2497
@@ -1959,9 +1993,6 @@
 #define ID_CHANGEMOVESPEED_CHANGESTEP                                                        33882
 #define ID_MODIFY_AIPOINT_PICKLINK                                                           33883
 #define ID_CONVERTSELECTION_TOSIMPLEENTITY                                                   33884
-#define ID_MATERIAL_ASSIGNCURRENT                                                            33885
-#define ID_MATERIAL_RESETTODEFAULT                                                           33886
-#define ID_MATERIAL_GETMATERIAL                                                              33887
 #define ID_TOOLS_UPDATELIGHTMAPS                                                             33888
 #define ID_PHYSICS_GETPHYSICSSTATE                                                           33889
 #define ID_PHYSICS_RESETPHYSICSSTATE                                                         33890
@@ -2244,19 +2275,10 @@
 #define ID_DB_REMOVE                                                                         34575
 #define ID_DB_RELOAD                                                                         34576
 #define ID_DB_PLAY                                                                           34577
-#define ID_DB_MTL_DRAWBOX                                                                    34578
-#define ID_DB_MTL_DRAWSPHERE                                                                 34579
-#define ID_DB_MTL_DRAWTEAPOT                                                                 34580
 #define ID_DB_SAVE                                                                           34581
-#define ID_DB_MTL_DRAWSELECTED                                                               34582
-#define ID_DB_MTL_ADDSUBMTL                                                                  34583
 #define ID_DB_ACTIVATE                                                                       34584
 #define ID_DB_ACTIVATE_ALL                                                                   34585
 #define ID_DB_DESCRIPTION                                                                    34586
-#define ID_DB_MTL_PICK                                                                       34587
-#define ID_DB_MTL_RESETMATERIAL                                                              34588
-#define ID_DB_MTL_COPY                                                                       34589
-#define ID_DB_MTL_PASTE                                                                      34590
 #define ID_DB_EXPAND_ALL                                                                     34591
 #define ID_DB_COLLAPSE_ALL                                                                   34592
 #define ID_DB_ASSIGNTOSELECTION                                                              34593
@@ -2328,10 +2350,6 @@
 #define ID_CHAREDIT_ROTATE                                                                   34659
 #define ID_VIEW_OPENPANE_FIRST                                                               34660 // Begins range ID_VIEW_OPENPANE
 #define ID_VIEW_OPENPANE_LAST                                                                34759 // Ends range ID_VIEW_OPENPANE
-#define ID_MATERIAL_BROWSER_RELOAD                                                           34760
-#define ID_MATERIAL_BROWSER_FILTER                                                           34761
-#define ID_MATERIAL_BROWSER_FILTER_TEXT                                                      34762
-#define ID_DB_MTL_PREVIEW                                                                    34763
 #define ID_MATPR_SPHERE                                                                      34764
 #define ID_MATPR_BOX                                                                         34765
 #define ID_MATPR_CUSTOM                                                                      34766
@@ -2358,7 +2376,6 @@
 #define ID_PANEL_VEG_UNHIDE                                                                  34787
 #define ID_PANEL_VEG_HIDEALL                                                                 34788
 #define ID_PANEL_VEG_UNHIDEALL                                                               34789
-#define ID_MATERIAL_PICKTOOL                                                                 34790
 #define ID_CLOUDS_CREATE                                                                     34791
 #define ID_CLOUDS_DESTROY                                                                    34792
 #define ID_CLOUDS_OPEN                                                                       34793
@@ -2605,7 +2622,6 @@
 #define ID_TV_ACTIVE_CAMERA                                                                  35080
 #define ID_DISPLAY_TOGGLEFULLSCREENMAINWINDOW                                                35081
 #define ID_TOOLS_VALIDATEOBJECTPOSITIONS                                                     35082
-#define ID_MATERIAL_BROWSER_CHECKEDOUT                                                       35083
 #define ID_OPEN_DEFINITIONS                                                                  35084
 #define ID_TEL_CONNECT                                                                       35085
 #define ID_TEL_OPEN                                                                          35086

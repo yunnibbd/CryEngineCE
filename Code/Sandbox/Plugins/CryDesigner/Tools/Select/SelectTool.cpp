@@ -28,7 +28,7 @@ void SelectTool::Enter()
 	pSession->UpdateSelectionMeshFromSelectedElements();
 }
 
-bool SelectTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool SelectTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_bAllowSelectionUndo)
 	{
@@ -104,7 +104,7 @@ bool SelectTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool SelectTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool SelectTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_bAllowSelectionUndo)
 		GetIEditor()->GetIUndoManager()->Accept("Designer : Selection");
@@ -122,7 +122,7 @@ bool SelectTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool SelectTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool SelectTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	bool bOnlyUseSelectionCube = GetKeyState(VK_SPACE) & (1 << 15);
 	ElementSet pickedElements;
@@ -155,12 +155,12 @@ bool SelectTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-void SelectTool::SelectElementsInRectangle(CViewport* view, CPoint point, bool bOnlyUseSelectionCube)
+void SelectTool::SelectElementsInRectangle(CViewport* view, SDesignerPoint point, bool bOnlyUseSelectionCube)
 {
 	DesignerSession* pSession = DesignerSession::GetInstance();
 	ElementSet* pSelected = pSession->GetSelectedElements();
 
-	CRect rc(m_MouseDownPos, point);
+	SDesignerRect rc(m_MouseDownPos, point);
 	view->SetSelectionRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom });
 	if (std::abs(rc.Width()) < 2 || std::abs(rc.Height()) < 2)
 		return;
@@ -168,7 +168,7 @@ void SelectTool::SelectElementsInRectangle(CViewport* view, CPoint point, bool b
 	pSession->GetExcludedEdgeManager()->Clear();
 	*pSelected = m_InitialSelectionElementsInRectangleSel;
 
-	CRect selectionRect(view->GetSelectionRectangle());
+	SDesignerRect selectionRect(view->GetSelectionRectangle());
 	PolygonPtr pRectPolygon = MakePolygonFromRectangle(selectionRect);
 
 	if (selectionRect.top != selectionRect.bottom && selectionRect.left != selectionRect.right)
@@ -220,12 +220,12 @@ void SelectTool::SelectElementsInRectangle(CViewport* view, CPoint point, bool b
 	pSession->UpdateSelectionMeshFromSelectedElements();
 }
 
-void SelectTool::EraseElementsInRectangle(CViewport* view, CPoint point, bool bOnlyUseSelectionCube)
+void SelectTool::EraseElementsInRectangle(CViewport* view, SDesignerPoint point, bool bOnlyUseSelectionCube)
 {
 	DesignerSession* pSession = DesignerSession::GetInstance();
 	ElementSet* pSelected = pSession->GetSelectedElements();
 
-	CRect rc(m_MouseDownPos, point);
+	SDesignerRect rc(m_MouseDownPos, point);
 	view->SetSelectionRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom });
 	if (std::abs(rc.Width()) < 2 || std::abs(rc.Height()) < 2)
 		return;
@@ -233,7 +233,7 @@ void SelectTool::EraseElementsInRectangle(CViewport* view, CPoint point, bool bO
 	pSession->GetExcludedEdgeManager()->Clear();
 	*pSelected = m_InitialSelectionElementsInRectangleSel;
 
-	CRect selectionRect(view->GetSelectionRectangle());
+	SDesignerRect selectionRect(view->GetSelectionRectangle());
 
 	if (selectionRect.top != selectionRect.bottom && selectionRect.left != selectionRect.right)
 	{
@@ -389,7 +389,7 @@ void SelectTool::InitalizePlaneAlignedWithView(CViewport* pView)
 	m_PlaneAlignedWithView = BrushPlane(m_PickedPosAsLMBDown, m_PickedPosAsLMBDown + pView->GetViewTM().GetColumn0(), m_PickedPosAsLMBDown + pView->GetViewTM().GetColumn2());
 }
 
-BrushMatrix34 SelectTool::GetOffsetTMOnAlignedPlane(CViewport* pView, const BrushPlane& planeAlighedWithView, CPoint prevPos, CPoint currentPos)
+BrushMatrix34 SelectTool::GetOffsetTMOnAlignedPlane(CViewport* pView, const BrushPlane& planeAlighedWithView, SDesignerPoint prevPos, SDesignerPoint currentPos)
 {
 	BrushMatrix34 offsetTM;
 	offsetTM.SetIdentity();

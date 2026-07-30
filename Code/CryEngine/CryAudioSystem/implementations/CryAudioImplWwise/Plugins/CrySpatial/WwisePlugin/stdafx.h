@@ -8,5 +8,3 @@
 #ifdef _DEBUG
 	#define AK_DISABLE_ASSERTS
 #endif
-
-#define _AFXDLL 1

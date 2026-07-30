@@ -447,7 +447,7 @@ void PivotToPos(CBaseObject* pObject, Model* pModel, const BrushVec3& vPivot)
 	pObject->SetWorldPos(vWorldPos - pObject->GetWorldTM().TransformVector(vDiff));
 }
 
-bool DoesEdgeIntersectRect(const CRect& rect, CViewport* pView, const Matrix34& worldTM, const BrushEdge3D& edge)
+bool DoesEdgeIntersectRect(const SDesignerRect& rect, CViewport* pView, const Matrix34& worldTM, const BrushEdge3D& edge)
 {
 	const CCamera& camera = GetDesigner()->GetCamera();
 	const Plane* pNearPlane = camera.GetFrustumPlane(FR_PLANE_NEAR);
@@ -475,16 +475,16 @@ bool DoesEdgeIntersectRect(const CRect& rect, CViewport* pView, const Matrix34& 
 	return pRectPolygon->GetBSPTree()->HasIntersection(clippedEdgeOnView);
 }
 
-bool DoesSelectionBoxIntersectRect(CViewport* view, const Matrix34& worldTM, const CRect& rect, PolygonPtr pPolygon)
+bool DoesSelectionBoxIntersectRect(CViewport* view, const Matrix34& worldTM, const SDesignerRect& rect, PolygonPtr pPolygon)
 {
 	BrushVec3 vBoxSize = GetElementBoxSize(view, view->GetType() != ET_ViewportCamera, worldTM.GetTranslation());
 	BrushVec3 vRepresentativePos = pPolygon->GetRepresentativePosition();
 	AABB aabb(ToVec3(vRepresentativePos - vBoxSize), ToVec3(vRepresentativePos + vBoxSize));
-	CPoint center2D = view->WorldToView(worldTM.TransformPoint(aabb.GetCenter()));
-	return rect.PtInRect(center2D) && !pPolygon->CheckFlags(ePolyFlag_Hidden);
+	SDesignerPoint center2D = view->WorldToView(worldTM.TransformPoint(aabb.GetCenter()));
+	return rect.Contains(center2D) && !pPolygon->CheckFlags(ePolyFlag_Hidden);
 }
 
-PolygonPtr MakePolygonFromRectangle(const CRect& rectangle)
+PolygonPtr MakePolygonFromRectangle(const SDesignerRect& rectangle)
 {
 	std::vector<BrushVec3> vRectangleList;
 	vRectangleList.push_back(BrushVec3(rectangle.right, rectangle.top, 0));
@@ -564,7 +564,7 @@ PolygonPtr Convert2ViewPolygon(IDisplayViewport* pView, const BrushMatrix34& wor
 
 	for (int i = 0, iVertexCount(pViewPolygon->GetVertexCount()); i < iVertexCount; ++i)
 	{
-		CPoint pt = pView->WorldToView(pViewPolygon->GetPos(i));
+		SDesignerPoint pt = pView->WorldToView(pViewPolygon->GetPos(i));
 		pViewPolygon->SetPos(i, BrushVec3((BrushFloat)pt.x, (BrushFloat)pt.y, 0));
 	}
 

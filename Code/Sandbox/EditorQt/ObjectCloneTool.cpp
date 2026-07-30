@@ -21,7 +21,7 @@ CObjectCloneTool::CObjectCloneTool()
 	m_pSelection = 0;
 	if (!GetIEditorImpl()->GetSelection()->IsEmpty())
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 		CloneSelection();
 		m_pSelection = GetIEditorImpl()->GetSelection();
 		GetIEditorImpl()->GetIUndoManager()->Suspend();
@@ -73,7 +73,7 @@ void CObjectCloneTool::CloneSelection()
 	pObjectManager->SelectObjects(newObjects);
 }
 
-void CObjectCloneTool::SetConstrPlane(CViewport* view, CPoint point)
+void CObjectCloneTool::SetConstrPlane(CViewport* view, POINT point)
 {
 	Matrix34 originTM;
 	originTM.SetIdentity();

@@ -11,6 +11,7 @@
 #include <Objects/ObjectLoader.h>
 #include <Serialization/Decorators/EditorActionButton.h>
 #include <GameEngine.h>
+#include <QDir>
 
 using Serialization::ActionButton;
 
@@ -25,7 +26,7 @@ void ExportTool::ExportToCgf()
 	{
 		CSystemFileDialog::RunParams runParams;
 		runParams.title = QFileDialog::tr("Export CGF");
-		runParams.initialDir = CFileUtil::FormatInitialFolderForFileDialog(GetIEditor()->GetGameEngine()->GetLevelPath().GetString()).GetString();
+		runParams.initialDir = QDir(QString::fromLocal8Bit(GetIEditor()->GetGameEngine()->GetLevelPath().GetString())).absolutePath();
 		runParams.extensionFilters << CExtensionFilter(QFileDialog::tr("CRYENGINE Geometry Files"), "cgf");
 
 		const QString filePath = CSystemFileDialog::RunExportFile(runParams, nullptr);
@@ -43,7 +44,7 @@ void ExportTool::ExportToGrp()
 {
 	CSystemFileDialog::RunParams runParams;
 	runParams.title = QFileDialog::tr("Export CGF");
-	runParams.initialDir = CFileUtil::FormatInitialFolderForFileDialog(GetIEditor()->GetGameEngine()->GetLevelPath().GetString()).GetString();
+	runParams.initialDir = QDir(QString::fromLocal8Bit(GetIEditor()->GetGameEngine()->GetLevelPath().GetString())).absolutePath();
 	runParams.extensionFilters << CExtensionFilter(QFileDialog::tr("Object Group Files"), "grp");
 
 	const QString filePath = CSystemFileDialog::RunExportFile(runParams, nullptr);

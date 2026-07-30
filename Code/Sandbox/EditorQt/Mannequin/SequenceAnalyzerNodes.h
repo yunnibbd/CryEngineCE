@@ -24,11 +24,7 @@ class CScopeNode
 public:
 	CScopeNode(CSequencerSequence* sequence, SScopeData* pScopeData, EMannequinEditorMode mode);
 
-	CMenu menuSetContext;
-
-	virtual void             InsertMenuOptions(CMenu& menu);
-
-	virtual void             ClearMenuOptions(CMenu& menu);
+	virtual void             InsertMenuOptions(QMenu& menu);
 
 	virtual void             OnMenuOption(int menuOption);
 	virtual IEntity*         GetEntity();

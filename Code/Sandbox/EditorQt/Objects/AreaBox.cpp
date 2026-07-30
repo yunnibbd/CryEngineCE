@@ -6,7 +6,7 @@
 
 #include "Serialization/Decorators/EntityLink.h"
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <IObjectManager.h>
 #include <LevelEditor/Tools/PickObjectTool.h>
@@ -547,13 +547,13 @@ void CAreaBox::Display(CObjectRenderHelper& objRenderHelper)
 		if (IsSelected())
 		{
 			wireColor = dc.GetSelectedColor();
-			solidColor = CMFCUtils::ColorBToColorRef(GetColor());
+			solidColor = Win32ColorUtils::ColorBToColorRef(GetColor());
 			wireOffset = -0.1f;
 		}
 		else
 		{
-			wireColor = CMFCUtils::ColorBToColorRef(GetColor());
-			solidColor = CMFCUtils::ColorBToColorRef(GetColor());
+			wireColor = Win32ColorUtils::ColorBToColorRef(GetColor());
+			solidColor = Win32ColorUtils::ColorBToColorRef(GetColor());
 		}
 
 		//dc.renderer->SetCullMode( R_CULL_DISABLE );
@@ -628,7 +628,7 @@ void CAreaBox::Display(CObjectRenderHelper& objRenderHelper)
 		if (IsSelected())
 			oWireColor = dc.GetSelectedColor();
 		else
-			oWireColor = CMFCUtils::ColorBToColorRef(GetColor());
+			oWireColor = Win32ColorUtils::ColorBToColorRef(GetColor());
 
 		dc.SetColor(oWireColor);
 

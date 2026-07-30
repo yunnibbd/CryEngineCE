@@ -1300,28 +1300,6 @@ def copy_msvc_d3d_compiler(self):
 	if not any_copied:
 		Logs.warn('[WARNING] No D3D DLLs to copy found, maybe redistributables were not installed with Windows SDK?')
 
-@feature('copy_mfc_binaries')
-@after_method('apply_link')
-@run_once
-def copy_msvc_mfc_binaries(self):
-	if self.env['PLATFORM'] == 'project_generator' or not 'REDIST_PATH' in self.env or not 'msvc' in (self.env.CC_NAME, self.env.CXX_NAME):
-		return
-
-	# Note: Only the /MD libraries are redistributable, so any other config we can ignore entirely
-	if not '/MD' in self.env['CXXFLAGS']:
-		return
-
-	# Note: We want to skip the 1X0u.dll here, because they are Unicode variants, and we want the MBCS ones
-	# Per https://msdn.microsoft.com/en-us/library/ms235264.aspx it is acceptable to redistribute the mfc140.dll from Windows/system32.
-	# From the localized MFC, just grab only English-US, the other languages are not supported (and it would lead to half-localized sandbox)
-	any_core_copied = copy_redist_files(self, 'mfc', [ '0.dll' ])
-	any_loc_copied = copy_redist_files(self, 'mfcloc', [ 'enu' ])
-
-	if not any_core_copied:
-		Logs.warn('[WARNING] No MFC MBCS DLLs to copy found, maybe redistributables were not installed with Visual Studio?')
-	elif not any_loc_copied:
-		Logs.warn('[WARNING] No localized MFC DLLs to copy found, maybe localized MFC redistributables were not installed with Visual Studio?')
-
 @feature('copy_dbghelp')
 @after_method('apply_link')
 @run_once
@@ -1340,4 +1318,3 @@ from waflib.TaskGen import extension
 @extension('.natvis')
 def ignore_natvis(self, node):
 	pass
-

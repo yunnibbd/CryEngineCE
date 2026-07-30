@@ -25,13 +25,13 @@ public:
 	void Display(SDisplayContext& dc) override;
 
 	bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
-	bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	void SetSelectionType(EPivotSelectionType selectionType, bool bForce = false);
 
 	void OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator* pManipulator, const SDragData& dragData) override;
-	void OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags) override;
+	void OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags) override;
 
 	void Serialize(Serialization::IArchive& ar);
 

@@ -160,7 +160,7 @@ void ReloadAllScripts()
 
 void ReloadTexturesAndShaders()
 {
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CLogFile::WriteLine("Reloading Static objects textures and shaders.");
 	GetIEditorImpl()->GetObjectManager()->SendEvent(EVENT_RELOAD_TEXTURES);
 	GetIEditorImpl()->GetRenderer()->EF_ReloadTextures();
@@ -218,7 +218,7 @@ void ReloadGeometry()
 void ValidateLevel()
 {
 	//TODO : There are two different code paths to validate objects, most likely this should be moved somewhere else or unified at least.
-	CWaitCursor cursor;
+	CScopedWaitCursor cursor;
 
 	// Validate all objects
 	CBaseObjectsArray objects;

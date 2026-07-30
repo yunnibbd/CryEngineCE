@@ -604,7 +604,24 @@ void CAssetManager::UpdateAssetTypes()
 	GetIEditor()->GetClassFactory()->GetClassesBySystemID(ESYSTEM_CLASS_ASSET_TYPE, classes);
 
 	m_assetTypes.clear();
-	std::transform(classes.begin(), classes.end(), std::back_inserter(m_assetTypes), [](const IClassDesc* x) { return (CAssetType*)x; });
+	m_assetTypes.reserve(classes.size());
+	for (IClassDesc* pClassDesc : classes)
+	{
+		CAssetType* const pAssetType = static_cast<CAssetType*>(pClassDesc);
+		const char* const szTypeName = pAssetType->GetTypeName();
+		const char* const szExtension = pAssetType->GetFileExtension();
+		if (!szTypeName || !*szTypeName || !szExtension || !*szExtension)
+		{
+			const char* const szClassName = pClassDesc->ClassName();
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR,
+				"Ignoring invalid asset type class '%s': type name and file extension must not be empty. "
+				"Rebuild the plug-in if it was compiled against an older EditorCommon interface.",
+				szClassName && *szClassName ? szClassName : "<unnamed>");
+			continue;
+		}
+
+		m_assetTypes.push_back(pAssetType);
+	}
 
 	// Validate asset type file extensions.
 	// File extensions must...
@@ -634,7 +651,6 @@ void CAssetManager::UpdateAssetTypes()
 			}
 
 			const char* szExt = pAssetType->GetFileExtension();
-			CRY_ASSERT_MESSAGE(szExt && *szExt, "File extension of type %s must not be empty", pAssetType->GetTypeName());
 			CRY_ASSERT_MESSAGE(szExt[0] != '.', "File extension of type %s must not have leading dot", pAssetType->GetTypeName());
 			CRY_ASSERT_MESSAGE(isLowerCase(szExt), "File extension of type %s must be all-lower case", pAssetType->GetTypeName());
 			CRY_ASSERT_MESSAGE(!endsWithCryasset(szExt), "File extension of type %s must be all-lower case", pAssetType->GetTypeName());

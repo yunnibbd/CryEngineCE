@@ -19,7 +19,7 @@ void LatheTool::Enter()
 bool LatheTool::OnLButtonDown(
   CViewport* view,
   UINT nFlags,
-  CPoint point)
+  SDesignerPoint point)
 {
 	if (m_Phase != eMTP_ChooseMoveToTargetPoint)
 	{
@@ -72,7 +72,7 @@ bool LatheTool::OnLButtonDown(
 bool LatheTool::OnMouseMove(
   CViewport* view,
   UINT nFlags,
-  CPoint point)
+  SDesignerPoint point)
 {
 	if (!m_bChoosePathPolygonPhase)
 		return __super::OnMouseMove(view, nFlags, point);

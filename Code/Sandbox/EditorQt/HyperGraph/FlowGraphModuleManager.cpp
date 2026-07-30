@@ -5,7 +5,7 @@
 #include "IEditorImpl.h"
 
 #include "FlowGraphManager.h"
-#include "Controls/HyperGraphEditorWnd.h"
+#include "Controls/HyperGraphEditorBridge.h"
 
 #include <CryFlowGraph/IFlowGraphDebugger.h>
 #include "Controls/QuestionDialog.h"
@@ -155,9 +155,9 @@ bool CEditorFlowGraphModuleManager::NewModule(string& filename, bool bGlobal /*=
 
 	if (IFlowGraphModule* pModule = pModuleManager->GetModule(moduleName))
 	{
-		CString msg;
+		string msg;
 		msg.Format(_T("Flowgraph Module: %s already exist. %s Module"), moduleName, pModule->GetType() == IFlowGraphModule::eT_Global ? "Global" : "Level");
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, msg);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "%s", msg.c_str());
 		return false;
 	}
 
@@ -389,11 +389,7 @@ void CEditorFlowGraphModuleManager::CreateEditorFlowgraphs()
 	// clear all existing graphs
 	if (!m_FlowGraphs.empty())
 	{
-		CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-		if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-		{
-			static_cast<CHyperGraphDialog*>(pWnd)->SetGraph(nullptr);
-		}
+		SetCurrentHyperGraphInEditor(nullptr);
 
 		for (TFlowGraphs::iterator iter = m_FlowGraphs.begin(); iter != m_FlowGraphs.end(); ++iter)
 		{

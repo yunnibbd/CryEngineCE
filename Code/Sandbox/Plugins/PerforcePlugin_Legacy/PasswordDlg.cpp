@@ -4,103 +4,56 @@
 #include "PerforcePlugin.h"
 #include "PasswordDlg.h"
 
+#include <Controls/EditorDialog.h>
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLineEdit>
+#include <QVBoxLayout>
+
 namespace PerforceConnection
 {
-constexpr int MaxConnectionStringLength = 1024;
-string strPassword;
-string strClient;
-string strUser;
-string strPort;
-bool isOnline;
-
-void ReadWindowText(HWND hWnd, string& value)
-{
-	char buffer[MaxConnectionStringLength] = {};
-	GetWindowTextA(hWnd, buffer, MaxConnectionStringLength);
-	value = buffer;
-}
-
-// PasswordDlg message handlers
-
-INT_PTR CALLBACK PasswordDlgProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
-{
-	HWND pwwnd = GetDlgItem(hWnd, IDC_PASSWORD);
-	HWND clientwnd = GetDlgItem(hWnd, IDC_WORKSPACE);
-	HWND userwnd = GetDlgItem(hWnd, IDC_USERNAME);
-	HWND portwnd = GetDlgItem(hWnd, IDC_PORT);
-	switch (message)
-	{
-	case WM_INITDIALOG:
-		if (pwwnd)
-		{
-			SetWindowTextA(pwwnd, strPassword.c_str());
-		}
-		if (clientwnd)
-		{
-			SetWindowTextA(clientwnd, strClient.c_str());
-		}
-		if (userwnd)
-		{
-			SetWindowTextA(userwnd, strUser.c_str());
-		}
-		if (portwnd)
-		{
-			SetWindowTextA(portwnd, strPort.c_str());
-		}
-
-		if (isOnline)
-			CheckDlgButton(hWnd, IDC_WORKONLINE, BST_CHECKED);
-
-		ShowWindow(hWnd, SW_SHOW);
-		return TRUE;
-
-	case WM_COMMAND:
-		switch (LOWORD(wParam))
-		{
-		case IDOK:
-			{
-				if (pwwnd)
-					ReadWindowText(pwwnd, strPassword);
-				if (clientwnd)
-					ReadWindowText(clientwnd, strClient);
-				if (userwnd)
-					ReadWindowText(userwnd, strUser);
-				if (portwnd)
-					ReadWindowText(portwnd, strPort);
-				isOnline = IsDlgButtonChecked(hWnd, IDC_WORKONLINE) != 0;
-				EndDialog(hWnd, IDOK);
-			}
-			break;
-
-		case IDCANCEL:
-			{
-				EndDialog(hWnd, IDCANCEL);
-			}
-			break;
-		}
-		break;
-	}
-	return FALSE;
-}
-
 bool OpenPasswordDlg(string& port, string& user, string& client, string& passwd, bool& bIsWorkOffline)
 {
-	strPort = port;
-	strUser = user;
-	strClient = client;
-	strPassword = passwd;
-	isOnline = !bIsWorkOffline;
+	CEditorDialog dialog(QStringLiteral("PerforceConnection"), QApplication::activeWindow());
+	dialog.setWindowTitle(QObject::tr("Open Perforce Connection"));
 
-	INT_PTR res = DialogBoxParam(nullptr, MAKEINTRESOURCE(IDD_PASSWD), GetActiveWindow(), PasswordDlgProc, 0);
-	if (res == IDOK)
+	auto* pPort = new QLineEdit(QString::fromLocal8Bit(port.c_str()), &dialog);
+	auto* pUser = new QLineEdit(QString::fromLocal8Bit(user.c_str()), &dialog);
+	auto* pClient = new QLineEdit(QString::fromLocal8Bit(client.c_str()), &dialog);
+	auto* pPassword = new QLineEdit(QString::fromLocal8Bit(passwd.c_str()), &dialog);
+	pPassword->setEchoMode(QLineEdit::Password);
+	auto* pWorkOnline = new QCheckBox(QObject::tr("Work Online"), &dialog);
+	pWorkOnline->setChecked(!bIsWorkOffline);
+
+	auto* pForm = new QFormLayout;
+	pForm->addRow(QObject::tr("Server:"), pPort);
+	pForm->addRow(QObject::tr("User:"), pUser);
+	pForm->addRow(QObject::tr("Workspace:"), pClient);
+	pForm->addRow(QObject::tr("Password:"), pPassword);
+	pForm->addRow(QString(), pWorkOnline);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	QObject::connect(pButtons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	QObject::connect(pButtons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addLayout(pForm);
+	pLayout->addWidget(pButtons);
+	dialog.setLayout(pLayout);
+	dialog.resize(420, 230);
+
+	if (dialog.exec() == QDialog::Accepted)
 	{
-		bIsWorkOffline = !isOnline;
-		if (isOnline)
+		bIsWorkOffline = !pWorkOnline->isChecked();
+		if (!bIsWorkOffline)
 		{
-			port = strPort;
-			user = strUser;
-			client = strClient;
-			passwd = strPassword;
+			port = pPort->text().toLocal8Bit().constData();
+			user = pUser->text().toLocal8Bit().constData();
+			client = pClient->text().toLocal8Bit().constData();
+			passwd = pPassword->text().toLocal8Bit().constData();
 		}
 		return true;
 	}

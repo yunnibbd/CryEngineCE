@@ -87,7 +87,7 @@ protected:
 	virtual void SetScrollOffset(float x, float y, bool bLimits = true);
 	virtual void GetScrollOffset(float& x, float& y);  // Only x and y components used.
 
-	virtual void SetZoom(float fZoomFactor, CPoint center);
+	virtual void SetZoom(float fZoomFactor, SEditorPoint center);
 
 	// overrides from CViewport.
 	virtual void MakeSnappingGridPlane(CLevelEditorSharedState::Axis axis) override;
@@ -108,7 +108,7 @@ protected:
 	void DrawObjects(CObjectRenderHelper& objRenderHelper);
 	void DrawViewerMarker(SDisplayContext& dc);
 
-	AABB GetWorldBounds(CPoint p1, CPoint p2);
+	AABB GetWorldBounds(SEditorPoint p1, SEditorPoint p2);
 
 	//////////////////////////////////////////////////////////////////////////
 	//! Get current screen matrix.
@@ -137,14 +137,11 @@ protected:
 	Vec3 m_origin2D;
 
 	// Scrolling / zooming related
-	CPoint                                  m_cMousePos;
-	CPoint                                  m_RMouseDownPos;
+	SEditorPoint                            m_cMousePos;
+	SEditorPoint                            m_RMouseDownPos;
 
 	float                                   m_prevZoomFactor;
-	CSize                                   m_prevScrollOffset;
-
-	CRect                                   m_rcSelect;
-	CRect                                   m_rcClient;
+	SEditorRect                             m_rcClient;
 
 	AABB                                    m_displayBounds;
 
@@ -165,7 +162,6 @@ protected:
 	COLORREF                                m_colorAxisText;
 	COLORREF                                m_colorBackground;
 	bool                                    m_bContentValid;
-	CPoint                                  m_cMouseDownPos;
 
 	bool                                    m_bRenderContextCreated;
 

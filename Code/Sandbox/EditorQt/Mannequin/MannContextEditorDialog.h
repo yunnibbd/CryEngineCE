@@ -2,46 +2,40 @@
 
 #pragma once
 
-#include "MannequinBase.h"
+#include <Controls/EditorDialog.h>
 
-class CXTPMannContextRecord;
+struct SScopeContextData;
+class QPushButton;
+class QTreeWidget;
+class QTreeWidgetItem;
 
-class CMannContextEditorDialog : public CXTResizeDialog
+class CMannContextEditorDialog : public CEditorDialog
 {
 public:
-	CMannContextEditorDialog(CWnd* pParent = NULL);
-	virtual ~CMannContextEditorDialog();
+	explicit CMannContextEditorDialog(QWidget* pParent = nullptr);
+	~CMannContextEditorDialog() override;
 
-	afx_msg void OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportSelChanged(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* result);
-
-	afx_msg void OnNewContext();
-	afx_msg void OnEditContext();
-	afx_msg void OnCloneAndEditContext();
-	afx_msg void OnDeleteContext();
-	afx_msg void OnMoveUp();
-	afx_msg void OnMoveDown();
-
-	afx_msg void OnImportBackground();
-
-protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
+	int DoModal();
 
 private:
-	void                   PopulateReport();
-	void                   EnableControls();
-	CXTPMannContextRecord* GetFocusedRecord();
-	void                   SetFocusedRecord(const uint32 dataID);
+	void PopulateReport();
+	void EnableControls();
+	void EditSelectedContext();
+	void CreateContext();
+	void CloneSelectedContext();
+	void DeleteSelectedContext();
+	void MoveSelectedContext(int offset);
+	void ImportBackground();
 
-	CXTPReportControl m_wndReport;
-	CButton           m_newContext;
-	CButton           m_editContext;
-	CButton           m_cloneContext;
-	CButton           m_deleteContext;
-	CButton           m_moveUp;
-	CButton           m_moveDown;
+	SScopeContextData* GetSelectedContext() const;
+	void               SetFocusedContext(uint32 dataId);
+	QTreeWidgetItem*   GetSelectedContextItem() const;
+
+	QTreeWidget* m_pTree;
+	QPushButton* m_pNewContext;
+	QPushButton* m_pEditContext;
+	QPushButton* m_pCloneContext;
+	QPushButton* m_pDeleteContext;
+	QPushButton* m_pMoveUp;
+	QPushButton* m_pMoveDown;
 };

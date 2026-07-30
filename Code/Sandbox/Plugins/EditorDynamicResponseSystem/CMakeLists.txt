@@ -27,9 +27,7 @@ end_sources()
 
 CryEditorPlugin(EditorDynamicResponseSystem PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
 
-target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox MFCToolsPlugin)
-
+target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
 
 

@@ -55,12 +55,12 @@ CBaseLibrary* CParticleManager::MakeNewLibrary()
 
 bool CParticleManager::OnPickParticle(const string& oldValue, string& newValue)
 {
-	CString libraryName = "";
+	string libraryName;
 	CBaseLibraryItem* pItem = NULL;
-	CString particleName(oldValue);
+	string particleName(oldValue);
 	newValue = oldValue;
 
-	if (strcmp(particleName, "") != 0)
+	if (!particleName.empty())
 	{
 		int pos = 0;
 		libraryName = particleName.Tokenize(".", pos);
@@ -68,9 +68,9 @@ bool CParticleManager::OnPickParticle(const string& oldValue, string& newValue)
 		IDataBaseLibrary* pLibrary = particleMgr->FindLibrary(libraryName);
 		if (pLibrary == NULL)
 		{
-			CString fullLibraryName = libraryName + ".xml";
+			string fullLibraryName = libraryName + ".xml";
 			fullLibraryName.MakeLower();
-			fullLibraryName = CString("Libs/Particles/") + fullLibraryName;
+			fullLibraryName = string("Libs/Particles/") + fullLibraryName;
 			GetIEditorImpl()->GetIUndoManager()->Suspend();
 			pLibrary = particleMgr->LoadLibrary(fullLibraryName);
 			GetIEditorImpl()->GetIUndoManager()->Resume();
@@ -79,17 +79,17 @@ bool CParticleManager::OnPickParticle(const string& oldValue, string& newValue)
 		}
 
 		particleName.Delete(0, pos);
-		pItem = (CBaseLibraryItem*)pLibrary->FindItem(particleName.GetString());
+		pItem = (CBaseLibraryItem*)pLibrary->FindItem(particleName.c_str());
 		if (pItem == NULL)
 		{
-			CString leafParticleName(particleName);
+			string leafParticleName(particleName);
 
 			int lastDotPos = particleName.ReverseFind('.');
 			while (!pItem && lastDotPos > -1)
 			{
 				particleName.Delete(lastDotPos, particleName.GetLength() - lastDotPos);
 				lastDotPos = particleName.ReverseFind('.');
-				pItem = (CBaseLibraryItem*)pLibrary->FindItem(particleName.GetString());
+				pItem = (CBaseLibraryItem*)pLibrary->FindItem(particleName.c_str());
 			}
 
 			leafParticleName.Replace(particleName, "");
@@ -100,9 +100,7 @@ bool CParticleManager::OnPickParticle(const string& oldValue, string& newValue)
 		}
 	}
 
-	GetIEditorImpl()->OpenView(DATABASE_VIEW_NAME);
-
-	CDataBaseDialog* pDataBaseDlg = (CDataBaseDialog*)GetIEditorImpl()->FindView("DataBase View");
+	CDataBaseDialog* pDataBaseDlg = CDataBaseDialog::Open();
 	if (pDataBaseDlg == NULL)
 		return false;
 

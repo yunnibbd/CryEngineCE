@@ -15,165 +15,207 @@
 #include <ICryMannequinEditor.h>
 #include "Util/Clipboard.h"
 #include "Controls/QuestionDialog.h"
-#include "Util/MFCUtil.h"
 #include "Mannequin/MannequinUtil.h"
+
+#include <QAction>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QEvent>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QMimeData>
+#include <QScrollBar>
+#include <QVBoxLayout>
 
 #define FILTER_DELAY_SECONDS (0.5f)
 
-IMPLEMENT_DYNAMIC(CFragmentBrowser, CXTResizeFormView)
-
-BEGIN_MESSAGE_MAP(CFragmentBrowser, CXTResizeFormView)
-ON_BN_CLICKED(IDC_NEW, OnNewBtn)
-ON_BN_CLICKED(IDEDIT, OnEditBtn)
-ON_BN_CLICKED(IDDELETE, OnDeleteBtn)
-ON_BN_CLICKED(IDC_NEW_DEFINITION, OnNewDefinitionBtn)
-ON_BN_CLICKED(IDC_DELETE_DEFINITION, OnDeleteDefinitionBtn)
-ON_BN_CLICKED(IDC_RENAME_DEFINITION, OnRenameDefinitionBtn)
-ON_BN_CLICKED(IDC_FRAGMENT_SUBFOLDERS_CHK, OnToggleSubfolders)
-ON_BN_CLICKED(IDC_FRAGMENT_SHOWEMPTY_CHK, OnToggleShowEmpty)
-ON_BN_CLICKED(IDC_TAG_DEF_EDITOR, OnTagDefEditorBtn)
-ON_EN_CHANGE(IDC_FILTER_TAGS, OnChangeFilterTags)
-ON_EN_CHANGE(IDC_FILTER_FRAGMENT, OnChangeFilterFragments)
-ON_EN_CHANGE(IDC_FILTER_ANIM_CLIP, OnChangeFilterAnimClip)
-
-ON_NOTIFY(TVN_BEGINDRAG, IDC_TREE_FB, OnBeginDrag)
-ON_NOTIFY(TVN_BEGINRDRAG, IDC_TREE_FB, OnBeginRDrag)
-
-ON_CBN_SELCHANGE(IDC_CONTEXT, OnChangeContext)
-
-ON_WM_MOUSEMOVE()
-ON_WM_LBUTTONUP()
-ON_WM_RBUTTONUP()
-ON_NOTIFY(NM_CLICK, IDC_TREE_FB, OnTVClick)
-ON_NOTIFY(NM_RCLICK, IDC_TREE_FB, OnTVRightClick)
-ON_NOTIFY(NM_DBLCLK, IDC_TREE_FB, OnTVEditSel)
-ON_NOTIFY(NM_RETURN, IDC_TREE_FB, OnTVEditSel)
-
-ON_NOTIFY(TVN_KEYDOWN, IDC_TREE_FB, OnTreeKeyDown)
-ON_NOTIFY(TVN_SELCHANGED, IDC_TREE_FB, OnTVSelChanged)
-ON_WM_SHOWWINDOW()
-END_MESSAGE_MAP()
-
-BEGIN_MESSAGE_MAP(CFragmentBrowser::CEditWithSelectAllOnLClick, CEdit)
-	ON_WM_LBUTTONDOWN()
-END_MESSAGE_MAP()
-
-void CFragmentBrowser::CEditWithSelectAllOnLClick::OnLButtonDown(UINT nFlags, CPoint point)
-{
-	CEdit::OnLButtonDown(nFlags, point);
-	SetSel(0, -1);
-}
-
-class CFragmentBrowserBaseDropTarget : public COleDropTarget
-{
-public:
-
-	CFragmentBrowserBaseDropTarget(CFragmentBrowser* pDlg)
-		: m_pDlg(pDlg)
-	{}
-
-	virtual DROPEFFECT OnDragEnter(CWnd* pWnd, COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
-	{
-		SetCapture(*pWnd);
-
-		// Do the same as dragover
-		return OnDragOver(pWnd, pDataObject, dwKeyState, point);
-	}
-
-	virtual DROPEFFECT OnDragOver(CWnd* pWnd, COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
-	{
-		// Check if there's a fragment ID in the browser under the mouse
-		if (FRAGMENT_ID_INVALID != m_pDlg->GetValidFragIDForAnim(point, pDataObject))
-		{
-			return DROPEFFECT_MOVE;
-		}
-
-		return DROPEFFECT_NONE;
-
-	}
-
-	virtual void OnDragLeave(CWnd* pWnd)
-	{
-		m_pDlg->m_treeCtrl.SelectDropTarget(0);
-		ReleaseCapture();
-	}
-
-	virtual BOOL OnDrop(CWnd* pWnd, COleDataObject* pDataObject, DROPEFFECT dropEffect, CPoint point)
-	{
-		// Get the fragment ID
-		FragmentID fragID = m_pDlg->GetValidFragIDForAnim(point, pDataObject);
-		if (FRAGMENT_ID_INVALID == fragID)
-		{
-			return FALSE;
-		}
-
-		m_pDlg->m_treeCtrl.SelectDropTarget(0);
-		ReleaseCapture();
-
-		// Add the animation to the animation database through the browser, and rebuild the ID entry
-		return m_pDlg->AddAnimToFragment(fragID, pDataObject);
-	}
-
-	virtual DROPEFFECT OnDragScroll(CWnd* pWnd, DWORD dwKeyState, CPoint point)
-	{
-		CRect rect;
-		m_pDlg->m_treeCtrl.GetClientRect(&rect);
-		rect.NormalizeRect();
-
-		m_pDlg->ClientToScreen(&point);
-		m_pDlg->m_treeCtrl.ScreenToClient(&point);
-
-		//determine if we are close to top or bottom of tree control
-		if (point.y > (rect.Height() - 5))
-		{
-			//close to bottom, scroll down 1 line
-			m_pDlg->m_treeCtrl.SendMessage(WM_VSCROLL, SB_LINEDOWN, 0l);
-			return DROPEFFECT_SCROLL;
-		}
-		else if (point.y < 5)
-		{
-			//close to top, scroll up 1 line
-			m_pDlg->m_treeCtrl.SendMessage(WM_VSCROLL, SB_LINEUP, 0l);
-			return DROPEFFECT_SCROLL;
-		}
-		return DROPEFFECT_MOVE;
-	}
-
-private:
-
-	CFragmentBrowser* m_pDlg;
-};
-
 const int IMAGE_FOLDER = 1;
 const int IMAGE_ANIM = 6;
-const CString DEFAULT_FRAGMENT_ID_FILTER_TEXT("<FragmentID Filter>");
-const CString DEFAULT_TAG_FILTER_TEXT("<Tag Filter>");
-const CString DEFAULT_ANIM_CLIP_FILTER_TEXT("<Anim Filter>");
+const string DEFAULT_FRAGMENT_ID_FILTER_TEXT("<FragmentID Filter>");
+const string DEFAULT_TAG_FILTER_TEXT("<Tag Filter>");
+const string DEFAULT_ANIM_CLIP_FILTER_TEXT("<Anim Filter>");
 
-BOOL CFragmentTreeCtrl::PreTranslateMessage(MSG* pMsg)
+namespace
 {
-	if (pMsg->message == WM_KEYDOWN && pMsg->wParam == VK_RETURN)
-	{
-		HTREEITEM item = GetFirstSelectedItem();
-		if (item && !GetNextSelectedItem(item) && !ItemHasChildren(item) && GetParentItem(item))
-		{
-			::TranslateMessage(pMsg);
-			::DispatchMessage(pMsg);
-			return TRUE;
-		}
-	}
-
-	return __super::PreTranslateMessage(pMsg);
+TFragmentTreeItem const FRAGMENT_TREE_SORT = reinterpret_cast<TFragmentTreeItem>(quintptr(-1));
 }
 
-CFragmentBrowser::CFragmentBrowser(CMannFragmentEditor& fragEditor, CWnd* pParent, UINT nId)
-	: CXTResizeFormView(CFragmentBrowser::IDD)
-	, m_animDB(NULL)
+CFragmentTreeCtrl::CFragmentTreeCtrl(QWidget* pParent)
+	: QTreeWidget(pParent)
+{
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::ExtendedSelection);
+	setContextMenuPolicy(Qt::CustomContextMenu);
+	setDragEnabled(true);
+	setAcceptDrops(true);
+	setDragDropMode(QAbstractItemView::DragDrop);
+	setDropIndicatorShown(true);
+}
+
+void CFragmentTreeCtrl::startDrag(Qt::DropActions)
+{
+	if (!m_pBrowser)
+		return;
+	QMimeData* pMimeData = m_pBrowser->CreateFragmentDescriptionMimeData(currentItem());
+	if (!pMimeData)
+		return;
+	auto* pDrag = new QDrag(this);
+	pDrag->setMimeData(pMimeData);
+	pDrag->exec(Qt::CopyAction | Qt::LinkAction, Qt::CopyAction);
+}
+
+void CFragmentTreeCtrl::dragEnterEvent(QDragEnterEvent* pEvent)
+{
+	if (m_pBrowser && m_pBrowser->GetValidFragmentForAnimation(itemAt(pEvent->pos()), pEvent->mimeData()) != FRAGMENT_ID_INVALID)
+		pEvent->acceptProposedAction();
+	else
+		pEvent->ignore();
+}
+
+void CFragmentTreeCtrl::dragMoveEvent(QDragMoveEvent* pEvent)
+{
+	if (m_pBrowser && m_pBrowser->GetValidFragmentForAnimation(itemAt(pEvent->pos()), pEvent->mimeData()) != FRAGMENT_ID_INVALID)
+		pEvent->acceptProposedAction();
+	else
+		pEvent->ignore();
+}
+
+void CFragmentTreeCtrl::dropEvent(QDropEvent* pEvent)
+{
+	if (!m_pBrowser)
+	{
+		pEvent->ignore();
+		return;
+	}
+	string animationName;
+	const FragmentID fragmentId = m_pBrowser->GetValidFragmentForAnimation(itemAt(pEvent->pos()), pEvent->mimeData(), &animationName);
+	if (fragmentId != FRAGMENT_ID_INVALID && m_pBrowser->AddAnimationToFragment(fragmentId, animationName))
+		pEvent->acceptProposedAction();
+	else
+		pEvent->ignore();
+}
+
+TFragmentTreeItem CFragmentTreeCtrl::InsertItem(const char* text, int, int, TFragmentTreeItem parent, TFragmentTreeItem after)
+{
+	TFragmentTreeItem item = new QTreeWidgetItem(QStringList(QString::fromUtf8(text)));
+	if (parent)
+		parent->addChild(item);
+	else
+		addTopLevelItem(item);
+	if (after == FRAGMENT_TREE_SORT)
+	{
+		if (parent)
+			parent->sortChildren(0, Qt::AscendingOrder);
+		else
+			sortItems(0, Qt::AscendingOrder);
+	}
+	return item;
+}
+
+TFragmentTreeItem CFragmentTreeCtrl::InsertItem(const string& text, int image, int selectedImage, TFragmentTreeItem parent, TFragmentTreeItem after)
+{
+	return InsertItem(text.c_str(), image, selectedImage, parent, after);
+}
+
+void CFragmentTreeCtrl::DeleteAllItems() { clear(); }
+void CFragmentTreeCtrl::DeleteItem(TFragmentTreeItem item) { delete item; }
+bool CFragmentTreeCtrl::ItemHasChildren(TFragmentTreeItem item) const { return item && item->childCount() != 0; }
+TFragmentTreeItem CFragmentTreeCtrl::GetRootItem() const { return topLevelItemCount() ? topLevelItem(0) : nullptr; }
+TFragmentTreeItem CFragmentTreeCtrl::GetChildItem(TFragmentTreeItem item) const { return item && item->childCount() ? item->child(0) : nullptr; }
+TFragmentTreeItem CFragmentTreeCtrl::GetParentItem(TFragmentTreeItem item) const { return item ? item->parent() : nullptr; }
+
+TFragmentTreeItem CFragmentTreeCtrl::GetNextItem(TFragmentTreeItem item, unsigned int relation) const
+{
+	if (!item)
+		return nullptr;
+	if (relation != TVGN_NEXT && item->childCount())
+		return item->child(0);
+
+	TFragmentTreeItem current = item;
+	while (current)
+	{
+		TFragmentTreeItem parent = current->parent();
+		const int index = parent ? parent->indexOfChild(current) : indexOfTopLevelItem(current);
+		const int count = parent ? parent->childCount() : topLevelItemCount();
+		if (index + 1 < count)
+			return parent ? parent->child(index + 1) : topLevelItem(index + 1);
+		if (relation == TVGN_NEXT)
+			return nullptr;
+		current = parent;
+	}
+	return nullptr;
+}
+
+TFragmentTreeItem CFragmentTreeCtrl::GetNextVisibleItem(TFragmentTreeItem item) const { return itemBelow(item); }
+TFragmentTreeItem CFragmentTreeCtrl::GetPrevVisibleItem(TFragmentTreeItem item) const { return itemAbove(item); }
+TFragmentTreeItem CFragmentTreeCtrl::GetSelectedItem() const { return currentItem(); }
+TFragmentTreeItem CFragmentTreeCtrl::GetFirstSelectedItem() const { const auto items = selectedItems(); return items.isEmpty() ? nullptr : items.front(); }
+TFragmentTreeItem CFragmentTreeCtrl::GetNextSelectedItem(TFragmentTreeItem item) const
+{
+	const auto items = selectedItems();
+	const int index = items.indexOf(item);
+	return index >= 0 && index + 1 < items.size() ? items[index + 1] : nullptr;
+}
+void CFragmentTreeCtrl::SelectAll(bool select) { select ? QTreeWidget::selectAll() : clearSelection(); }
+void CFragmentTreeCtrl::SelectItem(TFragmentTreeItem item) { if (item) { item->setSelected(true); setCurrentItem(item, 0, QItemSelectionModel::NoUpdate); } }
+void CFragmentTreeCtrl::EnsureVisible(TFragmentTreeItem item) { if (item) scrollToItem(item); }
+void CFragmentTreeCtrl::Expand(TFragmentTreeItem item, unsigned int action) { if (item) item->setExpanded(action == TVE_EXPAND); }
+string CFragmentTreeCtrl::GetItemText(TFragmentTreeItem item) const { return item ? item->text(0).toUtf8().constData() : ""; }
+void CFragmentTreeCtrl::SetItemText(TFragmentTreeItem item, const char* text) { if (item) item->setText(0, QString::fromUtf8(text)); }
+quintptr CFragmentTreeCtrl::GetItemData(TFragmentTreeItem item) const { return item ? item->data(0, Qt::UserRole).toULongLong() : 0; }
+void CFragmentTreeCtrl::SetItemData(TFragmentTreeItem item, quintptr data) { if (item) item->setData(0, Qt::UserRole, QVariant::fromValue<qulonglong>(data)); }
+unsigned int CFragmentTreeCtrl::GetItemState(TFragmentTreeItem item, unsigned int mask) const
+{
+	if (!item)
+		return 0;
+	unsigned int state = 0;
+	if (item->isSelected()) state |= TVIS_SELECTED;
+	if (item->isExpanded()) state |= TVIS_EXPANDED;
+	if (item->font(0).bold()) state |= TVIS_BOLD;
+	return state & mask;
+}
+void CFragmentTreeCtrl::SetItemState(TFragmentTreeItem item, unsigned int state, unsigned int mask)
+{
+	if (!item)
+		return;
+	if (mask & TVIS_SELECTED) item->setSelected((state & TVIS_SELECTED) != 0);
+	if (mask & TVIS_EXPANDED) item->setExpanded((state & TVIS_EXPANDED) != 0);
+	if (mask & TVIS_BOLD) { QFont font = item->font(0); font.setBold((state & TVIS_BOLD) != 0); item->setFont(0, font); }
+}
+void CFragmentTreeCtrl::SetRedraw(bool redraw) { setUpdatesEnabled(redraw); if (redraw) viewport()->update(); }
+void CFragmentTreeCtrl::GetScrollInfo(int, SCROLLINFO* info) const
+{
+	if (!info) return;
+	info->nMin = verticalScrollBar()->minimum();
+	info->nMax = verticalScrollBar()->maximum();
+	info->nPos = verticalScrollBar()->value();
+}
+void CFragmentTreeCtrl::SetScrollInfo(int, const SCROLLINFO* info) { if (info) verticalScrollBar()->setValue(info->nPos); }
+
+CFragmentBrowser::CFragmentBrowser(CMannFragmentEditor& fragEditor, QWidget* pParent)
+	: QWidget(pParent)
+	, m_treeCtrl(this)
+	, m_cbContext(this)
+	, m_editFilterTags(this)
+	, m_editFilterFragmentIDs(this)
+	, m_editAnimClipFilter(this)
+	, m_chkShowSubFolders(tr("Subfolders"), this)
+	, m_chkShowEmptyFolders(tr("Empty folders"), this)
+	, m_newEntry(this)
+	, m_deleteEntry(this)
+	, m_editEntry(this)
+	, m_newID(this)
+	, m_deleteID(this)
+	, m_renameID(this)
+	, m_tagDefEditor(this)
+	, m_animDB(nullptr)
 	, m_fragEditor(fragEditor)
-	, m_rightDrag(false)
-	, m_draggingImage(0)
-	, m_dragItem(0)
-	, m_context(NULL)
+	, m_CurrFile(this)
+	, m_context(nullptr)
 	, m_scopeContext(-1)
 	, m_fragmentID(FRAGMENT_ID_INVALID)
 	, m_option(0)
@@ -182,32 +224,99 @@ CFragmentBrowser::CFragmentBrowser(CMannFragmentEditor& fragEditor, CWnd* pParen
 	, m_filterDelay(0.0f)
 {
 	KeepCorrectData();
-	Create("ClassName", "FragmentBrowser", 0, CRect(0, 0, 100, 100), pParent, nId, NULL);
-	m_toolTip.Create(this);
-	m_toolTip.AddTool(&m_newEntry, "New Fragment Entry");
-	m_toolTip.AddTool(&m_deleteEntry, "Delete Fragment Entry");
-	m_toolTip.AddTool(&m_editEntry, "Edit Fragment Entries");
-	m_toolTip.AddTool(&m_newID, "New FragmentID");
-	m_toolTip.AddTool(&m_deleteID, "Delete FragmentID");
-	m_toolTip.AddTool(&m_renameID, "Rename FragmentID");
-	m_toolTip.AddTool(&m_tagDefEditor, "Launch Tag Definition Editor");
-	m_toolTip.Activate(true);
+	BuildUi();
 }
 
 CFragmentBrowser::~CFragmentBrowser()
 {
+	for (STreeFragmentData* pData : m_fragmentData)
+		delete pData;
+}
+
+void CFragmentBrowser::BuildUi()
+{
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(2, 2, 2, 2);
+	pLayout->setSpacing(2);
+	m_treeCtrl.SetBrowser(this);
+	pLayout->addWidget(&m_cbContext);
+	m_CurrFile.setReadOnly(true);
+	m_CurrFile.setPlaceholderText(tr("Animation database"));
+	pLayout->addWidget(&m_CurrFile);
+
+	m_editFilterFragmentIDs.setPlaceholderText(tr("Fragment ID filter"));
+	m_editFilterTags.setPlaceholderText(tr("Tag filter"));
+	m_editAnimClipFilter.setPlaceholderText(tr("Animation filter"));
+	pLayout->addWidget(&m_editFilterFragmentIDs);
+	pLayout->addWidget(&m_editFilterTags);
+	pLayout->addWidget(&m_editAnimClipFilter);
+
+	auto* pOptions = new QHBoxLayout();
+	pOptions->addWidget(&m_chkShowSubFolders);
+	pOptions->addWidget(&m_chkShowEmptyFolders);
+	pLayout->addLayout(pOptions);
+	pLayout->addWidget(&m_treeCtrl, 1);
+
+	auto setupButton = [](QToolButton& button, const QString& text, const QString& tip)
+	{
+		button.setText(text);
+		button.setToolTip(tip);
+		button.setToolButtonStyle(Qt::ToolButtonTextOnly);
+	};
+	setupButton(m_newEntry, tr("New Entry"), tr("New Fragment Entry"));
+	setupButton(m_deleteEntry, tr("Delete Entry"), tr("Delete Fragment Entry"));
+	setupButton(m_editEntry, tr("Edit Entry"), tr("Edit Fragment Entries"));
+	setupButton(m_newID, tr("New ID"), tr("New Fragment ID"));
+	setupButton(m_deleteID, tr("Delete ID"), tr("Delete Fragment ID"));
+	setupButton(m_renameID, tr("Rename ID"), tr("Rename Fragment ID"));
+	setupButton(m_tagDefEditor, tr("Tag Definitions"), tr("Open Tag Definition Editor"));
+	auto* pButtons = new QGridLayout();
+	pButtons->addWidget(&m_newEntry, 0, 0);
+	pButtons->addWidget(&m_deleteEntry, 0, 1);
+	pButtons->addWidget(&m_editEntry, 0, 2);
+	pButtons->addWidget(&m_newID, 1, 0);
+	pButtons->addWidget(&m_deleteID, 1, 1);
+	pButtons->addWidget(&m_renameID, 1, 2);
+	pButtons->addWidget(&m_tagDefEditor, 2, 0, 1, 3);
+	pLayout->addLayout(pButtons);
+
+	m_chkShowSubFolders.SetCheck(m_showSubFolders);
+	m_chkShowEmptyFolders.SetCheck(m_showEmptyFolders);
+	m_treeCtrl.installEventFilter(this);
+	connect(&m_treeCtrl, &QTreeWidget::itemSelectionChanged, this, &CFragmentBrowser::OnSelectionChanged);
+	connect(&m_treeCtrl, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem*, int) { EditSelectedItem(); });
+	connect(&m_treeCtrl, &QWidget::customContextMenuRequested, this, &CFragmentBrowser::OnTreeContextMenu);
+	connect(&m_cbContext, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) { OnChangeContext(); });
+	connect(&m_editFilterTags, &QLineEdit::textChanged, this, [this] { OnChangeFilterTags(); });
+	connect(&m_editFilterFragmentIDs, &QLineEdit::textChanged, this, [this] { OnChangeFilterFragments(); });
+	connect(&m_editAnimClipFilter, &QLineEdit::textChanged, this, [this] { OnChangeFilterAnimClip(); });
+	connect(&m_chkShowSubFolders, &QCheckBox::toggled, this, [this] { OnToggleSubfolders(); });
+	connect(&m_chkShowEmptyFolders, &QCheckBox::toggled, this, [this] { OnToggleShowEmpty(); });
+	connect(&m_newEntry, &QToolButton::clicked, this, &CFragmentBrowser::OnNewBtn);
+	connect(&m_deleteEntry, &QToolButton::clicked, this, &CFragmentBrowser::OnDeleteBtn);
+	connect(&m_editEntry, &QToolButton::clicked, this, &CFragmentBrowser::OnEditBtn);
+	connect(&m_newID, &QToolButton::clicked, this, &CFragmentBrowser::OnNewDefinitionBtn);
+	connect(&m_deleteID, &QToolButton::clicked, this, &CFragmentBrowser::OnDeleteDefinitionBtn);
+	connect(&m_renameID, &QToolButton::clicked, this, &CFragmentBrowser::OnRenameDefinitionBtn);
+	connect(&m_tagDefEditor, &QToolButton::clicked, this, &CFragmentBrowser::OnTagDefEditorBtn);
+
+	UpdateControlEnabledStatus();
 }
 
 void CFragmentBrowser::SaveLayout(const XmlNodeRef& xmlLayout)
 {
-	MannUtils::SaveCheckboxToXml(xmlLayout, "SubFoldersCheckbox", m_chkShowSubFolders);
-	MannUtils::SaveCheckboxToXml(xmlLayout, "EmptyFoldersCheckbox", m_chkShowEmptyFolders);
+	MannUtils::SaveCheckboxToXml(xmlLayout, "SubFoldersCheckbox", m_chkShowSubFolders.GetCheck() != 0);
+	MannUtils::SaveCheckboxToXml(xmlLayout, "EmptyFoldersCheckbox", m_chkShowEmptyFolders.GetCheck() != 0);
 }
 
 void CFragmentBrowser::LoadLayout(const XmlNodeRef& xmlLayout)
 {
-	MannUtils::LoadCheckboxFromXml(xmlLayout, "SubFoldersCheckbox", m_chkShowSubFolders);
-	MannUtils::LoadCheckboxFromXml(xmlLayout, "EmptyFoldersCheckbox", m_chkShowEmptyFolders);
+	bool showSubFolders = m_chkShowSubFolders.GetCheck() != 0;
+	bool showEmptyFolders = m_chkShowEmptyFolders.GetCheck() != 0;
+	MannUtils::LoadCheckboxFromXml(xmlLayout, "SubFoldersCheckbox", showSubFolders);
+	MannUtils::LoadCheckboxFromXml(xmlLayout, "EmptyFoldersCheckbox", showEmptyFolders);
+	m_chkShowSubFolders.SetCheck(showSubFolders);
+	m_chkShowEmptyFolders.SetCheck(showEmptyFolders);
 
 	OnToggleSubfolders();
 	OnToggleShowEmpty();
@@ -233,123 +342,11 @@ void CFragmentBrowser::Update()
 	}
 }
 
-void CFragmentBrowser::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_TREE_FB, m_treeCtrl);
-	DDX_Control(pDX, IDC_CONTEXT, m_cbContext);
-	DDX_Control(pDX, IDC_EDIT_ADBFILE, m_CurrFile);
-	DDX_Control(pDX, IDC_FILTER_TAGS, m_editFilterTags);
-	DDX_Control(pDX, IDC_FILTER_FRAGMENT, m_editFilterFragmentIDs);
-	DDX_Control(pDX, IDC_FILTER_ANIM_CLIP, m_editAnimClipFilter);
-	DDX_Control(pDX, IDC_FRAGMENT_SUBFOLDERS_CHK, m_chkShowSubFolders);
-	DDX_Control(pDX, IDC_FRAGMENT_SHOWEMPTY_CHK, m_chkShowEmptyFolders);
-	m_chkShowSubFolders.SetCheck(m_showSubFolders);
-	m_chkShowEmptyFolders.SetCheck(m_showEmptyFolders);
-	DDX_Control(pDX, IDC_NEW, m_newEntry);
-	DDX_Control(pDX, IDDELETE, m_deleteEntry);
-	DDX_Control(pDX, IDEDIT, m_editEntry);
-	DDX_Control(pDX, IDC_NEW_DEFINITION, m_newID);
-	DDX_Control(pDX, IDC_DELETE_DEFINITION, m_deleteID);
-	DDX_Control(pDX, IDC_RENAME_DEFINITION, m_renameID);
-	DDX_Control(pDX, IDC_TAG_DEF_EDITOR, m_tagDefEditor);
-}
-
-BOOL CFragmentBrowser::OnInitDialog()
-{
-	__super::OnInitDialog();
-
-	ModifyStyleEx(0, WS_EX_CLIENTEDGE);
-
-	SetWindowText("Fragment Browser");
-
-	m_treeCtrl.EnableMultiSelect(TRUE);
-	if (CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_ANIMATIONS_TREE, 16, RGB(255, 0, 255)))
-	{
-		m_treeCtrl.SetImageList(&m_imageList, TVSIL_NORMAL);
-	}
-
-	CMFCUtils::LoadTrueColorImageList(m_buttonImages, IDB_MANN_TAGDEF_TOOLBAR, 16, RGB(255, 0, 255));
-
-	m_pDropTarget = new CFragmentBrowserBaseDropTarget(this);
-	m_pDropTarget->Register(this);
-
-	m_newEntry.SetImage(m_buttonImages, 8);
-	m_deleteEntry.SetImage(m_buttonImages, 10);
-	m_editEntry.SetImage(m_buttonImages, 9);
-	m_newID.SetImage(m_buttonImages, 2);
-	m_deleteID.SetImage(m_buttonImages, 4);
-	m_renameID.SetImage(m_buttonImages, 3);
-	m_tagDefEditor.SetImage(m_buttonImages, 6);
-
-	CStatic* pStatic = (CStatic*)GetDlgItem(IDC_FRAGMENT_FILTER_ICON);
-	if (pStatic != NULL)
-	{
-		CImage img;
-		img.Load("Editor\\UI\\Icons\\mann_folder.png");
-		pStatic->SetBitmap(img.Detach());
-	}
-	pStatic = (CStatic*)GetDlgItem(IDC_TAG_FILTER_ICON);
-	if (pStatic != NULL)
-	{
-		CImage img;
-		img.Load("Editor\\UI\\Icons\\mann_tag.png");
-		pStatic->SetBitmap(img.Detach());
-	}
-	pStatic = (CStatic*)GetDlgItem(IDC_ANIM_CLIP_FILTER_ICON);
-	if (pStatic != NULL)
-	{
-		CImage img;
-		img.Load("Editor\\Icons\\animation\\animation.png");
-		pStatic->SetBitmap(img.Detach());
-	}
-
-	SetResize(IDC_CONTEXT, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_TREE_FB, SZ_TOP_LEFT, SZ_BOTTOM_RIGHT);
-	SetResize(IDC_NEW, SZ_BOTTOM_LEFT, CXTResizePoint(1.f / 3, 1));
-	SetResize(IDDELETE, CXTResizePoint(1.f / 3, 1), CXTResizePoint(2.f / 3, 1));
-	SetResize(IDEDIT, CXTResizePoint(2.f / 3, 1), SZ_BOTTOM_RIGHT);
-	SetResize(IDC_NEW_DEFINITION, SZ_BOTTOM_LEFT, CXTResizePoint(1.f / 3, 1));
-	SetResize(IDC_DELETE_DEFINITION, CXTResizePoint(1.f / 3, 1), CXTResizePoint(2.f / 3, 1));
-	SetResize(IDC_RENAME_DEFINITION, CXTResizePoint(2.f / 3, 1), SZ_BOTTOM_RIGHT);
-	SetResize(IDC_TAG_DEF_EDITOR, SZ_BOTTOM_LEFT, SZ_BOTTOM_RIGHT);
-	SetResize(IDC_STATIC, SZ_TOP_LEFT, SZ_TOP_LEFT);
-	SetResize(IDC_EDIT_ADBFILE, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_FRAGMENT_SUBFOLDERS_CHK, SZ_TOP_RIGHT, SZ_TOP_RIGHT);
-	SetResize(IDC_FRAGMENT_SHOWEMPTY_CHK, SZ_TOP_RIGHT, SZ_TOP_RIGHT);
-	SetResize(IDC_FILTER_TAGS, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_FILTER_FRAGMENT, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_FILTER_ANIM_CLIP, SZ_TOP_LEFT, SZ_TOP_RIGHT);
-	SetResize(IDC_FRAGMENT_FILTER_ICON, SZ_TOP_LEFT, SZ_TOP_LEFT);
-	SetResize(IDC_TAG_FILTER_ICON, SZ_TOP_LEFT, SZ_TOP_LEFT);
-	SetResize(IDC_ANIM_CLIP_FILTER_ICON, SZ_TOP_LEFT, SZ_TOP_LEFT);
-
-	m_editFilterTags.SetWindowText(DEFAULT_TAG_FILTER_TEXT);
-	m_editFilterTags.SetSel(0, DEFAULT_TAG_FILTER_TEXT.GetLength());
-	m_editFilterFragmentIDs.SetWindowText(DEFAULT_FRAGMENT_ID_FILTER_TEXT);
-	m_editFilterFragmentIDs.SetSel(0, DEFAULT_FRAGMENT_ID_FILTER_TEXT.GetLength());
-	m_editAnimClipFilter.SetWindowText(DEFAULT_ANIM_CLIP_FILTER_TEXT);
-	m_editAnimClipFilter.SetSel(0, DEFAULT_ANIM_CLIP_FILTER_TEXT.GetLength());
-
-	UpdateControlEnabledStatus();
-
-	return TRUE;
-}
-
-void CFragmentBrowser::OnDestroy()
-{
-	if (m_pDropTarget)
-	{
-		delete m_pDropTarget;
-	}
-	__super::OnDestroy();
-}
-
 void CFragmentBrowser::UpdateControlEnabledStatus()
 {
 	int numSelectedItems = 0;
 	bool canEdit = false;
-	if (HTREEITEM item = m_treeCtrl.GetFirstSelectedItem())
+	if (TFragmentTreeItem item = m_treeCtrl.GetFirstSelectedItem())
 	{
 		canEdit = true;
 		do
@@ -363,29 +360,29 @@ void CFragmentBrowser::UpdateControlEnabledStatus()
 		while (item = m_treeCtrl.GetNextSelectedItem(item));
 	}
 
-	GetDlgItem(IDEDIT)->EnableWindow(canEdit ? TRUE : FALSE);
+	m_editEntry.setEnabled(canEdit);
 
-	HTREEITEM item = m_treeCtrl.GetSelectedItem();
+	TFragmentTreeItem item = m_treeCtrl.GetSelectedItem();
 	if (!item || m_treeCtrl.ItemHasChildren(item) || !m_treeCtrl.GetParentItem(item) || numSelectedItems != 1)
 	{
-		GetDlgItem(IDDELETE)->EnableWindow(FALSE);
+		m_deleteEntry.setEnabled(false);
 	}
 	else
 	{
-		GetDlgItem(IDDELETE)->EnableWindow(TRUE);
+		m_deleteEntry.setEnabled(true);
 	}
 
 	if (!item || numSelectedItems != 1)
 	{
-		GetDlgItem(IDC_NEW)->EnableWindow(FALSE);
-		GetDlgItem(IDC_RENAME_DEFINITION)->EnableWindow(FALSE);
-		GetDlgItem(IDC_DELETE_DEFINITION)->EnableWindow(FALSE);
+		m_newEntry.setEnabled(false);
+		m_renameID.setEnabled(false);
+		m_deleteID.setEnabled(false);
 	}
 	else
 	{
-		GetDlgItem(IDC_NEW)->EnableWindow(TRUE);
-		GetDlgItem(IDC_RENAME_DEFINITION)->EnableWindow(TRUE);
-		GetDlgItem(IDC_DELETE_DEFINITION)->EnableWindow(TRUE);
+		m_newEntry.setEnabled(true);
+		m_renameID.setEnabled(true);
+		m_deleteID.setEnabled(true);
 	}
 }
 
@@ -407,17 +404,10 @@ void CFragmentBrowser::SetContext(SMannequinContexts& context)
 	}
 }
 
-BOOL CFragmentBrowser::PreTranslateMessage(MSG* pMsg)
-{
-	m_toolTip.RelayEvent(pMsg);
-
-	return PARENT::PreTranslateMessage(pMsg);
-}
-
 void CFragmentBrowser::RebuildAll()
 {
 	// Get selected, expanded items and the current scrollbar position
-	std::vector<CString> previousSelected;
+	std::vector<string> previousSelected;
 	GetSelectedNodeFullTexts(previousSelected);
 
 	CTreeCtrlExpansionStateSaver expansionStateSaver(*this);
@@ -454,7 +444,7 @@ void CFragmentBrowser::RebuildAll()
 		for (uint32 i = 0; i < numFrags; i++)
 		{
 			const string fragTagName = fragDefs.GetTagName(i);
-			HTREEITEM item = m_treeCtrl.InsertItem(fragTagName, IMAGE_FOLDER, IMAGE_FOLDER, 0, TVI_SORT);
+			TFragmentTreeItem item = m_treeCtrl.InsertItem(fragTagName, IMAGE_FOLDER, IMAGE_FOLDER, nullptr, FRAGMENT_TREE_SORT);
 			m_fragmentItems.push_back(item);
 		}
 
@@ -475,7 +465,7 @@ void CFragmentBrowser::RebuildAll()
 			}
 		}
 
-		if (m_filterFragmentIDText.GetLength() > 0)
+		if (!m_filterFragmentIDText.empty())
 		{
 			for (uint32 i = 0; i < numFrags; i++)
 			{
@@ -494,10 +484,10 @@ void CFragmentBrowser::RebuildAll()
 
 		int indexSelected = 0;
 
-		HTREEITEM currentItem = m_treeCtrl.GetRootItem();
+		TFragmentTreeItem currentItem = m_treeCtrl.GetRootItem();
 		while (currentItem)
 		{
-			const CString pathName = GetNodePathName(currentItem);
+			const string pathName = GetNodePathName(currentItem);
 
 			// Tries to reselect all items
 			if (indexSelected < previousSelected.size())
@@ -548,7 +538,7 @@ void CFragmentBrowser::SetDatabase(IAnimationDatabase* animDB)
 	}
 }
 
-HTREEITEM CFragmentBrowser::FindFragmentItem(FragmentID fragmentID, const SFragTagState& tagState, uint32 option) const
+TFragmentTreeItem CFragmentBrowser::FindFragmentItem(FragmentID fragmentID, const SFragTagState& tagState, uint32 option) const
 {
 	for (uint32 i = 0; i < m_fragmentData.size(); i++)
 	{
@@ -565,7 +555,7 @@ HTREEITEM CFragmentBrowser::FindFragmentItem(FragmentID fragmentID, const SFragT
 bool CFragmentBrowser::SelectFragments(const std::vector<FragmentID>& fragmentIDs, const std::vector<SFragTagState>& tagStates, const std::vector<uint32>& options)
 {
 	bool bRet = false;
-	std::vector<HTREEITEM> newBoldItems;
+	std::vector<TFragmentTreeItem> newBoldItems;
 	std::vector<FragmentID> newFragmentIDs;
 	std::vector<SFragTagState> newTagStates;
 	std::vector<uint32> newOptions;
@@ -578,7 +568,7 @@ bool CFragmentBrowser::SelectFragments(const std::vector<FragmentID>& fragmentID
 		if (numOptions > 0)
 		{
 			uint32 option = options[i] % numOptions;
-			HTREEITEM selItem = FindFragmentItem(fragmentIDs[i], bestTagState, option);
+			TFragmentTreeItem selItem = FindFragmentItem(fragmentIDs[i], bestTagState, option);
 
 			if (selItem)
 			{
@@ -588,7 +578,7 @@ bool CFragmentBrowser::SelectFragments(const std::vector<FragmentID>& fragmentID
 				newOptions.push_back(option);
 
 				//--- Found tag node
-				HTREEITEM fragItem = m_treeCtrl.GetParentItem(selItem);
+				TFragmentTreeItem fragItem = m_treeCtrl.GetParentItem(selItem);
 				m_treeCtrl.Expand(fragItem, TVE_EXPAND);
 				m_treeCtrl.SelectItem(selItem);
 
@@ -604,8 +594,8 @@ bool CFragmentBrowser::SelectFragments(const std::vector<FragmentID>& fragmentID
 		SetEditItem(newBoldItems, newFragmentIDs, newTagStates, newOptions);
 		m_fragEditor.SetFragment(newFragmentIDs[0], newTagStates[0], newOptions[0]);
 
-		CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->ShowPane(CMannequinDialog::IDW_FRAGMENT_EDITOR_PANE);
-		m_fragEditor.RedrawWindow();
+		CMannequinDialog::GetCurrentInstance()->ShowFragmentEditor();
+		m_fragEditor.update();
 	}
 
 	return bRet;
@@ -704,193 +694,6 @@ bool CFragmentBrowser::SetTagState(const std::vector<SFragTagState>& newTagsVec)
 	return false;
 }
 
-// Left Drag helper
-COleDataSource* CFragmentBrowser::CreateFragmentDescriptionDataSource(STreeFragmentData* fragmentData) const
-{
-	if (fragmentData)
-	{
-		CSequencerDopeSheetBase::SDropFragmentData fData =
-		{
-			fragmentData->fragID,
-			fragmentData->tagState,
-			fragmentData->option
-		};
-		CSharedFile sf(GMEM_MOVEABLE | GMEM_DDESHARE | GMEM_ZEROINIT);
-		sf.Write(&fData, sizeof(CSequencerDopeSheetBase::SDropFragmentData));
-		HGLOBAL hMem = sf.Detach();
-		if (!hMem)
-			return 0;
-
-		COleDataSource* dataSource = new COleDataSource();
-		dataSource->CacheGlobalData(MannequinDragDropHelpers::GetFragmentClipboardFormat(), hMem);
-
-		return dataSource;
-	}
-
-	return 0;
-}
-
-void CFragmentBrowser::OnBeginDrag(NMHDR* pNMHdr, LRESULT* pResult)
-{
-	NMTREEVIEWA* nmtv = (NMTREEVIEWA*) pNMHdr;
-
-	HTREEITEM dragItem = nmtv->itemNew.hItem;
-	if (dragItem)
-	{
-		STreeFragmentData* fragmentData = (STreeFragmentData*)m_treeCtrl.GetItemData(dragItem);
-		if (fragmentData && !fragmentData->tagSet)
-		{
-			COleDataSource* dataSource = CreateFragmentDescriptionDataSource(fragmentData);
-			if (dataSource)
-			{
-				dataSource->DoDragDrop(DROPEFFECT_MOVE | DROPEFFECT_LINK);
-			}
-		}
-	}
-}
-
-void CFragmentBrowser::OnBeginRDrag(NMHDR* pNMHdr, LRESULT* pResult)
-{
-	NMTREEVIEWA* nmtv = (NMTREEVIEWA*) pNMHdr;
-	m_dragItem = nmtv->itemNew.hItem;
-	if (m_dragItem)
-	{
-		STreeFragmentData* fragmentData = (STreeFragmentData*)m_treeCtrl.GetItemData(m_dragItem);
-		if (fragmentData && !fragmentData->tagSet)
-		{
-			RECT rcItem;        // bounding rectangle of item
-			m_draggingImage = m_treeCtrl.CreateDragImage(m_dragItem);
-
-			// Get the bounding rectangle of the item being dragged.
-			m_treeCtrl.GetItemRect(m_dragItem, &rcItem, false);
-
-			if (m_draggingImage)
-			{
-				// Start the drag operation.
-				CPoint pos = nmtv->ptDrag;
-				//ClientToScreen(&pos);
-				m_draggingImage->BeginDrag(0, CPoint(0, 0));
-				m_draggingImage->DragEnter(this, pos);
-				//ImageList_BeginDrag(m_draggingImage, 0, 0, 0);
-				//ImageList_DragEnter(nmtv->hwndFrom, nmtv->ptDrag.x, nmtv->ptDrag.x);
-			}
-
-			// Hide the mouse pointer, and direct mouse input to the
-			// parent window.
-			gEnv->pInput->ShowCursor(false);
-			SetCapture();
-
-			m_rightDrag = true;
-		}
-	}
-}
-
-void CFragmentBrowser::OnMouseMove(UINT nFlags, CPoint point)
-{
-	if (m_rightDrag)
-	{
-		POINT dragPt = point;
-		ClientToScreen(&dragPt);
-		m_treeCtrl.ScreenToClient(&dragPt);
-
-		HTREEITEM hitTarget = m_treeCtrl.HitTest(dragPt);
-
-		if (m_draggingImage)
-		{
-			CPoint pos = point;
-			//ClientToScreen(&pos);
-			m_draggingImage->DragMove(pos);
-			//ImageList_DragMove(point.x, point.y);
-			// Turn off the dragged image so the background can be refreshed.
-			m_draggingImage->DragShowNolock(FALSE);
-			//ImageList_DragShowNolock(FALSE);
-
-			if (hitTarget)
-			{
-				m_treeCtrl.EnsureVisible(m_treeCtrl.GetNextVisibleItem(hitTarget));
-				m_treeCtrl.EnsureVisible(m_treeCtrl.GetPrevVisibleItem(hitTarget));
-			}
-		}
-
-		if (hitTarget)
-		{
-			HTREEITEM itemParent = m_treeCtrl.GetParentItem(hitTarget);
-
-			if (itemParent)
-			{
-				hitTarget = itemParent;
-			}
-
-			m_treeCtrl.SelectDropTarget(hitTarget);
-		}
-		if (m_draggingImage)
-		{
-			//ImageList_DragShowNolock(TRUE);
-			m_draggingImage->DragShowNolock(TRUE);
-		}
-	}
-}
-
-void CFragmentBrowser::OnLButtonUp(UINT nFlags, CPoint point)
-{
-}
-
-void CFragmentBrowser::OnRButtonUp(UINT nFlags, CPoint point)
-{
-	if (m_rightDrag)
-	{
-		// Get destination item.
-		HTREEITEM hitDest = m_treeCtrl.GetDropHilightItem();
-		if (hitDest != NULL)
-		{
-			STreeFragmentData* fragmentDataFrom = (STreeFragmentData*)m_treeCtrl.GetItemData(m_dragItem);
-			if (fragmentDataFrom)
-			{
-				STreeFragmentData* fragmentDataTo = (STreeFragmentData*)m_treeCtrl.GetItemData(hitDest);
-				FragmentID fragID;
-				SFragTagState newTagState = fragmentDataFrom->tagState;
-				if (fragmentDataTo)
-				{
-					fragID = fragmentDataTo->fragID;
-					newTagState = fragmentDataTo->tagState;
-				}
-				else
-				{
-					CString szFragID = m_treeCtrl.GetItemText(hitDest);
-					fragID = m_animDB->GetFragmentID(szFragID);
-
-					if (fragID == FRAGMENT_ID_INVALID)
-						return;
-				}
-
-				m_fragEditor.FlushChanges();
-
-				SFragmentQuery query(fragmentDataFrom->fragID, fragmentDataFrom->tagState, fragmentDataFrom->option);
-				const CFragment* cloneFrag = m_animDB->GetBestEntry(query);
-				IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
-				uint32 newOption = mannequinSys.GetMannequinEditorManager()->AddFragmentEntry(m_animDB, fragID, newTagState, *cloneFrag);
-
-				RebuildFragment(fragID);
-
-				SelectFragment(fragID, newTagState, newOption);
-			}
-		}
-		if (m_draggingImage)
-		{
-			m_draggingImage->EndDrag();
-		}
-
-		m_treeCtrl.SelectDropTarget(NULL);
-		ReleaseCapture();
-		gEnv->pInput->ShowCursor(true);
-		m_rightDrag = false;
-	}
-}
-
-void CFragmentBrowser::OnTVClick(NMHDR* pNMHdr, LRESULT* pResult)
-{
-}
-
 enum
 {
 	CMD_COPY_SELECTED_TEXT = 1,
@@ -901,43 +704,49 @@ enum
 	CMD_FIND_TAG_REFERENCES,
 };
 
-void CFragmentBrowser::OnTVRightClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CFragmentBrowser::OnTreeContextMenu(const QPoint& position)
 {
-	HTREEITEM dropHilightItem = m_treeCtrl.GetDropHilightItem();
-	// make sure the item is actually selected
-	if (dropHilightItem)
-		m_treeCtrl.SelectItem(dropHilightItem);
+	TFragmentTreeItem clickedItem = m_treeCtrl.itemAt(position);
+	if (clickedItem && !clickedItem->isSelected())
+	{
+		m_treeCtrl.clearSelection();
+		m_treeCtrl.SelectItem(clickedItem);
+	}
 
-	HTREEITEM item = m_treeCtrl.GetFirstSelectedItem();
+	TFragmentTreeItem item = m_treeCtrl.GetFirstSelectedItem();
 	if (!item || m_treeCtrl.GetNextSelectedItem(item))
 		return;
 
-	CMenu menu;
-	menu.CreatePopupMenu();
+	QMenu menu(this);
 
-	CString selectedNodeText = m_treeCtrl.GetItemText(item);
+	const string selectedNodeText = m_treeCtrl.GetItemText(item).GetString();
 
 	// Copy functionality
-	if (selectedNodeText.GetLength() > 0)
+	if (!selectedNodeText.empty())
 	{
-		menu.AppendMenu(MF_STRING, CMD_COPY_SELECTED_TEXT, "Copy Name");
-		menu.AppendMenu(MF_STRING, CMD_COPY, "Copy\tCtrl+C");
-		menu.AppendMenu(MF_STRING | (m_copiedItems.empty() ? MF_DISABLED : 0), CMD_PASTE, "Paste\tCtrl+V");
-		menu.AppendMenu(MF_STRING | (m_copiedItems.empty() ? MF_DISABLED : 0), CMD_PASTE_INTO, "Paste Into...\tCtrl+Shift+V");
-		menu.AppendMenu(MF_SEPARATOR);
+		menu.addAction(tr("Copy Name"))->setData(CMD_COPY_SELECTED_TEXT);
+		menu.addAction(tr("Copy\tCtrl+C"))->setData(CMD_COPY);
+		QAction* pPaste = menu.addAction(tr("Paste\tCtrl+V"));
+		pPaste->setData(CMD_PASTE);
+		pPaste->setEnabled(!m_copiedItems.empty());
+		QAction* pPasteInto = menu.addAction(tr("Paste Into...\tCtrl+Shift+V"));
+		pPasteInto->setData(CMD_PASTE_INTO);
+		pPasteInto->setEnabled(!m_copiedItems.empty());
+		menu.addSeparator();
 	}
 
 	// Search functionality
-	HTREEITEM root = m_treeCtrl.GetParentItem(item);
+	TFragmentTreeItem root = m_treeCtrl.GetParentItem(item);
 	if (root != NULL)
 	{
-		menu.AppendMenu(MF_STRING, CMD_FIND_TAG_REFERENCES, "Find Tag Transitions");
+		menu.addAction(tr("Find Tag Transitions"))->setData(CMD_FIND_TAG_REFERENCES);
 	}
-	menu.AppendMenu(MF_STRING, CMD_FIND_FRAGMENT_REFERENCES, "Find Fragment Transitions");
+	menu.addAction(tr("Find Fragment Transitions"))->setData(CMD_FIND_FRAGMENT_REFERENCES);
 
-	CPoint p;
-	::GetCursorPos(&p);
-	int res = ::TrackPopupMenuEx(menu.GetSafeHmenu(), TPM_LEFTBUTTON | TPM_RETURNCMD, p.x, p.y, GetSafeHwnd(), NULL);
+	QAction* pSelectedAction = menu.exec(m_treeCtrl.viewport()->mapToGlobal(position));
+	if (!pSelectedAction)
+		return;
+	const int res = pSelectedAction->data().toInt();
 
 	CMannequinDialog* pMannequinDialog = CMannequinDialog::GetCurrentInstance();
 
@@ -946,7 +755,7 @@ void CFragmentBrowser::OnTVRightClick(NMHDR* pNMHDR, LRESULT* pResult)
 	case CMD_COPY_SELECTED_TEXT:
 		{
 			CClipboard clipboard;
-			clipboard.PutString(selectedNodeText.GetString());
+			clipboard.PutString(selectedNodeText.c_str());
 			break;
 		}
 	case CMD_FIND_FRAGMENT_REFERENCES:
@@ -958,7 +767,7 @@ void CFragmentBrowser::OnTVRightClick(NMHDR* pNMHDR, LRESULT* pResult)
 				root = m_treeCtrl.GetParentItem(item);
 			}
 
-			CString fragmentName = m_treeCtrl.GetItemText(item);
+			const string fragmentName = m_treeCtrl.GetItemText(item).GetString();
 
 			if (pMannequinDialog != NULL)
 			{
@@ -968,7 +777,7 @@ void CFragmentBrowser::OnTVRightClick(NMHDR* pNMHDR, LRESULT* pResult)
 	case CMD_FIND_TAG_REFERENCES:
 		{
 			// GetSelectedNodeText (used earlier) doesn't actually get the text on the node...
-			CString tagName = m_treeCtrl.GetItemText(item);
+			const string tagName = m_treeCtrl.GetItemText(item).GetString();
 
 			if (pMannequinDialog != NULL)
 			{
@@ -987,18 +796,12 @@ void CFragmentBrowser::OnTVRightClick(NMHDR* pNMHDR, LRESULT* pResult)
 	}
 }
 
-void CFragmentBrowser::OnTVEditSel(NMHDR*, LRESULT*)
-{
-	EditSelectedItem();
-	m_treeCtrl.SetFocus();
-}
-
 void CFragmentBrowser::OnMenuCopy()
 {
 	//--- Copy
 	m_fragEditor.FlushChanges();
 
-	const HTREEITEM copySourceItem = m_treeCtrl.GetSelectedItem();
+	const TFragmentTreeItem copySourceItem = m_treeCtrl.GetSelectedItem();
 	const STreeFragmentData* const pFragmentDataCopy = (STreeFragmentData*)m_treeCtrl.GetItemData(copySourceItem);
 	const FragmentID fragmentID = pFragmentDataCopy ? pFragmentDataCopy->fragID : m_animDB->GetFragmentID(m_treeCtrl.GetItemText(copySourceItem));
 
@@ -1037,7 +840,7 @@ void CFragmentBrowser::OnMenuCopy()
 			}
 
 			// Strip parent tags out
-			const HTREEITEM parentItem = m_treeCtrl.GetParentItem(copySourceItem);
+			const TFragmentTreeItem parentItem = m_treeCtrl.GetParentItem(copySourceItem);
 			const STreeFragmentData* const pParentViewData = parentItem ? (STreeFragmentData*)m_treeCtrl.GetItemData(parentItem) : 0;
 			if (pParentViewData)
 			{
@@ -1070,7 +873,7 @@ void CFragmentBrowser::OnMenuPaste(bool advancedPaste)
 {
 	if (m_copiedFragmentIDData.fragmentID != FRAGMENT_ID_INVALID)
 	{
-		const HTREEITEM targetItem = m_treeCtrl.GetSelectedItem();
+		const TFragmentTreeItem targetItem = m_treeCtrl.GetSelectedItem();
 		const STreeFragmentData* const pFragmentDataTo = (STreeFragmentData*)m_treeCtrl.GetItemData(targetItem);
 
 		if (!pFragmentDataTo && !advancedPaste)
@@ -1086,7 +889,7 @@ void CFragmentBrowser::OnMenuPaste(bool advancedPaste)
 	{
 		m_fragEditor.FlushChanges();
 
-		const HTREEITEM targetItem = m_treeCtrl.GetSelectedItem();
+		const TFragmentTreeItem targetItem = m_treeCtrl.GetSelectedItem();
 		const STreeFragmentData* const pFragmentDataTo = (STreeFragmentData*)m_treeCtrl.GetItemData(targetItem);
 
 		IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
@@ -1096,7 +899,7 @@ void CFragmentBrowser::OnMenuPaste(bool advancedPaste)
 		if (advancedPaste)
 		{
 			// Advanced pasting: let the user change the destination base tag state
-			CMannAdvancedPasteDialog advancedPasteDialog(this, *m_animDB, destFragmentID, copyBaseTagState);
+			CMannAdvancedPasteDialog advancedPasteDialog(*m_animDB, destFragmentID, copyBaseTagState);
 			if (advancedPasteDialog.DoModal() == IDOK)
 			{
 				copyBaseTagState = advancedPasteDialog.GetTagState();
@@ -1155,38 +958,43 @@ void CFragmentBrowser::OnMenuPaste(bool advancedPaste)
 	}
 }
 
-void CFragmentBrowser::OnTreeKeyDown(NMHDR* pNotifyStruct, LRESULT*)
+bool CFragmentBrowser::eventFilter(QObject* pWatched, QEvent* pEvent)
 {
-	if (!m_animDB)
-	{
-		return;
-	}
+	if (pWatched != &m_treeCtrl || pEvent->type() != QEvent::KeyPress || !m_animDB)
+		return QWidget::eventFilter(pWatched, pEvent);
 
-	const LPNMTVKEYDOWN lpNMKey = (LPNMTVKEYDOWN)pNotifyStruct;
-	switch (lpNMKey->wVKey)
+	auto* pKeyEvent = static_cast<QKeyEvent*>(pEvent);
+	switch (pKeyEvent->key())
 	{
-	case 'C':
-		if (GetKeyState(VK_CONTROL) & 0x8000)
+	case Qt::Key_C:
+		if (pKeyEvent->modifiers() & Qt::ControlModifier)
 		{
 			OnMenuCopy();
+			return true;
 		}
 		break;
-	case 'V':
-		if (GetKeyState(VK_CONTROL) & 0x8000)
+	case Qt::Key_V:
+		if (pKeyEvent->modifiers() & Qt::ControlModifier)
 		{
-			bool advancedPaste = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+			const bool advancedPaste = (pKeyEvent->modifiers() & Qt::ShiftModifier) != 0;
 			OnMenuPaste(advancedPaste);
+			return true;
 		}
 		break;
-	case VK_DELETE:
+	case Qt::Key_Delete:
 		OnDeleteBtn();
-		break;
+		return true;
+	case Qt::Key_Return:
+	case Qt::Key_Enter:
+		EditSelectedItem();
+		return true;
 	default:
 		break;
 	}
+	return QWidget::eventFilter(pWatched, pEvent);
 }
 
-void CFragmentBrowser::SetEditItem(const std::vector<HTREEITEM>& boldItems, std::vector<FragmentID> fragmentIDs, const std::vector<SFragTagState>& tagStates, const std::vector<uint32>& options)
+void CFragmentBrowser::SetEditItem(const std::vector<TFragmentTreeItem>& boldItems, std::vector<FragmentID> fragmentIDs, const std::vector<SFragTagState>& tagStates, const std::vector<uint32>& options)
 {
 	if (!m_boldItems.empty())
 	{
@@ -1215,23 +1023,18 @@ void CFragmentBrowser::SetEditItem(const std::vector<HTREEITEM>& boldItems, std:
 
 void CFragmentBrowser::SetADBFileNameTextToCurrent()
 {
-	HTREEITEM rootItem = m_treeCtrl.GetSelectedItem();
+	TFragmentTreeItem rootItem = m_treeCtrl.GetSelectedItem();
 	if (rootItem)
 	{
 		while (m_treeCtrl.GetParentItem(rootItem) != NULL)
 			rootItem = m_treeCtrl.GetParentItem(rootItem);
 
-		CString IDName = m_treeCtrl.GetItemText(rootItem);
-		const char* filename = m_animDB == NULL ? "" : m_animDB->FindSubADBFilenameForID(m_animDB->GetFragmentID(IDName.GetString()));
+		const string idName = m_treeCtrl.GetItemText(rootItem).GetString();
+		const char* filename = m_animDB == NULL ? "" : m_animDB->FindSubADBFilenameForID(m_animDB->GetFragmentID(idName.c_str()));
 
 		string adbName = PathUtil::GetFile(filename);
-		m_CurrFile.SetWindowTextA(adbName.c_str());
+		m_CurrFile.SetWindowText(adbName.c_str());
 	}
-}
-
-void CFragmentBrowser::OnTVSelChanged(NMHDR*, LRESULT*)
-{
-	OnSelectionChanged();
 }
 
 void CFragmentBrowser::OnSelectionChanged()
@@ -1242,20 +1045,21 @@ void CFragmentBrowser::OnSelectionChanged()
 
 void CFragmentBrowser::OnChangeFilterTags()
 {
-	CString filter;
-	m_editFilterTags.GetWindowText(filter);
+	char filterBuffer[1024] = {};
+	m_editFilterTags.GetWindowText(filterBuffer, CRY_ARRAY_COUNT(filterBuffer));
+	string filter = filterBuffer;
 
-	if (filter[0] != DEFAULT_TAG_FILTER_TEXT[0] && filter != m_filterText)
+	if (!filter.empty() && filter[0] != DEFAULT_TAG_FILTER_TEXT[0] && filter != m_filterText)
 	{
 		m_filterText = filter;
 		m_filterDelay = FILTER_DELAY_SECONDS;
 
 		int Position = 0;
-		CString token;
+		string token;
 
 		m_filters.clear();
 		token = filter.Tokenize(" ", Position);
-		while (!token.IsEmpty())
+		while (!token.empty())
 		{
 			m_filters.push_back(token.MakeLower());
 			token = filter.Tokenize(" ", Position);
@@ -1264,19 +1068,20 @@ void CFragmentBrowser::OnChangeFilterTags()
 		// The RebuildAll() is now called in Update() when the filter delay reaches 0
 	}
 
-	if (filter.GetLength() == 0)
+	if (filter.empty())
 	{
-		m_editFilterTags.SetWindowText(DEFAULT_TAG_FILTER_TEXT);
-		m_editFilterTags.SetSel(0, DEFAULT_TAG_FILTER_TEXT.GetLength());
+		m_editFilterTags.SetWindowText(DEFAULT_TAG_FILTER_TEXT.c_str());
+		m_editFilterTags.SetSel(0, static_cast<int>(DEFAULT_TAG_FILTER_TEXT.length()));
 	}
 }
 
 void CFragmentBrowser::OnChangeFilterFragments()
 {
-	CString filter;
-	m_editFilterFragmentIDs.GetWindowText(filter);
+	char filterBuffer[1024] = {};
+	m_editFilterFragmentIDs.GetWindowText(filterBuffer, CRY_ARRAY_COUNT(filterBuffer));
+	string filter = filterBuffer;
 
-	if (filter[0] != DEFAULT_FRAGMENT_ID_FILTER_TEXT[0] && filter != m_filterFragmentIDText)
+	if (!filter.empty() && filter[0] != DEFAULT_FRAGMENT_ID_FILTER_TEXT[0] && filter != m_filterFragmentIDText)
 	{
 		m_filterFragmentIDText = filter.MakeLower();
 		m_filterDelay = FILTER_DELAY_SECONDS;
@@ -1284,19 +1089,20 @@ void CFragmentBrowser::OnChangeFilterFragments()
 		// The RebuildAll() is now called in Update() when the filter delay reaches 0
 	}
 
-	if (filter.GetLength() == 0)
+	if (filter.empty())
 	{
-		m_editFilterFragmentIDs.SetWindowText(DEFAULT_FRAGMENT_ID_FILTER_TEXT);
-		m_editFilterFragmentIDs.SetSel(0, DEFAULT_FRAGMENT_ID_FILTER_TEXT.GetLength());
+		m_editFilterFragmentIDs.SetWindowText(DEFAULT_FRAGMENT_ID_FILTER_TEXT.c_str());
+		m_editFilterFragmentIDs.SetSel(0, static_cast<int>(DEFAULT_FRAGMENT_ID_FILTER_TEXT.length()));
 	}
 }
 
 void CFragmentBrowser::OnChangeFilterAnimClip()
 {
-	CString filter;
-	m_editAnimClipFilter.GetWindowText(filter);
+	char filterBuffer[1024] = {};
+	m_editAnimClipFilter.GetWindowText(filterBuffer, CRY_ARRAY_COUNT(filterBuffer));
+	string filter = filterBuffer;
 
-	if (filter[0] != DEFAULT_ANIM_CLIP_FILTER_TEXT[0] && filter != m_filterAnimClipText)
+	if (!filter.empty() && filter[0] != DEFAULT_ANIM_CLIP_FILTER_TEXT[0] && filter != m_filterAnimClipText)
 	{
 		m_filterAnimClipText = filter.MakeLower();
 		m_filterDelay = FILTER_DELAY_SECONDS;
@@ -1304,10 +1110,10 @@ void CFragmentBrowser::OnChangeFilterAnimClip()
 		// The RebuildAll() is now called in Update() when the filter delay reaches 0
 	}
 
-	if (filter.GetLength() == 0)
+	if (filter.empty())
 	{
-		m_editAnimClipFilter.SetWindowText(DEFAULT_ANIM_CLIP_FILTER_TEXT);
-		m_editAnimClipFilter.SetSel(0, DEFAULT_ANIM_CLIP_FILTER_TEXT.GetLength());
+		m_editAnimClipFilter.SetWindowText(DEFAULT_ANIM_CLIP_FILTER_TEXT.c_str());
+		m_editAnimClipFilter.SetSel(0, static_cast<int>(DEFAULT_ANIM_CLIP_FILTER_TEXT.length()));
 	}
 }
 
@@ -1340,7 +1146,7 @@ void CFragmentBrowser::OnTagDefEditorBtn()
 
 FragmentID CFragmentBrowser::GetSelectedFragmentId() const
 {
-	const HTREEITEM item = m_treeCtrl.GetSelectedItem();
+	const TFragmentTreeItem item = m_treeCtrl.GetSelectedItem();
 	if (!item)
 	{
 		return FRAGMENT_ID_INVALID;
@@ -1365,18 +1171,18 @@ FragmentID CFragmentBrowser::GetSelectedFragmentId() const
 	return fragmentId;
 }
 
-CString CFragmentBrowser::GetSelectedNodeText() const
+string CFragmentBrowser::GetSelectedNodeText() const
 {
-	if (HTREEITEM item = m_treeCtrl.GetSelectedItem())
+	if (TFragmentTreeItem item = m_treeCtrl.GetSelectedItem())
 		return GetItemText(item);
 	else
 		return "";
 }
 
-void CFragmentBrowser::GetSelectedNodeTexts(std::vector<CString>& outTexts) const
+void CFragmentBrowser::GetSelectedNodeTexts(std::vector<string>& outTexts) const
 {
 	outTexts.resize(0);
-	if (HTREEITEM item = m_treeCtrl.GetFirstSelectedItem())
+	if (TFragmentTreeItem item = m_treeCtrl.GetFirstSelectedItem())
 	{
 		do
 		{
@@ -1386,9 +1192,9 @@ void CFragmentBrowser::GetSelectedNodeTexts(std::vector<CString>& outTexts) cons
 	}
 }
 
-void CFragmentBrowser::GetSelectedNodeFullTexts(std::vector<CString>& outTexts) const
+void CFragmentBrowser::GetSelectedNodeFullTexts(std::vector<string>& outTexts) const
 {
-	HTREEITEM currentItem = m_treeCtrl.GetFirstSelectedItem();
+	TFragmentTreeItem currentItem = m_treeCtrl.GetFirstSelectedItem();
 	while (currentItem)
 	{
 		outTexts.push_back(GetNodePathName(currentItem));
@@ -1396,9 +1202,9 @@ void CFragmentBrowser::GetSelectedNodeFullTexts(std::vector<CString>& outTexts) 
 	}
 }
 
-void CFragmentBrowser::GetExpandedNodes(std::vector<CString>& outExpanedNodes) const
+void CFragmentBrowser::GetExpandedNodes(std::vector<string>& outExpanedNodes) const
 {
-	HTREEITEM currentItem = m_treeCtrl.GetRootItem();
+	TFragmentTreeItem currentItem = m_treeCtrl.GetRootItem();
 	while (currentItem)
 	{
 		if (m_treeCtrl.GetItemState(currentItem, TVIS_EXPANDED) & TVIS_EXPANDED)
@@ -1410,22 +1216,18 @@ void CFragmentBrowser::GetExpandedNodes(std::vector<CString>& outExpanedNodes) c
 	}
 }
 
-CString CFragmentBrowser::GetNodePathName(const HTREEITEM item) const
+string CFragmentBrowser::GetNodePathName(const TFragmentTreeItem item) const
 {
-	CString pathName = m_treeCtrl.GetItemText(item);
-	HTREEITEM parentItem = m_treeCtrl.GetParentItem(item);
+	string pathName = m_treeCtrl.GetItemText(item).GetString();
+	TFragmentTreeItem parentItem = m_treeCtrl.GetParentItem(item);
 
 	while (parentItem)
 	{
-		pathName = m_treeCtrl.GetItemText(parentItem) + '/' + pathName;
+		pathName = string(m_treeCtrl.GetItemText(parentItem).GetString()) + '/' + pathName;
 		parentItem = m_treeCtrl.GetParentItem(parentItem);
 	}
 	
 	return pathName;
-}
-
-void CFragmentBrowser::OnShowWindow(BOOL bShow, UINT nStatus)
-{
 }
 
 void CFragmentBrowser::OnChangeContext()
@@ -1464,13 +1266,13 @@ void CFragmentBrowser::OnDeleteBtn()
 	if (selectedFragmentId == FRAGMENT_ID_INVALID)
 		return;
 
-	if (HTREEITEM item = m_treeCtrl.GetSelectedItem())
+	if (TFragmentTreeItem item = m_treeCtrl.GetSelectedItem())
 	{
-		CString message;
+		string message;
 		const char* fragmentName = m_animDB->GetFragmentDefs().GetTagName(selectedFragmentId);
-		message.Format("Delete the fragment '%s [%s]'?", fragmentName, GetSelectedNodeText().GetBuffer());
+		message.Format("Delete the fragment '%s [%s]'?", fragmentName, GetSelectedNodeText().c_str());
 
-		if (MessageBox(message.GetBuffer(), "CryMannequin", MB_YESNO | MB_ICONQUESTION) == IDYES)
+		if (CQuestionDialog::SQuestion(QObject::tr("CryMannequin"), QString::fromUtf8(message.c_str())) == QDialogButtonBox::Yes)
 		{
 			STreeFragmentData* itemData = (STreeFragmentData*)m_treeCtrl.GetItemData(item);
 			if (itemData && !itemData->tagSet)
@@ -1497,9 +1299,9 @@ void CFragmentBrowser::OnDeleteBtn()
 
 void CFragmentBrowser::EditSelectedItem()
 {
-	std::vector<HTREEITEM> boldItems;
+	std::vector<TFragmentTreeItem> boldItems;
 
-	if (HTREEITEM item = m_treeCtrl.GetFirstSelectedItem())
+	if (TFragmentTreeItem item = m_treeCtrl.GetFirstSelectedItem())
 	{
 		do
 		{
@@ -1514,7 +1316,7 @@ void CFragmentBrowser::EditSelectedItem()
 	std::vector<uint32> options;
 	for (auto it = boldItems.begin(); it != boldItems.end(); ++it)
 	{
-		HTREEITEM item = *it;
+		TFragmentTreeItem item = *it;
 		STreeFragmentData* pFragData = (STreeFragmentData*)m_treeCtrl.GetItemData(item);
 		if (pFragData)
 		{
@@ -1531,16 +1333,16 @@ void CFragmentBrowser::EditSelectedItem()
 		STreeFragmentData* pFragData = (STreeFragmentData*)m_treeCtrl.GetItemData(boldItems[0]);
 		if (pFragData)
 		{
-			CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->ShowPane(CMannequinDialog::IDW_FRAGMENT_EDITOR_PANE);
+			CMannequinDialog::GetCurrentInstance()->ShowFragmentEditor();
 			m_fragEditor.SetFragment(pFragData->fragID, pFragData->tagState, pFragData->option);
 			SelectFirstKey();
-			m_fragEditor.RedrawWindow();
+			m_fragEditor.update();
 		}
 	}
 	CMannequinDialog::GetCurrentInstance()->UpdateForFragment();
 }
 
-CString CFragmentBrowser::GetItemText(HTREEITEM item) const
+string CFragmentBrowser::GetItemText(TFragmentTreeItem item) const
 {
 	if (m_showSubFolders)
 	{
@@ -1549,13 +1351,13 @@ CString CFragmentBrowser::GetItemText(HTREEITEM item) const
 	}
 
 	// Get the tag name
-	CString tags = m_treeCtrl.GetItemText(item);
+	string tags = m_treeCtrl.GetItemText(item).GetString();
 	item = m_treeCtrl.GetParentItem(item);
 
 	// Build a string of "+" separated tag names (omitting the root parent)
 	while (m_treeCtrl.GetParentItem(item) != NULL)
 	{
-		tags = m_treeCtrl.GetItemText(item) + "+" + tags;
+		tags = string(m_treeCtrl.GetItemText(item).GetString()) + "+" + tags;
 		item = m_treeCtrl.GetParentItem(item);
 	}
 
@@ -1573,7 +1375,7 @@ void CFragmentBrowser::CleanFragmentID(FragmentID fragID)
 	CleanFragment(fragID);
 
 	// Now the parent FragmentID
-	HTREEITEM fragmentDefItem = m_fragmentItems[fragID];
+	TFragmentTreeItem fragmentDefItem = m_fragmentItems[fragID];
 	m_treeCtrl.DeleteItem(fragmentDefItem);
 	stl::find_and_erase(m_fragmentItems, fragmentDefItem);
 	stl::find_and_erase(m_boldItems, fragmentDefItem);
@@ -1608,16 +1410,16 @@ void CFragmentBrowser::CleanFragment(FragmentID fragID)
 	}
 }
 
-HTREEITEM CFragmentBrowser::FindInChildren(const char* szTagStr, HTREEITEM hCurrItem)
+TFragmentTreeItem CFragmentBrowser::FindInChildren(const char* szTagStr, TFragmentTreeItem hCurrItem)
 {
 	if (m_treeCtrl.ItemHasChildren(hCurrItem))
 	{
-		HTREEITEM hChildItem = m_treeCtrl.GetChildItem(hCurrItem);
+		TFragmentTreeItem hChildItem = m_treeCtrl.GetChildItem(hCurrItem);
 		while (hChildItem != NULL)
 		{
 
-			CString name = m_treeCtrl.GetItemText(hChildItem);
-			if (!strcmp(name.GetString(), szTagStr))
+			const string name = m_treeCtrl.GetItemText(hChildItem).GetString();
+			if (!strcmp(name.c_str(), szTagStr))
 				return hChildItem;
 
 			hChildItem = m_treeCtrl.GetNextItem(hChildItem, TVGN_NEXT);
@@ -1635,7 +1437,7 @@ struct sCompareTagPrio
 
 void CFragmentBrowser::BuildFragment(FragmentID fragID)
 {
-	HTREEITEM fragItem = m_fragmentItems[fragID];
+	TFragmentTreeItem fragItem = m_fragmentItems[fragID];
 
 	const uint32 numFilters = m_filters.size();
 
@@ -1648,12 +1450,12 @@ void CFragmentBrowser::BuildFragment(FragmentID fragID)
 		uint32 numOptions = m_animDB->GetTagSetInfo(fragID, t, tagState);
 
 		MannUtils::FlagsToTagList(szTagStateBuff, 512, tagState, fragID, *m_context->m_controllerDef);
-		CString sTagState(szTagStateBuff);
+		string sTagState(szTagStateBuff);
 
 		bool include = true;
 		if (numFilters > 0)
 		{
-			CString sTagStateLC = sTagState;
+			string sTagStateLC = sTagState;
 			sTagStateLC.MakeLower();
 
 			for (uint32 f = 0; f < numFilters; f++)
@@ -1666,7 +1468,7 @@ void CFragmentBrowser::BuildFragment(FragmentID fragID)
 			}
 		}
 
-		if (m_filterAnimClipText.GetLength() > 0)
+		if (!m_filterAnimClipText.empty())
 		{
 			for (uint32 o = 0; o < numOptions; o++)
 			{
@@ -1681,7 +1483,7 @@ void CFragmentBrowser::BuildFragment(FragmentID fragID)
 					for (uint32 c = 0; c < numClips; c++)
 					{
 						const SAnimClip& animClip = animLayer[c];
-						if (strstr(animClip.animation.animRef.c_str(), m_filterAnimClipText))
+						if (strstr(animClip.animation.animRef.c_str(), m_filterAnimClipText.c_str()))
 						{
 							bMatch = true;
 							break;
@@ -1700,7 +1502,7 @@ void CFragmentBrowser::BuildFragment(FragmentID fragID)
 		if (!include)
 			continue;
 
-		HTREEITEM parent = fragItem;
+		TFragmentTreeItem parent = fragItem;
 
 		typedef std::vector<sCompareTagPrio::TTagPair> TTags;
 		TTags vTags;
@@ -1762,14 +1564,14 @@ void CFragmentBrowser::BuildFragment(FragmentID fragID)
 			{
 				// Search for the tag string under the current node.
 				// If found, use that node as a parent. If not, create a new one for that tag
-				HTREEITEM newParent = FindInChildren(it->second.c_str(), parent);
+				TFragmentTreeItem newParent = FindInChildren(it->second.c_str(), parent);
 				if (newParent)
 				{
 					parent = newParent;
 				}
 				else
 				{
-					const HTREEITEM oldParent = parent;
+					const TFragmentTreeItem oldParent = parent;
 					parent = m_treeCtrl.InsertItem(it->second.c_str(), IMAGE_FOLDER, IMAGE_FOLDER, parent);
 
 					const STreeFragmentData* const pOldParentData = (STreeFragmentData*)m_treeCtrl.GetItemData(oldParent);
@@ -1826,7 +1628,7 @@ void CFragmentBrowser::BuildFragment(FragmentID fragID)
 				nodeName = subFragNameBuffer;
 			}
 
-			HTREEITEM entry = m_treeCtrl.InsertItem(nodeName, IMAGE_ANIM, IMAGE_ANIM, parent, TVI_LAST);
+			TFragmentTreeItem entry = m_treeCtrl.InsertItem(nodeName, IMAGE_ANIM, IMAGE_ANIM, parent);
 
 			STreeFragmentData* fragmentData = new STreeFragmentData();
 			fragmentData->fragID = fragID;
@@ -1898,7 +1700,7 @@ uint32 CFragmentBrowser::AddNewFragment(FragmentID fragID, const SFragTagState& 
 
 void CFragmentBrowser::OnNewBtn()
 {
-	if (HTREEITEM item = m_treeCtrl.GetSelectedItem())
+	if (TFragmentTreeItem item = m_treeCtrl.GetSelectedItem())
 	{
 		STreeFragmentData* pFragData = (STreeFragmentData*)m_treeCtrl.GetItemData(item);
 		FragmentID fragID;
@@ -1910,8 +1712,8 @@ void CFragmentBrowser::OnNewBtn()
 		}
 		else
 		{
-			CString szFragID = m_treeCtrl.GetItemText(item);
-			fragID = m_animDB->GetFragmentID(szFragID);
+			const string szFragID = m_treeCtrl.GetItemText(item).GetString();
+			fragID = m_animDB->GetFragmentID(szFragID.c_str());
 
 			if (fragID == FRAGMENT_ID_INVALID)
 				return;
@@ -1939,35 +1741,35 @@ bool CFragmentBrowser::AddNewDefinition(bool bPasteAction)
 	IMannequinEditorManager* pManEditMan = mannequinSys.GetMannequinEditorManager();
 	assert(pManEditMan);
 
-	CString fragmentName("");
+	string fragmentName;
 	EModifyFragmentIdResult result = eMFIR_Success;
 
 	// Keep retrying until we get a valid name or the user gives up
 	do
 	{
 		QStringDialog fragmentNameDialog("New FragmentID Name");
-		fragmentNameDialog.SetString(fragmentName);
+		fragmentNameDialog.SetString(fragmentName.c_str());
 		if (fragmentNameDialog.exec() != QDialog::Accepted)
 			return false;
 
 		fragmentName = fragmentNameDialog.GetString();
 
-		result = pManEditMan->CreateFragmentID(m_animDB->GetFragmentDefs(), fragmentName);
+		result = pManEditMan->CreateFragmentID(m_animDB->GetFragmentDefs(), fragmentName.c_str());
 		if (result != eMFIR_Success)
 		{
-			const CString commonErrorMessage = "Failed to create FragmentID with name '" + fragmentName + "'.\n  Reason:\n\n  ";
+			const string commonErrorMessage = "Failed to create FragmentID with name '" + fragmentName + "'.\n  Reason:\n\n  ";
 			switch (result)
 			{
 			case eMFIR_DuplicateName:
-				CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "There is already a FragmentID with this name."));
+				CQuestionDialog::SCritical(QObject::tr(""), QString::fromUtf8((commonErrorMessage + "There is already a FragmentID with this name.").c_str()));
 				break;
 
 			case eMFIR_InvalidNameIdentifier:
-				CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Invalid name identifier for a FragmentID.\n  A valid name can only use a-Z, A-Z, 0-9 and _ characters and cannot start with a digit."));
+				CQuestionDialog::SCritical(QObject::tr(""), QString::fromUtf8((commonErrorMessage + "Invalid name identifier for a FragmentID.\n  A valid name can only use a-Z, A-Z, 0-9 and _ characters and cannot start with a digit.").c_str()));
 				break;
 
 			case eMFIR_UnknownInputTagDefinition:
-				CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Unknown input tag definition. Your changes cannot be saved."));
+				CQuestionDialog::SCritical(QObject::tr(""), QString::fromUtf8((commonErrorMessage + "Unknown input tag definition. Your changes cannot be saved.").c_str()));
 				break;
 
 			default:
@@ -1978,7 +1780,7 @@ bool CFragmentBrowser::AddNewDefinition(bool bPasteAction)
 	}
 	while (result != eMFIR_Success);
 
-	const FragmentID fragID = m_animDB->GetFragmentID(fragmentName);
+	const FragmentID fragID = m_animDB->GetFragmentID(fragmentName.c_str());
 
 	if (bPasteAction)
 	{
@@ -1994,7 +1796,7 @@ bool CFragmentBrowser::AddNewDefinition(bool bPasteAction)
 	}
 	else
 	{
-		CMannTagEditorDialog tagEditorDialog(this, m_animDB, fragID);
+		CMannTagEditorDialog tagEditorDialog(m_animDB, fragID);
 
 		if (tagEditorDialog.DoModal() != IDOK)
 		{
@@ -2005,7 +1807,7 @@ bool CFragmentBrowser::AddNewDefinition(bool bPasteAction)
 		fragmentName = tagEditorDialog.FragmentName();
 	}
 
-	HTREEITEM item = m_treeCtrl.InsertItem(fragmentName, 1, 1, 0, TVI_SORT);
+	TFragmentTreeItem item = m_treeCtrl.InsertItem(fragmentName.c_str(), 1, 1, nullptr, FRAGMENT_TREE_SORT);
 	m_fragmentItems.push_back(item);
 
 	RebuildFragment(fragID);
@@ -2077,25 +1879,25 @@ void CFragmentBrowser::OnDeleteDefinitionBtn()
 
 		if (!foundFragmentIDRules.empty())
 		{
-			CString message;
-			CString fragmentName = m_animDB->GetFragmentDefs().GetTagName(selectedFragmentId);
-			message.Format("Unable to delete FragmentID '%s'.\n\nIt is still used in a sub ADB rule for\n", fragmentName.GetBuffer());
+			string message;
+			const string fragmentName = m_animDB->GetFragmentDefs().GetTagName(selectedFragmentId);
+			message.Format("Unable to delete FragmentID '%s'.\n\nIt is still used in a sub ADB rule for\n", fragmentName.c_str());
 			for (const string& s : foundFragmentIDRules)
 			{
 				message += s;
 				message += "\n";
 			}
 
-			MessageBox(message.GetBuffer(), "CryMannequin", MB_OK | MB_ICONINFORMATION);
+			CQuestionDialog::SWarning(QObject::tr("CryMannequin"), QString::fromUtf8(message.c_str()));
 			return;
 		}
 	}
 
-	CString message;
-	CString fragmentName = m_animDB->GetFragmentDefs().GetTagName(selectedFragmentId);
-	message.Format("Delete the FragmentID '%s'?", fragmentName.GetBuffer());
+	string message;
+	const string fragmentName = m_animDB->GetFragmentDefs().GetTagName(selectedFragmentId);
+	message.Format("Delete the FragmentID '%s'?", fragmentName.c_str());
 
-	if (MessageBox(message.GetBuffer(), "CryMannequin", MB_YESNO | MB_ICONQUESTION) == IDYES)
+	if (CQuestionDialog::SQuestion(QObject::tr("CryMannequin"), QString::fromUtf8(message.c_str())) == QDialogButtonBox::Yes)
 	{
 		m_fragEditor.FlushChanges();
 
@@ -2109,15 +1911,15 @@ void CFragmentBrowser::OnDeleteDefinitionBtn()
 
 		if (result != eMFIR_Success)
 		{
-			const CString commonErrorMessage = "Failed to delete FragmentID with name '" + fragmentName + "'.\n  Reason:\n\n  ";
+			const string commonErrorMessage = "Failed to delete FragmentID with name '" + fragmentName + "'.\n  Reason:\n\n  ";
 			switch (result)
 			{
 			case eMFIR_UnknownInputTagDefinition:
-				CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Unknown input tag definition. Your changes cannot be saved."));
+				CQuestionDialog::SCritical(QObject::tr(""), QString::fromUtf8((commonErrorMessage + "Unknown input tag definition. Your changes cannot be saved.").c_str()));
 				break;
 
 			case eMFIR_InvalidFragmentId:
-				CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Invalid FragmentID. Your changes cannot be saved."));
+				CQuestionDialog::SCritical(QObject::tr(""), QString::fromUtf8((commonErrorMessage + "Invalid FragmentID. Your changes cannot be saved.").c_str()));
 				break;
 
 			default:
@@ -2153,14 +1955,14 @@ void CFragmentBrowser::OnRenameDefinitionBtn()
 	if (selectedFragmentId == FRAGMENT_ID_INVALID)
 		return;
 
-	CMannTagEditorDialog tagEditorDialog(this, m_animDB, selectedFragmentId);
+	CMannTagEditorDialog tagEditorDialog(m_animDB, selectedFragmentId);
 	if (tagEditorDialog.DoModal() != IDOK)
 		return;
 
-	const CString& fragmentName = tagEditorDialog.FragmentName();
+	const string& fragmentName = tagEditorDialog.FragmentName();
 
-	const HTREEITEM item = m_treeCtrl.GetSelectedItem();
-	m_treeCtrl.SetItemText(item, fragmentName);
+	const TFragmentTreeItem item = m_treeCtrl.GetSelectedItem();
+	m_treeCtrl.SetItemText(item, fragmentName.c_str());
 
 	RebuildFragment(selectedFragmentId);
 
@@ -2170,12 +1972,6 @@ void CFragmentBrowser::OnRenameDefinitionBtn()
 void CFragmentBrowser::SetOnScopeContextChangedCallback(OnScopeContextChangedCallback onScopeContextChangedCallback)
 {
 	m_onScopeContextChangedCallback = onScopeContextChangedCallback;
-}
-
-void CFragmentBrowser::OnOK()
-{
-	EditSelectedItem();
-	SetFocus();
 }
 
 void CFragmentBrowser::SelectFirstKey()
@@ -2189,84 +1985,64 @@ void CFragmentBrowser::SelectFirstKey()
 	}
 }
 
-//
-FragmentID CFragmentBrowser::GetValidFragIDForAnim(const CPoint& point, COleDataObject* pDataObject)
+QMimeData* CFragmentBrowser::CreateFragmentDescriptionMimeData(TFragmentTreeItem item) const
 {
-	UINT clipFormat = MannequinDragDropHelpers::GetAnimationNameClipboardFormat();
-	HGLOBAL hData = pDataObject->GetGlobalData(clipFormat);
+	const auto* pFragmentData = reinterpret_cast<const STreeFragmentData*>(m_treeCtrl.GetItemData(item));
+	if (!pFragmentData || pFragmentData->tagSet)
+		return nullptr;
 
-	if (nullptr == hData)
+	const MannequinDragDropHelpers::SFragmentData fragmentData =
 	{
+		pFragmentData->fragID,
+		pFragmentData->tagState,
+		pFragmentData->option
+	};
+	auto* pMimeData = new QMimeData();
+	pMimeData->setData(MannequinDragDropHelpers::FragmentMimeType,
+		QByteArray(reinterpret_cast<const char*>(&fragmentData), sizeof(fragmentData)));
+	return pMimeData;
+}
+
+FragmentID CFragmentBrowser::GetValidFragmentForAnimation(TFragmentTreeItem item, const QMimeData* pData, string* pAnimationName) const
+{
+	if (!item || !m_context || !m_animDB)
 		return FRAGMENT_ID_INVALID;
-	}
 
-	POINT dragPt = point;
-	ClientToScreen(&dragPt);
-	m_treeCtrl.ScreenToClient(&dragPt);
-
-	HTREEITEM hitTarget = m_treeCtrl.HitTest(dragPt);
-	if (nullptr == hitTarget)
-	{
+	const QByteArray payload = MannequinDragDropHelpers::GetAnimationPayload(pData);
+	if (payload.isEmpty())
 		return FRAGMENT_ID_INVALID;
-	}
-
-	string animName = static_cast<char*>(GlobalLock(hData));
-	GlobalUnlock(hData);
-
-	if (animName.empty())
-	{
+	const string animationName(payload.constData());
+	if (animationName.empty())
 		return FRAGMENT_ID_INVALID;
-	}
 
-	std::vector<SScopeContextData>::const_iterator itCtx = m_context->m_contextData.begin();
-	for (; itCtx != m_context->m_contextData.end(); ++itCtx)
+	bool animationExists = false;
+	for (const SScopeContextData& contextData : m_context->m_contextData)
 	{
-		const SScopeContextData& ctxData = *itCtx;
-		int nAnimID = ctxData.animSet->GetAnimIDByName(animName);
-		if (-1 != nAnimID)
+		if (contextData.animSet && contextData.animSet->GetAnimIDByName(animationName) >= 0)
 		{
+			animationExists = true;
 			break;
 		}
 	}
-
-	if (m_context->m_contextData.end() == itCtx)
-	{
+	if (!animationExists)
 		return FRAGMENT_ID_INVALID;
-	}
 
-	// Find the root item (Fragment ID)
-	HTREEITEM rootItem = hitTarget;
-
-	while (nullptr != m_treeCtrl.GetParentItem(rootItem))
-	{
+	TFragmentTreeItem rootItem = item;
+	while (m_treeCtrl.GetParentItem(rootItem))
 		rootItem = m_treeCtrl.GetParentItem(rootItem);
-	}
-	CString IDName = m_treeCtrl.GetItemText(rootItem);
-	FragmentID fragID = m_animDB->GetFragmentID(IDName.GetString());
-
-	// HILITE MENU ITEM HERE
-	m_treeCtrl.SelectDropTarget(rootItem);
-	return fragID;
+	const FragmentID fragmentId = m_animDB->GetFragmentID(m_treeCtrl.GetItemText(rootItem).c_str());
+	if (fragmentId != FRAGMENT_ID_INVALID && pAnimationName)
+		*pAnimationName = animationName;
+	return fragmentId;
 }
 
-//
-bool CFragmentBrowser::AddAnimToFragment(FragmentID fragID, COleDataObject* pDataObject)
+bool CFragmentBrowser::AddAnimationToFragment(FragmentID fragmentId, const string& animationName)
 {
-	UINT clipFormat = MannequinDragDropHelpers::GetAnimationNameClipboardFormat();
-	HGLOBAL hData = pDataObject->GetGlobalData(clipFormat);
-
-	if (hData == NULL)
-	{
+	if (fragmentId == FRAGMENT_ID_INVALID || animationName.empty())
 		return false;
-	}
-
-	string animName = static_cast<char*>(GlobalLock(hData));
-	GlobalUnlock(hData);
-
-	SFragTagState newTagState;
-	MannUtils::AppendTagsFromAnimName(animName, newTagState);
-	AddNewFragment(fragID, newTagState, animName);
-
+	SFragTagState tagState;
+	MannUtils::AppendTagsFromAnimName(animationName, tagState);
+	AddNewFragment(fragmentId, tagState, animationName);
 	return true;
 }
 
@@ -2292,7 +2068,7 @@ void CFragmentBrowser::ClearSelectedItemData()
 	KeepCorrectData();
 }
 
-CFragmentBrowser::CTreeCtrlExpansionStateSaver::CTreeCtrlExpansionStateSaver(CFragmentBrowser& fragmentBrowser, HTREEITEM parent)
+CFragmentBrowser::CTreeCtrlExpansionStateSaver::CTreeCtrlExpansionStateSaver(CFragmentBrowser& fragmentBrowser, TFragmentTreeItem parent)
 	: m_fragmentBrowser(fragmentBrowser), m_parent(parent)
 {
 
@@ -2307,7 +2083,7 @@ CFragmentBrowser::CTreeCtrlExpansionStateSaver::CTreeCtrlExpansionStateSaver(CFr
 void CFragmentBrowser::CTreeCtrlExpansionStateSaver::Save()
 {
 	m_savedExpandedNodesPaths.clear();
-	TraverseHierarchy([this](HTREEITEM hCurrentChild)
+	TraverseHierarchy([this](TFragmentTreeItem hCurrentChild)
 	{
 		if (m_fragmentBrowser.m_treeCtrl.GetItemState(hCurrentChild, TVIS_EXPANDED))
 		{
@@ -2318,9 +2094,9 @@ void CFragmentBrowser::CTreeCtrlExpansionStateSaver::Save()
 
 void CFragmentBrowser::CTreeCtrlExpansionStateSaver::Restore()
 {
-	TraverseHierarchy([this](HTREEITEM hCurrentChild)
+	TraverseHierarchy([this](TFragmentTreeItem hCurrentChild)
 	{
-		CString currentNodeName = m_fragmentBrowser.GetNodePathName(hCurrentChild);
+		const string currentNodeName = m_fragmentBrowser.GetNodePathName(hCurrentChild);
 		if (stl::find(m_savedExpandedNodesPaths, currentNodeName))
 		{
 			m_fragmentBrowser.m_treeCtrl.Expand(hCurrentChild, TVE_EXPAND);

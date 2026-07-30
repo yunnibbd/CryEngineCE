@@ -1,145 +1,213 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+
 #include "ItemDescriptionDlg.h"
-#include "SmartObjectsEditorDialog.h"
+#include "SmartObjectLibrary.h"
 
-// CItemDescriptionDlg dialog
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTextEdit>
+#include <QVBoxLayout>
 
-IMPLEMENT_DYNAMIC(CItemDescriptionDlg, CDialog)
-CItemDescriptionDlg::CItemDescriptionDlg(CWnd* pParent /*=NULL*/, bool bEditName /*=true*/,
-                                         bool bAllowAnyName /*=false*/, bool bLocation /*=false*/, bool bTemplate /*=false*/)
-	: CDialog(bLocation ? (bTemplate ? CItemDescriptionDlg::IDD_TEMPLATE : CItemDescriptionDlg::IDD_LOCATION) : CItemDescriptionDlg::IDD, pParent)
-	, m_sItemCaption(_T("&Item:"))
-	, m_sItemEdit(_T(""))
-	, m_sDescription(_T(""))
-	, m_sCaption(_T("Item/Description Editor"))
+namespace
+{
+QString ToQString(const string& value)
+{
+	return QString::fromLocal8Bit(value.c_str());
+}
+
+string ToString(const QString& value)
+{
+	const QByteArray bytes = value.toLocal8Bit();
+	return string(bytes.constData());
+}
+}
+
+CItemDescriptionDlg::CItemDescriptionDlg(QWidget* pParent, bool bEditName,
+	bool bAllowAnyName, bool bLocation, bool bTemplate)
+	: CEditorDialog(QStringLiteral("SmartObjectItemDescription"), pParent)
+	, m_sItemCaption("&Item:")
+	, m_sItemEdit("")
+	, m_sDescription("")
+	, m_sCaption("Item/Description Editor")
 	, m_bEditName(bEditName)
 	, m_bAllowAnyName(bAllowAnyName)
 	, m_bLocation(bLocation)
 	, m_bTemplate(bTemplate)
+	, m_pItemLabel(new QLabel(this))
+	, m_pItemEdit(new QLineEdit(this))
+	, m_pLocationLabel(new QLabel(tr("&Location:"), this))
+	, m_pLocationEdit(new QLineEdit(this))
+	, m_pTemplateLabel(new QLabel(tr("&Template:"), this))
+	, m_pTemplateCombo(new QComboBox(this))
+	, m_pDescriptionEdit(new QTextEdit(this))
+	, m_pOkButton(nullptr)
 {
+	m_pItemLabel->setBuddy(m_pItemEdit);
+	m_pLocationLabel->setBuddy(m_pLocationEdit);
+	m_pTemplateLabel->setBuddy(m_pTemplateCombo);
+	m_pDescriptionEdit->setAcceptRichText(false);
+	m_pDescriptionEdit->setMinimumHeight(100);
+
+	auto* pForm = new QFormLayout;
+	pForm->addRow(m_pItemLabel, m_pItemEdit);
+	pForm->addRow(m_pLocationLabel, m_pLocationEdit);
+	pForm->addRow(m_pTemplateLabel, m_pTemplateCombo);
+	pForm->addRow(tr("&Description (optional):"), m_pDescriptionEdit);
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	m_pOkButton = pButtons->button(QDialogButtonBox::Ok);
+
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addLayout(pForm);
+	pLayout->addWidget(pButtons);
+	setLayout(pLayout);
+
+	connect(m_pItemEdit, &QLineEdit::textChanged, this, [this]() { UpdateOkState(); });
+	connect(m_pLocationEdit, &QLineEdit::textChanged, this, [this]() { UpdateOkState(); });
+	connect(m_pTemplateCombo, &QComboBox::currentTextChanged, this, [this]() { UpdateOkState(); });
+	connect(m_pDescriptionEdit, &QTextEdit::textChanged, this, [this]() { UpdateOkState(); });
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CItemDescriptionDlg::AcceptValues);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+	resize(520, bTemplate ? 300 : 260);
 }
 
-CItemDescriptionDlg::~CItemDescriptionDlg()
+int CItemDescriptionDlg::DoModal()
 {
+	LoadValues();
+	return exec();
 }
 
-void CItemDescriptionDlg::DoDataExchange(CDataExchange* pDX)
+void CItemDescriptionDlg::LoadValues()
 {
-	CDialog::DoDataExchange(pDX);
-	DDX_Text(pDX, IDC_ITEMTEXT, m_sItemCaption);
-	DDX_Text(pDX, IDC_ITEMEDIT, m_sItemEdit);
-	if (m_bLocation)
-		DDX_Text(pDX, IDC_LOCATIONEDIT, m_sLocation);
-	DDX_Text(pDX, IDC_DESCRIPTIONEDIT, m_sDescription);
+	setWindowTitle(ToQString(m_sCaption));
+	m_pItemLabel->setText(ToQString(m_sItemCaption));
+	m_pItemEdit->setText(ToQString(m_sItemEdit));
+	m_pItemEdit->setEnabled(m_bEditName);
+	m_pLocationLabel->setVisible(m_bLocation);
+	m_pLocationEdit->setVisible(m_bLocation);
+	m_pLocationEdit->setText(ToQString(m_sLocation));
+	m_pTemplateLabel->setVisible(m_bTemplate);
+	m_pTemplateCombo->setVisible(m_bTemplate);
+	m_pDescriptionEdit->setPlainText(ToQString(m_sDescription));
+
 	if (m_bTemplate)
-		DDX_CBString(pDX, IDC_COMBO1, m_sTemplate);
-	DDX_Control(pDX, IDOK, m_btnOk);
+	{
+		m_pTemplateCombo->clear();
+		m_pTemplateCombo->addItem(QString());
+		int selectedIndex = m_sTemplate.empty() ? 0 : -1;
+		for (const auto& classTemplate : CSOLibrary::GetClassTemplates())
+		{
+			const bool isSelectedTemplate = stricmp(classTemplate.name, m_sTemplate.c_str()) == 0;
+			const QString templateName = isSelectedTemplate
+				? ToQString(m_sTemplate)
+				: QString::fromLocal8Bit(classTemplate.name);
+			m_pTemplateCombo->addItem(templateName);
+			if (isSelectedTemplate)
+				selectedIndex = m_pTemplateCombo->count() - 1;
+		}
+		if (selectedIndex < 0)
+		{
+			m_pTemplateCombo->addItem(ToQString(m_sTemplate));
+			selectedIndex = m_pTemplateCombo->count() - 1;
+		}
+		m_pTemplateCombo->setCurrentIndex(selectedIndex);
+	}
+
+	UpdateOkState();
+	m_pItemEdit->setFocus();
+	m_pItemEdit->setCursorPosition(m_pItemEdit->text().size());
 }
 
-BEGIN_MESSAGE_MAP(CItemDescriptionDlg, CDialog)
-ON_EN_CHANGE(IDC_ITEMEDIT, OnEnChangeItemedit)
-ON_EN_CHANGE(IDC_LOCATIONEDIT, OnEnChangeItemedit)
-ON_CBN_SELCHANGE(IDC_COMBO1, OnEnChangeItemedit)
-ON_EN_CHANGE(IDC_DESCRIPTIONEDIT, OnEnChangeItemedit)
-END_MESSAGE_MAP()
-
-// CItemDescriptionDlg message handlers
-
-void CItemDescriptionDlg::OnEnChangeItemedit()
+void CItemDescriptionDlg::StoreValues()
 {
-	SetDlgItemText(IDCANCEL, "Cancel");
-	UpdateData();
-	m_btnOk.EnableWindow((m_bAllowAnyName || ValidateItem(m_sItemEdit)) && (!m_bLocation || ValidateLocation(m_sLocation)));
+	m_sItemEdit = ToString(m_pItemEdit->text());
+	m_sDescription = ToString(m_pDescriptionEdit->toPlainText());
+	if (m_bLocation)
+	{
+		m_sLocation = ToString(m_pLocationEdit->text());
+		ValidateLocation(m_sLocation);
+	}
+	if (m_bTemplate)
+		m_sTemplate = ToString(m_pTemplateCombo->currentText());
 }
 
-bool CItemDescriptionDlg::ValidateItem(const CString& item)
+void CItemDescriptionDlg::UpdateOkState()
 {
-	if (item.IsEmpty())
+	const string item = ToString(m_pItemEdit->text());
+	string location = ToString(m_pLocationEdit->text());
+	const bool validItem = m_bAllowAnyName || ValidateItem(item.c_str());
+	const bool validLocation = !m_bLocation || ValidateLocation(location);
+	m_pOkButton->setEnabled(validItem && validLocation);
+}
+
+void CItemDescriptionDlg::AcceptValues()
+{
+	UpdateOkState();
+	if (!m_pOkButton->isEnabled())
+		return;
+	StoreValues();
+	accept();
+}
+
+bool CItemDescriptionDlg::ValidateItem(const char* item)
+{
+	if (!item || !item[0])
 		return false;
 
-	char c = item.GetAt(0);
+	char c = item[0];
 	if (c < 'A' || c > 'Z' && c < 'a' && c != '_' || c > 'z')
 		return false;
 
-	for (int i = 1; i < item.GetLength(); ++i)
+	for (int i = 1; item[i]; ++i)
 	{
-		c = item.GetAt(i);
+		c = item[i];
 		if (c < '0' || c > '9' && c < 'A' || c > 'Z' && c < 'a' && c != '_' || c > 'z')
 			return false;
 	}
-
 	return true;
 }
 
-bool CItemDescriptionDlg::ValidateLocation(CString& location)
+bool CItemDescriptionDlg::ValidateLocation(string& location)
 {
-	location.Trim(" /\\");
-	if (location.IsEmpty())
-		return true;
-	location.Replace('\\', '/');
-
-	CString token;
-	int i = 0;
-	while (!(token = location.Tokenize("/", i)).IsEmpty())
+	std::string normalized(location.c_str());
+	const size_t first = normalized.find_first_not_of(" /\\");
+	if (first == std::string::npos)
 	{
-		char c = token.GetAt(0);
+		location.clear();
+		return true;
+	}
+	const size_t last = normalized.find_last_not_of(" /\\");
+	normalized = normalized.substr(first, last - first + 1);
+	std::replace(normalized.begin(), normalized.end(), '\\', '/');
+	location = normalized.c_str();
+
+	size_t tokenStart = 0;
+	while (tokenStart < normalized.size())
+	{
+		const size_t separator = normalized.find('/', tokenStart);
+		const std::string token = normalized.substr(tokenStart, separator - tokenStart);
+		tokenStart = separator == std::string::npos ? normalized.size() : separator + 1;
+		if (token.empty())
+			continue;
+
+		char c = token[0];
 		if (c < '0' || c > '0' && c < 'A' || c > 'Z' && c < 'a' && c != '_' || c > 'z')
 			return false;
-
-		for (int i = 1; i < token.GetLength(); ++i)
+		for (size_t i = 1; i < token.size(); ++i)
 		{
-			c = token.GetAt(i);
+			c = token[i];
 			if (c != ' ' && c < '0' || c > '9' && c < 'A' || c > 'Z' && c < 'a' && c != '_' || c > 'z')
 				return false;
 		}
-
-		// the last char is not allowed to be a space char
 		if (c == ' ')
 			return false;
 	}
-
 	return true;
-}
-
-BOOL CItemDescriptionDlg::OnInitDialog()
-{
-	if (m_bTemplate)
-	{
-		CComboBox* pComboBox = (CComboBox*) GetDlgItem(IDC_COMBO1);
-		if (pComboBox)
-		{
-			bool templateNameExists = false;
-			pComboBox->AddString("");
-			CSOLibrary::VectorClassTemplateData& templates = CSOLibrary::GetClassTemplates();
-			CSOLibrary::VectorClassTemplateData::iterator it, itEnd = templates.end();
-			for (it = templates.begin(); it != itEnd; ++it)
-			{
-				if (stricmp(it->name, m_sTemplate) == 0)
-				{
-					templateNameExists = true;
-					pComboBox->AddString(m_sTemplate);
-				}
-				else
-					pComboBox->AddString(it->name);
-			}
-			if (!templateNameExists)
-				pComboBox->AddString(m_sTemplate);
-			pComboBox->SetItemHeight(0, int(pComboBox->GetItemHeight(0) * 1.25f));
-		}
-	}
-	CDialog::OnInitDialog();
-
-	GetDlgItem(IDC_ITEMEDIT)->EnableWindow(m_bEditName);
-	SetWindowText(m_sCaption);
-
-	if (m_bAllowAnyName)
-	{
-		SetDlgItemText(IDCANCEL, "Cancel");
-		m_btnOk.EnableWindow(TRUE);
-	}
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
 }

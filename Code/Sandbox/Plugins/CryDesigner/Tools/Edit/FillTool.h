@@ -26,8 +26,8 @@ public:
 	void Enter() override;
 	void Leave() override;
 
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
-	bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 	void Serialize(Serialization::IArchive& ar);

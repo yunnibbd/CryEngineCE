@@ -285,10 +285,8 @@ def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols):
     copypaths = []
 
     excludes = ['imageformats**',
-                'ToolkitPro*',
                 'platforms**',
                 'Qt*',
-                'mfc*',
                 'CryGameSDK*',
                 'CryEngine.*.dll*',
                 'Sandbox*',

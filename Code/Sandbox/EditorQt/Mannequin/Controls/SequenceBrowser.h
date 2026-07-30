@@ -2,28 +2,20 @@
 
 #pragma once
 
+#include <QWidget>
+
 class CFolderTreeCtrl;
 class CPreviewerPage;
 
-class CSequenceBrowser : public CXTResizeFormView
+class CSequenceBrowser : public QWidget
 {
-	DECLARE_DYNAMIC(CSequenceBrowser)
-
 public:
-	CSequenceBrowser(CWnd* parent, CPreviewerPage& previewerPage);
-	virtual ~CSequenceBrowser();
+	explicit CSequenceBrowser(CPreviewerPage& previewerPage, QWidget* pParent = nullptr);
+	~CSequenceBrowser() override;
 
-	enum { IDD = IDD_SEQUENCE_BROWSER };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
-
-	afx_msg void OnTreeDoubleClicked(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnOpen();
+private:
+	void OpenSelectedSequence();
 
 	CFolderTreeCtrl* m_pTree;
 	CPreviewerPage&  m_previewerPage;
-
-	DECLARE_MESSAGE_MAP()
 };

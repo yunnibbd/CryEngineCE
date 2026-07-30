@@ -2,21 +2,18 @@
 
 #pragma once
 
-#include "MannequinBase.h"
+#include <Controls/EditorDialog.h>
 
 class CMannequinModelViewport;
 class CPropertiesPanel;
 
-class CMannequinDebugOptionsDialog : public CXTResizeDialog
+class CMannequinDebugOptionsDialog : public CEditorDialog
 {
 public:
-	CMannequinDebugOptionsDialog(CMannequinModelViewport* pModelViewport, CWnd* pParent);
+	CMannequinDebugOptionsDialog(CMannequinModelViewport* pModelViewport, QWidget* pParent = nullptr);
+	~CMannequinDebugOptionsDialog() override;
+	int DoModal() { return exec() == QDialog::Accepted ? IDOK : IDCANCEL; }
 
-protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual BOOL OnInitDialog();
-
-	std::unique_ptr<CPropertiesPanel> m_pPanel;
-	CMannequinModelViewport*          m_pModelViewport;
+private:
+	CPropertiesPanel* m_pPanel;
 };

@@ -11,6 +11,8 @@
 #include <ICryMannequinEditor.h>
 #include <CrySerialization/CRCRef.h>
 #include <CrySerialization/IArchiveHost.h>
+#include <QAction>
+#include <QMenu>
 
 
 uint32 CFragmentTrack::s_sharedKeyID = 1;
@@ -242,7 +244,7 @@ int CFragmentTrack::GetParentFragmentKey(int key) const
 	return -1;
 }
 
-CString CFragmentTrack::GetSecondaryDescription(int key, int idx) const
+string CFragmentTrack::GetSecondaryDescription(int key, int idx) const
 {
 	if (idx == eSK_SELECT_TIME)
 	{
@@ -255,22 +257,27 @@ CString CFragmentTrack::GetSecondaryDescription(int key, int idx) const
 	return "";
 }
 
-void CFragmentTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
+void CFragmentTrack::InsertKeyMenuOptions(QMenu& menu, int keyID)
 {
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
+	menu.addSeparator();
+	auto addCommand = [&menu](const char* text, int command)
+	{
+		QAction* pAction = menu.addAction(QObject::tr(text));
+		pAction->setData(command);
+	};
 	CFragmentKey keyFrag;
 	bool addSeparator = false;
 	GetKey(keyID, &keyFrag);
 	if (keyFrag.transition == false)
 	{
-		menu.AppendMenu(MF_STRING, EDIT_FRAGMENT, "Edit Fragment");
+		addCommand("Edit Fragment", EDIT_FRAGMENT);
 		addSeparator = true;
 	}
 	if (keyFrag.context)
 	{
 		if (keyFrag.transition)
 		{
-			menu.AppendMenu(MF_STRING, EDIT_TRANSITION, "Edit Transition");
+			addCommand("Edit Transition", EDIT_TRANSITION);
 			addSeparator = true;
 
 			int prevFragKey = GetPrecedingFragmentKey(keyID, false);
@@ -282,27 +289,27 @@ void CFragmentTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
 				                      && (keyFrag.tranFragFrom != FRAGMENT_ID_INVALID) && (keyFrag.tranFragTo != FRAGMENT_ID_INVALID);
 				if (!isMostSpecific)
 				{
-					menu.AppendMenu(MF_STRING, INSERT_TRANSITION, "Insert More Specific Transition");
+					addCommand("Insert More Specific Transition", INSERT_TRANSITION);
 				}
 				else
 				{
-					menu.AppendMenu(MF_STRING, INSERT_TRANSITION, "Insert Additional Transition");
+					addCommand("Insert Additional Transition", INSERT_TRANSITION);
 				}
 			}
 		}
 		else if (keyID > 0)
 		{
-			menu.AppendMenu(MF_STRING, INSERT_TRANSITION, "Insert Transition");
+			addCommand("Insert Transition", INSERT_TRANSITION);
 			addSeparator = true;
 		}
 	}
 
 	if (addSeparator)
 	{
-		menu.AppendMenu(MF_SEPARATOR);
+		menu.addSeparator();
 	}
-	menu.AppendMenu(MF_STRING, FIND_FRAGMENT_REFERENCES, "Find fragment transitions");
-	menu.AppendMenu(MF_STRING, FIND_TAG_REFERENCES, "Find tag transitions");
+	addCommand("Find fragment transitions", FIND_FRAGMENT_REFERENCES);
+	addCommand("Find tag transitions", FIND_TAG_REFERENCES);
 }
 
 void CFragmentTrack::OnKeyMenuOption(int menuOption, int keyID)
@@ -390,7 +397,7 @@ void CFragmentTrack::OnKeyMenuOption(int menuOption, int keyID)
 				// Refresh the Transition Browser tree and show the new fragment in the Transition Editor
 				CMannequinDialog::GetCurrentInstance()->TransitionBrowser()->Refresh();
 				CMannequinDialog::GetCurrentInstance()->TransitionBrowser()->SelectAndOpenRecord(TTransitionID(fragFrom, fragTo, tagsFrom, tagsTo, key.tranBlendUid));
-				CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->ShowPane(CMannequinDialog::IDW_TRANSITION_EDITOR_PANE);
+				CMannequinDialog::GetCurrentInstance()->ShowTransitionEditor();
 			}
 		}
 		break;
@@ -399,26 +406,26 @@ void CFragmentTrack::OnKeyMenuOption(int menuOption, int keyID)
 			const char* description = NULL;
 			float duration;
 			GetKeyInfo(keyID, description, duration);
-			CString fragmentName = description;
+			string fragmentName = description;
 
 			int index = fragmentName.Find('(');
 			fragmentName.Delete(index, fragmentName.GetLength() - index);
 
-			CMannequinDialog::GetCurrentInstance()->FindFragmentReferences(fragmentName);
+			CMannequinDialog::GetCurrentInstance()->FindFragmentReferences(fragmentName.c_str());
 		} break;
 	case FIND_TAG_REFERENCES:
 		{
 			const char* description = NULL;
 			float duration;
 			GetKeyInfo(keyID, description, duration);
-			CString tagName = description;
+			string tagName = description;
 
 			int startIndex = tagName.Find('(') + 1;
 			int endIndex = tagName.Find(')');
 			tagName.Delete(endIndex, tagName.GetLength() - endIndex);
 			tagName.Delete(0, startIndex);
 
-			CMannequinDialog::GetCurrentInstance()->FindTagReferences(tagName);
+			CMannequinDialog::GetCurrentInstance()->FindTagReferences(tagName.c_str());
 		} break;
 	}
 }
@@ -892,7 +899,7 @@ void CClipKey::SetAnimation(const char* szAnimName, IAnimationSet* pAnimSet)
 		string animPath = pAnimSet->GetFilePathByID(id);
 		m_fileName = animPath.substr(animPath.find_last_of('/') + 1);
 		m_filePath = animPath.substr(0, animPath.find_last_of('/') + 1);
-		m_fileName = PathUtil::ReplaceExtension(m_fileName.GetString(), "");
+		m_fileName = PathUtil::ReplaceExtension(m_fileName.c_str(), "");
 		animExtension = animPath.substr(animPath.find_last_of('.') + 1);
 
 		m_animCache.Set(id, pAnimSet);
@@ -933,16 +940,16 @@ void CClipKey::UpdateFlags()
 	}
 }
 
-void CClipKey::GetExtensions(std::vector<CString>& extensions, CString& editableExtension) const
+void CClipKey::GetExtensions(std::vector<string>& extensions, string& editableExtension) const
 {
 	if (animIsLMG)
 	{
 		// .lmg .comb and .bspace are all LMG type
 		extensions.clear();
 		extensions.reserve(1);
-		extensions.push_back('.' + animExtension);
+		extensions.push_back(string(".") + animExtension);
 
-		editableExtension.SetString('.' + animExtension);
+		editableExtension = string(".") + animExtension;
 	}
 	else
 	{
@@ -952,7 +959,7 @@ void CClipKey::GetExtensions(std::vector<CString>& extensions, CString& editable
 		extensions.push_back(".ma");
 		extensions.push_back(".animsettings");
 
-		editableExtension.SetString(".ma");
+		editableExtension = ".ma";
 	}
 }
 
@@ -1065,14 +1072,11 @@ bool CClipTrack::CanMoveSecondarySelection(int key, int id) const
 	return CanEditKey(key);
 }
 
-void CClipTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
+void CClipTrack::InsertKeyMenuOptions(QMenu& menu, int keyID)
 {
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
-	menu.AppendMenu(MF_STRING, FIND_FRAGMENT_REFERENCES, "Find anim clip transitions");
-}
-
-void CClipTrack::ClearKeyMenuOptions(CMenu& menu, int keyID)
-{
+	menu.addSeparator();
+	QAction* pAction = menu.addAction(QObject::tr("Find anim clip transitions"));
+	pAction->setData(FIND_FRAGMENT_REFERENCES);
 }
 
 void CClipTrack::OnKeyMenuOption(int menuOption, int keyID)
@@ -1276,7 +1280,7 @@ void CClipTrack::GetTooltip(int key, const char*& description, float& duration)
 	const CClipKey& clipKey = m_keys[key];
 	if (!clipKey.animRef.IsEmpty())
 	{
-		desc += string().Format("\nPath: %s%s", clipKey.GetFilePath().GetString(), clipKey.GetFileName().GetString());
+		desc += string().Format("\nPath: %s%s", clipKey.GetFilePath().c_str(), clipKey.GetFileName().c_str());
 		if (clipKey.IsAdditive())
 		{
 			desc += additiveString;
@@ -1608,10 +1612,7 @@ bool CProcClipTrack::CanMoveSecondarySelection(int key, int id) const
 	return CanEditKey(key);
 }
 
-void CProcClipTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
-{
-}
-void CProcClipTrack::ClearKeyMenuOptions(CMenu& menu, int keyID)
+void CProcClipTrack::InsertKeyMenuOptions(QMenu& menu, int keyID)
 {
 }
 void CProcClipTrack::OnKeyMenuOption(int menuOption, int keyID)
@@ -1857,11 +1858,7 @@ float CTagTrack::GetKeyDuration(const int key) const
 	return 0.0f;
 }
 
-void CTagTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
-{
-}
-
-void CTagTrack::ClearKeyMenuOptions(CMenu& menu, int keyID)
+void CTagTrack::InsertKeyMenuOptions(QMenu& menu, int keyID)
 {
 }
 
@@ -1964,11 +1961,7 @@ bool CTransitionPropertyTrack::CanMoveKey(int key) const
 	return propKey.prop != CTransitionPropertyKey::eTP_Transition;
 }
 
-void CTransitionPropertyTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
-{
-}
-
-void CTransitionPropertyTrack::ClearKeyMenuOptions(CMenu& menu, int keyID)
+void CTransitionPropertyTrack::InsertKeyMenuOptions(QMenu& menu, int keyID)
 {
 }
 
@@ -2052,10 +2045,7 @@ float CParamTrack::GetKeyDuration(const int key) const
 	return 0.0f;
 }
 
-void CParamTrack::InsertKeyMenuOptions(CMenu& menu, int keyID)
-{
-}
-void CParamTrack::ClearKeyMenuOptions(CMenu& menu, int keyID)
+void CParamTrack::InsertKeyMenuOptions(QMenu& menu, int keyID)
 {
 }
 void CParamTrack::OnKeyMenuOption(int menuOption, int keyID)
@@ -2094,4 +2084,3 @@ const SKeyColour& CParamTrack::GetBlendColour(int key) const
 {
 	return TAG_KEY_COLOUR;
 }
-

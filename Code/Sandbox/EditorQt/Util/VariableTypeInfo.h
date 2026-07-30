@@ -168,12 +168,6 @@ public:
 		OnSetValue(false);
 	}
 
-	virtual void Get(CString& value) const
-	{
-		string svalue;
-		Get(svalue);
-		value = (const char*)svalue;
-	}
 	virtual void Get(string& value) const
 	{
 		if (m_dataType == DT_COLOR)

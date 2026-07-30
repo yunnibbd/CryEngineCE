@@ -133,10 +133,10 @@ public:
 	bool                    Add(ElementSet& elements);
 	bool                    Add(const Element& element);
 
-	bool                    PickFromModel(CBaseObject* pObject, Model* pModel, CViewport* viewport, CPoint point, int nFlag, bool bOnlyIncludeCube, BrushVec3* pOutPickedPos);
+	bool                    PickFromModel(CBaseObject* pObject, Model* pModel, CViewport* viewport, SDesignerPoint point, int nFlag, bool bOnlyIncludeCube, BrushVec3* pOutPickedPos);
 
 	void                    Display(CBaseObject* pObject, SDisplayContext& dc) const;
-	void                    FindElementsInRect(const CRect& rect, CViewport* pView, const Matrix34& worldTM, bool bOnlyUseSelectionCube, std::vector<Element>& elements) const;
+	void                    FindElementsInRect(const SDesignerRect& rect, CViewport* pView, const Matrix34& worldTM, bool bOnlyUseSelectionCube, std::vector<Element>& elements) const;
 
 	std::vector<PolygonPtr> GetAllPolygons() const;
 
@@ -163,7 +163,7 @@ public:
 	  CBaseObject* pObject,
 	  Model* pModel,
 	  CViewport* pView,
-	  CPoint point,
+	  SDesignerPoint point,
 	  const BrushRay& ray,
 	  bool bOnlyPickFirstVertexInOpenPolygon,
 	  BrushVec3& outPos,
@@ -176,7 +176,7 @@ private:
 	  CBaseObject* pObject,
 	  Model* pModel,
 	  CViewport* pView,
-	  CPoint point,
+	  SDesignerPoint point,
 	  BrushVec3& outPickedPos) const;
 
 private:

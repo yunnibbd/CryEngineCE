@@ -1,40 +1,17 @@
 // Copyright 2006-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
-#include <CryAISystem/IAISystem.h>
-#include "ItemDescriptionDlg.h"
-#include "AI/AIManager.h"
 
 #include "SmartObjectTemplateDialog.h"
+#include "SmartObjectEditorBridge.h"
 
-// CSmartObjectTemplateDialog dialog
-
-IMPLEMENT_DYNAMIC(CSmartObjectTemplateDialog, CDialog)
-CSmartObjectTemplateDialog::CSmartObjectTemplateDialog(CWnd* pParent /*=NULL*/)
-	: CDialog(CSmartObjectTemplateDialog::IDD, pParent)
+CSmartObjectTemplateDialog::CSmartObjectTemplateDialog(QWidget* pParent)
+	: CSmartObjectListDialog(QStringLiteral("SmartObjectTemplates"), tr("Smart Object Templates"), tr("&Choose Smart Object Template:"), pParent)
+	, m_templateId(-1)
 {
+	SetButtonsEnabled(false, false, false, false);
+	OnRefreshBtn();
 }
-
-CSmartObjectTemplateDialog::~CSmartObjectTemplateDialog()
-{
-}
-
-void CSmartObjectTemplateDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_ANCHORS, m_wndTemplateList);
-}
-
-BEGIN_MESSAGE_MAP(CSmartObjectTemplateDialog, CDialog)
-ON_LBN_DBLCLK(IDC_ANCHORS, OnLbnDblClk)
-ON_LBN_SELCHANGE(IDC_ANCHORS, OnLbnSelchangeTemplate)
-//	ON_BN_CLICKED(IDC_NEW, OnNewBtn)
-//	ON_BN_CLICKED(IDEDIT, OnEditBtn)
-//	ON_BN_CLICKED(IDDELETE, OnDeleteBtn)
-//	ON_BN_CLICKED(IDREFRESH, OnRefreshBtn)
-END_MESSAGE_MAP()
-
-// CSmartObjectTemplateDialog message handlers
 
 void CSmartObjectTemplateDialog::OnDeleteBtn()
 {
@@ -50,112 +27,84 @@ void CSmartObjectTemplateDialog::OnEditBtn()
 
 void CSmartObjectTemplateDialog::OnRefreshBtn()
 {
-	// add empty string item
-	m_wndTemplateList.ResetContent();
+	ClearItems();
 
-	IAIManager* pAIMgr = GetIEditor()->GetAIManager();
-	ASSERT(pAIMgr);
+	const std::vector<SSmartObjectTemplateInfo> templates = GetSmartObjectTemplates();
+	for (const SSmartObjectTemplateInfo& entry : templates)
+		AddItem(QString::fromLocal8Bit(entry.name.c_str()), entry.id);
 
-	const MapTemplates& mapTemplates = pAIMgr->GetMapTemplates();
-	MapTemplates::const_iterator it, itEnd = mapTemplates.end();
-	for (it = mapTemplates.begin(); it != itEnd; ++it)
+	if (m_templateId >= 0)
 	{
-		int index = m_wndTemplateList.AddString(it->second->name);
-		m_wndTemplateList.SetItemData(index, it->first);
+		for (const SSmartObjectTemplateInfo& entry : templates)
+		{
+			if (entry.id == m_templateId)
+			{
+				m_templateName = entry.name;
+				SelectItem(QString::fromLocal8Bit(entry.name.c_str()));
+				break;
+			}
+		}
 	}
 
-	if (m_idSOTemplate >= 0)
-	{
-		it = mapTemplates.find(m_idSOTemplate);
-		if (it != mapTemplates.end())
-			m_wndTemplateList.SelectString(-1, it->second->name);
-	}
+	SetOkEnabled(m_templateId >= 0 && HasSelection());
 	UpdateDescription();
 }
 
-void CSmartObjectTemplateDialog::OnLbnDblClk()
+void CSmartObjectTemplateDialog::OnSelectionChanged()
 {
-	if (m_wndTemplateList.GetCurSel() >= 0)
-		EndDialog(IDOK);
-}
-
-void CSmartObjectTemplateDialog::OnLbnSelchangeTemplate()
-{
-	SetDlgItemText(IDCANCEL, "Cancel");
-
-	int nSel = m_wndTemplateList.GetCurSel();
-	if (nSel == LB_ERR)
+	MarkSelectionChanged();
+	bool validId = false;
+	m_templateId = SelectedData().toInt(&validId);
+	if (!validId)
 	{
-		m_idSOTemplate = -1;
-		GetDlgItem(IDOK)->EnableWindow(FALSE);
-		return;
+		m_templateId = -1;
+		m_templateName.clear();
 	}
-	m_idSOTemplate = m_wndTemplateList.GetItemData(nSel);
-	GetDlgItem(IDOK)->EnableWindow(m_idSOTemplate != -1);
+	else
+	{
+		m_templateName = SelectedText().toLocal8Bit().constData();
+	}
+	SetOkEnabled(m_templateId >= 0);
 	UpdateDescription();
 }
 
 void CSmartObjectTemplateDialog::UpdateDescription()
 {
-	const char* sTemplateDesc = "";
-	if (m_idSOTemplate >= 0)
+	QString description;
+	if (m_templateId >= 0)
 	{
-		IAIManager* pAIMgr = GetIEditor()->GetAIManager();
-		ASSERT(pAIMgr);
-
-		const MapTemplates& mapTemplates = pAIMgr->GetMapTemplates();
-		MapTemplates::const_iterator it = mapTemplates.find(m_idSOTemplate);
-		if (it != mapTemplates.end())
-			sTemplateDesc = it->second->description;
-	}
-	SetDlgItemText(IDC_DESCRIPTION, sTemplateDesc);
-}
-
-BOOL CSmartObjectTemplateDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-	SetWindowText("Smart Object Templates");
-	SetDlgItemText(IDC_LISTCAPTION, "&Choose Smart Object Template:");
-
-	GetDlgItem(IDC_NEW)->EnableWindow(FALSE);
-	GetDlgItem(IDEDIT)->EnableWindow(FALSE);
-	GetDlgItem(IDDELETE)->EnableWindow(FALSE);
-	GetDlgItem(IDREFRESH)->EnableWindow(FALSE);
-
-	OnRefreshBtn();
-
-	GetDlgItem(IDOK)->EnableWindow(m_idSOTemplate != -1);
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
-}
-
-void CSmartObjectTemplateDialog::SetSOTemplate(const char* sSOTemplate)
-{
-	m_idSOTemplate = -1;
-
-	const MapTemplates& mapTemplates = GetIEditor()->GetAIManager()->GetMapTemplates();
-	MapTemplates::const_iterator it, itEnd = mapTemplates.end();
-	for (it = mapTemplates.begin(); it != itEnd; ++it)
-		if (it->second->name == sSOTemplate)
+		for (const SSmartObjectTemplateInfo& entry : GetSmartObjectTemplates())
 		{
-			m_idSOTemplate = it->first;
+			if (entry.id == m_templateId)
+			{
+				description = QString::fromLocal8Bit(entry.description.c_str());
+				break;
+			}
+		}
+	}
+	SetDescription(description);
+}
+
+void CSmartObjectTemplateDialog::SetSOTemplate(const char* szTemplate)
+{
+	m_templateId = -1;
+	m_templateName.clear();
+	for (const SSmartObjectTemplateInfo& entry : GetSmartObjectTemplates())
+	{
+		if (entry.name == (szTemplate ? szTemplate : ""))
+		{
+			m_templateId = entry.id;
+			m_templateName = entry.name;
+			SelectItem(QString::fromLocal8Bit(entry.name.c_str()));
 			break;
 		}
+	}
+
+	SetOkEnabled(m_templateId >= 0 && HasSelection());
+	UpdateDescription();
 }
 
 const char* CSmartObjectTemplateDialog::GetSOTemplate() const
 {
-	const char* sName = "";
-	if (m_idSOTemplate >= 0)
-	{
-		IAIManager* pAIMgr = GetIEditor()->GetAIManager();
-		ASSERT(pAIMgr);
-
-		const MapTemplates& mapTemplates = pAIMgr->GetMapTemplates();
-		MapTemplates::const_iterator it = mapTemplates.find(m_idSOTemplate);
-		if (it != mapTemplates.end())
-			sName = it->second->name;
-	}
-	return sName;
-};
+	return m_templateId >= 0 ? m_templateName.c_str() : "";
+}

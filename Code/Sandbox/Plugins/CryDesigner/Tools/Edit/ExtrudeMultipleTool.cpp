@@ -46,7 +46,7 @@ void ExtrudeMultipleTool::Serialize(Serialization::IArchive& ar)
 	m_bStartedManipluation = false;
 }
 
-bool ExtrudeMultipleTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeMultipleTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (s_HeightManipulator.Start(GetWorldTM(), view, GetDesigner()->GetRay()))
 	{
@@ -65,7 +65,7 @@ bool ExtrudeMultipleTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint poi
 	return true;
 }
 
-bool ExtrudeMultipleTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeMultipleTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	bool bCursorCloseToPole = s_HeightManipulator.IsCursorCloseToPole(GetWorldTM(), view, GetDesigner()->GetRay());
 	s_HeightManipulator.HighlightPole(bCursorCloseToPole);
@@ -83,7 +83,7 @@ bool ExtrudeMultipleTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point
 	return true;
 }
 
-bool ExtrudeMultipleTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeMultipleTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!m_bStartedManipluation)
 		return true;

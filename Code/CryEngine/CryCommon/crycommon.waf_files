@@ -228,7 +228,7 @@
             "CryCore/Platform/CryPlatform.h", 
             "CryCore/Platform/CryPlatformDefines.h", 
             "CryCore/Platform/CryWindows.h", 
-            "CryCore/Platform/CryAtlMfc.h", 
+            "CryCore/Platform/CryAtl.h",
             "CryCore/Platform/CryDLMalloc.h", 
             "CryCore/Platform/CryLibrary.h", 
             "CryCore/Platform/platform.h", 

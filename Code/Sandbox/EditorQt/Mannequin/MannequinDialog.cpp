@@ -18,6 +18,12 @@
 #include <PathUtils.h>
 #include <QT/Widgets/QWaitProgress.h>
 #include <Util/FileUtil.h>
+#include <QAction>
+#include <QMenu>
+#include <QMenuBar>
+#include <QSplitter>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
 #include <CryGame/IGameFramework.h>
 #include <CrySystem/ConsoleRegistration.h>
@@ -71,44 +77,27 @@ namespace
 	};
 }
 
-class CMannequinPaneClass : public IViewPaneClass
-{
-	virtual ESystemClassID SystemClassID()   { return ESYSTEM_CLASS_VIEWPANE; }
-	virtual const char*    ClassName()       { return MANNEQUIN_EDITOR_TOOL_NAME; }
-	virtual const char*    Category()        { return "Animation"; }
-	virtual const char*    GetMenuPath()     { return "Animation"; }
-	virtual CRuntimeClass* GetRuntimeClass() { return RUNTIME_CLASS(CMannequinDialog); }
-	virtual const char*    GetPaneTitle()    { return _T(MANNEQUIN_EDITOR_TOOL_NAME); }
-	virtual QRect          GetPaneRect()     { return QRect(0, 0, 500, 300); }
-	virtual bool           SinglePane()      { return true; }
-	virtual bool           WantIdleUpdate()  { return true; }
-};
-
-REGISTER_CLASS_DESC(CMannequinPaneClass);
-
-IMPLEMENT_DYNCREATE(CMannequinDialog, CBaseFrameWnd)
+REGISTER_VIEWPANE_FACTORY(CMannequinDialog, MANNEQUIN_EDITOR_TOOL_NAME, "Animation", true)
 
 CMannequinDialog * CMannequinDialog::s_pMannequinDialog = NULL;
 
-CMannequinDialog::CMannequinDialog(CWnd* pParent /*=NULL*/)
-	: CBaseFrameWnd()
+CMannequinDialog::CMannequinDialog(QWidget* pParent)
+	: CDockableEditor(pParent)
 	, m_pFileChangeWriter(new CMannequinFileChangeWriter())
 	, m_LayoutFromXML()
-	, m_bShallTryLoadingPanels(true)
-	, m_OnSizeCallCount(0)
 {
 	s_pMannequinDialog = this;
+	m_wndErrorReport = new CMannErrorReportDialog(this);
 
 	GetIEditorImpl()->RegisterNotifyListener(this);
-
-	CRect rc(0, 0, 1024, 768);
-	Create(WS_CHILD | WS_VISIBLE, rc, AfxGetMainWnd());
+	BuildInterface();
 
 	REGISTER_COMMAND(kMannequin_setkeyproperty, (ConsoleCommandFunc)SetMannequinDialogKeyPropertyCmd, VF_CHEAT, "");
 }
 
 CMannequinDialog::~CMannequinDialog()
 {
+	SaveLayoutToXML();
 	GetISystem()->GetIConsole()->RemoveCommand(kMannequin_setkeyproperty);
 
 	s_pMannequinDialog = nullptr;
@@ -116,46 +105,15 @@ CMannequinDialog::~CMannequinDialog()
 
 	ClearContextEntities();
 	ClearContextViewData();
+
 }
-
-BEGIN_MESSAGE_MAP(CMannequinDialog, CBaseFrameWnd)
-ON_COMMAND(ID_FILE_LOADPREVIEWSETUP, OnMenuLoadPreviewFile)
-ON_COMMAND(ID_FILE_CONTEXTEDITOR, OnContexteditor)
-ON_COMMAND(ID_FILE_ANIMDBEDITOR, OnAnimDBEditor)
-ON_COMMAND(ID_FILE_TAGDEFINITIONEDITOR, OnTagDefinitionEditor)
-ON_COMMAND(ID_FILE_SAVEALLCHANGES, OnSave)
-ON_COMMAND(ID_FILE_REEXPORTALLFILES, OnReexportAll)
-
-ON_COMMAND(ID_PREVIEWER_NEWSEQUENCE, OnNewSequence)
-ON_COMMAND(ID_PREVIEWER_LOADSEQUENCE, OnLoadSequence)
-ON_COMMAND(ID_PREVIEWER_SAVESEQUENCE, OnSaveSequence)
-
-ON_COMMAND(ID_VIEW_FRAGMENTEDITOR, OnViewFragmentEditor)
-ON_COMMAND(ID_VIEW_PREVIEWER, OnViewPreviewer)
-ON_COMMAND(ID_VIEW_TRANSITIONEDITOR, OnViewTransitionEditor)
-ON_COMMAND(ID_VIEW_ERRORREPORT, OnViewErrorReport)
-
-ON_UPDATE_COMMAND_UI(ID_PREVIEWER_NEWSEQUENCE, OnUpdateNewSequence)
-ON_UPDATE_COMMAND_UI(ID_PREVIEWER_LOADSEQUENCE, OnUpdateLoadSequence)
-ON_UPDATE_COMMAND_UI(ID_PREVIEWER_SAVESEQUENCE, OnUpdateSaveSequence)
-ON_UPDATE_COMMAND_UI(ID_VIEW_FRAGMENTEDITOR, OnUpdateViewFragmentEditor)
-ON_UPDATE_COMMAND_UI(ID_VIEW_PREVIEWER, OnUpdateViewPreviewer)
-ON_UPDATE_COMMAND_UI(ID_VIEW_TRANSITIONEDITOR, OnUpdateViewTransitionEditor)
-ON_UPDATE_COMMAND_UI(ID_VIEW_ERRORREPORT, OnUpdateViewErrorReport)
-
-ON_COMMAND(ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONSCURRENTPREVIEW, OnToolsListUsedAnimationsForCurrentPreview)
-ON_COMMAND(ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONS, OnToolsListUsedAnimations)
-
-ON_WM_SIZE()
-ON_WM_DESTROY()
-END_MESSAGE_MAP()
 
 bool CMannequinDialog::LoadPreviewFile(const char* filename, XmlNodeRef& xmlSequenceNode)
 {
 	XmlNodeRef xmlData = GetISystem()->LoadXmlFromFile(filename);
 	IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
 
-	m_wndErrorReport.Clear();
+	m_wndErrorReport->Clear();
 
 	if (xmlData && (strcmp(xmlData->getTag(), "MannequinPreview") == 0))
 	{
@@ -254,10 +212,10 @@ bool CMannequinDialog::LoadPreviewFile(const char* filename, XmlNodeRef& xmlSequ
 
 			if (hasDatabase && !contextDef.database)
 			{
-				CString strBuffer;
+				string strBuffer;
 				strBuffer.Format("Missing database %s create?", databaseFilename);
 
-				if (MessageBox(strBuffer, "Create new ADB?", MB_OKCANCEL) == IDOK)
+				if (CQuestionDialog::SQuestion(tr("Create new ADB?"), QString::fromUtf8(strBuffer.c_str()), QDialogButtonBox::Ok | QDialogButtonBox::Cancel) == QDialogButtonBox::Ok)
 				{
 					contextDef.database = mannequinSys.GetAnimationDatabaseManager().Create(databaseFilename, controllerDef->m_filename.c_str());
 				}
@@ -275,10 +233,10 @@ bool CMannequinDialog::LoadPreviewFile(const char* filename, XmlNodeRef& xmlSequ
 
 				if (m_wndFragmentEditorPage.ModelViewport()->GetCharacterBase() == NULL)
 				{
-					CString strBuffer;
+					string strBuffer;
 					strBuffer.Format("[CMannequinDialog::LoadPreviewFile] Invalid file name %s, couldn't find character instance", modelFName);
 
-					MessageBox(strBuffer, "Missing file", MB_OK);
+					CQuestionDialog::SWarning(tr("Missing file"), QString::fromUtf8(strBuffer.c_str()));
 					return false;
 				}
 
@@ -297,10 +255,10 @@ bool CMannequinDialog::LoadPreviewFile(const char* filename, XmlNodeRef& xmlSequ
 				{
 					if (!contextDef.CreateCharInstance(modelFName))
 					{
-						CString strBuffer;
+						string strBuffer;
 						strBuffer.Format("[CMannequinDialog::LoadPreviewFile] Invalid file name %s, couldn't find character instance", modelFName);
 
-						MessageBox(strBuffer, "Missing file", MB_OK);
+						CQuestionDialog::SWarning(tr("Missing file"), QString::fromUtf8(strBuffer.c_str()));
 
 						continue;
 					}
@@ -309,10 +267,10 @@ bool CMannequinDialog::LoadPreviewFile(const char* filename, XmlNodeRef& xmlSequ
 				{
 					if (!contextDef.CreateStatObj(modelFName))
 					{
-						CString strBuffer;
+						string strBuffer;
 						strBuffer.Format("[CMannequinDialog::LoadPreviewFile] Invalid file name %s, couldn't find stat obj", modelFName);
 
-						MessageBox(strBuffer, "Missing file", MB_OK);
+						CQuestionDialog::SWarning(tr("Missing file"), QString::fromUtf8(strBuffer.c_str()));
 
 						continue;
 					}
@@ -784,7 +742,7 @@ bool CMannequinDialog::InitialiseToPreviewFile(const char* previewFile)
 
 				SEntitySpawnParams params;
 				params.pClass = pEntityClass;
-				CString name = context.name + PAGE_POSTFIX[em];
+				string name = context.name + PAGE_POSTFIX[em];
 				params.sName = name;
 				params.vPosition.Set(0.0f, 0.0f, 0.0f);
 				params.qRotation.SetIdentity();
@@ -915,6 +873,9 @@ bool CMannequinDialog::InitialiseToPreviewFile(const char* previewFile)
 void CMannequinDialog::LoadNewPreviewFile(const char* previewFile)
 {
 	m_bPreviewFileLoaded = false;
+	EnableMenuCommand(ID_PREVIEWER_NEWSEQUENCE, false);
+	EnableMenuCommand(ID_PREVIEWER_LOADSEQUENCE, false);
+	EnableMenuCommand(ID_PREVIEWER_SAVESEQUENCE, false);
 
 	if (previewFile == NULL)
 		previewFile = m_contexts.previewFilename.c_str();
@@ -953,107 +914,108 @@ void CMannequinDialog::LoadNewPreviewFile(const char* previewFile)
 		m_wndFragmentEditorPage.TrackPanel()->SetFragment(FRAGMENT_ID_INVALID);
 
 		m_bPreviewFileLoaded = true;
+		EnableMenuCommand(ID_PREVIEWER_NEWSEQUENCE, true);
+		EnableMenuCommand(ID_PREVIEWER_LOADSEQUENCE, true);
+		EnableMenuCommand(ID_PREVIEWER_SAVESEQUENCE, true);
 	}
 }
 
-BOOL CMannequinDialog::OnInitDialog()
+QAction* CMannequinDialog::AddMenuAction(QMenu* pMenu, uint32 commandId, const char* text, void (CMannequinDialog::*callback)())
 {
-	__super::OnInitDialog();
+	QAction* pAction = pMenu->addAction(tr(text));
+	connect(pAction, &QAction::triggered, this, [this, callback]() { (this->*callback)(); });
+	m_menuActions[commandId] = pAction;
+	return pAction;
+}
+
+void CMannequinDialog::BuildMenus(QVBoxLayout* pRootLayout)
+{
+	auto* pMenuBar = new QMenuBar(this);
+
+	QMenu* pFileMenu = pMenuBar->addMenu(tr("File"));
+	AddMenuAction(pFileMenu, ID_FILE_LOADPREVIEWSETUP, "Load Preview Setup...", &CMannequinDialog::OnMenuLoadPreviewFile);
+	pFileMenu->addSeparator();
+	AddMenuAction(pFileMenu, ID_FILE_CONTEXTEDITOR, "Preview Editor...", &CMannequinDialog::OnContexteditor);
+	AddMenuAction(pFileMenu, ID_FILE_ANIMDBEDITOR, "Animation DB Editor...", &CMannequinDialog::OnAnimDBEditor);
+	AddMenuAction(pFileMenu, ID_FILE_TAGDEFINITIONEDITOR, "Tag Definition Editor...", &CMannequinDialog::OnTagDefinitionEditor);
+	pFileMenu->addSeparator();
+	AddMenuAction(pFileMenu, ID_FILE_SAVEALLCHANGES, "Save Changes...", &CMannequinDialog::OnSave);
+	AddMenuAction(pFileMenu, ID_FILE_REEXPORTALLFILES, "Re-export All...", &CMannequinDialog::OnReexportAll);
+
+	QMenu* pPreviewMenu = pMenuBar->addMenu(tr("Previewer"));
+	AddMenuAction(pPreviewMenu, ID_PREVIEWER_NEWSEQUENCE, "New Sequence", &CMannequinDialog::OnNewSequence);
+	AddMenuAction(pPreviewMenu, ID_PREVIEWER_LOADSEQUENCE, "Load Sequence...", &CMannequinDialog::OnLoadSequence);
+	AddMenuAction(pPreviewMenu, ID_PREVIEWER_SAVESEQUENCE, "Save Sequence...", &CMannequinDialog::OnSaveSequence);
+
+	QMenu* pViewMenu = pMenuBar->addMenu(tr("View"));
+	AddMenuAction(pViewMenu, ID_VIEW_FRAGMENTEDITOR, "Fragment Editor", &CMannequinDialog::OnViewFragmentEditor);
+	AddMenuAction(pViewMenu, ID_VIEW_TRANSITIONEDITOR, "Transition Editor", &CMannequinDialog::OnViewTransitionEditor);
+	AddMenuAction(pViewMenu, ID_VIEW_PREVIEWER, "Previewer", &CMannequinDialog::OnViewPreviewer);
+	AddMenuAction(pViewMenu, ID_VIEW_ERRORREPORT, "Error Report", &CMannequinDialog::OnViewErrorReport);
+
+	QMenu* pToolsMenu = pMenuBar->addMenu(tr("Tools"));
+	AddMenuAction(pToolsMenu, ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONS, "List Used Animations...", &CMannequinDialog::OnToolsListUsedAnimations);
+	AddMenuAction(pToolsMenu, ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONSCURRENTPREVIEW, "List Used Animations (Current Preview)...", &CMannequinDialog::OnToolsListUsedAnimationsForCurrentPreview);
+
+	pRootLayout->addWidget(pMenuBar);
+}
+
+void CMannequinDialog::BuildInterface()
+{
 
 	m_bPreviewFileLoaded = false;
 	m_bRefreshingTagCtrl = false;
 
-	// Error report
-	m_wndErrorReport.Create(CMannErrorReportDialog::IDD, this);
+	auto* pRootLayout = new QVBoxLayout;
+	pRootLayout->setContentsMargins(0, 0, 0, 0);
+	pRootLayout->setSpacing(0);
+	BuildMenus(pRootLayout);
 
-	// Fragment editor page
-	m_wndFragmentEditorPage.Create(CFragmentEditorPage::IDD, this);
+	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	m_pBrowserTabs = new QTabWidget(m_pMainSplitter);
+	m_pEditorTabs = new QTabWidget(m_pMainSplitter);
 
-	// Fragment panel splitter
-	m_wndFragmentSplitter.CreateStatic(this, 2, 1, WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, AFX_IDW_PANE_FIRST);
-	m_wndFragmentSplitter.SetRowInfo(0, 400, s_minPanelSize);
-	m_wndFragmentSplitter.SetRowInfo(1, 400, s_minPanelSize);
+	m_wndFragmentEditorPage.Initialize();
+	m_wndTransitionEditorPage.Initialize();
+	m_wndPreviewerPage.Initialize();
 
-	// Fragment browser
-	m_wndFragmentBrowser = new CFragmentBrowser(*m_wndFragmentEditorPage.TrackPanel(), &m_wndFragmentSplitter, m_wndFragmentSplitter.IdFromRowCol(0, 0));
-	m_wndFragmentBrowser->SetOwner(this);
+	m_pFragmentSplitter = new QSplitter(Qt::Vertical, m_pBrowserTabs);
+	m_wndFragmentBrowser = new CFragmentBrowser(*m_wndFragmentEditorPage.TrackPanel(), m_pFragmentSplitter);
+	m_pFragmentSplitter->addWidget(m_wndFragmentBrowser);
 
-	// Transition editor page
-	m_wndTransitionEditorPage.Create(CTransitionEditorPage::IDD, this);
+	m_wndTagsPanel = new CPropertiesPanel(m_pFragmentSplitter);
+	m_wndTagsPanel->SetTitle("No Fragment Selected");
+	m_wndTagsPanel->setEnabled(false);
+	m_pFragmentSplitter->addWidget(m_wndTagsPanel);
+	m_pFragmentSplitter->setSizes({ 500, 250 });
+	m_pBrowserTabs->addTab(m_pFragmentSplitter, tr("Fragments"));
 
-	// Previewer page
-	m_wndPreviewerPage.Create(CPreviewerPage::IDD, this);
+	m_wndSequenceBrowser = new CSequenceBrowser(m_wndPreviewerPage, m_pBrowserTabs);
+	m_pBrowserTabs->addTab(m_wndSequenceBrowser, tr("Sequences"));
 
-	// Create the sequence browser
-	m_wndSequenceBrowser = new CSequenceBrowser(this, m_wndPreviewerPage);
-	m_wndSequenceBrowser->SetOwner(this);
+	m_wndTransitionBrowser = new CTransitionBrowser(m_wndTransitionEditorPage, m_pBrowserTabs);
+	m_pBrowserTabs->addTab(m_wndTransitionBrowser, tr("Transitions"));
 
-	// Transition browser
-	m_wndTransitionBrowser = new CTransitionBrowser(this, m_wndTransitionEditorPage);
-	m_wndTransitionBrowser->SetOwner(this);
+	m_fragmentEditorTab = m_pEditorTabs->addTab(&m_wndFragmentEditorPage, tr("Fragment Editor"));
+	m_transitionEditorTab = m_pEditorTabs->addTab(&m_wndTransitionEditorPage, tr("Transition Editor"));
+	m_previewerTab = m_pEditorTabs->addTab(&m_wndPreviewerPage, tr("Previewer"));
+	m_errorReportTab = m_pEditorTabs->addTab(m_wndErrorReport, tr("Mannequin Error Report"));
 
-	// Tags panel
-	m_wndTagsPanel = new CPropertiesPanel(this);
-	m_wndTagsPanel->EnableWindow(FALSE);
-
-	// Fragment rollup panel
-	m_wndFragmentsRollup.Create(WS_VISIBLE | WS_CHILD, CRect(8, 8, 100, 100), &m_wndFragmentSplitter, m_wndFragmentSplitter.IdFromRowCol(1, 0));
-	m_wndFragmentsRollup.SetOwner(this);
-	int tagsPanelIndex = m_wndFragmentsRollup.InsertPage("No Fragment Selected", m_wndTagsPanel);
-	RC_PAGEINFO* pTagsPanelInfo = m_wndFragmentsRollup.GetPageInfo(tagsPanelIndex);
-	LOGFONT logFont;
-	memset(&logFont, 0, sizeof(logFont));
-	logFont.lfHeight = 16;
-	logFont.lfWeight = FW_BOLD;
-	cry_strcpy(logFont.lfFaceName, "MS Shell Dlg 2");
-	m_wndTagsPanelFont.CreateFontIndirect(&logFont);
-	pTagsPanelInfo->pwndButton->SetFont(&m_wndTagsPanelFont);
-
-	// Create the dock panes (But with disabled docking feature)
-	GetDockingPaneManager()->HideClient(TRUE);
-	GetDockingPaneManager()->m_nSplitterGap = s_minPanelSize; // Sets the minimum size of a pane
-
-	CXTPDockingPane* pDockPaneFragments = CreateDockingPane("Fragments", &m_wndFragmentSplitter, IDW_FRAGMENTS_PANE, CRect(0, 0, 270, 300), dockLeftOf);
-	pDockPaneFragments->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-
-	CXTPDockingPane* pDockPaneSequences = CreateDockingPane("Sequences", m_wndSequenceBrowser, IDW_SEQUENCES_PANE, CRect(0, 0, 270, 300), dockRightOf);
-	pDockPaneSequences->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-
-	CXTPDockingPane* pDockPaneTransitions = CreateDockingPane("Transitions", m_wndTransitionBrowser, IDW_TRANSITIONS_PANE, CRect(0, 0, 270, 300), dockRightOf);
-	pDockPaneTransitions->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-
-	GetDockingPaneManager()->AttachPane(pDockPaneSequences, pDockPaneFragments);
-	GetDockingPaneManager()->AttachPane(pDockPaneTransitions, pDockPaneFragments);
-	pDockPaneFragments->Select();
-
-	CXTPDockingPane* pDockPaneFragmentEditor = CreateDockingPane("Fragment Editor", &m_wndFragmentEditorPage, IDW_FRAGMENT_EDITOR_PANE, CRect(0, 0, 500, 500), dockRightOf, pDockPaneFragments);
-	CXTPDockingPane* pDockPaneTransitionEditor = CreateDockingPane("Transition Editor", &m_wndTransitionEditorPage, IDW_TRANSITION_EDITOR_PANE, CRect(0, 0, 500, 500), dockRightOf, pDockPaneFragments);
-	CXTPDockingPane* pDockPanePreviewer = CreateDockingPane("Previewer", &m_wndPreviewerPage, IDW_PREVIEWER_PANE, CRect(0, 0, 500, 500), dockRightOf, pDockPaneFragments);
-	CXTPDockingPane* pDockPaneErrorReport = CreateDockingPane("Mannequin Error Report", &m_wndErrorReport, IDW_ERROR_REPORT_PANE, CRect(0, 0, 500, 500), dockRightOf, pDockPaneFragments);
-
-	GetDockingPaneManager()->AttachPane(pDockPaneTransitionEditor, pDockPaneFragmentEditor);
-	GetDockingPaneManager()->AttachPane(pDockPanePreviewer, pDockPaneFragmentEditor);
-	GetDockingPaneManager()->AttachPane(pDockPaneErrorReport, pDockPaneFragmentEditor);
-
-	pDockPaneFragmentEditor->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-	pDockPaneTransitionEditor->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-	pDockPanePreviewer->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-	pDockPaneErrorReport->SetOptions(xtpPaneNoCloseable | xtpPaneNoHideable | xtpPaneNoFloatable | xtpPaneNoDockable);
-
-	// Create the menu bar
-	CXTPCommandBar* pMenuBar = GetCommandBars()->SetMenu(_T("Menu Bar"), IDR_MANNEQUIN_DIALOG);
-	pMenuBar->SetFlags(xtpFlagStretched, xtpFlagAlignAny | xtpFlagFloating);
-	pMenuBar->EnableCustomization(false);
+	m_pMainSplitter->setSizes({ 300, 900 });
+	pRootLayout->addWidget(m_pMainSplitter, 1);
+	SetContent(pRootLayout);
 
 	EnableMenuCommand(ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONSCURRENTPREVIEW, false);
+	EnableMenuCommand(ID_PREVIEWER_NEWSEQUENCE, false);
+	EnableMenuCommand(ID_PREVIEWER_LOADSEQUENCE, false);
+	EnableMenuCommand(ID_PREVIEWER_SAVESEQUENCE, false);
 
 	m_wndFragmentBrowser->SetOnScopeContextChangedCallback(functor(*this, &CMannequinDialog::OnFragmentBrowserScopeContextChanged));
 	UpdateAnimationDBEditorMenuItemEnabledState();
 
 	LoadLayoutFromXML();
+	LoadPanels();
 	LoadCheckboxes();
-
-	GetDockingPaneManager()->ShowPane(IDW_FRAGMENTS_PANE);
 
 	{
 		const ICVar* const pCVarOverridePreviewFile = gEnv->pConsole->GetCVar("mn_override_preview_file");
@@ -1070,13 +1032,11 @@ BOOL CMannequinDialog::OnInitDialog()
 		LoadNewPreviewFile(PathUtil::GamePathToCryPakPath(szDefaultPreviewFile));
 
 		RefreshAndActivateErrorReport();
-		if (!m_wndErrorReport.HasErrors())
+		if (!m_wndErrorReport->HasErrors())
 		{
-			GetDockingPaneManager()->ShowPane(IDW_FRAGMENT_EDITOR_PANE);
+			ShowFragmentEditor();
 		}
 	}
-
-	return TRUE;
 }
 
 void CMannequinDialog::LoadLayoutFromXML()
@@ -1095,18 +1055,15 @@ void CMannequinDialog::SaveLayoutToXML()
 	m_wndFragmentEditorPage.SaveLayout(xmlLayout);
 	m_wndTransitionEditorPage.SaveLayout(xmlLayout);
 	m_wndPreviewerPage.SaveLayout(xmlLayout);
-	MannUtils::SaveSplitterToXml(xmlLayout, _T("FragmentSplitter"), m_wndFragmentSplitter);
-
-	CXTPDockingPane* fragmentsPane = GetDockingPaneManager()->FindPane(IDW_FRAGMENTS_PANE);
-	MannUtils::SaveDockingPaneToXml(xmlLayout, "FragmentPane", *fragmentsPane);
+	const QList<int> mainSizes = m_pMainSplitter->sizes();
+	const QList<int> fragmentSizes = m_pFragmentSplitter->sizes();
+	xmlLayout->setAttr("MainLeft", mainSizes.value(0));
+	xmlLayout->setAttr("MainRight", mainSizes.value(1));
+	xmlLayout->setAttr("FragmentBrowser", fragmentSizes.value(0));
+	xmlLayout->setAttr("FragmentTags", fragmentSizes.value(1));
 
 	// Checkboxes
 	m_wndFragmentBrowser->SaveLayout(xmlLayout);
-
-	// Window
-	CRect windowRect;
-	GetWindowRect(windowRect);
-	MannUtils::SaveWindowSizeToXml(xmlLayout, "Window", windowRect);
 
 	string xmlLocation = gEnv->pCryPak->GetAlias("%USER%");
 	xmlLocation.append("\\Sandbox\\Mannequin\\Layout.xml");
@@ -1124,10 +1081,16 @@ void CMannequinDialog::LoadPanels()
 	m_wndTransitionEditorPage.LoadLayout(m_LayoutFromXML);
 	m_wndPreviewerPage.LoadLayout(m_LayoutFromXML);
 
-	MannUtils::LoadSplitterFromXml(m_LayoutFromXML, _T("FragmentSplitter"), m_wndFragmentSplitter, s_minPanelSize);
-
-	CXTPDockingPane* fragmentsPane = GetDockingPaneManager()->FindPane(IDW_FRAGMENTS_PANE);
-	MannUtils::LoadDockingPaneFromXml(m_LayoutFromXML, "FragmentPane", *fragmentsPane, GetDockingPaneManager());
+	int mainLeft = 300;
+	int mainRight = 900;
+	int fragmentBrowser = 500;
+	int fragmentTags = 250;
+	m_LayoutFromXML->getAttr("MainLeft", mainLeft);
+	m_LayoutFromXML->getAttr("MainRight", mainRight);
+	m_LayoutFromXML->getAttr("FragmentBrowser", fragmentBrowser);
+	m_LayoutFromXML->getAttr("FragmentTags", fragmentTags);
+	m_pMainSplitter->setSizes({ mainLeft, mainRight });
+	m_pFragmentSplitter->setSizes({ fragmentBrowser, fragmentTags });
 }
 
 void CMannequinDialog::LoadCheckboxes()
@@ -1378,7 +1341,7 @@ void CMannequinDialog::OnReexportAll()
 void CMannequinDialog::Validate()
 {
 	const uint32 numContexts = m_contexts.m_contextData.size();
-	m_wndErrorReport.Clear();
+	m_wndErrorReport->Clear();
 	for (uint32 i = 0; i < numContexts; i++)
 	{
 		SScopeContextData& contextDef = m_contexts.m_contextData[i];
@@ -1391,7 +1354,7 @@ void CMannequinDialog::Validate()
 void CMannequinDialog::OnNewSequence()
 {
 	m_wndPreviewerPage.OnNewSequence();
-	GetDockingPaneManager()->ShowPane(CMannequinDialog::IDW_PREVIEWER_PANE);
+	ShowPreviewer();
 }
 
 void CMannequinDialog::OnLoadSequence()
@@ -1399,7 +1362,7 @@ void CMannequinDialog::OnLoadSequence()
 	HelperQtWindowSetInactiveRAII qt_window;
 
 	m_wndPreviewerPage.OnLoadSequence();
-	GetDockingPaneManager()->ShowPane(CMannequinDialog::IDW_PREVIEWER_PANE);
+	ShowPreviewer();
 }
 
 void CMannequinDialog::OnSaveSequence()
@@ -1407,95 +1370,69 @@ void CMannequinDialog::OnSaveSequence()
 	m_wndPreviewerPage.OnSaveSequence();
 }
 
-void CMannequinDialog::OnUpdateNewSequence(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(m_bPreviewFileLoaded);
-}
-
-void CMannequinDialog::OnUpdateLoadSequence(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(m_bPreviewFileLoaded);
-}
-
-void CMannequinDialog::OnUpdateSaveSequence(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(m_bPreviewFileLoaded);
-}
-
 void CMannequinDialog::OnViewFragmentEditor()
 {
-	if (GetDockingPaneManager()->IsPaneClosed(IDW_FRAGMENT_EDITOR_PANE))
-		GetDockingPaneManager()->ShowPane(IDW_FRAGMENT_EDITOR_PANE);
-	else
-		GetDockingPaneManager()->ClosePane(IDW_FRAGMENT_EDITOR_PANE);
+	ShowFragmentEditor();
 }
 
 void CMannequinDialog::OnViewPreviewer()
 {
-	if (GetDockingPaneManager()->IsPaneClosed(IDW_PREVIEWER_PANE))
-		GetDockingPaneManager()->ShowPane(IDW_PREVIEWER_PANE);
-	else
-		GetDockingPaneManager()->ClosePane(IDW_PREVIEWER_PANE);
+	ShowPreviewer();
 }
 
 void CMannequinDialog::OnViewTransitionEditor()
 {
-	if (GetDockingPaneManager()->IsPaneClosed(IDW_TRANSITION_EDITOR_PANE))
-		GetDockingPaneManager()->ShowPane(IDW_TRANSITION_EDITOR_PANE);
-	else
-		GetDockingPaneManager()->ClosePane(IDW_TRANSITION_EDITOR_PANE);
+	ShowTransitionEditor();
 }
 
 void CMannequinDialog::OnViewErrorReport()
 {
-	if (GetDockingPaneManager()->IsPaneClosed(IDW_ERROR_REPORT_PANE))
-		GetDockingPaneManager()->ShowPane(IDW_ERROR_REPORT_PANE);
-	else
-		GetDockingPaneManager()->ClosePane(IDW_ERROR_REPORT_PANE);
+	ShowErrorReport();
 }
 
-void CMannequinDialog::OnUpdateViewFragmentEditor(CCmdUI* pCmdUI)
+void CMannequinDialog::ShowFragmentEditor()
 {
-	if (pCmdUI->m_nID == ID_VIEW_FRAGMENTEDITOR)
-	{
-		if (GetDockingPaneManager()->IsPaneClosed(IDW_FRAGMENT_EDITOR_PANE))
-			pCmdUI->SetCheck(BST_UNCHECKED);
-		else
-			pCmdUI->SetCheck(BST_CHECKED);
-	}
+	m_pEditorTabs->setCurrentIndex(m_fragmentEditorTab);
 }
 
-void CMannequinDialog::OnUpdateViewPreviewer(CCmdUI* pCmdUI)
+void CMannequinDialog::ShowTransitionEditor()
 {
-	if (pCmdUI->m_nID == ID_VIEW_PREVIEWER)
-	{
-		if (GetDockingPaneManager()->IsPaneClosed(IDW_PREVIEWER_PANE))
-			pCmdUI->SetCheck(BST_UNCHECKED);
-		else
-			pCmdUI->SetCheck(BST_CHECKED);
-	}
+	m_pEditorTabs->setCurrentIndex(m_transitionEditorTab);
 }
 
-void CMannequinDialog::OnUpdateViewTransitionEditor(CCmdUI* pCmdUI)
+void CMannequinDialog::ShowPreviewer()
 {
-	if (pCmdUI->m_nID == ID_VIEW_TRANSITIONEDITOR)
-	{
-		if (GetDockingPaneManager()->IsPaneClosed(IDW_TRANSITION_EDITOR_PANE))
-			pCmdUI->SetCheck(BST_UNCHECKED);
-		else
-			pCmdUI->SetCheck(BST_CHECKED);
-	}
+	m_pEditorTabs->setCurrentIndex(m_previewerTab);
 }
 
-void CMannequinDialog::OnUpdateViewErrorReport(CCmdUI* pCmdUI)
+void CMannequinDialog::ShowErrorReport()
 {
-	if (pCmdUI->m_nID == ID_VIEW_ERRORREPORT)
-	{
-		if (GetDockingPaneManager()->IsPaneClosed(IDW_ERROR_REPORT_PANE))
-			pCmdUI->SetCheck(BST_UNCHECKED);
-		else
-			pCmdUI->SetCheck(BST_CHECKED);
-	}
+	m_pEditorTabs->setCurrentIndex(m_errorReportTab);
+}
+
+void CMannequinDialog::ShowFragmentsPane()
+{
+	m_pBrowserTabs->setCurrentIndex(0);
+}
+
+void CMannequinDialog::ShowTransitionsPane()
+{
+	m_pBrowserTabs->setCurrentIndex(2);
+}
+
+bool CMannequinDialog::IsFragmentEditorActive() const
+{
+	return m_pEditorTabs->currentIndex() == m_fragmentEditorTab;
+}
+
+bool CMannequinDialog::IsTransitionEditorActive() const
+{
+	return m_pEditorTabs->currentIndex() == m_transitionEditorTab;
+}
+
+bool CMannequinDialog::IsPreviewerActive() const
+{
+	return m_pEditorTabs->currentIndex() == m_previewerTab;
 }
 
 struct SErrorContext
@@ -1537,7 +1474,7 @@ void CMannequinDialog::Validate(const SScopeContextData& contextDef)
 {
 	SErrorContext errorContext;
 	errorContext.contextDef = &contextDef;
-	errorContext.errorReport = &m_wndErrorReport;
+	errorContext.errorReport = m_wndErrorReport;
 
 	IAnimationDatabase* animDB = contextDef.database;
 
@@ -1548,90 +1485,39 @@ void CMannequinDialog::Validate(const SScopeContextData& contextDef)
 	}
 }
 
-void CMannequinDialog::OnSize(UINT nType, int cx, int cy)
-{
-	if (m_bShallTryLoadingPanels)
-	{
-		++m_OnSizeCallCount;
-		
-		if (m_OnSizeCallCount > 6)
-		{
-			m_bShallTryLoadingPanels = false;
-		}
-		// There are either 5 or 6 OnSize events while the Window gets loaded
-		else if (m_OnSizeCallCount > 4 && m_LayoutFromXML)
-		{
-			CRect windowRect;
-			MannUtils::LoadWindowSizeFromXml(m_LayoutFromXML, "Window", windowRect);
-
-			if (windowRect.Width() == cx && windowRect.Height() == cy)
-			{
-				LoadPanels();
-				m_bShallTryLoadingPanels = false;
-			}
-		}
-	}
-
-	__super::OnSize(nType, cx, cy);
-}
-
-void CMannequinDialog::OnDestroy()
-{
-	SaveLayoutToXML();
-	__super::OnDestroy();
-}
-
-bool CMannequinDialog::CanClose()
+bool CMannequinDialog::CanQuit(std::vector<string>& unsavedChanges)
 {
 	return CheckChangedData();
 }
 
 void CMannequinDialog::StopEditingFragment()
 {
-	CXTPDockingPaneManager* pDockingPaneManager = GetDockingPaneManager();
-	assert(pDockingPaneManager);
-
-	CXTPDockingPane* pFragmentEditorTagsPane = pDockingPaneManager->FindPane(IDW_FRAGMENT_EDITOR_PANE);
-	assert(pFragmentEditorTagsPane);
-
-	pFragmentEditorTagsPane->SetTitle("Fragment Editor");
-	m_wndFragmentsRollup.RenamePage(0, "No Fragment Selected");
-	m_wndTagsPanel->EnableWindow(FALSE);
+	m_pEditorTabs->setTabText(m_fragmentEditorTab, tr("Fragment Editor"));
+	m_wndTagsPanel->SetTitle("No Fragment Selected");
+	m_wndTagsPanel->setEnabled(false);
 	m_wndFragmentEditorPage.Reset();
 }
 
-void CMannequinDialog::FindFragmentReferences(const CString& fragmentName)
+void CMannequinDialog::FindFragmentReferences(const string& fragmentName)
 {
-	CXTPDockingPaneManager* pDockingPaneManager = GetDockingPaneManager();
-	if (pDockingPaneManager == NULL)
-	{
-		return;
-	}
+	ShowTransitionsPane();
+	m_wndTransitionBrowser->FindFragmentReferences(fragmentName.c_str());
 
-	pDockingPaneManager->ShowPane(CMannequinDialog::IDW_TRANSITIONS_PANE, TRUE);
-	m_wndTransitionBrowser->FindFragmentReferences(fragmentName);
-
-	if (!m_wndTransitionEditorPage.IsWindowVisible())
+	if (m_pEditorTabs->currentIndex() != m_transitionEditorTab)
 	{
 		m_wndTransitionEditorPage.ClearSequence();
 	}
 }
 
-void CMannequinDialog::FindTagReferences(const CString& tagName)
+void CMannequinDialog::FindTagReferences(const string& tagName)
 {
-	CXTPDockingPaneManager* pDockingPaneManager = GetDockingPaneManager();
-	if (pDockingPaneManager == NULL)
-	{
-		return;
-	}
-
-	CString filteredName = tagName;
+	string filteredName = tagName;
 	filteredName.Replace('+', ' ');
 
-	pDockingPaneManager->ShowPane(CMannequinDialog::IDW_TRANSITIONS_PANE, TRUE);
-	m_wndTransitionBrowser->FindTagReferences(filteredName);
+	ShowTransitionsPane();
+	m_wndTransitionBrowser->FindTagReferences(filteredName.c_str());
 
-	if (!m_wndTransitionEditorPage.IsWindowVisible())
+	if (m_pEditorTabs->currentIndex() != m_transitionEditorTab)
 	{
 		m_wndTransitionEditorPage.ClearSequence();
 	}
@@ -1639,20 +1525,14 @@ void CMannequinDialog::FindTagReferences(const CString& tagName)
 
 void CMannequinDialog::FindClipReferences(const CClipKey& key)
 {
-	CString icafName = key.GetFileName();
+	string icafName = key.GetFileName();
 	int startIndex = icafName.ReverseFind('/') + 1;
 	icafName.Delete(0, startIndex);
 
-	CXTPDockingPaneManager* pDockingPaneManager = GetDockingPaneManager();
-	if (pDockingPaneManager == NULL)
-	{
-		return;
-	}
+	ShowTransitionsPane();
+	m_wndTransitionBrowser->FindClipReferences(icafName.c_str());
 
-	pDockingPaneManager->ShowPane(CMannequinDialog::IDW_TRANSITIONS_PANE, TRUE);
-	m_wndTransitionBrowser->FindClipReferences(icafName);
-
-	if (!m_wndTransitionEditorPage.IsWindowVisible())
+	if (m_pEditorTabs->currentIndex() != m_transitionEditorTab)
 	{
 		m_wndTransitionEditorPage.ClearSequence();
 	}
@@ -1660,12 +1540,6 @@ void CMannequinDialog::FindClipReferences(const CClipKey& key)
 
 void CMannequinDialog::UpdateForFragment()
 {
-	CXTPDockingPaneManager* pDockingPaneManager = GetDockingPaneManager();
-	assert(pDockingPaneManager);
-
-	CXTPDockingPane* pFragmentEditorTagsPane = pDockingPaneManager->FindPane(IDW_FRAGMENT_EDITOR_PANE);
-	assert(pFragmentEditorTagsPane);
-
 	const std::vector<FragmentID>& fragmentIDs = FragmentBrowser()->GetFragmentIDs();
 	CRY_ASSERT(fragmentIDs.size());
 
@@ -1675,14 +1549,14 @@ void CMannequinDialog::UpdateForFragment()
 	}
 	else
 	{
-		std::vector<CString> tags;
+		std::vector<string> tags;
 		FragmentBrowser()->GetSelectedNodeTexts(tags);
 
 		const char* fragmentName = m_contexts.m_controllerDef->m_fragmentIDs.GetTagName(fragmentIDs[0]);
-		CString title;
+		string title;
 		if (!tags.empty())
-			title.Format("Fragment Editor : %s [%s]", fragmentName, tags[0].GetBuffer());
-		pFragmentEditorTagsPane->SetTitle(title);
+			title.Format("Fragment Editor : %s [%s]", fragmentName, tags[0].c_str());
+		m_pEditorTabs->setTabText(m_fragmentEditorTab, QString::fromUtf8(title.c_str()));
 
 		// Combine name for tag property window
 		title = "";
@@ -1702,9 +1576,9 @@ void CMannequinDialog::UpdateForFragment()
 		}
 		if (fragmentIDs.size() > 3)
 			title += "...";
-		m_wndFragmentsRollup.RenamePage(0, title);
+		m_wndTagsPanel->SetTitle(title.c_str());
 
-		m_wndTagsPanel->EnableWindow(TRUE);
+		m_wndTagsPanel->setEnabled(true);
 
 		m_wndFragmentEditorPage.UpdateSelectedFragment();
 	}
@@ -1722,7 +1596,7 @@ void CMannequinDialog::OnMenuLoadPreviewFile()
 
 	const string folder = PathUtil::Make(PathUtil::GetGameFolder(), "Animations/Mannequin/Preview/");
 	CFileUtil::CreateDirectory(folder.c_str());
-	CString filename;
+	string filename;
 
 	const char* setupFileFilter = "Setup XML Files (*.xml)|*.xml";
 
@@ -1732,11 +1606,11 @@ void CMannequinDialog::OnMenuLoadPreviewFile()
 		return;
 	}
 
-	LoadNewPreviewFile(filename);
+	LoadNewPreviewFile(filename.c_str());
 	RefreshAndActivateErrorReport();
-	if (!m_wndErrorReport.HasErrors())
+	if (!m_wndErrorReport->HasErrors())
 	{
-		GetDockingPaneManager()->ShowPane(IDW_FRAGMENT_EDITOR_PANE);
+		ShowFragmentEditor();
 	}
 }
 
@@ -1770,8 +1644,8 @@ void CMannequinDialog::OnAnimDBEditor()
 
 void CMannequinDialog::OnTagDefinitionEditor()
 {
-	const CString filename(m_contexts.previewFilename);
-	CMannTagDefEditorDialog dialog(PathUtil::GetFile(filename));
+	const string filename(m_contexts.previewFilename);
+	CMannTagDefEditorDialog dialog(QString::fromLocal8Bit(PathUtil::GetFile(filename).c_str()));
 	dialog.DoModal();
 
 	// ensure fragment browser is updated if tags were deleted
@@ -1981,7 +1855,7 @@ void CMannequinDialog::LoadMannequinFolder()
 
 	// Animation databases
 	CFileUtil::FileArray adbFiles;
-	CFileUtil::ScanDirectory(MANNEQUIN_FOLDER, CString("*.adb"), adbFiles);
+	CFileUtil::ScanDirectory(MANNEQUIN_FOLDER, "*.adb", adbFiles);
 	for (CFileUtil::FileArray::const_iterator itAdbs = adbFiles.begin(); itAdbs != adbFiles.end(); ++itAdbs)
 	{
 		mannequinSys.GetAnimationDatabaseManager().Load(MANNEQUIN_FOLDER + itAdbs->filename);
@@ -1989,7 +1863,7 @@ void CMannequinDialog::LoadMannequinFolder()
 
 	// XMLs: can be tag definitions or controller definition files
 	CFileUtil::FileArray xmlFiles;
-	CFileUtil::ScanDirectory(MANNEQUIN_FOLDER, CString("*.xml"), xmlFiles);
+	CFileUtil::ScanDirectory(MANNEQUIN_FOLDER, "*.xml", xmlFiles);
 	for (CFileUtil::FileArray::const_iterator itXmls = xmlFiles.begin(); itXmls != xmlFiles.end(); ++itXmls)
 	{
 		const CTagDefinition* pTagDef = mannequinSys.GetAnimationDatabaseManager().LoadTagDefs(MANNEQUIN_FOLDER + itXmls->filename, true);
@@ -2003,9 +1877,9 @@ void CMannequinDialog::LoadMannequinFolder()
 
 void CMannequinDialog::RefreshAndActivateErrorReport()
 {
-	GetDockingPaneManager()->ShowPane(IDW_ERROR_REPORT_PANE);
+	ShowErrorReport();
 
-	m_wndErrorReport.Refresh();
+	m_wndErrorReport->Refresh();
 }
 
 void CMannequinDialog::OnFragmentBrowserScopeContextChanged()
@@ -2015,27 +1889,25 @@ void CMannequinDialog::OnFragmentBrowserScopeContextChanged()
 
 void CMannequinDialog::UpdateAnimationDBEditorMenuItemEnabledState()
 {
-	CXTPControl* const pAnimDBEditorCommand = GetCommandBars()->FindControl(xtpControlButton, ID_FILE_ANIMDBEDITOR, TRUE, TRUE);
-	if (pAnimDBEditorCommand)
+	const auto it = m_menuActions.find(ID_FILE_ANIMDBEDITOR);
+	if (it != m_menuActions.end())
 	{
 		CRY_ASSERT(FragmentBrowser());
 		const int scopeContextId = FragmentBrowser()->GetScopeContextId();
 
-		const bool validScopeContextId = (0 <= scopeContextId || scopeContextId < m_contexts.m_contextData.size());
+		const bool validScopeContextId = scopeContextId >= 0 && static_cast<size_t>(scopeContextId) < m_contexts.m_contextData.size();
 		const IAnimationDatabase* const pAnimDB = validScopeContextId ? m_contexts.m_contextData[scopeContextId].database : NULL;
 
-		pAnimDBEditorCommand->SetFlags(xtpFlagManualUpdate);
-		pAnimDBEditorCommand->SetEnabled((pAnimDB != NULL));
+		it->second->setEnabled(pAnimDB != NULL);
 	}
 }
 
 void CMannequinDialog::EnableContextEditor(bool enable)
 {
-	CXTPControl* const pContextEditorCommand = GetCommandBars()->FindControl(xtpControlButton, ID_FILE_CONTEXTEDITOR, TRUE, TRUE);
-	if (pContextEditorCommand)
+	const auto it = m_menuActions.find(ID_FILE_CONTEXTEDITOR);
+	if (it != m_menuActions.end())
 	{
-		pContextEditorCommand->SetFlags(xtpFlagManualUpdate);
-		pContextEditorCommand->SetEnabled(enable);
+		it->second->setEnabled(enable);
 	}
 }
 
@@ -2165,8 +2037,8 @@ void ListUsedAnimations(FILE* pFile, const SMannequinContexts& contexts)
 
 void CMannequinDialog::OnToolsListUsedAnimations()
 {
-	CString outputFilename = "MannequinUsedAnimations.csv";
-	const CString saveFilters = "CSV Files (*.csv)|*.csv||";
+	string outputFilename = "MannequinUsedAnimations.csv";
+	const char* saveFilters = "CSV Files (*.csv)|*.csv||";
 	const bool userSaveOk = CFileUtil::SelectSaveFile(saveFilters, "csv", PathUtil::GetGameFolder().c_str(), outputFilename);
 	if (!userSaveOk)
 	{
@@ -2175,7 +2047,7 @@ void CMannequinDialog::OnToolsListUsedAnimations()
 
 	CWaitProgress waitProgress("Gathering list of used animations");
 
-	FILE* pFile = fopen(static_cast<const char*>(outputFilename), "wt");
+	FILE* pFile = fopen(outputFilename.c_str(), "wt");
 	if (pFile == NULL)
 	{
 		return;
@@ -2213,11 +2085,11 @@ void CMannequinDialog::OnToolsListUsedAnimations()
 
 void CMannequinDialog::OnToolsListUsedAnimationsForCurrentPreview()
 {
-	CString outputFilename;
+	string outputFilename;
 	outputFilename.Append("MannequinUsedAnimations_");
 	outputFilename.Append(PathUtil::GetFileName(m_contexts.previewFilename).c_str());
 	outputFilename.Append(".csv");
-	const CString saveFilters = "CSV Files (*.csv)|*.csv||";
+	const char* saveFilters = "CSV Files (*.csv)|*.csv||";
 	const bool userSaveOk = CFileUtil::SelectSaveFile(saveFilters, "csv", PathUtil::GetGameFolder().c_str(), outputFilename);
 	if (!userSaveOk)
 	{
@@ -2226,7 +2098,7 @@ void CMannequinDialog::OnToolsListUsedAnimationsForCurrentPreview()
 
 	CWaitProgress waitProgress("Gathering list of used animations");
 
-	FILE* pFile = fopen(static_cast<const char*>(outputFilename), "wt");
+	FILE* pFile = fopen(outputFilename.c_str(), "wt");
 	if (pFile == NULL)
 	{
 		return;
@@ -2240,10 +2112,9 @@ void CMannequinDialog::OnToolsListUsedAnimationsForCurrentPreview()
 
 void CMannequinDialog::EnableMenuCommand(uint32 commandId, bool enable)
 {
-	CXTPControl* const pContextEditorCommand = GetCommandBars()->FindControl(xtpControlButton, commandId, TRUE, TRUE);
-	if (pContextEditorCommand)
+	const auto it = m_menuActions.find(commandId);
+	if (it != m_menuActions.end())
 	{
-		pContextEditorCommand->SetFlags(xtpFlagManualUpdate);
-		pContextEditorCommand->SetEnabled(enable);
+		it->second->setEnabled(enable);
 	}
 }

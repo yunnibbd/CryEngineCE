@@ -42,7 +42,7 @@ float CTagPoint::GetRadius()
 	return GetHelperScale() * gGizmoPreferences.helperScale * tagPointPreferences.tagpointScaleMulti;
 }
 
-int CTagPoint::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CTagPoint::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown)
 	{

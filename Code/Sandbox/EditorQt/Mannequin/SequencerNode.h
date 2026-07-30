@@ -8,6 +8,7 @@
 struct SControllerDef;
 class CSequencerSequence;
 class CSequencerTrack;
+class QMenu;
 
 class CSequencerNode
 	: virtual public _i_reference_target_t
@@ -60,8 +61,7 @@ public:
 		return m_startExpanded;
 	}
 
-	virtual void InsertMenuOptions(CMenu& menu);
-	virtual void ClearMenuOptions(CMenu& menu);
+	virtual void InsertMenuOptions(QMenu& menu);
 	virtual void OnMenuOption(int menuOption);
 
 	virtual bool CanAddTrackForParameter(ESequencerParamType nParamId) const;

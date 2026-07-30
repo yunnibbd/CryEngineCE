@@ -71,7 +71,7 @@ bool CBaseObjectCreateTool::OnDragEvent(CViewport* pView, EDragEvent eventId, QE
 				pEvent->ignore();
 				return false;
 			}
-			CPoint point(pDragEnter->pos().x(), pDragEnter->pos().y());
+			SEditorPoint point(pDragEnter->pos().x(), pDragEnter->pos().y());
 			StartCreation(pView, point);
 		}
 		break;
@@ -87,7 +87,7 @@ bool CBaseObjectCreateTool::OnDragEvent(CViewport* pView, EDragEvent eventId, QE
 			auto pDragMove = static_cast<QDragMoveEvent*>(pEvent);
 			assert(ObjectWasCreated());
 			GetIEditorImpl()->GetIUndoManager()->Suspend();
-			CPoint point(pDragMove->pos().x(), pDragMove->pos().y());
+			SEditorPoint point(pDragMove->pos().x(), pDragMove->pos().y());
 			ObjectMouseCallback(pView, eMouseMove, point, flags);
 			GetIEditorImpl()->GetIUndoManager()->Resume();
 		}
@@ -122,7 +122,7 @@ bool CBaseObjectCreateTool::OnKeyDown(CViewport* pView, uint32 key, uint32, uint
 	return true;
 }
 
-void CBaseObjectCreateTool::FinishCreation(bool restart, CViewport* pView, const CPoint& point)
+void CBaseObjectCreateTool::FinishCreation(bool restart, CViewport* pView, const SEditorPoint& point)
 {
 	FinishObjectCreation();
 

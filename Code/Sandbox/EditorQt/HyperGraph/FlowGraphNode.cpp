@@ -59,13 +59,13 @@ IFlowGraph* CFlowNode::GetIFlowGraph() const
 
 void CFlowNode::Init()
 {
-	CString sNodeName = "<unknown>";
+	stack_string nodeName = "<unknown>";
 
 	if (m_name.IsEmpty())
-		sNodeName.Format("%d", GetId());
+		nodeName.Format("%d", GetId());
 	else
-		sNodeName = m_name;
-	m_flowNodeId = GetIFlowGraph()->CreateNode(m_classname, sNodeName);
+		nodeName = m_name;
+	m_flowNodeId = GetIFlowGraph()->CreateNode(m_classname, nodeName);
 }
 
 void CFlowNode::Done()
@@ -139,7 +139,7 @@ void CFlowNode::ClearDebugPortActivation()
 	m_debugPortActivations.clear();
 }
 
-CString CFlowNode::GetDebugPortValue(const CHyperNodePort& pp)
+string CFlowNode::GetDebugPortValue(const CHyperNodePort& pp)
 {
 	const char* value = stl::find_in_map(m_portActivationMap, pp.nPortIndex, NULL);
 	if (value && strlen(value) > 0 && stricmp(value, "out") && stricmp(value, "unknown"))
@@ -147,7 +147,7 @@ CString CFlowNode::GetDebugPortValue(const CHyperNodePort& pp)
 		string portName = GetPortName(pp);
 		portName += "=";
 		portName += value;
-		return portName.c_str();
+		return portName;
 	}
 	return GetPortName(pp);
 }
@@ -320,9 +320,9 @@ void CFlowNode::SetInputs(bool bActivate, bool bForceResetEntities)
 			break;
 		case IVariable::STRING:
 			{
-				CString v;
+				string v;
 				pVar->Get(v);
-				bSet = value.Set(string((const char*)v));
+				bSet = value.Set(v);
 				//string *str = value.GetPtr<string>();
 			}
 			break;
@@ -543,7 +543,7 @@ bool CFlowNode::IsEntityValid() const
 	return CheckFlag(EHYPER_NODE_ENTITY_VALID) && m_pEntity && !m_pEntity->CheckFlags(OBJFLAG_DELETED);
 }
 
-CString CFlowNode::GetEntityTitle() const
+string CFlowNode::GetEntityTitle() const
 {
 	if (CheckFlag(EHYPER_NODE_ENTITY))
 	{
@@ -571,7 +571,7 @@ CString CFlowNode::GetEntityTitle() const
 	{
 		if (pEntity->GetGroup())
 		{
-			CString name = "[";
+			string name = "[";
 			name += pEntity->GetGroup()->GetName();
 			name += "] ";
 			name += pEntity->GetName();
@@ -583,7 +583,7 @@ CString CFlowNode::GetEntityTitle() const
 	return "Choose Entity";
 }
 
-CString CFlowNode::GetPortName(const CHyperNodePort& port)
+string CFlowNode::GetPortName(const CHyperNodePort& port)
 {
 	//IFlowGraph *pGraph = GetIFlowGraph();
 
@@ -591,7 +591,7 @@ CString CFlowNode::GetPortName(const CHyperNodePort& port)
 
 	if (port.bInput)
 	{
-		CString text = port.pVar->GetHumanName();
+		string text = port.pVar->GetHumanName();
 		if (port.pVar->GetType() != IVariable::UNKNOWN)
 		{
 			if (!port.nConnected)
@@ -650,10 +650,10 @@ CVarBlock* CFlowNode::GetInputsVarBlock()
 	return pVarBlock;
 }
 
-CString CFlowNode::GetTitle() const
+string CFlowNode::GetTitle() const
 {
-	CString title;
-	if (m_name.IsEmpty())
+	string title;
+	if (m_name.empty())
 	{
 		title = m_classname;
 

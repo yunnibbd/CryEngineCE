@@ -116,7 +116,7 @@ bool UVGizmo::HitTest(QViewport* viewport, int x, int y, CLevelEditorSharedState
 	CDisplayViewportAdapter viewAdapter(viewport);
 	hc.view = &viewAdapter;
 	hc.camera = viewport->Camera();
-	hc.point2d = CPoint(x, y);
+	hc.point2d = SDesignerPoint(x, y);
 	viewAdapter.ViewToWorldRay(hc.point2d, hc.raySrc, hc.rayDir);
 
 	Matrix34 tm = Matrix34::CreateIdentity();

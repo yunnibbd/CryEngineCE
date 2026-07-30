@@ -3,95 +3,57 @@
 #pragma once
 
 #include "FacialEdContext.h"
-#include "Controls/ListCtrlEx.h"
-#include "Controls/SliderCtrlEx.h"
-#include "Controls/NumberCtrl.h"
 
-class CFacialEdContext;
+#include <QPoint>
+#include <QTreeWidget>
+
+class QContextMenuEvent;
+class QDoubleSpinBox;
+class QMouseEvent;
+class QSlider;
 
 struct IFacialEffector;
 
-/////////////////////////////////////////////////////////////////////////////
-// CFillSliderCtrl window
-class CFacialSlidersCtrl : public CListCtrlEx, public IFacialEdListener
+class CFacialSlidersCtrl final : public QTreeWidget, public IFacialEdListener
 {
-	DECLARE_DYNCREATE(CFacialSlidersCtrl);
-	// Construction
 public:
-	CFacialSlidersCtrl();
-	~CFacialSlidersCtrl();
+	explicit CFacialSlidersCtrl(QWidget* pParent = nullptr);
+	~CFacialSlidersCtrl() override;
 
 	void SetContext(CFacialEdContext* pContext);
 	void SetShowExpressions(bool bShowExpressions);
 	void OnClearAll();
-
 	void SetMorphWeight(IFacialEffector* pEffector, float fWeight);
 
-	// Operations
-public:
-	virtual BOOL Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID = -1);
-
-	// Overrite from XT
-	virtual void SetRowColor(int iRow, COLORREF crText, COLORREF crBack);
-
 protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar);
-
-	afx_msg void OnRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnRClickSlider(UINT nID, NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnItemChanged(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-
-	void         CreateSliders();
-	void         ClearSliders();
-	void         RecalcLayout();
-	void         OnSliderChanged(int nSlider);
-	void         UpdateValuesFromSelected();
-	void         UpdateSliderUI(int nSlider);
-	void         CreateSlider(int nIndex, IFacialEffector* pEffector);
-
-	virtual void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels);
-
-	void         OnBalanceChanged(CNumberCtrl* numberCtrl);
+	void contextMenuEvent(QContextMenuEvent* pEvent) override;
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void mouseMoveEvent(QMouseEvent* pEvent) override;
 
 private:
-	CBrush m_bkBrush;
-	int    m_nSliderWidth;
-	int    m_nSliderHeight;
-	int    m_nTextWidth;
-
-	bool   m_bCreated;
-	bool   m_bIgnoreSliderChange;
-
-	bool   m_bShowExpressions;
-
 	struct SSliderInfo
 	{
-		SSliderInfo() 
-			: bEnabled(false)
-			, rowColor(0)
-			, pSlider(nullptr)
-			, pBalance(nullptr)
-			, pEffector(nullptr)
-		{}
-
-		bool                   bEnabled;
-		COLORREF               rowColor;
-		CRect                  rc;
-		CSliderCtrlCustomDraw* pSlider;
-		CNumberCtrl*           pBalance;
-		IFacialEffector*       pEffector;
+		bool                 bEnabled = false;
+		QTreeWidgetItem*     pItem = nullptr;
+		QSlider*             pSlider = nullptr;
+		QDoubleSpinBox*      pBalance = nullptr;
+		IFacialEffector*      pEffector = nullptr;
 	};
-	typedef std::vector<SSliderInfo> SliderContainer;
-	SliderContainer   m_sliders;
-	CFacialEdContext* m_pContext;
-	CImageList        m_imageList;
 
-	int               m_nDraggedItem;
-	CImageList*       m_pDragImage;
-	bool              m_bLDragging;
+	using SliderContainer = std::vector<SSliderInfo>;
+
+	void CreateSliders();
+	void ClearSliders();
+	void CreateSlider(int index, IFacialEffector* pEffector);
+	void OnSliderChanged(int index);
+	void UpdateSliderUI(int index);
+	void OnItemChanged(QTreeWidgetItem* pItem, int column);
+	void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int channelCount, IFacialAnimChannel** ppChannels) override;
+
+	SliderContainer   m_sliders;
+	CFacialEdContext* m_pContext = nullptr;
+	bool              m_bIgnoreSliderChange = false;
+	bool              m_bShowExpressions = false;
+	QPoint            m_dragStartPosition;
+	int               m_draggedIndex = -1;
 };

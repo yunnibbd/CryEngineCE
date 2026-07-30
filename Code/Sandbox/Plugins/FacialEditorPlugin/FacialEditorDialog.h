@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include "Dialogs/ToolbarDialog.h"
 //#include "FacialEditorView.h"
 #include "FacialPreviewDialog.h"
 #include "FacialPreviewOptionsDialog.h"
@@ -15,18 +14,14 @@
 #include "ReportDialog.h"
 #include <CryCore/Containers/VectorMap.h>
 #include <CryCore/StlUtils.h>
+#include <QtViewPane.h>
 
 #define FACIAL_EDITOR_NAME "Facial Editor"
 #define FACIAL_EDITOR_VER  "1.00"
 
-class CFacialEditorView : public CView
-{
-public:
-	// Creates view window.
-	BOOL         Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID);
-	virtual void OnDraw(CDC* pDC);
-	virtual void PostNcDestroy() {}
-};
+class QCloseEvent;
+class QDockWidget;
+class QWheelEvent;
 
 struct IFacialEditor
 {
@@ -56,14 +51,12 @@ struct IFacialEditor
 // Main Dialog for Facial Editor.
 //
 //////////////////////////////////////////////////////////////////////////
-class CFacialEditorDialog : public CXTPFrameWnd, public IFacialEdListener, public IFacialEditor
+class CFacialEditorDialog : public CDockableWindow, public IFacialEdListener, public IFacialEditor
 {
-	DECLARE_DYNCREATE(CFacialEditorDialog)
 public:
-	CFacialEditorDialog();
+	explicit CFacialEditorDialog(QWidget* pParent = nullptr);
 	~CFacialEditorDialog();
-
-	BOOL Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd);
+	const char* GetPaneTitle() const override { return FACIAL_EDITOR_NAME; }
 
 	// IFacialEditor
 	virtual int         GetNumMorphTargets() const;
@@ -88,80 +81,51 @@ public:
 	//virtual void OnEditorNotifyEvent( EEditorNotifyEvent event );
 
 protected:
-	DECLARE_MESSAGE_MAP()
+	void closeEvent(QCloseEvent* pEvent) override;
+	void wheelEvent(QWheelEvent* pEvent) override;
+	void SetProjectTitle(string& title);
 
-	virtual void            OnOK()     {}
-	virtual void            OnCancel() {}
+	void OnProjectNew();
+	void OnProjectOpen();
+	void OnProjectSave();
+	void OnProjectSaveAs();
 
-	virtual BOOL            PreTranslateMessage(MSG* pMsg);
-	virtual BOOL            OnInitDialog();
-	virtual void            DoDataExchange(CDataExchange* pDX); // DDX/DDV support
-	virtual void            PostNcDestroy();
-	afx_msg void            OnBeginComponentsDrag(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void            OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void            OnLButtonUp(UINT nFlags, CPoint point);
-	afx_msg void            OnSize(UINT nType, int cx, int cy);
-	afx_msg void            OnSetFocus(CWnd* pOldWnd);
-	afx_msg void            OnDestroy();
-	afx_msg void            OnClose();
-	afx_msg void            OnPaint();
-	afx_msg BOOL            OnEraseBkgnd(CDC* pDC);
-	afx_msg void            SetProjectTitle(CString& getTitle);
+	void OnLibraryNew();
+	void OnLibraryOpen();
+	void OnLibrarySave();
+	void OnLibrarySaveAs();
+	void OnLibraryExport();
+	void OnLibraryImport();
+	void OnLibraryBatchUpdateLibraries();
 
-	afx_msg void            OnProjectNew();
-	afx_msg void            OnProjectOpen();
-	afx_msg void            OnProjectSave();
-	afx_msg void            OnProjectSaveAs();
+	void OnSequenceNew();
+	void OnSequenceOpen();
+	void OnSequenceSave();
+	void OnSequenceSaveAs();
+	void OnSequenceLoadSound();
+	void OnSequenceLoadSkeletonAnimation();
+	void OnSequenceLipSync();
+	void OnSequenceExportSelectedExpressions();
+	void OnSequenceImportExpressions();
+	void OnSequenceBatchUpdateSequences();
+	void OnSequenceLoadVideoExtractedSequence();
+	void OnSequenceLoadVideoIgnoreSequence();
+	void OnSequenceLoadC3DFile();
+	void OnSeqenceLoadGroupFile();
+	void OnSequenceImportFBX();
 
-	afx_msg void            OnLibraryNew();
-	afx_msg void            OnLibraryOpen();
-	afx_msg void            OnLibrarySave();
-	afx_msg void            OnLibrarySaveAs();
-	afx_msg void            OnLibraryExport();
-	afx_msg void            OnLibraryImport();
-	afx_msg void            OnLibraryBatchUpdateLibraries();
+	void OnJoysticksNew();
+	void OnJoysticksOpen();
+	void OnJoysticksSave();
+	void OnJoysticksSaveAs();
+	void OnCreateExpressionFromCurrentPositions();
 
-	afx_msg void            OnSequenceNew();
-	afx_msg void            OnSequenceOpen();
-	afx_msg void            OnSequenceSave();
-	afx_msg void            OnSequenceSaveAs();
-	afx_msg void            OnSequenceLoadSound();
-	afx_msg void            OnSequenceLoadSkeletonAnimation();
-	afx_msg void            OnSequenceLipSync();
-	afx_msg void            OnSequenceExportSelectedExpressions();
-	afx_msg void            OnSequenceImportExpressions();
-	afx_msg void            OnSequenceBatchUpdateSequences();
-	afx_msg void            OnSequenceLoadVideoExtractedSequence();
-	afx_msg void            OnSequenceLoadVideoIgnoreSequence();
-	afx_msg void            OnSequenceLoadC3DFile();
-	afx_msg void            OnSeqenceLoadGroupFile();
-	afx_msg void            OnSequenceImportFBX();
+	void OnLoadCharacter();
 
-	afx_msg void            OnJoysticksNew();
-	afx_msg void            OnJoysticksOpen();
-	afx_msg void            OnJoysticksSave();
-	afx_msg void            OnJoysticksSaveAs();
-	afx_msg void            OnCreateExpressionFromCurrentPositions();
+	void OnBatchProcess_PhonemeExtraction();
+	void OnBatchProcess_ApplyExpression();
 
-	afx_msg void            OnLoadCharacter();
-
-	afx_msg LRESULT         OnDockingPaneNotify(WPARAM wParam, LPARAM lParam);
-
-	afx_msg BOOL            OnToggleBar(UINT nID);
-	afx_msg void            OnUpdateControlBar(CCmdUI* pCmdUI);
-	afx_msg void            OnBatchProcess_PhonemeExtraction();
-	afx_msg void            OnBatchProcess_ApplyExpression();
-
-	afx_msg void            OnMorphCheck();
-	afx_msg BOOL            OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
-
-	afx_msg void            OnCustomize();
-	afx_msg void            OnExportShortcuts();
-	afx_msg void            OnImportShortcuts();
-
-	virtual BOOL            OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo);
-
-	CXTPDockingPaneManager* GetDockingPaneManager() { return &m_paneManager; }
+	void OnMorphCheck();
 
 protected:
 	void OnStartStop();
@@ -180,7 +144,7 @@ protected:
 	};
 	typedef VectorMap<string, PhonemeExtractionSoundEntry, stl::less_stricmp<const char*>> PhonemeExtractionSoundDatabase;
 	void                                CreatePhonemeExtractionSoundDatabase(PhonemeExtractionSoundDatabase& db);
-	CString                             MakeSafeText(const string& text);
+	string                              MakeSafeText(const string& text);
 
 	virtual void                        OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels);
 
@@ -209,23 +173,30 @@ protected:
 	bool ImportFBXAsSequence(IFacialAnimSequence* newSequence, const char* filename);
 
 private:
-	CFacialPreviewDialog        m_panePreview;
-	CFacialPreviewOptionsDialog m_panePreviewOptions;
-	CTabCtrl                    m_slidersTab;
-	CFacialExpressionsDialog    m_paneExpressions;
-	CFacialSlidersDialog        m_paneSliders;
+	void BuildUi();
+	void BuildMenus();
+	void LoadSettings();
+	void SaveSettings();
+
+	CFacialPreviewDialog*        m_panePreview;
+	QDockWidget*                 m_pPreviewDock;
+	CFacialPreviewOptionsDialog* m_panePreviewOptions;
+	QDockWidget*                 m_pPreviewOptionsDock;
+	CFacialExpressionsDialog*   m_paneExpressions;
+	QDockWidget*                m_pExpressionsDock;
+	CFacialSlidersDialog*       m_paneSliders;
+	QDockWidget*                m_pSlidersDock;
 	CFacialSequenceDialog       m_paneSequence;
-	CFacialJoystickDialog       m_paneJoysticks;
-	CFacialVideoFrameDialog     m_paneVideoFrame;
+	QDockWidget*                m_pSequenceDock;
+	CFacialJoystickDialog*       m_paneJoysticks;
+	QDockWidget*                 m_pJoysticksDock;
+	CFacialVideoFrameDialog*     m_paneVideoFrame;
+	QDockWidget*                 m_pVideoFrameDock;
 
-	CFacialEditorView           m_view;
-	CXTPDockingPaneManager      m_paneManager;
-	CImageList*                 m_pDragImage;
-
-	CString                     m_lastCharacter;
-	CString                     m_lastSequence;
-	CString                     m_lastLibrary;
-	CString                     m_lastProject;
+	string                      m_lastCharacter;
+	string                      m_lastSequence;
+	string                      m_lastLibrary;
+	string                      m_lastProject;
 
 	CFacialEdContext*           m_pContext;
 	CReportDialog               m_morphCheckReportDialog;

@@ -46,7 +46,7 @@ void CHyperNodePainter_Comment::Paint(CHyperNode* pNode, CDisplayList* pList)
 	CDisplayRectangle* pBackground = pList->Add<CDisplayRectangle>()
 	                                 ->SetHitEvent(eSOID_ShiftFirstOutputPort);
 
-	CString text = pNode->GetName();
+	string text = pNode->GetName();
 	text.Replace('_', ' ');
 	text.Replace("\\n", "\r\n");
 

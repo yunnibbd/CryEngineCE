@@ -7,15 +7,6 @@
 #include "Objects/DesignerObject.h"
 #include "DesignerEditor.h"
 
-#include "Objects/EnvironmentProbeObject.h"
-#include "Objects/ObjectLoader.h"
-#include "CryEditDoc.h"
-#include "Mission.h"
-
-#include <Preferences/ViewportPreferences.h>
-#include <RenderViewport.h>
-
-#include <Cry3DEngine/ITimeOfDay.h>
 #include <CrySerialization/Decorators/Range.h>
 
 namespace Designer

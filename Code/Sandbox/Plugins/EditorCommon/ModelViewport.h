@@ -212,7 +212,5 @@ protected:
 
 	virtual bool OnKeyDown(uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
 
-	// Generated message map functions
-	afx_msg void OnLButtonDblClk(UINT nFlags, CPoint point);
-	afx_msg void OnDestroy();
+	void OnDestroy();
 };

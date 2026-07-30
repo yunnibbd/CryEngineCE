@@ -242,7 +242,7 @@ public:
 
 	// Link a submaterial by name (used for value propagation in CMaterialUI)
 	void          LinkToMaterial(const string& name);
-	void          LinkToMaterial(const char* name) { LinkToMaterial(string(name)); }  // for CString conversion
+	void          LinkToMaterial(const char* name) { LinkToMaterial(string(name)); }
 	const string& GetLinkedMaterialName() const    { return m_linkedMaterial; }
 
 	// Return parent material for submaterial

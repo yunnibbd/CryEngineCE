@@ -59,13 +59,13 @@ public:
 	void Leave() override;
 
 	//! Called when LMB is down.
-	bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	//! Called when LMB is up.
-	bool OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	//! Called when the mouse moves.
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	//! Called when a key is down.
 	bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
@@ -100,7 +100,7 @@ protected:
 	virtual void UpdateShapeWithBoundaryCheck(bool bUpdateUIs = true);
 
 	//! How to deal with the LMB event when the phase is eBoxPhase_PlaceStartingPoint.
-	virtual void OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, CPoint point);
+	virtual void OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, SDesignerPoint point);
 
 	//! The editing phase.
 	EBoxPhase m_Phase;

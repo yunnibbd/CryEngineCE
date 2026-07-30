@@ -41,7 +41,7 @@ void OffsetManipulator::Init(PolygonPtr pPolygon, Model* pModel, bool bIncludeHo
 	}
 }
 
-void OffsetManipulator::UpdateOffset(CViewport* view, CPoint point)
+void OffsetManipulator::UpdateOffset(CViewport* view, SDesignerPoint point)
 {
 	if (!IsValid())
 		return;

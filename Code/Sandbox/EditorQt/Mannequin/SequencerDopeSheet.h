@@ -4,28 +4,18 @@
 
 #include "SequencerDopeSheetBase.h"
 
-/** List of tracks.
- */
 class CSequencerDopeSheet : public CSequencerDopeSheetBase
 {
-	DECLARE_DYNAMIC(CSequencerDopeSheet)
 public:
-	// public stuff.
-
-	CSequencerDopeSheet();
-	~CSequencerDopeSheet();
+	explicit CSequencerDopeSheet(QWidget* pParent = nullptr);
+	~CSequencerDopeSheet() override = default;
 
 protected:
-	DECLARE_MESSAGE_MAP()
-
-	void DrawTrack(int item, CDC* dc, CRect& rcItem);
-	void DrawKeys(CSequencerTrack* track, CDC* dc, CRect& rc, Range& timeRange, EDSRenderFlags renderFlags);
-	void DrawNodeItem(CSequencerNode* pAnimNode, CDC* dc, CRect& rcItem);
-
-	// Overrides from CSequencerKeys.
-	int  FirstKeyFromPoint(CPoint point, bool exact = false) const;
-	int  LastKeyFromPoint(CPoint point, bool exact = false) const;
-	void SelectKeys(const CRect& rc);
-
-	int  NumKeysFromPoint(CPoint point) const;
+	void DrawTrack(int item, CSequencerCanvas* canvas, SSequencerRect& itemRect) override;
+	void DrawKeys(CSequencerTrack* track, CSequencerCanvas* canvas, SSequencerRect& rect, Range& timeRange, EDSRenderFlags renderFlags) override;
+	void DrawNodeItem(CSequencerNode* node, CSequencerCanvas* canvas, SSequencerRect& itemRect);
+	int FirstKeyFromPoint(SSequencerPoint point, bool exact = false) const override;
+	int LastKeyFromPoint(SSequencerPoint point, bool exact = false) const override;
+	void SelectKeys(const SSequencerRect& rect) override;
+	int NumKeysFromPoint(SSequencerPoint point) const;
 };

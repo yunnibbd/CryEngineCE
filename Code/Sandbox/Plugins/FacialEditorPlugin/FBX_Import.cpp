@@ -4,13 +4,12 @@
 #include "FacialEditorDialog.h"
 
 #include <CryAnimation/IFacialAnimation.h> // for handling the actual facial sequence and it's data
-#include "Dialogs/GenericSelectItemDialog.h"       // access to the listbox dialog class
-
 #ifdef CRY_ENABLE_FBX_SDK
 	#include <fbxsdk.h>                            // for importing FBX files
 	#include <fbxsdk/fileio/fbxiosettings.h>       // for importing FBX files
 	#include <fbxsdk/scene/geometry/fbxdeformer.h> // to handle the blendshapes
 	#include "Controls/QuestionDialog.h"
+	#include <QInputDialog>
 
 //////////////////////////////////////////////////////////////////////////
 
@@ -55,7 +54,7 @@ FbxScene* LoadFBXFile(const char* filename)
 
 //////////////////////////////////////////////////////////////////////////
 
-FbxAnimStack* GetAnimStackToUse(FbxScene* lScene, CWnd* parent)
+FbxAnimStack* GetAnimStackToUse(FbxScene* lScene)
 {
 	// Is there at least one animation in the FBX file?
 	int numAnimStacks = lScene->GetSrcObjectCount(FbxCriteria::ObjectType(FbxAnimStack::ClassId));
@@ -72,27 +71,28 @@ FbxAnimStack* GetAnimStackToUse(FbxScene* lScene, CWnd* parent)
 	// Is there more than one animation in the FBX file? Let the user choose which one to use
 	if (numAnimStacks > 1)
 	{
-		std::vector<CString> items;
+		std::vector<string> items;
 		for (int n = 0; n < numAnimStacks; ++n)
 		{
 			FbxAnimStack* tempAnimStack = FbxCast<FbxAnimStack>(lScene->GetSrcObject(FbxCriteria::ObjectType(FbxAnimStack::ClassId), n));
-			CString animName = tempAnimStack->GetName();
-			items.push_back(animName);
+			items.emplace_back(tempAnimStack->GetName());
 			//		CryLogAlways("AnimStack #%i: %s", n, pAnimStack->GetName());
 		}
 
-		CGenericSelectItemDialog dlg(parent);
-		dlg.SetTitle("Select Animation to Import");
-		dlg.SetItems(items);
-		if (dlg.DoModal() != IDOK)
+		QStringList itemNames;
+		for (const string& item : items)
+			itemNames.push_back(QString::fromUtf8(item.c_str()));
+		bool accepted = false;
+		const QString selectedName = QInputDialog::getItem(nullptr, QObject::tr("Select Animation to Import"), QObject::tr("Animation:"), itemNames, 0, false, &accepted);
+		if (!accepted)
 			return NULL;
-		CString selectStack = dlg.GetSelectedItem();
+		const string selectStack = selectedName.toUtf8().constData();
 
 		// Find the one with the right name (cannot access by index of selected item, since the listbox is auto-sorted)
 		for (int n = 0; n < numAnimStacks; ++n)
 		{
 			pAnimStack = FbxCast<FbxAnimStack>(lScene->GetSrcObject(FbxCriteria::ObjectType(FbxAnimStack::ClassId), n));
-			if (selectStack.Compare(pAnimStack->GetName()) == 0)
+			if (selectStack == pAnimStack->GetName())
 				break;
 		}
 	}
@@ -112,19 +112,18 @@ FbxAnimStack* GetAnimStackToUse(FbxScene* lScene, CWnd* parent)
 
 //////////////////////////////////////////////////////////////////////////
 
-FbxNode* GetMeshToUse(FbxNode* lRootNode, CWnd* parent)
+FbxNode* GetMeshToUse(FbxNode* lRootNode)
 {
 	// Traverse through all nodes and find the meshes
 	// If more than one is found, let the user pick the one he wants
-	std::vector<CString> items;
+	std::vector<string> items;
 	int childCount = lRootNode->GetChildCount();
 	for (int i = 0; i < childCount; ++i)
 	{
 		FbxNode* node = lRootNode->GetChild(i);
 		if (node->GetNodeAttribute()->GetAttributeType() == FbxNodeAttribute::eMesh)
 		{
-			CString meshName = node->GetNameOnly();
-			items.push_back(meshName);
+			items.emplace_back(node->GetNameOnly());
 		}
 	}
 	if (items.size() < 0)
@@ -134,15 +133,17 @@ FbxNode* GetMeshToUse(FbxNode* lRootNode, CWnd* parent)
 		return NULL;
 	}
 
-	CString meshToUse = items[0];
+	string meshToUse = items[0];
 	if (items.size() > 1)
 	{
-		CGenericSelectItemDialog dlg(parent);
-		dlg.SetTitle("Select Model to import animation from:");
-		dlg.SetItems(items);
-		if (dlg.DoModal() != IDOK)
+		QStringList itemNames;
+		for (const string& item : items)
+			itemNames.push_back(QString::fromUtf8(item.c_str()));
+		bool accepted = false;
+		const QString selectedName = QInputDialog::getItem(nullptr, QObject::tr("Select Model"), QObject::tr("Model to import animation from:"), itemNames, 0, false, &accepted);
+		if (!accepted)
 			return NULL;
-		meshToUse = dlg.GetSelectedItem();
+		meshToUse = selectedName.toUtf8().constData();
 	}
 
 	for (int i = 0; i < childCount; ++i)
@@ -150,7 +151,7 @@ FbxNode* GetMeshToUse(FbxNode* lRootNode, CWnd* parent)
 		FbxNode* pMeshNode = lRootNode->GetChild(i);
 		if (pMeshNode->GetNodeAttribute()->GetAttributeType() == FbxNodeAttribute::eMesh)
 		{
-			if (meshToUse.Compare(pMeshNode->GetNameOnly()) == 0)
+			if (meshToUse == pMeshNode->GetNameOnly())
 				return pMeshNode;
 		}
 	}
@@ -182,7 +183,7 @@ void CFacialEditorDialog::LoadFBXToSequence(const char* filename)
 	else
 	{
 		// Merge
-		m_pContext->ImportSequence(newSequence, this);
+		m_pContext->ImportSequence(newSequence, nullptr);
 	}
 }
 
@@ -199,14 +200,14 @@ bool CFacialEditorDialog::ImportFBXAsSequence(IFacialAnimSequence* newSequence, 
 	FbxNode* lRootNode = pScene->GetRootNode();
 
 	// Retrieve the anim stack to use and display a listbox dialog if there is more than one
-	FbxAnimStack* pAnimStack = GetAnimStackToUse(pScene, this);
+	FbxAnimStack* pAnimStack = GetAnimStackToUse(pScene);
 	if (pAnimStack == NULL)
 		return false;
 	// only the first layer of animation will be imported
 	FbxAnimLayer* pAnimLayer = (FbxAnimLayer*)pAnimStack->GetMember(FbxCriteria::ObjectType(FbxAnimLayer::ClassId), 0);
 
 	// Get the mesh model to import the animation from, display a listbox if there is more than one
-	FbxNode* pMeshNode = GetMeshToUse(lRootNode, this);
+	FbxNode* pMeshNode = GetMeshToUse(lRootNode);
 	if (pMeshNode == NULL)
 		return false;
 
@@ -283,7 +284,7 @@ bool CFacialEditorDialog::ImportFBXAsSequence(IFacialAnimSequence* newSequence, 
 			blendShapeChannel->setAttr("Name", shapeName);
 
 			// all keys are stored in one long string inside the xml
-			CString animKeys = "";
+			string animKeys;
 			string curKey = "";
 			double keyTime = 0;
 			float keyValue = 0;
@@ -301,7 +302,7 @@ bool CFacialEditorDialog::ImportFBXAsSequence(IFacialAnimSequence* newSequence, 
 				// Convert the above data into an FSQ style key entry (still missing the tangent/interpolation type)
 				// There is no easy way to convert the interpolation type, so we will use zeroed tangents for now (Flags 18) - which matches the default in Max closest
 				curKey.Format("%f:%f:18,", keyTime, keyValue);
-				animKeys.Append(curKey);
+				animKeys += curKey;
 
 				if (keyValue != 0.0f)
 					allZeroKeys = false;
@@ -311,7 +312,7 @@ bool CFacialEditorDialog::ImportFBXAsSequence(IFacialAnimSequence* newSequence, 
 			if (keyTime < secondEndTime)
 			{
 				curKey.Format("%f:%f:18,", secondEndTime, keyValue);
-				animKeys.Append(curKey);
+				animKeys += curKey;
 			}
 
 			// Create a node for the actual keys on the timeline

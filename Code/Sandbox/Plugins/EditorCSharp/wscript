@@ -3,6 +3,8 @@ def build(bld):
 		target     = 'EditorCSharp',
 		vs_filter  = 'Sandbox/Plugins',
 		file_list  = 'csharpeditor.waf_files',
-		pch        = 'StdAfx.cpp'
+		pch        = 'StdAfx.cpp',
+		use        = [ 'Sandbox' ],
+		includes   = [ Path('Code/Sandbox/EditorQt'), Path('Code/Sandbox/EditorQt/Include') ]
 	)
 	

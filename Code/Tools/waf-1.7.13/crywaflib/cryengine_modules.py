@@ -696,14 +696,6 @@ def ConfigureTaskGenerator(ctx, kw):
 	elif isinstance(kw['output_file_name'],list):
 		kw['output_file_name'] = kw['output_file_name'][0] # Change list into a single string
 
-	# Handle force_disable_mfc (Small Hack for Perforce Plugin (no MFC, needs to be better defined))
-	if kw.get('force_disable_mfc', False):
-		if '_AFXDLL' in kw['defines']:
-			kw['defines'].remove('_AFXDLL')
-		if 'CRY_MFC_FREE' not in kw['defines']:
-			kw['defines'].append('CRY_MFC_FREE')
-
-
 def MonolithicBuildModule(ctx, *k, **kw):
 	""" 
 	Util function to collect all libs and linker settings for monolithic builds

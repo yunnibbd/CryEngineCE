@@ -28,21 +28,21 @@ public:
 
 	virtual ~BaseTool() {}
 
-	virtual bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)   { return false; }
-	virtual bool OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)     { return false; }
-	virtual bool OnLButtonDblClk(CViewport* view, UINT nFlags, CPoint point) { return false; }
-	virtual bool OnRButtonDown(CViewport* view, UINT nFlags, CPoint point)   { return false; }
-	virtual bool OnRButtonUp(CViewport* view, UINT nFlags, CPoint point)     { return false; }
-	virtual bool OnMButtonDown(CViewport* view, UINT nFlags, CPoint point)   { return false; }
-	virtual bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point);
-	virtual bool OnMouseWheel(CViewport* view, UINT nFlags, CPoint point)    { return false; }
-	virtual bool OnFocusLeave(CViewport* view, UINT nFlags, CPoint point)    { return false; }
-	virtual bool OnFocusEnter(CViewport* view, UINT nFlags, CPoint point)    { return false; }
+	virtual bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)   { return false; }
+	virtual bool OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)     { return false; }
+	virtual bool OnLButtonDblClk(CViewport* view, UINT nFlags, SDesignerPoint point) { return false; }
+	virtual bool OnRButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)   { return false; }
+	virtual bool OnRButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)     { return false; }
+	virtual bool OnMButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)   { return false; }
+	virtual bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point);
+	virtual bool OnMouseWheel(CViewport* view, UINT nFlags, SDesignerPoint point)    { return false; }
+	virtual bool OnFocusLeave(CViewport* view, UINT nFlags, SDesignerPoint point)    { return false; }
+	virtual bool OnFocusEnter(CViewport* view, UINT nFlags, SDesignerPoint point)    { return false; }
 
 	virtual bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags);
 	virtual void Display(SDisplayContext& dc);
 	virtual void OnManipulatorDrag(IDisplayViewport* view, ITransformManipulator* pManipulator, const SDragData& dragData) {}
-	virtual void OnManipulatorBegin(IDisplayViewport* view, ITransformManipulator* pManipulator, CPoint& point, int flags) {}
+	virtual void OnManipulatorBegin(IDisplayViewport* view, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags) {}
 	virtual void OnManipulatorEnd(IDisplayViewport* view, ITransformManipulator* pManipulator)                             {}
 
 	virtual void Enter();

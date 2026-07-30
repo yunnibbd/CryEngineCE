@@ -50,7 +50,7 @@ void MoveTool::InitializeMovementOnViewport(CViewport* pView, UINT nMouseFlags)
 	ApplyPostProcess(ePostProcess_Mirror);
 }
 
-bool MoveTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool MoveTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_bManipulatingGizmo)
 		return true;
@@ -61,7 +61,7 @@ bool MoveTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool MoveTool::OnLButtonUp(CViewport* pView, UINT nFlags, CPoint point)
+bool MoveTool::OnLButtonUp(CViewport* pView, UINT nFlags, SDesignerPoint point)
 {
 	if (m_SelectionType == eST_TransformSelectedElements)
 		EndTransformation();
@@ -69,7 +69,7 @@ bool MoveTool::OnLButtonUp(CViewport* pView, UINT nFlags, CPoint point)
 	return __super::OnLButtonUp(pView, nFlags, point);
 }
 
-bool MoveTool::OnMouseMove(CViewport* pView, UINT nFlags, CPoint point)
+bool MoveTool::OnMouseMove(CViewport* pView, UINT nFlags, SDesignerPoint point)
 {
 	if (m_bManipulatingGizmo)
 		return true;
@@ -166,7 +166,7 @@ void MoveTool::EndTransformation()
 	GetIEditor()->GetIUndoManager()->Accept("Designer Move");
 }
 
-void MoveTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags)
+void MoveTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags)
 {
 	ElementSet* pSelected = DesignerSession::GetInstance()->GetSelectedElements();
 	if (pSelected->IsEmpty())

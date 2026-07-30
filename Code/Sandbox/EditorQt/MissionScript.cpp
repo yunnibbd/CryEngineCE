@@ -10,8 +10,8 @@
 
 struct CMissionScriptMethodsDump : public IScriptTableDumpSink
 {
-	std::vector<CString> methods;
-	std::vector<CString> events;
+	std::vector<string> methods;
+	std::vector<string> events;
 	void         OnElementFound(int nIdx, ScriptVarType type) { /*ignore non string indexed values*/ }
 	virtual void OnElementFound(const char* sName, ScriptVarType type)
 	{
@@ -36,22 +36,21 @@ CMissionScript::~CMissionScript()
 
 bool CMissionScript::Load()
 {
-	if (m_sFilename.IsEmpty())
+	if (m_sFilename.empty())
 		return true;
 
 	// Parse .lua file.
 	IScriptSystem* script = GetIEditorImpl()->GetSystem()->GetIScriptSystem();
-	if (!script->ExecuteFile(m_sFilename, true, true))
+	if (!script->ExecuteFile(m_sFilename.c_str(), true, true))
 	{
-		CString msg = CString("Unable to execute script '") + CString(GetIEditorImpl()->GetMasterCDFolder()) + m_sFilename + "'. Check syntax ! Script not loaded.";
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, (const char*)msg);
+		string msg = string("Unable to execute script '") + GetIEditorImpl()->GetMasterCDFolder() + m_sFilename + "'. Check syntax ! Script not loaded.";
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "%s", msg.c_str());
 		return false;
 	}
 	SmartScriptTable pMission(script, true);
 	if (!script->GetGlobalValue("Mission", pMission))
 	{
-		CString msg = "Unable to find script-table 'Mission'. Check mission script ! Mission Script not loaded.";
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, (const char*)msg);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "Unable to find script-table 'Mission'. Check mission script ! Mission Script not loaded.");
 		return false;
 	}
 	CMissionScriptMethodsDump dump;
@@ -67,10 +66,10 @@ bool CMissionScript::Load()
 
 void CMissionScript::Edit()
 {
-	if (m_sFilename.IsEmpty())
+	if (m_sFilename.empty())
 		return;
 
-	CFileUtil::EditTextFile(m_sFilename);
+	CFileUtil::EditTextFile(m_sFilename.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -90,7 +89,7 @@ void CMissionScript::OnReset()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMissionScript::SetScriptFile(const CString& file)
+void CMissionScript::SetScriptFile(const string& file)
 {
 	m_sFilename = file;
 }

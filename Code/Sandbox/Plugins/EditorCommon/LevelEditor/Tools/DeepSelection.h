@@ -45,7 +45,7 @@ public:
 	void AddObject(float distance, CBaseObject* pObj);
 	//! Check if clicking point is same position with last position,
 	//! to decide whether to continue cycling mode.
-	bool                      OnCycling(const CPoint& pt);
+	bool                      OnCycling(const POINT& pt);
 	//! All objects in list are excluded for hitting test except one, current selection.
 	void                      ExcludeHitTest(int except);
 	void                      SetMode(EDeepSelectionMode mode);
@@ -68,7 +68,7 @@ private:
 	EDeepSelectionMode        m_Mode;
 	EDeepSelectionMode        m_previousMode;
 	//! Last picking point to check whether cyclic selection continue.
-	CPoint                    m_LastPickPoint;
+	POINT                     m_LastPickPoint;
 	//! List of the selected objects with ray hitting
 	std::vector<RayHitObject> m_RayHitObjects;
 	int                       m_CandidateObjectCount;

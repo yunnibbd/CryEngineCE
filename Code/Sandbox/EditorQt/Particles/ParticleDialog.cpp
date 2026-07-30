@@ -4,7 +4,6 @@
 #include "ParticleDialog.h"
 
 #include "Dialogs/QGroupDialog.h"
-#include "Dialogs/ToolbarDialog.h"
 
 #include "ParticleManager.h"
 #include "ParticleLibrary.h"
@@ -35,6 +34,14 @@
 #include <FileDialogs/EngineFileDialog.h>
 #include <PathUtils.h>
 #include <QtUtil.h>
+#include <QAction>
+#include <QContextMenuEvent>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QPushButton>
+#include <QSplitter>
+#include <QTimer>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include "FileSystem/FileSystem_Enumerator.h"
@@ -43,15 +50,11 @@
 
 #define CURVE_TYPE
 #include "Util/VariableTypeInfo.h"
-#include "Util/MFCUtil.h"
+#include "QT/Widgets/QPreviewWidget.h"
 
 #include <CryParticleSystem/ParticleParams_TypeInfo.h>
 
-#define IDC_PARTICLES_TREE  AFX_IDW_PANE_FIRST
-
 #define EDITOR_OBJECTS_PATH string("%EDITOR%/Objects/")
-
-IMPLEMENT_DYNAMIC(CParticleDialog, CBaseLibraryDialog);
 //////////////////////////////////////////////////////////////////////////
 // Particle UI structures.
 //////////////////////////////////////////////////////////////////////////
@@ -215,217 +218,82 @@ bool CParticlePickCallback::m_bActive = false;
 //////////////////////////////////////////////////////////////////////////
 // CParticleDialog implementation.
 //////////////////////////////////////////////////////////////////////////
-CParticleDialog::CParticleDialog(CWnd* pParent)
-	: CBaseLibraryDialog(IDD_DB_ENTITY, pParent)
+CParticleDialog::CParticleDialog(QWidget* pParent)
+	: CQtLibraryDialog(static_cast<CParticleManager*>(GetIEditorImpl()->GetParticleManager()), pParent)
+	, m_pPartManager(static_cast<CParticleManager*>(GetIEditorImpl()->GetParticleManager()))
 {
 	s_poCurrentInstance = this;
-
-	m_pPartManager = static_cast<CParticleManager*>(GetIEditorImpl()->GetParticleManager());
-	m_pItemManager = m_pPartManager;
-
-	m_sortRecursionType = SORT_RECURSION_ITEM;
-
-	m_hDropItem = 0;
-
-	m_bRealtimePreviewUpdate = true;
-	m_bForceReloadPropsCtrl = true;
-	m_bAutoAssignToSelection = false;
-
-	m_hCursorDefault = AfxGetApp()->LoadStandardCursor(IDC_ARROW);
-	m_hCursorCreate = AfxGetApp()->LoadCursor(IDC_HIT_CURSOR);
-	m_hCursorReplace = AfxGetApp()->LoadCursor(IDC_HAND_INTERNAL);
-
-	pParticleUI = new CParticleUIDefinition;
-
-	// Immediately create dialog.
-	Create(IDD_DATABASE, pParent);
+	m_pParticleUI = new CParticleUIDefinition;
+	BuildParticleUi();
+	ReloadLibs();
 }
 
 CParticleDialog::~CParticleDialog()
 {
-	delete m_pPropsWidget;
-	m_pPropsTree = nullptr;
-	delete pParticleUI;
+	ReleasePreviewControl();
+	delete m_pParticleUI;
+	m_pParticleUI = nullptr;
+	s_poCurrentInstance = nullptr;
 }
-
-void CParticleDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CBaseLibraryDialog::DoDataExchange(pDX);
-}
-
-BEGIN_MESSAGE_MAP(CParticleDialog, CBaseLibraryDialog)
-ON_COMMAND(ID_DB_ADD, OnAddItem)
-ON_COMMAND(ID_DB_PLAY, OnPlay)
-ON_COMMAND(ID_DB_CLONE, OnClone)
-
-ON_UPDATE_COMMAND_UI(ID_DB_PLAY, OnUpdatePlay)
-
-ON_COMMAND(ID_DB_SELECTASSIGNEDOBJECTS, OnSelectAssignedObjects)
-ON_COMMAND(ID_DB_ACTIVATE, OnEnable)
-ON_COMMAND(ID_DB_ACTIVATE_ALL, OnEnableAll)
-ON_COMMAND(ID_DB_ASSIGNTOSELECTION, OnAssignToSelection)
-ON_COMMAND(ID_DB_GETFROMSELECTION, OnGetFromSelection)
-ON_COMMAND(ID_DB_RELOAD, OnReloadParticles)
-ON_COMMAND(IDC_RESET, OnResetParticles)
-ON_COMMAND(ID_DB_EXPAND_ALL, OnExpandAll)
-ON_COMMAND(ID_DB_COLLAPSE_ALL, OnCollapseAll)
-
-ON_UPDATE_COMMAND_UI(ID_DB_ASSIGNTOSELECTION, OnUpdateAssignToSelection)
-ON_UPDATE_COMMAND_UI(ID_DB_SELECTASSIGNEDOBJECTS, OnUpdateSelected)
-ON_UPDATE_COMMAND_UI(ID_DB_GETFROMSELECTION, OnUpdateObjectSelected)
-
-ON_COMMAND(ID_DB_MTL_PICK, OnPick)
-ON_UPDATE_COMMAND_UI(ID_DB_MTL_PICK, OnUpdatePick)
-
-ON_NOTIFY(TVN_KEYDOWN, IDC_LIBRARY_ITEMS_TREE, OnKeyDown)
-ON_NOTIFY(TVN_BEGINDRAG, IDC_PARTICLES_TREE, OnBeginDrag)
-ON_NOTIFY(NM_RCLICK, IDC_PARTICLES_TREE, OnNotifyTreeRClick)
-ON_NOTIFY(TVN_SELCHANGED, IDC_PARTICLES_TREE, OnTvnSelchangedTree)
-ON_WM_SIZE()
-ON_WM_DESTROY()
-ON_WM_MOUSEMOVE()
-ON_WM_LBUTTONUP()
-END_MESSAGE_MAP()
 
 CParticleDialog * CParticleDialog::s_poCurrentInstance = NULL;
 
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnDestroy()
+void CParticleDialog::BuildParticleUi()
 {
-	int temp;
-	int HSplitter, VSplitter;
-	m_wndHSplitter.GetRowInfo(0, HSplitter, temp);
-	m_wndVSplitter.GetColumnInfo(0, VSplitter, temp);
-	AfxGetApp()->WriteProfileInt("Dialogs\\Particles", "HSplitter", HSplitter);
-	AfxGetApp()->WriteProfileInt("Dialogs\\Particles", "VSplitter", VSplitter);
+	QTreeWidget* pTree = GetTreeWidget();
+	pTree->setContextMenuPolicy(Qt::CustomContextMenu);
+	pTree->setDragDropMode(QAbstractItemView::InternalMove);
+	pTree->setDefaultDropAction(Qt::MoveAction);
+	pTree->installEventFilter(this);
+	connect(pTree, &QWidget::customContextMenuRequested, this, &CParticleDialog::ShowTreeContextMenu);
 
-	s_poCurrentInstance = NULL;
-	//ReleaseGeometry();
-	CBaseLibraryDialog::OnDestroy();
-}
+	auto* pRightSplitter = new QSplitter(Qt::Vertical, GetContentSplitter());
+	m_pPreviewCtrl = new QPreviewWidget(QString(), pRightSplitter);
+	m_pPreviewCtrl->SetGrid(true);
+	m_pPreviewCtrl->SetAxis(true);
+	m_pPreviewCtrl->EnableUpdate(true);
+	m_pPropsTree = new QVarBlockPropertyTree(pRightSplitter);
+	pRightSplitter->addWidget(m_pPreviewCtrl);
+	pRightSplitter->addWidget(m_pPropsTree);
+	pRightSplitter->setSizes({ 260, 360 });
+	GetContentSplitter()->addWidget(pRightSplitter);
+	GetContentSplitter()->setSizes({ 260, 740 });
 
-// CTVSelectKeyDialog message handlers
-BOOL CParticleDialog::OnInitDialog()
-{
-	CBaseLibraryDialog::OnInitDialog();
-
-	InitToolbar(IDR_DB_PARTICLES_BAR);
-
-	CRect rc;
-	GetClientRect(rc);
-
-	// Create left panel tree control.
-	m_treeCtrl.Create(WS_VISIBLE | WS_CHILD | WS_TABSTOP | WS_BORDER | TVS_HASBUTTONS | TVS_SHOWSELALWAYS | TVS_LINESATROOT | TVS_HASLINES |
-	                  TVS_FULLROWSELECT | TVS_NOHSCROLL | TVS_INFOTIP /*|TVS_TRACKSELECT*/, rc, this, IDC_LIBRARY_ITEMS_TREE);
-
-	int HSplitter = AfxGetApp()->GetProfileInt("Dialogs\\Particles", "HSplitter", 200);
-	int VSplitter = AfxGetApp()->GetProfileInt("Dialogs\\Particles", "VSplitter", 200);
-
-	m_wndVSplitter.CreateStatic(this, 1, 2, WS_CHILD | WS_VISIBLE);
-	m_wndHSplitter.CreateStatic(&m_wndVSplitter, 2, 1, WS_CHILD | WS_VISIBLE);
-
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_PARTICLES_TREE, 16, RGB(255, 0, 255));
-
-	// TreeCtrl must be already created.
-	m_treeCtrl.SetParent(&m_wndHSplitter);
-	m_treeCtrl.SetImageList(&m_imageList, TVSIL_NORMAL);
-
-	m_previewCtrl.Create(&m_wndHSplitter, rc, WS_CHILD | WS_VISIBLE);
-	m_previewCtrl.SetGrid(true);
-	m_previewCtrl.SetAxis(true);
-	m_previewCtrl.EnableUpdate(true);
-
-	m_propsHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-	                  rc, &m_wndVSplitter, 2);
-	m_pPropsWidget = new QWinWidget(&m_propsHost);
-	auto* pPropsLayout = new QVBoxLayout(m_pPropsWidget);
-	pPropsLayout->setContentsMargins(0, 0, 0, 0);
-	m_pPropsTree = new QVarBlockPropertyTree(m_pPropsWidget);
-	pPropsLayout->addWidget(m_pPropsTree);
-	m_propsHost.SetWidgetHost(m_pPropsWidget);
-	m_pPropsWidget->show();
-
-	m_vars = pParticleUI->CreateVars();
+	m_vars = m_pParticleUI->CreateVars();
 	m_pPropsTree->SetVarBlock(m_vars);
 	m_pPropsTree->setEnabled(false);
 
-	m_wndHSplitter.SetPane(0, 0, &m_treeCtrl, CSize(100, HSplitter));
-	m_wndHSplitter.SetPane(1, 0, &m_previewCtrl, CSize(100, HSplitter));
-
-	m_wndVSplitter.SetPane(0, 0, &m_wndHSplitter, CSize(VSplitter, 100));
-	m_wndVSplitter.SetPane(0, 1, &m_propsHost, CSize(VSplitter, 100));
-
-	RecalcLayout();
-
-	ReloadLibs();
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
-}
-
-//////////////////////////////////////////////////////////////////////////
-UINT CParticleDialog::GetDialogMenuID()
-{
-	return IDR_DB_ENTITY;
-};
-
-//////////////////////////////////////////////////////////////////////////
-// Create the toolbar
-void CParticleDialog::InitToolbar(UINT nToolbarResID)
-{
-	InitLibraryToolbar();
-
-	CXTPToolBar* pParticleToolBar = GetCommandBars()->Add(_T("ParticlesToolBar"), xtpBarTop);
-	pParticleToolBar->EnableCustomization(FALSE);
-	VERIFY(pParticleToolBar->LoadToolBar(nToolbarResID));
-	CXTPToolBar* pItemBar = GetCommandBars()->GetToolBar(IDR_DB_LIBRARY_ITEM_BAR);
-	if (pItemBar)
-		DockRightOf(pParticleToolBar, pItemBar);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-	// resize splitter window.
-	if (m_wndVSplitter.m_hWnd)
+	auto addActionButton = [this](const QString& text, const std::function<void()>& callback)
 	{
-		/*
-		   int cxCur,cxMin;
-		   m_wndVSplitter.GetColumnInfo(0,cxCur,cxMin);
-		   int nSize = max(cx-cxCur,0);
-		   m_wndHSplitter.SetRowInfo( 0,nSize,100 );
-		 */
-
-		CRect rc;
-		GetClientRect(rc);
-		m_wndVSplitter.MoveWindow(rc, FALSE);
-	}
-	RecalcLayout();
+		auto* pButton = new QPushButton(text, this);
+		connect(pButton, &QPushButton::clicked, this, [callback]() { callback(); });
+		GetToolBarLayout()->addWidget(pButton);
+	};
+	addActionButton(tr("Assign"), [this]() { OnAssignToSelection(); });
+	addActionButton(tr("From Selection"), [this]() { OnGetFromSelection(); });
+	addActionButton(tr("Enable"), [this]() { OnEnable(); });
+	addActionButton(tr("Enable All"), [this]() { OnEnableAll(); });
+	addActionButton(tr("Reset"), [this]() { OnResetParticles(); });
+	addActionButton(tr("Reload"), [this]() { OnReloadParticles(); });
 }
 
 //////////////////////////////////////////////////////////////////////////
-HTREEITEM CParticleDialog::InsertItemToTree(CBaseLibraryItem* pItem, HTREEITEM hParent)
+QTreeWidgetItem* CParticleDialog::InsertItemToTree(CBaseLibraryItem* pItem, QTreeWidgetItem* pParent)
 {
-	CParticleItem* pParticles = (CParticleItem*)pItem;
+	auto* pParticles = static_cast<CParticleItem*>(pItem);
 
 	if (pParticles->GetParent())
 	{
-		if (!hParent || hParent == TVI_ROOT || m_treeCtrl.GetItemData(hParent) == 0)
-			return 0;
+		if (!pParent || !ItemFromTree(pParent))
+			return nullptr;
 	}
 
-	HTREEITEM hItem = CBaseLibraryDialog::InsertItemToTree(pItem, hParent);
-	if (pItem && hItem)
-		pItem->AddRef();
+	QTreeWidgetItem* pTreeItem = CQtLibraryDialog::InsertItemToTree(pItem, pParent);
 	UpdateItemState(pParticles);
 
 	for (int i = 0; i < pParticles->GetChildCount(); i++)
-	{
-		CParticleItem* pSubItem = pParticles->GetChild(i);
-		InsertItemToTree(pSubItem, hItem);
-	}
-	return hItem;
+		InsertItemToTree(pParticles->GetChild(i), pTreeItem);
+	return pTreeItem;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -433,7 +301,7 @@ void CParticleDialog::OnEditorNotifyEvent(EEditorNotifyEvent event)
 {
 	if (event == eNotify_OnSelectionChange)
 		m_bAutoAssignToSelection = false;
-	CBaseLibraryDialog::OnEditorNotifyEvent(event);
+	CQtLibraryDialog::OnEditorNotifyEvent(event);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -486,7 +354,7 @@ void CParticleDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 {
 	bool bChanged = item != m_pCurrentItem || bForceReload;
 	m_pPropsTree->Flush();
-	CBaseLibraryDialog::SelectItem(item, bForceReload);
+	CQtLibraryDialog::SelectItem(item, bForceReload);
 
 	if (!item)
 	{
@@ -504,7 +372,7 @@ void CParticleDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 
 	// Update variables.
 	m_pPropsTree->SetUpdatesEnabled(false);
-	pParticleUI->SetFromParticles(GetSelected());
+	m_pParticleUI->SetFromParticles(GetSelected());
 	m_pPropsTree->SetUpdatesEnabled(true);
 
 	m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
@@ -532,7 +400,7 @@ void CParticleDialog::OnUpdateProperties(IVariable* var)
 	if (!pParticles)
 		return;
 
-	if (!var || pParticleUI->SetToParticles(pParticles))
+	if (!var || m_pParticleUI->SetToParticles(pParticles))
 		SelectItem(pParticles, true);
 
 	// Update visual cues of item and parents.
@@ -550,15 +418,6 @@ void CParticleDialog::OnUpdateProperties(IVariable* var)
 void CParticleDialog::OnPlay()
 {
 	m_bRealtimePreviewUpdate = !m_bRealtimePreviewUpdate;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnUpdatePlay(CCmdUI* pCmdUI)
-{
-	if (m_bRealtimePreviewUpdate)
-		pCmdUI->SetCheck(TRUE);
-	else
-		pCmdUI->SetCheck(FALSE);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -609,7 +468,7 @@ void CParticleDialog::Enable(bool bAll)
 
 	// Update variables.
 	m_pPropsTree->SetUpdatesEnabled(false);
-	pParticleUI->SetFromParticles(pParticles);
+	m_pParticleUI->SetFromParticles(pParticles);
 	m_pPropsTree->SetUpdatesEnabled(true);
 
 	m_pPropsTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
@@ -655,7 +514,7 @@ void CParticleDialog::OnReloadParticles()
 		return;
 
 	pEffect->Reload(false);
-	pParticleUI->SetFromParticles(pParticles);
+	m_pParticleUI->SetFromParticles(pParticles);
 
 	// Update particles.
 	pParticles->Update();
@@ -672,7 +531,7 @@ void CParticleDialog::OnResetParticles()
 	if (!pParticles)
 		return;
 
-	pParticleUI->ResetParticles(pParticles);
+	m_pParticleUI->ResetParticles(pParticles);
 
 	SelectItem(pParticles, true);
 	OnUpdateProperties(NULL);
@@ -758,13 +617,14 @@ CBaseObject* CParticleDialog::CreateParticleEntity(CParticleItem* pItem, Vec3 co
 
 void CParticleDialog::UpdateItemState(CParticleItem* pItem, bool bRecursive)
 {
-	HTREEITEM hItem = stl::find_in_map(m_itemsToTree, pItem, (HTREEITEM)0);
-	if (hItem)
+	auto itemIt = m_itemsToTree.find(pItem);
+	if (itemIt != m_itemsToTree.end())
 	{
-		// Swap icon set, depending on self & child activation.
-		static int nIconStates[4] = { 6, 7, 4, 5 };
-		int nIconState = nIconStates[pItem->GetEnabledState() & 3];
-		m_treeCtrl.SetItemImage(hItem, nIconState, nIconState);
+		const bool enabled = (pItem->GetEnabledState() & 1) != 0;
+		itemIt->second->setForeground(0, enabled ? palette().brush(QPalette::Text) : palette().brush(QPalette::Disabled, QPalette::Text));
+		QFont font = itemIt->second->font(0);
+		font.setItalic(!enabled);
+		itemIt->second->setFont(0, font);
 	}
 	if (bRecursive)
 		for (int i = 0; i < pItem->GetChildCount(); i++)
@@ -772,294 +632,106 @@ void CParticleDialog::UpdateItemState(CParticleItem* pItem, bool bRecursive)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnUpdateAssignToSelection(CCmdUI* pCmdUI)
+bool CParticleDialog::eventFilter(QObject* pObject, QEvent* pEvent)
 {
-	pCmdUI->Enable(GetSelected() && !GetIEditorImpl()->GetSelection()->IsEmpty());
-	pCmdUI->SetRadio(m_bAutoAssignToSelection);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnUpdateObjectSelected(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable(!GetIEditorImpl()->GetSelection()->IsEmpty());
-}
-
-void CParticleDialog::OnKeyDown(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	NMTVKEYDOWN* nm = (NMTVKEYDOWN*)pNMHDR;
-	if (GetAsyncKeyState(VK_CONTROL))
+	if (pObject == GetTreeWidget() && pEvent->type() == QEvent::KeyPress)
 	{
-		if (nm->wVKey == VK_SPACE)
-			Enable(GetAsyncKeyState(VK_SHIFT));
-	}
-
-	CBaseLibraryDialog::OnKeyDownItemTree(pNMHDR, pResult);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	NM_TREEVIEW* pNMTreeView = (NM_TREEVIEW*)pNMHDR;
-
-	HTREEITEM hItem = pNMTreeView->itemNew.hItem;
-
-	CParticleItem* pParticles = (CParticleItem*)m_treeCtrl.GetItemData(hItem);
-	if (!pParticles)
-		return;
-
-	m_pDraggedParticleItem = pParticles;
-
-	m_treeCtrl.Select(hItem, TVGN_CARET);
-
-	m_hDropItem = 0;
-	m_dragImage = m_treeCtrl.CreateDragImage(hItem);
-	if (m_dragImage)
-	{
-		m_hDraggedItem = hItem;
-		m_hDropItem = hItem;
-		m_dragImage->BeginDrag(0, CPoint(-10, -10));
-
-		CRect rc;
-		AfxGetMainWnd()->GetWindowRect(rc);
-
-		CPoint p = pNMTreeView->ptDrag;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-
-		m_dragImage->DragEnter(AfxGetMainWnd(), p);
-		SetCapture();
-		GetIEditorImpl()->EnableUpdate(false);
-	}
-
-	*pResult = 0;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnMouseMove(UINT nFlags, CPoint point)
-{
-	if (m_dragImage)
-	{
-		CPoint p;
-
-		p = point;
-		ClientToScreen(&p);
-		m_treeCtrl.ScreenToClient(&p);
-
-		TVHITTESTINFO hit;
-		ZeroStruct(hit);
-		hit.pt = p;
-		HTREEITEM hHitItem = m_treeCtrl.HitTest(&hit);
-		if (hHitItem)
+		auto* pKeyEvent = static_cast<QKeyEvent*>(pEvent);
+		const bool control = pKeyEvent->modifiers().testFlag(Qt::ControlModifier);
+		if (control && pKeyEvent->key() == Qt::Key_Space)
 		{
-			if (m_hDropItem != hHitItem)
-			{
-				if (m_hDropItem)
-					m_treeCtrl.SetItem(m_hDropItem, TVIF_STATE, 0, 0, 0, 0, TVIS_DROPHILITED, 0);
-				// Set state of this item to drop target.
-				m_treeCtrl.SetItem(hHitItem, TVIF_STATE, 0, 0, 0, TVIS_DROPHILITED, TVIS_DROPHILITED, 0);
-				m_hDropItem = hHitItem;
-				m_treeCtrl.Invalidate();
-			}
+			Enable(pKeyEvent->modifiers().testFlag(Qt::ShiftModifier));
+			return true;
 		}
-
-		CRect rc;
-		AfxGetMainWnd()->GetWindowRect(rc);
-		p = point;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-		m_dragImage->DragMove(p);
-
-		SetCursor(m_hCursorDefault);
-		// Check if can drop here.
+		if (pKeyEvent->key() == Qt::Key_Insert)
 		{
-			CPoint p;
-			GetCursorPos(&p);
-			CViewport* viewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(p);
-			if (viewport)
-			{
-				CPoint vp = p;
-				viewport->ScreenToClient(&vp);
-				HitContext hit(viewport);
-				if (viewport->HitTest(vp, hit))
-				{
-					if (hit.object && dynamic_cast<CEntityObject*>(hit.object))
-					{
-						SetCursor(m_hCursorReplace);
-					}
-				}
-			}
+			OnAddItem();
+			return true;
 		}
-	}
-
-	CBaseLibraryDialog::OnMouseMove(nFlags, point);
-}
-
-void CParticleDialog::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	//CXTResizeDialog::OnLButtonUp(nFlags, point);
-
-	if (m_hDropItem)
-	{
-		m_treeCtrl.SetItem(m_hDropItem, TVIF_STATE, 0, 0, 0, 0, TVIS_DROPHILITED, 0);
-		m_hDropItem = 0;
-	}
-
-	if (m_dragImage)
-	{
-		CPoint p;
-		GetCursorPos(&p);
-
-		GetIEditorImpl()->EnableUpdate(true);
-
-		m_dragImage->DragLeave(AfxGetMainWnd());
-		m_dragImage->EndDrag();
-		delete m_dragImage;
-		m_dragImage = 0;
-		ReleaseCapture();
-
-		CPoint treepoint = p;
-		m_treeCtrl.ScreenToClient(&treepoint);
-
-		CRect treeRc;
-		m_treeCtrl.GetClientRect(treeRc);
-
-		if (treeRc.PtInRect(treepoint))
+		if (pKeyEvent->key() == Qt::Key_Delete)
 		{
-			// Dropped inside tree.
-			TVHITTESTINFO hit;
-			ZeroStruct(hit);
-			hit.pt = treepoint;
-			HTREEITEM hHitItem = m_treeCtrl.HitTest(&hit);
-			if (hHitItem)
-			{
-				DropToItem(hHitItem, m_hDraggedItem, m_pDraggedParticleItem);
-				m_hDraggedItem = 0;
-				m_pDraggedParticleItem = 0;
+			OnRemoveItem();
+			return true;
+		}
+		if (control && pKeyEvent->key() == Qt::Key_C) { OnCopy(); return true; }
+		if (control && pKeyEvent->key() == Qt::Key_V) { OnPaste(); return true; }
+		if (control && pKeyEvent->key() == Qt::Key_X) { OnCut(); return true; }
+		if (control && pKeyEvent->key() == Qt::Key_D) { OnClone(); return true; }
+	}
+
+	if (pObject == GetTreeWidget() && pEvent->type() == QEvent::Drop)
+	{
+		QTreeWidgetItem* pMovedTreeItem = GetTreeWidget()->currentItem();
+		CParticleItem* pMovedItem = static_cast<CParticleItem*>(ItemFromTree(pMovedTreeItem));
+		QTimer::singleShot(0, this, [this, pMovedTreeItem, pMovedItem]()
+		{
+			if (!pMovedTreeItem || !pMovedItem)
 				return;
-			}
-			DropToItem(0, m_hDraggedItem, m_pDraggedParticleItem);
-		}
-		else
-		{
-			// Not dropped inside tree.
-			CUndo undo("Assign ParticleEffect");
-
-			CViewport* viewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(p);
-			if (viewport)
+			QTreeWidgetItem* pParentTreeItem = pMovedTreeItem->parent();
+			auto* pTargetItem = static_cast<CParticleItem*>(ItemFromTree(pParentTreeItem));
+			for (CParticleItem* pAncestor = pTargetItem; pAncestor; pAncestor = pAncestor->GetParent())
 			{
-				CPoint vp = p;
-				viewport->ScreenToClient(&vp);
-				CParticleItem* pParticles = m_pDraggedParticleItem;
-
-				// Drag and drop into one of views.
-				HitContext hit(viewport);
-				if (viewport->HitTest(vp, hit))
+				if (pAncestor == pMovedItem)
 				{
-					Vec3 hitpos = hit.raySrc + hit.rayDir * hit.dist;
-					if (hit.object && AssignToEntity(pParticles, hit.object, &hitpos))
-						; // done
-					else
-					{
-						// Place emitter at hit location.
-						hitpos = viewport->SnapToGrid(hitpos);
-						CreateParticleEntity(pParticles, hitpos);
-					}
-				}
-				else
-				{
-					// Snap to terrain.
-					bool hitTerrain;
-					Vec3 pos = viewport->ViewToWorld(vp, &hitTerrain);
-					if (hitTerrain)
-					{
-						pos.z = GetIEditorImpl()->GetTerrainElevation(pos.x, pos.y);
-					}
-					pos = viewport->SnapToGrid(pos);
-					CreateParticleEntity(pParticles, pos);
+					ReloadItems();
+					SelectItem(pMovedItem);
+					return;
 				}
 			}
-		}
-		m_pDraggedParticleItem = 0;
-	}
-	m_pDraggedParticleItem = 0;
-	m_hDraggedItem = 0;
 
-	CBaseLibraryDialog::OnLButtonUp(nFlags, point);
+			pMovedItem->GetLibrary()->SetModified();
+			pMovedItem->SetParent(pTargetItem);
+			if (!pTargetItem && pParentTreeItem)
+			{
+				const string group = pParentTreeItem->data(0, GroupPathRole).toString().toLocal8Bit().constData();
+				SetItemName(pMovedItem, group, pMovedItem->GetShortName());
+			}
+			ReloadItems();
+			SelectItem(pMovedItem);
+		});
+	}
+	return QWidget::eventFilter(pObject, pEvent);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnNotifyTreeRClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CParticleDialog::OnSelectionChanged()
 {
-	// Show helper menu.
-	CPoint point;
+	CQtLibraryDialog::OnSelectionChanged();
+}
 
-	CParticleItem* pParticles = 0;
-
-	// Find node under mouse.
-	GetCursorPos(&point);
-	m_treeCtrl.ScreenToClient(&point);
-	// Select the item that is at the point myPoint.
-	UINT uFlags;
-	HTREEITEM hItem = m_treeCtrl.HitTest(point, &uFlags);
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
-	{
-		pParticles = (CParticleItem*)m_treeCtrl.GetItemData(hItem);
-	}
-
-	if (!pParticles)
-	{
-		if (m_treeCtrl.GetRootItem())
-		{
-			CMenu expandMenu;
-			expandMenu.CreatePopupMenu();
-
-			expandMenu.AppendMenu(MF_STRING, ID_DB_EXPAND_ALL, "Expand all");
-			expandMenu.AppendMenu(MF_STRING, ID_DB_COLLAPSE_ALL, "Collapse all");
-
-			GetCursorPos(&point);
-			expandMenu.TrackPopupMenu(TPM_LEFTALIGN | TPM_LEFTBUTTON, point.x, point.y, this);
-		}
-		return;
-	}
-
-	SelectItem(pParticles);
-
-	// Create pop up menu.
-	CMenu menu;
-	menu.CreatePopupMenu();
-
+void CParticleDialog::ShowTreeContextMenu(const QPoint& point)
+{
+	QTreeWidgetItem* pTreeItem = GetTreeWidget()->itemAt(point);
+	auto* pParticles = static_cast<CParticleItem*>(ItemFromTree(pTreeItem));
 	if (pParticles)
 	{
-		CClipboard clipboard;
-		bool bNoPaste = clipboard.IsEmpty();
-		int pasteFlags = 0;
-		if (bNoPaste)
-			pasteFlags |= MF_GRAYED;
-
-		menu.AppendMenu(MF_STRING, ID_DB_CUT, "Cut");
-		menu.AppendMenu(MF_STRING, ID_DB_COPY, "Copy");
-		menu.AppendMenu(MF_STRING | pasteFlags, ID_DB_PASTE, "Paste");
-		menu.AppendMenu(MF_STRING, ID_DB_CLONE, "Clone");
-		menu.AppendMenu(MF_STRING, ID_DB_COPY_PATH, "Copy Path");
-		menu.AppendMenu(MF_SEPARATOR, 0, "");
-		menu.AppendMenu(MF_STRING, ID_DB_RENAME, "Rename");
-		menu.AppendMenu(MF_STRING, ID_DB_REMOVE, "Delete");
-		menu.AppendMenu(MF_STRING, IDC_RESET, "Reset");
-		menu.AppendMenu(MF_STRING, ID_DB_ACTIVATE, pParticles->GetEnabledState() & 1 ? "Disable (Ctrl-Space)" : "Enable (Ctrl-Space)");
-		menu.AppendMenu(MF_STRING, ID_DB_ACTIVATE_ALL, pParticles->GetEnabledState() ? "Disable All (Ctrl-Shift-Space)" : "Enable All (Ctrl-Shift-Space)");
-		menu.AppendMenu(MF_SEPARATOR, 0, "");
-		menu.AppendMenu(MF_STRING, ID_DB_ASSIGNTOSELECTION, "Assign to Selected Objects");
+		GetTreeWidget()->setCurrentItem(pTreeItem);
+		SelectItem(pParticles);
 	}
 
-	GetCursorPos(&point);
-	menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_LEFTBUTTON, point.x, point.y, this);
-}
+	QMenu menu(this);
+	if (!pParticles)
+	{
+		menu.addAction(tr("Expand All"), this, &CParticleDialog::OnExpandAll);
+		menu.addAction(tr("Collapse All"), this, &CParticleDialog::OnCollapseAll);
+		menu.exec(GetTreeWidget()->viewport()->mapToGlobal(point));
+		return;
+	}
 
-void CParticleDialog::OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	CBaseLibraryDialog::OnSelChangedItemTree(pNMHDR, pResult);
+	menu.addAction(tr("Cut"), this, [this]() { OnCut(); });
+	menu.addAction(tr("Copy"), this, &CParticleDialog::OnCopy);
+	QAction* pPaste = menu.addAction(tr("Paste"), this, &CParticleDialog::OnPaste);
+	CClipboard clipboard;
+	pPaste->setEnabled(!clipboard.IsEmpty());
+	menu.addAction(tr("Clone"), this, &CParticleDialog::OnClone);
+	menu.addSeparator();
+	menu.addAction(tr("Rename"), this, [this]() { OnRenameItem(); });
+	menu.addAction(tr("Delete"), this, [this]() { OnRemoveItem(); });
+	menu.addAction(tr("Reset"), this, &CParticleDialog::OnResetParticles);
+	menu.addAction(pParticles->GetEnabledState() & 1 ? tr("Disable") : tr("Enable"), this, &CParticleDialog::OnEnable);
+	menu.addAction(pParticles->GetEnabledState() ? tr("Disable All") : tr("Enable All"), this, &CParticleDialog::OnEnableAll);
+	menu.addSeparator();
+	menu.addAction(tr("Assign to Selected Objects"), this, &CParticleDialog::AssignToSelection);
+	menu.exec(GetTreeWidget()->viewport()->mapToGlobal(point));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1069,19 +741,6 @@ void CParticleDialog::OnPick()
 		GetIEditorImpl()->GetLevelEditorSharedState()->PickObject(new CParticlePickCallback);
 	else
 		GetIEditorImpl()->GetLevelEditorSharedState()->CancelPick();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::OnUpdatePick(CCmdUI* pCmdUI)
-{
-	if (CParticlePickCallback::IsActive())
-	{
-		pCmdUI->SetCheck(1);
-	}
-	else
-	{
-		pCmdUI->SetCheck(0);
-	}
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1139,94 +798,22 @@ void CParticleDialog::OnClone()
 		OnPaste();
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::DropToItem(HTREEITEM hItem, HTREEITEM hSrcItem, CParticleItem* pParticles)
-{
-	pParticles->GetLibrary()->SetModified();
-
-	TSmartPtr<CParticleItem> pHolder = pParticles; // Make usre its not release while we remove and add it back.
-
-	if (!hItem)
-	{
-		// Detach from parent.
-		pParticles->SetParent(NULL);
-
-		ReloadItems();
-		SelectItem(pParticles);
-		return;
-	}
-
-	CParticleItem* pTargetItem = (CParticleItem*)m_treeCtrl.GetItemData(hItem);
-	if (!pTargetItem)
-	{
-		// This is group.
-
-		// Detach from parent.
-		pParticles->SetParent(NULL);
-
-		// Move item to different group.
-		string groupName = GetItemFullName(hItem, ".");
-		SetItemName(pParticles, groupName, pParticles->GetShortName());
-
-		DeleteTreeItem(hSrcItem);
-		InsertItemToTree(pParticles, hItem);
-		return;
-	}
-
-	// Ignore itself.
-	if (pTargetItem == pParticles)
-		return;
-
-	// Move to new parent.
-	pParticles->SetParent(pTargetItem);
-
-	ReloadItems();
-	SelectItem(pParticles);
-}
-
 void CParticleDialog::ReleasePreviewControl()
 {
-	m_previewCtrl.ReleaseObject();
-	m_previewCtrl.Update(true);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::DeleteAllTreeItems()
-{
-	HTREEITEM hVisibleItem(GetTreeCtrl().GetFirstVisibleItem());
-
-	while (hVisibleItem)
+	if (m_pPreviewCtrl)
 	{
-		CParticleItem* pItem = (CParticleItem*)GetTreeCtrl().GetItemData(hVisibleItem);
-		if (pItem)
-			pItem->Release();
-		hVisibleItem = GetTreeCtrl().GetNextVisibleItem(hVisibleItem);
+		m_pPreviewCtrl->ReleaseObject();
+		m_pPreviewCtrl->IdleUpdate(true);
 	}
-
-	__super::DeleteAllTreeItems();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CParticleDialog::DeleteTreeItem(HTREEITEM hItem)
-{
-	if (hItem == NULL)
-		return;
-	CParticleItem* pItem = (CParticleItem*)GetTreeCtrl().GetItemData(hItem);
-	if (pItem)
-		pItem->Release();
-	GetTreeCtrl().DeleteItem(hItem);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CParticleDialog::ExpandCollapseAll(bool expand)
 {
-	HTREEITEM hItem = m_treeCtrl.GetNextItem(NULL, TVGN_ROOT);
-	while (hItem)
-	{
-		UINT treeAction = expand ? TVE_EXPAND : TVE_COLLAPSE;
-		m_treeCtrl.Expand(hItem, treeAction);
-		hItem = m_treeCtrl.GetNextItem(hItem, TVGN_NEXT);
-	}
+	if (expand)
+		GetTreeWidget()->expandAll();
+	else
+		GetTreeWidget()->collapseAll();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1242,7 +829,7 @@ SResourceSelectionResult ParticleResourceSelector(const SResourceSelectorContext
 
 	if (context.useLegacyPicker)
 	{
-		std::vector<CString> items;
+		std::vector<string> items;
 		const char* openLibraryText = "[ Open Particle Database (might crash with empty DB!) ]";
 		items.push_back(openLibraryText);
 		{
@@ -1251,13 +838,13 @@ SResourceSelectionResult ParticleResourceSelector(const SResourceSelectorContext
 			IDataBaseItemEnumerator* pEnumerator = pParticleManager->GetItemEnumerator();
 			for (IDataBaseItem* pItem = pEnumerator->GetFirst(); pItem; pItem = pEnumerator->GetNext())
 			{
-				items.push_back(CString(pItem->GetFullName()));
+				items.emplace_back(pItem->GetFullName());
 			}
 			pEnumerator->Release();
 		}
 
 		CRY_ASSERT(context.parentWidget);
-		CGenericSelectItemDialog dialog(CWnd::FromHandle((HWND)context.parentWidget->winId()));
+		CGenericSelectItemDialog dialog(context.parentWidget);
 		dialog.SetMode(CGenericSelectItemDialog::eMODE_TREE);
 		dialog.SetItems(items);
 		dialog.SetTreeSeparator(".");
@@ -1274,7 +861,7 @@ SResourceSelectionResult ParticleResourceSelector(const SResourceSelectorContext
 			}
 			else
 			{
-				result.selectedResource = dialog.GetSelectedItem().GetBuffer();
+				result.selectedResource = dialog.GetSelectedItem().c_str();
 			}
 		}
 

@@ -20,7 +20,6 @@ def build(bld):
 		file_list = 'fbxplugin.waf_files',
 
 		pch = 'StdAfx.cpp',
-		force_disable_mfc = True,
 		includes = [ bld.CreateRootRelativePath('Code/SDKs/FbxSdk/include') ],
 		lib = [ 'libfbxsdk-md', 'Wininet' ],
 		defines = ['FBXSDK_NEW_API', 'PLUGIN_EXPORTS' ,'NOT_USE_CRY_MEMORY_MANAGER'],

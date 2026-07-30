@@ -16,6 +16,8 @@
 #include <CrySerialization/IArchiveHost.h>
 #include <CrySystem/File/ICryPak.h>
 
+#include <shellapi.h>
+
 #if 0
 	#define TRACE_EXPLORER(fmt, ...) { char buf[1024]; cry_sprintf(buf, fmt "\n", __VA_ARGS__); OutputDebugStringA(buf); }
 #else

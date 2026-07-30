@@ -56,21 +56,21 @@ enum ERegionRotation
 
 namespace
 {
-CRect GetRectMargin(const CRect& rc, const CRect& rcCrop, int nRot)
+SEditorRect GetRectMargin(const SEditorRect& rc, const SEditorRect& rcCrop, int nRot)
 {
-	CRect rcMar(rcCrop.left - rc.left, rcCrop.top - rc.top, rc.right - rcCrop.right, rc.bottom - rcCrop.bottom);
+	SEditorRect rcMar(rcCrop.left - rc.left, rcCrop.top - rc.top, rc.right - rcCrop.right, rc.bottom - rcCrop.bottom);
 	if (nRot == eRR_90)
-		return CRect(rcMar.top, rcMar.right, rcMar.bottom, rcMar.left);
+		return SEditorRect(rcMar.top, rcMar.right, rcMar.bottom, rcMar.left);
 	if (nRot == eRR_180)
-		return CRect(rcMar.right, rcMar.bottom, rcMar.left, rcMar.top);
+		return SEditorRect(rcMar.right, rcMar.bottom, rcMar.left, rcMar.top);
 	if (nRot == eRR_270)
-		return CRect(rcMar.bottom, rcMar.left, rcMar.top, rcMar.right);
+		return SEditorRect(rcMar.bottom, rcMar.left, rcMar.top, rcMar.right);
 	return rcMar;
 }
 
-CRect CropRect(const CRect& rc, const CRect& rcMar)
+SEditorRect CropRect(const SEditorRect& rc, const SEditorRect& rcMar)
 {
-	return CRect(rc.left + rcMar.left, rc.top + rcMar.top, rc.right - rcMar.right, rc.bottom - rcMar.bottom);
+	return SEditorRect(rc.left + rcMar.left, rc.top + rcMar.top, rc.right - rcMar.right, rc.bottom - rcMar.bottom);
 }
 
 struct SRgbRegion
@@ -88,7 +88,7 @@ struct SRgbRegion
 	}
 };
 
-SRgbRegion MapToRgbRegion(const CRect& rc, CHeightmap& heightmap)
+SRgbRegion MapToRgbRegion(const SEditorRect& rc, CHeightmap& heightmap)
 {
 	SRgbRegion region {};
 	MAKE_SURE(heightmap.GetRGBLayer(), return region);
@@ -126,8 +126,8 @@ public:
 	{
 		m_hmap.Attach(heightmap->GetData(), heightmap->GetWidth(), heightmap->GetHeight());
 		// Store heightmap block.
-		m_rc = CRect(x1, y1, x1 + width, y1 + height);
-		m_rc &= CRect(0, 0, m_hmap.GetWidth(), m_hmap.GetHeight());
+		m_rc = SEditorRect(x1, y1, x1 + width, y1 + height);
+		m_rc &= SEditorRect(0, 0, m_hmap.GetWidth(), m_hmap.GetHeight());
 		m_hmap.GetSubImage(m_rc.left, m_rc.top, m_rc.Width(), m_rc.Height(), m_undo);
 	}
 
@@ -135,7 +135,7 @@ public:
 	{
 		m_hmap.Attach(heightmap->GetData(), heightmap->GetWidth(), heightmap->GetHeight());
 		// Store heightmap block.
-		m_rc = CRect(0, 0, m_hmap.GetWidth(), m_hmap.GetHeight());
+		m_rc = SEditorRect(0, 0, m_hmap.GetWidth(), m_hmap.GetHeight());
 		m_hmap.GetSubImage(m_rc.left, m_rc.top, m_rc.Width(), m_rc.Height(), m_undo);
 	}
 protected:
@@ -160,8 +160,8 @@ protected:
 		if (bUndo)
 		{
 			AABB box;
-			box.min = GetIEditorImpl()->GetHeightmap()->HmapToWorld(CPoint(m_rc.left, m_rc.top));
-			box.max = GetIEditorImpl()->GetHeightmap()->HmapToWorld(CPoint(m_rc.left + w, m_rc.top + w));
+			box.min = GetIEditorImpl()->GetHeightmap()->HmapToWorld(SEditorPoint(m_rc.left, m_rc.top));
+			box.max = GetIEditorImpl()->GetHeightmap()->HmapToWorld(SEditorPoint(m_rc.left + w, m_rc.top + w));
 			box.min.z -= 10000;
 			box.max.z += 10000;
 			GetIEditorImpl()->UpdateViews(eUpdateHeightmap, &box);
@@ -177,8 +177,8 @@ protected:
 
 			{
 				AABB box;
-				box.min = GetIEditorImpl()->GetHeightmap()->HmapToWorld(CPoint(m_rc.left, m_rc.top));
-				box.max = GetIEditorImpl()->GetHeightmap()->HmapToWorld(CPoint(m_rc.left + m_rc.Width(), m_rc.top + m_rc.Height()));
+				box.min = GetIEditorImpl()->GetHeightmap()->HmapToWorld(SEditorPoint(m_rc.left, m_rc.top));
+				box.max = GetIEditorImpl()->GetHeightmap()->HmapToWorld(SEditorPoint(m_rc.left + m_rc.Width(), m_rc.top + m_rc.Height()));
 				box.min.z -= 10000;
 				box.max.z += 10000;
 				GetIEditorImpl()->UpdateViews(eUpdateHeightmap, &box);
@@ -187,7 +187,7 @@ protected:
 	}
 
 private:
-	CRect         m_rc;
+	SEditorRect         m_rc;
 	TImage<float> m_undo;
 	TImage<float> m_redo;
 
@@ -236,7 +236,7 @@ public:
 		m_hmap.Attach(heightmap->m_layerIdBitmap.GetData(), heightmap->GetWidth(), heightmap->GetHeight());
 		// Store heightmap block.
 		m_hmap.GetSubImage(x1, y1, width, height, m_undo);
-		m_rc = CRect(x1, y1, x1 + width, y1 + height);
+		m_rc = SEditorRect(x1, y1, x1 + width, y1 + height);
 	}
 private:
 	virtual void        Release()        { delete this; }
@@ -264,7 +264,7 @@ private:
 		}
 	}
 
-	CRect          m_rc;
+	SEditorRect          m_rc;
 	CSurfTypeImage m_undo;
 	CSurfTypeImage m_redo;
 	CSurfTypeImage m_hmap;
@@ -405,7 +405,7 @@ void CHeightmap::Resize(int iWidth, int iHeight, float unitSize, bool bCleanOld,
 		// Copy from previous data.
 		if (prevHeightmap && prevLayerIdBitmap.IsValid())
 		{
-			CWaitCursor wait;
+			CScopedWaitCursor wait;
 			if (prevUnitSize == m_unitSize)
 				CopyFrom(prevHeightmap, prevLayerIdBitmap, prevWidth);
 			else
@@ -554,28 +554,34 @@ void CHeightmap::MarkUsedLayerIds(bool bFree[e_layerIdUndefined]) const
 	}
 }
 
-CPoint CHeightmap::WorldToHmap(const Vec3& wp)
+SEditorPoint CHeightmap::WorldToHmap(const Vec3& wp)
 {
 	//swap x/y.
-	return CPoint(wp.y / m_unitSize, wp.x / m_unitSize);
+	return SEditorPoint(wp.y / m_unitSize, wp.x / m_unitSize);
 }
 
-Vec3 CHeightmap::HmapToWorld(CPoint hpos)
+Vec2i CHeightmap::WorldToHmapPosition(const Vec3& worldPosition) const
+{
+	// Heightmap axes are intentionally swapped relative to world axes.
+	return Vec2i(worldPosition.y / m_unitSize, worldPosition.x / m_unitSize);
+}
+
+Vec3 CHeightmap::HmapToWorld(SEditorPoint hpos)
 {
 	return Vec3(hpos.y * m_unitSize, hpos.x * m_unitSize, 0);
 }
 
-CRect CHeightmap::WorldBoundsToRect(const AABB& worldBounds)
+SEditorRect CHeightmap::WorldBoundsToRect(const AABB& worldBounds)
 {
-	CPoint p1 = WorldToHmap(worldBounds.min);
-	CPoint p2 = WorldToHmap(worldBounds.max);
+	SEditorPoint p1 = WorldToHmap(worldBounds.min);
+	SEditorPoint p2 = WorldToHmap(worldBounds.max);
 	if (p1.x > p2.x)
 		std::swap(p1.x, p2.x);
 	if (p1.y > p2.y)
 		std::swap(p1.y, p2.y);
-	CRect rc;
+	SEditorRect rc;
 	rc.SetRect(p1, p2);
-	rc.IntersectRect(rc, CRect(0, 0, m_iWidth, m_iHeight));
+	rc.IntersectRect(rc, SEditorRect(0, 0, m_iWidth, m_iHeight));
 	return rc;
 }
 
@@ -918,7 +924,7 @@ void CHeightmap::Noise()
 	GetIEditorImpl()->GetTerrainManager()->SetModified();
 }
 
-void CHeightmap::Smooth(CFloatImage& hmap, const CRect& rect)
+void CHeightmap::Smooth(CFloatImage& hmap, const SEditorRect& rect)
 {
 	int w = hmap.GetWidth();
 	int h = hmap.GetHeight();
@@ -1190,13 +1196,13 @@ bool CHeightmap::GetDataEx(t_hmap* pData, UINT iDestWidth, bool bSmooth, bool bN
 	{
 		CFloatImage img;
 		img.Attach(pDataStart, iDestWidth, iDestWidth);
-		Smooth(img, CRect(0, 0, iDestWidth, iDestWidth));
+		Smooth(img, SEditorRect(0, 0, iDestWidth, iDestWidth));
 	}
 
 	return true;
 }
 
-bool CHeightmap::GetData(const CRect& srcRect, const int resolution, const CPoint& vTexOffset, CFloatImage& hmap, bool bSmooth, bool bNoise)
+bool CHeightmap::GetData(const SEditorRect& srcRect, const int resolution, const SEditorPoint& vTexOffset, CFloatImage& hmap, bool bSmooth, bool bNoise)
 {
 	////////////////////////////////////////////////////////////////////////
 	// Retrieve heightmap data. Scaling and noising is optional
@@ -1332,12 +1338,12 @@ bool CHeightmap::GetData(const CRect& srcRect, const int resolution, const CPoin
 	return true;
 }
 
-bool CHeightmap::GetPreviewBitmap(DWORD* pBitmapData, int width, bool bSmooth, bool bNoise, CRect* pUpdateRect, bool bShowWater)
+bool CHeightmap::GetPreviewBitmap(DWORD* pBitmapData, int width, bool bSmooth, bool bNoise, SEditorRect* pUpdateRect, bool bShowWater)
 {
 	if (!m_pHeightmap)
 		return false;
 
-	CRect bounds(0, 0, width, width);
+	SEditorRect bounds(0, 0, width, width);
 
 	CFloatImage hmap;
 	hmap.Allocate(width, width);
@@ -1345,14 +1351,14 @@ bool CHeightmap::GetPreviewBitmap(DWORD* pBitmapData, int width, bool bSmooth, b
 
 	if (pUpdateRect)
 	{
-		CRect destUpdateRect = *pUpdateRect;
+		SEditorRect destUpdateRect = *pUpdateRect;
 		float fScale = (float)width / m_iWidth;
 		destUpdateRect.left *= fScale;
 		destUpdateRect.right *= fScale;
 		destUpdateRect.top *= fScale;
 		destUpdateRect.bottom *= fScale;
 
-		if (!GetData(destUpdateRect, width, CPoint(0, 0), hmap, bSmooth, bNoise))
+		if (!GetData(destUpdateRect, width, SEditorPoint(0, 0), hmap, bSmooth, bNoise))
 			return false;
 
 		bounds.IntersectRect(bounds, destUpdateRect);
@@ -1374,9 +1380,10 @@ bool CHeightmap::GetPreviewBitmap(DWORD* pBitmapData, int width, bool bSmooth, b
 		if (waterImage.GetSize() == 0)
 		{
 			waterImage.Allocate(128, 128);
-			CBitmap bmpLoad;
-			VERIFY(bmpLoad.Attach(::LoadBitmap(AfxGetApp()->m_hInstance, MAKEINTRESOURCE(IDB_WATER))));
-			VERIFY(bmpLoad.GetBitmapBits(128 * 128 * sizeof(DWORD), waterImage.GetData()));
+			HBITMAP bitmap = ::LoadBitmap(::GetModuleHandle(nullptr), MAKEINTRESOURCE(IDB_WATER));
+			VERIFY(bitmap != nullptr);
+			VERIFY(::GetBitmapBits(bitmap, 128 * 128 * sizeof(DWORD), waterImage.GetData()));
+			::DeleteObject(bitmap);
 			waterImage.SwapRedAndBlue();
 		}
 		pWaterTexData = waterImage.GetData();
@@ -1418,7 +1425,7 @@ void CHeightmap::GenerateTerrain(const SNoiseParams& noiseParam)
 	// Generate the noise array
 	//////////////////////////////////////////////////////////////////////
 
-	AfxGetMainWnd()->BeginWaitCursor();
+	QApplication::setOverrideCursor(Qt::WaitCursor);
 
 	CLogFile::WriteLine("Noise...");
 
@@ -1468,7 +1475,7 @@ void CHeightmap::GenerateTerrain(const SNoiseParams& noiseParam)
 	// All layers need to be generated from scratch
 	GetIEditorImpl()->GetTerrainManager()->InvalidateLayers();
 
-	AfxGetMainWnd()->EndWaitCursor();
+	QApplication::restoreOverrideCursor();
 }
 
 float CHeightmap::CalcHeightScale() const
@@ -1666,13 +1673,13 @@ void CHeightmap::Copy(const AABB& srcBox, int targetRot, const Vec3& targetPos, 
 	LONG cx1 = bx1;
 	LONG cy1 = by1;
 
-	CPoint hmapPosStart = WorldToHmap(targetPos - dym / 2) - CPoint(cx1, cy1);
+	SEditorPoint hmapPosStart = WorldToHmap(targetPos - dym / 2) - SEditorPoint(cx1, cy1);
 
 	if (targetRot == eRR_90 || targetRot == eRR_270)
 	{
 		cx1 = xc - (by2 - by1) / 2;
 		cy1 = yc - (bx2 - bx1) / 2;
-		hmapPosStart = WorldToHmap(targetPos - Vec3(dym.y / 2, dym.x / 2, dym.z)) - CPoint(cx1, cy1);
+		hmapPosStart = WorldToHmap(targetPos - Vec3(dym.y / 2, dym.x / 2, dym.z)) - SEditorPoint(cx1, cy1);
 	}
 
 	const LONG blocksize = 4096;
@@ -1706,16 +1713,16 @@ void CHeightmap::Copy(const AABB& srcBox, int targetRot, const Vec3& targetPos, 
 			}
 
 			// Move terrain heightmap block.
-			CRect rcHeightmap(0, 0, GetWidth(), GetHeight());
+			SEditorRect rcHeightmap(0, 0, GetWidth(), GetHeight());
 
 			// left-top position of destination rectangle in Heightmap space
-			CPoint posDst = hmapPosStart + CPoint(cx, cy);
+			SEditorPoint posDst = hmapPosStart + SEditorPoint(cx, cy);
 
 			// source rectangle in Heightmap space
-			CRect rcSrc(bx, by, min(bx + blocksize + 1, bx2), min(by + blocksize + 1, by2));
+			SEditorRect rcSrc(bx, by, min(bx + blocksize + 1, bx2), min(by + blocksize + 1, by2));
 
 			// destination rectangle in Heightmap space
-			CRect rcDst(posDst.x, posDst.y, posDst.x + rcSrc.Width(), posDst.y + rcSrc.Height());
+			SEditorRect rcDst(posDst.x, posDst.y, posDst.x + rcSrc.Width(), posDst.y + rcSrc.Height());
 
 			if (targetRot == eRR_90 || targetRot == eRR_270)
 			{
@@ -1724,9 +1731,9 @@ void CHeightmap::Copy(const AABB& srcBox, int targetRot, const Vec3& targetPos, 
 			}
 
 			// Crop destination region by terrain outside
-			CRect rcCropDst(rcDst & rcHeightmap);
-			CRect rcMar = GetRectMargin(rcDst, rcCropDst, 4 - targetRot);
-			CRect rcCropSrc = CropRect(rcSrc, rcMar); // sync src with dst
+			SEditorRect rcCropDst(rcDst & rcHeightmap);
+			SEditorRect rcMar = GetRectMargin(rcDst, rcCropDst, 4 - targetRot);
+			SEditorRect rcCropSrc = CropRect(rcSrc, rcMar); // sync src with dst
 
 			if (!rcCropSrc.IsRectEmpty())
 			{
@@ -1739,7 +1746,7 @@ void CHeightmap::Copy(const AABB& srcBox, int targetRot, const Vec3& targetPos, 
 				ExportBlock(rcCropSrc, archive, false);
 
 				archive.bLoading = true;
-				ImportBlock(archive, CPoint(rcCropDst.left, rcCropDst.top), true, (targetPos - sourcePos).z, bOnlyVegetation && !bOnlyTerrain, targetRot);
+				ImportBlock(archive, SEditorPoint(rcCropDst.left, rcCropDst.top), true, (targetPos - sourcePos).z, bOnlyVegetation && !bOnlyTerrain, targetRot);
 			}
 
 			// Crop source region by terrain outside
@@ -2227,7 +2234,7 @@ void CHeightmap::Hold()
 
 	CLogFile::WriteLine("Saving temporary copy of the heightmap");
 
-	AfxGetMainWnd()->BeginWaitCursor();
+	QApplication::setOverrideCursor(Qt::WaitCursor);
 
 	// Open the hold / fetch file
 	FILE* hFile = fopen(HEIGHTMAP_HOLD_FETCH_FILE, "wb");
@@ -2247,7 +2254,7 @@ void CHeightmap::Hold()
 		fclose(hFile);
 	}
 
-	AfxGetMainWnd()->EndWaitCursor();
+	QApplication::restoreOverrideCursor();
 }
 
 void CHeightmap::Fetch()
@@ -2258,7 +2265,7 @@ void CHeightmap::Fetch()
 
 	CLogFile::WriteLine("Loading temporary copy of the heightmap");
 
-	AfxGetMainWnd()->BeginWaitCursor();
+	QApplication::setOverrideCursor(Qt::WaitCursor);
 
 	if (!Read(HEIGHTMAP_HOLD_FETCH_FILE))
 	{
@@ -2266,7 +2273,7 @@ void CHeightmap::Fetch()
 		return;
 	}
 
-	AfxGetMainWnd()->EndWaitCursor();
+	QApplication::restoreOverrideCursor();
 	GetIEditorImpl()->GetTerrainManager()->SetModified();
 }
 
@@ -2357,12 +2364,12 @@ void CHeightmap::InitNoise()
 		}
 }
 
-void CHeightmap::CalcSurfaceTypes(const CRect* rect)
+void CHeightmap::CalcSurfaceTypes(const SEditorRect* rect)
 {
 	CFloatImage hmap;
 	hmap.Attach(m_pHeightmap, m_iWidth, m_iHeight);
 
-	CRect rc;
+	SEditorRect rc;
 	if (rect)
 		rc = *rect;
 	else
@@ -2979,12 +2986,12 @@ int CHeightmap::LogLayerSizes()
 	return totalSize;
 }
 
-void CHeightmap::ExportBlock(const CRect& inrect, CXmlArchive& xmlAr, bool exportVegetation, bool exportRgbLayer)
+void CHeightmap::ExportBlock(const SEditorRect& inrect, CXmlArchive& xmlAr, bool exportVegetation, bool exportRgbLayer)
 {
 	CLogFile::WriteLine("Exporting Heightmap settings...");
 
 	// Save rectangle dimensions to root of terrain block.
-	const CRect subRc(inrect);
+	const SEditorRect subRc(inrect);
 	xmlAr.root->setAttr("X1", subRc.left);
 	xmlAr.root->setAttr("Y1", subRc.top);
 	xmlAr.root->setAttr("X2", subRc.right);
@@ -3043,17 +3050,22 @@ void CHeightmap::ExportBlock(const CRect& inrect, CXmlArchive& xmlAr, bool expor
 
 	if (exportVegetation)
 	{
-		Vec3 p1 = HmapToWorld(CPoint(subRc.left, subRc.top));
-		Vec3 p2 = HmapToWorld(CPoint(subRc.right, subRc.bottom));
+		Vec3 p1 = HmapToWorld(SEditorPoint(subRc.left, subRc.top));
+		Vec3 p2 = HmapToWorld(SEditorPoint(subRc.right, subRc.bottom));
 		if (GetIEditorImpl()->GetVegetationMap())
 		{
-			CRect worldRC(p1.x, p1.y, p2.x, p2.y);
+			SEditorRect worldRC(p1.x, p1.y, p2.x, p2.y);
 			GetIEditorImpl()->GetVegetationMap()->ExportBlock(worldRC, xmlAr);
 		}
 	}
 }
 
-void CHeightmap::ImportBlock(CXmlArchive& xmlAr, CPoint newPos, bool useNewPos, float heightOffset, bool importOnlyVegetation, int nRot)
+void CHeightmap::ExportBlock(const Vec2i& min, const Vec2i& max, CXmlArchive& xmlAr, bool exportVegetation, bool exportRgbLayer)
+{
+	ExportBlock(SEditorRect(min.x, min.y, max.x, max.y), xmlAr, exportVegetation, exportRgbLayer);
+}
+
+void CHeightmap::ImportBlock(CXmlArchive& xmlAr, SEditorPoint newPos, bool useNewPos, float heightOffset, bool importOnlyVegetation, int nRot)
 {
 	CLogFile::WriteLine("Importing Heightmap ...");
 
@@ -3072,7 +3084,7 @@ void CHeightmap::ImportBlock(CXmlArchive& xmlAr, CPoint newPos, bool useNewPos, 
 		return;
 	}
 
-	CRect subRc;
+	SEditorRect subRc;
 	int srcWidth, srcHeight;
 	if (nRot == 1 || nRot == 3)
 	{
@@ -3093,17 +3105,17 @@ void CHeightmap::ImportBlock(CXmlArchive& xmlAr, CPoint newPos, bool useNewPos, 
 		srcHeight = subRc.bottom - subRc.top;
 	}
 
-	CPoint offset(0, 0);
+	SEditorPoint offset(0, 0);
 	if (useNewPos)
 	{
-		offset = CPoint(newPos.x - subRc.left, newPos.y - subRc.top);
+		offset = SEditorPoint(newPos.x - subRc.left, newPos.y - subRc.top);
 		subRc.OffsetRect(offset);
 	}
 
 	if (GetIEditorImpl()->GetVegetationMap())
 	{
 		Vec3 ofs = HmapToWorld(offset);
-		GetIEditorImpl()->GetVegetationMap()->ImportBlock(xmlAr, CPoint(ofs.x, ofs.y));
+		GetIEditorImpl()->GetVegetationMap()->ImportBlock(xmlAr, SEditorPoint(ofs.x, ofs.y));
 	}
 
 	if (importOnlyVegetation)
@@ -3190,7 +3202,7 @@ void CHeightmap::ImportBlock(CXmlArchive& xmlAr, CPoint newPos, bool useNewPos, 
 			{
 				for (int x = minSecX; x < maxSecX; ++x)
 				{
-					UpdateSectorTexture(CPoint(x, y), rgbRegion.left, rgbRegion.top, rgbRegion.right, rgbRegion.bottom);
+					UpdateSectorTexture(SEditorPoint(x, y), rgbRegion.left, rgbRegion.top, rgbRegion.right, rgbRegion.bottom);
 				}
 			}
 
@@ -3218,7 +3230,7 @@ void CHeightmap::ImportBlock(CXmlArchive& xmlAr, CPoint newPos, bool useNewPos, 
 		GetSectorsInfo(si);
 		float pixelsPerMeter = ((float)si.sectorTexSize) / si.sectorSize;
 
-		CPoint layerOffset;
+		SEditorPoint layerOffset;
 		layerOffset.x = offset.x * si.unitSize * pixelsPerMeter;
 		layerOffset.y = offset.y * si.unitSize * pixelsPerMeter;
 
@@ -3239,7 +3251,12 @@ void CHeightmap::ImportBlock(CXmlArchive& xmlAr, CPoint newPos, bool useNewPos, 
 	}
 }
 
-void CHeightmap::ClearSegmentHeights(const CRect& rc)
+void CHeightmap::ImportBlock(CXmlArchive& xmlAr, const Vec2i& newPosition, bool useNewPosition, float heightOffset, bool importOnlyVegetation, int rotation)
+{
+	ImportBlock(xmlAr, SEditorPoint(newPosition.x, newPosition.y), useNewPosition, heightOffset, importOnlyVegetation, rotation);
+}
+
+void CHeightmap::ClearSegmentHeights(const SEditorRect& rc)
 {
 	int w = rc.Width() * sizeof(t_hmap);
 	for (int y = rc.top; y < rc.bottom; ++y)
@@ -3248,7 +3265,7 @@ void CHeightmap::ClearSegmentHeights(const CRect& rc)
 	}
 }
 
-void CHeightmap::ImportSegmentHeights(CMemoryBlock& mem, const CRect& rc)
+void CHeightmap::ImportSegmentHeights(CMemoryBlock& mem, const SEditorRect& rc)
 {
 	CFloatImage hmapSubImage;
 	hmapSubImage.Attach((float*)mem.GetBuffer(), rc.Width(), rc.Height());
@@ -3259,7 +3276,7 @@ void CHeightmap::ImportSegmentHeights(CMemoryBlock& mem, const CRect& rc)
 	hmap.SetSubImage(rc.left, rc.top, hmapSubImage);
 }
 
-void CHeightmap::ExportSegmentHeights(CMemoryBlock& mem, const CRect& rc)
+void CHeightmap::ExportSegmentHeights(CMemoryBlock& mem, const SEditorRect& rc)
 {
 	CFloatImage hmap;
 	hmap.Attach(m_pHeightmap, m_iWidth, m_iHeight);
@@ -3270,7 +3287,7 @@ void CHeightmap::ExportSegmentHeights(CMemoryBlock& mem, const CRect& rc)
 	hmapSubImage.Compress(mem);
 }
 
-void CHeightmap::ClearSegmentLayerIDs(const CRect& rc)
+void CHeightmap::ClearSegmentLayerIDs(const SEditorRect& rc)
 {
 	int w = rc.Width() * sizeof(SSurfaceTypeItem);
 	SSurfaceTypeItem* pLayerIDs = m_layerIdBitmap.GetData();
@@ -3280,7 +3297,7 @@ void CHeightmap::ClearSegmentLayerIDs(const CRect& rc)
 	}
 }
 
-void CHeightmap::ImportSegmentLayerIDs(CMemoryBlock& mem, const CRect& rc)
+void CHeightmap::ImportSegmentLayerIDs(CMemoryBlock& mem, const SEditorRect& rc)
 {
 	//TODO: load layers info, update terrain layers, remap indices
 	typedef std::map<uint32, CryGUID>  TUIntGuidMap;
@@ -3387,7 +3404,7 @@ void CHeightmap::ImportSegmentLayerIDs(CMemoryBlock& mem, const CRect& rc)
 	m_layerIdBitmap.SetSubImage(rc.left, rc.top, LayerIdBitmapImage);
 }
 
-void CHeightmap::ExportSegmentLayerIDs(CMemoryBlock& mem, const CRect& rc)
+void CHeightmap::ExportSegmentLayerIDs(CMemoryBlock& mem, const SEditorRect& rc)
 {
 	//TODO: save layers info with number of "instances" per layer
 
@@ -3586,7 +3603,7 @@ void CHeightmap::RecordUndo(int x1, int y1, int width, int height, bool bInfo)
 	}
 }
 
-void CHeightmap::UpdateLayerTexture(const CRect& rect)
+void CHeightmap::UpdateLayerTexture(const SEditorRect& rect)
 {
 	I3DEngine* p3DEngine = GetIEditorImpl()->Get3DEngine();
 	if (p3DEngine->GetTerrainTextureMultiplier() == 0.0f)
@@ -3596,10 +3613,10 @@ void CHeightmap::UpdateLayerTexture(const CRect& rect)
 
 	float fBrMultiplier = 1.f / p3DEngine->GetTerrainTextureMultiplier();
 
-	float x1 = HmapToWorld(CPoint(rect.left, rect.top)).x;
-	float y1 = HmapToWorld(CPoint(rect.left, rect.top)).y;
-	float x2 = HmapToWorld(CPoint(rect.right, rect.bottom)).x;
-	float y2 = HmapToWorld(CPoint(rect.right, rect.bottom)).y;
+	float x1 = HmapToWorld(SEditorPoint(rect.left, rect.top)).x;
+	float y1 = HmapToWorld(SEditorPoint(rect.left, rect.top)).y;
+	float x2 = HmapToWorld(SEditorPoint(rect.right, rect.bottom)).x;
+	float y2 = HmapToWorld(SEditorPoint(rect.right, rect.bottom)).y;
 
 	int iTexSectorSize = GetIEditorImpl()->Get3DEngine()->GetTerrainTextureNodeSizeMeters();
 	if (iTexSectorSize == 0)
@@ -3640,9 +3657,9 @@ void CHeightmap::UpdateLayerTexture(const CRect& rect)
 
 			if (iLocalOutMinX != iLocalOutMaxX && iLocalOutMinY != iLocalOutMaxY)
 			{
-				bool bFullRefreshRequired = GetTerrainGrid()->GetSector(CPoint(iSectX, iSectY))->textureId == 0;
+				bool bFullRefreshRequired = GetTerrainGrid()->GetSector(SEditorPoint(iSectX, iSectY))->textureId == 0;
 				bool bRecreated;
-				int texId = GetTerrainGrid()->LockSectorTexture(CPoint(iSectX, iSectY), dwFullResolution / iTexSectorsNum, bRecreated);
+				int texId = GetTerrainGrid()->LockSectorTexture(SEditorPoint(iSectX, iSectY), dwFullResolution / iTexSectorsNum, bRecreated);
 				if (bFullRefreshRequired || bRecreated)
 				{
 					iLocalOutMinX = 0;
@@ -3750,7 +3767,7 @@ void CHeightmap::SetLayerIdBlock(int x, int y, const CSurfTypeImage& map)
 	}
 }
 
-void CHeightmap::UpdateSectorTexture(CPoint texsector,
+void CHeightmap::UpdateSectorTexture(SEditorPoint texsector,
                                      const float fGlobalMinX, const float fGlobalMinY, const float fGlobalMaxX, const float fGlobalMaxY)
 {
 	I3DEngine* p3DEngine = GetIEditorImpl()->Get3DEngine();
@@ -3946,14 +3963,14 @@ void CHeightmap::ClearModSectors()
 	m_modSectors.clear();
 }
 
-void CHeightmap::UnlockSectorsTexture(const CRect& rc)
+void CHeightmap::UnlockSectorsTexture(const SEditorRect& rc)
 {
 	for (std::vector<Vec2i>::iterator it = m_modSectors.begin(); it != m_modSectors.end();)
 	{
-		CPoint pointSector(it->x, it->y);
+		SEditorPoint pointSector(it->x, it->y);
 		if (rc.PtInRect(pointSector))
 		{
-			GetTerrainGrid()->UnlockSectorTexture(CPoint(pointSector));
+			GetTerrainGrid()->UnlockSectorTexture(SEditorPoint(pointSector));
 			it = m_modSectors.erase(it);
 		}
 		else
@@ -3963,7 +3980,7 @@ void CHeightmap::UnlockSectorsTexture(const CRect& rc)
 	}
 }
 
-void CHeightmap::ImportSegmentModSectors(CMemoryBlock& mem, const CRect& rc)
+void CHeightmap::ImportSegmentModSectors(CMemoryBlock& mem, const SEditorRect& rc)
 {
 	unsigned char* p = (unsigned char*)mem.GetBuffer();
 	int curr = 0;
@@ -3987,17 +4004,17 @@ void CHeightmap::ImportSegmentModSectors(CMemoryBlock& mem, const CRect& rc)
 	m_updateModSectors = true;
 }
 
-void CHeightmap::ExportSegmentModSectors(CMemoryBlock& mem, const CRect& rc)
+void CHeightmap::ExportSegmentModSectors(CMemoryBlock& mem, const SEditorRect& rc)
 {
-	std::vector<CPoint> modSectorsInRect;
+	std::vector<SEditorPoint> modSectorsInRect;
 	int nSizeOfMem = 0;
 	nSizeOfMem += sizeof(int); // number of mod_sectors in rect
 	for (std::vector<Vec2i>::iterator it = m_modSectors.begin(); it != m_modSectors.end(); ++it)
 	{
-		CPoint pointSector(it->x, it->y);
+		SEditorPoint pointSector(it->x, it->y);
 		if (rc.PtInRect(pointSector))
 		{
-			modSectorsInRect.push_back(CPoint(pointSector.x - rc.left, pointSector.y - rc.top));
+			modSectorsInRect.push_back(SEditorPoint(pointSector.x - rc.left, pointSector.y - rc.top));
 			nSizeOfMem += sizeof(int); // x
 			nSizeOfMem += sizeof(int); // y
 		}
@@ -4013,7 +4030,7 @@ void CHeightmap::ExportSegmentModSectors(CMemoryBlock& mem, const CRect& rc)
 	memcpy(&p[curr], &nModSectorsCount, sizeof(int));
 	curr += sizeof(int); // number of mod_sectors in rect
 
-	for (std::vector<CPoint>::iterator it = modSectorsInRect.begin(); it != modSectorsInRect.end(); ++it)
+	for (std::vector<SEditorPoint>::iterator it = modSectorsInRect.begin(); it != modSectorsInRect.end(); ++it)
 	{
 		memcpy(&p[curr], &it->x, sizeof(int));
 		curr += sizeof(int); // x
@@ -4045,7 +4062,7 @@ void CHeightmap::UpdateModSectors()
 	{
 		for (const Vec2i& sector : m_modSectors)
 		{
-			UpdateSectorTexture(CPoint(sector.x, sector.y), 0, 0, 1, 1);
+			UpdateSectorTexture(SEditorPoint(sector.x, sector.y), 0, 0, 1, 1);
 		}
 	}
 	m_updateModSectors = false;
@@ -4094,7 +4111,7 @@ void CHeightmap::OffsetModSectors(int ox, int oy)
 		for (int x = xStart; x != xEnd; x += xStep)
 		{
 			int sx = x - ox;
-			CTerrainSector* pSector = GetTerrainGrid()->GetSector(CPoint(x, y));
+			CTerrainSector* pSector = GetTerrainGrid()->GetSector(SEditorPoint(x, y));
 			unsigned int iOldTex = pSector->textureId;
 			if (iOldTex)
 			{
@@ -4105,7 +4122,7 @@ void CHeightmap::OffsetModSectors(int ox, int oy)
 			int iNewTex;
 			if (sy >= 0 && sy < nSectorsY && sx >= 0 && sx < nSectorsX)
 			{
-				CTerrainSector* pSrc = GetTerrainGrid()->GetSector(CPoint(sx, sy));
+				CTerrainSector* pSrc = GetTerrainGrid()->GetSector(SEditorPoint(sx, sy));
 				iNewTex = pSrc->textureId;
 				if (iNewTex)
 				{
@@ -4211,13 +4228,13 @@ unsigned int SampleImage(const CImageEx* pImage, float x, float y)
 	return BilinearColorInterpolation(v1, v2, v3, v4, tx, ty).pack_abgr8888();
 }
 
-CRect GetBounds(const Matrix34& mat, int w, int h)
+SEditorRect GetBounds(const Matrix34& mat, int w, int h)
 {
 	Vec3 p0 = mat.TransformPoint(Vec3(0, 0, 0));
 	Vec3 p1 = mat.TransformPoint(Vec3(1, 0, 0));
 	Vec3 p2 = mat.TransformPoint(Vec3(0, 1, 0));
 	Vec3 p3 = mat.TransformPoint(Vec3(1, 1, 0));
-	CRect rect;
+	SEditorRect rect;
 	rect.left = clamp_tpl<int>((int)floorf(min(min(p0.x, p1.x), min(p2.x, p3.x))), 0, w);
 	rect.right = clamp_tpl<int>((int) ceilf(max(max(p0.x, p1.x), max(p2.x, p3.x))) + 1, 0, h);
 	rect.top = clamp_tpl<int>((int)floorf(min(min(p0.y, p1.y), min(p2.y, p3.y))), 0, w);
@@ -4229,7 +4246,7 @@ template<typename T>
 void BlitImage(TImage<T>* pDest, TImage<T>* pSrc, const Matrix34& mat, T delta)
 {
 	Matrix34 invMat = mat.GetInverted();
-	CRect bounds = GetBounds(mat, pDest->GetWidth(), pDest->GetHeight());
+	SEditorRect bounds = GetBounds(mat, pDest->GetWidth(), pDest->GetHeight());
 	float minX = -1.0f / (2.0f * (pSrc->GetWidth() - 1));
 	float minY = -1.0f / (2.0f * (pSrc->GetHeight() - 1));
 	float maxX = 1.0f + 1.0f / (2.0f * (pSrc->GetWidth() - 1));

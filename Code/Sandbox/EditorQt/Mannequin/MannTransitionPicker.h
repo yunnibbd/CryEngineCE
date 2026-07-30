@@ -3,41 +3,28 @@
 #pragma once
 
 #include "MannequinBase.h"
-#include "Controls/PropertiesPanel.h"
+#include <Controls/EditorDialog.h>
 
-// fwd decl'
-struct SScopeContextData;
+class QComboBox;
 
-class CMannTransitionPickerDlg : public CXTResizeDialog
+class CMannTransitionPickerDlg : public CEditorDialog
 {
 public:
-	CMannTransitionPickerDlg(FragmentID& fromFragID, FragmentID& toFragID, SFragTagState& fromFragTag, SFragTagState& toFragTag, CWnd* pParent = NULL);
-	virtual ~CMannTransitionPickerDlg();
+	CMannTransitionPickerDlg(FragmentID& fromFragID, FragmentID& toFragID,
+	                         SFragTagState& fromFragTag, SFragTagState& toFragTag,
+	                         QWidget* pParent = nullptr);
 
-	afx_msg void OnOk();
-	afx_msg void OnComboChange();
-
-protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
+	int DoModal();
 
 private:
-	void UpdateFragmentIDs();
 	void PopulateComboBoxes();
+	void AcceptSelection();
+	FragmentID SelectedFragmentId(const QComboBox* pComboBox) const;
 
-	//
 	FragmentID& m_IDFrom;
 	FragmentID& m_IDTo;
-
-	//
 	SFragTagState& m_TagsFrom;
 	SFragTagState& m_TagsTo;
-
-	// "From" fragment ID selection
-	CComboBox m_fromComboBox;
-
-	// "To" fragment ID selection
-	CComboBox m_toComboBox;
+	QComboBox* m_pFromComboBox;
+	QComboBox* m_pToComboBox;
 };

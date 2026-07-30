@@ -55,7 +55,7 @@ void CAIMoveSimulation::CancelMove()
 	}
 }
 
-bool CAIMoveSimulation::UpdateAIMoveSimulation(CViewport* pView, const CPoint& point)
+bool CAIMoveSimulation::UpdateAIMoveSimulation(CViewport* pView, const POINT& point)
 {
 	CGameEngine* pGameEngine = GetIEditorImpl()->GetGameEngine();
 	CRY_ASSERT(pGameEngine);
@@ -102,7 +102,7 @@ bool CAIMoveSimulation::UpdateAIMoveSimulation(CViewport* pView, const CPoint& p
 	return bResult;
 }
 
-bool CAIMoveSimulation::GetAIMoveSimulationDestination(CViewport* pView, const CPoint& point, Vec3& outGotoPoint) const
+bool CAIMoveSimulation::GetAIMoveSimulationDestination(CViewport* pView, const POINT& point, Vec3& outGotoPoint) const
 {
 	HitContext hitInfo(pView);
 	pView->HitTest(point, hitInfo);

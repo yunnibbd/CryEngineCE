@@ -7,132 +7,132 @@
 #include "LensFlareEditor.h"
 #include "LensFlareElementTree.h"
 #include "LensFlareItemTree.h"
+#include <Util/Image.h>
 #include <Util/ImageUtil.h>
 #include <IUndoObject.h>
 
-BEGIN_MESSAGE_MAP(CLensFlareAtomicList, CImageListCtrl)
-END_MESSAGE_MAP()
+#include <QApplication>
+#include <QMouseEvent>
+#include <QStyle>
 
-CLensFlareAtomicList::CLensFlareAtomicList()
+namespace
 {
+constexpr int FlareTypeRole = Qt::UserRole;
 }
 
-CLensFlareAtomicList::~CLensFlareAtomicList()
+CLensFlareAtomicList::CLensFlareAtomicList(QWidget* pParent)
+	: QListWidget(pParent)
 {
+	setViewMode(QListView::IconMode);
+	setIconSize(QSize(64, 64));
+	setGridSize(QSize(88, 88));
+	setResizeMode(QListView::Adjust);
+	setMovement(QListView::Static);
+	setSelectionMode(QAbstractItemView::SingleSelection);
+	setWordWrap(true);
 }
 
 bool CLensFlareAtomicList::InsertItem(const FlareInfo& flareInfo)
 {
-	CFlareImageItem* pPreviewItem = new CFlareImageItem;
-	bool bUseImage(false);
-
+	QIcon icon = style()->standardIcon(QStyle::SP_FileIcon);
 	if (flareInfo.imagename)
 	{
-		CImageEx* pImage = new CImageEx;
-		if (CImageUtil::LoadImage(flareInfo.imagename, *pImage))
+		CImageEx image;
+		if (CImageUtil::LoadImage(flareInfo.imagename, image))
 		{
-			pImage->SwapRedAndBlue();
-			bUseImage = true;
-			pPreviewItem->bBitmapValid = false;
-			pPreviewItem->pImage = pImage;
-			int width(pImage->GetWidth());
-			int height(pImage->GetHeight());
-			pPreviewItem->rect = CRect(0, 0, width, height);
-			SetItemSize(CSize(width, height));
-		}
-		else
-		{
-			delete pImage;
+			icon = QPixmap::fromImage(image.ToQImage().copy());
 		}
 	}
 
-	if (bUseImage == false)
-	{
-		pPreviewItem->bitmap.LoadBitmap(MAKEINTRESOURCE(IDB_WATER));
-		pPreviewItem->bBitmapValid = true;
-		pPreviewItem->pImage = NULL;
-		pPreviewItem->rect = CRect(0, 0, 64, 64);
-	}
-
-	pPreviewItem->text = flareInfo.name;
-	pPreviewItem->bSelected = false;
-
-	if (!CImageListCtrl::InsertItem(pPreviewItem))
-	{
-		delete pPreviewItem;
-		return false;
-	}
-
-	CFlareImageItem* pFlareITem = (CFlareImageItem*)(m_items[m_items.size() - 1].get());
-	pFlareITem->flareType = flareInfo.type;
-
+	auto* pItem = new QListWidgetItem(icon, QString::fromUtf8(flareInfo.name), this);
+	pItem->setData(FlareTypeRole, static_cast<int>(flareInfo.type));
+	pItem->setTextAlignment(Qt::AlignHCenter);
 	return true;
 }
 
 void CLensFlareAtomicList::FillAtomicItems()
 {
+	clear();
 	const FlareInfoArray::Props array = FlareInfoArray::Get();
 	for (size_t i = 0; i < array.size; ++i)
 	{
-		const FlareInfo& flareInfo(array.p[i]);
+		const FlareInfo& flareInfo = array.p[i];
 		if (LensFlareUtil::IsElement(flareInfo.type))
 			InsertItem(flareInfo);
 	}
 }
 
-bool CLensFlareAtomicList::OnBeginDrag(UINT nFlags, CPoint point)
+void CLensFlareAtomicList::mousePressEvent(QMouseEvent* pEvent)
 {
-	return __super::OnBeginDrag(nFlags, point);
-}
-
-void CLensFlareAtomicList::OnMouseMove(UINT nFlags, CPoint point)
-{
-	__super::OnMouseMove(nFlags, point);
-}
-
-void CLensFlareAtomicList::OnDropItem(CPoint point)
-{
-	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
-	if (!pEditor)
-		return;
-
-	CPoint screenPos(point);
-	ClientToScreen(&screenPos);
-
-	CUndo undo("Add Atomic Lens Flare Item");
-
-	if (pEditor->IsPointInLensFlareElementTree(screenPos))
+	QListWidget::mousePressEvent(pEvent);
+	if (pEvent->button() == Qt::LeftButton)
 	{
-		if (m_pSelectedItem)
+		m_dragStartPosition = pEvent->pos();
+		m_dragging = false;
+	}
+}
+
+void CLensFlareAtomicList::mouseMoveEvent(QMouseEvent* pEvent)
+{
+	if ((pEvent->buttons() & Qt::LeftButton) && currentItem())
+	{
+		if (!m_dragging && (pEvent->pos() - m_dragStartPosition).manhattanLength() >= QApplication::startDragDistance())
+			m_dragging = true;
+		if (m_dragging)
 		{
-			CLensFlareElementTree* pElementTree = pEditor->GetLensFlareElementTree();
-			if (pElementTree)
-				pElementTree->AddElement(((CFlareImageItem*)&*m_pSelectedItem)->flareType);
+			OnDraggingItem(pEvent->pos());
+			return;
 		}
 	}
-	else if (pEditor->IsPointInLensFlareItemTree(screenPos))
+	QListWidget::mouseMoveEvent(pEvent);
+}
+
+void CLensFlareAtomicList::mouseReleaseEvent(QMouseEvent* pEvent)
+{
+	if (m_dragging && pEvent->button() == Qt::LeftButton)
 	{
-		if (m_pSelectedItem)
-			pEditor->AddNewItemByAtomicOptics(((CFlareImageItem*)&*m_pSelectedItem)->flareType);
+		OnDropItem(pEvent->pos());
+		m_dragging = false;
+		return;
+	}
+	QListWidget::mouseReleaseEvent(pEvent);
+}
+
+void CLensFlareAtomicList::OnDropItem(const QPoint& point)
+{
+	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
+	QListWidgetItem* pItem = currentItem();
+	if (!pEditor || !pItem)
+		return;
+
+	const QPoint screenPoint = mapToGlobal(point);
+	const EFlareType flareType = static_cast<EFlareType>(pItem->data(FlareTypeRole).toInt());
+	CUndo undo("Add Atomic Lens Flare Item");
+
+	if (pEditor->IsPointInLensFlareElementTree(screenPoint))
+	{
+		if (CLensFlareElementTree* pElementTree = pEditor->GetLensFlareElementTree())
+			pElementTree->AddElement(flareType);
+	}
+	else if (pEditor->IsPointInLensFlareItemTree(screenPoint))
+	{
+		pEditor->AddNewItemByAtomicOptics(flareType);
 	}
 }
 
-void CLensFlareAtomicList::OnDraggingItem(CPoint point)
+void CLensFlareAtomicList::OnDraggingItem(const QPoint& point)
 {
 	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
 	if (!pEditor)
 		return;
 
-	CPoint screenPos(point);
-	ClientToScreen(&screenPos);
-
-	if (pEditor->IsPointInLensFlareElementTree(screenPos))
+	const QPoint screenPoint = mapToGlobal(point);
+	if (pEditor->IsPointInLensFlareElementTree(screenPoint))
 	{
-		CLensFlareElementTree* pElementTree = pEditor->GetLensFlareElementTree();
-		if (pElementTree)
+		if (CLensFlareElementTree* pElementTree = pEditor->GetLensFlareElementTree())
 			pElementTree->UpdateDraggingFromOtherWindow();
 	}
-	else if (pEditor->IsPointInLensFlareItemTree(screenPos))
+	else if (pEditor->IsPointInLensFlareItemTree(screenPoint))
 	{
 		pEditor->GetLensFlareItemTree()->UpdateDraggingFromOtherWindow();
 	}

@@ -24,7 +24,6 @@
 #include <CrySystem/ISystem.h>
 #include <CrySystem/File/ICryPak.h>
 #include <ProxyModels/DeepFilterProxyModel.h>
-#include <Util/FileUtil.h>
 
 //--------------------------------------------------------------------------------------------------
 CDialogLinesEditorWidget::CDialogLinesEditorWidget(QWidget* pParent)
@@ -167,31 +166,38 @@ CDialogLinesEditorWidget::CDialogLinesEditorWidget(QWidget* pParent)
 	});
 	connect(pImportButton, &QPushButton::clicked, this, [this]()
 	{
-		string filename;
-		if (CFileUtil::SelectSingleFile(this, EFILE_TYPE_ANY, filename, "tab separated file (*.txt) | *.txt", GetDataFolder().c_str()))
+		const QString filename = QFileDialog::getOpenFileName(
+		  this, tr("Import Dialog Lines"), QString::fromUtf8(GetDataFolder().c_str()),
+		  tr("Tab-separated files (*.txt);;All files (*)"));
+		if (!filename.isEmpty())
 		{
-		  if (m_importExportHelper.ImportFromFile(filename.c_str()))
+		  const QByteArray utf8Filename = filename.toUtf8();
+		  if (m_importExportHelper.ImportFromFile(utf8Filename.constData()))
 		  {
 		    m_pModel->ForceDataReload();
 		  }
 		  else
 		  {
-		    CryWarning(VALIDATOR_MODULE_DRS, VALIDATOR_WARNING, "Failed to import file: '%s'", filename.c_str());
+		    CryWarning(VALIDATOR_MODULE_DRS, VALIDATOR_WARNING, "Failed to import file: '%s'", utf8Filename.constData());
 		  }
 		}
 	});
 	connect(pExportButton, &QPushButton::clicked, this, [this]()
 	{
-		string filename;
-		if (CFileUtil::SelectSaveFile("tab separated file (*.txt) | *.txt", "txt", GetDataFolder().c_str(), filename))
+		QFileDialog dialog(this, tr("Export Dialog Lines"), QString::fromUtf8(GetDataFolder().c_str()),
+		                   tr("Tab-separated files (*.txt);;All files (*)"));
+		dialog.setAcceptMode(QFileDialog::AcceptSave);
+		dialog.setDefaultSuffix(QStringLiteral("txt"));
+		if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty())
 		{
-		  if (m_importExportHelper.ExportToFile(filename.c_str()))
+		  const QByteArray utf8Filename = dialog.selectedFiles().front().toUtf8();
+		  if (m_importExportHelper.ExportToFile(utf8Filename.constData()))
 		  {
 		    m_pModel->ForceDataReload();
 		  }
 		  else
 		  {
-		    CryWarning(VALIDATOR_MODULE_DRS, VALIDATOR_WARNING, "Failed to export to file: '%s'", filename.c_str());
+		    CryWarning(VALIDATOR_MODULE_DRS, VALIDATOR_WARNING, "Failed to export to file: '%s'", utf8Filename.constData());
 		  }
 		}
 	});

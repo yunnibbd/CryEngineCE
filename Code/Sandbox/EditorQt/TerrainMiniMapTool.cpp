@@ -206,7 +206,7 @@ void CTerrainMiniMapTool::Display(SDisplayContext& dc)
 
 void CTerrainMiniMapTool::SendParameters(void* data, uint32 width, uint32 height, f32 minx, f32 miny, f32 maxx, f32 maxy)
 {
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	string levelName = GetIEditorImpl()->GetGameEngine()->GetLevelName();
 	string dataFile = m_path + m_filename + ".xml";
 	string imageTIFFile = m_path + levelName + ".tif";

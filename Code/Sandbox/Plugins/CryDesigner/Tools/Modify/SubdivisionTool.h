@@ -24,7 +24,7 @@ public:
 	void        DeleteEdgeTag(const char* name);
 	void        InvalideSelectedEdges()                                          { m_SelectedEdgesAsEnter.clear(); }
 
-	bool        OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override { return true; }
+	bool        OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override { return true; }
 	void        ApplySubdividedMesh();
 	void        DeleteAllUnused();
 

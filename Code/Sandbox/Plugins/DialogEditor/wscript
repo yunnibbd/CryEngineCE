@@ -6,7 +6,5 @@ def build(bld):
 		vs_filter	= 'Sandbox/Plugins',
 		file_list   = 'DialogEditorPlugin.waf_files',
 		pch			= 'StdAfx.cpp',
-		use			= [ 'MFCToolsPlugin' ],
-		module_extensions = ['toolkit_pro'],
-		includes	= [ Path('Code/Sandbox/Plugins/MFCToolsPlugin'), Path('Code/CryEngine/CryAction')]
+		includes	= [ Path('Code/CryEngine/CryAction')]
 	)

@@ -3,7 +3,6 @@
 #include "StdAfx.h"
 #include "FragmentEditor.h"
 #include "IEditorImpl.h"
-#include "Dialogs/ToolbarDialog.h"
 
 #include <CryGame/IGameFramework.h>
 
@@ -19,10 +18,6 @@ namespace
 {
 static const float FRAGMENT_MIN_TIME_RANGE = 1.0f;
 };
-
-#define IDW_KEYS_PANE AFX_IDW_CONTROLBAR_FIRST + 10
-
-IMPLEMENT_DYNAMIC(CMannFragmentEditor, CSequencerDopeSheet)
 
 CMannFragmentEditor::CMannFragmentEditor()
 	:
@@ -250,16 +245,22 @@ void CMannFragmentEditor::SetFragment(const FragmentID fragID, const SFragTagSta
 							fragSelection.optionIdx = fragOption;
 						}
 
-						CString buffer = scopeData.name;
-						buffer.AppendFormat("(%s)", pCurrentContextData->name.GetString());
-						buffer.AppendFormat(": %s", sGlobalTags.c_str());
+						string buffer = scopeData.name;
+						buffer += "(";
+						buffer += pCurrentContextData->name;
+						buffer += "): ";
+						buffer += sGlobalTags.c_str();
 						if (!sFragmentTags.empty())
 						{
-							buffer.AppendFormat("+[%s]", sFragmentTags.c_str());
+							buffer += "+[";
+							buffer += sFragmentTags.c_str();
+							buffer += "]";
 						}
 						if (numOptions > 1)
 						{
-							buffer.AppendFormat("(%d of %d)", fragSelection.optionIdx + 1, numOptions);
+							string optionText;
+							optionText.Format("(%d of %d)", fragSelection.optionIdx + 1, numOptions);
+							buffer += optionText;
 						}
 						fragNode->SetName(buffer);
 						fragNode->SetSelection(foundMatch, fragSelection);
@@ -503,7 +504,7 @@ void CMannFragmentEditor::OnAccept()
 				}
 			}
 
-			Invalidate();
+			update();
 		}
 	}
 }

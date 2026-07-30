@@ -30,9 +30,9 @@ public:
 
 	void        Enter() override;
 
-	bool        OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool        OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
-	bool        OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool        OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool        OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool        OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	void        Display(SDisplayContext& dc) override;
 	void        Serialize(Serialization::IArchive& ar);
 	bool        IsManipulatorVisible() override;
@@ -45,27 +45,27 @@ public:
 	  bool bBridgeEdges);
 
 private:
-	void OnLButtonDownForMultipleOffset(CViewport* view, UINT nFlags, CPoint point);
-	void OnLButtonUpForMultipleOffset(CViewport* view, UINT nFlags, CPoint point);
-	void OnMouseMoveForMultipleOffset(CViewport* view, UINT nFlags, CPoint point);
+	void OnLButtonDownForMultipleOffset(CViewport* view, UINT nFlags, SDesignerPoint point);
+	void OnLButtonUpForMultipleOffset(CViewport* view, UINT nFlags, SDesignerPoint point);
+	void OnMouseMoveForMultipleOffset(CViewport* view, UINT nFlags, SDesignerPoint point);
 
 private:
 	void       RepeatPrevAction(PolygonPtr polygon);
-	PolygonPtr QueryOffsetPolygon(CViewport* view, CPoint point) const;
+	PolygonPtr QueryOffsetPolygon(CViewport* view, SDesignerPoint point) const;
 	void       AddScaledPolygon(
 	  PolygonPtr pScaledPolygon,
 	  PolygonPtr pOriginalPolygon,
 	  const std::vector<PolygonPtr>& holes,
 	  bool bBridgeEdges);
 	OffsetManipulator* GetOffsetManipulator() const;
-	void               UpdateAllOffsetManipulators(CViewport* view, CPoint point);
+	void               UpdateAllOffsetManipulators(CViewport* view, SDesignerPoint point);
 	void               InitializeSelection();
 	void               RegisterScaledPolygons();
-	bool               IsTwoPointsEquivalent(const CPoint& p0, const CPoint& p1) const { return std::abs(p0.x - p1.x) > 2 || std::abs(p0.y - p1.y) > 2 ? false : true; }
+	bool               IsTwoPointsEquivalent(const SDesignerPoint& p0, const SDesignerPoint& p1) const { return std::abs(p0.x - p1.x) > 2 || std::abs(p0.y - p1.y) > 2 ? false : true; }
 
 	BrushFloat  m_fPrevScale;
 	OffsetParam m_Params;
-	CPoint      m_MouseDownPos;
+	SDesignerPoint      m_MouseDownPos;
 	std::vector<_smart_ptr<OffsetManipulator>> m_OffsetManipulators;
 };
 }

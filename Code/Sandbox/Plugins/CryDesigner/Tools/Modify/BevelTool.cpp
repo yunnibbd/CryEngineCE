@@ -140,7 +140,7 @@ bool BevelTool::PP0_Initialize(bool bSpreadEdge)
 	return true;
 }
 
-bool BevelTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool BevelTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	m_nMousePrevY = point.y;
 
@@ -1009,7 +1009,7 @@ std::vector<PolygonPtr> BevelTool::CreateFirstEvenSubdividedApexPolygons(const s
 	return subdividedPolygons;
 }
 
-bool BevelTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool BevelTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_BevelMode != eBevelMode_Nothing)
 	{

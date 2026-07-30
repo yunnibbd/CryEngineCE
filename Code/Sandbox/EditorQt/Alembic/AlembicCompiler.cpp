@@ -203,9 +203,9 @@ private:
 
 bool CAlembicCompiler::CompileAlembic(string& fileName, const string& fullPath, bool showDialog)
 {
-	const CString rcFilePath = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), fullPath.GetString());
+	const string rcFilePath = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), fullPath.c_str());
 
-	const string configPath = PathUtil::ReplaceExtension(rcFilePath.GetString(), "cbc");
+	const string configPath = PathUtil::ReplaceExtension(rcFilePath.c_str(), "cbc");
 	XmlNodeRef config = FileUtils::FileExists(configPath) ? XmlHelpers::LoadXmlFromFile(configPath) : XmlNodeRef();
 	CAlembicCompileDialog dialog(config);
 
@@ -221,11 +221,11 @@ bool CAlembicCompiler::CompileAlembic(string& fileName, const string& fullPath, 
 		const double positionPrecision = dialog.GetPositionPrecision();
 		const char* const vertexIndexFormat = (sizeof(vtx_idx) == sizeof(uint16)) ? "u16" : "u32";
 
-		string targetPath = PathUtil::ReplaceExtension(rcFilePath.GetString(), CRY_GEOM_CACHE_FILE_EXT);
+		string targetPath = PathUtil::ReplaceExtension(rcFilePath.c_str(), CRY_GEOM_CACHE_FILE_EXT);
 		Private_AlembicCompiler::CTemporaryAsset tmpAsset(targetPath);
 		const string tmpDir = PathUtil::GetPathWithoutFilename(tmpAsset.GetTmpPath());
 
-		CString additionalSettings;
+		string additionalSettings;
 		additionalSettings.Format("/refresh /threads=\"processors\" /targetroot=\"%s\" /upAxis=\"%s\" /playbackFromMemory=\"%s\""
 		                          " /blockCompressionFormat=\"%s\" /meshPrediction=\"%s\" /useBFrames=\"%s\" /indexFrameDistance=\"%d\" /positionPrecision=\"%g\""
 		                          " /vertexIndexFormat=\"%s\" /faceSetNumberingBase=\"%s\"",
@@ -233,7 +233,7 @@ bool CAlembicCompiler::CompileAlembic(string& fileName, const string& fullPath, 
 
 		bool bResult = false;
 
-		CResourceCompilerDialog rcDialog(rcFilePath.GetString(), additionalSettings.GetString(), [&](const CResourceCompilerHelper::ERcCallResult result)
+		CResourceCompilerDialog rcDialog(rcFilePath.c_str(), additionalSettings.c_str(), [&](const CResourceCompilerHelper::ERcCallResult result)
 		{
 			if (result != CResourceCompilerHelper::eRcCallResult_success || !tmpAsset.CreateDestinationAssets())
 			{

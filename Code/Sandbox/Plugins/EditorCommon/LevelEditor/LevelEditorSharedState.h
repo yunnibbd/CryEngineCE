@@ -17,7 +17,6 @@
 #include "LevelEditor/Tools/EditTool.h"
 
 class CPickObjectTool;
-struct CRuntimeClass;
 
 //! Callback class passed to PickObject.
 struct IPickObjectCallback

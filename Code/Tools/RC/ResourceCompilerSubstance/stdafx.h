@@ -9,7 +9,7 @@
 #include <CryCore/Platform/platform.h>
 
 #define CRY_USE_ATL
-#include <CryCore/Platform/CryAtlMfc.h>
+#include <CryCore/Platform/CryAtl.h>
 
 #include <CryMath/Cry_Math.h>
 #include <CryString/CryPath.h>
@@ -21,5 +21,4 @@
 #include <map>
 
 extern HMODULE g_hInst;
-
 

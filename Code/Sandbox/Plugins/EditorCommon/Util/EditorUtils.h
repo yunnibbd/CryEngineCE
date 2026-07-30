@@ -53,7 +53,7 @@ struct EDITOR_COMMON_API HeapCheck
 	#define HEAP_CHECK
 #endif
 
-#define MAKE_SURE(x, action) { if (!(x)) { ASSERT(0 && # x); action; } }
+#define MAKE_SURE(x, action) { if (!(x)) { CRY_ASSERT(0 && # x); action; } }
 
 namespace EditorUtils
 {
@@ -326,8 +326,3 @@ EDITOR_COMMON_API void ParsePropertyString(
   const std::function<void(const char* pKey, size_t keyLength, const char* pValue, size_t valueLength)>& fn);
 
 EDITOR_COMMON_API Vec3 ConvertToTextPos(const Vec3& pos, const Matrix34& tm, IDisplayViewport* view, bool bDisplay2D);
-
-class CArchive;
-
-EDITOR_COMMON_API CArchive& operator<<(CArchive& ar, const string& str); // for CString conversion
-EDITOR_COMMON_API CArchive& operator>>(CArchive& ar, string& str);       // for CString conversion

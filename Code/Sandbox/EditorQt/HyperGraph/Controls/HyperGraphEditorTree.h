@@ -4,6 +4,10 @@
 
 #include "HyperGraph/HyperGraph.h"
 
+#include <QColor>
+#include <QPoint>
+#include <QTreeWidget>
+
 class CEntityObject;
 class CPrefabObject;
 class CHyperFlowGraph;
@@ -28,7 +32,7 @@ class CHyperFlowGraph;
  * -- Ines 2017
  */
 
-class CHyperGraphsTreeCtrl : public CXTTreeCtrl, private IHyperGraphManagerListener
+class CHyperGraphsTreeCtrl : public QTreeWidget, private IHyperGraphManagerListener
 {
 private:
 	// Important: keep in sync with the order of IFlowGraph::EFlowGraphType
@@ -47,64 +51,81 @@ private:
 	};
 
 public:
-	typedef std::vector<HTREEITEM> TDTreeItems;
+	using Item = QTreeWidgetItem*;
+	using TDTreeItems = std::vector<Item>;
 
-	CHyperGraphsTreeCtrl();
+	explicit CHyperGraphsTreeCtrl(QWidget* pParent = nullptr);
 	~CHyperGraphsTreeCtrl();
-
-	virtual BOOL Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID);
 
 	void         PrepareLevelUnload();
 	void         SetIgnoreReloads(bool bIgnore) { m_bIgnoreReloads = bIgnore; }
 
 	void         GetSelectedItems(TDTreeItems& rchSelectedTreeItems);
 	void         SetCurrentGraph(CHyperGraph* pGraph);
-	void         GetTypeDataForGraph(CHyperGraph* pGraph, EFlowGraphImage& outType, HTREEITEM& outHTopLevelFolder);
+	void         GetTypeDataForGraph(CHyperGraph* pGraph, EFlowGraphImage& outType, Item& outTopLevelFolder);
+	Item         GetGraphItem(CHyperGraph* pGraph) const;
 
 	void         UpdateGraphLabel(CHyperGraph* pGraph);
 
-	void         RenameFolder(HTREEITEM hFolderItem, CString& newName);
-	void         RenameFolderByName(HTREEITEM hParentItem, CString& folderName, CString& newName);
-	void         RenameParentFolder(HTREEITEM hChildItem, CString& newName);
+	void         RenameFolder(Item pFolderItem, const string& newName);
+	void         RenameFolderByName(Item pParentItem, const string& folderName, const string& newName);
+	void         RenameParentFolder(Item pChildItem, const string& newName);
 
 	void         AddGraphToTree(CHyperFlowGraph* pFlowGraph, bool isRebuild);
-	void         RenameGraphItem(HTREEITEM hGraphItem, CString& newName);
+	void         RenameGraphItem(Item pGraphItem, const string& newName);
 	bool         DeleteGraphItem(CHyperGraph* pGraph);
 
 	void         FullReload();
 
+	Item InsertItem(const string& text, int image, Item pParent = nullptr);
+	void SetItemData(Item pItem, CHyperGraph* pGraph);
+	CHyperGraph* GetItemData(Item pItem) const;
+	void SetItemText(Item pItem, const string& text);
+	string GetItemText(Item pItem) const;
+	void SetItemBold(Item pItem, bool bold);
+	void SetItemColor(Item pItem, const QColor& color);
+	void SetItemImage(Item pItem, int image);
+	bool ItemHasChildren(Item pItem) const;
+	Item GetNextSiblingItem(Item pItem) const;
+	Item GetChildItem(Item pItem) const;
+	Item GetParentItem(Item pItem) const;
+	bool DeleteItem(Item pItem);
+	void DeleteAllItems();
+	void EnsureVisible(Item pItem);
+	void SelectItem(Item pItem);
+	void EnableMultiSelect(bool enabled);
+	void SetRedraw(bool enabled);
+	void Invalidate();
+	Item ItemAtGlobalPosition(const QPoint& globalPosition) const;
+
 private:
 	virtual void OnHyperGraphManagerEvent(EHyperGraphEvent event, IHyperGraph* pGraph, IHyperNode* pNode);
 
-	void         SortChildrenWithFoldersFirst(HTREEITEM hParent);
+	void         SortChildrenWithFoldersFirst(Item pParent);
 
-	void         AddGraphItemToTree(bool isRebuild, CString graphName, CHyperFlowGraph* pFlowGraph, EFlowGraphImage eType, HTREEITEM hParentfolder = NULL);
-	void         DeleteEmptyParentFolders(HTREEITEM hFirstParent);
+	void         AddGraphItemToTree(bool isRebuild, const string& graphName, CHyperFlowGraph* pFlowGraph, EFlowGraphImage eType, Item pParentFolder = nullptr);
+	void         DeleteEmptyParentFolders(Item pFirstParent);
 
 
 
 	CHyperGraph* m_pCurrentGraph;
 	bool         m_bIgnoreReloads;
-	CImageList   m_imageList;
-
-
-	// inner duplicate representation for the tree. the MFC tree is quite inflexible
 	struct STreeFolder
 	{
-		HTREEITEM hItem;
-		CString name;
+		Item item;
+		string name;
 		EFlowGraphImage folderID;
-		std::map<CString, HTREEITEM, stl::less_stricmp<CString>> subFolders;
+		std::map<string, Item, stl::less_stricmp<string>> subFolders;
 
 		STreeFolder()
-			: hItem(NULL)
+			: item(nullptr)
 			, name("")
 			, folderID(eFGI_Disabled)
 		{}
-		STreeFolder(CXTTreeCtrl* pTreeCtrl, char* name, EFlowGraphImage folderID)
+		STreeFolder(CHyperGraphsTreeCtrl* pTreeCtrl, const char* name, EFlowGraphImage folderID)
 			: name(name), folderID(folderID)
 		{
-			hItem = pTreeCtrl->InsertItem(name, folderID, folderID);
+			item = pTreeCtrl->InsertItem(name, folderID);
 		}
 		~STreeFolder()
 		{
@@ -112,4 +133,5 @@ private:
 		}
 	};
 	std::array<STreeFolder, 8> m_topLevelFolders;
+	std::unordered_map<CHyperGraph*, Item> m_graphItems;
 };

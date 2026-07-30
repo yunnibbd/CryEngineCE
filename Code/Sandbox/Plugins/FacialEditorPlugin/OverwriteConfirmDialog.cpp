@@ -2,40 +2,42 @@
 
 #include "stdafx.h"
 #include "OverwriteConfirmDialog.h"
-#include "Resource.h"
 
-BEGIN_MESSAGE_MAP(COverwriteConfirmDialog, CDialog)
-ON_COMMAND_EX(IDYES, OnCommand)
-ON_COMMAND_EX(IDNO, OnCommand)
-ON_COMMAND_EX(ID_YES_ALL, OnCommand)
-ON_COMMAND_EX(ID_NO_ALL, OnCommand)
-END_MESSAGE_MAP()
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QPushButton>
+#include <QVBoxLayout>
 
-COverwriteConfirmDialog::COverwriteConfirmDialog(CWnd* pParentWindow, const char* szMessage, const char* szCaption)
-	: CDialog(IDD_CONFIRM_OVERWRITE, pParentWindow), message(szMessage), caption(szCaption)
+COverwriteConfirmDialog::COverwriteConfirmDialog(QWidget* pParent, const char* szMessage, const char* szCaption)
+	: CEditorDialog(QStringLiteral("FacialOverwriteConfirm"), pParent)
 {
+	setWindowTitle(QString::fromLocal8Bit(szCaption ? szCaption : ""));
+
+	auto* pMessage = new QLabel(QString::fromLocal8Bit(szMessage ? szMessage : ""), this);
+	pMessage->setWordWrap(true);
+	pMessage->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+	auto* pButtons = new QDialogButtonBox(this);
+	auto* pNoButton = pButtons->addButton(tr("&No"), QDialogButtonBox::RejectRole);
+	auto* pYesButton = pButtons->addButton(tr("&Yes"), QDialogButtonBox::AcceptRole);
+	auto* pNoAllButton = pButtons->addButton(tr("No to A&ll"), QDialogButtonBox::DestructiveRole);
+	auto* pYesAllButton = pButtons->addButton(tr("Yes to &All"), QDialogButtonBox::ActionRole);
+	pNoButton->setDefault(true);
+
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addWidget(pMessage, 1);
+	pLayout->addWidget(pButtons);
+	setLayout(pLayout);
+
+	connect(pNoButton, &QPushButton::clicked, this, [this]() { done(IDNO); });
+	connect(pYesButton, &QPushButton::clicked, this, [this]() { done(IDYES); });
+	connect(pNoAllButton, &QPushButton::clicked, this, [this]() { done(ID_NO_ALL); });
+	connect(pYesAllButton, &QPushButton::clicked, this, [this]() { done(ID_YES_ALL); });
+
+	resize(460, 140);
 }
 
-BOOL COverwriteConfirmDialog::OnInitDialog()
+int COverwriteConfirmDialog::DoModal()
 {
-	CDialog::OnInitDialog();
-
-	messageEdit.SetWindowText(message.c_str());
-	SetWindowText(message.c_str());
-
-	return TRUE;
-}
-
-void COverwriteConfirmDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_MESSAGE, messageEdit);
-}
-
-BOOL COverwriteConfirmDialog::OnCommand(UINT uID)
-{
-	EndDialog(uID);
-
-	return TRUE;
+	return exec();
 }

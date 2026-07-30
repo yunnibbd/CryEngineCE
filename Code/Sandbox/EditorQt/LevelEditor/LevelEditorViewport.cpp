@@ -295,7 +295,7 @@ bool CLevelEditorViewport::DropHasAsset(const CDragDropData& dragDropData)
 
 bool CLevelEditorViewport::ApplyAsset(const CDragDropData& dragDropData, QDropEvent* pDropEvent, EDragEvent eventId)
 {
-	CPoint point(pDropEvent->pos().x(), pDropEvent->pos().y());
+	POINT point{ pDropEvent->pos().x(), pDropEvent->pos().y() };
 	HitContext hitContext(this);
 
 	CAsset* pAsset = Private_AssetDrag::GetAsset(dragDropData);
@@ -1013,12 +1013,13 @@ Vec3 CLevelEditorViewport::ViewToWorld(POINT vp, bool* collideWithTerrain, bool 
 	if (!m_renderer)
 		return Vec3(0, 0, 0);
 
-	CRect rcClient;
+	RECT rcClient;
 	GetClientRect(&rcClient);
-	CRect rc = rcClient;
+	const int clientWidth = rcClient.right - rcClient.left;
+	const int clientHeight = rcClient.bottom - rcClient.top;
 
-	vp.x = vp.x * m_currentResolution.width / (float)rc.Width();
-	vp.y = vp.y * m_currentResolution.height / (float)rc.Height();
+	vp.x = vp.x * m_currentResolution.width / (float)clientWidth;
+	vp.y = vp.y * m_currentResolution.height / (float)clientHeight;
 
 	Vec3 pos0;
 	if (!m_Camera.Unproject(Vec3(vp.x, m_currentResolution.height - vp.y, 0), pos0))
@@ -1146,12 +1147,13 @@ Vec3 CLevelEditorViewport::ViewToWorldNormal(POINT vp, bool onlyTerrain, bool bT
 
 	SScopedCurrentContext context(this);
 
-	CRect rcClient;
+	RECT rcClient;
 	GetClientRect(&rcClient);
-	CRect rc = rcClient;
+	const int clientWidth = rcClient.right - rcClient.left;
+	const int clientHeight = rcClient.bottom - rcClient.top;
 
-	vp.x = vp.x * m_currentResolution.width / (float)rc.Width();
-	vp.y = vp.y * m_currentResolution.height / (float)rc.Height();
+	vp.x = vp.x * m_currentResolution.width / (float)clientWidth;
+	vp.y = vp.y * m_currentResolution.height / (float)clientHeight;
 
 	Vec3 pos0(0, 0, 0), pos1(0, 0, 0);
 	if (!GetCamera().Unproject(Vec3(vp.x, m_currentResolution.height - vp.y, 0), pos0))
@@ -1274,9 +1276,7 @@ bool CLevelEditorViewport::MouseCallback(EMouseEvent event, POINT& point, int fl
 		CRuler* pRuler = GetIEditor()->GetRuler();
 		if (pRuler)
 		{
-			CPoint legacyPoint(point);
-			const bool handled = pRuler->MouseCallback(this, event, legacyPoint, flags);
-			point = legacyPoint;
+			const bool handled = pRuler->MouseCallback(this, event, point, flags);
 			if (handled)
 				return true;
 		}

@@ -2,27 +2,28 @@
 
 #pragma once
 
-#include "Dialogs/GenericSelectItemDialog.h"
+#include <CryString/CryString.h>
+#include <QDialog>
 
 struct ICharacterInstance;
+class QTreeWidget;
 
-class CSelectAnimationDialog : public CGenericSelectItemDialog
+class CSelectAnimationDialog : public QDialog
 {
-	DECLARE_DYNAMIC(CSelectAnimationDialog)
-	CSelectAnimationDialog(CWnd* pParent = NULL);
-	virtual ~CSelectAnimationDialog() {}
+public:
+	explicit CSelectAnimationDialog(QWidget* pParent = nullptr);
 
-	void    SetCharacterInstance(ICharacterInstance* pCharacterInstance);
-	CString GetSelectedItem();
+	void   SetCharacterInstance(ICharacterInstance* pCharacterInstance);
+	void   PreSelectItem(const string& name);
+	int    DoModal();
+	string GetSelectedItem() const;
 
-protected:
-	virtual BOOL OnInitDialog();
+private:
+	void Populate();
+	void UpdateSelection();
 
-	// Derived Dialogs should override this
-	virtual void GetItems(std::vector<SItem>& outItems);
-
-	// Called whenever an item gets selected
-	virtual void ItemSelected();
-
-	ICharacterInstance* m_pCharacterInstance;
+	ICharacterInstance* m_pCharacterInstance = nullptr;
+	QTreeWidget*         m_pTree = nullptr;
+	string               m_preselectedItem;
+	string               m_selectedItem;
 };

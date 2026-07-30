@@ -133,7 +133,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	case ePropertySOClass:
 	{
 		CSmartObjectClassDialog soDlg;
-		soDlg.SetSOClass(CString(oldValue));
+		soDlg.SetSOClass(oldValue);
 		if (soDlg.DoModal() == IDOK)
 		{
 			newValue = soDlg.GetSOClass();
@@ -144,7 +144,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	case ePropertySOClasses:
 	{
 		CSmartObjectClassDialog soDlg(nullptr, true);
-		soDlg.SetSOClass(CString(oldValue));
+		soDlg.SetSOClass(oldValue);
 		if (soDlg.DoModal() == IDOK)
 		{
 			newValue = soDlg.GetSOClass();
@@ -158,7 +158,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	{
 		// true = allow multiple smart-object states (careful: this is a quickfix to prevent a crash, as in single-state mode there's the CTreeCtrl missing)
 		CSmartObjectStateDialog soDlg(nullptr, true);
-		soDlg.SetSOState(CString(oldValue));
+		soDlg.SetSOState(oldValue);
 		if (soDlg.DoModal() == IDOK)
 		{
 			newValue = soDlg.GetSOState();
@@ -168,12 +168,12 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	}
 	case ePropertySOStatePattern:
 	{
-		CString sPattern = oldValue;
+		string sPattern = oldValue;
 		CSmartObjectPatternDialog soPatternDlg;
-		if (sPattern.Find('|') < 0)
+		if (sPattern.find('|') == string::npos)
 		{
 			CSmartObjectStateDialog soDlg(nullptr, true, true);
-			soDlg.SetSOState(CString(oldValue));
+			soDlg.SetSOState(oldValue);
 			switch (soDlg.DoModal())
 			{
 			case IDOK:
@@ -197,7 +197,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	case ePropertySOAction:
 	{
 		CSmartObjectActionDialog soDlg(nullptr);
-		soDlg.SetSOAction(CString(oldValue));
+		soDlg.SetSOAction(oldValue);
 		if (soDlg.DoModal() == IDOK)
 		{
 			newValue = soDlg.GetSOAction();
@@ -211,7 +211,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 		int f = oldValue.find(':');
 		if (f > 0)
 		{
-			soDlg.SetSOHelper(CString(oldValue.Left(f)), CString(oldValue.Mid(f + 1)));
+			soDlg.SetSOHelper(oldValue.Left(f), oldValue.Mid(f + 1));
 			if (soDlg.DoModal() == IDOK)
 			{
 				newValue = soDlg.GetSOHelper();
@@ -230,7 +230,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 		int f = oldValue.find(':');
 		if (f > 0)
 		{
-			soDlg.SetSOHelper(CString(oldValue.Left(f)), CString(oldValue.Mid(f + 1)));
+			soDlg.SetSOHelper(oldValue.Left(f), oldValue.Mid(f + 1));
 			if (soDlg.DoModal() == IDOK)
 			{
 				newValue = soDlg.GetSOHelper();
@@ -250,7 +250,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 		int f = oldValue.find(':');
 		if (f > 0)
 		{
-			soDlg.SetSOHelper(CString(oldValue.Left(f)), CString(oldValue.Mid(f + 1)));
+			soDlg.SetSOHelper(oldValue.Left(f), oldValue.Mid(f + 1));
 			if (soDlg.DoModal() == IDOK)
 			{
 				newValue = soDlg.GetSOHelper();
@@ -266,7 +266,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	case ePropertySOEvent:
 	{	
 		CSmartObjectEventDialog soDlg;
-		soDlg.SetSOEvent(CString(oldValue));
+		soDlg.SetSOEvent(oldValue);
 		if (soDlg.DoModal() == IDOK)
 		{
 			newValue = soDlg.GetSOEvent();
@@ -277,7 +277,7 @@ bool CSmartObjectEditorPlugin::OnEditDeprecatedProperty(int type, const string& 
 	case ePropertySOTemplate:
 	{
 		CSmartObjectTemplateDialog soDlg;
-		soDlg.SetSOTemplate(CString(oldValue));
+		soDlg.SetSOTemplate(oldValue.c_str());
 		if (soDlg.DoModal() == IDOK)
 		{
 			newValue = soDlg.GetSOTemplate();

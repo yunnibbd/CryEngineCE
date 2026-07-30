@@ -21,15 +21,15 @@ public:
 	void Enter() override;
 	void Serialize(Serialization::IArchive& ar);
 
-	bool OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	void OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator* pManipulator, const SDragData& dragData) override;
 
 	void OnManipulatorBegin(
 	  IDisplayViewport* pView,
 	  ITransformManipulator* pManipulator,
-	  CPoint& point,
+	  SDesignerPoint& point,
 	  int flags) override;
 
 	void OnManipulatorEnd(

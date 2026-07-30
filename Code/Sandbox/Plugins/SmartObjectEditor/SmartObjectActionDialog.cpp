@@ -1,145 +1,70 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "stdafx.h"
+#include "StdAfx.h"
+
 #include "SmartObjectActionDialog.h"
+#include "SmartObjectEditorBridge.h"
 
-#include "AI/AIManager.h"
-#include "HyperGraph/FlowGraphManager.h"
-#include "HyperGraph/FlowGraph.h"
-
-#include <CryAISystem/IAISystem.h>
-#include <CryAISystem/IAgent.h>
 #include <CryAISystem/IAIAction.h>
+#include <CryAISystem/IAgent.h>
+#include <CryAISystem/IAISystem.h>
 
-// CSmartObjectActionDialog dialog
-
-IMPLEMENT_DYNAMIC(CSmartObjectActionDialog, CDialog)
-CSmartObjectActionDialog::CSmartObjectActionDialog(CWnd* pParent /*=NULL*/)
-	: CDialog(CSmartObjectActionDialog::IDD, pParent)
+CSmartObjectActionDialog::CSmartObjectActionDialog(QWidget* pParent)
+	: CSmartObjectListDialog(QStringLiteral("SmartObjectActions"), tr("AI Actions"), tr("&Choose AI Action:"), pParent)
 {
+	SetButtonsEnabled(true, true, false, true);
+	OnRefreshBtn();
 }
-
-CSmartObjectActionDialog::~CSmartObjectActionDialog()
-{
-}
-
-void CSmartObjectActionDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_ANCHORS, m_wndActionList);
-}
-
-BEGIN_MESSAGE_MAP(CSmartObjectActionDialog, CDialog)
-ON_LBN_DBLCLK(IDC_ANCHORS, OnLbnDblClk)
-ON_LBN_SELCHANGE(IDC_ANCHORS, OnLbnSelchangeAction)
-ON_BN_CLICKED(IDC_NEW, OnNewBtn)
-ON_BN_CLICKED(IDEDIT, OnEditBtn)
-ON_BN_CLICKED(IDREFRESH, OnRefreshBtn)
-END_MESSAGE_MAP()
-
-// CSmartObjectStateDialog message handlers
 
 void CSmartObjectActionDialog::OnNewBtn()
 {
-	string filename;
-	if (GetIEditor()->GetAIManager()->NewAction(filename))
-	{
-		m_sSOAction = PathUtil::GetFileName((const char*)filename);
-		IAIAction* pAction = gEnv->pAISystem->GetAIActionManager()->GetAIAction(m_sSOAction);
-		if (pAction)
-		{
-			CFlowGraphManager* pManager = GetIEditor()->GetFlowGraphManager();
-			CHyperFlowGraph* pFlowGraph = pManager->FindGraphForAction(pAction);
-			assert(pFlowGraph);
-			if (pFlowGraph)
-				pManager->OpenView(pFlowGraph);
+	if (!CreateAndOpenSmartObjectAction(m_soAction))
+		return;
 
-			EndDialog(IDOK);
-		}
-	}
+	accept();
 }
 
 void CSmartObjectActionDialog::OnEditBtn()
 {
-	//	EndDialog( IDCANCEL );
-
-	IAIAction* pAction = gEnv->pAISystem->GetAIActionManager()->GetAIAction(m_sSOAction);
-	if (pAction)
-	{
-		CFlowGraphManager* pManager = GetIEditor()->GetFlowGraphManager();
-		CHyperFlowGraph* pFlowGraph = pManager->FindGraphForAction(pAction);
-		assert(pFlowGraph);
-		if (pFlowGraph)
-			pManager->OpenView(pFlowGraph);
-	}
+	OpenSmartObjectAction(m_soAction.c_str());
 }
 
 void CSmartObjectActionDialog::OnRefreshBtn()
 {
-	// add empty string item
-	m_wndActionList.ResetContent();
-	m_wndActionList.AddString("");
+	const string selectedAction = m_soAction;
+	ClearItems();
+	AddItem(QString());
 
-	typedef std::vector<string> TSOActionsVec;
-	TSOActionsVec vecSOActions;
-	GetSmartObjectActions(vecSOActions);
-	for (TSOActionsVec::iterator it = vecSOActions.begin(); it != vecSOActions.end(); ++it)
-		m_wndActionList.AddString((*it).GetString());
-	m_wndActionList.SelectString(-1, m_sSOAction);
+	std::vector<string> actions;
+	GetSmartObjectActions(actions);
+	for (const string& action : actions)
+		AddItem(QString::fromLocal8Bit(action.c_str()));
+
+	SelectItem(QString::fromLocal8Bit(selectedAction.c_str()));
 }
 
-void CSmartObjectActionDialog::OnLbnDblClk()
+void CSmartObjectActionDialog::OnSelectionChanged()
 {
-	if (m_wndActionList.GetCurSel() >= 0)
-		EndDialog(IDOK);
-}
-
-void CSmartObjectActionDialog::OnLbnSelchangeAction()
-{
-	SetDlgItemText(IDCANCEL, "Cancel");
-	GetDlgItem(IDOK)->EnableWindow(TRUE);
-
-	int nSel = m_wndActionList.GetCurSel();
-	if (nSel == LB_ERR)
-		return;
-	m_wndActionList.GetText(nSel, m_sSOAction);
-}
-
-BOOL CSmartObjectActionDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-	SetWindowText("AI Actions");
-	SetDlgItemText(IDC_LISTCAPTION, "&Choose AI Action:");
-
-	GetDlgItem(IDC_NEW)->EnableWindow(TRUE);
-	GetDlgItem(IDEDIT)->EnableWindow(TRUE);
-	GetDlgItem(IDDELETE)->EnableWindow(FALSE);
-	GetDlgItem(IDREFRESH)->EnableWindow(TRUE);
-
-	OnRefreshBtn();
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
+	MarkSelectionChanged();
+	SetOkEnabled(HasSelection());
+	if (HasSelection())
+		m_soAction = SelectedText().toLocal8Bit().constData();
 }
 
 void CSmartObjectActionDialog::GetSmartObjectActions(std::vector<string>& values) const
 {
+	values.clear();
 	if (!gEnv->pAISystem)
 		return;
 
-	IAIActionManager* pAIActionManager = gEnv->pAISystem->GetAIActionManager();
-	assert(pAIActionManager);
-	if (!pAIActionManager)
+	IAIActionManager* pActionManager = gEnv->pAISystem->GetAIActionManager();
+	CRY_ASSERT(pActionManager);
+	if (!pActionManager)
 		return;
 
-	values.clear();
-
-	for (int i = 0; IAIAction* pAIAction = pAIActionManager->GetAIAction(i); ++i)
+	for (int index = 0; IAIAction* pAction = pActionManager->GetAIAction(index); ++index)
 	{
-		const char* szActionName = pAIAction->GetName();
-		if (szActionName)
-		{
-			values.push_back(szActionName);
-		}
+		if (const char* szName = pAction->GetName())
+			values.emplace_back(szName);
 	}
 }

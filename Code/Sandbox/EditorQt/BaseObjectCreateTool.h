@@ -2,6 +2,7 @@
 #pragma once
 
 #include "LevelEditor/Tools/EditTool.h"
+#include <EditorGeometry.h>
 
 class QMimeData;
 
@@ -23,11 +24,11 @@ private:
 
 	virtual bool CanStartCreation() = 0;
 	// Has view and click point parameter to calculate a start location for the newly created object
-	virtual void StartCreation(CViewport* pView = nullptr, const CPoint& point = CPoint()) = 0;
+	virtual void StartCreation(CViewport* pView = nullptr, const SEditorPoint& point = SEditorPoint()) = 0;
 	virtual void FinishObjectCreation() = 0;
 	virtual void CancelCreation(bool clear = true) = 0;
 	virtual bool IsValidDragData(const QMimeData* pData, bool acceptValue) = 0;
 	virtual bool ObjectWasCreated() const = 0;
 
-	virtual void FinishCreation(bool restart, CViewport* pView = nullptr, const CPoint& point = CPoint());
+	virtual void FinishCreation(bool restart, CViewport* pView = nullptr, const SEditorPoint& point = SEditorPoint());
 };

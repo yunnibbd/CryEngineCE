@@ -52,16 +52,35 @@
 #include <QVector>
 #endif // USE_PCH
 
-#define CRY_USE_XT
 #define CRY_USE_ATL
 #define CRY_SUPPRESS_CRYENGINE_WINDOWS_FUNCTION_RENAMING // Because we depend on having wrappers for GetObjectA/W and LoadLibraryA/W variants.
-#include <CryCore/Platform/CryAtlMfc.h>
+#include <CryCore/Platform/CryAtl.h>
+
+#ifndef ASSERT
+	#define ASSERT(expression) CRY_ASSERT(expression)
+#endif
+#ifndef VERIFY
+	#define VERIFY(expression) CRY_VERIFY(expression)
+#endif
+
+#include <EditorGeometry.h>
 
 #include <CryCore/Project/ProjectDefines.h>
 
 #ifdef USE_PCH
 // Shell Extensions.
 #include <Shlwapi.h>
+#include <shellapi.h>
+#include <shlobj.h>
+
+class CScopedWaitCursor
+{
+public:
+	CScopedWaitCursor() { QApplication::setOverrideCursor(Qt::WaitCursor); }
+	~CScopedWaitCursor() { QApplication::restoreOverrideCursor(); }
+	CScopedWaitCursor(const CScopedWaitCursor&) = delete;
+	CScopedWaitCursor& operator=(const CScopedWaitCursor&) = delete;
+};
 
 #include "Util/BoostPythonHelpers.h"
 

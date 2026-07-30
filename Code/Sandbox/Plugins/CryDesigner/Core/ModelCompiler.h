@@ -49,8 +49,6 @@ public:
 	void         RemoveFlags(int nFlags)      { m_nCompilerFlag &= (~nFlags); }
 	bool         CheckFlags(int nFlags) const { return (m_nCompilerFlag & nFlags) ? true : false; }
 
-	void         SaveMesh(CArchive& ar, CBaseObject* pObj, Model* pModel);
-	bool         LoadMesh(CArchive& ar, CBaseObject* pObj, Model* pModel);
 	bool         SaveMesh(int nVersion, std::vector<char>& buffer, CBaseObject* pObj, Model* pModel);
 	bool         LoadMesh(int nVersion, std::vector<char>& buffer, CBaseObject* pObj, Model* pModel);
 

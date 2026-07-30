@@ -2,15 +2,16 @@
 
 #pragma once
 
-#include "Controls/NumberCtrl.h"
+#include <Controls/EditorDialog.h>
 
-class CJoystickPropertiesDlg : public CDialog
+class QCheckBox;
+class QDoubleSpinBox;
+class QLineEdit;
+
+class CJoystickPropertiesDlg : public CEditorDialog
 {
-	DECLARE_DYNAMIC(CJoystickPropertiesDlg)
-
 public:
-	CJoystickPropertiesDlg(CWnd* pParent = NULL);   // standard constructor
-	virtual ~CJoystickPropertiesDlg();
+	explicit CJoystickPropertiesDlg(QWidget* pParent = nullptr);
 
 	void  SetChannelName(int axis, const string& channelName);
 	void  SetChannelFlipped(int axis, bool flipped);
@@ -21,23 +22,20 @@ public:
 	float GetVideoOffset(int axis) const;
 
 	void  SetChannelEnabled(int axis, bool enabled);
+	int   DoModal();
 
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
+private:
+	void LoadValues();
+	void StoreValues();
 
-	DECLARE_MESSAGE_MAP()
+	QLineEdit*      m_nameEdits[2];
+	QDoubleSpinBox* m_scaleEdits[2];
+	QCheckBox*      m_flippedButtons[2];
+	QDoubleSpinBox* m_offsetEdits[2];
 
-	BOOL         OnInitDialog();
-	virtual void OnOK();
-
-	CEdit       m_nameEdits[2];
-	CNumberCtrl m_scaleEdits[2];
-	CButton     m_flippedButtons[2];
-	CNumberCtrl m_offsetEdits[2];
-
-	string      m_names[2];
-	float       m_scales[2];
-	bool        m_flippeds[2];
-	float       m_offsets[2];
-	bool        m_enableds[2];
+	string m_names[2];
+	float  m_scales[2];
+	bool   m_flippeds[2];
+	float  m_offsets[2];
+	bool   m_enableds[2];
 };

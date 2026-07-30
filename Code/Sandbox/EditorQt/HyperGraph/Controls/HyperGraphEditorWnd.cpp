@@ -34,6 +34,7 @@
 #include "HyperGraph/Nodes/BlackBoxNode.h"
 
 #include "HyperGraphEditorNodeList.h"
+#include "HyperGraphEditorBridge.h"
 #include "FlowGraphProperties.h"
 #include "FlowGraphSearchCtrl.h"
 #include "FlowGraphDebuggerEditor.h"
@@ -44,80 +45,34 @@
 #include "QtViewPane.h"
 #include "EditorFramework/PersonalizationManager.h"
 #include "Dialogs/GenericSelectItemDialog.h"
-#include "Dialogs/StringInputDialog.h"
+#include "Dialogs/QStringDialog.h"
 #include "Dialogs/QStringDialog.h"
 #include "Controls/QuestionDialog.h"
-#include "Controls/SharedFonts.h"
+#include "FileDialogs/SystemFileDialog.h"
 #include "QT/Widgets/QVarBlockPropertyTree.h"
-#include "Util/MFCUtil.h"
 #include "Util/FileUtil.h"
 
 #include "Objects/EntityObject.h"
 #include "Objects/PrefabObject.h"
 #include "Commands/CommandManager.h"
 
-#include <QMfcApp/qwinwidget.h>
+#include <QCollapsibleFrame.h>
+#include <QAction>
+#include <QActionGroup>
+#include <QDialogButtonBox>
+#include <QFrame>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QPoint>
-#include <QTimer>
+#include <QCursor>
+#include <QScrollArea>
+#include <QSplitter>
+#include <QToolBar>
 #include <QVBoxLayout>
 
-namespace
-{
-const int FlowGraphLayoutVersion = 0x0004;   // bump this up on every substantial pane layout change
-
-void FitEmbeddedQtHostToNativeParent(QWinWidget* pHost)
-{
-	if (!pHost)
-		return;
-
-	auto fitHost = [pHost]()
-	{
-		const HWND hHost = reinterpret_cast<HWND>(pHost->winId());
-		const HWND hParent = ::GetParent(hHost);
-		RECT rc = {};
-		if (!hParent || !::GetClientRect(hParent, &rc))
-			return;
-
-		const int width = rc.right - rc.left;
-		const int height = rc.bottom - rc.top;
-		if (width <= 0 || height <= 0)
-			return;
-
-		pHost->setGeometry(0, 0, width, height);
-		if (pHost->layout())
-		{
-			pHost->layout()->invalidate();
-			pHost->layout()->activate();
-		}
-	};
-
-	fitHost();
-	QTimer::singleShot(0, pHost, fitHost);
-}
-}
-
 #define GRAPH_FILE_FILTER                 "Graph XML Files (*.xml)|*.xml"
-
-#define IDW_HYPERGRAPH_RIGHT_PANE         AFX_IDW_CONTROLBAR_FIRST + 10
-#define IDW_HYPERGRAPH_TREE_PANE          AFX_IDW_CONTROLBAR_FIRST + 11
-#define IDW_HYPERGRAPH_COMPONENTS_PANE    AFX_IDW_CONTROLBAR_FIRST + 12
-#define IDW_HYPERGRAPH_SEARCH_PANE        AFX_IDW_CONTROLBAR_FIRST + 13
-#define IDW_HYPERGRAPH_SEARCHRESULTS_PANE AFX_IDW_CONTROLBAR_FIRST + 14
-#define IDW_HYPERGRAPH_BREAKPOINTS_PANE   AFX_IDW_CONTROLBAR_FIRST + 15
-#define IDW_HYPERGRAPH_TITLEBAR           AFX_IDW_CONTROLBAR_FIRST + 16
-
-#define HYPERGRAPH_DIALOGFRAME_CLASSNAME  "HyperGraphDialog"
-
-#define IDC_HYPERGRAPH_GRAPHS             2
-#define ID_NODE_INPUTS_GROUP              1
-#define ID_NODE_INFO_GROUP                2
-#define ID_GRAPH_INFO_GROUP               3
-#define ID_GRAPH_TOKENS_GROUP             4
-
-#define ID_NODE_INFO                      100
-#define ID_GRAPH_INFO                     110
 
 namespace {
 const char* g_EntitiesFolderName = "Entities";
@@ -127,118 +82,187 @@ const char* g_CustomActionsFolderName = "Custom Actions";
 const char* g_FGModulesFolderName = "FG Modules";
 const char* g_MaterialFXFolderName = "Material FX";
 
+CHyperGraphDialog* GetHyperGraphEditorDialog(bool openIfNeeded)
+{
+	IPane* pPane = GetIEditorImpl()->FindDockable("Flow Graph");
+	if (!pPane && openIfNeeded)
+		pPane = GetIEditorImpl()->CreateDockable("Flow Graph");
+	if (!pPane)
+		return nullptr;
+
+	if (openIfNeeded)
+		GetIEditorImpl()->RaiseDockable(pPane);
+	return qobject_cast<CHyperGraphDialog*>(pPane->GetWidget());
+}
+
+}
+
+CHyperGraphDialog* OpenHyperGraphEditor(IHyperGraph* pGraph)
+{
+	CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(true);
+	if (!pDialog)
+		return nullptr;
+
+	pDialog->SetGraph(static_cast<CHyperGraph*>(pGraph));
+	return pDialog;
+}
+
+void SetHyperGraphEditorEventProcessing(bool active, bool refreshGraphTree)
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+		pDialog->SetIgnoreEvents(!active, refreshGraphTree);
+}
+
+void SetCurrentHyperGraphInEditor(CHyperGraph* pGraph)
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+		pDialog->GetGraphView()->SetGraph(pGraph);
+}
+
+void OpenHyperGraphTokenEditor()
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+		pDialog->OpenGraphTokenEditor();
+}
+
+void FindHyperGraphTokenUsages(const char* tokenName)
+{
+	CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false);
+	if (!pDialog)
+		return;
+
+	CFlowGraphSearchCtrl* pSearch = pDialog->GetSearchControl();
+	if (!pSearch)
+		return;
+
+	CFlowGraphSearchOptions* pOptions = CFlowGraphSearchOptions::GetSearchOptions();
+	pOptions->m_bIncludeValues = true;
+	pOptions->m_findSpecial = CFlowGraphSearchOptions::eFLS_None;
+	pOptions->m_LookinIndex = CFlowGraphSearchOptions::eFL_All;
+	pSearch->Find(tokenName, false, false, true);
+}
+
+void FindHyperGraphPrefabUsages(const char* prefabName)
+{
+	CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(true);
+	if (!pDialog)
+		return;
+
+	CFlowGraphSearchCtrl* pSearch = pDialog->GetSearchControl();
+	if (!pSearch)
+		return;
+
+	CFlowGraphSearchOptions* pOptions = CFlowGraphSearchOptions::GetSearchOptions();
+	pOptions->m_bIncludeValues = true;
+	pOptions->m_findSpecial = CFlowGraphSearchOptions::eFLS_None;
+	pOptions->m_LookinIndex = CFlowGraphSearchOptions::eFL_All;
+	pSearch->Find(prefabName, false, true, true);
+}
+
+bool DetachCurrentHyperGraphAIAction(string& actionName)
+{
+	CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false);
+	if (!pDialog)
+		return false;
+
+	CHyperGraph* pGraph = pDialog->GetGraphView()->GetGraph();
+	IAIAction* pAction = pGraph ? pGraph->GetAIAction() : nullptr;
+	if (!pAction)
+		return false;
+
+	actionName = pAction->GetName();
+	pDialog->GetGraphView()->SetGraph(nullptr);
+	return true;
+}
+
+bool DetachCurrentHyperGraphCustomAction(string& actionName)
+{
+	CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false);
+	if (!pDialog)
+		return false;
+
+	CHyperGraph* pGraph = pDialog->GetGraphView()->GetGraph();
+	ICustomAction* pAction = pGraph ? pGraph->GetCustomAction() : nullptr;
+	if (!pAction)
+		return false;
+
+	actionName = pAction->GetCustomActionGraphName();
+	pDialog->GetGraphView()->SetGraph(nullptr);
+	return true;
+}
+
+IFlowGraph* GetCurrentHyperGraphFlowGraph()
+{
+	CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false);
+	CHyperGraph* pGraph = pDialog ? pDialog->GetGraphView()->GetGraph() : nullptr;
+	return pGraph && pGraph->IsFlowGraph() ? static_cast<CHyperFlowGraph*>(pGraph)->GetIFlowGraph() : nullptr;
+}
+
+void CenterHyperGraphViewAroundNode(CFlowNode* pNode)
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+	{
+		if (CHyperGraphView* pView = pDialog->GetGraphView())
+		{
+			pView->CenterViewAroundNode(pNode, false, 0.95f);
+			pView->setFocus(Qt::OtherFocusReason);
+		}
+	}
+}
+
+void ClearHyperGraphEditorBreakpoints()
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+	{
+		pDialog->ClearBreakpoints();
+		if (CHyperGraphView* pView = pDialog->GetGraphView())
+			pView->InvalidateView(true);
+	}
+}
+
+void NotifyHyperGraphViewSelectionChanged()
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+		pDialog->OnViewSelectionChange();
+}
+
+void SendHyperGraphEditorCommand(unsigned int commandId)
+{
+	if (CHyperGraphDialog* pDialog = GetHyperGraphEditorDialog(false))
+		pDialog->GetGraphView()->HandleCommand(commandId);
 }
 
 //////////////////////////////////////////////////////////////////////////
 // CHyperGraphDialog
 
-class CHyperGraphViewClass : public IViewPaneClass
-{
-	//////////////////////////////////////////////////////////////////////////
-	// IClassDesc
-	//////////////////////////////////////////////////////////////////////////
-	virtual ESystemClassID SystemClassID()   override { return ESYSTEM_CLASS_VIEWPANE; }
-	virtual const char*    ClassName()       override { return "Flow Graph"; }
-	virtual const char*    Category()        override { return "Game"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CHyperGraphDialog); }
-	virtual const char*    GetPaneTitle()    override { return _T("Flow Graph"); }
-	virtual bool           SinglePane()      override { return true; }
-};
-
-REGISTER_CLASS_DESC(CHyperGraphViewClass)
+REGISTER_VIEWPANE_FACTORY(CHyperGraphDialog, "Flow Graph", "Game", true)
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CHyperGraphDialog, CXTPFrameWnd)
-
-BEGIN_MESSAGE_MAP(CHyperGraphDialog, CXTPFrameWnd)
-ON_WM_DESTROY()
-ON_COMMAND(ID_FILE_NEW, OnFileNew)
-ON_COMMAND(ID_FILE_SAVE, OnFileSaveAllExternal)
-ON_COMMAND(ID_FILE_NEWACTION, OnFileNewAction)
-ON_COMMAND(ID_FILE_NEWUIACTION, OnFileNewUIAction)
-ON_COMMAND(ID_FILE_NEWCUSTOMACTION, OnFileNewCustomAction)
-ON_COMMAND(ID_FILE_NEWMATERIALFXGRAPH, OnFileNewMatFXGraph)
-ON_COMMAND(ID_FILE_NEWFGMODULE_GLOBAL, OnFileNewGlobalFGModule)
-ON_COMMAND(ID_FILE_NEWFGMODULE_LEVEL, OnFileNewLevelFGModule)
-ON_COMMAND(ID_FILE_IMPORT, OnFileImport)
-ON_COMMAND(ID_FILE_EXPORT, OnFileExport)
-ON_COMMAND(ID_EDIT_FG_FIND, OnFind)
-ON_COMMAND(ID_FLOWGRAPH_PLAY, OnPlay)
-ON_COMMAND(ID_FLOWGRAPH_STOP, OnStop)
-ON_COMMAND(ID_FLOWGRAPH_DEBUG, OnToggleDebug)
-ON_COMMAND(ID_FLOWGRAPH_DEBUG_ERASE, OnEraseDebug)
-//ON_COMMAND( ID_FLOWGRAPH_PAUSE,OnPause )
-ON_COMMAND(ID_FLOWGRAPH_STEP, OnStep)
-ON_COMMAND(ID_TOOLS_EDITGRAPHTOKENS, OnEditGraphTokens)
-ON_COMMAND(ID_TOOLS_EDITMODULE, OnEditModuleInputsOutputs)
-ON_UPDATE_COMMAND_UI(ID_FLOWGRAPH_DEBUG, OnUpdateDebug)
-ON_UPDATE_COMMAND_UI(ID_FLOWGRAPH_PLAY, OnUpdatePlay)
-ON_COMMAND_EX_RANGE(ID_FLOWGRAPH_TYPE_AIACTION, ID_FLOWGRAPH_TYPE_MATERIALFX, OnDebugFlowgraphTypeToggle)
-ON_UPDATE_COMMAND_UI_RANGE(ID_FLOWGRAPH_TYPE_AIACTION, ID_FLOWGRAPH_TYPE_MATERIALFX, OnDebugFlowgraphTypeUpdate)
-//ON_UPDATE_COMMAND_UI(ID_FLOWGRAPH_PAUSE, OnUpdateStep)
-
-ON_COMMAND_EX_RANGE(ID_COMPONENTS_APPROVED, ID_COMPONENTS_OBSOLETE, OnComponentsViewToggle)
-ON_UPDATE_COMMAND_UI_RANGE(ID_COMPONENTS_APPROVED, ID_COMPONENTS_OBSOLETE, OnComponentsViewUpdate)
-ON_COMMAND_EX(ID_VIEW_GRAPHS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_NODEINPUTS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_COMPONENTS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_BREAKPOINTS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_SEARCH, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_SEARCHRESULTS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_TITLEBAR, OnToggleBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_GRAPHS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_NODEINPUTS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_COMPONENTS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_BREAKPOINTS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_SEARCH, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_SEARCHRESULTS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_TITLEBAR, OnUpdateControlBar)
-
-ON_NOTIFY(TVN_SELCHANGED, IDC_HYPERGRAPH_GRAPHS, OnGraphsSelChanged)
-ON_NOTIFY(NM_RCLICK, IDC_HYPERGRAPH_GRAPHS, OnGraphsRightClick)
-ON_NOTIFY(NM_DBLCLK, IDC_HYPERGRAPH_GRAPHS, OnGraphsDblClick)
-
-ON_COMMAND(ID_UNDO, OnUndo)
-ON_COMMAND(ID_REDO, OnRedo)
-ON_COMMAND(ID_SAVE, OnSave)
-
-ON_NOTIFY(XTP_LBN_SELCHANGE, ID_FG_BACK, OnNavListBoxControlSelChange)
-ON_NOTIFY(XTP_LBN_SELCHANGE, ID_FG_FORWARD, OnNavListBoxControlSelChange)
-ON_NOTIFY(XTP_LBN_POPUP, ID_FG_BACK, OnNavListBoxControlPopup)
-ON_NOTIFY(XTP_LBN_POPUP, ID_FG_FORWARD, OnNavListBoxControlPopup)
-ON_UPDATE_COMMAND_UI(ID_FG_BACK, OnUpdateNav)
-ON_UPDATE_COMMAND_UI(ID_FG_FORWARD, OnUpdateNav)
-ON_COMMAND(ID_FG_FORWARD, OnNavForward)
-ON_COMMAND(ID_FG_BACK, OnNavBack)
-
-ON_COMMAND(ID_TOOLS_CUSTOMIZEKEYBOARD, OnCustomize)
-ON_COMMAND(ID_TOOLS_EXPORT_SHORTCUTS, OnExportShortcuts)
-ON_COMMAND(ID_TOOLS_IMPORT_SHORTCUTS, OnImportShortcuts)
-// XT Commands.
-ON_MESSAGE(XTPWM_DOCKINGPANE_NOTIFY, OnDockingPaneNotify)
-ON_XTP_CREATECONTROL()
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-CHyperGraphDialog::CHyperGraphDialog()
-	: m_isTitleBarVisible(true)
-	, m_pComponentsHost(nullptr)
+CHyperGraphDialog::CHyperGraphDialog(QWidget* pParent)
+	: CDockableEditor(pParent)
+	, m_isTitleBarVisible(true)
+	, m_pTitleBar(nullptr)
 	, m_pComponentsReportCtrl(nullptr)
 	, m_componentsViewMask(EFLN_APPROVED | EFLN_ADVANCED | EFLN_DEBUG)
 	, m_pSearchOptionsView(nullptr)
 	, m_pSearchResultsCtrl(nullptr)
-	, m_pSearchOptionsHost(nullptr)
-	, m_pSearchResultsHost(nullptr)
-	, m_pBreakpointsHost(nullptr)
 	, m_pBreakpointsTreeCtrl(nullptr)
 	, m_pPropertiesHost(nullptr)
 	, m_pPropertiesTree(nullptr)
-	, m_pPropertiesFolder(nullptr)
-	, m_pPropertiesItem(nullptr)
+	, m_pSelectedInputsFrame(nullptr)
+	, m_pSelectedNodeInfoFrame(nullptr)
+	, m_pGraphPropertiesFrame(nullptr)
+	, m_pGraphTokensFrame(nullptr)
 	, m_pSelNodeInfo(nullptr)
 	, m_pGraphProperties(nullptr)
 	, m_pGraphTokens(nullptr)
+	, m_pMainSplitter(nullptr)
+	, m_pLeftSplitter(nullptr)
+	, m_pRightSplitter(nullptr)
+	, m_pPlayAction(nullptr)
+	, m_pStopAction(nullptr)
+	, m_pDebugAction(nullptr)
+	, m_pStepAction(nullptr)
 	, m_pNavGraph(nullptr)
 	, m_bIgnoreObjectEvents(false)
 {
@@ -251,57 +275,14 @@ CHyperGraphDialog::CHyperGraphDialog()
 
 	m_pFlowGraphDebugger = GetIFlowGraphDebuggerPtr();
 
-	WNDCLASS wndcls;
-	HINSTANCE hInst = AfxGetInstanceHandle();
-	if (!(::GetClassInfo(hInst, HYPERGRAPH_DIALOGFRAME_CLASSNAME, &wndcls)))
-	{
-		// otherwise we need to register a new class
-		wndcls.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
-		wndcls.lpfnWndProc = ::DefWindowProc;
-		wndcls.cbClsExtra = wndcls.cbWndExtra = 0;
-		wndcls.hInstance = hInst;
-		wndcls.hIcon = NULL;
-		wndcls.hCursor = AfxGetApp()->LoadStandardCursor(IDC_ARROW);
-		wndcls.hbrBackground = (HBRUSH) (COLOR_3DFACE + 1);
-		wndcls.lpszMenuName = NULL;
-		wndcls.lpszClassName = HYPERGRAPH_DIALOGFRAME_CLASSNAME;
-		if (!AfxRegisterClass(&wndcls))
-		{
-			AfxThrowResourceException();
-		}
-	}
-	CRect rc(0, 0, 0, 0);
-	BOOL bRes = Create(WS_CHILD, rc, AfxGetMainWnd());
-	ASSERT(bRes);
-	if (!bRes)
-		return;
-
-	OnInitDialog();
+	BuildInterface();
 }
 
 CHyperGraphDialog::~CHyperGraphDialog()
 {
-	if (m_breakpointsHostWindow.GetSafeHwnd())
-		m_breakpointsHostWindow.Detach();
-	m_pBreakpointsTreeCtrl = nullptr;
-	SAFE_DELETE(m_pBreakpointsHost);
-	if (m_componentsHostWindow.GetSafeHwnd())
-		m_componentsHostWindow.Detach();
-	m_pComponentsReportCtrl = nullptr;
-	SAFE_DELETE(m_pComponentsHost);
-	if (m_searchResultsHostWindow.GetSafeHwnd())
-		m_searchResultsHostWindow.Detach();
-	if (m_searchOptionsHostWindow.GetSafeHwnd())
-		m_searchOptionsHostWindow.Detach();
-	m_pSearchResultsCtrl = nullptr;
-	m_pSearchOptionsView = nullptr;
-	SAFE_DELETE(m_pSearchResultsHost);
-	SAFE_DELETE(m_pSearchOptionsHost);
-	SAFE_DELETE(m_pGraphProperties);
-	SAFE_DELETE(m_pGraphTokens);
+	SavePersonalization();
+	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
 	m_view.SetPropertyTree(nullptr);
-	SAFE_DELETE(m_pPropertiesHost);
-	m_pPropertiesTree = nullptr;
 
 	if (GetIEditorImpl()->GetFlowGraphManager())
 		GetIEditorImpl()->GetFlowGraphManager()->RemoveListener(this);
@@ -333,383 +314,186 @@ void CHyperGraphDialog::LoadPersonalization()
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphDialog::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd)
+void CHyperGraphDialog::BuildInterface()
 {
-	return __super::Create(HYPERGRAPH_DIALOGFRAME_CLASSNAME, NULL, dwStyle, rect, pParentWnd);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphDialog::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo)
-{
-	BOOL res = FALSE;
-	if (m_view.m_hWnd)
-	{
-		res = m_view.OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
-		if (TRUE == res)
-			return res;
-	}
-
-	/*
-	   CPushRoutingFrame push(this);
-	   return CWnd::OnCmdMsg(nID,nCode,pExtra,pHandlerInfo);
-	 */
-
-	return __super::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphDialog::OnInitDialog()
-{
-	ModifyStyleEx(WS_EX_CLIENTEDGE, 0);
-
-	CRect rc;
-	GetClientRect(&rc);
-
-	// Command bars (menu bar)
-	try
-	{
-		if (!InitCommandBars())
-			return -1;
-
-	}
-	catch (CResourceException* e)
-	{
-		e->Delete();
-		return -1;
-	}
-	CXTPCommandBars* pCommandBars = GetCommandBars();
-	if (pCommandBars == NULL)
-	{
-		TRACE0("Failed to create command bars object.\n");
-		return -1;      // fail to create
-	}
-
 	LoadPersonalization();
-	CMFCUtils::LoadShortcuts(pCommandBars, IDR_HYPERGRAPH, "FlowGraph");
-
-	// Add the menu bar
-	CXTPCommandBar* pMenuBar = pCommandBars->SetMenu(_T("Menu Bar"), IDR_HYPERGRAPH);
-	ASSERT(pMenuBar);
-	pMenuBar->SetFlags(xtpFlagStretched);
-	pMenuBar->EnableCustomization(TRUE);
-
-	// Toolbar
-	CXTPToolBar* pStdToolBar = pCommandBars->Add(_T("HyperGraph ToolBar"), xtpBarTop);
-	VERIFY(pStdToolBar->LoadToolBar(IDR_FLOWGRAPH_BAR));
-
-	// theme
-	GetDockingPaneManager()->InstallDockingPanes(this);
-	GetDockingPaneManager()->SetTheme(xtpPaneThemeOffice2003);
-	GetDockingPaneManager()->SetThemedFloatingFrames(TRUE);
-
-	// set tool status
 	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(true);
 	m_view.SetComponentViewMask(m_componentsViewMask);
 
-	// Right pane needs to be created before left pane since left pane will receive window events right after creation
-	// and some of the event handler ( OnGraphsSelChanged ) access objects that are created in CreateRightPane
+	auto* pRootLayout = new QVBoxLayout;
+	pRootLayout->setContentsMargins(0, 0, 0, 0);
+	pRootLayout->setSpacing(0);
+	BuildMenusAndToolbar(pRootLayout);
+
+	m_pTitleBar = new QLabel(this);
+	m_pTitleBar->setContentsMargins(6, 2, 6, 2);
+	m_pTitleBar->setVisible(m_isTitleBarVisible);
+	pRootLayout->addWidget(m_pTitleBar);
+
+	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	m_pLeftSplitter = new QSplitter(Qt::Vertical, m_pMainSplitter);
+	m_pRightSplitter = new QSplitter(Qt::Vertical, m_pMainSplitter);
+
 	CreateRightPane();
 	CreateLeftPane();
-
-	// Create View.
-	m_view.Create(WS_CHILD | WS_CLIPCHILDREN | WS_VISIBLE, rc, this, AFX_IDW_PANE_FIRST);
-
-	// Set layout
-	CXTRegistryManager regMgr;
-	int paneLayoutVersion = regMgr.GetProfileInt(_T("FlowGraph"), _T("FlowGraphLayoutVersion"), 0);
-	if (paneLayoutVersion == FlowGraphLayoutVersion)
-	{
-		CXTPDockingPaneLayout layout(GetDockingPaneManager());
-		if (layout.Load(_T("FlowGraphLayout")))
-		{
-			if (layout.GetPaneList().GetCount() > 0)
-				GetDockingPaneManager()->SetLayout(&layout);
-		}
-	}
-	else
-	{
-		regMgr.WriteProfileInt(_T("FlowGraph"), _T("FlowGraphLayoutVersion"), FlowGraphLayoutVersion);
-	}
-
-	// Title bar with the current graph name
-	m_titleBar.Create(this);
-	static UINT indicators[] = { 1 };
-	m_titleBar.SetIndicators(indicators, 1);
-	m_titleBar.SetPaneInfo(0, 1, SBPS_STRETCH, 100);
+	m_view.setParent(m_pMainSplitter);
+	m_pMainSplitter->insertWidget(1, &m_view);
+	m_view.Initialize();
+	m_pMainSplitter->setSizes({ 260, 720, 300 });
+	m_pLeftSplitter->setSizes({ 420, 260 });
+	m_pRightSplitter->setSizes({ 360, 180, 180, 160 });
+	pRootLayout->addWidget(m_pMainSplitter, 1);
+	SetContent(pRootLayout);
 	UpdateTitle(nullptr);
-	if (!m_isTitleBarVisible)
-		m_titleBar.ShowWindow(SW_HIDE);
-
-	return TRUE;
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::PostNcDestroy()
+void CHyperGraphDialog::BuildMenusAndToolbar(QVBoxLayout* pRootLayout)
 {
-	delete this;
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphDialog::PreTranslateMessage(MSG* pMsg)
-{
-	bool bFramePreTranslate = true;
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST)
+	auto addAction = [this](QMenu* pMenu, const QString& text, const QKeySequence& shortcut, auto callback)
 	{
-		CWnd* pWnd = CWnd::GetFocus();
-		if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CEdit)))
-			bFramePreTranslate = false;
-	}
+		QAction* pAction = pMenu->addAction(text);
+		pAction->setShortcut(shortcut);
+		connect(pAction, &QAction::triggered, this, callback);
+		return pAction;
+	};
 
-	if (bFramePreTranslate)
-	{
-		// allow tooltip messages to be filtered
-		if (__super::PreTranslateMessage(pMsg))
-			return TRUE;
-	}
+	auto* pMenuBar = new QMenuBar(this);
+	QMenu* pFileMenu = pMenuBar->addMenu(tr("File"));
+	addAction(pFileMenu, tr("New Graph"), QKeySequence::New, [this]() { OnFileNew(); });
+	addAction(pFileMenu, tr("Save All External Graphs"), QKeySequence::Save, [this]() { OnFileSaveAllExternal(); });
+	addAction(pFileMenu, tr("Import..."), QKeySequence(), [this]() { OnFileImport(); });
+	addAction(pFileMenu, tr("Export..."), QKeySequence(), [this]() { OnFileExport(); });
 
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST)
-	{
-		// All keypresses are translated by this frame window
+	QMenu* pEditMenu = pMenuBar->addMenu(tr("Edit"));
+	addAction(pEditMenu, tr("Undo"), QKeySequence::Undo, [this]() { OnUndo(); });
+	addAction(pEditMenu, tr("Redo"), QKeySequence::Redo, [this]() { OnRedo(); });
+	addAction(pEditMenu, tr("Find"), QKeySequence::Find, [this]() { OnFind(); });
 
-		::TranslateMessage(pMsg);
-		::DispatchMessage(pMsg);
+	QMenu* pToolsMenu = pMenuBar->addMenu(tr("Tools"));
+	addAction(pToolsMenu, tr("Edit Graph Tokens..."), QKeySequence(), [this]() { OnEditGraphTokens(); });
+	addAction(pToolsMenu, tr("Edit Module Ports..."), QKeySequence(), [this]() { OnEditModuleInputsOutputs(); });
 
-		return TRUE;
-	}
+	QMenu* pDebugMenu = pMenuBar->addMenu(tr("Debug"));
+	m_pPlayAction = addAction(pDebugMenu, tr("Play"), QKeySequence(Qt::Key_F5), [this]() { OnPlay(); });
+	m_pStopAction = addAction(pDebugMenu, tr("Stop"), QKeySequence(Qt::SHIFT | Qt::Key_F5), [this]() { OnStop(); });
+	m_pDebugAction = addAction(pDebugMenu, tr("Enable Debugging"), QKeySequence(), [this]() { OnToggleDebug(); });
+	m_pDebugAction->setCheckable(true);
+	addAction(pDebugMenu, tr("Erase Debug Display"), QKeySequence(), [this]() { OnEraseDebug(); });
+	m_pStepAction = addAction(pDebugMenu, tr("Step"), QKeySequence(Qt::Key_F10), [this]() { OnStep(); });
 
-	return FALSE;
-}
-
-void CHyperGraphDialog::OnDestroy()
-{
-	SavePersonalization();
-
-	CXTPDockingPaneLayout layout(GetDockingPaneManager());
-	GetDockingPaneManager()->GetLayout(&layout);
-	layout.Save(_T("FlowGraphLayout"));
-	CFlowGraphSearchOptions::GetSearchOptions()->Serialize(false);
-
-	__super::OnDestroy();
+	pRootLayout->addWidget(pMenuBar);
+	auto* pToolBar = new QToolBar(this);
+	pToolBar->setIconSize(QSize(16, 16));
+	pToolBar->addAction(m_pPlayAction);
+	pToolBar->addAction(m_pStopAction);
+	pToolBar->addAction(m_pDebugAction);
+	pToolBar->addAction(m_pStepAction);
+	pRootLayout->addWidget(pToolBar);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::CreateRightPane()
 {
-	const uint panelWidth = 220;
-	CRect rc(0, 0, panelWidth, 550);
-
-	//////////////////////////////////////////////////////////////////////////
-	// Create properties control.
-	CXTPDockingPane* pDockPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_RIGHT_PANE, rc, xtpPaneDockRight);
-	pDockPane->SetTitle(_T("Properties"));
-
-	m_wndTaskPanel.Create(WS_CHILD, rc, this, 0);
-
-	m_wndTaskPanel.SetBehaviour(xtpTaskPanelBehaviourExplorer);
-	m_wndTaskPanel.SetTheme(xtpTaskPanelThemeOffice2000);
-	m_wndTaskPanel.SetAnimation(xtpTaskPanelAnimationNo);
-	m_wndTaskPanel.SetHotTrackStyle(xtpTaskPanelHighlightItem);
-	m_wndTaskPanel.SetSelectItemOnFocus(TRUE);
-	m_wndTaskPanel.AllowDrag(FALSE);
-
-	m_wndTaskPanel.GetPaintManager()->m_rcGroupOuterMargins.SetRect(0, 0, 0, 0);
-	m_wndTaskPanel.GetPaintManager()->m_rcGroupInnerMargins.SetRect(0, 0, 0, 0);
-	m_wndTaskPanel.GetPaintManager()->m_rcItemOuterMargins.SetRect(0, 0, 0, 0);
-	m_wndTaskPanel.GetPaintManager()->m_rcItemInnerMargins.SetRect(1, 1, 1, 1);
-	m_wndTaskPanel.GetPaintManager()->m_rcControlMargins.SetRect(2, 0, 2, 0);
-	m_wndTaskPanel.GetPaintManager()->m_nGroupSpacing = 0;
-
-	m_pPropertiesHost = new QWinWidget(&m_wndTaskPanel);
+	m_pPropertiesHost = new QWidget(m_pRightSplitter);
 	auto* pPropertiesLayout = new QVBoxLayout(m_pPropertiesHost);
 	pPropertiesLayout->setContentsMargins(0, 0, 0, 0);
-	m_pPropertiesTree = new QVarBlockPropertyTree(m_pPropertiesHost);
-	pPropertiesLayout->addWidget(m_pPropertiesTree);
-	m_pPropertiesHost->show();
+
+	m_pSelectedInputsFrame = new QCollapsibleFrame(QObject::tr("Selected Node Inputs"), m_pPropertiesHost);
+	m_pPropertiesTree = new QVarBlockPropertyTree(m_pSelectedInputsFrame);
+	m_pSelectedInputsFrame->SetWidget(m_pPropertiesTree);
+	m_pSelectedInputsFrame->SetCollapsed(true);
+	pPropertiesLayout->addWidget(m_pSelectedInputsFrame);
+
+	m_pSelectedNodeInfoFrame = new QCollapsibleFrame(QObject::tr("Selected Node Info"), m_pPropertiesHost);
+	m_pSelNodeInfo = new CHGSelNodeInfoPanel(this, m_pSelectedNodeInfoFrame);
+	m_pSelectedNodeInfoFrame->SetWidget(m_pSelNodeInfo);
+	pPropertiesLayout->addWidget(m_pSelectedNodeInfoFrame);
+
+	m_pGraphPropertiesFrame = new QCollapsibleFrame(QObject::tr("Graph Properties"), m_pPropertiesHost);
+	m_pGraphProperties = new CHGGraphPropsPanel(this, m_pGraphPropertiesFrame);
+	m_pGraphPropertiesFrame->SetWidget(m_pGraphProperties);
+	pPropertiesLayout->addWidget(m_pGraphPropertiesFrame);
+
+	m_pGraphTokensFrame = new QCollapsibleFrame(QObject::tr("Graph Tokens"), m_pPropertiesHost);
+	m_pGraphTokens = new CFlowGraphTokensCtrl(this, m_pGraphTokensFrame);
+	m_pGraphTokensFrame->SetWidget(m_pGraphTokens);
+	pPropertiesLayout->addWidget(m_pGraphTokensFrame);
+	pPropertiesLayout->addStretch();
+
 	m_view.SetPropertyTree(m_pPropertiesTree);
 
-	// sel. node inputs
-	m_pPropertiesFolder = m_wndTaskPanel.AddGroup(ID_NODE_INPUTS_GROUP);
-	m_pPropertiesFolder->SetCaption("Selected Node Inputs");
-	m_pPropertiesFolder->SetItemLayout(xtpTaskItemLayoutDefault);
-	m_pPropertiesItem = m_pPropertiesFolder->AddControlItem(reinterpret_cast<HWND>(m_pPropertiesHost->winId()));
-	m_wndTaskPanel.ExpandGroup(m_pPropertiesFolder, FALSE);
+	auto* pPropertiesScroll = new QScrollArea(m_pRightSplitter);
+	pPropertiesScroll->setWidgetResizable(true);
+	pPropertiesScroll->setFrameShape(QFrame::NoFrame);
+	pPropertiesScroll->setWidget(m_pPropertiesHost);
+	m_pRightSplitter->addWidget(pPropertiesScroll);
 
-	// sel. node info
-	m_pSelNodeInfo = new CHGSelNodeInfoPanel(this, &m_wndTaskPanel);
-	m_pSelNodeInfo->Create(WS_CHILD | WS_BORDER, CRect(0, 0, 0, 0), this, ID_NODE_INFO_GROUP);
-
-	// graph properties
-	m_pGraphProperties = new CHGGraphPropsPanel(this, &m_wndTaskPanel);
-	m_pGraphProperties->Create(WS_CHILD | WS_BORDER, CRect(0, 0, 0, 0), this, ID_GRAPH_INFO_GROUP);
-
-	// graph tokens
-	m_pGraphTokens = new CFlowGraphTokensCtrl(this, &m_wndTaskPanel);
-	m_pGraphTokens->Create(WS_CHILD | WS_BORDER, CRect(0, 0, 0, 0), this, ID_GRAPH_TOKENS_GROUP);
-
-	//////////////////////////////////////////////////////////////////////////
-	// Search
-	CXTPDockingPane* pSearchPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_SEARCH_PANE, CRect(0, 0, panelWidth, 285), xtpPaneDockBottom, pDockPane);
-	pSearchPane->SetTitle(_T("Search"));
-	m_pSearchOptionsHost = new QWinWidget(this);
-	auto* pSearchOptionsLayout = new QVBoxLayout(m_pSearchOptionsHost);
-	pSearchOptionsLayout->setContentsMargins(0, 0, 0, 0);
-	m_pSearchOptionsView = new CFlowGraphSearchCtrl(this, m_pSearchOptionsHost);
-	pSearchOptionsLayout->addWidget(m_pSearchOptionsView);
-	m_pSearchOptionsHost->show();
-	VERIFY(m_searchOptionsHostWindow.Attach(reinterpret_cast<HWND>(m_pSearchOptionsHost->winId())));
-
-	CXTPDockingPane* pSearchResultsPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_SEARCHRESULTS_PANE, rc, xtpPaneDockBottom, pSearchPane);
-	pSearchResultsPane->SetTitle(_T("SearchResults"));
-	//pSearchResultsPane->SetMinTrackSize(CSize(100,50));
-
-	m_pSearchResultsHost = new QWinWidget(this);
-	auto* pSearchResultsLayout = new QVBoxLayout(m_pSearchResultsHost);
-	pSearchResultsLayout->setContentsMargins(0, 0, 0, 0);
-	m_pSearchResultsCtrl = new CFlowGraphSearchResultsCtrl(this, m_pSearchResultsHost);
-	pSearchResultsLayout->addWidget(m_pSearchResultsCtrl);
-	m_pSearchResultsHost->show();
-	VERIFY(m_searchResultsHostWindow.Attach(reinterpret_cast<HWND>(m_pSearchResultsHost->winId())));
+	m_pSearchOptionsView = new CFlowGraphSearchCtrl(this, m_pRightSplitter);
+	m_pRightSplitter->addWidget(m_pSearchOptionsView);
+	m_pSearchResultsCtrl = new CFlowGraphSearchResultsCtrl(this, m_pRightSplitter);
+	m_pRightSplitter->addWidget(m_pSearchResultsCtrl);
 
 	// set the results control for the search control
 	m_pSearchOptionsView->SetResultsCtrl(m_pSearchResultsCtrl);
 
-	//////////////////////////////////////////////////////////////////////////
-	// Breakpoints
-	CXTPDockingPane* pBreakpoints = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_BREAKPOINTS_PANE, CRect(0, 0, panelWidth, 200), xtpPaneDockBottom, pSearchResultsPane);
-	pBreakpoints->SetTitle(_T("Breakpoints"));
-	m_pBreakpointsHost = new QWinWidget(this);
-	auto* pBreakpointsLayout = new QVBoxLayout(m_pBreakpointsHost);
-	pBreakpointsLayout->setContentsMargins(0, 0, 0, 0);
-	m_pBreakpointsTreeCtrl = new CBreakpointsTreeCtrl(this, m_pBreakpointsHost);
-	pBreakpointsLayout->addWidget(m_pBreakpointsTreeCtrl);
-	m_pBreakpointsHost->show();
-	VERIFY(m_breakpointsHostWindow.Attach(reinterpret_cast<HWND>(m_pBreakpointsHost->winId())));
+	m_pBreakpointsTreeCtrl = new CBreakpointsTreeCtrl(this, m_pRightSplitter);
+	m_pRightSplitter->addWidget(m_pBreakpointsTreeCtrl);
 }
 
 void CHyperGraphDialog::CreateLeftPane()
 {
-	CRect rc(0, 0, 220, 500);
-
-	//////////////////////////////////////////////////////////////////////////
-	// Nodes (previously called components)
-	CXTPDockingPane* pComponentsPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_COMPONENTS_PANE, rc, xtpPaneDockLeft);
-	pComponentsPane->SetTitle(_T("Nodes"));
-
-	m_pComponentsHost = new QWinWidget(this);
-	auto* pComponentsLayout = new QVBoxLayout(m_pComponentsHost);
+	auto* pComponentsHost = new QWidget(m_pLeftSplitter);
+	auto* pComponentsLayout = new QVBoxLayout(pComponentsHost);
 	pComponentsLayout->setContentsMargins(6, 6, 6, 6);
-	pComponentsLayout->addWidget(new QLabel(QObject::tr("Search keyword:"), m_pComponentsHost));
-	auto* pSearchEdit = new QLineEdit(m_pComponentsHost);
+	pComponentsLayout->addWidget(new QLabel(QObject::tr("Search keyword:"), pComponentsHost));
+	auto* pSearchEdit = new QLineEdit(pComponentsHost);
 	pSearchEdit->setClearButtonEnabled(true);
 	pComponentsLayout->addWidget(pSearchEdit);
-	pComponentsLayout->addWidget(new QLabel(QObject::tr("Reference:"), m_pComponentsHost));
-	m_pComponentsReportCtrl = new CHyperGraphComponentsReportCtrl(m_pComponentsHost);
+	pComponentsLayout->addWidget(new QLabel(QObject::tr("Reference:"), pComponentsHost));
+	m_pComponentsReportCtrl = new CHyperGraphComponentsReportCtrl(pComponentsHost);
 	m_pComponentsReportCtrl->SetDialog(this);
 	m_pComponentsReportCtrl->SetComponentFilterMask(m_componentsViewMask);
 	m_pComponentsReportCtrl->Reload();
 	pComponentsLayout->addWidget(m_pComponentsReportCtrl, 1);
 	QObject::connect(pSearchEdit, &QLineEdit::textChanged, m_pComponentsReportCtrl,
 	                 [this](const QString& keyword) { m_pComponentsReportCtrl->SetSearchKeyword(keyword); });
-	m_pComponentsHost->show();
-	VERIFY(m_componentsHostWindow.Attach(reinterpret_cast<HWND>(m_pComponentsHost->winId())));
+	m_pLeftSplitter->addWidget(pComponentsHost);
 
-	//////////////////////////////////////////////////////////////////////////
-	// Graphs
-	CXTPDockingPane* pGraphsPane = GetDockingPaneManager()->CreatePane(IDW_HYPERGRAPH_TREE_PANE, rc, xtpPaneDockBottom, pComponentsPane);
-	pGraphsPane->SetTitle(_T("Graphs"));
-
-	m_graphsTreeCtrl.Create(WS_CHILD | WS_TABSTOP, rc, this, IDC_HYPERGRAPH_GRAPHS);
+	auto* pGraphsHost = new QWidget(m_pLeftSplitter);
+	auto* pGraphsLayout = new QVBoxLayout(pGraphsHost);
+	pGraphsLayout->setContentsMargins(0, 0, 0, 0);
+	m_graphsTreeCtrl.setParent(pGraphsHost);
+	pGraphsLayout->addWidget(&m_graphsTreeCtrl);
+	m_pLeftSplitter->addWidget(pGraphsHost);
 	m_graphsTreeCtrl.EnableMultiSelect(TRUE); // some operations support multiple selected graphs, such as Delete or Disable All
+	QObject::connect(&m_graphsTreeCtrl, &QTreeWidget::itemSelectionChanged, &m_graphsTreeCtrl, [this]()
+	{
+		OnGraphsSelChanged();
+	});
+	QObject::connect(&m_graphsTreeCtrl, &QTreeWidget::customContextMenuRequested, &m_graphsTreeCtrl, [this](const QPoint&)
+	{
+		OnGraphsRightClick();
+	});
+	QObject::connect(&m_graphsTreeCtrl, &QTreeWidget::itemDoubleClicked, &m_graphsTreeCtrl, [this](QTreeWidgetItem*, int)
+	{
+		OnGraphsDblClick();
+	});
 	m_graphsTreeCtrl.FullReload();
 }
 
 /////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::OnViewSelectionChange()
 {
-	if (!m_pPropertiesItem)
+	if (!m_pPropertiesTree)
 		return;
-
-	m_wndTaskPanel.ExpandGroup(m_pPropertiesFolder, FALSE);
-
-	CRect rc;
-	m_wndTaskPanel.GetClientRect(rc);
-	// Resize to fit properties.
-	int h = m_pPropertiesTree->GetVisibleHeight();
-	m_pPropertiesHost->setGeometry(0, 0, rc.right, h + 1);
-	m_pPropertiesItem->SetControlHandle(reinterpret_cast<HWND>(m_pPropertiesHost->winId()));
-	m_wndTaskPanel.Reposition(FALSE);
 
 	std::vector<CHyperNode*> nodes;
 	m_view.GetSelectedNodes(nodes);
 	m_pSelNodeInfo->SetNodeInfo(nodes);
 
-	CXTPTaskPanelGroup* pGraphGroup = m_wndTaskPanel.FindGroup(ID_NODE_INPUTS_GROUP);
-	if (pGraphGroup)
-		pGraphGroup->SetExpanded(TRUE);
+	if (m_pSelectedInputsFrame)
+		m_pSelectedInputsFrame->SetCollapsed(false);
 
-}
-
-//////////////////////////////////////////////////////////////////////////
-LRESULT CHyperGraphDialog::OnDockingPaneNotify(WPARAM wParam, LPARAM lParam)
-{
-	if (wParam == XTP_DPN_SHOWWINDOW)
-	{
-		// get a pointer to the docking pane being shown.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*)lParam;
-		if (!pwndDockWindow->IsValid())
-		{
-			switch (pwndDockWindow->GetID())
-			{
-			case IDW_HYPERGRAPH_RIGHT_PANE:
-				pwndDockWindow->Attach(&m_wndTaskPanel);
-				m_wndTaskPanel.ShowWindow(SW_SHOW);
-				break;
-			case IDW_HYPERGRAPH_TREE_PANE:
-				pwndDockWindow->Attach(&m_graphsTreeCtrl);
-				m_graphsTreeCtrl.ShowWindow(SW_SHOW);
-				break;
-			case IDW_HYPERGRAPH_COMPONENTS_PANE:
-				pwndDockWindow->Attach(&m_componentsHostWindow);
-				m_componentsHostWindow.ShowWindow(SW_SHOW);
-				FitEmbeddedQtHostToNativeParent(m_pComponentsHost);
-				break;
-			case IDW_HYPERGRAPH_SEARCH_PANE:
-				pwndDockWindow->Attach(&m_searchOptionsHostWindow);
-				m_searchOptionsHostWindow.ShowWindow(SW_SHOW);
-				FitEmbeddedQtHostToNativeParent(m_pSearchOptionsHost);
-				break;
-			case IDW_HYPERGRAPH_SEARCHRESULTS_PANE:
-				pwndDockWindow->Attach(&m_searchResultsHostWindow);
-				m_searchResultsHostWindow.ShowWindow(SW_SHOW);
-				FitEmbeddedQtHostToNativeParent(m_pSearchResultsHost);
-				break;
-			case IDW_HYPERGRAPH_BREAKPOINTS_PANE:
-				pwndDockWindow->Attach(&m_breakpointsHostWindow);
-				m_breakpointsHostWindow.ShowWindow(SW_SHOW);
-				FitEmbeddedQtHostToNativeParent(m_pBreakpointsHost);
-				break;
-			default:
-				return FALSE;
-			}
-		}
-		return TRUE;
-	}
-	else if (wParam == XTP_DPN_CLOSEPANE)
-	{
-		// get a pointer to the docking pane being shown.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*)lParam;
-		if (pwndDockWindow->IsValid())
-		{
-			switch (pwndDockWindow->GetID())
-			{
-			case IDW_HYPERGRAPH_RIGHT_PANE:
-				break;
-			}
-		}
-	}
-
-	return FALSE;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -801,9 +585,8 @@ void CHyperGraphDialog::SaveGraph(CHyperGraph* pGraph /*, bool bCopyToFile*/)
 	if (!pGraph)
 		return;
 
-	CString filename = pGraph->GetFilename();
-	filename = PathUtil::ReplaceExtension(filename.GetString(), ".xml");
-	if (pGraph->GetFilename().IsEmpty())
+	string filename = PathUtil::ReplaceExtension(pGraph->GetFilename(), ".xml");
+	if (pGraph->GetFilename().empty())
 	{
 		ExportGraph(pGraph);
 	}
@@ -852,11 +635,11 @@ void CHyperGraphDialog::ExportGraph(CHyperGraph* pGraph)
 		return;
 	}
 
-	CString filename = CString(pGraph->GetName()) + ".xml";
-	CString dir = PathUtil::GetPathWithoutFilename(filename);
+	string filename = string(pGraph->GetName()) + ".xml";
+	string dir = PathUtil::GetPathWithoutFilename(filename);
 	if (CFileUtil::SelectSaveFile(GRAPH_FILE_FILTER, "xml", dir, filename))
 	{
-		if (pGraph->Save(filename))
+		if (pGraph->Save(filename.c_str()))
 		{
 			string logMessage;
 			logMessage.Format("Successfully exported graph '%s' to '%s'", pGraph->GetName(), filename);
@@ -883,11 +666,11 @@ void CHyperGraphDialog::ExportGraphSelection()
 		return;
 	}
 
-	CString filename = CString(pGraph->GetName()) + ".xml";
-	CString dir = PathUtil::GetPathWithoutFilename(filename);
+	string filename = string(pGraph->GetName()) + ".xml";
+	string dir = PathUtil::GetPathWithoutFilename(filename);
 	if (CFileUtil::SelectSaveFile(GRAPH_FILE_FILTER, "xml", dir, filename))
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 		CHyperGraphSerializer serializer(pGraph, 0);
 
 		for (int i = 0; i < nodes.size(); i++)
@@ -1057,10 +840,10 @@ void CHyperGraphDialog::OnEditModuleInputsOutputs()
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::OnFileNewUIAction()
 {
-	CString filename;
+	string filename;
 	if (gEnv->pFlashUI && GetIEditorImpl()->GetUIManager()->NewUIAction(filename))
 	{
-		IUIAction* pUIAction = gEnv->pFlashUI->GetUIAction(PathUtil::GetFileName((const char*)filename));
+		IUIAction* pUIAction = gEnv->pFlashUI->GetUIAction(PathUtil::GetFileName(filename.c_str()));
 		if (pUIAction)
 		{
 			CFlowGraphManager* pManager = GetIEditorImpl()->GetFlowGraphManager();
@@ -1077,7 +860,7 @@ void CHyperGraphDialog::OnFileNewUIAction()
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::OnFileNewCustomAction()
 {
-	CString filename;
+	string filename;
 	if (GetIEditorImpl()->GetCustomActionManager()->NewCustomAction(filename))
 	{
 		ICustomActionManager* pCustomActionManager = gEnv->pGameFramework->GetICustomActionManager();
@@ -1102,7 +885,7 @@ void CHyperGraphDialog::OnFileNewCustomAction()
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::OnFileNewMatFXGraph()
 {
-	CString filename;
+	string filename;
 	CHyperGraph* pGraph = NULL;
 	if (GetIEditorImpl()->GetMatFxGraphManager()->NewMaterialFx(filename, &pGraph))
 	{
@@ -1124,15 +907,15 @@ void CHyperGraphDialog::OnFileImport()
 		return;
 	}
 
-	CString filename;
+	string filename;
 	// if (CFileUtil::SelectSingleFile( EFILE_TYPE_ANY,filename,GRAPH_FILE_FILTER )) // game dialog
 	if (CFileUtil::SelectFile(GRAPH_FILE_FILTER, "", filename))   // native dialog
 	{
-		CWaitCursor wait;
-		bool ok = m_view.GetGraph()->Import(filename);
+		CScopedWaitCursor wait;
+		bool ok = m_view.GetGraph()->Import(filename.c_str());
 		if (!ok)
 		{
-			Warning("Cannot import file '%s'.\nMake sure the file is actually a FlowGraph XML File.", filename.GetString());
+			Warning("Cannot import file '%s'.\nMake sure the file is actually a FlowGraph XML File.", filename.c_str());
 		}
 		m_view.InvalidateView(true);
 	}
@@ -1145,141 +928,45 @@ void CHyperGraphDialog::OnFileExport()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnFind()
+bool CHyperGraphDialog::OnFind()
 {
-	CXTPDockingPane* pSearchPane = GetDockingPaneManager()->FindPane(IDW_HYPERGRAPH_SEARCH_PANE);
-	assert(pSearchPane != 0);
-
-	// show the pane
-	GetDockingPaneManager()->ShowPane(pSearchPane);
-
+	if (!m_pSearchOptionsView)
+		return false;
+	m_pSearchOptionsView->setVisible(true);
 	m_pSearchOptionsView->FocusSearchInput();
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphDialog::OnComponentsViewToggle(UINT nID)
+void CHyperGraphDialog::OnComponentsViewToggle(uint32 flag)
 {
-	switch (nID)
-	{
-	case ID_COMPONENTS_APPROVED:
-		m_componentsViewMask ^= EFLN_APPROVED;
-		break;
-	case ID_COMPONENTS_ADVANCED:
-		m_componentsViewMask ^= EFLN_ADVANCED;
-		break;
-	case ID_COMPONENTS_DEBUG:
-		m_componentsViewMask ^= EFLN_DEBUG;
-		break;
-	case ID_COMPONENTS_OBSOLETE:
-		m_componentsViewMask ^= EFLN_OBSOLETE;
-		break;
-	default:
-		return FALSE;
-	}
+	const uint32 validFlags = EFLN_APPROVED | EFLN_ADVANCED | EFLN_DEBUG | EFLN_OBSOLETE;
+	if ((flag & validFlags) == 0)
+		return;
+	m_componentsViewMask ^= flag;
 	SavePersonalization();
 	m_pComponentsReportCtrl->SetComponentFilterMask(m_componentsViewMask);
 	m_pComponentsReportCtrl->Reload();
 	m_view.SetComponentViewMask(m_componentsViewMask);
-	return TRUE;
 }
 
-void CHyperGraphDialog::OnComponentsViewUpdate(CCmdUI* pCmdUI)
-{
-	uint32 flag;
-	switch (pCmdUI->m_nID)
-	{
-	case ID_COMPONENTS_APPROVED:
-		flag = EFLN_APPROVED;
-		break;
-	case ID_COMPONENTS_ADVANCED:
-		flag = EFLN_ADVANCED;
-		break;
-	case ID_COMPONENTS_DEBUG:
-		flag = EFLN_DEBUG;
-		break;
-	case ID_COMPONENTS_OBSOLETE:
-		flag = EFLN_OBSOLETE;
-		break;
-	default:
-		return;
-	}
-	pCmdUI->SetCheck((m_componentsViewMask & flag) ? 1 : 0);
-}
-
-BOOL CHyperGraphDialog::OnDebugFlowgraphTypeToggle(UINT nID)
+void CHyperGraphDialog::OnDebugFlowgraphTypeToggle(uint32 typeValue)
 {
 	if (!m_pFlowGraphDebugger)
-		return FALSE;
+		return;
 
-	IFlowGraph::EFlowGraphType type;
-
-	switch (nID)
-	{
-	case ID_FLOWGRAPH_TYPE_AIACTION:
-		type = IFlowGraph::eFGT_AIAction;
-		break;
-	case ID_FLOWGRAPH_TYPE_UIACTION:
-		type = IFlowGraph::eFGT_UIAction;
-		break;
-	case ID_FLOWGRAPH_TYPE_MODULE:
-		type = IFlowGraph::eFGT_Module;
-		break;
-	case ID_FLOWGRAPH_TYPE_CUSTOMACTION:
-		type = IFlowGraph::eFGT_CustomAction;
-		break;
-	case ID_FLOWGRAPH_TYPE_MATERIALFX:
-		type = IFlowGraph::eFGT_MaterialFx;
-		break;
-	default:
-		return FALSE;
-	}
+	const IFlowGraph::EFlowGraphType type = static_cast<IFlowGraph::EFlowGraphType>(typeValue);
 
 	const bool ignored = m_pFlowGraphDebugger->IsFlowgraphTypeIgnored(type);
 	m_pFlowGraphDebugger->IgnoreFlowgraphType(type, !ignored);
-
-	return TRUE;
 }
 
-void CHyperGraphDialog::OnDebugFlowgraphTypeUpdate(CCmdUI* pCmdUI)
+void CHyperGraphDialog::CreateNodeFromList(const string& nodeClass, const QPoint& globalPosition)
 {
-	if (!m_pFlowGraphDebugger)
-		return;
-
-	IFlowGraph::EFlowGraphType type;
-
-	switch (pCmdUI->m_nID)
+	const QPoint localPosition = m_view.mapFromGlobal(globalPosition);
+	if (m_view.rect().contains(localPosition))
 	{
-	case ID_FLOWGRAPH_TYPE_AIACTION:
-		type = IFlowGraph::eFGT_AIAction;
-		break;
-	case ID_FLOWGRAPH_TYPE_UIACTION:
-		type = IFlowGraph::eFGT_UIAction;
-		break;
-	case ID_FLOWGRAPH_TYPE_MODULE:
-		type = IFlowGraph::eFGT_Module;
-		break;
-	case ID_FLOWGRAPH_TYPE_CUSTOMACTION:
-		type = IFlowGraph::eFGT_CustomAction;
-		break;
-	case ID_FLOWGRAPH_TYPE_MATERIALFX:
-		type = IFlowGraph::eFGT_MaterialFx;
-		break;
-	default:
-		return;
-	}
-
-	const bool ignored = m_pFlowGraphDebugger->IsFlowgraphTypeIgnored(type);
-	pCmdUI->SetCheck(ignored ? 1 : 0);
-}
-
-void CHyperGraphDialog::CreateNodeFromList(const CString& nodeClass, const QPoint& globalPosition)
-{
-	CPoint point(globalPosition.x(), globalPosition.y());
-	CWnd* pWindow = CWnd::WindowFromPoint(point);
-	if (pWindow == &m_view)
-	{
-		m_view.ScreenToClient(&point);
-		m_view.CreateNode(nodeClass, point);
+		m_view.CreateNode(nodeClass, SEditorPoint(localPosition.x(), localPosition.y()));
 	}
 }
 
@@ -1290,12 +977,16 @@ void CHyperGraphDialog::OnPlay()
 		m_pFlowGraphDebugger->EnableStepMode(false);
 
 	GetIEditorImpl()->GetFlowGraphDebuggerEditor()->ResumeGame();
+	if (m_pPlayAction)
+		m_pPlayAction->setChecked(true);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::OnStop()
 {
 	GetIEditorImpl()->GetGameEngine()->EnableFlowSystemUpdate(false);
+	if (m_pPlayAction)
+		m_pPlayAction->setChecked(false);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1305,6 +996,8 @@ void CHyperGraphDialog::OnToggleDebug()
 	if (pToggle)
 	{
 		pToggle->Set((pToggle->GetIVal() > 0) ? 0 : 1);
+		if (m_pDebugAction)
+			m_pDebugAction->setChecked(pToggle->GetIVal() > 0);
 	}
 }
 
@@ -1348,30 +1041,6 @@ void CHyperGraphDialog::OnStep()
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnUpdatePlay(CCmdUI* pCmdUI)
-{
-	if (GetIEditorImpl()->GetGameEngine()->IsFlowSystemUpdateEnabled())
-		pCmdUI->SetCheck(1);
-	else
-		pCmdUI->SetCheck(0);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnUpdateStep(CCmdUI* pCmdUI)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnUpdateDebug(CCmdUI* pCmdUI)
-{
-	ICVar* pToggle = gEnv->pConsole->GetCVar("fg_iEnableFlowgraphNodeDebugging");
-	if (pToggle && pToggle->GetIVal() > 0)
-		pCmdUI->SetCheck(1);
-	else
-		pCmdUI->SetCheck(0);
-}
-
 void CHyperGraphDialog::DisableGraph(CHyperFlowGraph* pFlowGraph, bool bEnable)
 {
 	if (pFlowGraph)
@@ -1385,28 +1054,22 @@ void CHyperGraphDialog::DisableGraph(CHyperFlowGraph* pFlowGraph, bool bEnable)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnGraphsRightClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CHyperGraphDialog::OnGraphsRightClick()
 {
-	*pResult = TRUE;
-
 	TDTreeItems chTreeItems;
 
-	CPoint screenPoint;
-	GetCursorPos(&screenPoint);
+	const QPoint screenPoint = QCursor::pos();
 
 	m_graphsTreeCtrl.GetSelectedItems(chTreeItems);
 
 	// If no item is selected, we will try to select the item under the cursor.
 	if (chTreeItems.empty())
 	{
-		UINT uFlags;
-		CPoint point(screenPoint);
-		ScreenToClient(&point);
-		HTREEITEM hCurrentItem = m_graphsTreeCtrl.HitTest(point, &uFlags);
-		if (TVHT_ONITEM & uFlags)
+		TreeItem pCurrentItem = m_graphsTreeCtrl.ItemAtGlobalPosition(screenPoint);
+		if (pCurrentItem)
 		{
-			m_graphsTreeCtrl.Select(hCurrentItem, TVGN_CARET);
-			chTreeItems.push_back(hCurrentItem);
+			m_graphsTreeCtrl.SelectItem(pCurrentItem);
+			chTreeItems.push_back(pCurrentItem);
 		}
 		else
 		{
@@ -1415,25 +1078,25 @@ void CHyperGraphDialog::OnGraphsRightClick(NMHDR* pNMHDR, LRESULT* pResult)
 		}
 	}
 
-	CMenu menu;
+	QMenu menu;
 
 	if (CreateContextMenu(menu, chTreeItems))
 	{
-		int nCmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, screenPoint.x, screenPoint.y, this);
-		ProcessMenu(nCmd, chTreeItems);
+		if (QAction* pAction = menu.exec(screenPoint))
+			ProcessMenu(pAction->data().toInt(), chTreeItems);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::EnableItems(HTREEITEM hItem, bool bEnable, bool bRecurse)
+void CHyperGraphDialog::EnableItems(TreeItem pItem, bool bEnable, bool bRecurse)
 {
-	HTREEITEM hChildItem = m_graphsTreeCtrl.GetChildItem(hItem);
-	while (hChildItem != NULL)
+	TreeItem pChildItem = m_graphsTreeCtrl.GetChildItem(pItem);
+	while (pChildItem != nullptr)
 	{
-		if (m_graphsTreeCtrl.ItemHasChildren(hChildItem))
-			EnableItems(hChildItem, bEnable, bRecurse);
+		if (m_graphsTreeCtrl.ItemHasChildren(pChildItem))
+			EnableItems(pChildItem, bEnable, bRecurse);
 
-		CHyperGraph* pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hChildItem);
+		CHyperGraph* pGraph = m_graphsTreeCtrl.GetItemData(pChildItem);
 		if (pGraph)
 		{
 			CHyperFlowGraph* pFlowGraph = pGraph->IsFlowGraph() ? static_cast<CHyperFlowGraph*>(pGraph) : 0;
@@ -1443,15 +1106,15 @@ void CHyperGraphDialog::EnableItems(HTREEITEM hItem, bool bEnable, bool bRecurse
 				DisableGraph(pFlowGraph, bEnable);
 			}
 		}
-		hChildItem = m_graphsTreeCtrl.GetNextItem(hChildItem, TVGN_NEXT);
+		pChildItem = m_graphsTreeCtrl.GetNextSiblingItem(pChildItem);
 	}
 }
 
-void CHyperGraphDialog::RenameFlowGraph(CHyperFlowGraph* pFlowGraph, CString newName)
+void CHyperGraphDialog::RenameFlowGraph(CHyperFlowGraph* pFlowGraph, const string& newName)
 {
 	if (pFlowGraph)
 	{
-		m_graphsTreeCtrl.RenameGraphItem(pFlowGraph->GetHTreeItem(), newName);
+		m_graphsTreeCtrl.RenameGraphItem(m_graphsTreeCtrl.GetGraphItem(pFlowGraph), newName.c_str());
 		pFlowGraph->SetName(newName);
 		if (m_view.GetGraph() == pFlowGraph)
 		{
@@ -1476,22 +1139,15 @@ void CHyperGraphDialog::RemoveGraph(CHyperGraph* pGraph)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnGraphsDblClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CHyperGraphDialog::OnGraphsDblClick()
 {
-	*pResult = TRUE;
-
-	CPoint point;
-	GetCursorPos(&point);
-	m_graphsTreeCtrl.ScreenToClient(&point);
-
 	CEntityObject* pOwnerEntity = 0;
 	CHyperGraph* pGraph = 0;
 
-	UINT uFlags;
-	HTREEITEM hItem = m_graphsTreeCtrl.HitTest(point, &uFlags);
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
+	TreeItem pItem = m_graphsTreeCtrl.currentItem();
+	if (pItem)
 	{
-		pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hItem);
+		pGraph = m_graphsTreeCtrl.GetItemData(pItem);
 		if (pGraph)
 		{
 			pOwnerEntity = ((CHyperFlowGraph*)pGraph)->GetEntity();
@@ -1505,11 +1161,9 @@ void CHyperGraphDialog::OnGraphsDblClick(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnGraphsSelChanged(NMHDR* pNMHDR, LRESULT* pResult)
+void CHyperGraphDialog::OnGraphsSelChanged()
 {
-	*pResult = TRUE;
-	NM_TREEVIEW* pNMTreeView = (NM_TREEVIEW*)pNMHDR;
-	CHyperGraph* pGraph = (CHyperGraph*)pNMTreeView->itemNew.lParam;
+	CHyperGraph* pGraph = m_graphsTreeCtrl.GetItemData(m_graphsTreeCtrl.currentItem());
 	if (pGraph)
 	{
 		SetGraph(pGraph);
@@ -1517,114 +1171,14 @@ void CHyperGraphDialog::OnGraphsSelChanged(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphDialog::OnToggleBar(UINT nID)
-{
-	switch (nID)
-	{
-	case ID_VIEW_TITLEBAR:
-		{
-			ShowControlBar(&m_titleBar, !m_isTitleBarVisible, false);
-			m_isTitleBarVisible = !m_isTitleBarVisible;
-			SavePersonalization();
-			return TRUE;
-		}
-	case ID_VIEW_COMPONENTS:
-		nID = IDW_HYPERGRAPH_COMPONENTS_PANE;
-		break;
-	case ID_VIEW_NODEINPUTS:
-		nID = IDW_HYPERGRAPH_RIGHT_PANE;
-		break;
-	case ID_VIEW_GRAPHS:
-		nID = IDW_HYPERGRAPH_TREE_PANE;
-		break;
-	case ID_VIEW_SEARCH:
-		nID = IDW_HYPERGRAPH_SEARCH_PANE;
-		break;
-	case ID_VIEW_SEARCHRESULTS:
-		nID = IDW_HYPERGRAPH_SEARCHRESULTS_PANE;
-		break;
-	case ID_VIEW_BREAKPOINTS:
-		nID = IDW_HYPERGRAPH_BREAKPOINTS_PANE;
-		break;
-	default:
-		return FALSE;
-	}
-	CXTPDockingPane* pBar = GetDockingPaneManager()->FindPane(nID);
-	if (pBar)
-	{
-		if (pBar->IsClosed())
-			GetDockingPaneManager()->ShowPane(pBar);
-		else
-			GetDockingPaneManager()->ClosePane(pBar);
-		return TRUE;
-	}
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnUpdateControlBar(CCmdUI* pCmdUI)
-{
-	UINT nID = 0;
-	switch (pCmdUI->m_nID)
-	{
-	case ID_VIEW_TITLEBAR:
-		{
-			pCmdUI->SetCheck(m_isTitleBarVisible);
-			return;
-		}
-	case ID_VIEW_COMPONENTS:
-		nID = IDW_HYPERGRAPH_COMPONENTS_PANE;
-		break;
-	case ID_VIEW_NODEINPUTS:
-		nID = IDW_HYPERGRAPH_RIGHT_PANE;
-		break;
-	case ID_VIEW_GRAPHS:
-		nID = IDW_HYPERGRAPH_TREE_PANE;
-		break;
-	case ID_VIEW_SEARCH:
-		nID = IDW_HYPERGRAPH_SEARCH_PANE;
-		break;
-	case ID_VIEW_SEARCHRESULTS:
-		nID = IDW_HYPERGRAPH_SEARCHRESULTS_PANE;
-		break;
-	case ID_VIEW_BREAKPOINTS:
-		nID = IDW_HYPERGRAPH_BREAKPOINTS_PANE;
-		break;
-	default:
-		return;
-	}
-	CXTPCommandBars* pCommandBars = GetCommandBars();
-	if (pCommandBars != NULL)
-	{
-		CXTPToolBar* pBar = pCommandBars->GetToolBar(nID);
-		if (pBar)
-		{
-			pCmdUI->SetCheck((pBar->IsVisible()) ? 1 : 0);
-			return;
-		}
-	}
-	CXTPDockingPane* pBar = GetDockingPaneManager()->FindPane(nID);
-	if (pBar)
-	{
-		pCmdUI->SetCheck((!pBar->IsClosed()) ? 1 : 0);
-		return;
-	}
-	pCmdUI->SetCheck(0);
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::ShowResultsPane(bool bShow, bool bFocus)
 {
-	if (bShow)
-	{
-		CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_HYPERGRAPH_SEARCHRESULTS_PANE);
-		assert(pPane != 0);
-		GetDockingPaneManager()->ShowPane(pPane);
-		if (bFocus)
-			pPane->SetFocus();
-	}
-	else
-		GetDockingPaneManager()->HidePane(IDW_HYPERGRAPH_SEARCHRESULTS_PANE);
+	if (!m_pSearchResultsCtrl)
+		return;
+
+	m_pSearchResultsCtrl->setVisible(bShow);
+	if (bShow && bFocus)
+		m_pSearchResultsCtrl->setFocus(Qt::OtherFocusReason);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1681,7 +1235,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 					}
 					else // group
 					{
-						CString newName;
+						string newName;
 						newName.Format("[%s] %s", pObject->GetGroup()->GetName(), pObject->GetName());
 						RenameFlowGraph(pFlowGraph, newName);
 					}
@@ -1701,7 +1255,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 					}
 					else // group
 					{
-						CString newName = pObject->GetName();
+						string newName = pObject->GetName();
 						RenameFlowGraph(pFlowGraph, newName);
 					}
 				}
@@ -1713,7 +1267,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 				// add all graphs from the prefab entities that have containers
 				if (dynamic_cast<const CPrefabObject*>(pObject))
 				{
-					m_graphsTreeCtrl.SetRedraw(FALSE);
+					m_graphsTreeCtrl.SetRedraw(false);
 					const CPrefabObject* pPrefabObject = static_cast<const CPrefabObject*>(pObject);
 					std::vector<CBaseObject*> prefabDescendants;
 					pPrefabObject->GetAllPrefabFlagedDescendants(prefabDescendants);
@@ -1726,12 +1280,12 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 							if (pFlowGraph)
 							{
 								m_graphsTreeCtrl.AddGraphToTree(pFlowGraph, false);
-								m_graphsTreeCtrl.EnsureVisible(pFlowGraph->GetHTreeItem());
+								m_graphsTreeCtrl.EnsureVisible(m_graphsTreeCtrl.GetGraphItem(pFlowGraph));
 							}
 						}
 					}
-					m_graphsTreeCtrl.SetRedraw(TRUE);
-					m_graphsTreeCtrl.Invalidate(TRUE);
+					m_graphsTreeCtrl.SetRedraw(true);
+					m_graphsTreeCtrl.Invalidate();
 				}
 			}
 			break;
@@ -1762,7 +1316,7 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 				if (dynamic_cast<const CEntityObject*>(pObject))
 				{
 					CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pObject)->GetFlowGraph();
-					CString newName = pObject->GetName().c_str();
+					string newName = pObject->GetName();
 					RenameFlowGraph(pFlowGraph, newName);
 				}
 				else if (dynamic_cast<const CPrefabObject*>(pObject))
@@ -1780,8 +1334,8 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 								CHyperFlowGraph* pFlowGraph = static_cast<const CEntityObject*>(pEntityObject)->GetFlowGraph();
 								if (pFlowGraph)
 								{
-									CString newName = pObject->GetName().c_str();
-									m_graphsTreeCtrl.RenameParentFolder(pFlowGraph->GetHTreeItem(), newName);
+									string newName = pObject->GetName();
+									m_graphsTreeCtrl.RenameParentFolder(m_graphsTreeCtrl.GetGraphItem(pFlowGraph), newName.c_str());
 									if (m_view.GetGraph() == pFlowGraph)
 									{
 										UpdateTitle(pFlowGraph);
@@ -1806,9 +1360,9 @@ void CHyperGraphDialog::OnObjectEvent(const std::vector<CBaseObject*>& objects, 
 							if (!pFlowGraph)
 								continue;
 
-							CString newName;
+							string newName;
 							newName.Format("[%s] %s", pObject->GetName(), pEntityObject->GetName());
-							m_graphsTreeCtrl.RenameGraphItem(pFlowGraph->GetHTreeItem(), newName);
+							m_graphsTreeCtrl.RenameGraphItem(m_graphsTreeCtrl.GetGraphItem(pFlowGraph), newName.c_str());
 						}
 					}
 				}
@@ -1872,214 +1426,10 @@ void CHyperGraphDialog::UpdateGraphProperties(CHyperGraph* pGraph)
 
 void CHyperGraphDialog::UpdateTitle(CHyperGraph* pGraph)
 {
-	CString title("");
+	string title;
 	GetGraphPrettyName(pGraph, title, false);
-	m_titleBar.SetPaneText(0, title);
-}
-
-int CHyperGraphDialog::OnCreateControl(LPCREATECONTROLSTRUCT lpCreateControl)
-{
-	CXTPToolBar* pToolBar = lpCreateControl->bToolBar ? DYNAMIC_DOWNCAST(CXTPToolBar, lpCreateControl->pCommandBar) : NULL;
-
-	if ((lpCreateControl->nID == ID_FG_BACK || lpCreateControl->nID == ID_FG_FORWARD) && pToolBar)
-	{
-		CXTPControlPopup* pButtonNav = CXTPControlPopup::CreateControlPopup(xtpControlSplitButtonPopup);
-
-		CXTPPopupToolBar* pNavBar = CXTPPopupToolBar::CreatePopupToolBar(GetCommandBars());
-		pNavBar->EnableCustomization(FALSE);
-		pNavBar->SetBorders(CRect(2, 2, 2, 2));
-		pNavBar->DisableShadow();
-
-		CXTPControlListBox* pControlListBox = (CXTPControlListBox*)pNavBar->GetControls()->Add(new CXTPControlListBox(), lpCreateControl->nID);
-		pControlListBox->SetWidth(10);
-		//pControlListBox->SetLinesMinMax(1, 6);
-		pControlListBox->SetMultiplSel(FALSE);
-
-		// CXTPControlStatic* pControlListBoxInfo = (CXTPControlStatic*)pUndoBar->GetControls()->Add(new CXTPControlStatic(), lpCreateControl->nID);
-		// pControlListBoxInfo->SetWidth(140);
-
-		pButtonNav->SetCommandBar(pNavBar);
-		pNavBar->InternalRelease();
-
-		lpCreateControl->pControl = pButtonNav;
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
-CXTPControlStatic* FindInfoControl(CXTPControl* pControl)
-{
-	CXTPCommandBar* pCommandBar = pControl->GetParent();
-
-	for (int i = 0; i < pCommandBar->GetControls()->GetCount(); i++)
-	{
-		CXTPControlStatic* pControlStatic = DYNAMIC_DOWNCAST(CXTPControlStatic, pCommandBar->GetControl(i));
-		if (pControlStatic && pControlStatic->GetID() == pControl->GetID())
-		{
-			return pControlStatic;
-		}
-
-	}
-	return NULL;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnNavListBoxControlSelChange(NMHDR* pNMHDR, LRESULT* pRes)
-{
-	ASSERT(pNMHDR != NULL);
-	ASSERT(pRes != NULL);
-
-	CXTPControlListBox* pControlListBox = DYNAMIC_DOWNCAST(CXTPControlListBox, ((NMXTPCONTROL*)pNMHDR)->pControl);
-	if (pControlListBox)
-	{
-		CListBox* pListBox = pControlListBox->GetListCtrl();
-		int index = pListBox->GetCurSel();
-		m_pNavGraph = index == LB_ERR ? 0 : reinterpret_cast<CHyperGraph*>(pListBox->GetItemDataPtr(index));
-
-		/*
-		   CXTPControlStatic* pInfo = FindInfoControl(pControlListBox);
-		   if (pInfo)
-		   {
-		   CString str;
-		   str.Format(_T("Undo %i Actions"), pControlListBox->GetListCtrl()->GetSelCount());
-		   pInfo->SetCaption(str);
-		   pInfo->DelayRedrawParent();
-		   }
-		 */
-
-		*pRes = 1;
-	}
-}
-
-int CalcWidth(CListBox* pListBox)
-{
-	int nMaxTextWidth = 0;
-	int nScrollWidth = 0;
-
-#if 0
-	SCROLLINFO scrollInfo;
-	memset(&scrollInfo, 0, sizeof(SCROLLINFO));
-	scrollInfo.cbSize = sizeof(SCROLLINFO);
-	scrollInfo.fMask = SIF_ALL;
-	pListBox->GetScrollInfo(SB_VERT, &scrollInfo, SIF_ALL);
-
-	if (pListBox->GetCount() > 1 && ((int)scrollInfo.nMax >= (int)scrollInfo.nPage))
-	{
-		nScrollWidth = GetSystemMetrics(SM_CXVSCROLL);
-	}
-#endif
-
-	CDC* pDC = pListBox->GetDC();
-	if (pDC)
-	{
-		CFont* pOldFont = pDC->SelectObject(pListBox->GetFont());
-		CString Text;
-		const int nItems = pListBox->GetCount();
-		for (int i = 0; i < nItems; ++i)
-		{
-			pListBox->GetText(i, Text);
-			const int nTextWidth = pDC->GetTextExtent(Text).cx;
-			if (nTextWidth > nMaxTextWidth)
-				nMaxTextWidth = nTextWidth;
-		}
-		pDC->SelectObject(pOldFont);
-		VERIFY(pListBox->ReleaseDC(pDC) != 0);
-	}
-	else
-	{
-		ASSERT(FALSE);
-	}
-	return nMaxTextWidth + nScrollWidth;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnNavListBoxControlPopup(NMHDR* pNMHDR, LRESULT* pRes)
-{
-	ASSERT(pNMHDR != NULL);
-	ASSERT(pRes != NULL);
-
-	UpdateNavHistory();
-
-	CXTPControlListBox* pControlListBox = DYNAMIC_DOWNCAST(CXTPControlListBox, ((NMXTPCONTROL*)pNMHDR)->pControl);
-	if (pControlListBox)
-	{
-		m_pNavGraph = 0;
-		CListBox* pListBox = pControlListBox->GetListCtrl();
-		pListBox->ResetContent();
-
-		bool forward = pControlListBox->GetID() == ID_FG_FORWARD;
-		if (forward)
-		{
-			std::list<CHyperGraph*>::iterator iterStart;
-			std::list<CHyperGraph*>::iterator iterEnd;
-			iterStart = m_graphIterCur;
-			if (iterStart != m_graphList.end())
-				++iterStart;
-			iterEnd = m_graphList.end();
-			while (iterStart != iterEnd)
-			{
-				CString prettyName;
-				GetGraphPrettyName((*iterStart), prettyName, true);
-				int index = pListBox->AddString(prettyName);
-				pListBox->SetItemDataPtr(index, (*iterStart));
-				++iterStart;
-			}
-		}
-		else
-		{
-			std::list<CHyperGraph*>::iterator iterStart;
-			std::list<CHyperGraph*>::iterator iterEnd;
-			iterStart = m_graphIterCur;
-			if (iterStart != m_graphList.begin())
-			{
-				iterEnd = m_graphList.begin();
-				do
-				{
-					--iterStart;
-					CString prettyName;
-					GetGraphPrettyName((*iterStart), prettyName, true);
-					int index = pListBox->AddString(prettyName);
-					pListBox->SetItemDataPtr(index, (*iterStart));
-				}
-				while (iterStart != iterEnd);
-			}
-		}
-
-		int width = CalcWidth(pListBox) + 4;
-		pListBox->SetHorizontalExtent(width);
-		pControlListBox->SetWidth(width);
-
-		CXTPControlStatic* pInfo = FindInfoControl(pControlListBox);
-		if (pInfo)
-		{
-			CString str;
-			pInfo->SetCaption(_T("Undo 0 Actions"));
-			pInfo->DelayRedrawParent();
-		}
-
-		*pRes = 1;
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnUpdateNav(CCmdUI* pCmdUI)
-{
-	BOOL enable = FALSE;
-
-	switch (pCmdUI->m_nID)
-	{
-	case ID_FG_BACK:
-		enable = m_graphList.size() > 0 && m_graphIterCur != m_graphList.begin();
-		break;
-	case ID_FG_FORWARD:
-		enable = m_graphList.size() > 0 && m_graphIterCur != --m_graphList.end() && m_graphIterCur != m_graphList.end();
-		break;
-	default:
-		// don't do anything
-		return;
-	}
-	pCmdUI->Enable(enable);
+	if (m_pTitleBar)
+		m_pTitleBar->setText(QString::fromUtf8(title.c_str()));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2179,7 +1529,7 @@ void CHyperGraphDialog::UpdateNavHistory()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphDialog::CreateContextMenu(CMenu& roMenu, TDTreeItems& rchSelectedItems)
+bool CHyperGraphDialog::CreateContextMenu(QMenu& menu, TDTreeItems& rchSelectedItems)
 {
 	enum EMenuFlags
 	{
@@ -2206,7 +1556,7 @@ bool CHyperGraphDialog::CreateContextMenu(CMenu& roMenu, TDTreeItems& rchSelecte
 	nTotalTreeItems = rchSelectedItems.size();
 	for (nCurrentTreeItem = 0; nCurrentTreeItem < nTotalTreeItems; ++nCurrentTreeItem)
 	{
-		HTREEITEM& rhCurrentTreeItem = rchSelectedItems[nCurrentTreeItem];
+		TreeItem& rhCurrentTreeItem = rchSelectedItems[nCurrentTreeItem];
 		if (!IsGraphEnabled(rhCurrentTreeItem, boIsEnabled))
 		{
 			aboMenuFlags[eGraphValid] = false;
@@ -2253,72 +1603,77 @@ bool CHyperGraphDialog::CreateContextMenu(CMenu& roMenu, TDTreeItems& rchSelecte
 			aboMenuFlags[eIsDebuggingEnabled] = false;
 		}
 
-		CString itemName = m_graphsTreeCtrl.GetItemText(rhCurrentTreeItem);
-		if (itemName.Compare(g_FGModulesFolderName))
+		const string itemName = m_graphsTreeCtrl.GetItemText(rhCurrentTreeItem);
+		if (itemName != g_FGModulesFolderName)
 		{
 			aboMenuFlags[eIsModuleFolder] = false;
 		}
 	}
 
-	roMenu.CreatePopupMenu();
+	auto addAction = [&menu](const char* text, int commandId, bool enabled = true)
+	{
+		QAction* pAction = menu.addAction(QObject::tr(text));
+		pAction->setData(commandId);
+		pAction->setEnabled(enabled);
+	};
 
 	if (aboMenuFlags[eIsModuleFolder])
 	{
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_NEW_GLOBAL_MODULE, "New Global FG Module");
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_NEW_LEVEL_MODULE, "New Level FG Module");
+		addAction("New Global FG Module", ID_GRAPHS_NEW_GLOBAL_MODULE);
+		addAction("New Level FG Module", ID_GRAPHS_NEW_LEVEL_MODULE);
 	}
 
 	if (aboMenuFlags[eGraphValid])
 	{
 		if (!aboMenuFlags[eIsModule])
 		{
-			roMenu.AppendMenu(MF_STRING, ID_GRAPHS_ENABLE, aboMenuFlags[eGraphEnabled] ? "Enable" : "Disable");
-			roMenu.AppendMenu(MF_SEPARATOR);
+			addAction(aboMenuFlags[eGraphEnabled] ? "Enable" : "Disable", ID_GRAPHS_ENABLE);
+			menu.addSeparator();
 		}
 
 		// we can only rename the custom graphs found in Files node
 		if (!aboMenuFlags[eIsOwnedByEntity])
 		{
 			// Save Graph
-			roMenu.AppendMenu(MF_STRING | (m_view.GetGraph()->IsModified() ? MF_ENABLED : MF_DISABLED), ID_GRAPHS_SAVE_GRAPH, "Save Graph");
+			addAction("Save Graph", ID_GRAPHS_SAVE_GRAPH, m_view.GetGraph()->IsModified());
 
 			// Rename Graph (non-module only)
 			if (!aboMenuFlags[eIsModule])
 			{
-				roMenu.AppendMenu(MF_STRING, ID_GRAPHS_RENAME_GRAPH, "Rename Graph");
+				addAction("Rename Graph", ID_GRAPHS_RENAME_GRAPH);
 			}
 
 			// Discard Graph
-			roMenu.AppendMenu(MF_SEPARATOR);
-			roMenu.AppendMenu(MF_STRING | (m_view.GetGraph()->IsModified() ? MF_ENABLED : MF_DISABLED), ID_GRAPHS_DISCARD_GRAPH, "Discard Changes");
+			menu.addSeparator();
+			addAction("Discard Changes", ID_GRAPHS_DISCARD_GRAPH, m_view.GetGraph()->IsModified());
 
 			// Edit Module I/O ports
 			if (aboMenuFlags[eIsModule])
 			{
-				roMenu.AppendMenu(MF_STRING, ID_TOOLS_EDITMODULE, "Edit Module Ports");
+				addAction("Edit Module Ports", ID_TOOLS_EDITMODULE);
 			}
 
 			if (!aboMenuFlags[eIsModule])
-				roMenu.AppendMenu(MF_SEPARATOR);
+				menu.addSeparator();
 		}
 	}
 
 	if (aboMenuFlags[eIsOwnedByEntity])
 	{
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_SELECT_ENTITY, "Select Entity");
-		roMenu.AppendMenu(MF_SEPARATOR);
+		addAction("Select Entity", ID_GRAPHS_SELECT_ENTITY);
+		menu.addSeparator();
 	}
 
 	// Delete Graph
 	if (aboMenuFlags[eGraphValid])
 	{
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_REMOVE_GRAPH, "Delete Graph");
-		roMenu.AppendMenu(MF_SEPARATOR);
+		addAction("Delete Graph", ID_GRAPHS_REMOVE_GRAPH);
+		menu.addSeparator();
 	}
 
 	if (aboMenuFlags[eIsAssociatedToFlowGraph] && !aboMenuFlags[eIsModule])
 	{
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_CHANGE_FOLDER, "Change Folder");
+		addAction("Change Folder", ID_GRAPHS_CHANGE_FOLDER);
 	}
 
 	if (aboMenuFlags[eIsEntitySubFolder])
@@ -2326,34 +1681,34 @@ bool CHyperGraphDialog::CreateContextMenu(CMenu& roMenu, TDTreeItems& rchSelecte
 		// Renaming does not make sense in batch considering the current usage of the interface.
 		if (rchSelectedItems.size() == 1)
 		{
-			roMenu.AppendMenu(MF_STRING, ID_GRAPHS_RENAME_FOLDER, "Rename Folder");
+			addAction("Rename Folder", ID_GRAPHS_RENAME_FOLDER);
 		}
 	}
 
 	if (aboMenuFlags[eIsEntitySubFolderOrFolder])
 	{
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_ENABLE_ALL, "Enable All");
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_DISABLE_ALL, "Disable All");
+		addAction("Enable All", ID_GRAPHS_ENABLE_ALL);
+		addAction("Disable All", ID_GRAPHS_DISABLE_ALL);
 	}
 
 	if (aboMenuFlags[eGraphValid])
 	{
-		roMenu.AppendMenu(MF_SEPARATOR);
-		roMenu.AppendMenu(MF_STRING, ID_GRAPHS_EXPORT, "Export Graph");
-		roMenu.AppendMenu(MF_STRING | m_view.GetGraph()->IsSelectedAny() ? MF_ENABLED : MF_DISABLED, ID_GRAPHS_EXPORTSELECTION, "Export Selection");
-		roMenu.AppendMenu(MF_SEPARATOR);
-		roMenu.AppendMenu(MF_STRING | aboMenuFlags[eIsDebuggingEnabled] ? MF_ENABLED : MF_DISABLED, ID_GRAPHS_ENABLE_DEBUGGING, "Enable Debugging");
-		roMenu.AppendMenu(MF_STRING | aboMenuFlags[eIsDebuggingEnabled] ? MF_DISABLED : MF_ENABLED, ID_GRAPHS_DISABLE_DEBUGGING, "Disable Debugging");
+		menu.addSeparator();
+		addAction("Export Graph", ID_GRAPHS_EXPORT);
+		addAction("Export Selection", ID_GRAPHS_EXPORTSELECTION, m_view.GetGraph()->IsSelectedAny());
+		menu.addSeparator();
+		addAction("Enable Debugging", ID_GRAPHS_ENABLE_DEBUGGING, aboMenuFlags[eIsDebuggingEnabled]);
+		addAction("Disable Debugging", ID_GRAPHS_DISABLE_DEBUGGING, !aboMenuFlags[eIsDebuggingEnabled]);
 	}
 
-	roMenu.AppendMenu(MF_STRING, ID_GRAPHS_RELOAD, "Reload Graph List");
+	addAction("Reload Graph List", ID_GRAPHS_RELOAD);
 
 	return true;
 }
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedItem)
 {
-	CString currentGroupName;
+	string currentGroupName;
 
 	CEntityObject* pOwnerEntity = nullptr;
 	CHyperGraph* pGraph = nullptr;
@@ -2368,7 +1723,7 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 	nTotalSelectedItems = rchSelectedItem.size();
 	for (nCurrentSelectedItem = 0; nCurrentSelectedItem < nTotalSelectedItems; ++nCurrentSelectedItem)
 	{
-		HTREEITEM& rhCurrentSelectedItem = rchSelectedItem[nCurrentSelectedItem];
+		TreeItem& rhCurrentSelectedItem = rchSelectedItem[nCurrentSelectedItem];
 
 		pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(rhCurrentSelectedItem);
 		if (pGraph)
@@ -2392,9 +1747,9 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 		case ID_GRAPHS_DISABLE_ALL:
 			{
 				bool enabled(nMenuOption == ID_GRAPHS_ENABLE_ALL);
-				m_graphsTreeCtrl.SetRedraw(FALSE);
+				m_graphsTreeCtrl.SetRedraw(false);
 				EnableItems(rhCurrentSelectedItem, enabled, true);
-				m_graphsTreeCtrl.SetRedraw(TRUE);
+				m_graphsTreeCtrl.SetRedraw(true);
 			}
 			break;
 		case ID_GRAPHS_RENAME_FOLDER:
@@ -2402,18 +1757,21 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 				CFlowGraphManager* const pFlowGraphManager = GetIEditorImpl()->GetFlowGraphManager();
 
 				bool bIsAction = false;
-				std::set<CString> groupsSet;
+				std::set<string> groupsSet;
 				pFlowGraphManager->GetAvailableGroups(groupsSet, bIsAction);
 
-				CString groupName;
+				string groupName;
 				bool bDoNew = true;
 				bool bChange = false;
 
 				if (groupsSet.size() > 0)
 				{
-					std::vector<CString> groups(groupsSet.begin(), groupsSet.end());
+					std::vector<string> groups;
+					groups.reserve(groupsSet.size());
+					for (const string& group : groupsSet)
+						groups.emplace_back(group);
 
-					CGenericSelectItemDialog gtDlg(this);
+					CGenericSelectItemDialog gtDlg;
 					if (bIsAction == false)
 						gtDlg.SetTitle(_T("Choose New Group for the Flow Graph"));
 					else
@@ -2443,7 +1801,7 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 					QStringDialog dlg(bIsAction == false ?
 					                  _T("Enter Group Name for the Flow Graph") :
 					                  _T("Enter Group Name for the AIAction Graph"));
-					dlg.SetString(currentGroupName);
+					dlg.SetString(currentGroupName.c_str());
 					if (dlg.exec() == QDialog::Accepted)
 					{
 						bChange = true;
@@ -2453,7 +1811,7 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 
 				if (bChange && groupName != currentGroupName)
 				{
-					m_graphsTreeCtrl.RenameFolder(rhCurrentSelectedItem, groupName);
+					m_graphsTreeCtrl.RenameFolder(rhCurrentSelectedItem, groupName.c_str());
 					if (m_view.GetGraph() == pFlowGraph)
 					{
 						UpdateTitle(pFlowGraph);
@@ -2500,11 +1858,12 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 			{
 				string logMessage;
 				logMessage.Format("Do you want to discard all changes on graph '%s'?", pGraph->GetName());
-				if (pGraph->IsModified() && (IDYES == MessageBox(logMessage.c_str(), "Flowgraph", MB_ICONQUESTION | MB_YESNO | MB_APPLMODAL)))
+				if (pGraph->IsModified()
+				    && CQuestionDialog::SQuestion(QObject::tr("Flowgraph"), QString::fromUtf8(logMessage.c_str())) == QDialogButtonBox::Yes)
 				{
 					if (!pGraph->Reload(true))
 					{
-						Warning("$4Problem discarding changes in graph '%s'. Does the file '%s' exist?", pGraph->GetName(), pGraph->GetFilename());
+						Warning("$4Problem discarding changes in graph '%s'. Does the file '%s' exist?", pGraph->GetName(), pGraph->GetFilename().c_str());
 					}
 				}
 			}
@@ -2519,7 +1878,7 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 				// last item - present dialog to confirm and apply to all items in cSelectedGraphs
 				if (nCurrentSelectedItem == nTotalSelectedItems - 1 && !cSelectedGraphs.empty())
 				{
-					CString str = "Delete Graph(s)?\n";
+					string str = "Delete Graph(s)?\n";
 					size_t displayGraphCount = MIN(cSelectedGraphs.size(), 17);
 					for (size_t i = 0; i < displayGraphCount; ++i)
 					{
@@ -2531,7 +1890,9 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 						str += "...";
 					}
 
-					if (MessageBox(str, "Confirm", MB_OKCANCEL) == IDOK)
+					if (CQuestionDialog::SQuestion(QObject::tr("Confirm"), QString::fromUtf8(str.c_str()),
+					                                QDialogButtonBox::Ok | QDialogButtonBox::Cancel,
+					                                QDialogButtonBox::Cancel) == QDialogButtonBox::Ok)
 					{
 						CUndo undo("Delete Entity Graph(s)");
 						for (size_t i = 0, graphCount = cSelectedGraphs.size(); i < graphCount; ++i)
@@ -2591,19 +1952,20 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 				{
 					string renameMessage = "Edit Flow Graph name";
 					// show the dialog to input new name
-					CStringInputDialog dlg(pFlowGraph->GetName(), renameMessage.c_str());
+					QStringDialog dlg(QString::fromLocal8Bit(renameMessage.c_str()));
+					dlg.SetString(pFlowGraph->GetName());
 
 					// if all OK, rename it
-					if (IDOK == dlg.DoModal())
+					if (QDialog::Accepted == dlg.exec())
 					{
-						if (dlg.GetResultingText().IsEmpty())
+						if (dlg.GetString().empty())
 						{
 							CQuestionDialog::SWarning(QObject::tr(""), QObject::tr("You supplied an empty name, no change was made"));
 							break;
 						}
 
 						// rename flowgraph
-						pFlowGraph->SetName(dlg.GetResultingText());
+						pFlowGraph->SetName(dlg.GetString().c_str());
 						m_graphsTreeCtrl.UpdateGraphLabel(pFlowGraph);
 						UpdateTitle(pFlowGraph);
 					}
@@ -2626,18 +1988,21 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 					{
 						CFlowGraphManager* const pFlowGraphManager = (CFlowGraphManager*)pFlowGraph->GetManager();
 						bool bIsAction = pFlowGraph->GetAIAction();
-						std::set<CString> groupsSet;
+						std::set<string> groupsSet;
 						pFlowGraphManager->GetAvailableGroups(groupsSet, bIsAction);
 
-						CString groupName;
+						string groupName;
 						bool bDoNew = true;
 						bool bChange = false;
 
 						if (groupsSet.size() > 0)
 						{
-							std::vector<CString> groups(groupsSet.begin(), groupsSet.end());
+							std::vector<string> groups;
+							groups.reserve(groupsSet.size());
+							for (const string& group : groupsSet)
+								groups.emplace_back(group);
 
-							CGenericSelectItemDialog gtDlg(this);
+							CGenericSelectItemDialog gtDlg;
 							if (bIsAction == false)
 								gtDlg.SetTitle(_T("Choose Group for the Flow Graph(s)"));
 							else
@@ -2667,7 +2032,7 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 							QStringDialog dlg(bIsAction == false ?
 							                  _T("Enter Group Name for the Flow Graph(s)") :
 							                  _T("Enter Group Name for the AIAction Graph(s)"));
-							dlg.SetString(pFlowGraph->GetGroupName());
+							dlg.SetString(pFlowGraph->GetGroupName().c_str());
 							if (dlg.exec() == QDialog::Accepted)
 							{
 								bChange = true;
@@ -2687,9 +2052,9 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 									CHyperFlowGraph* pSelectedGraph = static_cast<CHyperFlowGraph*>(cSelectedGraphs[i]);
 									if (pSelectedGraph->GetIFlowGraph()->GetType() == pFlowGraph->GetIFlowGraph()->GetType())
 									{
-										if (groupName != pSelectedGraph->GetGroupName())
-										{
-											pSelectedGraph->SetGroupName(groupName);
+									if (pSelectedGraph->GetGroupName() != groupName)
+									{
+										pSelectedGraph->SetGroupName(groupName.c_str());
 										}
 									}
 								}
@@ -2721,23 +2086,23 @@ void CHyperGraphDialog::ProcessMenu(int nMenuOption, TDTreeItems& rchSelectedIte
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphDialog::IsAnEntityFolderOrSubFolder(HTREEITEM hSelectedItem)
+bool CHyperGraphDialog::IsAnEntityFolderOrSubFolder(TreeItem pSelectedItem)
 {
-	HTREEITEM hParentItem(NULL);
-	CString strGroupName;
+	TreeItem pParentItem = nullptr;
+	string strGroupName;
 
-	if (IsAssociatedToFlowGraph(hSelectedItem))
+	if (IsAssociatedToFlowGraph(pSelectedItem))
 	{
 		return false;
 	}
 
-	hParentItem = m_graphsTreeCtrl.GetParentItem(hSelectedItem);
-	strGroupName = m_graphsTreeCtrl.GetItemText(hSelectedItem);
+	pParentItem = m_graphsTreeCtrl.GetParentItem(pSelectedItem);
+	strGroupName = m_graphsTreeCtrl.GetItemText(pSelectedItem);
 
 	if (
 	  (strGroupName == g_EntitiesFolderName)
 	  ||
-	  (hParentItem != 0 && m_graphsTreeCtrl.GetItemText(hParentItem) == g_EntitiesFolderName)
+	  (pParentItem != nullptr && m_graphsTreeCtrl.GetItemText(pParentItem) == g_EntitiesFolderName)
 	  )
 	{
 		return true;
@@ -2746,20 +2111,20 @@ bool CHyperGraphDialog::IsAnEntityFolderOrSubFolder(HTREEITEM hSelectedItem)
 	return false;
 }
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphDialog::IsAnEntitySubFolder(HTREEITEM hSelectedItem)
+bool CHyperGraphDialog::IsAnEntitySubFolder(TreeItem pSelectedItem)
 {
-	HTREEITEM hParentItem(NULL);
-	CString strGroupName;
+	TreeItem pParentItem = nullptr;
+	string strGroupName;
 
-	if (IsAssociatedToFlowGraph(hSelectedItem))
+	if (IsAssociatedToFlowGraph(pSelectedItem))
 	{
 		return false;
 	}
 
-	hParentItem = m_graphsTreeCtrl.GetParentItem(hSelectedItem);
-	strGroupName = m_graphsTreeCtrl.GetItemText(hParentItem);
+	pParentItem = m_graphsTreeCtrl.GetParentItem(pSelectedItem);
+	strGroupName = m_graphsTreeCtrl.GetItemText(pParentItem);
 
-	if (hParentItem != 0 &&
+	if (pParentItem != nullptr &&
 	    (strGroupName != g_AIActionsFolderName) && // I think this would never happen togheter with the other condition...
 	    (strGroupName != g_FGModulesFolderName)
 	    )
@@ -2770,12 +2135,12 @@ bool CHyperGraphDialog::IsAnEntitySubFolder(HTREEITEM hSelectedItem)
 	return false;
 }
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphDialog::IsGraphEnabled(HTREEITEM hSelectedItem, bool& boIsEnabled)
+bool CHyperGraphDialog::IsGraphEnabled(TreeItem pSelectedItem, bool& boIsEnabled)
 {
 	CHyperGraph* pGraph = 0;
 	CHyperFlowGraph* pFlowGraph = 0;
 
-	pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hSelectedItem);
+	pGraph = m_graphsTreeCtrl.GetItemData(pSelectedItem);
 	if (pGraph)
 	{
 		pFlowGraph = pGraph->IsFlowGraph() ? static_cast<CHyperFlowGraph*>(pGraph) : 0;
@@ -2800,12 +2165,12 @@ bool CHyperGraphDialog::IsGraphEnabled(HTREEITEM hSelectedItem, bool& boIsEnable
 	return false;
 }
 
-bool CHyperGraphDialog::IsGraphType(HTREEITEM hSelectedItem, IFlowGraph::EFlowGraphType type)
+bool CHyperGraphDialog::IsGraphType(TreeItem pSelectedItem, IFlowGraph::EFlowGraphType type)
 {
 	CHyperGraph* pGraph = 0;
 	CHyperFlowGraph* pFlowGraph = 0;
 
-	pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hSelectedItem);
+	pGraph = m_graphsTreeCtrl.GetItemData(pSelectedItem);
 	if (pGraph)
 	{
 		pFlowGraph = pGraph->IsFlowGraph() ? static_cast<CHyperFlowGraph*>(pGraph) : 0;
@@ -2818,12 +2183,12 @@ bool CHyperGraphDialog::IsGraphType(HTREEITEM hSelectedItem, IFlowGraph::EFlowGr
 	return false;
 }
 
-bool CHyperGraphDialog::IsEnabledForDebugging(HTREEITEM hSelectedItem)
+bool CHyperGraphDialog::IsEnabledForDebugging(TreeItem pSelectedItem)
 {
 	if (!m_pFlowGraphDebugger)
 		return false;
 
-	if (CHyperGraph* pHypergraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hSelectedItem))
+	if (CHyperGraph* pHypergraph = m_graphsTreeCtrl.GetItemData(pSelectedItem))
 	{
 		if (pHypergraph->IsFlowGraph())
 		{
@@ -2837,13 +2202,13 @@ bool CHyperGraphDialog::IsEnabledForDebugging(HTREEITEM hSelectedItem)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphDialog::IsOwnedByAnEntity(HTREEITEM hSelectedItem)
+bool CHyperGraphDialog::IsOwnedByAnEntity(TreeItem pSelectedItem)
 {
 	CHyperGraph* pGraph = 0;
 	CHyperFlowGraph* pFlowGraph = 0;
 	CEntityObject* pOwnerEntity = 0;
 
-	pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hSelectedItem);
+	pGraph = m_graphsTreeCtrl.GetItemData(pSelectedItem);
 	if (pGraph)
 	{
 		pFlowGraph = pGraph->IsFlowGraph() ? static_cast<CHyperFlowGraph*>(pGraph) : 0;
@@ -2860,9 +2225,9 @@ bool CHyperGraphDialog::IsOwnedByAnEntity(HTREEITEM hSelectedItem)
 	return false;
 }
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphDialog::IsAssociatedToFlowGraph(HTREEITEM hSelectedItem)
+bool CHyperGraphDialog::IsAssociatedToFlowGraph(TreeItem pSelectedItem)
 {
-	CHyperGraph* pGraph = (CHyperGraph*)m_graphsTreeCtrl.GetItemData(hSelectedItem);
+	CHyperGraph* pGraph = m_graphsTreeCtrl.GetItemData(pSelectedItem);
 
 	if (pGraph)
 	{
@@ -2870,24 +2235,6 @@ bool CHyperGraphDialog::IsAssociatedToFlowGraph(HTREEITEM hSelectedItem)
 	}
 
 	return false;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnCustomize()
-{
-	CMFCUtils::ShowShortcutsCustomizeDlg(GetCommandBars(), IDR_HYPERGRAPH, "FlowGraph");
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnExportShortcuts()
-{
-	CMFCUtils::ExportShortcuts(GetCommandBars()->GetShortcutManager());
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnImportShortcuts()
-{
-	CMFCUtils::ImportShortcuts(GetCommandBars()->GetShortcutManager(), "FlowGraph");
 }
 
 void CHyperGraphDialog::ShowBreakpointItem(const SBreakpointItem& breakpointItem)
@@ -2915,7 +2262,7 @@ void CHyperGraphDialog::ShowBreakpointItem(const SBreakpointItem& breakpointItem
 	}
 }
 
-void CHyperGraphDialog::GetGraphPrettyName(CHyperGraph* pGraph, CString& computedName, bool shortVersion)
+void CHyperGraphDialog::GetGraphPrettyName(CHyperGraph* pGraph, string& computedName, bool shortVersion)
 {
 	if (pGraph)
 	{
@@ -2939,10 +2286,10 @@ void CHyperGraphDialog::GetGraphPrettyName(CHyperGraph* pGraph, CString& compute
 					else
 					{
 						computedName.Format("[Entity] ");
-						if (!shortVersion && !pFlowGraph->GetGroupName().IsEmpty())
+						if (!shortVersion && !pFlowGraph->GetGroupName().empty())
 						{
-							CString tmp = computedName;
-							computedName.Format("%s%s : ", tmp.GetString(), pFlowGraph->GetGroupName());
+							const string tmp = computedName;
+							computedName.Format("%s%s : ", tmp.c_str(), pFlowGraph->GetGroupName().c_str());
 						}
 					}
 				}
@@ -2950,8 +2297,8 @@ void CHyperGraphDialog::GetGraphPrettyName(CHyperGraph* pGraph, CString& compute
 				{
 					computedName.Format("[Files] ");
 				}
-				CString tmp = computedName;
-				computedName.Format("%s%s", tmp.GetString(), pFlowGraph->GetName());
+				const string tmp = computedName;
+				computedName.Format("%s%s", tmp.c_str(), pFlowGraph->GetName());
 			}
 			else
 			{
@@ -2959,10 +2306,10 @@ void CHyperGraphDialog::GetGraphPrettyName(CHyperGraph* pGraph, CString& compute
 			}
 		}
 
-		if (!shortVersion && !pGraph->GetFilename().IsEmpty())
+		if (!shortVersion && !pGraph->GetFilename().empty())
 		{
-			CString tmp = computedName;
-			computedName.Format("%s   (%s)", tmp.GetString(), pGraph->GetFilename());
+			const string tmp = computedName;
+			computedName.Format("%s   (%s)", tmp.c_str(), pGraph->GetFilename().c_str());
 		}
 	}
 }

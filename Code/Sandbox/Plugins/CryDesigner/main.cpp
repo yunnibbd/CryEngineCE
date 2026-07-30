@@ -11,7 +11,8 @@
 #include "Tools/ClipVolumeTool.h"
 #include "Util/Converter.h"
 #include "Util/Exporter.h"
-#include "GameExporter.h"
+#include <IEditorMfcFree.h>
+#include <Util/PakFile.h>
 #include "Util/BoostPythonHelpers.h"
 #include "Core/Helper.h"
 #include "UVMappingEditor/UVMappingEditor.h"
@@ -60,12 +61,13 @@ public:
 
 		case eNotify_OnExportBrushes:
 			{
-				CGameExporter* pGameExporter = CGameExporter::GetCurrentExporter();
-				if (pGameExporter)
+				string levelPakPath;
+				CPakFile* pLevelPak = nullptr;
+				if (EditorMfcFree::TryGetCurrentGameExportContext(levelPakPath, pLevelPak))
 				{
 					Exporter designerExporter;
-					string path = PathUtil::RemoveSlash(PathUtil::GetPathWithoutFilename(pGameExporter->GetLevelPack().m_sPath)).c_str();
-					designerExporter.ExportBrushes(path, pGameExporter->GetLevelPack().m_pakFile);
+					string path = PathUtil::RemoveSlash(PathUtil::GetPathWithoutFilename(levelPakPath)).c_str();
+					designerExporter.ExportBrushes(path, *pLevelPak);
 				}
 			}
 			break;

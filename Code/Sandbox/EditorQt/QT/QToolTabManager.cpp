@@ -6,8 +6,6 @@
 #include "IEditorImpl.h"
 #include "QT/QtMainFrame.h"
 
-#include <QMfcApp/qwinhost.h>
-
 #include <EditorFramework/PersonalizationManager.h>
 #include <FileDialogs/SystemFileDialog.h>
 #include <QtUtil.h>
@@ -17,25 +15,10 @@
 #include <QCloseEvent>
 #include <QDesktopWidget>
 #include <QJsonDocument>
+#include <QLabel>
 #include <QLayout>
 
 #include <mutex>
-
-class QWinHostPane : public QWinHost
-{
-public:
-	QSize defaultSize;
-	QSize minimumSize;
-	QWinHostPane() : QWinHost() {}
-	virtual QSize sizeHint() const
-	{
-		return defaultSize;
-	}
-	virtual QSize minimumSizeHint() const
-	{
-		return minimumSize;
-	}
-};
 
 namespace Private_ToolTabManager
 {
@@ -439,48 +422,6 @@ void CTabPaneManager::BringToFront(IPane* pane)
 	auto tabPane = FindTabPane(pane);
 	if (tabPane)
 		GetToolManager()->bringToFront(tabPane);
-}
-
-CWnd* CTabPaneManager::OpenMFCPane(const char* sPaneClassName)
-{
-	IClassDesc* pClassDesc = GetIEditorImpl()->GetClassFactory()->FindClass(sPaneClassName);
-	if (!pClassDesc || ESYSTEM_CLASS_VIEWPANE != pClassDesc->SystemClassID())
-	{
-		return nullptr;
-	}
-
-	IViewPaneClass* pViewPaneClass = (IViewPaneClass*)pClassDesc;
-
-	QTabPane* pTool = nullptr;
-	// Check if view view pane class support only 1 pane at a time.
-	if (pViewPaneClass->SinglePane())
-	{
-		pTool = FindTabPaneByClass(sPaneClassName);
-	}
-
-	if (!pTool)
-	{
-		pTool = CreateTabPane(sPaneClassName, NULL, -1, true);
-	}
-
-	if (!pTool)
-	{
-		return nullptr;
-	}
-
-	FocusTabPane(pTool);
-
-	return pTool->m_MfcWnd;
-}
-
-CWnd* CTabPaneManager::FindMFCPane(const char* sPaneClassName)
-{
-	QTabPane* tool = FindTabPaneByClass(sPaneClassName);
-	if (tool)
-	{
-		return tool->m_MfcWnd;
-	}
-	return nullptr;
 }
 
 QTabPane* CTabPaneManager::FindTabPane(IPane* pane)
@@ -887,21 +828,10 @@ IPane* CTabPaneManager::CreatePaneContents(QTabPane* pTool)
 	}
 	else
 	{
-		QWinHostPane* mfcHostWidget = new QWinHostPane();
-		mfcHostWidget->defaultSize = pTool->m_defaultSize;
-		mfcHostWidget->minimumSize = pTool->m_minimumSize;
-		pTool->layout()->addWidget(mfcHostWidget);
-
-		CRuntimeClass* pRuntimeClass = pViewPaneClass->GetRuntimeClass();
-		if (pRuntimeClass && mfcHostWidget)
-		{
-			CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "Loading MFC Tool");
-			assert(pRuntimeClass->IsDerivedFrom(RUNTIME_CLASS(CWnd)) || pRuntimeClass == RUNTIME_CLASS(CWnd));
-			// MFC-COMPAT: the legacy tool-tab host still instantiates MFC panes.
-			pTool->m_MfcWnd = (CWnd*)pRuntimeClass->CreateObject();
-			assert(pTool->m_MfcWnd);
-			mfcHostWidget->setWindow(pTool->m_MfcWnd->GetSafeHwnd());
-		}
+		auto* pUnavailable = new QLabel(QObject::tr("This pane has no Qt implementation."), pTool);
+		pUnavailable->setAlignment(Qt::AlignCenter);
+		pTool->layout()->addWidget(pUnavailable);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Pane '%s' did not provide a QWidget", pViewPaneClass->GetPaneTitle());
 	}
 	return pPane;
 }
@@ -980,7 +910,6 @@ void CTabPaneManager::SetState(const QVariant& state)
 		GetToolManager()->hide();
 
 		// We do not want to clear the tool manager at the application star-up time.
-		// For some reason this changes the value of AfxGetMainWnd(), which can break the initialization of MFC tools.
 		if (!GetToolManager()->toolWindows().empty())
 		{
 			GetToolManager()->clear();
@@ -1035,7 +964,6 @@ QTabPane::QTabPane()
 {
 	m_bViewCreated = false;
 	m_pane = nullptr;
-	m_MfcWnd = nullptr;
 
 	setLayout(new QVBoxLayout);
 	setFrameStyle(StyledPanel | Plain);
@@ -1074,18 +1002,6 @@ void QTabPane::closeEvent(QCloseEvent* event)
 		if (isClosed)
 		{
 			CTabPaneManager::GetInstance()->CloseTabPane(this);
-		}
-	}
-	else if (m_MfcWnd)
-	{
-		BOOL bCanClose = TRUE;
-		::SendMessage(m_MfcWnd->GetSafeHwnd(), WM_FRAME_CAN_CLOSE, (WPARAM)&bCanClose, 0);
-		event->setAccepted(bCanClose);
-		if (bCanClose)
-		{
-			m_MfcWnd->DestroyWindow();
-			CTabPaneManager::GetInstance()->CloseTabPane(this);
-			m_MfcWnd = NULL;
 		}
 	}
 }

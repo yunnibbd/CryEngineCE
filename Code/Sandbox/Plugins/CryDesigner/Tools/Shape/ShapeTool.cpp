@@ -32,7 +32,7 @@ void ShapeTool::Serialize(Serialization::IArchive& ar)
 bool ShapeTool::UpdateCurrentSpotPosition(
   CViewport* view,
   UINT nFlags,
-  CPoint point,
+  SDesignerPoint point,
   bool bKeepInitialPlane,
   bool bSearchAllShelves)
 {

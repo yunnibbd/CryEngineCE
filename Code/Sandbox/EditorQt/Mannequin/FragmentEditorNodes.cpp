@@ -7,6 +7,8 @@
 
 #include <CryGame/IGameFramework.h>
 #include "ICryMannequinEditor.h"
+#include <QAction>
+#include <QMenu>
 
 const int NUM_PARAM_IDS = 3;
 CSequencerNode::SParamInfo g_paramInfoFE[NUM_PARAM_IDS] =
@@ -135,22 +137,21 @@ IEntity* CFragmentNode::GetEntity()
 const int MI_ENABLE_SCOPE = 10000;
 const int MI_DISABLE_SCOPE = 10001;
 
-void CFragmentNode::InsertMenuOptions(CMenu& menu)
+void CFragmentNode::InsertMenuOptions(QMenu& menu)
 {
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
+	menu.addSeparator();
 
+	QAction* pAction = nullptr;
 	if (m_isSequenceNode)
 	{
-		menu.AppendMenu(MF_STRING, MI_ENABLE_SCOPE, "Include Scope");
+		pAction = menu.addAction(QObject::tr("Include Scope"));
+		pAction->setData(MI_ENABLE_SCOPE);
 	}
 	else
 	{
-		menu.AppendMenu(MF_STRING, MI_DISABLE_SCOPE, "Exclude Scope");
+		pAction = menu.addAction(QObject::tr("Exclude Scope"));
+		pAction->setData(MI_DISABLE_SCOPE);
 	}
-}
-
-void CFragmentNode::ClearMenuOptions(CMenu& menu)
-{
 }
 
 void CFragmentNode::OnMenuOption(int menuOption)

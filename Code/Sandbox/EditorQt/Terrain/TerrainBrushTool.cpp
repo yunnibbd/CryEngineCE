@@ -244,7 +244,7 @@ bool CBrushTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point,
 	Vec3 pointerPos = view->ViewToWorld(point, &bCollideWithTerrain, true);
 
 	// Initialize it to the first position so we can avoid a huge delta on the first call
-	static CPoint s_lastMousePoint = point;
+	static SEditorPoint s_lastMousePoint = point;
 
 	if (MK_ALT & flags)
 	{
@@ -282,8 +282,8 @@ bool CBrushTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point,
 		}
 		else if (event == eMouseMove && bCollideWithTerrain && (flags & MK_LBUTTON))
 		{
-			const CPoint delta = s_lastMousePoint - point;
-			const CPoint magnitudeFromStart(abs(m_LMButtonDownPoint.x - point.x), abs(m_LMButtonDownPoint.y - point.y));
+			const SEditorPoint delta = s_lastMousePoint - point;
+			const SEditorPoint magnitudeFromStart(abs(m_LMButtonDownPoint.x - point.x), abs(m_LMButtonDownPoint.y - point.y));
 
 			if (magnitudeFromStart.x > magnitudeFromStart.y)
 			{
@@ -411,7 +411,7 @@ void CBrushTool::DrawTool(SDisplayContext& dc, bool innerCircle, bool line, bool
 {
 	if (dc.view)
 	{
-		CPoint cursor;
+		SEditorPoint cursor;
 		GetCursorPos(&cursor);
 		dc.view->ScreenToClient(&cursor);
 		int width, height;
@@ -828,7 +828,7 @@ bool CHolesTool::MouseCallback(CViewport* view, EMouseEvent event, POINT& point,
 	Vec3 stPointerPos = view->ViewToWorld(point, &bHitTerrain, true);
 
 	// Initialize it to the first position so we can avoid a huge delta on the first call
-	static CPoint s_lastMousePoint = point;
+	static SEditorPoint s_lastMousePoint = point;
 
 	if (MK_ALT & flags)
 	{

@@ -2,11 +2,18 @@
 
 #pragma once
 
-#include "ScrollableWindow.h"
 #include <CryInput/IJoystick.h>
+#include <QWidget>
 
 struct IJoystickActionMode;
 class JoystickMiddleMouseButtonHandler;
+class QColor;
+class QContextMenuEvent;
+class QMouseEvent;
+class QPaintEvent;
+class QPainter;
+class QResizeEvent;
+class QScrollBar;
 
 struct IJoystickCtrlContainer
 {
@@ -60,15 +67,11 @@ struct IJoystickMiddleMouseButtonHandlerContext
 	virtual void SetPosition(const Vec2& position) = 0;
 };
 
-class CJoystickCtrl : public CScrollableWindow, public IJoystickActionContext, public IJoystickUndoContext, public IJoystickMiddleMouseButtonHandlerContext
+class CJoystickCtrl : public QWidget, public IJoystickActionContext, public IJoystickUndoContext, public IJoystickMiddleMouseButtonHandlerContext
 {
 public:
-	DECLARE_DYNAMIC(CJoystickCtrl)
-
-	BOOL Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
-
-	CJoystickCtrl();
-	virtual ~CJoystickCtrl();
+	explicit CJoystickCtrl(QWidget* pParent = nullptr);
+	~CJoystickCtrl() override;
 
 	void  SetJoystickSet(IJoystickSet* pJoysticks);
 	void  SetJoystickContext(IJoystickContext* pJoystickContext);
@@ -90,7 +93,7 @@ public:
 	void  KeyAll();
 	void  ZeroAll();
 
-	bool  HitTestPoint(IJoystick*& pJoystick, IJoystick::ChannelType& axis, CPoint point);
+	bool  HitTestPoint(IJoystick*& pJoystick, IJoystick::ChannelType& axis, const QPoint& point);
 
 	void  Update();
 
@@ -117,19 +120,17 @@ public:
 
 	void         OnSetJoystickChannel(IJoystick* pSelectedJoystick, IJoystick::ChannelType channelType, IJoystickChannel* pChannel);
 
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnPaint();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnContextMenu(CWnd* window, CPoint position);
-	afx_msg void OnLButtonDown(UINT, CPoint);
-	afx_msg void OnLButtonUp(UINT, CPoint);
-	afx_msg void OnMButtonDown(UINT, CPoint);
-	afx_msg void OnMButtonUp(UINT, CPoint);
-	afx_msg void OnMouseMove(UINT, CPoint);
-
 private:
-	void                            Render(CDC& dc);
+	void                            paintEvent(QPaintEvent* pEvent) override;
+	void                            resizeEvent(QResizeEvent* pEvent) override;
+	void                            contextMenuEvent(QContextMenuEvent* pEvent) override;
+	void                            mousePressEvent(QMouseEvent* pEvent) override;
+	void                            mouseReleaseEvent(QMouseEvent* pEvent) override;
+	void                            mouseMoveEvent(QMouseEvent* pEvent) override;
+	void                            Render(QPainter& painter);
+	void                            UpdateScrollBars();
+	QRect                           ViewportRect() const;
+	Vec2                            ScrollPosition() const;
 
 	void                            OnCreateJoystick(const Vec2& position);
 	void                            OnFlipJoystickChannel(IJoystick* pSelectedJoystick, IJoystick::ChannelType channelType);
@@ -140,7 +141,7 @@ private:
 	_smart_ptr<IJoystickActionMode> FindActionModeForMouseDown(const Vec2& position);
 	IJoystick*                      HitTestJoysticks(const Vec2& position);
 
-	void                            RenderString(CDC& dc, const char* szString, const Vec2& position, int maxWidth, COLORREF colour);
+	void                            RenderString(QPainter& painter, const char* szString, const Vec2& position, int maxWidth, const QColor& colour);
 
 	uint64                          GenerateJoystickID();
 	string                          GenerateDefaultNameForJoystick(IJoystick* pJoystick);
@@ -149,7 +150,6 @@ private:
 
 	_smart_ptr<IJoystickSet>          m_pJoysticks;
 	IJoystickContext*                 m_pJoystickContext;
-	CBitmap                           m_buffer;
 	bool                              m_bFreezeLayout;
 	IJoystickCtrlContainer*           m_pContainer;
 	_smart_ptr<IJoystickActionMode>   m_pActionMode;
@@ -165,4 +165,8 @@ private:
 	float                             m_minSize;
 
 	JoystickMiddleMouseButtonHandler* m_pMiddleMouseButtonHandler;
+	QSize                             m_contentSize;
+	QScrollBar*                       m_pHorizontalScrollBar;
+	QScrollBar*                       m_pVerticalScrollBar;
+	bool                              m_bUpdatingScrollBars;
 };

@@ -30,15 +30,7 @@ public:
 	bool HitTest(HitContext& hc);
 
 	//////////////////////////////////////////////////////////////////////////
-	void UpdateVarFromObject();
-	void UpdateObjectFromVar()
-	{
-	}
-
 	//	const char* GetElementName() { return "Helper"; }
-
-	IVariable* GetVariable()                { return m_pVar; }
-	void       SetVariable(IVariable* pVar) { m_pVar = pVar; }
 	//////////////////////////////////////////////////////////////////////////
 
 	//	void IsFromGeometry( bool b ) { m_fromGeometry = b; }
@@ -59,8 +51,6 @@ protected:
 
 	float      m_innerRadius;
 	float      m_outerRadius;
-
-	IVariable* m_pVar;
 
 	//	bool m_fromGeometry;
 

@@ -12,14 +12,13 @@
 
 #include <Objects/DisplayContext.h>
 
-#include <Util/MFCUtil.h>
 
 namespace Designer {
 namespace Display
 {
 void DisplayHighlightedElements(SDisplayContext& dc, MainContext& mc, int nPickFlag, ExcludedEdgeManager* pExcludedEdgeMgr)
 {
-	if (Deprecated::CheckVirtualKey(VK_SPACE))
+	if ((GetAsyncKeyState(VK_SPACE) & 0x8000) != 0)
 		dc.DepthTestOff();
 
 	if (nPickFlag & ePF_Vertex)

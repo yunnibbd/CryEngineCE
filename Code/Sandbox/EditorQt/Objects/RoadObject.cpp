@@ -14,7 +14,7 @@
 #include <Objects/ObjectClassDescFactory.h>
 #include <Preferences/ViewportPreferences.h>
 #include <Serialization/Decorators/EditorActionButton.h>
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 #include <Util/Math.h>
 #include <Viewport.h>
 
@@ -431,7 +431,7 @@ void CRoadObject::Display(CObjectRenderHelper& objRenderHelper)
 				dc.SetFreezeColor();
 			else
 				dc.SetColor(GetColor());
-			col = CMFCUtils::ColorBToColorRef(GetColor());
+			col = Win32ColorUtils::ColorBToColorRef(GetColor());
 		}
 
 		DrawRoadObject(dc, col);

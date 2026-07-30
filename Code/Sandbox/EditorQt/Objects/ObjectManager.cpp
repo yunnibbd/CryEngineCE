@@ -2693,9 +2693,9 @@ bool CObjectManager::HitTest(HitContext& hitInfo)
 	return hitInfo.object != nullptr;
 }
 
-void CObjectManager::FindObjectsInRect(CViewport* view, const CRect& rect, std::vector<CryGUID>& guids)
+void CObjectManager::FindObjectsInRect(CViewport* view, const RECT& rect, std::vector<CryGUID>& guids)
 {
-	if (rect.Width() < 1 || rect.Height() < 1)
+	if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1)
 		return;
 
 	HitContext hc(view);
@@ -2716,12 +2716,12 @@ void CObjectManager::FindObjectsInRect(CViewport* view, const CRect& rect, std::
 	}
 }
 
-void CObjectManager::SelectObjectsInRect(CViewport* view, const CRect& rect, ESelectOp eSelect)
+void CObjectManager::SelectObjectsInRect(CViewport* view, const RECT& rect, ESelectOp eSelect)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 
 	// Ignore too small rectangles.
-	if (rect.Width() < 1 || rect.Height() < 1)
+	if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1)
 		return;
 
 	std::vector<CBaseObject*> selected;
@@ -2748,7 +2748,7 @@ void CObjectManager::SelectObjectsInRect(CViewport* view, const CRect& rect, ESe
 	NotifySelectionChanges(selected, deselected);
 }
 
-void CObjectManager::FindSelectableObjectsInRect(CViewport* view, const CRect& rect, std::vector<CBaseObject*>& selectableObjects)
+void CObjectManager::FindSelectableObjectsInRect(CViewport* view, const RECT& rect, std::vector<CBaseObject*>& selectableObjects)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 

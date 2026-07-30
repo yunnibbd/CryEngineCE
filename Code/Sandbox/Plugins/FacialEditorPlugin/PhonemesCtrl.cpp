@@ -2,17 +2,19 @@
 
 #include "StdAfx.h"
 #include "PhonemesCtrl.h"
-#include "Controls/MemDC.h"
-#include "Controls/SharedFonts.h"
 #include "IUndoManager.h"
 #include "IUndoObject.h"
 
 #include <CryAnimation/IFacialAnimation.h>
 #include <CryAnimation/ICryAnimation.h>
-
-#include "Resource.h"
-
-IMPLEMENT_DYNAMIC(CPhonemesCtrl, CWnd)
+#include <QAction>
+#include <QCursor>
+#include <QLinearGradient>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPaintEvent>
+#include <QResizeEvent>
 
 #define MIN_TIME_EPSILON 0.01f
 
@@ -57,8 +59,13 @@ private:
 };
 
 //////////////////////////////////////////////////////////////////////////
-CPhonemesCtrl::CPhonemesCtrl()
+CPhonemesCtrl::CPhonemesCtrl(QWidget* parent)
+	: QWidget(parent)
 {
+	setFocusPolicy(Qt::StrongFocus);
+	setMouseTracking(true);
+	setAttribute(Qt::WA_OpaquePaintEvent);
+
 	m_editMode = NothingMode;
 
 	m_nHitPhoneme = -1;
@@ -69,7 +76,6 @@ CPhonemesCtrl::CPhonemesCtrl()
 
 	ClearSelection();
 
-	m_TimeUpdateRect.SetRectEmpty();
 	m_fTimeMarker = -10;
 }
 
@@ -77,162 +83,59 @@ CPhonemesCtrl::~CPhonemesCtrl()
 {
 }
 
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CPhonemesCtrl, CWnd)
-ON_WM_SIZE()
-ON_WM_ERASEBKGND()
-ON_WM_PAINT()
-ON_WM_LBUTTONDOWN()
-ON_WM_RBUTTONDOWN()
-ON_WM_MOUSEMOVE()
-ON_WM_LBUTTONUP()
-ON_WM_RBUTTONUP()
-ON_WM_SETCURSOR()
-ON_WM_LBUTTONDBLCLK()
-ON_WM_RBUTTONDOWN()
-ON_WM_MENUSELECT()
-END_MESSAGE_MAP()
-
-/////////////////////////////////////////////////////////////////////////////
-// CPhonemesCtrl message handlers
-
-/////////////////////////////////////////////////////////////////////////////
-BOOL CPhonemesCtrl::Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID)
+void CPhonemesCtrl::SetNotifyCallback(std::function<void(int)> callback)
 {
-	LPCTSTR lpClassName = AfxRegisterWndClass(CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW, AfxGetApp()->LoadStandardCursor(IDC_ARROW), NULL, NULL);
-	return CreateEx(0, lpClassName, "PhonemesCtrl", dwStyle, rc, pParentWnd, nID);
+	m_notifyCallback = std::move(callback);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::PostNcDestroy()
+void CPhonemesCtrl::resizeEvent(QResizeEvent* event)
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CPhonemesCtrl::OnEraseBkgnd(CDC* pDC)
-{
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-
-	m_offscreenBitmap.DeleteObject();
-	if (!m_offscreenBitmap.GetSafeHandle())
-	{
-		CDC* pDC = GetDC();
-		m_offscreenBitmap.CreateCompatibleBitmap(pDC, cx, cy);
-		ReleaseDC(pDC);
-	}
-
-	GetClientRect(m_rcClient);
+	QWidget::resizeEvent(event);
+	m_rcClient = rect();
 	m_rcPhonemes = m_rcClient;
 	m_rcWords = m_rcClient;
 
-	m_rcWords.bottom = m_rcClient.Height() / 2;
-	m_rcPhonemes.top = m_rcWords.bottom;
-
-	if (m_tooltip.m_hWnd)
-	{
-		m_tooltip.DelTool(this, 1);
-		m_tooltip.AddTool(this, "", m_rcPhonemes, 1);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CPhonemesCtrl::PreTranslateMessage(MSG* pMsg)
-{
-	if (!m_tooltip.m_hWnd)
-	{
-		CRect rc;
-		GetClientRect(rc);
-		m_tooltip.Create(this);
-		m_tooltip.SetDelayTime(TTDT_AUTOPOP, 500);
-		m_tooltip.SetDelayTime(TTDT_INITIAL, 0);
-		m_tooltip.SetDelayTime(TTDT_RESHOW, 0);
-		m_tooltip.SetMaxTipWidth(600);
-		m_tooltip.AddTool(this, "", rc, 1);
-		m_tooltip.Activate(FALSE);
-	}
-	m_tooltip.RelayEvent(pMsg);
-
-	return __super::PreTranslateMessage(pMsg);
+	const int wordBottom = m_rcClient.top() + m_rcClient.height() / 2;
+	m_rcWords.setBottom(wordBottom);
+	m_rcPhonemes.setTop(wordBottom);
 }
 
 //////////////////////////////////////////////////////////////////////////
 int CPhonemesCtrl::TimeToClient(int time)
 {
-	return floor((time - m_fOrigin) * (m_fZoom) + 0.5f) + m_rcPhonemes.left;
+	return floor((time - m_fOrigin) * m_fZoom + 0.5f) + m_rcPhonemes.left();
 }
 
 //////////////////////////////////////////////////////////////////////////
 int CPhonemesCtrl::ClientToTime(int x)
 {
-	return ((x - m_rcPhonemes.left) / (m_fZoom) + m_fOrigin);
+	return ((x - m_rcPhonemes.left()) / m_fZoom + m_fOrigin);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnPaint()
+void CPhonemesCtrl::paintEvent(QPaintEvent* event)
 {
-	CPaintDC PaintDC(this);
+	QPainter painter(this);
+	painter.setClipRegion(event->region());
 
-	CRect rcClient;
-	GetClientRect(&rcClient);
+	QLinearGradient background(m_rcClient.topLeft(), m_rcClient.bottomLeft());
+	background.setColorAt(0.0, QColor(160, 160, 160));
+	background.setColorAt(1.0, QColor(110, 110, 110));
+	painter.fillRect(m_rcClient, background);
+	painter.setPen(Qt::white);
+	painter.drawLine(m_rcWords.left(), m_rcWords.bottom(), m_rcWords.right(), m_rcWords.bottom());
 
-	if (!m_offscreenBitmap.GetSafeHandle())
-	{
-		m_offscreenBitmap.CreateCompatibleBitmap(&PaintDC, rcClient.Width(), rcClient.Height());
-	}
-
-	{
-		CMemoryDC dc(PaintDC, &m_offscreenBitmap);
-
-		if (m_TimeUpdateRect != CRect(PaintDC.m_ps.rcPaint))
-		{
-			//////////////////////////////////////////////////////////////////////////
-			// Fill keys background.
-			//////////////////////////////////////////////////////////////////////////
-			CRect rc = m_rcPhonemes;
-			rc.top = m_rcWords.top;
-			XTPPaintManager()->GradientFill(&dc, rc, RGB(160, 160, 160), RGB(110, 110, 110), FALSE);
-
-			//////////////////////////////////////////////////////////////////////////
-			// Draw separator line for words.
-			{
-				CPen pen;
-				pen.CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
-				CPen* pOldPen = dc.SelectObject(&pen);
-				dc.MoveTo(m_rcWords.left, m_rcWords.bottom);
-				dc.LineTo(m_rcWords.right, m_rcWords.bottom);
-				dc.SelectObject(pOldPen);
-			}
-			//////////////////////////////////////////////////////////////////////////
-
-			DrawWords(&dc);
-			DrawPhonemes(&dc);
-		}
-		m_TimeUpdateRect.SetRectEmpty();
-	}
-
-	DrawTimeMarker(&PaintDC);
+	DrawWords(painter);
+	DrawPhonemes(painter);
+	DrawTimeMarker(painter);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::DrawPhonemes(CDC* pDC)
+void CPhonemesCtrl::DrawPhonemes(QPainter& painter)
 {
-	// create and select a white pen
-	CPen pen;
-	pen.CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
-	CPen* pOldPen = pDC->SelectObject(&pen);
-
-	CRect rcClip;
-	pDC->GetClipBox(rcClip);
-
-	pDC->SetTextColor(RGB(255, 255, 255));
-	pDC->SetBkMode(TRANSPARENT);
-	pDC->SelectObject(SMFCFonts::GetInstance().hSystemFont);
+	const QRect rcClip = painter.clipBoundingRect().toAlignedRect();
+	painter.setPen(Qt::white);
 
 	for (int sentenceIndex = 0, sentenceCount = m_sentences.size(); sentenceIndex < sentenceCount; ++sentenceIndex)
 	{
@@ -243,57 +146,40 @@ void CPhonemesCtrl::DrawPhonemes(CDC* pDC)
 			int x = TimeToClient(ph.time0 + m_sentences[sentenceIndex].startTime * 1000.0f);
 			int x1 = TimeToClient(ph.time1 + m_sentences[sentenceIndex].startTime * 1000.0f);
 
-			if (x1 < rcClip.left - 2)
+			if (x1 < rcClip.left() - 2)
 				continue;
-			if (x > rcClip.right + 2)
+			if (x > rcClip.right() + 2)
 				break;
 
-			COLORREF col = RGB(0, 100, 200);
+			QColor col(0, 100, 200);
 			if (ph.bActive)
-				col = RGB(200, 100, 0);
-			CBrush brush(col);
-			CBrush* pOldBrush = pDC->SelectObject(&brush);
+				col = QColor(200, 100, 0);
 
-			// Find the midpoints of the top, right, left, and bottom
-			// of the client area. They will be the vertices of our polygon.
-			CRect rc(x, m_rcPhonemes.top, x1 + 1, m_rcPhonemes.bottom);
-			pDC->Rectangle(rc);
+			QRect rc(QPoint(x, m_rcPhonemes.top()), QPoint(x1, m_rcPhonemes.bottom()));
+			painter.setBrush(col);
+			painter.drawRect(rc);
 
 			if (ph.intensity < 0.99f)
 			{
-				COLORREF col = RGB(0, 100, 230);
+				QColor intensityColor(0, 100, 230);
 				if (ph.bActive)
-					col = RGB(200, 100, 30);
-				CBrush brush(col);
-				int h = ph.intensity * (m_rcPhonemes.bottom - m_rcPhonemes.top);
-				CRect rcph(x + 1, m_rcPhonemes.bottom - h, x1, m_rcPhonemes.bottom - 1);
-				pDC->FillRect(rcph, &brush);
+					intensityColor = QColor(200, 100, 30);
+				const int h = ph.intensity * m_rcPhonemes.height();
+				const QRect intensityRect(QPoint(x + 1, m_rcPhonemes.bottom() - h), QPoint(x1, m_rcPhonemes.bottom() - 1));
+				painter.fillRect(intensityRect, intensityColor);
 			}
 
-			pDC->DrawText(ph.sPhoneme, rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-			//pDC->TextOut( x,m_rcPhonemes.top+8,ph.sPhoneme );
-
-			pDC->SelectObject(pOldBrush);
+			painter.setPen(Qt::white);
+			painter.drawText(rc, Qt::AlignCenter, QString::fromLatin1(ph.sPhoneme));
 		}
-
-		pDC->SelectObject(pOldPen);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::DrawWords(CDC* pDC)
+void CPhonemesCtrl::DrawWords(QPainter& painter)
 {
-	// create and select a white pen
-	CPen pen;
-	pen.CreatePen(PS_SOLID, 1, RGB(255, 255, 255));
-	CPen* pOldPen = pDC->SelectObject(&pen);
-
-	CRect rcClip;
-	pDC->GetClipBox(rcClip);
-
-	pDC->SetTextColor(RGB(255, 255, 255));
-	pDC->SetBkMode(TRANSPARENT);
-	pDC->SelectObject(SMFCFonts::GetInstance().hSystemFont);
+	const QRect rcClip = painter.clipBoundingRect().toAlignedRect();
+	painter.setPen(Qt::white);
 
 	for (int sentenceIndex = 0, sentenceCount = m_sentences.size(); sentenceIndex < sentenceCount; ++sentenceIndex)
 	{
@@ -304,71 +190,30 @@ void CPhonemesCtrl::DrawWords(CDC* pDC)
 			int x = TimeToClient(w.time0 + m_sentences[sentenceIndex].startTime * 1000.0f);
 			int x1 = TimeToClient(w.time1 + m_sentences[sentenceIndex].startTime * 1000.0f);
 
-			if (x1 < rcClip.left - 2)
+			if (x1 < rcClip.left() - 2)
 				continue;
-			if (x > rcClip.right + 2)
+			if (x > rcClip.right() + 2)
 				break;
 
-			COLORREF col = RGB(0, 100, 200);
+			QColor col(0, 100, 200);
 			if (w.bActive)
-				col = RGB(200, 100, 0);
-			CBrush brush(col);
-			CBrush* pOldBrush = pDC->SelectObject(&brush);
+				col = QColor(200, 100, 0);
 
-			CRect rc(x, m_rcWords.top, x1 + 1, m_rcWords.bottom + 1);
-			pDC->Rectangle(rc);
-			pDC->DrawText(w.text, rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-
-			pDC->SelectObject(pOldBrush);
+			const QRect rc(QPoint(x, m_rcWords.top()), QPoint(x1, m_rcWords.bottom()));
+			painter.setBrush(col);
+			painter.drawRect(rc);
+			painter.drawText(rc, Qt::AlignCenter, w.text);
 		}
-
-		pDC->SelectObject(pOldPen);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::DrawTimeMarker(CDC* pDC)
+void CPhonemesCtrl::DrawTimeMarker(QPainter& painter)
 {
-	CPen timePen;
-	timePen.CreatePen(PS_SOLID, 1, RGB(255, 0, 255));
-	CPen* pOldPen = pDC->SelectObject(&timePen);
+	painter.setPen(QColor(255, 0, 255));
 	int x = TimeToClient(m_fTimeMarker);
-	if (x >= m_rcPhonemes.left && x <= m_rcPhonemes.right)
-	{
-		pDC->MoveTo(x, m_rcClient.top + 1);
-		pDC->LineTo(x, m_rcClient.bottom - 1);
-	}
-	pDC->SelectObject(pOldPen);
-}
-
-/////////////////////////////////////////////////////////////////////////////
-//Mouse Message Handlers
-//////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnLButtonDown(UINT nFlags, CPoint point)
-{
-	SetFocus();
-
-	m_LButtonDown = point;
-
-	switch (m_hitCode)
-	{
-	case HIT_PHONEME:
-		StartTracking();
-		break;
-	case HIT_EDGE_LEFT:
-		StartTracking();
-		break;
-	case HIT_EDGE_RIGHT:
-		StartTracking();
-		break;
-
-	case HIT_NOTHING:
-		ClearSelection();
-		break;
-	}
-	Invalidate();
-
-	CWnd::OnLButtonDown(nFlags, point);
+	if (x >= m_rcPhonemes.left() && x <= m_rcPhonemes.right())
+		painter.drawLine(x, m_rcClient.top() + 1, x, m_rcClient.bottom() - 1);
 }
 
 #define MENU_CMD_INSERT 1
@@ -380,64 +225,86 @@ void CPhonemesCtrl::OnLButtonDown(UINT nFlags, CPoint point)
 //////////////////////////////////////////////////////////////////////////
 static const int nInsertPhonemeId = 1000;
 static const int nRenamePhonemeId = 2000;
-void CPhonemesCtrl::OnRButtonDown(UINT nFlags, CPoint point)
+
+void CPhonemesCtrl::mousePressEvent(QMouseEvent* event)
 {
-	CWnd::OnRButtonDown(nFlags, point);
-
-	SetFocus();
-
-	SendNotifyEvent(NM_RCLICK);
-
-	CMenu menu;
-	VERIFY(menu.CreatePopupMenu());
-
-	CMenu addPhonemesMenu;
-	addPhonemesMenu.CreatePopupMenu();
-	AddPhonemes(addPhonemesMenu, nInsertPhonemeId);
-	CMenu renamePhonemesMenu;
-	renamePhonemesMenu.CreatePopupMenu();
-	AddPhonemes(renamePhonemesMenu, nRenamePhonemeId);
-
-	std::pair<int, int> phonemeId = PhonemeFromTime(ClientToTime(point.x));
-
-	if (!m_sentences.empty())
+	if (event->button() == Qt::RightButton)
 	{
-		menu.AppendMenu(MF_POPUP, (UINT_PTR)addPhonemesMenu.GetSafeHmenu(), "Insert");
-		m_phonemePopupMenus.insert(addPhonemesMenu.GetSafeHmenu());
+		setFocus();
+		ShowContextMenu(event->pos());
+		event->accept();
+		return;
 	}
+	if (event->button() != Qt::LeftButton)
+	{
+		QWidget::mousePressEvent(event);
+		return;
+	}
+
+	setFocus();
+	m_LButtonDown = event->pos();
+	HitTest(m_LButtonDown);
+
+	switch (m_hitCode)
+	{
+	case HIT_PHONEME:
+	case HIT_EDGE_LEFT:
+	case HIT_EDGE_RIGHT:
+		StartTracking();
+		break;
+	case HIT_NOTHING:
+		ClearSelection();
+		break;
+	}
+	update();
+	event->accept();
+}
+
+//////////////////////////////////////////////////////////////////////////
+void CPhonemesCtrl::ShowContextMenu(QPoint point)
+{
+	QMenu menu(this);
+	QMenu* addPhonemesMenu = menu.addMenu(tr("Insert"));
+	AddPhonemes(*addPhonemesMenu, nInsertPhonemeId);
+	connect(addPhonemesMenu, &QMenu::hovered, this, [this](QAction* action) { PreviewMenuItem(action->data().toInt()); });
+
+	const std::pair<int, int> phonemeId = PhonemeFromTime(ClientToTime(point.x()));
+	QMenu* renamePhonemesMenu = nullptr;
+
+	if (m_sentences.empty())
+		menu.removeAction(addPhonemesMenu->menuAction());
 	if (phonemeId.first >= 0 && phonemeId.second >= 0)
 	{
 		const char* sPhoneme = GetPhoneme(phonemeId.first, phonemeId.second).sPhoneme;
-		menu.AppendMenu(MF_POPUP, (UINT_PTR)renamePhonemesMenu.GetSafeHmenu(), CString("Change ") + sPhoneme);
-		m_phonemePopupMenus.insert(renamePhonemesMenu.GetSafeHmenu());
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, MENU_CMD_DELETE, CString("Delete ") + sPhoneme);
+		renamePhonemesMenu = menu.addMenu(tr("Change %1").arg(QString::fromLatin1(sPhoneme)));
+		AddPhonemes(*renamePhonemesMenu, nRenamePhonemeId);
+		connect(renamePhonemesMenu, &QMenu::hovered, this, [this](QAction* action) { PreviewMenuItem(action->data().toInt()); });
+		menu.addSeparator();
+		QAction* deleteAction = menu.addAction(tr("Delete %1").arg(QString::fromLatin1(sPhoneme)));
+		deleteAction->setData(MENU_CMD_DELETE);
 	}
-	menu.AppendMenu(MF_STRING, MENU_CMD_CLEAR, _T("Clear All"));
+	QAction* clearAction = menu.addAction(tr("Clear All"));
+	clearAction->setData(MENU_CMD_CLEAR);
 	if (!m_sentences.empty())
-		menu.AppendMenu(MF_STRING, MENU_CMD_BAKE, _T("Bake Lipsynch Curves"));
-
-	CPoint pos;
-	GetCursorPos(&pos);
+	{
+		QAction* bakeAction = menu.addAction(tr("Bake Lipsynch Curves"));
+		bakeAction->setData(MENU_CMD_BAKE);
+	}
 
 	// Set the vertex morph drag to 0 temporarily (hack to get the mouseover preview to work, since we dont update the preview in real-time).
 	ICVar* pVar = GetISystem()->GetIConsole()->GetCVar("ca_lipsync_vertex_drag");
-	float old_vertex_drag = (pVar ? pVar->GetFVal() : 0.0f);
+	const float old_vertex_drag = (pVar ? pVar->GetFVal() : 0.0f);
 	if (pVar)
 		pVar->Set(1000.0f);
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, pos.x, pos.y, this);
+	QAction* selectedAction = menu.exec(mapToGlobal(point));
 	if (pVar)
 		pVar->Set(old_vertex_drag);
-	m_phonemePopupMenus.clear();
+
+	const int cmd = selectedAction ? selectedAction->data().toInt() : 0;
 	switch (cmd)
 	{
-	case MENU_CMD_INSERT:
-
-		break;
 	case MENU_CMD_DELETE:
 		RemovePhoneme(phonemeId.first, phonemeId.second);
-		break;
-	case MENU_CMD_RENAME:
 		break;
 	case MENU_CMD_CLEAR:
 		ClearAllPhonemes();
@@ -459,24 +326,20 @@ void CPhonemesCtrl::OnRButtonDown(UINT nFlags, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnMenuSelect(UINT nItemID, UINT nFlags, HMENU hSysMenu)
+void CPhonemesCtrl::PreviewMenuItem(int itemId)
 {
-	if (m_phonemePopupMenus.find(hSysMenu) != m_phonemePopupMenus.end())
-	{
-		int phonemeId = -1;
-		if (nItemID >= nInsertPhonemeId && nItemID < nInsertPhonemeId + 1000)
-			phonemeId = nItemID - nInsertPhonemeId;
-		else if (nItemID >= nRenamePhonemeId && nItemID < nRenamePhonemeId + 1000)
-			phonemeId = nItemID - nRenamePhonemeId;
+	int phonemeId = -1;
+	if (itemId >= nInsertPhonemeId && itemId < nInsertPhonemeId + 1000)
+		phonemeId = itemId - nInsertPhonemeId;
+	else if (itemId >= nRenamePhonemeId && itemId < nRenamePhonemeId + 1000)
+		phonemeId = itemId - nRenamePhonemeId;
 
-		IPhonemeLibrary* pPhonemeLib = GetPhonemeLib();
-		bool foundPhonemeInfo = pPhonemeLib && phonemeId >= 0 && phonemeId < pPhonemeLib->GetPhonemeCount();
-		SPhonemeInfo phonemeInfo;
-		foundPhonemeInfo = foundPhonemeInfo && pPhonemeLib->GetPhonemeInfo(phonemeId, phonemeInfo);
-		const char* phonemeString = (foundPhonemeInfo && phonemeInfo.ASCII ? phonemeInfo.ASCII : "");
-		m_mouseOverPhoneme = phonemeString;
-		SendNotifyEvent(PHONEMECTRLN_PREVIEW);
-	}
+	IPhonemeLibrary* pPhonemeLib = GetPhonemeLib();
+	bool foundPhonemeInfo = pPhonemeLib && phonemeId >= 0 && phonemeId < pPhonemeLib->GetPhonemeCount();
+	SPhonemeInfo phonemeInfo;
+	foundPhonemeInfo = foundPhonemeInfo && pPhonemeLib->GetPhonemeInfo(phonemeId, phonemeInfo);
+	m_mouseOverPhoneme = (foundPhonemeInfo && phonemeInfo.ASCII ? phonemeInfo.ASCII : "");
+	SendNotifyEvent(PHONEMECTRLN_PREVIEW);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -490,11 +353,11 @@ IPhonemeLibrary* CPhonemesCtrl::GetPhonemeLib()
 void CPhonemesCtrl::AddWord(int sentenceIndex, const Word& w)
 {
 	m_sentences[sentenceIndex].words.push_back(w);
-	Invalidate();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::AddPhonemes(CMenu& menu, int nBaseId)
+void CPhonemesCtrl::AddPhonemes(QMenu& menu, int nBaseId)
 {
 	IPhonemeLibrary* pPhonemeLib = GetPhonemeLib();
 	if (!pPhonemeLib)
@@ -506,23 +369,28 @@ void CPhonemesCtrl::AddPhonemes(CMenu& menu, int nBaseId)
 		if (!pPhonemeLib->GetPhonemeInfo(i, phonemeInfo))
 			continue;
 
-		CString str;
-		str.Format("%s\t- %s", phonemeInfo.ASCII, phonemeInfo.description);
-		menu.AppendMenu(MF_STRING, nBaseId + i, str);
+		QAction* action = menu.addAction(QStringLiteral("%1\t- %2")
+		                                  .arg(QString::fromUtf8(phonemeInfo.ASCII), QString::fromUtf8(phonemeInfo.description)));
+		action->setData(nBaseId + i);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnLButtonDblClk(UINT nFlags, CPoint point)
+void CPhonemesCtrl::mouseDoubleClickEvent(QMouseEvent* event)
 {
-	CWnd::OnLButtonDblClk(nFlags, point);
-	SendNotifyEvent(NM_DBLCLK);
+	if (event->button() == Qt::LeftButton)
+	{
+		event->accept();
+		return;
+	}
+	QWidget::mouseDoubleClickEvent(event);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnMouseMove(UINT nFlags, CPoint point)
+void CPhonemesCtrl::mouseMoveEvent(QMouseEvent* event)
 {
-	if (GetCapture() != this)
+	const QPoint point = event->pos();
+	if (m_editMode == TrackingMode && QWidget::mouseGrabber() != this)
 		StopTracking();
 
 	std::pair<int, int> overPhoneme(-1, -1);
@@ -535,7 +403,20 @@ void CPhonemesCtrl::OnMouseMove(UINT nFlags, CPoint point)
 	case NothingMode:
 		{
 			// Preview this phoneme.
-			overPhoneme = PhonemeFromTime(ClientToTime(point.x));
+			overPhoneme = PhonemeFromTime(ClientToTime(point.x()));
+			switch (HitTest(point))
+			{
+			case HIT_EDGE_LEFT:
+			case HIT_EDGE_RIGHT:
+				setCursor(Qt::SizeHorCursor);
+				break;
+			case HIT_PHONEME:
+				setCursor(Qt::OpenHandCursor);
+				break;
+			default:
+				unsetCursor();
+				break;
+			}
 		}
 		break;
 	}
@@ -549,68 +430,35 @@ void CPhonemesCtrl::OnMouseMove(UINT nFlags, CPoint point)
 		SendNotifyEvent(PHONEMECTRLN_PREVIEW);
 	}
 
-	CWnd::OnMouseMove(nFlags, point);
+	event->accept();
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnLButtonUp(UINT nFlags, CPoint point)
+void CPhonemesCtrl::mouseReleaseEvent(QMouseEvent* event)
 {
-	if (m_editMode == TrackingMode)
+	if (event->button() == Qt::LeftButton && m_editMode == TrackingMode)
 		StopTracking();
-
-	CWnd::OnLButtonUp(nFlags, point);
+	QWidget::mouseReleaseEvent(event);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::OnRButtonUp(UINT nFlags, CPoint point)
+void CPhonemesCtrl::leaveEvent(QEvent* event)
 {
-	CWnd::OnRButtonUp(nFlags, point);
-}
-
-/////////////////////////////////////////////////////////////////////////////
-BOOL CPhonemesCtrl::OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message)
-{
-	BOOL b = FALSE;
-
-	CPoint point;
-	GetCursorPos(&point);
-	ScreenToClient(&point);
-
-	switch (HitTest(point))
+	unsetCursor();
+	if (!m_mouseOverPhoneme.empty())
 	{
-	case HIT_PHONEME:
-		{
-			HCURSOR hCursor;
-			hCursor = AfxGetApp()->LoadCursor(IDC_ARRWHITE);
-			SetCursor(hCursor);
-			b = TRUE;
-		} break;
-	case HIT_EDGE_LEFT:
-	case HIT_EDGE_RIGHT:
-		{
-			HCURSOR hCursor;
-			hCursor = AfxGetApp()->LoadCursor(IDC_LEFTRIGHT);
-			SetCursor(hCursor);
-			b = TRUE;
-		} break;
-	default:
-		break;
+		m_mouseOverPhoneme.clear();
+		SendNotifyEvent(PHONEMECTRLN_PREVIEW);
 	}
-
-	if (!b)
-		return CWnd::OnSetCursor(pWnd, nHitTest, message);
-	else return TRUE;
+	QWidget::leaveEvent(event);
 }
 
 //////////////////////////////////////////////////////////////////////////////
-CPhonemesCtrl::EHitCode CPhonemesCtrl::HitTest(CPoint point)
+CPhonemesCtrl::EHitCode CPhonemesCtrl::HitTest(QPoint point)
 {
-	int time = ClientToTime(point.x);
-	int time0 = ClientToTime(point.x - 2);
-	int time1 = ClientToTime(point.x + 2);
-
-	CRect rc;
-	GetClientRect(rc);
+	int time = ClientToTime(point.x());
+	int time0 = ClientToTime(point.x() - 2);
+	int time1 = ClientToTime(point.x() + 2);
 
 	m_hitCode = HIT_NOTHING;
 	m_nHitSentence = -1;
@@ -662,15 +510,12 @@ CPhonemesCtrl::EHitCode CPhonemesCtrl::HitTest(CPoint point)
 void CPhonemesCtrl::StartTracking()
 {
 	m_editMode = TrackingMode;
-	SetCapture();
+	grabMouse();
 
 	GetIEditor()->GetIUndoManager()->Begin();
 	StoreUndo();
 	SendNotifyEvent(PHONEMECTRLN_BEFORE_CHANGE);
-
-	HCURSOR hCursor;
-	hCursor = AfxGetApp()->LoadCursor(IDC_LEFTRIGHT);
-	SetCursor(hCursor);
+	setCursor(Qt::SizeHorCursor);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -697,12 +542,12 @@ void CPhonemesCtrl::SetPhonemeTime(int sentenceIndex, int index, int t0, int t1)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::TrackPoint(CPoint point)
+void CPhonemesCtrl::TrackPoint(QPoint point)
 {
 	GetIEditor()->GetIUndoManager()->Restore();
 	StoreUndo();
 
-	if (point.x < m_rcPhonemes.left && point.y > m_rcPhonemes.right)
+	if (point.x() < m_rcPhonemes.left() && point.y() > m_rcPhonemes.right())
 		return;
 
 	int nSentenceIndex = m_nHitSentence;
@@ -713,7 +558,7 @@ void CPhonemesCtrl::TrackPoint(CPoint point)
 		int time0 = GetPhoneme(nSentenceIndex, nPhoneme).time0 + m_sentences[nSentenceIndex].startTime * 1000.0f;
 		int time1 = GetPhoneme(nSentenceIndex, nPhoneme).time1 + m_sentences[nSentenceIndex].startTime * 1000.0f;
 
-		int time = ClientToTime(point.x);
+		int time = ClientToTime(point.x());
 
 		if (m_hitCode == HIT_EDGE_LEFT)
 		{
@@ -727,14 +572,14 @@ void CPhonemesCtrl::TrackPoint(CPoint point)
 		}
 		else if (m_hitCode == HIT_PHONEME)
 		{
-			int dt = ClientToTime(point.x) - ClientToTime(m_LButtonDown.x);
+			int dt = ClientToTime(point.x()) - ClientToTime(m_LButtonDown.x());
 
 			SetPhonemeTime(nSentenceIndex, nPhoneme, time0 + dt - m_sentences[nSentenceIndex].startTime * 1000.0f, time1 + dt - m_sentences[nSentenceIndex].startTime * 1000.0f);
 		}
 
 		SendNotifyEvent(PHONEMECTRLN_CHANGE);
 
-		RedrawWindow();
+		update();
 	}
 }
 
@@ -748,24 +593,19 @@ void CPhonemesCtrl::StopTracking()
 
 	if (m_nHitPhoneme >= 0)
 	{
-		CPoint point;
-		GetCursorPos(&point);
-		ScreenToClient(&point);
-
-		CRect rc;
-		GetClientRect(rc);
-		rc.InflateRect(100, 100);
-		if (!rc.PtInRect(point))
+		const QPoint point = mapFromGlobal(QCursor::pos());
+		const QRect expandedRect = rect().adjusted(-100, -100, 100, 100);
+		if (!expandedRect.contains(point))
 		{
 			//RemovePhoneme(m_nHitPhoneme);
 		}
 	}
 
 	UpdatePhonemeLengths();
-	Invalidate();
+	update();
 
 	m_editMode = NothingMode;
-	ReleaseCapture();
+	releaseMouse();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -788,7 +628,7 @@ void CPhonemesCtrl::RemovePhoneme(int sentenceIndex, int phonemeId)
 
 	SendNotifyEvent(PHONEMECTRLN_CHANGE);
 
-	Invalidate();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -854,7 +694,7 @@ void CPhonemesCtrl::UpdatePhonemeLengths()
 	}
 
 	UpdateCurrentActivePhoneme();
-	Invalidate();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -866,13 +706,14 @@ void CPhonemesCtrl::AddPhoneme(int sentenceIndex, Phoneme& phoneme)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CPhonemesCtrl::InsertPhoneme(CPoint point, int phonemeId)
+void CPhonemesCtrl::InsertPhoneme(QPoint point, int phonemeId)
 {
 	SPhonemeInfo phonemeInfo;
-	if (!GetPhonemeLib()->GetPhonemeInfo(phonemeId, phonemeInfo))
+	IPhonemeLibrary* pPhonemeLib = GetPhonemeLib();
+	if (!pPhonemeLib || !pPhonemeLib->GetPhonemeInfo(phonemeId, phonemeInfo))
 		return;
 
-	int time = ClientToTime(point.x);
+	int time = ClientToTime(point.x());
 
 	int sentenceIndex = -1;
 	for (int i = 0, sentenceCount = m_sentences.size(); i < sentenceCount; ++i)
@@ -917,7 +758,7 @@ void CPhonemesCtrl::InsertPhoneme(CPoint point, int phonemeId)
 
 		UpdatePhonemeLengths();
 
-		Invalidate();
+		update();
 
 		SendNotifyEvent(PHONEMECTRLN_CHANGE);
 	}
@@ -927,7 +768,8 @@ void CPhonemesCtrl::InsertPhoneme(CPoint point, int phonemeId)
 void CPhonemesCtrl::RenamePhoneme(int sentenceIndex, int index, int phonemeId)
 {
 	SPhonemeInfo phonemeInfo;
-	if (!GetPhonemeLib()->GetPhonemeInfo(phonemeId, phonemeInfo))
+	IPhonemeLibrary* pPhonemeLib = GetPhonemeLib();
+	if (!pPhonemeLib || !pPhonemeLib->GetPhonemeInfo(phonemeId, phonemeInfo))
 		return;
 
 	SendNotifyEvent(PHONEMECTRLN_BEFORE_CHANGE);
@@ -938,7 +780,7 @@ void CPhonemesCtrl::RenamePhoneme(int sentenceIndex, int index, int phonemeId)
 	Phoneme& phoneme = GetPhoneme(sentenceIndex, index);
 	memcpy(phoneme.sPhoneme, phonemeInfo.ASCII, sizeof(phoneme.sPhoneme));
 
-	Invalidate();
+	update();
 	SendNotifyEvent(PHONEMECTRLN_CHANGE);
 }
 
@@ -963,20 +805,10 @@ void CPhonemesCtrl::SetTimeMarker(float fTime)
 	if (fTime == m_fTimeMarker)
 		return;
 
-	// Erase old first.
-	int pt0 = TimeToClient(m_fTimeMarker);
-	int pt1 = TimeToClient(fTime);
-	CRect rc = CRect(pt0, m_rcClient.top, pt1, m_rcClient.bottom);
-	rc.NormalizeRect();
-	rc.InflateRect(5, 0);
-	rc.IntersectRect(rc, m_rcClient);
-
-	m_TimeUpdateRect = rc;
-	InvalidateRect(rc);
-
 	m_fTimeMarker = fTime;
 
 	UpdateCurrentActivePhoneme();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1048,18 +880,14 @@ void CPhonemesCtrl::UpdateCurrentActivePhoneme()
 	}
 
 	if (bChanged)
-		Invalidate();
+		update();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CPhonemesCtrl::SendNotifyEvent(int nEvent)
 {
-	NMHDR nmh;
-	nmh.hwndFrom = m_hWnd;
-	nmh.idFrom = ::GetDlgCtrlID(m_hWnd);
-	nmh.code = nEvent;
-
-	GetOwner()->SendMessage(WM_NOTIFY, (WPARAM)GetDlgCtrlID(), (LPARAM)&nmh);
+	if (m_notifyCallback)
+		m_notifyCallback(nEvent);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1109,16 +937,14 @@ void CPhonemesCtrl::StoreUndo()
 void CPhonemesCtrl::SetZoom(float fZoom)
 {
 	m_fZoom = fZoom;
-	if (GetSafeHwnd())
-		Invalidate();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CPhonemesCtrl::SetScrollOffset(float fOrigin)
 {
 	m_fOrigin = fOrigin;
-	if (GetSafeHwnd())
-		Invalidate();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1146,8 +972,7 @@ void CPhonemesCtrl::GetPhonemes(std::vector<std::vector<Phoneme>>& phonemes)
 void CPhonemesCtrl::OnPhonemeChangesUnOrRedone()
 {
 	SendNotifyEvent(PHONEMECTRLN_CHANGE);
-
-	RedrawWindow();
+	update();
 }
 
 //////////////////////////////////////////////////////////////////////////

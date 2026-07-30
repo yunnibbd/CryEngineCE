@@ -23,7 +23,7 @@ public:
 	bool       IsOverOppositePolygon(const PolygonPtr& pCapPolygon, EPushPull pushpull, bool bIgnoreSimilarDirection = false);
 	void       ApplyOppositePolygons(PolygonPtr pCapPolygon, EPushPull pushpull, bool bHandleTouch = false);
 	BrushFloat GetNearestDistanceToOpposite(EPushPull pushpull) const;
-	PolygonPtr FindAlignedPolygon(PolygonPtr pCapPolygon, const BrushMatrix34& worldTM, CViewport* view, const CPoint& point) const;
+	PolygonPtr FindAlignedPolygon(PolygonPtr pCapPolygon, const BrushMatrix34& worldTM, CViewport* view, const SDesignerPoint& point) const;
 
 	struct Opposite
 	{

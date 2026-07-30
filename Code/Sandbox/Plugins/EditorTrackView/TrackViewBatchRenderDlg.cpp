@@ -4,7 +4,6 @@
 #include "TrackViewBatchRenderDlg.h"
 
 #include "Util/EditorUtils.h"
-#include "Util/FileUtil.h"
 #include "Controls/QMenuComboBox.h"
 
 #pragma warning(push)
@@ -23,7 +22,9 @@
 #include <QLineEdit>
 #include <QTimer>
 #include <QStandardItemModel>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QListView>
 #include <QPushButton>
 #include <QEvent.h>
@@ -183,7 +184,7 @@ void CTrackViewBatchRenderDlg::Initialize()
 	stack_string defaultFilePath = GetIEditor()->GetUserFolder();
 	defaultFilePath.append(szDefaultPresetFilename);
 
-	if (!CFileUtil::FileExists(defaultFilePath.c_str()))
+	if (!QFileInfo::exists(QString::fromUtf8(defaultFilePath.c_str())))
 	{
 		SaveOutputPreset(defaultFilePath.c_str());
 	}
@@ -642,10 +643,14 @@ void CTrackViewBatchRenderDlg::OnPickFolderButtonPressed()
 
 void CTrackViewBatchRenderDlg::OnSavePresetButtonPressed() const
 {
-	string savePath;
-	if (CFileUtil::SelectSaveFile("Preset Files (*.preset)|*.preset||", "preset", GetIEditor()->GetUserFolder(), savePath))
+	QFileDialog dialog(nullptr, tr("Save Output Preset"), QString::fromUtf8(GetIEditor()->GetUserFolder()),
+	                   tr("Preset files (*.preset)"));
+	dialog.setAcceptMode(QFileDialog::AcceptSave);
+	dialog.setDefaultSuffix(QStringLiteral("preset"));
+	if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty())
 	{
-		SaveOutputPreset(savePath.GetString());
+		const QByteArray savePath = dialog.selectedFiles().front().toUtf8();
+		SaveOutputPreset(savePath.constData());
 	}
 }
 
@@ -703,10 +708,12 @@ void CTrackViewBatchRenderDlg::SaveOutputPreset(const char* szPathName) const
 
 void CTrackViewBatchRenderDlg::OnLoadPresetButtonPressed()
 {
-	string loadPath;
-	if (CFileUtil::SelectFile("Preset Files (*.preset)|*.preset||", GetIEditor()->GetUserFolder(), loadPath))
+	const QString loadPath = QFileDialog::getOpenFileName(
+	  this, tr("Load Output Preset"), QString::fromUtf8(GetIEditor()->GetUserFolder()), tr("Preset files (*.preset)"));
+	if (!loadPath.isEmpty())
 	{
-		if (LoadOutputPreset(loadPath.GetString()) == false)
+		const QByteArray utf8Path = loadPath.toUtf8();
+		if (LoadOutputPreset(utf8Path.constData()) == false)
 		{
 			//MessageBox("The file version is different!", "Cannot load", MB_OK|MB_ICONERROR);
 		}
@@ -717,7 +724,7 @@ bool CTrackViewBatchRenderDlg::LoadOutputPreset(const char* szPathName)
 {
 	m_bIsLoadingPreset = true;
 
-	if (!CFileUtil::FileExists(szPathName))
+	if (!QFileInfo::exists(QString::fromUtf8(szPathName)))
 	{
 		return false;
 	}
@@ -1113,10 +1120,12 @@ void CTrackViewBatchRenderDlg::OnBatchUpdateButtonPressed()
 
 void CTrackViewBatchRenderDlg::OnLoadBatchButtonPressed()
 {
-	string loadPath;
-	if (CFileUtil::SelectFile("Render Batch Files (*.batch)|*.batch||", GetIEditor()->GetUserFolder(), loadPath))
+	const QString loadPath = QFileDialog::getOpenFileName(
+	  this, tr("Load Render Batch"), QString::fromUtf8(GetIEditor()->GetUserFolder()), tr("Render batch files (*.batch)"));
+	if (!loadPath.isEmpty())
 	{
-		XmlNodeRef batchRenderListNode = XmlHelpers::LoadXmlFromFile(loadPath);
+		const QByteArray utf8Path = loadPath.toUtf8();
+		XmlNodeRef batchRenderListNode = XmlHelpers::LoadXmlFromFile(utf8Path.constData());
 		if (batchRenderListNode == nullptr)
 		{
 			return;
@@ -1199,9 +1208,13 @@ void CTrackViewBatchRenderDlg::OnLoadBatchButtonPressed()
 
 void CTrackViewBatchRenderDlg::OnSaveBatchButtonPressed()
 {
-	string savePath;
-	if (CFileUtil::SelectSaveFile("Render Batch Files (*.batch)|*.batch||", "batch", GetIEditor()->GetUserFolder(), savePath))
+	QFileDialog dialog(this, tr("Save Render Batch"), QString::fromUtf8(GetIEditor()->GetUserFolder()),
+	                   tr("Render batch files (*.batch)"));
+	dialog.setAcceptMode(QFileDialog::AcceptSave);
+	dialog.setDefaultSuffix(QStringLiteral("batch"));
+	if (dialog.exec() == QDialog::Accepted && !dialog.selectedFiles().isEmpty())
 	{
+		const QByteArray savePath = dialog.selectedFiles().front().toUtf8();
 		XmlNodeRef batchRenderListNode = XmlHelpers::CreateXmlNode("batchrenderlist");
 		batchRenderListNode->setAttr("version", batchRenderFileVersion);
 
@@ -1233,7 +1246,7 @@ void CTrackViewBatchRenderDlg::OnSaveBatchButtonPressed()
 			itemNode->setAttr("folder", item.folder.c_str());
 		}
 
-		XmlHelpers::SaveXmlNode(batchRenderListNode, savePath);
+		XmlHelpers::SaveXmlNode(batchRenderListNode, savePath.constData());
 	}
 }
 
@@ -1364,7 +1377,7 @@ void CTrackViewBatchRenderDlg::BegCaptureItem()
 
 	string finalFolder(folder);
 	int32 i = 2;
-	while (CFileUtil::PathExists(folder) && CFileUtil::PathExists(finalFolder))
+	while (QDir(QString::fromUtf8(folder.c_str())).exists() && QDir(QString::fromUtf8(finalFolder.c_str())).exists())
 	{
 		finalFolder = folder;
 		string suffix;

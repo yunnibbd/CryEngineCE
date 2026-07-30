@@ -18,8 +18,6 @@
 #include "TerrainLighting.h"
 #include "TerrainTextureExport.h"
 
-#include <Util/MFCUtil.h>
-#include <Util/FileUtil.h>
 #include <Util/ImageUtil.h>
 
 #include <Controls/QuestionDialog.h>
@@ -32,10 +30,8 @@
 
 #include <CrySandbox/ScopedVariableSetter.h>
 #include <CrySystem/IProjectManager.h>
-
-#define IDW_ROLLUP_PANE AFX_IDW_CONTROLBAR_FIRST + 10
-
-IMPLEMENT_DYNCREATE(CTerrainDialog, CBaseFrameWnd)
+#include <QApplication>
+#include <QDir>
 
 CTerrainDialog::CTerrainDialog()
 {
@@ -46,9 +42,6 @@ CTerrainDialog::CTerrainDialog()
 	m_pHeightmap = GetIEditorImpl()->GetHeightmap();
 	if (m_pHeightmap)
 		m_pHeightmap->signalWaterLevelChanged.Connect(this, &CTerrainDialog::InvalidateTerrain);
-
-	CRect rc(0, 0, 0, 0);
-	Create(WS_CHILD | WS_VISIBLE, rc, AfxGetMainWnd());
 
 	GetIEditorImpl()->RegisterNotifyListener(this);
 }
@@ -61,119 +54,6 @@ CTerrainDialog::~CTerrainDialog()
 	GetIEditorImpl()->UnregisterNotifyListener(this);
 	GetIEditorImpl()->GetLevelEditorSharedState()->SetEditTool(nullptr);
 	delete m_sLastParam;
-}
-
-BEGIN_MESSAGE_MAP(CTerrainDialog, CBaseFrameWnd)
-ON_COMMAND(ID_TERRAIN_LOAD, OnTerrainLoad)
-ON_COMMAND(ID_TERRAIN_ERASE, OnTerrainErase)
-ON_COMMAND(ID_TERRAIN_RESIZE, OnResizeTerrain)
-ON_UPDATE_COMMAND_UI(ID_TERRAIN_RESIZE, OnTerrainResizeUpdateUI)
-ON_COMMAND(ID_TERRAIN_LIGHT, OnTerrainLight)
-ON_COMMAND(ID_TERRAIN_SURFACE, OnTerrainSurface)
-ON_COMMAND(ID_TERRAIN_GENERATE, OnTerrainGenerate)
-ON_COMMAND(ID_TERRAIN_INVERT, OnTerrainInvert)
-ON_COMMAND(ID_FILE_EXPORTHEIGHTMAP, OnExportHeightmap)
-ON_COMMAND(ID_MODIFY_MAKEISLE, OnModifyMakeisle)
-ON_COMMAND(ID_MODIFY_FLATTEN_LIGHT, OnModifyFlattenLight)
-ON_COMMAND(ID_MODIFY_FLATTEN_HEAVY, OnModifyFlattenHeavy)
-ON_COMMAND(ID_MODIFY_SMOOTH, OnModifySmooth)
-ON_COMMAND(ID_MODIFY_REMOVEWATER, OnModifyRemovewater)
-ON_COMMAND(ID_MODIFY_SMOOTHSLOPE, OnModifySmoothSlope)
-ON_COMMAND(ID_HEIGHTMAP_SHOWLARGEPREVIEW, OnHeightmapShowLargePreview)
-ON_COMMAND(ID_MODIFY_SMOOTHBEACHESCOAST, OnModifySmoothBeachesOrCoast)
-ON_COMMAND(ID_MODIFY_NORMALIZE, OnModifyNormalize)
-ON_COMMAND(ID_MODIFY_REDUCERANGE, OnModifyReduceRange)
-ON_COMMAND(ID_MODIFY_REDUCERANGELIGHT, OnModifyReduceRangeLight)
-ON_WM_MOUSEWHEEL()
-ON_COMMAND(ID_HOLD, OnHold)
-ON_COMMAND(ID_FETCH, OnFetch)
-ON_COMMAND(ID_SETWATERLEVEL, OnSetWaterLevel)
-ON_COMMAND(ID_MODIFY_SETMAXHEIGHT, OnSetMaxHeight)
-ON_COMMAND(ID_MODIFY_SETUNITSIZE, OnSetUnitSize)
-ON_COMMAND(ID_TOOLS_CUSTOMIZEKEYBOARD, OnCustomize)
-ON_COMMAND(ID_TOOLS_EXPORT_SHORTCUTS, OnExportShortcuts)
-ON_COMMAND(ID_TOOLS_IMPORT_SHORTCUTS, OnImportShortcuts)
-END_MESSAGE_MAP()
-
-BOOL CTerrainDialog::OnInitDialog()
-{
-	CMFCUtils::LoadShortcuts(GetCommandBars(), IDR_TERRAIN, "TerrainEditor");
-
-	// Create and setup the heightmap edit viewport and the toolbars
-	GetCommandBars()->GetCommandBarsOptions()->bShowExpandButtonAlways = FALSE;
-	GetCommandBars()->EnableCustomization(FALSE);
-
-	CRect rcClient;
-	GetClientRect(rcClient);
-
-	CXTPCommandBar* pMenuBar = GetCommandBars()->SetMenu(_T("Menu Bar"), IDR_TERRAIN);
-	pMenuBar->SetFlags(xtpFlagStretched);
-	pMenuBar->EnableCustomization(TRUE);
-
-	// Create Library toolbar.
-	CXTPToolBar* pToolBar1 = GetCommandBars()->Add(_T("ToolBar1"), xtpBarTop);
-	pToolBar1->EnableCustomization(FALSE);
-	VERIFY(pToolBar1->LoadToolBar(IDR_TERRAIN));
-
-	CXTPToolBar* pToolBar2 = GetCommandBars()->Add(_T("ToolBar2"), xtpBarTop);
-	pToolBar2->EnableCustomization(FALSE);
-	VERIFY(pToolBar2->LoadToolBar(IDR_BRUSHES));
-
-	DockRightOf(pToolBar2, pToolBar1);
-
-	// Create the status bar.
-	{
-		UINT indicators[] =
-		{
-			ID_SEPARATOR,           // status line indicator
-		};
-		VERIFY(m_wndStatusBar.Create(this, WS_CHILD | WS_VISIBLE | CBRS_BOTTOM));
-		VERIFY(m_wndStatusBar.SetIndicators(indicators, sizeof(indicators) / sizeof(UINT)));
-	}
-
-	/////////////////////////////////////////////////////////////////////////
-	// Docking Pane for TaskPanel
-	m_pDockPane_Rollup = GetDockingPaneManager()->CreatePane(IDW_ROLLUP_PANE, CRect(0, 0, 300, 500), xtpPaneDockRight);
-
-	char szCaption[128];
-	cry_sprintf(szCaption, "Heightmap %" PRIu64 "x%" PRIu64, m_pHeightmap->GetWidth(), m_pHeightmap->GetHeight());
-	m_wndStatusBar.SetPaneText(0, szCaption);
-
-	AutoLoadFrameLayout("TerrainEditor");
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	              // EXCEPTION: OCX Property Pages should return FALSE
-}
-
-LRESULT CTerrainDialog::OnDockingPaneNotify(WPARAM wParam, LPARAM lParam)
-{
-	if (wParam == XTP_DPN_SHOWWINDOW)
-	{
-		// get a pointer to the docking pane being shown.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*)lParam;
-		if (!pwndDockWindow->IsValid())
-		{
-			switch (pwndDockWindow->GetID())
-			{
-			case IDW_ROLLUP_PANE:
-				pwndDockWindow->SetOptions(xtpPaneNoCloseable);
-				break;
-			default:
-				return FALSE;
-			}
-		}
-		return TRUE;
-	}
-	else if (wParam == XTP_DPN_CLOSEPANE)
-	{
-		// get a pointer to the docking pane being closed.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*)lParam;
-		if (pwndDockWindow->IsValid())
-		{
-		}
-	}
-
-	return FALSE;
 }
 
 void CTerrainDialog::OnTerrainLoad()
@@ -201,7 +81,7 @@ void CTerrainDialog::OnTerrainLoad()
 		char ext[_MAX_EXT];
 		_splitpath(path, NULL, NULL, NULL, ext);
 
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 
 		if (stricmp(ext, ".pgm") == 0)
 		{
@@ -244,19 +124,13 @@ void CTerrainDialog::OnTerrainErase()
 	GetIEditorImpl()->GetTerrainManager()->InvalidateLayers();
 }
 
-////////////////////////////////////////////////////////////////////////
-void CTerrainDialog::OnTerrainResizeUpdateUI(CCmdUI* pCmdUI)
-{
-	pCmdUI->Enable((GetIEditorImpl()->GetDocument()->IsDocumentReady()) ? TRUE : FALSE);
-}
-
 void CTerrainDialog::OnTerrainInvert()
 {
 	////////////////////////////////////////////////////////////////////////
 	// Invert the heightmap
 	////////////////////////////////////////////////////////////////////////
 	CUndo undo("Invert Terrain");
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 
 	m_pHeightmap->Invert();
 
@@ -313,7 +187,7 @@ void CTerrainDialog::OnTerrainGenerate()
 	// Save the parameters
 	ZeroStruct(*m_sLastParam);
 
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	// Generate
 	m_pHeightmap->GenerateTerrain(sParam);
 
@@ -337,7 +211,7 @@ void CTerrainDialog::OnExportHeightmap()
 
 	if (!path.isEmpty())
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 		CLogFile::WriteLine("Exporting heightmap...");
 		string str = path.toStdString().c_str();
 
@@ -365,7 +239,7 @@ void CTerrainDialog::OnModifySmoothBeachesOrCoast()
 	////////////////////////////////////////////////////////////////////////
 	// Make smooth beaches or a smooth coast
 	////////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Smooth Beaches");
 
 	// Call the smooth beaches function of the heightmap class
@@ -378,7 +252,7 @@ void CTerrainDialog::OnModifyMakeisle()
 	////////////////////////////////////////////////////////////////////////
 	// Convert the heightmap to an island
 	////////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Make Isle");
 
 	// Call the make isle function of the heightmap class
@@ -393,7 +267,7 @@ void CTerrainDialog::Flatten(float fFactor)
 	// Increase the number of flat areas on the heightmap
 	////////////////////////////////////////////////////////////////////////
 
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 
 	// Call the flatten function of the heigtmap class
 	m_pHeightmap->Flatten(fFactor);
@@ -418,7 +292,7 @@ void CTerrainDialog::OnModifyRemovewater()
 	//////////////////////////////////////////////////////////////////////
 	// Remove all water areas from the heightmap
 	//////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Remove Water");
 	CLogFile::WriteLine("Removing water areas from heightmap...");
 
@@ -432,7 +306,7 @@ void CTerrainDialog::OnModifySmoothSlope()
 	//////////////////////////////////////////////////////////////////////
 	// Remove areas with high slope from the heightmap
 	//////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Modify Smooth Slope");
 
 	// Call the smooth slope function of the heightmap class
@@ -446,7 +320,7 @@ void CTerrainDialog::OnModifySmooth()
 	//////////////////////////////////////////////////////////////////////
 	// Smooth the heightmap
 	//////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Smooth Terrain");
 
 	m_pHeightmap->Smooth();
@@ -458,7 +332,7 @@ void CTerrainDialog::OnModifyNormalize()
 	////////////////////////////////////////////////////////////////////////
 	// Normalize the heightmap
 	////////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Normalize Terrain");
 
 	m_pHeightmap->Normalize();
@@ -471,7 +345,7 @@ void CTerrainDialog::OnModifyReduceRange()
 	////////////////////////////////////////////////////////////////////////
 	// Reduce the value range of the heightmap (Heavy)
 	////////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Modify Range (Heavy)");
 
 	m_pHeightmap->LowerRange(0.8f);
@@ -484,7 +358,7 @@ void CTerrainDialog::OnModifyReduceRangeLight()
 	////////////////////////////////////////////////////////////////////////
 	// Reduce the value range of the heightmap (Light)
 	////////////////////////////////////////////////////////////////////////
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CUndo undo("Modify Range (Light)");
 
 	m_pHeightmap->LowerRange(0.95f);
@@ -498,7 +372,7 @@ void CTerrainDialog::OnHeightmapShowLargePreview()
 	// Show a full-size version of the heightmap
 	////////////////////////////////////////////////////////////////////////
 
-	BeginWaitCursor();
+	CScopedWaitCursor wait;
 
 	CLogFile::WriteLine("Exporting heightmap...");
 
@@ -533,12 +407,10 @@ void CTerrainDialog::OnHeightmapShowLargePreview()
 	// Save the heightmap into the bitmap
 	string temp = gEditorFilePreferences.strStandardTempDirectory.c_str();
 	string tempDirectory = PathUtil::AddBackslash(temp.GetString());
-	CFileUtil::CreateDirectory(tempDirectory.GetBuffer());
+	QDir().mkpath(QString::fromUtf8(tempDirectory.c_str()));
 
 	string imageName = "HeightmapPreview.bmp";
 	bool bOk = CImageUtil::SaveImage(tempDirectory + imageName, image);
-
-	EndWaitCursor();
 
 	if (bOk)
 	{
@@ -546,15 +418,6 @@ void CTerrainDialog::OnHeightmapShowLargePreview()
 		::ShellExecute(::GetActiveWindow(), "open", imageName.GetBuffer(),
 		               "", tempDirectory.GetBuffer(), SW_SHOWMAXIMIZED);
 	}
-}
-
-BOOL CTerrainDialog::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
-{
-	////////////////////////////////////////////////////////////////////////
-	// Forward mouse wheel messages to the drawing window
-	////////////////////////////////////////////////////////////////////////
-
-	return __super::OnMouseWheel(nFlags, zDelta, pt);
 }
 
 void CTerrainDialog::OnTerrainLight()
@@ -582,14 +445,8 @@ void CTerrainDialog::OnHold()
 
 void CTerrainDialog::OnFetch()
 {
-	int iResult;
-
-	// Ask first
-	iResult = MessageBox("Do you really want to restore the previous heightmap state ?",
-	                     "Fetch", MB_YESNO | MB_ICONQUESTION);
-
-	// Abort
-	if (iResult == IDNO)
+	if (QDialogButtonBox::StandardButton::Yes != CQuestionDialog::SQuestion(
+	      QObject::tr("Fetch"), QObject::tr("Do you really want to restore the previous heightmap state?")))
 		return;
 
 	// Restore the old heightmap state
@@ -694,21 +551,6 @@ void CTerrainDialog::OnEditorNotifyEvent(EEditorNotifyEvent event)
 		GetIEditorImpl()->UpdateViews(eUpdateHeightmap);
 		break;
 	}
-}
-
-void CTerrainDialog::OnCustomize()
-{
-	CMFCUtils::ShowShortcutsCustomizeDlg(GetCommandBars(), IDR_TERRAIN, "TerrainEditor");
-}
-
-void CTerrainDialog::OnExportShortcuts()
-{
-	CMFCUtils::ExportShortcuts(GetCommandBars()->GetShortcutManager());
-}
-
-void CTerrainDialog::OnImportShortcuts()
-{
-	CMFCUtils::ImportShortcuts(GetCommandBars()->GetShortcutManager(), "TerrainEditor");
 }
 
 void CTerrainDialog::GenerateTerrainTexture()
@@ -821,14 +663,13 @@ void CTerrainDialog::OnTerrainExportBlock()
 
 	if (!path.isEmpty())
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 
-		CPoint p1 = GetIEditorImpl()->GetHeightmap()->WorldToHmap(box.min);
-		CPoint p2 = GetIEditorImpl()->GetHeightmap()->WorldToHmap(box.max);
-		CRect rect(p1, p2);
+		const Vec2i min = GetIEditorImpl()->GetHeightmap()->WorldToHmapPosition(box.min);
+		const Vec2i max = GetIEditorImpl()->GetHeightmap()->WorldToHmapPosition(box.max);
 
 		CXmlArchive ar("Root");
-		GetIEditorImpl()->GetHeightmap()->ExportBlock(rect, ar, true, true);
+		GetIEditorImpl()->GetHeightmap()->ExportBlock(min, max, ar, true, true);
 
 		// Save selected objects.
 		const CSelectionGroup* sel = GetIEditorImpl()->GetSelection();
@@ -862,7 +703,7 @@ void CTerrainDialog::OnTerrainImportBlock()
 		return;
 	}
 
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	CXmlArchive ar;
 	if (!ar.Load(fileName.toStdString().c_str()))
 	{
@@ -874,7 +715,7 @@ void CTerrainDialog::OnTerrainImportBlock()
 	CUndo undo("Import Terrain Area");
 
 	CHeightmap* pHeightmap = GetIEditorImpl()->GetHeightmap();
-	pHeightmap->ImportBlock(ar, CPoint(0, 0), false);
+	pHeightmap->ImportBlock(ar, Vec2i(0, 0), false);
 
 	// Load selection from archive.
 	XmlNodeRef objRoot = ar.root->findChild("Objects");

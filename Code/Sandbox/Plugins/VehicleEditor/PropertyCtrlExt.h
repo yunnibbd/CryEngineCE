@@ -1,34 +1,29 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
+
 #pragma once
 
-#include "Controls/PropertyCtrl.h"
+#include <QT/Widgets/QVarBlockPropertyTree.h>
 
-class CPropertyCtrlExt : public CPropertyCtrl
+#include <functional>
+
+class CPropertyCtrlExt : public QVarBlockPropertyTree
 {
-	DECLARE_DYNAMIC(CPropertyCtrlExt)
-
 public:
-	typedef Functor1<CPropertyItem*> PreSelChangeCallback;
+	explicit CPropertyCtrlExt(QWidget* pParent = nullptr);
 
-	CPropertyCtrlExt();
+	void SetVehicleVar(IVariable* pVariable) { m_pVehicleVar = pVariable; }
+	void SetVarBlock(CVarBlock* pVarBlock);
+	void Reload();
+	void SetUpdateCallback(std::function<void(IVariable*)> callback);
 
-	void SetPreSelChangeCallback(PreSelChangeCallback& callback) { m_preSelChangeFunc = callback; }
-	void SelectItem(CPropertyItem* item);
-	void OnItemChange(CPropertyItem* item);
+private:
+	void OnContextMenu(const QPoint& point);
+	void OnAddChild(IVariable* pVariable);
+	void OnDeleteChild(IVariable* pVariable);
+	void OnGetEffect(IVariable* pVariable);
+	void OnItemChange(IVariable* pVariable);
 
-	void SetVehicleVar(IVariable* pVar) { m_pVehicleVar = pVar; }
-
-protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnRButtonUp(UINT nFlags, CPoint point);
-
-	void         OnAddChild();
-	void         OnDeleteChild(CPropertyItem* pItem);
-	void         OnGetEffect(CPropertyItem* pItem);
-
-	void         ReloadItem(CPropertyItem* pItem);
-
-	PreSelChangeCallback m_preSelChangeFunc;
-
-	IVariable*           m_pVehicleVar;
+	CVarBlockPtr                    m_pCurrentVarBlock;
+	IVariable*                      m_pVehicleVar;
+	std::function<void(IVariable*)> m_updateCallback;
 };

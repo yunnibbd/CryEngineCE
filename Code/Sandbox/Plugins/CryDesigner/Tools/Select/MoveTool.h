@@ -15,11 +15,11 @@ public:
 	~MoveTool();
 
 	void        Enter() override;
-	bool        OnLButtonDown(CViewport* pView, UINT nFlags, CPoint point) override;
-	bool        OnLButtonUp(CViewport* pView, UINT nFlags, CPoint point) override;
-	bool        OnMouseMove(CViewport* pView, UINT nFlags, CPoint point) override;
+	bool        OnLButtonDown(CViewport* pView, UINT nFlags, SDesignerPoint point) override;
+	bool        OnLButtonUp(CViewport* pView, UINT nFlags, SDesignerPoint point) override;
+	bool        OnMouseMove(CViewport* pView, UINT nFlags, SDesignerPoint point) override;
 	void        OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator* pManipulator, const SDragData& dragData) override;
-	void        OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags) override;
+	void        OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags) override;
 	void        OnManipulatorEnd(IDisplayViewport* pView, ITransformManipulator* pManipulator) override;
 
 	void        OnEditorNotifyEvent(EEditorNotifyEvent event) override;

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "TerrainGrid.h"
+#include <EditorGeometry.h>
 #include <Util/Image.h>
 
 class CLayer;
@@ -44,7 +45,7 @@ public:
 	    @param pOcclusionSurfaceTexture optional occlusion surface texture
 	    @return true if texture was generated.
 	 */
-	bool GenerateSectorTexture(CPoint sector, const CRect& rect, int flags, CImageEx& surfaceTexture);
+	bool GenerateSectorTexture(SEditorPoint sector, const SEditorRect& rect, int flags, CImageEx& surfaceTexture);
 
 	// might be valid (!=0, depending on mode) after GenerateSectorTexture(), release with ReleaseOcclusionSurfaceTexture()
 	const CImageEx* GetOcclusionSurfaceTexture() const;

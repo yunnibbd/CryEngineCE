@@ -34,7 +34,7 @@ public:
 	void         Serialize(Serialization::IArchive& ar);
 
 	void         OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator* pManipulator, const SDragData& dragData) override;
-	void         OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags) override;
+	void         OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags) override;
 	bool         IsManipulatorVisible() override { return true; }
 
 protected:

@@ -691,10 +691,10 @@ void CHyperFlowGraph::PostClone(CBaseObject* pFromObject, CObjectCloneContext& c
 }
 
 
-void CHyperFlowGraph::SetGroupName(const CString& sName)
+void CHyperFlowGraph::SetGroupName(const string& name)
 {
 	// we have to override so everybody knows that we changed the group. maybe do this in CHyperGraph instead
-	__super::SetGroupName(sName);
+	__super::SetGroupName(name);
 	GetIEditorImpl()->GetFlowGraphManager()->SendNotifyEvent(EHG_GRAPH_OWNER_CHANGE, this);
 }
 

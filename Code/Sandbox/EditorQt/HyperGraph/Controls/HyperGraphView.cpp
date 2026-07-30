@@ -9,8 +9,7 @@
 #include "IDataBaseItem.h"
 #include "DataBaseDialog.h"
 #include "Viewport.h"
-#include "Controls/MemDC.h"
-#include "Controls/SharedFonts.h"
+#include <Win32/Win32Fonts.h>
 #include "QT/Widgets/QVarBlockPropertyTree.h"
 #include "Util/Clipboard.h"
 #include "GameEngine.h"
@@ -29,9 +28,8 @@
 #include "HyperGraph/FlowGraphVariables.h"
 #include "HyperGraph/FlowGraphPreferences.h"
 
-#include "HyperGraphEditorWnd.h"
+#include "HyperGraphEditorBridge.h"
 #include "FlowGraphDebuggerEditor.h"
-#include "FlowGraphSearchCtrl.h"
 #include "FlowGraphModuleDialogs.h"
 
 #include "GameTokens/GameTokenItem.h"
@@ -45,13 +43,22 @@
 #include "Prefabs/PrefabManager.h"
 #include "Prefabs/PrefabEvents.h"
 
-#include <QMfcApp/qwinwidget.h>
 #include <QFocusEvent>
+#include <QImage>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QAction>
+#include <QMenu>
+#include <QMessageBox>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QPaintEvent>
 #include <QPlainTextEdit>
+#include <QResizeEvent>
+#include <QToolTip>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 
 enum
@@ -131,6 +138,22 @@ enum
 
 namespace
 {
+QAction* AddMenuAction(QMenu& menu, int command, const char* text, bool enabled = true, bool checkable = false, bool checked = false)
+{
+	QAction* pAction = menu.addAction(QString::fromUtf8(text));
+	pAction->setData(command);
+	pAction->setEnabled(enabled);
+	pAction->setCheckable(checkable);
+	pAction->setChecked(checked);
+	return pAction;
+}
+
+int ExecuteMenu(QMenu& menu, const QPoint& globalPosition)
+{
+	QAction* pAction = menu.exec(globalPosition);
+	return pAction ? pAction->data().toInt() : 0;
+}
+
 class QHyperGraphRenameEdit final : public QPlainTextEdit
 {
 public:
@@ -217,50 +240,41 @@ private:
 	std::function<void()>     m_cancel;
 	std::function<void(bool)> m_selectNext;
 };
+
+UINT MouseEventFlags(const QMouseEvent& event)
+{
+	UINT flags = 0;
+	if (event.buttons() & Qt::LeftButton)
+		flags |= MK_LBUTTON;
+	if (event.buttons() & Qt::RightButton)
+		flags |= MK_RBUTTON;
+	if (event.buttons() & Qt::MiddleButton)
+		flags |= MK_MBUTTON;
+	if (event.modifiers() & Qt::ShiftModifier)
+		flags |= MK_SHIFT;
+	if (event.modifiers() & Qt::ControlModifier)
+		flags |= MK_CONTROL;
+	return flags;
 }
 
-IMPLEMENT_DYNAMIC(CHyperGraphView, CWnd)
-
-BEGIN_MESSAGE_MAP(CHyperGraphView, CWnd)
-ON_WM_MOUSEMOVE()
-ON_WM_DESTROY()
-ON_WM_ERASEBKGND()
-ON_WM_PAINT()
-ON_WM_SIZE()
-ON_WM_MOUSEWHEEL()
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-ON_WM_RBUTTONDOWN()
-ON_WM_RBUTTONUP()
-ON_WM_MBUTTONDOWN()
-ON_WM_MBUTTONUP()
-ON_WM_LBUTTONDBLCLK()
-ON_WM_KEYDOWN()
-ON_WM_KEYUP()
-ON_WM_SETCURSOR()
-ON_WM_HSCROLL()
-ON_WM_VSCROLL()
-
-ON_COMMAND(ID_EDIT_DELETE, OnCommandDelete)
-ON_COMMAND(ID_EDIT_COPY, OnCommandCopy)
-ON_COMMAND(ID_EDIT_PASTE, OnCommandPaste)
-ON_COMMAND(ID_EDIT_PASTE_WITH_LINKS, OnCommandPasteWithLinks)
-ON_COMMAND(ID_EDIT_CUT, OnCommandCut)
-ON_COMMAND(ID_UNDO, OnUndo)
-ON_COMMAND(ID_REDO, OnRedo)
-//ON_COMMAND(ID_MINIMIZE,OnToggleMinimize)
-ON_COMMAND(ID_EDIT_DELETE_KEEP_LINKS, OnCommandDeleteKeepLinks)
-END_MESSAGE_MAP()
+SEditorPoint EditorPoint(const QPoint& point)
+{
+	return SEditorPoint(point.x(), point.y());
+}
+}
 
 struct GraphicsHelper
 {
-	GraphicsHelper(CWnd* pWnd) : m_pWnd(pWnd), m_pDC(pWnd->GetDC()), m_pGr(new Gdiplus::Graphics(m_pDC->GetSafeHdc()))
+	explicit GraphicsHelper(CHyperGraphView* pView)
+		: m_hWnd(reinterpret_cast<HWND>(pView->winId()))
+		, m_hDC(::GetDC(m_hWnd))
+		, m_pGr(new Gdiplus::Graphics(m_hDC))
 	{
 	}
 	~GraphicsHelper()
 	{
 		delete m_pGr;
-		m_pWnd->ReleaseDC(m_pDC);
+		::ReleaseDC(m_hWnd, m_hDC);
 	}
 
 	operator Gdiplus::Graphics * ()
@@ -268,8 +282,8 @@ struct GraphicsHelper
 		return m_pGr;
 	}
 
-	CWnd*              m_pWnd;
-	CDC*               m_pDC;
+	HWND                m_hWnd;
+	HDC                 m_hDC;
 	Gdiplus::Graphics* m_pGr;
 };
 
@@ -278,11 +292,12 @@ struct GraphicsHelper
 TFlowNodeId CHyperGraphView::s_quickSearchNodeId = InvalidFlowNodeTypeId;
 
 CHyperGraphView::CHyperGraphView()
+	: QWidget(nullptr)
 {
 	m_pGraph = 0;
 	m_pSrcDragNode = 0;
-	m_mouseDownPos = CPoint(0, 0);
-	m_scrollOffset = CPoint(0, 0);
+	m_mouseDownPos = SEditorPoint(0, 0);
+	m_scrollOffset = SEditorPoint(0, 0);
 	m_rcSelect.SetRect(0, 0, 0, 0);
 	m_mode = NothingMode;
 
@@ -310,6 +325,9 @@ CHyperGraphView::CHyperGraphView()
 
 	m_bDraggingFixedOutput = false;
 	m_bEdgeWasJustDisconnected = false;
+	setFocusPolicy(Qt::StrongFocus);
+	setMouseTracking(true);
+	setAttribute(Qt::WA_OpaquePaintEvent);
 
 	s_quickSearchNodeId = gEnv->pFlowSystem->GetTypeId("QuickSearch");
 }
@@ -335,76 +353,209 @@ void CHyperGraphView::SetPropertyTree(QVarBlockPropertyTree* pPropertyTree)
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphView::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID)
+void CHyperGraphView::Initialize()
 {
-	if (!m_hWnd)
+	if (m_pRenameHost)
+		return;
+
+	const HWND hWnd = NativeWindowHandle();
+	const LONG_PTR style = ::GetWindowLongPtr(hWnd, GWL_STYLE);
+	::SetWindowLongPtr(hWnd, GWL_STYLE, style | WS_HSCROLL | WS_VSCROLL);
+	::SetWindowPos(hWnd, nullptr, 0, 0, 0, 0,
+	               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+
+	m_pRenameHost = new QWidget(this);
+	auto* pRenameLayout = new QVBoxLayout(m_pRenameHost);
+	pRenameLayout->setContentsMargins(0, 0, 0, 0);
+	m_pRenameEdit = new QHyperGraphRenameEdit(
+	  [this]() { if (!m_bClosingRenameEdit) OnAcceptRename(); },
+	  [this]() { if (!m_bClosingRenameEdit) OnCancelRename(); },
+	  m_pRenameHost);
+	pRenameLayout->addWidget(m_pRenameEdit);
+	m_pRenameHost->hide();
+
+	m_pEditParamHost = new QWidget(this);
+	auto* pEditParamLayout = new QVBoxLayout(m_pEditParamHost);
+	pEditParamLayout->setContentsMargins(0, 0, 0, 0);
+	m_pEditParamTree = new QVarBlockPropertyTree(m_pEditParamHost);
+	m_pEditParamTree->setHeaderHidden(true);
+	m_pEditParamTree->SetEnterCallback([this]() { HideEditPort(); });
+	pEditParamLayout->addWidget(m_pEditParamTree);
+	m_pEditParamHost->hide();
+}
+
+bool CHyperGraphView::HandleCommand(UINT commandId)
+{
+	switch (commandId)
 	{
-		//////////////////////////////////////////////////////////////////////////
-		// Create window.
-		//////////////////////////////////////////////////////////////////////////
-		CRect rcDefault(0, 0, 100, 100);
-		LPCTSTR lpClassName = AfxRegisterWndClass(CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW, AfxGetApp()->LoadStandardCursor(IDC_ARROW), NULL, NULL);
-		VERIFY(CreateEx(NULL, lpClassName, "HyperGraphView", dwStyle, rcDefault, pParentWnd, nID));
-
-		if (!m_hWnd)
-			return FALSE;
-
-		m_pRenameHost = new QWinWidget(this);
-		auto* pRenameLayout = new QVBoxLayout(m_pRenameHost);
-		pRenameLayout->setContentsMargins(0, 0, 0, 0);
-		m_pRenameEdit = new QHyperGraphRenameEdit(
-		  [this]() { if (!m_bClosingRenameEdit) OnAcceptRename(); },
-		  [this]() { if (!m_bClosingRenameEdit) OnCancelRename(); },
-		  m_pRenameHost);
-		pRenameLayout->addWidget(m_pRenameEdit);
-		m_pRenameHost->hide();
-
-		m_pEditParamHost = new QWinWidget(this);
-		auto* pEditParamLayout = new QVBoxLayout(m_pEditParamHost);
-		pEditParamLayout->setContentsMargins(0, 0, 0, 0);
-		m_pEditParamTree = new QVarBlockPropertyTree(m_pEditParamHost);
-		m_pEditParamTree->setHeaderHidden(true);
-		m_pEditParamTree->SetEnterCallback([this]() { HideEditPort(); });
-		pEditParamLayout->addWidget(m_pEditParamTree);
-		m_pEditParamHost->hide();
+	case ID_EDIT_DELETE: OnCommandDelete(); break;
+	case ID_EDIT_DELETE_KEEP_LINKS: OnCommandDeleteKeepLinks(); break;
+	case ID_EDIT_COPY: OnCommandCopy(); break;
+	case ID_EDIT_PASTE: OnCommandPaste(); break;
+	case ID_EDIT_PASTE_WITH_LINKS: OnCommandPasteWithLinks(); break;
+	case ID_EDIT_CUT: OnCommandCut(); break;
+	case ID_UNDO: OnUndo(); break;
+	case ID_REDO: OnRedo(); break;
+	default: return false;
 	}
-	return TRUE;
+	return true;
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::PostNcDestroy()
+void CHyperGraphView::GetClientRect(SEditorRect& rect) const
 {
+	rect.SetRect(0, 0, width(), height());
 }
 
-void CHyperGraphView::OnDestroy()
+void CHyperGraphView::ScreenToClient(SEditorPoint* pPoint) const
 {
-	if (m_pGraph)
-		m_pGraph->RemoveListener(this);
-	DestroyQtHosts();
-	__super::OnDestroy();
+	const QPoint point = mapFromGlobal(QPoint(pPoint->x, pPoint->y));
+	pPoint->SetPoint(point.x(), point.y());
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphView::PreTranslateMessage(MSG* pMsg)
+void CHyperGraphView::ClientToScreen(SEditorPoint* pPoint) const
 {
-	if (!m_tooltip.m_hWnd)
+	const QPoint point = mapToGlobal(QPoint(pPoint->x, pPoint->y));
+	pPoint->SetPoint(point.x(), point.y());
+}
+
+void CHyperGraphView::Invalidate(bool erase)
+{
+	update();
+}
+
+void CHyperGraphView::InvalidateRect(const RECT& rect, bool erase)
+{
+	update(rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top);
+}
+
+void CHyperGraphView::SetCapture()
+{
+	grabMouse();
+}
+
+void CHyperGraphView::ReleaseCapture()
+{
+	if (QWidget::mouseGrabber() == this)
+		releaseMouse();
+}
+
+bool CHyperGraphView::GetScrollInfo(int bar, LPSCROLLINFO pInfo) const
+{
+	return ::GetScrollInfo(NativeWindowHandle(), bar, pInfo) != FALSE;
+}
+
+int CHyperGraphView::SetScrollInfo(int bar, LPSCROLLINFO pInfo, bool redraw)
+{
+	return ::SetScrollInfo(NativeWindowHandle(), bar, pInfo, redraw ? TRUE : FALSE);
+}
+
+void CHyperGraphView::paintEvent(QPaintEvent* pEvent)
+{
+	const QRect rect = pEvent->rect();
+	OnPaint(SEditorRect(rect.left(), rect.top(), rect.right() + 1, rect.bottom() + 1));
+}
+
+void CHyperGraphView::resizeEvent(QResizeEvent* pEvent)
+{
+	QWidget::resizeEvent(pEvent);
+	OnSize(pEvent->size().width(), pEvent->size().height());
+}
+
+void CHyperGraphView::wheelEvent(QWheelEvent* pEvent)
+{
+	const QPoint localPosition = pEvent->pos();
+	if (OnMouseWheel(0, static_cast<short>(pEvent->angleDelta().y()), EditorPoint(localPosition)))
+		pEvent->accept();
+	else
+		QWidget::wheelEvent(pEvent);
+}
+
+void CHyperGraphView::mousePressEvent(QMouseEvent* pEvent)
+{
+	const UINT flags = MouseEventFlags(*pEvent);
+	const SEditorPoint point = EditorPoint(pEvent->pos());
+	switch (pEvent->button())
 	{
-		CRect rc;
-		GetClientRect(rc);
-		m_tooltip.Create(this);
-		m_tooltip.SetDelayTime(1000);
-		m_tooltip.SetMaxTipWidth(600);
-		m_tooltip.AddTool(this, "", rc, 1);
-		m_tooltip.Activate(FALSE);
+	case Qt::LeftButton: OnLButtonDown(flags, point); break;
+	case Qt::RightButton: OnRButtonDown(flags, point); break;
+	case Qt::MiddleButton: OnMButtonDown(flags, point); break;
+	default: QWidget::mousePressEvent(pEvent); return;
 	}
-	m_tooltip.RelayEvent(pMsg);
+	pEvent->accept();
+}
 
-	BOOL bResult = __super::PreTranslateMessage(pMsg);
-	return bResult;
+void CHyperGraphView::mouseReleaseEvent(QMouseEvent* pEvent)
+{
+	const UINT flags = MouseEventFlags(*pEvent);
+	const SEditorPoint point = EditorPoint(pEvent->pos());
+	switch (pEvent->button())
+	{
+	case Qt::LeftButton: OnLButtonUp(flags, point); break;
+	case Qt::RightButton: OnRButtonUp(flags, point); break;
+	case Qt::MiddleButton: OnMButtonUp(flags, point); break;
+	default: QWidget::mouseReleaseEvent(pEvent); return;
+	}
+	pEvent->accept();
+}
+
+void CHyperGraphView::mouseMoveEvent(QMouseEvent* pEvent)
+{
+	OnSetCursor(0, WM_MOUSEMOVE);
+	OnMouseMove(MouseEventFlags(*pEvent), EditorPoint(pEvent->pos()));
+	pEvent->accept();
+}
+
+void CHyperGraphView::mouseDoubleClickEvent(QMouseEvent* pEvent)
+{
+	if (pEvent->button() == Qt::LeftButton)
+	{
+		OnLButtonDblClk(MouseEventFlags(*pEvent), EditorPoint(pEvent->pos()));
+		pEvent->accept();
+		return;
+	}
+	QWidget::mouseDoubleClickEvent(pEvent);
+}
+
+void CHyperGraphView::keyPressEvent(QKeyEvent* pEvent)
+{
+	const UINT key = pEvent->nativeVirtualKey() ? pEvent->nativeVirtualKey() : static_cast<UINT>(pEvent->key());
+	OnKeyDown(key, 1, pEvent->isAutoRepeat() ? 1 : 0);
+	pEvent->accept();
+}
+
+void CHyperGraphView::keyReleaseEvent(QKeyEvent* pEvent)
+{
+	const UINT key = pEvent->nativeVirtualKey() ? pEvent->nativeVirtualKey() : static_cast<UINT>(pEvent->key());
+	OnKeyUp(key, 1, pEvent->isAutoRepeat() ? 1 : 0);
+	pEvent->accept();
+}
+
+bool CHyperGraphView::nativeEvent(const QByteArray& eventType, void* pMessage, long* pResult)
+{
+	MSG* pNativeMessage = static_cast<MSG*>(pMessage);
+	switch (pNativeMessage->message)
+	{
+	case WM_HSCROLL:
+		OnHScroll(LOWORD(pNativeMessage->wParam), HIWORD(pNativeMessage->wParam));
+		*pResult = 0;
+		return true;
+	case WM_VSCROLL:
+		OnVScroll(LOWORD(pNativeMessage->wParam), HIWORD(pNativeMessage->wParam));
+		*pResult = 0;
+		return true;
+	case WM_SETCURSOR:
+		if (OnSetCursor(LOWORD(pNativeMessage->lParam), HIWORD(pNativeMessage->lParam)))
+		{
+			*pResult = TRUE;
+			return true;
+		}
+		break;
+	}
+	return QWidget::nativeEvent(eventType, pMessage, pResult);
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphView::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
+bool CHyperGraphView::OnMouseWheel(UINT nFlags, short zDelta, SEditorPoint pt)
 {
 	HideEditPort();
 	if (m_pQuickSearchNode)
@@ -425,21 +576,19 @@ BOOL CHyperGraphView::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
 	SetZoom(m_zoom + m_zoom * multiplier * zDelta);
 
 	// determine where the focus has moved as part of the zoom
-	CPoint newZoomFocus = LocalToView(oldZoomFocus);
+	SEditorPoint newZoomFocus = LocalToView(oldZoomFocus);
 
 	// adjust offset based on displacement and update windows stuff
 	m_scrollOffset -= (newZoomFocus - pt);
 	SetScrollExtents(false);
 	Invalidate();
 
-	return TRUE;
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnSize(UINT nType, int cx, int cy)
+void CHyperGraphView::OnSize(int cx, int cy)
 {
-	__super::OnSize(nType, cx, cy);
-
 	//marcok: the following code handles the case when we've tried to fit the graph to view whilst not knowing the correct size of the client rect
 	if (m_bRefitGraphInOnSize)
 	{
@@ -448,25 +597,6 @@ void CHyperGraphView::OnSize(UINT nType, int cx, int cy)
 	}
 
 	SetScrollExtents(false);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CHyperGraphView::OnEraseBkgnd(CDC* pDC)
-{
-	/*
-	   RECT rect;
-	   CBrush cFillBrush;
-
-	   // Get the rect of the client window
-	   GetClientRect(&rect);
-
-	   // Create the brush
-	   cFillBrush.CreateSolidBrush(BACKGROUND_COLOR);
-
-	   // Fill the entire client area
-	   pDC->FillRect(&rect, &cFillBrush);
-	 */
-	return TRUE;
 }
 
 static bool LinesegRectSingle(Gdiplus::PointF* pWhere, const Lineseg& line1, float x1, float y1, float x2, float y2)
@@ -631,16 +761,14 @@ void CHyperGraphView::RerouteAllEdges()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnPaint()
+void CHyperGraphView::OnPaint(const SEditorRect& updateRect)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 
-	CPaintDC PaintDC(this); // device context for painting
-
-	CRect rc = PaintDC.m_ps.rcPaint;
+	const SEditorRect rc = updateRect;
+	if (rc.IsRectEmpty())
+		return;
 	Gdiplus::Bitmap backBufferBmp(rc.Width(), rc.Height());
-
-	Gdiplus::Graphics mainGr(PaintDC.GetSafeHdc());
 
 	Gdiplus::Graphics* pBackBufferGraphics = Gdiplus::Graphics::FromImage(&backBufferBmp);
 
@@ -656,7 +784,7 @@ void CHyperGraphView::OnPaint()
 	gr.SetSmoothingMode(Gdiplus::SmoothingModeNone);
 	gr.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
 
-	CRect rect = PaintDC.m_ps.rcPaint;
+	const SEditorRect rect = rc;
 	Gdiplus::RectF clip = ViewToLocalRect(rect);
 
 	gr.Clear(BACKGROUND_COLOR);
@@ -693,13 +821,22 @@ void CHyperGraphView::OnPaint()
 		gr.FillRectangle(&fillBrush, clip);
 	}
 
-	mainGr.DrawImage(&backBufferBmp, rc.left, rc.top, rc.Width(), rc.Height());
-
 	delete pBackBufferGraphics;
+
+	Gdiplus::BitmapData bitmapData;
+	const Gdiplus::Rect bitmapRect(0, 0, rc.Width(), rc.Height());
+	if (backBufferBmp.LockBits(&bitmapRect, Gdiplus::ImageLockModeRead, PixelFormat32bppARGB, &bitmapData) == Gdiplus::Ok)
+	{
+		const QImage image(static_cast<const uchar*>(bitmapData.Scan0), rc.Width(), rc.Height(),
+		                   bitmapData.Stride, QImage::Format_ARGB32);
+		QPainter painter(this);
+		painter.drawImage(rc.left, rc.top, image);
+		backBufferBmp.UnlockBits(&bitmapData);
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphView::HitTestEdge(CPoint pnt, CHyperEdge*& pOutEdge, int& nIndex)
+bool CHyperGraphView::HitTestEdge(SEditorPoint pnt, CHyperEdge*& pOutEdge, int& nIndex)
 {
 	if (!m_pGraph)
 		return false;
@@ -741,7 +878,7 @@ bool CHyperGraphView::HitTestEdge(CPoint pnt, CHyperEdge*& pOutEdge, int& nIndex
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnLButtonDown(UINT nFlags, CPoint point)
+void CHyperGraphView::OnLButtonDown(UINT nFlags, SEditorPoint point)
 {
 	if (!m_pGraph)
 		return;
@@ -750,7 +887,7 @@ void CHyperGraphView::OnLButtonDown(UINT nFlags, CPoint point)
 
 	m_pHitEdge = 0;
 
-	SetFocus();
+	setFocus(Qt::MouseFocusReason);
 	// Save the mouse down position
 	m_mouseDownPos = point;
 
@@ -1025,23 +1162,22 @@ void CHyperGraphView::OnLButtonDown(UINT nFlags, CPoint point)
 			}
 			else
 			{
-				CMenu menu;
-				menu.CreatePopupMenu();
+				QMenu menu;
 				std::vector<CHyperEdge*> edges;
 				m_pGraph->GetAllEdges(edges);
 				for (size_t i = 0; i < edges.size(); ++i)
 				{
 					if (edges[i]->nodeIn == pNode->GetId() && 0 == stricmp(edges[i]->portIn, pPort->GetName()))
 					{
-						CString title;
+						stack_string title;
 						CHyperNode* pToNode = (CHyperNode*) m_pGraph->FindNode(edges[i]->nodeOut);
-						title.Format("Remove %s:%s", pToNode->GetClassName(), edges[i]->portOut);
-						menu.AppendMenu(MF_STRING, i + 1, title);
+						title.Format("Remove %s:%s", pToNode->GetClassName(), edges[i]->portOut.c_str());
+						AddMenuAction(menu, i + 1, title.c_str());
 					}
 				}
-				CPoint pt;
+				SEditorPoint pt;
 				GetCursorPos(&pt);
-				int nEdge = menu.TrackPopupMenuEx(TPM_RETURNCMD, pt.x, pt.y, this, NULL);
+				int nEdge = ExecuteMenu(menu, QPoint(pt.x, pt.y));
 				if (nEdge)
 				{
 					nEdge--;
@@ -1063,7 +1199,6 @@ void CHyperGraphView::OnLButtonDown(UINT nFlags, CPoint point)
 
 	CaptureMouse();
 
-	//CWnd::OnLButtonDown(nFlags, point);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1076,7 +1211,7 @@ bool CHyperGraphView::CheckVirtualKey(int virtualKey)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnLButtonUp(UINT nFlags, CPoint point)
+void CHyperGraphView::OnLButtonUp(UINT nFlags, SEditorPoint point)
 {
 	if (!m_pGraph)
 		return;
@@ -1272,11 +1407,10 @@ void CHyperGraphView::OnLButtonUp(UINT nFlags, CPoint point)
 	{
 		m_mode = NothingMode;
 	}
-	//CWnd::OnLButtonUp(nFlags, point);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnRButtonDown(UINT nFlags, CPoint point)
+void CHyperGraphView::OnRButtonDown(UINT nFlags, SEditorPoint point)
 {
 	if (!m_pGraph)
 		return;
@@ -1287,26 +1421,25 @@ void CHyperGraphView::OnRButtonDown(UINT nFlags, CPoint point)
 	int nHitEdgePoint = 0;
 	if (!m_bIsFrozen && HitTestEdge(point, pHitEdge, nHitEdgePoint))
 	{
-		CMenu menu;
-		menu.CreatePopupMenu();
-		menu.AppendMenu(MF_STRING, 1, _T("Remove"));
+		QMenu menu;
+		AddMenuAction(menu, 1, "Remove");
 		if (pHitEdge->IsEditable())
-			menu.AppendMenu(MF_STRING, 2, _T("Edit"));
+			AddMenuAction(menu, 2, "Edit");
 		if (m_pGraph->IsFlowGraph())
 		{
-			menu.AppendMenu(MF_STRING, 3, pHitEdge->enabled ? _T("Disable") : _T("Enable"));
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING, 5, _T("Time:Delay"));
-			menu.AppendMenu(MF_STRING, 6, _T("Logic:Any"));
+			AddMenuAction(menu, 3, pHitEdge->enabled ? "Disable" : "Enable");
+			menu.addSeparator();
+			AddMenuAction(menu, 5, "Time:Delay");
+			AddMenuAction(menu, 6, "Logic:Any");
 		}
 
 		// makes only sense for non-AIActions and while fg system is updated
 		if (m_pGraph->IsFlowGraph() && m_pGraph->GetAIAction() == 0 && GetIEditorImpl()->GetGameEngine()->IsFlowSystemUpdateEnabled())
-			menu.AppendMenu(MF_STRING, 4, _T("Simulate flow [Double click]"));
+			AddMenuAction(menu, 4, "Simulate flow [Double click]");
 
-		CPoint pt;
+		SEditorPoint pt;
 		GetCursorPos(&pt);
-		switch (menu.TrackPopupMenuEx(TPM_RETURNCMD, pt.x, pt.y, this, NULL))
+		switch (ExecuteMenu(menu, QPoint(pt.x, pt.y)))
 		{
 		case 1:
 			{
@@ -1390,7 +1523,7 @@ void CHyperGraphView::OnRButtonDown(UINT nFlags, CPoint point)
 		return;
 	}
 
-	SetFocus();
+	setFocus(Qt::MouseFocusReason);
 	if (m_mode == PortDragMode)
 	{
 		m_mode = ScrollModeDrag;
@@ -1406,11 +1539,10 @@ void CHyperGraphView::OnRButtonDown(UINT nFlags, CPoint point)
 	m_mouseDownPos = point;
 	SetCapture();
 
-	__super::OnRButtonDown(nFlags, point);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnRButtonUp(UINT nFlags, CPoint point)
+void CHyperGraphView::OnRButtonUp(UINT nFlags, SEditorPoint point)
 {
 	if (!m_pGraph)
 		return;
@@ -1440,15 +1572,13 @@ void CHyperGraphView::OnRButtonUp(UINT nFlags, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnMButtonDown(UINT nFlags, CPoint point)
+void CHyperGraphView::OnMButtonDown(UINT nFlags, SEditorPoint point)
 {
-	__super::OnMButtonDown(nFlags, point);
-
 	if (!m_pGraph)
 		return;
 
 	HideEditPort();
-	SetFocus();
+	setFocus(Qt::MouseFocusReason);
 	if (m_mode == PortDragMode)
 	{
 		m_mode = ScrollModeDrag;
@@ -1463,10 +1593,8 @@ void CHyperGraphView::OnMButtonDown(UINT nFlags, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnMButtonUp(UINT nFlags, CPoint point)
+void CHyperGraphView::OnMButtonUp(UINT nFlags, SEditorPoint point)
 {
-	__super::OnMButtonDown(nFlags, point);
-
 	if (!m_pGraph)
 		return;
 
@@ -1517,7 +1645,7 @@ void CHyperGraphView::OnMButtonUp(UINT nFlags, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnMouseMove(UINT nFlags, CPoint point)
+void CHyperGraphView::OnMouseMove(UINT nFlags, SEditorPoint point)
 {
 	if (!m_pGraph)
 		return;
@@ -1533,7 +1661,7 @@ void CHyperGraphView::OnMouseMove(UINT nFlags, CPoint point)
 	case MoveMode:
 		{
 			GetIEditorImpl()->GetIUndoManager()->Restore(false);
-			CPoint offset = point - m_mouseDownPos;
+			SEditorPoint offset = point - m_mouseDownPos;
 			MoveSelectedNodes(offset);
 		}
 		break;
@@ -1543,15 +1671,17 @@ void CHyperGraphView::OnMouseMove(UINT nFlags, CPoint point)
 	case SelectMode:
 		{
 			// Update select rectangle.
-			CRect rc(m_mouseDownPos.x, m_mouseDownPos.y, point.x, point.y);
+			SEditorRect rc(m_mouseDownPos.x, m_mouseDownPos.y, point.x, point.y);
 			rc.NormalizeRect();
-			CRect rcClient;
+			SEditorRect rcClient;
 			GetClientRect(rcClient);
 			rc.IntersectRect(rc, rcClient);
 
-			CDC* dc = GetDC();
-			dc->DrawDragRect(rc, CSize(1, 1), m_rcSelect, CSize(1, 1));
-			ReleaseDC(dc);
+			HDC hDC = ::GetDC(NativeWindowHandle());
+			if (!m_rcSelect.IsRectEmpty())
+				::DrawFocusRect(hDC, m_rcSelect);
+			::DrawFocusRect(hDC, rc);
+			::ReleaseDC(NativeWindowHandle(), hDC);
 			m_rcSelect = rc;
 		}
 		break;
@@ -1620,15 +1750,14 @@ void CHyperGraphView::OnMouseMove(UINT nFlags, CPoint point)
 		}
 	}
 
-	__super::OnMouseMove(nFlags, point);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnMouseMoveScrollMode(UINT nFlags, CPoint point)
+void CHyperGraphView::OnMouseMoveScrollMode(UINT nFlags, SEditorPoint point)
 {
 	if (!((abs(m_RButtonDownPos.x - point.x) < 3 && abs(m_RButtonDownPos.y - point.y) < 3)))
 	{
-		CPoint offset = point - m_mouseDownPos;
+		SEditorPoint offset = point - m_mouseDownPos;
 		m_scrollOffset += offset;
 		m_mouseDownPos = point;
 		SetScrollExtents(false);
@@ -1637,7 +1766,7 @@ void CHyperGraphView::OnMouseMoveScrollMode(UINT nFlags, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnMouseMoveBorderDragMode(UINT nFlags, CPoint point)
+void CHyperGraphView::OnMouseMoveBorderDragMode(UINT nFlags, SEditorPoint point)
 {
 	if (m_DraggingBorderNodeInfo.m_pNode)
 	{
@@ -1732,7 +1861,7 @@ void CHyperGraphView::OnMouseMoveBorderDragMode(UINT nFlags, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnMouseMovePortDragMode(UINT nFlags, CPoint point)
+void CHyperGraphView::OnMouseMovePortDragMode(UINT nFlags, SEditorPoint point)
 {
 	CHyperNode* pNode = GetNodeAtPoint(point);
 
@@ -1807,61 +1936,54 @@ void CHyperGraphView::OnMouseMovePortDragMode(UINT nFlags, CPoint point)
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::UpdateTooltip(CHyperNode* pNode, CHyperNodePort* pPort)
 {
-	if (m_tooltip.m_hWnd)
+	if (pNode && pNode->IsTooltipShowable() && gFlowGraphGeneralPreferences.showToolTip)
 	{
-		if (pNode && pNode->IsTooltipShowable() && gFlowGraphGeneralPreferences.showToolTip)
+		string tip;
+		if (pPort) // Port tooltip.
 		{
-			string tip;
-			if (pPort) // Port tooltip.
+			string type;
+			switch (pPort->pVar->GetType())
 			{
-				string type;
-				switch (pPort->pVar->GetType())
-				{
-				case IVariable::INT:
-					type = "Integer";
-					break;
-				case IVariable::FLOAT:
-					type = "Float";
-					break;
-				case IVariable::BOOL:
-					type = "Boolean";
-					break;
-				case IVariable::VECTOR:
-					type = "Vector";
-					break;
-				case IVariable::STRING:
-					type = "String";
-					break;
-				//case IVariable::VOID: type = "Void"; break;
-				default:
-					type = "Any";
-					break;
-				}
-				const char* desc = pPort->pVar->GetDescription();
-				if (desc && *desc)
-					tip.Format("[%s] %s", (const char*)type, desc);
-				else
-					tip.Format("[%s] %s", (const char*)type, (const char*)pNode->GetDescription());
+			case IVariable::INT:
+				type = "Integer";
+				break;
+			case IVariable::FLOAT:
+				type = "Float";
+				break;
+			case IVariable::BOOL:
+				type = "Boolean";
+				break;
+			case IVariable::VECTOR:
+				type = "Vector";
+				break;
+			case IVariable::STRING:
+				type = "String";
+				break;
+			default:
+				type = "Any";
+				break;
 			}
-			else // Node tooltip.
-			{
-				tip.Format("%s\n%s", pNode->GetInfoAsString(), pNode->GetDescription());
-			}
-			m_tooltip.UpdateTipText(tip, this, 1);
-			m_tooltip.Activate(TRUE);
+			const char* desc = pPort->pVar->GetDescription();
+			if (desc && *desc)
+				tip.Format("[%s] %s", type.c_str(), desc);
+			else
+				tip.Format("[%s] %s", type.c_str(), pNode->GetDescription());
 		}
-		else
+		else // Node tooltip.
 		{
-			m_tooltip.Activate(FALSE);
+			tip.Format("%s\n%s", pNode->GetInfoAsString(), pNode->GetDescription());
 		}
+		QToolTip::showText(QCursor::pos(), QString::fromUtf8(tip.c_str()));
+	}
+	else
+	{
+		QToolTip::hideText();
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnLButtonDblClk(UINT nFlags, CPoint point)
+void CHyperGraphView::OnLButtonDblClk(UINT nFlags, SEditorPoint point)
 {
-	__super::OnLButtonDblClk(nFlags, point);
-
 	if (m_pGraph == 0)
 		return;
 
@@ -1922,7 +2044,7 @@ void CHyperGraphView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 			{
 				if (!m_pQuickSearchNode)
 				{
-					CPoint point;
+					SEditorPoint point;
 					GetCursorPos(&point);
 					ScreenToClient(&point);
 					m_pQuickSearchNode = CreateNode(CQuickSearchNode::GetClassType(), point);
@@ -1935,7 +2057,7 @@ void CHyperGraphView::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
 		}
 		break;
 	default:
-		__super::OnKeyDown(nChar, nRepCnt, nFlags);
+		break;
 	}
 }
 
@@ -1948,16 +2070,14 @@ void CHyperGraphView::OnKeyUp(UINT nChar, UINT nRepCnt, UINT nFlags)
 		processed = true;
 		ForceRedraw();
 	}
-	if (!processed)
-		__super::OnKeyUp(nChar, nRepCnt, nFlags);
 }
 
 //////////////////////////////////////////////////////////////////////////perforce
-BOOL CHyperGraphView::OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message)
+bool CHyperGraphView::OnSetCursor(UINT nHitTest, UINT message)
 {
 	if (m_mode == NothingMode)
 	{
-		CPoint point;
+		SEditorPoint point;
 		GetCursorPos(&point);
 		ScreenToClient(&point);
 
@@ -1966,9 +2086,9 @@ BOOL CHyperGraphView::OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message)
 		if (HitTestEdge(point, pHitEdge, nHitEdgePoint))
 		{
 			HCURSOR hCursor;
-			hCursor = AfxGetApp()->LoadCursor(IDC_ARRWHITE);
-			SetCursor(hCursor);
-			return TRUE;
+			hCursor = ::LoadCursor(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDC_ARRWHITE));
+			::SetCursor(hCursor);
+			return true;
 		}
 
 		CHyperNode* pNode = GetNodeAtPoint(point);
@@ -2001,20 +2121,20 @@ BOOL CHyperGraphView::OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message)
 			if (resource)
 			{
 				HCURSOR hCursor;
-				hCursor = AfxGetApp()->LoadStandardCursor(resource);
-				SetCursor(hCursor);
-				return TRUE;
+				hCursor = ::LoadCursor(nullptr, resource);
+				::SetCursor(hCursor);
+				return true;
 			}
 		}
 	}
 
-	return __super::OnSetCursor(pWnd, nHitTest, message);
+	return false;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::InvalidateEdgeRect(CPoint p1, CPoint p2)
+void CHyperGraphView::InvalidateEdgeRect(SEditorPoint p1, SEditorPoint p2)
 {
-	CRect rc(p1, p2);
+	SEditorRect rc(p1, p2);
 	rc.NormalizeRect();
 	rc.InflateRect(20, 7, 20, 7);
 	InvalidateRect(rc);
@@ -2034,17 +2154,17 @@ void CHyperGraphView::InvalidateNode(CHyperNode* pNode, bool bRedraw, bool bIsMo
 	if (!m_pGraph)
 		return;
 
-	CDC* pDC = GetDC();
-	if (pDC)
+	HDC hDC = ::GetDC(NativeWindowHandle());
+	if (hDC)
 	{
 		if (pNode->IsEditorSpecialNode())
 			InvalidateRect(LocalToViewRect(pNode->GetRect()), FALSE);
-		Gdiplus::Graphics gr(pDC->GetSafeHdc());
+		Gdiplus::Graphics gr(hDC);
 		Gdiplus::RectF rc = pNode->GetRect();
 		Gdiplus::SizeF sz = pNode->CalculateSize(gr);
 		rc.Width = sz.Width;
 		rc.Height = sz.Height;
-		ReleaseDC(pDC);
+		::ReleaseDC(NativeWindowHandle(), hDC);
 
 		pNode->SetRect(rc);
 		rc.Inflate(GRID_SIZE, GRID_SIZE);
@@ -2103,7 +2223,7 @@ void CHyperGraphView::UpdateDebugCount(CHyperNode* pNode)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::DrawEdges(Gdiplus::Graphics& gr, const CRect& rc)
+void CHyperGraphView::DrawEdges(Gdiplus::Graphics& gr, const SEditorRect& rc)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 
@@ -2113,7 +2233,7 @@ void CHyperGraphView::DrawEdges(Gdiplus::Graphics& gr, const CRect& rc)
 	CHyperEdge* pHitEdge = 0;
 	int nHitEdgePoint = 0;
 
-	CPoint cursorPos;
+	SEditorPoint cursorPos;
 	GetCursorPos(&cursorPos);
 	ScreenToClient(&cursorPos);
 	HitTestEdge(cursorPos, pHitEdge, nHitEdgePoint);
@@ -2173,12 +2293,12 @@ void CHyperGraphView::DrawEdges(Gdiplus::Graphics& gr, const CRect& rc)
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::CenterViewAroundNode(CHyperNode* poNode, bool boFitZoom, float fZoom)
 {
-	CRect rc;
+	SEditorRect rc;
 	GetClientRect(rc);
 
 	m_scrollOffset.SetPoint(0, 0);
 
-	CRect rcGraph = LocalToViewRect(poNode->GetRect());
+	SEditorRect rcGraph = LocalToViewRect(poNode->GetRect());
 
 	if (boFitZoom)
 	{
@@ -2225,7 +2345,7 @@ void CHyperGraphView::PropagateChangesToGroupsAndPrefabs()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::DrawNodes(Gdiplus::Graphics& gr, const CRect& rc)
+void CHyperGraphView::DrawNodes(Gdiplus::Graphics& gr, const SEditorRect& rc)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 
@@ -2255,7 +2375,7 @@ void CHyperGraphView::DrawNodes(Gdiplus::Graphics& gr, const CRect& rc)
 }
 
 //////////////////////////////////////////////////////////////////////////
-CRect CHyperGraphView::LocalToViewRect(const Gdiplus::RectF& localRect) const
+SEditorRect CHyperGraphView::LocalToViewRect(const Gdiplus::RectF& localRect) const
 {
 	Gdiplus::RectF temp = localRect;
 	temp.X *= m_zoom;
@@ -2263,11 +2383,11 @@ CRect CHyperGraphView::LocalToViewRect(const Gdiplus::RectF& localRect) const
 	temp.Width *= m_zoom;
 	temp.Height *= m_zoom;
 	temp.Offset(Gdiplus::PointF(m_scrollOffset.x, m_scrollOffset.y));
-	return CRect(temp.X - 1.0f, temp.Y - 1.0f, temp.GetRight() + 1.05f, temp.GetBottom() + 1.0f);
+	return SEditorRect(temp.X - 1.0f, temp.Y - 1.0f, temp.GetRight() + 1.05f, temp.GetBottom() + 1.0f);
 }
 
 //////////////////////////////////////////////////////////////////////////
-Gdiplus::RectF CHyperGraphView::ViewToLocalRect(const CRect& viewRect) const
+Gdiplus::RectF CHyperGraphView::ViewToLocalRect(const SEditorRect& viewRect) const
 {
 	Gdiplus::RectF rc(viewRect.left, viewRect.top, viewRect.Width(), viewRect.Height());
 	rc.Offset(-m_scrollOffset.x, -m_scrollOffset.y);
@@ -2279,13 +2399,13 @@ Gdiplus::RectF CHyperGraphView::ViewToLocalRect(const CRect& viewRect) const
 }
 
 //////////////////////////////////////////////////////////////////////////
-CPoint CHyperGraphView::LocalToView(Gdiplus::PointF point)
+SEditorPoint CHyperGraphView::LocalToView(Gdiplus::PointF point)
 {
-	return CPoint(point.X * m_zoom + m_scrollOffset.x, point.Y * m_zoom + m_scrollOffset.y);
+	return SEditorPoint(point.X * m_zoom + m_scrollOffset.x, point.Y * m_zoom + m_scrollOffset.y);
 }
 
 //////////////////////////////////////////////////////////////////////////
-Gdiplus::PointF CHyperGraphView::ViewToLocal(CPoint point)
+Gdiplus::PointF CHyperGraphView::ViewToLocal(SEditorPoint point)
 {
 	return Gdiplus::PointF((point.x - m_scrollOffset.x) / m_zoom, (point.y - m_scrollOffset.y) / m_zoom);
 }
@@ -2394,8 +2514,10 @@ void CHyperGraphView::SetGraph(CHyperGraph* pGraph)
 	m_pGraph = pGraph;
 	if (m_pGraph)
 	{
-		if (m_pGraph->GetViewPosition(m_scrollOffset, m_zoom))
+		Vec2i viewOffset;
+		if (m_pGraph->GetViewPosition(viewOffset, m_zoom))
 		{
+			m_scrollOffset = SEditorPoint(viewOffset.x, viewOffset.y);
 			bFitAll = false;
 			InvalidateView();
 		}
@@ -2406,11 +2528,11 @@ void CHyperGraphView::SetGraph(CHyperGraph* pGraph)
 	}
 
 	// Invalidate all view.
-	if (m_hWnd && bFitAll)
+	if (m_pRenameHost && bFitAll)
 	{
 		OnCommandFitAll();
 	}
-	if (m_hWnd)
+	if (m_pRenameHost)
 	{
 		OnSelectionChange();
 	}
@@ -2418,13 +2540,13 @@ void CHyperGraphView::SetGraph(CHyperGraph* pGraph)
 	UpdateFrozen();
 
 	if (m_pGraph && m_pGraph->IsNodeActivationModified())
-		OnPaint();
+		Invalidate();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::OnCommandFitAll()
 {
-	CRect rc;
+	SEditorRect rc;
 	GetClientRect(rc);
 
 	if (rc.IsRectEmpty())
@@ -2436,7 +2558,7 @@ void CHyperGraphView::OnCommandFitAll()
 	SetZoom(1);
 	m_scrollOffset.SetPoint(0, 0);
 	UpdateWorkingArea();
-	CRect rcGraph = LocalToViewRect(m_workingArea);
+	SEditorRect rcGraph = LocalToViewRect(m_workingArea);
 
 	float zoom = min(float(rc.Width()) / rcGraph.Width(), float(rc.Height()) / rcGraph.Height());
 	if (zoom < 1)
@@ -2464,10 +2586,10 @@ void CHyperGraphView::ShowAndSelectNode(CHyperNode* pToNode, bool bSelect)
 	if (!m_pGraph)
 		return;
 
-	CRect rc;
+	SEditorRect rc;
 	GetClientRect(rc);
 
-	CRect nodeRect = LocalToViewRect(pToNode->GetRect());
+	SEditorRect nodeRect = LocalToViewRect(pToNode->GetRect());
 
 	//// check if fully inside
 	//if (nodeRect.left >= rc.left &&
@@ -2492,13 +2614,13 @@ void CHyperGraphView::ShowAndSelectNode(CHyperNode* pToNode, bool bSelect)
 
 			if (stRect.IsEmptyArea())
 			{
-				CDC* pDC = GetDC();
-				if (pDC)
+				HDC hDC = ::GetDC(NativeWindowHandle());
+				if (hDC)
 				{
-					Gdiplus::Graphics gr(pDC->GetSafeHdc());
+					Gdiplus::Graphics gr(hDC);
 					pToNode->CalculateSize(gr);
 					stRect = pToNode->GetRect();
-					ReleaseDC(pDC);
+					::ReleaseDC(NativeWindowHandle(), hDC);
 				}
 				else
 				{
@@ -2506,7 +2628,7 @@ void CHyperGraphView::ShowAndSelectNode(CHyperNode* pToNode, bool bSelect)
 				}
 			}
 
-			CRect rcGraph;
+			SEditorRect rcGraph;
 
 			rcGraph.left = stRect.X;
 			rcGraph.right = stRect.X + stRect.Width;
@@ -2536,7 +2658,7 @@ void CHyperGraphView::ShowAndSelectNode(CHyperNode* pToNode, bool bSelect)
 			m_scrollOffset.y += -rcGraph.top + GRID_SIZE;
 
 			//m_scrollOffset.SetPoint(0,0);
-			//CRect rcGraph = LocalToViewRect(pToNode->GetRect());
+			//SEditorRect rcGraph = LocalToViewRect(pToNode->GetRect());
 			//float zoom = (float)max(rc.Width(),rc.Height()) / (max(rcGraph.Width(),rcGraph.Height()) + GRID_SIZE*4);
 			//if (zoom < 1)
 			//	m_zoom = CLAMP( zoom, MIN_ZOOM, MAX_ZOOM );
@@ -2571,7 +2693,7 @@ void CHyperGraphView::ShowAndSelectNode(CHyperNode* pToNode, bool bSelect)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::DrawGrid(Gdiplus::Graphics& gr, const CRect& updateRect)
+void CHyperGraphView::DrawGrid(Gdiplus::Graphics& gr, const SEditorRect& updateRect)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_EDITOR);
 
@@ -2821,7 +2943,7 @@ Gdiplus::RectF CHyperGraphView::DrawArrow(Gdiplus::Graphics& gr, CHyperEdge* pEd
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::CaptureMouse()
 {
-	if (GetCapture() != this)
+	if (QWidget::mouseGrabber() != this)
 	{
 		SetCapture();
 	}
@@ -2830,24 +2952,24 @@ void CHyperGraphView::CaptureMouse()
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphView::ReleaseMouse()
 {
-	if (GetCapture() == this)
+	if (QWidget::mouseGrabber() == this)
 	{
 		ReleaseCapture();
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-CHyperNode* CHyperGraphView::GetNodeAtPoint(CPoint point)
+CHyperNode* CHyperGraphView::GetNodeAtPoint(SEditorPoint point)
 {
 	std::multimap<int, CHyperNode*> nodes;
-	if (!GetNodesInRect(CRect(point.x, point.y, point.x, point.y), nodes))
+	if (!GetNodesInRect(SEditorRect(point.x, point.y, point.x, point.y), nodes))
 		return 0;
 
 	return nodes.rbegin()->second;
 }
 
 //////////////////////////////////////////////////////////////////////////
-CHyperNode* CHyperGraphView::GetMouseSensibleNodeAtPoint(CPoint point)
+CHyperNode* CHyperGraphView::GetMouseSensibleNodeAtPoint(SEditorPoint point)
 {
 	CHyperNode* pNode = GetNodeAtPoint(point);
 	if (pNode && pNode->GetObjectAt(GraphicsHelper(this), ViewToLocal(point)) == eSOID_InputTransparent)
@@ -2857,7 +2979,7 @@ CHyperNode* CHyperGraphView::GetMouseSensibleNodeAtPoint(CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CHyperGraphView::GetNodesInRect(const CRect& viewRect, std::multimap<int, CHyperNode*>& nodes, bool bFullInside)
+bool CHyperGraphView::GetNodesInRect(const SEditorRect& viewRect, std::multimap<int, CHyperNode*>& nodes, bool bFullInside)
 {
 	if (!m_pGraph)
 		return false;
@@ -2960,9 +3082,9 @@ void CHyperGraphView::ClearSelection()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::MoveSelectedNodes(CPoint offset)
+void CHyperGraphView::MoveSelectedNodes(SEditorPoint offset)
 {
-	if (offset == CPoint(0, 0))
+	if (offset == SEditorPoint(0, 0))
 		return;
 
 	std::vector<CHyperNode*> nodes;
@@ -3004,7 +3126,7 @@ void CHyperGraphView::MoveSelectedNodes(CPoint offset)
 			pRelativesEnum->Release();
 		}
 	}
-	CRect invRect = LocalToViewRect(bounds);
+	SEditorRect invRect = LocalToViewRect(bounds);
 	invRect.InflateRect(32, 32, 32, 32);
 	InvalidateRect(invRect);
 	SetScrollExtents();
@@ -3031,15 +3153,15 @@ void CHyperGraphView::OnSelectEntity()
 			}
 			else if(strcmp(pFlowNode->GetClassName(), "Prefab:Instance") == 0)
 			{
-				CString sInstanceName;
+				string sInstanceName;
 				CHyperNodePort* pPort = pFlowNode->FindPort("InstanceName", true);
 				if (pPort)
 				{
 					pPort->pVar->Get(sInstanceName);
-					if (!sInstanceName.IsEmpty())
+					if (!sInstanceName.empty())
 					{
 						IEditor* const pEditor = GetIEditor();
-						CBaseObject* const pObject = pEditor->GetObjectManager()->FindObject(sInstanceName);
+						CBaseObject* const pObject = pEditor->GetObjectManager()->FindObject(sInstanceName.c_str());
 						//make sure this object actually exists 
 						if (pObject)
 						{
@@ -3117,11 +3239,11 @@ void CHyperGraphView::OnToggleMinimizeNode(CHyperNode* pNode)
 	Invalidate();
 }
 
-void CHyperGraphView::AddPrefabMenu(CHyperNode* pNode, CMenu& menu)
+void CHyperGraphView::AddPrefabMenu(CHyperNode* pNode, QMenu& menu)
 {
-	menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_SELECTED_PREFAB, "Assign selected Prefab");
-	menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_UNSELECT_PREFAB, "Unassign Prefab");
-	menu.AppendMenu(MF_SEPARATOR);
+	AddMenuAction(menu, ID_GRAPHVIEW_TARGET_SELECTED_PREFAB, "Assign selected Prefab");
+	AddMenuAction(menu, ID_GRAPHVIEW_TARGET_UNSELECT_PREFAB, "Unassign Prefab");
+	menu.addSeparator();
 }
 
 void CHyperGraphView::HandlePrefabMenu(CHyperNode* pNode, const uint cmd)
@@ -3156,7 +3278,7 @@ void CHyperGraphView::HandlePrefabMenu(CHyperNode* pNode, const uint cmd)
 	Invalidate();
 }
 
-void CHyperGraphView::AddEntityMenu(CHyperNode* pNode, CMenu& menu)
+void CHyperGraphView::AddEntityMenu(CHyperNode* pNode, QMenu& menu)
 {
 	bool bAddMenu = pNode->CheckFlag(EHYPER_NODE_ENTITY);
 
@@ -3176,11 +3298,11 @@ void CHyperGraphView::AddEntityMenu(CHyperNode* pNode, CMenu& menu)
 
 	if (bAddMenu)
 	{
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_SELECTED_ENTITY, "Assign Selected Entity");
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_GRAPH_ENTITY, "Assign Graph Entity");
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_UNSELECT_ENTITY, "Unassign Entity");
-		menu.AppendMenu( MF_STRING,ID_GRAPHVIEW_SELECT_ENTITY,"Select Assigned Entity" );
-		menu.AppendMenu(MF_SEPARATOR);
+		AddMenuAction(menu, ID_GRAPHVIEW_TARGET_SELECTED_ENTITY, "Assign Selected Entity");
+		AddMenuAction(menu, ID_GRAPHVIEW_TARGET_GRAPH_ENTITY, "Assign Graph Entity");
+		AddMenuAction(menu, ID_GRAPHVIEW_TARGET_UNSELECT_ENTITY, "Unassign Entity");
+		AddMenuAction(menu, ID_GRAPHVIEW_SELECT_ENTITY, "Select Assigned Entity");
+		menu.addSeparator();
 	}
 }
 
@@ -3213,28 +3335,27 @@ void CHyperGraphView::HandleEntityMenu(CHyperNode* pNode, const uint cmd)
 	}
 }
 
-void CHyperGraphView::AddGameTokenMenu(CMenu& menu)
+void CHyperGraphView::AddGameTokenMenu(QMenu& menu)
 {
-	menu.AppendMenu(MF_STRING, ID_GOTO_TOKEN, "Token: Goto definition");
-	menu.AppendMenu(MF_STRING, ID_TOKEN_FIND_USAGES, "Token: Find usages");
-	menu.AppendMenu(MF_SEPARATOR);
+	AddMenuAction(menu, ID_GOTO_TOKEN, "Token: Goto definition");
+	AddMenuAction(menu, ID_TOKEN_FIND_USAGES, "Token: Find usages");
+	menu.addSeparator();
 }
 
-void CHyperGraphView::HandleGameTokenMenu(IFlowGraph* pGraph, const CString& tokenName, const uint cmd)
+void CHyperGraphView::HandleGameTokenMenu(IFlowGraph* pGraph, const string& tokenName, const uint cmd)
 {
 	switch (cmd)
 	{
 	case ID_GOTO_TOKEN:
 		{
 			CGameTokenManager *m_pGameTokenManager = GetIEditorImpl()->GetGameTokenManager();
-			CGameTokenItem* pTokenItem = static_cast<CGameTokenItem*>(m_pGameTokenManager->FindItemByName(tokenName));
+			CGameTokenItem* pTokenItem = static_cast<CGameTokenItem*>(m_pGameTokenManager->FindItemByName(tokenName.c_str()));
 
 			if (pTokenItem)
 			{
-				CBaseLibraryDialog *pDBDlg = GetIEditorImpl()->OpenDataBaseLibrary(EDB_TYPE_GAMETOKEN, (IDataBaseItem*)pTokenItem);
-				if (pDBDlg && pDBDlg->IsKindOf(RUNTIME_CLASS(CGameTokenDialog)))
+				CDataBaseDialogPage* pDatabasePage = GetIEditorImpl()->OpenDataBaseLibrary(EDB_TYPE_GAMETOKEN, static_cast<IDataBaseItem*>(pTokenItem));
+				if (auto* pTokenDlg = dynamic_cast<CGameTokenDialog*>(pDatabasePage))
 				{
-					CGameTokenDialog* pTokenDlg = (CGameTokenDialog*)pDBDlg;
 					int pos = 0;
 					string libName = tokenName.Tokenize(".", pos);
 					pTokenDlg->SelectLibrary(libName);
@@ -3244,42 +3365,24 @@ void CHyperGraphView::HandleGameTokenMenu(IFlowGraph* pGraph, const CString& tok
 			else
 			{
 				// maybe it's a graph token?
-				CWnd* pWnd = GetIEditor()->FindView("Flow Graph");
-				if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-				{
-					CHyperGraphDialog* pHGDlg = static_cast<CHyperGraphDialog*>(pWnd);
-					pHGDlg->OpenGraphTokenEditor();
-				}
+				OpenHyperGraphTokenEditor();
 			}
 		}
 		break;
 	case ID_TOKEN_FIND_USAGES:
 		{
-			CWnd* pWnd = GetIEditor()->FindView("Flow Graph");
-			if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-			{
-				CHyperGraphDialog* pHGDlg = static_cast<CHyperGraphDialog*>(pWnd);
-				CFlowGraphSearchCtrl* pSC = pHGDlg->GetSearchControl();
-				if (pSC)
-				{
-					CFlowGraphSearchOptions* pOpts = CFlowGraphSearchOptions::GetSearchOptions();
-					pOpts->m_bIncludeValues = true;
-					pOpts->m_findSpecial = CFlowGraphSearchOptions::eFLS_None;
-					pOpts->m_LookinIndex = CFlowGraphSearchOptions::eFL_All;
-					pSC->Find(tokenName, false, false, true);
-				}
-			}
+			FindHyperGraphTokenUsages(tokenName.c_str());
 		}
 		break;
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::AddModuleMenu(CHyperNode* pNode, CMenu& menu)
+void CHyperGraphView::AddModuleMenu(CHyperNode* pNode, QMenu& menu)
 {
-	menu.AppendMenu(MF_STRING, ID_GOTO_MODULE, "Goto Module definition");
-	menu.AppendMenu(MF_STRING, ID_TOOLS_EDITMODULE, "Edit Module Ports ...");
-	menu.AppendMenu(MF_SEPARATOR);
+	AddMenuAction(menu, ID_GOTO_MODULE, "Goto Module definition");
+	AddMenuAction(menu, ID_TOOLS_EDITMODULE, "Edit Module Ports ...");
+	menu.addSeparator();
 }
 
 void CHyperGraphView::HandleGotoModule(const string &moduleGraphName)
@@ -3330,39 +3433,36 @@ void CHyperGraphView::HandleModuleMenu(CHyperNode* pNode, const uint cmd)
 	}
 }
 
-void CHyperGraphView::AddSelectionMenu(CMenu& menu, CMenu& selectionMenu)
+void CHyperGraphView::AddSelectionMenu(QMenu& menu, QMenu& selectionMenu)
 {
 	if (m_pGraph->IsSelectedAny())
 	{
-		menu.AppendMenu(MF_SEPARATOR);
+		menu.addSeparator();
+		menu.addMenu(&selectionMenu)->setText(QStringLiteral("Selection"));
 
-		selectionMenu.CreatePopupMenu();
-		menu.AppendMenu(MF_POPUP, (UINT_PTR)selectionMenu.m_hMenu, "Selection");
-
-		selectionMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_SELECTION_EDGES_ENABLE, "Enable All Edges");
-		selectionMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_SELECTION_EDGES_DISABLE, "Disable All Edges");
-		selectionMenu.AppendMenu(MF_SEPARATOR);
-		selectionMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_SELECT_ENTITY, "Select Assigned Entities");
-		selectionMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_SELECT_AND_GOTO_ENTITY, "Select and Goto Assigned Entities");
-		selectionMenu.AppendMenu(MF_SEPARATOR);
-		selectionMenu.AppendMenu(MF_STRING, ID_FILE_EXPORTSELECTION, "Export Selected Nodes");
+		AddMenuAction(selectionMenu, ID_GRAPHVIEW_SELECTION_EDGES_ENABLE, "Enable All Edges");
+		AddMenuAction(selectionMenu, ID_GRAPHVIEW_SELECTION_EDGES_DISABLE, "Disable All Edges");
+		selectionMenu.addSeparator();
+		AddMenuAction(selectionMenu, ID_GRAPHVIEW_SELECT_ENTITY, "Select Assigned Entities");
+		AddMenuAction(selectionMenu, ID_GRAPHVIEW_SELECT_AND_GOTO_ENTITY, "Select and Goto Assigned Entities");
+		selectionMenu.addSeparator();
+		AddMenuAction(selectionMenu, ID_FILE_EXPORTSELECTION, "Export Selected Nodes");
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
+void CHyperGraphView::ShowContextMenu(SEditorPoint point, CHyperNode* pNode)
 { 
 	if (!m_pGraph)
 		return;
 
-	CMenu menu;
-	menu.CreatePopupMenu();
+	QMenu menu;
 
-	std::vector<CString> classes;
+	std::vector<string> classes;
 	SClassMenuGroup classMenu;
-	CMenu inputsMenu, outputsMenu, commentsMenu, selectionMenu;
+	QMenu inputsMenu, outputsMenu, commentsMenu, selectionMenu;
 
-	CPoint screenPoint = point;
+	SEditorPoint screenPoint = point;
 	ClientToScreen(&screenPoint);
 
 	CClipboard clipboard;
@@ -3377,32 +3477,31 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 		if (pPort)
 		{
 			isPort = true;
-			CMenu menu;
-			menu.CreatePopupMenu();
+			QMenu portMenu;
 
 			if (pPort->bInput && pPort->nPortIndex == 0)
 			{
 				if (m_pGraph->GetAIAction() != 0)
 				{
-					menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_GRAPH_ENTITY, "Assign User entity");
-					menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_GRAPH_ENTITY2, "Assign Object entity");
-					menu.AppendMenu(MF_SEPARATOR);
-					menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_TARGET_UNSELECT_ENTITY, "Unassign entity");
-					menu.AppendMenu(MF_SEPARATOR);
+					AddMenuAction(portMenu, ID_GRAPHVIEW_TARGET_GRAPH_ENTITY, "Assign User entity");
+					AddMenuAction(portMenu, ID_GRAPHVIEW_TARGET_GRAPH_ENTITY2, "Assign Object entity");
+					portMenu.addSeparator();
+					AddMenuAction(portMenu, ID_GRAPHVIEW_TARGET_UNSELECT_ENTITY, "Unassign entity");
+					portMenu.addSeparator();
 				}
 				else if (strcmp(pPort->GetName(), "entityId") == 0)
 				{
-					AddEntityMenu(pNode, menu);
+					AddEntityMenu(pNode, portMenu);
 				}
 			}
 
 			if (stricmp(pPort->GetName(), "ModuleName") == 0)
 			{
-				AddModuleMenu(pNode, menu);
+				AddModuleMenu(pNode, portMenu);
 			}
 			else if (stricmp(pPort->GetName(), "gametoken_Token") == 0)
 			{
-				AddGameTokenMenu(menu);
+				AddGameTokenMenu(portMenu);
 			}
 
 			// breakpoint and tracepoint
@@ -3414,13 +3513,13 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 			const bool nodeHasBreakPoints = pFlowgraphDebuggerEditor->HasBreakpoint(pFlowNode->GetIFlowGraph(), pFlowNode->GetFlowNodeId());
 			const bool graphHasBreakPoints = pFlowgraphDebuggerEditor->HasBreakpoint(pFlowNode->GetIFlowGraph());
 
-			menu.AppendMenu(MF_STRING | (portHasBreakPoint || (pPort->nConnected == 0 && pPort->bInput)) ? MF_GRAYED : 0, ID_GRAPHVIEW_ADD_BREAKPOINT, _T("Add Breakpoint"));
-			menu.AppendMenu(MF_STRING | (false == portHasBreakPoint) ? MF_GRAYED : 0, ID_GRAPHVIEW_REMOVE_BREAKPOINT, _T("Remove Breakpoint"));
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING | (false == nodeHasBreakPoints) ? MF_GRAYED : 0, ID_GRAPHVIEW_REMOVE_BREAKPOINTS_FOR_NODE, _T("Remove Breakpoints For Node"));
-			menu.AppendMenu(MF_STRING | (false == graphHasBreakPoints) ? MF_GRAYED : 0, ID_GRAPHVIEW_REMOVE_ALL_BREAKPOINTS, _T("Remove Breakpoints For Graph"));
+			AddMenuAction(portMenu, ID_GRAPHVIEW_ADD_BREAKPOINT, "Add Breakpoint", !portHasBreakPoint && (pPort->nConnected != 0 || !pPort->bInput));
+			AddMenuAction(portMenu, ID_GRAPHVIEW_REMOVE_BREAKPOINT, "Remove Breakpoint", portHasBreakPoint);
+			portMenu.addSeparator();
+			AddMenuAction(portMenu, ID_GRAPHVIEW_REMOVE_BREAKPOINTS_FOR_NODE, "Remove Breakpoints For Node", nodeHasBreakPoints);
+			AddMenuAction(portMenu, ID_GRAPHVIEW_REMOVE_ALL_BREAKPOINTS, "Remove Breakpoints For Graph", graphHasBreakPoints);
 
-			menu.AppendMenu(MF_SEPARATOR);
+			portMenu.addSeparator();
 
 			SFlowAddress addr;
 			addr.node = pFlowNode->GetFlowNodeId();
@@ -3431,17 +3530,14 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 			const bool bIsEnabled = pFlowgraphDebugger ? pFlowgraphDebugger->IsBreakpointEnabled(pFlowNode->GetIFlowGraph(), addr) : false;
 			const bool bIsTracepoint = pFlowgraphDebugger ? pFlowgraphDebugger->IsTracepoint(pFlowNode->GetIFlowGraph(), addr) : false;
 
-			UINT enableFlags = (bIsEnabled && portHasBreakPoint) ? MF_CHECKED : !portHasBreakPoint ? MF_GRAYED : MF_UNCHECKED;
-			UINT tracepointFlags = (bIsTracepoint && portHasBreakPoint) ? MF_CHECKED : !portHasBreakPoint ? MF_GRAYED : MF_UNCHECKED;
-
-			menu.AppendMenu(MF_STRING | enableFlags, ID_BREAKPOINT_ENABLE, "Enabled");
-			menu.AppendMenu(MF_STRING | tracepointFlags, ID_TRACEPOINT_ENABLE, "Tracepoint");
+			AddMenuAction(portMenu, ID_BREAKPOINT_ENABLE, "Enabled", portHasBreakPoint, true, bIsEnabled && portHasBreakPoint);
+			AddMenuAction(portMenu, ID_TRACEPOINT_ENABLE, "Tracepoint", portHasBreakPoint, true, bIsTracepoint && portHasBreakPoint);
 
 
-			CPoint pt;
+			SEditorPoint pt;
 			GetCursorPos(&pt);
 
-			const uint cmd = menu.TrackPopupMenuEx(TPM_RETURNCMD, pt.x, pt.y, this, NULL);
+			const uint cmd = ExecuteMenu(portMenu, QPoint(pt.x, pt.y));
 			switch (cmd)
 			{
 			case ID_GRAPHVIEW_ADD_BREAKPOINT:
@@ -3489,9 +3585,9 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 				break;
 			case ID_GOTO_MODULE:
 				{
-					CString moduleName;
+					string moduleName;
 					pPort->pVar->Get(moduleName);
-					HandleGotoModule(moduleName.GetBuffer());
+					HandleGotoModule(moduleName);
 				}
 				break;
 			case ID_GRAPHVIEW_TARGET_SELECTED_PREFAB:
@@ -3503,7 +3599,7 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 			case ID_GOTO_TOKEN:
 			case ID_TOKEN_FIND_USAGES:
 				{
-					CString tokenName;
+					string tokenName;
 					pPort->pVar->Get(tokenName);
 					HandleGameTokenMenu(pFlowNode->GetIFlowGraph(), tokenName, cmd);
 				}
@@ -3532,32 +3628,30 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 			}
 			if (!nodeClassName.empty() && (nodeClassName.find("Start_") != string::npos || nodeClassName.find("End_") != string::npos))
 			{
-				menu.AppendMenu(MF_STRING, ID_TOOLS_EDITMODULE, "Edit Module Ports ...");
+				AddMenuAction(menu, ID_TOOLS_EDITMODULE, "Edit Module Ports ...");
 			}
 
 			if (m_pGraph->IsSelectedAny())
 			{
-				menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_COMMENTBOX, "Add Comment Box");
-				menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_BLACK_BOX, "Add BlackBox");
+				AddMenuAction(menu, ID_GRAPHVIEW_ADD_COMMENTBOX, "Add Comment Box");
+				AddMenuAction(menu, ID_GRAPHVIEW_ADD_BLACK_BOX, "Add BlackBox");
 				AddSelectionMenu(menu, selectionMenu);
-				menu.AppendMenu(MF_SEPARATOR);
+				menu.addSeparator();
 
 
 			}
 
-			menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_RENAME, "Rename");
+			AddMenuAction(menu, ID_GRAPHVIEW_RENAME, "Rename");
 
 			// Inputs
-			menu.AppendMenu(MF_SEPARATOR);
-			inputsMenu.CreatePopupMenu();
-			menu.AppendMenu(MF_POPUP, (UINT_PTR)inputsMenu.GetSafeHmenu(), "Inputs");
+			menu.addSeparator();
+			inputsMenu.setTitle(QStringLiteral("Inputs"));
+			menu.addMenu(&inputsMenu);
 			for (int i = 0; i < pNode->GetInputs()->size(); i++)
 			{
 				CHyperNodePort* pPort = &pNode->GetInputs()->at(i);
-				inputsMenu.AppendMenu(MF_STRING |
-				                      ((pPort->bVisible || pPort->nConnected != 0) ? MF_CHECKED : 0) |
-				                      ((pPort->nConnected != 0) ? MF_GRAYED : 0),
-				                      BASE_INPUTS_CMD + i, pPort->GetHumanName());
+				AddMenuAction(inputsMenu, BASE_INPUTS_CMD + i, pPort->GetHumanName(),
+				              pPort->nConnected == 0, true, pPort->bVisible || pPort->nConnected != 0);
 			}
 			{
 				int numEnabled = 0;
@@ -3576,29 +3670,28 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 						}
 					}
 				}
-				inputsMenu.AppendMenu(MF_SEPARATOR);
-				inputsMenu.AppendMenu(MF_STRING | (numEnabled ? 0 : MF_GRAYED), ID_INPUTS_DISABLE_LINKS, "Disable Links");
-				inputsMenu.AppendMenu(MF_STRING | (numDisabled ? 0 : MF_GRAYED), ID_INPUTS_ENABLE_LINKS, "Enable Links");
-				inputsMenu.AppendMenu(MF_SEPARATOR);
-				inputsMenu.AppendMenu(MF_STRING | ((numEnabled || numDisabled) ? 0 : MF_GRAYED), ID_INPUTS_CUT_LINKS, "Cut Links");
-				inputsMenu.AppendMenu(MF_STRING | ((numEnabled || numDisabled) ? 0 : MF_GRAYED), ID_INPUTS_COPY_LINKS, "Copy Links");
-				inputsMenu.AppendMenu(MF_STRING | (bCanPaste ? 0 : MF_GRAYED), ID_INPUTS_PASTE_LINKS, "Paste Links");
-				inputsMenu.AppendMenu(MF_STRING | ((numEnabled || numDisabled) ? 0 : MF_GRAYED), ID_INPUTS_DELETE_LINKS, "Delete Links");
+				inputsMenu.addSeparator();
+				AddMenuAction(inputsMenu, ID_INPUTS_DISABLE_LINKS, "Disable Links", numEnabled != 0);
+				AddMenuAction(inputsMenu, ID_INPUTS_ENABLE_LINKS, "Enable Links", numDisabled != 0);
+				inputsMenu.addSeparator();
+				const bool hasInputLinks = numEnabled != 0 || numDisabled != 0;
+				AddMenuAction(inputsMenu, ID_INPUTS_CUT_LINKS, "Cut Links", hasInputLinks);
+				AddMenuAction(inputsMenu, ID_INPUTS_COPY_LINKS, "Copy Links", hasInputLinks);
+				AddMenuAction(inputsMenu, ID_INPUTS_PASTE_LINKS, "Paste Links", bCanPaste);
+				AddMenuAction(inputsMenu, ID_INPUTS_DELETE_LINKS, "Delete Links", hasInputLinks);
 			}
-			inputsMenu.AppendMenu(MF_SEPARATOR);
-			inputsMenu.AppendMenu(MF_STRING, ID_INPUTS_SHOW_ALL, "Show All");
-			inputsMenu.AppendMenu(MF_STRING, ID_INPUTS_HIDE_ALL, "Hide All");
+			inputsMenu.addSeparator();
+			AddMenuAction(inputsMenu, ID_INPUTS_SHOW_ALL, "Show All");
+			AddMenuAction(inputsMenu, ID_INPUTS_HIDE_ALL, "Hide All");
 
 			// Outputs
-			outputsMenu.CreatePopupMenu();
-			menu.AppendMenu(MF_POPUP, (UINT_PTR)outputsMenu.GetSafeHmenu(), "Outputs");
+			outputsMenu.setTitle(QStringLiteral("Outputs"));
+			menu.addMenu(&outputsMenu);
 			for (int i = 0; i < pNode->GetOutputs()->size(); i++)
 			{
 				CHyperNodePort* pPort = &pNode->GetOutputs()->at(i);
-				outputsMenu.AppendMenu(MF_STRING |
-				                       ((pPort->bVisible || pPort->nConnected != 0) ? MF_CHECKED : 0) |
-				                       ((pPort->nConnected != 0) ? MF_GRAYED : 0),
-				                       BASE_OUTPUTS_CMD + i, pPort->GetHumanName());
+				AddMenuAction(outputsMenu, BASE_OUTPUTS_CMD + i, pPort->GetHumanName(),
+				              pPort->nConnected == 0, true, pPort->bVisible || pPort->nConnected != 0);
 			}
 			{
 				int numEnabled = 0;
@@ -3617,41 +3710,43 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 						}
 					}
 				}
-				outputsMenu.AppendMenu(MF_SEPARATOR);
-				outputsMenu.AppendMenu(MF_STRING | (numEnabled ? 0 : MF_GRAYED), ID_OUTPUTS_DISABLE_LINKS, "Disable Links");
-				outputsMenu.AppendMenu(MF_STRING | (numDisabled ? 0 : MF_GRAYED), ID_OUTPUTS_ENABLE_LINKS, "Enable Links");
-				outputsMenu.AppendMenu(MF_SEPARATOR);
-				outputsMenu.AppendMenu(MF_STRING | ((numEnabled || numDisabled) ? 0 : MF_GRAYED), ID_OUTPUTS_CUT_LINKS, "Cut Links");
-				outputsMenu.AppendMenu(MF_STRING | ((numEnabled || numDisabled) ? 0 : MF_GRAYED), ID_OUTPUTS_COPY_LINKS, "Copy Links");
-				outputsMenu.AppendMenu(MF_STRING | (bCanPaste ? 0 : MF_GRAYED), ID_OUTPUTS_PASTE_LINKS, "Paste Links");
-				outputsMenu.AppendMenu(MF_STRING | ((numEnabled || numDisabled) ? 0 : MF_GRAYED), ID_OUTPUTS_DELETE_LINKS, "Delete Links");
+				outputsMenu.addSeparator();
+				AddMenuAction(outputsMenu, ID_OUTPUTS_DISABLE_LINKS, "Disable Links", numEnabled != 0);
+				AddMenuAction(outputsMenu, ID_OUTPUTS_ENABLE_LINKS, "Enable Links", numDisabled != 0);
+				outputsMenu.addSeparator();
+				const bool hasOutputLinks = numEnabled != 0 || numDisabled != 0;
+				AddMenuAction(outputsMenu, ID_OUTPUTS_CUT_LINKS, "Cut Links", hasOutputLinks);
+				AddMenuAction(outputsMenu, ID_OUTPUTS_COPY_LINKS, "Copy Links", hasOutputLinks);
+				AddMenuAction(outputsMenu, ID_OUTPUTS_PASTE_LINKS, "Paste Links", bCanPaste);
+				AddMenuAction(outputsMenu, ID_OUTPUTS_DELETE_LINKS, "Delete Links", hasOutputLinks);
 			}
-			outputsMenu.AppendMenu(MF_SEPARATOR);
-			outputsMenu.AppendMenu(MF_STRING, ID_OUTPUTS_SHOW_ALL, "Show All");
-			outputsMenu.AppendMenu(MF_STRING, ID_OUTPUTS_HIDE_ALL, "Hide All");
+			outputsMenu.addSeparator();
+			AddMenuAction(outputsMenu, ID_OUTPUTS_SHOW_ALL, "Show All");
+			AddMenuAction(outputsMenu, ID_OUTPUTS_HIDE_ALL, "Hide All");
 		}
 	}
 	else // not a flow node or port
 	{
 		PopulateClassMenu(classMenu, classes);
-		menu.AppendMenu(MF_POPUP, (UINT_PTR)classMenu.pMenu->GetSafeHmenu(), "Add Node");
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_SELECTED_ENTITY, "Add Selected Entity");
+		classMenu.pMenu->setTitle(QStringLiteral("Add Node"));
+		menu.addMenu(classMenu.pMenu.get());
+		AddMenuAction(menu, ID_GRAPHVIEW_ADD_SELECTED_ENTITY, "Add Selected Entity");
 		if (m_pGraph->GetAIAction() == 0)
 		{
-			menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_DEFAULT_ENTITY, "Add Graph Default Entity");
+			AddMenuAction(menu, ID_GRAPHVIEW_ADD_DEFAULT_ENTITY, "Add Graph Default Entity");
 		}
-		commentsMenu.CreatePopupMenu();
-		menu.AppendMenu(MF_POPUP, (UINT_PTR)commentsMenu.GetSafeHmenu(), "Add Comment");
+		commentsMenu.setTitle(QStringLiteral("Add Comment"));
+		menu.addMenu(&commentsMenu);
 
-		commentsMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_COMMENT, "Add Simple Comment");
-		commentsMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_COMMENTBOX, "Add Comment Box");
-		commentsMenu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_BLACK_BOX, "Add BlackBox");
+		AddMenuAction(commentsMenu, ID_GRAPHVIEW_ADD_COMMENT, "Add Simple Comment");
+		AddMenuAction(commentsMenu, ID_GRAPHVIEW_ADD_COMMENTBOX, "Add Comment Box");
+		AddMenuAction(commentsMenu, ID_GRAPHVIEW_ADD_BLACK_BOX, "Add BlackBox");
 
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_TRACKEVENT, "Add Track Event Node");
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_ADD_STARTNODE, "Add Start Node");
+		AddMenuAction(menu, ID_GRAPHVIEW_ADD_TRACKEVENT, "Add Track Event Node");
+		AddMenuAction(menu, ID_GRAPHVIEW_ADD_STARTNODE, "Add Start Node");
 
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, ID_FILE_IMPORT, "Import");
+		menu.addSeparator();
+		AddMenuAction(menu, ID_FILE_IMPORT, "Import");
 
 		AddSelectionMenu(menu, selectionMenu);
 	}
@@ -3659,24 +3754,24 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 	if (!isPort)
 	{
 		// copy paste
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, ID_EDIT_CUT, "Cut");
-		menu.AppendMenu(MF_STRING, ID_EDIT_COPY, "Copy");
-		menu.AppendMenu(MF_STRING | (bCanPaste ? 0 : MF_GRAYED), ID_EDIT_PASTE_WITH_LINKS, "Paste with Links");
-		menu.AppendMenu(MF_STRING | (bCanPaste ? 0 : MF_GRAYED), ID_EDIT_PASTE, "Paste without Links");
-		menu.AppendMenu(MF_STRING, ID_EDIT_DELETE, "Delete");
+		menu.addSeparator();
+		AddMenuAction(menu, ID_EDIT_CUT, "Cut");
+		AddMenuAction(menu, ID_EDIT_COPY, "Copy");
+		AddMenuAction(menu, ID_EDIT_PASTE_WITH_LINKS, "Paste with Links", bCanPaste);
+		AddMenuAction(menu, ID_EDIT_PASTE, "Paste without Links", bCanPaste);
+		AddMenuAction(menu, ID_EDIT_DELETE, "Delete");
 
 		// misc
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, ID_GRAPHVIEW_FIT_TOVIEW, "Fit Graph to View");
+		menu.addSeparator();
+		AddMenuAction(menu, ID_GRAPHVIEW_FIT_TOVIEW, "Fit Graph to View");
 	}
 
 
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, screenPoint.x, screenPoint.y, this);
+	int cmd = ExecuteMenu(menu, QPoint(screenPoint.x, screenPoint.y));
 
 	if (cmd >= BASE_NEW_NODE_CMD && cmd < BASE_NEW_NODE_CMD + classes.size())
 	{
-		CString cls = classes[cmd - BASE_NEW_NODE_CMD];
+		const string& cls = classes[cmd - BASE_NEW_NODE_CMD];
 		CreateNode(cls, point);
 		return;
 	}
@@ -3730,8 +3825,7 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 		break;
 	case ID_FILE_EXPORTSELECTION:
 	case ID_FILE_IMPORT:
-		if (GetParent())
-			GetParent()->SendMessage(WM_COMMAND, MAKEWPARAM(cmd, 0), NULL);
+		SendHyperGraphEditorCommand(cmd);
 		break;
 	case ID_GRAPHVIEW_ADD_SELECTED_ENTITY:
 		{
@@ -3769,10 +3863,10 @@ void CHyperGraphView::ShowContextMenu(CPoint point, CHyperNode* pNode)
 				totalRect.Width = ceilf(totalRect.Width);
 				totalRect.Height = ceilf(totalRect.Height);
 
-				CRect screenRc;
+				SEditorRect screenRc;
 				GetClientRect(screenRc);
-				CRect selectRc = LocalToViewRect(totalRect);
-				CRect intersectionRc;
+				SEditorRect selectRc = LocalToViewRect(totalRect);
+				SEditorRect intersectionRc;
 				bool selectedNodesAreOnView = intersectionRc.IntersectRect(screenRc, selectRc);
 
 				if (selectedNodesAreOnView)
@@ -3991,7 +4085,7 @@ public:
 };
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::PopulateClassMenu(SClassMenuGroup& classMenu, std::vector<CString>& classes)
+void CHyperGraphView::PopulateClassMenu(SClassMenuGroup& classMenu, std::vector<string>& classes)
 {
 	ViewNodeFilter filter(m_componentViewMask);
 	std::vector<THyperNodePtr> prototypes;
@@ -4002,14 +4096,14 @@ void CHyperGraphView::PopulateClassMenu(SClassMenuGroup& classMenu, std::vector<
 	{
 		if ((*iter)->IsFlowNode())
 		{
-			CString fullname = (*iter)->GetClassName();
-			if (fullname.Find(':') >= 0)
+			string fullname = (*iter)->GetClassName();
+			if (fullname.find(':') != string::npos)
 			{
 				classes.push_back(fullname);
 			}
 			else
 			{
-				CString name = "Misc:";
+				string name = "Misc:";
 				name += fullname;
 				name += "0x2410";
 				classes.push_back(name);
@@ -4022,22 +4116,23 @@ void CHyperGraphView::PopulateClassMenu(SClassMenuGroup& classMenu, std::vector<
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::PopulateSubClassMenu(SClassMenuGroup& classMenu, std::vector<CString>& classes, int baseIndex)
+void CHyperGraphView::PopulateSubClassMenu(SClassMenuGroup& classMenu, std::vector<string>& classes, int baseIndex)
 {
-	std::map<CString, SClassMenuGroup*> groupMap;
-	std::list<CString> subGroups;
+	std::map<string, SClassMenuGroup*> groupMap;
+	std::list<string> subGroups;
 	for (int i = 0; i < classes.size(); i++)
 	{
-		const CString& fullname = classes[i];
-		CString group, node;
-		if (fullname.Find(':') >= 0)
+		const string& fullname = classes[i];
+		string group, node;
+		const size_t groupSeparator = fullname.find(':');
+		if (groupSeparator != string::npos)
 		{
-			group = fullname.SpanExcluding(":");
-			node = fullname.Mid(group.GetLength() + 1);
-			int marker = node.Find("0x2410");
-			if (marker > 0)
+			group = fullname.substr(0, groupSeparator);
+			node = fullname.substr(groupSeparator + 1);
+			const size_t marker = node.find("0x2410");
+			if (marker != string::npos && marker > 0)
 			{
-				node = node.Left(marker);
+				node = node.substr(0, marker);
 				classes[i] = node;
 			}
 		}
@@ -4049,13 +4144,14 @@ void CHyperGraphView::PopulateSubClassMenu(SClassMenuGroup& classMenu, std::vect
 		}
 
 		SClassMenuGroup* pGroupMenu = &classMenu;
-		if (!group.IsEmpty())
+		if (!group.empty())
 		{
 			pGroupMenu = stl::find_in_map(groupMap, group, (SClassMenuGroup*)0);
 			if (!pGroupMenu)
 			{
 				pGroupMenu = classMenu.CreateSubMenu();
-				classMenu.pMenu->AppendMenu(MF_POPUP, (UINT_PTR)pGroupMenu->pMenu->GetSafeHmenu(), group);
+				pGroupMenu->pMenu->setTitle(QString::fromUtf8(group.c_str()));
+				classMenu.pMenu->addMenu(pGroupMenu->pMenu.get());
 				groupMap[group] = pGroupMenu;
 			}
 		}
@@ -4065,17 +4161,17 @@ void CHyperGraphView::PopulateSubClassMenu(SClassMenuGroup& classMenu, std::vect
 			continue;
 		}
 
-		if (node.Find(':') >= 0)
+		if (node.find(':') != string::npos)
 		{
-			CString parentGroup = node.SpanExcluding(":");
+			const string parentGroup = node.substr(0, node.find(':'));
 			if (!stl::find(subGroups, parentGroup))
 			{
 				subGroups.push_back(parentGroup);
-				std::vector<CString> subclasses;
-				for (std::vector<CString>::iterator iter = classes.begin(); iter != classes.end(); ++iter)
+				std::vector<string> subclasses;
+				for (std::vector<string>::iterator iter = classes.begin(); iter != classes.end(); ++iter)
 				{
-					CString subclass = iter->Mid(group.GetLength() + 1);
-					if (subclass.Find(':') >= 0 && subclass.SpanExcluding(":") == parentGroup)
+					string subclass = iter->substr(group.length() + 1);
+					if (subclass.find(':') != string::npos && subclass.substr(0, subclass.find(':')) == parentGroup)
 						subclasses.push_back(subclass);
 				}
 				if (subclasses.size() > 0)
@@ -4086,54 +4182,49 @@ void CHyperGraphView::PopulateSubClassMenu(SClassMenuGroup& classMenu, std::vect
 
 		}
 		else
-			pGroupMenu->pMenu->AppendMenu(MF_STRING, i + baseIndex, node);
+			AddMenuAction(*pGroupMenu->pMenu, i + baseIndex, node.c_str());
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::ShowPortsConfigMenu(CPoint point, bool bInput, CHyperNode* pNode)
+void CHyperGraphView::ShowPortsConfigMenu(SEditorPoint point, bool bInput, CHyperNode* pNode)
 {
-	CMenu menu;
-	menu.CreatePopupMenu();
+	QMenu menu;
 
 	CHyperNode::Ports* pPorts;
 	if (bInput)
 	{
 		pPorts = pNode->GetInputs();
-		menu.AppendMenu(MF_STRING | MF_GRAYED, 0, "Inputs");
+		AddMenuAction(menu, 0, "Inputs", false);
 	}
 	else
 	{
 		pPorts = pNode->GetOutputs();
-		menu.AppendMenu(MF_STRING | MF_GRAYED, 0, "Outputs");
+		AddMenuAction(menu, 0, "Outputs", false);
 	}
-	menu.AppendMenu(MF_SEPARATOR);
+	menu.addSeparator();
 
 	for (int i = 0; i < pPorts->size(); i++)
 	{
 		CHyperNodePort* pPort = &(*pPorts)[i];
-		int flags = MF_STRING;
-		if (pPort->bVisible || pPort->nConnected != 0)
-			flags |= MF_CHECKED;
-		if (pPort->nConnected != 0)
-			flags |= MF_GRAYED;
-		menu.AppendMenu(flags, i + 1, pPort->pVar->GetName());
+		AddMenuAction(menu, i + 1, pPort->pVar->GetName(), pPort->nConnected == 0,
+		              true, pPort->bVisible || pPort->nConnected != 0);
 	}
-	menu.AppendMenu(MF_SEPARATOR);
+	menu.addSeparator();
 	if (bInput)
 	{
-		menu.AppendMenu(MF_STRING, ID_INPUTS_SHOW_ALL, "Show All");
-		menu.AppendMenu(MF_STRING, ID_INPUTS_HIDE_ALL, "Hide All");
+		AddMenuAction(menu, ID_INPUTS_SHOW_ALL, "Show All");
+		AddMenuAction(menu, ID_INPUTS_HIDE_ALL, "Hide All");
 	}
 	else
 	{
-		menu.AppendMenu(MF_STRING, ID_OUTPUTS_SHOW_ALL, "Show All");
-		menu.AppendMenu(MF_STRING, ID_OUTPUTS_HIDE_ALL, "Hide All");
+		AddMenuAction(menu, ID_OUTPUTS_SHOW_ALL, "Show All");
+		AddMenuAction(menu, ID_OUTPUTS_HIDE_ALL, "Hide All");
 	}
 
 	ClientToScreen(&point);
 
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, point.x, point.y, this);
+	int cmd = ExecuteMenu(menu, QPoint(point.x, point.y));
 	switch (cmd)
 	{
 	case ID_OUTPUTS_SHOW_ALL:
@@ -4220,12 +4311,12 @@ void CHyperGraphView::SetScrollExtents(bool isUpdateWorkingArea)
 	bNoRecurse = true;
 
 	// Update scroll.
-	CRect rcClient;
+	SEditorRect rcClient;
 	GetClientRect(rcClient);
 
 	Gdiplus::RectF rect = ViewToLocalRect(rcClient);
 	rect.Union(rect, rect, m_workingArea);
-	CRect rc = LocalToViewRect(rect);
+	SEditorRect rc = LocalToViewRect(rect);
 
 	SCROLLINFO si;
 	ZeroStruct(si);
@@ -4244,11 +4335,11 @@ void CHyperGraphView::SetScrollExtents(bool isUpdateWorkingArea)
 	bNoRecurse = false;
 
 	if (m_pGraph && !rcClient.IsRectEmpty())
-		m_pGraph->SetViewPosition(m_scrollOffset, m_zoom);
+		m_pGraph->SetViewPosition(Vec2i(m_scrollOffset.x, m_scrollOffset.y), m_zoom);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
+void CHyperGraphView::OnHScroll(UINT nSBCode, UINT nPos)
 {
 	HideEditPort();
 
@@ -4280,11 +4371,10 @@ void CHyperGraphView::OnHScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 	SetScrollExtents(false);
 	Invalidate();
 
-	__super::OnHScroll(nSBCode, nPos, pScrollBar);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::OnVScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
+void CHyperGraphView::OnVScroll(UINT nSBCode, UINT nPos)
 {
 	HideEditPort();
 
@@ -4316,7 +4406,6 @@ void CHyperGraphView::OnVScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
 	SetScrollExtents(false);
 	Invalidate();
 
-	__super::OnVScroll(nSBCode, nPos, pScrollBar);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -4327,7 +4416,7 @@ void CHyperGraphView::RenameNode(CHyperNode* pNode)
 		return;
 
 	m_pRenameNode = pNode;
-	CRect rc = LocalToViewRect(pNode->GetRect());
+	SEditorRect rc = LocalToViewRect(pNode->GetRect());
 	rc.DeflateRect(1, 1);
 	rc.bottom = rc.top + DEFAULT_EDIT_HEIGHT;
 	if (pNode->IsEditorSpecialNode())
@@ -4437,15 +4526,11 @@ void CHyperGraphView::OnSelectionChange()
 		}
 	}
 
-	CWnd* pWnd = GetParent();
-	if (pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		((CHyperGraphDialog*)pWnd)->OnViewSelectionChange();
-	}
+	NotifyHyperGraphViewSelectionChanged();
 }
 
 //////////////////////////////////////////////////////////////////////////
-THyperNodePtr CHyperGraphView::CreateNode(const CString& sNodeClass, CPoint point)
+THyperNodePtr CHyperGraphView::CreateNode(const string& nodeClass, SEditorPoint point)
 {
 	if (!m_pGraph)
 		return 0;
@@ -4458,17 +4543,17 @@ THyperNodePtr CHyperGraphView::CreateNode(const CString& sNodeClass, CPoint poin
 	}
 
 	THyperNodePtr pNode = NULL;
-	if (sNodeClass == CQuickSearchNode::GetClassType())
+	if (nodeClass == CQuickSearchNode::GetClassType())
 	{
 		std::unique_ptr<CUndo> pUndo;
-		if (strcmp(sNodeClass, CQuickSearchNode::GetClassType()))
+		if (strcmp(nodeClass.c_str(), CQuickSearchNode::GetClassType()))
 		{
 			pUndo = stl::make_unique<CUndo>("New Graph Node");
 			m_pGraph->RecordUndo();
 		}
 
 		m_pGraph->UnselectAll();
-		pNode = static_cast<CHyperNode*>(m_pGraph->CreateNode(sNodeClass, p));
+		pNode = static_cast<CHyperNode*>(m_pGraph->CreateNode(nodeClass.c_str(), p));
 	}
 	else
 	{
@@ -4479,7 +4564,7 @@ THyperNodePtr CHyperGraphView::CreateNode(const CString& sNodeClass, CPoint poin
 		pUndo = stl::make_unique<CUndo>("New Graph Node");
 		m_pGraph->RecordUndo();
 
-		pNode = static_cast<CHyperNode*>(m_pGraph->CreateNode(sNodeClass, p));
+		pNode = static_cast<CHyperNode*>(m_pGraph->CreateNode(nodeClass.c_str(), p));
 	}
 	if (pNode)
 	{
@@ -4495,7 +4580,7 @@ void CHyperGraphView::UpdateNodeProperties(CHyperNode* pNode, IVariable* pVar)
 {
 	if (pVar->GetDataType() == IVariable::DT_UIENUM && pNode->GetTypeId() == gEnv->pFlowSystem->GetTypeId("Engine:LayerSwitch"))
 	{
-		CString val;
+		string val;
 		pVar->Get(val);
 		_smart_ptr<CVarBlock> pVarBlock = pNode->GetInputsVarBlock();
 		IVariable* pVarInternal = pVarBlock->FindVariable("Layer");
@@ -4506,17 +4591,17 @@ void CHyperGraphView::UpdateNodeProperties(CHyperNode* pNode, IVariable* pVar)
 	// TODO: ugliest way to solve this! I should find a better solution... [Dejan]
 	if (pVar->GetDataType() == IVariable::DT_SOCLASS)
 	{
-		CString className;
+		string className;
 		pVar->Get(className);
 		CHyperNodePort* pHelperInputPort = pNode->FindPort("sohelper_helper", true);
 		if (!pHelperInputPort)
 			pHelperInputPort = pNode->FindPort("sonavhelper_helper", true);
 		if (pHelperInputPort && pHelperInputPort->pVar)
 		{
-			CString helperName;
+			string helperName;
 			pHelperInputPort->pVar->Get(helperName);
-			int f = helperName.Find(':');
-			if (f <= 0 || className != helperName.Left(f))
+			const size_t separator = helperName.find(':');
+			if (separator == string::npos || separator == 0 || className != helperName.substr(0, separator))
 			{
 				helperName = className + ':';
 				pHelperInputPort->pVar->Set(helperName);
@@ -4686,7 +4771,7 @@ void CHyperGraphView::OnCommandPaste()
 {
 	if (m_bIsFrozen)
 		return;
-	CPoint point;
+	SEditorPoint point;
 	GetCursorPos(&point);
 	ScreenToClient(&point);
 
@@ -4729,7 +4814,7 @@ void CHyperGraphView::OnCommandPasteWithLinks()
 		return;
 
 	SStartNodeOperationBatching startBatching(this);
-	CPoint point;
+	SEditorPoint point;
 	GetCursorPos(&point);
 	ScreenToClient(&point);
 	InternalPaste(true, point);
@@ -4737,7 +4822,7 @@ void CHyperGraphView::OnCommandPasteWithLinks()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CHyperGraphView::InternalPaste(bool bWithLinks, CPoint point, std::vector<CHyperNode*>* pPastedNodes)
+void CHyperGraphView::InternalPaste(bool bWithLinks, SEditorPoint point, std::vector<CHyperNode*>* pPastedNodes)
 {
 	if (m_bIsFrozen)
 		return;
@@ -4781,7 +4866,7 @@ void CHyperGraphView::InternalPaste(bool bWithLinks, CPoint point, std::vector<C
 				pBB->AddNode(nodes[i]);
 		}
 
-		CRect rc;
+		SEditorRect rc;
 		GetClientRect(rc);
 
 		Gdiplus::PointF offset(100, 100);
@@ -4919,7 +5004,7 @@ void CHyperGraphView::PasteLinks(CHyperNode* pNode, bool isInput)
 	if (edgesXml)
 	{
 		HyperNodeID nodeIn, nodeOut;
-		CString portIn, portOut;
+		string portIn, portOut;
 		bool bEnabled;
 		bool bAskReassign = true;
 		bool bIsReassign = false;
@@ -4969,7 +5054,9 @@ void CHyperGraphView::PasteLinks(CHyperNode* pNode, bool isInput)
 				{
 					if (bAskReassign)
 					{
-						if (MessageBox(_T("This operation tries to reassign some not empty input port(s). Do you want to reassign?"), _T("Reassign input ports"), MB_YESNO | MB_ICONQUESTION) == IDYES)
+						if (QMessageBox::question(this, tr("Reassign input ports"),
+						                          tr("This operation tries to reassign some not empty input port(s). Do you want to reassign?"),
+						                          QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes)
 							bIsReassign = true;
 						bAskReassign = false;
 					}
@@ -5011,7 +5098,7 @@ void CHyperGraphView::ShowEditPort(CHyperNode* pNode, CHyperNodePort* pPort)
 	if (pVarBlock)
 	{
 		QFont editFont = m_pEditParamTree->font();
-		const int defaultPixelSize = abs(SMFCFonts::GetInstance().nDefaultFontHieght);
+		const int defaultPixelSize = abs(SWin32Fonts::GetInstance().defaultFontHeight);
 		if (m_zoom > MIN_ZOOM_CHANGE_HEIGHT)
 			editFont.setPixelSize(qMax(1, static_cast<int>(defaultPixelSize * m_zoom)));
 		else
@@ -5035,8 +5122,8 @@ void CHyperGraphView::ShowEditPort(CHyperNode* pNode, CHyperNodePort* pPort)
 		rectPort.Height = PORT_HEIGHT;
 		rectPort.Offset(pNode->GetPos());
 
-		CPoint LeftTop = LocalToView(Gdiplus::PointF(rectPort.X, rectPort.Y));
-		CPoint RightBottom = LocalToView(Gdiplus::PointF(rect.X + rect.Width, rectPort.Y + rectPort.Height));
+		SEditorPoint LeftTop = LocalToView(Gdiplus::PointF(rectPort.X, rectPort.Y));
+		SEditorPoint RightBottom = LocalToView(Gdiplus::PointF(rect.X + rect.Width, rectPort.Y + rectPort.Height));
 		int w = RightBottom.x - LeftTop.x - 2;
 		int h = MAX(m_pEditParamTree->GetVisibleHeight(), RightBottom.y - LeftTop.y);
 		m_pEditParamHost->setGeometry(LeftTop.x + 1, LeftTop.y, w, h + 1);
@@ -5056,7 +5143,7 @@ void CHyperGraphView::HideEditPort()
 
 	// Kill focus from control before Removing items to assign changes
 	m_pEditParamTree->Flush();
-	SetFocus();
+	setFocus(Qt::MouseFocusReason);
 
 	m_pEditParamTree->Clear();
 	m_pEditParamHost->hide();
@@ -5092,11 +5179,11 @@ void CHyperGraphView::SetupLayerList(CVarBlock* pVarBlock)
 	if (!pVar)
 		return;
 
-	CString val;
+	string val;
 	pVar->Get(val);
 	pVarBlock->DeleteVariable(pVar);
 
-	CVariableFlowNodeEnum<CString>* pEnumVar = new CVariableFlowNodeEnum<CString>;
+	CVariableFlowNodeEnum<string>* pEnumVar = new CVariableFlowNodeEnum<string>;
 	pEnumVar->SetDataType(IVariable::DT_UIENUM);
 	pEnumVar->SetName("Layer");
 
@@ -5119,7 +5206,7 @@ void CHyperGraphView::CreateQuickSearchEdit()
 	if (m_pQuickSearchHost)
 		return;
 
-	m_pQuickSearchHost = new QWinWidget(this);
+	m_pQuickSearchHost = new QWidget(this);
 	auto* pQuickSearchLayout = new QVBoxLayout(m_pQuickSearchHost);
 	pQuickSearchLayout->setContentsMargins(0, 0, 0, 0);
 	pQuickSearchLayout->setSpacing(0);
@@ -5222,7 +5309,7 @@ void CHyperGraphView::QuickSearchNode(CHyperNode* pNode)
 	assert(pNode);
 	CreateQuickSearchEdit();
 	m_pQuickSearchNode = pNode;
-	CRect rc = LocalToViewRect(pNode->GetRect());
+	SEditorRect rc = LocalToViewRect(pNode->GetRect());
 	rc.DeflateRect(1, 1);
 	rc.right = rc.left + CQuickSearchNode::SCREEN_WIDTH;
 	rc.bottom = rc.top + CQuickSearchNode::SCREEN_HEIGHT;
@@ -5246,13 +5333,13 @@ void CHyperGraphView::OnAcceptSearch()
 {
 	if (m_pQuickSearchNode)
 	{
-		CPoint point;
+		SEditorPoint point;
 		GetCursorPos(&point);
 		ScreenToClient(&point);
-		CString sName = m_pQuickSearchNode->GetName();
+		string sName = m_pQuickSearchNode->GetName();
 
-		if (sName.Find("Misc:") >= 0)
-			sName.Delete(0, 5);
+		if (sName.find("Misc:") != string::npos)
+			sName.erase(0, 5);
 
 		CQuickSearchNode* pQuickSearchNode = static_cast<CQuickSearchNode*>(m_pQuickSearchNode.get());
 		if (pQuickSearchNode && pQuickSearchNode->GetSearchResultCount())
@@ -5346,19 +5433,16 @@ void CHyperGraphView::OnSearchNodes()
 
 	m_SearchResults.clear();
 	m_sCurrentSearchSelection = "";
-	CString fullname = "";
-	CString fullnameLower = "";
-	std::vector<CString> searchStrings;
-	CString quickSearchtext = m_pQuickSearchEdit->text().toUtf8().constData();
-	quickSearchtext.MakeLower();
+	string fullname;
+	string fullnameLower;
+	const QString quickSearchText = m_pQuickSearchEdit->text().toLower();
 
-	std::vector<CString> quickSearchTokens;
-	int Position = 0;
-	CString token = quickSearchtext.Tokenize(" ", Position);
-	while (!token.IsEmpty())
+	std::vector<string> quickSearchTokens;
+	const QStringList tokenList = quickSearchText.split(' ', QString::SkipEmptyParts);
+	quickSearchTokens.reserve(tokenList.size());
+	for (const QString& token : tokenList)
 	{
-		quickSearchTokens.push_back(token.MakeLower());
-		token = quickSearchtext.Tokenize(" ", Position);
+		quickSearchTokens.push_back(token.toUtf8().constData());
 	}
 
 	for (std::vector<THyperNodePtr>::iterator iter = prototypes.begin(); iter != prototypes.end(); ++iter)
@@ -5371,10 +5455,10 @@ void CHyperGraphView::OnSearchNodes()
 			fullnameLower = fullname;
 			fullnameLower.MakeLower();
 
-			if (fullnameLower.Find(":") < 0)
+			if (fullnameLower.find(':') == string::npos)
 			{
-				fullnameLower.Insert(0, "misc:");
-				fullname.Insert(0, "Misc:");
+				fullnameLower.insert(0, "misc:");
+				fullname.insert(0, "Misc:");
 			}
 
 			if (QuickSearchMatch(quickSearchTokens, fullnameLower))
@@ -5406,13 +5490,13 @@ void CHyperGraphView::OnSearchNodes()
 	UpdateQuickSearchDisplay();
 }
 
-bool CHyperGraphView::QuickSearchMatch(std::vector<CString> tokens, CString name)
+bool CHyperGraphView::QuickSearchMatch(const std::vector<string>& tokens, const string& name) const
 {
 	//If each token exists, show the result
 	const int count = tokens.size();
 	for (int i = 0; i < count; i++)
 	{
-		if (name.Find(tokens[i]) < 0)
+		if (name.find(tokens[i]) == string::npos)
 		{
 			return false;
 		}
@@ -5433,11 +5517,11 @@ void CHyperGraphView::OnSelectNextSearchResult(bool bUp)
 
 	if (bUp)
 	{
-		for (std::vector<CString>::reverse_iterator iter = m_SearchResults.rbegin(); iter != m_SearchResults.rend(); ++iter)
+		for (std::vector<string>::reverse_iterator iter = m_SearchResults.rbegin(); iter != m_SearchResults.rend(); ++iter)
 		{
-			CString name = (*iter);
+			const string& name = *iter;
 
-			if (!strcmp(name, m_sCurrentSearchSelection))
+			if (name == m_sCurrentSearchSelection)
 			{
 				++iter;
 				pQuickSearchNode->SetIndex(pQuickSearchNode->GetIndex() - 1);
@@ -5455,11 +5539,11 @@ void CHyperGraphView::OnSelectNextSearchResult(bool bUp)
 	}
 	else
 	{
-		for (std::vector<CString>::iterator iter = m_SearchResults.begin(); iter != m_SearchResults.end(); ++iter)
+		for (std::vector<string>::iterator iter = m_SearchResults.begin(); iter != m_SearchResults.end(); ++iter)
 		{
-			CString name = (*iter);
+			const string& name = *iter;
 
-			if (!strcmp(name, m_sCurrentSearchSelection))
+			if (name == m_sCurrentSearchSelection)
 			{
 				++iter;
 				pQuickSearchNode->SetIndex(pQuickSearchNode->GetIndex() + 1);

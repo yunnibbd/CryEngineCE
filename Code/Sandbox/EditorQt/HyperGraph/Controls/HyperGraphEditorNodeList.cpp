@@ -8,18 +8,21 @@
 #include "HyperGraph/FlowGraphNode.h"
 #include "HyperGraphEditorWnd.h"
 
+#include <CryIcon.h>
+
 #include <QCursor>
 #include <QDrag>
 #include <QHash>
+#include <QHeaderView>
 #include <QMimeData>
 
 namespace
 {
 constexpr int NodeClassRole = Qt::UserRole;
 
-QString NodeListToQString(const CString& value)
+QString NodeListToQString(const string& value)
 {
-	return QString::fromLocal8Bit(value.GetString());
+	return QString::fromLocal8Bit(value.c_str());
 }
 
 struct NodeFilter
@@ -64,26 +67,30 @@ CHyperGraphComponentsReportCtrl::CHyperGraphComponentsReportCtrl(QWidget* pParen
 	setColumnCount(2);
 	setHeaderLabels({ tr("Node"), tr("Category") });
 	setHeaderHidden(true);
+	header()->setStretchLastSection(false);
+	header()->setSectionResizeMode(0, QHeaderView::Stretch);
+	header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
 	setSelectionMode(QAbstractItemView::SingleSelection);
 	setDragEnabled(true);
 	setDragDropMode(QAbstractItemView::DragOnly);
 	setRootIsDecorated(true);
+	setIndentation(15);
 	setUniformRowHeights(true);
 	setExpandsOnDoubleClick(true);
 }
 
 void CHyperGraphComponentsReportCtrl::SetSearchKeyword(const QString& keyword)
 {
-	CString searchWords(keyword.toLocal8Bit().constData());
+	string searchWords(keyword.toLocal8Bit().constData());
 	searchWords.MakeLower();
 
 	m_searchKeywords.clear();
 	int position = 0;
 	do
 	{
-		CString search = searchWords.Tokenize(" ", position);
+		string search = searchWords.Tokenize(" ", position);
 		search.Trim();
-		if (!search.IsEmpty())
+		if (!search.empty())
 			m_searchKeywords.push_back(search);
 	}
 	while (position != -1);
@@ -94,6 +101,7 @@ void CHyperGraphComponentsReportCtrl::SetSearchKeyword(const QString& keyword)
 void CHyperGraphComponentsReportCtrl::Reload()
 {
 	setUpdatesEnabled(false);
+	setSortingEnabled(false);
 	clear();
 
 	QHash<QString, QTreeWidgetItem*> groups;
@@ -106,14 +114,14 @@ void CHyperGraphComponentsReportCtrl::Reload()
 	{
 		const CHyperNode* pNode = pPrototype;
 		const CFlowNode* pFlowNode = static_cast<const CFlowNode*>(pNode);
-		CString fullClassName = pFlowNode->GetUIClassName();
+		string fullClassName = pFlowNode->GetUIClassName();
 
 		if (!m_searchKeywords.empty())
 		{
-			CString searchableText = fullClassName;
+			string searchableText = fullClassName;
 			searchableText.MakeLower();
 			bool matches = true;
-			for (const CString& word : m_searchKeywords)
+			for (const string& word : m_searchKeywords)
 			{
 				if (searchableText.Find(word) < 0)
 				{
@@ -127,7 +135,7 @@ void CHyperGraphComponentsReportCtrl::Reload()
 
 		int position = 0;
 		const int length = fullClassName.GetLength();
-		CString segment = fullClassName.Tokenize(":", position);
+		string segment = fullClassName.Tokenize(":", position);
 		if (position < 0 || position >= length)
 		{
 			fullClassName.Insert(0, "Misc:");
@@ -148,6 +156,7 @@ void CHyperGraphComponentsReportCtrl::Reload()
 			{
 				pGroup = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(this);
 				pGroup->setText(0, NodeListToQString(segment));
+				pGroup->setIcon(0, CryIcon("icons:General/Folder_Tree.ico"));
 				pGroup->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
 				groups.insert(path, pGroup);
 			}
@@ -158,7 +167,7 @@ void CHyperGraphComponentsReportCtrl::Reload()
 		if (!pParent)
 			continue;
 
-		CString shortName = fullClassName.Mid(shortNamePosition);
+		string shortName = fullClassName.Mid(shortNamePosition);
 		auto* pNodeItem = new QTreeWidgetItem(pParent);
 		pNodeItem->setText(0, NodeListToQString(shortName));
 		pNodeItem->setText(1, QString::fromLocal8Bit(pFlowNode->GetCategoryName()));
@@ -173,7 +182,12 @@ void CHyperGraphComponentsReportCtrl::Reload()
 		}
 	}
 
-	expandToDepth(0);
+	setSortingEnabled(true);
+	sortItems(0, Qt::AscendingOrder);
+	if (m_searchKeywords.empty())
+		collapseAll();
+	else
+		expandAll();
 	setUpdatesEnabled(true);
 }
 
@@ -195,5 +209,5 @@ void CHyperGraphComponentsReportCtrl::startDrag(Qt::DropActions)
 	drag.setMimeData(pMimeData);
 	drag.exec(Qt::CopyAction);
 
-	m_pDialog->CreateNodeFromList(CString(nodeClass.toLocal8Bit().constData()), QCursor::pos());
+	m_pDialog->CreateNodeFromList(nodeClass.toUtf8().constData(), QCursor::pos());
 }

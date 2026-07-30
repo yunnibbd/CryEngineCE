@@ -54,8 +54,8 @@ public:
 	void Enter() override;
 	void Leave() override;
 
-	bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
 	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 
@@ -66,7 +66,7 @@ public:
 	bool GetTexInfoOfSelectedPolygon(TexInfo& outTexInfo) const;
 
 	void OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator* pManipulator, const SDragData& dragData) override;
-	void OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags) override;
+	void OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags) override;
 	void OnManipulatorEnd(IDisplayViewport* pView, ITransformManipulator* pManipulator) override;
 	void RecordTextureMappingUndo(const char* sUndoDescription) const;
 

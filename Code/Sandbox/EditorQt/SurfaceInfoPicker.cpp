@@ -28,7 +28,7 @@ CSurfaceInfoPicker::CSurfaceInfoPicker() :
 {
 }
 
-bool CSurfaceInfoPicker::PickObject(const CPoint& point,
+bool CSurfaceInfoPicker::PickObject(const POINT& point,
                                     SRayHitInfo& outHitInfo,
                                     CBaseObject* pObject)
 {
@@ -102,7 +102,7 @@ bool CSurfaceInfoPicker::PickObject(const Vec3& vWorldRaySrc,
 	return false;
 }
 
-bool CSurfaceInfoPicker::PickByAABB(const CPoint& point, int nFlag, IDisplayViewport* pView, CExcludedObjects* pExcludedObjects, std::vector<CBaseObjectPtr>* pOutObjects)
+bool CSurfaceInfoPicker::PickByAABB(const POINT& point, int nFlag, IDisplayViewport* pView, CExcludedObjects* pExcludedObjects, std::vector<CBaseObjectPtr>* pOutObjects)
 {
 	GetIEditorImpl()->GetObjectManager()->GetObjects(m_objects);
 
@@ -142,7 +142,7 @@ bool CSurfaceInfoPicker::PickByAABB(const CPoint& point, int nFlag, IDisplayView
 	return bPicked;
 }
 
-bool CSurfaceInfoPicker::PickImpl(const CPoint& point,
+bool CSurfaceInfoPicker::PickImpl(const POINT& point,
                                   IMaterial** ppOutLastMaterial,
                                   SRayHitInfo& outHitInfo,
                                   CExcludedObjects* pExcludedObjects,

@@ -16,8 +16,8 @@ public:
 	{
 	}
 
-	bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	void Display(SDisplayContext& dc) override;
 	bool EnabledSeamlessSelection() const;
 	void OnChangeParameter(bool continuous) override;

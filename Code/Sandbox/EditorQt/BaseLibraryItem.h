@@ -26,7 +26,7 @@ public:
 		SetName(name, false);
 	}
 	//! Set item name.
-	inline void SetName(const char* szName) // for CString conversion
+	inline void SetName(const char* szName)
 	{
 		SetName(string(szName));
 	}

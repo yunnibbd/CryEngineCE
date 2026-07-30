@@ -2,41 +2,27 @@
 
 #pragma once
 
-// CSmartObjectTemplateDialog dialog
+#include "SmartObjectListDialog.h"
 
-class CSmartObjectTemplateDialog : public CDialog
+#include <CryString/CryString.h>
+
+class CSmartObjectTemplateDialog : public CSmartObjectListDialog
 {
-	DECLARE_DYNAMIC(CSmartObjectTemplateDialog)
+public:
+	explicit CSmartObjectTemplateDialog(QWidget* pParent = nullptr);
+
+	void        SetSOTemplate(const char* szTemplate);
+	const char* GetSOTemplate() const;
+	int         GetSOTemplateId() const { return m_templateId; }
 
 private:
-	int      m_idSOTemplate;
-	CListBox m_wndTemplateList;
+	void OnSelectionChanged() override;
+	void OnNewBtn() override;
+	void OnEditBtn() override;
+	void OnDeleteBtn() override;
+	void OnRefreshBtn() override;
+	void UpdateDescription();
 
-public:
-	CSmartObjectTemplateDialog(CWnd* pParent = NULL);     // standard constructor
-	virtual ~CSmartObjectTemplateDialog();
-
-	void        SetSOTemplate(const char* sSOTemplate);
-	const char* GetSOTemplate() const;
-	int         GetSOTemplateId() const { return m_idSOTemplate; }
-
-	// Dialog Data
-	enum { IDD = IDD_AIANCHORS };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);      // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnLbnDblClk();
-	afx_msg void OnLbnSelchangeTemplate();
-	afx_msg void OnNewBtn();
-	afx_msg void OnEditBtn();
-	afx_msg void OnDeleteBtn();
-	afx_msg void OnRefreshBtn();
-
-	void         UpdateDescription();
-
-public:
-	virtual BOOL OnInitDialog();
+	int    m_templateId;
+	string m_templateName;
 };

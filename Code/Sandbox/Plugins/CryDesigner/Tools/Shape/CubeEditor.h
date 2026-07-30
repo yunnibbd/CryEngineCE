@@ -28,10 +28,10 @@ public:
 	void            Enter() override;
 	void            Leave() override;
 
-	bool            OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool            OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
-	bool            OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
-	bool            OnMouseWheel(CViewport* view, UINT nFlags, CPoint point) override;
+	bool            OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool            OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool            OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool            OnMouseWheel(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	void            Display(SDisplayContext& dc) override;
 
@@ -55,17 +55,17 @@ private:
 	void                    AddCube(const AABB& brushAABB);
 	void                    RemoveCube(const AABB& brushAABB);
 	void                    PaintCube(const AABB& brushAABB);
-	AABB                    GetBrushBox(CViewport* view, CPoint point);
+	AABB                    GetBrushBox(CViewport* view, SDesignerPoint point);
 	AABB                    GetBrushBox(const BrushVec3& vSnappedPos, const BrushVec3& vPickedPos, const BrushVec3& vNormal);
 
-	bool                    GetBrushPos(CViewport* view, CPoint point, BrushVec3& outSnappedPos, BrushVec3& outPickedPos, BrushVec3* pOutNormal);
+	bool                    GetBrushPos(CViewport* view, SDesignerPoint point, BrushVec3& outSnappedPos, BrushVec3& outPickedPos, BrushVec3* pOutNormal);
 	BrushVec3               Snap(const BrushVec3& vPos) const;
 
 	void                    AddBrush(const AABB& aabb);
 
 	AABB              m_BrushAABB;
 	std::vector<AABB> m_BrushAABBs;
-	CPoint            m_CurMousePos;
+	SDesignerPoint            m_CurMousePos;
 	ECubeEditorMode   m_mode;
 	bool              m_bSideMerged;
 	float             m_cubeSize;

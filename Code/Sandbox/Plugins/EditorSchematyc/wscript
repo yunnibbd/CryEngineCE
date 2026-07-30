@@ -11,6 +11,5 @@ def build(bld):
 			Path('Code/CryEngine/CrySchematyc/Core/Interface')
 			 ],
 		defines = [ 'SCHEMATYC_PLUGIN_EXPORTS' ],
-		module_extensions = ['toolkit_pro'],
+		use = [ 'Sandbox' ],
 	)
-

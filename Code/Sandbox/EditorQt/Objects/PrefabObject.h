@@ -114,7 +114,7 @@ public:
 	void         SetObjectPrefabFlagAndLayer(CBaseObject* object);
 	void         SetChangePivotMode(bool changePivotMode) { m_bChangePivotPoint = changePivotMode; }
 	virtual void OnContextMenu(CPopupMenuItem* menu);
-	virtual int  MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags) override;
+	virtual int  MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags) override;
 	//! Create new GUID for the prefab, flag it as such and assign the correct layer
 	void         GenerateGUIDsForObjectAndChildren(CBaseObject* pObject);
 protected:

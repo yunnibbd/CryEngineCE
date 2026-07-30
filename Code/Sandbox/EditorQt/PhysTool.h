@@ -48,13 +48,13 @@ public:
 protected:
 	virtual ~CPhysPullTool();
 	void DeleteThis() { delete this; }
-	void UpdateAttachPos(const struct SMiniCamera& cam, const CPoint& point);
+	void UpdateAttachPos(const struct SMiniCamera& cam, const POINT& point);
 	void ClearRagdollConstraints();
 	void SyncRagdollConstraintsMask(IPhysicalEntity *pent);
 	static const int m_idConstr = 2015;
 
 	IPhysicalEntity* m_pEntPull, * m_pEntAttach, * m_pBullet, * m_pRope, * m_pRagdoll;
-	CPoint           m_lastMousePos;
+	POINT            m_lastMousePos;
 	Vec3             m_lastAttachPos, m_locAttachPos;
 	int              m_partid;
 	float            m_timeMove, m_timeHit, m_timeBullet;

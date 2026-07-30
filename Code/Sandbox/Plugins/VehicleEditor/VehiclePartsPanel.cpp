@@ -6,9 +6,10 @@
 #include <Cry3DEngine/I3DEngine.h>
 #include <Cry3DEngine/IStatObj.h>
 #include <CryAnimation/ICryAnimation.h>
-#include "Controls/PropertyItem.h"
-
 #include "VehicleEditorDialog.h"
+#include "VehicleScaleDialog.h"
+#include "VehiclePartsToolsPanel.h"
+#include "VehicleWheelMasterDialog.h"
 #include "VehiclePrototype.h"
 #include "VehicleHelperObject.h"
 #include "VehiclePart.h"
@@ -19,8 +20,14 @@
 
 #include <IVehicleSystem.h>
 
-#include "Util/MFCUtil.h"
 #include "IUndoObject.h"
+
+#include <QEvent>
+#include <QKeyEvent>
+#include <QMenu>
+#include <QSplitter>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
 const static bool SELECTED = true;
 const static bool NOT_SELECTED = false;
@@ -31,336 +38,70 @@ const static bool NOT_EDIT_LABEL = false;
 const static bool FROM_ASSET = true;
 const static bool FROM_EDITOR = false;
 
-//////////////////////////////////////////////////////////////////////////////
-// Tool Panel implementation
-//////////////////////////////////////////////////////////////////////////////
-
-BEGIN_MESSAGE_MAP(CPartsToolsPanel, CDialog)
-ON_BN_CLICKED(IDC_VEED_SHOWSEATS, OnDisplaySeats)
-ON_BN_CLICKED(IDC_VEED_SHOWASSETHELPERS, OnDisplayAssetHelpers)
-ON_BN_CLICKED(IDC_VEED_SHOWVEEDHELPERS, OnDisplayVeedHelpers)
-ON_BN_CLICKED(IDC_VEED_SHOWWHEELS, OnDisplayWheels)
-ON_BN_CLICKED(IDC_VEED_SHOWCOMPONENTS, OnDisplayComps)
-END_MESSAGE_MAP()
-
-BOOL CPartsToolsPanel::Create(UINT nIDTemplate, CWnd* pParentWnd /* = NULL */)
+class CVehicleTreeWidget final : public QTreeWidget
 {
-	m_bSeats = true;
-	m_bWheels = false;
-	m_bVeedHelpers = false;
-	m_bAssetHelpers = false;
-	m_bComps = false;
-
-	return CDialog::Create(nIDTemplate, pParentWnd);
-}
-
-void CPartsToolsPanel::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-
-	DDX_Check(pDX, IDC_VEED_SHOWSEATS, m_bSeats);
-	DDX_Check(pDX, IDC_VEED_SHOWWHEELS, m_bWheels);
-	DDX_Check(pDX, IDC_VEED_SHOWASSETHELPERS, m_bAssetHelpers);
-	DDX_Check(pDX, IDC_VEED_SHOWVEEDHELPERS, m_bVeedHelpers);
-	DDX_Check(pDX, IDC_VEED_SHOWCOMPONENTS, m_bComps);
-}
-
-void CPartsToolsPanel::OnDisplaySeats()
-{
-	UpdateData(TRUE);
-	pPartsPanel->ShowSeats(m_bSeats);
-}
-
-void CPartsToolsPanel::OnDisplayWheels()
-{
-	UpdateData(TRUE);
-	pPartsPanel->ShowWheels(m_bWheels);
-}
-
-void CPartsToolsPanel::OnDisplayComps()
-{
-	UpdateData(TRUE);
-	pPartsPanel->ShowComps(m_bComps);
-}
-
-void CPartsToolsPanel::OnDisplayVeedHelpers()
-{
-	UpdateData(TRUE);
-	pPartsPanel->ShowVeedHelpers(m_bVeedHelpers);
-}
-
-void CPartsToolsPanel::OnDisplayAssetHelpers()
-{
-	UpdateData(TRUE);
-	pPartsPanel->ShowAssetHelpers(m_bAssetHelpers);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// CWheelMasterDialog implementation
-//////////////////////////////////////////////////////////////////////////////
-
-IMPLEMENT_DYNAMIC(CWheelMasterDialog, CDialog)
-
-CWheelMasterDialog::CWheelMasterDialog(CWnd* pParent /*=NULL*/)
-	: CDialog(CWheelMasterDialog::IDD, pParent)
-{
-	m_pVar = 0;
-	m_pWheels = 0;
-
-	m_boxes[0] = FALSE; // uncheck axle
-
-	for (int i = 1; i < NUM_BOXES; ++i)
-	{
-		m_boxes[i] = TRUE;  // check the rest
-	}
-
-	m_toggleAll = TRUE;
-}
-
-void CWheelMasterDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_WHEELMASTER_LIST, m_wheelList);
-	DDX_Check(pDX, IDC_WHEELMASTER_TOGGLE_ALL, m_toggleAll);
-
-	DDX_Check(pDX, IDC_CHECK1, m_boxes[0]);
-	DDX_Check(pDX, IDC_CHECK2, m_boxes[1]);
-	DDX_Check(pDX, IDC_CHECK3, m_boxes[2]);
-	DDX_Check(pDX, IDC_CHECK4, m_boxes[3]);
-	DDX_Check(pDX, IDC_CHECK5, m_boxes[4]);
-	DDX_Check(pDX, IDC_CHECK6, m_boxes[5]);
-	DDX_Check(pDX, IDC_CHECK7, m_boxes[6]);
-	DDX_Check(pDX, IDC_CHECK8, m_boxes[7]);
-	DDX_Check(pDX, IDC_CHECK9, m_boxes[8]);
-}
-
-BEGIN_MESSAGE_MAP(CWheelMasterDialog, CDialog)
-ON_BN_CLICKED(IDC_CHECK1, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK2, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK3, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK4, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK5, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK6, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK7, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK8, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_CHECK9, OnCheckBoxClicked)
-ON_BN_CLICKED(IDC_WHEELMASTER_CLOSE, OnOKClicked)
-ON_BN_CLICKED(IDC_APPLYWHEELS, OnApplyWheels)
-ON_BN_CLICKED(IDC_WHEELMASTER_TOGGLE_ALL, OnToggleAll)
-END_MESSAGE_MAP()
-
-void CWheelMasterDialog::OnOKClicked()
-{
-	EndDialog(IDOK);
-}
-
-BOOL CWheelMasterDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-
-	CRect rc(25, 20, 240, 176);
-	m_propsCtrl.Create(WS_CHILD | WS_VISIBLE | WS_BORDER, rc, this);
-
-	CVarBlock block;
-	block.AddRef();
-	block.AddVariable(m_pVar);
-
-	m_propsCtrl.AddVarBlock(&block);
-
-	CPropertyItem* pItem = m_propsCtrl.FindItemByVar(m_pVar);
-	m_propsCtrl.Expand(pItem, true);
-	m_propsCtrl.Expand(pItem->GetChild(0), true);
-
-	ApplyCheckBoxes();
-
-	// fill wheel listbox
-	m_wheelList.ResetContent();
-
-	for (std::vector<CVehiclePart*>::iterator it = m_pWheels->begin(); it != m_pWheels->end(); ++it)
-	{
-		int idx = m_wheelList.AddString((*it)->GetName());
-		m_wheelList.SetItemDataPtr(idx, *it);
-	}
-
-	return TRUE;
-}
-
-void CWheelMasterDialog::SetVariable(IVariable* pVar)
-{
-	m_pVar = pVar->Clone(true);
-}
-
-void CWheelMasterDialog::OnCheckBoxClicked()
-{
-	UpdateData(TRUE);
-	ApplyCheckBoxes();
-}
-
-void CWheelMasterDialog::ApplyCheckBoxes()
-{
-	CPropertyItem* pItem = m_propsCtrl.FindItemByVar(m_pVar->GetVariable(0));
-	assert(pItem);
-
-	for (int i = 0; i < NUM_BOXES && i < pItem->GetChildCount(); ++i)
-	{
-		IVariable* pVar = pItem->GetChild(i)->GetVariable();
-
-		if (m_boxes[i] == FALSE)
-		{
-			pVar->SetFlags(pVar->GetFlags() | IVariable::UI_DISABLED);
-		}
-		else
-		{
-			pVar->SetFlags(pVar->GetFlags() & ~IVariable::UI_DISABLED);
-		}
-	}
-
-	m_propsCtrl.Invalidate();
-}
-
-void CWheelMasterDialog::OnApplyWheels()
-{
-	// apply (active) master values to all selected wheels
-	int count = m_wheelList.GetSelCount();
-
-	if (count > 0)
-	{
-		int* items = new int[count];
-		m_wheelList.GetSelItems(count, items);
-
-		for (int i = 0; i < count; ++i)
-		{
-			CVehiclePart* pWheel = (CVehiclePart*)m_wheelList.GetItemDataPtr(items[i]);
-
-			IVariable* pPartVar = IVeedObject::GetVeedObject(pWheel)->GetVariable();
-			IVariable* pSubVar = GetChildVar(pPartVar, "SubPartWheel");
-
-			if (!pSubVar)
-			{
-				CryLog("Warning, SubPartWheel not found!");
-				continue;
-			}
-
-			IVariable* pEditMaster = m_pVar->GetVariable(0);
-
-			for (int i = 0; i < pEditMaster->GetNumVariables() && i < NUM_BOXES; ++i)
-			{
-				if (m_boxes[i] == TRUE)
-				{
-					CString val;
-					pEditMaster->GetVariable(i)->Get(val);
-
-					// get variable from wheel to update
-					const char* varName = pEditMaster->GetVariable(i)->GetName();
-					IVariable* pVar = GetChildVar(pSubVar, varName);
-
-					if (pVar)
-					{
-						pVar->Set(val);
-						VeedLog("%s: applying %s [%s]", pWheel->GetName(), varName, val);
-					}
-					else
-					{
-						CryLog("%s: Variable %s not found", pWheel->GetName(), varName);
-					}
-				}
-			}
-		}
-
-		delete[] items;
-	}
-
-}
-
-void CWheelMasterDialog::OnToggleAll()
-{
-	UpdateData(TRUE);
-
-	for (int i = 1; i < NUM_BOXES; ++i) // don't toggle axle box
-	{
-		m_boxes[i] = m_toggleAll;
-	}
-
-	UpdateData(FALSE);
-
-	ApplyCheckBoxes();
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// VehicleScaleDlg implementation
-//////////////////////////////////////////////////////////////////////////////
-class CVehicleScaleDialog : public CDialog
-{
-	DECLARE_DYNAMIC(CVehicleScaleDialog)
-
 public:
-	CVehicleScaleDialog(CWnd* pParent = NULL)
-		: CDialog(CVehicleScaleDialog::IDD, pParent)
-		, m_scale(1.f)
-	{}
-	virtual BOOL OnInitDialog();
-	float        GetScale() { return m_scale; }
+	explicit CVehicleTreeWidget(QWidget* pParent)
+		: QTreeWidget(pParent)
+	{
+		setHeaderHidden(true);
+		setSelectionMode(QAbstractItemView::SingleSelection);
+		setEditTriggers(QAbstractItemView::NoEditTriggers);
+		setContextMenuPolicy(Qt::CustomContextMenu);
+	}
 
-	// Dialog Data
-	enum { IDD = IDD_VEED_SCALE_HELPERS };
+	VehicleTreeItem InsertItem(const char* name, int, int, VehicleTreeItem parent)
+	{
+		auto* item = new QTreeWidgetItem(QStringList(QString::fromUtf8(name)));
+		item->setFlags(item->flags() | Qt::ItemIsEditable);
+		if (parent)
+			parent->addChild(item);
+		else
+			addTopLevelItem(item);
+		return item;
+	}
 
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);      // DDX/DDV support
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnOKClicked();
-
-	CEdit m_editScale;
-	float m_scale;
+	void SetItemData(VehicleTreeItem item, quintptr data) { if (item) item->setData(0, Qt::UserRole, QVariant::fromValue(data)); }
+	quintptr GetItemData(VehicleTreeItem item) const { return item ? item->data(0, Qt::UserRole).value<quintptr>() : 0; }
+	void Expand(VehicleTreeItem item, int) { if (item) item->setExpanded(true); }
+	void SelectItem(VehicleTreeItem item) { setCurrentItem(item); }
+	VehicleTreeItem GetSelectedItem() const { return currentItem(); }
+	void EditLabel(VehicleTreeItem item) { if (item) editItem(item, 0); }
+	VehicleTreeItem GetParentItem(VehicleTreeItem item) const { return item ? item->parent() : nullptr; }
+	void DeleteAllItems() { clear(); }
+	void DeleteItem(VehicleTreeItem item)
+	{
+		if (!item)
+		{
+			clear();
+			return;
+		}
+		if (auto* parent = item->parent())
+			delete parent->takeChild(parent->indexOfChild(item));
+		else
+			delete takeTopLevelItem(indexOfTopLevelItem(item));
+	}
+	void SetItemText(VehicleTreeItem item, const char* text) { if (item) item->setText(0, QString::fromUtf8(text)); }
+	void SortChildren(VehicleTreeItem item)
+	{
+		if (item)
+			item->sortChildren(0, Qt::AscendingOrder);
+		else
+			sortItems(0, Qt::AscendingOrder);
+	}
 };
 
-IMPLEMENT_DYNAMIC(CVehicleScaleDialog, CDialog)
-
-BEGIN_MESSAGE_MAP(CVehicleScaleDialog, CDialog)
-ON_BN_CLICKED(IDOK, OnOKClicked)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////////
-BOOL CVehicleScaleDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-
-	m_editScale.SetWindowText("1.0");
-	m_editScale.SetFocus();
-
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-void CVehicleScaleDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_EDIT_SCALE, m_editScale);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-void CVehicleScaleDialog::OnOKClicked()
-{
-	UpdateData(TRUE);
-
-	CString str;
-	m_editScale.GetWindowText(str);
-
-	m_scale = (float)atof((const char*)str);
-
-	EndDialog(IDOK);
-}
-
-//////////////////////////////////////////////////////////////////////////////
-// VehiclePartsPanel implementation
-//////////////////////////////////////////////////////////////////////////////
-
-IMPLEMENT_DYNAMIC(CVehiclePartsPanel, CWnd)
-
-CVehiclePartsPanel::CVehiclePartsPanel(CVehicleEditorDialog* pDialog)
-	: m_pVehicle(0)
+CVehiclePartsPanel::CVehiclePartsPanel(CVehicleEditorDialog* pDialog, QWidget* pParent)
+	: QWidget(pParent)
+	, m_pVehicle(nullptr)
 	, m_pSelItem(0)
 	, m_partToTree(pDialog->m_partToTree)
+	, m_pPropsCtrl(nullptr)
+	, m_pTreeCtrl(new CVehicleTreeWidget(this))
+	, m_hVehicle(nullptr)
+	, m_pHorizontalSplitter(new QSplitter(Qt::Horizontal, this))
+	, m_pVerticalSplitter(new QSplitter(Qt::Vertical, m_pHorizontalSplitter))
+	, m_pToolsPanel(new CPartsToolsPanel(this, m_pVerticalSplitter))
 {
 	assert(pDialog); // dialog is needed
 	m_pDialog = pDialog;
@@ -370,93 +111,66 @@ CVehiclePartsPanel::CVehiclePartsPanel(CVehicleEditorDialog* pDialog)
 	m_pRootVar = 0;
 	m_classBlock.AddRef(); // don't release
 	m_bSeats = true;
+
+	m_pPropsCtrl = new CPropertyCtrlExt(m_pVerticalSplitter);
+	m_pPropsCtrl->SetSelectionCallback([this](IVariable* pVariable) { m_pDialog->OnPropsSelChanged(pVariable); });
+	m_pHorizontalSplitter->addWidget(m_pTreeCtrl);
+	m_pHorizontalSplitter->addWidget(m_pVerticalSplitter);
+	m_pVerticalSplitter->addWidget(m_pToolsPanel);
+	m_pVerticalSplitter->addWidget(m_pPropsCtrl);
+	m_pHorizontalSplitter->setSizes({ 250, 150 });
+	m_pVerticalSplitter->setSizes({ 180, 200 });
+
+	auto* layout = new QVBoxLayout(this);
+	layout->setContentsMargins(0, 0, 0, 0);
+	layout->addWidget(m_pHorizontalSplitter);
+
+	m_pTreeCtrl->viewport()->installEventFilter(this);
+	connect(m_pTreeCtrl, &QTreeWidget::currentItemChanged, this,
+		[this](QTreeWidgetItem* current, QTreeWidgetItem*) { OnSelect(current); });
+	connect(m_pTreeCtrl, &QTreeWidget::itemDoubleClicked, this,
+		[this](QTreeWidgetItem* item, int) { m_pTreeCtrl->EditLabel(item); });
+	connect(m_pTreeCtrl, &QTreeWidget::itemChanged, this,
+		[this](QTreeWidgetItem* item, int) { OnHelperRenameDone(item); });
+	connect(m_pTreeCtrl, &QWidget::customContextMenuRequested, this,
+		[this](const QPoint& point) { OnItemRClick(point); });
 }
 
-CVehiclePartsPanel::~CVehiclePartsPanel()
-{
-}
-
-//////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::DoDataExchange(CDataExchange* pDX)
-{
-	CWnd::DoDataExchange(pDX);
-}
-
-BEGIN_MESSAGE_MAP(CVehiclePartsPanel, CWnd)
-ON_WM_CREATE()
-ON_WM_SIZE()
-ON_WM_DESTROY()
-ON_WM_CLOSE()
-ON_NOTIFY(NM_RCLICK, AFX_IDW_PANE_FIRST, OnItemRClick)     // splitter
-ON_NOTIFY(NM_DBLCLK, AFX_IDW_PANE_FIRST, OnItemDblClick)
-ON_COMMAND(ID_VEED_HELPER_NEW, OnHelperNew)
-ON_COMMAND(ID_VEED_HELPER_DELETE, OnDeleteItem)
-ON_COMMAND(ID_VEED_HELPER_RENAME, OnHelperRename)
-ON_COMMAND(ID_VEED_PART_SELECT, OnPartSelect)
-ON_COMMAND(ID_VEED_PART_NEW, OnPartNew)
-ON_COMMAND(ID_VEED_PART_DELETE, OnDeleteItem)
-ON_COMMAND(ID_VEED_SEAT_NEW, OnSeatNew)
-ON_COMMAND(ID_VEED_SEAT_DELETE, OnDeleteItem)
-ON_COMMAND(ID_VEED_WEAPON_NEW, OnPrimaryWeaponNew)
-ON_COMMAND(ID_VEED_COMPONENT_NEW, OnComponentNew)
-ON_COMMAND(ID_VEED_COMPONENT_DELETE, OnDeleteItem)
-ON_COMMAND(ID_VEED_EDIT_WHEELMASTER, OnEditWheelMaster)
-ON_COMMAND(ID_VEED_HELPERS_SCALE, OnScaleHelpers)
-
-ON_NOTIFY(TVN_ENDLABELEDIT, AFX_IDW_PANE_FIRST, OnHelperRenameDone)
-ON_NOTIFY(TVN_SELCHANGED, AFX_IDW_PANE_FIRST, OnSelect)
-ON_NOTIFY(TVN_KEYDOWN, AFX_IDW_PANE_FIRST, OnTreeKeyDown)
-
-//ON_NOTIFY_REFLECT_EX( TVN_ENDLABELEDIT, OnHelperRenameDone )
-//ON_NOTIFY( NM_RETURN, IDC_VEED_PARTS_TREE, OnHelperRenameDone )
-
-END_MESSAGE_MAP()
+CVehiclePartsPanel::~CVehiclePartsPanel() = default;
 
 //////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnTreeKeyDown(NMHDR* pNMHDR, LRESULT* pResult)
+bool CVehiclePartsPanel::eventFilter(QObject* pObject, QEvent* pEvent)
 {
-	// Key press in items tree view.
-
-	//bool bCtrl = GetAsyncKeyState(VK_CONTROL) != 0;
-	NMTVKEYDOWN* nm = (NMTVKEYDOWN*)pNMHDR;
-
-	//if (bCtrl && (nm->wVKey == 'c' || nm->wVKey == 'C'))
-	//{
-	//  OnCopy();	// Ctrl+C
-	//}
-	//if (bCtrl && (nm->wVKey == 'v' || nm->wVKey == 'V'))
-	//{
-	//  OnPaste(); // Ctrl+V
-	//}
-
-	if (nm->wVKey == VK_DELETE)
+	if (pObject == m_pTreeCtrl->viewport() && pEvent->type() == QEvent::KeyPress)
 	{
-		OnDeleteItem();
+		auto* keyEvent = static_cast<QKeyEvent*>(pEvent);
+		if (keyEvent->key() == Qt::Key_Delete)
+		{
+			OnDeleteItem();
+			return true;
+		}
+		if (keyEvent->key() == Qt::Key_F2)
+		{
+			OnHelperRename();
+			return true;
+		}
 	}
-
-	if (nm->wVKey == VK_F2)
-	{
-		//OnRenameItem();
-	}
+	return QWidget::eventFilter(pObject, pEvent);
 }
 
 //////////////////////////////////////////////////////////////////////////////
 // called when selection in tree control changes
-void CVehiclePartsPanel::OnSelect(NMHDR* pNMHDR, LRESULT* pResult)
+void CVehiclePartsPanel::OnSelect(VehicleTreeItem item)
 {
-	NMTREEVIEW* tv = (NMTREEVIEW*)pNMHDR;
-	TVITEM tvItem = tv->itemNew;
-
-	if (!tvItem.hItem)
+	if (!item)
 	{
 		return;
 	}
 
-	m_propsCtrl.DeleteAllItems();
-	m_propsCtrl.SetCallbackOnNonModified(false);
-	m_propsCtrl.SetUpdateCallback(functor(*this, &CVehiclePartsPanel::OnApplyChanges));
+	m_pPropsCtrl->Clear();
+	m_pPropsCtrl->SetUpdateCallback([this](IVariable* pVariable) { OnApplyChanges(pVariable); });
 
-	CBaseObject* pObj = (CBaseObject*)m_treeCtrl.GetItemData(tvItem.hItem);
+	CBaseObject* pObj = reinterpret_cast<CBaseObject*>(m_pTreeCtrl->GetItemData(item));
 
 	if (!pObj || dynamic_cast<const CVehiclePrototype*>(pObj))
 	{
@@ -470,34 +184,22 @@ void CVehiclePartsPanel::OnSelect(NMHDR* pNMHDR, LRESULT* pResult)
 
 	if (pVar)
 	{
-		CVarBlock* block = new CVarBlock();
+		CVarBlockPtr block = new CVarBlock();
 		block->AddVariable(pVar);
-		m_propsCtrl.AddVarBlock(block);
-		m_propsCtrl.ExpandAll();
-		m_propsCtrl.EnableUpdateCallback(false);
+		m_pPropsCtrl->SetVarBlock(block);
+		m_pPropsCtrl->expandAll();
 
 		for (int i = 0; i < pVar->GetNumVariables(); ++i)
 		{
 			IVariable* pSubVar = pVar->GetVariable(i);
-			CPropertyItem* pItem = m_propsCtrl.FindItemByVar(pSubVar);
-
-			m_pDialog->OnPropsSelChanged(pItem);
+			m_pDialog->OnPropsSelChanged(pSubVar);
 		}
-
-		m_propsCtrl.EnableUpdateCallback(true);
 
 		// if its a Part, also expand SubVariable
 		if (dynamic_cast<const CVehiclePart*>(pObj))
 		{
 			if (IVariable* pSubVar = GetChildVar(pVar, ((CVehiclePart*)pObj)->GetPartClass()))
-			{
-				CPropertyItem* pItem = m_propsCtrl.FindItemByVar(pSubVar);
-
-				if (pItem)
-				{
-					m_propsCtrl.Expand(pItem, true);
-				}
-			}
+				m_pPropsCtrl->SetVariableExpanded(pSubVar, true);
 
 			pVO->OnTreeSelection();
 		}
@@ -508,137 +210,88 @@ void CVehiclePartsPanel::OnSelect(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnItemDblClick(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	CPoint point;
-
-	// Find node under mouse.
-	GetCursorPos(&point);
-	m_treeCtrl.ScreenToClient(&point);
-
-	// Select the item that is at myPoint.
-	UINT uFlags;
-	HTREEITEM hItem = m_treeCtrl.HitTest(point, &uFlags);
-
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
-	{
-		m_treeCtrl.SelectItem(hItem);
-		m_treeCtrl.EditLabel(hItem);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnItemRClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CVehiclePartsPanel::OnItemRClick(const QPoint& point)
 {
 	if (!m_pVehicle)
-	{
 		return;
-	}
 
-	// Show helper menu.
-	CPoint point;
+	VehicleTreeItem hItem = m_pTreeCtrl->itemAt(point);
 
-	// Find node under mouse.
-	GetCursorPos(&point);
-	m_treeCtrl.ScreenToClient(&point);
-
-	// Select the item that is at the point myPoint.
-	UINT uFlags;
-	HTREEITEM hItem = m_treeCtrl.HitTest(point, &uFlags);
-
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
+	if (hItem)
 	{
-		m_treeCtrl.SelectItem(hItem);
-		CBaseObject* pObj = (CBaseObject*)m_treeCtrl.GetItemData(hItem);
+		m_pTreeCtrl->SelectItem(hItem);
+		CBaseObject* pObj = reinterpret_cast<CBaseObject*>(m_pTreeCtrl->GetItemData(hItem));
 
 		if (!pObj)
-		{
 			return;
-		}
 
 		m_pSelItem = pObj;
+		QMenu menu(this);
+		auto addAction = [&menu](const QString& text, auto callback)
+		{
+			QObject::connect(menu.addAction(text), &QAction::triggered, callback);
+		};
 
-		// Create pop up menu.
-		CMenu menu;
-		menu.CreatePopupMenu();
-
-		// insert common items
-		//menu.AppendMenu( MF_STRING, ID_VEED_PART_SELECT, "Select" );
-
-		// check what kind of item we're clicking on
 		if (dynamic_cast<const CVehiclePrototype*>(pObj))
 		{
-			menu.AppendMenu(MF_STRING, ID_VEED_PART_NEW, "Add Part");
-			menu.AppendMenu(MF_STRING, ID_VEED_SEAT_NEW, "Add Seat");
-			menu.AppendMenu(MF_STRING, ID_VEED_COMPONENT_NEW, "Add Component");
-			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_NEW, "Add Helper");
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING, ID_VEED_HELPERS_SCALE, "Update Scale");
+			addAction(tr("Add Part"), [this]() { OnPartNew(); });
+			addAction(tr("Add Seat"), [this]() { OnSeatNew(); });
+			addAction(tr("Add Component"), [this]() { OnComponentNew(); });
+			addAction(tr("Add Helper"), [this]() { OnHelperNew(); });
+			menu.addSeparator();
+			addAction(tr("Update Scale"), [this]() { OnScaleHelpers(); });
 		}
 		else if (dynamic_cast<const CVehiclePart*>(pObj))
 		{
-			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
-			menu.AppendMenu(MF_STRING, ID_VEED_PART_DELETE, "Delete");
+			addAction(tr("Rename"), [this]() { OnHelperRename(); });
+			addAction(tr("Delete"), [this]() { OnDeleteItem(); });
 
 			CVehiclePart* pPart = (CVehiclePart*)pObj;
 
 			if (!pPart->IsLeaf())
 			{
-				menu.AppendMenu(MF_SEPARATOR);
-				menu.AppendMenu(MF_STRING, ID_VEED_PART_NEW, "Add Part");
-				menu.AppendMenu(MF_STRING, ID_VEED_SEAT_NEW, "Add Seat");
+				menu.addSeparator();
+				addAction(tr("Add Part"), [this]() { OnPartNew(); });
+				addAction(tr("Add Seat"), [this]() { OnSeatNew(); });
 			}
-			else
+			else if (pPart->GetPartClass() == PARTCLASS_WHEEL)
 			{
-				if (pPart->GetPartClass() == PARTCLASS_WHEEL)
-				{
-					menu.AppendMenu(MF_SEPARATOR);
-					menu.AppendMenu(MF_STRING, ID_VEED_EDIT_WHEELMASTER, "Edit Wheel Master");
-				}
+				menu.addSeparator();
+				addAction(tr("Edit Wheel Master"), [this]() { OnEditWheelMaster(); });
 			}
 		}
 		else if (dynamic_cast<const CVehicleSeat*>(pObj))
 		{
-			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
-			menu.AppendMenu(MF_STRING, ID_VEED_SEAT_DELETE, "Delete");
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING, ID_VEED_WEAPON_NEW, "Add Primary Weapon");
+			addAction(tr("Rename"), [this]() { OnHelperRename(); });
+			addAction(tr("Delete"), [this]() { OnDeleteItem(); });
+			menu.addSeparator();
+			addAction(tr("Add Primary Weapon"), [this]() { OnPrimaryWeaponNew(); });
 		}
 		else if (dynamic_cast<const CVehicleHelper*>(pObj))
 		{
 			if (!((CVehicleHelper*)pObj)->IsFromGeometry())
 			{
-				menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
-				menu.AppendMenu(MF_STRING, ID_VEED_HELPER_DELETE, "Delete");
+				addAction(tr("Rename"), [this]() { OnHelperRename(); });
+				addAction(tr("Delete"), [this]() { OnDeleteItem(); });
 			}
 		}
 		else if (dynamic_cast<const CVehicleComponent*>(pObj))
 		{
-			menu.AppendMenu(MF_STRING, ID_VEED_HELPER_RENAME, "Rename");
-			menu.AppendMenu(MF_STRING, ID_VEED_COMPONENT_DELETE, "Delete");
+			addAction(tr("Rename"), [this]() { OnHelperRename(); });
+			addAction(tr("Delete"), [this]() { OnDeleteItem(); });
 		}
 		else
-		{
 			CryLog("unknown item clicked");
-		}
 
-		GetCursorPos(&point);
-		menu.TrackPopupMenu(TPM_LEFTALIGN | TPM_LEFTBUTTON, point.x, point.y, this);
+		menu.exec(m_pTreeCtrl->viewport()->mapToGlobal(point));
 	}
-
-	/*CClipboard clipboard;
-	   bool bNoPaste = clipboard.IsEmpty();
-	   int pasteFlags = 0;
-	   if (bNoPaste)
-	   pasteFlags |= MF_GRAYED;*/
-
 }
 
 //////////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::OnPartSelect()
 {
-	HTREEITEM hSelItem = m_treeCtrl.GetSelectedItem();
-	CBaseObject* pSelPart = (CBaseObject*)m_treeCtrl.GetItemData(hSelItem);
+	VehicleTreeItem hSelItem = m_pTreeCtrl->GetSelectedItem();
+	CBaseObject* pSelPart = (CBaseObject*)m_pTreeCtrl->GetItemData(hSelItem);
 
 	if (pSelPart)
 	{
@@ -654,8 +307,8 @@ void CVehiclePartsPanel::OnPartNew()
 
 	// part creation
 
-	HTREEITEM hSelItem = m_treeCtrl.GetSelectedItem();
-	CBaseObject* pParent = (CBaseObject*)m_treeCtrl.GetItemData(hSelItem);
+	VehicleTreeItem hSelItem = m_pTreeCtrl->GetSelectedItem();
+	CBaseObject* pParent = (CBaseObject*)m_pTreeCtrl->GetItemData(hSelItem);
 
 	// create obj
 	CVehiclePart* pObj = (CVehiclePart*)GetIEditor()->GetObjectManager()->NewObject("VehiclePart");
@@ -679,8 +332,8 @@ void CVehiclePartsPanel::OnPartNew()
 				((CVehiclePart*)pParent)->AddPart(pObj);
 			}
 
-			HTREEITEM hItem = InsertTreeItem(pObj, hSelItem, true);
-			m_treeCtrl.EditLabel(hItem);
+			VehicleTreeItem hItem = InsertTreeItem(pObj, hSelItem, true);
+			m_pTreeCtrl->EditLabel(hItem);
 		}
 
 		pObj->signalChanged.Connect(this, &CVehiclePartsPanel::OnObjectEvent);
@@ -695,8 +348,8 @@ void CVehiclePartsPanel::OnComponentNew()
 	CScopedSuspendUndo susp;
 	assert(m_pSelItem);
 
-	HTREEITEM hSelItem = m_treeCtrl.GetSelectedItem();
-	CVehiclePrototype* pParent = (CVehiclePrototype*)m_treeCtrl.GetItemData(hSelItem);
+	VehicleTreeItem hSelItem = m_pTreeCtrl->GetSelectedItem();
+	CVehiclePrototype* pParent = (CVehiclePrototype*)m_pTreeCtrl->GetItemData(hSelItem);
 
 	// create obj
 	CVehicleComponent* pComp = (CVehicleComponent*)GetIEditor()->GetObjectManager()->NewObject("VehicleComponent");
@@ -711,8 +364,8 @@ void CVehiclePartsPanel::OnComponentNew()
 			pParent->AddComponent(pComp);
 			pComp->ResetPosition();
 
-			HTREEITEM hItem = InsertTreeItem(pComp, hSelItem, true);
-			m_treeCtrl.EditLabel(hItem);
+			VehicleTreeItem hItem = InsertTreeItem(pComp, hSelItem, true);
+			m_pTreeCtrl->EditLabel(hItem);
 		}
 
 		pComp->UpdateObjectFromVar();
@@ -729,8 +382,8 @@ void CVehiclePartsPanel::OnSeatNew()
 	CScopedSuspendUndo susp;
 	assert(m_pSelItem);
 
-	HTREEITEM hSelItem = m_treeCtrl.GetSelectedItem();
-	CBaseObject* pParent = (CBaseObject*)m_treeCtrl.GetItemData(hSelItem);
+	VehicleTreeItem hSelItem = m_pTreeCtrl->GetSelectedItem();
+	CBaseObject* pParent = (CBaseObject*)m_pTreeCtrl->GetItemData(hSelItem);
 
 	// create obj
 	CVehicleSeat* pSeat = (CVehicleSeat*)GetIEditor()->GetObjectManager()->NewObject("VehicleSeat");
@@ -746,8 +399,8 @@ void CVehiclePartsPanel::OnSeatNew()
 			pParent->AttachChild(pSeat);
 			pSeat->UpdateVarFromObject();
 
-			HTREEITEM hItem = InsertTreeItem(pSeat, hSelItem, true);
-			m_treeCtrl.EditLabel(hItem);
+			VehicleTreeItem hItem = InsertTreeItem(pSeat, hSelItem, true);
+			m_pTreeCtrl->EditLabel(hItem);
 		}
 
 		pSeat->signalChanged.Connect(this, &CVehiclePartsPanel::OnObjectEvent);
@@ -759,7 +412,7 @@ void CVehiclePartsPanel::OnSeatNew()
 //////////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::OnPrimaryWeaponNew()
 {
-	CVehicleSeat* pSeat = (CVehicleSeat*)m_treeCtrl.GetItemData(m_treeCtrl.GetSelectedItem());
+	CVehicleSeat* pSeat = (CVehicleSeat*)m_pTreeCtrl->GetItemData(m_pTreeCtrl->GetSelectedItem());
 
 	if (pSeat)
 	{
@@ -770,7 +423,7 @@ void CVehiclePartsPanel::OnPrimaryWeaponNew()
 //////////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::OnSecondaryWeaponNew()
 {
-	CVehicleSeat* pSeat = (CVehicleSeat*)m_treeCtrl.GetItemData(m_treeCtrl.GetSelectedItem());
+	CVehicleSeat* pSeat = (CVehicleSeat*)m_pTreeCtrl->GetItemData(m_pTreeCtrl->GetSelectedItem());
 
 	if (pSeat)
 	{
@@ -800,9 +453,9 @@ void CVehiclePartsPanel::OnHelperNew()
 }
 
 //////////////////////////////////////////////////////////////////////////////
-HTREEITEM CVehiclePartsPanel::InsertTreeItem(CBaseObject* pObj, CBaseObject* pParent, bool select /*=false*/)
+VehicleTreeItem CVehiclePartsPanel::InsertTreeItem(CBaseObject* pObj, CBaseObject* pParent, bool select /*=false*/)
 {
-	HTREEITEM hParentItem = (stl::find_in_map(m_partToTree, pParent, STreeItem())).item;
+	VehicleTreeItem hParentItem = (stl::find_in_map(m_partToTree, pParent, STreeItem())).item;
 
 	if (hParentItem)
 	{
@@ -813,7 +466,7 @@ HTREEITEM CVehiclePartsPanel::InsertTreeItem(CBaseObject* pObj, CBaseObject* pPa
 }
 
 //////////////////////////////////////////////////////////////////////////////
-HTREEITEM CVehiclePartsPanel::InsertTreeItem(CBaseObject* pObj, HTREEITEM hParent, bool select /*=false*/)
+VehicleTreeItem CVehiclePartsPanel::InsertTreeItem(CBaseObject* pObj, VehicleTreeItem hParent, bool select /*=false*/)
 {
 	IVeedObject* pVO = IVeedObject::GetVeedObject(pObj);
 
@@ -823,18 +476,18 @@ HTREEITEM CVehiclePartsPanel::InsertTreeItem(CBaseObject* pObj, HTREEITEM hParen
 	}
 
 	int icon = pVO->GetIconIndex();
-	HTREEITEM hItem = m_treeCtrl.InsertItem(pObj->GetName(), icon, icon, hParent);
+	VehicleTreeItem hItem = m_pTreeCtrl->InsertItem(pObj->GetName(), icon, icon, hParent);
 
-	m_treeCtrl.SetItemData(hItem, (DWORD_PTR)pObj);
-	m_treeCtrl.Expand(hParent, TVE_EXPAND);
+	m_pTreeCtrl->SetItemData(hItem, (quintptr)pObj);
+	m_pTreeCtrl->Expand(hParent, 0);
 
 	if (select)
 	{
-		m_treeCtrl.SelectItem(hItem);
+		m_pTreeCtrl->SelectItem(hItem);
 		m_pSelItem = pObj;
 	}
 
-	//m_treeCtrl.EditLabel(hItem);
+	//m_pTreeCtrl->EditLabel(hItem);
 
 	m_partToTree[pObj] = STreeItem(hItem, hParent);
 
@@ -846,14 +499,14 @@ void CVehiclePartsPanel::OnDeleteItem()
 {
 	CScopedSuspendUndo susp;
 
-	HTREEITEM hItem = m_treeCtrl.GetSelectedItem();
+	VehicleTreeItem hItem = m_pTreeCtrl->GetSelectedItem();
 
 	if (!hItem)
 	{
 		return;
 	}
 
-	CBaseObject* pObj = (CBaseObject*)m_treeCtrl.GetItemData(hItem);
+	CBaseObject* pObj = (CBaseObject*)m_pTreeCtrl->GetItemData(hItem);
 
 	if (pObj == m_pVehicle) // don't delete vehicle itself
 	{
@@ -873,8 +526,8 @@ CVehiclePart* CVehiclePartsPanel::GetPartForHelper(CVehicleHelper* pHelper)
 
 	if (it != m_partToTree.end())
 	{
-		HTREEITEM hParent = m_treeCtrl.GetParentItem(it->second.item);
-		CVehiclePart* pPart = (CVehiclePart*)m_treeCtrl.GetItemData(hParent);
+		VehicleTreeItem hParent = m_pTreeCtrl->GetParentItem(it->second.item);
+		CVehiclePart* pPart = (CVehiclePart*)m_pTreeCtrl->GetItemData(hParent);
 		return pPart;
 	}
 
@@ -893,65 +546,29 @@ void CVehiclePartsPanel::DeleteObject(CBaseObject* pObj)
 //////////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::OnHelperRename()
 {
-	HTREEITEM hItem = m_treeCtrl.GetSelectedItem();
-	assert(hItem);
+	if (VehicleTreeItem item = m_pTreeCtrl->GetSelectedItem())
+		m_pTreeCtrl->EditLabel(item);
+}
 
-	CEdit* pEdit = m_treeCtrl.EditLabel(hItem);
-
-	if (!pEdit)
-	{
-		CryLog("[CVehiclePartsPanel] CEdit for treeCtrl is NULL");
+//////////////////////////////////////////////////////////////////////////////
+void CVehiclePartsPanel::OnHelperRenameDone(VehicleTreeItem item)
+{
+	if (!item)
 		return;
-	}
-}
 
-//////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnHelperRenameDone(NMHDR* pNMHDR, LRESULT* pResult)
-{
+	CBaseObject* pObj = reinterpret_cast<CBaseObject*>(m_pTreeCtrl->GetItemData(item));
+	if (!pObj)
+		return;
+
+	const QByteArray newName = item->text(0).toUtf8();
+	if (strcmp(newName.constData(), pObj->GetName()) == 0)
+		return;
+
 	CScopedSuspendUndo susp;
-	LPNMTVDISPINFO pTVDispInfo = reinterpret_cast<LPNMTVDISPINFO>(pNMHDR);
-	TVITEM tvItem = pTVDispInfo->item;
+	pObj->SetName(newName.constData());
+	if (IVeedObject* pVO = IVeedObject::GetVeedObject(pObj))
+		pVO->UpdateVarFromObject();
 
-	if (tvItem.hItem && tvItem.pszText != 0)
-	{
-		m_treeCtrl.SetItemText(tvItem.hItem, tvItem.pszText);
-
-		if (CBaseObject* pObj = (CBaseObject*)m_treeCtrl.GetItemData(tvItem.hItem))
-		{
-			pObj->SetName(tvItem.pszText);
-
-			if (IVeedObject* pVO = IVeedObject::GetVeedObject(pObj))
-			{
-				pVO->UpdateVarFromObject();
-			}
-
-		}
-
-		*pResult = TRUE;
-	}
-
-	//m_treeCtrl.SortChildren(m_treeCtrl.GetParentItem(tvItem.hItem));
-
-	/*NM_TREEVIEW* pNMTreeView = (NM_TREEVIEW*)pNMHDR;
-	   TVITEM tvitem = (TVITEM)pNMTreeView->itemNew;
-	   HTREEITEM hItem = tvitem.hItem;*/
-
-}
-
-//////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::ExpandProps(CPropertyItem* pItem, bool expand /*=true*/)
-{
-	// expand all children and their children
-	for (int i = 0; i < pItem->GetChildCount(); ++i)
-	{
-		CPropertyItem* pChild = pItem->GetChild(i);
-		m_propsCtrl.Expand(pChild, true);
-
-		for (int j = 0; j < pChild->GetChildCount(); ++j)
-		{
-			m_propsCtrl.Expand(pChild->GetChild(j), true);
-		}
-	}
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -972,11 +589,12 @@ void CVehiclePartsPanel::UpdateVehiclePrototype(CVehiclePrototype* pProt)
 	m_pVehicle = pProt;
 	m_pRootVar = pProt->GetVehicleData()->GetRoot()->Clone(true);
 
-	m_propsCtrl.SetVehicleVar(m_pRootVar);
+	if (m_pPropsCtrl)
+		m_pPropsCtrl->SetVehicleVar(m_pRootVar);
 
 	ReloadTreeCtrl();
 
-	ShowAssetHelpers(m_toolsPanel.m_bAssetHelpers);
+	ShowAssetHelpers(m_pToolsPanel->ShowsAssetHelpers());
 
 	m_pVehicle->signalChanged.Connect(this, &CVehiclePartsPanel::OnObjectEvent);
 
@@ -992,12 +610,12 @@ void CVehiclePartsPanel::ReloadTreeCtrl()
 {
 	if (m_pVehicle)
 	{
-		m_treeCtrl.DeleteAllItems();
+		m_pTreeCtrl->DeleteAllItems();
 
 		int icon = IVeedObject::GetVeedObject(m_pVehicle)->GetIconIndex();
-		m_hVehicle = m_treeCtrl.InsertItem(m_pVehicle->GetCEntity()->GetEntityClass(), icon, icon, TVI_ROOT);
-		m_treeCtrl.SetItemData(m_hVehicle, (DWORD_PTR)m_pVehicle);
-		m_treeCtrl.Expand(m_hVehicle, TVE_EXPAND);
+		m_hVehicle = m_pTreeCtrl->InsertItem(m_pVehicle->GetCEntity()->GetEntityClass(), icon, icon, nullptr);
+		m_pTreeCtrl->SetItemData(m_hVehicle, (quintptr)m_pVehicle);
+		m_pTreeCtrl->Expand(m_hVehicle, 0);
 
 		FillParts(GetVariable());   // parse parts in vehicle xml
 		FillHelpers(GetVariable()); // add all helpers
@@ -1016,10 +634,10 @@ void CVehiclePartsPanel::OnApplyChanges(IVariable* pVar)
 	{
 		if (stricmp(pVar->GetName(), "name") == 0)
 		{
-			HTREEITEM hItem = m_treeCtrl.GetSelectedItem();
+			VehicleTreeItem hItem = m_pTreeCtrl->GetSelectedItem();
 			assert(hItem);
 
-			m_treeCtrl.SetItemText(hItem, pVar->GetDisplayValue());
+			m_pTreeCtrl->SetItemText(hItem, pVar->GetDisplayValue().c_str());
 		}
 		else if (stricmp(pVar->GetName(), "part") == 0)
 		{
@@ -1043,53 +661,11 @@ void CVehiclePartsPanel::UpdateVariables()
 }
 
 //////////////////////////////////////////////////////////////////////////////
-int CVehiclePartsPanel::OnCreate(LPCREATESTRUCT lpCreateStruct)
-{
-	int nRes = __super::OnCreate(lpCreateStruct);
-
-	CRect rc;
-	GetClientRect(rc);
-
-	CRect rcTree(0, 0, 200, 300);
-	CRect rcProp(0, rcTree.bottom, 200, rcTree.bottom + 200);
-
-	// Create left panel tree control.
-	m_treeCtrl.Create(WS_VISIBLE | WS_CHILD | WS_TABSTOP | TVS_HASBUTTONS | TVS_SHOWSELALWAYS |
-	                  TVS_LINESATROOT | TVS_HASLINES | TVS_FULLROWSELECT | TVS_EDITLABELS, rc, this, IDC_VEED_PARTS_TREE);
-
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_VEED_TREE, 16, RGB(255, 0, 255));
-	m_treeCtrl.SetImageList(&m_imageList, TVSIL_NORMAL);
-
-	m_treeCtrl.SetNoDrag(true);
-
-	// create tools panel
-	m_toolsPanel.Create(CPartsToolsPanel::IDD, this);
-	m_toolsPanel.ModifyStyle(0, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS);
-	m_toolsPanel.pPartsPanel = this;
-
-	// create property control
-	m_propsCtrl.Create(WS_CHILD | WS_VISIBLE, rc, this);
-
-	////////////////////////////////////////////////////////////////////////////
-	// Splitter stuff
-	////////////////////////////////////////////////////////////////////////////
-	m_vSplitter.CreateStatic(this, 1, 2, WS_CHILD | WS_VISIBLE, AFX_IDW_PANE_FIRST);
-	m_hSplitter.CreateStatic(&m_vSplitter, 2, 1, WS_CHILD | WS_VISIBLE, AFX_IDW_PANE_FIRST + 1);
-	m_vSplitter.SetPane(0, 0, &m_treeCtrl, CSize(250, rc.Height()));
-	m_vSplitter.SetPane(0, 1, &m_hSplitter, CSize(150, rc.Height()));
-	m_hSplitter.SetPane(0, 0, &m_toolsPanel, CSize(200, 180));
-	m_hSplitter.SetPane(1, 0, &m_propsCtrl, CSize(200, 200));
-	m_vSplitter.RecalcLayout();
-	m_hSplitter.RecalcLayout();
-	return nRes;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-CVehicleHelper* CVehiclePartsPanel::CreateHelperObject(const Vec3& pos, const Vec3& dir, const CString& name, bool unique, bool select, bool editLabel, bool isFromAsset, IVariable* pHelperVar /*=0*/)
+CVehicleHelper* CVehiclePartsPanel::CreateHelperObject(const Vec3& pos, const Vec3& dir, const string& name, bool unique, bool select, bool editLabel, bool isFromAsset, IVariable* pHelperVar /*=0*/)
 {
 	CScopedSuspendUndo susp;
 
-	if (name.GetLength() == 0) // don't allow to create nameless helpers
+	if (name.empty()) // don't allow to create nameless helpers
 	{
 		return 0;
 	}
@@ -1103,11 +679,11 @@ CVehicleHelper* CVehiclePartsPanel::CreateHelperObject(const Vec3& pos, const Ve
 
 		if (unique)
 		{
-			pObj->SetUniqName(name);
+			pObj->SetUniqName(name.c_str());
 		}
 		else
 		{
-			pObj->SetName(name);
+			pObj->SetName(name.c_str());
 		}
 
 		if (select)
@@ -1124,11 +700,11 @@ CVehicleHelper* CVehiclePartsPanel::CreateHelperObject(const Vec3& pos, const Ve
 		tm.SetTranslation(pos);
 		pObj->SetWorldTM(tm);
 
-		HTREEITEM hItem = InsertTreeItem(pObj, m_hVehicle, select);
+		VehicleTreeItem hItem = InsertTreeItem(pObj, m_hVehicle, select);
 
 		if (editLabel)
 		{
-			m_treeCtrl.EditLabel(hItem);
+			m_pTreeCtrl->EditLabel(hItem);
 		}
 
 		m_pVehicle->AddHelper(pObj, pHelperVar);
@@ -1179,7 +755,7 @@ void CVehiclePartsPanel::CreateHelpersFromStatObj(IStatObj* pObj, CVehiclePart* 
 			}
 
 			vPos = m_pVehicle->GetCEntity()->GetIEntity()->GetWorldTM().TransformPoint(vPos);
-			CString name(pSubObj->name);
+			string name(pSubObj->name);
 			CreateHelperObject(vPos, Vec3(FORWARD_DIRECTION), name, NOT_UNIQUE, NOT_SELECTED, NOT_EDIT_LABEL, FROM_ASSET);
 		}
 	}
@@ -1197,15 +773,15 @@ void CVehiclePartsPanel::ShowObject(TPartToTreeMap::iterator it, bool bShow)
 	if (!bShow)
 	{
 		// delete item from tree and set to 0 in map
-		m_treeCtrl.DeleteItem(it->second.item);
+		m_pTreeCtrl->DeleteItem(it->second.item);
 		it->second.item = 0;
 	}
 	else if (it->second.item == 0)
 	{
 		// if currently hidden, insert beneath parent item
 		int icon = IVeedObject::GetVeedObject(pObj)->GetIconIndex();
-		it->second.item = m_treeCtrl.InsertItem(pObj->GetName(), icon, icon, it->second.parent);
-		m_treeCtrl.SetItemData(it->second.item, (DWORD_PTR)pObj);
+		it->second.item = m_pTreeCtrl->InsertItem(pObj->GetName(), icon, icon, it->second.parent);
+		m_pTreeCtrl->SetItemData(it->second.item, (quintptr)pObj);
 
 		if (!it->second.item)
 		{
@@ -1295,7 +871,7 @@ void CVehiclePartsPanel::ShowAssetHelpers(bool bShow)
 void CVehiclePartsPanel::DeleteTreeItem(TPartToTreeMap::iterator it)
 {
 	// delete tree item, erase from map
-	m_treeCtrl.DeleteItem((*it).second.item);
+	m_pTreeCtrl->DeleteItem((*it).second.item);
 	m_partToTree.erase(it);
 }
 
@@ -1358,7 +934,7 @@ void CVehiclePartsPanel::FillAssetHelpers()
 
 					for (int32 jointId = 0; jointId < numJoints; jointId++)
 					{
-						CString jointName = rIDefaultSkeleton.GetJointNameByID(jointId);
+						string jointName = rIDefaultSkeleton.GetJointNameByID(jointId);
 
 						const QuatT& joint = pSkeletonPose->GetRelJointByID(jointId);
 
@@ -1461,20 +1037,20 @@ void CVehiclePartsPanel::FillSeats()
 			pSeatObj->SetVehicle(m_pVehicle);
 			pSeatObj->SetVariable(pSeatVar);
 
-			HTREEITEM hParentItem;
+			VehicleTreeItem hParentItem;
 
 			// attach to vehicle or parent part, if present
 			bool bPart = false;
 
 			if (IVariable* pPartVar = GetChildVar(pSeatVar, "part"))
 			{
-				CString sPart;
+				string sPart;
 				pPartVar->Get(sPart);
 				CVehiclePart* pPartObj = FindPart(sPart);
 
 				if (pPartObj)
 				{
-					VeedLog("Attaching Seat to part %s", sPart);
+					VeedLog("Attaching Seat to part %s", sPart.c_str());
 					pPartObj->AttachChild(pSeatObj);
 					hParentItem = (stl::find_in_map(m_partToTree, pPartObj, STreeItem())).item;
 					bPart = true;
@@ -1567,7 +1143,7 @@ void CVehiclePartsPanel::DeleteTreeObjects(const SObjectTypeQuery& typeQuery)
 		if (typeQuery.Matches((*it).first))
 		{
 			// delete tree item, delete editor object, erase from map
-			m_treeCtrl.DeleteItem((*it).second.item);
+			m_pTreeCtrl->DeleteItem((*it).second.item);
 			(*it).first->signalChanged.DisconnectObject(this);
 			m_pObjMan->DeleteObject(it->first);
 			m_partToTree.erase(it++);
@@ -1582,13 +1158,13 @@ void CVehiclePartsPanel::DeleteTreeObjects(const SObjectTypeQuery& typeQuery)
 }
 
 //////////////////////////////////////////////////////////////////////////////
-CVehiclePart* CVehiclePartsPanel::FindPart(CString name)
+CVehiclePart* CVehiclePartsPanel::FindPart(const string& name)
 {
 	for (TPartToTreeMap::iterator it = m_partToTree.begin(); it != m_partToTree.end(); ++it)
 	{
 		CBaseObject* pObj = (*it).first;
 
-		if (dynamic_cast<const CVehiclePart*>(pObj) && pObj->GetName() == name.GetString())
+		if (dynamic_cast<const CVehiclePart*>(pObj) && pObj->GetName() == name)
 		{
 			return (CVehiclePart*)pObj;
 		}
@@ -1621,7 +1197,7 @@ void CVehiclePartsPanel::FillComps(IVariablePtr pData)
 
 	CScopedSuspendUndo susp;
 
-	HTREEITEM hRoot = m_hVehicle;
+	VehicleTreeItem hRoot = m_hVehicle;
 
 	IVariable* pComps = GetChildVar(pData, "Components");
 
@@ -1654,7 +1230,7 @@ void CVehiclePartsPanel::FillComps(IVariablePtr pData)
 		}
 	}
 
-	ShowComps(m_toolsPanel.m_bComps);
+	ShowComps(m_pToolsPanel->ShowsComponents());
 
 }
 
@@ -1668,7 +1244,7 @@ int CVehiclePartsPanel::FillParts(IVariablePtr pData)
 		return 0;
 	}
 
-	HTREEITEM hRoot = m_hVehicle;
+	VehicleTreeItem hRoot = m_hVehicle;
 
 	IVariable* pParts = GetChildVar(pData, "Parts", false);
 
@@ -1693,10 +1269,10 @@ int CVehiclePartsPanel::FillParts(IVariablePtr pData)
 	}
 
 	// show/hide stuff according to display settings
-	ShowWheels(m_toolsPanel.m_bWheels);
+	ShowWheels(m_pToolsPanel->ShowsWheels());
 
 	//GetIEditor()->SetModifiedFlag();
-	m_treeCtrl.SortChildren(hRoot);
+	m_pTreeCtrl->SortChildren(hRoot);
 
 	return 0;
 }
@@ -1740,7 +1316,7 @@ void CVehiclePartsPanel::AddParts(IVariable* pParts, CBaseObject* pParent)
 		pPartObj->SetVehicle(m_pVehicle);
 		pPartObj->SetVariable(pPartVar);
 
-		HTREEITEM hParentItem;
+		VehicleTreeItem hParentItem;
 
 		// attach to vehicle or parent part, if present
 		if (pParent == m_pVehicle)
@@ -1763,8 +1339,8 @@ void CVehiclePartsPanel::AddParts(IVariable* pParts, CBaseObject* pParent)
 		}
 
 		int icon = IVeedObject::GetVeedObject(pPartObj)->GetIconIndex();
-		HTREEITEM hNewItem = m_treeCtrl.InsertItem(pPartObj->GetName(), icon, icon, hParentItem);
-		m_treeCtrl.SetItemData(hNewItem, (DWORD_PTR)pPartObj);
+		VehicleTreeItem hNewItem = m_pTreeCtrl->InsertItem(pPartObj->GetName(), icon, icon, hParentItem);
+		m_pTreeCtrl->SetItemData(hNewItem, (quintptr)pPartObj);
 		m_partToTree[pPartObj] = STreeItem(hNewItem, hParentItem);
 
 		pPartObj->signalChanged.Connect(this, &CVehiclePartsPanel::OnObjectEvent);
@@ -1788,7 +1364,7 @@ void CVehiclePartsPanel::AddParts(IVariable* pParts, CBaseObject* pParent)
 
 				if (pName && pPos)
 				{
-					CString name("UNKNOWN");
+					string name("UNKNOWN");
 					Vec3 pos;
 					pName->Get(name);
 					pPos->Get(pos);
@@ -1811,7 +1387,7 @@ void CVehiclePartsPanel::AddParts(IVariable* pParts, CBaseObject* pParent)
 		}
 
 		// sort children of new part
-		m_treeCtrl.SortChildren(hNewItem);
+		m_pTreeCtrl->SortChildren(hNewItem);
 	}
 }
 
@@ -1836,7 +1412,7 @@ void CVehiclePartsPanel::FillHelpers(IVariablePtr pData)
 
 			if (pName && pPos)
 			{
-				CString name("UNKNOWN");
+				string name("UNKNOWN");
 				Vec3 pos;
 				pName->Get(name);
 				pPos->Get(pos);
@@ -1858,8 +1434,8 @@ void CVehiclePartsPanel::FillHelpers(IVariablePtr pData)
 		}
 	}
 
-	ShowVeedHelpers(m_toolsPanel.m_bVeedHelpers);
-	ShowAssetHelpers(m_toolsPanel.m_bAssetHelpers);
+	ShowVeedHelpers(m_pToolsPanel->ShowsVehicleHelpers());
+	ShowAssetHelpers(m_pToolsPanel->ShowsAssetHelpers());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1876,8 +1452,8 @@ void CVehiclePartsPanel::OnObjectEvent(const CBaseObject* pObject, const CObject
 	{
 		if (event.m_type == OBJECT_ON_DELETE)
 		{
-			m_treeCtrl.DeleteItem(TVI_ROOT);
-			m_propsCtrl.DeleteAllItems();
+			m_pTreeCtrl->DeleteItem(nullptr);
+			m_pPropsCtrl->Clear();
 		}
 
 		return;
@@ -1885,46 +1461,21 @@ void CVehiclePartsPanel::OnObjectEvent(const CBaseObject* pObject, const CObject
 
 	if (event.m_type == OBJECT_ON_RENAME)
 	{
-		if (HTREEITEM hItem = (stl::find_in_map(m_partToTree, const_cast<CBaseObject*>(pObject), STreeItem())).item)
+		if (VehicleTreeItem hItem = (stl::find_in_map(m_partToTree, const_cast<CBaseObject*>(pObject), STreeItem())).item)
 		{
-			m_treeCtrl.SetItemText(hItem, pObject->GetName());
+			m_pTreeCtrl->SetItemText(hItem, pObject->GetName());
 		}
 	}
 	else if (event.m_type == OBJECT_ON_DELETE)
 	{
 		// remove from tree
-		if (HTREEITEM hItem = (stl::find_in_map(m_partToTree, const_cast<CBaseObject*>(pObject), STreeItem())).item)
+		if (VehicleTreeItem hItem = (stl::find_in_map(m_partToTree, const_cast<CBaseObject*>(pObject), STreeItem())).item)
 		{
-			m_treeCtrl.DeleteItem(hItem);
+			m_pTreeCtrl->DeleteItem(hItem);
 		}
 
 		m_partToTree.erase(const_cast<CBaseObject*>(pObject));
 	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-
-	CRect rc;
-	GetClientRect(rc);
-
-	// resize splitter window.
-	if (m_vSplitter.m_hWnd)
-	{
-		CRect rc;
-		GetClientRect(rc);
-		m_vSplitter.MoveWindow(rc, FALSE);
-	}
-
-	m_toolsPanel.RedrawWindow();
-
-	//if (m_treeCtrl.m_hWnd)
-	//m_treeCtrl.MoveWindow(0, 0, rc.right, rc.bottom, true);
-
-	//if (m_propsCtrl.m_hWnd)
-	// m_propsCtrl.MoveWindow( 0, 300, rc.right, rc.bottom, true );
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -1957,31 +1508,10 @@ void CVehiclePartsPanel::DeleteParts()
 }
 
 //////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnClose()
-{
-	OnPaneClose();
-}
-
-//////////////////////////////////////////////////////////////////////////////
-void CVehiclePartsPanel::OnDestroy()
-{
-	OnPaneClose();
-}
-
-//////////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::ReloadPropsCtrl()
 {
-	if (m_propsCtrl.GetRootItem() && m_propsCtrl.GetRootItem()->GetChildCount() > 0)
-	{
-		if (IVariablePtr pVar = m_propsCtrl.GetRootItem()->GetChild(0)->GetVariable())
-		{
-			m_propsCtrl.DeleteAllItems();
-			CVarBlock* block = new CVarBlock();
-			block->AddVariable(pVar);
-			m_propsCtrl.AddVarBlock(block);
-			m_propsCtrl.ExpandAll();
-		}
-	}
+	if (m_pPropsCtrl)
+		m_pPropsCtrl->Reload();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1992,7 +1522,7 @@ void CVehiclePartsPanel::OnSetPartClass(IVariable* pVar)
 //////////////////////////////////////////////////////////////////////////
 void CVehiclePartsPanel::OnEditWheelMaster()
 {
-	CWheelMasterDialog dlg(this);
+	CWheelMasterDialog dlg;
 
 	IVariable* pMaster = GetOrCreateChildVar(GetVariable(), "WheelMaster");
 	GetOrCreateChildVar(pMaster, "SubPartWheel", true, true);

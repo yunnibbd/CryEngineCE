@@ -84,16 +84,16 @@ void CTerrainLayerTexGen::Init(const int resolution)
 	}
 }
 
-bool CTerrainLayerTexGen::UpdateSectorLayers(CPoint sector)
+bool CTerrainLayerTexGen::UpdateSectorLayers(SEditorPoint sector)
 {
 	bool bFirstUsedLayer = true;
 
-	CRect sectorRect;
+	SEditorRect sectorRect;
 	GetSectorRect(sector, sectorRect);
 
 	CFloatImage hmap;                           // Local heightmap (scaled up to the target resolution)
 
-	CRect recHMap;
+	SEditorRect recHMap;
 	GetSectorRect(sector, recHMap);
 
 	const int iBorder = 2;
@@ -115,7 +115,7 @@ bool CTerrainLayerTexGen::UpdateSectorLayers(CPoint sector)
 			memset(&m_sectorGrid[0], 0, m_sectorGrid.size() * sizeof(m_sectorGrid[0]));
 		}
 
-		GetIEditorImpl()->GetHeightmap()->GetData(recHMap, m_resolution, CPoint(recHMap.left, recHMap.top), hmap, true, true);
+	GetIEditorImpl()->GetHeightmap()->GetData(recHMap, m_resolution, SEditorPoint(recHMap.left, recHMap.top), hmap, true, true);
 	}
 
 	int numLayers = GetLayerCount();
@@ -139,7 +139,7 @@ bool CTerrainLayerTexGen::UpdateSectorLayers(CPoint sector)
 				m_layers[i].m_pLayerMask = new CByteImage;
 			}
 
-			if (pLayer->UpdateMaskForSector(sector, sectorRect, m_resolution, CPoint(recHMap.left, recHMap.top), hmap, *m_layers[i].m_pLayerMask))
+		if (pLayer->UpdateMaskForSector(sector, sectorRect, m_resolution, SEditorPoint(recHMap.left, recHMap.top), hmap, *m_layers[i].m_pLayerMask))
 			{
 			}
 		}
@@ -157,7 +157,7 @@ bool CTerrainLayerTexGen::UpdateSectorLayers(CPoint sector)
 // configuration and write the result to surfaceTexture.
 // Also give out the results of the terrain lighting if pLightingBit is not NULL.
 ////////////////////////////////////////////////////////////////////////
-bool CTerrainLayerTexGen::GenerateSectorTexture(CPoint sector, const CRect& rect, int flags, CImageEx& surfaceTexture)
+bool CTerrainLayerTexGen::GenerateSectorTexture(SEditorPoint sector, const SEditorRect& rect, int flags, CImageEx& surfaceTexture)
 {
 	// set flags.
 	bool bShowWater = flags & ETTG_SHOW_WATER;
@@ -221,11 +221,11 @@ bool CTerrainLayerTexGen::GenerateSectorTexture(CPoint sector, const CRect& rect
 		bool bFirstLayer = true;
 
 		// Calculate sector rectangle.
-		CRect sectorRect;
+	SEditorRect sectorRect;
 		GetSectorRect(sector, sectorRect);
 
 		// Calculate surface texture rectangle.
-		CRect layerRc(sectorRect.left + rect.left, sectorRect.top + rect.top, sectorRect.left + rect.right, sectorRect.top + rect.bottom);
+		SEditorRect layerRc(sectorRect.left + rect.left, sectorRect.top + rect.top, sectorRect.left + rect.right, sectorRect.top + rect.bottom);
 
 		CByteImage layerMask;
 
@@ -332,7 +332,7 @@ bool CTerrainLayerTexGen::GenerateSectorTexture(CPoint sector, const CRect& rect
 	return true;
 }
 
-void CTerrainLayerTexGen::GetSectorRect(CPoint sector, CRect& rect)
+void CTerrainLayerTexGen::GetSectorRect(SEditorPoint sector, SEditorRect& rect)
 {
 	rect.left = sector.x * m_sectorResolution;
 	rect.top = sector.y * m_sectorResolution;
@@ -355,21 +355,21 @@ void CTerrainLayerTexGen::Log(const char* format, ...)
 	CLogFile::WriteLine(szBuffer);
 }
 
-int CTerrainLayerTexGen::GetSectorFlags(CPoint sector)
+int CTerrainLayerTexGen::GetSectorFlags(SEditorPoint sector)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	int index = sector.x + sector.y * m_numSectors;
 	return m_sectorGrid[index].m_Flags;
 }
 
-CTerrainLayerTexGen::CTexSectorInfo& CTerrainLayerTexGen::GetCTexSectorInfo(CPoint sector)
+CTerrainLayerTexGen::CTexSectorInfo& CTerrainLayerTexGen::GetCTexSectorInfo(SEditorPoint sector)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	int index = sector.x + sector.y * m_numSectors;
 	return m_sectorGrid[index];
 }
 
-void CTerrainLayerTexGen::SetSectorFlags(CPoint sector, int flags)
+void CTerrainLayerTexGen::SetSectorFlags(SEditorPoint sector, int flags)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	m_sectorGrid[sector.x + sector.y * m_numSectors].m_Flags |= flags;

@@ -3,8 +3,7 @@
 #pragma once
 
 #include "SandboxAPI.h"
-#include "Dialogs/ToolbarDialog.h"
-#include "Controls/ColorCtrl.h"
+#include <EditorFramework/Editor.h>
 
 #include "HyperGraphView.h"
 #include "HyperGraphEditorTree.h"
@@ -25,21 +24,27 @@ class CHyperGraphsTreeCtrl;
 class CHyperGraphComponentsReportCtrl;
 class CBaseObject;
 class QPoint;
+class QAction;
+class QMenu;
+class QCollapsibleFrame;
+class QLabel;
+class QSplitter;
 class QVarBlockPropertyTree;
-class QWinWidget;
+class QVBoxLayout;
 struct CObjectEvent;
 
 
 //////////////////////////////////////////////////////////////////////////
 //! Main Editor Window for HyperGraph. Holds all the other panels such as the graph view, tree list, breakpoints panel, etc.
-class SANDBOX_API CHyperGraphDialog : public CXTPFrameWnd, private IEditorNotifyListener, private IHyperGraphManagerListener
+class SANDBOX_API CHyperGraphDialog : public CDockableEditor, private IEditorNotifyListener, private IHyperGraphManagerListener
 {
-	DECLARE_DYNCREATE(CHyperGraphDialog)
+	Q_OBJECT
 public:
-	CHyperGraphDialog();
-	~CHyperGraphDialog();
+	explicit CHyperGraphDialog(QWidget* pParent = nullptr);
+	~CHyperGraphDialog() override;
 
-	BOOL Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd);
+	const char* GetEditorName() const override { return "Flow Graph"; }
+	QRect       GetPaneRect() override { return QRect(0, 0, 1200, 800); }
 
 	//! Get the viewport that displays the graph nodes and edges.
 	CHyperGraphView*      GetGraphView() { return &m_view; }
@@ -69,12 +74,11 @@ public:
 	void                  ReloadGraphTreeList() { m_graphsTreeCtrl.FullReload(); }
 	void                  ReloadComponents() { if (m_pComponentsReportCtrl) m_pComponentsReportCtrl->Reload(); }
 
-	void                  CreateNodeFromList(const CString& nodeClass, const QPoint& globalPosition);
+	void                  CreateNodeFromList(const string& nodeClass, const QPoint& globalPosition);
 	void                  ShowBreakpointItem(const SBreakpointItem& breakpointItem);
 
-	typedef std::vector<HTREEITEM> TDTreeItems;
-
-	enum { IDD = IDD_TRACKVIEWDIALOG };
+	using TreeItem = CHyperGraphsTreeCtrl::Item;
+	using TDTreeItems = CHyperGraphsTreeCtrl::TDTreeItems;
 
 	enum EContextMenuID
 	{
@@ -99,62 +103,36 @@ public:
 	};
 
 protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual void            OnOK() {}
-	virtual void            OnCancel() {}
-
-	virtual BOOL            PreTranslateMessage(MSG* pMsg);
-	virtual BOOL            OnInitDialog();
-	virtual void            PostNcDestroy();
-	afx_msg void            OnDestroy();
-	afx_msg void            OnFileNew();
-	afx_msg void            OnFileOpen();
-	afx_msg void            OnFileSaveAllExternal();
-	afx_msg void            OnFileNewAction();
-	afx_msg void            OnFileNewUIAction();
-	afx_msg void            OnFileNewCustomAction();
-	afx_msg void            OnFileNewMatFXGraph();
-	afx_msg void            OnFileNewGlobalFGModule();
-	afx_msg void            OnFileNewLevelFGModule();
-	afx_msg void            OnFileImport();
-	afx_msg void            OnFileExport();
-	afx_msg void            OnFileExportSelection();
-	afx_msg void            OnEditGraphTokens();
-	afx_msg void            OnEditModuleInputsOutputs();
-	afx_msg LRESULT         OnDockingPaneNotify(WPARAM wParam, LPARAM lParam);
-	afx_msg void            OnGraphsRightClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void            OnGraphsDblClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void            OnGraphsSelChanged(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void            OnPlay();
-	afx_msg void            OnStop();
-	afx_msg void            OnToggleDebug();
-	afx_msg void            OnEraseDebug();
-	afx_msg void            OnPause();
-	afx_msg void            OnStep();
-	afx_msg void            OnUpdatePlay(CCmdUI* pCmdUI);
-	afx_msg void            OnUpdateStep(CCmdUI* pCmdUI);
-	afx_msg void            OnUpdateDebug(CCmdUI* pCmdUI);
-	afx_msg void            OnFind();
-	afx_msg BOOL            OnComponentsViewToggle(UINT nID);
-	afx_msg void            OnComponentsViewUpdate(CCmdUI* pCmdUI);
-	afx_msg BOOL            OnDebugFlowgraphTypeToggle(UINT nID);
-	afx_msg void            OnDebugFlowgraphTypeUpdate(CCmdUI* pCmdUI);
-	afx_msg BOOL            OnToggleBar(UINT nID);
-	afx_msg void            OnUpdateControlBar(CCmdUI* pCmdUI);
-	afx_msg int             OnCreateControl(LPCREATECONTROLSTRUCT lpCreateControl);
-	afx_msg void            OnNavListBoxControlSelChange(NMHDR* pNMHDR, LRESULT* pRes);
-	afx_msg void            OnNavListBoxControlPopup(NMHDR* pNMHDR, LRESULT* pRes);
-	afx_msg void            OnUpdateNav(CCmdUI* pCmdUI);
-	afx_msg void            OnNavForward();
-	afx_msg void            OnNavBack();
-	afx_msg void            OnUndo();
-	afx_msg void            OnRedo();
-	afx_msg void            OnSave();
-	afx_msg void            OnCustomize();
-	afx_msg void            OnExportShortcuts();
-	afx_msg void            OnImportShortcuts();
-	virtual BOOL            OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo);
+	void OnFileNew();
+	void OnFileSaveAllExternal();
+	void OnFileNewAction();
+	void OnFileNewUIAction();
+	void OnFileNewCustomAction();
+	void OnFileNewMatFXGraph();
+	void OnFileNewGlobalFGModule();
+	void OnFileNewLevelFGModule();
+	void OnFileImport();
+	void OnFileExport();
+	void OnFileExportSelection();
+	void OnEditGraphTokens();
+	void OnEditModuleInputsOutputs();
+	void OnGraphsRightClick();
+	void OnGraphsDblClick();
+	void OnGraphsSelChanged();
+	void OnPlay();
+	void OnStop();
+	void OnToggleDebug();
+	void OnEraseDebug();
+	void OnPause();
+	void OnStep();
+	bool OnFind() override;
+	void OnComponentsViewToggle(uint32 flag);
+	void OnDebugFlowgraphTypeToggle(uint32 type);
+	void OnNavForward();
+	void OnNavBack();
+	void OnUndo();
+	void OnRedo();
+	void OnSave();
 
 	void                    NewGraph();
 	void                    SaveGraph(CHyperGraph* pGraph);
@@ -162,9 +140,9 @@ protected:
 	void                    ExportGraphSelection();
 
 	void                    DisableGraph(CHyperFlowGraph* pFlowGraph, bool bEnable);
-	void                    EnableItems(HTREEITEM hItem, bool bEnable, bool bRecurse);
+	void                    EnableItems(TreeItem pItem, bool bEnable, bool bRecurse);
 
-	void                    RenameFlowGraph(CHyperFlowGraph* pFlowGraph, CString newName);
+	void                    RenameFlowGraph(CHyperFlowGraph* pFlowGraph, const string& newName);
 
 	void                    UpdateNavHistory();
 
@@ -172,7 +150,7 @@ protected:
 	// The current policy will make the menu have only the menu items that are common
 	// to the entire selection.
 	// OBS: renaming is only allowed for single selections.
-	bool CreateContextMenu(CMenu& roMenu, TDTreeItems& rchSelectedItems);
+	bool CreateContextMenu(QMenu& menu, TDTreeItems& rchSelectedItems);
 
 	// This function will take the result of the menu and will process its
 	// results applying the appropriate changes.
@@ -182,15 +160,15 @@ protected:
 	// This set of functions is used to help determining which menu items will
 	// be available. Their usage is not 100% efficient, still, they improved
 	// the readability of the code and thus made refactoring a lot easier.
-	bool IsAnEntityFolderOrSubFolder(HTREEITEM hSelectedItem);
-	bool IsAnEntitySubFolder(HTREEITEM hSelectedItem);
+	bool IsAnEntityFolderOrSubFolder(TreeItem pSelectedItem);
+	bool IsAnEntitySubFolder(TreeItem pSelectedItem);
 	// As both values, true or false would have interpretations,
 	// we need to add another flag identifying if the result
-	bool IsGraphEnabled(HTREEITEM hSelectedItem, bool& boIsEnabled);
-	bool IsOwnedByAnEntity(HTREEITEM hSelectedItem);
-	bool IsAssociatedToFlowGraph(HTREEITEM hSelectedItem);
-	bool IsGraphType(HTREEITEM hSelectedItem, IFlowGraph::EFlowGraphType type);
-	bool IsEnabledForDebugging(HTREEITEM hSelectedItem);
+	bool IsGraphEnabled(TreeItem pSelectedItem, bool& boIsEnabled);
+	bool IsOwnedByAnEntity(TreeItem pSelectedItem);
+	bool IsAssociatedToFlowGraph(TreeItem pSelectedItem);
+	bool IsGraphType(TreeItem pSelectedItem, IFlowGraph::EFlowGraphType type);
+	bool IsEnabledForDebugging(TreeItem pSelectedItem);
 
 
 private:
@@ -200,7 +178,7 @@ private:
 
 	void NewFGModule(bool bGlobal = true);
 	//! Outputs a name for the graph, including type and filename, or just the name in the short version.
-	void GetGraphPrettyName(CHyperGraph* pGraph, CString& computedName, bool shortVersion);
+	void GetGraphPrettyName(CHyperGraph* pGraph, string& computedName, bool shortVersion);
 
 	//! Update the title/status bar with the graphs name or with a null graph to clear it.
 	void UpdateTitle(CHyperGraph* pGraph);
@@ -215,42 +193,40 @@ private:
 	void LoadPersonalization();
 	void SavePersonalization();
 
+	void BuildInterface();
+	void BuildMenusAndToolbar(QVBoxLayout* pRootLayout);
 	void CreateRightPane();
 	void CreateLeftPane();
-	CXTPDockingPaneManager* GetDockingPaneManager() { return &m_paneManager; }
 
-
-
-	CXTPDockingPaneManager            m_paneManager;
-	CXTPTaskPanel                     m_wndTaskPanel;
-	QWinWidget*                       m_pPropertiesHost;
+	QWidget*                          m_pPropertiesHost;
 	QVarBlockPropertyTree*            m_pPropertiesTree;
+	QCollapsibleFrame*                m_pSelectedInputsFrame;
+	QCollapsibleFrame*                m_pSelectedNodeInfoFrame;
+	QCollapsibleFrame*                m_pGraphPropertiesFrame;
+	QCollapsibleFrame*                m_pGraphTokensFrame;
 
-	CXTPStatusBar                     m_titleBar; //! displays the name/path of the current graph. technically it's a status bar
+	QLabel*                           m_pTitleBar;
 	bool                              m_isTitleBarVisible; //! if the title bar is being displayed. saved to personalization.
 
 	CHyperGraphView                   m_view; //! main 2D viewport that displays the graph nodes and edges.
 
 	CHyperGraphsTreeCtrl              m_graphsTreeCtrl; //! panel with the tree list of available graphs.
 
-	QWinWidget*                       m_pComponentsHost;
-	CWnd                              m_componentsHostWindow;
 	CHyperGraphComponentsReportCtrl*  m_pComponentsReportCtrl; //! tree list of available nodes per category.
 	uint32                            m_componentsViewMask; //! which node categories (EFLN_DEBUG, EFLN_ADVANCED..) should be displayed.
 
 	CFlowGraphSearchCtrl*             m_pSearchOptionsView; //! panel with the input and options for searching.
 	CFlowGraphSearchResultsCtrl*      m_pSearchResultsCtrl; //! panel with the sortable result list of the search.
-	QWinWidget*                       m_pSearchOptionsHost;
-	QWinWidget*                       m_pSearchResultsHost;
-	CWnd                              m_searchOptionsHostWindow;
-	CWnd                              m_searchResultsHostWindow;
 
-	QWinWidget*                       m_pBreakpointsHost;
-	CWnd                              m_breakpointsHostWindow;
 	CBreakpointsTreeCtrl*             m_pBreakpointsTreeCtrl; //! panel with the breakpoints list.
+	QSplitter*                        m_pMainSplitter;
+	QSplitter*                        m_pLeftSplitter;
+	QSplitter*                        m_pRightSplitter;
+	QAction*                          m_pPlayAction;
+	QAction*                          m_pStopAction;
+	QAction*                          m_pDebugAction;
+	QAction*                          m_pStepAction;
 
-	CXTPTaskPanelGroup*               m_pPropertiesFolder; //! panel with the selected node's inputs.
-	CXTPTaskPanelGroupItem*           m_pPropertiesItem; //! internal content of m_pPropertiesFolder.
 	CHGSelNodeInfoPanel*              m_pSelNodeInfo; //! panel with the selected node information. inside the Properties panel.
 	CHGGraphPropsPanel*               m_pGraphProperties; //! panel with the current graph properties. inside the Properties panel.
 	CFlowGraphTokensCtrl*             m_pGraphTokens; //! panel with the tokens of the current graph. inside the Properties panel.

@@ -98,7 +98,7 @@ protected:
 	bool         HitTest(HitContext& hc) override;
 	bool         HitTestRect(HitContext& hc) override;
 	void         Serialize(CObjectArchive& ar) override;
-	int          MouseCreateCallback(IDisplayViewport* pView, EMouseEvent event, CPoint& point, int flags) override;
+	int          MouseCreateCallback(IDisplayViewport* pView, EMouseEvent event, POINT& point, int flags) override;
 	virtual bool IsScalable() const override  { return !m_isEditMode; }
 	virtual bool IsRotatable() const override { return !m_isEditMode; }
 

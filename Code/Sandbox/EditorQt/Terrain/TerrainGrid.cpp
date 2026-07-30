@@ -77,7 +77,7 @@ void CTerrainGrid::SetResolution(int resolution)
 	}
 }
 
-CTerrainSector* CTerrainGrid::GetSector(CPoint sector)
+CTerrainSector* CTerrainGrid::GetSector(SEditorPoint sector)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	int index = sector.x + sector.y * m_numSectors;
@@ -86,18 +86,18 @@ CTerrainSector* CTerrainGrid::GetSector(CPoint sector)
 	return m_sectorGrid[index];
 }
 
-CPoint CTerrainGrid::SectorToTexture(CPoint sector)
+SEditorPoint CTerrainGrid::SectorToTexture(SEditorPoint sector)
 {
-	return CPoint(sector.x * m_sectorResolution, sector.y * m_sectorResolution);
+	return SEditorPoint(sector.x * m_sectorResolution, sector.y * m_sectorResolution);
 }
 
-CPoint CTerrainGrid::WorldToSector(const Vec3& wp)
+SEditorPoint CTerrainGrid::WorldToSector(const Vec3& wp)
 {
 	//swap x/y
-	return CPoint(int(wp.y / m_sectorSize), int(wp.x / m_sectorSize));
+	return SEditorPoint(int(wp.y / m_sectorSize), int(wp.x / m_sectorSize));
 }
 
-Vec3 CTerrainGrid::SectorToWorld(CPoint sector)
+Vec3 CTerrainGrid::SectorToWorld(SEditorPoint sector)
 {
 	//swap x/y
 	return Vec3(sector.y * m_sectorSize, sector.x * m_sectorSize, 0);
@@ -109,7 +109,7 @@ Vec2 CTerrainGrid::WorldToTexture(const Vec3& wp)
 	return Vec2(wp.y * m_pixelsPerMeter, wp.x * m_pixelsPerMeter);
 }
 
-void CTerrainGrid::GetSectorRect(CPoint sector, CRect& rect)
+void CTerrainGrid::GetSectorRect(SEditorPoint sector, SEditorRect& rect)
 {
 	rect.left = sector.x * m_sectorResolution;
 	rect.top = sector.y * m_sectorResolution;
@@ -117,7 +117,7 @@ void CTerrainGrid::GetSectorRect(CPoint sector, CRect& rect)
 	rect.bottom = rect.top + m_sectorResolution;
 }
 
-int CTerrainGrid::LockSectorTexture(CPoint sector, const uint32 dwTextureResolution, bool& bTextureWasRecreated)
+int CTerrainGrid::LockSectorTexture(SEditorPoint sector, const uint32 dwTextureResolution, bool& bTextureWasRecreated)
 {
 	CTerrainSector* st = GetSector(sector);
 	assert(st);
@@ -154,7 +154,7 @@ int CTerrainGrid::LockSectorTexture(CPoint sector, const uint32 dwTextureResolut
 	return st->textureId;
 }
 
-void CTerrainGrid::UnlockSectorTexture(CPoint sector)
+void CTerrainGrid::UnlockSectorTexture(SEditorPoint sector)
 {
 	CTerrainSector* st = GetSector(sector);
 	assert(st);

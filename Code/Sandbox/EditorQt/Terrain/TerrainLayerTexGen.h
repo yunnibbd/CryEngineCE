@@ -1,6 +1,7 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #pragma once
+#include <EditorGeometry.h>
 #include <Util/Image.h>
 
 class CLayer;
@@ -47,7 +48,7 @@ public:
 	//   pOcclusionSurfaceTexture - optional occlusion surface texture
 	// Return:
 	//   true if texture was generated.
-	bool GenerateSectorTexture(CPoint sector, const CRect& rect, int flags, CImageEx& surfaceTexture);
+	bool GenerateSectorTexture(SEditorPoint sector, const SEditorRect& rect, int flags, CImageEx& surfaceTexture);
 
 	// Query layer mask for pointer to layer.
 	CByteImage* GetLayerMask(CLayer* layer);
@@ -75,13 +76,13 @@ private:
 	// Sectors.
 	//////////////////////////////////////////////////////////////////////////
 	// Get rectangle for this sector.
-	void            GetSectorRect(CPoint sector, CRect& rect);
+	void            GetSectorRect(SEditorPoint sector, SEditorRect& rect);
 	// Get terrain sector info.
-	CTexSectorInfo& GetCTexSectorInfo(CPoint sector);
+	CTexSectorInfo& GetCTexSectorInfo(SEditorPoint sector);
 	// Get terrain sector.
-	int             GetSectorFlags(CPoint sector);
+	int             GetSectorFlags(SEditorPoint sector);
 	// Add flags to sector.
-	void            SetSectorFlags(CPoint sector, int flags);
+	void            SetSectorFlags(SEditorPoint sector, int flags);
 
 	//////////////////////////////////////////////////////////////////////////
 	// Layers.
@@ -97,7 +98,7 @@ private:
 	// Prepare texture layers for usage.
 	// Autogenerate layer masks that needed,
 	// Rescale layer masks to requested size.
-	bool UpdateSectorLayers(CPoint sector);
+	bool UpdateSectorLayers(SEditorPoint sector);
 
 	// Log generation progress.
 	void Log(const char* format, ...);

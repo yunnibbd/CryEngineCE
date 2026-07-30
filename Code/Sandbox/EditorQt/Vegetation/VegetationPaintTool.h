@@ -4,6 +4,7 @@
 #include "LevelEditor/Tools/EditTool.h"
 
 #include <CrySandbox/CrySignal.h>
+#include <EditorGeometry.h>
 #include "Qt/Widgets/QEditToolButton.h"
 
 struct CVegetationInstance;
@@ -29,7 +30,7 @@ public:
 	float                                    GetBrushRadius() const { return m_brushRadius; }
 
 	void                                     PaintBrush();
-	void                                     PlaceThing(CViewport* pView, const CPoint& point);
+	void                                     PlaceThing(CViewport* pView, const SEditorPoint& point);
 
 	static QEditToolButtonPanel::SButtonInfo CreatePaintToolButtonInfo();
 	static float                             GetMinBrushRadius();
@@ -51,14 +52,14 @@ private:
 	void SetModified(AABB& bounds, bool notifySW = true);
 
 	// Specific mouse events handlers.
-	void OnLButtonDown(CViewport* pView, int flags, const CPoint& point);
+	void OnLButtonDown(CViewport* pView, int flags, const SEditorPoint& point);
 	void OnLButtonUp();
-	void OnMouseMove(CViewport* pView, int flags, const CPoint& point);
+	void OnMouseMove(CViewport* pView, int flags, const SEditorPoint& point);
 	void SetBrushRadiusWithSignal(float radius);
 
 private:
 	Vec3               m_pointerPos;
-	CPoint             m_prevMousePos;
+	SEditorPoint       m_prevMousePos;
 	CVegetationMap*    m_vegetationMap;
 	bool               m_isAffectedByBrushes;
 	float              m_brushRadius;

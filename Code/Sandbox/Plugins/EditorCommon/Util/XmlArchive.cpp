@@ -2,22 +2,24 @@
 
 #include "stdafx.h"
 #include "XmlArchive.h"
+#include "Util/EditorBinaryArchive.h"
 #include "Util/PakFile.h"
 #include "QtUtil.h"
 #include <IEditor.h>
 #include <QDir>
+#include <QFile>
 
 bool CXmlArchive::Load(const string& file)
 {
 	bLoading = true;
 
-	CFile cFile;
-	if (!cFile.Open(file, CFile::modeRead))
+	QFile dataFile(QtUtil::ToQString(file));
+	if (!dataFile.open(QIODevice::ReadOnly))
 	{
 		CryLog("Warning: Loading of %s failed", (const char*)file);
 		return false;
 	}
-	CArchive ar(&cFile, CArchive::load);
+	CEditorBinaryArchive ar(dataFile, CEditorBinaryArchive::Mode::Load);
 
 	string str;
 	ar >> str;
@@ -32,7 +34,7 @@ bool CXmlArchive::Load(const string& file)
 		return false;
 	}
 
-	root = XmlHelpers::LoadXmlFromBuffer(str.GetBuffer(), str.GetLength());
+	root = XmlHelpers::LoadXmlFromBuffer(str.data(), str.length());
 	if (!root)
 	{
 		CryLog("Warning: Loading of %s failed", (const char*)file);
@@ -63,19 +65,16 @@ void CXmlArchive::Save(const string& file)
 
 	bLoading = false;
 
-	CFile cFile;
-	// Open the file for writing, create it if needed
-	if (!cFile.Open(filename, CFile::modeCreate | CFile::modeWrite))
+	QFile dataFile(QtUtil::ToQString(filename));
+	if (!dataFile.open(QIODevice::WriteOnly | QIODevice::Truncate))
 	{
 		CryLog("Warning: Saving of %s failed", filename.GetBuffer());
 		return;
 	}
-	// Create the archive object
-	CArchive ar(&cFile, CArchive::store);
+	CEditorBinaryArchive ar(dataFile, CEditorBinaryArchive::Mode::Store);
 
 	_smart_ptr<IXmlStringData> pXmlStrData = root->getXMLData(5000000);
 
-	// Need convert to string for CArchive::operator<<
 	string str = pXmlStrData->GetString();
 	ar << str;
 

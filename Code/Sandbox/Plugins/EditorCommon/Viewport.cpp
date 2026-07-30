@@ -218,11 +218,11 @@ void CViewport::OnDeactivate()
 
 void CViewport::GetResolution(int& x, int& y)
 {
-	CRect rectViewport;
-	GetClientRect(rectViewport);
+	RECT rectViewport;
+	GetClientRect(&rectViewport);
 
-	x = rectViewport.Width();
-	y = rectViewport.Height();
+	x = rectViewport.right - rectViewport.left;
+	y = rectViewport.bottom - rectViewport.top;
 }
 
 void CViewport::ResetContent()
@@ -255,7 +255,7 @@ void CViewport::Update()
 
 POINT CViewport::WorldToView(const Vec3& wp) const
 {
-	CPoint p;
+	POINT p;
 	p.x = wp.x;
 	p.y = wp.y;
 	return p;
@@ -263,7 +263,7 @@ POINT CViewport::WorldToView(const Vec3& wp) const
 
 Vec3 CViewport::WorldToView3D(const Vec3& wp, int nFlags) const
 {
-	CPoint p = WorldToView(wp);
+	POINT p = WorldToView(wp);
 	Vec3 out;
 	out.x = p.x;
 	out.y = p.y;
@@ -322,9 +322,12 @@ void CViewport::ResetSelectionRegion()
 
 void CViewport::SetSelectionRectangle(POINT p1, POINT p2)
 {
-	CRect selectedRect(p1, p2);
-	selectedRect.NormalizeRect();
-	m_selectedRect = selectedRect;
+	m_selectedRect = RECT{
+		std::min(p1.x, p2.x),
+		std::min(p1.y, p2.y),
+		std::max(p1.x, p2.x),
+		std::max(p1.y, p2.y)
+	};
 }
 
 void CViewport::OnDragSelectRectangle(POINT pnt1, POINT pnt2, bool bNormilizeRect)
@@ -344,12 +347,16 @@ void CViewport::OnDragSelectRectangle(POINT pnt1, POINT pnt2, bool bNormilizeRec
 	}
 	else
 	{
-		CRect rc(pnt1, pnt2);
-		rc.NormalizeRect();
-		box.Add(ViewToWorld(CPoint(rc.left, rc.top)));
-		box.Add(ViewToWorld(CPoint(rc.right, rc.top)));
-		box.Add(ViewToWorld(CPoint(rc.left, rc.bottom)));
-		box.Add(ViewToWorld(CPoint(rc.right, rc.bottom)));
+		const RECT rc{
+			std::min(pnt1.x, pnt2.x),
+			std::min(pnt1.y, pnt2.y),
+			std::max(pnt1.x, pnt2.x),
+			std::max(pnt1.y, pnt2.y)
+		};
+		box.Add(ViewToWorld(POINT{ rc.left, rc.top }));
+		box.Add(ViewToWorld(POINT{ rc.right, rc.top }));
+		box.Add(ViewToWorld(POINT{ rc.left, rc.bottom }));
+		box.Add(ViewToWorld(POINT{ rc.right, rc.bottom }));
 	}
 
 	box.min.z = -10000;
@@ -402,7 +409,7 @@ void CViewport::AssignConstructionPlane(const Vec3& p1, const Vec3& p2, const Ve
 
 void CViewport::MakeSnappingGridPlane(ELevelEditorAxis axis)
 {
-	CPoint cursor;
+	POINT cursor;
 	GetCursorPos(&cursor);
 	ScreenToClient(&cursor);
 	Vec3 raySrc(0, 0, 0), rayDir(1, 0, 0);
@@ -667,8 +674,8 @@ bool CViewport::IsBoundsVisible(const AABB& box) const
 
 bool CViewport::HitTestLine(const Vec3& lineP1, const Vec3& lineP2, const POINT& hitpoint, int pixelRadius, float* pToCameraDistance) const
 {
-	CPoint p1 = WorldToView(lineP1);
-	CPoint p2 = WorldToView(lineP2);
+	POINT p1 = WorldToView(lineP1);
+	POINT p2 = WorldToView(lineP2);
 
 	float dist = PointToLineDistance2D(Vec3(p1.x, p1.y, 0), Vec3(p2.x, p2.y, 0), Vec3(hitpoint.x, hitpoint.y, 0));
 	if (dist <= pixelRadius)

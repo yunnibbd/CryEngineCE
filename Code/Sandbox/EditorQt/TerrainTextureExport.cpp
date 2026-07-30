@@ -363,7 +363,7 @@ void CTerrainTextureExport::ChangeResolution()
 			for (int sectorY = 0; sectorY < sectorsY; ++sectorY)
 			{
 				for (int sectorX = 0; sectorX < sectorsX; ++sectorX)
-					pHeightmap->UpdateSectorTexture(CPoint(sectorX + tileX * sectorsY, sectorY + tileY * sectorsX), 0, 0, 1, 1);
+					pHeightmap->UpdateSectorTexture(SEditorPoint(sectorX + tileX * sectorsY, sectorY + tileY * sectorsX), 0, 0, 1, 1);
 			}
 		}
 	}

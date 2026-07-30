@@ -70,7 +70,7 @@ public:
 	  EDesignerTool tool);
 
 	void ReleaseObjectGizmo();
-	bool SelectDesignerObject(CPoint point);
+	bool SelectDesignerObject(SDesignerPoint point);
 	bool IsNeedToSkipPivotBoxForObjects() override { return true; }
 	void UpdateTMManipulator(
 	  const BrushVec3& localPos,
@@ -120,7 +120,7 @@ protected:
 	RECT                     m_ViewportRect;
 	CViewport*               m_pView;
 	CBaseObject*             m_pEditingObject;
-	CPoint                   m_ScreenPos;
+	SDesignerPoint                   m_ScreenPos;
 	ITransformManipulator*   m_pManipulator;
 	Matrix34                 m_manipulatorMatrix;
 	Vec3                     m_manipulatorPosition;

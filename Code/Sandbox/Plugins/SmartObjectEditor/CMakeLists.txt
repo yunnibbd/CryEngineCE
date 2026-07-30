@@ -10,14 +10,24 @@ add_sources("Editor_Uber_SmartObjects.cpp"
 		"SmartObject.cpp"
 		"SmartObjectEditorPlugin.cpp"
 		"SmartObjectEditorPlugin.h"
-		"ItemDescriptionDlg.h"
-		"ItemDescriptionDlg.cpp"
-		"SmartObjectHelperObject.cpp"
-		"SmartObjectHelperObject.h"
+		"SmartObjectEditorBridge.cpp"
+		"SmartObjectLibrary.cpp"
 		"SmartObjectsEditorDialog.cpp"
 		"SmartObjectsEditorDialog.h"
+)
+
+add_sources("NoUberFile"
+	SOURCE_GROUP "MFC-free"
+		"SmartObjectLibrary.h"
+		"SmartObjectEditorBridge.h"
+		"SmartObjectHelperObject.cpp"
+		"SmartObjectHelperObject.h"
+		"ItemDescriptionDlg.h"
+		"ItemDescriptionDlg.cpp"
 		"SmartObjectActionDialog.cpp"
 		"SmartObjectActionDialog.h"
+		"SmartObjectListDialog.cpp"
+		"SmartObjectListDialog.h"
 		"SmartObjectClassDialog.cpp"
 		"SmartObjectClassDialog.h"
 		"SmartObjectEventDialog.cpp"
@@ -30,9 +40,6 @@ add_sources("Editor_Uber_SmartObjects.cpp"
 		"SmartObjectStateDialog.h"
 		"SmartObjectTemplateDialog.cpp"
 		"SmartObjectTemplateDialog.h"
-)
-
-add_sources("NoUberFile"
 	SOURCE_GROUP "Root"
 		"StdAfx.h"
 		"StdAfx.cpp"
@@ -43,14 +50,8 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(SmartObjectEditorPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
-
-use_xt()
+CryEditorPlugin(SmartObjectEditorPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
-
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)
-

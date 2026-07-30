@@ -360,7 +360,7 @@ void QViewport::RestorePreviousContext()
 		return;
 	if (m_previousContexts.empty())
 	{
-		ASSERT(0);
+		CRY_ASSERT(false);
 		return;
 	}
 	SPreviousContext x = m_previousContexts.back();
@@ -650,7 +650,7 @@ bool QViewport::OnMouseEvent(const SMouseEvent& ev)
 		}
 	}
 
-	CPoint p;
+	POINT p;
 	EMouseEvent evt;
 	int flags;
 	IEditorEventFromQViewportEvent(ev, p, evt, flags);
@@ -705,7 +705,7 @@ void QViewport::PreRender()
 }
 
 // TODO: Either move it somewhere reusable or completely remove IEditor or QViewport style events
-void QViewport::IEditorEventFromQViewportEvent(const SMouseEvent& qEvt, CPoint& p, EMouseEvent& evt, int& flags)
+void QViewport::IEditorEventFromQViewportEvent(const SMouseEvent& qEvt, POINT& p, EMouseEvent& evt, int& flags)
 {
 	p.x = qEvt.x;
 	p.y = qEvt.y;

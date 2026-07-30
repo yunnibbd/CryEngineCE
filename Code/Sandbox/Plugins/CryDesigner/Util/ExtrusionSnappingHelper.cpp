@@ -138,7 +138,7 @@ BrushFloat ExtrusionSnappingHelper::GetNearestDistanceToOpposite(EPushPull pushp
 	return nearestDistance;
 }
 
-PolygonPtr ExtrusionSnappingHelper::FindAlignedPolygon(PolygonPtr pCapPolygon, const BrushMatrix34& worldTM, CViewport* view, const CPoint& point) const
+PolygonPtr ExtrusionSnappingHelper::FindAlignedPolygon(PolygonPtr pCapPolygon, const BrushMatrix34& worldTM, CViewport* view, const SDesignerPoint& point) const
 {
 	if (pCapPolygon == NULL)
 		return NULL;

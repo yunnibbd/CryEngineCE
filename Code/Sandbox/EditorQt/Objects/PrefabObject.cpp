@@ -5,8 +5,7 @@
 #include "PrefabPicker.h"
 
 #include "HyperGraph/FlowGraphManager.h"
-#include "HyperGraph/Controls/HyperGraphEditorWnd.h"
-#include "HyperGraph/Controls/FlowGraphSearchCtrl.h"
+#include "HyperGraph/Controls/HyperGraphEditorBridge.h"
 #include "Objects/EntityObject.h"
 #include "Prefabs/PrefabEvents.h"
 #include "Prefabs/PrefabItem.h"
@@ -33,7 +32,7 @@
 #include <Serialization/Decorators/EditToolButton.h>
 #include <Viewport.h>
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <CryCore/ToolsHelpers/GuidUtil.h>
 #include <CryGame/IGameFramework.h>
@@ -413,21 +412,7 @@ void CPrefabObject::PostInit(const string& file)
 
 void CPrefabObject::OnShowInFG()
 {
-	CWnd* pWnd = GetIEditor()->OpenView("Flow Graph");
-	// MFC-COMPAT: the legacy HyperGraph editor is still an MFC window.
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		CHyperGraphDialog* pHGDlg = static_cast<CHyperGraphDialog*>(pWnd);
-		CFlowGraphSearchCtrl* pSC = pHGDlg->GetSearchControl();
-		if (pSC)
-		{
-			CFlowGraphSearchOptions* pOpts = CFlowGraphSearchOptions::GetSearchOptions();
-			pOpts->m_bIncludeValues = true;
-			pOpts->m_findSpecial = CFlowGraphSearchOptions::eFLS_None;
-			pOpts->m_LookinIndex = CFlowGraphSearchOptions::eFL_All;
-			pSC->Find(GetName().c_str(), false, true, true);
-		}
-	}
+	FindHyperGraphPrefabUsages(GetName().c_str());
 }
 
 void CPrefabObject::OnContextMenu(CPopupMenuItem* menu)
@@ -468,7 +453,7 @@ void CPrefabObject::OnContextMenu(CPopupMenuItem* menu)
 	}
 }
 
-int CPrefabObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CPrefabObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	int creationState = CBaseObject::MouseCreateCallback(view, event, point, flags);
 
@@ -517,7 +502,7 @@ void CPrefabObject::Display(CObjectRenderHelper& objRenderHelper)
 		return;
 	}
 
-	DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+	DrawDefault(dc, Win32ColorUtils::ColorBToColorRef(GetColor()));
 
 	dc.PushMatrix(GetWorldTM());
 

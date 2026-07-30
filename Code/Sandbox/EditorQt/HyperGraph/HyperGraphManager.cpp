@@ -12,7 +12,7 @@
 #include "Nodes/QuickSearchNode.h"
 #include "Nodes/BlackBoxNode.h"
 #include "Nodes/MissingNode.h"
-#include "Controls/HyperGraphEditorWnd.h"
+#include "Controls/HyperGraphEditorBridge.h"
 
 void CHyperGraphManager::Init()
 {
@@ -21,18 +21,7 @@ void CHyperGraphManager::Init()
 
 CHyperGraphDialog* CHyperGraphManager::OpenView(IHyperGraph* pGraph)
 {
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	if (!pWnd)
-	{
-		pWnd = GetIEditorImpl()->OpenView("Flow Graph");
-	}
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		CHyperGraphDialog* pDlg = (CHyperGraphDialog*)pWnd;
-		pDlg->SetGraph((CHyperGraph*)pGraph);
-		return pDlg;
-	}
-	return 0;
+	return OpenHyperGraphEditor(pGraph);
 }
 
 CHyperNode* CHyperGraphManager::CreateNode(CHyperGraph* pGraph, const char* sNodeClass, HyperNodeID nodeId, const Gdiplus::PointF& /* pos */, CBaseObject* pObj, bool bAllowMissing)
@@ -116,28 +105,6 @@ CHyperNode* CHyperGraphManager::CreateNode(CHyperGraph* pGraph, const char* sNod
 	return NULL;
 }
 
-void CHyperGraphManager::GetPrototypes(std::vector<CString>& prototypes, bool bForUI, NodeFilterFunctor filterFunc)
-{
-	prototypes.clear();
-	for (NodesPrototypesMap::iterator it = m_prototypes.begin(); it != m_prototypes.end(); ++it)
-	{
-		CHyperNode* pNode = it->second;
-		if (filterFunc && filterFunc(pNode) == false)
-			continue;
-		if (bForUI && (pNode->CheckFlag(EHYPER_NODE_HIDE_UI)))
-			continue;
-		prototypes.push_back(pNode->GetClassName());
-	}
-#if 0
-	if (bForUI)
-	{
-		prototypes.push_back(CCommentNode::GetClassType());
-		prototypes.push_back(CCommentBoxNode::GetClassType());
-		prototypes.push_back(CBlackBoxNode::GetClassType());
-	}
-#endif
-}
-
 void CHyperGraphManager::GetPrototypesEx(std::vector<THyperNodePtr>& prototypes, bool bForUI, NodeFilterFunctor filterFunc /* = NodeFilterFunctor( */)
 {
 	prototypes.clear();
@@ -168,24 +135,12 @@ void CHyperGraphManager::SendNotifyEvent(EHyperGraphEvent event, IHyperGraph* pG
 
 void CHyperGraphManager::SetGUIControlsProcessEvents(bool active, bool refreshTreeCtrList)
 {
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	CHyperGraphDialog* pHGDlg = nullptr;
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		pHGDlg = static_cast<CHyperGraphDialog*>(pWnd);
-		pHGDlg->SetIgnoreEvents(!active, refreshTreeCtrList);
-	}
+	SetHyperGraphEditorEventProcessing(active, refreshTreeCtrList);
 }
 
 void CHyperGraphManager::SetCurrentViewedGraph(CHyperGraph* pGraph)
 {
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	CHyperGraphDialog* pHGDlg = nullptr;
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		pHGDlg = static_cast<CHyperGraphDialog*>(pWnd);
-		pHGDlg->GetGraphView()->SetGraph(pGraph);
-	}
+	SetCurrentHyperGraphInEditor(pGraph);
 }
 
 void CHyperGraphManager::AddListener(IHyperGraphManagerListener* pListener)

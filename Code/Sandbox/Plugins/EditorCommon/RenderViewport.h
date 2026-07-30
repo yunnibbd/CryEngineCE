@@ -200,7 +200,7 @@ protected:
 	void RenderSafeFrame(SDisplayContext& context);
 
 	// Draw one of the safe frame rectangles with the desired color.
-	void RenderSafeFrame(SDisplayContext& context, const CRect& frame, float r, float g, float b, float a);
+	void RenderSafeFrame(SDisplayContext& context, const RECT& frame, float r, float g, float b, float a);
 
 	// Draw the selection rectangle.
 	void RenderSelectionRectangle(SDisplayContext& context);
@@ -230,9 +230,9 @@ protected:
 	Matrix34 m_orbitInitViewMatrix;
 	bool     m_bInZoomMode;
 
-	CPoint   m_totalMouseMove;
-	CPoint   m_mousePos;
-	CPoint   m_lastMousePos;
+	POINT    m_totalMouseMove{};
+	POINT    m_mousePos{};
+	POINT    m_lastMousePos{};
 
 	// speed is the actual moving speed, calculated from speed increments below with formula: 0.1f + pow (1.1f, m_moveSpeedIncrements)
 	float m_moveSpeed;
@@ -282,9 +282,9 @@ protected:
 
 	static void*              m_currentContextWnd;
 
-	CRect                     m_safeFrame;
-	CRect                     m_safeAction;
-	CRect                     m_safeTitle;
+	RECT                      m_safeFrame{};
+	RECT                      m_safeAction{};
+	RECT                      m_safeTitle{};
 
 	bool                      m_bCursorHidden;
 

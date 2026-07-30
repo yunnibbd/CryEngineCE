@@ -71,7 +71,7 @@ void CUIManager::ReloadActionGraphs(bool bReloadGraphs)
 		{
 			const char* actionName = pAction->GetName();
 
-			CString filename(GetUIActionFolder());
+			string filename(GetUIActionFolder());
 			filename += '/';
 			filename += actionName;
 			filename += ".xml";
@@ -97,7 +97,7 @@ void CUIManager::SaveChangedGraphs()
 		assert(pFlowGraph);
 		if (pFlowGraph && pFlowGraph->IsModified())
 		{
-			CString filename(GetUIActionFolder());
+			string filename(GetUIActionFolder());
 			filename += '/';
 			filename += pAction->GetName();
 			filename += ".xml";
@@ -127,7 +127,7 @@ bool CUIManager::HasModifications()
 	return false;
 }
 
-bool CUIManager::NewUIAction(CString& filename)
+bool CUIManager::NewUIAction(string& filename)
 {
 	if (!gEnv->pFlashUI)
 		return false;
@@ -142,16 +142,15 @@ bool CUIManager::NewUIAction(CString& filename)
 		return false;
 
 	// check if file exists.
-	FILE* file = fopen(filename, "rb");
+	FILE* file = fopen(filename.c_str(), "rb");
 	if (file)
 	{
 		fclose(file);
 		CQuestionDialog::SCritical(QObject::tr(""), QObject::tr("Can't create UI Action because another UI Action with this name already exists!\n\nCreation canceled..."));
 		return false;
 	}
-	CString luafilename = filename;
-	luafilename.Replace(".xml", ".lua");
-	file = fopen(luafilename, "rb");
+	const string luafilename = PathUtil::ReplaceExtension(filename, "lua");
+	file = fopen(luafilename.c_str(), "rb");
 	if (file)
 	{
 		fclose(file);
@@ -163,9 +162,9 @@ bool CUIManager::NewUIAction(CString& filename)
 	CFlowGraphManager* pManager = GetIEditorImpl()->GetFlowGraphManager();
 	CHyperGraph* pGraph = pManager->CreateGraph();
 
-	if (pGraph->Save(filename))
+	if (pGraph->Save(filename.c_str()))
 	{
-		gEnv->pFlashUI->LoadActionFromFile(filename, IUIAction::eUIAT_FlowGraph);
+		gEnv->pFlashUI->LoadActionFromFile(filename.c_str(), IUIAction::eUIAT_FlowGraph);
 		// TODO: This looks like a lot of overhead we could avoid.
 		ReloadActionGraphs();
 		//  ~
@@ -197,11 +196,11 @@ bool CUIManager::PromptChanges()
 	return true;
 }
 
-CString CUIManager::GetUIActionFolder()
+string CUIManager::GetUIActionFolder()
 {
 	ICVar* pFolderVar = gEnv->pConsole->GetCVar("gfx_uiaction_folder");
 
-	CString folder;
+	string folder;
 	folder.Format("%s/%s", pFolderVar ? pFolderVar->GetString() : "Libs/UI", UI_ACTIONS_FOLDER);
 	return folder;
 }

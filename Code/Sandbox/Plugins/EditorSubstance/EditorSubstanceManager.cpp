@@ -26,12 +26,13 @@
 #include <PathUtils.h>
 #include <QtUtil.h>
 #include <ThreadingUtils.h>
-#include <Util/FileUtil.h>
 #include <Util/Image.h>
 #include <Util/ImageUtil.h>
 
 #include <CryString/CryPath.h>
 
+#include <QDir>
+#include <QFileInfo>
 #include <QMenu>
 
 namespace EditorSubstance
@@ -498,7 +499,7 @@ void CManager::OnAssetsRemoved(const std::vector<CAsset*>& assets)
 			string fileName = asset->GetFile(0);
 			fileName = PathUtil::ReplaceExtension(fileName, "tif");
 			const string absPath = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), fileName);
-			if (CFileUtil::FileExists(absPath))
+			if (QFileInfo::exists(QString::fromUtf8(absPath.c_str())))
 			{
 				gEnv->pCryPak->RemoveFile(fileName);
 			}
@@ -509,7 +510,7 @@ void CManager::OnAssetsRemoved(const std::vector<CAsset*>& assets)
 void CManager::CreateInstance(const string& archiveName, const string& instanceName, const string& instanceGraph, const std::vector<SSubstanceOutput>& outputs, const Vec2i& resolution) const
 {
 	const string absToDir = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), PathUtil::GetDirectory(instanceName));
-	CFileUtil::CreatePath(absToDir);
+	QDir().mkpath(QString::fromUtf8(absToDir.c_str()));
 	ISubstanceManager::Instance()->CreateInstance(archiveName, instanceName, instanceGraph, outputs, resolution);
 	const auto absTargetFilePath = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), instanceName);
 	CAssetType* at = CAssetManager::GetInstance()->FindAssetType("SubstanceInstance");

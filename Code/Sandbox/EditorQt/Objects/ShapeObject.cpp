@@ -12,7 +12,7 @@
 #include "Util/BoostPythonHelpers.h"
 #include "Util/Triangulate.h"
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <Controls/DynamicPopupMenu.h>
 #include <Gizmos/IGizmoManager.h>
@@ -96,7 +96,7 @@ protected:
 private:
 	CShapeObject*          m_shape;
 	bool                   m_modifying;
-	CPoint                 m_mouseDownPos;
+	SEditorPoint           m_mouseDownPos;
 	Vec3                   m_pointPos;
 
 	ITransformManipulator* m_pManipulator;
@@ -1133,7 +1133,7 @@ bool CShapeObject::HitTest(HitContext& hc)
 	return false;
 }
 
-int CShapeObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CShapeObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	// Retransform the last point if we're rotating
 	if (event == eMouseWheel && m_points.size() > 1)
@@ -1141,7 +1141,7 @@ int CShapeObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event,
 		float mouseX, mouseY;
 		gEnv->pHardwareMouse->GetHardwareMouseClientPosition(&mouseX, &mouseY);
 
-		Vec3 pos = view->MapViewToCP(CPoint(mouseX, mouseY), CLevelEditorSharedState::Axis::XY, false);
+		Vec3 pos = view->MapViewToCP(SEditorPoint(mouseX, mouseY), CLevelEditorSharedState::Axis::XY, false);
 
 		SetPoint(m_points.size() - 1, GetWorldTM().GetInverted().TransformPoint(pos));
 	}
@@ -1287,7 +1287,7 @@ void CShapeObject::DisplayNormal(SDisplayContext& dc)
 				dc.SetFreezeColor();
 			else
 				dc.SetColor(GetColor());
-			col = CMFCUtils::ColorBToColorRef(GetColor());
+			col = Win32ColorUtils::ColorBToColorRef(GetColor());
 		}
 		dc.SetAlpha(0.8f);
 
@@ -1362,7 +1362,7 @@ void CShapeObject::DisplayNormal(SDisplayContext& dc)
 		if (IsFrozen())
 			col = dc.GetFreezeColor();
 		else
-			col = CMFCUtils::ColorBToColorRef(GetColor());
+			col = Win32ColorUtils::ColorBToColorRef(GetColor());
 
 		for (int i = 0; i < num; i++)
 		{
@@ -1384,7 +1384,7 @@ void CShapeObject::DisplayNormal(SDisplayContext& dc)
 
 	if (!m_entities.IsEmpty())
 	{
-		Vec3 vcol = CMFCUtils::Rgb2Vec(col);
+		Vec3 vcol = Win32ColorUtils::RgbToVec(col);
 		size_t const num = m_entities.GetCount();
 		for (size_t i = 0; i < num; ++i)
 		{
@@ -1465,7 +1465,7 @@ void CShapeObject::DisplayNormal(SDisplayContext& dc)
 		}
 	}
 
-	DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+	DrawDefault(dc, Win32ColorUtils::ColorBToColorRef(GetColor()));
 }
 
 namespace Private_SoundDisplayColors
@@ -1542,7 +1542,7 @@ void CShapeObject::DisplaySoundInfo(SDisplayContext& dc)
 				dc.SetFreezeColor();
 			else
 				dc.SetColor(GetColor());
-			col = CMFCUtils::ColorBToColorRef(GetColor());
+			col = Win32ColorUtils::ColorBToColorRef(GetColor());
 		}
 		dc.SetAlpha(0.8f);
 
@@ -1621,7 +1621,7 @@ void CShapeObject::DisplaySoundInfo(SDisplayContext& dc)
 		}
 		else
 		{
-			col = CMFCUtils::ColorBToColorRef(GetColor());
+			col = Win32ColorUtils::ColorBToColorRef(GetColor());
 		}
 
 		for (int i = 0; i < num; i++)
@@ -1644,7 +1644,7 @@ void CShapeObject::DisplaySoundInfo(SDisplayContext& dc)
 
 	if (!m_entities.IsEmpty())
 	{
-		Vec3 vcol = CMFCUtils::Rgb2Vec(col);
+		Vec3 vcol = Win32ColorUtils::RgbToVec(col);
 		size_t const num = m_entities.GetCount();
 		for (size_t i = 0; i < num; i++)
 		{
@@ -1667,7 +1667,7 @@ void CShapeObject::DisplaySoundInfo(SDisplayContext& dc)
 	if (bLineWidth)
 		dc.SetLineWidth(0);
 
-	DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+	DrawDefault(dc, Win32ColorUtils::ColorBToColorRef(GetColor()));
 }
 
 void CShapeObject::DisplaySoundRoofAndFloor(SDisplayContext& dc)

@@ -40,6 +40,29 @@ namespace
 {
 const char renderViewportTitleName[] = "Perspective";
 const float g_renderMeshTestDistance = 0.2f;
+
+bool PointsEqual(const POINT& lhs, const POINT& rhs)
+{
+	return lhs.x == rhs.x && lhs.y == rhs.y;
+}
+
+int RectWidth(const RECT& rect)
+{
+	return rect.right - rect.left;
+}
+
+int RectHeight(const RECT& rect)
+{
+	return rect.bottom - rect.top;
+}
+
+void DeflateRect(RECT& rect, int horizontal, int vertical)
+{
+	rect.left += horizontal;
+	rect.right -= horizontal;
+	rect.top += vertical;
+	rect.bottom -= vertical;
+}
 }
 
 SCameraPreferences CRenderViewport::s_cameraPreferences;
@@ -157,7 +180,7 @@ void CRenderViewport::OnFilterCryInputEvent(CryInputEvent* evt)
 
 	if (pInput->deviceType == eIDT_EyeTracker)
 	{
-		CPoint point;
+		POINT point{};
 		if (pInput->keyId == eKI_EyeTracker_X)
 		{
 			point.x = pInput->value;
@@ -197,7 +220,9 @@ void CRenderViewport::InitCommon()
 	m_bAttachCameraToSelected = false;
 	m_bCaptureAttachOffset = false;
 
-	m_mousePos.SetPoint(0, 0);
+	m_mousePos = { 0, 0 };
+	m_lastMousePos = { 0, 0 };
+	m_totalMouseMove = { 0, 0 };
 
 	m_cameraObjectId = CryGUID::Null();
 
@@ -254,13 +279,13 @@ void CRenderViewport::OnPaintSafe()
 
 void CRenderViewport::ProcessMouse()
 {
-	CPoint point;
+	POINT point{};
 	GetCursorPos(&point);
 	ScreenToClient(&point);
 
 	if (GetIEditor()->IsInGameMode())
 	{
-		if (gEnv->pHardwareMouse && m_lastMousePos != point)
+		if (gEnv->pHardwareMouse && !PointsEqual(m_lastMousePos, point))
 		{
 			// Ensure, viewport is set correctly, even after switching widgets while in game mode
 			if (GetIEditor()->GetViewportManager()->GetSelectedViewport() != this)
@@ -276,7 +301,7 @@ void CRenderViewport::ProcessMouse()
 	}
 	m_lastMousePos = point;
 
-	if (point == m_mousePos)
+	if (PointsEqual(point, m_mousePos))
 	{
 		// still need to push that fake event
 		if (m_bFakeMouseMove && !m_bCursorHidden && IsMouseInWindow(&point))
@@ -305,7 +330,7 @@ void CRenderViewport::ProcessMouse()
 	    f32 MousedeltaY = (m_mousePos.y - point.y);
 	    m_relCameraRotZ += MousedeltaX;
 	    m_relCameraRotX += MousedeltaY;
-	    CPoint pnt = m_mousePos;
+	    POINT pnt = m_mousePos;
 	    ClientToScreen(&pnt);
 	    SetCursorPos(pnt.x, pnt.y);
 
@@ -330,7 +355,7 @@ void CRenderViewport::ProcessMouse()
 		m.SetTranslation(pos);
 		SetViewTM(m);
 
-		CPoint pnt = m_mousePos;
+		POINT pnt = m_mousePos;
 		ClientToScreen(&pnt);
 		SetCursorPos(pnt.x, pnt.y);
 
@@ -356,7 +381,7 @@ void CRenderViewport::ProcessMouse()
 		camtm = Matrix34(CCamera::CreateOrientationYPR(ypr), camtm.GetTranslation());
 		SetViewTM(camtm);
 
-		CPoint pnt = m_mousePos;
+		POINT pnt = m_mousePos;
 		ClientToScreen(&pnt);
 		SetCursorPos(pnt.x, pnt.y);
 
@@ -383,7 +408,7 @@ void CRenderViewport::ProcessMouse()
 		m.SetTranslation(pos);
 		SetViewTM(m, true);
 
-		CPoint pnt = m_mousePos;
+		POINT pnt = m_mousePos;
 		ClientToScreen(&pnt);
 		SetCursorPos(pnt.x, pnt.y);
 
@@ -394,7 +419,8 @@ void CRenderViewport::ProcessMouse()
 		if (m_eCameraMoveState == ECameraMoveState::NoMove)
 			m_eCameraMoveState = ECameraMoveState::MovingWithoutUndoPushed;
 
-		m_totalMouseMove += point - m_mousePos;
+		m_totalMouseMove.x += point.x - m_mousePos.x;
+		m_totalMouseMove.y += point.y - m_mousePos.y;
 		Ang3 angles(-m_totalMouseMove.y, 0, -m_totalMouseMove.x);
 		angles = angles * 0.002f * GetCameraRotateSpeed();
 
@@ -416,8 +442,9 @@ void CRenderViewport::ProcessMouse()
 		SetViewTM(camTM);
 		if (m_bAttachCameraToSelected) m_bCaptureAttachOffset = true;
 
-		m_totalMouseMove += point - m_mousePos;
-		CPoint pnt = m_mousePos;
+		m_totalMouseMove.x += point.x - m_mousePos.x;
+		m_totalMouseMove.y += point.y - m_mousePos.y;
+		POINT pnt = m_mousePos;
 		ClientToScreen(&pnt);
 		SetCursorPos(pnt.x, pnt.y);
 	}
@@ -485,7 +512,7 @@ void CRenderViewport::Update()
 
 			if (m_renderer)
 			{
-				CRect rcClient;
+				RECT rcClient{};
 				GetClientRect(&rcClient);
 
 				// Why 16? Internal effects can use half or quarter renderbuffer size so this ensures some leeway in resolution (see CE-8648)
@@ -541,7 +568,7 @@ void CRenderViewport::Update()
 		}
 
 		// Why 16? Internal effects can use half or quarter render buffer size so this ensures some leeway in resolution (see CE-8648)
-		CRect rcClient;
+		RECT rcClient{};
 		GetClientRect(&rcClient);
 		if (rcClient.right < 16 || rcClient.bottom < 16)
 			return;
@@ -845,7 +872,7 @@ void CRenderViewport::DrawBackground(SDisplayContext& context)
 	const float startY = 0.0f;
 	const float endY = m_Camera.GetViewSurfaceZ();
 
-	CRect rcClient;
+	RECT rcClient{};
 	GetClientRect(&rcClient);
 
 	m_Camera.SetFrustum(endX, endY, m_Camera.GetFov(), 0.02f, 10000, m_Camera.GetPixelAspectRatio());
@@ -873,63 +900,64 @@ void CRenderViewport::RenderCursorString()
 	if (m_cursorStr.IsEmpty())
 		return;
 
-	CPoint point;
+	POINT point{};
 	GetCursorPos(&point);
 	ScreenToClient(&point);
 
 	// Display hit object name.
 	float col[4] = { 1, 1, 1, 1 };
 
-	CRect rc;
+	RECT rc{};
 	GetClientRect(&rc);
 
-	point.x = point.x * m_currentResolution.width / (float)rc.Width();
-	point.y = point.y * m_currentResolution.height / (float)rc.Height();
+	point.x = point.x * m_currentResolution.width / (float)RectWidth(rc);
+	point.y = point.y * m_currentResolution.height / (float)RectHeight(rc);
 
 	IRenderAuxText::Draw2dLabel(point.x + 12, point.y + 4, 1.2f, col, false, "%s", (const char*)m_cursorStr);
 }
 
 void CRenderViewport::UpdateSafeFrame()
 {
-	CRect rcClient;
+	RECT rcClient{};
 	GetClientRect(&rcClient);
 
 	m_safeFrame = rcClient;
 
-	if (m_safeFrame.Height() == 0)
+	if (RectHeight(m_safeFrame) == 0)
 		return;
 
 	const bool allowSafeFrameBiggerThanViewport = false;
 
-	float safeFrameAspectRatio = float(m_safeFrame.Width()) / m_safeFrame.Height();
+	float safeFrameAspectRatio = float(RectWidth(m_safeFrame)) / RectHeight(m_safeFrame);
 	float targetAspectRatio = GetAspectRatio();
 	bool viewportIsWiderThanSafeFrame = (targetAspectRatio <= safeFrameAspectRatio);
 	if (viewportIsWiderThanSafeFrame || allowSafeFrameBiggerThanViewport)
 	{
-		float maxSafeFrameWidth = m_safeFrame.Height() * targetAspectRatio;
-		float widthDifference = m_safeFrame.Width() - maxSafeFrameWidth;
+		float maxSafeFrameWidth = RectHeight(m_safeFrame) * targetAspectRatio;
+		float widthDifference = RectWidth(m_safeFrame) - maxSafeFrameWidth;
 
 		m_safeFrame.left = m_safeFrame.left + widthDifference * 0.5;
 		m_safeFrame.right = m_safeFrame.right - widthDifference * 0.5;
 	}
 	else
 	{
-		float maxSafeFrameHeight = m_safeFrame.Width() / targetAspectRatio;
-		float heightDifference = m_safeFrame.Height() - maxSafeFrameHeight;
+		float maxSafeFrameHeight = RectWidth(m_safeFrame) / targetAspectRatio;
+		float heightDifference = RectHeight(m_safeFrame) - maxSafeFrameHeight;
 
 		m_safeFrame.top = m_safeFrame.top + heightDifference * 0.5;
 		m_safeFrame.bottom = m_safeFrame.bottom - heightDifference * 0.5;
 	}
 
-	m_safeFrame.DeflateRect(0, 0, 1, 1);   // <-- aesthetic improvement.
+	m_safeFrame.right -= 1;
+	m_safeFrame.bottom -= 1; // aesthetic improvement
 
 	const float SAFE_ACTION_SCALE_FACTOR = 0.05f;
 	m_safeAction = m_safeFrame;
-	m_safeAction.DeflateRect(m_safeFrame.Width() * SAFE_ACTION_SCALE_FACTOR, m_safeFrame.Height() * SAFE_ACTION_SCALE_FACTOR);
+	DeflateRect(m_safeAction, RectWidth(m_safeFrame) * SAFE_ACTION_SCALE_FACTOR, RectHeight(m_safeFrame) * SAFE_ACTION_SCALE_FACTOR);
 
 	const float SAFE_TITLE_SCALE_FACTOR = 0.1f;
 	m_safeTitle = m_safeFrame;
-	m_safeTitle.DeflateRect(m_safeFrame.Width() * SAFE_TITLE_SCALE_FACTOR, m_safeFrame.Height() * SAFE_TITLE_SCALE_FACTOR);
+	DeflateRect(m_safeTitle, RectWidth(m_safeFrame) * SAFE_TITLE_SCALE_FACTOR, RectHeight(m_safeFrame) * SAFE_TITLE_SCALE_FACTOR);
 }
 
 void CRenderViewport::RenderSafeFrame(SDisplayContext& context)
@@ -939,7 +967,7 @@ void CRenderViewport::RenderSafeFrame(SDisplayContext& context)
 	RenderSafeFrame(context, m_safeTitle, 0.80f, 0.60f, 0, 0.8f);
 }
 
-void CRenderViewport::RenderSafeFrame(SDisplayContext& context, const CRect& frame, float r, float g, float b, float a)
+void CRenderViewport::RenderSafeFrame(SDisplayContext& context, const RECT& frame, float r, float g, float b, float a)
 {
 	context.SetColor(r, g, b, a);
 
@@ -963,7 +991,7 @@ void CRenderViewport::RenderSnapMarker(SDisplayContext& context)
 	if (!gSnappingPreferences.markerDisplay())
 		return;
 
-	CPoint point;
+	POINT point{};
 	::GetCursorPos(&point);
 	ScreenToClient(&point);
 	Vec3 p = MapViewToCP(point);
@@ -1454,16 +1482,16 @@ Vec3 CRenderViewport::WorldToView3D(const Vec3& wp, int nFlags) const
 
 POINT CRenderViewport::WorldToView(const Vec3& wp) const
 {
-	CPoint p(0, 0);
+	POINT p{ 0, 0 };
 
 	Vec3 out(0, 0, 0);
 	GetCamera().Project(wp, out);
 	if (std::isfinite(out.x) && std::isfinite(out.y))
 	{
-		CRect rc;
+		RECT rc{};
 		GetClientRect(&rc);
-		p.x = out.x * ((float)rc.Width() / m_currentResolution.width);
-		p.y = out.y * ((float)rc.Height() / m_currentResolution.height);
+		p.x = out.x * ((float)RectWidth(rc) / m_currentResolution.width);
+		p.y = out.y * ((float)RectHeight(rc) / m_currentResolution.height);
 	}
 
 	return p;
@@ -1583,11 +1611,11 @@ void CRenderViewport::ViewToWorldRay(POINT vp, Vec3& raySrc, Vec3& rayDir) const
 	if (!m_renderer)
 		return;
 
-	CRect rc;
+	RECT rc{};
 	GetClientRect(&rc);
 
-	vp.x = vp.x * m_currentResolution.width / (float)rc.Width();
-	vp.y = vp.y * m_currentResolution.height / (float)rc.Height();
+	vp.x = vp.x * m_currentResolution.width / (float)RectWidth(rc);
+	vp.y = vp.y * m_currentResolution.height / (float)RectHeight(rc);
 
 	Vec3 pos0(0, 0, 0), pos1(0, 0, 0);
 
@@ -1818,11 +1846,11 @@ void CRenderViewport::OnResizeInternal(int width, int height)
 
 void CRenderViewport::OnResize()
 {
-	CRect rcClient;
+	RECT rcClient{};
 	GetClientRect(&rcClient);
 
-	int width = rcClient.Width();
-	int height = rcClient.Height();
+	int width = RectWidth(rcClient);
+	int height = RectHeight(rcClient);
 
 	if (m_bSuspendResizeNotifications)
 	{

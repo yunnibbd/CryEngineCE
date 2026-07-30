@@ -2,14 +2,14 @@
 
 #pragma once
 #include "SandboxAPI.h"
+#include <EditorGeometry.h>
 #include <Util/Image.h>
 #include <CrySandbox/CrySignal.h>
 
-class CRect;
 class CSurfaceType;
 
 //! Single texture layer
-class SANDBOX_API CLayer : public CObject
+class SANDBOX_API CLayer
 {
 public:
 	CLayer();
@@ -63,7 +63,7 @@ public:
 	//   mask - Mask image returned from function, may not be not initialized when calling function.
 	// Return:
 	//   true is mask for this sector exist, false if not.
-	bool UpdateMaskForSector(CPoint sector, const CRect& sectorRect, const int resolution, const CPoint vTexOffset,
+	bool UpdateMaskForSector(SEditorPoint sector, const SEditorRect& sectorRect, const int resolution, const SEditorPoint vTexOffset,
 	                         const CFloatImage& hmap, CByteImage& mask);
 
 	bool        UpdateMask(const CFloatImage& hmap, CByteImage& mask);
@@ -75,14 +75,13 @@ public:
 	// Texture
 	int             GetTextureWidth()             { return m_cTextureDimensions.cx; }
 	int             GetTextureHeight()            { return m_cTextureDimensions.cy; }
-	CSize           GetTextureDimensions()        { return m_cTextureDimensions; }
+	SIZE            GetTextureDimensions()        { return m_cTextureDimensions; }
 	const CImageEx& GetTexture() const            { return m_texture; }
 	uint32&         GetTexturePixel(int x, int y) { return m_texture.ValueAt(x, y); }
 
 	string          GetTextureFilename();               // filename without path
 	string          GetTextureFilenameWithPath() const; // including path
 
-	void            DrawLayerTexturePreview(LPRECT rcPos, CDC* pDC);
 	bool            LoadTexture(string strFileName);
 	// used to fill with water color
 	void            FillWithColor(COLORREF col, int width, int height);
@@ -110,7 +109,7 @@ public:
 	// Call if mask was Modified.
 	void InvalidateMask();
 	// Invalidate one sector of the layer mask.
-	void InvalidateMaskSector(CPoint sector);
+	void InvalidateMaskSector(SEditorPoint sector);
 
 	// Check if layer is valid.
 	bool IsValid() { return m_layerMask.IsValid(); }
@@ -148,9 +147,9 @@ public:
 	void CompressMask();
 
 	//! Export layer block.
-	void ExportBlock(const CRect& rect, CXmlArchive& ar);
+	void ExportBlock(const SEditorRect& rect, CXmlArchive& ar);
 	//! Import layer block.
-	void ImportBlock(CXmlArchive& ar, const CPoint& offset, int nRot = 0);
+	void ImportBlock(CXmlArchive& ar, const SEditorPoint& offset, int nRot = 0);
 
 	//! Allocate mask grid for layer.
 	void AllocateMaskGrid();
@@ -166,7 +165,6 @@ public:
 	// CHeightmap::m_LayerIdBitmap
 	void      SetLayerId(const uint32 dwLayerId);
 
-	CBitmap&  GetTexturePreviewBitmap();
 	CImageEx& GetTexturePreviewImage();
 	void      Serialize(Serialization::IArchive& ar);
 
@@ -185,12 +183,12 @@ private:
 	// Convert the layer from BGR to RGB
 	void   BGRToRGB();
 
-	uint8& GetSector(CPoint sector);
+	uint8& GetSector(SEditorPoint sector);
 
 	// Autogenerate layer mask.
 	// Arguments:
 	//   vHTexOffset - offset within hmap
-	void AutogenLayerMask(const CRect& rect, const int resolution, const CPoint vHTexOffset, const CFloatImage& hmap, CByteImage& mask);
+	void AutogenLayerMask(const SEditorRect& rect, const int resolution, const SEditorPoint vHTexOffset, const CFloatImage& hmap, CByteImage& mask);
 
 	// Get native resolution for layer mask (For not autogen levels).
 	int GetNativeMaskResolution() const;
@@ -199,10 +197,8 @@ private:
 	string      m_strLayerPath;
 
 	// Layer texture
-	CBitmap  m_bmpLayerTexPrev;
-	CDC      m_dcLayerTexPrev;
 	string   m_strLayerTexPath;
-	CSize    m_cTextureDimensions;
+	SIZE     m_cTextureDimensions;
 
 	CImageEx m_texture;
 	CImageEx m_previewImage;

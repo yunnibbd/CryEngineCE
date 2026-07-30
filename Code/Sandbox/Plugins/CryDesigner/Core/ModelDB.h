@@ -48,7 +48,7 @@ public:
 	void       Reset(Model* pModel, int nFlag, ShelfID nValidShelfID = eShelf_Any);
 	void       Reset(const std::vector<PolygonPtr>& polygons, int nFlag, ShelfID nValidShelfID = eShelf_Any);
 	bool       QueryAsVertex(const BrushVec3& pos, QueryResult& qResult) const;
-	bool       QueryAsRectangle(CViewport* pView, const BrushMatrix34& worldTM, const CRect& rect, QueryResult& qResult) const;
+	bool       QueryAsRectangle(CViewport* pView, const BrushMatrix34& worldTM, const SDesignerRect& rect, QueryResult& qResult) const;
 	bool       QueryAsRay(BrushVec3& vRaySrc, BrushVec3& vRayDir, QueryResult& qResult) const;
 	void       AddMarkToVertex(const BrushVec3& vPos, const Mark& mark);
 	bool       UpdatePolygonVertices(PolygonPtr pPolygon);

@@ -14,18 +14,6 @@
 
 #define MIN_ZOOM_DRAW_ALL_ELEMS 0.1f
 
-static const WCHAR* CvtStr(CString& str)
-{
-	static const size_t MAX_BUF = 1024;
-	static WCHAR buffer[MAX_BUF];
-	assert(str.GetLength() < MAX_BUF);
-	int nLen = MultiByteToWideChar(CP_ACP, 0, str.GetBuffer(), -1, NULL, NULL);
-	assert(nLen < MAX_BUF);
-	nLen = MIN(nLen, MAX_BUF - 1);
-	MultiByteToWideChar(CP_ACP, 0, str.GetBuffer(), -1, buffer, nLen);
-	return buffer;
-}
-
 //////////////////////////////////////////////////////////////////////////
 // Undo object for CHyperNode.
 class CUndoHyperNode : public IUndoObject
@@ -242,11 +230,11 @@ Gdiplus::SizeF CHyperNode::CalculateSize(Gdiplus::Graphics& gr)
 }
 
 //////////////////////////////////////////////////////////////////////////
-CString CHyperNode::GetTitle() const
+string CHyperNode::GetTitle() const
 {
-	if (m_name.IsEmpty())
+	if (m_name.empty())
 	{
-		CString title = m_classname;
+		string title = m_classname;
 #if 0 // AlexL: 10/03/2006 show full group:class
 		int p = title.Find(':');
 		if (p >= 0)
@@ -257,18 +245,22 @@ CString CHyperNode::GetTitle() const
 	return m_name + " (" + m_classname + ")";
 };
 
-CString CHyperNode::VarToValue(IVariable* var)
+string CHyperNode::VarToValue(IVariable* var)
 {
-	CString value = var->GetDisplayValue();
+	string value = var->GetDisplayValue().GetString();
 
 	// smart object helpers are stored in format class:name
 	// but it's enough to display only the name
 	if (var->GetDataType() == IVariable::DT_SOHELPER || var->GetDataType() == IVariable::DT_SONAVHELPER || var->GetDataType() == IVariable::DT_SOANIMHELPER)
-		value.Delete(0, value.Find(':') + 1);
+	{
+		const size_t separator = value.find(':');
+		if (separator != string::npos)
+			value.erase(0, separator + 1);
+	}
 	else if (var->GetDataType() == IVariable::DT_SEQUENCE_ID)
 	{
 		// Return the human-readable name instead of the ID.
-		IAnimSequence* pSeq = GetIEditorImpl()->GetMovieSystem()->FindSequenceById((uint32)atoi(value));
+		IAnimSequence* pSeq = GetIEditorImpl()->GetMovieSystem()->FindSequenceById((uint32)atoi(value.c_str()));
 		if (pSeq)
 			return pSeq->GetName();
 	}
@@ -277,11 +269,11 @@ CString CHyperNode::VarToValue(IVariable* var)
 }
 
 //////////////////////////////////////////////////////////////////////////
-CString CHyperNode::GetPortName(const CHyperNodePort& port)
+string CHyperNode::GetPortName(const CHyperNodePort& port)
 {
 	if (port.bInput)
 	{
-		CString text = port.pVar->GetHumanName();
+		string text = port.pVar->GetHumanName();
 		if (port.pVar->GetType() != IVariable::UNKNOWN && !port.nConnected)
 		{
 			text = text + "=" + VarToValue(port.pVar);
@@ -344,7 +336,11 @@ CHyperNodePort* CHyperNode::CreateMissingPort(const char* portname, bool bInput,
 			pVar = new CVariableFlowNodeVoid();
 
 		if (strcmp(GetClassName(), MISSING_NODE_CLASS) != 0)
-			pVar->SetHumanName(CString("MISSING: ") + portname);
+		{
+			string humanName = "MISSING: ";
+			humanName += portname;
+			pVar->SetHumanName(humanName.c_str());
+		}
 		else
 			pVar->SetHumanName(portname);
 
@@ -438,7 +434,7 @@ void CHyperNode::Serialize(XmlNodeRef& node, bool bLoading, CObjectArchive* ar)
 	else
 	{
 		// Saving.
-		if (!m_name.IsEmpty())
+		if (!m_name.empty())
 			node->setAttr("Name", m_name);
 		node->setAttr("Class", m_classname);
 
@@ -507,17 +503,6 @@ void CHyperNode::AddPort(const CHyperNodePort& port)
 	Invalidate(true, true);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CHyperNode::PopulateContextMenu(CMenu& menu, int baseCommandId)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperNode::OnContextMenuCommand(int nCmd)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
 CVarBlock* CHyperNode::GetInputsVarBlock()
 {
 	CVarBlock* pVarBlock = new CVarBlock;

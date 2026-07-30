@@ -76,7 +76,7 @@ public:
 	// Operations on selection group.
 	//////////////////////////////////////////////////////////////////////////
 	//! Move objects in selection by offset.
-	void Move(const Vec3& offset, int moveFlags, const CPoint& point = CPoint(-1, -1), bool bFromInitPos = false) const override;
+	void Move(const Vec3& offset, int moveFlags, const POINT& point = POINT{ -1, -1 }, bool bFromInitPos = false) const override;
 	//! Rotate objects in selection by given quaternion.
 	void Rotate(const Quat& qRot) const;
 	//! Rotate objects in selection by given angle.

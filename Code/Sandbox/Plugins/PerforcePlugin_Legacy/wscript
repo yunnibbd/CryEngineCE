@@ -26,7 +26,6 @@ def build(bld):
 
 		pch                = 'stdafx.cpp',
 		force_static_crt   = True,
-		force_disable_mfc  = True,
 		lib                = [ 'libclient', 'libp4sslstub', 'librpc', 'libsupp' ],
 		includes           = Path('Code/SDKs/p4api/include'),
 
@@ -35,4 +34,3 @@ def build(bld):
 		win_x64_performance_libpath = Path(lib_path_base % 'release'),
 		win_x64_release_libpath     = Path(lib_path_base % 'release'),
 	)
-

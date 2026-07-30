@@ -30,9 +30,9 @@ public:
 
 	virtual ~SelectTool(){}
 
-	virtual bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	virtual bool OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
-	virtual bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	virtual bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	virtual bool OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	virtual bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	virtual bool OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
 
 	virtual void Display(SDisplayContext& dc) override;
@@ -74,13 +74,13 @@ protected:
 	};
 	void          UpdateCursor(CViewport* view, bool bPickingElements);
 
-	void          SelectElementsInRectangle(CViewport* view, CPoint point, bool bOnlyUseSelectionCube);
-	void          EraseElementsInRectangle(CViewport* view, CPoint point, bool bOnlyUseSelectionCube);
-	BrushMatrix34 GetOffsetTMOnAlignedPlane(CViewport* pView, const BrushPlane& planeAlighedWithView, CPoint prevPos, CPoint currentPos);
+	void          SelectElementsInRectangle(CViewport* view, SDesignerPoint point, bool bOnlyUseSelectionCube);
+	void          EraseElementsInRectangle(CViewport* view, SDesignerPoint point, bool bOnlyUseSelectionCube);
+	BrushMatrix34 GetOffsetTMOnAlignedPlane(CViewport* pView, const BrushPlane& planeAlighedWithView, SDesignerPoint prevPos, SDesignerPoint currentPos);
 	void          InitalizePlaneAlignedWithView(CViewport* pView);
 
 	eSelectionType m_SelectionType;
-	CPoint         m_MouseDownPos;
+	SDesignerPoint         m_MouseDownPos;
 	ElementSet     m_InitialSelectionElementsInRectangleSel;
 
 	int            m_nPickFlag;

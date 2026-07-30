@@ -5,8 +5,5 @@ def build(bld):
 		target       = 'EditorDynamicResponseSystem',
 		vs_filter    = 'Sandbox/Plugins',
 		pch          = 'StdAfx.cpp',
-		file_list    = 'editordynamicresponsesystem.waf_files',
-		includes	= [ Path('Code/Sandbox/Plugins/MFCToolsPlugin')	],
-		use			= [ 'MFCToolsPlugin' ]
+		file_list    = 'editordynamicresponsesystem.waf_files'
 	)
-

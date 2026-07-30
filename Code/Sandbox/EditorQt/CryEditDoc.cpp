@@ -30,13 +30,14 @@
 #include "PluginManager.h"
 #include "Prefabs/PrefabManager.h"
 #include <QT/Widgets/QWaitProgress.h>
+#include <QDateTime>
 #include "ShaderCache.h"
 #include "SurfaceTypeValidator.h"
 #include "Terrain/SurfaceType.h"
 #include "Terrain/TerrainManager.h"
 #include "Util/AutoLogTime.h"
 #include "Util/FileUtil.h"
-#include "Util/MFCUtil.h"
+#include <Win32/Win32ColorUtils.h>
 #include "Util/PakFile.h"
 #include "Vegetation/VegetationMap.h"
 #include "ViewManager.h"
@@ -561,7 +562,7 @@ string CCryEditDoc::GetCurrentMissionName(TDocMultiArchive& arrXmlAr)
 		for (int i = 0; i < GetMissionCount(); ++i)
 		{
 			CMission* pMission = GetMission(i);
-			missions.push_back({ pMission->GetName().GetString(), pMission->GetDescription().GetString() });
+			missions.push_back({ pMission->GetName().c_str(), pMission->GetDescription().c_str() });
 		}
 
 		CMissionSelectDialog dlg(missions);
@@ -569,7 +570,7 @@ string CCryEditDoc::GetCurrentMissionName(TDocMultiArchive& arrXmlAr)
 		{
 			const auto& editedMissions = dlg.GetMissions();
 			for (int i = 0; i < GetMissionCount(); ++i)
-				GetMission(i)->SetDescription(CString(editedMissions[i].description.c_str()));
+				GetMission(i)->SetDescription(editedMissions[i].description.c_str());
 			currentMissionName = dlg.GetSelected().c_str();
 		}
 	}
@@ -741,11 +742,9 @@ void CCryEditDoc::SerializeShaderCache(CXmlArchive& xmlAr)
 			if (nSize <= 0)
 				return;
 
-			CString buf;
-			char* str = buf.GetBuffer(nSize + 1);
-			memcpy(str, pData, nSize);
-			str[nSize] = 0;
-			m_pLevelShaderCache->LoadBuffer(str);
+			std::vector<char> buffer(nSize + 1, '\0');
+			memcpy(buffer.data(), pData, nSize);
+			m_pLevelShaderCache->LoadBuffer(buffer.data());
 		}
 	}
 	else
@@ -977,7 +976,7 @@ bool CCryEditDoc::SaveLevel(const string& filename)
 {
 	using namespace Private_CryEditDoc;
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 
 	CAutoCheckOutDialogEnableForAll enableForAll;
 
@@ -1165,7 +1164,7 @@ void CCryEditDoc::SaveAutoBackup(bool bForce)
 
 	isInProgress = true;
 
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 
 	string autoBackupPath = levelPath + "/" + kAutoBackupFolder;
 
@@ -1201,8 +1200,7 @@ void CCryEditDoc::SaveAutoBackup(bool bForce)
 	}
 
 	// save new backup
-	CTime theTime = CTime::GetCurrentTime();
-	string subFolder = theTime.Format("%Y.%m.%d [%H-%M.%S]");
+	const string subFolder = QDateTime::currentDateTime().toString("yyyy.MM.dd [HH-mm.ss]").toLocal8Bit().constData();
 
 	string levelName = GetIEditorImpl()->GetGameEngine()->GetLevelName();
 
@@ -1259,7 +1257,7 @@ void CCryEditDoc::SetCurrentMission(CMission* mission)
 {
 	if (mission != m_mission)
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 
 		if (m_mission)
 			m_mission->SyncContent(false, false);
@@ -1267,7 +1265,7 @@ void CCryEditDoc::SetCurrentMission(CMission* mission)
 		m_mission = mission;
 		m_mission->SyncContent(true, false);
 
-		GetIEditorImpl()->GetGameEngine()->LoadMission(m_mission->GetName().GetString());
+		GetIEditorImpl()->GetGameEngine()->LoadMission(m_mission->GetName().c_str());
 	}
 }
 
@@ -1485,7 +1483,7 @@ void CCryEditDoc::InitEmptyLevel(int resolution, float unitSize, bool bUseTerrai
 		progress.Step(-1, true);
 
 		GetCurrentMission(true);  // true = skip loading the AI in case the content needs to get synchronized (otherwise it would attempt to load AI stuff from the previously loaded level (!) which might give confusing warnings)
-		GetIEditorImpl()->GetGameEngine()->SetMissionName(GetCurrentMission()->GetName().GetString());
+		GetIEditorImpl()->GetGameEngine()->SetMissionName(GetCurrentMission()->GetName().c_str());
 		progress.Step(-1, true);
 		GetIEditorImpl()->GetGameEngine()->SetLevelCreated(true);
 		progress.Step(-1, true);
@@ -1551,7 +1549,7 @@ void CCryEditDoc::OnEnvironmentPropertyChanged(IVariable* pVar)
 		Vec3 value;
 		pVar->Get(value);
 		string buff;
-		COLORREF gammaColor = CMFCUtils::ColorLinearToGamma(ColorF(value.x, value.y, value.z));
+		COLORREF gammaColor = Win32ColorUtils::ColorLinearToGamma(ColorF(value.x, value.y, value.z));
 		buff.Format("%d,%d,%d", GetRValue(gammaColor), GetGValue(gammaColor), GetBValue(gammaColor));
 		childNode->setAttr("value", buff);
 	}
@@ -1632,7 +1630,7 @@ bool PySaveLevel()
 {
 	if (!GetIEditorImpl()->GetDocument()->DoSave(GetIEditorImpl()->GetDocument()->GetPathName(), TRUE))
 	{
-		TRACE(traceAppMsg, 0, "Warning: File save failed.\n");
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "File save failed.");
 		return false;
 	}
 

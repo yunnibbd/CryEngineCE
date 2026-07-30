@@ -2,103 +2,68 @@
 
 #pragma once
 
-#include "Controls/SplitterCtrl.h"
-#include "Controls/PreviewModelCtrl.h"
-#include "BaseLibraryDialog.h"
-#include "EntityScriptDialog.h"
-
-#include <QMfcApp/qmfcviewporthost.h>
+#include "QtLibraryDialog.h"
 
 struct IEntitySystem;
 struct IEntity;
 
 class CEntityPrototypeManager;
 class CEntityPrototype;
-class CMFCPropertyTree;
+class QLabel;
+class QPreviewWidget;
+class QPropertyTreeLegacy;
 class QVarBlockPropertyTree;
 
-/** Dialog which hosts entity prototype library.
- */
-class CEntityProtLibDialog : public CBaseLibraryDialog
+/** Qt entity-archetype library page. */
+class CEntityProtLibDialog final : public CQtLibraryDialog
 {
-	DECLARE_DYNAMIC(CEntityProtLibDialog)
 public:
-	CEntityProtLibDialog(CWnd* pParent);
-	~CEntityProtLibDialog();
+	explicit CEntityProtLibDialog(QWidget* pParent = nullptr);
+	~CEntityProtLibDialog() override;
 
-	// Called every frame.
-	void         Update();
-	virtual UINT GetDialogMenuID();
+	void Update() override;
+	void SelectItem(CBaseLibraryItem* pItem, bool bForceReload = false) override;
 
 protected:
-	void         InitToolbar(UINT nToolbarResID);
-	void         DoDataExchange(CDataExchange* pDX);
-	BOOL         OnInitDialog();
-	afx_msg void OnDestroy();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnAddPrototype();
-	afx_msg void OnPlay();
-	afx_msg void OnUpdatePlay(CCmdUI* pCmdUI);
-	afx_msg void OnShowDescription();
-	afx_msg void OnDescriptionChange();
-	afx_msg void OnAssignToSelection();
-	afx_msg void OnSelectAssignedObjects();
-	afx_msg void OnNotifyTreeRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-	afx_msg void OnCopy();
-	afx_msg void OnPaste();
-	afx_msg void OnRemoveLibrary();
+	void OnAddItem() override { OnAddPrototype(); }
+	void OnCopy() override;
+	void OnPaste() override;
+	void OnRemoveLibrary() override;
 
-	//////////////////////////////////////////////////////////////////////////
-	//////////////////////////////////////////////////////////////////////////
-	void SelectItem(CBaseLibraryItem* item, bool bForceReload = false);
-
-	//////////////////////////////////////////////////////////////////////////
-	void              SpawnEntity(CEntityPrototype* prototype);
-	void              ReleaseEntity();
-	void              OnUpdateProperties(IVariable* var);
-	void              OnReloadEntityScript();
-	string            SelectEntityClass();
+private:
+	void BuildEntityUi();
+	void ShowTreeContextMenu(const QPoint& point);
+	void OnAddPrototype();
+	void OnPlay();
+	void OnShowDescription();
+	void OnDescriptionChange();
+	void OnAssignToSelection();
+	void OnSelectAssignedObjects();
+	void SpawnEntity(CEntityPrototype* pPrototype);
+	void ReleaseEntity();
+	void OnUpdateProperties(IVariable* pVariable);
+	void OnReloadEntityScript();
+	string SelectEntityClass();
 	CEntityPrototype* GetSelectedPrototype();
-	void              OnChangeEntityClass();
-	void              UpdatePreview();
-	void              OnArchetypeExtensionPropsChanged();
+	void OnChangeEntityClass();
+	void UpdatePreview();
+	void OnArchetypeExtensionPropsChanged();
 
-	DECLARE_MESSAGE_MAP()
-	bool MarkOrUnmarkPropertyField(IVariable* varArchetype, IVariable* varEntScript);
-	void MarkFieldsThatDifferFromScriptDefaults(IVariable* varArchetype, IVariable* varEntScript);
-	void MarkFieldsThatDifferFromScriptDefaults(CVarBlock* pArchetypeVarBlock, CVarBlock* pEntScriptVarBlock);
-	CSplitterCtrl m_wndHSplitter;
-	CSplitterCtrl m_wndVSplitter;
-	CSplitterCtrl m_wndScriptPreviewSplitter;
-	CSplitterCtrl m_wndSplitter4;
-	CSplitterCtrl m_wndPropsHSplitter;
+	bool MarkOrUnmarkPropertyField(IVariable* pArchetypeVariable, IVariable* pEntityScriptVariable);
+	void MarkFieldsThatDifferFromScriptDefaults(IVariable* pArchetypeVariable, IVariable* pEntityScriptVariable);
+	void MarkFieldsThatDifferFromScriptDefaults(CVarBlock* pArchetypeVariables, CVarBlock* pEntityScriptVariables);
 
-	//CModelPreview
-	CEntityScriptDialog m_scriptDialog;
-	CPreviewModelCtrl   m_previewCtrl;
-	QMfcContainer       m_propsHost;
-	QMfcContainer       m_objectPropsHost;
-	QWinWidget*         m_pPropsWidget { nullptr };
-	QWinWidget*         m_pObjectPropsWidget { nullptr };
+	QPreviewWidget*       m_pPreviewCtrl { nullptr };
 	QVarBlockPropertyTree* m_pPropsTree { nullptr };
 	QVarBlockPropertyTree* m_pObjectPropsTree { nullptr };
-	CMFCPropertyTree*   m_pArchetypeExtensionPropsCtrl { nullptr };
-	CXTEdit             m_descriptionEditBox;
-	CImageList          m_imageList;
-	CXTCaption          m_wndCaptionEntityClass;
+	QPropertyTreeLegacy*  m_pArchetypeExtensionPropsTree { nullptr };
+	QLabel*               m_pEntityClassCaption { nullptr };
 
-	//! Selected Prototype.
 	IEntity*       m_entity { nullptr };
 	IEntitySystem* m_pEntitySystem { nullptr };
 	string         m_visualObject;
 	string         m_PrototypeMaterial;
-
 	bool           m_bEntityPlaying { false };
 	bool           m_bShowDescription { false };
-
-	// Prototype manager.
-	CEntityPrototypeManager* m_pEntityManager;
+	CEntityPrototypeManager* m_pEntityManager { nullptr };
 };

@@ -4,9 +4,6 @@
 
 #include <CryCore/Platform/platform.h>
 
-#define CRY_USE_MFC
-#include <CryCore/Platform/CryAtlMfc.h> // Required to use QtViewPort
-
 #include <CryMath/Cry_Math.h>
 #include "CryRenderer/IRenderer.h"
 #include "CryRenderer/IShader.h"

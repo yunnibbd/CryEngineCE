@@ -2,18 +2,6 @@
 
 def build(bld):	
 
-	mfc_version = '110'
-	try:
-		msvc_version = bld.env['MSVC_VERSION']
-		if msvc_version == '11.0':
-			mfc_version = '110'
-		if msvc_version == '12.0':
-			mfc_version = '120'
-		if msvc_version == '14.0':
-			mfc_version = '140'
-	except:
-		pass
-
 	bld.CryPluginModule(
 		target      = 'EditorCommon',
 		vs_filter   = 'Sandbox',		
@@ -26,6 +14,12 @@ def build(bld):
 			),
 			Settings(
 				files = [
+					'Util/Clipboard.cpp',
+					'Util/Image_DXTC.cpp',
+					'Util/ImageGif.cpp',
+					'Util/ImageHDR.cpp',
+					'Util/ImageTIF.cpp',
+					'Util/ImageUtil.cpp',
 					'LevelEditor/Tools/EditTool.cpp',
 					'Objects/ClassDesc.cpp',
 					'VersionControl/AssetFilesProvider.cpp',
@@ -46,21 +40,18 @@ def build(bld):
 					'VersionControl/UI/VersionControlSettingsTab.cpp'
 				],
 				disable_pch = True,
-				defines = ['CRY_MFC_FREE'],
-				remove_defines = ['_AFXDLL']
+				defines = ['CRY_MFC_FREE']
 			)
 		],
 		
-		use_module= ['jsmn', 'zlib'],
+		use_module= ['jsmn', 'zlib', 'tiff'],
+		lib = ['Comctl32'],
 
-		debug_lib       = 'mfcs' + mfc_version + 'd',
-		release_lib     = 'mfcs' + mfc_version,
-		profile_lib     = 'mfcs' + mfc_version,
-		performance_lib = 'mfcs' + mfc_version,
 		defines = ['EDITOR_COMMON_EXPORTS'],
 
 		includes = [Path('Code/Sandbox/EditorQt'), 
 					Path('Code/Sandbox/EditorQt/Include'), 
 					Path('CryLink/Interface'), 
-					Path('Code/Sandbox/Libs/CryQt')]
+					Path('Code/Sandbox/Libs/CryQt'),
+					Path('Code/SDKs/squish-ccr')]
 	)

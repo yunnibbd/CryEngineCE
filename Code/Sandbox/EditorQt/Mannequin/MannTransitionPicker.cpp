@@ -4,75 +4,49 @@
 #include "MannTransitionPicker.h"
 #include "MannequinDialog.h"
 
+#include <Controls/QuestionDialog.h>
+
 #include <ICryMannequin.h>
 #include <CryGame/IGameFramework.h>
 #include <ICryMannequinEditor.h>
 
-BEGIN_MESSAGE_MAP(CMannTransitionPickerDlg, CDialog)
-ON_BN_CLICKED(IDOK, &CMannTransitionPickerDlg::OnOk)
-END_MESSAGE_MAP()
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QVBoxLayout>
 
-//////////////////////////////////////////////////////////////////////////
-CMannTransitionPickerDlg::CMannTransitionPickerDlg(FragmentID& fromFragID, FragmentID& toFragID, SFragTagState& fromFragTag, SFragTagState& toFragTag, CWnd* pParent)
-	: CXTResizeDialog(IDD_MANN_TRANSITIONPICKER, pParent), m_IDFrom(fromFragID), m_IDTo(toFragID), m_TagsFrom(fromFragTag), m_TagsTo(toFragTag)
+CMannTransitionPickerDlg::CMannTransitionPickerDlg(FragmentID& fromFragID, FragmentID& toFragID,
+	SFragTagState& fromFragTag, SFragTagState& toFragTag, QWidget* pParent)
+	: CEditorDialog(QStringLiteral("MannequinTransitionPicker"), pParent)
+	, m_IDFrom(fromFragID)
+	, m_IDTo(toFragID)
+	, m_TagsFrom(fromFragTag)
+	, m_TagsTo(toFragTag)
+	, m_pFromComboBox(new QComboBox(this))
+	, m_pToComboBox(new QComboBox(this))
 {
+	setWindowTitle(tr("Transition Picker"));
+
+	auto* pForm = new QFormLayout;
+	pForm->addRow(tr("From:"), m_pFromComboBox);
+	pForm->addRow(tr("To:"), m_pToComboBox);
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addLayout(pForm);
+	pLayout->addWidget(pButtons);
+	setLayout(pLayout);
+
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CMannTransitionPickerDlg::AcceptSelection);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+	resize(760, 150);
 }
 
-//////////////////////////////////////////////////////////////////////////
-CMannTransitionPickerDlg::~CMannTransitionPickerDlg()
+int CMannTransitionPickerDlg::DoModal()
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannTransitionPickerDlg::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_FRAGMENTID_FROM_COMBO, m_fromComboBox);
-	DDX_Control(pDX, IDC_FRAGMENTID_TO_COMBO, m_toComboBox);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CMannTransitionPickerDlg::OnInitDialog()
-{
-	__super::OnInitDialog();
-
 	PopulateComboBoxes();
-
-	return TRUE;
+	return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CMannTransitionPickerDlg::UpdateFragmentIDs()
-{
-	// Setup the combobox lookup values
-	CMannequinDialog* pMannequinDialog = CMannequinDialog::GetCurrentInstance();
-	SMannequinContexts* pContexts = pMannequinDialog->Contexts();
-	const SControllerDef* pControllerDef = pContexts->m_controllerDef;
-
-	// retrieve per-detail values now
-	{
-		const int selIndex = m_fromComboBox.GetCurSel();
-		CString fromName;
-		if (selIndex >= 0 && selIndex < m_fromComboBox.GetCount())
-		{
-			m_fromComboBox.GetLBText(selIndex, fromName);
-			m_IDFrom = pControllerDef->m_fragmentIDs.Find(fromName.GetString());
-		}
-	}
-
-	{
-		const int selIndex = m_toComboBox.GetCurSel();
-		CString fromName;
-		if (selIndex >= 0 && selIndex < m_toComboBox.GetCount())
-		{
-			m_toComboBox.GetLBText(selIndex, fromName);
-			m_IDTo = pControllerDef->m_fragmentIDs.Find(fromName.GetString());
-		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CMannTransitionPickerDlg::PopulateComboBoxes()
 {
 	CMannequinDialog* pMannequinDialog = CMannequinDialog::GetCurrentInstance();
@@ -89,9 +63,10 @@ void CMannTransitionPickerDlg::PopulateComboBoxes()
 
 	const ActionScopes scopes = ((scopesFrom | scopesTo) == ACTION_SCOPES_NONE) ? ACTION_SCOPES_ALL : (scopesFrom | scopesTo);
 
-	// Add two blank strings
-	m_fromComboBox.AddString("");
-	m_toComboBox.AddString("");
+	m_pFromComboBox->clear();
+	m_pToComboBox->clear();
+	m_pFromComboBox->addItem(QString());
+	m_pToComboBox->addItem(QString());
 
 	// populate the combo boxes filtered by the scopes
 	const TagID numTags = pControllerDef->m_fragmentIDs.GetNum();
@@ -102,46 +77,54 @@ void CMannTransitionPickerDlg::PopulateComboBoxes()
 		const char* pName = pControllerDef->m_fragmentIDs.GetTagName(itag);
 
 		if (bValidFromScope)
-			m_fromComboBox.AddString(pName);
+			m_pFromComboBox->addItem(QString::fromLocal8Bit(pName));
 		if (bValidToScope)
-			m_toComboBox.AddString(pName);
+			m_pToComboBox->addItem(QString::fromLocal8Bit(pName));
 	}
+	m_pFromComboBox->model()->sort(0);
+	m_pToComboBox->model()->sort(0);
 
-	// select the current fragment ID if there's a valid one
 	if (TAG_ID_INVALID != m_IDFrom)
 	{
-		m_fromComboBox.SelectString(-1, pControllerDef->m_fragmentIDs.GetTagName(m_IDFrom));
-		GetDlgItem(IDC_FRAGMENTID_FROM_COMBO)->EnableWindow(false);
+		m_pFromComboBox->setCurrentText(QString::fromLocal8Bit(pControllerDef->m_fragmentIDs.GetTagName(m_IDFrom)));
+		m_pFromComboBox->setEnabled(false);
 	}
 
 	if (TAG_ID_INVALID != m_IDTo)
 	{
-		m_toComboBox.SelectString(-1, pControllerDef->m_fragmentIDs.GetTagName(m_IDTo));
-		GetDlgItem(IDC_FRAGMENTID_TO_COMBO)->EnableWindow(false);
+		m_pToComboBox->setCurrentText(QString::fromLocal8Bit(pControllerDef->m_fragmentIDs.GetTagName(m_IDTo)));
+		m_pToComboBox->setEnabled(false);
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CMannTransitionPickerDlg::OnOk()
+FragmentID CMannTransitionPickerDlg::SelectedFragmentId(const QComboBox* pComboBox) const
 {
-	UpdateFragmentIDs();
+	CMannequinDialog* pMannequinDialog = CMannequinDialog::GetCurrentInstance();
+	const SControllerDef* pControllerDef = pMannequinDialog->Contexts()->m_controllerDef;
+	return pControllerDef->m_fragmentIDs.Find(pComboBox->currentText().toLocal8Bit().constData());
+}
 
-	// Validate and provide feedback on what went wrong
-	if (m_IDTo == TAG_ID_INVALID && m_IDFrom == TAG_ID_INVALID)
+void CMannTransitionPickerDlg::AcceptSelection()
+{
+	const FragmentID selectedFrom = SelectedFragmentId(m_pFromComboBox);
+	const FragmentID selectedTo = SelectedFragmentId(m_pToComboBox);
+
+	if (selectedTo == TAG_ID_INVALID && selectedFrom == TAG_ID_INVALID)
 	{
-		MessageBox("Please choose fragment IDs to preview the transition to and from.", "Validation", MB_OK | MB_ICONWARNING);
+		CQuestionDialog::SWarning(tr("Validation"), tr("Please choose fragment IDs to preview the transition to and from."));
 	}
-	else if (m_IDFrom == TAG_ID_INVALID)
+	else if (selectedFrom == TAG_ID_INVALID)
 	{
-		MessageBox("Please choose a fragment ID to preview the transition from.", "Validation", MB_OK | MB_ICONWARNING);
+		CQuestionDialog::SWarning(tr("Validation"), tr("Please choose a fragment ID to preview the transition from."));
 	}
-	else if (m_IDTo == TAG_ID_INVALID)
+	else if (selectedTo == TAG_ID_INVALID)
 	{
-		MessageBox("Please choose a fragment ID to preview the transition to.", "Validation", MB_OK | MB_ICONWARNING);
+		CQuestionDialog::SWarning(tr("Validation"), tr("Please choose a fragment ID to preview the transition to."));
 	}
 	else
 	{
-		// if everything is ok with the data entered.
-		__super::OnOK();
+		m_IDFrom = selectedFrom;
+		m_IDTo = selectedTo;
+		accept();
 	}
 }

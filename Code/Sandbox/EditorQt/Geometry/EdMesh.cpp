@@ -571,7 +571,7 @@ bool CEdMesh::HitTestVertex(HitContext& hit, SSubObjHitTestEnvironment& env, SSu
 	{
 		if (env.bIgnoreBackfacing && !triMesh.frontFacingVerts[i])
 			continue;
-		CPoint p = hit.view->WorldToView(triMesh.pWSVertices[i]);
+		POINT p = hit.view->WorldToView(triMesh.pWSVertices[i]);
 		if (p.x >= hit.rect.left && p.x <= hit.rect.right &&
 		    p.y >= hit.rect.top && p.y <= hit.rect.bottom)
 		{
@@ -666,7 +666,7 @@ bool CEdMesh::HitTestFace(HitContext& hit, SSubObjHitTestEnvironment& env, SSubO
 			// Hit test face middle point in rectangle.
 			Vec3 midp = (p1 + p2 + p3) * (1.0f / 3.0f);
 
-			CPoint p = hit.view->WorldToView(midp);
+			POINT p = hit.view->WorldToView(midp);
 			if (p.x >= hit.rect.left && p.x <= hit.rect.right &&
 			    p.y >= hit.rect.top && p.y <= hit.rect.bottom)
 			{

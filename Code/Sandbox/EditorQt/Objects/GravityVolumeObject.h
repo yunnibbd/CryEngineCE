@@ -55,7 +55,7 @@ public:
 	void   CreateInspectorWidgets(CInspectorWidgetCreator& creator) override;
 
 	//! Called when object is being created.
-	int        MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags);
+	int        MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	void       GetBoundBox(AABB& box);
 	void       GetLocalBounds(AABB& box);

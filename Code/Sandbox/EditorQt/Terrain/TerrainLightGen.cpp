@@ -242,7 +242,7 @@ float CTerrainLightGen::GetSunAccessibilityFast(const int iniX, const int iniY) 
 // configuration and write the result to surfaceTexture.
 // Also give out the results of the terrain lighting if pLightingBit is not NULL.
 ////////////////////////////////////////////////////////////////////////
-bool CTerrainLightGen::GenerateSectorTexture(CPoint sector, const CRect& rect, int flags, CImageEx& surfaceTexture)
+bool CTerrainLightGen::GenerateSectorTexture(SEditorPoint sector, const SEditorRect& rect, int flags, CImageEx& surfaceTexture)
 {
 	if (m_bNotValid)
 		return false;
@@ -296,7 +296,7 @@ bool CTerrainLightGen::GenerateSectorTexture(CPoint sector, const CRect& rect, i
 	return true;
 }
 
-void CTerrainLightGen::GetSectorRect(CPoint sector, CRect& rect)
+void CTerrainLightGen::GetSectorRect(SEditorPoint sector, SEditorRect& rect)
 {
 	rect.left = sector.x * m_sectorResolution;
 	rect.top = sector.y * m_sectorResolution;
@@ -401,7 +401,7 @@ static void RGB2BGR(float p[3])
 	p[2] = h;
 }
 
-bool CTerrainLightGen::GenerateLightmap(CPoint sector, LightingSettings* pSettings, CImageEx& lightmap, int genFlags)
+bool CTerrainLightGen::GenerateLightmap(SEditorPoint sector, LightingSettings* pSettings, CImageEx& lightmap, int genFlags)
 {
 	assert(m_resolution);
 
@@ -423,7 +423,7 @@ bool CTerrainLightGen::GenerateLightmap(CPoint sector, LightingSettings* pSettin
 	if (bUseFastLighting)
 		lightAlgo = eDP3;
 
-	CRect rc;
+	SEditorRect rc;
 	GetSectorRect(sector, rc);
 
 	int iSurfaceStep = rc.Width() / lightmap.GetWidth();
@@ -674,7 +674,7 @@ bool CTerrainLightGen::GenerateLightmap(CPoint sector, LightingSettings* pSettin
 }
 
 //! Generate shadows from static objects and place them in shadow map bitarray.
-void CTerrainLightGen::GenerateShadowmap(CPoint sector, CByteImage& shadowmap, float shadowAmmount, const Vec3& sunVector)
+void CTerrainLightGen::GenerateShadowmap(SEditorPoint sector, CByteImage& shadowmap, float shadowAmmount, const Vec3& sunVector)
 {
 	//	if(!m_pTerrain)
 	//	return;
@@ -750,18 +750,18 @@ void CTerrainLightGen::ReleaseOcclusionSurfaceTexture()
 	m_OcclusionSurfaceTexture.Release();
 }
 
-void CTerrainLightGen::UpdateSectorHeightmap(CPoint sector)
+void CTerrainLightGen::UpdateSectorHeightmap(SEditorPoint sector)
 {
 	int sectorFlags = GetSectorFlags(sector);
 	if (!(sectorFlags & eSectorHeightmapValid))
 	{
-		CRect rect;
+		SEditorRect rect;
 		GetSectorRect(sector, rect);
 
 		// Increase rectangle by one pixel..
 		rect.InflateRect(2, 2, 2, 2);
 
-		m_heightmap->GetData(rect, m_hmap.GetWidth(), CPoint(0, 0), m_hmap, true, true);
+		m_heightmap->GetData(rect, m_hmap.GetWidth(), SEditorPoint(), m_hmap, true, true);
 		SetSectorFlags(sector, eSectorHeightmapValid);
 	}
 }
@@ -788,28 +788,28 @@ bool CTerrainLightGen::UpdateWholeHeightmap()
 
 	if (!bAllValid)
 	{
-		CRect rect(0, 0, m_hmap.GetWidth(), m_hmap.GetHeight());
-		if (!m_heightmap->GetData(rect, m_hmap.GetWidth(), CPoint(0, 0), m_hmap, true, true))
+		SEditorRect rect(0, 0, m_hmap.GetWidth(), m_hmap.GetHeight());
+		if (!m_heightmap->GetData(rect, m_hmap.GetWidth(), SEditorPoint(), m_hmap, true, true))
 			return false;
 	}
 	return true;
 }
 
-int CTerrainLightGen::GetSectorFlags(CPoint sector)
+int CTerrainLightGen::GetSectorFlags(SEditorPoint sector)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	int index = sector.x + sector.y * m_numSectors;
 	return m_sectorGrid[index];
 }
 
-int& CTerrainLightGen::GetCLightGenSectorFlag(CPoint sector)
+int& CTerrainLightGen::GetCLightGenSectorFlag(SEditorPoint sector)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	int index = sector.x + sector.y * m_numSectors;
 	return m_sectorGrid[index];
 }
 
-void CTerrainLightGen::SetSectorFlags(CPoint sector, int flags)
+void CTerrainLightGen::SetSectorFlags(SEditorPoint sector, int flags)
 {
 	assert(sector.x >= 0 && sector.x < m_numSectors && sector.y >= 0 && sector.y < m_numSectors);
 	m_sectorGrid[sector.x + sector.y * m_numSectors] |= flags;
@@ -1109,9 +1109,9 @@ bool CTerrainLightGen::RefreshAccessibility(const LightingSettings* inpLSettings
 			return false;
 		}
 
-		CRect full(0, 0, m_heightmap->GetWidth(), m_heightmap->GetHeight());
+		SEditorRect full(0, 0, m_heightmap->GetWidth(), m_heightmap->GetHeight());
 
-		m_heightmap->GetData(full, FloatHeightMap.GetWidth(), CPoint(0, 0), FloatHeightMap, false, false);    // no smooth, no noise
+		m_heightmap->GetData(full, FloatHeightMap.GetWidth(), SEditorPoint(), FloatHeightMap, false, false);    // no smooth, no noise
 
 		pHeightMap = FloatHeightMap.GetData();          // scaled
 	}

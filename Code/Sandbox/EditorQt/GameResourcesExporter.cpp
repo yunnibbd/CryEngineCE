@@ -15,6 +15,7 @@
 #include <Util/FileUtil.h>
 #include <IObjectManager.h>
 #include <QT/Widgets/QWaitProgress.h>
+#include <QFileDialog>
 
 CGameResourcesExporter::Files CGameResourcesExporter::m_files;
 
@@ -27,19 +28,8 @@ void CGameResourcesExporter::ChooseDirectoryAndSave()
 
 void CGameResourcesExporter::ChooseDirectory()
 {
-	string path;
-	{
-		CXTBrowseDialog dlg;
-
-		dlg.SetTitle("Choose Target (root/MasterCD) Folder");
-		dlg.SetOptions(BIF_NEWDIALOGSTYLE | BIF_RETURNONLYFSDIRS | BIF_DONTGOBELOWDOMAIN);
-
-		if (dlg.DoModal() == IDOK)
-			path = dlg.GetSelPath();
-		else
-			path = "";
-	}
-	m_path = path;
+	const QString path = QFileDialog::getExistingDirectory(nullptr, QObject::tr("Choose Target (root/MasterCD) Folder"));
+	m_path = path.toUtf8().constData();
 }
 
 void CGameResourcesExporter::GatherAllLoadedResources()

@@ -18,7 +18,7 @@ public:
 	void SaveChangedGraphs();
 	bool HasModifications();
 
-	bool NewMaterialFx(CString& filename, CHyperGraph** pHyperGraph = NULL);
+	bool NewMaterialFx(string& filename, CHyperGraph** pHyperGraph = NULL);
 
 	//ILevelIndependentFileModule
 	virtual bool PromptChanges();

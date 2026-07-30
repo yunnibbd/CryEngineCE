@@ -131,7 +131,7 @@ void MagnetTool::PrepareChooseFirstPointStep()
 	m_Phase = eMTP_ChooseFirstPoint;
 }
 
-bool MagnetTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool MagnetTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase == eMTP_ChoosePolygon)
 	{
@@ -285,7 +285,7 @@ bool MagnetTool::OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32
 	return true;
 }
 
-bool MagnetTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool MagnetTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase == eMTP_ChoosePolygon)
 		return true;

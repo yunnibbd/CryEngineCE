@@ -182,13 +182,10 @@ void COpenProjectPanel::OnAddProject()
 	openParams.extensionFilters.push_back(CExtensionFilter({ "Project File" }, { "cryproject" }));
 
 	CSystemFileDialog dialog(openParams, this);
-	XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors);
 	if (QDialog::Rejected == dialog.Execute())
 	{
-		XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
 		return;
 	}
-	XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
 
 	auto files = dialog.GetSelectedFiles();
 	if (files.size() != 1)
@@ -263,11 +260,7 @@ void COpenProjectPanel::OnContextMenu(const QPoint& pos)
 	}
 
 	QAction* pAction = pMenu->addAction("Add Existing...");
-	connect(pAction, &QAction::triggered, this, [=] { 
-		XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors);
-		OnAddProject();
-		XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
-	});
+	connect(pAction, &QAction::triggered, this, [=] { OnAddProject(); });
 
 	pMenu->popup(pView->viewport()->mapToGlobal(pos));
 }

@@ -7,7 +7,12 @@
 #include <CryAudio/Dialog/IDialogSystem.h>
 #include <ISourceControl.h>
 #include <CryString/StringUtils.h>
-#include "Util/FileUtil.h"
+#include <CrySystem/File/CryFile.h>
+#include <CrySystem/File/ICryPak.h>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 
 #define GameWarning       Warning
 #define DIALOGSCRIPT_PATH "/Libs/Dialogs/"
@@ -40,6 +45,54 @@ ILINE int bit_count(CEditorDialogScript::TActorID n)
 	n = (n & MASK_00110011) + ((n >> 2) & MASK_00110011);
 	n = (n & MASK_00001111) + ((n >> 4) & MASK_00001111);
 	return n % 255;
+}
+
+void ScanDialogFiles(ICryPak* pPak, const string& root, const string& relativePath, std::vector<string>& files)
+{
+	string directory = root;
+	directory += relativePath;
+	if (!directory.empty() && directory.back() != '/' && directory.back() != '\\')
+		directory += '/';
+
+	_finddata_t findData;
+	const string pattern = directory + "*";
+	const intptr_t handle = pPak->FindFirst(pattern.c_str(), &findData);
+	if (handle == -1)
+		return;
+	do
+	{
+		if (findData.name[0] == '.')
+			continue;
+		string relativeEntry = relativePath;
+		if (!relativeEntry.empty() && relativeEntry.back() != '/')
+			relativeEntry += '/';
+		relativeEntry += findData.name;
+		if (findData.attrib & _A_SUBDIR)
+		{
+			ScanDialogFiles(pPak, root, relativeEntry, files);
+		}
+		else if (stricmp(PathUtil::GetExt(findData.name), "dlg") == 0)
+		{
+			files.push_back(relativeEntry);
+		}
+	}
+	while (pPak->FindNext(handle, &findData) == 0);
+	pPak->FindClose(handle);
+}
+
+void BackupDialogFile(const string& path)
+{
+	const QString source = QString::fromLocal8Bit(path.c_str());
+	const QFileInfo sourceInfo(source);
+	if (!sourceInfo.exists() || sourceInfo.size() <= 0)
+		return;
+	const QString backup = QString::fromLocal8Bit(PathUtil::ReplaceExtension(path, "bak").c_str());
+	const QString olderBackup = QString::fromLocal8Bit(PathUtil::ReplaceExtension(path, "bak2").c_str());
+	QFile::remove(olderBackup);
+	if (QFile::exists(backup))
+		QFile::rename(backup, olderBackup);
+	QFile::setPermissions(source, sourceInfo.permissions() | QFileDevice::WriteOwner);
+	QFile::rename(source, backup);
 }
 }
 
@@ -174,27 +227,27 @@ void MakePath(string& id)
 }
 
 // Game relative path
-CString CDialogManager::ScriptToFilename(const CString& id)
+string CDialogManager::ScriptToFilename(const string& id)
 {
-	CString filename = id;
-	filename.Replace('.', '/');
-	CString path = PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH;
+	string filename = id;
+	MakePath(filename);
+	string path = PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH;
 	path += filename;
 	path += ".dlg";
-	return path; // Path::GamePathToFullPath(path);
+	return path;
 }
 
-CString CDialogManager::FilenameToScript(const CString& id)
+string CDialogManager::FilenameToScript(const string& id)
 {
-	CString filename = PathUtil::RemoveExtension(id.GetString()).c_str();
-	filename = PathUtil::ToUnixPath(filename.GetString()).c_str();
-	CString dataPath = PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH;
-	dataPath = PathUtil::ToUnixPath(dataPath.GetString()).c_str();
-	if (filename.GetLength() > (dataPath.GetLength()) && strnicmp(filename, dataPath, dataPath.GetLength()) == 0)
+	string filename = PathUtil::ToUnixPath(PathUtil::RemoveExtension(id));
+	string dataPath = PathUtil::ToUnixPath(PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH);
+	if (filename.length() > dataPath.length() && strnicmp(filename.c_str(), dataPath.c_str(), dataPath.length()) == 0)
 	{
-		filename = filename.Mid(dataPath.GetLength() + 1); // skip the slash...
+		filename.erase(0, dataPath.length());
+		while (!filename.empty() && filename.front() == '/')
+			filename.erase(0, 1);
 	}
-	filename.Replace('/', '.');
+	MakeID(filename);
 	return filename;
 }
 
@@ -205,19 +258,16 @@ bool CDialogManager::ReloadScripts()
 
 	string path = PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH;
 
-	std::vector<CFileUtil::FileDesc> files;
-	CFileUtil::ScanDirectory(path, "*.dlg", files, true);
-	for (int iFile = 0; iFile < files.size(); ++iFile)
+	std::vector<string> files;
+	ScanDialogFiles(GetISystem()->GetIPak(), path, "", files);
+	for (const string& relativeFilename : files)
 	{
-		string dlgID = PathUtil::ToUnixPath(files[iFile].filename.GetString());
+		string dlgID = PathUtil::ToUnixPath(relativeFilename);
 		PathUtil::RemoveExtension(dlgID);
 		MakeID(dlgID);
 
 		string filename = path;
-		filename += files[iFile].filename;
-
-		// testing
-		CString sID = FilenameToScript(files[iFile].filename.GetString());
+		filename += relativeFilename;
 
 		XmlNodeRef node = XmlHelpers::LoadXmlFromFile(filename);
 		if (node && node->isTag("DialogScript"))
@@ -273,9 +323,6 @@ CEditorDialogScript* CDialogManager::LoadScript(string& name, bool bReplace)
 	path += id;
 	path += ".dlg";
 
-	// testing
-	CString sPath = ScriptToFilename(CString(name));
-
 	XmlNodeRef node = XmlHelpers::LoadXmlFromFile(path);
 	if (node && node->isTag("DialogScript"))
 	{
@@ -308,16 +355,11 @@ bool CDialogManager::SaveScript(CEditorDialogScript* pScript, bool bSync, bool b
 		string path = PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH;
 		path += idPath;
 		path += ".dlg";
-		// testing
-		CString sPath = ScriptToFilename(CString(pScript->GetID()));
-
 		// backup file
 		if (bBackup)
-		{
-			CFileUtil::BackupFile(path);
-		}
+			BackupDialogFile(path);
 
-		CFileUtil::CreateDirectory(PathUtil::GetPathWithoutFilename(path));
+		QDir().mkpath(QString::fromLocal8Bit(PathUtil::GetPathWithoutFilename(path).c_str()));
 		bOK = XmlHelpers::SaveXmlNode(node, path);
 		if (bSync)
 		{
@@ -340,13 +382,6 @@ CEditorDialogScript* CDialogManager::GetScript(const string& name, bool bForceCr
 }
 
 ////////////////////////////////////////////////////////////////////////////
-CEditorDialogScript* CDialogManager::GetScript(const CString& name, bool bForceCreate)
-{
-	string sName = name;
-	return GetScript(sName, bForceCreate);
-}
-
-////////////////////////////////////////////////////////////////////////////
 bool CDialogManager::DeleteScript(CEditorDialogScript* pScript, bool bDeleteFromDisk)
 {
 	TEditorDialogScriptMap::iterator iter = m_scripts.find(pScript->GetID());
@@ -362,7 +397,7 @@ bool CDialogManager::DeleteScript(CEditorDialogScript* pScript, bool bDeleteFrom
 		string path = PathUtil::GetGameFolder() + DIALOGSCRIPT_PATH;
 		path += idPath;
 		path += ".dlg";
-		::DeleteFile(path);
+		QFile::remove(QString::fromLocal8Bit(path.c_str()));
 	}
 
 	delete pScript;
@@ -409,7 +444,7 @@ bool CDialogManager::RenameScript(CEditorDialogScript* pScript, string& newName,
 	if (bDeleteFromDisk)
 	{
 		// delete old file from disk
-		::DeleteFile(oldPath);
+		QFile::remove(QString::fromLocal8Bit(oldPath.c_str()));
 		SyncCryActionScripts();
 	}
 
@@ -419,11 +454,28 @@ bool CDialogManager::RenameScript(CEditorDialogScript* pScript, string& newName,
 ////////////////////////////////////////////////////////////////////////////
 uint32 CDialogManager::GetFileAttrs(CEditorDialogScript* pScript, bool bUpdateFromFile)
 {
-	CString id = pScript->GetID();
-	CString filename = ScriptToFilename(id);
+	const string filename = ScriptToFilename(pScript->GetID());
 	if (bUpdateFromFile || pScript->m_scFileAttributes == SCC_FILE_ATTRIBUTE_INVALID)
 	{
-		pScript->m_scFileAttributes = CFileUtil::GetAttributes(filename);
+		if (GetIEditor()->IsSourceControlAvailable())
+		{
+			pScript->m_scFileAttributes = GetIEditor()->GetSourceControl()->GetFileAttributes(filename.c_str());
+		}
+		else
+		{
+			CCryFile file;
+			if (!file.Open(filename.c_str(), "rb"))
+				pScript->m_scFileAttributes = SCC_FILE_ATTRIBUTE_INVALID;
+			else if (file.IsInPak())
+				pScript->m_scFileAttributes = SCC_FILE_ATTRIBUTE_READONLY | SCC_FILE_ATTRIBUTE_INPAK;
+			else
+			{
+				const QFileInfo info(QString::fromLocal8Bit(filename.c_str()));
+				pScript->m_scFileAttributes = SCC_FILE_ATTRIBUTE_NORMAL;
+				if (!info.isWritable())
+					pScript->m_scFileAttributes |= SCC_FILE_ATTRIBUTE_READONLY;
+			}
+		}
 	}
 	return pScript->m_scFileAttributes;
 }

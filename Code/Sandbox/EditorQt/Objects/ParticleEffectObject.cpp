@@ -234,9 +234,7 @@ void CParticleEffectObject::OnMenuGoToDatabase() const
 				return;
 		}
 
-		GetIEditorImpl()->OpenView(DATABASE_VIEW_NAME);
-
-		CDataBaseDialog* pDataBaseDlg = (CDataBaseDialog*)GetIEditorImpl()->FindView("DataBase View");
+		CDataBaseDialog* pDataBaseDlg = CDataBaseDialog::Open();
 		if (pDataBaseDlg == NULL)
 			return;
 		pDataBaseDlg->SelectDialog(EDB_TYPE_PARTICLE);

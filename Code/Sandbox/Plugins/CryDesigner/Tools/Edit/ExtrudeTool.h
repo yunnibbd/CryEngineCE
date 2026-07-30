@@ -79,9 +79,9 @@ public:
 	}
 	void        Enter() override;
 
-	bool        OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool        OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
-	bool        OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool        OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool        OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool        OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	void        Display(SDisplayContext& dc) override;
 	void        OnEditorNotifyEvent(EEditorNotifyEvent event) override;
@@ -99,13 +99,13 @@ private:
 	static bool CheckBoundary(ExtrusionContext& ec);
 
 private:
-	void RaiseHeight(const CPoint& point, CViewport* view, int nFlags);
-	bool AlignHeight(PolygonPtr pCapPolygon, CViewport* view, const CPoint& point);
-	bool StartPushPull(CViewport* view, UINT nFlags, CPoint point);
-	void RaiseLowerPolygon(CViewport* view, UINT nFlags, CPoint point);
-	void ResizePolygon(CViewport* view, UINT nFlags, CPoint point);
-	void SelectPolygon(CViewport* view, UINT nFlags, CPoint point);
-	void RepeatPrevAction(CViewport* view, UINT nFlags, CPoint point);
+	void RaiseHeight(const SDesignerPoint& point, CViewport* view, int nFlags);
+	bool AlignHeight(PolygonPtr pCapPolygon, CViewport* view, const SDesignerPoint& point);
+	bool StartPushPull(CViewport* view, UINT nFlags, SDesignerPoint point);
+	void RaiseLowerPolygon(CViewport* view, UINT nFlags, SDesignerPoint point);
+	void ResizePolygon(CViewport* view, UINT nFlags, SDesignerPoint point);
+	void SelectPolygon(CViewport* view, UINT nFlags, SDesignerPoint point);
+	void RepeatPrevAction(CViewport* view, UINT nFlags, SDesignerPoint point);
 
 private:
 	ExtrusionContext  m_ec;

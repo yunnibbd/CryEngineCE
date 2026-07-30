@@ -22,5 +22,5 @@ protected:
 private:
 	CHyperGraphDialog*   m_pDialog = nullptr;
 	uint32               m_mask = 0;
-	std::vector<CString> m_searchKeywords;
+	std::vector<string>  m_searchKeywords;
 };

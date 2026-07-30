@@ -57,9 +57,9 @@ void CDeepSelection::AddObject(float distance, CBaseObject* pObj)
 }
 
 //-----------------------------------------------------------------------------
-bool CDeepSelection::OnCycling(const CPoint& pt)
+bool CDeepSelection::OnCycling(const POINT& pt)
 {
-	CPoint diff = m_LastPickPoint - pt;
+	const POINT diff{ m_LastPickPoint.x - pt.x, m_LastPickPoint.y - pt.y };
 	LONG epsilon = 2;
 	m_LastPickPoint = pt;
 

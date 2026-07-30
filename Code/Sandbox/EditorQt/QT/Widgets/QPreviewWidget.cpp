@@ -511,7 +511,7 @@ void QPreviewWidget::SetObject(IStatObj* pObject)
 	}
 }
 
-IStatObj* QPreviewWidget::GetObject() const
+IStatObj* QPreviewWidget::GetStatObject() const
 {
 	return m_pObject;
 }

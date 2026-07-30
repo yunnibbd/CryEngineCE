@@ -79,14 +79,14 @@ public:
 		return m_id;
 	}
 
-	const CString& GetDecription() const
+	const string& GetDescription() const
 	{
 		return m_description;
 	}
 
-	void SetDescription(const CString& desc)
+	void SetDescription(const string& description)
 	{
-		m_description = desc;
+		m_description = description;
 	}
 
 	// Add one line after another
@@ -121,7 +121,7 @@ protected:
 
 protected:
 	string         m_id;
-	CString        m_description;
+	string         m_description;
 	TScriptLineVec m_lines;
 	SActorSet      m_reqActorSet;
 	uint32         m_scFileAttributes; // source control
@@ -166,7 +166,6 @@ public:
 	CEditorDialogScript* GetScript(const string& name, bool bForceCreate);
 
 	// Get a script or create if, not existent
-	CEditorDialogScript* GetScript(const CString& name, bool bForceCreate);
 
 	// Delete a script.
 	// if bDeleteFromDisk is true, script file will also be deleted from disk and CryAction is synced.
@@ -185,8 +184,8 @@ public:
 	void    SyncCryActionScripts();
 
 	uint32  GetFileAttrs(CEditorDialogScript* pScript, bool bUpdateFromFile = true);
-	CString FilenameToScript(const CString& filename); // game/full-path to script-id
-	CString ScriptToFilename(const CString& scriptID); // game-path relative
+	string FilenameToScript(const string& filename); // game/full-path to script-id
+	string ScriptToFilename(const string& scriptID); // game-path relative
 	bool    CanModify(CEditorDialogScript* pScript);
 
 protected:

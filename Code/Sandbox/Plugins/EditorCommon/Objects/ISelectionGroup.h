@@ -48,7 +48,7 @@ public:
 	//! Send ENTITY_EVENT_XFORM_FINISHED_EDITOR to selected objects
 	virtual void ObjectModified() const = 0;
 	//! Move objects in selection by offset.
-	virtual void Move(const Vec3& offset, int moveFlags, const CPoint& point = CPoint(-1, -1), bool bFromInitPos = false) const = 0;
+	virtual void Move(const Vec3& offset, int moveFlags, const POINT& point = POINT{ -1, -1 }, bool bFromInitPos = false) const = 0;
 	//! Rotate objects in selection by given quaternion.
 	virtual void Rotate(const Quat& qRot) const = 0;
 	//! Rotate objects in selection by given angle.

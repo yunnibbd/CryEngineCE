@@ -4,81 +4,69 @@
 
 #include "Util/FileChangeMonitor.h"
 #include <CryCore/StlUtils.h>
+#include <CryString/CryString.h>
 
-class CFolderTreeCtrl : public CTreeCtrl, public CFileChangeMonitorListener
+#include <QTreeWidget>
+
+#include <map>
+#include <memory>
+#include <vector>
+
+class CFolderTreeCtrl : public QTreeWidget, public CFileChangeMonitorListener
 {
-	DECLARE_DYNAMIC(CFolderTreeCtrl)
+public:
+	CFolderTreeCtrl(const std::vector<string>& folders, const string& fileNameSpec,
+	                const string& rootName, bool disableMonitor = false, bool flatTree = true,
+	                QWidget* pParent = nullptr);
+	~CFolderTreeCtrl() override;
 
-	friend class CTreeItem;
+	string GetPath(QTreeWidgetItem* pItem) const;
+	bool IsFolder(QTreeWidgetItem* pItem) const;
+	bool IsFile(QTreeWidgetItem* pItem) const { return pItem && !IsFolder(pItem); }
 
+private:
 	class CTreeItem
 	{
-		// Only allow destruction through std::unique_ptr
 		friend struct std::default_delete<CTreeItem>;
-
 	public:
-		explicit CTreeItem(CFolderTreeCtrl& folderTreeCtrl, const CString& path);
-		explicit CTreeItem(CFolderTreeCtrl& folderTreeCtrl, CTreeItem* parent,
-		                   const CString& name, const CString& path, const int image);
+		CTreeItem(CFolderTreeCtrl& tree, const string& path);
+		CTreeItem(CFolderTreeCtrl& tree, CTreeItem* pParent, const string& name, const string& path, bool folder);
 
-		void       Remove();
-		CTreeItem* GetParent() const { return m_parent; }
-		CTreeItem* AddChild(const CString& name, const CString& path, const int image);
-		void       RemoveChild(CTreeItem* item);
-		bool       HasChildren() const { return m_children.size() > 0; }
-		CString    GetPath() const     { return m_path; }
-
-		operator HTREEITEM() { return m_item; }
+		void Remove();
+		CTreeItem* AddChild(const string& name, const string& path, bool folder);
+		void RemoveChild(CTreeItem* pItem);
+		bool HasChildren() const { return !m_children.empty(); }
+		const string& GetPath() const { return m_path; }
+		QTreeWidgetItem* Item() const { return m_pItem; }
 
 	private:
 		~CTreeItem();
 
-		CFolderTreeCtrl&                        m_folderTreeCtrl;
-		HTREEITEM                               m_item;
-		CTreeItem*                              m_parent;
-		CString                                 m_path;
+		CFolderTreeCtrl&                        m_tree;
+		QTreeWidgetItem*                       m_pItem;
+		CTreeItem*                              m_pParent;
+		string                                  m_path;
 		std::vector<std::unique_ptr<CTreeItem>> m_children;
 	};
 
-public:
-	CFolderTreeCtrl(const std::vector<CString>& folders, const CString& fileNameSpec,
-	                const CString& rootName, bool bDisableMonitor = false, bool bFlatTree = true);
-	virtual ~CFolderTreeCtrl() {}
+	void OnFileMonitorChange(const SFileChangeInfo& change) override;
+	void ShowContextMenu(const QPoint& point);
+	void InitTree();
+	void LoadTreeRec(const string& currentFolder);
+	void AddItem(const string& path);
+	void RemoveItem(const string& path);
+	CTreeItem* GetItem(const string& path);
+	string CalculateFolderFullPath(const std::vector<string>& folders, int index);
+	CTreeItem* CreateFolderItems(const string& folder);
+	void RemoveEmptyFolderItems(const string& folder);
+	void Edit(const string& path);
+	void ShowInExplorer(const string& path);
 
-	CString GetPath(HTREEITEM item) const;
-	bool    IsFolder(HTREEITEM item) const;
-	bool    IsFile(HTREEITEM item) const;
-
-protected:
-	DECLARE_MESSAGE_MAP();
-
-	virtual void PreSubclassWindow();
-	afx_msg void OnDestroy();
-	virtual void OnFileMonitorChange(const SFileChangeInfo& rChange);
-	afx_msg void OnRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnContextMenu(CWnd* pWnd, CPoint mousePos);
-
-	void         InitTree();
-	void         LoadTreeRec(const CString& currentFolder);
-
-	void         AddItem(const CString& path);
-	void         RemoveItem(const CString& path);
-	CTreeItem*   GetItem(const CString& path);
-
-	CString      CalculateFolderFullPath(const std::vector<string>& splittedFolder, int idx);
-	CTreeItem*   CreateFolderItems(const CString& folder);
-	void         RemoveEmptyFolderItems(const CString& folder);
-
-	void         Edit(const CString& path);
-	void         ShowInExplorer(const CString& path);
-
-	bool                       m_bDisableMonitor;
-	bool                       m_bFlatStyle;
+	bool                       m_disableMonitor;
+	bool                       m_flatTree;
 	std::unique_ptr<CTreeItem> m_rootTreeItem;
-	CString                    m_fileNameSpec;
-	std::vector<CString>       m_folders;
-	CString                    m_rootName;
-	CImageList                 m_imageList;
-
-	std::map<CString, CTreeItem*, stl::less_stricmp<CString>> m_pathToTreeItem;
+	string                     m_fileNameSpec;
+	std::vector<string>        m_folders;
+	string                     m_rootName;
+	std::map<string, CTreeItem*, stl::less_stricmp<string>> m_pathToTreeItem;
 };

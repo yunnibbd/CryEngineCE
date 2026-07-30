@@ -66,8 +66,8 @@ CLinkTool::CLinkTool()
 	: m_pChild(nullptr)
 	, m_nodeName(nullptr)
 	, m_pGeomCacheRenderNode(nullptr)
-	, m_hLinkCursor(AfxGetApp()->LoadCursor(IDC_POINTER_LINK))
-	, m_hLinkNowCursor(AfxGetApp()->LoadCursor(IDC_POINTER_LINKNOW))
+	, m_hLinkCursor(::LoadCursor(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDC_POINTER_LINK)))
+	, m_hLinkNowCursor(::LoadCursor(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDC_POINTER_LINKNOW)))
 	, m_hCurrCursor(m_hLinkCursor)
 {
 }

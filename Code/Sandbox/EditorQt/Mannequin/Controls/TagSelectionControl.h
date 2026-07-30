@@ -3,52 +3,37 @@
 #pragma once
 
 #include <ICryMannequin.h>
-#include <QMfcApp/qmfcviewporthost.h>
+#include <QWidget>
 
 class QVarBlockPropertyTree;
 
-class CTagSelectionControl
-	: public CXTResizeDialog
+class CTagSelectionControl : public QWidget
 {
-	DECLARE_DYNCREATE(CTagSelectionControl)
-
 public:
-	CTagSelectionControl();
-	virtual ~CTagSelectionControl();
+	explicit CTagSelectionControl(QWidget* pParent = nullptr);
+	~CTagSelectionControl() override = default;
 
 	void                  SetTagDef(const CTagDefinition* pTagDef);
 	const CTagDefinition* GetTagDef() const;
 
-	CVarBlockPtr          GetVarBlock() const;
+	CVarBlockPtr GetVarBlock() const;
 
-	TagState              GetTagState() const;
-	void                  SetTagState(const TagState tagState);
+	TagState GetTagState() const;
+	void     SetTagState(TagState tagState);
 
 	typedef Functor1<CTagSelectionControl*> OnTagStateChangeCallback;
 	void SetOnTagStateChangeCallback(OnTagStateChangeCallback onTagStateChangeCallback);
 
-protected:
-	virtual BOOL OnInitDialog();
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-
-	void         Reset();
-
-	void         OnInternalVariableChange(IVariable* pVar);
-	void         OnTagStateChange();
-
 private:
-	const CTagDefinition*                m_pTagDef;
+	void Reset();
+	void OnInternalVariableChange(IVariable* pVar);
+	void OnTagStateChange();
 
-	CVarBlockPtr                         m_pVarBlock;
-	std::vector<CSmartVariable<bool>>    m_tagVarList;
+	const CTagDefinition*             m_pTagDef;
+	CVarBlockPtr                      m_pVarBlock;
+	std::vector<CSmartVariable<bool>> m_tagVarList;
 	std::vector<CSmartVariableEnum<int>> m_tagGroupList;
-
-	QMfcContainer                        m_propertyHost;
-	QWinWidget*                          m_pPropertyWidget = nullptr;
-	QVarBlockPropertyTree*               m_pPropertyTree = nullptr;
-
-	bool                     m_ignoreInternalVariableChange;
-
-	OnTagStateChangeCallback m_onTagStateChangeCallback;
+	QVarBlockPropertyTree*            m_pPropertyTree;
+	bool                              m_ignoreInternalVariableChange;
+	OnTagStateChangeCallback          m_onTagStateChangeCallback;
 };

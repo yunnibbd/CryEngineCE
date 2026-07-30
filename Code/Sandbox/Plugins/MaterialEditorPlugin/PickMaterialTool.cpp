@@ -52,7 +52,7 @@ bool CPickMaterialTool::MouseCallback(CViewport* view, EMouseEvent event, POINT&
 //////////////////////////////////////////////////////////////////////////
 void CPickMaterialTool::Display(SDisplayContext& dc)
 {
-	CPoint mousePoint;
+	POINT mousePoint;
 	::GetCursorPos(&mousePoint);
 
 	dc.view->ScreenToClient(&mousePoint);

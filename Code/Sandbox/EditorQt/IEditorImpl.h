@@ -14,7 +14,7 @@
 #define GET_UI_ELEMENT_ID_FROM_MENU_ID(ID) ((((ID) & 0x0000FF00) >> 8))
 
 class CAIManager;
-class CBaseLibraryDialog;
+class CDataBaseDialogPage;
 class CClassFactory;
 class CCustomActionsEditorManager;
 class CEditorCommandManager;
@@ -117,15 +117,7 @@ public:
 
 	float                        GetConsoleVar(const char* var);
 	//! Query main window of the editor
-	HWND                         GetEditorMainWnd()
-	{
-		if (AfxGetMainWnd())
-		{
-			return AfxGetMainWnd()->m_hWnd;
-		}
-
-		return 0;
-	}
+	HWND                         GetEditorMainWnd();
 
 	string              GetMasterCDFolder();
 	virtual const char* GetLevelName() override;
@@ -136,6 +128,7 @@ public:
 	virtual bool        IsInGameMode();
 	virtual void        SetInGameMode(bool inGame);
 	virtual bool        IsInTestMode();
+	bool                IsInExportMode();
 	virtual bool        IsInPreviewMode() override;
 	virtual bool        IsInConsolewMode();
 	virtual bool        IsInLevelLoadTestMode();
@@ -223,9 +216,9 @@ public:
 	XmlNodeRef                  FindTemplate(const string& templateName);
 	void                        AddTemplate(const string& templateName, XmlNodeRef& tmpl);
 	virtual void                OpenAndFocusDataBase(EDataBaseItemType type, IDataBaseItem* pItem) override;
-	CBaseLibraryDialog*         OpenDataBaseLibrary(EDataBaseItemType type, IDataBaseItem* pItem = NULL);
-	CWnd*                       OpenView(const char* szViewClassName) override;
-	CWnd*                       FindView(const char* szViewClassName) override;
+	CDataBaseDialogPage*        OpenDataBaseLibrary(EDataBaseItemType type, IDataBaseItem* pItem = NULL);
+	QWidget*                    OpenView(const char* szViewClassName) override;
+	QWidget*                    FindView(const char* szViewClassName) override;
 	virtual IPane*              CreateDockable(const char* szClassName) override;
 	virtual IPane*              FindDockable(const char* szClassName) override;
 	virtual IPane*              FindDockableIf(const std::function<bool(IPane*, const string& /*className*/)>& predicate) override;
@@ -233,7 +226,7 @@ public:
 	void                        RaiseDockable(IPane* pPane) override;
 	QWidget*                    CreatePreviewWidget(const QString& file, QWidget* pParent = nullptr) override;
 	virtual void                PostOnMainThread(std::function<void()> task) override;
-	bool                        SelectColor(COLORREF& color, CWnd* parent = 0);
+	bool                        SelectColor(COLORREF& color, QWidget* pParent = nullptr);
 	void                        Update();
 	Version                     GetFileVersion()    { return m_fileVersion; }
 	Version                     GetProductVersion() { return m_productVersion; }
@@ -324,7 +317,7 @@ public:
 	bool                     EditDeprecatedProperty(int propertyType, const string& oldValue, string& newValueOut);
 	bool                     CanEditDeprecatedProperty(int propertyType);
 
-	//This method only exists to avoid dependency to MFCToolsPlugin
+	// Legacy editor access point used by the remaining native editor code.
 	virtual bool ScanDirectory(const string& path, const string& fileSpec, std::vector<string>& filesOut, bool recursive = true) override;
 	virtual void SetPlayerViewMatrix(const Matrix34& tm, bool bEyePos = true);
 

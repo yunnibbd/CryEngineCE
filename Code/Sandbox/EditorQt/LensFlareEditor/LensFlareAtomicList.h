@@ -2,31 +2,27 @@
 
 #pragma once
 
-#include "Controls/ImageListCtrl.h"
+#include <QListWidget>
 
-class CLensFlareEditor;
+struct FlareInfo;
 
-class CLensFlareAtomicList : public CImageListCtrl
+class CLensFlareAtomicList final : public QListWidget
 {
 public:
-
-	struct CFlareImageItem : public CImageListCtrlItem
-	{
-		EFlareType flareType;
-	};
-
-	CLensFlareAtomicList();
-	virtual ~CLensFlareAtomicList();
+	explicit CLensFlareAtomicList(QWidget* pParent = nullptr);
 
 	void FillAtomicItems();
 
 protected:
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void mouseMoveEvent(QMouseEvent* pEvent) override;
+	void mouseReleaseEvent(QMouseEvent* pEvent) override;
 
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	DECLARE_MESSAGE_MAP()
-
-	bool OnBeginDrag(UINT nFlags, CPoint point);
-	void OnDropItem(CPoint point);
-	void OnDraggingItem(CPoint point);
+private:
 	bool InsertItem(const FlareInfo& flareInfo);
+	void OnDropItem(const QPoint& point);
+	void OnDraggingItem(const QPoint& point);
+
+	QPoint m_dragStartPosition;
+	bool   m_dragging = false;
 };

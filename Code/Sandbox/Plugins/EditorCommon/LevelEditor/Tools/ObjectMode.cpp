@@ -24,6 +24,8 @@
 #include "ViewManager.h"
 #include <IEditor.h>
 
+#include <QMenu>
+
 /////////////////////////////
 // CObjectManipulatorOwner
 /////////////////////////////
@@ -265,7 +267,7 @@ void CObjectMode::DisplaySelectionPreview(SDisplayContext& dc)
 
 	IObjectManager* objMan = GetIEditor()->GetObjectManager();
 
-	CRect rc(pViewport->GetSelectionRectangle());
+	const RECT rc = pViewport->GetSelectionRectangle();
 
 	for (CBaseObjectPtr& pObj : m_highlightedObjects)
 	{
@@ -275,7 +277,7 @@ void CObjectMode::DisplaySelectionPreview(SDisplayContext& dc)
 
 	if (GetCommandMode() == SelectMode)
 	{
-		if (rc.Width() > m_areaRectMinSizeWidth && rc.Height() > m_areaRectMinSizeHeight)
+		if (rc.right - rc.left > m_areaRectMinSizeWidth && rc.bottom - rc.top > m_areaRectMinSizeHeight)
 		{
 			GetIEditor()->GetObjectManager()->FindObjectsInRect(pViewport, rc, m_PreviewGUIDs);
 
@@ -378,7 +380,7 @@ bool CObjectMode::OnKeyUp(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 
 	return false;
 }
 
-bool CObjectMode::OnLButtonDown(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnLButtonDown(CViewport* view, int nFlags, POINT point)
 {
 	if (m_bMoveByFaceNormManipShown)
 	{
@@ -608,7 +610,7 @@ int CObjectMode::ApplyMouseSelection(CViewport* pView, CBaseObject* pHitObject, 
 	return numSelected;
 }
 
-bool CObjectMode::OnLButtonUp(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnLButtonUp(CViewport* view, int nFlags, POINT point)
 {
 	if (GetIEditor()->IsInGameMode())
 	{
@@ -662,10 +664,10 @@ bool CObjectMode::OnLButtonUp(CViewport* view, int nFlags, CPoint point)
 		                                           (bToggle ? IObjectManager::ESelectOp::eToggle : IObjectManager::ESelectOp::eSelect);
 
 		//If a rectangle is too small we don't want to create a selection from it
-		CRect selectRect(view->GetSelectionRectangle());
-		if (!selectRect.IsRectEmpty())
+		const RECT selectRect = view->GetSelectionRectangle();
+		if (!::IsRectEmpty(&selectRect))
 		{
-			if (selectRect.Width() > m_areaRectMinSizeWidth && selectRect.Height() > m_areaRectMinSizeHeight)
+			if (selectRect.right - selectRect.left > m_areaRectMinSizeWidth && selectRect.bottom - selectRect.top > m_areaRectMinSizeHeight)
 			{
 				GetIEditor()->GetObjectManager()->SelectObjectsInRect(view, selectRect, selectOp);
 			}
@@ -696,7 +698,7 @@ bool CObjectMode::OnLButtonUp(CViewport* view, int nFlags, CPoint point)
 	return true;
 }
 
-bool CObjectMode::OnLButtonDblClk(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnLButtonDblClk(CViewport* view, int nFlags, POINT point)
 {
 	// If shift clicked, Move the camera to this place.
 	if (nFlags & MK_SHIFT)
@@ -732,7 +734,7 @@ bool CObjectMode::OnLButtonDblClk(CViewport* view, int nFlags, CPoint point)
 	return true;
 }
 
-bool CObjectMode::OnRButtonDown(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnRButtonDown(CViewport* view, int nFlags, POINT point)
 {
 	if (gViewportPreferences.enableContextMenu)
 	{
@@ -748,7 +750,7 @@ bool CObjectMode::OnRButtonDown(CViewport* view, int nFlags, CPoint point)
 	return false;
 }
 
-bool CObjectMode::OnRButtonUp(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnRButtonUp(CViewport* view, int nFlags, POINT point)
 {
 	if (m_openContext)
 	{
@@ -760,10 +762,10 @@ bool CObjectMode::OnRButtonUp(CViewport* view, int nFlags, CPoint point)
 
 		// check if we are close to the original mouse position
 		int halfLength = gViewportPreferences.dragSquareSize / 2;
-		CRect rcDrag(m_rMouseDownPos.x, m_rMouseDownPos.y, m_rMouseDownPos.x, m_rMouseDownPos.y);
-		InflateRect(rcDrag, halfLength, halfLength);
+		RECT rcDrag{ m_rMouseDownPos.x, m_rMouseDownPos.y, m_rMouseDownPos.x, m_rMouseDownPos.y };
+		::InflateRect(&rcDrag, halfLength, halfLength);
 
-		if (!PtInRect(rcDrag, point))
+		if (!::PtInRect(&rcDrag, point))
 			return false;
 
 		// Check if right clicked on object.
@@ -809,7 +811,7 @@ bool CObjectMode::OnRButtonUp(CViewport* view, int nFlags, CPoint point)
 	return false;
 }
 
-bool CObjectMode::OnMButtonDown(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnMButtonDown(CViewport* view, int nFlags, POINT point)
 {
 	if (GetIEditor()->GetGameEngine()->GetSimulationMode())
 	{
@@ -828,7 +830,7 @@ bool CObjectMode::OnMButtonDown(CViewport* view, int nFlags, CPoint point)
 	return false;
 }
 
-void CObjectMode::AwakeObjectAtPoint(CViewport* view, CPoint point)
+void CObjectMode::AwakeObjectAtPoint(CViewport* view, POINT point)
 {
 	// In simulation mode awake objects under the cursor.
 	// Check if double clicked on object.
@@ -855,7 +857,7 @@ bool CObjectMode::CheckVirtualKey(int virtualKey)
 	return false;
 }
 
-void CObjectMode::HandleMoveSelectionToPosition(Vec3& pos, const CPoint& point, bool overrideSnapToNormal)
+void CObjectMode::HandleMoveSelectionToPosition(Vec3& pos, const POINT& point, bool overrideSnapToNormal)
 {
 	GetIEditor()->GetIUndoManager()->Begin();
 	// Find center of selection.
@@ -885,7 +887,7 @@ void CObjectMode::HandleMoveSelectionToPosition(Vec3& pos, const CPoint& point, 
 	GetIEditor()->GetIUndoManager()->Accept("Move Selection");
 }
 
-bool CObjectMode::OnMouseMove(CViewport* view, int nFlags, CPoint point)
+bool CObjectMode::OnMouseMove(CViewport* view, int nFlags, POINT point)
 {
 	if (GetIEditor()->IsInGameMode())
 	{
@@ -909,10 +911,10 @@ bool CObjectMode::OnMouseMove(CViewport* view, int nFlags, CPoint point)
 		if (!m_bDragThresholdExceeded)
 		{
 			int halfLength = gViewportPreferences.dragSquareSize / 2;
-			CRect rcDrag(m_cMouseDownPos.x, m_cMouseDownPos.y, m_cMouseDownPos.x, m_cMouseDownPos.y);
-			InflateRect(rcDrag, halfLength, halfLength);
+			RECT rcDrag{ m_cMouseDownPos.x, m_cMouseDownPos.y, m_cMouseDownPos.x, m_cMouseDownPos.y };
+			::InflateRect(&rcDrag, halfLength, halfLength);
 
-			if (!PtInRect(rcDrag, point))
+			if (!::PtInRect(&rcDrag, point))
 			{
 				// Save the current positions, move tool relies on them - change from relying on undo system.
 				GetIEditor()->GetISelectionGroup()->FilterParents();
@@ -1062,7 +1064,7 @@ bool CObjectMode::OnMouseMove(CViewport* view, int nFlags, CPoint point)
 			bRemoving = true;
 		}
 
-		CRect rc(m_cMouseDownPos, point);
+		const RECT rc{ m_cMouseDownPos.x, m_cMouseDownPos.y, point.x, point.y };
 		if (GetIEditor()->GetLevelEditorSharedState()->GetEditMode() == CLevelEditorSharedState::EditMode::SelectArea)
 		{
 			view->OnDragSelectRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom }, false);
@@ -1072,7 +1074,7 @@ bool CObjectMode::OnMouseMove(CViewport* view, int nFlags, CPoint point)
 			view->SetSelectionRectangle(POINT{ rc.left, rc.top }, POINT{ rc.right, rc.bottom });
 		}
 		//else
-		//OnDragSelectRectangle( CPoint(rc.left,rc.top),CPoint(rc.right,rc.bottom),true );
+		//OnDragSelectRectangle( POINT(rc.left,rc.top),POINT(rc.right,rc.bottom),true );
 
 		bSomethingDone = true;
 	}
@@ -1232,7 +1234,7 @@ void CObjectMode::SetObjectCursor(CViewport* view, CBaseObject* hitObj, IObjectM
 	view->SetCurrentCursor(cursor, m_cursorStr);
 }
 
-void CObjectMode::HitTest(HitContext& hitContext, CViewport* pView, const CPoint& point)
+void CObjectMode::HitTest(HitContext& hitContext, CViewport* pView, const POINT& point)
 {
 	// Check deep selection mode activated
 	// The Deep selection has two mode.
@@ -1286,23 +1288,20 @@ void CObjectMode::CheckDeepSelection(HitContext& hitContext, CViewport* pWnd)
 		// Deep Selection Pop Mode
 		if (m_pDeepSelection->GetMode() == CDeepSelection::DSM_POP)
 		{
-			CMenu popUpDeepSelect;
-			popUpDeepSelect.CreatePopupMenu();
+			QMenu popUpDeepSelect(pWnd->GetViewWidget());
 
 			for (int i = 0; i < m_pDeepSelection->GetCandidateObjectCount(); ++i)
 			{
-				popUpDeepSelect.AppendMenu(MF_STRING, i + 1, m_pDeepSelection->GetCandidateObject(i)->GetName());
+				QAction* const pAction = popUpDeepSelect.addAction(QString::fromUtf8(m_pDeepSelection->GetCandidateObject(i)->GetName().c_str()));
+				pAction->setData(i);
 			}
 
-			CPoint p;
-			::GetCursorPos(&p);
-			int nSelect = popUpDeepSelect.TrackPopupMenu(TPM_NONOTIFY | TPM_RETURNCMD | TPM_CENTERALIGN, p.x, p.y, CWnd::FromHandle((HWND)pWnd->GetSafeHwnd()), NULL);
-
-			if (nSelect > 0)
+			if (QAction* const pSelectedAction = popUpDeepSelect.exec(QCursor::pos()))
 			{
+				const int selectedIndex = pSelectedAction->data().toInt();
 				// Update HitContext hitInfo.
-				hitContext.object = m_pDeepSelection->GetCandidateObject(nSelect - 1);
-				m_pDeepSelection->ExcludeHitTest(nSelect - 1);
+				hitContext.object = m_pDeepSelection->GetCandidateObject(selectedIndex);
+				m_pDeepSelection->ExcludeHitTest(selectedIndex);
 			}
 		}
 		else if (m_pDeepSelection->GetMode() == CDeepSelection::DSM_CYCLE)
@@ -1314,7 +1313,7 @@ void CObjectMode::CheckDeepSelection(HitContext& hitContext, CViewport* pWnd)
 	}
 }
 
-Vec3& CObjectMode::GetScale(const CViewport* view, const CPoint& point, Vec3& OutScale)
+Vec3& CObjectMode::GetScale(const CViewport* view, const POINT& point, Vec3& OutScale)
 {
 	float ay = 1.0f - 0.01f * (point.y - m_cMouseDownPos.y);
 
@@ -1359,7 +1358,7 @@ Vec3& CObjectMode::GetScale(const CViewport* view, const CPoint& point, Vec3& Ou
 
 void CObjectMode::OnManipulatorBeginDrag(IDisplayViewport* view, ITransformManipulator* pManipulator, const Vec2i& point, int flags)
 {
-	m_cMouseDownPos = CPoint(point.x, point.y);
+	m_cMouseDownPos = POINT{ point.x, point.y };
 	m_bGizmoDrag = true;
 	CLevelEditorSharedState::EditMode editMode = GetIEditor()->GetLevelEditorSharedState()->GetEditMode();
 
@@ -1415,11 +1414,11 @@ void CObjectMode::OnManipulatorDrag(IDisplayViewport* view, ITransformManipulato
 	if (m_commandMode == MoveMode)
 	{
 		int halfLength = gViewportPreferences.dragSquareSize / 2;
-		CRect rcDrag(m_cMouseDownPos.x, m_cMouseDownPos.y, m_cMouseDownPos.x, m_cMouseDownPos.y);
-		InflateRect(rcDrag, halfLength, halfLength);
+		RECT rcDrag{ m_cMouseDownPos.x, m_cMouseDownPos.y, m_cMouseDownPos.x, m_cMouseDownPos.y };
+		::InflateRect(&rcDrag, halfLength, halfLength);
 
-		CPoint p(data.viewportPos.x, data.viewportPos.y);
-		if (PtInRect(rcDrag, p))
+		POINT p{ data.viewportPos.x, data.viewportPos.y };
+		if (::PtInRect(&rcDrag, p))
 		{
 			return;
 		}

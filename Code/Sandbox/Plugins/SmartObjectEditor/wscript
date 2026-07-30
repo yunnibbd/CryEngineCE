@@ -6,9 +6,6 @@ def build(bld):
 		vs_filter	= 'Sandbox/Plugins',
 		file_list   = 'SmartObjectEditorPlugin.waf_files',
 		pch			= 'StdAfx.cpp',
-		use			= [ 'MFCToolsPlugin' ],
-		win_module_extensions = ['toolkit_pro'],
-		includes	= [ 
-			Path('Code/Sandbox/Plugins/MFCToolsPlugin')
-		]
+		use          = [ 'Sandbox' ],
+		includes	= [ Path('Code/Sandbox/EditorQt'), Path('Code/Sandbox/EditorQt/Include') ]
 	)

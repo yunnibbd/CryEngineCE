@@ -29,14 +29,14 @@ bool CPhonemesAnalyzer::Analyze(const char* wavfile, const char* text, ILipSyncP
 	if (m_pPhonemeParser)
 		m_pPhonemeParser->Release();
 
-	CString strText = text;
-	strText.Replace('\r', ' ');
-	strText.Replace('\n', ' ');
-	strText.Replace('\t', ' ');
+	string normalizedText = text ? text : "";
+	normalizedText.replace('\r', ' ');
+	normalizedText.replace('\n', ' ');
+	normalizedText.replace('\t', ' ');
 
 	bool bRes = false;
 	WCHAR szCurDir[1024];
-	GetCurrentDirectoryW(sizeof(szCurDir), szCurDir);
+	GetCurrentDirectoryW(CRY_ARRAY_COUNT(szCurDir), szCurDir);
 	SetCurrentDirectoryW(L"Editor\\Plugins\\LipSync\\Annosoft");
 
 	m_hDLL = CryLoadLibrary("LipSync_Annosoft.dll");
@@ -48,14 +48,23 @@ bool CPhonemesAnalyzer::Analyze(const char* wavfile, const char* text, ILipSyncP
 			m_pPhonemeParser = func();
 
 			// Find the full path.
-			CStringW currentDirectory = szCurDir;
-			if (!(currentDirectory.GetLength() > 0 && (currentDirectory[currentDirectory.GetLength() - 1] == '\\' || currentDirectory[currentDirectory.GetLength() - 1] == '/')))
-				currentDirectory.Append(L"\\");
-			CStringW fullPath = currentDirectory + wavfile;
-			char fullPathASCIIBuffer[2048] = "";
-			WideCharToMultiByte(CP_ACP, 0, fullPath.GetString(), fullPath.GetLength(), fullPathASCIIBuffer, sizeof(fullPathASCIIBuffer) / sizeof(fullPathASCIIBuffer[0]), 0, 0);
+			std::wstring currentDirectory = szCurDir;
+			if (!currentDirectory.empty() && currentDirectory.back() != L'\\' && currentDirectory.back() != L'/')
+				currentDirectory += L'\\';
 
-			bRes = m_pPhonemeParser->RecognizePhonemes(fullPathASCIIBuffer, strText, pOutSetence);
+			const char* const safeWaveFile = wavfile ? wavfile : "";
+			const int widePathLength = MultiByteToWideChar(CP_ACP, 0, safeWaveFile, -1, nullptr, 0);
+			std::wstring wideWaveFile(widePathLength > 0 ? widePathLength : 0, L'\0');
+			if (widePathLength > 0)
+			{
+				MultiByteToWideChar(CP_ACP, 0, safeWaveFile, -1, &wideWaveFile[0], widePathLength);
+				wideWaveFile.resize(widePathLength - 1);
+			}
+			const std::wstring fullPath = currentDirectory + wideWaveFile;
+			char fullPathASCIIBuffer[2048] = "";
+			WideCharToMultiByte(CP_ACP, 0, fullPath.c_str(), static_cast<int>(fullPath.length()), fullPathASCIIBuffer, CRY_ARRAY_COUNT(fullPathASCIIBuffer) - 1, nullptr, nullptr);
+
+			bRes = m_pPhonemeParser->RecognizePhonemes(fullPathASCIIBuffer, normalizedText.c_str(), pOutSetence);
 			m_LastError = m_pPhonemeParser->GetLastError();
 		}
 	}

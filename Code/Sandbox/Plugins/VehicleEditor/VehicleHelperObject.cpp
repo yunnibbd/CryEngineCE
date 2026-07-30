@@ -7,7 +7,6 @@
 #include "VehiclePrototype.h"
 #include "VehiclePart.h"
 
-#include <Util/MFCUtil.h>
 #include <Viewport.h>
 
 REGISTER_CLASS_DESC(CVehicleHelperClassDesc);
@@ -165,7 +164,8 @@ bool CVehicleHelper::HitTest(HitContext& hc)
 void CVehicleHelper::Display(CObjectRenderHelper& objRenderHelper)
 {
 	SDisplayContext& dc = objRenderHelper.GetDisplayContextRef();
-	COLORREF color = CMFCUtils::ColorBToColorRef(GetColor());
+	const ColorB objectColor = GetColor();
+	COLORREF color = RGB(objectColor.r, objectColor.g, objectColor.b);
 	//float radius = RADIUS;
 
 	//dc.SetColor( color, 0.5f );

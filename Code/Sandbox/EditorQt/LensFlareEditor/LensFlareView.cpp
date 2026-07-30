@@ -11,15 +11,20 @@
 
 #include <Cry3DEngine/I3DEngine.h>
 #include <Cry3DEngine/ITimeOfDay.h>
+#include <QMouseEvent>
+#include <QResizeEvent>
 
-BEGIN_MESSAGE_MAP(CLensFlareView, CPreviewModelCtrl)
-//{{AFX_MSG_MAP(CLensFlareView)
-//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-CLensFlareView::CLensFlareView()
+CLensFlareView::CLensFlareView(QWidget* pParent)
+	: QPreviewWidget(QString(), pParent)
 {
 	CLensFlareEditor::GetLensFlareEditor()->RegisterLensFlareItemChangeListener(this);
+	SetClearColor(Qt::black);
+	SetGrid(false);
+	SetAxis(false);
+	EnableUpdate(true);
+	m_pLensFlareMaterial = GetIEditorImpl()->GetMaterialManager()->LoadMaterial(CEntityObject::s_LensFlareMaterialName);
+	m_InitCameraPos = m_camera.GetPosition();
+	gEnv->p3DEngine->GetTimeOfDay()->Update();
 }
 
 CLensFlareView::~CLensFlareView()
@@ -27,23 +32,7 @@ CLensFlareView::~CLensFlareView()
 	CLensFlareEditor::GetLensFlareEditor()->UnregisterLensFlareItemChangeListener(this);
 }
 
-int CLensFlareView::OnCreate(LPCREATESTRUCT lpCreateStruct)
-{
-	if (__super::OnCreate(lpCreateStruct) == -1)
-		return -1;
-
-	SetClearColor(ColorF(0, 0, 0, 0));
-	SetGrid(false);
-	SetAxis(false);
-	EnableUpdate(true);
-	m_pLensFlareMaterial = GetIEditorImpl()->GetMaterialManager()->LoadMaterial(CEntityObject::s_LensFlareMaterialName);
-	m_InitCameraPos = m_camera.GetPosition();
-	gEnv->p3DEngine->GetTimeOfDay()->Update();
-
-	return 0;
-}
-
-void CLensFlareView::RenderEffect(IMaterial* pMaterial, const SRenderingPassInfo& passInfo)
+void CLensFlareView::RenderObject(IMaterial*, const SRenderingPassInfo& passInfo)
 {
 	if (m_pLensFlareItem)
 	{
@@ -71,7 +60,7 @@ void CLensFlareView::OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem)
 	if (m_pLensFlareItem != pLensFlareItem)
 	{
 		m_pLensFlareItem = pLensFlareItem;
-		Update(true);
+		IdleUpdate(true);
 		m_bHaveAnythingToRender = m_pLensFlareItem != NULL;
 	}
 }
@@ -81,17 +70,18 @@ void CLensFlareView::OnLensFlareDeleteItem(CLensFlareItem* pLensFlareItem)
 	if (m_pLensFlareItem == pLensFlareItem)
 	{
 		m_pLensFlareItem = NULL;
-		Update();
+		IdleUpdate(true);
 		m_bHaveAnythingToRender = false;
 	}
 }
 
-void CLensFlareView::OnMouseMove(UINT nFlags, CPoint point)
+void CLensFlareView::mouseMoveEvent(QMouseEvent* pEvent)
 {
-	if (nFlags & MK_MBUTTON)
+	if (pEvent->buttons() & Qt::MiddleButton)
 	{
-		float dx = (float)(point.x - m_prevPoint.x) * 0.1f;
-		float dy = (float)(point.y - m_prevPoint.y) * 0.1f;
+		const QPoint point = pEvent->pos();
+		float dx = static_cast<float>(point.x() - m_prevPoint.x()) * 0.1f;
+		float dy = static_cast<float>(point.y() - m_prevPoint.y()) * 0.1f;
 
 		if (fabs(dx) > 0.001f || fabs(dy) > 0.001f)
 		{
@@ -99,42 +89,52 @@ void CLensFlareView::OnMouseMove(UINT nFlags, CPoint point)
 			Vec3 xdir = m_camera.GetMatrix().GetColumn0().GetNormalized();
 			Vec3 currentPos = m_camera.GetPosition();
 			m_camera.SetPosition(currentPos + xdir * dx - ydir * dy);
-			Update();
+			IdleUpdate(true);
 		}
 
 		m_prevPoint = point;
+		pEvent->accept();
+		return;
 	}
+	QPreviewWidget::mouseMoveEvent(pEvent);
 }
 
-void CLensFlareView::OnMButtonDown(UINT nFlags, CPoint point)
+void CLensFlareView::mousePressEvent(QMouseEvent* pEvent)
 {
-	SetCapture();
-	m_prevPoint = point;
+	if (pEvent->button() == Qt::MiddleButton || pEvent->button() == Qt::RightButton)
+	{
+		m_prevPoint = pEvent->pos();
+		pEvent->accept();
+		return;
+	}
+	QPreviewWidget::mousePressEvent(pEvent);
 }
 
-void CLensFlareView::OnMButtonUp(UINT nFlags, CPoint point)
+void CLensFlareView::mouseReleaseEvent(QMouseEvent* pEvent)
 {
-	::ReleaseCapture();
-}
-
-void CLensFlareView::OnRButtonDown(UINT nFlags, CPoint point)
-{
-}
-
-void CLensFlareView::OnRButtonUp(UINT nFlags, CPoint point)
-{
-	m_camera.SetPosition(m_InitCameraPos);
-	Update();
+	if (pEvent->button() == Qt::RightButton)
+	{
+		m_camera.SetPosition(m_InitCameraPos);
+		IdleUpdate(true);
+		pEvent->accept();
+		return;
+	}
+	if (pEvent->button() == Qt::MiddleButton)
+	{
+		pEvent->accept();
+		return;
+	}
+	QPreviewWidget::mouseReleaseEvent(pEvent);
 }
 
 void CLensFlareView::OnInternalVariableChange(IVariable* pVar)
 {
-	Update();
+	IdleUpdate(true);
 }
 
 void CLensFlareView::OnLensFlareChangeElement(CLensFlareElement* pLensFlareElement)
 {
-	Update();
+	IdleUpdate(true);
 }
 
 void CLensFlareView::OnEditorNotifyEvent(EEditorNotifyEvent event)
@@ -147,8 +147,8 @@ void CLensFlareView::OnEditorNotifyEvent(EEditorNotifyEvent event)
 	}
 }
 
-void CLensFlareView::OnSize(UINT nType, int cx, int cy)
+void CLensFlareView::resizeEvent(QResizeEvent* pEvent)
 {
-	__super::OnSize(nType, cx, cy);
-	Update();
+	QPreviewWidget::resizeEvent(pEvent);
+	IdleUpdate(true);
 }

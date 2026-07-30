@@ -37,6 +37,38 @@ add_sources("NoUberFile"
 		"VersionControl/UI/VersionControlMainWindow.cpp"
 		"VersionControl/UI/VersionControlSettingsTab.cpp"
 	SOURCE_GROUP "Root"
+		"../../EditorQt/QT/Widgets/QVarBlockPropertyTree.cpp"
+		"../../EditorQt/QT/Widgets/QVarBlockPropertyTree.h"
+		"Controls/PropertiesPanel.cpp"
+		"Controls/PropertiesPanel.h"
+		"Dialogs/GenericSelectItemDialog.cpp"
+		"Dialogs/GenericSelectItemDialog.h"
+		"Dialogs/CheckOutDialog.cpp"
+		"Dialogs/CheckOutDialog.h"
+		"Dialogs/GenericOverwriteDialog.cpp"
+		"Dialogs/GenericOverwriteDialog.h"
+		"Dialogs/SourceControlAddDlg.cpp"
+		"Dialogs/SourceControlAddDlg.h"
+		"Dialogs/SourceControlDescDlg.cpp"
+		"Dialogs/SourceControlDescDlg.h"
+		"Dialogs/SelectMissionObjectiveDialog.cpp"
+		"Dialogs/SelectMissionObjectiveDialog.h"
+		"Dialogs/UserOptions.cpp"
+		"Dialogs/UserOptions.h"
+		"QWinWidget.cpp"
+		"QWinWidget.h"
+		"Win32/Win32Fonts.cpp"
+		"Win32/Win32Fonts.h"
+		"Win32/Win32ColorUtils.cpp"
+		"Win32/Win32ColorUtils.h"
+		"Win32/Win32ImageList.cpp"
+		"Win32/Win32ImageList.h"
+		"Win32/Win32Process.cpp"
+		"Win32/Win32Process.h"
+		"Util/Clipboard.cpp"
+		"Util/Clipboard.h"
+		"Util/IndexedFiles.cpp"
+		"Util/IndexedFiles.h"
 		"EditorCommon.qrc"
 		"EditorCommon.h"
 		"EditorCommonAPI.h"
@@ -802,6 +834,7 @@ add_sources("Uber_QtWidgets.cpp"
 	SOURCE_GROUP "Util"
 		"Util/EditorUtils.cpp"
 		"Util/EditorUtils.h"
+		"Util/EditorBinaryArchive.h"
 		"Util/Variable.cpp"
 		"Util/Variable.h"
 		"Util/AffineParts.h"
@@ -816,6 +849,16 @@ add_sources("Uber_QtWidgets.cpp"
 		"Util/MemoryBlock.h"
 		"Util/Image.h"
 		"Util/Image.cpp"
+		"Util/Image_DXTC.cpp"
+		"Util/Image_DXTC.h"
+		"Util/ImageGif.cpp"
+		"Util/ImageGif.h"
+		"Util/ImageHDR.cpp"
+		"Util/ImageHDR.h"
+		"Util/ImageTIF.cpp"
+		"Util/ImageTIF.h"
+		"Util/ImageUtil.cpp"
+		"Util/ImageUtil.h"
 		"Util/XmlArchive.cpp"
 		"Util/XmlArchive.h"
 		"Util/NamedData.cpp"
@@ -959,14 +1002,31 @@ get_source_group(yasli_sources "PropertyTree\\\\QPropertyTree (yasli)")
 EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER(${yasli_sources})
 set_property(SOURCE ${yasli_sources} APPEND_STRING PROPERTY COMPILE_FLAGS " /wd4996", "_SILENCE_STDEXT_ARR_ITERS_DEPRECATION_WARNING")
 
-CryEngineModule(EditorCommon EDITOR_COMPILE_SETTINGS PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox")
+CryEngineModule(EditorCommon EDITOR_COMPILE_SETTINGS PCH "stdafx.cpp" SOLUTION_FOLDER "Sandbox" DISABLE_MFC)
 
-# This source is intentionally independent of EditorCommon's Qt/MFC-heavy PCH.
+# This source is intentionally independent of EditorCommon's Qt-heavy PCH.
 EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER("RuntimeType/EditorRuntimeType.cpp")
 
-# Keep this first migration batch in EditorCommon.dll while compiling it as a
-# separate MFC-free domain instead of through Uber_VersionControl/stdafx.h.
+# Keep these files outside the PCH because they form a lightweight dependency domain.
 set(editorcommon_mfc_free_sources
+	"QWinWidget.cpp"
+	"Dialogs/CheckOutDialog.cpp"
+	"Dialogs/GenericOverwriteDialog.cpp"
+	"Dialogs/SourceControlAddDlg.cpp"
+	"Dialogs/SourceControlDescDlg.cpp"
+	"Dialogs/SelectMissionObjectiveDialog.cpp"
+	"Dialogs/UserOptions.cpp"
+	"Win32/Win32Fonts.cpp"
+	"Win32/Win32ColorUtils.cpp"
+	"Win32/Win32ImageList.cpp"
+	"Win32/Win32Process.cpp"
+	"Util/Clipboard.cpp"
+	"Util/IndexedFiles.cpp"
+	"Util/Image_DXTC.cpp"
+	"Util/ImageGif.cpp"
+	"Util/ImageHDR.cpp"
+	"Util/ImageTIF.cpp"
+	"Util/ImageUtil.cpp"
 	"LevelEditor/Tools/EditTool.cpp"
 	"Objects/ClassDesc.cpp"
 	"VersionControl/AssetFilesProvider.cpp"
@@ -989,17 +1049,26 @@ set(editorcommon_mfc_free_sources
 	"VersionControl/UI/VersionControlSettingsTab.cpp"
 )
 EXCLUDE_FILE_FROM_MSVC_PRECOMPILED_HEADER(${editorcommon_mfc_free_sources})
-set_property(SOURCE ${editorcommon_mfc_free_sources} APPEND PROPERTY
-	COMPILE_DEFINITIONS CRY_MFC_FREE
-)
-if(MSVC)
-	set_property(SOURCE ${editorcommon_mfc_free_sources} APPEND_STRING PROPERTY
-		COMPILE_FLAGS " /U_AFXDLL /UUSE_PCH /UNO_WARN_MBCS_MFC_DEPRECATION"
-	)
-endif()
-
 set(editorcommon_mfc_free_headers
 	"EditorCommonAPI.h"
+	"QWinWidget.h"
+	"Dialogs/CheckOutDialog.h"
+	"Dialogs/GenericOverwriteDialog.h"
+	"Dialogs/SourceControlAddDlg.h"
+	"Dialogs/SourceControlDescDlg.h"
+	"Dialogs/SelectMissionObjectiveDialog.h"
+	"Dialogs/UserOptions.h"
+	"Win32/Win32Fonts.h"
+	"Win32/Win32ColorUtils.h"
+	"Win32/Win32ImageList.h"
+	"Win32/Win32Process.h"
+	"Util/Clipboard.h"
+	"Util/IndexedFiles.h"
+	"Util/Image_DXTC.h"
+	"Util/ImageGif.h"
+	"Util/ImageHDR.h"
+	"Util/ImageTIF.h"
+	"Util/ImageUtil.h"
 	"AssetSystem/IFileOperationsExecutor.h"
 	"LevelEditor/Tools/EditTool.h"
 	"LevelEditor/Tools/EditToolClassDesc.h"
@@ -1036,8 +1105,7 @@ target_compile_definitions(${THIS_PROJECT} PRIVATE
 	-DNOT_USE_CRY_MEMORY_MANAGER
 )
 
-set(MFC_VERSION 140)
-target_link_libraries(${THIS_PROJECT} PRIVATE mfcs${MFC_VERSION}$<$<CONFIG:Debug>:d> zlib)
+target_link_libraries(${THIS_PROJECT} PRIVATE zlib tiff Comctl32)
 
 #TODO: remove dependencies from editor common to editor!
 target_include_directories(${THIS_PROJECT} PRIVATE "${CRYENGINE_DIR}/Code/Sandbox/EditorQt")	
@@ -1046,6 +1114,7 @@ target_include_directories(${THIS_PROJECT} PRIVATE "${CRYENGINE_DIR}/Code/Sandbo
 target_include_directories(${THIS_PROJECT} PRIVATE "${CRY_EXTENSIONS_DIR}/CryLink/Interface")
 
 target_include_directories(${THIS_PROJECT} PRIVATE "${CRYENGINE_DIR}/Code/Sandbox/Libs/CryQt")
+target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/squish-ccr")
 target_link_libraries(${THIS_PROJECT} PRIVATE CryQt)
 
 # Kept out of normal editor builds: this verifies that the runtime type foundation

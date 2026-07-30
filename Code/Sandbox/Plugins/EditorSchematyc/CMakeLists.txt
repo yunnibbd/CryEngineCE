@@ -125,7 +125,7 @@ add_sources("Uber_Variables.cpp"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(EditorSchematyc PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(EditorSchematyc PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 target_compile_definitions(${THIS_PROJECT} PRIVATE -DSCHEMATYC_PLUGIN_EXPORTS)
 target_include_directories(${THIS_PROJECT}
 PRIVATE
@@ -136,5 +136,3 @@ PRIVATE
 	"${CRYENGINE_DIR}/Code/Sandbox/EditorQt/Include"
 	"${CRYENGINE_DIR}/Code/Sandbox/EditorQt"
 )
-use_xt()
-

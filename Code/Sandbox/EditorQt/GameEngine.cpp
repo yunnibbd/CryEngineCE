@@ -32,6 +32,7 @@
 #include "IEditorImpl.h"
 #include "LogFile.h"
 #include "Mission.h"
+#include "QT/QtMainFrame.h"
 #include "SplashScreen.h"
 #include "ViewManager.h"
 
@@ -1184,11 +1185,12 @@ void CGameEngine::SetSimulationMode(bool enabled, bool bOnlyPhysics)
 	if (!bOnlyPhysics)
 		UnlockResources();
 
-	if (AfxGetMainWnd())
+	if (CEditorMainFrame* pMainFrame = CEditorMainFrame::GetInstance())
 	{
-		m_pISystem->GetIInput()->SetExclusiveMode(eIDT_Keyboard, false, AfxGetMainWnd()->GetSafeHwnd());
+		m_pISystem->GetIInput()->SetExclusiveMode(eIDT_Keyboard, false, reinterpret_cast<HWND>(pMainFrame->winId()));
 		m_pISystem->GetIInput()->ClearKeyState();
-		AfxGetMainWnd()->SetFocus();
+		pMainFrame->activateWindow();
+		pMainFrame->setFocus(Qt::OtherFocusReason);
 	}
 }
 
@@ -1198,7 +1200,7 @@ void CGameEngine::LoadAINavigationData()
 		return;
 
 	CWaitProgress wait("Loading AI Navigation");
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	CryLog("Loading AI navigation data for Level:%s Mission:%s", (const char*)m_levelPath, (const char*)m_missionName);
 	gEnv->pAISystem->FlushSystemNavigation();
@@ -1211,7 +1213,7 @@ void CGameEngine::GenerateAiAll(uint32 flags)
 		return;
 
 	CWaitProgress wait("Generating All AI Annotations");
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	wait.Step(1);
 
@@ -1263,7 +1265,7 @@ void CGameEngine::ValidateAINavigation()
 		return;
 
 	CWaitProgress wait("Validating AI navigation");
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	m_pNavigation->ValidateNavigation();
 }
@@ -1274,7 +1276,7 @@ void CGameEngine::ClearAllAINavigation()
 		return;
 
 	CWaitProgress wait("Clearing all AI navigation data");
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	wait.Step(1);
 	// Flush old navigation data
@@ -1297,7 +1299,7 @@ void CGameEngine::GenerateAICoverSurfaces()
 	{
 		{
 			CWaitProgress wait("Generating AI Cover Surfaces");
-			CWaitCursor waitCursor;
+			CScopedWaitCursor waitCursor;
 
 			wait.Step(0);
 
@@ -1319,7 +1321,7 @@ void CGameEngine::GenerateAICoverSurfaces()
 
 		{
 			CWaitProgress wait("Validating AI Cover Surfaces");
-			CWaitCursor waitCursor;
+			CScopedWaitCursor waitCursor;
 
 			wait.Step(0);
 
@@ -1875,7 +1877,7 @@ void ToggleSuspendGameInput()
 
 void ToggleSimulatePhysicsAndAI()
 {
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	bool bSimulationEnabled = !GetIEditorImpl()->GetGameEngine()->GetSimulationMode();
 
 	QAction* pAction = GetIEditorImpl()->GetICommandManager()->GetAction("game.toggle_simulate_physics_ai");

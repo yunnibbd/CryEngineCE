@@ -3,7 +3,6 @@
 
 #include "Objects/EntityObject.h"
 #include "Objects/ObjectClassDescFactory.h"
-#include "SmartObjectsEditorDialog.h"
 
 /*!
  *	CSmartObject is an special entity visible in editor but invisible in game, that's registered with AI system as an smart object.
@@ -19,8 +18,6 @@ private:
 protected:
 	IStatObj*                             m_pStatObj;
 	IMaterial*                            m_pHelperMtl;
-
-	CSOLibrary::CClassTemplateData const* m_pClassTemplate;
 
 public:
 	//////////////////////////////////////////////////////////////////////////

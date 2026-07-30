@@ -27,7 +27,7 @@
 // MFC plugin
 #include <Dialogs/GenericSelectItemDialog.h>
 #include <Util/FileUtil.h>
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 // EditorCommon
 #include <AssetSystem/Asset.h>
@@ -2471,7 +2471,7 @@ void CEntityObject::Display(CObjectRenderHelper& objRenderHelper)
 
 	Matrix34 wtm = GetWorldTM();
 
-	COLORREF col = CMFCUtils::ColorBToColorRef(GetColor());
+	COLORREF col = Win32ColorUtils::ColorBToColorRef(GetColor());
 	if (IsFrozen())
 	{
 		col = dc.GetFreezeColor();
@@ -2662,12 +2662,12 @@ void CEntityObject::Display(CObjectRenderHelper& objRenderHelper)
 		Vec3 color;
 		if (IsSelected())
 		{
-			color = CMFCUtils::Rgb2Vec(CMFCUtils::ColorBToColorRef(gViewportSelectionPreferences.geometrySelectionColor));
+			color = Win32ColorUtils::RgbToVec(Win32ColorUtils::ColorBToColorRef(gViewportSelectionPreferences.geometrySelectionColor));
 			rp.pMaterial = GetIEditorImpl()->GetIconManager()->GetHelperMaterial();
 		}
 		else
 		{
-			color = CMFCUtils::Rgb2Vec(col);
+			color = Win32ColorUtils::RgbToVec(col);
 			rp.pMaterial = m_pHelperMesh->GetMaterial();
 		}
 
@@ -2711,7 +2711,7 @@ void CEntityObject::Display(CObjectRenderHelper& objRenderHelper)
 		SGeometryDebugDrawInfo dd;
 		dd.tm = wtm;
 		dd.bDrawInFront = false;
-		dd.color = ColorB(CMFCUtils::Rgb2Vec(col), 120);
+		dd.color = ColorB(Win32ColorUtils::RgbToVec(col), 120);
 		dd.bNoLines = true;
 
 		SEntityPreviewContext preview(dd);
@@ -4799,7 +4799,7 @@ bool CEntityObject::CreateFlowGraphWithGroupDialog()
 	CUndo undo("Create Flow graph");
 
 	CFlowGraphManager* pFlowGraphManager = GetIEditorImpl()->GetFlowGraphManager();
-	std::set<CString> groupsSet;
+	std::set<string> groupsSet;
 	pFlowGraphManager->GetAvailableGroups(groupsSet);
 
 	string groupName;
@@ -4809,9 +4809,11 @@ bool CEntityObject::CreateFlowGraphWithGroupDialog()
 
 	if (groupsSet.size() > 0)
 	{
-		std::vector<CString> groups;
-		groups.push_back(CString(_T("<None>")));
-		groups.insert(groups.end(), groupsSet.begin(), groupsSet.end());
+		std::vector<string> groups;
+		groups.emplace_back("<None>");
+		groups.reserve(groupsSet.size() + 1);
+		for (const string& group : groupsSet)
+			groups.emplace_back(group);
 
 		CGenericSelectItemDialog gtDlg(NULL);
 		gtDlg.SetTitle(_T("Choose Group for the Flow Graph"));
@@ -4820,7 +4822,7 @@ bool CEntityObject::CreateFlowGraphWithGroupDialog()
 		switch (gtDlg.DoModal())
 		{
 		case IDOK:
-			groupName = gtDlg.GetSelectedItem();
+			groupName = gtDlg.GetSelectedItem().c_str();
 			bCreateGroup = true;
 			bDoNewGroup = false;
 			bDoNewGraph = true;
@@ -5900,7 +5902,7 @@ SPyWrappedProperty CEntityObject::PyGetEntityProperty(const char* pName) const
 		if (pVariable->GetDataType() == IVariable::DT_COLOR)
 		{
 			value.type = SPyWrappedProperty::eType_Color;
-			COLORREF col = CMFCUtils::ColorLinearToGamma(ColorF(tempVec3[0], tempVec3[1], tempVec3[2]));
+			COLORREF col = Win32ColorUtils::ColorLinearToGamma(ColorF(tempVec3[0], tempVec3[1], tempVec3[2]));
 			value.property.colorValue.r = (int)GetRValue(col);
 			value.property.colorValue.g = (int)GetGValue(col);
 			value.property.colorValue.b = (int)GetBValue(col);

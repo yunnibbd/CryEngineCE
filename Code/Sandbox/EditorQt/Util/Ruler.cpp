@@ -75,7 +75,7 @@ void CRuler::Update()
 		// Draw where cursor currently is
 		if (!IsObjectSelectMode())
 		{
-			CPoint vCursorPoint;
+			SEditorPoint vCursorPoint;
 			::GetCursorPos(&vCursorPoint);
 			pActiveView->ScreenToClient(&vCursorPoint);
 			Vec3 vCursorWorldPos = pActiveView->SnapToGrid(pActiveView->ViewToWorld(vCursorPoint));
@@ -120,7 +120,7 @@ bool CRuler::IsObjectSelectMode() const
 	return QtUtil::IsModifierKeyDown(Qt::ShiftModifier);
 }
 
-void CRuler::UpdateRulerPoint(CViewport* pView, const CPoint& point, CRulerPoint& rulerPoint, bool bRequestPath)
+void CRuler::UpdateRulerPoint(CViewport* pView, const POINT& point, CRulerPoint& rulerPoint, bool bRequestPath)
 {
 	CRY_ASSERT(pView);
 
@@ -144,7 +144,7 @@ void CRuler::UpdateRulerPoint(CViewport* pView, const CPoint& point, CRulerPoint
 	}
 }
 
-bool CRuler::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags)
+bool CRuler::MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags)
 {
 	bool bResult = IsActive();
 
@@ -170,7 +170,7 @@ bool CRuler::MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, i
 	return bResult;
 }
 
-void CRuler::OnMouseMove(CViewport* pView, CPoint& point, int flags)
+void CRuler::OnMouseMove(CViewport* pView, POINT& point, int flags)
 {
 	CryGUID hitGUID = CryGUID::Null();
 
@@ -201,7 +201,7 @@ void CRuler::OnMouseMove(CViewport* pView, CPoint& point, int flags)
 	}
 }
 
-void CRuler::OnLButtonUp(CViewport* pView, CPoint& point, int flags)
+void CRuler::OnLButtonUp(CViewport* pView, POINT& point, int flags)
 {
 	if (m_startPoint.IsEmpty())
 	{
@@ -218,7 +218,7 @@ void CRuler::OnLButtonUp(CViewport* pView, CPoint& point, int flags)
 	}
 }
 
-void CRuler::OnMButtonUp(CViewport* pView, CPoint& point, int flags)
+void CRuler::OnMButtonUp(CViewport* pView, POINT& point, int flags)
 {
 	if (m_startPoint.IsEmpty())
 	{
@@ -233,7 +233,7 @@ void CRuler::OnMButtonUp(CViewport* pView, CPoint& point, int flags)
 	}
 }
 
-void CRuler::OnRButtonUp(CViewport* pView, CPoint& point, int flags)
+void CRuler::OnRButtonUp(CViewport* pView, POINT& point, int flags)
 {
 	/*m_startPoint.Reset();
 	   m_endPoint.Reset();*/

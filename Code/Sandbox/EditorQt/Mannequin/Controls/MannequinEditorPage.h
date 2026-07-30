@@ -2,24 +2,28 @@
 
 #pragma once
 
-#include "Dialogs/ToolbarDialog.h"
+#include <QWidget>
 
 class CMannequinModelViewport;
 class CMannDopeSheet;
 class CMannNodesCtrl;
 
-class CMannequinEditorPage : public CToolbarDialog
+class CMannequinEditorPage : public QWidget
 {
-	DECLARE_DYNAMIC(CMannequinEditorPage)
+	Q_OBJECT
 
 public:
-	CMannequinEditorPage(UINT nIDTemplate, CWnd* pParentWnd = NULL);
+	explicit CMannequinEditorPage(QWidget* pParent = nullptr);
+	~CMannequinEditorPage() override;
 
 	virtual CMannequinModelViewport* ModelViewport() const { return NULL; }
 	virtual CMannDopeSheet*          TrackPanel()          { return NULL; }
 	virtual CMannNodesCtrl*          Nodes()               { return NULL; }
 
 protected:
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
+	bool eventFilter(QObject* pObject, QEvent* pEvent) override;
 	virtual void ValidateToolbarButtonsState() {}
+
+private:
+	void FocusSelection();
 };

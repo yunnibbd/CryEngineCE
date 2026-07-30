@@ -2,123 +2,77 @@
 
 #pragma once
 
-#include "BaseLibraryDialog.h"
-#include "Controls/PreviewModelCtrl.h"
-#include "Controls/SplitterCtrl.h"
-#include "Controls/TreeCtrlEx.h"
-#include "Objects/EntityScript.h"
-
-#include <QMfcApp/qmfcviewporthost.h>
+#include "QtLibraryDialog.h"
 
 class CParticleItem;
 class CParticleManager;
+class CBaseObject;
+class CEntityObject;
+class QContextMenuEvent;
+class QPreviewWidget;
+class QTreeWidgetItem;
 class QVarBlockPropertyTree;
+struct SResourceSelectionResult;
+struct SResourceSelectorContext;
 
-/** Dialog which hosts entity prototype library.
- */
-class CParticleDialog : public CBaseLibraryDialog
+/** Qt particle-library editor page. */
+class CParticleDialog final : public CQtLibraryDialog
 {
-	DECLARE_DYNAMIC(CParticleDialog)
 public:
-	CParticleDialog(CWnd* pParent);
-	~CParticleDialog();
+	explicit CParticleDialog(QWidget* pParent = nullptr);
+	~CParticleDialog() override;
 
-	// Called every frame.
-	void         Update();
-
-	virtual void SelectItem(CBaseLibraryItem* item, bool bForceReload = false);
-	virtual UINT GetDialogMenuID();
+	void Update() override;
+	void SelectItem(CBaseLibraryItem* pItem, bool bForceReload = false) override;
 
 	static CParticleDialog* s_poCurrentInstance;
 	static CParticleDialog* GetCurrentInstance();
 	CParticleItem*          GetSelected();
 
-	afx_msg void            OnAssignToSelection();
-	afx_msg void            OnGetFromSelection();
-	afx_msg void            OnResetParticles();
-	afx_msg void            OnReloadParticles();
-	afx_msg void            OnEnable()    { Enable(false); }
-	afx_msg void            OnEnableAll() { Enable(true); }
-	afx_msg void            OnExpandAll();
-	afx_msg void            OnCollapseAll();
+	void OnAssignToSelection();
+	void OnGetFromSelection();
+	void OnResetParticles();
+	void OnReloadParticles();
+	void OnEnable() { Enable(false); }
+	void OnEnableAll() { Enable(true); }
+	void OnExpandAll();
+	void OnCollapseAll();
+	void OnSelectAssignedObjects();
 
 protected:
-	void         ExpandCollapseAll(bool expand = true);
-	void         DeleteTreeItem(HTREEITEM hItem);
-	void         DoDataExchange(CDataExchange* pDX);
-	BOOL         OnInitDialog();
-	void         DeleteAllTreeItems();
+	bool eventFilter(QObject* pObject, QEvent* pEvent) override;
+	void OnAddItem() override { AddItem(false); }
+	void OnCopy() override;
+	void OnPaste() override;
+	void OnClone() override;
+	void OnSelectionChanged() override;
+	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
+	QTreeWidgetItem* InsertItemToTree(CBaseLibraryItem* pItem, QTreeWidgetItem* pParent) override;
 
-	afx_msg void OnDestroy();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
+private:
+	void BuildParticleUi();
+	void ShowTreeContextMenu(const QPoint& point);
+	void ExpandCollapseAll(bool expand);
+	void Enable(bool bAll);
+	bool AddItem(bool bFromParent);
+	void OnPlay();
+	void OnPick();
+	void OnUpdateProperties(IVariable* pVariable);
+	void AssignToSelection();
+	bool AssignToEntity(CParticleItem* pItem, CBaseObject* pObject, const Vec3* pPos = nullptr);
+	CBaseObject* CreateParticleEntity(CParticleItem* pItem, const Vec3& pos, CBaseObject* pParent = nullptr);
+	CEntityObject* GetItemFromEntity();
+	void UpdateItemState(CParticleItem* pItem, bool bRecursive = false);
+	void ReleasePreviewControl();
 
-	afx_msg void OnAddItem() { AddItem(false); }
-	afx_msg void OnPlay();
-	afx_msg void OnUpdatePlay(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateItemSelected(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateObjectSelected(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateAssignToSelection(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateConvertFromEntity(CCmdUI* pCmdUI);
-	afx_msg void OnKeyDown(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnNotifyTreeRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnPick();
-	afx_msg void OnUpdatePick(CCmdUI* pCmdUI);
-	afx_msg void OnCopy();
-	afx_msg void OnPaste();
-	afx_msg void OnClone();
-	afx_msg void OnSelectAssignedObjects();
-
-	void         Enable(bool bAll);
-	bool         AddItem(bool bFromParent);
-
-	//////////////////////////////////////////////////////////////////////////
-	// Some functions can be overridden to modify standard functionality.
-	//////////////////////////////////////////////////////////////////////////
-	virtual void      InitToolbar(UINT nToolbarResID);
-	virtual HTREEITEM InsertItemToTree(CBaseLibraryItem* pItem, HTREEITEM hParent);
-	virtual void      OnEditorNotifyEvent(EEditorNotifyEvent event);
-
-	//////////////////////////////////////////////////////////////////////////
-	void                 OnUpdateProperties(IVariable* var);
-
-	bool                 AssignToEntity(CParticleItem* pItem, CBaseObject* pObject, Vec3 const* pPos = NULL);
-	void                 AssignToSelection();
-
-	CBaseObject*         CreateParticleEntity(CParticleItem* pItem, Vec3 const& pos, CBaseObject* pParent = NULL);
-
-	void                 UpdateItemState(CParticleItem* pItem, bool bRecursive = false);
-
-	void                 ReleasePreviewControl();
-	void                 DropToItem(HTREEITEM hItem, HTREEITEM hSrcItem, CParticleItem* pItem);
-	class CEntityObject* GetItemFromEntity();
-
-	DECLARE_MESSAGE_MAP()
-
-	CSplitterCtrl m_wndHSplitter;
-	CSplitterCtrl     m_wndVSplitter;
-
-	CPreviewModelCtrl m_previewCtrl;
-	QMfcContainer     m_propsHost;
-	QWinWidget*       m_pPropsWidget { nullptr };
-	QVarBlockPropertyTree* m_pPropsTree { nullptr };
-	CImageList        m_imageList;
-
-	bool              m_bForceReloadPropsCtrl;
-	bool              m_bAutoAssignToSelection;
-	bool              m_bRealtimePreviewUpdate;
-
-	// Particle manager.
-	CParticleManager*            m_pPartManager;
-
-	CVarBlockPtr                 m_vars;
-	class CParticleUIDefinition* pParticleUI;
-
-	HTREEITEM                    m_hDropItem;
-	HTREEITEM                    m_hDraggedItem;
-
-	TSmartPtr<CParticleItem>     m_pDraggedParticleItem;
+	bool                            m_bForceReloadPropsCtrl { true };
+	bool                            m_bAutoAssignToSelection { false };
+	bool                            m_bRealtimePreviewUpdate { true };
+	CParticleManager*               m_pPartManager { nullptr };
+	CVarBlockPtr                    m_vars;
+	class CParticleUIDefinition*    m_pParticleUI { nullptr };
+	QPreviewWidget*                 m_pPreviewCtrl { nullptr };
+	QVarBlockPropertyTree*          m_pPropsTree { nullptr };
 };
+
+SResourceSelectionResult ParticleResourceSelector(const SResourceSelectorContext& context, const char* szPreviousValue);

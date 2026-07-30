@@ -7,6 +7,7 @@
 
 #include <QTreeWidget>
 #include <QWidget>
+#include <deque>
 
 class QCheckBox;
 class QComboBox;
@@ -51,11 +52,11 @@ public:
 	BOOL        m_bIncludeEntities{ FALSE };
 	BOOL        m_bIncludeIDs{ FALSE };
 	BOOL        m_bExactMatch{ FALSE };
-	CString     m_strFind;
+	string      m_strFind;
 	int         m_LookinIndex{ eFL_Current };
 	int         m_findSpecial{ eFLS_None };
 
-	CStringList m_lstFindHistory;
+	std::deque<string> m_lstFindHistory;
 
 protected:
 	CFlowGraphSearchOptions();
@@ -72,11 +73,11 @@ public:
 	void SetResultsCtrl(CFlowGraphSearchResultsCtrl* pCtrl);
 	void FocusSearchInput();
 
-	void Find(const CString& searchString, bool bSetTextOnly = false, bool bSelectFirst = false, bool bTempExactMatch = false);
+	void Find(const string& searchString, bool bSetTextOnly = false, bool bSelectFirst = false, bool bTempExactMatch = false);
 
 	struct Result
 	{
-		Result(CHyperFlowGraph* pGraph, HyperNodeID nodeId, const CString& context)
+		Result(CHyperFlowGraph* pGraph, HyperNodeID nodeId, const string& context)
 		{
 			m_pGraph = pGraph;
 			m_nodeId = nodeId;
@@ -84,7 +85,7 @@ public:
 		}
 		CHyperFlowGraph* m_pGraph;
 		HyperNodeID      m_nodeId;
-		CString          m_context;
+		string           m_context;
 	};
 	typedef std::vector<Result> ResultVec;
 

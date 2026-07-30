@@ -10,6 +10,7 @@
 #include "Objects/EntityObject.h"
 
 #include <IAIManager.h>
+#include <Controls/QuestionDialog.h>
 #include <IObjectManager.h>
 #include <LevelEditor/Tools/SubObjectSelectionReferenceFrameCalculator.h>
 #include <Objects/ObjectLoader.h>
@@ -1072,10 +1073,12 @@ bool CBrushObject::StartSubObjSelection(int elemType)
 			string str;
 			str.Format("Geometry File %s is used by multiple objects.\r\nDo you want to make an unique copy of this geometry?",
 			           (const char*)m_pGeometry->GetFilename());
-			int res = MessageBox(AfxGetMainWnd()->GetSafeHwnd(), str, "Warning", MB_ICONQUESTION | MB_YESNOCANCEL);
-			if (res == IDCANCEL)
+			const auto result = CQuestionDialog::SQuestion(
+			  QObject::tr("Warning"), QString::fromUtf8(str.c_str()),
+			  QDialogButtonBox::Yes | QDialogButtonBox::No | QDialogButtonBox::Cancel);
+			if (result == QDialogButtonBox::Cancel)
 				return false;
-			if (res == IDYES)
+			if (result == QDialogButtonBox::Yes)
 			{
 				// Must make a copy of the geometry.
 				m_pGeometry = (CEdMesh*)m_pGeometry->Clone();

@@ -5,116 +5,107 @@
 
 #include "Objects/EntityScript.h"
 
-#include <Util/MFCUtil.h>
+#include <QDialogButtonBox>
+#include <QHash>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
-IMPLEMENT_DYNAMIC(CSelectEntityClsDialog, CXTResizeDialog)
-CSelectEntityClsDialog::CSelectEntityClsDialog(CWnd* pParent /*=NULL*/)
-	: CXTResizeDialog(CSelectEntityClsDialog::IDD, pParent)
+namespace
 {
+constexpr int EntityClassRole = Qt::UserRole;
 }
 
-void CSelectEntityClsDialog::DoDataExchange(CDataExchange* pDX)
+CSelectEntityClsDialog::CSelectEntityClsDialog(QWidget* pParent)
+	: CEditorDialog(QStringLiteral("SelectEntityClass"), pParent)
+	, m_pTree(new QTreeWidget(this))
+	, m_pButtons(new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
 {
-	CXTResizeDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_TREE, m_tree);
-}
+	setWindowTitle(tr("Select Entity Class"));
+	resize(420, 520);
 
-BEGIN_MESSAGE_MAP(CSelectEntityClsDialog, CXTResizeDialog)
-ON_NOTIFY(TVN_SELCHANGED, IDC_TREE, OnTvnSelchangedTree)
-ON_NOTIFY(NM_DBLCLK, IDC_TREE, OnTvnDoubleClick)
-END_MESSAGE_MAP()
+	m_pTree->setHeaderHidden(true);
+	m_pTree->setIndentation(16);
+	m_pTree->setSelectionMode(QAbstractItemView::SingleSelection);
 
-BOOL CSelectEntityClsDialog::OnInitDialog()
-{
-	CXTResizeDialog::OnInitDialog();
+	auto* pLayout = new QVBoxLayout;
+	pLayout->addWidget(m_pTree);
+	pLayout->addWidget(m_pButtons);
+	setLayout(pLayout);
 
-	// Create the list
-	//m_imageList.Create(IDB_TREE_VIEW, 16, 1, RGB (255, 0, 255));
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_ENTITY_TREE, 16, RGB(255, 0, 255));
+	connect(m_pTree, &QTreeWidget::currentItemChanged, this,
+		[this](QTreeWidgetItem* pCurrent, QTreeWidgetItem*) { OnSelectionChanged(pCurrent); });
+	connect(m_pTree, &QTreeWidget::itemDoubleClicked, this,
+		[this](QTreeWidgetItem* pItem, int)
+		{
+			OnSelectionChanged(pItem);
+			if (!m_entityClass.empty())
+				accept();
+		});
+	connect(m_pButtons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+	connect(m_pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-	// Attach it to the control
-	m_tree.SetImageList(&m_imageList, TVSIL_NORMAL);
-	//m_tree.SetImageList(&m_imageList, TVSIL_STATE);
-
-	m_tree.SetIndent(0);
-
-	SetResize(IDC_TREE, SZ_RESIZE(1));
-	SetResize(IDOK, SZ_REPOS(1));
-	SetResize(IDCANCEL, SZ_REPOS(1));
-
+	m_pButtons->button(QDialogButtonBox::Ok)->setEnabled(false);
 	ReloadEntities();
+}
 
-	AutoLoadPlacement("Dialogs\\SelEntCls");
-
-	return TRUE;
+int CSelectEntityClsDialog::DoModal()
+{
+	return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
 }
 
 void CSelectEntityClsDialog::ReloadEntities()
 {
-	std::map<string, HTREEITEM> items;
+	m_pTree->clear();
+	m_entityClass.clear();
+	QHash<QString, QTreeWidgetItem*> folders;
 
-	CEntityScriptRegistry::Instance()->IterateOverScripts([this, &items](CEntityScript& script)
+	CEntityScriptRegistry::Instance()->IterateOverScripts([this, &folders](CEntityScript& script)
 	{
-		// If class is not usable simply skip it.
 		if (!script.IsUsable())
 			return;
 
-		string name = script.GetName();
+		string classFile = script.GetFile();
+		classFile.Replace("Scripts\\Default\\Entities\\", "");
+		const QStringList pathParts = QString::fromLocal8Bit(classFile.c_str()).split(
+			QRegularExpression(QStringLiteral("[\\\\/]")), QString::SkipEmptyParts);
 
-		HTREEITEM hRoot = TVI_ROOT;
-		char* token;
-
-		string clsFile = script.GetFile();
-		clsFile.Replace("Scripts\\Default\\Entities\\", "");
-		char classFile[1024];
-		cry_strcpy(classFile, clsFile);
-
-		token = strtok(classFile, "\\/");
-
-		string itemName;
-		while (token)
+		QTreeWidgetItem* pParent = nullptr;
+		QString folderPath;
+		for (int index = 0; index + 1 < pathParts.size(); ++index)
 		{
-			string strToken = token;
-
-			token = strtok(NULL, "\\/");
-			if (!token)
-				break;
-
-			itemName += strToken + "\\";
-
-			auto itemIt = items.find(itemName);
-			if (itemIt != items.end())
+			folderPath += pathParts[index] + QLatin1Char('/');
+			auto it = folders.constFind(folderPath);
+			if (it != folders.constEnd())
 			{
-				hRoot = itemIt->second;
+				pParent = it.value();
+				continue;
 			}
-			else
-			{
-				hRoot = m_tree.InsertItem(strToken, 0, 1, hRoot);
-				items.emplace(std::make_pair(itemName, hRoot));
-			}
+
+			auto* pFolder = pParent
+				? new QTreeWidgetItem(pParent, QStringList(pathParts[index]))
+				: new QTreeWidgetItem(m_pTree, QStringList(pathParts[index]));
+			folders.insert(folderPath, pFolder);
+			pParent = pFolder;
 		}
 
-		HTREEITEM hNewItem = m_tree.InsertItem(name, 2, 3, hRoot);
-		m_tree.SetItemState(hNewItem, TVIS_BOLD, TVIS_BOLD);
-		m_itemsMap[hNewItem] = name;
+		const QString entityName = QString::fromLocal8Bit(script.GetName());
+		auto* pEntity = pParent
+			? new QTreeWidgetItem(pParent, QStringList(entityName))
+			: new QTreeWidgetItem(m_pTree, QStringList(entityName));
+		pEntity->setData(0, EntityClassRole, entityName);
+		QFont font = pEntity->font(0);
+		font.setBold(true);
+		pEntity->setFont(0, font);
 	});
 
-	m_tree.SortChildren(TVI_ROOT);
+	m_pTree->sortItems(0, Qt::AscendingOrder);
 }
 
-void CSelectEntityClsDialog::OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult)
+void CSelectEntityClsDialog::OnSelectionChanged(QTreeWidgetItem* pItem)
 {
-	LPNMTREEVIEW pNMTreeView = reinterpret_cast<LPNMTREEVIEW>(pNMHDR);
-
-	m_entityClass = stl::find_in_map(m_itemsMap, pNMTreeView->itemNew.hItem, string(""));
-
-	*pResult = 0;
-}
-
-void CSelectEntityClsDialog::OnTvnDoubleClick(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	if (!m_entityClass.IsEmpty())
-	{
-		EndDialog(IDOK);
-	}
+	const QString entityClass = pItem ? pItem->data(0, EntityClassRole).toString() : QString();
+	m_entityClass = entityClass.toLocal8Bit().constData();
+	m_pButtons->button(QDialogButtonBox::Ok)->setEnabled(!m_entityClass.empty());
 }

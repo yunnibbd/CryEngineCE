@@ -97,7 +97,7 @@ protected:
 private:
 	struct SPrivate;
 
-	void            IEditorEventFromQViewportEvent(const SMouseEvent& qEvt, CPoint& p, EMouseEvent& evt, int& flags);
+	void            IEditorEventFromQViewportEvent(const SMouseEvent& qEvt, POINT& p, EMouseEvent& evt, int& flags);
 
 	void            CameraMoved(QuatT qt, bool snap);
 	bool            CreateRenderContext();

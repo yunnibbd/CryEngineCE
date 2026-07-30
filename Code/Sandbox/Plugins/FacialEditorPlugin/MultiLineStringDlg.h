@@ -2,36 +2,22 @@
 
 #pragma once
 
-class CMultiLineStringDlg : public CXTResizeDialog
+#include <Controls/EditorDialog.h>
+#include <CryString/CryString.h>
+
+class QPlainTextEdit;
+
+class CMultiLineStringDlg : public CEditorDialog
 {
-	// Construction
 public:
-	CMultiLineStringDlg(const char* title = NULL, CWnd* pParent = NULL);   // standard constructor
+	CMultiLineStringDlg(const char* title = nullptr, QWidget* pParent = nullptr);
 
-																		   // Dialog Data
-																		   //{{AFX_DATA(CStringDlg)
-	enum { IDD = IDD_STRING_MULTI };
-	CString m_strString;
-	//}}AFX_DATA
+	void        SetString(const char* text) { m_string = text ? text : ""; }
+	const char* GetString() const           { return m_string.c_str(); }
+	int         DoModal();
 
-	void		SetString(const char* str) { m_strString = str; }
-	const char*	GetString() { return m_strString; }
-
-	// Overrides
-	// ClassWizard generated virtual function overrides
-	//{{AFX_VIRTUAL(CStringDlg)
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-														//}}AFX_VIRTUAL
-
-														// Implementation
-protected:
-
-	// Generated message map functions
-	//{{AFX_MSG(CStringDlg)
-	virtual BOOL OnInitDialog();
-	//}}AFX_MSG
-	DECLARE_MESSAGE_MAP()
-
-	CString m_title;
+private:
+	string          m_title;
+	string          m_string;
+	QPlainTextEdit* m_pTextEdit;
 };

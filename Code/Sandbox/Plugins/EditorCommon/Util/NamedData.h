@@ -7,14 +7,14 @@
 #include <CryCore/StlUtils.h>
 
 class CPakFile;
+class CEditorBinaryArchive;
 
 // Collection of Named data blocks
-class EDITOR_COMMON_API CNamedData : public CObject
+class EDITOR_COMMON_API CNamedData
 {
-	DECLARE_SERIAL(CNamedData)
 public:
 	CNamedData();
-	virtual ~CNamedData();
+	~CNamedData();
 	void          AddDataBlock(const string& blockName, void* pData, int nSize, bool bCompress = true);
 	void          AddDataBlock(const string& blockName, CMemoryBlock& block);
 	//! Returns uncompressed block data.
@@ -23,7 +23,7 @@ public:
 	CMemoryBlock* GetDataBlock(const string& blockName, bool& bCompressed);
 
 	void          Clear();
-	virtual void  Serialize(CArchive& ar);
+	void          Serialize(CEditorBinaryArchive& ar);
 
 	//! Save named data to pak file.
 	void Save(CPakFile& pakFile);

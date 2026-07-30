@@ -5,9 +5,15 @@
 #include <IEditorMfcFree.h>
 
 #include "GameEngine.h"
+#include "GameExporter.h"
+#include "HyperGraph/FlowGraph.h"
+#include "HyperGraph/FlowGraphManager.h"
 #include "IEditorImpl.h"
 #include "ViewManager.h"
 #include "Viewport.h"
+
+#include <CryAISystem/IAIAction.h>
+#include <CryAISystem/IAISystem.h>
 
 namespace EditorMfcFree
 {
@@ -27,6 +33,37 @@ void UnregisterDeprecatedPropertyEditor(int propertyType)
 
 	std::function<bool(const string&, string&)> emptyHandler;
 	pEditor->RegisterDeprecatedPropertyEditor(propertyType, emptyHandler);
+}
+
+bool OpenSmartObjectAction(const char* actionName)
+{
+	if (!actionName || !*actionName || !gEnv->pAISystem)
+		return false;
+
+	IAIAction* pAction = gEnv->pAISystem->GetAIActionManager()->GetAIAction(actionName);
+	if (!pAction)
+		return false;
+
+	CFlowGraphManager* pManager = GetIEditor()->GetFlowGraphManager();
+	CHyperFlowGraph* pFlowGraph = pManager ? pManager->FindGraphForAction(pAction) : nullptr;
+	if (!pFlowGraph)
+		return false;
+
+	pManager->OpenView(pFlowGraph);
+	return true;
+}
+
+bool TryGetCurrentGameExportContext(string& levelPakPath, CPakFile*& pPakFile)
+{
+	pPakFile = nullptr;
+	CGameExporter* const pExporter = CGameExporter::GetCurrentExporter();
+	if (!pExporter)
+		return false;
+
+	SLevelPakHelper& levelPak = pExporter->GetLevelPack();
+	levelPakPath = levelPak.m_sPath;
+	pPakFile = &levelPak.m_pakFile;
+	return true;
 }
 
 bool TryGetGameViewportViewTM(Matrix34& viewTM)

@@ -8,51 +8,18 @@
 #include <QVBoxLayout>
 
 //////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CTagSelectionControl, CXTResizeDialog)
-
-//////////////////////////////////////////////////////////////////////////
-enum
-{
-	IDC_PROPERTIES_CONTROL = 1,
-};
-
-//////////////////////////////////////////////////////////////////////////
-CTagSelectionControl::CTagSelectionControl()
-	: m_pTagDef(NULL)
+CTagSelectionControl::CTagSelectionControl(QWidget* pParent)
+	: QWidget(pParent)
+	, m_pTagDef(NULL)
 	, m_pVarBlock(new CVarBlock())
+	, m_pPropertyTree(new QVarBlockPropertyTree(this))
 	, m_ignoreInternalVariableChange(false)
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-CTagSelectionControl::~CTagSelectionControl()
-{
-	delete m_pPropertyWidget;
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CTagSelectionControl::OnInitDialog()
-{
-	__super::OnInitDialog();
-
-	CRect rc;
-	GetClientRect(rc);
-	m_propertyHost.Create(nullptr, nullptr, WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-	                      rc, this, IDC_PROPERTIES_CONTROL);
-	m_pPropertyWidget = new QWinWidget(&m_propertyHost);
-	auto* pLayout = new QVBoxLayout(m_pPropertyWidget);
+	auto* pLayout = new QVBoxLayout(this);
 	pLayout->setContentsMargins(0, 0, 0, 0);
-	m_pPropertyTree = new QVarBlockPropertyTree(m_pPropertyWidget);
 	m_pPropertyTree->SetVarBlock(m_pVarBlock);
 	pLayout->addWidget(m_pPropertyTree);
-	m_propertyHost.SetWidgetHost(m_pPropertyWidget);
-	m_pPropertyWidget->show();
-
 	Reset();
-
-	SetResize(IDC_PROPERTIES_CONTROL, SZ_TOP_LEFT, SZ_BOTTOM_RIGHT);
-
-	return TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////

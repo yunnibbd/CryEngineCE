@@ -2,7 +2,6 @@
 
 #include "StdAfx.h"
 #include "VehicleSeat.h"
-#include "Util/MFCUtil.h"
 #include "VehiclePrototype.h"
 #include "VehicleData.h"
 #include "VehiclePart.h"
@@ -55,7 +54,8 @@ void CVehicleSeat::Display(CObjectRenderHelper& objRenderHelper)
 	return;
 
 	SDisplayContext& dc = objRenderHelper.GetDisplayContextRef();
-	COLORREF color = CMFCUtils::ColorBToColorRef(GetColor());
+	const ColorB seatColor = GetColor();
+	COLORREF color = RGB(seatColor.r, seatColor.g, seatColor.b);
 
 	if (IsSelected())
 	{

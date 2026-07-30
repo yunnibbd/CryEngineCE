@@ -13,7 +13,8 @@
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraph/FlowGraphNode.h"
-#include "HyperGraphEditorWnd.h"
+#include "HyperGraphEditorBridge.h"
+#include "QT/QtMainFrame.h"
 
 #define VALIDATE_DEBUGGER(a)      if (!a) return false;
 #define VALIDATE_DEBUGGER_VOID(a) if (!a) return;
@@ -271,7 +272,8 @@ void CFlowGraphDebuggerEditor::ResumeGame()
 				gEnv->pGameFramework->PauseGame(false, true);
 
 			// give the focus back to the main view
-			AfxGetMainWnd()->SetFocus();
+			if (CEditorMainFrame* pMainFrame = CEditorMainFrame::GetInstance())
+				pMainFrame->setFocus(Qt::OtherFocusReason);
 		}
 
 		if (pGraph)
@@ -284,19 +286,7 @@ void CFlowGraphDebuggerEditor::ResumeGame()
 
 void CFlowGraphDebuggerEditor::CenterViewAroundNode(CFlowNode* pNode) const
 {
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		CHyperGraphDialog* pHyperGraphDialog = static_cast<CHyperGraphDialog*>(pWnd);
-		CHyperGraphView* pGraphView = pHyperGraphDialog->GetGraphView();
-
-		if (pGraphView)
-		{
-			pGraphView->CenterViewAroundNode(pNode, false, 0.95f);
-			// we need the focus for the graph view (F5 to continue...)
-			pGraphView->SetFocus();
-		}
-	}
+	CenterHyperGraphViewAroundNode(pNode);
 }
 
 void CFlowGraphDebuggerEditor::OnHyperGraphManagerEvent(EHyperGraphEvent event, IHyperGraph* pGraph, IHyperNode* pNode)
@@ -335,17 +325,7 @@ void CFlowGraphDebuggerEditor::OnEditorNotifyEvent(EEditorNotifyEvent event)
 				m_pFlowGraphDebugger->ClearBreakpoints();
 			}
 
-			CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-			if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-			{
-				CHyperGraphDialog* pHyperGraphDialog = static_cast<CHyperGraphDialog*>(pWnd);
-				CHyperGraphView* pGraphView = pHyperGraphDialog->GetGraphView();
-
-				pHyperGraphDialog->ClearBreakpoints();
-
-				if (pGraphView)
-					pGraphView->InvalidateView(true);
-			}
+			ClearHyperGraphEditorBreakpoints();
 		}
 		break;
 	case eNotify_OnBeginGameMode:
@@ -416,7 +396,7 @@ void CFlowGraphDebuggerEditor::OnTracepointHit(const STracePoint& tracepoint)
 			{
 				string val;
 				tracepoint.value.GetValueWithConversion(val);
-				CryLog("$2[TRACEPOINT HIT - FrameID: %d] GRAPH: %s (ID: %d) - NODE: %s (ID: %d) - PORT: %s - VALUE: %s", gEnv->pRenderer->GetFrameID(), pGraph->GetName(), pGraph->GetIFlowGraph()->GetGraphId(), pNode->GetClassName(), pNode->GetId(), pNode->GetPortName(*pPort), val.c_str());
+				CryLog("$2[TRACEPOINT HIT - FrameID: %d] GRAPH: %s (ID: %d) - NODE: %s (ID: %d) - PORT: %s - VALUE: %s", gEnv->pRenderer->GetFrameID(), pGraph->GetName(), pGraph->GetIFlowGraph()->GetGraphId(), pNode->GetClassName(), pNode->GetId(), pNode->GetPortName(*pPort).c_str(), val.c_str());
 			}
 		}
 	}

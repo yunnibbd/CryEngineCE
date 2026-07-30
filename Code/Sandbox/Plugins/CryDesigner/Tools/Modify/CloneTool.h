@@ -40,8 +40,8 @@ public:
 	void        Leave() override;
 
 	void        Display(struct SDisplayContext& dc) override;
-	bool        OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool        OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool        OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool        OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	void        Serialize(Serialization::IArchive& ar);
 	void        OnChangeParameter(bool continuous) override;
 

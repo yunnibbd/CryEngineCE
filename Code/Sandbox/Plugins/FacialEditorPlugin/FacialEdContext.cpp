@@ -18,6 +18,15 @@
 #include "Controls/QuestionDialog.h"
 #include "PathUtils.h"
 #include "IUndoObject.h"
+#include <QApplication>
+#include <QClipboard>
+#include <QMimeData>
+
+namespace
+{
+	const char* const kContextExpressionMimeType = "application/x-cryengine-facial-expression-name";
+	const char* const kContextLegacyExpressionMimeType = "application/x-qt-windows-mime;value=\"FacialEditorExpression\"";
+}
 
 //////////////////////////////////////////////////////////////////////////
 class CUndoLibraryChange : public IUndoObject
@@ -118,7 +127,7 @@ private:
 class OverwriteConfirmer
 {
 public:
-	OverwriteConfirmer(CWnd* parentWindow) : permanentDecision(PermanentDecisionNone), parentWindow(parentWindow) {}
+	OverwriteConfirmer(QWidget* parentWindow) : permanentDecision(PermanentDecisionNone), parentWindow(parentWindow) {}
 
 	MergeCollisionAction AskConfirmation(const char* szFilename)
 	{
@@ -176,7 +185,7 @@ private:
 
 	PermanentDecision permanentDecision;
 
-	CWnd*             parentWindow;
+	QWidget*          parentWindow;
 };
 
 CFacialEdContext::CFacialEdContext()
@@ -201,9 +210,6 @@ CFacialEdContext::CFacialEdContext()
 
 	m_pCurrentSequence = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->CreateSequence();
 	m_pJoysticks = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->GetJoystickContext()->CreateJoystickSet();
-
-	expressionClipboardFormat = RegisterClipboardFormat("FacialEditorExpression");
-	channelClipboardFormat = RegisterClipboardFormat("FacialEditorChannel");
 
 	m_bAnimateSkeleton = false;
 	m_bAnimateCamera = true;
@@ -230,7 +236,7 @@ void CFacialEdContext::SetCharacter(ICharacterInstance* pChar)
 	IFacialInstance* pIFacialInstance = pChar->GetFacialInstance();
 	if (pIFacialInstance == 0)
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Character has no facial Instance. Probably because there are no Facial Expressions in the chrparams file"));
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Character has no facial Instance. Probably because there are no Facial Expressions in the chrparams file");
 		return;
 	}
 	if (pCharacter)
@@ -262,12 +268,12 @@ void CFacialEdContext::SetCharacter(ICharacterInstance* pChar)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::LoadCharacter(const CString& filename)
+void CFacialEdContext::LoadCharacter(const string& filename)
 {
-	ICharacterInstance* pChar = GetISystem()->GetIAnimationSystem()->CreateInstance(filename);
+	ICharacterInstance* pChar = GetISystem()->GetIAnimationSystem()->CreateInstance(filename.c_str());
 	if (!pChar)
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load character %s"), (const char*)filename);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load character %s", filename.c_str());
 		return;
 	}
 	SetCharacter(pChar);
@@ -426,62 +432,13 @@ void CFacialEdContext::CopyExpressionNameToClipboard(IFacialEffector* pEffector)
 	if (!pEffector)
 		return;
 
-	const char* szEffectName(pEffector->GetName());
-	if (!szEffectName)
-	{
-		assert(false && "Null name facial effector name pointer in CFacialEdContext::CopyExpressionNameToClipboard.");
-		return;
-	}
-
-	size_t nMemLenght(strlen(szEffectName) + 1);
-
-	HGLOBAL hMem(::GlobalAlloc(GMEM_MOVEABLE | GMEM_DDESHARE | GMEM_ZEROINIT, nMemLenght));
-	if (!hMem)
-	{
-		assert(false && "Failed to allocate global memory in CFacialEdContext::CopyExpressionNameToClipboard.");
-		return;
-	}
-
-	LPVOID pMem(::GlobalLock(hMem));
-	if (!pMem)
-	{
-		assert(false && "Failed to lock global memory in CFacialEdContext::CopyExpressionNameToClipboard.");
-		::GlobalFree(hMem);
-		return;
-	}
-
-	memcpy(pMem, szEffectName, nMemLenght);
-
-	BOOL bStillLocked(::GlobalUnlock(hMem));
-	if (bStillLocked)
-	{
-		::GlobalFree(hMem);
-		assert(false && "Failed to unlock global memory in CFacialEdContext::CopyExpressionNameToClipboard.");
-		return;
-	}
-
-	BOOL bCliboardOpen(::OpenClipboard(NULL));
-	if (!bCliboardOpen)
-	{
-		::GlobalFree(hMem);
-		assert(false && "Failed to open clipboad in CFacialEdContext::CopyExpressionNameToClipboard.");
-		return;
-	}
-
-	HANDLE hClipoard(::SetClipboardData(expressionClipboardFormat, hMem));
-	if (!hClipoard)
-	{
-		// If SetClipboard data is sucessfull, this is not needed anymore.
-		::GlobalFree(hMem);
-		assert(false && "Failed to add data to the clipboad in CFacialEdContext::CopyExpressionNameToClipboard.");
-		// The lack of a return here is intended, as it would be needed to close the clipboard regardless.
-	}
-
-	BOOL bClosed(::CloseClipboard());
-	if (bClosed == FALSE)
-	{
-		assert(false && "Failed to close clipboad in CFacialEdContext::CopyExpressionNameToClipboard.");
-	}
+	QByteArray expressionName(pEffector->GetName());
+	auto* pMimeData = new QMimeData();
+	pMimeData->setData(kContextExpressionMimeType, expressionName);
+	pMimeData->setText(QString::fromUtf8(expressionName));
+	expressionName.append('\0');
+	pMimeData->setData(kContextLegacyExpressionMimeType, expressionName);
+	QApplication::clipboard()->setMimeData(pMimeData);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -511,33 +468,21 @@ void CFacialEdContext::PasteExpressionFromClipboard()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::DoChannelDragDrop(IFacialAnimChannel* pChannel)
+void CFacialEdContext::HandleDropToSequence(IFacialAnimChannel* pParentChannel, const string& channelDescriptor, const string& expressionName)
 {
-	COleDataSource* dataSource = CreateChannelDescriptorDataSource(pChannel);
-
-	if (dataSource)
-	{
-		dataSource->DoDragDrop(DROPEFFECT_MOVE | DROPEFFECT_LINK);
-		//dataSource->InternalRelease();
-	}
+	if (!channelDescriptor.empty())
+		HandleChannelDropToSequence(pParentChannel, channelDescriptor);
+	else if (!expressionName.empty())
+		HandleExpressionNameDropToSequence(pParentChannel, expressionName);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::HandleDropToSequence(IFacialAnimChannel* pParentChannel, COleDataObject* pDataObject)
+void CFacialEdContext::HandleChannelDropToSequence(IFacialAnimChannel* pParentChannel, const string& channelDescriptor)
 {
-	if (GetChannelDescriptorFromDataSource(pDataObject).size())
-		HandleChannelDropToSequence(pParentChannel, pDataObject);
-	else if (GetExpressionNameFromDataSource(pDataObject).size())
-		HandleExpressionNameDropToSequence(pParentChannel, pDataObject);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::HandleChannelDropToSequence(IFacialAnimChannel* pParentChannel, COleDataObject* pDataObject)
-{
-	if (!m_pCurrentSequence || !pDataObject)
+	if (!m_pCurrentSequence || channelDescriptor.empty())
 		return;
 
-	IFacialAnimChannel* pChannel = GetChannelFromDataSource(pDataObject);
+	IFacialAnimChannel* pChannel = GetChannelFromDescriptor(channelDescriptor);
 
 	// Make sure we don't add the channel as a child of itself.
 	for (IFacialAnimChannel* pAncestor = pParentChannel; pChannel && pAncestor; pAncestor = pAncestor->GetParent())
@@ -577,13 +522,6 @@ void CFacialEdContext::HandleChannelDropToSequence(IFacialAnimChannel* pParentCh
 }
 
 //////////////////////////////////////////////////////////////////////////
-IFacialAnimChannel* CFacialEdContext::GetChannelFromDataSource(COleDataObject* pDataObject)
-{
-	string descriptor = GetChannelDescriptorFromDataSource(pDataObject);
-	return GetChannelFromDescriptor(descriptor);
-}
-
-//////////////////////////////////////////////////////////////////////////
 IFacialAnimChannel* CFacialEdContext::GetChannelFromDescriptor(const string& descriptor)
 {
 	IFacialAnimChannel* pChannel = 0;
@@ -598,13 +536,12 @@ IFacialAnimChannel* CFacialEdContext::GetChannelFromDescriptor(const string& des
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::HandleExpressionNameDropToSequence(IFacialAnimChannel* pParentChannel, COleDataObject* pDataObject)
+void CFacialEdContext::HandleExpressionNameDropToSequence(IFacialAnimChannel* pParentChannel, const string& expressionName)
 {
-	if (!m_pCurrentSequence || !pLibrary || !pDataObject)
+	if (!m_pCurrentSequence || !pLibrary || expressionName.empty())
 		return;
 
-	string expression = GetExpressionNameFromDataSource(pDataObject);
-	IFacialEffector* pExpression = pLibrary->Find(expression.c_str());
+	IFacialEffector* pExpression = pLibrary->Find(expressionName.c_str());
 
 	if (pExpression)
 	{
@@ -617,41 +554,6 @@ void CFacialEdContext::HandleExpressionNameDropToSequence(IFacialAnimChannel* pP
 		SendEvent(EFD_EVENT_SEQUENCE_CHANGE);
 		bSequenceModfied = true;
 	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-string CFacialEdContext::GetChannelDescriptorFromDataSource(COleDataObject* dataObject)
-{
-	string channelDescriptor;
-	HGLOBAL hData = dataObject->GetGlobalData(channelClipboardFormat);
-	if (hData != NULL)
-	{
-		channelDescriptor = static_cast<char*>(GlobalLock(hData));
-		GlobalUnlock(hData);
-	}
-
-	return channelDescriptor;
-}
-
-//////////////////////////////////////////////////////////////////////////
-COleDataSource* CFacialEdContext::CreateChannelDescriptorDataSource(IFacialAnimChannel* pChannel)
-{
-	if (pChannel)
-	{
-		CSharedFile sf(GMEM_MOVEABLE | GMEM_DDESHARE | GMEM_ZEROINIT);
-		CString text = GetDescriptorForChannel(pChannel);
-		sf.Write(text, text.GetLength() + 1);
-		HGLOBAL hMem = sf.Detach();
-		if (!hMem)
-			return 0;
-
-		COleDataSource* dataSource = new COleDataSource();
-		dataSource->CacheGlobalData(channelClipboardFormat, hMem);
-
-		return dataSource;
-	}
-
-	return 0;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -671,33 +573,12 @@ string CFacialEdContext::GetDescriptorForChannel(IFacialAnimChannel* pChannel)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::DoExpressionNameDragDrop(IFacialEffector* pExpression, IFacialEffector* pParentExpression)
+void CFacialEdContext::HandleExpressionNameDropToLibrary(IFacialEffector* pParentExpression, const string& expressionName, const bool isToGarbageFolder)
 {
-	COleDataSource* dataSource = CreateExpressionNameDataSource(pExpression);
-
-	if (dataSource)
-	{
-		DROPEFFECT dropEffect = dataSource->DoDragDrop(DROPEFFECT_COPY /* | DROPEFFECT_MOVE*/);
-		//dataSource->InternalRelease();
-
-		if (pParentExpression && (dropEffect & DROPEFFECT_MOVE))
-		{
-			CUndo undo("Drag n Drop Expression");
-			StoreLibraryUndo();
-
-			pParentExpression->RemoveSubEffector(pExpression);
-			SendEvent(EFD_EVENT_REMOVE, pExpression);
-		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::HandleExpressionNameDropToLibrary(IFacialEffector* pParentExpression, COleDataObject* pDataObject, const bool isToGarbageFolder)
-{
-	if (!pLibrary || !pParentExpression || !pDataObject)
+	if (!pLibrary || !pParentExpression || expressionName.empty())
 		return;
 
-	IFacialEffector* pEffector = pLibrary->Find(GetExpressionNameFromDataSource(pDataObject));
+	IFacialEffector* pEffector = pLibrary->Find(expressionName);
 	if (pEffector && pEffector != pParentExpression)
 	{
 		CUndo undo("Drag n Drop Expression");
@@ -713,49 +594,20 @@ void CFacialEdContext::HandleExpressionNameDropToLibrary(IFacialEffector* pParen
 }
 
 //////////////////////////////////////////////////////////////////////////
-COleDataSource* CFacialEdContext::CreateExpressionNameDataSource(IFacialEffector* pEffector)
-{
-	if (pEffector)
-	{
-		CSharedFile sf(GMEM_MOVEABLE | GMEM_DDESHARE | GMEM_ZEROINIT);
-		CString text = pEffector->GetName();
-		sf.Write(text, text.GetLength() + 1);
-		HGLOBAL hMem = sf.Detach();
-		if (!hMem)
-			return 0;
-
-		COleDataSource* dataSource = new COleDataSource();
-		dataSource->CacheGlobalData(expressionClipboardFormat, hMem);
-
-		return dataSource;
-	}
-
-	return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////
 string CFacialEdContext::GetExpressionNameFromClipboard()
 {
 	if (!pLibrary)
 		return "";
 
-	COleDataObject clipboardData;
-	clipboardData.AttachClipboard();
-	return GetExpressionNameFromDataSource(&clipboardData);
-}
-
-//////////////////////////////////////////////////////////////////////////
-string CFacialEdContext::GetExpressionNameFromDataSource(COleDataObject* dataObject)
-{
-	string expressionName;
-	HGLOBAL hData = dataObject->GetGlobalData(expressionClipboardFormat);
-	if (hData != NULL)
-	{
-		expressionName = static_cast<char*>(GlobalLock(hData));
-		GlobalUnlock(hData);
-	}
-
-	return expressionName;
+	const QMimeData* pMimeData = QApplication::clipboard()->mimeData();
+	QByteArray data;
+	if (pMimeData->hasFormat(kContextExpressionMimeType))
+		data = pMimeData->data(kContextExpressionMimeType);
+	else if (pMimeData->hasFormat(kContextLegacyExpressionMimeType))
+		data = pMimeData->data(kContextLegacyExpressionMimeType);
+	else if (pMimeData->hasText())
+		data = pMimeData->text().toUtf8();
+	return data.isEmpty() ? string() : string(data.constData());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -969,16 +821,16 @@ void CFacialEdContext::UpdateSelectedFromSequenceTime(float minimumWeight)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::LoadProject(const CString& filename)
+bool CFacialEdContext::LoadProject(const string& filename)
 {
-	projectFile = PathUtil::ToUnixPath(filename.GetString()).c_str();
+	projectFile = PathUtil::ToUnixPath(filename.c_str());
 
 	SelectEffector(NULL);
 
 	XmlNodeRef root = XmlHelpers::LoadXmlFromFile(projectFile);
 	if (!root)
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load facial project %s"), (const char*)projectFile);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load facial project %s", (const char*)projectFile);
 		return false;
 	}
 	XmlNodeRef nodeLibrary = root->findChild("ExpressionsLibrary");
@@ -990,7 +842,7 @@ bool CFacialEdContext::LoadProject(const CString& filename)
 		IFacialEffectorsLibrary* pLib = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->LoadEffectorsLibrary(str);
 		if (!pLib)
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load expressions library %s"), str);
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load expressions library %s", str);
 			return false;
 		}
 		SetLibrary(pLib);
@@ -1002,7 +854,7 @@ bool CFacialEdContext::LoadProject(const CString& filename)
 		ICharacterInstance* pChar = GetISystem()->GetIAnimationSystem()->CreateInstance(str);
 		if (!pChar)
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load character %s"), str);
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load character %s", str);
 			return false;
 		}
 		SetCharacter(pChar);
@@ -1015,7 +867,7 @@ bool CFacialEdContext::LoadProject(const CString& filename)
 
 		if (!str)
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load Sequence"), str);
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load Sequence");
 			return false;
 		}
 
@@ -1029,7 +881,7 @@ bool CFacialEdContext::LoadProject(const CString& filename)
 
 		if (!str)
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load Joysticks"), str);
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load Joysticks");
 			return false;
 		}
 
@@ -1040,9 +892,9 @@ bool CFacialEdContext::LoadProject(const CString& filename)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::SaveProject(const CString& filename)
+bool CFacialEdContext::SaveProject(const string& filename)
 {
-	projectFile = PathUtil::ToUnixPath(filename.GetString()).c_str();
+	projectFile = PathUtil::ToUnixPath(filename.c_str());
 
 	XmlNodeRef root = XmlHelpers::CreateXmlNode("FacialEditorProject");
 	if (pLibrary)
@@ -1086,9 +938,9 @@ void CFacialEdContext::NewLibrary()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::LoadLibrary(const CString& filename)
+bool CFacialEdContext::LoadLibrary(const string& filename)
 {
-	CString file = PathUtil::ToUnixPath(filename.GetString()).c_str();
+	string file = PathUtil::ToUnixPath(filename.c_str());
 
 	SelectEffector(NULL);
 
@@ -1099,11 +951,11 @@ bool CFacialEdContext::LoadLibrary(const CString& filename)
 	ICharacterManager* pCharacterManager = (pSystem ? pSystem->GetIAnimationSystem() : 0);
 	IFacialAnimation* pFacialAnimation = (pCharacterManager ? pCharacterManager->GetIFacialAnimation() : 0);
 	if (pFacialAnimation)
-		pFacialAnimation->ClearEffectorsLibraryFromCache(filename);
-	IFacialEffectorsLibrary* pLib = (pFacialAnimation ? pFacialAnimation->LoadEffectorsLibrary(file) : 0);
+		pFacialAnimation->ClearEffectorsLibraryFromCache(filename.c_str());
+	IFacialEffectorsLibrary* pLib = (pFacialAnimation ? pFacialAnimation->LoadEffectorsLibrary(file.c_str()) : 0);
 	if (!pLib)
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load expressions library %s"), (const char*)file);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load expressions library %s", file.c_str());
 		return false;
 	}
 	SetLibrary(pLib);
@@ -1112,18 +964,18 @@ bool CFacialEdContext::LoadLibrary(const CString& filename)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::ImportLibrary(const CString& filename, CWnd* parentWindow)
+bool CFacialEdContext::ImportLibrary(const string& filename, QWidget* parentWindow)
 {
-	CString file = PathUtil::ToUnixPath(filename.GetString()).c_str();
+	string file = PathUtil::ToUnixPath(filename.c_str());
 
 	SelectEffector(NULL);
 
 	bLibraryModfied = true;
 
-	_smart_ptr<IFacialEffectorsLibrary> pImportLibrary = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->LoadEffectorsLibrary(file);
+	_smart_ptr<IFacialEffectorsLibrary> pImportLibrary = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->LoadEffectorsLibrary(file.c_str());
 	if (!pImportLibrary)
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load expressions library %s"), (const char*)file);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load expressions library %s", file.c_str());
 		return false;
 	}
 
@@ -1134,7 +986,7 @@ bool CFacialEdContext::ImportLibrary(const CString& filename, CWnd* parentWindow
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::ImportLibrary(IFacialEffectorsLibrary* pImportLibrary, CWnd* parentWindow)
+bool CFacialEdContext::ImportLibrary(IFacialEffectorsLibrary* pImportLibrary, QWidget* parentWindow)
 {
 	pLibrary->MergeLibrary(pImportLibrary, functor_ret(OverwriteConfirmer(parentWindow), &OverwriteConfirmer::AskConfirmation));
 	SetLibrary(pLibrary);
@@ -1143,12 +995,12 @@ bool CFacialEdContext::ImportLibrary(IFacialEffectorsLibrary* pImportLibrary, CW
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::SaveLibrary(const CString& filename, IFacialEffectorsLibrary* pLibrary)
+bool CFacialEdContext::SaveLibrary(const string& filename, IFacialEffectorsLibrary* pLibrary)
 {
 	if (pLibrary == 0)
 		pLibrary = this->pLibrary;
 
-	string file = PathUtil::ToUnixPath(filename.GetString());
+	string file = PathUtil::ToUnixPath(filename.c_str());
 
 	if (pLibrary)
 	{
@@ -1215,7 +1067,7 @@ void CFacialEdContext::NewSequence()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::LoadSequence(const CString& filename)
+bool CFacialEdContext::LoadSequence(const string& filename)
 {
 	while (GetVideoFrameReader().GetAVICount())
 		GetVideoFrameReader().DeleteAVI(0);
@@ -1225,8 +1077,8 @@ bool CFacialEdContext::LoadSequence(const CString& filename)
 	ICharacterManager* pCharacterManager = (pSystem ? pSystem->GetIAnimationSystem() : 0);
 	IFacialAnimation* pFacialAnimation = (pCharacterManager ? pCharacterManager->GetIFacialAnimation() : 0);
 	if (pFacialAnimation)
-		pFacialAnimation->ClearSequenceFromCache(filename);
-	_smart_ptr<IFacialAnimSequence> seq = (pFacialAnimation ? pFacialAnimation->LoadSequence(filename) : 0);
+		pFacialAnimation->ClearSequenceFromCache(filename.c_str());
+	_smart_ptr<IFacialAnimSequence> seq = (pFacialAnimation ? pFacialAnimation->LoadSequence(filename.c_str()) : 0);
 	if (seq)
 	{
 		//ConvertSequenceToCorrectFrameRate(seq);
@@ -1238,18 +1090,18 @@ bool CFacialEdContext::LoadSequence(const CString& filename)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::ImportSequence(const CString& filename, CWnd* parentWindow)
+bool CFacialEdContext::ImportSequence(const string& filename, QWidget* parentWindow)
 {
-	CString file = PathUtil::ToUnixPath(filename.GetString()).c_str();
+	string file = PathUtil::ToUnixPath(filename.c_str());
 
 	SelectEffector(NULL);
 
 	bSequenceModfied = true;
 
-	_smart_ptr<IFacialAnimSequence> pImportSequence = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->LoadSequence(file);
+	_smart_ptr<IFacialAnimSequence> pImportSequence = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->LoadSequence(file.c_str());
 	if (!pImportSequence)
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, _T("Failed to load sequence %s"), (const char*)file);
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Failed to load sequence %s", file.c_str());
 		return false;
 	}
 
@@ -1260,7 +1112,7 @@ bool CFacialEdContext::ImportSequence(const CString& filename, CWnd* parentWindo
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::ImportSequence(IFacialAnimSequence* pImportSequence, CWnd* parentWindow)
+bool CFacialEdContext::ImportSequence(IFacialAnimSequence* pImportSequence, QWidget* parentWindow)
 {
 	m_pCurrentSequence->MergeSequence(pImportSequence, functor_ret(OverwriteConfirmer(parentWindow), &OverwriteConfirmer::AskConfirmation));
 	SetSequence(m_pCurrentSequence);
@@ -1268,7 +1120,7 @@ bool CFacialEdContext::ImportSequence(IFacialAnimSequence* pImportSequence, CWnd
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::SaveSequence(const CString& filename, IFacialAnimSequence* pSequence)
+bool CFacialEdContext::SaveSequence(const string& filename, IFacialAnimSequence* pSequence)
 {
 	bool undirtySequence = false;
 	if (pSequence == 0)
@@ -1277,14 +1129,14 @@ bool CFacialEdContext::SaveSequence(const CString& filename, IFacialAnimSequence
 		undirtySequence = true;
 	}
 
-	CString file = PathUtil::ToUnixPath(filename.GetString()).c_str();
+	string file = PathUtil::ToUnixPath(filename.c_str());
 
 	if (pSequence)
 	{
-		pSequence->SetName(file);
+		pSequence->SetName(file.c_str());
 		XmlNodeRef root = XmlHelpers::CreateXmlNode("FacialSequence");
 		pSequence->Serialize(root, false);
-		if (XmlHelpers::SaveXmlNode(root, PathUtil::GamePathToCryPakPath(file.GetString())))
+		if (XmlHelpers::SaveXmlNode(root, PathUtil::GamePathToCryPakPath(file.c_str())))
 		{
 			if (undirtySequence)
 				bSequenceModfied = false;
@@ -1313,12 +1165,12 @@ void CFacialEdContext::NewJoystickSet()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::LoadJoystickSet(const CString& filename)
+bool CFacialEdContext::LoadJoystickSet(const string& filename)
 {
-	_smart_ptr<IJoystickSet> pJoysticks = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->GetJoystickContext()->LoadJoystickSet(filename);
+	_smart_ptr<IJoystickSet> pJoysticks = GetISystem()->GetIAnimationSystem()->GetIFacialAnimation()->GetJoystickContext()->LoadJoystickSet(filename.c_str());
 	if (pJoysticks)
 	{
-		pJoysticks->SetName(filename);
+		pJoysticks->SetName(filename.c_str());
 		SetJoystickSet(pJoysticks);
 		return true;
 	}
@@ -1326,13 +1178,13 @@ bool CFacialEdContext::LoadJoystickSet(const CString& filename)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialEdContext::SaveJoystickSet(const CString& filename)
+bool CFacialEdContext::SaveJoystickSet(const string& filename)
 {
-	string file = PathUtil::ToUnixPath(filename.GetString());
+	string file = PathUtil::ToUnixPath(filename.c_str());
 
 	if (m_pJoysticks)
 	{
-		m_pJoysticks->SetName(filename);
+		m_pJoysticks->SetName(filename.c_str());
 
 		XmlNodeRef root = XmlHelpers::CreateXmlNode("Joysticks");
 		m_pJoysticks->Serialize(root, false);
@@ -1413,7 +1265,7 @@ void CFacialEdContext::SetSequenceTime(float fTime)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEdContext::SetSkeletonAnimation(const CString& filename, float startTime)
+void CFacialEdContext::SetSkeletonAnimation(const string& filename, float startTime)
 {
 	if (m_pCurrentSequence)
 	{
@@ -1428,11 +1280,11 @@ void CFacialEdContext::SetSkeletonAnimation(const CString& filename, float start
 		IFacialAnimSkeletonAnimationEntry* pEntry = m_pCurrentSequence->GetSkeletonAnimationEntry(skeletonAnimationEntry);
 		if (pEntry && pCharacter)
 		{
-			pEntry->SetName(filename);
+			pEntry->SetName(filename.c_str());
 			pEntry->SetStartTime(startTime);
 
 			IAnimationSet* pAnimSet = pCharacter->GetIAnimationSet();
-			uint32 animID = pAnimSet->GetAnimIDByName(filename.GetString());
+			uint32 animID = pAnimSet->GetAnimIDByName(filename.c_str());
 			float endTime =
 			  startTime + pAnimSet->GetDuration_sec(animID);
 			pEntry->SetEndTime(endTime);

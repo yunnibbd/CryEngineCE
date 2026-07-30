@@ -253,7 +253,7 @@ int CMaterial::GetTextureFilenames(std::vector<string>& outFilenames) const
 {
 	for (int i = 0; i < EFTT_MAX; ++i)
 	{
-		CString name = m_shaderResources->m_Textures[i].m_Name;
+		string name = m_shaderResources->m_Textures[i].m_Name;
 		if (name.IsEmpty())
 		{
 			continue;
@@ -263,14 +263,14 @@ int CMaterial::GetTextureFilenames(std::vector<string>& outFilenames) const
 		if (stricmp(PathUtil::GetExt(name), "tif") == 0 ||
 		    stricmp(PathUtil::GetExt(name), "hdr") == 0)
 		{
-			stl::push_back_unique(outFilenames, PathUtil::GamePathToCryPakPath(name.GetString()).c_str());
+			stl::push_back_unique(outFilenames, PathUtil::GamePathToCryPakPath(name.c_str()).c_str());
 		}
 
 		// collect source files used in DCC tools
-		CString dccFilename;
+		string dccFilename;
 		if (CFileUtil::CalculateDccFilename(name, dccFilename))
 		{
-			stl::push_back_unique(outFilenames, PathUtil::GamePathToCryPakPath(dccFilename.GetString(), true).c_str());
+			stl::push_back_unique(outFilenames, PathUtil::GamePathToCryPakPath(dccFilename.c_str(), true).c_str());
 		}
 	}
 

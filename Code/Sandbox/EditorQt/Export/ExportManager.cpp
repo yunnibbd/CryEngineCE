@@ -621,7 +621,7 @@ bool CExportManager::AddTerrain()
 	float unitSize = float(heightmap.GetUnitSize());
 	float unitSizeScaled = unitSize * m_fScale;
 
-	CRect rc;
+	RECT rc;
 	rc.left = box.min.y / unitSize; // x and y swapped in Heightmap
 	rc.top = box.min.x / unitSize;
 	rc.right = box.max.y / unitSize;
@@ -934,7 +934,7 @@ bool CExportManager::Export(const char* defaultName, const char* defaultExt, con
 
 	if (m_bAnimationExport || !filePath.isEmpty())
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 		if (isSelectedObjects)
 			AddSelectedObjects();
 		if (isSelectedRegionObjects)

@@ -95,7 +95,7 @@ void PolylineTool::RegisterEitherEndSpotList()
 	}
 }
 
-bool PolylineTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool PolylineTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	m_bAlignedToRecentSpotLine = false;
 	m_bAlignedToAnotherEdge = false;
@@ -104,7 +104,7 @@ bool PolylineTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool PolylineTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool PolylineTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	m_bHasValidRecentEdge = false;
 
@@ -307,7 +307,7 @@ bool PolylineTool::IsPhaseFirstStepOnPrimitiveCreation() const
 	return GetSpotListCount() == 0;
 }
 
-bool PolylineTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool PolylineTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!GetModel())
 		return true;

@@ -96,8 +96,6 @@ end_sources()
 CryEditorPlugin(EditorTrackView PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
 
-target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox MFCToolsPlugin)
+target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
 set_libpath_flag()
-

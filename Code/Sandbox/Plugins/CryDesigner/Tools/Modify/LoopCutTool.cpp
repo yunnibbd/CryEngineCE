@@ -28,7 +28,7 @@ void LoopCutTool::Enter()
 	m_LoopCutDir = BrushVec3(0, 0, 0);
 }
 
-bool LoopCutTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool LoopCutTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_LoopCutMode == eLoopCutMode_Divide)
 	{
@@ -48,7 +48,7 @@ bool LoopCutTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool LoopCutTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool LoopCutTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_LoopCutMode == eLoopCutMode_Divide)
 	{
@@ -74,7 +74,7 @@ bool LoopCutTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool LoopCutTool::OnMouseWheel(CViewport* view, UINT nFlags, CPoint point)
+bool LoopCutTool::OnMouseWheel(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!(nFlags & MK_CONTROL))
 		return false;

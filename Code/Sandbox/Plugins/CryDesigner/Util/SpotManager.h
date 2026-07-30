@@ -194,10 +194,10 @@ protected:
 	void            SplitSpotList(Model* pModel, const SpotList& spotList, std::vector<SpotList>& outSpotLists);
 	void            SplitSpot(Model* pModel, const SpotPair& spotPair, SpotPairList& outSpotPairs);
 
-	bool            UpdateCurrentSpotPosition(Model* pModel, const BrushMatrix34& worldTM, const BrushPlane& plane, IDisplayViewport* view, CPoint point, bool bKeepInitialPlane, bool bSearchAllShelves = false);
+	bool            UpdateCurrentSpotPosition(Model* pModel, const BrushMatrix34& worldTM, const BrushPlane& plane, IDisplayViewport* view, SDesignerPoint point, bool bKeepInitialPlane, bool bSearchAllShelves = false);
 
 	bool            GetPlaneBeginEndPoints(const BrushPlane& plane, BrushVec2& outProjectedStartPt, BrushVec2& outProjectedEndPt) const;
-	bool            GetPosAndPlaneFromWorld(IDisplayViewport* view, const CPoint& point, const BrushMatrix34& worldTM, BrushVec3& outPos, BrushPlane& outPlane);
+	bool            GetPosAndPlaneFromWorld(IDisplayViewport* view, const SDesignerPoint& point, const BrushMatrix34& worldTM, BrushVec3& outPos, BrushPlane& outPlane);
 
 	bool            IsSnapEnabled() const;
 	BrushVec3       Snap(const BrushVec3& vPos) const;

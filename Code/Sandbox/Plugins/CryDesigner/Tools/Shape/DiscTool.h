@@ -58,8 +58,8 @@ public:
 	void         Enter() override;
 	void         Leave() override;
 
-	virtual bool OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)  override;
-	virtual bool OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	virtual bool OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)  override;
+	virtual bool OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	bool         OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uint32 nFlags) override;
 	void         OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 	virtual void Display(SDisplayContext& dc) override;

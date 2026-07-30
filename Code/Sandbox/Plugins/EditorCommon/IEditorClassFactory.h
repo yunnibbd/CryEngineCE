@@ -5,8 +5,6 @@
 
 template<class T> class CAutoRegister;
 
-struct CRuntimeClass;
-
 //! System class IDs
 enum ESystemClassID
 {
@@ -48,15 +46,9 @@ struct IClassDesc
 	template<typename T>
 	T* CreateObject() { return static_cast<T*>(CreateObject()); }
 
-	//////////////////////////////////////////////////////////////////////////
-	//Legacy methods from MFC and object system
-	//TODO: refactor by making a specialized ObjectClassDesc
-
 	//! This method returns Category of this class, Category is specifying where this plugin class fits best in
 	//! create panel.
-	virtual const char*    Category()        { return nullptr; }
-	//! Get MFC runtime class of the object, created by this ClassDesc.
-	virtual CRuntimeClass* GetRuntimeClass() { return nullptr; }
+	virtual const char* Category() { return nullptr; }
 };
 
 struct IEditorClassFactory

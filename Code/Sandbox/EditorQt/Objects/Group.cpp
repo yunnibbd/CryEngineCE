@@ -9,7 +9,7 @@
 #include "CryEdit.h"
 #include "IEditorImpl.h"
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <Objects/DisplayContext.h>
 #include <Objects/InspectorWidgetCreator.h>
@@ -837,7 +837,7 @@ void CGroup::Display(CObjectRenderHelper& objRenderHelper)
 		return;
 	}
 
-	DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+	DrawDefault(dc, Win32ColorUtils::ColorBToColorRef(GetColor()));
 
 	dc.PushMatrix(GetWorldTM());
 

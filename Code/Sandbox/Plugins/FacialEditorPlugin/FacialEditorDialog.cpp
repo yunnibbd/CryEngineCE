@@ -15,10 +15,19 @@
 #include <CrySystem/ILocalizationManager.h>
 #include "QT/Widgets/QWaitProgress.h"
 #include "PathUtils.h"
-#include "Util/MFCUtil.h"
-#include "Util/FileUtil.h"
 #include "ModelViewport.h"
 #include "Dialogs/QNumericBoxDialog.h"
+#include <QAction>
+#include <QCloseEvent>
+#include <QDockWidget>
+#include <QDirIterator>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QMenu>
+#include <QMenuBar>
+#include <QSettings>
+#include <QVBoxLayout>
+#include <QWheelEvent>
 
 #define FACEED_FILE_FILTER            ""
 
@@ -32,190 +41,88 @@
 #define FACEED_JOYSTICK_FILTER        "Facial Joystick Files (*.joy)|*.joy"
 #define FACEED_CHARACTER_FILES_FILTER "Facial Character And Character Definition Files (*.cdf;*.chr)|*.cdf;*.chr"
 
-#define IDW_FE_PREVIEW_PANE           AFX_IDW_CONTROLBAR_FIRST + 10
-#define IDW_FE_SLIDERS_PANE           AFX_IDW_CONTROLBAR_FIRST + 11
-#define IDW_FE_EXPRESSIONS_PANE       AFX_IDW_CONTROLBAR_FIRST + 12
-#define IDW_FE_SEQUENCE_PANE          AFX_IDW_CONTROLBAR_FIRST + 13
-#define IDW_FE_PREVIEW_OPTIONS_PANE   AFX_IDW_CONTROLBAR_FIRST + 14
-#define IDW_FE_JOYSTICK_PANE          AFX_IDW_CONTROLBAR_FIRST + 15
-#define IDW_FE_VIDEO_FRAME_PANE       AFX_IDW_CONTROLBAR_FIRST + 16
-
-#define FACEED_DIALOGFRAME_CLASSNAME  "FacialEditorDialog"
-
 #include "Controls/QuestionDialog.h"
 
-//////////////////////////////////////////////////////////////////////////
-class CFacialEditorViewClass : public IViewPaneClass
+namespace
 {
-	//////////////////////////////////////////////////////////////////////////
-	// IClassDesc
-	//////////////////////////////////////////////////////////////////////////
-	virtual ESystemClassID SystemClassID()	 override { return ESYSTEM_CLASS_VIEWPANE; }
-	virtual const char*    ClassName()       override { return FACIAL_EDITOR_NAME; }
-	virtual const char*    Category()        override { return "Animation"; }
-	virtual const char*    GetMenuPath()     override { return "Animation"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CFacialEditorDialog); }
-	virtual const char*    GetPaneTitle()    override { return _T(FACIAL_EDITOR_NAME); }
-	virtual bool           SinglePane()      override { return false; }
-};
-
-REGISTER_CLASS_DESC(CFacialEditorViewClass)
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorView::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID)
-{
-	if (!m_hWnd)
+	QString ToQtFileFilter(const char* legacyFilter)
 	{
-		//////////////////////////////////////////////////////////////////////////
-		// Create window.
-		//////////////////////////////////////////////////////////////////////////
-		CRect rcDefault(0, 0, 100, 100);
-		LPCTSTR lpClassName = AfxRegisterWndClass(CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW, AfxGetApp()->LoadStandardCursor(IDC_ARROW), NULL, NULL);
-		VERIFY(CreateEx(NULL, lpClassName, "FacialEditorView", dwStyle, rcDefault, pParentWnd, nID));
-
-		if (!m_hWnd)
-			return FALSE;
+		const QStringList parts = QString::fromUtf8(legacyFilter ? legacyFilter : "").split(QLatin1Char('|'));
+		QStringList filters;
+		for (int i = 0; i < parts.size(); i += 2)
+			if (!parts[i].isEmpty())
+				filters.push_back(parts[i]);
+		return filters.join(QStringLiteral(";;"));
 	}
-	return TRUE;
+
+	bool SelectOpenFile(QWidget* pParent, const char* filter, const string& initialDirectory, string& output)
+	{
+		const QString filename = QFileDialog::getOpenFileName(pParent, QObject::tr("Open File"), QString::fromUtf8(initialDirectory.c_str()), ToQtFileFilter(filter));
+		if (filename.isEmpty())
+			return false;
+		output = filename.toUtf8().constData();
+		return true;
+	}
+
+	bool SelectOpenFiles(QWidget* pParent, const char* filter, const string& initialDirectory, std::vector<string>& output)
+	{
+		const QStringList filenames = QFileDialog::getOpenFileNames(pParent, QObject::tr("Open Files"), QString::fromUtf8(initialDirectory.c_str()), ToQtFileFilter(filter));
+		if (filenames.isEmpty())
+			return false;
+		output.clear();
+		for (const QString& filename : filenames)
+			output.emplace_back(filename.toUtf8().constData());
+		return true;
+	}
+
+	bool SelectSaveFile(QWidget* pParent, const char* filter, const char* extension, const string& initialDirectory, string& output)
+	{
+		QString filename = QFileDialog::getSaveFileName(pParent, QObject::tr("Save File"), QString::fromUtf8(initialDirectory.c_str()), ToQtFileFilter(filter));
+		if (filename.isEmpty())
+			return false;
+		if (extension && *extension && QFileInfo(filename).suffix().isEmpty())
+			filename += QStringLiteral(".") + QString::fromUtf8(extension);
+		output = filename.toUtf8().constData();
+		return true;
+	}
 }
 
+REGISTER_VIEWPANE_FACTORY_AND_MENU(CFacialEditorDialog, FACIAL_EDITOR_NAME, "Animation", false, "Animation")
+
 //////////////////////////////////////////////////////////////////////////
-void CFacialEditorView::OnDraw(CDC* pDC)
+CFacialEditorDialog::CFacialEditorDialog(QWidget* pParent)
+	: CDockableWindow(pParent)
+	, m_panePreview(nullptr)
+	, m_pPreviewDock(nullptr)
+	, m_panePreviewOptions(nullptr)
+	, m_pPreviewOptionsDock(nullptr)
+	, m_paneExpressions(nullptr)
+	, m_pExpressionsDock(nullptr)
+	, m_paneSliders(nullptr)
+	, m_pSlidersDock(nullptr)
+	, m_pSequenceDock(nullptr)
+	, m_paneJoysticks(nullptr)
+	, m_pJoysticksDock(nullptr)
+	, m_paneVideoFrame(nullptr)
+	, m_pVideoFrameDock(nullptr)
+	, m_pContext(nullptr)
+	, m_morphCheckReportDialog("Morph Check")
 {
-	CRect rc;
-	GetClientRect(rc);
-	pDC->FillRect(rc, CBrush::FromHandle((HBRUSH)GetStockObject(GRAY_BRUSH)));
-}
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CFacialEditorDialog, CXTPFrameWnd)
-
-BEGIN_MESSAGE_MAP(CFacialEditorDialog, CXTPFrameWnd)
-ON_WM_SIZE()
-ON_WM_SETFOCUS()
-ON_WM_DESTROY()
-ON_WM_CLOSE()
-ON_WM_ERASEBKGND()
-ON_WM_PAINT()
-ON_WM_LBUTTONUP()
-ON_WM_MOUSEMOVE()
-
-ON_COMMAND_EX(ID_VIEW_GRAPHS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_NODEINPUTS, OnToggleBar)
-ON_COMMAND_EX(ID_VIEW_COMPONENTS, OnToggleBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_GRAPHS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_NODEINPUTS, OnUpdateControlBar)
-ON_UPDATE_COMMAND_UI(ID_VIEW_COMPONENTS, OnUpdateControlBar)
-
-ON_COMMAND(ID_PROJECT_NEW, OnProjectNew)
-ON_COMMAND(ID_PROJECT_OPEN, OnProjectOpen)
-ON_COMMAND(ID_PROJECT_SAVE, OnProjectSave)
-ON_COMMAND(ID_PROJECT_SAVEAS, OnProjectSaveAs)
-
-ON_COMMAND(ID_EXP_LIBRARY_NEW, OnLibraryNew)
-ON_COMMAND(ID_EXP_LIBRARY_OPEN, OnLibraryOpen)
-ON_COMMAND(ID_EXP_LIBRARY_SAVE, OnLibrarySave)
-ON_COMMAND(ID_EXP_LIBRARY_SAVEAS, OnLibrarySaveAs)
-ON_COMMAND(ID_EXP_LIBRARY_EXPORT, OnLibraryExport)
-ON_COMMAND(ID_EXP_LIBRARY_IMPORT, OnLibraryImport)
-ON_COMMAND(ID_EXP_LIBRARY_BATCHUPDATEEXPRESSIONLIBRARIES, OnLibraryBatchUpdateLibraries)
-
-ON_COMMAND(ID_SEQUENCE_NEW, OnSequenceNew)
-ON_COMMAND(ID_SEQUENCE_OPEN, OnSequenceOpen)
-ON_COMMAND(ID_SEQUENCE_SAVE, OnSequenceSave)
-ON_COMMAND(ID_SEQUENCE_SAVEAS, OnSequenceSaveAs)
-ON_COMMAND(ID_SEQUENCE_LOADSOUND, OnSequenceLoadSound)
-ON_COMMAND(ID_SEQUENCE_LOADSKELETONANIMATION, OnSequenceLoadSkeletonAnimation)
-ON_COMMAND(ID_SEQUENCE_TEXT_LIPSYNC, OnSequenceLipSync)
-ON_COMMAND(ID_SEQUENCE_IMPORT_FBX_TO_SEQUENCE, OnSequenceImportFBX)
-
-ON_COMMAND(ID_JOYSTICKS_NEW, OnJoysticksNew)
-ON_COMMAND(ID_JOYSTICKS_OPEN, OnJoysticksOpen)
-ON_COMMAND(ID_JOYSTICKS_SAVE, OnJoysticksSave)
-ON_COMMAND(ID_JOYSTICKS_SAVEAS, OnJoysticksSaveAs)
-
-ON_COMMAND(ID_JOYSTICKS_CREATEEXPRESSIONFROMCURRENTPOSITIONS, OnCreateExpressionFromCurrentPositions)
-
-ON_COMMAND(ID_BATCHPROCESS_TEXTLESSEXTRACTIONOFDIRECTORY, OnBatchProcess_PhonemeExtraction)
-ON_COMMAND(ID_SEQUENCE_BATCHAPPLYEXPRESSION, OnBatchProcess_ApplyExpression)
-ON_COMMAND(ID_SEQUENCE_EXPORTSELECTEDEXPRESSIONS, OnSequenceExportSelectedExpressions)
-ON_COMMAND(ID_SEQUENCE_IMPORTEXPRESSIONS, OnSequenceImportExpressions)
-ON_COMMAND(ID_SEQUENCE_BATCHUPDATESEQUENCES, OnSequenceBatchUpdateSequences)
-ON_COMMAND(ID_SEQUENCE_LOADVIDEOEXTRACTEDSEQUENCE, OnSequenceLoadVideoExtractedSequence)
-ON_COMMAND(ID_SEQUENCE_LOADVIDEOIGNORESEQUENCE, OnSequenceLoadC3DFile)
-ON_COMMAND(ID_SEQUENCE_LOADGROUPFILE, OnSeqenceLoadGroupFile)
-
-ON_COMMAND(ID_CHARACTER_LOAD, OnLoadCharacter)
-ON_WM_MOUSEWHEEL()
-
-//////////////////////////////////////////////////////////////////////////
-// XT Commands.
-ON_MESSAGE(XTPWM_DOCKINGPANE_NOTIFY, OnDockingPaneNotify)
-
-ON_COMMAND(ID_EXPRESSIONSLIBRARY_MORPHCHECK, OnMorphCheck)
-
-ON_COMMAND(ID_TOOLS_CUSTOMIZEKEYBOARD, OnCustomize)
-ON_COMMAND(ID_TOOLS_EXPORT_SHORTCUTS, OnExportShortcuts)
-ON_COMMAND(ID_TOOLS_IMPORT_SHORTCUTS, OnImportShortcuts)
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-CFacialEditorDialog::CFacialEditorDialog()
-	: m_morphCheckReportDialog("Morph Check")
-{
-	m_pContext = 0;
-
-	m_pDragImage = NULL;
-
-	WNDCLASS wndcls;
-	HINSTANCE hInst = AfxGetInstanceHandle();
-	if (!(::GetClassInfo(hInst, FACEED_DIALOGFRAME_CLASSNAME, &wndcls)))
-	{
-		// otherwise we need to register a new class
-		wndcls.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
-		wndcls.lpfnWndProc = ::DefWindowProc;
-		wndcls.cbClsExtra = wndcls.cbWndExtra = 0;
-		wndcls.hInstance = hInst;
-		wndcls.hIcon = NULL;
-		wndcls.hCursor = AfxGetApp()->LoadStandardCursor(IDC_ARROW);
-		wndcls.hbrBackground = (HBRUSH) (COLOR_3DFACE + 1);
-		wndcls.lpszMenuName = NULL;
-		wndcls.lpszClassName = FACEED_DIALOGFRAME_CLASSNAME;
-		if (!AfxRegisterClass(&wndcls))
-		{
-			AfxThrowResourceException();
-		}
-	}
-	CRect rc(0, 0, 0, 0);
-	BOOL bRes = Create(WS_CHILD, rc, AfxGetMainWnd());
-	if (!bRes)
-		return;
-	ASSERT(bRes);
-
-	OnInitDialog();
+	setObjectName(QStringLiteral("FacialEditor"));
+	setWindowTitle(tr(FACIAL_EDITOR_NAME));
+	BuildUi();
+	BuildMenus();
+	MakeNewProject();
+	LoadSettings();
+	SetContext(m_pContext);
 }
 
 //////////////////////////////////////////////////////////////////////////
 CFacialEditorDialog::~CFacialEditorDialog()
 {
-	if (m_lastProject != "")
-	{
-		if (QDialogButtonBox::StandardButton::Yes == CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr("Save Current Project?")))
-		{
-			SaveCurrentProject(false);
-		}
-	}
-
-	if (m_pContext)
-		delete m_pContext;
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorDialog::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd)
-{
-	return __super::Create(FACEED_DIALOGFRAME_CLASSNAME, NULL, dwStyle, rect, pParentWnd);
+	SaveSettings();
+	m_paneSequence.setParent(nullptr);
+	delete m_pContext;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -239,25 +146,29 @@ void CFacialEditorDialog::PreviewEffector(int index, float value)
 {
 	IFacialModel* pModel = (m_pContext ? m_pContext->pModel : 0);
 	IFacialEffector* pEffector = (pModel && index >= 0 && index < pModel->GetEffectorCount() ? pModel->GetEffector(index) : 0);
-	m_paneSliders.SetMorphWeight(pEffector, value);
+	if (m_paneSliders)
+		m_paneSliders->SetMorphWeight(pEffector, value);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::ClearAllPreviewEffectors()
 {
-	m_paneSliders.ClearAllMorphs();
+	if (m_paneSliders)
+		m_paneSliders->ClearAllMorphs();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::SetForcedNeckRotation(const Quat& rotation)
 {
-	m_panePreview.SetForcedNeckRotation(rotation);
+	if (m_panePreview)
+		m_panePreview->SetForcedNeckRotation(rotation);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::SetForcedEyeRotation(const Quat& rotation, EyeType eye)
 {
-	m_panePreview.SetForcedEyeRotation(rotation, eye);
+	if (m_panePreview)
+		m_panePreview->SetForcedEyeRotation(rotation, eye);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -331,243 +242,195 @@ void CFacialEditorDialog::LoadSequence(const char* filename)
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::SetVideoFrameResolution(int width, int height, int bpp)
 {
-	m_paneVideoFrame.SetResolution(width, height, bpp);
+	if (m_paneVideoFrame)
+		m_paneVideoFrame->SetResolution(width, height, bpp);
 }
 
 //////////////////////////////////////////////////////////////////////////
 int CFacialEditorDialog::GetVideoFramePitch()
 {
-	return m_paneVideoFrame.GetPitch();
+	return m_paneVideoFrame ? m_paneVideoFrame->GetPitch() : 0;
 }
 
 //////////////////////////////////////////////////////////////////////////
 void* CFacialEditorDialog::GetVideoFrameBits()
 {
-	return m_paneVideoFrame.GetBits();
+	return m_paneVideoFrame ? m_paneVideoFrame->GetBits() : nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::ShowVideoFramePane()
 {
-	GetDockingPaneManager()->ShowPane(IDW_FE_VIDEO_FRAME_PANE, FALSE);
-	CRect rect;
-	m_paneVideoFrame.GetWindowRect(&rect);
-	m_paneVideoFrame.OnSize(0, rect.Width(), rect.Height());
-}
-
-BOOL CFacialEditorDialog::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo)
-{
-	BOOL res = FALSE;
-	if (m_view.m_hWnd)
+	if (m_pVideoFrameDock)
 	{
-		res = m_view.OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
-		if (TRUE == res)
-			return res;
+		m_pVideoFrameDock->show();
+		m_pVideoFrameDock->raise();
 	}
-
-	return __super::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
+	if (m_paneVideoFrame)
+		m_paneVideoFrame->update();
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorDialog::OnInitDialog()
+void CFacialEditorDialog::BuildUi()
 {
-	CRect rc;
-	GetClientRect(&rc);
-
-	try
-	{
-		//////////////////////////////////////////////////////////////////////////
-		// Initialize the command bars
-		if (!InitCommandBars())
-			return -1;
-
-	}
-	catch (CResourceException* e)
-	{
-		e->Delete();
-		return -1;
-	}
-
-	// Get a pointer to the command bars object.
-	CXTPCommandBars* pCommandBars = GetCommandBars();
-	if (pCommandBars == NULL)
-	{
-		TRACE0("Failed to create command bars object.\n");
-		return -1;      // fail to create
-	}
-
-	CMFCUtils::LoadShortcuts(GetCommandBars(), IDR_FACED_MENU, "FacialEditor");
-
-	// Add the menu bar
-	CXTPCommandBar* pMenuBar = pCommandBars->SetMenu(_T("Menu Bar"), IDR_FACED_MENU);
-	ASSERT(pMenuBar);
-	pMenuBar->SetFlags(xtpFlagStretched);
-	pMenuBar->EnableCustomization(TRUE);
-
-	//////////////////////////////////////////////////////////////////////////
-	GetDockingPaneManager()->InstallDockingPanes(this);
-	GetDockingPaneManager()->SetThemedFloatingFrames(TRUE);
-
-	//////////////////////////////////////////////////////////////////////////
-
-	// Create View.
-	m_view.Create(WS_CHILD | WS_CLIPCHILDREN | WS_VISIBLE, rc, this, AFX_IDW_PANE_FIRST);
+	setDockOptions(QMainWindow::AnimatedDocks | QMainWindow::AllowNestedDocks | QMainWindow::AllowTabbedDocks);
+	setCentralWidget(new QWidget(this));
 
 	{
-		m_paneExpressions.Create(IDD_DATABASE, this);
-		CXTPDockingPane* pPane = GetDockingPaneManager()->CreatePane(IDW_FE_EXPRESSIONS_PANE, CRect(0, 0, 400, 400), xtpPaneDockLeft);
-		pPane->SetTitle(_T("Expressions Explorer"));
-		pPane->SetOptions(xtpPaneNoCloseable);
+		m_pExpressionsDock = new QDockWidget(tr("Expressions Explorer"), this);
+		m_pExpressionsDock->setObjectName(QStringLiteral("FacialExpressions"));
+		m_paneExpressions = new CFacialExpressionsDialog(m_pExpressionsDock);
+		m_pExpressionsDock->setWidget(m_paneExpressions);
+		addDockWidget(Qt::LeftDockWidgetArea, m_pExpressionsDock);
 	}
 
 	{
-		m_paneSliders.Create(IDD_DATABASE, this);
-		CXTPDockingPane* pPane = GetDockingPaneManager()->CreatePane(IDW_FE_SLIDERS_PANE, CRect(0, 0, 400, 400), xtpPaneDockLeft);
-		pPane->SetTitle(_T("Effectors Sliders"));
-		pPane->SetOptions(xtpPaneNoCloseable);
-	}
-
-	CXTPDockingPane* pPreviewPane = 0;
-	{
-		m_panePreview.Create(IDD_DATABASE, this);
-		pPreviewPane = GetDockingPaneManager()->CreatePane(IDW_FE_PREVIEW_PANE, CRect(0, 0, 400, 400), xtpPaneDockLeft);
-		pPreviewPane->SetTitle(_T("Preview"));
-		pPreviewPane->SetOptions(xtpPaneNoCloseable);
+		m_pSlidersDock = new QDockWidget(tr("Effectors Sliders"), this);
+		m_pSlidersDock->setObjectName(QStringLiteral("FacialSliders"));
+		m_paneSliders = new CFacialSlidersDialog(m_pSlidersDock);
+		m_pSlidersDock->setWidget(m_paneSliders);
+		addDockWidget(Qt::LeftDockWidgetArea, m_pSlidersDock);
 	}
 
 	{
-		m_panePreviewOptions.SetViewport(&m_panePreview);
-		m_panePreviewOptions.Create(IDD_DATABASE, this);
-		CXTPDockingPane* pPane = GetDockingPaneManager()->CreatePane(IDW_FE_PREVIEW_OPTIONS_PANE, CRect(0, 0, 200, 200), xtpPaneDockBottom, pPreviewPane);
-		pPane->SetTitle(_T("Preview Options"));
-		pPane->SetOptions(xtpPaneNoCloseable);
-	}
-
-	CXTPDockingPane* pSequencePane = 0;
-	{
-		m_paneSequence.Create(WS_CHILD | WS_VISIBLE, CRect(0, 0, 600, 240), this, 0);
-		pSequencePane = GetDockingPaneManager()->CreatePane(IDW_FE_SEQUENCE_PANE, CRect(0, 0, 600, 240), xtpPaneDockBottom);
-		pSequencePane->SetTitle(_T("Sequence"));
-		pSequencePane->SetOptions(xtpPaneNoCloseable);
+		m_pPreviewDock = new QDockWidget(tr("Preview"), this);
+		m_pPreviewDock->setObjectName(QStringLiteral("FacialPreview"));
+		m_panePreview = new CFacialPreviewDialog(m_pPreviewDock);
+		m_pPreviewDock->setWidget(m_panePreview);
+		addDockWidget(Qt::RightDockWidgetArea, m_pPreviewDock);
 	}
 
 	{
-		m_paneJoysticks.Create(IDD_DATABASE, this);
-		CXTPDockingPane* pPane = GetDockingPaneManager()->CreatePane(IDW_FE_JOYSTICK_PANE, CRect(0, 0, 240, 240), xtpPaneDockRight, pSequencePane);
-		pPane->SetTitle(_T("Joysticks"));
-		pPane->SetOptions(xtpPaneNoCloseable);
+		m_pPreviewOptionsDock = new QDockWidget(tr("Preview Options"), this);
+		m_pPreviewOptionsDock->setObjectName(QStringLiteral("FacialPreviewOptions"));
+		m_panePreviewOptions = new CFacialPreviewOptionsDialog(m_pPreviewOptionsDock);
+		m_panePreviewOptions->SetViewport(m_panePreview);
+		m_pPreviewOptionsDock->setWidget(m_panePreviewOptions);
+		addDockWidget(Qt::RightDockWidgetArea, m_pPreviewOptionsDock);
 	}
 
 	{
-		m_paneVideoFrame.Create(IDD_DATABASE, this);
-		CXTPDockingPane* pPane = GetDockingPaneManager()->CreatePane(IDW_FE_VIDEO_FRAME_PANE, CRect(0, 0, 240, 240), xtpPaneDockRight, pPreviewPane);
-		pPane->SetTitle(_T("Video Frame"));
+		m_pSequenceDock = new QDockWidget(tr("Sequence"), this);
+		m_pSequenceDock->setObjectName(QStringLiteral("FacialSequence"));
+		m_pSequenceDock->setWidget(&m_paneSequence);
+		addDockWidget(Qt::BottomDockWidgetArea, m_pSequenceDock);
 	}
 
-	CXTPDockingPaneLayout layout(GetDockingPaneManager());
-	if (layout.Load(_T("FacialEditorLayout")))
 	{
-		if (layout.GetPaneList().GetCount() > 0)
-			GetDockingPaneManager()->SetLayout(&layout);
+		m_pJoysticksDock = new QDockWidget(tr("Joysticks"), this);
+		m_pJoysticksDock->setObjectName(QStringLiteral("FacialJoysticks"));
+		m_paneJoysticks = new CFacialJoystickDialog(m_pJoysticksDock);
+		m_pJoysticksDock->setWidget(m_paneJoysticks);
+		addDockWidget(Qt::RightDockWidgetArea, m_pJoysticksDock);
 	}
 
-	MakeNewProject();
-
-	CXTRegistryManager regMgr;
-	m_lastCharacter = regMgr.GetProfileString(_T("Dialogs\\FaceEd"), _T("LastCharacter"), m_lastCharacter);
-	m_lastSequence = regMgr.GetProfileString(_T("Dialogs\\FaceEd"), _T("LastSequence"), m_lastSequence);
-	m_lastProject = regMgr.GetProfileString(_T("Dialogs\\FaceEd"), _T("LastProject"), m_lastProject);
-
-	if (m_lastProject != "")
 	{
-		bool loadResult = m_pContext->LoadProject(m_lastProject);
-
-		if (loadResult)
-		{
-			CString tmpTitle("");
-			SetProjectTitle(tmpTitle);
-		}
+		m_pVideoFrameDock = new QDockWidget(tr("Video Frame"), this);
+		m_pVideoFrameDock->setObjectName(QStringLiteral("FacialVideoFrame"));
+		m_paneVideoFrame = new CFacialVideoFrameDialog(m_pVideoFrameDock);
+		m_pVideoFrameDock->setWidget(m_paneVideoFrame);
+		addDockWidget(Qt::RightDockWidgetArea, m_pVideoFrameDock);
+		m_pVideoFrameDock->hide();
 	}
-
-	SetContext(m_pContext);   // Reload context.
-
-	//QT_TODO("TODO: Commands disabled now that Facial editor is in plugin, if necessary refactor commands into static methods that call into singleton dialog");
-	/*
-	CEditorCommandManager* comMan = GetIEditor()->GetCommandManager();
-
-
-	if (comMan->IsRegistered("face_editor.next_key") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "next_key", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnNextKey));
-
-	if (comMan->IsRegistered("face_editor.prev_key") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "prev_key", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnPrevKey));
-
-	if (comMan->IsRegistered("face_editor.start_stop") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "start_stop", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnStartStop));
-
-	if (comMan->IsRegistered("face_editor.key_all") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "key_all", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnKeyAll));
-
-	if (comMan->IsRegistered("face_editor.select_all") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "select_all", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnSelectAll));
-
-	if (comMan->IsRegistered("face_editor.next_frame") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "next_frame", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnNextFrame));
-
-	if (comMan->IsRegistered("face_editor.prev_frame") == false)
-		CommandManagerHelper::RegisterCommand(comMan, "face_editor", "prev_frame", CCommandDescription(""), functor(*this, &CFacialEditorDialog::OnPrevFrame));
-	*/
-
-	// Load filter settings from registry.
-	{
-		double v;
-		if (regMgr.GetProfileDouble(_T("Dialogs\\FaceEd"), _T("SmoothingSigma"), &v))
-			m_paneSequence.SetSmoothingSigma(v);
-	}
-	{
-		double v;
-		if (regMgr.GetProfileDouble(_T("Dialogs\\FaceEd"), _T("NoiseThreshold"), &v))
-			m_paneSequence.SetNoiseThreshold(v);
-	}
-	{
-		double v;
-		if (regMgr.GetProfileDouble(_T("Dialogs\\FaceEd"), _T("KeyCleanupThreshold"), &v))
-			m_paneSequence.SetKeyCleanupThreshold(v);
-	}
-
-	return TRUE;
 }
 
-void CFacialEditorDialog::SetProjectTitle(CString& getTitle)
+void CFacialEditorDialog::BuildMenus()
 {
-	CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_FE_SEQUENCE_PANE);
-	if (!pPane)
+	auto addAction = [this](QMenu* pMenu, const QString& text, void (CFacialEditorDialog::*handler)())
+	{
+		QAction* pAction = pMenu->addAction(text);
+		connect(pAction, &QAction::triggered, this, [this, handler](bool) { (this->*handler)(); });
+	};
+
+	QMenu* pProject = menuBar()->addMenu(tr("Project"));
+	addAction(pProject, tr("New"), &CFacialEditorDialog::OnProjectNew);
+	addAction(pProject, tr("Open..."), &CFacialEditorDialog::OnProjectOpen);
+	addAction(pProject, tr("Save"), &CFacialEditorDialog::OnProjectSave);
+	addAction(pProject, tr("Save As..."), &CFacialEditorDialog::OnProjectSaveAs);
+
+	QMenu* pLibrary = menuBar()->addMenu(tr("Library"));
+	addAction(pLibrary, tr("New"), &CFacialEditorDialog::OnLibraryNew);
+	addAction(pLibrary, tr("Open..."), &CFacialEditorDialog::OnLibraryOpen);
+	addAction(pLibrary, tr("Save"), &CFacialEditorDialog::OnLibrarySave);
+	addAction(pLibrary, tr("Save As..."), &CFacialEditorDialog::OnLibrarySaveAs);
+	addAction(pLibrary, tr("Export..."), &CFacialEditorDialog::OnLibraryExport);
+	addAction(pLibrary, tr("Import..."), &CFacialEditorDialog::OnLibraryImport);
+	addAction(pLibrary, tr("Batch Update..."), &CFacialEditorDialog::OnLibraryBatchUpdateLibraries);
+	addAction(pLibrary, tr("Morph Check"), &CFacialEditorDialog::OnMorphCheck);
+
+	QMenu* pSequence = menuBar()->addMenu(tr("Sequence"));
+	addAction(pSequence, tr("New"), &CFacialEditorDialog::OnSequenceNew);
+	addAction(pSequence, tr("Open..."), &CFacialEditorDialog::OnSequenceOpen);
+	addAction(pSequence, tr("Save"), &CFacialEditorDialog::OnSequenceSave);
+	addAction(pSequence, tr("Save As..."), &CFacialEditorDialog::OnSequenceSaveAs);
+	addAction(pSequence, tr("Load Sound..."), &CFacialEditorDialog::OnSequenceLoadSound);
+	addAction(pSequence, tr("Load Skeleton Animation..."), &CFacialEditorDialog::OnSequenceLoadSkeletonAnimation);
+	addAction(pSequence, tr("Text Lip Sync"), &CFacialEditorDialog::OnSequenceLipSync);
+	addAction(pSequence, tr("Import FBX..."), &CFacialEditorDialog::OnSequenceImportFBX);
+	addAction(pSequence, tr("Export Selected Expressions..."), &CFacialEditorDialog::OnSequenceExportSelectedExpressions);
+	addAction(pSequence, tr("Import Expressions..."), &CFacialEditorDialog::OnSequenceImportExpressions);
+	addAction(pSequence, tr("Batch Update..."), &CFacialEditorDialog::OnSequenceBatchUpdateSequences);
+	addAction(pSequence, tr("Load Video Extracted Sequence..."), &CFacialEditorDialog::OnSequenceLoadVideoExtractedSequence);
+	addAction(pSequence, tr("Load C3D..."), &CFacialEditorDialog::OnSequenceLoadC3DFile);
+	addAction(pSequence, tr("Load Group..."), &CFacialEditorDialog::OnSeqenceLoadGroupFile);
+
+	QMenu* pJoysticks = menuBar()->addMenu(tr("Joysticks"));
+	addAction(pJoysticks, tr("New"), &CFacialEditorDialog::OnJoysticksNew);
+	addAction(pJoysticks, tr("Open..."), &CFacialEditorDialog::OnJoysticksOpen);
+	addAction(pJoysticks, tr("Save"), &CFacialEditorDialog::OnJoysticksSave);
+	addAction(pJoysticks, tr("Save As..."), &CFacialEditorDialog::OnJoysticksSaveAs);
+	addAction(pJoysticks, tr("Create Expression from Current Positions"), &CFacialEditorDialog::OnCreateExpressionFromCurrentPositions);
+
+	QMenu* pTools = menuBar()->addMenu(tr("Tools"));
+	addAction(pTools, tr("Load Character..."), &CFacialEditorDialog::OnLoadCharacter);
+	addAction(pTools, tr("Batch Phoneme Extraction..."), &CFacialEditorDialog::OnBatchProcess_PhonemeExtraction);
+	addAction(pTools, tr("Batch Apply Expression..."), &CFacialEditorDialog::OnBatchProcess_ApplyExpression);
+
+	QMenu* pView = menuBar()->addMenu(tr("View"));
+	for (QDockWidget* pDock : { m_pExpressionsDock, m_pSlidersDock, m_pPreviewDock, m_pPreviewOptionsDock, m_pSequenceDock, m_pJoysticksDock, m_pVideoFrameDock })
+		pView->addAction(pDock->toggleViewAction());
+}
+
+void CFacialEditorDialog::LoadSettings()
+{
+	QSettings settings;
+	settings.beginGroup(QStringLiteral("FacialEditor"));
+	m_lastCharacter = settings.value(QStringLiteral("LastCharacter")).toString().toUtf8().constData();
+	m_lastSequence = settings.value(QStringLiteral("LastSequence")).toString().toUtf8().constData();
+	m_lastProject = settings.value(QStringLiteral("LastProject")).toString().toUtf8().constData();
+	m_paneSequence.SetSmoothingSigma(settings.value(QStringLiteral("SmoothingSigma"), 0.1).toDouble());
+	m_paneSequence.SetNoiseThreshold(settings.value(QStringLiteral("NoiseThreshold"), 0.1).toDouble());
+	m_paneSequence.SetKeyCleanupThreshold(settings.value(QStringLiteral("KeyCleanupThreshold"), 0.1).toDouble());
+	const QByteArray geometry = settings.value(QStringLiteral("Geometry")).toByteArray();
+	const QByteArray state = settings.value(QStringLiteral("DockState")).toByteArray();
+	settings.endGroup();
+	if (!geometry.isEmpty())
+		restoreGeometry(geometry);
+	if (!state.isEmpty())
+		restoreState(state);
+
+	if (!m_lastProject.empty() && m_pContext->LoadProject(m_lastProject.c_str()))
+	{
+		string title;
+		SetProjectTitle(title);
+	}
+}
+
+void CFacialEditorDialog::SetProjectTitle(string& title)
+{
+	if (!m_pSequenceDock || !m_pContext || !m_pContext->GetSequence())
 		return;
 
-	CString seqName("");
-	seqName = m_pContext->GetSequence()->GetName();
-
-	if (strlen(seqName) == 0)
-		seqName = "new";
-
-	pPane->SetTitle(_T("Project: " + CString(PathUtil::GetFileName(m_lastProject).c_str()) + "  Sequence: " + seqName));
-	getTitle = pPane->GetTitle();
+	string sequenceName = m_pContext->GetSequence()->GetName();
+	if (sequenceName.empty())
+		sequenceName = "new";
+	title.Format("Project: %s  Sequence: %s", PathUtil::GetFileName(m_lastProject).c_str(), sequenceName.c_str());
+	m_pSequenceDock->setWindowTitle(QString::fromUtf8(title.c_str()));
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnDestroy()
+void CFacialEditorDialog::SaveSettings()
 {
-	/*GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.next_key");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.prev_key");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.start_stop");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.next_key");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.prev_key");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.start_stop");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.key_all");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.select_all");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.next_frame");
-	GetIEditor()->GetCommandManager()->UnregisterCommand("face_editor.prev_frame");*/
-
 	if (m_pContext)
 	{
 		if (m_pContext->pCharacter)
@@ -580,98 +443,17 @@ void CFacialEditorDialog::OnDestroy()
 		}
 	}
 
-	CXTRegistryManager regMgr;
-	regMgr.WriteProfileString(_T("Dialogs\\FaceEd"), _T("LastCharacter"), m_lastCharacter);
-	regMgr.WriteProfileString(_T("Dialogs\\FaceEd"), _T("LastSequence"), m_lastSequence);
-	regMgr.WriteProfileString(_T("Dialogs\\FaceEd"), _T("LastProject"), m_lastProject);
-
-	// Store filter settings to registry.
-	{
-		double v = m_paneSequence.GetSmoothingSigma();
-		regMgr.WriteProfileDouble(_T("Dialogs\\FaceEd"), _T("SmoothingSigma"), &v);
-	}
-	{
-		double v = m_paneSequence.GetNoiseThreshold();
-		regMgr.WriteProfileDouble(_T("Dialogs\\FaceEd"), _T("NoiseThreshold"), &v);
-	}
-	{
-		double v = m_paneSequence.GetKeyCleanupThreshold();
-		regMgr.WriteProfileDouble(_T("Dialogs\\FaceEd"), _T("KeyCleanupThreshold"), &v);
-	}
-
-	CXTPDockingPaneLayout layout(GetDockingPaneManager());
-	GetDockingPaneManager()->GetLayout(&layout);
-	layout.Save(_T("FacialEditorLayout"));
-
-	__super::OnDestroy();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::PostNcDestroy()
-{
-	delete this;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorDialog::PreTranslateMessage(MSG* pMsg)
-{
-	bool bFramePreTranslate = true;
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST)
-	{
-		CWnd* pWnd = CWnd::GetFocus();
-		if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CEdit)))
-			bFramePreTranslate = false;
-	}
-
-	if (bFramePreTranslate)
-	{
-		// allow tooltip messages to be filtered
-		if (__super::PreTranslateMessage(pMsg))
-			return TRUE;
-	}
-
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST)
-	{
-		// All key presses are translated by this frame window
-
-		::TranslateMessage(pMsg);
-		::DispatchMessage(pMsg);
-
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-//////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorDialog::OnEraseBkgnd(CDC* pDC)
-{
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnPaint()
-{
-	CPaintDC PaintDC(this); // device context for painting
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnSetFocus(CWnd* pOldWnd)
-{
-	__super::OnSetFocus(pOldWnd);
+	QSettings settings;
+	settings.beginGroup(QStringLiteral("FacialEditor"));
+	settings.setValue(QStringLiteral("LastCharacter"), QString::fromUtf8(m_lastCharacter.c_str()));
+	settings.setValue(QStringLiteral("LastSequence"), QString::fromUtf8(m_lastSequence.c_str()));
+	settings.setValue(QStringLiteral("LastProject"), QString::fromUtf8(m_lastProject.c_str()));
+	settings.setValue(QStringLiteral("SmoothingSigma"), m_paneSequence.GetSmoothingSigma());
+	settings.setValue(QStringLiteral("NoiseThreshold"), m_paneSequence.GetNoiseThreshold());
+	settings.setValue(QStringLiteral("KeyCleanupThreshold"), m_paneSequence.GetKeyCleanupThreshold());
+	settings.setValue(QStringLiteral("Geometry"), saveGeometry());
+	settings.setValue(QStringLiteral("DockState"), saveState());
+	settings.endGroup();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -848,11 +630,11 @@ void CFacialEditorDialog::MergeVideoExtractedSequence(const char* filename, floa
 		szFolder[k] = 0;
 
 		char szDebug[256];
-		CString szVideoFilename = PathUtil::AddBackslash(PathUtil::GetPathWithoutFilename(filename).c_str()) + szVideoFile;
-		cry_sprintf(szDebug, "\nLoading %s\n", szVideoFilename.GetString());
+		string szVideoFilename = PathUtil::AddBackslash(PathUtil::GetPathWithoutFilename(filename).c_str()) + szVideoFile;
+		cry_sprintf(szDebug, "\nLoading %s\n", szVideoFilename.c_str());
 		OutputDebugString(szDebug);
 
-		m_pContext->GetVideoFrameReader().AddAVI(szVideoFilename.GetString(), startTime);
+		m_pContext->GetVideoFrameReader().AddAVI(szVideoFilename.c_str(), startTime);
 		//IAVI_Reader *pAVIReader=m_pContext->GetAVIReader();
 		//pAVIReader->OpenFile(szFilename);
 		//	OutputDebugString("Cannot open %s\n",szFilename);
@@ -1174,7 +956,7 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 		   }
 
 		   {
-		    std::vector<CString> items;
+		    std::vector<string> items;
 		    std::vector<int> itemNodeMap;
 		    for (int nodeIndex = 0, nodeCount = entityNodes.size(); nodeIndex < nodeCount	; ++nodeIndex)
 		    {
@@ -1190,7 +972,7 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 		    if (items.empty())
 		      CQuestionDialog::SWarning(QObject::tr("Warning"),QObject::tr("Sequence contains no valid entity nodes"));
 
-		    CGenericSelectItemDialog dlg(this);
+		    CGenericSelectItemDialog dlg;
 		    dlg.SetTitle("Select Entity from Group File");
 		    dlg.SetItems(items);
 		    if (!items.empty() && dlg.DoModal() == IDOK)
@@ -1214,7 +996,7 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 		   }
 
 		   {
-		    std::vector<CString> items;
+		    std::vector<string> items;
 		    std::vector<int> itemNodeMap;
 		    for (int nodeIndex = 0, nodeCount = cameraNodes.size(); nodeIndex < nodeCount	; ++nodeIndex)
 		    {
@@ -1233,7 +1015,7 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 		    }
 		    else if (items.size() > 1)
 		    {
-		      CGenericSelectItemDialog dlg(this);
+		      CGenericSelectItemDialog dlg;
 		      dlg.SetTitle("Select Camera from Group File");
 		      dlg.SetItems(items);
 		      if (!items.empty() && dlg.DoModal() == IDOK)
@@ -1258,8 +1040,8 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 		        pSoundTrack->GetKeyInfo(keyIndex, filename, duration);
 		      if (filename)
 		      {
-		        CString waveFile = Path::ReplaceExtension(filename, "wav");
-		        soundsToLoad.push_back(LoadGroupFileSoundEntry(waveFile.GetString(), pSoundTrack->GetKeyTime(keyIndex)));
+		        string waveFile = Path::ReplaceExtension(filename, "wav");
+		        soundsToLoad.push_back(LoadGroupFileSoundEntry(waveFile.c_str(), pSoundTrack->GetKeyTime(keyIndex)));
 		      }
 		    }
 		   }
@@ -1405,8 +1187,8 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 
 		for (int soundIndex = 0, soundCount = soundsToLoad.size(); soundIndex < soundCount; ++soundIndex)
 		{
-			CString gamePath = PathUtil::MakeGamePath(soundsToLoad[soundIndex].filename);
-			SoundFileEntryMap::iterator itExistingSoundEntry = soundFileEntryMap.find(gamePath.GetString());
+			string gamePath = PathUtil::MakeGamePath(soundsToLoad[soundIndex].filename);
+			SoundFileEntryMap::iterator itExistingSoundEntry = soundFileEntryMap.find(gamePath.c_str());
 			if (itExistingSoundEntry != soundFileEntryMap.end())
 			{
 				// The sound is already in the sequence - remember the current index so we can update it later.
@@ -1435,10 +1217,10 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 			else if (pSequence)
 			{
 				// This sound has been added to the trackview - we need to add it to the sound.
-				CString gamePath = PathUtil::MakeGamePath(soundsToLoad[soundIndex].filename);
+				string gamePath = PathUtil::MakeGamePath(soundsToLoad[soundIndex].filename);
 				int soundEntryIndex = pSequence->GetSoundEntryCount();
 				pSequence->InsertSoundEntry(soundEntryIndex);
-				pSequence->GetSoundEntry(soundEntryIndex)->SetSoundFile(gamePath.GetString());
+				pSequence->GetSoundEntry(soundEntryIndex)->SetSoundFile(gamePath.c_str());
 				pSequence->GetSoundEntry(soundEntryIndex)->SetStartTime(soundsToLoad[soundIndex].time);
 
 				// Search the database for text that corresponds with this sound file.
@@ -1450,7 +1232,8 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 				}
 
 				// Perform phoneme extraction.
-				m_paneSequence.DoPhonemeExtraction(PathUtil::GamePathToCryPakPath(gamePath.GetString()).c_str(), MakeSafeText(text), pSequence, soundEntryIndex);
+				const string safeText = MakeSafeText(text);
+				m_paneSequence.DoPhonemeExtraction(PathUtil::GamePathToCryPakPath(gamePath.c_str()).c_str(), safeText.c_str(), pSequence, soundEntryIndex);
 			}
 		}
 
@@ -1527,19 +1310,18 @@ void CFacialEditorDialog::LoadGroupFile(const char* filename)
 //////////////////////////////////////////////////////////////////////////
 _smart_ptr<IFacialEffectorsLibrary> CFacialEditorDialog::CreateLibraryOfSelectedEffectors()
 {
-	return m_paneExpressions.CreateLibraryOfSelectedEffectors();
+	return m_paneExpressions ? m_paneExpressions->CreateLibraryOfSelectedEffectors() : nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::UpdateSkeletonAnimText()
 {
-	CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_FE_SEQUENCE_PANE);
-	CString title("");
+	string title;
 	SetProjectTitle(title);
 
 	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
 	float sequenceTime = (m_pContext ? m_pContext->GetSequenceTime() : 0);
-	if (pPane && pSequence)
+	if (m_pSequenceDock && pSequence)
 	{
 		int skeletonAnimationToPlayIndex = -1;
 		for (int skeletonAnimationIndex = 0, skeletonAnimationCount = (pSequence ? pSequence->GetSkeletonAnimationEntryCount() : 0); skeletonAnimationIndex < skeletonAnimationCount; ++skeletonAnimationIndex)
@@ -1556,33 +1338,31 @@ void CFacialEditorDialog::UpdateSkeletonAnimText()
 			const char* skeletonAnimationName = (pSkeletonAnimationEntry ? pSkeletonAnimationEntry->GetName() : 0);
 			if (skeletonAnimationName && *skeletonAnimationName)
 			{
-				CString extra;
+				string extra;
 				extra.Format(" (Skeleton Animation (%d/%d): %s)", skeletonAnimationToPlayIndex + 1, (pSequence ? pSequence->GetSkeletonAnimationEntryCount() : 0), skeletonAnimationName);
 				title += extra;
 			}
 		}
 		else
 		{
-			CString extra;
+			string extra;
 			extra.Format(" (%d Skeleton Animations)", (pSequence ? pSequence->GetSkeletonAnimationEntryCount() : 0));
 			title += extra;
 		}
 
-		pPane->SetTitle(title);
-
-		//GetDockingPaneManager()->RecalcFramesLayout();
-		//GetDockingPaneManager()->RedrawPanes();
+		m_pSequenceDock->setWindowTitle(QString::fromUtf8(title.c_str()));
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnClose()
+void CFacialEditorDialog::closeEvent(QCloseEvent* pEvent)
 {
 	if (m_pContext->bLibraryModfied)
 	{
 		auto res = CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr("Facial Expression library was modified.\r\nDo you want to save your changes?"), QDialogButtonBox::StandardButton::Yes | QDialogButtonBox::StandardButton::No | QDialogButtonBox::StandardButton::Cancel);
 		if (res == QDialogButtonBox::StandardButton::Cancel)
 		{
+			pEvent->ignore();
 			return;
 		}
 		else if (res == QDialogButtonBox::StandardButton::Yes)
@@ -1591,134 +1371,12 @@ void CFacialEditorDialog::OnClose()
 		}
 	}
 	if (!CloseCurrentSequence())
-		return;
-
-	__super::OnClose();
-}
-
-//////////////////////////////////////////////////////////////////////////
-LRESULT CFacialEditorDialog::OnDockingPaneNotify(WPARAM wParam, LPARAM lParam)
-{
-	if (wParam == XTP_DPN_SHOWWINDOW)
 	{
-		// get a pointer to the docking pane being shown.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*)lParam;
-		if (!pwndDockWindow->IsValid())
-		{
-			switch (pwndDockWindow->GetID())
-			{
-			case IDW_FE_PREVIEW_PANE:
-				pwndDockWindow->Attach(&m_panePreview);
-				break;
-			case IDW_FE_SLIDERS_PANE:
-				pwndDockWindow->Attach(&m_paneSliders);
-				m_paneSliders.RedrawWindow(0, 0, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE | RDW_ALLCHILDREN);
-				break;
-			case IDW_FE_EXPRESSIONS_PANE:
-				pwndDockWindow->Attach(&m_paneExpressions);
-				break;
-			case IDW_FE_SEQUENCE_PANE:
-				pwndDockWindow->Attach(&m_paneSequence);
-				break;
-			case IDW_FE_PREVIEW_OPTIONS_PANE:
-				pwndDockWindow->Attach(&m_panePreviewOptions);
-				break;
-			case IDW_FE_JOYSTICK_PANE:
-				pwndDockWindow->Attach(&m_paneJoysticks);
-				break;
-			case IDW_FE_VIDEO_FRAME_PANE:
-				pwndDockWindow->Attach(&m_paneVideoFrame);
-				break;
-			default:
-				return FALSE;
-			}
-		}
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnMouseMove(UINT nFlags, CPoint point)
-{
-	if (m_pDragImage)
-	{
-		CRect rc;
-		GetWindowRect(rc);
-		CPoint p = point;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-		m_pDragImage->DragMove(p);
+		pEvent->ignore();
 		return;
 	}
-
-	__super::OnMouseMove(nFlags, point);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	if (m_pDragImage)
-	{
-		CPoint p;
-		GetCursorPos(&p);
-
-		m_pDragImage->DragLeave(this);
-		m_pDragImage->EndDrag();
-		delete m_pDragImage;
-		m_pDragImage = 0;
-		ReleaseCapture();
-
-		CWnd* wnd = CWnd::WindowFromPoint(p);
-		if (wnd == &m_view)
-		{
-			m_view.ScreenToClient(&p);
-		}
-
-		return;
-	}
-	__super::OnLButtonUp(nFlags, point);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorDialog::OnToggleBar(UINT nID)
-{
-	CXTPDockingPane* pBar = GetDockingPaneManager()->FindPane(nID);
-	if (pBar)
-	{
-		if (pBar->IsClosed())
-			GetDockingPaneManager()->ShowPane(pBar);
-		else
-			GetDockingPaneManager()->ClosePane(pBar);
-		return TRUE;
-	}
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnUpdateControlBar(CCmdUI* pCmdUI)
-{
-	UINT nID = pCmdUI->m_nID;
-
-	CXTPCommandBars* pCommandBars = GetCommandBars();
-	if (pCommandBars != NULL)
-	{
-		CXTPToolBar* pBar = pCommandBars->GetToolBar(nID);
-		if (pBar)
-		{
-			pCmdUI->SetCheck((pBar->IsVisible()) ? 1 : 0);
-			return;
-		}
-	}
-	CXTPDockingPane* pBar = GetDockingPaneManager()->FindPane(nID);
-	if (pBar)
-	{
-		pCmdUI->SetCheck((!pBar->IsClosed()) ? 1 : 0);
-		return;
-	}
-	pCmdUI->SetCheck(0);
+	SaveSettings();
+	pEvent->accept();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1731,43 +1389,31 @@ void CFacialEditorDialog::OnFacialEdEvent(EFacialEdEvent event, IFacialEffector*
 	case EFD_EVENT_REDRAW_PREVIEW:
 		if (m_panePreview)
 		{
-			m_panePreview.RedrawPreview();
+			m_panePreview->RedrawPreview();
 		}
 		break;
 	case EFD_EVENT_SELECT_EFFECTOR:
 		{
-			CString title;
+			QString title;
 			if (m_pContext->pSelectedEffector)
-				title = CString("Preview (Expression:") + m_pContext->pSelectedEffector->GetName() + ")";
+				title = tr("Preview (Expression: %1)").arg(QString::fromUtf8(m_pContext->pSelectedEffector->GetName()));
 			else
-				title = _T("Preview");
-
-			CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_FE_PREVIEW_PANE);
-			if (pPane)
-			{
-				if (title != pPane->GetTitle())
-					pPane->SetTitle(title);
-			}
+				title = tr("Preview");
+			if (m_pPreviewDock)
+				m_pPreviewDock->setWindowTitle(title);
 		}
 		break;
 	case EFD_EVENT_SLIDERS_CHANGE:
-		{
-			CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_FE_PREVIEW_PANE);
-			if (pPane && pPane->GetTitle() != CString("Preview (Sliders)"))
-				pPane->SetTitle("Preview (Sliders)");
-		}
+		if (m_pPreviewDock)
+			m_pPreviewDock->setWindowTitle(tr("Preview (Sliders)"));
 		break;
 	case EFD_EVENT_LIBRARY_CHANGE:
 		{
-			CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_FE_EXPRESSIONS_PANE);
-			CString title = _T("Expressions Explorer");
-			if (pPane && m_pContext && m_pContext->pLibrary)
+			QString title = tr("Expressions Explorer");
+			if (m_pExpressionsDock && m_pContext && m_pContext->pLibrary)
 			{
-				title += CString(" - ") + m_pContext->pLibrary->GetName();
-				pPane->SetTitle(title);
-
-				GetDockingPaneManager()->RecalcFramesLayout();
-				GetDockingPaneManager()->RedrawPanes();
+				title += QStringLiteral(" - ") + QString::fromUtf8(m_pContext->pLibrary->GetName());
+				m_pExpressionsDock->setWindowTitle(title);
 			}
 		}
 		break;
@@ -1780,29 +1426,25 @@ void CFacialEditorDialog::OnFacialEdEvent(EFacialEdEvent event, IFacialEffector*
 		break;
 	case EFD_EVENT_JOYSTICK_SET_CHANGED:
 		{
-			CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_FE_JOYSTICK_PANE);
-			CString title = _T("Joysticks");
-			if (pPane && m_pContext && m_pContext->GetJoystickSet())
+			QString title = tr("Joysticks");
+			if (m_pJoysticksDock && m_pContext && m_pContext->GetJoystickSet())
 			{
 				if (strlen(m_pContext->GetJoystickSet()->GetName()) > 0)
-					title += CString(" - ") + m_pContext->GetJoystickSet()->GetName();
+					title += QStringLiteral(" - ") + QString::fromUtf8(m_pContext->GetJoystickSet()->GetName());
 				else
-					title += CString(" - ") + " New";
-				pPane->SetTitle(title);
-
-				GetDockingPaneManager()->RecalcFramesLayout();
-				GetDockingPaneManager()->RedrawPanes();
+					title += tr(" - New");
+				m_pJoysticksDock->setWindowTitle(title);
 			}
 		}
 		break;
 	case EFD_EVENT_START_EDITTING_JOYSTICKS:
 		{
-			m_panePreview.GetViewport()->SetPaused(true);
+			m_panePreview->GetViewport()->SetPaused(true);
 		}
 		break;
 	case EFD_EVENT_STOP_EDITTING_JOYSTICKS:
 		{
-			m_panePreview.GetViewport()->SetPaused(false);
+			m_panePreview->GetViewport()->SetPaused(false);
 		}
 		break;
 	case EFD_EVENT_SEQUENCE_TIME:
@@ -1813,7 +1455,7 @@ void CFacialEditorDialog::OnFacialEdEvent(EFacialEdEvent event, IFacialEffector*
 		break;
 	case EFD_EVENT_ANIMATE_CAMERA_CHANGED:
 		{
-			m_panePreview.SetAnimateCamera(m_pContext ? m_pContext->GetAnimateCamera() : false);
+			m_panePreview->SetAnimateCamera(m_pContext ? m_pContext->GetAnimateCamera() : false);
 		}
 		break;
 	}
@@ -1824,13 +1466,19 @@ void CFacialEditorDialog::SetContext(CFacialEdContext* pContext)
 {
 	m_pContext = pContext;
 
-	m_paneSliders.SetContext(m_pContext);
-	m_panePreview.SetContext(m_pContext);
-	m_paneExpressions.SetContext(m_pContext);
+	if (m_paneSliders)
+		m_paneSliders->SetContext(m_pContext);
+	if (m_panePreview)
+		m_panePreview->SetContext(m_pContext);
+	if (m_paneExpressions)
+		m_paneExpressions->SetContext(m_pContext);
 	m_paneSequence.SetContext(m_pContext);
-	m_paneJoysticks.SetContext(m_pContext);
-	m_panePreviewOptions.SetContext(m_pContext);
-	m_paneVideoFrame.SetContext(m_pContext);
+	if (m_paneJoysticks)
+		m_paneJoysticks->SetContext(m_pContext);
+	if (m_panePreviewOptions)
+		m_panePreviewOptions->SetContext(m_pContext);
+	if (m_paneVideoFrame)
+		m_paneVideoFrame->SetContext(m_pContext);
 
 	m_pContext->RegisterListener(this);
 }
@@ -1842,18 +1490,18 @@ bool CFacialEditorDialog::SaveCurrentProject(bool bSaveAs)
 	SaveCurrentSequence(false);
 	SaveCurrentJoysticks(false);
 
-	if (!m_pContext->projectFile.IsEmpty() && !bSaveAs)
+	if (!m_pContext->projectFile.empty() && !bSaveAs)
 	{
 		return m_pContext->SaveProject(m_pContext->projectFile);
 	}
 	else
 	{
 		// Select filename
-		CString filename;
-		if (CFileUtil::SelectSaveFile(FACEED_PROJECT_FILTER, FACEED_PROJECT_EXT, PathUtil::GetPathWithoutFilename(m_pContext->projectFile).c_str(), filename))
+		string filename;
+		if (SelectSaveFile(this, FACEED_PROJECT_FILTER, FACEED_PROJECT_EXT, PathUtil::GetPathWithoutFilename(m_pContext->projectFile), filename))
 		{
-			filename = PathUtil::ToUnixPath(filename.GetString()).c_str();
-			return m_pContext->SaveProject(filename);
+			filename = PathUtil::ToUnixPath(filename.c_str()).c_str();
+			return m_pContext->SaveProject(filename.c_str());
 		}
 	}
 
@@ -1876,11 +1524,11 @@ bool CFacialEditorDialog::SaveCurrentLibrary(bool bSaveAs)
 		else
 		{
 			// Select filename
-			CString filename;
-			if (CFileUtil::SelectSaveFile(FACEED_LIBRARY_FILTER, FACEED_LIBRARY_EXT, PathUtil::GetPathWithoutFilename(m_pContext->pLibrary->GetName()).c_str(), filename))
+			string filename;
+			if (SelectSaveFile(this, FACEED_LIBRARY_FILTER, FACEED_LIBRARY_EXT, PathUtil::GetPathWithoutFilename(m_pContext->pLibrary->GetName()), filename))
 			{
-				filename = PathUtil::MakeGamePath(filename.GetString()).c_str();
-				return m_pContext->SaveLibrary(filename);
+				filename = PathUtil::MakeGamePath(filename.c_str()).c_str();
+				return m_pContext->SaveLibrary(filename.c_str());
 			}
 		}
 	}
@@ -1904,11 +1552,11 @@ void CFacialEditorDialog::MakeNewProject()
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnProjectNew()
 {
-	CString filename;
-	if (CFileUtil::SelectSaveFile(FACEED_PROJECT_FILTER, FACEED_PROJECT_EXT, "", filename))
+	string filename;
+	if (SelectSaveFile(this, FACEED_PROJECT_FILTER, FACEED_PROJECT_EXT, string(), filename))
 	{
 		MakeNewProject();
-		m_pContext->projectFile = PathUtil::ToUnixPath(filename.GetString()).c_str();
+		m_pContext->projectFile = PathUtil::ToUnixPath(filename.c_str()).c_str();
 		m_pContext->bProjectModfied = true;
 		SaveCurrentProject();
 		SetContext(m_pContext);   // Reload context.
@@ -1932,13 +1580,13 @@ void CFacialEditorDialog::OnProjectOpen()
 		}
 	}
 
-	CString filename;
-	if (CFileUtil::SelectFile(FACEED_PROJECT_FILTER, "", filename))
+	string filename;
+	if (SelectOpenFile(this, FACEED_PROJECT_FILTER, string(), filename))
 	{
-		m_pContext->LoadProject(filename);
+		m_pContext->LoadProject(filename.c_str());
 		SetContext(m_pContext);   // Reload context.
 		m_lastProject = filename;
-		CString tmpTitle("");
+		string tmpTitle;
 		SetProjectTitle(tmpTitle);
 	}
 }
@@ -1959,11 +1607,11 @@ void CFacialEditorDialog::OnProjectSaveAs()
 void CFacialEditorDialog::OnLibraryNew()
 {
 
-	CString filename;
-	if (CFileUtil::SelectSaveFile(FACEED_LIBRARY_FILTER, FACEED_LIBRARY_EXT, "", filename))
+	string filename;
+	if (SelectSaveFile(this, FACEED_LIBRARY_FILTER, FACEED_LIBRARY_EXT, string(), filename))
 	{
 		m_pContext->NewLibrary();
-		m_pContext->pLibrary->SetName(PathUtil::MakeGamePath(filename.GetString()).c_str());
+		m_pContext->pLibrary->SetName(PathUtil::MakeGamePath(filename.c_str()).c_str());
 		m_pContext->bLibraryModfied = true;
 		SaveCurrentLibrary();
 		SetContext(m_pContext);   // Reload context.
@@ -1987,11 +1635,11 @@ void CFacialEditorDialog::OnLibraryOpen()
 		}
 	}
 
-	CString dir("");
-	CString filename("");
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, FACEED_LIBRARY_FILTER, dir))
+	string dir;
+	string filename;
+	if (SelectOpenFile(this, FACEED_LIBRARY_FILTER, dir, filename))
 	{
-		m_pContext->LoadLibrary(filename);
+		m_pContext->LoadLibrary(filename.c_str());
 		SetContext(m_pContext);   // Reload context.
 	}
 }
@@ -2012,12 +1660,12 @@ void CFacialEditorDialog::OnLibrarySaveAs()
 void CFacialEditorDialog::OnLibraryExport()
 {
 
-	CString filename;
-	if (CFileUtil::SelectSaveFile(FACEED_LIBRARY_FILTER, FACEED_LIBRARY_EXT, PathUtil::GetPathWithoutFilename(m_pContext->pLibrary->GetName()).c_str(), filename))
+	string filename;
+	if (SelectSaveFile(this, FACEED_LIBRARY_FILTER, FACEED_LIBRARY_EXT, PathUtil::GetPathWithoutFilename(m_pContext->pLibrary->GetName()), filename))
 	{
-		filename = PathUtil::MakeGamePath(filename.GetString());
+		filename = PathUtil::MakeGamePath(filename.c_str());
 		_smart_ptr<IFacialEffectorsLibrary> pLibToExport = CreateLibraryOfSelectedEffectors();
-		m_pContext->SaveLibrary(filename, pLibToExport);
+		m_pContext->SaveLibrary(filename.c_str(), pLibToExport);
 	}
 }
 
@@ -2025,16 +1673,16 @@ void CFacialEditorDialog::OnLibraryExport()
 void CFacialEditorDialog::OnLibraryImport()
 {
 
-	CString dir;
+	string dir;
 	if (m_pContext->pLibrary)
 	{
 		dir = PathUtil::GetPathWithoutFilename(m_pContext->pLibrary->GetName());
 	}
 
-	CString filename;
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, FACEED_LIBRARY_FILTER, dir))
+	string filename;
+	if (SelectOpenFile(this, FACEED_LIBRARY_FILTER, dir, filename))
 	{
-		m_pContext->ImportLibrary(filename, this);
+		m_pContext->ImportLibrary(filename.c_str(), nullptr);
 		SetContext(m_pContext);   // Reload context.
 	}
 }
@@ -2046,11 +1694,12 @@ void CFacialEditorDialog::OnLibraryBatchUpdateLibraries()
 	if (!CloseCurrentLibrary())
 		return;
 
-	std::vector<CString> files;
-	if (CFileUtil::SelectFiles(FACEED_LIBRARY_FILTER, "", files))
+	std::vector<string> files;
+	if (SelectOpenFiles(this, FACEED_LIBRARY_FILTER, string(), files))
 	{
-		CString filename;
-		_smart_ptr<IFacialEffectorsLibrary> pLibraryToExport = m_paneExpressions.CreateLibraryOfSelectedEffectors();
+		_smart_ptr<IFacialEffectorsLibrary> pLibraryToExport = m_paneExpressions
+			? m_paneExpressions->CreateLibraryOfSelectedEffectors()
+			: nullptr;
 
 		m_pContext->SupressFacialEvents(true);
 		CWaitProgress progress("", true);
@@ -2058,9 +1707,9 @@ void CFacialEditorDialog::OnLibraryBatchUpdateLibraries()
 		int numFiles = (int)files.size();
 		for (int nFile = 0; nFile < numFiles; nFile++)
 		{
-			CString fxlFile = PathUtil::AbsolutePathToCryPakPath(files[nFile].GetString());
+			string fxlFile = PathUtil::AbsolutePathToCryPakPath(files[nFile].c_str());
 
-			DWORD fxlFileAttr = GetFileAttributes(fxlFile);
+			DWORD fxlFileAttr = GetFileAttributes(fxlFile.c_str());
 
 			if (fxlFileAttr == INVALID_FILE_ATTRIBUTES)
 			{
@@ -2074,36 +1723,36 @@ void CFacialEditorDialog::OnLibraryBatchUpdateLibraries()
 				{
 					// Skip read only .fxl files.
 					// They need to be checked out from source control first.
-					CryLogAlways("Skipping conversion, file %s is read-only", (const char*)fxlFile);
+					CryLogAlways("Skipping conversion, file %s is read-only", fxlFile.c_str());
 					continue;
 				}
 			}
 			// Open existing one.
-			if (!m_pContext->LoadLibrary(fxlFile))
+			if (!m_pContext->LoadLibrary(fxlFile.c_str()))
 			{
-				CryLogAlways("Skipping conversion, failed to load facial expression from %s", (const char*)fxlFile);
+				CryLogAlways("Skipping conversion, failed to load facial expression from %s", fxlFile.c_str());
 				continue;
 			}
 			IFacialEffectorsLibrary* pLibrary = m_pContext->GetLibrary();
 			if (!pLibrary)
 				continue;
 
-			progress.SetText(fxlFile);
+			progress.SetText(fxlFile.c_str());
 			if (!progress.Step((nFile * 100) / numFiles))
 				break;
 
-			m_pContext->ImportLibrary(pLibraryToExport, this);
+			m_pContext->ImportLibrary(pLibraryToExport, nullptr);
 
 			{
 				m_pContext->bLibraryModfied = true;
-				m_pContext->SaveLibrary(PathUtil::MakeGamePath(fxlFile.GetString()).c_str());
+				m_pContext->SaveLibrary(PathUtil::MakeGamePath(fxlFile.c_str()).c_str());
 			}
 		}
 		m_pContext->SupressFacialEvents(false);
 	}
 
 	// Reload previous sequence.
-	m_pContext->LoadLibrary(m_lastLibrary);
+	m_pContext->LoadLibrary(m_lastLibrary.c_str());
 	SetContext(m_pContext);   // Reload context.
 }
 
@@ -2124,14 +1773,14 @@ void CFacialEditorDialog::OnLoadCharacter()
 		}
 	}
 
-	CString dir("");
-	CString filename("");
-	CString filter("");
+	string dir;
+	string filename;
+	string filter;
 	filter = FACEED_CHARACTER_FILES_FILTER;
 
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_GEOMETRY, filename, filter, dir))
+	if (SelectOpenFile(this, filter.c_str(), dir, filename))
 	{
-		m_pContext->LoadCharacter(filename);
+		m_pContext->LoadCharacter(filename.c_str());
 		SetContext(m_pContext);   // Reload context.
 		m_lastCharacter = filename;
 	}
@@ -2142,12 +1791,12 @@ void CFacialEditorDialog::OnSequenceNew()
 {
 	if (!CloseCurrentSequence())
 		return;
-	CString filename;
-	if (CFileUtil::SelectSaveFile(FACEED_SEQUENCE_FILTER, FACEED_SEQUENCE_EXT, "", filename))
+	string filename;
+	if (SelectSaveFile(this, FACEED_SEQUENCE_FILTER, FACEED_SEQUENCE_EXT, string(), filename))
 	{
 		m_pContext->NewSequence();
 		m_pContext->bSequenceModfied = true;
-		m_pContext->SaveSequence(PathUtil::MakeGamePath(filename.GetString()).c_str());
+		m_pContext->SaveSequence(PathUtil::MakeGamePath(filename.c_str()).c_str());
 		m_pContext->SendEvent(EFD_EVENT_SEQUENCE_CHANGE);
 		m_lastCharacter = filename;
 	}
@@ -2161,11 +1810,11 @@ void CFacialEditorDialog::OnSequenceOpen()
 	if (!CloseCurrentJoysticks())
 		return;
 
-	CString dir("");// = Path::GetPath(m_lastSequence);
-	CString filename("");
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, FACEED_SEQUENCE_FILTER, dir))
+	string dir;// = Path::GetPath(m_lastSequence);
+	string filename;
+	if (SelectOpenFile(this, FACEED_SEQUENCE_FILTER, dir, filename))
 	{
-		m_pContext->LoadSequence(filename);
+		m_pContext->LoadSequence(filename.c_str());
 	}
 
 	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
@@ -2190,11 +1839,11 @@ bool CFacialEditorDialog::SaveCurrentSequence(bool bSaveAs)
 	else
 	{
 		// Select filename
-		CString filename;
-		if (CFileUtil::SelectSaveFile(FACEED_SEQUENCE_FILTER, FACEED_SEQUENCE_EXT, PathUtil::GetPathWithoutFilename(m_pContext->GetSequence()->GetName()).c_str(), filename))
+		string filename;
+		if (SelectSaveFile(this, FACEED_SEQUENCE_FILTER, FACEED_SEQUENCE_EXT, PathUtil::GetPathWithoutFilename(m_pContext->GetSequence()->GetName()), filename))
 		{
-			filename = PathUtil::MakeGamePath(filename.GetString()).c_str();
-			bResult = m_pContext->SaveSequence(filename);
+			filename = PathUtil::MakeGamePath(filename.c_str()).c_str();
+			bResult = m_pContext->SaveSequence(filename.c_str());
 			m_pContext->SendEvent(EFD_EVENT_SEQUENCE_CHANGE);
 		}
 	}
@@ -2220,11 +1869,11 @@ bool CFacialEditorDialog::SaveCurrentJoysticks(bool bSaveAs)
 		else
 		{
 			// Select filename
-			CString filename;
-			if (CFileUtil::SelectSaveFile(FACEED_JOYSTICK_FILTER, FACEED_JOYSTICK_EXT, PathUtil::GetPathWithoutFilename(m_pContext->GetJoystickSet()->GetName()).c_str(), filename))
+			string filename;
+			if (SelectSaveFile(this, FACEED_JOYSTICK_FILTER, FACEED_JOYSTICK_EXT, PathUtil::GetPathWithoutFilename(m_pContext->GetJoystickSet()->GetName()), filename))
 			{
-				filename = PathUtil::MakeGamePath(filename.GetString()).c_str();
-				bResult = m_pContext->SaveJoystickSet(filename);
+				filename = PathUtil::MakeGamePath(filename.c_str()).c_str();
+				bResult = m_pContext->SaveJoystickSet(filename.c_str());
 				m_pContext->SendEvent(EFD_EVENT_JOYSTICK_SET_CHANGED);
 			}
 		}
@@ -2253,11 +1902,11 @@ void CFacialEditorDialog::OnSequenceSaveAs()
 void CFacialEditorDialog::OnSequenceLoadSound()
 {
 
-	CString filename;
-	if (CFileUtil::SelectFile("Wav Files (*.wav)|*.wav", "", filename))
+	string filename;
+	if (SelectOpenFile(this, "Wav Files (*.wav)|*.wav", string(), filename))
 	{
-		filename = PathUtil::MakeGamePath(filename.GetString()).c_str();
-		m_paneSequence.LoadSequenceSound(filename.GetString());
+		filename = PathUtil::MakeGamePath(filename.c_str()).c_str();
+		m_paneSequence.LoadSequenceSound(filename.c_str());
 	}
 }
 
@@ -2268,13 +1917,13 @@ void CFacialEditorDialog::OnSequenceLoadSkeletonAnimation()
 	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
 	if (pCharacter && pSequence)
 	{
-		CSelectAnimationDialog dlg;
+		CSelectAnimationDialog dlg(this);
 		dlg.SetCharacterInstance(pCharacter);
 		IFacialAnimSkeletonAnimationEntry* pEntry = (pSequence && pSequence->GetSkeletonAnimationEntryCount() ? pSequence->GetSkeletonAnimationEntry(0) : 0);
 		const char* currentSkeletonAnimation = (pEntry ? pEntry->GetName() : 0);
 		if (currentSkeletonAnimation && *currentSkeletonAnimation)
 			dlg.PreSelectItem(currentSkeletonAnimation);
-		if (IDOK == dlg.DoModal())
+		if (QDialog::Accepted == dlg.DoModal())
 		{
 			if (m_pContext)
 				m_pContext->SetSkeletonAnimation(dlg.GetSelectedItem(), m_pContext->GetSequenceTime());
@@ -2293,28 +1942,28 @@ void CFacialEditorDialog::OnSequenceLipSync()
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSequenceExportSelectedExpressions()
 {
-	CString filename;
-	if (CFileUtil::SelectSaveFile(FACEED_SEQUENCE_FILTER, FACEED_SEQUENCE_EXT, PathUtil::GetPathWithoutFilename(m_pContext->GetSequence()->GetName()).c_str(), filename))
+	string filename;
+	if (SelectSaveFile(this, FACEED_SEQUENCE_FILTER, FACEED_SEQUENCE_EXT, PathUtil::GetPathWithoutFilename(m_pContext->GetSequence()->GetName()), filename))
 	{
-		filename = PathUtil::MakeGamePath(filename.GetString()).c_str();
+		filename = PathUtil::MakeGamePath(filename.c_str()).c_str();
 		_smart_ptr<IFacialAnimSequence> pSequenceToExport = m_paneSequence.CreateSequenceWithSelectedExpressions();
-		m_pContext->SaveSequence(filename, pSequenceToExport);
+		m_pContext->SaveSequence(filename.c_str(), pSequenceToExport);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSequenceImportExpressions()
 {
-	CString dir;
+	string dir;
 	if (m_pContext->pLibrary)
 	{
 		dir = PathUtil::GetPathWithoutFilename(m_pContext->pLibrary->GetName());
 	}
 
-	CString filename;
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, FACEED_SEQUENCE_FILTER, dir))
+	string filename;
+	if (SelectOpenFile(this, FACEED_SEQUENCE_FILTER, dir, filename))
 	{
-		m_pContext->ImportSequence(filename, this);
+		m_pContext->ImportSequence(filename.c_str(), nullptr);
 		SetContext(m_pContext);   // Reload context.
 	}
 }
@@ -2325,10 +1974,9 @@ void CFacialEditorDialog::OnSequenceBatchUpdateSequences()
 	if (!CloseCurrentSequence())
 		return;
 
-	std::vector<CString> files;
-	if (CFileUtil::SelectFiles("Facial Sequence Files (*.fsq)|*.fsq", "", files))
+	std::vector<string> files;
+	if (SelectOpenFiles(this, "Facial Sequence Files (*.fsq)|*.fsq", string(), files))
 	{
-		CString filename;
 		_smart_ptr<IFacialAnimSequence> pSequenceToExport = m_paneSequence.CreateSequenceWithSelectedExpressions();
 
 		m_pContext->SupressFacialEvents(true);
@@ -2337,9 +1985,9 @@ void CFacialEditorDialog::OnSequenceBatchUpdateSequences()
 		int numFiles = (int)files.size();
 		for (int nFile = 0; nFile < numFiles; nFile++)
 		{
-			CString fsqFile = PathUtil::AbsolutePathToCryPakPath(files[nFile].GetString());
+			string fsqFile = PathUtil::AbsolutePathToCryPakPath(files[nFile].c_str());
 
-			DWORD fsqFileAttr = GetFileAttributes(fsqFile);
+			DWORD fsqFileAttr = GetFileAttributes(fsqFile.c_str());
 
 			if (fsqFileAttr == INVALID_FILE_ATTRIBUTES)
 			{
@@ -2353,84 +2001,84 @@ void CFacialEditorDialog::OnSequenceBatchUpdateSequences()
 				{
 					// Skip read only .fsq files.
 					// They need to be checked out from source control first.
-					CryLogAlways("Skipping conversion, file %s is read-only", (const char*)fsqFile);
+					CryLogAlways("Skipping conversion, file %s is read-only", fsqFile.c_str());
 					continue;
 				}
 			}
 			// Open existing one.
-			if (!m_pContext->LoadSequence(fsqFile))
+			if (!m_pContext->LoadSequence(fsqFile.c_str()))
 			{
-				CryLogAlways("Skipping conversion, failed to load facial expression from %s", (const char*)fsqFile);
+				CryLogAlways("Skipping conversion, failed to load facial expression from %s", fsqFile.c_str());
 				continue;
 			}
 			IFacialAnimSequence* pSequence = m_pContext->GetSequence();
 			if (!pSequence)
 				continue;
 
-			progress.SetText(fsqFile);
+			progress.SetText(fsqFile.c_str());
 			if (!progress.Step((nFile * 100) / numFiles))
 				break;
 
-			m_pContext->ImportSequence(pSequenceToExport, this);
+			m_pContext->ImportSequence(pSequenceToExport, nullptr);
 
 			{
 				m_pContext->bSequenceModfied = true;
-				m_pContext->SaveSequence(PathUtil::MakeGamePath(fsqFile.GetString()).c_str());
+				m_pContext->SaveSequence(PathUtil::MakeGamePath(fsqFile.c_str()).c_str());
 			}
 		}
 		m_pContext->SupressFacialEvents(false);
 	}
 	// Reload previous sequence.
-	m_pContext->LoadSequence(m_lastSequence);
+	m_pContext->LoadSequence(m_lastSequence.c_str());
 	SetContext(m_pContext);   // Reload context.
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSequenceLoadC3DFile()
 {
-	CString filename;
-	if (CFileUtil::SelectFile("C3D Files (*.c3d)|*.c3d", "", filename))
-		LoadC3DFile(filename.GetString());
+	string filename;
+	if (SelectOpenFile(this, "C3D Files (*.c3d)|*.c3d", string(), filename))
+		LoadC3DFile(filename.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSequenceLoadVideoExtractedSequence()
 {
 
-	CString filename;
-	if (CFileUtil::SelectFile("Video Extracted Sequence Files (*.txt)|*.txt", "", filename))
-		MergeVideoExtractedSequence(filename.GetString(), (m_pContext ? m_pContext->GetSequenceTime() : 0.0f), true);
+	string filename;
+	if (SelectOpenFile(this, "Video Extracted Sequence Files (*.txt)|*.txt", string(), filename))
+		MergeVideoExtractedSequence(filename.c_str(), (m_pContext ? m_pContext->GetSequenceTime() : 0.0f), true);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSequenceLoadVideoIgnoreSequence()
 {
 
-	CString filename;
-	if (CFileUtil::SelectFile("Video Extracted Sequence Files (*.txt)|*.txt", "", filename))
-		MergeVideoExtractedSequence(filename.GetString(), (m_pContext ? m_pContext->GetSequenceTime() : 0.0f), false);
+	string filename;
+	if (SelectOpenFile(this, "Video Extracted Sequence Files (*.txt)|*.txt", string(), filename))
+		MergeVideoExtractedSequence(filename.c_str(), (m_pContext ? m_pContext->GetSequenceTime() : 0.0f), false);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSeqenceLoadGroupFile()
 {
 
-	CString filename;
-	if (CFileUtil::SelectFile("Group File (*.grp)|*.grp", "", filename))
-		LoadGroupFile(filename.GetString());
+	string filename;
+	if (SelectOpenFile(this, "Group File (*.grp)|*.grp", string(), filename))
+		LoadGroupFile(filename.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialEditorDialog::OnSequenceImportFBX()
 {
-	CString filename;
-	CString filter("");
+	string filename;
+	string filter;
 	filter = "FBX File (*.fbx)|*.fbx";
 	filter += "|";
 	filter += "DAE File (*.dae)|*.dae";
 
-	if (CFileUtil::SelectFile(filter, "", filename))
-		LoadFBXToSequence(filename.GetString());
+	if (SelectOpenFile(this, filter.c_str(), string(), filename))
+		LoadFBXToSequence(filename.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2439,12 +2087,12 @@ void CFacialEditorDialog::OnJoysticksNew()
 
 	if (!CloseCurrentJoysticks())
 		return;
-	CString filename;
-	if (CFileUtil::SelectSaveFile(FACEED_JOYSTICK_FILTER, FACEED_JOYSTICK_EXT, "", filename))
+	string filename;
+	if (SelectSaveFile(this, FACEED_JOYSTICK_FILTER, FACEED_JOYSTICK_EXT, string(), filename))
 	{
 		m_pContext->NewJoystickSet();
 		m_pContext->bJoysticksModfied = true;
-		m_pContext->SaveJoystickSet(PathUtil::MakeGamePath(filename.GetString()).c_str());
+		m_pContext->SaveJoystickSet(PathUtil::MakeGamePath(filename.c_str()).c_str());
 		m_pContext->SendEvent(EFD_EVENT_JOYSTICK_SET_CHANGED);
 	}
 }
@@ -2453,17 +2101,17 @@ void CFacialEditorDialog::OnJoysticksNew()
 void CFacialEditorDialog::OnJoysticksOpen()
 {
 
-	CString lastJoysticks;
+	string lastJoysticks;
 	if (m_pContext->GetJoystickSet())
 		lastJoysticks = m_pContext->GetJoystickSet()->GetName();
 
 	if (!CloseCurrentJoysticks())
 		return;
 
-	CString dir("");
-	CString filename("");
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, FACEED_JOYSTICK_FILTER, dir))
-		m_pContext->LoadJoystickSet(filename);
+	string dir;
+	string filename;
+	if (SelectOpenFile(this, FACEED_JOYSTICK_FILTER, dir, filename))
+		m_pContext->LoadJoystickSet(filename.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2486,21 +2134,21 @@ void CFacialEditorDialog::OnCreateExpressionFromCurrentPositions()
 	if (!parentEffector)
 		parentEffector = (library ? library->GetRoot() : 0);
 
-	CString sName;
+	string sName;
 	QStringDialog dlg("Expression Name");
 	if (parentEffector && dlg.exec() == QDialog::Accepted)
 		sName = dlg.GetString();
 
 	IFacialEffector* effector = 0;
-	if (sName.GetLength())
+	if (!sName.empty())
 	{
 		IFacialEffector* existingEffector = m_pContext->pLibrary->Find(sName);
 		if (existingEffector)
 		{
-			CString str;
-			str.Format(_T("Facial Expression with name %s already exist\r\nDo you want to use the existing one?"), (const char*)sName);
+			string str;
+			str.Format("Facial Expression with name %s already exist\r\nDo you want to use the existing one?", sName.c_str());
 
-			if (QDialogButtonBox::StandardButton::Yes == CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr(str)))
+			if (QDialogButtonBox::StandardButton::Yes == CQuestionDialog::SQuestion(QObject::tr(""), QString::fromUtf8(str.c_str())))
 			{
 				effector = existingEffector;
 			}
@@ -2564,22 +2212,24 @@ void CFacialEditorDialog::OnBatchProcess_PhonemeExtraction()
 	if (getTextFromLocalizationData)
 		CreatePhonemeExtractionSoundDatabase(soundDB);
 
-	CString fullPath;
-	if (CFileUtil::SelectFile("Wav Files (*.wav)|*.wav", "", fullPath))
+	string fullPath;
+	if (SelectOpenFile(this, "Wav Files (*.wav)|*.wav", string(), fullPath))
 	{
 		m_pContext->SupressFacialEvents(true);
 		CWaitProgress progress("Scanning Directory...", true);
 
 		string searchPath = PathUtil::GetPathWithoutFilename(fullPath);
-		CFileUtil::FileArray files;
-		CFileUtil::ScanDirectory(searchPath, "*.wav", files, true);
+		std::vector<string> files;
+		QDirIterator fileIt(QString::fromUtf8(searchPath.c_str()), QStringList() << QStringLiteral("*.wav"), QDir::Files, QDirIterator::Subdirectories);
+		while (fileIt.hasNext())
+			files.emplace_back(fileIt.next().toUtf8().constData());
 		int numFiles = (int)files.size();
 		for (int i = 0; i < numFiles; i++)
 		{
-			CString wavFile = PathUtil::Make(searchPath, files[i].filename);
-			CString fsqFile = PathUtil::ReplaceExtension(wavFile.GetString(), "fsq");
+			string wavFile = files[i];
+			string fsqFile = PathUtil::ReplaceExtension(wavFile.c_str(), "fsq");
 
-			DWORD fsqFileAttr = GetFileAttributes(fsqFile);
+			DWORD fsqFileAttr = GetFileAttributes(fsqFile.c_str());
 
 			if (fsqFileAttr == INVALID_FILE_ATTRIBUTES)
 			{
@@ -2597,40 +2247,41 @@ void CFacialEditorDialog::OnBatchProcess_PhonemeExtraction()
 				}
 
 				// Open existing one.
-				m_pContext->LoadSequence(fsqFile);
+				m_pContext->LoadSequence(fsqFile.c_str());
 			}
 			m_pContext->bSequenceModfied = false;
 			IFacialAnimSequence* pSequence = m_pContext->GetSequence();
 			if (!pSequence)
 				continue;
 
-			progress.SetText(files[i].filename);
+			progress.SetText(PathUtil::GetFile(wavFile.c_str()));
 			if (!progress.Step((i * 100) / numFiles))
 				break;
 
 			int soundEntryIndex = pSequence->GetSoundEntryCount();
 			pSequence->InsertSoundEntry(soundEntryIndex);
-			pSequence->GetSoundEntry(soundEntryIndex)->SetSoundFile(PathUtil::MakeGamePath(wavFile.GetString()));
+			pSequence->GetSoundEntry(soundEntryIndex)->SetSoundFile(PathUtil::MakeGamePath(wavFile.c_str()));
 			pSequence->SetFlags(pSequence->GetFlags() | IFacialAnimSequence::FLAG_RANGE_FROM_SOUND);
 
 			// Search the database for text that corresponds with this sound file.
 			const char* text = "";
 			{
-				PhonemeExtractionSoundDatabase::iterator entry = soundDB.find(PathUtil::AbsolutePathToGamePath(wavFile.GetString()));
+				PhonemeExtractionSoundDatabase::iterator entry = soundDB.find(PathUtil::AbsolutePathToGamePath(wavFile.c_str()));
 				if (entry != soundDB.end())
 					text = (*entry).second.sOriginalActorLine; // TODO verify if this should be "swTranslatedActorLine" instead
 			}
 
-			if (m_paneSequence.DoPhonemeExtraction(PathUtil::MakeGamePath(wavFile.GetString()).c_str(), MakeSafeText(text), pSequence, soundEntryIndex))
+			const string safeText = MakeSafeText(text);
+			if (m_paneSequence.DoPhonemeExtraction(PathUtil::MakeGamePath(wavFile.c_str()).c_str(), safeText.c_str(), pSequence, soundEntryIndex))
 			{
 				m_pContext->bSequenceModfied = true;
-				m_pContext->SaveSequence(PathUtil::MakeGamePath(fsqFile.GetString()).c_str());
+				m_pContext->SaveSequence(PathUtil::MakeGamePath(fsqFile.c_str()).c_str());
 			}
 		}
 		m_pContext->SupressFacialEvents(false);
 	}
 	// Reload previous sequence.
-	m_pContext->LoadSequence(m_lastSequence);
+	m_pContext->LoadSequence(m_lastSequence.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2656,7 +2307,7 @@ void CFacialEditorDialog::CreatePhonemeExtractionSoundDatabase(PhonemeExtraction
 		{
 			PhonemeExtractionSoundEntry entry = { info.sOriginalActorLine, info.sUtf8TranslatedActorLine };
 			string waveFile = string(PathUtil::GetAudioLocalizationFolder().c_str()) + info.sKey + ".wav";
-			entries.push_back(std::make_pair(waveFile, entry));
+			entries.emplace_back(waveFile.c_str(), entry);
 		}
 	}
 
@@ -2665,7 +2316,7 @@ void CFacialEditorDialog::CreatePhonemeExtractionSoundDatabase(PhonemeExtraction
 }
 
 //////////////////////////////////////////////////////////////////////////
-CString CFacialEditorDialog::MakeSafeText(const string& text)
+string CFacialEditorDialog::MakeSafeText(const string& text)
 {
 	// Allocate space for the wchar string.
 	std::vector<wchar_t> bufferVector;
@@ -2690,8 +2341,8 @@ void CFacialEditorDialog::OnBatchProcess_ApplyExpression()
 	if (!CloseCurrentSequence())
 		return;
 
-	std::vector<CString> files;
-	if (CFileUtil::SelectFiles("Facial Sequence Files (*.fsq)|*.fsq", "", files))
+	std::vector<string> files;
+	if (SelectOpenFiles(this, "Facial Sequence Files (*.fsq)|*.fsq", string(), files))
 	{
 		m_pContext->SupressFacialEvents(true);
 		CWaitProgress progress("", true);
@@ -2701,8 +2352,8 @@ void CFacialEditorDialog::OnBatchProcess_ApplyExpression()
 		{
 			return;
 		}
-		CString expression = dlg.GetString();
-		if (expression.IsEmpty())
+		string expression = dlg.GetString();
+		if (expression.empty())
 			return;
 
 		QNumericBoxDialog numDlg(QObject::tr("Enter Expression Weight"), 1);
@@ -2715,9 +2366,9 @@ void CFacialEditorDialog::OnBatchProcess_ApplyExpression()
 		int numFiles = (int)files.size();
 		for (int nFile = 0; nFile < numFiles; nFile++)
 		{
-			CString fsqFile = PathUtil::AbsolutePathToCryPakPath(files[nFile].GetString());
+			string fsqFile = PathUtil::AbsolutePathToCryPakPath(files[nFile].c_str());
 
-			DWORD fsqFileAttr = GetFileAttributes(fsqFile);
+			DWORD fsqFileAttr = GetFileAttributes(fsqFile.c_str());
 
 			if (fsqFileAttr == INVALID_FILE_ATTRIBUTES)
 			{
@@ -2731,21 +2382,21 @@ void CFacialEditorDialog::OnBatchProcess_ApplyExpression()
 				{
 					// Skip read only .fsq files.
 					// They need to be checked out from source control first.
-					CryLogAlways("Skipping conversion, file %s is read-only", (const char*)fsqFile);
+					CryLogAlways("Skipping conversion, file %s is read-only", fsqFile.c_str());
 					continue;
 				}
 			}
 			// Open existing one.
-			if (!m_pContext->LoadSequence(fsqFile))
+			if (!m_pContext->LoadSequence(fsqFile.c_str()))
 			{
-				CryLogAlways("Skipping conversion, failed to load facial expression from %s", (const char*)fsqFile);
+				CryLogAlways("Skipping conversion, failed to load facial expression from %s", fsqFile.c_str());
 				continue;
 			}
 			IFacialAnimSequence* pSequence = m_pContext->GetSequence();
 			if (!pSequence)
 				continue;
 
-			progress.SetText(fsqFile);
+			progress.SetText(fsqFile.c_str());
 			if (!progress.Step((nFile * 100) / numFiles))
 				break;
 
@@ -2790,13 +2441,13 @@ void CFacialEditorDialog::OnBatchProcess_ApplyExpression()
 
 			{
 				m_pContext->bSequenceModfied = true;
-				m_pContext->SaveSequence(PathUtil::MakeGamePath(fsqFile.GetString()).c_str());
+				m_pContext->SaveSequence(PathUtil::MakeGamePath(fsqFile.c_str()).c_str());
 			}
 		}
 		m_pContext->SupressFacialEvents(false);
 	}
 	// Reload previous sequence.
-	m_pContext->LoadSequence(m_lastSequence);
+	m_pContext->LoadSequence(m_lastSequence.c_str());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2881,12 +2532,12 @@ void CFacialEditorDialog::OnSelectAll()
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CFacialEditorDialog::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
+void CFacialEditorDialog::wheelEvent(QWheelEvent* pEvent)
 {
-	CFacialEdContext::MoveToKeyDirection direction = (zDelta < 0 ? CFacialEdContext::MoveToKeyDirectionBackward : CFacialEdContext::MoveToKeyDirectionForward);
+	const CFacialEdContext::MoveToKeyDirection direction = (pEvent->angleDelta().y() < 0 ? CFacialEdContext::MoveToKeyDirectionBackward : CFacialEdContext::MoveToKeyDirectionForward);
 	if (m_pContext)
 		m_pContext->MoveToFrame(direction);
-	return TRUE;
+	pEvent->accept();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2943,23 +2594,6 @@ void CFacialEditorDialog::DisplayCurrentVideoFrame()
 		}
 	}
 
-	m_paneVideoFrame.RedrawWindow(0, 0, RDW_INVALIDATE | RDW_UPDATENOW | RDW_ALLCHILDREN | RDW_NOERASE);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnCustomize()
-{
-	CMFCUtils::ShowShortcutsCustomizeDlg(GetCommandBars(), IDR_FACED_MENU, "FacialEditor");
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnExportShortcuts()
-{
-	CMFCUtils::ExportShortcuts(GetCommandBars()->GetShortcutManager());
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialEditorDialog::OnImportShortcuts()
-{
-	CMFCUtils::ImportShortcuts(GetCommandBars()->GetShortcutManager(), "FacialEditor");
+	if (m_paneVideoFrame)
+		m_paneVideoFrame->update();
 }

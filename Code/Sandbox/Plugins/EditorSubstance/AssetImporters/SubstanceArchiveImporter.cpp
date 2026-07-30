@@ -15,8 +15,9 @@
 #include <AssetSystem/Loader/AssetLoaderHelpers.h>
 #include <PathUtils.h>
 
-#include <Util/FileUtil.h>
-
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 
 namespace EditorSubstance
 {
@@ -50,8 +51,10 @@ namespace EditorSubstance
 			const string filename = PathUtil::GetFile(ctx.GetInputFilePath());
 			const string absToDir = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), ctx.GetOutputDirectoryPath());
 			const auto absTargetFilePath = PathUtil::Make(absToDir, filename);
-			CFileUtil::CreatePath(absTargetFilePath);
-			CFileUtil::CopyFile(ctx.GetInputFilePath(), absTargetFilePath);
+			const QString targetFilePath = QString::fromUtf8(absTargetFilePath.c_str());
+			QDir().mkpath(QFileInfo(targetFilePath).absolutePath());
+			QFile::remove(targetFilePath);
+			QFile::copy(QString::fromUtf8(ctx.GetInputFilePath().c_str()), targetFilePath);
 
 			const string relativeFileName = PathUtil::AbsolutePathToGamePath(absTargetFilePath);
 

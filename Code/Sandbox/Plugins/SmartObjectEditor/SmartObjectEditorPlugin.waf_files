@@ -5,14 +5,24 @@
             "SmartObject.cpp",
             "SmartObjectEditorPlugin.cpp",
             "SmartObjectEditorPlugin.h",
-            "ItemDescriptionDlg.h",
-            "ItemDescriptionDlg.cpp",
+            "SmartObjectEditorBridge.cpp",
+            "SmartObjectLibrary.cpp",
+            "SmartObjectsEditorDialog.cpp",
+            "SmartObjectsEditorDialog.h"
+        ]
+    },
+    "NoUberFile": {
+        "MFC-free": [
+            "SmartObjectLibrary.h",
+            "SmartObjectEditorBridge.h",
             "SmartObjectHelperObject.cpp",
             "SmartObjectHelperObject.h",
-            "SmartObjectsEditorDialog.cpp",
-            "SmartObjectsEditorDialog.h",
+            "ItemDescriptionDlg.h",
+            "ItemDescriptionDlg.cpp",
             "SmartObjectActionDialog.cpp",
             "SmartObjectActionDialog.h",
+            "SmartObjectListDialog.cpp",
+            "SmartObjectListDialog.h",
             "SmartObjectClassDialog.cpp",
             "SmartObjectClassDialog.h",
             "SmartObjectEventDialog.cpp",
@@ -25,9 +35,7 @@
             "SmartObjectStateDialog.h",
             "SmartObjectTemplateDialog.cpp",
             "SmartObjectTemplateDialog.h"
-        ]
-    },
-    "NoUberFile": {
+        ],
         "Root": [
             "StdAfx.h",
             "StdAfx.cpp",

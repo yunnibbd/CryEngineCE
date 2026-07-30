@@ -198,11 +198,7 @@ bool CSequencerNode::CanAddTrackForParameter(ESequencerParamType paramId) const
 	return true;
 }
 
-void CSequencerNode::InsertMenuOptions(CMenu& menu)
-{
-}
-
-void CSequencerNode::ClearMenuOptions(CMenu& menu)
+void CSequencerNode::InsertMenuOptions(QMenu& menu)
 {
 }
 

@@ -506,7 +506,7 @@ void OnMouseEvent(uint evtWin, int x, int y, int flags)
 		case WM_MOUSEMOVE  : evt = eMouseMove; break;
 		default: return;
 	}
-	CPoint pt(x,y);
+	POINT pt = { x, y };
 	g_Tool.MouseCallback((CViewport*)&g_Cam, evt, pt, flags);
 }
 

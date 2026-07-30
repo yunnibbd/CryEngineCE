@@ -6,8 +6,7 @@ def build(bld):
 		vs_filter	= 'Sandbox/Plugins',
 		file_list   = 'crydesigner.waf_files',
 		pch			= 'StdAfx.cpp',
-		win_module_extensions = ['toolkit_pro'],
-		includes	= [ Path('Code/Sandbox/Plugins/MFCToolsPlugin')	, Path('Code/Sandbox/Plugins')],
-		use			= [ 'MFCToolsPlugin' ]
+		use          = ['Sandbox'],
+		includes	= [ Path('Code/Sandbox/Plugins'), Path('Code/Sandbox/EditorQt'), Path('Code/Sandbox/EditorQt/Include')]
 	)
 	

@@ -117,29 +117,29 @@ public:
 	};
 	void         SetCommandMode(ECommandMode mode)      { m_commandMode = mode; }
 	ECommandMode GetCommandMode() const                 { return m_commandMode; }
-	Vec3&        GetScale(const CViewport* view, const CPoint& point, Vec3& OutScale);
+	Vec3&        GetScale(const CViewport* view, const POINT& point, Vec3& OutScale);
 	void         SetTransformChanged(bool bTransformed) { m_bTransformChanged = bTransformed; }
 
 protected:
-	bool OnLButtonDown(CViewport* view, int nFlags, CPoint point);
-	bool OnLButtonDblClk(CViewport* view, int nFlags, CPoint point);
-	bool OnLButtonUp(CViewport* view, int nFlags, CPoint point);
-	bool OnRButtonDown(CViewport* view, int nFlags, CPoint point);
-	bool OnRButtonUp(CViewport* view, int nFlags, CPoint point);
-	bool OnMButtonDown(CViewport* view, int nFlags, CPoint point);
-	bool OnMouseMove(CViewport* view, int nFlags, CPoint point);
+	bool OnLButtonDown(CViewport* view, int nFlags, POINT point);
+	bool OnLButtonDblClk(CViewport* view, int nFlags, POINT point);
+	bool OnLButtonUp(CViewport* view, int nFlags, POINT point);
+	bool OnRButtonDown(CViewport* view, int nFlags, POINT point);
+	bool OnRButtonUp(CViewport* view, int nFlags, POINT point);
+	bool OnMButtonDown(CViewport* view, int nFlags, POINT point);
+	bool OnMouseMove(CViewport* view, int nFlags, POINT point);
 
 	bool CheckVirtualKey(int virtualKey);
 
 	//! Move selection to current mouse cursor position.
 	//! \param point - mouse position
 	//! \param overrideSnapToNormal - In this mode the current user setting for snap to normal is ignored. It must be explicitly specified
-	void         HandleMoveSelectionToPosition(Vec3& pos, const CPoint& point, bool overrideSnapToNormal);
+	void         HandleMoveSelectionToPosition(Vec3& pos, const POINT& point, bool overrideSnapToNormal);
 	void         SetObjectCursor(CViewport* view, CBaseObject* hitObj, IObjectManager::ESelectOp selectMode);
 
 	virtual void DeleteThis() { delete this; }
 
-	void         AwakeObjectAtPoint(CViewport* view, CPoint point);
+	void         AwakeObjectAtPoint(CViewport* view, POINT point);
 
 	void         HideMoveByFaceNormGizmo();
 	void         HandleMoveByFaceNormal(HitContext& hitInfo);
@@ -152,7 +152,7 @@ private:
 		virtual void GetManipulatorPosition(Vec3& position) {}
 	};
 
-	void HitTest(HitContext& hitContext, CViewport* pView, const CPoint& point);
+	void HitTest(HitContext& hitContext, CViewport* pView, const POINT& point);
 	void CheckDeepSelection(HitContext& hitContext, CViewport* pWnd);
 	
 	//! Determine which object to add to selection on mouse button press
@@ -163,9 +163,9 @@ private:
 	//! \param bToggle - we add pHitObject to selection
 	int ApplyMouseSelection(CViewport* pView, CBaseObject* pHitObject, bool bNoRemoveSelection, bool bToggle, bool bAdd);
 
-	CPoint       m_cMouseDownPos;
+	POINT       m_cMouseDownPos;
 	Vec3         m_mouseDownWorldPos;
-	CPoint       m_rMouseDownPos;
+	POINT       m_rMouseDownPos;
 	bool         m_bDragThresholdExceeded;
 	ECommandMode m_commandMode;
 

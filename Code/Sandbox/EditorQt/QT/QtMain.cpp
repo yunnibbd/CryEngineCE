@@ -2,8 +2,6 @@
 
 #include <StdAfx.h>
 #include <processenv.h>
-#include "QMfcApp/qmfcapp.h"
-
 #include "CryEdit.h"
 
 //////////////////////////////////////////////////////////////////////////
@@ -50,39 +48,11 @@ extern "C"
 
 extern CCryEditApp theApp;
 
-CWinApp mfcApp;
-
 static void QtLogToDebug(QtMsgType Type, const QMessageLogContext& Context, const QString& message)
 {
 	OutputDebugStringW(L"Qt: ");
 	OutputDebugStringW(reinterpret_cast<const wchar_t*>(message.utf16()));
 	OutputDebugStringW(L"\n");
-}
-
-void EnableXTDarkSkin()
-{
-	// Enable dark theme in XT Toolikit
-	{
-		XTPOffice2007Images()->SetHandle(PathUtil::Make(PathUtil::GetEnginePath(), "Editor\\Styles\\Office2007Black.dll").c_str());
-
-		//CXTPPaintManager::SetCustomTheme(new CCrytekTheme());
-		XTPSkinManager()->LoadSkin(PathUtil::Make(PathUtil::GetEnginePath(), "Editor\\Styles\\CryDark.cjstyles").c_str());
-		// Apply skin, including metrics, coloring and frame
-		XTPSkinManager()->SetApplyOptions(xtpSkinApplyMetrics | xtpSkinApplyColors | xtpSkinApplyMenus);
-
-		// Apply skin to all new windows and threads
-		XTPSkinManager()->SetAutoApplyNewWindows(TRUE);
-		XTPSkinManager()->SetAutoApplyNewThreads(TRUE);
-
-		// Apply skin to current thread and window
-		XTPSkinManager()->EnableCurrentThread();
-		//XTPSkinManager()->ApplyWindow(this->GetSafeHwnd());
-
-		//bool test = XTPSkinManager()->IsColorFilterExists();
-		// Redraw everything
-
-		//m_bSkinLoaded = true;
-	}
 }
 
 void LoadStyleSheet()
@@ -159,8 +129,6 @@ void SetVisualStyle()
 
 	PropertyTreeLegacy::setDefaultTreeStyle(treeStyle);
 
-	EnableXTDarkSkin();
-
 	CryIcon::SetDefaultTint(QIcon::Normal, GetStyleHelper()->iconTint());
 	CryIcon::SetDefaultTint(QIcon::Disabled, GetStyleHelper()->disabledIconTint());
 	CryIcon::SetDefaultTint(QIcon::Active, GetStyleHelper()->activeIconTint());
@@ -188,17 +156,10 @@ int main(int argc, char* argv[])
 	QCoreApplication::setApplicationName("CRYENGINE");//Not using Sandbox as this will be the name of the folder in AppData
 	QSettings::setDefaultFormat(QSettings::IniFormat);
 
-	// initialize MFC
-	if (!AfxWinInit(CryGetCurrentModule(), NULL, GetCommandLineA(), 0))
-	{
-		return 1;
-	}
-
 	bool bDevMode = false;
 	int waitForSeconds = 0; // Time in seconds that editor waits on startup.
-	// Qt initialization
+	QStringList arglist;
 	{
-		QStringList arglist;
 		arglist.reserve(argc);
 		for (int i = 0; i < argc; i++)
 			arglist.append(QString::fromLocal8Bit(argv[i]));
@@ -213,20 +174,14 @@ int main(int argc, char* argv[])
 		int dpiIndex = arglist.indexOf("-nodpiscaling");
 		if (dpiIndex == -1)
 		{
-			QMfcApp::setAttribute(Qt::AA_EnableHighDpiScaling);
+			QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
 		}
-
-		// Force Qt to not create native widgets for children of native windows. If not set, every descendant of every window
-		// will receive a window handle. Not setting this flag breaks resizing functionality of windows and has performance 
-		// implications
-		qApp->setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 	}
 
-	QDir::setSearchPaths("icons", QStringList(":/icons"));
+	QApplication qtApp(argc, argv);
+	qtApp.setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
 
-	QMfcApp::mfc_argc = argc;
-	QMfcApp::mfc_argv = argv;
-	QMfcApp qMfcApp(&mfcApp, QMfcApp::mfc_argc, QMfcApp::mfc_argv);
+	QDir::setSearchPaths("icons", QStringList(":/icons"));
 
 	// Make sure to load stylesheets before creating the mainframe. If not, any Qt widgets created before the mainframe
 	// might be created with erroneous style
@@ -245,14 +200,9 @@ int main(int argc, char* argv[])
 
 	qInstallMessageHandler(QtLogToDebug);
 
-	// MFC initialization
-	mfcApp.InitApplication();
-	mfcApp.InitInstance();
-
 	if (!theApp.InitInstance())
 	{
 		theApp.ExitInstance();
-		AfxWinTerm();
 		return 0;
 	}
 
@@ -289,7 +239,7 @@ int main(int argc, char* argv[])
 
 	theApp.PostInit();
 
-	QMfcApp::run(&mfcApp);
+	const int exitCode = qtApp.exec();
 
 	theApp.ExitInstance();
 
@@ -299,7 +249,5 @@ int main(int argc, char* argv[])
 	if (CEditorMainFrame::m_pInstance)
 		delete mainFrame;
 
-	AfxWinTerm();
-
-	return 0;
+	return exitCode;
 }

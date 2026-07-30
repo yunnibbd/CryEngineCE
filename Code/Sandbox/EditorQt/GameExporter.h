@@ -129,13 +129,12 @@ private: // --------------------------------------------------------------------
 
 	struct SProgressHelper
 	{
-		SProgressHelper(CWaitProgress& ref, const uint32 dwMax, CTerrainLightGen& rLightGen, CFile& toFile,
+		SProgressHelper(CWaitProgress& ref, const uint32 dwMax, CTerrainLightGen& rLightGen,
 		                std::vector<int16>& rIndexBlock, const ULONGLONG FileTileOffset, const ULONGLONG ElementFileSize, const char* szFilename)
 			: m_Progress(ref)
 			, m_Current(0)
 			, m_Max(dwMax)
 			, m_rLightGen(rLightGen)
-			, m_toFile(toFile)
 			, m_rIndexBlock(rIndexBlock)
 			, m_IndexBlockPos(0)
 			, m_FileTileOffset(FileTileOffset)
@@ -162,7 +161,6 @@ private: // --------------------------------------------------------------------
 		CWaitProgress&      m_Progress;                 //
 
 		CTerrainLightGen&   m_rLightGen;                //
-		CFile&              m_toFile;                   //
 		ULONGLONG           m_FileTileOffset;           //
 		ULONGLONG           m_ElementFileSize;          //
 

@@ -73,7 +73,7 @@ void CXmlTemplate::SetValues(const XmlNodeRef& node, XmlNodeRef& toNode)
 			}
 		}
 		else
-			TRACE("NULL returned from node->GetChild()");
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "NULL returned from node->GetChild()");
 	}
 }
 
@@ -104,7 +104,7 @@ bool CXmlTemplate::SetValues(const XmlNodeRef& node, XmlNodeRef& toNode, const X
 			}
 		}
 		else
-			TRACE("NULL returned from node->GetChild()");
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "NULL returned from node->GetChild()");
 	}
 	return false;
 }

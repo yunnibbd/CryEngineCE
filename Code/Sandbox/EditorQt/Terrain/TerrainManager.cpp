@@ -498,9 +498,9 @@ bool CTerrainManager::ConvertLayersToRGBLayer()
 		for (int y = 0; y < dwNumSectors; y++)
 			for (int x = 0; x < dwNumSectors; x++)
 			{
-				CPoint sector(x, y);
+		SEditorPoint sector(x, y);
 
-				CRect rect(0, 0, sectorDiffuseImage.GetWidth(), sectorDiffuseImage.GetHeight());
+		SEditorRect rect(0, 0, sectorDiffuseImage.GetWidth(), sectorDiffuseImage.GetHeight());
 
 				if (!texGen.GenerateSectorTexture(sector, rect, flags, sectorDiffuseImage))
 					return false;     // maybe this should be handled better

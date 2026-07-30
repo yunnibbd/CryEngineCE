@@ -9,30 +9,16 @@
 #include <Util/FileUtil.h>
 #include <CryString/StringUtils.h>
 
+#include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
 namespace
 {
-inline string BoolToString(bool b)
-{
-	return b ? "True" : "False";
-}
-
-inline string VecToString(const Vec3& v)
-{
-	char szBuf[128];
-	cry_sprintf(szBuf, "%g, %g, %g", v.x, v.y, v.z);
-	return szBuf;
-}
-
-inline string AngToString(const Ang3& a)
-{
-	char szBuf[128];
-	cry_sprintf(szBuf, "%g, %g, %g", a.x, a.y, a.z);
-	return szBuf;
-}
-}
-
-//////////////////////////////////////////////////////////////////////////
-
 enum EContextReportColumn
 {
 	CONTEXTCOLUMN_INDEX,
@@ -50,356 +36,22 @@ enum EContextReportColumn
 	CONTEXTCOLUMN_STARTROTATION,
 	CONTEXTCOLUMN_SLAVE_CONTROLLER_DEF,
 	CONTEXTCOLUMN_SLAVE_DATABASE,
+	CONTEXTCOLUMN_COUNT
 };
 
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CMannContextEditorDialog, CDialog)
-ON_NOTIFY(NM_DBLCLK, ID_REPORT_CONTROL, OnReportItemDblClick)
-ON_NOTIFY(XTP_NM_REPORT_SELCHANGED, ID_REPORT_CONTROL, OnReportSelChanged)
-ON_NOTIFY(NM_KEYDOWN, ID_REPORT_CONTROL, OnReportKeyDown)
-
-ON_BN_CLICKED(IDC_MANN_NEW_CONTEXT, &CMannContextEditorDialog::OnNewContext)
-ON_BN_CLICKED(IDC_MANN_EDIT_CONTEXT, &CMannContextEditorDialog::OnEditContext)
-ON_BN_CLICKED(IDC_MANN_CLONE_CONTEXT, &CMannContextEditorDialog::OnCloneAndEditContext)
-ON_BN_CLICKED(IDC_MANN_DELETE_CONTEXT, &CMannContextEditorDialog::OnDeleteContext)
-ON_BN_CLICKED(IDC_MANN_MOVE_UP, &CMannContextEditorDialog::OnMoveUp)
-ON_BN_CLICKED(IDC_MANN_MOVE_DOWN, &CMannContextEditorDialog::OnMoveDown)
-
-ON_BN_CLICKED(IDC_MANN_IMPORT_BACKGROUND, &CMannContextEditorDialog::OnImportBackground)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-// Derived from CXTPReport so that it can populate the m_wndReport member
-// of CMannContextEditorDialog when passed an SScopeContextData struct.
-class CXTPMannContextRecord : public CXTPReportRecord
+QString ToQString(const char* szText)
 {
-	DECLARE_DYNAMIC(CXTPMannContextRecord)
-public:
-	CXTPMannContextRecord(SScopeContextData& contextData)
-		: m_contextData(contextData)
-	{
-		const SControllerDef* controllerDef = CMannequinDialog::GetCurrentInstance()->Contexts()->m_controllerDef;
-
-		AddItem(new CXTPReportRecordItemNumber(m_contextData.dataID));                                                                                                 // CONTEXTCOLUMN_INDEX
-		AddItem(new CXTPReportRecordItemText(m_contextData.name));                                                                                                     // CONTEXTCOLUMN_NAME
-		AddItem(new CXTPReportRecordItemText(BoolToString(m_contextData.startActive)));                                                                                // CONTEXTCOLUMN_ENABLED
-		AddItem(new CXTPReportRecordItemText(m_contextData.database ? m_contextData.database->GetFilename() : ""));                                                    // CONTEXTCOLUMN_DATABASE
-		AddItem(new CXTPReportRecordItemText(m_contextData.contextID == CONTEXT_DATA_NONE ? "" : controllerDef->m_scopeContexts.GetTagName(m_contextData.contextID))); // CONTEXTCOLUMN_CONTEXTID
-
-		CryStackStringT<char, 512> sTags;
-		controllerDef->m_tags.FlagsToTagList(m_contextData.tags, sTags);
-		AddItem(new CXTPReportRecordItemText(sTags.c_str()));
-
-		AddItem(new CXTPReportRecordItemText(m_contextData.fragTags));
-
-		CString modelName;
-		if (m_contextData.viewData[0].charInst)
-			modelName = m_contextData.viewData[0].charInst->GetFilePath();
-		else if (m_contextData.viewData[0].pStatObj)
-			modelName = m_contextData.viewData[0].pStatObj->GetFilePath();
-		AddItem(new CXTPReportRecordItemText(modelName));
-
-		AddItem(new CXTPReportRecordItemText(m_contextData.attachment));
-		AddItem(new CXTPReportRecordItemText(m_contextData.attachmentContext));
-		AddItem(new CXTPReportRecordItemText(m_contextData.attachmentHelper));
-		AddItem(new CXTPReportRecordItemText(VecToString(m_contextData.startLocation.t)));
-		AddItem(new CXTPReportRecordItemText(AngToString(m_contextData.startRotationEuler)));
-
-		AddItem(new CXTPReportRecordItemText(m_contextData.pControllerDef ? m_contextData.pControllerDef->m_filename.c_str() : "")); // CONTEXTCOLUMN_SLAVE_CONTROLLERDEF
-		AddItem(new CXTPReportRecordItemText(m_contextData.pSlaveDatabase ? m_contextData.pSlaveDatabase->GetFilename() : ""));      // CONTEXTCOLUMN_SLAVE_DATABASE
-	}
-
-	SScopeContextData& ContextData() const { return m_contextData; }
-
-private:
-	SScopeContextData& m_contextData;
-};
-
-//////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNAMIC(CXTPMannContextRecord, CXTPReportRecord)
-
-//////////////////////////////////////////////////////////////////////////
-CMannContextEditorDialog::CMannContextEditorDialog(CWnd* pParent)
-	: CXTResizeDialog(IDD_MANN_CONTEXT_EDITOR, pParent)
-{
-	// flush changes so nothing is lost.
-	CMannequinDialog::GetCurrentInstance()->FragmentEditor()->TrackPanel()->FlushChanges();
+	return QString::fromUtf8(szText ? szText : "");
 }
 
-//////////////////////////////////////////////////////////////////////////
-CMannContextEditorDialog::~CMannContextEditorDialog()
+QString VecToString(const Vec3& value)
 {
-	CMannequinDialog::GetCurrentInstance()->LoadNewPreviewFile(NULL);
-	CMannequinDialog::GetCurrentInstance()->StopEditingFragment();
+	return QStringLiteral("%1, %2, %3").arg(value.x).arg(value.y).arg(value.z);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::DoDataExchange(CDataExchange* pDX)
+QString AngToString(const Ang3& value)
 {
-	__super::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_MANN_NEW_CONTEXT, m_newContext);
-	DDX_Control(pDX, IDC_MANN_EDIT_CONTEXT, m_editContext);
-	DDX_Control(pDX, IDC_MANN_CLONE_CONTEXT, m_cloneContext);
-	DDX_Control(pDX, IDC_MANN_DELETE_CONTEXT, m_deleteContext);
-	DDX_Control(pDX, IDC_MANN_MOVE_UP, m_moveUp);
-	DDX_Control(pDX, IDC_MANN_MOVE_DOWN, m_moveDown);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CMannContextEditorDialog::OnInitDialog()
-{
-	__super::OnInitDialog();
-
-	CRect rc;
-	GetClientRect(&rc);
-
-	CRect rcReport = rc;
-	rcReport.top += 45;
-	rcReport.bottom -= 45;
-	VERIFY(m_wndReport.Create(WS_CHILD | WS_TABSTOP | WS_VISIBLE | WM_VSCROLL, rcReport, this, ID_REPORT_CONTROL));
-
-	CXTPReportColumn* pColID = m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_INDEX, _T("Index"), 30, false, -1, true, true));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_NAME, _T("Name"), 120));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_ENABLED, _T("Start On"), 50));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_DATABASE, _T("Database"), 120));
-	CXTPReportColumn* pColContext = m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_CONTEXTID, _T("Context"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_TAGS, _T("Tags"), 120));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_FRAGTAGS, _T("FragTags"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_MODEL, _T("Model"), 120));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_ATTACHMENT, _T("Attachment"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_ATTACHMENTCONTEXT, _T("Att. Context"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_ATTACHMENTHELPER, _T("Att. Helper"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_STARTPOSITION, _T("Start Position"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_STARTROTATION, _T("Start Rotation"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_SLAVE_CONTROLLER_DEF, _T("Slave Controller Def"), 80));
-	m_wndReport.AddColumn(new CXTPReportColumn(CONTEXTCOLUMN_SLAVE_DATABASE, _T("Slave Database"), 80));
-
-	m_wndReport.GetColumns()->GetGroupsOrder()->Add(pColContext);
-	m_wndReport.SetMultipleSelection(false);
-	m_wndReport.GetColumns()->SetSortColumn(pColContext, true);
-	m_wndReport.GetColumns()->InsertSortColumn(pColID);
-
-	SetResize(ID_REPORT_CONTROL, SZ_RESIZE(1));
-	SetResize(IDOK, SZ_REPOS(1));
-
-	PopulateReport();
-
-	EnableControls();
-
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::PopulateReport()
-{
-	m_wndReport.BeginUpdate();
-
-	m_wndReport.ResetContent();
-
-	SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
-	for (size_t i = 0; i < pContexts->m_contextData.size(); i++)
-	{
-		CXTPMannContextRecord* pRecord = new CXTPMannContextRecord(pContexts->m_contextData[i]);
-		pRecord->SetEditable();
-		m_wndReport.AddRecord(pRecord);
-	}
-
-	m_wndReport.Populate();
-
-	if (!pContexts->m_contextData.empty())
-	{
-		m_wndReport.SetFocusedRow(m_wndReport.GetRows()->GetAt(0));
-	}
-
-	m_wndReport.EndUpdate();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::EnableControls()
-{
-	const CXTPReportRow* pRow = m_wndReport.GetFocusedRow();
-	const bool isValidRowSelected = pRow && !pRow->IsGroupRow();
-	const int index = isValidRowSelected ? pRow->GetIndex() - pRow->GetParentRow()->GetIndex() - 1 : 0;
-
-	m_newContext.EnableWindow(true);
-	m_editContext.EnableWindow(isValidRowSelected);
-	m_cloneContext.EnableWindow(isValidRowSelected);
-	m_deleteContext.EnableWindow(isValidRowSelected);
-	m_moveUp.EnableWindow(isValidRowSelected && index > 0);
-	m_moveDown.EnableWindow(isValidRowSelected && index < (pRow->GetParentRow()->GetChilds()->GetCount() - 1));
-}
-
-//////////////////////////////////////////////////////////////////////////
-CXTPMannContextRecord* CMannContextEditorDialog::GetFocusedRecord()
-{
-	return DYNAMIC_DOWNCAST(CXTPMannContextRecord, m_wndReport.GetFocusedRow()->GetRecord());
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnReportSelChanged(NMHDR* pNotifyStruct, LRESULT* result)
-{
-	EnableControls();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result)
-{
-	XTP_NM_REPORTRECORDITEM* pItemNotify = (XTP_NM_REPORTRECORDITEM*) pNotifyStruct;
-
-	if (!pItemNotify->pRow || pItemNotify->pRow->IsGroupRow())
-		return;
-
-	OnEditContext();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* /*result*/)
-{
-	LPNMKEY lpNMKey = (LPNMKEY)pNotifyStruct;
-
-	if (!m_wndReport.GetFocusedRow() || m_wndReport.GetFocusedRow()->IsGroupRow())
-		return;
-
-	if (lpNMKey->nVKey == VK_RETURN)
-	{
-		OnEditContext();
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnNewContext()
-{
-	CMannNewContextDialog dialog(nullptr, CMannNewContextDialog::eContextDialog_New, this);
-	if (dialog.DoModal() == IDOK)
-	{
-		PopulateReport();
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnEditContext()
-{
-	CXTPMannContextRecord* pRecord = GetFocusedRecord();
-	if (pRecord)
-	{
-		CMannNewContextDialog dialog(&pRecord->ContextData(), CMannNewContextDialog::eContextDialog_Edit, this);
-		if (dialog.DoModal() == IDOK)
-		{
-			PopulateReport();
-		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnCloneAndEditContext()
-{
-	CXTPMannContextRecord* pRecord = GetFocusedRecord();
-	if (pRecord)
-	{
-		CMannNewContextDialog dialog(&pRecord->ContextData(), CMannNewContextDialog::eContextDialog_CloneAndEdit, this);
-		if (dialog.DoModal() == IDOK)
-		{
-			PopulateReport();
-		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnDeleteContext()
-{
-	if (CXTPMannContextRecord* pRecord = GetFocusedRecord())
-	{
-		CString message;
-		message.Format("Are you sure you want to delete \"%s\"?\nYou will not be able to undo this change.", pRecord->ContextData().name);
-
-		if (MessageBox(message.GetBuffer(), "CryMannequin", MB_YESNO | MB_ICONQUESTION) == IDYES)
-		{
-			SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
-			std::vector<SScopeContextData>::const_iterator iter = pContexts->m_contextData.begin();
-			while (iter != pContexts->m_contextData.end())
-			{
-				if ((*iter).dataID == pRecord->ContextData().dataID)
-				{
-					pContexts->m_contextData.erase(iter);
-					break;
-				}
-				++iter;
-			}
-			PopulateReport();
-		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnMoveUp()
-{
-	if (CXTPReportRow* pRow = m_wndReport.GetFocusedRow())
-	{
-		CXTPMannContextRecord* pRec = (CXTPMannContextRecord*)pRow->GetRecord();
-		CXTPMannContextRecord* pAbove = (CXTPMannContextRecord*)m_wndReport.GetRows()->GetPrev(pRow, false)->GetRecord();
-
-		SMannequinContexts& contexts = (*CMannequinDialog::GetCurrentInstance()->Contexts());
-		std::vector<SScopeContextData>::iterator recIt = std::find(contexts.m_contextData.begin(), contexts.m_contextData.end(), pRec->ContextData());
-		std::vector<SScopeContextData>::iterator abvIt = std::find(contexts.m_contextData.begin(), contexts.m_contextData.end(), pAbove->ContextData());
-		if (recIt != contexts.m_contextData.end() && abvIt != contexts.m_contextData.end())
-		{
-			std::swap(*recIt, *abvIt);
-			std::swap((*recIt).dataID, (*abvIt).dataID);
-		}
-
-		const uint32 tempDataID = (*abvIt).dataID;
-		PopulateReport();
-		SetFocusedRecord((*abvIt).dataID);
-		m_wndReport.SetFocus();
-
-		EnableControls();
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::OnMoveDown()
-{
-	if (CXTPReportRow* pRow = m_wndReport.GetFocusedRow())
-	{
-		CXTPMannContextRecord* pRec = (CXTPMannContextRecord*)pRow->GetRecord();
-		CXTPMannContextRecord* pBelow = (CXTPMannContextRecord*)m_wndReport.GetRows()->GetNext(pRow, false)->GetRecord();
-
-		SMannequinContexts& contexts = (*CMannequinDialog::GetCurrentInstance()->Contexts());
-		std::vector<SScopeContextData>::iterator recIt = std::find(contexts.m_contextData.begin(), contexts.m_contextData.end(), pRec->ContextData());
-		std::vector<SScopeContextData>::iterator blwIt = std::find(contexts.m_contextData.begin(), contexts.m_contextData.end(), pBelow->ContextData());
-		if (recIt != contexts.m_contextData.end() && blwIt != contexts.m_contextData.end())
-		{
-			std::swap(*recIt, *blwIt);
-			std::swap((*recIt).dataID, (*blwIt).dataID);
-		}
-
-		PopulateReport();
-		SetFocusedRecord((*blwIt).dataID);
-		m_wndReport.SetFocus();
-
-		EnableControls();
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannContextEditorDialog::SetFocusedRecord(const uint32 dataID)
-{
-	if (CXTPReportRow* pRow = m_wndReport.GetFocusedRow())
-	{
-		CXTPReportRow* pNextRow = m_wndReport.GetRows()->GetNext(pRow, false);
-		while (pNextRow != NULL)
-		{
-			CXTPMannContextRecord* pRecord = (CXTPMannContextRecord*)pNextRow->GetRecord();
-			if (pRecord && dataID == pRecord->ContextData().dataID)
-			{
-				m_wndReport.SetFocusedRow(pNextRow);
-				break;
-			}
-
-			pNextRow = m_wndReport.GetRows()->GetNext(pNextRow, false);
-		}
-	}
+	return QStringLiteral("%1, %2, %3").arg(value.x).arg(value.y).arg(value.z);
 }
 
 const char* OBJECT_WHITELIST[] =
@@ -410,18 +62,6 @@ const char* OBJECT_WHITELIST[] =
 	"Solid",
 	"TagPoint"
 };
-const uint32 NUM_WHITELISTED_OBJECTS = ARRAYSIZE(OBJECT_WHITELIST);
-
-bool IsObjectWhiteListed(const char* objectType)
-{
-	for (uint32 i = 0; i < NUM_WHITELISTED_OBJECTS; i++)
-	{
-		if (strcmp(OBJECT_WHITELIST[i], objectType) == 0)
-			return true;
-	}
-
-	return false;
-}
 
 const char* ENTITY_WHITELIST[] =
 {
@@ -429,87 +69,362 @@ const char* ENTITY_WHITELIST[] =
 	"Light",
 	"Switch"
 };
-const uint32 NUM_WHITELISTED_ENTITIES = ARRAYSIZE(ENTITY_WHITELIST);
 
-bool IsEntityWhiteListed(const char* entityClass)
+bool IsObjectWhiteListed(const char* objectType)
 {
-	for (uint32 i = 0; i < NUM_WHITELISTED_ENTITIES; i++)
+	for (const char* szType : OBJECT_WHITELIST)
 	{
-		if (strcmp(ENTITY_WHITELIST[i], entityClass) == 0)
+		if (strcmp(szType, objectType) == 0)
 			return true;
 	}
-
 	return false;
 }
 
-//--- Remove any objects that aren't relevant/won't work in the Mannequin editor
+bool IsEntityWhiteListed(const char* entityClass)
+{
+	for (const char* szClass : ENTITY_WHITELIST)
+	{
+		if (strcmp(szClass, entityClass) == 0)
+			return true;
+	}
+	return false;
+}
+
 void StripBackgroundXML(XmlNodeRef xmlRoot)
 {
-	if (xmlRoot)
+	if (!xmlRoot)
+		return;
+
+	for (int32 i = static_cast<int32>(xmlRoot->getChildCount()) - 1; i >= 0; --i)
 	{
-		uint32 numChildren = xmlRoot->getChildCount();
-		for (int32 i = numChildren - 1; i >= 0; i--)
+		XmlNodeRef xmlObject = xmlRoot->getChild(i);
+		const char* szType = xmlObject->getAttr("Type");
+		if (!IsObjectWhiteListed(szType))
 		{
-			XmlNodeRef xmlObject = xmlRoot->getChild(i);
-			const char* type = xmlObject->getAttr("Type");
-			if (!IsObjectWhiteListed(type))
-			{
+			xmlRoot->removeChild(xmlObject);
+		}
+		else if (strcmp(szType, "Entity") == 0)
+		{
+			const char* szEntityClass = xmlObject->getAttr("EntityClass");
+			if (!IsEntityWhiteListed(szEntityClass))
 				xmlRoot->removeChild(xmlObject);
-			}
-			else if (strcmp(type, "Entity") == 0)
+		}
+	}
+}
+}
+
+CMannContextEditorDialog::CMannContextEditorDialog(QWidget* pParent)
+	: CEditorDialog(QStringLiteral("MannequinContextEditor"), pParent)
+	, m_pTree(new QTreeWidget(this))
+	, m_pNewContext(new QPushButton(tr("New"), this))
+	, m_pEditContext(new QPushButton(tr("Edit"), this))
+	, m_pCloneContext(new QPushButton(tr("Clone"), this))
+	, m_pDeleteContext(new QPushButton(tr("Delete"), this))
+	, m_pMoveUp(new QPushButton(tr("Move Up"), this))
+	, m_pMoveDown(new QPushButton(tr("Move Down"), this))
+{
+	CMannequinDialog::GetCurrentInstance()->FragmentEditor()->TrackPanel()->FlushChanges();
+
+	setWindowTitle(tr("Preview Editor"));
+	resize(1200, 600);
+
+	m_pTree->setColumnCount(CONTEXTCOLUMN_COUNT);
+	m_pTree->setHeaderLabels({ tr("Index"), tr("Name"), tr("Start On"), tr("Database"), tr("Context"),
+	                           tr("Tags"), tr("FragTags"), tr("Model"), tr("Attachment"), tr("Att. Context"),
+	                           tr("Att. Helper"), tr("Start Position"), tr("Start Rotation"),
+	                           tr("Slave Controller Def"), tr("Slave Database") });
+	m_pTree->setSelectionMode(QAbstractItemView::SingleSelection);
+	m_pTree->setSelectionBehavior(QAbstractItemView::SelectRows);
+	m_pTree->setAlternatingRowColors(true);
+	m_pTree->setUniformRowHeights(true);
+	m_pTree->header()->setSectionResizeMode(QHeaderView::Interactive);
+	m_pTree->header()->resizeSection(CONTEXTCOLUMN_INDEX, 55);
+	m_pTree->header()->resizeSection(CONTEXTCOLUMN_NAME, 140);
+	m_pTree->header()->resizeSection(CONTEXTCOLUMN_ENABLED, 70);
+	m_pTree->header()->resizeSection(CONTEXTCOLUMN_DATABASE, 180);
+	m_pTree->header()->resizeSection(CONTEXTCOLUMN_CONTEXTID, 120);
+
+	auto* pActions = new QHBoxLayout;
+	pActions->addWidget(m_pNewContext);
+	pActions->addWidget(m_pEditContext);
+	pActions->addWidget(m_pCloneContext);
+	pActions->addWidget(m_pDeleteContext);
+	pActions->addWidget(m_pMoveUp);
+	pActions->addWidget(m_pMoveDown);
+	auto* pImportBackground = new QPushButton(tr("Import Background"), this);
+	pActions->addWidget(pImportBackground);
+	pActions->addStretch();
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok, this);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->addLayout(pActions);
+	pLayout->addWidget(m_pTree, 1);
+	pLayout->addWidget(pButtons);
+
+	connect(m_pNewContext, &QPushButton::clicked, this, &CMannContextEditorDialog::CreateContext);
+	connect(m_pEditContext, &QPushButton::clicked, this, &CMannContextEditorDialog::EditSelectedContext);
+	connect(m_pCloneContext, &QPushButton::clicked, this, &CMannContextEditorDialog::CloneSelectedContext);
+	connect(m_pDeleteContext, &QPushButton::clicked, this, &CMannContextEditorDialog::DeleteSelectedContext);
+	connect(m_pMoveUp, &QPushButton::clicked, this, [this]() { MoveSelectedContext(-1); });
+	connect(m_pMoveDown, &QPushButton::clicked, this, [this]() { MoveSelectedContext(1); });
+	connect(pImportBackground, &QPushButton::clicked, this, &CMannContextEditorDialog::ImportBackground);
+	connect(m_pTree, &QTreeWidget::itemSelectionChanged, this, &CMannContextEditorDialog::EnableControls);
+	connect(m_pTree, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* pItem, int) {
+		if (pItem && pItem->parent())
+			EditSelectedContext();
+	});
+	connect(pButtons, &QDialogButtonBox::accepted, this, &QDialog::accept);
+
+	PopulateReport();
+}
+
+CMannContextEditorDialog::~CMannContextEditorDialog()
+{
+	CMannequinDialog::GetCurrentInstance()->LoadNewPreviewFile(nullptr);
+	CMannequinDialog::GetCurrentInstance()->StopEditingFragment();
+}
+
+int CMannContextEditorDialog::DoModal()
+{
+	return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
+}
+
+void CMannContextEditorDialog::PopulateReport()
+{
+	const QSignalBlocker blocker(m_pTree);
+	m_pTree->clear();
+
+	const SControllerDef* pControllerDef = CMannequinDialog::GetCurrentInstance()->Contexts()->m_controllerDef;
+	SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
+	QMap<QString, QTreeWidgetItem*> groups;
+
+	for (SScopeContextData& contextData : pContexts->m_contextData)
+	{
+		const QString contextName = contextData.contextID == CONTEXT_DATA_NONE
+		  ? tr("No Context")
+		  : ToQString(pControllerDef->m_scopeContexts.GetTagName(contextData.contextID));
+
+		QTreeWidgetItem* pGroup = groups.value(contextName, nullptr);
+		if (!pGroup)
+		{
+			pGroup = new QTreeWidgetItem(m_pTree, { contextName });
+			pGroup->setFlags(Qt::ItemIsEnabled);
+			QFont font = pGroup->font(0);
+			font.setBold(true);
+			pGroup->setFont(0, font);
+			pGroup->setExpanded(true);
+			groups.insert(contextName, pGroup);
+		}
+
+		CryStackStringT<char, 512> tags;
+		pControllerDef->m_tags.FlagsToTagList(contextData.tags, tags);
+
+		const char* szModelName = "";
+		if (contextData.viewData[0].charInst)
+			szModelName = contextData.viewData[0].charInst->GetFilePath();
+		else if (contextData.viewData[0].pStatObj)
+			szModelName = contextData.viewData[0].pStatObj->GetFilePath();
+
+		QStringList values;
+		values << QString::number(contextData.dataID)
+		       << ToQString(contextData.name)
+		       << (contextData.startActive ? tr("True") : tr("False"))
+		       << ToQString(contextData.database ? contextData.database->GetFilename() : "")
+		       << contextName
+		       << ToQString(tags.c_str())
+		       << ToQString(contextData.fragTags)
+		       << ToQString(szModelName)
+		       << ToQString(contextData.attachment)
+		       << ToQString(contextData.attachmentContext)
+		       << ToQString(contextData.attachmentHelper)
+		       << VecToString(contextData.startLocation.t)
+		       << AngToString(contextData.startRotationEuler)
+		       << ToQString(contextData.pControllerDef ? contextData.pControllerDef->m_filename.c_str() : "")
+		       << ToQString(contextData.pSlaveDatabase ? contextData.pSlaveDatabase->GetFilename() : "");
+
+		auto* pItem = new QTreeWidgetItem(pGroup, values);
+		pItem->setData(CONTEXTCOLUMN_INDEX, Qt::UserRole, contextData.dataID);
+	}
+
+	for (int i = 0; i < m_pTree->topLevelItemCount(); ++i)
+	{
+		QTreeWidgetItem* pGroup = m_pTree->topLevelItem(i);
+		m_pTree->setFirstColumnSpanned(i, QModelIndex(), true);
+		pGroup->setExpanded(true);
+	}
+
+	if (m_pTree->topLevelItemCount() > 0 && m_pTree->topLevelItem(0)->childCount() > 0)
+		m_pTree->setCurrentItem(m_pTree->topLevelItem(0)->child(0));
+
+	EnableControls();
+}
+
+QTreeWidgetItem* CMannContextEditorDialog::GetSelectedContextItem() const
+{
+	QTreeWidgetItem* pItem = m_pTree->currentItem();
+	return pItem && pItem->parent() ? pItem : nullptr;
+}
+
+SScopeContextData* CMannContextEditorDialog::GetSelectedContext() const
+{
+	QTreeWidgetItem* pItem = GetSelectedContextItem();
+	if (!pItem)
+		return nullptr;
+
+	const uint32 dataId = pItem->data(CONTEXTCOLUMN_INDEX, Qt::UserRole).toUInt();
+	SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
+	auto it = std::find_if(pContexts->m_contextData.begin(), pContexts->m_contextData.end(),
+	                       [dataId](const SScopeContextData& data) { return data.dataID == dataId; });
+	return it != pContexts->m_contextData.end() ? &*it : nullptr;
+}
+
+void CMannContextEditorDialog::EnableControls()
+{
+	QTreeWidgetItem* pItem = GetSelectedContextItem();
+	const bool hasSelection = pItem != nullptr;
+	const int siblingIndex = hasSelection ? pItem->parent()->indexOfChild(pItem) : -1;
+	const int siblingCount = hasSelection ? pItem->parent()->childCount() : 0;
+
+	m_pEditContext->setEnabled(hasSelection);
+	m_pCloneContext->setEnabled(hasSelection);
+	m_pDeleteContext->setEnabled(hasSelection);
+	m_pMoveUp->setEnabled(hasSelection && siblingIndex > 0);
+	m_pMoveDown->setEnabled(hasSelection && siblingIndex + 1 < siblingCount);
+}
+
+void CMannContextEditorDialog::CreateContext()
+{
+	CMannNewContextDialog dialog(nullptr, CMannNewContextDialog::eContextDialog_New);
+	if (dialog.DoModal() == IDOK)
+		PopulateReport();
+}
+
+void CMannContextEditorDialog::EditSelectedContext()
+{
+	SScopeContextData* pData = GetSelectedContext();
+	if (!pData)
+		return;
+
+	const uint32 dataId = pData->dataID;
+	CMannNewContextDialog dialog(pData, CMannNewContextDialog::eContextDialog_Edit);
+	if (dialog.DoModal() == IDOK)
+	{
+		PopulateReport();
+		SetFocusedContext(dataId);
+	}
+}
+
+void CMannContextEditorDialog::CloneSelectedContext()
+{
+	SScopeContextData* pData = GetSelectedContext();
+	if (!pData)
+		return;
+
+	CMannNewContextDialog dialog(pData, CMannNewContextDialog::eContextDialog_CloneAndEdit);
+	if (dialog.DoModal() == IDOK)
+		PopulateReport();
+}
+
+void CMannContextEditorDialog::DeleteSelectedContext()
+{
+	SScopeContextData* pData = GetSelectedContext();
+	if (!pData)
+		return;
+
+	const QString message = tr("Are you sure you want to delete \"%1\"?\nYou will not be able to undo this change.")
+	                          .arg(ToQString(pData->name));
+	if (QMessageBox::question(this, tr("CryMannequin"), message) != QMessageBox::Yes)
+		return;
+
+	SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
+	const uint32 dataId = pData->dataID;
+	auto it = std::find_if(pContexts->m_contextData.begin(), pContexts->m_contextData.end(),
+	                       [dataId](const SScopeContextData& data) { return data.dataID == dataId; });
+	if (it != pContexts->m_contextData.end())
+		pContexts->m_contextData.erase(it);
+	PopulateReport();
+}
+
+void CMannContextEditorDialog::MoveSelectedContext(int offset)
+{
+	QTreeWidgetItem* pItem = GetSelectedContextItem();
+	if (!pItem)
+		return;
+
+	const int siblingIndex = pItem->parent()->indexOfChild(pItem);
+	const int targetIndex = siblingIndex + offset;
+	if (targetIndex < 0 || targetIndex >= pItem->parent()->childCount())
+		return;
+
+	const uint32 selectedId = pItem->data(CONTEXTCOLUMN_INDEX, Qt::UserRole).toUInt();
+	const uint32 targetId = pItem->parent()->child(targetIndex)->data(CONTEXTCOLUMN_INDEX, Qt::UserRole).toUInt();
+	SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
+	auto selectedIt = std::find_if(pContexts->m_contextData.begin(), pContexts->m_contextData.end(),
+	                               [selectedId](const SScopeContextData& data) { return data.dataID == selectedId; });
+	auto targetIt = std::find_if(pContexts->m_contextData.begin(), pContexts->m_contextData.end(),
+	                             [targetId](const SScopeContextData& data) { return data.dataID == targetId; });
+	if (selectedIt == pContexts->m_contextData.end() || targetIt == pContexts->m_contextData.end())
+		return;
+
+	std::swap(*selectedIt, *targetIt);
+	std::swap(selectedIt->dataID, targetIt->dataID);
+	const uint32 newSelectedId = targetIt->dataID;
+	PopulateReport();
+	SetFocusedContext(newSelectedId);
+	m_pTree->setFocus();
+}
+
+void CMannContextEditorDialog::SetFocusedContext(uint32 dataId)
+{
+	for (int groupIndex = 0; groupIndex < m_pTree->topLevelItemCount(); ++groupIndex)
+	{
+		QTreeWidgetItem* pGroup = m_pTree->topLevelItem(groupIndex);
+		for (int childIndex = 0; childIndex < pGroup->childCount(); ++childIndex)
+		{
+			QTreeWidgetItem* pItem = pGroup->child(childIndex);
+			if (pItem->data(CONTEXTCOLUMN_INDEX, Qt::UserRole).toUInt() == dataId)
 			{
-				const char* entClass = xmlObject->getAttr("EntityClass");
-				if (!IsEntityWhiteListed(entClass))
-				{
-					xmlRoot->removeChild(xmlObject);
-				}
+				m_pTree->setCurrentItem(pItem);
+				m_pTree->scrollToItem(pItem);
+				EnableControls();
+				return;
 			}
 		}
 	}
 }
 
-afx_msg void CMannContextEditorDialog::OnImportBackground()
+void CMannContextEditorDialog::ImportBackground()
 {
 	const char* setupFileFilter = "Select an object group file (*.grp)|*.grp";
-	CString filename;
-
-	const bool userSelectedPreviewFile = CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, setupFileFilter, PathUtil::GetGameFolder().c_str());
-	if (!userSelectedPreviewFile)
-	{
+	string filename;
+	if (!CFileUtil::SelectSingleFile(EFILE_TYPE_ANY, filename, setupFileFilter, PathUtil::GetGameFolder().c_str()))
 		return;
-	}
 
-	XmlNodeRef xmlData = GetISystem()->LoadXmlFromFile(filename);
-	if (xmlData)
+	XmlNodeRef xmlData = GetISystem()->LoadXmlFromFile(filename.c_str());
+	if (!xmlData)
+		return;
+
+	StripBackgroundXML(xmlData);
+
+	const uint32 numObjects = xmlData->getChildCount();
+	std::vector<std::string> objectNames(numObjects);
+	for (uint32 i = 0; i < numObjects; ++i)
+		objectNames[i] = xmlData->getChild(i)->getAttr("Name");
+
+	CMannImportBackgroundDialog dialog(objectNames);
+	if (dialog.exec() != QDialog::Accepted)
+		return;
+
+	QuatT rootTransform(IDENTITY);
+	const int rootIndex = dialog.GetCurrentRoot();
+	if (rootIndex >= 0)
 	{
-		StripBackgroundXML(xmlData);
-
-		const uint32 numObjects = xmlData->getChildCount();
-		std::vector<std::string> objectNames;
-		objectNames.resize(numObjects);
-		for (uint32 i = 0; i < numObjects; i++)
-		{
-			XmlNodeRef child = xmlData->getChild(i);
-			objectNames[i] = child->getAttr("Name");
-		}
-
-		CMannImportBackgroundDialog dlgImportBackground(objectNames);
-		if (dlgImportBackground.exec() == QDialog::Accepted)
-		{
-			int curRoot = dlgImportBackground.GetCurrentRoot();
-			QuatT rootTran(IDENTITY);
-
-			if (curRoot >= 0)
-			{
-				XmlNodeRef child = xmlData->getChild(curRoot);
-				child->getAttr("Pos", rootTran.t);
-				child->getAttr("Rotate", rootTran.q);
-			}
-
-			CMannequinDialog* pMannequinDialog = CMannequinDialog::GetCurrentInstance();
-			SMannequinContexts* pContexts = pMannequinDialog->Contexts();
-			pContexts->backGroundObjects = xmlData;
-			pContexts->backgroundRootTran = rootTran;
-		}
+		XmlNodeRef child = xmlData->getChild(rootIndex);
+		child->getAttr("Pos", rootTransform.t);
+		child->getAttr("Rotate", rootTransform.q);
 	}
+
+	SMannequinContexts* pContexts = CMannequinDialog::GetCurrentInstance()->Contexts();
+	pContexts->backGroundObjects = xmlData;
+	pContexts->backgroundRootTran = rootTransform;
 }

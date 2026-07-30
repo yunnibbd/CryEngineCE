@@ -2,57 +2,40 @@
 
 #pragma once
 
-#include "MannequinBase.h"
-#include "Controls/InPlaceButton.h"
+#include <Controls/EditorDialog.h>
+
+#include <vector>
 
 class CMannequinFileChangeWriter;
+class QPushButton;
+class QTreeWidget;
 
-class CMannFileManager
-	: public CXTResizeDialog
+class CMannFileManager : public CEditorDialog
 {
 public:
-	CMannFileManager(CMannequinFileChangeWriter& fileChangeWriter, bool bChangedFileMode, CWnd* pParent = NULL);
+	CMannFileManager(CMannequinFileChangeWriter& fileChangeWriter, bool bChangedFileMode);
 
-	enum { IDD = IDD_MANN_FILE_MANAGER };
-	enum { IDD_MONITOR = IDD_MANN_FILE_MONITOR };
+	int  DoModal();
+	void OnRefresh();
 
-	afx_msg void OnRefresh();
-
-protected:
-	virtual BOOL OnInitDialog();
-
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnAddToSourceControl();
-	afx_msg void OnCheckOutSelection();
-	afx_msg void OnUndoSelection();
-	afx_msg void OnReloadAllFiles();
-	afx_msg void OnSaveFiles();
-
-	afx_msg void OnReportItemClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportColumnRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportSelChanged(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportHyperlink(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* result);
-
-	void         RepositionControls();
-
-	void         ReloadFileRecords();
-	void         UpdateFileRecords();
-
-	void         SetButtonStates();
-
-	void         OnDisplayOnlyCurrentPreviewClicked();
 private:
-	CImageList                      m_imageList;
+	void                OnAddToSourceControl();
+	void                OnCheckOutSelection();
+	void                OnUndoSelection();
+	void                OnReloadAllFiles();
+	void                OnSaveFiles();
+	void                ReloadFileRecords();
+	void                UpdateFileRecords();
+	void                SetButtonStates();
+	void                ShowContextMenu(const QPoint& point);
+	std::vector<size_t> GetSelectedFileIndices() const;
 
-	CXTPReportControl               m_wndReport;
-	CXTPReportSubListControl        m_wndSubList;
-	CXTPReportFilterEditControl     m_wndFilterEdit;
-
-	std::unique_ptr<CInPlaceButton> m_pShowCurrentPreviewFilesOnlyCheckbox;
-	CMannequinFileChangeWriter&     m_fileChangeWriter;
-	bool                            m_bSourceControlAvailable;
-	bool                            m_bInChangedFileMode;
+	CMannequinFileChangeWriter& m_fileChangeWriter;
+	QTreeWidget*                 m_pFileTree;
+	QPushButton*                 m_pAddButton;
+	QPushButton*                 m_pCheckOutButton;
+	QPushButton*                 m_pUndoButton;
+	QPushButton*                 m_pSaveButton;
+	bool                         m_bSourceControlAvailable;
+	bool                         m_bInChangedFileMode;
 };

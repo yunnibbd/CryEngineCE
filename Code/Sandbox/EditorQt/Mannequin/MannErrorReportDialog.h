@@ -4,136 +4,68 @@
 
 #include "MannequinBase.h"
 
-// CMannErrorReportDialog dialog
+#include <QWidget>
+
+class QTreeWidget;
+class QTreeWidgetItem;
 
 class CMannErrorRecord
 {
 public:
-	enum ESeverity
-	{
-		ESEVERITY_ERROR,
-		ESEVERITY_WARNING,
-		ESEVERITY_COMMENT
-	};
+	enum ESeverity { ESEVERITY_ERROR, ESEVERITY_WARNING, ESEVERITY_COMMENT };
 	enum EFlags
 	{
-		FLAG_NOFILE   = 0x0001,   // Indicate that required file was not found.
-		FLAG_SCRIPT   = 0x0002,   // Error with scripts.
-		FLAG_TEXTURE  = 0x0004,   // Error with scripts.
-		FLAG_OBJECTID = 0x0008,   // Error with object Ids, Unresolved/Duplicate etc...
-		FLAG_AI       = 0x0010,   // Error with AI.
+		FLAG_NOFILE = 0x0001,
+		FLAG_SCRIPT = 0x0002,
+		FLAG_TEXTURE = 0x0004,
+		FLAG_OBJECTID = 0x0008,
+		FLAG_AI = 0x0010,
 	};
-	//! Severity of this error.
-	ESeverity                        severity;
-	//! Error Text.
-	CString                          error;
-	//! Error Type.
+
+	ESeverity                        severity = ESEVERITY_WARNING;
+	string                           error;
 	SMannequinErrorReport::ErrorType type;
-	//! File which is missing or causing problem.
-	CString                          file;
-	int                              count;
-	FragmentID                       fragmentID;
+	string                           file;
+	int                              count = 0;
+	FragmentID                       fragmentID = FRAGMENT_ID_INVALID;
 	SFragTagState                    tagState;
-	uint32                           fragOptionID;
-	FragmentID                       fragmentIDTo;
+	uint32                           fragOptionID = 0;
+	FragmentID                       fragmentIDTo = FRAGMENT_ID_INVALID;
 	SFragTagState                    tagStateTo;
-	const SScopeContextData*         contextDef;
+	const SScopeContextData*         contextDef = nullptr;
+	int                              flags = 0;
 
-	int                              flags;
-
-	CMannErrorRecord(ESeverity _severity, const char* _error, int _flags = 0, int _count = 0)
-		: severity(_severity)
-		, flags(_flags)
-		, count(_count)
-		, error(_error)
-		, fragmentID(FRAGMENT_ID_INVALID)
-		, fragmentIDTo(FRAGMENT_ID_INVALID)
-		, fragOptionID(0)
-		, contextDef(NULL)
-	{
-	}
-
-	CMannErrorRecord()
-	{
-		severity = ESEVERITY_WARNING;
-		flags = 0;
-		count = 0;
-	}
-	CString GetErrorText();
+	CMannErrorRecord(ESeverity severity, const char* error, int flags = 0, int count = 0)
+		: severity(severity), error(error), count(count), flags(flags) {}
+	CMannErrorRecord() = default;
+	string GetErrorText();
 };
 
-class CMannErrorReportDialog : public CXTResizeDialog
+class CMannErrorReportDialog : public QWidget
 {
-	//DECLARE_DYNAMIC(CMannErrorReportDialog)
-	//DECLARE_DYNCREATE(CMannErrorReportDialog)
-
 public:
-
-	enum EReportColumn
-	{
-		COLUMN_CHECKBOX,
-		COLUMN_SEVERITY,
-		COLUMN_FRAGMENT,
-		COLUMN_TAGS,
-		COLUMN_FRAGMENTTO,
-		COLUMN_TAGSTO,
-		COLUMN_TYPE,
-		COLUMN_TEXT,
-		COLUMN_FILE
-	};
-
-	CMannErrorReportDialog(CWnd* pParent = NULL);
-	virtual ~CMannErrorReportDialog();
+	explicit CMannErrorReportDialog(QWidget* pParent = nullptr);
+	~CMannErrorReportDialog() override;
 
 	void Clear();
 	void CopyToClipboard();
 	void Refresh();
-
 	void AddError(const CMannErrorRecord& error);
-	bool HasErrors() const
-	{
-		return (m_errorRecords.size() > 0);
-	}
-
+	bool HasErrors() const { return !m_errorRecords.empty(); }
 	void SendInMail();
 	void OpenInExcel();
 
-	// Dialog Data
-	enum { IDD = IDD_MANN_ERROR_REPORT };
-
 protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-	virtual BOOL OnInitDialog();
+	bool eventFilter(QObject* pObject, QEvent* pEvent) override;
 
-	afx_msg void OnNMDblclkErrors(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnSelectObjects();
-	afx_msg void OnSelectAll();
-	afx_msg void OnClearSelection();
-	afx_msg void OnCheckErrors();
-	afx_msg void OnDeleteFragments();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-
-	afx_msg void OnReportItemClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportColumnRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportHyperlink(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* result);
-
-	void         RepositionControls();
-
-	void         UpdateErrors();
-	void         ReloadErrors();
-
-	DECLARE_MESSAGE_MAP()
-
-	CImageList m_imageList;
+private:
+	void ReloadErrors();
+	void SelectAllErrors(bool selected);
+	void DeleteSelectedFragments();
+	void OpenSelectedError(QTreeWidgetItem* pItem);
+	void ShowContextMenu(const QPoint& point);
 
 	std::vector<CMannErrorRecord> m_errorRecords;
-
-	CXTPReportControl             m_wndReport;
-	CXTPReportSubListControl      m_wndSubList;
-	CXTPReportFilterEditControl   m_wndFilterEdit;
-
+	QTreeWidget*                  m_pReport;
 	SMannequinContexts*           m_contexts;
 };

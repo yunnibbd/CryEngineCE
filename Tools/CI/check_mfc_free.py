@@ -137,8 +137,7 @@ RULES = (
         "editor-mfc-bridge",
         "legacy editor helper backed by MFC or the Qt/MFC HWND bridge",
         re.compile(
-            r"\b(?:CVarBlock(?:Ptr)?|IVariable(?:Ptr)?|CVariable|CPropertyCtrl|"
-            r"CPropertyItem|CFileUtil|QWinHost(?:Pane)?|QMfcApp|CToolbarDialog|"
+            r"\b(?:CPropertyCtrl|CPropertyItem|QWinHost(?:Pane)?|QMfcApp|CToolbarDialog|"
             r"CBaseFrameWnd|CDatabaseFrameWnd)\b"
         ),
     ),

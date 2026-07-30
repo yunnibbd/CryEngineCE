@@ -9,7 +9,7 @@
 
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraph/FlowGraphManager.h"
-#include "HyperGraph/Controls/HyperGraphEditorWnd.h"
+#include "HyperGraph/Controls/HyperGraphEditorBridge.h"
 
 #include "SplashScreen.h"
 #include "Objects/EntityObject.h"
@@ -72,7 +72,7 @@ void CCustomActionsEditorManager::LoadCustomActionGraphs()
 			{
 				pFlowGraph = pFlowGraphManager->CreateGraphForCustomAction(pCustomAction);
 				pFlowGraph->AddRef();
-				CString filename(CUSTOM_ACTIONS_PATH);
+				string filename(CUSTOM_ACTIONS_PATH);
 				filename += '/';
 				filename += pCustomAction->GetCustomActionGraphName();
 				filename += ".xml";
@@ -95,22 +95,8 @@ void CCustomActionsEditorManager::SaveAndReloadCustomActionGraphs()
 	if (!pCustomActionManager)
 		return;
 
-	CString actionName;
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		CHyperGraphDialog* pHGDlg = (CHyperGraphDialog*) pWnd;
-		CHyperGraph* pGraph = pHGDlg->GetGraphView()->GetGraph();
-		if (pGraph)
-		{
-			ICustomAction* pCustomAction = pGraph->GetCustomAction();
-			if (pCustomAction)
-			{
-				actionName = pCustomAction->GetCustomActionGraphName();
-				pHGDlg->GetGraphView()->SetGraph(NULL);
-			}
-		}
-	}
+	string actionName;
+	DetachCurrentHyperGraphCustomAction(actionName);
 
 	SaveCustomActionGraphs();
 	ReloadCustomActionGraphs();
@@ -136,7 +122,7 @@ void CCustomActionsEditorManager::SaveCustomActionGraphs()
 	if (!pCustomActionManager)
 		return;
 
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	const size_t numActions = pCustomActionManager->GetNumberOfCustomActionsFromLibrary();
 	ICustomAction* pCustomAction;
@@ -151,7 +137,9 @@ void CCustomActionsEditorManager::SaveCustomActionGraphs()
 		CHyperFlowGraph* m_pFlowGraph = pFlowGraphManager->FindGraphForCustomAction(pCustomAction);
 		if (m_pFlowGraph->IsModified())
 		{
-			m_pFlowGraph->Save(m_pFlowGraph->GetName() + CString(".xml"));
+			string filename = m_pFlowGraph->GetName();
+			filename += ".xml";
+			m_pFlowGraph->Save(filename.c_str());
 			pCustomAction->Invalidate();
 		}
 	}
@@ -167,7 +155,7 @@ void CCustomActionsEditorManager::FreeCustomActionGraphs()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CCustomActionsEditorManager::NewCustomAction(CString& filename)
+bool CCustomActionsEditorManager::NewCustomAction(string& filename)
 {
 	CFileUtil::CreateDirectory(PathUtil::Make(PathUtil::GetGameFolder(), CUSTOM_ACTIONS_PATH));
 
@@ -177,7 +165,7 @@ bool CCustomActionsEditorManager::NewCustomAction(CString& filename)
 	filename.MakeLower();
 
 	// check if file exists.
-	if (CFileUtil::FileExists(filename))
+	if (CFileUtil::FileExists(filename.c_str()))
 	{
 		CQuestionDialog::SCritical(QObject::tr(""), QObject::tr("Can't create Custom Action because another Custom Action with this name already exists!\n\nCreation canceled..."));
 		return false;
@@ -205,7 +193,7 @@ bool CCustomActionsEditorManager::NewCustomAction(CString& filename)
 	pGraph->ConnectPorts(pSucceedNode, &pSucceedNode->GetOutputs()->at(0), pEndNode, &pEndNode->GetInputs()->at(5));
 	pGraph->ConnectPorts(pAbortNode, &pAbortNode->GetOutputs()->at(0), pEndNode, &pEndNode->GetInputs()->at(6));
 
-	bool r = pGraph->Save(filename);
+	bool r = pGraph->Save(filename.c_str());
 
 	ReloadCustomActionGraphs();
 
@@ -213,7 +201,7 @@ bool CCustomActionsEditorManager::NewCustomAction(CString& filename)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CCustomActionsEditorManager::GetCustomActions(std::vector<CString>& values) const
+void CCustomActionsEditorManager::GetCustomActions(std::vector<string>& values) const
 {
 	ICustomActionManager* pCustomActionManager = gEnv->pGameFramework->GetICustomActionManager();
 	CRY_ASSERT(pCustomActionManager != NULL);
@@ -240,11 +228,11 @@ namespace CustomActionDialogBridge
 {
 bool CreateAction(std::string& actionName)
 {
-	CString fileName;
+	string fileName;
 	if (!GetIEditorImpl()->GetCustomActionManager()->NewCustomAction(fileName))
 		return false;
 
-	actionName = PathUtil::GetFileName(fileName.GetString()).c_str();
+	actionName = PathUtil::GetFileName(fileName.c_str()).c_str();
 	return true;
 }
 
@@ -274,12 +262,12 @@ bool OpenAction(const std::string& actionName)
 
 void GetActions(std::vector<std::string>& actionNames)
 {
-	std::vector<CString> legacyNames;
-	GetIEditorImpl()->GetCustomActionManager()->GetCustomActions(legacyNames);
+	std::vector<string> names;
+	GetIEditorImpl()->GetCustomActionManager()->GetCustomActions(names);
 
 	actionNames.clear();
-	actionNames.reserve(legacyNames.size());
-	for (const CString& name : legacyNames)
-		actionNames.emplace_back(name.GetString());
+	actionNames.reserve(names.size());
+	for (const string& name : names)
+		actionNames.emplace_back(name.c_str());
 }
 }

@@ -20,16 +20,7 @@ const char* g_szPluginDesc = "Schematyc Editor integration";
 
 CryGUID GenerateGUID()
 {
-	CryGUID guid;
-#if CRY_PLATFORM_WINDOWS
-	GUID winGuid;
-	::CoCreateGuid(&winGuid);
-	static_assert(sizeof(winGuid)==sizeof(guid),"GUID and CryGUID sizes should match.");
-	memcpy(&guid,&winGuid,sizeof(guid));
-#else
-	guid = CryGUID::Create();
-#endif
-	return guid;
+	return CryGUID::Create();
 }
 
 //REGISTER_PLUGIN(CSchematycPlugin);

@@ -120,12 +120,9 @@ public:
 	int             GetPrecedingFragmentKey(int key, bool includeTransitions) const;
 	int             GetParentFragmentKey(int key) const;
 
-	virtual CString GetSecondaryDescription(int key, int idx) const;
+	virtual string GetSecondaryDescription(int key, int idx) const;
 
-	virtual void    InsertKeyMenuOptions(CMenu& menu, int keyID);
-	virtual void    ClearKeyMenuOptions(CMenu& menu, int keyID)
-	{
-	}
+	virtual void    InsertKeyMenuOptions(QMenu& menu, int keyID);
 	virtual void  OnKeyMenuOption(int menuOption, int keyID);
 
 	void          GetKeyInfo(int key, const char*& description, float& duration);
@@ -328,7 +325,7 @@ struct CClipKey : public CSequencerKey
 		// SAnimCache m_animCache; Set on anim set
 		// bool animIsAdditive; Set on anim set
 		// bool animIsLMG; Set on anim set
-		// CString animExtension; Set on anim set
+		// Animation extension is set from the animation set.
 		// const IAnimationSet* m_animSet; Set on anim set
 
 		if (bLoading)
@@ -397,14 +394,14 @@ struct CClipKey : public CSequencerKey
 	uint8    fragIndexMain;
 
 protected:
-	virtual void GetExtensions(std::vector<CString>& extensions, CString& editableExtension) const;
+	virtual void GetExtensions(std::vector<string>& extensions, string& editableExtension) const;
 
 	float                duration;
 	float                referenceLength;
 	SAnimCache           m_animCache;
 	bool                 animIsAdditive;
 	bool                 animIsLMG;
-	CString              animExtension;
+	string               animExtension;
 	const IAnimationSet* m_animSet;
 };
 
@@ -436,8 +433,7 @@ public:
 	virtual float             GetSecondaryTime(int key, int id) const;
 	virtual bool              CanMoveSecondarySelection(int key, int id) const;
 
-	virtual void              InsertKeyMenuOptions(CMenu& menu, int keyID);
-	virtual void              ClearKeyMenuOptions(CMenu& menu, int keyID);
+	virtual void              InsertKeyMenuOptions(QMenu& menu, int keyID);
 	virtual void              OnKeyMenuOption(int menuOption, int keyID);
 
 	virtual bool              CanAddKey(float time) const;
@@ -522,8 +518,7 @@ public:
 	virtual float             GetSecondaryTime(int key, int id) const;
 	virtual bool              CanMoveSecondarySelection(int key, int id) const;
 
-	virtual void              InsertKeyMenuOptions(CMenu& menu, int keyID);
-	virtual void              ClearKeyMenuOptions(CMenu& menu, int keyID);
+	virtual void              InsertKeyMenuOptions(QMenu& menu, int keyID);
 	virtual void              OnKeyMenuOption(int menuOption, int keyID);
 
 	virtual bool              CanAddKey(float time) const;
@@ -572,8 +567,7 @@ public:
 	void                      GetKeyInfo(int key, const char*& description, float& duration);
 	virtual float             GetKeyDuration(const int key) const;
 
-	virtual void              InsertKeyMenuOptions(CMenu& menu, int keyID);
-	virtual void              ClearKeyMenuOptions(CMenu& menu, int keyID);
+	virtual void              InsertKeyMenuOptions(QMenu& menu, int keyID);
 	virtual void              OnKeyMenuOption(int menuOption, int keyID);
 	void                      SerializeKey(CTagKey& key, XmlNodeRef& keyNode, bool bLoading);
 
@@ -638,8 +632,7 @@ public:
 	virtual bool                  CanAddKey(float time) const { return false; }
 	virtual bool                  CanRemoveKey(int key) const { return false; }
 
-	virtual void                  InsertKeyMenuOptions(CMenu& menu, int keyID);
-	virtual void                  ClearKeyMenuOptions(CMenu& menu, int keyID);
+	virtual void                  InsertKeyMenuOptions(QMenu& menu, int keyID);
 	virtual void                  OnKeyMenuOption(int menuOption, int keyID);
 	void                          SerializeKey(CTransitionPropertyKey& key, XmlNodeRef& keyNode, bool bLoading);
 
@@ -669,7 +662,7 @@ struct CParamKey : public CSequencerKey
 	}
 
 	SMannParameter parameter;
-	CString        name;
+	string         name;
 	uint32         historyItem;
 	bool           isLocation;
 };
@@ -684,8 +677,7 @@ public:
 	void                      GetKeyInfo(int key, const char*& description, float& duration);
 	virtual float             GetKeyDuration(const int key) const;
 
-	virtual void              InsertKeyMenuOptions(CMenu& menu, int keyID);
-	virtual void              ClearKeyMenuOptions(CMenu& menu, int keyID);
+	virtual void              InsertKeyMenuOptions(QMenu& menu, int keyID);
 	virtual void              OnKeyMenuOption(int menuOption, int keyID);
 	void                      SerializeKey(CParamKey& key, XmlNodeRef& keyNode, bool bLoading);
 

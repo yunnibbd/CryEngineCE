@@ -2,37 +2,33 @@
 
 #pragma once
 
-// CSmartObjectPatternDialog dialog
+#include <Controls/EditorDialog.h>
 
-class CSmartObjectPatternDialog : public CDialog
+class QListWidget;
+class QPushButton;
+
+class CSmartObjectPatternDialog : public CEditorDialog
 {
-	DECLARE_DYNAMIC(CSmartObjectPatternDialog)
+public:
+	CSmartObjectPatternDialog(QWidget* pParent = nullptr);
+
+	void          SetPattern(const string& pattern) { m_pattern = pattern; }
+	const string& GetPattern() const                 { return m_pattern; }
+	int           DoModal();
 
 private:
-	CString  m_sPattern;
-	CListBox m_wndList;
+	void ReloadPattern();
+	void AddPattern();
+	void EditPattern();
+	void DeletePattern();
+	void StorePattern();
+	void UpdateButtons();
+	void MarkModified();
 
-public:
-	CSmartObjectPatternDialog(CWnd* pParent = NULL);
-	virtual ~CSmartObjectPatternDialog();
-
-	void    SetPattern(const CString& sPattern) { m_sPattern = sPattern; }
-	CString GetPattern()                        { return m_sPattern; }
-
-	enum { IDD = IDD_AISTATEPATTERN };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnLbnDblClk();
-	afx_msg void OnLbnSelchange();
-	afx_msg void OnNewBtn();
-	afx_msg void OnEditBtn();
-	afx_msg void OnDeleteBtn();
-	afx_msg void OnOkBtn();
-
-public:
-	virtual BOOL OnInitDialog();
+	string       m_pattern;
+	QListWidget* m_pList;
+	QPushButton* m_pEditButton;
+	QPushButton* m_pDeleteButton;
+	QPushButton* m_pOkButton;
+	bool         m_modified;
 };

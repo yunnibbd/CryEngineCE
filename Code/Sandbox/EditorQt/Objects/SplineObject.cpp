@@ -17,7 +17,7 @@
 #include <IObjectManager.h>
 #include <Viewport.h>
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <CryPhysics/physinterface.h>
 
@@ -64,7 +64,7 @@ private:
 	CSplineObject*         m_pSpline;
 	int                    m_currPoint;
 	bool                   m_modifying;
-	CPoint                 m_mouseDownPos;
+	SEditorPoint           m_mouseDownPos;
 	Vec3                   m_pointPos;
 	EStdCursor             m_curCursor;
 	ITransformManipulator* m_pManipulator;
@@ -1231,8 +1231,8 @@ void CSplineObject::Display(CObjectRenderHelper& objRenderHelper)
 
 	float fPointSize = isSelected ? 0.005f : 0.0025f;
 
-	COLORREF colLine = CMFCUtils::ColorBToColorRef(GetColor());
-	COLORREF colPoint = CMFCUtils::ColorBToColorRef(GetColor());
+	COLORREF colLine = Win32ColorUtils::ColorBToColorRef(GetColor());
+	COLORREF colPoint = Win32ColorUtils::ColorBToColorRef(GetColor());
 
 	const Matrix34& wtm = GetWorldTM();
 
@@ -1303,7 +1303,7 @@ void CSplineObject::Display(CObjectRenderHelper& objRenderHelper)
 			dc.DepthTestOn();
 	}
 
-	DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+	DrawDefault(dc, Win32ColorUtils::ColorBToColorRef(GetColor()));
 }
 
 void CSplineObject::DrawJoints(SDisplayContext& dc)
@@ -1436,8 +1436,8 @@ bool CSplineObject::HitTestRect(HitContext& hc)
 			Vec3 p0 = wtm.TransformPoint(m_points[i].pos);
 			Vec3 p1 = wtm.TransformPoint(m_points[j].pos);
 
-			CPoint pnt0 = hc.view->WorldToView(p0);
-			CPoint pnt1 = hc.view->WorldToView(p1);
+		SEditorPoint pnt0 = hc.view->WorldToView(p0);
+		SEditorPoint pnt1 = hc.view->WorldToView(p1);
 
 			// See if pnt0 to pnt1 line intersects with rectangle.
 			// check see if one point is inside rect and other outside, or both inside.
@@ -1580,7 +1580,7 @@ void CSplineObject::Serialize(CObjectArchive& ar)
 	}
 }
 
-int CSplineObject::MouseCreateCallback(IDisplayViewport* pView, EMouseEvent event, CPoint& point, int flags)
+int CSplineObject::MouseCreateCallback(IDisplayViewport* pView, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown || event == eMouseLDblClick)
 	{

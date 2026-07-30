@@ -3,7 +3,6 @@
 #include "StdAfx.h"
 #include "FragmentEditor.h"
 
-#include "Dialogs/ToolbarDialog.h"
 
 #include <CryGame/IGameFramework.h>
 
@@ -70,7 +69,7 @@ protected:
 private:
 	CSmartVariableArray         mv_table;
 
-	CSmartVariable<CString>     mv_animation;
+	CSmartVariable<string>      mv_animation;
 	CSmartVariable<float>       mv_startTime;
 	CSmartVariable<float>       mv_playbackWeight;
 	CSmartVariable<float>       mv_playbackSpeed;
@@ -169,7 +168,7 @@ void CAnimClipUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKeys
 						assert(pAnimations);
 					}
 
-					key.SetAnimation(CString(mv_animation), pAnimations);
+					key.SetAnimation(static_cast<const string&>(mv_animation).c_str(), pAnimations);
 				}
 			}
 
@@ -436,7 +435,7 @@ private:
 	bool                        m_lastTransition;
 
 	CSmartVariableArray         mv_table;
-	CSmartVariableEnum<CString> mv_fragmentID;
+	CSmartVariableEnum<string>  mv_fragmentID;
 	CSmartVariable<int>         mv_fragmentOptionIdx;
 	CSmartVariable<bool>        mv_trumpPrevious;
 	CSmartVariable<bool>        mv_cyclicTransition;
@@ -587,11 +586,11 @@ void CFragmentIDUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKe
 			CFragmentKey key;
 			selectedKey.pTrack->GetKey(selectedKey.nKey, &key);
 
-			CString fragment = mv_fragmentID;
+			const string fragment = mv_fragmentID;
 
 			if (pVar == mv_fragmentID.GetVar())
 			{
-				key.fragmentID = fragDefs.Find(fragment);
+				key.fragmentID = fragDefs.Find(fragment.c_str());
 
 				const CTagDefinition* fragTagDef = (key.fragmentID == FRAGMENT_ID_INVALID) ? NULL : contDef.GetFragmentTagDef(key.fragmentID);
 				RecreateVars(fragTagDef, key.transition);
@@ -698,7 +697,7 @@ private:
 
 	CSmartVariableArray         mv_table;
 
-	CSmartVariableEnum<CString> mv_procType;
+	CSmartVariableEnum<string>  mv_procType;
 	CSmartVariable<float>       mv_blendDuration;
 
 	_smart_ptr<IVariable>       mv_params;
@@ -754,7 +753,7 @@ bool CProcClipUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
 			mv_procType.SetEnumList(NULL);
 
 			IProceduralClipFactory& proceduralClipFactory = gEnv->pGameFramework->GetMannequinInterface().GetProceduralClipFactory();
-			std::vector<CString> procClipTypes;
+			std::vector<string> procClipTypes;
 			procClipTypes.reserve(proceduralClipFactory.GetRegisteredCount());
 			for (size_t i = 0; i < proceduralClipFactory.GetRegisteredCount(); ++i)
 			{
@@ -765,7 +764,7 @@ bool CProcClipUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
 			mv_procType->AddEnumItem("<None>", "");
 			for (size_t i = 0; i < procClipTypes.size(); ++i)
 			{
-				const CString& typeName = procClipTypes[i];
+				const string& typeName = procClipTypes[i];
 				mv_procType->AddEnumItem(typeName, typeName);
 			}
 
@@ -876,11 +875,11 @@ void CProcClipUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKeys
 			CProcClipKey key;
 			selectedKey.pTrack->GetKey(selectedKey.nKey, &key);
 
-			CString procType = mv_procType;
+			const string procType = mv_procType;
 
 			if (pVar == mv_procType.GetVar())
 			{
-				key.typeNameHash = IProceduralClipFactory::THash(procType);
+				key.typeNameHash = IProceduralClipFactory::THash(procType.c_str());
 
 				const EntityId entityId = selectedKey.pNode->GetEntity() ? selectedKey.pNode->GetEntity()->GetId() : 0;
 				UpdateProcType(key, entityId);
@@ -1075,7 +1074,7 @@ protected:
 private:
 	CSmartVariableArray         mv_table;
 
-	CSmartVariableEnum<CString> mv_paramName;
+	CSmartVariableEnum<string>  mv_paramName;
 	CSmartVariable<float>       mv_param[NUM_PARAMS_EXPOSED];
 	CSmartVariable<bool>        mv_paramIsLocator;
 };
@@ -1107,7 +1106,7 @@ bool CMannParamUIControls::OnKeySelectionChange(SelectedKeys& selectedKeys)
 				mv_paramName->AddEnumItem(MannUtils::GetMotionParamByIndex(i), MannUtils::GetMotionParamByIndex(i));
 			}
 
-			mv_paramName = key.name;
+			mv_paramName = key.name.GetString();
 
 			mv_paramIsLocator = key.isLocation;
 
@@ -1136,7 +1135,7 @@ void CMannParamUIControls::OnUIChange(IVariable* pVar, SelectedKeys& selectedKey
 			CParamKey key;
 			selectedKey.pTrack->GetKey(selectedKey.nKey, &key);
 
-			key.name = mv_paramName;
+			key.name = static_cast<const string&>(mv_paramName).c_str();
 
 			key.isLocation = mv_paramIsLocator;
 

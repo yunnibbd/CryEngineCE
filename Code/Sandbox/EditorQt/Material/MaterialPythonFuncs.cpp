@@ -4,7 +4,7 @@
 #include "Material/MaterialManager.h"
 #include "Material/MaterialHelpers.h"
 #include "Util/BoostPythonHelpers.h"
-#include "Util/MFCUtil.h"
+#include <Win32/Win32ColorUtils.h>
 #include <IUndoObject.h>
 #include <Cry3DEngine/ISurfaceType.h>
 
@@ -89,7 +89,7 @@ std::vector<std::string> PyGetSubMaterial(const char* pMaterialPath)
 
 CMaterial* TryLoadingMaterial(const char* pPathAndMaterialName)
 {
-	CString varMaterialPath = pPathAndMaterialName;
+	string varMaterialPath = pPathAndMaterialName;
 	std::deque<string> splittedMaterialPath;
 	int currentPos = 0;
 	for (string token = varMaterialPath.Tokenize("/\\", currentPos); !token.IsEmpty(); token = varMaterialPath.Tokenize("/\\", currentPos))
@@ -1146,7 +1146,7 @@ SPyWrappedProperty PyGetProperty(const char* pPathAndMaterialName, const char* p
 		if (propertyName == "Diffuse Color")
 		{
 			value.type = SPyWrappedProperty::eType_Color;
-			COLORREF col = CMFCUtils::ColorLinearToGamma(ColorF(
+			COLORREF col = Win32ColorUtils::ColorLinearToGamma(ColorF(
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Diffuse.r,
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Diffuse.g,
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Diffuse.b));
@@ -1157,7 +1157,7 @@ SPyWrappedProperty PyGetProperty(const char* pPathAndMaterialName, const char* p
 		else if (propertyName == "Specular Color")
 		{
 			value.type = SPyWrappedProperty::eType_Color;
-			COLORREF col = CMFCUtils::ColorLinearToGamma(ColorF(
+			COLORREF col = Win32ColorUtils::ColorLinearToGamma(ColorF(
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Specular.r / pMaterial->GetShaderResources().m_LMaterial.m_Specular.a,
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Specular.g / pMaterial->GetShaderResources().m_LMaterial.m_Specular.a,
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Specular.b / pMaterial->GetShaderResources().m_LMaterial.m_Specular.a));
@@ -1179,7 +1179,7 @@ SPyWrappedProperty PyGetProperty(const char* pPathAndMaterialName, const char* p
 		else if (propertyName == "Emissive Color")
 		{
 			value.type = SPyWrappedProperty::eType_Color;
-			COLORREF col = CMFCUtils::ColorLinearToGamma(ColorF(
+			COLORREF col = Win32ColorUtils::ColorLinearToGamma(ColorF(
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Emittance.r,
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Emittance.g,
 			                                               pMaterial->GetShaderResources().m_LMaterial.m_Emittance.b));
@@ -1515,7 +1515,7 @@ SPyWrappedProperty PyGetProperty(const char* pPathAndMaterialName, const char* p
 				else if (shaderParams[i].m_Type == eType_FCOLOR)
 				{
 					value.type = SPyWrappedProperty::eType_Color;
-					COLORREF col = CMFCUtils::ColorLinearToGamma(ColorF(
+					COLORREF col = Win32ColorUtils::ColorLinearToGamma(ColorF(
 					                                               shaderParams[i].m_Value.m_Vector[0],
 					                                               shaderParams[i].m_Value.m_Vector[1],
 					                                               shaderParams[i].m_Value.m_Vector[2]));
@@ -1825,12 +1825,12 @@ void PySetProperty(const char* pPathAndMaterialName, const char* pPathAndPropert
 		if (propertyName == "Diffuse Color")
 		{
 			ColorB color(value.property.colorValue.r, value.property.colorValue.g, value.property.colorValue.b);
-			pMaterial->GetShaderResources().m_LMaterial.m_Diffuse = CMFCUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
+			pMaterial->GetShaderResources().m_LMaterial.m_Diffuse = Win32ColorUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
 		}
 		else if (propertyName == "Specular Color")
 		{
 			ColorB color(value.property.colorValue.r, value.property.colorValue.g, value.property.colorValue.b);
-			ColorF colorFloat = CMFCUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
+			ColorF colorFloat = Win32ColorUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
 			colorFloat.a = pMaterial->GetShaderResources().m_LMaterial.m_Specular.a;
 			colorFloat.r *= colorFloat.a;
 			colorFloat.g *= colorFloat.a;
@@ -1856,7 +1856,7 @@ void PySetProperty(const char* pPathAndMaterialName, const char* pPathAndPropert
 		{
 			ColorB color(value.property.colorValue.r, value.property.colorValue.g, value.property.colorValue.b);
 			float emissiveIntensity = pMaterial->GetShaderResources().m_LMaterial.m_Emittance.a;
-			pMaterial->GetShaderResources().m_LMaterial.m_Emittance = CMFCUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
+			pMaterial->GetShaderResources().m_LMaterial.m_Emittance = Win32ColorUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
 			pMaterial->GetShaderResources().m_LMaterial.m_Emittance.a = emissiveIntensity;
 		}
 		else if (propertyName == "Emissive Intensity")
@@ -2111,7 +2111,7 @@ void PySetProperty(const char* pPathAndMaterialName, const char* pPathAndPropert
 				}
 				else if (shaderParams[i].m_Type == eType_FCOLOR)
 				{
-					ColorF colorLinear = CMFCUtils::ColorGammaToLinear(
+					ColorF colorLinear = Win32ColorUtils::ColorGammaToLinear(
 					  RGB(
 					    (uint8)value.property.colorValue.r,
 					    (uint8)value.property.colorValue.g,

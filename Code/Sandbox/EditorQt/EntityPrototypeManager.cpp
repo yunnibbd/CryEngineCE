@@ -94,9 +94,9 @@ void CEntityPrototypeManager::ExportPrototypes(const string& path, const string&
 
 CEntityPrototype* CEntityPrototypeManager::FindPrototypeFromXMLFiles(CryGUID guid)
 {
-	CFileUtil::FileArray files;
+	CIndexedFiles::FileArray files;
 	string libPath = GetLibsPath();
-	std::vector<string> tags = CFileUtil::PickTagsFromPath(libPath);
+	std::vector<string> tags = CIndexedFiles::PickTagsFromPath(libPath);
 	CIndexedFiles::GetDB().GetFilesWithTags(files, tags);
 
 	auto ii = files.begin();

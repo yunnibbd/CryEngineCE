@@ -7,6 +7,7 @@
 
 class CAsset;
 class QViewport;
+class QString;
 
 namespace FbxMetaData
 {
@@ -39,6 +40,8 @@ string MakeAlphaNum(const string& str);
 
 bool WriteToFile(const QString& filePath, const QString& content);
 bool FileExists(const string& path);
+bool FilesAreIdentical(const QString& first, const QString& second);
+bool FilesAreIdentical(const string& first, const string& second);
 
 bool CopyNoOverwrite(const string& from, const string& to);
 

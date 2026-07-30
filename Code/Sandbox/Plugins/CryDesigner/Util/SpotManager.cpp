@@ -456,7 +456,7 @@ bool SpotManager::UpdateCurrentSpotPosition(
   const BrushMatrix34& worldTM,
   const BrushPlane& plane,
   IDisplayViewport* view,
-  CPoint point,
+  SDesignerPoint point,
   bool bKeepInitialPlane,
   bool bSearchAllShelves)
 {
@@ -724,7 +724,7 @@ bool SpotManager::GetPlaneBeginEndPoints(const BrushPlane& plane, BrushVec2& out
 	return true;
 }
 
-bool SpotManager::GetPosAndPlaneFromWorld(IDisplayViewport* view, const CPoint& point, const BrushMatrix34& worldTM, BrushVec3& outPos, BrushPlane& outPlane)
+bool SpotManager::GetPosAndPlaneFromWorld(IDisplayViewport* view, const SDesignerPoint& point, const BrushMatrix34& worldTM, BrushVec3& outPos, BrushPlane& outPlane)
 {
 	Vec3 vPickedPos;
 	if (!PickPosFromWorld(view, point, vPickedPos))

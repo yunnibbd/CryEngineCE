@@ -25,7 +25,7 @@ protected:
 private:
 	virtual int  ObjectMouseCallback(CViewport* pView, EMouseEvent eventId, const POINT& point, uint32 flags) override;
 	virtual bool CanStartCreation() override;
-	virtual void StartCreation(CViewport* pView = nullptr, const CPoint& point = CPoint()) override;
+	virtual void StartCreation(CViewport* pView = nullptr, const SEditorPoint& point = SEditorPoint()) override;
 	virtual void FinishObjectCreation() override;
 	virtual void CancelCreation(bool clear = true) override;
 	virtual bool IsValidDragData(const QMimeData* pData, bool acceptValue) override;

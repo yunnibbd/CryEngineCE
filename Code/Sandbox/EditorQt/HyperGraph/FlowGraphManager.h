@@ -59,7 +59,7 @@ public:
 	CHyperFlowGraph* CreateGraphForCustomAction(ICustomAction* pCustomAction);
 
 	// Create graph for specific Material FX Graphs.
-	CHyperFlowGraph* CreateGraphForMatFX(IFlowGraphPtr pFG, const CString& filepath);
+	CHyperFlowGraph* CreateGraphForMatFX(IFlowGraphPtr pFG, const string& filepath);
 
 	// Finds graph for custom action
 	CHyperFlowGraph* FindGraphForCustomAction(ICustomAction* pCustomAction);
@@ -84,11 +84,11 @@ public:
 	// Getters
 	size_t           GetFlowGraphCount() const { return m_graphs.size(); }
 	CHyperFlowGraph* GetFlowGraph(size_t nIndex)  { return m_graphs[nIndex]; }
-	void             GetAvailableGroups(std::set<CString>& outGroups, bool bActionGraphs = false);
+	void             GetAvailableGroups(std::set<string>& outGroups, bool bActionGraphs = false);
 
 	CFlowGraphMigrationHelper& GetMigrationHelper() { return m_migrationHelper; }
 
-	void  UpdateLayerName(const CString& oldName, const CString& name);
+	void  UpdateLayerName(const string& oldName, const string& name);
 
 	void RegisterGraph(CHyperFlowGraph* pGraph);
 	void UnregisterGraph(CHyperFlowGraph* pGraph);

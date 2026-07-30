@@ -20,7 +20,7 @@ public:
 	void                  InitHeightmapAlignment();
 
 	//! Map viewport position to world space position.
-	virtual Vec3 ViewToWorld(CPoint vp, bool* collideWithTerrain = 0, bool onlyTerrain = false, bool bSkipVegetation = false, bool bTestRenderMesh = false);
+	Vec3 ViewToWorld(POINT vp, bool* collideWithTerrain = 0, bool onlyTerrain = false, bool bSkipVegetation = false, bool bTestRenderMesh = false) const override;
 
 	void         SerializeDisplayOptions(Serialization::IArchive& ar);
 
@@ -42,16 +42,16 @@ private:
 	//CImage* m_pSurfaceTexture;
 	int   m_terrainTextureId;
 
-	CSize m_textureSize;
+	SIZE m_textureSize;
 
 	// Size of heightmap in meters.
-	CSize    m_heightmapSize;
+	SIZE     m_heightmapSize;
 
 	CImageEx m_terrainTexture;
 
 	CImageEx m_vegetationTexture;
-	CPoint   m_vegetationTexturePos;
-	CSize    m_vegetationTextureSize;
+	POINT    m_vegetationTexturePos;
+	SIZE     m_vegetationTextureSize;
 	int      m_vegetationTextureId;
 	bool     m_bFirstTerrainUpdate;
 

@@ -68,7 +68,7 @@ CTopRendererWnd::CTopRendererWnd()
 	m_textureSize.cx = gViewportPreferences.mapViewportResolution;
 	m_textureSize.cy = gViewportPreferences.mapViewportResolution;
 
-	m_heightmapSize = CSize(1, 1);
+	m_heightmapSize = SIZE{ 1, 1 };
 
 	m_terrainTextureId = 0;
 
@@ -146,7 +146,7 @@ void CTopRendererWnd::InitHeightmapAlignment()
 		float sizeMeters = si.numSectors * si.sectorSize;
 		//SetScrollOffset( 0,-sizeMeters );
 
-		SetZoom(0.95f * m_rcClient.Width() / sizeMeters, CPoint(m_rcClient.Width() / 2, m_rcClient.Height() / 2));
+		SetZoom(0.95f * m_rcClient.Width() / sizeMeters, SEditorPoint(m_rcClient.Width() / 2, m_rcClient.Height() / 2));
 		SetScrollOffset(-10, -10);
 	}
 }
@@ -190,8 +190,8 @@ void CTopRendererWnd::UpdateSurfaceTexture(int flags)
 			}
 
 			AABB box = GetIEditorImpl()->GetViewManager()->GetUpdateRegion();
-			CRect updateRect = GetIEditorImpl()->GetHeightmap()->WorldBoundsToRect(box);
-			CRect* pUpdateRect = &updateRect;
+			SEditorRect updateRect = GetIEditorImpl()->GetHeightmap()->WorldBoundsToRect(box);
+			SEditorRect* pUpdateRect = &updateRect;
 			if (bRedrawFullTexture)
 				pUpdateRect = 0;
 			GetIEditorImpl()->GetHeightmap()->GetPreviewBitmap((DWORD*)m_terrainTexture.GetData(), m_textureSize.cx, false, false, pUpdateRect, m_bShowWater);
@@ -223,15 +223,15 @@ void CTopRendererWnd::DrawStaticObjects()
 	int srcW = vegetationMap->GetNumSectors();
 	int srcH = vegetationMap->GetNumSectors();
 
-	CRect rc = CRect(0, 0, srcW, srcH);
+	SEditorRect rc = SEditorRect(0, 0, srcW, srcH);
 	AABB updateRegion = GetIEditorImpl()->GetViewManager()->GetUpdateRegion();
 	if (updateRegion.min.x > -10000)
 	{
 		// Update region valid.
-		CRect urc;
-		CPoint p1 = CPoint(vegetationMap->WorldToSector(updateRegion.min.y), vegetationMap->WorldToSector(updateRegion.min.x));
-		CPoint p2 = CPoint(vegetationMap->WorldToSector(updateRegion.max.y), vegetationMap->WorldToSector(updateRegion.max.x));
-		urc = CRect(p1.x - 1, p1.y - 1, p2.x + 1, p2.y + 1);
+		SEditorRect urc;
+		SEditorPoint p1 = SEditorPoint(vegetationMap->WorldToSector(updateRegion.min.y), vegetationMap->WorldToSector(updateRegion.min.x));
+		SEditorPoint p2 = SEditorPoint(vegetationMap->WorldToSector(updateRegion.max.y), vegetationMap->WorldToSector(updateRegion.max.x));
+		urc = SEditorRect(p1.x - 1, p1.y - 1, p2.x + 1, p2.y + 1);
 		rc &= urc;
 	}
 
@@ -241,8 +241,8 @@ void CTopRendererWnd::DrawStaticObjects()
 	if (trgW <= 0 || trgH <= 0)
 		return;
 
-	m_vegetationTexturePos = CPoint(rc.left, rc.top);
-	m_vegetationTextureSize = CSize(srcW, srcH);
+	m_vegetationTexturePos = POINT{ rc.left, rc.top };
+	m_vegetationTextureSize = SIZE{ srcW, srcH };
 	m_vegetationTexture.Allocate(trgW, trgH);
 
 	uint32* trg = m_vegetationTexture.GetData();
@@ -256,19 +256,19 @@ void CTopRendererWnd::ResetSurfaceTexture()
 	////////////////////////////////////////////////////////////////////////
 
 	unsigned int i, j;
-	CBitmap bmpLoad;
-	BOOL bReturn;
-
 	// Load the water texture out of the ressource
-	bReturn = bmpLoad.Attach(::LoadBitmap(AfxGetApp()->m_hInstance, MAKEINTRESOURCE(IDB_WATER)));
-	ASSERT(bReturn);
+	HBITMAP bitmap = ::LoadBitmap(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDB_WATER));
+	CRY_ASSERT(bitmap);
+	if (!bitmap)
+		return;
 
 	// Allocate new memory to hold the bitmap data
 	CImageEx waterImage;
 	waterImage.Allocate(128, 128);
 
 	// Retrieve the bits from the bitmap
-	bmpLoad.GetBitmapBits(128 * 128 * sizeof(DWORD), waterImage.GetData());
+	::GetBitmapBits(bitmap, 128 * 128 * sizeof(DWORD), waterImage.GetData());
+	::DeleteObject(bitmap);
 
 	// Allocate memory for the surface texture
 	m_terrainTexture.Allocate(m_textureSize.cx, m_textureSize.cy);
@@ -437,7 +437,7 @@ void CTopRendererWnd::Draw(CObjectRenderHelper& objRenderHelper)
 	C2DViewport::Draw(objRenderHelper);
 }
 
-Vec3 CTopRendererWnd::ViewToWorld(CPoint vp, bool* collideWithTerrain, bool onlyTerrain, bool bSkipVegetation, bool bTestRenderMesh)
+Vec3 CTopRendererWnd::ViewToWorld(POINT vp, bool* collideWithTerrain, bool onlyTerrain, bool bSkipVegetation, bool bTestRenderMesh) const
 {
 	Vec3 wp = C2DViewport::ViewToWorld(vp, collideWithTerrain, onlyTerrain, bSkipVegetation, bTestRenderMesh);
 	wp.z = GetIEditorImpl()->GetTerrainElevation(wp.x, wp.y);

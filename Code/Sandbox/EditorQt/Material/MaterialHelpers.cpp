@@ -181,17 +181,6 @@ void SetPublicVars(CVarBlock* pPublicVars, SInputShaderResources& pInputShaderRe
 				pParam->m_Value.m_Float = val;
 			}
 			break;
-		/*
-		   case eType_STRING:
-		   if (pVar->GetType() == IVariable::STRING)
-		   {
-		   CString str;
-		   int val = 0;
-		   pVar->Get(val);
-		   pParam->m_Value.m_Byte = val;
-		   }
-		   break;
-		 */
 		case eType_FCOLOR:
 			if (pVar->GetType() == IVariable::VECTOR && pVar->GetDataType() == IVariable::DT_COLOR)
 			{

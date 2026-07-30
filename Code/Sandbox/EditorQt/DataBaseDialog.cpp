@@ -3,173 +3,75 @@
 #include "StdAfx.h"
 #include "DataBaseDialog.h"
 
-#include "GameTokens/GameTokenDialog.h"
-#include "Material/Material.h"
-#include "Particles/ParticleDialog.h"
+#include "BaseLibraryItem.h"
 #include "EntityProtLibDialog.h"
+#include "GameTokens/GameTokenDialog.h"
+#include "IEditorImpl.h"
+#include "Particles/ParticleDialog.h"
 
-#include <Controls/SharedFonts.h>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
-#include <QtViewPane.h>
+REGISTER_VIEWPANE_FACTORY(CDataBaseDialog, DATABASE_VIEW_NAME, "Editor", true)
 
-#define IDC_TABCTRL 1
-
-IMPLEMENT_DYNAMIC(CDataBaseDialogPage, CToolbarDialog)
-IMPLEMENT_DYNCREATE(CDataBaseDialog, CToolbarDialog)
-
-class CDataBaseViewPaneClass : public IViewPaneClass
+CDataBaseDialog::CDataBaseDialog(QWidget* pParent)
+	: CDockableEditor(pParent)
 {
-	virtual ESystemClassID SystemClassID()	 override { return ESYSTEM_CLASS_VIEWPANE; }
-	virtual const char*    ClassName()       override { return DATABASE_VIEW_NAME; }
-	virtual const char*    Category()        override { return "Editor"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CDataBaseDialog); }
-	virtual const char*    GetPaneTitle()    override { return _T(DATABASE_VIEW_NAME); }
-	virtual bool           SinglePane()      override { return true; }
-};
+	auto* pLayout = new QVBoxLayout;
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	pLayout->setSpacing(0);
 
-REGISTER_CLASS_DESC(CDataBaseViewPaneClass)
+	m_pTabWidget = new QTabWidget(this);
+	pLayout->addWidget(m_pTabWidget);
+	SetContent(pLayout);
 
-CDataBaseDialog::CDataBaseDialog(CWnd* pParent)
-	: CToolbarDialog(IDD, pParent)
-{
-	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
-	m_selectedCtrl = -1;
+	AddTab(tr("Entity Library").toUtf8().constData(), new CEntityProtLibDialog(nullptr));
+	AddTab(tr("Particles").toUtf8().constData(), new CParticleDialog(nullptr));
+	AddTab(tr("GameTokens").toUtf8().constData(), new CGameTokenDialog(nullptr));
 
-	Create(IDD, pParent);
+	connect(m_pTabWidget, &QTabWidget::currentChanged, this, [this](int index)
+	{
+		Select(index);
+	});
+
+	Select(0);
 }
 
 CDataBaseDialog::~CDataBaseDialog()
 {
-	for (int i = 0; i < m_windows.size(); i++)
-	{
-		delete m_windows[i];
-	}
+	if (CDataBaseDialogPage* pCurrent = GetCurrent())
+		pCurrent->SetActive(false);
+
+	m_windows.clear();
 }
 
-BEGIN_MESSAGE_MAP(CDataBaseDialog, CToolbarDialog)
-//{{AFX_MSG_MAP(CWnd)
-ON_WM_CREATE()
-ON_NOTIFY(TCN_SELCHANGE, IDC_TABCTRL, OnTabSelect)
-ON_WM_SIZE()
-//}}AFX_MSG_MAP
-END_MESSAGE_MAP()
-
-void CDataBaseDialog::PostNcDestroy()
+CDataBaseDialog* CDataBaseDialog::Open()
 {
-	delete this;
+	IPane* pPane = GetIEditorImpl()->FindDockable(DATABASE_VIEW_NAME);
+	if (!pPane)
+		pPane = GetIEditorImpl()->CreateDockable(DATABASE_VIEW_NAME);
+
+	if (!pPane)
+		return nullptr;
+
+	GetIEditorImpl()->RaiseDockable(pPane);
+	return qobject_cast<CDataBaseDialog*>(pPane->GetWidget());
 }
 
-void CDataBaseDialog::DoDataExchange(CDataExchange* pDX)
+void CDataBaseDialog::Activate(CDataBaseDialogPage* pPage, bool bActive)
 {
-	CToolbarDialog::DoDataExchange(pDX);
-}
-
-BOOL CDataBaseDialog::OnInitDialog()
-{
-	ModifyStyle(0, WS_CLIPCHILDREN);
-	//	CRect rcBorders(1,1,1,1);
-	//m_menubar.CreateEx( this,TBSTYLE_FLAT,WS_CHILD|WS_VISIBLE|CBRS_ALIGN_TOP|CBRS_TOOLTIPS|CBRS_FLYBY|CBRS_SIZE_DYNAMIC|CBRS_BORDER_BOTTOM|CBRS_BORDER_LEFT|CBRS_BORDER_RIGHT );
-	//m_menubar.ModifyXTBarStyle( 0 ,CBRS_XT_CLIENT_OUTLINE );
-	//m_menubar.LoadMenuBar( IDR_DB_ENTITY );
-
-	CRect rc;
-	m_tabCtrl.Create(TCS_HOTTRACK | TCS_TABS | TCS_FOCUSNEVER | TCS_SINGLELINE | WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN, rc, this, IDC_TABCTRL);
-	m_tabCtrl.ModifyStyle(WS_BORDER, 0, 0);
-	m_tabCtrl.ModifyStyleEx(WS_EX_CLIENTEDGE | WS_EX_STATICEDGE | WS_EX_WINDOWEDGE, 0, 0);
-	//m_tabCtrl.SetImageList( &m_tabImageList );
-	m_tabCtrl.SetFont(CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont));
-
-	AddTab(_T("Entity Library"), new CEntityProtLibDialog(&m_tabCtrl));
-	AddTab(_T("Particles"), new CParticleDialog(&m_tabCtrl));
-	AddTab(_T("GameTokens"), new CGameTokenDialog(&m_tabCtrl));    // deactivated for now
-
-	Select(0);
-
-	return TRUE;
-}
-
-void CDataBaseDialog::Activate(CDataBaseDialogPage* dlg, bool bActive)
-{
-	if (bActive)
-	{
-		dlg->ShowWindow(SW_SHOW);
-		/*
-		   UINT idMenu = dlg->GetDialogMenuID();
-		   if (idMenu)
-		   {
-		   if (m_menubar)
-		   {
-		    m_menubar.Detach();
-		   }
-		   m_menubar.LoadMenuBar( idMenu );
-		   }
-		   else
-		   {
-		   m_menubar.LoadMenuBar( idMenu );
-		   }
-		 */
-	}
-	else
-	{
-		dlg->ShowWindow(SW_HIDE);
-	}
-	dlg->SetActive(bActive);
-}
-
-void CDataBaseDialog::OnSize(UINT nType, int cx, int cy)
-{
-	RECT rcRollUp;
-
-	CToolbarDialog::OnSize(nType, cx, cy);
-
-	if (!m_tabCtrl.m_hWnd)
+	if (!pPage)
 		return;
 
-	// Get the size of the client window
-	GetClientRect(&rcRollUp);
-
-	m_tabCtrl.MoveWindow(rcRollUp.left, rcRollUp.top,
-	                     rcRollUp.right, rcRollUp.bottom);
-
-	RecalcLayout();
-
-	CRect rc;
-	for (int i = 0; i < m_windows.size(); i++)
-	{
-		CRect irc;
-		m_tabCtrl.GetItemRect(0, irc);
-		m_tabCtrl.GetClientRect(rc);
-		if (m_windows[i])
-		{
-			rc.left += 4;
-			rc.right -= 4;
-			rc.top += irc.bottom - irc.top + 8;
-			//rc.top += irc.bottom-irc.top + 2;
-			rc.bottom -= 4;
-			m_windows[i]->MoveWindow(rc);
-		}
-	}
-
-	/*
-	   // Set the position of the listbox
-	   m_pwndRollUpCtrl->SetWindowPos(NULL, rcRollUp.left + 3, rcRollUp.top + 3 + h, rcRollUp.right - 6,
-	   rcRollUp.bottom - 6 - m_infoSize.cy - infoOfs - h, SWP_NOZORDER);
-	 */
-}
-
-void CDataBaseDialog::OnTabSelect(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	int sel = m_tabCtrl.GetCurSel();
-	Select(sel);
+	if (QWidget* pWidget = pPage->GetWidget())
+		pWidget->setVisible(bActive);
+	pPage->SetActive(bActive);
 }
 
 CDataBaseDialogPage* CDataBaseDialog::SelectDialog(EDataBaseItemType type, IDataBaseItem* pItem)
 {
 	switch (type)
 	{
-	case EDB_TYPE_MATERIAL:
-		return 0;
-		break;
 	case EDB_TYPE_ENTITY_ARCHETYPE:
 		Select(0);
 		break;
@@ -179,82 +81,61 @@ CDataBaseDialogPage* CDataBaseDialog::SelectDialog(EDataBaseItemType type, IData
 	case EDB_TYPE_GAMETOKEN:
 		Select(2);
 		break;
+	case EDB_TYPE_MATERIAL:
 	default:
-		return 0;
+		return nullptr;
 	}
+
 	CDataBaseDialogPage* pPage = GetCurrent();
-	if (pItem && pPage && pPage->IsKindOf(RUNTIME_CLASS(CBaseLibraryDialog)))
-	{
-		CBaseLibraryDialog* dlg = (CBaseLibraryDialog*)pPage;
-		if (dlg->CanSelectItem((CBaseLibraryItem*)pItem))
-		{
-			dlg->SelectItem((CBaseLibraryItem*)pItem);
-		}
-	}
+	if (pItem && pPage)
+		pPage->TrySelectItem(pItem);
 	return pPage;
 }
 
 void CDataBaseDialog::Select(int num)
 {
-	if (num == m_selectedCtrl)
+	if (num < 0 || num >= static_cast<int>(m_windows.size()) || num == m_selectedCtrl)
 		return;
-	int prevSelected = m_selectedCtrl;
-	if (prevSelected >= 0 && prevSelected < m_windows.size())
-	{
-		Activate(m_windows[prevSelected], false);
-	}
+
+	if (m_selectedCtrl >= 0 && m_selectedCtrl < static_cast<int>(m_windows.size()))
+		Activate(m_windows[m_selectedCtrl], false);
+
 	m_selectedCtrl = num;
-	m_tabCtrl.SetCurSel(num);
-	for (int i = 0; i < m_windows.size(); i++)
-	{
-		if (i == num)
-		{
-			Activate(m_windows[i], true);
-		}
-		else
-		{
-			m_windows[i]->ShowWindow(SW_HIDE);
-		}
-	}
+	if (m_pTabWidget->currentIndex() != num)
+		m_pTabWidget->setCurrentIndex(num);
+	Activate(m_windows[num], true);
 }
 
 CDataBaseDialogPage* CDataBaseDialog::GetPage(int num)
 {
-	assert(num >= 0 && num < m_windows.size());
-	return m_windows[num];
+	CRY_ASSERT(num >= 0 && num < static_cast<int>(m_windows.size()));
+	return num >= 0 && num < static_cast<int>(m_windows.size()) ? m_windows[num] : nullptr;
 }
 
-void CDataBaseDialog::AddTab(const char* szTitle, CDataBaseDialogPage* wnd)
+void CDataBaseDialog::AddTab(const char* szTitle, CDataBaseDialogPage* pPage)
 {
-	wnd->ModifyStyle(0, WS_CLIPCHILDREN);
-	m_tabCtrl.InsertItem(m_tabCtrl.GetItemCount(), szTitle, 0);
-	m_windows.push_back(wnd);
-	wnd->SetParent(&m_tabCtrl);
-	if (m_windows.size() - 1 != m_tabCtrl.GetCurSel())
-	{
-		wnd->ShowWindow(SW_HIDE);
-	}
+	CRY_ASSERT(pPage && pPage->GetWidget());
+	if (!pPage)
+		return;
+
+	QWidget* pPageWidget = pPage->GetWidget();
+	if (!pPageWidget)
+		return;
+
+	m_windows.push_back(pPage);
+	m_pTabWidget->addTab(pPageWidget, QString::fromUtf8(szTitle));
+	pPage->SetActive(false);
 }
 
-CDataBaseDialogPage* CDataBaseDialog::GetCurrent()
+CDataBaseDialogPage* CDataBaseDialog::GetCurrent() const
 {
-	ASSERT(m_selectedCtrl < m_windows.size());
-	return m_windows[m_selectedCtrl];
+	return m_selectedCtrl >= 0 && m_selectedCtrl < static_cast<int>(m_windows.size())
+	  ? m_windows[m_selectedCtrl]
+	  : nullptr;
 }
 
 void CDataBaseDialog::Update()
 {
-	if (GetCurrent())
-		GetCurrent()->Update();
-}
-
-BOOL CDataBaseDialog::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo)
-{
-	// Extend the framework's command route from this dialog to currently selected tab dialog.
-	if (m_selectedCtrl >= 0 && m_selectedCtrl < m_windows.size())
-	{
-		if (m_windows[m_selectedCtrl]->OnCmdMsg(nID, nCode, pExtra, pHandlerInfo) == TRUE)
-			return TRUE;
-	}
-	return CToolbarDialog::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
+	if (CDataBaseDialogPage* pCurrent = GetCurrent())
+		pCurrent->Update();
 }

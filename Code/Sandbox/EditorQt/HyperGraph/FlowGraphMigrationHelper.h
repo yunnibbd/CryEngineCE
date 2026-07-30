@@ -23,28 +23,28 @@ public:
 	struct PortEntry
 	{
 		PortEntry() : transformFunc(0), bRemapValue(false), bIsOutput(false) {}
-		CString         newName;
+		string          newName;
 		HSCRIPTFUNCTION transformFunc;
 		bool            bRemapValue;
 		bool            bIsOutput;
 	};
-	typedef std::map<CString, PortEntry, stl::less_stricmp<CString>> PortMappings;
-	typedef std::map<CString, CString, stl::less_stricmp<CString>>   InputValues;
+	typedef std::map<string, PortEntry, stl::less_stricmp<string>> PortMappings;
+	typedef std::map<string, string, stl::less_stricmp<string>>    InputValues;
 
 	struct NodeEntry
 	{
-		CString         newName;
+		string          newName;
 		ConditionVector conditions;
 		PortMappings    inputPortMappings;
 		PortMappings    outputPortMappings;
 		InputValues     inputValues;
 	};
-	typedef std::map<CString, NodeEntry, stl::less_stricmp<CString>> NodeMappings;
+	typedef std::map<string, NodeEntry, stl::less_stricmp<string>> NodeMappings;
 
 	struct ReportEntry
 	{
 		HyperNodeID nodeId;
-		CString     description;
+		string      description;
 	};
 
 public:

@@ -9,7 +9,6 @@ class CObjectLayer;
 class CObjectLayerManager;
 class CObjectPhysicsManager;
 class CObjectRenderHelper;
-class CRect;
 class CSelectionGroup;
 class CTrackViewAnimNode;
 class CUsedResources;
@@ -213,8 +212,8 @@ struct IObjectManager
 	virtual int  MoveObjects(const AABB& box, const Vec3& offset, int nRot = 0, bool isCopy = false) = 0;
 
 	//! Selects/Unselects all objects within 2d rectangle in given viewport.
-	virtual void SelectObjectsInRect(CViewport* view, const CRect& rect, ESelectOp bSelect) = 0;
-	virtual void FindObjectsInRect(CViewport* view, const CRect& rect, std::vector<CryGUID>& guids) = 0;
+	virtual void SelectObjectsInRect(CViewport* view, const RECT& rect, ESelectOp bSelect) = 0;
+	virtual void FindObjectsInRect(CViewport* view, const RECT& rect, std::vector<CryGUID>& guids) = 0;
 
 	//! Clear default selection set.
 	virtual void ClearSelection() = 0;

@@ -8,7 +8,7 @@
 #include "TerrainLighting.h"
 #include "QT/Widgets/QWaitProgress.h"
 
-bool CTerrainTexGen::GenerateSectorTexture(CPoint sector, const CRect& rect, int flags, CImageEx& surfaceTexture)
+bool CTerrainTexGen::GenerateSectorTexture(SEditorPoint sector, const SEditorRect& rect, int flags, CImageEx& surfaceTexture)
 {
 	if (!m_LayerTexGen.GenerateSectorTexture(sector, rect, flags, surfaceTexture))
 	{
@@ -115,10 +115,10 @@ bool CTerrainTexGen::GenerateSurfaceTexture(int flags, CImageEx& surfaceTexture)
 				num++;
 			}
 
-			CPoint sector(x, y);
+		SEditorPoint sector(x, y);
 
 			{
-				CRect sectorRect;
+		SEditorRect sectorRect;
 
 				m_LightGen.GetSectorRect(sector, sectorRect);
 
@@ -142,27 +142,17 @@ bool CTerrainTexGen::GenerateSurfaceTexture(int flags, CImageEx& surfaceTexture)
 					}
 					else sectorDiffuseImage.Fill(255);
 
-					CRect rect(0, 0, sectorDiffuseImage.GetWidth(), sectorDiffuseImage.GetHeight());
+		SEditorRect rect(0, 0, sectorDiffuseImage.GetWidth(), sectorDiffuseImage.GetHeight());
 
 					if (!m_LightGen.GenerateSectorTexture(sector, rect, flags, sectorDiffuseImage))
 						return false;     // maybe this should be handled better
 				}
-				// TODO: Remove commented code later (after QA have tested)
-				/*
-				   else
-				   {
-				   CRect rect(0,0,sectorDiffuseImage.GetWidth(),sectorDiffuseImage.GetHeight());
-
-				   if(!GenerateSectorTexture( sector,rect,flags,sectorDiffuseImage ))
-				    return false;			// maybe this should be handled better
-				   }
-				   /**/
 				surfaceTexture.SetSubImage(sectorRect.left, sectorRect.top, sectorDiffuseImage);
 			}
 
 			if (sectorOccmapImage.IsValid())
 			{
-				CRect sectorRect;
+		SEditorRect sectorRect;
 
 				m_LightGen.GetSectorRect(sector, sectorRect);
 
@@ -171,7 +161,7 @@ bool CTerrainTexGen::GenerateSurfaceTexture(int flags, CImageEx& surfaceTexture)
 				sectorRect.right /= OCCMAP_DOWNSCALE_FACTOR;
 				sectorRect.bottom /= OCCMAP_DOWNSCALE_FACTOR;
 
-				CRect rect(0, 0, sectorOccmapImage.GetWidth(), sectorOccmapImage.GetHeight());
+		SEditorRect rect(0, 0, sectorOccmapImage.GetWidth(), sectorOccmapImage.GetHeight());
 
 				if (!GenerateSectorTexture(sector, rect, flags | ETTG_NOTEXTURE | ETTG_LIGHTING, sectorOccmapImage))
 					return false;     // maybe this should be handled better

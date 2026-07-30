@@ -257,7 +257,7 @@ void SliceTool::OnManipulatorDrag(IDisplayViewport* pView, ITransformManipulator
 	m_PrevGizmoPos = dragData.accumulateDelta;
 }
 
-void SliceTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, CPoint& point, int flags)
+void SliceTool::OnManipulatorBegin(IDisplayViewport* pView, ITransformManipulator* pManipulator, SDesignerPoint& point, int flags)
 {
 	m_PrevGizmoPos = BrushVec3(0, 0, 0);
 }

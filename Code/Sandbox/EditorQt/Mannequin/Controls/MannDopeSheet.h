@@ -6,17 +6,8 @@
 
 class CMannDopeSheet : public CSequencerDopeSheet
 {
-	DECLARE_DYNAMIC(CMannDopeSheet)
-
 public:
-	bool IsDraggingTime() const
-	{
-		//--- Dammit
-		return m_mouseMode == 4;
-	}
-
-	float GetTime() const
-	{
-		return m_currentTime;
-	}
+	using CSequencerDopeSheet::CSequencerDopeSheet;
+	bool IsDraggingTime() const { return m_mouseMode == 4; }
+	float GetTime() const { return m_currentTime; }
 };

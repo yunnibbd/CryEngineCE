@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <EditorGeometry.h>
+
 struct SEditorPaintBrush;
 
 class CImageEx;
@@ -196,7 +198,7 @@ private:
 	// removed tiles till we reach the limit
 	void ConsiderGarbageCollection();
 
-	void ClipTileRect(CRect& inoutRect) const;
+	void ClipTileRect(SEditorRect& inoutRect) const;
 
 	// Return:
 	//   true = save needed

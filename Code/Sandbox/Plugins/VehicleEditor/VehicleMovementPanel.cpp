@@ -1,194 +1,103 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#include "stdafx.h"
+#include "StdAfx.h"
 #include "VehicleMovementPanel.h"
-
-#include "Controls/PropertyItem.h"
 
 #include "VehicleData.h"
 #include "VehicleEditorDialog.h"
 #include "VehiclePrototype.h"
 
-IMPLEMENT_DYNAMIC(CVehicleMovementPanel, CWnd)
+#include "QT/Widgets/QVarBlockPropertyTree.h"
 
-CVehicleMovementPanel::CVehicleMovementPanel(CVehicleEditorDialog* pDialog)
-	: m_pVehicle(0)
+#include <QVBoxLayout>
+
+CVehicleMovementPanel::CVehicleMovementPanel(CVehicleEditorDialog* pDialog, QWidget* pParent)
+	: QWidget(pParent)
+	, m_pDialog(pDialog)
+	, m_pProperties(new QVarBlockPropertyTree(this))
 {
-	assert(pDialog); // dialog is needed
-	m_pDialog = pDialog;
-
-	m_pMovementBlock = new CVarBlock;
-	m_pPhysicsBlock = new CVarBlock;
-	m_pTypeBlock = new CVarBlock;
+	CRY_ASSERT(m_pDialog);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(0, 0, 0, 0);
+	pLayout->addWidget(m_pProperties);
+	m_pProperties->SetSelectionCallback([this](IVariable* pVariable) { m_pDialog->OnPropsSelChanged(pVariable); });
 }
 
 CVehicleMovementPanel::~CVehicleMovementPanel()
 {
+	if (m_pTypeVariable)
+		m_pTypeVariable->RemoveOnSetCallback(functor(*this, &CVehicleMovementPanel::OnMovementTypeChange));
 }
 
-BEGIN_MESSAGE_MAP(CVehicleMovementPanel, CWnd)
-ON_WM_CREATE()
-ON_WM_SIZE()
-END_MESSAGE_MAP()
-
-void CVehicleMovementPanel::ExpandProps(CPropertyItem* pItem, bool expand /*=true*/)
+void CVehicleMovementPanel::UpdateVehiclePrototype(CVehiclePrototype* pPrototype)
 {
-	// expand all children and their children
-	for (int i = 0; i < pItem->GetChildCount(); ++i)
-	{
-		CPropertyItem* pChild = pItem->GetChild(i);
-		m_propsCtrl.Expand(pChild, true);
+	CRY_ASSERT(pPrototype);
+	if (m_pTypeVariable)
+		m_pTypeVariable->RemoveOnSetCallback(functor(*this, &CVehicleMovementPanel::OnMovementTypeChange));
 
-		for (int j = 0; j < pChild->GetChildCount(); ++j)
+	m_pVehicle = pPrototype;
+	m_pDisplayBlock = new CVarBlock();
+
+	auto* pTypeVariable = new CVariableEnum<string>();
+	pTypeVariable->SetName("Type");
+	const XmlNodeRef& definition = CVehicleData::GetXMLDef();
+	for (int index = 0; index < definition->getChildCount(); ++index)
+	{
+		XmlNodeRef node = definition->getChild(index);
+		if (strcmp("MovementParams", node->getAttr("name")) != 0)
+			continue;
+		for (int childIndex = 0; childIndex < node->getChildCount(); ++childIndex)
 		{
-			m_propsCtrl.Expand(pChild->GetChild(j), true);
+			const string name = node->getChild(childIndex)->getAttr("name");
+			pTypeVariable->AddEnumItem(name, name);
+		}
+		break;
+	}
+	m_pTypeVariable = pTypeVariable;
+	m_pDisplayBlock->AddVariable(m_pTypeVariable);
+
+	IVariable* pRoot = pPrototype->GetVariable();
+	if (IVariable* pMovement = GetChildVar(pRoot, "MovementParams"))
+	{
+		m_pDisplayBlock->AddVariable(pMovement, "MovementParams");
+		if (pMovement->GetNumVariables() > 0)
+		{
+			const string type = pMovement->GetVariable(0)->GetName();
+			pTypeVariable->Set(type);
 		}
 	}
+	if (IVariable* pPhysics = GetChildVar(pRoot, "Physics"))
+		m_pDisplayBlock->AddVariable(pPhysics);
+
+	pTypeVariable->AddOnSetCallback(functor(*this, &CVehicleMovementPanel::OnMovementTypeChange));
+	RefreshPropertyTree();
 }
 
-void CVehicleMovementPanel::OnMovementTypeChange(IVariable* pVar)
+void CVehicleMovementPanel::OnMovementTypeChange(IVariable* pVariable)
 {
-	// ask if user is sure? :)
+	if (!pVariable || !m_pVehicle)
+		return;
 
-	m_pMovementBlock->DeleteAllVariables();
-
-	// load defaults
 	const IVariable* pDefaults = CVehicleData::GetDefaultVar();
-	IVariable* pRoot = m_pVehicle->GetVariable();
+	IVariable* pMovement = GetChildVar(m_pVehicle->GetVariable(), "MovementParams");
+	IVariable* pDefaultParams = GetChildVar(pDefaults, "MovementParams");
+	if (!pMovement || !pDefaultParams)
+		return;
 
-	if (IVariable* pParams = GetChildVar(pDefaults, "MovementParams"))
-	{
-		string type;
-		pVar->Get(type);
-		CryLog("looking up defaults for movement type %s", type);
-		if (IVariable* pType = GetChildVar(pParams, type))
-		{
-			IVariable* pNewType = pType->Clone(true);
+	string type;
+	pVariable->Get(type);
+	IVariable* pDefaultType = GetChildVar(pDefaultParams, type);
+	if (!pDefaultType)
+		return;
 
-			// fetch property item holding the type var
-			IVariable* pMoveParams = GetChildVar(pRoot, "MovementParams");
-			CPropertyItemPtr pTypeItem = 0;
-			if (pMoveParams && pMoveParams->GetNumVariables() > 0)
-			{
-				// delete old var/item
-				IVariable* pOldType = pMoveParams->GetVariable(0);
-				pTypeItem = m_propsCtrl.GetRootItem()->FindItemByVar(pMoveParams)->FindItemByVar(pOldType);
-				assert(pTypeItem != NULL);
-
-				pTypeItem->RemoveAllChildren();
-				pMoveParams->DeleteVariable(pOldType);
-			}
-			else
-			{
-				pTypeItem = new CPropertyItem(&m_propsCtrl);
-				m_propsCtrl.GetRootItem()->FindItemByVar(pMoveParams)->AddChild(pTypeItem);
-			}
-			pTypeItem->SetVariable(pNewType);
-			if (pMoveParams)
-				pMoveParams->AddVariable(pNewType);
-
-			// expand "Wheeled" subtable if present
-			if (IVariable* pWheeledVar = GetChildVar(pNewType, "Wheeled"))
-				pTypeItem->FindItemByVar(pWheeledVar)->SetExpanded(true);
-		}
-	}
-
-	m_propsCtrl.Invalidate();
-
+	while (pMovement->GetNumVariables() > 0)
+		pMovement->DeleteVariable(pMovement->GetVariable(0));
+	pMovement->AddVariable(pDefaultType->Clone(true));
+	RefreshPropertyTree();
 }
 
-void CVehicleMovementPanel::UpdateVehiclePrototype(CVehiclePrototype* pProt)
+void CVehicleMovementPanel::RefreshPropertyTree()
 {
-	assert(pProt);
-	m_pVehicle = pProt;
-	m_propsCtrl.DeleteAllItems();
-	m_propsCtrl.SetPreSelChangeCallback(functor(*m_pDialog, &CVehicleEditorDialog::OnPropsSelChanged));
-
-	m_pTypeBlock->DeleteAllVariables();
-	m_pMovementBlock->DeleteAllVariables();
-	m_pPhysicsBlock->DeleteAllVariables();
-
-	// get data from root var
-	IVariable* pRoot = pProt->GetVariable();
-
-	// add enum for selecting movement type
-	CVariableEnum<string>* pTypeVar = new CVariableEnum<string>;
-	pTypeVar->SetName("Type");
-
-	{
-		// fetch available movement types
-		const XmlNodeRef& def = CVehicleData::GetXMLDef();
-		XmlNodeRef node;
-		for (int i = 0; i < def->getChildCount(); ++i)
-		{
-			node = def->getChild(i);
-			if (0 == strcmp("MovementParams", node->getAttr("name")))
-			{
-				XmlNodeRef moveNode;
-				for (int j = 0; j < node->getChildCount(); j++)
-				{
-					string name = node->getChild(j)->getAttr("name");
-					pTypeVar->AddEnumItem(name, name);
-				}
-				break;
-			}
-		}
-
-		m_pTypeBlock->AddVariable(pTypeVar, NULL);
-
-		CPropertyItem* pItem = m_propsCtrl.AddVarBlock(m_pTypeBlock);
-		ExpandProps(pItem);
-	}
-
-	// add movementParams
-	if (IVariable* pVar = GetChildVar(pRoot, "MovementParams"))
-	{
-		m_pMovementBlock->AddVariable(pVar, "MovementParams");
-		CPropertyItem* pItem = m_propsCtrl.AddVarBlock(m_pMovementBlock);
-		ExpandProps(pItem);
-
-		// set type enum to actual type
-		if (pVar->GetNumVariables() > 0)
-		{
-			string sType = pVar->GetVariable(0)->GetName();
-			pTypeVar->Set(sType);
-
-			// expand "Wheeled" subtable if present
-			if (IVariable* pWheeledVar = GetChildVar(pVar->GetVariable(0), "Wheeled"))
-				pItem->FindItemByVar(pWheeledVar)->SetExpanded(true);
-		}
-
-	}
-
-	if (IVariable* pVar = GetChildVar(pRoot, "Physics"))
-	{
-		m_pPhysicsBlock->AddVariable(pVar, NULL);
-		CPropertyItem* pItem = m_propsCtrl.AddVarBlock(m_pPhysicsBlock);
-		ExpandProps(pItem);
-	}
-
-	m_pTypeBlock->AddOnSetCallback(functor(*this, &CVehicleMovementPanel::OnMovementTypeChange));
-
-	m_propsCtrl.Invalidate(TRUE);
-}
-
-int CVehicleMovementPanel::OnCreate(LPCREATESTRUCT lpCreateStruct)
-{
-	int nRes = __super::OnCreate(lpCreateStruct);
-
-	m_propsCtrl.Create(WS_CHILD | WS_VISIBLE, CRect(0, 0, 300, 350), this);
-	m_propsCtrl.ExpandAll();
-
-	return nRes;
-}
-
-void CVehicleMovementPanel::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-
-	CRect rc;
-	GetClientRect(rc);
-
-	if (m_propsCtrl.m_hWnd)
-		m_propsCtrl.MoveWindow(0, 0, rc.right, rc.bottom, true);
+	m_pProperties->SetVarBlock(m_pDisplayBlock);
+	m_pProperties->expandAll();
 }

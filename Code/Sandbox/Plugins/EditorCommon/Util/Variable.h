@@ -20,12 +20,6 @@ struct ISplineInterpolator;
 class CUsedResources;
 struct IVariable;
 
-// Temporarily hide warnings about virtual override hidden
-// These happen because we declare "Serialize" method that hides MFC's CObject::Serialize
-#pragma warning(push)
-#pragma warning(disable:4264)
-#pragma warning(disable:4266)
-
 /** IVariableContainer
  *  Interface for all classes that hold child variables
  */
@@ -172,8 +166,8 @@ struct EDITOR_COMMON_API IVariable : public IVariableContainer
 			SItem() {}
 			SItem(const string& name, const string& desc = "") : name(name), desc(desc) {}
 			SItem(const char* name, const char* desc = "") : name(name), desc(desc) {}
-			CString name;
-			CString desc;
+			string name;
+			string desc;
 		};
 		virtual bool        GetItems(IVariable* /* pVar */, std::vector<SItem>& /* items */, string& /* outDialogTitle */) = 0;
 		virtual bool        UseTree() = 0;
@@ -248,13 +242,6 @@ struct EDITOR_COMMON_API IVariable : public IVariableContainer
 	virtual void Get(Ang3& value) const = 0;
 	virtual void Get(Quat& value) const = 0;
 	virtual void Get(string& value) const = 0;
-	inline void  Get(CString& value) const    // for CString conversion
-	{
-		string str;
-		Get(str);
-		value = str.GetString();
-	}
-
 	virtual string GetDisplayValue() const = 0;
 	virtual bool   HasDefaultValue() const = 0;
 
@@ -306,9 +293,6 @@ struct EDITOR_COMMON_API IVariable : public IVariableContainer
 	//! Serialize variable to XML.
 	//////////////////////////////////////////////////////////////////////////
 	virtual void Serialize(XmlNodeRef node, bool load) = 0;
-
-	// From CObject, (not implemented)
-	virtual void Serialize(CArchive& ar) {}
 
 	//////////////////////////////////////////////////////////////////////////
 	// Disables the update callbacks for certain operations in order to avoid
@@ -380,7 +364,7 @@ public:
 	void Set(const string& value)             { assert(0); }
 	void Set(const char* value)               { assert(0); }
 	void SetDisplayValue(const string& value) { Set(value); }
-	void SetDisplayValue(const char* value)   { SetDisplayValue(string(value)); } // for CString conversion
+	void SetDisplayValue(const char* value)   { SetDisplayValue(string(value)); }
 
 	//////////////////////////////////////////////////////////////////////////
 	// Get methods.
@@ -394,12 +378,6 @@ public:
 	void Get(Ang3& value) const   { assert(0); }
 	void Get(Quat& value) const   { assert(0); }
 	void Get(string& value) const { assert(0); }
-	void Get(CString& value) const  // for CString conversion
-	{
-		string str;
-		Get(str);
-		value = str.GetString();
-	}
 	string GetDisplayValue() const { string val; Get(val); return val; }
 
 	//////////////////////////////////////////////////////////////////////////
@@ -589,7 +567,7 @@ public:
 			OnSetValue(false);
 		}
 	}
-	virtual void Set(const char* value) // for CString conversion
+	virtual void Set(const char* value)
 	{
 		Set(string(value));
 	}
@@ -608,7 +586,6 @@ public:
 	// Get methods.
 	//////////////////////////////////////////////////////////////////////////
 	virtual void Get(string& value) const  { value = m_strValue; }
-	virtual void Get(CString& value) const { value = m_strValue.GetString(); }
 
 	virtual bool HasDefaultValue() const
 	{
@@ -788,7 +765,6 @@ template<> struct type_traits<Vec2> : public type_traits_base<IVariable::VECTOR2
 template<> struct type_traits<Vec3> : public type_traits_base<IVariable::VECTOR, false, false, false> {};
 template<> struct type_traits<Vec4> : public type_traits_base<IVariable::VECTOR4, false, false, false> {};
 template<> struct type_traits<Quat> : public type_traits_base<IVariable::QUAT, false, false, false> {};
-template<> struct type_traits<CString> : public type_traits_base<IVariable::STRING, false, false, false> {};
 template<> struct type_traits<string> : public type_traits_base<IVariable::STRING, false, false, false> {};
 //////////////////////////////////////////////////////////////////////////
 
@@ -798,25 +774,7 @@ template<> struct type_traits<string> : public type_traits_base<IVariable::STRIN
 struct type_convertor
 {
 	template<class From, class To>
-	typename std::enable_if<(!std::is_same<From, CString>::value && !std::is_same<To, CString>::value), void>::type operator()(const From& from, To& to) const { assert(0); }
-
-	template<class From, class To>
-	typename std::enable_if<(std::is_same<From, CString>::value && std::is_same<To, CString>::value), void>::type operator()(const From& from, To& to) const { to = from; }
-
-	template<class From>
-	typename std::enable_if<(!std::is_same<From, CString>::value), void>::type operator()(const From& from, CString& to) const
-	{
-		string str;
-		operator()(from, str);
-		to = str.GetString();
-	}
-
-	template<class To>
-	typename std::enable_if<(!std::is_same<To, CString>::value), void>::type operator()(const CString& from, To& to) const
-	{
-		string str = from.GetString();
-		operator()(str, to);
-	}
+	void operator()(const From& from, To& to) const { assert(0); }
 
 	void operator()(const int& from, int& to) const         { to = from; }
 	void operator()(const int& from, bool& to) const        { to = from != 0; }
@@ -940,10 +898,6 @@ inline void init(string& val)
 {
 	// self initializing.
 }
-inline void init(CString& val)
-{
-	// self initializing.
-}
 //////////////////////////////////////////////////////////////////////////
 }
 
@@ -1012,12 +966,6 @@ public:
 	virtual void Get(Vec4& value) const   { GetValue(value); }
 	virtual void Get(Quat& value) const   { GetValue(value); }
 	virtual void Get(string& value) const { GetValue(value); }
-	virtual void Get(CString& value) const // for CString conversion
-	{
-		string str;
-		Get(str);
-		value = str.GetString();
-	}
 
 	virtual bool HasDefaultValue() const
 	{
@@ -1612,7 +1560,6 @@ public:
 };
 
 // Restore warnings about virtual overrides hidden
-#pragma warning(pop)
 
 // RAII suppressor of update commands for CSmartVariables
 template<typename T>

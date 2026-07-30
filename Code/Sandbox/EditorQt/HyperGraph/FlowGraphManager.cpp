@@ -364,7 +364,7 @@ enum UIEnumType
 namespace
 {
 
-float GetValue(const CString& s, const char* token)
+float GetValue(const string& s, const char* token)
 {
 	float fValue = 0.0f;
 	int pos = s.Find(token);
@@ -374,7 +374,7 @@ float GetValue(const CString& s, const char* token)
 		pos = s.Find('=', pos + 1);
 		if (pos >= 0)
 		{
-			sscanf(s.GetString() + pos + 1, "%f", &fValue);
+			sscanf(s.c_str() + pos + 1, "%f", &fValue);
 		}
 	}
 	return fValue;
@@ -382,7 +382,7 @@ float GetValue(const CString& s, const char* token)
 
 float GetValue(const char* s, const char* token)
 {
-	return GetValue(CString(s), token);
+	return GetValue(string(s), token);
 }
 
 }
@@ -592,12 +592,12 @@ IVariable* CFlowGraphManager::MakeInVar(const SInputPortConfig* pPortConfig, uin
 		{
 			// parse UI config, if a certain datatype is specified
 			// ui_dt=datatype
-			CString uiConfig(pPortConfig->sUIConfig);
+			string uiConfig(pPortConfig->sUIConfig);
 			const char* prefix = "dt=";
 			const int pos = uiConfig.Find(prefix);
 			if (pos >= 0)
 			{
-				CString dt = uiConfig.Mid(pos + 3); // 3==strlen(prefix)
+				string dt = uiConfig.Mid(pos + 3); // 3==strlen(prefix)
 				dt = dt.SpanExcluding(" ,");
 				dt += "_";
 				mapEntry = FlowGraphVariables::FindEntry(dt);
@@ -850,7 +850,7 @@ CHyperFlowGraph* CFlowGraphManager::CreateEditorGraphForModule(IFlowGraphModule*
 	assert(pModule);
 	if (pModule)
 	{
-		CString filename = pModule->GetPath();
+		string filename = pModule->GetPath();
 		IFlowGraph* pIGraph = pModule->GetRootGraph();
 
 		CHyperFlowGraph* pFlowGraph = new CHyperFlowGraph(this, pIGraph);
@@ -858,12 +858,13 @@ CHyperFlowGraph* CFlowGraphManager::CreateEditorGraphForModule(IFlowGraphModule*
 		pFlowGraph->SetName(pModule->GetName());
 
 		// load editor side data, such as comments and node positions plus the runtime data
-		pFlowGraph->Load(filename.GetString());
+		pFlowGraph->Load(filename.c_str());
 
 		// if module is in a subfolder, extract the folder name
 		// to use as a group in the FG editor window
-		CString groupName = filename.MakeLower();
-		CString moduleFolder = "flowgraphmodules\\";
+		string groupName = filename;
+		groupName.MakeLower();
+		const string moduleFolder = "flowgraphmodules\\";
 		const int moduleFolderLength = moduleFolder.GetLength();
 		int offset = groupName.Find(moduleFolder);
 		int offset2 = groupName.Find("\\", offset + moduleFolderLength);
@@ -871,7 +872,7 @@ CHyperFlowGraph* CFlowGraphManager::CreateEditorGraphForModule(IFlowGraphModule*
 		{
 			groupName.Truncate(offset2);
 			groupName = groupName.Right(offset2 - offset - moduleFolderLength);
-			pFlowGraph->SetGroupName(groupName);
+			pFlowGraph->SetGroupName(groupName.c_str());
 		}
 
 		return pFlowGraph;
@@ -944,12 +945,12 @@ CFlowNode* CFlowGraphManager::CreateSelectedEntityNode(CHyperFlowGraph* pFlowGra
 }
 
 //////////////////////////////////////////////////////////////////////////
-CHyperFlowGraph* CFlowGraphManager::CreateGraphForMatFX(IFlowGraphPtr pFG, const CString& filepath)
+CHyperFlowGraph* CFlowGraphManager::CreateGraphForMatFX(IFlowGraphPtr pFG, const string& filepath)
 {
 	CHyperFlowGraph* pFlowGraph = new CHyperFlowGraph(this, pFG.get());
 	IFlowGraph* const pRuntimeGraph = pFlowGraph->GetIFlowGraph();
 
-	stack_string fileName = PathUtil::GetFileName(filepath.GetString());
+	stack_string fileName = PathUtil::GetFileName(filepath.c_str());
 	pFlowGraph->SetName(fileName);
 
 	stack_string debugName = "[Material FX] ";
@@ -957,7 +958,7 @@ CHyperFlowGraph* CFlowGraphManager::CreateGraphForMatFX(IFlowGraphPtr pFG, const
 	pRuntimeGraph->SetDebugName(debugName);
 	pRuntimeGraph->SetType(IFlowGraph::eFGT_MaterialFx);
 
-	pFlowGraph->Load(filepath.GetString());
+	pFlowGraph->Load(filepath.c_str());
 
 	return pFlowGraph;
 }
@@ -1021,7 +1022,7 @@ void CFlowGraphManager::OpenFlowGraphView(IFlowGraph* pIFlowGraph)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFlowGraphManager::GetAvailableGroups(std::set<CString>& outGroups, bool bActionGraphs)
+void CFlowGraphManager::GetAvailableGroups(std::set<string>& outGroups, bool bActionGraphs)
 {
 	std::vector<CHyperFlowGraph*>::iterator iter = m_graphs.begin();
 	while (iter != m_graphs.end())
@@ -1034,8 +1035,8 @@ void CFlowGraphManager::GetAvailableGroups(std::set<CString>& outGroups, bool bA
 				CEntityObject* pEntity = pGraph->GetEntity();
 				if (pEntity && pEntity->CheckFlags(OBJFLAG_PREFAB) == false)
 				{
-					CString& groupName = pGraph->GetGroupName();
-					if (groupName.IsEmpty() == false)
+					const string& groupName = pGraph->GetGroupName();
+					if (!groupName.empty())
 						outGroups.insert(groupName);
 				}
 			}
@@ -1044,8 +1045,8 @@ void CFlowGraphManager::GetAvailableGroups(std::set<CString>& outGroups, bool bA
 				IAIAction* pAction = pGraph->GetAIAction();
 				if (pAction)
 				{
-					CString& groupName = pGraph->GetGroupName();
-					if (groupName.IsEmpty() == false)
+					const string& groupName = pGraph->GetGroupName();
+					if (!groupName.empty())
 						outGroups.insert(groupName);
 				}
 			}
@@ -1055,7 +1056,7 @@ void CFlowGraphManager::GetAvailableGroups(std::set<CString>& outGroups, bool bA
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFlowGraphManager::UpdateLayerName(const CString& oldName, const CString& name)
+void CFlowGraphManager::UpdateLayerName(const string& oldName, const string& name)
 {
 	if (!gEnv->pFlowSystem)
 		return;
@@ -1079,7 +1080,7 @@ void CFlowGraphManager::UpdateLayerName(const CString& oldName, const CString& n
 				if (pVarBlock)
 				{
 					IVariable* pVar = pVarBlock->FindVariable("Layer");
-					CString layerName;
+					string layerName;
 					pVar->Get(layerName);
 					if (layerName == oldName)
 					{

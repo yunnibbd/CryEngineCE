@@ -19,19 +19,12 @@ struct IPhysicalWorld;
 #include "CrySystem\ISystem.h"
 #include "Resource.h"
 
-#define DECLARE_DYNAMIC(X)
-#define IMPLEMENT_DYNAMIC(X,Y)
 #define REGISTER_CVAR2(A,B,C,D,E)
 #define _CRY_DEFAULT_MALLOC_ALIGNMENT 4
 #define MK_ALT 0x20
 
-inline struct {
-	static HCURSOR LoadCursor(int id) { return ::LoadCursor(GetModuleHandle(0), MAKEINTRESOURCE(id)); }
-} *AfxGetApp() { return nullptr; }
-
 enum EMouseEvent { eMouseLDown, eMouseLUp, eMouseMove };
 
-typedef Vec2i CPoint;
 #undef ColorF
 typedef Vec3 ColorF;
 
@@ -66,7 +59,7 @@ public:
 	virtual string GetDisplayName() const { return nullptr; }
 	virtual void   Display(SDisplayContext& dc) {}
 	virtual bool   OnSetCursor(CViewport* view) { return true; }
-	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, CPoint& point, int flags) { return true; }
+	virtual bool   MouseCallback(CViewport* view, EMouseEvent event, POINT& point, int flags) { return true; }
 };
 
 struct ISkeletonPose {

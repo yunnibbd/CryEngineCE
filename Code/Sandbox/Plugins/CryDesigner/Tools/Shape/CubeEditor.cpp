@@ -18,7 +18,7 @@ void CubeEditor::Enter()
 {
 	__super::Enter();
 	m_BrushAABB = AABB(Vec3(0, 0, 0), Vec3(0, 0, 0));
-	m_CurMousePos = CPoint(-1, -1);
+	m_CurMousePos = SDesignerPoint(-1, -1);
 }
 
 void CubeEditor::Leave()
@@ -37,7 +37,7 @@ BrushVec2 ConvertTwoPositionsToDirInViewport(CViewport* view, const Vec3& v0, co
 	return vDir;
 }
 
-bool CubeEditor::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool CubeEditor::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (nFlags & MK_SHIFT)
 	{
@@ -54,7 +54,7 @@ bool CubeEditor::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool CubeEditor::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool CubeEditor::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!m_DS.m_bPressingShift)
 	{
@@ -229,7 +229,7 @@ BrushVec3 CubeEditor::Snap(const BrushVec3& vPos) const
 	return snapped;
 }
 
-bool CubeEditor::GetBrushPos(CViewport* view, CPoint point, BrushVec3& outPos, BrushVec3& outPickedPos, BrushVec3* pOutNormal)
+bool CubeEditor::GetBrushPos(CViewport* view, SDesignerPoint point, BrushVec3& outPos, BrushVec3& outPickedPos, BrushVec3* pOutNormal)
 {
 	BrushPlane plane;
 	if (GetModel()->QueryPosition(GetDesigner()->GetRay(), outPickedPos, &plane))
@@ -257,7 +257,7 @@ bool CubeEditor::GetBrushPos(CViewport* view, CPoint point, BrushVec3& outPos, B
 	return false;
 }
 
-bool CubeEditor::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool CubeEditor::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!m_DS.m_bPressingShift)
 		m_BrushAABB = GetBrushBox(view, point);
@@ -271,7 +271,7 @@ bool CubeEditor::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 			BrushVec2 vForwardDirInViewport = ConvertTwoPositionsToDirInViewport(view, vWorldPivot, vWorldPivot + GetBaseObject()->GetWorldTM().GetColumn1());
 			BrushVec2 vUpDirInViewport = ConvertTwoPositionsToDirInViewport(view, vWorldPivot, vWorldPivot + GetBaseObject()->GetWorldTM().GetColumn2());
 
-			CPoint startPosInViewport = view->WorldToView(vWorldPivot);
+			SDesignerPoint startPosInViewport = view->WorldToView(vWorldPivot);
 
 			BrushVec2 dir = BrushVec2(point.x - startPosInViewport.x, point.y - startPosInViewport.y).GetNormalized();
 
@@ -324,7 +324,7 @@ bool CubeEditor::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool CubeEditor::OnMouseWheel(CViewport* view, UINT nFlags, CPoint point)
+bool CubeEditor::OnMouseWheel(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!(nFlags & MK_CONTROL))
 		return false;
@@ -366,7 +366,7 @@ void CubeEditor::DisplayBrush(SDisplayContext& dc)
 	}
 }
 
-AABB CubeEditor::GetBrushBox(CViewport* view, CPoint point)
+AABB CubeEditor::GetBrushBox(CViewport* view, SDesignerPoint point)
 {
 	BrushVec3 vBrushPos, vPickedPos, vNormal;
 	if (!GetBrushPos(view, point, vBrushPos, vPickedPos, &vNormal))

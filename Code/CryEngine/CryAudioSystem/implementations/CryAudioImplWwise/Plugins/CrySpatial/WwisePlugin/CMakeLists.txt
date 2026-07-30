@@ -5,7 +5,6 @@ start_sources()
 sources_platform(WINDOWS)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Header Files"
-		"CrySpatial.h"
 		"CrySpatialAttachmentPlugin.h"
 		"CrySpatialPlugin.h"
 		"resource.h"
@@ -53,7 +52,7 @@ end_sources()
 #END-FILE-LIST
 
 #Defines
-add_definitions(-DUNICODE -D_UNICODE -D_USRDLL -D_AFXDLL -DWWISE_AUTHORING -DAUDIOKINETIC -DAKSOUNDENGINE_DLL)
+add_definitions(-DUNICODE -D_UNICODE -D_USRDLL -DWWISE_AUTHORING -DAUDIOKINETIC -DAKSOUNDENGINE_DLL)
 
 if (AUDIO_WWISE AND NOT OPTION_STATIC_LINKING)
 CryEngineModule(CrySpatialWwise PCH "stdafx.cpp" SOLUTION_FOLDER "CryEngine/Audio/Implementations/Wwise/Plugins/CrySpatial")

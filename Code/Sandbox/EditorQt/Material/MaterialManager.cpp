@@ -15,6 +15,7 @@
 #include "Terrain/TerrainManager.h"
 #include "Util/BoostPythonHelpers.h"
 #include "MaterialSender.h"
+#include "Controls/QuestionDialog.h"
 
 #include <AssetSystem/AssetManager.h>
 #include <AssetSystem/Browser/AssetBrowserDialog.h>
@@ -1105,7 +1106,7 @@ void CMaterialManager::Command_Delete()
 		string str;
 		str.Format(_T("Delete Material %s?\r\nNote: Material file %s will also be deleted."),
 		           (const char*)pMtl->GetName(), (const char*)pMtl->GetFilename());
-		if (MessageBox(AfxGetMainWnd()->GetSafeHwnd(), str, _T("Delete Confirmation"), MB_YESNO | MB_ICONQUESTION) == IDYES)
+		if (CQuestionDialog::SQuestion(QObject::tr("Delete Confirmation"), QString::fromLocal8Bit(str.c_str())) == QDialogButtonBox::Yes)
 		{
 			DeleteMaterial(pMtl);
 			SetCurrentMaterial(0);
@@ -1138,7 +1139,7 @@ void CMaterialManager::Command_CreateTerrainLayer()
 
 	if (pLayer)
 	{
-		MessageBox(AfxGetMainWnd()->GetSafeHwnd(), _T("There's already a terrain layer with that material."), _T("Existing layer"), MB_ICONEXCLAMATION);
+		CQuestionDialog::SWarning(QObject::tr("Existing layer"), QObject::tr("There's already a terrain layer with that material."));
 	}
 	else
 	{
@@ -1179,7 +1180,7 @@ void CMaterialManager::Command_AssignToSelection()
 			}
 			if (!bAllDesignerObject)
 			{
-				if (MessageBox(AfxGetMainWnd()->GetSafeHwnd(), _T("You can assign submaterials to objects only for preview purpose. This assignment will not be saved with the level and will not be exported to the game."), _T("Assign Submaterial"), MB_OKCANCEL | MB_ICONINFORMATION) == IDCANCEL)
+				if (CQuestionDialog::SQuestion(QObject::tr("Assign Submaterial"), QObject::tr("You can assign submaterials to objects only for preview purpose. This assignment will not be saved with the level and will not be exported to the game."), QDialogButtonBox::Ok | QDialogButtonBox::Cancel) == QDialogButtonBox::Cancel)
 					return;
 			}
 		}
@@ -1196,7 +1197,7 @@ void CMaterialManager::Command_AssignToSelection()
 	CViewport* pViewport = GetIEditorImpl()->GetActiveView();
 	if (pViewport)
 	{
-		pViewport->Drop(CPoint(-1, -1), pMtl);
+		pViewport->Drop(POINT{ -1, -1 }, pMtl);
 	}
 }
 
@@ -1216,7 +1217,7 @@ void CMaterialManager::Command_ResetSelection()
 	CViewport* pViewport = GetIEditorImpl()->GetActiveView();
 	if (pViewport)
 	{
-		pViewport->Drop(CPoint(-1, -1), 0);
+		pViewport->Drop(POINT{ -1, -1 }, 0);
 	}
 }
 

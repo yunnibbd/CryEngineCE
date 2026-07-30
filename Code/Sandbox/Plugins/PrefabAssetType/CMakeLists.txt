@@ -14,7 +14,7 @@ add_sources("NoUberFile"
 end_sources()
 
 
-CryEditorPlugin(PrefabAssetType PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(PrefabAssetType PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 
 # PrefabManager stuff
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	

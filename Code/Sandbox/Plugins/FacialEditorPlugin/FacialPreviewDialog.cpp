@@ -4,7 +4,7 @@
 #include "FacialPreviewDialog.h"
 #include "FacialEdContext.h"
 #include "ModelViewport.h"
-#include "QMfcApp/qmfcviewporthost.h"
+#include "QViewportPane.h"
 #include "Resource.h"
 #include "Util/Variable.h"
 #include "IUndoObject.h"
@@ -12,14 +12,10 @@
 #include <CryRenderer/IRenderAuxGeom.h>
 #include <CryAnimation/ICryAnimation.h>
 #include <CryCore/ScopeGuard.h>
-
-IMPLEMENT_DYNAMIC(CFacialPreviewDialog, CToolbarDialog)
-
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFacialPreviewDialog, CToolbarDialog)
-ON_WM_SIZE()
-ON_WM_MOUSEWHEEL()
-END_MESSAGE_MAP()
+#include <QPushButton>
+#include <QSettings>
+#include <QVBoxLayout>
+#include <QWheelEvent>
 
 enum ForcedRotationEntries
 {
@@ -87,84 +83,35 @@ public:
 //////////////////////////////////////////////////////////////////////////
 // CFacialPreviewDialog
 //////////////////////////////////////////////////////////////////////////
-CFacialPreviewDialog::CFacialPreviewDialog()
-	: CToolbarDialog(IDD_DATABASE, NULL)
-	, m_pViewportHost(nullptr)
+CFacialPreviewDialog::CFacialPreviewDialog(QWidget* pParent)
+	: QWidget(pParent)
+	, m_pModelViewport(new CModelViewportFE)
+	, m_pContext(nullptr)
 {
-	m_pContext = 0;
-	m_pModelViewport = 0;
-	m_hAccelerators = 0;
-}
-
-//////////////////////////////////////////////////////////////////////////
-CFacialPreviewDialog::~CFacialPreviewDialog()
-{
-	// Save values to registry.
-	XmlNodeRef node = XmlHelpers::CreateXmlNode("Vars");
-	m_vars.Serialize(node, false);
-	AfxGetApp()->WriteProfileString("FEPreviewSettings", "Vars", node->getXML());
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialPreviewDialog::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-
-	CRect rcClient;
-	GetClientRect(rcClient);
-
-	CRect rctb = rcClient;
-	rctb.bottom = rctb.top + 24;
-	m_wndToolBar.MoveWindow(rctb);
-
-	rcClient.top = rctb.bottom;
-
-	if (m_pViewportHost)
-	{
-		m_pViewportHost->SetClientRect(rcClient);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialPreviewDialog::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CFacialPreviewDialog::OnInitDialog()
-{
-	m_hAccelerators = LoadAccelerators(AfxGetApp()->m_hInstance, MAKEINTRESOURCE(IDR_FACED_MENU));
-
-	VERIFY(m_wndToolBar.CreateToolBar(WS_VISIBLE | WS_CHILD | CBRS_TOOLTIPS | CBRS_GRIPPER, this, AFX_IDW_TOOLBAR));
-	VERIFY(m_wndToolBar.LoadToolBar(IDR_MATERIAL_BROWSER));
-	m_wndToolBar.SetFlags(xtpFlagStretched);
-	m_wndToolBar.EnableCustomization(FALSE);
-
-	CRect rcClient;
-	GetClientRect(rcClient);
-
-	m_pModelViewport = new CModelViewportFE;
-
-	CRect toolbarRect;
-	m_wndToolBar.GetClientRect(toolbarRect);
-	rcClient.top = toolbarRect.bottom;
-	m_pViewportHost = new QMfcViewportHost(this, m_pModelViewport, rcClient);
-
+	auto* pCenterButton = new QPushButton(tr("Center on Head"), this);
+	connect(pCenterButton, &QPushButton::clicked, this, &CFacialPreviewDialog::OnCenterOnHead);
+	auto* pViewportWidget = new QViewportWidget(m_pModelViewport);
+	pViewportWidget->setMinimumSize(50, 50);
+	m_pModelViewport->SetViewWidget(pViewportWidget);
 	m_pModelViewport->SetType(ET_ViewportModel);
 
-	m_vars.AddVariable(m_bLookIK, _T("LookIK"));
-	m_vars.AddVariable(m_bLookIKEyesOnly, _T("LookIK Eyes Only"));
-	m_vars.AddVariable(m_bShowEyeVectors, _T("Show Eye Vectors"));
-	m_vars.AddVariable(m_fLookIKOffsetX, _T("Look IK Offset X"));
-	m_vars.AddVariable(m_fLookIKOffsetY, _T("Look IK Offset Y"));
-	m_vars.AddVariable(m_bProceduralAnimation, _T("Procedural Animation"));
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(1, 1, 1, 1);
+	pLayout->addWidget(pCenterButton, 0, Qt::AlignLeft);
+	pLayout->addWidget(pViewportWidget, 1);
+
+	m_vars.AddVariable(m_bLookIK, "LookIK");
+	m_vars.AddVariable(m_bLookIKEyesOnly, "LookIK Eyes Only");
+	m_vars.AddVariable(m_bShowEyeVectors, "Show Eye Vectors");
+	m_vars.AddVariable(m_fLookIKOffsetX, "Look IK Offset X");
+	m_vars.AddVariable(m_fLookIKOffsetY, "Look IK Offset Y");
+	m_vars.AddVariable(m_bProceduralAnimation, "Procedural Animation");
 	for (int i = 0; i < m_pModelViewport->GetVarObject()->GetNumVariables(); ++i)
 	{
-		IVariable* var = m_pModelViewport->GetVarObject()->GetVariable(i);
-		IVariable* clone = var->Clone(true);
-		clone->Wire(var);
-		m_vars.AddVariable(*static_cast<CVariableBase*>(clone), clone->GetName());
+		IVariable* pVariable = m_pModelViewport->GetVarObject()->GetVariable(i);
+		IVariable* pClone = pVariable->Clone(true);
+		pClone->Wire(pVariable);
+		m_vars.AddVariable(*static_cast<CVariableBase*>(pClone), pClone->GetName());
 	}
 
 	m_bLookIK.AddOnSetCallback(functor(*this, &CFacialPreviewDialog::OnLookIKChanged));
@@ -177,20 +124,24 @@ BOOL CFacialPreviewDialog::OnInitDialog()
 	m_bProceduralAnimation.AddOnSetCallback(functor(*this, &CFacialPreviewDialog::OnProceduralAnimationChanged));
 	m_bProceduralAnimation = false;
 
-	CString xml = AfxGetApp()->GetProfileString("FEPreviewSettings", "Vars");
-	if (!xml.IsEmpty())
+	QSettings settings;
+	const QByteArray xml = settings.value(QStringLiteral("FacialEditor/Preview/Vars")).toString().toLocal8Bit();
+	if (!xml.isEmpty())
 	{
-		XmlNodeRef node = XmlHelpers::LoadXmlFromBuffer(xml.GetBuffer(), xml.GetLength());
+		XmlNodeRef node = XmlHelpers::LoadXmlFromBuffer(xml.constData(), xml.size());
 		if (node)
-		{
 			m_vars.Serialize(node, true);
-		}
 	}
+}
 
-	RecalcLayout();
-	//MoveWindow(&rect);
-	ShowWindow(SW_SHOW);
-	return TRUE;
+//////////////////////////////////////////////////////////////////////////
+CFacialPreviewDialog::~CFacialPreviewDialog()
+{
+	// Save values to registry.
+	XmlNodeRef node = XmlHelpers::CreateXmlNode("Vars");
+	m_vars.Serialize(node, false);
+	QSettings settings;
+	settings.setValue(QStringLiteral("FacialEditor/Preview/Vars"), QString::fromLocal8Bit(node->getXML()));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -428,19 +379,14 @@ void CFacialPreviewDialog::SetForcedEyeRotation(const Quat& rotation, EyeType ey
 	}
 }
 
-BOOL CFacialPreviewDialog::PreTranslateMessage(MSG* pMsg)
+void CFacialPreviewDialog::wheelEvent(QWheelEvent* pEvent)
 {
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST && m_hAccelerators)
-		return ::TranslateAccelerator(m_hWnd, m_hAccelerators, pMsg);
-	return CDialog::PreTranslateMessage(pMsg);
-}
-
-BOOL CFacialPreviewDialog::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
-{
-	CFacialEdContext::MoveToKeyDirection direction = (zDelta < 0 ? CFacialEdContext::MoveToKeyDirectionBackward : CFacialEdContext::MoveToKeyDirectionForward);
+	const CFacialEdContext::MoveToKeyDirection direction = pEvent->angleDelta().y() < 0
+		? CFacialEdContext::MoveToKeyDirectionBackward
+		: CFacialEdContext::MoveToKeyDirectionForward;
 	if (m_pContext)
 		m_pContext->MoveToFrame(direction);
-	return TRUE;
+	pEvent->accept();
 }
 
 //////////////////////////////////////////////////////////////////////////

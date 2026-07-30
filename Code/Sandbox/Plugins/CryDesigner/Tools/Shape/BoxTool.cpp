@@ -19,7 +19,7 @@ void BoxTool::Serialize(Serialization::IArchive& ar)
 	m_BoxParameter.Serialize(ar);
 }
 
-void BoxTool::OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, CPoint point)
+void BoxTool::OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnLButtonDownAboutPlaceStartingPointPhase(view, nFlags, point);
 
@@ -28,7 +28,7 @@ void BoxTool::OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nF
 	s_SnappingHelper.Init(GetModel());
 }
 
-bool BoxTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool BoxTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnLButtonDown(view, nFlags, point);
 
@@ -38,7 +38,7 @@ bool BoxTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool BoxTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool BoxTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase == eBoxPhase_DrawRectangle)
 	{
@@ -57,7 +57,7 @@ bool BoxTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool BoxTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool BoxTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnMouseMove(view, nFlags, point);
 

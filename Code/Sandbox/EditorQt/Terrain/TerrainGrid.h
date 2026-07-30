@@ -2,6 +2,7 @@
 
 #pragma once
 #include "SandboxAPI.h"
+#include <EditorGeometry.h>
 
 /** Represent single terrain sector.
  */
@@ -33,22 +34,22 @@ public:
 	void SetResolution(int resolution);
 
 	//! Get terrain sector.
-	CTerrainSector* GetSector(CPoint sector);
+	CTerrainSector* GetSector(SEditorPoint sector);
 
 	//! Lock texture of sector and return texture id.
-	int  LockSectorTexture(CPoint sector, const uint32 dwTextureResolution, bool& bTextureWasRecreated);
-	void UnlockSectorTexture(CPoint sector);
+	int  LockSectorTexture(SEditorPoint sector, const uint32 dwTextureResolution, bool& bTextureWasRecreated);
+	void UnlockSectorTexture(SEditorPoint sector);
 
 	//////////////////////////////////////////////////////////////////////////
 	// Coordinate conversions.
 	//////////////////////////////////////////////////////////////////////////
-	void   GetSectorRect(CPoint sector, CRect& rect);
+	void   GetSectorRect(SEditorPoint sector, SEditorRect& rect);
 	//! Map from sector coordinates to texture coordinates.
-	CPoint SectorToTexture(CPoint sector);
+	SEditorPoint SectorToTexture(SEditorPoint sector);
 	//! Map world position to sector space.
-	CPoint WorldToSector(const Vec3& wp);
+	SEditorPoint WorldToSector(const Vec3& wp);
 	//! Map sector coordinates to world coordinates.
-	Vec3   SectorToWorld(CPoint sector);
+	Vec3   SectorToWorld(SEditorPoint sector);
 	//! Map world position to texture space.
 	Vec2   WorldToTexture(const Vec3& wp);
 

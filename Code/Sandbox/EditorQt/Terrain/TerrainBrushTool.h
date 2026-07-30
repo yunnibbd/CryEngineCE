@@ -3,6 +3,7 @@
 
 #include "LevelEditor/Tools/EditTool.h"
 #include "LevelEditor/Tools/EditToolClassDesc.h"
+#include <EditorGeometry.h>
 #include <Util/Image.h>
 
 struct CTerrainBrush
@@ -79,7 +80,7 @@ private:
 	static CTerrainBrush s_sharedBrush;
 
 	CTerrainBrush        m_brush;
-	CPoint               m_LMButtonDownPoint;
+	SEditorPoint         m_LMButtonDownPoint;
 	EPaintMode           m_nPaintingMode;
 	const char* const    m_szPersonalizationModuleName;
 };

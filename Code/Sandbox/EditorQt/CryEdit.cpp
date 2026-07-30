@@ -403,16 +403,16 @@ private:
 //    article Q141752	to locate the previous instance of the application. .
 BOOL CCryEditApp::FirstInstance(bool bForceNewInstance)
 {
-	CWnd* pwndFirst = CWnd::FindWindow(_T("CryEditorClass"), NULL);
-	if (pwndFirst && !bForceNewInstance)
+	HWND firstWindow = ::FindWindow(_T("CryEditorClass"), nullptr);
+	if (firstWindow && !bForceNewInstance)
 	{
 		// another instance is already running - activate it
-		CWnd* pwndPopup = pwndFirst->GetLastActivePopup();
-		pwndFirst->SetForegroundWindow();
-		if (pwndFirst->IsIconic())
-			pwndFirst->ShowWindow(SW_SHOWNORMAL);
-		if (pwndFirst != pwndPopup)
-			pwndPopup->SetForegroundWindow();
+		HWND popupWindow = ::GetLastActivePopup(firstWindow);
+		::SetForegroundWindow(firstWindow);
+		if (::IsIconic(firstWindow))
+			::ShowWindow(firstWindow, SW_SHOWNORMAL);
+		if (popupWindow && firstWindow != popupWindow)
+			::SetForegroundWindow(popupWindow);
 
 		return FALSE;
 	}
@@ -423,8 +423,8 @@ BOOL CCryEditApp::FirstInstance(bool bForceNewInstance)
 		WNDCLASS wndcls;
 		ZeroStruct(wndcls);
 		wndcls.style = CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW;
-		//wndcls.lpfnWndProc = EditorWndProc;
-		wndcls.hInstance = AfxGetInstanceHandle();
+		wndcls.lpfnWndProc = ::DefWindowProc;
+		wndcls.hInstance = ::GetModuleHandle(nullptr);
 		//wndcls.hIcon = LoadIcon(0,IDR_MAINFRAME); // or load a different icon.
 		//wndcls.hCursor = LoadCursor(0,IDC_ARROW);
 		wndcls.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
@@ -434,9 +434,9 @@ BOOL CCryEditApp::FirstInstance(bool bForceNewInstance)
 		wndcls.lpszClassName = _T("CryEditorClass");
 
 		// Register the new class and exit if it fails
-		if (!AfxRegisterClass(&wndcls))
+		if (!::RegisterClass(&wndcls) && ::GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
 		{
-			TRACE("Class Registration Failed\n");
+			CryLogAlways("Class Registration Failed");
 			return FALSE;
 		}
 
@@ -657,12 +657,8 @@ bool CCryEditApp::InitInstance()
 	////////////////////////////////////////////////////////////////////////
 	CProcessInfo::LoadPSApi();
 
-	InitCommonControls();    // initialize common control library
-
 	// Init COM services
 	CoInitialize(NULL);
-	// Initialize RichEditCtrl.
-	AfxInitRichEdit2();
 
 	// Initialize GDI+
 	Gdiplus::GdiplusStartupInput gdiplusstartupinput;

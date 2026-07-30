@@ -147,14 +147,14 @@ bool CPluginManager::LoadPlugins(const char* pPathWithMask)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
 
-	CString strPath = PathUtil::GetPathWithoutFilename(pPathWithMask).c_str();
+	string strPath = PathUtil::GetPathWithoutFilename(pPathWithMask);
 	string strMask = PathUtil::GetFile(pPathWithMask);
 
 	CLogFile::WriteLine("Loading plugins...");
 
-	if (!PathFileExists(strPath))
+	if (!PathFileExists(strPath.c_str()))
 	{
-		CryLog("Cannot find plugin directory '%s'", strPath.GetBuffer(1));
+		CryLog("Cannot find plugin directory '%s'", strPath.c_str());
 		return false;
 	}
 
@@ -163,7 +163,7 @@ bool CPluginManager::LoadPlugins(const char* pPathWithMask)
 		CFileEnum cDLLFiles;
 		__finddata64_t sFile;
 		char szFilePath[_MAX_PATH];
-		if (cDLLFiles.StartEnumeration(strPath.GetBuffer(1), strMask, &sFile))
+		if (cDLLFiles.StartEnumeration(strPath.c_str(), strMask, &sFile))
 		{
 			do
 			{

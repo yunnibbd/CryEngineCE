@@ -2,154 +2,101 @@
 
 #pragma once
 
-#include "LensFlareElement.h"
-#include "LensFlareUtil.h"
 #include "ILensFlareListener.h"
+#include "LensFlareElement.h"
+#include "LensFlareTreeWidget.h"
+#include "LensFlareUtil.h"
 
 class CLensFlareItem;
 
-class CLensFlareElementTree : public CXTTreeCtrl, public ILensFlareChangeItemListener
+class CLensFlareElementTree final : public CLensFlareTreeWidget, public ILensFlareChangeItemListener
 {
 public:
+	explicit CLensFlareElementTree(QWidget* pParent = nullptr);
+	~CLensFlareElementTree() override;
 
-	CLensFlareElementTree();
-	~CLensFlareElementTree();
-
-	void RegisterListener(ILensFlareChangeElementListener* pListener)
-	{
-		if (pListener)
-			m_LensFlaresElementListeners.push_back(pListener);
-	}
-
-	void UnregisterListener(ILensFlareChangeElementListener* pListener)
-	{
-		if (pListener == NULL)
-			return;
-		std::vector<ILensFlareChangeElementListener*>::iterator ii = m_LensFlaresElementListeners.begin();
-		for (; ii != m_LensFlaresElementListeners.end();)
-		{
-			if (*ii == pListener)
-				ii = m_LensFlaresElementListeners.erase(ii);
-			else
-				++ii;
-		}
-	}
+	void RegisterListener(ILensFlareChangeElementListener* pListener);
+	void UnregisterListener(ILensFlareChangeElementListener* pListener);
 
 	IOpticsElementBasePtr GetOpticsElement() const;
-	CLensFlareItem*       GetLensFlareItem() const
-	{
-		return m_pLensFlareItem;
-	}
+	CLensFlareItem* GetLensFlareItem() const { return m_pLensFlareItem; }
 
 	CLensFlareElement::LensFlareElementPtr AddAtomicElement(EFlareType flareType, IOpticsElementBasePtr pParent);
-	CLensFlareElement::LensFlareElementPtr InsertAtomicElement(int nIndex, EFlareType flareType, IOpticsElementBasePtr pParent);
+	CLensFlareElement::LensFlareElementPtr InsertAtomicElement(int index, EFlareType flareType, IOpticsElementBasePtr pParent);
 	CLensFlareElement::LensFlareElementPtr AddElement(IOpticsElementBasePtr pOptics, IOpticsElementBasePtr pParent);
-	bool                                   AddElement(EFlareType flareType);
+	bool AddElement(EFlareType flareType);
 
-	CLensFlareElement::LensFlareElementPtr GetElement(int nIndex) const
-	{
-		if (nIndex < 0 || nIndex >= m_LensFlareElements.size())
-			return NULL;
-		return m_LensFlareElements[nIndex];
-	}
-
-	int GetElementCount() const
-	{
-		return m_LensFlareElements.size();
-	}
-
+	CLensFlareElement::LensFlareElementPtr GetElement(int index) const;
+	int GetElementCount() const { return static_cast<int>(m_LensFlareElements.size()); }
 	CLensFlareElement::LensFlareElementPtr FindLensFlareElement(IOpticsElementBasePtr pElement) const;
-	void                                   MakeValidElementName(const string& seedName, string& outValidName) const;
-	bool                                   IsExistElement(const string& name) const;
-	void                                   StartEditItem(HTREEITEM hItem);
+	void MakeValidElementName(const string& seedName, string& outValidName) const;
+	bool IsExistElement(const string& name) const;
+	void StartEditItem(QTreeWidgetItem* pItem);
 
-	void                                   OnInternalVariableChange(IVariable* pVar);
-
+	void OnInternalVariableChange(IVariable* pVar);
 	CLensFlareElement::LensFlareElementPtr GetCurrentLensFlareElement() const;
-	CLensFlareElement::LensFlareElementPtr GetLensFlareElement(HTREEITEM hItem) const;
-	void                                   SelectTreeItemByLensFlareElement(const CLensFlareElement* pElement);
-	void                                   UpdateProperty();
-	void                                   UpdateClipboard(const char* type, bool bPasteAtSameLevel);
-	void                                   GatherItemsRecusively(HTREEITEM hItem, CLensFlareElement::LensFlareElementList& outList);
-	IOpticsElementBasePtr                  GetOpticsElementByTreeItem(HTREEITEM hItem) const;
-	HTREEITEM                              GetTreeItemByOpticsElement(const IOpticsElementBasePtr pOptics) const;
-	void                                   InvalidateLensFlareItem()
-	{
-		m_pLensFlareItem = NULL;
-	}
+	CLensFlareElement::LensFlareElementPtr GetLensFlareElement(QTreeWidgetItem* pItem) const;
+	void SelectTreeItemByLensFlareElement(const CLensFlareElement* pElement);
+	void UpdateProperty();
+	void UpdateClipboard(const char* type, bool pasteAtSameLevel);
+	void GatherItemsRecusively(QTreeWidgetItem* pItem, CLensFlareElement::LensFlareElementList& outList);
+	IOpticsElementBasePtr GetOpticsElementByTreeItem(QTreeWidgetItem* pItem) const;
+	QTreeWidgetItem* GetTreeItemByOpticsElement(IOpticsElementBasePtr pOptics) const;
+	void InvalidateLensFlareItem() { m_pLensFlareItem = nullptr; }
 
-	void SelectTreeItemByName(const CString& name);
-	void SelectTreeItemByCursorPos(bool* pOutChanged = NULL);
-
+	void SelectTreeItemByName(const string& name);
+	void SelectTreeItemByCursorPos(bool* pOutChanged = nullptr);
 	void Paste(XmlNodeRef xmlNode);
-	void UpdateLensFlareElement(HTREEITEM hSelectedItem, const CPoint& screenPos);
-	void Drop(XmlNodeRef xmlNode, const CPoint& screenPos);
+	void UpdateLensFlareElement(QTreeWidgetItem* pSelectedItem, const QPoint& screenPos);
+	void Drop(XmlNodeRef xmlNode, const QPoint& screenPos);
 	void UpdateDraggingFromOtherWindow();
 
 protected:
-
-	void                                   UpdateLensFlareItem(CLensFlareItem* pLensFlareItem);
-	void                                   ClearElementList();
-	void                                   DeleteOnesInElementList(CLensFlareElement::LensFlareElementList& elementList);
-	void                                   Reload();
-
-	void                                   OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem);
-	void                                   OnLensFlareDeleteItem(CLensFlareItem* pLensFlareItem);
-
-	void                                   CallChangeListeners();
-
-	void                                   OnNotifyTreeRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	void                                   OnTvnSelchangedTree(NMHDR* pNMHDR, LRESULT* pResult);
-	void                                   OnTvnBeginlabeleditTree(NMHDR* pNMHDR, LRESULT* pResult);
-	void                                   OnTvnItemClicked(NMHDR* pNMHDR, LRESULT* pResult);
-	void                                   OnTvnEndlabeleditTree(NMHDR* pNMHDR, LRESULT* pResult);
-	void                                   OnTvnKeydownTree(NMHDR* pNMHDR, LRESULT* pResult);
-	void                                   OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-
-	void                                   StoreUndo(const CString& undoDescription = "");
-	XmlNodeRef                             CreateXML(const char* type) const;
-	bool                                   GetClipboardList(const char* type, std::vector<LensFlareUtil::SClipboardData>& outList) const;
-
-	CLensFlareElement::LensFlareElementPtr FindRootElement() const;
-	int                                    FindElementIndexByOptics(IOpticsElementBasePtr pOptics) const;
-
-	void                                   AddLensElementRecursively(HTREEITEM hParent, IOpticsElementBasePtr pOptics);
-
-	//! Only the basic operations like following methods must have routine for undoing.
-	CLensFlareElement::LensFlareElementPtr CreateElement(IOpticsElementBasePtr pOptics);
-	void                                   RemoveElement(HTREEITEM hItem);
-	void                                   RemoveAllElements();
-	void                                   RenameElement(CLensFlareElement* pLensFlareElement, const CString& newName);
-	void                                   EnableElement(CLensFlareElement* pLensFlareElement, bool bEnable);
-	void                                   ElementChanged(CLensFlareElement* pPrevLensFlareElement);
-	/////////////////////////////////////////////////////////////////////////////////////////
-
-	afx_msg void OnAddGroup();
-	afx_msg void OnCopy();
-	afx_msg void OnCut();
-	afx_msg void OnPaste();
-	afx_msg void OnClone();
-	afx_msg void OnRenameItem();
-	afx_msg void OnRemoveItem();
-	afx_msg void OnRemoveAll();
-	afx_msg void OnItemUp();
-	afx_msg void OnItemDown();
-	afx_msg void OnMouseMove();
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags);
-
-	void         Cut(bool bPasteAtSameLevel);
-
-	DECLARE_MESSAGE_MAP()
+	void contextMenuEvent(QContextMenuEvent* pEvent) override;
+	void keyPressEvent(QKeyEvent* pEvent) override;
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void mouseMoveEvent(QMouseEvent* pEvent) override;
+	void mouseReleaseEvent(QMouseEvent* pEvent) override;
+	void startDrag(Qt::DropActions supportedActions) override;
 
 private:
+	void UpdateLensFlareItem(CLensFlareItem* pLensFlareItem);
+	void ClearElementList();
+	void DeleteOnesInElementList(CLensFlareElement::LensFlareElementList& elementList);
+	void Reload();
+	void OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem) override;
+	void OnLensFlareDeleteItem(CLensFlareItem* pLensFlareItem) override;
+	void CallChangeListeners();
+	void OnCurrentItemChanged(QTreeWidgetItem* pCurrent, QTreeWidgetItem* pPrevious);
+	void OnItemChanged(QTreeWidgetItem* pItem);
+	void StoreUndo(const string& undoDescription = "");
+	XmlNodeRef CreateXML(const char* type) const;
+	bool GetClipboardList(const char* type, std::vector<LensFlareUtil::SClipboardData>& outList) const;
+	CLensFlareElement::LensFlareElementPtr FindRootElement() const;
+	int FindElementIndexByOptics(IOpticsElementBasePtr pOptics) const;
+	void AddLensElementRecursively(QTreeWidgetItem* pParent, IOpticsElementBasePtr pOptics);
+	CLensFlareElement::LensFlareElementPtr CreateElement(IOpticsElementBasePtr pOptics);
+	void RemoveElement(QTreeWidgetItem* pItem);
+	void RemoveAllElements();
+	void RenameElement(CLensFlareElement* pLensFlareElement, const string& newName);
+	void EnableElement(CLensFlareElement* pLensFlareElement, bool enable);
+	void ElementChanged(CLensFlareElement* pPreviousLensFlareElement);
+	void OnAddGroup();
+	void OnCopy();
+	void OnCut();
+	void OnPaste();
+	void OnClone();
+	void OnRenameItem();
+	void OnRemoveItem();
+	void OnRemoveAll();
+	void OnItemUp();
+	void OnItemDown();
+	void Cut(bool pasteAtSameLevel);
+	QTreeWidgetItem* InsertElementToTree(int index, QTreeWidgetItem* pParent);
+	void UpdateLensFlareElementsRecusively(IOpticsElementBasePtr pOptics);
 
-	HTREEITEM InsertElementToTree(int nIndex, HTREEITEM hParent);
-	void      UpdateLensFlareElementsRecusively(IOpticsElementBasePtr pOptics);
-
-	std::vector<ILensFlareChangeElementListener*>       m_LensFlaresElementListeners;
+	std::vector<ILensFlareChangeElementListener*> m_LensFlaresElementListeners;
 	std::vector<CLensFlareElement::LensFlareElementPtr> m_LensFlareElements;
-	CLensFlareItem* m_pLensFlareItem;
+	CLensFlareItem* m_pLensFlareItem = nullptr;
+	bool m_reloading = false;
 };

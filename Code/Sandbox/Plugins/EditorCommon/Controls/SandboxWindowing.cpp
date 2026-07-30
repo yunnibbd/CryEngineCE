@@ -370,36 +370,10 @@ QWidget* QToolsMenuToolWindowArea::SetupMenu(int currentIndex)
 	QWidget* focusTarget = ownerWidget;
 	QMenu* menuToAttach = nullptr;
 
-	QMFCPaneHost* host = qobject_cast<QMFCPaneHost*>(ownerWidget);
-
-	if (pane) //qt widget
+	if (pane)
 	{
 		menuToAttach = pane->GetPaneMenu();
 		focusTarget = pane->GetWidget();
-	}
-	else if (ownerWidget && host) //Undocked MFC widget
-	{
-
-		if (host)
-		{
-			menuToAttach = CreateDefaultMenu();
-			focusTarget = host;
-		}
-	}
-	else if (ownerWidget && !host) //Docked MFC widget (QTabBar is the owner widget)
-	{
-		for (QObject* object : ownerWidget->children())
-		{
-			QMFCPaneHost* host = qobject_cast<QMFCPaneHost*>(object);
-
-			if (host)
-			{
-				menuToAttach = CreateDefaultMenu();
-				focusTarget = host;
-				break;
-			}
-		}
-
 	}
 
 	m_menuButton->setMenu(menuToAttach);
@@ -420,12 +394,4 @@ void QToolsMenuToolWindowArea::UpdateMenuButtonVisibility()
 	{
 		m_menuButton->setVisible(false);
 	}
-}
-
-QMenu* QToolsMenuToolWindowArea::CreateDefaultMenu()
-{
-	QMenu* helpMenu = new QMenu();
-	QMenu* menuItem = helpMenu->addMenu("Help");
-	menuItem->addAction(GetIEditor()->GetICommandManager()->GetAction("general.help"));
-	return helpMenu;
 }

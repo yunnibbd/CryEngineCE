@@ -15,7 +15,7 @@
 
 namespace Designer
 {
-bool CylinderTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool CylinderTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnMouseMove(view, nFlags, point);
 
@@ -37,7 +37,7 @@ bool CylinderTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool CylinderTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool CylinderTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	EDiscToolPhase origianlPhase = m_Phase;
 

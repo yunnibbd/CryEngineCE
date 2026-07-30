@@ -8,7 +8,6 @@
 #include "Objects/ObjectLoader.h"
 #include "Objects/InspectorWidgetCreator.h"
 #include "Objects/ObjectClassDescFactory.h"
-#include "Util/MFCUtil.h"
 #include "IEditorImpl.h"
 
 //////////////////////////////////////////////////////////////////////////

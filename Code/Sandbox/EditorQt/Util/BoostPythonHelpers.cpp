@@ -20,7 +20,7 @@
 #include "LogFile.h"
 
 #include <Util/FileUtil.h>
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 #include <PathUtils.h>
 
 #include <Cry3DEngine/IRenderNode.h>
@@ -81,7 +81,7 @@ void SPyWrappedProperty::SetProperties(IVariable* pVar)
 		if (pVar->GetDataType() == IVariable::DT_COLOR)
 		{
 			this->type = SPyWrappedProperty::eType_Color;
-			COLORREF col = CMFCUtils::ColorLinearToGamma(ColorF(tempVec3[0], tempVec3[1], tempVec3[2]));
+			COLORREF col = Win32ColorUtils::ColorLinearToGamma(ColorF(tempVec3[0], tempVec3[1], tempVec3[2]));
 			this->property.colorValue.r = (int)GetRValue(col);
 			this->property.colorValue.g = (int)GetGValue(col);
 			this->property.colorValue.b = (int)GetBValue(col);
@@ -274,7 +274,7 @@ PyGameSubMaterial::PyGameSubMaterial(void* pMat, int id)
 	for (iter1 = tMap1.begin(); iter1 != tMap1.end(); ++iter1)
 	{
 		value1->type = SPyWrappedProperty::eType_Color;
-		COLORREF color = CMFCUtils::ColorLinearToGamma(iter1->second);
+		COLORREF color = Win32ColorUtils::ColorLinearToGamma(iter1->second);
 		value1->property.colorValue.r = (int)GetRValue(color);
 		value1->property.colorValue.g = (int)GetGValue(color);
 		value1->property.colorValue.b = (int)GetBValue(color);

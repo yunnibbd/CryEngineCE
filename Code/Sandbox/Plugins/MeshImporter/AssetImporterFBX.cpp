@@ -23,8 +23,6 @@
 #include <Material/MaterialManager.h>
 #include <Material/MaterialHelpers.h>
 
-#include <Util/FileUtil.h> // #TODO Remove dependency to MFCToolPlugin
-
 #include <QDirIterator>
 #include <QFile>
 #include <QTemporaryFile>
@@ -667,7 +665,7 @@ void CAssetImporterFBX::MoveAsset(CAssetImportContext& ctx, const string& assetP
 		const string& fromName = movedFilePath.first;
 		const string& toName = movedFilePath.second;
 
-		if (FileExists(toName) && !IsFileWritable(toName) && !CFileUtil::CompareFiles(toName.c_str(), fromName.c_str()))
+		if (FileExists(toName) && !IsFileWritable(toName) && !FilesAreIdentical(toName, fromName))
 		{
 			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Cannot create asset '%s', because file '%s' is not writable.",
 				assetPath.c_str(), toName.c_str());

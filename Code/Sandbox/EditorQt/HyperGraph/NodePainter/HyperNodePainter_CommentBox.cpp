@@ -117,7 +117,7 @@ void CHyperNodePainter_CommentBox::Paint(CHyperNode* pNode, CDisplayList* pList)
 		pBorderDownRight->SetHitEvent(eSOID_InputTransparent);
 	}
 
-	CString text = pNode->GetName();
+	string text = pNode->GetName();
 	text.Replace('_', ' ');
 	text.Replace("\\n", "\r\n");
 

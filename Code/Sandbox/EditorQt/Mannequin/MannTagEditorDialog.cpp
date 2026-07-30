@@ -9,76 +9,59 @@
 #include <CryGame/IGameFramework.h>
 #include <ICryMannequinEditor.h>
 #include <PathUtils.h>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFile>
+#include <QFileDialog>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QVBoxLayout>
 
-enum
+namespace
 {
-	IDC_SCOPE_TAGS_CONTROL = AFX_IDW_PANE_FIRST
-};
+QString ToQString(const string& value)
+{
+	return QString::fromLocal8Bit(value.c_str());
+}
 
-//////////////////////////////////////////////////////////////////////////
-static CString GetNormalizedFilenameString(const CString& filename)
+string ToString(const QString& value)
 {
-	string normalizedFilename = PathUtil::AbsolutePathToGamePath(filename.GetString());
-	normalizedFilename = PathUtil::ToUnixPath(normalizedFilename);
-	return normalizedFilename.c_str();
+	return value.toLocal8Bit().constData();
+}
 }
 
 //////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CMannTagEditorDialog, CXTResizeDialog)
-ON_BN_CLICKED(IDC_EDIT_TAGS, OnEditTagDefs)
-ON_CBN_SELCHANGE(IDC_FRAGFILE_COMBO, &CMannTagEditorDialog::OnCbnSelchangeFragfileCombo)
-ON_BN_CLICKED(IDC_CREATE_ADB_FILE, &CMannTagEditorDialog::OnBnClickedCreateAdbFile)
-END_MESSAGE_MAP()
+static string GetNormalizedFilenameString(const string& filename)
+{
+	string normalizedFilename = PathUtil::AbsolutePathToGamePath(filename.c_str());
+	normalizedFilename = PathUtil::ToUnixPath(normalizedFilename);
+	return normalizedFilename;
+}
 
 //////////////////////////////////////////////////////////////////////////
-CMannTagEditorDialog::CMannTagEditorDialog(CWnd* pParent, IAnimationDatabase* animDB, FragmentID fragmentID)
-	: CXTResizeDialog(CMannTagEditorDialog::IDD, pParent)
+CMannTagEditorDialog::CMannTagEditorDialog(IAnimationDatabase* animDB, FragmentID fragmentID)
+	: CEditorDialog(QStringLiteral("MannequinTagEditor"))
+	, m_pNameEdit(new QLineEdit(this))
+	, m_pIsPersistent(new QCheckBox(tr("Persistent"), this))
+	, m_pAutoReinstall(new QCheckBox(tr("Auto Update"), this))
+	, m_pTagDefComboBox(new QComboBox(this))
+	, m_pFragFileComboBox(new QComboBox(this))
 	, m_contexts(NULL)
 	, m_animDB(animDB)
 	, m_fragmentID(fragmentID)
 	, m_fragmentName("")
 	, m_nOldADBFileIndex(0)
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-CMannTagEditorDialog::~CMannTagEditorDialog()
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_FRAGMENT_ID_NAME_EDIT, m_nameEdit);
-	DDX_Control(pDX, IDC_IS_PERSISTENT, m_btnIsPersistent);
-	DDX_Control(pDX, IDC_AUTO_REINSTALL_BEST_MATCH, m_btnAutoReinstall);
-	DDX_Control(pDX, IDC_GROUPBOX_SCOPETAGS, m_scopeTagsGroupBox);
-	DDX_Control(pDX, IDC_TAGDEF_COMBO, m_tagDefComboBox);
-	DDX_Control(pDX, IDC_FRAGFILE_COMBO, m_FragFileComboBox);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CMannTagEditorDialog::OnInitDialog()
-{
-	__super::OnInitDialog();
-
+	setWindowTitle(tr("Mannequin FragmentID Editor"));
+	resize(620, 680);
 	m_contexts = CMannequinDialog::GetCurrentInstance()->Contexts();
 
-	CRect rc;
-
-	// Scope selection control
-	m_scopeTagsControl.Create(IDD_DATABASE, &m_scopeTagsGroupBox);
-	m_scopeTagsControl.SetDlgCtrlID(IDC_SCOPE_TAGS_CONTROL);
-	m_scopeTagsGroupBox.GetClientRect(rc);
-	rc.DeflateRect(8, 16, 8, 8);
-	::SetWindowPos(m_scopeTagsControl.GetSafeHwnd(), NULL, rc.left, rc.top, rc.Width(), rc.Height(), SWP_NOZORDER);
-	m_scopeTagsControl.ShowWindow(SW_SHOW);
-
-	// Setup the dialog to edit the FragmentID
 	const char* fragmentName = m_animDB->GetFragmentDefs().GetTagName(m_fragmentID);
-	m_nameEdit.SetWindowText(fragmentName);
+	m_pNameEdit->setText(QString::fromUtf8(fragmentName));
 
 	const SControllerDef* pControllerDef = m_contexts->m_controllerDef;
 	const CTagDefinition& tagDef = pControllerDef->m_scopeIDs;
@@ -92,47 +75,84 @@ BOOL CMannTagEditorDialog::OnInitDialog()
 	tsScopeMask.SetFromInteger(scopeMask);
 	m_scopeTagsControl.SetTagState(STagStateBase(tsScopeMask));
 
-	m_btnIsPersistent.SetCheck((fragmentDef.flags & SFragmentDef::PERSISTENT) != 0);
-	m_btnAutoReinstall.SetCheck((fragmentDef.flags & SFragmentDef::AUTO_REINSTALL_BEST_MATCH) != 0);
+	m_pIsPersistent->setChecked((fragmentDef.flags & SFragmentDef::PERSISTENT) != 0);
+	m_pAutoReinstall->setChecked((fragmentDef.flags & SFragmentDef::AUTO_REINSTALL_BEST_MATCH) != 0);
 
 	InitialiseFragmentTags(pFragTagDef);
 	InitialiseFragmentADBs();
 
-	AutoLoadPlacement("Dialogs\\MannequinTagEditor");
+	auto* pEditTagDefinitions = new QPushButton(tr("Edit..."), this);
+	auto* pTagDefinitionRow = new QHBoxLayout;
+	pTagDefinitionRow->addWidget(m_pTagDefComboBox, 1);
+	pTagDefinitionRow->addWidget(pEditTagDefinitions);
+	auto* pCreateDatabase = new QPushButton(tr("New..."), this);
+	auto* pDatabaseRow = new QHBoxLayout;
+	pDatabaseRow->addWidget(m_pFragFileComboBox, 1);
+	pDatabaseRow->addWidget(pCreateDatabase);
+	auto* pFlags = new QHBoxLayout;
+	pFlags->addWidget(m_pIsPersistent);
+	pFlags->addWidget(m_pAutoReinstall);
+	pFlags->addStretch();
+	auto* pForm = new QFormLayout;
+	pForm->addRow(tr("Fragment ID Name:"), m_pNameEdit);
+	pForm->addRow(tr("Tags Definition:"), pTagDefinitionRow);
+	pForm->addRow(tr("Database File:"), pDatabaseRow);
+	pForm->addRow(QString(), pFlags);
+	auto* pScopes = new QGroupBox(tr("Default Scopes"), this);
+	auto* pScopesLayout = new QVBoxLayout(pScopes);
+	pScopesLayout->addWidget(&m_scopeTagsControl);
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->addLayout(pForm);
+	pLayout->addWidget(pScopes, 1);
+	pLayout->addWidget(pButtons);
 
-	return TRUE;
+	connect(pEditTagDefinitions, &QPushButton::clicked, this, &CMannTagEditorDialog::OnEditTagDefs);
+	connect(pCreateDatabase, &QPushButton::clicked, this, &CMannTagEditorDialog::OnBnClickedCreateAdbFile);
+	connect(m_pFragFileComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
+	        this, [this](int) { OnCbnSelchangeFragfileCombo(); });
+	connect(pButtons, &QDialogButtonBox::accepted, this, &CMannTagEditorDialog::Accept);
+	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+}
+
+CMannTagEditorDialog::~CMannTagEditorDialog()
+{
+}
+
+int CMannTagEditorDialog::DoModal()
+{
+	return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::AddFragADBInternal(const CString& ADBDisplayName, const CString& normalizedFilename)
+void CMannTagEditorDialog::AddFragADBInternal(const string& ADBDisplayName, const string& normalizedFilename)
 {
 	m_vFragADBFiles.push_back(SFragmentTagEntry(ADBDisplayName, normalizedFilename));
-
-	int nIndex = m_FragFileComboBox.AddString(ADBDisplayName);
-	m_FragFileComboBox.SetItemData(nIndex, m_vFragADBFiles.size() - 1);
+	m_pFragFileComboBox->addItem(ToQString(ADBDisplayName), static_cast<int>(m_vFragADBFiles.size() - 1));
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::AddFragADB(const CString& filename)
+void CMannTagEditorDialog::AddFragADB(const string& filename)
 {
-	const CString ADBDisplayName = PathUtil::GetFile(filename);
+	const string ADBDisplayName = PathUtil::GetFile(filename);
 
 	for (TEntryContainer::const_iterator it = m_vFragADBFiles.begin(); it != m_vFragADBFiles.end(); ++it)
 		if (ADBDisplayName.CompareNoCase(it->displayName) == 0)
 			return;
 
-	const CString normalizedFilename = GetNormalizedFilenameString(filename);
+	const string normalizedFilename = GetNormalizedFilenameString(filename);
 
 	AddFragADBInternal(ADBDisplayName, normalizedFilename);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::InitialiseFragmentADBsRec(const CString& baseDir)
+void CMannTagEditorDialog::InitialiseFragmentADBsRec(const string& baseDir)
 {
 	ICryPak* pCryPak = gEnv->pCryPak;
 	_finddata_t fd;
 
-	intptr_t handle = pCryPak->FindFirst(baseDir + "*", &fd);
+	const string searchPath = baseDir + "*";
+	intptr_t handle = pCryPak->FindFirst(searchPath.c_str(), &fd);
 	if (handle != -1)
 	{
 		do
@@ -142,10 +162,10 @@ void CMannTagEditorDialog::InitialiseFragmentADBsRec(const CString& baseDir)
 				continue;
 			}
 
-			CString filename(baseDir + fd.name);
+			string filename(baseDir + fd.name);
 			if (fd.attrib & _A_SUBDIR)
 			{
-				InitialiseFragmentTagsRec(filename + "/");
+				InitialiseFragmentADBsRec(filename + "/");
 			}
 			else
 			{
@@ -164,10 +184,10 @@ void CMannTagEditorDialog::InitialiseFragmentADBsRec(const CString& baseDir)
 //////////////////////////////////////////////////////////////////////////
 void CMannTagEditorDialog::InitialiseFragmentADBs()
 {
-	InitialiseFragmentADBsRec(MANNEQUIN_FOLDER);
+	InitialiseFragmentADBsRec(MANNEQUIN_FOLDER.c_str());
 
 	const char* filename = m_animDB->FindSubADBFilenameForID(m_fragmentID);
-	const CString cleanName = PathUtil::GetFile(filename);
+	const string cleanName = PathUtil::GetFile(filename);
 
 	TEntryContainer::const_iterator it = m_vFragADBFiles.begin();
 	for (; it != m_vFragADBFiles.end(); ++it)
@@ -176,28 +196,29 @@ void CMannTagEditorDialog::InitialiseFragmentADBs()
 
 	if (it != m_vFragADBFiles.end())
 	{
-		m_nOldADBFileIndex = m_FragFileComboBox.FindStringExact(-1, it->displayName);
-		if (m_nOldADBFileIndex != CB_ERR)
-			m_FragFileComboBox.SetCurSel(m_nOldADBFileIndex);
+		m_nOldADBFileIndex = m_pFragFileComboBox->findText(ToQString(it->displayName), Qt::MatchFixedString);
+		if (m_nOldADBFileIndex >= 0)
+			m_pFragFileComboBox->setCurrentIndex(m_nOldADBFileIndex);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CMannTagEditorDialog::ResetFragmentADBs()
 {
-	m_FragFileComboBox.ResetContent();
+	m_pFragFileComboBox->clear();
 	m_vFragADBFiles.clear();
 
 	InitialiseFragmentADBs();
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::InitialiseFragmentTagsRec(const CString& baseDir)
+void CMannTagEditorDialog::InitialiseFragmentTagsRec(const string& baseDir)
 {
 	ICryPak* pCryPak = gEnv->pCryPak;
 	_finddata_t fd;
 
-	intptr_t handle = pCryPak->FindFirst(baseDir + "*.xml", &fd);
+	const string searchPath = baseDir + "*.xml";
+	intptr_t handle = pCryPak->FindFirst(searchPath.c_str(), &fd);
 	if (handle != -1)
 	{
 		do
@@ -207,21 +228,21 @@ void CMannTagEditorDialog::InitialiseFragmentTagsRec(const CString& baseDir)
 				continue;
 			}
 
-			CString filename(baseDir + fd.name);
+			string filename(baseDir + fd.name);
 			if (fd.attrib & _A_SUBDIR)
 			{
 				InitialiseFragmentTagsRec(filename + "/");
 			}
 			else
 			{
-				if (XmlNodeRef root = GetISystem()->LoadXmlFromFile(filename))
+				if (XmlNodeRef root = GetISystem()->LoadXmlFromFile(filename.c_str()))
 				{
 					// Ignore non-tagdef XML files
-					CString tag = CString(root->getTag());
+					string tag = root->getTag();
 					if (tag == "TagDefinition")
 					{
 						IAnimationDatabaseManager& db = gEnv->pGameFramework->GetMannequinInterface().GetAnimationDatabaseManager();
-						const CTagDefinition* pTagDef = db.LoadTagDefs(filename, true);
+						const CTagDefinition* pTagDef = db.LoadTagDefs(filename.c_str(), true);
 						if (pTagDef)
 						{
 							AddTagDef(pTagDef->GetFilename());
@@ -242,7 +263,7 @@ void CMannTagEditorDialog::InitialiseFragmentTags(const CTagDefinition* pTagDef)
 	m_entries.clear();
 	AddTagDefInternal("", "");
 
-	InitialiseFragmentTagsRec(MANNEQUIN_FOLDER);
+	InitialiseFragmentTagsRec(MANNEQUIN_FOLDER.c_str());
 
 	RefreshFragmentTagDefinitionsComboBox();
 
@@ -250,36 +271,36 @@ void CMannTagEditorDialog::InitialiseFragmentTags(const CTagDefinition* pTagDef)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::OnOK()
+void CMannTagEditorDialog::Accept()
 {
 	IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
 	IMannequinEditorManager* pManEditMan = mannequinSys.GetMannequinEditorManager();
 	assert(pManEditMan);
 
-	m_nameEdit.GetWindowText(m_fragmentName);
+	m_fragmentName = ToString(m_pNameEdit->text());
 
-	const CString commonErrorMessage = "Failed to create FragmentID with name '" + m_fragmentName + "'.\n  Reason:\n\n  ";
+	const string commonErrorMessage = "Failed to create FragmentID with name '" + m_fragmentName + "'.\n  Reason:\n\n  ";
 
-	EModifyFragmentIdResult result = pManEditMan->RenameFragmentID(m_animDB->GetFragmentDefs(), m_fragmentID, m_fragmentName);
+	EModifyFragmentIdResult result = pManEditMan->RenameFragmentID(m_animDB->GetFragmentDefs(), m_fragmentID, m_fragmentName.c_str());
 
 	if (result != eMFIR_Success)
 	{
 		switch (result)
 		{
 		case eMFIR_DuplicateName:
-			CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "There is already a FragmentID with this name."));
+			CQuestionDialog::SCritical(QObject::tr(""), QString::fromLocal8Bit((commonErrorMessage + "There is already a FragmentID with this name.").c_str()));
 			break;
 
 		case eMFIR_InvalidNameIdentifier:
-			CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Invalid name identifier for a FragmentID.\n  A valid name can only use a-Z, A-Z, 0-9 and _ characters and cannot start with a digit."));
+			CQuestionDialog::SCritical(QObject::tr(""), QString::fromLocal8Bit((commonErrorMessage + "Invalid name identifier for a FragmentID.\n  A valid name can only use a-Z, A-Z, 0-9 and _ characters and cannot start with a digit.").c_str()));
 			break;
 
 		case eMFIR_UnknownInputTagDefinition:
-			CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Unknown input tag definition. Your changes cannot be saved."));
+			CQuestionDialog::SCritical(QObject::tr(""), QString::fromLocal8Bit((commonErrorMessage + "Unknown input tag definition. Your changes cannot be saved.").c_str()));
 			break;
 
 		case eMFIR_InvalidFragmentId:
-			CQuestionDialog::SCritical(QObject::tr(""), QObject::tr(commonErrorMessage + "Invalid FragmentID. Your changes cannot be saved."));
+			CQuestionDialog::SCritical(QObject::tr(""), QString::fromLocal8Bit((commonErrorMessage + "Invalid FragmentID. Your changes cannot be saved.").c_str()));
 			break;
 
 		default:
@@ -293,29 +314,28 @@ void CMannTagEditorDialog::OnOK()
 	ProcessFlagChanges();
 	ProcessScopeTagChanges();
 
-	// All validation has passed so let the dialog close
-	__super::OnOK();
+	accept();
 }
 
 //////////////////////////////////////////////////////////////////////////
-const CString CMannTagEditorDialog::GetCurrentADBFileSel() const
+const string CMannTagEditorDialog::GetCurrentADBFileSel() const
 {
-	int nIndex = m_FragFileComboBox.GetCurSel();
-	if (nIndex == CB_ERR)
-		return CString();
+	const int nIndex = m_pFragFileComboBox->currentIndex();
+	if (nIndex < 0)
+		return string();
 
 	if (m_nOldADBFileIndex == nIndex)
-		return CString();
+		return string();
 
-	return m_vFragADBFiles[m_FragFileComboBox.GetItemData(nIndex)].filename;
+	return m_vFragADBFiles[m_pFragFileComboBox->itemData(nIndex).toInt()].filename;
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CMannTagEditorDialog::ProcessFragmentADBChanges()
 {
-	const CString sADBFileName = GetCurrentADBFileSel();
+	const string sADBFileName = GetCurrentADBFileSel();
 
-	if (!sADBFileName || !sADBFileName[0])
+	if (sADBFileName.empty())
 		return;
 
 	IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
@@ -327,7 +347,7 @@ void CMannTagEditorDialog::ProcessFragmentADBChanges()
 	{
 		pMannequinEditorManager->RemoveSubADBFragmentFilter(m_animDB, currentSubADBFragmentFilterFilename, m_fragmentID);
 	}
-	pMannequinEditorManager->AddSubADBFragmentFilter(m_animDB, sADBFileName, m_fragmentID);
+	pMannequinEditorManager->AddSubADBFragmentFilter(m_animDB, sADBFileName.c_str(), m_fragmentID);
 
 	CMannequinDialog::GetCurrentInstance()->FragmentBrowser()->SetADBFileNameTextToCurrent();
 }
@@ -340,9 +360,9 @@ void CMannTagEditorDialog::ProcessFragmentTagChanges()
 
 	IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
 
-	const CString tagsFilename = GetSelectedTagDefFilename();
-	const bool hasFilename = (tagsFilename && tagsFilename[0]);
-	const CTagDefinition* pTagDef = hasFilename ? mannequinSys.GetAnimationDatabaseManager().LoadTagDefs(tagsFilename, true) : NULL;
+	const string tagsFilename = GetSelectedTagDefFilename();
+	const bool hasFilename = !tagsFilename.empty();
+	const CTagDefinition* pTagDef = hasFilename ? mannequinSys.GetAnimationDatabaseManager().LoadTagDefs(tagsFilename.c_str(), true) : NULL;
 	const CTagDefinition* pCurFragFragTagDef = pControllerDef->GetFragmentTagDef(m_fragmentID);
 
 	if (pTagDef == pCurFragFragTagDef)
@@ -364,11 +384,11 @@ void CMannTagEditorDialog::ProcessFlagChanges()
 	IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
 
 	uint8 flags = 0;
-	if (m_btnIsPersistent.GetCheck())
+	if (m_pIsPersistent->isChecked())
 	{
 		flags |= SFragmentDef::PERSISTENT;
 	}
-	if (m_btnAutoReinstall.GetCheck())
+	if (m_pAutoReinstall->isChecked())
 	{
 		flags |= SFragmentDef::AUTO_REINSTALL_BEST_MATCH;
 	}
@@ -410,13 +430,11 @@ void CMannTagEditorDialog::ProcessScopeTagChanges()
 //////////////////////////////////////////////////////////////////////////
 void CMannTagEditorDialog::OnEditTagDefs()
 {
-	const int selIndex = m_tagDefComboBox.GetCurSel();
-	CString displayName;
-	if (selIndex >= 0 && selIndex < m_tagDefComboBox.GetCount())
-	{
-		m_tagDefComboBox.GetLBText(selIndex, displayName);
-	}
-	CMannTagDefEditorDialog dialog(displayName);
+	const int selIndex = m_pTagDefComboBox->currentIndex();
+	string displayName;
+	if (selIndex >= 0)
+		displayName = ToString(m_pTagDefComboBox->itemText(selIndex));
+	CMannTagDefEditorDialog dialog(ToQString(displayName));
 	dialog.DoModal();
 
 	RefreshFragmentTagDefinitionsComboBox();
@@ -428,7 +446,7 @@ void CMannTagEditorDialog::OnEditTagDefs()
 void CMannTagEditorDialog::RefreshFragmentTagDefinitionsComboBox()
 {
 	// Update the list of tag defs in the combo box in case new ones have been created
-	m_tagDefComboBox.ResetContent();
+	m_pTagDefComboBox->clear();
 	m_entries.clear();
 	AddTagDefInternal("", "");
 
@@ -443,38 +461,36 @@ void CMannTagEditorDialog::RefreshFragmentTagDefinitionsComboBox()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::AddTagDef(const CString& filename)
+void CMannTagEditorDialog::AddTagDef(const string& filename)
 {
-	const CString tagDefDisplayName = PathUtil::GetFile(filename);
+	const string tagDefDisplayName = PathUtil::GetFile(filename);
 
 	if (ContainsTagDefDisplayName(tagDefDisplayName))
 		return;
 
 	// Only add filenames with "tag" in it
-	const bool isFragTagDefinitionFile = (strstri(filename, "tag") != 0);
+	const bool isFragTagDefinitionFile = (strstri(filename.c_str(), "tag") != 0);
 	if (!isFragTagDefinitionFile)
 		return;
 
-	const CString normalizedFilename = GetNormalizedFilenameString(filename);
+	const string normalizedFilename = GetNormalizedFilenameString(filename);
 
 	IMannequin& mannequinSys = gEnv->pGameFramework->GetMannequinInterface();
-	if (!mannequinSys.GetAnimationDatabaseManager().LoadTagDefs(filename, true))
+	if (!mannequinSys.GetAnimationDatabaseManager().LoadTagDefs(filename.c_str(), true))
 		return;
 
 	AddTagDefInternal(tagDefDisplayName, normalizedFilename);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::AddTagDefInternal(const CString& tagDefDisplayName, const CString& normalizedFilename)
+void CMannTagEditorDialog::AddTagDefInternal(const string& tagDefDisplayName, const string& normalizedFilename)
 {
 	m_entries.push_back(SFragmentTagEntry(tagDefDisplayName, normalizedFilename));
-
-	int nIndex = m_tagDefComboBox.AddString(tagDefDisplayName);
-	m_tagDefComboBox.SetItemData(nIndex, m_entries.size() - 1);
+	m_pTagDefComboBox->addItem(ToQString(tagDefDisplayName), static_cast<int>(m_entries.size() - 1));
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CMannTagEditorDialog::ContainsTagDefDisplayName(const CString& tagDefDisplayNameToSearch) const
+bool CMannTagEditorDialog::ContainsTagDefDisplayName(const string& tagDefDisplayNameToSearch) const
 {
 	const size_t entriesCount = m_entries.size();
 	for (size_t i = 0; i < entriesCount; ++i)
@@ -488,20 +504,20 @@ bool CMannTagEditorDialog::ContainsTagDefDisplayName(const CString& tagDefDispla
 }
 
 //////////////////////////////////////////////////////////////////////////
-const CString CMannTagEditorDialog::GetSelectedTagDefFilename() const
+const string CMannTagEditorDialog::GetSelectedTagDefFilename() const
 {
-	int nIndex = m_tagDefComboBox.GetCurSel();
+	const int nIndex = m_pTagDefComboBox->currentIndex();
 
-	if (nIndex != CB_ERR)
-		return m_entries[m_tagDefComboBox.GetItemData(nIndex)].filename;
+	if (nIndex >= 0)
+		return m_entries[m_pTagDefComboBox->itemData(nIndex).toInt()].filename;
 
 	return "";
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannTagEditorDialog::SelectTagDefByFilename(const CString& filename)
+void CMannTagEditorDialog::SelectTagDefByFilename(const string& filename)
 {
-	const CString normalizedFilename = GetNormalizedFilenameString(filename);
+	const string normalizedFilename = GetNormalizedFilenameString(filename);
 
 	const size_t entriesCount = m_entries.size();
 	for (size_t i = 0; i < entriesCount; ++i)
@@ -509,14 +525,14 @@ void CMannTagEditorDialog::SelectTagDefByFilename(const CString& filename)
 		const SFragmentTagEntry& entry = m_entries[i];
 		if (normalizedFilename.CompareNoCase(entry.filename) == 0)
 		{
-			int nIndex = m_tagDefComboBox.FindStringExact(-1, entry.displayName);
-			if (nIndex != CB_ERR)
-				m_tagDefComboBox.SetCurSel(nIndex);
+			const int nIndex = m_pTagDefComboBox->findText(ToQString(entry.displayName), Qt::MatchFixedString);
+			if (nIndex >= 0)
+				m_pTagDefComboBox->setCurrentIndex(nIndex);
 			return;
 		}
 	}
 
-	m_tagDefComboBox.SetCurSel(0);
+	m_pTagDefComboBox->setCurrentIndex(0);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -524,7 +540,7 @@ void CMannTagEditorDialog::SelectTagDefByTagDef(const CTagDefinition* pTagDef)
 {
 	if (!pTagDef)
 	{
-		m_tagDefComboBox.SetCurSel(0);
+		m_pTagDefComboBox->setCurrentIndex(0);
 		return;
 	}
 
@@ -539,34 +555,24 @@ void CMannTagEditorDialog::OnCbnSelchangeFragfileCombo()
 void CMannTagEditorDialog::OnBnClickedCreateAdbFile()
 {
 	const char* fragName = (m_fragmentID != FRAGMENT_ID_INVALID) ? m_animDB->GetFragmentDefs().GetTagName(m_fragmentID) : "NoFragment";
-	CFileDialog NewFileDiag
-	(
-	  false,
-	  ".adb",
-	  fragName,
-	  OFN_ENABLESIZING | OFN_EXPLORER | OFN_PATHMUSTEXIST,
-	  "ADB Files (*.adb)|*.adb; *.adb|All Files (*.*)|*.*||",
-	  this
-	);
-	NewFileDiag.m_ofn.lpstrInitialDir = MANNEQUIN_FOLDER;
+	const QString suggestedPath = QString::fromLocal8Bit(MANNEQUIN_FOLDER.c_str()) + QString::fromUtf8(fragName) + QStringLiteral(".adb");
+	QString filename = QFileDialog::getSaveFileName(this, tr("Create Animation Database"), suggestedPath,
+	                                                tr("ADB Files (*.adb);;All Files (*.*)"));
+	if (filename.isEmpty())
+		return;
+	if (!filename.endsWith(QStringLiteral(".adb"), Qt::CaseInsensitive))
+		filename += QStringLiteral(".adb");
 
-	if (IDOK == NewFileDiag.DoModal())
+	QFile file(filename);
+	if (!file.open(QIODevice::WriteOnly | QIODevice::Append))
 	{
-		CString sADBFileName = NewFileDiag.GetFileName();
-		sADBFileName.MakeLower();
-		const CString sADBFolder = NewFileDiag.GetFolderPath();
-		if (!sADBFileName || !sADBFileName[0])
-			return;
-
-		const CString sRealFileName = sADBFolder + "\\" + sADBFileName;
-
-		CFile file(sRealFileName.GetString(), CFile::modeCreate | CFile::modeNoTruncate);
-		file.Close();
-
-		const CString normalizedFilename = GetNormalizedFilenameString(MANNEQUIN_FOLDER + sADBFileName);
-		m_animDB->RemoveSubADBFragmentFilter(m_fragmentID);
-		m_animDB->AddSubADBFragmentFilter(normalizedFilename.GetString(), m_fragmentID);
-
-		ResetFragmentADBs();
+		CQuestionDialog::SCritical(tr("Create Animation Database"), tr("Unable to create %1").arg(filename));
+		return;
 	}
+	file.close();
+
+	const string normalizedFilename = GetNormalizedFilenameString(ToString(filename));
+	m_animDB->RemoveSubADBFragmentFilter(m_fragmentID);
+	m_animDB->AddSubADBFragmentFilter(normalizedFilename.c_str(), m_fragmentID);
+	ResetFragmentADBs();
 }

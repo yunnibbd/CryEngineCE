@@ -2,39 +2,28 @@
 
 #pragma once
 
-// CSmartObjectActionDialog dialog
+#include "SmartObjectListDialog.h"
 
-class CSmartObjectActionDialog : public CDialog
+#include <CryString/CryString.h>
+
+class CSmartObjectActionDialog : public CSmartObjectListDialog
 {
-	DECLARE_DYNAMIC(CSmartObjectActionDialog)
+public:
+	explicit CSmartObjectActionDialog(QWidget* pParent = nullptr);
+
+	void SetSOAction(const string& action)
+	{
+		m_soAction = action;
+		SelectItem(QString::fromLocal8Bit(m_soAction.c_str()));
+	}
+	const string& GetSOAction() const               { return m_soAction; }
 
 private:
-	CString  m_sSOAction;
-	CListBox m_wndActionList;
-
-public:
-	CSmartObjectActionDialog(CWnd* pParent = NULL);   // standard constructor
-	virtual ~CSmartObjectActionDialog();
-
-	void    SetSOAction(const CString& sSOAction) { m_sSOAction = sSOAction; }
-	CString GetSOAction()                         { return m_sSOAction; }
-
-	// Dialog Data
-	enum { IDD = IDD_AIANCHORS };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnLbnDblClk();
-	afx_msg void OnLbnSelchangeAction();
-	afx_msg void OnNewBtn();
-	afx_msg void OnEditBtn();
-	afx_msg void OnRefreshBtn();
-public:
-	virtual BOOL OnInitDialog();
-
-private:
+	void OnSelectionChanged() override;
+	void OnNewBtn() override;
+	void OnEditBtn() override;
+	void OnRefreshBtn() override;
 	void GetSmartObjectActions(std::vector<string>& values) const;
+
+	string m_soAction;
 };

@@ -65,7 +65,7 @@ void CMissingNode::Serialize(XmlNodeRef& node, bool bLoading, CObjectArchive* ar
 
 	CHyperNode::Serialize(node, bLoading, ar);
 
-	if (!m_sGraphEntity.IsEmpty())
+	if (!m_sGraphEntity.empty())
 		node->setAttr("GraphEntity", m_sGraphEntity);
 
 	if (m_entityGuid != CryGUID::Null())

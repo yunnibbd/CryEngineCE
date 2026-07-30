@@ -12,247 +12,88 @@
 #include "ViewManager.h"
 #include "IEditorImpl.h"
 #include "QT/Widgets/QVarBlockPropertyTree.h"
+#include "QT/Widgets/QPreviewWidget.h"
 
 #include <IObjectManager.h>
-#include <Controls/MFCPropertyTree.h>
 #include <Controls/QuestionDialog.h>
 #include <Util/Clipboard.h>
-#include <Util/MFCUtil.h>
 
 #include <Dialogs/QGroupDialog.h>
+#include <Serialization/QPropertyTreeLegacy/QPropertyTreeLegacy.h>
+#include <QAction>
 #include <QDialogButtonBox>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QSplitter>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
-
-#define IDC_PROTOTYPES_TREE     AFX_IDW_PANE_FIRST
-#define IDC_DESCRIPTION_EDITBOX AFX_IDW_PANE_FIRST + 1
-
-#if (_WIN32_WINNT < 0x0600)
-
-	#define TVM_SETEXTENDEDSTYLE (TV_FIRST + 44)
-	#define TreeView_SetExtendedStyle(hwnd, dw, mask) \
-	  (DWORD)SNDMSG((hwnd), TVM_SETEXTENDEDSTYLE, mask, dw)
-
-	#define TVM_GETEXTENDEDSTYLE (TV_FIRST + 45)
-	#define TreeView_GetExtendedStyle(hwnd) \
-	  (DWORD)SNDMSG((hwnd), TVM_GETEXTENDEDSTYLE, 0, 0)
-
-	#define TVS_EX_MULTISELECT         0x0002
-	#define TVS_EX_DOUBLEBUFFER        0x0004
-	#define TVS_EX_NOINDENTSTATE       0x0008
-	#define TVS_EX_RICHTOOLTIP         0x0010
-	#define TVS_EX_AUTOHSCROLL         0x0020
-	#define TVS_EX_FADEINOUTEXPANDOS   0x0040
-	#define TVS_EX_PARTIALCHECKBOXES   0x0080
-	#define TVS_EX_EXCLUSIONCHECKBOXES 0x0100
-	#define TVS_EX_DIMMEDCHECKBOXES    0x0200
-	#define TVS_EX_DRAWIMAGEASYNC      0x0400
-
-#endif
-
-IMPLEMENT_DYNAMIC(CEntityProtLibDialog, CBaseLibraryDialog);
-
-CEntityProtLibDialog::CEntityProtLibDialog(CWnd* pParent)
-	: CBaseLibraryDialog(IDD_DB_ENTITY, pParent)
+CEntityProtLibDialog::CEntityProtLibDialog(QWidget* pParent)
+	: CQtLibraryDialog(GetIEditorImpl()->GetEntityProtManager(), pParent)
+	, m_pEntityManager(GetIEditorImpl()->GetEntityProtManager())
 {
-	static bool bRegisterMFCPropertyTreeClass = true;
-	if (bRegisterMFCPropertyTreeClass)
-	{
-		CMFCPropertyTree::RegisterWindowClass();
-		bRegisterMFCPropertyTreeClass = false;
-	}
-
-	m_pEntityManager = GetIEditorImpl()->GetEntityProtManager();
-	m_pItemManager = m_pEntityManager;
-
-	// Sort items using full recursion.
-	m_sortRecursionType = SORT_RECURSION_FULL;
-
-	// Immediately create dialog.
-	Create(IDD_DATABASE, pParent);
+	m_pEntitySystem = GetIEditorImpl()->GetSystem()->GetIEntitySystem();
+	BuildEntityUi();
+	ReloadLibs();
 }
 
 CEntityProtLibDialog::~CEntityProtLibDialog()
 {
-	delete m_pPropsWidget;
-	delete m_pObjectPropsWidget;
-	m_pPropsTree = nullptr;
-	m_pObjectPropsTree = nullptr;
-	SAFE_DELETE(m_pArchetypeExtensionPropsCtrl);
+	ReleaseEntity();
 }
 
-void CEntityProtLibDialog::DoDataExchange(CDataExchange* pDX)
+void CEntityProtLibDialog::BuildEntityUi()
 {
-	CBaseLibraryDialog::DoDataExchange(pDX);
-}
+	QTreeWidget* pTree = GetTreeWidget();
+	pTree->setContextMenuPolicy(Qt::CustomContextMenu);
+	connect(pTree, &QWidget::customContextMenuRequested, this, &CEntityProtLibDialog::ShowTreeContextMenu);
 
-BEGIN_MESSAGE_MAP(CEntityProtLibDialog, CBaseLibraryDialog)
-ON_COMMAND(ID_DB_ADD, OnAddPrototype)
-ON_COMMAND(ID_DB_SAVE, OnSave)
-ON_COMMAND(ID_DB_PLAY, OnPlay)
-ON_COMMAND(ID_DB_LOADLIB, OnLoadLibrary)
-ON_COMMAND(ID_DB_RELOAD, OnReloadEntityScript)
-ON_COMMAND(ID_DB_DESCRIPTION, OnShowDescription)
-ON_UPDATE_COMMAND_UI(ID_DB_PLAY, OnUpdatePlay)
-ON_COMMAND(ID_DB_ASSIGNTOSELECTION, OnAssignToSelection)
-ON_UPDATE_COMMAND_UI(ID_DB_ASSIGNTOSELECTION, OnUpdateSelected)
-//ON_EN_CHANGE( IDC_DESCRIPTION,OnDescriptionChange )
-ON_EN_CHANGE(IDC_DESCRIPTION_EDITBOX, OnDescriptionChange)    // Second plane
+	auto* pDetails = new QWidget(GetContentSplitter());
+	auto* pDetailsLayout = new QVBoxLayout(pDetails);
+	pDetailsLayout->setContentsMargins(0, 0, 0, 0);
+	m_pEntityClassCaption = new QLabel(pDetails);
+	m_pEntityClassCaption->setAlignment(Qt::AlignCenter);
+	m_pEntityClassCaption->setFrameShape(QFrame::StyledPanel);
+	pDetailsLayout->addWidget(m_pEntityClassCaption);
 
-ON_COMMAND(ID_DB_SELECTASSIGNEDOBJECTS, OnSelectAssignedObjects)
-ON_UPDATE_COMMAND_UI(ID_DB_SELECTASSIGNEDOBJECTS, OnUpdateSelected)
-
-ON_NOTIFY(TVN_BEGINDRAG, IDC_PROTOTYPES_TREE, OnBeginDrag)
-ON_NOTIFY(NM_RCLICK, IDC_PROTOTYPES_TREE, OnNotifyTreeRClick)
-
-ON_WM_MOUSEMOVE()
-ON_WM_LBUTTONUP()
-ON_WM_SIZE()
-ON_WM_DESTROY()
-END_MESSAGE_MAP()
-
-void CEntityProtLibDialog::OnDestroy()
-{
-	CBaseLibraryDialog::OnDestroy();
-}
-
-// CTVSelectKeyDialog message handlers
-BOOL CEntityProtLibDialog::OnInitDialog()
-{
-	__super::OnInitDialog();
-
-	m_pEntitySystem = GetIEditorImpl()->GetSystem()->GetIEntitySystem();
-
-	InitToolbar(IDR_DB_LIBRARY_ITEM_BAR);
-
-	CRect rc;
-	GetClientRect(rc);
-
-	// Create left panel tree control.
-	m_treeCtrl.Create(WS_VISIBLE | WS_CHILD | WS_TABSTOP | WS_BORDER | TVS_HASBUTTONS | TVS_SHOWSELALWAYS | TVS_LINESATROOT | TVS_HASLINES |
-	                  TVS_FULLROWSELECT | TVS_NOHSCROLL | TVS_INFOTIP | TVS_TRACKSELECT, rc, this, IDC_LIBRARY_ITEMS_TREE);
-
-	TreeView_SetExtendedStyle(m_treeCtrl.m_hWnd, TVS_EX_DOUBLEBUFFER | TVS_EX_NOINDENTSTATE, 0);
-
-	int h2 = 30;
-
-	m_wndVSplitter.CreateStatic(this, 1, 2, WS_CHILD | WS_VISIBLE);
-	m_wndHSplitter.CreateStatic(&m_wndVSplitter, 2, 1, WS_CHILD | WS_VISIBLE);
-	m_wndScriptPreviewSplitter.CreateStatic(&m_wndHSplitter, 1, 2, WS_CHILD | WS_VISIBLE);
-	m_wndSplitter4.CreateStatic(this, 2, 1, WS_CHILD | WS_VISIBLE);
-	m_wndPropsHSplitter.CreateStatic(&m_wndScriptPreviewSplitter, 2, 1, WS_CHILD | WS_VISIBLE);
-
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_ENTITY_TREE, 16, RGB(255, 0, 255));
-
-	CRect scriptDlgRc = CRect(0, 0, 400, 300);
-
-	// Attach it to the control
-	m_treeCtrl.SetParent(&m_wndVSplitter);
-	m_treeCtrl.SetImageList(&m_imageList, TVSIL_NORMAL);
-
-	m_previewCtrl.Create(&m_wndScriptPreviewSplitter, rc, WS_CHILD | WS_VISIBLE);
-
-	m_propsHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-	                  rc, &m_wndHSplitter, 2);
-	m_pPropsWidget = new QWinWidget(&m_propsHost);
-	auto* pPropsLayout = new QVBoxLayout(m_pPropsWidget);
-	pPropsLayout->setContentsMargins(0, 0, 0, 0);
-	m_pPropsTree = new QVarBlockPropertyTree(m_pPropsWidget);
-	pPropsLayout->addWidget(m_pPropsTree);
-	m_propsHost.SetWidgetHost(m_pPropsWidget);
-	m_pPropsWidget->show();
-
-	m_objectPropsHost.Create(nullptr, nullptr, WS_VISIBLE | WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
-	                        rc, this, 3);
-	m_pObjectPropsWidget = new QWinWidget(&m_objectPropsHost);
-	auto* pObjectPropsLayout = new QVBoxLayout(m_pObjectPropsWidget);
-	pObjectPropsLayout->setContentsMargins(0, 0, 0, 0);
-	m_pObjectPropsTree = new QVarBlockPropertyTree(m_pObjectPropsWidget);
-	pObjectPropsLayout->addWidget(m_pObjectPropsTree);
-	m_objectPropsHost.SetWidgetHost(m_pObjectPropsWidget);
-	m_pObjectPropsWidget->show();
-
-	m_pArchetypeExtensionPropsCtrl = new CMFCPropertyTree();
-	m_pArchetypeExtensionPropsCtrl->Create(&m_wndPropsHSplitter, CRect(0, 0, 400, 100));
-	m_pArchetypeExtensionPropsCtrl->SetCompact(true);
-	m_pArchetypeExtensionPropsCtrl->SetHideSelection(true);
-	m_pArchetypeExtensionPropsCtrl->SetExpandLevels(1);
-	m_pArchetypeExtensionPropsCtrl->SetPropertyChangeHandler(functor(*this, &CEntityProtLibDialog::OnArchetypeExtensionPropsChanged));
-
-	m_wndCaptionEntityClass.Create(this, _T(""), CPWS_EX_RAISED_EDGE, WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE, CRect(0, 0, 0, 0));
-
-	m_wndCaptionEntityClass.SetCaptionColors(
-	  GetXtremeColor(COLOR_3DFACE),    // border color.
-	  GetXtremeColor(COLOR_3DSHADOW),  // background color.
-	  GetXtremeColor(COLOR_WINDOW));   // font color.
-	m_wndCaptionEntityClass.ModifyCaptionStyle(
-	  4,                     // border size in pixels.
-	  &XTAuxData().fontBold, // caption font.
-	  NULL,                  // caption text.
-	  NULL);                 // caption icon.
-
-	m_wndSplitter4.SetPane(0, 0, &m_objectPropsHost, CSize(100, 300));
-	m_wndSplitter4.SetPane(1, 0, &m_previewCtrl, CSize(100, 100));
-
+	auto* pHorizontalSplitter = new QSplitter(Qt::Horizontal, pDetails);
+	auto* pPropertiesSplitter = new QSplitter(Qt::Vertical, pHorizontalSplitter);
+	m_pPropsTree = new QVarBlockPropertyTree(pPropertiesSplitter);
+	m_pArchetypeExtensionPropsTree = new QPropertyTreeLegacy(pPropertiesSplitter);
+	m_pArchetypeExtensionPropsTree->setUndoEnabled(true);
+	PropertyTreeStyle archetypeExtensionTreeStyle(QPropertyTreeLegacy::defaultTreeStyle());
+	archetypeExtensionTreeStyle.propertySplitter = false;
+	m_pArchetypeExtensionPropsTree->setTreeStyle(archetypeExtensionTreeStyle);
+	m_pArchetypeExtensionPropsTree->setCompact(true);
+	m_pArchetypeExtensionPropsTree->setHideSelection(true);
+	m_pArchetypeExtensionPropsTree->setExpandLevels(1);
+	connect(m_pArchetypeExtensionPropsTree, &QPropertyTreeLegacy::signalChanged, this, [this]() { OnArchetypeExtensionPropsChanged(); });
+	pPropertiesSplitter->addWidget(m_pPropsTree);
 	if (m_pEntitySystem->GetEntityArchetypeManagerExtension())
+		pPropertiesSplitter->addWidget(m_pArchetypeExtensionPropsTree);
+
+	auto* pPreviewSplitter = new QSplitter(Qt::Vertical, pHorizontalSplitter);
+	m_pObjectPropsTree = new QVarBlockPropertyTree(pPreviewSplitter);
+	m_pPreviewCtrl = new QPreviewWidget(QString(), pPreviewSplitter);
+	pPreviewSplitter->addWidget(m_pObjectPropsTree);
+	pPreviewSplitter->addWidget(m_pPreviewCtrl);
+	pHorizontalSplitter->addWidget(pPropertiesSplitter);
+	pHorizontalSplitter->addWidget(pPreviewSplitter);
+	pDetailsLayout->addWidget(pHorizontalSplitter, 1);
+	GetContentSplitter()->addWidget(pDetails);
+	GetContentSplitter()->setSizes({ 250, 750 });
+
+	auto addActionButton = [this](const QString& text, const std::function<void()>& callback)
 	{
-		m_wndPropsHSplitter.SetPane(0, 0, &m_propsHost, CSize(scriptDlgRc.Width(), scriptDlgRc.Height() - 10));
-		m_wndPropsHSplitter.SetPane(1, 0, m_pArchetypeExtensionPropsCtrl, CSize(scriptDlgRc.Width(), 10));
-
-		m_wndScriptPreviewSplitter.SetPane(0, 0, &m_wndPropsHSplitter, CSize(scriptDlgRc.Width() + 4, scriptDlgRc.Height() + 4));
-	}
-	else
-	{
-		m_wndScriptPreviewSplitter.SetPane(0, 0, &m_propsHost, CSize(scriptDlgRc.Width() + 4, scriptDlgRc.Height() + 4));
-	}
-
-	m_wndScriptPreviewSplitter.SetPane(0, 1, &m_wndSplitter4, CSize(200, 100));
-	m_bShowDescription = false;
-
-	m_wndHSplitter.SetNoBorders();
-	m_wndHSplitter.SetTrackable(false);
-	m_wndHSplitter.SetPane(0, 0, &m_wndCaptionEntityClass, CSize(100, h2));
-	m_wndHSplitter.SetPane(1, 0, &m_wndScriptPreviewSplitter, CSize(100, h2));
-
-	m_wndVSplitter.SetPane(0, 0, &m_treeCtrl, CSize(200, 100));
-	m_wndVSplitter.SetPane(0, 1, &m_wndHSplitter, CSize(200, 100));
-
-	RecalcLayout();
-
-	ReloadLibs();
-	ReloadItems();
-
-	m_wndVSplitter.RecalcLayout();
-	m_wndHSplitter.RecalcLayout();
-	m_wndScriptPreviewSplitter.RecalcLayout();
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
-}
-
-UINT CEntityProtLibDialog::GetDialogMenuID()
-{
-	return IDR_DB_ENTITY;
-}
-
-void CEntityProtLibDialog::InitToolbar(UINT nToolbarResID)
-{
-	InitLibraryToolbar();
-	InitItemToolbar();
-}
-
-void CEntityProtLibDialog::OnSize(UINT nType, int cx, int cy)
-{
-	CBaseLibraryDialog::OnSize(nType, cx, cy);
-
-	__super::OnSize(nType, cx, cy);
-
-	// resize splitter window.
-	if (m_wndVSplitter.m_hWnd)
-	{
-		m_wndVSplitter.MoveWindow(CRect(0, 0, cx, cy), FALSE);
-	}
-	RecalcLayout();
+		auto* pButton = new QPushButton(text, this);
+		connect(pButton, &QPushButton::clicked, this, [callback]() { callback(); });
+		GetToolBarLayout()->addWidget(pButton);
+	};
+	addActionButton(tr("Assign"), [this]() { OnAssignToSelection(); });
+	addActionButton(tr("Select Assigned"), [this]() { OnSelectAssignedObjects(); });
+	addActionButton(tr("Reload Script"), [this]() { OnReloadEntityScript(); });
+	addActionButton(tr("Change Class"), [this]() { OnChangeEntityClass(); });
 }
 
 void CEntityProtLibDialog::OnAddPrototype()
@@ -410,7 +251,7 @@ private:
 void CEntityProtLibDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 {
 	bool bChanged = item != m_pCurrentItem || bForceReload;
-	CBaseLibraryDialog::SelectItem(item, bForceReload);
+	CQtLibraryDialog::SelectItem(item, bForceReload);
 
 	if (!bChanged)
 		return;
@@ -418,10 +259,10 @@ void CEntityProtLibDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	CEntityPrototype* prototype = (CEntityPrototype*)item;
 
 	// Empty preview control.
-	m_previewCtrl.SetEntity(0);
-	m_previewCtrl.LoadFile("", false);
+	m_pPreviewCtrl->SetEntity(nullptr);
+	m_pPreviewCtrl->LoadFile(QString(), false);
 
-	m_wndCaptionEntityClass.UpdateCaption("", NULL);
+	m_pEntityClassCaption->clear();
 	m_pPropsTree->Clear();
 	m_pObjectPropsTree->Clear();
 
@@ -430,8 +271,7 @@ void CEntityProtLibDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 	{
 		scriptName = prototype->GetScript()->GetName();
 		string caption = scriptName + "   :   " + item->GetFullName();
-		if (m_wndCaptionEntityClass)
-			m_wndCaptionEntityClass.UpdateCaption(caption, NULL);
+		m_pEntityClassCaption->setText(QString::fromLocal8Bit(caption.c_str()));
 	}
 
 	if (prototype && prototype->GetProperties())
@@ -457,11 +297,11 @@ void CEntityProtLibDialog::SelectItem(CBaseLibraryItem* item, bool bForceReload)
 			static CArchetypeExtensionPropsWrapper wrapper;
 			wrapper.SetArchetype(pArchetype);
 
-			m_pArchetypeExtensionPropsCtrl->Attach(Serialization::SStruct(wrapper));
+			m_pArchetypeExtensionPropsTree->attach(Serialization::SStruct(wrapper));
 		}
 		else
 		{
-			m_pArchetypeExtensionPropsCtrl->Detach();
+			m_pArchetypeExtensionPropsTree->detach();
 		}
 	}
 
@@ -524,19 +364,20 @@ void CEntityProtLibDialog::UpdatePreview()
 		m_visualObject = script->GetClass()->GetEditorClassInfo().sHelper;
 	}
 
-	if (!m_visualObject.IsEmpty() && m_visualObject != m_previewCtrl.GetLoadedFile())
+	const QString visualObject = QString::fromLocal8Bit(m_visualObject.GetString());
+	if (!m_visualObject.IsEmpty() && visualObject != m_pPreviewCtrl->GetLoadedFile())
 	{
-		m_previewCtrl.LoadFile(m_visualObject, false);
-		m_previewCtrl.FitToScreen();
+		m_pPreviewCtrl->LoadFile(visualObject, false);
+		m_pPreviewCtrl->FitToScreen();
 	}
 
 	if (!m_PrototypeMaterial.IsEmpty())
 	{
 		CMaterial* poPrototypeMaterial = GetIEditorImpl()->GetMaterialManager()->LoadMaterial(m_PrototypeMaterial);
-		m_previewCtrl.SetMaterial(poPrototypeMaterial);
+		m_pPreviewCtrl->SetMaterial(poPrototypeMaterial);
 	}
 
-	m_previewCtrl.SetGrid(true);
+	m_pPreviewCtrl->SetGrid(true);
 }
 
 void CEntityProtLibDialog::SpawnEntity(CEntityPrototype* prototype)
@@ -605,7 +446,7 @@ void CEntityProtLibDialog::Update()
 	// Update preview control.
 	if (m_entity)
 	{
-		m_previewCtrl.Update();
+		m_pPreviewCtrl->IdleUpdate(true);
 	}
 }
 
@@ -645,39 +486,12 @@ void CEntityProtLibDialog::OnUpdateProperties(IVariable* var)
 
 void CEntityProtLibDialog::OnShowDescription()
 {
-	/*
-	   m_previewCtrl.SetDlgCtrlID(100);
-	   m_wndScriptPreviewSplitter.SetPane( 0,1,&m_descriptionEditBox,CSize(200,100) );
-	   m_wndScriptPreviewSplitter.RecalcLayout();
-	   m_descriptionEditBox.ShowWindow( SW_SHOW );
-	   m_previewCtrl.ShowWindow( SW_HIDE );
-	   m_bShowDescription = true;
-	 */
 }
 
 void CEntityProtLibDialog::OnPlay()
 {
 	m_bEntityPlaying = !m_bEntityPlaying;
 
-	/*
-	   if (m_bShowDescription)
-	   {
-	   m_descriptionEditBox.SetDlgCtrlID(101);
-	   m_wndScriptPreviewSplitter.SetPane( 0,1,&m_previewCtrl,CSize(200,100) );
-	   m_descriptionEditBox.ShowWindow( SW_HIDE );
-	   m_previewCtrl.ShowWindow( SW_SHOW );
-	   m_bShowDescription = false;
-	   m_wndScriptPreviewSplitter.RecalcLayout();
-	   }
-	 */
-}
-
-void CEntityProtLibDialog::OnUpdatePlay(CCmdUI* pCmdUI)
-{
-	if (m_bEntityPlaying)
-		pCmdUI->SetCheck(TRUE);
-	else
-		pCmdUI->SetCheck(FALSE);
 }
 
 void CEntityProtLibDialog::OnArchetypeExtensionPropsChanged()
@@ -695,7 +509,7 @@ void CEntityProtLibDialog::OnReloadEntityScript()
 	if (prototype)
 	{
 		prototype->Reload();
-		TSmartPtr<CEntityPrototype> sel = prototype;
+		_smart_ptr<CEntityPrototype> sel = prototype;
 		SelectItem(prototype);
 	}
 }
@@ -765,192 +579,31 @@ void CEntityProtLibDialog::OnSelectAssignedObjects()
 	}
 }
 
-#define ID_CMD_CHANGECLASS 2
-
-void CEntityProtLibDialog::OnNotifyTreeRClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CEntityProtLibDialog::ShowTreeContextMenu(const QPoint& point)
 {
-	// Show helper menu.
-	CPoint point;
-
-	CEntityPrototype* pItem = 0;
-
-	// Find node under mouse.
-	GetCursorPos(&point);
-	m_treeCtrl.ScreenToClient(&point);
-	// Select the item that is at the point myPoint.
-	UINT uFlags;
-	HTREEITEM hItem = m_treeCtrl.HitTest(point, &uFlags);
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
-	{
-		pItem = (CEntityPrototype*)m_treeCtrl.GetItemData(hItem);
-	}
-
+	QTreeWidgetItem* pTreeItem = GetTreeWidget()->itemAt(point);
+	auto* pItem = static_cast<CEntityPrototype*>(ItemFromTree(pTreeItem));
 	if (!pItem)
 		return;
-
+	GetTreeWidget()->setCurrentItem(pTreeItem);
 	SelectItem(pItem);
 
-	// Create pop up menu.
-	CMenu menu;
-	menu.CreatePopupMenu();
-
-	if (pItem)
-	{
-		CClipboard clipboard;
-		bool bNoPaste = clipboard.IsEmpty();
-		int pasteFlags = 0;
-		if (bNoPaste)
-			pasteFlags |= MF_GRAYED;
-
-		menu.AppendMenu(MF_STRING, ID_DB_CUT, "Cut");
-		menu.AppendMenu(MF_STRING, ID_DB_COPY, "Copy");
-		menu.AppendMenu(MF_STRING | pasteFlags, ID_DB_PASTE, "Paste");
-		menu.AppendMenu(MF_STRING, ID_DB_CLONE, "Clone");
-		menu.AppendMenu(MF_STRING, ID_DB_COPY_PATH, "Copy Path");
-		menu.AppendMenu(MF_SEPARATOR, 0, "");
-		menu.AppendMenu(MF_STRING, ID_DB_RENAME, "Rename");
-		menu.AppendMenu(MF_STRING, ID_DB_REMOVE, "Delete");
-		menu.AppendMenu(MF_SEPARATOR, 0, "");
-		menu.AppendMenu(MF_STRING, ID_DB_ASSIGNTOSELECTION, "Assign to Selected Objects");
-		menu.AppendMenu(MF_STRING, ID_DB_SELECTASSIGNEDOBJECTS, "Select Assigned Objects");
-		menu.AppendMenu(MF_STRING, ID_DB_RELOAD, "Reload");
-		menu.AppendMenu(MF_STRING, ID_CMD_CHANGECLASS, "Change Entity Class");
-	}
-
-	GetCursorPos(&point);
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, point.x, point.y, this);
-	switch (cmd)
-	{
-	case ID_CMD_CHANGECLASS:
-		OnChangeEntityClass();
-		break;
-	default:
-		SendMessage(WM_COMMAND, MAKEWPARAM(cmd, 0), 0);
-		break;
-	}
-}
-
-void CEntityProtLibDialog::OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	NM_TREEVIEW* pNMTreeView = (NM_TREEVIEW*)pNMHDR;
-
-	HTREEITEM hItem = pNMTreeView->itemNew.hItem;
-
-	CBaseLibraryItem* pItem = (CEntityPrototype*)m_treeCtrl.GetItemData(hItem);
-	if (!pItem)
-		return;
-
-	m_pDraggedItem = pItem;
-
-	m_treeCtrl.Select(hItem, TVGN_CARET);
-
-	m_dragImage = m_treeCtrl.CreateDragImage(hItem);
-	if (m_dragImage)
-	{
-		m_dragImage->BeginDrag(0, CPoint(-10, -10));
-
-		CRect rc;
-		AfxGetMainWnd()->GetWindowRect(rc);
-
-		CPoint p = pNMTreeView->ptDrag;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-
-		m_dragImage->DragEnter(AfxGetMainWnd(), p);
-		SetCapture();
-		GetIEditorImpl()->EnableUpdate(false);
-	}
-
-	*pResult = 0;
-}
-
-void CEntityProtLibDialog::OnMouseMove(UINT nFlags, CPoint point)
-{
-	if (m_dragImage)
-	{
-		CRect rc;
-		AfxGetMainWnd()->GetWindowRect(rc);
-
-		CPoint p = point;
-		ClientToScreen(&p);
-		p.x -= rc.left;
-		p.y -= rc.top;
-		m_dragImage->DragMove(p);
-
-		SetCursor(m_hCursorDefault);
-		// Check if can drop here.
-		{
-			CPoint p;
-			GetCursorPos(&p);
-			CViewport* viewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(p);
-			if (viewport)
-			{
-				SetCursor(m_hCursorCreate);
-				CPoint vp = p;
-				viewport->ScreenToClient(&vp);
-				HitContext hit(viewport);
-				if (viewport->HitTest(vp, hit))
-				{
-					if (hit.object && dynamic_cast<const CProtEntityObject*>(hit.object))
-					{
-						SetCursor(m_hCursorReplace);
-					}
-				}
-			}
-		}
-	}
-
-	CBaseLibraryDialog::OnMouseMove(nFlags, point);
-}
-
-void CEntityProtLibDialog::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	if (m_dragImage)
-	{
-		CPoint p;
-		GetCursorPos(&p);
-
-		GetIEditorImpl()->EnableUpdate(true);
-
-		m_dragImage->DragLeave(AfxGetMainWnd());
-		m_dragImage->EndDrag();
-		delete m_dragImage;
-		m_dragImage = 0;
-		ReleaseCapture();
-
-		CViewport* viewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(p);
-		if (viewport)
-		{
-			bool bHit = false;
-			CPoint vp = p;
-			viewport->ScreenToClient(&vp);
-			// Drag and drop into one of views.
-			// Start object creation.
-			HitContext hit(viewport);
-			if (viewport->HitTest(vp, hit))
-			{
-				if (hit.object)
-				{
-					if (dynamic_cast<const CProtEntityObject*>(hit.object))
-					{
-						bHit = true;
-						CUndo undo("Assign Archetype");
-						((CProtEntityObject*)hit.object)->SetPrototype((CEntityPrototype*)m_pDraggedItem, false);
-					}
-				}
-			}
-			if (!bHit)
-			{
-				CUndo undo("Create EntityPrototype");
-				string guid = m_pDraggedItem->GetGUID().ToString();
-				GetIEditorImpl()->StartObjectCreation("EntityArchetype", guid);
-			}
-		}
-		m_pDraggedItem = 0;
-	}
-
-	CBaseLibraryDialog::OnLButtonUp(nFlags, point);
+	QMenu menu(this);
+	menu.addAction(tr("Cut"), this, [this]() { OnCut(); });
+	menu.addAction(tr("Copy"), this, &CEntityProtLibDialog::OnCopy);
+	QAction* pPaste = menu.addAction(tr("Paste"), this, &CEntityProtLibDialog::OnPaste);
+	CClipboard clipboard;
+	pPaste->setEnabled(!clipboard.IsEmpty());
+	menu.addAction(tr("Clone"), this, [this]() { OnClone(); });
+	menu.addSeparator();
+	menu.addAction(tr("Rename"), this, [this]() { OnRenameItem(); });
+	menu.addAction(tr("Delete"), this, [this]() { OnRemoveItem(); });
+	menu.addSeparator();
+	menu.addAction(tr("Assign to Selected Objects"), this, &CEntityProtLibDialog::OnAssignToSelection);
+	menu.addAction(tr("Select Assigned Objects"), this, &CEntityProtLibDialog::OnSelectAssignedObjects);
+	menu.addAction(tr("Reload"), this, &CEntityProtLibDialog::OnReloadEntityScript);
+	menu.addAction(tr("Change Entity Class"), this, &CEntityProtLibDialog::OnChangeEntityClass);
+	menu.exec(GetTreeWidget()->viewport()->mapToGlobal(point));
 }
 
 void CEntityProtLibDialog::OnCopy()
@@ -1049,6 +702,6 @@ void CEntityProtLibDialog::OnRemoveLibrary()
 				}
 			}
 		}
-		CBaseLibraryDialog::OnRemoveLibrary();
+		CQtLibraryDialog::OnRemoveLibrary();
 	}
 }

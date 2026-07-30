@@ -43,7 +43,7 @@ public:
 	bool         IsScalable() const override { return false; }
 
 	//! Called when object is being created.
-	int  MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags);
+	int  MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags);
 	bool HitTest(HitContext& hc);
 
 	void GetLocalBounds(AABB& box);

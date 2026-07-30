@@ -1,66 +1,61 @@
 // Copyright 2014-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
-
 #include "MannAdvancedPasteDialog.h"
 
-//////////////////////////////////////////////////////////////////////////
-void CreateTagControl(CTagSelectionControl& tagControl, const int tagControlId, CStatic& hostGroupBox, const CTagDefinition* const pTagDef, const TagState& defaultTagState)
-{
-	tagControl.Create(IDD_DATABASE, &hostGroupBox);
-	tagControl.SetDlgCtrlID(tagControlId);
-	CRect rc;
-	hostGroupBox.GetClientRect(rc);
-	rc.DeflateRect(8, 16, 8, 8);
-	::SetWindowPos(tagControl.GetSafeHwnd(), NULL, rc.left, rc.top, rc.Width(), rc.Height(), SWP_NOZORDER);
-	tagControl.ShowWindow(SW_SHOW);
+#include <QDialogButtonBox>
+#include <QGroupBox>
+#include <QLabel>
+#include <QVBoxLayout>
 
+namespace
+{
+CTagSelectionControl* PrepareTagControl(QWidget* pParent, CTagSelectionControl& tagControl,
+	const CTagDefinition* pTagDef, const TagState& defaultTagState)
+{
+	tagControl.setParent(pParent);
 	tagControl.SetTagDef(pTagDef);
 	tagControl.SetTagState(defaultTagState);
+	return &tagControl;
+}
 }
 
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CMannAdvancedPasteDialog, CXTResizeDialog)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-CMannAdvancedPasteDialog::CMannAdvancedPasteDialog(CWnd* const pParent, const IAnimationDatabase& database, const FragmentID fragmentID, const SFragTagState& tagState)
-	: CXTResizeDialog(CMannAdvancedPasteDialog::IDD, pParent)
-	, m_fragmentID(fragmentID)
+CMannAdvancedPasteDialog::CMannAdvancedPasteDialog(const IAnimationDatabase& database, FragmentID fragmentID, const SFragTagState& tagState)
+	: CEditorDialog(QStringLiteral("MannequinAdvancedPaste"))
 	, m_database(database)
+	, m_fragmentID(fragmentID)
 	, m_tagState(tagState)
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannAdvancedPasteDialog::DoDataExchange(CDataExchange* const pDX)
-{
-	__super::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_GROUPBOX_GLOBALTAGS, m_globalTagsGroupBox);
-	DDX_Control(pDX, IDC_GROUPBOX_FRAGMENTTAGS, m_fragTagsGroupBox);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CMannAdvancedPasteDialog::OnInitDialog()
-{
-	__super::OnInitDialog();
-
 	const stack_string fragmentName = m_database.GetFragmentDefs().GetTagName(m_fragmentID);
-	const stack_string windowName = stack_string().Format("Pasting fragments in '%s'", fragmentName.c_str());
-	SetWindowText(windowName.c_str());
+	setWindowTitle(QString::fromLocal8Bit(stack_string().Format("Pasting fragments in '%s'", fragmentName.c_str()).c_str()));
 
-	// Create the scope alias selection control
-	CreateTagControl(m_globalTagsSelectionControl, IDC_GROUPBOX_GLOBALTAGS, m_globalTagsGroupBox, &m_database.GetTagDefs(), m_tagState.globalTags);
-	CreateTagControl(m_fragTagsSelectionControl, IDC_GROUPBOX_FRAGMENTTAGS, m_fragTagsGroupBox, m_database.GetTagDefs().GetSubTagDefinition(m_fragmentID), m_tagState.fragmentTags);
+	auto* pGlobalGroup = new QGroupBox(tr("Global Tags"), this);
+	auto* pGlobalLayout = new QVBoxLayout(pGlobalGroup);
+	pGlobalLayout->addWidget(PrepareTagControl(pGlobalGroup, m_globalTagsSelectionControl, &m_database.GetTagDefs(), m_tagState.globalTags));
 
-	return TRUE;
+	auto* pFragmentGroup = new QGroupBox(tr("Fragment Tags"), this);
+	auto* pFragmentLayout = new QVBoxLayout(pFragmentGroup);
+	pFragmentLayout->addWidget(PrepareTagControl(pFragmentGroup, m_fragTagsSelectionControl, m_database.GetTagDefs().GetSubTagDefinition(m_fragmentID), m_tagState.fragmentTags));
+
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->addWidget(new QLabel(tr("Add tags to the copied selection?"), this));
+	pLayout->addWidget(pGlobalGroup, 1);
+	pLayout->addWidget(pFragmentGroup, 1);
+	pLayout->addWidget(pButtons);
+
+	connect(pButtons, &QDialogButtonBox::accepted, this, [this]()
+	{
+		m_tagState.globalTags = m_globalTagsSelectionControl.GetTagState();
+		m_tagState.fragmentTags = m_fragTagsSelectionControl.GetTagState();
+		done(IDOK);
+	});
+	connect(pButtons, &QDialogButtonBox::rejected, this, [this]() { done(IDCANCEL); });
+
+	resize(520, 620);
 }
 
-void CMannAdvancedPasteDialog::OnOK()
+int CMannAdvancedPasteDialog::DoModal()
 {
-	m_tagState.globalTags = m_globalTagsSelectionControl.GetTagState();
-	m_tagState.fragmentTags = m_fragTagsSelectionControl.GetTagState();
-
-	CXTResizeDialog::OnOK();
+	return exec();
 }

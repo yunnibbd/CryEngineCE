@@ -2,7 +2,6 @@
 
 #include "StdAfx.h"
 #include "VehicleComp.h"
-#include "Util/MFCUtil.h"
 #include "VehiclePrototype.h"
 #include "VehicleData.h"
 #include "Viewport.h"

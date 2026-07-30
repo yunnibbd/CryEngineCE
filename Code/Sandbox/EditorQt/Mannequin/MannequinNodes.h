@@ -2,15 +2,21 @@
 
 #pragma once
 
-#include "Controls/TreeCtrlReport.h"
 #include "ISequencerSystem.h"
+
+#include <QTreeWidget>
 
 class CSequencerNode;
 class CSequencerTrack;
 class CSequencerSequence;
 class CSequencerDopeSheetBase;
+class QMenu;
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
+class QMimeData;
 
-class CMannNodesCtrl : public CTreeCtrlReport
+class CMannNodesCtrl : public QTreeWidget
 {
 public:
 	typedef std::vector<CSequencerNode*> AnimNodes;
@@ -21,122 +27,101 @@ public:
 		eCOLUMN_MUTE
 	};
 
-	static const int MUTE_TRACK_ICON_UNMUTED = 18;
-	static const int MUTE_TRACK_ICON_MUTED = 19;
-	static const int MUTE_TRACK_ICON_SOLO = 20;
-	static const int MUTE_NODE_ICON_UNMUTED = 21;
-	static const int MUTE_NODE_ICON_MUTED = 22;
-	static const int MUTE_NODE_ICON_SOLO = 23;
-
-	class CRecord : public CTreeItemRecord
+	class CRecord
 	{
 	public:
-		CRecord(bool bIsGroup = true, const CString& name = "") : m_name(name), m_bIsGroup(bIsGroup) {}
-		bool           IsGroup() const { return m_bIsGroup; }
-		const CString& GetName() const { return m_name; }
+		CRecord(bool isGroup = true, const string& name = "")
+			: m_name(name), m_bIsGroup(isGroup) {}
+		~CRecord();
 
-	public:
-		CString                     m_name;
+		bool IsGroup() const { return m_bIsGroup; }
+		const string& GetName() const { return m_name; }
+		void SetItemHeight(int height) { m_itemHeight = height; }
+		int GetItemHeight() const { return m_itemHeight; }
+		int GetChildCount() const { return static_cast<int>(m_children.size()); }
+		CRecord* GetChild(int index) const { return m_children[index]; }
+		CRecord* GetParent() const { return m_pParent; }
+		void AddChild(CRecord* pChild);
+
+		string                      m_name;
 		bool                        m_bIsGroup;
-		int                         paramId;
+		int                         paramId { 0 };
 		_smart_ptr<CSequencerNode>  node;
 		_smart_ptr<CSequencerTrack> track;
+		CRecord*                    m_pParent { nullptr };
+		std::vector<CRecord*>       m_children;
+		QTreeWidgetItem*            m_pItem { nullptr };
+		int                         m_itemHeight { 18 };
+		bool                        m_expanded { false };
 	};
 	typedef CRecord SItemInfo;
+
+	explicit CMannNodesCtrl(QWidget* pParent = nullptr);
+	~CMannNodesCtrl() override;
 
 	void     SetSequence(CSequencerSequence* seq);
 	void     SetKeyListCtrl(CSequencerDopeSheetBase* keysCtrl);
 	void     SyncKeyCtrl();
 	void     ExpandNode(CSequencerNode* node);
 	bool     IsNodeExpanded(CSequencerNode* node);
-	void     SelectNode(const char* sName);
+	void     SelectNode(const char* name);
 	CRecord* GetSelectedNode();
-
 	bool     GetSelectedNodes(AnimNodes& nodes);
-
-	void     SetEditLock(bool bLock) { m_bEditLock = bLock; }
-
+	int      GetSelectedCount() const { return selectedItems().size(); }
+	void     SetEditLock(bool lock);
 	float    SaveVerticalScrollPos() const;
-	void     RestoreVerticalScrollPos(float fScrollPos);
-
-public:
-	CMannNodesCtrl();
-	virtual ~CMannNodesCtrl();
-
-	//////////////////////////////////////////////////////////////////////////
-	// Callbacks.
-	//////////////////////////////////////////////////////////////////////////
-	virtual void Reload();
-	virtual void OnFillItems();
-	virtual void OnItemExpanded(CXTPReportRow* pRow, bool bExpanded);
-	virtual void OnSelectionChanged();
-	virtual void OnVerticalScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar);
-	virtual bool OnBeginDragAndDrop(CXTPReportSelectedRows* pRow, CPoint point);
-	virtual void OnDragAndDrop(CXTPReportSelectedRows* pRow, CPoint absoluteCursorPos);
-	virtual void OnItemDblClick(CXTPReportRow* pRow);
-	//////////////////////////////////////////////////////////////////////////
+	void     RestoreVerticalScrollPos(float scrollPos);
+	void     Reload();
 
 protected:
+	void mousePressEvent(QMouseEvent* pEvent) override;
+	void contextMenuEvent(QContextMenuEvent* pEvent) override;
+	void resizeEvent(QResizeEvent* pEvent) override;
+	void startDrag(Qt::DropActions supportedActions) override;
+	void dragEnterEvent(QDragEnterEvent* pEvent) override;
+	void dragMoveEvent(QDragMoveEvent* pEvent) override;
+	void dropEvent(QDropEvent* pEvent) override;
 
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnNMLclick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnNMRclick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg BOOL OnEraseBkgnd(CDC* pDC);
-
-	void         ShowHideTrack(CSequencerNode* node, int trackIndex);
-	void         RemoveTrack(SItemInfo* pItemInfo);
-	void         AddTrack(int paramIndex, CSequencerNode* node);
-	bool         CanPasteTrack(CSequencerNode* node);
-	void         PasteTrack(CSequencerNode* node);
-
-	void         MuteNodesRecursive(SItemInfo* pItemInfo, bool bMute);
-	void         ToggleMute(SItemInfo* pItemInfo);
-	void         MuteAllNodes();
-	void         UnmuteAllNodes();
-	void         RefreshTracks();
-
-	void         SoloNodesRecursive(SItemInfo* pItemInfo, bool bSoloActive, bool bSoloTarget);
-	void         MuteAllBut(SItemInfo* pItemInfo);
-
-	void         GenerateMuteMasks(SItemInfo* pItem, uint32& mutedAnimLayerMask, uint32& mutedProcLayerMask);
-
-	int          ShowPopupMenu(CPoint point, const SItemInfo* pItemInfo, uint32 column);
-	int          ShowPopupMenuNode(CPoint point, const SItemInfo* pItemInfo);
-	int          ShowPopupMenuMute(CPoint point, const SItemInfo* pItemInfo);
-
-	void         SetPopupMenuLock(CMenu* menu);
-
-	void         RecordSequenceUndo();
-	void         InvalidateNodes();
-
-	int          GetIconIndexForParam(ESequencerParamType nParamId) const;
-	int          GetIconIndexForNode(ESequencerNodeType type) const;
-	int          GetIconIndexForMute(SItemInfo* pItem) const;
-
-	void         FillNodes(CRecord* pRecord);
-	void         FillTracks(CRecord* pNodeRecord, CSequencerNode* pNode);
-
-	bool         HasNode(const char* name) const;
-
-	//! Set layer node animator for animation control with layer data in the editor.
+private:
+	void OnFillItems();
+	void OnSelectionChanged();
+	void ShowHideTrack(CSequencerNode* node, int trackIndex);
+	void RemoveTrack(SItemInfo* pItemInfo);
+	void AddTrack(int paramIndex, CSequencerNode* node);
+	bool CanPasteTrack(CSequencerNode* node);
+	void PasteTrack(CSequencerNode* node);
+	void MuteNodesRecursive(SItemInfo* pItemInfo, bool mute);
+	void ToggleMute(SItemInfo* pItemInfo);
+	void MuteAllNodes();
+	void UnmuteAllNodes();
+	void RefreshTracks();
+	void MuteAllBut(SItemInfo* pItemInfo);
+	void GenerateMuteMasks(SItemInfo* pItem, uint32& mutedAnimLayerMask, uint32& mutedProcLayerMask);
+	int  ShowPopupMenu(const QPoint& point, const SItemInfo* pItemInfo, uint32 column);
+	int  ShowPopupMenuNode(const QPoint& point, const SItemInfo* pItemInfo);
+	int  ShowPopupMenuMute(const QPoint& point, const SItemInfo* pItemInfo);
+	void SetPopupMenuLock(QMenu* menu);
+	void RecordSequenceUndo();
+	void InvalidateNodes();
+	void FillNodes(CRecord* pRecord);
+	void FillTracks(CRecord* pNodeRecord, CSequencerNode* pNode);
+	bool HasNode(const char* name) const;
 	void SetLayerNodeAnimators();
+	void AddRootRecord(CRecord* pRecord);
+	void BuildTreeItem(CRecord* pRecord, QTreeWidgetItem* pParentItem = nullptr);
+	void DeleteAllRecords();
+	CRecord* RecordForItem(QTreeWidgetItem* pItem) const;
+	std::vector<CRecord*> VisibleRecords() const;
+	void UpdateMuteCell(CRecord* pRecord);
+	CRecord* ValidAnimationDropRecord(const QPoint& point, const QMimeData* pData, string* pAnimationName = nullptr) const;
+	bool CreateAnimationLayer(CRecord* pRecord, const string& animationName);
+	bool ReorderDraggedNodes(CRecord* pTargetRecord, const QPoint& point);
 
-protected:
-
-	friend class CMannNodesCtrlDropTarget;
-	SItemInfo* IsPointValidForAnimationInContextDrop(const CPoint& point, COleDataObject* pDataObject) const;
-	bool       CreatePointForAnimationInContextDrop(SItemInfo* pItemInfo, const CPoint& point, COleDataObject* pDataObject);
-
-	CSequencerSequence*      m_sequence;
-	CSequencerDopeSheetBase* m_keysCtrl;
-
-	// Must not be vector, vector may invalidate pointers on add/remove.
+	CSequencerSequence*      m_sequence { nullptr };
+	CSequencerDopeSheetBase* m_keysCtrl { nullptr };
 	typedef std::vector<SItemInfo*> ItemInfos;
-	ItemInfos m_itemInfos;
-
-	bool      m_bEditLock;
-
-	// Drag / Drop
-	COleDropTarget* m_pDropTarget;
+	ItemInfos                m_itemInfos;
+	std::vector<CRecord*>    m_rootRecords;
+	std::vector<CRecord*>    m_dragRecords;
+	bool                     m_bEditLock { false };
 };

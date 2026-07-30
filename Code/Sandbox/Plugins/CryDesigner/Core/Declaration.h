@@ -4,6 +4,50 @@
 
 namespace Designer
 {
+//! Screen-space point used by Designer tools without depending on MFC's SDesignerPoint.
+struct SDesignerPoint : Vec2i
+{
+	SDesignerPoint() = default;
+	SDesignerPoint(int x, int y)
+		: Vec2i(x, y)
+	{}
+	SDesignerPoint(const POINT& point)
+		: Vec2i(point.x, point.y)
+	{}
+
+	operator POINT() const { return POINT{ x, y }; }
+};
+
+//! Screen-space rectangle used by Designer tools without depending on MFC's SDesignerRect.
+struct SDesignerRect
+{
+	SDesignerRect() = default;
+	SDesignerRect(const SDesignerPoint& first, const SDesignerPoint& second)
+		: left(first.x)
+		, top(first.y)
+		, right(second.x)
+		, bottom(second.y)
+	{}
+	SDesignerRect(const RECT& rect)
+		: left(rect.left)
+		, top(rect.top)
+		, right(rect.right)
+		, bottom(rect.bottom)
+	{}
+
+	int  Width() const  { return right - left; }
+	int  Height() const { return bottom - top; }
+	bool Contains(const SDesignerPoint& point) const
+	{
+		return point.x >= left && point.x < right && point.y >= top && point.y < bottom;
+	}
+
+	int left = 0;
+	int top = 0;
+	int right = 0;
+	int bottom = 0;
+};
+
 typedef f64                      BrushFloat;
 typedef Vec2_tpl<BrushFloat>     BrushVec2;
 typedef Vec3_tpl<BrushFloat>     BrushVec3;

@@ -12,7 +12,7 @@
 
 #include <IUndoObject.h>
 #include <Serialization/QPropertyTreeLegacy/QPropertyTreeLegacy.h>
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <QDir>
 #include <QVBoxLayout>
@@ -228,7 +228,7 @@ void CreateItems(XmlNodeRef& node, CVarBlockPtr& outBlockPtr, IVariable::OnSetCa
 				ColorB color;
 				if (child->getAttr("value", color))
 				{
-					ColorF colorLinear = CMFCUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
+					ColorF colorLinear = Win32ColorUtils::ColorGammaToLinear(RGB(color.r, color.g, color.b));
 					Vec3 colorVec3(colorLinear.r, colorLinear.g, colorLinear.b);
 					colorVar->Set(colorVec3);
 				}

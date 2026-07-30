@@ -26,9 +26,9 @@ public:
 	// ~CHyperNode
 
 private:
-	CString m_sMissingClassName;
-	CString m_sMissingName;
-	CString m_sGraphEntity;
+	string m_sMissingClassName;
+	string m_sMissingName;
+	string m_sGraphEntity;
 	CryGUID m_entityGuid;
 	int     m_iOrgFlags;
 };

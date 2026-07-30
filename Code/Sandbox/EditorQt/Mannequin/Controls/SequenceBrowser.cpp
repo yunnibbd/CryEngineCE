@@ -6,85 +6,48 @@
 #include "Controls/FolderTreeCtrl.h"
 #include "../MannequinDialog.h"
 
-IMPLEMENT_DYNAMIC(CSequenceBrowser, CXTResizeFormView)
+#include <QPushButton>
+#include <QVBoxLayout>
 
-// File name extension for sequence files
-static const CString kSequenceFileNameSpec = "*.xml";
+static const string kSequenceFileNameSpec = "*.xml";
+static const string kRootElementName = "Sequences";
 
-// Tree root element name
-static const CString kRootElementName = "Sequences";
-
-static CString GetSequenceFolder()
+static string GetSequenceFolder()
 {
-	CString sequenceFolder;
-
-	ICVar* pSequencePathCVar = gEnv->pConsole->GetCVar("mn_sequence_path");
-	if (pSequencePathCVar)
+	string sequenceFolder;
+	if (ICVar* pSequencePath = gEnv->pConsole->GetCVar("mn_sequence_path"))
 	{
-		sequenceFolder = PathUtil::GetGameFolder() + "/" + pSequencePathCVar->GetString();
-		sequenceFolder = PathUtil::ToUnixPath(PathUtil::RemoveSlash(sequenceFolder.GetString())).c_str();
+		sequenceFolder = PathUtil::GetGameFolder() + "/" + pSequencePath->GetString();
+		sequenceFolder = PathUtil::ToUnixPath(PathUtil::RemoveSlash(sequenceFolder));
 	}
-
 	return sequenceFolder;
 }
 
-//////////////////////////////////////////////////////////////////////////
-// CSequenceBrowser
-//////////////////////////////////////////////////////////////////////////
-CSequenceBrowser::CSequenceBrowser(CWnd* parent, CPreviewerPage& previewerPage) : CXTResizeFormView(CSequenceBrowser::IDD),
-	m_previewerPage(previewerPage)
+CSequenceBrowser::CSequenceBrowser(CPreviewerPage& previewerPage, QWidget* pParent)
+	: QWidget(pParent)
+	, m_pTree(nullptr)
+	, m_previewerPage(previewerPage)
 {
-	std::vector<CString> folders;
-	folders.push_back(GetSequenceFolder());
-	m_pTree = new CFolderTreeCtrl(folders, kSequenceFileNameSpec, kRootElementName),
-	Create("ClassName", "SequenceBrowser", 0, CRect(0, 0, 100, 100), parent, 0, nullptr);
-	ShowWindow(FALSE);
+	std::vector<string> folders { GetSequenceFolder() };
+	m_pTree = new CFolderTreeCtrl(folders, kSequenceFileNameSpec, kRootElementName, false, true, this);
+	auto* pOpenButton = new QPushButton(tr("Open"), this);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->setContentsMargins(4, 4, 4, 4);
+	pLayout->addWidget(m_pTree, 1);
+	pLayout->addWidget(pOpenButton, 0, Qt::AlignRight);
+
+	connect(pOpenButton, &QPushButton::clicked, this, &CSequenceBrowser::OpenSelectedSequence);
+	connect(m_pTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem*, int) { OpenSelectedSequence(); });
 }
 
-CSequenceBrowser::~CSequenceBrowser()
+CSequenceBrowser::~CSequenceBrowser() = default;
+
+void CSequenceBrowser::OpenSelectedSequence()
 {
-	if (m_pTree)
-		delete m_pTree;
-}
-
-BEGIN_MESSAGE_MAP(CSequenceBrowser, CXTResizeFormView)
-ON_NOTIFY(NM_DBLCLK, IDC_TREE, OnTreeDoubleClicked)
-ON_COMMAND(IDC_OPEN, OnOpen)
-END_MESSAGE_MAP()
-
-void CSequenceBrowser::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
-
-	DDX_Control(pDX, IDC_TREE, *m_pTree);
-}
-
-BOOL CSequenceBrowser::OnInitDialog()
-{
-	__super::OnInitDialog();
-
-	SetResize(IDC_TREE, SZ_RESIZE(1.0f));
-	SetResize(IDC_OPEN, SZ_REPOS(1.0f));
-
-	return TRUE;
-}
-
-void CSequenceBrowser::OnTreeDoubleClicked(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	OnOpen();
-}
-
-void CSequenceBrowser::OnOpen()
-{
-	HTREEITEM selectedItem = m_pTree->GetSelectedItem();
-
-	if (selectedItem == NULL)
+	QTreeWidgetItem* pItem = m_pTree->currentItem();
+	if (!m_pTree->IsFile(pItem))
 		return;
 
-	if (m_pTree->IsFile(selectedItem))
-	{
-		CString sequencePath = m_pTree->GetPath(selectedItem);
-		m_previewerPage.LoadSequence(sequencePath);
-		CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->ShowPane(CMannequinDialog::IDW_PREVIEWER_PANE);
-	}
+	m_previewerPage.LoadSequence(m_pTree->GetPath(pItem).c_str());
+	CMannequinDialog::GetCurrentInstance()->ShowPreviewer();
 }

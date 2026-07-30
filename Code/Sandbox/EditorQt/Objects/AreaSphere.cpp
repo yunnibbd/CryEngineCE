@@ -3,7 +3,7 @@
 #include "StdAfx.h"
 #include "AreaSphere.h"
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <Objects/InspectorWidgetCreator.h>
 #include <Objects/ObjectLoader.h>
@@ -156,13 +156,13 @@ void CAreaSphere::Display(CObjectRenderHelper& objRenderHelper)
 	if (IsSelected())
 	{
 		wireColor = dc.GetSelectedColor();
-		solidColor = CMFCUtils::ColorBToColorRef(GetColor());
+		solidColor = Win32ColorUtils::ColorBToColorRef(GetColor());
 		wireOffset = -0.1f;
 	}
 	else
 	{
-		wireColor = CMFCUtils::ColorBToColorRef(GetColor());
-		solidColor = CMFCUtils::ColorBToColorRef(GetColor());
+		wireColor = Win32ColorUtils::ColorBToColorRef(GetColor());
+		solidColor = Win32ColorUtils::ColorBToColorRef(GetColor());
 	}
 
 	Vec3 pos = GetWorldPos();

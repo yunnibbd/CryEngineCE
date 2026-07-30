@@ -22,13 +22,13 @@ public:
 	//! CRoadObject override: Needed for snapping correctly to water plane - If there's better solution feel free to change
 	virtual void SetPoint(int index, const Vec3& pos);
 	//! CRoadObject override: Needed for snapping correctly to water plane - If there's better solution feel free to change
-	virtual int  MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual int  MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	virtual void CreateInspectorWidgets(CInspectorWidgetCreator& creator) override;
 
 protected:
 	//! CRoadObject override: Needed for snapping correctly to water plane - If there's better solution feel free to change
-	Vec3         MapViewToCP(CViewport* view, CPoint point);
+	Vec3         MapViewToCP(CViewport* view, POINT point);
 
 	virtual bool Init(CBaseObject* prev, const string& file);
 	virtual void InitVariables();

@@ -785,19 +785,19 @@ void MannUtils::SerializeFragTagState(SFragTagState& tagState, const SController
 {
 	if (bLoading)
 	{
-		CString globalTagsString;
-		CString fragmentTagsString;
+		string globalTagsString;
+		string fragmentTagsString;
 		xmlNode->getAttr("globalTags", globalTagsString);
 		xmlNode->getAttr("fragmentTags", fragmentTagsString);
 
 		// Set global flags
-		contDef.m_tags.TagListToFlags(globalTagsString.GetString(), tagState.globalTags);
+		contDef.m_tags.TagListToFlags(globalTagsString.c_str(), tagState.globalTags);
 
 		// Set fragment tags
 		const CTagDefinition* pFragTagDef = contDef.GetFragmentTagDef(fragID);
 		if (pFragTagDef)
 		{
-			pFragTagDef->TagListToFlags(fragmentTagsString.GetString(), tagState.fragmentTags);
+			pFragTagDef->TagListToFlags(fragmentTagsString.c_str(), tagState.fragmentTags);
 		}
 	}
 	else
@@ -871,74 +871,7 @@ bool IsSequenceDirty(SMannequinContexts* contexts, CSequencerSequence* sequence,
 	return false;
 }
 
-void SaveSplitterToXml(const XmlNodeRef& xmlLayout, const CString& name, const CSplitterWnd& splitter)
-{
-	if (!xmlLayout)
-	{
-		return;
-	}
-
-	int nRows = splitter.GetRowCount() - 1;
-	int nCols = splitter.GetColumnCount() - 1;
-
-	XmlNodeRef node = xmlLayout->newChild(name);
-	CString attr;
-	int curr, min;
-
-	for (int r = 0; r < nRows; r++)
-	{
-		attr.Format("Row%d", r);
-		splitter.GetRowInfo(r, curr, min);
-
-		node->setAttr(attr, curr);
-	}
-
-	for (int c = 0; c < nCols; c++)
-	{
-		attr.Format("Col%d", c);
-		splitter.GetColumnInfo(c, curr, min);
-
-		node->setAttr(attr, curr);
-	}
-}
-
-void LoadSplitterFromXml(const XmlNodeRef& xmlLayout, const CString& name, CSplitterWnd& splitter, int min)
-{
-	if (!xmlLayout)
-	{
-		return;
-	}
-
-	int nRows = splitter.GetRowCount() - 1;
-	int nCols = splitter.GetColumnCount() - 1;
-
-	XmlNodeRef node = xmlLayout->findChild(name);
-	if (!node)
-	{
-		return;
-	}
-
-	CString attr;
-	int curr = 0;
-	
-	for (int r = 0; r < nRows; r++)
-	{
-		attr.Format("Row%d", r);
-
-		node->getAttr(attr, curr);
-		splitter.SetRowInfo(r, curr, min);
-	}
-
-	for (int c = 0; c < nCols; c++)
-	{
-		attr.Format("Col%d", c);
-
-		node->getAttr(attr, curr);
-		splitter.SetColumnInfo(c, curr, min);
-	}
-}
-
-void SaveCheckboxToXml(const XmlNodeRef& xmlLayout, const CString& name, const CButton& checkbox)
+void SaveCheckboxToXml(const XmlNodeRef& xmlLayout, const char* name, bool checked)
 {
 	if (!xmlLayout)
 	{
@@ -946,10 +879,10 @@ void SaveCheckboxToXml(const XmlNodeRef& xmlLayout, const CString& name, const C
 	}
 
 	XmlNodeRef node = xmlLayout->newChild(name);
-	node->setAttr("Value", checkbox.GetCheck());
+	node->setAttr("Value", checked);
 }
 
-void LoadCheckboxFromXml(const XmlNodeRef& xmlLayout, const CString& name, CButton& checkbox)
+void LoadCheckboxFromXml(const XmlNodeRef& xmlLayout, const char* name, bool& checked)
 {
 	if (!xmlLayout)
 	{
@@ -959,82 +892,7 @@ void LoadCheckboxFromXml(const XmlNodeRef& xmlLayout, const CString& name, CButt
 	XmlNodeRef node = xmlLayout->findChild(name);
 	if (node)
 	{
-		int checkValue = 0;
-		node->getAttr("Value", checkValue);
-		checkbox.SetCheck(checkValue);
-	}
-}
-
-void SaveDockingPaneToXml(const XmlNodeRef& xmlLayout, const CString& name, const CXTPDockingPane& dockingPane)
-{	
-	if (!xmlLayout)
-	{
-		return;
-	}
-	
-	XmlNodeRef node = xmlLayout->newChild(name);
-	CRect paneRect = dockingPane.GetPaneWindowRect();
-
-	node->setAttr("Width", paneRect.Width());
-	node->setAttr("Height", paneRect.Height());
-}
-
-void LoadDockingPaneFromXml(const XmlNodeRef& xmlLayout, const CString& name, CXTPDockingPane& dockingPane, CXTPDockingPaneManager* dockingPaneManager)
-{
-	if (!xmlLayout)
-	{
-		return;
-	}
-	
-	XmlNodeRef node = xmlLayout->findChild(name);
-	if (node)
-	{
-		CSize size;
-		node->getAttr("Width", size.cx);
-		node->getAttr("Height", size.cy);
-
-		dockingPane.SetMinTrackSize(size);
-		dockingPane.SetMaxTrackSize(size);
-
-		dockingPaneManager->RecalcFramesLayout();
-		dockingPaneManager->NormalizeSplitters();
-		dockingPaneManager->RedrawPanes();
-
-		dockingPane.SetMinTrackSize(CSize(0, 0));
-		dockingPane.SetMaxTrackSize(CSize(32000, 32000));
-		return;
-	}
-}
-
-void SaveWindowSizeToXml(const XmlNodeRef& xmlLayout, const CString& name, const CRect& windowRect)
-{
-	if (!xmlLayout)
-	{
-		return;
-	}
-
-	XmlNodeRef node = xmlLayout->newChild(name);
-
-	node->setAttr("Width", windowRect.Width());
-	node->setAttr("Height", windowRect.Height());
-}
-
-void LoadWindowSizeFromXml(const XmlNodeRef& xmlLayout, const CString& name, CRect& windowRect)
-{
-	if (!xmlLayout)
-	{
-		return;
-	}
-	
-	XmlNodeRef node = xmlLayout->findChild(name);
-	if (node)
-	{		
-		int x = 0;
-		int y = 0;
-		node->getAttr("Width", x);
-		node->getAttr("Height", y);
-
-		windowRect.SetRect(0, 0, x, y);
+		node->getAttr("Value", checked);
 	}
 }
 

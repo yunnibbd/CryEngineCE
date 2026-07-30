@@ -14,7 +14,6 @@
 #include "Objects/ClipVolumeObject.h"
 
 #include <Util/Pakfile.h>
-#include <Util/CryMemFile.h>
 
 #include <Cry3DEngine/CGF/IChunkFile.h>
 
@@ -40,8 +39,6 @@ void Exporter::ExportBrushes(const string& path, CPakFile& pakFile)
 
 	string filename = PathUtil::Make(path, BRUSH_FILE);
 	string brushListFilename = PathUtil::Make(path, BRUSH_LIST_FILE);
-	CCryMemFile file;
-
 	DynArray<CBaseObject*> objects;
 	GetIEditor()->GetObjectManager()->GetObjects(objects);
 
@@ -103,15 +100,13 @@ void Exporter::ExportBrushes(const string& path, CPakFile& pakFile)
 	pakFile.RemoveFile(filename);
 
 	{
-		CCryMemFile brushListFile;
-		string tempStr;
+		string brushList;
 		for (int i = 0; i < m_geoms.size(); i++)
 		{
-			tempStr = m_geoms[i].filename;
-			tempStr += "\r\n";
-			brushListFile.Write(tempStr.c_str(), tempStr.size());
+			brushList += m_geoms[i].filename;
+			brushList += "\r\n";
 		}
-		pakFile.UpdateFile(brushListFilename, brushListFile);
+		pakFile.UpdateFile(brushListFilename, const_cast<char*>(brushList.data()), brushList.size());
 	}
 
 	CLogFile::WriteString("Done.");

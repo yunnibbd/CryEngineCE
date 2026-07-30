@@ -4,9 +4,6 @@
 
 #include <CryCore/Platform/platform.h>
 
-#define CRY_USE_MFC
-#include <CryCore/Platform/CryAtlMfc.h>
-
 #include "EditorCommon.h"
 #include "SandboxAPI.h"
 #include "IUndoObject.h"

@@ -1,14 +1,8 @@
 // Copyright 2008-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-#define IDD_PASSWD     103
 #define IDI_P4         104
 #define IDI_P4_ERROR   106
-#define IDC_WORKSPACE  1003
 #define IDC_ERROR      1004
-#define IDC_USERNAME   1006
-#define IDC_PORT       1007
-#define IDC_PASSWORD   1008
-#define IDC_WORKONLINE 1009
 
 // Next default values for new objects
 //

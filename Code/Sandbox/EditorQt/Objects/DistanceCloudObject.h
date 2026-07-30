@@ -26,7 +26,7 @@ public:
 	virtual void         Serialize(CObjectArchive& ar);
 	virtual XmlNodeRef   Export(const string& levelPath, XmlNodeRef& xmlNode);
 	virtual IRenderNode* GetEngineNode() const { return m_pRenderNode; }
-	virtual int          MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual int          MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	void                 UpdateEngineNode();
 

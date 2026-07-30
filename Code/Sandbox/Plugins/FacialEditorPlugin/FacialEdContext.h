@@ -10,6 +10,7 @@ struct IFacialModel;
 struct IFacialInstance;
 struct IFacialEffectorsLibrary;
 struct IFacialEffector;
+class QWidget;
 
 enum EFacialEdEvent
 {
@@ -118,7 +119,7 @@ typedef struct
 class CFacialEdContext : private IUndoLibraryChangeContext, private IUndoSequenceChangeContext
 {
 public:
-	CString                       projectFile;
+	string                        projectFile;
 	bool                          bLibraryModfied;
 	bool                          bProjectModfied;
 	bool                          bSequenceModfied;
@@ -132,9 +133,6 @@ public:
 	IFacialEffector*              pSelectedEffector;
 	IFacialAnimChannel*           pSelectedChannel;
 
-	UINT                          expressionClipboardFormat;
-	UINT                          channelClipboardFormat;
-
 	int                           m_nMarkers;
 	int                           m_nMarkersDebug;
 	std::vector<tMarkerDebugInfo> m_lstPosDebug;
@@ -143,30 +141,30 @@ public:
 	CFacialEdContext();
 	~CFacialEdContext();
 
-	bool          LoadProject(const CString& filename);
-	bool          SaveProject(const CString& filename);
+	bool          LoadProject(const string& filename);
+	bool          SaveProject(const string& filename);
 
 	void          NewLibrary();
-	bool          LoadLibrary(const CString& filename);
-	bool          ImportLibrary(const CString& filename, CWnd* parentWindow);
-	bool          ImportLibrary(IFacialEffectorsLibrary* pLibrary, CWnd* parentWindow);
-	bool          SaveLibrary(const CString& filename, IFacialEffectorsLibrary* pLibrary = 0);
+	bool          LoadLibrary(const string& filename);
+	bool          ImportLibrary(const string& filename, QWidget* parentWindow);
+	bool          ImportLibrary(IFacialEffectorsLibrary* pLibrary, QWidget* parentWindow);
+	bool          SaveLibrary(const string& filename, IFacialEffectorsLibrary* pLibrary = 0);
 	void          StoreLibraryUndo();
 
 	void          NewSequence();
-	bool          LoadSequence(const CString& filename);
-	bool          ImportSequence(const CString& filename, CWnd* parentWindow);
-	bool          ImportSequence(IFacialAnimSequence* pImportSequence, CWnd* parentWindow);
-	bool          SaveSequence(const CString& filename, IFacialAnimSequence* pSequence = 0);
+	bool          LoadSequence(const string& filename);
+	bool          ImportSequence(const string& filename, QWidget* parentWindow);
+	bool          ImportSequence(IFacialAnimSequence* pImportSequence, QWidget* parentWindow);
+	bool          SaveSequence(const string& filename, IFacialAnimSequence* pSequence = 0);
 	void          StoreSequenceUndo(SequenceChangeType changeType = FE_SEQ_CHANGE_TOTAL);
 
 	void          NewJoystickSet();
-	bool          LoadJoystickSet(const CString& filename);
-	bool          SaveJoystickSet(const CString& filename);
+	bool          LoadJoystickSet(const string& filename);
+	bool          SaveJoystickSet(const string& filename);
 	void          SetJoystickSet(IJoystickSet* pJoystickSet);
 	IJoystickSet* GetJoystickSet();
 
-	void          LoadCharacter(const CString& filename);
+	void          LoadCharacter(const string& filename);
 	void          SetCharacter(ICharacterInstance* pChar);
 
 	void          RegisterListener(IFacialEdListener* pListener);
@@ -199,7 +197,7 @@ public:
 	void                     PlaySequence(bool bPlay);
 	bool                     IsPlayingSequence() const { return m_bPlaying; }
 
-	void                     SetSkeletonAnimation(const CString& filename, float startTime);
+	void                     SetSkeletonAnimation(const string& filename, float startTime);
 	void                     PreviewEffector(IFacialEffector* pEffector, float fWeight = 1.0f);
 	void                     StopPreviewingEffector();
 
@@ -208,20 +206,16 @@ public:
 
 	void                     BindJoysticks();
 
-	void                     HandleDropToSequence(IFacialAnimChannel* pParentChannel, COleDataObject* pDataObject);
-	void                     DoChannelDragDrop(IFacialAnimChannel* pChannel);
-	void                     HandleChannelDropToSequence(IFacialAnimChannel* pParentChannel, COleDataObject* pDataObject);
-	IFacialAnimChannel*      GetChannelFromDataSource(COleDataObject* pDataObject);
+	void                     HandleDropToSequence(IFacialAnimChannel* pParentChannel, const string& channelDescriptor, const string& expressionName);
+	void                     HandleChannelDropToSequence(IFacialAnimChannel* pParentChannel, const string& channelDescriptor);
 	IFacialAnimChannel*      GetChannelFromDescriptor(const string& descriptor);
-	void                     HandleExpressionNameDropToSequence(IFacialAnimChannel* pParentChannel, COleDataObject* pDataObject);
-	string                   GetChannelDescriptorFromDataSource(COleDataObject* dataObject);
+	void                     HandleExpressionNameDropToSequence(IFacialAnimChannel* pParentChannel, const string& expressionName);
+	string                   GetDescriptorForChannel(IFacialAnimChannel* pChannel);
 
-	void                     DoExpressionNameDragDrop(IFacialEffector* pExpression, IFacialEffector* pParentExpression);
-	void                     HandleExpressionNameDropToLibrary(IFacialEffector* pParentExpression, COleDataObject* pDataObject, const bool isToGarbageFolder = false);
+	void                     HandleExpressionNameDropToLibrary(IFacialEffector* pParentExpression, const string& expressionName, const bool isToGarbageFolder = false);
 	void                     CopyExpressionNameToClipboard(IFacialEffector* pEffector);
 	void                     PasteExpressionFromClipboard();
 	string                   GetExpressionNameFromClipboard();
-	string                   GetExpressionNameFromDataSource(COleDataObject* dataObject);
 
 	//////////////////////////////////////////////////////////////////////////
 
@@ -294,10 +288,6 @@ protected:
 	typedef std::set<IFacialEffector*> EffectorSet;
 	template<typename H> void ForEachEffector(H& handler);
 	template<typename H> void ForEachEffectorRecurse(H& handler, IFacialEffector* pEffector, EffectorSet& visitedEffectors);
-
-	COleDataSource*           CreateExpressionNameDataSource(IFacialEffector* pEffector);
-	COleDataSource*           CreateChannelDescriptorDataSource(IFacialAnimChannel* pChannel);
-	string                    GetDescriptorForChannel(IFacialAnimChannel* pChannel);
 
 	void                      UpdateSkeletonAnimationStatus();
 

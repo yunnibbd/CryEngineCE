@@ -2,42 +2,50 @@
 
 #pragma once
 
-// CItemDescriptionDlg dialog
+#include <Controls/EditorDialog.h>
 
-class CItemDescriptionDlg : public CDialog
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QTextEdit;
+
+// Shared Qt dialog used by the Smart Object editor and its picker dialogs.
+class CItemDescriptionDlg : public CEditorDialog
 {
-	DECLARE_DYNAMIC(CItemDescriptionDlg)
-
 public:
-	CItemDescriptionDlg(CWnd* pParent = NULL, bool bEditName = true,
+	CItemDescriptionDlg(QWidget* pParent = nullptr, bool bEditName = true,
 	                    bool bAllowAnyName = false, bool bLocation = false, bool bTemplate = false);
-	virtual ~CItemDescriptionDlg();
 
-	static bool ValidateItem(const CString& item);
-	static bool ValidateLocation(CString& location);
+	int DoModal();
 
-	// Dialog Data
-	enum { IDD = IDD_ITEMDESCRIPTION };
-	enum { IDD_LOCATION = IDD_ITEMLOCDESC };
-	enum { IDD_TEMPLATE = IDD_ITEMTEMPLATELOCDESC };
+	static bool ValidateItem(const char* item);
+	static bool ValidateLocation(string& location);
 
-protected:
+	string m_sCaption;
+	string m_sItemCaption;
+	string m_sItemEdit;
+	string m_sDescription;
+	string m_sLocation;
+	string m_sTemplate;
+
+private:
+	void LoadValues();
+	void StoreValues();
+	void UpdateOkState();
+	void AcceptValues();
+
 	bool m_bEditName;
 	bool m_bAllowAnyName;
 	bool m_bLocation;
 	bool m_bTemplate;
 
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-public:
-	CString m_sCaption;
-	CString m_sItemCaption;
-	CString m_sItemEdit;
-	CString m_sDescription;
-	CString m_sLocation;
-	CString m_sTemplate;
-	CButton m_btnOk;
-	afx_msg void OnEnChangeItemedit();
-	virtual BOOL OnInitDialog();
+	QLabel*      m_pItemLabel;
+	QLineEdit*   m_pItemEdit;
+	QLabel*      m_pLocationLabel;
+	QLineEdit*   m_pLocationEdit;
+	QLabel*      m_pTemplateLabel;
+	QComboBox*   m_pTemplateCombo;
+	QTextEdit*   m_pDescriptionEdit;
+	QPushButton* m_pOkButton;
 };

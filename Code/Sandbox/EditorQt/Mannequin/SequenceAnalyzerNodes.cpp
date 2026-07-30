@@ -5,6 +5,8 @@
 #include "FragmentTrack.h"
 #include "MannequinDialog.h"
 #include "Controls/PreviewerPage.h"
+#include <QAction>
+#include <QMenu>
 
 const int NUM_SCOPE_PARAM_IDS = 4;
 CSequencerNode::SParamInfo g_scopeParamInfo[NUM_SCOPE_PARAM_IDS] =
@@ -81,10 +83,10 @@ CScopeNode::CScopeNode(CSequencerSequence* sequence, SScopeData* pScopeData, EMa
 	assert(m_mode == eMEM_Previewer || m_mode == eMEM_TransitionEditor);
 }
 
-void CScopeNode::InsertMenuOptions(CMenu& menu)
+void CScopeNode::InsertMenuOptions(QMenu& menu)
 {
-	menu.AppendMenu(MF_SEPARATOR, 0, "");
-	menuSetContext.CreatePopupMenu();
+	menu.addSeparator();
+	QMenu* pSetContextMenu = menu.addMenu(QObject::tr("Change Context"));
 
 	uint32 contextID = m_pScopeData->contextID;
 	uint32 numContextDatas = m_pScopeData->mannContexts->m_contextData.size();
@@ -93,22 +95,18 @@ void CScopeNode::InsertMenuOptions(CMenu& menu)
 	{
 		if (m_pScopeData->mannContexts->m_contextData[i].contextID == contextID)
 		{
-			menuSetContext.AppendMenu(MF_STRING, MI_SET_CONTEXT_BASE + i, m_pScopeData->mannContexts->m_contextData[i].name);
+			QAction* pAction = pSetContextMenu->addAction(QString::fromLocal8Bit(m_pScopeData->mannContexts->m_contextData[i].name));
+			pAction->setData(MI_SET_CONTEXT_BASE + i);
 			numMatchingContexts++;
 		}
 	}
 	if ((numMatchingContexts > 0) && (contextID > 0))
 	{
-		menuSetContext.AppendMenu(MF_STRING, MI_SET_CONTEXT_NONE, "None");
+		QAction* pAction = pSetContextMenu->addAction(QObject::tr("None"));
+		pAction->setData(MI_SET_CONTEXT_NONE);
 		numMatchingContexts++;
 	}
-	const int flags = (numMatchingContexts > 1) ? 0 : MF_DISABLED;
-	menu.AppendMenu(MF_POPUP | flags, (UINT_PTR)menuSetContext.m_hMenu, "Change Context");
-}
-
-void CScopeNode::ClearMenuOptions(CMenu& menu)
-{
-	menuSetContext.DestroyMenu();
+	pSetContextMenu->setEnabled(numMatchingContexts > 1);
 }
 
 void CScopeNode::OnMenuOption(int menuOption)

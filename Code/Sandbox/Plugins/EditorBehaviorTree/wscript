@@ -6,7 +6,6 @@ def build(bld):
 		vs_filter = 'Sandbox/Plugins',
 		file_list = 'editorbehaviortree.waf_files',
 		pch = 'StdAfx.cpp',
-		force_disable_mfc = True,
 		features = 'qt',
 		includes = ['.', '..'],
 		use=['Editor', 'EditorCommon' ]

@@ -2,77 +2,74 @@
 
 #pragma once
 
+#include <Controls/EditorDialog.h>
 #include "Controls/TagSelectionControl.h"
 
 class CTagDefinition;
 struct SMannequinContexts;
+class QCheckBox;
+class QComboBox;
+class QLineEdit;
 
-class CMannTagEditorDialog : public CXTResizeDialog
+class CMannTagEditorDialog : public CEditorDialog
 {
 public:
-	CMannTagEditorDialog(CWnd* pParent, IAnimationDatabase* animDB, FragmentID fragmentID);
-	virtual ~CMannTagEditorDialog();
+	CMannTagEditorDialog(IAnimationDatabase* animDB, FragmentID fragmentID);
+	~CMannTagEditorDialog() override;
+	int DoModal();
 
-	enum { IDD = IDD_MANN_TAG_EDITOR };
+	const string& FragmentName() const { return m_fragmentName; }
 
-	const CString& FragmentName() const { return m_fragmentName; }
+private:
+	void          Accept();
 
-protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual void  DoDataExchange(CDataExchange* pDX);
-	virtual BOOL  OnInitDialog();
-	virtual void  OnOK();
-
-	const CString GetCurrentADBFileSel() const;
+	const string GetCurrentADBFileSel() const;
 	void          ProcessFragmentADBChanges();
 	void          ProcessFragmentTagChanges();
 	void          ProcessFlagChanges();
 	void          ProcessScopeTagChanges();
 
 	void          InitialiseFragmentTags(const CTagDefinition* pTagDef);
-	void          AddTagDef(const CString& filename);
-	void          AddTagDefInternal(const CString& tagDefDisplayName, const CString& normalizedFilename);
-	void          AddFragADB(const CString& filename);
-	void          AddFragADBInternal(const CString& fragFileDisplayName, const CString& normalizedFilename);
+	void          AddTagDef(const string& filename);
+	void          AddTagDefInternal(const string& tagDefDisplayName, const string& normalizedFilename);
+	void          AddFragADB(const string& filename);
+	void          AddFragADBInternal(const string& fragFileDisplayName, const string& normalizedFilename);
 	void          ResetFragmentADBs();
-	bool          ContainsTagDefDisplayName(const CString& tagDefDisplayNameToSearch) const;
-	const CString GetSelectedTagDefFilename() const;
+	bool          ContainsTagDefDisplayName(const string& tagDefDisplayNameToSearch) const;
+	const string GetSelectedTagDefFilename() const;
 	void          SelectTagDefByTagDef(const CTagDefinition* pTagDef);
-	void          SelectTagDefByFilename(const CString& filename);
+	void          SelectTagDefByFilename(const string& filename);
 
-	afx_msg void  OnEditTagDefs();
+	void          OnEditTagDefs();
 
 	void RefreshFragmentTagDefinitionsComboBox();
 
-	afx_msg void  OnCbnSelchangeFragfileCombo();
-	afx_msg void  OnBnClickedCreateAdbFile();
+	void OnCbnSelchangeFragfileCombo();
+	void OnBnClickedCreateAdbFile();
 
-private:
-	void InitialiseFragmentADBsRec(const CString& baseDir);
-	void InitialiseFragmentTagsRec(const CString& baseDir);
+	void InitialiseFragmentADBsRec(const string& baseDir);
+	void InitialiseFragmentTagsRec(const string& baseDir);
 	void InitialiseFragmentADBs();
 
-	CEdit                m_nameEdit;
-	CButton              m_btnIsPersistent;
-	CButton              m_btnAutoReinstall;
-	CStatic              m_scopeTagsGroupBox;
+	QLineEdit*           m_pNameEdit;
+	QCheckBox*           m_pIsPersistent;
+	QCheckBox*           m_pAutoReinstall;
 	CTagSelectionControl m_scopeTagsControl;
-	CComboBox            m_tagDefComboBox;
-	CComboBox            m_FragFileComboBox;
+	QComboBox*           m_pTagDefComboBox;
+	QComboBox*           m_pFragFileComboBox;
 	int                  m_nOldADBFileIndex;
 
 	SMannequinContexts*  m_contexts;
 	IAnimationDatabase*  m_animDB;
 	FragmentID           m_fragmentID;
-	CString              m_fragmentName;
+	string               m_fragmentName;
 
 	struct SFragmentTagEntry
 	{
-		CString displayName;
-		CString filename;
+		string displayName;
+		string filename;
 
-		SFragmentTagEntry(const CString& displayName_, const CString& filename_)
+		SFragmentTagEntry(const string& displayName_, const string& filename_)
 			: displayName(displayName_), filename(filename_)  {}
 	};
 	typedef std::vector<SFragmentTagEntry> TEntryContainer;

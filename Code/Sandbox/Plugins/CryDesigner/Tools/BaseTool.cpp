@@ -51,7 +51,7 @@ void BaseTool::Leave()
 	pSession->ReleaseSelectionMesh();
 }
 
-bool BaseTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool BaseTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	DesignerSession* pSession = DesignerSession::GetInstance();
 	MainContext ctx = pSession->GetMainContext();

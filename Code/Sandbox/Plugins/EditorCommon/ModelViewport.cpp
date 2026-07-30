@@ -92,58 +92,58 @@ CModelViewport::CModelViewport(const char* settingsPath)
 	//--------------------------------------------------
 	// Register variables.
 	//--------------------------------------------------
-	m_vars.AddVariable(mv_showPhysics, _T("Display Physics"));
-	m_vars.AddVariable(mv_useCharPhysics, _T("Use Character Physics"), functor(*this, &CModelViewport::OnCharPhysics));
+	m_vars.AddVariable(mv_showPhysics, "Display Physics");
+	m_vars.AddVariable(mv_useCharPhysics, "Use Character Physics", functor(*this, &CModelViewport::OnCharPhysics));
 	mv_useCharPhysics = true;
-	m_vars.AddVariable(mv_showGrid, _T("ShowGrid"));
+	m_vars.AddVariable(mv_showGrid, "ShowGrid");
 	mv_showGrid = true;
-	m_vars.AddVariable(mv_showBase, _T("ShowBase"));
+	m_vars.AddVariable(mv_showBase, "ShowBase");
 	mv_showBase = false;
-	m_vars.AddVariable(mv_showLocator, _T("ShowLocator"));
+	m_vars.AddVariable(mv_showLocator, "ShowLocator");
 	mv_showLocator = 0;
-	m_vars.AddVariable(mv_InPlaceMovement, _T("InPlaceMovement"));
+	m_vars.AddVariable(mv_InPlaceMovement, "InPlaceMovement");
 	mv_InPlaceMovement = false;
-	m_vars.AddVariable(mv_StrafingControl, _T("StrafingControl"));
+	m_vars.AddVariable(mv_StrafingControl, "StrafingControl");
 	mv_StrafingControl = false;
 
-	m_vars.AddVariable(mv_lighting, _T("Lighting"));
+	m_vars.AddVariable(mv_lighting, "Lighting");
 	mv_lighting = true;
-	m_vars.AddVariable(mv_animateLights, _T("AnimLights"));
+	m_vars.AddVariable(mv_animateLights, "AnimLights");
 
-	m_vars.AddVariable(mv_backgroundColor, _T("BackgroundColor"), functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
-	m_vars.AddVariable(mv_objectAmbientColor, _T("ObjectAmbient"), functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
+	m_vars.AddVariable(mv_backgroundColor, "BackgroundColor", functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
+	m_vars.AddVariable(mv_objectAmbientColor, "ObjectAmbient", functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
 
-	m_vars.AddVariable(mv_lightDiffuseColor0, _T("LightDiffuse1"), functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
-	m_vars.AddVariable(mv_lightDiffuseColor1, _T("LightDiffuse2"), functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
-	m_vars.AddVariable(mv_lightDiffuseColor2, _T("LightDiffuse3"), functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
-	m_vars.AddVariable(mv_lightMultiplier, _T("Light Multiplier"), functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
-	m_vars.AddVariable(mv_lightSpecMultiplier, _T("Light Specular Multiplier"), functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
-	m_vars.AddVariable(mv_lightRadius, _T("Light Radius"), functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
-	m_vars.AddVariable(mv_lightOrbit, _T("Light Orbit"), functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
+	m_vars.AddVariable(mv_lightDiffuseColor0, "LightDiffuse1", functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
+	m_vars.AddVariable(mv_lightDiffuseColor1, "LightDiffuse2", functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
+	m_vars.AddVariable(mv_lightDiffuseColor2, "LightDiffuse3", functor(*this, &CModelViewport::OnLightColor), IVariable::DT_COLOR);
+	m_vars.AddVariable(mv_lightMultiplier, "Light Multiplier", functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
+	m_vars.AddVariable(mv_lightSpecMultiplier, "Light Specular Multiplier", functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
+	m_vars.AddVariable(mv_lightRadius, "Light Radius", functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
+	m_vars.AddVariable(mv_lightOrbit, "Light Orbit", functor(*this, &CModelViewport::OnLightMultiplier), IVariable::DT_SIMPLE);
 
-	m_vars.AddVariable(mv_showWireframe1, _T("ShowWireframe1"));
-	m_vars.AddVariable(mv_showWireframe2, _T("ShowWireframe2"));
-	m_vars.AddVariable(mv_showTangents, _T("ShowTangents"));
-	m_vars.AddVariable(mv_showBinormals, _T("ShowBinormals"));
-	m_vars.AddVariable(mv_showNormals, _T("ShowNormals"));
+	m_vars.AddVariable(mv_showWireframe1, "ShowWireframe1");
+	m_vars.AddVariable(mv_showWireframe2, "ShowWireframe2");
+	m_vars.AddVariable(mv_showTangents, "ShowTangents");
+	m_vars.AddVariable(mv_showBinormals, "ShowBinormals");
+	m_vars.AddVariable(mv_showNormals, "ShowNormals");
 
-	m_vars.AddVariable(mv_showSkeleton, _T("ShowSkeleton"));
-	m_vars.AddVariable(mv_showJointNames, _T("ShowJointNames"));
-	m_vars.AddVariable(mv_showJointsValues, _T("ShowJointsValues"));
-	m_vars.AddVariable(mv_showStartLocation, _T("ShowInvStartLocation"));
-	m_vars.AddVariable(mv_showMotionParam, _T("ShowMotionParam"));
-	m_vars.AddVariable(mv_printDebugText, _T("PrintDebugText"));
+	m_vars.AddVariable(mv_showSkeleton, "ShowSkeleton");
+	m_vars.AddVariable(mv_showJointNames, "ShowJointNames");
+	m_vars.AddVariable(mv_showJointsValues, "ShowJointsValues");
+	m_vars.AddVariable(mv_showStartLocation, "ShowInvStartLocation");
+	m_vars.AddVariable(mv_showMotionParam, "ShowMotionParam");
+	m_vars.AddVariable(mv_printDebugText, "PrintDebugText");
 
-	m_vars.AddVariable(mv_UniformScaling, _T("UniformScaling"));
+	m_vars.AddVariable(mv_UniformScaling, "UniformScaling");
 	mv_UniformScaling = 1.0f;
 	mv_UniformScaling.SetLimits(0.01f, 2.0f);
-	m_vars.AddVariable(mv_forceLODNum, _T("ForceLODNum"));
+	m_vars.AddVariable(mv_forceLODNum, "ForceLODNum");
 	mv_forceLODNum = 0;
 	mv_forceLODNum.SetLimits(0, 10);
-	m_vars.AddVariable(mv_showShaders, _T("ShowShaders"), functor(*this, &CModelViewport::OnShowShaders));
-	m_vars.AddVariable(mv_AttachCamera, _T("AttachCamera"));
+	m_vars.AddVariable(mv_showShaders, "ShowShaders", functor(*this, &CModelViewport::OnShowShaders));
+	m_vars.AddVariable(mv_AttachCamera, "AttachCamera");
 
-	m_vars.AddVariable(mv_fov, _T("FOV"));
+	m_vars.AddVariable(mv_fov, "FOV");
 	mv_fov = 60;
 	mv_fov.SetLimits(1, 120);
 
@@ -204,12 +204,12 @@ void CModelViewport::SaveDebugOptions() const
 	/*
 	   CXTRegistryManager regMgr;
 	   string str;
-	   const string strSection = _T(m_settingsPath);
+	   const string strSection = m_settingsPath;
 
 	   CVarBlock* vb = GetVarObject()->GetVarBlock();
 	   int32 vbCount = vb->GetNumVariables();
 
-	   regMgr.WriteProfileInt(strSection, _T("iDebugOptionCount"), vbCount);
+	   regMgr.WriteProfileInt(strSection, "iDebugOptionCount", vbCount);
 
 	   char keyType[64], keyValue[64];
 	   for (int32 i = 0; i < vbCount; ++i)
@@ -228,8 +228,8 @@ void CModelViewport::SaveDebugOptions() const
 	      {
 	        int32 value = 0;
 	        var->Get(value);
-	        regMgr.WriteProfileInt(strSection, _T(keyType), IVariable::INT);
-	        regMgr.WriteProfileInt(strSection, _T(keyValue), value);
+	        regMgr.WriteProfileInt(strSection, keyType, IVariable::INT);
+	        regMgr.WriteProfileInt(strSection, keyValue, value);
 
 	        break;
 	      }
@@ -237,16 +237,16 @@ void CModelViewport::SaveDebugOptions() const
 	      {
 	        BOOL value = 0;
 	        var->Get(value);
-	        regMgr.WriteProfileInt(strSection, _T(keyType), IVariable::BOOL);
-	        regMgr.WriteProfileInt(strSection, _T(keyValue), value);
+	        regMgr.WriteProfileInt(strSection, keyType, IVariable::BOOL);
+	        regMgr.WriteProfileInt(strSection, keyValue, value);
 	        break;
 	      }
 	    case IVariable::FLOAT:
 	      {
 	        f32 value = 0;
 	        var->Get(value);
-	        regMgr.WriteProfileInt(strSection, _T(keyType), IVariable::FLOAT);
-	        regMgr.WriteProfileBinary(strSection, _T(keyValue), (LPBYTE)(&value), sizeof(f32));
+	        regMgr.WriteProfileInt(strSection, keyType, IVariable::FLOAT);
+	        regMgr.WriteProfileBinary(strSection, keyValue, (LPBYTE)(&value), sizeof(f32));
 	        break;
 	      }
 	    case IVariable::VECTOR:
@@ -257,8 +257,8 @@ void CModelViewport::SaveDebugOptions() const
 	        valueArray[0] = value.x;
 	        valueArray[1] = value.y;
 	        valueArray[2] = value.z;
-	        regMgr.WriteProfileInt(strSection, _T(keyType), IVariable::VECTOR);
-	        regMgr.WriteProfileBinary(strSection, _T(keyValue), (LPBYTE)(&value), 3 * sizeof(f32));
+	        regMgr.WriteProfileInt(strSection, keyType, IVariable::VECTOR);
+	        regMgr.WriteProfileBinary(strSection, keyValue, (LPBYTE)(&value), 3 * sizeof(f32));
 
 	        break;
 	      }
@@ -272,8 +272,8 @@ void CModelViewport::SaveDebugOptions() const
 	        valueArray[2] = value.v.y;
 	        valueArray[3] = value.v.z;
 
-	        regMgr.WriteProfileInt(strSection, _T(keyType), IVariable::QUAT);
-	        regMgr.WriteProfileBinary(strSection, _T(keyValue), (LPBYTE)(&value), 4 * sizeof(f32));
+	        regMgr.WriteProfileInt(strSection, keyType, IVariable::QUAT);
+	        regMgr.WriteProfileBinary(strSection, keyValue, (LPBYTE)(&value), 4 * sizeof(f32));
 
 	        break;
 	      }
@@ -281,8 +281,8 @@ void CModelViewport::SaveDebugOptions() const
 	      {
 	        string value;
 	        var->Get(value);
-	        regMgr.WriteProfileInt(strSection, _T(keyType), IVariable::QUAT);
-	        regMgr.WriteProfileString(strSection, _T(keyValue), value);
+	        regMgr.WriteProfileInt(strSection, keyType, IVariable::QUAT);
+	        regMgr.WriteProfileString(strSection, keyValue, value);
 
 	        break;
 	      }
@@ -301,7 +301,7 @@ void CModelViewport::RestoreDebugOptions()
 	/*
 	   CXTRegistryManager regMgr;
 	   string str;
-	   const string strSection = _T(m_settingsPath);
+	   const string strSection = m_settingsPath;
 
 	   f32 floatValue = .0f;
 	   UINT byteNum = sizeof(f32);
@@ -321,7 +321,7 @@ void CModelViewport::RestoreDebugOptions()
 	    IVariable* var = vb->GetVariable(i);
 	    IVariable::EType vType = var->GetType();
 	    cry_sprintf(keyType, "DebugOption_%s_type", var->GetName());
-	    int32 iType = regMgr.GetProfileInt(strSection, _T(keyType), 0);
+	    int32 iType = regMgr.GetProfileInt(strSection, keyType, 0);
 
 	    cry_sprintf(keyValue, "DebugOption_%s_value", var->GetName());
 	    switch (iType)
@@ -332,26 +332,26 @@ void CModelViewport::RestoreDebugOptions()
 	      }
 	    case IVariable::INT:
 	      {
-	        iRead = regMgr.GetProfileInt(strSection, _T(keyValue), 0);
+	        iRead = regMgr.GetProfileInt(strSection, keyValue, 0);
 	        var->Set(iRead);
 	        break;
 	      }
 	    case IVariable::BOOL:
 	      {
-	        bRead = regMgr.GetProfileInt(strSection, _T(keyValue), FALSE);
+	        bRead = regMgr.GetProfileInt(strSection, keyValue, FALSE);
 	        var->Set(bRead);
 	        break;
 	      }
 	    case IVariable::FLOAT:
 	      {
-	        regMgr.GetProfileBinary(strSection, _T(keyValue), &pbtData, &bytes);
+	        regMgr.GetProfileBinary(strSection, keyValue, &pbtData, &bytes);
 	        fRead = *(f32*)(pbtData);
 	        var->Set(fRead);
 	        break;
 	      }
 	    case IVariable::VECTOR:
 	      {
-	        regMgr.GetProfileBinary(strSection, _T(keyValue), &pbtData, &bytes);
+	        regMgr.GetProfileBinary(strSection, keyValue, &pbtData, &bytes);
 	        assert(bytes == 3 * sizeof(f32));
 	        f32* pfRead = (f32*)(pbtData);
 
@@ -361,7 +361,7 @@ void CModelViewport::RestoreDebugOptions()
 	      }
 	    case IVariable::QUAT:
 	      {
-	        regMgr.GetProfileBinary(strSection, _T(keyValue), &pbtData, &bytes);
+	        regMgr.GetProfileBinary(strSection, keyValue, &pbtData, &bytes);
 	        assert(bytes == 4 * sizeof(f32));
 	        f32* pfRead = (f32*)(pbtData);
 
@@ -371,7 +371,7 @@ void CModelViewport::RestoreDebugOptions()
 	      }
 	    case IVariable::STRING:
 	      {
-	        strRead = regMgr.GetProfileString(strSection, _T(keyValue), "");
+	        strRead = regMgr.GetProfileString(strSection, keyValue, "");
 	        var->Set(strRead);
 	        break;
 	      }
@@ -533,7 +533,7 @@ void CModelViewport::OnRender(SDisplayContext& context)
 		SDisplayContextKey displayContextKey;
 		displayContextKey.key.emplace<CRY_HWND>(static_cast<CRY_HWND>(GetSafeHwnd()));
 
-		CRect rcClient;
+		RECT rcClient{};
 		GetClientRect(&rcClient);
 
 		m_Camera.SetFrustum(m_Camera.GetViewSurfaceX(), m_Camera.GetViewSurfaceZ(), m_Camera.GetFov(), 0.02f, 10000, m_Camera.GetPixelAspectRatio());
@@ -558,15 +558,6 @@ void CModelViewport::OnRender(SDisplayContext& context)
 			pCharMan->UpdateStreaming(-1, -1);
 		}
 	}
-}
-
-void CModelViewport::OnLButtonDblClk(UINT nFlags, CPoint point)
-{
-	// TODO: Add your message handler code here and/or call default
-
-	Matrix34 tm;
-	tm.SetIdentity();
-	SetViewTM(tm);
 }
 
 bool CModelViewport::OnKeyDown(uint32 nChar, uint32 nRepCnt, uint32 nFlags)
@@ -943,7 +934,7 @@ void CModelViewport::DrawModel(const SRenderingPassInfo& passInfo)
 
 	DrawLights(passInfo);
 
-	CRect rcClient;
+	RECT rcClient{};
 	GetClientRect(&rcClient);
 	//-------------------------------------------------------------
 	//------           Render physical Proxy                 ------
@@ -951,7 +942,7 @@ void CModelViewport::DrawModel(const SRenderingPassInfo& passInfo)
 	pAuxGeom->SetOrthographicProjection(true, 0.0f, rcClient.right, rcClient.bottom, 0.0f);
 	if (m_pPhysicalEntity)
 	{
-		CPoint mousePoint;
+		POINT mousePoint{};
 		GetCursorPos(&mousePoint);
 		ScreenToClient(&mousePoint);
 		Vec3 raySrc, rayDir;

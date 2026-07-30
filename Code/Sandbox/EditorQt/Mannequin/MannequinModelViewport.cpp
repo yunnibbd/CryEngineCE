@@ -9,11 +9,10 @@
 #include <CryGame/IGameFramework.h>
 
 #include "MannequinDialog.h"
-#include "Util/MFCUtil.h"
 #include "../../CryEngine/CryEntitySystem/RenderProxy.h"
 #include "Objects/EntityObject.h"
 
-#include "Dialogs/StringInputDialog.h"
+#include "Dialogs/QStringDialog.h"
 #include "Preferences/ViewportPreferences.h"
 
 #include <CryRenderer/IRenderAuxGeom.h>
@@ -31,9 +30,9 @@ bool IsLevelLoading()
 	return isLevelLoading;
 }
 
-CString GetUserOptionsRegKeyName(EMannequinEditorMode editorMode)
+string GetUserOptionsRegKeyName(EMannequinEditorMode editorMode)
 {
-	CString keyName("Settings\\Mannequin\\");
+	string keyName("Settings\\Mannequin\\");
 	switch (editorMode)
 	{
 	case eMEM_FragmentEditor:
@@ -52,12 +51,12 @@ CString GetUserOptionsRegKeyName(EMannequinEditorMode editorMode)
 
 //////////////////////////////////////////////////////////////////////////
 CMannequinModelViewport::CMannequinModelViewport(EMannequinEditorMode editorMode)
-	: CModelViewport(GetUserOptionsRegKeyName(editorMode))
+	: CModelViewport(GetUserOptionsRegKeyName(editorMode).c_str())
 	, m_locMode(LM_Translate)
 	, m_selectedLocator(0xffffffff)
 	, m_viewmode(eVM_Unknown)
 	, m_draggingLocator(false)
-	, m_dragStartPoint(0, 0)
+	, m_dragStartPoint{ 0, 0 }
 	, m_LeftButtonDown(false)
 	, m_lookAtCamera(false)
 	, m_showSceneRoots(false)
@@ -159,11 +158,11 @@ void CMannequinModelViewport::Update()
 
 	__super::Update();
 
-	if (Deprecated::CheckVirtualKey('E'))
+	if ((GetAsyncKeyState('E') & 0x8000) != 0)
 		m_locMode = LM_Rotate;
-	if (Deprecated::CheckVirtualKey('W'))
+	if ((GetAsyncKeyState('W') & 0x8000) != 0)
 		m_locMode = LM_Translate;
-	if (Deprecated::CheckVirtualKey('L'))
+	if ((GetAsyncKeyState('L') & 0x8000) != 0)
 	{
 		m_cameraKeyDown = true;
 	}
@@ -172,11 +171,11 @@ void CMannequinModelViewport::Update()
 		m_lookAtCamera = !m_lookAtCamera;
 		m_cameraKeyDown = false;
 	}
-	if (Deprecated::CheckVirtualKey('P'))
+	if ((GetAsyncKeyState('P') & 0x8000) != 0)
 	{
 		AttachToEntity();
 	}
-	else if (Deprecated::CheckVirtualKey('O'))
+	else if ((GetAsyncKeyState('O') & 0x8000) != 0)
 	{
 		DetachFromEntity();
 	}
@@ -189,7 +188,7 @@ void CMannequinModelViewport::Update()
 	}
 }
 
-void CMannequinModelViewport::OnLButtonDown(UINT nFlags, CPoint point)
+void CMannequinModelViewport::OnLButtonDown(UINT nFlags, POINT point)
 {
 
 	m_HitContext.view = this;
@@ -220,11 +219,11 @@ void CMannequinModelViewport::OnLButtonDown(UINT nFlags, CPoint point)
 	}
 }
 
-void CMannequinModelViewport::OnLButtonUp(UINT nFlags, CPoint point)
+void CMannequinModelViewport::OnLButtonUp(UINT nFlags, POINT point)
 {
 	if (!m_draggingLocator)
 	{
-		CPoint mousePoint;
+		POINT mousePoint;
 		GetCursorPos(&mousePoint);
 		ScreenToClient(&mousePoint);
 		HitContext hc(this);
@@ -240,7 +239,7 @@ void CMannequinModelViewport::OnLButtonUp(UINT nFlags, CPoint point)
 	m_selectedLocator = 0xffffffff;
 }
 
-void CMannequinModelViewport::OnMouseMove(UINT nFlags, CPoint point)
+void CMannequinModelViewport::OnMouseMove(UINT nFlags, POINT point)
 {
 	if (m_bInMoveMode)
 	{
@@ -251,8 +250,8 @@ void CMannequinModelViewport::OnMouseMove(UINT nFlags, CPoint point)
 	if (m_locMode == LM_Rotate)
 	{
 		//calculate the Ray for camera-pos to mouse-cursor
-		CRect rct;
-		GetClientRect(rct);
+		RECT rct;
+		GetClientRect(&rct);
 		f32 RresX = (f32)(rct.right - rct.left);
 		f32 RresY = (f32)(rct.bottom - rct.top);
 		f32 MiddleX = RresX / 2.0f;
@@ -309,7 +308,7 @@ void CMannequinModelViewport::OnMouseMove(UINT nFlags, CPoint point)
 		}
 		else
 		{
-			CPoint mousePoint;
+			POINT mousePoint;
 			GetCursorPos(&mousePoint);
 			ScreenToClient(&mousePoint);
 			HitContext hc(this);
@@ -372,23 +371,24 @@ bool CMannequinModelViewport::HitTest(HitContext& hc, const bool bIsClick)
 	{
 		if (bIsClick)
 		{
-			CString initialProp = "";
+			string initialProp;
 			for (uint32 i = 0; i < pContexts->backgroundProps.size(); i++)
 			{
 				SMannequinContexts::SProp& prop = pContexts->backgroundProps[i];
 				if (prop.entity == pBestObject->GetName().GetString())
 				{
-					initialProp = prop.name;
+					initialProp = prop.name.GetString();
 					break;
 				}
 			}
 
-			CString pickerTitle("Set Prop Name for ");
-			pickerTitle += pBestObject->GetName();
-			CStringInputDialog dlgEnterPropName(initialProp, pickerTitle);
-			if (dlgEnterPropName.DoModal())
+			string pickerTitle("Set Prop Name for ");
+			pickerTitle += pBestObject->GetName().GetString();
+			QStringDialog dlgEnterPropName(QString::fromLocal8Bit(pickerTitle.c_str()));
+			dlgEnterPropName.SetString(initialProp.c_str());
+			if (dlgEnterPropName.exec() == QDialog::Accepted)
 			{
-				CString newName = dlgEnterPropName.GetResultingText();
+				string newName = dlgEnterPropName.GetString().c_str();
 				bool inserted = newName == "";
 
 				for (uint32 i = 0; i < pContexts->backgroundProps.size(); i++)
@@ -403,11 +403,11 @@ bool CMannequinModelViewport::HitTest(HitContext& hc, const bool bIsClick)
 						}
 						else
 						{
-							prop.name = newName;
+							prop.name = newName.c_str();
 							inserted = true;
 						}
 					}
-					else if (prop.name == newName)
+					else if (prop.name == newName.c_str())
 					{
 						if (inserted)
 						{

@@ -10,8 +10,5 @@ def build(bld):
 		vs_filter 	= 'Sandbox/Plugins',
 		file_list   = 'editortrackview.waf_files',
 		pch			= 'StdAfx.cpp',
-		use			= [ 'MFCToolsPlugin' ],
-		module_extensions = ['python27'],
-		includes 	= [Path('Code/Sandbox/Plugins/MFCToolsPlugin')]
+		module_extensions = ['python27']
 	)
-

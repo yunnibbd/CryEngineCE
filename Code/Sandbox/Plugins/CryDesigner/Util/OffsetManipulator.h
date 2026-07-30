@@ -18,7 +18,7 @@ public:
 	void       Invalidate()    { m_bValid = false; }
 
 	void       Init(PolygonPtr pPolygon, Model* pModel, bool bIncludeHoles = false);
-	void       UpdateOffset(CViewport* view, CPoint point);
+	void       UpdateOffset(CViewport* view, SDesignerPoint point);
 	void       UpdateOffset(BrushFloat scale);
 
 	BrushFloat GetScale() const

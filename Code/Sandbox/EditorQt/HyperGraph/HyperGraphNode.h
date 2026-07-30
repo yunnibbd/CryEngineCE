@@ -152,7 +152,7 @@ public:
 	virtual void                   DebugPortActivation(TFlowPortId port, const char* value, bool bIsInitializationStep) {}
 	virtual bool                   IsPortActivationModified(const CHyperNodePort* port = nullptr) const { return false; }
 	virtual void                   ClearDebugPortActivation()                                           {}
-	virtual CString                GetDebugPortValue(const CHyperNodePort& pp)                          { return GetPortName(pp); }
+	virtual string                 GetDebugPortValue(const CHyperNodePort& pp)                          { return GetPortName(pp); }
 	virtual void                   ResetDebugPortActivation(CHyperNodePort* port)                       {}
 	virtual bool                   GetAdditionalDebugPortInformation(const CHyperNodePort& pp, bool& bOutIsInitialization) { return false; }
 	virtual bool                   IsDebugPortActivated(CHyperNodePort* port) const                     { return false; }
@@ -169,9 +169,9 @@ public:
 
 	// Changes node class.
 	void SetGraph(CHyperGraph* pGraph) { m_pGraph = pGraph; }
-	void SetClass(const CString& classname)
+	void SetClass(const char* className)
 	{
-		m_classname = classname;
+		m_classname = className;
 	}
 
 	Gdiplus::PointF GetPos() const              { return Gdiplus::PointF(m_rect.X, m_rect.Y); }
@@ -263,20 +263,14 @@ public:
 	virtual int  GetCustomSelectionMode() { return -1; }
 
 	//////////////////////////////////////////////////////////////////////////
-	// Context Menu processing.
-	//////////////////////////////////////////////////////////////////////////
-	virtual void PopulateContextMenu(CMenu& menu, int baseCommandId);
-	virtual void OnContextMenuCommand(int nCmd);
-
-	//////////////////////////////////////////////////////////////////////////
 	virtual CVarBlock* GetInputsVarBlock();
 
-	virtual CString    GetTitle() const;
+	virtual string     GetTitle() const;
 	virtual bool       IsEntityValid() const  { return false; }
-	virtual CString    GetEntityTitle() const { return ""; }
-	virtual CString    GetPortName(const CHyperNodePort& port);
+	virtual string     GetEntityTitle() const { return ""; }
+	virtual string     GetPortName(const CHyperNodePort& port);
 
-	virtual CString    VarToValue(IVariable* var);
+	virtual string     VarToValue(IVariable* var);
 
 	bool               GetAttachRect(int i, Gdiplus::RectF* pRect)
 	{
@@ -327,8 +321,8 @@ protected:
 	CHyperGraph*   m_pGraph;
 	HyperNodeID    m_id;
 
-	CString        m_name;
-	CString        m_classname;
+	string         m_name;
+	string         m_classname;
 
 	Gdiplus::RectF m_rect;
 

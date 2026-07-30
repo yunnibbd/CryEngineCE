@@ -7,7 +7,6 @@
 #include "Viewport.h"
 #include <Preferences/ViewportPreferences.h>
 #include "Material/Material.h"
-#include "Util/MFCUtil.h"
 #include "Objects/InspectorWidgetCreator.h"
 #include "Objects/ObjectClassDescFactory.h"
 #include <Cry3DEngine/I3DEngine.h>

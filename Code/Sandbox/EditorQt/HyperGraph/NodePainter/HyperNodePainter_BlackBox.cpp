@@ -91,7 +91,7 @@ void CHyperNodePainter_BlackBox::Paint(CHyperNode* pNode, CDisplayList* pList)
 	                                        ->SetStroked(&pAssets->penMinimize)
 	                                        ->SetFilled(&pAssets->brushMinimizeArrow)
 	                                        ->SetHitEvent(eSOID_Minimize);
-	CString text = pNode->GetName();
+	string text = pNode->GetName();
 	text.Replace("\\n", "\r\n");
 
 	CDisplayString* pString = pList->Add<CDisplayString>()
@@ -187,7 +187,7 @@ void CHyperNodePainter_BlackBox::Paint(CHyperNode* pNode, CDisplayList* pList)
 						                ->SetHitEvent(eSOID_FirstOutputPort + i);
 						//->SetStroked( &pAssets->penPort );
 
-						CString text = pNextNode->GetTitle() + CString(":") + pNextNode->GetPortName(pp);
+						string text = pNextNode->GetTitle() + ":" + pNextNode->GetPortName(pp);
 
 						pr.pText = pList->Add<CDisplayString>()
 						           ->SetFont(&pAssets->font)
@@ -228,7 +228,7 @@ void CHyperNodePainter_BlackBox::Paint(CHyperNode* pNode, CDisplayList* pList)
 						                ->SetFilled(pBrush)
 						                ->SetHitEvent(eSOID_FirstInputPort + i);
 
-						CString text = pNextNode->GetTitle() + CString(":") + pNextNode->GetPortName(pp);
+						string text = pNextNode->GetTitle() + ":" + pNextNode->GetPortName(pp);
 
 						pr.pText = pList->Add<CDisplayString>()
 						           ->SetFont(&pAssets->font)

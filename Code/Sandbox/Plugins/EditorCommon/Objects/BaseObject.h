@@ -525,7 +525,7 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 
 	//! Called when object is being created (use GetMouseCreateCallback for more advanced mouse creation callback).
-	virtual int MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags);
+	virtual int MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags);
 
 	//! Offset from terrain during creation (only used if object is positioned relative to terrain)
 	virtual float GetCreationOffsetFromTerrain() const { return 1.f; }

@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <EditorGeometry.h>
+
 #include "SandboxAPI.h"
 #include "RGBLayer.h"
 #include "TerrainCommon.h"
@@ -48,12 +50,13 @@ public:
 	void  SetUnitSize(float unitSize) { m_unitSize = unitSize; }
 
 	//! Convert from world coordinates to heightmap coordinates.
-	CPoint WorldToHmap(const Vec3& wp);
+	SEditorPoint WorldToHmap(const Vec3& wp);
+	Vec2i  WorldToHmapPosition(const Vec3& worldPosition) const;
 	//! Convert from heightmap coordinates to world coordinates.
-	Vec3   HmapToWorld(CPoint hpos);
+	Vec3   HmapToWorld(SEditorPoint hpos);
 
 	// Maps world bounding box to the heightmap space rectangle.
-	CRect WorldBoundsToRect(const AABB& worldBounds);
+	SEditorRect WorldBoundsToRect(const AABB& worldBounds);
 
 	//! Set size of current surface texture.
 	void SetSurfaceTextureSize(int width, int height);
@@ -70,7 +73,7 @@ public:
 	//   resolution Resolution of needed heightmap.
 	//   vTexOffset offset within hmap
 	//   trgRect Target rectangle in scaled heightmap.
-	bool GetData(const CRect& trgRect, const int resolution, const CPoint& vTexOffset, CFloatImage& hmap, bool bSmooth = true, bool bNoise = true);
+	bool GetData(const SEditorRect& trgRect, const int resolution, const SEditorPoint& vTexOffset, CFloatImage& hmap, bool bSmooth = true, bool bNoise = true);
 
 	//////////////////////////////////////////////////////////////////////////
 	// Terrain Grid functions.
@@ -96,7 +99,7 @@ public:
 
 	float CalcHeightScale() const;
 
-	bool  GetPreviewBitmap(DWORD* pBitmapData, int width, bool bSmooth = true, bool bNoise = true, CRect* pUpdateRect = NULL, bool bShowWater = false);
+	bool  GetPreviewBitmap(DWORD* pBitmapData, int width, bool bSmooth = true, bool bNoise = true, SEditorRect* pUpdateRect = NULL, bool bShowWater = false);
 
 	void  GetLayerInfoBlock(int x, int y, int width, int height, CSurfTypeImage& map);
 	void  GetLayerIdBlock(int x, int y, int width, int height, CByteImage& map);
@@ -183,7 +186,7 @@ public:
 
 	// Actions
 	void Smooth();
-	void Smooth(CFloatImage& hmap, const CRect& rect);
+	void Smooth(CFloatImage& hmap, const SEditorRect& rect);
 	void Copy(const AABB& srcBox, int targetRot, const Vec3& targetPos, const Vec3& dym, const Vec3& sourcePos, bool bOnlyVegetation, bool bOnlyTerrain);
 	void Noise();
 	void Normalize();
@@ -200,7 +203,7 @@ public:
 
 	//! Calculate surface type in rectangle.
 	//! @param rect if Rectangle is null surface type calculated for whole heightmap.
-	void CalcSurfaceTypes(const CRect* rect = NULL);
+	void CalcSurfaceTypes(const SEditorRect* rect = NULL);
 
 	// Drawing
 	void DrawSpot(int iX, int iY, int radius, float insideRadius, float fHeigh, float fHardness = 1.0f, CImageEx* pDisplacementMap = nullptr, float displacementScale = 1);
@@ -211,17 +214,19 @@ public:
 	void MakeHole(int x1, int y1, int width, int height, bool bMake);
 
 	//! Export terrain block.
-	void ExportBlock(const CRect& rect, CXmlArchive& ar, bool exportVegetation = true, bool exportRgbLayer = false);
+	void ExportBlock(const SEditorRect& rect, CXmlArchive& ar, bool exportVegetation = true, bool exportRgbLayer = false);
+	void ExportBlock(const Vec2i& min, const Vec2i& max, CXmlArchive& ar, bool exportVegetation = true, bool exportRgbLayer = false);
 	//! Import terrain block, return offset of block to new position.
-	void ImportBlock(CXmlArchive& ar, CPoint newPos, bool useNewPos = true, float heightOffset = 0.0f, bool importOnlyVegetation = false, int nRot = 0);
+	void ImportBlock(CXmlArchive& ar, SEditorPoint newPos, bool useNewPos = true, float heightOffset = 0.0f, bool importOnlyVegetation = false, int nRot = 0);
+	void ImportBlock(CXmlArchive& ar, const Vec2i& newPosition, bool useNewPosition = true, float heightOffset = 0.0f, bool importOnlyVegetation = false, int rotation = 0);
 
 	//! Serialize segment in memory block
-	void ClearSegmentHeights(const CRect& rc);
-	void ImportSegmentHeights(CMemoryBlock& mem, const CRect& rc);
-	void ExportSegmentHeights(CMemoryBlock& mem, const CRect& rc);
-	void ClearSegmentLayerIDs(const CRect& rc);
-	void ImportSegmentLayerIDs(CMemoryBlock& mem, const CRect& rc);
-	void ExportSegmentLayerIDs(CMemoryBlock& mem, const CRect& rc);
+	void ClearSegmentHeights(const SEditorRect& rc);
+	void ImportSegmentHeights(CMemoryBlock& mem, const SEditorRect& rc);
+	void ExportSegmentHeights(CMemoryBlock& mem, const SEditorRect& rc);
+	void ClearSegmentLayerIDs(const SEditorRect& rc);
+	void ImportSegmentLayerIDs(CMemoryBlock& mem, const SEditorRect& rc);
+	void ExportSegmentLayerIDs(CMemoryBlock& mem, const SEditorRect& rc);
 
 	enum ETerrainUpdateType : uint8
 	{
@@ -237,7 +242,7 @@ public:
 	void UpdateEngineTerrain(bool bOnlyElevation = true, bool boUpdateReloadSurfacertypes = true);
 
 	//! Update layer textures in video memory.
-	void UpdateLayerTexture(const CRect& rect);
+	void UpdateLayerTexture(const SEditorRect& rect);
 
 	//! Synchronize engine hole bit with bit stored in editor heightmap.
 	void  UpdateEngineHole(int x1, int y1, int width, int height);
@@ -270,7 +275,7 @@ public:
 
 	// Arguments:
 	//   texsector - make sure the values are in valid range
-	void  UpdateSectorTexture(CPoint texsector, const float fGlobalMinX, const float fGlobalMinY, const float fGlobalMaxX, const float fGlobalMaxY);
+	void  UpdateSectorTexture(SEditorPoint texsector, const float fGlobalMinX, const float fGlobalMinY, const float fGlobalMaxX, const float fGlobalMaxY);
 
 	void  InitTerrain();
 
@@ -278,9 +283,9 @@ public:
 	void  ClearModSectors();
 	void  UpdateModSectors();
 	void  OffsetModSectors(int ox, int oy);
-	void  UnlockSectorsTexture(const CRect& rc);
-	void  ImportSegmentModSectors(CMemoryBlock& mem, const CRect& rc);
-	void  ExportSegmentModSectors(CMemoryBlock& mem, const CRect& rc);
+	void  UnlockSectorsTexture(const SEditorRect& rc);
+	void  ImportSegmentModSectors(CMemoryBlock& mem, const SEditorRect& rc);
+	void  ExportSegmentModSectors(CMemoryBlock& mem, const SEditorRect& rc);
 
 	int   GetNoiseSize() const;
 	float GetNoise(int x, int y) const;
@@ -300,8 +305,8 @@ private:
 	// Verify internal class state
 	__inline void Verify()
 	{
-		ASSERT(m_iWidth && m_iHeight);
-		ASSERT(!IsBadWritePtr(m_pHeightmap, sizeof(t_hmap) * m_iWidth * m_iHeight));
+		CRY_ASSERT(m_iWidth && m_iHeight);
+		CRY_ASSERT(!IsBadWritePtr(m_pHeightmap, sizeof(t_hmap) * m_iWidth * m_iHeight));
 	}
 
 	void InitNoise();

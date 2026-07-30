@@ -142,9 +142,9 @@ protected:
 	// Message Handlers
 	//////////////////////////////////////////////////////////////////////////
 
-	void OnLButtonDown(UINT nFlags, CPoint point);
-	void OnLButtonUp(UINT nFlags, CPoint point);
-	void OnMouseMove(UINT nFlags, CPoint point);
+	void OnLButtonDown(UINT nFlags, POINT point);
+	void OnLButtonUp(UINT nFlags, POINT point);
+	void OnMouseMove(UINT nFlags, POINT point);
 
 	void DrawGrid(const Quat& tmRotation, const Vec3& MotionTranslation, const Vec3& FootSlide, const Matrix33& rGridRot) {}
 
@@ -158,7 +158,7 @@ private:
 	struct SLocator
 	{
 		uint32       m_refID;
-		CString      m_name;
+		string       m_name;
 		CArcBall3D   m_ArcBall;
 		CAxisHelper  m_AxisHelper;
 		IEntity*     m_pEntity;
@@ -193,7 +193,7 @@ private:
 	uint32                         m_selectedLocator;
 	EMannequinViewMode             m_viewmode;
 	bool                           m_draggingLocator;
-	CPoint                         m_dragStartPoint;
+	POINT                          m_dragStartPoint;
 	bool                           m_LeftButtonDown;
 	bool                           m_lookAtCamera;
 	bool                           m_showSceneRoots;

@@ -14,25 +14,10 @@ namespace FlowGraphHelpers
 //     incl. group, entity, AI action
 // Arguments:
 //     pFlowGraph - Ptr to flowgraph
-//     outName    - CString with human name
-// Return Value:
-//     none
-void GetHumanName(CHyperFlowGraph* pFlowGraph, CString& outName);
-
-// Description:
-//     Get human readable name for the FlowGraph
-//     incl. group, entity, AI action
-// Arguments:
-//     pFlowGraph - Ptr to flowgraph
 //     outName    - string with human name
 // Return Value:
 //     none
-inline void GetHumanName(CHyperFlowGraph* pFlowGraph, string& outName) // for CString conversion
-{
-	CString cstr = outName.GetString();
-	GetHumanName(pFlowGraph, cstr);
-	outName = cstr.GetString();
-}
+void GetHumanName(CHyperFlowGraph* pFlowGraph, string& outName);
 
 // Description:
 //     Get all flowgraphs an entity is used in
@@ -43,8 +28,6 @@ inline void GetHumanName(CHyperFlowGraph* pFlowGraph, string& outName) // for CS
 // Return Value:
 //     none
 void FindGraphsForEntity(const CEntityObject* pEntity, std::vector<CHyperFlowGraph*>& outFlowGraphs, CHyperFlowGraph*& outEntityFlowGraph);
-
-void OpenFlowGraphView(CHyperFlowGraph* pFlowGraph, string selectNode);
 
 void ListFlowGraphsForEntity(CEntityObject* pEntity);
 };

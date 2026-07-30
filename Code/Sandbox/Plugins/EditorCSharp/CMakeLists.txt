@@ -19,11 +19,10 @@ add_sources("Uber_CSharpEditor.cpp"
 
 end_sources()
 
-CryEditorPlugin(EditorCSharp PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(EditorCSharp PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
 
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-
 

@@ -8,7 +8,6 @@
 #include "VegetationObject.h"
 #include "Objects/DisplayContext.h"
 #include "Objects/BaseObject.h"
-#include "Dialogs/ToolbarDialog.h"
 #include "Material/Material.h"
 #include "Gizmos/ITransformManipulator.h"
 #include "IEditorImpl.h"
@@ -55,7 +54,7 @@ CVegetationPaintTool::CVegetationPaintTool()
 {
 }
 
-void CVegetationPaintTool::OnLButtonDown(CViewport* pView, int flags, const CPoint& point)
+void CVegetationPaintTool::OnLButtonDown(CViewport* pView, int flags, const SEditorPoint& point)
 {
 	GetIEditorImpl()->GetIUndoManager()->Begin();
 	// impossible to place in erase mode
@@ -78,7 +77,7 @@ void CVegetationPaintTool::OnLButtonUp()
 	}
 }
 
-void CVegetationPaintTool::OnMouseMove(CViewport* pView, int flags, const CPoint& point)
+void CVegetationPaintTool::OnMouseMove(CViewport* pView, int flags, const SEditorPoint& point)
 {
 	if (flags & MK_LBUTTON)
 	{
@@ -154,8 +153,8 @@ void CVegetationPaintTool::Display(SDisplayContext& dc)
 	// Brush paint mode.
 	if (dc.display2D)
 	{
-		CPoint p1 = dc.view->WorldToView(m_pointerPos);
-		CPoint p2 = dc.view->WorldToView(m_pointerPos + Vec3(m_brushRadius, 0, 0));
+		SEditorPoint p1 = dc.view->WorldToView(m_pointerPos);
+		SEditorPoint p2 = dc.view->WorldToView(m_pointerPos + Vec3(m_brushRadius, 0, 0));
 		float radius = sqrtf((p2.x - p1.x) * (p2.x - p1.x) + (p2.y - p1.y) * (p2.y - p1.y));
 		dc.SetColor(0, 1, 0, 1);
 		dc.DrawWireCircle2d(QPoint(p1.x, p1.y), radius, 0);
@@ -236,7 +235,7 @@ void CVegetationPaintTool::SetBrushRadiusWithSignal(float radius)
 void CVegetationPaintTool::PaintBrush()
 {
 	auto selectedObjects = m_vegetationMap->GetSelectedObjects();
-	CRect rc(m_pointerPos.x - m_brushRadius, m_pointerPos.y - m_brushRadius,
+	SEditorRect rc(m_pointerPos.x - m_brushRadius, m_pointerPos.y - m_brushRadius,
 	         m_pointerPos.x + m_brushRadius, m_pointerPos.y + m_brushRadius);
 
 	AABB updateRegion;
@@ -283,7 +282,7 @@ float CVegetationPaintTool::GetMaxBrushRadius()
 	return s_maxBrushRadius;
 }
 
-void CVegetationPaintTool::PlaceThing(CViewport* pView, const CPoint& point)
+void CVegetationPaintTool::PlaceThing(CViewport* pView, const SEditorPoint& point)
 {
 	auto selectedObjects = m_vegetationMap->GetSelectedObjects();
 	if (selectedObjects.empty())

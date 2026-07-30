@@ -17,20 +17,7 @@ class QHBoxLayout;
 #define SANDBOX_WRAPPER_RESTORE_ICON  "sandboxRestoreIcon"
 #define SANDBOX_WRAPPER_CLOSE_ICON    "sandboxWindowCloseIcon"
 
-/*
-   If a tool (inherits from CDockableEditor) is docked it will have a TabPane as owner,
-   if it's floating it will be owned by a Sandbox wrapper which is basically a titlebar plus the QToolsMenuToolWindowArea
-   Tools not using CDockableEditor and IPane are usually legacy mfc tools
- */
-
-/*
-   QBaseTabPane and QMFCPaneHost are used to recognize when a widget is :
-   1) A qt widget, in this case a specialized QMenu is set based on the IPane GetPaneMenu() function
-   2) A LEGACY Mfc widget, in this case a default help menu is set
-   This classes are defined here and inherited in other modules, namely Sandbox and MFC.
- */
-
-//This is specialized in EditorQt's ToolTabManager to also store an mfc window handle
+// Wrapper used by the tool-tab manager to associate a Qt widget with its pane.
 class EDITOR_COMMON_API QBaseTabPane : public QFrame
 {
 	Q_OBJECT;
@@ -46,16 +33,6 @@ public:
 
 	QSize  m_defaultSize;
 	QSize  m_minimumSize;
-};
-
-//This is specialized MFCToolsPlugin to store an MFC window
-class EDITOR_COMMON_API QMFCPaneHost : public QWidget
-{
-	Q_OBJECT;
-
-public:
-	QMFCPaneHost(QWidget* parent, Qt::WindowFlags flags) : QWidget(parent, flags)
-	{}
 };
 
 // QSplitterHandle class that also lets us know when we have started resizing the layout
@@ -147,22 +124,16 @@ private:
 	//This updates the menu to display in the menu button
 	void OnCurrentChanged(int index);
 
-	//If the window is docked there is going to be a QBaseTabPane encapsulating the IPane
-	//If we have a floating window the pane will just be a direct child
-	//If the tabpane contains an mfc widget the IPane pointer will be null
+	// If the window is docked there is a QBaseTabPane encapsulating the IPane.
+	// A floating pane is a direct child.
 	std::pair<IPane*, QWidget*> FindIPaneInTabChildren(int tabIndex);
 
-	//Sets the menu for the tab at currentIndex based on the widget type
-	//If the widget is a qt widget (aka uses an IPane interface) the IPane menu will be used
-	//If the widget is an mfc widget (derives from QMFCPaneHost) a default hel menu will be used
-	//Return the widget that should be the window's focus proxy (this is needed for editor commands to work properly)
+	// Sets the menu for the tab and returns its focus proxy.
 	QWidget* SetupMenu(int currentIndex);
 
 	// Request to update menu button visibility. If the current panel has a menu it will be visible, otherwise it will
 	// remain hidden
 	void     UpdateMenuButtonVisibility();
-
-	QMenu*   CreateDefaultMenu();
 
 	QToolButton* m_menuButton;
 };

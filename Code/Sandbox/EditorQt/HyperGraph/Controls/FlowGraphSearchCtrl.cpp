@@ -23,6 +23,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSettings>
 #include <QTreeWidgetItem>
 #include <QVBoxLayout>
 
@@ -53,49 +54,42 @@ CFlowGraphSearchOptions::CFlowGraphSearchOptions()
 
 void CFlowGraphSearchOptions::Serialize(bool bLoading)
 {
-	CXTRegistryManager regMgr;
-	CString str;
-	const CString strSection = _T("FlowGraphSearchHistory");
+	QSettings settings;
+	settings.beginGroup("FlowGraphSearchHistory");
 
 	if (!bLoading)
 	{
-		regMgr.WriteProfileInt(strSection, _T("IncludePorts"), m_bIncludePorts);
-		regMgr.WriteProfileInt(strSection, _T("IncludeValues"), m_bIncludeValues);
-		regMgr.WriteProfileInt(strSection, _T("IncludeEntities"), m_bIncludeEntities);
-		regMgr.WriteProfileInt(strSection, _T("IncludeIDs"), m_bIncludeIDs);
-		regMgr.WriteProfileInt(strSection, _T("LookIn"), m_LookinIndex);
-		regMgr.WriteProfileInt(strSection, _T("Special"), m_findSpecial);
-		regMgr.WriteProfileString(strSection, _T("LastFind"), m_strFind);
-		regMgr.WriteProfileInt(strSection, _T("Count"), m_lstFindHistory.GetCount());
-		POSITION pos = m_lstFindHistory.GetHeadPosition();
-		int i = 0;
-		while (pos)
-		{
-			str.Format(_T("Item%i"), i);
-			regMgr.WriteProfileString(strSection, str, m_lstFindHistory.GetNext(pos));
-			++i;
-		}
+		settings.setValue("IncludePorts", static_cast<bool>(m_bIncludePorts));
+		settings.setValue("IncludeValues", static_cast<bool>(m_bIncludeValues));
+		settings.setValue("IncludeEntities", static_cast<bool>(m_bIncludeEntities));
+		settings.setValue("IncludeIDs", static_cast<bool>(m_bIncludeIDs));
+		settings.setValue("LookIn", m_LookinIndex);
+		settings.setValue("Special", m_findSpecial);
+		settings.setValue("LastFind", QString::fromLocal8Bit(m_strFind.c_str()));
+		settings.setValue("Count", static_cast<int>(m_lstFindHistory.size()));
+		for (size_t i = 0; i < m_lstFindHistory.size(); ++i)
+			settings.setValue(QString("Item%1").arg(i), QString::fromLocal8Bit(m_lstFindHistory[i].c_str()));
 	}
 	else
 	{
-		m_bIncludePorts = regMgr.GetProfileInt(strSection, _T("IncludePorts"), FALSE);
-		m_bIncludeValues = regMgr.GetProfileInt(strSection, _T("IncludeValues"), FALSE);
-		m_bIncludeEntities = regMgr.GetProfileInt(strSection, _T("IncludeEntities"), FALSE);
-		m_bIncludeIDs = regMgr.GetProfileInt(strSection, _T("IncludeIDs"), FALSE);
-		m_strFind = regMgr.GetProfileString(strSection, _T("LastFind"), "");
-		m_lstFindHistory.RemoveAll();
-		m_LookinIndex = regMgr.GetProfileInt(strSection, _T("LookIn"), eFL_Current);
-		m_findSpecial = regMgr.GetProfileInt(strSection, _T("Special"), eFLS_None);
-		int count = regMgr.GetProfileInt(strSection, _T("Count"), 0);
+		m_bIncludePorts = settings.value("IncludePorts", false).toBool();
+		m_bIncludeValues = settings.value("IncludeValues", false).toBool();
+		m_bIncludeEntities = settings.value("IncludeEntities", false).toBool();
+		m_bIncludeIDs = settings.value("IncludeIDs", false).toBool();
+		m_strFind = settings.value("LastFind").toString().toLocal8Bit().constData();
+		m_lstFindHistory.clear();
+		m_LookinIndex = settings.value("LookIn", eFL_Current).toInt();
+		m_findSpecial = settings.value("Special", eFLS_None).toInt();
+		const int count = settings.value("Count", 0).toInt();
 		for (int i = 0; i < count; ++i)
 		{
-			str.Format(_T("Item%i"), i);
-			CString item = regMgr.GetProfileString(strSection, str, "");
-			if (item.IsEmpty())
+			const string item = settings.value(QString("Item%1").arg(i)).toString().toLocal8Bit().constData();
+			if (item.empty())
 				break;
-			m_lstFindHistory.AddTail(item);
+			m_lstFindHistory.push_back(item);
 		}
 	}
+	settings.endGroup();
 }
 
 namespace
@@ -105,61 +99,62 @@ enum
 	SearchResultItemType = QTreeWidgetItem::UserType + 1
 };
 
-QString ToQString(const CString& value)
+QString ToQString(const string& value)
 
 
 {
-	return QString::fromLocal8Bit(value.GetString());
+	return QString::fromLocal8Bit(value.c_str());
 }
 
-CString ToCString(const QString& value)
+string ToString(const QString& value)
 
 
 {
-	return CString(value.toLocal8Bit().constData());
+	return value.toLocal8Bit().constData();
 }
 
-void AddComboHistory(QComboBox& combo, const CString& text, CStringList& history)
+void AddComboHistory(QComboBox& combo, const string& text, std::deque<string>& history)
 
 
 {
-	if (text.IsEmpty())
+	if (text.empty())
 		return;
 
 	const QString itemText = ToQString(text);
 	if (combo.findText(itemText) < 0)
 	{
 		combo.insertItem(0, itemText);
-		history.AddHead(text);
-		while (history.GetCount() > MAX_HISTORY_ENTRIES)
-			history.RemoveTail();
+		history.push_front(text);
+		while (history.size() > MAX_HISTORY_ENTRIES)
+			history.pop_back();
 		while (combo.count() > MAX_HISTORY_ENTRIES)
 			combo.removeItem(combo.count() - 1);
 	}
 }
 
-void RestoreCombo(QComboBox& combo, CStringList& history)
+void RestoreCombo(QComboBox& combo, const std::deque<string>& history)
 
 
 {
-	POSITION position = history.GetHeadPosition();
 	int count = 0;
-	while (position && count < MAX_HISTORY_ENTRIES)
+	for (const string& item : history)
 	{
-		combo.addItem(ToQString(history.GetNext(position)));
+		if (count >= MAX_HISTORY_ENTRIES)
+			break;
+		combo.addItem(ToQString(item));
 		++count;
 	}
 }
 
-const CString& GetFlowGraphName(CHyperFlowGraph* pGraph)
+const string& GetFlowGraphName(CHyperFlowGraph* pGraph)
 
 
 {
-	static CString name;
+	static string name;
 	CEntityObject* pEntity = pGraph->GetEntity();
 	IAIAction* pAiAction = pGraph->GetAIAction();
-	name = pGraph->GetGroupName();
-	if (!name.IsEmpty())
+	name = pGraph->GetGroupName().c_str();
+	if (!name.empty())
 		name += ":";
 	if (pEntity)
 	{
@@ -179,7 +174,7 @@ const CString& GetFlowGraphName(CHyperFlowGraph* pGraph)
 class CFlowGraphSearchResultItem final : public QTreeWidgetItem
 {
 public:
-	CFlowGraphSearchResultItem(QTreeWidgetItem* pParent, CHyperFlowGraph* pGraph, HyperNodeID nodeId, const CString& context)
+	CFlowGraphSearchResultItem(QTreeWidgetItem* pParent, CHyperFlowGraph* pGraph, HyperNodeID nodeId, const string& context)
 		: QTreeWidgetItem(pParent, SearchResultItemType)
 		, m_pGraph(pGraph)
 		, m_nodeId(nodeId)
@@ -187,7 +182,7 @@ public:
 		CHyperNode* pNode = static_cast<CHyperNode*>(pGraph->FindNode(nodeId));
 		if (pNode)
 		{
-			CString node = pNode->GetTitle();
+			string node = pNode->GetTitle();
 			node.AppendFormat("  (ID=%d)", nodeId);
 			setText(1, ToQString(node));
 		}
@@ -326,17 +321,17 @@ public:
 
 		const Matcher& matches = m_matcher; // only for nice wording "matches"
 
-		CString context;
-		const CString& nodeName = pNode->GetTitle();
+		string context;
+		const string nodeName = pNode->GetTitle();
 
 		// check if it's an special editor node
 		if (pNode->IsEditorSpecialNode())
 		{
 			if (m_pOptions->m_findSpecial == CFlowGraphSearchOptions::eFLS_None)
 			{
-				if (matches(nodeName.GetString(), m_pOptions->m_strFind.GetString()) != 0)
+				if (matches(nodeName.c_str(), m_pOptions->m_strFind.c_str()) != 0)
 				{
-					context.Format("%s: %s (ID=%d)", pNode->GetClassName(), nodeName.GetString(), id);
+					context.Format("%s: %s (ID=%d)", pNode->GetClassName(), nodeName.c_str(), id);
 					m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
 					return true;
 				}
@@ -349,9 +344,9 @@ public:
 
 		if (m_pOptions->m_findSpecial == CFlowGraphSearchOptions::eFLS_None)
 		{
-			if (matches(nodeName.GetString(), m_pOptions->m_strFind.GetString()) != 0)
+			if (matches(nodeName.c_str(), m_pOptions->m_strFind.c_str()) != 0)
 			{
-				context.Format("Node: %s (ID=%d)", nodeName.GetString(), id);
+				context.Format("Node: %s (ID=%d)", nodeName.c_str(), id);
 				m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
 			}
 
@@ -359,9 +354,9 @@ public:
 			{
 				char ids[32];
 				cry_sprintf(ids, "(ID=%d)", id);
-				if (matches(ids, m_pOptions->m_strFind.GetString()) != 0)
+				if (matches(ids, m_pOptions->m_strFind.c_str()) != 0)
 				{
-					context.Format("Node: %s (ID=%d)", nodeName.GetString(), id);
+					context.Format("Node: %s (ID=%d)", nodeName.c_str(), id);
 					m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
 				}
 			}
@@ -369,7 +364,7 @@ public:
 			if (m_pOptions->m_bIncludeEntities)
 			{
 				CEntityObject* pEntity = pFlowNode->GetEntity();
-				if (pEntity != 0 && matches(pEntity->GetName(), m_pOptions->m_strFind.GetString()) != 0)
+				if (pEntity != 0 && matches(pEntity->GetName(), m_pOptions->m_strFind.c_str()) != 0)
 				{
 					context.Format("Entity: %s", pEntity->GetName());
 					m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
@@ -381,7 +376,7 @@ public:
 				const CHyperNode::Ports& inputs = *pNode->GetInputs();
 				for (int i = 0; i < inputs.size(); ++i)
 				{
-					if (inputs[i].pVar != 0 && (matches(inputs[i].pVar->GetHumanName(), m_pOptions->m_strFind.GetString()) != 0))
+					if (inputs[i].pVar != 0 && (matches(inputs[i].pVar->GetHumanName(), m_pOptions->m_strFind.c_str()) != 0))
 					{
 						context.Format("InPort: %s", inputs[i].pVar->GetHumanName());
 						m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
@@ -390,7 +385,7 @@ public:
 				const CHyperNode::Ports& outputs = *pNode->GetOutputs();
 				for (int i = 0; i < outputs.size(); ++i)
 				{
-					if (outputs[i].pVar != 0 && (matches(outputs[i].pVar->GetHumanName(), m_pOptions->m_strFind.GetString()) != 0))
+					if (outputs[i].pVar != 0 && (matches(outputs[i].pVar->GetHumanName(), m_pOptions->m_strFind.c_str()) != 0))
 					{
 						context.Format("OutPort: %s", outputs[i].pVar->GetHumanName());
 						m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
@@ -400,7 +395,7 @@ public:
 			if (m_pOptions->m_bIncludeValues)
 			{
 				// check port values
-				CString val;
+				string val;
 				CVarBlock* pVarBlock = pNode->GetInputsVarBlock();
 				if (pVarBlock != 0)
 				{
@@ -408,9 +403,9 @@ public:
 					{
 						IVariable* pVar = pVarBlock->GetVariable(i);
 						pVar->Get(val);
-						if (matches(val.GetString(), m_pOptions->m_strFind.GetString()) != 0)
+						if (matches(val.c_str(), m_pOptions->m_strFind.c_str()) != 0)
 						{
-							context.Format("Value: %s=%s", pVar->GetHumanName(), val.GetString());
+							context.Format("Value: %s=%s", pVar->GetHumanName(), val.c_str());
 							m_resultVec.push_back(CFlowGraphSearchCtrl::Result(pFG, id, context));
 						}
 					}
@@ -558,7 +553,7 @@ void CFlowGraphSearchCtrl::FindAll(bool bSelectFirst)
 void CFlowGraphSearchCtrl::SyncOptionsFromUi()
 {
 	CFlowGraphSearchOptions* pOptions = CFlowGraphSearchOptions::GetSearchOptions();
-	pOptions->m_strFind = ToCString(m_pFind->currentText());
+	pOptions->m_strFind = ToString(m_pFind->currentText());
 	pOptions->m_LookinIndex = m_pLookIn->currentIndex();
 	pOptions->m_findSpecial = m_pSpecial->currentIndex();
 	pOptions->m_bIncludePorts = m_pIncludePorts->isChecked();
@@ -606,7 +601,7 @@ void CFlowGraphSearchCtrl::FocusSearchInput()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFlowGraphSearchCtrl::Find(const CString& searchString, bool bSetTextOnly, bool bSelectFirst, bool bTempExactMatch)
+void CFlowGraphSearchCtrl::Find(const string& searchString, bool bSetTextOnly, bool bSelectFirst, bool bTempExactMatch)
 {
 	CFlowGraphSearchOptions::GetSearchOptions()->m_strFind = searchString;
 	CFlowGraphSearchOptions::GetSearchOptions()->m_bExactMatch = bTempExactMatch ? TRUE : FALSE;

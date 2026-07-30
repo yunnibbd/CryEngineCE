@@ -6,8 +6,6 @@
 #include "Util/Math.h"
 #include "IDisplayViewport.h"
 #include "IIconManager.h"
-#include "SmartObjectsEditorDialog.h"
-
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryAISystem/IAgent.h>
 #include <CryRenderer/IRenderAuxGeom.h>
@@ -19,8 +17,6 @@ CSmartObject::CSmartObject()
 	m_entityClass = "SmartObject";
 	m_pStatObj = NULL;
 	m_pHelperMtl = NULL;
-	m_pClassTemplate = NULL;
-
 	UseMaterialLayersMask(false);
 }
 
@@ -228,46 +224,6 @@ IStatObj* CSmartObject::GetIStatObj()
 	}
 
 	return nullptr;
-
-	// Try to load the object specified in the SO class template
-	m_pClassTemplate = nullptr;
-	string classes;
-	IVariable* pVar = GetProperties() ? GetProperties()->FindVariable("soclasses_SmartObjectClass") : nullptr;
-	if (pVar)
-	{
-		pVar->Get(classes);
-		if (classes.IsEmpty())
-			return NULL;
-
-		SetStrings setClasses;
-		CSOLibrary::String2Classes((const char*) classes, setClasses);
-
-		SetStrings::iterator it, itEnd = setClasses.end();
-		for (it = setClasses.begin(); it != itEnd; ++it)
-		{
-			CSOLibrary::VectorClassData::iterator itClass = CSOLibrary::FindClass(*it);
-			if (itClass == CSOLibrary::GetClasses().end())
-				continue;
-			m_pClassTemplate = itClass->pClassTemplateData;
-			if (m_pClassTemplate && !m_pClassTemplate->model.empty())
-				break;
-		}
-	}
-
-	if (m_pClassTemplate && !m_pClassTemplate->model.empty())
-	{
-		m_pStatObj = GetIEditor()->Get3DEngine()->LoadStatObj("%EDITOR%/Objects/" + m_pClassTemplate->model, nullptr, nullptr, false);
-		if (!m_pStatObj)
-		{
-			CryLog("Error: Load Failed: %s", (const char*) m_pClassTemplate->model);
-			return nullptr;
-		}
-		m_pStatObj->AddRef();
-		if (GetHelperMaterial())
-			m_pStatObj->SetMaterial(GetHelperMaterial());
-	}
-
-	return m_pStatObj;
 }
 
 #define HELPER_MATERIAL "%EDITOR%/Objects/Helper"

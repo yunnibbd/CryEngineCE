@@ -518,7 +518,7 @@ void DesignerEditor::OnManipulatorBegin(IDisplayViewport* view, ITransformManipu
 	if (pTool == NULL)
 		return;
 
-	CPoint p(point.x, point.y);
+	SDesignerPoint p(point.x, point.y);
 	pTool->OnManipulatorBegin(view, pManipulator, p, flags);
 }
 
@@ -602,7 +602,7 @@ void DesignerEditor::ReleaseObjectGizmo()
 	}
 }
 
-bool DesignerEditor::SelectDesignerObject(CPoint point)
+bool DesignerEditor::SelectDesignerObject(SDesignerPoint point)
 {
 	DesignerSession* pSession = DesignerSession::GetInstance();
 	MainContext ctx = pSession->GetMainContext();

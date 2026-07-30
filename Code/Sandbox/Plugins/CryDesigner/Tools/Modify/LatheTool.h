@@ -30,12 +30,12 @@ public:
 	bool OnLButtonDown(
 	  CViewport* view,
 	  UINT nFlags,
-	  CPoint point) override;
+	  SDesignerPoint point) override;
 
 	bool OnMouseMove(
 	  CViewport* view,
 	  UINT nFlags,
-	  CPoint point) override;
+	  SDesignerPoint point) override;
 
 	void Display(SDisplayContext& dc) override;
 

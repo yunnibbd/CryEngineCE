@@ -8,6 +8,7 @@
 class CSequencerTrack;
 class CSequencerNode;
 class CSequencerSequence;
+class QMenu;
 
 class XmlNodeRef;
 
@@ -65,31 +66,31 @@ struct CSequencerKey
 	virtual bool HasValidFile() const    { return m_fileState & eHasFile; }
 	virtual bool HasFileRepresentation() const
 	{
-		std::vector<CString> extensions;
-		CString editableExtension;
+		std::vector<string> extensions;
+		string editableExtension;
 		GetExtensions(extensions, editableExtension);
 		return extensions.size() > 0;
 	}
 
-	virtual const CString GetFileName() const { return m_fileName; }
-	virtual const CString GetFilePath() const { return m_filePath; }
+	virtual const string GetFileName() const { return m_fileName; }
+	virtual const string GetFilePath() const { return m_filePath; }
 
 	// Returns a list of all paths relevant to this file
 	// E.G. for i_cafs will return paths to .ma, .icaf and .animsetting
 	// N.B. path is relative to game root
-	virtual void GetFilePaths(std::vector<CString>& paths, CString& relativePath, CString& fileName, CString& editableExtension) const
+	virtual void GetFilePaths(std::vector<string>& paths, string& relativePath, string& fileName, string& editableExtension) const
 	{
-		std::vector<CString> extensions;
+		std::vector<string> extensions;
 		GetExtensions(extensions, editableExtension);
 
 		relativePath = m_filePath;
 		fileName = m_fileName;
 
-		CString fullPath = PathUtil::AddSlash(m_filePath.GetString());
+		string fullPath = PathUtil::AddSlash(m_filePath.c_str());
 		fullPath += m_fileName;
 
 		paths.reserve(extensions.size());
-		for (std::vector<CString>::const_iterator iter = extensions.begin(), itEnd = extensions.end(); iter != itEnd; ++iter)
+		for (std::vector<string>::const_iterator iter = extensions.begin(), itEnd = extensions.end(); iter != itEnd; ++iter)
 		{
 			paths.push_back(fullPath + (*iter));
 		}
@@ -115,10 +116,10 @@ protected:
 	// Provides all extensions relevant to the clip in extensions, and the one used to edit the clip
 	// in editableExtension...
 	// E.G. for i_cafs will return .ma, .animsetting, .i_caf and return .ma also as editableExtension
-	virtual void GetExtensions(std::vector<CString>& extensions, CString& editableExtension) const
+	virtual void GetExtensions(std::vector<string>& extensions, string& editableExtension) const
 	{
 		extensions.clear();
-		editableExtension.Empty();
+		editableExtension.clear();
 	}
 
 	enum ESequencerKeyFileState
@@ -131,8 +132,8 @@ protected:
 	};
 
 	ESequencerKeyFileState m_fileState; // Flags to represent the state of (m_filePath + m_fileName + m_fileExtension)
-	CString                m_filePath;  // The path relative to game root
-	CString                m_fileName;  // The filename of the key file (e.g. filename.i_caf for CClipKey)
+	string                 m_filePath;  // The path relative to game root
+	string                 m_fileName;  // The filename of the key file (e.g. filename.i_caf for CClipKey)
 };
 
 class CSequencerTrack
@@ -207,11 +208,10 @@ public:
 
 	virtual void        SetSecondaryTime(int key, int id, float time)    {}
 	virtual float       GetSecondaryTime(int key, int id) const          { return 0.0f; }
-	virtual CString     GetSecondaryDescription(int key, int id) const   { return ""; }
+	virtual string      GetSecondaryDescription(int key, int id) const   { return ""; }
 	virtual bool        CanMoveSecondarySelection(int key, int id) const { return true; }
 
-	virtual void        InsertKeyMenuOptions(CMenu& menu, int keyID)     {}
-	virtual void        ClearKeyMenuOptions(CMenu& menu, int keyID)      {}
+	virtual void        InsertKeyMenuOptions(QMenu& menu, int keyID)     {}
 	virtual void        OnKeyMenuOption(int menuOption, int keyID)       {}
 
 	virtual ColorB      GetColor() const                                 { return ColorB(220, 220, 220); }

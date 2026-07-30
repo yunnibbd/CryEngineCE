@@ -26,7 +26,7 @@ public:
 	virtual CHyperNode*    Clone() override;
 	virtual void           Serialize(XmlNodeRef& node, bool bLoading, CObjectArchive* ar) override;
 
-	virtual CString        GetTitle() const override;
+	virtual string         GetTitle() const override;
 	virtual const char*    GetClassName() const override;
 	virtual const char*    GetDescription() const override;
 	virtual Gdiplus::Color GetCategoryColor() const override { return Gdiplus::Color(220, 40, 40); }

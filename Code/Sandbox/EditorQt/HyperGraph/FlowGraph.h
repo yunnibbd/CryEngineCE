@@ -37,7 +37,7 @@ public:
 	virtual void         SetEnabled(bool bEnable) override;
 	virtual bool         IsFlowGraph() override { return true; }
 	virtual bool         Migrate(XmlNodeRef& node) override;
-	virtual void         SetGroupName(const CString& sName) override;
+	virtual void         SetGroupName(const string& name) override;
 	virtual void         PostClone(CBaseObject* pFromObject, CObjectCloneContext& ctx) override;
 	virtual bool         CanConnectPorts(CHyperNode* pSrcNode, CHyperNodePort* pSrcPort, CHyperNode* pTrgNode, CHyperNodePort* pTrgPort, CHyperEdge* pExistingEdge = nullptr) override;
 	// ~CHyperGraph

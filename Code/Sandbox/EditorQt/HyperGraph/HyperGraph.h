@@ -34,8 +34,8 @@ public:
 
 	HyperNodeID nodeIn;
 	HyperNodeID nodeOut;
-	CString     portIn;
-	CString     portOut;
+	string      portIn;
+	string      portOut;
 	bool        enabled;
 
 	// Cached Points where edge is drawn.
@@ -134,7 +134,7 @@ public:
 	virtual bool                   Migrate(XmlNodeRef& node);
 	virtual bool                   Import(const char* filename);
 	virtual const char*            GetName() const            { return m_name; }
-	virtual void                   SetName(const char* sName) { m_name = sName; if (m_name.IsEmpty()) m_filename.Empty(); }
+	virtual void                   SetName(const char* sName) { m_name = sName; if (m_name.empty()) m_filename.clear(); }
 	virtual IHyperGraph*           Clone()                    { return 0; }
 	virtual void                   PostClone(CBaseObject* pFromObject, CObjectCloneContext& ctx);
 	//////////////////////////////////////////////////////////////////////////
@@ -180,15 +180,15 @@ public:
 
 	virtual ICustomAction* GetCustomAction() const { return NULL; }
 
-	void                   SetViewPosition(CPoint point, float zoom);
-	bool                   GetViewPosition(CPoint& point, float& zoom);
+	void                   SetViewPosition(const Vec2i& point, float zoom);
+	bool                   GetViewPosition(Vec2i& point, float& zoom);
 
 	//////////////////////////////////////////////////////////////////////////
-	virtual void    SetGroupName(const CString& sName)   { m_groupName = sName; }
-	virtual CString GetGroupName() const                 { return m_groupName; }
+	virtual void          SetGroupName(const string& name) { m_groupName = name; }
+	virtual const string& GetGroupName() const             { return m_groupName; }
 
-	virtual void    SetDescription(const CString& sDesc) { m_description = sDesc; }
-	virtual CString GetDescription() const               { return m_description; }
+	virtual void          SetDescription(const string& description) { m_description = description; }
+	virtual const string& GetDescription() const                   { return m_description; }
 
 	virtual void    SetEnabled(bool bEnable)             { m_bEnabled = bEnable; }
 	virtual bool    IsEnabled() const                    { return m_bEnabled; }
@@ -200,7 +200,7 @@ public:
 	virtual IUndoObject* CreateUndo();
 	virtual void         RecordUndo();
 
-	const CString& GetFilename() const { return m_filename; }
+	const string& GetFilename() const { return m_filename; }
 
 	void           SendNotifyEvent(IHyperNode* pNode, EHyperGraphEvent event);
 
@@ -209,9 +209,6 @@ public:
 	int            GetMissingNodesCount() const;
 	int            GetMissingPortsCount() const;
 	bool           IsLoading() const { return m_bLoadingNow; }
-	void           SetHTreeItem(HTREEITEM hTreeItem) { m_HGVTreeItem = hTreeItem; }
-	HTREEITEM      GetHTreeItem() const { return m_HGVTreeItem; }
-
 protected:
 	virtual CHyperEdge* MakeEdge(CHyperNode* pNodeOut, CHyperNodePort* pPortOut, CHyperNode* pNodeIn, CHyperNodePort* pPortIn, bool bEnabled);
 	virtual void        OnPostLoad();
@@ -233,17 +230,15 @@ protected:
 	typedef std::list<IHyperGraphListener*> Listeners;
 	Listeners   m_listeners;
 
-	HTREEITEM   m_HGVTreeItem;
-
-	CString     m_name;
-	CString     m_filename;
-	CString     m_groupName;
-	CString     m_description;
+	string      m_name;
+	string      m_filename;
+	string      m_groupName;
+	string      m_description;
 
 	HyperNodeID m_nextNodeId;
 
 	bool        m_bViewPosInitialized;
-	CPoint      m_viewOffset;
+	Vec2i       m_viewOffset;
 	float       m_fViewZoom;
 
 	bool        m_bModified;

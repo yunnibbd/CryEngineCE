@@ -18,7 +18,7 @@ public:
 	void ReloadActionGraphs(bool bReloadGraphs = false);
 	void SaveChangedGraphs();
 	bool HasModifications();
-	bool NewUIAction(CString& filename);
+	bool NewUIAction(string& filename);
 
 	void ReloadScripts();
 
@@ -38,7 +38,7 @@ public:
 	static int   CV_gfx_FlashReloadEnabled;
 
 private:
-	CString GetUIActionFolder();
+	string GetUIActionFolder();
 
 private:
 	CUIEditor* m_pEditor;

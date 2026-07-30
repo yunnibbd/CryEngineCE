@@ -1,687 +1,370 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+
 #include "ItemDescriptionDlg.h"
-#include "SmartObjectsEditorDialog.h"
+#include "SmartObjectLibrary.h"
 #include "SmartObjectStateDialog.h"
-#include "AI/AIManager.h"
 #include "Controls/QuestionDialog.h"
-#include "Util/MFCUtil.h"
 
-// CSmartObjectStateDialog dialog
+#include <QDialogButtonBox>
+#include <QFont>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QRegExp>
+#include <QSignalBlocker>
+#include <QTreeWidget>
+#include <QVBoxLayout>
 
-IMPLEMENT_DYNAMIC(CSmartObjectStateDialog, CDialog)
-CSmartObjectStateDialog::CSmartObjectStateDialog(CWnd* pParent /*=NULL*/, bool multi /*=false*/, bool hasAdvanced /*= false*/)
-	: CDialog(multi ? CSmartObjectStateDialog::IDD_MULTIPLE : CSmartObjectStateDialog::IDD, pParent)
+namespace
+{
+QString StateToQString(const char* value)
+{
+	return QString::fromLocal8Bit(value ? value : "");
+}
+
+string StateToString(const QString& value)
+{
+	return string(value.toLocal8Bit().constData());
+}
+}
+
+CSmartObjectStateDialog::CSmartObjectStateDialog(QWidget* pParent, bool multi, bool hasAdvanced)
+	: CEditorDialog(QStringLiteral("SmartObjectState"), pParent)
 	, m_bMultiple(multi)
 	, m_bHasAdvanced(hasAdvanced)
+	, m_pTree(new QTreeWidget(this))
+	, m_pDescription(new QLabel(this))
+	, m_pIncludeList(new QLabel(this))
+	, m_pExcludeList(new QLabel(this))
+	, m_pEditButton(new QPushButton(tr("&Edit..."), this))
+	, m_pOkButton(nullptr)
+	, m_pCancelButton(nullptr)
 {
-}
-
-CSmartObjectStateDialog::~CSmartObjectStateDialog()
-{
-}
-
-void CSmartObjectStateDialog::DoDataExchange(CDataExchange* pDX)
-{
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_TREE, m_TreeCtrl);
-
-	CMFCUtils::LoadTrueColorImageList(m_ImageList, IDB_SOSTATES_TREE, 16, RGB(255, 0, 255));
-	m_TreeCtrl.SetImageList(&m_ImageList, TVSIL_NORMAL);
-}
-
-HTREEITEM CSmartObjectStateDialog::FindOrInsertItem(const CString& name, HTREEITEM parent)
-{
-	HTREEITEM item = m_TreeCtrl.GetChildItem(parent);
-	while (item && name.CompareNoCase(m_TreeCtrl.GetItemText(item)) > 0)
-		item = m_TreeCtrl.GetNextSiblingItem(item);
-	if (!item)
-		return m_TreeCtrl.InsertItem(name, parent, TVI_LAST);
-	if (name.CompareNoCase(m_TreeCtrl.GetItemText(item)) == 0)
-		return item;
-	item = m_TreeCtrl.InsertItem(name, parent, TVI_SORT);
-	return item;
-}
-
-HTREEITEM CSmartObjectStateDialog::ForcePath(const CString& location)
-{
-	HTREEITEM item = 0;
-	CString token;
-	int i = 0;
-	while (!(token = location.Tokenize("/", i)).IsEmpty())
-		item = FindOrInsertItem('/' + token, item);
-	return item;
-}
-
-void CSmartObjectStateDialog::RemoveItemAndDummyParents(HTREEITEM item)
-{
-	CRY_ASSERT(item && !m_TreeCtrl.ItemHasChildren(item));
-	CRY_VERIFY(m_mapStringToItem.erase(m_TreeCtrl.GetItemText(item)) == 1);
-
-	while (item && !m_TreeCtrl.ItemHasChildren(item))
+	setWindowTitle(m_bMultiple ? tr("Include/Exclude Smart Object States") : tr("Smart Object State"));
+	m_pTree->setColumnCount(m_bMultiple ? 2 : 1);
+	m_pTree->setHeaderLabels(m_bMultiple ? QStringList{ tr("State"), tr("Selection") } : QStringList{ tr("State") });
+	m_pTree->setSortingEnabled(true);
+	m_pDescription->setWordWrap(true);
+	m_pDescription->setFrameShape(QFrame::StyledPanel);
+	m_pDescription->setMinimumHeight(64);
+	for (QLabel* pLabel : { m_pIncludeList, m_pExcludeList })
 	{
-		HTREEITEM parent = m_TreeCtrl.GetParentItem(item);
-		m_TreeCtrl.DeleteItem(item);
-		item = parent;
+		pLabel->setWordWrap(true);
+		pLabel->setFrameShape(QFrame::StyledPanel);
+		pLabel->setMinimumHeight(34);
+		pLabel->setVisible(m_bMultiple);
 	}
-}
 
-HTREEITEM CSmartObjectStateDialog::AddItemInTreeCtrl(const char* name, const CString& location)
-{
-	HTREEITEM parent = ForcePath(location);
-	HTREEITEM item = m_TreeCtrl.InsertItem(name, 1, 1, parent, TVI_SORT);
-	m_mapStringToItem[name] = item;
-	return item;
-}
+	auto* pNewButton = new QPushButton(tr("&New..."), this);
+	auto* pRefreshButton = new QPushButton(tr("Re&fresh"), this);
+	auto* pAdvancedButton = new QPushButton(tr("Advanced..."), this);
+	pAdvancedButton->setVisible(m_bMultiple && m_bHasAdvanced);
+	auto* pCommands = new QVBoxLayout;
+	pCommands->addWidget(pNewButton);
+	pCommands->addWidget(m_pEditButton);
+	pCommands->addWidget(pRefreshButton);
+	pCommands->addStretch(1);
 
-HTREEITEM CSmartObjectStateDialog::FindItemInTreeCtrl(const CString& name)
-{
-	MapStringToItem::iterator it = m_mapStringToItem.find(name);
-	if (it == m_mapStringToItem.end())
-		return 0;
-	else
-		return it->second;
-}
+	auto* pTreeLayout = new QHBoxLayout;
+	pTreeLayout->addWidget(m_pTree, 1);
+	pTreeLayout->addLayout(pCommands);
 
-BEGIN_MESSAGE_MAP(CSmartObjectStateDialog, CDialog)
-//	ON_LBN_DBLCLK(IDC_ANCHORS, OnLbnDblClk)
-//	ON_LBN_SELCHANGE(IDC_ANCHORS, OnLbnSelchangeState)
-ON_BN_CLICKED(IDC_NEW, OnNewBtn)
-ON_BN_CLICKED(IDEDIT, OnEditBtn)
-ON_BN_CLICKED(IDREFRESH, OnRefreshBtn)
-//	ON_BN_CLICKED(IDC_RADIO1, OnRefreshBtn)
-//	ON_BN_CLICKED(IDC_RADIO2, OnRefreshBtn)
-ON_BN_CLICKED(IDCONTINUE, OnAdvancedBtn)
-ON_WM_DRAWITEM()
-ON_WM_COMPAREITEM()
-ON_NOTIFY(TVN_KEYDOWN, IDC_TREE, OnTVKeyDown)
-ON_NOTIFY(NM_CLICK, IDC_TREE, OnTVClick)
-ON_NOTIFY(NM_DBLCLK, IDC_TREE, OnTVDblClk)
-ON_NOTIFY(TVN_SELCHANGED, IDC_TREE, OnTVSelChanged)
-END_MESSAGE_MAP()
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	m_pOkButton = pButtons->button(QDialogButtonBox::Ok);
+	m_pCancelButton = pButtons->button(QDialogButtonBox::Cancel);
+	m_pOkButton->setEnabled(false);
+	m_pCancelButton->setText(tr("Close"));
 
-// CSmartObjectStateDialog message handlers
-
-void CSmartObjectStateDialog::OnOK()
-{
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->addWidget(new QLabel(m_bMultiple ? tr("Choose Smart Object States (double-click to cycle):") : tr("Choose Smart Object State:"), this));
+	pLayout->addLayout(pTreeLayout, 1);
+	pLayout->addWidget(new QLabel(tr("Description:"), this));
+	pLayout->addWidget(m_pDescription);
 	if (m_bMultiple)
 	{
-		CString positive, negative;
-		m_sSOState.Empty();
-		TStatesSet::const_iterator it, itEnd = m_positive.end();
-		for (it = m_positive.begin(); it != itEnd; ++it)
-		{
-			if (positive.IsEmpty())
-				positive = *it;
-			else
-			{
-				positive += ',';
-				positive += *it;
-			}
-		}
-		itEnd = m_negative.end();
-		for (it = m_negative.begin(); it != itEnd; ++it)
-		{
-			if (negative.IsEmpty())
-				negative = *it;
-			else
-			{
-				negative += ',';
-				negative += *it;
-			}
-		}
-		m_sSOState = positive;
-		if (!negative.IsEmpty())
-		{
-			m_sSOState += '-';
-			m_sSOState += negative;
-		}
+		pLayout->addWidget(new QLabel(tr("Include:"), this));
+		pLayout->addWidget(m_pIncludeList);
+		pLayout->addWidget(new QLabel(tr("Exclude:"), this));
+		pLayout->addWidget(m_pExcludeList);
 	}
-	__super::OnOK();
+	auto* pBottomLayout = new QHBoxLayout;
+	pBottomLayout->addWidget(pAdvancedButton);
+	pBottomLayout->addStretch(1);
+	pBottomLayout->addWidget(pButtons);
+	pLayout->addLayout(pBottomLayout);
+
+	connect(m_pTree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem*, QTreeWidgetItem*) { UpdateSelection(); });
+	connect(m_pTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* pItem, int)
+	{
+		if (!IsStateItem(pItem))
+			return;
+		if (m_bMultiple)
+			CycleState(pItem);
+		else
+			done(QDialog::Accepted);
+	});
+	connect(m_pTree, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* pItem, int column)
+	{
+		if (m_bMultiple && column == 1 && IsStateItem(pItem))
+			CycleState(pItem);
+	});
+	connect(pNewButton, &QPushButton::clicked, this, &CSmartObjectStateDialog::OnNewBtn);
+	connect(m_pEditButton, &QPushButton::clicked, this, &CSmartObjectStateDialog::OnEditBtn);
+	connect(pRefreshButton, &QPushButton::clicked, this, &CSmartObjectStateDialog::Refresh);
+	connect(pAdvancedButton, &QPushButton::clicked, this, [this]() { StoreResult(); done(IDCONTINUE); });
+	connect(pButtons, &QDialogButtonBox::accepted, this, [this]() { StoreResult(); done(QDialog::Accepted); });
+	connect(pButtons, &QDialogButtonBox::rejected, this, [this]() { done(QDialog::Rejected); });
+
+	resize(560, m_bMultiple ? 700 : 540);
 }
 
-/*
-   int CSmartObjectStateDialog::OnCompareItem( int id, LPCOMPAREITEMSTRUCT lpCompareItemStruct )
-   {
-   return stricmp( (LPCTSTR) lpCompareItemStruct->itemData1, (LPCTSTR) lpCompareItemStruct->itemData2 );
-   }
-
-   void CSmartObjectStateDialog::OnDrawItem( int id, LPDRAWITEMSTRUCT lpDrawItemStruct )
-   {
-   ASSERT( lpDrawItemStruct->CtlType == ODT_LISTBOX );
-
-   CDC dc;
-   dc.Attach(lpDrawItemStruct->hDC);
-
-   // Save these value to restore them when done drawing.
-   COLORREF crOldTextColor = dc.GetTextColor();
-   COLORREF crOldBkColor = dc.GetBkColor();
-
-   // erase rect by filling it with the background color
-   dc.SetTextColor( 0 );
-   dc.SetBkMode( TRANSPARENT );
-   CString item;
-   m_wndStateList.GetText( lpDrawItemStruct->itemID, item );
-   CRect rc = lpDrawItemStruct->rcItem;
-   if ( m_positive.find( item ) != m_positive.end() )
-   {
-    dc.FillSolidRect( &lpDrawItemStruct->rcItem, 0xC0FFC0 );
-
-    dc.MoveTo( rc.left + 4, rc.top + 9 );
-    dc.LineTo( rc.left + 6, rc.top + 11 );
-    dc.LineTo( rc.left + 11, rc.top + 6 );
-    dc.MoveTo( rc.left + 4, rc.top + 8 );
-    dc.LineTo( rc.left + 6, rc.top + 10 );
-    dc.LineTo( rc.left + 11, rc.top + 5 );
-   }
-   else if ( m_negative.find( item ) != m_negative.end() )
-   {
-    dc.FillSolidRect( &lpDrawItemStruct->rcItem, 0xC0C0FF );
-
-    dc.MoveTo( rc.left + 4, rc.top + 5 );
-    dc.LineTo( rc.left + 10, rc.top + 11 );
-    dc.MoveTo( rc.left + 5, rc.top + 5 );
-    dc.LineTo( rc.left + 11, rc.top + 11 );
-    dc.MoveTo( rc.left + 4, rc.top + 10 );
-    dc.LineTo( rc.left + 10, rc.top + 4 );
-    dc.MoveTo( rc.left + 5, rc.top + 10 );
-    dc.LineTo( rc.left + 11, rc.top + 4 );
-   }
-   else
-    dc.FillSolidRect( &lpDrawItemStruct->rcItem, crOldBkColor );
-
-   if ((lpDrawItemStruct->itemAction & ODA_FOCUS) && (lpDrawItemStruct->itemState & ODS_FOCUS))
-   {
-    dc.DrawFocusRect( &lpDrawItemStruct->rcItem );
-   }
-
-   // Draw the text
-   rc.left += 15;
-   rc.right -= 2;
-   dc.DrawText( item, rc, DT_SINGLELINE|DT_VCENTER );
-
-   // Reset the background color and the text color back to their original values
-   dc.SetTextColor( crOldTextColor );
-   dc.SetBkColor( crOldBkColor );
-
-   dc.Detach();
-   }
- */
-
-void CSmartObjectStateDialog::OnNewBtn()
+int CSmartObjectStateDialog::DoModal()
 {
-	CItemDescriptionDlg dlg(this, true, false, true);
-	dlg.m_sCaption = "New State";
-	dlg.m_sItemCaption = "State &name:";
-	dlg.m_sDescription = "";
-	dlg.m_sLocation = "";
-	HTREEITEM current = m_TreeCtrl.GetSelectedItem();
-	while (current)
+	Refresh();
+	return exec();
+}
+
+bool CSmartObjectStateDialog::IsStateItem(const QTreeWidgetItem* pItem) const
+{
+	return pItem && pItem->data(0, Qt::UserRole).toBool();
+}
+
+QTreeWidgetItem* CSmartObjectStateDialog::AddItem(const char* name, const char* location, QHash<QString, QTreeWidgetItem*>& folders)
+{
+	QTreeWidgetItem* pParent = nullptr;
+	QString path;
+	for (const QString& part : StateToQString(location).split(QLatin1Char('/'), QString::SkipEmptyParts))
 	{
-		if (m_TreeCtrl.ItemHasChildren(current))
+		path += part.toLower() + QLatin1Char('/');
+		QTreeWidgetItem* pFolder = folders.value(path, nullptr);
+		if (!pFolder)
 		{
-			if (!dlg.m_sLocation.IsEmpty())
-				dlg.m_sLocation = m_TreeCtrl.GetItemText(current) + '/' + dlg.m_sLocation;
-			else
-				dlg.m_sLocation = m_TreeCtrl.GetItemText(current);
+			pFolder = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pTree);
+			pFolder->setText(0, part);
+			folders.insert(path, pFolder);
 		}
-		current = m_TreeCtrl.GetParentItem(current);
+		pParent = pFolder;
 	}
-	if (dlg.DoModal() == IDOK && CSOLibrary::StartEditing())
+	auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pTree);
+	pItem->setText(0, StateToQString(name));
+	pItem->setData(0, Qt::UserRole, true);
+	pItem->setData(0, Qt::UserRole + 1, static_cast<int>(EStateMode::None));
+	m_itemsByName.insert(StateToQString(name).toLower(), pItem);
+	return pItem;
+}
+
+QTreeWidgetItem* CSmartObjectStateDialog::FindItem(const char* name) const
+{
+	return m_itemsByName.value(StateToQString(name).toLower(), nullptr);
+}
+
+void CSmartObjectStateDialog::SetItemMode(QTreeWidgetItem* pItem, EStateMode mode)
+{
+	if (!IsStateItem(pItem))
+		return;
+	pItem->setData(0, Qt::UserRole + 1, static_cast<int>(mode));
+	pItem->setText(1, mode == EStateMode::Include ? tr("Include") : mode == EStateMode::Exclude ? tr("Exclude") : QString());
+	pItem->setForeground(1, mode == EStateMode::Include ? QColor(80, 190, 100) : mode == EStateMode::Exclude ? QColor(220, 100, 100) : palette().text().color());
+	QFont font = pItem->font(0);
+	font.setBold(mode != EStateMode::None);
+	pItem->setFont(0, font);
+}
+
+void CSmartObjectStateDialog::CycleState(QTreeWidgetItem* pItem)
+{
+	const int current = pItem->data(0, Qt::UserRole + 1).toInt();
+	const EStateMode next = static_cast<EStateMode>((current + 1) % 3);
+	const string name = StateToString(pItem->text(0));
+	m_positive.erase(name);
+	m_negative.erase(name);
+	if (next == EStateMode::Include)
+		m_positive.insert(name);
+	else if (next == EStateMode::Exclude)
+		m_negative.insert(name);
+	SetItemMode(pItem, next);
+	UpdateCurrentStates(true);
+}
+
+void CSmartObjectStateDialog::Refresh()
+{
+	m_positive.clear();
+	m_negative.clear();
+	if (m_bMultiple)
 	{
-		HTREEITEM item = FindItemInTreeCtrl(dlg.m_sItemEdit);
-		if (item)
+		const size_t separator = m_sSOState.find('-');
+		const string positiveText = !m_sSOState.empty() && m_sSOState[0] != '-'
+			? m_sSOState.substr(0, separator)
+			: string();
+		const string negativeText = separator != string::npos
+			? m_sSOState.substr(separator + 1)
+			: string();
+		for (const auto& pair : { std::make_pair(positiveText, &m_positive), std::make_pair(negativeText, &m_negative) })
 		{
-			if (m_bMultiple)
+			const QStringList tokens = StateToQString(pair.first.c_str()).split(
+				QRegExp(QStringLiteral("[ !\\\"#$%&'()*+,\\-./:;<=>?@\\[\\]\\\\^`{|}~]+")), QString::SkipEmptyParts);
+			for (const QString& tokenText : tokens)
 			{
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
-			else
-			{
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-
-				SetDlgItemText(IDCANCEL, "Cancel");
-				GetDlgItem(IDOK)->EnableWindow(TRUE);
-			}
-
-			CQuestionDialog::SWarning(QObject::tr(""), QObject::tr("Entered state name already exists...\n\nA new state with the same name can not be created!"));
-		}
-		else
-		{
-			CSOLibrary::AddState(dlg.m_sItemEdit, dlg.m_sDescription, dlg.m_sLocation);
-			item = AddItemInTreeCtrl(dlg.m_sItemEdit, dlg.m_sLocation);
-
-			if (m_bMultiple)
-			{
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
-			else
-			{
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-
-				SetDlgItemText(IDCANCEL, "Cancel");
-				GetDlgItem(IDOK)->EnableWindow(TRUE);
+				const string token = StateToString(tokenText);
+				if (!CItemDescriptionDlg::ValidateItem(token.c_str()))
+					continue;
+				if (CSOLibrary::FindState(token.c_str()) == CSOLibrary::GetStates().end())
+					CSOLibrary::AddState(token.c_str(), "", "");
+				pair.second->insert(token);
 			}
 		}
 	}
+
+	QSignalBlocker blocker(m_pTree);
+	m_pTree->clear();
+	m_itemsByName.clear();
+	QHash<QString, QTreeWidgetItem*> folders;
+	for (auto it = CSOLibrary::GetStates().begin(); it != CSOLibrary::GetStates().end(); ++it)
+		AddItem(it->name.c_str(), it->location.c_str(), folders);
+
+	QTreeWidgetItem* pSelected = nullptr;
+	if (m_bMultiple)
+	{
+		for (const string& name : m_positive)
+			if (QTreeWidgetItem* pItem = FindItem(name.c_str())) { SetItemMode(pItem, EStateMode::Include); pSelected = pItem; }
+		for (const string& name : m_negative)
+			if (QTreeWidgetItem* pItem = FindItem(name.c_str())) { SetItemMode(pItem, EStateMode::Exclude); pSelected = pItem; }
+		UpdateCurrentStates(false);
+	}
+	else
+	{
+		pSelected = FindItem(m_sSOState.c_str());
+		if (pSelected)
+		{
+			QFont font = pSelected->font(0);
+			font.setBold(true);
+			pSelected->setFont(0, font);
+		}
+	}
+	m_pTree->sortItems(0, Qt::AscendingOrder);
+	m_pTree->expandToDepth(0);
+	if (pSelected)
+	{
+		m_pTree->setCurrentItem(pSelected);
+		m_pTree->scrollToItem(pSelected);
+	}
+	m_pEditButton->setEnabled(IsStateItem(pSelected));
+	m_pOkButton->setEnabled(false);
+	m_pCancelButton->setText(tr("Close"));
+	if (IsStateItem(pSelected))
+	{
+		auto it = CSOLibrary::FindState(StateToString(pSelected->text(0)).c_str());
+		m_pDescription->setText(it != CSOLibrary::GetStates().end() ? StateToQString(it->description.c_str()) : QString());
+	}
+	else
+		m_pDescription->clear();
+}
+
+void CSmartObjectStateDialog::UpdateSelection()
+{
+	QTreeWidgetItem* pItem = m_pTree->currentItem();
+	const bool isState = IsStateItem(pItem);
+	m_pEditButton->setEnabled(isState);
+	if (!isState)
+	{
+		m_pDescription->clear();
+		return;
+	}
+	const string name = StateToString(pItem->text(0));
+	auto it = CSOLibrary::FindState(name.c_str());
+	m_pDescription->setText(it != CSOLibrary::GetStates().end() ? StateToQString(it->description.c_str()) : QString());
+	if (!m_bMultiple)
+	{
+		if (QTreeWidgetItem* pOld = FindItem(m_sSOState.c_str()))
+		{
+			QFont font = pOld->font(0);
+			font.setBold(false);
+			pOld->setFont(0, font);
+		}
+		m_sSOState = name;
+		QFont font = pItem->font(0);
+		font.setBold(true);
+		pItem->setFont(0, font);
+		setWindowTitle(tr("Smart Object State: %1").arg(pItem->text(0)));
+		m_pOkButton->setEnabled(true);
+		m_pCancelButton->setText(tr("Cancel"));
+	}
+}
+
+void CSmartObjectStateDialog::UpdateCurrentStates(bool markModified)
+{
+	string includeText;
+	for (const string& name : m_positive) { if (!includeText.empty()) includeText += ','; includeText += name; }
+	string excludeText;
+	for (const string& name : m_negative) { if (!excludeText.empty()) excludeText += ','; excludeText += name; }
+	m_pIncludeList->setText(StateToQString(includeText.c_str()));
+	m_pExcludeList->setText(StateToQString(excludeText.c_str()));
+	if (markModified)
+	{
+		m_pOkButton->setEnabled(true);
+		m_pCancelButton->setText(tr("Cancel"));
+	}
+}
+
+void CSmartObjectStateDialog::StoreResult()
+{
+	if (!m_bMultiple)
+		return;
+	string includeText;
+	for (const string& name : m_positive) { if (!includeText.empty()) includeText += ','; includeText += name; }
+	string excludeText;
+	for (const string& name : m_negative) { if (!excludeText.empty()) excludeText += ','; excludeText += name; }
+	m_sSOState = includeText;
+	if (!excludeText.empty()) { m_sSOState += '-'; m_sSOState += excludeText; }
 }
 
 void CSmartObjectStateDialog::OnEditBtn()
 {
-	HTREEITEM item = m_TreeCtrl.GetSelectedItem();
-	if (!item || m_TreeCtrl.ItemHasChildren(item))
+	QTreeWidgetItem* pItem = m_pTree->currentItem();
+	if (!IsStateItem(pItem))
 		return;
-
-	CString name = m_TreeCtrl.GetItemText(item);
-	CSOLibrary::VectorStateData::iterator it = CSOLibrary::FindState(name);
-	assert(it != CSOLibrary::GetStates().end());
-
+	const string name = StateToString(pItem->text(0));
+	auto it = CSOLibrary::FindState(name.c_str());
+	if (it == CSOLibrary::GetStates().end())
+		return;
 	CItemDescriptionDlg dlg(this, false, false, true);
 	dlg.m_sCaption = "Edit Smart Object State";
 	dlg.m_sItemCaption = "State &name:";
 	dlg.m_sItemEdit = name;
 	dlg.m_sDescription = it->description;
 	dlg.m_sLocation = it->location;
-	if (dlg.DoModal() == IDOK)
+	if (dlg.DoModal() == QDialog::Accepted && CSOLibrary::StartEditing())
 	{
-		if (CSOLibrary::StartEditing())
-		{
-			it->description = dlg.m_sDescription;
-			if (it->location != dlg.m_sLocation)
-			{
-				it->location = dlg.m_sLocation;
-				RemoveItemAndDummyParents(item);
-				item = AddItemInTreeCtrl(name, dlg.m_sLocation);
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
-			SetDlgItemText(IDC_DESCRIPTION, dlg.m_sDescription);
-		}
+		it->description = dlg.m_sDescription.c_str();
+		it->location = dlg.m_sLocation.c_str();
+		Refresh();
+		if (QTreeWidgetItem* pUpdated = FindItem(name.c_str())) m_pTree->setCurrentItem(pUpdated);
+		m_pOkButton->setEnabled(true);
+		m_pCancelButton->setText(tr("Cancel"));
 	}
 }
 
-void CSmartObjectStateDialog::OnAdvancedBtn()
+void CSmartObjectStateDialog::OnNewBtn()
 {
-	CString positive, negative;
-	m_sSOState.Empty();
-	TStatesSet::const_iterator it, itEnd = m_positive.end();
-	for (it = m_positive.begin(); it != itEnd; ++it)
-	{
-		if (positive.IsEmpty())
-			positive = *it;
-		else
-		{
-			positive += ',';
-			positive += *it;
-		}
-	}
-	itEnd = m_negative.end();
-	for (it = m_negative.begin(); it != itEnd; ++it)
-	{
-		if (negative.IsEmpty())
-			negative = *it;
-		else
-		{
-			negative += ',';
-			negative += *it;
-		}
-	}
-	m_sSOState = positive;
-	if (!negative.IsEmpty())
-	{
-		m_sSOState += '-';
-		m_sSOState += negative;
-	}
-
-	EndDialog(IDCONTINUE);
-}
-
-void CSmartObjectStateDialog::OnRefreshBtn()
-{
-	//	m_TreeCtrl.UpdateWindow();
-	m_positive.clear();
-	m_negative.clear();
-
-	if (m_bMultiple)
-	{
-		CString token;
-		int i = 0;
-		CString sPositive = !m_sSOState.IsEmpty() && m_sSOState.GetAt(0) != '-' ? m_sSOState.Tokenize("-", i) : "";
-		CString sNegative = !m_sSOState.IsEmpty() ? m_sSOState.Tokenize("-", i) : "";
-
-		i = 0;
-		while (!(token = sPositive.Tokenize(" !\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~", i)).IsEmpty())
-		{
-			if (CItemDescriptionDlg::ValidateItem(token))
-			{
-				if (CSOLibrary::FindState(token) == CSOLibrary::GetStates().end())
-					CSOLibrary::AddState(token, "", "");
-				m_positive.insert(token);
-			}
-		}
-
-		i = 0;
-		while (!(token = sNegative.Tokenize(" !\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~", i)).IsEmpty())
-		{
-			if (CItemDescriptionDlg::ValidateItem(token))
-			{
-				if (CSOLibrary::FindState(token) == CSOLibrary::GetStates().end())
-					CSOLibrary::AddState(token, "", "");
-				m_negative.insert(token);
-			}
-		}
-
-		UpdateListCurrentStates();
-	}
-
-	m_mapStringToItem.clear();
-	m_TreeCtrl.DeleteAllItems();
-	CSOLibrary::VectorStateData::iterator it, itEnd = CSOLibrary::GetStates().end();
-	for (it = CSOLibrary::GetStates().begin(); it != itEnd; ++it)
-		AddItemInTreeCtrl(it->name, it->location);
-
-	if (m_bMultiple)
-	{
-		TStatesSet::iterator it, itEnd = m_positive.end();
-		for (it = m_positive.begin(); it != itEnd; ++it)
-		{
-			HTREEITEM item = FindItemInTreeCtrl(*it);
-			m_TreeCtrl.EnsureVisible(item);
-			m_TreeCtrl.SelectItem(item);
-			m_TreeCtrl.SetItemImage(item, 2, 2);
-			m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-		}
-
-		itEnd = m_negative.end();
-		for (it = m_negative.begin(); it != itEnd; ++it)
-		{
-			HTREEITEM item = FindItemInTreeCtrl(*it);
-			m_TreeCtrl.EnsureVisible(item);
-			m_TreeCtrl.SelectItem(item);
-			m_TreeCtrl.SetItemImage(item, 3, 3);
-			m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-		}
-	}
-	else
-	{
-		HTREEITEM item = FindItemInTreeCtrl(m_sSOState);
-		m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-		m_TreeCtrl.EnsureVisible(item);
-		m_TreeCtrl.SelectItem(item);
-	}
-}
-
-void CSmartObjectStateDialog::UpdateListCurrentStates()
-{
-	// calls only allowed if multiple selections are needed
-	assert(m_bMultiple);
-
-	CString positive, negative;
-	TStatesSet::const_iterator it, itEnd = m_positive.end();
-	for (it = m_positive.begin(); it != itEnd; ++it)
-	{
-		if (positive.IsEmpty())
-			positive = *it;
-		else
-		{
-			positive += ',';
-			positive += *it;
-		}
-	}
-	SetDlgItemText(IDC_SELECTIONLIST, positive);
-	itEnd = m_negative.end();
-	for (it = m_negative.begin(); it != itEnd; ++it)
-	{
-		if (negative.IsEmpty())
-			negative = *it;
-		else
-		{
-			negative += ',';
-			negative += *it;
-		}
-	}
-	SetDlgItemText(IDC_SELECTIONLIST2, negative);
-
-	SetDlgItemText(IDCANCEL, "Cancel");
-	GetDlgItem(IDOK)->EnableWindow(TRUE);
-}
-
-/*
-   void CSmartObjectStateDialog::OnLbnDblClk()
-   {
-   if ( !m_bMultiple && m_wndStateList.GetCurSel() >= 0 )
-    EndDialog( IDOK );
-   else if ( m_bMultiple && m_wndStateList.GetCaretIndex() >= 0 )
-   {
-    m_selCount = -1;
-    OnTVSelChanged(NULL,NULL);
-    OnLbnSelchangeState();
-   }
-   }
- */
-
-void CSmartObjectStateDialog::OnTVKeyDown(NMHDR* pNMHdr, LRESULT* pResult)
-{
-	if (!m_bMultiple)
+	CItemDescriptionDlg dlg(this, true, false, true);
+	dlg.m_sCaption = "New State";
+	dlg.m_sItemCaption = "State &name:";
+	QTreeWidgetItem* pCurrent = m_pTree->currentItem();
+	if (IsStateItem(pCurrent)) pCurrent = pCurrent->parent();
+	QStringList parts;
+	for (; pCurrent; pCurrent = pCurrent->parent()) parts.prepend(pCurrent->text(0));
+	dlg.m_sLocation = StateToString(parts.join(QLatin1Char('/')));
+	if (dlg.DoModal() != QDialog::Accepted || !CSOLibrary::StartEditing())
 		return;
-
-	NMTVKEYDOWN* nmkd = (NMTVKEYDOWN*) pNMHdr;
-	if (nmkd->wVKey != ' ')
+	if (CSOLibrary::FindState(dlg.m_sItemEdit.c_str()) != CSOLibrary::GetStates().end())
+	{
+		CQuestionDialog::SWarning(tr("Smart Object State"), tr("Entered state name already exists. A duplicate state cannot be created."));
 		return;
-
-	if (HTREEITEM item = m_TreeCtrl.GetSelectedItem())
-	{
-		if (m_TreeCtrl.ItemHasChildren(item))
-		{
-			//	m_TreeCtrl.SetCheck( item, !m_TreeCtrl.GetCheck(item) );
-		}
-		else
-		{
-			int nImage, nSelImage;
-			m_TreeCtrl.GetItemImage(item, nImage, nSelImage);
-			nImage = nImage == 3 ? 1 : nImage + 1;
-			m_TreeCtrl.SetItemImage(item, nImage, nImage);
-			m_TreeCtrl.SetItemState(item, nImage == 1 ? 0 : TVIS_BOLD, TVIS_BOLD);
-
-			CString text(m_TreeCtrl.GetItemText(item));
-			switch (nImage)
-			{
-			case 1:
-				m_positive.erase(text);
-				m_negative.erase(text);
-				break;
-			case 2:
-				m_positive.insert(text);
-				m_negative.erase(text);
-				break;
-			case 3:
-				m_positive.erase(text);
-				m_negative.insert(text);
-				break;
-			}
-			UpdateListCurrentStates();
-		}
 	}
-}
-
-void CSmartObjectStateDialog::OnTVClick(NMHDR* pNMHdr, LRESULT* pResult)
-{
-	if (!m_bMultiple)
-		return;
-
-	TVHITTESTINFO hti;
-	GetCursorPos(&hti.pt);
-	m_TreeCtrl.ScreenToClient(&hti.pt);
-	m_TreeCtrl.HitTest(&hti);
-	if (hti.hItem && hti.flags == TVHT_ONITEMICON)
-	{
-		if (m_TreeCtrl.ItemHasChildren(hti.hItem))
-		{
-			//	m_TreeCtrl.SetCheck( hti.hItem, !m_TreeCtrl.GetCheck(hti.hItem) );
-		}
-		else
-		{
-			int nImage, nSelImage;
-			m_TreeCtrl.GetItemImage(hti.hItem, nImage, nSelImage);
-			nImage = nImage == 3 ? 1 : nImage + 1;
-			m_TreeCtrl.SetItemImage(hti.hItem, nImage, nImage);
-			m_TreeCtrl.SetItemState(hti.hItem, nImage == 1 ? 0 : TVIS_BOLD, TVIS_BOLD);
-
-			CString text(m_TreeCtrl.GetItemText(hti.hItem));
-			switch (nImage)
-			{
-			case 1:
-				m_positive.erase(text);
-				m_negative.erase(text);
-				break;
-			case 2:
-				m_positive.insert(text);
-				m_negative.erase(text);
-				break;
-			case 3:
-				m_positive.erase(text);
-				m_negative.insert(text);
-				break;
-			}
-			UpdateListCurrentStates();
-		}
-	}
-}
-
-void CSmartObjectStateDialog::OnTVDblClk(NMHDR*, LRESULT*)
-{
-	if (HTREEITEM item = m_TreeCtrl.GetSelectedItem())
-	{
-		if (!m_TreeCtrl.ItemHasChildren(item))
-		{
-			if (!m_bMultiple)
-				EndDialog(IDOK);
-			else
-			{
-				int nImage, nSelImage;
-				m_TreeCtrl.GetItemImage(item, nImage, nSelImage);
-				nImage = nImage == 3 ? 1 : nImage + 1;
-				m_TreeCtrl.SetItemImage(item, nImage, nImage);
-				m_TreeCtrl.SetItemState(item, nImage == 1 ? 0 : TVIS_BOLD, TVIS_BOLD);
-
-				CString text(m_TreeCtrl.GetItemText(item));
-				switch (nImage)
-				{
-				case 1:
-					m_positive.erase(text);
-					m_negative.erase(text);
-					break;
-				case 2:
-					m_positive.insert(text);
-					m_negative.erase(text);
-					break;
-				case 3:
-					m_positive.erase(text);
-					m_negative.insert(text);
-					break;
-				}
-				UpdateListCurrentStates();
-			}
-		}
-	}
-}
-
-void CSmartObjectStateDialog::OnTVSelChanged(NMHDR*, LRESULT*)
-{
-	HTREEITEM item = m_TreeCtrl.GetSelectedItem();
-	if (!item || m_TreeCtrl.ItemHasChildren(item))
-	{
-		SetDlgItemText(IDC_DESCRIPTION, "");
-	}
-	else
-	{
-		CSOLibrary::VectorStateData::iterator it = CSOLibrary::FindState(m_TreeCtrl.GetItemText(item));
-		SetDlgItemText(IDC_DESCRIPTION, it->description);
-	}
-
-	if (m_bMultiple || !item)
-		return;
-	if (!m_TreeCtrl.ItemHasChildren(item))
-	{
-		SetDlgItemText(IDCANCEL, "Cancel");
-		GetDlgItem(IDOK)->EnableWindow(TRUE);
-
-		if (HTREEITEM old = FindItemInTreeCtrl(m_sSOState))
-			m_TreeCtrl.SetItemState(old, 0, TVIS_BOLD);
-		m_sSOState = m_TreeCtrl.GetItemText(item);
-		m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-		SetWindowText("Smart Object State: " + m_sSOState);
-	}
-}
-
-/*
-   void CSmartObjectStateDialog::OnLbnSelchangeState()
-   {
-   SetDlgItemText( IDCANCEL, "Cancel" );
-   GetDlgItem( IDOK )->EnableWindow( TRUE );
-
-   if ( !m_bMultiple )
-   {
-    int nSel = m_wndStateList.GetCurSel();
-    if ( nSel == LB_ERR)
-      return;
-    m_wndStateList.GetText( nSel, m_sSOState );
-   }
-   else
-   {
-    // ignore arrow keys
-    int newSelCount = m_wndStateList.GetSelCount();
-    if ( newSelCount != m_selCount )
-    {
-      m_selCount = newSelCount;
-
-      int nSel = m_wndStateList.GetCaretIndex();
-      if ( nSel == LB_ERR)
-        return;
-      CString item;
-      m_wndStateList.GetText( nSel, item );
-      if ( m_positive.find( item ) != m_positive.end() )
-      {
-        m_positive.erase( item );
-        m_negative.insert( item );
-      }
-      else if ( m_negative.find( item ) != m_negative.end() )
-      {
-        m_negative.erase( item );
-      }
-      else
-      {
-        m_positive.insert( item );
-      }
-      m_wndStateList.Invalidate( FALSE );
-
-      UpdateListCurrentStates();
-    }
-   }
-   }
- */
-
-BOOL CSmartObjectStateDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
-	SetWindowText("Smart Object States");
-
-	CWnd* pAdvancedBtn = GetDlgItem(IDCONTINUE);
-	if (pAdvancedBtn)
-		pAdvancedBtn->ShowWindow(m_bHasAdvanced ? SW_SHOW : SW_HIDE);
-
-	if (m_bMultiple)
-		SetDlgItemText(IDC_LISTCAPTION, "&Choose Smart Object States:");
-	else
-		SetDlgItemText(IDC_LISTCAPTION, "&Choose Smart Object State:");
-	OnRefreshBtn();
-	SetDlgItemText(IDCANCEL, "Close");
-	GetDlgItem(IDOK)->EnableWindow(FALSE);
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
+	CSOLibrary::AddState(dlg.m_sItemEdit.c_str(), dlg.m_sDescription.c_str(), dlg.m_sLocation.c_str());
+	Refresh();
+	if (QTreeWidgetItem* pNewItem = FindItem(dlg.m_sItemEdit.c_str())) m_pTree->setCurrentItem(pNewItem);
+	m_pOkButton->setEnabled(true);
+	m_pCancelButton->setText(tr("Cancel"));
 }

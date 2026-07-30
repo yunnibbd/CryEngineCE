@@ -9,35 +9,26 @@
 #include "Mannequin/Controls/TransitionBrowser.h"
 #include "Mannequin/Controls/TransitionEditorPage.h"
 #include "Mannequin/MannErrorReportDialog.h"
-#include "Mannequin/FragmentSplitter.h"
 
 #include <Controls/PropertiesPanel.h>
-#include <Controls/RollupCtrl.h>
-#include <Dialogs/BaseFrameWnd.h>
+#include <EditorFramework/Editor.h>
 
 class CMannequinFileChangeWriter;
+class QAction;
+class QSplitter;
+class QTabWidget;
 
-class CMannequinDialog : public CBaseFrameWnd, public IEditorNotifyListener
+class CMannequinDialog : public CDockableEditor, public IEditorNotifyListener
 {
-	DECLARE_DYNCREATE(CMannequinDialog)
+	Q_OBJECT
 
 public:
+	explicit CMannequinDialog(QWidget* pParent = nullptr);
+	~CMannequinDialog() override;
 
-	enum EMannequinDialogPanes
-	{
-		IDW_FRAGMENT_EDITOR_PANE = AFX_IDW_CONTROLBAR_FIRST + 103,
-		IDW_PREVIEWER_PANE,
-		IDW_TRANSITION_EDITOR_PANE,
-		IDW_FRAGMENTS_PANE,
-		IDW_SEQUENCES_PANE,
-		IDW_TRANSITIONS_PANE,
-		IDW_ERROR_REPORT_PANE,
-	};
-
-	CMannequinDialog(CWnd* pParent = NULL);
-	virtual ~CMannequinDialog();
-
-	enum { IDD = IDD_SEQUENCERDIALOG };
+	const char* GetEditorName() const override { return "Mannequin Editor"; }
+	QRect       GetPaneRect() override { return QRect(0, 0, 1200, 800); }
+	bool        CanQuit(std::vector<string>& unsavedChanges) override;
 
 	static CMannequinDialog* GetCurrentInstance()      { return s_pMannequinDialog; }
 
@@ -61,8 +52,8 @@ public:
 	void                     EditFragmentByKey(const struct CFragmentKey& key, int contextID = -1);
 	void                     StopEditingFragment();
 
-	void                     FindFragmentReferences(const CString& fragmentName);
-	void                     FindTagReferences(const CString& tagName);
+	void                     FindFragmentReferences(const string& fragmentName);
+	void                     FindTagReferences(const string& tagName);
 	void                     FindClipReferences(const struct CClipKey& key);
 
 	void                     EditTransitionByKey(const struct CFragmentKey& key, int contextID = -1);
@@ -80,15 +71,18 @@ public:
 	void                     ResavePreviewFile();
 
 	void                     UpdateForFragment();
+	void                     ShowFragmentEditor();
+	void                     ShowTransitionEditor();
+	void                     ShowPreviewer();
+	void                     ShowErrorReport();
+	void                     ShowFragmentsPane();
+	void                     ShowTransitionsPane();
+	bool                     IsFragmentEditorActive() const;
+	bool                     IsTransitionEditorActive() const;
+	bool                     IsPreviewerActive() const;
 
 protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual void OnEditorNotifyEvent(EEditorNotifyEvent event);
-
-	virtual bool CanClose();
-
-	virtual BOOL OnInitDialog();
+	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 
 	bool         SavePreviewFile(const char* filename);
 	bool         LoadPreviewFile(const char* filename, XmlNodeRef& xmlSequenceNode);
@@ -108,33 +102,26 @@ public:
 	void LaunchTagDefinitionEditor() { OnTagDefinitionEditor(); }
 
 private:
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnDestroy();
+	void         BuildInterface();
+	void         BuildMenus(class QVBoxLayout* pRootLayout);
+	QAction*     AddMenuAction(class QMenu* pMenu, uint32 commandId, const char* text, void (CMannequinDialog::*callback)());
 
-	afx_msg void OnMenuLoadPreviewFile();
-	afx_msg void OnContexteditor();
-	afx_msg void OnAnimDBEditor();
-	afx_msg void OnTagDefinitionEditor();
-	afx_msg void OnSave();
-	afx_msg void OnReexportAll();
-	afx_msg void OnNewSequence();
-	afx_msg void OnLoadSequence();
-	afx_msg void OnSaveSequence();
-	afx_msg void OnViewFragmentEditor();
-	afx_msg void OnViewPreviewer();
-	afx_msg void OnViewTransitionEditor();
-	afx_msg void OnViewErrorReport();
+	void         OnMenuLoadPreviewFile();
+	void         OnContexteditor();
+	void         OnAnimDBEditor();
+	void         OnTagDefinitionEditor();
+	void         OnSave();
+	void         OnReexportAll();
+	void         OnNewSequence();
+	void         OnLoadSequence();
+	void         OnSaveSequence();
+	void         OnViewFragmentEditor();
+	void         OnViewPreviewer();
+	void         OnViewTransitionEditor();
+	void         OnViewErrorReport();
 
-	afx_msg void OnUpdateNewSequence(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateLoadSequence(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateSaveSequence(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateViewFragmentEditor(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateViewPreviewer(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateViewTransitionEditor(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateViewErrorReport(CCmdUI* pCmdUI);
-
-	afx_msg void OnToolsListUsedAnimations();
-	afx_msg void OnToolsListUsedAnimationsForCurrentPreview();
+	void         OnToolsListUsedAnimations();
+	void         OnToolsListUsedAnimationsForCurrentPreview();
 
 	void         LoadLayoutFromXML();
 	void         SaveLayoutToXML();
@@ -162,14 +149,20 @@ private:
 	CTransitionEditorPage                       m_wndTransitionEditorPage;
 	CPreviewerPage                              m_wndPreviewerPage;
 
-	CPropertiesPanel*                           m_wndTagsPanel;
-	CFont                                       m_wndTagsPanelFont;
-	CFragmentSplitter                           m_wndFragmentSplitter;
-	CFragmentBrowser*                           m_wndFragmentBrowser;
-	CSequenceBrowser*                           m_wndSequenceBrowser;
-	CTransitionBrowser*                         m_wndTransitionBrowser;
-	CRollupCtrl                                 m_wndFragmentsRollup;
-	CMannErrorReportDialog                      m_wndErrorReport;
+	CPropertiesPanel*                           m_wndTagsPanel { nullptr };
+	CFragmentBrowser*                           m_wndFragmentBrowser { nullptr };
+	CSequenceBrowser*                           m_wndSequenceBrowser { nullptr };
+	CTransitionBrowser*                         m_wndTransitionBrowser { nullptr };
+	CMannErrorReportDialog*                     m_wndErrorReport { nullptr };
+	QSplitter*                                  m_pMainSplitter { nullptr };
+	QSplitter*                                  m_pFragmentSplitter { nullptr };
+	QTabWidget*                                 m_pBrowserTabs { nullptr };
+	QTabWidget*                                 m_pEditorTabs { nullptr };
+	int                                         m_fragmentEditorTab { -1 };
+	int                                         m_transitionEditorTab { -1 };
+	int                                         m_previewerTab { -1 };
+	int                                         m_errorReportTab { -1 };
+	std::map<uint32, QAction*>                   m_menuActions;
 
 	SMannequinContexts                          m_contexts;
 	bool                                        m_bPreviewFileLoaded;
@@ -187,8 +180,6 @@ private:
 	XmlNodeRef                                  m_historyBackup;
 
 	XmlNodeRef                                  m_LayoutFromXML;
-	bool                                        m_bShallTryLoadingPanels;
-	int m_OnSizeCallCount;
 };
 
 enum
@@ -203,6 +194,4 @@ enum
 	ID_REPORT_CONTROL = 100
 };
 
-const CString MANNEQUIN_FOLDER        = "Animations/Mannequin/ADB/";
-const CString TAGS_FILENAME_ENDING    = "tags";
-const CString TAGS_FILENAME_EXTENSION = ".xml";
+const string MANNEQUIN_FOLDER         = "Animations/Mannequin/ADB/";

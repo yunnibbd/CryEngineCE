@@ -196,10 +196,8 @@ CryEditorPlugin(MeshImporter PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
 
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)	
 
 target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/TangentBasisComputation")
 
-target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox MFCToolsPlugin FbxSdk mikkelsen)
+target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox FbxSdk mikkelsen)
 target_compile_definitions(${THIS_PROJECT} PRIVATE -DBUILDING_FBX_TOOL)
-

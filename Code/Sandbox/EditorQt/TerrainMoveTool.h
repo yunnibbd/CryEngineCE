@@ -86,7 +86,7 @@ private:
 	CXmlArchive* m_archive;
 
 	// !!!WARNING
-	CRect m_srcRect;
+	RECT m_srcRect;
 
 	//static SMTBox m_source;
 	//static SMTBox m_target;

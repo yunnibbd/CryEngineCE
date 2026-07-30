@@ -1,327 +1,294 @@
 // Copyright 2005-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+
 #include "ItemDescriptionDlg.h"
-#include "SmartObjectsEditorDialog.h"
+#include "SmartObjectLibrary.h"
 #include "SmartObjectClassDialog.h"
-#include "AI/AIManager.h"
-
-#include "IResourceSelectorHost.h"
 #include "Controls/QuestionDialog.h"
+#include "IResourceSelectorHost.h"
 
-IMPLEMENT_DYNAMIC(CSmartObjectClassDialog, CDialog)
-CSmartObjectClassDialog::CSmartObjectClassDialog(CWnd* pParent /*=NULL*/, bool multi /*=false*/)
-	: CDialog(multi ? CSmartObjectClassDialog::IDD_MULTIPLE : CSmartObjectClassDialog::IDD, pParent)
+#include <QDialogButtonBox>
+#include <QFont>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QPushButton>
+#include <QRegExp>
+#include <QSignalBlocker>
+#include <QTreeWidget>
+#include <QVBoxLayout>
+
+namespace
 {
-	m_bMultiple = multi;
-	m_bEnableOK = false;
+QString ClassToQString(const char* value)
+{
+	return QString::fromLocal8Bit(value ? value : "");
 }
 
-CSmartObjectClassDialog::~CSmartObjectClassDialog()
+string ClassToString(const QString& value)
 {
+	return string(value.toLocal8Bit().constData());
+}
 }
 
-void CSmartObjectClassDialog::DoDataExchange(CDataExchange* pDX)
+CSmartObjectClassDialog::CSmartObjectClassDialog(QWidget* pParent, bool multi)
+	: CEditorDialog(QStringLiteral("SmartObjectClass"), pParent)
+	, m_bMultiple(multi)
+	, m_bEnableOK(false)
+	, m_pTree(new QTreeWidget(this))
+	, m_pDescription(new QLabel(this))
+	, m_pSelectionList(new QLabel(this))
+	, m_pEditButton(new QPushButton(tr("&Edit..."), this))
+	, m_pOkButton(nullptr)
+	, m_pCancelButton(nullptr)
 {
-	CDialog::DoDataExchange(pDX);
-	DDX_Control(pDX, IDC_TREE, m_TreeCtrl);
-}
+	setWindowTitle(m_bMultiple ? tr("Smart Object Classes") : tr("Smart Object Class"));
+	m_pTree->setHeaderHidden(true);
+	m_pTree->setSortingEnabled(true);
+	m_pDescription->setWordWrap(true);
+	m_pDescription->setFrameShape(QFrame::StyledPanel);
+	m_pDescription->setMinimumHeight(64);
+	m_pSelectionList->setWordWrap(true);
+	m_pSelectionList->setFrameShape(QFrame::StyledPanel);
+	m_pSelectionList->setMinimumHeight(48);
+	m_pSelectionList->setVisible(m_bMultiple);
 
-BEGIN_MESSAGE_MAP(CSmartObjectClassDialog, CDialog)
-ON_BN_CLICKED(IDC_NEW, OnNewBtn)
-ON_BN_CLICKED(IDEDIT, OnEditBtn)
-ON_BN_CLICKED(IDREFRESH, OnRefreshBtn)
-//ON_LBN_DBLCLK(IDC_TREE, OnDblClk)
-//ON_LBN_SELCHANGE(IDC_TREE, OnSelchangeClass)
-ON_NOTIFY(TVN_KEYDOWN, IDC_TREE, OnTVKeyDown)
-ON_NOTIFY(NM_CLICK, IDC_TREE, OnTVClick)
-ON_NOTIFY(NM_DBLCLK, IDC_TREE, OnTVDblClk)
-ON_NOTIFY(TVN_SELCHANGED, IDC_TREE, OnTVSelChanged)
-ON_WM_SHOWWINDOW()
-END_MESSAGE_MAP()
+	auto* pNewButton = new QPushButton(tr("&New..."), this);
+	auto* pRefreshButton = new QPushButton(tr("Re&fresh"), this);
+	auto* pCommands = new QVBoxLayout;
+	pCommands->addWidget(pNewButton);
+	pCommands->addWidget(m_pEditButton);
+	pCommands->addWidget(pRefreshButton);
+	pCommands->addStretch(1);
 
-HTREEITEM CSmartObjectClassDialog::FindOrInsertItem(const CString& name, HTREEITEM parent)
-{
-	HTREEITEM item = m_TreeCtrl.GetChildItem(parent);
-	while (item && name.CompareNoCase(m_TreeCtrl.GetItemText(item)) > 0)
-		item = m_TreeCtrl.GetNextSiblingItem(item);
-	if (!item)
-		return m_TreeCtrl.InsertItem(name, parent, TVI_LAST);
-	if (name.CompareNoCase(m_TreeCtrl.GetItemText(item)) == 0)
-		return item;
-	item = m_TreeCtrl.InsertItem(name, parent, TVI_SORT);
-	return item;
-}
+	auto* pTreeLayout = new QHBoxLayout;
+	pTreeLayout->addWidget(m_pTree, 1);
+	pTreeLayout->addLayout(pCommands);
 
-HTREEITEM CSmartObjectClassDialog::ForcePath(const CString& location)
-{
-	HTREEITEM item = 0;
-	CString token;
-	int i = 0;
-	while (!(token = location.Tokenize("/", i)).IsEmpty())
-		item = FindOrInsertItem('/' + token, item);
-	return item;
-}
+	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+	m_pOkButton = pButtons->button(QDialogButtonBox::Ok);
+	m_pCancelButton = pButtons->button(QDialogButtonBox::Cancel);
+	m_pOkButton->setEnabled(false);
+	m_pCancelButton->setText(tr("Close"));
 
-void CSmartObjectClassDialog::RemoveItemAndDummyParents(HTREEITEM item)
-{
-	CRY_ASSERT(item && !m_TreeCtrl.ItemHasChildren(item));
-	CRY_VERIFY(m_mapStringToItem.erase(m_TreeCtrl.GetItemText(item)) == 1);
+	auto* pLayout = new QVBoxLayout(this);
+	pLayout->addWidget(new QLabel(m_bMultiple ? tr("&Choose Smart Object Classes:") : tr("&Choose Smart Object Class:"), this));
+	pLayout->addLayout(pTreeLayout, 1);
+	pLayout->addWidget(new QLabel(tr("Description:"), this));
+	pLayout->addWidget(m_pDescription);
+	pLayout->addWidget(m_pSelectionList);
+	pLayout->addWidget(pButtons);
 
-	while (item && !m_TreeCtrl.ItemHasChildren(item))
+	connect(m_pTree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem*, QTreeWidgetItem*) { UpdateSelection(); });
+	connect(m_pTree, &QTreeWidget::itemChanged, this, [this](QTreeWidgetItem* pItem, int) { OnItemChanged(pItem); });
+	connect(m_pTree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* pItem, int)
 	{
-		HTREEITEM parent = m_TreeCtrl.GetParentItem(item);
-		m_TreeCtrl.DeleteItem(item);
-		item = parent;
-	}
-}
-
-HTREEITEM CSmartObjectClassDialog::AddItemInTreeCtrl(const char* name, const CString& location)
-{
-	HTREEITEM parent = ForcePath(location);
-	HTREEITEM item = m_TreeCtrl.InsertItem(name, parent, TVI_SORT);
-	m_mapStringToItem[name] = item;
-	return item;
-}
-
-HTREEITEM CSmartObjectClassDialog::FindItemInTreeCtrl(const CString& name)
-{
-	MapStringToItem::iterator it = m_mapStringToItem.find(name);
-	if (it == m_mapStringToItem.end())
-		return 0;
-	else
-		return it->second;
-}
-
-// CSmartObjectClassDialog message handlers
-
-void CSmartObjectClassDialog::OnTVKeyDown(NMHDR* pNMHdr, LRESULT* pResult)
-{
-	if (!m_bMultiple)
-		return;
-
-	NMTVKEYDOWN* nmkd = (NMTVKEYDOWN*) pNMHdr;
-	if (nmkd->wVKey != ' ')
-		return;
-
-	if (HTREEITEM item = m_TreeCtrl.GetSelectedItem())
-	{
-		if (m_TreeCtrl.ItemHasChildren(item))
-		{
-			m_TreeCtrl.SetCheck(item, !m_TreeCtrl.GetCheck(item));
-		}
+		if (!IsClassItem(pItem))
+			return;
+		if (!m_bMultiple)
+			done(QDialog::Accepted);
 		else
+			pItem->setCheckState(0, pItem->checkState(0) == Qt::Checked ? Qt::Unchecked : Qt::Checked);
+	});
+	connect(pNewButton, &QPushButton::clicked, this, &CSmartObjectClassDialog::OnNewBtn);
+	connect(m_pEditButton, &QPushButton::clicked, this, &CSmartObjectClassDialog::OnEditBtn);
+	connect(pRefreshButton, &QPushButton::clicked, this, &CSmartObjectClassDialog::Refresh);
+	connect(pButtons, &QDialogButtonBox::accepted, this, [this]() { done(QDialog::Accepted); });
+	connect(pButtons, &QDialogButtonBox::rejected, this, [this]() { done(QDialog::Rejected); });
+
+	resize(520, m_bMultiple ? 620 : 540);
+}
+
+int CSmartObjectClassDialog::DoModal()
+{
+	Refresh();
+	return exec();
+}
+
+bool CSmartObjectClassDialog::IsClassItem(const QTreeWidgetItem* pItem) const
+{
+	return pItem && pItem->data(0, Qt::UserRole).toBool();
+}
+
+QTreeWidgetItem* CSmartObjectClassDialog::AddItem(const char* name, const char* location, QHash<QString, QTreeWidgetItem*>& folders)
+{
+	QTreeWidgetItem* pParent = nullptr;
+	QString path;
+	for (const QString& part : ClassToQString(location).split(QLatin1Char('/'), QString::SkipEmptyParts))
+	{
+		path += part.toLower() + QLatin1Char('/');
+		QTreeWidgetItem* pFolder = folders.value(path, nullptr);
+		if (!pFolder)
 		{
-			UINT state = m_TreeCtrl.GetItemState(item, TVIS_BOLD);
-			m_TreeCtrl.SetItemState(item, state ^ TVIS_BOLD, TVIS_BOLD);
-			if (state & TVIS_BOLD)
-			{
-				// It was bold, i.e. it was selected, so deselect it now.
-				m_setClasses.erase(m_TreeCtrl.GetItemText(item));
-			}
-			else
-			{
-				// It wasn't bold, i.e. it wasn't selected, so select it now.
-				m_setClasses.insert(m_TreeCtrl.GetItemText(item));
-			}
-			UpdateListCurrentClasses();
+			pFolder = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pTree);
+			pFolder->setText(0, part);
+			folders.insert(path, pFolder);
 		}
-	}
-}
-
-void CSmartObjectClassDialog::OnTVClick(NMHDR* pNMHdr, LRESULT* pResult)
-{
-	if (!m_bMultiple)
-		return;
-
-	TVHITTESTINFO hti;
-	GetCursorPos(&hti.pt);
-	m_TreeCtrl.ScreenToClient(&hti.pt);
-	m_TreeCtrl.HitTest(&hti);
-	if (hti.hItem && hti.flags == TVHT_ONITEMSTATEICON)
-	{
-		if (m_TreeCtrl.ItemHasChildren(hti.hItem))
-			m_TreeCtrl.SetCheck(hti.hItem, !m_TreeCtrl.GetCheck(hti.hItem));
-		else
-		{
-			BOOL check = !m_TreeCtrl.GetCheck(hti.hItem);
-			m_TreeCtrl.SetItemState(hti.hItem, check ? TVIS_BOLD : 0, TVIS_BOLD);
-			if (check)
-				m_setClasses.insert(m_TreeCtrl.GetItemText(hti.hItem));
-			else
-				m_setClasses.erase(m_TreeCtrl.GetItemText(hti.hItem));
-			UpdateListCurrentClasses();
-		}
-	}
-}
-
-void CSmartObjectClassDialog::OnTVDblClk(NMHDR*, LRESULT*)
-{
-	if (HTREEITEM item = m_TreeCtrl.GetSelectedItem())
-	{
-		if (!m_TreeCtrl.ItemHasChildren(item))
-		{
-			if (!m_bMultiple)
-				EndDialog(IDOK);
-			else
-			{
-				BOOL check = !m_TreeCtrl.GetCheck(item);
-				m_TreeCtrl.SetCheck(item, check);
-				m_TreeCtrl.SetItemState(item, check ? TVIS_BOLD : 0, TVIS_BOLD);
-				if (check)
-					m_setClasses.insert(m_TreeCtrl.GetItemText(item));
-				else
-					m_setClasses.erase(m_TreeCtrl.GetItemText(item));
-				UpdateListCurrentClasses();
-			}
-		}
-	}
-}
-
-void CSmartObjectClassDialog::OnTVSelChanged(NMHDR*, LRESULT*)
-{
-	HTREEITEM item = m_TreeCtrl.GetSelectedItem();
-	if (!item || m_TreeCtrl.ItemHasChildren(item))
-	{
-		SetDlgItemText(IDC_DESCRIPTION, "");
-	}
-	else
-	{
-		CSOLibrary::VectorClassData::iterator it = CSOLibrary::FindClass(m_TreeCtrl.GetItemText(item));
-		SetDlgItemText(IDC_DESCRIPTION, it->description);
+		pParent = pFolder;
 	}
 
-	if (m_bMultiple || !item)
-		return;
-	if (!m_TreeCtrl.ItemHasChildren(item))
-	{
-		SetDlgItemText(IDCANCEL, "Cancel");
-		GetDlgItem(IDOK)->EnableWindow(TRUE);
-
-		if (HTREEITEM old = FindItemInTreeCtrl(m_sSOClass))
-			m_TreeCtrl.SetItemState(old, 0, TVIS_BOLD);
-		m_sSOClass = m_TreeCtrl.GetItemText(item);
-		m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-		SetWindowText("Smart Object Class: " + m_sSOClass);
-	}
-}
-
-BOOL CSmartObjectClassDialog::OnInitDialog()
-{
-	CDialog::OnInitDialog();
+	auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pTree);
+	pItem->setText(0, ClassToQString(name));
+	pItem->setData(0, Qt::UserRole, true);
 	if (m_bMultiple)
-	{
-		SetWindowText("Smart Object Classes");
-		SetDlgItemText(IDC_LISTCAPTION, "&Choose Smart Object Classes:");
-		//. m_wndClassList.ModifyStyle( 0, LBS_MULTIPLESEL );
-	}
-	else
-	{
-		SetWindowText("Smart Object Class");
-		SetDlgItemText(IDC_LISTCAPTION, "&Choose Smart Object Class:");
-		//. m_wndClassList.ModifyStyle( LBS_MULTIPLESEL, 0 );
-	}
-
-	//GetDlgItem( IDC_NEW )->EnableWindow( FALSE );
-	//GetDlgItem( IDEDIT )->EnableWindow( FALSE );
-	GetDlgItem(IDDELETE)->EnableWindow(FALSE);
-	GetDlgItem(IDREFRESH)->EnableWindow(FALSE);
-
-	//OnRefreshBtn();
-
-	return TRUE;  // return TRUE unless you set the focus to a control
-	// EXCEPTION: OCX Property Pages should return FALSE
+		pItem->setCheckState(0, Qt::Unchecked);
+	m_itemsByName.insert(ClassToQString(name).toLower(), pItem);
+	return pItem;
 }
 
-void CSmartObjectClassDialog::OnShowWindow(BOOL bShow, UINT nStatus)
+QTreeWidgetItem* CSmartObjectClassDialog::FindItem(const char* name) const
 {
-	if (bShow)
-		PostMessage(WM_COMMAND, (BN_CLICKED << 16) | IDREFRESH, (LPARAM) GetDlgItem(IDREFRESH)->m_hWnd);
+	return m_itemsByName.value(ClassToQString(name).toLower(), nullptr);
 }
 
-void CSmartObjectClassDialog::OnRefreshBtn()
+void CSmartObjectClassDialog::Refresh()
 {
-	m_TreeCtrl.UpdateWindow();
+	QSignalBlocker blocker(m_pTree);
+	m_pTree->clear();
+	m_itemsByName.clear();
 	m_setClasses.clear();
 
 	if (m_bMultiple)
 	{
-		CString token;
-		int i = 0;
-		while (!(token = m_sSOClass.Tokenize(" !\"#$%&'()*+,-./:;<=>?@[\\]^`{|}~", i)).IsEmpty())
+		const QStringList tokens = ClassToQString(m_sSOClass.c_str()).split(
+			QRegExp(QStringLiteral("[ !\\\"#$%&'()*+,\\-./:;<=>?@\\[\\]\\\\^`{|}~]+")), QString::SkipEmptyParts);
+		for (const QString& tokenText : tokens)
 		{
-			if (CItemDescriptionDlg::ValidateItem(token))
-			{
-				if (CSOLibrary::FindClass(token) == CSOLibrary::GetClasses().end())
-					CSOLibrary::AddClass(token, "", "", "");
-				m_setClasses.insert(token);
-			}
+			const string token = ClassToString(tokenText);
+			if (!CItemDescriptionDlg::ValidateItem(token.c_str()))
+				continue;
+			if (CSOLibrary::FindClass(token.c_str()) == CSOLibrary::GetClasses().end())
+				CSOLibrary::AddClass(token.c_str(), "", "", "");
+			m_setClasses.insert(token);
 		}
 	}
 
-	m_mapStringToItem.clear();
-	m_TreeCtrl.DeleteAllItems();
-	CSOLibrary::VectorClassData::iterator it, itEnd = CSOLibrary::GetClasses().end();
-	for (it = CSOLibrary::GetClasses().begin(); it != itEnd; ++it)
-		AddItemInTreeCtrl(it->name, it->location);
+	QHash<QString, QTreeWidgetItem*> folders;
+	for (auto it = CSOLibrary::GetClasses().begin(); it != CSOLibrary::GetClasses().end(); ++it)
+		AddItem(it->name.c_str(), it->location.c_str(), folders);
 
+	QTreeWidgetItem* pSelected = nullptr;
 	if (m_bMultiple)
 	{
-		m_sSOClass.Empty();
-		TSOClassesSet::iterator it, itEnd = m_setClasses.end();
-		for (it = m_setClasses.begin(); it != itEnd; ++it)
+		for (const string& name : m_setClasses)
 		{
-			HTREEITEM item = FindItemInTreeCtrl(*it);
-			m_TreeCtrl.EnsureVisible(item);
-			m_TreeCtrl.SelectItem(item);
-			m_TreeCtrl.SetCheck(item, TRUE);
-			assert(m_TreeCtrl.GetCheck(item));
-			m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-			if (!m_sSOClass.IsEmpty())
-				m_sSOClass += ", ";
-			m_sSOClass += *it;
+			if (QTreeWidgetItem* pItem = FindItem(name.c_str()))
+			{
+				pItem->setCheckState(0, Qt::Checked);
+				QFont font = pItem->font(0);
+				font.setBold(true);
+				pItem->setFont(0, font);
+				pSelected = pItem;
+			}
 		}
-		SetDlgItemText(IDC_SELECTIONLIST, m_sSOClass);
+		UpdateCheckedClasses(false);
 	}
 	else
 	{
-		HTREEITEM item = FindItemInTreeCtrl(m_sSOClass);
-		m_TreeCtrl.SetItemState(item, TVIS_BOLD, TVIS_BOLD);
-		m_TreeCtrl.EnsureVisible(item);
-		m_TreeCtrl.SelectItem(item);
+		pSelected = FindItem(m_sSOClass.c_str());
+		if (pSelected)
+		{
+			QFont font = pSelected->font(0);
+			font.setBold(true);
+			pSelected->setFont(0, font);
+		}
 	}
 
-	if (!m_bEnableOK)
+	m_pTree->sortItems(0, Qt::AscendingOrder);
+	m_pTree->expandToDepth(0);
+	if (pSelected)
 	{
-		SetDlgItemText(IDCANCEL, "Close");
-		GetDlgItem(IDOK)->EnableWindow(FALSE);
+		m_pTree->setCurrentItem(pSelected);
+		m_pTree->scrollToItem(pSelected);
+	}
+	m_pEditButton->setEnabled(IsClassItem(pSelected));
+	m_pOkButton->setEnabled(m_bEnableOK);
+	m_pCancelButton->setText(m_bEnableOK ? tr("Cancel") : tr("Close"));
+
+	if (IsClassItem(pSelected))
+	{
+		auto it = CSOLibrary::FindClass(ClassToString(pSelected->text(0)).c_str());
+		m_pDescription->setText(it != CSOLibrary::GetClasses().end() ? ClassToQString(it->description.c_str()) : QString());
+	}
+	else
+	{
+		m_pDescription->clear();
 	}
 }
 
-void CSmartObjectClassDialog::UpdateListCurrentClasses()
+void CSmartObjectClassDialog::UpdateSelection()
 {
-	m_sSOClass.Empty();
-	TSOClassesSet::iterator it, itEnd = m_setClasses.end();
-	for (it = m_setClasses.begin(); it != itEnd; ++it)
+	QTreeWidgetItem* pItem = m_pTree->currentItem();
+	const bool isClass = IsClassItem(pItem);
+	m_pEditButton->setEnabled(isClass);
+	if (!isClass)
 	{
-		if (!m_sSOClass.IsEmpty())
-			m_sSOClass += ", ";
-		m_sSOClass += *it;
+		m_pDescription->clear();
+		return;
 	}
-	SetDlgItemText(IDC_SELECTIONLIST, m_sSOClass);
-	SetDlgItemText(IDCANCEL, "Cancel");
-	GetDlgItem(IDOK)->EnableWindow(TRUE);
+
+	const string name = ClassToString(pItem->text(0));
+	auto it = CSOLibrary::FindClass(name.c_str());
+	m_pDescription->setText(it != CSOLibrary::GetClasses().end() ? ClassToQString(it->description.c_str()) : QString());
+	if (!m_bMultiple)
+	{
+		if (QTreeWidgetItem* pOldItem = FindItem(m_sSOClass.c_str()))
+		{
+			QFont oldFont = pOldItem->font(0);
+			oldFont.setBold(false);
+			pOldItem->setFont(0, oldFont);
+		}
+		m_sSOClass = name;
+		QFont font = pItem->font(0);
+		font.setBold(true);
+		pItem->setFont(0, font);
+		setWindowTitle(tr("Smart Object Class: %1").arg(pItem->text(0)));
+		m_pOkButton->setEnabled(true);
+		m_pCancelButton->setText(tr("Cancel"));
+	}
+}
+
+void CSmartObjectClassDialog::OnItemChanged(QTreeWidgetItem* pItem)
+{
+	if (!m_bMultiple || !IsClassItem(pItem))
+		return;
+	const string name = ClassToString(pItem->text(0));
+	if (pItem->checkState(0) == Qt::Checked)
+		m_setClasses.insert(name);
+	else
+		m_setClasses.erase(name);
+	QFont font = pItem->font(0);
+	font.setBold(pItem->checkState(0) == Qt::Checked);
+	pItem->setFont(0, font);
+	UpdateCheckedClasses(true);
+}
+
+void CSmartObjectClassDialog::UpdateCheckedClasses(bool markModified)
+{
+	m_sSOClass.clear();
+	for (const string& name : m_setClasses)
+	{
+		if (!m_sSOClass.empty())
+			m_sSOClass += ", ";
+		m_sSOClass += name;
+	}
+	m_pSelectionList->setText(ClassToQString(m_sSOClass.c_str()));
+	if (markModified)
+	{
+		m_pOkButton->setEnabled(true);
+		m_pCancelButton->setText(tr("Cancel"));
+	}
 }
 
 void CSmartObjectClassDialog::OnEditBtn()
 {
-	HTREEITEM item = m_TreeCtrl.GetSelectedItem();
-	if (!item || m_TreeCtrl.ItemHasChildren(item))
+	QTreeWidgetItem* pItem = m_pTree->currentItem();
+	if (!IsClassItem(pItem))
 		return;
-
-	CString name = m_TreeCtrl.GetItemText(item);
-	CSOLibrary::VectorClassData::iterator it = CSOLibrary::FindClass(name);
-	assert(it != CSOLibrary::GetClasses().end());
+	const string name = ClassToString(pItem->text(0));
+	auto it = CSOLibrary::FindClass(name.c_str());
+	if (it == CSOLibrary::GetClasses().end())
+		return;
 
 	CItemDescriptionDlg dlg(this, false, false, true, true);
 	dlg.m_sCaption = "Edit Smart Object Class";
@@ -330,24 +297,18 @@ void CSmartObjectClassDialog::OnEditBtn()
 	dlg.m_sDescription = it->description;
 	dlg.m_sLocation = it->location;
 	dlg.m_sTemplate = it->templateName;
-	if (dlg.DoModal() == IDOK)
+	if (dlg.DoModal() == QDialog::Accepted && CSOLibrary::StartEditing())
 	{
-		if (CSOLibrary::StartEditing())
-		{
-			it->description = dlg.m_sDescription;
-			if (it->location != dlg.m_sLocation)
-			{
-				it->location = dlg.m_sLocation;
-				RemoveItemAndDummyParents(item);
-				item = AddItemInTreeCtrl(name, dlg.m_sLocation);
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
-			it->templateName = dlg.m_sTemplate;
-			it->pClassTemplateData = dlg.m_sTemplate.IsEmpty() ? NULL : CSOLibrary::FindClassTemplate(dlg.m_sTemplate);
-			SetDlgItemText(IDC_DESCRIPTION, dlg.m_sDescription);
-			CSOLibrary::InvalidateSOEntities();
-		}
+		it->description = dlg.m_sDescription.c_str();
+		it->location = dlg.m_sLocation.c_str();
+		it->templateName = dlg.m_sTemplate.c_str();
+		it->pClassTemplateData = dlg.m_sTemplate.empty() ? nullptr : CSOLibrary::FindClassTemplate(dlg.m_sTemplate.c_str());
+		CSOLibrary::InvalidateSOEntities();
+		Refresh();
+		if (QTreeWidgetItem* pUpdated = FindItem(name.c_str()))
+			m_pTree->setCurrentItem(pUpdated);
+		m_pOkButton->setEnabled(true);
+		m_pCancelButton->setText(tr("Cancel"));
 	}
 }
 
@@ -356,79 +317,40 @@ void CSmartObjectClassDialog::OnNewBtn()
 	CItemDescriptionDlg dlg(this, true, false, true, true);
 	dlg.m_sCaption = "New Class";
 	dlg.m_sItemCaption = "Class &name:";
-	dlg.m_sDescription = "";
-	dlg.m_sLocation = "";
-	dlg.m_sTemplate = "";
-	HTREEITEM current = m_TreeCtrl.GetSelectedItem();
-	while (current)
+	QTreeWidgetItem* pCurrent = m_pTree->currentItem();
+	if (IsClassItem(pCurrent))
+		pCurrent = pCurrent->parent();
+	QStringList locationParts;
+	for (; pCurrent; pCurrent = pCurrent->parent())
+		locationParts.prepend(pCurrent->text(0));
+	dlg.m_sLocation = ClassToString(locationParts.join(QLatin1Char('/')));
+
+	if (dlg.DoModal() != QDialog::Accepted || !CSOLibrary::StartEditing())
+		return;
+	if (CSOLibrary::FindClass(dlg.m_sItemEdit.c_str()) != CSOLibrary::GetClasses().end())
 	{
-		if (m_TreeCtrl.ItemHasChildren(current))
-		{
-			if (!dlg.m_sLocation.IsEmpty())
-				dlg.m_sLocation = m_TreeCtrl.GetItemText(current) + '/' + dlg.m_sLocation;
-			else
-				dlg.m_sLocation = m_TreeCtrl.GetItemText(current);
-		}
-		current = m_TreeCtrl.GetParentItem(current);
+		CQuestionDialog::SWarning(tr("Smart Object Class"), tr("Entered class name already exists. A duplicate class cannot be created."));
+		return;
 	}
-	if (dlg.DoModal() == IDOK && CSOLibrary::StartEditing())
-	{
-		HTREEITEM item = FindItemInTreeCtrl(dlg.m_sItemEdit);
-		if (item)
-		{
-			if (m_bMultiple)
-			{
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
-			else
-			{
-				//. m_sSOClass = dlg.m_sItemEdit;
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
 
-			CQuestionDialog::SWarning(QObject::tr(""), QObject::tr("Entered class name already exists...\n\nA new class with the same name can not be created!"));
-		}
-		else
-		{
-			CSOLibrary::AddClass(dlg.m_sItemEdit, dlg.m_sDescription, dlg.m_sLocation, dlg.m_sTemplate);
-			item = AddItemInTreeCtrl(dlg.m_sItemEdit, dlg.m_sLocation);
-
-			if (m_bMultiple)
-			{
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-				//OnSelChanged(0,0);
-			}
-			else
-			{
-				//. m_sSOClass = dlg.m_sItemEdit;
-				m_TreeCtrl.EnsureVisible(item);
-				m_TreeCtrl.SelectItem(item);
-			}
-		}
-
-		SetDlgItemText(IDCANCEL, "Cancel");
-		GetDlgItem(IDOK)->EnableWindow(TRUE);
-	}
+	CSOLibrary::AddClass(dlg.m_sItemEdit.c_str(), dlg.m_sDescription.c_str(), dlg.m_sLocation.c_str(), dlg.m_sTemplate.c_str());
+	Refresh();
+	if (QTreeWidgetItem* pNewItem = FindItem(dlg.m_sItemEdit.c_str()))
+		m_pTree->setCurrentItem(pNewItem);
+	m_pOkButton->setEnabled(true);
+	m_pCancelButton->setText(tr("Cancel"));
 }
+
 namespace
 {
 SResourceSelectionResult ShowDialog(const SResourceSelectorContext& context, const char* szPreviousValue)
 {
-	CSmartObjectClassDialog soDlg(nullptr, true);
-	soDlg.SetSOClass(szPreviousValue);
-
-	bool accepted = soDlg.DoModal() == IDOK;
+	CSmartObjectClassDialog dialog(nullptr, true);
+	dialog.SetSOClass(szPreviousValue);
+	const bool accepted = dialog.DoModal() == QDialog::Accepted;
 	SResourceSelectionResult result{ accepted, szPreviousValue };
-
 	if (accepted)
-	{
-		CString dialogResult = soDlg.GetSOClass();
-		result.selectedResource = (LPCSTR)dialogResult;
-	}
-
+		result.selectedResource = dialog.GetSOClass();
 	return result;
 }
 

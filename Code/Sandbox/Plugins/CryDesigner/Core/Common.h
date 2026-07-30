@@ -217,7 +217,7 @@ bool                     DoesEquivalentExist(std::vector<BrushEdge3D>& edgeList,
 bool                     DoesEquivalentExist(std::vector<BrushVec3>& vertexList, const BrushVec3& vertex);
 bool                     ComputePlane(const std::vector<Vertex>& vList, BrushPlane& outPlane);
 BrushVec3                ComputeNormal(const BrushVec3& v0, const BrushVec3& v1, const BrushVec3& v2);
-void                     GetLocalViewRay(const BrushMatrix34& worldTM, IDisplayViewport* view, CPoint point, BrushRay& outRay);
+void                     GetLocalViewRay(const BrushMatrix34& worldTM, IDisplayViewport* view, SDesignerPoint point, BrushRay& outRay);
 void                     DrawPlane(SDisplayContext& dc, const BrushVec3& vPivot, const BrushPlane& plane, float size = 12.0f);
 BrushFloat               SnapGrid(BrushFloat fValue);
 BrushFloat               Snap(BrushFloat pos);
@@ -234,7 +234,7 @@ BrushVec3                GetElementBoxSize(IDisplayViewport* pView, bool b2DView
 bool                     AreTwoPositionsClose(const BrushVec3& modelPos0, const BrushVec3& modelPos1, const BrushMatrix34& worldTM, IDisplayViewport* pViewport, BrushFloat fBoundRadiuse, BrushFloat* pOutDistance = NULL);
 bool                     HitTestEdge(const BrushRay& ray, const BrushVec3& vNormal, const BrushEdge3D& edge, IDisplayViewport* pView = NULL);
 float                    GetDistanceOnScreen(const Vec3& v0, const Vec3& v1, IDisplayViewport* pViewport);
-bool                     PickPosFromWorld(IDisplayViewport* view, const CPoint& point, Vec3& outPickedPos);
+bool                     PickPosFromWorld(IDisplayViewport* view, const SDesignerPoint& point, Vec3& outPickedPos);
 BrushVec3                CorrectVec3(const BrushVec3& v);
 bool                     IsConvex(std::vector<BrushVec2>& vList);
 bool                     HasEdgeInEdgeList(const std::vector<BrushEdge3D>& edgeList, const BrushEdge3D& edge);

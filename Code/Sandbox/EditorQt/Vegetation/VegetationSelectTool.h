@@ -4,6 +4,7 @@
 #include "LevelEditor/Tools/EditTool.h"
 
 #include <CrySandbox/CrySignal.h>
+#include <EditorGeometry.h>
 #include "Qt/Widgets/QEditToolButton.h"
 #include "Gizmos/ITransformManipulator.h"
 
@@ -52,9 +53,9 @@ protected:
 
 private:
 	void                 SelectThing(CVegetationInstance* pThing, bool bShowManipulator = false);
-	CVegetationInstance* SelectThingAtPoint(CViewport* pView, CPoint point, bool bNotSelect = false, bool bShowManipulator = false);
+	CVegetationInstance* SelectThingAtPoint(CViewport* pView, SEditorPoint point, bool bNotSelect = false, bool bShowManipulator = false);
 	bool                 IsThingSelected(CVegetationInstance* pObj);
-	void                 SelectThingsInRect(CViewport* pView, CRect rect, bool bShowManipulator = false);
+	void                 SelectThingsInRect(CViewport* pView, SEditorRect rect, bool bShowManipulator = false);
 	void                 MoveSelected(IDisplayViewport* pView, const Vec3& offset);
 	void                 ScaleSelected(float scale);
 	void                 RotateSelected(const Vec3& rot);
@@ -62,9 +63,9 @@ private:
 	void                 SetModified(bool withBounds = false, AABB& bounds = AABB(), bool notifySW = true);
 
 	// Specific mouse events handlers.
-	bool OnLButtonDown(CViewport* pView, UINT flags, CPoint point);
-	bool OnLButtonUp(CViewport* pView, UINT flags, CPoint point);
-	bool OnMouseMove(CViewport* pView, UINT flags, CPoint point);
+	bool OnLButtonDown(CViewport* pView, UINT flags, SEditorPoint point);
+	bool OnLButtonUp(CViewport* pView, UINT flags, SEditorPoint point);
+	bool OnMouseMove(CViewport* pView, UINT flags, SEditorPoint point);
 
 private:
 	struct SelectedThing
@@ -90,7 +91,7 @@ private:
 		OPMODE_ROTATE
 	};
 	OpMode                     m_opMode;
-	CPoint                     m_mouseDownPos;
+	SEditorPoint               m_mouseDownPos;
 	Vec3                       m_pointerPos;
 	//! Selected vegetation instances
 	std::vector<SelectedThing> m_selectedThings;

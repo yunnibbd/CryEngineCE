@@ -323,14 +323,8 @@ add_sources("NoUberFile"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(CryDesigner PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(CryDesigner PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 target_include_directories(${THIS_PROJECT} PRIVATE .. "${CRY_EXTENSIONS_DIR}/CryLink/Interface")
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
-target_include_directories(${THIS_PROJECT} PRIVATE ../MFCToolsPlugin)
-
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-target_link_libraries(${THIS_PROJECT} PRIVATE MFCToolsPlugin)
-
-use_xt()
-

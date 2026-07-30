@@ -4,66 +4,59 @@
 
 #include "FacialEdContext.h"
 #include "EffectorInfoWnd.h"
-#include "Controls/SplitterCtrl.h"
-#include "Controls/ImageListCtrl.h"
+
+#include <QTreeWidget>
+#include <QWidget>
 
 class CFacialEdContext;
+class QDragEnterEvent;
+class QDragMoveEvent;
+class QDropEvent;
+class QTabWidget;
+class QWheelEvent;
 
 //////////////////////////////////////////////////////////////////////////
-class CExpressionsTreeCtrl : public CXTTreeCtrl, public IFacialEdListener
+class CExpressionsTreeCtrl : public QTreeWidget, public IFacialEdListener
 {
-	DECLARE_DYNAMIC(CExpressionsTreeCtrl)
 public:
-	CExpressionsTreeCtrl();
-	~CExpressionsTreeCtrl();
+	CExpressionsTreeCtrl(QWidget* pParent = nullptr);
+	~CExpressionsTreeCtrl() override;
 
 	void                                Reload();
-	HTREEITEM                           AddEffector(IFacialEffector* pEffector, IFacialEffCtrl* pCtrl, HTREEITEM hParent);
+	QTreeWidgetItem*                    AddEffector(IFacialEffector* pEffector, IFacialEffCtrl* pCtrl, QTreeWidgetItem* pParent);
 	IFacialEffector*                    GetSelectedEffectorParent();
 	IFacialEffector*                    GetSelectedEffector();
 	IFacialEffCtrl*                     GetSelectedCtrl();
+	IFacialEffCtrl*                     GetItemCtrl(const QTreeWidgetItem* pItem) const;
 
 	void                                SetContext(CFacialEdContext* pContext);
 	_smart_ptr<IFacialEffectorsLibrary> CreateLibraryOfSelectedEffectors();
 
 protected:
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void                    OnRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void                    OnSelChanged(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void                    OnItemExpanded(NMHDR* pNMHDR, LRESULT* pResult);
-
-	class CFacialExpressionsDialog* GetExpressionDialog();
-	virtual void                    OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels);
+	void                            startDrag(Qt::DropActions supportedActions) override;
+	void                            dragEnterEvent(QDragEnterEvent* pEvent) override;
+	void                            dragMoveEvent(QDragMoveEvent* pEvent) override;
+	void                            dropEvent(QDropEvent* pEvent) override;
+	void                            OnSelectionChanged();
+	void                            OnItemExpansionChanged(QTreeWidgetItem* pItem, bool expanded);
+	void                            OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels) override;
 	void                            HandleOrphans();
 
 private:
 	bool                                  m_bIgnoreEvent;
-	HTREEITEM                             m_hRootItem;
-	CImageList                            m_imageList;
-	std::map<IFacialEffector*, HTREEITEM> m_itemsMap;
+	QTreeWidgetItem*                      m_pRootItem;
+	std::map<IFacialEffector*, QTreeWidgetItem*> m_itemsMap;
 	CFacialEdContext*                     m_pContext;
 };
 
 //////////////////////////////////////////////////////////////////////////
-class CExpressionsTabCtrl : public CTabCtrl
+class CFacialExpressionsDialog : public QWidget, public IFacialEdListener
 {
-public:
-protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-};
-
-//////////////////////////////////////////////////////////////////////////
-class CFacialExpressionsDialog : public CDialog, public IFacialEdListener
-{
-	DECLARE_DYNAMIC(CFacialExpressionsDialog)
-	friend class CExpressionsDialogDropTarget;
+	friend class CExpressionsTreeCtrl;
 public:
 	static void RegisterViewClass();
 
-	CFacialExpressionsDialog();
-	~CFacialExpressionsDialog();
+	explicit CFacialExpressionsDialog(QWidget* pParent = nullptr);
 
 	void                                SetContext(CFacialEdContext* pContext);
 
@@ -79,33 +72,16 @@ public:
 	_smart_ptr<IFacialEffectorsLibrary> CreateLibraryOfSelectedEffectors();
 
 protected:
-	virtual void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels);
-
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-
-	virtual BOOL OnInitDialog();
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-
-	DECLARE_MESSAGE_MAP()
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnTabSelect(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg BOOL OnEraseBkgnd(CDC* pDC);
-	afx_msg void OnTreeRClick(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg BOOL OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
-	afx_msg void OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult);
-	afx_msg void OnDestroy();
+	void OnFacialEdEvent(EFacialEdEvent event, IFacialEffector* pEffector, int nChannelCount, IFacialAnimChannel** ppChannels) override;
+	void wheelEvent(QWheelEvent* pEvent) override;
 
 private:
-	CSplitterCtrl        m_splitWnd;
-	CExpressionsTreeCtrl m_treeCtrl;
-	CImageListCtrl       m_imagesCtrl;
-	CExpressionsTabCtrl  m_tabCtrl;
+	void OnTabSelect(int index);
+	void OnTreeRClick(const QPoint& point);
 
+	CExpressionsTreeCtrl m_treeCtrl;
+	QTabWidget*          m_pTabWidget;
 	CEffectorInfoWnd     m_effectorInfoWnd;
 
 	CFacialEdContext*    m_pContext;
-	HACCEL               m_hAccelerators;
-	COleDropTarget*      m_pDropTarget;
 };

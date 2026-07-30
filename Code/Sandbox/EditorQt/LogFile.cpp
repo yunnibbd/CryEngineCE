@@ -3,12 +3,13 @@
 #include "stdafx.h"
 #include "LogFile.h"
 
-#include "CryEdit.h"
+#include "IEditorImpl.h"
 #include "ProcessInfo.h"
 
 #include <Controls/QuestionDialog.h>
 #include <Preferences/GeneralPreferences.h>
 #include <CrySystem/IConsole.h>
+#include <QApplication>
 
 #define EDITOR_LOG_FILE "Editor.log"
 
@@ -34,7 +35,7 @@ void Error(const char* format, ...)
 	//CLogFile::WriteLine( str );
 	CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, str);
 
-	if (!((CCryEditApp*)AfxGetApp())->IsInTestMode() && !((CCryEditApp*)AfxGetApp())->IsInExportMode() && !((CCryEditApp*)AfxGetApp())->IsInLevelLoadTestMode())
+	if (!GetIEditorImpl()->IsInTestMode() && !GetIEditorImpl()->IsInExportMode() && !GetIEditorImpl()->IsInLevelLoadTestMode())
 	{
 		CQuestionDialog::SCritical("Error", szBuffer);
 	}
@@ -58,7 +59,7 @@ void Warning(const char* format, ...)
 		bNoUI = true;
 	}
 
-	if (!((CCryEditApp*)AfxGetApp())->IsInTestMode() && !((CCryEditApp*)AfxGetApp())->IsInExportMode() && !bNoUI)
+	if (!GetIEditorImpl()->IsInTestMode() && !GetIEditorImpl()->IsInExportMode() && !bNoUI)
 	{
 		CQuestionDialog::SWarning("Warning", szBuffer);
 	}
@@ -333,28 +334,19 @@ void CLogFile::WriteString(const char* pszString)
 
 static inline string CopyAndRemoveColorCode(const char* sText)
 {
-	CString ret = sText;    // alloc and copy
-
-	char* s, * d;
-
-	s = ret.GetBuffer();
-	d = s;
-
-	// remove color code in place
-	while (*s != 0)
+	string result;
+	result.reserve(strlen(sText));
+	while (*sText != 0)
 	{
-		if (*s == '$' && *(s + 1) >= '0' && *(s + 1) <= '9')
+		if (*sText == '$' && *(sText + 1) >= '0' && *(sText + 1) <= '9')
 		{
-			s += 2;
+			sText += 2;
 			continue;
 		}
 
-		*d++ = *s++;
+		result += *sText++;
 	}
-
-	ret.ReleaseBuffer(d - ret.GetBuffer());
-
-	return ret.GetString();
+	return result;
 }
 
 void CLogFile::OnWriteToConsole(const char* sText, bool bNewLine)
@@ -469,7 +461,8 @@ void CLogFile::OnWriteToConsole(const char* sText, bool bNewLine)
 		{
 			if (msg.message == WM_QUIT)
 			{
-				AfxGetApp()->ExitInstance();
+				if (qApp)
+					qApp->exit(static_cast<int>(msg.wParam));
 			}
 		}
 	}

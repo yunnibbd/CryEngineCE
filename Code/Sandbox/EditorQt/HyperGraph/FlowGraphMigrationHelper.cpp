@@ -10,12 +10,12 @@
 
 namespace
 {
-const CString& DISCARD = "__discard__";
+const string DISCARD = "__discard__";
 }
 
 struct CInputValueCondition : public CFlowGraphMigrationHelper::ICondition
 {
-	CInputValueCondition(const CString& port, const CString& val) : m_port(port)
+	CInputValueCondition(const string& port, const string& val) : m_port(port)
 	{
 		int pos = 0;
 		string entry = TokenizeString(string(val), ",", pos);
@@ -47,7 +47,7 @@ struct CInputValueCondition : public CFlowGraphMigrationHelper::ICondition
 			{
 				for (int i = 0; i < m_vals.size(); ++i)
 				{
-					const CString& refVal = m_vals[i];
+					const string& refVal = m_vals[i];
 					if (refVal.CompareNoCase(value) == 0)
 						return true;
 				}
@@ -56,8 +56,8 @@ struct CInputValueCondition : public CFlowGraphMigrationHelper::ICondition
 		return false;
 	}
 
-	CString              m_port;
-	std::vector<CString> m_vals;
+	string              m_port;
+	std::vector<string> m_vals;
 };
 
 CFlowGraphMigrationHelper::CFlowGraphMigrationHelper() : m_bLoaded(false), m_bInitialized(false)
@@ -97,7 +97,7 @@ CFlowGraphMigrationHelper::Substitute(XmlNodeRef node)
 			m_bInitialized = LoadSubstitutions();
 			if (m_bInitialized == false)
 			{
-				CString filename = DEPRECATIONS_FILE_PATH;
+				string filename = DEPRECATIONS_FILE_PATH;
 				Error(_T("Error while loading FlowGraph Substitution File: %s. Substitution will NOT work!"), filename.GetString());
 			}
 			m_bLoaded = true;
@@ -115,13 +115,13 @@ CFlowGraphMigrationHelper::Substitute(XmlNodeRef node)
 
 	// we remember the old class name with a map
 	// NodeId -> OldName
-	std::map<HyperNodeID, CString> nodeToNameMap;
+	std::map<HyperNodeID, string> nodeToNameMap;
 
 	XmlNodeRef nodesXml = node->findChild("Nodes");
 	if (nodesXml)
 	{
 		HyperNodeID nodeId;
-		CString nodeclass;
+		string nodeclass;
 		for (int i = 0; i < nodesXml->getChildCount(); i++)
 		{
 			XmlNodeRef nodeXml = nodesXml->getChild(i);
@@ -233,8 +233,8 @@ CFlowGraphMigrationHelper::Substitute(XmlNodeRef node)
 		if (edgesXml)
 		{
 			HyperNodeID nodeIn = 0, nodeOut = 0;
-			CString portIn, portOut;
-			CString newPortIn, newPortOut;
+			string portIn, portOut;
+			string newPortIn, newPortOut;
 			std::vector<XmlNodeRef> toRemoveVec;
 			for (int i = 0; i < edgesXml->getChildCount(); i++)
 			{
@@ -252,11 +252,11 @@ CFlowGraphMigrationHelper::Substitute(XmlNodeRef node)
 
 				// check if nodeIn has been replaced
 				{
-					std::map<HyperNodeID, CString>::iterator iter = nodeToNameMap.find(nodeIn);
+					std::map<HyperNodeID, string>::iterator iter = nodeToNameMap.find(nodeIn);
 					if (iter != nodeToNameMap.end())
 					{
 						// yep
-						const CString& oldName = iter->second;
+						const string& oldName = iter->second;
 						// find node entry
 						NodeMappings::iterator mapIter(m_nodeMappings.find(oldName));
 						assert(mapIter != m_nodeMappings.end());
@@ -273,11 +273,11 @@ CFlowGraphMigrationHelper::Substitute(XmlNodeRef node)
 				}
 				// check if nodeOut has been replaced
 				{
-					std::map<HyperNodeID, CString>::iterator iter = nodeToNameMap.find(nodeOut);
+					std::map<HyperNodeID, string>::iterator iter = nodeToNameMap.find(nodeOut);
 					if (iter != nodeToNameMap.end())
 					{
 						// yep
-						const CString& oldName = iter->second;
+						const string& oldName = iter->second;
 						// find node entry
 						NodeMappings::iterator mapIter(m_nodeMappings.find(oldName));
 						assert(mapIter != m_nodeMappings.end());
@@ -355,7 +355,7 @@ void CFlowGraphMigrationHelper::AddEntry(XmlNodeRef node)
 {
 	NodeEntry entry;
 
-	CString oldClass;
+	string oldClass;
 	bool success;
 	success = node->getAttr("OldClass", oldClass);
 	if (!success)
@@ -370,7 +370,7 @@ void CFlowGraphMigrationHelper::AddEntry(XmlNodeRef node)
 		return;
 	}
 
-	CString port;
+	string port;
 
 	// now parse port mappings and input values defaults/overrides
 	for (int i = 0; i < node->getChildCount(); i++)
@@ -411,11 +411,11 @@ void CFlowGraphMigrationHelper::AddEntry(XmlNodeRef node)
 				portEntry.bRemapValue = true;
 				portNode->getAttr("RemapValue", portEntry.bRemapValue);
 			}
-			CString transformer;
+			string transformer;
 			if (portNode->getAttr("Transformer", transformer))
 			{
-				CString func;
-				CString funcName;
+				string func;
+				string funcName;
 				// FIXME: messing up global lua namespace with __fg_tx_%d functions
 				funcName.Format("__fg_tx_%zu", m_transformFuncs.size());
 				func.AppendFormat("function %s (val) %s end", funcName.GetString(), transformer.GetString());
@@ -457,7 +457,7 @@ void CFlowGraphMigrationHelper::AddEntry(XmlNodeRef node)
 		}
 		else if (stricmp(portNode->getTag(), "InputValueCond") == 0)
 		{
-			CString val;
+			string val;
 			if (portNode->getAttr("Port", port) == false)
 				continue;
 			if (portNode->getAttr("Value", val) == false)
@@ -481,7 +481,7 @@ CFlowGraphMigrationHelper::LoadSubstitutions()
 	ReleaseLUAFuncs();
 	m_nodeMappings.clear();
 
-	CString filename = DEPRECATIONS_FILE_PATH;
+	string filename = DEPRECATIONS_FILE_PATH;
 
 	XmlNodeRef root = XmlHelpers::LoadXmlFromFile(filename);
 	if (!root)

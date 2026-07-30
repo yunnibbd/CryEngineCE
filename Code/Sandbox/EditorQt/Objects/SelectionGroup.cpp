@@ -230,7 +230,7 @@ void CSelectionGroup::FilterLinkedObjects() const
 	GetIEditorImpl()->GetObjectManager()->FilterLinkedObjects(m_objects, m_filtered);
 }
 
-void CSelectionGroup::Move(const Vec3& offset, int moveFlags, const CPoint& point, bool bFromInitPos) const
+void CSelectionGroup::Move(const Vec3& offset, int moveFlags, const POINT& point, bool bFromInitPos) const
 {
 	// [MichaelS - 17/3/2005] Removed this code from the three edit functions (move,
 	// rotate and scale). This was causing a bug where the render node of objects
@@ -312,7 +312,7 @@ void CSelectionGroup::Move(const Vec3& offset, int moveFlags, const CPoint& poin
 				continue;
 			}
 
-			CPoint screenSpacePos = GetIEditorImpl()->GetActiveView()->WorldToView(newPos);
+			SEditorPoint screenSpacePos = GetIEditorImpl()->GetActiveView()->WorldToView(newPos);
 
 			CSurfaceInfoPicker surfacePicker;
 			// All movements (with snapping to geometry) should also consider frozen objects
@@ -548,7 +548,7 @@ void CSelectionGroup::Align() const
 		CBaseObject* obj = GetFilteredObject(i);
 		Vec3 pos = obj->GetPos();
 		Quat rot = obj->GetRotation();
-		CPoint point = GetIEditorImpl()->GetActiveView()->WorldToView(pos);
+		SEditorPoint point = GetIEditorImpl()->GetActiveView()->WorldToView(pos);
 		Vec3 normal = GetIEditorImpl()->GetActiveView()->ViewToWorldNormal(point, false, true);
 		pos = GetIEditorImpl()->GetActiveView()->ViewToWorld(point, &terrain, false, false, true);
 		Vec3 zaxis = rot * Vec3(0, 0, 1);

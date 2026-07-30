@@ -37,7 +37,7 @@ void FillTool::Leave()
 	__super::Leave();
 }
 
-bool FillTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool FillTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	int nQueriedIndex = -1;
 	DesignerSession* pSession = DesignerSession::GetInstance();
@@ -56,7 +56,7 @@ bool FillTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool FillTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool FillTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!m_PickedHolePolygon)
 		return true;

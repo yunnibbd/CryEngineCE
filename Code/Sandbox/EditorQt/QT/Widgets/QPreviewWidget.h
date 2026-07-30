@@ -28,7 +28,7 @@ public:
 
 	void           SetEntity(IRenderNode* pEntity);
 	void           SetObject(IStatObj* pObject);
-	IStatObj*      GetObject() const;
+	IStatObj*      GetStatObject() const;
 	void           SetCameraLookAt(const float radiusScale, const Vec3& dir = Vec3(0, 1, 0));
 	void           SetCameraRadius(const float radius);
 	const CCamera& GetCamera() const;

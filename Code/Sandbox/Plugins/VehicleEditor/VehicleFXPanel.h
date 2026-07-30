@@ -2,41 +2,26 @@
 
 #pragma once
 
-#include "PropertyCtrlExt.h"
 #include "VehicleDialogComponent.h"
 
+#include <Util/Variable.h>
+#include <QWidget>
+
 class CVehicleEditorDialog;
+class QVarBlockPropertyTree;
 
-/*!
- * CVehicleFXPanel
- */
-class CVehicleFXPanel : public CWnd, public IVehicleDialogComponent
+class CVehicleFXPanel final : public QWidget, public IVehicleDialogComponent
 {
-	DECLARE_DYNAMIC(CVehicleFXPanel)
 public:
-	CVehicleFXPanel(CVehicleEditorDialog* pDialog);
-	virtual ~CVehicleFXPanel();
+	CVehicleFXPanel(CVehicleEditorDialog* pDialog, QWidget* pParent = nullptr);
+	~CVehicleFXPanel() override = default;
 
-	void UpdateVehiclePrototype(CVehiclePrototype* pProt);
-	void OnPaneClose() {}
+	void UpdateVehiclePrototype(CVehiclePrototype* pPrototype) override;
+	void OnPaneClose() override {}
 
-	void OnFXTypeChange(IVariable* pVar);
-
-protected:
-	DECLARE_MESSAGE_MAP()
-	afx_msg int  OnCreate(LPCREATESTRUCT lpCreateStruct);
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-
-	void         ExpandProps(CPropertyItem* pItem, bool expand = true);
-	void         AddCategory(IVariable* pVar);
-
-	CVehiclePrototype* m_pVehicle;
-
-	// pointer to main dialog
-	CVehicleEditorDialog* m_pDialog;
-
-	// controls
-	CPropertyCtrlExt         m_propsCtrl;
-
-	IVariable::OnSetCallback m_onSetCallback;
+private:
+	CVehiclePrototype*     m_pVehicle = nullptr;
+	CVehicleEditorDialog*  m_pDialog;
+	QVarBlockPropertyTree* m_pProperties;
+	CVarBlockPtr           m_pDisplayBlock;
 };

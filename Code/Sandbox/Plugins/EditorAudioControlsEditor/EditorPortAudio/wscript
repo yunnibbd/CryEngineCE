@@ -6,7 +6,6 @@ def build(bld):
 		target          = 'EditorCryAudioImplPortAudio',
 		vs_filter       = 'Sandbox/Plugins/EditorAudioControlsEditor/Impl',
 		file_list       = 'editorportaudio.waf_files',
-		force_disable_mfc = True,
 		includes        = ['../common/', Path('Code/CryEngine/CryAudioSystem/implementations')],
 		output_sub_folder = "Audio"
 	)

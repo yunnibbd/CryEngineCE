@@ -46,7 +46,7 @@ void ExtrudeEdgeTool::Serialize(Serialization::IArchive& ar)
 	DISPLAY_MESSAGE("CTRL + LMB or Dragging : Select several");
 }
 
-bool ExtrudeEdgeTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeEdgeTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnLButtonUp(view, nFlags, point);
 	FinishExtrusion();
@@ -54,7 +54,7 @@ bool ExtrudeEdgeTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool ExtrudeEdgeTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeEdgeTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	__super::OnMouseMove(view, nFlags, point);
 
@@ -98,7 +98,7 @@ void ExtrudeEdgeTool::OnManipulatorEnd(
 void ExtrudeEdgeTool::OnManipulatorBegin(
   IDisplayViewport* pView,
   ITransformManipulator* pManipulator,
-  CPoint& point,
+  SDesignerPoint& point,
   int flags)
 {
 	m_bHitGizmo = true;

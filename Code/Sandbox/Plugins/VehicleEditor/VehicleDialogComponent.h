@@ -3,6 +3,9 @@
 #pragma once
 
 struct IVariable;
+class QTreeWidgetItem;
+
+using VehicleTreeItem = QTreeWidgetItem*;
 
 // icon indexes
 #define VEED_ASSET_HELPER_ICON 0
@@ -21,11 +24,11 @@ struct IVariable;
 
 struct STreeItem
 {
-	STreeItem() : item(0), parent(0) {}
-	STreeItem(HTREEITEM hItem, HTREEITEM hParent) { item = hItem; parent = hParent; }
+	STreeItem() : item(nullptr), parent(nullptr) {}
+	STreeItem(VehicleTreeItem treeItem, VehicleTreeItem parentItem) : item(treeItem), parent(parentItem) {}
 
-	HTREEITEM item;
-	HTREEITEM parent;
+	VehicleTreeItem item;
+	VehicleTreeItem parent;
 };
 
 typedef std::map<CBaseObject*, STreeItem> TPartToTreeMap;

@@ -14,11 +14,15 @@
 
 #include <Objects/ObjectLoader.h>
 #include <Objects/InspectorWidgetCreator.h>
+#include <FileDialogs/SystemFileDialog.h>
+#include <PathUtils.h>
 #include <Preferences/GlobalHelperPreferences.h>
 #include <Serialization/Decorators/EditorActionButton.h>
 #include <Viewport.h>
 
 #include <Cry3DEngine/CGF/IChunkFile.h>
+
+#include <QDir>
 
 namespace Designer
 {
@@ -387,10 +391,15 @@ void ClipVolumeObject::EntityLinked(const string& name, CryGUID targetEntityId)
 
 void ClipVolumeObject::LoadFromCGF()
 {
-	string filename = "";
-	if (CFileUtil::SelectSingleFile(EFILE_TYPE_GEOMETRY, filename))
+	CSystemFileDialog::RunParams dialogParams;
+	dialogParams.title = QObject::tr("Load Clip Volume Geometry");
+	dialogParams.initialDir = QDir::current().absoluteFilePath(QStringLiteral("Objects"));
+	dialogParams.extensionFilters << CExtensionFilter(QObject::tr("CRYENGINE Geometry Files"), QStringLiteral("cgf"));
+	const QString selectedFile = CSystemFileDialog::RunImportFile(dialogParams);
+	if (!selectedFile.isEmpty())
 	{
-		if (_smart_ptr<IStatObj> pStatObj = GetIEditor()->Get3DEngine()->LoadStatObj(filename.GetString(), NULL, NULL, false))
+		const string filename = PathUtil::AbsolutePathToGamePath(selectedFile.toUtf8().constData());
+		if (_smart_ptr<IStatObj> pStatObj = GetIEditor()->Get3DEngine()->LoadStatObj(filename.c_str(), nullptr, nullptr, false))
 		{
 			_smart_ptr<Model> pNewModel = new Model();
 			if (Converter::ConvertMeshToBrushDesigner(pStatObj->GetIndexedMesh(true), pNewModel))

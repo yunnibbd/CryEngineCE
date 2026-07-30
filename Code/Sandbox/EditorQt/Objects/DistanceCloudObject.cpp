@@ -221,7 +221,7 @@ bool CDistanceCloudObject::HitTest(HitContext& hc)
 	return false;
 }
 
-int CDistanceCloudObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CDistanceCloudObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown || event == eMouseLUp)
 	{

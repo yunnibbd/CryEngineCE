@@ -2,7 +2,6 @@
 
 #include "stdafx.h"
 
-#include "CrySpatial.h"
 #include "CrySpatialPlugin.h"
 #include "CrySpatialAttachmentPlugin.h"
 #include "../SoundEnginePlugin/CrySpatialConfig.h"
@@ -18,18 +17,17 @@ namespace Wwise
 {
 namespace Plugins
 {
-BEGIN_MESSAGE_MAP(CrySpatialApp, CWinApp)
-END_MESSAGE_MAP()
-
-//////////////////////////////////////////////////////////////////////////
-CrySpatialApp theApp;
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CrySpatialApp::InitInstance()
+namespace
 {
-	CWinApp::InitInstance();
-	AK::Wwise::RegisterWwisePlugin();
-	return TRUE;
+struct SPluginRegistration
+{
+	SPluginRegistration()
+	{
+		AK::Wwise::RegisterWwisePlugin();
+	}
+};
+
+SPluginRegistration g_pluginRegistration;
 }
 
 //////////////////////////////////////////////////////////////////////////

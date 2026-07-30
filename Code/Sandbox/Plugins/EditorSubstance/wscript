@@ -10,9 +10,7 @@ def build(bld):
 		
 		module_extensions = ['substance'],
 		
-		includes 	= [ Path('Code/Sandbox/Plugins/MFCToolsPlugin'),
-						Path('Code/Sandbox/Libs/CrySubstance')],
-						
-		use			= [ 'MFCToolsPlugin', 'CrySubstance' ]
+		includes 	= [ Path('Code/Sandbox/Libs/CrySubstance')],
+
+		use			= [ 'CrySubstance' ]
 	)
-	

@@ -3,1526 +3,759 @@
 #include "StdAfx.h"
 
 #include "DialogEditorDialog.h"
-#include "DialogScriptRecord.h"
 #include "DialogManager.h"
 
-#include <CryAISystem/IAIAction.h>
-#include <CryAISystem/IAISystem.h>
-#include <CryAISystem/IAgent.h>
-
-#include "QtViewPane.h"
-#include "Dialogs/SourceControlDescDlg.h"
-#include "Controls/SharedFonts.h"
-
-#include "Dialogs/QGroupDialog.h"
+#include "Controls/QuestionDialog.h"
 
 #include <ISourceControl.h>
-#include "Controls/QuestionDialog.h"
-#include "Util/MFCUtil.h"
-#include "ObjectEvent.h"
-#include "IObjectManager.h"
 
-#include "Resource.h"
-
-using namespace DialogEditor;
+#include <QBrush>
+#include <QFile>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QInputDialog>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalBlocker>
+#include <QSplitter>
+#include <QStyle>
+#include <QToolBar>
+#include <QTreeWidgetItemIterator>
+#include <QVBoxLayout>
 
 #define DE_USE_SOURCE_CONTROL
-// #undef DE_USE_SOURCE_CONTROL // don't use source control for the moment
 
-#define SOED_DIALOGFRAME_CLASSNAME "DialogEditorDialog"
-
-#define IDC_REPORTCONTROL          1234
-#define IDC_SCRIPT_FOLDERS         2410
-#define IDC_DESC                   2411
-#define IDC_DIALOGHELP             2412
-
-#define ID_DIALOGED_NEW_DIALOG     2410
-#define ID_DIALOGED_DEL_DIALOG     2411
-#define ID_DIALOGED_RENAME_DIALOG  2412
-
-enum
+namespace
 {
-	ITEM_IMAGE_FOLDER      = 2,
-
-	ITEM_IMAGE_OVERLAY_CGF = 8,
-	ITEM_IMAGE_OVERLAY_INPAK,
-	ITEM_IMAGE_OVERLAY_READONLY,
-	ITEM_IMAGE_OVERLAY_ONDISK,
-	ITEM_IMAGE_OVERLAY_LOCKED,
-	ITEM_IMAGE_OVERLAY_CHECKEDOUT,
-	ITEM_IMAGE_OVERLAY_NO_CHECKOUT,
+enum EDialogTreeRole
+{
+	DialogTreeRole_IsGroup = Qt::UserRole,
+	DialogTreeRole_GroupName,
+	DialogTreeRole_ScriptName,
 };
 
-/*
-   enum {
-   ITEM_OVERLAY_ID_CGF          = 1,
-   ITEM_OVERLAY_ID_INPAK        = 2,
-   ITEM_OVERLAY_ID_READONLY     = 3,
-   ITEM_OVERLAY_ID_ONDISK       = 4,
-   ITEM_OVERLAY_ID_LOCKED       = 5,
-   ITEM_OVERLAY_ID_CHECKEDOUT   = 6,
-   ITEM_OVERLAY_ID_NO_CHECKOUT  = 7,
-   };
- */
-
-enum
+QString ToQString(const string& value)
 {
-	MENU_SCM_ADD = 24,
-	MENU_SCM_CHECK_IN,
-	MENU_SCM_CHECK_OUT,
-	MENU_SCM_UNDO_CHECK_OUT,
-	MENU_SCM_GET_LATEST,
-	MENU_DLG_RENAME,
-	MENU_DLG_DELETE,
-	MENU_DLG_LOCALEDIT,
-};
+	return QString::fromLocal8Bit(value.c_str());
+}
 
-enum
+string ToString(const QString& value)
 {
-	IDW_DIALOGED_TASK_PANE = AFX_IDW_CONTROLBAR_FIRST + 13,
-	IDW_DIALOGED_PROPS_PANE,
-	IDW_DIALOGED_TREE_PANE,
-	IDW_DIALOGED_DESC_PANE,
-	IDW_DIALOGED_HELP_PANE,
-};
+	return value.toLocal8Bit().constData();
+}
 
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CDialogFolderCtrl, CXTPReportControl)
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-ON_WM_MOUSEMOVE()
-ON_WM_CAPTURECHANGED()
-ON_WM_DESTROY()
-ON_NOTIFY_REFLECT(XTP_NM_REPORT_HEADER_RCLICK, OnReportColumnRClick)
-ON_NOTIFY_REFLECT(NM_DBLCLK, OnReportItemDblClick)
-ON_NOTIFY_REFLECT(NM_RCLICK, OnReportItemRClick)
-ON_NOTIFY_REFLECT(XTP_NM_REPORT_ROWEXPANDED, OnReportRowExpandChanged)
-ON_WM_RBUTTONDOWN()
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-CDialogFolderCtrl::CDialogFolderCtrl()
+bool PromptText(QWidget* pParent, const QString& title, const QString& label, const QString& initialValue, QString& result)
 {
-	m_pDialog = 0;
+	bool accepted = false;
+	const QString value = QInputDialog::getText(pParent, title, label, QLineEdit::Normal, initialValue, &accepted).trimmed();
+	if (!accepted || value.isEmpty())
+		return false;
+	result = value;
+	return true;
+}
+}
 
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_MATERIAL_TREE, 20, RGB(255, 0, 255));
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_FILE_STATUS, 20, RGB(255, 0, 255));
+CDialogFolderCtrl::CDialogFolderCtrl(QWidget* pParent)
+	: QTreeWidget(pParent)
+	, m_pDialog(nullptr)
+{
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::SingleSelection);
+	setContextMenuPolicy(Qt::CustomContextMenu);
+	setUniformRowHeights(true);
+	setSortingEnabled(true);
 
-	SetImageList(&m_imageList);
+	connect(this, &QTreeWidget::itemSelectionChanged, this, &CDialogFolderCtrl::OnSelectionChanged);
+	connect(this, &QTreeWidget::itemExpanded, this, &CDialogFolderCtrl::UpdateChildren);
+	connect(this, &QTreeWidget::customContextMenuRequested, this, &CDialogFolderCtrl::OnContextMenu);
+}
 
-	CXTPReportColumn* pTreeCol = AddColumn(new CXTPReportColumn(0, _T("Dialog"), 150, TRUE, XTP_REPORT_NOICON, TRUE, TRUE));
-	pTreeCol->SetTreeColumn(true);
-	pTreeCol->SetSortable(FALSE);
-	GetColumns()->SetSortColumn(pTreeCol, true);
-	GetReportHeader()->AllowColumnRemove(FALSE);
-	ShadeGroupHeadings(FALSE);
-	SkipGroupsFocus(TRUE);
-	SetMultipleSelection(FALSE);
+CDialogFolderCtrl::~CDialogFolderCtrl() = default;
 
-	class CMyPaintManager : public CXTPReportPaintManager
+void CDialogFolderCtrl::UpdateChildren(QTreeWidgetItem* pItem)
+{
+	if (!pItem)
+		return;
+	setUpdatesEnabled(false);
+	for (int i = 0; i < pItem->childCount(); ++i)
 	{
-	public:
-		virtual int GetRowHeight(CDC* pDC, CXTPReportRow* pRow)
-		{
-			return __super::GetRowHeight(pDC, pRow) - 1;
-		}
-		virtual int GetHeaderHeight()
-		{
-			return 0;
-		}
-	};
-
-	CXTPReportPaintManager* pPMgr = new CMyPaintManager();
-	pPMgr->m_nTreeIndent = 0x0a;
-	pPMgr->m_bShadeSortColumn = false;
-	pPMgr->m_strNoItems = _T("No Dialogs yet.\nUse [Add Dialog] to create new one.");
-	pPMgr->SetGridStyle(FALSE, xtpGridNoLines);
-	pPMgr->SetGridStyle(TRUE, xtpGridNoLines);
-	SetPaintManager(pPMgr);
-}
-
-//////////////////////////////////////////////////////////////////////////
-CDialogFolderCtrl::~CDialogFolderCtrl()
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnDestroy()
-{
-	__super::OnDestroy();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnRButtonDown(UINT nFlags, CPoint point)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnReportColumnRClick(NMHDR* pNotifyStruct, LRESULT* result)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnLButtonDown(UINT nFlags, CPoint point)
-{
-	__super::OnLButtonDown(nFlags, point);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnLButtonUp(UINT nFlags, CPoint point)
-{
-	__super::OnLButtonUp(nFlags, point);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnMouseMove(UINT nFlags, CPoint point)
-{
-	__super::OnMouseMove(nFlags, point);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnCaptureChanged(CWnd* pWnd)
-{
-	__super::OnCaptureChanged(pWnd);
-}
-
-class CTreeScriptRecord : public CXTPReportRecord
-{
-	DECLARE_DYNAMIC(CTreeScriptRecord)
-
-public:
-	CTreeScriptRecord(CTreeScriptRecord* pParent, bool bIsGroup, const CString& groupName, const CString& name)
-		: m_pParent(pParent), m_groupName(groupName), m_name(name), m_bIsGroup(bIsGroup)
-	{
+		QTreeWidgetItem* pChild = pItem->child(i);
+		if (!pChild->data(0, DialogTreeRole_IsGroup).toBool())
+			UpdateSCStatus(pChild, nullptr, true);
 	}
-	bool               IsGroup() const      { return m_bIsGroup; }
-	const CString&     GetName() const      { return m_name; }
-	const CString&     GetGroupName() const { return m_groupName; }
-	CTreeScriptRecord* GetParent() const    { return m_pParent; }
-protected:
-	CTreeScriptRecord* m_pParent;
-	CString            m_groupName;
-	CString            m_name;
-	bool               m_bIsGroup;
-};
-IMPLEMENT_DYNAMIC(CTreeScriptRecord, CXTPReportRecord);
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::UpdateChildren(CXTPReportRow* pRow)
-{
-	BeginUpdate();
-	if (pRow)
-	{
-		CXTPReportRows* pChildren = pRow->GetChilds();
-		if (pChildren != 0)
-		{
-			int count = pChildren->GetCount();
-			for (int i = 0; i < count; ++i)
-			{
-				CXTPReportRow* pChildRow = pChildren->GetAt(i);
-				if (pChildRow)
-				{
-					CTreeScriptRecord* pRecord = static_cast<CTreeScriptRecord*>(pChildRow->GetRecord());
-					if (pRecord && pRecord->IsGroup() == false)
-					{
-						UpdateSCStatus(pRecord, 0, true);
-					}
-				}
-			}
-		}
-	}
-	EndUpdate();
+	setUpdatesEnabled(true);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result)
-{
-	XTP_NM_REPORTRECORDITEM* pItemNotify = (XTP_NM_REPORTRECORDITEM*) pNotifyStruct;
-	ASSERT(pItemNotify != NULL);
-	if (pItemNotify != 0)
-	{
-		CXTPReportRow* pRow = pItemNotify->pRow;
-		if (pRow)
-			pRow->SetExpanded(pRow->IsExpanded() ? FALSE : TRUE);
-	}
-}
-
-void CDialogFolderCtrl::OnReportRowExpandChanged(NMHDR* pNotifyStruct, LRESULT* /*result*/)
-{
-	XTP_NM_REPORTRECORDITEM* pItemNotify = (XTP_NM_REPORTRECORDITEM*) pNotifyStruct;
-	ASSERT(pItemNotify != NULL);
-
-	if (pItemNotify != 0)
-	{
-		CXTPReportRow* pRow = pItemNotify->pRow;
-		if (pRow && pRow->IsExpanded())
-			UpdateChildren(pRow);
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CDialogFolderCtrl::Reload()
 {
-	std::map<CString, CTreeScriptRecord*> groupMap;
+	if (!m_pDialog)
+		return;
 
-	BeginUpdate();
-	GetRecords()->RemoveAll();
+	std::map<QString, QTreeWidgetItem*> groupMap;
+	QSignalBlocker blocker(this);
+	setUpdatesEnabled(false);
+	clear();
 
 	const TEditorDialogScriptMap& scripts = m_pDialog->GetManager()->GetAllScripts();
-	for (TEditorDialogScriptMap::const_iterator iter = scripts.begin(); iter != scripts.end(); ++iter)
+	for (const auto& scriptPair : scripts)
 	{
-		static const char* tokens = ".:/\\";
+		CEditorDialogScript* pScript = scriptPair.second;
+		const QString fullName = QString::fromLocal8Bit(pScript->GetID().c_str());
+		QString groupPath;
+		QTreeWidgetItem* pParent = nullptr;
 
-		CEditorDialogScript* pScript = const_cast<CEditorDialogScript*>(iter->second);
-		CString fullClassName = pScript->GetID();
-
-		CTreeScriptRecord* pItemGroupRec = 0;
-		int midPos = 0;
-		int pos = 0;
-		int len = fullClassName.GetLength();
-		bool bUsePrototypeName = false; // use real prototype name or stripped from fullClassName
-
-		CString nodeShortName;
-		CString groupName = fullClassName.Tokenize(tokens, pos);
-
-		// check if a group name is given. if not, fake 'Misc:' group
-		if (pos < 0 || pos >= len)
+		int separator = fullName.indexOf('.');
+		int start = 0;
+		while (separator >= 0)
 		{
-			bUsePrototypeName = true; // re-fetch real prototype name
-			// fullClassName.Insert(0, "Misc:");
-			pos = 0;
-			len = fullClassName.GetLength();
-			groupName = fullClassName.Tokenize(tokens, pos);
+			const QString groupName = fullName.mid(start, separator - start);
+			if (!groupPath.isEmpty())
+				groupPath += ".";
+			groupPath += groupName;
+
+			auto groupIt = groupMap.find(groupPath);
+			QTreeWidgetItem* pGroup = groupIt != groupMap.end() ? groupIt->second : nullptr;
+			if (!pGroup)
+			{
+				pGroup = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(this);
+				pGroup->setText(0, groupName);
+				pGroup->setIcon(0, style()->standardIcon(QStyle::SP_DirIcon));
+				pGroup->setData(0, DialogTreeRole_IsGroup, true);
+				pGroup->setData(0, DialogTreeRole_GroupName, groupPath);
+				groupMap[groupPath] = pGroup;
+			}
+			pParent = pGroup;
+			start = separator + 1;
+			separator = fullName.indexOf('.', start);
 		}
 
-		CString pathName = "";
-		while (pos >= 0 && pos < len)
-		{
-			pathName += groupName;
-			pathName += ":";
-			midPos = pos;
-
-			CTreeScriptRecord* pGroupRec = stl::find_in_map(groupMap, pathName, 0);
-			if (pGroupRec == 0)
-			{
-				pGroupRec = new CTreeScriptRecord(pItemGroupRec, true, groupName, "");
-				CXTPReportRecordItem* pNewItem = new CXTPReportRecordItemText(groupName);
-				pNewItem->SetIconIndex(ITEM_IMAGE_FOLDER);
-				pGroupRec->AddItem(pNewItem);
-
-				if (pItemGroupRec != 0)
-				{
-					pItemGroupRec->GetChilds()->Add(pGroupRec);
-				}
-				else
-				{
-					AddRecord(pGroupRec);
-				}
-				groupMap[pathName] = pGroupRec;
-				pItemGroupRec = pGroupRec;
-			}
-			else
-			{
-				pItemGroupRec = pGroupRec;
-			}
-
-			// continue stripping
-			groupName = fullClassName.Tokenize(tokens, pos);
-		}
-
-		// short node name without ':'. used for display in last column
-		nodeShortName = fullClassName.Mid(midPos);
-		if (pathName.IsEmpty() == false) // Remove right-most character ":"
-			pathName.Truncate(pathName.GetLength() - 1);
-		CTreeScriptRecord* pRec = new CTreeScriptRecord(pItemGroupRec, false, pathName, pScript->GetID().c_str());
-		CXTPReportRecordItemText* pNewItem = new CXTPReportRecordItemText(nodeShortName);
-		pRec->AddItem(pNewItem);
-		UpdateSCStatus(pRec, pScript);
-
-		if (pItemGroupRec)
-			pItemGroupRec->GetChilds()->Add(pRec);
-		else
-			AddRecord(pRec);
+		const QString shortName = fullName.mid(start);
+		auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(this);
+		pItem->setText(0, shortName);
+		pItem->setData(0, DialogTreeRole_IsGroup, false);
+		pItem->setData(0, DialogTreeRole_GroupName, groupPath);
+		pItem->setData(0, DialogTreeRole_ScriptName, QString::fromLocal8Bit(pScript->GetID().c_str()));
+		UpdateSCStatus(pItem, pScript);
 	}
 
-	EndUpdate();
-	Populate();
+	sortItems(0, Qt::AscendingOrder);
+	setUpdatesEnabled(true);
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::UpdateSCStatus(CTreeScriptRecord* pRec, CEditorDialogScript* pScript, bool bUseCached)
+void CDialogFolderCtrl::UpdateSCStatus(QTreeWidgetItem* pItem, CEditorDialogScript* pScript, bool useCached)
 {
-	int index = 0;
-
-	if (pRec->IsGroup())
+	if (!pItem)
+		return;
+	if (pItem->data(0, DialogTreeRole_IsGroup).toBool())
 	{
-		index = ITEM_IMAGE_FOLDER;
+		pItem->setIcon(0, style()->standardIcon(QStyle::SP_DirIcon));
+		return;
+	}
+	if (!pScript)
+	{
+		const QByteArray scriptName = pItem->data(0, DialogTreeRole_ScriptName).toString().toLocal8Bit();
+		pScript = m_pDialog->GetManager()->GetScript(string(scriptName.constData()), false);
+	}
+
+	pItem->setIcon(0, style()->standardIcon(QStyle::SP_FileIcon));
+	pItem->setForeground(0, QBrush());
+	pItem->setToolTip(0, QString());
+	if (!pScript)
+		return;
+
+	const uint32 attributes = m_pDialog->GetManager()->GetFileAttrs(pScript, !useCached);
+	if (attributes & SCC_FILE_ATTRIBUTE_INPAK)
+	{
+		pItem->setForeground(0, QBrush(Qt::gray));
+		pItem->setToolTip(0, tr("Dialog in pak (read only)"));
+	}
+	else if (attributes & SCC_FILE_ATTRIBUTE_CHECKEDOUT)
+	{
+		pItem->setForeground(0, QBrush(QColor(60, 180, 90)));
+		pItem->setToolTip(0, tr("Checked out"));
+	}
+	else if ((attributes & SCC_FILE_ATTRIBUTE_MANAGED) && (attributes & SCC_FILE_ATTRIBUTE_NORMAL) && !(attributes & SCC_FILE_ATTRIBUTE_READONLY))
+	{
+		pItem->setForeground(0, QBrush(QColor(80, 150, 220)));
+		pItem->setToolTip(0, tr("Managed; no checkout required"));
+	}
+	else if (attributes & SCC_FILE_ATTRIBUTE_MANAGED)
+	{
+		pItem->setForeground(0, QBrush(QColor(210, 120, 80)));
+		pItem->setToolTip(0, tr("Managed and locked"));
+	}
+	else if (attributes & SCC_FILE_ATTRIBUTE_READONLY)
+	{
+		pItem->setForeground(0, QBrush(Qt::gray));
+		pItem->setToolTip(0, tr("Read only"));
 	}
 	else
 	{
-		if (pScript == 0)
-		{
-			pScript = m_pDialog->GetManager()->GetScript(pRec->GetName(), false);
-		}
-
-		if (pScript)
-		{
-			uint32 scAttr = m_pDialog->GetManager()->GetFileAttrs(pScript, !bUseCached);
-			{
-				if (scAttr & SCC_FILE_ATTRIBUTE_INPAK)
-					index = ITEM_IMAGE_OVERLAY_INPAK;
-				else if (scAttr & SCC_FILE_ATTRIBUTE_CHECKEDOUT)
-					index = ITEM_IMAGE_OVERLAY_CHECKEDOUT;
-				else if ((scAttr & SCC_FILE_ATTRIBUTE_MANAGED) && (scAttr & SCC_FILE_ATTRIBUTE_NORMAL) && !(scAttr & SCC_FILE_ATTRIBUTE_READONLY))
-					index = ITEM_IMAGE_OVERLAY_NO_CHECKOUT;
-				else if (scAttr & SCC_FILE_ATTRIBUTE_MANAGED)
-					index = ITEM_IMAGE_OVERLAY_LOCKED;
-				else if (scAttr & SCC_FILE_ATTRIBUTE_READONLY)
-					index = ITEM_IMAGE_OVERLAY_READONLY;
-				else
-					index = ITEM_IMAGE_OVERLAY_ONDISK;
-			}
-		}
-	}
-
-	CXTPReportRecordItem* pItem = pRec->GetItem(0);
-	if (pItem && pItem->GetIconIndex() != index)
-	{
-		pItem->SetIconIndex(index);
+		pItem->setToolTip(0, tr("Local file"));
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CDialogFolderCtrl::OnSelectionChanged()
 {
-	CXTPReportRow* pRow = this->GetFocusedRow();
-	if (pRow != 0)
+	QTreeWidgetItem* pItem = currentItem();
+	if (pItem && !pItem->data(0, DialogTreeRole_IsGroup).toBool())
 	{
-		CTreeScriptRecord* pRecord = DYNAMIC_DOWNCAST(CTreeScriptRecord, pRow->GetRecord());
-		if (pRecord && pRecord->IsGroup() == false)
-		{
-			const CString& id = pRecord->GetName();
-			m_pDialog->SetCurrentScript(id, false);
-		}
+		const QByteArray id = pItem->data(0, DialogTreeRole_ScriptName).toString().toLocal8Bit();
+		m_pDialog->SetCurrentScript(string(id.constData()), false);
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
-CString CDialogFolderCtrl::GetCurrentGroup()
+string CDialogFolderCtrl::GetCurrentGroup()
 {
-	CXTPReportRow* pRow = this->GetFocusedRow();
-	if (pRow != 0)
-	{
-		CTreeScriptRecord* pRecord = DYNAMIC_DOWNCAST(CTreeScriptRecord, pRow->GetRecord());
-		if (pRecord)
-			return pRecord->GetGroupName();
-	}
+	if (QTreeWidgetItem* pItem = currentItem())
+		return ToString(pItem->data(0, DialogTreeRole_GroupName).toString());
 	return "";
 }
 
-//////////////////////////////////////////////////////////////////////////
-CTreeScriptRecord* FindRecord(CXTPReportRecords* pRecords, const CString& name)
+static QTreeWidgetItem* FindDialogTreeItem(QTreeWidget* pTree, const string& name)
 {
-	for (int i = 0; i < pRecords->GetCount(); ++i)
+	const QString itemName = ToQString(name);
+	for (QTreeWidgetItemIterator it(pTree); *it; ++it)
 	{
-		CTreeScriptRecord* pRecord = static_cast<CTreeScriptRecord*>(pRecords->GetAt(i));
-		if (pRecord->GetName() == name)
-			return pRecord;
+		if ((*it)->data(0, DialogTreeRole_ScriptName).toString() == itemName)
+			return *it;
 	}
-
-	for (int i = 0; i < pRecords->GetCount(); ++i)
-	{
-		CTreeScriptRecord* pRecord = static_cast<CTreeScriptRecord*>(pRecords->GetAt(i));
-		CTreeScriptRecord* pFound = FindRecord(pRecord->GetChilds(), name);
-		if (pFound)
-			return pFound;
-	}
-
-	return 0;
+	return nullptr;
 }
 
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::UpdateEntry(const CString& entry)
+void CDialogFolderCtrl::UpdateEntry(const string& entry)
 {
-	CTreeScriptRecord* pRecord = FindRecord(GetRecords(), entry);
-	if (pRecord == 0)
-		return;
-	UpdateSCStatus(pRecord, 0);
-	RedrawControl();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogFolderCtrl::GotoEntry(const CString& entry)
-{
-	CTreeScriptRecord* pRecord = FindRecord(GetRecords(), entry);
-	if (pRecord == 0)
-		return;
-
-	CTreeScriptRecord* pParent = pRecord->GetParent();
-	while (pParent != 0)
+	QTreeWidgetItem* pItem = FindDialogTreeItem(this, entry);
+	if (pItem)
 	{
-		pParent->SetExpanded(TRUE);
-		pParent = pParent->GetParent();
-	}
-	pRecord->SetExpanded(TRUE);
-
-	Populate();
-
-	CXTPReportRows* pRows = GetRows();
-	for (int i = 0; i < pRows->GetCount(); ++i)
-	{
-		CXTPReportRow* pRow = pRows->GetAt(i);
-		CTreeScriptRecord* pRecord = static_cast<CTreeScriptRecord*>(pRow->GetRecord());
-		if (pRecord->GetName() == entry)
-		{
-			CXTPReportRow* pParentRow = pRow->GetParentRow();
-			while (pParentRow != 0)
-			{
-				pParentRow->SetExpanded(TRUE);
-				pParentRow = pParentRow->GetParentRow();
-			}
-			SetFocusedRow(pRow);
-		}
+		UpdateSCStatus(pItem);
+		viewport()->update();
 	}
 }
 
-void CDialogFolderCtrl::OnReportItemRClick(NMHDR* pNotifyStruct, LRESULT* /*result*/)
+void CDialogFolderCtrl::GotoEntry(const string& entry)
 {
-	XTP_NM_REPORTRECORDITEM* pItemNotify = (XTP_NM_REPORTRECORDITEM*) pNotifyStruct;
+	QTreeWidgetItem* pItem = FindDialogTreeItem(this, entry);
+	if (!pItem)
+		return;
+	for (QTreeWidgetItem* pParent = pItem->parent(); pParent; pParent = pParent->parent())
+		pParent->setExpanded(true);
+	setCurrentItem(pItem);
+	scrollToItem(pItem);
+}
 
-	if (!pItemNotify->pRow)
+void CDialogFolderCtrl::OnContextMenu(const QPoint& position)
+{
+	QTreeWidgetItem* pItem = itemAt(position);
+	if (!pItem || pItem->data(0, DialogTreeRole_IsGroup).toBool())
+		return;
+	setCurrentItem(pItem);
+
+	const QByteArray scriptId = pItem->data(0, DialogTreeRole_ScriptName).toString().toLocal8Bit();
+	CEditorDialogScript* pScript = m_pDialog->GetManager()->GetScript(string(scriptId.constData()), false);
+	if (!pScript)
 		return;
 
-	if (pItemNotify->pRow->IsGroupRow())
-		return;
-
-	CTreeScriptRecord* pRecord = static_cast<CTreeScriptRecord*>(pItemNotify->pRow->GetRecord());
-	if (pRecord->IsGroup())
-		return;
-
-	const CString& scriptId = pRecord->GetName();
-	CEditorDialogScript* pScript = m_pDialog->GetManager()->GetScript(scriptId, false);
-	if (pScript == 0)
-		return;
-
-	CPoint ptClick = pItemNotify->pt;
-	CMenu menu;
-	VERIFY(menu.CreatePopupMenu());
+	QMenu menu(this);
+	QAction* pRename = nullptr;
+	QAction* pDelete = nullptr;
+	QAction* pAdd = nullptr;
+	QAction* pCheckOut = nullptr;
+	QAction* pCheckIn = nullptr;
+	QAction* pUndoCheckOut = nullptr;
+	QAction* pGetLatest = nullptr;
+	QAction* pLocalEdit = nullptr;
 
 	if (m_pDialog->GetManager()->CanModify(pScript))
 	{
-		menu.AppendMenu(MF_STRING, MENU_DLG_RENAME, "Rename");
-		menu.AppendMenu(MF_STRING, MENU_DLG_DELETE, "Delete");
-		menu.AppendMenu(MF_SEPARATOR, 0, "");
+		pRename = menu.addAction(tr("Rename"));
+		pDelete = menu.addAction(tr("Delete"));
+		menu.addSeparator();
 	}
 
-	uint32 nFileAttr = m_pDialog->GetManager()->GetFileAttrs(pScript, false);
-	if (nFileAttr & SCC_FILE_ATTRIBUTE_INPAK)
+	const uint32 attributes = m_pDialog->GetManager()->GetFileAttrs(pScript, false);
+	if (attributes & SCC_FILE_ATTRIBUTE_INPAK)
 	{
-		menu.AppendMenu(MF_STRING | MF_GRAYED, 0, " Dialog In Pak (Read Only)");
-		if (nFileAttr & SCC_FILE_ATTRIBUTE_MANAGED)
-			menu.AppendMenu(MF_STRING, MENU_SCM_GET_LATEST, "Get Latest Version");
+		QAction* pHeading = menu.addAction(tr("Dialog In Pak (Read Only)"));
+		pHeading->setEnabled(false);
+		if (attributes & SCC_FILE_ATTRIBUTE_MANAGED)
+			pGetLatest = menu.addAction(tr("Get Latest Version"));
 		else
-			menu.AppendMenu(MF_STRING, MENU_DLG_LOCALEDIT, "Local Edit");
+			pLocalEdit = menu.addAction(tr("Local Edit"));
 	}
 	else
 	{
-		menu.AppendMenu(MF_STRING | MF_GRAYED, 0, " Source Control");
-		if (!(nFileAttr & SCC_FILE_ATTRIBUTE_MANAGED))
-		{
-			// If not managed.
-			menu.AppendMenu(MF_STRING, MENU_SCM_ADD, "Add To Source Control");
-		}
+		QAction* pHeading = menu.addAction(tr("Source Control"));
+		pHeading->setEnabled(false);
+		if (!(attributes & SCC_FILE_ATTRIBUTE_MANAGED))
+			pAdd = menu.addAction(tr("Add To Source Control"));
 		else
 		{
-			// If managed.
-			if (nFileAttr & SCC_FILE_ATTRIBUTE_READONLY)
-				menu.AppendMenu(MF_STRING, MENU_SCM_CHECK_OUT, "Check Out");
-			if (nFileAttr & SCC_FILE_ATTRIBUTE_CHECKEDOUT)
+			if (attributes & SCC_FILE_ATTRIBUTE_READONLY)
+				pCheckOut = menu.addAction(tr("Check Out"));
+			if (attributes & SCC_FILE_ATTRIBUTE_CHECKEDOUT)
 			{
-				menu.AppendMenu(MF_STRING, MENU_SCM_CHECK_IN, "Check In");
-				menu.AppendMenu(MF_STRING, MENU_SCM_UNDO_CHECK_OUT, "Undo Check Out");
+				pCheckIn = menu.addAction(tr("Check In"));
+				pUndoCheckOut = menu.addAction(tr("Undo Check Out"));
 			}
-			if (nFileAttr & SCC_FILE_ATTRIBUTE_NORMAL && !(nFileAttr & SCC_FILE_ATTRIBUTE_CHECKEDOUT) && !(nFileAttr & SCC_FILE_ATTRIBUTE_READONLY))
-			{
-				menu.AppendMenu(MF_STRING, MENU_SCM_CHECK_IN, "Check In");
-			}
-			if (nFileAttr & SCC_FILE_ATTRIBUTE_MANAGED)
-				menu.AppendMenu(MF_STRING, MENU_SCM_GET_LATEST, "Get Latest Version");
+			if ((attributes & SCC_FILE_ATTRIBUTE_NORMAL) && !(attributes & SCC_FILE_ATTRIBUTE_CHECKEDOUT) && !(attributes & SCC_FILE_ATTRIBUTE_READONLY))
+				pCheckIn = menu.addAction(tr("Check In"));
+			pGetLatest = menu.addAction(tr("Get Latest Version"));
 		}
 	}
 
-	// track menu
-	// int nMenuResult = CXTPCommandBars::TrackPopupMenu(&menu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTALIGN |TPM_RIGHTBUTTON, ptClick.x, ptClick.y, this, NULL);
-	int nMenuResult = menu.TrackPopupMenu(TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON, ptClick.x, ptClick.y, this, NULL);
-
-	bool bResult = true;
-	switch (nMenuResult)
-	{
-	case MENU_DLG_RENAME:
+	QAction* pSelected = menu.exec(viewport()->mapToGlobal(position));
+	if (pSelected == pRename)
 		m_pDialog->OnRenameDialog();
-		break;
-	case MENU_DLG_DELETE:
+	else if (pSelected == pDelete)
 		m_pDialog->OnDelDialog();
-		break;
-	case MENU_SCM_ADD:
-		bResult = m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_IMPORT);
-		break;
-	case MENU_SCM_CHECK_OUT:
-		bResult = m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_CHECKOUT);
-		break;
-	case MENU_SCM_CHECK_IN:
-		bResult = m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_CHECKIN);
-		break;
-	case MENU_SCM_UNDO_CHECK_OUT:
-		bResult = m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_UNDO_CHECKOUT);
-		break;
-	case MENU_SCM_GET_LATEST:
-		bResult = m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_GETLATEST);
-		break;
-	case MENU_DLG_LOCALEDIT:
+	else if (pSelected == pAdd)
+		m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_IMPORT);
+	else if (pSelected == pCheckOut)
+		m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_CHECKOUT);
+	else if (pSelected == pCheckIn)
+		m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_CHECKIN);
+	else if (pSelected == pUndoCheckOut)
+		m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_UNDO_CHECKOUT);
+	else if (pSelected == pGetLatest)
+		m_pDialog->DoSourceControlOp(pScript, CDialogEditorDialog::ESCM_GETLATEST);
+	else if (pSelected == pLocalEdit)
 		m_pDialog->OnLocalEdit();
-		break;
-	}
-	// other general items
 }
 
-//////////////////////////////////////////////////////////////////////////
-IMPLEMENT_DYNCREATE(CDialogEditorDialog, CXTPFrameWnd)
+REGISTER_VIEWPANE_FACTORY_AND_MENU(CDialogEditorDialog, DIALOG_EDITOR_NAME, "Game", true, "Deprecated")
 
-BEGIN_MESSAGE_MAP(CDialogEditorDialog, CXTPFrameWnd)
-ON_WM_SETFOCUS()
-ON_WM_DESTROY()
-ON_WM_CLOSE()
-//ON_WM_PAINT()
-ON_WM_ERASEBKGND()
-ON_WM_MOUSEMOVE()
-ON_WM_LBUTTONUP()
-
-// XT Commands.
-ON_MESSAGE(XTPWM_DOCKINGPANE_NOTIFY, OnDockingPaneNotify)
-ON_MESSAGE(XTPWM_TASKPANEL_NOTIFY, OnTaskPanelNotify)
-
-// Modify pane commands
-ON_COMMAND(ID_DIALOGED_NEW_DIALOG, OnAddDialog)
-ON_COMMAND(ID_DIALOGED_DEL_DIALOG, OnDelDialog)
-ON_COMMAND(ID_DIALOGED_RENAME_DIALOG, OnRenameDialog)
-
-// description edit box
-ON_EN_CHANGE(IDC_DESC, OnDescriptionEdit)
-
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-//////////////////////////////////////////////////////////////////////////
-class CDialogEditorDialogViewClass : public IViewPaneClass
+CDialogEditorDialog::CDialogEditorDialog(QWidget* pParent)
+	: CDockableWidget(pParent)
+	, m_pView(nullptr)
+	, m_pCtrlBrowser(nullptr)
+	, m_pDescription(nullptr)
+	, m_pHelp(nullptr)
+	, m_pDescriptionGroup(nullptr)
+	, m_pAddLineAction(nullptr)
+	, m_pDeleteLineAction(nullptr)
+	, m_pDeleteDialogButton(nullptr)
+	, m_pRenameDialogButton(nullptr)
+	, m_pDM(new CDialogManager)
+	, m_updatingDescription(false)
 {
-	//////////////////////////////////////////////////////////////////////////
-	// IClassDesc
-	//////////////////////////////////////////////////////////////////////////
-	virtual ESystemClassID SystemClassID()	 override { return ESYSTEM_CLASS_VIEWPANE; }
-	virtual const char*    ClassName()       override { return DIALOG_EDITOR_NAME; }
-	virtual const char*    Category()        override { return "Game"; }
-	virtual const char*    GetMenuPath()	 override { return "Deprecated"; }
-	virtual CRuntimeClass* GetRuntimeClass() override { return RUNTIME_CLASS(CDialogEditorDialog); }
-	virtual const char*    GetPaneTitle()    override { return _T(DIALOG_EDITOR_NAME); }
-	virtual bool           SinglePane()      override { return true; }
-};
-
-REGISTER_CLASS_DESC(CDialogEditorDialogViewClass)
-
-//////////////////////////////////////////////////////////////////////////
-CDialogEditorDialog::CDialogEditorDialog()
-{
-	GetIEditor()->RegisterNotifyListener(this);
-
-	//! This callback will be called on response to object event.
-	typedef Functor2<CBaseObject*, int> EventCallback;
-
-	WNDCLASS wndcls;
-	HINSTANCE hInst = AfxGetInstanceHandle();
-	if (!(::GetClassInfo(hInst, SOED_DIALOGFRAME_CLASSNAME, &wndcls)))
-	{
-		// otherwise we need to register a new class
-		wndcls.style = 0 /*CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW*/;
-		wndcls.lpfnWndProc = ::DefWindowProc;
-		wndcls.cbClsExtra = wndcls.cbWndExtra = 0;
-		wndcls.hInstance = hInst;
-		wndcls.hIcon = NULL;
-		wndcls.hCursor = AfxGetApp()->LoadStandardCursor(IDC_ARROW);
-		wndcls.hbrBackground = NULL;    // (HBRUSH) (COLOR_3DFACE + 1);
-		wndcls.lpszMenuName = NULL;
-		wndcls.lpszClassName = SOED_DIALOGFRAME_CLASSNAME;
-		if (!AfxRegisterClass(&wndcls))
-		{
-			AfxThrowResourceException();
-		}
-	}
-	CRect rc(0, 0, 0, 0);
-	BOOL bRes = Create(WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, rc, AfxGetMainWnd());
-	if (!bRes)
-		return;
-
-	m_pDM = new CDialogManager();
+	setWindowTitle(tr(DIALOG_EDITOR_NAME));
+	BuildUi();
 	m_pDM->ReloadScripts();
-
-	OnInitDialog();
+	ReloadDialogBrowser();
+	GetIEditor()->RegisterNotifyListener(this);
+	UpdateActions();
 }
 
-//////////////////////////////////////////////////////////////////////////
 CDialogEditorDialog::~CDialogEditorDialog()
 {
-	GetIEditor()->UnregisterNotifyListener(this);
 	SaveCurrent();
+	GetIEditor()->UnregisterNotifyListener(this);
 	SAFE_DELETE(m_pDM);
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CDialogEditorDialog::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd)
+void CDialogEditorDialog::BuildUi()
 {
-	return __super::Create(SOED_DIALOGFRAME_CLASSNAME, "", dwStyle, rect, pParentWnd);
+	auto* pRootLayout = new QVBoxLayout(this);
+	pRootLayout->setContentsMargins(0, 0, 0, 0);
+	pRootLayout->setSpacing(0);
+
+	auto* pToolbar = new QToolBar(this);
+	pToolbar->setMovable(false);
+	m_pAddLineAction = pToolbar->addAction(tr("Add ScriptLine"));
+	m_pDeleteLineAction = pToolbar->addAction(tr("Delete ScriptLine"));
+	pRootLayout->addWidget(pToolbar);
+
+	auto* pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	auto* pLeft = new QWidget(pMainSplitter);
+	auto* pLeftLayout = new QVBoxLayout(pLeft);
+	pLeftLayout->setContentsMargins(4, 4, 4, 4);
+	auto* pDialogButtons = new QHBoxLayout;
+	auto* pNewDialog = new QPushButton(tr("New"), pLeft);
+	m_pRenameDialogButton = new QPushButton(tr("Rename"), pLeft);
+	m_pDeleteDialogButton = new QPushButton(tr("Delete"), pLeft);
+	pDialogButtons->addWidget(pNewDialog);
+	pDialogButtons->addWidget(m_pRenameDialogButton);
+	pDialogButtons->addWidget(m_pDeleteDialogButton);
+	pLeftLayout->addLayout(pDialogButtons);
+	m_pCtrlBrowser = new CDialogFolderCtrl(pLeft);
+	m_pCtrlBrowser->SetDialog(this);
+	pLeftLayout->addWidget(m_pCtrlBrowser);
+
+	auto* pRightSplitter = new QSplitter(Qt::Vertical, pMainSplitter);
+	m_pDescriptionGroup = new QGroupBox(tr("Description"), pRightSplitter);
+	auto* pDescriptionLayout = new QVBoxLayout(m_pDescriptionGroup);
+	m_pDescription = new QPlainTextEdit(m_pDescriptionGroup);
+	pDescriptionLayout->addWidget(m_pDescription);
+	m_pDescriptionGroup->setMinimumHeight(75);
+
+	m_pView = new CDialogScriptView(pRightSplitter);
+	m_pView->SetDialogEditor(this);
+
+	auto* pHelpGroup = new QGroupBox(tr("Dynamic Help"), pRightSplitter);
+	auto* pHelpLayout = new QVBoxLayout(pHelpGroup);
+	m_pHelp = new QPlainTextEdit(pHelpGroup);
+	m_pHelp->setReadOnly(true);
+	pHelpLayout->addWidget(m_pHelp);
+	pHelpGroup->setMinimumHeight(75);
+
+	pRightSplitter->setStretchFactor(0, 0);
+	pRightSplitter->setStretchFactor(1, 1);
+	pRightSplitter->setStretchFactor(2, 0);
+	pMainSplitter->setStretchFactor(0, 0);
+	pMainSplitter->setStretchFactor(1, 1);
+	pMainSplitter->setSizes({ 260, 900 });
+	pRootLayout->addWidget(pMainSplitter);
+
+	connect(m_pAddLineAction, &QAction::triggered, this, [this]() { m_pView->AddLine(false); });
+	connect(m_pDeleteLineAction, &QAction::triggered, this, [this]() { m_pView->DeleteSelectedLines(); });
+	connect(pNewDialog, &QPushButton::clicked, this, &CDialogEditorDialog::OnAddDialog);
+	connect(m_pRenameDialogButton, &QPushButton::clicked, this, &CDialogEditorDialog::OnRenameDialog);
+	connect(m_pDeleteDialogButton, &QPushButton::clicked, this, &CDialogEditorDialog::OnDelDialog);
+	connect(m_pDescription, &QPlainTextEdit::textChanged, this, &CDialogEditorDialog::OnDescriptionEdit);
+
 }
 
-//////////////////////////////////////////////////////////////////////////
-BOOL CDialogEditorDialog::OnCmdMsg(UINT nID, int nCode, void* pExtra, AFX_CMDHANDLERINFO* pHandlerInfo)
-{
-	BOOL res = m_View.OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
-	if (res)
-		return res;
-
-	return __super::OnCmdMsg(nID, nCode, pExtra, pHandlerInfo);
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CDialogEditorDialog::OnInitDialog()
-{
-	LoadAccelTable(MAKEINTRESOURCE(IDR_HYPERGRAPH));
-
-	try
-	{
-		// Initialize the command bars
-		if (!InitCommandBars())
-			return -1;
-	}
-	catch (CResourceException* e)
-	{
-		e->Delete();
-		return -1;
-	}
-
-	ModifyStyleEx(WS_EX_CLIENTEDGE, 0);
-
-	// Get a pointer to the command bars object.
-	CXTPCommandBars* pCommandBars = GetCommandBars();
-	if (pCommandBars == NULL)
-	{
-		TRACE0("Failed to create command bars object.\n");
-		return -1;      // fail to create
-	}
-
-	// Add the menu bar
-	/*
-	   CXTPCommandBar* pMenuBar = pCommandBars->SetMenu( _T("Menu Bar"),IDR_HYPERGRAPH );
-	   ASSERT(pMenuBar);
-	   pMenuBar->SetFlags(xtpFlagStretched);
-	   pMenuBar->EnableCustomization(FALSE);
-	 */
-
-	//////////////////////////////////////////////////////////////////////////
-	// Create standart toolbar.
-	// CXTPToolBar *pStdToolBar = pCommandBars->Add( _T("HyperGraph ToolBar"),xtpBarTop );
-	// VERIFY(pStdToolBar->LoadToolBar(IDR_DIALOGEDITOR_TOOLBAR));
-	//////////////////////////////////////////////////////////////////////////
-
-	//////////////////////////////////////////////////////////////////////////
-	VERIFY(m_wndToolBar.CreateToolBar(WS_VISIBLE | WS_CHILD | CBRS_TOOLTIPS | CBRS_ALIGN_TOP, this, AFX_IDW_TOOLBAR));
-	VERIFY(m_wndToolBar.LoadToolBar(IDR_DIALOGEDITOR_TOOLBAR));
-	m_wndToolBar.SetFlags(xtpFlagAlignTop | xtpFlagStretched);
-	m_wndToolBar.EnableCustomization(FALSE);
-	{
-		CXTPControl* pCtrl;
-		pCtrl = m_wndToolBar.GetControls()->FindControl(xtpControlButton, ID_DE_ADDLINE, TRUE, FALSE);
-		if (pCtrl)
-		{
-			pCtrl->SetStyle(xtpButtonIconAndCaption);
-			pCtrl->SetCaption(_T("Add ScriptLine"));
-		}
-		pCtrl = m_wndToolBar.GetControls()->FindControl(xtpControlButton, ID_DE_DELLINE, TRUE, FALSE);
-		if (pCtrl)
-		{
-			pCtrl->SetStyle(xtpButtonIconAndCaption);
-			pCtrl->SetCaption(_T("Delete ScriptLine"));
-		}
-	}
-
-	GetDockingPaneManager()->InstallDockingPanes(this);
-	GetDockingPaneManager()->SetTheme(xtpPaneThemeOffice2003);
-	GetDockingPaneManager()->SetThemedFloatingFrames(TRUE);
-
-	// init panes
-	CreatePanes();
-
-	// init client pane
-	CRect rc;
-	GetClientRect(rc);
-	m_View.Create(WS_CHILD | WS_CLIPCHILDREN | WS_VISIBLE, rc, this, IDC_REPORTCONTROL);
-	m_View.ModifyStyleEx(0, WS_EX_STATICEDGE);
-	m_View.SetDialogEditor(this);
-
-	CXTPDockingPaneLayout layout(GetDockingPaneManager());
-	if (layout.Load(_T("DialogEditor")) && layout.GetPaneList().GetCount() >= 4)
-		GetDockingPaneManager()->SetLayout(&layout);
-
-	// Load rules and populate ReportControl with actual values
-	ReloadDialogBrowser();
-
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::CreatePanes()
-{
-	CRect rc;
-	GetClientRect(&rc);
-
-	/////////////////////////////////////////////////////////////////////////
-	// Docking Pane for description
-	CXTPDockingPane* pDockPane = GetDockingPaneManager()->CreatePane(IDW_DIALOGED_DESC_PANE, CRect(350, 0, 400, 60), xtpPaneDockTop);
-	pDockPane->SetTitle(_T("Description"));
-	pDockPane->SetOptions(xtpPaneNoCloseable | xtpPaneNoFloatable);
-
-	/////////////////////////////////////////////////////////////////////////
-	// Create Edit Control
-	m_ctrlDescription.Create(WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_AUTOVSCROLL | ES_MULTILINE, rc, this, IDC_DESC);
-	m_ctrlDescription.ModifyStyleEx(0, WS_EX_STATICEDGE);
-	m_ctrlDescription.SetFont(CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont));
-	m_ctrlDescription.SetMargins(2, 2);
-	// m_ctrlDescription.SetBkColor( GetSysColor(COLOR_WINDOW) );
-	// m_ctrlDescription.SetTextColor( GetSysColor(COLOR_WINDOWTEXT) );
-	m_ctrlDescription.SetReadOnly(TRUE);
-
-	/////////////////////////////////////////////////////////////////////////
-	// Docking Pane for description
-	pDockPane = GetDockingPaneManager()->CreatePane(IDW_DIALOGED_HELP_PANE, CRect(350, 0, 400, 90), xtpPaneDockBottom);
-	pDockPane->SetTitle(_T("Dynamic Help"));
-	pDockPane->SetOptions(xtpPaneNoCloseable | xtpPaneNoFloatable);
-
-	/////////////////////////////////////////////////////////////////////////
-	// Create Edit Control
-	m_ctrlHelp.Create(WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_AUTOVSCROLL | ES_MULTILINE | ES_READONLY, rc, this, IDC_DIALOGHELP);
-	m_ctrlHelp.ModifyStyleEx(0, WS_EX_STATICEDGE);
-	m_ctrlHelp.SetFont(CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont));
-	m_ctrlHelp.SetMargins(0, 0);
-	m_ctrlHelp.SetBkColor(GetSysColor(COLOR_WINDOW));
-	m_ctrlHelp.SetTextColor(GetSysColor(COLOR_WINDOWTEXT));
-
-#if 0
-	/////////////////////////////////////////////////////////////////////////
-	// Docking Pane for Properties
-	pDockPane = GetDockingPaneManager()->CreatePane(IDW_DIALOGED_PROPS_PANE, CRect(0, 0, 300, 240), xtpPaneDockRight);
-	pDockPane->SetTitle(_T("Properties"));
-	pDockPane->SetOptions(xtpPaneNoCloseable | xtpPaneNoFloatable);
-
-	//////////////////////////////////////////////////////////////////////////
-	// Create properties control.
-	//////////////////////////////////////////////////////////////////////////
-	m_Properties.Create(WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, rc, this, 1);
-	m_Properties.ModifyStyleEx(0, WS_EX_STATICEDGE);
-
-	//m_Properties.SetFlags( CPropertyCtrl::F_VS_DOT_NET_STYLE );
-	m_Properties.SetItemHeight(16);
-	m_Properties.ExpandAll();
-
-	m_vars = new CVarBlock();
-	m_Properties.AddVarBlock(m_vars);
-	m_Properties.ExpandAll();
-	m_Properties.EnableWindow(FALSE);
-
-	m_Properties.SetUpdateCallback(functor(*this, &CDialogEditorDialog::OnUpdateProperties));
-	m_Properties.EnableUpdateCallback(true);
-#endif
-
-	/////////////////////////////////////////////////////////////////////////
-	// Docking Pane for TaskPanel
-	CXTPDockingPane* pTaskPane = GetDockingPaneManager()->CreatePane(IDW_DIALOGED_TASK_PANE, CRect(0, 0, 176, 240), xtpPaneDockLeft);
-	pTaskPane->SetTitle(_T("Tasks"));
-	pTaskPane->SetOptions(xtpPaneNoCloseable | xtpPaneNoFloatable);
-
-	/////////////////////////////////////////////////////////////////////////
-	// Create empty Task Panel
-	m_taskPanel.Create(WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, rc, this, 0);
-	m_taskPanel.SetBehaviour(xtpTaskPanelBehaviourExplorer);
-	m_taskPanel.SetTheme(xtpTaskPanelThemeNativeWinXP);
-	m_taskPanel.SetSelectItemOnFocus(TRUE);
-	m_taskPanel.AllowDrag(FALSE);
-	//m_taskPanel.SetAnimation( xtpTaskPanelAnimationNo );
-	m_taskPanel.GetPaintManager()->m_rcGroupOuterMargins.SetRect(4, 4, 4, 4);
-	//m_taskPanel.GetPaintManager()->m_rcGroupInnerMargins.SetRect(0,2,0,2);
-	m_taskPanel.GetPaintManager()->m_rcItemOuterMargins.SetRect(1, 1, 1, 1);
-	m_taskPanel.GetPaintManager()->m_rcItemInnerMargins.SetRect(0, 2, 0, 2);
-	m_taskPanel.GetPaintManager()->m_rcControlMargins.SetRect(2, 2, 2, 2);
-	m_taskPanel.GetPaintManager()->m_nGroupSpacing = 0;
-
-	CXTPTaskPanelGroupItem* pItem = NULL;
-	CXTPTaskPanelGroup* pGroup = NULL;
-	int groupId = 0;
-
-	pGroup = m_taskPanel.AddGroup(++groupId);
-	pGroup->SetCaption(_T("Dialog"));
-	pItem = pGroup->AddLinkItem(ID_DIALOGED_NEW_DIALOG);
-	pItem->SetType(xtpTaskItemTypeLink);
-	pItem->SetCaption(_T("New..."));
-	pItem->SetTooltip(_T("Adds a new Dialog Script"));
-	pItem = pGroup->AddLinkItem(ID_DIALOGED_DEL_DIALOG);
-	pItem->SetType(xtpTaskItemTypeLink);
-	pItem->SetCaption(_T("Delete..."));
-	pItem->SetTooltip(_T("Removes selected Dialog Script"));
-	pItem = pGroup->AddLinkItem(ID_DIALOGED_RENAME_DIALOG);
-	pItem->SetType(xtpTaskItemTypeLink);
-	pItem->SetCaption(_T("Rename..."));
-	pItem->SetTooltip(_T("Renames the Dialog Script"));
-
-	/////////////////////////////////////////////////////////////////////////
-	// Docking Pane for Tree Control
-	pDockPane = GetDockingPaneManager()->CreatePane(IDW_DIALOGED_TREE_PANE, CRect(176, 0, 300, 240), xtpPaneDockTop, pTaskPane);
-	pDockPane->SetTitle(_T("Dialogs"));
-	pDockPane->SetOptions(xtpPaneNoCloseable | xtpPaneNoFloatable);
-
-	/////////////////////////////////////////////////////////////////////////
-	// Create Tree Control
-	m_ctrlBrowser.Create(WS_CHILD | WS_VISIBLE | WS_CLIPSIBLINGS | WS_CLIPCHILDREN, rc, this, IDC_SCRIPT_FOLDERS);
-	m_ctrlBrowser.ModifyStyleEx(0, WS_EX_STATICEDGE);
-	m_ctrlBrowser.SetDialog(this);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::ReloadDialogBrowser()
-{
-	m_ctrlBrowser.Reload();
-	return;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::OnUpdateProperties(IVariable* pVar)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-// Called by the editor to notify the listener about the specified event.
 void CDialogEditorDialog::OnEditorNotifyEvent(EEditorNotifyEvent event)
 {
-	if (event == eNotify_OnIdleUpdate)      // Sent every frame while editor is idle.
-	{
-		return;
-	}
-
 	switch (event)
 	{
-	case eNotify_OnBeginGameMode:           // Sent when editor goes to game mode.
-	case eNotify_OnBeginSimulationMode:     // Sent when simulation mode is started.
-	case eNotify_OnBeginSceneSave:          // Sent when document is about to be saved.
-	case eNotify_OnQuit:                    // Sent before editor quits.
-	case eNotify_OnBeginNewScene:           // Sent when the document is begin to be cleared.
-	case eNotify_OnBeginSceneOpen:          // Sent when document is about to be opened.
-	case eNotify_OnClearLevelContents:      // Send when the document is about to close.
+	case eNotify_OnBeginGameMode:
+	case eNotify_OnBeginSimulationMode:
+	case eNotify_OnBeginSceneSave:
+	case eNotify_OnQuit:
+	case eNotify_OnBeginNewScene:
+	case eNotify_OnBeginSceneOpen:
+	case eNotify_OnClearLevelContents:
 		SaveCurrent();
 		break;
+	default:
+		break;
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
+void CDialogEditorDialog::ReloadDialogBrowser()
+{
+	m_pCtrlBrowser->Reload();
+}
+
 void CDialogEditorDialog::OnLocalEdit()
 {
-	CEditorDialogScript* pCurScript = m_View.GetScript();
-	if (pCurScript == 0)
+	CEditorDialogScript* pScript = m_pView->GetScript();
+	if (!pScript || m_pDM->CanModify(pScript))
 		return;
-	if (m_pDM->CanModify(pCurScript))
-		return;
-	m_pDM->SaveScript(pCurScript, true);
-	CString id = pCurScript->GetID();
-	m_ctrlBrowser.UpdateEntry(id);
-	SetCurrentScript(pCurScript, false, false, true);
-	m_View.SetModified(false);
+	m_pDM->SaveScript(pScript, true);
+	const string id = pScript->GetID();
+	m_pCtrlBrowser->UpdateEntry(id);
+	SetCurrentScript(pScript, false, false, true);
+	m_pView->SetModified(false);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CDialogEditorDialog::OnAddDialog()
 {
-	QGroupDialog dlg(QObject::tr("New DialogScript Name"));
-	CString preGroup = m_ctrlBrowser.GetCurrentGroup();
-	if (preGroup.IsEmpty() == false)
-		dlg.SetGroup(preGroup);
+	QString initialId = ToQString(m_pCtrlBrowser->GetCurrentGroup());
+	if (!initialId.isEmpty())
+		initialId += '.';
 	while (true)
 	{
-		if (dlg.exec() != QDialog::Accepted || dlg.GetString().IsEmpty())
+		QString enteredId;
+		if (!PromptText(this, tr("New DialogScript Name"), tr("Dialog ID (use '.' to separate groups):"), initialId, enteredId))
 			return;
-		CString groupName = dlg.GetGroup();
-		CString itemName = dlg.GetString();
-		if (groupName.FindOneOf(":./") >= 0 || itemName.FindOneOf(":./") >= 0)
+		if (enteredId.contains(':') || enteredId.contains('/') || enteredId.contains('\\'))
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, _T("Group/Name may not contain characters :./"));
+			CQuestionDialog::SWarning(tr("Invalid Name"), tr("Dialog ID may not contain ':', '/' or '\\'."));
+			initialId = enteredId;
+			continue;
 		}
-		else
-		{
-			CString id;
-			if (groupName.IsEmpty() == false)
-			{
-				id = groupName;
-				id += ".";
-			}
-			id += itemName;
 
-			CEditorDialogScript* pNewScript = m_pDM->GetScript(id, false);
-			if (pNewScript != 0)
-			{
-				CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, _T("Dialog with ID '%s' already exists."), id.GetString());
-			}
-			else
-			{
-				pNewScript = m_pDM->GetScript(id, true);
-				m_pDM->SaveScript(pNewScript, true);
-				ReloadDialogBrowser();
-				SetCurrentScript(pNewScript, true);
-				return;
-			}
+		const string id = ToString(enteredId);
+		if (m_pDM->GetScript(id, false))
+		{
+			CQuestionDialog::SWarning(tr("Duplicate Dialog"), tr("A dialog with this ID already exists."));
+			initialId = enteredId;
+			continue;
 		}
+
+		CEditorDialogScript* pNewScript = m_pDM->GetScript(id, true);
+		m_pDM->SaveScript(pNewScript, true);
+		ReloadDialogBrowser();
+		SetCurrentScript(pNewScript, true);
+		return;
 	}
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CDialogEditorDialog::OnDelDialog()
 {
-	CEditorDialogScript* pCurScript = m_View.GetScript();
-	if (pCurScript == 0)
+	CEditorDialogScript* pScript = m_pView->GetScript();
+	if (!pScript || !m_pDM->CanModify(pScript))
 		return;
-	if (!m_pDM->CanModify(pCurScript))
+	const QString question = tr("Remove DialogScript '%1'?\nIts file will also be deleted.").arg(QString::fromLocal8Bit(pScript->GetID().c_str()));
+	if (CQuestionDialog::SQuestion(tr("Delete Dialog"), question) != QDialogButtonBox::Yes)
 		return;
 
-	CString ask;
-	ask.Format(_T("Are you sure you want to remove the DialogScript '%s' ?\r\n(Note: DialogScript file also be deleted from disk/source control)"), pCurScript->GetID().c_str());
-
-	if (QDialogButtonBox::StandardButton::Yes == CQuestionDialog::SQuestion(QObject::tr(""), QObject::tr(ask)))
+	if (GetIEditor()->IsSourceControlAvailable() && (m_pDM->GetFileAttrs(pScript) & SCC_FILE_ATTRIBUTE_MANAGED))
 	{
-		if (GetIEditor()->IsSourceControlAvailable() && m_pDM->GetFileAttrs(pCurScript) & SCC_FILE_ATTRIBUTE_MANAGED)
-		{
-			CSourceControlDescDlg dlg;
-			if (dlg.DoModal() == IDOK)
-			{
-				CString scriptId = pCurScript->GetID();
-				CString gamePath = m_pDM->ScriptToFilename(scriptId);
-				// CString fullPath = Path::GamePathToFullPath(gamePath);
-				CString fullPath = gamePath;
-				CryLogAlways("DialogEditor: Deleting file '%s' from SourceControl", fullPath);
 #ifdef DE_USE_SOURCE_CONTROL
-				if (!GetIEditor()->GetSourceControl()->Delete(fullPath, dlg.m_sDesc))
-				{
-					MessageBox("Could not delete file from source control!", "Error", MB_OK | MB_ICONERROR);
-				}
-#endif
-			}
-			else
-				return;
+		QString description;
+		if (!PromptText(this, tr("Source Control Description"), tr("Description:"), QString(), description))
+			return;
+		const string path = m_pDM->ScriptToFilename(pScript->GetID());
+		const QByteArray descriptionBytes = description.toLocal8Bit();
+		if (!GetIEditor()->GetSourceControl()->Delete(path.c_str(), descriptionBytes.constData()))
+		{
+			CQuestionDialog::SWarning(tr("Source Control"), tr("Could not delete the file from source control."));
+			return;
 		}
-
-		m_pDM->DeleteScript(pCurScript, true); // delete from disk
-		m_pDM->SyncCryActionScripts();
-		ReloadDialogBrowser();
-		SetCurrentScript(0, false, false);
+#endif
 	}
+
+	m_pDM->DeleteScript(pScript, true);
+	m_pDM->SyncCryActionScripts();
+	ReloadDialogBrowser();
+	SetCurrentScript(nullptr, false, false);
 }
 
-//////////////////////////////////////////////////////////////////////////
 void CDialogEditorDialog::OnRenameDialog()
 {
-	CEditorDialogScript* pCurScript = m_View.GetScript();
-	if (pCurScript == 0)
-		return;
-	if (!m_pDM->CanModify(pCurScript))
+	CEditorDialogScript* pScript = m_pView->GetScript();
+	if (!pScript || !m_pDM->CanModify(pScript) || !SaveCurrent())
 		return;
 
-	// Here we save the script as it is before renaming it, so it will
-	// have the latest changes preserved before renaming.
-	if (!SaveCurrent())
-		return;
-
-	QGroupDialog dlg(QObject::tr("Change DialogScript Name"));
-	CString curName = pCurScript->GetID();
-	int n = curName.ReverseFind('.');
-	if (n >= 0)
-	{
-		dlg.SetGroup(curName.Left(n));
-		if (n + 1 < curName.GetLength())
-			dlg.SetString(curName.Mid(n + 1));
-	}
-	else
-	{
-		dlg.SetString(curName);
-	}
-
+	const string currentName = pScript->GetID();
+	QString initialId = ToQString(currentName);
 	while (true)
 	{
-		if (dlg.exec() != QDialog::Accepted || dlg.GetString().IsEmpty())
+		QString enteredId;
+		if (!PromptText(this, tr("Change DialogScript Name"), tr("Dialog ID (use '.' to separate groups):"), initialId, enteredId))
 			return;
-		CString groupName = dlg.GetGroup();
-		CString itemName = dlg.GetString();
-		if (groupName.FindOneOf(":./") >= 0 || itemName.FindOneOf(":./") >= 0)
+		if (enteredId.contains(':') || enteredId.contains('/') || enteredId.contains('\\'))
 		{
-			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, _T("Group/Name may not contain characters :./"));
+			CQuestionDialog::SWarning(tr("Invalid Name"), tr("Dialog ID may not contain ':', '/' or '\\'."));
+			initialId = enteredId;
+			continue;
 		}
-		else
+
+		const string newId = ToString(enteredId);
+		if (newId == currentName)
+			return;
+
+		const string oldPath = m_pDM->ScriptToFilename(currentName);
+		const uint32 attributes = m_pDM->GetFileAttrs(pScript);
+		string newName = newId;
+		if (!m_pDM->RenameScript(pScript, newName, false))
 		{
-			CString id;
-			if (groupName.IsEmpty() == false)
-			{
-				id = groupName;
-				id += ".";
-			}
-			id += itemName;
-			if (id == curName)
-				return;
+			CQuestionDialog::SWarning(tr("Duplicate Dialog"), tr("A dialog with this ID already exists."));
+			continue;
+		}
 
-			// CString oldPath = Path::GamePathToFullPath(m_pDM->ScriptToFilename(curName));
-			CString oldPath = m_pDM->ScriptToFilename(curName);
-			uint32 scAttr = m_pDM->GetFileAttrs(pCurScript);
-			string newName = id;
-			// rename will save the script with into a new location
-			// and rename it in the Manager. it will not delete it.
-			// but: file querying for updated sc attributes would fail
-			// as source control doesn't know anything about it
-			bool ok = m_pDM->RenameScript(pCurScript, newName, false);
-			if (ok == false)
-			{
-				CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, _T("Dialog with ID '%s' already exists."), id.GetString());
-			}
-			else
-			{
-				if (GetIEditor()->IsSourceControlAvailable() && (scAttr & SCC_FILE_ATTRIBUTE_MANAGED))
-				{
-					CString newId = newName;
-					// CString newPath = Path::GamePathToFullPath(m_pDM->ScriptToFilename(newId));
-					CString newPath = m_pDM->ScriptToFilename(newId);
-					CryLogAlways("DialogEditor: Renaming '%s' to '%s' in SourceControl", oldPath, newPath);
-
+		if (GetIEditor()->IsSourceControlAvailable() && (attributes & SCC_FILE_ATTRIBUTE_MANAGED))
+		{
+			const string newPath = m_pDM->ScriptToFilename(newName);
 #ifdef DE_USE_SOURCE_CONTROL
-					if (!GetIEditor()->GetSourceControl()->Rename(oldPath, newPath, "Rename"))
-					{
-						MessageBox("Could not rename file in Source Control.", "Error", MB_OK | MB_ICONERROR);
-					}
+			if (!GetIEditor()->GetSourceControl()->Rename(oldPath.c_str(), newPath.c_str(), "Rename"))
+				CQuestionDialog::SWarning(tr("Source Control"), tr("Could not rename the file in source control."));
 #endif
-				}
-				// in any case [managed/not managed], delete file
-				::DeleteFile(oldPath);
-				m_pDM->SyncCryActionScripts();
-				ReloadDialogBrowser();
-				SetCurrentScript(pCurScript, true, false, true);
-				m_View.SetModified(false);
-				return;
-			}
 		}
+		QFile::remove(ToQString(oldPath));
+		m_pDM->SyncCryActionScripts();
+		ReloadDialogBrowser();
+		SetCurrentScript(pScript, true, false, true);
+		m_pView->SetModified(false);
+		return;
 	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-LRESULT CDialogEditorDialog::OnDockingPaneNotify(WPARAM wParam, LPARAM lParam)
-{
-	if (wParam == XTP_DPN_SHOWWINDOW)
-	{
-		// get a pointer to the docking pane being shown.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*) lParam;
-		if (!pwndDockWindow->IsValid())
-		{
-			switch (pwndDockWindow->GetID())
-			{
-			case IDW_DIALOGED_TASK_PANE:
-				pwndDockWindow->Attach(&m_taskPanel);
-				m_taskPanel.SetOwner(this);
-				break;
-			case IDW_DIALOGED_PROPS_PANE:
-				// pwndDockWindow->Attach( &m_Properties );
-				// m_Properties.SetOwner( this );
-				break;
-			case IDW_DIALOGED_TREE_PANE:
-				pwndDockWindow->Attach(&m_ctrlBrowser);
-				m_ctrlBrowser.SetOwner(this);
-				break;
-			case IDW_DIALOGED_DESC_PANE:
-				pwndDockWindow->Attach(&m_ctrlDescription);
-				m_ctrlDescription.SetOwner(this);
-				break;
-			case IDW_DIALOGED_HELP_PANE:
-				pwndDockWindow->Attach(&m_ctrlHelp);
-				m_ctrlHelp.SetOwner(this);
-				break;
-			default:
-				return FALSE;
-			}
-		}
-		return TRUE;
-	}
-	else if (wParam == XTP_DPN_CLOSEPANE)
-	{
-		// get a pointer to the docking pane being closed.
-		CXTPDockingPane* pwndDockWindow = (CXTPDockingPane*)lParam;
-		if (pwndDockWindow->IsValid())
-		{
-			switch (pwndDockWindow->GetID())
-			{
-			case IDW_DIALOGED_TASK_PANE:
-				break;
-			case IDW_DIALOGED_PROPS_PANE:
-				break;
-			case IDW_DIALOGED_TREE_PANE:
-				break;
-			case IDW_DIALOGED_DESC_PANE:
-				break;
-			}
-		}
-	}
-
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CDialogEditorDialog::PreTranslateMessage(MSG* pMsg)
-{
-	bool bFramePreTranslate = true;
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST)
-	{
-		CWnd* pWnd = CWnd::GetFocus();
-		if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CEdit)))
-			bFramePreTranslate = false;
-		if (pWnd && pWnd != &m_View)
-			bFramePreTranslate = false;
-	}
-
-	if (bFramePreTranslate)
-	{
-		// allow tooltip messages to be filtered
-		if (__super::PreTranslateMessage(pMsg))
-			return TRUE;
-	}
-
-	if (pMsg->message >= WM_KEYFIRST && pMsg->message <= WM_KEYLAST)
-	{
-		// All keypresses are translated by this frame window
-
-		::TranslateMessage(pMsg);
-		::DispatchMessage(pMsg);
-
-		return TRUE;
-	}
-
-	return FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-LRESULT CDialogEditorDialog::OnTaskPanelNotify(WPARAM wParam, LPARAM lParam)
-{
-	switch (wParam)
-	{
-	case XTP_TPN_CLICK:
-		{
-			CXTPTaskPanelGroupItem* pItem = (CXTPTaskPanelGroupItem*)lParam;
-			UINT nCmdID = pItem->GetID();
-			SendMessage(WM_COMMAND, MAKEWPARAM(nCmdID, 0), 0);
-		}
-		break;
-	case XTP_TPN_RCLICK:
-		break;
-	}
-
-	return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::OnClose()
-{
-	// This will save any pending/unsaved changes of the current script.
-	SetCurrentScript(0, false);
-	__super::OnClose();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::PostNcDestroy()
-{
-	delete this;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::RecalcLayout(BOOL bNotify)
-{
-	__super::RecalcLayout(bNotify);
-	if (IsWindow(m_View))
-	{
-		CRect rc = GetDockingPaneManager()->GetClientPane()->GetPaneWindowRect();
-		ScreenToClient(rc);
-		m_View.MoveWindow(rc);
-		Invalidate();
-	}
-}
-
-void CDialogEditorDialog::OnMouseMove(UINT flags, CPoint pt)
-{
-}
-
-void CDialogEditorDialog::OnLButtonUp(UINT flags, CPoint pt)
-{
-}
-
-//////////////////////////////////////////////////////////////////////////
-BOOL CDialogEditorDialog::OnEraseBkgnd(CDC* pDC)
-{
-	return __super::OnEraseBkgnd(pDC);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::OnSetFocus(CWnd* pOldWnd)
-{
-	__super::OnSetFocus(pOldWnd);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CDialogEditorDialog::OnDestroy()
-{
-	// This will save any pending/unsaved changes of the current script.
-	SetCurrentScript(0, false);
-
-	CXTPDockingPaneLayout layout(GetDockingPaneManager());
-	GetDockingPaneManager()->GetLayout(&layout);
-	layout.Save(_T("DialogEditor"));
-	__super::OnDestroy();
 }
 
 void CDialogEditorDialog::OnDescriptionEdit()
 {
-	CEditorDialogScript* pCurScript = m_View.GetScript();
-	if (pCurScript)
-	{
-		m_View.SetModified(true);
-	}
+	if (!m_updatingDescription && m_pView->GetScript())
+		m_pView->SetModified(true);
 }
 
 bool CDialogEditorDialog::SaveCurrent()
 {
-	CEditorDialogScript* pCurScript = m_View.GetScript();
-	if (pCurScript)
-	{
-		CString desc;
-		m_ctrlDescription.GetWindowText(desc);
-		desc.Replace("\r", "");
-		desc.Replace("\n", "\\n");
-		pCurScript->SetDescription(desc);
-	}
-	if (pCurScript && m_View.IsModified())
-	{
-		m_View.SaveToScript();
-		// also save a backup of previous file
-		if (m_pDM->SaveScript(pCurScript, true, true) == false)
-		{
-			string id = pCurScript->GetID();
-			pCurScript = m_pDM->LoadScript(id, true);
-			m_View.SetScript(pCurScript);
-		}
-		else
-		{
-			m_View.SetModified(false);
-		}
-	}
-	return true;
-}
-
-bool CDialogEditorDialog::SetCurrentScript(CEditorDialogScript* pScript, bool bSelectInTree, bool bSaveModified, bool bForceUpdate)
-{
-	if (bForceUpdate == false && pScript == m_View.GetScript())
+	if (!m_pView)
 		return true;
-
-	if (bSaveModified)
+	CEditorDialogScript* pScript = m_pView->GetScript();
+	if (pScript)
 	{
-		SaveCurrent();
+		QString description = m_pDescription->toPlainText();
+		description.remove('\r');
+		description.replace("\n", "\\n");
+		pScript->SetDescription(ToString(description));
 	}
-
-	m_View.SetScript(pScript);
-	UpdateWindowText(pScript, m_View.IsModified(), false);
-
-	bool bEditable = pScript != 0 ? m_pDM->CanModify(pScript) : false;
-	m_View.AllowEdit(bEditable);
-	m_ctrlDescription.SetReadOnly(!bEditable);
-
-	if (bSelectInTree)
+	if (pScript && m_pView->IsModified())
 	{
-		CString entry = pScript != 0 ? pScript->GetID() : "";
-		m_ctrlBrowser.GotoEntry(entry);
+		m_pView->SaveToScript();
+		if (!m_pDM->SaveScript(pScript, true, true))
+		{
+			string id = pScript->GetID();
+			pScript = m_pDM->LoadScript(id, true);
+			m_pView->SetScript(pScript);
+			return false;
+		}
+		m_pView->SetModified(false);
 	}
 	return true;
 }
 
-CString GetSCStatusText(uint32 scStatus)
+bool CDialogEditorDialog::SetCurrentScript(CEditorDialogScript* pScript, bool selectInTree, bool saveModified, bool forceUpdate)
 {
-	if (scStatus & SCC_FILE_ATTRIBUTE_INPAK)
-		return _T("[In PAK]");
-	else if (scStatus & SCC_FILE_ATTRIBUTE_CHECKEDOUT)
-		return _T("[Checked Out]");
-	else if ((scStatus & SCC_FILE_ATTRIBUTE_MANAGED) && (scStatus & SCC_FILE_ATTRIBUTE_NORMAL) && !(scStatus & SCC_FILE_ATTRIBUTE_READONLY))
-		return _T("[Under SourceControl - Not Checked In Yet]");
-	else if (scStatus & SCC_FILE_ATTRIBUTE_MANAGED)
-		return _T("[Under SourceControl]");
-	else if (scStatus & SCC_FILE_ATTRIBUTE_READONLY)
-		return _T("[Local File - Read Only]");
-	else return _T("[Local File]");
+	if (!forceUpdate && pScript == m_pView->GetScript())
+		return true;
+	if (saveModified)
+		SaveCurrent();
+
+	m_pView->SetScript(pScript);
+	const bool editable = pScript && m_pDM->CanModify(pScript);
+	m_pView->AllowEdit(editable);
+	m_pDescription->setReadOnly(!editable);
+	UpdateWindowText(pScript, m_pView->IsModified(), false);
+	if (selectInTree)
+		m_pCtrlBrowser->GotoEntry(pScript ? pScript->GetID() : string());
+	UpdateActions();
+	return true;
 }
 
-void CDialogEditorDialog::UpdateWindowText(CEditorDialogScript* pScript, bool bModified, bool bTitleOnly)
+bool CDialogEditorDialog::SetCurrentScript(const string& script, bool selectInTree, bool saveModified, bool forceUpdate)
 {
-	CXTPDockingPane* pPane = GetDockingPaneManager()->FindPane(IDW_DIALOGED_DESC_PANE);
-	if (pScript != 0)
+	CEditorDialogScript* pScript = script.empty() ? nullptr : m_pDM->GetScript(script, false);
+	return SetCurrentScript(pScript, selectInTree, saveModified, forceUpdate);
+}
+
+static QString GetSCStatusText(uint32 status)
+{
+	if (status & SCC_FILE_ATTRIBUTE_INPAK)
+		return QObject::tr("[In PAK]");
+	if (status & SCC_FILE_ATTRIBUTE_CHECKEDOUT)
+		return QObject::tr("[Checked Out]");
+	if ((status & SCC_FILE_ATTRIBUTE_MANAGED) && (status & SCC_FILE_ATTRIBUTE_NORMAL) && !(status & SCC_FILE_ATTRIBUTE_READONLY))
+		return QObject::tr("[Under SourceControl - Not Checked In Yet]");
+	if (status & SCC_FILE_ATTRIBUTE_MANAGED)
+		return QObject::tr("[Under SourceControl]");
+	if (status & SCC_FILE_ATTRIBUTE_READONLY)
+		return QObject::tr("[Local File - Read Only]");
+	return QObject::tr("[Local File]");
+}
+
+void CDialogEditorDialog::UpdateWindowText(CEditorDialogScript* pScript, bool modified, bool titleOnly)
+{
+	if (!pScript)
 	{
-		bool bEditable = m_pDM->CanModify(pScript);
-
-		if (bTitleOnly == false)
+		if (!titleOnly)
 		{
-			CString desc = pScript->GetDecription();
-			desc.Replace("\\n", "\r\n");
-			m_ctrlDescription.SetWindowText(desc);
-			m_ctrlDescription.SetReadOnly(bEditable);
+			m_updatingDescription = true;
+			m_pDescription->clear();
+			m_updatingDescription = false;
+			m_pDescription->setReadOnly(true);
 		}
-		if (pPane != 0)
-		{
-			CString title;
-			CString status;
-			CString scStatus = GetSCStatusText(m_pDM->GetFileAttrs(pScript));
-			if (!scStatus.IsEmpty())
-			{
-				status += "  -  ";
-				status += scStatus;
-			}
-			title.Format(_T("Description: %s%s%s"), pScript->GetID().c_str(), bModified ? _T("  *Modified*") : "", status);
-			pPane->SetTitle(title);
-		}
+		m_pDescriptionGroup->setTitle(tr("Description"));
+		return;
 	}
-	else
+
+	if (!titleOnly)
 	{
-		if (bTitleOnly == false)
-		{
-			m_ctrlDescription.SetWindowText(_T(""));
-			m_ctrlDescription.SetReadOnly(TRUE);
-		}
-		if (pPane != 0)
-		{
-			pPane->SetTitle(_T("Description"));
-		}
+		QString description = ToQString(pScript->GetDescription());
+		description.replace("\\n", "\n");
+		m_updatingDescription = true;
+		m_pDescription->setPlainText(description);
+		m_updatingDescription = false;
 	}
+	const QString status = GetSCStatusText(m_pDM->GetFileAttrs(pScript));
+	const QString title = tr("Description: %1%2  -  %3")
+		.arg(QString::fromLocal8Bit(pScript->GetID().c_str()))
+		.arg(modified ? tr("  *Modified*") : QString())
+		.arg(status);
+	m_pDescriptionGroup->setTitle(title);
 }
 
-bool CDialogEditorDialog::SetCurrentScript(const CString& script, bool bSelectInTree, bool bSaveModified, bool bForceUpdate)
+void CDialogEditorDialog::NotifyChange(CEditorDialogScript* pScript, bool changed)
 {
-	CEditorDialogScript* pScript = 0;
-	if (script.IsEmpty() == false)
-		pScript = m_pDM->GetScript(script, false);
-	return SetCurrentScript(pScript, bSelectInTree, bSaveModified, bForceUpdate);
+	UpdateWindowText(pScript, changed, true);
+	UpdateActions();
 }
 
-void CDialogEditorDialog::NotifyChange(CEditorDialogScript* pScript, bool bChange)
+void CDialogEditorDialog::UpdateHelp(const QString& help)
 {
-	UpdateWindowText(pScript, bChange, true);
+	m_pHelp->setPlainText(help);
 }
 
-void CDialogEditorDialog::UpdateHelp(const CString& help)
+void CDialogEditorDialog::UpdateActions()
 {
-	m_ctrlHelp.SetWindowText(help);
+	if (!m_pView)
+		return;
+	m_pAddLineAction->setEnabled(m_pView->CanAddLine());
+	m_pDeleteLineAction->setEnabled(m_pView->CanDeleteLine());
+	const bool hasScript = m_pView->GetScript() != nullptr;
+	const bool canModify = hasScript && m_pDM->CanModify(m_pView->GetScript());
+	if (m_pDeleteDialogButton)
+		m_pDeleteDialogButton->setEnabled(canModify);
+	if (m_pRenameDialogButton)
+		m_pRenameDialogButton->setEnabled(canModify);
 }
 
-const char* SCToName(CDialogEditorDialog::ESourceControlOp op)
+static const char* SCToName(CDialogEditorDialog::ESourceControlOp operation)
 {
-	switch (op)
+	switch (operation)
 	{
-	case CDialogEditorDialog::ESCM_CHECKIN:
-		return "Checkin";
-	case CDialogEditorDialog::ESCM_CHECKOUT:
-		return "Checkout";
-	case CDialogEditorDialog::ESCM_GETLATEST:
-		return "Get Latest";
-	case CDialogEditorDialog::ESCM_UNDO_CHECKOUT:
-		return "Undo checkout";
-	case CDialogEditorDialog::ESCM_IMPORT:
-		return "Import";
-	default:
-		return "Unknown";
+	case CDialogEditorDialog::ESCM_CHECKIN: return "Checkin";
+	case CDialogEditorDialog::ESCM_CHECKOUT: return "Checkout";
+	case CDialogEditorDialog::ESCM_GETLATEST: return "Get Latest";
+	case CDialogEditorDialog::ESCM_UNDO_CHECKOUT: return "Undo checkout";
+	case CDialogEditorDialog::ESCM_IMPORT: return "Import";
+	default: return "Unknown";
 	}
 }
 
-bool CDialogEditorDialog::DoSourceControlOp(CEditorDialogScript* pScript, ESourceControlOp scOp)
+bool CDialogEditorDialog::DoSourceControlOp(CEditorDialogScript* pScript, ESourceControlOp operation)
 {
-	if (pScript == 0)
+	if (!pScript || !GetIEditor()->IsSourceControlAvailable() || m_pView->GetScript() != pScript)
 		return false;
-
-	if (!GetIEditor()->IsSourceControlAvailable())
-		return false;
-
-	CEditorDialogScript* pCurScript = m_View.GetScript();
-	if (pCurScript != pScript)
-	{
-		assert(false);
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "CDialogEditorDialog::DoSourceControlOp: Wrong edited item. Ask AlexL to fix this.");
-		return false;
-	}
-
 	SaveCurrent();
 
-	bool bRes = true;
+	bool result = true;
+	const string scriptId = pScript->GetID();
+	const string path = m_pDM->ScriptToFilename(scriptId);
+	CryLogAlways("DialogEditor: Doing SC-Op: %s for %s", SCToName(operation), path.c_str());
 
-	CString scriptId = pScript->GetID();
-	CString gamePath = m_pDM->ScriptToFilename(scriptId);
-	// CString path = Path::GamePathToFullPath(gamePath);
-	CString path = gamePath;
-
-	CryLogAlways("DialogEditor: Doing SC-Op: %s for %s", SCToName(scOp), path);
-
-#ifdef  DE_USE_SOURCE_CONTROL
-	switch (scOp)
+#ifdef DE_USE_SOURCE_CONTROL
+	switch (operation)
 	{
 	case ESCM_IMPORT:
 		{
-			CSourceControlDescDlg dlg;
-			if (dlg.DoModal() == IDOK)
+			QString description;
+			if (PromptText(this, tr("Source Control Description"), tr("Description:"), QString(), description))
 			{
-				bRes = GetIEditor()->GetSourceControl()->Add(path, dlg.m_sDesc);
-				if (!bRes)
-				{
-					// because it might have been added to source control, but not checked in
-					m_ctrlBrowser.UpdateEntry(scriptId); // this will also update the SC status
-					SetCurrentScript(pScript, false, false, true);
-				}
+				const QByteArray bytes = description.toLocal8Bit();
+				result = GetIEditor()->GetSourceControl()->Add(path.c_str(), bytes.constData());
 			}
-			else
-				bRes = true;
 		}
 		break;
 	case ESCM_CHECKIN:
 		{
-			CSourceControlDescDlg dlg;
-			if (dlg.DoModal() == IDOK)
+			QString description;
+			if (PromptText(this, tr("Source Control Description"), tr("Description:"), QString(), description))
 			{
-				bRes = GetIEditor()->GetSourceControl()->CheckIn(path, dlg.m_sDesc);
+				const QByteArray bytes = description.toLocal8Bit();
+				result = GetIEditor()->GetSourceControl()->CheckIn(path.c_str(), bytes.constData());
 			}
-			else
-				bRes = true;
 		}
 		break;
 	case ESCM_CHECKOUT:
-		bRes = GetIEditor()->GetSourceControl()->CheckOut(path);
+		result = GetIEditor()->GetSourceControl()->CheckOut(path.c_str());
 		break;
 	case ESCM_UNDO_CHECKOUT:
-		bRes = GetIEditor()->GetSourceControl()->UndoCheckOut(path);
-		if (bRes)
+		result = GetIEditor()->GetSourceControl()->UndoCheckOut(path.c_str());
+		if (result)
 		{
 			string id = scriptId;
 			pScript = m_pDM->LoadScript(id, true);
 		}
 		break;
 	case ESCM_GETLATEST:
-		bRes = GetIEditor()->GetSourceControl()->GetLatestVersion(path);
-		if (bRes)
+		result = GetIEditor()->GetSourceControl()->GetLatestVersion(path.c_str());
+		if (result)
 		{
 			string id = scriptId;
 			pScript = m_pDM->LoadScript(id, true);
@@ -1531,15 +764,14 @@ bool CDialogEditorDialog::DoSourceControlOp(CEditorDialogScript* pScript, ESourc
 	}
 #endif
 
-	if (bRes)
+	if (result)
 	{
-		// ok
-		m_ctrlBrowser.UpdateEntry(scriptId); // this will also update the SC status
+		m_pCtrlBrowser->UpdateEntry(scriptId);
 		SetCurrentScript(pScript, false, false, true);
 	}
 	else
 	{
-		MessageBox("Source Control Operation Failed.\r\nCheck if Source Control Provider correctly setup and working directory is correct.", "Error", MB_OK | MB_ICONERROR);
+		CQuestionDialog::SWarning(tr("Source Control"), tr("Source control operation failed. Check the provider and working directory."));
 	}
-	return bRes;
+	return result;
 }

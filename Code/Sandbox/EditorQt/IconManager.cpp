@@ -64,13 +64,6 @@ void CIconManager::Reset()
 	{
 		m_icons[i] = 0;
 	}
-
-	// Free icon bitmaps.
-	for (IconsMap::iterator it = m_iconBitmapsMap.begin(); it != m_iconBitmapsMap.end(); ++it)
-	{
-		delete it->second;
-	}
-	m_iconBitmapsMap.clear();
 }
 
 int CIconManager::GetIconTexture(const char* iconName)

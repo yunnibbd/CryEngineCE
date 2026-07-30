@@ -22,7 +22,7 @@
 
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraph/FlowGraphManager.h"
-#include "HyperGraph/Controls/HyperGraphEditorWnd.h"
+#include "HyperGraph/Controls/HyperGraphEditorBridge.h"
 
 #include "SplashScreen.h"
 #include "Objects/EntityObject.h"
@@ -314,21 +314,7 @@ void CAIManager::SaveAndReloadActionGraphs()
 		return;
 
 	string actionName;
-	CWnd* pWnd = GetIEditorImpl()->FindView("Flow Graph");
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CHyperGraphDialog)))
-	{
-		CHyperGraphDialog* pHGDlg = (CHyperGraphDialog*) pWnd;
-		CHyperGraph* pGraph = pHGDlg->GetGraphView()->GetGraph();
-		if (pGraph)
-		{
-			IAIAction* pAction = pGraph->GetAIAction();
-			if (pAction)
-			{
-				actionName = pAction->GetName();
-				pHGDlg->GetGraphView()->SetGraph(nullptr);
-			}
-		}
-	}
+	DetachCurrentHyperGraphAIAction(actionName);
 
 	SaveActionGraphs();
 	ReloadActionGraphs();
@@ -352,7 +338,7 @@ void CAIManager::SaveActionGraphs()
 	if (!m_pAISystem)
 		return;
 
-	CWaitCursor waitCursor;
+	CScopedWaitCursor waitCursor;
 
 	int i = 0;
 	IAIAction* pAction;

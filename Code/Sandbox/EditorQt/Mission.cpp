@@ -106,7 +106,7 @@ void CMission::Serialize(CXmlArchive& ar, bool bParts)
 
 		m_sPlayerEquipPack = "";
 		ar.root->getAttr("PlayerEquipPack", m_sPlayerEquipPack);
-		CString sScript = "";
+		string sScript;
 		ar.root->getAttr("Script", sScript);
 		m_pScript->SetScriptFile(sScript);
 
@@ -141,7 +141,7 @@ void CMission::Serialize(CXmlArchive& ar, bool bParts)
 			XmlNodeRef usedWeapons = weapons->findChild("Used");
 			if (usedWeapons)
 			{
-				CString weaponName;
+				string weaponName;
 				for (int i = 0; i < usedWeapons->getChildCount(); i++)
 				{
 					XmlNodeRef weapon = usedWeapons->getChild(i);
@@ -177,7 +177,7 @@ void CMission::Serialize(CXmlArchive& ar, bool bParts)
 		ar.root->setAttr("PlayerEquipPack", m_sPlayerEquipPack);
 		ar.root->setAttr("Script", m_pScript->GetFilename());
 
-		CString timeStr;
+		string timeStr;
 		int nHour = floor(m_time);
 		int nMins = (m_time - floor(m_time)) * 60.0f;
 		timeStr.Format("%.2d:%.2d", nHour, nMins);
@@ -226,7 +226,7 @@ void CMission::Export(XmlNodeRef& root, XmlNodeRef& objectsNode)
 	root->setAttr("Name", m_name);
 	root->setAttr("Description", m_description);
 
-	CString timeStr;
+	string timeStr;
 	int nHour = floor(m_time);
 	int nMins = (m_time - floor(m_time)) * 60.0f;
 	timeStr.Format("%.2d:%.2d", nHour, nMins);
@@ -315,11 +315,11 @@ void CMission::SyncContent(bool bRetrieve, bool bIgnoreObjects, bool bSkipLoadin
 		// - if the .bai files were to be loaded *afterwards*, they would clear whatever objects were propagated to the AI system
 		// - => as a result, things like AI shapes would show up in the editor nicely, but would not be known on the AI system side, until grabbing or changing those shapes (which is when they get re-registered in the AI system)
 		if (!bSkipLoadingAI)
-			gameEngine->LoadAI(gameEngine->GetLevelPath(), GetName().GetString());
+			gameEngine->LoadAI(gameEngine->GetLevelPath(), GetName().c_str());
 
 		if (auto* pGame = gEnv->pGameFramework->GetIGame())
 		{
-			pGame->LoadExportedLevelDataInEditor(gameEngine->GetLevelPath(), GetName().GetString());
+			pGame->LoadExportedLevelDataInEditor(gameEngine->GetLevelPath(), GetName().c_str());
 		}
 
 		if (!bIgnoreObjects)
@@ -336,7 +336,7 @@ void CMission::SyncContent(bool bRetrieve, bool bIgnoreObjects, bool bSkipLoadin
 		CXmlTemplate::GetValues(m_doc->GetEnvironmentTemplate(), m_environment);
 
 		UpdateUsedWeapons();
-		gameEngine->SetPlayerEquipPack(m_sPlayerEquipPack);
+		gameEngine->SetPlayerEquipPack(m_sPlayerEquipPack.c_str());
 
 		GetIEditorImpl()->GetSystem()->GetI3DEngine()->CompleteObjectsGeometry();
 
@@ -390,12 +390,12 @@ void CMission::OnEnvironmentChange()
 	CXmlTemplate::SetValues(m_doc->GetEnvironmentTemplate(), m_environment);
 }
 
-void CMission::GetUsedWeapons(std::vector<CString>& weapons)
+void CMission::GetUsedWeapons(std::vector<string>& weapons)
 {
 	weapons = m_usedWeapons;
 }
 
-void CMission::SetUsedWeapons(const std::vector<CString>& weapons)
+void CMission::SetUsedWeapons(const std::vector<string>& weapons)
 {
 	m_usedWeapons = weapons;
 	UpdateUsedWeapons();
@@ -462,7 +462,7 @@ void CMission::LoadParts()
 	using namespace Private_Mission;
 	// Load Time of Day
 	{
-		CString filename = GetIEditorImpl()->GetLevelDataFolder() + kTimeOfDayFile;
+		string filename = GetIEditorImpl()->GetLevelDataFolder() + kTimeOfDayFile;
 		XmlNodeRef root = XmlHelpers::LoadXmlFromFile(filename);
 		if (root && !stricmp(root->getTag(), kTimeOfDayRoot))
 		{
@@ -473,7 +473,7 @@ void CMission::LoadParts()
 
 	// Load Environment
 	{
-		CString filename = GetIEditorImpl()->GetLevelDataFolder() + kEnvironmentFile;
+		string filename = GetIEditorImpl()->GetLevelDataFolder() + kEnvironmentFile;
 		XmlNodeRef root = XmlHelpers::LoadXmlFromFile(filename);
 		if (root && !stricmp(root->getTag(), kEnvironmentRoot))
 		{

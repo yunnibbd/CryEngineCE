@@ -47,17 +47,17 @@ public:
 	void Update();
 
 	//! Mouse callback handling from viewport
-	bool MouseCallback(CViewport* pView, EMouseEvent event, CPoint& point, int flags);
+	bool MouseCallback(CViewport* pView, EMouseEvent event, POINT& point, int flags);
 
 private:
 	//! Mouse callback helpers
-	void OnMouseMove(CViewport* pView, CPoint& point, int flags);
-	void OnLButtonUp(CViewport* pView, CPoint& point, int flags);
-	void OnMButtonUp(CViewport* pView, CPoint& point, int flags);
-	void OnRButtonUp(CViewport* pView, CPoint& point, int flags);
+	void OnMouseMove(CViewport* pView, POINT& point, int flags);
+	void OnLButtonUp(CViewport* pView, POINT& point, int flags);
+	void OnMButtonUp(CViewport* pView, POINT& point, int flags);
+	void OnRButtonUp(CViewport* pView, POINT& point, int flags);
 
 	//! Returns world point based on mouse point
-	void UpdateRulerPoint(CViewport* pView, const CPoint& point, CRulerPoint& rulerPoint, bool bRequestPath);
+	void UpdateRulerPoint(CViewport* pView, const POINT& point, CRulerPoint& rulerPoint, bool bRequestPath);
 
 	bool IsObjectSelectMode() const;
 

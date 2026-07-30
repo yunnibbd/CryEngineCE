@@ -2,102 +2,97 @@
 
 #include "StdAfx.h"
 #include "LensFlareItemTree.h"
-#include "LensFlareElementTree.h"
+
+#include "IEditorImpl.h"
 #include "LensFlareEditor.h"
+#include "LensFlareElementTree.h"
 #include "LensFlareItem.h"
 #include "LensFlareManager.h"
-#include "ViewManager.h"
+#include "LensFlareUtil.h"
 #include "Objects/EntityObject.h"
-#include "QtUtil.h"
+#include "ViewManager.h"
 
-BEGIN_MESSAGE_MAP(CLensFlareItemTree, CXTTreeCtrl)
-ON_NOTIFY_REFLECT(TVN_BEGINDRAG, OnBeginDrag)
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-ON_WM_MOUSEMOVE()
-ON_WM_KEYDOWN()
-END_MESSAGE_MAP()
+#include <QKeyEvent>
+#include <QMouseEvent>
 
-void CLensFlareItemTree::OnLButtonDown(UINT nFlags, CPoint point)
+CLensFlareItemTree::CLensFlareItemTree(QWidget* pParent)
+	: CLensFlareTreeWidget(pParent)
+{
+	setDragEnabled(true);
+	setMouseTracking(true);
+}
+
+void CLensFlareItemTree::mousePressEvent(QMouseEvent* pEvent)
 {
 	CUndo undo("Changed lens flare item");
-	__super::OnLButtonDown(nFlags, point);
+	CLensFlareTreeWidget::mousePressEvent(pEvent);
 }
 
-void CLensFlareItemTree::OnKeyDown(UINT nChar, UINT nRepCnt, UINT nFlags)
+void CLensFlareItemTree::keyPressEvent(QKeyEvent* pEvent)
 {
 	CUndo undo("Changed lens flare item");
-	__super::OnKeyDown(nChar, nRepCnt, nFlags);
+	CLensFlareTreeWidget::keyPressEvent(pEvent);
 }
 
-void CLensFlareItemTree::OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult)
+void CLensFlareItemTree::startDrag(Qt::DropActions)
 {
-	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
-	if (!pEditor)
+	auto* pEditor = CLensFlareEditor::GetLensFlareEditor();
+	if (!pEditor || !currentItem())
 		return;
 
-	NM_TREEVIEW* pNMTreeView = (NM_TREEVIEW*)pNMHDR;
-	if (!pNMTreeView)
-		return;
-
-	if (!pNMTreeView->itemNew.hItem)
-		return;
-
-	SelectItem(pNMTreeView->itemNew.hItem);
-
-	bool bControlPressed = QtUtil::IsModifierKeyDown(Qt::ControlModifier);
-	XmlNodeRef XMLNode;
-	XMLNode = pEditor->CreateXML(bControlPressed ? FLARECLIPBOARDTYPE_COPY : FLARECLIPBOARDTYPE_CUT);
-	if (XMLNode == NULL)
-		return;
-
-	LensFlareUtil::BeginDragDrop(*this, pNMTreeView->ptDrag, XMLNode);
+	const bool copy = QGuiApplication::keyboardModifiers().testFlag(Qt::ControlModifier);
+	XmlNodeRef xmlNode = pEditor->CreateXML(copy ? FLARECLIPBOARDTYPE_COPY : FLARECLIPBOARDTYPE_CUT);
+	if (xmlNode)
+		LensFlareUtil::BeginDragDrop(*this, viewport()->mapFromGlobal(QCursor::pos()), xmlNode);
 }
 
-void CLensFlareItemTree::OnMouseMove(UINT nFlags, CPoint point)
+void CLensFlareItemTree::mouseMoveEvent(QMouseEvent* pEvent)
 {
-	LensFlareUtil::MoveDragDrop(*this, point, &functor(*this, &CLensFlareItemTree::UpdateLensFlareItem));
-	__super::OnMouseMove(nFlags, point);
+	LensFlareUtil::MoveDragDrop(*this, pEvent->pos(), [this](QTreeWidgetItem* pItem, const QPoint& globalPos)
+	{
+		UpdateLensFlareItem(pItem, globalPos);
+	});
+	CLensFlareTreeWidget::mouseMoveEvent(pEvent);
 }
 
-void CLensFlareItemTree::OnLButtonUp(UINT nFlags, CPoint point)
+void CLensFlareItemTree::mouseReleaseEvent(QMouseEvent* pEvent)
 {
-	LensFlareUtil::EndDragDrop(*this, point, &functor(*this, &CLensFlareItemTree::Drop));
-	__super::OnLButtonUp(nFlags, point);
+	LensFlareUtil::EndDragDrop(*this, pEvent->pos(), [this](XmlNodeRef xmlNode, const QPoint& globalPos)
+	{
+		Drop(xmlNode, globalPos);
+	});
+	CLensFlareTreeWidget::mouseReleaseEvent(pEvent);
 }
 
-void CLensFlareItemTree::UpdateLensFlareItem(HTREEITEM hSelectedItem, const CPoint& screenPos)
+void CLensFlareItemTree::UpdateLensFlareItem(QTreeWidgetItem* pSelectedItem, const QPoint& screenPos)
 {
-	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
+	auto* pEditor = CLensFlareEditor::GetLensFlareEditor();
 	if (!pEditor)
 		return;
 
 	if (pEditor->IsPointInLensFlareElementTree(screenPos))
 	{
-		CLensFlareElementTree* pElementTree = pEditor->GetLensFlareElementTree();
-		if (pElementTree)
+		if (auto* pElementTree = pEditor->GetLensFlareElementTree())
 			pElementTree->UpdateDraggingFromOtherWindow();
 	}
-	else if (pEditor->IsPointInLensFlareItemTree(screenPos))
+	else if (pEditor->IsPointInLensFlareItemTree(screenPos) && pSelectedItem)
 	{
-		if (hSelectedItem)
-			pEditor->UpdateLensFlareItem(pEditor->GetLensFlareItem(hSelectedItem));
+		pEditor->UpdateLensFlareItem(pEditor->GetLensFlareItem(pSelectedItem));
 	}
 }
 
-void CLensFlareItemTree::Drop(XmlNodeRef xmlNode, const CPoint& screenPos)
+void CLensFlareItemTree::Drop(XmlNodeRef xmlNode, const QPoint& screenPos)
 {
-	if (xmlNode == NULL)
+	if (!xmlNode)
 		return;
 
-	CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor();
+	auto* pEditor = CLensFlareEditor::GetLensFlareEditor();
 	if (!pEditor)
 		return;
 
 	if (pEditor->IsPointInLensFlareElementTree(screenPos))
 	{
-		CLensFlareElementTree* pElementTree = pEditor->GetLensFlareElementTree();
-		if (pElementTree)
+		if (auto* pElementTree = pEditor->GetLensFlareElementTree())
 		{
 			pElementTree->SelectTreeItemByCursorPos();
 			CUndo undo("Copy/Cut & Paste library item");
@@ -111,65 +106,60 @@ void CLensFlareItemTree::Drop(XmlNodeRef xmlNode, const CPoint& screenPos)
 	}
 	else
 	{
-		CViewport* pViewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(screenPos);
-		if (pViewport)
-			AssignLensFlareToLightEntity(xmlNode, screenPos);
+		AssignLensFlareToLightEntity(xmlNode, screenPos);
 	}
 }
 
-void CLensFlareItemTree::AssignLensFlareToLightEntity(XmlNodeRef xmlNode, const CPoint& screenPos) const
+void CLensFlareItemTree::AssignLensFlareToLightEntity(XmlNodeRef xmlNode, const QPoint& screenPos) const
 {
-	CViewport* pViewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(screenPos);
-	if (pViewport == NULL)
+	POINT point { screenPos.x(), screenPos.y() };
+	CViewport* pViewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(point);
+	if (!pViewport)
 		return;
 
-	CPoint viewportPos(screenPos);
-	pViewport->ScreenToClient(&viewportPos);
+	pViewport->ScreenToClient(&point);
 	HitContext hit(pViewport);
-	if (!pViewport->HitTest(viewportPos, hit))
+	if (!pViewport->HitTest(point, hit))
 		return;
 
-	if (hit.object && dynamic_cast<const CEntityObject*>(hit.object))
-	{
-		CEntityObject* pEntity = (CEntityObject*)hit.object;
-		if (pEntity->IsLight() && xmlNode->getChildCount() > 0)
-		{
-			LensFlareUtil::SClipboardData clipboardData;
-			clipboardData.FillThisFromXmlNode(xmlNode->getChild(0));
-			CLensFlareItem* pLensFlareItem = (CLensFlareItem*)GetIEditorImpl()->GetLensFlareManager()->FindItemByName(clipboardData.m_LensFlareFullPath);
-			if (!pLensFlareItem)
-				return;
-			CUndo undo("Assign a lens flare item to a light entity");
-			pEntity->ApplyOptics(clipboardData.m_LensFlareFullPath, pLensFlareItem->GetOptics());
-		}
-	}
+	auto* pEntity = hit.object ? dynamic_cast<CEntityObject*>(hit.object) : nullptr;
+	if (!pEntity || !pEntity->IsLight() || xmlNode->getChildCount() == 0)
+		return;
+
+	LensFlareUtil::SClipboardData clipboardData;
+	clipboardData.FillThisFromXmlNode(xmlNode->getChild(0));
+	auto* pLensFlareItem = static_cast<CLensFlareItem*>(GetIEditorImpl()->GetLensFlareManager()->FindItemByName(clipboardData.m_LensFlareFullPath));
+	if (!pLensFlareItem)
+		return;
+
+	CUndo undo("Assign a lens flare item to a light entity");
+	pEntity->ApplyOptics(clipboardData.m_LensFlareFullPath, pLensFlareItem->GetOptics());
 }
 
 bool CLensFlareItemTree::SelectItemByCursorPos(bool* pOutChanged)
 {
-	HTREEITEM hOldItem = GetSelectedItem();
-	HTREEITEM hItem = LensFlareUtil::GetTreeItemByHitTest(*this);
-	if (hItem == NULL)
+	QTreeWidgetItem* pOldItem = currentItem();
+	QTreeWidgetItem* pItem = LensFlareUtil::GetTreeItemByHitTest(*this);
+	if (!pItem)
 		return false;
-	SelectItem(hItem);
+	setCurrentItem(pItem);
 	if (pOutChanged)
-		*pOutChanged = hOldItem != hItem;
+		*pOutChanged = pOldItem != pItem;
 	return true;
 }
 
 void CLensFlareItemTree::UpdateDraggingFromOtherWindow()
 {
-	bool bChanged(false);
-	SelectItemByCursorPos(&bChanged);
-	HTREEITEM hItem = GetSelectedItem();
-	if (hItem)
+	bool changed = false;
+	SelectItemByCursorPos(&changed);
+	if (QTreeWidgetItem* pItem = currentItem())
 	{
-		if (ItemHasChildren(hItem))
+		if (pItem->childCount() && !pItem->isExpanded())
 		{
-			if (Expand(hItem, TVE_EXPAND))
-				bChanged = true;
+			pItem->setExpanded(true);
+			changed = true;
 		}
 	}
-	if (bChanged)
-		RedrawWindow();
+	if (changed)
+		viewport()->update();
 }

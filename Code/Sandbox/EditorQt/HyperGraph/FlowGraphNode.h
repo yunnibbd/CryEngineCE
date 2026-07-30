@@ -29,13 +29,13 @@ public:
 	virtual void           OnInputsChanged() override;
 	virtual void           OnEnteringGameMode() override;
 	virtual void           Unlinked(bool bInput) override;
-	virtual CString        GetPortName(const CHyperNodePort& port) override;
+	virtual string         GetPortName(const CHyperNodePort& port) override;
 	virtual void           PostClone(CBaseObject* pFromObject, CObjectCloneContext& ctx) override;
 	virtual Gdiplus::Color GetCategoryColor() const override;
 	virtual void           DebugPortActivation(TFlowPortId port, const char* value, bool bIsInitializationStep) override;
 	virtual bool           IsPortActivationModified(const CHyperNodePort* port = nullptr) const override;
 	virtual void           ClearDebugPortActivation() override;
-	virtual CString        GetDebugPortValue(const CHyperNodePort& pp) override;
+	virtual string         GetDebugPortValue(const CHyperNodePort& pp) override;
 	virtual void           ResetDebugPortActivation(CHyperNodePort* port) override;
 	virtual bool           GetAdditionalDebugPortInformation(const CHyperNodePort& pp, bool& bOutIsInitialization) override;
 	virtual bool           IsDebugPortActivated(CHyperNodePort* port) const override;
@@ -72,12 +72,12 @@ public:
 	void                 SetInputs(bool bActivate, bool bForceResetEntities = false);
 	virtual CVarBlock*   GetInputsVarBlock();
 
-	virtual CString      GetTitle() const;
+	virtual string       GetTitle() const;
 
 	virtual IUndoObject* CreateUndo();
 protected:
 	virtual bool         IsEntityValid() const;
-	virtual CString      GetEntityTitle() const;
+	virtual string       GetEntityTitle() const;
 
 protected:
 	CryGUID                       m_entityGuid;

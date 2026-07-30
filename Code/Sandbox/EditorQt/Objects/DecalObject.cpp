@@ -352,7 +352,7 @@ void CDecalObject::MouseCallbackImpl(CViewport* view, EMouseEvent event, POINT& 
 	}
 	else
 	{
-		static CPoint s_prevMousePos;
+		static SEditorPoint s_prevMousePos;
 
 		enum EInputMode
 		{
@@ -440,7 +440,7 @@ void CDecalObject::MouseCallbackImpl(CViewport* view, EMouseEvent event, POINT& 
 	}
 }
 
-int CDecalObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CDecalObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown || event == eMouseLUp)
 	{

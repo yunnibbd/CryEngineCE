@@ -11,7 +11,6 @@
 #include "SequencerSequence.h"
 #include "SequencerDopeSheet.h"
 #include "SequencerUndo.h"
-#include "Dialogs/ToolbarDialog.h"
 
 #include "Util/Clipboard.h"
 
@@ -20,7 +19,6 @@
 #include "Objects/EntityObject.h"
 #include "ViewManager.h"
 #include "RenderViewport.h"
-#include "Util/MFCUtil.h"
 #include "SequencerTrack.h"
 #include "SequencerNode.h"
 
@@ -28,8 +26,17 @@
 #include "MannPreferences.h"
 #include "FragmentTrack.h"
 #include "Controls/QuestionDialog.h"
-
-#define EDIT_DISABLE_GRAY_COLOR RGB(180, 180, 180)
+#include <QAction>
+#include <QContextMenuEvent>
+#include <QCursor>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QMenu>
+#include <QMimeData>
+#include <QMouseEvent>
+#include <QScrollBar>
 
 namespace
 {
@@ -52,132 +59,68 @@ enum EMenuItem
 };
 }
 
-const int kIconFromParamID[SEQUENCER_PARAM_TOTAL] = { 0, 0, 14, 3, 10, 13 };
-const int kIconFromNodeType[SEQUENCER_NODE_TOTAL] = { 1, 1, 1, 1, 1, 2 };
-
-class CMannNodesCtrlDropTarget : public COleDropTarget
+CMannNodesCtrl::CRecord::~CRecord()
 {
-public:
+	for (CRecord* pChild : m_children)
+		delete pChild;
+}
 
-	CMannNodesCtrlDropTarget(CMannNodesCtrl* dlg)
-		: m_pDlg(dlg)
-	{}
-
-	virtual DROPEFFECT OnDragEnter(CWnd* pWnd, COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
-	{
-		// Check for dropping an animation into the Fragment editor in a context
-		if (nullptr != m_pDlg->IsPointValidForAnimationInContextDrop(point, pDataObject))
-		{
-			return DROPEFFECT_MOVE;
-		}
-
-		return DROPEFFECT_NONE;
-	}
-
-	virtual DROPEFFECT OnDragOver(CWnd* pWnd, COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
-	{
-		// Do the same as the enter
-		return OnDragEnter(pWnd, pDataObject, dwKeyState, point);
-	}
-
-	virtual BOOL OnDrop(CWnd* pWnd, COleDataObject* pDataObject, DROPEFFECT dropEffect, CPoint point)
-	{
-		// Check for dropping an animation into the Fragment editor in an animation layer
-		CMannNodesCtrl::SItemInfo* pItemInfo = m_pDlg->IsPointValidForAnimationInContextDrop(point, pDataObject);
-		if (nullptr == pItemInfo)
-		{
-			return false;
-		}
-		return m_pDlg->CreatePointForAnimationInContextDrop(pItemInfo, point, pDataObject);
-	}
-
-private:
-
-	CMannNodesCtrl* m_pDlg;
-};
-
-BEGIN_MESSAGE_MAP(CMannNodesCtrl, CTreeCtrlReport)
-ON_NOTIFY_REFLECT(NM_CLICK, OnNMLclick)
-ON_NOTIFY_REFLECT(NM_RCLICK, OnNMRclick)
-ON_WM_SIZE()
-ON_WM_ERASEBKGND()
-END_MESSAGE_MAP()
+void CMannNodesCtrl::CRecord::AddChild(CRecord* pChild)
+{
+	if (!pChild)
+		return;
+	pChild->m_pParent = this;
+	m_children.push_back(pChild);
+}
 
 //////////////////////////////////////////////////////////////////////////
-CMannNodesCtrl::CMannNodesCtrl()
-	: CTreeCtrlReport()
-	, m_pDropTarget(nullptr)
+CMannNodesCtrl::CMannNodesCtrl(QWidget* pParent)
+	: QTreeWidget(pParent)
 {
-	m_sequence = 0;
-	m_keysCtrl = 0;
-
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_SEQUENCER_NODES, 16, RGB(255, 0, 255));
-	SetImageList(&m_imageList);
-
-	CXTPReportColumn* pNodeCol
-	  = AddColumn(new CXTPReportColumn(eCOLUMN_NODE, _T("Node"), 150, TRUE, XTP_REPORT_NOICON, FALSE, TRUE));
-	pNodeCol->SetTreeColumn(true);
-	pNodeCol->SetSortable(FALSE);
-
-	CXTPReportColumn* pMuteCol = AddColumn(new CXTPReportColumn(eCOLUMN_MUTE, _T("Mute"), 20, TRUE, XTP_REPORT_NOICON, FALSE, TRUE));
-	pMuteCol->SetTreeColumn(false);
-	pMuteCol->SetSortable(FALSE);
-	pMuteCol->SetHeaderAlignment(DT_RIGHT);
-	pMuteCol->SetAlignment(DT_RIGHT);
-	pMuteCol->SetAutoSize(FALSE);
-	pMuteCol->EnableResize(FALSE);
-
-	ShowHeader(FALSE);
-
-	SetMultipleSelection(TRUE);
-
-	SetGroupRowsBold(TRUE);
-	//SetTreeIndent(30);
-
-	GetReportHeader()->AllowColumnRemove(FALSE);
-	GetReportHeader()->AllowColumnSort(FALSE);
-
-	AllowEdit(FALSE);
-
-	m_bEditLock = false;
+	setColumnCount(2);
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::ExtendedSelection);
+	setDragEnabled(true);
+	setAcceptDrops(true);
+	setDragDropMode(QAbstractItemView::DragDrop);
+	setDropIndicatorShown(true);
+	setAutoScroll(true);
+	setUniformRowHeights(false);
+	header()->setStretchLastSection(false);
+	header()->setSectionResizeMode(eCOLUMN_NODE, QHeaderView::Stretch);
+	header()->setSectionResizeMode(eCOLUMN_MUTE, QHeaderView::Fixed);
+	header()->resizeSection(eCOLUMN_MUTE, 28);
+	connect(this, &QTreeWidget::itemSelectionChanged, this, &CMannNodesCtrl::OnSelectionChanged);
+	connect(this, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem*) { SyncKeyCtrl(); });
+	connect(this, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem*) { SyncKeyCtrl(); });
+	connect(verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int) { SyncKeyCtrl(); });
 };
 
 //////////////////////////////////////////////////////////////////////////
 CMannNodesCtrl::~CMannNodesCtrl()
 {
-	if (nullptr != m_pDropTarget)
-	{
-		delete m_pDropTarget;
-	}
+	DeleteAllRecords();
 };
 
 //////////////////////////////////////////////////////////////////////////
 void CMannNodesCtrl::SetSequence(CSequencerSequence* seq)
 {
-	const int topRowIndex = (m_sequence == seq) ? GetTopRowIndex() : 0;
+	const float scrollPos = (m_sequence == seq) ? SaveVerticalScrollPos() : 0.0f;
 
 	//int64 time1 = gEnv->pTimer->GetAsyncTime().GetValue();
-	m_itemInfos.clear();
-	//int64 time2 = gEnv->pTimer->GetAsyncTime().GetValue();
-	DeleteAllItems();
+	DeleteAllRecords();
 	//int64 time3 = gEnv->pTimer->GetAsyncTime().GetValue();
 	m_sequence = seq;
 	//int64 time4 = gEnv->pTimer->GetAsyncTime().GetValue();
 
 	Reload();
 	//int64 time5 = gEnv->pTimer->GetAsyncTime().GetValue();
-	m_keysCtrl->Invalidate();
+	m_keysCtrl->update();
 	//int64 time6 = gEnv->pTimer->GetAsyncTime().GetValue();
-
-	if (nullptr == m_pDropTarget)
-	{
-		m_pDropTarget = new CMannNodesCtrlDropTarget(this);
-		m_pDropTarget->Register(this);
-	}
 
 	//CryLog("CMannNodesCtrl::SetSequence %" PRIi64 " %" PRIi64 " %" PRIi64 " %" PRIi64 " %" PRIi64 " %" PRIi64 , time1, time2, time3, time4, time5, time6);
 
-	SetTopRow(topRowIndex);
+	RestoreVerticalScrollPos(scrollPos);
 	SyncKeyCtrl();
 }
 
@@ -185,17 +128,50 @@ void CMannNodesCtrl::SetSequence(CSequencerSequence* seq)
 void CMannNodesCtrl::Reload()
 {
 	const float fScrollPos = SaveVerticalScrollPos();
-
-	//int64 time1 = gEnv->pTimer->GetAsyncTime().GetValue();
-	__super::Reload();
-	//int64 time2 = gEnv->pTimer->GetAsyncTime().GetValue();
+	DeleteAllRecords();
+	OnFillItems();
+	for (CRecord* pRecord : m_rootRecords)
+		BuildTreeItem(pRecord);
 
 	RestoreVerticalScrollPos(fScrollPos);
-
 	SyncKeyCtrl();
-	//int64 time3 = gEnv->pTimer->GetAsyncTime().GetValue();
+}
 
-	//CryLog("CMannNodesCtrl::Reload %" PRIi64 " %" PRIi64 " %" PRIi64 , time1, time2, time3);
+void CMannNodesCtrl::DeleteAllRecords()
+{
+	clear();
+	for (CRecord* pRecord : m_rootRecords)
+		delete pRecord;
+	m_rootRecords.clear();
+	m_itemInfos.clear();
+}
+
+void CMannNodesCtrl::AddRootRecord(CRecord* pRecord)
+{
+	if (pRecord)
+		m_rootRecords.push_back(pRecord);
+}
+
+void CMannNodesCtrl::BuildTreeItem(CRecord* pRecord, QTreeWidgetItem* pParentItem)
+{
+	if (!pRecord)
+		return;
+	pRecord->m_pItem = pParentItem ? new QTreeWidgetItem(pParentItem) : new QTreeWidgetItem(this);
+	pRecord->m_pItem->setText(eCOLUMN_NODE, QString::fromUtf8(pRecord->m_name.c_str()));
+	pRecord->m_pItem->setData(eCOLUMN_NODE, Qt::UserRole, QVariant::fromValue<qulonglong>(reinterpret_cast<quintptr>(pRecord)));
+	pRecord->m_pItem->setSizeHint(eCOLUMN_NODE, QSize(0, pRecord->m_itemHeight));
+	QFont font = pRecord->m_pItem->font(eCOLUMN_NODE);
+	font.setBold(pRecord->m_bIsGroup || (pRecord->node && !pRecord->track));
+	pRecord->m_pItem->setFont(eCOLUMN_NODE, font);
+	UpdateMuteCell(pRecord);
+	for (CRecord* pChild : pRecord->m_children)
+		BuildTreeItem(pChild, pRecord->m_pItem);
+	pRecord->m_pItem->setExpanded(pRecord->m_expanded);
+}
+
+CMannNodesCtrl::CRecord* CMannNodesCtrl::RecordForItem(QTreeWidgetItem* pItem) const
+{
+	return pItem ? reinterpret_cast<CRecord*>(pItem->data(eCOLUMN_NODE, Qt::UserRole).toULongLong()) : nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -220,65 +196,28 @@ void CMannNodesCtrl::FillTracks(CRecord* pNodeRecord, CSequencerNode* node)
 		if (!node->GetParamInfoFromId(type, paramInfo))
 			continue;
 
-		int nImage = GetIconIndexForParam(type);
 		CRecord* pTrackRecord = new CRecord(false, paramInfo.name);
 		pTrackRecord->SetItemHeight(gMannequinPreferences.trackSize + 2);
-
-		CXTPReportRecordItem* pTrackItem = new CXTPReportRecordItemText(paramInfo.name);
-		pTrackRecord->AddItem(pTrackItem);
-		pTrackItem->SetIconIndex(nImage);
-		pTrackItem->SetTextColor(::GetSysColor(COLOR_HIGHLIGHT));
 
 		pTrackRecord->node = node;
 		pTrackRecord->track = track;
 		pTrackRecord->paramId = type;
 
-		if (track)
-		{
-			if ((type == SEQUENCER_PARAM_ANIMLAYER) || (type == SEQUENCER_PARAM_PROCLAYER))
-			{
-				pTrackItem = pTrackRecord->AddItem(new CXTPReportRecordItemIcon());
-				int nMuteIcon = GetIconIndexForMute(pTrackRecord);
-				pTrackItem->SetIconIndex(nMuteIcon);
-			}
-		}
-
 		m_itemInfos.push_back(pTrackRecord);
-
-		pNodeRecord->GetChilds()->Add(pTrackRecord);
+		pNodeRecord->AddChild(pTrackRecord);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-int CMannNodesCtrl::GetIconIndexForParam(ESequencerParamType type) const
+void CMannNodesCtrl::UpdateMuteCell(CRecord* pRecord)
 {
-	return kIconFromParamID[type];
-}
-
-//////////////////////////////////////////////////////////////////////////
-int CMannNodesCtrl::GetIconIndexForNode(ESequencerNodeType type) const
-{
-	return kIconFromNodeType[type];
-}
-
-//////////////////////////////////////////////////////////////////////////
-int CMannNodesCtrl::GetIconIndexForMute(SItemInfo* pItem) const
-{
-	int icon = MUTE_TRACK_ICON_UNMUTED;
-
-	if (pItem)
-	{
-		if (pItem->track)
-		{
-			icon = pItem->track->IsMuted() ? MUTE_TRACK_ICON_MUTED : MUTE_TRACK_ICON_UNMUTED;
-		}
-		else if (pItem->node)
-		{
-			icon = pItem->node->IsMuted() ? MUTE_NODE_ICON_MUTED : MUTE_NODE_ICON_UNMUTED;
-		}
-	}
-
-	return icon;
+	if (!pRecord || !pRecord->m_pItem)
+		return;
+	const bool canMute = pRecord->track || pRecord->node;
+	const bool muted = pRecord->track ? pRecord->track->IsMuted() : (pRecord->node && pRecord->node->IsMuted());
+	pRecord->m_pItem->setText(eCOLUMN_MUTE, canMute ? (muted ? QStringLiteral("M") : QStringLiteral("○")) : QString());
+	pRecord->m_pItem->setTextAlignment(eCOLUMN_MUTE, Qt::AlignCenter);
+	pRecord->m_pItem->setToolTip(eCOLUMN_MUTE, canMute ? (muted ? tr("Muted") : tr("Unmuted")) : QString());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -294,32 +233,19 @@ void CMannNodesCtrl::FillNodes(CRecord* pRecord)
 	{
 		CSequencerNode* node = seq->GetNode(i);
 
-		int nNodeImage = GetIconIndexForNode(node->GetType());
-		CString nodeName = node->GetName();
+		string nodeName = node->GetName();
 
 		CRecord* pNodeRecord = new CRecord(false, nodeName);
 		pNodeRecord->SetItemHeight(16 + 2);
-		CXTPReportRecordItem* pNodeItem = new CXTPReportRecordItemText(nodeName);
-		pNodeRecord->AddItem(pNodeItem);
-		pNodeItem->SetIconIndex(nNodeImage);
-		pNodeItem->SetBold(TRUE);
 
 		pNodeRecord->node = node;
 		pNodeRecord->track = 0;
 		pNodeRecord->paramId = 0;
 
-		if (node)
-		{
-			pNodeItem = pNodeRecord->AddItem(new CXTPReportRecordItemIcon());
-			int nMuteIcon = GetIconIndexForMute(pNodeRecord);
-			pNodeItem->SetIconIndex(nMuteIcon);
-		}
-
 		m_itemInfos.push_back(pNodeRecord);
 
-		pNodeRecord->SetExpanded(node->GetStartExpanded());
-
-		pRecord->GetChilds()->Add(pNodeRecord);
+		pNodeRecord->m_expanded = node->GetStartExpanded();
+		pRecord->AddChild(pNodeRecord);
 
 		FillTracks(pNodeRecord, node);
 	}
@@ -336,26 +262,16 @@ void CMannNodesCtrl::OnFillItems()
 
 	string seqName = seq->GetName();
 	CRecord* pRootGroupRec = new CRecord(true, seqName.c_str());
-	CXTPReportRecordItem* pRootItem = new CXTPReportRecordItemText(seqName.c_str());
-	pRootItem->SetBold(TRUE);
 	pRootGroupRec->SetItemHeight(24);
-	pRootGroupRec->AddItem(pRootItem);
-	pRootGroupRec->SetExpanded(TRUE);
-
-	AddRecord(pRootGroupRec);
+	pRootGroupRec->m_expanded = true;
+	AddRootRecord(pRootGroupRec);
 
 	FillNodes(pRootGroupRec);
 
 	// Additional empty record like space for scrollbar in key control
 	CRecord* pGroupRec = new CRecord();
 	pGroupRec->SetItemHeight(18);
-	AddRecord(pGroupRec);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannNodesCtrl::OnItemExpanded(CXTPReportRow* pRow, bool bExpanded)
-{
-	SyncKeyCtrl();
+	AddRootRecord(pGroupRec);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -376,10 +292,11 @@ void CMannNodesCtrl::OnSelectionChanged()
 		}
 	}
 
-	int nCount = GetSelectedRows()->GetCount();
-	for (int i = 0; i < nCount; i++)
+	for (QTreeWidgetItem* pItem : selectedItems())
 	{
-		CRecord* pRecord = (CRecord*)GetSelectedRows()->GetAt(i)->GetRecord();
+		CRecord* pRecord = RecordForItem(pItem);
+		if (!pRecord)
+			continue;
 		if (!pRecord->track)
 			continue;
 
@@ -398,6 +315,23 @@ void CMannNodesCtrl::OnSelectionChanged()
 	GetIEditorImpl()->Notify(eNotify_OnUpdateSequencerKeySelection);
 }
 
+std::vector<CMannNodesCtrl::CRecord*> CMannNodesCtrl::VisibleRecords() const
+{
+	std::vector<CRecord*> records;
+	std::function<void(CRecord*)> appendVisible = [&](CRecord* pRecord)
+	{
+		records.push_back(pRecord);
+		if (pRecord->m_pItem && pRecord->m_pItem->isExpanded())
+		{
+			for (CRecord* pChild : pRecord->m_children)
+				appendVisible(pChild);
+		}
+	};
+	for (CRecord* pRecord : m_rootRecords)
+		appendVisible(pRecord);
+	return records;
+}
+
 //////////////////////////////////////////////////////////////////////////
 void CMannNodesCtrl::SyncKeyCtrl()
 {
@@ -409,18 +343,14 @@ void CMannNodesCtrl::SyncKeyCtrl()
 	if (!m_sequence)
 		return;
 
-	// Forces ctrl to be drawn first.
-	UpdateWindow();
-
-	CXTPReportRows* pRows = GetRows();
-	int nNumRows = pRows->GetCount();
-	for (int i = GetTopRowIndex(); i < nNumRows; i++)
+	viewport()->update();
+	for (CRecord* pRecord : VisibleRecords())
 	{
-		CXTPReportRow* pRow = pRows->GetAt(i);
-		if (!pRow->IsItemsVisible())
+		const QRect rowRect = visualItemRect(pRecord->m_pItem);
+		if (rowRect.bottom() < 0)
+			continue;
+		if (rowRect.top() >= viewport()->height())
 			break;
-
-		CRecord* pRecord = (CRecord*)pRow->GetRecord();
 
 		const int nItemHeight = pRecord->GetItemHeight();
 
@@ -447,14 +377,11 @@ void CMannNodesCtrl::SyncKeyCtrl()
 //////////////////////////////////////////////////////////////////////////
 void CMannNodesCtrl::ExpandNode(CSequencerNode* node)
 {
-	CXTPReportRows* pRows = GetRows();
-	for (int i = 0, nNumRows = pRows->GetCount(); i < nNumRows; i++)
+	for (CRecord* pRecord : m_itemInfos)
 	{
-		CXTPReportRow* pRow = pRows->GetAt(i);
-		CRecord* pRecord = (CRecord*)pRow->GetRecord();
 		if (pRecord && pRecord->node == node)
 		{
-			pRow->SetExpanded(TRUE);
+			pRecord->m_pItem->setExpanded(true);
 			break;
 		}
 	}
@@ -464,41 +391,24 @@ void CMannNodesCtrl::ExpandNode(CSequencerNode* node)
 //////////////////////////////////////////////////////////////////////////
 bool CMannNodesCtrl::IsNodeExpanded(CSequencerNode* node)
 {
-	CXTPReportRows* pRows = GetRows();
-
-	if (!pRows)
-		return FALSE;
-
-	const int nNumRows = pRows->GetCount();
-	for (int i = 0; i < nNumRows; ++i)
+	for (CRecord* pRecord : m_itemInfos)
 	{
-		CXTPReportRow* pRow = pRows->GetAt(i);
-
-		if (!pRow)
-			continue;
-
-		CRecord* pRecord = (CRecord*)pRow->GetRecord();
 		if (pRecord && pRecord->node == node)
-		{
-			return pRow->IsExpanded();
-		}
+			return pRecord->m_pItem->isExpanded();
 	}
-
-	return FALSE;
+	return false;
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CMannNodesCtrl::SelectNode(const char* sName)
 {
-	CXTPReportRows* pRows = GetRows();
-	for (int i = 0, nNumRows = pRows->GetCount(); i < nNumRows; i++)
+	clearSelection();
+	for (CRecord* pRecord : m_itemInfos)
 	{
-		CXTPReportRow* pRow = pRows->GetAt(i);
-		CRecord* pRecord = (CRecord*)pRow->GetRecord();
-		pRow->SetSelected(FALSE);
 		if (pRecord && pRecord->node != NULL && stricmp(pRecord->node->GetName(), sName) == 0)
 		{
-			pRow->SetSelected(TRUE);
+			pRecord->m_pItem->setSelected(true);
+			setCurrentItem(pRecord->m_pItem);
 			break;
 		}
 	}
@@ -506,97 +416,35 @@ void CMannNodesCtrl::SelectNode(const char* sName)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannNodesCtrl::OnVerticalScroll(UINT nSBCode, UINT nPos, CScrollBar* pScrollBar)
+void CMannNodesCtrl::mousePressEvent(QMouseEvent* pEvent)
 {
-	SyncKeyCtrl();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannNodesCtrl::OnNMLclick(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	CPoint point;
-
-	SItemInfo* pItemInfo = 0;
-	uint32 column = 0;
-
-	if (!m_sequence)
-		return;
-
-	// Find node under mouse.
-	GetCursorPos(&point);
-	ScreenToClient(&point);
-	// Select the item that is at the point myPoint.
-
-	CXTPReportRow* pRow = HitTest(point);
-	if (pRow)
+	QTreeWidget::mousePressEvent(pEvent);
+	if (pEvent->button() == Qt::LeftButton && columnAt(pEvent->pos().x()) == eCOLUMN_MUTE)
 	{
-		pItemInfo = (SItemInfo*)pRow->GetRecord();
-
-		// test which column we clicked on
-		CXTPReportRecordItem* pRowItem = pRow->HitTest(point);
-		for (uint32 i = 0; i < pRow->GetRecord()->GetItemCount(); ++i)
-		{
-			if (pRowItem == pRow->GetRecord()->GetItem(i))
-			{
-				column = i;
-				break;
-			}
-		}
-	}
-
-	if (column == eCOLUMN_MUTE)
-	{
-		if (pItemInfo)
+		if (SItemInfo* pItemInfo = RecordForItem(itemAt(pEvent->pos())))
 		{
 			if (pItemInfo->track || pItemInfo->node)
 			{
 				ToggleMute(pItemInfo);
 				RefreshTracks();
+				UpdateMuteCell(pItemInfo);
 			}
 		}
 	}
-
-	// processed
-	*pResult = 1;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannNodesCtrl::OnNMRclick(NMHDR* pNMHDR, LRESULT* pResult)
+void CMannNodesCtrl::contextMenuEvent(QContextMenuEvent* pEvent)
 {
-	CPoint point;
-
-	SItemInfo* pItemInfo = 0;
-	uint32 column = 0;
-
 	if (!m_sequence)
 		return;
-
-	// Find node under mouse.
-	GetCursorPos(&point);
-	ScreenToClient(&point);
-	// Select the item that is at the point myPoint.
-
-	CXTPReportRow* pRow = HitTest(point);
-	if (pRow)
-	{
-		pItemInfo = (SItemInfo*)pRow->GetRecord();
-
-		// test which column we clicked on
-		CXTPReportRecordItem* pRowItem = pRow->HitTest(point);
-		for (uint32 i = 0; i < pRow->GetRecord()->GetItemCount(); ++i)
-		{
-			if (pRowItem == pRow->GetRecord()->GetItem(i))
-			{
-				column = i;
-				break;
-			}
-		}
-	}
+	SItemInfo* pItemInfo = RecordForItem(itemAt(pEvent->pos()));
+	const uint32 column = columnAt(pEvent->pos().x());
 
 	if (!pItemInfo || !pItemInfo->node)
 		return;
 
-	int cmd = ShowPopupMenu(point, pItemInfo, column);
+	int cmd = ShowPopupMenu(pEvent->pos(), pItemInfo, column);
 
 	float scrollPos = SaveVerticalScrollPos();
 
@@ -693,8 +541,154 @@ void CMannNodesCtrl::OnNMRclick(NMHDR* pNMHDR, LRESULT* pResult)
 		SyncKeyCtrl();
 	}
 
-	// processed
-	*pResult = 1;
+	pEvent->accept();
+}
+
+//////////////////////////////////////////////////////////////////////////
+void CMannNodesCtrl::startDrag(Qt::DropActions)
+{
+	m_dragRecords.clear();
+	for (QTreeWidgetItem* pItem : selectedItems())
+	{
+		CRecord* pRecord = RecordForItem(pItem);
+		if (!pRecord || !pRecord->node || pRecord->track)
+		{
+			m_dragRecords.clear();
+			return;
+		}
+		m_dragRecords.push_back(pRecord);
+	}
+	if (m_dragRecords.empty())
+		return;
+
+	auto* pMimeData = new QMimeData();
+	pMimeData->setData(MannequinDragDropHelpers::InternalNodeMimeType, QByteArrayLiteral("nodes"));
+	auto* pDrag = new QDrag(this);
+	pDrag->setMimeData(pMimeData);
+	pDrag->exec(Qt::MoveAction, Qt::MoveAction);
+	m_dragRecords.clear();
+}
+
+void CMannNodesCtrl::dragEnterEvent(QDragEnterEvent* pEvent)
+{
+	if (ValidAnimationDropRecord(pEvent->pos(), pEvent->mimeData()) ||
+		(pEvent->source() == this && pEvent->mimeData()->hasFormat(MannequinDragDropHelpers::InternalNodeMimeType)))
+		pEvent->acceptProposedAction();
+	else
+		pEvent->ignore();
+}
+
+void CMannNodesCtrl::dragMoveEvent(QDragMoveEvent* pEvent)
+{
+	if (ValidAnimationDropRecord(pEvent->pos(), pEvent->mimeData()) ||
+		(pEvent->source() == this && pEvent->mimeData()->hasFormat(MannequinDragDropHelpers::InternalNodeMimeType)))
+		pEvent->acceptProposedAction();
+	else
+		pEvent->ignore();
+}
+
+void CMannNodesCtrl::dropEvent(QDropEvent* pEvent)
+{
+	string animationName;
+	if (CRecord* pRecord = ValidAnimationDropRecord(pEvent->pos(), pEvent->mimeData(), &animationName))
+	{
+		if (CreateAnimationLayer(pRecord, animationName))
+		{
+			pEvent->acceptProposedAction();
+			return;
+		}
+	}
+	else if (pEvent->source() == this && pEvent->mimeData()->hasFormat(MannequinDragDropHelpers::InternalNodeMimeType))
+	{
+		if (ReorderDraggedNodes(RecordForItem(itemAt(pEvent->pos())), pEvent->pos()))
+		{
+			pEvent->setDropAction(Qt::MoveAction);
+			pEvent->accept();
+			return;
+		}
+	}
+	pEvent->ignore();
+}
+
+CMannNodesCtrl::CRecord* CMannNodesCtrl::ValidAnimationDropRecord(const QPoint& point, const QMimeData* pData, string* pAnimationName) const
+{
+	CMannequinDialog* pDialog = CMannequinDialog::GetCurrentInstance();
+	if (!pDialog || !pDialog->IsFragmentEditorActive() || !m_sequence || m_bEditLock)
+		return nullptr;
+	const QByteArray payload = MannequinDragDropHelpers::GetAnimationPayload(pData);
+	if (payload.isEmpty())
+		return nullptr;
+	const string animationName(payload.constData());
+	if (animationName.empty())
+		return nullptr;
+	CRecord* pRecord = RecordForItem(itemAt(point));
+	if (!pRecord || !pRecord->node || !pRecord->node->CanAddTrackForParameter(SEQUENCER_PARAM_ANIMLAYER))
+		return nullptr;
+	if (pAnimationName)
+		*pAnimationName = animationName;
+	return pRecord;
+}
+
+bool CMannNodesCtrl::CreateAnimationLayer(CRecord* pRecord, const string& animationName)
+{
+	if (!pRecord || !pRecord->node || animationName.empty() || !m_sequence)
+		return false;
+
+	CSequencerNode::SParamInfo paramInfo;
+	bool foundAnimationLayer = false;
+	for (int paramIndex = 0; paramIndex < pRecord->node->GetParamCount(); ++paramIndex)
+	{
+		if (pRecord->node->GetParamInfo(paramIndex, paramInfo) && paramInfo.paramId == SEQUENCER_PARAM_ANIMLAYER)
+		{
+			foundAnimationLayer = true;
+			break;
+		}
+	}
+	if (!foundAnimationLayer)
+		return false;
+
+	_smart_ptr<CSequencerNode> pNode = pRecord->node;
+	CAnimSequenceUndo undo(m_sequence, "Add Animation Layer");
+	CSequencerTrack* pTrack = pNode->CreateTrack(paramInfo.paramId);
+	if (!pTrack)
+		return false;
+	const int key = pTrack->CreateKey(0.0f);
+	CClipKey clipKey;
+	clipKey.m_time = 0.0f;
+	clipKey.animRef.SetByString(animationName);
+	pTrack->SetKey(key, &clipKey);
+	pTrack->SelectKey(key, true);
+	pTrack->OnChange();
+
+	Reload();
+	ExpandNode(pNode);
+	InvalidateNodes();
+	GetIEditorImpl()->Notify(eNotify_OnUpdateSequencerKeySelection);
+	return true;
+}
+
+bool CMannNodesCtrl::ReorderDraggedNodes(CRecord* pTargetRecord, const QPoint& point)
+{
+	if (!m_sequence || m_dragRecords.empty() || !pTargetRecord)
+		return false;
+
+	CSequencerNode* pTargetNode = pTargetRecord->node;
+	for (CRecord* pRecord : m_dragRecords)
+	{
+		if (!pRecord || !pRecord->node || pRecord->track || pRecord->node == pTargetNode)
+			return false;
+	}
+
+	const string firstNodeName = m_dragRecords.front()->node->GetName();
+	CAnimSequenceUndo undo(m_sequence, pTargetNode ? "Reorder Node" : "Detach Anim Node from Group");
+	const bool insertAfter = pTargetRecord->m_pItem && point.y() > visualItemRect(pTargetRecord->m_pItem).center().y();
+	for (auto it = m_dragRecords.rbegin(); it != m_dragRecords.rend(); ++it)
+		m_sequence->ReorderNode((*it)->node, pTargetNode, pTargetNode ? insertAfter : false);
+
+	Reload();
+	SelectNode(firstNodeName.c_str());
+	InvalidateNodes();
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -702,91 +696,9 @@ CMannNodesCtrl::CRecord* CMannNodesCtrl::GetSelectedNode()
 {
 	if (GetSelectedCount() == 1)
 	{
-		Records records;
-		GetSelectedRecords(records);
-		return (CRecord*)records[0];
+		return RecordForItem(selectedItems().front());
 	}
 	return 0;
-}
-
-//////////////////////////////////////////////////////////////////////////
-bool CMannNodesCtrl::OnBeginDragAndDrop(CXTPReportSelectedRows* pRows, CPoint pt)
-{
-	if (pRows->GetCount() == 0)
-		return false;
-
-	for (int i = 0; i < pRows->GetCount(); ++i)
-	{
-		CRecord* pRec = static_cast<CRecord*>((pRows->GetAt(i))->GetRecord());
-		if (!pRec || !pRec->node)
-			return false;
-		if (pRec->node && pRec->track && !pRec->IsGroup())
-			return false;
-	}
-	return __super::OnBeginDragAndDrop(pRows, pt);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannNodesCtrl::OnDragAndDrop(CXTPReportSelectedRows* pRows, CPoint absoluteCursorPos)
-{
-	if (pRows->GetCount() == 0)
-		return;
-
-	CPoint p = absoluteCursorPos;
-	ScreenToClient(&p);
-
-	CRect reportArea = GetReportRectangle();
-	if (reportArea.PtInRect(p))
-	{
-		CXTPReportRow* pTargetRow = HitTest(p);
-		bool bContainTarget = pRows->Contains(pTargetRow);
-
-		if (pTargetRow)
-		{
-			CRecord* pFirstRecordSrc = (CRecord*)(pRows->GetAt(0)->GetRecord());
-			CRecord* pRecordTrg = (CRecord*)pTargetRow->GetRecord();
-			if (pFirstRecordSrc && pRecordTrg && pFirstRecordSrc->node && pRecordTrg->node && !bContainTarget)
-			{
-				const char* srcFirstNodeName = pFirstRecordSrc->node->GetName();
-
-				CAnimSequenceUndo undo(m_sequence, "Reorder Node");
-				CSequencerNode* pTargetNode = pRecordTrg->node;
-
-				for (size_t i = 0; i < pRows->GetCount(); ++i)
-				{
-					CRecord* pRecord = static_cast<CRecord*>(pRows->GetAt(pRows->GetCount() - i - 1)->GetRecord());
-					CRect targetRect = pTargetRow->GetRect();
-					CRect upperTargetRect;
-					CPoint br = targetRect.BottomRight();
-					br.y -= targetRect.Height() / 2;
-					upperTargetRect.SetRect(targetRect.TopLeft(), br);
-					bool next = upperTargetRect.PtInRect(p) == FALSE;
-					m_sequence->ReorderNode(pRecord->node, pTargetNode, next);
-				}
-
-				InvalidateNodes();
-				SelectNode(srcFirstNodeName);
-			}
-			else
-			{
-				if (pRecordTrg && pRecordTrg == GetRows()->GetAt(0)->GetRecord())
-				{
-					CAnimSequenceUndo undo(m_sequence, "Detach Anim Node from Group");
-					for (size_t i = 0; i < pRows->GetCount(); ++i)
-					{
-						CRecord* pRecord = static_cast<CRecord*>(pRows->GetAt(pRows->GetCount() - i - 1)->GetRecord());
-						m_sequence->ReorderNode(pRecord->node, NULL, false);
-					}
-					InvalidateNodes();
-				}
-			}
-		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CMannNodesCtrl::OnItemDblClick(CXTPReportRow* pRow)
-{
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -798,10 +710,9 @@ void CMannNodesCtrl::InvalidateNodes()
 //////////////////////////////////////////////////////////////////////////
 bool CMannNodesCtrl::GetSelectedNodes(AnimNodes& nodes)
 {
-	int nCount = GetSelectedRows()->GetCount();
-	for (int i = 0; i < nCount; i++)
+	for (QTreeWidgetItem* pItem : selectedItems())
 	{
-		CRecord* pRecord = (CRecord*)GetSelectedRows()->GetAt(i)->GetRecord();
+		CRecord* pRecord = RecordForItem(pItem);
 		if (pRecord && pRecord->node)
 			stl::push_back_unique(nodes, pRecord->node);
 	}
@@ -929,7 +840,7 @@ void CMannNodesCtrl::MuteNodesRecursive(SItemInfo* pItemInfo, bool bMute)
 		{
 			pItemInfo->track->Mute(bMute);
 
-			SItemInfo* pParent = (SItemInfo*)pItemInfo->GetParentRecord();
+			SItemInfo* pParent = pItemInfo->GetParent();
 			if (pParent && pParent->node && !pParent->track && (pParent->node == pItemInfo->node))
 			{
 				uint32 mutedAnimLayerMask;
@@ -969,42 +880,29 @@ void CMannNodesCtrl::ToggleMute(SItemInfo* pItemInfo)
 
 void CMannNodesCtrl::MuteAllNodes()
 {
-	CXTPReportRecords* pRecords = GetRecords();
-	if (pRecords)
-	{
-		int numRecords = pRecords->GetCount();
-		for (int i = 0; i < numRecords; i++)
-		{
-			SItemInfo* pItem = (SItemInfo*)pRecords->GetAt(i);
-			MuteNodesRecursive(pItem, true);
-		}
-	}
+	for (SItemInfo* pItem : m_rootRecords)
+		MuteNodesRecursive(pItem, true);
 }
 
 void CMannNodesCtrl::UnmuteAllNodes()
 {
-	CXTPReportRecords* pRecords = GetRecords();
-	if (pRecords)
-	{
-		int numRecords = pRecords->GetCount();
-		for (int i = 0; i < numRecords; i++)
-		{
-			SItemInfo* pItem = (SItemInfo*)pRecords->GetAt(i);
-			MuteNodesRecursive(pItem, false);
-		}
-	}
+	for (SItemInfo* pItem : m_rootRecords)
+		MuteNodesRecursive(pItem, false);
 }
 
 void CMannNodesCtrl::RefreshTracks()
 {
+	for (SItemInfo* pItem : m_itemInfos)
+		UpdateMuteCell(pItem);
+
 	if (m_keysCtrl)
 	{
 		float fTime = m_keysCtrl->GetCurrTime();
-		if (CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->IsPaneSelected(CMannequinDialog::IDW_FRAGMENT_EDITOR_PANE))
+		if (CMannequinDialog::GetCurrentInstance()->IsFragmentEditorActive())
 			CMannequinDialog::GetCurrentInstance()->FragmentEditor()->SetTime(fTime);
-		else if (CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->IsPaneSelected(CMannequinDialog::IDW_PREVIEWER_PANE))
+		else if (CMannequinDialog::GetCurrentInstance()->IsPreviewerActive())
 			CMannequinDialog::GetCurrentInstance()->Previewer()->SetTime(fTime);
-		else if (CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->IsPaneSelected(CMannequinDialog::IDW_TRANSITION_EDITOR_PANE))
+		else if (CMannequinDialog::GetCurrentInstance()->IsTransitionEditorActive())
 			CMannequinDialog::GetCurrentInstance()->TransitionEditor()->SetTime(fTime);
 	}
 
@@ -1078,7 +976,7 @@ void CMannNodesCtrl::GenerateMuteMasks(SItemInfo* pItem, uint32& mutedAnimLayerM
 	}
 }
 
-int CMannNodesCtrl::ShowPopupMenu(CPoint point, const SItemInfo* pItemInfo, uint32 column)
+int CMannNodesCtrl::ShowPopupMenu(const QPoint& point, const SItemInfo* pItemInfo, uint32 column)
 {
 	// Create pop up menu.
 
@@ -1100,15 +998,17 @@ int CMannNodesCtrl::ShowPopupMenu(CPoint point, const SItemInfo* pItemInfo, uint
 	return 0;
 }
 
-int CMannNodesCtrl::ShowPopupMenuNode(CPoint point, const SItemInfo* pItemInfo)
+int CMannNodesCtrl::ShowPopupMenuNode(const QPoint& point, const SItemInfo* pItemInfo)
 {
-	CMenu menu;
-	CMenu menuAddTrack;
-
-	CMenu menuExpand;
-	CMenu menuCollapse;
-
-	menu.CreatePopupMenu();
+	Q_UNUSED(point);
+	QMenu menu;
+	auto addCommand = [](QMenu& target, const char* text, int command, bool enabled = true)
+	{
+		QAction* pAction = target.addAction(QObject::tr(text));
+		pAction->setData(command);
+		pAction->setEnabled(enabled);
+		return pAction;
+	};
 
 	bool onNode = false;
 
@@ -1122,30 +1022,31 @@ int CMannNodesCtrl::ShowPopupMenuNode(CPoint point, const SItemInfo* pItemInfo)
 		{
 			if (onNode)
 			{
-				menu.AppendMenu(MF_SEPARATOR, 0, "");
-				menu.AppendMenu(MF_STRING, eMenuItem_CopySelectedKeys, "Copy Selected Keys");
+				menu.addSeparator();
+				addCommand(menu, "Copy Selected Keys", eMenuItem_CopySelectedKeys);
 			}
 			else  // On a track
 			{
-				menu.AppendMenu(MF_STRING, eMenuItem_CopyKeys, "Copy Keys");
+				addCommand(menu, "Copy Keys", eMenuItem_CopyKeys);
 			}
 
-			menu.AppendMenu(MF_STRING, eMenuItem_PasteKeys, "Paste Keys");
+			addCommand(menu, "Paste Keys", eMenuItem_PasteKeys);
 
 			if (onNode)
 			{
-				menu.AppendMenu(MF_SEPARATOR, 0, "");
+				menu.addSeparator();
 
 				pItemInfo->node->InsertMenuOptions(menu);
 			}
 		}
 
 		// add layers submenu
-		menuAddTrack.CreatePopupMenu();
+		QMenu* pAddTrackMenu = nullptr;
 		bool bTracksToAdd = false;
 		if (onValidItem)
 		{
-			menu.AppendMenu(MF_SEPARATOR, 0, "");
+			menu.addSeparator();
+			pAddTrackMenu = menu.addMenu(QObject::tr("Add Layer"));
 			// List`s which tracks can be added to animation node.
 			const int validParamCount = pItemInfo->node->GetParamCount();
 			for (int i = 0; i < validParamCount; ++i)
@@ -1161,34 +1062,35 @@ int CMannNodesCtrl::ShowPopupMenuNode(CPoint point, const SItemInfo* pItemInfo)
 					continue;
 				}
 
-				menuAddTrack.AppendMenu(MF_STRING, eMenuItem_AddLayer_First + i, paramInfo.name);
+				addCommand(*pAddTrackMenu, paramInfo.name, eMenuItem_AddLayer_First + i);
 				bTracksToAdd = true;
 			}
 		}
 
-		if (bTracksToAdd)
-			menu.AppendMenu(MF_POPUP, (UINT_PTR)menuAddTrack.m_hMenu, "Add Layer");
+		if (pAddTrackMenu)
+			pAddTrackMenu->setEnabled(bTracksToAdd);
 
 		if (onTrack)
-			menu.AppendMenu(MF_STRING, eMenuItem_CopyLayer, "Copy Layer");
+			addCommand(menu, "Copy Layer", eMenuItem_CopyLayer);
 
 		if (bTracksToAdd)
 		{
 			bool canPaste = pItemInfo && pItemInfo->node && CanPasteTrack(pItemInfo->node);
-			menu.AppendMenu(MF_STRING | (canPaste ? 0 : MF_GRAYED), eMenuItem_PasteLayer, "Paste Layer");
+			addCommand(menu, "Paste Layer", eMenuItem_PasteLayer, canPaste);
 		}
 
 		if (onTrack)
-			menu.AppendMenu(MF_STRING, eMenuItem_RemoveLayer, "Remove Layer");
+			addCommand(menu, "Remove Layer", eMenuItem_RemoveLayer);
 
 		if (bTracksToAdd || onTrack)
-			menu.AppendMenu(MF_SEPARATOR, 0, "");
+			menu.addSeparator();
 
 		if (onValidItem)
 		{
-			CString str;
+			string str;
 			str.Format("%s Tracks", pItemInfo->node->GetName());
-			menu.AppendMenu(MF_STRING | MF_DISABLED, 0, str);
+			QAction* pHeading = menu.addAction(QString::fromLocal8Bit(str.c_str()));
+			pHeading->setEnabled(false);
 
 			// Show tracks in anim node.
 			{
@@ -1200,38 +1102,30 @@ int CMannNodesCtrl::ShowPopupMenuNode(CPoint point, const SItemInfo* pItemInfo)
 					if (!pItemInfo->node->GetParamInfoFromId(track->GetParameterType(), paramInfo))
 						continue;
 
-					// change hidden flag for this track.
-					int checked = MF_CHECKED;
-					if (track->GetFlags() & CSequencerTrack::SEQUENCER_TRACK_HIDDEN)
-					{
-						checked = MF_UNCHECKED;
-					}
-					menu.AppendMenu(MF_STRING | checked, eMenuItem_ShowHide_First + i, CString("  ") + paramInfo.name);
+					QAction* pAction = addCommand(menu, paramInfo.name, eMenuItem_ShowHide_First + i);
+					pAction->setCheckable(true);
+					pAction->setChecked(!(track->GetFlags() & CSequencerTrack::SEQUENCER_TRACK_HIDDEN));
 				}
 			}
 		}
 	}
 
-	GetCursorPos(&point);
-	// track menu
-
 	if (m_bEditLock)
 		SetPopupMenuLock(&menu);
 
-	int ret = CXTPCommandBars::TrackPopupMenu(&menu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON,
-	                                          point.x, point.y, this, NULL);
-
-	if (onNode)
-	{
-		pItemInfo->node->ClearMenuOptions(menu);
-	}
-
-	return ret;
+	QAction* pSelectedAction = menu.exec(QCursor::pos());
+	return pSelectedAction ? pSelectedAction->data().toInt() : 0;
 }
 
-int CMannNodesCtrl::ShowPopupMenuMute(CPoint point, const SItemInfo* pItemInfo)
+int CMannNodesCtrl::ShowPopupMenuMute(const QPoint& point, const SItemInfo* pItemInfo)
 {
-	CMenu menu;
+	Q_UNUSED(point);
+	QMenu menu;
+	auto addCommand = [&menu](const char* text, int command)
+	{
+		QAction* pAction = menu.addAction(QObject::tr(text));
+		pAction->setData(command);
+	};
 
 	if (GetSelectedCount() == 1)
 	{
@@ -1239,20 +1133,18 @@ int CMannNodesCtrl::ShowPopupMenuMute(CPoint point, const SItemInfo* pItemInfo)
 		bool onValidItem = !notOnValidItem;
 		if (onValidItem)
 		{
-			menu.CreatePopupMenu();
-
 			if (pItemInfo->track)
 			{
 				CSequencerTrack* pTrack = pItemInfo->track;
 				if (pTrack)
 				{
 					// solo not active, so mute options are available
-					menu.AppendMenu(MF_STRING, eMenuItem_SoloNode, "Mute All But This");
-					menu.AppendMenu(MF_SEPARATOR, 0, "");
-					menu.AppendMenu(MF_STRING, eMenuItem_MuteNode, pTrack->IsMuted() ? "Unmute" : "Mute");
-					menu.AppendMenu(MF_SEPARATOR, 0, "");
-					menu.AppendMenu(MF_STRING, eMenuItem_MuteAll, "Mute All");
-					menu.AppendMenu(MF_STRING, eMenuItem_UnmuteAll, "Unmute All");
+					addCommand("Mute All But This", eMenuItem_SoloNode);
+					menu.addSeparator();
+					addCommand(pTrack->IsMuted() ? "Unmute" : "Mute", eMenuItem_MuteNode);
+					menu.addSeparator();
+					addCommand("Mute All", eMenuItem_MuteAll);
+					addCommand("Unmute All", eMenuItem_UnmuteAll);
 				}
 			}
 			else if (pItemInfo->node)
@@ -1261,24 +1153,20 @@ int CMannNodesCtrl::ShowPopupMenuMute(CPoint point, const SItemInfo* pItemInfo)
 				if (pNode)
 				{
 					// solo not active, so mute options are available
-					menu.AppendMenu(MF_STRING, eMenuItem_SoloNode, "Mute All But This");
-					menu.AppendMenu(MF_SEPARATOR, 0, "");
-					menu.AppendMenu(MF_STRING, eMenuItem_MuteNode, pNode->IsMuted() ? "Unmute" : "Mute");
-					menu.AppendMenu(MF_SEPARATOR, 0, "");
-					menu.AppendMenu(MF_STRING, eMenuItem_MuteAll, "Mute All");
-					menu.AppendMenu(MF_STRING, eMenuItem_UnmuteAll, "Unmute All");
+					addCommand("Mute All But This", eMenuItem_SoloNode);
+					menu.addSeparator();
+					addCommand(pNode->IsMuted() ? "Unmute" : "Mute", eMenuItem_MuteNode);
+					menu.addSeparator();
+					addCommand("Mute All", eMenuItem_MuteAll);
+					addCommand("Unmute All", eMenuItem_UnmuteAll);
 				}
 			}
-
-			GetCursorPos(&point);
 
 			if (m_bEditLock)
 				SetPopupMenuLock(&menu);
 
-			int ret = CXTPCommandBars::TrackPopupMenu(&menu, TPM_NONOTIFY | TPM_RETURNCMD | TPM_LEFTALIGN | TPM_RIGHTBUTTON,
-			                                          point.x, point.y, this, NULL);
-
-			return ret;
+			QAction* pSelectedAction = menu.exec(QCursor::pos());
+			return pSelectedAction ? pSelectedAction->data().toInt() : 0;
 		}
 	}
 
@@ -1286,174 +1174,40 @@ int CMannNodesCtrl::ShowPopupMenuMute(CPoint point, const SItemInfo* pItemInfo)
 }
 
 //-----------------------------------------------------------------------------
-void CMannNodesCtrl::SetPopupMenuLock(CMenu* menu)
+void CMannNodesCtrl::SetPopupMenuLock(QMenu* menu)
 {
 	if (!m_bEditLock || !menu)
 		return;
 
-	UINT count = menu->GetMenuItemCount();
-	for (UINT i = 0; i < count; ++i)
+	for (QAction* pAction : menu->actions())
 	{
-		CString menuString;
-		menu->GetMenuString(i, menuString, MF_BYPOSITION);
-
-		if (menuString != "Expand" && menuString != "Collapse")
-			menu->EnableMenuItem(i, MF_DISABLED | MF_GRAYED | MF_BYPOSITION);
+		if (pAction->text() != QObject::tr("Expand") && pAction->text() != QObject::tr("Collapse"))
+			pAction->setEnabled(false);
 	}
 }
 
-void CMannNodesCtrl::OnSize(UINT nType, int cx, int cy)
+void CMannNodesCtrl::resizeEvent(QResizeEvent* pEvent)
 {
-	__super::OnSize(nType, cx, cy);
-
+	QTreeWidget::resizeEvent(pEvent);
 	SyncKeyCtrl();
 }
 
-//-----------------------------------------------------------------------------
-BOOL CMannNodesCtrl::OnEraseBkgnd(CDC* pDC)
+void CMannNodesCtrl::SetEditLock(bool lock)
 {
-	CXTPReportPaintManager* pPaintManager = GetPaintManager();
-	if (pPaintManager)
-	{
-		COLORREF backGround(COLORREF_NULL);
-		if (m_bEditLock)
-			backGround = EDIT_DISABLE_GRAY_COLOR;
-
-		pPaintManager->m_clrControlBack.SetCustomValue(backGround);
-
-	}
-	return TRUE;
+	m_bEditLock = lock;
+	setEnabled(!lock);
 }
 
 float CMannNodesCtrl::SaveVerticalScrollPos() const
 {
-	int sbMin = 0, sbMax = 0;
-	GetScrollRange(SB_VERT, &sbMin, &sbMax);
-	return float(GetTopRowIndex()) / std::max(float(sbMax - sbMin), 1.0f);
+	const QScrollBar* pScrollBar = verticalScrollBar();
+	return float(pScrollBar->value() - pScrollBar->minimum()) / std::max(float(pScrollBar->maximum() - pScrollBar->minimum()), 1.0f);
 }
 
 void CMannNodesCtrl::RestoreVerticalScrollPos(float fScrollPos)
 {
-	int sbMin = 0, sbMax = 0;
-	GetScrollRange(SB_VERT, &sbMin, &sbMax);
-	int newScrollPos = pos_directed_rounding(fScrollPos * (sbMax - sbMin) + sbMin);
-	SetTopRow(newScrollPos);
+	QScrollBar* pScrollBar = verticalScrollBar();
+	pScrollBar->setValue(pos_directed_rounding(fScrollPos * (pScrollBar->maximum() - pScrollBar->minimum()) + pScrollBar->minimum()));
 }
 
 //////////////////////////////////////////////////////////////////////////
-CMannNodesCtrl::SItemInfo* CMannNodesCtrl::IsPointValidForAnimationInContextDrop(const CPoint& pt, COleDataObject* pDataObject) const
-{
-	if (!CMannequinDialog::GetCurrentInstance()->GetDockingPaneManager()->IsPaneSelected(CMannequinDialog::IDW_FRAGMENT_EDITOR_PANE))
-	{
-		return nullptr;
-	}
-
-	UINT clipFormat = MannequinDragDropHelpers::GetAnimationNameClipboardFormat();
-	HGLOBAL hData = pDataObject->GetGlobalData(clipFormat);
-
-	if (nullptr == hData)
-	{
-		return nullptr;
-	}
-
-	string sAnimName = static_cast<char*>(GlobalLock(hData));
-	GlobalUnlock(hData);
-
-	if (sAnimName.empty())
-	{
-		return nullptr;
-	}
-
-	if (!m_sequence)
-	{
-		return nullptr;
-	}
-
-	if (m_bEditLock)
-	{
-		return nullptr;
-	}
-
-	SItemInfo* pItemInfo = 0;
-
-	// Find node under mouse.
-	CPoint point;
-	GetCursorPos(&point);
-	ScreenToClient(&point);
-
-	// Select the item that is at the point myPoint.
-	CXTPReportRow* pRow = HitTest(point);
-	if (nullptr != pRow)
-	{
-		pItemInfo = (SItemInfo*)pRow->GetRecord();
-	}
-
-	if (nullptr == pItemInfo)
-	{
-		return nullptr;
-	}
-
-	if (!pItemInfo->node)
-	{
-		return nullptr;
-	}
-
-	if (!pItemInfo->node->CanAddTrackForParameter(SEQUENCER_PARAM_ANIMLAYER))
-	{
-		return nullptr;
-	}
-	return pItemInfo;
-
-}
-
-//////////////////////////////////////////////////////////////////////////
-// Assume IsPointValidForAnimationInContextDrop returned true
-bool CMannNodesCtrl::CreatePointForAnimationInContextDrop(SItemInfo* pItemInfo, const CPoint& point, COleDataObject* pDataObject)
-{
-	// List`s which tracks can be added to animation node.
-	const unsigned int validParamCount = unsigned int (pItemInfo->node->GetParamCount());
-
-	UINT clipFormat = MannequinDragDropHelpers::GetAnimationNameClipboardFormat();
-	HGLOBAL hData = pDataObject->GetGlobalData(clipFormat);
-
-	if (nullptr == hData)
-	{
-		return false;
-	}
-
-	string sAnimName = static_cast<char*>(GlobalLock(hData));
-	GlobalUnlock(hData);
-
-	unsigned int nAnimLyrIdx = 0;
-	for (; nAnimLyrIdx < validParamCount; ++nAnimLyrIdx)
-	{
-		CSequencerNode::SParamInfo paramInfo;
-		if (!pItemInfo->node->GetParamInfo(nAnimLyrIdx, paramInfo))
-		{
-			continue;
-		}
-
-		if (SEQUENCER_PARAM_ANIMLAYER == paramInfo.paramId)
-		{
-			break;
-		}
-	}
-
-	if (nAnimLyrIdx == validParamCount)
-	{
-		return false;
-	}
-
-	_smart_ptr<CSequencerNode> pNode = pItemInfo->node;
-	AddTrack(nAnimLyrIdx, pItemInfo->node);
-	CSequencerTrack* pTrack = pNode->GetTrackByIndex(pNode->GetTrackCount() - 1);
-
-	int keyID = pTrack->CreateKey(0.0f);
-
-	CClipKey newKey;
-	newKey.m_time = 0.0f;
-	newKey.animRef.SetByString(sAnimName);
-	pTrack->SetKey(keyID, &newKey);
-	pTrack->SelectKey(keyID, true);
-	return true;
-}

@@ -7,7 +7,6 @@
 #include <Util/UserDataUtil.h>
 #include <QFileInfo>
 
-class CWnd;
 class QFocusEvent;
 
 //Internal class for IPane management.
@@ -15,8 +14,6 @@ class QTabPane : public QBaseTabPane
 {
 	Q_OBJECT
 public:
-
-	CWnd* m_MfcWnd;
 
 public:
 	QTabPane();
@@ -27,8 +24,7 @@ protected:
 
 	void          closeEvent(QCloseEvent* event);
 	virtual QSize sizeHint() const        { return m_defaultSize; }
-	// if there is an mfc widget return stored minimum size, if not let qt handle min size hint calculation
-	virtual QSize minimumSizeHint() const { return m_MfcWnd ? m_minimumSize : QBaseTabPane::minimumSizeHint(); }
+	virtual QSize minimumSizeHint() const { return QBaseTabPane::minimumSizeHint(); }
 	void focusInEvent(QFocusEvent* pEvent);
 };
 
@@ -68,12 +64,6 @@ public:
 
 	void   BringToFront(IPane* pane);
 	IPane* OpenOrCreatePane(const char* paneClassName);
-
-	//////////////////////////////////////////////////////////////////////////
-	// MFC Specific
-	CWnd* OpenMFCPane(const char* paneClassName);
-	CWnd* FindMFCPane(const char* paneClassName);
-	//////////////////////////////////////////////////////////////////////////
 
 	void                    OnIdle();
 	void                    LayoutLoaded();

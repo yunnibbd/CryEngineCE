@@ -70,8 +70,8 @@ const bool CTerrainGIGen::PrepareHeightmap(const uint32 cWidth, CFloatImage& rFl
 	//get down sampled version of heightmap
 	if (!rFloatImage.Allocate(cWidth, cWidth))
 		return false;
-	CRect fullRect(0, 0, m_pHeightMap->GetWidth(), m_pHeightMap->GetHeight());
-	m_pHeightMap->GetData(fullRect, rFloatImage.GetWidth(), CPoint(0, 0), rFloatImage, false, false);    // no smooth, no noise
+	SEditorRect fullRect(0, 0, m_pHeightMap->GetWidth(), m_pHeightMap->GetHeight());
+	m_pHeightMap->GetData(fullRect, rFloatImage.GetWidth(), SEditorPoint(0, 0), rFloatImage, false, false);    // no smooth, no noise
 	rHeightScale = cWidth * m_pHeightMap->CalcHeightScale();
 	return true;
 }

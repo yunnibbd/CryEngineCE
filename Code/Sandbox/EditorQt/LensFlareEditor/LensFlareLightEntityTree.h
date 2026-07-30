@@ -5,28 +5,26 @@
 #include "ILensFlareListener.h"
 #include <CryCore/smartptr.h>
 
+#include <QTreeWidget>
+
 struct CObjectEvent;
 class CBaseObject;
 class CEntityObject;
 
-class CLensFlareLightEntityTree : public CXTTreeCtrl, public ILensFlareChangeItemListener
+class CLensFlareLightEntityTree : public QTreeWidget, public ILensFlareChangeItemListener
 {
 public:
-	CLensFlareLightEntityTree();
-	~CLensFlareLightEntityTree();
+	explicit CLensFlareLightEntityTree(QWidget* pParent = nullptr);
+	~CLensFlareLightEntityTree() override;
 
-	void OnLensFlareDeleteItem(CLensFlareItem* pLensFlareItem);
-	void OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem);
+	void OnLensFlareDeleteItem(CLensFlareItem* pLensFlareItem) override;
+	void OnLensFlareChangeItem(CLensFlareItem* pLensFlareItem) override;
 	void OnObjectEvent(const std::vector<CBaseObject*>& objects, const CObjectEvent& event);
 
-protected:
-
-	HTREEITEM FindItem(HTREEITEM hStartItem, const CBaseObject* pObject) const;
-	void      AddLightEntity(const CEntityObject* pEntity);
+private:
+	QTreeWidgetItem* FindItem(const CBaseObject* pObject) const;
+	void             AddLightEntity(const CEntityObject* pEntity);
+	void             OnItemDoubleClicked(QTreeWidgetItem* pItem);
 
 	_smart_ptr<CLensFlareItem> m_pLensFlareItem;
-
-	DECLARE_MESSAGE_MAP()
-
-	void OnTvnItemDoubleClicked(NMHDR* pNMHDR, LRESULT* pResult);
 };

@@ -29,10 +29,9 @@ add_sources("Editor_Uber_MaterialEditorPlugin.cpp"
 end_sources()
 #END-FILE-LIST
 
-CryEditorPlugin(MaterialEditorPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins")
+CryEditorPlugin(MaterialEditorPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt)	
 target_include_directories(${THIS_PROJECT} PRIVATE ../../EditorQt/Include)
 
 target_link_libraries(${THIS_PROJECT} PRIVATE Sandbox)
-

@@ -230,9 +230,9 @@ std::vector<std::string> PyGetFlowGraphsUsingThis(const char* objName)
 		FlowGraphHelpers::FindGraphsForEntity(pEntity, flowgraphs, pEntityFG);
 		for (size_t i = 0; i < flowgraphs.size(); ++i)
 		{
-			CString name;
+			string name;
 			FlowGraphHelpers::GetHumanName(flowgraphs[i], name);
-			list.push_back(name.GetString());
+			list.push_back(name.c_str());
 		}
 	}
 
@@ -672,7 +672,7 @@ void SaveObjectsToGrpFile()
 	QString filePath = CSystemFileDialog::RunExportFile(runParams, nullptr);
 	if (!filePath.isEmpty())
 	{
-		CWaitCursor wait;
+		CScopedWaitCursor wait;
 		const CSelectionGroup* sel = GetIEditorImpl()->GetSelection();
 
 		XmlNodeRef root = XmlHelpers::CreateXmlNode("Objects");
@@ -734,7 +734,7 @@ void LoadObjectsFromGrpFile()
 		return;
 	}
 
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 
 	XmlNodeRef root = XmlHelpers::LoadXmlFromFile(filePath.toLocal8Bit().data());
 	if (!root)

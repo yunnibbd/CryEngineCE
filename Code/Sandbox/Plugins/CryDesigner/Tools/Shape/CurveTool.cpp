@@ -28,7 +28,7 @@ bool CurveTool::IsPhaseFirstStepOnPrimitiveCreation() const
 	return GetSpotListCount() == 0 && m_ArcState == eArcState_ChooseFirstPoint;
 }
 
-bool CurveTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool CurveTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	MODEL_SHELF_RECONSTRUCTOR(GetModel());
 
@@ -91,7 +91,7 @@ bool CurveTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool CurveTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool CurveTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_ArcState == eArcState_ControlMiddlePoint)
 	{
@@ -116,7 +116,7 @@ bool CurveTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-void CurveTool::PrepareArcSpots(CViewport* view, UINT nFlags, CPoint point)
+void CurveTool::PrepareArcSpots(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!ShapeTool::UpdateCurrentSpotPosition(view, nFlags, point, true))
 		return;

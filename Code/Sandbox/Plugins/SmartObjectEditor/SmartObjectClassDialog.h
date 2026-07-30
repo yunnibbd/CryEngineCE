@@ -2,58 +2,46 @@
 
 #pragma once
 
-// CSmartObjectClassDialog dialog
+#include <Controls/EditorDialog.h>
+#include <QHash>
 
-class CSmartObjectClassDialog : public CDialog
+class QLabel;
+class QPushButton;
+class QTreeWidget;
+class QTreeWidgetItem;
+
+class CSmartObjectClassDialog : public CEditorDialog
 {
-	DECLARE_DYNAMIC(CSmartObjectClassDialog)
+public:
+	CSmartObjectClassDialog(QWidget* pParent = nullptr, bool multi = false);
+
+	void SetSOClass(const string& value) { m_sSOClass = value; }
+	const string& GetSOClass() const { return m_sSOClass; }
+	void EnableOK() { m_bEnableOK = true; }
+	int DoModal();
 
 private:
-	CString   m_sSOClass;
-	CTreeCtrl m_TreeCtrl;
-	bool      m_bMultiple;
-	bool      m_bEnableOK;
+	using TSOClassesSet = std::set<string>;
 
-	typedef std::map<CString, HTREEITEM> MapStringToItem;
-	MapStringToItem m_mapStringToItem;
+	void Refresh();
+	void UpdateSelection();
+	void UpdateCheckedClasses(bool markModified);
+	void OnItemChanged(QTreeWidgetItem* pItem);
+	void OnNewBtn();
+	void OnEditBtn();
+	QTreeWidgetItem* AddItem(const char* name, const char* location, QHash<QString, QTreeWidgetItem*>& folders);
+	QTreeWidgetItem* FindItem(const char* name) const;
+	bool IsClassItem(const QTreeWidgetItem* pItem) const;
 
-	typedef std::set<CString> TSOClassesSet;
-	TSOClassesSet m_setClasses;
-	void      UpdateListCurrentClasses();
-
-	HTREEITEM FindOrInsertItem(const CString& name, HTREEITEM parent);
-	HTREEITEM ForcePath(const CString& location);
-	void      RemoveItemAndDummyParents(HTREEITEM item);
-	HTREEITEM AddItemInTreeCtrl(const char* name, const CString& location);
-	HTREEITEM FindItemInTreeCtrl(const CString& name);
-
-public:
-	CSmartObjectClassDialog(CWnd* pParent = NULL, bool multi = false);   // standard constructor
-	virtual ~CSmartObjectClassDialog();
-
-	void    SetSOClass(const CString& sSOClass) { m_sSOClass = sSOClass; }
-	CString GetSOClass()                        { return m_sSOClass; }
-	void    EnableOK()                          { m_bEnableOK = true; }
-
-	// Dialog Data
-	enum { IDD = IDD_AITREEVIEW };
-	enum { IDD_MULTIPLE = IDD_AITVMULTIPLE };
-
-protected:
-	virtual void DoDataExchange(CDataExchange* pDX);    // DDX/DDV support
-
-	DECLARE_MESSAGE_MAP()
-
-	afx_msg void OnTVKeyDown(NMHDR*, LRESULT*);
-	afx_msg void OnTVClick(NMHDR*, LRESULT*);
-	afx_msg void OnTVDblClk(NMHDR*, LRESULT*);
-	afx_msg void OnTVSelChanged(NMHDR*, LRESULT*);
-	afx_msg void OnNewBtn();
-	afx_msg void OnEditBtn();
-	//afx_msg void OnDeleteBtn();
-	afx_msg void OnRefreshBtn();
-	afx_msg void OnShowWindow(BOOL, UINT);
-
-public:
-	virtual BOOL OnInitDialog();
+	string                          m_sSOClass;
+	bool                            m_bMultiple;
+	bool                            m_bEnableOK;
+	TSOClassesSet                   m_setClasses;
+	QHash<QString, QTreeWidgetItem*> m_itemsByName;
+	QTreeWidget*                    m_pTree;
+	QLabel*                         m_pDescription;
+	QLabel*                         m_pSelectionList;
+	QPushButton*                    m_pEditButton;
+	QPushButton*                    m_pOkButton;
+	QPushButton*                    m_pCancelButton;
 };

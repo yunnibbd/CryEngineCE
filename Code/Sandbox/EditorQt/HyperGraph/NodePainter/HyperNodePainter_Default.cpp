@@ -231,7 +231,7 @@ void CHyperNodePainter_Default::Paint(CHyperNode* pNode, CDisplayList* pList)
 	                                        ->SetStroked(&pAssets->penOutline)
 	                                        ->SetFilled(&pAssets->brushMinimizeArrow)
 	                                        ->SetHitEvent(eSOID_Minimize);
-	CString title = pNode->GetTitle();
+	string title = pNode->GetTitle();
 	if (gFlowGraphGeneralPreferences.showNodeIDs)
 		title.AppendFormat(" (ID=%d)", pNode->GetId());
 
@@ -273,7 +273,7 @@ void CHyperNodePainter_Default::Paint(CHyperNode* pNode, CDisplayList* pList)
 		pEntityString = pList->Add<CDisplayString>()
 		                ->SetHitEvent(eSOID_FirstInputPort)
 		                ->SetFont(&pAssets->font)
-		                ->SetText(pNode->GetEntityTitle());
+		                ->SetText(pNode->GetEntityTitle().c_str());
 
 		if (pNode->GetInputs() && (*pNode->GetInputs())[0].nConnected != 0)
 			bEntityPortConnected = true;
@@ -338,7 +338,7 @@ void CHyperNodePainter_Default::Paint(CHyperNode* pNode, CDisplayList* pList)
 			           ->SetStringFormat(&pAssets->sfInputPort)
 			           ->SetBrush(pNode->IsPortActivationModified(&pp) ? &pAssets->brushPortDebugText : &pAssets->brushPortText)
 			           ->SetHitEvent(eSOID_FirstInputPort + i)
-			           ->SetText(pNode->IsPortActivationModified() ? pNode->GetDebugPortValue(pp) : pNode->GetPortName(pp));
+			           ->SetText((pNode->IsPortActivationModified() ? pNode->GetDebugPortValue(pp) : pNode->GetPortName(pp)).c_str());
 
 			pr.id = i;
 			inputPorts.push_back(pr);
@@ -375,7 +375,7 @@ void CHyperNodePainter_Default::Paint(CHyperNode* pNode, CDisplayList* pList)
 			           ->SetStringFormat(&pAssets->sfOutputPort)
 			           ->SetBrush(&pAssets->brushPortText)
 			           ->SetHitEvent(eSOID_FirstOutputPort + i)
-			           ->SetText(pNode->GetPortName(pp));
+			           ->SetText(pNode->GetPortName(pp).c_str());
 			pr.id = 1000 + i;
 			outputPorts.push_back(pr);
 		}

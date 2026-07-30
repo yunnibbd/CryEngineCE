@@ -6,7 +6,6 @@ def build(bld):
 		vs_filter       = 'Sandbox/Plugins/EditorAudioControlsEditor',		
 		file_list       = 'editoraudiocontrolseditor.waf_files',
 		pch             = 'StdAfx.cpp',
-		force_disable_mfc = True,
 		includes	    = [ 'common', Path('Code/CryEngine/CryAction') ]
 	)
 

@@ -7,7 +7,6 @@
 #include "AsyncHelper.h"
 #include "MaterialHelpers.h"
 #include "TextureManager.h"
-#include "Util/FileUtil.h"
 #include "TempRcObject.h"
 #include "ImporterUtil.h"
 

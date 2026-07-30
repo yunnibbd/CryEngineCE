@@ -2,66 +2,52 @@
 
 #pragma once
 
+#include <Controls/EditorDialog.h>
 #include "MannequinBase.h"
 #include "Controls/PropertiesPanel.h"
 #include "Objects/EntityScript.h"
 
-// fwd decl'
 struct SScopeContextData;
+class QCheckBox;
+class QComboBox;
+class QDoubleSpinBox;
+class QLineEdit;
 
-class CMannNewContextDialog : public CXTResizeDialog
+class CMannNewContextDialog : public CEditorDialog
 {
 public:
-	enum EContextDialogModes
-	{
-		eContextDialog_New = 0,
-		eContextDialog_Edit,
-		eContextDialog_CloneAndEdit
-	};
-	CMannNewContextDialog(SScopeContextData* context, const EContextDialogModes mode, CWnd* pParent = NULL);
-	virtual ~CMannNewContextDialog();
+	enum EContextDialogModes { eContextDialog_New = 0, eContextDialog_Edit, eContextDialog_CloneAndEdit };
 
-	afx_msg void OnOk();
-	afx_msg void OnBrowsemodelButton();
-	afx_msg void OnNewAdbButton();
-
-protected:
-	DECLARE_MESSAGE_MAP()
-
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
+	CMannNewContextDialog(SScopeContextData* context, EContextDialogModes mode);
+	~CMannNewContextDialog() override;
+	int DoModal();
 
 private:
+	void Accept();
+	void BrowseModel();
+	void CreateDatabase();
 	void PopulateControls();
 	void PopulateDatabaseCombo();
 	void PopulateControllerDefCombo();
-
 	void CloneScopeContextData(const SScopeContextData* context);
+	QDoubleSpinBox* CreateNumberField();
 
-	//bool m_editing;
 	const EContextDialogModes m_mode;
 	SScopeContextData*        m_pData;
-
-	CButton                   m_startActiveCheckBox;
-	CEdit                     m_nameEdit;
-	CComboBox                 m_contextCombo;
+	QCheckBox*                m_pStartActive;
+	QLineEdit*                m_pName;
+	QComboBox*                m_pContext;
+	QLineEdit*                m_pFragTags;
+	QLineEdit*                m_pModel;
+	QComboBox*                m_pDatabase;
+	QComboBox*                m_pAttachmentContext;
+	QLineEdit*                m_pAttachment;
+	QLineEdit*                m_pAttachmentHelper;
+	QDoubleSpinBox*           m_pStartPos[3];
+	QDoubleSpinBox*           m_pStartRot[3];
+	QComboBox*                m_pSlaveControllerDef;
+	QComboBox*                m_pSlaveDatabase;
 	CPropertiesPanel          m_tagsPanel;
-	CEdit                     m_fragTagsEdit;
-	CEdit                     m_modelEdit;
-	CButton                   m_browseButton;
-	CComboBox                 m_databaseCombo;
-	CComboBox                 m_attachmentContextCombo;
-	CEdit                     m_attachmentEdit;
-	CEdit                     m_attachmentHelperEdit;
-	CEdit                     m_startPosXEdit;
-	CEdit                     m_startPosYEdit;
-	CEdit                     m_startPosZEdit;
-	CEdit                     m_startRotXEdit;
-	CEdit                     m_startRotYEdit;
-	CEdit                     m_startRotZEdit;
-	CComboBox                 m_slaveControllerDefCombo;
-	CComboBox                 m_slaveDatabaseCombo;
-
 	TSmartPtr<CVarBlock>      m_tagVars;
 	CTagControl               m_tagControls;
 };

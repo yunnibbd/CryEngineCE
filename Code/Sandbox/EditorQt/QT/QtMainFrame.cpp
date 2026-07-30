@@ -16,9 +16,6 @@
 #include "LinkTool.h"
 #include "LogFile.h"
 
-// MFC
-#include <QMfcApp/qmfchost.h>
-
 // EditorCommon
 #include <Controls/SaveChangesDialog.h>
 #include <EditorFramework/BroadcastManager.h>
@@ -77,16 +74,6 @@ CWidgetsGlobalActionRegistry* s_pWidgetGlobalActionRegistry = nullptr;
 }
 
 //////////////////////////////////////////////////////////////////////////
-class QMainFrameWidget : public QWinHost
-{
-public:
-	QMainFrameWidget(QWidget* parent) : QWinHost(parent)
-	{
-		setWindow(AfxGetMainWnd()->GetSafeHwnd());
-	}
-	virtual QSize sizeHint() const { return QSize(300, 300); }
-};
-
 class CToolWindowManagerClassFactory : public QToolWindowManagerClassFactory
 {
 public:
@@ -111,10 +98,10 @@ public:
 
 class Ui_MainWindow
 {
-	class CMenu : public QMenu
+	class QCommandMenu : public QMenu
 	{
 	public:
-		CMenu(QWidget* pParent = nullptr)
+		QCommandMenu(QWidget* pParent = nullptr)
 			: QMenu(pParent)
 		{
 		}
@@ -149,41 +136,41 @@ public:
 	QAction*  actionRefresh_Audio;
 	QWidget*  centralwidget;
 	QMenuBar* menubar;
-	CMenu*    menuFile;
-	CMenu*    menuFileNew;
-	CMenu*    menuFileOpen;
+	QCommandMenu* menuFile;
+	QCommandMenu* menuFileNew;
+	QCommandMenu* menuFileOpen;
 	QMenu*    menuRecent_Files;
-	CMenu*    menuEdit;
-	CMenu*    menuEditing_Mode;
-	CMenu*    menuConstrain;
-	CMenu*    menuFast_Rotate;
-	CMenu*    menuAlign_Snap;
-	CMenu*    menuLevel;
-	CMenu*    menuPhysics;
-	CMenu*    menuGroup;
-	CMenu*    menuLink;
-	CMenu*    menuPrefabs;
-	CMenu*    menuSelection;
-	CMenu*    menuMaterial;
-	CMenu*    menuLighting;
-	CMenu*    menuDisplay;
-	CMenu*    menuLocation;
-	CMenu*    menuRemember_Location;
-	CMenu*    menuGoto_Location;
-	CMenu*    menuSwitch_Camera;
-	CMenu*    menuGame;
-	CMenu*    menuTools;
-	CMenu*    menuLayout;
-	CMenu*    menuHelp;
-	CMenu*    menuGraphics;
-	CMenu*    menuDisplayInfo;
-	CMenu*    menuAudio;
-	CMenu*    menuAI;
-	CMenu*    menuAINavigationUpdate;
-	CMenu*    menuDebug;
-	CMenu*    menuReload_Scripts;
-	CMenu*    menuAdvanced;
-	CMenu*    menuCoordinates;
+	QCommandMenu* menuEdit;
+	QCommandMenu* menuEditing_Mode;
+	QCommandMenu* menuConstrain;
+	QCommandMenu* menuFast_Rotate;
+	QCommandMenu* menuAlign_Snap;
+	QCommandMenu* menuLevel;
+	QCommandMenu* menuPhysics;
+	QCommandMenu* menuGroup;
+	QCommandMenu* menuLink;
+	QCommandMenu* menuPrefabs;
+	QCommandMenu* menuSelection;
+	QCommandMenu* menuMaterial;
+	QCommandMenu* menuLighting;
+	QCommandMenu* menuDisplay;
+	QCommandMenu* menuLocation;
+	QCommandMenu* menuRemember_Location;
+	QCommandMenu* menuGoto_Location;
+	QCommandMenu* menuSwitch_Camera;
+	QCommandMenu* menuGame;
+	QCommandMenu* menuTools;
+	QCommandMenu* menuLayout;
+	QCommandMenu* menuHelp;
+	QCommandMenu* menuGraphics;
+	QCommandMenu* menuDisplayInfo;
+	QCommandMenu* menuAudio;
+	QCommandMenu* menuAI;
+	QCommandMenu* menuAINavigationUpdate;
+	QCommandMenu* menuDebug;
+	QCommandMenu* menuReload_Scripts;
+	QCommandMenu* menuAdvanced;
+	QCommandMenu* menuCoordinates;
 	QMenu*    menuSelection_Mask;
 	QMenu*    menuDebug_Agent_Type;
 	QMenu*    menuRegenerate_MNM_Agent_Type;
@@ -254,80 +241,80 @@ public:
 		menubar = new QMenuBar(MainWindow);
 		menubar->setObjectName(QStringLiteral("menubar"));
 		menubar->setGeometry(QRect(0, 0, 1172, 21));
-		menuFile = new CMenu(menubar);
+		menuFile = new QCommandMenu(menubar);
 		menuFile->setObjectName(QStringLiteral("menuFile"));
 		menuRecent_Files = new QMenu(menuFile);
 		menuRecent_Files->setObjectName(QStringLiteral("menuRecent_Files"));
-		menuEdit = new CMenu(menubar);
+		menuEdit = new QCommandMenu(menubar);
 		menuEdit->setObjectName(QStringLiteral("menuEdit"));
-		menuEditing_Mode = new CMenu(menuEdit);
+		menuEditing_Mode = new QCommandMenu(menuEdit);
 		menuEditing_Mode->setObjectName(QStringLiteral("menuEditing_Mode"));
-		menuConstrain = new CMenu(menuEdit);
+		menuConstrain = new QCommandMenu(menuEdit);
 		menuConstrain->setObjectName(QStringLiteral("menuConstrain"));
-		menuFast_Rotate = new CMenu(menuEdit);
+		menuFast_Rotate = new QCommandMenu(menuEdit);
 		menuFast_Rotate->setObjectName(QStringLiteral("menuFast_Rotate"));
-		menuAlign_Snap = new CMenu(menuEdit);
+		menuAlign_Snap = new QCommandMenu(menuEdit);
 		menuAlign_Snap->setObjectName(QStringLiteral("menuAlign_Snap"));
 
-		menuLevel = new CMenu(menubar);
+		menuLevel = new QCommandMenu(menubar);
 		menuLevel->setObjectName(QStringLiteral("menuLevel"));
-		menuPhysics = new CMenu(menuLevel);
+		menuPhysics = new QCommandMenu(menuLevel);
 		menuPhysics->setObjectName(QStringLiteral("menuPhysics"));
-		menuGroup = new CMenu(menuLevel);
+		menuGroup = new QCommandMenu(menuLevel);
 		menuGroup->setObjectName(QStringLiteral("menuGroup"));
-		menuLink = new CMenu(menuLevel);
+		menuLink = new QCommandMenu(menuLevel);
 		menuLink->setObjectName(QStringLiteral("menuLink"));
-		menuPrefabs = new CMenu(menuLevel);
+		menuPrefabs = new QCommandMenu(menuLevel);
 		menuPrefabs->setObjectName(QStringLiteral("menuPrefabs"));
-		menuSelection = new CMenu(menuLevel);
+		menuSelection = new QCommandMenu(menuLevel);
 		menuSelection->setObjectName(QStringLiteral("menuSelection"));
 		menuSelection_Mask = new QSelectionMaskMenu(menuSelection);
 		menuSelection_Mask->setObjectName(QStringLiteral("menuSelection_Mask"));
-		menuLighting = new CMenu(menuLevel);
+		menuLighting = new QCommandMenu(menuLevel);
 		menuLighting->setObjectName(QStringLiteral("menuLighting"));
-		menuMaterial = new CMenu(menuLevel);
+		menuMaterial = new QCommandMenu(menuLevel);
 		menuMaterial->setObjectName(QStringLiteral("menuMaterial"));
 
-		menuDisplay = new CMenu(menubar);
+		menuDisplay = new QCommandMenu(menubar);
 		menuDisplay->setObjectName(QStringLiteral("menuDisplay"));
-		menuLocation = new CMenu(menuDisplay);
+		menuLocation = new QCommandMenu(menuDisplay);
 		menuLocation->setObjectName(QStringLiteral("menuLocation"));
-		menuRemember_Location = new CMenu(menuLocation);
+		menuRemember_Location = new QCommandMenu(menuLocation);
 		menuRemember_Location->setObjectName(QStringLiteral("menuRemember_Location"));
-		menuGoto_Location = new CMenu(menuLocation);
+		menuGoto_Location = new QCommandMenu(menuLocation);
 		menuGoto_Location->setObjectName(QStringLiteral("menuGoto_Location"));
-		menuSwitch_Camera = new CMenu(menuDisplay);
+		menuSwitch_Camera = new QCommandMenu(menuDisplay);
 		menuSwitch_Camera->setObjectName(QStringLiteral("menuSwitch_Camera"));
-		menuGame = new CMenu(menubar);
+		menuGame = new QCommandMenu(menubar);
 		menuGame->setObjectName(QStringLiteral("menuGame"));
-		menuTools = new CMenu(menubar);
+		menuTools = new QCommandMenu(menubar);
 		menuTools->setObjectName(QStringLiteral("menuTools"));
-		menuLayout = new CMenu(menubar);
+		menuLayout = new QCommandMenu(menubar);
 		menuLayout->setObjectName(QStringLiteral("menuLayout"));
-		menuHelp = new CMenu(menubar);
+		menuHelp = new QCommandMenu(menubar);
 		menuHelp->setObjectName(QStringLiteral("menuHelp"));
-		menuGraphics = new CMenu(menuDisplay);
+		menuGraphics = new QCommandMenu(menuDisplay);
 		menuGraphics->setObjectName(QStringLiteral("menuGraphics"));
-		menuDisplayInfo = new CMenu(menuDisplay);
+		menuDisplayInfo = new QCommandMenu(menuDisplay);
 		menuDisplayInfo->setObjectName(QStringLiteral("menuDisplayInfo"));
 		menuDisplayInfo->setIcon(CryIcon("icons:Viewport/viewport-displayinfo.ico"));
-		menuAudio = new CMenu(menuGame);
+		menuAudio = new QCommandMenu(menuGame);
 		menuAudio->setObjectName(QStringLiteral("menuAudio"));
-		menuAI = new CMenu(menuGame);
+		menuAI = new QCommandMenu(menuGame);
 		menuAI->setObjectName(QStringLiteral("menuAI"));
-		menuAINavigationUpdate = new CMenu(menuAI);
+		menuAINavigationUpdate = new QCommandMenu(menuAI);
 		menuAINavigationUpdate->setObjectName(QStringLiteral("menuAINavigationUpdate"));
-		menuDebug = new CMenu(menubar);
+		menuDebug = new QCommandMenu(menubar);
 		menuDebug->setObjectName(QStringLiteral("menuDebug"));
 		menuDebug_Agent_Type = new QNavigationAgentTypeMenu(menuAI);
 		menuDebug_Agent_Type->setObjectName(QStringLiteral("menuDebug_Agent_Type"));
 		menuRegenerate_MNM_Agent_Type = new QMNMRegenerationAgentTypeMenu(menuAI);
 		menuRegenerate_MNM_Agent_Type->setObjectName(QStringLiteral("menuRegenerate_MNM_Agent_Type"));
-		menuReload_Scripts = new CMenu(menuDebug);
+		menuReload_Scripts = new QCommandMenu(menuDebug);
 		menuReload_Scripts->setObjectName(QStringLiteral("menuReload_Scripts"));
-		menuAdvanced = new CMenu(menuDebug);
+		menuAdvanced = new QCommandMenu(menuDebug);
 		menuAdvanced->setObjectName(QStringLiteral("menuAdvanced"));
-		menuCoordinates = new CMenu(menuEdit);
+		menuCoordinates = new QCommandMenu(menuEdit);
 		menuCoordinates->setObjectName(QStringLiteral("menuCoordinates"));
 		MainWindow->setMenuBar(menubar);
 
@@ -341,14 +328,14 @@ public:
 		menubar->addAction(menuLayout->menuAction());
 		menubar->addAction(menuHelp->menuAction());
 
-		menuFileNew = new CMenu(menuFile);
+		menuFileNew = new QCommandMenu(menuFile);
 		menuFileNew->AddCommand("project.new");
 		QCommandAction* pCommandAciton = GetIEditor()->GetICommandManager()->CreateNewAction("general.new");
 		pCommandAciton->setText("Level...");
 		menuFileNew->addAction(pCommandAciton);
 		menuFile->addAction(menuFileNew->menuAction());
 
-		menuFileOpen = new CMenu(menuFile);
+		menuFileOpen = new QCommandMenu(menuFile);
 		menuFileOpen->AddCommand("project.open");
 		pCommandAciton = GetIEditor()->GetICommandManager()->CreateNewAction("general.open");
 		pCommandAciton->setText("Level...");

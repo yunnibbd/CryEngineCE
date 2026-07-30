@@ -44,35 +44,6 @@ EDITOR_COMMON_API bool OpenHelpPage(const char* szName)
 }
 }
 
-CArchive& operator<<(CArchive& ar, const string& str)
-{
-	CString cstr(str.GetString());
-	ar << cstr;
-	/*
-	   AfxWriteStringLength(ar, str.GetLength(), false);
-	   ar.Write((const void*)str.GetString(), str.GetLength());
-	 */
-	return ar;
-}
-
-CArchive& operator>>(CArchive& ar, string& str)
-{
-	/*
-	   int nCharSize;  // 1 = char, 2 = wchar_t
-	   UINT nLength = UINT(AfxReadStringLength(ar, nCharSize));
-	   str.Empty();
-	   str.insert(0, nLength + 1, '\0');
-
-	   UINT nBytesRead = ar.Read(const_cast<char*>(str.GetBuffer()), nLength);
-	   ASSERT(nBytesRead == nLength);
-	 */
-
-	CString cstr;
-	ar >> cstr;
-	str = cstr.GetString();
-	return ar;
-}
-
 void HeapCheck::Check(const char* file, int line)
 {
 #ifdef _DEBUG

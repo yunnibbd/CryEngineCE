@@ -6,7 +6,6 @@ def build(bld):
 		vs_filter	= 'Sandbox/Plugins',
 		file_list   = 'VehicleEditorPlugin.waf_files',
 		pch			= 'StdAfx.cpp',
-		use			= [ 'MFCToolsPlugin' ],
-		module_extensions = ['toolkit_pro'],
-		includes	= [	Path('Code/CryEngine/CryAction'), Path('Code/Sandbox/Plugins/MFCToolsPlugin') ]
+		use			= [ 'Sandbox' ],
+		includes	= [	Path('Code/CryEngine/CryAction'), Path('Code/Sandbox/EditorQt'), Path('Code/Sandbox/EditorQt/Include') ]
 	)

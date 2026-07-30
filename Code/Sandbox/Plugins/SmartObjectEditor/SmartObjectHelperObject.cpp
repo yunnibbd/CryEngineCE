@@ -2,13 +2,7 @@
 
 #include "StdAfx.h"
 
-#include <CryAISystem/IAISystem.h>
-#include "Objects/EntityObject.h"
-#include "Objects/DisplayContext.h"
-
-#include "Viewport.h"
 #include "SmartObjectHelperObject.h"
-#include "Util/MFCUtil.h"
 
 REGISTER_CLASS_DESC(CSmartObjectHelperClassDesc);
 
@@ -20,7 +14,6 @@ REGISTER_CLASS_DESC(CSmartObjectHelperClassDesc);
 //////////////////////////////////////////////////////////////////////////
 CSmartObjectHelperObject::CSmartObjectHelperObject()
 {
-	m_pVar = NULL;
 	m_pSmartObjectClass = NULL;
 	m_pEntity = NULL;
 	//	m_fromGeometry = false;
@@ -28,36 +21,6 @@ CSmartObjectHelperObject::CSmartObjectHelperObject()
 
 CSmartObjectHelperObject::~CSmartObjectHelperObject()
 {
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CSmartObjectHelperObject::UpdateVarFromObject()
-{
-	assert(m_pVar);
-	if (!m_pVar || !m_pSmartObjectClass)
-		return;
-
-	if (!m_pEntity)
-	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_ERROR, "[CSmartObjectHelperObject::UpdateVariable] m_pEntity is null, returning");
-		return;
-	}
-
-	if (IVariable* pVar = CMFCUtils::GetChildVar(m_pVar, "name"))
-		pVar->Set(GetName());
-
-	if (IVariable* pVar = CMFCUtils::GetChildVar(m_pVar, "position"))
-	{
-		Vec3 pos = m_pEntity->GetWorldTM().GetInvertedFast().TransformPoint(GetWorldPos());
-		pVar->Set(pos);
-	}
-
-	if (IVariable* pVar = CMFCUtils::GetChildVar(m_pVar, "direction"))
-	{
-		Matrix33 relTM = Matrix33(m_pEntity->GetWorldTM().GetInvertedFast()) * Matrix33(GetWorldTM());
-		Vec3 dir = relTM.TransformVector(FORWARD_DIRECTION);
-		pVar->Set(dir);
-	}
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -101,7 +64,8 @@ bool CSmartObjectHelperObject::HitTest(HitContext& hc)
 //////////////////////////////////////////////////////////////////////////
 void CSmartObjectHelperObject::Display(CObjectRenderHelper& objRenderHelper)
 {
-	COLORREF color = CMFCUtils::ColorBToColorRef(GetColor());
+	ColorB color = GetColor();
+	color.a = 204;
 	//float radius = RADIUS;
 	SDisplayContext& dc = objRenderHelper.GetDisplayContextRef();
 
@@ -118,7 +82,7 @@ void CSmartObjectHelperObject::Display(CObjectRenderHelper& objRenderHelper)
 		{
 			AABB box;
 			GetLocalBounds(box);
-			dc.SetColor(color, 0.8f);
+			dc.SetColor(color);
 			dc.PushMatrix(GetWorldTM());
 			dc.SetLineWidth(2);
 			dc.DrawWireBox(box.min, box.max);

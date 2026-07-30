@@ -52,7 +52,7 @@ private:
 //////////////////////////////////////////////////////////////////////////
 /** Description of vegetation object which can be place on the map.
  */
-class SANDBOX_API CVegetationObject : public CObject, public _i_reference_target_t
+class SANDBOX_API CVegetationObject : public _i_reference_target_t
 {
 public:
 	enum EGrowOn

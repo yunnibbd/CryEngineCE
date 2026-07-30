@@ -30,10 +30,6 @@ struct IViewPaneClass : public IClassDesc
 	};
 	virtual ESystemClassID SystemClassID() { return ESYSTEM_CLASS_VIEWPANE; }
 
-	// Legacy MFC panes override this until their CreatePane() implementation is
-	// migrated to Qt. Pure Qt panes do not need to mention MFC runtime types.
-	virtual CRuntimeClass* GetRuntimeClass() override { return nullptr; }
-
 	// Return text for view pane title.
 	virtual const char* GetPaneTitle() = 0;
 

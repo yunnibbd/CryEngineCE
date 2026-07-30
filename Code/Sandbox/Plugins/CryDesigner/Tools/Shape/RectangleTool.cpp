@@ -40,7 +40,7 @@ void RectangleTool::Leave()
 	__super::Leave();
 }
 
-void RectangleTool::OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, CPoint point)
+void RectangleTool::OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	//! A spot in CryDesigner means a point with some extra information such as the polygon below the point, the spot status and position etc.
 	//! ShapeTool::UpdateCurrentSpotPosition() function finds the spot from the intersection between the ray from the camera and the world or the mesh
@@ -67,7 +67,7 @@ void RectangleTool::OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, U
 	}
 }
 
-bool RectangleTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool RectangleTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	//! The drawn rectangle polygon is registered to the model after eBoxPhase_Done
 	//! and then this tool gets ready for the next rectangle.
@@ -106,7 +106,7 @@ bool RectangleTool::OnKeyDown(CViewport* view, uint32 nChar, uint32 nRepCnt, uin
 	return true;
 }
 
-bool RectangleTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool RectangleTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase == eBoxPhase_DrawRectangle)
 	{
@@ -122,7 +122,7 @@ bool RectangleTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-bool RectangleTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool RectangleTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase == eBoxPhase_PlaceStartingPoint || m_Phase == eBoxPhase_Done)
 	{

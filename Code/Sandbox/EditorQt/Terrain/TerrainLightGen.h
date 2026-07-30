@@ -1,6 +1,7 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #pragma once
+#include <EditorGeometry.h>
 #include <Util/Image.h>
 
 class CLayer;
@@ -22,7 +23,7 @@ public:
 	// @param rect Region on the terrain where texture must be generated within sector..
 	// @param pOcclusionSurfaceTexture optional occlusion surface texture
 	// @return true if texture was generated.
-	bool GenerateSectorTexture(CPoint sector, const CRect& rect, int flags, CImageEx& surfaceTexture);
+	bool GenerateSectorTexture(SEditorPoint sector, const SEditorRect& rect, int flags, CImageEx& surfaceTexture);
 
 	// might be valid (!=0, depending on mode) after GenerateSectorTexture(), release with ReleaseOcclusionSurfaceTexture()
 	const CImageEx* GetOcclusionSurfaceTexture() const;
@@ -46,13 +47,13 @@ private:
 	// Sectors.
 	//////////////////////////////////////////////////////////////////////////
 	//! Get rectangle for this sector.
-	void GetSectorRect(CPoint sector, CRect& rect);
+	void GetSectorRect(SEditorPoint sector, SEditorRect& rect);
 	//! Get terrain sector info.
-	int& GetCLightGenSectorFlag(CPoint sector);
+	int& GetCLightGenSectorFlag(SEditorPoint sector);
 	//! Get terrain sector.
-	int  GetSectorFlags(CPoint sector);
+	int  GetSectorFlags(SEditorPoint sector);
 	//! Add flags to sector.
-	void SetSectorFlags(CPoint sector, int flags);
+	void SetSectorFlags(SEditorPoint sector, int flags);
 
 	//////////////////////////////////////////////////////////////////////////
 
@@ -93,9 +94,9 @@ private:
 	float GetSunAccessibilityFloat(const float fX, const float fY) const;
 
 	// Calculate lightmap for sector.
-	bool GenerateLightmap(CPoint sector, LightingSettings* ls, CImageEx& lightmap, int genFlags);
-	void GenerateShadowmap(CPoint sector, CByteImage& shadowmap, float shadowAmmount, const Vec3& sunVector);
-	void UpdateSectorHeightmap(CPoint sector);
+	bool GenerateLightmap(SEditorPoint sector, LightingSettings* ls, CImageEx& lightmap, int genFlags);
+	void GenerateShadowmap(SEditorPoint sector, CByteImage& shadowmap, float shadowAmmount, const Vec3& sunVector);
+	void UpdateSectorHeightmap(SEditorPoint sector);
 	bool UpdateWholeHeightmap();
 	//! Calculate max terrain height (Optimizes calculation of shadows and sky accessibility).
 	void CalcTerrainMaxZ();

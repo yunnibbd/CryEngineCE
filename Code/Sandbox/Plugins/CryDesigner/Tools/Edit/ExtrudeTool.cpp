@@ -9,8 +9,6 @@
 #include "Util/OffsetManipulator.h"
 #include "DesignerEditor.h"
 
-#include <Util/MFCUtil.h>
-
 #include <Viewport.h>
 
 namespace Designer
@@ -44,7 +42,7 @@ void ExtrudeTool::Serialize(Serialization::IArchive& ar)
 	s_OffsetManipulator.Invalidate();
 }
 
-bool ExtrudeTool::StartPushPull(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeTool::StartPushPull(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	m_ec.pArgumentModel = NULL;
 	m_ec.pushPull = m_ec.initPushPull = ePP_None;
@@ -104,11 +102,11 @@ bool ExtrudeTool::PrepareExtrusion(ExtrusionContext& ec)
 	return false;
 }
 
-bool ExtrudeTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeTool::OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	s_SnappingHelper.Init(GetModel());
 
-	if (Deprecated::CheckVirtualKey(VK_MENU))
+	if ((GetAsyncKeyState(VK_MENU) & 0x8000) != 0)
 	{
 		RepeatPrevAction(view, nFlags, point);
 		return true;
@@ -132,7 +130,7 @@ bool ExtrudeTool::OnLButtonDown(CViewport* view, UINT nFlags, CPoint point)
 	return true;
 }
 
-void ExtrudeTool::RaiseHeight(const CPoint& point, CViewport* view, int nFlags)
+void ExtrudeTool::RaiseHeight(const SDesignerPoint& point, CViewport* view, int nFlags)
 {
 	BrushFloat fHeight = s_HeightManipulator.Update(GetWorldTM(), view, GetDesigner()->GetRay());
 
@@ -159,7 +157,7 @@ void ExtrudeTool::RaiseHeight(const CPoint& point, CViewport* view, int nFlags)
 	}
 }
 
-void ExtrudeTool::RaiseLowerPolygon(CViewport* view, UINT nFlags, CPoint point)
+void ExtrudeTool::RaiseLowerPolygon(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (!(nFlags & MK_LBUTTON))
 		return;
@@ -185,13 +183,13 @@ void ExtrudeTool::RaiseLowerPolygon(CViewport* view, UINT nFlags, CPoint point)
 	UpdateModel(m_ec);
 }
 
-void ExtrudeTool::ResizePolygon(CViewport* view, UINT nFlags, CPoint point)
+void ExtrudeTool::ResizePolygon(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	s_OffsetManipulator.UpdateOffset(view, point);
 	m_ec.fScale = s_OffsetManipulator.GetScale();
 }
 
-void ExtrudeTool::SelectPolygon(CViewport* view, UINT nFlags, CPoint point)
+void ExtrudeTool::SelectPolygon(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (GetBaseObject() == NULL)
 		return;
@@ -216,7 +214,7 @@ void ExtrudeTool::SelectPolygon(CViewport* view, UINT nFlags, CPoint point)
 	}
 }
 
-bool ExtrudeTool::OnMouseMove(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeTool::OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	DesignerSession* pSession = DesignerSession::GetInstance();
 
@@ -319,7 +317,7 @@ void ExtrudeTool::FinishPushPull(ExtrusionContext& ec)
 	ec.pArgumentModel = NULL;
 }
 
-bool ExtrudeTool::AlignHeight(PolygonPtr pCapPolygon, CViewport* view, const CPoint& point)
+bool ExtrudeTool::AlignHeight(PolygonPtr pCapPolygon, CViewport* view, const SDesignerPoint& point)
 {
 	PolygonPtr pAlignedPolygon = s_SnappingHelper.FindAlignedPolygon(pCapPolygon, GetWorldTM(), view, point);
 	if (!pAlignedPolygon)
@@ -339,7 +337,7 @@ bool ExtrudeTool::AlignHeight(PolygonPtr pCapPolygon, CViewport* view, const CPo
 	return true;
 }
 
-bool ExtrudeTool::OnLButtonUp(CViewport* view, UINT nFlags, CPoint point)
+bool ExtrudeTool::OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_Phase != eExtrudePhase_Extrude)
 		return true;
@@ -387,7 +385,7 @@ void ExtrudeTool::Extrude(MainContext& mc, PolygonPtr pPolygon, float fHeight, f
 	FinishPushPull(ec);
 }
 
-void ExtrudeTool::RepeatPrevAction(CViewport* view, UINT nFlags, CPoint point)
+void ExtrudeTool::RepeatPrevAction(CViewport* view, UINT nFlags, SDesignerPoint point)
 {
 	if (m_ec.pArgumentModel)
 	{

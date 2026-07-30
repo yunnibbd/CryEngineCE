@@ -169,7 +169,7 @@ void ModifyConvexEdgeDirection(Edge2D* pEdgeArray, int nEdgeArraySize)
 	}
 }
 
-bool CalculateConvexEdgesForOBB(const CPoint* obb_p, const int maxSizeOfEdgeList, Edge2D* edgeList, int& edgeListCount)
+bool CalculateConvexEdgesForOBB(const POINT* obb_p, const int maxSizeOfEdgeList, Edge2D* edgeList, int& edgeListCount)
 {
 	std::vector<Vec3> pointsForRegion1;
 	pointsForRegion1.reserve(maxSizeOfEdgeList);
@@ -1701,7 +1701,7 @@ float CBaseObject::GetCameraVisRatio(const CCamera& camera)
 	return visRatio;
 }
 
-int CBaseObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CBaseObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown)
 	{
@@ -2344,7 +2344,7 @@ bool CBaseObject::HitTestRectBounds(HitContext& hc, const AABB& box)
 	static const int kNumberOfBoundBoxPt(8);
 
 	// transform all 8 vertices into view space.
-	CPoint p[kNumberOfBoundBoxPt] =
+	POINT p[kNumberOfBoundBoxPt] =
 	{
 		hc.view->WorldToView(Vec3(box.min.x, box.min.y, box.min.z)),
 		hc.view->WorldToView(Vec3(box.min.x, box.max.y, box.min.z)),
@@ -2355,7 +2355,7 @@ bool CBaseObject::HitTestRectBounds(HitContext& hc, const AABB& box)
 		hc.view->WorldToView(Vec3(box.max.x, box.min.y, box.max.z)),
 		hc.view->WorldToView(Vec3(box.max.x, box.max.y, box.max.z)) };
 
-	CRect objrc, temprc;
+	RECT objrc, temprc;
 	objrc.left = 10000;
 	objrc.top = 10000;
 	objrc.right = -10000;
@@ -2369,23 +2369,23 @@ bool CBaseObject::HitTestRectBounds(HitContext& hc, const AABB& box)
 		objrc.top = min(objrc.top, p[i].y);
 		objrc.bottom = max(objrc.bottom, p[i].y);
 	}
-	if (objrc.IsRectEmpty())
+	if (::IsRectEmpty(&objrc))
 	{
 		// Make objrc at least of size 1.
 		objrc.bottom += 1;
 		objrc.right += 1;
 	}
 
-	if (::PtInRect(&hc.rect, CPoint(objrc.left, objrc.top)) &&
-	    ::PtInRect(&hc.rect, CPoint(objrc.left, objrc.bottom)) &&
-	    ::PtInRect(&hc.rect, CPoint(objrc.right, objrc.top)) &&
-	    ::PtInRect(&hc.rect, CPoint(objrc.right, objrc.bottom)))
+	if (::PtInRect(&hc.rect, POINT{ objrc.left, objrc.top }) &&
+	    ::PtInRect(&hc.rect, POINT{ objrc.left, objrc.bottom }) &&
+	    ::PtInRect(&hc.rect, POINT{ objrc.right, objrc.top }) &&
+	    ::PtInRect(&hc.rect, POINT{ objrc.right, objrc.bottom }))
 	{
 		hc.object = this;
 		return true;
 	}
 
-	if (temprc.IntersectRect(&objrc, &hc.rect))
+	if (::IntersectRect(&temprc, &objrc, &hc.rect))
 	{
 		AABB localAABB;
 		GetLocalBounds(localAABB);
@@ -2402,7 +2402,7 @@ bool CBaseObject::HitTestRectBounds(HitContext& hc, const AABB& box)
 		Vec3 ay = obb.m33.GetColumn1() * obb.h.y;
 		Vec3 az = obb.m33.GetColumn2() * obb.h.z;
 		auto tr = worldTM * obb.c;
-		CPoint obb_p[kMaxSizeOfEdgeList1] =
+		POINT obb_p[kMaxSizeOfEdgeList1] =
 		{
 			hc.view->WorldToView(-ax - ay - az + tr),
 			hc.view->WorldToView(-ax - ay + az + tr),
@@ -2501,7 +2501,7 @@ bool CBaseObject::HitHelperAtTest(HitContext& hc, const Vec3& pos)
 			y0 = -iconSize;
 			y1 = 0;
 		}
-		CPoint pnt = hc.view->WorldToView(testPos);
+		POINT pnt = hc.view->WorldToView(testPos);
 
 		if (hc.point2d.x >= pnt.x - (iconSize / 2) && hc.point2d.x <= pnt.x + (iconSize / 2) &&
 		    hc.point2d.y >= pnt.y + y0 && hc.point2d.y <= pnt.y + y1)

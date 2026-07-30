@@ -3,14 +3,13 @@
 #include "StdAfx.h"
 #include "NamedData.h"
 #include "Util/CryMemFile.h"
+#include "Util/EditorBinaryArchive.h"
 #include "Util/EditorUtils.h"
 #include "Util/PakFile.h"
 
 #include <IEditor.h>
 #include <CryCore/StlUtils.h>
 #include <zlib.h>
-
-IMPLEMENT_SERIAL(CNamedData, CObject, 1)
 
 CNamedData::CNamedData()
 {
@@ -136,10 +135,8 @@ CMemoryBlock* CNamedData::GetDataBlock(const string& blockName, bool& bCompresse
 	return 0;
 }
 
-void CNamedData::Serialize(CArchive& ar)
+void CNamedData::Serialize(CEditorBinaryArchive& ar)
 {
-	CObject::Serialize(ar);
-
 	if (ar.IsStoring())
 	{
 		int iSize = m_blocks.size();
@@ -191,7 +188,7 @@ void CNamedData::Serialize(CArchive& ar)
 
 		for (int i = 0; i < iSize; i++)
 		{
-			CString key;
+			string key;
 			unsigned int nSizeFlags = 0;
 			unsigned int nSize = 0;
 			unsigned int nOriginalSize = 0;
@@ -225,7 +222,9 @@ void CNamedData::Serialize(CArchive& ar)
 					ar.Read(pSrcData, nSize);
 				}
 			}
-			m_blocks[key.GetString()] = pBlock;
+			pBlock->bCompressed = bCompressed;
+			pBlock->bFastCompression = false;
+			m_blocks[key] = pBlock;
 		}
 	}
 }

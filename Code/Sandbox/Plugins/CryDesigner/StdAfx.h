@@ -5,9 +5,6 @@
 #include <CryCore/Project/CryModuleDefs.h>
 #include <CryCore/Platform/platform.h>
 
-#define CRY_USE_XT
-#include <CryCore/Platform/CryAtlMfc.h>
-
 #include "Resource.h"
 
 #include <CryCore/functor.h>
@@ -43,8 +40,6 @@
 #include "Util/Variable.h"
 #include "Util/XmlArchive.h"
 #include "Util/Math.h"
-#include "Util/FileUtil.h"
-
 #include "Objects/ObjectManager.h"
 #include "Objects/SelectionGroup.h"
 #include "Objects/BaseObject.h"

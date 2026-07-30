@@ -19,9 +19,7 @@
             "QT/Widgets/QEditToolButton.cpp", 
             "QT/Widgets/QEditToolButton.h", 
             "QT/Widgets/QPreviewWidget.cpp", 
-            "QT/Widgets/QPreviewWidget.h",
-            "QT/Widgets/QVarBlockPropertyTree.cpp",
-            "QT/Widgets/QVarBlockPropertyTree.h"
+            "QT/Widgets/QPreviewWidget.h"
         ]
     }, 
     "Editor_Uber_Core.cpp": {
@@ -87,10 +85,10 @@
             "BaseLibraryItem.cpp", 
             "BaseLibraryManager.cpp", 
             "BaseLibraryManager.h", 
-            "BaseLibraryDialog.cpp", 
-            "BaseLibraryDialog.h", 
             "DataBaseDialog.cpp", 
-            "DataBaseDialog.h"
+            "DataBaseDialog.h",
+            "QtLibraryDialog.cpp",
+            "QtLibraryDialog.h"
         ], 
         "DataBase/GameTokens": [
             "GameTokens/GameTokenDialog.cpp", 
@@ -243,6 +241,7 @@
         "HyperGraph/Panels and Dialogs": [
             "HyperGraph/Controls/HyperGraphEditorWnd.h", 
             "HyperGraph/Controls/HyperGraphEditorWnd.cpp", 
+            "HyperGraph/Controls/HyperGraphEditorBridge.h",
             "HyperGraph/Controls/HyperGraphView.h", 
             "HyperGraph/Controls/HyperGraphView.cpp", 
             "HyperGraph/Controls/HyperGraphEditorTree.h", 
@@ -301,8 +300,6 @@
     }, 
     "Editor_Uber_LensFlareEditor.cpp": {
         "LensFlareEditor": [
-            "DatabaseFrameWnd.h", 
-            "DatabaseFrameWnd.cpp", 
             "LensFlareEditor/ILensFlareListener.h", 
             "LensFlareEditor/LensFlareAtomicList.cpp", 
             "LensFlareEditor/LensFlareAtomicList.h", 
@@ -316,14 +313,13 @@
             "LensFlareEditor/LensFlareItem.h", 
             "LensFlareEditor/LensFlareItemTree.cpp", 
             "LensFlareEditor/LensFlareItemTree.h", 
+            "LensFlareEditor/LensFlareTreeWidget.h",
             "LensFlareEditor/LensFlareLibrary.cpp", 
             "LensFlareEditor/LensFlareLibrary.h", 
             "LensFlareEditor/LensFlareLightEntityTree.cpp", 
             "LensFlareEditor/LensFlareLightEntityTree.h", 
             "LensFlareEditor/LensFlareManager.cpp", 
             "LensFlareEditor/LensFlareManager.h", 
-            "LensFlareEditor/LensFlareReferenceTree.cpp", 
-            "LensFlareEditor/LensFlareReferenceTree.h", 
             "LensFlareEditor/LensFlareUndo.cpp", 
             "LensFlareEditor/LensFlareUndo.h", 
             "LensFlareEditor/LensFlareUtil.cpp", 
@@ -521,8 +517,6 @@
         "Mannequin": [
             "Mannequin/FragmentEditor.cpp", 
             "Mannequin/FragmentEditor.h", 
-            "Mannequin/FragmentSplitter.cpp", 
-            "Mannequin/FragmentSplitter.h", 
             "Mannequin/FragmentTrack.cpp", 
             "Mannequin/FragmentTrack.h", 
             "Mannequin/MannAnimDBEditorDialog.cpp", 
@@ -570,10 +564,6 @@
         "Mannequin/Controls": [
             "Controls/FolderTreeCtrl.cpp", 
             "Controls/FolderTreeCtrl.h", 
-            "Controls/ImageButton.cpp", 
-            "Controls/ImageButton.h", 
-            "Controls/ClampedSplitterWnd.cpp", 
-            "Controls/ClampedSplitterWnd.h", 
             "Mannequin/Controls/FragmentBrowser.cpp", 
             "Mannequin/Controls/FragmentBrowser.h", 
             "Mannequin/Controls/FragmentEditorPage.cpp", 
@@ -611,8 +601,6 @@
             "Mannequin/SequenceAnalyzerNodes.h", 
             "Mannequin/SequencerDopeSheet.cpp", 
             "Mannequin/SequencerDopeSheet.h", 
-            "Mannequin/SequencerDopeSheetToolbar.cpp", 
-            "Mannequin/SequencerDopeSheetToolbar.h", 
             "Mannequin/SequencerDopeSheetBase.cpp", 
             "Mannequin/SequencerDopeSheetBase.h", 
             "Mannequin/SequencerKeyPropertiesDlg.cpp", 
@@ -621,8 +609,6 @@
             "Mannequin/SequencerNode.h", 
             "Mannequin/SequencerSequence.cpp", 
             "Mannequin/SequencerSequence.h", 
-            "Mannequin/SequencerSplitter.cpp", 
-            "Mannequin/SequencerSplitter.h", 
             "Mannequin/SequencerTrack.h", 
             "Mannequin/SequencerUndo.cpp", 
             "Mannequin/SequencerUndo.h", 
@@ -632,26 +618,18 @@
     }, 
     "Editor_Uber_Material.cpp": {
         "Material": [
-            "MatEditPreviewDlg.cpp", 
-            "MatEditPreviewDlg.h", 
-            "Material/MaterialBrowser.cpp", 
-            "Material/MaterialBrowser.h", 
-            "Material/MaterialDialog.cpp", 
-            "Material/MaterialDialog.h", 
             "Material/MaterialFXGraphMan.cpp", 
             "Material/MaterialFXGraphMan.h", 
-            "Material/MaterialImageListCtrl.cpp", 
-            "Material/MaterialImageListCtrl.h", 
             "Material/MaterialLibrary.cpp", 
             "Material/MaterialLibrary.h", 
             "Material/MaterialManager.cpp", 
             "Material/MaterialManager.h", 
             "Material/MaterialHelpers.cpp", 
             "Material/MaterialHelpers.h", 
+            "Material/MaterialPreviewWidgets.cpp",
+            "Material/MaterialPreviewWidgets.h",
             "Material/Material.cpp", 
             "Material/Material.h", 
-            "Material/MaterialPickTool.cpp", 
-            "Material/MaterialPickTool.h", 
             "MaterialSender.h", 
             "SurfaceTypeValidator.cpp", 
             "SurfaceTypeValidator.h", 
@@ -698,8 +676,6 @@
             "MissionScript.cpp", 
             "Mission.h", 
             "MissionScript.h", 
-            "MissionProps.cpp", 
-            "MissionProps.h", 
             "MissionSelectDialog.cpp", 
             "MissionSelectDialog.h"
         ]
@@ -739,7 +715,6 @@
             "res/clapperboard_cancel.bmp", 
             "res/clapperboard_ready.bmp", 
             "res/feedback.ico", 
-            "res/flowgraph_debugger.bmp", 
             "res/ico00002.ico", 
             "res/lc_connecting.ico", 
             "res/lc_running.ico", 
@@ -827,7 +802,6 @@
             "res/cursor1.cur", 
             "res/cursor2.cur", 
             "res/Cursor_2.cur", 
-            "res/db_gametoken.bmp", 
             "res/db_library_bar.bmp", 
             "res/db_library_item_bar.bmp", 
             "res/db_prefab.bmp", 
@@ -864,7 +838,6 @@
             "res/handDrag.cur", 
             "res/hit.cur", 
             "res/hypergraph.ico", 
-            "res/hypergraph_components.bmp", 
             "res/hypergraph_delete.ico", 
             "res/hypergraphgripper.ico", 
             "res/hypergraphtree.bmp", 
@@ -983,12 +956,10 @@
             "EntityPrototype.cpp", 
             "EntityPrototypeLibrary.cpp", 
             "EntityPrototypeManager.cpp", 
-            "EntityScriptDialog.cpp", 
             "EntityProtLibDialog.h", 
             "EntityPrototype.h", 
             "EntityPrototypeLibrary.h", 
-            "EntityPrototypeManager.h", 
-            "EntityScriptDialog.h"
+            "EntityPrototypeManager.h"
         ], 
         "DataBase/PrefabsEditor": [
             "Prefabs/PrefabItem.cpp", 
@@ -1079,7 +1050,6 @@
             "Terrain/Noise.cpp", 
             "Terrain/RGBLayer.cpp", 
             "Terrain/SurfaceType.cpp", 
-            "Terrain/TerrainBeachGen.cpp", 
             "Terrain/TerrainGrid.cpp", 
             "Terrain/TerrainLayerTexGen.cpp", 
             "Terrain/TerrainLightGen.cpp", 
@@ -1092,7 +1062,6 @@
             "Terrain/Noise.h", 
             "Terrain/RGBLayer.h", 
             "Terrain/SurfaceType.h", 
-            "Terrain/TerrainBeachGen.h", 
             "Terrain/TerrainDebugger.cpp", 
             "Terrain/TerrainGrid.h", 
             "Terrain/TerrainLayerTexGen.h", 
@@ -1255,6 +1224,11 @@
         ]
     }, 
     "NoUberFile": {
+        "Legacy/MFC Compatibility": [
+            "Util/FileUtil.cpp",
+            "Util/FileUtil.h",
+            "UserMessageDefines.h"
+        ],
         "Dev": [
             "PlaygroundDockable.h", 
             "PlaygroundDockable.cpp"
@@ -1356,7 +1330,6 @@
             "res/cur00005.cur", 
             "res/cursor1.cur", 
             "res/cursor2.cur", 
-            "res/db_gametoken.bmp", 
             "res/db_library_bar.bmp", 
             "res/db_library_item_bar.bmp", 
             "res/db_prefab.bmp", 
@@ -1385,7 +1358,6 @@
             "res/file_browse.ico", 
             "res/filesimage.bmp", 
             "res/filestatus.bmp", 
-            "res/flowgraph_debugger.bmp", 
             "res/flowgraph_toolbar.bmp", 
             "res/folder.ico", 
             "res/fopen_back.ico", 
@@ -1394,7 +1366,6 @@
             "res/handDrag.cur", 
             "res/hit.cur", 
             "res/hypergraph.ico", 
-            "res/hypergraph_components.bmp", 
             "res/hypergraph_delete.ico", 
             "res/hypergraphgripper.ico", 
             "res/hypergraphtree.bmp", 

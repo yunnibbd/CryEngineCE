@@ -6,6 +6,5 @@ def build(bld):
 		vs_filter	= 'Sandbox/Plugins',
 		file_list   = 'editorgamesdk.waf_files',
 		pch			= 'StdAfx.cpp',
-		force_disable_mfc = True
 	)
 	

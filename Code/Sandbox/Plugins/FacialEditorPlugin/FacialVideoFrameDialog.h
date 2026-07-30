@@ -2,41 +2,29 @@
 
 #pragma once
 
-#include "FacialEdContext.h"
-#include "Dialogs/ToolbarDialog.h"
+#include <QByteArray>
+#include <QWidget>
 
-class CImage2;
+class CFacialEdContext;
+class QPaintEvent;
 
-class CFacialVideoFrameDialog : public CToolbarDialog
+class CFacialVideoFrameDialog : public QWidget
 {
-	DECLARE_DYNAMIC(CFacialVideoFrameDialog)
 public:
+	explicit CFacialVideoFrameDialog(QWidget* pParent = nullptr);
 
-	CFacialVideoFrameDialog();
-	~CFacialVideoFrameDialog();
-
-	void         SetContext(CFacialEdContext* pContext);
-	void         SetResolution(int width, int height, int bpp);
-	void*        GetBits();
-	int          GetPitch();
-
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-	virtual BOOL OnInitDialog();
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual void OnSize(UINT nType, int cx, int cy);
-	virtual void OnActivate(UINT nState, CWnd* pWndOther, BOOL bMinimized);
+	void  SetContext(CFacialEdContext* pContext);
+	void  SetResolution(int width, int height, int bpp);
+	void* GetBits();
+	int   GetPitch() const;
 
 protected:
-	DECLARE_MESSAGE_MAP()
+	void paintEvent(QPaintEvent* pEvent) override;
 
-	afx_msg void OnPaint();
-	CBitmap           m_offscreenBitmap;
-
+private:
 	CFacialEdContext* m_pContext;
-	HACCEL            m_hAccelerators;
-	//ATL::CImage m_image;
-	CImage2*          m_image;
-	//CStatic m_static;
+	QByteArray        m_pixelData;
+	int               m_width;
+	int               m_height;
+	int               m_bitsPerPixel;
 };

@@ -1,0 +1,4 @@
+[ShaderList_PC.txt]<2>AuxGeom@AuxGeomVS()()(0)(0)(0)(0)(VS)
+[ShaderList_PC.txt]<2>AuxGeom@AuxGeomTextureVS()()(0)(0)(0)(0)(VS)
+[ShaderList_PC.txt]<2>AuxGeom@AuxGeomPS()()(0)(0)(0)(0)(PS)
+[ShaderList_PC.txt]<2>AuxGeom@AuxGeomTexturePS()()(0)(0)(0)(0)(PS)

@@ -18,92 +18,66 @@
 #include "Objects/EntityObject.h"
 #include "Objects/PrefabObject.h"
 
-#include "Util/MFCUtil.h"
-
+#include <QPalette>
+#include <QStyle>
 
 // ---- Sorting Kludge - all this to sort alphabetically with folders first
 
 struct SHGTCReloadItem
 {
-	CString          name;
+	string           name;
 	int              image;
-	HTREEITEM        parent;
+	QTreeWidgetItem* pParent;
 	CHyperFlowGraph* pFlowGraph;
 
-	SHGTCReloadItem(CString name, int image, HTREEITEM parent, CHyperFlowGraph* pFlowGraph)
-		: name(name), image(image), parent(parent), pFlowGraph(pFlowGraph)
+	SHGTCReloadItem(const string& name, int image, QTreeWidgetItem* pParent, CHyperFlowGraph* pFlowGraph)
+		: name(name), image(image), pParent(pParent), pFlowGraph(pFlowGraph)
 	{ }
 
 	bool operator<(const SHGTCReloadItem& rhs) const
 	{
-		return name.Compare(rhs.name) < 0;
+		return stricmp(name.c_str(), rhs.name.c_str()) < 0;
 	}
 
-	HTREEITEM Add(CHyperGraphsTreeCtrl* pCtrl)
+	QTreeWidgetItem* Add(CHyperGraphsTreeCtrl* pCtrl)
 	{
-		HTREEITEM hItem = pCtrl->InsertItem(name, image, image, parent, TVI_LAST);
-		pCtrl->SetItemData(hItem, DWORD_PTR(pFlowGraph)); // necessary for the custom sorting function
-		pFlowGraph->SetHTreeItem(hItem);
-		return hItem;
+		QTreeWidgetItem* pItem = pCtrl->InsertItem(name, image, pParent);
+		pCtrl->SetItemData(pItem, pFlowGraph);
+		return pItem;
 	}
 
 };
-std::vector<SHGTCReloadItem> items;
+std::vector<SHGTCReloadItem> reloadItems;
 
-int CALLBACK SortAlphabeticallyWithFoldersFirstCB(LPARAM lParam1, LPARAM lParam2, LPARAM lParamSort)
+void CHyperGraphsTreeCtrl::SortChildrenWithFoldersFirst(Item pParent)
 {
-	CHyperGraphsTreeCtrl* pTreeCtrl = (CHyperGraphsTreeCtrl*)lParamSort;
+	if (!pParent)
+		return;
 
-	bool bIsFolderItem1 = pTreeCtrl->ItemHasChildren((HTREEITEM)lParam1);
-	bool bIsFolderItem2 = pTreeCtrl->ItemHasChildren((HTREEITEM)lParam2);
-
-	if (bIsFolderItem1 && !bIsFolderItem2)
-		return -1;
-	if (!bIsFolderItem1 && bIsFolderItem2)
-		return 1;
-
-	// both are folders or items
-	CString sItem1 = pTreeCtrl->GetItemText((HTREEITEM)lParam1);
-	CString sItem2 = pTreeCtrl->GetItemText((HTREEITEM)lParam2);
-	return sItem1.Compare(sItem2);
-}
-
-void CHyperGraphsTreeCtrl::SortChildrenWithFoldersFirst(HTREEITEM hParent)
-{
-	// MFC does not allow sorting configuration. Therefore, this function is a huge workaround to simply
-	// ensure that the first level children of hParent are sorted alphabetically with folders first
-	TVSORTCB tvs;
-	tvs.hParent = hParent;
-	tvs.lpfnCompare = SortAlphabeticallyWithFoldersFirstCB;
-	tvs.lParam = (LPARAM)this;
-
-	std::map<HTREEITEM, DWORD_PTR> tempFGPointerHolder;
-	HTREEITEM hChildItem = GetNextItem(hParent, TVGN_CHILD);
-	while (hChildItem)
+	QList<QTreeWidgetItem*> children = pParent->takeChildren();
+	std::sort(children.begin(), children.end(), [](QTreeWidgetItem* pLeft, QTreeWidgetItem* pRight)
 	{
-		tempFGPointerHolder.emplace(hChildItem, GetItemData(hChildItem));
-		SetItemData(hChildItem, DWORD_PTR(hChildItem)); // because MFC is incredibly retarded
-		hChildItem = GetNextItem(hChildItem, TVGN_NEXT);
-	}
-
-	SortChildrenCB(&tvs);
-
-	hChildItem = GetNextItem(hParent, TVGN_CHILD);
-	while (hChildItem)
-	{
-		SetItemData(hChildItem, DWORD_PTR(tempFGPointerHolder[hChildItem]));
-		hChildItem = GetNextItem(hChildItem, TVGN_NEXT);
-	}
+		const bool leftIsFolder = pLeft->data(0, Qt::UserRole).value<quintptr>() == 0;
+		const bool rightIsFolder = pRight->data(0, Qt::UserRole).value<quintptr>() == 0;
+		if (leftIsFolder != rightIsFolder)
+			return leftIsFolder;
+		return QString::localeAwareCompare(pLeft->text(0), pRight->text(0)) < 0;
+	});
+	pParent->addChildren(children);
 }
 
 // ---- ~Sorting Kludge
 
 
 
-CHyperGraphsTreeCtrl::CHyperGraphsTreeCtrl()
-	: m_pCurrentGraph(nullptr)
+CHyperGraphsTreeCtrl::CHyperGraphsTreeCtrl(QWidget* pParent)
+	: QTreeWidget(pParent)
+	, m_pCurrentGraph(nullptr)
 	, m_bIgnoreReloads(false)
 {
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::ExtendedSelection);
+	setContextMenuPolicy(Qt::CustomContextMenu);
 	GetIEditorImpl()->GetFlowGraphManager()->AddListener(this);
 }
 
@@ -114,35 +88,161 @@ CHyperGraphsTreeCtrl::~CHyperGraphsTreeCtrl()
 }
 
 
-BOOL CHyperGraphsTreeCtrl::Create(DWORD dwStyle, const RECT& rect, CWnd* pParentWnd, UINT nID)
+CHyperGraphsTreeCtrl::Item CHyperGraphsTreeCtrl::InsertItem(const string& text, int image, Item pParent)
 {
-	BOOL ret = __super::Create(dwStyle | WS_BORDER | TVS_HASBUTTONS | TVS_LINESATROOT | TVS_HASLINES | TVS_SHOWSELALWAYS, rect, pParentWnd, nID);
+	QTreeWidgetItem* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(this);
+	pItem->setText(0, QString::fromUtf8(text.c_str()));
+	SetItemImage(pItem, image);
+	return pItem;
+}
 
-	CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_HYPERGRAPH_TREE, 16, RGB(255, 0, 255));
-	SetImageList(&m_imageList, TVSIL_NORMAL);
-	return ret;
+void CHyperGraphsTreeCtrl::SetItemData(Item pItem, CHyperGraph* pGraph)
+{
+	if (pItem)
+	{
+		pItem->setData(0, Qt::UserRole, QVariant::fromValue<quintptr>(reinterpret_cast<quintptr>(pGraph)));
+		if (pGraph)
+			m_graphItems[pGraph] = pItem;
+	}
+}
+
+CHyperGraph* CHyperGraphsTreeCtrl::GetItemData(Item pItem) const
+{
+	return pItem ? reinterpret_cast<CHyperGraph*>(pItem->data(0, Qt::UserRole).value<quintptr>()) : nullptr;
+}
+
+void CHyperGraphsTreeCtrl::SetItemText(Item pItem, const string& text)
+{
+	if (pItem)
+		pItem->setText(0, QString::fromUtf8(text.c_str()));
+}
+
+string CHyperGraphsTreeCtrl::GetItemText(Item pItem) const
+{
+	return pItem ? pItem->text(0).toUtf8().constData() : "";
+}
+
+void CHyperGraphsTreeCtrl::SetItemBold(Item pItem, bool bold)
+{
+	if (pItem)
+	{
+		QFont font = pItem->font(0);
+		font.setBold(bold);
+		pItem->setFont(0, font);
+	}
+}
+
+void CHyperGraphsTreeCtrl::SetItemColor(Item pItem, const QColor& color)
+{
+	if (pItem)
+		pItem->setForeground(0, color);
+}
+
+void CHyperGraphsTreeCtrl::SetItemImage(Item pItem, int image)
+{
+	if (!pItem)
+		return;
+
+	const bool hasError = image >= eFGI_ErrorOffset;
+	const int baseImage = hasError ? image - eFGI_ErrorOffset : image;
+	QStyle::StandardPixmap pixmap = baseImage == eFGI_Folder ? QStyle::SP_DirIcon : QStyle::SP_FileIcon;
+	if (hasError)
+		pixmap = QStyle::SP_MessageBoxCritical;
+	pItem->setIcon(0, style()->standardIcon(pixmap));
+}
+
+bool CHyperGraphsTreeCtrl::ItemHasChildren(Item pItem) const
+{
+	return pItem && pItem->childCount() > 0;
+}
+
+CHyperGraphsTreeCtrl::Item CHyperGraphsTreeCtrl::GetNextSiblingItem(Item pItem) const
+{
+	if (!pItem)
+		return nullptr;
+
+	if (QTreeWidgetItem* pParent = pItem->parent())
+	{
+		const int index = pParent->indexOfChild(pItem) + 1;
+		return index < pParent->childCount() ? pParent->child(index) : nullptr;
+	}
+
+	const int index = indexOfTopLevelItem(pItem) + 1;
+	return index < topLevelItemCount() ? topLevelItem(index) : nullptr;
+}
+
+CHyperGraphsTreeCtrl::Item CHyperGraphsTreeCtrl::GetChildItem(Item pItem) const
+{
+	return pItem && pItem->childCount() > 0 ? pItem->child(0) : nullptr;
+}
+
+CHyperGraphsTreeCtrl::Item CHyperGraphsTreeCtrl::GetParentItem(Item pItem) const
+{
+	return pItem ? pItem->parent() : nullptr;
+}
+
+bool CHyperGraphsTreeCtrl::DeleteItem(Item pItem)
+{
+	if (!pItem)
+		return false;
+	if (CHyperGraph* pGraph = GetItemData(pItem))
+		m_graphItems.erase(pGraph);
+
+	if (QTreeWidgetItem* pParent = pItem->parent())
+		pParent->takeChild(pParent->indexOfChild(pItem));
+	else
+		takeTopLevelItem(indexOfTopLevelItem(pItem));
+	delete pItem;
+	return true;
+}
+
+void CHyperGraphsTreeCtrl::DeleteAllItems()
+{
+	m_graphItems.clear();
+	clear();
+}
+
+void CHyperGraphsTreeCtrl::EnsureVisible(Item pItem)
+{
+	if (pItem)
+		scrollToItem(pItem);
+}
+
+void CHyperGraphsTreeCtrl::SelectItem(Item pItem)
+{
+	if (!pItem)
+		return;
+
+	clearSelection();
+	pItem->setSelected(true);
+	setCurrentItem(pItem);
+}
+
+void CHyperGraphsTreeCtrl::EnableMultiSelect(bool enabled)
+{
+	setSelectionMode(enabled ? QAbstractItemView::ExtendedSelection : QAbstractItemView::SingleSelection);
+}
+
+void CHyperGraphsTreeCtrl::SetRedraw(bool enabled)
+{
+	setUpdatesEnabled(enabled);
+}
+
+void CHyperGraphsTreeCtrl::Invalidate()
+{
+	viewport()->update();
+}
+
+CHyperGraphsTreeCtrl::Item CHyperGraphsTreeCtrl::ItemAtGlobalPosition(const QPoint& globalPosition) const
+{
+	return itemAt(viewport()->mapFromGlobal(globalPosition));
 }
 
 
 void CHyperGraphsTreeCtrl::GetSelectedItems(TDTreeItems& rchSelectedTreeItems)
 {
-	CPoint point;
-	GetCursorPos(&point);
-	ScreenToClient(&point);
-
-	HTREEITEM hCurrentItem = GetFirstSelectedItem();
-	if (hCurrentItem == NULL)
-	{
-		return;
-	}
-	else
-	{
-		do
-		{
-			rchSelectedTreeItems.push_back(hCurrentItem);
-			hCurrentItem = GetNextSelectedItem(hCurrentItem);
-		} while (hCurrentItem);
-	}
+	for (QTreeWidgetItem* pItem : selectedItems())
+		rchSelectedTreeItems.push_back(pItem);
 }
 
 
@@ -154,13 +254,19 @@ void CHyperGraphsTreeCtrl::SetCurrentGraph(CHyperGraph* pCurrentGraph)
 	m_pCurrentGraph = pCurrentGraph;
 	if (pCurrentGraph)
 	{
-		HTREEITEM hItem = pCurrentGraph->GetHTreeItem();
-		if (hItem)
+		if (Item pItem = GetGraphItem(pCurrentGraph))
 		{
-			EnsureVisible(hItem);
-			Select(hItem, TVGN_CARET);
+			EnsureVisible(pItem);
+			SelectItem(pItem);
 		}
 	}
+}
+
+
+CHyperGraphsTreeCtrl::Item CHyperGraphsTreeCtrl::GetGraphItem(CHyperGraph* pGraph) const
+{
+	auto it = m_graphItems.find(pGraph);
+	return it != m_graphItems.end() ? it->second : nullptr;
 }
 
 
@@ -168,14 +274,14 @@ void CHyperGraphsTreeCtrl::UpdateGraphLabel(CHyperGraph* pGraph)
 {
 	if (pGraph && !m_bIgnoreReloads)
 	{
-		HTREEITEM hItem = pGraph->GetHTreeItem();
+		Item pItem = GetGraphItem(pGraph);
 
 		string label(pGraph->GetName());
 
 		// graph with modifications?
 		const bool bIsModified = pGraph->IsModified();
-		SetItemText(hItem, bIsModified ? label.append("*") : label);
-		SetItemBold(hItem, bIsModified);
+		SetItemText(pItem, bIsModified ? label.append("*") : label);
+		SetItemBold(pItem, bIsModified);
 
 		// enabled/disabled + error icon
 		if (pGraph->IsFlowGraph())
@@ -184,21 +290,21 @@ void CHyperGraphsTreeCtrl::UpdateGraphLabel(CHyperGraph* pGraph)
 			const bool bIsDisabled = !pFlowGraph->IsEnabled();
 			const bool bHasError = pFlowGraph->HasError();
 
-			SetItemColor(hItem, bIsDisabled ? RGB(135,135,135) : GetTextColor());
+			SetItemColor(pItem, bIsDisabled ? QColor(135, 135, 135) : palette().color(QPalette::Text));
 
 			int img = bIsDisabled ? eFGI_Disabled : pFlowGraph->GetIFlowGraph()->GetType();
 			if (bHasError)
 				img += eFGI_ErrorOffset;
-			SetItemImage(hItem, img, img);
+			SetItemImage(pItem, img);
 		}
 	}
 }
 
 
-void CHyperGraphsTreeCtrl::GetTypeDataForGraph(CHyperGraph* pGraph, EFlowGraphImage& outType, HTREEITEM& outHTopLevelFolder)
+void CHyperGraphsTreeCtrl::GetTypeDataForGraph(CHyperGraph* pGraph, EFlowGraphImage& outType, Item& outTopLevelFolder)
 {
 	outType = eFGI_ErrorOffset;
-	outHTopLevelFolder = NULL;
+	outTopLevelFolder = nullptr;
 	if (static_cast<CHyperGraph*>(pGraph)->IsFlowGraph())
 	{
 		CHyperFlowGraph* pFlowGraph = static_cast<CHyperFlowGraph*>(pGraph);
@@ -221,7 +327,7 @@ void CHyperGraphsTreeCtrl::GetTypeDataForGraph(CHyperGraph* pGraph, EFlowGraphIm
 			}
 		}
 
-		outHTopLevelFolder = m_topLevelFolders[outType].hItem;
+		outTopLevelFolder = m_topLevelFolders[outType].item;
 		if (outType == eFGI_Module)
 		{
 			bool bIsGlobal = true;
@@ -229,7 +335,7 @@ void CHyperGraphsTreeCtrl::GetTypeDataForGraph(CHyperGraph* pGraph, EFlowGraphIm
 			{
 				bIsGlobal = (pModule->GetType() == IFlowGraphModule::eT_Global);
 			}
-			outHTopLevelFolder = m_topLevelFolders[eFGI_Module].subFolders[(bIsGlobal ? "Global" : "Level")];
+			outTopLevelFolder = m_topLevelFolders[eFGI_Module].subFolders[(bIsGlobal ? "Global" : "Level")];
 		}
 	}
 }
@@ -249,10 +355,10 @@ void CHyperGraphsTreeCtrl::OnHyperGraphManagerEvent(EHyperGraphEvent event, IHyp
 			bool bIsCurrentlyInView = (m_pCurrentGraph == pFlowGraph);
 
 			// delete current entry & check for empty folders to remove
-			HTREEITEM hOldItem = pFlowGraph->GetHTreeItem();
-			HTREEITEM hParentItem = GetNextItem(hOldItem, TVGN_PARENT);
-			DeleteItem(hOldItem);
-			DeleteEmptyParentFolders(hParentItem);
+			Item pOldItem = GetGraphItem(pFlowGraph);
+			Item pParentItem = GetParentItem(pOldItem);
+			DeleteItem(pOldItem);
+			DeleteEmptyParentFolders(pParentItem);
 
 			// add new item
 			AddGraphToTree(pFlowGraph, false);
@@ -261,11 +367,10 @@ void CHyperGraphsTreeCtrl::OnHyperGraphManagerEvent(EHyperGraphEvent event, IHyp
 			if (bIsCurrentlyInView)
 			{
 				CHyperFlowGraph* pFlowGraph = static_cast<CHyperFlowGraph*>(pGraph);
-				HTREEITEM hItem = pFlowGraph->GetHTreeItem();
-				if (hItem)
+				if (Item pItem = GetGraphItem(pFlowGraph))
 				{
-					EnsureVisible(hItem);
-					Select(hItem, TVGN_DROPHILITE);
+					EnsureVisible(pItem);
+					SelectItem(pItem);
 				}
 			}
 		}
@@ -289,65 +394,64 @@ void CHyperGraphsTreeCtrl::OnHyperGraphManagerEvent(EHyperGraphEvent event, IHyp
 }
 
 
-void CHyperGraphsTreeCtrl::RenameGraphItem(HTREEITEM hGraphItem, CString& newName)
+void CHyperGraphsTreeCtrl::RenameGraphItem(Item pGraphItem, const string& newName)
 {
-	if (hGraphItem)
+	if (pGraphItem)
 	{
 		// rename the entry for this graph and sort the containing folder alphabetically
-		SetItemText(hGraphItem, newName);
-		HTREEITEM hParent = GetParentItem(hGraphItem);
-		if (hParent)
+		SetItemText(pGraphItem, newName);
+		Item pParent = GetParentItem(pGraphItem);
+		if (pParent)
 		{
-			SortChildrenWithFoldersFirst(hParent);
+			SortChildrenWithFoldersFirst(pParent);
 		}
 	}
 }
 
 
-void CHyperGraphsTreeCtrl::RenameFolder(HTREEITEM hFolderItem, CString& newName)
+void CHyperGraphsTreeCtrl::RenameFolder(Item pFolderItem, const string& newName)
 {
 	// assume it's not a top level folder. The option shouldn't show in the UI to allow that.
 
-	SetItemText(hFolderItem, newName);
-	HTREEITEM hParentItem = GetParentItem(hFolderItem);
-	SortChildrenWithFoldersFirst(hParentItem);
+	SetItemText(pFolderItem, newName);
+	Item pParentItem = GetParentItem(pFolderItem);
+	SortChildrenWithFoldersFirst(pParentItem);
 
-	HTREEITEM hChildItem = GetNextItem(hFolderItem, TVGN_CHILD);
-	while (hChildItem)
+	Item pChildItem = GetChildItem(pFolderItem);
+	while (pChildItem)
 	{
-		CHyperGraph* pGraph = (CHyperGraph*)GetItemData(hChildItem);
+		CHyperGraph* pGraph = GetItemData(pChildItem);
 		if (pGraph)
 		{
 			if (pGraph->IsFlowGraph())
 			{
 				CHyperFlowGraph* pFlowGraph = static_cast<CHyperFlowGraph*>(pGraph);
-				pFlowGraph->SetGroupName(newName);
+				pFlowGraph->SetGroupName(newName.c_str());
 			}
 		}
-		hChildItem = GetNextItem(hChildItem, TVGN_NEXT);
+		pChildItem = GetNextSiblingItem(pChildItem);
 	}
 }
 
 
-void CHyperGraphsTreeCtrl::RenameFolderByName(HTREEITEM hParentItem, CString& folderName, CString& newName)
+void CHyperGraphsTreeCtrl::RenameFolderByName(Item pParentItem, const string& folderName, const string& newName)
 {
-	HTREEITEM hItem = GetNextItem(hParentItem, TVGN_CHILD);
-	while (hItem && !GetItemData(hItem)) // folders are first. search only that
+	Item pItem = GetChildItem(pParentItem);
+	while (pItem && !GetItemData(pItem)) // folders are first. search only that
 	{
-		if (folderName.Compare(GetItemText(hItem)) == 0)
+		if (stricmp(folderName.c_str(), GetItemText(pItem).c_str()) == 0)
 		{
-			RenameFolder(hItem, newName);
+			RenameFolder(pItem, newName);
 			return;
 		}
-		hItem = GetNextItem(hItem, TVGN_NEXT);
+		pItem = GetNextSiblingItem(pItem);
 	}
 }
 
 
-void CHyperGraphsTreeCtrl::RenameParentFolder(HTREEITEM hChildItem, CString& newName)
+void CHyperGraphsTreeCtrl::RenameParentFolder(Item pChildItem, const string& newName)
 {
-	HTREEITEM hParentItem = GetParentItem(hChildItem);
-	RenameFolder(hParentItem, newName);
+	RenameFolder(GetParentItem(pChildItem), newName);
 }
 
 
@@ -356,15 +460,13 @@ bool CHyperGraphsTreeCtrl::DeleteGraphItem(CHyperGraph* pGraph)
 	if (pGraph == nullptr)
 		return false;
 
-	HTREEITEM hItem = pGraph->GetHTreeItem();
-	if (hItem)
+	Item pItem = GetGraphItem(pGraph);
+	if (pItem)
 	{
-		HTREEITEM hParent = GetParentItem(hItem);
-		if (DeleteItem(hItem))
+		Item pParent = GetParentItem(pItem);
+		if (DeleteItem(pItem))
 		{
-			pGraph->SetHTreeItem(NULL);
-
-			DeleteEmptyParentFolders(hParent);
+			DeleteEmptyParentFolders(pParent);
 			return true;
 		}
 	}
@@ -380,24 +482,24 @@ void CHyperGraphsTreeCtrl::PrepareLevelUnload()
 }
 
 
-void CHyperGraphsTreeCtrl::AddGraphItemToTree(bool isRebuild, CString graphName, CHyperFlowGraph* pFlowGraph, EFlowGraphImage eType, HTREEITEM hParentfolder /*= NULL*/)
+void CHyperGraphsTreeCtrl::AddGraphItemToTree(bool isRebuild, const string& graphName, CHyperFlowGraph* pFlowGraph, EFlowGraphImage eType, Item pParentFolder)
 {
-	HTREEITEM hTopLevelfolder = m_topLevelFolders[eType].hItem;
+	Item pTopLevelFolder = m_topLevelFolders[eType].item;
 
-	HTREEITEM hDefaultParentFolder = (hParentfolder) ? hParentfolder : hTopLevelfolder;  // default group is the top level folder
-	HTREEITEM hGroup = hDefaultParentFolder;
-	CString groupName(GetItemText(hDefaultParentFolder));
+	Item pDefaultParentFolder = pParentFolder ? pParentFolder : pTopLevelFolder;
+	Item pGroup = pDefaultParentFolder;
 	bool bCreatedNewFolder = false;
-	if(!pFlowGraph->GetGroupName().IsEmpty())
+	if (!pFlowGraph->GetGroupName().empty())
 	{
+		const string& groupName = pFlowGraph->GetGroupName();
 		// if there is an actual group, check if it was already created when adding other item or if we do it now
 		// limitation: group map is per the top level folder only, but at the moment nested hierarchies are unlikely
-		hGroup = stl::find_in_map(m_topLevelFolders[eType].subFolders, pFlowGraph->GetGroupName(), NULL);
-		if (!hGroup)
+		pGroup = stl::find_in_map(m_topLevelFolders[eType].subFolders, groupName, nullptr);
+		if (!pGroup)
 		{
-			hGroup = InsertItem(pFlowGraph->GetGroupName(), eFGI_Folder, eFGI_Folder, hDefaultParentFolder, TVI_SORT);
-			SetItemData(hGroup, DWORD_PTR(NULL));
-			m_topLevelFolders[eType].subFolders[pFlowGraph->GetGroupName()] = hGroup;
+			pGroup = InsertItem(groupName, eFGI_Folder, pDefaultParentFolder);
+			SetItemData(pGroup, nullptr);
+			m_topLevelFolders[eType].subFolders[groupName] = pGroup;
 			bCreatedNewFolder = true;
 		}
 	}
@@ -405,28 +507,28 @@ void CHyperGraphsTreeCtrl::AddGraphItemToTree(bool isRebuild, CString graphName,
 	if (pFlowGraph->HasError())
 	{
 		// propagate error icon up the folder hierarchy
-		HTREEITEM hParentItem = hGroup;
+		Item pParentItem = pGroup;
 		do {
-			SetItemImage(hParentItem, eFGI_Folder + eFGI_ErrorOffset, eFGI_Folder + eFGI_ErrorOffset);
-		} while (hParentItem = GetNextItem(hParentItem, TVGN_PARENT));
-		SetItemImage(hTopLevelfolder, eType + eFGI_ErrorOffset, eType + eFGI_ErrorOffset);
+			SetItemImage(pParentItem, eFGI_Folder + eFGI_ErrorOffset);
+		} while (pParentItem = GetParentItem(pParentItem));
+		SetItemImage(pTopLevelFolder, eType + eFGI_ErrorOffset);
 	}
 
 	// set icon for this item
 	int img = pFlowGraph->IsEnabled() ? (eType + (pFlowGraph->HasError() ? eFGI_ErrorOffset : 0)) : eFGI_Disabled;
-	SHGTCReloadItem item = SHGTCReloadItem(graphName, img, hGroup, pFlowGraph);
+	SHGTCReloadItem item = SHGTCReloadItem(graphName, img, pGroup, pFlowGraph);
 	if (isRebuild)
 	{
 		// queue it for bulk insertion (done later so that all folders are inserted first)
-		items.push_back(item);
+		reloadItems.push_back(item);
 	}
 	else
 	{
 		item.Add(this);
-		SortChildrenWithFoldersFirst(hGroup);
+		SortChildrenWithFoldersFirst(pGroup);
 		if (bCreatedNewFolder)
 		{
-			SortChildrenWithFoldersFirst(hDefaultParentFolder);
+			SortChildrenWithFoldersFirst(pDefaultParentFolder);
 		}
 	}
 	
@@ -450,20 +552,20 @@ void CHyperGraphsTreeCtrl::AddGraphToTree(CHyperFlowGraph* pFlowGraph, bool isRe
 			{
 				if (pObjGroup->IsOpen())
 				{
-					const CString sPrefabInstanceName(pPrefab->GetName().c_str());
-					HTREEITEM hGroup = stl::find_in_map(m_topLevelFolders[eFGI_Folder].subFolders, sPrefabInstanceName, NULL);
-					if (!hGroup)
+					const string prefabInstanceName = pPrefab->GetName().c_str();
+					Item pGroup = stl::find_in_map(m_topLevelFolders[eFGI_Folder].subFolders, prefabInstanceName, nullptr);
+					if (!pGroup)
 					{
-						hGroup = InsertItem(sPrefabInstanceName, eFGI_Folder, eFGI_Folder, m_topLevelFolders[eFGI_Folder].hItem, TVI_SORT);
-						m_topLevelFolders[eFGI_Folder].subFolders[sPrefabInstanceName] = hGroup;
-						SortChildrenWithFoldersFirst(m_topLevelFolders[eFGI_Folder].hItem);
+						pGroup = InsertItem(prefabInstanceName, eFGI_Folder, m_topLevelFolders[eFGI_Folder].item);
+						m_topLevelFolders[eFGI_Folder].subFolders[prefabInstanceName] = pGroup;
+						SortChildrenWithFoldersFirst(m_topLevelFolders[eFGI_Folder].item);
 					}
-					AddGraphItemToTree(isRebuild, pEntity->GetName().GetString(), pFlowGraph, eFGI_Folder, hGroup);
+					AddGraphItemToTree(isRebuild, pEntity->GetName().GetString(), pFlowGraph, eFGI_Folder, pGroup);
 				}
 			}
 			else // entity inside a group
 			{
-				CString name;
+				string name;
 				name.Format("[%s] %s", pObjGroup->GetName(), pEntity->GetName());
 				AddGraphItemToTree(isRebuild, name, pFlowGraph, eFGI_Entity);
 			}
@@ -546,9 +648,9 @@ void CHyperGraphsTreeCtrl::FullReload()
 	m_topLevelFolders[eFGI_Folder] = STreeFolder(this, "Prefabs", eFGI_Folder);
 	m_topLevelFolders[eFGI_File] = STreeFolder(this, "Files", eFGI_File);
 
-	HTREEITEM hModules = m_topLevelFolders[eFGI_Module].hItem;
-	m_topLevelFolders[eFGI_Module].subFolders["Global"] = InsertItem("Global", eFGI_Folder, eFGI_Folder, hModules);
-	m_topLevelFolders[eFGI_Module].subFolders["Level"] = InsertItem("Level", eFGI_Folder, eFGI_Folder, hModules);
+	Item pModules = m_topLevelFolders[eFGI_Module].item;
+	m_topLevelFolders[eFGI_Module].subFolders["Global"] = InsertItem("Global", eFGI_Folder, pModules);
+	m_topLevelFolders[eFGI_Module].subFolders["Level"] = InsertItem("Level", eFGI_Folder, pModules);
 
 	// populate
 	CFlowGraphManager* const pMgr = GetIEditorImpl()->GetFlowGraphManager();
@@ -561,37 +663,37 @@ void CHyperGraphsTreeCtrl::FullReload()
 	}
 
 	// sort all the items and add them to the tree in this order, after the folders were already inserted
-	std::sort(items.begin(), items.end());
-	for (size_t i = 0; i < items.size(); ++i)
+	std::sort(reloadItems.begin(), reloadItems.end());
+	for (size_t i = 0; i < reloadItems.size(); ++i)
 	{
-		HTREEITEM hItem = items[i].Add(this);
-		if (m_pCurrentGraph && (m_pCurrentGraph == items[i].pFlowGraph))
+		Item pItem = reloadItems[i].Add(this);
+		if (m_pCurrentGraph && (m_pCurrentGraph == reloadItems[i].pFlowGraph))
 		{
-			SelectItem(hItem);
+			SelectItem(pItem);
 		}
 	}
-	items.clear();
+	reloadItems.clear();
 
 	SetRedraw(TRUE);
 }
 
 
-void CHyperGraphsTreeCtrl::DeleteEmptyParentFolders(HTREEITEM hFirstParent)
+void CHyperGraphsTreeCtrl::DeleteEmptyParentFolders(Item pFirstParent)
 {
-	HTREEITEM hParent = hFirstParent;
-	while (hParent && !ItemHasChildren(hParent)) // hParent is an empty folder
+	Item pParent = pFirstParent;
+	while (pParent && !ItemHasChildren(pParent)) // parent is an empty folder
 	{
-		if (GetParentItem(hParent) && GetParentItem(hParent) != m_topLevelFolders[eFGI_Module].hItem) // hParent is not a top level folder
+		if (GetParentItem(pParent) && GetParentItem(pParent) != m_topLevelFolders[eFGI_Module].item) // parent is not a top level folder
 		{
-			HTREEITEM hNextParent = GetParentItem(hParent);
-			CString folderName = GetItemText(hParent);
+			Item pNextParent = GetParentItem(pParent);
+			const string folderName = GetItemText(pParent);
 			for (STreeFolder topFolder : m_topLevelFolders)
 			{
 				topFolder.subFolders.erase(folderName);
 			}
-			DeleteItem(hParent);
+			DeleteItem(pParent);
 
-			hParent = hNextParent;
+			pParent = pNextParent;
 		}
 		else // reached top level. we're done
 			return;

@@ -5,8 +5,14 @@
 #include <CryRenderer/IFlares.h>
 #include <Util/Variable.h>
 
+#include <functional>
+
 class CBaseLibraryItem;
 class CEntityObject;
+class QPoint;
+class QTreeWidget;
+class QTreeWidgetItem;
+class QWidget;
 
 #define LENSFLARE_ELEMENT_TREE  "LensFlareElementTree"
 #define LENSFLARE_ITEM_TREE     "LensFlareItemTree"
@@ -247,29 +253,17 @@ struct SClipboardData
 
 struct SDragAndDropInfo
 {
-	SDragAndDropInfo()
-	{
-		m_hDraggedItem = NULL;
-		m_hPrevSelectedItem = NULL;
-		m_XMLContents = NULL;
-		m_bDragging = false;
-	}
-	~SDragAndDropInfo()
-	{
-		Reset();
-	}
 	void Reset()
 	{
-		m_Image.DeleteImageList();
-		m_hDraggedItem = NULL;
-		m_XMLContents = NULL;
+		m_pDraggedItem = nullptr;
+		m_pPreviousItem = nullptr;
+		m_XMLContents = nullptr;
 		m_bDragging = false;
 	}
-	CImageList m_Image;
-	bool       m_bDragging;
+	bool       m_bDragging = false;
 	XmlNodeRef m_XMLContents;
-	HTREEITEM  m_hDraggedItem;
-	HTREEITEM  m_hPrevSelectedItem;
+	QTreeWidgetItem* m_pDraggedItem = nullptr;
+	QTreeWidgetItem* m_pPreviousItem = nullptr;
 };
 
 inline SDragAndDropInfo& GetDragDropInfo()
@@ -278,15 +272,13 @@ inline SDragAndDropInfo& GetDragDropInfo()
 	return dragDropInfo;
 }
 
-void                  BeginDragDrop(CTreeCtrl& treeCtrl, const CPoint& cursorPos, XmlNodeRef xmlData);
-void                  MoveDragDrop(CTreeCtrl& treeCtrl, const CPoint& cursorPos, Functor2<HTREEITEM, const CPoint&>* pUpdateFunctor);
-void                  EndDragDrop(CTreeCtrl& treeCtrl, const CPoint& cursorPos, Functor2<XmlNodeRef, const CPoint&>* pPasteFunctor);
+void                  BeginDragDrop(QTreeWidget& tree, const QPoint& cursorPos, XmlNodeRef xmlData);
+void                  MoveDragDrop(QTreeWidget& tree, const QPoint& cursorPos, const std::function<void(QTreeWidgetItem*, const QPoint&)>& update);
+void                  EndDragDrop(QTreeWidget& tree, const QPoint& cursorPos, const std::function<void(XmlNodeRef, const QPoint&)>& paste);
 
 int                   FindOpticsIndexUnderParentOptics(IOpticsElementBasePtr pOptics, IOpticsElementBasePtr pParentOptics);
-bool                  IsPointInWindow(const CWnd* pWindow, const CPoint& screenPos);
-HTREEITEM             GetTreeItemByHitTest(CTreeCtrl& treeCtrl);
-CPoint                GetDragCursorPos(CWnd* pWnd, const CPoint& point);
-bool                  CreateDragImage(CTreeCtrl& treeCtrl, HTREEITEM hItem, CImageList& imageList);
+bool                  IsPointInWindow(const QWidget* pWindow, const QPoint& screenPos);
+QTreeWidgetItem*      GetTreeItemByHitTest(QTreeWidget& tree);
 void                  GetExpandedItemNames(CBaseLibraryItem* item, const string& groupName, const string& itemName, string& outNameWithGroup, string& outFullName);
 void                  GetSelectedLightEntities(std::vector<CEntityObject*>& outLightEntities);
 void                  ApplyOpticsToSelectedEntityWithComponent(const string& opticsFullName, IOpticsElementBasePtr pOptics);

@@ -10,17 +10,14 @@
 CMannequinFileChangeWriter* CMannequinFileChangeWriter::sm_pActiveWriter = NULL;
 
 //////////////////////////////////////////////////////////////////////////
-#pragma warning(push)
-#pragma warning(disable:4355) // 'this': used in base member initializer list
 CMannequinFileChangeWriter::CMannequinFileChangeWriter(bool changedFilesMode)
-	: m_pControllerDef(NULL)
+	: m_fileManager(*this, changedFilesMode)
+	, m_pControllerDef(NULL)
 	, m_filterFilesByControllerDef(true)
 	, m_changedFilesMode(changedFilesMode)
 	, m_reexportAll(false)
-	, m_fileManager(*this, changedFilesMode, CMannequinDialog::GetCurrentInstance())
 {
 }
-#pragma warning(pop)
 
 //////////////////////////////////////////////////////////////////////////
 EFileManagerResponse CMannequinFileChangeWriter::ShowFileManager(const bool reexportAll /* =false */)
@@ -167,7 +164,7 @@ void CMannequinFileChangeWriter::WriteModifiedFiles()
 	{
 		SFileEntry& entry = m_modifiedFiles[i];
 
-		entry.xmlNode->saveToFile(entry.filename);
+		entry.xmlNode->saveToFile(entry.filename.c_str());
 	}
 	m_modifiedFiles.clear();
 }
@@ -180,14 +177,14 @@ void CMannequinFileChangeWriter::WriteNewFile(const char* filename)
 		if (it->filename == filename)
 		{
 			SFileEntry& entry = *it;
-			entry.xmlNode->saveToFile(entry.filename);
+			entry.xmlNode->saveToFile(entry.filename.c_str());
 			break;
 		}
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannequinFileChangeWriter::UndoModifiedFile(const CString& filename)
+void CMannequinFileChangeWriter::UndoModifiedFile(const string& filename)
 {
 	for (FileEntryVec::iterator it = m_modifiedFiles.begin(); it != m_modifiedFiles.end(); ++it)
 	{
@@ -200,13 +197,13 @@ void CMannequinFileChangeWriter::UndoModifiedFile(const CString& filename)
 			switch (entry.type)
 			{
 			case eFET_Database:
-				manager->RevertDatabase(entry.filename);
+				manager->RevertDatabase(entry.filename.c_str());
 				break;
 			case eFET_ControllerDef:
-				manager->RevertControllerDef(entry.filename);
+				manager->RevertControllerDef(entry.filename.c_str());
 				break;
 			case eFET_TagDef:
-				manager->RevertTagDef(entry.filename);
+				manager->RevertTagDef(entry.filename.c_str());
 				break;
 			}
 
@@ -217,7 +214,7 @@ void CMannequinFileChangeWriter::UndoModifiedFile(const CString& filename)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CMannequinFileChangeWriter::AddEntry(const CString& filename, XmlNodeRef xmlNode, EFileEntryType fileEntryType)
+void CMannequinFileChangeWriter::AddEntry(const string& filename, XmlNodeRef xmlNode, EFileEntryType fileEntryType)
 {
 	//if ( m_filterFilesByControllerDef )
 	//{
@@ -251,7 +248,7 @@ void CMannequinFileChangeWriter::AddEntry(const CString& filename, XmlNodeRef xm
 }
 
 //////////////////////////////////////////////////////////////////////////
-SFileEntry* CMannequinFileChangeWriter::FindEntryByFilename(const CString& filename)
+SFileEntry* CMannequinFileChangeWriter::FindEntryByFilename(const string& filename)
 {
 	const size_t modifiedFilesCount = m_modifiedFiles.size();
 	for (size_t i = 0; i < modifiedFilesCount; ++i)
@@ -268,15 +265,15 @@ SFileEntry* CMannequinFileChangeWriter::FindEntryByFilename(const CString& filen
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CMannequinFileChangeWriter::SaveFile(const char* filename, XmlNodeRef xmlNode, CString& path)
+bool CMannequinFileChangeWriter::SaveFile(const char* filename, XmlNodeRef xmlNode, string& path)
 {
 	assert(filename);
 	assert(xmlNode);
 
 	path = filename;
-	PathUtil::ToUnixPath(path.GetBuffer());
+	path = PathUtil::ToUnixPath(path);
 
-	const XmlNodeRef xmlNodeOnDisk = GetISystem()->LoadXmlFromFile(path);
+	const XmlNodeRef xmlNodeOnDisk = GetISystem()->LoadXmlFromFile(path.c_str());
 	if (!xmlNodeOnDisk)
 	{
 		return true;
@@ -285,8 +282,8 @@ bool CMannequinFileChangeWriter::SaveFile(const char* filename, XmlNodeRef xmlNo
 	IXmlUtils* pXmlUtils = GetISystem()->GetXmlUtils();
 	assert(pXmlUtils);
 
-	const CString hashXmlNode = pXmlUtils->HashXml(xmlNode);
-	const CString hashXmlNodeOnDisk = pXmlUtils->HashXml(xmlNodeOnDisk);
+	const string hashXmlNode = pXmlUtils->HashXml(xmlNode);
+	const string hashXmlNodeOnDisk = pXmlUtils->HashXml(xmlNodeOnDisk);
 	const bool fileContentsMatch = (hashXmlNode == hashXmlNodeOnDisk);
 
 	return !fileContentsMatch;
@@ -295,7 +292,7 @@ bool CMannequinFileChangeWriter::SaveFile(const char* filename, XmlNodeRef xmlNo
 //////////////////////////////////////////////////////////////////////////
 void CMannequinFileChangeWriter::SaveFile(const char* filename, XmlNodeRef xmlNode, EFileEntryType fileEntryType)
 {
-	CString path;
+	string path;
 	if (SaveFile(filename, xmlNode, path))
 		AddEntry(path, xmlNode, fileEntryType);
 }

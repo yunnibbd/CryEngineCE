@@ -3,6 +3,7 @@
 #pragma once
 
 #include "VegetationObject.h"
+#include <EditorGeometry.h>
 #include <Util/Image.h>
 #include <CrySandbox/CrySignal.h>
 #include <list>
@@ -92,16 +93,16 @@ public:
 
 	//! Export static object and all its instances.
 	//! @return Number of serialized instances.
-	int  ExportObject(CVegetationObject* object, XmlNodeRef& node, CRect* saveRect = NULL);
+	int  ExportObject(CVegetationObject* object, XmlNodeRef& node, SEditorRect* saveRect = nullptr);
 	void ImportObject(XmlNodeRef& node, const Vec3& offset = Vec3(0, 0, 0));
 
 	void ImportObjectsFromXml(const string& filename);
 	void ExportObjectsToXml(const string& filename);
 
 	//! Export part of vegetation map.
-	void ExportBlock(const CRect& rect, CXmlArchive& ar);
+	void ExportBlock(const SEditorRect& rect, CXmlArchive& ar);
 	//! Import part of vegetation map.
-	void ImportBlock(CXmlArchive& ar, CPoint placeOffset = CPoint(0, 0));
+	void ImportBlock(CXmlArchive& ar, SEditorPoint placeOffset = SEditorPoint());
 
 	//! Unload all rendering geometry from objects.
 	void UnloadObjectsGeometry();
@@ -152,11 +153,11 @@ public:
 	void MergeVegetationObjects(const std::vector<CVegetationObject*>& objects);
 
 	//! Paint objects on rectangle using given brush.
-	void PaintBrush(CRect& rc, bool bCircle, CVegetationObject* brush, Vec3* pPos = 0);
+	void PaintBrush(SEditorRect& rc, bool bCircle, CVegetationObject* brush, Vec3* pPos = nullptr);
 
 	//! Clear objects in rectangle using given brush.
 	//! @param brush Object to remove, if NULL all object will be cleared.
-	void ClearBrush(CRect& rc, bool bCircle, CVegetationObject* pObject);
+	void ClearBrush(SEditorRect& rc, bool bCircle, CVegetationObject* pObject);
 
 	//! Clear all object within mask.
 	void ClearMask(const string& maskFile);
@@ -175,7 +176,7 @@ public:
 	void SerializeObjects(XmlNodeRef& vegetationNode);
 
 	//! Serialize vegetation instances
-	void SerializeInstances(CXmlArchive& xmlAr, CRect* rect = NULL);
+	void SerializeInstances(CXmlArchive& xmlAr, SEditorRect* rect = nullptr);
 
 	//! Serialize segment in memory block
 	void ClearSegment(const AABB& bb);
@@ -208,7 +209,7 @@ public:
 	void        ReloadGeometry();
 
 	static void GenerateBillboards(IConsoleCmdArgs*);
-	bool        SaveBillboardTIFF(const CString& texName, ITexture* pTexture, const char* szPreset, bool bConvertToSRGB);
+	bool        SaveBillboardTIFF(const string& texName, ITexture* pTexture, const char* szPreset, bool bConvertToSRGB);
 
 	bool        IsAreaEmpty(const AABB& bbox);
 

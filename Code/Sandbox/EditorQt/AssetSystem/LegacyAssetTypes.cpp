@@ -123,9 +123,7 @@ CAssetEditor* CXmlType::Edit(CAsset* pAsset) const
 		}
 	}
 
-	GetIEditor()->OpenView(DATABASE_VIEW_NAME);
-
-	CDataBaseDialog* const pDataBaseDlg = (CDataBaseDialog*)GetIEditor()->FindView(DATABASE_VIEW_NAME);
+	CDataBaseDialog* const pDataBaseDlg = CDataBaseDialog::Open();
 	if (pDataBaseDlg == nullptr)
 	{
 		return nullptr;
@@ -133,15 +131,14 @@ CAssetEditor* CXmlType::Edit(CAsset* pAsset) const
 
 	pDataBaseDlg->SelectDialog(pXmlType->m_dataBaseItemType);
 
-	CBaseLibraryDialog* const pBaseLibraryDialog = (CBaseLibraryDialog*)pDataBaseDlg->GetCurrent();
-	if (pBaseLibraryDialog == nullptr)
+	CDataBaseDialogPage* const pLibraryPage = pDataBaseDlg->GetCurrent();
+	if (pLibraryPage == nullptr)
 	{
 		return nullptr;
 	}
 
-	pBaseLibraryDialog->Reload();
-
-	pBaseLibraryDialog->SelectLibrary(libraryName);
+	pLibraryPage->ReloadLibraries();
+	pLibraryPage->SelectLibraryByName(libraryName);
 
 	return nullptr;
 }

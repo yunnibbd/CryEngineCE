@@ -3,71 +3,56 @@
 #pragma once
 
 #include "IDataBaseManager.h"
-#include "Controls/PropertyCtrl.h"
 
-class CVehiclePaintsPanel
-	: public CXTResizeDialog
+#include <QWidget>
+
+class QListWidget;
+class QPushButton;
+class QVarBlockPropertyTree;
+struct IVariable;
+
+class CVehiclePaintsPanel final
+	: public QWidget
 	, public IDataBaseManagerListener
 {
-	DECLARE_DYNCREATE(CVehiclePaintsPanel)
-
 public:
-	CVehiclePaintsPanel();
-	virtual ~CVehiclePaintsPanel();
-
-	enum { IDD = IDD_VEHICLE_PAINTS };
+	explicit CVehiclePaintsPanel(QWidget* pParent = nullptr);
+	~CVehiclePaintsPanel() override;
 
 	void InitPaints(IVariable* pPaints);
 	void Clear();
 
-	// IDataBaseManagerListener
-	virtual void OnDataBaseItemEvent(IDataBaseItem* pItem, EDataBaseItemEvent event);
-	// ~IDataBaseManagerListener
-
-protected:
-	afx_msg void OnAddNewPaint();
-	afx_msg void OnRemoveSelectedPaint();
-	afx_msg void OnAssignMaterialToSelectedPaint();
-	afx_msg void OnApplyPaintToVehicle();
-	afx_msg void OnPaintNameSelectionChanged();
-	DECLARE_MESSAGE_MAP()
-
-	virtual BOOL OnInitDialog();
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-
-	void         CreateNewPaint(const string& paintName);
+	void OnDataBaseItemEvent(IDataBaseItem* pItem, EDataBaseItemEvent event) override;
 
 private:
-	void       RebuildPaintNames();
+	void CreateNewPaint(const string& paintName);
+	void RebuildPaintNames();
+	void OnAddNewPaint();
+	void OnRemoveSelectedPaint();
+	void OnAssignMaterialToSelectedPaint();
+	void OnPaintNameSelectionChanged();
 
-	bool       IsPaintNameSelected() const;
-	string     GetSelectedPaintName() const;
-	int        GetSelectedPaintNameVarIndex() const;
-	void       RenameSelectedPaintName(const string& name);
-	void       AddPaintName(const string& paintName, int paintVarIndex);
-	void       ClearPaintNames();
+	bool   IsPaintNameSelected() const;
+	string GetSelectedPaintName() const;
+	int    GetSelectedPaintNameVarIndex() const;
+	void   RenameSelectedPaintName(const string& name);
+	void   AddPaintName(const string& paintName, int paintVarIndex);
+	void   ClearPaintNames();
 
-	void       HidePaintProperties();
-	void       ShowPaintPropertiesByName(const string& paintName);
-	void       ShowPaintPropertiesByVarIndex(int paintVarIndex);
-	void       ShowPaintProperties(IVariable* pPaint);
+	void HidePaintProperties();
+	void ShowPaintPropertiesByName(const string& paintName);
+	void ShowPaintPropertiesByVarIndex(int paintVarIndex);
+	void ShowPaintProperties(IVariable* pPaint);
 
 	IVariable* GetPaintVarByName(const string& paintName);
 	IVariable* GetPaintVarByIndex(int index);
 
-	void       OnSelectedPaintNameChanged(IVariable* pVar);
-	void       OnSelectedPaintMaterialChanged(IVariable* pVar);
+	void OnSelectedPaintNameChanged(IVariable* pVariable);
+	void UpdateAssignMaterialButtonState();
 
-	void       UpdateAssignMaterialButtonState();
-
-private:
-	CListBox      m_paintNames;
-	CPropertyCtrl m_paintProperties;
-	CButton       m_applyMaterialButton;
-	CButton       m_applyToVehicleButton;
-
-	IVariable*    m_pPaints;
-	IVariable*    m_pSelectedPaint;
+	QListWidget*           m_pPaintNames;
+	QVarBlockPropertyTree* m_pPaintProperties;
+	QPushButton*           m_pAssignMaterialButton;
+	IVariable*             m_pPaints = nullptr;
+	IVariable*             m_pSelectedPaint = nullptr;
 };

@@ -360,9 +360,9 @@ void CViewManager::Cycle2DViewport()
 	//GetLayout()->Cycle2DViewport();
 }
 
-CViewport* CViewManager::GetViewportAtPoint(CPoint point) const
+CViewport* CViewManager::GetViewportAtPoint(POINT point) const
 {
-	QWidget* wnd = qApp->widgetAt(point.x, point.y);
+	QWidget* wnd = qApp->widgetAt(QPoint(point.x, point.y));
 
 	for (int i = 0; i < m_viewports.size(); i++)
 	{

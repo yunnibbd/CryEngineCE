@@ -857,7 +857,7 @@ bool CRGBLayer::SaveAndFreeMemory(const bool bForceFileCreation)
 	return true;
 }
 
-void CRGBLayer::ClipTileRect(CRect& inoutRect) const
+void CRGBLayer::ClipTileRect(SEditorRect& inoutRect) const
 {
 	if ((int)(inoutRect.left) < 0)
 		inoutRect.left = 0;
@@ -880,7 +880,7 @@ void CRGBLayer::PaintBrushWithPatternTiled(const float fpx, const float fpy, SEd
 
 	uint32 dwMaxRes = CalcMaxLocalResolution(0, 0, 1, 1);
 
-	CRect recTiles = CRect(
+	SEditorRect recTiles = SEditorRect(
 	  (uint32)floor((fpx - brush.fRadius - 2.0f / dwMaxRes) * m_dwTileCountX),
 	  (uint32)floor((fpy - brush.fRadius - 2.0f / dwMaxRes) * m_dwTileCountY),
 	  (uint32)ceil((fpx + brush.fRadius + 2.0f / dwMaxRes) * m_dwTileCountX),
@@ -1002,7 +1002,7 @@ uint32 CRGBLayer::CalcMaxLocalResolution(const float fSrcLeft, const float fSrcT
 	assert(fSrcRight >= fSrcLeft);
 	assert(fSrcBottom >= fSrcTop);
 
-	CRect recTiles = CRect((uint32)floor(fSrcLeft * m_dwTileCountX), (uint32)floor(fSrcTop * m_dwTileCountY),
+	SEditorRect recTiles = SEditorRect((uint32)floor(fSrcLeft * m_dwTileCountX), (uint32)floor(fSrcTop * m_dwTileCountY),
 	                       (uint32)ceil(fSrcRight * m_dwTileCountX), (uint32)ceil(fSrcBottom * m_dwTileCountY));
 
 	ClipTileRect(recTiles);

@@ -2,37 +2,29 @@
 
 #pragma once
 
-#include "Controls/PropertiesPanel.h"
+#include <QWidget>
 
 class CModelViewport;
 class CFacialPreviewDialog;
 class CFacialEdContext;
+class QVarBlockPropertyTree;
+class QWheelEvent;
 
-class CFacialPreviewOptionsDialog : public CDialog
+class CFacialPreviewOptionsDialog : public QWidget
 {
-	DECLARE_DYNAMIC(CFacialPreviewOptionsDialog)
 public:
-
-	CFacialPreviewOptionsDialog();
-	~CFacialPreviewOptionsDialog();
+	explicit CFacialPreviewOptionsDialog(QWidget* pParent = nullptr);
+	~CFacialPreviewOptionsDialog() override;
 
 	void SetViewport(CFacialPreviewDialog* pPreviewDialog);
 	void SetContext(CFacialEdContext* pContext);
 
 protected:
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	virtual void OnOK()     {}
-	virtual void OnCancel() {}
-	virtual BOOL OnInitDialog();
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual void OnSize(UINT nType, int cx, int cy);
+	void wheelEvent(QWheelEvent* pEvent) override;
 
-	DECLARE_MESSAGE_MAP()
-	afx_msg BOOL OnMouseWheel(UINT nFlags, short zDelta, CPoint pt);
-
-	CPropertiesPanel*     m_panel;
+private:
+	QVarBlockPropertyTree* m_pPropertyTree;
 	CModelViewport*       m_pModelViewportCE;
 	CFacialPreviewDialog* m_pPreviewDialog;
-	HACCEL                m_hAccelerators;
 	CFacialEdContext*     m_pContext;
 };

@@ -270,13 +270,13 @@ bool ModelDB::QueryAsVertex(const BrushVec3& pos, QueryResult& qResult) const
 	return !qResult.empty();
 }
 
-bool ModelDB::QueryAsRectangle(CViewport* pView, const BrushMatrix34& worldTM, const CRect& rect, QueryResult& qResult) const
+bool ModelDB::QueryAsRectangle(CViewport* pView, const BrushMatrix34& worldTM, const SDesignerRect& rect, QueryResult& qResult) const
 {
 	for (int i = 0, iVertexSize(m_VertexDB.size()); i < iVertexSize; ++i)
 	{
 		const Vertex& v = m_VertexDB[i];
-		CPoint pt = pView->WorldToView(worldTM.TransformPoint(v.m_Pos));
-		if (rect.PtInRect(pt))
+		SDesignerPoint pt = pView->WorldToView(worldTM.TransformPoint(v.m_Pos));
+		if (rect.Contains(pt))
 		{
 			bool bFoundSame(false);
 			for (int k = 0, iQuerySize(qResult.size()); k < iQuerySize; ++k)

@@ -79,14 +79,14 @@ bool CVegetationPlaceTool::CanStartCreation()
 	return pEditor->GetVegetationMap() && pEditor->IsDocumentReady();
 }
 
-void CVegetationPlaceTool::StartCreation(CViewport* pView, const CPoint& point)
+void CVegetationPlaceTool::StartCreation(CViewport* pView, const SEditorPoint& point)
 {
 	if (!m_pSelectedObject)
 	{
 		return;
 	}
 
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 	GetIEditorImpl()->GetIUndoManager()->Begin();
 
 	auto pVegetationMap = GetIEditorImpl()->GetVegetationMap();

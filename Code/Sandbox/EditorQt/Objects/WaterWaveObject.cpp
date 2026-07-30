@@ -9,7 +9,6 @@
 #include "Objects/ObjectLoader.h"
 #include "Objects/InspectorWidgetCreator.h"
 #include "Objects/ObjectClassDescFactory.h"
-#include "Util/MFCUtil.h"
 #include <Cry3DEngine/I3DEngine.h>
 
 //////////////////////////////////////////////////////////////////////////
@@ -298,7 +297,7 @@ void CWaterWaveObject::SetPoint(int index, const Vec3& pos)
 }
 
 //////////////////////////////////////////////////////////////////////////
-Vec3 CWaterWaveObject::MapViewToCP(CViewport* view, CPoint point)
+Vec3 CWaterWaveObject::MapViewToCP(CViewport* view, POINT point)
 {
 	if (!view)
 	{
@@ -334,7 +333,7 @@ Vec3 CWaterWaveObject::MapViewToCP(CViewport* view, CPoint point)
 }
 
 //////////////////////////////////////////////////////////////////////////
-int CWaterWaveObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CWaterWaveObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown || event == eMouseLDblClick)
 	{

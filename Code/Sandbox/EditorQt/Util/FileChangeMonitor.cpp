@@ -37,8 +37,10 @@ namespace FileChangeMonitor
 
 CFileChangeMonitor* CFileChangeMonitor::s_pFileMonitorInstance = NULL;
 
-// Window is used solely to receive notifications from different threads
-class CFileChangeMonitorWindow : public CWnd
+// A message-only Win32 window is used solely to receive notifications from the
+// directory-monitor thread. Keeping this as a native window avoids pulling an
+// a GUI widget into otherwise non-visual infrastructure.
+class CFileChangeMonitorWindow
 {
 public:
 	static const char* GetClassName()
@@ -48,11 +50,21 @@ public:
 
 	CFileChangeMonitorWindow(CFileChangeMonitor* pMonitor)
 		: m_pMonitor(pMonitor)
+		, m_hWnd(nullptr)
 	{
-		RECT rect = { 0 };
+		CRY_ASSERT(RegisterWindowClass());
+		m_hWnd = CreateWindowExA(0, GetClassName(), "Hidden File Monitor", 0,
+			0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandle(nullptr), this);
+		CRY_ASSERT(m_hWnd != nullptr);
+	}
 
-		RegisterWindowClass();
-		VERIFY(CreateEx(0, GetClassName(), "Hidden File Monitor", 0, rect, 0, 0, 0) != FALSE);
+	~CFileChangeMonitorWindow()
+	{
+		if (m_hWnd)
+		{
+			DestroyWindow(m_hWnd);
+			m_hWnd = nullptr;
+		}
 	}
 
 	void SetMonitor(CFileChangeMonitor* pMonitor)
@@ -60,9 +72,8 @@ public:
 		m_pMonitor = pMonitor;
 	}
 
-	DECLARE_MESSAGE_MAP()
+	HWND GetHandle() const { return m_hWnd; }
 
-protected:
 	LRESULT OnFileMonitorChange(WPARAM wparam, LPARAM lparam)
 	{
 		if (m_pMonitor)
@@ -71,7 +82,7 @@ protected:
 			if ((filesChanged < FileChangeMonitor::maxFileChanges) && m_pMonitor->CombineFileChanges())
 			{
 				// Wait a bit, trying to merge multiple notifications of the same type into one.
-				SetTimer(FileChangeMonitor::timerId, FileChangeMonitor::defaultIgnoreTimeMsec, nullptr);
+				::SetTimer(m_hWnd, FileChangeMonitor::timerId, FileChangeMonitor::defaultIgnoreTimeMsec, nullptr);
 			}
 			else
 			{
@@ -86,7 +97,7 @@ protected:
 	{
 		if (wparam == FileChangeMonitor::timerId)
 		{
-			KillTimer(FileChangeMonitor::timerId);
+			::KillTimer(m_hWnd, FileChangeMonitor::timerId);
 
 			if (m_pMonitor)
 			{
@@ -99,27 +110,51 @@ protected:
 
 	static bool RegisterWindowClass()
 	{
-		WNDCLASS windowClass = { 0 };
+		const HINSTANCE instance = GetModuleHandle(nullptr);
+		WNDCLASSA existingClass = {};
+		if (GetClassInfoA(instance, GetClassName(), &existingClass))
+			return true;
 
+		WNDCLASSA windowClass = {};
 		windowClass.style = CS_DBLCLKS;
-		windowClass.lpfnWndProc = &AfxWndProc;
-		windowClass.hInstance = AfxGetInstanceHandle();
-		windowClass.hIcon = NULL;
-		windowClass.hCursor = NULL;
-		windowClass.hbrBackground = NULL;
-		windowClass.lpszMenuName = NULL;
+		windowClass.lpfnWndProc = &WindowProc;
+		windowClass.hInstance = instance;
 		windowClass.lpszClassName = GetClassName();
 
-		return AfxRegisterClass(&windowClass);
+		return RegisterClassA(&windowClass) != 0 || GetLastError() == ERROR_CLASS_ALREADY_EXISTS;
+	}
+
+	static LRESULT CALLBACK WindowProc(HWND hWnd, UINT message, WPARAM wparam, LPARAM lparam)
+	{
+		CFileChangeMonitorWindow* pWindow = reinterpret_cast<CFileChangeMonitorWindow*>(GetWindowLongPtr(hWnd, GWLP_USERDATA));
+		if (message == WM_NCCREATE)
+		{
+			const CREATESTRUCT* pCreate = reinterpret_cast<const CREATESTRUCT*>(lparam);
+			pWindow = static_cast<CFileChangeMonitorWindow*>(pCreate->lpCreateParams);
+			pWindow->m_hWnd = hWnd;
+			SetWindowLongPtr(hWnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(pWindow));
+		}
+
+		if (pWindow)
+		{
+			switch (message)
+			{
+			case WM_FILEMONITORCHANGE:
+				return pWindow->OnFileMonitorChange(wparam, lparam);
+			case WM_TIMER:
+				return pWindow->OnTimer(wparam, lparam);
+			case WM_NCDESTROY:
+				SetWindowLongPtr(hWnd, GWLP_USERDATA, 0);
+				pWindow->m_hWnd = nullptr;
+				break;
+			}
+		}
+		return DefWindowProcA(hWnd, message, wparam, lparam);
 	}
 
 	CFileChangeMonitor* m_pMonitor;
+	HWND                m_hWnd;
 };
-
-BEGIN_MESSAGE_MAP(CFileChangeMonitorWindow, CWnd)
-	ON_MESSAGE(WM_TIMER, OnTimer)
-	ON_MESSAGE(WM_FILEMONITORCHANGE, OnFileMonitorChange)
-END_MESSAGE_MAP()
 
 // used to keep track of folder changes
 struct SFolderWatchAsyncData
@@ -671,7 +706,7 @@ void CFileChangeMonitor::Initialize()
 	REGISTER_CVAR(ed_combineFileChanges, 1, VF_NULL, "With a non-zero value (default), allows the Sandbox file monitor to merge several file changes into one event, if possible.");
 
 	m_window.reset(new CFileChangeMonitorWindow(this));
-	m_pThread = new CFileChangeMonitorThread(m_window->GetSafeHwnd());
+	m_pThread = new CFileChangeMonitorThread(m_window->GetHandle());
 	m_pThread->AddIgnoreFileMask("*$tmp*");
 
 	// Start thread
@@ -724,7 +759,8 @@ void CFileChangeMonitor::StopMonitor()
 		SetEvent(CFileChangeMonitorThread::s_killEvent);
 	}
 
-	m_window->SetMonitor(NULL);
+	if (m_window)
+		m_window->SetMonitor(nullptr);
 }
 
 void CFileChangeMonitor::SetEnabled(bool bEnable)

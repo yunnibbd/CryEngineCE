@@ -10,6 +10,8 @@
 #include "QT/QToolTabManager.h"
 #include <QProcess>
 
+#include <shellapi.h>
+
 #include <AssetSystem/Asset.h>
 #include <AssetSystem/AssetManager.h>
 #include <AssetSystem/AssetType.h>

@@ -16,9 +16,9 @@
 #include "HyperGraph/FlowGraphModuleManager.h"
 #include "LensFlareEditor/LensFlareManager.h"
 #include "Material/Material.h"
-#include "Material/MaterialBrowser.h"
 #include "Material/MaterialFXGraphMan.h"
 #include "Material/MaterialManager.h"
+#include "Material/MaterialPreviewWidgets.h"
 #include "Objects/ObjectLayerManager.h"
 #include "Objects/ObjectManager.h"
 #include "Objects/PrefabObject.h"
@@ -34,9 +34,10 @@
 #include "Util/Ruler.h"
 #include "Vegetation/VegetationMap.h"
 
+#include <QDateTime>
+
 #include "BackgroundScheduleManager.h"
 #include "BackgroundTaskManager.h"
-#include "BaseLibraryDialog.h"
 #include "ClassFactory.h"
 #include "CryEdit.h"
 #include "CryEditDoc.h"
@@ -56,11 +57,8 @@
 #include "SurfaceInfoPicker.h"
 #include "ViewManager.h"
 
-// MFC
-#include <Dialogs/CustomColorDialog.h>
-#include <MFCToolsPlugin.h>
-
 // EditorCommon
+#include <AssetSystem/Asset.h>
 #include <AssetSystem/AssetManager.h>
 #include <AssetSystem/Browser/AssetModel.h>
 #include <ConfigurationManager.h>
@@ -92,6 +90,8 @@ LINK_SYSTEM_LIBRARY("version.lib")
 #include <CryInput/IInput.h>
 #include <CryCore/CrtDebugStats.h>
 
+#include <QColorDialog>
+
 static CCryEditDoc * theDocument;
 static CEditorImpl* s_pEditor = nullptr;
 
@@ -119,7 +119,6 @@ CEditorImpl::CEditorImpl(CGameEngine* ge)
 	RegisterNotifyListener(m_pGameEngine);
 
 	EditorCommon::SetIEditor(this);
-	MFCToolsPlugin::SetEditor(s_pEditor);
 
 	m_pLevelIndependentFileMan = new CLevelIndependentFileMan;
 	m_pLevelEditorSharedState.reset(new CLevelEditorSharedState);
@@ -189,7 +188,6 @@ CEditorImpl::CEditorImpl(CGameEngine* ge)
 
 	CPhysPullTool::RegisterCVars();
 
-	MFCToolsPlugin::Initialize();
 	EditorCommon::Initialize();
 
 	m_pGameEngine->InitAdditionalEngineComponents();
@@ -286,13 +284,18 @@ CEditorImpl::~CEditorImpl()
 	m_pGlobalBroadcastManager->deleteLater();
 
 	EditorCommon::Deinitialize();
-	MFCToolsPlugin::Deinitialize();
 	s_pEditor = nullptr;
 }
 
 bool CEditorImpl::IsMainFrameClosing() const
 {
 	return CEditorMainFrame::GetInstance()->IsClosing();
+}
+
+HWND CEditorImpl::GetEditorMainWnd()
+{
+	CEditorMainFrame* const pMainFrame = CEditorMainFrame::GetInstance();
+	return pMainFrame ? reinterpret_cast<HWND>(pMainFrame->winId()) : nullptr;
 }
 
 void CEditorImpl::SetMasterCDFolder()
@@ -396,7 +399,8 @@ void CEditorImpl::Update()
 		default:
 			continue;
 		}
-		AfxGetMainWnd()->SendMessage(WM_COMMAND, p, 0);
+		if (CEditorMainFrame* pMainFrame = CEditorMainFrame::GetInstance())
+			::SendMessage(reinterpret_cast<HWND>(pMainFrame->winId()), WM_COMMAND, p, 0);
 	}
 	m_reloadScriptsQueue.clear();
 
@@ -505,8 +509,8 @@ bool CEditorImpl::SaveDocumentBackup()
 	// Assets backup
 	if (doc_use_subfolder_for_crash_backup)
 	{
-		const CTime theTime = CTime::GetCurrentTime();
-		const string backupFolder = PathUtil::Make(PathUtil::GetUserSandboxFolder(), theTime.Format("CrashBackup/%Y.%m.%d [%H-%M.%S]"));
+		const string timestamp = QDateTime::currentDateTime().toString("yyyy.MM.dd [HH-mm.ss]").toLocal8Bit().constData();
+		const string backupFolder = PathUtil::Make(PathUtil::GetUserSandboxFolder(), string("CrashBackup/") + timestamp);
 		GetAssetManager()->SaveBackup(backupFolder);
 	}
 	else
@@ -839,14 +843,16 @@ CVegetationMap* CEditorImpl::GetVegetationMap()
 	return m_pVegetationMap;
 }
 
-CWnd* CEditorImpl::OpenView(const char* szViewClassName)
+QWidget* CEditorImpl::OpenView(const char* szViewClassName)
 {
-	return CTabPaneManager::GetInstance()->OpenMFCPane(szViewClassName);
+	IPane* pPane = CTabPaneManager::GetInstance()->OpenOrCreatePane(szViewClassName);
+	return pPane ? pPane->GetWidget() : nullptr;
 }
 
-CWnd* CEditorImpl::FindView(const char* szViewClassName)
+QWidget* CEditorImpl::FindView(const char* szViewClassName)
 {
-	return CTabPaneManager::GetInstance()->FindMFCPane(szViewClassName);
+	IPane* pPane = CTabPaneManager::GetInstance()->FindPaneByClass(szViewClassName);
+	return pPane ? pPane->GetWidget() : nullptr;
 }
 
 IPane* CEditorImpl::CreateDockable(const char* szClassName)
@@ -928,51 +934,49 @@ IDataBaseManager* CEditorImpl::GetDBItemManager(EDataBaseItemType itemType)
 	return 0;
 }
 
-CBaseLibraryDialog* CEditorImpl::OpenDataBaseLibrary(EDataBaseItemType type, IDataBaseItem* pItem)
+CDataBaseDialogPage* CEditorImpl::OpenDataBaseLibrary(EDataBaseItemType type, IDataBaseItem* pItem)
 {
 	if (pItem)
 		type = pItem->GetType();
-
-	CWnd* pWnd = NULL;
-	if (type == EDB_TYPE_MATERIAL)
-	{
-		pWnd = OpenView("Material Editor Legacy");
-	}
-	else
-	{
-		pWnd = OpenView("DataBase View");
-	}
 
 	IDataBaseManager* pManager = GetDBItemManager(type);
 	if (pManager)
 		pManager->SetSelectedItem(pItem);
 
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CBaseLibraryDialog)))
+	if (type == EDB_TYPE_MATERIAL)
 	{
-		return (CBaseLibraryDialog*)pWnd;
-	}
-	if (pWnd && pWnd->IsKindOf(RUNTIME_CLASS(CDataBaseDialog)))
-	{
-		CDataBaseDialog* dlgDB = (CDataBaseDialog*)pWnd;
-		CDataBaseDialogPage* pPage = dlgDB->SelectDialog(type, pItem);
-		if (pPage && pPage->IsKindOf(RUNTIME_CLASS(CBaseLibraryDialog)))
+		CMaterial* pMaterial = static_cast<CMaterial*>(pItem);
+		if (pMaterial)
 		{
-			return (CBaseLibraryDialog*)pPage;
+			CAsset* pAsset = GetAssetManager()->FindAssetForFile(pMaterial->GetFilename());
+			if (pAsset)
+			{
+				pAsset->Edit();
+			}
+			else
+			{
+				CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING,
+					"Unable to open material '%s': no matching material asset was found.",
+					pMaterial->GetFilename().c_str());
+			}
 		}
+		return nullptr;
 	}
-	return 0;
+
+	if (CDataBaseDialog* pDialog = CDataBaseDialog::Open())
+		return pDialog->SelectDialog(type, pItem);
+	return nullptr;
 }
 
-bool CEditorImpl::SelectColor(COLORREF& color, CWnd* parent)
+bool CEditorImpl::SelectColor(COLORREF& color, QWidget* pParent)
 {
-	COLORREF col = color;
-	CCustomColorDialog dlg(col, CC_FULLOPEN, parent);
-	if (dlg.DoModal() == IDOK)
-	{
-		color = dlg.GetColor();
-		return true;
-	}
-	return false;
+	const QColor initialColor(GetRValue(color), GetGValue(color), GetBValue(color));
+	const QColor selectedColor = QColorDialog::getColor(initialColor, pParent, QObject::tr("Select Color"), QColorDialog::DontUseNativeDialog);
+	if (!selectedColor.isValid())
+		return false;
+
+	color = RGB(selectedColor.red(), selectedColor.green(), selectedColor.blue());
+	return true;
 }
 
 void CEditorImpl::SetInGameMode(bool inGame)
@@ -1002,6 +1006,11 @@ bool CEditorImpl::IsInGameMode()
 bool CEditorImpl::IsInTestMode()
 {
 	return CCryEditApp::GetInstance()->IsInTestMode();
+}
+
+bool CEditorImpl::IsInExportMode()
+{
+	return CCryEditApp::GetInstance()->IsInExportMode();
 }
 
 bool CEditorImpl::IsInConsolewMode()
@@ -1550,7 +1559,7 @@ bool CEditorImpl::CanEditDeprecatedProperty(int propertyType)
 bool CEditorImpl::ScanDirectory(const string& path, const string& fileSpec, std::vector<string>& filesOut, bool recursive /*= true*/)
 {
 	CFileUtil::FileArray result;
-	bool res = CFileUtil::ScanDirectory(CString(path), fileSpec, result, recursive);
+	bool res = CFileUtil::ScanDirectory(path.c_str(), fileSpec.c_str(), result, recursive);
 	if (res && !result.empty())
 	{
 		for (auto& file : result)

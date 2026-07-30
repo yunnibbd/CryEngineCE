@@ -2,7 +2,7 @@
 
 #pragma once
 
-// disable virtual function override warnings, as MFC headers do not pass them.
+// Some platform headers trigger these override warnings in older toolchains.
 #pragma warning(disable: 4264)
 #pragma warning(disable: 4266)
 
@@ -32,7 +32,6 @@ class CUIEnumsDatabase;
 class CViewManager;
 class CViewport;
 class CWaitProgress;
-class CWnd;
 class QString;
 class QWidget;
 
@@ -425,8 +424,8 @@ struct IEditor
 
 	virtual void  RequestScriptReload(const EReloadScriptsType& kind) = 0;
 
-	virtual CWnd* OpenView(const char* sViewClassName) = 0;
-	virtual CWnd* FindView(const char* sViewClassName) = 0;
+	virtual QWidget* OpenView(const char* sViewClassName) = 0;
+	virtual QWidget* FindView(const char* sViewClassName) = 0;
 	virtual void  SetActiveView(CViewport* viewport) = 0;
 
 	//Returns the viewport manager, deprecate and replace with IViewportManager instead

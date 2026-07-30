@@ -38,11 +38,11 @@ public:
 	static int GetDataFilesCount();
 	static const char* GetDataFilename(int i);
 
-	void           SetName(const CString& name)       { m_name = name; }
-	const CString& GetName() const                    { return m_name; }
+	void          SetName(const string& name)       { m_name = name; }
+	const string& GetName() const                   { return m_name; }
 
-	void           SetDescription(const CString& dsc) { m_description = dsc; }
-	const CString& GetDescription() const             { return m_description; }
+	void          SetDescription(const string& dsc) { m_description = dsc; }
+	const string& GetDescription() const            { return m_description; }
 
 	XmlNodeRef     GetEnvironemnt()                   { return m_environment; }
 
@@ -53,14 +53,14 @@ public:
 	LightingSettings* GetLighting() const { return m_lighting; }
 
 	//! Used weapons.
-	void            GetUsedWeapons(std::vector<CString>& weapons);
-	void            SetUsedWeapons(const std::vector<CString>& weapons);
+	void            GetUsedWeapons(std::vector<string>& weapons);
+	void            SetUsedWeapons(const std::vector<string>& weapons);
 
 	void            SetTime(float time)                           { m_time = time; }
 	float           GetTime() const                               { return m_time; }
 
-	void            SetPlayerEquipPack(const CString& sEquipPack) { m_sPlayerEquipPack = sEquipPack; }
-	const CString&  GetPlayerEquipPack()                          { return m_sPlayerEquipPack; }
+	void            SetPlayerEquipPack(const string& sEquipPack) { m_sPlayerEquipPack = sEquipPack; }
+	const string&   GetPlayerEquipPack()                         { return m_sPlayerEquipPack; }
 
 	CMissionScript* GetScript()                                   { return m_pScript; }
 
@@ -114,10 +114,10 @@ private:
 	//! Document owner of this mission.
 	CCryEditDoc* m_doc;
 
-	CString      m_name;
-	CString      m_description;
+	string       m_name;
+	string       m_description;
 
-	CString      m_sPlayerEquipPack;
+	string       m_sPlayerEquipPack;
 
 	//! Mission time;
 	float m_time;
@@ -142,7 +142,7 @@ private:
 	XmlNodeRef m_timeOfDay;
 
 	//! Weapons used by this mission.
-	std::vector<CString> m_usedWeapons;
+	std::vector<string> m_usedWeapons;
 
 	LightingSettings*    m_lighting;
 

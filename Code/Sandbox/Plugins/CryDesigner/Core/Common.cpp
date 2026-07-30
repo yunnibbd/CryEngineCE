@@ -592,7 +592,7 @@ BrushVec3 ComputeNormal(const BrushVec3& v0, const BrushVec3& v1, const BrushVec
 	return v10.Cross(v12).GetNormalized();
 }
 
-void GetLocalViewRay(const BrushMatrix34& worldTM, IDisplayViewport* view, CPoint point, BrushRay& outRay)
+void GetLocalViewRay(const BrushMatrix34& worldTM, IDisplayViewport* view, SDesignerPoint point, BrushRay& outRay)
 {
 	Vec3 raySrc, rayDir;
 	view->ViewToWorldRay(point, raySrc, rayDir);
@@ -740,8 +740,8 @@ bool AreTwoPositionsClose(const BrushVec3& modelPos0, const BrushVec3& modelPos1
 
 float GetDistanceOnScreen(const Vec3& v0, const Vec3& v1, IDisplayViewport* pViewport)
 {
-	CPoint screenPos0 = pViewport->WorldToView(v0);
-	CPoint screenPos1 = pViewport->WorldToView(v1);
+	SDesignerPoint screenPos0 = pViewport->WorldToView(v0);
+	SDesignerPoint screenPos1 = pViewport->WorldToView(v1);
 
 	return (Vec2(screenPos0.x, screenPos0.y) - Vec2(screenPos1.x, screenPos1.y)).GetLength();
 }
@@ -777,7 +777,7 @@ BrushFloat Snap(BrushFloat pos)
 	return floor((pos / gridSize) / gridScale + 0.5) * gridSize * gridScale;
 }
 
-bool PickPosFromWorld(IDisplayViewport* view, const CPoint& point, Vec3& outPickedPos)
+bool PickPosFromWorld(IDisplayViewport* view, const SDesignerPoint& point, Vec3& outPickedPos)
 {
 	MAKE_SURE(view, return false);
 

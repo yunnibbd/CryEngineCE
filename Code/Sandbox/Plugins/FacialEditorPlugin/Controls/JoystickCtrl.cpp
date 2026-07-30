@@ -4,15 +4,22 @@
 #include "JoystickCtrl.h"
 #include "JoystickUtils.h"
 #include <CryInput/IJoystick.h>
-#include "Controls/MemDC.h"
 #include "Dialogs/QStringDialog.h"
 #include "IUndoManager.h"
 #include <CryMath/ISplines.h>
-#include "Dialogs/CustomColorDialog.h"
 #include <CryAnimation/IFacialAnimation.h> // TODO: Remove!
 #include "JoystickPropertiesDlg.h"
-#include "Controls/SharedFonts.h"
 #include "IUndoObject.h"
+
+#include <QContextMenuEvent>
+#include <QColorDialog>
+#include <QCursor>
+#include <QMenu>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QResizeEvent>
+#include <QScrollBar>
+#include <QStyle>
 
 static const int headerBoxHeight = 15;
 static const int knobSize = 10;
@@ -695,40 +702,33 @@ private:
 	bool m_bTracking;
 };
 
-IMPLEMENT_DYNAMIC(CJoystickCtrl, CScrollableWindow)
-
-BEGIN_MESSAGE_MAP(CJoystickCtrl, CScrollableWindow)
-ON_WM_PAINT()
-ON_WM_SIZE()
-ON_WM_CONTEXTMENU()
-ON_WM_LBUTTONDOWN()
-ON_WM_LBUTTONUP()
-ON_WM_MBUTTONDOWN()
-ON_WM_MBUTTONUP()
-ON_WM_MOUSEMOVE()
-END_MESSAGE_MAP()
-
-CJoystickCtrl::CJoystickCtrl()
-	: m_pJoystickContext(0),
+CJoystickCtrl::CJoystickCtrl(QWidget* pParent)
+	: QWidget(pParent),
+	m_pJoystickContext(0),
 	m_bFreezeLayout(true),
 	m_pContainer(0),
 	m_pActionMode(0),
 	m_snapMargin(10),
 	m_minSize(2 * m_snapMargin),
 	m_bAutoCreateKey(false),
-	m_pJoystickBeingManipulated(0)
+	m_pJoystickBeingManipulated(0),
+	m_contentSize(0, 0),
+	m_pHorizontalScrollBar(new QScrollBar(Qt::Horizontal, this)),
+	m_pVerticalScrollBar(new QScrollBar(Qt::Vertical, this)),
+	m_bUpdatingScrollBars(false)
 {
 	m_pMiddleMouseButtonHandler = new JoystickMiddleMouseButtonHandler();
+	setMouseTracking(true);
+	setFocusPolicy(Qt::StrongFocus);
+	m_pHorizontalScrollBar->hide();
+	m_pVerticalScrollBar->hide();
+	connect(m_pHorizontalScrollBar, &QScrollBar::valueChanged, this, [this]() { update(); });
+	connect(m_pVerticalScrollBar, &QScrollBar::valueChanged, this, [this]() { update(); });
 }
 
 CJoystickCtrl::~CJoystickCtrl()
 {
-}
-
-BOOL CJoystickCtrl::Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID)
-{
-	LPCTSTR lpClassName = AfxRegisterWndClass(CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW, AfxGetApp()->LoadStandardCursor(IDC_ARROW), NULL, NULL);
-	return CreateEx(0, lpClassName, "JoystickCtrl", dwStyle, rc, pParentWnd, nID);
+	delete m_pMiddleMouseButtonHandler;
 }
 
 void CJoystickCtrl::SetJoystickSet(IJoystickSet* pJoysticks)
@@ -743,11 +743,10 @@ void CJoystickCtrl::SetJoystickContext(IJoystickContext* pJoystickContext)
 	m_pJoystickContext = pJoystickContext;
 }
 
-void CJoystickCtrl::OnPaint()
+void CJoystickCtrl::paintEvent(QPaintEvent*)
 {
-	CPaintDC PaintDC(this);
-
-	Render(PaintDC);
+	QPainter painter(this);
+	Render(painter);
 }
 
 void CJoystickCtrl::UpdatePreview()
@@ -758,9 +757,7 @@ void CJoystickCtrl::UpdatePreview()
 
 void CJoystickCtrl::Redraw()
 {
-	CDC* dc = GetDC();
-	Render(*dc);
-	ReleaseDC(dc);
+	update();
 }
 
 void CJoystickCtrl::KeyAll()
@@ -807,9 +804,10 @@ void CJoystickCtrl::ZeroAll()
 	Redraw();
 }
 
-bool CJoystickCtrl::HitTestPoint(IJoystick*& pHitJoystick, IJoystick::ChannelType& hitAxis, CPoint point)
+bool CJoystickCtrl::HitTestPoint(IJoystick*& pHitJoystick, IJoystick::ChannelType& hitAxis, const QPoint& point)
 {
-	Vec2 position(point.x, point.y);
+	Vec2 position(point.x(), point.y());
+	position += ScrollPosition();
 	bool hit = false;
 
 	for (int joystickIndex = 0; m_pJoysticks && !hit && joystickIndex < m_pJoysticks->GetJoystickCount(); ++joystickIndex)
@@ -845,11 +843,8 @@ bool CJoystickCtrl::HitTestPoint(IJoystick*& pHitJoystick, IJoystick::ChannelTyp
 
 void CJoystickCtrl::Update()
 {
-	CPoint point;
-	GetCursorPos(&point);
-	ScreenToClient(&point);
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
-	Vec2 position = Vec2(point.x, point.y) + vCameraPosition;
+	const QPoint point = mapFromGlobal(QCursor::pos());
+	Vec2 position = Vec2(point.x(), point.y()) + ScrollPosition();
 
 	if (m_pActionMode)
 	{
@@ -857,22 +852,16 @@ void CJoystickCtrl::Update()
 	}
 }
 
-void CJoystickCtrl::Render(CDC& dc)
+void CJoystickCtrl::Render(QPainter& painter)
 {
-	//OutputDebugString("Joystick Render\n");
-
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
+	const Vec2 vCameraPosition = ScrollPosition();
 	float sequenceTime = m_pContainer ? m_pContainer->GetCurrentEvaluationTime() : 0;
 
-	CRect clientRect;
-	GetClientRect(&clientRect);
-
-	if (!m_buffer.GetSafeHandle())
-		m_buffer.CreateCompatibleBitmap(&dc, clientRect.Width(), clientRect.Height());
-
-	CMemoryDC bufferDC(&dc, &m_buffer);
-	CBrush backgroundBrush(RGB(0xA0, 0xA0, 0xA0));
-	bufferDC.FillRect(&clientRect, &backgroundBrush);
+	const QRect clientRect = ViewportRect();
+	painter.save();
+	painter.setClipRect(clientRect);
+	painter.fillRect(clientRect, QColor(0xA0, 0xA0, 0xA0));
+	painter.setRenderHint(QPainter::Antialiasing, true);
 
 	for (int joystickIndex = 0; m_pJoysticks && joystickIndex < m_pJoysticks->GetJoystickCount(); ++joystickIndex)
 	{
@@ -883,29 +872,28 @@ void CJoystickCtrl::Render(CDC& dc)
 		Vec2 vDimensions(pJoystick ? pJoystick->GetDimensions() : Vec2(0, 0));
 		Vec2 vTopLeft(vCentre - vDimensions);
 		Vec2 vBottomRight(vCentre + vDimensions);
-		CRect rect(vTopLeft.x, vTopLeft.y, vBottomRight.x, vBottomRight.y);
+		QRectF rect(QPointF(vTopLeft.x, vTopLeft.y), QPointF(vBottomRight.x, vBottomRight.y));
 
 		// Render the frame.
-		CBrush fillBrush(RGB(0x80, 0x80, 0x80));
-		bufferDC.FillRect(&rect, &fillBrush);
-
-		CBrush frameBrush(RGB(101, 74, 50));
-		bufferDC.FrameRect(&rect, &frameBrush);
+		painter.fillRect(rect, QColor(0x80, 0x80, 0x80));
+		painter.setPen(QColor(101, 74, 50));
+		painter.setBrush(Qt::NoBrush);
+		painter.drawRect(rect);
 
 		// Render the heading.
 		IJoystick::Color joystickColour = (pJoystick ? pJoystick->GetColor() : ZERO);
-		CBrush headerBoxFillBrush(RGB(joystickColour.x, joystickColour.y, joystickColour.z));
-		CRect headerBoxRect(vTopLeft.x, vTopLeft.y, vBottomRight.x, vTopLeft.y + headerBoxHeight);
-		bufferDC.FillRect(&headerBoxRect, &headerBoxFillBrush);
-		bufferDC.FrameRect(&headerBoxRect, &frameBrush);
+		QRectF headerBoxRect(QPointF(vTopLeft.x, vTopLeft.y), QPointF(vBottomRight.x, vTopLeft.y + headerBoxHeight));
+		painter.fillRect(headerBoxRect, QColor(joystickColour.x, joystickColour.y, joystickColour.z));
+		painter.setPen(QColor(101, 74, 50));
+		painter.drawRect(headerBoxRect);
 
 		{
 			// Choose whether to display the heading text in black or white.
 			unsigned luminance = (joystickColour.x + joystickColour.y + joystickColour.z) / 3;
-			unsigned headingColour = (luminance > 128 ? RGB(0, 0, 0) : RGB(255, 255, 255));
+			const QColor headingColour = (luminance > 128 ? QColor(Qt::black) : QColor(Qt::white));
 
 			// Display the heading text.
-			RenderString(bufferDC, (pJoystick ? pJoystick->GetName() : ""), vCentre - vDimensions, vDimensions.x * 2, headingColour);
+			RenderString(painter, (pJoystick ? pJoystick->GetName() : ""), vCentre - vDimensions, vDimensions.x * 2, headingColour);
 		}
 
 		// Render some shaded boxes to show the range of the joystick.
@@ -915,14 +903,12 @@ void CJoystickCtrl::Render(CDC& dc)
 
 		enum {NUM_REGIONS = 2};
 		float regionSizes[NUM_REGIONS] = { 1.0, 0.5 };
-		COLORREF regionColours[NUM_REGIONS] = { RGB(0xA0, 0xA0, 0xA0), RGB(0xB0, 0xB0, 0xB0) };
+		QColor regionColours[NUM_REGIONS] = { QColor(0xA0, 0xA0, 0xA0), QColor(0xB0, 0xB0, 0xB0) };
 		for (int regionIndex = 0; regionIndex < NUM_REGIONS; ++regionIndex)
 		{
-			CBrush brush(regionColours[regionIndex]);
 			Vec2 topLeft = vBoxCentre - regionSizes[regionIndex] * vBoxDimensions;
 			Vec2 bottomRight = vBoxCentre + regionSizes[regionIndex] * vBoxDimensions;
-			CRect rect(topLeft.x, topLeft.y, bottomRight.x, bottomRight.y);
-			bufferDC.FillRect(&rect, &brush);
+			painter.fillRect(QRectF(QPointF(topLeft.x, topLeft.y), QPointF(bottomRight.x, bottomRight.y)), regionColours[regionIndex]);
 		}
 
 		// Render a crosshair. Use colour coding to indicate when we are positioned on a key.
@@ -960,20 +946,17 @@ void CJoystickCtrl::Render(CDC& dc)
 			keyFoundFlags |= (pChannel && JoystickUtils::HasKey(pChannel, sequenceTime) ? (1 << axis) : 0);
 		}
 		enum {NUM_LINE_DEFS = sizeof(lineDefs) / sizeof(lineDefs[0])};
-		CPen crosshairPenNormal(PS_SOLID, 0, RGB(0x00, 0x00, 0x00));
-		CPen crosshairPenWithKey(PS_SOLID, 0, RGB(0xFF, 0x00, 0x00));
-		CPen* crosshairPens[2] = { &crosshairPenNormal, &crosshairPenWithKey };
+		const QColor crosshairPens[2] = { QColor(Qt::black), QColor(Qt::red) };
 		for (int pass = 0; pass < 2; ++pass)
 		{
-			bufferDC.SelectObject(crosshairPens[pass]);
+			painter.setPen(crosshairPens[pass]);
 			for (int lineDefIndex = 0; lineDefIndex < NUM_LINE_DEFS; ++lineDefIndex)
 			{
 				if ((lineDefs[lineDefIndex].axisFlags & keyFoundFlags) && pass == 1 || !(lineDefs[lineDefIndex].axisFlags & keyFoundFlags) && pass == 0)
 				{
 					Vec2 vBegin(vBoxCentre + Vec2(lineDefs[lineDefIndex].vStart.x * vBoxDimensions.x, lineDefs[lineDefIndex].vStart.y * vBoxDimensions.y));
 					Vec2 vEnd(vBoxCentre + Vec2(lineDefs[lineDefIndex].vEnd.x * vBoxDimensions.x, lineDefs[lineDefIndex].vEnd.y * vBoxDimensions.y));
-					bufferDC.MoveTo(CPoint(vBegin.x, vBegin.y));
-					bufferDC.LineTo(CPoint(vEnd.x, vEnd.y));
+					painter.drawLine(QPointF(vBegin.x, vBegin.y), QPointF(vEnd.x, vEnd.y));
 				}
 			}
 		}
@@ -996,12 +979,11 @@ void CJoystickCtrl::Render(CDC& dc)
 		vClampedChannelValues.y = min(max(vClampedChannelValues.y, -1.0f), 1.0f);
 		Vec2 vKnobPosition = vBoxCentre + Vec2(vBoxDimensions.x * vClampedChannelValues.x, vBoxDimensions.y * -vClampedChannelValues.y);
 
-		CPen knobFramePen(PS_SOLID, 0, RGB(0x00, 0x00, 0x00));
-		bufferDC.SelectObject(&knobFramePen);
-		CBrush knobFrameBrush(RGB(0xFF, 0xFF, 0xFF));
-		bufferDC.SelectObject(&knobFrameBrush);
-		bufferDC.Ellipse(vKnobPosition.x - knobSize, vKnobPosition.y - knobSize, vKnobPosition.x + knobSize, vKnobPosition.y + knobSize);
+		painter.setPen(Qt::black);
+		painter.setBrush(Qt::white);
+		painter.drawEllipse(QPointF(vKnobPosition.x, vKnobPosition.y), knobSize, knobSize);
 	}
+	painter.restore();
 }
 
 void CJoystickCtrl::OnCreateJoystick(const Vec2& position)
@@ -1073,7 +1055,7 @@ void CJoystickCtrl::OnDeleteJoystick(IJoystick* pJoystick)
 
 void CJoystickCtrl::OnJoystickProperties(IJoystick* pJoystick)
 {
-	CJoystickPropertiesDlg dlg;
+	CJoystickPropertiesDlg dlg(this);
 	for (IJoystick::ChannelType axis = IJoystick::ChannelType(0); pJoystick && axis < 2; axis = IJoystick::ChannelType(axis + 1))
 	{
 		IJoystickChannel* pChannel = (pJoystick ? pJoystick->GetChannel(axis) : 0);
@@ -1112,15 +1094,15 @@ void CJoystickCtrl::OnJoystickProperties(IJoystick* pJoystick)
 void CJoystickCtrl::OnEditJoystickColour(IJoystick* pJoystick)
 {
 	IJoystick::Color joystickColour = (pJoystick ? pJoystick->GetColor() : ZERO);
-	COLORREF colourRef = RGB(joystickColour.x, joystickColour.y, joystickColour.z);
-	CCustomColorDialog colourDlg(colourRef, CC_FULLOPEN, this);
-	if (colourDlg.DoModal() == IDOK)
+	const QColor initialColour(joystickColour.x, joystickColour.y, joystickColour.z);
+	const QColor selectedColour = QColorDialog::getColor(initialColour, this, tr("Select Color"), QColorDialog::DontUseNativeDialog);
+	if (selectedColour.isValid())
 	{
 		CUndo undo("Change Joystick Color");
 		StoreJoystickUndo();
 
 		if (pJoystick)
-			pJoystick->SetColor(IJoystick::Color(GetRValue(colourDlg.GetColor()), GetGValue(colourDlg.GetColor()), GetBValue(colourDlg.GetColor())));
+			pJoystick->SetColor(IJoystick::Color(selectedColour.red(), selectedColour.green(), selectedColour.blue()));
 
 		if (m_pContainer)
 			m_pContainer->OnJoysticksChanged();
@@ -1154,20 +1136,63 @@ void CJoystickCtrl::OnFlipJoystickChannel(IJoystick* pJoystick, IJoystick::Chann
 	Redraw();
 }
 
-void CJoystickCtrl::OnSize(UINT nType, int cx, int cy)
+void CJoystickCtrl::resizeEvent(QResizeEvent* pEvent)
 {
-	__super::OnSize(nType, cx, cy);
-
-	if (m_buffer.GetSafeHandle())
-		m_buffer.DeleteObject();
-
-	Redraw();
+	UpdateScrollBars();
+	QWidget::resizeEvent(pEvent);
 }
 
-void CJoystickCtrl::OnContextMenu(CWnd* window, CPoint position)
+void CJoystickCtrl::UpdateScrollBars()
 {
-	CMenu menu;
-	VERIFY(menu.CreatePopupMenu());
+	if (m_bUpdatingScrollBars)
+		return;
+	m_bUpdatingScrollBars = true;
+
+	const int scrollBarExtent = style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this);
+	int clientWidth = width();
+	int clientHeight = height();
+	bool showHorizontal = clientWidth < m_contentSize.width();
+	bool showVertical = clientHeight < m_contentSize.height();
+	if (showVertical && !showHorizontal && clientWidth - scrollBarExtent < m_contentSize.width())
+		showHorizontal = true;
+	if (showHorizontal && !showVertical && clientHeight - scrollBarExtent < m_contentSize.height())
+		showVertical = true;
+
+	if (showVertical)
+		clientWidth -= scrollBarExtent;
+	if (showHorizontal)
+		clientHeight -= scrollBarExtent;
+	clientWidth = max(clientWidth, 0);
+	clientHeight = max(clientHeight, 0);
+
+	m_pHorizontalScrollBar->setVisible(showHorizontal);
+	m_pVerticalScrollBar->setVisible(showVertical);
+	m_pHorizontalScrollBar->setGeometry(0, clientHeight, clientWidth, scrollBarExtent);
+	m_pVerticalScrollBar->setGeometry(clientWidth, 0, scrollBarExtent, clientHeight);
+	m_pHorizontalScrollBar->setPageStep(clientWidth);
+	m_pVerticalScrollBar->setPageStep(clientHeight);
+	m_pHorizontalScrollBar->setSingleStep(6);
+	m_pVerticalScrollBar->setSingleStep(6);
+	m_pHorizontalScrollBar->setRange(0, max(m_contentSize.width() - clientWidth, 0));
+	m_pVerticalScrollBar->setRange(0, max(m_contentSize.height() - clientHeight, 0));
+	m_bUpdatingScrollBars = false;
+}
+
+QRect CJoystickCtrl::ViewportRect() const
+{
+	return QRect(0, 0,
+		width() - (m_pVerticalScrollBar->isVisible() ? m_pVerticalScrollBar->width() : 0),
+		height() - (m_pHorizontalScrollBar->isVisible() ? m_pHorizontalScrollBar->height() : 0));
+}
+
+Vec2 CJoystickCtrl::ScrollPosition() const
+{
+	return Vec2(m_pHorizontalScrollBar->value(), m_pVerticalScrollBar->value());
+}
+
+void CJoystickCtrl::contextMenuEvent(QContextMenuEvent* pEvent)
+{
+	QMenu menu(this);
 
 	enum MenuCommand
 	{
@@ -1182,35 +1207,39 @@ void CJoystickCtrl::OnContextMenu(CWnd* window, CPoint position)
 		MENU_COMMAND_JOYSTICK_PROPERTIES
 	};
 
-	CPoint clientPosition = position;
-	ScreenToClient(&clientPosition);
-	IJoystick* pSelectedJoystick = HitTestJoysticks(Vec2(clientPosition.x, clientPosition.y));
+	IJoystick* pSelectedJoystick = HitTestJoysticks(Vec2(pEvent->pos().x(), pEvent->pos().y()));
 
 	_smart_ptr<IJoystickChannel> pChannel = m_pContainer ? m_pContainer->GetPotentialJoystickChannel() : 0;
+	auto addCommand = [&menu](const QString& text, MenuCommand command)
+	{
+		QAction* pAction = menu.addAction(text);
+		pAction->setData(int(command));
+	};
 
 	if (pSelectedJoystick)
 	{
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_EDIT_JOYSTICK_NAME, _T("Edit Joystick Name"));
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_EDIT_JOYSTICK_COLOUR, _T("Set Joystick Color"));
+		addCommand(tr("Edit Joystick Name"), MENU_COMMAND_EDIT_JOYSTICK_NAME);
+		addCommand(tr("Set Joystick Color"), MENU_COMMAND_EDIT_JOYSTICK_COLOUR);
 	}
 	if (pSelectedJoystick && pChannel)
 	{
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_SET_JOYSTICK_CHANNEL_HORIZONTAL, _T("Set Horizontal Joystick Channel"));
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_SET_JOYSTICK_CHANNEL_VERTICAL, _T("Set Vertical Joystick Channel"));
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_FLIP_CHANNEL_VERTICAL, _T("Flip Vertical Channel"));
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_FLIP_CHANNEL_HORIZONTAL, _T("Flip Horizontal Channel"));
+		addCommand(tr("Set Horizontal Joystick Channel"), MENU_COMMAND_SET_JOYSTICK_CHANNEL_HORIZONTAL);
+		addCommand(tr("Set Vertical Joystick Channel"), MENU_COMMAND_SET_JOYSTICK_CHANNEL_VERTICAL);
+		addCommand(tr("Flip Vertical Channel"), MENU_COMMAND_FLIP_CHANNEL_VERTICAL);
+		addCommand(tr("Flip Horizontal Channel"), MENU_COMMAND_FLIP_CHANNEL_HORIZONTAL);
 	}
 	if (!pSelectedJoystick)
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_CREATE_JOYSTICK, _T("Create Joystick"));
+		addCommand(tr("Create Joystick"), MENU_COMMAND_CREATE_JOYSTICK);
 	if (pSelectedJoystick)
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_DELETE_JOYSTICK, _T("Delete Joystick"));
+		addCommand(tr("Delete Joystick"), MENU_COMMAND_DELETE_JOYSTICK);
 	if (pSelectedJoystick)
-		menu.AppendMenu(MF_STRING, MENU_COMMAND_JOYSTICK_PROPERTIES, _T("Joystick Properties"));
+		addCommand(tr("Joystick Properties"), MENU_COMMAND_JOYSTICK_PROPERTIES);
 
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, position.x, position.y, this);
-	ScreenToClient(&position);
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
-	Vec2 vPosition = Vec2(position.x, position.y) + vCameraPosition;
+	QAction* pSelectedAction = menu.exec(pEvent->globalPos());
+	if (!pSelectedAction)
+		return;
+	const int cmd = pSelectedAction->data().toInt();
+	Vec2 vPosition = Vec2(pEvent->pos().x(), pEvent->pos().y()) + ScrollPosition();
 	switch (cmd)
 	{
 	case MENU_COMMAND_CREATE_JOYSTICK:
@@ -1375,7 +1404,7 @@ _smart_ptr<IJoystickActionMode> CJoystickCtrl::FindActionModeForMouseDown(const 
 
 IJoystick* CJoystickCtrl::HitTestJoysticks(const Vec2& position)
 {
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
+	const Vec2 vCameraPosition = ScrollPosition();
 	IJoystick* pSelectedJoystick = 0;
 
 	for (int joystickIndex = 0; m_pJoysticks && !pSelectedJoystick && joystickIndex < m_pJoysticks->GetJoystickCount(); ++joystickIndex)
@@ -1392,40 +1421,63 @@ IJoystick* CJoystickCtrl::HitTestJoysticks(const Vec2& position)
 	return pSelectedJoystick;
 }
 
-void CJoystickCtrl::OnLButtonDown(UINT flags, CPoint point)
+void CJoystickCtrl::mousePressEvent(QMouseEvent* pEvent)
 {
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
-	Vec2 position = Vec2(point.x, point.y) + vCameraPosition;
+	const QPoint point = pEvent->pos();
+	if (pEvent->button() == Qt::MiddleButton)
+	{
+		m_pMiddleMouseButtonHandler->OnMiddleMouseDown(Vec2(point.x(), point.y()), this);
+		grabMouse();
+		pEvent->accept();
+		return;
+	}
+	if (pEvent->button() != Qt::LeftButton)
+	{
+		QWidget::mousePressEvent(pEvent);
+		return;
+	}
 
+	const Vec2 position = Vec2(point.x(), point.y()) + ScrollPosition();
 	if (m_pActionMode)
 	{
 		m_pActionMode->OnEndDragging(position, this);
 		m_pActionMode = 0;
-		ReleaseCapture();
+		releaseMouse();
 	}
 	else
 	{
 		_smart_ptr<IJoystickActionMode> pActionMode = FindActionModeForMouseDown(position);
+		if (!pActionMode)
+			return;
 
-		if (pActionMode)
-		{
-			m_vActionStart = position;
-			m_pActionMode = pActionMode;
-			m_bStartedDragging = false;
+		m_vActionStart = position;
+		m_pActionMode = pActionMode;
+		m_bStartedDragging = false;
 
-			if (m_pContainer && !pActionMode->RequiresPreview())
-				m_pContainer->OnAction(IJoystickCtrlContainer::JOYSTICK_ACTION_START);
-
-			SetCapture();
-		}
+		if (m_pContainer && !pActionMode->RequiresPreview())
+			m_pContainer->OnAction(IJoystickCtrlContainer::JOYSTICK_ACTION_START);
+		grabMouse();
 	}
+	pEvent->accept();
 }
 
-void CJoystickCtrl::OnLButtonUp(UINT flags, CPoint point)
+void CJoystickCtrl::mouseReleaseEvent(QMouseEvent* pEvent)
 {
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
-	Vec2 position = Vec2(point.x, point.y) + vCameraPosition;
+	const QPoint point = pEvent->pos();
+	if (pEvent->button() == Qt::MiddleButton)
+	{
+		releaseMouse();
+		m_pMiddleMouseButtonHandler->OnMiddleMouseUp(Vec2(point.x(), point.y()), this);
+		pEvent->accept();
+		return;
+	}
+	if (pEvent->button() != Qt::LeftButton)
+	{
+		QWidget::mouseReleaseEvent(pEvent);
+		return;
+	}
 
+	const Vec2 position = Vec2(point.x(), point.y()) + ScrollPosition();
 	if (m_pActionMode)
 	{
 		bool bClick = false;
@@ -1443,40 +1495,22 @@ void CJoystickCtrl::OnLButtonUp(UINT flags, CPoint point)
 		else
 		{
 			if (bClick)
-				m_pActionMode->OnClick(position, (flags & MK_CONTROL) != 0, this);
+				m_pActionMode->OnClick(position, (pEvent->modifiers() & Qt::ControlModifier) != 0, this);
 
 			if (m_pContainer && !m_pActionMode->RequiresPreview())
 				m_pContainer->OnAction(IJoystickCtrlContainer::JOYSTICK_ACTION_END);
 
 			m_pActionMode = 0;
-
-			ReleaseCapture();
+			releaseMouse();
 		}
 	}
+	pEvent->accept();
 }
 
-void CJoystickCtrl::OnMButtonDown(UINT flags, CPoint point)
+void CJoystickCtrl::mouseMoveEvent(QMouseEvent* pEvent)
 {
-	Vec2 position = Vec2(point.x, point.y);
-
-	m_pMiddleMouseButtonHandler->OnMiddleMouseDown(position, this);
-
-	SetCapture();
-}
-
-void CJoystickCtrl::OnMButtonUp(UINT flags, CPoint point)
-{
-	Vec2 position = Vec2(point.x, point.y);
-
-	ReleaseCapture();
-
-	m_pMiddleMouseButtonHandler->OnMiddleMouseUp(position, this);
-}
-
-void CJoystickCtrl::OnMouseMove(UINT flags, CPoint point)
-{
-	Vec2 vCameraPosition = Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
-	Vec2 position = Vec2(point.x, point.y) + vCameraPosition;
+	const QPoint point = pEvent->pos();
+	const Vec2 position = Vec2(point.x(), point.y()) + ScrollPosition();
 
 	if (m_pActionMode)
 	{
@@ -1490,7 +1524,8 @@ void CJoystickCtrl::OnMouseMove(UINT flags, CPoint point)
 		m_pActionMode->OnDragging(position, this);
 	}
 
-	m_pMiddleMouseButtonHandler->OnMouseMove(Vec2(point.x, point.y), this);
+	m_pMiddleMouseButtonHandler->OnMouseMove(Vec2(point.x(), point.y()), this);
+	pEvent->accept();
 }
 
 void CJoystickCtrl::SetSnapMargin(float snapMargin)
@@ -1513,32 +1548,15 @@ bool CJoystickCtrl::GetAutoCreateKey() const
 	return m_bAutoCreateKey;
 }
 
-void CJoystickCtrl::RenderString(CDC& dc, const char* szString, const Vec2& position, int maxWidth, COLORREF colour)
+void CJoystickCtrl::RenderString(QPainter& painter, const char* szString, const Vec2& position, int maxWidth, const QColor& colour)
 {
-	enum {MAX_STRING = 256};
-	WCHAR wszString[MAX_STRING];
-
-	Unicode::Convert(wszString, szString ? szString : "");
-
-	if (wcslen(wszString) == 0)
-		wcscpy(wszString, L"{}");
-
-	// Create a Gdiplus graphics object from the DC.
-	CFont* pFont = CFont::FromHandle((HFONT)SMFCFonts::GetInstance().hSystemFont);
-	dc.SelectObject(pFont);
-	Gdiplus::Graphics graphics(dc.GetSafeHdc());
-
 	const int layoutHeight = 15;
-
-	Gdiplus::StringFormat format;
-	format.SetTrimming(Gdiplus::StringTrimmingEllipsisCharacter);
-	format.SetAlignment(Gdiplus::StringAlignmentCenter);
-
-	Gdiplus::Font font(dc.GetSafeHdc());
-
-	Gdiplus::RectF layoutBox(position.x, position.y, maxWidth, layoutHeight);
-	Gdiplus::SolidBrush brush(Gdiplus::Color(GetRValue(colour), GetGValue(colour), GetBValue(colour)));
-	graphics.DrawString(wszString, -1, &font, layoutBox, &format, &brush);
+	QString text = QString::fromUtf8(szString ? szString : "");
+	if (text.isEmpty())
+		text = QStringLiteral("{}");
+	painter.setPen(colour);
+	painter.drawText(QRectF(position.x, position.y, maxWidth, layoutHeight),
+		Qt::AlignCenter, painter.fontMetrics().elidedText(text, Qt::ElideRight, maxWidth));
 }
 
 uint64 CJoystickCtrl::GenerateJoystickID()
@@ -1562,7 +1580,7 @@ void CJoystickCtrl::StoreJoystickUndo()
 void CJoystickCtrl::JoysticksChanged()
 {
 	UpdateDocumentRect();
-	RedrawWindow();
+	update();
 }
 
 void CJoystickCtrl::TerminateActionMode()
@@ -1572,7 +1590,7 @@ void CJoystickCtrl::TerminateActionMode()
 
 void CJoystickCtrl::ReleaseMouseCapture()
 {
-	ReleaseCapture();
+	releaseMouse();
 }
 
 void CJoystickCtrl::SetJoystickBeingManipulated(IJoystick* pJoystickBeingManipulated)
@@ -1622,13 +1640,13 @@ void CJoystickCtrl::SerializeJoystickSet(IJoystickSet* pJoystickSet, XmlNodeRef 
 
 Vec2 CJoystickCtrl::GetPosition() const
 {
-	return Vec2(GetScrollPos(SB_HORZ), GetScrollPos(SB_VERT));
+	return ScrollPosition();
 }
 
 void CJoystickCtrl::SetPosition(const Vec2& position)
 {
-	SetScrollPos(SB_HORZ, int(position.x));
-	SetScrollPos(SB_VERT, int(position.y));
+	m_pHorizontalScrollBar->setValue(int(position.x));
+	m_pVerticalScrollBar->setValue(int(position.y));
 	Redraw();
 }
 
@@ -1652,7 +1670,8 @@ bool CJoystickCtrl::HasDefaultName(IJoystick* pJoystick)
 
 void CJoystickCtrl::UpdateDocumentRect()
 {
-	CRect boundingRect(INT_MAX, INT_MAX, INT_MIN, INT_MIN);
+	int contentWidth = 0;
+	int contentHeight = 0;
 
 	for (int joystickIndex = 0; m_pJoysticks && joystickIndex < m_pJoysticks->GetJoystickCount(); ++joystickIndex)
 	{
@@ -1660,15 +1679,11 @@ void CJoystickCtrl::UpdateDocumentRect()
 
 		Vec2 vCentre((pJoystick ? pJoystick->GetCentre() : Vec2(0, 0)));
 		Vec2 vDimensions(pJoystick ? pJoystick->GetDimensions() : Vec2(0, 0));
-		Vec2 vTopLeft(vCentre - vDimensions);
 		Vec2 vBottomRight(vCentre + vDimensions);
-		boundingRect.left = 0;
-		boundingRect.top = 0;
-		boundingRect.right = max(int(boundingRect.right), int(vBottomRight.x));
-		boundingRect.bottom = max(int(boundingRect.bottom), int(vBottomRight.y));
+		contentWidth = max(contentWidth, int(ceilf(vBottomRight.x)));
+		contentHeight = max(contentHeight, int(ceilf(vBottomRight.y)));
 	}
 
-	m_stDesiredClientSize = boundingRect;
-
-	OnClientSizeUpdated();
+	m_contentSize = QSize(contentWidth, contentHeight);
+	UpdateScrollBars();
 }

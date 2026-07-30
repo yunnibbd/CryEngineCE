@@ -3,42 +3,28 @@
 #pragma once
 
 #include "Report.h"
+#include <Controls/EditorDialog.h>
 
-class CReportDialog : public CXTResizeDialog
+class QCloseEvent;
+class QTableWidget;
+
+class CReportDialog : public CEditorDialog
 {
-	DECLARE_DYNAMIC(CReportDialog)
-
 public:
-	CReportDialog(const char* title, CWnd* pParent = NULL);
-	virtual ~CReportDialog();
+	CReportDialog(const char* title, QWidget* pParent = nullptr);
 
 	void Open(CReport* report);
 	void Close();
 
 protected:
-	void         Load(CReport* report);
+	void closeEvent(QCloseEvent* pEvent) override;
 
-	virtual void OnOK();
-	virtual void OnCancel();
-	virtual void DoDataExchange(CDataExchange* pDX);
-	virtual BOOL OnInitDialog();
-	virtual void PostNcDestroy();
-	afx_msg void OnSelectObjects();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnSysCommand(UINT nID, LPARAM lParam);
+private:
+	void Load(CReport* report);
+	void RestoreHeaderState();
+	void SaveHeaderState() const;
 
-	afx_msg void OnReportItemClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportColumnRClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportItemDblClick(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportHyperlink(NMHDR* pNotifyStruct, LRESULT* result);
-	afx_msg void OnReportKeyDown(NMHDR* pNotifyStruct, LRESULT* result);
-
-	DECLARE_MESSAGE_MAP()
-
-	CXTPReportControl m_wndReport;
-	CXTPReportSubListControl    m_wndSubList;
-	CXTPReportFilterEditControl m_wndFilterEdit;
-	string                      m_title;
-	string                      m_profileTitle;
+	QTableWidget* m_pReport;
+	string        m_title;
+	string        m_profileTitle;
 };

@@ -4,7 +4,6 @@
 #include "VehiclePart.h"
 
 #include "Viewport.h"
-#include "Util/MFCUtil.h"
 #include "VehiclePrototype.h"
 #include "VehicleHelperObject.h"
 #include "VehicleSeat.h"
@@ -183,7 +182,8 @@ void CVehiclePart::Display(CObjectRenderHelper& objRenderHelper)
 	COLORREF wireColor, solidColor;
 	float alpha = 0.4f;
 	wireColor = dc.GetSelectedColor();
-	solidColor = CMFCUtils::ColorBToColorRef(GetColor());
+	const ColorB color = GetColor();
+	solidColor = RGB(color.r, color.g, color.b);
 
 	// mass box rendering
 	if (GetPartClass() == PARTCLASS_MASS)

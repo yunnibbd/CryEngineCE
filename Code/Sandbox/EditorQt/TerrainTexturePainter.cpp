@@ -26,7 +26,7 @@ struct CUndoTPSector
 		m_pImgRedo = 0;
 	}
 
-	CPoint    tile;
+	SEditorPoint tile;
 	int       x, y;
 	int       w;
 	uint32    dwSize;
@@ -77,7 +77,7 @@ struct CUndoTPElement
 		gx2 = SATURATE(gx2);
 		gy2 = SATURATE(gy2);
 
-		CRect recTiles = CRect(
+		SEditorRect recTiles(
 		  (uint32)floor(gx1 * dwTileCountX),
 		  (uint32)floor(gy1 * dwTileCountY),
 		  (uint32)ceil(gx2 * dwTileCountX),
@@ -114,7 +114,7 @@ struct CUndoTPElement
 				if (wid > dwLocalSize)
 					wid = dwLocalSize;
 
-				CRect recSects = CRect(
+		SEditorRect recSects(
 				  ((int)floor(x1 * dwSize / wid)) * wid,
 				  ((int)floor(y1 * dwSize / wid)) * wid,
 				  ((int)ceil(x2 * dwSize / wid)) * wid,
@@ -162,7 +162,7 @@ struct CUndoTPElement
 		// Store LayerIDs
 		const uint32 layerSize = 64;
 
-		CRect reclids = CRect(
+		SEditorRect reclids(
 		  (uint32)floor(gx1 * heightmap->GetWidth() / layerSize),
 		  (uint32)floor(gy1 * heightmap->GetHeight() / layerSize),
 		  (uint32)ceil(gx2 * heightmap->GetWidth() / layerSize),
@@ -200,9 +200,6 @@ struct CUndoTPElement
 	{
 		CHeightmap* heightmap = GetIEditorImpl()->GetHeightmap();
 		CRGBLayer* pRGBLayer = GetIEditorImpl()->GetTerrainManager()->GetRGBLayer();
-
-		CPoint gminp;
-		CPoint gmaxp;
 
 		AABB aabb(AABB::RESET);
 
@@ -411,7 +408,7 @@ bool CTerrainTexturePainter::MouseCallback(CViewport* view, EMouseEvent event, P
 	{
 		if (event == eMouseMove && bHitTerrain && QtUtil::IsMouseButtonDown(Qt::LeftButton))
 		{
-			Vec3 lastPointer = view->ViewToWorld(CPoint(m_lastMousePoint.x(), m_lastMousePoint.y()), &bHitTerrain, true);
+	Vec3 lastPointer = view->ViewToWorld(POINT{ m_lastMousePoint.x(), m_lastMousePoint.y() }, &bHitTerrain, true);
 			Vec2 offset(lastPointer.x - pointerPos.x, lastPointer.y - pointerPos.y);
 
 			if (bHitTerrain)
@@ -754,7 +751,7 @@ void CTerrainTexturePainter::PaintLayer(CLayer* pLayer, const Vec3& center, bool
 		{
 			for (int iX = iMinSecX; iX < iMaxSecX; ++iX)
 			{
-				m_heightmap->UpdateSectorTexture(CPoint(iY, iX), fGlobalMinY, fGlobalMinX, fGlobalMaxY, fGlobalMaxX);
+				m_heightmap->UpdateSectorTexture(SEditorPoint(iY, iX), fGlobalMinY, fGlobalMinX, fGlobalMaxY, fGlobalMaxX);
 			}
 		}
 	}
@@ -773,7 +770,7 @@ void CTerrainTexturePainter::PaintLayer(CLayer* pLayer, const Vec3& center, bool
 
 		float unitSize = m_heightmap->GetUnitSize();
 		float fHMRadius = m_brush.radius / unitSize;
-		CRect hmaprc;
+		SEditorRect hmaprc;
 
 		// clip against heightmap borders
 		hmaprc.left = max((int)floor(fX - fHMRadius), 0);

@@ -46,7 +46,7 @@ void CMaterialFXGraphMan::ReloadFXGraphs()
 	{
 		string filename;
 		IFlowGraphPtr pGraph = gEnv->pMaterialEffects->GetMatFXFlowGraph(i, &filename);
-		CHyperFlowGraph* pFG = pFGMgr->CreateGraphForMatFX(pGraph, CString(filename.c_str()));
+		CHyperFlowGraph* pFG = pFGMgr->CreateGraphForMatFX(pGraph, filename);
 		assert(pFG);
 		if (pFG)
 		{
@@ -69,7 +69,7 @@ void CMaterialFXGraphMan::SaveChangedGraphs()
 		assert(pFG);
 		if (pFG && pFG->IsModified())
 		{
-			CString filename(MATERIAL_FX_PATH);
+			string filename(MATERIAL_FX_PATH);
 			filename += '/';
 			filename += pFG->GetName();
 			filename += ".xml";
@@ -95,7 +95,7 @@ bool CMaterialFXGraphMan::HasModifications()
 	return false;
 }
 
-bool CMaterialFXGraphMan::NewMaterialFx(CString& filename, CHyperGraph** pHyperGraph)
+bool CMaterialFXGraphMan::NewMaterialFx(string& filename, CHyperGraph** pHyperGraph)
 {
 	if (!gEnv->pMaterialEffects) return false;
 
@@ -105,7 +105,7 @@ bool CMaterialFXGraphMan::NewMaterialFx(CString& filename, CHyperGraph** pHyperG
 		return false;
 
 	// check if file exists.
-	FILE* file = fopen(filename, "rb");
+	FILE* file = fopen(filename.c_str(), "rb");
 	if (file)
 	{
 		fclose(file);
@@ -124,12 +124,12 @@ bool CMaterialFXGraphMan::NewMaterialFx(CString& filename, CHyperGraph** pHyperG
 	pGraph->UnselectAll();
 	pGraph->ConnectPorts(pStartNode, &pStartNode->GetOutputs()->at(0), pEndNode, &pEndNode->GetInputs()->at(0));
 
-	bool saved = pGraph->Save(filename.GetString());
+	bool saved = pGraph->Save(filename.c_str());
 	delete pGraph;
 
 	if (saved)
 	{
-		IFlowGraphPtr pNewGraph = gEnv->pMaterialEffects->LoadNewMatFXFlowGraph(filename.GetString());
+		IFlowGraphPtr pNewGraph = gEnv->pMaterialEffects->LoadNewMatFXFlowGraph(filename.c_str());
 		assert(pNewGraph);
 		if (pNewGraph)
 		{
@@ -151,8 +151,7 @@ bool CMaterialFXGraphMan::PromptChanges()
 {
 	if (HasModifications())
 	{
-		CString msg(_T("Some Material FX flowgraphs are modified!\nDo you want to save your changes?"));
-		QDialogButtonBox::StandardButtons result = CQuestionDialog::SQuestion(QObject::tr("Material FX Graph(s) not saved!"), msg.GetString(), QDialogButtonBox::Save | QDialogButtonBox::Discard | QDialogButtonBox::Cancel);
+		QDialogButtonBox::StandardButtons result = CQuestionDialog::SQuestion(QObject::tr("Material FX Graph(s) not saved!"), QObject::tr("Some Material FX flowgraphs are modified!\nDo you want to save your changes?"), QDialogButtonBox::Save | QDialogButtonBox::Discard | QDialogButtonBox::Cancel);
 		if (result == QDialogButtonBox::Save)
 		{
 			SaveChangedGraphs();

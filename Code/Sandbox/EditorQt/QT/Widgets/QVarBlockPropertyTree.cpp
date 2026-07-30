@@ -3,7 +3,7 @@
 #include "StdAfx.h"
 #include "QVarBlockPropertyTree.h"
 
-#include "IEditorImpl.h"
+#include <IEditor.h>
 
 #include <IResourceSelectorHost.h>
 
@@ -83,6 +83,11 @@ QVarBlockPropertyTree::QVarBlockPropertyTree(QWidget* pParent)
 	setUniformRowHeights(true);
 	header()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
 	header()->setStretchLastSection(true);
+	connect(this, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem* pCurrent, QTreeWidgetItem*)
+	{
+		if (m_selectionCallback)
+			m_selectionCallback(m_items.key(pCurrent, nullptr));
+	});
 }
 
 QVarBlockPropertyTree::~QVarBlockPropertyTree()
@@ -193,6 +198,23 @@ void QVarBlockPropertyTree::SelectVariable(IVariable* pVariable)
 		pEditor->setFocus();
 }
 
+void QVarBlockPropertyTree::SetVariableExpanded(IVariable* pVariable, bool expanded)
+{
+	if (QTreeWidgetItem* pItem = m_items.value(pVariable, nullptr))
+		pItem->setExpanded(expanded);
+}
+
+IVariable* QVarBlockPropertyTree::GetSelectedVariable() const
+{
+	return m_items.key(currentItem(), nullptr);
+}
+
+IVariable* QVarBlockPropertyTree::GetParentVariable(IVariable* pVariable) const
+{
+	QTreeWidgetItem* pItem = m_items.value(pVariable, nullptr);
+	return pItem && pItem->parent() ? m_items.key(pItem->parent(), nullptr) : nullptr;
+}
+
 void QVarBlockPropertyTree::SetReadOnly(bool readOnly)
 {
 	if (m_readOnly == readOnly)
@@ -221,6 +243,11 @@ void QVarBlockPropertyTree::SetUpdatesEnabled(bool enabled)
 void QVarBlockPropertyTree::SetUpdateCallback(std::function<void(IVariable*)> callback)
 {
 	m_updateCallback = std::move(callback);
+}
+
+void QVarBlockPropertyTree::SetSelectionCallback(std::function<void(IVariable*)> callback)
+{
+	m_selectionCallback = std::move(callback);
 }
 
 void QVarBlockPropertyTree::SetUndoCallback(std::function<void(IVariable*)> callback)
@@ -487,7 +514,7 @@ QWidget* QVarBlockPropertyTree::CreateEditor(IVariable* pVariable)
 		});
 		connect(pBrowseButton, &QToolButton::clicked, this, [this, pVariable, pLineEdit, pSelectorType]()
 		{
-			IResourceSelectorHost* pHost = GetIEditorImpl()->GetResourceSelectorHost();
+			IResourceSelectorHost* pHost = GetIEditor()->GetResourceSelectorHost();
 			if (!pHost)
 				return;
 			const QByteArray previousValue = pLineEdit->text().toUtf8();

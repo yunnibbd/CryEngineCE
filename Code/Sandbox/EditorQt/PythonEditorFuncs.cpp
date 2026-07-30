@@ -107,7 +107,7 @@ const char* PyNewObjectAtCursor(const char* typeName, const char* fileName, cons
 
 	Vec3 pos(0, 0, 0);
 
-	CPoint p;
+	POINT p;
 	GetCursorPos(&p);
 	CViewport* viewport = GetIEditorImpl()->GetViewManager()->GetViewportAtPoint(p);
 	if (viewport)
@@ -489,18 +489,14 @@ string PyComboBox(string title, std::vector<string> values, int selectedIdx = 0)
 		return result;
 	}
 
-	std::vector<CString> cvalues;
-	for (const string& str : values)
-		cvalues.push_back(str.GetString());
-
-	CGenericSelectItemDialog pyDlg(AfxGetMainWnd());
-	pyDlg.SetTitle(title.GetString());
+	CGenericSelectItemDialog pyDlg;
+	pyDlg.SetTitle(title);
 	pyDlg.SetMode(CGenericSelectItemDialog::eMODE_LIST);
-	pyDlg.SetItems(cvalues);
-	pyDlg.PreSelectItem(cvalues[selectedIdx]);
+	pyDlg.SetItems(values);
+	pyDlg.PreSelectItem(values[selectedIdx]);
 
 	if (pyDlg.DoModal() == IDOK)
-		result = pyDlg.GetSelectedItem().GetString();
+		result = pyDlg.GetSelectedItem();
 
 	return result;
 }

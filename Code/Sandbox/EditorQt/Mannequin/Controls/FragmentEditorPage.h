@@ -7,30 +7,30 @@
 #include "MannequinEditorPage.h"
 #include "Mannequin/MannequinBase.h"
 #include "Mannequin/MannequinNodes.h"
-#include "Mannequin/SequencerSplitter.h"
-#include "Dialogs/ToolbarDialog.h"
 #include "Mannequin/MannKeyPropertiesDlgFE.h"
 #include "Mannequin/FragmentEditor.h"
-#include "Mannequin/SequencerDopeSheetToolbar.h"
-#include "Controls/ClampedSplitterWnd.h"
-#include "QMfcApp/qmfcviewporthost.h"
 #include "Objects/EntityScript.h"
 
 struct SMannequinContexts;
 class CMannequinModelViewport;
 class CFragmentPlayback;
 class CFragmentSequencePlayback;
-class QWinWidget;
+class CPropertiesPanel;
+class QAction;
+class QLabel;
+class QShowEvent;
+class QSplitter;
+class QToolBar;
+class QWidget;
 
 class CFragmentEditorPage : public CMannequinEditorPage
 {
-	DECLARE_DYNAMIC(CFragmentEditorPage)
+	Q_OBJECT
 
 public:
-	CFragmentEditorPage(CWnd* pParent = NULL);
-	~CFragmentEditorPage();
-
-	enum { IDD = IDD_MANN_FRAGMENT_EDITOR_PAGE };
+	explicit CFragmentEditorPage(QWidget* pParent = nullptr);
+	~CFragmentEditorPage() override;
+	void Initialize();
 
 	virtual CMannequinModelViewport* ModelViewport() const { return m_modelViewport; }
 	virtual CMannFragmentEditor*     TrackPanel()          { return &m_wndTrackPanel; }
@@ -59,38 +59,23 @@ public:
 	TagState                         GetGlobalTags() const { return m_globalTags; }
 
 protected:
-	virtual BOOL OnInitDialog();
+	void showEvent(QShowEvent* pEvent) override;
 
-	afx_msg void OnGoToStart();
-	afx_msg void OnGoToEnd();
-	afx_msg void OnPlay();
-	afx_msg void OnLoop();
-	afx_msg void OnToggle1P();
-	afx_msg void OnShowDebugOptions();
-	afx_msg void OnSetTimeToKey();
-	afx_msg void OnToggleTimelineUnits();
-	afx_msg void OnReloadAnimations();
-	afx_msg void OnToggleLookat();
-	afx_msg void OnClickRotateLocator();
-	afx_msg void OnClickTranslateLocator();
-	afx_msg void OnToggleShowSceneRoots();
-	afx_msg void OnToggleAttachToEntity();
-
-	afx_msg void OnToolbarDropDown(NMHDR* pnhdr, LRESULT* plr);
-
-	afx_msg void OnUpdateGoToStart(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateGoToEnd(CCmdUI* pCmdUI);
-	afx_msg void OnUpdatePlay(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateLoop(CCmdUI* pCmdUI);
-	afx_msg void OnUpdateSetTimeToKey(CCmdUI* pCmdUI);
-
-	afx_msg void OnSetFocus(CWnd* pOldWnd);
-	afx_msg void OnDestroy();
-
-	DECLARE_MESSAGE_MAP()
-
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	void         OnPlayMenu(CPoint pos);
+	void OnGoToStart();
+	void OnGoToEnd();
+	void OnPlay();
+	void OnLoop();
+	void OnToggle1P();
+	void OnShowDebugOptions();
+	void OnSetTimeToKey();
+	void OnToggleTimelineUnits();
+	void OnReloadAnimations();
+	void OnToggleLookat();
+	void OnClickRotateLocator();
+	void OnClickTranslateLocator();
+	void OnToggleShowSceneRoots();
+	void OnToggleAttachToEntity();
+	void OnPlayMenu();
 
 private:
 	void          InitToolbar();
@@ -99,21 +84,28 @@ private:
 	void          SetTagStateOnCtrl(const SFragTagState& tagState);
 	SFragTagState GetTagStateFromCtrl() const;
 	void          OnInternalVariableChange(IVariable* pVar);
+	void          UpdateToolbarState();
+	void          SetTimeDisplay(float time);
 
-	CSequencerSplitter         m_wndSplitterTracks;
-	CClampedSplitterWnd        m_wndSplitterVert;
-	CClampedSplitterWnd        m_wndSplitterHorz;
-	CPropertiesPanel           m_tagsPanel;
+	CPropertiesPanel*          m_pTagsPanel { nullptr };
 	CMannFragmentEditor        m_wndTrackPanel;
 	CMannNodesCtrl             m_wndNodes;
-	CSequencerDopeSheetToolbar m_cDlgToolBar;
 	CMannequinModelViewport*   m_modelViewport;
-
-	QMfcContainer              m_viewportHost;
-	QMfcViewportHost*          m_pViewportWidget;
-	QMfcContainer              m_keyPropertiesHost;
-	QWinWidget*                m_pKeyPropertiesWidget = nullptr;
+	QWidget*                   m_pViewportWidget { nullptr };
 	CMannKeyPropertiesDlgFE*   m_pKeyProperties = nullptr;
+	QSplitter*                 m_pMainSplitter { nullptr };
+	QSplitter*                 m_pTopSplitter { nullptr };
+	QSplitter*                 m_pTrackSplitter { nullptr };
+	QToolBar*                  m_pToolBar { nullptr };
+	QLabel*                    m_pTimeLabel { nullptr };
+	QAction*                   m_pPlayAction { nullptr };
+	QAction*                   m_pLoopAction { nullptr };
+	QAction*                   m_pFirstPersonAction { nullptr };
+	QAction*                   m_pLookAtAction { nullptr };
+	QAction*                   m_pRotateAction { nullptr };
+	QAction*                   m_pTranslateAction { nullptr };
+	QAction*                   m_pAttachAction { nullptr };
+	QAction*                   m_pSceneRootsAction { nullptr };
 
 	SMannequinContexts*        m_contexts;
 
@@ -135,5 +127,4 @@ private:
 	CFragmentPlayback*         m_fragmentPlayback;
 	CFragmentSequencePlayback* m_sequencePlayback;
 
-	HACCEL                     m_hAccelerators;
 };

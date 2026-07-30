@@ -3,7 +3,17 @@
 #pragma once
 
 #include <CryMath/ISplines.h>
+#include <QPoint>
+#include <QRect>
+#include <QString>
+#include <QWidget>
+#include <functional>
 
+class QMenu;
+class QMouseEvent;
+class QPaintEvent;
+class QPainter;
+class QResizeEvent;
 struct IPhonemeLibrary;
 struct SPhonemeInfo;
 
@@ -47,15 +57,13 @@ struct IPhonemeUndoContext
 //////////////////////////////////////////////////////////////////////////
 // Spline control.
 //////////////////////////////////////////////////////////////////////////
-class CPhonemesCtrl : public CWnd, public IPhonemeUndoContext
+class CPhonemesCtrl : public QWidget, public IPhonemeUndoContext
 {
 public:
-	DECLARE_DYNAMIC(CPhonemesCtrl)
-
 	//////////////////////////////////////////////////////////////////////////
 	struct Word
 	{
-		CString text; // word itself.
+		QString text; // word itself.
 		// Start time and the length of the word.
 		int     time0;
 		int     time1;
@@ -68,15 +76,15 @@ public:
 	};
 	//////////////////////////////////////////////////////////////////////////
 
-	CPhonemesCtrl();
-	virtual ~CPhonemesCtrl();
+	explicit CPhonemesCtrl(QWidget* parent = nullptr);
+	~CPhonemesCtrl() override;
 
-	BOOL Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
+	void SetNotifyCallback(std::function<void(int)> callback);
 
 	//Phoneme.
-	void        InsertPhoneme(CPoint point, int phonemeId);
+	void        InsertPhoneme(QPoint point, int phonemeId);
 	void        RenamePhoneme(int sentenceIndex, int index, int phonemeId);
-	void        TrackPoint(CPoint point);
+	void        TrackPoint(QPoint point);
 	void        RemovePhoneme(int sentenceIndex, int phonemeId);
 	void        ClearAllPhonemes();
 	void        BakeLipsynchCurves();
@@ -132,28 +140,20 @@ protected:
 		HIT_EDGE_RIGHT
 	};
 
-	DECLARE_MESSAGE_MAP()
-
-	virtual void PostNcDestroy();
-	virtual BOOL PreTranslateMessage(MSG* pMsg);
-	afx_msg BOOL OnEraseBkgnd(CDC* pDC);
-	afx_msg void OnPaint();
-	afx_msg void OnSize(UINT nType, int cx, int cy);
-	afx_msg void OnLButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnMouseMove(UINT nFlags, CPoint point);
-	afx_msg void OnLButtonUp(UINT nFlags, CPoint point);
-	afx_msg void OnRButtonUp(UINT nFlags, CPoint point);
-	afx_msg BOOL OnSetCursor(CWnd* pWnd, UINT nHitTest, UINT message);
-	afx_msg void OnLButtonDblClk(UINT nFlags, CPoint point);
-	afx_msg void OnRButtonDown(UINT nFlags, CPoint point);
-	afx_msg void OnMenuSelect(UINT nItemID, UINT nFlags, HMENU hSysMenu);
+	void paintEvent(QPaintEvent* event) override;
+	void resizeEvent(QResizeEvent* event) override;
+	void mousePressEvent(QMouseEvent* event) override;
+	void mouseMoveEvent(QMouseEvent* event) override;
+	void mouseReleaseEvent(QMouseEvent* event) override;
+	void mouseDoubleClickEvent(QMouseEvent* event) override;
+	void leaveEvent(QEvent* event) override;
 
 	// Drawing functions
-	void                DrawPhonemes(CDC* pDC);
-	void                DrawWords(CDC* pDC);
-	void                DrawTimeMarker(CDC* pDC);
+	void                DrawPhonemes(QPainter& painter);
+	void                DrawWords(QPainter& painter);
+	void                DrawTimeMarker(QPainter& painter);
 
-	EHitCode            HitTest(CPoint point);
+	EHitCode            HitTest(QPoint point);
 
 	int                 TimeToClient(int time);
 	int                 ClientToTime(int x);
@@ -162,7 +162,9 @@ protected:
 
 	void                SendNotifyEvent(int nEvent);
 
-	void                AddPhonemes(CMenu& menu, int nBaseId);
+	void                AddPhonemes(QMenu& menu, int nBaseId);
+	void                ShowContextMenu(QPoint point);
+	void                PreviewMenuItem(int itemId);
 	IPhonemeLibrary*    GetPhonemeLib();
 
 	void                SetPhonemeTime(int sentenceIndex, int index, int t0, int t1);
@@ -183,14 +185,11 @@ private:
 
 	std::vector<Sentence> m_sentences;
 
-	CRect                 m_rcClipRect;
-	CRect                 m_rcPhonemes;
-	CRect                 m_rcWords;
-	CRect                 m_rcClient;
-	CRect                 m_TimeUpdateRect;
+	QRect                 m_rcPhonemes;
+	QRect                 m_rcWords;
+	QRect                 m_rcClient;
 
-	CPoint                m_LButtonDown;
-	CPoint                m_hitPoint;
+	QPoint                m_LButtonDown;
 	EHitCode              m_hitCode;
 	int                   m_nHitPhoneme;
 	int                   m_nHitSentence;
@@ -204,8 +203,5 @@ private:
 	float                 m_fZoom;
 	float                 m_fOrigin;
 
-	CToolTipCtrl          m_tooltip;
-	CBitmap               m_offscreenBitmap;
-
-	std::set<HMENU>       m_phonemePopupMenus;
+	std::function<void(int)> m_notifyCallback;
 };

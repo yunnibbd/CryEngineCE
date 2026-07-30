@@ -38,9 +38,9 @@ public:
 	{
 	}
 
-	bool         OnLButtonDown(CViewport* view, UINT nFlags, CPoint point) override;
-	bool         OnLButtonUp(CViewport* view, UINT nFlags, CPoint point) override;
-	bool         OnMouseMove(CViewport* view, UINT nFlags, CPoint point) override;
+	bool         OnLButtonDown(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool         OnLButtonUp(CViewport* view, UINT nFlags, SDesignerPoint point) override;
+	bool         OnMouseMove(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 	void         Display(SDisplayContext& dc) override;
 
 	virtual void Serialize(Serialization::IArchive& ar) override;
@@ -52,7 +52,7 @@ protected:
 	virtual void UpdateShape(bool bUpdateUIs = true) override;
 	virtual void UpdateShapeWithBoundaryCheck(bool bUpdateUIs = true) override;
 
-	void         OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, CPoint point) override;
+	void         OnLButtonDownAboutPlaceStartingPointPhase(CViewport* view, UINT nFlags, SDesignerPoint point) override;
 
 	bool         m_bIsOverOpposite;
 	PolygonPtr   m_pCapPolygon;

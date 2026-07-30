@@ -7,7 +7,7 @@
 #include "Material/Material.h"
 #include "Util/Triangulate.h"
 
-#include <Util/MFCUtil.h>
+#include <Win32/Win32ColorUtils.h>
 
 #include <Gizmos/IGizmoManager.h>
 #include <Gizmos/ITransformManipulator.h>
@@ -57,7 +57,7 @@ private:
 	CGravityVolumeObject*  m_GravityVolume;
 	int                    m_currPoint;
 	bool                   m_modifying;
-	CPoint                 m_mouseDownPos;
+	SEditorPoint           m_mouseDownPos;
 	Vec3                   m_pointPos;
 	ITransformManipulator* m_pManipulator;
 };
@@ -523,7 +523,7 @@ bool CGravityVolumeObject::HitTest(HitContext& hc)
 	return false;
 }
 
-int CGravityVolumeObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, CPoint& point, int flags)
+int CGravityVolumeObject::MouseCreateCallback(IDisplayViewport* view, EMouseEvent event, POINT& point, int flags)
 {
 	if (event == eMouseMove || event == eMouseLDown || event == eMouseLDblClick)
 	{
@@ -757,7 +757,7 @@ void CGravityVolumeObject::Display(CObjectRenderHelper& objRenderHelper)
 				dc.SetFreezeColor();
 			else
 				dc.SetColor(GetColor());
-			col = CMFCUtils::ColorBToColorRef(GetColor());
+			col = Win32ColorUtils::ColorBToColorRef(GetColor());
 		}
 
 		DrawBezierSpline(dc, m_points, col, false, IsSelected());
@@ -783,7 +783,7 @@ void CGravityVolumeObject::Display(CObjectRenderHelper& objRenderHelper)
 		}
 	}
 
-	DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+	DrawDefault(dc, Win32ColorUtils::ColorBToColorRef(GetColor()));
 }
 
 void CGravityVolumeObject::Serialize(CObjectArchive& ar)
@@ -1293,8 +1293,8 @@ bool CGravityVolumeObject::HitTestRect(HitContext& hc)
 		Vec3 p0 = wtm.TransformPoint(m_points[i].pos);
 		Vec3 p1 = wtm.TransformPoint(m_points[j].pos);
 
-		CPoint pnt0 = hc.view->WorldToView(p0);
-		CPoint pnt1 = hc.view->WorldToView(p1);
+		SEditorPoint pnt0 = hc.view->WorldToView(p0);
+		SEditorPoint pnt1 = hc.view->WorldToView(p1);
 
 		// See if pnt0 to pnt1 line intersects with rectangle.
 		// check see if one point is inside rect and other outside, or both inside.

@@ -98,10 +98,10 @@ bool ShouldForwardEvent()
 	return !GetIEditor()->IsInGameMode();
 }
 
-//! Converts a QPoint to a CPoint, using local space of the provided widget.
-CPoint QPointToCPointLocal(const QWidget* widget, const QPoint& point)
+//! Converts a QPoint to a Win32 POINT, using local space of the provided widget.
+POINT QPointToViewportPoint(const QWidget* widget, const QPoint& point)
 {
-	return CPoint(QtUtil::PixelScale(widget, point.x()), QtUtil::PixelScale(widget, point.y()));
+	return POINT{ QtUtil::PixelScale(widget, point.x()), QtUtil::PixelScale(widget, point.y()) };
 }
 
 } // unnamed namespace
@@ -121,7 +121,7 @@ void QViewportWidget::mouseMoveEvent(QMouseEvent* event)
 {
 	if (ShouldForwardEvent())
 	{
-		POINT point = QPointToCPointLocal(this, event->pos());
+		POINT point = QPointToViewportPoint(this, event->pos());
 		if (m_viewport->MouseCallback(eMouseMove, point, GetMouseFlags(event->buttons(), event->modifiers())))
 			return;
 	}
@@ -139,7 +139,7 @@ void QViewportWidget::mouseDoubleClickEvent(QMouseEvent* event)
 
 	if (ShouldForwardEvent())
 	{
-		POINT point = QPointToCPointLocal(this, event->pos());
+		POINT point = QPointToViewportPoint(this, event->pos());
 		if (m_viewport->MouseCallback(key, point, GetMouseFlags(event->buttons(), event->modifiers())))
 			return;
 	}
@@ -160,7 +160,7 @@ void QViewportWidget::mousePressEvent(QMouseEvent* event)
 		else if (event->button() == Qt::MouseButton::MiddleButton)
 			key = eMouseMDown;
 
-		POINT point = QPointToCPointLocal(this, event->pos());
+		POINT point = QPointToViewportPoint(this, event->pos());
 		m_viewport->MouseCallback(key, point, GetMouseFlags(event->buttons(), event->modifiers()));
 	}
 	else
@@ -198,7 +198,7 @@ void QViewportWidget::mouseReleaseEvent(QMouseEvent* event)
 		else if (event->button() == Qt::MouseButton::MiddleButton)
 			key = eMouseMUp;
 
-		POINT point = QPointToCPointLocal(this, event->pos());
+		POINT point = QPointToViewportPoint(this, event->pos());
 		m_viewport->MouseCallback(key, point, GetMouseFlags(event->buttons(), event->modifiers()));
 	}
 	else if (gEnv->pHardwareMouse)
@@ -274,7 +274,7 @@ void QViewportWidget::enterEvent(QEvent* pEvent)
 	if (ShouldForwardEvent())
 	{
 		QPoint point = QtUtil::GetMousePosition(this);
-		POINT viewportPoint = QPointToCPointLocal(this, point);
+		POINT viewportPoint = QPointToViewportPoint(this, point);
 		m_viewport->MouseCallback(eMouseEnter, viewportPoint, GetFlagsStatic());
 	}
 	else
@@ -291,7 +291,7 @@ void QViewportWidget::leaveEvent(QEvent*)
 	if (ShouldForwardEvent())
 	{
 		QPoint point = QtUtil::GetMousePosition(this);
-		POINT viewportPoint = QPointToCPointLocal(this, point);
+		POINT viewportPoint = QPointToViewportPoint(this, point);
 		m_viewport->MouseCallback(eMouseLeave, viewportPoint, GetFlagsStatic());
 	}
 }
@@ -319,7 +319,7 @@ void QViewportWidget::focusInEvent(QFocusEvent* event)
 	if (ShouldForwardEvent())
 	{
 		QPoint point = QtUtil::GetMousePosition(this);
-		POINT viewportPoint = QPointToCPointLocal(this, point);
+		POINT viewportPoint = QPointToViewportPoint(this, point);
 		m_viewport->MouseCallback(eMouseFocusEnter, viewportPoint, GetFlagsStatic());
 	}
 	else
@@ -338,7 +338,7 @@ void QViewportWidget::focusOutEvent(QFocusEvent* event)
 	if (ShouldForwardEvent())
 	{
 		QPoint point = QtUtil::GetMousePosition(this);
-		POINT viewportPoint = QPointToCPointLocal(this, point);
+		POINT viewportPoint = QPointToViewportPoint(this, point);
 		m_viewport->MouseCallback(eMouseFocusLeave, viewportPoint, GetFlagsStatic());
 	}
 	else

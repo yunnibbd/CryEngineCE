@@ -8,8 +8,6 @@
 
 #include "FlowGraphManager.h"
 #include "FlowGraph.h"
-#include "Controls/HyperGraphEditorWnd.h"
-#include "Controls/FlowGraphSearchCtrl.h"
 #include "Controls/DynamicPopupMenu.h"
 
 #include "Objects/EntityObject.h"
@@ -19,12 +17,12 @@
 #include "Util/BoostPythonHelpers.h"
 
 namespace {
-void GetRealName(CHyperFlowGraph* pFG, CString& outName)
+void GetRealName(CHyperFlowGraph* pFG, string& outName)
 {
 	CEntityObject* pEntity = pFG->GetEntity();
 	IAIAction* pAIAction = pFG->GetAIAction();
-	outName = pFG->GetGroupName();
-	if (!outName.IsEmpty()) outName += ":";
+	outName = pFG->GetGroupName().c_str();
+	if (!outName.empty()) outName += ":";
 	if (pEntity)
 	{
 		outName += pEntity->GetName();
@@ -44,8 +42,8 @@ struct CmpByName
 {
 	bool operator()(CHyperFlowGraph* lhs, CHyperFlowGraph* rhs) const
 	{
-		CString lName;
-		CString rName;
+		string lName;
+		string rName;
 		GetRealName(lhs, lName);
 		GetRealName(rhs, rName);
 		return lName.CompareNoCase(rName) < 0;
@@ -56,7 +54,7 @@ struct CmpByName
 //////////////////////////////////////////////////////////////////////////
 namespace FlowGraphHelpers
 {
-void GetHumanName(CHyperFlowGraph* pFlowGraph, CString& outName)
+void GetHumanName(CHyperFlowGraph* pFlowGraph, string& outName)
 {
 	GetRealName(pFlowGraph, outName);
 }
@@ -161,7 +159,7 @@ void ListFlowGraphsForEntity(CEntityObject* pEntity)
 		std::vector<CHyperFlowGraph*>::const_iterator iter(flowgraphs.begin());
 		while (iter != flowgraphs.end())
 		{
-			CString name;
+			string name;
 			FlowGraphHelpers::GetHumanName(*iter, name);
 			if (*iter == entityFG)
 			{

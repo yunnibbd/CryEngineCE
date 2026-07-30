@@ -5,7 +5,6 @@
 
 #include "Viewport.h"
 #include <CryEntitySystem/IEntitySystem.h>
-#include "Util/MFCUtil.h"
 #include <CryScriptSystem/IScriptSystem.h>
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryEntitySystem/IEntitySystem.h>
@@ -230,7 +229,8 @@ void CVehiclePrototype::Display(CObjectRenderHelper& objRenderHelper)
 		}
 
 		// display CEntity stuff
-		DrawDefault(dc, CMFCUtils::ColorBToColorRef(GetColor()));
+		const ColorB color = GetColor();
+		DrawDefault(dc, RGB(color.r, color.g, color.b));
 	}
 	else
 	{

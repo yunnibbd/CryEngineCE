@@ -7,27 +7,34 @@
 #include "MultiLineStringDlg.h"
 #include "PhonemeAnalyzer.h"
 #include <CrySandbox/ScopedVariableSetter.h>
-#include "Controls/TreeCtrlUtils.h"
 #include "Controls/QuestionDialog.h"
 #include <CryCore/Containers/VectorSet.h>
 #include "PathUtils.h"
-#include "Util/MFCUtil.h"
 #include "IUndoManager.h"
 #include "Resource.h"
+#include <Controls/EditorDialog.h>
+#include <QAction>
+#include <QApplication>
+#include <QCheckBox>
 #include <QDialogButtonBox>
-
-#define IDC_ANIM_SEQUENCES AFX_IDW_PANE_FIRST
-#define IDC_ANIM_CURVES    AFX_IDW_PANE_FIRST
-#define IDC_WAVE_CTRL      AFX_IDW_PANE_FIRST + 16
-
-#define IDC_TIMELINE       11
-#define IDC_PHONEMES       12
-
-IMPLEMENT_DYNAMIC(CFacialChannelTreeCtrl, CXTTreeCtrl)
-IMPLEMENT_DYNAMIC(CFacialSequenceDialog, CCustomFrameWnd)
-
-#define IDC_TREE_CONTROL        AFX_IDW_PANE_FIRST
-#define IDC_TABCTRL             AFX_IDW_PANE_FIRST + 1
+#include <QDoubleSpinBox>
+#include <QDrag>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
+#include <QDropEvent>
+#include <QFormLayout>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMimeData>
+#include <QSplitter>
+#include <QStyle>
+#include <QToolBar>
+#include <QTreeWidgetItemIterator>
+#include <QVBoxLayout>
+#include <QWheelEvent>
 
 #define ITEM_COLOR_DISABLED     RGB(160, 160, 160)
 #define ITEM_COLOR_MORPH_TARGET RGB(0, 0, 160)
@@ -45,90 +52,61 @@ string CreateIDForChannel(IFacialAnimChannel* pChannel)
 	return id;
 }
 
-class CSequenceDialogDropTarget : public COleDropTarget
+namespace
 {
-public:
-	CSequenceDialogDropTarget(CFacialSequenceDialog* dlg) : m_dlg(dlg) {}
+	const char* const kSequenceChannelMimeType = "application/x-cryengine-facial-channel-descriptor";
+	const char* const kSequenceLegacyChannelMimeType = "application/x-qt-windows-mime;value=\"FacialEditorChannel\"";
+	const char* const kSequenceExpressionMimeType = "application/x-cryengine-facial-expression-name";
+	const char* const kSequenceLegacyExpressionMimeType = "application/x-qt-windows-mime;value=\"FacialEditorExpression\"";
 
-	virtual DROPEFFECT OnDragEnter(CWnd* pWnd, COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
+	string GetMimeString(const QMimeData* pMimeData, const char* mimeType, const char* legacyMimeType)
 	{
-		point = ConvertToTreeClientCoords(pWnd, point);
-		if (m_dlg->m_pContext->GetChannelDescriptorFromDataSource(pDataObject).size() != 0)
-			return DROPEFFECT_MOVE;
-		else if (m_dlg->m_pContext->GetExpressionNameFromDataSource(pDataObject).size() != 0)
-			return DROPEFFECT_COPY;
-		return DROPEFFECT_NONE;
+		if (!pMimeData)
+			return string();
+		QByteArray data;
+		if (pMimeData->hasFormat(mimeType))
+			data = pMimeData->data(mimeType);
+		else if (pMimeData->hasFormat(legacyMimeType))
+			data = pMimeData->data(legacyMimeType);
+		return data.isEmpty() ? string() : string(data.constData());
 	}
 
-	virtual void OnDragLeave(CWnd* pWnd)
+	template<typename Handler>
+	void ForEachChannelRecursive(CFacialChannelTreeCtrl& tree, QTreeWidgetItem* pItem, const Handler& handler)
 	{
+		if (IFacialAnimChannel* pChannel = tree.GetItemChannel(pItem))
+			handler(pChannel);
+		for (int childIndex = 0; pItem && childIndex < pItem->childCount(); ++childIndex)
+			ForEachChannelRecursive(tree, pItem->child(childIndex), handler);
 	}
 
-	virtual DROPEFFECT OnDragOver(CWnd* pWnd, COleDataObject* pDataObject, DWORD dwKeyState, CPoint point)
+	template<typename Handler>
+	void ForEachSelectedChannelRecursive(CFacialChannelTreeCtrl& tree, const Handler& handler)
 	{
-		point = ConvertToTreeClientCoords(pWnd, point);
-		if (m_dlg->m_pContext->GetChannelDescriptorFromDataSource(pDataObject).size() != 0)
-			return DROPEFFECT_MOVE;
-		else if (m_dlg->m_pContext->GetExpressionNameFromDataSource(pDataObject).size() != 0)
-			return DROPEFFECT_COPY;
-		return DROPEFFECT_NONE;
+		for (QTreeWidgetItem* pItem : tree.selectedItems())
+			ForEachChannelRecursive(tree, pItem, handler);
 	}
-
-	virtual BOOL OnDrop(CWnd* pWnd, COleDataObject* pDataObject, DROPEFFECT dropEffect, CPoint point)
-	{
-		point = ConvertToTreeClientCoords(pWnd, point);
-		HTREEITEM hItem = m_dlg->m_channelsCtrl.HitTest(point);
-
-		if (!hItem)
-		{
-			// fixed root node point - this makes sure you can drop expression anywhere in the sequence window and a new node will be created
-			point = ConvertToTreeClientCoords(pWnd, CPoint(57, 37));
-			hItem = m_dlg->m_channelsCtrl.HitTest(point);
-		}
-
-		IFacialAnimChannel* pChannel = (IFacialAnimChannel*)m_dlg->m_channelsCtrl.GetItemData(hItem);
-		while (pChannel && !pChannel->IsGroup())
-			pChannel = pChannel->GetParent();
-		if (m_dlg->m_pContext)
-		{
-			m_dlg->m_pContext->HandleDropToSequence(pChannel, pDataObject);
-			return TRUE;
-		}
-		return FALSE;
-	}
-
-private:
-	CPoint ConvertToTreeClientCoords(CWnd* pWnd, const CPoint& point)
-	{
-		CPoint point2 = point;
-		pWnd->ClientToScreen(&point2);
-		m_dlg->m_channelsCtrl.ScreenToClient(&point2);
-		return point2;
-	}
-
-	CFacialSequenceDialog* m_dlg;
-};
-
-//////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFacialChannelTreeCtrl, CXTTreeCtrl)
-END_MESSAGE_MAP()
-//////////////////////////////////////////////////////////////////////////
-
-CFacialChannelTreeCtrl::CFacialChannelTreeCtrl()
-{
-	m_pContext = 0;
 }
 
-CFacialChannelTreeCtrl::~CFacialChannelTreeCtrl()
-{}
+//////////////////////////////////////////////////////////////////////////
+CFacialChannelTreeCtrl::CFacialChannelTreeCtrl(QWidget* pParent)
+	: QTreeWidget(pParent)
+	, m_pContext(nullptr)
+{
+	setHeaderHidden(true);
+	setSelectionMode(QAbstractItemView::ExtendedSelection);
+	setDragEnabled(true);
+	setAcceptDrops(true);
+	setDragDropMode(QAbstractItemView::DragDrop);
+	setDropIndicatorShown(true);
+	setContextMenuPolicy(Qt::CustomContextMenu);
+}
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialChannelTreeCtrl::SetContext(CFacialEdContext* pContext)
 {
 	m_pContext = pContext;
-
-	if (m_hWnd)
-		Reload();
+	Reload();
 };
 
 //////////////////////////////////////////////////////////////////////////
@@ -137,26 +115,21 @@ void CFacialChannelTreeCtrl::Reload()
 	VectorSet<string> selectedChannelIDs;
 	selectedChannelIDs.SwapElementsWithVector(m_selectedChannelIDs);
 
-	if (!m_imageList.GetSafeHandle())
-	{
-		CMFCUtils::LoadTrueColorImageList(m_imageList, IDB_FACED_LIBTREE, 16, RGB(255, 0, 255));
-		SetImageList(&m_imageList, TVSIL_NORMAL);
-	}
-
-	SetRedraw(FALSE);
-	DeleteAllItems();
+	setUpdatesEnabled(false);
+	clear();
 	m_itemsMap.clear();
 
 	if (!m_pContext || !m_pContext->pLibrary)
+	{
+		setUpdatesEnabled(true);
 		return;
-
-	int nImage = 0;
-	COLORREF col = 0;
+	}
 
 	IFacialAnimSequence* pSequence = m_pContext->GetSequence();
 	if (pSequence)
 	{
-		HTREEITEM hRoot = InsertItem("Root", nImage, nImage, TVI_ROOT);
+		auto* pRoot = new QTreeWidgetItem(this, QStringList(QStringLiteral("Root")));
+		pRoot->setIcon(0, style()->standardIcon(QStyle::SP_DirIcon));
 
 		int i;
 		std::vector<IFacialAnimChannel*> channels;
@@ -168,11 +141,11 @@ void CFacialChannelTreeCtrl::Reload()
 		{
 			IFacialAnimChannel* pChannel = channels.back();
 
-			HTREEITEM hParent = hRoot;
+			QTreeWidgetItem* pParent = pRoot;
 			if (pChannel->GetParent())
 			{
-				hParent = stl::find_in_map(m_itemsMap, pChannel->GetParent(), hRoot);
-				if (hParent == hRoot) // Parent was not yet added, skip turn.
+				pParent = stl::find_in_map(m_itemsMap, pChannel->GetParent(), pRoot);
+				if (pParent == pRoot) // Parent was not yet added, skip turn.
 				{
 					channels.pop_back();
 					channels.insert(channels.begin(), pChannel);
@@ -180,260 +153,229 @@ void CFacialChannelTreeCtrl::Reload()
 				}
 			}
 
-			CString name = pChannel->GetName();
-			if (pChannel->IsGroup())
-			{
-				nImage = 0;
-			}
-			else
-			{
-				nImage = 1;
-			}
+			auto* pItem = new QTreeWidgetItem(pParent, QStringList(QString::fromUtf8(pChannel->GetName())));
+			pItem->setIcon(0, style()->standardIcon(pChannel->IsGroup() ? QStyle::SP_DirIcon : QStyle::SP_FileIcon));
+			pItem->setData(0, Qt::UserRole, static_cast<qulonglong>(reinterpret_cast<quintptr>(pChannel)));
 
-			HTREEITEM hItem = InsertItem(name, nImage, nImage, hParent);
-
-			if (col != 0)
-				SetItemColor(hItem, col);
-
-			m_itemsMap[pChannel] = hItem;
-			SetItemData(hItem, (DWORD_PTR)pChannel);
+			m_itemsMap[pChannel] = pItem;
 
 			if (pChannel->GetFlags() & IFacialAnimChannel::FLAG_UI_EXTENDED)
-				Expand(hItem, TVE_EXPAND);
+				pItem->setExpanded(true);
 
 			if (selectedChannelIDs.find(CreateIDForChannel(pChannel)) != selectedChannelIDs.end())
-				SelectItem(hItem);
+				pItem->setSelected(true);
 			channels.pop_back();
 
-			SortChildren(hParent);
+			pParent->sortChildren(0, Qt::AscendingOrder);
 		}
 
-		if (hRoot)
-		{
-			Expand(hRoot, TVE_EXPAND);
-			if (selectedChannelIDs.find("") != selectedChannelIDs.end())
-				SelectItem(hRoot);
-		}
+		pRoot->setExpanded(true);
+		if (selectedChannelIDs.find("") != selectedChannelIDs.end())
+			pRoot->setSelected(true);
 	}
 
-	SetRedraw(TRUE);
+	setUpdatesEnabled(true);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialChannelTreeCtrl::SelectChannel(IFacialAnimChannel* pChannel, bool bExclusive)
 {
 	if (bExclusive)
+		clearSelection();
+	QTreeWidgetItem* pItem = stl::find_in_map(m_itemsMap, pChannel, nullptr);
+	if (pItem && (bExclusive || currentItem() != pItem))
 	{
-		SelectAll(FALSE);
-	}
-	HTREEITEM hItem = stl::find_in_map(m_itemsMap, pChannel, NULL);
-	if (hItem && (bExclusive || GetSelectedItem() != hItem))
-	{
-		SelectItem(hItem);
+		pItem->setSelected(true);
+		setCurrentItem(pItem);
 	}
 }
 
 //////////////////////////////////////////////////////////////////////////
 IFacialAnimChannel* CFacialChannelTreeCtrl::GetSelectedChannel()
 {
-	HTREEITEM hItem = GetSelectedItem();
-	if (hItem)
+	return GetItemChannel(currentItem());
+}
+
+IFacialAnimChannel* CFacialChannelTreeCtrl::GetItemChannel(const QTreeWidgetItem* pItem) const
+{
+	return pItem ? reinterpret_cast<IFacialAnimChannel*>(static_cast<quintptr>(pItem->data(0, Qt::UserRole).toULongLong())) : nullptr;
+}
+
+void CFacialChannelTreeCtrl::startDrag(Qt::DropActions)
+{
+	IFacialAnimChannel* pChannel = GetSelectedChannel();
+	if (!m_pContext || !pChannel)
+		return;
+
+	QByteArray descriptor(m_pContext->GetDescriptorForChannel(pChannel).c_str());
+	auto* pMimeData = new QMimeData();
+	pMimeData->setData(kSequenceChannelMimeType, descriptor);
+	descriptor.append('\0');
+	pMimeData->setData(kSequenceLegacyChannelMimeType, descriptor);
+	auto* pDrag = new QDrag(this);
+	pDrag->setMimeData(pMimeData);
+	pDrag->exec(Qt::MoveAction | Qt::LinkAction, Qt::MoveAction);
+}
+
+void CFacialChannelTreeCtrl::dragEnterEvent(QDragEnterEvent* pEvent)
+{
+	const string channel = GetMimeString(pEvent->mimeData(), kSequenceChannelMimeType, kSequenceLegacyChannelMimeType);
+	const string expression = GetMimeString(pEvent->mimeData(), kSequenceExpressionMimeType, kSequenceLegacyExpressionMimeType);
+	if (!channel.empty() || !expression.empty())
 	{
-		return (IFacialAnimChannel*)GetItemData(hItem);
+		pEvent->setDropAction(channel.empty() ? Qt::CopyAction : Qt::MoveAction);
+		pEvent->accept();
 	}
-	return 0;
+	else
+		pEvent->ignore();
+}
+
+void CFacialChannelTreeCtrl::dragMoveEvent(QDragMoveEvent* pEvent)
+{
+	const string channel = GetMimeString(pEvent->mimeData(), kSequenceChannelMimeType, kSequenceLegacyChannelMimeType);
+	const string expression = GetMimeString(pEvent->mimeData(), kSequenceExpressionMimeType, kSequenceLegacyExpressionMimeType);
+	if (!channel.empty() || !expression.empty())
+	{
+		pEvent->setDropAction(channel.empty() ? Qt::CopyAction : Qt::MoveAction);
+		pEvent->accept();
+	}
+	else
+		pEvent->ignore();
+}
+
+void CFacialChannelTreeCtrl::dropEvent(QDropEvent* pEvent)
+{
+	if (!m_pContext)
+	{
+		pEvent->ignore();
+		return;
+	}
+
+	QTreeWidgetItem* pItem = itemAt(pEvent->pos());
+	if (!pItem)
+		pItem = topLevelItem(0);
+	IFacialAnimChannel* pParentChannel = GetItemChannel(pItem);
+	while (pParentChannel && !pParentChannel->IsGroup())
+		pParentChannel = pParentChannel->GetParent();
+
+	const string channel = GetMimeString(pEvent->mimeData(), kSequenceChannelMimeType, kSequenceLegacyChannelMimeType);
+	const string expression = GetMimeString(pEvent->mimeData(), kSequenceExpressionMimeType, kSequenceLegacyExpressionMimeType);
+	if (channel.empty() && expression.empty())
+	{
+		pEvent->ignore();
+		return;
+	}
+
+	m_pContext->HandleDropToSequence(pParentChannel, channel, expression);
+	pEvent->setDropAction(channel.empty() ? Qt::CopyAction : Qt::MoveAction);
+	pEvent->accept();
 }
 //////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////
 // CFacialSequencePropertiesDialog
 //////////////////////////////////////////////////////////////////////////
-class CFacialSequencePropertiesDialog : public CDialog
+class CFacialSequencePropertiesDialog : public CEditorDialog
 {
 public:
-	// Dialog Data
-	enum { IDD = IDD_FACIAL_SEQUENCE_TIME };
-
-	CFacialSequencePropertiesDialog(CWnd* pParent = NULL) : CDialog(IDD, pParent)
+	CFacialSequencePropertiesDialog(QWidget* pParent = nullptr)
+		: CEditorDialog(QStringLiteral("FacialSequenceTiming"), pParent)
+		, m_pStartTimeCtrl(new QDoubleSpinBox(this))
+		, m_pEndTimeCtrl(new QDoubleSpinBox(this))
+		, m_pFromSoundBtn(new QCheckBox(tr("From Sound"), this))
 	{
 		timeRange.Set(0, 0);
-	}
-	~CFacialSequencePropertiesDialog()
-	{
+		setWindowTitle(tr("Facial Sequence Timing"));
+
+		for (QDoubleSpinBox* pTimeCtrl : { m_pStartTimeCtrl, m_pEndTimeCtrl })
+		{
+			pTimeCtrl->setRange(-1e10, 1e10);
+			pTimeCtrl->setDecimals(0);
+			pTimeCtrl->setSingleStep(1.0);
+		}
+
+		auto* pTimeLayout = new QFormLayout;
+		pTimeLayout->addRow(tr("Start Time:"), m_pStartTimeCtrl);
+		pTimeLayout->addRow(tr("End Time:"), m_pEndTimeCtrl);
+
+		auto* pTimeGroup = new QGroupBox(tr("Start/End Time in Frames"), this);
+		auto* pGroupLayout = new QVBoxLayout(pTimeGroup);
+		pGroupLayout->addWidget(m_pFromSoundBtn);
+		pGroupLayout->addLayout(pTimeLayout);
+
+		auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+		auto* pLayout = new QVBoxLayout(this);
+		pLayout->addWidget(pTimeGroup);
+		pLayout->addWidget(pButtons);
+
+		connect(m_pFromSoundBtn, &QCheckBox::toggled, m_pStartTimeCtrl, &QWidget::setDisabled);
+		connect(m_pFromSoundBtn, &QCheckBox::toggled, m_pEndTimeCtrl, &QWidget::setDisabled);
+		connect(pButtons, &QDialogButtonBox::accepted, this, [this]()
+		{
+			bRangeFromSound = m_pFromSoundBtn->isChecked();
+			timeRange.start = m_pStartTimeCtrl->value() / FACIAL_EDITOR_FPS;
+			timeRange.end = m_pEndTimeCtrl->value() / FACIAL_EDITOR_FPS;
+			accept();
+		});
+		connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 	}
 
-public:
-	bool  bRangeFromSound;
+	int DoModal()
+	{
+		m_pStartTimeCtrl->setValue(timeRange.start * FACIAL_EDITOR_FPS);
+		m_pEndTimeCtrl->setValue(timeRange.end * FACIAL_EDITOR_FPS);
+		m_pFromSoundBtn->setChecked(bRangeFromSound);
+		m_pStartTimeCtrl->setDisabled(bRangeFromSound);
+		m_pEndTimeCtrl->setDisabled(bRangeFromSound);
+		return exec() == QDialog::Accepted ? IDOK : IDCANCEL;
+	}
+
+	bool  bRangeFromSound = false;
 	Range timeRange;
 
-protected:
-	DECLARE_MESSAGE_MAP();
-	virtual void DoDataExchange(CDataExchange* pDX)
-	{
-		CDialog::DoDataExchange(pDX);
-		DDX_Control(pDX, IDC_FROM_SOUND, m_fromSoundBtn);
-	}
-
-	virtual BOOL OnInitDialog()
-	{
-		CDialog::OnInitDialog();
-
-		m_startTimeCtrl.Create(this, IDC_START_TIME);
-		m_endTimeCtrl.Create(this, IDC_END_TIME);
-
-		m_startTimeCtrl.SetRange(-(1e+10), (1e+10));
-		m_startTimeCtrl.SetInteger(true);
-		m_endTimeCtrl.SetRange(-(1e+10), (1e+10));
-		m_endTimeCtrl.SetInteger(true);
-
-		m_startTimeCtrl.SetValue(timeRange.start * FACIAL_EDITOR_FPS);
-		m_endTimeCtrl.SetValue(timeRange.end * FACIAL_EDITOR_FPS);
-
-		m_fromSoundBtn.SetCheck((bRangeFromSound) ? BST_CHECKED : BST_UNCHECKED);
-		if (bRangeFromSound)
-		{
-			m_startTimeCtrl.EnableWindow(FALSE);
-			m_endTimeCtrl.EnableWindow(FALSE);
-		}
-
-		UpdateData(TRUE);
-		return TRUE;
-	}
-	virtual void OnOK()
-	{
-		bRangeFromSound = m_fromSoundBtn.GetCheck() == BST_CHECKED;
-		timeRange.start = m_startTimeCtrl.GetValue() / FACIAL_EDITOR_FPS;
-		timeRange.end = m_endTimeCtrl.GetValue() / FACIAL_EDITOR_FPS;
-		CDialog::OnOK();
-	}
-
-	afx_msg void OnFromSound()
-	{
-		bRangeFromSound = m_fromSoundBtn.GetCheck() == BST_CHECKED;
-		if (bRangeFromSound)
-		{
-			m_startTimeCtrl.EnableWindow(FALSE);
-			m_endTimeCtrl.EnableWindow(FALSE);
-		}
-		else
-		{
-			m_startTimeCtrl.EnableWindow(TRUE);
-			m_endTimeCtrl.EnableWindow(TRUE);
-		}
-	}
-
 private:
-	CNumberCtrl m_startTimeCtrl;
-	CNumberCtrl m_endTimeCtrl;
-	CButton     m_fromSoundBtn;
+	QDoubleSpinBox* m_pStartTimeCtrl;
+	QDoubleSpinBox* m_pEndTimeCtrl;
+	QCheckBox*      m_pFromSoundBtn;
 };
-BEGIN_MESSAGE_MAP(CFacialSequencePropertiesDialog, CDialog)
-ON_COMMAND(IDC_FROM_SOUND, OnFromSound)
-END_MESSAGE_MAP()
 //////////////////////////////////////////////////////////////////////////
 
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
-BEGIN_MESSAGE_MAP(CFacialSequenceDialog, CCustomFrameWnd)
-ON_WM_SIZE()
-ON_NOTIFY(NM_RCLICK, IDC_ANIM_SEQUENCES, OnTreeRClick)
-ON_NOTIFY(TVN_SELCHANGED, IDC_ANIM_SEQUENCES, OnTreeSelChanged)
-ON_NOTIFY(TVN_ITEMEXPANDED, IDC_ANIM_SEQUENCES, OnTreeItemExpanded)
-ON_NOTIFY(TLN_START_CHANGE, IDC_TIMELINE, OnTimelineChangeStart)
-ON_NOTIFY(SPLN_TIME_START_CHANGE, IDC_ANIM_CURVES, OnTimelineChangeStart)
-ON_NOTIFY(TLN_END_CHANGE, IDC_TIMELINE, OnTimelineChangeEnd)
-ON_NOTIFY(SPLN_TIME_START_CHANGE, IDC_ANIM_CURVES, OnTimelineChangeEnd)
-ON_NOTIFY(TLN_CHANGE, IDC_TIMELINE, OnTimelineChange)
-ON_NOTIFY(TLN_DELETE, IDC_TIMELINE, OnTimelineDeletePressed)
-
-ON_NOTIFY(SPLN_BEFORE_CHANGE, IDC_ANIM_CURVES, OnSplineBeginChange)
-ON_NOTIFY(SPLN_CHANGE, IDC_ANIM_CURVES, OnSplineChange)
-ON_NOTIFY(SPLN_SCROLL_ZOOM, IDC_ANIM_CURVES, OnSplineScrollZoom)
-ON_NOTIFY(SPLN_TIME_CHANGE, IDC_ANIM_CURVES, OnSplineTimeChange)
-ON_NOTIFY(WAVCTRLN_SCROLL_ZOOM, IDC_WAVE_CTRL, OnWaveScrollZoom)
-ON_NOTIFY(WAVCTRLN_TIME_CHANGE, IDC_WAVE_CTRL, OnWaveCtrlTimeChange)
-ON_NOTIFY(WAVECTRLN_RCLICK, IDC_WAVE_CTRL, OnWaveRClick)
-ON_NOTIFY(WAVECTRLN_BEGIN_MOVE_WAVEFORM, IDC_WAVE_CTRL, OnBeginMoveWaveform)
-ON_NOTIFY(WAVECTRLN_MOVE_WAVEFORMS, IDC_WAVE_CTRL, OnMoveWaveforms)
-ON_NOTIFY(WAVECTRLN_RESET_CHANGES, IDC_WAVE_CTRL, OnResetWaveformChanges)
-ON_NOTIFY(WAVECTRLN_END_MOVE_WAVEFORM, IDC_WAVE_CTRL, OnEndWaveformChanges)
-
-ON_NOTIFY(PHONEMECTRLN_BEFORE_CHANGE, IDC_PHONEMES, OnPhonemesBeforeChange)
-ON_NOTIFY(PHONEMECTRLN_CHANGE, IDC_PHONEMES, OnPhonemesChange)
-ON_NOTIFY(PHONEMECTRLN_PREVIEW, IDC_PHONEMES, OnPhonemesPreview)
-ON_NOTIFY(PHONEMECTRLN_CLEAR, IDC_PHONEMES, OnPhonemesClear)
-ON_NOTIFY(PHONEMECTRLN_BAKE, IDC_PHONEMES, OnPhonemesBake)
-
-ON_COMMAND_RANGE(ID_TANGENT_IN_ZERO, ID_SPLINE_SNAP_GRID_Y, OnSplineCmd)
-ON_UPDATE_COMMAND_UI_RANGE(ID_TANGENT_IN_ZERO, ID_SPLINE_SNAP_GRID_Y, OnSplineCmdUpdateUI)
-
-ON_COMMAND(ID_FACE_SEQ_PLAY, OnPlay)
-ON_UPDATE_COMMAND_UI(ID_FACE_SEQ_PLAY, OnPlayUpdate)
-ON_COMMAND(ID_FACE_SEQ_STOP, OnStop)
-ON_COMMAND(ID_FACE_SEQ_PROPERTIES, OnSequenceProperties)
-ON_COMMAND(ID_FACE_SEQ_SPEED, OnSpeedChange)
-ON_EN_KILLFOCUS(ID_FACE_SEQ_SPEED, OnSpeedChange)
-ON_COMMAND(ID_FACE_SEQ_FRAME, OnFrameChange)
-ON_EN_KILLFOCUS(ID_FACE_SEQ_FRAME, OnFrameChange)
-
-ON_COMMAND(ID_ZERO_ALL, OnZeroAll)
-ON_COMMAND(ID_KEY_ALL, OnKeyAll)
-ON_COMMAND(ID_FACE_SEQ_SKEL_ANIM, OnSkeletonAnim)
-ON_COMMAND(ID_FACE_SEQ_CAM_ANIM, OnCameraAnim)
-ON_COMMAND(ID_FACE_SEQ_SOUND_OVERLAP, OnOverlapSounds)
-ON_COMMAND(ID_CONTROL_AMPLITUDE, OnControlAmplitude)
-ON_COMMAND(ID_SMOOTH_SPLINE_VALUE, OnSmoothSplineSigmaChange)
-ON_COMMAND(ID_KEY_CLEANUP_SPLINE_VALUE, OnKeyCleanupErrorMaxChange)
-ON_COMMAND(ID_REMOVE_NOISE_SPLINE_VALUE, OnRemoveNoiseSigmaChange)
-ON_COMMAND(ID_SMOOTH_SPLINE, SmoothKeys)
-ON_COMMAND(ID_KEY_CLEANUP_SPLINE, CleanupKeys)
-ON_COMMAND(ID_REMOVE_NOISE_SPLINE, RemoveNoiseFromKeys)
-
-ON_WM_MOUSEWHEEL()
-
-ON_WM_DESTROY()
-ON_NOTIFY(TVN_BEGINDRAG, IDC_ANIM_SEQUENCES, OnBeginDrag)
-END_MESSAGE_MAP()
-
 //////////////////////////////////////////////////////////////////////////
 // CFacialSequenceDialog
 //////////////////////////////////////////////////////////////////////////
-CFacialSequenceDialog::CFacialSequenceDialog()
-	: m_bIgnoreSplineChangeEvents(false)
+CFacialSequenceDialog::CFacialSequenceDialog(QWidget* pParent)
+	: QWidget(pParent)
+	, m_pCurrent(nullptr)
+	, m_pTimeEdit(nullptr)
+	, m_pFrameEdit(nullptr)
+	, m_pSpeedEdit(nullptr)
+	, m_pPlayAction(nullptr)
+	, m_pAnimSkeletonButton(nullptr)
+	, m_pAnimCameraButton(nullptr)
+	, m_pOverlapSoundsButton(nullptr)
+	, m_pControlAmplitudeButton(nullptr)
+	, m_pSmoothValueEdit(nullptr)
+	, m_pCleanupKeysValueEdit(nullptr)
+	, m_pRemoveNoiseValueEdit(nullptr)
+	, m_pContext(nullptr)
+	, m_bIgnoreSplineChangeEvents(false)
+	, m_fSmoothingSigma(0.1f)
+	, m_fNoiseThreshold(0.1f)
+	, m_fKeyCleanupThreshold(0.1f)
 {
-	m_pContext = 0;
-	m_pTimeEdit = 0;
-	m_pFrameEdit = 0;
-	m_pCurrent = 0;
 	GetIEditor()->RegisterNotifyListener(this);
-
-	m_pDropTarget = 0;
-	m_pAnimSkeletonButton = 0;
-	m_pAnimCameraButton = 0;
-	m_pOverlapSoundsButton = 0;
-	m_pControlAmplitudeButton = 0;
-
-	m_fSmoothingSigma = 0.1f;
-	m_fNoiseThreshold = 0.1f;
-	m_fKeyCleanupThreshold = 0.1f;
+	BuildUi();
 }
 
 //////////////////////////////////////////////////////////////////////////
 CFacialSequenceDialog::~CFacialSequenceDialog()
 {
 	GetIEditor()->UnregisterNotifyListener(this);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSize(UINT nType, int cx, int cy)
-{
-	__super::OnSize(nType, cx, cy);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::DoDataExchange(CDataExchange* pDX)
-{
-	__super::DoDataExchange(pDX);
+	while (m_waveCtrl.GetWaveformCount())
+		m_waveCtrl.DeleteWaveform(0);
+	m_waveCtrl.DeleteUnusedSounds();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -507,180 +449,161 @@ void CFacialSequenceDialog::SelectAllKeys()
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CFacialSequenceDialog::OnInitDialog()
+void CFacialSequenceDialog::BuildUi()
 {
-	BOOL bRes = __super::OnInitDialog();
+	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->setContentsMargins(0, 0, 0, 0);
+	pMainLayout->setSpacing(0);
 
-	m_pDropTarget = new CSequenceDialogDropTarget(this);
-	m_pDropTarget->Register(this);
+	auto* pSequenceBar = new QToolBar(tr("Sequence"), this);
+	m_pPlayAction = pSequenceBar->addAction(tr("Play"));
+	m_pPlayAction->setCheckable(true);
+	connect(m_pPlayAction, &QAction::triggered, this, [this](bool) { OnPlay(); });
+	connect(pSequenceBar->addAction(tr("Stop")), &QAction::triggered, this, [this](bool) { OnStop(); });
+	connect(pSequenceBar->addAction(tr("Properties")), &QAction::triggered, this, [this](bool) { OnSequenceProperties(); });
 
-	LoadAccelTable(MAKEINTRESOURCE(IDR_FACED_MENU));
+	m_pTimeEdit = new QLineEdit(QStringLiteral("00:00.000"), pSequenceBar);
+	m_pTimeEdit->setReadOnly(true);
+	m_pTimeEdit->setFixedWidth(80);
+	pSequenceBar->addWidget(m_pTimeEdit);
+	m_pFrameEdit = new QLineEdit(QStringLiteral("0"), pSequenceBar);
+	m_pFrameEdit->setFixedWidth(60);
+	pSequenceBar->addWidget(m_pFrameEdit);
+	connect(m_pFrameEdit, &QLineEdit::editingFinished, this, &CFacialSequenceDialog::OnFrameChange);
+	m_pSpeedEdit = new QLineEdit(QStringLiteral("100%"), pSequenceBar);
+	m_pSpeedEdit->setFixedWidth(50);
+	pSequenceBar->addWidget(m_pSpeedEdit);
+	connect(m_pSpeedEdit, &QLineEdit::editingFinished, this, &CFacialSequenceDialog::OnSpeedChange);
 
-	CRect rc;
-	GetClientRect(rc);
-
-	//////////////////////////////////////////////////////////////////////////
-	// Initialize the command bars
-	if (!InitCommandBars())
-		return FALSE;
-
-	//////////////////////////////////////////////////////////////////////////
-	CXTPToolBar* pSplineBar = GetCommandBars()->Add(_T("Spline Toolbar"), xtpBarTop);
-	VERIFY(pSplineBar->LoadToolBar(IDR_SPLINE_EDIT_BAR));
-
-	for (int i = 0; i < pSplineBar->GetControlCount(); ++i)
+	auto addToggleAction = [this, pSequenceBar](const QString& text, void (CFacialSequenceDialog::*handler)())
 	{
-		// remove useless buttons
-		if (pSplineBar->GetControl(i)->GetID() < ID_RECORD)
-		{
-			pSplineBar->GetControls()->Remove(i);
-			--i;
-		}
-	}
-	//////////////////////////////////////////////////////////////////////////
+		QAction* pAction = pSequenceBar->addAction(text);
+		pAction->setCheckable(true);
+		connect(pAction, &QAction::triggered, this, [this, handler](bool) { (this->*handler)(); });
+		return pAction;
+	};
+	m_pAnimSkeletonButton = addToggleAction(tr("Animate Skeleton"), &CFacialSequenceDialog::OnSkeletonAnim);
+	m_pAnimCameraButton = addToggleAction(tr("Sequence Camera"), &CFacialSequenceDialog::OnCameraAnim);
+	m_pOverlapSoundsButton = addToggleAction(tr("Overlap Sounds"), &CFacialSequenceDialog::OnOverlapSounds);
+	pMainLayout->addWidget(pSequenceBar);
 
-	//////////////////////////////////////////////////////////////////////////
-	CXTPToolBar* pSequenceBar = GetCommandBars()->Add(_T("Sequence Toolbar"), xtpBarTop);
-	VERIFY(pSequenceBar->LoadToolBar(IDR_FACE_SEQUENCE));
-	pSequenceBar->SetFlags(xtpFlagRightAlign);
-	//////////////////////////////////////////////////////////////////////////
-
-	CXTPToolBar* pSplineExtraBar = GetCommandBars()->Add(_T("Spline Extra Toolbar"), xtpBarTop);
-	VERIFY(pSplineExtraBar->LoadToolBar(IDR_SPLINE_EXTRA_TOOLBAR));
-
-	// Initialize sequence controls.
+	auto* pSplineBar = new QToolBar(tr("Curve"), this);
+	struct CurveCommand { unsigned id; const char* text; };
+	const CurveCommand curveCommands[] = {
+		{ ID_TANGENT_IN_ZERO, "In Zero" }, { ID_TANGENT_IN_STEP, "In Step" },
+		{ ID_TANGENT_IN_LINEAR, "In Linear" }, { ID_TANGENT_OUT_ZERO, "Out Zero" },
+		{ ID_TANGENT_OUT_STEP, "Out Step" }, { ID_TANGENT_OUT_LINEAR, "Out Linear" },
+		{ ID_TANGENT_AUTO, "Auto" }, { ID_TANGENT_UNIFY, "Unify" },
+		{ ID_SPLINE_FIT_X, "Fit X" }, { ID_SPLINE_FIT_Y, "Fit Y" },
+		{ ID_SPLINE_SNAP_GRID_X, "Snap Time" }, { ID_SPLINE_SNAP_GRID_Y, "Snap Value" }
+	};
+	for (const CurveCommand& command : curveCommands)
 	{
-		struct ButtonDescription
-		{
-			ButtonDescription(CXTPToolBar* pToolbar, CXTPControlEdit*& control, int id, XTPControlType type, const string& text, int width, unsigned flags)
-				: pToolbar(pToolbar), control(control), id(id), type(type), text(text), width(width), flags(flags) {}
-			CXTPToolBar*      pToolbar;
-			XTPControlType    type;
-			string            text;
-			int               width;
-			CXTPControlEdit*& control;
-			int               id;
-			unsigned          flags;
-		};
-		ButtonDescription buttonDescriptions[] = {
-			ButtonDescription(pSequenceBar,    m_pTimeEdit,             ID_FACE_SEQ_TIME,             xtpControlEdit, "000:00.000", 80, xtpFlagManualUpdate),
-			ButtonDescription(pSequenceBar,    m_pFrameEdit,            ID_FACE_SEQ_FRAME,            xtpControlEdit, "0",          60, xtpFlagManualUpdate),
-			ButtonDescription(pSequenceBar,    m_pSpeedEdit,            ID_FACE_SEQ_SPEED,            xtpControlEdit, "100",        40, 0),
-			ButtonDescription(pSplineExtraBar, m_pSmoothValueEdit,      ID_SMOOTH_SPLINE_VALUE,       xtpControlEdit, "",           60, 0),
-			ButtonDescription(pSplineExtraBar, m_pCleanupKeysValueEdit, ID_KEY_CLEANUP_SPLINE_VALUE,  xtpControlEdit, "",           60, 0),
-			ButtonDescription(pSplineExtraBar, m_pRemoveNoiseValueEdit, ID_REMOVE_NOISE_SPLINE_VALUE, xtpControlEdit, "",           60, 0)
-		};
-		enum {BUTTON_DESCRIPTION_COUNT = sizeof(buttonDescriptions) / sizeof(buttonDescriptions[0])};
-
-		for (int i = 0; i < BUTTON_DESCRIPTION_COUNT; ++i)
-		{
-			CXTPControl* pCtrl = buttonDescriptions[i].pToolbar->GetControls()->FindControl(xtpControlButton, buttonDescriptions[i].id, TRUE, FALSE);
-			if (pCtrl)
-			{
-				ASSERT(buttonDescriptions[i].type == xtpControlEdit);
-				CXTPControlEdit* control = (CXTPControlEdit*)buttonDescriptions[i].pToolbar->GetControls()->SetControlType(pCtrl->GetIndex(), buttonDescriptions[i].type);
-				buttonDescriptions[i].control = control;
-				control->ShowLabel(FALSE);
-				control->SetEditText(buttonDescriptions[i].text.c_str());
-				control->SetFlags(buttonDescriptions[i].flags);
-				control->SetWidth(buttonDescriptions[i].width);
-			}
-		}
+		QAction* pAction = pSplineBar->addAction(tr(command.text));
+		if (command.id == ID_SPLINE_SNAP_GRID_X || command.id == ID_SPLINE_SNAP_GRID_Y)
+			pAction->setCheckable(true);
+		connect(pAction, &QAction::triggered, this, [this, command](bool) { OnSplineCmd(command.id); });
 	}
-	DisplayPlaybackSpeedInToolbar();
+	pMainLayout->addWidget(pSplineBar);
+
+	auto* pSplineExtraBar = new QToolBar(tr("Curve Tools"), this);
+	connect(pSplineExtraBar->addAction(tr("Zero All")), &QAction::triggered, this, [this](bool) { OnZeroAll(); });
+	connect(pSplineExtraBar->addAction(tr("Key All")), &QAction::triggered, this, [this](bool) { OnKeyAll(); });
+	m_pControlAmplitudeButton = pSplineExtraBar->addAction(tr("Amplitude"));
+	m_pControlAmplitudeButton->setCheckable(true);
+	connect(m_pControlAmplitudeButton, &QAction::triggered, this, [this](bool) { OnControlAmplitude(); });
+
+	auto addValueTool = [this, pSplineExtraBar](const QString& label, QLineEdit*& pEdit,
+	                                          void (CFacialSequenceDialog::*actionHandler)(),
+	                                          void (CFacialSequenceDialog::*valueChangedHandler)())
+	{
+		QAction* pAction = pSplineExtraBar->addAction(label);
+		connect(pAction, &QAction::triggered, this, [this, actionHandler](bool) { (this->*actionHandler)(); });
+		pEdit = new QLineEdit(pSplineExtraBar);
+		pEdit->setFixedWidth(60);
+		pSplineExtraBar->addWidget(pEdit);
+		connect(pEdit, &QLineEdit::editingFinished, this, [this, valueChangedHandler]() { (this->*valueChangedHandler)(); });
+	};
+	addValueTool(tr("Smooth"), m_pSmoothValueEdit, &CFacialSequenceDialog::SmoothKeys, &CFacialSequenceDialog::OnSmoothSplineSigmaChange);
+	addValueTool(tr("Cleanup"), m_pCleanupKeysValueEdit, &CFacialSequenceDialog::CleanupKeys, &CFacialSequenceDialog::OnKeyCleanupErrorMaxChange);
+	addValueTool(tr("Remove Noise"), m_pRemoveNoiseValueEdit, &CFacialSequenceDialog::RemoveNoiseFromKeys, &CFacialSequenceDialog::OnRemoveNoiseSigmaChange);
+	pMainLayout->addWidget(pSplineExtraBar);
 
 	UpdateKeyCleanupErrorMax();
 	UpdateSmoothSplineSigma();
 	UpdateRemoveNoiseSigma();
+	DisplayPlaybackSpeedInToolbar();
 
-	{
-		class ButtonDescription
-		{
-		public:
-			ButtonDescription(CXTPToolBar* pToolbar, int id, const char* caption, CXTPControlButton** button)
-				: pToolbar(pToolbar), id(id), caption(caption), button(button) {}
+	auto* pMainSplitter = new QSplitter(Qt::Horizontal, this);
+	auto* pRightSplitter = new QSplitter(Qt::Vertical, pMainSplitter);
+	pMainSplitter->addWidget(&m_channelsCtrl);
+	pMainSplitter->addWidget(pRightSplitter);
+	pMainSplitter->setStretchFactor(0, 0);
+	pMainSplitter->setStretchFactor(1, 1);
+	pMainSplitter->setSizes({ 250, 750 });
+	pRightSplitter->addWidget(&m_splineCtrl);
 
-			CXTPToolBar*        pToolbar;
-			int                 id;
-			const char*         caption;
-			CXTPControlButton** button;
-		};
+	auto* pWavePanel = new QWidget(pRightSplitter);
+	auto* pWaveLayout = new QVBoxLayout(pWavePanel);
+	pWaveLayout->setContentsMargins(0, 0, 0, 0);
+	pWaveLayout->setSpacing(0);
+	pWaveLayout->addWidget(&m_waveCtrl, 1);
+	pRightSplitter->addWidget(pWavePanel);
+	pRightSplitter->setStretchFactor(0, 1);
+	pRightSplitter->setStretchFactor(1, 1);
+	pRightSplitter->setSizes({ 130, 80 });
+	pMainLayout->addWidget(pMainSplitter, 1);
 
-		ButtonDescription buttonDescriptions[] = {
-			ButtonDescription(pSplineExtraBar, ID_ZERO_ALL,               "Zero All",         0),
-			ButtonDescription(pSplineExtraBar, ID_KEY_ALL,                "Key All",          0),
-			ButtonDescription(pSplineExtraBar, ID_CONTROL_AMPLITUDE,      "Amplitude",        &m_pControlAmplitudeButton),
-			ButtonDescription(pSequenceBar,    ID_FACE_SEQ_SKEL_ANIM,     "Animate Skeleton", &m_pAnimSkeletonButton),
-			ButtonDescription(pSequenceBar,    ID_FACE_SEQ_CAM_ANIM,      "Sequence Camera",  &m_pAnimCameraButton),
-			ButtonDescription(pSequenceBar,    ID_FACE_SEQ_SOUND_OVERLAP, "Overlap Sounds",   &m_pOverlapSoundsButton),
-			ButtonDescription(pSplineExtraBar, ID_SMOOTH_SPLINE,          "Smooth:",          0),
-			ButtonDescription(pSplineExtraBar, ID_KEY_CLEANUP_SPLINE,     "Cleanup Keys:",    0),
-			ButtonDescription(pSplineExtraBar, ID_REMOVE_NOISE_SPLINE,    "Remove Noise:",    0)
-		};
-		enum {NUM_BUTTONS = sizeof(buttonDescriptions) / sizeof(buttonDescriptions[0])};
+	connect(&m_channelsCtrl, &QTreeWidget::itemSelectionChanged, this, [this]() { OnTreeSelChanged(); });
+	connect(&m_channelsCtrl, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem* pItem) { OnTreeItemExpanded(pItem, true); });
+	connect(&m_channelsCtrl, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem* pItem) { OnTreeItemExpanded(pItem, false); });
+	connect(&m_channelsCtrl, &QTreeWidget::customContextMenuRequested, this, [this](const QPoint& point) { OnTreeRClick(point); });
 
-		for (int buttonIndex = 0; buttonIndex < NUM_BUTTONS; ++buttonIndex)
-		{
-			CXTPControl* pCtrl = buttonDescriptions[buttonIndex].pToolbar->GetControls()->FindControl(xtpControlButton, buttonDescriptions[buttonIndex].id, TRUE, FALSE);
-			if (pCtrl)
-			{
-				int nIndex = pCtrl->GetIndex();
-				CXTPControlButton* pDerivedControl = static_cast<CXTPControlButton*>(buttonDescriptions[buttonIndex].pToolbar->GetControls()->SetControlType(nIndex, xtpControlButton));
-				pDerivedControl->SetCaption(buttonDescriptions[buttonIndex].caption);
-				pDerivedControl->SetStyle(xtpButtonCaption);
-				pDerivedControl->SetEnabled(TRUE);
-				if (buttonDescriptions[buttonIndex].button)
-					*buttonDescriptions[buttonIndex].button = pDerivedControl;
-			}
-		}
-	}
-
-	UpdateSkeletonAnimationStatus();
-	UpdateCameraAnimationStatus();
-	UpdateOverlapSoundStatus();
-
-	DockRightOf(pSplineBar, pSequenceBar);
-	DockRightOf(pSplineExtraBar, pSplineBar);
-
-	m_splitWnd.CreateStatic(this, 1, 2, WS_CHILD | WS_VISIBLE, AFX_IDW_PANE_FIRST);
-	m_splitWnd2.CreateStatic(&m_splitWnd, 2, 1, WS_CHILD | WS_VISIBLE, AFX_IDW_PANE_FIRST);
-
-	m_channelsCtrl.Create(WS_CHILD | WS_VISIBLE | TVS_HASBUTTONS | TVS_HASLINES | TVS_SHOWSELALWAYS | TVS_LINESATROOT,
-	                      rc, &m_splitWnd, IDC_ANIM_SEQUENCES);
-	m_channelsCtrl.EnableMultiSelect(TRUE);
-
-	m_splineCtrl.Create(WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, rc, &m_splitWnd2, IDC_ANIM_CURVES);
-	m_splineCtrl.SetSplineSet(this);
 	m_splineCtrl.SetValueRange(Range(-1.0f, 1.0f));
-	m_timelineCtrl.Create(WS_CHILD | WS_VISIBLE, rc, this, IDC_TIMELINE);
-	m_timelineCtrl.SetMarkerStyle(CTimelineCtrl::MARKER_STYLE_FRAMES);
-	m_timelineCtrl.SetFPS(FACIAL_EDITOR_FPS);
-	m_timelineCtrl.SetTrackingSnapToFrames(true);
-	m_splineCtrl.SetTimelineCtrl(&m_timelineCtrl);
+	m_splineCtrl.SetStoreUndoCallback([this]() { OnSplineBeginChange(); });
+	m_splineCtrl.SetChangedCallback([this]() { OnSplineChange(); });
+	m_splineCtrl.SetScrubCallback([this](float time) { OnSplineTimeChange(time); });
+	m_splineCtrl.SetZoomCallback([this]() { SyncZoom(); });
 
-	m_timelineCtrl.SetParent(&m_splineCtrl);
-	m_timelineCtrl.SetOwner(this);
-	m_splineCtrl.SetOwner(this);
-
-	m_waveCtrl.Create(WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, rc, &m_splitWnd2, IDC_WAVE_CTRL);
-	m_waveCtrl.SetOwner(this);
-
-	m_phonemesCtrl.Create(WS_CHILD | WS_VISIBLE, rc, &m_waveCtrl, IDC_PHONEMES);
-	m_waveCtrl.SetBottomWnd(&m_phonemesCtrl, 35);
-	m_phonemesCtrl.SetOwner(this);
-
-	m_splitWnd2.SetPane(0, 0, &m_splineCtrl, CSize(100, 100));
-	m_splitWnd2.SetPane(1, 0, &m_waveCtrl, CSize(100, 50));
-	m_splitWnd2.SetRowInfo(0, 130, 0);
-	m_splitWnd2.SetRowInfo(1, 80, 0);
-	m_splitWnd2.RecalcLayout();
-
-	m_splitWnd.SetPane(0, 0, &m_channelsCtrl, CSize(300, 100));
-	m_splitWnd.SetPane(0, 1, &m_splitWnd2, CSize(300, 100));
+	m_waveCtrl.SetNotifyCallback([this](int event, const void* pDetails)
+	{
+		switch (event)
+		{
+		case WAVCTRLN_SCROLL_ZOOM:          OnWaveScrollZoom(); break;
+		case WAVCTRLN_TIME_CHANGE:          OnWaveCtrlTimeChange(); break;
+		case WAVECTRLN_RCLICK:              OnWaveRClick(*static_cast<const WaveGraphCtrlRClickNotification*>(pDetails)); break;
+		case WAVECTRLN_BEGIN_MOVE_WAVEFORM: OnBeginMoveWaveform(); break;
+		case WAVECTRLN_MOVE_WAVEFORMS:      OnMoveWaveforms(*static_cast<const WaveGraphCtrlWaveformChangeNotification*>(pDetails)); break;
+		case WAVECTRLN_RESET_CHANGES:       OnResetWaveformChanges(); break;
+		case WAVECTRLN_END_MOVE_WAVEFORM:   OnEndWaveformChanges(); break;
+		default: break;
+		}
+	});
+	m_phonemesCtrl.SetNotifyCallback([this](int event)
+	{
+		switch (event)
+		{
+		case PHONEMECTRLN_BEFORE_CHANGE: OnPhonemesBeforeChange(); break;
+		case PHONEMECTRLN_CHANGE:        OnPhonemesChange(); break;
+		case PHONEMECTRLN_PREVIEW:       OnPhonemesPreview(); break;
+		case PHONEMECTRLN_CLEAR:         OnPhonemesClear(); break;
+		case PHONEMECTRLN_BAKE:          OnPhonemesBake(); break;
+		default: break;
+		}
+	});
+	m_phonemesCtrl.setFixedHeight(35);
+	auto* pLipSyncRow = new QWidget(pWavePanel);
+	auto* pLipSyncLayout = new QHBoxLayout(pLipSyncRow);
+	pLipSyncLayout->setContentsMargins(0, 0, 0, 0);
+	pLipSyncLayout->setSpacing(0);
+	auto* pLipSyncLabel = new QLabel(QObject::tr("Lip\nSync"), pLipSyncRow);
+	pLipSyncLabel->setAlignment(Qt::AlignCenter);
+	pLipSyncLabel->setFixedWidth(40);
+	pLipSyncLayout->addWidget(pLipSyncLabel);
+	pLipSyncLayout->addWidget(&m_phonemesCtrl, 1);
+	pWaveLayout->addWidget(pLipSyncRow);
 
 	SyncZoom();
-
-	return bRes;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -697,45 +620,37 @@ void CFacialSequenceDialog::SetContext(CFacialEdContext* pContext)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTreeSelChanged(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnTreeSelChanged()
 {
-	NMTREEVIEW* pNM = (NMTREEVIEW*)pNMHDR;
 	if (m_pContext)
 	{
-		IFacialAnimChannel* pChannel = 0;
-		if (pNM->itemNew.hItem != NULL)
-			pChannel = (IFacialAnimChannel*)pNM->itemNew.lParam;
-		m_pCurrent = pChannel;
-
+		m_pCurrent = m_channelsCtrl.GetSelectedChannel();
 		OnSelectionChange();
 	}
-	if (pNM->itemNew.hItem)
+	QTreeWidgetItemIterator itemIt(&m_channelsCtrl);
+	while (*itemIt)
 	{
-		m_channelsCtrl.SetItemState(pNM->itemNew.hItem, TVIS_BOLD, TVIS_BOLD);
+		QFont font = (*itemIt)->font(0);
+		font.setBold(*itemIt == m_channelsCtrl.currentItem());
+		(*itemIt)->setFont(0, font);
+		++itemIt;
 	}
-	if (pNM->itemOld.hItem)
-	{
-		m_channelsCtrl.SetItemState(pNM->itemOld.hItem, 0, TVIS_BOLD);
-	}
-	*pResult = TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTreeItemExpanded(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnTreeItemExpanded(QTreeWidgetItem* pItem, bool expanded)
 {
-	NMTREEVIEW* pNM = (NMTREEVIEW*)pNMHDR;
-	if (m_pContext && pNM->itemNew.hItem)
+	if (m_pContext && pItem)
 	{
-		IFacialAnimChannel* pChannel = (IFacialAnimChannel*)pNM->itemNew.lParam;
+		IFacialAnimChannel* pChannel = m_channelsCtrl.GetItemChannel(pItem);
 		if (pChannel)
 		{
-			if (pNM->action == TVE_EXPAND)
+			if (expanded)
 				pChannel->SetFlags(pChannel->GetFlags() | IFacialAnimChannel::FLAG_UI_EXTENDED);
-			else if (pNM->action == TVE_COLLAPSE)
+			else
 				pChannel->SetFlags(pChannel->GetFlags() & (~IFacialAnimChannel::FLAG_UI_EXTENDED));
 		}
 	}
-	*pResult = TRUE;
 }
 
 enum
@@ -764,49 +679,45 @@ enum
 };
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTreeRClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnTreeRClick(const QPoint& point)
 {
-	*pResult = TRUE;
-
 	if (!m_pContext)
 		return;
 
-	CPoint point;
-	::GetCursorPos(&point);
-	m_channelsCtrl.ScreenToClient(&point);
-	UINT uFlags;
-	HTREEITEM hItem = m_channelsCtrl.HitTest(point, &uFlags);
-	if ((hItem != NULL) && (TVHT_ONITEM & uFlags))
+	QTreeWidgetItem* pItem = m_channelsCtrl.itemAt(point);
+	if (pItem)
+		m_pCurrent = m_channelsCtrl.GetItemChannel(pItem);
+
+	QMenu menu(this);
+	auto addCommand = [&menu](const QString& text, int command)
 	{
-		m_pCurrent = (IFacialAnimChannel*)m_channelsCtrl.GetItemData(hItem);
-	}
+		QAction* pAction = menu.addAction(text);
+		pAction->setData(command);
+	};
 
-	CMenu menu;
-	VERIFY(menu.CreatePopupMenu());
-
-	menu.AppendMenu(MF_STRING, MENU_CMD_NEW_FOLDER, _T("New Folder"));
+	addCommand(tr("New Folder"), MENU_CMD_NEW_FOLDER);
 	if (m_pCurrent && m_pCurrent->IsGroup())
 	{
-		menu.AppendMenu(MF_STRING, MENU_CMD_RENAME_FOLDER, _T("Rename Folder"));
+		addCommand(tr("Rename Folder"), MENU_CMD_RENAME_FOLDER);
 	}
 
 	// create main menu items
 	if (m_pContext->pSelectedEffector && m_pContext->pSelectedEffector->GetType() != EFE_TYPE_GROUP)
-		menu.AppendMenu(MF_STRING, MENU_CMD_ADD_SELECTED, _T("Add Selected Expression"));
+		addCommand(tr("Add Selected Expression"), MENU_CMD_ADD_SELECTED);
 
-	menu.AppendMenu(MF_STRING, MENU_CMD_REMOVE_SELECTED, _T("Remove"));
+	addCommand(tr("Remove"), MENU_CMD_REMOVE_SELECTED);
 
-	menu.AppendMenu(MF_STRING, MENU_CMD_ADD_BALANCE, _T("Add Balance"));
-
-	if (m_pContext->pSelectedEffector && m_pContext->pSelectedEffector->GetType() == EFE_TYPE_GROUP)
-		menu.AppendMenu(MF_STRING, MENU_CMD_ADD_CATEGORY_BALANCE, _T("Add Balance for Selected Expression Category"));
+	addCommand(tr("Add Balance"), MENU_CMD_ADD_BALANCE);
 
 	if (m_pContext->pSelectedEffector && m_pContext->pSelectedEffector->GetType() == EFE_TYPE_GROUP)
-		menu.AppendMenu(MF_STRING, MENU_CMD_ADD_LIPSYNC_CATEGORY_STRENGTH, _T("Add Lipsync Strength for Selected Expression Category"));
+		addCommand(tr("Add Balance for Selected Expression Category"), MENU_CMD_ADD_CATEGORY_BALANCE);
 
-	menu.AppendMenu(MF_STRING, MENU_CMD_CLEANUP_KEYS, _T("Cleanup Keys"));
-	menu.AppendMenu(MF_STRING, MENU_CMD_SMOOTH_KEYS, _T("Smooth Keys"));
-	menu.AppendMenu(MF_STRING, MENU_CMD_REMOVE_NOISE, _T("Remove Noise"));
+	if (m_pContext->pSelectedEffector && m_pContext->pSelectedEffector->GetType() == EFE_TYPE_GROUP)
+		addCommand(tr("Add Lipsync Strength for Selected Expression Category"), MENU_CMD_ADD_LIPSYNC_CATEGORY_STRENGTH);
+
+	addCommand(tr("Cleanup Keys"), MENU_CMD_CLEANUP_KEYS);
+	addCommand(tr("Smooth Keys"), MENU_CMD_SMOOTH_KEYS);
+	addCommand(tr("Remove Noise"), MENU_CMD_REMOVE_NOISE);
 
 	IFacialAnimSequence* pSequence = m_pContext->GetSequence();
 	if (pSequence)
@@ -825,49 +736,48 @@ void CFacialSequenceDialog::OnTreeRClick(NMHDR* pNMHDR, LRESULT* pResult)
 		}
 		if (!bHavePhonemeStrength)
 		{
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING, MENU_CMD_ADD_PHONEME_STRENGTH, _T("Add Phoneme Strength"));
+			menu.addSeparator();
+			addCommand(tr("Add Phoneme Strength"), MENU_CMD_ADD_PHONEME_STRENGTH);
 		}
 		if (!bHaveVertexDrag)
 		{
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING, MENU_CMD_ADD_VERTEX_DRAG, _T("Add Morph Target Vertex Drag"));
+			menu.addSeparator();
+			addCommand(tr("Add Morph Target Vertex Drag"), MENU_CMD_ADD_VERTEX_DRAG);
 		}
 		if (!bHaveProceduralStrength)
 		{
-			menu.AppendMenu(MF_SEPARATOR);
-			menu.AppendMenu(MF_STRING, MENU_CMD_ADD_PROCEDURAL_STRENGTH, _T("Add Procedural Animation"));
+			menu.addSeparator();
+			addCommand(tr("Add Procedural Animation"), MENU_CMD_ADD_PROCEDURAL_STRENGTH);
 		}
 	}
 
 	if (!m_pCurrent || m_pCurrent->IsGroup() || m_pCurrent->GetInterpolatorCount() == 1)
 	{
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, MENU_CMD_ADD_LAYER, _T("Add Layer"));
+		menu.addSeparator();
+		addCommand(tr("Add Layer"), MENU_CMD_ADD_LAYER);
 	}
 
 	if (!m_pCurrent || m_pCurrent->IsGroup() || m_pCurrent->GetInterpolatorCount() > 1)
 	{
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, MENU_CMD_DELETE_LAYER, _T("Delete Layer"));
-		menu.AppendMenu(MF_STRING, MENU_CMD_COLLAPSE_LAYER, _T("Collapse Layer"));
+		menu.addSeparator();
+		addCommand(tr("Delete Layer"), MENU_CMD_DELETE_LAYER);
+		addCommand(tr("Collapse Layer"), MENU_CMD_COLLAPSE_LAYER);
 	}
 
 	if (m_pCurrent && !m_pCurrent->IsGroup())
 	{
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, MENU_CMD_INSERT_SHAPE, _T("Insert Shape"));
+		menu.addSeparator();
+		addCommand(tr("Insert Shape"), MENU_CMD_INSERT_SHAPE);
 	}
 
 	if (!m_pCurrent || m_pCurrent->IsGroup())
 	{
-		menu.AppendMenu(MF_SEPARATOR);
-		menu.AppendMenu(MF_STRING, MENU_CMD_INSERT_SHAPE_SERIES, _T("Insert Visime Shapes"));
+		menu.addSeparator();
+		addCommand(tr("Insert Visime Shapes"), MENU_CMD_INSERT_SHAPE_SERIES);
 	}
 
-	CPoint pos;
-	GetCursorPos(&pos);
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, pos.x, pos.y, this);
+	QAction* pSelectedAction = menu.exec(m_channelsCtrl.viewport()->mapToGlobal(point));
+	const int cmd = pSelectedAction ? pSelectedAction->data().toInt() : 0;
 	switch (cmd)
 	{
 	case MENU_CMD_ADD_SELECTED:
@@ -926,47 +836,46 @@ void CFacialSequenceDialog::OnTreeRClick(NMHDR* pNMHDR, LRESULT* pResult)
 		break;
 	}
 
-	*pResult = TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnWaveRClick(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnWaveRClick(const WaveGraphCtrlRClickNotification& notification)
 {
-	WaveGraphCtrlRClickNotification* notification = reinterpret_cast<WaveGraphCtrlRClickNotification*>(pNMHDR);
-
-	CMenu menu;
-	VERIFY(menu.CreatePopupMenu());
-
-	menu.AppendMenu(MF_STRING, MENU_CMD_CLEAR_ALL_WAVEFORMS, _T("Clear all Waveforms"));
-	if (notification->waveformIndex >= 0)
+	QMenu menu(this);
+	auto addCommand = [&menu](const QString& text, int command)
 	{
-		menu.AppendMenu(MF_STRING, MENU_CMD_ANALYZE_PHONEMES, _T("Lip Sync With Text"));
-		menu.AppendMenu(MF_STRING, MENU_CMD_REMOVE_SOUND_ENTRY, _T("Remove Sound"));
+		QAction* pAction = menu.addAction(text);
+		pAction->setData(command);
+	};
+
+	addCommand(tr("Clear all Waveforms"), MENU_CMD_CLEAR_ALL_WAVEFORMS);
+	if (notification.waveformIndex >= 0)
+	{
+		addCommand(tr("Lip Sync With Text"), MENU_CMD_ANALYZE_PHONEMES);
+		addCommand(tr("Remove Sound"), MENU_CMD_REMOVE_SOUND_ENTRY);
 	}
 
-	CPoint pos;
-	GetCursorPos(&pos);
-	int cmd = menu.TrackPopupMenu(TPM_RETURNCMD | TPM_LEFTALIGN | TPM_LEFTBUTTON | TPM_NONOTIFY, pos.x, pos.y, this);
+	QAction* pSelectedAction = menu.exec(QCursor::pos());
+	const int cmd = pSelectedAction ? pSelectedAction->data().toInt() : 0;
 	switch (cmd)
 	{
 	case MENU_CMD_CLEAR_ALL_WAVEFORMS:
 		ClearAllSoundEntries();
 		break;
 	case MENU_CMD_ANALYZE_PHONEMES:
-		if (notification->waveformIndex >= 0)
-			LipSync(notification->waveformIndex);
+		if (notification.waveformIndex >= 0)
+			LipSync(notification.waveformIndex);
 		break;
 	case MENU_CMD_REMOVE_SOUND_ENTRY:
-		if (notification->waveformIndex >= 0)
-			RemoveSoundEntry(notification->waveformIndex);
+		if (notification.waveformIndex >= 0)
+			RemoveSoundEntry(notification.waveformIndex);
 		break;
 	}
 
-	*pResult = TRUE;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnBeginMoveWaveform(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnBeginMoveWaveform()
 {
 	GetIEditor()->GetIUndoManager()->Begin();
 	if (m_pContext)
@@ -974,11 +883,10 @@ void CFacialSequenceDialog::OnBeginMoveWaveform(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnMoveWaveforms(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnMoveWaveforms(const WaveGraphCtrlWaveformChangeNotification& notification)
 {
 	if (m_pContext)
 		m_pContext->StoreSequenceUndo(FE_SEQ_CHANGE_SOUND_TIMES);
-	WaveGraphCtrlWaveformChangeNotification* pNotification = reinterpret_cast<WaveGraphCtrlWaveformChangeNotification*>(pNMHDR);
 	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
 
 	int soundEntryCount = (pSequence ? pSequence->GetSoundEntryCount() : 0);
@@ -995,8 +903,8 @@ void CFacialSequenceDialog::OnMoveWaveforms(NMHDR* pNMHDR, LRESULT* pResult)
 		unresolvedWaveforms[i] = i;
 
 	// Continue moving waveforms until there are no overlaps.
-	int waveformToMovePositionInUnresolvedWaveforms = pNotification->waveformIndex;
-	float deltaTime = pNotification->deltaTime;
+	int waveformToMovePositionInUnresolvedWaveforms = notification.waveformIndex;
+	float deltaTime = notification.deltaTime;
 	while (waveformToMovePositionInUnresolvedWaveforms >= 0)
 	{
 		int waveformToMoveIndex = unresolvedWaveforms[waveformToMovePositionInUnresolvedWaveforms];
@@ -1051,13 +959,13 @@ void CFacialSequenceDialog::OnMoveWaveforms(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnResetWaveformChanges(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnResetWaveformChanges()
 {
 	GetIEditor()->GetIUndoManager()->Restore();
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnEndWaveformChanges(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnEndWaveformChanges()
 {
 	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
 	bool bRangeFromSound = (pSequence ? pSequence->GetFlags() & IFacialAnimSequence::FLAG_RANGE_FROM_SOUND : false);
@@ -1235,8 +1143,6 @@ void CFacialSequenceDialog::AddProceduralStrengthChannel()
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::CleanupKeys()
 {
-	using namespace TreeCtrlUtils;
-
 	//CNumberDlg dlg(this, m_fKeyCleanupThreshold, "Select Key Error Threshold");
 	//dlg.SetRange(0.0f, 5.0f);
 	//if (dlg.DoModal() == IDOK)
@@ -1247,8 +1153,7 @@ void CFacialSequenceDialog::CleanupKeys()
 		CUndo undo("Cleanup Keys");
 		m_splineCtrl.StoreUndo();
 
-		for (SelectedTreeItemIterator it = BeginSelectedTreeItems(&m_channelsCtrl), end = EndSelectedTreeItems(&m_channelsCtrl); it != end; ++it)
-			std::for_each(BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *it), EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *it), std::bind(&IFacialAnimChannel::CleanupKeys, std::placeholders::_1, m_fKeyCleanupThreshold));
+		ForEachSelectedChannelRecursive(m_channelsCtrl, [this](IFacialAnimChannel* pChannel) { pChannel->CleanupKeys(m_fKeyCleanupThreshold); });
 
 		m_pContext->SendEvent(EFD_EVENT_SPLINE_CHANGE, 0);
 		m_pContext->bSequenceModfied = true;
@@ -1258,8 +1163,6 @@ void CFacialSequenceDialog::CleanupKeys()
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::SmoothKeys()
 {
-	using namespace TreeCtrlUtils;
-
 	//CNumberDlg dlg(this, m_fSmoothingSigma, "Select Smoothing Value:");
 	//dlg.SetRange(0.0f, 5.0f);
 	//if (dlg.DoModal() == IDOK)
@@ -1270,8 +1173,7 @@ void CFacialSequenceDialog::SmoothKeys()
 		CUndo undo("Smooth Keys");
 		m_splineCtrl.StoreUndo();
 
-		for (SelectedTreeItemIterator it = BeginSelectedTreeItems(&m_channelsCtrl), end = EndSelectedTreeItems(&m_channelsCtrl); it != end; ++it)
-			std::for_each(BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *it), EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *it), std::bind(&IFacialAnimChannel::SmoothKeys, std::placeholders::_1, m_fSmoothingSigma));
+		ForEachSelectedChannelRecursive(m_channelsCtrl, [this](IFacialAnimChannel* pChannel) { pChannel->SmoothKeys(m_fSmoothingSigma); });
 
 		m_pContext->SendEvent(EFD_EVENT_SPLINE_CHANGE, 0);
 		m_pContext->bSequenceModfied = true;
@@ -1281,8 +1183,6 @@ void CFacialSequenceDialog::SmoothKeys()
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::RemoveNoiseFromKeys()
 {
-	using namespace TreeCtrlUtils;
-
 	//CNumberDlg dlg(this, m_fNoiseThreshold, "Noise Threshold Value:");
 	//dlg.SetRange(0.0f, 5.0f);
 	//if (dlg.DoModal() == IDOK)
@@ -1293,11 +1193,7 @@ void CFacialSequenceDialog::RemoveNoiseFromKeys()
 		CUndo undo("Smooth Keys");
 		m_splineCtrl.StoreUndo();
 
-		for (SelectedTreeItemIterator itSel = BeginSelectedTreeItems(&m_channelsCtrl), end = EndSelectedTreeItems(&m_channelsCtrl); itSel != end; ++itSel)
-		{
-			for (TreeItemDataIterator<IFacialAnimChannel, RecursiveTreeItemIteratorTraits> it = BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel), end = EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel); it != end; ++it)
-				(*it)->RemoveNoise(0.1f, m_fNoiseThreshold);
-		}
+		ForEachSelectedChannelRecursive(m_channelsCtrl, [this](IFacialAnimChannel* pChannel) { pChannel->RemoveNoise(0.1f, m_fNoiseThreshold); });
 
 		m_pContext->SendEvent(EFD_EVENT_SPLINE_CHANGE, 0);
 		m_pContext->bSequenceModfied = true;
@@ -1307,17 +1203,11 @@ void CFacialSequenceDialog::RemoveNoiseFromKeys()
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::AddLayerToChannel()
 {
-	using namespace TreeCtrlUtils;
-
 	CUndo undo("Add Layer to Channel");
 	if (m_pContext)
 		m_pContext->StoreSequenceUndo();
 
-	for (SelectedTreeItemIterator itSel = BeginSelectedTreeItems(&m_channelsCtrl), end = EndSelectedTreeItems(&m_channelsCtrl); itSel != end; ++itSel)
-	{
-		for (TreeItemDataIterator<IFacialAnimChannel, RecursiveTreeItemIteratorTraits> it = BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel), end = EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel); it != end; ++it)
-			(*it)->AddInterpolator();
-	}
+	ForEachSelectedChannelRecursive(m_channelsCtrl, [](IFacialAnimChannel* pChannel) { pChannel->AddInterpolator(); });
 
 	OnSelectionChange();
 
@@ -1328,21 +1218,15 @@ void CFacialSequenceDialog::AddLayerToChannel()
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::DeleteLayerOfChannel()
 {
-	using namespace TreeCtrlUtils;
-
 	CUndo undo("Delete Layer");
 	if (m_pContext)
 		m_pContext->StoreSequenceUndo();
 
-	for (SelectedTreeItemIterator itSel = BeginSelectedTreeItems(&m_channelsCtrl), end = EndSelectedTreeItems(&m_channelsCtrl); itSel != end; ++itSel)
+	ForEachSelectedChannelRecursive(m_channelsCtrl, [](IFacialAnimChannel* pChannel)
 	{
-		for (TreeItemDataIterator<IFacialAnimChannel, RecursiveTreeItemIteratorTraits> it = BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel), end = EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel); it != end; ++it)
-		{
-			IFacialAnimChannel* pChannel = *it;
-			if (pChannel && pChannel->GetInterpolatorCount() > 1)
-				pChannel->DeleteInterpolator(1);
-		}
-	}
+		if (pChannel->GetInterpolatorCount() > 1)
+			pChannel->DeleteInterpolator(1);
+	});
 
 	OnSelectionChange();
 
@@ -1353,19 +1237,14 @@ void CFacialSequenceDialog::DeleteLayerOfChannel()
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::CollapseLayersForChannel()
 {
-	using namespace TreeCtrlUtils;
-
 	CUndo undo("Collapse Layer");
 	if (m_pContext)
 		m_pContext->StoreSequenceUndo();
 
-	for (SelectedTreeItemIterator itSel = BeginSelectedTreeItems(&m_channelsCtrl), end = EndSelectedTreeItems(&m_channelsCtrl); itSel != end; ++itSel)
+	ForEachSelectedChannelRecursive(m_channelsCtrl, [](IFacialAnimChannel* pChannel)
 	{
-		for (TreeItemDataIterator<IFacialAnimChannel, RecursiveTreeItemIteratorTraits> it = BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel), end = EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel); it != end; ++it)
+		if (pChannel && pChannel->GetInterpolatorCount() > 1)
 		{
-			IFacialAnimChannel* pChannel = *it;
-			if (pChannel && pChannel->GetInterpolatorCount() > 1)
-			{
 				ISplineInterpolator* pSpline = pChannel->GetInterpolator(0);
 				ISplineInterpolator* pLayerSpline = pChannel->GetInterpolator(1);
 
@@ -1388,9 +1267,8 @@ void CFacialSequenceDialog::CollapseLayersForChannel()
 				}
 
 				pChannel->DeleteInterpolator(1);
-			}
 		}
-	}
+	});
 
 	OnSelectionChange();
 
@@ -1656,30 +1534,12 @@ IFacialAnimChannel* CFacialSequenceDialog::GetBakedLipSyncGroup()
 }
 
 //////////////////////////////////////////////////////////////////////////
-IFacialAnimChannel* CFacialSequenceDialog::GetChannelFromSpline(ISplineInterpolator* pSpline)
-{
-	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
-	IFacialAnimChannel* pCorrectChannel = 0;
-	for (int channelIndex = 0; pSequence && channelIndex < pSequence->GetChannelCount(); ++channelIndex)
-	{
-		IFacialAnimChannel* pChannel = (pSequence ? pSequence->GetChannel(channelIndex) : 0);
-		for (int i = 0, count = pChannel->GetInterpolatorCount(); i < count; ++i)
-		{
-			if (pChannel && pChannel->GetInterpolator(i) == pSpline)
-				pCorrectChannel = pChannel;
-		}
-	}
-
-	return pCorrectChannel;
-}
-
-//////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::DisplayPlaybackSpeedInToolbar()
 {
 	string text;
 	text.Format("%d%%", int((100 * m_waveCtrl.GetPlaybackSpeed()) + 0.5f));
 	if (m_pSpeedEdit)
-		m_pSpeedEdit->SetEditText(text.c_str());
+		m_pSpeedEdit->setText(QString::fromUtf8(text.c_str()));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1688,8 +1548,8 @@ float CFacialSequenceDialog::ReadPlaybackSpeedFromToolbar()
 	float value = m_waveCtrl.GetPlaybackSpeed();
 	if (m_pSpeedEdit)
 	{
-		CString text = m_pSpeedEdit->GetEditText();
-		const char* buf = text.GetString();
+		const QByteArray text = m_pSpeedEdit->text().toUtf8();
+		const char* buf = text.constData();
 		char* end;
 		int percentage = strtol(buf, &end, 10);
 		if (buf != end)
@@ -1704,8 +1564,8 @@ float CFacialSequenceDialog::ReadFrameFromToolbar()
 	float value = (m_pContext ? m_pContext->GetSequenceTime() * FACIAL_EDITOR_FPS : 0.0f);
 	if (m_pFrameEdit)
 	{
-		CString text = m_pFrameEdit->GetEditText();
-		const char* buf = text.GetString();
+		const QByteArray text = m_pFrameEdit->text().toUtf8();
+		const char* buf = text.constData();
 		char* end;
 		int frameNo = strtol(buf, &end, 10);
 		if (buf != end)
@@ -1718,28 +1578,28 @@ float CFacialSequenceDialog::ReadFrameFromToolbar()
 void CFacialSequenceDialog::UpdateSkeletonAnimationStatus()
 {
 	if (m_pAnimSkeletonButton && m_pContext)
-		m_pAnimSkeletonButton->SetChecked(m_pContext->GetAnimateSkeleton());
+		m_pAnimSkeletonButton->setChecked(m_pContext->GetAnimateSkeleton());
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::UpdateCameraAnimationStatus()
 {
 	if (m_pAnimCameraButton && m_pContext)
-		m_pAnimCameraButton->SetChecked(m_pContext->GetAnimateCamera());
+		m_pAnimCameraButton->setChecked(m_pContext->GetAnimateCamera());
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::UpdateOverlapSoundStatus()
 {
 	if (m_pOverlapSoundsButton && m_pContext)
-		m_pOverlapSoundsButton->SetChecked(m_pContext->GetOverlapSounds());
+		m_pOverlapSoundsButton->setChecked(m_pContext->GetOverlapSounds());
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::UpdateControlAmplitudeStatus()
 {
 	if (m_pControlAmplitudeButton)
-		m_pControlAmplitudeButton->SetChecked(m_splineCtrl.GetControlAmplitude());
+		m_pControlAmplitudeButton->setChecked(m_splineCtrl.GetControlAmplitude());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1794,39 +1654,17 @@ _smart_ptr<IFacialAnimSequence> CFacialSequenceDialog::CreateSequenceWithSelecte
 			sortedChannelIndexMap[i] = ChannelIndexPair(pSequence->GetChannel(i), i);
 		std::sort(sortedChannelIndexMap.begin(), sortedChannelIndexMap.end());
 
-		class SelectedItemRecurser
+		QTreeWidgetItemIterator selectedItemIt(&m_channelsCtrl, QTreeWidgetItemIterator::Selected);
+		while (*selectedItemIt)
 		{
-		public:
-			SelectedItemRecurser(CFacialChannelTreeCtrl* pTreeCtrl, SortedChannelIndexMap& channelIndexMap, std::vector<bool>& selectedChannels)
-				: pTreeCtrl(pTreeCtrl), channelIndexMap(channelIndexMap), selectedChannels(selectedChannels)
+			IFacialAnimChannel* pChannel = m_channelsCtrl.GetItemChannel(*selectedItemIt);
+			if (pChannel)
 			{
+				const int index = (*stl::binary_find(sortedChannelIndexMap.begin(), sortedChannelIndexMap.end(), ChannelIndexPair(pChannel, 0))).index;
+				selectedChannels[index] = true;
 			}
-
-			void operator()()
-			{
-				Recurse(pTreeCtrl->GetRootItem());
-			}
-
-		private:
-			void Recurse(HTREEITEM item)
-			{
-				IFacialAnimChannel* pChannel = (IFacialAnimChannel*)pTreeCtrl->GetItemData(item);
-				if (pChannel && pTreeCtrl->IsSelected(item))
-				{
-					int index = (*stl::binary_find(channelIndexMap.begin(), channelIndexMap.end(), ChannelIndexPair(pChannel, 0))).index;
-					selectedChannels[index] = true;
-				}
-
-				for (HTREEITEM hChildItem = pTreeCtrl->GetChildItem(item); hChildItem != 0; hChildItem = pTreeCtrl->GetNextItem(hChildItem, TVGN_NEXT))
-					Recurse(hChildItem);
-			}
-
-			CFacialChannelTreeCtrl* pTreeCtrl;
-			SortedChannelIndexMap&  channelIndexMap;
-			std::vector<bool>&      selectedChannels;
-		};
-
-		SelectedItemRecurser(&m_channelsCtrl, sortedChannelIndexMap, selectedChannels)();
+			++selectedItemIt;
+		}
 
 		std::vector<bool> channelsToOutput(selectedChannels);
 
@@ -1901,65 +1739,6 @@ _smart_ptr<IFacialAnimSequence> CFacialSequenceDialog::CreateSequenceWithSelecte
 	}
 
 	return pNewSequence;
-}
-
-//////////////////////////////////////////////////////////////////////////
-ISplineInterpolator* CFacialSequenceDialog::GetSplineFromID(const string& id)
-{
-	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
-	IFacialAnimChannel* pCorrectChannel = 0;
-	for (int channelIndex = 0; pSequence && channelIndex < pSequence->GetChannelCount(); ++channelIndex)
-	{
-		IFacialAnimChannel* pChannel = (pSequence ? pSequence->GetChannel(channelIndex) : 0);
-		if (pChannel && CreateIDForChannel(pChannel) == id)
-			pCorrectChannel = pChannel;
-	}
-
-	return (pCorrectChannel ? pCorrectChannel->GetLastInterpolator() : 0);
-}
-
-//////////////////////////////////////////////////////////////////////////
-string CFacialSequenceDialog::GetIDFromSpline(ISplineInterpolator* pSpline)
-{
-	IFacialAnimChannel* pChannel = GetChannelFromSpline(pSpline);
-	return (pChannel ? CreateIDForChannel(pChannel) : "");
-}
-
-//////////////////////////////////////////////////////////////////////////
-int CFacialSequenceDialog::GetSplineCount() const
-{
-	IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
-	int totalCurves = 0;
-	for (int channelIndex = 0; pSequence && channelIndex < pSequence->GetChannelCount(); ++channelIndex)
-	{
-		IFacialAnimChannel* pChannel = (pSequence ? pSequence->GetChannel(channelIndex) : 0);
-		if (pChannel && (pChannel->GetFlags() & IFacialAnimChannel::FLAG_GROUP) == 0)
-			++totalCurves;
-	}
-
-	return totalCurves;
-}
-
-//////////////////////////////////////////////////////////////////////////
-int CFacialSequenceDialog::GetKeyCountAtTime(float time, float threshold) const
-{
-	//IFacialAnimSequence* pSequence = (m_pContext ? m_pContext->GetSequence() : 0);
-
-	//int totalKeys = 0;
-	//for (int channelIndex = 0; pSequence && channelIndex < pSequence->GetChannelCount(); ++channelIndex)
-	//{
-	//	IFacialAnimChannel* pChannel = (pSequence ? pSequence->GetChannel(channelIndex) : 0);
-	//	ISplineInterpolator* pSpline = (pChannel ? pChannel->GetInterpolator() : 0);
-	//	for (int key = 0; pSpline && key < pSpline->GetKeyCount(); ++key)
-	//	{
-	//		float keyTime = (pSpline ? pSpline->GetKeyTime(key) : 0.0f);
-	//		if (fabsf(keyTime - time) < threshold)
-	//			++totalKeys;
-	//	}
-	//}
-
-	//return totalKeys;
-	return 0;
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2049,21 +1828,24 @@ void CFacialSequenceDialog::OnRemoveSelected()
 	if (m_pContext)
 		m_pContext->StoreSequenceUndo();
 
-	// Update selection.
-	HTREEITEM hItem = m_channelsCtrl.GetFirstSelectedItem();
-	while (hItem)
+	std::vector<std::pair<int, IFacialAnimChannel*>> channelsToRemove;
+	for (QTreeWidgetItem* pItem : m_channelsCtrl.selectedItems())
 	{
-		IFacialAnimChannel* pChannel = (IFacialAnimChannel*)m_channelsCtrl.GetItemData(hItem);
+		IFacialAnimChannel* pChannel = m_channelsCtrl.GetItemChannel(pItem);
 		if (pChannel)
 		{
-			m_pContext->bSequenceModfied = true;
-			m_pContext->GetSequence()->RemoveChannel(pChannel);
-			m_channelsCtrl.SetItemData(hItem, NULL);
+			int depth = 0;
+			for (QTreeWidgetItem* pParent = pItem->parent(); pParent; pParent = pParent->parent())
+				++depth;
+			channelsToRemove.emplace_back(depth, pChannel);
 		}
-		HTREEITEM hNextItem = m_channelsCtrl.GetNextSelectedItem(hItem);
-		m_channelsCtrl.DeleteItem(hItem);
-		hItem = hNextItem;
 	}
+	std::sort(channelsToRemove.begin(), channelsToRemove.end(), [](const auto& lhs, const auto& rhs) { return lhs.first > rhs.first; });
+	for (const auto& entry : channelsToRemove)
+		m_pContext->GetSequence()->RemoveChannel(entry.second);
+	if (!channelsToRemove.empty())
+		m_pContext->bSequenceModfied = true;
+	m_channelsCtrl.Reload();
 	SelectChannel(0, false);
 	m_pContext->SendEvent(EFD_EVENT_SEQUENCE_CHANGE, 0);
 }
@@ -2097,27 +1879,29 @@ void CFacialSequenceDialog::SelectChannels(int numChannels, IFacialAnimChannel**
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::OnSelectionChange()
 {
-	using namespace TreeCtrlUtils;
-
 	m_splineCtrl.RemoveAllSplines();
 
 	// Set all items to be black, in case they were colour-coded before.
-	for (RecursiveTreeItemIterator it = BeginTreeItemsRecursive(&m_channelsCtrl), end = EndTreeItemsRecursive(&m_channelsCtrl); it != end; ++it)
-		m_channelsCtrl.SetItemColor(*it, RGB(0, 0, 0));
+	QTreeWidgetItemIterator itemIt(&m_channelsCtrl);
+	while (*itemIt)
+	{
+		(*itemIt)->setForeground(0, Qt::black);
+		++itemIt;
+	}
 
 	m_channelsCtrl.m_selectedChannelIDs.clear();
-	if (m_channelsCtrl.IsSelected(m_channelsCtrl.GetRootItem()))
-		m_channelsCtrl.m_selectedChannelIDs.push_back("");
-	for (SelectedTreeItemDataIterator<IFacialAnimChannel> itSel = BeginSelectedTreeItemData<IFacialAnimChannel>(&m_channelsCtrl),
-	     endSel = EndSelectedTreeItemData<IFacialAnimChannel>(&m_channelsCtrl); itSel != endSel; ++itSel)
-		m_channelsCtrl.m_selectedChannelIDs.push_back(CreateIDForChannel(*itSel));
+	for (QTreeWidgetItem* pItem : m_channelsCtrl.selectedItems())
+	{
+		IFacialAnimChannel* pChannel = m_channelsCtrl.GetItemChannel(pItem);
+		m_channelsCtrl.m_selectedChannelIDs.push_back(pChannel ? CreateIDForChannel(pChannel) : string());
+	}
 
-	static const COLORREF colours[] = {
-		RGB(255, 0,   0),
-		RGB(0,   255, 0),
-		RGB(0,   0,   255),
-		RGB(255, 0,   255),
-		RGB(0,   255, 255)
+	static const QColor colours[] = {
+		QColor(255, 0,   0),
+		QColor(0,   255, 0),
+		QColor(0,   0,   255),
+		QColor(255, 0,   255),
+		QColor(0,   255, 255)
 	};
 	enum {NUM_COLOURS = sizeof(colours) / sizeof(colours[0])};
 
@@ -2125,82 +1909,31 @@ void CFacialSequenceDialog::OnSelectionChange()
 	IFacialAnimChannel* pSelectedChannel = 0;
 	int colourIndex = 0;
 	m_pContext->ClearHighlightedChannels();
-	for (SelectedTreeItemIterator itSel = BeginSelectedTreeItems(&m_channelsCtrl), endSel = EndSelectedTreeItems(&m_channelsCtrl); itSel != endSel; ++itSel)
+	std::function<void(QTreeWidgetItem*)> addSelectedItem = [&](QTreeWidgetItem* pItem)
 	{
-		for (RecursiveItemDataIteratorType<IFacialAnimChannel>::type it = BeginTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel),
-		     end = EndTreeItemDataRecursive<IFacialAnimChannel>(&m_channelsCtrl, *itSel); it != end; ++it)
+		IFacialAnimChannel* pChannel = m_channelsCtrl.GetItemChannel(pItem);
+		if (pChannel && pChannel->GetLastInterpolator())
 		{
-			IFacialAnimChannel* pChannel = *it;
-			HTREEITEM hItem = it.GetTreeItem();
+			if (!pSelectedChannel)
+				pSelectedChannel = pChannel;
+			m_pContext->AddHighlightedChannel(pChannel);
 
-			if (pChannel && pChannel->GetLastInterpolator())
-			{
-				if (!pSelectedChannel)
-					pSelectedChannel = pChannel;
-				m_pContext->AddHighlightedChannel(pChannel);
-
-				// Add the spline with the colour code.
-				m_splineCtrl.AddSpline(pChannel->GetLastInterpolator(), (pChannel->GetInterpolatorCount() > 1 ? pChannel->GetInterpolator(0) : 0), colours[colourIndex]);
-				m_channelsCtrl.SetItemColor(hItem, colours[colourIndex]);
-				colourIndex = (colourIndex + 1) % NUM_COLOURS;
-			}
+			// Add the spline with the colour code.
+			m_splineCtrl.AddSpline(pChannel->GetLastInterpolator(), (pChannel->GetInterpolatorCount() > 1 ? pChannel->GetInterpolator(0) : 0), colours[colourIndex]);
+			pItem->setForeground(0, colours[colourIndex]);
+			colourIndex = (colourIndex + 1) % NUM_COLOURS;
 		}
-	}
+		for (int childIndex = 0; childIndex < pItem->childCount(); ++childIndex)
+			addSelectedItem(pItem->child(childIndex));
+	};
+	for (QTreeWidgetItem* pItem : m_channelsCtrl.selectedItems())
+		addSelectedItem(pItem);
 
 	m_pContext->SelectChannel(pSelectedChannel);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTimelineChangeStart(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	if (m_waveCtrl)
-		m_waveCtrl.BeginScrubbing();
-
-	*pResult = FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTimelineChangeEnd(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	if (m_waveCtrl)
-		m_waveCtrl.EndScrubbing();
-
-	*pResult = FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTimelineChange(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	float fTime = m_timelineCtrl.GetTimeMarker();
-	if (m_waveCtrl)
-		m_waveCtrl.SetTimeMarker(fTime);
-	if (m_pContext)
-		m_pContext->SetSequenceTime(fTime);
-
-	// Send a special facial event to redraw preview window to make preview smooth.
-	if (m_pContext)
-		m_pContext->SendEvent(EFD_EVENT_REDRAW_PREVIEW);
-
-	if (m_timelineCtrl)
-		m_timelineCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_splineCtrl)
-		m_splineCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_waveCtrl)
-		m_waveCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_phonemesCtrl)
-		m_phonemesCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-
-	*pResult = FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnTimelineDeletePressed(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	m_splineCtrl.RemoveSelectedKeyTimes();
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnWaveCtrlTimeChange(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnWaveCtrlTimeChange()
 {
 	float fTime = m_waveCtrl.GetTimeMarker();
 	if (m_pContext)
@@ -2210,40 +1943,30 @@ void CFacialSequenceDialog::OnWaveCtrlTimeChange(NMHDR* pNMHDR, LRESULT* pResult
 	if (m_pContext)
 		m_pContext->SendEvent(EFD_EVENT_REDRAW_PREVIEW);
 
-	if (m_timelineCtrl)
-		m_timelineCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_splineCtrl)
-		m_splineCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
+	m_splineCtrl.SetTimeMarker(fTime);
+	m_splineCtrl.RedrawWindow();
 	if (m_waveCtrl)
-		m_waveCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_phonemesCtrl)
-		m_phonemesCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-
-	*pResult = FALSE;
+		m_waveCtrl.RedrawWindow();
+	m_phonemesCtrl.repaint();
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CFacialSequenceDialog::SyncZoom()
 {
-	Vec2 waveZoom = m_waveCtrl.GetZoom();
-	Vec2 waveOrigin = m_waveCtrl.GetScrollOffset();
-	m_waveCtrl.SetZoom(Vec2(m_splineCtrl.GetZoom().x, waveZoom.y));
-	m_waveCtrl.SetScrollOffset(Vec2(m_splineCtrl.GetScrollOffset().x, waveOrigin.y));
-	m_phonemesCtrl.SetZoom(m_splineCtrl.GetZoom().x / 1000.0f);
-	m_phonemesCtrl.SetScrollOffset(m_splineCtrl.GetScrollOffset().x * 1000.0f);
+	const Range visibleRange = m_splineCtrl.GetVisibleTimeRange();
+	const float visibleDuration = max(visibleRange.end - visibleRange.start, 0.001f);
+	const Vec2 waveZoom = m_waveCtrl.GetZoom();
+	const Vec2 waveOrigin = m_waveCtrl.GetScrollOffset();
+	const float pixelsPerSecond = max(1, m_waveCtrl.width()) / visibleDuration;
+	m_waveCtrl.SetZoom(Vec2(pixelsPerSecond, waveZoom.y));
+	m_waveCtrl.SetScrollOffset(Vec2(visibleRange.start, waveOrigin.y));
+	m_phonemesCtrl.SetZoom(pixelsPerSecond / 1000.0f);
+	m_phonemesCtrl.SetScrollOffset(visibleRange.start * 1000.0f);
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSplineScrollZoom(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnSplineTimeChange(float fTime)
 {
-	SyncZoom();
-	*pResult = FALSE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSplineTimeChange(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	float fTime = m_splineCtrl.GetTimeMarker();
 	if (m_pContext)
 		m_pContext->SetSequenceTime(fTime);
 
@@ -2251,28 +1974,22 @@ void CFacialSequenceDialog::OnSplineTimeChange(NMHDR* pNMHDR, LRESULT* pResult)
 	if (m_pContext)
 		m_pContext->SendEvent(EFD_EVENT_REDRAW_PREVIEW);
 
-	if (m_timelineCtrl)
-		m_timelineCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_splineCtrl)
-		m_splineCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
+	m_splineCtrl.RedrawWindow();
 	if (m_waveCtrl)
-		m_waveCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
-	if (m_phonemesCtrl)
-		m_phonemesCtrl.RedrawWindow(NULL, NULL, RDW_UPDATENOW);
+		m_waveCtrl.RedrawWindow();
+	m_phonemesCtrl.repaint();
 
-	*pResult = FALSE;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnWaveScrollZoom(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnWaveScrollZoom()
 {
 	//m_splineCtrl.SetZoom( m_waveCtrl.GetZoom() );
 	//m_splineCtrl.SetScrollOffset( m_waveCtrl.GetScrollOffset() );
-	*pResult = FALSE;
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSplineChange(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnSplineChange()
 {
 	if (m_pContext)
 	{
@@ -2285,30 +2002,19 @@ void CFacialSequenceDialog::OnSplineChange(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSplineBeginChange(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnSplineBeginChange()
 {
 	if (m_pContext)
+	{
 		m_pContext->StopPreviewingEffector();
+		m_pContext->StoreSequenceUndo();
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSplineCmd(UINT cmd)
+void CFacialSequenceDialog::OnSplineCmd(unsigned cmd)
 {
 	m_splineCtrl.OnUserCommand(cmd);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnSplineCmdUpdateUI(CCmdUI* pCmdUI)
-{
-	switch (pCmdUI->m_nID)
-	{
-	case ID_SPLINE_SNAP_GRID_X:
-		pCmdUI->SetCheck((m_splineCtrl.IsSnapTime()) ? TRUE : FALSE);
-		break;
-	case ID_SPLINE_SNAP_GRID_Y:
-		pCmdUI->SetCheck((m_splineCtrl.IsSnapValue()) ? TRUE : FALSE);
-		break;
-	}
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2316,15 +2022,8 @@ void CFacialSequenceDialog::OnPlay()
 {
 	if (m_pContext)
 		m_pContext->PlaySequence(!m_pContext->IsPlayingSequence());
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnPlayUpdate(CCmdUI* pCmdUI)
-{
-	if (m_pContext)
-	{
-		pCmdUI->SetCheck((m_pContext->IsPlayingSequence()) ? 1 : 0);
-	}
+	if (m_pPlayAction && m_pContext)
+		m_pPlayAction->setChecked(m_pContext->IsPlayingSequence());
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -2365,10 +2064,7 @@ void CFacialSequenceDialog::OnFacialEdEvent(EFacialEdEvent event, IFacialEffecto
 			OnSelectionChange();
 
 			Range r = pSequence->GetTimeRange();
-			if (m_timelineCtrl)
-				m_timelineCtrl.SetTimeRange(r);
-			if (m_splineCtrl)
-				m_splineCtrl.SetTimeRange(r);
+			m_splineCtrl.SetTimeRange(r);
 			if (m_waveCtrl)
 			{
 				m_waveCtrl.SetTimeRange(r);
@@ -2382,10 +2078,7 @@ void CFacialSequenceDialog::OnFacialEdEvent(EFacialEdEvent event, IFacialEffecto
 	case EFD_EVENT_SEQUENCE_TIME_RANGE_CHANGE:
 		{
 			Range r = pSequence->GetTimeRange();
-			if (m_timelineCtrl)
-				m_timelineCtrl.SetTimeRange(r);
-			if (m_splineCtrl)
-				m_splineCtrl.SetTimeRange(r);
+			m_splineCtrl.SetTimeRange(r);
 			if (m_waveCtrl)
 			{
 				m_waveCtrl.SetTimeRange(r);
@@ -2397,8 +2090,7 @@ void CFacialSequenceDialog::OnFacialEdEvent(EFacialEdEvent event, IFacialEffecto
 		{
 			if (m_waveCtrl)
 				ReloadWaveCtrlSounds();
-			if (m_phonemesCtrl)
-				ReloadPhonemeCtrl();
+			ReloadPhonemeCtrl();
 		}
 		break;
 	case EFD_EVENT_SEQUENCE_TIME:
@@ -2440,31 +2132,27 @@ void CFacialSequenceDialog::OnTimeChanged()
 
 	float fCurrentTime = (m_pContext ? m_pContext->GetSequenceTime() : 0.0f);
 
-	if (m_timelineCtrl)
-		m_timelineCtrl.SetTimeMarker(fCurrentTime);
-	if (m_splineCtrl)
-		m_splineCtrl.SetTimeMarker(fCurrentTime);
+	m_splineCtrl.SetTimeMarker(fCurrentTime);
 	if (m_waveCtrl && m_waveCtrl.GetTimeMarker() != fCurrentTime)
 		m_waveCtrl.SetTimeMarker(fCurrentTime);
 
-	if (m_phonemesCtrl)
-		m_phonemesCtrl.SetTimeMarker(fCurrentTime);
+	m_phonemesCtrl.SetTimeMarker(fCurrentTime);
 	if (m_pTimeEdit)
 	{
-		CString timestr;
+		string timestr;
 		int nmsec = fCurrentTime * 1000.0f;
 		int nsec = nmsec / 1000;
 		int mins = nsec / 60;
 		int sec = nsec % 60;
 		int ms = nmsec % 1000;
 		timestr.Format("%02d:%02d.%03d", mins, sec, ms);
-		m_pTimeEdit->SetEditText(timestr);
+		m_pTimeEdit->setText(QString::fromUtf8(timestr.c_str()));
 	}
 	if (m_pFrameEdit)
 	{
-		CString frameString;
+		string frameString;
 		frameString.Format("%03d", int(fCurrentTime * FACIAL_EDITOR_FPS));
-		m_pFrameEdit->SetEditText(frameString);
+		m_pFrameEdit->setText(QString::fromUtf8(frameString.c_str()));
 	}
 }
 
@@ -2495,7 +2183,7 @@ void CFacialSequenceDialog::OnSequenceProperties()
 {
 	if (!m_pContext || !m_pContext->GetSequence())
 		return;
-	CFacialSequencePropertiesDialog dlg;
+	CFacialSequencePropertiesDialog dlg(this);
 	Range timeRange = m_pContext->GetSequence()->GetTimeRange();
 	dlg.timeRange = timeRange;
 	dlg.bRangeFromSound = m_pContext->GetSequence()->GetFlags() & IFacialAnimSequence::FLAG_RANGE_FROM_SOUND;
@@ -2517,7 +2205,6 @@ void CFacialSequenceDialog::OnSequenceProperties()
 		m_pContext->GetSequence()->SetTimeRange(dlg.timeRange);
 		m_pContext->SendEvent(EFD_EVENT_SEQUENCE_CHANGE);
 		m_splineCtrl.RedrawWindow();
-		m_timelineCtrl.RedrawWindow();
 	}
 }
 
@@ -2609,8 +2296,8 @@ float CFacialSequenceDialog::ReadSmoothSigmaFromToolbar()
 	float value = m_fSmoothingSigma;
 	if (m_pSmoothValueEdit)
 	{
-		CString text = m_pSmoothValueEdit->GetEditText();
-		const char* buf = text.GetString();
+		const QByteArray text = m_pSmoothValueEdit->text().toUtf8();
+		const char* buf = text.constData();
 		char* end;
 		double sigma = strtod(buf, &end);
 		if (buf != end)
@@ -2625,8 +2312,8 @@ float CFacialSequenceDialog::ReadKeyCleanupErrorMaxFromToolbar()
 	float value = m_fKeyCleanupThreshold;
 	if (m_pCleanupKeysValueEdit)
 	{
-		CString text = m_pCleanupKeysValueEdit->GetEditText();
-		const char* buf = text.GetString();
+		const QByteArray text = m_pCleanupKeysValueEdit->text().toUtf8();
+		const char* buf = text.constData();
 		char* end;
 		double sigma = strtod(buf, &end);
 		if (buf != end)
@@ -2641,8 +2328,8 @@ float CFacialSequenceDialog::ReadRemoveNoiseSigmaFromToolbar()
 	float value = m_fNoiseThreshold;
 	if (m_pRemoveNoiseValueEdit)
 	{
-		CString text = m_pRemoveNoiseValueEdit->GetEditText();
-		const char* buf = text.GetString();
+		const QByteArray text = m_pRemoveNoiseValueEdit->text().toUtf8();
+		const char* buf = text.constData();
 		char* end;
 		double sigma = strtod(buf, &end);
 		if (buf != end)
@@ -2652,12 +2339,12 @@ float CFacialSequenceDialog::ReadRemoveNoiseSigmaFromToolbar()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnPhonemesBeforeChange(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnPhonemesBeforeChange()
 {
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnPhonemesChange(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnPhonemesChange()
 {
 	if (!m_pContext)
 		return;
@@ -2691,7 +2378,7 @@ void CFacialSequenceDialog::OnPhonemesChange(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnPhonemesPreview(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnPhonemesPreview()
 {
 	if (!m_pContext || !m_pContext->pLibrary)
 		return;
@@ -2712,7 +2399,7 @@ void CFacialSequenceDialog::OnPhonemesPreview(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnPhonemesBake(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnPhonemesBake()
 {
 	CUndo undo("Remove Channel");
 	if (m_pContext)
@@ -2838,7 +2525,7 @@ void CFacialSequenceDialog::OnPhonemesBake(NMHDR* pNMHDR, LRESULT* pResult)
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnPhonemesClear(NMHDR* pNMHDR, LRESULT* pResult)
+void CFacialSequenceDialog::OnPhonemesClear()
 {
 	CUndo undo("Remove Channel");
 	if (m_pContext)
@@ -2894,7 +2581,7 @@ void CFacialSequenceDialog::ReloadPhonemeCtrl()
 			if (pSentence->GetWord(i, w))
 			{
 				CPhonemesCtrl::Word ctrlWord;
-				ctrlWord.text = w.sWord;
+				ctrlWord.text = QString::fromUtf8(w.sWord);
 				ctrlWord.time0 = w.startTime;
 				ctrlWord.time1 = w.endTime;
 				m_phonemesCtrl.AddWord(sentenceIndex, ctrlWord);
@@ -2934,16 +2621,16 @@ void CFacialSequenceDialog::LipSync(int waveformIndex)
 	if (!pSentence)
 		return;
 
-	CString wavFile = (pSequence && pSequence->GetSoundEntryCount() ? pSequence->GetSoundEntry(waveformIndex)->GetSoundFile() : "");
-	if (wavFile.IsEmpty())
+	string wavFile = (pSequence && pSequence->GetSoundEntryCount() ? pSequence->GetSoundEntry(waveformIndex)->GetSoundFile() : "");
+	if (wavFile.empty())
 		return;
-	wavFile = PathUtil::GamePathToCryPakPath(wavFile.GetString());
+	wavFile = PathUtil::GamePathToCryPakPath(wavFile);
 
-	CMultiLineStringDlg dlg("Enter Text for Lipsync");
+	CMultiLineStringDlg dlg("Enter Text for Lipsync", this);
 	dlg.SetString(pSentence->GetText());
 	if (dlg.DoModal() != IDOK)
 		return;
-	CString text = dlg.GetString();
+	const string text = dlg.GetString();
 
 	CUndo undo("LipSync");
 	if (m_pContext)
@@ -2952,9 +2639,11 @@ void CFacialSequenceDialog::LipSync(int waveformIndex)
 	if (m_waveCtrl)
 		m_waveCtrl.SetWaveformTextString(waveformIndex, text);
 
-	CWaitCursor wait;
+	QApplication::setOverrideCursor(Qt::WaitCursor);
+	const bool extractionSucceeded = DoPhonemeExtraction(wavFile, text, pSequence, waveformIndex);
+	QApplication::restoreOverrideCursor();
 
-	if (DoPhonemeExtraction(wavFile, text, pSequence, waveformIndex))
+	if (extractionSucceeded)
 		m_pContext->bSequenceModfied = true;
 	ReloadPhonemeCtrl();
 }
@@ -2999,7 +2688,7 @@ void CFacialSequenceDialog::ClearAllSoundEntries()
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CFacialSequenceDialog::DoPhonemeExtraction(CString wavFile, CString strText, IFacialAnimSequence* pSequence, int soundEntryIndex)
+bool CFacialSequenceDialog::DoPhonemeExtraction(const string& wavFile, const string& text, IFacialAnimSequence* pSequence, int soundEntryIndex)
 {
 	IFacialSentence* pSentence = (pSequence && pSequence->GetSoundEntryCount() ? pSequence->GetSoundEntry(soundEntryIndex)->GetSentence() : 0);
 	if (!pSentence)
@@ -3010,23 +2699,23 @@ bool CFacialSequenceDialog::DoPhonemeExtraction(CString wavFile, CString strText
 
 	// First try extracting phonemes using the text that has been passed in.
 	bool extractedPhonemes = false;
-	CString phonemeText;
-	if (analyzer.Analyze(wavFile, strText, &pOuSentenece))
+	string phonemeText;
+	if (analyzer.Analyze(wavFile.c_str(), text.c_str(), &pOuSentenece))
 	{
 		extractedPhonemes = true;
-		phonemeText = strText;
+		phonemeText = text;
 	}
 	else
 	{
-		CryLogAlways("Phoneme Extraction failed for file \"%s\"", wavFile.GetString());
-		CryLogAlways("  Used text was \"%s\"", strText);
+		CryLogAlways("Phoneme Extraction failed for file \"%s\"", wavFile.c_str());
+		CryLogAlways("  Used text was \"%s\"", text.c_str());
 		CryLogAlways("  Error message was \"%s\"", analyzer.GetLastError());
 	}
 
 	// If that failed, attempt to generate phonemes without the text.
 	if (!extractedPhonemes)
 	{
-		if (analyzer.Analyze(wavFile, "", &pOuSentenece))
+		if (analyzer.Analyze(wavFile.c_str(), "", &pOuSentenece))
 		{
 			extractedPhonemes = true;
 			phonemeText = "";
@@ -3042,7 +2731,7 @@ bool CFacialSequenceDialog::DoPhonemeExtraction(CString wavFile, CString strText
 	if (!extractedPhonemes)
 		return false;
 
-	pSentence->SetText(phonemeText);
+	pSentence->SetText(phonemeText.c_str());
 
 	pSentence->ClearAllPhonemes();
 	for (int w = 0; w < (int)pOuSentenece->nWordCount; w++)
@@ -3073,36 +2762,12 @@ bool CFacialSequenceDialog::DoPhonemeExtraction(CString wavFile, CString strText
 }
 
 //////////////////////////////////////////////////////////////////////////
-BOOL CFacialSequenceDialog::OnMouseWheel(UINT nFlags, short zDelta, CPoint pt)
+void CFacialSequenceDialog::wheelEvent(QWheelEvent* pEvent)
 {
-	CFacialEdContext::MoveToKeyDirection direction = (zDelta < 0 ? CFacialEdContext::MoveToKeyDirectionBackward : CFacialEdContext::MoveToKeyDirectionForward);
+	const CFacialEdContext::MoveToKeyDirection direction = (pEvent->angleDelta().y() < 0 ? CFacialEdContext::MoveToKeyDirectionBackward : CFacialEdContext::MoveToKeyDirectionForward);
 	if (m_pContext)
 		m_pContext->MoveToFrame(direction);
-	return TRUE;
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnBeginDrag(NMHDR* pNMHDR, LRESULT* pResult)
-{
-	NMTREEVIEW* pTreeViewNM = (NMTREEVIEW*)pNMHDR;
-	HTREEITEM hItem = m_channelsCtrl.HitTest(pTreeViewNM->ptDrag);
-	IFacialAnimChannel* pChannel = (IFacialAnimChannel*)m_channelsCtrl.GetItemData(hItem);
-	if (m_pContext && pChannel)
-		m_pContext->DoChannelDragDrop(pChannel);
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CFacialSequenceDialog::OnDestroy()
-{
-	if (m_pDropTarget)
-		delete m_pDropTarget;
-
-	if (m_waveCtrl)
-	{
-		while (m_waveCtrl.GetWaveformCount())
-			m_waveCtrl.DeleteWaveform(0);
-		m_waveCtrl.DeleteUnusedSounds();
-	}
+	pEvent->accept();
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -3111,7 +2776,7 @@ void CFacialSequenceDialog::UpdateSmoothSplineSigma()
 	string text;
 	text.Format("%0.4f", m_fSmoothingSigma);
 	if (m_pSmoothValueEdit)
-		m_pSmoothValueEdit->SetEditText(text.c_str());
+		m_pSmoothValueEdit->setText(QString::fromUtf8(text.c_str()));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -3120,7 +2785,7 @@ void CFacialSequenceDialog::UpdateKeyCleanupErrorMax()
 	string text;
 	text.Format("%0.4f", m_fKeyCleanupThreshold);
 	if (m_pCleanupKeysValueEdit)
-		m_pCleanupKeysValueEdit->SetEditText(text.c_str());
+		m_pCleanupKeysValueEdit->setText(QString::fromUtf8(text.c_str()));
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -3129,5 +2794,5 @@ void CFacialSequenceDialog::UpdateRemoveNoiseSigma()
 	string text;
 	text.Format("%0.4f", m_fNoiseThreshold);
 	if (m_pRemoveNoiseValueEdit)
-		m_pRemoveNoiseValueEdit->SetEditText(text.c_str());
+		m_pRemoveNoiseValueEdit->setText(QString::fromUtf8(text.c_str()));
 }

@@ -246,7 +246,7 @@ void CTerrainMoveTool::Move(bool bOnlyVegetation, bool bOnlyTerrain)
 {
 	// Move terrain area.
 	CUndo undo("Copy Area");
-	CWaitCursor wait;
+	CScopedWaitCursor wait;
 
 	bool isCopy = !m_moveObjects;
 	CHeightmap* pHeightmap = GetIEditorImpl()->GetHeightmap();
@@ -287,7 +287,7 @@ void CTerrainMoveTool::SetArchive(CXmlArchive* ar)
 	m_archive->root->getAttr("X2", x2);
 	m_archive->root->getAttr("Y2", y2);
 
-	m_srcRect.SetRect(x1, y1, x2, y2);
+	m_srcRect = { x1, y1, x2, y2 };
 }
 
 void CTerrainMoveTool::Select(int nBox)
@@ -335,7 +335,7 @@ void CTerrainMoveTool::OnManipulatorDrag(IDisplayViewport* view, ITransformManip
 		Vec3 pos = m_source.pos;
 		Vec3 val = dragData.accumulateDelta;
 
-		Vec3 max = pHeightmap->HmapToWorld(CPoint(pHeightmap->GetWidth(), pHeightmap->GetHeight()));
+		Vec3 max = pHeightmap->HmapToWorld(SEditorPoint(pHeightmap->GetWidth(), pHeightmap->GetHeight()));
 
 		if (m_target.isSelected)
 			pos = m_target.pos;

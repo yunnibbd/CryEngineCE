@@ -9,37 +9,27 @@
 #include <QWidget>
 
 class CHyperGraphDialog;
-class CXTPTaskPanel;
 class CHyperGraph;
 class CHyperFlowGraph;
+class QLabel;
 class QVarBlockPropertyTree;
-class QWinWidget;
 class QTextEdit;
 
 class CHGGraphPropsPanel : public QWidget
 {
 public:
-	CHGGraphPropsPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel);
-	~CHGGraphPropsPanel() override;
-
-	BOOL Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
+	CHGGraphPropsPanel(CHyperGraphDialog* pParent, QWidget* pWidgetParent = nullptr);
 
 	void SetGraph(CHyperGraph* pGraph);
 	void UpdateGraphProperties(CHyperGraph* pGraph);
 
 protected:
-	void Init(int nID);
 	void FillProps();
-	void ResizeProps(bool bHide = false);
 	void OnVarChange(IVariable* pVar);
 
 protected:
 	CHyperFlowGraph*        m_pGraph{ nullptr };
 	CHyperGraphDialog*      m_pParent{ nullptr };
-	CXTPTaskPanel*          m_pTaskPanel{ nullptr };
-	CXTPTaskPanelGroup*     m_pGroup{ nullptr };
-	CXTPTaskPanelGroupItem* m_pPropItem{ nullptr };
-	QWinWidget*             m_pHost{ nullptr };
 	QVarBlockPropertyTree*  m_pPropertyTree{ nullptr };
 
 	CSmartVariable<bool>    m_varEnabled;
@@ -53,24 +43,14 @@ protected:
 class CHGSelNodeInfoPanel : public QWidget
 {
 public:
-	CHGSelNodeInfoPanel(CHyperGraphDialog* pParent, CXTPTaskPanel* pPanel);
-	~CHGSelNodeInfoPanel() override;
-
-	BOOL Create(DWORD dwStyle, const CRect& rc, CWnd* pParentWnd, UINT nID);
+	CHGSelNodeInfoPanel(CHyperGraphDialog* pParent, QWidget* pWidgetParent = nullptr);
 
 	void SetNodeInfo(std::vector<CHyperNode*>& nodes);
 
 protected:
-	void Init(int nID);
-
 protected:
-	CHyperFlowGraph*        m_pGraph{ nullptr };
-	CHyperGraphDialog*      m_pParent{ nullptr };
-	CXTPTaskPanel*          m_pTaskPanel{ nullptr };
-	CXTPTaskPanelGroup*     m_pGroup{ nullptr };
-	CXTPTaskPanelItem*      m_pInfoItem{ nullptr };
-	CXTPTaskPanelGroupItem* m_pDescTitleHeaderItem{ nullptr };
-	CXTPTaskPanelGroupItem* m_pDescItem{ nullptr };
-	QWinWidget*             m_pHost{ nullptr };
-	QTextEdit*              m_pNodeDescription{ nullptr };
+	CHyperGraphDialog* m_pParent{ nullptr };
+	QLabel*            m_pInfoLabel{ nullptr };
+	QLabel*            m_pDescriptionLabel{ nullptr };
+	QTextEdit*         m_pNodeDescription{ nullptr };
 };
