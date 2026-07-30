@@ -12,7 +12,7 @@ import re
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, List, Optional, Sequence
+from typing import Iterator, List, Optional, Sequence, Tuple
 
 import check_mfc_free
 
@@ -201,7 +201,7 @@ class ScanResult:
     errors: List[str]
 
 
-def _scan_file(path: Path, cwd: Path) -> Iterator[tuple[Finding, bool]]:
+def _scan_file(path: Path, cwd: Path) -> Iterator[Tuple[Finding, bool]]:
     in_block_comment = False
     previous_line_has_marker = False
     display_path = check_mfc_free._display_path(path, cwd)
