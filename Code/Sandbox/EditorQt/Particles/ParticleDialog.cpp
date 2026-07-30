@@ -38,7 +38,6 @@
 #include <QContextMenuEvent>
 #include <QKeyEvent>
 #include <QMenu>
-#include <QPushButton>
 #include <QSplitter>
 #include <QTimer>
 #include <QTreeWidget>
@@ -257,24 +256,20 @@ void CParticleDialog::BuildParticleUi()
 	pRightSplitter->addWidget(m_pPropsTree);
 	pRightSplitter->setSizes({ 260, 360 });
 	GetContentSplitter()->addWidget(pRightSplitter);
-	GetContentSplitter()->setSizes({ 260, 740 });
+	GetContentSplitter()->setStretchFactor(0, 0);
+	GetContentSplitter()->setStretchFactor(1, 1);
+	GetContentSplitter()->setSizes({ 200, 1000 });
 
 	m_vars = m_pParticleUI->CreateVars();
 	m_pPropsTree->SetVarBlock(m_vars);
 	m_pPropsTree->setEnabled(false);
 
-	auto addActionButton = [this](const QString& text, const std::function<void()>& callback)
-	{
-		auto* pButton = new QPushButton(text, this);
-		connect(pButton, &QPushButton::clicked, this, [callback]() { callback(); });
-		GetToolBarLayout()->addWidget(pButton);
-	};
-	addActionButton(tr("Assign"), [this]() { OnAssignToSelection(); });
-	addActionButton(tr("From Selection"), [this]() { OnGetFromSelection(); });
-	addActionButton(tr("Enable"), [this]() { OnEnable(); });
-	addActionButton(tr("Enable All"), [this]() { OnEnableAll(); });
-	addActionButton(tr("Reset"), [this]() { OnResetParticles(); });
-	addActionButton(tr("Reload"), [this]() { OnReloadParticles(); });
+	AddPageToolBarAction("icons:General/Assign_To_Selection.ico", tr("Assign to Selection"), [this]() { OnAssignToSelection(); });
+	AddPageToolBarAction("icons:General/Get_From_Selection.ico", tr("Get from Selection"), [this]() { OnGetFromSelection(); });
+	AddPageToolBarAction("icons:General/Visibility_True.ico", tr("Enable Particle"), [this]() { OnEnable(); });
+	AddPageToolBarAction("icons:General/Tick.ico", tr("Enable All Particles"), [this]() { OnEnableAll(); });
+	AddPageToolBarAction("icons:General/Reset_Physics.ico", tr("Reset Particle"), [this]() { OnResetParticles(); });
+	AddPageToolBarAction("icons:General/Reload.ico", tr("Reload Particles"), [this]() { OnReloadParticles(); });
 }
 
 //////////////////////////////////////////////////////////////////////////

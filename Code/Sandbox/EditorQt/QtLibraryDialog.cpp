@@ -10,21 +10,63 @@
 #include "IUndoManager.h"
 #include "Util/Clipboard.h"
 
+#include <CryIcon.h>
 #include <PathUtils.h>
 
+#include <QAction>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
-#include <QPushButton>
+#include <QMenu>
+#include <QShowEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QTimer>
+#include <QToolBar>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
 namespace
 {
+class CLibraryComboBox final : public QComboBox
+{
+public:
+	using QComboBox::QComboBox;
+
+protected:
+	void showPopup() override
+	{
+		QMenu menu(this);
+		menu.setFixedWidth(width());
+		menu.setStyleSheet(QStringLiteral(
+			"QMenu { padding: 0px; }"
+			"QMenu::item { min-height: 20px; padding: 1px 6px 1px 24px; }"
+			"QMenu::item:selected { background-color: rgb(97, 172, 236); color: rgb(0, 0, 0); }"));
+
+		QAction* pCurrentAction = nullptr;
+		for (int index = 0; index < count(); ++index)
+		{
+			QAction* pAction = menu.addAction(itemText(index));
+			pAction->setCheckable(true);
+			pAction->setChecked(index == currentIndex());
+			pAction->setData(index);
+			if (pAction->isChecked())
+				pCurrentAction = pAction;
+		}
+
+		if (pCurrentAction)
+			menu.setActiveAction(pCurrentAction);
+
+		// The original editor's menu covered the combo while it was open. Apart
+		// from matching its placement, this keeps the selected check mark aligned
+		// with the closed control instead of adding a second row below it.
+		if (QAction* pSelectedAction = menu.exec(mapToGlobal(QPoint(0, 0))))
+			setCurrentIndex(pSelectedAction->data().toInt());
+	}
+};
+
 QString ToQString(const string& value)
 {
 	return QString::fromLocal8Bit(value.c_str());
@@ -35,12 +77,19 @@ string ToCryString(const QString& value)
 	return value.toLocal8Bit().constData();
 }
 
-QPushButton* AddButton(QHBoxLayout* pLayout, const QString& text, QWidget* pParent, const std::function<void()>& callback)
+QAction* AddToolBarAction(QToolBar* pToolBar, const char* szIcon, const QString& text, const std::function<void()>& callback)
 {
-	auto* pButton = new QPushButton(text, pParent);
-	QObject::connect(pButton, &QPushButton::clicked, pButton, [callback]() { callback(); });
-	pLayout->addWidget(pButton);
-	return pButton;
+	QAction* pAction = pToolBar->addAction(CryIcon(szIcon), text);
+	QObject::connect(pAction, &QAction::triggered, pAction, [callback]() { callback(); });
+	return pAction;
+}
+
+void ConfigureToolBar(QToolBar* pToolBar)
+{
+	pToolBar->setMovable(false);
+	pToolBar->setFloatable(false);
+	pToolBar->setIconSize(QSize(32, 32));
+	pToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
 }
 }
 
@@ -50,25 +99,51 @@ CQtLibraryDialog::CQtLibraryDialog(CBaseLibraryManager* pManager, QWidget* pPare
 {
 	auto* pRootLayout = new QVBoxLayout(this);
 	pRootLayout->setContentsMargins(4, 4, 4, 4);
-	pRootLayout->setSpacing(4);
+	pRootLayout->setSpacing(2);
 
-	m_pToolBarLayout = new QHBoxLayout;
-	m_pToolBarLayout->setContentsMargins(0, 0, 0, 0);
-	m_pLibraryCombo = new QComboBox(this);
-	m_pLibraryCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-	m_pToolBarLayout->addWidget(m_pLibraryCombo, 1);
-	AddButton(m_pToolBarLayout, tr("New Library"), this, [this]() { OnAddLibrary(); });
-	AddButton(m_pToolBarLayout, tr("Remove Library"), this, [this]() { OnRemoveLibrary(); });
-	AddButton(m_pToolBarLayout, tr("Load"), this, [this]() { OnLoadLibrary(); });
-	AddButton(m_pToolBarLayout, tr("Save All"), this, [this]() { OnSave(); });
-	m_pToolBarLayout->addSpacing(8);
-	AddButton(m_pToolBarLayout, tr("Add"), this, [this]() { OnAddItem(); });
-	AddButton(m_pToolBarLayout, tr("Delete"), this, [this]() { OnRemoveItem(); });
-	AddButton(m_pToolBarLayout, tr("Rename"), this, [this]() { OnRenameItem(); });
-	AddButton(m_pToolBarLayout, tr("Copy"), this, [this]() { OnCopy(); });
-	AddButton(m_pToolBarLayout, tr("Paste"), this, [this]() { OnPaste(); });
-	AddButton(m_pToolBarLayout, tr("Clone"), this, [this]() { OnClone(); });
-	pRootLayout->addLayout(m_pToolBarLayout);
+	// Preserve the original three adjacent toolbars rather than flattening all
+	// commands into one long row of text buttons.
+	auto* pToolBarContainer = new QWidget(this);
+	auto* pToolBarLayout = new QHBoxLayout(pToolBarContainer);
+	pToolBarLayout->setContentsMargins(0, 0, 0, 0);
+	pToolBarLayout->setSpacing(2);
+	auto* pLibraryToolBar = new QToolBar(pToolBarContainer);
+	m_pToolBar = new QToolBar(pToolBarContainer);
+	auto* pStandardToolBar = new QToolBar(pToolBarContainer);
+	pLibraryToolBar->setObjectName(QStringLiteral("DataBaseLibraryToolBar"));
+	m_pToolBar->setObjectName(QStringLiteral("DataBaseItemToolBar"));
+	pStandardToolBar->setObjectName(QStringLiteral("DataBaseStandardToolBar"));
+	ConfigureToolBar(pLibraryToolBar);
+	ConfigureToolBar(m_pToolBar);
+	ConfigureToolBar(pStandardToolBar);
+	pToolBarLayout->addWidget(pLibraryToolBar);
+	pToolBarLayout->addWidget(m_pToolBar);
+	pToolBarLayout->addWidget(pStandardToolBar);
+	pToolBarLayout->addStretch(1);
+
+	AddToolBarAction(pLibraryToolBar, "icons:General/Folder_Open.ico", tr("Load Library"), [this]() { OnLoadLibrary(); });
+	AddToolBarAction(pLibraryToolBar, "icons:General/File_Save.ico", tr("Save All Libraries"), [this]() { OnSave(); });
+	AddToolBarAction(pLibraryToolBar, "icons:General/Folder_Add.ico", tr("New Library"), [this]() { OnAddLibrary(); });
+	AddToolBarAction(pLibraryToolBar, "icons:General/Folder_Remove.ico", tr("Remove Library"), [this]() { OnRemoveLibrary(); });
+	m_pLibraryCombo = new CLibraryComboBox(pLibraryToolBar);
+	m_pLibraryCombo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+	m_pLibraryCombo->setMinimumContentsLength(12);
+	m_pLibraryCombo->setFixedWidth(150);
+	m_pLibraryCombo->setStyleSheet(QStringLiteral("QComboBox { padding: 2px 24px 2px 8px; }"));
+	pLibraryToolBar->addWidget(m_pLibraryCombo);
+	AddToolBarAction(pLibraryToolBar, "icons:General/Reload.ico", tr("Reload Libraries"), [this]() { Reload(); });
+
+	AddToolBarAction(m_pToolBar, "icons:General/File_Add.ico", tr("Add Item"), [this]() { OnAddItem(); });
+	AddToolBarAction(m_pToolBar, "icons:General/Duplicate.ico", tr("Clone Item"), [this]() { OnClone(); });
+	AddToolBarAction(m_pToolBar, "icons:General/Delete.ico", tr("Delete Item"), [this]() { OnRemoveItem(); });
+	m_pToolBar->addSeparator();
+
+	AddToolBarAction(pStandardToolBar, "icons:General/History_Undo.ico", tr("Undo"), []() { GetIEditorImpl()->GetIUndoManager()->Undo(); });
+	AddToolBarAction(pStandardToolBar, "icons:General/History_Redo.ico", tr("Redo"), []() { GetIEditorImpl()->GetIUndoManager()->Redo(); });
+	pStandardToolBar->addSeparator();
+	AddToolBarAction(pStandardToolBar, "icons:General/Copy.ico", tr("Copy"), [this]() { OnCopy(); });
+	AddToolBarAction(pStandardToolBar, "icons:General/Paste.ico", tr("Paste"), [this]() { OnPaste(); });
+	pRootLayout->addWidget(pToolBarContainer);
 
 	m_pContentSplitter = new QSplitter(Qt::Horizontal, this);
 	m_pTreeWidget = pTreeWidget ? pTreeWidget : new QTreeWidget;
@@ -90,9 +165,40 @@ CQtLibraryDialog::CQtLibraryDialog(CBaseLibraryManager* pManager, QWidget* pPare
 	GetIEditorImpl()->RegisterNotifyListener(this);
 }
 
+QAction* CQtLibraryDialog::AddPageToolBarAction(const char* szIcon, const QString& text, const std::function<void()>& callback)
+{
+	QAction* pAction = new QAction(CryIcon(szIcon), text, m_pToolBar);
+	connect(pAction, &QAction::triggered, pAction, [callback]() { callback(); });
+	m_pToolBar->addAction(pAction);
+	return pAction;
+}
+
 CQtLibraryDialog::~CQtLibraryDialog()
 {
 	GetIEditorImpl()->UnregisterNotifyListener(this);
+}
+
+void CQtLibraryDialog::showEvent(QShowEvent* pEvent)
+{
+	QWidget::showEvent(pEvent);
+	if (m_bInitialLayoutApplied)
+		return;
+	m_bInitialLayoutApplied = true;
+
+	// Splitter sizes set during construction are interpreted against the small
+	// pre-layout widget size. Apply the requested library pane width after the
+	// page receives its final geometry, without resetting later user resizing.
+	QTimer::singleShot(0, this, [this]()
+	{
+		if (m_pContentSplitter->count() < 2)
+			return;
+		const int availableWidth = m_pContentSplitter->width() - m_pContentSplitter->handleWidth();
+		if (availableWidth > 1)
+		{
+			const int treeWidth = qMin(m_initialTreeWidth, availableWidth - 1);
+			m_pContentSplitter->setSizes({ treeWidth, availableWidth - treeWidth });
+		}
+	});
 }
 
 void CQtLibraryDialog::SetActive(bool bActive)

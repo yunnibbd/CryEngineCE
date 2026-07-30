@@ -23,6 +23,7 @@ class CFlowGraphTokensCtrl;
 class CHyperGraphsTreeCtrl;
 class CHyperGraphComponentsReportCtrl;
 class CBaseObject;
+class CFlowGraphPanel;
 class QPoint;
 class QAction;
 class QMenu;
@@ -113,7 +114,6 @@ protected:
 	void OnFileNewLevelFGModule();
 	void OnFileImport();
 	void OnFileExport();
-	void OnFileExportSelection();
 	void OnEditGraphTokens();
 	void OnEditModuleInputsOutputs();
 	void OnGraphsRightClick();
@@ -192,6 +192,7 @@ private:
 	//! Load saved tool status, such as which panes were open.
 	void LoadPersonalization();
 	void SavePersonalization();
+	bool RestoreDockLayout();
 
 	void BuildInterface();
 	void BuildMenusAndToolbar(QVBoxLayout* pRootLayout);
@@ -219,12 +220,20 @@ private:
 	CFlowGraphSearchResultsCtrl*      m_pSearchResultsCtrl; //! panel with the sortable result list of the search.
 
 	CBreakpointsTreeCtrl*             m_pBreakpointsTreeCtrl; //! panel with the breakpoints list.
+	CFlowGraphPanel*                  m_pNodesDock;
+	CFlowGraphPanel*                  m_pGraphsDock;
+	CFlowGraphPanel*                  m_pPropertiesDock;
+	CFlowGraphPanel*                  m_pSearchDock;
+	CFlowGraphPanel*                  m_pSearchResultsDock;
+	CFlowGraphPanel*                  m_pBreakpointsDock;
 	QSplitter*                        m_pMainSplitter;
 	QSplitter*                        m_pLeftSplitter;
 	QSplitter*                        m_pRightSplitter;
+	QMenu*                            m_pViewMenu;
 	QAction*                          m_pPlayAction;
 	QAction*                          m_pStopAction;
 	QAction*                          m_pDebugAction;
+	QAction*                          m_pEraseDebugAction;
 	QAction*                          m_pStepAction;
 
 	CHGSelNodeInfoPanel*              m_pSelNodeInfo; //! panel with the selected node information. inside the Properties panel.

@@ -281,6 +281,8 @@ bool C2DViewport::CreateRenderContext(CRY_HWND hWnd)
 	m_graphicsPipelineDesc.shaderFlags = SHDF_SECONDARY_VIEWPORT | SHDF_ALLOWHDR | SHDF_FORWARD_MINIMAL;
 
 	m_graphicsPipelineKey = gEnv->pRenderer->CreateGraphicsPipeline(m_graphicsPipelineDesc);
+	if (width > 0 && height > 0)
+		gEnv->pRenderer->ResizePipelineAndContext(m_graphicsPipelineKey, m_displayContextKey, width, height);
 
 	m_bRenderContextCreated = true;
 	return true;
@@ -990,7 +992,8 @@ void C2DViewport::OnResize()
 	int height = 0;
 	GetDimensions(&width, &height);
 
-	gEnv->pRenderer->ResizeContext(m_displayContextKey, width, height);
+	if (m_bRenderContextCreated && width > 0 && height > 0)
+		gEnv->pRenderer->ResizePipelineAndContext(m_graphicsPipelineKey, m_displayContextKey, width, height);
 
 	GetClientRect(&m_rcClient);
 	CalculateViewTM();

@@ -10,10 +10,11 @@
 #include <functional>
 
 class CBaseLibraryManager;
+class QAction;
 class QComboBox;
-class QHBoxLayout;
-class QPushButton;
+class QShowEvent;
 class QSplitter;
+class QToolBar;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -66,11 +67,14 @@ protected:
 	void OnCut();
 
 	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
+	void showEvent(QShowEvent* pEvent) override;
 	void SyncLibraryCombo();
 
-	QHBoxLayout* GetToolBarLayout() const { return m_pToolBarLayout; }
+	QAction*     AddPageToolBarAction(const char* szIcon, const QString& text, const std::function<void()>& callback);
+	QToolBar*    GetToolBar() const { return m_pToolBar; }
 	QSplitter*   GetContentSplitter() const { return m_pContentSplitter; }
 	QTreeWidget* GetTreeWidget() const { return m_pTreeWidget; }
+	void         SetInitialTreeWidth(int width) { m_initialTreeWidth = width; }
 	CBaseLibraryItem* ItemFromTree(QTreeWidgetItem* pTreeItem) const;
 	void DoesItemExist(const string& itemName, bool& exists) const;
 	void DoesGroupExist(const string& groupName, bool& exists) const;
@@ -90,8 +94,10 @@ protected:
 private:
 	QTreeWidgetItem* CreateGroupItem(const string& name, const string& path, QTreeWidgetItem* pParent);
 
-	QHBoxLayout* m_pToolBarLayout { nullptr };
+	QToolBar*    m_pToolBar { nullptr };
 	QComboBox*   m_pLibraryCombo { nullptr };
 	QSplitter*   m_pContentSplitter { nullptr };
 	QTreeWidget* m_pTreeWidget { nullptr };
+	bool         m_bInitialLayoutApplied { false };
+	int          m_initialTreeWidth { 200 };
 };

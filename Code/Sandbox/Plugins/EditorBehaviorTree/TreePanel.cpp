@@ -9,16 +9,27 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QFileDialog>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMessageBox>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QVBoxLayout>
 
 TreePanel::TreePanel(CMainWindow* pMainWindow)
-	: m_pMainWindow(pMainWindow)
+	: QWidget(pMainWindow)
+	, m_pMainWindow(pMainWindow)
 	, m_propertiesAttachedToDocument(false)
 	, m_contextList()
 	, m_behaviorTreeNodeSerializationHints()
 	, m_lastOpenedFilePath()
 {
-	m_propertyTree = new QPropertyTreeLegacy(this);
+	auto* pRootLayout = new QVBoxLayout(this);
+	pRootLayout->setContentsMargins(0, 0, 0, 0);
+	pRootLayout->setSpacing(0);
+
+	m_pPages = new QStackedWidget(this);
+	m_propertyTree = new QPropertyTreeLegacy(m_pPages);
 	PropertyTreeStyle treeStyle(QPropertyTreeLegacy::defaultTreeStyle());
 	treeStyle.propertySplitter = false;
 	treeStyle.levelIndent = 1.0f;
@@ -27,8 +38,31 @@ TreePanel::TreePanel(CMainWindow* pMainWindow)
 	m_propertyTree->setTreeStyle(treeStyle);
 	m_propertyTree->setUndoEnabled(true);
 
-	setWidget(m_propertyTree);
-	setFeatures((QDockWidget::DockWidgetFeatures)(QDockWidget::AllDockWidgetFeatures & ~(QDockWidget::DockWidgetClosable | QDockWidget::DockWidgetFloatable | QDockWidget::DockWidgetMovable)));
+	m_pEmptyPage = new QWidget(m_pPages);
+	auto* pEmptyLayout = new QVBoxLayout(m_pEmptyPage);
+	pEmptyLayout->setContentsMargins(24, 24, 24, 24);
+	pEmptyLayout->addStretch();
+	auto* pEmptyLabel = new QLabel(tr("No behavior tree is open.\nCreate a new behavior tree or open an existing XML file."), m_pEmptyPage);
+	pEmptyLabel->setAlignment(Qt::AlignCenter);
+	pEmptyLabel->setWordWrap(true);
+	pEmptyLayout->addWidget(pEmptyLabel);
+	auto* pButtonLayout = new QHBoxLayout;
+	pButtonLayout->addStretch();
+	auto* pNewButton = new QPushButton(tr("New..."), m_pEmptyPage);
+	auto* pOpenButton = new QPushButton(tr("Open..."), m_pEmptyPage);
+	pButtonLayout->addWidget(pNewButton);
+	pButtonLayout->addWidget(pOpenButton);
+	pButtonLayout->addStretch();
+	pEmptyLayout->addLayout(pButtonLayout);
+	pEmptyLayout->addStretch();
+
+	m_pPages->addWidget(m_propertyTree);
+	m_pPages->addWidget(m_pEmptyPage);
+	pRootLayout->addWidget(m_pPages);
+	ShowEmptyState();
+
+	connect(pNewButton, &QPushButton::clicked, this, &TreePanel::OnWindowEvent_NewFile);
+	connect(pOpenButton, &QPushButton::clicked, this, static_cast<void (TreePanel::*)()>(&TreePanel::OnWindowEvent_OpenFile));
 	connect(m_propertyTree, SIGNAL(signalChanged()), this, SLOT(OnPropertyTreeDataChanged()));
 }
 
@@ -308,6 +342,7 @@ void TreePanel::DetachDocumentFromPropertyTree()
 		m_propertyTree->detach();
 		m_propertiesAttachedToDocument = false;
 	}
+	ShowEmptyState();
 }
 
 void TreePanel::ForceAttachDocumentToPropertyTree()
@@ -319,7 +354,17 @@ void TreePanel::ForceAttachDocumentToPropertyTree()
 	{
 		m_propertyTree->attach(Serialization::SStruct(m_behaviorTreeDocument));
 		m_propertiesAttachedToDocument = true;
+		m_pPages->setCurrentWidget(m_propertyTree);
 	}
+	else
+	{
+		ShowEmptyState();
+	}
+}
+
+void TreePanel::ShowEmptyState()
+{
+	m_pPages->setCurrentWidget(m_pEmptyPage);
 }
 
 void TreePanel::ForceApplyDocumentToPropertyTree()
@@ -329,4 +374,3 @@ void TreePanel::ForceApplyDocumentToPropertyTree()
 
 	m_propertyTree->apply();
 }
-

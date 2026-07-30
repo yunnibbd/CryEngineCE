@@ -29,7 +29,8 @@ CLensFlareView::CLensFlareView(QWidget* pParent)
 
 CLensFlareView::~CLensFlareView()
 {
-	CLensFlareEditor::GetLensFlareEditor()->UnregisterLensFlareItemChangeListener(this);
+	if (CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor())
+		pEditor->UnregisterLensFlareItemChangeListener(this);
 }
 
 void CLensFlareView::RenderObject(IMaterial*, const SRenderingPassInfo& passInfo)

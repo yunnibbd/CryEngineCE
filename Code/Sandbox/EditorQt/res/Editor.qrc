@@ -14,6 +14,8 @@
         <file>rename.ico</file>
         <file>minus.png</file>
         <file>editor_icon.ico</file>
+        <file>mann_tagdef_toolbar.bmp</file>
+        <file>mann_tagdef_tree.bmp</file>
     </qresource>
 	<qresource>
         <file>toolbar-drop-target.png</file>

@@ -98,6 +98,9 @@ public:
 	void Invalidate();
 	Item ItemAtGlobalPosition(const QPoint& globalPosition) const;
 
+protected:
+	void drawBranches(QPainter* pPainter, const QRect& rect, const QModelIndex& index) const override;
+
 private:
 	virtual void OnHyperGraphManagerEvent(EHyperGraphEvent event, IHyperGraph* pGraph, IHyperNode* pNode);
 

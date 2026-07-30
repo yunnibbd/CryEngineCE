@@ -25,6 +25,7 @@
 #include "Mannequin/FragmentTrack.h"
 #include "Mannequin/SequenceAnalyzerNodes.h"
 #include "Mannequin/MannDebugOptionsDialog.h"
+#include <QT/Widgets/QVarBlockPropertyTree.h>
 #include <QViewportPane.h>
 
 namespace
@@ -95,29 +96,37 @@ void CTransitionEditorPage::Initialize()
 	m_pKeyProperties = new CMannKeyPropertiesDlgFE();
 	m_pKeyProperties->SetKeysCtrl(&m_wndTrackPanel);
 	m_pKeyProperties->SetSequence(m_sequence.get());
+	m_pKeyProperties->SetPropertyHeaderHidden(true);
 	m_pTagsPanel = new CPropertiesPanel(this);
 	m_pTagsPanel->SetTitle("Preview Filter Tags");
+	m_pTagsPanel->GetPropertyCtrl()->setHeaderHidden(true);
 
 	m_pMainSplitter = new QSplitter(Qt::Vertical, this);
+	m_pMainSplitter->setChildrenCollapsible(false);
+	m_pMainSplitter->setHandleWidth(4);
 	m_pTopSplitter = new QSplitter(Qt::Horizontal, m_pMainSplitter);
+	m_pTopSplitter->setChildrenCollapsible(false);
+	m_pTopSplitter->setHandleWidth(4);
 	m_pTopSplitter->addWidget(m_pViewportWidget);
 	m_pTopSplitter->addWidget(m_pTagsPanel);
-	m_pTopSplitter->setSizes({ 700, 250 });
+	m_pTopSplitter->setSizes({ 405, 365 });
 	m_pTrackSplitter = new QSplitter(Qt::Horizontal, m_pMainSplitter);
+	m_pTrackSplitter->setChildrenCollapsible(false);
+	m_pTrackSplitter->setHandleWidth(4);
 	m_pTrackSplitter->addWidget(&m_wndNodes);
 	m_pTrackSplitter->addWidget(&m_wndTrackPanel);
 	m_pTrackSplitter->addWidget(m_pKeyProperties);
-	m_pTrackSplitter->setSizes({ 220, 580, 260 });
+	m_pTrackSplitter->setSizes({ 200, 290, 275 });
 	m_pMainSplitter->addWidget(m_pTopSplitter);
 	m_pMainSplitter->addWidget(m_pTrackSplitter);
-	m_pMainSplitter->setSizes({ 580, 260 });
+	m_pMainSplitter->setSizes({ 470, 200 });
 
 	auto* pLayout = new QVBoxLayout(this);
 	pLayout->setContentsMargins(0, 0, 0, 0);
 	pLayout->setSpacing(0);
 	InitToolbar();
-	pLayout->addWidget(m_pToolBar);
 	pLayout->addWidget(m_pMainSplitter, 1);
+	pLayout->addWidget(m_pToolBar);
 
 	const int timelineUnits = QSettings().value("Mannequin/TransitionEditor/TimelineUnits", m_wndTrackPanel.GetTickDisplayMode()).toInt();
 	if (timelineUnits != m_wndTrackPanel.GetTickDisplayMode())
@@ -176,7 +185,7 @@ void CTransitionEditorPage::SaveLayout(const XmlNodeRef& xmlLayout)
 
 void CTransitionEditorPage::LoadLayout(const XmlNodeRef& xmlLayout)
 {
-	int mainTop = 580, mainBottom = 260, viewport = 700, tags = 250, nodes = 220, timeline = 580, properties = 260;
+	int mainTop = 470, mainBottom = 200, viewport = 405, tags = 365, nodes = 200, timeline = 290, properties = 275;
 	xmlLayout->getAttr("TransitionMainTop", mainTop);
 	xmlLayout->getAttr("TransitionMainBottom", mainBottom);
 	xmlLayout->getAttr("TransitionViewport", viewport);

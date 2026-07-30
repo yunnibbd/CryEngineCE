@@ -11,7 +11,6 @@
 // Qt
 #include <QAction>
 #include <QCloseEvent>
-#include <QDockWidget>
 #include <QMenuBar>
 
 REGISTER_VIEWPANE_FACTORY(CMainWindow, "Behavior Tree Editor", "Tools", false);
@@ -22,13 +21,7 @@ CMainWindow::CMainWindow(QWidget* pParent)
 {
 
 	m_pTreePanel = new TreePanel(this);
-
-	m_pMainLayout = new QBoxLayout(QBoxLayout::TopToBottom, this);
-	m_pMainLayout->addWidget(m_pTreePanel);
-	m_pMainLayout->setMargin(0);
-	m_pMainLayout->setSpacing(0);
-
-	SetContent(m_pMainLayout);
+	SetContent(m_pTreePanel);
 	RegisterActions();
 
 	InitCVarsCallbacks();

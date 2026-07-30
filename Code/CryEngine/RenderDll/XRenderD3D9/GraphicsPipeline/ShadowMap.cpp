@@ -133,21 +133,24 @@ void CShadowMapStage::Init()
 #if defined(FEATURE_SVO_GI)
 			CSvoRenderer::GetRsmTextures(m_pRsmColorTex, m_pRsmNormalTex, m_pRsmPoolColorTex, m_pRsmPoolNormalTex);
 
-			if (!CTexture::IsTextureExist(m_pRsmColorTex))
-			{
-				pDummyRsmDepth = CTexture::GetOrCreateTextureObject("SVO_PRJ_DEPTH_DIRECTIONAL_LIGHT_DUMMY", 0, 0, 1,
-					m_pTexRT_ShadowPool->GetTextureType(),
-					m_pTexRT_ShadowPool->GetFlags(),
-					GetShadowTexFormat(shadowConfig, ePass_DirectionalLightRSM));
-			}
+			// RSM color targets are shared by all pipelines and can already be allocated at a
+			// different resolution when a secondary viewport creates its pipeline. Use
+			// pipeline-local dummy depth targets with matching dimensions for pass setup.
+			pDummyRsmDepth = CTexture::GetOrCreateTextureObject(
+				m_graphicsPipeline.MakeUniqueTexIdentifierName("SVO_PRJ_DEPTH_DIRECTIONAL_LIGHT_DUMMY").c_str(),
+				m_pRsmColorTex ? m_pRsmColorTex->GetWidth() : 0,
+				m_pRsmColorTex ? m_pRsmColorTex->GetHeight() : 0, 1,
+				m_pTexRT_ShadowPool->GetTextureType(),
+				m_pTexRT_ShadowPool->GetFlags(),
+				GetShadowTexFormat(shadowConfig, ePass_DirectionalLightRSM));
 
-			if (!CTexture::IsTextureExist(m_pRsmPoolColorTex))
-			{
-				pDummyRsmPoolDepth = CTexture::GetOrCreateTextureObject("SVO_PRJ_DEPTH_LOCAL_LIGHT_DUMMY", 0, 0, 1,
-					m_pTexRT_ShadowPool->GetTextureType(),
-					m_pTexRT_ShadowPool->GetFlags(),
-					GetShadowTexFormat(shadowConfig, ePass_LocalLightRSM));
-			}
+			pDummyRsmPoolDepth = CTexture::GetOrCreateTextureObject(
+				m_graphicsPipeline.MakeUniqueTexIdentifierName("SVO_PRJ_DEPTH_LOCAL_LIGHT_DUMMY").c_str(),
+				m_pRsmPoolColorTex ? m_pRsmPoolColorTex->GetWidth() : 0,
+				m_pRsmPoolColorTex ? m_pRsmPoolColorTex->GetHeight() : 0, 1,
+				m_pTexRT_ShadowPool->GetTextureType(),
+				m_pTexRT_ShadowPool->GetFlags(),
+				GetShadowTexFormat(shadowConfig, ePass_LocalLightRSM));
 #endif
 
 			// preallocate typically used passes (NOTE: at least one pass is needed for PSO compilation)

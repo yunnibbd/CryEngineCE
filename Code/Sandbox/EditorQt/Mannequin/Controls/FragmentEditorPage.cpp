@@ -4,10 +4,12 @@
 #include "FragmentEditorPage.h"
 
 #include <ICryMannequinEditor.h>
+#include <CryIcon.h>
 #include <QAction>
 #include <QCursor>
 #include <QLabel>
 #include <QMenu>
+#include <QPalette>
 #include <QSettings>
 #include <QShowEvent>
 #include <QSplitter>
@@ -25,6 +27,7 @@
 #include "Controls/PropertiesPanel.h"
 #include "Mannequin/MannequinPlayback.h"
 #include "Mannequin/MannDebugOptionsDialog.h"
+#include <QT/Widgets/QVarBlockPropertyTree.h>
 #include <QViewportPane.h>
 // For persistent debugging
 #include <CryGame/IGameFramework.h>
@@ -61,6 +64,12 @@ void CFragmentEditorPage::Initialize()
 	m_wndTrackPanel.SetTimeRange(0, 2.0f);
 	m_wndTrackPanel.SetTimeScale(100, 0);
 	m_wndTrackPanel.SetCurrTime(0);
+	QPalette trackPalette = m_wndTrackPanel.palette();
+	trackPalette.setColor(QPalette::Window, QColor(248, 248, 248));
+	trackPalette.setColor(QPalette::Base, QColor(248, 248, 248));
+	trackPalette.setColor(QPalette::WindowText, QColor(25, 25, 25));
+	trackPalette.setColor(QPalette::Text, QColor(25, 25, 25));
+	m_wndTrackPanel.setPalette(trackPalette);
 
 	m_modelViewport = new CMannequinModelViewport(eMEM_FragmentEditor);
 	m_modelViewport->SetType(ET_ViewportModel);
@@ -75,31 +84,49 @@ void CFragmentEditorPage::Initialize()
 	m_pKeyProperties = new CMannKeyPropertiesDlgFE();
 	m_pKeyProperties->SetKeysCtrl(&m_wndTrackPanel);
 	m_pKeyProperties->SetSequence(m_wndTrackPanel.GetSequence());
+	m_pKeyProperties->SetPropertyHeaderHidden(true);
 
 	m_pTagsPanel = new CPropertiesPanel(this);
 	m_pTagsPanel->SetTitle("Preview Filter Tags");
+	m_pTagsPanel->GetPropertyCtrl()->setHeaderHidden(true);
+	const auto titleLabels = m_pTagsPanel->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly);
+	if (!titleLabels.isEmpty())
+	{
+		QLabel* pTitle = titleLabels.front();
+		pTitle->setText(tr("Preview Filter Tags"));
+		pTitle->setFixedHeight(20);
+		pTitle->setStyleSheet(QStringLiteral(
+			"background-color: rgb(51, 51, 51); color: white; padding-left: 4px;"
+			"border: 1px solid rgb(24, 24, 24);"));
+	}
 
 	m_pMainSplitter = new QSplitter(Qt::Vertical, this);
+	m_pMainSplitter->setChildrenCollapsible(false);
+	m_pMainSplitter->setHandleWidth(4);
 	m_pTopSplitter = new QSplitter(Qt::Horizontal, m_pMainSplitter);
+	m_pTopSplitter->setChildrenCollapsible(false);
+	m_pTopSplitter->setHandleWidth(4);
 	m_pTopSplitter->addWidget(m_pViewportWidget);
 	m_pTopSplitter->addWidget(m_pTagsPanel);
-	m_pTopSplitter->setSizes({ 700, 250 });
+	m_pTopSplitter->setSizes({ 405, 365 });
 
 	m_pTrackSplitter = new QSplitter(Qt::Horizontal, m_pMainSplitter);
+	m_pTrackSplitter->setChildrenCollapsible(false);
+	m_pTrackSplitter->setHandleWidth(4);
 	m_pTrackSplitter->addWidget(&m_wndNodes);
 	m_pTrackSplitter->addWidget(&m_wndTrackPanel);
 	m_pTrackSplitter->addWidget(m_pKeyProperties);
-	m_pTrackSplitter->setSizes({ 220, 580, 260 });
+	m_pTrackSplitter->setSizes({ 200, 290, 275 });
 	m_pMainSplitter->addWidget(m_pTopSplitter);
 	m_pMainSplitter->addWidget(m_pTrackSplitter);
-	m_pMainSplitter->setSizes({ 580, 260 });
+	m_pMainSplitter->setSizes({ 470, 200 });
 
 	auto* pLayout = new QVBoxLayout(this);
 	pLayout->setContentsMargins(0, 0, 0, 0);
 	pLayout->setSpacing(0);
 	InitToolbar();
-	pLayout->addWidget(m_pToolBar);
 	pLayout->addWidget(m_pMainSplitter, 1);
+	pLayout->addWidget(m_pToolBar);
 
 	// Set up timeline units
 	int nTimelineUnits = QSettings().value("Mannequin/FragmentEditor/TimelineUnits", m_wndTrackPanel.GetTickDisplayMode()).toInt();
@@ -118,31 +145,42 @@ CFragmentEditorPage::~CFragmentEditorPage()
 void CFragmentEditorPage::InitToolbar()
 {
 	m_pToolBar = new QToolBar(this);
-	auto addAction = [this](const char* text, auto callback, bool checkable = false)
+	m_pToolBar->setMovable(false);
+	m_pToolBar->setFloatable(false);
+	m_pToolBar->setIconSize(QSize(16, 16));
+	m_pToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	m_pToolBar->setFixedHeight(29);
+	m_pToolBar->setStyleSheet(QStringLiteral("QToolBar { border-top: 1px solid rgb(28, 28, 28); spacing: 1px; }"));
+	m_pTimeLabel = new QLabel(m_pToolBar);
+	m_pTimeLabel->setMinimumWidth(98);
+	m_pTimeLabel->setAlignment(Qt::AlignCenter);
+	m_pTimeLabel->setStyleSheet(QStringLiteral(
+		"background-color: rgb(242, 242, 242); color: rgb(20, 20, 20);"
+		"border: 1px solid rgb(120, 120, 120); padding: 1px 5px; font-weight: bold;"));
+	m_pToolBar->addWidget(m_pTimeLabel);
+
+	auto addAction = [this](const char* szIcon, const char* text, auto callback, bool checkable = false)
 	{
-		QAction* pAction = m_pToolBar->addAction(tr(text));
+		QAction* pAction = m_pToolBar->addAction(CryIcon(szIcon), tr(text));
 		pAction->setCheckable(checkable);
 		connect(pAction, &QAction::triggered, this, callback);
 		return pAction;
 	};
-	addAction("Start", [this]() { OnGoToStart(); });
-	addAction("End", [this]() { OnGoToEnd(); });
-	m_pPlayAction = addAction("Play", [this]() { OnPlay(); }, true);
-	addAction("Speed", [this]() { OnPlayMenu(); });
-	m_pLoopAction = addAction("Loop", [this]() { OnLoop(); }, true);
-	m_pFirstPersonAction = addAction("1P", [this]() { OnToggle1P(); }, true);
-	addAction("Debug", [this]() { OnShowDebugOptions(); });
-	addAction("Time to Key", [this]() { OnSetTimeToKey(); });
-	addAction("Units", [this]() { OnToggleTimelineUnits(); });
-	addAction("Reload", [this]() { OnReloadAnimations(); });
-	m_pLookAtAction = addAction("Look At", [this]() { OnToggleLookat(); }, true);
-	m_pRotateAction = addAction("Rotate", [this]() { OnClickRotateLocator(); }, true);
-	m_pTranslateAction = addAction("Translate", [this]() { OnClickTranslateLocator(); }, true);
-	m_pAttachAction = addAction("Attach", [this]() { OnToggleAttachToEntity(); }, true);
-	m_pSceneRootsAction = addAction("Scene Roots", [this]() { OnToggleShowSceneRoots(); }, true);
-	m_pToolBar->addSeparator();
-	m_pTimeLabel = new QLabel(m_pToolBar);
-	m_pToolBar->addWidget(m_pTimeLabel);
+	addAction("icons:Trackview/Rewind_Backward_End.ico", "Start", [this]() { OnGoToStart(); });
+	addAction("icons:Trackview/Rewind_Forward_End.ico", "End", [this]() { OnGoToEnd(); });
+	m_pPlayAction = addAction("icons:common/animation_play.ico", "Play", [this]() { OnPlay(); }, true);
+	addAction("icons:ObjectTypes/Time_Clock.ico", "Speed", [this]() { OnPlayMenu(); });
+	m_pLoopAction = addAction("icons:Trackview/trackview_time_loop.ico", "Loop", [this]() { OnLoop(); }, true);
+	m_pFirstPersonAction = addAction("icons:General/Camera.ico", "1P", [this]() { OnToggle1P(); }, true);
+	addAction("icons:General/Debug.ico", "Debug", [this]() { OnShowDebugOptions(); });
+	addAction("icons:Trackview/Go_To_Next_Key.ico", "Time to Key", [this]() { OnSetTimeToKey(); });
+	addAction("icons:Trackview/Time_Snapping.ico", "Units", [this]() { OnToggleTimelineUnits(); });
+	addAction("icons:General/Reload.ico", "Reload", [this]() { OnReloadAnimations(); });
+	m_pLookAtAction = addAction("icons:common/animation_lookpose.ico", "Look At", [this]() { OnToggleLookat(); }, true);
+	m_pRotateAction = addAction("icons:Navigation/Basics_Rotate.ico", "Rotate", [this]() { OnClickRotateLocator(); }, true);
+	m_pTranslateAction = addAction("icons:Navigation/Basics_Move.ico", "Translate", [this]() { OnClickTranslateLocator(); }, true);
+	m_pAttachAction = addAction("icons:common/animation_attachement.ico", "Attach", [this]() { OnToggleAttachToEntity(); }, true);
+	m_pSceneRootsAction = addAction("icons:level_explorer_full_hierarchy.ico", "Scene Roots", [this]() { OnToggleShowSceneRoots(); }, true);
 	SetTimeDisplay(m_fTime);
 	ValidateToolbarButtonsState();
 }
@@ -168,7 +206,7 @@ void CFragmentEditorPage::SaveLayout(const XmlNodeRef& xmlLayout)
 
 void CFragmentEditorPage::LoadLayout(const XmlNodeRef& xmlLayout)
 {
-	int mainTop = 580, mainBottom = 260, viewport = 700, tags = 250, nodes = 220, timeline = 580, properties = 260;
+	int mainTop = 470, mainBottom = 200, viewport = 405, tags = 365, nodes = 200, timeline = 290, properties = 275;
 	xmlLayout->getAttr("FragmentMainTop", mainTop);
 	xmlLayout->getAttr("FragmentMainBottom", mainBottom);
 	xmlLayout->getAttr("FragmentViewport", viewport);
@@ -500,7 +538,18 @@ void CFragmentEditorPage::OnToggleShowSceneRoots()
 
 void CFragmentEditorPage::SetTimeDisplay(float time)
 {
-	m_pTimeLabel->setText(QString::number(time, 'f', 3));
+	const int fps = qMax(1, qRound(m_wndTrackPanel.GetSnapFps()));
+	const int totalFrames = qMax(0, qRound(time * fps));
+	const int frame = totalFrames % fps;
+	const int totalSeconds = totalFrames / fps;
+	const int seconds = totalSeconds % 60;
+	const int minutes = (totalSeconds / 60) % 60;
+	const int hours = totalSeconds / 3600;
+	m_pTimeLabel->setText(QStringLiteral("%1:%2:%3 (%4)")
+		.arg(hours, 2, 10, QLatin1Char('0'))
+		.arg(minutes, 2, 10, QLatin1Char('0'))
+		.arg(seconds, 2, 10, QLatin1Char('0'))
+		.arg(frame, 2, 10, QLatin1Char('0')));
 }
 
 void CFragmentEditorPage::UpdateToolbarState()

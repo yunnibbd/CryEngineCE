@@ -32,7 +32,8 @@ CLensFlareElementTree::CLensFlareElementTree(QWidget* pParent)
 
 CLensFlareElementTree::~CLensFlareElementTree()
 {
-	CLensFlareEditor::GetLensFlareEditor()->UnregisterLensFlareItemChangeListener(this);
+	if (CLensFlareEditor* pEditor = CLensFlareEditor::GetLensFlareEditor())
+		pEditor->UnregisterLensFlareItemChangeListener(this);
 }
 
 void CLensFlareElementTree::RegisterListener(ILensFlareChangeElementListener* pListener)

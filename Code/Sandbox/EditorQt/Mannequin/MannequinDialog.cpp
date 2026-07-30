@@ -17,11 +17,16 @@
 #include <IObjectManager.h>
 #include <PathUtils.h>
 #include <QT/Widgets/QWaitProgress.h>
+#include <QT/Widgets/QVarBlockPropertyTree.h>
 #include <Util/FileUtil.h>
 #include <QAction>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
 #include <QSplitter>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -37,6 +42,55 @@ static const char* kMannequin_setkeyproperty = "e_mannequin_setkeyproperty";
 
 namespace
 {
+	constexpr int kMannequinQtLayoutVersion = 2;
+
+	QWidget* CreateTabbedPane(QTabWidget* pTabs)
+	{
+		pTabs->setObjectName(QStringLiteral("MannequinDockTabs"));
+		pTabs->setTabPosition(QTabWidget::South);
+		pTabs->setDocumentMode(true);
+		pTabs->tabBar()->setExpanding(false);
+		pTabs->setStyleSheet(QStringLiteral(
+			"QTabWidget#MannequinDockTabs::pane { border: 1px solid rgb(24, 24, 24); }"
+			"QTabWidget#MannequinDockTabs QTabBar::tab {"
+			" background: rgb(78, 78, 78); color: rgb(225, 225, 225);"
+			" border: 1px solid rgb(105, 105, 105); padding: 2px 8px; min-height: 17px; }"
+			"QTabWidget#MannequinDockTabs QTabBar::tab:selected { background: rgb(94, 94, 94); color: white; }"));
+
+		auto* pContainer = new QFrame;
+		pContainer->setFrameShape(QFrame::NoFrame);
+		auto* pLayout = new QVBoxLayout(pContainer);
+		pLayout->setContentsMargins(0, 0, 0, 0);
+		pLayout->setSpacing(0);
+
+		auto* pTitleBar = new QWidget(pContainer);
+		pTitleBar->setFixedHeight(27);
+		pTitleBar->setStyleSheet(QStringLiteral(
+			"background-color: rgb(51, 51, 51); border-top: 1px solid rgb(91, 91, 91);"
+			"border-bottom: 1px solid rgb(28, 28, 28);"));
+		auto* pTitleLayout = new QHBoxLayout(pTitleBar);
+		pTitleLayout->setContentsMargins(5, 0, 5, 0);
+		pTitleLayout->setSpacing(4);
+		auto* pGrip = new QLabel(QStringLiteral("⋮"), pTitleBar);
+		pGrip->setFixedWidth(5);
+		pGrip->setStyleSheet(QStringLiteral("color: rgb(150, 150, 150); border: none; background: transparent;"));
+		pTitleLayout->addWidget(pGrip);
+		auto* pTitle = new QLabel(pTitleBar);
+		pTitle->setStyleSheet(QStringLiteral("color: white; border: none; background: transparent;"));
+		pTitleLayout->addWidget(pTitle, 1);
+
+		auto updateTitle = [pTabs, pTitle](int index)
+		{
+			pTitle->setText(index >= 0 ? pTabs->tabText(index) : QString());
+		};
+		QObject::connect(pTabs, &QTabWidget::currentChanged, pTitle, updateTitle);
+		updateTitle(pTabs->currentIndex());
+
+		pLayout->addWidget(pTitleBar);
+		pLayout->addWidget(pTabs, 1);
+		return pContainer;
+	}
+
 	void SetMannequinDialogKeyPropertyCmd(IConsoleCmdArgs* pArgs)
 	{
 		if (pArgs->GetArgCount() < 3)
@@ -947,12 +1001,6 @@ void CMannequinDialog::BuildMenus(QVBoxLayout* pRootLayout)
 	AddMenuAction(pPreviewMenu, ID_PREVIEWER_LOADSEQUENCE, "Load Sequence...", &CMannequinDialog::OnLoadSequence);
 	AddMenuAction(pPreviewMenu, ID_PREVIEWER_SAVESEQUENCE, "Save Sequence...", &CMannequinDialog::OnSaveSequence);
 
-	QMenu* pViewMenu = pMenuBar->addMenu(tr("View"));
-	AddMenuAction(pViewMenu, ID_VIEW_FRAGMENTEDITOR, "Fragment Editor", &CMannequinDialog::OnViewFragmentEditor);
-	AddMenuAction(pViewMenu, ID_VIEW_TRANSITIONEDITOR, "Transition Editor", &CMannequinDialog::OnViewTransitionEditor);
-	AddMenuAction(pViewMenu, ID_VIEW_PREVIEWER, "Previewer", &CMannequinDialog::OnViewPreviewer);
-	AddMenuAction(pViewMenu, ID_VIEW_ERRORREPORT, "Error Report", &CMannequinDialog::OnViewErrorReport);
-
 	QMenu* pToolsMenu = pMenuBar->addMenu(tr("Tools"));
 	AddMenuAction(pToolsMenu, ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONS, "List Used Animations...", &CMannequinDialog::OnToolsListUsedAnimations);
 	AddMenuAction(pToolsMenu, ID_MANNEQUIN_TOOLS_LISTUSEDANIMATIONSCURRENTPREVIEW, "List Used Animations (Current Preview)...", &CMannequinDialog::OnToolsListUsedAnimationsForCurrentPreview);
@@ -972,8 +1020,10 @@ void CMannequinDialog::BuildInterface()
 	BuildMenus(pRootLayout);
 
 	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
-	m_pBrowserTabs = new QTabWidget(m_pMainSplitter);
-	m_pEditorTabs = new QTabWidget(m_pMainSplitter);
+	m_pMainSplitter->setChildrenCollapsible(false);
+	m_pMainSplitter->setHandleWidth(4);
+	m_pBrowserTabs = new QTabWidget;
+	m_pEditorTabs = new QTabWidget;
 
 	m_wndFragmentEditorPage.Initialize();
 	m_wndTransitionEditorPage.Initialize();
@@ -985,9 +1035,25 @@ void CMannequinDialog::BuildInterface()
 
 	m_wndTagsPanel = new CPropertiesPanel(m_pFragmentSplitter);
 	m_wndTagsPanel->SetTitle("No Fragment Selected");
+	m_wndTagsPanel->GetPropertyCtrl()->setHeaderHidden(true);
+	m_wndTagsPanel->GetPropertyCtrl()->setStyleSheet(QStringLiteral(
+		"QTreeView { background-color: rgb(248, 248, 248); color: rgb(35, 35, 35); }"));
+	const auto titleLabels = m_wndTagsPanel->findChildren<QLabel*>(QString(), Qt::FindDirectChildrenOnly);
+	if (!titleLabels.isEmpty())
+	{
+		QLabel* pTitle = titleLabels.front();
+		pTitle->setText(tr("No Fragment Selected"));
+		pTitle->setAlignment(Qt::AlignCenter);
+		pTitle->setFixedHeight(22);
+		pTitle->setStyleSheet(QStringLiteral(
+			"background-color: rgb(0, 112, 145); color: white; font-weight: bold;"
+			"border: 1px solid rgb(24, 24, 24);"));
+	}
 	m_wndTagsPanel->setEnabled(false);
 	m_pFragmentSplitter->addWidget(m_wndTagsPanel);
-	m_pFragmentSplitter->setSizes({ 500, 250 });
+	m_pFragmentSplitter->setChildrenCollapsible(false);
+	m_pFragmentSplitter->setHandleWidth(4);
+	m_pFragmentSplitter->setSizes({ 410, 260 });
 	m_pBrowserTabs->addTab(m_pFragmentSplitter, tr("Fragments"));
 
 	m_wndSequenceBrowser = new CSequenceBrowser(m_wndPreviewerPage, m_pBrowserTabs);
@@ -1001,7 +1067,9 @@ void CMannequinDialog::BuildInterface()
 	m_previewerTab = m_pEditorTabs->addTab(&m_wndPreviewerPage, tr("Previewer"));
 	m_errorReportTab = m_pEditorTabs->addTab(m_wndErrorReport, tr("Mannequin Error Report"));
 
-	m_pMainSplitter->setSizes({ 300, 900 });
+	m_pMainSplitter->addWidget(CreateTabbedPane(m_pBrowserTabs));
+	m_pMainSplitter->addWidget(CreateTabbedPane(m_pEditorTabs));
+	m_pMainSplitter->setSizes({ 415, 775 });
 	pRootLayout->addWidget(m_pMainSplitter, 1);
 	SetContent(pRootLayout);
 
@@ -1050,6 +1118,7 @@ void CMannequinDialog::LoadLayoutFromXML()
 void CMannequinDialog::SaveLayoutToXML()
 {
 	XmlNodeRef xmlLayout = GetISystem()->CreateXmlNode("MannequinLayout");
+	xmlLayout->setAttr("QtLayoutVersion", kMannequinQtLayoutVersion);
 
 	// Panels
 	m_wndFragmentEditorPage.SaveLayout(xmlLayout);
@@ -1060,7 +1129,7 @@ void CMannequinDialog::SaveLayoutToXML()
 	xmlLayout->setAttr("MainLeft", mainSizes.value(0));
 	xmlLayout->setAttr("MainRight", mainSizes.value(1));
 	xmlLayout->setAttr("FragmentBrowser", fragmentSizes.value(0));
-	xmlLayout->setAttr("FragmentTags", fragmentSizes.value(1));
+	xmlLayout->setAttr("FragmentPaneTags", fragmentSizes.value(1));
 
 	// Checkboxes
 	m_wndFragmentBrowser->SaveLayout(xmlLayout);
@@ -1076,19 +1145,23 @@ void CMannequinDialog::LoadPanels()
 	{
 		return;
 	}
+	int layoutVersion = 0;
+	m_LayoutFromXML->getAttr("QtLayoutVersion", layoutVersion);
+	if (layoutVersion != kMannequinQtLayoutVersion)
+		return;
 
 	m_wndFragmentEditorPage.LoadLayout(m_LayoutFromXML);
 	m_wndTransitionEditorPage.LoadLayout(m_LayoutFromXML);
 	m_wndPreviewerPage.LoadLayout(m_LayoutFromXML);
 
-	int mainLeft = 300;
-	int mainRight = 900;
-	int fragmentBrowser = 500;
-	int fragmentTags = 250;
+	int mainLeft = 415;
+	int mainRight = 775;
+	int fragmentBrowser = 410;
+	int fragmentTags = 260;
 	m_LayoutFromXML->getAttr("MainLeft", mainLeft);
 	m_LayoutFromXML->getAttr("MainRight", mainRight);
 	m_LayoutFromXML->getAttr("FragmentBrowser", fragmentBrowser);
-	m_LayoutFromXML->getAttr("FragmentTags", fragmentTags);
+	m_LayoutFromXML->getAttr("FragmentPaneTags", fragmentTags);
 	m_pMainSplitter->setSizes({ mainLeft, mainRight });
 	m_pFragmentSplitter->setSizes({ fragmentBrowser, fragmentTags });
 }

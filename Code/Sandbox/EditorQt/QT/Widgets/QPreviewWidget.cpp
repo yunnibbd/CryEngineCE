@@ -270,6 +270,10 @@ bool QPreviewWidget::CreateContext()
 	// Create context.
 	if (m_pRenderer && !m_bContextCreated)
 	{
+		const qreal pixelRatio = devicePixelRatioF();
+		m_width = max(2, static_cast<int>(width() * pixelRatio));
+		m_height = max(2, static_cast<int>(height() * pixelRatio));
+
 		IRenderer::SDisplayContextDescription desc;
 
 		desc.handle = reinterpret_cast<HWND>(winId());
@@ -285,6 +289,7 @@ bool QPreviewWidget::CreateContext()
 		m_graphicsPipelineDesc.shaderFlags = SHDF_SECONDARY_VIEWPORT | SHDF_ALLOWHDR | SHDF_FORWARD_MINIMAL;
 
 		m_graphicsPipelineKey = m_pRenderer->CreateGraphicsPipeline(m_graphicsPipelineDesc);
+		m_pRenderer->ResizePipelineAndContext(m_graphicsPipelineKey, m_displayContextKey, m_width, m_height);
 
 		m_bContextCreated = true;
 
@@ -773,13 +778,12 @@ void QPreviewWidget::resizeEvent(QResizeEvent* ev)
 	if (cx == 0 || cy == 0)
 		return;
 
-	//ignore sizes when widget is invisible, just used to render pixmaps
-	if (isVisible())
+	m_width = cx;
+	m_height = cy;
+	if (m_bContextCreated)
 	{
-		m_width = cx;
-		m_height = cy;
+		gEnv->pRenderer->ResizePipelineAndContext(m_graphicsPipelineKey, m_displayContextKey, m_width, m_height);
 	}
-	gEnv->pRenderer->ResizeContext(m_displayContextKey, m_width, m_height);
 }
 
 void QPreviewWidget::SetCamera(const CCamera& camera)
@@ -794,8 +798,8 @@ void QPreviewWidget::SetCamera(const CCamera& camera)
 
 bool QPreviewWidget::Render()
 {
-	const auto clientWidth = width() * devicePixelRatioF();
-	const auto clientHeight = height() * devicePixelRatioF();
+	const int clientWidth = static_cast<int>(width() * devicePixelRatioF());
+	const int clientHeight = static_cast<int>(height() * devicePixelRatioF());
 	if (clientHeight < 2 || clientWidth < 2)
 	{
 		return false;
@@ -809,6 +813,12 @@ bool QPreviewWidget::Render()
 			{
 				return false;
 			}
+		}
+		else if (clientWidth != m_width || clientHeight != m_height)
+		{
+			m_width = clientWidth;
+			m_height = clientHeight;
+			m_pRenderer->ResizePipelineAndContext(m_graphicsPipelineKey, m_displayContextKey, m_width, m_height);
 		}
 
 		float tod = GetIEditorImpl()->GetCurrentMissionTime();

@@ -9,6 +9,7 @@
 #include "IEditorImpl.h"
 #include "Particles/ParticleDialog.h"
 
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -22,6 +23,9 @@ CDataBaseDialog::CDataBaseDialog(QWidget* pParent)
 	pLayout->setSpacing(0);
 
 	m_pTabWidget = new QTabWidget(this);
+	m_pTabWidget->setDocumentMode(true);
+	m_pTabWidget->tabBar()->setExpanding(false);
+	m_pTabWidget->tabBar()->setDrawBase(false);
 	pLayout->addWidget(m_pTabWidget);
 	SetContent(pLayout);
 

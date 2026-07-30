@@ -12,18 +12,20 @@
 #include <CryGame/IGameFramework.h>
 #include <ICryMannequin.h>
 
+#include <QAbstractSpinBox>
 #include <QDialogButtonBox>
 #include <QDropEvent>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
-#include <QStyle>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -52,6 +54,39 @@ qulonglong PointerToItemData(const void* pPointer)
 CTagDefinition* ItemDataToTagDefinition(const QListWidgetItem* pItem)
 {
 	return pItem ? reinterpret_cast<CTagDefinition*>(static_cast<quintptr>(pItem->data(Qt::UserRole).toULongLong())) : nullptr;
+}
+
+QPixmap LoadColorKeyedPixmap(const QString& resourcePath)
+{
+	QImage image(resourcePath);
+	if (image.isNull())
+		return QPixmap();
+
+	image = image.convertToFormat(QImage::Format_ARGB32);
+	for (int y = 0; y < image.height(); ++y)
+	{
+		QRgb* pPixel = reinterpret_cast<QRgb*>(image.scanLine(y));
+		for (int x = 0; x < image.width(); ++x, ++pPixel)
+		{
+			const QRgb color = *pPixel;
+			*pPixel = qRgba(qRed(color), qGreen(color), qBlue(color),
+				(qRed(color) == 255 && qGreen(color) == 0 && qBlue(color) == 255) ? 0 : 255);
+		}
+	}
+
+	return QPixmap::fromImage(image);
+}
+
+QIcon TagDefinitionToolbarIcon(int index)
+{
+	static const QPixmap toolbarStrip = LoadColorKeyedPixmap(QStringLiteral(":/icons/mann_tagdef_toolbar.bmp"));
+	return toolbarStrip.isNull() ? QIcon() : QIcon(toolbarStrip.copy(index * 16, 0, 16, 16));
+}
+
+QIcon TagDefinitionTreeIcon(int index)
+{
+	static const QPixmap treeStrip = LoadColorKeyedPixmap(QStringLiteral(":/icons/mann_tagdef_tree.bmp"));
+	return treeStrip.isNull() ? QIcon() : QIcon(treeStrip.copy(index * 16, 0, 16, 16));
 }
 }
 
@@ -175,31 +210,50 @@ void CMannTagDefEditorDialog::SetupUi()
 {
 	setWindowTitle(tr("Mannequin Tag Definitions Editor"));
 
-	auto createToolButton = [this](const QString& text, const QString& toolTip)
+	auto createToolButton = [this](int iconIndex, const QString& toolTip)
 	{
 		auto* pButton = new QToolButton(this);
-		pButton->setText(text);
+		pButton->setIcon(TagDefinitionToolbarIcon(iconIndex));
+		pButton->setIconSize(QSize(16, 16));
+		pButton->setFixedSize(20, 20);
 		pButton->setToolTip(toolTip);
-		pButton->setToolButtonStyle(Qt::ToolButtonTextOnly);
+		pButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
+		pButton->setAutoRaise(true);
+		pButton->setStyleSheet(QStringLiteral(
+			"QToolButton { border: 0; padding: 2px; background: transparent; }"
+			"QToolButton:hover { background: #555555; }"
+			"QToolButton:pressed, QToolButton:checked { background: #2b9ed1; }"));
 		return pButton;
 	};
 
 	auto* pTagDefsGroup = new QGroupBox(tr("Tag Definitions"), this);
 	auto* pTagDefsLayout = new QVBoxLayout(pTagDefsGroup);
+	pTagDefsLayout->setContentsMargins(8, 20, 8, 8);
+	pTagDefsLayout->setSpacing(4);
 	auto* pTagDefsToolbar = new QHBoxLayout();
-	m_pNewDefButton = createToolButton(tr("New"), tr("New Tag Definition"));
-	m_pFilterTagsButton = createToolButton(tr("Only *tags.xml"), tr("Show only tag definition files ending in tags.xml"));
+	pTagDefsToolbar->setContentsMargins(0, 0, 0, 0);
+	pTagDefsToolbar->setSpacing(0);
+	m_pNewDefButton = createToolButton(0, tr("New Tag Definition"));
+	m_pFilterTagsButton = createToolButton(6, tr("Show only tag definition files ending in tags.xml"));
 	m_pFilterTagsButton->setCheckable(true);
 	m_pFilterTagsButton->setChecked(true);
 	pTagDefsToolbar->addWidget(m_pNewDefButton);
 	pTagDefsToolbar->addWidget(m_pFilterTagsButton);
 	pTagDefsToolbar->addStretch();
 	m_pTagDefList = new QListWidget(pTagDefsGroup);
+	m_pTagDefList->setStyleSheet(QStringLiteral(
+		"QListWidget { border: 1px solid #777777; background: #333333; }"
+		"QListWidget:disabled { background: #333333; }"));
 	m_pTagDefList->setSelectionMode(QAbstractItemView::SingleSelection);
 	m_pTagDefList->setSortingEnabled(true);
 	m_pCurrentTagFile = new QLineEdit(pTagDefsGroup);
 	m_pCurrentTagFile->setReadOnly(true);
+	m_pCurrentTagFile->setFixedHeight(23);
+	m_pCurrentTagFile->setStyleSheet(QStringLiteral(
+		"QLineEdit { border: 2px solid #e0e0e0; background: #505050; padding: 0 3px; }"));
 	auto* pCurrentLayout = new QHBoxLayout();
+	pCurrentLayout->setContentsMargins(0, 0, 0, 0);
+	pCurrentLayout->setSpacing(5);
 	pCurrentLayout->addWidget(new QLabel(tr("Current:"), pTagDefsGroup));
 	pCurrentLayout->addWidget(m_pCurrentTagFile, 1);
 	pTagDefsLayout->addLayout(pTagDefsToolbar);
@@ -208,13 +262,17 @@ void CMannTagDefEditorDialog::SetupUi()
 
 	auto* pTagsGroup = new QGroupBox(tr("Tags"), this);
 	auto* pTagsLayout = new QVBoxLayout(pTagsGroup);
+	pTagsLayout->setContentsMargins(8, 20, 8, 8);
+	pTagsLayout->setSpacing(4);
 	auto* pTagsToolbar = new QHBoxLayout();
-	m_pNewGroupButton = createToolButton(tr("New Group"), tr("New Group"));
-	m_pEditGroupButton = createToolButton(tr("Edit Group"), tr("Rename Group"));
-	m_pDeleteGroupButton = createToolButton(tr("Delete Group"), tr("Delete Group"));
-	m_pNewTagButton = createToolButton(tr("New Tag"), tr("New Tag"));
-	m_pEditTagButton = createToolButton(tr("Edit Tag"), tr("Rename Tag"));
-	m_pDeleteTagButton = createToolButton(tr("Delete Tag"), tr("Delete Tag"));
+	pTagsToolbar->setContentsMargins(0, 0, 0, 0);
+	pTagsToolbar->setSpacing(0);
+	m_pNewGroupButton = createToolButton(2, tr("New Group"));
+	m_pEditGroupButton = createToolButton(3, tr("Rename Group"));
+	m_pDeleteGroupButton = createToolButton(4, tr("Delete Group"));
+	m_pNewTagButton = createToolButton(5, tr("New Tag"));
+	m_pEditTagButton = createToolButton(6, tr("Rename Tag"));
+	m_pDeleteTagButton = createToolButton(7, tr("Delete Tag"));
 	pTagsToolbar->addWidget(m_pNewGroupButton);
 	pTagsToolbar->addWidget(m_pEditGroupButton);
 	pTagsToolbar->addWidget(m_pDeleteGroupButton);
@@ -224,9 +282,20 @@ void CMannTagDefEditorDialog::SetupUi()
 	pTagsToolbar->addWidget(m_pDeleteTagButton);
 	pTagsToolbar->addStretch();
 	m_pTagsTree = new CTagDefTreeCtrl(this, pTagsGroup);
+	m_pTagsTree->setStyleSheet(QStringLiteral(
+		"QTreeWidget { border: 1px solid #777777; background: #333333; }"
+		"QTreeWidget:disabled { background: #333333; }"));
 	m_pPrioritySpin = new QSpinBox(pTagsGroup);
 	m_pPrioritySpin->setRange(0, 10);
+	m_pPrioritySpin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+	m_pPrioritySpin->setFixedSize(60, 23);
+	m_pPrioritySpin->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+	m_pPrioritySpin->setStyleSheet(QStringLiteral(
+		"QSpinBox { border: 2px solid #e0e0e0; background: #505050; padding: 0 3px; }"
+		"QSpinBox:disabled { border-color: #888888; color: #999999; }"));
 	auto* pPriorityLayout = new QHBoxLayout();
+	pPriorityLayout->setContentsMargins(0, 0, 0, 0);
+	pPriorityLayout->setSpacing(5);
 	pPriorityLayout->addWidget(new QLabel(tr("Priority:"), pTagsGroup));
 	pPriorityLayout->addWidget(m_pPrioritySpin);
 	pPriorityLayout->addStretch();
@@ -235,11 +304,17 @@ void CMannTagDefEditorDialog::SetupUi()
 	pTagsLayout->addLayout(pPriorityLayout);
 
 	auto* pEditorLayout = new QHBoxLayout();
+	pEditorLayout->setContentsMargins(0, 0, 0, 0);
+	pEditorLayout->setSpacing(7);
 	pEditorLayout->addWidget(pTagDefsGroup, 1);
-	pEditorLayout->addWidget(pTagsGroup, 2);
+	pEditorLayout->addWidget(pTagsGroup, 1);
 	auto* pButtons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
 	m_pOkButton = pButtons->button(QDialogButtonBox::Ok);
+	m_pOkButton->setFixedSize(72, 23);
+	pButtons->button(QDialogButtonBox::Cancel)->setFixedSize(72, 23);
 	auto* pMainLayout = new QVBoxLayout(this);
+	pMainLayout->setContentsMargins(7, 8, 7, 7);
+	pMainLayout->setSpacing(6);
 	pMainLayout->addLayout(pEditorLayout, 1);
 	pMainLayout->addWidget(pButtons);
 
@@ -260,7 +335,7 @@ void CMannTagDefEditorDialog::SetupUi()
 	connect(pButtons, &QDialogButtonBox::accepted, this, &CMannTagDefEditorDialog::OnOKButton);
 	connect(pButtons, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
-	resize(900, 600);
+	setFixedSize(529, 394);
 }
 
 void CMannTagDefEditorDialog::OnOKButton()
@@ -626,7 +701,7 @@ QTreeWidgetItem* CMannTagDefEditorDialog::AddGroupToTree(const char* pGroupName,
 {
 	auto* pItem = new QTreeWidgetItem(m_pTagsTree);
 	pItem->setText(0, QtUtil::ToQStringSafe(pGroupName));
-	pItem->setIcon(0, style()->standardIcon(QStyle::SP_DirIcon));
+	pItem->setIcon(0, TagDefinitionTreeIcon(0));
 	pItem->setData(0, eItemTypeRole, eGroupItem);
 	pItem->setData(0, eItemIdRole, static_cast<qulonglong>(groupId));
 	pItem->setData(0, ePreviousNameRole, pItem->text(0));
@@ -641,7 +716,7 @@ QTreeWidgetItem* CMannTagDefEditorDialog::AddTagToTree(const char* pTagName, Tag
 {
 	auto* pItem = pParent ? new QTreeWidgetItem(pParent) : new QTreeWidgetItem(m_pTagsTree);
 	pItem->setText(0, QtUtil::ToQStringSafe(pTagName));
-	pItem->setIcon(0, style()->standardIcon(QStyle::SP_FileIcon));
+	pItem->setIcon(0, TagDefinitionTreeIcon(1));
 	pItem->setData(0, eItemTypeRole, eTagItem);
 	pItem->setData(0, eItemIdRole, static_cast<qulonglong>(tagId));
 	pItem->setData(0, ePreviousNameRole, pItem->text(0));

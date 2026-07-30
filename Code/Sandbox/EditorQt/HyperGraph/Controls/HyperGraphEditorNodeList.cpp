@@ -7,6 +7,7 @@
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraph/FlowGraphNode.h"
 #include "HyperGraphEditorWnd.h"
+#include "FlowGraphTreeBranchRenderer.h"
 
 #include <CryIcon.h>
 
@@ -74,9 +75,17 @@ CHyperGraphComponentsReportCtrl::CHyperGraphComponentsReportCtrl(QWidget* pParen
 	setDragEnabled(true);
 	setDragDropMode(QAbstractItemView::DragOnly);
 	setRootIsDecorated(true);
+	setItemsExpandable(true);
 	setIndentation(15);
+	setStyleSheet(QStringLiteral("QTreeWidget::item { min-height: 20px; }"));
 	setUniformRowHeights(true);
 	setExpandsOnDoubleClick(true);
+}
+
+void CHyperGraphComponentsReportCtrl::drawBranches(QPainter* pPainter, const QRect& rect, const QModelIndex& index) const
+{
+	QTreeWidget::drawBranches(pPainter, rect, index);
+	FlowGraphTreeBranchRenderer::Draw(*this, pPainter, rect, index, QColor(104, 215, 142), Qt::SolidLine, false);
 }
 
 void CHyperGraphComponentsReportCtrl::SetSearchKeyword(const QString& keyword)

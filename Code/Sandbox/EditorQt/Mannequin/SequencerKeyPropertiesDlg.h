@@ -105,6 +105,7 @@ public:
 
 	void PopulateVariables();
 	void PopulateVariables(QVarBlockPropertyTree& propertyTree);
+	void SetPropertyHeaderHidden(bool hidden);
 	void OnKeySelectionChange() override;
 	void CreateAllVars();
 	void SetVarValue(const char* varName, const char* varValue);

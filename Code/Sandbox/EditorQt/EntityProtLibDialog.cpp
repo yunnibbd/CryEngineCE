@@ -24,8 +24,9 @@
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QMenu>
-#include <QPushButton>
+#include <QSizePolicy>
 #include <QSplitter>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
@@ -49,18 +50,21 @@ void CEntityProtLibDialog::BuildEntityUi()
 	pTree->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(pTree, &QWidget::customContextMenuRequested, this, &CEntityProtLibDialog::ShowTreeContextMenu);
 
-	auto* pDetails = new QWidget(GetContentSplitter());
+	auto* pDetails = new QWidget;
 	auto* pDetailsLayout = new QVBoxLayout(pDetails);
 	pDetailsLayout->setContentsMargins(0, 0, 0, 0);
+	pDetailsLayout->setSpacing(2);
 	m_pEntityClassCaption = new QLabel(pDetails);
 	m_pEntityClassCaption->setAlignment(Qt::AlignCenter);
 	m_pEntityClassCaption->setFrameShape(QFrame::StyledPanel);
+	m_pEntityClassCaption->setFixedHeight(30);
+	m_pEntityClassCaption->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 	pDetailsLayout->addWidget(m_pEntityClassCaption);
 
 	auto* pHorizontalSplitter = new QSplitter(Qt::Horizontal, pDetails);
-	auto* pPropertiesSplitter = new QSplitter(Qt::Vertical, pHorizontalSplitter);
-	m_pPropsTree = new QVarBlockPropertyTree(pPropertiesSplitter);
-	m_pArchetypeExtensionPropsTree = new QPropertyTreeLegacy(pPropertiesSplitter);
+	auto* pPropertiesSplitter = new QSplitter(Qt::Vertical);
+	m_pPropsTree = new QVarBlockPropertyTree;
+	m_pArchetypeExtensionPropsTree = new QPropertyTreeLegacy;
 	m_pArchetypeExtensionPropsTree->setUndoEnabled(true);
 	PropertyTreeStyle archetypeExtensionTreeStyle(QPropertyTreeLegacy::defaultTreeStyle());
 	archetypeExtensionTreeStyle.propertySplitter = false;
@@ -71,29 +75,53 @@ void CEntityProtLibDialog::BuildEntityUi()
 	connect(m_pArchetypeExtensionPropsTree, &QPropertyTreeLegacy::signalChanged, this, [this]() { OnArchetypeExtensionPropsChanged(); });
 	pPropertiesSplitter->addWidget(m_pPropsTree);
 	if (m_pEntitySystem->GetEntityArchetypeManagerExtension())
+	{
 		pPropertiesSplitter->addWidget(m_pArchetypeExtensionPropsTree);
+		pPropertiesSplitter->setStretchFactor(0, 1);
+		pPropertiesSplitter->setStretchFactor(1, 0);
+		pPropertiesSplitter->setSizes({ 1000, 10 });
+	}
 
-	auto* pPreviewSplitter = new QSplitter(Qt::Vertical, pHorizontalSplitter);
-	m_pObjectPropsTree = new QVarBlockPropertyTree(pPreviewSplitter);
-	m_pPreviewCtrl = new QPreviewWidget(QString(), pPreviewSplitter);
+	auto* pPreviewSplitter = new QSplitter(Qt::Vertical);
+	m_pObjectPropsTree = new QVarBlockPropertyTree;
+	m_pPreviewCtrl = new QPreviewWidget(QString());
 	pPreviewSplitter->addWidget(m_pObjectPropsTree);
 	pPreviewSplitter->addWidget(m_pPreviewCtrl);
+	pPreviewSplitter->setStretchFactor(0, 3);
+	pPreviewSplitter->setStretchFactor(1, 1);
+	pPreviewSplitter->setSizes({ 300, 100 });
 	pHorizontalSplitter->addWidget(pPropertiesSplitter);
 	pHorizontalSplitter->addWidget(pPreviewSplitter);
+	pHorizontalSplitter->setStretchFactor(0, 0);
+	pHorizontalSplitter->setStretchFactor(1, 1);
+	pHorizontalSplitter->setSizes({ 400, 1000 });
 	pDetailsLayout->addWidget(pHorizontalSplitter, 1);
 	GetContentSplitter()->addWidget(pDetails);
-	GetContentSplitter()->setSizes({ 250, 750 });
+	GetContentSplitter()->setStretchFactor(0, 0);
+	GetContentSplitter()->setStretchFactor(1, 1);
+	GetContentSplitter()->setSizes({ 200, 1000 });
 
-	auto addActionButton = [this](const QString& text, const std::function<void()>& callback)
+	AddPageToolBarAction("icons:General/Assign_To_Selection.ico", tr("Assign to Selected Objects"), [this]() { OnAssignToSelection(); });
+	AddPageToolBarAction("icons:General/Go_To_Selection.ico", tr("Select Assigned Objects"), [this]() { OnSelectAssignedObjects(); });
+	AddPageToolBarAction("icons:General/Reload.ico", tr("Reload Entity Script"), [this]() { OnReloadEntityScript(); });
+
+	QTimer::singleShot(0, this, [pHorizontalSplitter, pPropertiesSplitter, pPreviewSplitter]()
 	{
-		auto* pButton = new QPushButton(text, this);
-		connect(pButton, &QPushButton::clicked, this, [callback]() { callback(); });
-		GetToolBarLayout()->addWidget(pButton);
-	};
-	addActionButton(tr("Assign"), [this]() { OnAssignToSelection(); });
-	addActionButton(tr("Select Assigned"), [this]() { OnSelectAssignedObjects(); });
-	addActionButton(tr("Reload Script"), [this]() { OnReloadEntityScript(); });
-	addActionButton(tr("Change Class"), [this]() { OnChangeEntityClass(); });
+		auto setFirstPaneSize = [](QSplitter* pSplitter, int firstPaneSize)
+		{
+			if (pSplitter->count() < 2)
+				return;
+			const int extent = (pSplitter->orientation() == Qt::Horizontal ? pSplitter->width() : pSplitter->height()) - pSplitter->handleWidth();
+			if (extent <= 1)
+				return;
+			const int firstSize = qBound(1, firstPaneSize, extent - 1);
+			pSplitter->setSizes({ firstSize, extent - firstSize });
+		};
+
+		setFirstPaneSize(pHorizontalSplitter, 400);
+		setFirstPaneSize(pPropertiesSplitter, pPropertiesSplitter->height() - pPropertiesSplitter->handleWidth() - 10);
+		setFirstPaneSize(pPreviewSplitter, (pPreviewSplitter->height() - pPreviewSplitter->handleWidth()) * 3 / 4);
+	});
 }
 
 void CEntityProtLibDialog::OnAddPrototype()

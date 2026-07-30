@@ -14,10 +14,12 @@
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraphEditorWnd.h"
+#include "FlowGraphTreeBranchRenderer.h"
 
 #include "Objects/EntityObject.h"
 #include "Objects/PrefabObject.h"
 
+#include <CryIcon.h>
 #include <QPalette>
 #include <QStyle>
 
@@ -78,6 +80,11 @@ CHyperGraphsTreeCtrl::CHyperGraphsTreeCtrl(QWidget* pParent)
 	setHeaderHidden(true);
 	setSelectionMode(QAbstractItemView::ExtendedSelection);
 	setContextMenuPolicy(Qt::CustomContextMenu);
+	setRootIsDecorated(true);
+	setItemsExpandable(true);
+	setIndentation(20);
+	setStyleSheet(QStringLiteral("QTreeWidget::item { min-height: 20px; }"));
+	setUniformRowHeights(true);
 	GetIEditorImpl()->GetFlowGraphManager()->AddListener(this);
 }
 
@@ -85,6 +92,12 @@ CHyperGraphsTreeCtrl::CHyperGraphsTreeCtrl(QWidget* pParent)
 CHyperGraphsTreeCtrl::~CHyperGraphsTreeCtrl()
 {
 	GetIEditorImpl()->GetFlowGraphManager()->RemoveListener(this);
+}
+
+void CHyperGraphsTreeCtrl::drawBranches(QPainter* pPainter, const QRect& rect, const QModelIndex& index) const
+{
+	QTreeWidget::drawBranches(pPainter, rect, index);
+	FlowGraphTreeBranchRenderer::Draw(*this, pPainter, rect, index);
 }
 
 
@@ -145,10 +158,32 @@ void CHyperGraphsTreeCtrl::SetItemImage(Item pItem, int image)
 
 	const bool hasError = image >= eFGI_ErrorOffset;
 	const int baseImage = hasError ? image - eFGI_ErrorOffset : image;
-	QStyle::StandardPixmap pixmap = baseImage == eFGI_Folder ? QStyle::SP_DirIcon : QStyle::SP_FileIcon;
+
+	static const char* const icons[] =
+	{
+		"icons:ObjectTypes/node_flowgraph_entities.ico",
+		"icons:ObjectTypes/node_flowgraph_ai.ico",
+		"icons:ObjectTypes/node_flowgraph_ui.ico",
+		"icons:ObjectTypes/node_flowgraph_N.ico",
+		"icons:ObjectTypes/node_flowgraph_custom-actions.ico",
+		"icons:ObjectTypes/node_flowgraph_fx.ico",
+		"icons:ObjectTypes/node_flowgraph_fg.ico",
+		"icons:ObjectTypes/node_flowgraph_folder.ico",
+		"icons:ObjectTypes/node_flowgraph_question.ico",
+	};
+
 	if (hasError)
-		pixmap = QStyle::SP_MessageBoxCritical;
-	pItem->setIcon(0, style()->standardIcon(pixmap));
+	{
+		pItem->setIcon(0, style()->standardIcon(QStyle::SP_MessageBoxCritical));
+	}
+	else if (baseImage >= eFGI_Entity && baseImage <= eFGI_Disabled)
+	{
+		pItem->setIcon(0, CryIcon(icons[baseImage]));
+	}
+	else
+	{
+		pItem->setIcon(0, CryIcon("icons:ObjectTypes/node_flowgraph_question.ico"));
+	}
 }
 
 bool CHyperGraphsTreeCtrl::ItemHasChildren(Item pItem) const

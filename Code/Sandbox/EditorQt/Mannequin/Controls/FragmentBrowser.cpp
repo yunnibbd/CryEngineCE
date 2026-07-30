@@ -17,6 +17,7 @@
 #include "Controls/QuestionDialog.h"
 #include "Mannequin/MannequinUtil.h"
 
+#include <CryIcon.h>
 #include <QAction>
 #include <QDrag>
 #include <QDragEnterEvent>
@@ -26,6 +27,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QMenu>
 #include <QMimeData>
 #include <QScrollBar>
@@ -203,8 +205,8 @@ CFragmentBrowser::CFragmentBrowser(CMannFragmentEditor& fragEditor, QWidget* pPa
 	, m_editFilterTags(this)
 	, m_editFilterFragmentIDs(this)
 	, m_editAnimClipFilter(this)
-	, m_chkShowSubFolders(tr("Subfolders"), this)
-	, m_chkShowEmptyFolders(tr("Empty folders"), this)
+	, m_chkShowSubFolders(tr("Sub Folders"), this)
+	, m_chkShowEmptyFolders(tr("Show Empty"), this)
 	, m_newEntry(this)
 	, m_deleteEntry(this)
 	, m_editEntry(this)
@@ -236,41 +238,81 @@ CFragmentBrowser::~CFragmentBrowser()
 void CFragmentBrowser::BuildUi()
 {
 	auto* pLayout = new QVBoxLayout(this);
-	pLayout->setContentsMargins(2, 2, 2, 2);
-	pLayout->setSpacing(2);
+	pLayout->setContentsMargins(7, 6, 7, 4);
+	pLayout->setSpacing(3);
 	m_treeCtrl.SetBrowser(this);
-	pLayout->addWidget(&m_cbContext);
+
+	auto* pControls = new QGridLayout;
+	pControls->setContentsMargins(0, 0, 0, 0);
+	pControls->setHorizontalSpacing(5);
+	pControls->setVerticalSpacing(3);
+	pControls->addWidget(new QLabel(tr("Context:"), this), 0, 0);
+	pControls->addWidget(&m_cbContext, 0, 1, 1, 2);
 	m_CurrFile.setReadOnly(true);
-	m_CurrFile.setPlaceholderText(tr("Animation database"));
-	pLayout->addWidget(&m_CurrFile);
+	m_CurrFile.setFrame(false);
+	m_CurrFile.setPlaceholderText(QString());
+	m_CurrFile.setStyleSheet(QStringLiteral("QLineEdit { background: transparent; border: none; padding: 0px 2px; }"));
+	pControls->addWidget(new QLabel(tr("Current ADB:"), this), 1, 0);
+	pControls->addWidget(&m_CurrFile, 1, 1, 1, 2);
 
-	m_editFilterFragmentIDs.setPlaceholderText(tr("Fragment ID filter"));
-	m_editFilterTags.setPlaceholderText(tr("Tag filter"));
-	m_editAnimClipFilter.setPlaceholderText(tr("Animation filter"));
-	pLayout->addWidget(&m_editFilterFragmentIDs);
-	pLayout->addWidget(&m_editFilterTags);
-	pLayout->addWidget(&m_editAnimClipFilter);
+	m_editFilterFragmentIDs.setPlaceholderText(QString::fromUtf8(DEFAULT_FRAGMENT_ID_FILTER_TEXT.c_str()));
+	m_editFilterTags.setPlaceholderText(QString::fromUtf8(DEFAULT_TAG_FILTER_TEXT.c_str()));
+	m_editAnimClipFilter.setPlaceholderText(QString::fromUtf8(DEFAULT_ANIM_CLIP_FILTER_TEXT.c_str()));
+	const QString filterStyle = QStringLiteral(
+		"QLineEdit { background-color: rgb(248, 248, 248); color: rgb(55, 55, 55);"
+		" border: 1px solid rgb(135, 135, 135); padding: 1px 4px; }");
+	for (QLineEdit* pFilter : { &m_editFilterFragmentIDs, &m_editFilterTags, &m_editAnimClipFilter })
+	{
+		pFilter->setStyleSheet(filterStyle);
+		pFilter->setFixedHeight(22);
+	}
+	auto addFilterRow = [this, pControls](int row, const char* szIcon, QLineEdit* pFilter, QWidget* pOption)
+	{
+		auto* pIcon = new QLabel(this);
+		pIcon->setPixmap(CryIcon(szIcon).pixmap(16, 16));
+		pIcon->setFixedSize(20, 20);
+		pIcon->setAlignment(Qt::AlignCenter);
+		pControls->addWidget(pIcon, row, 0, Qt::AlignCenter);
+		pControls->addWidget(pFilter, row, 1);
+		if (pOption)
+			pControls->addWidget(pOption, row, 2);
+	};
+	addFilterRow(2, "icons:General/Filter.ico", &m_editFilterFragmentIDs, &m_chkShowSubFolders);
+	addFilterRow(3, "icons:General/Search.ico", &m_editFilterTags, &m_chkShowEmptyFolders);
+	addFilterRow(4, "icons:common/assets_animation.ico", &m_editAnimClipFilter, nullptr);
+	pControls->setColumnStretch(1, 1);
+	pControls->setColumnMinimumWidth(2, 105);
+	pLayout->addLayout(pControls);
 
-	auto* pOptions = new QHBoxLayout();
-	pOptions->addWidget(&m_chkShowSubFolders);
-	pOptions->addWidget(&m_chkShowEmptyFolders);
-	pLayout->addLayout(pOptions);
+	m_treeCtrl.setMinimumHeight(120);
 	pLayout->addWidget(&m_treeCtrl, 1);
 
-	auto setupButton = [](QToolButton& button, const QString& text, const QString& tip)
+	auto setupButton = [](QToolButton& button, const char* szIcon, const QString& text, const QString& tip)
 	{
+		button.setIcon(CryIcon(szIcon));
+		button.setIconSize(QSize(16, 16));
 		button.setText(text);
 		button.setToolTip(tip);
-		button.setToolButtonStyle(Qt::ToolButtonTextOnly);
+		button.setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+		button.setMinimumHeight(23);
+		button.setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		button.setStyleSheet(QStringLiteral(
+			"QToolButton { background-color: rgb(245, 245, 245); color: rgb(55, 55, 55);"
+			" border: 1px solid rgb(155, 155, 155); padding: 1px 4px; }"
+			"QToolButton:disabled { background-color: rgb(238, 238, 238); color: rgb(130, 130, 130); }"
+			"QToolButton:hover { background-color: rgb(220, 235, 247); }"));
 	};
-	setupButton(m_newEntry, tr("New Entry"), tr("New Fragment Entry"));
-	setupButton(m_deleteEntry, tr("Delete Entry"), tr("Delete Fragment Entry"));
-	setupButton(m_editEntry, tr("Edit Entry"), tr("Edit Fragment Entries"));
-	setupButton(m_newID, tr("New ID"), tr("New Fragment ID"));
-	setupButton(m_deleteID, tr("Delete ID"), tr("Delete Fragment ID"));
-	setupButton(m_renameID, tr("Rename ID"), tr("Rename Fragment ID"));
-	setupButton(m_tagDefEditor, tr("Tag Definitions"), tr("Open Tag Definition Editor"));
+	setupButton(m_newEntry, "icons:General/File_Add.ico", tr("New"), tr("New Fragment Entry"));
+	setupButton(m_deleteEntry, "icons:General/Delete.ico", tr("Delete..."), tr("Delete Fragment Entry"));
+	setupButton(m_editEntry, "icons:General/Edit.ico", tr("Edit"), tr("Edit Fragment Entries"));
+	setupButton(m_newID, "icons:General/Folder_Add.ico", tr("New ID..."), tr("New Fragment ID"));
+	setupButton(m_deleteID, "icons:General/Folder_Remove.ico", tr("Delete ID..."), tr("Delete Fragment ID"));
+	setupButton(m_renameID, "icons:General/Edit.ico", tr("Edit ID..."), tr("Rename Fragment ID"));
+	setupButton(m_tagDefEditor, "icons:General/Edit.ico", tr("Tag Definition Editor..."), tr("Open Tag Definition Editor"));
 	auto* pButtons = new QGridLayout();
+	pButtons->setContentsMargins(0, 0, 0, 0);
+	pButtons->setHorizontalSpacing(3);
+	pButtons->setVerticalSpacing(3);
 	pButtons->addWidget(&m_newEntry, 0, 0);
 	pButtons->addWidget(&m_deleteEntry, 0, 1);
 	pButtons->addWidget(&m_editEntry, 0, 2);

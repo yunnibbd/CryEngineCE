@@ -5,13 +5,14 @@
 #include "BehaviorTreeDocument.h"
 
 #include <QPropertyTreeLegacy/ContextList.h>
-#include <QDockWidget>
+#include <QWidget>
 
 class QPropertyTreeLegacy;
+class QStackedWidget;
 
 class CMainWindow;
 
-class TreePanel : public QDockWidget
+class TreePanel : public QWidget
 {
 	Q_OBJECT
 
@@ -59,13 +60,16 @@ private:
 	void               DetachDocumentFromPropertyTree();
 	void               ForceAttachDocumentToPropertyTree();
 	void               ForceApplyDocumentToPropertyTree();
+	void               ShowEmptyState();
 
 	void               ReserializeDocumentIntoPropertyTree();
 
 private:
 	CMainWindow*                         m_pMainWindow;
 
-	QPropertyTreeLegacy*                       m_propertyTree;
+	QPropertyTreeLegacy*                 m_propertyTree;
+	QStackedWidget*                      m_pPages;
+	QWidget*                             m_pEmptyPage;
 
 	BehaviorTreeDocument                 m_behaviorTreeDocument;
 	bool                                 m_propertiesAttachedToDocument;

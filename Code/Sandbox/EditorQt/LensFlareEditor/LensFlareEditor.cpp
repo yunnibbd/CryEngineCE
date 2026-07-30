@@ -22,13 +22,54 @@
 #include <IObjectManager.h>
 #include <Util/Clipboard.h>
 
+#include <CryIcon.h>
 #include <QApplication>
 #include <QDialogButtonBox>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
 #include <QMenu>
-#include <QPushButton>
 #include <QSplitter>
+#include <QTimer>
 #include <QTreeWidgetItemIterator>
 #include <QVBoxLayout>
+
+namespace
+{
+QWidget* CreateLensFlarePanel(const QString& title, QWidget* pContent)
+{
+	auto* pPanel = new QFrame;
+	pPanel->setFrameShape(QFrame::StyledPanel);
+	auto* pPanelLayout = new QVBoxLayout(pPanel);
+	pPanelLayout->setContentsMargins(0, 0, 0, 0);
+	pPanelLayout->setSpacing(0);
+
+	auto* pTitleBar = new QWidget(pPanel);
+	pTitleBar->setFixedHeight(26);
+	pTitleBar->setStyleSheet(QStringLiteral("background-color: rgb(51, 51, 51); border-bottom: 1px solid rgb(75, 75, 75);"));
+	auto* pTitleLayout = new QHBoxLayout(pTitleBar);
+	pTitleLayout->setContentsMargins(4, 0, 5, 0);
+	pTitleLayout->setSpacing(4);
+	auto* pGrip = new QLabel(QStringLiteral("\u22ee"), pTitleBar);
+	pGrip->setFixedWidth(5);
+	pGrip->setStyleSheet(QStringLiteral("color: rgb(150, 150, 150); border: none; background: transparent;"));
+	pTitleLayout->addWidget(pGrip);
+	auto* pTitle = new QLabel(title, pTitleBar);
+	pTitle->setStyleSheet(QStringLiteral("color: white; border: none; background: transparent;"));
+	pTitleLayout->addWidget(pTitle, 1);
+	auto* pPin = new QLabel(pTitleBar);
+	pPin->setPixmap(CryIcon("icons:Window/Pin.ico").pixmap(12, 12));
+	pPin->setStyleSheet(QStringLiteral("border: none; background: transparent;"));
+	pTitleLayout->addWidget(pPin);
+	pPanelLayout->addWidget(pTitleBar);
+
+	pContent->setParent(pPanel);
+	if (auto* pFrame = qobject_cast<QFrame*>(pContent))
+		pFrame->setFrameShape(QFrame::NoFrame);
+	pPanelLayout->addWidget(pContent, 1);
+	return pPanel;
+}
+}
 
 CLensFlareEditor* CLensFlareEditor::s_pLensFlareEditor = nullptr;
 const char* CLensFlareEditor::s_pLensFlareEditorClassName = "Lens Flare Editor";
@@ -42,6 +83,7 @@ CLensFlareEditor::CLensFlareEditor(QWidget* pParent)
 {
 	assert(!s_pLensFlareEditor);
 	s_pLensFlareEditor = this;
+	SetInitialTreeWidth(400);
 	BuildUi();
 	ReloadLibs();
 }
@@ -54,53 +96,88 @@ CLensFlareEditor::~CLensFlareEditor()
 		m_pLensFlareElementTree->UnregisterListener(m_pLensFlareView);
 	}
 
+	// These widgets unregister themselves from this editor during destruction.
+	// Destroy them while the editor's listener containers and singleton are
+	// still alive; QWidget would otherwise delete them only after the derived
+	// members have already been destroyed.
+	delete m_pPropertiesTree;
+	m_pPropertiesTree = nullptr;
+	delete m_pLensFlareAtomicList;
+	m_pLensFlareAtomicList = nullptr;
+	delete m_pLensFlareView;
+	m_pLensFlareView = nullptr;
 	delete m_pLensFlareElementTree;
 	m_pLensFlareElementTree = nullptr;
+	delete m_pLensFlareLightEntityTree;
+	m_pLensFlareLightEntityTree = nullptr;
 	s_pLensFlareEditor = nullptr;
 }
 
 void CLensFlareEditor::BuildUi()
 {
-	auto* pWorkspace = new QSplitter(Qt::Horizontal, GetContentSplitter());
-	auto* pCenter = new QSplitter(Qt::Vertical, pWorkspace);
-	auto* pRight = new QSplitter(Qt::Vertical, pWorkspace);
+	auto* pLibraryTree = GetTreeWidget();
+	pLibraryTree->setParent(nullptr);
+	QWidget* pLibraryTreePanel = CreateLensFlarePanel(tr("Lens Flare Tree"), pLibraryTree);
+	GetContentSplitter()->addWidget(pLibraryTreePanel);
 
-	m_pLensFlareView = new CLensFlareView(pCenter);
-	m_pLensFlareElementTree = new CLensFlareElementTree(pCenter);
-	m_pLensFlareAtomicList = new CLensFlareAtomicList(pCenter);
-	m_pPropertiesTree = new QVarBlockPropertyTree(pRight);
+	auto* pWorkspace = new QSplitter(Qt::Horizontal);
+	auto* pCenter = new QSplitter(Qt::Vertical);
+	auto* pCenterBottom = new QSplitter(Qt::Horizontal);
+	auto* pRight = new QSplitter(Qt::Vertical);
+
+	m_pLensFlareView = new CLensFlareView;
+	m_pLensFlareElementTree = new CLensFlareElementTree;
+	m_pLensFlareAtomicList = new CLensFlareAtomicList;
+	m_pPropertiesTree = new QVarBlockPropertyTree;
+	m_pPropertiesTree->setHeaderHidden(true);
 	m_pPropertiesTree->SetUpdateCallback([this](IVariable* pVariable) { OnUpdateProperties(pVariable); });
-	m_pLensFlareLightEntityTree = new CLensFlareLightEntityTree(pRight);
+	m_pLensFlareLightEntityTree = new CLensFlareLightEntityTree;
 
-	pCenter->addWidget(m_pLensFlareView);
-	pCenter->addWidget(m_pLensFlareElementTree);
-	pCenter->addWidget(m_pLensFlareAtomicList);
-	pCenter->setStretchFactor(0, 3);
-	pCenter->setStretchFactor(1, 2);
-	pRight->addWidget(m_pPropertiesTree);
-	pRight->addWidget(m_pLensFlareLightEntityTree);
-	pRight->setStretchFactor(0, 3);
+	pCenter->addWidget(CreateLensFlarePanel(tr("Preview"), m_pLensFlareView));
+	pCenterBottom->addWidget(CreateLensFlarePanel(tr("Basic Set"), m_pLensFlareAtomicList));
+	pCenterBottom->addWidget(CreateLensFlarePanel(tr("Element Tree"), m_pLensFlareElementTree));
+	pCenter->addWidget(pCenterBottom);
+	pRight->addWidget(CreateLensFlarePanel(tr("Properties"), m_pPropertiesTree));
+	pRight->addWidget(CreateLensFlarePanel(tr("Light Entities"), m_pLensFlareLightEntityTree));
+	pCenter->setStretchFactor(0, 1);
+	pCenter->setStretchFactor(1, 1);
+	pCenterBottom->setStretchFactor(0, 1);
+	pCenterBottom->setStretchFactor(1, 1);
+	pRight->setStretchFactor(0, 1);
+	pRight->setStretchFactor(1, 0);
 	pWorkspace->addWidget(pCenter);
 	pWorkspace->addWidget(pRight);
-	pWorkspace->setStretchFactor(0, 3);
+	pWorkspace->setStretchFactor(0, 1);
+	pWorkspace->setStretchFactor(1, 0);
 	GetContentSplitter()->addWidget(pWorkspace);
-	GetContentSplitter()->setStretchFactor(0, 1);
-	GetContentSplitter()->setStretchFactor(1, 4);
+	GetContentSplitter()->setStretchFactor(0, 0);
+	GetContentSplitter()->setStretchFactor(1, 1);
+
+	QTimer::singleShot(0, this, [pWorkspace, pCenter, pCenterBottom, pRight]()
+	{
+		auto setFirstPaneSize = [](QSplitter* pSplitter, int firstPaneSize)
+		{
+			const int extent = (pSplitter->orientation() == Qt::Horizontal ? pSplitter->width() : pSplitter->height()) - pSplitter->handleWidth();
+			if (pSplitter->count() < 2 || extent <= 1)
+				return;
+			const int firstSize = qBound(1, firstPaneSize, extent - 1);
+			pSplitter->setSizes({ firstSize, extent - firstSize });
+		};
+
+		setFirstPaneSize(pWorkspace, pWorkspace->width() - pWorkspace->handleWidth() - 400);
+		setFirstPaneSize(pCenter, (pCenter->height() - pCenter->handleWidth()) / 2);
+		setFirstPaneSize(pCenterBottom, (pCenterBottom->width() - pCenterBottom->handleWidth()) / 2);
+		setFirstPaneSize(pRight, pRight->height() - pRight->handleWidth() - 200);
+	});
 
 	m_pLensFlareElementTree->RegisterListener(this);
 	m_pLensFlareElementTree->RegisterListener(m_pLensFlareView);
 	m_pLensFlareAtomicList->FillAtomicItems();
 
-	auto addToolButton = [this](const QString& text, const std::function<void()>& callback)
-	{
-		auto* pButton = new QPushButton(text, this);
-		connect(pButton, &QPushButton::clicked, this, callback);
-		GetToolBarLayout()->addWidget(pButton);
-	};
-	addToolButton(tr("Assign"), [this]() { OnAssignFlareToLightEntities(); });
-	addToolButton(tr("Select Assigned"), [this]() { OnSelectAssignedObjects(); });
-	addToolButton(tr("From Selection"), [this]() { OnGetFlareFromSelection(); });
-	addToolButton(tr("Copy Name"), [this]() { OnCopyNameToClipboard(); });
+	AddPageToolBarAction("icons:General/Assign_To_Selection.ico", tr("Assign to Selection"), [this]() { OnAssignFlareToLightEntities(); });
+	AddPageToolBarAction("icons:General/Go_To_Selection.ico", tr("Select Assigned Objects"), [this]() { OnSelectAssignedObjects(); });
+	AddPageToolBarAction("icons:General/Get_From_Selection.ico", tr("Get from Selection"), [this]() { OnGetFlareFromSelection(); });
+	AddPageToolBarAction("icons:General/Copy.ico", tr("Copy Name"), [this]() { OnCopyNameToClipboard(); });
 
 	GetTreeWidget()->setContextMenuPolicy(Qt::CustomContextMenu);
 	connect(GetTreeWidget(), &QTreeWidget::customContextMenuRequested, this, &CLensFlareEditor::ShowItemContextMenu);

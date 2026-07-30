@@ -123,6 +123,11 @@ CSequencerKeyPropertiesDlg::CSequencerKeyPropertiesDlg(bool overrideConstruct, Q
 
 CSequencerKeyPropertiesDlg::~CSequencerKeyPropertiesDlg() = default;
 
+void CSequencerKeyPropertiesDlg::SetPropertyHeaderHidden(bool hidden)
+{
+	m_pPropertyTree->setHeaderHidden(hidden);
+}
+
 void CSequencerKeyPropertiesDlg::CreateAllVars()
 {
 	for (auto& pControl : m_keyControls)

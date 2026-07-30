@@ -18,6 +18,7 @@ public:
 
 protected:
 	void startDrag(Qt::DropActions supportedActions) override;
+	void drawBranches(QPainter* pPainter, const QRect& rect, const QModelIndex& index) const override;
 
 private:
 	CHyperGraphDialog*   m_pDialog = nullptr;

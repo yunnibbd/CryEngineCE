@@ -24,8 +24,8 @@ CLensFlareAtomicList::CLensFlareAtomicList(QWidget* pParent)
 	: QListWidget(pParent)
 {
 	setViewMode(QListView::IconMode);
-	setIconSize(QSize(64, 64));
-	setGridSize(QSize(88, 88));
+	setIconSize(QSize(96, 96));
+	setGridSize(QSize(100, 112));
 	setResizeMode(QListView::Adjust);
 	setMovement(QListView::Static);
 	setSelectionMode(QAbstractItemView::SingleSelection);

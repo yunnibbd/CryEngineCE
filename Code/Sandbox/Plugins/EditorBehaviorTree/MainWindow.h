@@ -6,7 +6,6 @@
 #include <EditorFramework/Editor.h>
 
 #include <QDialog>
-#include <QDockWidget>
 #include <QGridLayout>
 #include <QLabel>
 #include <QPushButton>
@@ -100,7 +99,6 @@ protected:
 
 private:
 	TreePanel*          m_pTreePanel;
-	QBoxLayout*         m_pMainLayout;
 
 	// View
 	QAction*            m_pShowXmlLineNumberMenuAction;

@@ -57,10 +57,12 @@
 #include "Commands/CommandManager.h"
 
 #include <QCollapsibleFrame.h>
+#include <CryIcon.h>
 #include <QAction>
 #include <QActionGroup>
 #include <QDialogButtonBox>
 #include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -68,11 +70,63 @@
 #include <QPoint>
 #include <QCursor>
 #include <QScrollArea>
+#include <QSizePolicy>
 #include <QSplitter>
+#include <QTimer>
 #include <QToolBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #define GRAPH_FILE_FILTER                 "Graph XML Files (*.xml)|*.xml"
+
+class CFlowGraphPanel final : public QFrame
+{
+public:
+	explicit CFlowGraphPanel(const QString& title, QWidget* pParent)
+		: QFrame(pParent)
+		, m_pContentLayout(new QVBoxLayout(this))
+		, m_pToggleAction(new QAction(title, this))
+	{
+		setFrameShape(QFrame::StyledPanel);
+		m_pContentLayout->setContentsMargins(0, 0, 0, 0);
+		m_pContentLayout->setSpacing(0);
+
+		auto* pHeader = new QWidget(this);
+		auto* pHeaderLayout = new QHBoxLayout(pHeader);
+		pHeaderLayout->setContentsMargins(4, 1, 2, 1);
+		pHeaderLayout->setSpacing(2);
+		pHeaderLayout->addWidget(new QLabel(title, pHeader), 1);
+		auto* pCloseButton = new QToolButton(pHeader);
+		pCloseButton->setAutoRaise(true);
+		pCloseButton->setIcon(CryIcon("icons:Window/Window_Close.ico"));
+		pCloseButton->setToolTip(QObject::tr("Close"));
+		pHeaderLayout->addWidget(pCloseButton);
+		m_pContentLayout->addWidget(pHeader);
+
+		m_pToggleAction->setCheckable(true);
+		m_pToggleAction->setChecked(true);
+		QObject::connect(m_pToggleAction, &QAction::toggled, this, [this](bool visible) { setVisible(visible); });
+		QObject::connect(pCloseButton, &QToolButton::clicked, this, [this]() { SetPanelVisible(false); });
+	}
+
+	void SetContent(QWidget* pWidget)
+	{
+		pWidget->setParent(this);
+		m_pContentLayout->addWidget(pWidget, 1);
+	}
+
+	void SetPanelVisible(bool visible)
+	{
+		m_pToggleAction->setChecked(visible);
+		setVisible(visible);
+	}
+
+	QAction* GetToggleAction() const { return m_pToggleAction; }
+
+private:
+	QVBoxLayout* m_pContentLayout;
+	QAction*     m_pToggleAction;
+};
 
 namespace {
 const char* g_EntitiesFolderName = "Entities";
@@ -256,12 +310,20 @@ CHyperGraphDialog::CHyperGraphDialog(QWidget* pParent)
 	, m_pSelNodeInfo(nullptr)
 	, m_pGraphProperties(nullptr)
 	, m_pGraphTokens(nullptr)
+	, m_pNodesDock(nullptr)
+	, m_pGraphsDock(nullptr)
+	, m_pPropertiesDock(nullptr)
+	, m_pSearchDock(nullptr)
+	, m_pSearchResultsDock(nullptr)
+	, m_pBreakpointsDock(nullptr)
 	, m_pMainSplitter(nullptr)
 	, m_pLeftSplitter(nullptr)
 	, m_pRightSplitter(nullptr)
+	, m_pViewMenu(nullptr)
 	, m_pPlayAction(nullptr)
 	, m_pStopAction(nullptr)
 	, m_pDebugAction(nullptr)
+	, m_pEraseDebugAction(nullptr)
 	, m_pStepAction(nullptr)
 	, m_pNavGraph(nullptr)
 	, m_bIgnoreObjectEvents(false)
@@ -298,6 +360,12 @@ void CHyperGraphDialog::SavePersonalization()
 	{
 		pPersonalizationManager->SetProperty("FlowGraph", "Components Mask", m_componentsViewMask);
 		pPersonalizationManager->SetProperty("FlowGraph", "Show Title Bar", m_isTitleBarVisible);
+		if (m_pMainSplitter && m_pLeftSplitter && m_pRightSplitter)
+		{
+			pPersonalizationManager->SetProperty("FlowGraph", "Main Splitter Layout Qt 3", m_pMainSplitter->saveState());
+			pPersonalizationManager->SetProperty("FlowGraph", "Left Splitter Layout Qt 3", m_pLeftSplitter->saveState());
+			pPersonalizationManager->SetProperty("FlowGraph", "Right Splitter Layout Qt 3", m_pRightSplitter->saveState());
+		}
 	}
 }
 
@@ -314,6 +382,23 @@ void CHyperGraphDialog::LoadPersonalization()
 	}
 }
 
+bool CHyperGraphDialog::RestoreDockLayout()
+{
+	CPersonalizationManager* pPersonalizationManager = GetIEditorImpl()->GetPersonalizationManager();
+	if (!pPersonalizationManager || !m_pMainSplitter || !m_pLeftSplitter || !m_pRightSplitter)
+		return false;
+
+	const QVariant mainState = pPersonalizationManager->GetProperty("FlowGraph", "Main Splitter Layout Qt 3");
+	const QVariant leftState = pPersonalizationManager->GetProperty("FlowGraph", "Left Splitter Layout Qt 3");
+	const QVariant rightState = pPersonalizationManager->GetProperty("FlowGraph", "Right Splitter Layout Qt 3");
+	if (!mainState.isValid() || !leftState.isValid() || !rightState.isValid())
+		return false;
+
+	return m_pMainSplitter->restoreState(mainState.toByteArray())
+	    && m_pLeftSplitter->restoreState(leftState.toByteArray())
+	    && m_pRightSplitter->restoreState(rightState.toByteArray());
+}
+
 void CHyperGraphDialog::BuildInterface()
 {
 	LoadPersonalization();
@@ -325,25 +410,53 @@ void CHyperGraphDialog::BuildInterface()
 	pRootLayout->setSpacing(0);
 	BuildMenusAndToolbar(pRootLayout);
 
-	m_pTitleBar = new QLabel(this);
+	m_pMainSplitter = new QSplitter(Qt::Horizontal);
+	m_pLeftSplitter = new QSplitter(Qt::Vertical);
+	m_pRightSplitter = new QSplitter(Qt::Vertical);
+	auto* pCenterHost = new QWidget;
+	pCenterHost->setMinimumSize(480, 240);
+	pCenterHost->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+	auto* pCenterLayout = new QVBoxLayout(pCenterHost);
+	pCenterLayout->setContentsMargins(0, 0, 0, 0);
+	pCenterLayout->setSpacing(0);
+	m_view.setParent(pCenterHost);
+	pCenterLayout->addWidget(&m_view, 1);
+	m_pTitleBar = new QLabel(pCenterHost);
 	m_pTitleBar->setContentsMargins(6, 2, 6, 2);
+	m_pTitleBar->setFrameShape(QFrame::StyledPanel);
 	m_pTitleBar->setVisible(m_isTitleBarVisible);
-	pRootLayout->addWidget(m_pTitleBar);
-
-	m_pMainSplitter = new QSplitter(Qt::Horizontal, this);
-	m_pLeftSplitter = new QSplitter(Qt::Vertical, m_pMainSplitter);
-	m_pRightSplitter = new QSplitter(Qt::Vertical, m_pMainSplitter);
-
+	pCenterLayout->addWidget(m_pTitleBar);
+	m_pMainSplitter->addWidget(m_pLeftSplitter);
+	m_pMainSplitter->addWidget(pCenterHost);
+	m_pMainSplitter->addWidget(m_pRightSplitter);
+	m_pMainSplitter->setStretchFactor(0, 0);
+	m_pMainSplitter->setStretchFactor(1, 1);
+	m_pMainSplitter->setStretchFactor(2, 0);
+	m_pMainSplitter->setCollapsible(0, false);
+	m_pMainSplitter->setCollapsible(1, false);
+	m_pMainSplitter->setCollapsible(2, false);
 	CreateRightPane();
 	CreateLeftPane();
-	m_view.setParent(m_pMainSplitter);
-	m_pMainSplitter->insertWidget(1, &m_view);
 	m_view.Initialize();
-	m_pMainSplitter->setSizes({ 260, 720, 300 });
-	m_pLeftSplitter->setSizes({ 420, 260 });
-	m_pRightSplitter->setSizes({ 360, 180, 180, 160 });
+
 	pRootLayout->addWidget(m_pMainSplitter, 1);
 	SetContent(pRootLayout);
+	const bool layoutRestored = RestoreDockLayout();
+	QTimer::singleShot(0, this, [this, layoutRestored]()
+	{
+		m_pNodesDock->SetPanelVisible(true);
+		m_pGraphsDock->SetPanelVisible(true);
+		m_pPropertiesDock->SetPanelVisible(true);
+		m_pSearchDock->SetPanelVisible(true);
+		m_pSearchResultsDock->SetPanelVisible(true);
+		m_pBreakpointsDock->SetPanelVisible(true);
+		if (!layoutRestored)
+		{
+			m_pMainSplitter->setSizes({ 300, 900, 250 });
+			m_pLeftSplitter->setSizes({ 420, 260 });
+			m_pRightSplitter->setSizes({ 230, 150, 190, 110 });
+		}
+	});
 	UpdateTitle(nullptr);
 }
 
@@ -360,14 +473,55 @@ void CHyperGraphDialog::BuildMenusAndToolbar(QVBoxLayout* pRootLayout)
 	auto* pMenuBar = new QMenuBar(this);
 	QMenu* pFileMenu = pMenuBar->addMenu(tr("File"));
 	addAction(pFileMenu, tr("New Graph"), QKeySequence::New, [this]() { OnFileNew(); });
+	addAction(pFileMenu, tr("New AI Action..."), QKeySequence(), [this]() { OnFileNewAction(); });
+	addAction(pFileMenu, tr("New UI Action..."), QKeySequence(), [this]() { OnFileNewUIAction(); });
+	addAction(pFileMenu, tr("New Custom Action..."), QKeySequence(), [this]() { OnFileNewCustomAction(); });
+	QMenu* pNewModuleMenu = pFileMenu->addMenu(tr("New FG Module..."));
+	addAction(pNewModuleMenu, tr("Global"), QKeySequence(), [this]() { OnFileNewGlobalFGModule(); });
+	addAction(pNewModuleMenu, tr("Level"), QKeySequence(), [this]() { OnFileNewLevelFGModule(); });
+	addAction(pFileMenu, tr("New MaterialFX Graph..."), QKeySequence(), [this]() { OnFileNewMatFXGraph(); });
+	pFileMenu->addSeparator();
 	addAction(pFileMenu, tr("Save All External Graphs"), QKeySequence::Save, [this]() { OnFileSaveAllExternal(); });
+	pFileMenu->addSeparator();
 	addAction(pFileMenu, tr("Import..."), QKeySequence(), [this]() { OnFileImport(); });
 	addAction(pFileMenu, tr("Export..."), QKeySequence(), [this]() { OnFileExport(); });
+	addAction(pFileMenu, tr("Export Selection..."), QKeySequence(), [this]() { ExportGraphSelection(); });
 
 	QMenu* pEditMenu = pMenuBar->addMenu(tr("Edit"));
-	addAction(pEditMenu, tr("Undo"), QKeySequence::Undo, [this]() { OnUndo(); });
-	addAction(pEditMenu, tr("Redo"), QKeySequence::Redo, [this]() { OnRedo(); });
+	QAction* pUndoAction = addAction(pEditMenu, tr("Undo"), QKeySequence::Undo, [this]() { OnUndo(); });
+	QAction* pRedoAction = addAction(pEditMenu, tr("Redo"), QKeySequence::Redo, [this]() { OnRedo(); });
+	pEditMenu->addSeparator();
+	addAction(pEditMenu, tr("Cut"), QKeySequence::Cut, [this]() { m_view.HandleCommand(ID_EDIT_CUT); });
+	addAction(pEditMenu, tr("Copy"), QKeySequence::Copy, [this]() { m_view.HandleCommand(ID_EDIT_COPY); });
+	addAction(pEditMenu, tr("Paste"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V), [this]() { m_view.HandleCommand(ID_EDIT_PASTE); });
+	addAction(pEditMenu, tr("Paste with Links"), QKeySequence::Paste, [this]() { m_view.HandleCommand(ID_EDIT_PASTE_WITH_LINKS); });
+	addAction(pEditMenu, tr("Delete"), QKeySequence::Delete, [this]() { m_view.HandleCommand(ID_EDIT_DELETE); });
+	pEditMenu->addSeparator();
 	addAction(pEditMenu, tr("Find"), QKeySequence::Find, [this]() { OnFind(); });
+
+	m_pViewMenu = pMenuBar->addMenu(tr("View"));
+	QAction* pTitleAction = addAction(m_pViewMenu, tr("Graph Title"), QKeySequence(), [this](bool checked)
+	{
+		m_isTitleBarVisible = checked;
+		if (m_pTitleBar)
+			m_pTitleBar->setVisible(checked);
+		SavePersonalization();
+	});
+	pTitleAction->setCheckable(true);
+	pTitleAction->setChecked(m_isTitleBarVisible);
+
+	QMenu* pCategoriesMenu = m_pViewMenu->addMenu(tr("Categories"));
+	auto addCategoryAction = [this, pCategoriesMenu](const QString& text, uint32 flag)
+	{
+		QAction* pAction = pCategoriesMenu->addAction(text);
+		pAction->setCheckable(true);
+		pAction->setChecked((m_componentsViewMask & flag) != 0);
+		connect(pAction, &QAction::triggered, this, [this, flag]() { OnComponentsViewToggle(flag); });
+	};
+	addCategoryAction(tr("Release"), EFLN_APPROVED);
+	addCategoryAction(tr("Advanced"), EFLN_ADVANCED);
+	addCategoryAction(tr("Debug"), EFLN_DEBUG);
+	addCategoryAction(tr("Obsolete"), EFLN_OBSOLETE);
 
 	QMenu* pToolsMenu = pMenuBar->addMenu(tr("Tools"));
 	addAction(pToolsMenu, tr("Edit Graph Tokens..."), QKeySequence(), [this]() { OnEditGraphTokens(); });
@@ -378,25 +532,66 @@ void CHyperGraphDialog::BuildMenusAndToolbar(QVBoxLayout* pRootLayout)
 	m_pStopAction = addAction(pDebugMenu, tr("Stop"), QKeySequence(Qt::SHIFT | Qt::Key_F5), [this]() { OnStop(); });
 	m_pDebugAction = addAction(pDebugMenu, tr("Enable Debugging"), QKeySequence(), [this]() { OnToggleDebug(); });
 	m_pDebugAction->setCheckable(true);
-	addAction(pDebugMenu, tr("Erase Debug Display"), QKeySequence(), [this]() { OnEraseDebug(); });
+	m_pEraseDebugAction = addAction(pDebugMenu, tr("Erase Debug Information"), QKeySequence(), [this]() { OnEraseDebug(); });
 	m_pStepAction = addAction(pDebugMenu, tr("Step"), QKeySequence(Qt::Key_F10), [this]() { OnStep(); });
+	QMenu* pIgnoreTypeMenu = pDebugMenu->addMenu(tr("Ignore Flowgraph Type"));
+	auto addIgnoredTypeAction = [this, pIgnoreTypeMenu](const QString& text, IFlowGraph::EFlowGraphType type)
+	{
+		QAction* pAction = pIgnoreTypeMenu->addAction(text);
+		pAction->setCheckable(true);
+		pAction->setChecked(m_pFlowGraphDebugger && m_pFlowGraphDebugger->IsFlowgraphTypeIgnored(type));
+		connect(pAction, &QAction::triggered, this, [this, type]() { OnDebugFlowgraphTypeToggle(type); });
+	};
+	addIgnoredTypeAction(tr("AI Action"), IFlowGraph::eFGT_AIAction);
+	addIgnoredTypeAction(tr("UI Action"), IFlowGraph::eFGT_UIAction);
+	addIgnoredTypeAction(tr("Module"), IFlowGraph::eFGT_Module);
+	addIgnoredTypeAction(tr("Custom Action"), IFlowGraph::eFGT_CustomAction);
+	addIgnoredTypeAction(tr("MaterialFX"), IFlowGraph::eFGT_MaterialFx);
 
 	pRootLayout->addWidget(pMenuBar);
-	auto* pToolBar = new QToolBar(this);
-	pToolBar->setIconSize(QSize(16, 16));
+	auto* pToolBar = new QToolBar(tr("Flow Graph Toolbar"), this);
+	pToolBar->setObjectName(QStringLiteral("FlowGraphToolbar"));
+	pToolBar->setIconSize(QSize(24, 24));
+	pToolBar->setToolButtonStyle(Qt::ToolButtonIconOnly);
+	m_pPlayAction->setIcon(CryIcon("icons:Game/Game_Play.ico"));
+	m_pPlayAction->setCheckable(true);
+	pUndoAction->setIcon(CryIcon("icons:General/History_Undo.ico"));
+	pRedoAction->setIcon(CryIcon("icons:General/History_Redo.ico"));
+	QAction* pBackAction = new QAction(CryIcon("icons:Trackview/Rewind_Backward.ico"), tr("Back"), this);
+	connect(pBackAction, &QAction::triggered, this, [this]() { OnNavBack(); });
+	QAction* pForwardAction = new QAction(CryIcon("icons:Trackview/Rewind_Forward.ico"), tr("Forward"), this);
+	connect(pForwardAction, &QAction::triggered, this, [this]() { OnNavForward(); });
+	m_pDebugAction->setIcon(CryIcon("icons:General/Debug.ico"));
+	m_pEraseDebugAction->setIcon(CryIcon("icons:General/TrashCan.ico"));
+
 	pToolBar->addAction(m_pPlayAction);
-	pToolBar->addAction(m_pStopAction);
+	pToolBar->addSeparator();
+	pToolBar->addAction(pUndoAction);
+	pToolBar->addAction(pRedoAction);
+	pToolBar->addSeparator();
+	pToolBar->addAction(pBackAction);
+	pToolBar->addAction(pForwardAction);
+	pToolBar->addSeparator();
 	pToolBar->addAction(m_pDebugAction);
-	pToolBar->addAction(m_pStepAction);
+	pToolBar->addAction(m_pEraseDebugAction);
 	pRootLayout->addWidget(pToolBar);
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CHyperGraphDialog::CreateRightPane()
 {
-	m_pPropertiesHost = new QWidget(m_pRightSplitter);
+	auto createDock = [this](const char* title, const char* objectName)
+	{
+		auto* pDock = new CFlowGraphPanel(tr(title), nullptr);
+		pDock->setObjectName(QString::fromLatin1(objectName));
+		return pDock;
+	};
+
+	m_pPropertiesDock = createDock("Properties", "FlowGraphPropertiesDock");
+	m_pPropertiesHost = new QWidget(m_pPropertiesDock);
 	auto* pPropertiesLayout = new QVBoxLayout(m_pPropertiesHost);
 	pPropertiesLayout->setContentsMargins(0, 0, 0, 0);
+	pPropertiesLayout->setSpacing(0);
 
 	m_pSelectedInputsFrame = new QCollapsibleFrame(QObject::tr("Selected Node Inputs"), m_pPropertiesHost);
 	m_pPropertiesTree = new QVarBlockPropertyTree(m_pSelectedInputsFrame);
@@ -422,29 +617,54 @@ void CHyperGraphDialog::CreateRightPane()
 
 	m_view.SetPropertyTree(m_pPropertiesTree);
 
-	auto* pPropertiesScroll = new QScrollArea(m_pRightSplitter);
+	auto* pPropertiesScroll = new QScrollArea(m_pPropertiesDock);
 	pPropertiesScroll->setWidgetResizable(true);
 	pPropertiesScroll->setFrameShape(QFrame::NoFrame);
 	pPropertiesScroll->setWidget(m_pPropertiesHost);
-	m_pRightSplitter->addWidget(pPropertiesScroll);
+	m_pPropertiesDock->SetContent(pPropertiesScroll);
+	m_pRightSplitter->addWidget(m_pPropertiesDock);
 
-	m_pSearchOptionsView = new CFlowGraphSearchCtrl(this, m_pRightSplitter);
-	m_pRightSplitter->addWidget(m_pSearchOptionsView);
-	m_pSearchResultsCtrl = new CFlowGraphSearchResultsCtrl(this, m_pRightSplitter);
-	m_pRightSplitter->addWidget(m_pSearchResultsCtrl);
+	m_pSearchDock = createDock("Search", "FlowGraphSearchDock");
+	m_pSearchOptionsView = new CFlowGraphSearchCtrl(this, m_pSearchDock);
+	m_pSearchDock->SetContent(m_pSearchOptionsView);
+	m_pRightSplitter->addWidget(m_pSearchDock);
+
+	m_pSearchResultsDock = createDock("SearchResults", "FlowGraphSearchResultsDock");
+	m_pSearchResultsCtrl = new CFlowGraphSearchResultsCtrl(this, m_pSearchResultsDock);
+	m_pSearchResultsDock->SetContent(m_pSearchResultsCtrl);
+	m_pRightSplitter->addWidget(m_pSearchResultsDock);
 
 	// set the results control for the search control
 	m_pSearchOptionsView->SetResultsCtrl(m_pSearchResultsCtrl);
 
-	m_pBreakpointsTreeCtrl = new CBreakpointsTreeCtrl(this, m_pRightSplitter);
-	m_pRightSplitter->addWidget(m_pBreakpointsTreeCtrl);
+	m_pBreakpointsDock = createDock("Breakpoints", "FlowGraphBreakpointsDock");
+	m_pBreakpointsTreeCtrl = new CBreakpointsTreeCtrl(this, m_pBreakpointsDock);
+	m_pBreakpointsDock->SetContent(m_pBreakpointsTreeCtrl);
+	m_pRightSplitter->addWidget(m_pBreakpointsDock);
+
+	if (m_pViewMenu)
+	{
+		m_pViewMenu->addAction(m_pPropertiesDock->GetToggleAction());
+		m_pViewMenu->addAction(m_pSearchDock->GetToggleAction());
+		m_pViewMenu->addAction(m_pSearchResultsDock->GetToggleAction());
+		m_pViewMenu->addAction(m_pBreakpointsDock->GetToggleAction());
+	}
 }
 
 void CHyperGraphDialog::CreateLeftPane()
 {
-	auto* pComponentsHost = new QWidget(m_pLeftSplitter);
+	auto createDock = [this](const char* title, const char* objectName)
+	{
+		auto* pDock = new CFlowGraphPanel(tr(title), nullptr);
+		pDock->setObjectName(QString::fromLatin1(objectName));
+		return pDock;
+	};
+
+	m_pNodesDock = createDock("Nodes", "FlowGraphNodesDock");
+	auto* pComponentsHost = new QWidget(m_pNodesDock);
 	auto* pComponentsLayout = new QVBoxLayout(pComponentsHost);
-	pComponentsLayout->setContentsMargins(6, 6, 6, 6);
+	pComponentsLayout->setContentsMargins(4, 2, 4, 2);
+	pComponentsLayout->setSpacing(2);
 	pComponentsLayout->addWidget(new QLabel(QObject::tr("Search keyword:"), pComponentsHost));
 	auto* pSearchEdit = new QLineEdit(pComponentsHost);
 	pSearchEdit->setClearButtonEnabled(true);
@@ -457,14 +677,17 @@ void CHyperGraphDialog::CreateLeftPane()
 	pComponentsLayout->addWidget(m_pComponentsReportCtrl, 1);
 	QObject::connect(pSearchEdit, &QLineEdit::textChanged, m_pComponentsReportCtrl,
 	                 [this](const QString& keyword) { m_pComponentsReportCtrl->SetSearchKeyword(keyword); });
-	m_pLeftSplitter->addWidget(pComponentsHost);
+	m_pNodesDock->SetContent(pComponentsHost);
+	m_pLeftSplitter->addWidget(m_pNodesDock);
 
-	auto* pGraphsHost = new QWidget(m_pLeftSplitter);
+	m_pGraphsDock = createDock("Graphs", "FlowGraphGraphsDock");
+	auto* pGraphsHost = new QWidget(m_pGraphsDock);
 	auto* pGraphsLayout = new QVBoxLayout(pGraphsHost);
 	pGraphsLayout->setContentsMargins(0, 0, 0, 0);
 	m_graphsTreeCtrl.setParent(pGraphsHost);
 	pGraphsLayout->addWidget(&m_graphsTreeCtrl);
-	m_pLeftSplitter->addWidget(pGraphsHost);
+	m_pGraphsDock->SetContent(pGraphsHost);
+	m_pLeftSplitter->addWidget(m_pGraphsDock);
 	m_graphsTreeCtrl.EnableMultiSelect(TRUE); // some operations support multiple selected graphs, such as Delete or Disable All
 	QObject::connect(&m_graphsTreeCtrl, &QTreeWidget::itemSelectionChanged, &m_graphsTreeCtrl, [this]()
 	{
@@ -479,6 +702,12 @@ void CHyperGraphDialog::CreateLeftPane()
 		OnGraphsDblClick();
 	});
 	m_graphsTreeCtrl.FullReload();
+
+	if (m_pViewMenu)
+	{
+		m_pViewMenu->addAction(m_pNodesDock->GetToggleAction());
+		m_pViewMenu->addAction(m_pGraphsDock->GetToggleAction());
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////
@@ -932,7 +1161,11 @@ bool CHyperGraphDialog::OnFind()
 {
 	if (!m_pSearchOptionsView)
 		return false;
-	m_pSearchOptionsView->setVisible(true);
+	if (m_pSearchDock)
+	{
+		m_pSearchDock->SetPanelVisible(true);
+		m_pSearchDock->raise();
+	}
 	m_pSearchOptionsView->FocusSearchInput();
 	return true;
 }
@@ -1176,7 +1409,12 @@ void CHyperGraphDialog::ShowResultsPane(bool bShow, bool bFocus)
 	if (!m_pSearchResultsCtrl)
 		return;
 
-	m_pSearchResultsCtrl->setVisible(bShow);
+	if (m_pSearchResultsDock)
+	{
+		m_pSearchResultsDock->SetPanelVisible(bShow);
+		if (bShow)
+			m_pSearchResultsDock->raise();
+	}
 	if (bShow && bFocus)
 		m_pSearchResultsCtrl->setFocus(Qt::OtherFocusReason);
 }
