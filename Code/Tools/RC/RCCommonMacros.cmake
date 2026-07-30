@@ -22,6 +22,30 @@ function(make_library list_name path)
 	set( ${list_name} ${${list_name}_TMP} PARENT_SCOPE)
 endfunction()
 
+function(enable_atl_free_check target)
+	find_package(PythonInterp 3 QUIET)
+	if(NOT PYTHONINTERP_FOUND)
+		message(FATAL_ERROR "Python 3 is required to validate ATL-free target ${target}")
+	endif()
+
+	set(scan_paths)
+	foreach(scan_path IN LISTS ARGN)
+		if(IS_ABSOLUTE "${scan_path}")
+			list(APPEND scan_paths "${scan_path}")
+		else()
+			get_filename_component(scan_path_absolute "${scan_path}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+			list(APPEND scan_paths "${scan_path_absolute}")
+		endif()
+	endforeach()
+
+	add_custom_command(TARGET ${target} PRE_BUILD
+		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
+			"${CRYENGINE_SOURCE_DIR}/Tools/CI/check_atl_free.py" ${scan_paths}
+		WORKING_DIRECTORY "${CRYENGINE_SOURCE_DIR}"
+		VERBATIM
+	)
+endfunction()
+
 macro(set_libpath_flag)
 	set(LIBPATH_FLAG " /LIBPATH:")
 endmacro()
@@ -382,4 +406,3 @@ if(WINDOWS)
     COMMAND copy /Y "${NATIVE_DLLDIR}\\$<$<NOT:$<CONFIG:Debug>>:release_mt>$<$<CONFIG:Debug>:debug_mt>\\substance_linker.dll" "${NATIVE_OUTDIR}")
 	endif()
 endmacro()
-

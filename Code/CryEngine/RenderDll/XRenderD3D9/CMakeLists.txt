@@ -921,6 +921,7 @@ endif()
 
 if (RENDERER_DX12)
 	CryEngineModule(CryRenderD3D12 FORCE_SHARED_WIN PCH "../StdAfx.cpp" SOLUTION_FOLDER "CryEngine")
+	enable_atl_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}/DX12")
 
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DCRY_RENDERER_DIRECT3D=120 -DDO_RENDERSTATS -D_RENDERER -DTEMPORARY_RENDERER_EXPORTS ${extra_defines})
 	target_include_directories(${THIS_PROJECT} PRIVATE .. "${SDK_DIR}" "${SDK_DIR}/squish-ccr" "${CRYENGINE_DIR}/Code/Tools/LibTIFF" "${CRYENGINE_DIR}/Code/CryEngine/RenderDll/XRenderD3D9/DX12/Includes")

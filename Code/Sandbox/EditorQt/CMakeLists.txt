@@ -1503,7 +1503,7 @@ PRIVATE
 )
 target_link_libraries(${THIS_PROJECT} PRIVATE tiff zlib prt Python)
 if(WINDOWS)
-	target_link_libraries(${THIS_PROJECT} PRIVATE FbxSdk)
+	target_link_libraries(${THIS_PROJECT} PRIVATE FbxSdk Gdiplus Shlwapi)
 	target_link_libraries(${THIS_PROJECT} PRIVATE qtmain$<$<CONFIG:Debug>:d>)
 endif()
 

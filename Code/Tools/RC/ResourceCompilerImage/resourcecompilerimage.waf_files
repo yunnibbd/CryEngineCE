@@ -177,7 +177,8 @@
 			"EditSliderPair.h",
 			"FloatEditView.h",
 			"ScrollableDialog.h",
-			"SliderView.h"
+			"SliderView.h",
+			"Win32View.h"
 		],
 		"hidden":
 		[
@@ -201,4 +202,3 @@
 		]
 	}
 }
-

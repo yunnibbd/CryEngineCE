@@ -39,12 +39,12 @@ void FloatEditView::ClearDocument()
 	}
 }
 
-LRESULT FloatEditView::OnKillFocus(WORD wNotifyCode, WORD wID, HWND hWndCtl, BOOL& bHandled)
+LRESULT FloatEditView::OnKillFocus()
 {
 	if (this->pDocument != 0)
 	{
 		char szText[1024];
-		this->GetWindowText(szText, sizeof(szText));
+		::GetWindowText(m_hWnd, szText, sizeof(szText));
 
 		float fValue = 0;
 		if (sscanf(szText,"%f",&fValue) == 1)
@@ -55,24 +55,23 @@ LRESULT FloatEditView::OnKillFocus(WORD wNotifyCode, WORD wID, HWND hWndCtl, BOO
 				fValue = this->pDocument->GetMax();
 			this->pDocument->SetValue(fValue);
 		}
-		bHandled = TRUE;
 	}
 
 	return 0;
 }
 
-LRESULT FloatEditView::OnKeyDown(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
+LRESULT FloatEditView::OnKeyDown(WPARAM wParam, bool& handled)
 {
 	// Check whether we are interested in this key.
 	switch (wParam)
 	{
 	case VK_TAB:
 	case VK_RETURN:
-		this->GetTopLevelParent().SetFocus();
-		bHandled = TRUE;
+		::SetFocus(GetAncestor(m_hWnd, GA_ROOT));
+		handled = true;
 		break;
 	default:
-		bHandled = FALSE;
+		handled = false;
 		break;
 	}
 	return 0;
@@ -80,8 +79,7 @@ LRESULT FloatEditView::OnKeyDown(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& 
 
 BOOL FloatEditView::SubclassWindow(HWND hWnd)
 {
-	// Call the base class implementation.
-	BOOL bSubclassSuccessful = CWindowImpl<FloatEditView>::SubclassWindow(hWnd);
+	const BOOL bSubclassSuccessful = Attach(hWnd);
 
 	if (bSubclassSuccessful)
 	{
@@ -92,6 +90,20 @@ BOOL FloatEditView::SubclassWindow(HWND hWnd)
 	return bSubclassSuccessful;
 }
 
+LRESULT FloatEditView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam, bool& handled)
+{
+	if (message == Win32View::ReflectMessage(WM_COMMAND) && HIWORD(wParam) == EN_KILLFOCUS)
+	{
+		handled = true;
+		return OnKillFocus();
+	}
+	if (message == WM_KEYDOWN)
+		return OnKeyDown(wParam, handled);
+
+	handled = false;
+	return 0;
+}
+
 void FloatEditView::UpdateText()
 {
 	if (this->m_hWnd != 0 && this->pDocument != 0)
@@ -99,6 +111,6 @@ void FloatEditView::UpdateText()
 		// Update the text of the window.
 		char str[128];
 		cry_sprintf( str,"%g",this->pDocument->GetValue() );
-		this->SetWindowText( str );
+		::SetWindowText(m_hWnd, str);
 	}
 }

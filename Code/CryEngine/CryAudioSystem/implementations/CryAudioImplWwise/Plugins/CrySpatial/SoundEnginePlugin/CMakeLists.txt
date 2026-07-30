@@ -34,6 +34,7 @@ add_definitions(-DAK_OPTIMIZED)
 
 if (AUDIO_WWISE)
 CryEngineModule(CrySpatialWwiseFX PCH "stdafx.cpp" SOLUTION_FOLDER "CryEngine/Audio/Implementations/Wwise/Plugins/CrySpatial" FORCE_STATIC)
+enable_atl_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/Audio/wwise/SDK/include" )
 target_compile_options( ${THIS_PROJECT} PRIVATE /EHsc )
 

@@ -40,32 +40,31 @@ void CheckBoxView::ClearDocument()
 }
 
 
-LRESULT CheckBoxView::OnChange(WORD wNotifyCode, WORD wID, HWND hWndCtl, BOOL& bHandled)
+LRESULT CheckBoxView::OnChange()
 {
 	if (this->pDocument != 0)
 	{
-		const bool value = (this->SendMessage( BM_GETCHECK, 0, 0 ) != 0);
+		const bool value = (::SendMessage(m_hWnd, BM_GETCHECK, 0, 0) != 0);
 
 		this->pDocument->SetValue(value);
 
-		bHandled = TRUE;
 	}
 
 	return 0;
 }
 
-LRESULT CheckBoxView::OnKeyDown(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
+LRESULT CheckBoxView::OnKeyDown(WPARAM wParam, bool& handled)
 {
 	// Check whether we are interested in this key.
 	switch (wParam)
 	{
 	case VK_TAB:
 	case VK_RETURN:
-		this->GetTopLevelParent().SetFocus();
-		bHandled = TRUE;
+		::SetFocus(GetAncestor(m_hWnd, GA_ROOT));
+		handled = true;
 		break;
 	default:
-		bHandled = FALSE;
+		handled = false;
 		break;
 	}
 	return 0;
@@ -74,8 +73,7 @@ LRESULT CheckBoxView::OnKeyDown(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& b
 
 BOOL CheckBoxView::SubclassWindow(HWND hWnd)
 {
-	// Call the base class implementation.
-	BOOL bSubclassSuccessful = CWindowImpl<CheckBoxView>::SubclassWindow(hWnd);
+	const BOOL bSubclassSuccessful = Attach(hWnd);
 
 	if (bSubclassSuccessful)
 	{
@@ -85,11 +83,25 @@ BOOL CheckBoxView::SubclassWindow(HWND hWnd)
 	return bSubclassSuccessful;
 }
 
+LRESULT CheckBoxView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam, bool& handled)
+{
+	if (message == Win32View::ReflectMessage(WM_COMMAND) && HIWORD(wParam) == BN_CLICKED)
+	{
+		handled = true;
+		return OnChange();
+	}
+	if (message == WM_KEYDOWN)
+		return OnKeyDown(wParam, handled);
+
+	handled = false;
+	return 0;
+}
+
 void CheckBoxView::UpdateView()
 {
 	if (this->m_hWnd != 0 && this->pDocument != 0)
 	{
     	const bool value = this->pDocument->GetValue();
-    	this->SendMessage( BM_SETCHECK, (value?1:0), 0);
+		::SendMessage(m_hWnd, BM_SETCHECK, (value ? 1 : 0), 0);
 	}
 }

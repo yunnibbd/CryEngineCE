@@ -262,7 +262,6 @@ INT_PTR CALLBACK CUIBumpmapPanel::WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, L
 	return FALSE;
 }
 
-// Based on code from AtlWin.h
 LRESULT CUIBumpmapPanel::ReflectNotifications(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled, const std::set<int>& reflectIDs)
 {
 	HWND hWndChild = NULL;
@@ -274,7 +273,7 @@ LRESULT CUIBumpmapPanel::ReflectNotifications(HWND hWnd, UINT uMsg, WPARAM wPara
 		if(lParam != NULL)	// not from a menu
 			hWndChild = (HWND)lParam;
 
-		UINT id = GetDlgCtrlID(hWndChild);
+		const UINT id = hWndChild != nullptr ? GetDlgCtrlID(hWndChild) : 0;
 		if (id == IDC_NM_FILTERTYPE)
 		{
 			// prevent refresh when opening the drop-out
@@ -342,6 +341,6 @@ LRESULT CUIBumpmapPanel::ReflectNotifications(HWND hWnd, UINT uMsg, WPARAM wPara
 		return 1;
 	}
 
-	ATLASSERT(::IsWindow(hWndChild));
-	return ::SendMessage(hWndChild, OCM__BASE + uMsg, wParam, lParam);
+	assert(::IsWindow(hWndChild));
+	return ::SendMessage(hWndChild, Win32View::ReflectMessage(uMsg), wParam, lParam);
 }

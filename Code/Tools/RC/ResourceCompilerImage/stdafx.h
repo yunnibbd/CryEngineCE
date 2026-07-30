@@ -8,8 +8,7 @@
 #pragma once
 #include <CryCore/Platform/platform.h>
 
-#define CRY_USE_ATL
-#include <CryCore/Platform/CryAtl.h>
+#include <CryCore/Platform/CryWindows.h>
 
 #include <CryMath/Cry_Math.h>
 #include <CryString/CryPath.h>

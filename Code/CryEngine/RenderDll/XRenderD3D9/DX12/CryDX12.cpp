@@ -40,9 +40,7 @@ HRESULT WINAPI DX12CreateDevice(
 
 //---------------------------------------------------------------------------------------------------------------------
 #if USE_DXC
-#include <atlconv.h>
-#include <atlcomcli.h>
-using namespace ATL;
+#include <wrl/client.h>
 
 #define DXC_FAILED(hr) (((HRESULT)(hr)) < 0)
 #define IFR(x) { HRESULT __hr = (x); if (DXC_FAILED(__hr)) return __hr; }
@@ -54,6 +52,28 @@ using namespace ATL;
 #include <d3dcompiler.h>
 #include <vector>
 #include <string>
+
+using Microsoft::WRL::ComPtr;
+
+namespace
+{
+HRESULT AnsiToWide(LPCSTR szSource, std::wstring& result)
+{
+	if (szSource == nullptr)
+		return E_INVALIDARG;
+
+	const int characterCount = MultiByteToWideChar(CP_ACP, 0, szSource, -1, nullptr, 0);
+	if (characterCount == 0)
+		return HRESULT_FROM_WIN32(GetLastError());
+
+	result.resize(static_cast<size_t>(characterCount));
+	if (MultiByteToWideChar(CP_ACP, 0, szSource, -1, &result[0], characterCount) == 0)
+		return HRESULT_FROM_WIN32(GetLastError());
+
+	result.resize(static_cast<size_t>(characterCount - 1));
+	return S_OK;
+}
+}
 
 HRESULT CreateLibrary(IDxcLibrary **pLibrary) {
 	return DxcCreateInstance(CLSID_DxcLibrary, __uuidof(IDxcLibrary),
@@ -76,8 +96,8 @@ HRESULT CompileFromBlob(IDxcBlobEncoding *pSource, LPCWSTR pSourceName,
 	LPCSTR pEntrypoint, LPCSTR pTarget, UINT Flags1,
 	UINT Flags2, ID3DBlob **ppCode,
 	ID3DBlob **ppErrorMsgs) {
-	CComPtr<IDxcCompiler> compiler;
-	CComPtr<IDxcOperationResult> operationResult;
+	ComPtr<IDxcCompiler> compiler;
+	ComPtr<IDxcOperationResult> operationResult;
 	HRESULT hr;
 
 	// Upconvert legacy targets
@@ -89,8 +109,10 @@ HRESULT CompileFromBlob(IDxcBlobEncoding *pSource, LPCWSTR pSourceName,
 	}
 
 	try {
-		CA2W pEntrypointW(pEntrypoint);
-		CA2W pTargetProfileW(pTarget);
+		std::wstring entrypointW;
+		std::wstring targetProfileW;
+		IFR(AnsiToWide(pEntrypoint, entrypointW));
+		IFR(AnsiToWide(pTarget, targetProfileW));
 		std::vector<std::wstring> defineValues;
 		std::vector<DxcDefine> defines;
 		if (pDefines) {
@@ -98,11 +120,14 @@ HRESULT CompileFromBlob(IDxcBlobEncoding *pSource, LPCWSTR pSourceName,
 
 			// Convert to UTF-16.
 			while (pCursor->Name) {
-				defineValues.push_back(std::wstring(CA2W(pCursor->Name)));
-				if (pCursor->Definition)
-					defineValues.push_back(std::wstring(CA2W(pCursor->Definition)));
-				else
+				defineValues.emplace_back();
+				IFR(AnsiToWide(pCursor->Name, defineValues.back()));
+				if (pCursor->Definition) {
+					defineValues.emplace_back();
+					IFR(AnsiToWide(pCursor->Definition, defineValues.back()));
+				} else {
 					defineValues.push_back(std::wstring());
+				}
 				++pCursor;
 			}
 
@@ -142,17 +167,14 @@ HRESULT CompileFromBlob(IDxcBlobEncoding *pSource, LPCWSTR pSourceName,
 		//if(Flags1 & D3DCOMPILE_PARTIAL_PRECISION) arguments.push_back(L"/Gpp");
 		if (Flags1 & D3DCOMPILE_RESOURCES_MAY_ALIAS) arguments.push_back(L"/res_may_alias");
 
-		IFR(CreateCompiler(&compiler));
-		IFR(compiler->Compile(pSource, pSourceName, pEntrypointW, pTargetProfileW,
+		IFR(CreateCompiler(compiler.GetAddressOf()));
+		IFR(compiler->Compile(pSource, pSourceName, entrypointW.c_str(), targetProfileW.c_str(),
 			arguments.data(), (UINT)arguments.size(),
 			defines.data(), (UINT)defines.size(), pInclude,
-			&operationResult));
+			operationResult.GetAddressOf()));
 	}
 	catch (const std::bad_alloc &) {
 		return E_OUTOFMEMORY;
-	}
-	catch (const CAtlException &err) {
-		return err.m_hr;
 	}
 
 	operationResult->GetStatus(&hr);
@@ -172,36 +194,38 @@ HRESULT WINAPI BridgeD3DCompile(LPCVOID pSrcData, SIZE_T SrcDataSize,
 	ID3DInclude *pInclude, LPCSTR pEntrypoint,
 	LPCSTR pTarget, UINT Flags1, UINT Flags2,
 	ID3DBlob **ppCode, ID3DBlob **ppErrorMsgs) {
-	CComPtr<IDxcLibrary> library;
-	CComPtr<IDxcBlobEncoding> source;
-	CComPtr<IDxcIncludeHandler> includeHandler;
+	ComPtr<IDxcLibrary> library;
+	ComPtr<IDxcBlobEncoding> source;
+	ComPtr<IDxcIncludeHandler> includeHandler;
 
 	*ppCode = nullptr;
 	if (ppErrorMsgs != nullptr)
 		*ppErrorMsgs = nullptr;
 
-	IFR(CreateLibrary(&library));
+	IFR(CreateLibrary(library.GetAddressOf()));
 	IFR(library->CreateBlobWithEncodingFromPinned((LPBYTE)pSrcData, (UINT32)SrcDataSize,
-		CP_ACP, &source));
+		CP_ACP, source.GetAddressOf()));
 
 	// Until we actually wrap the include handler, fail if there's a user-supplied handler.
 	if (D3D_COMPILE_STANDARD_FILE_INCLUDE == pInclude) {
-		IFT(library->CreateIncludeHandler(&includeHandler));
+		IFT(library->CreateIncludeHandler(includeHandler.GetAddressOf()));
 	}
 	else if (pInclude) {
 		return E_INVALIDARG;
 	}
 
 	try {
-		CA2W pFileName(pSourceName);
-		return CompileFromBlob(source, pFileName, pDefines, includeHandler, pEntrypoint,
+		std::wstring fileName;
+		LPCWSTR pFileName = nullptr;
+		if (pSourceName != nullptr) {
+			IFR(AnsiToWide(pSourceName, fileName));
+			pFileName = fileName.c_str();
+		}
+		return CompileFromBlob(source.Get(), pFileName, pDefines, includeHandler.Get(), pEntrypoint,
 			pTarget, Flags1, Flags2, ppCode, ppErrorMsgs);
 	}
 	catch (const std::bad_alloc &) {
 		return E_OUTOFMEMORY;
-	}
-	catch (const CAtlException &err) {
-		return err.m_hr;
 	}
 }
 
@@ -223,31 +247,31 @@ HRESULT WINAPI BridgeD3DCompileFromFile(
 	LPCWSTR pFileName, const D3D_SHADER_MACRO *pDefines, ID3DInclude *pInclude,
 	LPCSTR pEntrypoint, LPCSTR pTarget, UINT Flags1, UINT Flags2,
 	ID3DBlob **ppCode, ID3DBlob **ppErrorMsgs) {
-	CComPtr<IDxcLibrary> library;
-	CComPtr<IDxcBlobEncoding> source;
-	CComPtr<IDxcIncludeHandler> includeHandler;
+	ComPtr<IDxcLibrary> library;
+	ComPtr<IDxcBlobEncoding> source;
+	ComPtr<IDxcIncludeHandler> includeHandler;
 	HRESULT hr;
 
 	*ppCode = nullptr;
 	if (ppErrorMsgs != nullptr)
 		*ppErrorMsgs = nullptr;
 
-	hr = CreateLibrary(&library);
+	hr = CreateLibrary(library.GetAddressOf());
 	if (FAILED(hr))
 		return hr;
-	hr = library->CreateBlobFromFile(pFileName, nullptr, &source);
+	hr = library->CreateBlobFromFile(pFileName, nullptr, source.GetAddressOf());
 	if (FAILED(hr))
 		return hr;
 
 	// Until we actually wrap the include handler, fail if there's a user-supplied handler.
 	if (D3D_COMPILE_STANDARD_FILE_INCLUDE == pInclude) {
-		IFT(library->CreateIncludeHandler(&includeHandler));
+		IFT(library->CreateIncludeHandler(includeHandler.GetAddressOf()));
 	}
 	else if (pInclude) {
 		return E_INVALIDARG;
 	}
 
-	return CompileFromBlob(source, pFileName, pDefines, includeHandler, pEntrypoint,
+	return CompileFromBlob(source.Get(), pFileName, pDefines, includeHandler.Get(), pEntrypoint,
 		pTarget, Flags1, Flags2, ppCode, ppErrorMsgs);
 }
 
@@ -257,22 +281,22 @@ HRESULT WINAPI BridgeD3DDisassemble(
 	_In_ UINT Flags,
 	_In_opt_ LPCSTR szComments,
 	_Out_ ID3DBlob** ppDisassembly) {
-	CComPtr<IDxcLibrary> library;
-	CComPtr<IDxcCompiler> compiler;
-	CComPtr<IDxcBlobEncoding> source;
-	CComPtr<IDxcBlobEncoding> disassemblyText;
+	ComPtr<IDxcLibrary> library;
+	ComPtr<IDxcCompiler> compiler;
+	ComPtr<IDxcBlobEncoding> source;
+	ComPtr<IDxcBlobEncoding> disassemblyText;
 
 	*ppDisassembly = nullptr;
 
 	UNREFERENCED_PARAMETER(szComments);
 	UNREFERENCED_PARAMETER(Flags);
 
-	IFR(CreateLibrary(&library));
+	IFR(CreateLibrary(library.GetAddressOf()));
 	IFR(library->CreateBlobWithEncodingFromPinned((LPBYTE)pSrcData, (UINT32)SrcDataSize,
-		CP_ACP, &source));
-	IFR(CreateCompiler(&compiler));
-	IFR(compiler->Disassemble(source, &disassemblyText));
-	IFR(disassemblyText.QueryInterface(ppDisassembly));
+		CP_ACP, source.GetAddressOf()));
+	IFR(CreateCompiler(compiler.GetAddressOf()));
+	IFR(compiler->Disassemble(source.Get(), disassemblyText.GetAddressOf()));
+	IFR(disassemblyText->QueryInterface(__uuidof(ID3DBlob), reinterpret_cast<void**>(ppDisassembly)));
 
 	return S_OK;
 }
@@ -282,18 +306,18 @@ HRESULT WINAPI BridgeD3DReflect(
 	_In_ SIZE_T SrcDataSize,
 	_In_ REFIID pInterface,
 	_Out_ void** ppReflector) {
-	CComPtr<IDxcLibrary> library;
-	CComPtr<IDxcBlobEncoding> source;
-	CComPtr<IDxcContainerReflection> reflection;
+	ComPtr<IDxcLibrary> library;
+	ComPtr<IDxcBlobEncoding> source;
+	ComPtr<IDxcContainerReflection> reflection;
 	UINT shaderIdx;
 
 	*ppReflector = nullptr;
 
-	IFR(CreateLibrary(&library));
+	IFR(CreateLibrary(library.GetAddressOf()));
 	IFR(library->CreateBlobWithEncodingOnHeapCopy((LPBYTE)pSrcData, (UINT32)SrcDataSize,
-		CP_ACP, &source));
-	IFR(CreateContainerReflection(&reflection));
-	IFR(reflection->Load(source));
+		CP_ACP, source.GetAddressOf()));
+	IFR(CreateContainerReflection(reflection.GetAddressOf()));
+	IFR(reflection->Load(source.Get()));
 	IFR(reflection->FindFirstPartKind(hlsl::DFCC_DXIL, &shaderIdx));
 	IFR(reflection->GetPartReflection(shaderIdx, pInterface,
 		(void **)ppReflector));
@@ -307,8 +331,8 @@ BridgeReadFileToBlob(_In_ LPCWSTR pFileName,
 		return E_INVALIDARG;
 	*ppContents = nullptr;
 
-	CComPtr<IDxcLibrary> library;
-	IFR(CreateLibrary(&library));
+	ComPtr<IDxcLibrary> library;
+	IFR(CreateLibrary(library.GetAddressOf()));
 	IFR(library->CreateBlobFromFile(pFileName, CP_ACP, (IDxcBlobEncoding **)ppContents));
 
 	return S_OK;

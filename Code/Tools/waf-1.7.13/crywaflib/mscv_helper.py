@@ -650,18 +650,12 @@ def get_msvc_for_target_arch(path, target, arch, verbose):
 
 			# Add VC includes
 			result['include'] = [ os.path.join(path, 'include') ]
-			mfc_include = os.path.join(path, 'atlmfc', 'include')
-			if os.path.isdir(mfc_include):
-				result['include'] += [ mfc_include ]
 
 			# Add VC libraries
 			lib_subfolder = '.'
 			if target == 'x64':
 				lib_subfolder = 'amd64'
 			result['lib'] = [ os.path.normpath(os.path.join(path, 'lib', lib_subfolder)) ]
-			mfc_lib = os.path.join(path, 'atlmfc', 'lib', lib_subfolder)
-			if os.path.isdir(mfc_lib):
-				result['lib'] += [ os.path.normpath(mfc_lib) ]
 
 			# Add VC redists
 			result['redist'] = {}

@@ -338,8 +338,8 @@ def gather_wince_targets(conf, versions, version, vc_path, vsvars, supported_pla
 				continue
 			if os.path.isdir(os.path.join(winCEpath, 'lib', platform)):
 				bindirs = [os.path.join(winCEpath, 'bin', compiler), os.path.join(winCEpath, 'bin', 'x86_'+compiler)] + common_bindirs
-				incdirs = [os.path.join(winCEpath, 'include'), os.path.join(winCEpath, 'atlmfc', 'include'), include]
-				libdirs = [os.path.join(winCEpath, 'lib', platform), os.path.join(winCEpath, 'atlmfc', 'lib', platform), lib]
+				incdirs = [os.path.join(winCEpath, 'include'), include]
+				libdirs = [os.path.join(winCEpath, 'lib', platform), lib]
 				cetargets.append((platform, (platform, (bindirs,incdirs,libdirs))))
 		if cetargets:
 			versions.append((device + ' ' + version, cetargets))

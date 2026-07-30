@@ -529,7 +529,7 @@ void CTextureSplitter::ParseDDSTexture( const char* fileName, std::vector<STextu
 	const size_t fileContentSize = fileContent.size() - sizeof(DWORD);
 
 	// process texture platform-specific conversions
-	ProcessPlatformSpecificConversions(resources, (byte*)pDDSHeader, fileContentSize);
+	ProcessPlatformSpecificConversions(resources, reinterpret_cast<uint8*>(pDDSHeader), fileContentSize);
 
 	if (resources.empty())
 		return;
@@ -917,7 +917,7 @@ bool CTextureSplitter::SupportsMultithreading() const
 	return true;
 }
 
-void CTextureSplitter::ProcessPlatformSpecificConversions(std::vector<STexture>& resourcesOut, byte* fileContent, const size_t fileSize)
+void CTextureSplitter::ProcessPlatformSpecificConversions(std::vector<STexture>& resourcesOut, uint8* fileContent, const size_t fileSize)
 {
 	assert(fileContent);
 
@@ -937,7 +937,7 @@ void CTextureSplitter::ProcessPlatformSpecificConversions(std::vector<STexture>&
 	}
 
 	const size_t nHeaderSize = header.GetFullHeaderSize();
-	byte* pDataHead = fileContent + nHeaderSize;
+	uint8* pDataHead = fileContent + nHeaderSize;
 
 	DWORD& imageFlags = header.dwReserved1;
 
@@ -1035,7 +1035,7 @@ void CTextureSplitter::ProcessPlatformSpecificConversions(std::vector<STexture>&
 				const uint32 dwBlockHeight = bBlockCompressed ? (dwLocalHeight + 3) / 4 : dwLocalHeight;
 				const uint32 dwPitch = TextureHelper::TextureDataSize(dwLocalWidth, 1, 1, 1, format);
 
-				byte* pMem = surface.m_pData;
+				uint8* pMem = surface.m_pData;
 
 				for (uint32 d = 0; d < dwDepth; ++d)
 				{
@@ -1108,7 +1108,7 @@ void CTextureSplitter::ProcessPlatformSpecificConversions(std::vector<STexture>&
 		{
 			const size_t attachedHeaderSize = attachedHeader->GetFullHeaderSize();
 
-			ProcessPlatformSpecificConversions(resourcesOut, (byte*)attachedHeader, size);
+			ProcessPlatformSpecificConversions(resourcesOut, reinterpret_cast<uint8*>(attachedHeader), size);
 
 			if (m_attachedAlphaOffset != 0)
 			{

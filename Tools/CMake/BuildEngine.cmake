@@ -514,7 +514,6 @@ if (OPTION_ENGINE)
 	if (AUDIO_WWISE)
 		add_subdirectory ("Code/CryEngine/CryAudioSystem/implementations/CryAudioImplWwise")
 		if (AUDIO_DSP_SPATIALIZER)
-			add_subdirectory("Code/CryEngine/CryAudioSystem/implementations/CryAudioImplWwise/plugins/CrySpatial/WwisePlugin")
 			add_subdirectory("Code/CryEngine/CryAudioSystem/implementations/CryAudioImplWwise/plugins/CrySpatial/SoundEnginePlugin")
 		endif ()
 	endif (AUDIO_WWISE)
@@ -625,3 +624,25 @@ add_subdirectory ("Code/Libs/qpOASES")
 
 add_subdirectory ("Code/Libs/jpeg")
 
+find_package(PythonInterp 3 QUIET)
+if(PYTHONINTERP_FOUND AND NOT TARGET check_atl_free)
+	add_custom_target(check_atl_free
+		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
+			"${CRYENGINE_DIR}/Tools/CI/check_atl_free.py"
+			"${CRYENGINE_DIR}/Code/CryEngine"
+			"${CRYENGINE_DIR}/Code/Sandbox"
+			"${CRYENGINE_DIR}/Code/Tools/RC"
+			"${CRYENGINE_DIR}/Code/Tools/waf-1.7.13/crywaflib/mscv_helper.py"
+			"${CRYENGINE_DIR}/Code/Tools/waf-1.7.13/waflib/Tools/msvc.py"
+			"${CRYENGINE_DIR}/Editor/Python/windows/Lib/site-packages/setuptools/msvc.py"
+			"${CRYENGINE_DIR}/Tools/CMake/CommonMacros.cmake"
+			"${CRYENGINE_DIR}/Tools/CMake/BuildEngine.cmake"
+			"${CRYENGINE_DIR}/Tools/CMake/BuildSandbox.cmake"
+			"${CRYENGINE_DIR}/Tools/CMake/CopyFilesToBin.cmake"
+			"${CRYENGINE_DIR}/Code/Tools/RC/RCCommonMacros.cmake"
+			"${CRYENGINE_DIR}/.vsconfig"
+		WORKING_DIRECTORY "${CRYENGINE_DIR}"
+		VERBATIM
+	)
+	set_solution_folder("Tools" check_atl_free)
+endif()

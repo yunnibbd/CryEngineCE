@@ -52,9 +52,11 @@
 #include <QVector>
 #endif // USE_PCH
 
-#define CRY_USE_ATL
 #define CRY_SUPPRESS_CRYENGINE_WINDOWS_FUNCTION_RENAMING // Because we depend on having wrappers for GetObjectA/W and LoadLibraryA/W variants.
-#include <CryCore/Platform/CryAtl.h>
+#include <CryCore/Platform/CryWindows.h>
+#include <objidl.h>
+#include <gdiplus.h>
+#include <tchar.h>
 
 #ifndef ASSERT
 	#define ASSERT(expression) CRY_ASSERT(expression)

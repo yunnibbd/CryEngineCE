@@ -151,6 +151,7 @@ add_sources("NoUberFile"
 		"FloatEditView.h"
 		"ScrollableDialog.h"
 		"SliderView.h"
+		"Win32View.h"
 	SOURCE_GROUP "hidden"
 		"../ResourceCompiler/IConfig.cpp"
 		"Monitor.cpp"
@@ -200,6 +201,7 @@ end_sources()
 #END-FILE-LIST
 
 CryResourceCompilerModule(ResourceCompilerImage PCH "stdafx.cpp" SOLUTION_FOLDER "RC")
+enable_atl_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 
 if (OPTION_PCH)
 	# Disable precompiled header for AtiCubeMapGen *.cpp files which do not '#include "StdAfx.h"'.

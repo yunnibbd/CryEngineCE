@@ -13,21 +13,17 @@ void SliderView::UpdatePosition()
 	float fValue = pDocument->GetValue();
 	fValue -= pDocument->GetMin();
 	fValue /= pDocument->GetMax() - pDocument->GetMin();
-	this->SendMessage(TBM_SETPOS, TRUE, int(fValue * 1000.0f));
+	::SendMessage(m_hWnd, TBM_SETPOS, TRUE, int(fValue * 1000.0f));
 }
 
-LRESULT SliderView::OnScroll(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled)
+LRESULT SliderView::OnScroll()
 {
-	bHandled = FALSE;
-
 	if (this->pDocument != 0)
 	{
-		float fValue = float(this->SendMessage(TBM_GETPOS, 0, 0)) / 1000.0f;
+		float fValue = float(::SendMessage(m_hWnd, TBM_GETPOS, 0, 0)) / 1000.0f;
 		fValue *= this->pDocument->GetMax() - this->pDocument->GetMin();
 		fValue += this->pDocument->GetMin();
 		this->pDocument->SetValue(fValue);
-
-		bHandled = TRUE;
 	}
 
 	// Is this the correct return value?
@@ -66,13 +62,12 @@ void SliderView::ClearDocument()
 
 BOOL SliderView::SubclassWindow(HWND hWnd)
 {
-	// Call the base class implementation.
-	BOOL bSubclassSuccessful = CWindowImpl<SliderView>::SubclassWindow(hWnd);
+	const BOOL bSubclassSuccessful = Attach(hWnd);
 
 	if (bSubclassSuccessful)
 	{
 		// Set the maximum value.
-		this->SendMessage(
+		::SendMessage(m_hWnd,
 			TBM_SETRANGE,    // message ID
 			(WPARAM) TRUE,          // = (WPARAM) (BOOL) fRedraw
 			(LPARAM) MAKELONG(0, 1000)              // = (LPARAM) MAKELONG (lMinimum, lMaximum)
@@ -80,4 +75,16 @@ BOOL SliderView::SubclassWindow(HWND hWnd)
 	}
 
 	return bSubclassSuccessful;
+}
+
+LRESULT SliderView::HandleMessage(UINT message, WPARAM wParam, LPARAM lParam, bool& handled)
+{
+	if (message == Win32View::ReflectMessage(WM_HSCROLL))
+	{
+		handled = true;
+		return OnScroll();
+	}
+
+	handled = false;
+	return 0;
 }

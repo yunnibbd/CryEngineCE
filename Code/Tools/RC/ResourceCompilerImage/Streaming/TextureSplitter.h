@@ -81,7 +81,7 @@ protected:
 	//   fileContent - input image, must not be NULL
 	// applied to attached images recursively after processing
 	// necessary to correctly swap all endians according to the current platform 
-	void ProcessPlatformSpecificConversions(std::vector<STexture>& resourcesOut, byte* fileContent, const size_t fileSize );
+	void ProcessPlatformSpecificConversions(std::vector<STexture>& resourcesOut, uint8* fileContent, const size_t fileSize );
 	void ProcessPlatformSpecificConversions_Orbis(STexture& resource, DWORD dwSides, DWORD dwWidth, DWORD dwHeight, DWORD dwDepth, DWORD dwMips, ETEX_Format format, bool bDXTCompressed, uint32 nBitsPerPixel);
 	void ProcessPlatformSpecificConversions_Durango(STexture& resource, DWORD dwSides, DWORD dwWidth, DWORD dwHeight, DWORD dwDepth, DWORD dwMips, ETEX_Format format, bool bDXTCompressed, uint32 nBitsPerPixel);
 
@@ -148,15 +148,15 @@ protected:
 	class COrbisTexture : public _reference_target<int>
 	{
 	public:
-		COrbisTexture(sce::Gnm::Texture* pTexture, byte* pTextureBits);
+		COrbisTexture(sce::Gnm::Texture* pTexture, uint8* pTextureBits);
 		~COrbisTexture();
 
 		sce::Gnm::Texture* GetTexture() const { return m_pTexture; }
-		const byte* GetBits() const { return m_pTextureBits; }
+		const uint8* GetBits() const { return m_pTextureBits; }
 
 	private:
 		sce::Gnm::Texture* m_pTexture;
-		byte* m_pTextureBits;
+		uint8* m_pTextureBits;
 	};
 #endif
 
@@ -164,13 +164,13 @@ protected:
 	class CDurangoTexture : public _reference_target<int>
 	{
 	public:
-		explicit CDurangoTexture(byte* pTextureBits);
+		explicit CDurangoTexture(uint8* pTextureBits);
 		~CDurangoTexture();
 
-		const byte* GetBits() const { return m_pTextureBits; }
+		const uint8* GetBits() const { return m_pTextureBits; }
 
 	private:
-		byte* m_pTextureBits;
+		uint8* m_pTextureBits;
 	};
 #endif
 
@@ -199,7 +199,7 @@ public:
 			uint32 m_dwHeight;
 			uint32 m_dwDepth;
 			uint64 m_dwSize;
-			byte* m_pData;
+			uint8* m_pData;
 		};
 
 		typedef std::vector<SSurface> MipVec;
@@ -207,7 +207,7 @@ public:
 
 		struct SBlock
 		{
-			const byte* m_pSurfaceData;
+			const uint8* m_pSurfaceData;
 			uint64		m_nChunkSize;															// size of chunk
 			SBlock() :	m_pSurfaceData(NULL), m_nChunkSize(0) { }
 		};

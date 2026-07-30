@@ -4,12 +4,11 @@
 #define __SLIDERVIEW_H__
 
 #include "TinyDocument.h"
+#include "Win32View.h"
 
-class SliderView : public CWindowImpl<SliderView>, public TinyDocument<float>::Listener
+class SliderView : public Win32View::CControlSubclass, public TinyDocument<float>::Listener
 {
 public:
-	DECLARE_WND_SUPERCLASS(NULL, TRACKBAR_CLASS);
-
 	SliderView();
 	~SliderView();
 	void SetDocument(TinyDocument<float>* pDocument);
@@ -17,15 +16,11 @@ public:
 	BOOL SubclassWindow(HWND hWnd);
 	void UpdatePosition();
 
-	BEGIN_MSG_MAP(SliderView)
-		MESSAGE_HANDLER(OCM_HSCROLL, OnScroll)
-		DEFAULT_REFLECTION_HANDLER()
-	END_MSG_MAP()
-
 private:
-	virtual void OnTinyDocumentChanged(TinyDocument<float>* pDocument);
+	virtual void OnTinyDocumentChanged(TinyDocument<float>* pDocument) override;
+	virtual LRESULT HandleMessage(UINT message, WPARAM wParam, LPARAM lParam, bool& handled) override;
 
-	LRESULT OnScroll(UINT uMsg, WPARAM wParam, LPARAM lParam, BOOL& bHandled);
+	LRESULT OnScroll();
 	TinyDocument<float>* pDocument;
 };
 

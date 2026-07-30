@@ -18,7 +18,6 @@
 #include "QViewport.h"
 
 #include "IDisplayViewport.h"
-#include <atltypes.h>
 #include "HitContext.h"
 #include "Objects/DisplayContext.h"
 #include "Gizmos/AxisHelper.h"

@@ -41,7 +41,7 @@ class MfcFreeCheckTests(unittest.TestCase):
                 "Source/CMakeLists.txt",
                 "target_link_libraries(MyPane PRIVATE MFCToolsPlugin mfcs140)\n",
             )
-            self._write(root, "Source/Bridge.cpp", "CVarBlockPtr variables;\n")
+            self._write(root, "Source/Bridge.cpp", "CPropertyCtrl* variables;\n")
 
             result = check_mfc_free.scan_paths([Path("Source")], cwd=root)
 

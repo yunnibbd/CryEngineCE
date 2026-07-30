@@ -5399,6 +5399,18 @@
 			"dependencies": [ ]
 		},
 		{
+			"type": "Environment",
+			"guid": "6a761cf4-5a96-1701-e2be-81ba0ba0e22c",
+			"name": "example",
+			"timestamp": 1785397331,
+			"files": [ "libs/environmentpresets/example.env" ],
+			"workFiles": [ ],
+			"source": "",
+			"metadata": "libs/environmentpresets/example.env.cryasset",
+			"details": [ ],
+			"dependencies": [ ]
+		},
+		{
 			"type": "Xml",
 			"guid": "cb76a549-5754-013c-b706-c2f39ac64d5a",
 			"name": "example",

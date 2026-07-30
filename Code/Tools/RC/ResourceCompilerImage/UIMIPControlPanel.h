@@ -50,11 +50,6 @@ private: // --------------------------------------------------------------------
 
 		enum { IDD = IDD_PANEL_MIPMAPVALUES };
 
-		BEGIN_MSG_MAP(CMipMapValuesDialog)
-			REFLECT_NOTIFICATIONS()
-			CHAIN_MSG_MAP(CScrollableDialog)
-		END_MSG_MAP()
-
 	private:
 		CUIMIPControlPanel* m_pPanel;
 	};

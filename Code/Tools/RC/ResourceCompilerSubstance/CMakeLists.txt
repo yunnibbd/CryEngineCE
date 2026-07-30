@@ -45,6 +45,7 @@ end_sources()
 #END-FILE-LIST
 
 CryResourceCompilerModule(ResourceCompilerSubstance PCH "StdAfx.cpp" SOLUTION_FOLDER "RC")
+enable_atl_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 
 set_libpath_flag()
 target_include_directories( ${THIS_PROJECT} PRIVATE 
@@ -61,5 +62,4 @@ target_compile_definitions(${THIS_PROJECT} PRIVATE -DCRY_SUBSTANCE_STATIC -DRESO
 
 
 set_target_properties(${THIS_PROJECT} PROPERTIES LINK_FLAGS "/DEF:SubstanceExports.def")
-
 

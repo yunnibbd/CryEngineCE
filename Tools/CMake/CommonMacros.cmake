@@ -1024,6 +1024,30 @@ function(enable_mfc_free_check target)
 	)
 endfunction()
 
+function(enable_atl_free_check target)
+	find_package(PythonInterp 3 QUIET)
+	if(NOT PYTHONINTERP_FOUND)
+		message(FATAL_ERROR "Python 3 is required to validate ATL-free target ${target}")
+	endif()
+
+	set(scan_paths)
+	foreach(scan_path IN LISTS ARGN)
+		if(IS_ABSOLUTE "${scan_path}")
+			list(APPEND scan_paths "${scan_path}")
+		else()
+			get_filename_component(scan_path_absolute "${scan_path}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+			list(APPEND scan_paths "${scan_path_absolute}")
+		endif()
+	endforeach()
+
+	add_custom_command(TARGET ${target} PRE_BUILD
+		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
+			"${CRYENGINE_DIR}/Tools/CI/check_atl_free.py" ${scan_paths}
+		WORKING_DIRECTORY "${CRYENGINE_DIR}"
+		VERBATIM
+	)
+endfunction()
+
 function(enable_editor_factory_check target)
 	find_package(PythonInterp 3 QUIET)
 	if(NOT PYTHONINTERP_FOUND)
@@ -1092,6 +1116,7 @@ macro(set_editor_module_flags)
 	target_compile_definitions(${THIS_PROJECT} PRIVATE CRY_MFC_FREE)
 	set_property(TARGET ${THIS_PROJECT} PROPERTY MFC_FREE TRUE)
 	enable_mfc_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
+	enable_atl_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}")
 	target_link_libraries(${THIS_PROJECT} PRIVATE BoostPython Python)
 
 	use_qt()

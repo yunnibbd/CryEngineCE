@@ -28,7 +28,7 @@
 		#define _WINSOCKAPI_
 	#endif
 
-	#if defined(_WINDOWS_) && !defined(CRY_INCLUDE_WINDOWS_VIA_ATL_INCLUDES)
+	#if defined(_WINDOWS_)
 		#error "<windows.h> has been included by other means than CryWindows.h"
 	#endif
 
