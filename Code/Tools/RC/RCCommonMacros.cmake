@@ -22,12 +22,9 @@ function(make_library list_name path)
 	set( ${list_name} ${${list_name}_TMP} PARENT_SCOPE)
 endfunction()
 
-function(enable_atl_free_check target)
-	find_package(PythonInterp 3 QUIET)
-	if(NOT PYTHONINTERP_FOUND)
-		message(FATAL_ERROR "Python 3 is required to validate ATL-free target ${target}")
-	endif()
+include("${CRYENGINE_SOURCE_DIR}/Tools/CMake/PythonValidation.cmake")
 
+function(enable_atl_free_check target)
 	set(scan_paths)
 	foreach(scan_path IN LISTS ARGN)
 		if(IS_ABSOLUTE "${scan_path}")
@@ -38,12 +35,8 @@ function(enable_atl_free_check target)
 		endif()
 	endforeach()
 
-	add_custom_command(TARGET ${target} PRE_BUILD
-		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
-			"${CRYENGINE_SOURCE_DIR}/Tools/CI/check_atl_free.py" ${scan_paths}
-		WORKING_DIRECTORY "${CRYENGINE_SOURCE_DIR}"
-		VERBATIM
-	)
+	cry_add_python_validation(${target}
+		"${CRYENGINE_SOURCE_DIR}/Tools/CI/check_atl_free.py" ${scan_paths})
 endfunction()
 
 macro(set_libpath_flag)

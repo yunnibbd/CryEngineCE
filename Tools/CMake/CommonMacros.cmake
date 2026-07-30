@@ -1000,12 +1000,9 @@ function(CryFileContainer target)
 	endif()
 endfunction()
 
-function(enable_mfc_free_check target)
-	find_package(PythonInterp 3 QUIET)
-	if(NOT PYTHONINTERP_FOUND)
-		message(FATAL_ERROR "Python 3 is required to validate MFC-free target ${target}")
-	endif()
+include("${CMAKE_CURRENT_LIST_DIR}/PythonValidation.cmake")
 
+function(enable_mfc_free_check target)
 	set(scan_paths)
 	foreach(scan_path IN LISTS ARGN)
 		if(IS_ABSOLUTE "${scan_path}")
@@ -1016,20 +1013,11 @@ function(enable_mfc_free_check target)
 		endif()
 	endforeach()
 
-	add_custom_command(TARGET ${target} PRE_BUILD
-		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
-			"${CRYENGINE_DIR}/Tools/CI/check_mfc_free.py" ${scan_paths}
-		WORKING_DIRECTORY "${CRYENGINE_DIR}"
-		VERBATIM
-	)
+	cry_add_python_validation(${target}
+		"${CRYENGINE_DIR}/Tools/CI/check_mfc_free.py" ${scan_paths})
 endfunction()
 
 function(enable_atl_free_check target)
-	find_package(PythonInterp 3 QUIET)
-	if(NOT PYTHONINTERP_FOUND)
-		message(FATAL_ERROR "Python 3 is required to validate ATL-free target ${target}")
-	endif()
-
 	set(scan_paths)
 	foreach(scan_path IN LISTS ARGN)
 		if(IS_ABSOLUTE "${scan_path}")
@@ -1040,20 +1028,11 @@ function(enable_atl_free_check target)
 		endif()
 	endforeach()
 
-	add_custom_command(TARGET ${target} PRE_BUILD
-		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
-			"${CRYENGINE_DIR}/Tools/CI/check_atl_free.py" ${scan_paths}
-		WORKING_DIRECTORY "${CRYENGINE_DIR}"
-		VERBATIM
-	)
+	cry_add_python_validation(${target}
+		"${CRYENGINE_DIR}/Tools/CI/check_atl_free.py" ${scan_paths})
 endfunction()
 
 function(enable_editor_factory_check target)
-	find_package(PythonInterp 3 QUIET)
-	if(NOT PYTHONINTERP_FOUND)
-		message(FATAL_ERROR "Python 3 is required to validate editor factories for ${target}")
-	endif()
-
 	set(scan_paths)
 	foreach(scan_path IN LISTS ARGN)
 		if(IS_ABSOLUTE "${scan_path}")
@@ -1064,20 +1043,11 @@ function(enable_editor_factory_check target)
 		endif()
 	endforeach()
 
-	add_custom_command(TARGET ${target} PRE_BUILD
-		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
-			"${CRYENGINE_DIR}/Tools/CI/check_editor_factory.py" ${scan_paths}
-		WORKING_DIRECTORY "${CRYENGINE_DIR}"
-		VERBATIM
-	)
+	cry_add_python_validation(${target}
+		"${CRYENGINE_DIR}/Tools/CI/check_editor_factory.py" ${scan_paths})
 endfunction()
 
 function(enable_mfc_ui_baseline_check target baseline)
-	find_package(PythonInterp 3 QUIET)
-	if(NOT PYTHONINTERP_FOUND)
-		message(FATAL_ERROR "Python 3 is required to validate the MFC UI baseline for ${target}")
-	endif()
-
 	set(scan_paths)
 	foreach(scan_path IN LISTS ARGN)
 		if(IS_ABSOLUTE "${scan_path}")
@@ -1088,13 +1058,9 @@ function(enable_mfc_ui_baseline_check target baseline)
 		endif()
 	endforeach()
 
-	add_custom_command(TARGET ${target} PRE_BUILD
-		COMMAND ${CMAKE_COMMAND} -E env PYTHONUTF8=1 "${PYTHON_EXECUTABLE}"
-			"${CRYENGINE_DIR}/Tools/CI/check_mfc_ui_baseline.py"
-			--baseline "${baseline}" ${scan_paths}
-		WORKING_DIRECTORY "${CRYENGINE_DIR}"
-		VERBATIM
-	)
+	cry_add_python_validation(${target}
+		"${CRYENGINE_DIR}/Tools/CI/check_mfc_ui_baseline.py"
+		--baseline "${baseline}" ${scan_paths})
 endfunction()
 
 macro(set_editor_module_flags)
