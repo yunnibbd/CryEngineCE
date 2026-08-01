@@ -38,6 +38,10 @@ __pycache__/*
 
 # These are handled elsewhere.
 /Code/SDKs/*
+!/Code/SDKs/harfbuzz/
+!/Code/SDKs/harfbuzz/**
+!/Code/SDKs/sheenbidi/
+!/Code/SDKs/sheenbidi/**
 
 CRYENGINE_V5.7.0_SDKs.zip
 
