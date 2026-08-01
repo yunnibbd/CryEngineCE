@@ -125,6 +125,14 @@ void QViewportWidget::mouseMoveEvent(QMouseEvent* event)
 		if (m_viewport->MouseCallback(eMouseMove, point, GetMouseFlags(event->buttons(), event->modifiers())))
 			return;
 	}
+	else if (gEnv->pHardwareMouse)
+	{
+		// In game mode button and wheel events are sent directly to the hardware
+		// mouse bridge below. Movement must follow the same path so runtime UI
+		// hover, leave, drag, and tooltip events continue to work in Sandbox Play.
+		gEnv->pHardwareMouse->Event(QtUtil::PixelScale(this, event->x()),
+			QtUtil::PixelScale(this, event->y()), HARDWAREMOUSEEVENT_MOVE);
+	}
 }
 
 void QViewportWidget::mouseDoubleClickEvent(QMouseEvent* event)

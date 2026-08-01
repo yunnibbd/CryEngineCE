@@ -7,6 +7,24 @@ option(PLUGIN_SCHEMATYC_EXPERIMENTAL "Enables compilation of the Experimental Sc
 option(OPTION_PAKTOOLS "Build .pak encryption tools" OFF)
 option(OPTION_RC "Include RC in the build" ${WINDOWS})
 
+option(OPTION_FAIRYGUI
+	"Build the FairyGUI-compatible C++ runtime"
+	OFF)
+option(OPTION_FAIRYGUI_TESTS
+	"Build FairyGUI format and runtime tests"
+	${OPTION_UNIT_TEST})
+option(OPTION_FAIRYGUI_TOOLS
+	"Build FairyGUI package validation tools"
+	OFF)
+option(OPTION_FAIRYGUI_SANITIZERS
+	"Build FairyGUI targets with AddressSanitizer and UndefinedBehaviorSanitizer"
+	OFF)
+option(OPTION_FAIRYGUI_FUZZ
+	"Build the Clang libFuzzer target for FairyGUI package parsing"
+	OFF)
+set(FAIRYGUI_PERFORMANCE_BASELINE "" CACHE FILEPATH
+	"Optional reference-machine FairyGUI performance baseline JSON; enables 10% time and 5% memory regression CTests")
+
 option(OPTION_DOXYGEN_EXAMPLES "Build Doxygen examples with the engine" OFF)
 
 if (WINDOWS)
@@ -533,6 +551,10 @@ if (OPTION_ENGINE)
 		add_subdirectory ("Code/Libs/curl")
 	endif ()
 	add_subdirectory ("Code/Libs/freetype")
+	if((OPTION_FAIRYGUI OR OPTION_FAIRYGUI_TESTS OR OPTION_FAIRYGUI_TOOLS) AND NOT OPTION_DEDICATED_SERVER)
+		add_subdirectory ("Code/Libs/harfbuzz")
+		add_subdirectory ("Code/Libs/sheenbidi")
+	endif()
 	add_subdirectory ("Code/Libs/lua")
 
 	if (OPTION_UNIT_TEST)

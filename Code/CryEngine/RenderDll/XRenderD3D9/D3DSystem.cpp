@@ -545,6 +545,8 @@ void CD3D9Renderer::ShutDownFast()
 	EF_Exit(true);
 	//CBaseResource::ShutDown();
 
+	m_ui2DRenderer.SetRenderThread(nullptr);
+	if (m_pRT) m_pRT->SetUI2DRenderer(nullptr);
 	SAFE_DELETE(m_pRT);
 }
 
@@ -664,6 +666,8 @@ void CD3D9Renderer::ShutDown(bool bReInit)
 		m_displayContexts.clear();
 	}
 
+	m_ui2DRenderer.SetRenderThread(nullptr);
+	if (m_pRT) m_pRT->SetUI2DRenderer(nullptr);
 	SAFE_DELETE(m_pRT);
 
 	if (!m_DevBufMan.Shutdown())

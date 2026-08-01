@@ -1,0 +1,28 @@
+{
+  "contract": "cry-fairygui-export-v1",
+  "editorVersion": "2022.1.0",
+  "editorProjectSchema": "3.0",
+  "publishTarget": "Cocos2dx",
+  "descriptionFormat": "binary",
+  "descriptionVersion": 2,
+  "descriptionCompressed": false,
+  "branch": "default",
+  "scaleLevel": "1x",
+  "atlasFormat": "PNG",
+  "atlasAlphaMode": "premultiplied",
+  "atlasColorSpace": "sRGB",
+  "allowRotation": true,
+  "allowTrim": true,
+  "fileNames": "lowercase",
+  "pathSeparator": "/",
+  "testFontPolicy": "repository-owned-or-redistributable-fixed-font-only",
+  "upstreamRuntime": {
+    "repository": "fairygui/FairyGUI-cocos2dx",
+    "commit": "94fa2231db6814ce26631823ea6f2fafc442eb0c"
+  },
+  "testPackage": {
+    "name": "Joystick.fui",
+    "fixture": "Code/CryPlugins/CryFairyGUI/Tests/Fixtures/joystick.fui.b64",
+    "decodedSha256": "ec241eb647c17356efe745a8d1c5e4fc99759ead20faef298cfe1ef83fd6fc50"
+  }
+}

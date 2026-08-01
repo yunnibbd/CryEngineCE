@@ -1,0 +1,30 @@
+{
+  "schema": "cry-fairygui-performance-baseline-v1",
+  "configuration": "Profile",
+  "referenceEnvironment": "Windows x64, MSVC 19.44 reference-class runner",
+  "fixture": "Tests/Fixtures/joystick.fui.b64",
+  "metrics": {
+    "parserMedianMilliseconds": 0.010,
+    "componentConstructionMedianMilliseconds": 0.030,
+    "layoutAndCommandGenerationP95Milliseconds": 0.040,
+    "parserPeakAllocatedBytes": 5590,
+    "componentConstructionPeakAllocatedBytes": 9646
+  },
+  "maximums": {
+    "parserMedianMilliseconds": 0.011,
+    "componentConstructionMedianMilliseconds": 0.033,
+    "layoutAndCommandGenerationP95Milliseconds": 0.044,
+    "parserPeakAllocatedBytes": 5869.5,
+    "componentConstructionPeakAllocatedBytes": 10128.3
+  },
+  "limits": {
+    "timeRegressionRatio": 1.10,
+    "memoryRegressionRatio": 1.05,
+    "maximumRetainedBytes": 1048576,
+    "requiredDrawCommands": 1,
+    "visibleNodes": 1000,
+    "portableNonBlockingCeilingMilliseconds": 100.0,
+    "productLayoutP95TargetMilliseconds": 2.0
+  },
+  "notes": "Time baselines are the calibrated upper envelope of repeated Profile runs. Recalibrate only on the same dedicated runner after an intentional reviewed change; portable Unit runs enforce broad catastrophic-regression ceilings instead."
+}

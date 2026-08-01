@@ -1,0 +1,31 @@
+{
+  "schema": "cry-fairygui-oracle-v1",
+  "editorVersion": "2022.1.0",
+  "editorProjectSchema": "3.0",
+  "upstreamRuntime": {
+    "repository": "fairygui/FairyGUI-cocos2dx",
+    "commit": "94fa2231db6814ce26631823ea6f2fafc442eb0c"
+  },
+  "packageSha256": "ec241eb647c17356efe745a8d1c5e4fc99759ead20faef298cfe1ef83fd6fc50",
+  "sourceDescriptors": [
+    "Examples/UIProject/assets/Joystick/package.xml",
+    "Examples/UIProject/assets/Joystick/Main.xml",
+    "Examples/UIProject/assets/Joystick/circle.xml"
+  ],
+  "objectTree": "joystick_object_tree_v1.oracle",
+  "controller": {
+    "object": "joystick",
+    "name": "button",
+    "pages": ["up", "down", "over", "selectedOver"],
+    "initialPage": "up"
+  },
+  "gearDisplay": {
+    "object": "thumb",
+    "visiblePages": ["down", "selectedOver"]
+  },
+  "relationAfterParentHeightDelta100": {
+    "joystick_center.y": 522,
+    "joystick.y": 451,
+    "joystick_touch.y": 430
+  }
+}

@@ -430,6 +430,15 @@ add_sources("CryRender_resfile_uber.cpp"
 		"../Common/ResFileLookupDataMan.h"
 )
 
+add_sources("CryRenderer_ui2d_uber.cpp"
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	SOURCE_GROUP "Common\\\\UI2D"
+		"../Common/UI2D/UI2DFramePool.cpp"
+		"../Common/UI2D/UI2DFramePool.h"
+		"../Common/UI2D/UI2DRenderer.cpp"
+		"../Common/UI2D/UI2DRenderer.h"
+)
+
 add_sources("CryRenderer_render_elements_uber_0.cpp"
 	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
 	SOURCE_GROUP "Common\\\\RendElements"
@@ -832,6 +841,8 @@ add_sources("CryRenderer_uber_6.cpp"
 		"GraphicsPipeline/DebugRenderTargets.cpp"
 		"GraphicsPipeline/MyCustomTintStage.h"
 		"GraphicsPipeline/MyCustomTintStage.cpp"
+		"GraphicsPipeline/UI2DStage.h"
+		"GraphicsPipeline/UI2DStage.cpp"
 	SOURCE_GROUP "GraphicsPipeline\\\\Common"
 		"GraphicsPipeline/Common/ComputeRenderPass.h"
 		"GraphicsPipeline/Common/ComputeRenderPass.cpp"

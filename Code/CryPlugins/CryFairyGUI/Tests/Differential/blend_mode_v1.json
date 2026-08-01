@@ -1,0 +1,31 @@
+{
+  "schema": "cry-fairygui-blend-mode-oracle-v1",
+  "upstreamRepository": "fairygui/FairyGUI-unity",
+  "upstreamCommit": "8cc8f214cca79685532eef13372d0a4f74acdf08",
+  "upstreamSource": "Assets/Scripts/Core/BlendMode.cs",
+  "upstreamSourceSha256": "a367fa4b21a0de3c7704f2d5485676f0aff03ed3291334c164ccd7313d7e7a27",
+  "wireValues": {
+    "Normal": 0,
+    "None": 1,
+    "Add": 2,
+    "Multiply": 3,
+    "Screen": 4,
+    "Erase": 5,
+    "Mask": 6,
+    "Below": 7,
+    "Off": 8,
+    "One_OneMinusSrcAlpha": 9,
+    "Custom1": 10,
+    "Custom2": 11,
+    "Custom3": 12
+  },
+  "pmaRuntimeMapping": {
+    "Normal": "NormalPremultiplied",
+    "None": "Add",
+    "Add": "Add",
+    "Multiply": "Multiply",
+    "Screen": "Screen",
+    "Off": "Replace"
+  },
+  "explicitlyDeferred": ["Erase", "Mask", "Below", "Custom1", "Custom2", "Custom3"]
+}

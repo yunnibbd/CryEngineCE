@@ -41,6 +41,7 @@
 #include "TiledLightVolumes.h"
 #include "DebugRenderTargets.h"
 #include "MyCustomTintStage.h"
+#include "UI2DStage.h"
 
 #include "Common/TypedConstantBuffer.h"
 #include "Common/Textures/TextureHelpers.h"
@@ -92,6 +93,7 @@ void CStandardGraphicsPipeline::Init()
 	RegisterStage<COmniCameraStage>();
 	RegisterStage<CVolumetricFogStage>();
 	RegisterStage<CMyCustomTintStage>();
+	RegisterStage<CUI2DStage>();
 	
 	// Register and initialize all common stages
 	CGraphicsPipeline::Init();
@@ -476,6 +478,7 @@ void CStandardGraphicsPipeline::Execute()
 
 			// CRenderOutput->m_pColorTarget
 			GetStage<CSceneForwardStage>()->ExecuteAfterPostProcessLDR();
+			GetStage<CUI2DStage>()->Execute();
 		}
 
 		if (GetStage<CSceneCustomStage>()->IsSelectionHighlightEnabled())

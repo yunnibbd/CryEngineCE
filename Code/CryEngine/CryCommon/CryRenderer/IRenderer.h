@@ -4,6 +4,7 @@
 
 #include <memory>
 #include "ITexture.h"
+#include "IUIRenderer.h"
 #include <CryMath/Cry_Geo.h>
 #include <CryExtension/ClassWeaver.h>
 #include <CrySystem/IEngineModule.h>
@@ -1778,6 +1779,12 @@ struct IRenderer//: public IRendererCallbackServer
 private:
 	//! Use private for EF_Query to prevent client code to submit arbitrary combinations of output data/size.
 	virtual void EF_QueryImpl(ERenderQueryTypes eQuery, void* pInOut0, uint32 nInOutSize0, void* pInOut1, uint32 nInOutSize1) = 0;
+
+public:
+	// Keep extension methods after every legacy IRenderer virtual. Several engine
+	// integrations (including the prebuilt Scaleform helper) consume this vtable,
+	// so inserting a method among existing entries breaks their binary ABI.
+	virtual IUIRenderer* GetUIRenderer() { return nullptr; }
 };
 
 struct SShaderCacheStatistics

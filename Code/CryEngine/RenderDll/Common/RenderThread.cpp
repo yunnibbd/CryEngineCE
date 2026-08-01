@@ -1,6 +1,7 @@
 // Copyright 2007-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#include "UI2D/UI2DRenderer.h"
 
 #include "DriverD3D.h"
 #include "PostProcess/PostEffects.h"
@@ -88,6 +89,7 @@ void SRenderThread::SwitchMode(bool bEnableVideo)
 
 SRenderThread::SRenderThread()
 {
+	m_pUI2DRenderer.store(nullptr, std::memory_order_relaxed);
 	m_eVideoThreadMode = eVTM_Disabled;
 	m_nRenderThreadLoading = 0;
 	m_nLevelLoadingThread = 0;
@@ -296,6 +298,20 @@ void SRenderThread::RC_EndFrame(bool bWait)
 	byte* p = AddCommand(eRC_EndFrame, 0);
 	EndCommand(p);
 	SyncMainWithRender(true);
+}
+
+void SRenderThread::RC_UI2DSubmit(TUIFrameHandle frame)
+{
+	if (IsRenderThread())
+	{
+		if (CUI2DRenderer* const pRenderer = m_pUI2DRenderer.load(std::memory_order_acquire))
+			pRenderer->RT_SubmitFrame(frame);
+		return;
+	}
+
+	byte* p = AddCommand(eRC_UI2DSubmit, sizeof(frame));
+	AddQWORD(p, frame);
+	EndCommand(p);
 }
 
 void SRenderThread::RC_PrecacheResource(ITexture* pTP, float fMipFactor, float fTimeToReady, int Flags, int nUpdateId)
@@ -564,6 +580,15 @@ void SRenderThread::ProcessCommands()
 				bool finalPlayback = ReadCommand<int>(n) != 0;
 				gcpRendD3D->RT_FlashRenderPlaybackLocklessInternal(std::move(pPlayer), cbIdx, finalPlayback, m_eVideoThreadMode == eVTM_Disabled);
 				END_PROFILE_PLUS_RT(SRenderStatistics::Write().m_Summary.flashTime);
+			}
+			break;
+		case eRC_UI2DSubmit:
+			{
+				CRY_PROFILE_SECTION(PROFILE_RENDERER, "SRenderThread: eRC_UI2DSubmit");
+				MEMSTAT_CONTEXT(EMemStatContextType::Other, "eRC_UI2DSubmit");
+				const TUIFrameHandle frame = ReadCommand<TUIFrameHandle>(n);
+				if (CUI2DRenderer* const pRenderer = m_pUI2DRenderer.load(std::memory_order_acquire))
+					pRenderer->RT_SubmitFrame(frame);
 			}
 			break;
 

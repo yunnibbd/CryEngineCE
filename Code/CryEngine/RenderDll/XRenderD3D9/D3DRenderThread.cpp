@@ -191,6 +191,11 @@ void CD3D9Renderer::RT_ReleaseRenderResources(uint32 nFlags)
 
 	if (nFlags & FRR_SYSTEM_RESOURCES)
 	{
+		// Invalidate immutable UI frames before their graphics-pipeline stages and
+		// device resources are destroyed. Active CPU texture snapshots are retained
+		// and marked dirty so the next UI2D stage can rebuild them lazily.
+		m_ui2DRenderer.OnDeviceReset();
+
 		// 1) Make sure all high level objects (CRenderMesh, CRenderElement,..) are gone
 		RT_DelayedDeleteResources(true);
 

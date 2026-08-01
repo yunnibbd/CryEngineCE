@@ -54,6 +54,7 @@ enum EGraphicsPipelineStage
 	eStage_OmniCamera,
 	eStage_DebugRenderTargets,
 	eStage_MyCustomTint,
+	eStage_UI2D,
 
 	eStage_Count
 };
@@ -206,6 +207,13 @@ public:
 
 	virtual void ShutDown();
 
+	void SetRenderer(IRenderer* pRenderer) { m_pRenderer = pRenderer; }
+	IRenderer* GetRenderer() const { return m_pRenderer; }
+	IUIRenderer* GetUIRenderer() const
+	{
+		return m_pRenderer != nullptr ? m_pRenderer->GetUIRenderer() : nullptr;
+	}
+
 	void GenerateMainViewConstantBuffer()
 	{
 		GeneratePerViewConstantBuffer(&m_pCurrentRenderView->GetViewInfo(CCamera::eEye_Left), m_pCurrentRenderView->GetViewInfoCount(), m_mainViewConstantBuffer.GetDeviceConstantBuffer());
@@ -330,6 +338,7 @@ protected:
 	int  m_numInvalidDrawcalls = 0;
 
 private:
+	IRenderer* m_pRenderer = nullptr;
 	CRenderView* m_pCurrentRenderView = nullptr;
 
 	//! @see EPipelineFlags

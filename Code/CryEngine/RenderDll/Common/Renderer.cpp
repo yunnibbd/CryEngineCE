@@ -853,6 +853,9 @@ SGraphicsPipelineKey CRenderer::RT_CreateGraphicsPipeline(const SGraphicsPipelin
 		pNewGraphicsPipeline = std::make_shared<CCharacterToolGraphicsPipeline>(desc, "CharacterTool_" + uniqueCtrStr, key);
 		break;
 	}
+	if (!pNewGraphicsPipeline)
+		return SGraphicsPipelineKey::InvalidGraphicsPipelineKey;
+	pNewGraphicsPipeline->SetRenderer(this);
 
 	pNewGraphicsPipeline->Init();
 	if (!pNewGraphicsPipeline->IsInitialized())

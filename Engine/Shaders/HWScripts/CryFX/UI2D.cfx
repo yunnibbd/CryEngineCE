@@ -1,0 +1,156 @@
+// Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
+
+#include "Common.cfi"
+
+// UI2DStage binds the texture and sampler explicitly at slot zero.  Declare
+// both resources using the modern shader syntax so the generated D3D11 HLSL
+// keeps the texture symbol instead of dropping the legacy sampler2D block.
+Texture2D Texture0 : register(t0);
+SamplerState Texture0Sampler : register(s0);
+
+float4 UI_SoftClipRectangle;
+float4 UI_SoftClipSoftness;
+
+struct a2v
+{
+	float4 Position : POSITION;
+	float4 Color : COLOR0;
+	float2 baseTC : TEXCOORD0;
+};
+
+struct v2f
+{
+	float4 Position : SV_POSITION;
+	float4 Color : COLOR0;
+	float2 baseTC : TEXCOORD0;
+};
+
+v2f UI2DVS(a2v IN)
+{
+	v2f OUT = (v2f)0;
+	OUT.Position = IN.Position;
+	OUT.Color = GetInputColor(IN.Color);
+	OUT.baseTC = IN.baseTC;
+	return OUT;
+}
+
+half UI2DSoftClipCoverage(float2 pixelPosition)
+{
+	float4 edgeDistance = float4(
+		pixelPosition.x - UI_SoftClipRectangle.x,
+		pixelPosition.y - UI_SoftClipRectangle.y,
+		UI_SoftClipRectangle.z - pixelPosition.x,
+		UI_SoftClipRectangle.w - pixelPosition.y);
+	float4 enabled = step(float4(0.0001, 0.0001, 0.0001, 0.0001), UI_SoftClipSoftness);
+	float4 safeSoftness = max(UI_SoftClipSoftness, float4(0.0001, 0.0001, 0.0001, 0.0001));
+	float4 fade = lerp(float4(1.0, 1.0, 1.0, 1.0), saturate(edgeDistance / safeSoftness), enabled);
+	return min(min(fade.x, fade.y), min(fade.z, fade.w));
+}
+
+pixout UI2DPS(v2f IN)
+{
+	pixout OUT;
+	OUT.Color = GetTexture2D(Texture0, Texture0Sampler, IN.baseTC) * IN.Color
+		* UI2DSoftClipCoverage(IN.Position.xy);
+	return OUT;
+}
+
+pixout UI2DAlphaPS(v2f IN)
+{
+	pixout OUT;
+	// Cry's eTF_A8 shader-resource view exposes the single stored channel as
+	// alpha (the RGB channels read as zero). UI font atlases use that format,
+	// so sampling red makes every otherwise valid glyph fully transparent.
+	half coverage = GetTexture2D(Texture0, Texture0Sampler, IN.baseTC).a;
+	OUT.Color = IN.Color * coverage * UI2DSoftClipCoverage(IN.Position.xy);
+	return OUT;
+}
+
+pixout UI2DSdfPS(v2f IN)
+{
+	pixout OUT;
+	half distance = GetTexture2D(Texture0, Texture0Sampler, IN.baseTC).a;
+	half coverage = smoothstep(0.45, 0.55, distance);
+	OUT.Color = IN.Color * coverage * UI2DSoftClipCoverage(IN.Position.xy);
+	return OUT;
+}
+
+pixout UI2DMaskPS(v2f IN)
+{
+	pixout OUT;
+	half4 color = GetTexture2D(Texture0, Texture0Sampler, IN.baseTC) * IN.Color;
+	clip(color.a - 0.001);
+	OUT.Color = color;
+	return OUT;
+}
+
+// Offscreen UI targets already contain premultiplied color. Keeping this as a
+// distinct technique prevents composite policy from being silently folded into
+// ordinary image rendering and leaves a stable hook for future filter constants.
+pixout UI2DCompositePS(v2f IN)
+{
+	pixout OUT;
+	half4 premultiplied = GetTexture2D(Texture0, Texture0Sampler, IN.baseTC);
+	OUT.Color = premultiplied * IN.Color * UI2DSoftClipCoverage(IN.Position.xy);
+	return OUT;
+}
+
+technique UI_RGBA
+{
+	pass p0
+	{
+		VertexShader = UI2DVS();
+		PixelShader = UI2DPS();
+		ZEnable = false;
+		ZWriteEnable = false;
+		CullMode = None;
+	}
+}
+
+technique UI_Alpha
+{
+	pass p0
+	{
+		VertexShader = UI2DVS();
+		PixelShader = UI2DAlphaPS();
+		ZEnable = false;
+		ZWriteEnable = false;
+		CullMode = None;
+	}
+}
+
+technique UI_SDFText
+{
+	pass p0
+	{
+		VertexShader = UI2DVS();
+		PixelShader = UI2DSdfPS();
+		ZEnable = false;
+		ZWriteEnable = false;
+		CullMode = None;
+	}
+}
+
+technique UI_MaskWrite
+{
+	pass p0
+	{
+		VertexShader = UI2DVS();
+		PixelShader = UI2DMaskPS();
+		ZEnable = false;
+		ZWriteEnable = false;
+		CullMode = None;
+	}
+}
+
+technique UI_Composite
+{
+	pass p0
+	{
+		VertexShader = UI2DVS();
+		PixelShader = UI2DCompositePS();
+		ZEnable = false;
+		ZWriteEnable = false;
+		CullMode = None;
+	}
+}

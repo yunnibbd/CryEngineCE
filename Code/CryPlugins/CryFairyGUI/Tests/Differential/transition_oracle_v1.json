@@ -1,0 +1,22 @@
+{
+  "schema": "cry-fairygui-transition-oracle-v1",
+  "upstreamRepository": "fairygui/FairyGUI-cocos2dx",
+  "upstreamCommit": "94fa2231db6814ce26631823ea6f2fafc442eb0c",
+  "upstreamSource": "libfairygui/Classes/tween/EaseManager.cpp",
+  "upstreamSourceSha256": "6550f86e9816617c92db7688c1f6326a33c8b23942133accfded8887bc067ed3",
+  "transition": {
+    "type": "XY",
+    "ease": "QuadOut",
+    "duration": 1.0,
+    "start": [10.0, 20.0],
+    "end": [110.0, 220.0]
+  },
+  "samples": [
+    { "time": 0.125, "x": 33.437500, "y": 66.875000 },
+    { "time": 0.250, "x": 53.750000, "y": 107.500000 },
+    { "time": 0.500, "x": 85.000000, "y": 170.000000 },
+    { "time": 0.750, "x": 103.750000, "y": 207.500000 },
+    { "time": 1.000, "x": 110.000000, "y": 220.000000 }
+  ]
+}
+

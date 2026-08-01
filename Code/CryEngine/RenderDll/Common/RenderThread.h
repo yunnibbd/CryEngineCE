@@ -17,6 +17,7 @@
 
 class CDeviceResourceSet;
 class CRenderMesh;
+class CUI2DRenderer;
 
 struct IColorGradingControllerInt;
 struct IDynTextureSourceImpl;
@@ -49,6 +50,7 @@ enum ERenderCommand
 
 	eRC_FlashRender,
 	eRC_FlashRenderLockless,
+	eRC_UI2DSubmit,
 
 	eRC_LambdaCall,
 };
@@ -124,6 +126,7 @@ struct CRY_ALIGN(128) SRenderThread
 #endif
 	HRESULT m_hResult;
 	TArray<byte> m_Commands[RT_COMMAND_BUF_COUNT]; // m_nCurThreadFill shows which commands are filled by main thread
+	std::atomic<CUI2DRenderer*> m_pUI2DRenderer;
 
 	// The below loading queue contains all commands that were submitted and require full device access during loading.
 	// Will be blit into the first render frame's command queue after loading and subsequently resized to 0.
@@ -151,6 +154,11 @@ struct CRY_ALIGN(128) SRenderThread
 
 	SRenderThread();
 	~SRenderThread();
+
+	void SetUI2DRenderer(CUI2DRenderer* pRenderer)
+	{
+		m_pUI2DRenderer.store(pRenderer, std::memory_order_release);
+	}
 
 	inline void SignalFlushFinishedCond()
 	{
@@ -348,6 +356,7 @@ struct CRY_ALIGN(128) SRenderThread
 	void RC_FlashRender(std::shared_ptr<IFlashPlayer_RenderProxy> && pPlayer);
 	void RC_FlashRenderPlayer(std::shared_ptr<IFlashPlayer> && pPlayer);
 	void RC_FlashRenderPlaybackLockless(std::shared_ptr<IFlashPlayer_RenderProxy> && pPlayer, int cbIdx, bool finalPlayback);
+	void RC_UI2DSubmit(TUIFrameHandle frame);
 
 	void RC_BeginFrame(const SDisplayContextKey &displayContextKey, const SGraphicsPipelineKey &graphicsPipelineKey);
 	void RC_EndFrame(bool bWait);

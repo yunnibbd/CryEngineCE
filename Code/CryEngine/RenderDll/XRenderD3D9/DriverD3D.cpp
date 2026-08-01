@@ -73,6 +73,12 @@ void CD3D9Renderer::InitRenderer()
 {
 	CRenderer::InitRenderer();
 
+	// CRenderer creates the render thread in InitRenderer().  CD3D9Renderer is a
+	// global object, so binding UI2D from its constructor dereferences m_pRT
+	// while the renderer DLL is still being loaded and m_pRT is not initialized.
+	m_ui2DRenderer.SetRenderThread(m_pRT);
+	m_pRT->SetUI2DRenderer(&m_ui2DRenderer);
+
 	m_renderToTexturePipelineKey = SGraphicsPipelineKey::InvalidGraphicsPipelineKey;
 	m_uLastBlendFlagsPassGroup = 0xFFFFFFFF;
 	m_fAdaptedSceneScaleLBuffer = 1.0f;

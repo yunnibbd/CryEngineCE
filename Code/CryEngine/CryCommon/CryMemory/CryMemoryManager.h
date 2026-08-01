@@ -552,10 +552,10 @@ CRYMM_INLINE void* CryModuleCalloc(size_t num, size_t size) noexcept
 CRYMM_INLINE void CryModuleMemalignFree(void* memblock) noexcept
 {
 	MEMREPLAY_SCOPE(EMemReplayAllocClass::UserPointer, EMemReplayUserPointerClass::CryMalloc);
-    #if (defined(CRY_COMPILER_CLANG) || defined(CRY_COMPILER_GCC)) && !CRY_PLATFORM_APPLE
-	free(memblock);
-	#else
+	#if CRY_PLATFORM_WINAPI
 	_aligned_free(memblock);
+	#else
+	free(memblock);
 	#endif
 	MEMREPLAY_SCOPE_FREE(memblock);
 }
@@ -563,7 +563,7 @@ CRYMM_INLINE void CryModuleMemalignFree(void* memblock) noexcept
 CRYMM_INLINE void* CryModuleReallocAlign(void* memblock, size_t size, size_t alignment) noexcept
 {
 	MEMREPLAY_SCOPE(EMemReplayAllocClass::UserPointer, EMemReplayUserPointerClass::CryMalloc);
-    #if defined(CRY_COMPILER_CLANG) || defined(CRY_COMPILER_GCC)
+	#if !CRY_PLATFORM_WINAPI
 	// realloc makes no guarantees about the alignment of memory.  Rather than unconditionally
 	// copying data, if the new allocation we got back from realloc isn't properly aligned:
 	// 1) Create new properly aligned allocation
@@ -576,8 +576,16 @@ CRYMM_INLINE void* CryModuleReallocAlign(void* memblock, size_t size, size_t ali
 		// but it's left undefined in Android NDK.  Thanks...
 		//const size_t oldSize = memblock ? _msize(memblock) : 0;
 		const size_t oldSize = size;
-		// memalign is deprecated but not all platforms have aligned_alloc()...
-		void* alignedAlloc = memalign(alignment, size);
+		void* alignedAlloc = nullptr;
+		#if CRY_PLATFORM_APPLE
+		if (posix_memalign(&alignedAlloc, alignment, size) != 0)
+		{
+			alignedAlloc = nullptr;
+		}
+		#else
+		// memalign is deprecated but not all supported platforms have aligned_alloc().
+		alignedAlloc = memalign(alignment, size);
+		#endif
 		if (alignedAlloc && oldSize > 0)
 		{
 			// We copy from the unaligned re-allocation rather than original memblock to ensure we
@@ -599,10 +607,16 @@ CRYMM_INLINE void* CryModuleReallocAlign(void* memblock, size_t size, size_t ali
 CRYMM_INLINE void* CryModuleMemalign(size_t size, size_t alignment) noexcept
 {
 	MEMREPLAY_SCOPE(EMemReplayAllocClass::UserPointer, EMemReplayUserPointerClass::CryMalloc);
-    #if (defined(CRY_COMPILER_CLANG) || defined(CRY_COMPILER_GCC)) && !CRY_PLATFORM_APPLE
-	void* ret = memalign(alignment, size);
-	#else
+	#if CRY_PLATFORM_WINAPI
 	void* ret = _aligned_malloc(size, alignment);
+	#elif CRY_PLATFORM_APPLE
+	void* ret = nullptr;
+	if (posix_memalign(&ret, alignment, size) != 0)
+	{
+		ret = nullptr;
+	}
+	#else
+	void* ret = memalign(alignment, size);
 	#endif
 	MEMREPLAY_SCOPE_ALLOC(ret, size, alignment);
 	return ret;

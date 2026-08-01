@@ -8,6 +8,7 @@
 #include <CryInput/IHardwareMouse.h>
 #include <Common/ElementPool.h>
 #include <Common/RenderDisplayContext.h>
+#include <Common/UI2D/UI2DRenderer.h>
 
 /*
    ===========================================
@@ -589,6 +590,7 @@ public:
 #endif
 
 	IRenderAuxGeom*      GetIRenderAuxGeom() override;
+	IUIRenderer*         GetUIRenderer() override { return &m_ui2DRenderer; }
 	IRenderAuxGeom*      GetOrCreateIRenderAuxGeom(const CCamera* pCustomCamera = nullptr) override;
 	void                 UpdateAuxDefaultCamera(const CCamera& systemCamera) override;
 	void                 DeleteAuxGeom(IRenderAuxGeom* pRenderAuxGeom) override;
@@ -601,6 +603,7 @@ public:
 	void                 DeleteAuxGeomCollectors();
 
 private:
+	CUI2DRenderer m_ui2DRenderer;
 #if defined(ENABLE_RENDER_AUX_GEOM)
 	CAuxGeomCBCollector* m_currentAuxGeomCBCollector;
 
