@@ -14,13 +14,13 @@ namespace NCryVulkan
 class CSwapChain : public CRefCounted
 {
 public:
+	static constexpr UINT InvalidBackBufferIndex = ~0u;
+
 	static bool GetSupportedSurfaceFormats(const VkPhysicalDevice& physicalDevice, const VkSurfaceKHR& surface, std::vector<VkSurfaceFormatKHR>& outFormatsSupported);
 	static std::vector<VkPresentModeKHR> GetSupportedPresentModes(const VkPhysicalDevice& physicalDevice, const VkSurfaceKHR& surface);
 
 public:
-	static _smart_ptr<CSwapChain> Create(CCommandListPool& commandQueue, VkSwapchainKHR KHRSwapChain, uint32_t numberOfBuffers, uint32_t width, uint32_t height, VkSurfaceKHR surface, VkFormat format, VkPresentModeKHR presentMode, VkImageUsageFlags imageUsage);
-	static _smart_ptr<CSwapChain> Create(CCommandListPool& commandQueue, VkSwapchainKHR KHRSwapChain, uint32_t numberOfBuffers, uint32_t width, uint32_t height, VkSurfaceKHR surface, VkFormat format, VkPresentModeKHR presentMode, VkImageUsageFlags imageUsage, VkSurfaceTransformFlagBitsKHR transform);
-	static _smart_ptr<CSwapChain> Create(CCommandListPool& commandQueue, VkSwapchainCreateInfoKHR* pInfo);
+	static _smart_ptr<CSwapChain> Create(CCommandListPool& commandQueue, CSwapChain* previous, uint32_t numberOfBuffers, uint32_t width, uint32_t height, VkSurfaceKHR surface, VkFormat format, VkPresentModeKHR presentMode, VkImageUsageFlags imageUsage);
 
 protected:
 	CSwapChain(CCommandListPool& commandQueue, VkSurfaceKHR KHRSurface, VkSwapchainKHR KHRSwapChain, VkSwapchainCreateInfoKHR* pInfo);
@@ -52,20 +52,27 @@ public:
 	// Cache the value for multiple calls between Present()s, as vkAcquireNextImageKHR() will always increment the counter regardless if flips occured.
 	ILINE UINT GetCurrentBackbufferIndex() const
 	{
+		if (!m_KHRSwapChain)
+			return InvalidBackBufferIndex;
+
 		if (!m_bChangedBackBufferIndex)
 			return m_nCurrentBackBufferIndex;
 
-		// Pick a semaphore from the ring-buffer ...
+		m_bChangedBackBufferIndex = false;
+		m_asyncQueue.FlushNextPresent();
+		VK_ASSERT(!IsPresentScheduled(), "Flush didn't dry out all outstanding Present() calls!");
+
 		auto* const pFence = m_presentFence.GetFence();
 		VkSemaphore Semaphore = pFence->second[m_semaphoreIndex++ % pFence->second.size()];
+		const VkResult result = vkAcquireNextImageKHR(m_pDevice->GetVkDevice(), m_KHRSwapChain, ~0ULL, Semaphore, VK_NULL_HANDLE, &m_nCurrentBackBufferIndex);
+		if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
 		{
-			m_asyncQueue.FlushNextPresent(); VK_ASSERT(!IsPresentScheduled(), "Flush didn't dry out all outstanding Present() calls!");
-			VkResult result = vkAcquireNextImageKHR(m_pDevice->GetVkDevice(), m_KHRSwapChain, ~0ULL, Semaphore, VK_NULL_HANDLE, &m_nCurrentBackBufferIndex);
-			CRY_VULKAN_VERIFY(result == VK_SUCCESS, "");
-			m_bChangedBackBufferIndex = false;
+			m_nCurrentBackBufferIndex = InvalidBackBufferIndex;
+			m_needsResize = result == VK_ERROR_OUT_OF_DATE_KHR;
+			VK_ASSERT(m_needsResize, "vkAcquireNextImageKHR failed: %d", result);
+			return m_nCurrentBackBufferIndex;
 		}
-		// ... and inject it as sync-primitive into the core-command-list - which is the one active at the moment of this call (which can be mid-frame)
-		// Adding the semaphore will make the command-list submit even if there are no commands in it, because semaphores can not set/reset from CPU side.
+		// Only a successful acquire signals this semaphore.
 		m_pDevice->GetScheduler().GetCommandList(CMDQUEUE_GRAPHICS)->WaitForFinishOnGPU(Semaphore);
 
 		return m_nCurrentBackBufferIndex;
@@ -74,10 +81,12 @@ public:
 	{
 		return m_BackBuffers[index];
 	}
-	ILINE CImageResource& GetCurrentBackBuffer()
+	ILINE CImageResource* GetCurrentBackBuffer()
 	{
-		return m_BackBuffers[GetCurrentBackbufferIndex()];
+		const UINT index = GetCurrentBackbufferIndex();
+		return index == InvalidBackBufferIndex ? nullptr : &m_BackBuffers[index];
 	}
+	bool NeedsResize() const { return m_needsResize; }
 
 	ILINE bool IsPresentScheduled() const
 	{
@@ -88,7 +97,8 @@ public:
 	// Instead defer acquiring the next index to the next call of GetCurrentBackbufferIndex().
 	void Present(UINT SyncInterval, UINT Flags, VkSemaphore sem)
 	{
-		m_asyncQueue.Present(m_KHRSwapChain, GetCurrentBackbufferIndex(), 1, &sem, &m_presentResult);
+		if (sem != VK_NULL_HANDLE)
+			m_asyncQueue.Present(m_KHRSwapChain, GetCurrentBackbufferIndex(), 1, &sem, &m_presentResult);
 		m_bChangedBackBufferIndex = true;
 	}
 
@@ -104,6 +114,8 @@ public:
 	void    FlushAndWaitForBuffers();
 
 private:
+	void DiscardRetiredSwapChain();
+
 	CDevice*                 m_pDevice;
 	CAsyncCommandQueue&      m_asyncQueue;
 	CCommandListPool&        m_pCommandQueue;
@@ -112,6 +124,7 @@ private:
 	VkSwapchainCreateInfoKHR m_Info;
 	uint32_t                 m_NumBackbuffers;
 	mutable bool             m_bChangedBackBufferIndex;
+	mutable bool             m_needsResize = false;
 	mutable uint32_t         m_nCurrentBackBufferIndex;
 	mutable uint32_t         m_semaphoreIndex = 0;
 

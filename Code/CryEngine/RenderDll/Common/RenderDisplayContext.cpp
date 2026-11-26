@@ -237,10 +237,18 @@ void CSwapChainBackedRenderDisplayContext::ReleaseBackBuffers()
 	// resources immediately we have to wait for the GPU to finish using it.
 	GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface()->ClearState(true);
 
+#if CRY_RENDERER_VULKAN >= 10
+	GetDeviceObjectFactory().FlushToGPU(true);
+#endif
+
 	m_pBackBufferPresented = nullptr;
 
 	if (m_pBackBufferProxy)
 		m_pBackBufferProxy->RefDevTexture(nullptr);
+
+#if CRY_RENDERER_VULKAN >= 10
+	m_pBackBufferFallback = nullptr;
+#endif
 
 	// Keep the CTextures for reuse, remove the device-resources and trigger dirty-handling
 	for (auto &t : m_backBuffersArray)
@@ -472,13 +480,26 @@ void CSwapChainBackedRenderDisplayContext::ChangeOutputIfNecessary(bool isFullsc
 
 void CSwapChainBackedRenderDisplayContext::ChangeDisplayResolution(uint32_t displayWidth, uint32_t displayHeight, const SRenderViewport& vp)
 {
+	const bool hasSwapChain = m_swapChain.GetSwapChain() != nullptr;
+	if (hasSwapChain)
+		ReleaseBackBuffers();
 	SetDisplayResolutionAndRecreateTargets(displayWidth, displayHeight, vp);
 
-	if (m_swapChain.GetSwapChain())
+	if (hasSwapChain)
 	{
-		ReleaseBackBuffers();
-
 		m_swapChain.ResizeSwapChain(CRendererCVars::CV_r_MaxFrameLatency + 1, m_DisplayWidth, m_DisplayHeight, m_fullscreen, IsMainContext());
+
+#if CRY_RENDERER_VULKAN >= 10
+		// A window can change size again while a replacement swapchain is being created.
+		const auto& surface = m_swapChain.GetSurfaceDesc();
+		if (surface.Width != m_DisplayWidth || surface.Height != m_DisplayHeight)
+		{
+			SRenderViewport actualViewport = vp;
+			actualViewport.width = surface.Width;
+			actualViewport.height = surface.Height;
+			SetDisplayResolutionAndRecreateTargets(surface.Width, surface.Height, actualViewport);
+		}
+#endif
 
 		AllocateBackBuffers();
 
@@ -581,6 +602,18 @@ CTexture* CSwapChainBackedRenderDisplayContext::GetCurrentBackBuffer() const
 #endif
 #if (CRY_RENDERER_VULKAN >= 10)
 	index = m_swapChain.GetSwapChain()->GetCurrentBackBufferIndex();
+	if (index == NCryVulkan::CSwapChain::InvalidBackBufferIndex)
+	{
+		// Keep this frame off the swapchain until the renderer can recreate it.
+		if (!m_pBackBufferFallback)
+		{
+			const auto name = GenerateUniqueTextureName("$UnavailableBackBuffer", m_uniqueId, m_name);
+			const uint32 flags = FT_NOMIPS | FT_DONT_STREAM | FT_USAGE_RENDERTARGET;
+			m_pBackBufferFallback.Assign_NoAddRef(CTexture::GetOrCreateRenderTarget(name.c_str(),
+				m_DisplayWidth, m_DisplayHeight, Clr_Empty, eTT_2D, flags, GetBackBufferFormat()));
+		}
+		return m_pBackBufferFallback;
+	}
 #endif
 #if (CRY_RENDERER_GNM)
 	// The GNM renderer uses the GPU to drive scan-out, so a command-list is required here.

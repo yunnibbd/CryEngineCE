@@ -1,0 +1,9 @@
+<Canvas version="1" size="800,450" backdrop="#101A29">
+  <Panel position="174,50" size="452,350" color="#192A41" fadeIn="0.25"/>
+  <Label position="225,79" size="351,58" text="Settings  设置" textColor="#F1F8FF" fontSize="36"/>
+  <TextField id="name" position="240,163" size="320,62" color="#263D5A"
+             hoverColor="#3A6589" textColor="#EBF7FF" fontSize="23" text="中文输入"/>
+  <Instance id="apply" source="UI/Widgets/MenuButton.uiwidget" position="240,279" size="320,64">
+    <Override target="button" text="Apply" checkedText="Applied" action="apply"/>
+  </Instance>
+</Canvas>

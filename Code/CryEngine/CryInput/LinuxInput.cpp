@@ -124,11 +124,34 @@ void CLinuxInputDevice::PostEvent(SInputSymbol* pSymbol, unsigned keyMod)
 
 void CLinuxInput::Update(bool bFocus)
 {
-
 	SDL_PumpEvents();
+
+	SDL_Event eventList[32];
+	if (gEnv->pRenderer)
+	{
+		SDL_Window* window = static_cast<SDL_Window*>(gEnv->pRenderer->GetHWND());
+		if (window)
+		{
+			const uint32 windowId = SDL_GetWindowID(window);
+			const int count = SDL_PeepEvents(eventList, CRY_ARRAY_COUNT(eventList), SDL_GETEVENT, SDL_WINDOWEVENT, SDL_WINDOWEVENT);
+			for (int i = 0; i < count; ++i)
+			{
+				const SDL_WindowEvent& event = eventList[i].window;
+				if (event.windowID != windowId || event.event != SDL_WINDOWEVENT_SIZE_CHANGED)
+					continue;
+
+				// Read the final size after SDL has processed this batch of window events.
+				int width, height;
+				SDL_GetWindowSize(window, &width, &height);
+				if (width > 0 && height > 0)
+					m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_RESIZE, width, height);
+				break;
+			}
+		}
+	}
+
 	m_pPadManager->Update(bFocus);
 	CBaseInput::Update(bFocus);
-	SDL_Event eventList[32];
 	int nEvents;
 	nEvents = SDL_PeepEvents(eventList, 32, SDL_GETEVENT, SDL_QUIT, SDL_QUIT);
 	if (nEvents == -1)

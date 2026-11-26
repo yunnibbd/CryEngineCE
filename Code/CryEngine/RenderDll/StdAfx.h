@@ -337,8 +337,6 @@ template<> inline void           safe_release<ID3D11Buffer>(ID3D11Buffer*& ptr);
 		#define VK_USE_DXGI                 1
 	#elif defined(CRY_PLATFORM_ANDROID)
 		#define VK_USE_PLATFORM_ANDROID_KHR 1
-	#elif defined(CRY_PLATFORM_LINUX)
-		#define VK_USE_PLATFORM_XCB_KHR     1 //not sure what platform to initialize on linux, figure it out later
 	#endif
 
 	#include <vulkan/vulkan.h>

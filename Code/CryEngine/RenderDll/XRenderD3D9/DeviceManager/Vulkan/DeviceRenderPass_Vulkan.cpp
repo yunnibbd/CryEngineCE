@@ -32,12 +32,7 @@ CDeviceRenderPass::~CDeviceRenderPass()
 bool CDeviceRenderPass::UpdateImpl(const CDeviceRenderPassDesc& passDesc)
 {
 	// render pass handle cannot change as PSOs would become invalid
-	if (m_renderPassHandle == VK_NULL_HANDLE)
-		InitVkRenderPass(passDesc);
-
-	InitVkFrameBuffer(passDesc);
-
-	return m_renderPassHandle != VK_NULL_HANDLE && m_frameBufferHandle != VK_NULL_HANDLE;
+	return (m_renderPassHandle != VK_NULL_HANDLE || InitVkRenderPass(passDesc)) && InitVkFrameBuffer(passDesc);
 }
 
 bool CDeviceRenderPass::InitVkRenderPass(const CDeviceRenderPassDesc& passDesc)
@@ -59,10 +54,16 @@ bool CDeviceRenderPass::InitVkRenderPass(const CDeviceRenderPassDesc& passDesc)
 		if (!renderTargets[i].pTexture)
 			break;
 
-		DXGI_FORMAT deviceFormat = renderTargets[i].GetResourceFormat();
+		VkFormat format = DXGIFormatToVKFormat(renderTargets[i].GetResourceFormat());
+		if (CDeviceTexture* texture = renderTargets[i].pTexture->GetDevTexture())
+		{
+			CImageResource* image = texture->Get2DTexture();
+			if (image && image->GetFlag(kImageFlagSwapchain))
+				format = image->GetFormat();
+		}
 
 		attachments[attachmentCount].flags = 0;
-		attachments[attachmentCount].format = DXGIFormatToVKFormat(deviceFormat);
+		attachments[attachmentCount].format = format;
 		attachments[attachmentCount].samples = VK_SAMPLE_COUNT_1_BIT;
 		attachments[attachmentCount].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
 		attachments[attachmentCount].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -164,8 +165,7 @@ bool CDeviceRenderPass::InitVkFrameBuffer(const CDeviceRenderPassDesc& passDesc)
 	if (imageViewCount > 0)
 	{
 		CTexture* pTex = renderTargetCount > 0 ? renderTargets[0].pTexture : depthTarget.pTexture;
-		m_frameBufferExtent.width = uint32(pTex->GetWidth());
-		m_frameBufferExtent.height = uint32(pTex->GetHeight());
+		const VkExtent2D extent{ uint32(pTex->GetWidth()), uint32(pTex->GetHeight()) };
 
 		VkFramebufferCreateInfo frameBufferCreateInfo;
 
@@ -175,12 +175,19 @@ bool CDeviceRenderPass::InitVkFrameBuffer(const CDeviceRenderPassDesc& passDesc)
 		frameBufferCreateInfo.renderPass = m_renderPassHandle;
 		frameBufferCreateInfo.attachmentCount = imageViewCount;
 		frameBufferCreateInfo.pAttachments = imageViews;
-		frameBufferCreateInfo.width = m_frameBufferExtent.width;
-		frameBufferCreateInfo.height = m_frameBufferExtent.height;
+		frameBufferCreateInfo.width = extent.width;
+		frameBufferCreateInfo.height = extent.height;
 		frameBufferCreateInfo.layers = 1;
 
-		if (vkCreateFramebuffer(GetDevice()->GetVkDevice(), &frameBufferCreateInfo, nullptr, &m_frameBufferHandle) == VK_SUCCESS)
+		VkFramebuffer replacement = VK_NULL_HANDLE;
+		if (vkCreateFramebuffer(GetDevice()->GetVkDevice(), &frameBufferCreateInfo, nullptr, &replacement) == VK_SUCCESS)
+		{
+			if (m_frameBufferHandle != VK_NULL_HANDLE)
+				GetDevice()->DeferDestruction(VK_NULL_HANDLE, m_frameBufferHandle);
+			m_frameBufferHandle = replacement;
+			m_frameBufferExtent = extent;
 			return true;
+		}
 	}
 
 	return false;

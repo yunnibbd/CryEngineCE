@@ -1,0 +1,26 @@
+{
+  "version": 4,
+  "type": "",
+  "info": { "name": "CryGameUI Sample", "guid": "299e5375-cc37-4c1e-9023-c4cd3e9ef96b" },
+  "content": { "assets": ["Assets"], "code": [], "libs": [] },
+  "require": {
+    "engine": "engine-5.7-custom",
+    "plugins": [
+      { "guid": "", "type": "EType::Native", "path": "CryDefaultEntities" },
+      { "guid": "", "type": "EType::Native", "path": "CryGameUI" }
+    ]
+  },
+  "console_variables": {
+    "sys_ime": "1",
+    "sys_use_mono": "0",
+    "ui_gameui_canvas": "UI/Preview.uicanvas",
+    "r_Fullscreen": "0",
+    "r_Width": "1280",
+    "r_Height": "720",
+    "r_DisplayInfo": "0",
+    "r_ShadersCachePrecacheAll": "0",
+    "r_ShadersEditing": "1",
+    "r_ShadersAsyncCompiling": "0"
+  },
+  "console_commands": {}
+}

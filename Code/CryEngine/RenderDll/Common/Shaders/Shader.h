@@ -14,6 +14,7 @@
 
 #include "../ResFile.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 

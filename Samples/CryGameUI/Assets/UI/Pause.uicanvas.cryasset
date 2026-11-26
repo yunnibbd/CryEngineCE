@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="5fd02079-fc36-43e1-b584-a4322f33b735">
+  <Files><File path="Pause.uicanvas"/></Files>
+  <Dependencies><Path usageCount="1">UI/Widgets/MenuButton.uiwidget</Path></Dependencies>
+</AssetMetadata>

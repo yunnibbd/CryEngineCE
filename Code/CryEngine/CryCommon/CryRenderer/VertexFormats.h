@@ -209,10 +209,11 @@ struct SVF_P3F_C4B_T2F
 };
 struct SVF_TP3F_C4B_T2F
 {
-	Vec4 pos;
+	Vec4f pos;
 	UCol color;
 	Vec2 st;
 };
+static_assert(sizeof(SVF_TP3F_C4B_T2F) == 28, "This vertex stream must match the GPU input layout");
 struct SVF_P3S_C4B_T2S
 {
 	Vec3f16 xyz;

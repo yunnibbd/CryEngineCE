@@ -1,0 +1,5 @@
+<Canvas version="1" size="800,450" backdrop="#101A29">
+  <Label position="55,26" size="690,52" text="Virtual list  虚拟列表" textColor="#F1F8FF" fontSize="33"/>
+  <List id="rows" position="64,94" size="672,306" color="#233953" hoverColor="#2D4868"
+        textColor="#ECF7FF" rowHeight="34" fontSize="20" fadeIn="0.25"/>
+</Canvas>

@@ -20,6 +20,10 @@
 #include <GraphicsPipeline/ComputeSkinning.h>
 #include <GraphicsPipeline/Common/SceneRenderPass.h>
 
+#if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
+	#include <SDL_video.h>
+#endif
+
 #if CRY_PLATFORM_WINDOWS
 	#if defined(USE_AMD_API)
 		#include AMD_API_HEADER
@@ -749,6 +753,14 @@ bool CD3D9Renderer::SetWindow(int width, int height)
 
 #if USE_SDL2_VIDEO && (CRY_RENDERER_VULKAN)
 	VKCreateSDLWindow(m_WinTitle, width, height, IsFullscreen(), &m_hWnd);
+	#if CRY_PLATFORM_LINUX
+	if (m_hWnd && !IsFullscreen())
+	{
+		SDL_Window* window = static_cast<SDL_Window*>(m_hWnd);
+		SDL_SetWindowMinimumSize(window, 32, 32);
+		SDL_SetWindowResizable(window, !CV_r_ResizableWindow || CV_r_ResizableWindow->GetIVal() ? SDL_TRUE : SDL_FALSE);
+	}
+	#endif
 #elif CRY_PLATFORM_WINDOWS
 	DWORD style, exstyle;
 
@@ -2314,7 +2326,13 @@ void CD3D9Renderer::OnSystemEvent(ESystemEvent eEvent, UINT_PTR wParam, UINT_PTR
 	default:
 		break;
 	}
-#endif //CRY_PLATFORM_WINDOWS
+#elif CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
+	if (eEvent == ESYSTEM_EVENT_RESIZE && !IsEditorMode() && !IsFullscreen() && m_CVWidth && m_CVHeight)
+	{
+		m_CVWidth->Set(static_cast<int>(wParam));
+		m_CVHeight->Set(static_cast<int>(lParam));
+	}
+#endif
 
 }
 

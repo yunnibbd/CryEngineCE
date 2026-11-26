@@ -911,6 +911,7 @@ private:
 	// Game side HUD, only valid when client,
 	// only functions after player joins.
 	CUIManager*                 m_pUIManager;
+	std::unique_ptr<class CNativeGameUI> m_pNativeGameUI;
 	CTacticalManager*           m_pTacticalManager;
 	CAutoAimManager*            m_pAutoAimManager;
 	CHitDeathReactionsSystem*   m_pHitDeathReactionsSystem;

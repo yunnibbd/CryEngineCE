@@ -137,6 +137,7 @@ public:
 	void SetInlineShaderResource(uint32 bindSlot, const CDeviceBuffer* pBuffer, EShaderResourceShaderSlot shaderSlot, ::EShaderStage shaderStages, ResourceViewHandle resourceViewID = EDefaultResourceViews::Default);
 	void SetVertexBuffers(uint32 numStreams, uint32 lastStreamSlot, const CDeviceInputStream* vertexStreams);
 	void SetIndexBuffer(const CDeviceInputStream* indexStream); // NOTE: Take care with PSO strip cut/restart value and 32/16 bit indices
+	void InvalidateGeometryStreams();
 	void SetInlineConstants(uint32 bindSlot, uint32 constantCount, float* pConstants);
 	void SetStencilRef(uint8 stencilRefValue);
 	void SetDepthBias(float constBias, float slopeBias, float biasClamp);

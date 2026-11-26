@@ -367,21 +367,23 @@ void CDeviceGraphicsCommandInterfaceImpl::PrepareIndexBufferForUseImpl(const CDe
 
 void CDeviceGraphicsCommandInterfaceImpl::BeginRenderPassImpl(const CDeviceRenderPass& renderPass, const D3DRectangle& renderArea)
 {
-	// clamp render limits to valid area. high level code sometimes provides wrong size.
-	VkOffset2D renderAreaTopLeft = { renderArea.left, renderArea.top };
-	VkExtent2D renderAreaSize =
-	{
-		min(renderPass.m_frameBufferExtent.width,  uint32(renderArea.right - renderArea.left)),
-		min(renderPass.m_frameBufferExtent.height, uint32(renderArea.bottom - renderArea.top))
-	};
+	const int32 width = static_cast<int32>(renderPass.m_frameBufferExtent.width);
+	const int32 height = static_cast<int32>(renderPass.m_frameBufferExtent.height);
+	const int32 left = std::clamp<int32>(renderArea.left, 0, width);
+	const int32 top = std::clamp<int32>(renderArea.top, 0, height);
+	const int32 right = std::clamp<int32>(renderArea.right, left, width);
+	const int32 bottom = std::clamp<int32>(renderArea.bottom, top, height);
+	// Vulkan requires a non-empty render area even if the draw scissor is empty.
+	const VkRect2D area = right > left && bottom > top
+		? VkRect2D{ { left, top }, { uint32(right - left), uint32(bottom - top) } }
+		: VkRect2D{ { 0, 0 }, renderPass.m_frameBufferExtent };
 
 	VkRenderPassBeginInfo beginInfo;
 	beginInfo.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	beginInfo.pNext = nullptr;
 	beginInfo.renderPass = renderPass.m_renderPassHandle;
 	beginInfo.framebuffer = renderPass.m_frameBufferHandle;
-	beginInfo.renderArea.offset = renderAreaTopLeft;
-	beginInfo.renderArea.extent = renderAreaSize;
+	beginInfo.renderArea = area;
 	beginInfo.clearValueCount = 0;
 	beginInfo.pClearValues = nullptr;
 
@@ -400,7 +402,18 @@ void CDeviceGraphicsCommandInterfaceImpl::SetViewportsImpl(uint32 vpCount, const
 
 void CDeviceGraphicsCommandInterfaceImpl::SetScissorRectsImpl(uint32 rcCount, const D3DRectangle* pRects)
 {
-	vkCmdSetScissor(GetVKCommandList()->GetVkCommandList(), 0, rcCount, reinterpret_cast<const VkRect2D*>(pRects));
+	VkRect2D scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+	CRY_ASSERT(rcCount <= CRY_ARRAY_COUNT(scissors));
+	const uint32 count = std::min<uint32>(rcCount, CRY_ARRAY_COUNT(scissors));
+	for (uint32 i = 0; i < count; ++i)
+	{
+		const D3DRectangle& rect = pRects[i];
+		const int32 left = std::max<int32>(0, rect.left);
+		const int32 top = std::max<int32>(0, rect.top);
+		scissors[i] = { { left, top }, { uint32(std::max<int32>(left, rect.right) - left),
+		                               uint32(std::max<int32>(top, rect.bottom) - top) } };
+	}
+	vkCmdSetScissor(GetVKCommandList()->GetVkCommandList(), 0, count, scissors);
 }
 
 void CDeviceGraphicsCommandInterfaceImpl::SetPipelineStateImpl(const CDeviceGraphicsPSO* pDevicePSO)
@@ -505,11 +518,9 @@ void CDeviceGraphicsCommandInterfaceImpl::SetIndexBufferImpl(const CDeviceInputS
 		auto* pBuffer = gcpRendD3D.m_DevBufMan.GetD3D(indexStream->hStream, &offset);
 		VK_ASSERT(pBuffer && pBuffer->GetHandle(), "Invalid index buffer stream");
 
-#if !defined(SUPPORT_FLEXIBLE_INDEXBUFFER)
-		vkCmdBindIndexBuffer(GetVKCommandList()->GetVkCommandList(), pBuffer->GetHandle(), offset, VK_INDEX_TYPE_UINT16);
-#else
-		vkCmdBindIndexBuffer(GetVKCommandList()->GetVkCommandList(), pBuffer->GetHandle(), offset, indexStream->nStride == DXGI_FORMAT_R16_UINT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
-#endif
+		const VkIndexType indexType = indexStream->nStride == DXGI_FORMAT_R32_UINT
+			? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
+		vkCmdBindIndexBuffer(GetVKCommandList()->GetVkCommandList(), pBuffer->GetHandle(), offset, indexType);
 	}
 }
 
@@ -546,7 +557,7 @@ void CDeviceGraphicsCommandInterfaceImpl::DrawIndexedImpl(uint32 IndexCountPerIn
 	ApplyPendingBindings(GetVKCommandList()->GetVkCommandList(), pVkLayout->GetVkPipelineLayout(), VK_PIPELINE_BIND_POINT_GRAPHICS, m_graphicsState.custom.pendingBindings);
 	m_graphicsState.custom.pendingBindings.Reset();
 
-	vkCmdDrawIndexed(GetVKCommandList()->GetVkCommandList(), IndexCountPerInstance, InstanceCount, StartIndexLocation, BaseVertexLocation, StartIndexLocation);
+	vkCmdDrawIndexed(GetVKCommandList()->GetVkCommandList(), IndexCountPerInstance, InstanceCount, StartIndexLocation, BaseVertexLocation, StartInstanceLocation);
 	GetVKCommandList()->m_nCommands += CLCOUNT_DRAW;
 }
 

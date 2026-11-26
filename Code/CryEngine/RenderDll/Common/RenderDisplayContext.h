@@ -156,6 +156,7 @@ private:
 	bool                     m_bSwapProxy = true;
 	bool                     m_fullscreen = false;
 #if (CRY_RENDERER_VULKAN >= 10)
+	mutable TexSmartPtr       m_pBackBufferFallback = nullptr;
 	bool                     m_bVSync = false;
 #endif
 

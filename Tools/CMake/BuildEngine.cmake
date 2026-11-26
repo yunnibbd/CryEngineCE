@@ -6,6 +6,7 @@ option(PLUGIN_SCHEMATYC_EXPERIMENTAL "Enables compilation of the Experimental Sc
 
 option(OPTION_PAKTOOLS "Build .pak encryption tools" OFF)
 option(OPTION_RC "Include RC in the build" ${WINDOWS})
+option(PLUGIN_CRYGAMEUI "Build the native game UI plugin" ON)
 
 option(OPTION_FAIRYGUI
 	"Build the FairyGUI-compatible C++ runtime"

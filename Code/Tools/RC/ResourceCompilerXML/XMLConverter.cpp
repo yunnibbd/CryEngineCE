@@ -14,6 +14,7 @@
 #include "UpToDateFileHelpers.h"
 #include <CryCore/Platform/CryWindows.h>   // needed for DbgHelp.h
 #include "DbgHelp.h"
+#include "../../../CryPlugins/CryGameUI/Module/CanvasAsset.h"
 
 XMLCompiler::XMLCompiler(
 	ICryXML* pCryXML,
@@ -495,6 +496,10 @@ bool XMLCompiler::Process()
 
 	// Get the files to process.
 	const string sInputFile = m_CC.GetSourcePath();
+	const char* extension = PathUtil::GetExt(sInputFile.c_str());
+	const bool isStyle = StringHelpers::EqualsIgnoreCase(extension, "uistyle");
+	const bool isGameUI = isStyle || StringHelpers::EqualsIgnoreCase(extension, "uicanvas")
+	                       || StringHelpers::EqualsIgnoreCase(extension, "uiwidget");
 	string sOutputFile = GetOutputPath();
 	if (m_pNameConverter->HasRules()) 
 	{
@@ -531,7 +536,7 @@ bool XMLCompiler::Process()
 		}
 	}
 
-	if (!m_CC.bForceRecompiling && UpToDateFileHelpers::FileExistsAndUpToDate(sOutputFile, sInputFile))
+	if (!isGameUI && !m_CC.bForceRecompiling && UpToDateFileHelpers::FileExistsAndUpToDate(sOutputFile, sInputFile))
 	{
 		// The file is up-to-date
 		m_CC.pRC->AddInputOutputFilePair(sInputFile, sOutputFile);
@@ -583,6 +588,45 @@ bool XMLCompiler::Process()
 		}
 	}
 
+	if (isGameUI)
+	{
+		const string project = m_CC.config->GetAsString("uiprojectroot", "", "");
+		const string engine = m_CC.config->GetAsString("uiengineroot", "Engine", "Engine");
+		auto resolve = [&](const char* path)
+		{
+			if (strnicmp(path, "%ENGINE%/", 9) == 0)
+				return PathUtil::Make(engine, path + 9);
+			return PathUtil::Make(project.empty() ? m_CC.sourceFolder : project, path);
+		};
+		auto load = [&](const char* path)
+		{
+			char errors[256] = {};
+			const string source = resolve(path);
+			const XmlNodeRef document = pSerializer->Read(FileXmlBufferSource(source.c_str()), true, sizeof(errors), errors);
+			if (document)
+				m_CC.pRC->AddInputOutputFilePair(source, sOutputFile);
+			return document;
+		};
+		auto exists = [&](const char* path)
+		{
+			const string source = resolve(path);
+			if (!FileUtil::FileExists(source.c_str()))
+				return false;
+			m_CC.pRC->AddInputOutputFilePair(source, sOutputFile);
+			return true;
+		};
+		Cry::GameUI::SCanvasDefinition compiled;
+		Cry::GameUI::SAssetDiagnostic diagnostic;
+		const bool valid = isStyle ? Cry::GameUI::ValidateStyleSheet(root, sInputFile.c_str(), diagnostic) :
+			Cry::GameUI::CompileCanvasDefinition(root, sInputFile.c_str(), load, exists, compiled, diagnostic);
+		if (!valid)
+		{
+			RCLogError("Game UI: %s:%d [%s.%s] %s", diagnostic.path.c_str(), diagnostic.line,
+				diagnostic.node.c_str(), diagnostic.property.c_str(), diagnostic.message.c_str());
+			return false;
+		}
+	}
+
 	// Convert Excel's XML format to CryEngine's table XML format, if requested.
 	{
 		bool bConvert = false;
@@ -608,7 +652,7 @@ bool XMLCompiler::Process()
 	}
 
 	// Create filter to get rid of unneeded elements and attributes
-	CXmlFilter filter(m_pFilter);
+	CXmlFilter filter(isGameUI ? nullptr : m_pFilter);
 
 	// Write out the destination file.
 	{
@@ -685,7 +729,8 @@ string XMLCompiler::GetOutputPath() const
 
 const char* XMLConverter::GetExt(int index) const
 {
-	return (index == 0) ? "xml" : 0;
+	static const char* const extensions[] = { "xml", "uicanvas", "uiwidget", "uistyle" };
+	return index >= 0 && index < static_cast<int>(CRY_ARRAY_COUNT(extensions)) ? extensions[index] : nullptr;
 }
 
 ICompiler* XMLConverter::CreateCompiler()

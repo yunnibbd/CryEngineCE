@@ -356,6 +356,12 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 			static_cast<unsigned long long>(view.desc.frameId));
 		return;
 	}
+	// A queued frame can still describe the previous window size.
+	if (view.desc.viewportWidth > static_cast<uint32>(pTarget->GetWidth())
+	    || view.desc.viewportHeight > static_cast<uint32>(pTarget->GetHeight()))
+	{
+		return;
+	}
 	if (pTargetDesc != nullptr && pTargetDesc->clearOnRender)
 	{
 		CClearSurfacePass::Execute(pTarget, ColorF(pTargetDesc->clearColor.x,
@@ -417,7 +423,7 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 	{
 		const SUIVertex& source = view.pVertices[index];
 		SVF_TP3F_C4B_T2F& target = m_vertices[index];
-		target.pos = Vec4(source.position.x * scaleX - 1.0f,
+		target.pos = Vec4f(source.position.x * scaleX - 1.0f,
 			1.0f - source.position.y * scaleY, 0.0f, 1.0f);
 		target.st = source.uv;
 		target.color.dcolor = source.color;
@@ -432,6 +438,9 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 	{
 		return;
 	}
+
+	// A dynamic buffer write can move its backing allocation without changing its handle.
+	GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface()->InvalidateGeometryStreams();
 
 	const bool hasMasks = std::any_of(view.pCommands, view.pCommands + view.counts.commandCount,
 		[](const SUIDrawCommand& command) { return command.maskOp != EUIMaskOp::None; });

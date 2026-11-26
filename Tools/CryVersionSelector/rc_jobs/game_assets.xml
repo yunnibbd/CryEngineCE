@@ -34,6 +34,7 @@
 
 	<!-- Shared constant properties -->
 	<Properties LegacyUIAssets="*.gfx;*.swf;*.fla;*.as;*.jsfl;*.swd;*.usm;Libs/UI/UIActions/*.*;Libs/UI/UIElements/*.*;Libs/UI/FlashAssets/*.*" />
+	<Properties GameUITypes="*.uicanvas;*.uiwidget;*.uistyle" />
 	<Properties XmlFilterFile="${_rc_exe_folder}xmlfilter.txt" />
 	<Properties XmlExtensions="*.animevents;*.adb;*.bspace;*.cdf;*.chrparams;*.comb;*.dlg;*.ent;*.fsq;*.fxl;*.ik;*.lmg;*.mtl;*.setup;*.xml;*.node;*.veg;*.lyr;*.env" />
 
@@ -190,6 +191,12 @@
 
 		<!-- Grab all valid files and copy them to the temp location. Some files already got copied by the previous jobs. -->
 		<Job Input="${AllExtensions}" CopyOnly="1" />
+		<If TargetHasEditor="1">
+			<Job Input="${GameUITypes}" CopyOnly="1" />
+		</If>
+		<IfNot TargetHasEditor="1">
+			<Job Input="${GameUITypes}" uiprojectroot="${SourceRoot}" uiengineroot="${_rc_exe_folder}../../Engine" />
+		</IfNot>
 
 		<!-- Pack files -->
 		<Properties SourceRoot="${TempPath}/${DataFolder}_Assets" />
@@ -222,7 +229,7 @@
 		<Properties SourceRoot="${InputPath}/${DataFolder}" />
 		<Properties EditorOnlyTypes="*.txt;*.cry;*.scry;*.bak;*.bak2;*.level;*.cryasset" /> <!-- Those files only have meaning for the editor, ignore them for non-editor targets -->
 		<Properties EditorOnlyLevelSubFolders="*/Layers/*.*;" />                            <!-- Those folders contain files that only have meaning for the editor, ignore them for non-editor targets -->
-		<Properties AlreadyConvertedTypes="${XmlExtensions};*.tif" />                       <!-- Those files have already been converted previously, ignore them now -->
+		<Properties AlreadyConvertedTypes="${XmlExtensions};${GameUITypes};*.tif" />       <!-- Those files have already been converted previously, ignore them now -->
 
 		<If TargetHasEditor="1">
 			<Run Job="CopySubfolderJob" SubFolder="Levels" Input="*.*" Exclude="${AlreadyConvertedTypes};*_list.txt;${LegacyUIAssets}" />

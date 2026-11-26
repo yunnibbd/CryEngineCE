@@ -155,8 +155,13 @@ bool CProjectManager::ParseProjectFile()
 
 		// Create the full path to the asset directory
 		m_project.assetDirectoryFullPath = PathUtil::Make(m_project.rootDirectory, m_project.assetDirectory);
-		// Ensure compatibility with all supported platform filesystems
+#if CRY_PLATFORM_LINUX
+		CryPathString existingAssetDirectory(m_project.assetDirectoryFullPath.c_str());
+		if (ConvertFilenameNoCase(existingAssetDirectory.begin()))
+			m_project.assetDirectoryFullPath = existingAssetDirectory.c_str();
+#else
 		m_project.assetDirectoryFullPath.MakeLower();
+#endif
 
 		// Does directory exist
 		if (!CryDirectoryExists(m_project.assetDirectoryFullPath.c_str()))

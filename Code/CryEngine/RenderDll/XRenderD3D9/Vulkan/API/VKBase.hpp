@@ -41,7 +41,8 @@ struct SSurfaceCreationInfo
 	#if CRY_PLATFORM_ANDROID
 		ANativeWindow* pNativeWindow;
 	#elif CRY_PLATFORM_LINUX
-		xcb_window_t window;
+		void* display;
+		unsigned long window;
 	#endif  //CRY_PLATFORM_ANDROID
 #else
 	#error  "Not implemented!"

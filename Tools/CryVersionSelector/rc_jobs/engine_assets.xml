@@ -124,6 +124,12 @@
 		<Run Job="CopySubfolderJob" SubFolder="Config"       Input="*.cfg;*.dat;*.ini;*.txt;*.thread_config" />
 		<Run Job="CopySubfolderJob" SubFolder="EngineAssets" Input="*.cfg;*.dat;*.ini;*.lut;*.pfxp;*.pfx;*.txt;${AlembicTypes}" />
 		<Run Job="CopySubfolderJob" SubFolder="Fonts"        Input="*.ttf;*.txt" />
+		<If TargetHasEditor="1">
+			<Job Input="*.uicanvas;*.uiwidget;*.uistyle" CopyOnly="1" />
+		</If>
+		<IfNot TargetHasEditor="1">
+			<Job Input="*.uicanvas;*.uiwidget;*.uistyle" uiprojectroot="${SourceRoot}" uiengineroot="${SourceRoot}" />
+		</IfNot>
 		<!-- Engine-owned FairyGUI validation screens and built-in UI are copied
 		     without a legacy middleware compiler dependency. -->
 		<Run Job="CopySubfolderJob" SubFolder="EngineAssets/FairyGUI" Input="*.fui;*.png;*.dds;*.ttf;*.otf;*.ogg;*.wav" />

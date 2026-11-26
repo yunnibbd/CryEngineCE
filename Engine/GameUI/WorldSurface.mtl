@@ -1,0 +1,7 @@
+<Material MtlFlags="524320" Shader="Illum" GenMask="0" Diffuse="0,0,0"
+          Specular="0,0,0" Emittance="1,1,1,10" Opacity="1" Shininess="10">
+  <Textures>
+    <Texture Map="Emittance" File="%ENGINE%/EngineAssets/TextureMsg/color_white.dds"/>
+  </Textures>
+  <PublicParams EmittanceMapGamma="1"/>
+</Material>

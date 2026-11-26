@@ -1943,6 +1943,9 @@ void CGameRules::PrecacheList(XmlNodeRef precacheListNode)
 
 		int type;
 		const char *precacheType = precacheNode->getTag();
+		// Older GameSDK levels still list Scaleform textures in their precache data.
+		if (strcmpi(precacheType, "FlashTexs") == 0 || strcmpi(precacheType, "GFXs") == 0)
+			continue;
 		for (type=0; type<Precache_TOTAL; type++)
 		{
 			if (strcmpi(precacheType, PRECACHE_TYPES[type]) == 0)

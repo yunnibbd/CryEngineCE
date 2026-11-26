@@ -215,7 +215,6 @@ int RunGame(const char *commandLine, int argc, char* argv[])
 #endif
 
 	SSystemInitParams startupParams;
-	memset(&startupParams, 0, sizeof(SSystemInitParams));
 
 	cry_strcpy(startupParams.szSystemCmdLine, commandLine);
 #if defined(DEDICATED_SERVER)

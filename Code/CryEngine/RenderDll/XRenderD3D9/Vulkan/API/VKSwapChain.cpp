@@ -43,7 +43,7 @@ std::vector<VkPresentModeKHR> CSwapChain::GetSupportedPresentModes(const VkPhysi
 	return presentModes;
 }
 
-_smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwapchainKHR KHRSwapChain, uint32_t numberOfBuffers, uint32_t width, uint32_t height, VkSurfaceKHR surface, VkFormat format, VkPresentModeKHR presentMode, VkImageUsageFlags imageUsage)
+_smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, CSwapChain* previous, uint32_t numberOfBuffers, uint32_t width, uint32_t height, VkSurfaceKHR surface, VkFormat format, VkPresentModeKHR presentMode, VkImageUsageFlags imageUsage)
 {
 	std::vector<VkSurfaceFormatKHR> supportedFormats;
 	VkSurfaceCapabilitiesKHR surfaceCapabilites;
@@ -51,25 +51,19 @@ _smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwap
 	VkPhysicalDevice physicalDevice = commandQueue.GetDevice()->GetPhysicalDeviceInfo()->device;
 	VkBool32 bSupported = false;
 
-	{
-		const auto a = GetSupportedSurfaceFormats(physicalDevice, surface, supportedFormats); CRY_VULKAN_VERIFY(a, "");
-		const auto b = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &surfaceCapabilites); CRY_VULKAN_VERIFY(b == VK_SUCCESS, "");
-		const auto c = vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, commandQueue.GetVkQueueFamily(), surface, &bSupported); CRY_VULKAN_VERIFY(c == VK_SUCCESS, "");
-	}
+	if (!GetSupportedSurfaceFormats(physicalDevice, surface, supportedFormats) || supportedFormats.empty()
+	    || vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &surfaceCapabilites) != VK_SUCCESS
+	    || vkGetPhysicalDeviceSurfaceSupportKHR(physicalDevice, commandQueue.GetVkQueueFamily(), surface, &bSupported) != VK_SUCCESS
+	    || !bSupported)
+		return nullptr;
 
-	// validate surface dimensions
-	if (surfaceCapabilites.currentExtent.width != (uint32_t) ~0)
-	{
-		if (surfaceCapabilites.currentExtent.width != width || surfaceCapabilites.currentExtent.height != height)
-		{
-			// the surface and the swap-chain dimensions won't match, should we fall back to current surface size here?
-			VK_WARNING("The surface and swapchain dimensions won't match");
-		}
-
-	}
-
-	uint32_t w = min(max(width, surfaceCapabilites.minImageExtent.width), surfaceCapabilites.maxImageExtent.width);
-	uint32_t h = min(max(height, surfaceCapabilites.minImageExtent.height), surfaceCapabilites.maxImageExtent.height);
+	const bool fixedExtent = surfaceCapabilites.currentExtent.width != ~0u;
+	const uint32_t w = fixedExtent ? surfaceCapabilites.currentExtent.width
+		: min(max(width, surfaceCapabilites.minImageExtent.width), surfaceCapabilites.maxImageExtent.width);
+	const uint32_t h = fixedExtent ? surfaceCapabilites.currentExtent.height
+		: min(max(height, surfaceCapabilites.minImageExtent.height), surfaceCapabilites.maxImageExtent.height);
+	if (w == 0 || h == 0)
+		return nullptr;
 
 	if (w != width || h != height)
 	{
@@ -99,13 +93,17 @@ _smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwap
 	}
 	else
 	{
-		for (size_t i = 0; i < supportedFormats.size(); ++i)
+		for (const VkSurfaceFormatKHR& supported : supportedFormats)
 		{
-			if (supportedFormats[i].format == format)
+			if (supported.format == format)
 			{
 				formatToRequest = format;
 				break;
 			}
+			// Preserve the shader's display encoding when only the channel order differs.
+			if ((format == VK_FORMAT_R8G8B8A8_UNORM && supported.format == VK_FORMAT_B8G8R8A8_UNORM)
+			    || (format == VK_FORMAT_B8G8R8A8_UNORM && supported.format == VK_FORMAT_R8G8B8A8_UNORM))
+				formatToRequest = supported.format;
 		}
 	}
 
@@ -127,50 +125,48 @@ _smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwap
 		preTransform = surfaceCapabilites.currentTransform;
 	}
 
-	return Create(commandQueue, KHRSwapChain, numberOfImagesToRequest, w, h, surface, formatToRequest, presentMode, imageUsage, preTransform);
-}
-
-_smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwapchainKHR KHRSwapChain, uint32_t numberOfBuffers, uint32_t width, uint32_t height, VkSurfaceKHR surface, VkFormat format, VkPresentModeKHR presentMode, VkImageUsageFlags imageUsage, VkSurfaceTransformFlagBitsKHR transform)
-{
-	VkSwapchainCreateInfoKHR Info;
-	ZeroStruct(Info);
-
-	Info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
-	Info.pNext = NULL;
-	Info.surface = surface;
-	Info.minImageCount = numberOfBuffers;
-	Info.imageFormat = format;
-	Info.imageExtent.width = width;
-	Info.imageExtent.height = height;
-	Info.imageArrayLayers = 1;
-	Info.imageColorSpace = VK_COLORSPACE_SRGB_NONLINEAR_KHR;
-	Info.imageUsage = imageUsage;
-	Info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-	Info.preTransform = transform;
-#if CRY_PLATFORM_WINDOWS
-	Info.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-# elif CRY_PLATFORM_ANDROID
-	Info.compositeAlpha = VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+	const VkCompositeAlphaFlagBitsKHR alphaModes[] = {
+#if CRY_PLATFORM_ANDROID
+		VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR, VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
+#else
+		VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
 #endif
-	Info.presentMode = presentMode;
-	Info.oldSwapchain = KHRSwapChain;
-	Info.clipped = true;
-	Info.queueFamilyIndexCount = 0;
-	Info.pQueueFamilyIndices = NULL;
+		VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR
+	};
+	VkCompositeAlphaFlagBitsKHR compositeAlpha = {};
+	for (VkCompositeAlphaFlagBitsKHR alpha : alphaModes)
+	{
+		if (surfaceCapabilites.supportedCompositeAlpha & alpha)
+		{
+			compositeAlpha = alpha;
+			break;
+		}
+	}
+	if (!compositeAlpha)
+		return nullptr;
 
-	return Create(commandQueue, &Info);
-}
+	VkSwapchainCreateInfoKHR info = {};
+	info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
+	info.surface = surface;
+	info.minImageCount = numberOfImagesToRequest;
+	info.imageFormat = formatToRequest;
+	info.imageExtent = { w, h };
+	info.imageArrayLayers = 1;
+	info.imageColorSpace = VK_COLORSPACE_SRGB_NONLINEAR_KHR;
+	info.imageUsage = imageUsage;
+	info.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+	info.preTransform = preTransform;
+	info.compositeAlpha = compositeAlpha;
+	info.presentMode = presentMode;
+	info.oldSwapchain = previous ? previous->GetKHRSwapChain() : VK_NULL_HANDLE;
+	info.clipped = VK_TRUE;
 
-_smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwapchainCreateInfoKHR* pInfo)
-{
 	VkSwapchainKHR KHRSwapChain = VK_NULL_HANDLE;
-	VkDevice DeviceVk = commandQueue.GetDevice()->GetVkDevice();
-
-	VkResult result = vkCreateSwapchainKHR(DeviceVk, pInfo, nullptr, &KHRSwapChain);
+	const VkResult result = vkCreateSwapchainKHR(commandQueue.GetDevice()->GetVkDevice(), &info, nullptr, &KHRSwapChain);
 
 	if (result == VK_SUCCESS && KHRSwapChain)
 	{
-		CSwapChain* pRaw = new CSwapChain(commandQueue, pInfo->surface, KHRSwapChain, pInfo); // Has ref-count 1
+		CSwapChain* pRaw = new CSwapChain(commandQueue, surface, KHRSwapChain, &info); // Has ref-count 1
 		_smart_ptr<CSwapChain> smart;
 		smart.Assign_NoAddRef(pRaw);
 
@@ -182,6 +178,10 @@ _smart_ptr<CSwapChain> CSwapChain::Create(CCommandListPool& commandQueue, VkSwap
 
 		return smart;
 	}
+
+	// Vulkan retires the old handle even when creating its replacement fails.
+	if (info.oldSwapchain != VK_NULL_HANDLE)
+		previous->DiscardRetiredSwapChain();
 
 	return nullptr;
 }
@@ -217,7 +217,17 @@ CSwapChain::~CSwapChain()
 {
 	ForfeitBuffers();
 
+	if (m_KHRSwapChain)
+		vkDestroySwapchainKHR(m_pDevice->GetVkDevice(), m_KHRSwapChain, nullptr);
+}
+
+void CSwapChain::DiscardRetiredSwapChain()
+{
+	ForfeitBuffers();
 	vkDestroySwapchainKHR(m_pDevice->GetVkDevice(), m_KHRSwapChain, nullptr);
+	m_KHRSwapChain = VK_NULL_HANDLE;
+	m_NumBackbuffers = 0;
+	m_needsResize = true;
 }
 
 //HRESULT CSwapChain::ResizeTarget(const DXGI_MODE_DESC* pNewTargetParameters)
@@ -288,6 +298,7 @@ void CSwapChain::ForfeitBuffers()
 
 void CSwapChain::FlushAndWaitForBuffers()
 {
+	m_asyncQueue.FlushNextPresent();
 	// Wait that that front has passed before continuing
 	// TODO: could be a lot more tight (see NCryDX12.CSwapChain::FlushAndWaitForBuffers)
 	if (m_NumBackbuffers)

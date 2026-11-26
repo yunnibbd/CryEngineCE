@@ -3,11 +3,9 @@
 #pragma once
 
 #if !defined(_MSC_VER)
-	#define __in
 	#define __in_opt
 	
-	// NOTE: This definition is breaking spirv-cross linux trybuilds since <locale_conv.h> header is defining a variable called __out.
-	//#define __out
+	// Leave __in and __out to the standard library: libstdc++ uses them as parameter names.
 	#define __out_opt
 	#define __inout
 	#define __inout_opt

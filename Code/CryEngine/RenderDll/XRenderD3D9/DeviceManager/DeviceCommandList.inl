@@ -316,6 +316,12 @@ inline void CDeviceGraphicsCommandInterface::SetIndexBuffer(const CDeviceInputSt
 	}
 }
 
+inline void CDeviceGraphicsCommandInterface::InvalidateGeometryStreams()
+{
+	m_graphicsState.vertexStreams = nullptr;
+	m_graphicsState.indexStream = nullptr;
+}
+
 inline void CDeviceGraphicsCommandInterface::SetStencilRef(uint8 stencilRefValue)
 {
 	if (m_graphicsState.stencilRef.Set(stencilRefValue))

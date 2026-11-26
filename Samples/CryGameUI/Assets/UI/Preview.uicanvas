@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Canvas version="1" size="720,420" backdrop="#101923">
+  <Panel position="80,76" size="560,268" color="#1B2937"/>
+  <Panel position="80,76" size="560,3" color="#66D8C2"/>
+  <Label position="118,110" size="476,54" text="CryGameUI" fontSize="42" textColor="#EEF7FA"/>
+  <Label position="120,176" size="476,34" text="Resize the window, then click the button." fontSize="23" textColor="#AAC1D0"/>
+  <ToggleButton id="previewToggle" position="120,244" size="219,58" text="Enable" checkedText="Enabled"
+                fontSize="25" color="#176B67" hoverColor="#267F79" pressedColor="#185E5B"
+                checkedColor="#295261" textColor="#FFFFFF"/>
+</Canvas>

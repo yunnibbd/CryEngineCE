@@ -83,6 +83,12 @@ CDeviceResourceView* CDeviceResource::CreateResourceView(const SResourceView pVi
 			firstSlice = 0U;
 			numSlices = m_eTT == eTT_Cube || eTT_CubeArray ? 6U : 1U;
 		}
+		else if (pImage->GetFlag(NCryVulkan::kImageFlagSwapchain))
+		{
+			// Swapchain views use the image format and identity component mapping.
+			dxgiFormat = DXGI_FORMAT_UNKNOWN;
+			format = pImage->GetFormat();
+		}
 
 		const VkImageViewType viewType =
 			m_eTT == eTT_1D        ? (numSlices == 1 ? VK_IMAGE_VIEW_TYPE_1D   : VK_IMAGE_VIEW_TYPE_1D_ARRAY  ) :

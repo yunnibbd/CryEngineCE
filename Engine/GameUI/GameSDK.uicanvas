@@ -1,0 +1,59 @@
+<Canvas version="2" size="1280,720" scale="expand" backdrop="#00000000" styles="%ENGINE%/GameUI/Menu.uistyle">
+ <Panel id="hud" anchorMin="0,1" anchorMax="0,1" pivot="0,1" position="34,-34" size="318,76" layout="vertical" padding="16,5,16,12" gap="3" color="#122031EB" group="hud">
+  <Label id="healthText" size="284,32" text="Health" bind="health.label" bindType="text" textColor="#F4F8FC" fontSize="21"/>
+  <ProgressBar id="health" size="285,13" bind="health.value" bindType="number" color="#24495A" checkedColor="#5DD5AE"/>
+ </Panel>
+ <Panel id="pauseScrim" anchorMax="1,1" color="#0B1420A6" group="pause" hidden="1">
+  <Panel id="pauseCard" size="420,306" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="50,28,50,24" gap="16" color="#17283A" fadeIn="0.15">
+   <Label id="pauseTitle" size="320,62" text="Game paused" textColor="#E6F5FE" fontSize="32"/>
+   <Instance id="resume" source="%ENGINE%/GameUI/MenuButton.uiwidget" size="320,56">
+    <Override target="button" text="Resume" action="resume"/>
+   </Instance>
+   <Instance id="openSettings" source="%ENGINE%/GameUI/MenuButton.uiwidget" size="320,56">
+    <Override target="button" text="Settings" action="settings"/>
+   </Instance>
+  </Panel>
+ </Panel>
+ <Panel id="settingsScrim" anchorMax="1,1" color="#0B1420A6" group="settings" hidden="1">
+  <Panel id="settingsCard" size="576,506" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="32,24,32,24" gap="12" color="#17283A">
+   <Label id="settingsTitle" size="0,48" anchorMax="1,0" text="Game settings" textColor="#E6F5FE" fontSize="32"/>
+   <Tabs id="settingsTabs" size="0,46" anchorMax="1,0" bind="settings.tab" bindType="text" color="#20344B" checkedColor="#32698A" textColor="#F3F8FE" fontSize="19">
+    <Choice id="controls" text="Controls"/>
+    <Choice id="accessibility" text="Subtitles"/>
+   </Tabs>
+   <Panel id="settingsPages" size="0,156" anchorMax="1,0" layout="overlay" color="#00000000">
+    <Panel id="controlsPage" group="controls" layout="vertical" gap="8" color="#00000000">
+     <Label id="sensitivityLabel" size="0,29" anchorMax="1,0" text="Mouse sensitivity" textColor="#AEC9DA" fontSize="19"/>
+     <Slider id="mouseSensitivity" size="0,25" anchorMax="1,0" bind="settings.sensitivity" bindType="number" value="0.293" color="#263A54" checkedColor="#5DD5AE"/>
+     <ToggleButton id="invertMouse" size="0,42" anchorMax="1,0" bind="settings.invert" bindType="toggle" style="menuButton" text="Invert mouse: Off" checkedText="Invert mouse: On"/>
+    </Panel>
+    <Panel id="accessibilityPage" group="accessibility" hidden="1" layout="vertical" gap="8" color="#00000000">
+     <Label id="subtitlesLabel" size="0,29" anchorMax="1,0" text="Subtitle mode" textColor="#AEC9DA" fontSize="19"/>
+     <Dropdown id="subtitles" size="0,42" anchorMax="1,0" bind="settings.subtitles" bindType="text" color="#263A54" hoverColor="#305676" checkedColor="#32698A" textColor="#F3F8FE" fontSize="19" rowHeight="39">
+      <Choice id="off" text="Off"/>
+      <Choice id="all" text="All"/>
+      <Choice id="cutscenes" text="Cutscenes only"/>
+     </Dropdown>
+    </Panel>
+   </Panel>
+   <Label id="noteLabel" size="0,24" anchorMax="1,0" text="Player note  玩家备注" textColor="#AEC9DA" fontSize="19"/>
+   <TextField id="playerNote" size="0,42" anchorMax="1,0" bind="settings.note" bindType="text" color="#263A54" textColor="#F3F8FE" hoverColor="#305676" focusedColor="#284966"/>
+   <Label id="settingsStatus" size="0,23" anchorMax="1,0" bind="settings.status" bindType="text" textColor="#8DD6BC" fontSize="16"/>
+   <Panel id="settingsActions" size="0,44" anchorMax="1,0" layout="horizontal" gap="10" color="#00000000">
+    <Button id="settingsBack" flex="1" anchorMax="0,1" style="menuButton" text="Back" action="back"/>
+    <Button id="settingsDefaults" flex="1" anchorMax="0,1" style="menuButton" text="Defaults" action="defaults"/>
+    <Button id="settingsApply" flex="1" anchorMax="0,1" style="menuButton" text="Apply" action="apply"/>
+   </Panel>
+  </Panel>
+ </Panel>
+ <Panel id="confirmScrim" anchorMax="1,1" color="#0B1420A6" group="confirm" hidden="1">
+  <Panel id="confirmCard" size="492,226" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="26,24,26,24" gap="14" color="#1A3046">
+   <Label id="confirmTitle" size="0,46" anchorMax="1,0" text="Discard changes?" textColor="#E6F5FE" fontSize="28"/>
+   <Label id="confirmDetail" size="0,34" anchorMax="1,0" text="Your local settings will stay as saved." textColor="#AEC9DA" fontSize="18"/>
+   <Panel id="confirmActions" size="0,52" anchorMax="1,0" layout="horizontal" gap="12" color="#00000000">
+    <Button id="keepEditing" flex="1" anchorMax="0,1" style="menuButton" text="Keep editing" action="keepEditing"/>
+    <Button id="discard" flex="1" anchorMax="0,1" style="menuButton" text="Discard" action="discard"/>
+   </Panel>
+  </Panel>
+ </Panel>
+</Canvas>

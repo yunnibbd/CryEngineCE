@@ -6,6 +6,7 @@
 #include "GameActions.h"
  
 #include "UI/UIManager.h"
+#include "UI/NativeGameUI.h"
 #include "UI/ProfileOptions.h"
 #include "UI/WarningsManager.h"
 #include "UI/Menu3dModels/FrontEndModelCache.h"
@@ -586,6 +587,8 @@ CGame::CGame()
 
 CGame::~CGame()
 {
+	m_pNativeGameUI.reset();
+
 	// Remove the functor we added earlier
 	if (ICVar* pStereoOutput = gEnv->pConsole->GetCVar("r_StereoOutput"))
 	{
@@ -2420,6 +2423,13 @@ void CGame::UpdateSaveIcon()
 //warning 6262 needs an investigation
 int CGame::Update(bool haveFocus, unsigned int updateFlags) PREFAST_SUPPRESS_WARNING(6262)
 {
+	if (!gEnv->IsDedicated())
+	{
+		if (!m_pNativeGameUI)
+			m_pNativeGameUI.reset(new CNativeGameUI());
+		m_pNativeGameUI->Update(*gEnv->pGameFramework);
+	}
+
 #if defined(USER_timf)
 	if (m_needMultiplayerFrontEndAssets)
 	{
@@ -3406,17 +3416,17 @@ bool CGame::OnInputEvent(const SInputEvent& inputEvent)
 	}
 #endif
 
-	bool result = false;
-	if (m_pInputEventListenerOverride)
-	{
-		result = m_pInputEventListenerOverride->OnInputEvent(inputEvent);
-	}
-
-	return result; // Return false for the other listeners to get this event
+	if (m_pInputEventListenerOverride && m_pInputEventListenerOverride->OnInputEvent(inputEvent))
+		return true;
+	return m_pNativeGameUI && m_pNativeGameUI->OnInputEvent(inputEvent);
 }
 
 bool CGame::OnInputEventUI(const SUnicodeEvent& inputEvent)
 {
+#if CRY_PLATFORM_WINDOWS
+	if (inputEvent.inputChar == 27 && m_pNativeGameUI && m_pNativeGameUI->OnEscapePressed())
+		return true;
+#endif
 	bool result = false;
 	if (m_pInputEventListenerOverride)
 	{
@@ -3583,6 +3593,8 @@ void CGame::OnActionEvent(const SActionEvent& event)
 	}
 	case eAE_unloadLevel:
 		{
+			if (m_pNativeGameUI)
+				m_pNativeGameUI->Reset();
 			MEMSTAT_LABEL_SCOPED("CGame::OnActionEvent(eAE_unloadLevel)");
 			
 			if (m_pDialogSystem)
@@ -5061,6 +5073,8 @@ void CGame::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam)
 		}
 	case ESYSTEM_EVENT_EDITOR_GAME_MODE_CHANGED:
 		{
+			if (wparam == 0 && m_pNativeGameUI)
+				m_pNativeGameUI->Reset();
 			if (wparam != 0)
 			{
 				// Update audio environments on the player if dropping into game!

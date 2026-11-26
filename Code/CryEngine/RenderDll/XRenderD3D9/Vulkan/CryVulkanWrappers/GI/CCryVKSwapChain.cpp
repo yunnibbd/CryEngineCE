@@ -33,7 +33,13 @@ _smart_ptr<CCryVKSwapChain> CCryVKSwapChain::Create(_smart_ptr<NCryVulkan::CDevi
 	surfaceInfo.pNativeWindow = info.info.android.window;
 	//	surfaceInfo.hNativeSurface = info.info.android.surface;
 #elif CRY_PLATFORM_LINUX
-	surfaceInfo.window = static_cast<xcb_window_t>(info.info.x11.window);
+	if (info.subsystem != SDL_SYSWM_X11)
+	{
+		VK_ERROR("Vulkan swap chains on Linux require an SDL X11 window");
+		return nullptr;
+	}
+	surfaceInfo.display = info.info.x11.display;
+	surfaceInfo.window = info.info.x11.window;
 #endif  // CRY_PLATFORM_ANDROID
 
 #endif
@@ -61,7 +67,7 @@ _smart_ptr<CCryVKSwapChain> CCryVKSwapChain::Create(_smart_ptr<NCryVulkan::CDevi
 	const bool bVsync = !(pDesc->Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
 	VkPresentModeKHR presentMode = GetPresentMode(physicalDevice, surface, correctedDesc.SwapEffect, bVsync);
 
-	_smart_ptr<NCryVulkan::CSwapChain> pVKSwapChain = NCryVulkan::CSwapChain::Create(commandQueue, VK_NULL_HANDLE,
+	_smart_ptr<NCryVulkan::CSwapChain> pVKSwapChain = NCryVulkan::CSwapChain::Create(commandQueue, nullptr,
 		pDesc->BufferCount, pDesc->BufferDesc.Width, pDesc->BufferDesc.Height, surface, NCryVulkan::DXGIFormatToVKFormat(pDesc->BufferDesc.Format),
 		presentMode, NCryVulkan::DXGIUsagetoVkUsage((DXGI_USAGE)pDesc->BufferUsage));
 
@@ -77,6 +83,7 @@ _smart_ptr<CCryVKSwapChain> CCryVKSwapChain::Create(_smart_ptr<NCryVulkan::CDevi
 		return new CCryVKSwapChain(std::move(pDevice), &correctedDesc, std::move(pVKSwapChain), surface, bVsync);
 	}
 
+	gcpRendD3D.DevInfo().Factory()->GetVkInstance()->DestroySurface(surface);
 	return nullptr;
 }
 
@@ -114,13 +121,14 @@ HRESULT STDMETHODCALLTYPE CCryVKSwapChain::Present(
 	NCryVulkan::CCommandList* const pCommandList = pVKDevice->GetScheduler().GetCommandList(CMDQUEUE_GRAPHICS);
 	NCryVulkan::CCommandListPool* const pCommandListPool = &pVKDevice->GetScheduler().GetCommandListPool(CMDQUEUE_GRAPHICS);
 
-	pCommandList->PresentSwapChain(m_pVKSwapChain);
+	const bool hasBackBuffer = pCommandList->PresentSwapChain(m_pVKSwapChain);
 	pVKDevice->GetScheduler().EndOfFrame(false);
 
 	VK_LOG(false, "------------------------------------------------ PRESENT ------------------------------------------------");
-	m_pVKSwapChain->Present(SyncInterval, Flags, pCommandListPool->AcquireLastSignalledSemaphore());
+	const VkSemaphore ready = hasBackBuffer ? pCommandListPool->AcquireLastSignalledSemaphore() : VK_NULL_HANDLE;
+	m_pVKSwapChain->Present(SyncInterval, Flags, ready);
 
-	return m_pVKSwapChain->GetLastPresentReturnValue();
+	return hasBackBuffer ? m_pVKSwapChain->GetLastPresentReturnValue() : S_OK;
 }
 
 NCryVulkan::CImageResource* CCryVKSwapChain::GetVKBuffer(UINT Buffer) const
@@ -142,7 +150,8 @@ HRESULT STDMETHODCALLTYPE CCryVKSwapChain::ResizeBuffers(
 	Desc.BufferCount = BufferCount == 0 ? Desc.BufferCount : BufferCount;
 	Desc.BufferDesc.Width = Width;
 	Desc.BufferDesc.Height = Height;
-	Desc.BufferDesc.Format = NewFormat;
+	if (NewFormat != DXGI_FORMAT_UNKNOWN)
+		Desc.BufferDesc.Format = NewFormat;
 
 	const bool bHaveFullscreen = m_Desc.Windowed == 0;
 	const bool bWantFullscreen = m_bFullscreen;
@@ -159,11 +168,10 @@ HRESULT STDMETHODCALLTYPE CCryVKSwapChain::ResizeBuffers(
 
 	VkPresentModeKHR presentMode = GetPresentMode(physicalDevice, m_Surface, Desc.SwapEffect, m_bVSync);
 
-	_smart_ptr<NCryVulkan::CSwapChain> pVKSwapChain = NCryVulkan::CSwapChain::Create(pVKDevice->GetScheduler().GetCommandListPool(CMDQUEUE_GRAPHICS), m_pVKSwapChain->GetKHRSwapChain(),
+	m_pVKSwapChain->FlushAndWaitForBuffers();
+	_smart_ptr<NCryVulkan::CSwapChain> pVKSwapChain = NCryVulkan::CSwapChain::Create(commandQueue, m_pVKSwapChain.get(),
 		Desc.BufferCount, Desc.BufferDesc.Width, Desc.BufferDesc.Height, m_pVKSwapChain->GetKHRSurface(), NCryVulkan::DXGIFormatToVKFormat(Desc.BufferDesc.Format),
 		presentMode, NCryVulkan::DXGIUsagetoVkUsage((DXGI_USAGE)Desc.BufferUsage));
-
-	m_pVKSwapChain->FlushAndWaitForBuffers();
 
 	if (pVKSwapChain)
 	{
@@ -181,6 +189,7 @@ HRESULT STDMETHODCALLTYPE CCryVKSwapChain::ResizeBuffers(
 		return S_OK;
 	}
 
+	m_Desc.BufferCount = m_pVKSwapChain->GetBackBufferCount();
 	return S_FALSE;
 }
 

@@ -21,6 +21,7 @@ add_sources("NoUberFile"
 	SOURCE_GROUP "Source Files"
 		"../ResourceCompiler/IConfig.cpp"
 		"ResourceCompilerXML.cpp"
+		"GameUIAssetCompiler.cpp"
 		"XMLConverter.cpp"
 		"ResourceCompilerPlugin.def"
 		"stdafx.h"
@@ -48,6 +49,7 @@ target_include_directories(${THIS_PROJECT} PRIVATE
 	"${CRYENGINE_SOURCE_DIR}/Code/Tools/CryCommonTools"
 	"${CRYENGINE_SOURCE_DIR}/Code/CryEngine/CrySystem/XML")
 target_compile_options(${THIS_PROJECT} PRIVATE /EHsc)
+target_compile_features(${THIS_PROJECT} PRIVATE cxx_std_17)
 set_target_properties(${THIS_PROJECT} PROPERTIES LINK_FLAGS "/DEF:ResourceCompilerPlugin.def")
 
 ADD_CUSTOM_COMMAND(TARGET ${THIS_PROJECT} POST_BUILD

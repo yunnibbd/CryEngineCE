@@ -140,7 +140,8 @@ void CSDLKeyboard::Update(bool focus)
 	#endif
 			SDL_TextInputEvent* const txtEvent = &eventList[i].text;
 			uint32_t codepoint;
-			for (Unicode::CIterator<const char*, false> it(txtEvent->text); codepoint = *it; ++it)
+			const auto* utf8 = reinterpret_cast<const uint8*>(txtEvent->text);
+			for (Unicode::CIterator<const uint8*, false> it(utf8); codepoint = *it; ++it)
 			{
 				SUnicodeEvent event(codepoint);
 				GetLinuxInput().PostUnicodeEvent(event);

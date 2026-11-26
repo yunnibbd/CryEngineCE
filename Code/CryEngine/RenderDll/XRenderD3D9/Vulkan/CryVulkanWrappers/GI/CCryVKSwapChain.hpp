@@ -130,6 +130,7 @@ public:
 		VK_FUNC_LOG();
 		return m_pVKSwapChain->GetCurrentBackbufferIndex();
 	}
+	bool NeedsResize() const { return m_pVKSwapChain->NeedsResize(); }
 	
 	#pragma endregion
 	

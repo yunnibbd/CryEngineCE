@@ -119,7 +119,8 @@ void CSDLMouse::Update(bool focus)
 				pSymbol->value = 1.f;
 				CLinuxInputDevice::PostEvent(pSymbol);
 	#if defined(LINUXINPUT_AUTOGRAB)
-				GrabInput();
+				if (!hasHardwareMouse || !gEnv->pHardwareMouse->IsCursorVisible())
+					GrabInput();
 	#endif
 				// Update the shared hardware-mouse state.
 				if (hasHardwareMouse)

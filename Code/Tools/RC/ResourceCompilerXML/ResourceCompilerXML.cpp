@@ -68,6 +68,8 @@ void __stdcall RegisterConverters( IResourceCompiler *pRC )
 	pRC->RegisterConverter("XMLConverter", new XMLConverter(pCryXML));
 
 	pRC->RegisterKey("xmlFilterFile", "specify file with special commands to filter out unneeded XML elements and attributes");	
+	pRC->RegisterKey("uiprojectroot", "root directory for game UI asset references");
+	pRC->RegisterKey("uiengineroot", "root directory for engine UI asset references");
 
 	pCryXML->Release();
 }

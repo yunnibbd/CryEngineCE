@@ -301,7 +301,9 @@ VkImageLayout CImageResource::TransitionBarrier(CCommandList* pCmdList, VkImageL
 {
 	VkImageLayout ePreviousLayout = m_eCurrentLayout;
 
-	if ((m_eCurrentLayout != eDesiredLayout) || IsIncompatibleAccess(m_eCurrentAccess, m_eAnnouncedAccess))
+	// Consecutive clears and copies still need ordering when the layout is unchanged.
+	const bool repeatedTransferWrite = (m_eCurrentAccess & m_eAnnouncedAccess & VK_ACCESS_TRANSFER_WRITE_BIT) != 0;
+	if (m_eCurrentLayout != eDesiredLayout || repeatedTransferWrite || IsIncompatibleAccess(m_eCurrentAccess, m_eAnnouncedAccess))
 	{
 		// Determine image aspects (TODO: should be more correct)
 		VkImageAspectFlags aspects = VK_IMAGE_ASPECT_COLOR_BIT;

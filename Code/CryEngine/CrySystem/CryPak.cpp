@@ -1185,20 +1185,13 @@ void CCryPak::AdjustFileNameInternal(const char* src, CryPathString& dst, unsign
 
 	const bool isAbsolutePath = IsAbsPath(dst);
 
-	//////////////////////////////////////////////////////////////////////////
-	// Strip ./ or .\\ at the beginning of the path when absolute path is given.
-	//////////////////////////////////////////////////////////////////////////
-	if (nFlags & FLAGS_PATH_REAL)
+	// An explicit project-relative path bypasses mod lookup, including Linux's ./ mod.
+	if (((nFlags & FLAGS_PATH_REAL) || (!isAbsolutePath && !bAliasWasUsed))
+	    && (filehelpers::CheckPrefix(dst, "./") || filehelpers::CheckPrefix(dst, ".\\")))
 	{
-		if (filehelpers::CheckPrefix(dst, "./") ||
-		    filehelpers::CheckPrefix(dst, ".\\"))
-		{
-			dst.erase(0, 2);
-		}
+		dst.erase(0, 2);
 	}
-	//////////////////////////////////////////////////////////////////////////
-
-	if (!isAbsolutePath && !(nFlags & FLAGS_PATH_REAL) && !bAliasWasUsed && !IsModPath(dst))
+	else if (!isAbsolutePath && !(nFlags & FLAGS_PATH_REAL) && !bAliasWasUsed && !IsModPath(dst))
 	{
 		// This is a relative filename.
 		// 1) /root/system.cfg
@@ -1208,13 +1201,11 @@ void CCryPak::AdjustFileNameInternal(const char* src, CryPathString& dst, unsign
 #if CRY_PLATFORM_ORBIS
 		if (filehelpers::CheckPrefix(dst, "localization/") ||
 		    (!filehelpers::CheckPrefix(dst, m_strDataRootWithSlash.c_str()) &&
-		     !filehelpers::CheckPrefix(dst, "./") &&
 		     !filehelpers::CheckPrefix(dst, "engineassets/" ) &&
 		     !filehelpers::CheckPrefix(dst, "engine/")))
 #else
 		if (filehelpers::CheckPrefix(dst, "localization" CRY_NATIVE_PATH_SEPSTR) ||
 		    (!filehelpers::CheckPrefix(dst, m_strDataRootWithSlash.c_str()) &&
-		     !filehelpers::CheckPrefix(dst, "." CRY_NATIVE_PATH_SEPSTR) &&
 		     !filehelpers::CheckPrefix(dst, ".." CRY_NATIVE_PATH_SEPSTR) &&
 		     !filehelpers::CheckPrefix(dst, "editor" CRY_NATIVE_PATH_SEPSTR) &&
 		     !filehelpers::CheckPrefix(dst, "mods" CRY_NATIVE_PATH_SEPSTR) &&
@@ -1224,10 +1215,6 @@ void CCryPak::AdjustFileNameInternal(const char* src, CryPathString& dst, unsign
 		{
 			// Add data folder prefix.
 			dst = m_strDataRootWithSlash.c_str() + dst;
-		}
-		else if (filehelpers::CheckPrefix(dst, "." CRY_NATIVE_PATH_SEPSTR))
-		{
-			dst.erase(0, 2);
 		}
 		else if (filehelpers::CheckPrefix(dst, "engineassets"))
 		{

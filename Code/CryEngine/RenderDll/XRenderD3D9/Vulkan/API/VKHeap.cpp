@@ -6,7 +6,9 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void* VKAPI_CALL NCryVulkan::CHostAllocator::CpuMalloc(void* pUserData, size_t size, size_t alignment, VkSystemAllocationScope scope)
 {
-	void* const pResult = CryModuleMemalign(size, alignment);
+	// Vulkan drivers can request storage for empty arrays. A zero-byte Cry allocation
+	// returns null, which lavapipe treats as an allocation failure.
+	void* const pResult = CryModuleMemalign(size ? size : 1, alignment);
 #if !defined(_RELEASE)
 	if (pResult)
 	{

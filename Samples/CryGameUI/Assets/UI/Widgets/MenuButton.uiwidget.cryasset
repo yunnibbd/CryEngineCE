@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUIWidget" guid="9db5a3ff-c937-4905-b8a0-12b66ac5c486">
+  <Files><File path="MenuButton.uiwidget"/></Files>
+  <Dependencies><Path usageCount="1">UI/Menu.uistyle</Path></Dependencies>
+</AssetMetadata>

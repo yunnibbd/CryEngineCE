@@ -5,6 +5,11 @@
 #include "VKDevice.hpp"
 #include "VKExtensions.hpp"
 
+#if CRY_PLATFORM_LINUX
+#include <X11/Xlib.h>
+#include <vulkan/vulkan_xlib.h>
+#endif
+
 namespace NCryVulkan
 {
 
@@ -180,15 +185,13 @@ VkResult CInstance::CreateSurface(const SSurfaceCreationInfo& info, VkSurfaceKHR
 
 	return vkCreateAndroidSurfaceKHR(m_instanceHandle, &createInfo, NULL, surface);
 #elif defined(CRY_PLATFORM_LINUX)
-	VkXcbSurfaceCreateInfoKHR createInfo = {};
+	VkXlibSurfaceCreateInfoKHR createInfo = {};
 
-	createInfo.sType = VK_STRUCTURE_TYPE_XCB_SURFACE_CREATE_INFO_KHR;
-	createInfo.pNext = NULL;
-	createInfo.flags = 0;
-	//createInfo.connection = NULL;		// TODO: find the connection
+	createInfo.sType = VK_STRUCTURE_TYPE_XLIB_SURFACE_CREATE_INFO_KHR;
+	createInfo.dpy = static_cast<Display*>(info.display);
 	createInfo.window = info.window;
 
-	return vkCreateXcbSurfaceKHR(m_instanceHandle, &createInfo, NULL, surface);
+	return vkCreateXlibSurfaceKHR(m_instanceHandle, &createInfo, nullptr, surface);
 #else
 	#error  "Not implemented!"
 #endif
@@ -514,7 +517,7 @@ void CInstance::GatherInstanceExtensionsToEnable()
 #elif defined(CRY_PLATFORM_ANDROID)
 	m_enabledInstanceExtensions.push_back(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME);
 #elif defined(CRY_PLATFORM_LINUX)
-	m_enabledInstanceExtensions.push_back(VK_KHR_XCB_SURFACE_EXTENSION_NAME);
+	m_enabledInstanceExtensions.push_back(VK_KHR_XLIB_SURFACE_EXTENSION_NAME);
 #endif
 
 	if (CRendererCVars::CV_r_EnableDebugLayer)

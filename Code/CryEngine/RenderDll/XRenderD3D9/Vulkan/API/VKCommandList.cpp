@@ -29,7 +29,7 @@ CCommandList::CCommandList(CCommandListPool& rPool)
 	, m_eState(CLSTATE_FREE)
 {
 	for (int i = 0; i < 64; ++i)
-		m_PendingWStageMaskHeap[i] = 0x0001FFFF;
+		m_PendingWStageMaskHeap[i] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
 }
 
 //---------------------------------------------------------------------------------------------------------------------
@@ -423,9 +423,12 @@ void CCommandList::PendingResourceBarriers()
 
 bool CCommandList::PresentSwapChain(CSwapChain* pVKSwapChain)
 {
-	CImageResource& pBB = pVKSwapChain->GetCurrentBackBuffer();
-	pBB.TrackAnnouncedAccess(VK_ACCESS_MEMORY_READ_BIT);
-	pBB.TransitionBarrier(this, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
+	CImageResource* pBB = pVKSwapChain->GetCurrentBackBuffer();
+	if (!pBB)
+		return false;
+
+	pBB->TrackAnnouncedAccess(VK_ACCESS_MEMORY_READ_BIT);
+	pBB->TransitionBarrier(this, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 
 	return true;
 }

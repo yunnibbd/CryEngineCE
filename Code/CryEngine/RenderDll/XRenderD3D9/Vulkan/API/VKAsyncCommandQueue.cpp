@@ -128,7 +128,7 @@ void CAsyncCommandQueue::ExecuteCommandLists(
 		{
 			task.Data.ExecuteCommandList.NumWaitableSemaphores = NumPendingWSemaphores;
 			memcpy(task.Data.ExecuteCommandList.WaitableSemaphores, pPendingWSemaphoreHeap, NumPendingWSemaphores * sizeof(VkSemaphore));
-			memcpy(task.Data.ExecuteCommandList.StageMasks, pPendingWStageMaskHeap, NumPendingWSemaphores * sizeof(VkSemaphore));
+			memcpy(task.Data.ExecuteCommandList.StageMasks, pPendingWStageMaskHeap, NumPendingWSemaphores * sizeof(VkPipelineStageFlags));
 		}
 		
 		if (i == (NumCommandLists - 1))

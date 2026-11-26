@@ -324,7 +324,7 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 	depthStencilStateCreateInfo.depthTestEnable = ((psoDesc.m_RenderState & GS_NODEPTHTEST) && !(psoDesc.m_RenderState & GS_DEPTHWRITE)) ? VK_FALSE : VK_TRUE;
 	depthStencilStateCreateInfo.depthWriteEnable = (psoDesc.m_RenderState & GS_DEPTHWRITE) ? VK_TRUE : VK_FALSE;
 	depthStencilStateCreateInfo.depthCompareOp = depthCompareOp;
-	depthStencilStateCreateInfo.depthBoundsTestEnable = psoDesc.m_bDepthBoundsTest ? VK_FALSE : VK_TRUE;
+	depthStencilStateCreateInfo.depthBoundsTestEnable = psoDesc.m_bDepthBoundsTest ? VK_TRUE : VK_FALSE;
 	depthStencilStateCreateInfo.stencilTestEnable = (psoDesc.m_RenderState & GS_STENCIL) ? VK_TRUE : VK_FALSE;
 
 	depthStencilStateCreateInfo.front.failOp = StencilOp[(psoDesc.m_StencilState & FSS_STENCFAIL_MASK) >> FSS_STENCFAIL_SHIFT];

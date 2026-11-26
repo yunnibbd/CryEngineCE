@@ -460,6 +460,19 @@ void CD3D9Renderer::RT_ResumeDevice()
 }
 #endif
 
+static void CalculateOutputAndRenderResolutions(bool scalable, int maxTextureSize, const Vec2i& display,
+	const Vec2i& samples, int& renderWidth, int& renderHeight, int& outputWidth, int& outputHeight)
+{
+	outputWidth = CRendererCVars::GetCustomResWidth(scalable, maxTextureSize, display.x);
+	outputHeight = CRendererCVars::GetCustomResHeight(scalable, maxTextureSize, display.y);
+
+	const int maxResolution = CRendererCVars::GetMaxCustomResSize(maxTextureSize);
+	const int samplesX = std::clamp(samples.x, 1, std::max(1, maxResolution / std::max(1, outputWidth)));
+	const int samplesY = std::clamp(samples.y, 1, std::max(1, maxResolution / std::max(1, outputHeight)));
+	renderWidth = outputWidth * samplesX;
+	renderHeight = outputHeight * samplesY;
+}
+
 void CD3D9Renderer::CalculateResolutions(int displayWidthRequested, int displayHeightRequested, int* pRenderWidth, int* pRenderHeight, int* pOutputWidth, int* pOutputHeight, int* pDisplayWidth, int* pDisplayHeight)
 {
 	FUNCTION_PROFILER_RENDERER();
@@ -578,15 +591,8 @@ void CD3D9Renderer::CalculateResolutions(int displayWidthRequested, int displayH
 	#endif
 	}
 
-	// Calculate the rendering resolution based on inputs ///////////////////////////////////////////////////////////
-	*pOutputWidth  = GetCustomResWidth (pDC->IsScalable(), m_MaxTextureSize, *pDisplayWidth);
-	*pOutputHeight = GetCustomResHeight(pDC->IsScalable(), m_MaxTextureSize, *pDisplayHeight);
-
-	const int nMaxResolutionX = std::max(GetMaxCustomResSize(m_MaxTextureSize), *pOutputWidth);
-	const int nMaxResolutionY = std::max(GetMaxCustomResSize(m_MaxTextureSize), *pOutputHeight);
-
-	int nSSSamplesX = pDC->m_nSSSamplesX; do { *pRenderWidth  = *pOutputWidth  * nSSSamplesX; --nSSSamplesX; } while (*pRenderWidth  > nMaxResolutionX);
-	int nSSSamplesY = pDC->m_nSSSamplesY; do { *pRenderHeight = *pOutputHeight * nSSSamplesY; --nSSSamplesX; } while (*pRenderHeight > nMaxResolutionY);
+	CalculateOutputAndRenderResolutions(pDC->IsScalable(), m_MaxTextureSize, Vec2i(*pDisplayWidth, *pDisplayHeight),
+		Vec2i(pDC->m_nSSSamplesX, pDC->m_nSSSamplesY), *pRenderWidth, *pRenderHeight, *pOutputWidth, *pOutputHeight);
 }
 
 void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeline> pActiveGraphicsPipeline)
@@ -658,11 +664,15 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 
 		CalculateResolutions(displayWidthRequested, displayHeightRequested, &renderWidth, &renderHeight, &outputWidth, &outputHeight, &displayWidth, &displayHeight);
 
-		if (m_pStereoRenderer && m_pStereoRenderer->IsStereoEnabled())
+		const auto adjustStereoResolution = [&]
 		{
-			int hmdDisplayWidth, hmdDisplayHeight;
-			m_pStereoRenderer->CalculateResolution(&renderWidth, &renderHeight, &hmdDisplayWidth, &hmdDisplayHeight);
-		}
+			if (m_pStereoRenderer && m_pStereoRenderer->IsStereoEnabled())
+			{
+				int hmdDisplayWidth, hmdDisplayHeight;
+				m_pStereoRenderer->CalculateResolution(&renderWidth, &renderHeight, &hmdDisplayWidth, &hmdDisplayHeight);
+			}
+		};
+		adjustStereoResolution();
 
 		// Renderer resize
 		if (CRendererResources::s_renderWidth  != renderWidth  ||
@@ -694,6 +704,13 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 		{
 			bResizeSwapchain = true;
 		}
+#if CRY_RENDERER_VULKAN >= 10
+		if (pDC->IsSwapChainBacked())
+		{
+			const auto swapChain = static_cast<CSwapChainBackedRenderDisplayContext*>(pDC)->GetSwapChain().GetSwapChain();
+			bResizeSwapchain |= swapChain && swapChain->NeedsResize();
+		}
+#endif
 
 		// Swap-Chain recreate
 		if (m_cbpp != colorBits ||
@@ -721,8 +738,22 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 		{
 			ChangeDisplayResolution(displayWidth, displayHeight, colorBits, 75, bResizeSwapchain | bRecreateSwapchain, pDC);
 
+			const auto resolution = pDC->GetDisplayResolution();
+#if CRY_RENDERER_VULKAN >= 10
+			// The surface can change again before Vulkan creates the replacement swapchain.
+			if (resolution != Vec2i(displayWidth, displayHeight))
+			{
+				CalculateOutputAndRenderResolutions(pDC->IsScalable(), m_MaxTextureSize, resolution,
+					Vec2i(pDC->m_nSSSamplesX, pDC->m_nSSSamplesY), renderWidth, renderHeight, outputWidth, outputHeight);
+				adjustStereoResolution();
+				bChangedOutputting = true;
+				bChangedRendering = true;
+			}
+#endif
 			if (bMainContext)
-				CRendererResources::OnDisplayResolutionChanged(displayWidth, displayHeight);
+			{
+				CRendererResources::OnDisplayResolutionChanged(resolution.x, resolution.y);
+			}
 		}
 
 		if (bChangedOutputting)

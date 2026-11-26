@@ -1,0 +1,4 @@
+<Styles>
+  <Style id="menuButton" color="#263D5A" textColor="#EBF7FF"
+         hoverColor="#3A6589" pressedColor="#264D6B" checkedColor="#206958" fontSize="24"/>
+</Styles>

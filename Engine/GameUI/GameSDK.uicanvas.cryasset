@@ -1,0 +1,9 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="a7ec5351-ecc8-4e30-a790-c24773f81692">
+ <Files>
+  <File path="GameSDK.uicanvas"/>
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+  <Path usageCount="2">%ENGINE%/GameUI/MenuButton.uiwidget</Path>
+ </Dependencies>
+</AssetMetadata>

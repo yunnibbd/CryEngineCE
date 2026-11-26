@@ -2,6 +2,8 @@
 
 #pragma once
 
+#if defined(INCLUDE_VR_RENDERING)
+
 #include <../CryPlugins/VR/CryOculusVR/Interface/IHmdOculusRiftDevice.h>
 #include <CryRenderer/IStereoRenderer.h>
 
@@ -10,8 +12,6 @@
 #include <mutex>
 
 class CD3D9Renderer;
-
-#if defined(INCLUDE_VR_RENDERING)
 
 class CD3DOculusRenderer : public IHmdRenderer
 {
