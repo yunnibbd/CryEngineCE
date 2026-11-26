@@ -1572,7 +1572,9 @@ struct IFlowGraph : public NFlowSystemUtils::IFlowSystemTyped
 	{
 		eFGT_Default = 0,
 		eFGT_AIAction,
-		eFGT_UIAction,
+		// Value 2 was used by the removed legacy UI Action graph type.
+		// Keep the slot reserved so serialized values for the remaining types stay stable.
+		eFGT_RemovedLegacyType,
 		eFGT_Module,
 		eFGT_CustomAction,
 		eFGT_MaterialFx

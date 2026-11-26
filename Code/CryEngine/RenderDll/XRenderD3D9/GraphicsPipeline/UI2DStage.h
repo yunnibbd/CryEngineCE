@@ -2,6 +2,7 @@
 
 #include "Common/GraphicsPipelineStage.h"
 #include "Common/PrimitiveRenderPass.h"
+#include "../../Common/UI2D/UI2DRenderer.h"
 
 #include <CryRenderer/VertexFormats.h>
 
@@ -23,12 +24,15 @@ public:
 private:
 	bool EnsureBuffers(uint32 vertexCount, uint32 indexCount);
 	bool EnsureStencilTarget(uint32 width, uint32 height);
+	void ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
+		const CUI2DFramePool::SReadView& view);
 	uint64 GetRenderState(EUIBlendMode blendMode) const;
 	CTexture* ResolveTexture(TUITextureHandle handle) const;
 	void ProcessTextureChanges(CUI2DRenderer& renderer);
 	void ProcessRenderTargetChanges(CUI2DRenderer& renderer);
 	void RetireRenderTarget(CTexture* pTexture, const SUIRenderTargetDesc& desc);
-	CTexture* AcquireRenderTarget(const SUIRenderTargetDesc& desc);
+	CTexture* AcquireRenderTarget(TUIRenderTargetHandle handle,
+		const SUIRenderTargetDesc& desc);
 	void CollectRetiredRenderTargets(bool force);
 	void ResetDeviceResources();
 	void ReleaseTextures();

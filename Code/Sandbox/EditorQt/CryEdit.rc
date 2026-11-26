@@ -173,7 +173,6 @@ IDB_SEQUENCE_KEY_COL_4  BITMAP                  "res\\seq_4_colour_keys.bmp"
 IDB_SEQUENCE_KEY_COL_5  BITMAP                  "res\\seq_5_colour_keys.bmp"
 IDB_SEQUENCE_KEY_COL_6  BITMAP                  "res\\seq_6_colour_keys.bmp"
 IDB_SEQUENCE_KEY_COL_7  BITMAP                  "res\\seq_7_colour_keys.bmp"
-IDR_UIEDITOR_MAIN       BITMAP                  "res\\uieditor_main.bmp"
 IDR_DESC_EDITOR_FILTER_TOOLBAR BITMAP           "res\\motion_b.bmp"
 IDB_VALUE_TYPES         BITMAP                  "res\\value_types.bmp"
 IDR_DESC_EDITOR_TOOLBAR BITMAP                  "res\\desc_editor_toolbar.bmp"
@@ -774,18 +773,6 @@ BEGIN
     SEPARATOR
     BUTTON      ID_ASSET_BROWSER_SELECT_IN_VIEWPORT
     BUTTON      ID_ASSET_BROWSER_SELECT_FROM_VIEWPORT
-END
-
-IDR_UIEDITOR_MAIN TOOLBAR 32, 32
-BEGIN
-    BUTTON      ID_UI_MODE_FGUPDATE
-    BUTTON      ID_UI_RELOAD_ALL
-    BUTTON      ID_UI_RESET_STATE
-    SEPARATOR
-    BUTTON      ID_UI_RESOLUTIONS
-    SEPARATOR
-    BUTTON      ID_UI_PLATFORM
-    BUTTON      ID_UI_CLEARLOG
 END
 
 IDR_GRID_MAP_BAR TOOLBAR 32, 32
@@ -1538,7 +1525,6 @@ BEGIN
     BEGIN
         MENUITEM "New\tCtrl+N",                 ID_FILE_NEW
         MENUITEM "New AI Action...",            ID_FILE_NEWACTION
-        MENUITEM "New UI Action...",            ID_FILE_NEWUIACTION
         MENUITEM "New Custom Action...",        ID_FILE_NEWCUSTOMACTION
         POPUP "New FG Module..."
         BEGIN
@@ -1594,7 +1580,6 @@ BEGIN
         POPUP "Ignore Flowgraph Type"
         BEGIN
             MENUITEM "AI Action",                ID_FLOWGRAPH_TYPE_AIACTION
-            MENUITEM "UI Action",                ID_FLOWGRAPH_TYPE_UIACTION
             MENUITEM "Module",                   ID_FLOWGRAPH_TYPE_MODULE
 						MENUITEM "Custom Action",            ID_FLOWGRAPH_TYPE_CUSTOMACTION
             MENUITEM "MaterialFX",               ID_FLOWGRAPH_TYPE_MATERIALFX
@@ -1911,12 +1896,6 @@ END
 STRINGTABLE
 BEGIN
     ID_DB_GETFROMSELECTION  "Get Properties From Selection\nGet Properties From Selection"
-    ID_UI_MODE_FGUPDATE     "Toggle UIAction Flowgraph Update"
-    ID_UI_RELOAD_ALL        "Reload all UIElement XML files"
-    ID_UI_RESET_STATE       "Resets FlashUI System, unloads all Elements"
-    ID_UI_RESOLUTIONS       "Choose Resolution (Preview window must be detached from docking)"
-    ID_UI_CLEARLOG          "Clear UI Log"
-    ID_UI_PLATFORM          "Choose Platform (Reload assets after change is recommended)"
 END
 
 STRINGTABLE

@@ -111,8 +111,9 @@ void CProjectsModel::OnProjectUpdate(const SProjectDescription* pDescr)
 		const SProjectDescription* pCurr = ProjectFromIndex(currIdx);
 		if (pCurr == pDescr)
 		{
-			QModelIndex bottmRight = index(i, Private_ProjectsModel::s_attributeCount, QModelIndex{});
-			dataChanged(currIdx, bottmRight);
+			const QModelIndex bottomRight = index(
+				i, Private_ProjectsModel::s_attributeCount - 1, QModelIndex{});
+			dataChanged(currIdx, bottomRight);
 			return;
 		}
 	}
@@ -170,7 +171,8 @@ QVariant CProjectsModel::data(const QModelIndex& index, int role) const
 QModelIndex CProjectsModel::index(int row, int column, const QModelIndex& parent) const
 {
 	const auto& projects = m_projectManager.GetProjects();
-	if (row < 0 || row >= static_cast<int>(projects.size()))
+	if (parent.isValid() || row < 0 || row >= static_cast<int>(projects.size()) ||
+		column < 0 || column >= Private_ProjectsModel::s_attributeCount)
 	{
 		return QModelIndex();
 	}

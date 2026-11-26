@@ -193,6 +193,13 @@ struct IUIRenderer
 	// strong resource references.
 	virtual void DiscardAllFrames() = 0;
 	virtual uint32 GetDeviceGeneration() const = 0;
+	// Returns true when immutable UI frames are waiting for the specified output.
+	// Storage-only implementations may keep the default unsupported result.
+	virtual bool HasPendingFrames(uint64 displayContext) const
+	{
+		(void)displayContext;
+		return false;
+	}
 	// Frame producers should query this after BeginFrame so their immutable frame
 	// is routed to the same output that will execute the UI2D graphics stage.
 	// Storage-only implementations may keep the default unsupported result.

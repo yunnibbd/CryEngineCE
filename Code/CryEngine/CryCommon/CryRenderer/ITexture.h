@@ -517,7 +517,7 @@ struct IDynTextureSource
 	{
 		DTS_UNKNOWN,
 
-		DTS_I_FLASHPLAYER
+		DTS_REMOVED_LEGACY_SOURCE
 	};
 
 	enum EDynTextureRTType

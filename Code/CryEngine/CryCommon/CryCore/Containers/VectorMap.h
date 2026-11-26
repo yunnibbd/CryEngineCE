@@ -2,6 +2,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
+
 // -------------------------------------------------------------------------
 //  Description: std::map replacement implemented using sorted vector.
 // -------------------------------------------------------------------------
@@ -216,7 +222,7 @@ void VectorMap<K, V, T, A >::clear()
 template<typename K, typename V, typename T, typename A>
 void VectorMap<K, V, T, A >::clearAndFreeMemory()
 {
-	stl::free_container(m_entries);
+	container_type().swap(m_entries);
 }
 
 template<typename K, typename V, typename T, typename A>

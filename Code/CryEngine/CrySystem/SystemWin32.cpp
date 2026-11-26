@@ -19,7 +19,6 @@
 #include <CryGame/IGameFramework.h>
 #include <CryCore/Platform/IPlatformOS.h>
 #include <CryString/StringUtils.h>
-#include <CrySystem/Scaleform/IScaleformHelper.h>
 #include <CryFont/IFont.h>
 
 #if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
@@ -290,12 +289,6 @@ void CSystem::CollectMemStats(ICrySizer* pSizer, MemStatsPurposeEnum nPurpose, s
 			{
 				SIZER_COMPONENT_NAME(pSizer, "XML");
 				m_pXMLUtils->GetMemoryUsage(pSizer);
-			}
-
-			if (m_env.pScaleformHelper)
-			{
-				SIZER_COMPONENT_NAME(pSizer, "Scaleform");
-				m_env.pScaleformHelper->GetFlashMemoryUsage(pSizer);
 			}
 
 			if (m_env.pConsole)

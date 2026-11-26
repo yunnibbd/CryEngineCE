@@ -137,6 +137,17 @@ struct IAudioBackend
 	virtual void Stop(FAudioHandle handle) = 0;
 };
 
+struct ILocalizationProvider
+{
+	virtual ~ILocalizationProvider() = default;
+	// Returns a stable language identifier for change detection (for example
+	// "english" or "schinese"). An empty string means no language is active.
+	virtual const char* GetLanguage() const = 0;
+	// Resolves labels in source using the active engine language. Returning
+	// false leaves the authored source text unchanged.
+	virtual bool Localize(const char* source, std::string& outText) const = 0;
+};
+
 struct IClock
 {
 	virtual ~IClock() = default;
@@ -159,6 +170,7 @@ struct FPlatformServices
 	IAudioBackend* pAudioBackend = nullptr;
 	IClock* pClock = nullptr;
 	IJobDispatcher* pJobs = nullptr;
+	ILocalizationProvider* pLocalization = nullptr;
 
 	bool HasRequiredServices() const
 	{

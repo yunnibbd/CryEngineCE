@@ -1539,19 +1539,6 @@ void C3DEngine::LoadEnvironmentSettingsFromXML(XmlNodeRef pInputNode)
 		SetGlobalParameter(E3DPARAM_VOLFOG_SHADOW_ENABLE, Vec3(enable ? 1.0f : 0.0f, enableForClouds ? 1.0f : 0.0f, 0.0f));
 	}
 
-	if (GetRenderer())
-	{
-		int dim[2];
-
-		const char* pWidth = GetXMLAttribText(pInputNode, "DynTexSource", "Width", "256");
-		dim[0] = atoi(pWidth);
-
-		const char* pHeight = GetXMLAttribText(pInputNode, "DynTexSource", "Height", "256");
-		dim[1] = atoi(pHeight);
-
-		GetRenderer()->EF_Query(EFQ_SetDynTexSourceSharedRTDim, dim[0], dim[1]);
-	}
-
 #if defined(FEATURE_SVO_GI)
 	UpdateTISettings();
 #endif

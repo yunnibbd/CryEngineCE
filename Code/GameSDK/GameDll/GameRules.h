@@ -2710,7 +2710,7 @@ public:
 
 		typedef _smart_ptr<ITexture> TTextureInstancePtr;
 		typedef std::vector<TTextureInstancePtr> TTexturePtrVec;
-		TTexturePtrVec m_cachedFlashTextures;
+		TTexturePtrVec m_cachedUITextures;
 
 		int m_numLocalPlayerRevives;
 		bool m_bHasCalledEnteredGame;

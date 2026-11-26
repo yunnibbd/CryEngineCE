@@ -16,7 +16,6 @@
 		"engine": "engine-5.7",
 		"plugins": [
 			{ "guid": "", "type": "EType::Native", "path": "CryDefaultEntities" },
-			{ "guid": "", "type": "EType::Native", "path": "CryScaleformSchematyc" },
 			{ "guid": "", "type": "EType::Native", "path": "CrySensorSystem" },
 			{ "guid": "", "type": "EType::Native", "path": "CryPerceptionSystem" },
 			{ "guid": "", "type": "EType::Native", "path": "bin/win_x64/Game.dll" },

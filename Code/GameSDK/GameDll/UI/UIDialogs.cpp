@@ -12,165 +12,115 @@
 #include "StdAfx.h"
 #include "UIDialogs.h"
 #include "UIManager.h"
+#include "GameUI/IGameUIService.h"
 
 #include <CryFlowGraph/IFlowBaseNode.h>
 
 ////////////////////////////////////////////////////////////////////////////
-CUIDialogs::CUIDialogs()
-	: m_pUIEvents(NULL)
-	, m_pUIFunctions(NULL)
+CUIDialogs::CUIDialogs() = default;
+
+namespace
 {
+using TBusinessField = Cry::FairyGUI::SFairyGuiBusinessEventField;
+using TBusinessValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+
+GameUI::IGameUIService* GetGameUIService()
+{
+	return g_pGame && g_pGame->GetUI() ? g_pGame->GetUI()->GetGameUIService() : nullptr;
+}
+
+TBusinessField TextField(uint64_t id, const char* value)
+{
+	const char* const safeValue = value ? value : "";
+	return { id, TBusinessValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) };
+}
+
+const TBusinessValue* FindField(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	for (uint32_t i = 0; i < event.fieldCount; ++i)
+	{
+		if (event.pFields[i].id == id)
+			return &event.pFields[i].value;
+	}
+	return nullptr;
+}
+
+int64_t ReadInteger(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, int64_t fallback = 0)
+{
+	const TBusinessValue* const pValue = FindField(event, id);
+	if (!pValue)
+		return fallback;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+		return pValue->signedIntegerValue;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+		return static_cast<int64_t>(pValue->unsignedIntegerValue);
+	return fallback;
+}
+
+string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const TBusinessValue* const pValue = FindField(event, id);
+	if (!pValue || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || !pValue->pUtf8Value)
+		return string();
+	return string(pValue->pUtf8Value, pValue->utf8Length);
+}
+
+void SplitActions(const char* value, string& primary, string& secondary)
+{
+	primary.clear();
+	secondary.clear();
+	if (!value)
+		return;
+	const char* const separator = strchr(value, '|');
+	if (!separator)
+	{
+		primary = value;
+		return;
+	}
+	primary.assign(value, separator);
+	secondary = separator + 1;
+}
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIDialogs::InitEventSystem()
 {
-	if (!gEnv->pFlashUI) return;
-
-	// events to send from this class to UI flowgraphs
-	m_pUIFunctions = gEnv->pFlashUI->CreateEventSystem("Dialogs", IUIEventSystem::eEST_SYSTEM_TO_UI);
-	m_eventSender.Init(m_pUIFunctions);
-
-	{
-		SUIEventDesc eventDesc("ShowDialogAsset", "Displays error dialog flash asset");
-		m_eventSender.RegisterEvent<eUIE_DisplayDialogAsset>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("HideDialogAsset", "Hides error dialog flash asset");
-		m_eventSender.RegisterEvent<eUIE_HideDialogAsset>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayWaitDialog", "Display wait dialog - this dialog should stay until it is removed via RemoveDialog event");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		m_eventSender.RegisterEvent<eUIE_AddDialogWait>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayWarning", "Display error dialog");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button1", "Button1 String");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button2", "Button2 String");
-		m_eventSender.RegisterEvent<eUIE_AddDialogWarning>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayError", "Display error dialog");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button1", "Button1 String");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button2", "Button2 String");
-		m_eventSender.RegisterEvent<eUIE_AddDialogError>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayAcceptDecline", "Display accept/decline dialog");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button1", "Button1 String");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button2", "Button2 String");
-		m_eventSender.RegisterEvent<eUIE_AddDialogAcceptDecline>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayConfirm", "Display confirm dialog");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button1", "Button1 String");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button2", "Button2 String");
-		m_eventSender.RegisterEvent<eUIE_AddDialogConfirm>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayOk", "Display ok dialog");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button1", "Button1 String");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Button2", "Button2 String");
-		m_eventSender.RegisterEvent<eUIE_AddDialogOkay>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("DisplayInputDialog", "Display input dialog");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Dialog title");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog message");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Default", "Input field default value");
-		m_eventSender.RegisterEvent<eUIE_AddDialogInput>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("RemoveDialog", "Removes a dialog from screen");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		m_eventSender.RegisterEvent<eUIE_RemoveDialog>(eventDesc);
-	}
-
-	// events that can be sent from UI flowgraphs to this class
-	m_pUIEvents = gEnv->pFlashUI->CreateEventSystem("Dialogs", IUIEventSystem::eEST_UI_TO_SYSTEM);
-	m_eventDispatcher.Init(m_pUIEvents, this, "UIDialogs");
-
-	{
-		SUIEventDesc eventDesc("DialogResult", "Call this to return a dialog result");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogId", "Dialog ID");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("DialogResult", "Result (0=Yes/Ok/Confirm, 1=No/Cancel/Decline)");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Dialog Message (e.g. for input dialog)");
-		m_eventDispatcher.RegisterEvent(eventDesc, &CUIDialogs::OnDialogResult);
-	}
+	if (GameUI::IGameUIService* const pService = GetGameUIService())
+		m_commandSubscription = pService->Subscribe(GameUI::Event::ExecuteCommand,
+			GameUI::Schema::Command, &CUIDialogs::OnBusinessEvent, this);
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIDialogs::UnloadEventSystem()
 {
+	if (GameUI::IGameUIService* const pService = GetGameUIService())
+		pService->Unsubscribe(m_commandSubscription);
+	m_commandSubscription.Reset();
+	CancelDialogs();
 }
 
 ////////////////////////////////////////////////////////////////////////////
 uint32 CUIDialogs::DisplayDialog(EDialogType type, const char* title, const char* message, const char* paramMessage, IDialogCallback* pListener)
 {
-	if (m_dialogs.size() == 0)
-		m_eventSender.SendEvent<eUIE_DisplayDialogAsset>();
-
 	uint32 id = GetNextFreeId();
 	m_dialogs[id] = pListener;
-	SUIArguments params(paramMessage);
 	string param1;
 	string param2;
-	params.GetArg(0, param1);
-	params.GetArg(1, param2);
-	switch (type)
+	SplitActions(paramMessage, param1, param2);
+
+	const TBusinessField fields[] =
 	{
-	case eDT_DialogWait:
-		m_eventSender.SendEvent<eUIE_AddDialogWait>((int)id, title, message);
-		break;
-	case eDT_Warning:
-		m_eventSender.SendEvent<eUIE_AddDialogWarning>((int)id, title, message, param1, param2);
-		break;
-	case eDT_Error:
-		m_eventSender.SendEvent<eUIE_AddDialogError>((int)id, title, message, param1, param2);
-		break;
-	case eDT_AcceptDecline:
-		m_eventSender.SendEvent<eUIE_AddDialogAcceptDecline>((int)id, title, message, param1, param2);
-		break;
-	case eDT_Confirm:
-		m_eventSender.SendEvent<eUIE_AddDialogConfirm>((int)id, title, message, param1, param2);
-		break;
-	case eDT_Okay:
-		m_eventSender.SendEvent<eUIE_AddDialogOkay>((int)id, title, message, param1, param2);
-		break;
-	case eDT_Input:
-		m_eventSender.SendEvent<eUIE_AddDialogInput>((int)id, title, message, paramMessage);
-		break;
-	default:
-		assert(false);
-	}
+		TextField(GameUI::Field::Name, "Dialog"),
+		{ GameUI::Field::DialogId, TBusinessValue::UnsignedInteger(id) },
+		{ GameUI::Field::DialogType, TBusinessValue::SignedInteger(type) },
+		TextField(GameUI::Field::Title, title),
+		TextField(GameUI::Field::Message, message),
+		TextField(GameUI::Field::PrimaryAction, type == eDT_Input ? paramMessage : param1.c_str()),
+		TextField(GameUI::Field::SecondaryAction, param2.c_str())
+	};
+	if (GameUI::IGameUIService* const pService = GetGameUIService())
+		pService->Publish(GameUI::Event::OpenScreen, GameUI::Schema::Screen,
+			fields, CRY_ARRAY_COUNT(fields));
 	return id;
 }
 
@@ -183,8 +133,8 @@ void CUIDialogs::CancelDialog(uint32 dialogId)
 ////////////////////////////////////////////////////////////////////////////
 void CUIDialogs::CancelDialogs()
 {
-	for (TDialogs::const_iterator it = m_dialogs.begin(); it != m_dialogs.end(); ++it)
-		OnDialogResult(it->first, eDR_Canceled, "");
+	while (!m_dialogs.empty())
+		OnDialogResult(m_dialogs.begin()->first, eDR_Canceled, "");
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -199,12 +149,29 @@ void CUIDialogs::OnDialogResult(int dialogid, int result, const char* message)
 		if (it->second)
 			it->second->DialogCallback(it->first, EDialogResponse(result), message);
 
-		m_eventSender.SendEvent<eUIE_RemoveDialog>(it->first);
+		const TBusinessField fields[] =
+		{
+			TextField(GameUI::Field::Name, "Dialog"),
+			{ GameUI::Field::DialogId, TBusinessValue::UnsignedInteger(it->first) }
+		};
+		if (GameUI::IGameUIService* const pService = GetGameUIService())
+			pService->Publish(GameUI::Event::CloseScreen, GameUI::Schema::Screen,
+				fields, CRY_ARRAY_COUNT(fields));
 		m_dialogs.erase(it);
-
-		if (m_dialogs.size() == 0)
-			m_eventSender.SendEvent<eUIE_HideDialogAsset>();
 	}
+}
+
+////////////////////////////////////////////////////////////////////////////
+void CUIDialogs::OnBusinessEvent(
+	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+{
+	CUIDialogs* const pThis = static_cast<CUIDialogs*>(pUserData);
+	if (!pThis || ReadText(event, GameUI::Field::Name) != "Dialogs.Result")
+		return;
+	const int dialogId = static_cast<int>(ReadInteger(event, GameUI::Field::DialogId, -1));
+	const int result = static_cast<int>(ReadInteger(event, GameUI::Field::Result, eDR_Canceled));
+	const string message = ReadText(event, GameUI::Field::Message);
+	pThis->OnDialogResult(dialogId, result, message.c_str());
 }
 
 ////////////////////////////////////////////////////////////////////////////

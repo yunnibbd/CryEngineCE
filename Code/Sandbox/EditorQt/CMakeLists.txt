@@ -248,9 +248,6 @@ add_sources("Editor_Uber_HyperFlowGraph.cpp"
 		"HyperGraph/FlowGraphHelpers.cpp"
 		"HyperGraph/FlowGraphMigrationHelper.h"
 		"HyperGraph/FlowGraphMigrationHelper.cpp"
-	SOURCE_GROUP "UIEditor"
-		"UI/UIManager.cpp"
-		"UI/UIManager.h"
 )
 
 add_sources("Editor_Uber_IndirectLighting.cpp"

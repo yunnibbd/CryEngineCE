@@ -693,9 +693,9 @@ void CRenderPipelineProfiler::UpdateStats(uint32 frameDataIndex)
 		{
 			AddToStats(pBasicStats[eRPPSTATS_VfxOverall], section);
 		}
-		else if (strcmp(section.name, "FLASH_RENDERING") == 0)
+		else if (strcmp(section.name, "UI2D_RENDERING") == 0)
 		{
-			AddToStats(pBasicStats[eRPPSTATS_UIFlash], section);
+			AddToStats(pBasicStats[eRPPSTATS_UI2D], section);
 		}
 		else if (strcmp(section.name, "AuxGeom_Flush") == 0)
 		{
@@ -974,7 +974,7 @@ void CRenderPipelineProfiler::DisplayOverviewStats(uint32 frameDataIndex) const
 	// NOTE: It's all smoothed times
 	StatsGroup statsGroups[] = {
 		{ "Frame",               eRPPSTATS_OverallFrame    , false },
-		{ "  UI / Flash",        eRPPSTATS_UIFlash         , true  },
+		{ "  UI2D",              eRPPSTATS_UI2D            , true  },
 		{ "  Ocean Reflections", eRPPSTATS_Recursion       , true  },
 		{ "  Scene",             eRPPSTATS_SceneOverall    , true  },
 		{ "    Decals",          eRPPSTATS_SceneDecals     , false },

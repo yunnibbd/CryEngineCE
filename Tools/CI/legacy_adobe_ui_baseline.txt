@@ -1,0 +1,3 @@
+# CryEngine-owned Scaleform/GFx/Flash debt baseline.
+# This baseline is intentionally empty: the engine tree is in strict zero-debt mode.
+# GameSDK and external project assets remain outside this engine-only migration.

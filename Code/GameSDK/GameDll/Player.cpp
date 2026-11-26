@@ -3937,7 +3937,6 @@ void CPlayer::Kill()
 					CGameRules* pGameRules = g_pGame->GetGameRules();
 					pGameRules->SetPendingLoadoutChange();
 
-					//          pFlashMenu->ScheduleInitialize(CFlashFrontEnd::eFlM_IngameMenu, eFFES_equipment_select);
 					//          pFlashMenu->SetBlockClose(true);
 				}
 			}
@@ -4571,7 +4570,6 @@ void CPlayer::SetHealth(float health)
 
 			if (isClient)
 			{
-				//        if (CFlashFrontEnd *pFlashFrontEnd = g_pGame->GetFlashMenu())
 				//        {
 				//          pFlashFrontEnd->OnLocalPlayerDeath();
 				//        }
@@ -4787,7 +4785,6 @@ void CPlayer::SelectItem(EntityId itemId, bool keepHistory, bool forceSelect)
 {
 	if (gEnv->bMultiplayer && IsClient())
 	{
-		//    CFlashFrontEnd* pFrontEnd = g_pGame->GetFlashMenu();
 		//    if(pFrontEnd!=NULL && pFrontEnd->IsCustomizing())
 		//    {
 		//      pFrontEnd->Schedule(eSchedule_Clear);
@@ -5700,7 +5697,6 @@ void CPlayer::OnLocalSpectatorStateSerialize(CActor::EActorSpectatorState newSta
 					pEquipmentLoadout->SetHasPreGameLoadoutSent(false);
 				}
 
-				//        pFlashMenu->ScheduleInitialize(CFlashFrontEnd::eFlM_IngameMenu, eFFES_equipment_select);
 				//        pFlashMenu->SetBlockClose(true);
 			}
 		}
@@ -10111,7 +10107,6 @@ void CPlayer::TriggerLoadoutGroupChange(CEquipmentLoadout::EEquipmentPackageGrou
 				pEquipmentLoadout->SetPackageGroup(group);
 			}
 
-			//      pFlashMenu->ScheduleInitialize(CFlashFrontEnd::eFlM_IngameMenu, eFFES_equipment_select);
 			//      pFlashMenu->SetBlockClose(true);
 		}
 	}

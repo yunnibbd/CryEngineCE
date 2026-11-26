@@ -21,8 +21,6 @@ class CUI2DRenderer;
 
 struct IColorGradingControllerInt;
 struct IDynTextureSourceImpl;
-struct IFlashPlayer;
-struct IFlashPlayer_RenderProxy;
 struct IRenderAuxGeomImpl;
 struct SAuxGeomCBRawDataPackagedConst;
 struct SColorChartLayer;
@@ -48,8 +46,6 @@ enum ERenderCommand
 	eRC_BeginFrame,
 	eRC_EndFrame,
 
-	eRC_FlashRender,
-	eRC_FlashRenderLockless,
 	eRC_UI2DSubmit,
 
 	eRC_LambdaCall,
@@ -353,9 +349,6 @@ struct CRY_ALIGN(128) SRenderThread
 
 	void RC_PrecacheResource(ITexture* pTP, float fMipFactor, float fTimeToReady, int Flags, int nUpdateId);
 
-	void RC_FlashRender(std::shared_ptr<IFlashPlayer_RenderProxy> && pPlayer);
-	void RC_FlashRenderPlayer(std::shared_ptr<IFlashPlayer> && pPlayer);
-	void RC_FlashRenderPlaybackLockless(std::shared_ptr<IFlashPlayer_RenderProxy> && pPlayer, int cbIdx, bool finalPlayback);
 	void RC_UI2DSubmit(TUIFrameHandle frame);
 
 	void RC_BeginFrame(const SDisplayContextKey &displayContextKey, const SGraphicsPipelineKey &graphicsPipelineKey);

@@ -70,6 +70,13 @@ public:
 	void Stop(FAudioHandle handle) override;
 };
 
+class CCryLocalizationProvider final : public ILocalizationProvider
+{
+public:
+	const char* GetLanguage() const override;
+	bool Localize(const char* source, std::string& outText) const override;
+};
+
 class CCryJobDispatcher final : public IJobDispatcher
 {
 public:

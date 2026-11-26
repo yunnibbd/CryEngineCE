@@ -1055,7 +1055,7 @@ option(OPTION_FAIRYGUI_TOOLS
 规则：
 
 - Dedicated Server 默认关闭 CryFairyGUI 插件。
-- Scaleform 与 FairyGUI 在迁移期间允许同时开启。
+- 仓库已完成 Scaleform/Flash 移除；FairyGUI 不再保留与旧运行时同时开启的兼容轴。
 - FairyGUI 关闭时不生成 DLL、不注册插件、不加载资源。
 - 兼容动态模块和 OPTION_STATIC_LINKING。
 - 不增加强制 Python PRE_BUILD/POST_BUILD。
@@ -1211,7 +1211,7 @@ GPU Screenshot 联合使用：
 - Unity Build ON/OFF。
 - PCH ON/OFF。
 - Static Linking ON/OFF。
-- Scaleform ON/OFF。
+- 旧 Adobe UI 零残留扫描。
 - FairyGUI ON/OFF。
 - Dedicated Server。
 
@@ -1323,7 +1323,7 @@ Parser、渲染和输入不能在同一个提交中首次落地，否则格式�
 
 - 无 FairyGUI Editor、Cocos2d-x、Python、Qt、MFC、ATL 运行时依赖。
 - FairyGUI OFF 可以完整构建。
-- Scaleform OFF + FairyGUI ON 可以完整构建。
+- FairyGUI ON 且仓库旧 Adobe UI 零残留时可以完整构建。
 - Dedicated Server 不生成 FairyGUI 插件。
 - 动态和静态链接均可构建。
 - Shipping PAK 只包含必要运行时资源。
@@ -1332,9 +1332,9 @@ Parser、渲染和输入不能在同一个提交中首次落地，否则格式�
 
 只有经过真实项目试用和至少一个版本周期的兼容验证后，才将 OPTION_FAIRYGUI 改为默认开启。
 
-Scaleform 内容迁移和 Scaleform 最终删除作为后续独立项目处理，不与 FairyGUI Runtime MVP 合并。
+Scaleform/Flash 引擎运行时已在 `remove_scaleform` 工作中删除；GameSDK 与外部项目的业务页面迁移仍是各下游项目的独立任务。
 
-## 31. Scaleform 参考边界
+## 31. 已删除 Scaleform 实现的历史参考边界
 
 允许参考：
 
@@ -1345,7 +1345,7 @@ Scaleform 内容迁移和 Scaleform 最终删除作为后续独立项目处理�
 - Texture/ResourceSet Cache。
 - Device Resource Lifecycle。
 
-参考位置：
+以下删除前路径只用于 Git 历史考证，当前工作树不得重新建立依赖：
 
 - Code/CryEngine/CryCommon/CryRenderer/IRenderer.h。
 - Code/CryEngine/RenderDll/Common/RenderThread.h/.cpp。

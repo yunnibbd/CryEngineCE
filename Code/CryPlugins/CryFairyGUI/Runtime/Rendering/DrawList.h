@@ -21,6 +21,11 @@ public:
 	bool Append(const FDrawState& state, const FRenderVertex* pVertices, size_t vertexCount,
 		const uint16_t* pIndices, size_t indexCount);
 	void AppendText(FTextCommand command);
+	// Applies a uniform world-to-surface transform after a subtree has emitted
+	// its draw data. This keeps geometry, clips and text metrics in the same
+	// coordinate space and is used by render surfaces without mutating the
+	// authored object hierarchy.
+	void TransformCoordinates(float scale, const FVec2& offset);
 
 	const std::vector<FRenderVertex>& Vertices() const { return m_vertices; }
 	const std::vector<uint32_t>& Indices() const { return m_indices; }

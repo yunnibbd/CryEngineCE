@@ -24,6 +24,7 @@ public:
 	bool IsShuttingDown() const { return m_shuttingDown; }
 	void SetDesignResolution(uint32_t width, uint32_t height, EFairyGuiScaleMode scaleMode);
 	void Update(float deltaTime);
+	void RefreshLocalization();
 	void Shutdown();
 	void RegisterMovieClip(SFairyGuiObjectHandle handle);
 	void UnregisterMovieClip(SFairyGuiObjectHandle handle);
@@ -61,6 +62,7 @@ private:
 	CAsyncLoadQueue m_asyncLoads;
 	CTextureCache m_textures;
 	std::vector<SFairyGuiObjectHandle> m_movieClips;
+	std::string m_language;
 	uint32_t m_designWidth = 1920;
 	uint32_t m_designHeight = 1080;
 	EFairyGuiScaleMode m_scaleMode = EFairyGuiScaleMode::MatchWidthOrHeight;

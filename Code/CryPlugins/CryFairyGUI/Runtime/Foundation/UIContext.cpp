@@ -2,6 +2,7 @@
 
 #include "../Controls/GObject.h"
 #include "../Controls/GMovieClip.h"
+#include "../Controls/GTextField.h"
 
 #include <algorithm>
 
@@ -16,12 +17,24 @@ CUIContext::CUIContext(FPlatformServices services)
 	, m_asyncLoads(services.pJobs)
 	, m_textures(services.pTextureProvider)
 {
+	if (m_services.pLocalization != nullptr && m_services.pLocalization->GetLanguage() != nullptr)
+		m_language = m_services.pLocalization->GetLanguage();
 }
 
 void CUIContext::Update(float deltaTime)
 {
 	if (!m_shuttingDown)
 	{
+		if (m_services.pLocalization != nullptr)
+		{
+			const char* const pLanguage = m_services.pLocalization->GetLanguage();
+			const std::string language = pLanguage != nullptr ? pLanguage : "";
+			if (language != m_language)
+			{
+				m_language = language;
+				RefreshLocalization();
+			}
+		}
 		m_timers.Update(deltaTime);
 		m_tweens.Update(deltaTime);
 		for (size_t index = 0; index < m_movieClips.size();)
@@ -36,6 +49,16 @@ void CUIContext::Update(float deltaTime)
 			++index;
 		}
 	}
+}
+
+void CUIContext::RefreshLocalization()
+{
+	if (m_shuttingDown) return;
+	m_objects.ForEachLive([](void* pObject)
+	{
+		if (auto* pTextField = dynamic_cast<CGTextField*>(static_cast<CGObject*>(pObject)))
+			pTextField->RefreshLocalization();
+	});
 }
 
 void CUIContext::RegisterMovieClip(SFairyGuiObjectHandle handle)

@@ -15,11 +15,11 @@
 #include "Nodes/FlowGameSDKBaseNode.h"
 
 //--------------------------------------------------------------------------------------------
-class CFlashUIInventoryNode : public CFlowGameSDKBaseNode<eNCT_Instanced>
+class CUIInventoryNode : public CFlowGameSDKBaseNode<eNCT_Instanced>
 {
 public:
-	CFlashUIInventoryNode(SActivationInfo* pActInfo);
-	~CFlashUIInventoryNode();
+	CUIInventoryNode(SActivationInfo* pActInfo);
+	~CUIInventoryNode();
 
 	virtual void GetConfiguration(SFlowNodeConfig& config);
 	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo);
@@ -27,7 +27,7 @@ public:
 
 	IFlowNodePtr Clone(SActivationInfo* pActInfo)
 	{
-		return new CFlashUIInventoryNode(pActInfo);
+		return new CUIInventoryNode(pActInfo);
 	}
 
 private:
@@ -44,11 +44,11 @@ private:
 };
 
 //--------------------------------------------------------------------------------------------
-class CFlashUIGetEquippedAccessoriesNode : public CFlowGameSDKBaseNode<eNCT_Instanced>
+class CUIGetEquippedAccessoriesNode : public CFlowGameSDKBaseNode<eNCT_Instanced>
 {
 public:
-	CFlashUIGetEquippedAccessoriesNode(SActivationInfo* pActInfo) {};
-	~CFlashUIGetEquippedAccessoriesNode();
+	CUIGetEquippedAccessoriesNode(SActivationInfo* pActInfo) {};
+	~CUIGetEquippedAccessoriesNode();
 
 	virtual void GetConfiguration(SFlowNodeConfig& config);
 	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo);
@@ -56,7 +56,7 @@ public:
 
 	IFlowNodePtr Clone(SActivationInfo* pActInfo)
 	{
-		return new CFlashUIGetEquippedAccessoriesNode(pActInfo);
+		return new CUIGetEquippedAccessoriesNode(pActInfo);
 	}
 
 private:
@@ -74,11 +74,11 @@ private:
 };
 
 //--------------------------------------------------------------------------------------------
-class CFlashUIGetCompatibleAccessoriesNode : public CFlowGameSDKBaseNode<eNCT_Instanced>
+class CUIGetCompatibleAccessoriesNode : public CFlowGameSDKBaseNode<eNCT_Instanced>
 {
 public:
-	CFlashUIGetCompatibleAccessoriesNode(SActivationInfo* pActInfo) {};
-	~CFlashUIGetCompatibleAccessoriesNode();
+	CUIGetCompatibleAccessoriesNode(SActivationInfo* pActInfo) {};
+	~CUIGetCompatibleAccessoriesNode();
 
 	virtual void GetConfiguration(SFlowNodeConfig& config);
 	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo);
@@ -86,7 +86,7 @@ public:
 
 	IFlowNodePtr Clone(SActivationInfo* pActInfo)
 	{
-		return new CFlashUIGetCompatibleAccessoriesNode(pActInfo);
+		return new CUIGetCompatibleAccessoriesNode(pActInfo);
 	}
 private:
 	enum EInputs
@@ -103,11 +103,11 @@ private:
 };
 
 //--------------------------------------------------------------------------------------------
-class CFlashUICheckAccessoryState : public CFlowGameSDKBaseNode<eNCT_Instanced>
+class CUICheckAccessoryState : public CFlowGameSDKBaseNode<eNCT_Instanced>
 {
 public:
-	CFlashUICheckAccessoryState(SActivationInfo* pActInfo) {};
-	~CFlashUICheckAccessoryState();
+	CUICheckAccessoryState(SActivationInfo* pActInfo) {};
+	~CUICheckAccessoryState();
 
 	virtual void GetConfiguration(SFlowNodeConfig& config);
 	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo);
@@ -115,7 +115,7 @@ public:
 
 	IFlowNodePtr Clone(SActivationInfo* pActInfo)
 	{
-		return new CFlashUICheckAccessoryState(pActInfo);
+		return new CUICheckAccessoryState(pActInfo);
 	}
 private:
 	enum EInputs

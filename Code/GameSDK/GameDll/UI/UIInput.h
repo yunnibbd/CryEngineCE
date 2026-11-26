@@ -13,7 +13,6 @@
 #define __UIInput_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <CryCore/Platform/IPlatformOS.h>
 #include <IActionMapManager.h>
 
@@ -64,20 +63,7 @@ private:
 	bool OnActionReset(EntityId entityId, const ActionId& actionId, int activationMode, float value);
 
 private:
-	enum EUIEvent
-	{
-		eUIE_OnVirtKeyboardDone,
-		eUIE_OnVirtKeyboardCancelled,
-		eUIE_OnExclusiveControllerDisconnected,
-	};
-
-	SUIEventReceiverDispatcher<CUIInput> m_eventDispatcher;
-	SUIEventSenderDispatcher<EUIEvent> m_eventSender;
-	IUIEventSystem* m_pUIEvents;
-	IUIEventSystem* m_pUIFunctions;
-
 	static TActionHandler<CUIInput>	s_actionHandler;
-	std::map< EUIEvent, uint > m_eventMap;
 };
 
 

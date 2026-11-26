@@ -3,8 +3,6 @@
 #include "StdAfx.h"
 
 #include <CryAISystem/IAIAction.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
-
 #include "GameEngine.h"
 
 #include "FlowGraph.h"
@@ -203,7 +201,6 @@ CHyperFlowGraph::CHyperFlowGraph(CHyperGraphManager* pManager, const char* sGrou
 	, m_pGameFlowGraph(nullptr)
 	, m_pEntity(nullptr)
 	, m_pAIAction(nullptr)
-	, m_pUIAction(nullptr)
 	, m_pCustomAction(nullptr)
 	, m_mpType(eMPT_ClientServer)
 {
@@ -235,7 +232,6 @@ CHyperFlowGraph::CHyperFlowGraph(CHyperGraphManager* pManager, IFlowGraph* pIFlo
 	, m_pGameFlowGraph(pIFlowGraph)
 	, m_pEntity(nullptr)
 	, m_pAIAction(nullptr)
-	, m_pUIAction(nullptr)
 	, m_pCustomAction(nullptr)
 	, m_mpType(eMPT_ClientServer)
 {
@@ -447,27 +443,6 @@ void CHyperFlowGraph::SetAIAction(IAIAction* pAIAction)
 		m_pGameFlowGraph->SetAIAction(0);         // KLUDE cont'd: for safety we re-set afterwards (game flowgraph remembers)
 	}
 	GetIEditorImpl()->GetFlowGraphManager()->SendNotifyEvent(EHG_GRAPH_OWNER_CHANGE, this);
-}
-
-
-void CHyperFlowGraph::SetUIAction(IUIAction* pUIAction)
-{
-	assert(!m_pUIAction);
-	m_pUIAction = pUIAction;
-
-	if (m_pGameFlowGraph)
-		m_pGameFlowGraph->RemoveFlowNodeActivationListener(this);
-
-	m_pGameFlowGraph = pUIAction->GetFlowGraph();
-	m_pGameFlowGraph->SetType(IFlowGraph::eFGT_UIAction);
-	stack_string debugName = "[UI Action] ";
-	debugName.append(pUIAction->GetName());
-	m_pGameFlowGraph->SetDebugName(debugName);
-
-	if (m_pGameFlowGraph)
-		m_pGameFlowGraph->RegisterFlowNodeActivationListener(this);
-
-	((CFlowGraphManager*)GetManager())->SendNotifyEvent(EHG_GRAPH_OWNER_CHANGE, this);
 }
 
 

@@ -89,7 +89,7 @@
 		</If>
 		<Job Input="*.tif" />
 		<Job Input="*.dds" CopyOnly="${PreventDdsSplitting}" />
-		<Job Input="*.gfx;*.png;*.usm" SourceRoot="${SourceRoot}/Textures" TargetRoot="${TargetRoot}/Textures" CopyOnly="1" />
+		<Job Input="*.png" SourceRoot="${SourceRoot}/Textures" TargetRoot="${TargetRoot}/Textures" CopyOnly="1" />
 	</TexturesJob>
 
 	<!-- Convert XML template -->
@@ -124,6 +124,9 @@
 		<Run Job="CopySubfolderJob" SubFolder="Config"       Input="*.cfg;*.dat;*.ini;*.txt;*.thread_config" />
 		<Run Job="CopySubfolderJob" SubFolder="EngineAssets" Input="*.cfg;*.dat;*.ini;*.lut;*.pfxp;*.pfx;*.txt;${AlembicTypes}" />
 		<Run Job="CopySubfolderJob" SubFolder="Fonts"        Input="*.ttf;*.txt" />
+		<!-- Engine-owned FairyGUI validation screens and built-in UI are copied
+		     without a legacy middleware compiler dependency. -->
+		<Run Job="CopySubfolderJob" SubFolder="EngineAssets/FairyGUI" Input="*.fui;*.png;*.dds;*.ttf;*.otf;*.ogg;*.wav" />
 		<Run Job="CopySubfolderJob" SubFolder="Shaders"      Input="*.ext;*.cfi;*.cfx" />
 
 		<!-- Pack files -->

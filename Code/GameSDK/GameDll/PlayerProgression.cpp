@@ -20,7 +20,6 @@ History:
 #include "GameRulesModules/IGameRulesRoundsModule.h"
 
 #include <IPlayerProfiles.h>
-#include <CrySystem/Scaleform/IFlashPlayer.h>
 #include <CrySystem/ConsoleRegistration.h>
 
 #include "UI/ProfileOptions.h"

@@ -29,15 +29,12 @@ class CVrProjectionManager;
 class ICrySizer;
 
 struct CStatObj;
-struct GRendererCommandBufferReadOnly;
 struct ICharacterInstance;
 struct IClipVolume;
 struct IColorGradingController;
 struct IConsole;
 struct ICVar;
 struct IFFont;
-struct IFlashLoadMovieImage;
-struct IFlashPlayer_RenderProxy;
 struct IFoliage;
 struct IImageFile;
 struct ILog;
@@ -45,7 +42,6 @@ struct IOpticsManager;
 struct IPhysicalEntity;
 struct IRenderAuxGeom;
 struct IRenderMesh;
-struct IScaleformPlayback;
 struct IStatObj;
 struct IStereoRenderer;
 struct ISystem;
@@ -210,7 +206,7 @@ enum ERenderQueryTypes
 	EFQ_GetSkinningDataPoolSize,
 
 	EFQ_SetDynTexSourceLayerInfo,
-	EFQ_SetDynTexSourceSharedRTDim,
+	EFQ_RemovedLegacyDynTextureSharedSize,
 	EFQ_GetViewportDownscaleFactor,
 	EFQ_ReverseDepthEnabled,
 
@@ -823,7 +819,7 @@ enum ERenderPipelineProfilerStats
 {
 	eRPPSTATS_OverallFrame = 0,
 	eRPPSTATS_Recursion,
-	eRPPSTATS_UIFlash,
+	eRPPSTATS_UI2D,
 	eRPPSTATS_Aux,
 
 	// Scene
@@ -1028,11 +1024,6 @@ struct IRenderer//: public IRendererCallbackServer
 	virtual void UpdateWindowMode() = 0;
 	virtual void UpdateResolution() = 0;
 
-	//! Start active rendering of the intro movies while initializing the rest of the engine.
-	virtual void StartRenderIntroMovies() = 0;
-	virtual void StopRenderIntroMovies(bool bWaitForFinished) = 0;
-	virtual bool IsRenderingIntroMovies() const = 0;
-
 	virtual bool IsPost3DRendererEnabled() const { return false; }
 
 	virtual void ExecuteAsyncDIP() = 0;
@@ -1231,11 +1222,6 @@ struct IRenderer//: public IRendererCallbackServer
 	virtual bool FlushRTCommands(bool bWait, bool bImmediatelly, bool bForce) = 0;
 	virtual int  CurThreadList() = 0;
 
-	virtual void FlashRender(std::shared_ptr<IFlashPlayer_RenderProxy>&& pPlayer) = 0;
-	virtual void FlashRenderPlaybackLockless(std::shared_ptr<IFlashPlayer_RenderProxy>&& pPlayer, int cbIdx, bool finalPlayback) = 0;
-	virtual void FlashRenderPlayer(std::shared_ptr<IFlashPlayer>&& pPlayer) = 0;
-	virtual void FlashRemoveTexture(ITexture* pTexture) = 0;
-
 	/////////////////////////////////////////////////////////////////////////////////
 	// External interface for shaders
 	/////////////////////////////////////////////////////////////////////////////////
@@ -1319,9 +1305,6 @@ struct IRenderer//: public IRendererCallbackServer
 
 	//! Load the texture for name(nameTex).
 	virtual ITexture* EF_LoadTexture(const char* nameTex, const uint32 flags = 0) = 0;
-
-	//! Load the texture for name(nameTex).
-	virtual IDynTextureSource* EF_LoadDynTexture(const char* dynsourceName, bool sharedRT = false) = 0;
 
 	//! Load lightmap for name.
 	virtual int  EF_LoadLightmap(const char* name) = 0;
@@ -1584,31 +1567,6 @@ struct IRenderer//: public IRendererCallbackServer
 
 	virtual void                 GetThreadIDs(threadID& mainThreadID, threadID& renderThreadID) const = 0;
 
-	struct SUpdateRect
-	{
-		uint32 dstX, dstY;
-		uint32 srcX, srcY;
-		uint32 width, height;
-
-		void   Set(uint32 dx, uint32 dy, uint32 sx, uint32 sy, uint32 w, uint32 h)
-		{
-			dstX = dx;
-			dstY = dy;
-			srcX = sx;
-			srcY = sy;
-			width = w;
-			height = h;
-		}
-	};
-
-	virtual IScaleformPlayback*                       SF_CreatePlayback() const = 0;
-	virtual int                                       SF_CreateTexture(int width, int height, int numMips, const unsigned char* pData, ETEX_Format eTF, int flags) = 0;
-	virtual bool                                      SF_UpdateTexture(int texId, int mipLevel, int numRects, const SUpdateRect* pRects, const unsigned char* pData, size_t pitch, size_t size, ETEX_Format eTF) = 0;
-	virtual bool                                      SF_ClearTexture(int texId, int mipLevel, int numRects, const SUpdateRect* pRects, const unsigned char* pData) = 0;
-	virtual void                                      SF_Playback(IScaleformPlayback* pRenderer, GRendererCommandBufferReadOnly* pBuffer) const = 0;
-	virtual void                                      SF_Drain(GRendererCommandBufferReadOnly* pBuffer) const = 0;
-	virtual void                                      SF_GetMeshMaxSize(int& numVertices, int& numIndices) const = 0;
-
 	virtual ITexture*                                 CreateTexture(const char* name, int width, int height, int numMips, unsigned char* pData, ETEX_Format eTF, int flags) = 0;
 	virtual ITexture*                                 CreateTextureArray(const char* name, ETEX_Type eType, uint32 nWidth, uint32 nHeight, uint32 nArraySize, int nMips, uint32 nFlags, ETEX_Format eTF, int nCustomID) = 0;
 
@@ -1617,9 +1575,6 @@ struct IRenderer//: public IRendererCallbackServer
 	virtual const DynArray<RPProfilerDetailedStats>*  GetRPPDetailedStatsArray(bool bCalledFromMainThread = true) = 0;
 
 	virtual int                                       GetPolygonCountByType(uint32 EFSList, EVertexCostTypes vct, uint32 z, bool bCalledFromMainThread = true) = 0;
-
-	virtual void                                      StartLoadtimeFlashPlayback(ILoadtimeCallback* pCallback) = 0;
-	virtual void                                      StopLoadtimeFlashPlayback() = 0;
 
 	virtual void                                      SetCloudShadowsParams(int nTexID, const Vec3& speed, float tiling, bool invert, float brightness) = 0;
 	virtual void                                      SetVolumetricCloudParams(int nTexID) = 0;
@@ -1781,9 +1736,8 @@ private:
 	virtual void EF_QueryImpl(ERenderQueryTypes eQuery, void* pInOut0, uint32 nInOutSize0, void* pInOut1, uint32 nInOutSize1) = 0;
 
 public:
-	// Keep extension methods after every legacy IRenderer virtual. Several engine
-	// integrations (including the prebuilt Scaleform helper) consume this vtable,
-	// so inserting a method among existing entries breaks their binary ABI.
+	// Keep extension methods after every legacy IRenderer virtual so external
+	// renderer integrations do not observe avoidable vtable churn.
 	virtual IUIRenderer* GetUIRenderer() { return nullptr; }
 };
 

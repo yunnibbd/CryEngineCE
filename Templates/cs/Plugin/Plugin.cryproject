@@ -36,10 +36,6 @@
             },
             {
                 "type": "EType::Native",
-                "path": "CryScaleformSchematyc"
-            },
-            {
-                "type": "EType::Native",
                 "path": "CryPerceptionSystem"
             },
             {

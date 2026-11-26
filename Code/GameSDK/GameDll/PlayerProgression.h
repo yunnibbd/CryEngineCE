@@ -21,8 +21,6 @@ History:
 #include "Audio/AudioSignalPlayer.h"
 
 class CPlayer;
-struct IFlashPlayer;
-
 #if !defined(_RELEASE) && !CRY_PLATFORM_ORBIS
 	#define DEBUG_XP_ALLOCATION 1
 #else

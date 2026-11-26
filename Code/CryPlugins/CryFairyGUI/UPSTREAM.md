@@ -24,7 +24,7 @@ the CryEngine build.
 ## Dependency boundary
 
 The pinned repositories are reference material only. The resulting runtime
-does not depend on Cocos2d-x, C#, Mono, FairyGUI Editor, Scaleform, CryUI, Qt,
+does not depend on Cocos2d-x, C#, Mono, FairyGUI Editor, legacy UI middleware, CryUI, Qt,
 MFC, or ATL.
 
 The exported package contract is documented in

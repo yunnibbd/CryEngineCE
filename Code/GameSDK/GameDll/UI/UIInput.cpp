@@ -13,6 +13,7 @@
 #include "UIInput.h"
 #include "UIMenuEvents.h"
 #include "UIManager.h"
+#include "GameUI/IGameUIService.h"
 
 #include "Game.h"
 #include "GameActions.h"
@@ -21,9 +22,48 @@ TActionHandler<CUIInput> CUIInput::s_actionHandler;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 CUIInput::CUIInput()
-	: m_pUIFunctions(nullptr)
-	, m_pUIEvents(nullptr)
 {
+}
+
+namespace
+{
+void PublishInputEvent(const char* name, int activationMode, float amount)
+{
+	if (g_pGame == nullptr || name == nullptr)
+		return;
+
+	if (CUIManager* const pUI = g_pGame->GetUI())
+	{
+		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
+		{
+			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
+				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(name, static_cast<uint32_t>(strlen(name))) },
+				{ GameUI::Field::ActivationMode, Cry::FairyGUI::SFairyGuiBusinessValue::SignedInteger(activationMode) },
+				{ GameUI::Field::Amount, Cry::FairyGUI::SFairyGuiBusinessValue::Number(amount) }
+			};
+			pService->Publish(GameUI::Event::InputChanged, GameUI::Schema::Command, fields, CRY_ARRAY_COUNT(fields));
+		}
+	}
+}
+
+void PublishKeyboardEvent(const char* name, const char* value)
+{
+	if (g_pGame == nullptr || name == nullptr)
+		return;
+
+	if (CUIManager* const pUI = g_pGame->GetUI())
+	{
+		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
+		{
+			const char* const safeValue = value != nullptr ? value : "";
+			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
+				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(name, static_cast<uint32_t>(strlen(name))) },
+				{ GameUI::Field::Value, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) }
+			};
+			pService->Publish(GameUI::Event::InputChanged, GameUI::Schema::Command, fields, CRY_ARRAY_COUNT(fields));
+		}
+	}
+}
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -40,8 +80,7 @@ void CUIInput::Shutdown()
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 void CUIInput::InitEventSystem()
 {
-	if ( !gEnv->pFlashUI
-		|| !g_pGame->GetIGameFramework() 
+	if ( !g_pGame->GetIGameFramework()
 		|| !g_pGame->GetIGameFramework()->GetIActionMapManager() )
 	{
 		return;
@@ -76,35 +115,6 @@ void CUIInput::InitEventSystem()
 		pAMMgr->AddAlwaysActionListener(shared_from_this());
 	}
 
-	// ui events (sent to ui)
-	m_pUIFunctions = gEnv->pFlashUI->CreateEventSystem( "Input", IUIEventSystem::eEST_SYSTEM_TO_UI );
-	m_eventSender.Init(m_pUIFunctions);
-	{
-		SUIEventDesc eventDesc("OnKeyboardDone", "triggered once keyboard is done");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("String", "String of keyboard input");
-		m_eventSender.RegisterEvent<eUIE_OnVirtKeyboardDone>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("OnKeyboardCancelled", "triggered once keyboard is cancelled");
-		m_eventSender.RegisterEvent<eUIE_OnVirtKeyboardCancelled>(eventDesc);
-	}
-	
-	{
-		SUIEventDesc eventDesc("OnExclusiveControllerDisconnected", "triggered once the exclusive controller got disconnected");
-		m_eventSender.RegisterEvent<eUIE_OnExclusiveControllerDisconnected>(eventDesc);
-	}
-
-	// ui events (called from ui)
-	m_pUIEvents = gEnv->pFlashUI->CreateEventSystem( "Input", IUIEventSystem::eEST_UI_TO_SYSTEM );
-	m_eventDispatcher.Init(m_pUIEvents, this, "UIInput");
-	{
-		SUIEventDesc eventDesc("ShowVirtualKeyboard", "Displays the virtual keyboard");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Title", "Title for the virtual keyboard");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Value", "Initial string of virtual keyboard");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Int>("MaxChars", "Maximum chars");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIInput::OnDisplayVirtualKeyboard );
-	}
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -123,13 +133,13 @@ void CUIInput::UnloadEventSystem()
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 void CUIInput::KeyboardCancelled()
 {
-	m_eventSender.SendEvent<eUIE_OnVirtKeyboardCancelled>();
+	PublishKeyboardEvent("KeyboardCancelled", "");
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 void CUIInput::KeyboardFinished(const char *pInString)
 {
-	m_eventSender.SendEvent<eUIE_OnVirtKeyboardDone>(pInString);
+	PublishKeyboardEvent("KeyboardFinished", pInString);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -137,7 +147,11 @@ void CUIInput::KeyboardFinished(const char *pInString)
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 void CUIInput::OnDisplayVirtualKeyboard( const char* title, const char* initialStr, int maxchars )
 {
-	gEnv->pFlashUI->DisplayVirtualKeyboard(IPlatformOS::KbdFlag_Default, title, initialStr, maxchars, this );
+	if (gEnv->pSystem)
+	{
+		if (IPlatformOS* const pPlatformOS = gEnv->pSystem->GetPlatformOS())
+			pPlatformOS->KeyboardStart(0, IPlatformOS::KbdFlag_Default, title, initialStr, maxchars, this);
+	}
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -179,81 +193,66 @@ bool CUIInput::OnActionStartPause(EntityId entityId, const ActionId& actionId, i
 
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
-#define SEND_CONTROLLER_EVENT(evt, value)   if ( gEnv->pFlashUI ) \
-	{ \
-		switch (activationMode) \
-		{ \
-		case eAAM_OnPress:   gEnv->pFlashUI->DispatchControllerEvent( IUIElement::evt, IUIElement::eCIS_OnPress, value ); break; \
-		case eAAM_OnRelease: gEnv->pFlashUI->DispatchControllerEvent( IUIElement::evt, IUIElement::eCIS_OnRelease, value ); break;\
-		case eAAM_Always: \
-		case eAAM_OnHold:    gEnv->pFlashUI->DispatchControllerEvent( IUIElement::evt, IUIElement::eCIS_OnPress, value ); \
-												gEnv->pFlashUI->DispatchControllerEvent( IUIElement::evt, IUIElement::eCIS_OnRelease, value ); break; \
-		} \
-	}
-
-///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionUp(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Up, value);
+	PublishInputEvent("Up", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionDown(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Down, value);
+	PublishInputEvent("Down", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionLeft(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Left, value);
+	PublishInputEvent("Left", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionRight(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Right, value);
+	PublishInputEvent("Right", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionClick(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Action, value);
+	PublishInputEvent("Action", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionBack(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Back, value);
+	PublishInputEvent("Back", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionConfirm(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Button3, value);
+	PublishInputEvent("Confirm", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionReset(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
-	SEND_CONTROLLER_EVENT(eCIE_Button4, value);
+	PublishInputEvent("Reset", activationMode, value);
 	return true;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 void CUIInput::ExclusiveControllerDisconnected()
 {
-	m_eventSender.SendEvent<eUIE_OnExclusiveControllerDisconnected>();
+	PublishInputEvent("ExclusiveControllerDisconnected", eAAM_OnPress, 1.0f);
 }
-
-#undef SEND_CONTROLLER_EVENT
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 REGISTER_UI_EVENTSYSTEM( CUIInput );

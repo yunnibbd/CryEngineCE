@@ -14,7 +14,6 @@ History:
 #include <CryString/StringUtils.h>
 
 // These are in order sorted for display. Highest displayed first
-// This enum matches Flash Actionscript code, so must be kept in sync
 enum EUnlockType
 {
 	eUT_Invalid = -1,

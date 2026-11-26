@@ -534,7 +534,7 @@ void CKeyboard::Update(bool bFocus)
 					// Typically, the IME will set the virtual key to VK_PROCESSKEY if it has consumed the keyboard input, causing the event to be ignored for other purposes.
 					// However, DirectInput hooks lower into the input event stream, and thus observes events before the IME has had a chance to mask them.
 					// Therefore, we mask all keyboard events here by just ignoring them as long as composition is happening to get similar behavior.
-					// Failure to do this will cause weird behavior in Scaleform IME handling, as it can't (for example) deal with backspace input during composition.
+					// This also prevents UI text handlers from receiving duplicate backspace input during composition.
 					break;
 				}
 

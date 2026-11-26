@@ -11,7 +11,6 @@
 class CEntityObject;
 class CFlowNode;
 struct IAIAction;
-struct IUIAction;
 struct ICustomAction;
 
 //////////////////////////////////////////////////////////////////////////
@@ -65,12 +64,6 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 
 	//////////////////////////////////////////////////////////////////////////
-	// Set flow graph as UI Action.
-	void               SetUIAction(IUIAction* pUIAction);
-	virtual IUIAction* GetUIAction() const { return m_pUIAction; }
-	//////////////////////////////////////////////////////////////////////////
-
-	//////////////////////////////////////////////////////////////////////////
 	// Assigns Custom Action to the flow graph.
 	void                   SetCustomAction(ICustomAction* pCustomAction);
 	virtual ICustomAction* GetCustomAction() const { return m_pCustomAction; }
@@ -117,7 +110,6 @@ protected:
 	IFlowGraphPtr  m_pGameFlowGraph;
 	CEntityObject* m_pEntity;
 	IAIAction*     m_pAIAction;
-	IUIAction*     m_pUIAction;
 	ICustomAction* m_pCustomAction;
 
 	// MultiPlayer Type of this flowgraph (default ServerOnly)

@@ -249,7 +249,6 @@
 #define IDB_SEQUENCE_KEY_COL_7                                                               343
 #define IDD_MANN_ANIMDB_EDITOR                                                               344
 #define IDD_MANN_SUBADB_FILTER_EDITOR                                                        345
-#define IDR_UIEDITOR_MAIN                                                                    351
 #define IDD_MANN_TRANSITIONPICKER                                                            353
 #define IDD_LIVECREATE_PICKER                                                                358
 #define IDD_LIVECREATE_ADD_TARGETS                                                           360
@@ -2693,13 +2692,6 @@
 #define ID_AI_NAVIGATION_SELECT_DISPLAY_AGENT_RANGE_END                                      35251 // Ends range ID_AI_NAVIGATION_SELECT_DISPLAY_AGENT_RANGE
 #define ID_DB_GETFROMSELECTION                                                               35252
 #define ID_AI_NAVIGATION_VISUALIZE_ACCESSIBILITY                                             35253
-#define ID_FILE_NEWUIACTION                                                                  35254
-#define ID_UI_MODE_FGUPDATE                                                                  35255
-#define ID_UI_RELOAD_ALL                                                                     35256
-#define ID_UI_RESET_STATE                                                                    35257
-#define ID_UI_RESOLUTIONS                                                                    35258
-#define ID_UI_CLEARLOG                                                                       35259
-#define ID_UI_PLATFORM                                                                       35260
 #define ID_SNAP_TO_ANGLE_RANGE_BEGIN                                                         35261 // Begins range ID_SNAP_TO_ANGLE_RANGE
 #define ID_SNAP_TO_ANGLE_RANGE_END                                                           35268 // Ends range ID_SNAP_TO_ANGLE_RANGE
 #define ID_OPTIONS_SHOWGRID                                                                  35269
@@ -2717,7 +2709,6 @@
 #define ID_EDIT_PHYS_GET                                                                     35281
 #define ID_EDIT_PHYS_SIMULATE                                                                35282
 #define ID_FLOWGRAPH_TYPE_AIACTION                                                           35283
-#define ID_FLOWGRAPH_TYPE_UIACTION                                                           35284
 #define ID_FLOWGRAPH_TYPE_MODULE                                                             35285
 #define ID_FLOWGRAPH_TYPE_CUSTOMACTION                                                       35286
 #define ID_FLOWGRAPH_TYPE_MATERIALFX                                                         35287

@@ -35,9 +35,9 @@ struct IUIGameEventSystem : public IUIPseudoRTTI
 };
 typedef std::shared_ptr<IUIGameEventSystem> TUIEventSystemPtr;
 
-struct IUIEventSystemFactory
+struct IGameUIEventSystemFactory
 {
-	IUIEventSystemFactory()
+	IGameUIEventSystemFactory()
 	{
 		m_pNext = 0;
 		if (!s_pLast)
@@ -47,20 +47,20 @@ struct IUIEventSystemFactory
 		s_pLast = this;
 	}
 
-	virtual ~IUIEventSystemFactory(){}
+	virtual ~IGameUIEventSystemFactory(){}
 	virtual TUIEventSystemPtr Create() = 0;
 
-	static IUIEventSystemFactory* GetFirst() { return s_pFirst; }
-	IUIEventSystemFactory* GetNext() const { return m_pNext; }
+	static IGameUIEventSystemFactory* GetFirst() { return s_pFirst; }
+	IGameUIEventSystemFactory* GetNext() const { return m_pNext; }
 
 private:
-	IUIEventSystemFactory* m_pNext;
-	static IUIEventSystemFactory* s_pFirst;
-	static IUIEventSystemFactory* s_pLast;
+	IGameUIEventSystemFactory* m_pNext;
+	static IGameUIEventSystemFactory* s_pFirst;
+	static IGameUIEventSystemFactory* s_pLast;
 };
 
 template <class T>
-struct SAutoRegUIEventSystem : public IUIEventSystemFactory
+struct SAutoRegGameUIEventSystem : public IGameUIEventSystemFactory
 {
 	virtual TUIEventSystemPtr Create() { return std::make_shared<T>(); }
 };
@@ -80,7 +80,7 @@ static const char* GetTypeNameS() { return name; }
 #endif
 
 #define REGISTER_UI_EVENTSYSTEM( UIEventSystemClass ) \
-	SAutoRegUIEventSystem<UIEventSystemClass> g_AutoRegUIEvent##UIEventSystemClass; \
+	SAutoRegGameUIEventSystem<UIEventSystemClass> g_AutoRegUIEvent##UIEventSystemClass; \
 	CRY_EXPORT_STATIC_LINK_VARIABLE( g_AutoRegUIEvent##UIEventSystemClass );
 
 #endif

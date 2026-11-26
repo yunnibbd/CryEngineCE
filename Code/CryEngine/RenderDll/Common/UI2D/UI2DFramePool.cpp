@@ -14,8 +14,9 @@ constexpr uint32 MaxVertices = 4u * 1024u * 1024u;
 constexpr uint32 MaxIndices = 8u * 1024u * 1024u;
 constexpr uint32 MaxCommands = 1024u * 1024u;
 constexpr uint32 MaxConstants = 64u * 1024u * 1024u;
-constexpr size_t MaxFrameSlots = 3u;
 constexpr size_t MaxRenderTargets = 256u;
+constexpr size_t MaxWritingFrames = 3u;
+constexpr size_t MaxFrameSlots = MaxRenderTargets + MaxWritingFrames;
 }
 
 uint32 CUI2DFramePool::NextGeneration(uint32 generation)
@@ -49,6 +50,10 @@ bool CUI2DFramePool::AcquireFrame(const SUIFrameDesc& desc, const SUIFrameCounts
 	if (counts.vertexCount > MaxVertices || counts.indexCount > MaxIndices
 		|| counts.commandCount > MaxCommands || counts.constantsSize > MaxConstants) return false;
 	std::lock_guard<std::mutex> lock(m_mutex);
+	size_t writingFrames = 0;
+	for (const SFrameSlot& frame : m_frames)
+		writingFrames += frame.state == EFrameState::Writing ? 1u : 0u;
+	if (writingFrames >= MaxWritingFrames) return false;
 	size_t index = 0;
 	for (; index < m_frames.size() && m_frames[index].state != EFrameState::Free; ++index) {}
 	if (index == m_frames.size())
@@ -107,7 +112,8 @@ void CUI2DFramePool::SubmitFrame(TUIFrameHandle frame)
 		if (ResolveRenderTarget(target, targetIndex)) ++m_renderTargets[targetIndex].frameReferences;
 	}
 	slot.holdsTextureReferences = true;
-	const auto previous = m_latestFrames.find(slot.desc.displayContext);
+	const SFrameRoute route{ slot.desc.displayContext, slot.desc.renderTarget };
+	const auto previous = m_latestFrames.find(route);
 	if (previous != m_latestFrames.end())
 	{
 		size_t previousIndex = 0;
@@ -115,7 +121,11 @@ void CUI2DFramePool::SubmitFrame(TUIFrameHandle frame)
 			&& m_frames[previousIndex].state == EFrameState::Submitted) RecycleFrame(previousIndex);
 	}
 	slot.state = EFrameState::Submitted;
-	m_latestFrames[slot.desc.displayContext] = frame;
+	slot.submitOrder = m_nextSubmitOrder++;
+	if (m_nextSubmitOrder == 0) m_nextSubmitOrder = 1;
+	if (previous == m_latestFrames.end())
+		++m_pendingRoutesByDisplayContext[route.displayContext];
+	m_latestFrames[route] = frame;
 }
 
 void CUI2DFramePool::CancelFrame(TUIFrameHandle frame)
@@ -127,14 +137,95 @@ void CUI2DFramePool::CancelFrame(TUIFrameHandle frame)
 
 bool CUI2DFramePool::ConsumeLatest(uint64 displayContext, TUIFrameHandle& outHandle, SReadView& outView)
 {
+	// Preserve the historical API for storage tests and older render stages. The
+	// screen route is preferred; if it does not exist, consume the earliest
+	// submitted off-screen route for this display context.
+	SFrameRoute selected{ displayContext, 0 };
+	bool foundRoute = false;
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		if (m_latestFrames.find(selected) != m_latestFrames.end())
+		{
+			foundRoute = true;
+		}
+		else
+		{
+			uint64 order = std::numeric_limits<uint64>::max();
+			for (const auto& entry : m_latestFrames)
+			{
+				if (entry.first.displayContext != displayContext) continue;
+				size_t index = 0;
+				if (!ResolveFrame(entry.second, index)) continue;
+				if (m_frames[index].submitOrder < order)
+				{
+					order = m_frames[index].submitOrder;
+					selected = entry.first;
+					foundRoute = true;
+				}
+			}
+		}
+	}
+	if (!foundRoute)
+	{
+		outHandle = 0;
+		outView = {};
+		return false;
+	}
+	return ConsumeRoute(selected, outHandle, outView);
+}
+
+bool CUI2DFramePool::ConsumeLatest(uint64 displayContext,
+	TUIRenderTargetHandle renderTarget, TUIFrameHandle& outHandle, SReadView& outView)
+{
+	return ConsumeRoute({ displayContext, renderTarget }, outHandle, outView);
+}
+
+bool CUI2DFramePool::ConsumeNext(uint64 displayContext, TUIFrameHandle& outHandle,
+	SReadView& outView)
+{
+	SFrameRoute selected;
+	bool foundRoute = false;
+	uint64 selectedOrder = std::numeric_limits<uint64>::max();
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		for (const auto& entry : m_latestFrames)
+		{
+			if (entry.first.displayContext != displayContext) continue;
+			size_t index = 0;
+			if (!ResolveFrame(entry.second, index)
+				|| m_frames[index].state != EFrameState::Submitted) continue;
+			const bool isScreen = entry.first.renderTarget == 0;
+			const bool selectedIsScreen = foundRoute && selected.renderTarget == 0;
+			if (!foundRoute || (selectedIsScreen && !isScreen)
+				|| (selectedIsScreen == isScreen && m_frames[index].submitOrder < selectedOrder))
+			{
+				selected = entry.first;
+				selectedOrder = m_frames[index].submitOrder;
+				foundRoute = true;
+			}
+		}
+	}
+	if (!foundRoute)
+	{
+		outHandle = 0;
+		outView = {};
+		return false;
+	}
+	return ConsumeRoute(selected, outHandle, outView);
+}
+
+bool CUI2DFramePool::ConsumeRoute(const SFrameRoute& route,
+	TUIFrameHandle& outHandle, SReadView& outView)
+{
 	outHandle = 0;
 	outView = {};
 	std::lock_guard<std::mutex> lock(m_mutex);
-	const auto found = m_latestFrames.find(displayContext);
+	const auto found = m_latestFrames.find(route);
 	if (found == m_latestFrames.end()) return false;
 	size_t index = 0;
 	if (!ResolveFrame(found->second, index) || m_frames[index].state != EFrameState::Submitted)
 	{
+		RemovePendingRoute(route.displayContext);
 		m_latestFrames.erase(found);
 		return false;
 	}
@@ -142,11 +233,30 @@ bool CUI2DFramePool::ConsumeLatest(uint64 displayContext, TUIFrameHandle& outHan
 	if (slot.desc.deviceGeneration != m_deviceGeneration)
 	{
 		RecycleFrame(index);
+		RemovePendingRoute(route.displayContext);
 		m_latestFrames.erase(found);
 		return false;
 	}
 	slot.state = EFrameState::InFlight;
 	outHandle = found->second;
+	PopulateReadView(slot, outView);
+	RemovePendingRoute(route.displayContext);
+	m_latestFrames.erase(found);
+	return true;
+}
+
+void CUI2DFramePool::RemovePendingRoute(uint64 displayContext)
+{
+	const auto found = m_pendingRoutesByDisplayContext.find(displayContext);
+	if (found == m_pendingRoutesByDisplayContext.end()) return;
+	if (found->second > 1)
+		--found->second;
+	else
+		m_pendingRoutesByDisplayContext.erase(found);
+}
+
+void CUI2DFramePool::PopulateReadView(SFrameSlot& slot, SReadView& outView) const
+{
 	outView.desc = slot.desc;
 	outView.counts = slot.counts;
 	outView.pVertices = slot.vertices.data();
@@ -155,8 +265,6 @@ bool CUI2DFramePool::ConsumeLatest(uint64 displayContext, TUIFrameHandle& outHan
 	outView.pConstants = slot.constants.data();
 	outView.pTextureReferences = slot.textureReferences.data();
 	outView.pRenderTargetReferences = slot.renderTargetReferences.data();
-	m_latestFrames.erase(found);
-	return true;
 }
 
 void CUI2DFramePool::ReleaseFrame(TUIFrameHandle frame)
@@ -432,6 +540,7 @@ void CUI2DFramePool::OnDeviceReset()
 	std::lock_guard<std::mutex> lock(m_mutex);
 	m_deviceGeneration = NextGeneration(m_deviceGeneration);
 	m_latestFrames.clear();
+	m_pendingRoutesByDisplayContext.clear();
 	for (size_t index = 0; index < m_frames.size(); ++index)
 	{
 		if (m_frames[index].state != EFrameState::Free) RecycleFrame(index);
@@ -456,6 +565,7 @@ void CUI2DFramePool::DiscardAllFrames()
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 	m_latestFrames.clear();
+	m_pendingRoutesByDisplayContext.clear();
 	for (size_t index = 0; index < m_frames.size(); ++index)
 	{
 		if (m_frames[index].state != EFrameState::Free) RecycleFrame(index);
@@ -466,6 +576,13 @@ size_t CUI2DFramePool::SubmittedCount() const
 {
 	std::lock_guard<std::mutex> lock(m_mutex);
 	return m_latestFrames.size();
+}
+
+bool CUI2DFramePool::HasPendingFrames(uint64 displayContext) const
+{
+	std::lock_guard<std::mutex> lock(m_mutex);
+	const auto found = m_pendingRoutesByDisplayContext.find(displayContext);
+	return found != m_pendingRoutesByDisplayContext.end() && found->second != 0;
 }
 
 void CUI2DFramePool::ConsumeTextureChanges(std::vector<STextureSnapshot>& outDirty,

@@ -7,7 +7,6 @@
 #include <CryAnimation/IAttachment.h>
 #include <CryAudio/Dialog/IDialogSystem.h>
 #include <CrySystem/XML/IReadWriteXMLSink.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <CrySystem/CryVersion.h>
 #include <CryAISystem/IPathfinder.h>
 #include <CryAction/IMaterialEffects.h>
@@ -186,8 +185,6 @@ SMART_PTR_TEMPLATE(INetworkService)
 SMART_PTR_TEMPLATE(IReadXMLSink)
 SMART_PTR_TEMPLATE(IRMIMessageBody)
 SMART_PTR_TEMPLATE(ISerializableInfo)
-SMART_PTR_TEMPLATE(IUIElementIterator)
-SMART_PTR_TEMPLATE(IUIEventSystemIterator)
 SMART_PTR_TEMPLATE(IWriteXMLSource)
 SMART_PTR_TEMPLATE(SCrySessionID)
 SMART_PTR_TEMPLATE(SCryUserID)

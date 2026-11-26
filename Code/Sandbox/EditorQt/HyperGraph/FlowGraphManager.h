@@ -8,7 +8,6 @@
 #include "FlowGraphMigrationHelper.h"
 
 struct IAIAction;
-struct IUIAction;
 struct IFlowNode;
 struct IFlowNodeData;
 struct IFlowGraph;
@@ -42,10 +41,6 @@ public:
 
 	// Create graph for specific entity.
 	CHyperFlowGraph* CreateGraphForEntity(CEntityObject* pEntity, const char* sGroupName = "");
-
-	// Create graph for specific UI Action.
-	CHyperFlowGraph* CreateGraphForUIAction(IUIAction* pUIAction);
-	CHyperFlowGraph* FindGraphForUIAction(IUIAction* pUIAction);
 
 	// Create graph for specific AI Action.
 	CHyperFlowGraph* CreateGraphForAction(IAIAction* pAction);

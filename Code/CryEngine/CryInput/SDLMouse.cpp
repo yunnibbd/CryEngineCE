@@ -105,7 +105,7 @@ void CSDLMouse::Update(bool focus)
 	}
 	for (int i = 0; i < nEvents; ++i)
 	{
-		bool bFlashUI = (gEnv && gEnv->pHardwareMouse);
+		const bool hasHardwareMouse = (gEnv && gEnv->pHardwareMouse);
 		type = eventList[i].type;
 		if (type == SDL_MOUSEBUTTONDOWN || type == SDL_MOUSEBUTTONUP)
 		{
@@ -121,8 +121,8 @@ void CSDLMouse::Update(bool focus)
 	#if defined(LINUXINPUT_AUTOGRAB)
 				GrabInput();
 	#endif
-				// Update flashUI mouse button
-				if (bFlashUI)
+				// Update the shared hardware-mouse state.
+				if (hasHardwareMouse)
 				{
 					EHARDWAREMOUSEEVENT mouseEvent;
 					switch (buttonEvent->button)
@@ -146,8 +146,8 @@ void CSDLMouse::Update(bool focus)
 				pSymbol->value = 0.f;
 				CLinuxInputDevice::PostEvent(pSymbol);
 
-				// Update flashUI mouse button
-				if (bFlashUI)
+				// Update the shared hardware-mouse state.
+				if (hasHardwareMouse)
 				{
 					EHARDWAREMOUSEEVENT mouseEvent;
 					switch (buttonEvent->button)
@@ -220,8 +220,8 @@ void CSDLMouse::Update(bool focus)
 				m_deltas = (m_deltasInertia += (m_deltas - m_deltasInertia) * inertia * dt);
 			}
 
-			// Update flashUI mouse:
-			if (bFlashUI)
+			// Update the shared hardware-mouse position.
+			if (hasHardwareMouse)
 			{
 				//gEnv->pHardwareMouse->Event(motionEvent->x, motionEvent->y, HARDWAREMOUSEEVENT_MOVE);
 				gEnv->pHardwareMouse->SetHardwareMousePosition((float)motionEvent->x, (float)motionEvent->y);
@@ -248,8 +248,8 @@ void CSDLMouse::Update(bool focus)
 				CLinuxInputDevice::PostEvent(pSymbol);
 			}
 
-			// Update flashUI mouse wheel
-			if (bFlashUI)
+			// Update the shared hardware-mouse wheel state.
+			if (hasHardwareMouse)
 			{
 				// 120 needs to be added manually to correctly integrate with mouse handling
 				// logic which assumes that the value comes in mulitples of 120.

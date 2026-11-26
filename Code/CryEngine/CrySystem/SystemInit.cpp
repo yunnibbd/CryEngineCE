@@ -11,7 +11,6 @@
 #include "NullImplementation/NullInput.h"
 #include "NullImplementation/NullLiveCreate.h"
 #include "NullImplementation/NullResponseSystem.h"
-#include "NullImplementation/NullScaleformHelper.h"
 #include "NullImplementation/NULLRenderAuxGeom.h"
 #include "MemoryManager.h"
 #include "MemReplay.h"
@@ -27,10 +26,6 @@
 
 #if (CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID) && !defined(DEDICATED_SERVER)
 	#include <dlfcn.h>
-#endif
-
-#if defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-	#include <CrySystem/Scaleform/IScaleformHelper.h>
 #endif
 
 #if CRY_PLATFORM_WINDOWS
@@ -186,7 +181,6 @@ extern AAssetManager* androidGetAssetManager();
 #define DLL_LIVECREATE    "CryLiveCreate"
 #define DLL_MONO_BRIDGE   "CryMonoBridge"
 #define DLL_UDR           "CryUDR"
-#define DLL_SCALEFORM3    "CryScaleformHelper"
 
 //////////////////////////////////////////////////////////////////////////
 #if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_DURANGO || CRY_PLATFORM_APPLE
@@ -1185,59 +1179,6 @@ bool CSystem::InitDynamicResponseSystem(const SSystemInitParams& startupParams)
 }
 
 /////////////////////////////////////////////////////////////////////////////////
-void CSystem::InitScaleformSystem(const SSystemInitParams& startupParams)
-{
-#if defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-	
-	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
-	MEMSTAT_CONTEXT(EMemStatContextType::Other, "Init Scaleform System");
-
-
-	// Try to find a Scaleform4 selector module interface
-	size_t numFactories = 1;
-	ICryFactory* pSelectorFactory = nullptr;
-	GetCryFactoryRegistry()->IterateFactories(cryiidof<Cry::ScaleformModule::ISelectorModule>(), &pSelectorFactory, numFactories);
-	if (numFactories == 1 && pSelectorFactory)
-	{
-		// Initialize Scaleform4 via a selector module
-		std::shared_ptr<Cry::ScaleformModule::ISelectorModule> pModule =
-			cryinterface_cast<Cry::ScaleformModule::ISelectorModule, ICryUnknown>(pSelectorFactory->CreateClassInstance());
-
-		if (pModule)
-		{
-			pModule->LoadScaleformImplementation(m_env, startupParams);
-		}
-	}
-
-	if (!m_env.pScaleformHelper)
-	{
-		// No Scaleform4 has been initialized, try to initialize Scaleform3
-		if (!InitializeEngineModule(startupParams, DLL_SCALEFORM3, cryiidof<IScaleformHelperEngineModule>(), false))
-		{
-			m_env.pScaleformHelper = nullptr;
-			CryLog("Attempt to load Scaleform3 library from '%s' failed, this feature will not be available", DLL_SCALEFORM3);
-		}
-	}
-
-	if (!m_env.pScaleformHelper || !m_env.pScaleformHelper->Init())
-	{
-		if (m_env.pScaleformHelper)
-		{
-			m_env.pScaleformHelper->Destroy();
-			m_env.pScaleformHelper = nullptr;
-		}
-		CryLog("Unable to initialize Scaleform library, this feature will not be available");
-	}
-	else
-	{
-		m_env.pScaleformHelper->SetAmpEnabled(false);
-	}
-#endif // defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-	if (!m_env.pScaleformHelper)
-		m_env.pScaleformHelper = new CNullScaleformHelper(!gEnv->IsDedicated());
-}
-
-/////////////////////////////////////////////////////////////////////////////////
 bool CSystem::InitLiveCreate(const SSystemInitParams& startupParams)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
@@ -2061,11 +2002,7 @@ bool CSystem::InitFileSystem_LoadEngineFolders()
 
 	InitResourceCacheFolder();
 
-	// simply open all paks if fast load pak can't be found
-	if (!g_cvars.sys_intromoviesduringinit || !m_pResourceManager->LoadFastLoadPaks(true))
-	{
-		OpenBasicPaks(true);
-	}
+	OpenBasicPaks(true);
 
 	// Load cvar groups first from game folder then from engine folder.
 	{
@@ -3076,7 +3013,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 			}
 		}
 
-		// Note: IME manager needs to be created before Scaleform is initialized
+		// Create the platform IME manager before editor and game input starts.
 		m_pImeManager = new CImeManager();
 
 #if defined(USE_MONO) && USE_MONO == 1
@@ -3143,11 +3080,6 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 				m_env.pRenderer->EF_Query(EFQ_MultiGPUEnabled, bMultiGPUEnabled);
 				if (bMultiGPUEnabled)
 					LoadConfiguration("mgpu.cfg");
-
-				if (!m_bShaderCacheGenMode)
-				{
-					InitScaleformSystem(startupParams);
-				}
 			}
 		}
 		else
@@ -3162,8 +3094,6 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 #endif // CRY_PLATFORM_DESKTOP
 		}
 
-		InlineInitializationProcessing("CSystem::Init CSharedFlashPlayerResources::Init");
-
 		const bool bStartScreensAllowed = !startupParams.bShaderCacheGen
 #ifndef RELEASE
 		                                  && !startupParams.bEditor
@@ -3171,12 +3101,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		                                  && !m_env.IsDedicated()
 		                                  && m_env.pRenderer;
 
-		if (g_cvars.sys_intromoviesduringinit && bStartScreensAllowed)
-		{
-			m_env.pRenderer->InitSystemResources(FRR_SYSTEM_RESOURCES);
-			m_env.pRenderer->StartRenderIntroMovies();
-		}
-		else if (g_cvars.sys_splashscreen != nullptr && bStartScreensAllowed && g_cvars.sys_splashscreen->GetString()[0] != '\0')
+		if (g_cvars.sys_splashscreen != nullptr && bStartScreensAllowed && g_cvars.sys_splashscreen->GetString()[0] != '\0')
 		{
 			CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "Rendering Splash Screen");
 			m_env.pRenderer->InitSystemResources(FRR_SYSTEM_RESOURCES);
@@ -3190,7 +3115,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 			}
 		}
 
-		InlineInitializationProcessing("CSystem::Init m_env.pRenderer->StartRenderIntroMovies");
+		InlineInitializationProcessing("CSystem::Init splash screen");
 		//////////////////////////////////////////////////////////////////////////
 		// Open basic pak files after intro movie playback started
 		//////////////////////////////////////////////////////////////////////////
@@ -4812,7 +4737,6 @@ void CSystem::CreateSystemVars()
 	attachVariable("sys_UncachedStreamReads", &g_cvars.pakVars.nUncachedStreamReads, "Enable stream reads via an uncached file handle");
 	attachVariable("sys_PakDisableNonLevelRelatedPaks", &g_cvars.pakVars.nDisableNonLevelRelatedPaks, "Disables all paks that are not required by specific level; This is used with per level splitted assets.");
 
-	REGISTER_CVAR2("sys_intromoviesduringinit", &g_cvars.sys_intromoviesduringinit, 0, VF_NULL, "Render the intro movies during game initialization");
 
 #ifndef CRY_PLATFORM_ORBIS
 	g_cvars.sys_splashscreen = REGISTER_STRING("sys_splashscreen", "", 0, "Specifies the path to the splashscreen texture to render at startup");
@@ -5237,7 +5161,6 @@ void CSystem::CreateSystemVars()
 	REGISTER_CVAR2("sys_highrestimer", &g_cvars.sys_highrestimer, 0, VF_REQUIRE_APP_RESTART, "Enables high resolution system timer.");
 #endif
 
-	g_cvars.sys_intromoviesduringinit = 0;
 #if CRY_PLATFORM_WINDOWS
 	((DebugCallStack*)IDebugCallStack::instance())->RegisterCVars();
 #elif CRY_PLATFORM_DURANGO

@@ -445,7 +445,14 @@ void CStandardGraphicsPipeline::Execute()
 	}
 
 	if (debugEnabled)
+	{
+		// The launcher renders the empty frontend through the scene-debugger path
+		// until a level is loaded. UI2D is a screen overlay and must still be
+		// presented on that path; otherwise a package-free FairyGUI frontend builds
+		// valid frames that are never consumed and the launcher remains black.
+		ExecuteScreenOverlays();
 		return;
+	}
 
 	if (GetStage<CSnowStage>()->IsDeferredSnowDisplacementEnabled())
 		GetStage<CSnowStage>()->ExecuteDeferredSnowDisplacement();
@@ -478,7 +485,7 @@ void CStandardGraphicsPipeline::Execute()
 
 			// CRenderOutput->m_pColorTarget
 			GetStage<CSceneForwardStage>()->ExecuteAfterPostProcessLDR();
-			GetStage<CUI2DStage>()->Execute();
+			ExecuteScreenOverlays();
 		}
 
 		if (GetStage<CSceneCustomStage>()->IsSelectionHighlightEnabled())
@@ -523,4 +530,15 @@ void CStandardGraphicsPipeline::Execute()
 	{
 		m_pipelineResources.Discard();
 	}
+}
+
+bool CStandardGraphicsPipeline::HasPendingScreenOverlays(uint64 displayContext) const
+{
+	const IUIRenderer* const pUIRenderer = GetUIRenderer();
+	return pUIRenderer != nullptr && pUIRenderer->HasPendingFrames(displayContext);
+}
+
+void CStandardGraphicsPipeline::ExecuteScreenOverlays()
+{
+	GetStage<CUI2DStage>()->Execute();
 }

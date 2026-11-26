@@ -827,7 +827,7 @@ void CFileUtil::GetFilterFromCustomFileType(string& filter, ECustomFileType file
 		filter = "Geometry Files (*.cgf,*.chr,*.skin,*.cdf,*.cga)|*.cgf;*.chr;*.skin;*.cdf;*.cga|All Files (*.*)|*.*||";
 		break;
 	case EFILE_TYPE_TEXTURE:
-		filter = "Texture Files|*.dds;*.tif;*.hdr;*.jpg;*.tga;*.pcx;*.bmp;*.gif;*.pgm;*.raw;*.swf;*.gfx;*.sfd|DDS Files|*.dds|TIF Files|*.tif|HDR Files|*.hdr|Flash Files|*.swf;*.gfx|Video Files|*.sfd|All Files (*.*)|*.*||";
+		filter = "Texture Files|*.dds;*.tif;*.hdr;*.jpg;*.tga;*.pcx;*.bmp;*.gif;*.pgm;*.raw;*.sfd|DDS Files|*.dds|TIF Files|*.tif|HDR Files|*.hdr|Video Files|*.sfd|All Files (*.*)|*.*||";
 		break;
 	case EFILE_TYPE_SOUND:
 		filter = "Sound Files (*.wav,*.mp2,*.mp3,*.ogg)|*.wav;*.mp2;*.mp3;*.ogg|All Files|*.*||";

@@ -14,4 +14,18 @@ struct IFairyGuiPlugin
 
 	virtual IFairyGuiSystem* GetSystem() = 0;
 };
+
+// Query the currently loaded runtime without caching a DLL-owned pointer.
+// Returns null on dedicated servers or when the plugin is absent. Callers
+// decide whether UI is optional, inspect GetRuntimeStats().shuttingDown before
+// use, and can report a product-specific startup error when it is required.
+inline IFairyGuiSystem* QueryFairyGuiSystem(ISystem* pSystem)
+{
+	if (pSystem == nullptr || pSystem->GetIPluginManager() == nullptr)
+	{
+		return nullptr;
+	}
+	IFairyGuiPlugin* const pPlugin = pSystem->GetIPluginManager()->QueryPlugin<IFairyGuiPlugin>();
+	return pPlugin != nullptr ? pPlugin->GetSystem() : nullptr;
+}
 }

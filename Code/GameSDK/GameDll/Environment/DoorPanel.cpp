@@ -3,7 +3,7 @@
 /*************************************************************************
 -------------------------------------------------------------------------
 
-Description: Flash animated door panel
+Description: World-space UI animated door panel
 
 -------------------------------------------------------------------------
 History:
@@ -18,7 +18,9 @@ History:
 #include "../TacticalManager.h"
 #include "EntityUtility/EntityScriptCalls.h"
 #include "GameConstantCVars.h"
-#include "UI/HUD/HUDUtils.h"
+#include "UI/GameUI/GameUIContracts.h"
+#include "UI/GameUI/IGameUIService.h"
+#include "UI/UIManager.h"
 #include <GameObjects/GameObject.h>
 
 namespace DP
@@ -93,7 +95,7 @@ CDoorPanel::CDoorPanel()
 , m_sharingMaterialEntity(0)
 , m_bHasDelayedStateEvent(false)
 , m_bInTacticalManager(false)
-, m_bFlashVisible(false)
+, m_bUiVisible(false)
 {
 
 }
@@ -192,12 +194,14 @@ void CDoorPanel::Update( SEntityUpdateContext& ctx, int slot )
 		if ((fCurTime - m_fLastVisibleDistanceCheckTime) >= GetGameConstCVar(g_flashdoorpanel_distancecheckinterval))
 		{
 			m_fLastVisibleDistanceCheckTime = fCurTime;
-			const Vec3& clientPos = CHUDUtils::GetClientPos();
+			const IEntity* const pClientEntity = gEnv->pEntitySystem->GetEntity(
+				gEnv->pGameFramework->GetClientActorId());
+			const Vec3 clientPos = pClientEntity != nullptr ? pClientEntity->GetWorldPos() : ZERO;
 			const float fDistSqFromClientToObject = clientPos.GetSquaredDistance(GetEntity()->GetWorldPos());
 			const bool bVisible = fDistSqFromClientToObject <= m_fVisibleDistanceSq;
-			if (bVisible != m_bFlashVisible)
+			if (bVisible != m_bUiVisible)
 			{
-				m_bFlashVisible = bVisible;
+				m_bUiVisible = bVisible;
 				SDoorPanelVisibleEvent visibleEvent( bVisible );
 				StateMachineHandleEventBehavior( visibleEvent );
 			}
@@ -236,7 +240,7 @@ void CDoorPanel::HandleEvent( const SGameObjectEvent& gameObjectEvent )
 				// Force flash deinit and init (Much cleaner to do this instead of delaying till after entity links are set)
 				StateMachineHandleEventBehavior( SDoorPanelVisibleEvent(false) );
 				m_sharingMaterialEntity = entityToShareScreen; // Can't set till after releasing to ensure it doesnt think its already shared
-				m_bFlashVisible = true;
+				m_bUiVisible = true;
 				StateMachineHandleEventBehavior( SDoorPanelVisibleEvent(true) );
 			}
 			else
@@ -259,7 +263,7 @@ void CDoorPanel::HandleEvent( const SGameObjectEvent& gameObjectEvent )
 			{
 				StateMachineHandleEventBehavior( SDoorPanelVisibleEvent(false) );
 				m_sharingMaterialEntity = 0;
-				m_bFlashVisible = false;
+				m_bUiVisible = false;
 			}
 		}
 	}
@@ -280,7 +284,7 @@ void CDoorPanel::ProcessEvent( const SEntityEvent& entityEvent )
 			GetGameObject()->EnableUpdateSlot( this, DOOR_PANEL_MODEL_NORMAL_SLOT );
 			if (m_fVisibleDistanceSq < 0.0f)
 			{
-				m_bFlashVisible = true;
+				m_bUiVisible = true;
 				SDoorPanelVisibleEvent visibleEvent( true );
 				StateMachineHandleEventBehavior( visibleEvent );
 			}
@@ -289,7 +293,7 @@ void CDoorPanel::ProcessEvent( const SEntityEvent& entityEvent )
 	case ENTITY_EVENT_HIDE:
 		{
 			GetGameObject()->DisableUpdateSlot( this, DOOR_PANEL_MODEL_NORMAL_SLOT );
-			m_bFlashVisible = false;
+			m_bUiVisible = false;
 			SDoorPanelVisibleEvent visibleEvent( false );
 			StateMachineHandleEventBehavior( visibleEvent );
 		}
@@ -329,21 +333,6 @@ void CDoorPanel::GetMemoryUsage( ICrySizer *pSizer ) const
 
 }
 
-void CDoorPanel::HandleFSCommand(const char* pCommand, const char* pArgs, void* pUserData)
-{
-	/* Nolonger using fs commands to handle state change due to needing to use pDynTexSrc->EnablePerFrameRendering(true) to prevent state change not being processed when not being rendered
-		 using m_fDelayedStateEventTimeDelay instead
-	if( strcmp(pCommand, "ScanSuccessDone") == 0)
-	{
-		SetDelayedStateChange(eDoorPanelBehaviorState_ScanComplete);
-	}
-	else if( strcmp(pCommand, "ScanFailureDone") == 0)
-	{
-		SetDelayedStateChange(eDoorPanelBehaviorState_Idle);
-	}
-	*/
-}
-
 EDoorPanelBehaviorState CDoorPanel::GetInitialBehaviorStateId() const
 {
 	EDoorPanelBehaviorState doorPanelState = eDoorPanelBehaviorState_Invalid;
@@ -378,8 +367,6 @@ void CDoorPanel::NotifyBehaviorStateEnter( const EDoorPanelBehaviorState stateId
 		IEntity* pEntity = GetEntity();
 		if (pEntity)
 		{
-			AssignAsFSCommandHandler(); // Need this on state change to ensure if a door panel which has a shared screen handles it has command focus
-
 			const char* szDoorPanelStateName = DoorPanelBehaviorStateNames::GetNameFromId( stateId );
 			if (szDoorPanelStateName != NULL && szDoorPanelStateName[0] != '\0')
 			{
@@ -404,22 +391,27 @@ void CDoorPanel::SetDelayedStateChange(const EDoorPanelBehaviorState stateId, co
 	}
 }
 
-void CDoorPanel::AssignAsFSCommandHandler()
+void CDoorPanel::PublishUiState(const char* state, bool visible) const
 {
-	IEntity* pEntity = GetEntity();
-	if (pEntity)
+	if (g_pGame == nullptr || g_pGame->GetUI() == nullptr)
+		return;
+
+	GameUI::IGameUIService* const pService = g_pGame->GetUI()->GetGameUIService();
+	if (pService == nullptr)
+		return;
+
+	using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
+	using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+	const char* const safeState = state != nullptr ? state : "";
+	const TField fields[] =
 	{
-		IEntityRender* pIEntityRender = pEntity->GetRenderInterface();
-		
-		{
-			_smart_ptr<IMaterial> pMaterial = pIEntityRender->GetRenderMaterial(DOOR_PANEL_MODEL_NORMAL_SLOT);
-			IFlashPlayer* pFlashPlayer = CHUDUtils::GetFlashPlayerFromMaterialIncludingSubMaterials(pMaterial, true);
-			if (pFlashPlayer) // Valid to not have a flash player, since will update when flash setup
-			{
-				pFlashPlayer->SetFSCommandHandler(this);
-			}
-		}
-	}
+		{ GameUI::Field::Name, TValue::Utf8("DoorPanel.State", 15) },
+		{ GameUI::Field::EntityId, TValue::UnsignedInteger(GetEntityId()) },
+		{ GameUI::Field::Value, TValue::Utf8(safeState, static_cast<uint32_t>(strlen(safeState))) },
+		{ GameUI::Field::Enabled, TValue::Boolean(visible) }
+	};
+	pService->Publish(GameUI::Event::HudChanged, GameUI::Schema::State,
+		fields, CRY_ARRAY_COUNT(fields));
 }
 
 void CDoorPanel::NotifyScreenSharingEvent(const EDoorPanelGameObjectEvent event)

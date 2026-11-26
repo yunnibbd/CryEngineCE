@@ -220,4 +220,53 @@ void CDrawList::AppendText(FTextCommand command)
 	m_operations.push_back({ FRenderOperation::EType::Text,
 		static_cast<uint32_t>(m_textCommands.size() - 1) });
 }
+
+void CDrawList::TransformCoordinates(float scale, const FVec2& offset)
+{
+	if (scale <= 0.0f)
+	{
+		return;
+	}
+	const auto transformPoint = [scale, offset](FVec2& point)
+	{
+		point.x = point.x * scale + offset.x;
+		point.y = point.y * scale + offset.y;
+	};
+	const auto transformRect = [scale, offset](FRect& rectangle)
+	{
+		rectangle.x = rectangle.x * scale + offset.x;
+		rectangle.y = rectangle.y * scale + offset.y;
+		rectangle.width *= scale;
+		rectangle.height *= scale;
+	};
+	const auto transformClip = [&transformRect, scale](FClipState& clip)
+	{
+		if (!clip.enabled)
+		{
+			return;
+		}
+		transformRect(clip.rectangle);
+		clip.softness.left *= scale;
+		clip.softness.top *= scale;
+		clip.softness.right *= scale;
+		clip.softness.bottom *= scale;
+	};
+
+	for (FRenderVertex& vertex : m_vertices)
+	{
+		transformPoint(vertex.position);
+	}
+	for (FDrawCommand& command : m_commands)
+	{
+		transformClip(command.state.clip);
+	}
+	for (FTextCommand& command : m_textCommands)
+	{
+		transformRect(command.bounds);
+		transformClip(command.clip);
+		command.fontSize *= scale;
+		command.letterSpacing *= scale;
+		command.lineSpacing *= scale;
+	}
+}
 }

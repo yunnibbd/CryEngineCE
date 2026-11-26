@@ -65,6 +65,21 @@ bool Near(float lhs, float rhs)
 	return std::fabs(lhs - rhs) < 0.001f;
 }
 
+class FTestLocalizationProvider final : public ILocalizationProvider
+{
+public:
+	const char* GetLanguage() const override { return language.c_str(); }
+	bool Localize(const char* source, std::string& outText) const override
+	{
+		if (source == nullptr || std::strcmp(source, "@greeting") != 0) return false;
+		outText = language == "schinese" ? chineseText : "Hello";
+		return true;
+	}
+
+	std::string language = "english";
+	std::string chineseText = "你好";
+};
+
 void PushEventCode(SFairyGuiEvent&, void* pUserData)
 {
 	auto* pPair = static_cast<std::pair<std::vector<int>*, int>*>(pUserData);
@@ -1436,6 +1451,35 @@ FGUI_TEST(TransitionCompletionRetiresItsHandleBeforeReentrantOwnerDisposal)
 	FGUI_CHECK(owner.IsDisposed());
 	FGUI_CHECK(!context.Transitions().IsActive(handle));
 	FGUI_CHECK(context.Transitions().ActiveCount() == 0u);
+}
+
+FGUI_TEST(PackageReloadKeepsHandleStableAndRetainsLiveImmutableSnapshot)
+{
+	CPackageRegistry registry;
+	Format::FPackageData original;
+	original.header.version = 1;
+	original.header.id = "RELOAD01";
+	original.header.name = "ReloadPackage";
+	const SFairyGuiPackageHandle handle = registry.Add("ui/reload.fui", std::move(original));
+	FGUI_REQUIRE(handle.IsValid());
+	const std::shared_ptr<CUIPackage> retained = registry.Acquire(handle);
+	FGUI_REQUIRE(retained != nullptr);
+
+	Format::FPackageData replacement;
+	replacement.header.version = 2;
+	replacement.header.id = "RELOAD01";
+	replacement.header.name = "ReloadPackage";
+	FGUI_REQUIRE(registry.Replace(handle, std::move(replacement)));
+	FGUI_REQUIRE(registry.Resolve(handle) != nullptr);
+	FGUI_CHECK(registry.Resolve(handle)->Data().header.version == 2);
+	FGUI_CHECK(retained->Data().header.version == 1);
+
+	Format::FPackageData incompatible;
+	incompatible.header.version = 3;
+	incompatible.header.id = "OTHER001";
+	incompatible.header.name = "ReloadPackage";
+	FGUI_CHECK(!registry.Replace(handle, std::move(incompatible)));
+	FGUI_CHECK(registry.Resolve(handle)->Data().header.version == 2);
 }
 
 FGUI_TEST(TransitionCompletionCanUnloadItsPackageWhileOwnerRetainsMetadata)
@@ -5119,5 +5163,146 @@ FGUI_TEST(TooltipExportFieldCreatesAndRemovesDefaultRootTooltip)
 	FGUI_CHECK(pTooltip->Position().y >= pTarget->Position().y + pTarget->Size().y);
 	pTarget->DispatchEvent(EFairyGuiEventId::PointerLeave);
 	FGUI_CHECK(root.TooltipsPane() == nullptr);
+}
+}
+namespace Cry::FairyGUI::Tests
+{
+FGUI_TEST(DrawListCoordinateTransformKeepsGeometryClipsAndTextAligned)
+{
+	CDrawList drawList;
+	FRenderVertex vertices[3] = {
+		{ { 10.0f, 20.0f }, { 0.0f, 0.0f }, 0xffffffffu },
+		{ { 30.0f, 20.0f }, { 1.0f, 0.0f }, 0xffffffffu },
+		{ { 10.0f, 40.0f }, { 0.0f, 1.0f }, 0xffffffffu }
+	};
+	const uint16_t indices[3] = { 0, 1, 2 };
+	FDrawState state;
+	state.clip.enabled = true;
+	state.clip.rectangle = { 10.0f, 20.0f, 20.0f, 20.0f };
+	state.clip.softness = { 1.0f, 2.0f, 3.0f, 4.0f };
+	FGUI_REQUIRE(drawList.Append(state, vertices, 3, indices, 3));
+	FTextCommand text;
+	text.text = "surface";
+	text.bounds = { 12.0f, 24.0f, 10.0f, 8.0f };
+	text.fontSize = 10.0f;
+	text.letterSpacing = 2.0f;
+	text.lineSpacing = 3.0f;
+	drawList.AppendText(text);
+
+	drawList.TransformCoordinates(2.0f, { -15.0f, 5.0f });
+	FGUI_CHECK(drawList.Vertices()[0].position.x == 5.0f);
+	FGUI_CHECK(drawList.Vertices()[0].position.y == 45.0f);
+	FGUI_CHECK(drawList.Commands()[0].state.clip.rectangle.x == 5.0f);
+	FGUI_CHECK(drawList.Commands()[0].state.clip.rectangle.width == 40.0f);
+	FGUI_CHECK(drawList.Commands()[0].state.clip.softness.bottom == 8.0f);
+	FGUI_CHECK(drawList.TextCommands()[0].bounds.x == 9.0f);
+	FGUI_CHECK(drawList.TextCommands()[0].bounds.y == 53.0f);
+	FGUI_CHECK(drawList.TextCommands()[0].fontSize == 20.0f);
+	FGUI_CHECK(drawList.TextCommands()[0].letterSpacing == 4.0f);
+	FGUI_CHECK(drawList.TextCommands()[0].lineSpacing == 6.0f);
+}
+
+FGUI_TEST(KeyboardAndGamepadStyleNavigationMovesFocusAndActivatesControls)
+{
+	CUIContext context({});
+	auto stage = std::make_shared<CStage>();
+	auto root = std::make_unique<CGComponent>(context, EObjectType::Component, stage);
+	root->SetSize(400.0f, 300.0f);
+
+	auto first = std::make_unique<CGButton>(context);
+	first->SetName("first");
+	first->SetSize(80.0f, 40.0f);
+	CGButton* const pFirst = first.get();
+	FGUI_REQUIRE(root->AddChild(std::move(first)));
+	auto second = std::make_unique<CGButton>(context);
+	second->SetName("second");
+	second->SetPosition(120.0f, 0.0f);
+	second->SetSize(80.0f, 40.0f);
+	CGButton* const pSecond = second.get();
+	FGUI_REQUIRE(root->AddChild(std::move(second)));
+	auto third = std::make_unique<CGButton>(context);
+	third->SetName("third");
+	third->SetPosition(0.0f, 100.0f);
+	third->SetSize(80.0f, 40.0f);
+	CGButton* const pThird = third.get();
+	FGUI_REQUIRE(root->AddChild(std::move(third)));
+
+	int clickCalls = 0;
+	pThird->AddEventListener(EFairyGuiEventId::Click, &IncrementEventCount, &clickCalls);
+	CInputRouter router(context, *stage, *root);
+	FKeyInput key;
+	key.type = FKeyInput::EType::Down;
+	key.key = EKeyCode::Right;
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(context.Focus().FocusedObject() == pFirst);
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(context.Focus().FocusedObject() == pSecond);
+	key.key = EKeyCode::Down;
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(context.Focus().FocusedObject() == pThird);
+	key.key = EKeyCode::Enter;
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(clickCalls == 1);
+
+	pSecond->SetVisible(false);
+	FGUI_REQUIRE(context.Focus().SetFocus(pFirst));
+	key.key = EKeyCode::Right;
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(context.Focus().FocusedObject() == pFirst);
+	key.key = EKeyCode::Tab;
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(context.Focus().FocusedObject() == pThird);
+}
+
+FGUI_TEST(FocusedSliderConsumesDirectionalInputInsteadOfLosingFocus)
+{
+	CUIContext context({});
+	auto stage = std::make_shared<CStage>();
+	auto root = std::make_unique<CGComponent>(context, EObjectType::Component, stage);
+	root->SetSize(300.0f, 100.0f);
+	auto slider = std::make_unique<CGSlider>(context);
+	slider->SetSize(100.0f, 20.0f);
+	slider->SetMinimum(0.0);
+	slider->SetMaximum(200.0);
+	slider->SetValue(100.0);
+	CGSlider* const pSlider = slider.get();
+	FGUI_REQUIRE(root->AddChild(std::move(slider)));
+	FGUI_REQUIRE(context.Focus().SetFocus(pSlider));
+
+	CInputRouter router(context, *stage, *root);
+	FKeyInput key;
+	key.type = FKeyInput::EType::Down;
+	key.key = EKeyCode::Right;
+	router.Queue(key);
+	router.Update();
+	FGUI_CHECK(context.Focus().FocusedObject() == pSlider);
+	FGUI_CHECK(std::fabs(pSlider->Value() - 102.0) < 0.001);
+}
+
+FGUI_TEST(LocalizationKeepsAuthoredSourceAndRefreshesOnLanguageOrDataChange)
+{
+	FTestLocalizationProvider localization;
+	FPlatformServices services;
+	services.pLocalization = &localization;
+	CUIContext context(services);
+	CGTextField text(context);
+	text.SetText("@greeting");
+	FGUI_CHECK(text.GetText() == "Hello");
+
+	localization.language = "schinese";
+	context.Update(0.0f);
+	FGUI_CHECK(text.GetText() == "你好");
+
+	localization.chineseText = "您好";
+	context.Update(0.0f);
+	FGUI_CHECK(text.GetText() == "你好");
+	context.RefreshLocalization();
+	FGUI_CHECK(text.GetText() == "您好");
 }
 }

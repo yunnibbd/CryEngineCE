@@ -1,11 +1,13 @@
 #include "InputRouter.h"
 
 #include "../Controls/GComponent.h"
+#include "../Controls/GProgressBar.h"
 #include "../Controls/GTextInput.h"
 #include "../Display/Stage.h"
 #include "../Foundation/UIContext.h"
 
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace Cry::FairyGUI
@@ -110,6 +112,99 @@ CGObject* CInputRouter::FindFocusable(CGObject* pObject) const
 {
 	while (pObject != nullptr && !pObject->IsFocusable()) pObject = pObject->Parent();
 	return pObject;
+}
+
+bool CInputRouter::IsNavigationCandidate(const CGObject& object) const
+{
+	if (object.IsDisposed() || !object.IsFocusable() || object.IsGrayed()
+		|| !object.IsTouchable() || object.Size().x <= 0.0f || object.Size().y <= 0.0f)
+	{
+		return false;
+	}
+	for (const CGObject* pCurrent = &object; pCurrent != nullptr; pCurrent = pCurrent->Parent())
+	{
+		if (!pCurrent->IsVisible() || pCurrent->DisplayObject() == nullptr
+			|| !pCurrent->DisplayObject()->IsVisible())
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+void CInputRouter::CollectFocusable(CGComponent& component, std::vector<CGObject*>& output) const
+{
+	for (size_t index = 0; index < component.ChildCount(); ++index)
+	{
+		CGObject* const pChild = component.ChildAt(index);
+		if (pChild == nullptr) continue;
+		if (IsNavigationCandidate(*pChild)) output.push_back(pChild);
+		if (auto* pComponent = dynamic_cast<CGComponent*>(pChild))
+			CollectFocusable(*pComponent, output);
+	}
+}
+
+bool CInputRouter::MoveFocus(EKeyCode direction)
+{
+	std::vector<CGObject*> candidates;
+	CollectFocusable(m_root, candidates);
+	if (candidates.empty())
+	{
+		m_context.Focus().ClearFocus();
+		return false;
+	}
+
+	CGObject* const pCurrent = m_context.Focus().FocusedObject();
+	if (direction == EKeyCode::Tab || pCurrent == nullptr || !IsNavigationCandidate(*pCurrent))
+	{
+		if (pCurrent != nullptr && direction == EKeyCode::Tab)
+		{
+			for (size_t index = 0; index < candidates.size(); ++index)
+			{
+				if (candidates[index] == pCurrent)
+					return m_context.Focus().SetFocus(candidates[(index + 1) % candidates.size()]);
+			}
+		}
+		return m_context.Focus().SetFocus(candidates.front());
+	}
+
+	const FRect currentBounds = pCurrent->DisplayObject()->WorldBounds();
+	const FVec2 currentCenter = { currentBounds.x + currentBounds.width * 0.5f,
+		currentBounds.y + currentBounds.height * 0.5f };
+	CGObject* pBest = nullptr;
+	float bestScore = std::numeric_limits<float>::max();
+	for (CGObject* pCandidate : candidates)
+	{
+		if (pCandidate == pCurrent) continue;
+		const FRect bounds = pCandidate->DisplayObject()->WorldBounds();
+		const FVec2 center = { bounds.x + bounds.width * 0.5f,
+			bounds.y + bounds.height * 0.5f };
+		const float deltaX = center.x - currentCenter.x;
+		const float deltaY = center.y - currentCenter.y;
+		float primary = 0.0f;
+		float secondary = 0.0f;
+		switch (direction)
+		{
+		case EKeyCode::Left: primary = -deltaX; secondary = std::fabs(deltaY); break;
+		case EKeyCode::Right: primary = deltaX; secondary = std::fabs(deltaY); break;
+		case EKeyCode::Up: primary = -deltaY; secondary = std::fabs(deltaX); break;
+		case EKeyCode::Down: primary = deltaY; secondary = std::fabs(deltaX); break;
+		default: return false;
+		}
+		if (primary <= 0.5f) continue;
+		const float score = primary + secondary * 2.0f;
+		if (score < bestScore)
+		{
+			bestScore = score;
+			pBest = pCandidate;
+		}
+	}
+	return pBest != nullptr && m_context.Focus().SetFocus(pBest);
+}
+
+void CInputRouter::ActivateFocusedObject(CGObject& object) const
+{
+	object.DispatchEvent(EFairyGuiEventId::Click);
 }
 
 CGObject* CInputRouter::Resolve(SFairyGuiObjectHandle handle) const
@@ -257,6 +352,37 @@ void CInputRouter::Process(const FPointerInput& input)
 void CInputRouter::Process(const FKeyInput& input)
 {
 	CGObject* pTarget = m_context.Focus().FocusedObject();
+	if (input.type == FKeyInput::EType::Down)
+	{
+		const bool directional = input.key == EKeyCode::Left || input.key == EKeyCode::Right
+			|| input.key == EKeyCode::Up || input.key == EKeyCode::Down;
+		const bool adjustsFocusedSlider = directional && pTarget != nullptr
+			&& pTarget->Type() == EObjectType::Slider;
+		if (input.key == EKeyCode::Tab
+			|| (directional && !adjustsFocusedSlider
+				&& dynamic_cast<CGTextInput*>(pTarget) == nullptr))
+		{
+			MoveFocus(input.key);
+			pTarget = m_context.Focus().FocusedObject();
+		}
+		if (!input.repeated && pTarget != nullptr
+			&& (input.key == EKeyCode::Enter || input.key == EKeyCode::Space))
+		{
+			ActivateFocusedObject(*pTarget);
+		}
+		if (pTarget != nullptr && adjustsFocusedSlider)
+		{
+			auto* const pProgress = dynamic_cast<CGProgressBar*>(pTarget);
+			if (pProgress != nullptr)
+			{
+				const double range = pProgress->Maximum() - pProgress->Minimum();
+				const double delta = range > 0.0 ? range * 0.01 : 1.0;
+				pProgress->SetNumericValue(pProgress->GetNumericValue()
+					+ ((input.key == EKeyCode::Left || input.key == EKeyCode::Down) ? -delta : delta));
+				pProgress->DispatchEvent(EFairyGuiEventId::Changed);
+			}
+		}
+	}
 	if (pTarget == nullptr) return;
 	SFairyGuiEvent event;
 	event.id = input.type == FKeyInput::EType::Down ? EFairyGuiEventId::KeyDown : EFairyGuiEventId::KeyUp;

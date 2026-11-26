@@ -14,7 +14,6 @@ History:
 #include <CrySystem/ConsoleRegistration.h>
 #include <time.h>
 
-#include <CrySystem/Scaleform/IFlashPlayer.h>
 #include "Player.h"
 #include "GameCVars.h"
 #include "GameRules.h"

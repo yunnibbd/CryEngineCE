@@ -29,7 +29,6 @@
 #include "QT/Widgets/QPreviewWidget.h"
 #include "Script/ScriptEnvironment.h"
 #include "Terrain/TerrainManager.h"
-#include "UI/UIManager.h"
 #include "Undo/Undo.h"
 #include "Util/Ruler.h"
 #include "Vegetation/VegetationMap.h"
@@ -155,7 +154,6 @@ CEditorImpl::CEditorImpl(CGameEngine* ge)
 	m_pIconManager = new CIconManager;
 	m_pUndoManager = new CUndoManager;
 	m_pAIManager = new CAIManager;
-	m_pUIManager = new CUIManager;
 	m_pCustomActionsManager = new CCustomActionsEditorManager;
 	m_pMaterialManager = new CMaterialManager;
 	m_pEntityManager = new CEntityPrototypeManager;
@@ -254,7 +252,6 @@ CEditorImpl::~CEditorImpl()
 	// AI should be destroyed after the object manager, as the objects may
 	// refer to AI components.
 	SAFE_DELETE(m_pAIManager)
-	SAFE_DELETE(m_pUIManager)
 	SAFE_DELETE(m_pCustomActionsManager)
 	SAFE_DELETE(m_pPluginManager)
 	SAFE_DELETE(m_pRuler)

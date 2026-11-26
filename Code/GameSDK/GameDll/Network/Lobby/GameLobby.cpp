@@ -256,23 +256,6 @@ void CGameLobby::CmdDumpValidMaps(IConsoleCmdArgs *pArgs)
 #define ONLINE_STATS_FRAGMENTED_PACKET_SIZE 1175	// need breathing room, was getting fragmented packets again :(
 
 //-------------------------------------------------------------------------
-#if 0 // old frontend
-void CGameLobby::SFlashChatMessage::SendChatMessageToFlash(IFlashPlayer *pFlashPlayer, bool isInit)
-{
-	if (m_message.empty()==false)
-	{
-		SFlashVarValue pArgs[] = {
-			m_name.c_str(),
-			m_message.c_str(),
-			CHAT_MESSAGE_POSTFIX,
-			m_local,
-			m_squaddie,
-			isInit };
-
-			pFlashPlayer->Invoke(FRONTEND_SUBSCREEN_PATH_SET("AddChatMessage"), pArgs, CRY_ARRAY_COUNT(pArgs));
-	}
-}
-#endif
 //-------------------------------------------------------------------------
 
 
@@ -361,8 +344,8 @@ CGameLobby::CGameLobby( CGameLobbyManager* pMgr )
 
 	ClearChatMessages();
 
-	m_votingFlashInfo.Reset();
-	m_votingCandidatesFlashInfo.Reset();
+	m_votingUIInfo.Reset();
+	m_votingCandidatesUIInfo.Reset();
 	m_bMatchmakingSession = false;
 	m_bWaitingForGameToFinish = false;
 	m_allowRemoveUsers = true;
@@ -689,13 +672,6 @@ void CGameLobby::Update(float dt)
 
 	if(m_state == eLS_PostGame)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd *pFlashFrontEnd = g_pGame->GetFlashMenu();
-		if (pFlashFrontEnd)
-		{
-		pFlashFrontEnd->ScheduleInitialize(eFlM_Menu, eFFES_game_lobby, eFFES_game_lobby);
-		}
-#endif
 		SetState(eLS_Lobby);
 	}
 
@@ -949,19 +925,19 @@ void CGameLobby::Update(float dt)
 #ifndef _RELEASE
 		if (m_votingEnabled && s_pGameLobbyCVars->gl_voteDebug)
 		{
-			if (m_votingCandidatesFlashInfo.tmpWatchInfoIsSet)
+			if (m_votingCandidatesUIInfo.tmpWatchInfoIsSet)
 			{
 				CryWatch("left candidate: %s (%s), num votes = %d", m_leftVoteChoice.m_levelName.c_str(), m_leftVoteChoice.m_gameRules.c_str(), m_leftVoteChoice.m_numVotes);
 				CryWatch("right candidate: %s (%s), num votes = %d", m_rightVoteChoice.m_levelName.c_str(), m_rightVoteChoice.m_gameRules.c_str(), m_rightVoteChoice.m_numVotes);
 				CryWatch("most votes so far: %d (%s)", m_highestLeadingVotesSoFar, (m_leftHadHighestLeadingVotes ? "left" : "right"));
 			}
-			if (m_votingFlashInfo.tmpWatchInfoIsSet)
+			if (m_votingUIInfo.tmpWatchInfoIsSet)
 			{
-				if (!m_votingFlashInfo.localHasVoted)
+				if (!m_votingUIInfo.localHasVoted)
 				{
-					if (!m_votingFlashInfo.votingClosed)
+					if (!m_votingUIInfo.votingClosed)
 					{
-						if (m_votingFlashInfo.localHasCandidates)
+						if (m_votingUIInfo.localHasCandidates)
 						{
 							CryWatch("Cast your vote NOW!");
 						}
@@ -973,15 +949,15 @@ void CGameLobby::Update(float dt)
 				}
 				else
 				{
-					CryWatch("You voted %s", (m_votingFlashInfo.localVotedLeft ? "LEFT" : "RIGHT"));
+					CryWatch("You voted %s", (m_votingUIInfo.localVotedLeft ? "LEFT" : "RIGHT"));
 				}
-				if (m_votingFlashInfo.votingClosed)
+				if (m_votingUIInfo.votingClosed)
 				{
-					if (m_votingFlashInfo.votingDrawn)
+					if (m_votingUIInfo.votingDrawn)
 					{
 						CryWatch("Voting was DRAWN, picking winner at RANDOM...");
 					}
-					CryWatch("Next map selected... Next: %s", (m_votingFlashInfo.leftWins ? "LEFT" : "RIGHT"));
+					CryWatch("Next map selected... Next: %s", (m_votingUIInfo.leftWins ? "LEFT" : "RIGHT"));
 				}
 			}
 			VOTING_DBG_WATCH("LOCAL vote status: %d", m_localVoteStatus);
@@ -1037,74 +1013,6 @@ void CGameLobby::Update(float dt)
 		}
 #endif // GAME_LOBBY_ALLOW_MIGRATION
 
-#if 0 // old frontend
-		if(m_gameLobbyMgr->IsPrimarySession(this))
-		{
-			CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-			if (pFlashMenu && pFlashMenu->IsMenuActive(eFlM_Menu))
-			{
-				IFlashPlayer *pFlashPlayer = pFlashMenu->GetFlash();
-				EFlashFrontEndScreens screen = pFlashMenu->GetCurrentMenuScreen();
-				if (IsGameLobbyScreen(screen))
-				{
-					if (m_sessionUserDataDirty)
-					{
-						m_sessionUserDataDirty = false;
-
-						if (!m_server)
-						{
-							CMPMenuHub*  pMPMenuHub = pFlashMenu->GetMPMenu();
-							CUIScoreboard*  pScoreboard = (pMPMenuHub ? pMPMenuHub->GetScoreboardUI() : NULL);
-
-							if (!pScoreboard || (pScoreboard->ShowGameLobbyEndGame() == false))
-							{
-								CryLog("CGameLobby::Update() calling CheckDLCRequirements() [5]");
-								// 1. when between rounds, client hammers A to get to lobby whilst server is still on victory screen
-								// 2. client joining a lobby with unloaded DLC in the vote
-								// 3. client accepting invitation to a match using unloaded DLC (either from a host in a lobby or a host in a game)
-								// 4. client being in a private lobby when the host changes map to a DLC map the client doesn't have loaded
-								const bool  leftSessionDueToDLCRequirementsFail = !CheckDLCRequirements();
-								if (leftSessionDueToDLCRequirementsFail)
-								{
-									return;
-								}
-							}
-						}
-
-						SendSessionDetailsToFlash(pFlashPlayer);
-					}
-
-					float currTime  = gEnv->pTimer->GetCurrTime();
-					if (m_nameList.m_dirty || (m_lastUserListUpdateTime < currTime - 0.1f))
-					{
-						m_lastUserListUpdateTime = currTime;
-
-						if (m_nameList.m_dirty)
-							m_nameList.m_dirty = false;
-
-						SendUserListToFlash(pFlashPlayer);
-					}
-				}
-
-				UpdateStatusMessage(pFlashPlayer);
-			}
-
-#if GAME_LOBBY_DO_ENSURE_BEST_HOST
-			if ((!gEnv->IsDedicated()) && m_server)
-			{
-				if (m_timeTillCallToEnsureBestHost > 0.f)
-				{
-					m_timeTillCallToEnsureBestHost -= dt;
-					if (m_timeTillCallToEnsureBestHost <= 0.f)
-					{
-						m_taskQueue.AddTask(CLobbyTaskQueue::eST_EnsureBestHost, true);
-					}
-				}
-			}
-#endif
-		}
-
-#endif
 		if (m_server && (hostMigrationState == eHMS_Idle))
 		{
 			if (m_timeTillUpdateSession > 0.f)
@@ -1120,17 +1028,6 @@ void CGameLobby::Update(float dt)
 	}
 	else if(m_state == eLS_FindGame)
 	{
-#if 0 // old frontend
-		if(m_gameLobbyMgr->IsPrimarySession(this))
-		{
-			CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-			if (pFlashMenu && pFlashMenu->IsMenuActive(eFlM_Menu))
-			{
-				IFlashPlayer *pFlashPlayer = pFlashMenu->GetFlash();
-				UpdateStatusMessage(pFlashPlayer);
-			}
-		}
-#endif
 	}
 }
 
@@ -1199,10 +1096,10 @@ bool CGameLobby::CheckDLCRequirements()
 	{
 		if (m_hasReceivedStartCountdownPacket || m_server)
 		{
-			if (!m_votingCandidatesFlashInfo.leftLevelMapPath.empty() && !m_votingCandidatesFlashInfo.rightLevelMapPath.empty())
+			if (!m_votingCandidatesUIInfo.leftLevelMapPath.empty() && !m_votingCandidatesUIInfo.rightLevelMapPath.empty())
 			{
-				dlcRequirements |= pDLCManager->GetRequiredDLCsForLevel(m_votingCandidatesFlashInfo.leftLevelMapPath);
-				dlcRequirements |= pDLCManager->GetRequiredDLCsForLevel(m_votingCandidatesFlashInfo.rightLevelMapPath);
+				dlcRequirements |= pDLCManager->GetRequiredDLCsForLevel(m_votingCandidatesUIInfo.leftLevelMapPath);
+				dlcRequirements |= pDLCManager->GetRequiredDLCsForLevel(m_votingCandidatesUIInfo.rightLevelMapPath);
 			}
 		}
 	}
@@ -1228,28 +1125,28 @@ bool CGameLobby::CheckDLCRequirements()
 		{
 			if (m_hasReceivedStartCountdownPacket || m_server)
 			{
-				if (!m_votingCandidatesFlashInfo.leftLevelMapPath.empty() && !m_votingCandidatesFlashInfo.rightLevelMapPath.empty())
+				if (!m_votingCandidatesUIInfo.leftLevelMapPath.empty() && !m_votingCandidatesUIInfo.rightLevelMapPath.empty())
 				{
-					const char* pTrimmedLevelName = strrchr(m_votingCandidatesFlashInfo.leftLevelMapPath, '/');
+					const char* pTrimmedLevelName = strrchr(m_votingCandidatesUIInfo.leftLevelMapPath, '/');
 					if (pTrimmedLevelName)
 					{
 						++pTrimmedLevelName;
 					}
 					else
 					{
-						pTrimmedLevelName = m_votingCandidatesFlashInfo.leftLevelMapPath;
+						pTrimmedLevelName = m_votingCandidatesUIInfo.leftLevelMapPath;
 					}
 
 					checkOk &= pDLCManager->IsLevelStandard( pTrimmedLevelName );
 
-					pTrimmedLevelName = strrchr(m_votingCandidatesFlashInfo.rightLevelMapPath, '/');
+					pTrimmedLevelName = strrchr(m_votingCandidatesUIInfo.rightLevelMapPath, '/');
 					if (pTrimmedLevelName)
 					{
 						++pTrimmedLevelName;
 					}
 					else
 					{
-						pTrimmedLevelName = m_votingCandidatesFlashInfo.rightLevelMapPath;
+						pTrimmedLevelName = m_votingCandidatesUIInfo.rightLevelMapPath;
 					}
 
 					checkOk &= pDLCManager->IsLevelStandard( pTrimmedLevelName );
@@ -1356,187 +1253,6 @@ void CGameLobby::MatchmakingEnsureBestHostCallback( CryLobbyTaskID taskID, ECryL
 #endif
 }
 
-#if 0 // old frontend
-//-------------------------------------------------------------------------
-bool CGameLobby::IsGameLobbyScreen(EFlashFrontEndScreens screen)
-{
-	if ( (screen == eFFES_game_lobby)
-				|| (screen == eFFES_matchsettings)
-				|| (screen == eFFES_matchsettings_change_map)
-				|| (screen == eFFES_matchsettings_change_gametype) )
-	{
-		return true;
-	}
-
-	return false;
-}
-
-//-------------------------------------------------------------------------
-void CGameLobby::GetCountDownStageStatusMessage(CryFixedStringT<64> &statusString)
-{
-	if (m_countdownStage == eCDS_Started)
-	{
-		float timeToVote = m_startTimer - s_pGameLobbyCVars->gl_votingCloseTimeBeforeStart;
-		const bool isVotingEnabled = m_votingEnabled && !m_votingClosed && timeToVote >= 0.f;
-
-		float timeLeft = isVotingEnabled ? std::max(0.f, timeToVote + 1.f) : std::max(0.f, m_startTimer + 1.f);	// Round up, don't show 0 sec
-		statusString.Format("%0.f", timeLeft);
-
-		if (timeLeft < 2.f)
-		{
-			statusString = CHUDUtils::LocalizeString(isVotingEnabled ? "@ui_menu_gamelobby_votecountdown_single" : "@ui_menu_gamelobby_autostart_single", statusString.c_str());
-		}
-		else
-		{
-			statusString = CHUDUtils::LocalizeString(isVotingEnabled ? "@ui_menu_gamelobby_votecountdown" : "@ui_menu_gamelobby_autostart", statusString.c_str());
-		}
-	}
-	else if (m_countdownStage == eCDS_WaitingForPlayers)
-	{
-		const int players = m_nameList.Size();
-		const int playersNeeded = g_pGameCVars->g_minplayerlimit - players;
-
-		if (playersNeeded > 1)
-		{
-			statusString.Format("%d", playersNeeded);
-			statusString = CHUDUtils::LocalizeString("@ui_menu_gamelobby_waiting_for_x_players", statusString.c_str());
-		}
-		else
-		{
-			statusString = "@ui_menu_gamelobby_waiting_for_player";
-		}
-	}
-	else
-	{
-		CRY_ASSERT(m_countdownStage == eCDS_WaitingForBalancedGame);
-	}
-}
-
-//-------------------------------------------------------------------------
-void CGameLobby::UpdateStatusMessage(IFlashPlayer *pFlashPlayer)
-{
-	CRY_ASSERT(m_gameLobbyMgr->IsPrimarySession(this));
-
-	if (!pFlashPlayer)
-		return;
-
-	CryFixedStringT<64> statusString;
-
-	const bool bIsMatchMakingGame = IsMatchmakingGame();
-	bool updateMatchmaking = false;
-	bool bShowOnPlayOnlineScreen = false;
-
-	switch (m_state)
-	{
-		case eLS_FindGame:
-			{
-				if(bIsMatchMakingGame)
-				{
-					statusString = "@ui_menu_gamelobby_searching";
-					updateMatchmaking = true;
-				}
-				break;
-			}
-		case eLS_Initializing:
-			{
-				if(bIsMatchMakingGame)
-				{
-					statusString = "@ui_menu_gamelobby_joining";
-					updateMatchmaking = true;
-					bShowOnPlayOnlineScreen = true;
-				}
-				break;
-			}
-		case eLS_Leaving:
-			{
-				if(bIsMatchMakingGame)
-				{
-					statusString = "@ui_menu_gamelobby_joining";
-					updateMatchmaking = true;
-				}
-				break;
-			}
-		case eLS_Lobby:						// Deliberate fall-through
-		case eLS_EndSession:
-			{
-				if (!IsAutoStartingGame())
-				{
-					statusString = IsServer() ? "@ui_menu_gamelobby_select_start_match" : "@ui_menu_gamelobby_waiting_for_server";
-				}
-				else
-				{
-					GetCountDownStageStatusMessage(statusString);
-				}
-				break;
-			}
-		case eLS_JoinSession:			// Deliberate fall-through
-		case eLS_Game:						// Deliberate fall-through
-		case eLS_PreGame:
-			{
-				statusString = "@ui_menu_gamelobby_starting_game";
-				break;
-			}
-	}
-
-	CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-	if (pFlashMenu != NULL && pFlashMenu->IsMenuActive(eFlM_Menu))
-	{
-		if (IsGameLobbyScreen(pFlashMenu->GetCurrentMenuScreen()))
-		{
-			if (updateMatchmaking)
-			{
-				UpdateMatchmakingDetails(pFlashPlayer, statusString.c_str());
-			}
-			else
-			{
-				pFlashPlayer->Invoke1(FRONTEND_SUBSCREEN_PATH_SET("UpdateStatusMessage"), statusString.c_str());
-			}
-		}
-		else
-		{
-			bool bShowMessage = bShowOnPlayOnlineScreen;
-			if (!bShowMessage)
-			{
-				const EFlashFrontEndScreens currentScreen = pFlashMenu->GetCurrentMenuScreen();
-				if ((currentScreen != eFFES_play_online) && (currentScreen != eFFES_play_lan))
-				{
-					bShowMessage = true;
-				}
-			}
-
-			pFlashPlayer->Invoke1("_root.setTopRightCaption", bShowMessage ? statusString.c_str() : "");
-		}
-	}
-}
-
-//static------------------------------------------------------------------------
-bool CGameLobby::SortPlayersByTeam(const SFlashLobbyPlayerInfo &elem1, const SFlashLobbyPlayerInfo &elem2)
-{
-	if (elem1.m_teamId!=0 && elem2.m_teamId==0)
-	{
-		return true;
-	}
-	else if (elem2.m_teamId!=0 && elem1.m_teamId==0)
-	{
-		return false;
-	}
-	else if (elem1.m_onLocalTeam==true && elem2.m_onLocalTeam==false)
-	{
-		return true;
-	}
-	else if (elem1.m_onLocalTeam==false && elem2.m_onLocalTeam==true)
-	{
-		return false;
-	}
-	else
-	{
-		if (elem1.m_teamId < elem2.m_teamId)
-			return true;
-		else
-			return false;
-	}
-}
-#endif
 
 //-------------------------------------------------------------------------
 void CGameLobby::ClearChatMessages()
@@ -1551,275 +1267,6 @@ void CGameLobby::ClearChatMessages()
 #endif
 }
 
-#if 0 // old frontend
-//-------------------------------------------------------------------------
-void CGameLobby::SendChatMessagesToFlash(IFlashPlayer *pFlashPlayer)
-{
-#if ENABLE_CHAT_MESSAGES
-
-	IFlashVariableObject *textInputObj = NULL;
-	FE_FLASHVAROBJ_REG(pFlashPlayer, FRONTEND_SUBSCREEN_PATH_SET("RightPane.TextChat.TextChatEntry"), textInputObj);
-
-	SFlashVarValue maxChars(MAX_CHATMESSAGE_LENGTH-1);
-	textInputObj->SetMember("maxChars", maxChars);
-
-	FE_FLASHOBJ_SAFERELEASE(textInputObj);
-
-	int index = m_chatMessagesIndex+1;
-	if (index >= NUM_CHATMESSAGES_STORED)
-		index = 0;
-
-	int startIndex = index;
-
-	do
-	{
-		m_chatMessagesArray[index].SendChatMessageToFlash(pFlashPlayer, true);
-
-		++index;
-
-		if (index >= NUM_CHATMESSAGES_STORED)
-			index = 0;
-	} while(index != startIndex);
-#endif
-}
-
-//-------------------------------------------------------------------------
-void CGameLobby::SendUserListToFlash(IFlashPlayer *pFlashPlayer)
-{
-	CRY_ASSERT(m_gameLobbyMgr->IsPrimarySession(this));
-
-	if (!pFlashPlayer)
-		return;
-
-	CSquadManager* pSquadMgr = g_pGame->GetSquadManager();
-
-	const SSessionNames *sessionNames = &m_nameList;
-	int size = sessionNames->Size();
-
-	bool useSquadUserlist = false;
-	const ELobbyState lobbyState = m_state;
-
-	if (m_bMatchmakingSession)
-	{
-		switch (lobbyState)
-		{
-			case eLS_FindGame:		// Deliberate fall-through
-			case eLS_Initializing:
-			case eLS_Leaving:
-				{
-					if (size == 0)
-					{
-						useSquadUserlist = true;
-						sessionNames = pSquadMgr->GetSessionNames();
-						size = sessionNames->Size();
-					}
-				}
-				break;
-		}
-	}
-
-	CryUserID pSquadLeaderId = pSquadMgr->GetSquadLeader();
-
-	int localTeam = 0;
-
-	bool useTeams = (g_pGameCVars->g_autoAssignTeams != 0) && (m_isTeamGame == true);
-	if (!IsPrivateGame() || IsPasswordedGame())
-	{
-		if (m_countdownStage == eCDS_WaitingForPlayers || (m_votingEnabled && m_votingClosed==false))
-		{
-			useTeams = false;
-		}
-	}
-
-#if !defined(_RELEASE)
-	useTeams |= (s_pGameLobbyCVars->gl_lobbyForceShowTeams != 0);
-#endif
-
-	const int MAX_PLAYERS = MAX_PLAYER_LIMIT;
-	CryFixedArray<SFlashLobbyPlayerInfo, MAX_PLAYERS> playerInfos;
-	int numPushedPlayers = 0;
-
-	for (int nameIdx(0); (nameIdx < size) && (numPushedPlayers < MAX_PLAYERS); ++nameIdx)
-	{
-		const SSessionNames::SSessionName *pPlayer = &sessionNames->m_sessionNames[nameIdx];
-
-		if (pPlayer->m_isDedicated)
-		{
-			continue;
-		}
-
-		if (pPlayer->m_name[0] == 0)
-		{
-			continue;
-		}
-
-		SFlashLobbyPlayerInfo playerInfo;
-
-		if (useSquadUserlist)	// If using the squad list,
-		{
-			uint32 channelId = pPlayer->m_conId.m_uid;
-			bool isLocal = (nameIdx==0);
-
-			CryUserID userId = pSquadMgr->GetUserIDFromChannelID(channelId);
-			bool isSquadLeader = (pSquadLeaderId.IsValid() && (pSquadLeaderId == userId));
-
-			playerInfo.m_rank = pPlayer->m_rank;
-			playerInfo.m_reincarnations = pPlayer->m_reincarnations;
-			pPlayer->GetDisplayName(playerInfo.m_nameString);
-
-			playerInfo.m_teamId = 0;
-			playerInfo.m_onLocalTeam = isLocal;
-			playerInfo.m_conId = channelId; // Squad channel id, NOT game channel id
-			playerInfo.m_isLocal = isLocal;	// Currently local player is always index 0
-			playerInfo.m_isSquadMember = pSquadMgr->IsSquadMateByUserId(userId);
-			playerInfo.m_isSquadLeader = isSquadLeader;
-			playerInfo.m_voiceState = (uint8)eLVS_off;
-			playerInfo.m_entryType = eLET_Squad;
-		}
-		else
-		{
-			uint32 channelId = pPlayer->m_conId.m_uid;
-			bool isLocal = (nameIdx==0);
-			if (isLocal)
-			{
-				localTeam = pPlayer->m_teamId;
-			}
-
-			CryUserID userId = GetUserIDFromChannelID(channelId);
-			uint8 voiceState = (uint8)GetVoiceState(channelId);
-			bool isSquadLeader = (pSquadLeaderId.IsValid() && (pSquadLeaderId == userId));
-
-			playerInfo.m_rank = pPlayer->m_rank;
-			playerInfo.m_reincarnations = pPlayer->m_reincarnations;
-			pPlayer->GetDisplayName(playerInfo.m_nameString);
-
-			if (useTeams)
-			{
-				playerInfo.m_teamId = pPlayer->m_teamId;
-				playerInfo.m_onLocalTeam = (playerInfo.m_teamId == localTeam);
-			}
-			else
-			{
-				playerInfo.m_teamId = 0;
-				playerInfo.m_onLocalTeam = isLocal;
-			}
-
-			playerInfo.m_conId = channelId;
-			playerInfo.m_isLocal = isLocal;	// Currently local player is always index 0
-			playerInfo.m_isSquadMember = pSquadMgr->IsSquadMateByUserId(userId);
-			playerInfo.m_isSquadLeader = isSquadLeader;
-			playerInfo.m_voiceState = voiceState;
-			playerInfo.m_entryType = eLET_Lobby;
-		}
-
-		playerInfos.push_back(playerInfo);
-		++ numPushedPlayers;
-	}
-
-#ifndef _RELEASE
-	if (s_pGameLobbyCVars->gl_dummyUserlist)
-	{
-		const int useSize = std::min(size+s_pGameLobbyCVars->gl_dummyUserlist, MAX_PLAYERS);
-
-		for (int nameIdx(size); (nameIdx<useSize); ++nameIdx)
-		{
-			SFlashLobbyPlayerInfo playerInfo;
-
-			playerInfo.m_rank = nameIdx;
-			playerInfo.m_reincarnations = (nameIdx%5) ? 0 : nameIdx;
-			playerInfo.m_nameString.Format("WWWWWWWWWWWWWW%.2d WWWW ", nameIdx);
-
-
-			if (useTeams)
-			{
-				if (s_pGameLobbyCVars->gl_dummyUserlistNumTeams==1)
-					playerInfo.m_teamId = 1;
-				else if (s_pGameLobbyCVars->gl_dummyUserlistNumTeams==2)
-					playerInfo.m_teamId = 1 + (nameIdx % 2);
-				else if (s_pGameLobbyCVars->gl_dummyUserlistNumTeams==3)
-					playerInfo.m_teamId = (nameIdx % 3);
-				else
-					playerInfo.m_teamId = 0;
-			}
-			else
-			{
-				playerInfo.m_teamId = 0;
-			}
-			playerInfo.m_conId = 100+nameIdx;
-			playerInfo.m_isLocal = false;
-			playerInfo.m_isSquadMember = (nameIdx%3) ? false : true;
-			playerInfo.m_isSquadLeader = ((nameIdx%3) || (nameIdx==3)) ? false : true;
-			playerInfo.m_onLocalTeam = (playerInfo.m_teamId == localTeam);
-			playerInfo.m_voiceState = nameIdx%6;
-			playerInfo.m_entryType = eLET_Lobby;
-
-			playerInfos.push_back(playerInfo);
-		}
-	}
-#endif
-
-	std::sort(playerInfos.begin(), playerInfos.end(), SortPlayersByTeam); // Sort players by team
-
-	IFlashVariableObject *pPushArray = NULL, *pMaxTeamPlayers = NULL;
-	FE_FLASHVAROBJ_REG(pFlashPlayer, FRONTEND_SUBSCREEN_PATH_SET("m_namesList"), pPushArray);
-	FE_FLASHVAROBJ_REG(pFlashPlayer, FRONTEND_SUBSCREEN_PATH_SET("m_maxTeamPlayers"), pMaxTeamPlayers);
-
-	pPushArray->ClearElements();
-
-	int currentTeamCount = 0;
-	int currentTeam = -1;
-
-	int maxUIPlayersPerTeam = 6;
-
-	SFlashVarValue maxTeamPlayersValue = pMaxTeamPlayers->ToVarValue();
-	if (maxTeamPlayersValue.IsDouble())	// Flash var is a double
-	{
-		maxUIPlayersPerTeam = (int)maxTeamPlayersValue.GetDouble();	// PC UI might be able to show more..
-	}
-
-	size = playerInfos.size();
-	for (int playerIdx(0); (playerIdx<size); ++playerIdx)
-	{
-		if (playerInfos[playerIdx].m_teamId != currentTeam)
-		{
-			currentTeam = playerInfos[playerIdx].m_teamId;
-			currentTeamCount = 0;
-		}
-
-		++currentTeamCount;
-		if ((currentTeam != 0) && (currentTeamCount > maxUIPlayersPerTeam))
-		{
-			continue;
-		}
-
-		IFlashVariableObject *pNewObject = NULL;
-		if (pFlashPlayer->CreateObject("Object", NULL, 0, pNewObject))
-		{
-			const bool bRankValid = (playerInfos[playerIdx].m_rank > 0);
-			SFlashVarValue rankInt(playerInfos[playerIdx].m_rank);
-			SFlashVarValue rankNull("");
-
-			pNewObject->SetMember("Name", playerInfos[playerIdx].m_nameString.c_str());
-			pNewObject->SetMember("Rank", bRankValid ? rankInt : rankNull);
-			pNewObject->SetMember("Reincarnations", playerInfos[playerIdx].m_reincarnations);
-			pNewObject->SetMember("TeamId", playerInfos[playerIdx].m_teamId);
-			pNewObject->SetMember("ConId", playerInfos[playerIdx].m_conId);
-			pNewObject->SetMember("Local", playerInfos[playerIdx].m_isLocal);
-			pNewObject->SetMember("SquadMember", playerInfos[playerIdx].m_isSquadMember);
-			pNewObject->SetMember("SquadLeader", playerInfos[playerIdx].m_isSquadLeader);
-			pNewObject->SetMember("VoiceState", playerInfos[playerIdx].m_voiceState);
-			pNewObject->SetMember("EntryType", (int)playerInfos[playerIdx].m_entryType);
-			pPushArray->PushBack(pNewObject);
-
-			FE_FLASHOBJ_SAFERELEASE(pNewObject);
-		}
-	}
-	FE_FLASHOBJ_SAFERELEASE(pPushArray);
-	FE_FLASHOBJ_SAFERELEASE(pMaxTeamPlayers);
-
-	pFlashPlayer->Invoke1(FRONTEND_SUBSCREEN_PATH_SET("UpdatePlayerListNames"), (useTeams ? localTeam : 0));
-}
-#endif
 
 const char* CGameLobby::GetMapDescription(const char* levelFileName, CryFixedStringT<64>* pOutLevelDescription)
 {
@@ -1876,141 +1323,6 @@ const char* CGameLobby::GetMapImageName(const char* levelFileName, CryFixedStrin
 
 	return pOutLevelImageName->c_str();
 }
-#if 0 // old frontend
-//-------------------------------------------------------------------------
-void CGameLobby::UpdateMatchmakingDetails(IFlashPlayer *pFlashPlayer, const char* statusMessage)
-{
-	// Show searching panel.
-	pFlashPlayer->Invoke1(FRONTEND_SUBSCREEN_PATH_SET("UpdateMatchmakingDetails"), statusMessage);
-}
-
-//-------------------------------------------------------------------------
-void CGameLobby::SendSessionDetailsToFlash(IFlashPlayer *pFlashPlayer, const char* levelOverride/*=0*/)
-{
-	CRY_ASSERT(m_gameLobbyMgr->IsPrimarySession(this));
-
-	if (!pFlashPlayer)
-		return;
-
-	const ELobbyState lobbyState = m_state;
-
-	if (m_bMatchmakingSession)
-	{
-		switch (lobbyState)
-		{
-			case eLS_FindGame:		// Deliberate fall-through
-			case eLS_Leaving:
-				{
-					UpdateMatchmakingDetails(pFlashPlayer, "@ui_menu_gamelobby_searching");
-					return;
-				}
-				break;
-			case eLS_Initializing:
-				{
-					UpdateMatchmakingDetails(pFlashPlayer, "@ui_menu_gamelobby_joining");
-					return;
-				}
-				break;
-		};
-	}
-
-	bool votingEnabled = (m_votingEnabled && m_votingFlashInfo.localHasCandidates);
-	if (votingEnabled==false)
-	{
-		// If we don't have any session details, or are matchmaking and don't have playlist details - show fetching info status instead of level details.
-		if (!m_server && (!m_hasReceivedSessionQueryCallback || (m_bMatchmakingSession && (!m_hasReceivedPlaylistSync || !m_hasReceivedStartCountdownPacket))))
-		{
-			UpdateMatchmakingDetails(pFlashPlayer, "@ui_menu_gamelobby_fetching");
-		}
-		else
-		{
-			// No voting - display single map image with gamemode and variant.
-			CryFixedWStringT<32> variantName;
-			CryFixedWStringT<32> gameModeName;
-
-			CryFixedStringT<32> tempString;
-
-			CPlaylistManager *pPlaylistManager = g_pGame->GetPlaylistManager();
-			if (pPlaylistManager)
-			{
-				const SGameVariant* pVariant = pPlaylistManager->GetVariant(pPlaylistManager->GetActiveVariantIndex());
-				if (pVariant)
-				{
-					tempString = pVariant->m_localName.c_str();
-				}
-			}
-			variantName = CHUDUtils::LocalizeStringW(tempString.c_str());
-
-			if (m_currentGameRules.empty())
-			{
-				gameModeName.clear();
-				CryLog("CGameLobby::SendSessionDetailsToFlash() We're in trouble, our currentGameRules is empty. Hide an invalid string ID, but nothing good is going to be onscreen");
-			}
-			else
-			{
-				tempString.Format("@ui_rules_%s", m_currentGameRules.c_str());
-				gameModeName = CHUDUtils::LocalizeStringW(tempString.c_str());
-			}
-
-			if (levelOverride)
-			{
-				m_uiOverrideLevel = levelOverride;
-			}
-
-			CryFixedWStringT<64> fullModeName;
-			CryFixedStringT<128> flashLevelImageName;
-			CryFixedStringT<64> flashLevelDescription;
-			CryFixedStringT<32> levelFileName = m_uiOverrideLevel.empty() ? m_currentLevelName.c_str() : m_uiOverrideLevel.c_str();
-			GetMapImageName(levelFileName.c_str(), &flashLevelImageName);
-
-			bool bUsingLevelOverride = m_uiOverrideLevel.empty()==false;
-			if (bUsingLevelOverride)
-			{
-				GetMapDescription(levelFileName.c_str(), &flashLevelDescription);
-				fullModeName.Format(L"%ls", gameModeName.c_str());
-			}
-			else
-			{
-				fullModeName.Format(L"%ls - %ls", gameModeName.c_str(), variantName.c_str());
-			}
-
-			levelFileName = PathUtil::GetFileName(levelFileName.c_str()).c_str();
-			levelFileName = g_pGame->GetMappedLevelName(levelFileName.c_str());
-
-			bool allowMapCycling = m_server && m_bMatchmakingSession==false && m_bChoosingGamemode==false && bUsingLevelOverride==false;
-
-			SFlashVarValue pArgs[] = { fullModeName.c_str()
-				, levelFileName.c_str()
-					,	flashLevelImageName.c_str()
-					, allowMapCycling
-					, bUsingLevelOverride
-					, flashLevelDescription.c_str() };
-
-			pFlashPlayer->Invoke(FRONTEND_SUBSCREEN_PATH_SET("UpdateSessionDetails"), pArgs, CRY_ARRAY_COUNT(pArgs));
-		}
-	}
-	else
-	{
-		// Voting enabled - either show voting options or if voting has finished, the winner.
-		SFlashVarValue pArgs[] = { m_votingFlashInfo.votingClosed
-			, m_votingFlashInfo.votingDrawn
-				,	m_votingFlashInfo.leftWins
-				, m_votingFlashInfo.localHasVoted
-				, m_votingFlashInfo.localVotedLeft
-				, m_votingFlashInfo.leftNumVotes
-				, m_votingFlashInfo.rightNumVotes
-				, m_votingCandidatesFlashInfo.leftLevelImage.c_str()
-				, m_votingCandidatesFlashInfo.leftLevelName.c_str()
-				, m_votingCandidatesFlashInfo.leftRulesName.c_str()
-				, m_votingCandidatesFlashInfo.rightLevelImage.c_str()
-				, m_votingCandidatesFlashInfo.rightLevelName.c_str()
-				, m_votingCandidatesFlashInfo.rightRulesName.c_str()
-				, m_votingFlashInfo.votingStatusMessage.c_str()
-		};
-		pFlashPlayer->Invoke(FRONTEND_SUBSCREEN_PATH_SET("UpdateSessionVotingDetails"), pArgs, CRY_ARRAY_COUNT(pArgs));
-	}
-}
-#endif
 
 //-------------------------------------------------------------------------
 ECryLobbyError CGameLobby::DoQuerySession(ICryMatchMaking *pMatchMaking, CryLobbyTaskID &taskId)
@@ -2256,8 +1568,8 @@ void CGameLobby::EnterState(ELobbyState prevState, ELobbyState newState)
 			{
 				VOTING_DBG_LOG("[tlh] set m_localVoteStatus [2] to eLVS_awaitingCandidates");
 				SetLocalVoteStatus(eLVS_awaitingCandidates);
-				m_votingFlashInfo.Reset();
-				m_votingCandidatesFlashInfo.Reset();
+				m_votingUIInfo.Reset();
+				m_votingCandidatesUIInfo.Reset();
 			}
 
 			m_lobbyCountdown.SetSignal("LobbyCountdown");
@@ -2316,16 +1628,6 @@ void CGameLobby::EnterState(ELobbyState prevState, ELobbyState newState)
 					if(isPrimarySession)
 					{
 
-#if 0 // old frontend
-						CFlashFrontEnd *menu = g_pGame->GetFlashMenu();
-						if(menu)
-						{
-							if (menu->IsScreenInStack("game_lobby") == false)
-							{
-								menu->Execute(CFlashFrontEnd::eFECMD_goto, "game_lobby");
-							}
-						}
-#endif
 					}
 				}
 				else
@@ -2546,14 +1848,6 @@ void CGameLobby::EnterState(ELobbyState prevState, ELobbyState newState)
 
 	if (isPrimarySession)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-		if (pFlashMenu != NULL && pFlashMenu->IsMenuActive(eFlM_Menu))
-		{
-			IFlashPlayer *pFlashPlayer = pFlashMenu->GetFlash();
-			UpdateStatusMessage(pFlashPlayer);
-		}
-#endif
 	}
 }
 
@@ -3634,17 +2928,6 @@ void CGameLobby::MatchmakingSessionCreateCallback(CryLobbyTaskID taskID, ECryLob
 
 			}
 
-#if 0 // old frontend
-			if (mpMenuHub && !pLobby->m_bMatchmakingSession)
-			{
-				mpMenuHub->HideLoadingDialog("CreateSession");
-			}
-
-			if(menu != NULL && menu->IsScreenInStack("game_lobby")==false)
-			{
-				menu->Execute(CFlashFrontEnd::eFECMD_goto, "game_lobby");
-			}
-#endif
 
 			pLobby->InformSquadManagerOfSessionId();
 			pLobby->RefreshCustomiseEquipment();
@@ -3815,16 +3098,6 @@ void CGameLobby::JoinServerFailed(ECryLobbyError error, CrySessionID serverSessi
 				pSquadManager->RequestLeaveSquad();
 				ShowErrorDialog(error, NULL, NULL, this);	//auto removes Join Session Dialog
 				LeaveSession(false, false);
-#if 0 // old frontend
-				CFlashFrontEnd *menu = g_pGame->GetFlashMenu();
-				if(menu != NULL && menu->IsScreenInStack("game_lobby")==true)
-				{
-					if (CMPMenuHub *pMPMenu = CMPMenuHub::GetMPMenuHub())
-					{
-						pMPMenu->GoToCurrentLobbyServiceScreen(); // go to correct lobby service screen - play_online or play_lan
-					}
-				}
-#endif
 			}
 			else
 			{
@@ -5151,9 +4424,6 @@ void CGameLobby::ReadPacket(SCryLobbyUserPacketData** ppPacketData)
 
 				UpdateVoteChoices();
 
-#if 0 // old frontend
-				UpdateVotingCandidatesFlashInfo();
-#endif
 				CheckForVotingChanges(false);
 
 				UpdateVotingInfoFlashInfo();
@@ -5251,12 +4521,6 @@ void CGameLobby::ReadPacket(SCryLobbyUserPacketData** ppPacketData)
 #endif //!defined( _RELEASE )
 					{
 						// Unfortunately the player doesn't meet the DLC requirements so he can't join the game
-#if 0 // old frontend
-						if (CMPMenuHub* pMPMenu=CMPMenuHub::GetMPMenuHub())
-						{
-							pMPMenu->GoToCurrentLobbyServiceScreen();
-						}
-#endif
 						LeaveSession(true, false);
 						g_pGame->AddGameWarning("DlcNotAvailable", NULL);
 					}
@@ -5690,12 +4954,6 @@ void CGameLobby::ReadPacket(SCryLobbyUserPacketData** ppPacketData)
 				{
 					// Tried to join a game where all remaining slots were reserved
 					ShowErrorDialog(eCLE_SessionFull, NULL, NULL, NULL);
-#if 0 // old frontend
-					if (CMPMenuHub *pMPMenu = CMPMenuHub::GetMPMenuHub())
-					{
-						pMPMenu->GoToCurrentLobbyServiceScreen();	// Go back to main menu screen
-					}
-#endif
 					LeaveSession(true, false);
 				}
 			}
@@ -5999,20 +5257,6 @@ void CGameLobby::RecievedChatMessage(const SChatMessage* message)
 			SSessionNames::SSessionName *localPlayer = &m_nameList.m_sessionNames[0];
 			m_chatMessagesArray[m_chatMessagesIndex].Set(displayName.c_str(), message->message.c_str(), player == localPlayer, bIsSquaddie);
 
-#if 0 // old frontend
-			CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-			if (pFlashMenu && pFlashMenu->IsMenuActive(eFlM_Menu))
-			{
-				if (IFlashPlayer *pFlashPlayer = pFlashMenu->GetFlash())
-				{
-					EFlashFrontEndScreens screen = pFlashMenu->GetCurrentMenuScreen();
-					if (screen == eFFES_game_lobby)
-					{
-						m_chatMessagesArray[m_chatMessagesIndex].SendChatMessageToFlash(pFlashPlayer, false);
-					}
-				}
-			}
-#endif
 #endif
 		}
 	}
@@ -7618,13 +6862,6 @@ void CGameLobby::SessionEndCleanup()
 			if(!IsQuitting())
 			{
 				//-- remove the loading screen.
-#if 0 // old frontend
-				CFlashFrontEnd *pFFE = g_pGame->GetFlashMenu();
-				if(pFFE != NULL && pFFE->IsFlashRenderingDuringLoad())
-				{
-					pFFE->StopFlashRenderingDuringLoading();
-				}
-#endif
 
 				//-- enable action mapping again, loading screen will have disabled it
 				g_pGame->GetIGameFramework()->GetIActionMapManager()->Enable(true);
@@ -7913,13 +7150,6 @@ IHostMigrationEventListener::EHostMigrationReturn CGameLobby::OnFinalise( SHostM
 
 	if (m_state == eLS_Lobby)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd *pFrontEnd = g_pGame->GetFlashMenu();
-		if (pFrontEnd)
-		{
-			pFrontEnd->RefreshCurrentScreen();
-		}
-#endif
 	}
 
 #if defined(TRACK_MATCHMAKING)
@@ -7980,13 +7210,6 @@ bool CGameLobby::OnWarningReturn(THUDWarningId id, const char* returnValue)
 			}
 			else if (!stricmp(returnValue, "cancel"))
 			{
-#if 0 // old frontend
-				CMPMenuHub *pMPMenuHub = CMPMenuHub::GetMPMenuHub();
-				if (pMPMenuHub)
-				{
-					pMPMenuHub->GoToCurrentLobbyServiceScreen();
-				}
-#endif
 			}
 		}
 	}
@@ -8038,49 +7261,49 @@ void CGameLobby::UpdateVotingInfoFlashInfo()
 	CryLog("CGameLobby::UpdateVotingInfoFlashInfo()");
 
 #ifndef _RELEASE
-	m_votingFlashInfo.tmpWatchInfoIsSet = false;
+	m_votingUIInfo.tmpWatchInfoIsSet = false;
 #endif
 
 	if (m_votingEnabled)
 	{
-		m_votingFlashInfo.leftNumVotes = m_leftVoteChoice.m_numVotes;
-		m_votingFlashInfo.rightNumVotes = m_rightVoteChoice.m_numVotes;
+		m_votingUIInfo.leftNumVotes = m_leftVoteChoice.m_numVotes;
+		m_votingUIInfo.rightNumVotes = m_rightVoteChoice.m_numVotes;
 
-		m_votingFlashInfo.votingClosed = m_votingClosed;
-		m_votingFlashInfo.votingDrawn = (m_leftVoteChoice.m_numVotes == m_rightVoteChoice.m_numVotes);
-		m_votingFlashInfo.leftWins = m_leftWinsVotes;
+		m_votingUIInfo.votingClosed = m_votingClosed;
+		m_votingUIInfo.votingDrawn = (m_leftVoteChoice.m_numVotes == m_rightVoteChoice.m_numVotes);
+		m_votingUIInfo.leftWins = m_leftWinsVotes;
 
-		m_votingFlashInfo.localHasCandidates = (m_localVoteStatus != eLVS_awaitingCandidates);
-		m_votingFlashInfo.localHasVoted = ((m_localVoteStatus == eLVS_votedLeft) || (m_localVoteStatus == eLVS_votedRight));
-		m_votingFlashInfo.localVotedLeft = (m_localVoteStatus == eLVS_votedLeft);
+		m_votingUIInfo.localHasCandidates = (m_localVoteStatus != eLVS_awaitingCandidates);
+		m_votingUIInfo.localHasVoted = ((m_localVoteStatus == eLVS_votedLeft) || (m_localVoteStatus == eLVS_votedRight));
+		m_votingUIInfo.localVotedLeft = (m_localVoteStatus == eLVS_votedLeft);
 
 
 		// Vote status message
-		m_votingFlashInfo.votingStatusMessage.clear();
-		if (m_votingFlashInfo.localHasCandidates)
+		m_votingUIInfo.votingStatusMessage.clear();
+		if (m_votingUIInfo.localHasCandidates)
 		{
-			if (m_votingFlashInfo.votingClosed)
+			if (m_votingUIInfo.votingClosed)
 			{
-				const char* winningMapName = m_votingFlashInfo.leftWins ? m_votingCandidatesFlashInfo.leftLevelName.c_str() : m_votingCandidatesFlashInfo.rightLevelName.c_str();
-				if (m_votingFlashInfo.votingDrawn)
+				const char* winningMapName = m_votingUIInfo.leftWins ? m_votingCandidatesUIInfo.leftLevelName.c_str() : m_votingCandidatesUIInfo.rightLevelName.c_str();
+				if (m_votingUIInfo.votingDrawn)
 				{
-					m_votingFlashInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_vote_draw_winner", winningMapName);
+					m_votingUIInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_vote_draw_winner", winningMapName);
 				}
 				else
 				{
-					m_votingFlashInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_vote_winner", winningMapName);
+					m_votingUIInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_vote_winner", winningMapName);
 				}
 			}
 			else
 			{
-				if (m_votingFlashInfo.localHasVoted)
+				if (m_votingUIInfo.localHasVoted)
 				{
-					const char* votedMapName = m_votingFlashInfo.localVotedLeft ? m_votingCandidatesFlashInfo.leftLevelName.c_str() : m_votingCandidatesFlashInfo.rightLevelName.c_str();
-					m_votingFlashInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_voted", votedMapName);
+					const char* votedMapName = m_votingUIInfo.localVotedLeft ? m_votingCandidatesUIInfo.leftLevelName.c_str() : m_votingCandidatesUIInfo.rightLevelName.c_str();
+					m_votingUIInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_voted", votedMapName);
 				}
 				else
 				{
-					m_votingFlashInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_vote_now");
+					m_votingUIInfo.votingStatusMessage = CHUDUtils::LocalizeString("@ui_menu_gamelobby_vote_now");
 				}
 			}
 		}
@@ -8088,7 +7311,7 @@ void CGameLobby::UpdateVotingInfoFlashInfo()
 		m_sessionUserDataDirty = true;
 
 #ifndef _RELEASE
-		m_votingFlashInfo.tmpWatchInfoIsSet = true;
+		m_votingUIInfo.tmpWatchInfoIsSet = true;
 #endif
 	}
 }
@@ -8099,29 +7322,29 @@ void CGameLobby::UpdateVotingCandidatesFlashInfo()
 	CryLog("CGameLobby::UpdateVotingCandidatesFlashInfo()");
 
 #ifndef _RELEASE
-	m_votingCandidatesFlashInfo.tmpWatchInfoIsSet = false;
+	m_votingCandidatesUIInfo.tmpWatchInfoIsSet = false;
 #endif
 
 	// Collect left choice info
-	m_votingCandidatesFlashInfo.leftLevelMapPath = m_leftVoteChoice.m_levelName.c_str();
-	m_votingCandidatesFlashInfo.leftRulesName.Format("@ui_rules_%s", m_leftVoteChoice.m_gameRules.c_str());
-	GetMapImageName(m_votingCandidatesFlashInfo.leftLevelMapPath, &m_votingCandidatesFlashInfo.leftLevelImage);
+	m_votingCandidatesUIInfo.leftLevelMapPath = m_leftVoteChoice.m_levelName.c_str();
+	m_votingCandidatesUIInfo.leftRulesName.Format("@ui_rules_%s", m_leftVoteChoice.m_gameRules.c_str());
+	GetMapImageName(m_votingCandidatesUIInfo.leftLevelMapPath, &m_votingCandidatesUIInfo.leftLevelImage);
 
-	m_votingCandidatesFlashInfo.leftLevelName = PathUtil::GetFileName(m_votingCandidatesFlashInfo.leftLevelMapPath.c_str()).c_str();
-	m_votingCandidatesFlashInfo.leftLevelName = g_pGame->GetMappedLevelName(m_votingCandidatesFlashInfo.leftLevelName.c_str());
+	m_votingCandidatesUIInfo.leftLevelName = PathUtil::GetFileName(m_votingCandidatesUIInfo.leftLevelMapPath.c_str()).c_str();
+	m_votingCandidatesUIInfo.leftLevelName = g_pGame->GetMappedLevelName(m_votingCandidatesUIInfo.leftLevelName.c_str());
 
 	// Collect right choice info
-	m_votingCandidatesFlashInfo.rightLevelMapPath = m_rightVoteChoice.m_levelName.c_str();
-	m_votingCandidatesFlashInfo.rightRulesName.Format("@ui_rules_%s", m_rightVoteChoice.m_gameRules.c_str());
-	GetMapImageName(m_votingCandidatesFlashInfo.rightLevelMapPath, &m_votingCandidatesFlashInfo.rightLevelImage);
+	m_votingCandidatesUIInfo.rightLevelMapPath = m_rightVoteChoice.m_levelName.c_str();
+	m_votingCandidatesUIInfo.rightRulesName.Format("@ui_rules_%s", m_rightVoteChoice.m_gameRules.c_str());
+	GetMapImageName(m_votingCandidatesUIInfo.rightLevelMapPath, &m_votingCandidatesUIInfo.rightLevelImage);
 
-	m_votingCandidatesFlashInfo.rightLevelName = PathUtil::GetFileName(m_votingCandidatesFlashInfo.rightLevelMapPath.c_str()).c_str();
-	m_votingCandidatesFlashInfo.rightLevelName = g_pGame->GetMappedLevelName(m_votingCandidatesFlashInfo.rightLevelName.c_str());
+	m_votingCandidatesUIInfo.rightLevelName = PathUtil::GetFileName(m_votingCandidatesUIInfo.rightLevelMapPath.c_str()).c_str();
+	m_votingCandidatesUIInfo.rightLevelName = g_pGame->GetMappedLevelName(m_votingCandidatesUIInfo.rightLevelName.c_str());
 
 	m_sessionUserDataDirty = true;
 
 #ifndef _RELEASE
-	m_votingCandidatesFlashInfo.tmpWatchInfoIsSet = true;
+	m_votingCandidatesUIInfo.tmpWatchInfoIsSet = true;
 #endif
 }
 
@@ -8385,32 +7608,9 @@ void CGameLobby::LeaveSession(bool clearPendingTasks, bool bWasUserInitiated)
 #if ENABLE_CHAT_MESSAGES
 		ClearChatMessages();
 
-#if 0 // old frontend
-		CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-		if (pFlashMenu && pFlashMenu->IsMenuActive(eFlM_Menu))
-		{
-			if (IFlashPlayer *pFlashPlayer = pFlashMenu->GetFlash())
-			{
-				EFlashFrontEndScreens screen = pFlashMenu->GetCurrentMenuScreen();
-				if (screen == eFFES_game_lobby)
-				{
-					pFlashPlayer->Invoke0(FRONTEND_SUBSCREEN_PATH_SET("ClearChatMessages"));
-				}
-			}
-		}
-#endif
 #endif
 
 		// Clear last match results display
-#if 0 // old frontend
-		CFlashFrontEnd *flashMenu = g_pGame->GetFlashMenu();
-		CMPMenuHub *mpMenuHub = flashMenu ? flashMenu->GetMPMenu() : NULL;
-		CUIScoreboard *scoreboard = mpMenuHub ? mpMenuHub->GetScoreboardUI() : NULL;
-		if (scoreboard)
-		{
-			scoreboard->ClearLastMatchResults();
-		}
-#endif
 		CryLog("  setting state eLS_Leaving");
 		SetState(eLS_Leaving);
 	}
@@ -9299,18 +8499,6 @@ void CGameLobby::MatchmakingSessionDetailedInfoResponseCallback(CryLobbyTaskID t
 							pPlaylistManager->ReadDetailedServerInfo(pDetails->m_customs, nCustoms);
 						}
 					}
-#if 0 // old frontend
-					CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-					if (pFlashMenu != NULL && pFlashMenu->GetCurrentMenuScreen()==eFFES_lobby_browser)
-					{
-						CMPMenuHub *pMPMenu = CMPMenuHub::GetMPMenuHub();
-						CUIServerList *pServerList = pMPMenu ? pMPMenu->GetServerListUI() : NULL;
-						if (pServerList)
-						{
-							pServerList->UpdateExtendedInfoPopUp(pFlashMenu->GetFlash(), pDetails, nCustoms);
-						}
-					}
-#endif
 				}
 				else
 				{
@@ -9390,8 +8578,8 @@ void CGameLobby::ConnectionFailed(CErrorHandling::ENonFatalError error)
 //-------------------------------------------------------------------------
 void CGameLobby::ResetFlashInfos()
 {
-	m_votingFlashInfo.Reset();
-	m_votingCandidatesFlashInfo.Reset();
+	m_votingUIInfo.Reset();
+	m_votingCandidatesUIInfo.Reset();
 }
 
 //-------------------------------------------------------------------------
@@ -10096,55 +9284,7 @@ void CGameLobby::CancelDetailedServerInfoRequest()
 
 bool CGameLobby::AllowCustomiseEquipment()
 {
-#if 0 // old frontend
-	CFlashFrontEnd *pFFE = g_pGame->GetFlashMenu();
-	EFlashFrontEndScreens screen = pFFE ? pFFE->GetCurrentMenuScreen() : eFFES_unknown;
-
-	EActiveStatus activeStatus = GetActiveStatus(m_state);
-
-	bool allow = true;
-
-	if(screen == eFFES_game_lobby)
-	{
-		CPlaylistManager *pPlaylistManager = g_pGame->GetPlaylistManager();
-		const SPlaylist* myPlaylist = pPlaylistManager ? pPlaylistManager->GetCurrentPlaylist() : NULL;
-
-		if(myPlaylist)
-		{
-			// assault playlist
-			if(!strcmp(myPlaylist->rotExtInfo.uniqueName, "ASSAULT"))
-			{
-				allow = false;
-			}
-		}
-
-		if(allow)
-		{
-			if (m_votingEnabled)
-			{
-				// this, as far as I'm aware, is really only a problem on pc at the moment where people could setup
-				// their own custom playlists, which might include assault and another gamemode, in that instance
-				// we'd like to keep the  customise equipment option available if unlocked
-				if(!strcmp(m_leftVoteChoice.m_gameRules.c_str(), "Assault") && !strcmp(m_rightVoteChoice.m_gameRules.c_str(), "Assault"))
-				{
-					allow = false;
-				}
-			}
-			else
-			{
-				const char *currentGameRules = GetCurrentGameModeName();
-				if(!strcmp(currentGameRules, "Assault"))
-				{
-					allow = false;
-				}
-			}
-		}
-	}
-
-	return allow;
-#else
 	return false;
-#endif
 }
 
 void CGameLobby::RefreshCustomiseEquipment()
@@ -10155,15 +9295,6 @@ void CGameLobby::RefreshCustomiseEquipment()
 	// we need to refresh the screen so as to update the customise loadout button
 	// as it may need disabling, matchmaing sessions will refresh the screen when they
 	// receive the playlist, not we also do not want to do this if we're not the game lobby screen
-#if 0 // old frontend
-	CFlashFrontEnd *pFFE = g_pGame->GetFlashMenu();
-	EFlashFrontEndScreens screen = pFFE ? pFFE->GetCurrentMenuScreen() : eFFES_unknown;
-
-	if(screen == eFFES_game_lobby)
-	{
-		pFFE->RefreshCurrentScreen();
-	}
-#endif
 }
 
 //-------------------------------------------------------------------------
@@ -10246,21 +9377,6 @@ void CGameLobby::DoUnload()
 		gEnv->pGameFramework->ExecuteCommandNextFrame("disconnect");
 	}
 
-#if 0 // old frontend
-	TFlashFrontEndPtr pFlashFrontEnd = g_pGame->GetFlashFrontEnd();
-	if (pFlashFrontEnd)
-	{
-		CMPMenuHub *pMPMenuHub = pFlashFrontEnd->GetMPMenu();
-		if (pMPMenuHub)
-		{
-			CUIScoreboard *pScoreboard = pMPMenuHub->GetScoreboardUI();
-			if (pScoreboard)
-			{
-				pScoreboard->ClearLastMatchResults();
-			}
-		}
-	}
-#endif
 
 	m_isMidGameLeaving = false;
 }
@@ -10747,13 +9863,6 @@ void CGameLobby::AbortLoading()
 {
 	if (m_bCanAbortLoading)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd *pFFE = g_pGame->GetFlashMenu();
-		if (pFFE)
-		{
-			pFFE->OnLoadingAborted();
-		}
-#endif
 		m_bCanAbortLoading = false;
 	}
 }

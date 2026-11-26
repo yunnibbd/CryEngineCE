@@ -14,6 +14,7 @@ class CPackageRegistry
 {
 public:
 	SFairyGuiPackageHandle Add(std::string path, Format::FPackageData package);
+	bool Replace(SFairyGuiPackageHandle handle, Format::FPackageData package);
 	bool Remove(SFairyGuiPackageHandle handle);
 	CUIPackage* Resolve(SFairyGuiPackageHandle handle);
 	const CUIPackage* Resolve(SFairyGuiPackageHandle handle) const;

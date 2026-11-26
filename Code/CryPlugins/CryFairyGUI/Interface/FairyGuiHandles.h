@@ -32,11 +32,15 @@ struct SFairyGuiPackageTag;
 struct SFairyGuiObjectTag;
 struct SFairyGuiTransitionTag;
 struct SFairyGuiListenerTag;
+struct SFairyGuiEventSubscriptionTag;
+struct SFairyGuiRenderSurfaceTag;
 struct SFairyGuiRequestTag;
 
 using SFairyGuiPackageHandle = TGenerationHandle<SFairyGuiPackageTag>;
 using SFairyGuiObjectHandle = TGenerationHandle<SFairyGuiObjectTag>;
 using SFairyGuiTransitionHandle = TGenerationHandle<SFairyGuiTransitionTag>;
 using SFairyGuiListenerHandle = TGenerationHandle<SFairyGuiListenerTag>;
+using SFairyGuiEventSubscriptionHandle = TGenerationHandle<SFairyGuiEventSubscriptionTag>;
+using SFairyGuiRenderSurfaceHandle = TGenerationHandle<SFairyGuiRenderSurfaceTag>;
 using SFairyGuiRequestHandle = TGenerationHandle<SFairyGuiRequestTag>;
 }

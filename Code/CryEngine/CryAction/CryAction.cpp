@@ -22,8 +22,6 @@
 #include "Network/ScriptBind_Network.h"
 #include "ScriptBind_Action.h"
 #include "ScriptBind_VehicleSystem.h"
-#include "FlashUI/ScriptBind_UIAction.h"
-
 #include "Network/GameClientChannel.h"
 #include "Network/GameServerChannel.h"
 #include "Network/ScriptRMI.h"
@@ -154,8 +152,6 @@
 #include "GameVolumes/GameVolumesManager.h"
 
 #include "RuntimeAreas.h"
-
-#include <CrySystem/Scaleform/IFlashUI.h>
 
 #include "LipSync/LipSync_TransitionQueue.h"
 #include "LipSync/LipSync_FacialInstance.h"
@@ -303,7 +299,6 @@ CCryAction::CCryAction(SSystemInitParams& initParams)
 	m_pScriptBindVehicleSeat(0),
 	m_pScriptInventory(0),
 	m_pScriptBindMFX(0),
-	m_pScriptBindUIAction(0),
 	m_pPersistantDebug(0),
 #ifdef USE_NETWORK_STALL_TICKER_THREAD
 	m_pNetworkStallTickerThread(nullptr),
@@ -1071,7 +1066,7 @@ void CCryAction::LoadGameCmd(IConsoleCmdArgs* args)
 {
 	if (args->GetArgCount() > 1)
 	{
-		GetCryAction()->NotifyForceFlashLoadingListeners();
+		GetCryAction()->NotifyForceLoadingListeners();
 
 		const string path = PathUtil::ReplaceExtension(args->GetArg(1), CRY_SAVEGAME_FILE_EXT);
 		const bool quick = args->GetArgCount() > 2;
@@ -1763,16 +1758,6 @@ bool CCryAction::Initialize(SSystemInitParams& startupParams)
 
 	m_pSystem->GetISystemEventDispatcher()->RegisterListener(&g_system_event_listener_action, "CCryAction");
 
-	// init gEnv->pFlashUI
-
-	if (gEnv->pRenderer)
-	{
-		CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "CCryAction::Init() pFlashUI");
-
-		IFlashUIPtr pFlashUI = GetIFlashUIPtr();
-		m_pSystem->SetIFlashUI(pFlashUI ? pFlashUI.get() : NULL);
-	}
-
 	//#if CRY_PLATFORM_MAC || CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
 	//   gEnv = m_pSystem->GetGlobalEnvironment();
 	//#endif
@@ -2155,10 +2140,6 @@ bool CCryAction::CompleteInit()
 
 	EndGameContext();
 
-	// init IFlashUI extension
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->Init();
-
 	if (m_pGameplayAnalyst)
 		m_pGameplayRecorder->RegisterListener(m_pGameplayAnalyst);
 
@@ -2201,10 +2182,6 @@ bool CCryAction::CompleteInit()
 	if (!m_pScriptRMI->Init())
 		return false;
 
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->PostInit();
-	InlineInitializationProcessing("CCryAction::CompleteInit FlashUI");
-
 	// after everything is initialized, run our main script
 	m_pScriptSystem->ExecuteFile("scripts/main.lua");
 	m_pScriptSystem->BeginCall("OnInit");
@@ -2217,11 +2194,6 @@ bool CCryAction::CompleteInit()
 #endif
 
 	CBreakReplicator::RegisterClasses();
-
-	if (gEnv->pRenderer)
-	{
-		gEnv->pRenderer->StopRenderIntroMovies(true);
-	}
 
 	m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_GAME_POST_INIT, 0, 0);
 	m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_GAME_POST_INIT_DONE, 0, 0);
@@ -2283,7 +2255,6 @@ void CCryAction::InitScriptBinds()
 	{
 		m_pScriptInventory = new CScriptBind_Inventory(m_pSystem, this);
 	}
-	m_pScriptBindUIAction = new CScriptBind_UIAction();
 }
 
 //------------------------------------------------------------------------
@@ -2306,7 +2277,6 @@ void CCryAction::ReleaseScriptBinds()
 	SAFE_RELEASE(m_pScriptBindVehicleSeat);
 	SAFE_RELEASE(m_pScriptInventory);
 	SAFE_RELEASE(m_pScriptBindMFX);
-	SAFE_RELEASE(m_pScriptBindUIAction);
 }
 
 //------------------------------------------------------------------------
@@ -2331,12 +2301,6 @@ bool CCryAction::ShutdownGame()
 		if (pMaterialEffects)
 		{
 			pMaterialEffects->Reset(true);
-		}
-
-		IFlashUI* pFlashUI = gEnv->pFlashUI;
-		if (pFlashUI)
-		{
-			pFlashUI->ClearUIActions();
 		}
 
 		m_externalGameLibrary.pGameStartup->Shutdown();
@@ -2449,11 +2413,6 @@ void CCryAction::ShutDown()
 	SAFE_DELETE(m_pEntityAttachmentExNodeRegistry);
 
 	ReleaseExtensions();
-
-	// Shutdown pFlashUI after shutdown since FlowSystem will hold UIFlowNodes until deletion
-	// this will allow clean dtor for all UIFlowNodes
-	if (gEnv && gEnv->pFlashUI)
-		gEnv->pFlashUI->Shutdown();
 
 	SAFE_DELETE(m_pGFListeners);
 
@@ -2581,11 +2540,6 @@ bool CCryAction::PostSystemUpdate(bool haveFocus, CEnumFlags<ESystemUpdateFlags>
 			{
 				gEnv->pFlowSystem->Update();
 			}
-		}
-
-		if (gEnv->pFlashUI)
-		{
-			gEnv->pFlashUI->UpdateFG();
 		}
 
 		gEnv->pMovieSystem->ControlCapture();
@@ -2739,9 +2693,6 @@ void CCryAction::PostRender(CEnumFlags<ESystemUpdateFlags> updateFlags)
 		if (m_lastSaveLoad < 0.0f)
 			m_lastSaveLoad = 0.0f;
 	}
-
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->Update(deltaUI);
 
 	const bool bInLevelLoad = IsInLevelLoad();
 	if (!bInLevelLoad)
@@ -4830,9 +4781,9 @@ void CCryAction::NotifySavegameFileLoadedToListeners(const char* pLevelName)
 	CALL_FRAMEWORK_LISTENERS(OnSavegameFileLoadedInMemory(pLevelName));
 }
 
-void CCryAction::NotifyForceFlashLoadingListeners()
+void CCryAction::NotifyForceLoadingListeners()
 {
-	CALL_FRAMEWORK_LISTENERS(OnForceLoadingWithFlash());
+	CALL_FRAMEWORK_LISTENERS(OnForceLoading());
 }
 
 void CCryAction::SetGameGUID(const char* gameGUID)
@@ -4904,7 +4855,6 @@ void CCryAction::GetMemoryUsage(ICrySizer* s) const
 	CHILD_STATISTICS(m_pGameplayAnalyst);
 	CHILD_STATISTICS(m_pTimeOfDayScheduler);
 	CHILD_STATISTICS(m_pGameStatistics);
-	CHILD_STATISTICS(gEnv->pFlashUI);
 	s->Add(*m_pScriptA);
 	s->Add(*m_pScriptIS);
 	s->Add(*m_pScriptAS);
@@ -4915,7 +4865,6 @@ void CCryAction::GetMemoryUsage(ICrySizer* s) const
 	s->Add(*m_pScriptBindVehicleSeat);
 	s->Add(*m_pScriptInventory);
 	s->Add(*m_pScriptBindMFX);
-	s->Add(*m_pScriptBindUIAction);
 	s->Add(*m_pMaterialEffectsCVars);
 	s->AddObject(*m_pGFListeners);
 	s->Add(*m_nextFrameCommand);

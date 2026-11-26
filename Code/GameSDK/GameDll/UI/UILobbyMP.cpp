@@ -26,14 +26,90 @@
 #include <CryLobby/ICryFriends.h>
 #include <CryLobby/ICryVoice.h>
 #include "Network/Squad/SquadManager.h"
+#include "UIManager.h"
+#include "GameUI/IGameUIService.h"
 
 static CUILobbyMP *pUILObbyMP = NULL;
 static std::map<int, std::vector<CryUserID> > m_FriendsMap; // containerId -> friendList with userID's for invites
 
+namespace LobbyMigration
+{
+using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
+using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+
+GameUI::IGameUIService* GetService()
+{
+	return g_pGame && g_pGame->GetUI() ? g_pGame->GetUI()->GetGameUIService() : nullptr;
+}
+
+TField Text(uint64_t id, const char* value)
+{
+	const char* const safe = value ? value : "";
+	return { id, TValue::Utf8(safe, static_cast<uint32_t>(strlen(safe))) };
+}
+
+TField Integer(uint64_t id, int64_t value) { return { id, TValue::SignedInteger(value) }; }
+TField Unsigned(uint64_t id, uint64_t value) { return { id, TValue::UnsignedInteger(value) }; }
+TField Boolean(uint64_t id, bool value) { return { id, TValue::Boolean(value) }; }
+
+void Publish(const TField* pFields, uint32_t count)
+{
+	if (GameUI::IGameUIService* const pService = GetService())
+		pService->Publish(GameUI::Event::LobbyChanged, GameUI::Schema::State, pFields, count);
+}
+
+const TValue* Find(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	for (uint32_t i = 0; i < event.fieldCount; ++i)
+		if (event.pFields[i].id == id)
+			return &event.pFields[i].value;
+	return nullptr;
+}
+
+string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const TValue* const pValue = Find(event, id);
+	if (!pValue || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || !pValue->pUtf8Value)
+		return string();
+	return string(pValue->pUtf8Value, pValue->utf8Length);
+}
+
+int64_t ReadInteger(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, int64_t fallback = 0)
+{
+	const TValue* const pValue = Find(event, id);
+	if (!pValue) return fallback;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger) return pValue->signedIntegerValue;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger) return static_cast<int64_t>(pValue->unsignedIntegerValue);
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Number) return static_cast<int64_t>(pValue->numberValue);
+	return fallback;
+}
+
+bool ReadBool(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, bool fallback = false)
+{
+	const TValue* const pValue = Find(event, id);
+	if (!pValue) return fallback;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Boolean) return pValue->booleanValue;
+	return ReadInteger(event, id, fallback ? 1 : 0) != 0;
+}
+
+std::vector<string> SplitPipe(const char* values)
+{
+	std::vector<string> result;
+	const string input = values ? values : "";
+	size_t begin = 0;
+	while (begin <= input.length())
+	{
+		const size_t end = input.find('|', begin);
+		result.push_back(input.substr(begin, end == string::npos ? string::npos : end - begin));
+		if (end == string::npos) break;
+		begin = end + 1;
+	}
+	return result;
+}
+}
+
 ////////////////////////////////////////////////////////////////////////////
 CUILobbyMP::CUILobbyMP()
-	: m_pUIEvents(NULL)
-	, m_pUIFunctions(NULL)
 {
 	pUILObbyMP = this;
 }
@@ -41,193 +117,17 @@ CUILobbyMP::CUILobbyMP()
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::InitEventSystem()
 {
-	if (!gEnv->pFlashUI)
-		return;
-
-	// events to send from this class to UI flowgraphs
-	m_pUIFunctions = gEnv->pFlashUI->CreateEventSystem("LobbyMP", IUIEventSystem::eEST_SYSTEM_TO_UI);
-	m_eventSender.Init(m_pUIFunctions);
-
-	{
-		SUIEventDesc evtDesc("ServerFound", "Triggered when server is found");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ServerId", "ID of the server");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("ServerName", "Name of the server");
-		m_eventSender.RegisterEvent<eUIE_ServerFound>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("PlayerList", "Triggered when GetPlayerList is fired");
-		evtDesc.SetDynamic("PlayerList", "List of players");
-		m_eventSender.RegisterEvent<eUIE_PlayerListReturn>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("PlayerIDList", "Triggered when GetPlayerList is fired");
-		evtDesc.SetDynamic("PlayerIDs", "List of player ids");
-		m_eventSender.RegisterEvent<eUIE_PlayerIdListReturn>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("InviteAccepted", "An invite to a game was accepted");
-		m_eventSender.RegisterEvent<eUIE_InviteAccepted>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("SearchStarted", "A lobby search query was started");
-		m_eventSender.RegisterEvent<eUIE_SearchStarted>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("SearchCompleted", "A lobby search query was completed");
-		m_eventSender.RegisterEvent<eUIE_SearchCompleted>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("NatTypeUpdated", "Triggered when new NAT info is available (psn/xlive)");
-		m_eventSender.RegisterEvent<eUIE_NatTypeUpdated>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("ShowLoadingDialog", "Requests to show loading dialog - when something takes longer then usual");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("LoadingDialog", "tag specifies which loading dialog");
-		m_eventSender.RegisterEvent<eUIE_ShowLoadingDialog>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("HideLoadingDialog", "Requests to hide a loading dialog - when something took longer then usual");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("LoadingDialog", "tag specifies which loading dialog");
-		m_eventSender.RegisterEvent<eUIE_HideLoadingDialog>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("LeaderboardEntry", "Triggered when ReadLeaderboard is fired");
-		evtDesc.SetDynamic("LeaderboardEntries", "Extra custom columns");
-		m_eventSender.RegisterEvent<eUIE_LeaderboardEntryReturn>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("GetFriendsCompleted", "Triggered when friends are found and stored in container");
-		m_eventSender.RegisterEvent<eUIE_GetFriendsCompleted>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("UserStatRead", "Triggered when a user stat is returned (from GetUserStats)");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of the stat");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Any>("Val", "Value of the stat");
-		m_eventSender.RegisterEvent<eUIE_UserStatRead>(evtDesc);
-	}
-
-	// events that can be sent from UI flowgraphs to this class
-	m_pUIEvents = gEnv->pFlashUI->CreateEventSystem("LobbyMP", IUIEventSystem::eEST_UI_TO_SYSTEM);
-	m_eventDispatcher.Init(m_pUIEvents, this, "CUILobbyMP");
-
-	{
-		SUIEventDesc evtDesc("HostGame", "Host a game, providing a map-path");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("LAN", "1: Lan, 0: Internet");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("MapPath", "path to desired map");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Gamerules", "desired Gamerules to be used");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::HostGame);
-	}
-
-
-	{
-		SUIEventDesc evtDesc("JoinGame", "Join a game");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("serverID", "provided from search servers");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::JoinGame);
-	}
-
-	{
-		SUIEventDesc evtDesc("MutePlayer", "Mutes a Player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("PlayerID", "the channel ID");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("shouldMute", "1=mute, 0 =unmute");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::MutePlayer);
-	}
-
-	{
-		SUIEventDesc evtDesc("LeaveGame", "Leave game session");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::LeaveGame);
-	}
-
-	{
-		SUIEventDesc evtDesc("SetMultiplayer", "Sets Multiplayer");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("isMultiplayer", "true: multiplayer - false: singleplayer");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::SetMultiplayer);
-	}
-
-	{
-		SUIEventDesc evtDesc("LockController", "Locks or Unlocks the exclusive controller index");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("LockController", "true: lock - false: unlock");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::LockController);
-	}
-
-	{
-		SUIEventDesc evtDesc("SearchGames", "Start quick-game with default settings");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("LAN", "1: LAN or 0: Internet");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::SearchGames);
-	}
-
-	{
-		SUIEventDesc evtDesc("AwardTrophy", "Test award trophy");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("TrophyNr", "Index of trophy");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::AwardTrophy);
-	}
-
-	{
-		SUIEventDesc evtDesc("GetPlayerlist", "Get list of all players in lobby");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::GetPlayerList);
-	}
-
-
-	{
-		SUIEventDesc evtDesc("ReadLeaderboard", "Read from leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("LeaderboardIdx", "Index of leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("Mode", "0=Top ranked, 1=From User");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("NrOfEntries", "How many rows you want to read");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::ReadLeaderBoard);
-	}
-
-	{
-		SUIEventDesc evtDesc("RegisterLeaderboard", "Register a leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("LeaderboardIdx", "Index of leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("NrOfColumns", "Nr of custom columns for this leaderboard");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::RegisterLeaderBoard);
-	}
-
-	{
-		SUIEventDesc evtDesc("WriteLeaderboard", "Write current player's score to a leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("LeaderboardIdx", "Index of leaderboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Params", "Delimiter: |  - Score, Custom col 1, Custom col 2,...");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::WriteLeaderBoard);
-	}
-
-
-	{
-		SUIEventDesc evtDesc("GetFriends", "Get online friends");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("Container", "Which container to fill up");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::GetFriends);
-	}
-
-	{
-		SUIEventDesc evtDesc("InviteFriend", "Get online friends");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("Container", "Which container to pick from");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("FriendIdx", "Index in the container");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::InviteFriends);
-	}
-
-	{
-		SUIEventDesc evtDesc("GetUserStats", "Get online stats");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUILobbyMP::GetUserStats);
-	}
-
-	gEnv->pFlashUI->RegisterModule(this, "CUILobbyMP");
+	if (GameUI::IGameUIService* const pService = LobbyMigration::GetService())
+		m_commandSubscription = pService->Subscribe(GameUI::Event::ExecuteCommand,
+			GameUI::Schema::Command, &CUILobbyMP::OnBusinessEvent, this);
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::UnloadEventSystem()
 {
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->UnregisterModule(this);
+	if (GameUI::IGameUIService* const pService = LobbyMigration::GetService())
+		pService->Unsubscribe(m_commandSubscription);
+	m_commandSubscription.Reset();
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -242,67 +142,121 @@ void CUILobbyMP::Reset()
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::ServerFound(SCrySessionSearchResult session, string sServerName)
 {
-	if (gEnv->pFlashUI)
-	{
-		m_eventSender.SendEvent<eUIE_ServerFound>((int)m_FoundServers.size(), sServerName);
-		m_FoundServers.push_back(session);
-	}
+	const LobbyMigration::TField fields[] = {
+		LobbyMigration::Text(GameUI::Field::Name, "Lobby.ServerFound"),
+		LobbyMigration::Integer(GameUI::Field::ServerId, static_cast<int64_t>(m_FoundServers.size())),
+		LobbyMigration::Text(GameUI::Field::Value, sServerName.c_str())
+	};
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
+	m_FoundServers.push_back(session);
 }
 
 ////////////////////////////////////////////////////////////////////////////
-void CUILobbyMP::PlayerListReturn(const SUIArguments& players, const SUIArguments& playerids)
+void CUILobbyMP::PlayerListReturn()
 {
-	if (gEnv->pFlashUI)
+	CGameLobby* const pGameLobby = g_pGame->GetGameLobby();
+	if (!pGameLobby)
+		return;
+	const SSessionNames sessions = pGameLobby->GetSessionNames();
+	for (uint i = 0; i < sessions.Size(); ++i)
 	{
-		m_eventSender.SendEvent<eUIE_PlayerListReturn>(players);
-		m_eventSender.SendEvent<eUIE_PlayerIdListReturn>(playerids);
+		const SSessionNames::SSessionName& player = sessions.m_sessionNames[i];
+		const LobbyMigration::TField fields[] = {
+			LobbyMigration::Text(GameUI::Field::Name, "Lobby.Player"),
+			LobbyMigration::Integer(GameUI::Field::Index, i),
+			LobbyMigration::Text(GameUI::Field::PlayerName, player.m_name),
+			LobbyMigration::Unsigned(GameUI::Field::PlayerId, player.m_conId.m_uid)
+		};
+		LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 	}
+	const LobbyMigration::TField completed[] = {
+		LobbyMigration::Text(GameUI::Field::Name, "Lobby.PlayerListCompleted"),
+		LobbyMigration::Integer(GameUI::Field::EntryCount, sessions.Size())
+	};
+	LobbyMigration::Publish(completed, CRY_ARRAY_COUNT(completed));
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::InviteAccepted()
 {
-	if (gEnv->pFlashUI)
-		m_eventSender.SendEvent<eUIE_InviteAccepted>();
+	const LobbyMigration::TField fields[] = { LobbyMigration::Text(GameUI::Field::Name, "Lobby.InviteAccepted") };
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::SearchStarted()
 {
-	if (gEnv->pFlashUI)
-		m_eventSender.SendEvent<eUIE_SearchStarted>();
+	const LobbyMigration::TField fields[] = { LobbyMigration::Text(GameUI::Field::Name, "Lobby.SearchStarted") };
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::SearchCompleted()
 {
-	if (gEnv->pFlashUI)
-		m_eventSender.SendEvent<eUIE_SearchCompleted>();
+	const LobbyMigration::TField fields[] = { LobbyMigration::Text(GameUI::Field::Name, "Lobby.SearchCompleted") };
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::ShowLoadingDialog(const  char* sLoadingDialog)
 {
-	if (gEnv->pFlashUI)
-		m_eventSender.SendEvent<eUIE_ShowLoadingDialog>(sLoadingDialog);
+	const LobbyMigration::TField fields[] = {
+		LobbyMigration::Text(GameUI::Field::Name, "Lobby.ShowLoadingDialog"),
+		LobbyMigration::Text(GameUI::Field::Value, sLoadingDialog)
+	};
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 };
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::HideLoadingDialog(const  char* sLoadingDialog)
 {
-	if (gEnv->pFlashUI)
-		m_eventSender.SendEvent<eUIE_HideLoadingDialog>(sLoadingDialog);
+	const LobbyMigration::TField fields[] = {
+		LobbyMigration::Text(GameUI::Field::Name, "Lobby.HideLoadingDialog"),
+		LobbyMigration::Text(GameUI::Field::Value, sLoadingDialog)
+	};
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 };
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::UpdateNatType()
 {
 	CGameBrowser *pGameBrowser = g_pGame->GetGameBrowser();
-	if(pGameBrowser && 	gEnv->pFlashUI)
+	if(pGameBrowser)
 	{
 		string natString = pGameBrowser->GetNatTypeString();
-		m_eventSender.SendEvent<eUIE_NatTypeUpdated>(natString);
+		const LobbyMigration::TField fields[] = {
+			LobbyMigration::Text(GameUI::Field::Name, "Lobby.NatTypeUpdated"),
+			LobbyMigration::Text(GameUI::Field::Value, natString.c_str())
+		};
+		LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 	}
+}
+
+void CUILobbyMP::OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+{
+	CUILobbyMP* const pThis = static_cast<CUILobbyMP*>(pUserData);
+	if (!pThis) return;
+	const string command = LobbyMigration::ReadText(event, GameUI::Field::Name);
+	if (command == "Lobby.HostGame")
+		pThis->HostGame(LobbyMigration::ReadBool(event, GameUI::Field::Lan), LobbyMigration::ReadText(event, GameUI::Field::MapPath), LobbyMigration::ReadText(event, GameUI::Field::GameRules));
+	else if (command == "Lobby.JoinGame") pThis->JoinGame(static_cast<unsigned int>(LobbyMigration::ReadInteger(event, GameUI::Field::ServerId)));
+	else if (command == "Lobby.MutePlayer") pThis->MutePlayer(static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::PlayerId)), LobbyMigration::ReadBool(event, GameUI::Field::Muted));
+	else if (command == "Lobby.LeaveGame") pThis->LeaveGame();
+	else if (command == "Lobby.SetMultiplayer") pThis->SetMultiplayer(LobbyMigration::ReadBool(event, GameUI::Field::Enabled));
+	else if (command == "Lobby.LockController") pThis->LockController(LobbyMigration::ReadBool(event, GameUI::Field::Enabled));
+	else if (command == "Lobby.SearchGames") pThis->SearchGames(LobbyMigration::ReadBool(event, GameUI::Field::Lan));
+	else if (command == "Lobby.AwardTrophy") pThis->AwardTrophy(static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::TrophyId)));
+	else if (command == "Lobby.GetPlayerList") pThis->GetPlayerList();
+	else if (command == "Lobby.ReadLeaderboard") pThis->ReadLeaderBoard(static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::LeaderboardId)), static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::Mode)), static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::EntryCount)));
+	else if (command == "Lobby.RegisterLeaderboard") pThis->RegisterLeaderBoard(LobbyMigration::ReadText(event, GameUI::Field::Value), static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::LeaderboardId)), static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::ColumnCount)));
+	else if (command == "Lobby.WriteLeaderboard")
+	{
+		const string values = LobbyMigration::ReadText(event, GameUI::Field::Columns);
+		pThis->WriteLeaderBoard(static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::LeaderboardId)), values.c_str());
+	}
+	else if (command == "Lobby.GetFriends") pThis->GetFriends(static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::ContainerId)));
+	else if (command == "Lobby.InviteFriend") pThis->InviteFriends(static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::ContainerId)), static_cast<int>(LobbyMigration::ReadInteger(event, GameUI::Field::FriendIndex)));
+	else if (command == "Lobby.GetUserStats") pThis->GetUserStats();
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -382,17 +336,7 @@ void CUILobbyMP::SearchGames(bool bLan)
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::GetPlayerList()
 {
-	CGameLobby* pGameLobby = g_pGame->GetGameLobby();
-	SSessionNames sessions = pGameLobby->GetSessionNames();
-	SUIArguments players, ids;
-	for (uint i = 0; i < sessions.Size(); i++)
-	{
-		SSessionNames::SSessionName &player = sessions.m_sessionNames[i];
-		players.AddArgument( string(player.m_name) );
-		ids.AddArgument(player.m_conId.m_uid);
-	}
-	
-	PlayerListReturn(players, ids);
+	PlayerListReturn();
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -522,7 +466,15 @@ void CUILobbyMP::GetFriendsCB(CryLobbyTaskID taskID, ECryLobbyError error, SFrie
 			}
 			m_FriendsMap[containerIdx] = userIDList;
 			
-			pUILObbyMP->m_eventSender.SendEvent<eUIE_GetFriendsCompleted>();
+			if (pUILObbyMP)
+			{
+				const LobbyMigration::TField fields[] = {
+					LobbyMigration::Text(GameUI::Field::Name, "Lobby.GetFriendsCompleted"),
+					LobbyMigration::Integer(GameUI::Field::ContainerId, containerIdx),
+					LobbyMigration::Integer(GameUI::Field::EntryCount, numFriends)
+				};
+				LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
+			}
 		}
 		else
 		{
@@ -583,9 +535,8 @@ void CUILobbyMP::WriteLeaderBoard(int leaderboardIdx, const char* values)
 	
 	ECryLobbyError Error;
 
-	SUIArguments args;
-	args.AddArguments(values, false);
-	int nrOfArgs = args.GetArgCount();
+	const std::vector<string> args = LobbyMigration::SplitPipe(values);
+	const int nrOfArgs = static_cast<int>(args.size());
 
 	if(nrOfArgs < 1)
 	{
@@ -600,22 +551,17 @@ void CUILobbyMP::WriteLeaderBoard(int leaderboardIdx, const char* values)
 		columns = new SCryStatsLeaderBoardUserColumn[nrOfArgs-1];
 		for(int i = 0; i < nrOfArgs-1; i++)
 		{
-			string val;
-			args.GetArg(i+1, val);
 			columns[i].columnID = i;
-			columns[i].data.m_int32 = atoi(val);
+			columns[i].data.m_int32 = atoi(args[i + 1].c_str());
 			columns[i].data.m_type = eCLUDT_Int32;	
 		}
 	}
-
-	string scoreValue;
-	args.GetArg(0, scoreValue);
 
 	SCryStatsLeaderBoardWrite leaderboard;
 	leaderboard.id = leaderboardIdx;
 	leaderboard.data.numColumns = nrOfArgs-1;
 	leaderboard.data.pColumns = columns;
-	leaderboard.data.score.score.m_int32 = atoi(scoreValue);
+	leaderboard.data.score.score.m_int32 = atoi(args[0].c_str());
 	leaderboard.data.score.score.m_type = eCLUDT_Int32;
 	leaderboard.data.score.id = 0;
 
@@ -672,7 +618,6 @@ void CUILobbyMP::ReadLeaderBoardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, 
 
 	for (int i = 0; i < Result->numRows; i++)
 	{
-		SUIArguments customColumns;
 		int32 score	= 0;
 
 		switch(Result->pRows[i].data.score.score.m_type)
@@ -693,8 +638,7 @@ void CUILobbyMP::ReadLeaderBoardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, 
 				}
 		}
 
-		customColumns.AddArgument(string(Result->pRows[i].name));
-		customColumns.AddArgument(score);
+		string customColumns;
 		
 		for (int j = 0; j < Result->pRows[i].data.numColumns; j++)
 		{
@@ -718,17 +662,26 @@ void CUILobbyMP::ReadLeaderBoardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, 
 					}
 			}
 			
-			customColumns.AddArgument(columnVal);
+			if (!customColumns.empty())
+				customColumns += '|';
+			customColumns += string().Format("%d", columnVal);
 		}
 
-		pUILObbyMP->LeaderboardEntryReturn(customColumns);
+		if (pUILObbyMP)
+			pUILObbyMP->LeaderboardEntryReturn(Result->pRows[i].name, score, customColumns);
 	}
 }
 
 ////////////////////////////////////////////////////////////////////////////
-void CUILobbyMP::LeaderboardEntryReturn(const SUIArguments& customColumns)
+void CUILobbyMP::LeaderboardEntryReturn(const char* playerName, int32 score, const string& customColumns)
 {
-	m_eventSender.SendEvent<eUIE_LeaderboardEntryReturn>(customColumns);
+	const LobbyMigration::TField fields[] = {
+		LobbyMigration::Text(GameUI::Field::Name, "Lobby.LeaderboardEntry"),
+		LobbyMigration::Text(GameUI::Field::PlayerName, playerName),
+		LobbyMigration::Integer(GameUI::Field::Amount, score),
+		LobbyMigration::Text(GameUI::Field::Columns, customColumns.c_str())
+	};
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -759,9 +712,14 @@ void CUILobbyMP::GetUserStats()
 		gEnv->pLobby->GetLobbyService(eCLS_Online)->GetStats()->StatsReadUserData(user, NULL, CUILobbyMP::ReadUserDataCallback, this);
 }
 
-void CUILobbyMP::SendUserStat(SUIArguments& arg)
+void CUILobbyMP::SendUserStat(const char* name, const Cry::FairyGUI::SFairyGuiBusinessValue& value)
 {
-	m_eventSender.SendEvent<eUIE_UserStatRead>(arg);
+	const LobbyMigration::TField fields[] = {
+		LobbyMigration::Text(GameUI::Field::Name, "Lobby.UserStatRead"),
+		LobbyMigration::Text(GameUI::Field::StatName, name),
+		{ GameUI::Field::StatValue, value }
+	};
+	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
 
 void CUILobbyMP::ReadUserDataCallback(CryLobbyTaskID taskID, ECryLobbyError error, SCryLobbyUserData* pData, uint32 numData, void* pArg)
@@ -769,21 +727,22 @@ void CUILobbyMP::ReadUserDataCallback(CryLobbyTaskID taskID, ECryLobbyError erro
 	// 3 - ignore the checksum and version number of the stats (these are added for the profile manager)
 	for (int i = 3; i < numData; i++)
 	{
-			SUIArguments arg;
-			arg.AddArgument( pData[i].m_id.c_str() );
-
-			switch(pData[i].m_type)
-			{
-			case eCLUDT_Float32:
-				arg.AddArgument(pData[i].m_f32);
-				break;
-			case eCLUDT_Int32:
-				arg.AddArgument(pData[i].m_int32);
-				break;
-			}
+		Cry::FairyGUI::SFairyGuiBusinessValue value;
+		switch(pData[i].m_type)
+		{
+		case eCLUDT_Float32:
+			value = Cry::FairyGUI::SFairyGuiBusinessValue::Number(pData[i].m_f32);
+			break;
+		case eCLUDT_Int32:
+			value = Cry::FairyGUI::SFairyGuiBusinessValue::SignedInteger(pData[i].m_int32);
+			break;
+		default:
+			continue;
+		}
 
 			CUILobbyMP* pInstance = (CUILobbyMP*)(pArg);
-			pInstance->SendUserStat(arg);
+			if (pInstance)
+				pInstance->SendUserStat(pData[i].m_id.c_str(), value);
 		}
 }
 

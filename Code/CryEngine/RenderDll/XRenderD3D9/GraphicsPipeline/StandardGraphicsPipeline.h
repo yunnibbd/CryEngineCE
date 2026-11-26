@@ -56,6 +56,8 @@ public:
 	void         Resize(int renderWidth, int renderHeight) final;
 	void         Update(EShaderRenderingFlags renderingFlags) final;
 	void         Execute() final;
+	bool         HasPendingScreenOverlays(uint64 displayContext) const final;
+	void         ExecuteScreenOverlays() final;
 	void         ShutDown() final;
 
 private:

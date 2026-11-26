@@ -19,6 +19,7 @@
  <Job input="*.caf" assettypes="caf,Animation" />
  <Job input="*.wav" assettypes="wav,Sound" />
  <Job input="*.ogg" assettypes="ogg,Sound" />
+	<Job input="*.fui" assettypes="fui,FairyGUIPackage" />
  <Job input="*.cax" assettypes="cax,GeometryCache" />
  <Job input="*.pfx" assettypes="pfx,Particles" />
  <Job input="*.cs" assettypes="cs,CSharpScript" />

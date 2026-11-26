@@ -31,6 +31,7 @@ public:
 	CImageNode* ImageNode() const { return m_imageNode.get(); }
 	CGObject* Content() const { return m_loadedContent.get(); }
 	bool SetTexturePath(const char* path, bool premultipliedAlpha = true);
+	bool SetFillMode(uint8_t fillMode);
 	void RefreshLayout();
 
 	uint8_t HorizontalAlign() const { return m_horizontalAlign; }

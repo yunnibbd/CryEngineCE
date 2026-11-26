@@ -562,7 +562,6 @@ public:
 		menuReload_Scripts->AddCommand("entity.reload_all_scripts");
 		menuReload_Scripts->AddCommand("game.reload_item_scripts");
 		menuReload_Scripts->AddCommand("ai.reload_all_scripts");
-		menuReload_Scripts->AddCommand("ui.reload_all_scripts");
 		menuAdvanced->AddCommand("entity.compile_scripts");
 		menuAdvanced->addAction(actionReduce_Working_Set);
 		menuAdvanced->AddCommand("level.update_procedural_vegetation");

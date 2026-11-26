@@ -3,16 +3,16 @@
 本文档记录 `FairyGUI_CPP_Runtime_Plan.md` 对应的可重复验证入口。运行时保持
 `OPTION_FAIRYGUI=OFF` 默认值；Gate 7 要求真实项目经过至少一个发布周期后才能改变默认值。
 
-## 当前验证状态（2026-07-31）
+## 当前验证状态（2026-08-02）
 
 | 项目 | 状态 | 说明 |
 |---|---|---|
 | Format、Runtime、CryFairyGUI 插件和 UI2D 渲染协议 | 已实现 | Runtime 不包含图形 API 或 RenderDll 私有头；UI_Composite、离屏 RenderTarget、强引用表、设备重建和 Fence 安全的瞬态目标复用已接入；高级延期能力会显式返回不支持，不会静默降级。 |
-| Windows MSVC 构建矩阵 | 通过 | 严格轴为 Scaleform OFF、Unity OFF、PCH OFF；兼容轴为 Scaleform ON、Unity ON、PCH ON。Profile 动态/静态插件及 D3D11、D3D12、Vulkan Target 均通过。 |
-| Windows Unit/CTest | 通过 | MSVC Profile、MSVC Debug 与 clang-cl Profile 下均为 160 个单元测试通过；`fairygui` 标签的 4 个 CTest 在各验证配置中全部通过。 |
+| Windows MSVC 构建矩阵 | 通过 | Scaleform/Flash 已从仓库移除；Unity/PCH ON/ON 与 OFF/OFF、Profile 动态/静态、Dedicated Server 及 D3D11、D3D12、Vulkan Target 均通过。Debug 覆盖 Sandbox 和运行时产品，Release 覆盖实际运行时产品目标。 |
+| Windows Unit/CTest | 通过 | MSVC Debug、Profile、Release、Unity/PCH OFF/OFF 与静态链接配置下均为 202 个单元测试通过；既有 `fairygui` CTest 入口继续保留。 |
 | FairyGUI OFF 与 Dedicated Server 隔离 | 通过 | 两种解决方案均不生成 FairyGUI Target。 |
 | 依赖、架构和资产固定检查 | 通过 | 无 Qt、MFC、ATL、Python、FairyGUI Editor、Cocos2d-x、Scaleform/GFx 运行时依赖；固定测试资产 Hash 通过；HarfBuzz 14.2.1 与 SheenBidi 3.0.0 的源码、许可证、固定提交、归档 Hash 和离线 CMake 接线由 CTest 检查。 |
-| Windows clang-cl 补充编译 | 通过 | Profile、Scaleform OFF、Unity OFF、PCH OFF、Sandbox OFF；Format、Runtime、UI2D FramePool 和 160 个 Unit 已通过。该轴仍不是 Linux/macOS 门禁的替代品。 |
+| Windows clang-cl 补充编译 | 通过 | Profile、Unity OFF、PCH OFF、Sandbox OFF；Format、Runtime、UI2D FramePool 和当时基线的 160 个 Unit 已通过。该历史结果仍不是 Linux/macOS 门禁的替代品。 |
 | GNU C++ 便携层补充编译 | 通过 | 独立于 CryEngine 平台宏的 Portable CMake 入口使用 MinGW-w64 GCC 13.1 编译完整 Format/Runtime 与纯 C++ Unit；修复了 `UBBParser.h` 缺失直接 `<cstdint>` 依赖。该轴用于尽早发现 GNU 编译问题，仍不替代 Linux ABI、Sanitizer 或 macOS 门禁。 |
 | Windows LLVM ASan/libFuzzer 补充门禁 | 通过 | LLVM 22.1.4 clang-cl AddressSanitizer 下 160 个 Unit 通过；FUI Package Parser 的 300 秒 libFuzzer 实测执行 4,841,606 次输入、覆盖 520 个区域/1,306 个特征，未发现崩溃或 ASan 错误。该结果不替代 Linux ASan+UBSan。 |
 | Windows LLVM GNU 驱动 ASan/UBSan 补充门禁 | 通过 | LLVM 22.1.4 `clang++` 使用 `-fsanitize=address,undefined` 编译完整 Format/Runtime，160 个 Unit 全部通过。Sanitizer 构建让 compiler-rt 独占全局分配拦截，精确堆分配计数仍由非 Sanitizer 性能门禁负责。该结果不替代 Linux ABI 与 LeakSanitizer。 |
@@ -68,8 +68,8 @@
 
 脚本验证：
 
-- Scaleform OFF、Unity OFF、PCH OFF 严格轴下的 Unit、Validator、插件和三个渲染后端。
-- Scaleform ON、Unity ON、PCH ON 兼容轴下的 Unit、插件和三个渲染后端。
+- 旧 Adobe UI 零残留、Unity OFF、PCH OFF 严格轴下的 Unit、Validator、插件和三个渲染后端。
+- Unity ON、PCH ON 主轴下的 Unit、插件和三个渲染后端；不再存在 Scaleform ON 兼容轴。
 - MSVC Debug Unit/CTest；独立测试程序使用 `FORCE_STANDARD_ASSERT`，不要求链接完整 CrySystem 断言实现。
 - 动态插件与 `OPTION_STATIC_LINKING=ON` 静态插件。
 - Dedicated Server 和 FairyGUI OFF 的解决方案都不生成任何 FairyGUI Target。

@@ -7,14 +7,25 @@
 #include "FlowWeaponCustomizationNodes.h"
 #include "GameRules.h"
 #include "EquipmentLoadout.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+
+namespace WeaponCustomizationMigration
+{
+constexpr const char* Delimiter = "|";
+
+void AppendArgument(string& output, const char* value)
+{
+	if (!output.empty())
+		output += Delimiter;
+	output += value ? value : "";
+}
+}
 
 //--------------------------------------------------------------------------------------------
-CFlashUIInventoryNode::~CFlashUIInventoryNode()
+CUIInventoryNode::~CUIInventoryNode()
 {
 }
 
-void CFlashUIInventoryNode::GetConfiguration( SFlowNodeConfig &config )
+void CUIInventoryNode::GetConfiguration( SFlowNodeConfig &config )
 {
 	static const SInputPortConfig in_config[] = {
 		InputPortConfig_Void( "Call", "Calls the function" ),
@@ -23,7 +34,7 @@ void CFlashUIInventoryNode::GetConfiguration( SFlowNodeConfig &config )
 
 	static const SOutputPortConfig out_config[] = {
 		OutputPortConfig_Void( "OnCall", "Triggered if this node starts the action" ),
-		OutputPortConfig<string>( "Args", UIARGS_DEFAULT_DELIMITER_NAME " separated argument string" ),
+		OutputPortConfig<string>( "Args", "pipe separated argument string" ),
 		{0}
 	};
 
@@ -31,12 +42,12 @@ void CFlashUIInventoryNode::GetConfiguration( SFlowNodeConfig &config )
 	config.nFlags |= EFLN_TARGET_ENTITY;
 	config.pInputPorts = in_config;
 	config.pOutputPorts = out_config;
-	config.sDescription = "Outputs the players inventory as a " UIARGS_DEFAULT_DELIMITER_NAME " separated string for UI processing";
+	config.sDescription = "Outputs the players inventory as a pipe separated string for UI processing";
 	config.SetCategory(EFLN_APPROVED);
 }
 
 
-void CFlashUIInventoryNode::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
+void CUIInventoryNode::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
 {
 	if(event == eFE_Activate && IsPortActive(pActInfo, 0))
 	{
@@ -46,7 +57,7 @@ void CFlashUIInventoryNode::ProcessEvent( EFlowEvent event, SActivationInfo *pAc
 			IInventory* pInventory = pActor->GetInventory();
 			if(pInventory)
 			{
-				SUIArguments args;
+				string args;
 				int inv_cap = gEnv->pConsole->GetCVar("i_inventory_capacity")->GetIVal();
 				for (int i = 0; i < inv_cap; i++)
 				{
@@ -66,31 +77,31 @@ void CFlashUIInventoryNode::ProcessEvent( EFlowEvent event, SActivationInfo *pAc
 
 							if(pItem && pItem->CanSelect())
 							{
-								args.AddArgument(weaponName);
+								WeaponCustomizationMigration::AppendArgument(args, weaponName);
 							}
 						}
 					}
 				}
 
 				ActivateOutput(pActInfo, eO_OnCall, true);
-				ActivateOutput(pActInfo, eO_Args, string(args.GetAsString()));
+				ActivateOutput(pActInfo, eO_Args, args);
 			}
 		}
 	}
 }
 
 
-CFlashUIInventoryNode::CFlashUIInventoryNode( SActivationInfo * pActInfo )
+CUIInventoryNode::CUIInventoryNode( SActivationInfo * pActInfo )
 {
 
 }
 
 //--------------------------------------------------------------------------------------------
-CFlashUIGetEquippedAccessoriesNode::~CFlashUIGetEquippedAccessoriesNode()
+CUIGetEquippedAccessoriesNode::~CUIGetEquippedAccessoriesNode()
 {
 }
 
-void CFlashUIGetEquippedAccessoriesNode::GetConfiguration( SFlowNodeConfig &config )
+void CUIGetEquippedAccessoriesNode::GetConfiguration( SFlowNodeConfig &config )
 {
 	static const SInputPortConfig in_config[] = {
 		InputPortConfig_Void( "Call", "Calls the function" ),
@@ -100,7 +111,7 @@ void CFlashUIGetEquippedAccessoriesNode::GetConfiguration( SFlowNodeConfig &conf
 
 	static const SOutputPortConfig out_config[] = {
 		OutputPortConfig_Void( "OnCall", "Triggered if this node starts the action" ),
-		OutputPortConfig<string>( "Args", UIARGS_DEFAULT_DELIMITER_NAME " separated argument string" ),
+		OutputPortConfig<string>( "Args", "pipe separated argument string" ),
 		{0}
 	};
 
@@ -108,11 +119,11 @@ void CFlashUIGetEquippedAccessoriesNode::GetConfiguration( SFlowNodeConfig &conf
 	config.nFlags |= EFLN_TARGET_ENTITY;
 	config.pInputPorts = in_config;
 	config.pOutputPorts = out_config;
-	config.sDescription = "Outputs all equipped accessories in a " UIARGS_DEFAULT_DELIMITER_NAME " separated string";
+	config.sDescription = "Outputs all equipped accessories in a pipe separated string";
 	config.SetCategory(EFLN_APPROVED);
 }
 
-void CFlashUIGetEquippedAccessoriesNode::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
+void CUIGetEquippedAccessoriesNode::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
 {
 	if(event == eFE_Activate && IsPortActive(pActInfo, 0))
 	{
@@ -140,7 +151,7 @@ void CFlashUIGetEquippedAccessoriesNode::ProcessEvent( EFlowEvent event, SActiva
 					if(pWeapon)
 					{
 						//All equipped accessories for this weapon weapons
-						accessories = static_cast<CItem*>(pWeapon)->GetAttachedAccessoriesString(UIARGS_DEFAULT_DELIMITER);
+						accessories = static_cast<CItem*>(pWeapon)->GetAttachedAccessoriesString(WeaponCustomizationMigration::Delimiter);
 					}
 				}
 			}
@@ -153,11 +164,11 @@ void CFlashUIGetEquippedAccessoriesNode::ProcessEvent( EFlowEvent event, SActiva
 }
 
 //--------------------------------------------------------------------------------------------
-CFlashUIGetCompatibleAccessoriesNode ::~CFlashUIGetCompatibleAccessoriesNode ()
+CUIGetCompatibleAccessoriesNode ::~CUIGetCompatibleAccessoriesNode ()
 {
 }
 
-void CFlashUIGetCompatibleAccessoriesNode ::GetConfiguration( SFlowNodeConfig &config )
+void CUIGetCompatibleAccessoriesNode ::GetConfiguration( SFlowNodeConfig &config )
 {
 	static const SInputPortConfig in_config[] = {
 		InputPortConfig_Void( "Call", "Calls the function" ),
@@ -167,7 +178,7 @@ void CFlashUIGetCompatibleAccessoriesNode ::GetConfiguration( SFlowNodeConfig &c
 
 	static const SOutputPortConfig out_config[] = {
 		OutputPortConfig_Void( "OnCall", "Triggered if this node starts the action" ),
-		OutputPortConfig<string>( "Args", UIARGS_DEFAULT_DELIMITER_NAME " separated argument string" ),
+		OutputPortConfig<string>( "Args", "pipe separated argument string" ),
 		{0}
 	};
 
@@ -175,11 +186,11 @@ void CFlashUIGetCompatibleAccessoriesNode ::GetConfiguration( SFlowNodeConfig &c
 	config.nFlags |= EFLN_TARGET_ENTITY;
 	config.pInputPorts = in_config;
 	config.pOutputPorts = out_config;
-	config.sDescription = "Outputs the all compatible accessories for a weapon in a " UIARGS_DEFAULT_DELIMITER_NAME " separated string";
+	config.sDescription = "Outputs the all compatible accessories for a weapon in a pipe separated string";
 	config.SetCategory(EFLN_APPROVED);
 }
 
-void CFlashUIGetCompatibleAccessoriesNode ::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
+void CUIGetCompatibleAccessoriesNode ::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
 {
 	if(event == eFE_Activate && IsPortActive(pActInfo, 0))
 	{
@@ -208,13 +219,13 @@ void CFlashUIGetCompatibleAccessoriesNode ::ProcessEvent( EFlowEvent event, SAct
 						//All compatible accessories for this weapon
 						const DynArray<string> pCompatibleAccessoriesVec = pWeapon->GetCompatibleAccessories();
 
-						SUIArguments args;
+						string args;
 						DynArray<string>::const_iterator it;
 						for (it = pCompatibleAccessoriesVec.begin(); it != pCompatibleAccessoriesVec.end(); ++it)
 						{
-							args.AddArgument(*it);
+							WeaponCustomizationMigration::AppendArgument(args, it->c_str());
 						}
-						ActivateOutput(pActInfo, eO_Args, string(args.GetAsString()));
+						ActivateOutput(pActInfo, eO_Args, args);
 					}
 				}
 			}
@@ -225,11 +236,11 @@ void CFlashUIGetCompatibleAccessoriesNode ::ProcessEvent( EFlowEvent event, SAct
 }
 
 //--------------------------------------------------------------------------------------------
-CFlashUICheckAccessoryState ::~CFlashUICheckAccessoryState ()
+CUICheckAccessoryState ::~CUICheckAccessoryState ()
 {
 }
 
-void CFlashUICheckAccessoryState ::GetConfiguration( SFlowNodeConfig &config )
+void CUICheckAccessoryState ::GetConfiguration( SFlowNodeConfig &config )
 {
 	static const SInputPortConfig in_config[] = {
 		InputPortConfig_Void( "Call", "Calls the function" ),
@@ -253,7 +264,7 @@ void CFlashUICheckAccessoryState ::GetConfiguration( SFlowNodeConfig &config )
 	config.SetCategory(EFLN_APPROVED);
 }
 
-void CFlashUICheckAccessoryState ::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
+void CUICheckAccessoryState ::ProcessEvent( EFlowEvent event, SActivationInfo *pActInfo )
 {
 	if(event == eFE_Activate && IsPortActive(pActInfo, 0))
 	{
@@ -364,8 +375,8 @@ void CSetEquipmentLoadoutNode ::ProcessEvent( EFlowEvent event, SActivationInfo 
 }
 
 //--------------------------------------------------------------------------------------------
-REGISTER_FLOW_NODE( "UI:WeaponCustomization:CheckAccessoryState", CFlashUICheckAccessoryState  );
-REGISTER_FLOW_NODE( "UI:WeaponCustomization:CompatibleAccessories", CFlashUIGetCompatibleAccessoriesNode  );
-REGISTER_FLOW_NODE( "UI:WeaponCustomization:GetEquippedAccessories", CFlashUIGetEquippedAccessoriesNode );
-REGISTER_FLOW_NODE( "UI:WeaponCustomization:GetInventoryForUI", CFlashUIInventoryNode );
+REGISTER_FLOW_NODE( "UI:WeaponCustomization:CheckAccessoryState", CUICheckAccessoryState  );
+REGISTER_FLOW_NODE( "UI:WeaponCustomization:CompatibleAccessories", CUIGetCompatibleAccessoriesNode  );
+REGISTER_FLOW_NODE( "UI:WeaponCustomization:GetEquippedAccessories", CUIGetEquippedAccessoriesNode );
+REGISTER_FLOW_NODE( "UI:WeaponCustomization:GetInventoryForUI", CUIInventoryNode );
 REGISTER_FLOW_NODE( "Game:MP:SetEquipmentLoadout", CSetEquipmentLoadoutNode );

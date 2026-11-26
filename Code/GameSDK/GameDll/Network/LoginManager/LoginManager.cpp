@@ -306,10 +306,6 @@ void CLoginManager::FinishLogin()
 {
 	if ((AreAnyFlagsSet(eLF_SwitchGameTypeWhenSignedIn) || (g_pGame->GetInviteAcceptedState() == CGame::eIAS_WaitForInitMultiplayer)) && !gEnv->bMultiplayer)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-		pFlashMenu->Execute(CFlashFrontEnd::eFECMD_switch_game, "multiplayer");
-#endif
 	}
 	else
 	{
@@ -342,9 +338,6 @@ void CLoginManager::OnDisplayCreateAccount()
 #if (defined(XENON) || defined(PS3))
 	bool bOnCreateScreen = false;
 	const char *pCreateAccountScreen = 	"blaze_console_login"; // Console goes to login as it can do associate account too
-#if 0 // old frontend
-	bOnCreateScreen = ((g_pGame->GetFlashMenu()->GetCurrentMenuScreen() == eFFES_blaze_console_login) || (g_pGame->GetFlashMenu()->GetCurrentMenuScreen() == eFFES_blaze_console_create));
-#endif
 	if (!bOnCreateScreen) // Consoles shouldn't go back to login, if already on a create screen (likely set in OnCreateAccountError())
 	{
 		if (!Menu_GoToPage(pCreateAccountScreen))
@@ -689,13 +682,6 @@ bool CLoginManager::Menu_GoToPage( const char *pPage )
 {
 	if (AreAnyFlagsSet(eLF_DriveMenu))
 	{
-#if 0 // old frontend
-		g_pGame->GetFlashFrontEnd()->Execute(CFlashFrontEnd::eFECMD_gotoPageClearStack, pPage);
-
-		// We're in a non-silent login, remove any pending second login since we don't need it anymore
-		RemoveFlag(eLF_NeedToLogin);
-
-#endif
 		return true;
 	}
 	else
@@ -770,15 +756,8 @@ void CLoginManager::LoginProcessCallback( CryLobbyTaskID taskID, ECryLobbyError 
 		{
 			if( pThis->AreAnyFlagsSet( eLF_DriveMenu ) )
 			{
-#if 0 // old frontend
-				TFlashFrontEndPtr pFlashMenu = g_pGame->GetFlashFrontEnd();
-#endif
 				CErrorHandling *pErrorHandling = CErrorHandling::GetInstance();
-#if 0 // old frontend
-				if (pFlashMenu && pErrorHandling)
-#else
 				if (pErrorHandling)
-#endif
 				{
 					pErrorHandling->OnLeaveMultiplayer(CErrorHandling::eEMR_SignInFailed);
 
@@ -801,10 +780,6 @@ void CLoginManager::LoginProcessCallback( CryLobbyTaskID taskID, ECryLobbyError 
 							pErrorHandling->OnFatalError(CErrorHandling::eFE_InternetDisabled);
 							break;
 						case eCLE_CableNotConnected:
-#if 0 // old frontend
-							// On cable pulls, the returning to main menu is handled by the GameLobbyManager and CMPMenuHub, if there is no MPMenu yet, then we'll do it.
-							bExecuteMenuChange = !pFlashMenu->GetMPMenu();
-#endif
 							break;
 						case eCLE_ServiceNotConnected:
 							pErrorHandling->OnFatalError(CErrorHandling::eFE_PlatformServiceNotSignedIn);
@@ -826,17 +801,11 @@ void CLoginManager::LoginProcessCallback( CryLobbyTaskID taskID, ECryLobbyError 
 							{
 								g_pGame->InvalidateInviteData();
 							}
-#if 0 // old frontend
-							pFlashMenu->Execute(CFlashFrontEnd::eFECMD_switch_game, "singleplayer");
-#endif
 						}
 						else
 						{
 							if (g_pGame->HasExclusiveControllerIndex())
 							{
-#if 0 // old frontend
-								pFlashMenu->Execute(CFlashFrontEnd::eFECMD_gotoPageClearStack, "main");
-#endif
 							}
 						}
 					}
@@ -845,9 +814,6 @@ void CLoginManager::LoginProcessCallback( CryLobbyTaskID taskID, ECryLobbyError 
 #if ! defined (DEDICATED_SERVER)
 				if( g_pGameCVars->g_enableInitialLoginSilent )
 				{
-#if 0 // old frontend
-					g_pGame->GetFlashFrontEnd()->EndEarlyLogin();
-#endif
 				}
 #endif //! defined (DEDICATED_SERVER)
 

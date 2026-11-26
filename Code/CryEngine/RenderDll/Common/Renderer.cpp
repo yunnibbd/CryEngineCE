@@ -21,8 +21,6 @@
 #include "RendElements/CRELensOptics.h"
 
 #include "RendElements/OpticsFactory.h"
-#include "IntroMovieRenderer.h"
-
 #include <Cry3DEngine/IGeomCache.h>
 #include <Cry3DEngine/ITimeOfDay.h>
 
@@ -31,8 +29,6 @@
 
 #include "RenderView.h"
 #include "CompiledRenderObject.h"
-#include "../Scaleform/ScaleformRender.h"
-
 #include "Shaders/ShaderPublicParams.h"
 
 #define PROCESS_TEXTURES_IN_PARALLEL
@@ -142,8 +138,6 @@ void CRenderer::InitRenderer()
 		gRenDev = this;
 	m_cEF.m_Bin.m_pCEF = &m_cEF;
 
-	m_pIntroMovieRenderer = 0;
-
 	m_bShaderCacheGen      = false;
 	m_bSystemResourcesInit = 0;
 
@@ -177,9 +171,6 @@ void CRenderer::InitRenderer()
 	m_pSpriteInds  = NULL;
 
 	CRendererCVars::InitCVars();
-#if RENDERER_SUPPORT_SCALEFORM
-	CScaleformPlayback::InitCVars();
-#endif
 
 	// need to do this because the registering process can modify the default value (getting it from the .cfg) and will not notify the call back
 	SetShadowJittering(CV_r_shadow_jittering);
@@ -326,69 +317,14 @@ void CRenderer::PostInit()
 
 	if (!m_bShaderCacheGen)
 	{
-		ICVar* pIntroMoviesDuringInit = gEnv->pConsole->GetCVar("sys_intromoviesduringinit");
-		bool   bIntroMoviesDuringInit = pIntroMoviesDuringInit ? pIntroMoviesDuringInit->GetIVal() != 0 : false;
-
 		// Create system resources while in fast load phase
-		if (bIntroMoviesDuringInit == false)    // don't create resources here when we have a movies during init, else we get concurrent device context access
+		if (ISystemUserCallback* pUserCallback = gEnv->pSystem->GetUserCallback())
 		{
-			if (ISystemUserCallback* pUserCallback = gEnv->pSystem->GetUserCallback())
-			{
-				pUserCallback->OnInitProgress("Compiling default renderer resources...");
-			}
-
-			gEnv->pRenderer->InitSystemResources(FRR_SYSTEM_RESOURCES);
+			pUserCallback->OnInitProgress("Compiling default renderer resources...");
 		}
+
+		gEnv->pRenderer->InitSystemResources(FRR_SYSTEM_RESOURCES);
 	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-
-#define INTRO_MOVIES_PAK "_fastload/IntroMovies.pak"
-#define USE_INTRO_MOVIES 1               // Change this if your title uses this pak, otherwise "normal" Movies.pak is assumed
-
-void CRenderer::StartRenderIntroMovies()
-{
-	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
-	MEMSTAT_CONTEXT(EMemStatContextType::Other, "Staer Render Intro Movie");
-	assert(m_pIntroMovieRenderer == 0);
-
-#if USE_INTRO_MOVIES
-	// Make sure intro pak is valid and excistion else don't bother rendering them
-	if (!gEnv->pCryPak->OpenPack(PathUtil::GetGameFolder(), INTRO_MOVIES_PAK,
-	                             ICryPak::FLAGS_PAK_IN_MEMORY))
-		return;
-
-	gEnv->pCryPak->LoadPakToMemory(INTRO_MOVIES_PAK, ICryPak::eInMemoryPakLocale_GPU);
-#endif
-	m_pIntroMovieRenderer = new CIntroMovieRenderer;
-	m_pIntroMovieRenderer->Initialize();
-
-	StartLoadtimeFlashPlayback(m_pIntroMovieRenderer);
-}
-
-void CRenderer::StopRenderIntroMovies(bool bWaitForFinished)
-{
-	if (m_pIntroMovieRenderer == 0)
-		return;
-
-	if (bWaitForFinished)
-	{
-		m_pIntroMovieRenderer->WaitForCompletion();
-	}
-
-	StopLoadtimeFlashPlayback();
-	SAFE_DELETE(m_pIntroMovieRenderer);
-#if USE_INTRO_MOVIES
-	// we don't need the intro movies in memory anymore
-	gEnv->pCryPak->LoadPakToMemory(INTRO_MOVIES_PAK, ICryPak::eInMemoryPakLocale_Unload);
-	gEnv->pCryPak->ClosePack(INTRO_MOVIES_PAK, 0);
-#endif
-}
-
-bool CRenderer::IsRenderingIntroMovies() const
-{
-	return (m_pIntroMovieRenderer != NULL);
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -1087,8 +1023,6 @@ void CRenderer::FreeSystemResources(int nFlags)
 
 	CTimeValue tBegin = gEnv->pTimer->GetAsyncTime();
 
-	StopLoadtimeFlashPlayback();
-
 #if !defined(_RELEASE)
 	ClearDrawCallsInfo();
 #endif
@@ -1527,14 +1461,6 @@ ITexture* CRenderer::EF_LoadTexture(const char* szName, const uint32 flags)
 	}
 
 	return NULL;
-}
-
-IDynTextureSource* CRenderer::EF_LoadDynTexture(const char* dynsourceName, bool sharedRT)
-{
-	if (sharedRT)
-		return new CFlashTextureSourceSharedRT(dynsourceName, NULL);
-
-	return new CFlashTextureSource(dynsourceName, NULL);
 }
 
 bool SShaderItem::Update()
@@ -2622,17 +2548,6 @@ void CRenderer::EF_QueryImpl(ERenderQueryTypes eQuery, void* pInOut0, uint32 nIn
 	case EFQ_SetDynTexSourceLayerInfo:
 		{
 			CDynTextureSourceLayerActivator::LoadLevelInfo();
-		}
-		break;
-
-	case EFQ_SetDynTexSourceSharedRTDim:
-		{
-			if (pInOut0)
-			{
-				int p0 = ReadQueryParameter<int>(pInOut0, nInOutSize0);
-				int p1 = ReadQueryParameter<int>(pInOut1, nInOutSize1);
-				CFlashTextureSourceSharedRT::SetSharedRTDim(p0, p1);
-			}
 		}
 		break;
 
@@ -3774,8 +3689,6 @@ void SRenderStatistics::Finish()
 	{
 		m_Summary.frameTime = iTimer->GetRealFrameTime();
 		m_Summary.renderTime += m_Summary.miscTime;
-		m_Summary.renderTime += m_Summary.flashTime;
-
 		// BK: We need a way of getting gpu frame time in release, without gpu timers
 		// for now we just use overall frame time
 #if CRY_PLATFORM_DURANGO

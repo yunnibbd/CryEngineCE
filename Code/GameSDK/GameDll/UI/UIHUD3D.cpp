@@ -18,6 +18,8 @@
 #include <Cry3DEngine/IMaterial.h>
 
 #include "UIManager.h"
+#include "GameUI/GameUIContracts.h"
+#include "GameUI/IGameUIService.h"
 #include "UI/HUD/HUDEventDispatcher.h"
 
 #include "Game.h"
@@ -51,9 +53,6 @@ void CUIHUD3D::InitEventSystem()
 	if (gEnv->pSystem)
 		gEnv->pSystem->GetISystemEventDispatcher()->RegisterListener(this, "CUIHUD3D");
 
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->RegisterModule(this, "CUIHUD3D");
-
 	m_Offsets.push_back(SHudOffset(1.2f, 1.4f, -0.2f));
 	m_Offsets.push_back(SHudOffset(1.33f, 1.3f, -0.1f));
 	m_Offsets.push_back(SHudOffset(1.6f, 1.1f, -0.1f));
@@ -75,8 +74,6 @@ void CUIHUD3D::UnloadEventSystem()
 		gEnv->pEntitySystem->RemoveEntityEventListener(m_HUDRootEntityId, ENTITY_EVENT_DONE, this);
 	}
 
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->UnregisterModule(this);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -85,7 +82,11 @@ void CUIHUD3D::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lpara
 	switch (event)
 	{
 	case ESYSTEM_EVENT_LEVEL_GAMEPLAY_START:
-		SpawnHudEntities();
+		// FairyGUI draws the HUD. The original HUD prefab would place untextured
+		// camera-facing meshes directly in the player's view.
+		RemoveHudEntities();
+		OnVisCVarChange(nullptr);
+		CHUDEventDispatcher::CallEvent(SHUDEvent(eHUDEvent_OnHUDLoadDone));
 		break;
 	case ESYSTEM_EVENT_LEVEL_LOAD_RESUME_GAME:
 	case ESYSTEM_EVENT_LEVEL_UNLOAD:
@@ -111,115 +112,8 @@ void CUIHUD3D::OnEntityEvent(IEntity* pEntity, const SEntityEvent& event)
 ////////////////////////////////////////////////////////////////////////////
 void CUIHUD3D::UpdateView(const SViewParams& viewParams)
 {
-	CActor* pLocalPlayer = (CActor*)g_pGame->GetIGameFramework()->GetClientActor();
-
-	if (gEnv->IsEditor() && !gEnv->IsEditing() && !m_pHUDRootEntity)
-		SpawnHudEntities();
-
-	// When you die we destroy the HUD, so this will make sure it re-spawns when you respawned
-	if (!gEnv->IsEditor() && !m_pHUDRootEntity)
-	{
-		// ignore invalid file access when reloading HUD after dying
-		// this is not ideal - better try to load all resources in the beginning
-		SCOPED_ALLOW_FILE_ACCESS_FROM_THIS_THREAD();
-
-		SpawnHudEntities();
-	}
-
-	const CUICVars* pCVars = g_pGame->GetUI()->GetCVars();
-	if (m_pHUDRootEntity && pLocalPlayer)
-	{
-		if (pCVars->hud_detach)
-			return;
-
-		const QuatT& cameraTran = pLocalPlayer->GetCameraTran();
-		const QuatT& hudTran = pLocalPlayer->GetHUDTran();
-
-		const Quat& cameraRotation = cameraTran.q;
-		const Quat& hudRotation = hudTran.q;
-		Quat deltaHudRotation = cameraRotation.GetInverted() * hudRotation;
-
-		//If third person is active don't use the deltaHudRotation to avoid strange HUD behavior
-		if (pLocalPlayer->IsThirdPerson())
-			deltaHudRotation.SetIdentity();
-
-		if (pCVars->hud_bobHud > 0.0f && !pLocalPlayer->IsDead())
-		{
-			deltaHudRotation.w *= (float)__fres(pCVars->hud_bobHud);
-
-			// Avoid divide by 0
-			if (!(fabs(deltaHudRotation.w) < FLT_EPSILON)) // IsValid() doesn't catch it
-			{
-				deltaHudRotation.Normalize();
-			}
-		}
-		else
-		{
-			deltaHudRotation.SetIdentity();
-		}
-
-		// In general use the player position + viewparams override
-		Vec3 viewPosition = pLocalPlayer->GetEntity()->GetPos() + viewParams.position;
-		Quat clientRotation = viewParams.rotation * deltaHudRotation;
-
-		// Override special cases: Third person should use camera-oriented HUD instead of HUD-bone oriented
-		// Sliding should use the Bone instead of the viewParams solution
-		if (pLocalPlayer->IsThirdPerson() || pLocalPlayer->GetLinkedVehicle() != NULL)
-		{
-			viewPosition = viewParams.position;
-		}
-		else
-		{
-			CPlayer* player = (CPlayer*)pLocalPlayer;
-			if (player && player->IsSliding())
-			{
-				viewPosition = pLocalPlayer->GetEntity()->GetWorldTM().TransformPoint(hudTran.t);
-			}
-		}
-		//
-
-		const Vec3 forward(clientRotation.GetColumn1());
-		const Vec3 up(clientRotation.GetColumn2());
-		const Vec3 right(-(up % forward));
-
-		const float distance = pCVars->hud_cameraOverride ? pCVars->hud_cameraDistance : m_fHudDist;
-		const float offset = pCVars->hud_cameraOverride ? pCVars->hud_cameraOffsetZ : m_fHudZOffset;
-
-		float offsetScale = 1.0f;
-		if (viewParams.fov > 0.0f)
-		{
-			offsetScale = (pCVars->hud_cgf_positionScaleFOV * __fres(viewParams.fov)) + distance;
-		}
-
-		// Allow overscanBorders to control safe zones
-		Vec2 overscanBorders = ZERO;
-		if (gEnv->pRenderer)
-		{
-			gEnv->pRenderer->EF_Query(EFQ_OverscanBorders, overscanBorders);
-		}
-		const float viewDepth = 1.0f + (pCVars->hud_overscanBorder_depthScale * overscanBorders.y);
-		viewPosition += forward * viewDepth * offsetScale;
-
-		viewPosition += (up * offset);
-		viewPosition += (right * pCVars->hud_cgf_positionRightScale);
-		const Vec3 posVec(viewPosition + (forward * 0.001f));
-
-		static const Quat rot90Deg = Quat::CreateRotationXYZ(Ang3(gf_PI * 0.5f, 0, 0));
-		const Quat rotation = clientRotation * rot90Deg; // rotate 90 degrees around X-Axis
-
-		m_pHUDRootEntity->SetPosRotScale(posVec, rotation, m_pHUDRootEntity->GetScale());
-	}
-
-	if (gEnv->pRenderer && m_pHUDRootEntity && pCVars->hud_debug3dpos > 0)
-	{
-		gEnv->pRenderer->GetIRenderAuxGeom()->DrawSphere(m_pHUDRootEntity->GetWorldPos(), 0.2f, ColorB(255, 0, 0));
-		const int children = m_pHUDRootEntity->GetChildCount();
-		for (int i = 0; i < children && pCVars->hud_debug3dpos > 1; ++i)
-		{
-			IEntity* pChild = m_pHUDRootEntity->GetChild(i);
-			gEnv->pRenderer->GetIRenderAuxGeom()->DrawSphere(pChild->GetWorldPos(), 0.1f, ColorB(255, 255, 0));
-		}
-	}
+	// The FairyGUI HUD is screen-space and does not need a camera-attached entity transform.
+	(void)viewParams;
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -234,49 +128,8 @@ void CUIHUD3D::Reload()
 ////////////////////////////////////////////////////////////////////////////
 void CUIHUD3D::Update(float fDeltaTime)
 {
-	static int width = -1;
-	static int height = -1;
-	int currWidth = 1;
-	int currHeight = 1;
-
-	CActor* pLocalPlayer = (CActor*)g_pGame->GetIGameFramework()->GetClientActor();
-	bool bVisible = g_pGame->GetUI()->GetCVars()->hud_hide == 0;
-	SetVisible(bVisible && pLocalPlayer && !pLocalPlayer->IsDead());
-
-	if (gEnv->IsEditor())
-	{
-		currWidth = gEnv->pRenderer->GetOverlayWidth();
-		currHeight = gEnv->pRenderer->GetOverlayHeight();
-	}
-	else
-	{
-		static ICVar* pCVarWidth = gEnv->pConsole->GetCVar("r_Width");
-		static ICVar* pCVarHeight = gEnv->pConsole->GetCVar("r_Height");
-		currWidth = pCVarWidth ? pCVarWidth->GetIVal() : 1;
-		currHeight = pCVarHeight ? pCVarHeight->GetIVal() : 1;
-
-		CRY_ASSERT(currWidth == gEnv->pRenderer->GetOverlayWidth());
-		CRY_ASSERT(currHeight == gEnv->pRenderer->GetOverlayHeight());
-		CRY_ASSERT(false);
-	}
-
-	if (currWidth != width || currHeight != height)
-	{
-		width = currWidth;
-		height = currHeight;
-		float aspect = (float) width / (float) height;
-		THudOffset::const_iterator foundit = m_Offsets.end();
-		for (THudOffset::const_iterator it = m_Offsets.begin(); it != m_Offsets.end(); ++it)
-		{
-			if (foundit == m_Offsets.end() || fabs(it->Aspect - aspect) < fabs(foundit->Aspect - aspect))
-				foundit = it;
-		}
-		if (foundit != m_Offsets.end())
-		{
-			m_fHudDist = foundit->HudDist;
-			m_fHudZOffset = foundit->HudZOffset;
-		}
-	}
+	// The FairyGUI plugin updates the HUD.
+	(void)fDeltaTime;
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -481,8 +334,19 @@ void CUIHUD3D::OnVisCVarChange(ICVar*)
 		pHud3D->SetVisible(bVisible);
 	}
 
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->SetHudElementsVisible(bVisible);
+
+	if (GameUI::IGameUIService* const pService = g_pGame->GetUI()->GetGameUIService())
+	{
+		using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
+		using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+		const TField fields[] =
+		{
+			{ GameUI::Field::Name, TValue::Utf8("Hud.Visibility", 14) },
+			{ GameUI::Field::Enabled, TValue::Boolean(bVisible) }
+		};
+		pService->Publish(GameUI::Event::HudChanged, GameUI::Schema::Property,
+			fields, CRY_ARRAY_COUNT(fields));
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -491,10 +355,8 @@ bool CUIHUD3D::OnCameraChange(const SCameraParams& cameraParams)
 	IViewSystem* pViewSystem = g_pGame->GetIGameFramework()->GetIViewSystem();
 	if (pViewSystem)
 	{
-		if (gEnv->pFlashUI)
-		{
-			gEnv->pFlashUI->SetHudElementsVisible(pViewSystem->IsClientActorViewActive());
-		}
+		SetVisible(pViewSystem->IsClientActorViewActive());
+		OnVisCVarChange(nullptr);
 	}
 
 	return true;

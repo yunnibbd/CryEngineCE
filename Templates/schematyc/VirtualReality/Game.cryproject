@@ -21,7 +21,6 @@
 			{ "guid": "", "type": "EType::Native", "path": "CryDefaultEntities" },
 			{ "guid": "", "type": "EType::Native", "path": "CryOpenVR" },
 			{ "guid": "", "type": "EType::Native", "path": "CryOculusVR" },
-            { "guid": "", "type": "EType::Native", "path": "CryScaleformSchematyc" },
 			{
 				"guid": "",
 				"type": "EType::Native",

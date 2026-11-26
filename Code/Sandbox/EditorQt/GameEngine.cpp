@@ -25,7 +25,6 @@
 #include "Terrain/SurfaceType.h"
 #include "Terrain/TerrainGrid.h"
 #include "TerrainLighting.h"
-#include "UI/UIManager.h"
 #include "Util/Ruler.h"
 #include "CryEditDoc.h"
 #include "GameExporter.h"
@@ -525,17 +524,10 @@ void CGameEngine::InitAdditionalEngineComponents()
 		pEditor->GetAI()->Init(m_pISystem);
 	}
 
-	if (pEditor->GetUIManager())
-	{
-		CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "CGameEngine::InitAdditionalEngineComponents - Init UI Actions");
-		SplashScreen::SetText("Loading UI Actions...");
-		pEditor->GetUIManager()->Init();
-	}
-
 	CCustomActionsEditorManager* const pCustomActionsManager = pEditor->GetCustomActionManager();
 	if (pCustomActionsManager)
 	{
-		CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "CGameEngine::InitAdditionalEngineComponents - Init UI Actions");
+		CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "CGameEngine::InitAdditionalEngineComponents - Init Custom Actions");
 		SplashScreen::SetText("Loading Custom Actions...");
 		pCustomActionsManager->Init(m_pISystem);
 	}

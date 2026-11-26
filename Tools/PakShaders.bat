@@ -1,3 +1,4 @@
+setlocal DisableDelayedExpansion
 echo 'usage: PakShaders.bat ^<shader platform^> ^<engine root directory^>'
 echo 'available platforms:'
 echo '    D3D11 (DX11 *and* DX12!)'
@@ -9,7 +10,8 @@ echo on
 set zip=7za.exe
 set cp=xcopy /S /V /I /F /Y
 
-set rootdir=%2
+set "rootdir=%~2"
+set "retiredShaderPattern=Scaleform*"
 
 set user=%rootdir%\USER
 set user1=%rootdir%\USER1
@@ -18,7 +20,7 @@ set shadersdir=Shaders\Cache\%1
 set shadercachedir=Shadercache\%1
 set usershadersdir=%user%\%shadersdir%
 
-%rootdir%\Tools\%zip% a -tzip -mx0 -r %rootdir%\Engine\ShaderCache.pak %user%\shaders\
+call :PackArchive ShaderCache.pak "%user%\shaders" || exit /b 1
 
 set outdir=%user1%\%shadersdir%
 mkdir %outdir%
@@ -30,17 +32,12 @@ mkdir %outdir%
 %cp% %usershadersdir%\FXStreamDefs.cfib %outdir%
 %cp% %usershadersdir%\fallback.cfxb %outdir%
 %cp% %usershadersdir%\FixedPipelineEmu.cfxb %outdir%
-%cp% %usershadersdir%\Scaleform.cfxb %outdir%
 %cp% %usershadersdir%\Stereo.cfxb %outdir%
 %cp% %usershadersdir%\lookupdata.bin %outdir%
 
 set outdir=%user1%\%shadercachedir%
 mkdir %outdir%
 
-%cp% %usershadersdir%\CGPShaders\Scaleform@* %outdir%\CGPShaders\
-%cp% %usershadersdir%\CGVShaders\Scaleform@* %outdir%\CGVShaders\
-%cp% %usershadersdir%\CGPShaders\Scaleform\* %outdir%\CGPShaders\
-%cp% %usershadersdir%\CGVShaders\Scaleform\* %outdir%\CGVShaders\
 %cp% %usershadersdir%\CGPShaders\FixedPipelineEmu@* %outdir%\CGPShaders\
 %cp% %usershadersdir%\CGVShaders\FixedPipelineEmu@* %outdir%\CGVShaders\
 %cp% %usershadersdir%\CGPShaders\FixedPipelineEmu\* %outdir%\CGPShaders\
@@ -57,8 +54,12 @@ mkdir %outdir%
 %cp% %usershadersdir%\*.cfib %outdir%\
 %cp% %usershadersdir%\*.cfxb %outdir%\
 
-%rootdir%\Tools\%zip% a -tzip -mx0 -r %rootdir%\Engine\ShaderCacheStartup.pak %user1%\shaders\
-%rootdir%\Tools\%zip% a -tzip -mx0 -r %rootdir%\Engine\ShaderCacheStartup.pak %user1%\shaders\
+call :PackArchive ShaderCacheStartup.pak "%user1%\shaders" || exit /b 1
+call :PackArchive ShadersBin.pak "%user2%\shaders" || exit /b 1
+exit /b 0
 
-%rootdir%\Tools\%zip% a -tzip -mx0  -r %rootdir%\Engine\ShadersBin.pak %user2%\shaders\
-%rootdir%\Tools\%zip% a -tzip -mx0  -r %rootdir%\Engine\ShadersBin.pak %user2%\shaders\
+:PackArchive
+"%rootdir%\Tools\%zip%" a -tzip -mx0 -r "-xr!%retiredShaderPattern%" "%rootdir%\Engine\%~1" "%~2"
+if errorlevel 1 exit /b %errorlevel%
+"%rootdir%\Tools\%zip%" d -r "%rootdir%\Engine\%~1" "%retiredShaderPattern%"
+exit /b %errorlevel%

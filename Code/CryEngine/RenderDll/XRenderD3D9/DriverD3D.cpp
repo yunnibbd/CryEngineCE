@@ -77,6 +77,25 @@ void CD3D9Renderer::InitRenderer()
 	// global object, so binding UI2D from its constructor dereferences m_pRT
 	// while the renderer DLL is still being loaded and m_pRT is not initialized.
 	m_ui2DRenderer.SetRenderThread(m_pRT);
+	m_ui2DRenderer.SetActiveDisplayContextProvider(this,
+		[](const void* pOwner, SUIDisplayContext& outContext)
+		{
+			const CD3D9Renderer& renderer = *static_cast<const CD3D9Renderer*>(pOwner);
+			CRenderDisplayContext* const pDisplayContext = renderer.GetActiveDisplayContext();
+			if (pDisplayContext == nullptr)
+			{
+				return false;
+			}
+			const Vec2_tpl<uint32_t> resolution = pDisplayContext->GetDisplayResolution();
+			if (resolution.x == 0 || resolution.y == 0)
+			{
+				return false;
+			}
+			outContext.id = static_cast<uint64>(pDisplayContext->GetID());
+			outContext.width = resolution.x;
+			outContext.height = resolution.y;
+			return true;
+		});
 	m_pRT->SetUI2DRenderer(&m_ui2DRenderer);
 
 	m_renderToTexturePipelineKey = SGraphicsPipelineKey::InvalidGraphicsPipelineKey;
@@ -170,7 +189,6 @@ void CD3D9Renderer::InitRenderer()
 	}
 #endif
 
-	m_pSFResD3D = 0;
 	m_pPostProcessMgr = 0;
 	m_pWaterSimMgr = 0;
 	m_pComputeSkinningStorage = 0;
@@ -802,8 +820,6 @@ void CD3D9Renderer::BeginFrame(const SDisplayContextKey& displayContextKey, cons
 
 	CRenderMesh::ClearStaleMemory(true, gRenDev->GetMainThreadID());
 	CRenderElement::Tick();
-	CFlashTextureSourceSharedRT::Tick();
-
 	gEnv->nMainFrameID++;
 
 	CREOcclusionQuery::m_nQueriesPerFrameCounter = 0;
@@ -1066,10 +1082,6 @@ void CD3D9Renderer::RT_BeginFrame(const SDisplayContextKey& displayContextKey, c
 	CResFile::Tick();
 	m_DevBufMan.Update(gRenDev->GetRenderFrameID(), false);
 	GetDeviceObjectFactory().OnBeginFrame(gRenDev->GetRenderFrameID());
-
-	// Render updated dynamic flash textures
-	CFlashTextureSourceSharedRT::TickRT();
-	CFlashTextureSourceBase::RenderLights();
 
 	//////////////////////////////////////////////////////////////////////
 	// Build the matrices
@@ -2116,7 +2128,6 @@ void CD3D9Renderer::DebugPerfBars(const SRenderStatistics& RStats, int nX, int n
 	static float fFrameTime;
 	static float fRTTimeProcess;
 	static float fRTTimeEndFrame;
-	static float fRTTimeFlashRender;
 	static float fRTTimeSceneRender;
 	static float fRTTimeMiscRender;
 
@@ -2158,12 +2169,6 @@ void CD3D9Renderer::DebugPerfBars(const SRenderStatistics& RStats, int nX, int n
 	AuxDrawQuad(nX + fOffs, nY + 4, nX + fOffs + fRTTimeEndFrame / fFrameTime * fMaxBar, nY + 12, Col_Gray, 1.0f);
 	nY += nYst;
 
-	fRTTimeFlashRender = (rtTimings.flashTime + fRTTimeFlashRender * fSmooth) / (fSmooth + 1.0f);
-	IRenderAuxText::Draw2dLabel(nX, nY, fFSize, &colT.r, false, "RT flash render: %.3fms", fRTTimeFlashRender * 1000.0f);
-
-	AuxDrawQuad(nX + fOffs, nY + 4, nX + fOffs + fRTTimeFlashRender / fFrameTime * fMaxBar, nY + 12, Col_Gray, 1.0f);
-	nY += nYst;
-
 	fRTTimeMiscRender = (rtTimings.miscTime + fRTTimeMiscRender * fSmooth) / (fSmooth + 1.0f);
 	IRenderAuxText::Draw2dLabel(nX, nY, fFSize, &colT.r, false, "RT misc render: %.3fms", fRTTimeMiscRender * 1000.0f);
 
@@ -2176,7 +2181,7 @@ void CD3D9Renderer::DebugPerfBars(const SRenderStatistics& RStats, int nX, int n
 	AuxDrawQuad(nX + fOffs, nY + 4, nX + fOffs + fRTTimeSceneRender / fFrameTime * fMaxBar, nY + 12, Col_Gray, 1.0f);
 	nY += nYst;
 
-	float fRTTimeOverall = fRTTimeSceneRender + fRTTimeEndFrame + fRTTimeFlashRender + fRTTimeMiscRender;
+	float fRTTimeOverall = fRTTimeSceneRender + fRTTimeEndFrame + fRTTimeMiscRender;
 	IRenderAuxText::Draw2dLabel(nX, nY, fFSize, &colT.r, false, "RT CPU overall: %.3fms", fRTTimeOverall * 1000.0f);
 
 	AuxDrawQuad(nX + fOffs, nY + 4, nX + fOffs + fRTTimeOverall / fFrameTime * fMaxBar, nY + 12, Col_LightGray, 1.0f);
@@ -3232,6 +3237,39 @@ void CD3D9Renderer::EndFrame()
 	m_pRT->RC_EndFrame(!m_bStartLevelLoading);
 }
 
+void CD3D9Renderer::RT_RenderScreenOverlaysWithoutScene()
+{
+	const std::shared_ptr<CGraphicsPipeline>& pGraphicsPipeline = GetActiveGraphicsPipeline();
+	CRenderDisplayContext* const pDisplayContext = GetActiveDisplayContext();
+	if (!pGraphicsPipeline || !pGraphicsPipeline->IsInitialized() || !pDisplayContext
+		|| !pGraphicsPipeline->HasPendingScreenOverlays(static_cast<uint64>(pDisplayContext->GetID())))
+	{
+		return;
+	}
+
+	CRenderView* const pOverlayView = GetOrCreateRenderView(IRenderView::eViewType_Default);
+	if (!pOverlayView) return;
+
+	// Match the normal render-view state transitions used by RT_RenderScene.
+	// Switching to Reading calculates per-eye view data and begins the output;
+	// the overlay path only needs the current view constants, not scene stages.
+	pOverlayView->SwitchUsageMode(IRenderView::eUsageModeWriting);
+	pOverlayView->SetGraphicsPipeline(pGraphicsPipeline);
+	pOverlayView->SetFrameId(GetRenderFrameID());
+	const CCamera& camera = iSystem->GetViewCamera();
+	pOverlayView->SetCameras(&camera, 1);
+	pOverlayView->AssignRenderOutput(pDisplayContext->GetRenderOutput());
+	pOverlayView->SwitchUsageMode(IRenderView::eUsageModeWritingDone);
+	pOverlayView->SwitchUsageMode(IRenderView::eUsageModeReading);
+	pGraphicsPipeline->SetCurrentRenderView(pOverlayView);
+	pGraphicsPipeline->GenerateMainViewConstantBuffer();
+	pGraphicsPipeline->ExecuteScreenOverlays();
+	pGraphicsPipeline->ClearState();
+	pGraphicsPipeline->SetCurrentRenderView(nullptr);
+	pOverlayView->SwitchUsageMode(IRenderView::eUsageModeReadingDone);
+	ReturnRenderView(pOverlayView);
+}
+
 void CD3D9Renderer::RT_EndFrame()
 {
 	FUNCTION_PROFILER_RENDERER();
@@ -3249,10 +3287,17 @@ void CD3D9Renderer::RT_EndFrame()
 	m_maskRenderPhaseLog[m_SceneRecurseCount - 1] |= eRP_EndFrame;
 
 	// If SubmitRenderViewForRendering is not called ...
-	if (!(m_maskRenderPhaseLog[m_SceneRecurseCount - 1] & eRP_PreRenderScene))
+	const bool hasSubmittedRenderView =
+		(m_maskRenderPhaseLog[m_SceneRecurseCount - 1] & eRP_PreRenderScene) != 0;
+	if (!hasSubmittedRenderView)
 	{
 		// ... call memory pool managements ...
 		RT_PreRenderScene(nullptr);
+
+		// A standalone launcher can render screen overlays before a level (and
+		// therefore a scene render view) exists. The active graphics pipeline owns
+		// the concrete overlay stage; the driver only supplies frame orchestration.
+		RT_RenderScreenOverlaysWithoutScene();
 
 		// ... and pretend everything happened the right way.
 		m_maskRenderPhaseLog[m_SceneRecurseCount - 1] |=
@@ -3566,7 +3611,13 @@ void CD3D9Renderer::RT_SplashFast(ColorF clearColor, ITexture* splashTexture)
 	if (!splashTexture)
 	{
 		static ICVar* splashScreen = gEnv->pConsole->GetCVar("sys_splashscreen");
-		splashTexture = splashScreen && splashScreen->GetString() ? EF_LoadTexture(splashScreen->GetString(), FT_DONT_STREAM | FT_NOMIPS) : nullptr;
+		const char* const splashPath = splashScreen ? splashScreen->GetString() : nullptr;
+		// Check for the optional splash texture before asking the texture system to load it.
+		if (splashPath != nullptr && splashPath[0] != '\0' && gEnv->pCryPak != nullptr &&
+			gEnv->pCryPak->IsFileExist(splashPath, ICryPak::eFileLocation_Any))
+		{
+			splashTexture = EF_LoadTexture(splashPath, FT_DONT_STREAM | FT_NOMIPS);
+		}
 	}
 
 	CRenderDisplayContext* pDC = GetActiveDisplayContext();
@@ -3575,7 +3626,7 @@ void CD3D9Renderer::RT_SplashFast(ColorF clearColor, ITexture* splashTexture)
 	{
 		if (auto backBuffer = swapChainBackedDC->GetCurrentColorOutput())
 		{
-			CClearSurfacePass::Execute(backBuffer, swapChainBackedDC->GetColorClear());
+			CClearSurfacePass::Execute(backBuffer, clearColor);
 
 			if (splashTexture)
 			{

@@ -1,97 +1,64 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
-
-// -------------------------------------------------------------------------
-//  File name:   UIEntityTag.h
-//  Version:     v1.00
-//  Created:     30/4/2011 by Paul Reindell.
-//  Description: 
-// -------------------------------------------------------------------------
-//  History:
-//
-////////////////////////////////////////////////////////////////////////////
-#ifndef __UIEntityTag_H__
-#define __UIEntityTag_H__
+#pragma once
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
-#include <CryEntitySystem/IEntitySystem.h>
+#include "GameUI/GameUIContracts.h"
 
-class CUIEntityTag 
+#include <CryEntitySystem/IEntitySystem.h>
+#include <CryFairyGUI/Interface/FairyGuiHandles.h>
+
+class CUIEntityTag final
 	: public IUIGameEventSystem
-	, public IUIModule
-	, public IUIElementEventListener
 	, public IEntityEventListener
 {
 public:
-	// IUIGameEventSystem
-	UIEVENTSYSTEM( "CUIEntityTag" );
-	virtual void InitEventSystem() override;
-	virtual void UnloadEventSystem() override;
-	virtual void OnUpdate( float fDelta ) override;
+	UIEVENTSYSTEM("CUIEntityTag");
+	void InitEventSystem() override;
+	void UnloadEventSystem() override;
+	void OnUpdate(float frameTime) override;
 
-	// IUIModule
-	virtual void Reset() override;
-	virtual void Reload() override;
-	// ~IUIModule
-
-	// IUIElementEventListener
-	virtual void OnInstanceDestroyed( IUIElement* pSender, IUIElement* pDeletedInstance ) override;
-	// ~IUIElementEventListener
-
-	// IEntityEventListener
-	virtual void OnEntityEvent( IEntity *pEntity, const SEntityEvent& event ) override;
-	// ~IEntityEventListener
+	void Reset();
+	void Reload();
+	void OnEntityEvent(IEntity* pEntity, const SEntityEvent& event) override;
 
 	struct STagInfo
 	{
-		STagInfo(EntityId ownerId, const string& idx, const Vec3& offset, const SUIMovieClipDesc* pDesc, IUIElement* pElement, IFlashVariableObject* pObj, bool scale, const Vec3& currPos, bool bCamAttached)
-			: OwnerId(ownerId)
-			, Idx(idx)
-			, vOffset(offset)
-			, pMCDesc(pDesc)
-			, pUIElement(pElement)
-			, pVarObj(pObj)
-			, bScale(scale)
-			, vCurrPos(currPos)
-			, fLerp(1)
-			, fLerpSpeed(0)
-			, bAttachedToCam(bCamAttached)
-		{
-		}
-		EntityId OwnerId;
-		string Idx;
-		Vec3 vOffset;
-		Vec3 vCurrPos;
-		bool bAttachedToCam;
-		float fLerpSpeed;
-		float fLerp;
-		const SUIMovieClipDesc* pMCDesc;
-		IFlashVariableObject* pVarObj;
-		IUIElement* pUIElement;
-		bool bScale;
+		STagInfo(EntityId ownerId, const string& index, const string& resourceName,
+			const Vec3& offset, Cry::FairyGUI::SFairyGuiObjectHandle object,
+			bool scale, const Vec3& currentPosition, bool attachedToCamera)
+			: OwnerId(ownerId), Index(index), ResourceName(resourceName), Offset(offset),
+			  CurrentPosition(currentPosition), Object(object), ScaleWithDistance(scale),
+			  AttachedToCamera(attachedToCamera)
+		{}
+
+		EntityId OwnerId = INVALID_ENTITYID;
+		string Index;
+		string ResourceName;
+		Vec3 Offset = ZERO;
+		Vec3 CurrentPosition = ZERO;
+		Cry::FairyGUI::SFairyGuiObjectHandle Object;
+		bool ScaleWithDistance = false;
+		bool AttachedToCamera = false;
+		float LerpSpeed = 0.0f;
+		float Lerp = 1.0f;
 	};
 
-		const STagInfo* GetTagInfo(EntityId entityId, const string& tagIdx) const;
+	const STagInfo* GetTagInfo(EntityId entityId, const string& tagIndex) const;
 
 private:
-	SUIArgumentsRet OnAddTaggedEntity( EntityId entityId, const char* uiTemplate, int instanceId, const Vec3& offset, const char* idx, bool scale, bool bCamAttached);
-	void OnUpdateTaggedEntity( EntityId entityId, const string& idx, const Vec3& offset, bool bCamAttached, float speed );
-	void OnRemoveTaggedEntity( EntityId entityId, const string& idx );
-	void OnRemoveAllTaggedEntity( EntityId entityId );
-
-	void RemoveAllEntityTags( EntityId entityId, bool bUnregisterListener = true );
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event,
+		void* pUserData);
+	bool AddTaggedEntity(EntityId entityId, const char* resourceName,
+		const Vec3& offset, const char* index, bool scale, bool attachedToCamera);
+	void UpdateTaggedEntity(EntityId entityId, const string& index,
+		const Vec3& offset, bool attachedToCamera, float speed);
+	void RemoveTaggedEntity(EntityId entityId, const string& index);
+	void RemoveAllEntityTags(EntityId entityId, bool unregisterListener = true);
 	void ClearAllTags();
-	inline bool HasEntityTag( EntityId entityId ) const;
-	Vec3 AddOffset( const Matrix34& camMat, const Vec3& vPos, const Vec3 &offset, bool bRelToCam );
+	bool HasEntityTag(EntityId entityId) const;
+	Vec3 AddOffset(const Matrix34& cameraMatrix, const Vec3& position,
+		const Vec3& offset, bool relativeToCamera) const;
 
-private:
-	SUIEventReceiverDispatcher<CUIEntityTag> s_EventDispatcher;
-	IUIEventSystem* m_pUIOFct;
-
-	typedef std::vector< STagInfo > TTags;
-	TTags m_Tags;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	std::vector<STagInfo> m_tags;
 };
-
-// --------------------------------------------------------------
-#endif // __UIEntityTag_H__
-

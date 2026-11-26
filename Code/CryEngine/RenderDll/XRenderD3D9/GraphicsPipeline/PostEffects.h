@@ -96,9 +96,6 @@ public:
 	void OnCVarsChanged(const CCVarUpdateRecorder& cvarUpdater) final;
 
 private:
-	void Execute3DHudFlashUpdate();
-
-private:
 	CPostEffectsMgr*   m_pPostMgr;
 	std::array<std::unique_ptr<IPostEffectPass>, EPostEffectID::Num> m_postEffectArray;
 	CPostEffectContext m_context;
@@ -316,34 +313,3 @@ private:
 };
 
 //////////////////////////////////////////////////////////////////////////
-class CHud3DPass : public IPostEffectPass
-{
-public:
-	CHud3DPass(CGraphicsPipeline* pGraphicsPipeline)
-		: m_passBlurGaussian(pGraphicsPipeline) {}
-
-	~CHud3DPass();
-
-	virtual void Init(CPostEffectContext* p) final;
-	virtual void Execute() final;
-
-	void ExecuteFlashUpdate(class CHud3D & hud3d);
-
-private:
-	void ExecuteDownsampleHud4x4(class CHud3D & hud3d, CTexture * pDstRT);
-	void ExecuteBloomTexUpdate(class CHud3D & hud3d);
-	void ExecuteFinalPass(CTexture* pOutputRT, CTexture* pOutputDS, class CHud3D & hud3d);
-
-	bool SetVertex(CRenderPrimitive& prim, struct SHudData& pData) const;
-	void SetShaderParams(EShaderStage shaderStages, CRenderPrimitive::ConstantManager& constantManager, const struct SHudData& data, const class CHud3D& hud3d) const;
-
-private:
-	CPrimitiveRenderPass          m_passDownsampleHud4x4;
-	CPrimitiveRenderPass          m_passUpdateBloom;
-	CGaussianBlurPass             m_passBlurGaussian;
-	CPrimitiveRenderPass          m_passRenderHud;
-
-	std::vector<CRenderPrimitive*> m_downsamplePrimitiveArray;
-	std::vector<CRenderPrimitive*> m_bloomPrimitiveArray;
-	std::vector<CRenderPrimitive*> m_hudPrimitiveArray;
-};

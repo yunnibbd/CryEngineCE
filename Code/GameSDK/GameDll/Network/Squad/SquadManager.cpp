@@ -265,7 +265,6 @@ void CSquadManager::Update(float dt)
 		if (pPendingGameJoin->IsValid())
 		{
 			IGameFramework* pFramework = g_pGame->GetIGameFramework();
-			//CFlashFrontEnd *pFFE = g_pGame->GetFlashMenu();
 			if (!pFramework->StartingGameContext())
 			{
 				CryLog("[squad]  calling delayed SquadJoinGame");

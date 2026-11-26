@@ -19,12 +19,15 @@
 #include "UITypes.h"
 #include "Game.h"
 
+#include <memory>
+
 class CWarningsManager;
 class CProfileOptions;
 class C2DRenderUtils;
 class ScreenLayoutManager;
 class CHUDSilhouettes;
 class CHUDMissionObjectiveSystem;
+namespace GameUI { class IGameUIService; }
 
 
 class CUIManager
@@ -49,6 +52,7 @@ public:
 	CHUDSilhouettes* GetSilhouettes() const { return m_pHudSilhouettes; }
 	CUICVars* GetCVars() const { return m_pCVars; }
 	CHUDMissionObjectiveSystem* GetMOSystem() const { return m_pMOSystem; }
+	GameUI::IGameUIService* GetGameUIService() const { return m_pGameUIService.get(); }
 
 	// updated by PlayerView
 	void ProcessViewParams(const SViewParams &viewParams);
@@ -92,8 +96,19 @@ public:
 	void GetMemoryUsage( ICrySizer *pSizer ) const;
 
 private:
+	enum class EGameUiHostMode
+	{
+		Standalone,
+		EditorEditing,
+		EditorPlaying
+	};
+
 	void InitSound();
 	void ShutdownSound();
+	EGameUiHostMode GetGameUiHostMode() const;
+	void SetRuntimePresentationEnabled(bool enabled);
+	void SetScreenVisible(const char* name, bool visible);
+	void ApplyState(const char* state, bool immediate);
 private:
 	EntityId m_soundListener;
 	bool m_bRegistered;
@@ -105,6 +120,9 @@ private:
 	CHUDSilhouettes* m_pHudSilhouettes;
 	CUICVars* m_pCVars;
 	CHUDMissionObjectiveSystem *m_pMOSystem;
+	std::unique_ptr<GameUI::IGameUIService> m_pGameUIService;
+	string m_uiState;
+	bool m_bLoading;
 
 	EControlScheme m_curControlScheme;
 	TUIControlSchemeListeners m_controlSchemeListeners;
@@ -137,4 +155,3 @@ namespace UIEvents
 
 
 #endif
-

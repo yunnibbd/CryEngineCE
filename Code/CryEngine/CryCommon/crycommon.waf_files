@@ -511,7 +511,6 @@
             "CryRenderer/IGpuParticles.h", 
             "CryRenderer/IGpuPhysics.h", 
             "CryRenderer/IComputeSkinning.h", 
-            "CryRenderer/IScaleform.h", 
             "CryRenderer/IRenderView.h"
         ], 
         "CryRenderer/RenderElements": [
@@ -1000,12 +999,6 @@
             "CrySystem/Profilers/FrameProfiler/FrameProfiler_JobSystem.h", 
             "CrySystem/Profilers/FrameProfiler/FrameProfiler_Shared.h", 
             "CrySystem/Profilers/FrameProfiler/FrameProfiler_impl.h"
-        ], 
-        "CrySystem/Scaleform": [
-            "CrySystem/Scaleform/IFlashPlayer.h", 
-            "CrySystem/Scaleform/IFlashUI.h", 
-            "CrySystem/Scaleform/IUIFramework.h", 
-            "CrySystem/Scaleform/IScaleformHelper.h"
         ], 
         "CrySystem/Testing": [
             "CrySystem/Testing/Command.h", 

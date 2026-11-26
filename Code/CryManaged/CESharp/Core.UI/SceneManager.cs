@@ -56,7 +56,7 @@ namespace CryEngine.UI
 			// All functions need to be overridden otherwise it will result in pure virtual calls.
 			//public override void OnPreRender(){}
 			public override void OnActionEvent(SActionEvent arg0){}
-			public override void OnForceLoadingWithFlash(){}
+			public override void OnForceLoading(){}
 			public override void OnLevelEnd(string nextLevel){}
 			public override void OnLoadGame(ILoadGame pLoadGame){}
 			public override void OnSaveGame(ISaveGame pSaveGame){}

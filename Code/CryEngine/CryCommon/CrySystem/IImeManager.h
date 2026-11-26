@@ -10,7 +10,6 @@ struct IImeManager
 	// Check if IME is supported
 	virtual bool IsImeSupported() = 0;
 
-	// This is called by Scaleform in the case that IME support is compiled in
-	// Returns false if IME should not be used
-	virtual bool SetScaleformHandler(IWindowMessageHandler* pHandler) = 0;
+	// Registers the UI/window-system IME message handler. Returns false if IME is disabled.
+	virtual bool SetMessageHandler(IWindowMessageHandler* pHandler) = 0;
 };

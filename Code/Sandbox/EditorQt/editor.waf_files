@@ -192,10 +192,6 @@
             "HyperGraph/FlowGraphHelpers.cpp", 
             "HyperGraph/FlowGraphMigrationHelper.h", 
             "HyperGraph/FlowGraphMigrationHelper.cpp"
-        ], 
-        "UIEditor": [
-            "UI/UIManager.cpp", 
-            "UI/UIManager.h"
         ]
     }, 
     "Editor_Uber_HyperGraph.cpp": {

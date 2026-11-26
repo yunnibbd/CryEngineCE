@@ -90,17 +90,6 @@ public:
 	void LoadFromProfile(IPlayerProfile* pProfile, bool online, unsigned int reason);
 	//~IPlayerProfileListener
 
-#if 0 && !defined(_RELEASE)
-	static void CmdAddFavourite(IConsoleCmdArgs* pCmdArgs);
-	static void CmdRemoveFavourite(IConsoleCmdArgs* pCmdArgs);
-	static void CmdListFavourites(IConsoleCmdArgs* pCmdArgs);
-	static void CmdShowFavourites(IConsoleCmdArgs* pCmdArgs);
-
-	static void CmdAddRecent(IConsoleCmdArgs* pCmdArgs);
-	static void CmdRemoveRecent(IConsoleCmdArgs* pCmdArgs);
-	static void CmdListRecent(IConsoleCmdArgs* pCmdArgs);
-	static void CmdShowRecent(IConsoleCmdArgs* pCmdArgs);
-#endif
 
 	static const int k_maxServersStoredInList = 50;
 

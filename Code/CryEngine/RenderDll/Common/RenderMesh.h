@@ -509,9 +509,6 @@ public:
 	bool FillGeometryInfo(CRenderElement::SGeometryInfo& geomInfo);
 	bool CheckStreams();
 
-private:
-	void AddHUDRenderElement(CRenderObject* pObj, IMaterial* pMaterial, const SRenderingPassInfo& passInfo);
-
 public:
 	// --------------------------------------------------------------
 	// Members

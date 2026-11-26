@@ -18,8 +18,6 @@
 #include "RendElements/CRELensOptics.h"
 
 #include "RendElements/OpticsFactory.h"
-#include "IntroMovieRenderer.h"
-
 #include "XRenderD3D9/CompiledRenderObject.h"
 #include "RenderView.h"
 

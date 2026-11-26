@@ -101,7 +101,6 @@
 
 #include <CryMath/PNoise3.h>
 #include <CryString/StringUtils.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include "CryWaterMark.h"
 
 #include "ExtensionSystem/CryPluginManager.h"
@@ -112,9 +111,6 @@
 
 WATERMARKDATA(_m);
 
-#if defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-	#include <CrySystem/Scaleform/IScaleformHelper.h>
-#endif
 
 #include "HMDManager.h"
 
@@ -711,23 +707,6 @@ void CSystem::ShutDown()
 		UnloadEngineModule(m_sys_dll_response_system->GetString());
 	}
 
-#if defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-	if (m_env.pRenderer)
-		m_env.pRenderer->FlushRTCommands(true, true, true);
-
-	if (!gEnv->IsDedicated() && gEnv->pScaleformHelper)
-	{
-		gEnv->pScaleformHelper->Destroy();
-		gEnv->pScaleformHelper = nullptr;
-	}
-
-	// Proper hierarchical destruction requires a refactor
-	UnloadEngineModule("CryScaleformD3D11");
-	UnloadEngineModule("CryScaleformD3D12");
-	UnloadEngineModule("CryScaleformVulkan");
-	UnloadEngineModule("CryScaleformGNM");
-#endif
-
 	//////////////////////////////////////////////////////////////////////////
 	// Clear 3D Engine resources.
 	if (m_env.p3DEngine)
@@ -955,26 +934,6 @@ void CSystem::Quit()
 
 		// HACK! to save cvars on quit.
 		SaveConfiguration();
-
-		if (gEnv->pFlashUI)
-			gEnv->pFlashUI->Shutdown();
-
-		if (m_env.pRenderer)
-		{
-			m_env.pRenderer->StopRenderIntroMovies(false);
-			m_env.pRenderer->StopLoadtimeFlashPlayback();
-		}
-
-#if defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-		if (m_env.pRenderer)
-			m_env.pRenderer->FlushRTCommands(true, true, true);
-
-		if (gEnv->pScaleformHelper)
-		{
-			gEnv->pScaleformHelper->Destroy();
-			gEnv->pScaleformHelper = nullptr;
-		}
-#endif
 
 		if (m_env.pRenderer)
 			m_env.pRenderer->ShutDownFast();
@@ -3114,12 +3073,6 @@ void CSystem::OnLanguageCVarChanged(ICVar* const pLanguage)
 				char const* const szNewLanguage = pLanguage->GetString();
 				pSystem->OpenLanguagePak(szNewLanguage);
 
-#if defined(INCLUDE_SCALEFORM_SDK) || defined(CRY_FEATURE_SCALEFORM_HELPER)
-				if (gEnv->pScaleformHelper)
-				{
-					gEnv->pScaleformHelper->OnLanguageChanged();
-				}
-#endif
 				pLocalizationManager->SetLanguage(szNewLanguage);
 
 				for (auto& tag : tags)

@@ -39,7 +39,7 @@ public:
 private:
 	CMenuRender3DModelMgr::TAddedModelIndex characterModelIndex;
 	const char*  playerModelName;
-	string sUIElement;
+	string sUITarget;
 	string sMovieClipName;
 };
 
@@ -69,6 +69,6 @@ public:
 private:
 	CMenuRender3DModelMgr::TAddedModelIndex characterModelIndex;
 	const char*  playerModelName;
-	string sUIElement;
+	string sUITarget;
 	string sMovieClipName;
 };

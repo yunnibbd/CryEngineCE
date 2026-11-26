@@ -107,7 +107,6 @@ protected:
 	void OnFileNew();
 	void OnFileSaveAllExternal();
 	void OnFileNewAction();
-	void OnFileNewUIAction();
 	void OnFileNewCustomAction();
 	void OnFileNewMatFXGraph();
 	void OnFileNewGlobalFGModule();

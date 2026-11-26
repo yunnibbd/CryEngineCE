@@ -790,23 +790,6 @@ CHyperFlowGraph* CFlowGraphManager::CreateGraphForEntity(CEntityObject* pEntity,
 }
 
 //////////////////////////////////////////////////////////////////////////
-CHyperFlowGraph* CFlowGraphManager::FindGraphForUIAction(IUIAction* pUIAction)
-{
-	for (int i = 0; i < m_graphs.size(); ++i)
-		if (m_graphs[i]->GetUIAction() == pUIAction)
-			return m_graphs[i];
-	return NULL;
-}
-
-//////////////////////////////////////////////////////////////////////////
-CHyperFlowGraph* CFlowGraphManager::CreateGraphForUIAction(IUIAction* pUIAction)
-{
-	CHyperFlowGraph* pFlowGraph = new CHyperFlowGraph(this);
-	pFlowGraph->SetUIAction(pUIAction);
-	return pFlowGraph;
-}
-
-//////////////////////////////////////////////////////////////////////////
 CHyperFlowGraph* CFlowGraphManager::FindGraphForAction(IAIAction* pAction)
 {
 	for (int i = 0; i < m_graphs.size(); ++i)

@@ -566,7 +566,7 @@ struct IGameFrameworkListener
 
 	//! Called when the savegame data is in memory, but before the procesing of it starts.
 	virtual void OnSavegameFileLoadedInMemory(const char* pLevelName) {}
-	virtual void OnForceLoadingWithFlash()                            {}
+	virtual void OnForceLoading()                                     {}
 };
 
 struct IBreakEventListener

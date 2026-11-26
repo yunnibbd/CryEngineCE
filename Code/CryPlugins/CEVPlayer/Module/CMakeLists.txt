@@ -124,12 +124,19 @@ include_directories(
 	${LIBAV_INCLUDE})
 	
 #if(NOT OPTION_STATIC_LINKING)
-	target_link_libraries(${THIS_PROJECT} PRIVATE 
-		${LIBWEBM_LIB}/release/libwebm.lib
+	# The bundled C++ codec libraries are built against different CRT variants.
+	# Linking their Release archives into a Debug engine module produces
+	# _ITERATOR_DEBUG_LEVEL and RuntimeLibrary mismatches on MSVC.
+	target_link_libraries(${THIS_PROJECT} PRIVATE
+		$<$<CONFIG:Debug>:${LIBWEBM_LIB}/debug/libwebm.lib>
+		$<$<NOT:$<CONFIG:Debug>>:${LIBWEBM_LIB}/release/libwebm.lib>
 		${LIBVPX_LIB}/libvpx.lib
-		${LIBOGG_LIB}/release/libogg_static.lib
-		${LIBVORBIS_LIB}/release/libvorbis_static.lib
-		${LIBVORBIS_LIB}/release/libvorbisfile_static.lib
+		$<$<CONFIG:Debug>:${LIBOGG_LIB}/debug/libogg_static.lib>
+		$<$<NOT:$<CONFIG:Debug>>:${LIBOGG_LIB}/release/libogg_static.lib>
+		$<$<CONFIG:Debug>:${LIBVORBIS_LIB}/debug/libvorbis_static.lib>
+		$<$<NOT:$<CONFIG:Debug>>:${LIBVORBIS_LIB}/release/libvorbis_static.lib>
+		$<$<CONFIG:Debug>:${LIBVORBIS_LIB}/debug/libvorbisfile_static.lib>
+		$<$<NOT:$<CONFIG:Debug>>:${LIBVORBIS_LIB}/release/libvorbisfile_static.lib>
 		${LIBAV_LIB}/swscale.lib)
 #else()
 #	set_property(TARGET ${THIS_PROJECT} PROPERTY INTERFACE_LINK_LIBRARIES 

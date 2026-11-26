@@ -1,6 +1,9 @@
 #pragma once
 
+#include "FairyGuiBusinessEvents.h"
 #include "FairyGuiHandles.h"
+#include "FairyGuiTypes.h"
+#include "IUIRenderSurface.h"
 
 #include <cstdint>
 
@@ -23,54 +26,6 @@ struct SFairyGuiTreeNodeDesc
 	bool expanded = false;
 };
 
-enum class EFairyGuiScaleMode : uint8_t
-{
-	MatchWidth,
-	MatchHeight,
-	MatchWidthOrHeight,
-	NoScale
-};
-
-enum class EFairyGuiColorSpace : uint8_t
-{
-	Srgb,
-	Linear,
-	Hdr10
-};
-
-// Platform window integrations use this protocol to feed native IME composition
-// without exposing Win32, SDL, Cocoa, or any other platform type to the runtime.
-enum class EFairyGuiImeEventType : uint8_t
-{
-	Start,
-	Update,
-	Commit,
-	Cancel
-};
-
-enum class EFairyGuiErrorCode : uint16_t
-{
-	None,
-	InvalidArgument,
-	InvalidUtf8,
-	FileNotFound,
-	ReadFailed,
-	MalformedPackage,
-	UnsupportedVersion,
-	UnsupportedCompression,
-	PackageNotFound,
-	ResourceNotFound,
-	CapabilityUnavailable,
-	SystemShuttingDown
-};
-
-struct SFairyGuiError
-{
-	EFairyGuiErrorCode code = EFairyGuiErrorCode::None;
-	uint64_t offset = 0;
-	char message[256] = {};
-};
-
 // A cheap, allocation-free snapshot intended for diagnostics, automated lifecycle
 // gates, and in-engine profiling overlays. Counts describe the current UI context;
 // the root object, when present, is included in liveObjectCount.
@@ -81,6 +36,8 @@ struct SFairyGuiRuntimeStats
 	uint32_t livePackageCount = 0;
 	uint32_t textureCount = 0;
 	uint32_t listenerCount = 0;
+	uint32_t businessEventListenerCount = 0;
+	uint32_t renderSurfaceCount = 0;
 	uint32_t activeTweenCount = 0;
 	uint32_t activeTransitionCount = 0;
 	uint32_t activeTimerCount = 0;
@@ -115,6 +72,13 @@ struct IFairyGuiSystem
 		void* pUserData,
 		SFairyGuiRequestHandle& outRequest,
 		SFairyGuiError* pError = nullptr) = 0;
+	// Re-reads a package through CryPak and atomically replaces the metadata
+	// used by future object creation. Existing objects retain the old immutable
+	// package snapshot until they are disposed, so editor hot reload cannot
+	// invalidate live handles or callbacks.
+	virtual bool ReloadPackage(
+		SFairyGuiPackageHandle package,
+		SFairyGuiError* pError = nullptr) = 0;
 	virtual void CancelRequest(SFairyGuiRequestHandle request) = 0;
 	virtual void UnloadPackage(SFairyGuiPackageHandle package) = 0;
 	virtual bool CreateObject(
@@ -147,6 +111,39 @@ struct IFairyGuiSystem
 		uint32_t fillColorRgba,
 		SFairyGuiObjectHandle& outObject,
 		SFairyGuiError* pError = nullptr) = 0;
+	// Creates a text object without requiring an authored FairyGUI package.
+	// Alignment values match FairyGUI: 0 = left/top, 1 = center/middle,
+	// 2 = right/bottom. Colors use packed RRGGBBAA.
+	virtual bool CreateText(
+		SFairyGuiObjectHandle parent,
+		float x,
+		float y,
+		float width,
+		float height,
+		const char* text,
+		float fontSize,
+		uint32_t colorRgba,
+		uint8_t horizontalAlign,
+		uint8_t verticalAlign,
+		bool bold,
+		bool singleLine,
+		SFairyGuiObjectHandle& outObject,
+		SFairyGuiError* pError = nullptr) = 0;
+	// Creates a non-interactive image directly from a CryPak/VFS texture path.
+	// fillMode matches FairyGUI loader fill modes (0 = none, 4 = scale free,
+	// 5 = scale without borders). This keeps native frontends independent of
+	// authored SWF/GFX assets while still allowing existing DDS art to be reused.
+	virtual bool CreateImage(
+		SFairyGuiObjectHandle parent,
+		float x,
+		float y,
+		float width,
+		float height,
+		const char* texturePath,
+		uint8_t fillMode,
+		float alpha,
+		SFairyGuiObjectHandle& outObject,
+		SFairyGuiError* pError = nullptr) = 0;
 	// Binds the authored list item template to native game callbacks. Virtual
 	// lists only instantiate visible rows; non-virtual lists are used for grid
 	// and pagination layouts such as the official Bag example.
@@ -174,6 +171,17 @@ struct IFairyGuiSystem
 	virtual void SetDpiScale(float dpiScale) = 0;
 	virtual void SetSafeArea(float left, float top, float right, float bottom) = 0;
 	virtual void SetColorSpace(EFairyGuiColorSpace colorSpace) = 0;
+	// Injects a screen-space pointer event from a native platform window. This
+	// is the primary touch/pen path because legacy CryInput exposes neither a
+	// touch device type nor a multi-contact identifier. Multiple active pointer
+	// IDs are routed independently by the runtime.
+	virtual bool SubmitPointerEvent(
+		const SFairyGuiPointerEvent& event,
+		SFairyGuiError* pError = nullptr) = 0;
+	// Re-resolves every authored source string against CryLocalization. Runtime
+	// language changes are detected automatically; call this after reloading
+	// localization data without changing the active language.
+	virtual void RefreshLocalization() = 0;
 	// selectionStart and selectionLength are Unicode-codepoint offsets inside
 	// utf8Text, not byte offsets. utf8Text may be null for Start and Cancel.
 	virtual bool SubmitImeEvent(
@@ -182,6 +190,27 @@ struct IFairyGuiSystem
 		uint32_t selectionStart = 0,
 		uint32_t selectionLength = 0,
 		SFairyGuiError* pError = nullptr) = 0;
+	// Synchronous, schema-matched business events replace the old string-based
+	// UI method invocation model. Field storage only needs to remain valid for
+	// the duration of PublishBusinessEvent.
+	virtual SFairyGuiEventSubscriptionHandle SubscribeBusinessEvent(
+		SFairyGuiBusinessEventType type,
+		SFairyGuiBusinessEventSchema schema,
+		FairyGuiBusinessEventCallback callback,
+		void* pUserData,
+		int32_t priority = 0,
+		bool once = false) = 0;
+	virtual bool UnsubscribeBusinessEvent(SFairyGuiEventSubscriptionHandle subscription) = 0;
+	virtual bool PublishBusinessEvent(
+		const SFairyGuiBusinessEvent& event,
+		uint32_t* pDeliveredCount = nullptr,
+		SFairyGuiError* pError = nullptr) = 0;
+	virtual bool CreateRenderSurface(const SFairyGuiRenderSurfaceDesc& desc,
+		SFairyGuiRenderSurfaceHandle& outHandle,
+		SFairyGuiError* pError = nullptr) = 0;
+	virtual void DestroyRenderSurface(SFairyGuiRenderSurfaceHandle surface) = 0;
+	virtual IUIRenderSurface* ResolveRenderSurface(
+		SFairyGuiRenderSurfaceHandle surface) = 0;
 	virtual SFairyGuiRuntimeStats GetRuntimeStats() const = 0;
 	virtual void Shutdown() = 0;
 };

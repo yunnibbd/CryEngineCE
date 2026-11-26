@@ -15,7 +15,7 @@ class CHyperFlowGraph;
 /*
  * Panel with the list of available Graphs
  *
- * There is a fixed structure with folders for the different graph types (UI Actions, Modules, Entity Graphs..).
+ * There is a fixed structure with folders for the different graph types (Modules, Entity Graphs, and so on).
  * Currently all graphs are FlowGraphs and in fact it's only possible to check the graph type of a FG as HG doesn't have it.
  * Therefore, although this is meant to be a generic panel, it's quite specialized for FG.
  *
@@ -40,7 +40,7 @@ private:
 	{
 		eFGI_Entity = 0,
 		eFGI_AIAction,
-		eFGI_UIAction,
+		eFGI_ReservedLegacyType,
 		eFGI_Module,
 		eFGI_CustomAction,
 		eFGI_MaterialFx,

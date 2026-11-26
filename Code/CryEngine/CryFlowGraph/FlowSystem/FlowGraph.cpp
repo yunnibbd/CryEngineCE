@@ -394,7 +394,7 @@ void CFlowGraphBase::CreateDebugName()
 			}
 			break;
 		}
-	case eFGT_UIAction: sType = "UI Action"; break;
+	case eFGT_RemovedLegacyType: sType = "Removed legacy graph type"; break;
 	case eFGT_Module: sType = "Module"; break;
 	case eFGT_CustomAction:
 		{

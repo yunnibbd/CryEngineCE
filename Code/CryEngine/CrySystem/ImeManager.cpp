@@ -9,7 +9,7 @@
 const int cDefaultImeEnabled = 0;
 
 // Constructor
-CImeManager::CImeManager() : m_pScaleformMessageHandler(NULL)
+CImeManager::CImeManager() : m_pMessageHandler(nullptr)
 {
 	assert(gEnv && gEnv->pSystem && gEnv->pConsole);
 	gEnv->pSystem->RegisterWindowMessageHandler(this);
@@ -23,13 +23,12 @@ CImeManager::~CImeManager()
 	gEnv->pSystem->UnregisterWindowMessageHandler(this);
 }
 
-// Set Scaleform handler
-bool CImeManager::SetScaleformHandler(IWindowMessageHandler* pHandler)
+bool CImeManager::SetMessageHandler(IWindowMessageHandler* pHandler)
 {
 	// Unregister the handler
 	if (pHandler == NULL)
 	{
-		m_pScaleformMessageHandler = NULL;
+		m_pMessageHandler = nullptr;
 		return true;
 	}
 
@@ -45,7 +44,7 @@ bool CImeManager::SetScaleformHandler(IWindowMessageHandler* pHandler)
 		ICVar* pVar = gEnv->pConsole->GetCVar(IME_CVAR_NAME);
 		if (pVar && pVar->GetIVal() == 1)
 		{
-			m_pScaleformMessageHandler = pHandler;
+			m_pMessageHandler = pHandler;
 			return true;
 		}
 	}
@@ -58,24 +57,24 @@ bool CImeManager::SetScaleformHandler(IWindowMessageHandler* pHandler)
 // Preprocess message
 void CImeManager::PreprocessMessage(CRY_HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
 {
-	if (m_pScaleformMessageHandler)
+	if (m_pMessageHandler)
 	{
-		m_pScaleformMessageHandler->PreprocessMessage(hWnd, uMsg, wParam, lParam);
+		m_pMessageHandler->PreprocessMessage(hWnd, uMsg, wParam, lParam);
 	}
 }
 
 // Handle message
 bool CImeManager::HandleMessage(CRY_HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam, LRESULT* pResult)
 {
-	if (m_pScaleformMessageHandler)
+	if (m_pMessageHandler)
 	{
-		return m_pScaleformMessageHandler->HandleMessage(hWnd, uMsg, wParam, lParam, pResult);
+		return m_pMessageHandler->HandleMessage(hWnd, uMsg, wParam, lParam, pResult);
 	}
 	else
 	{
 		switch (uMsg)
 		{
-		// In case Scaleform doesn't supply an override, just discard all IME messages
+		// Without a registered UI handler, discard IME messages instead of letting the OS
 		// If we don't do this, the default IME behavior is used by the OS, which may involve helper windows,
 		// which doesn't play nice a full-screen application
 		case WM_IME_STARTCOMPOSITION:

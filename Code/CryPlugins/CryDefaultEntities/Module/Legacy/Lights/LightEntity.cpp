@@ -149,15 +149,7 @@ void CDefaultLightEntity::OnResetState()
 
 	if (m_projectorTexturePath.size() > 0)
 	{
-		const char* pExt = PathUtil::GetExt(m_projectorTexturePath);
-		if (!stricmp(pExt, "swf") || !stricmp(pExt, "gfx") || !stricmp(pExt, "usm") || !stricmp(pExt, "ui"))
-		{
-			m_light.m_pLightDynTexSource = gEnv->pRenderer->EF_LoadDynTexture(m_projectorTexturePath, false);
-		}
-		else
-		{
-			m_light.m_pLightImage = gEnv->pRenderer->EF_LoadTexture(m_projectorTexturePath, 0);
-		}
+		m_light.m_pLightImage = gEnv->pRenderer->EF_LoadTexture(m_projectorTexturePath, 0);
 
 		if ((!m_light.m_pLightImage || !m_light.m_pLightImage->IsTextureLoaded()) && !m_light.m_pLightDynTexSource)
 		{

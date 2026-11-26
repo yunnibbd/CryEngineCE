@@ -196,7 +196,8 @@ void CUI2DStage::RetireRenderTarget(CTexture* pTexture, const SUIRenderTargetDes
 	m_retiredRenderTargets.emplace_back(retired);
 }
 
-CTexture* CUI2DStage::AcquireRenderTarget(const SUIRenderTargetDesc& desc)
+CTexture* CUI2DStage::AcquireRenderTarget(TUIRenderTargetHandle handle,
+	const SUIRenderTargetDesc& desc)
 {
 	CollectRetiredRenderTargets(false);
 	for (size_t index = 0; index < m_retiredRenderTargets.size(); ++index)
@@ -211,8 +212,13 @@ CTexture* CUI2DStage::AcquireRenderTarget(const SUIRenderTargetDesc& desc)
 		return pTexture;
 	}
 	char name[96];
-	cry_sprintf(name, "$UI2DTarget_%016llx",
-		static_cast<unsigned long long>(++m_renderTargetNameSerial));
+	// Persistent render surfaces are referenced by CryEngine materials through
+	// this deterministic name. Transient targets remain serially named because
+	// they can be pooled and deliberately do not expose a stable material slot.
+	const unsigned long long nameId = desc.transient
+		? static_cast<unsigned long long>(++m_renderTargetNameSerial)
+		: static_cast<unsigned long long>(handle);
+	cry_sprintf(name, "$UI2DTarget_%016llx", nameId);
 	uint32 flags = FT_DONT_STREAM | FT_NOMIPS | FT_STATE_CLAMP;
 	if (desc.colorSpace == EUIColorSpace::Srgb) flags |= FT_USAGE_ALLOWREADSRGB;
 	return CTexture::GetOrCreateRenderTarget(name, desc.width, desc.height,
@@ -235,7 +241,7 @@ void CUI2DStage::ProcessRenderTargetChanges(CUI2DRenderer& renderer)
 	}
 	for (const CUI2DFramePool::SRenderTargetSnapshot& snapshot : created)
 	{
-		CTexture* const pTexture = AcquireRenderTarget(snapshot.desc);
+		CTexture* const pTexture = AcquireRenderTarget(snapshot.handle, snapshot.desc);
 		if (pTexture == nullptr) continue;
 		SRenderTargetEntry entry;
 		entry.texture = snapshot.texture;
@@ -294,8 +300,6 @@ void CUI2DStage::ProcessTextureChanges(CUI2DRenderer& renderer)
 void CUI2DStage::Execute()
 {
 	++m_executionSerial;
-	TUIFrameHandle frame = 0;
-	CUI2DFramePool::SReadView view;
 	CUI2DRenderer* const pRenderer = static_cast<CUI2DRenderer*>(m_graphicsPipeline.GetUIRenderer());
 	if (pRenderer == nullptr) return;
 	CUI2DRenderer& renderer = *pRenderer;
@@ -311,8 +315,17 @@ void CUI2DStage::Execute()
 	ProcessRenderTargetChanges(renderer);
 	ProcessTextureChanges(renderer);
 	const uint64 displayContext = static_cast<uint64>(GetRenderOutput().m_uniqueId);
-	if (!renderer.ConsumeLatest(displayContext, frame, view)) return;
+	TUIFrameHandle frame = 0;
+	CUI2DFramePool::SReadView view;
+	while (renderer.ConsumeNext(displayContext, frame, view))
+	{
+		ExecuteFrame(renderer, frame, view);
+	}
+}
 
+void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
+	const CUI2DFramePool::SReadView& view)
+{
 	struct SFrameRelease
 	{
 		CUI2DRenderer& renderer;
@@ -320,9 +333,39 @@ void CUI2DStage::Execute()
 		~SFrameRelease() { renderer.ReleaseFrame(frame); }
 	} release{ renderer, frame };
 
+	if (view.desc.viewportWidth == 0 || view.desc.viewportHeight == 0)
+	{
+		return;
+	}
+
+	CTexture* pTarget = GetRenderOutput().GetColorTarget();
+	const SUIRenderTargetDesc* pTargetDesc = nullptr;
+	if (view.desc.renderTarget != 0)
+	{
+		const auto found = m_renderTargets.find(view.desc.renderTarget);
+		if (found == m_renderTargets.end()) return;
+		pTarget = found->second.pTexture;
+		pTargetDesc = &found->second.desc;
+		if (view.desc.viewportWidth > pTargetDesc->width
+			|| view.desc.viewportHeight > pTargetDesc->height
+			|| view.desc.colorSpace != pTargetDesc->colorSpace) return;
+	}
+	if (pTarget == nullptr)
+	{
+		if (view.desc.frameId <= 2) CryLogAlways("[UI2D] Frame %llu has no color target",
+			static_cast<unsigned long long>(view.desc.frameId));
+		return;
+	}
+	if (pTargetDesc != nullptr && pTargetDesc->clearOnRender)
+	{
+		CClearSurfacePass::Execute(pTarget, ColorF(pTargetDesc->clearColor.x,
+			pTargetDesc->clearColor.y, pTargetDesc->clearColor.z,
+			pTargetDesc->clearColor.w));
+	}
+	// An empty surface frame is still meaningful: it clears a persistent target
+	// so removed UI does not leave stale material contents behind.
 	if (view.counts.vertexCount == 0 || view.counts.indexCount == 0
-		|| view.counts.commandCount == 0 || view.desc.viewportWidth == 0
-		|| view.desc.viewportHeight == 0)
+		|| view.counts.commandCount == 0)
 	{
 		return;
 	}
@@ -347,14 +390,24 @@ void CUI2DStage::Execute()
 		}
 	}
 
-	if (!EnsureBuffers(view.counts.vertexCount, view.counts.indexCount)) return;
+	if (!EnsureBuffers(view.counts.vertexCount, view.counts.indexCount))
+	{
+		if (view.desc.frameId <= 2) CryLogAlways("[UI2D] Frame %llu could not allocate buffers",
+			static_cast<unsigned long long>(view.desc.frameId));
+		return;
+	}
 	if (m_pShader == nullptr)
 	{
 		SCOPED_ALLOW_FILE_ACCESS_FROM_THIS_THREAD();
 		IRenderer* const pRenderInterface = m_graphicsPipeline.GetRenderer();
 		if (pRenderInterface == nullptr) return;
 		m_pShader = static_cast<CShader*>(pRenderInterface->EF_LoadShader("UI2D", EF_SYSTEM));
-		if (m_pShader == nullptr) return;
+		if (m_pShader == nullptr)
+		{
+			if (view.desc.frameId <= 2) CryLogAlways("[UI2D] Frame %llu could not load shader",
+				static_cast<unsigned long long>(view.desc.frameId));
+			return;
+		}
 	}
 
 	m_vertices.resize(view.counts.vertexCount);
@@ -380,25 +433,6 @@ void CUI2DStage::Execute()
 		return;
 	}
 
-	CTexture* pTarget = GetRenderOutput().GetColorTarget();
-	const SUIRenderTargetDesc* pTargetDesc = nullptr;
-	if (view.desc.renderTarget != 0)
-	{
-		const auto found = m_renderTargets.find(view.desc.renderTarget);
-		if (found == m_renderTargets.end()) return;
-		pTarget = found->second.pTexture;
-		pTargetDesc = &found->second.desc;
-		if (view.desc.viewportWidth > pTargetDesc->width
-			|| view.desc.viewportHeight > pTargetDesc->height
-			|| view.desc.colorSpace != pTargetDesc->colorSpace) return;
-	}
-	if (pTarget == nullptr) return;
-	if (pTargetDesc != nullptr && pTargetDesc->clearOnRender)
-	{
-		CClearSurfacePass::Execute(pTarget, ColorF(pTargetDesc->clearColor.x,
-			pTargetDesc->clearColor.y, pTargetDesc->clearColor.z,
-			pTargetDesc->clearColor.w));
-	}
 	const bool hasMasks = std::any_of(view.pCommands, view.pCommands + view.counts.commandCount,
 		[](const SUIDrawCommand& command) { return command.maskOp != EUIMaskOp::None; });
 	if (hasMasks)
@@ -511,7 +545,10 @@ void CUI2DStage::Execute()
 				constantManager.EndNamedConstantUpdate(&m_renderPass.GetViewport(),
 					m_graphicsPipeline.GetCurrentRenderView());
 			}
-			if (m_renderPass.AddPrimitive(&primitive)) m_renderPass.Execute();
+			if (m_renderPass.AddPrimitive(&primitive))
+			{
+				m_renderPass.Execute();
+			}
 		}
 	}
 }

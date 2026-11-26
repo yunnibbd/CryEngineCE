@@ -15,7 +15,6 @@
 
 #include <CryGame/IGame.h>
 #include <CryGame/IGameFramework.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
 
 #include "Game.h"
 #include "WarningsManager.h"
@@ -28,9 +27,10 @@
 #include "Graphics/2DRenderUtils.h"
 #include "GameRulesTypes.h"
 #include "UIInput.h"
+#include "GameUI/GameUIService.h"
 
-IUIEventSystemFactory* IUIEventSystemFactory::s_pFirst = NULL;
-IUIEventSystemFactory* IUIEventSystemFactory::s_pLast;
+IGameUIEventSystemFactory* IGameUIEventSystemFactory::s_pFirst = NULL;
+IGameUIEventSystemFactory* IGameUIEventSystemFactory::s_pLast;
 
 /////////////////////////////////////////////////////////////////////////////////////
 /////////////////////////////////// CTor/DTor ///////////////////////////////////////
@@ -46,6 +46,7 @@ CUIManager::CUIManager()
 	, m_pCVars(NULL)
 	, m_pMOSystem(NULL)
 	, m_soundListener(INVALID_ENTITYID)
+	, m_bLoading(false)
 	, m_curControlScheme(eControlScheme_NotSpecified)
 {
 }
@@ -59,6 +60,14 @@ CUIManager::~CUIManager()
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::Init()
 {
+	m_pGameUIService = GameUI::CreateGameUIService(gEnv->pSystem, gEnv->IsDedicated());
+	if (m_pGameUIService && m_pGameUIService->IsAvailable() &&
+		!m_pGameUIService->Initialize())
+	{
+		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING,
+			"[GameUI] One or more FairyGUI GameSDK packages could not be loaded");
+	}
+
 	CHUDEventDispatcher::SetUpEventListener();
 	SHUDEvent::InitDataStack();
 
@@ -76,11 +85,11 @@ void CUIManager::Init()
 
 	m_pCVars->RegisterConsoleCommandsAndVars();
 	
-	IUIEventSystemFactory* pFactory = IUIEventSystemFactory::GetFirst();
+	IGameUIEventSystemFactory* pFactory = IGameUIEventSystemFactory::GetFirst();
 	while (pFactory)
 	{
 		TUIEventSystemPtr pGameEvent = pFactory->Create();
-		CRY_ASSERT(pGameEvent != NULL, "Invalid IUIEventSystemFactory!");
+		CRY_ASSERT(pGameEvent != NULL, "Invalid IGameUIEventSystemFactory!");
 		const char* name = pGameEvent->GetTypeName();
 		TUIEventSystems::const_iterator it = m_EventSystems.find(name);
 		if(it == m_EventSystems.end())
@@ -108,6 +117,12 @@ void CUIManager::Init()
 	gEnv->pSystem->GetISystemEventDispatcher()->RegisterListener( this, "CUIManager");
 	g_pGame->GetIGameFramework()->RegisterListener(this, "CUIManager", FRAMEWORKLISTENERPRIORITY_HUD);
 	m_bRegistered = true;
+	const bool presentationEnabled = GetGameUiHostMode() != EGameUiHostMode::EditorEditing;
+	SetRuntimePresentationEnabled(presentationEnabled);
+	if (presentationEnabled)
+		ActivateDefaultStateImmediate();
+	else
+		m_bLoading = false;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
@@ -140,6 +155,12 @@ void CUIManager::Shutdown()
 	m_bRegistered = false;	
 
 	CUIInput::Shutdown();
+
+	if (m_pGameUIService)
+	{
+		m_pGameUIService->Shutdown();
+		m_pGameUIService.reset();
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
@@ -187,6 +208,9 @@ IUIGameEventSystem* CUIManager::GetUIEventSystem(const char* type) const
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::OnPostUpdate(float fDeltaTime)
 {
+	if (m_pGameUIService)
+		m_pGameUIService->Update();
+
 	TUIEventSystems::const_iterator it = m_EventSystems.begin();
 	TUIEventSystems::const_iterator end = m_EventSystems.end();
 	for (;it != end; ++it)
@@ -278,28 +302,92 @@ void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lp
 	{
 	case ESYSTEM_EVENT_LEVEL_POST_UNLOAD:
 		InitSound();
+		m_bLoading = false;
+		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+			SetRuntimePresentationEnabled(false);
+		else
+		{
+			SetRuntimePresentationEnabled(true);
+			ActivateDefaultStateImmediate();
+		}
 		break;
+	case ESYSTEM_EVENT_LEVEL_LOAD_START_LOADINGSCREEN:
+	case ESYSTEM_EVENT_LEVEL_LOAD_START:
 	case ESYSTEM_EVENT_LEVEL_LOAD_PREPARE:
+		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+		{
+			m_bLoading = false;
+			SetRuntimePresentationEnabled(false);
+			break;
+		}
 		ShutdownSound();
+		SetRuntimePresentationEnabled(true);
+		ApplyState("loading", true);
+		break;
+	case ESYSTEM_EVENT_LEVEL_LOAD_END:
+		m_bLoading = false;
+		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+		{
+			SetRuntimePresentationEnabled(false);
+			break;
+		}
+
+		SetRuntimePresentationEnabled(true);
+		if (g_pGame && g_pGame->IsGameActive())
+			ActivateDefaultStateImmediate();
+		else
+			SetScreenVisible("Bootstrap", false);
+		break;
+	case ESYSTEM_EVENT_LEVEL_LOAD_ERROR:
+		m_bLoading = false;
+		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+			SetRuntimePresentationEnabled(false);
+		else
+		{
+			SetRuntimePresentationEnabled(true);
+			ActivateDefaultStateImmediate();
+		}
 		break;
 	case ESYSTEM_EVENT_LEVEL_GAMEPLAY_START:
+		{
+			if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+			{
+				m_bLoading = false;
+				SetRuntimePresentationEnabled(false);
+				break;
+			}
+
+			SetRuntimePresentationEnabled(true);
+			m_bLoading = false;
+			ActivateDefaultStateImmediate();
+			ILevelInfo* pLevel = gEnv->pGameFramework->GetILevelSystem()->GetCurrentLevel();
+			if (pLevel)
+			{
+				m_pMOSystem->LoadLevelObjectives(pLevel->GetPath(), true);
+			}
+		}
+		break;
 	case ESYSTEM_EVENT_EDITOR_GAME_MODE_CHANGED:
 		{
-			if (event == ESYSTEM_EVENT_LEVEL_GAMEPLAY_START || wparam == 1)
+			if (wparam == 1)
 			{
+				SetRuntimePresentationEnabled(true);
+				m_bLoading = false;
+				ActivateDefaultStateImmediate();
 				ILevelInfo* pLevel = gEnv->pGameFramework->GetILevelSystem()->GetCurrentLevel();
-				if(pLevel)
-				{
+				if (pLevel)
 					m_pMOSystem->LoadLevelObjectives(pLevel->GetPath(), true);
-				}
 			}
-			if (event == ESYSTEM_EVENT_EDITOR_GAME_MODE_CHANGED)
+			else
 			{
-				// Make sure the menu is ready to be called
-				CUIMenuEvents* pMenuEvents = UIEvents::Get<CUIMenuEvents>();
-				if (gEnv && gEnv->pGameFramework && gEnv->pGameFramework->IsGameStarted() && pMenuEvents && pMenuEvents->IsIngameMenuStarted())
-					pMenuEvents->DisplayIngameMenu(false);
+				m_bLoading = false;
+				SetRuntimePresentationEnabled(false);
 			}
+
+			// Make sure the menu is ready to be called.
+			CUIMenuEvents* pMenuEvents = UIEvents::Get<CUIMenuEvents>();
+			if (gEnv && gEnv->pGameFramework && gEnv->pGameFramework->IsGameStarted() && pMenuEvents && pMenuEvents->IsIngameMenuStarted())
+				pMenuEvents->DisplayIngameMenu(false);
 		}
 		break;
 	}
@@ -339,37 +427,122 @@ void CUIManager::ShutdownSound()
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::ActivateState(const char* state)
 {
-
+	ApplyState(state, false);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::ActivateStateImmediate(const char* state)
 {
-
+	ApplyState(state, true);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::ActivateDefaultState()
 {
-
+	if (m_bLoading)
+		ApplyState("loading", false);
+	else
+		ApplyState((GetGameUiHostMode() == EGameUiHostMode::EditorPlaying ||
+			(g_pGame && g_pGame->IsGameActive())) ? "gameplay" : "frontend", false);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::ActivateDefaultStateImmediate()
 {
-
+	if (m_bLoading)
+		ApplyState("loading", true);
+	else
+		ApplyState((GetGameUiHostMode() == EGameUiHostMode::EditorPlaying ||
+			(g_pGame && g_pGame->IsGameActive())) ? "gameplay" : "frontend", true);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
 bool CUIManager::IsLoading()
 {
-	return false;
+	return m_bLoading;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
 bool CUIManager::IsInMenu()
 {
-	return false;
+	if (CUIMenuEvents* const pMenuEvents = UIEvents::Get<CUIMenuEvents>())
+	{
+		if (pMenuEvents->IsIngameMenuStarted())
+			return true;
+	}
+	return !g_pGame || !g_pGame->IsGameActive();
+}
+
+CUIManager::EGameUiHostMode CUIManager::GetGameUiHostMode() const
+{
+	if (!gEnv || !gEnv->IsEditor())
+		return EGameUiHostMode::Standalone;
+
+	return gEnv->IsEditorGameMode()
+		? EGameUiHostMode::EditorPlaying
+		: EGameUiHostMode::EditorEditing;
+}
+
+void CUIManager::SetRuntimePresentationEnabled(bool enabled)
+{
+	if (m_pGameUIService)
+		m_pGameUIService->SetRuntimePresentationEnabled(enabled);
+}
+
+void CUIManager::SetScreenVisible(const char* name, bool visible)
+{
+	GameUI::IGameUIService* const pService = m_pGameUIService.get();
+	if (!pService || !pService->IsAvailable() || !name || !name[0])
+		return;
+
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
+		{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(
+			name, static_cast<uint32_t>(strlen(name))) }
+	};
+	pService->Publish(visible ? GameUI::Event::OpenScreen : GameUI::Event::CloseScreen,
+		GameUI::Schema::Screen, fields, CRY_ARRAY_COUNT(fields));
+}
+
+/////////////////////////////////////////////////////////////////////////////////////
+void CUIManager::ApplyState(const char* state, bool immediate)
+{
+	const char* const safeState = state && state[0] ? state : "frontend";
+	m_uiState = safeState;
+	m_bLoading = cry_stricmp(safeState, "loading") == 0;
+
+	GameUI::IGameUIService* const pService = m_pGameUIService.get();
+	if (!pService || !pService->IsAvailable())
+	{
+		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING,
+			"[GameUI] Cannot activate state '%s': FairyGUI service is unavailable", safeState);
+		return;
+	}
+
+	const EGameUiHostMode hostMode = GetGameUiHostMode();
+	const bool presentationEnabled = hostMode != EGameUiHostMode::EditorEditing;
+	pService->SetRuntimePresentationEnabled(presentationEnabled);
+	if (!presentationEnabled)
+		return;
+
+	CryLogAlways("[GameUI] Activating state '%s' (immediate=%u, gameActive=%u)",
+		safeState, immediate ? 1u : 0u,
+		(g_pGame && g_pGame->IsGameActive()) ? 1u : 0u);
+
+	const Cry::FairyGUI::SFairyGuiBusinessEventField stateFields[] = {
+		{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8Literal("GameUI.State") },
+		{ GameUI::Field::Value, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(
+			m_uiState.c_str(), static_cast<uint32_t>(m_uiState.length())) },
+		{ GameUI::Field::Enabled, Cry::FairyGUI::SFairyGuiBusinessValue::Boolean(immediate) }
+	};
+	pService->Publish(GameUI::Event::GameStateChanged, GameUI::Schema::State,
+		stateFields, CRY_ARRAY_COUNT(stateFields));
+
+	const bool gameActive = g_pGame && g_pGame->IsGameActive();
+	const bool hideHud = cry_stricmp(safeState, "no_hud") == 0;
+	const bool standalone = hostMode == EGameUiHostMode::Standalone;
+	SetScreenVisible("Bootstrap", m_bLoading);
+	SetScreenVisible("FrontEnd", standalone && !m_bLoading && !gameActive);
+	SetScreenVisible("Hud", !m_bLoading && gameActive && !hideHud);
 }
 
 /////////////////////////////////////////////////////////////////////////////////////
@@ -396,4 +569,3 @@ EGameRulesMissionObjectives SGameRulesMissionObjectiveInfo::GetIconId(const char
 
 	return EGRMO_Unknown;
 }
-

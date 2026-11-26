@@ -3061,6 +3061,13 @@ void CGame::EditorResetGame(bool bStart)
 {
 	CRY_ASSERT(gEnv->IsEditor());
 
+	// Reset runtime post effects at the editor/game-mode boundary so a new Play
+	// session starts without state from earlier gameplay, including captured ghost frames.
+	if (gEnv->p3DEngine)
+	{
+		gEnv->p3DEngine->ResetPostEffects();
+	}
+
 	if (bStart)
 	{
 		IActionMapManager* pAM = gEnv->pGameFramework->GetIActionMapManager();

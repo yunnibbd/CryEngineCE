@@ -85,13 +85,17 @@ FGUI_TEST(UIFramePoolRoundTripsImmutableFrame)
 {
 	CUI2DFramePool pool;
 	TUIFrameHandle frame = 0;
+	FGUI_CHECK(!pool.HasPendingFrames(3));
 	FGUI_REQUIRE(WriteTriangle(pool, 7, 3, frame));
 	pool.SubmitFrame(frame);
 	FGUI_CHECK(pool.SubmittedCount() == 1);
+	FGUI_CHECK(pool.HasPendingFrames(3));
+	FGUI_CHECK(!pool.HasPendingFrames(4));
 
 	TUIFrameHandle consumed = 0;
 	CUI2DFramePool::SReadView view;
 	FGUI_REQUIRE(pool.ConsumeLatest(3, consumed, view));
+	FGUI_CHECK(!pool.HasPendingFrames(3));
 	FGUI_CHECK(consumed == frame);
 	FGUI_CHECK(view.desc.frameId == 7);
 	FGUI_CHECK(view.desc.safeArea.left == 11.0f);
@@ -161,6 +165,52 @@ FGUI_TEST(UIFramePoolKeepsLatestFramePerDisplayContext)
 	pool.ReleaseFrame(consumed);
 }
 
+FGUI_TEST(UIFramePoolKeepsIndependentRenderRoutesAndConsumesScreenLast)
+{
+	CUI2DFramePool pool;
+	SUIRenderTargetDesc targetDesc;
+	targetDesc.width = 64;
+	targetDesc.height = 64;
+	TUITextureHandle firstTexture = 0;
+	TUITextureHandle secondTexture = 0;
+	const TUIRenderTargetHandle firstTarget = pool.CreateRenderTarget(targetDesc, firstTexture);
+	const TUIRenderTargetHandle secondTarget = pool.CreateRenderTarget(targetDesc, secondTexture);
+	FGUI_REQUIRE(firstTarget != 0 && secondTarget != 0);
+
+	TUIFrameHandle screen = 0;
+	TUIFrameHandle first = 0;
+	TUIFrameHandle second = 0;
+	TUIFrameHandle firstReplacement = 0;
+	FGUI_REQUIRE(WriteTriangle(pool, 1, 12, screen));
+	pool.SubmitFrame(screen);
+	FGUI_REQUIRE(WriteTriangle(pool, 2, 12, first, firstTexture, firstTarget));
+	pool.SubmitFrame(first);
+	FGUI_REQUIRE(WriteTriangle(pool, 3, 12, second, secondTexture, secondTarget));
+	pool.SubmitFrame(second);
+	FGUI_REQUIRE(WriteTriangle(pool, 4, 12, firstReplacement, firstTexture, firstTarget));
+	pool.SubmitFrame(firstReplacement);
+	FGUI_CHECK(pool.SubmittedCount() == 3);
+	FGUI_CHECK(pool.HasPendingFrames(12));
+
+	TUIFrameHandle consumed = 0;
+	CUI2DFramePool::SReadView view;
+	FGUI_REQUIRE(pool.ConsumeNext(12, consumed, view));
+	FGUI_CHECK(view.desc.renderTarget == secondTarget);
+	FGUI_CHECK(view.desc.frameId == 3);
+	pool.ReleaseFrame(consumed);
+	FGUI_CHECK(pool.HasPendingFrames(12));
+	FGUI_REQUIRE(pool.ConsumeNext(12, consumed, view));
+	FGUI_CHECK(view.desc.renderTarget == firstTarget);
+	FGUI_CHECK(view.desc.frameId == 4);
+	pool.ReleaseFrame(consumed);
+	FGUI_REQUIRE(pool.ConsumeNext(12, consumed, view));
+	FGUI_CHECK(view.desc.renderTarget == 0);
+	FGUI_CHECK(view.desc.frameId == 1);
+	pool.ReleaseFrame(consumed);
+	FGUI_CHECK(!pool.HasPendingFrames(12));
+	FGUI_CHECK(!pool.ConsumeNext(12, consumed, view));
+}
+
 FGUI_TEST(UIFramePoolRejectsFramesAcrossDeviceReset)
 {
 	CUI2DFramePool pool;
@@ -170,6 +220,7 @@ FGUI_TEST(UIFramePoolRejectsFramesAcrossDeviceReset)
 	const uint32 generation = pool.GetDeviceGeneration();
 	pool.OnDeviceReset();
 	FGUI_CHECK(pool.GetDeviceGeneration() != generation);
+	FGUI_CHECK(!pool.HasPendingFrames(0));
 
 	TUIFrameHandle consumed = 0;
 	CUI2DFramePool::SReadView view;

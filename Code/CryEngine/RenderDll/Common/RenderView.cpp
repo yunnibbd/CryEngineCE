@@ -2004,35 +2004,6 @@ void CRenderView::UpdateModifiedShaderItems()
 			}
 		}
 
-		if (pShaderResources->HasDynamicUpdates())
-		{
-			uint32 batchFilter = FB_GENERAL;
-			bool bUpdated = false;
-
-			// update dynamic texture sources based on a shared RT only
-			if (GetCurrentEye() == CCamera::eEye_Left)
-			{
-				// TODO: optimize search (flagsfield?)
-				for (EEfResTextures texType = EFTT_DIFFUSE; texType < EFTT_MAX; texType = EEfResTextures(texType + 1))
-				{
-					const SEfResTexture* pTex = pShaderResources->m_Textures[texType];
-					if (pTex)
-					{
-						IDynTextureSourceImpl* pDynTexSrc = (IDynTextureSourceImpl*)pTex->m_Sampler.m_pDynTexSource;
-						if (pDynTexSrc)
-						{
-							if (pDynTexSrc->GetSourceType() == IDynTextureSource::DTS_I_FLASHPLAYER)
-							{
-								if (batchFilter & (FB_GENERAL | FB_TRANSPARENT))
-								{
-									bUpdated = bUpdated | pDynTexSrc->Update();
-								}
-							}
-						}
-					}
-				}
-			}
-		}
 	}
 
 	m_shaderItemsToUpdate.clear();

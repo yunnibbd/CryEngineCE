@@ -14,7 +14,6 @@
 #include <CryFlowGraph/IFlowGraphModuleManager.h>
 
 #include "AI/AIManager.h"
-#include "UI/UIManager.h"
 #include "CustomActions/CustomActionsEditorManager.h"
 #include "Material/MaterialFXGraphMan.h"
 
@@ -131,7 +130,6 @@ private:
 namespace {
 const char* g_EntitiesFolderName = "Entities";
 const char* g_AIActionsFolderName = "AI Actions";
-const char* g_UIActionsFolderName = "UI Actions";
 const char* g_CustomActionsFolderName = "Custom Actions";
 const char* g_FGModulesFolderName = "FG Modules";
 const char* g_MaterialFXFolderName = "Material FX";
@@ -474,7 +472,6 @@ void CHyperGraphDialog::BuildMenusAndToolbar(QVBoxLayout* pRootLayout)
 	QMenu* pFileMenu = pMenuBar->addMenu(tr("File"));
 	addAction(pFileMenu, tr("New Graph"), QKeySequence::New, [this]() { OnFileNew(); });
 	addAction(pFileMenu, tr("New AI Action..."), QKeySequence(), [this]() { OnFileNewAction(); });
-	addAction(pFileMenu, tr("New UI Action..."), QKeySequence(), [this]() { OnFileNewUIAction(); });
 	addAction(pFileMenu, tr("New Custom Action..."), QKeySequence(), [this]() { OnFileNewCustomAction(); });
 	QMenu* pNewModuleMenu = pFileMenu->addMenu(tr("New FG Module..."));
 	addAction(pNewModuleMenu, tr("Global"), QKeySequence(), [this]() { OnFileNewGlobalFGModule(); });
@@ -543,7 +540,6 @@ void CHyperGraphDialog::BuildMenusAndToolbar(QVBoxLayout* pRootLayout)
 		connect(pAction, &QAction::triggered, this, [this, type]() { OnDebugFlowgraphTypeToggle(type); });
 	};
 	addIgnoredTypeAction(tr("AI Action"), IFlowGraph::eFGT_AIAction);
-	addIgnoredTypeAction(tr("UI Action"), IFlowGraph::eFGT_UIAction);
 	addIgnoredTypeAction(tr("Module"), IFlowGraph::eFGT_Module);
 	addIgnoredTypeAction(tr("Custom Action"), IFlowGraph::eFGT_CustomAction);
 	addIgnoredTypeAction(tr("MaterialFX"), IFlowGraph::eFGT_MaterialFx);
@@ -1063,26 +1059,6 @@ void CHyperGraphDialog::OnEditModuleInputsOutputs()
 				}
 			}
 		}
-	}
-}
-
-//////////////////////////////////////////////////////////////////////////
-void CHyperGraphDialog::OnFileNewUIAction()
-{
-	string filename;
-	if (gEnv->pFlashUI && GetIEditorImpl()->GetUIManager()->NewUIAction(filename))
-	{
-		IUIAction* pUIAction = gEnv->pFlashUI->GetUIAction(PathUtil::GetFileName(filename.c_str()));
-		if (pUIAction)
-		{
-			CFlowGraphManager* pManager = GetIEditorImpl()->GetFlowGraphManager();
-			CHyperFlowGraph* pFlowGraph = pManager->FindGraphForUIAction(pUIAction);
-			assert(pFlowGraph);
-			if (pFlowGraph)
-				pManager->OpenView(pFlowGraph);
-		}
-		else
-			SetGraph(NULL);
 	}
 }
 
@@ -2386,7 +2362,7 @@ bool CHyperGraphDialog::IsGraphEnabled(TreeItem pSelectedItem, bool& boIsEnabled
 
 	if (pFlowGraph)
 	{
-		if (pFlowGraph->GetAIAction() == 0 && pFlowGraph->GetUIAction() == 0)
+		if (pFlowGraph->GetAIAction() == nullptr)
 		{
 			if (!pGraph->IsEnabled())
 			{

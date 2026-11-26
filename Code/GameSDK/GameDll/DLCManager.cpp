@@ -432,43 +432,6 @@ bool CDLCManager::VerifyCRCs(const XmlNodeRef &crcNode, const char* sDLCRootFold
 
 void CDLCManager::PatchMenu(CMenuData& menu)
 {
-#if 0 // old frontend
-	// This function is used to add additional elements to the menus that should be only available in the DLC
-	// e.g. used to add additional levels and game modes
-	for (int i=0; i<MAX_DLC_COUNT; ++i)
-	{
-		if (IsDLCLoaded(i))
-		{
-			// e.g. Replace file.xml with file_dlc0.xml
-			CryFixedStringT<32> newExtension;
-			newExtension.Format("_dlc%d.xml", i);
-			stack_string path = menu.GetPath();
-			PathUtil::RemoveExtension(path);
-			path.append(newExtension);
-			XmlNodeRef xml = GetISystem()->LoadXmlFromFile(path);
-			if(xml)
-			{
-				CGameXmlParamReader xmlReader(xml);
-
-				const int childXmlNodeCount = xmlReader.GetUnfilteredChildCount();
-				for(int childIndex = 0; childIndex < childXmlNodeCount; ++childIndex)
-				{
-					const XmlNodeRef childNode = xmlReader.GetFilteredChildAt(childIndex);
-					if ((childNode != NULL) && !stricmp(childNode->getTag(), "Screen"))
-					{
-						const char* name = childNode->getAttr("name");
-						int screenIndex = menu.GetScreen(name);
-						if (screenIndex >= 0)
-						{
-							CMenuScreen *pScreen = menu.GetScreen(screenIndex);
-							pScreen->Initialize(childNode);
-						}
-					}
-				}
-			}
-		}
-	}
-#endif
 }
 
 void CDLCManager::PopulateDLCContents(const XmlNodeRef &rootNode, int dlcId, const char* name )

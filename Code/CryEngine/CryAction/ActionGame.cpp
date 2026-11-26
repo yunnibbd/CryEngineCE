@@ -27,7 +27,6 @@
 #include "Network/BreakReplicator.h"
 #include "Network/ObjectSelector.h"
 
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <CrySystem/ConsoleRegistration.h>
 
 CActionGame* CActionGame::s_this = 0;
@@ -4741,8 +4740,6 @@ void CActionGame::OnEditorSetGameMode(bool bGameMode)
 	// as nodes could register in initialize
 	pCryAction->GetTimeOfDayScheduler()->Reset();
 	gEnv->pFlowSystem->Reset(false);
-	if (gEnv->pFlashUI) gEnv->pFlashUI->Reload();
-
 	pCryAction->GetPersistantDebug()->Reset();
 }
 

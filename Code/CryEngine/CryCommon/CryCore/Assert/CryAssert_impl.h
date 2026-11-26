@@ -67,7 +67,6 @@ const char* GetCryModuleName(uint cryModuleId)
 	case eCryM_LiveCreate:               return "CryLiveCreate";
 	case eCryM_AudioImplementation:      return "CryAudioImplementation";
 	case eCryM_MonoBridge:               return "CryMonoBridge";
-	case eCryM_ScaleformHelper:          return "CryScaleformHelper";
 	case eCryM_FlowGraph:                return "CryFlowGraph";
 	case eCryM_Legacy:                   return "Legacy";
 	case eCryM_EnginePlugin:             return "Engine Plugin";

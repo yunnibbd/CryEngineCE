@@ -32,8 +32,6 @@ History:
 
 struct IPlayerProfile;
 struct ICryPak;
-struct IFlashPlayer;
-struct IFlashVariableObject;
 class CPlayer;
 class CHUDMissionObjective;
 struct SDatabaseEntry;
@@ -406,12 +404,6 @@ public:
 protected:
 	static CPersistantStats* s_persistantStats_instance;
 	
-	void SetWeaponStat(const char* weaponName, IFlashPlayer *pFlashPlayer, IFlashVariableObject *pPushArray);
-	void SetSPWeaponStat(const char* weaponName, IFlashPlayer *pFlashPlayer, IFlashVariableObject *pPushArray, const char* nameOverride=NULL);
-	void SetGamemodeStat(const char* gamemodeName, IFlashPlayer *pFlashPlayer, IFlashVariableObject *pPushArray);
-	void SetMissionObjectivesStat(const CHUDMissionObjective& objective, IFlashPlayer *pFlashPlayer, IFlashVariableObject *pPushArray);
-	void SetDatabaseStat(int iDatabaseStatValueFlags, const SDatabaseEntry& entry, IFlashPlayer *pFlashPlayer, IFlashVariableObject *pPushArray);
-
 	bool ShouldUpdateStats();
 
 	void SaveLatestGameHistoryDeltas( const SSessionStats& latestSessionStats, const SSessionStats& startSessionStats, SSessionStats& outStatHistory ); 

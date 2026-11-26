@@ -15,7 +15,19 @@ CGTextField::CGTextField(CUIContext& context, EObjectType type)
 
 void CGTextField::SetText(const char* text)
 {
-	m_text = text != nullptr ? text : "";
+	m_sourceText = text != nullptr ? text : "";
+	RefreshLocalization();
+}
+
+void CGTextField::RefreshLocalization()
+{
+	m_text = m_sourceText;
+	if (Context().Services().pLocalization != nullptr)
+	{
+		std::string localized;
+		if (Context().Services().pLocalization->Localize(m_sourceText.c_str(), localized))
+			m_text = std::move(localized);
+	}
 	RefreshText();
 }
 

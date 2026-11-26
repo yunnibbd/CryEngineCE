@@ -13,53 +13,24 @@
 #include "UIMenuEvents.h"
 
 #include "Game.h"
+#include "UIManager.h"
+#include "GameUI/IGameUIService.h"
 #include <ILevelSystem.h>
 
 ////////////////////////////////////////////////////////////////////////////
 CUIMenuEvents::CUIMenuEvents()
-: m_pUIEvents(NULL)
-, m_pUIFunctions(NULL)
-, m_bIsIngameMenuStarted(false)
+	: m_bIsIngameMenuStarted(false)
 {
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMenuEvents::InitEventSystem()
 {
-	if (!gEnv->pFlashUI) return;
-
-	// events to send from this class to UI flowgraphs
-	m_pUIFunctions = gEnv->pFlashUI->CreateEventSystem("MenuEvents", IUIEventSystem::eEST_SYSTEM_TO_UI);
-	m_eventSender.Init(m_pUIFunctions);
-
-	{
-		SUIEventDesc eventDesc("OnStartIngameMenu", "Triggered if the IngameMenu should be displayed");
-		m_eventSender.RegisterEvent<eUIE_StartIngameMenu>(eventDesc);
-	}
-
-	{
-		SUIEventDesc eventDesc("OnStopIngameMenu", "Triggered if the IngameMenu should be hidden");
-		m_eventSender.RegisterEvent<eUIE_StopIngameMenu>(eventDesc);
-	}
-
-
-	// events that can be sent from UI flowgraphs to this class
-	m_pUIEvents = gEnv->pFlashUI->CreateEventSystem("MenuEvents", IUIEventSystem::eEST_UI_TO_SYSTEM);
-	m_eventDispatcher.Init(m_pUIEvents, this, "CUIMenuEvents");
-	{
-		SUIEventDesc eventDesc("DisplayIngameMenu", "Call this to Display or Hide the IngameMenu");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("Display", "True or false");
-		m_eventDispatcher.RegisterEvent(eventDesc, &CUIMenuEvents::DisplayIngameMenu);
-	}
-
-	gEnv->pFlashUI->RegisterModule(this, "CUIMenuEvents");
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMenuEvents::UnloadEventSystem()
 {
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->UnregisterModule(this);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -97,7 +68,16 @@ void CUIMenuEvents::StartIngameMenu()
 		pAmMgr->EnableFilter("only_ui", true);
 	}
 
-	m_eventSender.SendEvent<eUIE_StartIngameMenu>();
+	if (CUIManager* const pUI = g_pGame->GetUI())
+	{
+		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
+		{
+			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
+				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8Literal("InGameMenu") }
+			};
+			pService->Publish(GameUI::Event::OpenScreen, GameUI::Schema::Screen, fields, CRY_ARRAY_COUNT(fields));
+		}
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -114,7 +94,16 @@ void CUIMenuEvents::StopIngameMenu()
 		pAmMgr->EnableFilter("only_ui", false);
 	}
 
-	m_eventSender.SendEvent<eUIE_StopIngameMenu>();
+	if (CUIManager* const pUI = g_pGame->GetUI())
+	{
+		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
+		{
+			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
+				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8Literal("InGameMenu") }
+			};
+			pService->Publish(GameUI::Event::CloseScreen, GameUI::Schema::Screen, fields, CRY_ARRAY_COUNT(fields));
+		}
+	}
 }
 
 ////////////////////////////////////////////////////////////////////////////

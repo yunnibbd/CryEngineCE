@@ -13,6 +13,7 @@
 #include <CryInput/IHardwareMouse.h>
 #include <CrySystem/File/ICryPak.h>
 #include <CrySystem/ISystem.h>
+#include <CrySystem/ILocalizationManager.h>
 #include <CrySystem/ITimer.h>
 #include <CryThreading/IJobManager.h>
 
@@ -67,6 +68,25 @@ EKeyCode MapInputKey(EKeyId key)
 	case eKI_Escape: return EKeyCode::Escape;
 	case eKI_Tab: return EKeyCode::Tab;
 	case eKI_Space: return EKeyCode::Space;
+	case eKI_XI_DPadLeft:
+	case eKI_XI_ThumbLLeft:
+	case eKI_Orbis_Left: return EKeyCode::Left;
+	case eKI_XI_DPadRight:
+	case eKI_XI_ThumbLRight:
+	case eKI_Orbis_Right: return EKeyCode::Right;
+	case eKI_XI_DPadUp:
+	case eKI_XI_ThumbLUp:
+	case eKI_Orbis_Up: return EKeyCode::Up;
+	case eKI_XI_DPadDown:
+	case eKI_XI_ThumbLDown:
+	case eKI_Orbis_Down: return EKeyCode::Down;
+	case eKI_XI_A:
+	case eKI_XI_Start:
+	case eKI_Orbis_Cross:
+	case eKI_Orbis_Options: return EKeyCode::Enter;
+	case eKI_XI_B:
+	case eKI_XI_Back:
+	case eKI_Orbis_Circle: return EKeyCode::Escape;
 	default: return EKeyCode::Unknown;
 	}
 }
@@ -296,6 +316,32 @@ void CCryTextureProvider::Shutdown()
 	m_pathCache.clear();
 }
 
+const char* CCryLocalizationProvider::GetLanguage() const
+{
+	SSystemGlobalEnvironment* const pEnv = GetCryEnvironment();
+	ILocalizationManager* const pLocalization = pEnv != nullptr && pEnv->pSystem != nullptr
+		? pEnv->pSystem->GetLocalizationManager() : nullptr;
+	return pLocalization != nullptr && pLocalization->GetLanguage() != nullptr
+		? pLocalization->GetLanguage() : "";
+}
+
+bool CCryLocalizationProvider::Localize(const char* source, std::string& outText) const
+{
+	outText.clear();
+	if (source == nullptr || source[0] == '\0')
+	{
+		return source != nullptr;
+	}
+	SSystemGlobalEnvironment* const pEnv = GetCryEnvironment();
+	ILocalizationManager* const pLocalization = pEnv != nullptr && pEnv->pSystem != nullptr
+		? pEnv->pSystem->GetLocalizationManager() : nullptr;
+	if (pLocalization == nullptr) return false;
+	string localized;
+	if (!pLocalization->LocalizeString(source, localized)) return false;
+	outText.assign(localized.c_str(), localized.length());
+	return true;
+}
+
 void CCryRuntimeRenderer::BeginFrame(uint64_t frameId, uint32_t width, uint32_t height, float dpiScale)
 {
 	m_frameId = frameId;
@@ -432,8 +478,8 @@ bool CCryRuntimeRenderer::EncodeFrame(const FRenderFrame& frame, const CDrawList
 	desc.viewportWidth = frame.viewportWidth;
 	desc.viewportHeight = frame.viewportHeight;
 	const float safeDpiScale = std::max(0.01f, frame.dpiScale);
-	desc.logicalWidth = static_cast<float>(m_width) / safeDpiScale;
-	desc.logicalHeight = static_cast<float>(m_height) / safeDpiScale;
+	desc.logicalWidth = static_cast<float>(frame.viewportWidth) / safeDpiScale;
+	desc.logicalHeight = static_cast<float>(frame.viewportHeight) / safeDpiScale;
 	desc.dpiScale = frame.dpiScale;
 	desc.safeArea.left = frame.safeArea.left;
 	desc.safeArea.top = frame.safeArea.top;
@@ -476,7 +522,10 @@ bool CCryRuntimeRenderer::EncodeFrame(const FRenderFrame& frame, const CDrawList
 		target.blend = ToUiBlend(source.state.blendMode);
 		target.stencilRef = source.state.stencilReference;
 		target.constantsOffset = static_cast<uint32>(index * sizeof(SUICommandConstants));
-		SUICommandConstants constants;
+		// Commands without a soft clip still upload this block. Zero softness
+		// explicitly disables every soft edge in UI2DSoftClipCoverage; leaving the
+		// block uninitialized can randomly reject the entire primitive.
+		SUICommandConstants constants{};
 		switch (source.state.maskOperation)
 		{
 		case FDrawState::EMaskOperation::Push: target.maskOp = EUIMaskOp::Push; break;
@@ -783,7 +832,8 @@ void CCryInputSource::OnHardwareMouseEvent(int x, int y, EHARDWAREMOUSEEVENT eve
 
 bool CCryInputSource::OnInputEvent(const SInputEvent& event)
 {
-	if (!m_keyConsumer || event.deviceType != eIDT_Keyboard) return false;
+	if (!m_keyConsumer
+		|| (event.deviceType != eIDT_Keyboard && event.deviceType != eIDT_Gamepad)) return false;
 	if (event.state != eIS_Pressed && event.state != eIS_Released) return false;
 	const EKeyCode key = MapInputKey(event.keyId);
 	if (key == EKeyCode::Unknown) return false;

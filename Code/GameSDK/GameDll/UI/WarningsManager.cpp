@@ -258,15 +258,21 @@ const SWarningDefinition* CWarningsManager::GetWarningDefinition(THUDWarningId i
 ////////////////////////////////////////////////////////////////////////////
 const SWarningDefinition* CWarningsManager::GetWarningDefinition(const char* stringId) const
 {
+	if (stringId == nullptr || stringId[0] == '\0')
+		return NULL;
+
 	for (TWarningDefMap::const_iterator it = m_WarningDefinitions.begin(), end = m_WarningDefinitions.end(); it != end; ++it)
 	{
-		SUIArguments stringIds(it->messageId);
-		for (int i = 0; i < stringIds.GetArgCount(); ++i)
+		const char* current = it->messageId;
+		while (current != nullptr && current[0] != '\0')
 		{
-			string id;
-			stringIds.GetArg(i, id);
-			if (strcmp(stringId, id.c_str()) == 0)
+			const char* const separator = strchr(current, '|');
+			const size_t length = separator != nullptr
+				? static_cast<size_t>(separator - current)
+				: strlen(current);
+			if (strlen(stringId) == length && strncmp(stringId, current, length) == 0)
 				return &(*it);
+			current = separator != nullptr ? separator + 1 : nullptr;
 		}
 	}
 	return NULL;

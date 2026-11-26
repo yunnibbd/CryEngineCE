@@ -13,7 +13,7 @@
 #define __UISettings_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "GameUI/GameUIContracts.h"
 #include <CryGame/IGameFramework.h>
 #include <CryAudio/IAudioSystem.h>
 
@@ -77,7 +77,6 @@ private:
 
 class CUISettings
 	: public IUIGameEventSystem
-	, public IUIModule
 {
 public:
 	CUISettings();
@@ -86,10 +85,7 @@ public:
 	UIEVENTSYSTEM( "UISettings" );
 	virtual void InitEventSystem() override;
 	virtual void UnloadEventSystem() override;
-
-	//IUIModule
-	virtual void Init() override;
-	virtual void Update(float fDelta);
+	virtual void OnUpdate(float fDelta) override;
 
 private:
 	// ui functions
@@ -100,6 +96,8 @@ private:
 
 	// ui events
 	void OnSetGraphicSettings( int resIndex, int graphicsQuality, bool fullscreen );
+	void OnSetGraphicsQuality( int graphicsQuality );
+	void OnSetFullscreen( bool fullscreen );
 	void OnSetResolution( int resX, int resY, bool fullscreen );
 	void OnSetSoundSettings( float music, float sfx, float video );
 	void OnSetGameSettings( float sensitivity, bool invertMouse, bool invertController );
@@ -112,23 +110,11 @@ private:
 	void OnGetLevels( string levelPathFilter );
 
 	void OnLogoutUser();
+	void InitSettings();
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
 
 private:
-	enum EUIEvent
-	{
-		eUIE_GraphicSettingsChanged,
-		eUIE_SoundSettingsChanged,
-		eUIE_GameSettingsChanged,
-
-		eUIE_OnGetResolutions,
-		eUIE_OnGetResolutionItems,
-		eUIE_OnGetLevelItems,
-	};
-
-	SUIEventReceiverDispatcher<CUISettings> m_eventDispatcher;
-	SUIEventSenderDispatcher<EUIEvent> m_eventSender;
-	IUIEventSystem* m_pUIEvents;
-	IUIEventSystem* m_pUIFunctions;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
 
 	ICVar* m_pRXVar;
 	ICVar* m_pRYVar;

@@ -23,7 +23,7 @@ if (ORBIS OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 		-Wno-unknown-pragmas #See usages of raw #pragma warning
 		-Wno-unused-private-field #See CScopedWireFrameMode
 		-Wno-multichar #CryNetwork uses multichar constants such as 'bool'
-		-Wno-unused-function # See ScaleformRecording and CrySocks_sce
+		-Wno-unused-function # See CrySocks_sce
 	)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
 	target_compile_options(${THIS_PROJECT} PRIVATE

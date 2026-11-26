@@ -26,7 +26,6 @@
 #include <CryString/CryPath.h>
 #include <CrySystem/File/CryFile.h>
 #include "EntitySlot.h"
-#include <CrySystem/Scaleform/IFlashPlayer.h>
 #include "AreaManager.h"
 #include "Area.h"
 #include <CryAnimation/IFacialAnimation.h>
@@ -359,8 +358,6 @@ CScriptBind_Entity::CScriptBind_Entity(IScriptSystem* pSS, ISystem* pSystem)
 	SCRIPT_REG_TEMPLFUNC(GetMaterialFloat, "nSlot,nSubMtlId,sParamName");
 	SCRIPT_REG_TEMPLFUNC(SetMaterialVec3, "nSlot,nSubMtlId,sParamName,vVector");
 	SCRIPT_REG_TEMPLFUNC(GetMaterialVec3, "nSlot,nSubMtlId,sParamName");
-
-	SCRIPT_REG_FUNC(MaterialFlashInvoke);
 
 	/*
 	   SCRIPT_REG_TEMPLFUNC(AddMaterialLayer, "shader");
@@ -6100,133 +6097,6 @@ int CScriptBind_Entity::GetMaterialVec3(IFunctionHandler* pH, int slot, int nSub
 	return pH->EndFunction(vValue);
 }
 
-//////////////////////////////////////////////////////////////////////////
-int CScriptBind_Entity::MaterialFlashInvoke(IFunctionHandler* pH)
-{
-	SFlashVarValue res(SFlashVarValue::CreateUndefined());
-
-	//////////////////////////////////////////////////////////////////////////
-	// prepare invocation
-
-	if (pH->GetParamCount() < 4)
-		return pH->EndFunction();
-
-	// get parameters
-	int slot(0);
-	pH->GetParam(1, slot);
-
-	int subMtlId(0);
-	pH->GetParam(2, subMtlId);
-
-	int texSlot(0);
-	pH->GetParam(3, texSlot);
-
-	const char* pMethodName(0);   // AS method name to be called
-	pH->GetParam(4, pMethodName);
-
-	int numArgs(pH->GetParamCount() - 4); // number of arguments to AS script call
-	CRY_ASSERT(numArgs >= 0);
-
-	// build variable argument list
-	if (numArgs == 0)
-		return pH->EndFunction();
-
-	std::vector<SFlashVarValue> arguments;
-	arguments.resize(numArgs, SFlashVarValue::CreateUndefined());
-
-	if (numArgs)
-	{
-		for (int i = 0; i < numArgs; ++i)
-		{
-			ScriptAnyValue param;
-			pH->GetParamAny(5 + i, param);
-			switch (param.GetVarType())
-			{
-			case svtNumber:
-				{
-					float arg(0);
-					param.CopyTo(arg);
-					arguments[i] = arg;
-					break;
-				}
-			case svtString:
-				{
-					const char* arg(0);
-					param.CopyTo(arg);
-					arguments[i] = arg;
-					break;
-				}
-			default:
-				{
-					CRY_ASSERT(0); // unsupported type
-					arguments[i] = SFlashVarValue::CreateUndefined();
-				}
-			}
-		}
-	}
-	//////////////////////////////////////////////////////////////////////////
-
-	GET_ENTITY;
-	IEntityRender* pIEntityRender = pEntity->GetRenderInterface();
-
-	{
-		IMaterial* pMtl(pIEntityRender->GetRenderMaterial(slot));
-		if (pMtl)
-		{
-			pMtl = pMtl->GetSafeSubMtl(subMtlId);
-			if (pMtl)
-			{
-				const SShaderItem& shaderItem(pMtl->GetShaderItem());
-				if (shaderItem.m_pShaderResources)
-				{
-					SEfResTexture* pTex = shaderItem.m_pShaderResources->GetTexture(texSlot);
-					if (pTex)
-					{
-						IDynTextureSource* pDynTexSrc = pTex->m_Sampler.m_pDynTexSource;
-						if (pDynTexSrc)
-						{
-							IFlashPlayer* pFlashPlayer = (IFlashPlayer*) pDynTexSrc->GetSourceTemp(IDynTextureSource::DTS_I_FLASHPLAYER);
-							if (pFlashPlayer)
-							{
-								SFlashVarValue invokeRes(SFlashVarValue::CreateUndefined());
-								if (pFlashPlayer->Invoke(pMethodName, arguments.data(), numArgs, &invokeRes))
-								{
-									res = invokeRes;
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-
-	switch (res.GetType())
-	{
-	case SFlashVarValue::eBool:
-		return pH->EndFunction(res.GetBool());
-	case SFlashVarValue::eInt:
-		return pH->EndFunction(res.GetInt());
-	case SFlashVarValue::eUInt:
-		return pH->EndFunction(res.GetUInt());
-	case SFlashVarValue::eDouble:
-		return pH->EndFunction((float)res.GetDouble());
-	case SFlashVarValue::eFloat:
-		return pH->EndFunction(res.GetFloat());
-	case SFlashVarValue::eConstStrPtr:
-		return pH->EndFunction(res.GetConstStrPtr());
-
-	case SFlashVarValue::eConstWstrPtr:
-	case SFlashVarValue::eObject:
-	case SFlashVarValue::eNull:
-	case SFlashVarValue::eUndefined:
-	default:
-		break;
-	}
-
-	return pH->EndFunction();
-}
-
 /*
    //------------------------------------------------------------------------
    int CScriptBind_Entity::AddMaterialLayer(IFunctionHandler *pH, int slotId, const char *shader)
@@ -7521,15 +7391,7 @@ bool CScriptBind_Entity::ParseLightParams(IScriptTable* pLightTable, SRenderLigh
 			if (chain.GetValue("cubemap", bProjectAllSides) && bProjectAllSides && (light.m_Flags & DLF_DEFERRED_LIGHT))
 				flags |= FT_REPLICATE_TO_ALL_SIDES;
 
-			const char* pExt = PathUtil::GetExt(projectorTexture);
-			if (!stricmp(pExt, "swf") || !stricmp(pExt, "gfx") || !stricmp(pExt, "usm") || !stricmp(pExt, "ui"))
-			{
-				light.m_pLightDynTexSource = gEnv->pRenderer->EF_LoadDynTexture(projectorTexture, false);
-			}
-			else
-			{
-				light.m_pLightImage = gEnv->pRenderer->EF_LoadTexture(projectorTexture, flags);
-			}
+			light.m_pLightImage = gEnv->pRenderer->EF_LoadTexture(projectorTexture, flags);
 
 			if ((!light.m_pLightImage || !light.m_pLightImage->IsTextureLoaded()) && !light.m_pLightDynTexSource)
 			{

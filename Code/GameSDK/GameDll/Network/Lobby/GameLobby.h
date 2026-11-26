@@ -19,7 +19,6 @@
 #include "UI/HUD/ErrorHandling.h"
 
 struct SGameStartParams;
-struct IFlashPlayer;
 class CGameLobbyManager;
 class CCryLobbyPacket;
 class CGameLobbyCVars;
@@ -323,21 +322,10 @@ public:
 	int GetNumberOfExpectedClients() const;
 
 	// UI Related
-
-#if 0 // old frontend
-	bool IsGameLobbyScreen(EFlashFrontEndScreens screen);
-#endif
 	const char* GetMapImageName(const char* levelFileName, CryFixedStringT<128>* pOutLevelImageName);
 
 	void SetChoosingGamemode(const bool bChoosingGamemode) { m_bChoosingGamemode = bChoosingGamemode; }
 	void ResetLevelOverride() { m_uiOverrideLevel.clear(); }
-	void GetCountDownStageStatusMessage(CryFixedStringT<64> &statusString);
-	void UpdateStatusMessage(IFlashPlayer *pFlashPlayer);
-
-	void SendChatMessagesToFlash(IFlashPlayer *pFlashPlayer);
-	void SendUserListToFlash(IFlashPlayer *pFlashPlayer);
-	void SendSessionDetailsToFlash(IFlashPlayer *pFlashPlayer, const char* levelOverride=0);
-	void UpdateMatchmakingDetails(IFlashPlayer *pFlashPlayer, const char* status);
 	void UpdateVotingInfoFlashInfo();
 	void UpdateVotingCandidatesFlashInfo();
 	void ResetFlashInfos();
@@ -569,44 +557,13 @@ private:
 		uint8 m_isBadServer;
 	};
 
-	struct SFlashLobbyPlayerInfo
-	{
-		SFlashLobbyPlayerInfo()
-		{
-			m_conId=0;
-			m_rank=0;
-			m_reincarnations = 0;
-			m_voiceState=0;
-			m_teamId=0;
-
-			m_entryType=eLET_Lobby;
-			m_onLocalTeam=false;
-			m_isLocal=false;
-			m_isSquadMember=false;
-			m_isSquadLeader=false;
-		}
-
-		CryFixedStringT<DISPLAY_NAME_LENGTH> m_nameString;
-		uint32 m_conId;
-		uint8 m_rank;
-		uint8 m_reincarnations;
-		uint8 m_voiceState;
-
-		int m_teamId;
-		ELobbyEntryType m_entryType;
-		bool m_onLocalTeam;
-		bool m_isLocal;
-		bool m_isSquadMember;
-		bool m_isSquadLeader;
-	};
-
 	struct SSlotReservation
 	{
 		SCryMatchMakingConnectionUID  m_con;
 		float  m_timeStamp;
 	};
 
-	struct SVotingFlashInfo
+	struct SVotingUIInfo
 	{
 		CryFixedStringT<64> votingStatusMessage;
 
@@ -639,7 +596,7 @@ private:
 		}
 	};
 
-	struct SVotingCandidatesFlashInfo
+	struct SVotingCandidatesUIInfo
 	{
 		CryFixedStringT<64>  leftLevelMapPath;
 		CryFixedStringT<64>  leftLevelName;
@@ -670,9 +627,9 @@ private:
 	};
 
 	typedef CryFixedStringT<MAX_CHATMESSAGE_LENGTH> TChatMessageDisplayString;
-	struct SFlashChatMessage
+	struct SLobbyChatMessage
 	{
-		SFlashChatMessage() { Clear(); }
+		SLobbyChatMessage() { Clear(); }
 
 		void Clear()
 		{
@@ -692,8 +649,6 @@ private:
 			m_squaddie = isSquaddie;
 		}
 
-		void SendChatMessageToFlash(IFlashPlayer *pFlashPlayer, bool isInit);
-
 		CryFixedStringT<DISPLAY_NAME_LENGTH> m_name;
 		CryFixedStringT<MAX_CHATMESSAGE_LENGTH> m_message;
 		bool m_local;
@@ -708,7 +663,7 @@ private:
 #endif
 
 #if ENABLE_CHAT_MESSAGES
-	SFlashChatMessage					m_chatMessagesArray[NUM_CHATMESSAGES_STORED];
+	SLobbyChatMessage					m_chatMessagesArray[NUM_CHATMESSAGES_STORED];
 	int												m_chatMessagesIndex;
 #endif
 
@@ -787,8 +742,8 @@ private:
 
 	CryFixedStringT<128> m_uiOverrideLevel;
 
-	SVotingFlashInfo  m_votingFlashInfo;
-	SVotingCandidatesFlashInfo  m_votingCandidatesFlashInfo;
+	SVotingUIInfo  m_votingUIInfo;
+	SVotingCandidatesUIInfo  m_votingCandidatesUIInfo;
 
 	CAudioSignalPlayer m_lobbyCountdown;
 
@@ -809,7 +764,6 @@ private:
 	void SvVoteForLevel(const bool voteLeft);
 	void SvCloseVotingAndDecideWinner();
 	void AdvanceLevelRotationAccordingToVotingResults();
-
 	const char* GetMapDescription(const char* levelFileName, CryFixedStringT<64>* pOutLevelDescription);
 
 	void SetCurrentSession(CrySessionHandle h);
@@ -835,7 +789,6 @@ private:
 	void GameRulesChanged(const char *pGameRules);
 	void SetCurrentLevelName(const char *pCurrentLevelName, bool preCacheLevel = true);
 
-	static bool SortPlayersByTeam(const SFlashLobbyPlayerInfo &elem1, const SFlashLobbyPlayerInfo &elem2);
 	uint32 GetSessionCreateFlags() const;
 
 	void SetLobbyTaskId(CryLobbyTaskID taskId);

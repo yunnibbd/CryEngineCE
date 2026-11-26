@@ -157,7 +157,6 @@ struct SSystemCVars
 
 	int     sys_enable_crash_handler;
 
-	int     sys_intromoviesduringinit;
 	ICVar*  sys_splashscreen;
 
 	int     sys_filesystemCaseSensitivity;
@@ -374,8 +373,6 @@ public:
 	void         SetIParticleManager(IParticleManager* pParticleManager) override               { m_env.pParticleManager = pParticleManager; }
 	void         SetIOpticsManager(IOpticsManager* pOpticsManager) override                     { m_env.pOpticsManager = pOpticsManager; }
 	void         SetIFileChangeMonitor(IFileChangeMonitor* pFileChangeMonitor) override         { m_env.pFileChangeMonitor = pFileChangeMonitor; }
-	void         SetIFlashUI(IFlashUI* pFlashUI) override                                       { m_env.pFlashUI = pFlashUI; }
-	void         SetIUIFramework(UIFramework::IUIFramework* pUIFramework) override              { m_env.pUIFramework = pUIFramework; }
 	void         ChangeUserPath(const char* sUserPath) override;
 	void         DetectGameFolderAccessRights();
 
@@ -543,7 +540,6 @@ private:
 	bool InitMonoBridge(const SSystemInitParams& startupParams);
 	bool InitUDR(const SSystemInitParams& startupParams);
 	void InitGameFramework(SSystemInitParams& startupParams);
-	void InitScaleformSystem(const SSystemInitParams& startupParams);
 	bool OpenRenderLibrary(const SSystemInitParams& startupParams, int type);
 	bool OpenRenderLibrary(const SSystemInitParams& startupParams, const char* t_rend);
 	bool CloseRenderLibrary(const char* t_rend);

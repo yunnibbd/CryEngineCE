@@ -31,43 +31,6 @@ if (WINDOWS)
 	option(OPTION_ENABLE_CRASHRPT "Enable CrashRpt crash reporting library" ON)
 endif()
 
-if(NOT OPTION_ENGINE OR OPTION_DEDICATED_SERVER)
-	set(OPTION_SCALEFORM3 OFF)
-	set(OPTION_SCALEFORM4 OFF)
-else()
-	# No Scaleform SDK (Choose whether the engine uses Scaleform at all)
-	if (NOT EXISTS "${SDK_DIR}/Scaleform" AND NOT EXISTS "${SDK_DIR}/Scaleform4")
-		set(OPTION_SCALEFORM ON CACHE BOOL "Support Scaleform via helper modules")
-
-		unset(OPTION_SCALEFORM3 CACHE)
-		unset(OPTION_SCALEFORM4 CACHE)
-		set(OPTION_SCALEFORM3 OPTION_SCALEFORM)
-		set(OPTION_SCALEFORM4 OPTION_SCALEFORM)
-	else()
-		# Monolithic Builds (Can only have a single Scaleform implementation built-in until monolithic is fixed)
-		if (OPTION_STATIC_LINKING)
-			if (NOT DEFINED OPTION_SCALEFORM)
-				set(OPTION_SCALEFORM "SCALEFORM4" CACHE STRING "Scaleform version to use in a monolithic build")
-				set(OPTION_SCALEFORM_OPTIONS "SCALEFORM3" "SCALEFORM4")
-				set_property(CACHE OPTION_SCALEFORM PROPERTY STRINGS ${OPTION_SCALEFORM_OPTIONS})
-			endif()
-
-			unset(OPTION_SCALEFORM3 CACHE)
-			unset(OPTION_SCALEFORM4 CACHE)
-
-			set("OPTION_$CACHE{OPTION_SCALEFORM}" ON CACHE BOOL "" INTERNAL)
-		else()
-			# Normal module builds
-			if(DEFINED OPTION_SCALEFORM)
-				set_property(CACHE OPTION_SCALEFORM PROPERTY STRINGS)
-				unset(OPTION_SCALEFORM CACHE)
-			endif()
-			option(OPTION_SCALEFORM3 "Enable Scaleform3 support" ON)
-			option(OPTION_SCALEFORM4 "Enable Scaleform4 support" ON)
-		endif()
-	endif()
-endif()
-
 option(OPTION_DEVELOPER_CONSOLE_IN_RELEASE "Enables the developer console in Release builds" ON)
 
 #The remote console is useful in development, but it is a potential security vulnerability, therefore opt-in
@@ -441,17 +404,12 @@ include_directories("${CRYENGINE_DIR}/Code/CryEngine/CrySchematyc/Core/Interface
 #	link_libraries (Ntdll)
 #endif (WINDOWS)
 
-if (OPTION_SCALEFORM3 AND NOT (OPTION_ENGINE OR OPTION_SHADERCACHEGEN OR OPTION_DOXYGEN_EXAMPLES))
-	add_subdirectory ("Code/CryEngine/CrySystem/Scaleform")
-endif()
-
 if (OPTION_ENGINE OR OPTION_SHADERCACHEGEN OR OPTION_DOXYGEN_EXAMPLES)
 	add_subdirectory ("Code/CryEngine/CryCommon")
 endif()
 	
 if (OPTION_ENGINE OR OPTION_SHADERCACHEGEN)
 	add_subdirectory ("Code/CryEngine/CrySystem")
-	add_subdirectory ("Code/CryEngine/CryScaleform")
 	add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
 	
 	# Shaders custom project
@@ -617,7 +575,7 @@ if (OPTION_ENGINE)
 	endif()
 endif()
 
-if (OPTION_SCALEFORM3 OR OPTION_ENGINE OR OPTION_SHADERCACHEGEN)
+if (OPTION_ENGINE OR OPTION_SHADERCACHEGEN)
 	add_subdirectory ("Code/Libs/zlib")
 	add_subdirectory ("Code/Libs/expat")
 	if (WINDOWS)
@@ -662,4 +620,37 @@ cry_create_python_validation_target(check_atl_free
 	"${CRYENGINE_DIR}/.vsconfig")
 if(TARGET check_atl_free)
 	set_solution_folder("Tools" check_atl_free)
+endif()
+
+set(LEGACY_ADOBE_UI_CHECK_ROOTS
+	"${CRYENGINE_DIR}/CMakeLists.txt"
+	"${CRYENGINE_DIR}/cryengine.cryengine"
+	"${CRYENGINE_DIR}/Code/CryEngine"
+	"${CRYENGINE_DIR}/Code/CryExtensions"
+	"${CRYENGINE_DIR}/Code/GameTemplates"
+	"${CRYENGINE_DIR}/Code/CryPlugins"
+	"${CRYENGINE_DIR}/Code/CryManaged"
+	"${CRYENGINE_DIR}/Code/Launcher"
+	"${CRYENGINE_DIR}/Code/Sandbox"
+	"${CRYENGINE_DIR}/Code/Tools"
+	"${CRYENGINE_DIR}/Tools"
+	"${CRYENGINE_DIR}/Engine"
+	"${CRYENGINE_DIR}/Templates"
+	"${CRYENGINE_DIR}/_WAF_")
+
+cry_create_python_validation_target(check_legacy_adobe_ui_ratchet
+	"${CRYENGINE_DIR}/Tools/CI/check_legacy_adobe_ui_free.py"
+	--strict
+	${LEGACY_ADOBE_UI_CHECK_ROOTS})
+if(TARGET check_legacy_adobe_ui_ratchet)
+	set_solution_folder("Tools" check_legacy_adobe_ui_ratchet)
+endif()
+
+cry_create_python_validation_target(check_gamesdk_legacy_ui_impact
+	"${CRYENGINE_DIR}/Tools/CI/gamesdk_legacy_ui_impact.py"
+	--engine-root "${CRYENGINE_DIR}"
+	--output "${CRYENGINE_DIR}/Documentation/GameSDK_Legacy_UI_Impact.md"
+	--check)
+if(TARGET check_gamesdk_legacy_ui_impact)
+	set_solution_folder("Tools" check_gamesdk_legacy_ui_impact)
 endif()

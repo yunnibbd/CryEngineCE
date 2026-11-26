@@ -28,7 +28,6 @@
 #include "Brush.h"
 #include "ClipVolumeManager.h"
 #include <Cry3DEngine/ITimeOfDay.h>
-#include <CrySystem/Scaleform/IScaleformHelper.h>
 #include <CrySystem/CryVersion.h>
 #include <CryGame/IGameFramework.h>
 #include <CryAnimation/ICryAnimation.h>
@@ -3024,15 +3023,6 @@ void C3DEngine::DisplayInfo(float& fTextPosX, float& fTextPosY, float& fTextStep
 			float fTimeMS = 1000.0f * gEnv->pTimer->TicksToSeconds(gEnv->pGameFramework->GetPreUpdateTicks());
 			DrawTextRightAligned(fTextPosX, fTextPosY += (fTextStepY - STEP_SMALL_DIFF),
 			                     DISPLAY_INFO_SCALE_SMALL, fTimeMS > maxVal ? Col_Red : Col_White, "%.2f ms    Action", fTimeMS);
-		}
-
-		{
-			const float flashCost = gEnv->pScaleformHelper ? gEnv->pScaleformHelper->GetFlashProfileResults() : -1.0f;
-			if (flashCost >= 0.0f)
-			{
-				float flashCostInMs = flashCost * 1000.0f;
-				DrawTextRightAligned(fTextPosX, fTextPosY += (fTextStepY - STEP_SMALL_DIFF), DISPLAY_INFO_SCALE_SMALL, flashCostInMs > 4.0f ? Col_Red : Col_White, "%.2f ms     Flash", flashCostInMs);
-			}
 		}
 
 		{

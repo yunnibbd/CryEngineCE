@@ -6,6 +6,7 @@
 #include "Common/TypedConstantBuffer.h"
 #include "GraphicsPipelineStateSet.h"
 #include "RenderPassScheduler.h"
+#include "UtilityPasses.h"
 
 enum EGraphicsPipelineStage
 {
@@ -110,8 +111,6 @@ public:
 	CTexture* m_pTexWaterVolumeRefl[2] = { nullptr, nullptr };                              // CWaterStage, water volume reflections buffer
 	CTexture* m_pTexRainSSOcclusion[2] = { nullptr, nullptr };                              // CRainStage, screen-space rain occlusion accumulation
 
-	CTexture* m_pTexHUD3D[2] = { nullptr, nullptr };                                        // CHud3DPass
-
 	CTexture* m_pTexRainOcclusion = nullptr;                                                // CRainStage, CSnowStage, top-down rain occlusion
 	CTexture* m_pTexLinearDepthFixup = nullptr;
 	ResourceViewHandle m_pTexLinearDepthFixupUAV;
@@ -156,8 +155,6 @@ private:
 	void CreateHDRMaps(int resourceWidth, int resourceHeight);
 	void CreatePostFXMaps(int resourceWidth, int resourceHeight);
 	void CreateSceneMaps(int resourceWidth, int resourceHeight);
-	void CreateHUDMaps(int resourceWidth, int resourceHeight);
-
 private:
 	CGraphicsPipeline& m_graphicsPipeline;
 	SRenderTargetPool  m_renderTargetPool;
@@ -202,6 +199,15 @@ public:
 	virtual void OnCVarsChanged(const CCVarUpdateRecorder& rCVarRecs);
 	// Execute the pipeline and its stages
 	virtual void Execute() = 0;
+	// Screen overlays are independent of scene rendering. Pipelines that own an
+	// overlay stage override these hooks so renderer frame orchestration does not
+	// depend on a concrete UI implementation.
+	virtual bool HasPendingScreenOverlays(uint64 displayContext) const
+	{
+		(void)displayContext;
+		return false;
+	}
+	virtual void ExecuteScreenOverlays() {}
 
 	virtual bool IsInitialized() const { return m_bInitialized; }
 

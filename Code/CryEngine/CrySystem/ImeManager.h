@@ -17,11 +17,9 @@ public:
 	virtual ~CImeManager();
 
 	// Check if IME is supported
-	virtual bool IsImeSupported() { return m_pScaleformMessageHandler != NULL; }
+	virtual bool IsImeSupported() { return m_pMessageHandler != nullptr; }
 
-	// This is called by Scaleform in the case that IME support is compiled in
-	// Returns false if IME should not be used
-	virtual bool SetScaleformHandler(IWindowMessageHandler* pHandler);
+	virtual bool SetMessageHandler(IWindowMessageHandler* pHandler);
 
 #if CRY_PLATFORM_WINDOWS
 	// IWindowMessageHandler
@@ -31,5 +29,5 @@ public:
 #endif
 
 private:
-	IWindowMessageHandler* m_pScaleformMessageHandler; // If Scaleform IME is enabled, this is not NULL
+	IWindowMessageHandler* m_pMessageHandler;
 };

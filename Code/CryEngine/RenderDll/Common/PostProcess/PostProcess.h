@@ -48,7 +48,7 @@ enum EPostEffectID : int8
 	KillCamera,
 	AlienInterference,
 	PostStereo,
-	HUD3D,
+	RemovedLegacyHUD3D,
 
 	ScreenFader,
 
@@ -495,8 +495,21 @@ public:
 	// Get post effect
 	CPostEffect* GetEffect(EPostEffectID nID)
 	{
-		assert(nID < EPostEffectID::Num);
-		return m_pEffects[nID];
+		const int effectIndex = static_cast<int>(nID);
+		if (effectIndex < 0 || effectIndex >= static_cast<int>(EPostEffectID::Num) || effectIndex >= static_cast<int>(m_pEffects.size()))
+		{
+			assert(false && "Post effect index is outside the registered effect array");
+			return nullptr;
+		}
+
+		CPostEffect* const pEffect = m_pEffects[effectIndex];
+		if (!pEffect || pEffect->GetID() != nID)
+		{
+			assert(false && "Post effect array is not aligned with EPostEffectID");
+			return nullptr;
+		}
+
+		return pEffect;
 	}
 
 	// Get post effect ID

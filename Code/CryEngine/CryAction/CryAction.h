@@ -29,7 +29,6 @@ class CScriptBind_Vehicle;
 class CScriptBind_VehicleSeat;
 class CScriptBind_Inventory;
 class CScriptBind_MaterialEffects;
-class CScriptBind_UIAction;
 
 class CFlowSystem;
 class CDevMode;
@@ -320,7 +319,7 @@ public:
 	void                          NotifyGameFrameworkListeners(ISaveGame* pSaveGame);
 	void                          NotifyGameFrameworkListeners(ILoadGame* pLoadGame);
 	void                          NotifySavegameFileLoadedToListeners(const char* pLevelName);
-	void                          NotifyForceFlashLoadingListeners();
+	void                          NotifyForceLoadingListeners();
 	virtual void                  EnableVoiceRecording(const bool enable);
 	virtual void                  MutePlayerById(EntityId mutePlayer);
 	virtual IDebugHistoryManager* CreateDebugHistoryManager();
@@ -541,7 +540,6 @@ private:
 	CScriptBind_VehicleSeat*      m_pScriptBindVehicleSeat;
 	CScriptBind_Inventory*        m_pScriptInventory;
 	CScriptBind_MaterialEffects*  m_pScriptBindMFX;
-	CScriptBind_UIAction*         m_pScriptBindUIAction;
 	CTimeOfDayScheduler*          m_pTimeOfDayScheduler;
 	CPersistantDebug*             m_pPersistantDebug;
 

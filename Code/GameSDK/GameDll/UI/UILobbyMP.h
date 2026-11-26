@@ -13,7 +13,7 @@
 #define __UILOBBYMP_H_
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "GameUI/GameUIContracts.h"
 #include <CryLobby/ICryStats.h>
 #include <CryLobby/ICryLobby.h>
 #include "Network/Lobby/GameLobbyData.h"
@@ -21,7 +21,6 @@
 
 class CUILobbyMP 
 	: public IUIGameEventSystem
-	, public IUIModule
 {
 public:
 	CUILobbyMP();
@@ -31,9 +30,7 @@ public:
 	virtual void InitEventSystem() override;
 	virtual void UnloadEventSystem() override;
 
-	// IUIModule
-	virtual void Reset() override;
-	// ~IUIModule
+	void Reset();
 
 	// UI functions
 	void InviteAccepted();
@@ -41,15 +38,15 @@ public:
 	void SearchStarted();
 	void UpdateNatType();
 	void ServerFound(SCrySessionSearchResult session, string sServerName);
-	void PlayerListReturn(const SUIArguments& players, const SUIArguments& playerids);
+	void PlayerListReturn();
 	void ReadLeaderBoard(int leaderboardIdx, int mode, int nrOfEntries);
 	void WriteLeaderBoard(int leaderboardIdx, const char* values);
 	void RegisterLeaderBoard(string leaderboardName, int leaderBoardIdx, int nrOfColumns);
 	void ShowLoadingDialog(const  char* sLoadingDialog);
 	void HideLoadingDialog(const  char* sLoadingDialog);
-	void LeaderboardEntryReturn(const SUIArguments& customColumns);
+	void LeaderboardEntryReturn(const char* playerName, int32 score, const string& customColumns);
 	void InviteFriends(int containerIdx, int friendIdx);
-	void SendUserStat(SUIArguments& arg);
+	void SendUserStat(const char* name, const Cry::FairyGUI::SFairyGuiBusinessValue& value);
 
 	//Callback when session is found
 	static void MatchmakingSessionSearchCallback(CryLobbyTaskID taskID, ECryLobbyError error, SCrySessionSearchResult* session, void* arg);
@@ -75,28 +72,10 @@ private:
 	void GetPlayerList();
 	void MutePlayer(int playerId, bool mute);
 	void GetFriends(int containerIdx);
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
 
 private:
-	enum EUIEvent
-	{
-		eUIE_ServerFound = 0,
-		eUIE_PlayerListReturn,
-		eUIE_PlayerIdListReturn,
-		eUIE_InviteAccepted,
-		eUIE_SearchStarted,
-		eUIE_SearchCompleted,
-		eUIE_NatTypeUpdated,
-		eUIE_ShowLoadingDialog,
-		eUIE_HideLoadingDialog,
-		eUIE_LeaderboardEntryReturn,
-		eUIE_GetFriendsCompleted,
-		eUIE_UserStatRead,
-	};
-
-	SUIEventReceiverDispatcher<CUILobbyMP> m_eventDispatcher;
-	SUIEventSenderDispatcher<EUIEvent> m_eventSender;
-	IUIEventSystem* m_pUIEvents;
-	IUIEventSystem* m_pUIFunctions;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
 	std::vector<SCrySessionSearchResult> m_FoundServers;
 };
 

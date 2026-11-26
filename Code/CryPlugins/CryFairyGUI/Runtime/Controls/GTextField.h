@@ -14,6 +14,7 @@ public:
 	explicit CGTextField(CUIContext& context, EObjectType type = EObjectType::Text);
 	~CGTextField() override { Dispose(); }
 	void SetText(const char* text) override;
+	void RefreshLocalization();
 	void SetSize(float width, float height) override;
 	bool GetTextContentSize(float& outWidth, float& outHeight) const override;
 	const std::string& Text() const { return m_text; }
@@ -52,6 +53,7 @@ private:
 	void ReleaseInlineImages();
 	void UpdateAutoSize();
 	std::string m_text;
+	std::string m_sourceText;
 	std::unordered_map<std::string, std::string> m_templateVariables;
 	FUBBDocument m_ubbDocument;
 	std::vector<FTextureResourceHandle> m_inlineImages;

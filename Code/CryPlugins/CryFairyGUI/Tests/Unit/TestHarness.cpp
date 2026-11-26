@@ -270,9 +270,27 @@ void RecordPerformanceMetric(const char* name, double value)
 int main()
 {
 	using namespace Cry::FairyGUI::Tests;
-	std::printf("Running %zu FairyGUI tests\n", TestCases().size());
+	const char* const pFilter = std::getenv("FAIRYGUI_TEST_FILTER");
+	size_t selectedCount = 0;
 	for (const FTestCase& test : TestCases())
 	{
+		if (pFilter == nullptr || pFilter[0] == '\0'
+			|| std::string(test.name).find(pFilter) != std::string::npos)
+		{
+			++selectedCount;
+		}
+	}
+	std::printf("Running %zu FairyGUI tests%s%s%s\n", selectedCount,
+		pFilter != nullptr && pFilter[0] != '\0' ? " matching '" : "",
+		pFilter != nullptr && pFilter[0] != '\0' ? pFilter : "",
+		pFilter != nullptr && pFilter[0] != '\0' ? "'" : "");
+	for (const FTestCase& test : TestCases())
+	{
+		if (pFilter != nullptr && pFilter[0] != '\0'
+			&& std::string(test.name).find(pFilter) == std::string::npos)
+		{
+			continue;
+		}
 		const int failuresBefore = FailureCount();
 		test.function();
 		std::printf("[%s] %s\n", FailureCount() == failuresBefore ? "PASS" : "FAIL", test.name);

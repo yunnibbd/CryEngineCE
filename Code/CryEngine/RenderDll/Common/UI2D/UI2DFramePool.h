@@ -3,6 +3,7 @@
 #include <CryRenderer/IUIRenderer.h>
 
 #include <cstdint>
+#include <functional>
 #include <mutex>
 #include <unordered_map>
 #include <unordered_set>
@@ -53,8 +54,15 @@ public:
 	void DestroyRenderTarget(TUIRenderTargetHandle renderTarget) override;
 	void DiscardAllFrames() override;
 	uint32 GetDeviceGeneration() const override;
+	bool HasPendingFrames(uint64 displayContext) const override;
 
 	bool ConsumeLatest(uint64 displayContext, TUIFrameHandle& outHandle, SReadView& outView);
+	bool ConsumeLatest(uint64 displayContext, TUIRenderTargetHandle renderTarget,
+		TUIFrameHandle& outHandle, SReadView& outView);
+	// Consumes every route for one output deterministically. Off-screen targets
+	// are returned in submission order and the screen route is always last so a
+	// screen frame can sample render targets produced by the same UI update.
+	bool ConsumeNext(uint64 displayContext, TUIFrameHandle& outHandle, SReadView& outView);
 	void ReleaseFrame(TUIFrameHandle frame);
 	void OnDeviceReset();
 	size_t SubmittedCount() const;
@@ -78,6 +86,26 @@ private:
 		uint32 generation = 1;
 		EFrameState state = EFrameState::Free;
 		bool holdsTextureReferences = false;
+		uint64 submitOrder = 0;
+	};
+	struct SFrameRoute
+	{
+		uint64 displayContext = 0;
+		TUIRenderTargetHandle renderTarget = 0;
+
+		bool operator==(const SFrameRoute& other) const
+		{
+			return displayContext == other.displayContext && renderTarget == other.renderTarget;
+		}
+	};
+	struct SFrameRouteHash
+	{
+		size_t operator()(const SFrameRoute& route) const
+		{
+			const size_t first = std::hash<uint64>()(route.displayContext);
+			const size_t second = std::hash<TUIRenderTargetHandle>()(route.renderTarget);
+			return first ^ (second + static_cast<size_t>(0x9e3779b9u) + (first << 6) + (first >> 2));
+		}
 	};
 	struct STextureSlot
 	{
@@ -110,16 +138,22 @@ private:
 	static size_t HandleIndex(uint64 handle);
 	static uint32 HandleGeneration(uint64 handle);
 	static uint32 BytesPerPixel(EUITextureFormat format);
+	bool ConsumeRoute(const SFrameRoute& route, TUIFrameHandle& outHandle,
+		SReadView& outView);
+	void RemovePendingRoute(uint64 displayContext);
+	void PopulateReadView(SFrameSlot& slot, SReadView& outView) const;
 
 	mutable std::mutex m_mutex;
 	std::vector<SFrameSlot> m_frames;
 	std::vector<STextureSlot> m_textures;
 	std::vector<SRenderTargetSlot> m_renderTargets;
-	std::unordered_map<uint64, TUIFrameHandle> m_latestFrames;
+	std::unordered_map<SFrameRoute, TUIFrameHandle, SFrameRouteHash> m_latestFrames;
+	std::unordered_map<uint64, size_t> m_pendingRoutesByDisplayContext;
 	std::unordered_set<TUITextureHandle> m_dirtyTextures;
 	std::vector<STextureSnapshot> m_textureUpdates;
 	std::vector<TUITextureHandle> m_destroyedTextures;
 	std::unordered_set<TUIRenderTargetHandle> m_dirtyRenderTargets;
 	std::vector<TUIRenderTargetHandle> m_destroyedRenderTargets;
 	uint32 m_deviceGeneration = 1;
+	uint64 m_nextSubmitOrder = 1;
 };

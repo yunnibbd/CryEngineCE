@@ -3,7 +3,7 @@
 /*************************************************************************
 -------------------------------------------------------------------------
 
-Description: Flash animated door panel
+Description: World-space UI animated door panel
 
 -------------------------------------------------------------------------
 History:
@@ -18,7 +18,6 @@ History:
 
 #include <IGameObject.h>
 #include "../State.h"
-#include <CrySystem/Scaleform/IFlashPlayer.h>
 
 #define DOOR_PANEL_MAIN_UPDATE_SLOT   0
 
@@ -108,7 +107,7 @@ struct SDoorPanelResetEvent
 //////////////////////////////////////////////////////////////////////////
 /// DOOR PANEL
 
-class CDoorPanel : public CGameObjectExtensionHelper<CDoorPanel, IGameObjectExtension>, public IFSCommandHandler
+class CDoorPanel : public CGameObjectExtensionHelper<CDoorPanel, IGameObjectExtension>
 {
 	friend class CDoorPanelBehavior;
 
@@ -140,10 +139,6 @@ public:
 	virtual void GetMemoryUsage( ICrySizer *pSizer ) const;
 	// ~IGameObjectExtension
 
-	// IFSCommandHandler
-	virtual void HandleFSCommand(const char* pCommand, const char* pArgs, void* pUserData = 0);
-	// ~IFSCommandHandler
-
 	EDoorPanelBehaviorState GetInitialBehaviorStateId() const;
 	void SetStateById( const EDoorPanelBehaviorState stateId );
 	ILINE EDoorPanelBehaviorState GetStateId() const { return m_currentState; }
@@ -152,11 +147,11 @@ public:
 	void AddToTacticalManager();
 	void RemoveFromTacticalManager();
 	void NotifyScreenSharingEvent(const EDoorPanelGameObjectEvent event);
+	void PublishUiState(const char* state, bool visible = true) const;
 
 private:
 	void Reset( const bool bEnteringGameMode );
 	void SetDelayedStateChange(const EDoorPanelBehaviorState stateId, const float fTimeDelay);
-	void AssignAsFSCommandHandler();
 
 
 	DECLARE_STATE_MACHINE( CDoorPanel, Behavior );
@@ -170,9 +165,9 @@ private:
 	EDoorPanelBehaviorState m_currentState;
 	EDoorPanelBehaviorState m_delayedState;
 	EntityId								m_sharingMaterialEntity; // Entity which is sharing to this entity
-	bool										m_bHasDelayedStateEvent; // State changes can't be triggered immediately from FS commands since states modify flash data
+	bool										m_bHasDelayedStateEvent;
 	bool										m_bInTacticalManager;
-	bool										m_bFlashVisible;
+	bool										m_bUiVisible;
 };
 
 #endif //_DOOR_PANEL_H_

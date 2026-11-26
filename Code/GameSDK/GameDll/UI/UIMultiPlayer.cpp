@@ -16,148 +16,91 @@
 #include "Game.h"
 #include "Actor.h"
 #include "GameRules.h"
+#include "UIManager.h"
+#include "GameUI/IGameUIService.h"
 #include "Network/Lobby/GameLobby.h"
 #include "GameRulesModules/IGameRulesPlayerStatsModule.h"
 #include "GameRulesModules/IGameRulesPlayerStatsModule.h"
 
 ////////////////////////////////////////////////////////////////////////////
 CUIMultiPlayer::CUIMultiPlayer()
-	: m_pUIEvents(NULL)
-	, m_pUIFunctions(NULL)
-	, m_LocalPlayerName("Dude")
+	: m_LocalPlayerName("Dude")
 {
+}
+
+namespace UIMultiPlayerMigration
+{
+using TBusinessField = Cry::FairyGUI::SFairyGuiBusinessEventField;
+using TBusinessValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+
+GameUI::IGameUIService* GetService()
+{
+	if (g_pGame)
+	{
+		if (CUIManager* const pUI = g_pGame->GetUI())
+			return pUI->GetGameUIService();
+	}
+	return nullptr;
+}
+
+TBusinessField MakeTextField(uint64_t id, const char* value)
+{
+	const char* const safeValue = value != nullptr ? value : "";
+	return { id, TBusinessValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) };
+}
+
+TBusinessField MakeIntegerField(uint64_t id, int64_t value)
+{
+	return { id, TBusinessValue::SignedInteger(value) };
+}
+
+void PublishLobby(const TBusinessField* pFields, uint32_t fieldCount)
+{
+	if (GameUI::IGameUIService* const pService = GetService())
+		pService->Publish(GameUI::Event::LobbyChanged, GameUI::Schema::State, pFields, fieldCount);
+}
+
+const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
+	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	for (uint32_t i = 0; i < event.fieldCount; ++i)
+	{
+		if (event.pFields[i].id == id)
+			return &event.pFields[i].value;
+	}
+	return nullptr;
+}
+
+string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const Cry::FairyGUI::SFairyGuiBusinessValue* const pValue = FindField(event, id);
+	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || pValue->pUtf8Value == nullptr)
+		return string();
+	return string(pValue->pUtf8Value, pValue->utf8Length);
+}
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::InitEventSystem()
 {
-	if (!gEnv->pFlashUI)
-		return;
-
 	ICVar* pServerVar = gEnv->pConsole->GetCVar("cl_serveraddr");
 	m_ServerName = pServerVar ? pServerVar->GetString() : "";
 	if (m_ServerName == "")
 		m_ServerName = "localhost";
 
-	// events to send from this class to UI flowgraphs
-	m_pUIFunctions = gEnv->pFlashUI->CreateEventSystem("MP", IUIEventSystem::eEST_SYSTEM_TO_UI);
-	m_eventSender.Init(m_pUIFunctions);
-
+	if (GameUI::IGameUIService* const pService = UIMultiPlayerMigration::GetService())
 	{
-		SUIEventDesc evtDesc("EnteredGame", "Triggered once the local player enters the game");
-		m_eventSender.RegisterEvent<eUIE_EnteredGame>(evtDesc);
+		m_commandSubscription = pService->Subscribe(GameUI::Event::ExecuteCommand,
+			GameUI::Schema::Command, &CUIMultiPlayer::OnBusinessEvent, this);
 	}
-
-	{
-		SUIEventDesc evtDesc("ChatMessageReceived", "Triggered when chatmessages is received");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Player", "Name of the player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "Message");
-		m_eventSender.RegisterEvent<eUIE_ChatMsgReceived>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("PlayerJoined", "Triggered if a player joins the game");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ID", "ID of player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of the player");
-		m_eventSender.RegisterEvent<eUIE_PlayerJoined>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("ScoreBoardItemWasUpdated", "Triggered to update an item on the scoreboard");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ID", "ID of player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of the player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("Kills", "amount of kills this player has");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("Deaths", "amount of deaths this player had");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Team", "Team of the player");
-		m_eventSender.RegisterEvent<eUIE_ScoreBoardItemWasUpdated>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("PlayerLeft", "Triggered if a player left the game");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ID", "ID of player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of the player");
-		m_eventSender.RegisterEvent<eUIE_PlayerLeft>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("PlayerKilled", "Triggered if a player gets killed");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ID", "ID of player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of the player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ShooterID", "ID of the shooter");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("ShooterName", "Name of the shooter");
-		m_eventSender.RegisterEvent<eUIE_PlayerKilled>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("PlayerRenamed", "Triggered if a player was renamed");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("ID", "ID of player");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("NewName", "New name of the player");
-		m_eventSender.RegisterEvent<eUIE_PlayerRenamed>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("OnGetName", "Triggers once the \"GetPlayerName\" node was called");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Name of the local player");
-		m_eventSender.RegisterEvent<eUIE_SendName>(evtDesc);
-	}
-
-	{
-		SUIEventDesc evtDesc("OnGetServerName", "Triggers once the \"GetLastServer\" node was called");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Address", "Last server address");
-		m_eventSender.RegisterEvent<eUIE_SendServer>(evtDesc);
-	}
-
-
-	// events that can be sent from UI flowgraphs to this class
-	m_pUIEvents = gEnv->pFlashUI->CreateEventSystem("MP", IUIEventSystem::eEST_UI_TO_SYSTEM);
-	m_eventDispatcher.Init(m_pUIEvents, this, "CUIMultiPlayer");
-
-	{
-		SUIEventDesc evtDesc("GetPlayers", "Request all players (will trigger the \"PlayerJoined\" node for each player)");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::RequestPlayers);
-	}
-
-	{
-		SUIEventDesc evtDesc("GetPlayerName", "Get the name of the local player in mp (will trigger the \"OnGetName\" node)");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::GetPlayerName);
-	}
-
-	{
-		SUIEventDesc evtDesc("RequestUpdatedScores", "Enables the scoreboard to be updated in MP");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::RequestUpdatedScores);
-	}
-
-	{
-		SUIEventDesc evtDesc("SetPlayerName", "Set the name of the local player in mp");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Name", "Local player name");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::SetPlayerName);
-	}
-
-	{
-		SUIEventDesc evtDesc("ConnectToServer", "Connect to a server");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Address", "server address");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::ConnectToServer);
-	}
-
-	{
-		SUIEventDesc evtDesc("GetLastServer", "Get the server name that was last used");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::GetServerName);
-	}
-
-	{
-		SUIEventDesc evtDesc("SendChatMessage", "");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("Message", "");
-		m_eventDispatcher.RegisterEvent(evtDesc, &CUIMultiPlayer::OnSendChatMessage);
-	}
-
-	gEnv->pFlashUI->RegisterModule(this, "CUIMultiPlayer");
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::UnloadEventSystem()
 {
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->UnregisterModule(this);
+	if (GameUI::IGameUIService* const pService = UIMultiPlayerMigration::GetService())
+		pService->Unsubscribe(m_commandSubscription);
+	m_commandSubscription.Reset();
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -172,7 +115,11 @@ void CUIMultiPlayer::Reset()
 // ui functions
 void CUIMultiPlayer::EnteredGame()
 {
-	m_eventSender.SendEvent<eUIE_EnteredGame>();
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.EnteredGame")
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -188,13 +135,28 @@ void CUIMultiPlayer::PlayerJoined(EntityId playerid, const string& name)
 		return;
 	}
 
-	m_eventSender.SendEvent<eUIE_PlayerJoined>(playerid, name);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerJoined"),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, name.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::UpdateScoreBoardItem(EntityId playerid, const string& name, int kills, int deaths, const string& team)
 {
-	m_eventSender.SendEvent<eUIE_ScoreBoardItemWasUpdated>(playerid, name, kills, deaths, team);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.ScoreBoardItemUpdated"),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, name.c_str()),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::Kills, kills),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::Deaths, deaths),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Context, team.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -224,13 +186,29 @@ void CUIMultiPlayer::PlayerLeft(EntityId playerid, const string& name)
 	stl::member_find_and_erase(m_Players, playerid);
 #endif
 
-	m_eventSender.SendEvent<eUIE_PlayerLeft>(playerid, name);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerLeft"),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, name.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::PlayerKilled(EntityId playerid, EntityId shooterid)
 {
-	m_eventSender.SendEvent<eUIE_PlayerKilled>(playerid, GetPlayerNameById(playerid), shooterid, GetPlayerNameById(shooterid));
+	const string playerName = GetPlayerNameById(playerid);
+	const string shooterName = GetPlayerNameById(shooterid);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerKilled"),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, playerName.c_str()),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::RelatedEntityId, shooterid),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Context, shooterName.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -240,12 +218,27 @@ void CUIMultiPlayer::PlayerRenamed(EntityId playerid, const string& newName)
 
 	m_Players[playerid].name = newName;
 
-	m_eventSender.SendEvent<eUIE_PlayerRenamed>(playerid, newName);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerRenamed"),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, newName.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 void CUIMultiPlayer::OnChatReceived(EntityId senderId, int teamFaction, const char* message)
 {
-	m_eventSender.SendEvent<eUIE_ChatMsgReceived>(GetPlayerNameById(senderId), message);
+	const string playerName = GetPlayerNameById(senderId);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.ChatMessageReceived"),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, senderId),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Context, playerName.c_str()),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, message),
+		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::TeamFaction, teamFaction)
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -266,7 +259,12 @@ void CUIMultiPlayer::RequestPlayers()
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::GetPlayerName()
 {
-	m_eventSender.SendEvent<eUIE_SendName>(m_LocalPlayerName);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerName"),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, m_LocalPlayerName.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -304,7 +302,12 @@ void CUIMultiPlayer::ConnectToServer( const string& server )
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::GetServerName()
 {
-	m_eventSender.SendEvent<eUIE_SendServer>(m_ServerName);
+	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	{
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.ServerName"),
+		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, m_ServerName.c_str())
+	};
+	UIMultiPlayerMigration::PublishLobby(fields, CRY_ARRAY_COUNT(fields));
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -318,6 +321,31 @@ void CUIMultiPlayer::OnSendChatMessage( const string& message )
 		lobby->SendChatMessage(false, message.c_str());
 	}
 #endif
+}
+
+////////////////////////////////////////////////////////////////////////////
+void CUIMultiPlayer::OnBusinessEvent(
+	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+{
+	CUIMultiPlayer* const pThis = static_cast<CUIMultiPlayer*>(pUserData);
+	if (pThis == nullptr)
+		return;
+
+	const string command = UIMultiPlayerMigration::ReadText(event, GameUI::Field::Name);
+	if (command == "Multiplayer.GetPlayers")
+		pThis->RequestPlayers();
+	else if (command == "Multiplayer.GetPlayerName")
+		pThis->GetPlayerName();
+	else if (command == "Multiplayer.RequestUpdatedScores")
+		pThis->RequestUpdatedScores();
+	else if (command == "Multiplayer.SetPlayerName")
+		pThis->SetPlayerName(UIMultiPlayerMigration::ReadText(event, GameUI::Field::Value));
+	else if (command == "Multiplayer.ConnectToServer")
+		pThis->ConnectToServer(UIMultiPlayerMigration::ReadText(event, GameUI::Field::Value));
+	else if (command == "Multiplayer.GetServerName")
+		pThis->GetServerName();
+	else if (command == "Multiplayer.SendChatMessage")
+		pThis->OnSendChatMessage(UIMultiPlayerMigration::ReadText(event, GameUI::Field::Value));
 }
 
 

@@ -1,248 +1,267 @@
 // Copyright 2012-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
-// -------------------------------------------------------------------------
-//  File name:   UIEntityTag.cpp
-//  Version:     v1.00
-//  Created:     30/4/2011 by Paul Reindell.
-//  Description:
-// -------------------------------------------------------------------------
-//  History:
-//
-////////////////////////////////////////////////////////////////////////////
-
 #include "StdAfx.h"
 #include "UIEntityTag.h"
+#include "Game.h"
 #include "UIManager.h"
+#include "GameUI/IGameUIService.h"
 
-#include <CryGame/IGame.h>
-#include <CryGame/IGameFramework.h>
-#include <IViewSystem.h>
+#include <CryFairyGUI/Interface/IFairyGuiObject.h>
+#include <CryFairyGUI/Interface/IFairyGuiSystem.h>
 #include <CryFlowGraph/IFlowBaseNode.h>
 #include <CryMath/Cry_Camera.h>
+#include <CryRenderer/IRenderer.h>
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::InitEventSystem()
+namespace EntityTagMigration
 {
-	if (!gEnv->pFlashUI)
-		return;
-
-	// event system to receive events from UI
-	m_pUIOFct = gEnv->pFlashUI->CreateEventSystem("UIEntityTag", IUIEventSystem::eEST_UI_TO_SYSTEM);
-	s_EventDispatcher.Init(m_pUIOFct, this, "UIEntityTag");
-
-	{
-		SUIEventDesc evtDesc("AddEntityTag", "Adds a 3D entity Tag");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("EntityID", "Entity ID of tagged entity");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("uiTemplates_Template", "Movieclip Template");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("InstanceID", "UIElement instance id");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Vec3>("Offset", "Offset in camera space relative to entity pos");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("TagIDX", "Custom IDX to identify entity tag.");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("ScaleMC", "If set to true it will scale the MC according to 3D pos");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("AttachedToCam", "If the pos will be \"Offset\" from camera otherwise offset from entity");
-		evtDesc.OutputParams.AddParam<SUIParameterDesc::eUIPT_String>("MCInstanceName", "Name of the Movieclip instance for the tag");
-		s_EventDispatcher.RegisterEvent(evtDesc, &CUIEntityTag::OnAddTaggedEntity);
-	}
-
-	{
-		SUIEventDesc evtDesc("UpdateEntityTag", "Updates a 3D entity Tag");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("EntityID", "Entity ID of tagged entity");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("TagIDX", "Custom IDX to identify entity tag.");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Vec3>("Offset", "Offset in camera space relative to entity pos");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("AttachedToCam", "If the pos will be \"Offset\" from camera otherwise offset from entity");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Float>("LerpSpeed", "Define speed of lerp between old and new pos, 0=instant");
-		s_EventDispatcher.RegisterEvent(evtDesc, &CUIEntityTag::OnUpdateTaggedEntity);
-	}
-
-	{
-		SUIEventDesc evtDesc("RemoveEntityTag", "Removes a 3D entity Tag");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("EntityID", "Entity ID of tagged entity");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_String>("TagIDX", "Custom IDX to identify entity tag.");
-		s_EventDispatcher.RegisterEvent(evtDesc, &CUIEntityTag::OnRemoveTaggedEntity);
-	}
-
-	{
-		SUIEventDesc evtDesc("RemoveAllEntityTag", "Removes all 3D entity Tags for given entity");
-		evtDesc.AddParam<SUIParameterDesc::eUIPT_Int>("EntityID", "Entity ID of tagged entity");
-		s_EventDispatcher.RegisterEvent(evtDesc, &CUIEntityTag::OnRemoveAllTaggedEntity);
-	}
-
-	gEnv->pFlashUI->RegisterModule(this, "CUIEntityDynTexTag");
+GameUI::IGameUIService* GetService()
+{
+	return g_pGame != nullptr && g_pGame->GetUI() != nullptr
+		? g_pGame->GetUI()->GetGameUIService() : nullptr;
 }
 
-////////////////////////////////////////////////////////////////////////////
+const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
+	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	for (uint32_t i = 0; i < event.fieldCount; ++i)
+	{
+		if (event.pFields[i].id == id)
+			return &event.pFields[i].value;
+	}
+	return nullptr;
+}
+
+string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const auto* const pValue = FindField(event, id);
+	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 ||
+		pValue->pUtf8Value == nullptr)
+		return {};
+	return string(pValue->pUtf8Value, pValue->utf8Length);
+}
+
+uint64_t ReadUnsigned(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const auto* const pValue = FindField(event, id);
+	if (pValue == nullptr)
+		return 0;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+		return pValue->unsignedIntegerValue;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+		return pValue->signedIntegerValue > 0 ? static_cast<uint64_t>(pValue->signedIntegerValue) : 0;
+	return 0;
+}
+
+double ReadNumber(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const auto* const pValue = FindField(event, id);
+	return pValue != nullptr && pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Number
+		? pValue->numberValue : 0.0;
+}
+
+bool ReadBool(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const auto* const pValue = FindField(event, id);
+	return pValue != nullptr && pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Boolean
+		&& pValue->booleanValue;
+}
+
+Vec3 ReadVector3(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const auto* const pValue = FindField(event, id);
+	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Vector3)
+		return ZERO;
+	return Vec3(pValue->components[0], pValue->components[1], pValue->components[2]);
+}
+
+const char* ResourcePart(const char* value)
+{
+	if (value == nullptr)
+		return "";
+	const char* const separator = strchr(value, ':');
+	return separator != nullptr ? separator + 1 : value;
+}
+}
+
+void CUIEntityTag::InitEventSystem()
+{
+	if (GameUI::IGameUIService* const pService = EntityTagMigration::GetService())
+	{
+		m_commandSubscription = pService->Subscribe(GameUI::Event::ExecuteCommand,
+			GameUI::Schema::Command, &CUIEntityTag::OnBusinessEvent, this);
+	}
+}
+
 void CUIEntityTag::UnloadEventSystem()
 {
 	ClearAllTags();
-
-	if (gEnv->pFlashUI)
-		gEnv->pFlashUI->UnregisterModule(this);
+	if (GameUI::IGameUIService* const pService = EntityTagMigration::GetService())
+		pService->Unsubscribe(m_commandSubscription);
+	m_commandSubscription.Reset();
 }
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::OnUpdate(float fDelta)
+void CUIEntityTag::OnBusinessEvent(
+	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
 {
-	const CCamera& cam = GetISystem()->GetViewCamera();
-	const Matrix34& camMat = cam.GetMatrix();
+	CUIEntityTag* const pThis = static_cast<CUIEntityTag*>(pUserData);
+	if (pThis == nullptr)
+		return;
 
-	std::multimap<float, STagInfo*> sortMap;
-	for (TTags::iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
+	const string command = EntityTagMigration::ReadText(event, GameUI::Field::Name);
+	const EntityId entityId = static_cast<EntityId>(
+		EntityTagMigration::ReadUnsigned(event, GameUI::Field::EntityId));
+	const string index = EntityTagMigration::ReadText(event, GameUI::Field::Index);
+	if (command == "EntityTag.Add")
 	{
-		IEntity* pOwner = gEnv->pEntitySystem->GetEntity(it->OwnerId);
-		assert(pOwner);
-		if (pOwner)
+		const string resource = EntityTagMigration::ReadText(event, GameUI::Field::ResourceName);
+		pThis->AddTaggedEntity(entityId, resource.c_str(),
+			EntityTagMigration::ReadVector3(event, GameUI::Field::Offset), index.c_str(),
+			EntityTagMigration::ReadBool(event, GameUI::Field::Scale),
+			EntityTagMigration::ReadBool(event, GameUI::Field::AttachedToCamera));
+	}
+	else if (command == "EntityTag.Update")
+	{
+		pThis->UpdateTaggedEntity(entityId, index,
+			EntityTagMigration::ReadVector3(event, GameUI::Field::Offset),
+			EntityTagMigration::ReadBool(event, GameUI::Field::AttachedToCamera),
+			static_cast<float>(EntityTagMigration::ReadNumber(event, GameUI::Field::Speed)));
+	}
+	else if (command == "EntityTag.Remove")
+		pThis->RemoveTaggedEntity(entityId, index);
+	else if (command == "EntityTag.RemoveAll")
+		pThis->RemoveAllEntityTags(entityId);
+}
+
+void CUIEntityTag::OnUpdate(float frameTime)
+{
+	GameUI::IGameUIService* const pService = EntityTagMigration::GetService();
+	Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService != nullptr ? pService->GetRuntime() : nullptr;
+	if (pRuntime == nullptr || gEnv->pRenderer == nullptr)
+		return;
+
+	const Matrix34& cameraMatrix = GetISystem()->GetViewCamera().GetMatrix();
+	const float viewportWidth = static_cast<float>(gEnv->pRenderer->GetWidth());
+	const float viewportHeight = static_cast<float>(gEnv->pRenderer->GetHeight());
+	for (STagInfo& tag : m_tags)
+	{
+		IEntity* const pOwner = gEnv->pEntitySystem->GetEntity(tag.OwnerId);
+		Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(tag.Object);
+		if (pOwner == nullptr || pObject == nullptr)
+			continue;
+
+		const Vec3 target = AddOffset(cameraMatrix,
+			tag.AttachedToCamera ? cameraMatrix.GetTranslation() : pOwner->GetWorldPos(),
+			tag.Offset, tag.AttachedToCamera);
+		if (tag.Lerp < 1.0f)
 		{
-			Vec3 vPos = AddOffset(camMat, it->bAttachedToCam ? camMat.GetTranslation() : pOwner->GetWorldPos(), it->vOffset, it->bAttachedToCam);
-			;
-
-			if (it->fLerp < 1)
-			{
-				vPos = Vec3::CreateLerp(it->vCurrPos, vPos, it->fLerp);
-				it->fLerp += fDelta * it->fLerpSpeed;
-			}
-			it->vCurrPos = vPos;
-
-			Vec3 vFlashPos;
-			Vec2 borders;
-			float scale;
-			it->pUIElement->WorldToFlash(camMat, vPos, vFlashPos, borders, scale);
-
-			SFlashDisplayInfo info;
-			it->pVarObj->GetDisplayInfo(info);
-			info.SetX(vFlashPos.x);
-			info.SetY(vFlashPos.y);
-			info.SetZ(vFlashPos.z);
-			info.SetVisible(borders.x == 0 && borders.y == 0);
-			scale *= 100.f;
-			if (it->bScale)
-				info.SetScale(scale, scale, scale);
-			it->pVarObj->SetDisplayInfo(info);
-			sortMap.insert(std::make_pair(vFlashPos.z, &(*it)));
+			tag.CurrentPosition = Vec3::CreateLerp(tag.CurrentPosition, target, tag.Lerp);
+			tag.Lerp = min(1.0f, tag.Lerp + frameTime * tag.LerpSpeed);
 		}
-	}
-	int depth = 100;
-	for (std::multimap<float, STagInfo*>::reverse_iterator it = sortMap.rbegin(); it != sortMap.rend(); ++it)
-	{
-		it->second->pVarObj->Invoke1("swapDepths", depth++);
+		else
+			tag.CurrentPosition = target;
+
+		Vec3 projected;
+		const bool visible = gEnv->pRenderer->ProjectToScreen(tag.CurrentPosition.x,
+			tag.CurrentPosition.y, tag.CurrentPosition.z, &projected.x, &projected.y,
+			&projected.z) && projected.z >= 0.0f && projected.z <= 1.0f;
+		pObject->SetVisible(visible);
+		if (!visible)
+			continue;
+
+		float width = 0.0f;
+		float height = 0.0f;
+		pObject->GetSize(width, height);
+		pObject->SetPosition(projected.x * 0.01f * viewportWidth - width * 0.5f,
+			projected.y * 0.01f * viewportHeight - height * 0.5f);
+		if (tag.ScaleWithDistance)
+		{
+			const float distance = max(0.01f,
+				(tag.CurrentPosition - cameraMatrix.GetTranslation()).GetLength());
+			const float scale = clamp_tpl(10.0f / distance, 0.35f, 2.0f);
+			pObject->SetScale(scale, scale);
+		}
+		pObject->BringToFront();
 	}
 }
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::Reset()
-{
-	ClearAllTags();
-}
+void CUIEntityTag::Reset() { ClearAllTags(); }
 
-////////////////////////////////////////////////////////////////////////////
 void CUIEntityTag::Reload()
 {
 	if (gEnv->IsEditor())
-	{
 		ClearAllTags();
-	}
 }
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::OnInstanceDestroyed(IUIElement* pSender, IUIElement* pDeletedInstance)
-{
-	for (TTags::iterator it = m_Tags.begin(); it != m_Tags.end(); )
-	{
-		if (it->pUIElement == pDeletedInstance)
-			it = m_Tags.erase(it);
-		else
-			++it;
-	}
-}
-
-////////////////////////////////////////////////////////////////////////////
-const CUIEntityTag::STagInfo* CUIEntityTag::GetTagInfo(EntityId entityId, const string& tagIdx) const
-{
-	for (TTags::const_iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
-	{
-		if (it->OwnerId == entityId && it->Idx == tagIdx)
-			return &(*it);
-	}
-	return NULL;
-}
-
-////////////////////////////////////////////////////////////////////////////
 void CUIEntityTag::OnEntityEvent(IEntity* pEntity, const SEntityEvent& event)
 {
-	assert(event.event == ENTITY_EVENT_DONE);
-	RemoveAllEntityTags(pEntity->GetId(), false);
+	CRY_ASSERT(event.event == ENTITY_EVENT_DONE);
+	if (pEntity != nullptr)
+		RemoveAllEntityTags(pEntity->GetId(), false);
 }
 
-////////////////////////////////////////////////////////////////////////////
-SUIArgumentsRet CUIEntityTag::OnAddTaggedEntity(EntityId entityId, const char* uiTemplate, int instanceId, const Vec3& offset, const char* idx, bool scale, bool bCamAttached)
+bool CUIEntityTag::AddTaggedEntity(EntityId entityId, const char* resourceName,
+	const Vec3& offset, const char* index, bool scale, bool attachedToCamera)
 {
-	OnRemoveTaggedEntity(entityId, idx);
-	SUIArguments args;
-	args.SetDelimiter(":");
-	args.SetArguments(uiTemplate);
-	assert(args.GetArgCount() == 2);
-	string uielement;
-	string tmpl;
-	args.GetArg(0, uielement);
-	args.GetArg(1, tmpl);
+	RemoveTaggedEntity(entityId, index != nullptr ? index : "");
+	IEntity* const pOwner = gEnv->pEntitySystem->GetEntity(entityId);
+	GameUI::IGameUIService* const pService = EntityTagMigration::GetService();
+	Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService != nullptr ? pService->GetRuntime() : nullptr;
+	if (pOwner == nullptr || pRuntime == nullptr)
+		return false;
 
-	IUIElement* pElement = gEnv->pFlashUI->GetUIElement(uielement.c_str());
-	if (pElement)
+	const char* const resolvedResource = EntityTagMigration::ResourcePart(resourceName);
+	Cry::FairyGUI::SFairyGuiObjectHandle object;
+	if (!pService->CreateObject(GameUI::EPackage::Hud, resolvedResource, object))
+		return false;
+
+	if (!pRuntime->ReparentObject(object, pRuntime->GetRoot()))
 	{
-		instanceId = max(0, instanceId);
-		pElement = pElement->GetInstance(instanceId);
-		assert(pElement);
-		const SUIMovieClipDesc* pVarDesc = NULL;
-		IFlashVariableObject* pNewMC = pElement->CreateMovieClip(pVarDesc, tmpl);
-		IEntity* pOwner = gEnv->pEntitySystem->GetEntity(entityId);
-		if (pNewMC && pOwner)
-		{
-			const CCamera& cam = GetISystem()->GetViewCamera();
-			const Matrix34& camMat = cam.GetMatrix();
-			Vec3 currPos = AddOffset(camMat, bCamAttached ? camMat.GetTranslation() : pOwner->GetWorldPos(), offset, bCamAttached);
-			m_Tags.push_back(STagInfo(entityId, idx, offset, pVarDesc, pElement, pNewMC, scale, currPos, bCamAttached));
-			pNewMC->SetVisible(false);
-			SUIArguments res;
-			res.AddArgument(pVarDesc->sDisplayName);
-			return res;
-		}
+		if (Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(object))
+			pObject->Dispose();
+		return false;
 	}
 
-	SUIArguments res;
-	res.AddArgument("UNDEFINED");
-	return res;
+	const Matrix34& cameraMatrix = GetISystem()->GetViewCamera().GetMatrix();
+	const Vec3 current = AddOffset(cameraMatrix,
+		attachedToCamera ? cameraMatrix.GetTranslation() : pOwner->GetWorldPos(),
+		offset, attachedToCamera);
+	m_tags.emplace_back(entityId, index != nullptr ? index : "", resolvedResource,
+		offset, object, scale, current, attachedToCamera);
+	gEnv->pEntitySystem->AddEntityEventListener(entityId, ENTITY_EVENT_DONE, this);
+	return true;
 }
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::OnUpdateTaggedEntity(EntityId entityId, const string& idx, const Vec3& offset, bool bCamAttached, float speed)
+void CUIEntityTag::UpdateTaggedEntity(EntityId entityId, const string& index,
+	const Vec3& offset, bool attachedToCamera, float speed)
 {
-	for (TTags::iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
+	for (STagInfo& tag : m_tags)
 	{
-		if (it->OwnerId == entityId && it->Idx == idx)
+		if (tag.OwnerId == entityId && tag.Index == index)
 		{
-			it->vOffset = offset;
-			it->bAttachedToCam = bCamAttached;
-			if (speed > 0)
-			{
-				it->fLerpSpeed = speed;
-				it->fLerp = 0;
-			}
-			else
-			{
-				it->fLerp = 1;
-			}
+			tag.Offset = offset;
+			tag.AttachedToCamera = attachedToCamera;
+			tag.LerpSpeed = max(0.0f, speed);
+			tag.Lerp = speed > 0.0f ? 0.0f : 1.0f;
 			break;
 		}
 	}
 }
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::OnRemoveTaggedEntity(EntityId entityId, const string& idx)
+void CUIEntityTag::RemoveTaggedEntity(EntityId entityId, const string& index)
 {
-	for (TTags::iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
+	for (auto it = m_tags.begin(); it != m_tags.end(); ++it)
 	{
-		if (it->OwnerId == entityId && it->Idx == idx)
+		if (it->OwnerId == entityId && it->Index == index)
 		{
-			it->pUIElement->RemoveMovieClip(it->pMCDesc);
-			m_Tags.erase(it);
+			if (GameUI::IGameUIService* const pService = EntityTagMigration::GetService())
+			{
+				if (Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService->GetRuntime())
+				{
+					if (Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(it->Object))
+						pObject->Dispose();
+				}
+			}
+			m_tags.erase(it);
 			break;
 		}
 	}
@@ -250,121 +269,106 @@ void CUIEntityTag::OnRemoveTaggedEntity(EntityId entityId, const string& idx)
 		gEnv->pEntitySystem->RemoveEntityEventListener(entityId, ENTITY_EVENT_DONE, this);
 }
 
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::OnRemoveAllTaggedEntity(EntityId entityId)
+void CUIEntityTag::RemoveAllEntityTags(EntityId entityId, bool unregisterListener)
 {
-	RemoveAllEntityTags(entityId);
-}
-
-////////////////////////////////////////////////////////////////////////////
-void CUIEntityTag::RemoveAllEntityTags(EntityId entityId, bool bUnregisterListener)
-{
-	for (TTags::iterator it = m_Tags.begin(); it != m_Tags.end(); )
+	for (auto it = m_tags.begin(); it != m_tags.end();)
 	{
-		if (it->OwnerId == entityId)
-		{
-			it->pUIElement->RemoveMovieClip(it->pMCDesc);
-			it = m_Tags.erase(it);
-		}
-		else
+		if (it->OwnerId != entityId)
 		{
 			++it;
+			continue;
 		}
+		if (GameUI::IGameUIService* const pService = EntityTagMigration::GetService())
+		{
+			if (Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService->GetRuntime())
+			{
+				if (Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(it->Object))
+					pObject->Dispose();
+			}
+		}
+		it = m_tags.erase(it);
 	}
-	if (bUnregisterListener)
+	if (unregisterListener)
 		gEnv->pEntitySystem->RemoveEntityEventListener(entityId, ENTITY_EVENT_DONE, this);
 }
 
-////////////////////////////////////////////////////////////////////////////
 void CUIEntityTag::ClearAllTags()
 {
-	for (TTags::const_iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
-	{
-		it->pUIElement->RemoveMovieClip(it->pMCDesc);
-		gEnv->pEntitySystem->RemoveEntityEventListener(it->OwnerId, ENTITY_EVENT_DONE, this);
-	}
-	m_Tags.clear();
+	while (!m_tags.empty())
+		RemoveAllEntityTags(m_tags.back().OwnerId);
 }
 
-////////////////////////////////////////////////////////////////////////////
 bool CUIEntityTag::HasEntityTag(EntityId entityId) const
 {
-	for (TTags::const_iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
+	for (const STagInfo& tag : m_tags)
 	{
-		if (it->OwnerId == entityId)
-		{
+		if (tag.OwnerId == entityId)
 			return true;
-		}
 	}
 	return false;
 }
 
-Vec3 CUIEntityTag::AddOffset(const Matrix34& camMat, const Vec3& vPos, const Vec3& offset, bool bRelToCam)
+const CUIEntityTag::STagInfo* CUIEntityTag::GetTagInfo(
+	EntityId entityId, const string& tagIndex) const
 {
-	const Vec3 vViewDir = camMat.GetColumn1();
-	const Vec3 vFaceingPos = camMat.GetColumn3() - vViewDir * 1000.f;
-	const Vec3 vDir = (vPos - vFaceingPos).GetNormalizedSafe(vViewDir);
-	const Vec3 vOffsetX = vDir.Cross(Vec3Constants<float>::fVec3_OneZ).GetNormalizedFast() * offset.x;
-	const Vec3 vOffsetY = vDir * offset.y;
-	const Vec3 vOffsetZ = bRelToCam ? camMat.GetColumn2().GetNormalizedFast() * offset.z : Vec3(0, 0, offset.z);
-	return vPos + vOffsetX + vOffsetY + vOffsetZ;
+	for (const STagInfo& tag : m_tags)
+	{
+		if (tag.OwnerId == entityId && tag.Index == tagIndex)
+			return &tag;
+	}
+	return nullptr;
 }
-////////////////////////////////////////////////////////////////////////////
+
+Vec3 CUIEntityTag::AddOffset(const Matrix34& cameraMatrix, const Vec3& position,
+	const Vec3& offset, bool relativeToCamera) const
+{
+	const Vec3 viewDirection = cameraMatrix.GetColumn1();
+	const Vec3 facingPosition = cameraMatrix.GetColumn3() - viewDirection * 1000.0f;
+	const Vec3 direction = (position - facingPosition).GetNormalizedSafe(viewDirection);
+	const Vec3 offsetX = direction.Cross(Vec3Constants<float>::fVec3_OneZ).GetNormalizedSafe() * offset.x;
+	const Vec3 offsetY = direction * offset.y;
+	const Vec3 offsetZ = relativeToCamera
+		? cameraMatrix.GetColumn2().GetNormalizedSafe() * offset.z : Vec3(0, 0, offset.z);
+	return position + offsetX + offsetY + offsetZ;
+}
+
 REGISTER_UI_EVENTSYSTEM(CUIEntityTag);
 
-////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////
-class CGetEntityTagNode : public CFlowBaseNode<eNCT_Singleton>
+class CGetEntityTagNode final : public CFlowBaseNode<eNCT_Singleton>
 {
 public:
-	CGetEntityTagNode(SActivationInfo* pActInfo) {};
+	explicit CGetEntityTagNode(SActivationInfo*) {}
 
-	virtual void GetConfiguration(SFlowNodeConfig& config)
+	void GetConfiguration(SFlowNodeConfig& config) override
 	{
 		static const SInputPortConfig inputs[] = {
-			InputPortConfig_AnyType("Get",    _HELP("Trigger the nodes to get tag instance name")),
-			InputPortConfig<string>("TagIdx", _HELP("The tag idx")),
+			InputPortConfig_AnyType("Get", _HELP("Trigger the node to get the FairyGUI resource name")),
+			InputPortConfig<string>("TagIdx", _HELP("The tag index")),
 			{ 0 }
 		};
-
 		static const SOutputPortConfig outputs[] = {
-			OutputPortConfig<string>("MCInstanceName", _HELP("Name of the movieclip instance name")),
+			OutputPortConfig<string>("MCInstanceName", _HELP("Compatibility output containing the FairyGUI resource name")),
 			{ 0 }
 		};
-
 		config.nFlags |= EFLN_TARGET_ENTITY;
-		config.sDescription = _HELP("This node will return the Movieclip instance name for this entity");
+		config.sDescription = _HELP("Returns the FairyGUI resource backing an entity tag");
 		config.pInputPorts = inputs;
 		config.pOutputPorts = outputs;
 		config.SetCategory(EFLN_APPROVED);
 	}
 
-	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo)
+	void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo) override
 	{
-		if (event == eFE_Activate && IsPortActive(pActInfo, eI_Get))
-		{
-			string tagIdx = GetPortString(pActInfo, eI_TagIdx);
-			EntityId id = pActInfo->pEntity != 0 ? pActInfo->pEntity->GetId() : 0;
-			CUIEntityTag* pEntityTagSystem = UIEvents::Get<CUIEntityTag>();
-			assert(pEntityTagSystem);
-			const CUIEntityTag::STagInfo* pInfo = pEntityTagSystem ? pEntityTagSystem->GetTagInfo(id, tagIdx) : NULL;
-			ActivateOutput(pActInfo, eO_InstanceName, pInfo ? string(pInfo->pMCDesc->sDisplayName) : string(""));
-		}
+		if (event != eFE_Activate || !IsPortActive(pActInfo, 0))
+			return;
+		const EntityId entityId = pActInfo->pEntity != nullptr ? pActInfo->pEntity->GetId() : 0;
+		CUIEntityTag* const pTags = UIEvents::Get<CUIEntityTag>();
+		const CUIEntityTag::STagInfo* const pInfo = pTags != nullptr
+			? pTags->GetTagInfo(entityId, GetPortString(pActInfo, 1)) : nullptr;
+		ActivateOutput(pActInfo, 0, pInfo != nullptr ? pInfo->ResourceName : string());
 	}
 
-	virtual void GetMemoryUsage(ICrySizer* s) const { s->Add(*this); }
-
-private:
-	enum EInputs
-	{
-		eI_Get = 0,
-		eI_TagIdx
-	};
-	enum EOutputs
-	{
-		eO_InstanceName = 0,
-	};
+	void GetMemoryUsage(ICrySizer* pSizer) const override { pSizer->Add(*this); }
 };
-////////////////////////////////////////////////////////////////////////////
+
 REGISTER_FLOW_NODE("UI:Functions:UIEntityTag:GetEntityTag", CGetEntityTagNode);

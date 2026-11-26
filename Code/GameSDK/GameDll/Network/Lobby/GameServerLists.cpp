@@ -22,34 +22,11 @@ CGameServerLists::CGameServerLists()
 
 	m_bHasChanges = false;
 
-#if 0 && !defined(_RELEASE)
-		REGISTER_COMMAND("gsl_addFavourite", CmdAddFavourite, 0, "Add a favourite server by name", false);
-		REGISTER_COMMAND("gsl_removeFavourite", CmdRemoveFavourite, 0, "Remove a favourite server by name", false);
-		REGISTER_COMMAND("gsl_listFavourite", CmdListFavourites, 0, "list favourite servers", false);
-		REGISTER_COMMAND("gsl_showFavourite", CmdShowFavourites, 0, "show favourite servers", false);
-
-		REGISTER_COMMAND("gsl_addRecent", CmdAddRecent, 0, "Add a recent server by name", false);
-		REGISTER_COMMAND("gsl_removeRecent", CmdRemoveRecent, 0, "Remove a recent server by name", false);
-		REGISTER_COMMAND("gsl_listRecent", CmdListRecent, 0, "list recent servers", false);
-		REGISTER_COMMAND("gsl_showRecent", CmdShowRecent, 0, "show recent servers", false);
-#endif
 }
 
 //---------------------------------------
 CGameServerLists::~CGameServerLists()
 {
-#if !defined(_RELEASE)
-	gEnv->pConsole->RemoveCommand("gsl_addFavourite");
-	gEnv->pConsole->RemoveCommand("gsl_removeFavourite");
-	gEnv->pConsole->RemoveCommand("gsl_listFavourite");
-	gEnv->pConsole->RemoveCommand("gsl_showFavourite");
-
-	gEnv->pConsole->RemoveCommand("gsl_addRecent");
-	gEnv->pConsole->RemoveCommand("gsl_removeRecent");
-	gEnv->pConsole->RemoveCommand("gsl_listRecent");
-	gEnv->pConsole->RemoveCommand("gsl_showRecent");
-#endif
-
 	IPlayerProfileManager *pProfileMgr = g_pGame->GetIGameFramework()->GetIPlayerProfileManager();
 	if(pProfileMgr)
 	{
@@ -86,20 +63,6 @@ const bool CGameServerLists::Add(const EGameServerLists list, const char* name, 
 			}
 			else
 			{
-#if 0 // old frontend
-				CFlashFrontEnd* pFlashFrontEnd = g_pGame->GetFlashMenu();
-				if(pFlashFrontEnd)
-				{
-					if(!pFlashFrontEnd->IsGameActive())
-					{
-						CProfileOptions *pProfileOptions = g_pGame->GetProfileOptions();
-						if (pProfileOptions)
-						{
-							pProfileOptions->SaveProfile(ePR_All);
-						}
-					}
-				}
-#endif
 			}
 		}
 		return true;
@@ -170,26 +133,11 @@ void CGameServerLists::SaveChanges()
 {
 	if (m_bHasChanges)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd* pFlashFrontEnd = g_pGame->GetFlashMenu();
-		if(pFlashFrontEnd)
-		{
-			if(!pFlashFrontEnd->IsGameActive())
-			{
-				CProfileOptions *pProfileOptions = g_pGame->GetProfileOptions();
-				if (pProfileOptions)
-				{
-					pProfileOptions->SaveProfile();
-				}
-			}
-		}
-#else
 		CProfileOptions *pProfileOptions = g_pGame->GetProfileOptions();
 		if (pProfileOptions)
 		{
 			pProfileOptions->SaveProfile();
 		}
-#endif
 		m_bHasChanges = false;
 	}
 }
@@ -255,21 +203,6 @@ void CGameServerLists::ServerFound( const SServerInfo &serverInfo, const EGameSe
 	//CryLog("[UI] CGameServerLists::ServerFound %s %d", serverInfo.m_hostName.c_str(), serverInfo.m_sessionFavouriteKeyId);
 
 //TODO: "Forward this to UILobbyMP"
-#if 0
-	if (CMPMenuHub *pMPMenu = CMPMenuHub::GetMPMenuHub())
-	{
-		std::list<SServerInfo>::iterator it;
-		std::list<SServerInfo>::const_iterator end = m_list[list].end();
-		for (it = m_list[list].begin(); it != end; ++ it)
-		{
-			if (it->m_favouriteId == favouriteId)
-			{
-				pMPMenu->AddServer(serverInfo);
-				break;
-			}
-		}
-	}
-#endif
 }
 
 //---------------------------------------
@@ -278,130 +211,8 @@ void CGameServerLists::ServerNotFound( const EGameServerLists list, const uint32
 	//CryLog("[UI] CGameServerLists::ServerNotFound %d", favouriteId);
 
 //TODO: "Forward this to UILobbyMP"
-#if 0
-	if (CMPMenuHub *pMPMenu = CMPMenuHub::GetMPMenuHub())
-	{
-		std::list<SServerInfo>::iterator it;
-		std::list<SServerInfo>::const_iterator end = m_list[list].end();
-		for (it = m_list[list].begin(); it != end; ++ it)
-		{
-			if (it->m_favouriteId == favouriteId)
-			{
-				CUIServerList::SServerInfo serverInfo;
-				serverInfo.m_hostName = it->m_name.c_str();
-				serverInfo.m_sessionFavouriteKeyId = it->m_favouriteId;
-				serverInfo.m_ping = 999;
-
-				pMPMenu->AddServer(serverInfo);
-				break;
-			}
-		}
-	}
-#endif
 }
 
-#if 0 && !defined(_RELEASE)
-/////////////////////////////////////////
-//static---------------------------------
-void CGameServerLists::CmdAddFavourite(IConsoleCmdArgs* pCmdArgs)
-{
-	if(pCmdArgs->GetArgCount() == 2)
-	{
-		g_pGame->GetGameServerLists()->Add(CGameServerLists::eGSL_Favourite, pCmdArgs->GetArg(1));
-	}
-	else
-	{
-		CryLogAlways("Expected: gsl_addFavourite <server name>");
-	}
-}
-
-//static---------------------------------
-void CGameServerLists::CmdRemoveFavourite(IConsoleCmdArgs* pCmdArgs)
-{
-	if(pCmdArgs->GetArgCount() == 2)
-	{
-		g_pGame->GetGameServerLists()->Remove(CGameServerLists::eGSL_Favourite, pCmdArgs->GetArg(1));
-	}
-	else
-	{
-		CryLogAlways("Expected: gsl_removeFavourite <server name>");
-	}
-}
-
-//static---------------------------------
-void CGameServerLists::CmdListFavourites(IConsoleCmdArgs* pCmdArgs)
-{
-	CGameServerLists* pServer = g_pGame->GetGameServerLists();
-
-	std::list<SServerInfo>::const_iterator it;
-	std::list<SServerInfo>::const_iterator end = pServer->m_list[CGameServerLists::eGSL_Favourite].end();
-	for(it = pServer->m_list[CGameServerLists::eGSL_Favourite].begin(); it != end; it++)
-	{
-		CryLogAlways("%s", (*it).m_name.c_str());
-	}
-}
-
-//static---------------------------------
-void CGameServerLists::CmdAddRecent(IConsoleCmdArgs* pCmdArgs)
-{
-	if(pCmdArgs->GetArgCount() == 2)
-	{
-		g_pGame->GetGameServerLists()->Add(CGameServerLists::eGSL_Recent, pCmdArgs->GetArg(1));
-	}
-	else
-	{
-		CryLogAlways("Expected: gsl_addRecent <server name>");
-	}
-}
-
-//static---------------------------------
-void CGameServerLists::CmdRemoveRecent(IConsoleCmdArgs* pCmdArgs)
-{
-	if(pCmdArgs->GetArgCount() == 2)
-	{
-		g_pGame->GetGameServerLists()->Remove(CGameServerLists::eGSL_Recent, pCmdArgs->GetArg(1));
-	}
-	else
-	{
-		CryLogAlways("Expected: gsl_removeRecent <server name>");
-	}
-}
-
-//static---------------------------------
-void CGameServerLists::CmdListRecent(IConsoleCmdArgs* pCmdArgs)
-{
-	CGameServerLists* pServer = g_pGame->GetGameServerLists();
-
-	std::list<SServerInfo>::const_iterator it;
-	std::list<SServerInfo>::const_iterator end = pServer->m_list[CGameServerLists::eGSL_Recent].end();
-	for(it = pServer->m_list[CGameServerLists::eGSL_Recent].begin(); it != end; it++)
-	{
-		CryLogAlways("%s", (*it).m_name.c_str());
-	}
-}
-
-//static---------------------------------
-void CGameServerLists::CmdShowFavourites(IConsoleCmdArgs* pCmdArgs)
-{
-	CUIServerList* pUIServerList = g_pGame->GetFlashMenu()->GetMPMenu()->GetServerListUI();
-	IFlashPlayer* pFlashPlayer = g_pGame->GetFlashMenu()->GetFlash();
-
-	pUIServerList->ClearServerList(pFlashPlayer);
-
-	g_pGame->GetGameServerLists()->PopulateMenu(CGameServerLists::eGSL_Favourite);
-}
-
-//static---------------------------------
-void CGameServerLists::CmdShowRecent(IConsoleCmdArgs* pCmdArgs)
-{
-	CUIServerList* pUIServerList = g_pGame->GetFlashMenu()->GetMPMenu()->GetServerListUI();
-	IFlashPlayer* pFlashPlayer = g_pGame->GetFlashMenu()->GetFlash();
-
-	pUIServerList->ClearServerList(pFlashPlayer);
-
-	g_pGame->GetGameServerLists()->PopulateMenu(CGameServerLists::eGSL_Recent);	
-}
-#endif //!defined(_RELEASE)
 
 /////////////////////////////////////////
 CGameServerLists::SServerInfoInt::SServerInfoInt(const char* name, uint32 favouriteId)

@@ -286,6 +286,15 @@ bool CGLoader::SetTexturePath(const char* path, bool premultipliedAlpha)
 	return true;
 }
 
+bool CGLoader::SetFillMode(uint8_t fillMode)
+{
+	if (fillMode > static_cast<uint8_t>(ELoaderFillType::ScaleNoBorder))
+		return false;
+	m_fillMode = fillMode;
+	RefreshLayout();
+	return true;
+}
+
 void CGLoader::RefreshLayout()
 {
 	const FTextureRegion& region = ImageNode()->TextureRegion();

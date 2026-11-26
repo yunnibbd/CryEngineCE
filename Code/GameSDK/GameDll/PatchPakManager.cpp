@@ -395,15 +395,6 @@ void CPatchPakManager::BlockingUpdateTillDone()
 			if (writesOccurred)
 			{
 				CryLog("CPatchPakManager::BlockingUpdateTillDone() writesOccurred==true so showing save message");
-#if 0   // old frontend
-				// Ok so the writes have technically already occurred but its the best we can do and the writes are very fast here, tell the user
-				CFlashFrontEnd* pFlashFrontEnd = g_pGame->GetFlashMenu();
-				if (pFlashFrontEnd)
-				{
-					pFlashFrontEnd->ShowSaveMessage(true);
-					showingSaveMessage = true;
-				}
-#endif
 			}
 
 			CryLog("CPatchPakManager::BlockingUpdateTillDone() we're ok to cache paks, starting using paks with user=%d starting ret=%d", user, ret);
@@ -460,13 +451,6 @@ void CPatchPakManager::BlockingUpdateTillDone()
 			// we need to leave the save message on for an amount of time to ensure that the RT has picked it up and is displaying it
 			if (showingSaveMessage && timeTaken > 0.5f)
 			{
-#if 0   // old frontend
-				CFlashFrontEnd* pFlashFrontEnd = g_pGame->GetFlashMenu();
-				if (pFlashFrontEnd)
-				{
-					pFlashFrontEnd->ShowSaveMessage(false);   // the frontend will keep this displaying for the correct amount of time to be visible
-				}
-#endif
 				showingSaveMessage = false;
 			}
 
@@ -530,13 +514,6 @@ void CPatchPakManager::BlockingUpdateTillDone()
 	// incase we didn't block long enough (due to only grabbing permissions) to cancel showing the save message do it here
 	if (showingSaveMessage)
 	{
-#if 0 // old frontend
-		CFlashFrontEnd* pFlashFrontEnd = g_pGame->GetFlashMenu();
-		if (pFlashFrontEnd)
-		{
-			pFlashFrontEnd->ShowSaveMessage(false);   // the frontend will keep this displaying for the correct amount of time to be visible
-		}
-#endif
 		showingSaveMessage = false;
 	}
 
@@ -1156,18 +1133,6 @@ bool CPatchPakManager::CachePakDataToDisk(SPatchPakData* pInPakData)
 
 	CryLog("CPatchPakManager::CachePakDataToDisk() for pak %s", pInPakData->m_url.c_str());
 
-#if 0 // old frontend
-	CFlashFrontEnd* pFlashFrontEnd = g_pGame->GetFlashMenu();
-	if (pFlashFrontEnd)
-	{
-		pFlashFrontEnd->ShowSaveMessage(true);
-		// we need to ensure we always show the spinner..
-		// some cache ops complete before the render thread gets a tick to process that it needs to show the save spinner
-		// delay it here for at least 0.5f of a second, to ensure that it gets displayed
-		pInPakData->m_showingSaveMessage = true;
-		pInPakData->m_showingSaveMessageTimer = 0.f;
-	}
-#endif
 
 	IPlatformOS* pPlatformOS = GetISystem()->GetPlatformOS();
 	IPlatformOS::ECDP_Write writeResult = pPlatformOS->WriteCachePak(pInPakData->m_url.c_str(), buffer, bufferSize);

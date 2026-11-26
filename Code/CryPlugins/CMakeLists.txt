@@ -2,7 +2,6 @@
 if (OPTION_ENGINE)
 	add_subdirectory(CryDefaultEntities/Module)
 	
-	add_subdirectory(CryScaleformSchematyc/Module)
 	add_subdirectory(CrySensorSystem/Module)
 endif()
 

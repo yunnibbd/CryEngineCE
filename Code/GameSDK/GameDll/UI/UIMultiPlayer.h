@@ -13,12 +13,11 @@
 #define __UIMultiPlayer_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "GameUI/GameUIContracts.h"
 #include "GameRulesModules/IGameRulesKillListener.h"
 
 class CUIMultiPlayer 
 	: public IUIGameEventSystem
-	, public IUIModule
 	, public IGameRulesKillListener
 {
 public:
@@ -31,9 +30,7 @@ public:
 	virtual void LoadProfile( IPlayerProfile* pProfile );
 	virtual void SaveProfile( IPlayerProfile* pProfile ) const;
 
-	// IUIModule
-	virtual void Reset() override;
-	// ~IUIModule
+	void Reset();
 
 	// IGameRulesKillListener
 	virtual void OnEntityKilledEarly(const HitInfo &hitInfo) override {}
@@ -63,26 +60,9 @@ private:
 	void SubmitNewName();
 	string GetPlayerNameById( EntityId playerid );
 	string GetPlayerTeamById( EntityId playerid );
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
 
 private:
-	enum EUIEvent
-	{
-		eUIE_EnteredGame,
-		eUIE_PlayerJoined,
-		eUIE_ScoreBoardItemWasUpdated,
-		eUIE_PlayerLeft,
-		eUIE_PlayerKilled,
-		eUIE_PlayerRenamed,
-		eUIE_SendName,
-		eUIE_SendServer,
-		eUIE_ChatMsgReceived,
-	};
-
-	SUIEventReceiverDispatcher<CUIMultiPlayer> m_eventDispatcher;
-	SUIEventSenderDispatcher<EUIEvent> m_eventSender;
-	IUIEventSystem* m_pUIEvents;
-	IUIEventSystem* m_pUIFunctions;
-
 	struct SPlayerInfo
 	{
 		SPlayerInfo() : name("<UNDEFINED>") {}
@@ -94,6 +74,7 @@ private:
 
 	string m_LocalPlayerName;
 	string m_ServerName;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
 };
 
 

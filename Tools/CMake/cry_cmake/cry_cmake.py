@@ -16,6 +16,8 @@ CMAKE_EXE = os.path.abspath(os.path.join(CMAKE_DIR, 'Win32', 'bin', 'cmake.exe')
 CMAKE_GUI_EXE = os.path.abspath(os.path.join(CMAKE_DIR, 'Win32', 'bin', 'cmake-gui.exe'))
 CODE_SDKS_DIR = os.path.abspath(os.path.join(CRYENGINE_DIR, 'Code', 'SDKs'))
 
+VS2026_GENERATOR = 'Visual Studio 18 2026'
+
 CONFIGS = [
     # Visual Studio 2015 Express
     {
@@ -52,7 +54,7 @@ CONFIGS = [
         'title': 'Visual Studio 2019 Win64',
         'cmake_toolchain': r'toolchain\windows\WindowsPC-MSVC.cmake',
         'cmake_generator': 'Visual Studio 16 2019',
-        'cmake_options': ['-A x64'],
+        'cmake_options': ['-A', 'x64'],
         'cmake_builddir': 'solutions_cmake/win64',
         'compiler': {
             'key_path': r'\VisualStudio.DTE.16.0'
@@ -63,10 +65,21 @@ CONFIGS = [
         'title': 'Visual Studio 2022 Win64',
         'cmake_toolchain': r'toolchain\windows\WindowsPC-MSVC.cmake',
         'cmake_generator': 'Visual Studio 17 2022',
-        'cmake_options': ['-A x64'],
+        'cmake_options': ['-A', 'x64'],
         'cmake_builddir': 'solutions_cmake/win64',
         'compiler': {
             'key_path': r'\VisualStudio.DTE.17.0'
+        }
+    },
+    # Visual Studio 2026
+    {
+        'title': 'Visual Studio 2026 Win64',
+        'cmake_toolchain': r'toolchain\windows\WindowsPC-MSVC.cmake',
+        'cmake_generator': VS2026_GENERATOR,
+        'cmake_options': ['-A', 'x64'],
+        'cmake_builddir': 'solutions_cmake/win64_vs2026',
+        'compiler': {
+            'key_path': r'\VisualStudio.DTE.18.0'
         }
     }
 ]
@@ -100,39 +113,91 @@ def center_window(win):
     win.geometry('{}x{}+{}+{}'.format(width, height, x, y))
 
 
-def cmake_configure(generator,
-                    srcdir,
-                    builddir,
-                    cmakeexe=CMAKE_EXE,
-                    options=[],
-                    toolchain=None):
+def tool_output(command):
+    return subprocess.check_output(
+        command,
+        stderr=subprocess.DEVNULL,
+        creationflags=subprocess.CREATE_NO_WINDOW,
+        timeout=5,
+    ).decode('utf-8', errors='replace')
 
+
+def visual_studio_2026_cmake_paths():
+    installer = os.path.join(os.environ.get('ProgramFiles(x86)', ''),
+                             'Microsoft Visual Studio', 'Installer')
+    vswhere = os.path.join(installer, 'vswhere.exe')
+    if not os.path.isfile(vswhere):
+        return []
+
+    try:
+        installations = tool_output([
+            vswhere, '-products', '*', '-version', '[18.0,19.0)', '-prerelease',
+            '-property', 'installationPath', '-utf8',
+        ]).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+    cmake_path = os.path.join('Common7', 'IDE', 'CommonExtensions', 'Microsoft',
+                              'CMake', 'CMake', 'bin', 'cmake.exe')
+    return [os.path.join(installation, cmake_path)
+            for installation in installations if installation]
+
+
+def cmake_tools(generator):
+    if generator != VS2026_GENERATOR:
+        return CMAKE_EXE, CMAKE_GUI_EXE
+
+    candidates = [CMAKE_EXE]
+    candidates.extend(os.path.join(directory.strip('"'), 'cmake.exe')
+                      for directory in os.get_exec_path() if directory)
+    candidates.extend(visual_studio_2026_cmake_paths())
+
+    command_line_cmake = None
+    for cmake in candidates:
+        if not os.path.isfile(cmake):
+            continue
+        try:
+            generators = tool_output([cmake, '--help'])
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if not any(line.lstrip(' *').partition('=')[0].strip() == generator
+                   for line in generators.splitlines()):
+            continue
+
+        gui = os.path.join(os.path.dirname(cmake), 'cmake-gui.exe')
+        if os.path.isfile(gui):
+            return cmake, gui
+        if command_line_cmake is None:
+            command_line_cmake = cmake
+
+    if command_line_cmake is not None:
+        return command_line_cmake, None
+    raise RuntimeError(
+        'Visual Studio 2026 requires CMake 4.2 or later. '
+        'Install CMake or add the C++ CMake tools for Windows component '
+        'in Visual Studio Installer.'
+    )
+
+
+def cmake_configure(generator, srcdir, builddir, cmakeexe=CMAKE_EXE,
+                    options=(), toolchain=None, cmake_gui_exe=CMAKE_GUI_EXE):
     srcdir = srcdir.replace('\\', '/')
     builddir = builddir.replace('\\', '/')
-
-    cmake_command = ['\"'+cmakeexe+'\"']
-
-    cmake_command.append('-Wno-dev')
-
+    cmake_command = [
+        cmakeexe, '-Wno-dev', '-S', srcdir, '-B', builddir, '-G', generator,
+    ]
     if toolchain:
-        toolchain = toolchain.replace('\\', '/')
-        cmake_command.append('-DCMAKE_TOOLCHAIN_FILE=\"' + toolchain + '\"')
-
-    cmake_command.append('\"' + srcdir + '\"')
-    cmake_command.append('-B' + '\"'+builddir + '\"')
-
-    cmake_command.append('-G\"'+generator+'\"')
-
+        cmake_command.append('-DCMAKE_TOOLCHAIN_FILE=' + toolchain.replace('\\', '/'))
     cmake_command.extend(options)
 
-    print(' '.join(cmake_command))
-
-    # ret = subprocess.call(cmake_command,shell=True)
-    cmd = ' '.join(cmake_command)
-    os.system("start /wait cmd /c \"" + cmd + '\"')
-
-    # Start cmake-gui application
-    subprocess.Popen([CMAKE_GUI_EXE, '-S' + srcdir, '-B' + builddir])
+    result = subprocess.call(cmake_command, creationflags=subprocess.CREATE_NEW_CONSOLE)
+    if cmake_gui_exe is not None:
+        subprocess.Popen([cmake_gui_exe, '-S', srcdir, '-B', builddir])
+    elif result == 0:
+        subprocess.Popen([cmakeexe, '--open', builddir],
+                         creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        raise subprocess.CalledProcessError(result, cmake_command)
     sys.exit(0)
 
 
@@ -193,6 +258,7 @@ class Application(tk.Frame):
         try:
             current = self.configs_box.current()
             config = CONFIGS[current]
+            cmakeexe, cmake_gui_exe = cmake_tools(config['cmake_generator'])
             with open(os.path.join(self.config_path, r'cry_cmake.cfg'), 'w') as f:
                 f.write(config['title'])
             self.parent.destroy()
@@ -201,7 +267,9 @@ class Application(tk.Frame):
                 srcdir=CRYENGINE_DIR,
                 builddir=os.path.join(CRYENGINE_DIR, config['cmake_builddir']),
                 toolchain=os.path.join(CMAKE_DIR, config['cmake_toolchain']),
-                options=config.get('cmake_options', [])
+                options=config.get('cmake_options', ()),
+                cmakeexe=cmakeexe,
+                cmake_gui_exe=cmake_gui_exe,
             )
         except Exception as e:
             tk.messagebox.showerror("Error", "An error occured:\r\n{}".format(e))

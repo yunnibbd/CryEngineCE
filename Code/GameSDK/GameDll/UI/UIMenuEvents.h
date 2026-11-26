@@ -13,12 +13,10 @@
 #define __UIMenuEvents_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <CryGame/IGameFramework.h>
 
 class CUIMenuEvents
 	: public IUIGameEventSystem
-	, public IUIModule
 {
 public:
 	CUIMenuEvents();
@@ -28,8 +26,7 @@ public:
 	virtual void InitEventSystem() override;
 	virtual void UnloadEventSystem() override;
 
-	//IUIModule
-	virtual void Reset() override;
+	void Reset();
 
 	void DisplayIngameMenu(bool bDisplay);
 	bool IsIngameMenuStarted() const { return m_bIsIngameMenuStarted; }
@@ -39,17 +36,6 @@ private:
 	void StopIngameMenu();
 
 private:
-	enum EUIEvent
-	{
-		eUIE_StartIngameMenu,
-		eUIE_StopIngameMenu,
-	};
-
-	SUIEventReceiverDispatcher<CUIMenuEvents> m_eventDispatcher;
-	SUIEventSenderDispatcher<EUIEvent> m_eventSender;
-	IUIEventSystem* m_pUIEvents;
-	IUIEventSystem* m_pUIFunctions;
-
 	bool m_bIsIngameMenuStarted;
 };
 

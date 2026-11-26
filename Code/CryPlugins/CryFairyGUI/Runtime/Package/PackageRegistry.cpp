@@ -42,6 +42,21 @@ SFairyGuiPackageHandle CPackageRegistry::Add(std::string path, Format::FPackageD
 	return handle;
 }
 
+bool CPackageRegistry::Replace(SFairyGuiPackageHandle handle, Format::FPackageData package)
+{
+	CUIPackage* const pExisting = Resolve(handle);
+	if (pExisting == nullptr || package.header.id != pExisting->Id()
+		|| package.header.name != pExisting->Name())
+	{
+		return false;
+	}
+	// Live objects retain shared ownership of the previous immutable package.
+	// Only future resolutions through the stable public handle see this copy.
+	m_slots[handle.index].package = std::make_shared<CUIPackage>(
+		pExisting->Path(), std::move(package));
+	return true;
+}
+
 bool CPackageRegistry::Remove(SFairyGuiPackageHandle handle)
 {
 	CUIPackage* pPackage = Resolve(handle);

@@ -39,7 +39,6 @@ History:
 #define MAX_DISPLAY_DEFAULT_ATTACHMENTS 3
 #define INVALID_PACKAGE -1
 
-struct IFlashPlayer;
 struct IItemSystem;
 class CGameRules;
 struct SEquipmentItem; 
@@ -156,8 +155,6 @@ public:
 
 	// Init
 	void UpdateSpawnStatusMessage(); // Soon to be depreciated by equipment menu object CMenuMPEquipmentSelect
-	void SendSpawnStatusMessageToFlash(const char *pMessage); // Soon to be depreciated by equipment menu object CMenuMPEquipmentSelect
-
 	void SetPackageGroup( EEquipmentPackageGroup loadoutSet ) { m_currentPackageGroup = loadoutSet; }
 	EEquipmentPackageGroup GetPackageGroup() const { return m_currentPackageGroup; }
 

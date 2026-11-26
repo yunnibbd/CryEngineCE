@@ -39,7 +39,6 @@ class CPluginManager;
 class CPolledKeyManager;
 class CSelectionGroup;
 class CTerrainManager;
-class CUIManager;
 class CVegetationMap;
 class EditorScriptEnvironment;
 class QWidget;
@@ -182,11 +181,6 @@ public:
 
 	virtual IAIManager*            GetAIManager() override;
 	CAIManager*                    GetAI() { return m_pAIManager; }
-
-	//////////////////////////////////////////////////////////////////////////
-	// UI
-	//////////////////////////////////////////////////////////////////////////
-	CUIManager* GetUIManager() { return m_pUIManager; }
 
 	//////////////////////////////////////////////////////////////////////////
 	CCustomActionsEditorManager* GetCustomActionManager();
@@ -358,7 +352,6 @@ protected:
 	string                                   m_userFolder;
 	bool                                     m_bSelectionLocked;
 	CAIManager*                              m_pAIManager;
-	CUIManager*                              m_pUIManager;
 	CCustomActionsEditorManager*             m_pCustomActionsManager;
 	CEditorFlowGraphModuleManager*           m_pFlowGraphModuleManager;
 	CMaterialFXGraphMan*                     m_pMatFxGraphManager;

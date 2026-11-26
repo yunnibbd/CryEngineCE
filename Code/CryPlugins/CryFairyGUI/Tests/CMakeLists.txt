@@ -3,6 +3,7 @@ start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Unit"
+		"Unit/BusinessEventBridgeTests.cpp"
 		"Unit/ByteBufferTests.cpp"
 		"Unit/GoldenRenderTests.cpp"
 		"Unit/GoldenMatrixTests.cpp"

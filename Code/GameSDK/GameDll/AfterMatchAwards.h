@@ -104,7 +104,6 @@ enum AwardsFlags
 
 AUTOENUM_BUILDENUMWITHTYPE_WITHINVALID_WITHNUM(EAfterMatchAwards, AfterMatchAwards, EAMA_Invalid, EAMA_Max);
 
-struct IFlashPlayer;
 class CPersistantStats;
 
 class CAfterMatchAwards 

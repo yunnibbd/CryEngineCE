@@ -3,7 +3,7 @@
 /*************************************************************************
 -------------------------------------------------------------------------
 
-Description: Flash animated door panel HSM
+Description: World-space UI animated door panel HSM
 
 -------------------------------------------------------------------------
 History:
@@ -20,7 +20,6 @@ History:
 #include "../SShootHelper.h"
 #include "../WeaponSystem.h"
 #include "../Audio/AudioSignalPlayer.h"
-#include "UI/HUD/HUDUtils.h"
 
 #define DOOR_PANEL_MODEL_NORMAL								"Objects/default/primitive_box.cgf"
 #define DOOR_PANEL_MODEL_DESTROYED						"Objects/default/primitive_sphere.cgf"
@@ -28,8 +27,6 @@ History:
 #define DOOR_PANEL_DESTROYED_EXPLOSION_TYPE		"SmartMineExplosive"
 
 #define DOOR_PANEL_ORIGINA_ANIMATED_MATERIAL  "Materials/basecolors/base_green_bright" 
-
-#define DOOR_PANEL_FLASHOBJECT_ROOT						"_root"
 
 #define DOOR_PANEL_VISIBLEDISTANCE						50.0f
 
@@ -67,10 +64,9 @@ private:
 	void DrawSlot( CDoorPanel& doorPanel, const int iSlot, const bool bEnable );
 	void SwitchSlot( CDoorPanel& doorPanel, const int iSlot );
 	IMaterial* CreateClonedMaterial( IEntity* pEntity, const int iSlotIndex );
-	bool SetupFlash( CDoorPanel& doorPanel );
-	bool SetupFlashFromMaterial( IMaterial* pMaterial, CDoorPanel& doorPanel );
-	void UpdateFlashVisibility( CDoorPanel& doorPanel, const bool bVisible );
-	void DeinitFlashResources( CDoorPanel& doorPanel );
+	bool SetupUi( CDoorPanel& doorPanel );
+	void UpdateUiVisibility( CDoorPanel& doorPanel, const bool bVisible );
+	void DeinitUiResources( CDoorPanel& doorPanel );
 	void PreCacheResources( CDoorPanel& doorPanel );
 	const char* GetDestroyedExplosionType( IEntity* pEntity ); // Temporary till destroyed details worked out
 	
@@ -81,26 +77,26 @@ private:
 
 	const CDoorPanelBehavior::TStateIndex GetStateFromStateId( const EDoorPanelBehaviorState stateId );
 
-	CryFixedStringT<32>		m_flashState;
+	CryFixedStringT<32>		m_uiState;
 	_smart_ptr<IMaterial> m_pOriginalAnimatedMaterial;
 	_smart_ptr<IMaterial> m_pClonedAnimatedMaterial; // Can't destroy during runtime so keep this here even if not using it
 	_smart_ptr<IMaterial> m_pActualAnimatedMaterial;
-	IFlashVariableObject* m_pFlashObjectRoot;
+	bool                                    m_bUiActive;
 	float									m_fScanSuccessTimeDelay;
 	float									m_fScanFailureTimeDelay;
 	int										m_iCurrentVisibleSlot;
 	bool									m_bScannable;
 
-	static void IncrementNumUniqueFlashInstances(const char* szMaterialName);
-	static void DecrementNumUniqueFlashInstances(const char* szMaterialName);
-	static int GetNumNumUniqueFlashInstances(const char* szMaterialName);
+	static void IncrementNumUniqueUiInstances(const char* szMaterialName);
+	static void DecrementNumUniqueUiInstances(const char* szMaterialName);
+	static int GetNumUniqueUiInstances(const char* szMaterialName);
 	
 	static TDoorPanelMaterialNameToInstanceCountMap	s_materialNameToInstanceCountMap;
 };
 
 DEFINE_STATE_CLASS_BEGIN( CDoorPanel, CDoorPanelBehavior, eDoorPanelState_Behavior, Idle )
 	// Constructor member initialization
-	m_pFlashObjectRoot = nullptr;
+	m_bUiActive = false;
 	m_fScanSuccessTimeDelay = 0.0f;
 	m_fScanFailureTimeDelay = 0.0f;
 	m_iCurrentVisibleSlot = 0;
@@ -120,9 +116,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Root( CDoorPanel& door
 	case STATE_EVENT_INIT:
 		{
 			m_iCurrentVisibleSlot = -1;
-			m_pFlashObjectRoot = NULL;
+			m_bUiActive = false;
 			m_bScannable = false;
-			m_flashState = "";
+			m_uiState = "";
 
 			PreCacheResources( doorPanel );
 			SetupDoorPanel( doorPanel );
@@ -130,7 +126,7 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Root( CDoorPanel& door
 		break;
 	case STATE_EVENT_RELEASE:
 		{
-			DeinitFlashResources( doorPanel );
+			DeinitUiResources( doorPanel );
 			RestoreOriginalMaterial( doorPanel );
 			m_pOriginalAnimatedMaterial.reset();
 			m_pClonedAnimatedMaterial.reset();
@@ -142,11 +138,11 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Root( CDoorPanel& door
 			const bool bEnteringGameMode = eventCasted.IsEnteringGameMode();
 			if (bEnteringGameMode)
 			{
-				SetupFlash( doorPanel );
+				SetupUi( doorPanel );
 			}
 			else
 			{
-				DeinitFlashResources( doorPanel );
+				DeinitUiResources( doorPanel );
 				RestoreOriginalMaterial( doorPanel );
 			}
 		}
@@ -162,7 +158,7 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Root( CDoorPanel& door
 		{
 			const SDoorPanelVisibleEvent& eventCasted = static_cast< const SDoorPanelVisibleEvent& >( event );
 			const bool bVisible = eventCasted.IsVisible();
-			UpdateFlashVisibility( doorPanel, bVisible );
+			UpdateUiVisibility( doorPanel, bVisible );
 		}
 		break;
 	}
@@ -183,12 +179,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Idle( CDoorPanel& door
 
 			doorPanel.NotifyBehaviorStateEnter( eDoorPanelBehaviorState_Idle );
 
-			const char* szFlashState = "Idle";
-			m_flashState = szFlashState;
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(szFlashState);
-			}
+			m_uiState = "Idle";
+			if (m_bUiActive)
+				doorPanel.PublishUiState(m_uiState.c_str());
 		}
 		break;
 	}
@@ -204,12 +197,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Scanning( CDoorPanel& 
 		{
 			doorPanel.NotifyBehaviorStateEnter( eDoorPanelBehaviorState_Scanning );
 
-			const char* szFlashState = "Scanning";
-			m_flashState = szFlashState;
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(szFlashState);
-			}
+			m_uiState = "Scanning";
+			if (m_bUiActive)
+				doorPanel.PublishUiState(m_uiState.c_str());
 		}
 		break;
 	}
@@ -225,12 +215,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::ScanSuccess( CDoorPane
 		{
 			doorPanel.NotifyBehaviorStateEnter( eDoorPanelBehaviorState_ScanSuccess );
 
-			const char* szFlashState = "ScanSuccess";
-			m_flashState = szFlashState;
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(szFlashState);
-			}
+			m_uiState = "ScanSuccess";
+			if (m_bUiActive)
+				doorPanel.PublishUiState(m_uiState.c_str());
 
 			// Set up delayed state switch for animation
 			doorPanel.SetDelayedStateChange(eDoorPanelBehaviorState_ScanComplete, m_fScanSuccessTimeDelay);
@@ -254,12 +241,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::ScanComplete( CDoorPan
 				doorPanel.RemoveFromTacticalManager();
 			}
 
-			const char* szFlashState = "ScanSuccessComplete";
-			m_flashState = szFlashState;
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(szFlashState);
-			}
+			m_uiState = "ScanSuccessComplete";
+			if (m_bUiActive)
+				doorPanel.PublishUiState(m_uiState.c_str());
 		}
 		break;
 	}
@@ -274,13 +258,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::ScanFailure( CDoorPane
 	case STATE_EVENT_ENTER:
 		{
 			doorPanel.NotifyBehaviorStateEnter( eDoorPanelBehaviorState_ScanFailure );
-			const char* szFlashState = "ScanFailure";
-			m_flashState = szFlashState;
-
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(szFlashState);
-			}
+			m_uiState = "ScanFailure";
+			if (m_bUiActive)
+				doorPanel.PublishUiState(m_uiState.c_str());
 
 			// Set up delayed state switch for animation
 			doorPanel.SetDelayedStateChange(eDoorPanelBehaviorState_Idle, m_fScanFailureTimeDelay);
@@ -298,13 +278,9 @@ const CDoorPanelBehavior::TStateIndex CDoorPanelBehavior::Destroyed( CDoorPanel&
 	case STATE_EVENT_ENTER:
 		{
 			doorPanel.NotifyBehaviorStateEnter( eDoorPanelBehaviorState_Destroyed );
-			const char* szFlashState = "BrokenScreen";
-			m_flashState = szFlashState;
-
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(szFlashState);
-			}
+			m_uiState = "BrokenScreen";
+			if (m_bUiActive)
+				doorPanel.PublishUiState(m_uiState.c_str());
 
 			IEntity* pEntity = doorPanel.GetEntity();
 			Matrix34 doorPanelWorldTM = pEntity->GetWorldTM();
@@ -408,115 +384,14 @@ void CDoorPanelBehavior::SetupDoorPanel( CDoorPanel& doorPanel )
 	pEntity->GetOrCreateComponent<IEntityAudioComponent>();
 }
 
-bool CDoorPanelBehavior::SetupFlash( CDoorPanel& doorPanel )
+bool CDoorPanelBehavior::SetupUi( CDoorPanel& doorPanel )
 {
-	DeinitFlashResources( doorPanel );
-
-	bool bResult = false;
-
-	IEntity* pEntity = doorPanel.GetEntity();
-	CRY_ASSERT(pEntity != NULL);
-
-	// Setup flash material
-	_smart_ptr<IMaterial> pAnimatedMaterial;
-	_smart_ptr<IMaterial> pOriginalMaterial;
-
-	if ( m_pOriginalAnimatedMaterial )
-	{
-		pOriginalMaterial = m_pOriginalAnimatedMaterial;
-	}
-	else
-	{
-		IEntityRender* pIEntityRender = pEntity->GetRenderInterface();
-		
-		{
-			pOriginalMaterial = pIEntityRender->GetRenderMaterial(DOOR_PANEL_MODEL_NORMAL_SLOT);
-			m_pOriginalAnimatedMaterial = pOriginalMaterial;
-		}
-	}
-
-	const EntityId entityToShareScreen = doorPanel.m_sharingMaterialEntity;
-
-	if (pOriginalMaterial)
-	{
-		//if (CDoorPanelBehavior::GetNumNumUniqueFlashInstances(pOriginalMaterial->GetName()) >= 0) // Need to clone
-
-		// Currently want to always clone if not sharing and remove flash player instance from original to save its memory (Layer switching off would always cause original to be deactivated which would be a problem since wrong door panel could have its texture removed)
-		pOriginalMaterial->ActivateDynamicTextureSources(false);
-
-		if (entityToShareScreen == 0)
-		{
-			if ( m_pClonedAnimatedMaterial == NULL )
-			{
-				pAnimatedMaterial = CreateClonedMaterial(pEntity, DOOR_PANEL_MODEL_NORMAL_SLOT);
-			}
-			else // Materials don't get deleted at runtime so if its created once will be here
-			{
-				pAnimatedMaterial = m_pClonedAnimatedMaterial;
-			}
-
-			if (pAnimatedMaterial)
-			{
-				ReplaceAnimatedMaterial(doorPanel, pAnimatedMaterial);
-			}
-			else
-			{
-				GameWarning("CDoorPanelBehavior::SetupFlash: Failed to clone material");
-				return false;
-			}
-		}
-		else
-		{
-			IEntity* pEntityToShareScreen = gEnv->pEntitySystem->GetEntity(entityToShareScreen);
-			CRY_ASSERT(pEntityToShareScreen != NULL);
-			if (pEntityToShareScreen != NULL)
-			{
-				IEntityRender* pEntityToShareRenderProxy = (pEntityToShareScreen->GetRenderInterface());
-				if (pEntityToShareRenderProxy)
-				{
-					pAnimatedMaterial = pEntityToShareRenderProxy->GetRenderMaterial(DOOR_PANEL_MODEL_NORMAL_SLOT);
-					if (pAnimatedMaterial)
-					{
-						ReplaceAnimatedMaterial(doorPanel, pAnimatedMaterial);
-					}
-					else
-					{
-						GameWarning("CDoorPanelBehavior::SetupFlash: Failed to find material from sharing screen entity");
-					}
-				}
-			}
-			else
-			{
-				GameWarning("CDoorPanelBehavior::SetupFlash: Unable to find entity to share screen");
-			}
-		}
-	}
-	else
-	{
-		GameWarning("CDoorPanelBehavior::SetupFlash: Failed finding original material");
-	}
-	
-	// Setup flash object + callback
-	if (pAnimatedMaterial)
-	{
-		bResult = SetupFlashFromMaterial( pAnimatedMaterial, doorPanel );
-		if (bResult)
-		{
-			if (entityToShareScreen == 0) // Only increment if not sharing
-			{
-				CDoorPanelBehavior::IncrementNumUniqueFlashInstances(pAnimatedMaterial->GetName());
-				doorPanel.NotifyScreenSharingEvent(eDoorPanelGameObjectEvent_StartShareScreen);
-			}
-			doorPanel.AssignAsFSCommandHandler();
-		}
-		else
-		{
-			DeinitFlashResources( doorPanel );
-			GameWarning("CDoorPanelBehavior::SetupFlash: Failed getting flash object: %s", DOOR_PANEL_FLASHOBJECT_ROOT);
-		}
-	}
-	
-	return bResult;
+	DeinitUiResources( doorPanel );
+	m_bUiActive = true;
+	doorPanel.PublishUiState(m_uiState.c_str());
+	if (doorPanel.m_sharingMaterialEntity == 0)
+		doorPanel.NotifyScreenSharingEvent(eDoorPanelGameObjectEvent_StartShareScreen);
+	return true;
 }
 
 void CDoorPanelBehavior::DrawSlot( CDoorPanel& doorPanel, const int iSlot, const bool bEnable )
@@ -591,92 +466,30 @@ IMaterial* CDoorPanelBehavior::CreateClonedMaterial( IEntity* pEntity, const int
 	return pClonedMaterial;
 }
 
-bool CDoorPanelBehavior::SetupFlashFromMaterial( IMaterial* pMaterial, CDoorPanel& doorPanel )
+void CDoorPanelBehavior::UpdateUiVisibility( CDoorPanel& doorPanel, const bool bVisible )
 {
-	bool bSetupFlash = false;
-
-	pMaterial->ActivateDynamicTextureSources(true); // Ensure player is created
-
-	IFlashPlayer* pFlashPlayer = CHUDUtils::GetFlashPlayerFromMaterialIncludingSubMaterials(pMaterial, true);
-	if (pFlashPlayer)
+	if (bVisible)
 	{
-		IFlashVariableObject* pFlashObject = NULL;
-		pFlashPlayer->GetVariable(DOOR_PANEL_FLASHOBJECT_ROOT, pFlashObject);
-		if (pFlashObject)
-		{
-			m_pFlashObjectRoot = pFlashObject;
-			bSetupFlash = true;
-		}
+		if (!m_bUiActive)
+			SetupUi(doorPanel);
 		else
-		{
-			GameWarning("CDoorPanelBehavior::SetupFlashFromMaterial: Failed to get flash object: %s", DOOR_PANEL_FLASHOBJECT_ROOT);
-		}
+			doorPanel.PublishUiState(m_uiState.c_str());
 	}
-	else
+	else if (m_bUiActive)
 	{
-		GameWarning("CDoorPanelBehavior::SetupFlashFromMaterial: Failed to get flash player from material");
-	}
-	
-	return bSetupFlash;
-}
-
-void CDoorPanelBehavior::UpdateFlashVisibility( CDoorPanel& doorPanel, const bool bVisible )
-{
-	if ( bVisible )
-	{
-		if (m_pFlashObjectRoot == NULL)
-		{
-			SetupFlash( doorPanel );
-
-			// Need to force update flash
-			if (m_pFlashObjectRoot)
-			{
-				m_pFlashObjectRoot->GotoAndStop(m_flashState.c_str());
-			}
-		}
-	}
-	else
-	{
-		if (m_pFlashObjectRoot != NULL)
-		{
-			DeinitFlashResources( doorPanel );
-			RestoreOriginalMaterial( doorPanel );
-		}
+		DeinitUiResources(doorPanel);
+		RestoreOriginalMaterial(doorPanel);
 	}
 }
 
-void CDoorPanelBehavior::DeinitFlashResources( CDoorPanel& doorPanel )
+void CDoorPanelBehavior::DeinitUiResources( CDoorPanel& doorPanel )
 {
-	if (m_pFlashObjectRoot)
+	if (m_bUiActive)
 	{
-		SAFE_RELEASE(m_pFlashObjectRoot);
-
+		m_bUiActive = false;
+		doorPanel.PublishUiState(m_uiState.c_str(), false);
 		if (doorPanel.m_sharingMaterialEntity == 0)
-		{
-			IEntity* pEntity = doorPanel.GetEntity();
-
-			IEntityRender* pIEntityRender = pEntity->GetRenderInterface();
-			
-			{
-				IMaterial* pMaterial = pIEntityRender->GetRenderMaterial(DOOR_PANEL_MODEL_NORMAL_SLOT);
-				if (pMaterial)
-				{
-					IFlashPlayer* pFlashPlayer = CHUDUtils::GetFlashPlayerFromMaterialIncludingSubMaterials(pMaterial, true);
-					if (pFlashPlayer)
-					{
-						pFlashPlayer->SetFSCommandHandler(NULL);
-					}
-
-					CDoorPanelBehavior::DecrementNumUniqueFlashInstances(pMaterial->GetName());
-					doorPanel.NotifyScreenSharingEvent(eDoorPanelGameObjectEvent_StopShareScreen);
-				}
-			}
-
-			if (m_pActualAnimatedMaterial)
-			{
-				m_pActualAnimatedMaterial->ActivateDynamicTextureSources(false);
-			}
-		}
+			doorPanel.NotifyScreenSharingEvent(eDoorPanelGameObjectEvent_StopShareScreen);
 	}
 }
 
@@ -749,13 +562,13 @@ void CDoorPanelBehavior::RestoreOriginalMaterial( CDoorPanel& doorPanel )
 // Static related for instance count management
 TDoorPanelMaterialNameToInstanceCountMap CDoorPanelBehavior::s_materialNameToInstanceCountMap;
 
-void CDoorPanelBehavior::IncrementNumUniqueFlashInstances(const char* szMaterialName)
+void CDoorPanelBehavior::IncrementNumUniqueUiInstances(const char* szMaterialName)
 {
 	SDoorPanelMaterialInstanceCountData& countData = s_materialNameToInstanceCountMap[szMaterialName]; // Creates if not there already
 	countData.m_iCount++;
 }
 
-void CDoorPanelBehavior::DecrementNumUniqueFlashInstances(const char* szMaterialName)
+void CDoorPanelBehavior::DecrementNumUniqueUiInstances(const char* szMaterialName)
 {
 	TDoorPanelMaterialNameToInstanceCountMap::iterator iter = s_materialNameToInstanceCountMap.find(szMaterialName);
 	if (iter != s_materialNameToInstanceCountMap.end())
@@ -773,11 +586,11 @@ void CDoorPanelBehavior::DecrementNumUniqueFlashInstances(const char* szMaterial
 	}
 	else
 	{
-		GameWarning("CDoorPanelBehavior::DecrementNumUniqueFlashInstances: Failed to find data for material: %s", szMaterialName);
+		GameWarning("CDoorPanelBehavior::DecrementNumUniqueUiInstances: Failed to find data for material: %s", szMaterialName);
 	}
 }
 
-int CDoorPanelBehavior::GetNumNumUniqueFlashInstances(const char* szMaterialName)
+int CDoorPanelBehavior::GetNumUniqueUiInstances(const char* szMaterialName)
 {
 	TDoorPanelMaterialNameToInstanceCountMap::iterator iter = s_materialNameToInstanceCountMap.find(szMaterialName);
 	if (iter != s_materialNameToInstanceCountMap.end())

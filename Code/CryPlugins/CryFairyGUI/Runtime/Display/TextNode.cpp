@@ -55,6 +55,28 @@ void AppendGlyph(CDrawList& drawList, const FMatrix2D& transform,
 	state.shader = FDrawState::EShader::Alpha;
 	drawList.Append(state, vertices, 4, indices, 6);
 }
+
+float CalculateTextRasterScale(const FMatrix2D& transform)
+{
+	const float scaleX = std::sqrt(transform.m00 * transform.m00
+		+ transform.m10 * transform.m10);
+	const float scaleY = std::sqrt(transform.m01 * transform.m01
+		+ transform.m11 * transform.m11);
+	// Rasterize at an integral physical-pixel scale. The compensated transform
+	// below keeps the authored layout unchanged while avoiding magnifying a
+	// low-resolution glyph atlas on high-resolution viewports.
+	return std::max(1.0f, std::min(4.0f, std::ceil(std::max(scaleX, scaleY))));
+}
+
+FMatrix2D CompensateTextLayoutTransform(const FMatrix2D& transform, float rasterScale)
+{
+	FMatrix2D result = transform;
+	result.m00 /= rasterScale;
+	result.m01 /= rasterScale;
+	result.m10 /= rasterScale;
+	result.m11 /= rasterScale;
+	return result;
+}
 }
 
 bool CTextNode::Measure(float maximumWidth, FVec2& outSize) const
@@ -122,9 +144,14 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 		CContainer::OnRender(drawList, clip);
 		return;
 	}
+	const float rasterScale = CalculateTextRasterScale(WorldTransform());
+	const FMatrix2D textTransform =
+		CompensateTextLayoutTransform(WorldTransform(), rasterScale);
+	const FVec2 layoutSize = { Size().x * rasterScale, Size().y * rasterScale };
 	if (m_pFontBackend != nullptr && m_fontSize > 0.0f)
 	{
-		if (m_layoutDirty || m_layoutWidth != Size().x)
+		if (m_layoutDirty || m_layoutWidth != layoutSize.x ||
+			m_layoutRasterScale != rasterScale)
 		{
 			const std::vector<FTextLayoutRun>* pRuns = &m_richRuns;
 			if (m_richRuns.empty())
@@ -134,28 +161,30 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 				FTextLayoutRun& run = m_layoutRunsScratch.back();
 				run.text = m_text;
 				run.style.fontFamily = m_fontFamily;
-				run.style.fontSize = m_fontSize * m_fontScale;
+				run.style.fontSize = m_fontSize * m_fontScale * rasterScale;
 				run.style.color = m_color;
 				run.style.bold = m_bold;
 				run.style.italic = m_italic;
 				run.style.underline = m_underline;
 				pRuns = &m_layoutRunsScratch;
 			}
-			else if (m_fontScale < 0.9999f)
+			else if (std::fabs(m_fontScale * rasterScale - 1.0f) > 0.0001f)
 			{
 				m_layoutRunsScratch = m_richRuns;
 				for (FTextLayoutRun& run : m_layoutRunsScratch)
 				{
-					run.style.fontSize *= m_fontScale;
-					run.inlineSize.x *= m_fontScale;
-					run.inlineSize.y *= m_fontScale;
+					run.style.fontSize *= m_fontScale * rasterScale;
+					run.inlineSize.x *= m_fontScale * rasterScale;
+					run.inlineSize.y *= m_fontScale * rasterScale;
 				}
 				pRuns = &m_layoutRunsScratch;
 			}
-			m_layoutWidth = Size().x;
+			m_layoutWidth = layoutSize.x;
+			m_layoutRasterScale = rasterScale;
 			m_layoutDirty = false;
-			if (!CTextLayout::Build(*pRuns, *m_pFontBackend, Size().x, m_singleLine,
-				m_letterSpacing * m_fontScale, m_lineSpacing * m_fontScale, m_layoutCache))
+			if (!CTextLayout::Build(*pRuns, *m_pFontBackend, layoutSize.x, m_singleLine,
+				m_letterSpacing * m_fontScale * rasterScale,
+				m_lineSpacing * m_fontScale * rasterScale, m_layoutCache))
 			{
 				m_layoutCache.glyphs.clear();
 				m_layoutCache.lines.clear();
@@ -166,8 +195,8 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 		if (!layout.glyphs.empty())
 		{
 			float verticalOffset = 0.0f;
-			if (m_verticalAlign == 1) verticalOffset = (Size().y - layout.height) * 0.5f;
-			else if (m_verticalAlign == 2) verticalOffset = Size().y - layout.height;
+			if (m_verticalAlign == 1) verticalOffset = (layoutSize.y - layout.height) * 0.5f;
+			else if (m_verticalAlign == 2) verticalOffset = layoutSize.y - layout.height;
 			const auto inlineTop = [&](const FPlacedTextGlyph& placed)
 			{
 				const FTextLayoutLine& line = layout.lines[placed.line];
@@ -177,7 +206,7 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 				else
 				{
 					const float contentHeight = std::max(0.0f, line.height
-						- std::max(0.0f, m_lineSpacing * m_fontScale));
+						- std::max(0.0f, m_lineSpacing * m_fontScale * rasterScale));
 					localTop = std::max(0.0f, (contentHeight - placed.glyph.size.y) * 0.5f);
 				}
 				return placed.y + placed.shapingOffset.y + verticalOffset + localTop;
@@ -192,10 +221,10 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 					if (placedEnd <= m_selectionStart || placed.textIndex >= selectionEnd) continue;
 					float horizontalOffset = 0.0f;
 					if (m_horizontalAlign == 1)
-						horizontalOffset = (Size().x - layout.lines[placed.line].width) * 0.5f;
+						horizontalOffset = (layoutSize.x - layout.lines[placed.line].width) * 0.5f;
 					else if (m_horizontalAlign == 2)
-						horizontalOffset = Size().x - layout.lines[placed.line].width;
-					AppendSolidRect(drawList, WorldTransform(),
+						horizontalOffset = layoutSize.x - layout.lines[placed.line].width;
+					AppendSolidRect(drawList, textTransform,
 						{ placed.x + horizontalOffset, placed.y + verticalOffset,
 							std::max(1.0f, placed.advance), layout.lines[placed.line].height },
 						{ 0.15f, 0.45f, 0.95f, 0.55f }, WorldAlpha(), clip);
@@ -211,18 +240,19 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 				{
 					float horizontalOffset = 0.0f;
 					if (m_horizontalAlign == 1)
-						horizontalOffset = (Size().x - layout.lines[placed.line].width) * 0.5f;
+						horizontalOffset = (layoutSize.x - layout.lines[placed.line].width) * 0.5f;
 					else if (m_horizontalAlign == 2)
-						horizontalOffset = Size().x - layout.lines[placed.line].width;
+						horizontalOffset = layoutSize.x - layout.lines[placed.line].width;
 					if (m_shadowEnabled)
-						AppendGlyph(drawList, WorldTransform(), placed, horizontalOffset, verticalOffset,
-							{ m_shadowOffset.x * m_fontScale, m_shadowOffset.y * m_fontScale },
+						AppendGlyph(drawList, textTransform, placed, horizontalOffset, verticalOffset,
+							{ m_shadowOffset.x * m_fontScale * rasterScale,
+								m_shadowOffset.y * m_fontScale * rasterScale },
 							m_shadowColor, WorldAlpha(), clip);
 					if (m_outlineEnabled)
 						for (const FVec2& direction : outlineDirections)
-							AppendGlyph(drawList, WorldTransform(), placed, horizontalOffset, verticalOffset,
-								{ direction.x * m_outlineSize * m_fontScale,
-									direction.y * m_outlineSize * m_fontScale },
+							AppendGlyph(drawList, textTransform, placed, horizontalOffset, verticalOffset,
+								{ direction.x * m_outlineSize * m_fontScale * rasterScale,
+									direction.y * m_outlineSize * m_fontScale * rasterScale },
 								m_outlineColor, WorldAlpha(), clip);
 				}
 			}
@@ -231,12 +261,12 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 				if (placed.glyph.size.x <= 0.0f || placed.glyph.size.y <= 0.0f) continue;
 				float horizontalOffset = 0.0f;
 				if (m_horizontalAlign == 1)
-					horizontalOffset = (Size().x - layout.lines[placed.line].width) * 0.5f;
+					horizontalOffset = (layoutSize.x - layout.lines[placed.line].width) * 0.5f;
 				else if (m_horizontalAlign == 2)
-					horizontalOffset = Size().x - layout.lines[placed.line].width;
+					horizontalOffset = layoutSize.x - layout.lines[placed.line].width;
 				if (!placed.inlineImage)
 				{
-					AppendGlyph(drawList, WorldTransform(), placed, horizontalOffset,
+					AppendGlyph(drawList, textTransform, placed, horizontalOffset,
 						verticalOffset, {}, placed.style.color, WorldAlpha(), clip);
 				}
 				else if (placed.inlineDisplayObject)
@@ -250,8 +280,9 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 							const float left = placed.x + placed.shapingOffset.x + horizontalOffset
 								+ placed.glyph.bearing.x;
 							const float top = inlineTop(placed);
-							displayObject->SetPosition({ left, top });
-							displayObject->SetSize(placed.glyph.size);
+							displayObject->SetPosition({ left / rasterScale, top / rasterScale });
+							displayObject->SetSize({ placed.glyph.size.x / rasterScale,
+								placed.glyph.size.y / rasterScale });
 							displayObject->SetVisible(true);
 						}
 					}
@@ -267,10 +298,10 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 					const uint32_t color = PackPremultipliedColor(
 						{ 1.0f, 1.0f, 1.0f, 1.0f }, WorldAlpha());
 					FRenderVertex vertices[4] = {
-						{ WorldTransform().TransformPoint({ left, top }), { uv.x, uv.y }, color },
-						{ WorldTransform().TransformPoint({ right, top }), { uv.x + uv.width, uv.y }, color },
-						{ WorldTransform().TransformPoint({ right, bottom }), { uv.x + uv.width, uv.y + uv.height }, color },
-						{ WorldTransform().TransformPoint({ left, bottom }), { uv.x, uv.y + uv.height }, color }
+						{ textTransform.TransformPoint({ left, top }), { uv.x, uv.y }, color },
+						{ textTransform.TransformPoint({ right, top }), { uv.x + uv.width, uv.y }, color },
+						{ textTransform.TransformPoint({ right, bottom }), { uv.x + uv.width, uv.y + uv.height }, color },
+						{ textTransform.TransformPoint({ left, bottom }), { uv.x, uv.y + uv.height }, color }
 					};
 					FDrawState state;
 					state.texture = placed.glyph.texture;
@@ -280,9 +311,10 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 					drawList.Append(state, vertices, 4, indices, 6);
 				}
 				if (placed.style.underline)
-					AppendSolidRect(drawList, WorldTransform(),
+					AppendSolidRect(drawList, textTransform,
 						{ placed.x + horizontalOffset, placed.y + verticalOffset + placed.baseline,
-							std::max(1.0f, placed.advance), std::max(1.0f, m_fontScale) },
+							std::max(rasterScale, placed.advance),
+							std::max(rasterScale, m_fontScale * rasterScale) },
 						placed.style.color, WorldAlpha(), clip);
 			}
 			if (m_editing)
@@ -319,11 +351,11 @@ void CTextNode::OnRender(CDrawList& drawList, const FClipState& clip)
 				}
 				float horizontalOffset = 0.0f;
 				if (m_horizontalAlign == 1)
-					horizontalOffset = (Size().x - layout.lines[caretLine].width) * 0.5f;
+					horizontalOffset = (layoutSize.x - layout.lines[caretLine].width) * 0.5f;
 				else if (m_horizontalAlign == 2)
-					horizontalOffset = Size().x - layout.lines[caretLine].width;
-				AppendSolidRect(drawList, WorldTransform(),
-					{ caretX + horizontalOffset, caretY, 1.0f, caretHeight },
+					horizontalOffset = layoutSize.x - layout.lines[caretLine].width;
+				AppendSolidRect(drawList, textTransform,
+					{ caretX + horizontalOffset, caretY, rasterScale, caretHeight },
 					{ 1.0f, 1.0f, 1.0f, 1.0f }, WorldAlpha(), clip);
 			}
 			CContainer::OnRender(drawList, clip);

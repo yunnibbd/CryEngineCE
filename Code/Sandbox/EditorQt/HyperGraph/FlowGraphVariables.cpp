@@ -21,7 +21,6 @@
 #include <CryAnimation/IAttachment.h>
 #include <CryFlowGraph/IFlowGraphModuleManager.h>
 #include <CryAISystem/ICommunicationManager.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <IVehicleSystem.h>
 
 namespace
@@ -948,144 +947,6 @@ bool ChooseFGModules(IVariable* pVar, std::vector<SItem>& outItems, string& outT
 	return true;
 }
 
-bool ChooseUIElements(IVariable* pVar, std::vector<SItem>& outItems, string& outText)
-{
-	if (gEnv->pFlashUI)
-	{
-		const int count = gEnv->pFlashUI->GetUIElementCount();
-		for (int i = 0; i < count; ++i)
-		{
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(i);
-			if (!pElement->IsValid()) continue;
-
-			outItems.push_back(pElement->GetName());
-		}
-	}
-	outText = _T("Choose UIElement");
-	return true;
-}
-
-//////////////////////////////////////////////////////////////////////////
-bool ChooseUIActions(IVariable* pVar, std::vector<SItem>& outItems, string& outText)
-{
-	const int count = gEnv->pFlashUI->GetUIActionCount();
-	for (int i = 0; i < count; ++i)
-	{
-		IUIAction* pAction = gEnv->pFlashUI->GetUIAction(i);
-		if (!pAction->IsValid()) continue;
-
-		outItems.push_back(pAction->GetName());
-	}
-	outText = _T("Choose Action");
-	return true;
-}
-
-//////////////////////////////////////////////////////////////////////////
-template<EUIObjectType T> bool IsForTemplates()                     { return false; }
-template<> bool                IsForTemplates<eUOT_MovieClipTmpl>() { return true; }
-
-template<EUIObjectType T1, EUIObjectType T2, class Item>
-void FillUISubItems(std::vector<SItem>& outItems, Item* pItem, const string& itemname)
-{
-	if (!IsForTemplates<T2>())
-	{
-		const int count = SUIGetDesc<T1, Item, int>::GetCount(pItem);
-		for (int i = 0; i < count; ++i)
-		{
-			const typename SUIDescTypeOf<T1>::TType* pDesc = SUIGetDesc<T1, Item, int>::GetDesc(pItem, i);
-			string desc;
-			desc.Format("%s:%s", itemname.c_str(), pDesc->sDisplayName);
-			outItems.push_back(SItem(desc.c_str(), pDesc->sDesc));
-		}
-	}
-
-	const int subcount = SUIGetDesc<T2, Item, int>::GetCount(pItem);
-	for (int i = 0; i < subcount; ++i)
-	{
-		const typename SUIDescTypeOf<T2>::TType* pDesc = SUIGetDesc<T2, Item, int>::GetDesc(pItem, i);
-		string subitemname;
-		subitemname.Format("%s:%s", itemname.c_str(), pDesc->sDisplayName);
-		FillUISubItems<T1, eUOT_MovieClip>(outItems, pDesc, subitemname);
-	}
-}
-
-template<EUIObjectType T>
-bool ChooseUIVariables(IVariable* pVar, std::vector<SItem>& outItems, string& outText)
-{
-	outText = _T("Choose Variables");
-	if (gEnv->pFlashUI)
-	{
-		const int count = gEnv->pFlashUI->GetUIElementCount();
-		for (int i = 0; i < count; ++i)
-		{
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(i);
-			if (!pElement->IsValid()) continue;
-
-			FillUISubItems<eUOT_Variable, T>(outItems, pElement, pElement->GetName());
-		}
-	}
-	return true;
-}
-
-//////////////////////////////////////////////////////////////////////////
-template<EUIObjectType T>
-bool ChooseUIArrays(IVariable* pVar, std::vector<SItem>& outItems, string& outText)
-{
-	outText = _T("Choose Array");
-	if (gEnv->pFlashUI)
-	{
-		const int count = gEnv->pFlashUI->GetUIElementCount();
-		for (int i = 0; i < count; ++i)
-		{
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(i);
-			if (!pElement->IsValid()) continue;
-
-			FillUISubItems<eUOT_Array, T>(outItems, pElement, pElement->GetName());
-		}
-	}
-	return true;
-}
-
-//////////////////////////////////////////////////////////////////////////
-template<EUIObjectType T>
-bool ChooseUIMovieClips(IVariable* pVar, std::vector<SItem>& outItems, string& outText)
-{
-	outText = _T("Choose MovieClip");
-	if (gEnv->pFlashUI)
-	{
-		const int count = gEnv->pFlashUI->GetUIElementCount();
-		for (int i = 0; i < count; ++i)
-		{
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(i);
-			const int count = pElement->GetMovieClipCount();
-			if (!pElement->IsValid()) continue;
-
-			FillUISubItems<eUOT_MovieClip, T>(outItems, pElement, pElement->GetName());
-			if (IsForTemplates<T>())
-				FillUISubItems<eUOT_MovieClipTmpl, eUOT_MovieClip>(outItems, pElement, pElement->GetName());
-		}
-	}
-	return true;
-}
-
-//////////////////////////////////////////////////////////////////////////
-bool ChooseUITemplate(IVariable* pVar, std::vector<SItem>& outItems, string& outText)
-{
-	outText = _T("Choose MovieClip Template");
-	if (gEnv->pFlashUI)
-	{
-		const int count = gEnv->pFlashUI->GetUIElementCount();
-		for (int i = 0; i < count; ++i)
-		{
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(i);
-			const int count = pElement->GetMovieClipTmplCount();
-			if (!pElement->IsValid()) continue;
-
-			FillUISubItems<eUOT_MovieClipTmpl, eUOT_MovieClip>(outItems, pElement, pElement->GetName());
-		}
-	}
-	return true;
-}
 };
 
 struct CFlowNodeCustomItemsImpl : public CFlowNodeGetCustomItemsBase
@@ -1130,18 +991,9 @@ DECL_CHOOSE(ChooseMatParamName);
 DECL_CHOOSE(ChooseMatParamCharAttachment);
 DECL_CHOOSE(ChooseFormationName);
 DECL_CHOOSE(ChooseCommunicationManagerVariableName);
-DECL_CHOOSE(ChooseUIElements);
-DECL_CHOOSE(ChooseUIActions);
 DECL_CHOOSE(ChooseActionFilter);
 DECL_CHOOSE(ChooseActionMap);
 DECL_CHOOSE_EX(ChooseActionMapAction, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUIVariables, ChooseUIVariables<eUOT_MovieClip>, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUIArrays, ChooseUIArrays<eUOT_MovieClip>, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUIMovieClips, ChooseUIMovieClips<eUOT_MovieClip>, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUIVariablesTmpl, ChooseUIVariables<eUOT_MovieClipTmpl>, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUIArraysTmpl, ChooseUIArrays<eUOT_MovieClipTmpl>, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUIMovieClipsTmpl, ChooseUIMovieClips<eUOT_MovieClipTmpl>, true, ":");
-DECL_CHOOSE_EX_IMPL(ChooseUITemplate, ChooseUITemplate, true, ":");
 DECL_CHOOSE(ChooseFGModules);
 DECL_CHOOSE_EX(ChooseVehicleParts, true, ":");
 DECL_CHOOSE_EX(ChooseVehicleSeats, true, ":");
@@ -1224,15 +1076,6 @@ static const FlowGraphVariables::MapEntry prefix_dataType_table[] =
 	{ "lightanimation_",        IVariable::DT_LIGHT_ANIMATION,         0                                                                      },
 	{ "formation_",             IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseFormationName>                    },
 	{ "communicationVariable_", IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseCommunicationManagerVariableName> },
-	{ "uiElements_",            IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIElements>                       },
-	{ "uiActions_",             IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIActions>                        },
-	{ "uiVariables_",           IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIVariables>                      },
-	{ "uiArrays_",              IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIArrays>                         },
-	{ "uiMovieclips_",          IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIMovieClips>                     },
-	{ "uiVariablesTmpl_",       IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIVariablesTmpl>                  },
-	{ "uiArraysTmpl_",          IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIArraysTmpl>                     },
-	{ "uiMovieclipsTmpl_",      IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUIMovieClipsTmpl>                 },
-	{ "uiTemplates_",           IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseUITemplate>                       },
 	{ "vehicleParts_",          IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseVehicleParts>                     },
 	{ "vehicleSeats_",          IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseVehicleSeats>                     },
 	{ "vehicleSeatViews_",      IVariable::DT_USERITEMCB,              &FlowGraphVariables::CreateIt<CChooseVehicleSeatViews>                 },

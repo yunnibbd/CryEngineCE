@@ -8,7 +8,6 @@
 #include "Game.h"
 
 struct IHUDAsset;
-struct IFlashVariableObject;
 
 #define HUDUTILS_MAX_CENTER_SORT_HELPERS 1024
 
@@ -27,10 +26,6 @@ namespace CHUDUtils
 	void LocalizeNumbern(const char* dest, size_t bufferSizeInBytes, const float number, int decimals);
 
 	void ConvertSecondsToTimerString( const int s, string* in_out_string, const bool stripZeroElements=false, bool keepMinutes=false, const char* const hex_colour=NULL );
-
-	IFlashPlayer* GetFlashPlayerFromMaterial( IMaterial* pMaterial, bool bGetTemporary = false );
-	IFlashPlayer* GetFlashPlayerFromCgfMaterial( IEntity* pCgfEntity, bool bGetTemporary = false/*, const char* materialName*/ );
-	IFlashPlayer* GetFlashPlayerFromMaterialIncludingSubMaterials( IMaterial* pMaterial, bool bGetTemporary = false );
 
 	static bool ClampToScreen(Vec3& inoutPos, const bool isInFront)
 	{

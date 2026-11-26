@@ -13,14 +13,12 @@
 #define __UIHUD3D_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
 
 class CUIHUD3D
 	: public IUIGameEventSystem
 	, public ISystemEventListener
 	, public IEntityEventListener
 	, public IViewSystemListener
-	, public IUIModule
 {
 public:
 	CUIHUD3D();
@@ -45,10 +43,8 @@ public:
 	virtual bool OnCameraChange(const SCameraParams& cameraParams) override;
 	// ~IViewSystemListener
 
-	// IUIModule
-	void Reload() override;
+	void Reload();
 	void Update(float fDeltaTime);
-	// ~IUIModule
 
 	void SetVisible(bool visible);
 	bool IsVisible() const;
@@ -88,4 +84,3 @@ private:
 };
 
 #endif // __UIHUD3D_H__
-

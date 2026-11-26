@@ -64,9 +64,9 @@ namespace CryEngine
 		}
 
 		/// <summary>
-		/// Called by the engine when loading is forced with Flash.
+		/// Called by the engine when loading is forced.
 		/// </summary>
-		public override void OnForceLoadingWithFlash()
+		public override void OnForceLoading()
 		{
 			// nada
 		}

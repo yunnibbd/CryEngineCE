@@ -44,11 +44,6 @@ struct IDialogSystem;
 struct IEntity;
 struct IEntitySystem;
 struct IFileChangeMonitor;
-struct IFlash;
-struct IFlashLoadMovieHandler;
-struct IFlashPlayer;
-struct IFlashPlayerBootStrapper;
-struct IFlashUI;
 struct IFlowSystem;
 struct IGameFramework;
 struct IGameStartup;
@@ -85,7 +80,6 @@ struct IRemoteConsole;
 struct IRenderAuxGeom;
 struct IRenderer;
 struct IResourceManager;
-struct IScaleformHelper;
 struct IScriptSystem;
 struct IServiceNetwork;
 struct IStatoscope;
@@ -132,11 +126,6 @@ struct IDynamicResponseSystem;
 
 namespace CryTest {
 struct ITestSystem;
-}
-
-namespace UIFramework
-{
-struct IUIFramework;
 }
 
 namespace Serialization {
@@ -762,13 +751,10 @@ struct SSystemGlobalEnvironment
 	IMaterialEffects*              pMaterialEffects = nullptr;
 	JobManager::IJobManager*       pJobManager = nullptr;
 	IOverloadSceneManager*         pOverloadSceneManager = nullptr;
-	IFlashUI*                      pFlashUI = nullptr;
-	UIFramework::IUIFramework*     pUIFramework = nullptr;
 	IServiceNetwork*               pServiceNetwork = nullptr;
 	IRemoteCommandManager*         pRemoteCommandManager = nullptr;
 	DRS::IDynamicResponseSystem*   pDynamicResponseSystem = nullptr;
 	IThreadManager*                pThreadManager = nullptr;
-	IScaleformHelper*              pScaleformHelper = nullptr;
 	ICrySchematycCore*             pSchematyc = nullptr;
 	Schematyc2::IFramework*        pSchematyc2 = nullptr;
 	Cry::UDR::IUDRSystem*          pUDR = nullptr;
@@ -1216,8 +1202,6 @@ struct ISystem
 	virtual void                               SetIParticleManager(IParticleManager* pParticleManager) = 0;
 	virtual void                               SetIOpticsManager(IOpticsManager* pOpticsManager) = 0;
 	virtual void                               SetIFileChangeMonitor(IFileChangeMonitor* pFileChangeMonitor) = 0;
-	virtual void                               SetIFlashUI(IFlashUI* pFlashUI) = 0;
-	virtual void                               SetIUIFramework(UIFramework::IUIFramework* pUIFramework) = 0;
 
 	//! Changes current user sub path, the path is always relative to the user documents folder.
 	//! Example: "My Games\Crysis"

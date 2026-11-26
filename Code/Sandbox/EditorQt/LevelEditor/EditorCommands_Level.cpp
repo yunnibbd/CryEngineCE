@@ -155,7 +155,6 @@ void ReloadAllScripts()
 	GetIEditorImpl()->GetICommandManager()->Execute("entity.reload_all_scripts");
 	gEnv->pConsole->ExecuteString("i_reload");
 	GetIEditorImpl()->GetICommandManager()->Execute("ai.reload_all_scripts");
-	GetIEditorImpl()->GetICommandManager()->Execute("ui.reload_all_scripts");
 }
 
 void ReloadTexturesAndShaders()

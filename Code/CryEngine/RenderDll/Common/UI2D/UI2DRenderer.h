@@ -9,6 +9,9 @@ struct SRenderThread;
 class CUI2DRenderer final : public IUIRenderer
 {
 public:
+	using FActiveDisplayContextProvider = bool (*)(const void* pOwner,
+		SUIDisplayContext& outContext);
+
 	struct SStats
 	{
 		uint64 submittedFrames = 0;
@@ -32,9 +35,15 @@ public:
 	void DestroyRenderTarget(TUIRenderTargetHandle renderTarget) override;
 	void DiscardAllFrames() override;
 	uint32 GetDeviceGeneration() const override { return m_framePool.GetDeviceGeneration(); }
+	bool HasPendingFrames(uint64 displayContext) const override
+	{
+		return m_framePool.HasPendingFrames(displayContext);
+	}
 	bool GetActiveDisplayContext(SUIDisplayContext& outContext) const override;
 
 	bool ConsumeLatest(uint64 displayContext, TUIFrameHandle& outHandle,
+		CUI2DFramePool::SReadView& outView);
+	bool ConsumeNext(uint64 displayContext, TUIFrameHandle& outHandle,
 		CUI2DFramePool::SReadView& outView);
 	void RT_SubmitFrame(TUIFrameHandle frame);
 	void ReleaseFrame(TUIFrameHandle frame);
@@ -49,10 +58,18 @@ public:
 	{
 		m_pRenderThread.store(pRenderThread, std::memory_order_release);
 	}
+	void SetActiveDisplayContextProvider(const void* pOwner,
+		FActiveDisplayContextProvider provider)
+	{
+		m_pDisplayContextOwner.store(pOwner, std::memory_order_release);
+		m_displayContextProvider.store(provider, std::memory_order_release);
+	}
 
 private:
 	CUI2DFramePool m_framePool;
 	std::atomic<SRenderThread*> m_pRenderThread{ nullptr };
+	std::atomic<const void*> m_pDisplayContextOwner{ nullptr };
+	std::atomic<FActiveDisplayContextProvider> m_displayContextProvider{ nullptr };
 	std::atomic<uint64> m_submittedFrames{ 0 };
 	std::atomic<uint64> m_consumedFrames{ 0 };
 	std::atomic<uint64> m_droppedFrames{ 0 };

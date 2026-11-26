@@ -173,21 +173,6 @@ void CGameLobbyManager::DoPendingDeleteSession(CGameLobby *pLobby)
 		else
 		{
 			CryLog("CGameLobbyManager::DoPendingDeleteSession - No sessions left");
-#if 0 // old frontend
-			CFlashFrontEnd *pFlashMenu = g_pGame->GetFlashMenu();
-			if (pFlashMenu)
-			{
-				// Have to go all the way back to main then forward to play_online because the stack may
-				// not include play_online (destroyed when we do a level rotation)
-				if (IsMultiplayer() && pFlashMenu->IsScreenInStack("game_lobby"))
-				{
-					if (CMPMenuHub *pMPMenu = CMPMenuHub::GetMPMenuHub())
-					{
-						pMPMenu->GoToCurrentLobbyServiceScreen(); // go to correct lobby service screen - play_online or play_lan
-					}
-				}
-			}
-#endif 
 			CSquadManager *pSquadManager = g_pGame->GetSquadManager();
 			if (pSquadManager)
 			{
@@ -273,13 +258,6 @@ void CGameLobbyManager::OnlineCallback(UCryLobbyEventData eventData, void *arg)
 							pPPM->ClearOnlineAttributes();
 						}
 
-#if 0 // old frontend
-						CWarningsManager *pWM = g_pGame->GetWarnings();
-						if(pWM)
-						{
-							pWM->RemoveWarning("ChatRestricted");
-						}
-#endif 
 					}
 
 
@@ -308,12 +286,6 @@ void CGameLobbyManager::EthernetStateCallback(UCryLobbyEventData eventData, void
 		if(g_pGame->HasExclusiveControllerIndex())
 		{
 			ECableState newState = eventData.pEthernetStateData->m_curState;
-#if 0 // old frontend
-			if(pMPMenuHub)
-			{
-				pMPMenuHub->EthernetStateChanged(newState);
-			}
-#endif
 
 			// cable has been removed, clear dialog
 			if ((newState == eCS_Unplugged) || (newState == eCS_Disconnected))
@@ -323,13 +295,6 @@ void CGameLobbyManager::EthernetStateCallback(UCryLobbyEventData eventData, void
 				{
 					pErrorHandling->OnFatalError(CErrorHandling::eFE_EthernetCablePulled);
 				}
-#if 0 // old frontend
-				CWarningsManager *pWM = g_pGame->GetWarnings();
-				if(pWM)
-				{
-					pWM->RemoveWarning("ChatRestricted");
-				}
-#endif
 			}
 		}
 
@@ -590,8 +555,5 @@ void CGameLobbyManager::UserSignoutCallback(CryLobbyTaskID taskID, ECryLobbyErro
 	if(pLobbyMgr && pLobbyMgr->m_signOutTaskID == taskID)
 	{
 		pLobbyMgr->m_signOutTaskID = CryLobbyInvalidTaskID;
-#if 0 // old frontend
-		g_pGame->GetWarnings()->RemoveWarning("MyCrysisSigningOut");
-#endif
 	}
 }

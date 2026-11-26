@@ -57,6 +57,10 @@ private:
 	void Dispatch(SFairyGuiObjectHandle target, EFairyGuiEventId eventId, const FPointerInput& input);
 	void UpdateHover(FPointerState& state, SFairyGuiObjectHandle hit, const FPointerInput& input);
 	CGObject* FindFocusable(CGObject* pObject) const;
+	bool MoveFocus(EKeyCode direction);
+	void CollectFocusable(CGComponent& component, std::vector<CGObject*>& output) const;
+	bool IsNavigationCandidate(const CGObject& object) const;
+	void ActivateFocusedObject(CGObject& object) const;
 	static bool CapturePointerFromEvent(void* pContext, uint32_t pointerId,
 		SFairyGuiObjectHandle target);
 	static void ReleasePointerFromEvent(void* pContext, uint32_t pointerId);

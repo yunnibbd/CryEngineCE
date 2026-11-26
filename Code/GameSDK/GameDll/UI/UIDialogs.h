@@ -13,7 +13,7 @@
 #define __UIDialogs_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "GameUI/GameUIContracts.h"
 #include <CryGame/IGameFramework.h>
 
 enum EDialogType
@@ -59,30 +59,12 @@ public:
 private:
 	// ui events
 	void OnDialogResult( int dialogid, int result, const char* message );
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
 
 private:
-	enum EUIEvent
-	{
-		eUIE_DisplayDialogAsset,
-		eUIE_HideDialogAsset,
-
-		eUIE_AddDialogWait,
-		eUIE_AddDialogWarning,
-		eUIE_AddDialogError,
-		eUIE_AddDialogAcceptDecline,
-		eUIE_AddDialogConfirm,
-		eUIE_AddDialogOkay,
-		eUIE_AddDialogInput,
-
-		eUIE_RemoveDialog
-	};
-
-	SUIEventReceiverDispatcher<CUIDialogs> m_eventDispatcher;
-	SUIEventSenderDispatcher<EUIEvent> m_eventSender;
-	IUIEventSystem* m_pUIEvents;
-	IUIEventSystem* m_pUIFunctions;
 	typedef std::map<uint32, IDialogCallback*> TDialogs;
 	TDialogs m_dialogs;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
 
 	inline uint32 GetNextFreeId() const
 	{

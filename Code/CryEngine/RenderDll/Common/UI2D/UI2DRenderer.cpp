@@ -72,21 +72,27 @@ void CUI2DRenderer::DiscardAllFrames()
 bool CUI2DRenderer::GetActiveDisplayContext(SUIDisplayContext& outContext) const
 {
 	outContext = {};
-	if (gRenDev == nullptr) return false;
-	CRenderDisplayContext* const pDisplayContext = gRenDev->GetActiveDisplayContext();
-	if (pDisplayContext == nullptr) return false;
-	const Vec2_tpl<uint32_t> resolution = pDisplayContext->GetDisplayResolution();
-	if (resolution.x == 0 || resolution.y == 0) return false;
-	outContext.id = static_cast<uint64>(pDisplayContext->GetID());
-	outContext.width = resolution.x;
-	outContext.height = resolution.y;
-	return true;
+	const FActiveDisplayContextProvider provider =
+		m_displayContextProvider.load(std::memory_order_acquire);
+	const void* const pOwner = m_pDisplayContextOwner.load(std::memory_order_acquire);
+	return provider != nullptr && pOwner != nullptr && provider(pOwner, outContext);
 }
 
 bool CUI2DRenderer::ConsumeLatest(uint64 displayContext, TUIFrameHandle& outHandle,
 	CUI2DFramePool::SReadView& outView)
 {
 	if (!m_framePool.ConsumeLatest(displayContext, outHandle, outView)) return false;
+	m_consumedFrames.fetch_add(1, std::memory_order_relaxed);
+	m_vertices.fetch_add(outView.counts.vertexCount, std::memory_order_relaxed);
+	m_indices.fetch_add(outView.counts.indexCount, std::memory_order_relaxed);
+	m_drawCommands.fetch_add(outView.counts.commandCount, std::memory_order_relaxed);
+	return true;
+}
+
+bool CUI2DRenderer::ConsumeNext(uint64 displayContext, TUIFrameHandle& outHandle,
+	CUI2DFramePool::SReadView& outView)
+{
+	if (!m_framePool.ConsumeNext(displayContext, outHandle, outView)) return false;
 	m_consumedFrames.fetch_add(1, std::memory_order_relaxed);
 	m_vertices.fetch_add(outView.counts.vertexCount, std::memory_order_relaxed);
 	m_indices.fetch_add(outView.counts.indexCount, std::memory_order_relaxed);

@@ -15,7 +15,10 @@ class CGComboBox final : public CGComponent
 public:
 	using FDropdownItemFactory = std::function<std::unique_ptr<CGObject>()>;
 
-	explicit CGComboBox(CUIContext& context) : CGComponent(context, EObjectType::ComboBox) {}
+	explicit CGComboBox(CUIContext& context) : CGComponent(context, EObjectType::ComboBox)
+	{
+		SetFocusable(true);
+	}
 
 	void SetText(const char* text) override;
 	void SetIcon(const char* packageUrl) override;
@@ -42,6 +45,8 @@ private:
 	static void OnDropdownChanged(SFairyGuiEvent& event, void* pUserData);
 	void RefreshSelection();
 	bool RefreshDropdownItems();
+	CGObject* ResolveDropdown() const;
+	CGList* ResolveDropdownList() const;
 	void OnDispose() override;
 
 	CGObject* m_pTitleObject = nullptr;
@@ -51,6 +56,8 @@ private:
 	std::unique_ptr<CGObject> m_ownedDropdown;
 	CGObject* m_pDropdown = nullptr;
 	CGList* m_pDropdownList = nullptr;
+	SFairyGuiObjectHandle m_dropdownHandle;
+	SFairyGuiObjectHandle m_dropdownListHandle;
 	FDropdownItemFactory m_dropdownItemFactory;
 	std::vector<std::string> m_items;
 	std::vector<std::string> m_values;

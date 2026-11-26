@@ -6,7 +6,9 @@ endif()
 
 # The target in the TARGET signature of add_custom_command() must exist and must be defined in the current directory.
 # This is a workaround for the add_custom_command for gmock breaking with Ninja build for certain platforms.
-cmake_policy(SET CMP0040 OLD)
+if(CMAKE_VERSION VERSION_LESS 4.0)
+	cmake_policy(SET CMP0040 OLD)
+endif()
 
 set_property(GLOBAL PROPERTY DEBUG_CONFIGURATIONS Debug Profile)
 

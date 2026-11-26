@@ -606,17 +606,6 @@ void CMaterialSerializer::SerializeTextureSlots(Serialization::IArchive& ar, boo
 					ar.doc(pSlot->m_Description);
 				}
 
-				//Old material editor was destroying UI resource before changing texture,
-				//though this seems dangerous without any refcount as the resource may be used by something else
-				//Not to mention this is not the responsibility of the material editor but rather the UI system
-				//TODO: Confirm this can be left out
-				/*
-					//Unload previous dynamic texture/UIElement instance
-					if (IsFlashUIFile(sr.m_Textures[tex].m_Name))
-					{
-					DestroyTexOfFlashFile(sr.m_Textures[tex].m_Name);
-					}
-					*/
 				shaderTexture.SetName(textureFilePath.c_str());
 
 				{

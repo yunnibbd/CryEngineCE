@@ -160,12 +160,6 @@ namespace CryEngine
 		Fish,
 
 		/// <summary>
-		/// The icon that is defined at Editor/ObjectIcons/Flash.bmp.
-		/// </summary>
-		[IconPath("Flash.bmp")]
-		Flash,
-
-		/// <summary>
 		/// The icon that is defined at Editor/ObjectIcons/FlowgraphEntity.bmp.
 		/// </summary>
 		[IconPath("FlowgraphEntity.bmp")]

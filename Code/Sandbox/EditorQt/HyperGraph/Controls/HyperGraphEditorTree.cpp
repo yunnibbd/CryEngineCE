@@ -5,7 +5,6 @@
 #include "IEditorImpl.h"
 
 #include <CryGame/IGameFramework.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <CryAISystem/IAgent.h>
 #include <CryAISystem/IAIAction.h>
 #include <CryAction/ICustomActions.h>
@@ -617,13 +616,6 @@ void CHyperGraphsTreeCtrl::AddGraphToTree(CHyperFlowGraph* pFlowGraph, bool isRe
 			return;
 		AddGraphItemToTree(isRebuild, pAIAction->GetName(), pFlowGraph, eFGI_AIAction);
 	}
-	else if (type == IFlowGraph::eFGT_UIAction)
-	{
-		IUIAction* pUIAction = pFlowGraph->GetUIAction();
-		assert(pUIAction);
-		if (!pUIAction) return;
-		AddGraphItemToTree(isRebuild, pUIAction->GetName(), pFlowGraph, eFGI_UIAction);
-	}
 	else if (type == IFlowGraph::eFGT_CustomAction)
 	{
 		ICustomAction* pCustomAction = pFlowGraph->GetCustomAction();
@@ -668,10 +660,6 @@ void CHyperGraphsTreeCtrl::FullReload()
 	if (GetISystem()->GetAISystem())
 	{
 		m_topLevelFolders[eFGI_AIAction] = STreeFolder(this, "AI Actions", eFGI_AIAction);
-	}
-	if (gEnv->pFlashUI)
-	{
-		m_topLevelFolders[eFGI_UIAction] = STreeFolder(this, "UI Actions", eFGI_UIAction);
 	}
 	if (gEnv->pGameFramework->GetICustomActionManager())
 	{

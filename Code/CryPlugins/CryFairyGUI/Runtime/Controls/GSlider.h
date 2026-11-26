@@ -7,7 +7,10 @@ namespace Cry::FairyGUI
 class CGSlider final : public CGProgressBar
 {
 public:
-	explicit CGSlider(CUIContext& context) : CGProgressBar(context, EObjectType::Slider) {}
+	explicit CGSlider(CUIContext& context) : CGProgressBar(context, EObjectType::Slider)
+	{
+		SetFocusable(true);
+	}
 
 	void SetSize(float width, float height) override;
 	void SetValue(double value);

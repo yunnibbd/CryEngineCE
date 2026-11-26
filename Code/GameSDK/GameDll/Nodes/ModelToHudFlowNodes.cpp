@@ -4,7 +4,39 @@
 #include <CryRenderer/IRenderer.h>
 #include "GameObjects/GameObject.h"
 #include "ModelToHudFlowNodes.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "Game.h"
+#include "UI/UIManager.h"
+#include "UI/GameUI/IGameUIService.h"
+
+namespace ModelToHudMigration
+{
+using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
+using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+
+TField Text(uint64_t id, const char* value)
+{
+	const char* const safeValue = value != nullptr ? value : "";
+	return { id, TValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) };
+}
+
+void PublishBinding(bool bind, const char* targetPath, const char* textureName)
+{
+	if (g_pGame == nullptr || g_pGame->GetUI() == nullptr)
+		return;
+	GameUI::IGameUIService* const pService = g_pGame->GetUI()->GetGameUIService();
+	if (pService == nullptr)
+		return;
+
+	const TField fields[] =
+	{
+		Text(GameUI::Field::Name, bind ? "Hud.ModelTextureBound" : "Hud.ModelTextureUnbound"),
+		Text(GameUI::Field::TargetPath, targetPath),
+		Text(GameUI::Field::TextureName, textureName)
+	};
+	pService->Publish(GameUI::Event::HudChanged, GameUI::Schema::State,
+		fields, CRY_ARRAY_COUNT(fields));
+}
+}
 
 
 CFlowSetupModelPostRender::CFlowSetupModelPostRender( SActivationInfo * pActInfo )
@@ -23,7 +55,7 @@ void CFlowSetupModelPostRender::GetConfiguration(SFlowNodeConfig& config)
 	static const SInputPortConfig inputs[] = {
 		InputPortConfig_Void("Start", _HELP("Start rendering")),
 		InputPortConfig_Void("Shutdown", _HELP("Shutdown")),
-		InputPortConfig<string>( "uiMovieclips_MovieClip",_HELP("MovieClip to attach the texture to") ),
+		InputPortConfig<string>( "uiMovieclips_MovieClip",_HELP("Compatibility target path for the FairyGUI loader that receives the model texture") ),
 		InputPortConfig<Vec3>( "AmbientLightColor",_HELP("") ),
 		InputPortConfig<float>( "AmbientLightStrength", 0.8f, _HELP("") ),
 		InputPortConfig<Vec3>( "LightColor1", Vec3(5.f, 6.f, 5.5f), _HELP("") ),
@@ -59,10 +91,10 @@ void CFlowSetupModelPostRender::ProcessEvent( EFlowEvent event, SActivationInfo 
 			else
 				tex  = gEnv->pRenderer->EF_LoadTexture("$BackBuffer");
 
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(sUIElement.c_str());
-			IUIElement* pUIElement = pElement ? pElement->GetInstance(0) : NULL;
-			if(pUIElement)
-				pUIElement->UnloadTexFromMc(sMovieClipName.c_str(), tex);
+			const string targetPath = sUITarget.empty()
+				? sMovieClipName : sUITarget + ":" + sMovieClipName;
+			ModelToHudMigration::PublishBinding(false, targetPath.c_str(),
+				tex != nullptr ? tex->GetName() : "");
 
 			return;
 		}
@@ -104,15 +136,13 @@ void CFlowSetupModelPostRender::ProcessEvent( EFlowEvent event, SActivationInfo 
 
 			string sStr = GetPortString(pActInfo, IN_MC);
 			string::size_type sPos = sStr.find( ':' );
-			sUIElement = sStr.substr( 0, sPos );
+			sUITarget = sStr.substr( 0, sPos );
 			sMovieClipName = sStr.substr( sPos + 1 );
 
-			IUIElement* pElement = gEnv->pFlashUI->GetUIElement(sUIElement.c_str());
-			IUIElement* pUIElement = pElement ? pElement->GetInstance(0) : NULL;
-			if(pUIElement)
-				pUIElement->LoadTexIntoMc(sMovieClipName.c_str(), tex);
-			else
-				CryWarning(VALIDATOR_MODULE_FLOWGRAPH, VALIDATOR_WARNING, "CFlowAdd3DModelToHUD: Movieclip not found");
+			const string targetPath = sUITarget.empty()
+				? sMovieClipName : sUITarget + ":" + sMovieClipName;
+			ModelToHudMigration::PublishBinding(true, targetPath.c_str(),
+				tex != nullptr ? tex->GetName() : "");
 
 			//check debug info
 			float debugscale = GetPortFloat(pActInfo, IN_DEBUGSCALE);
@@ -127,7 +157,8 @@ void CFlowSetupModelPostRender::ProcessEvent( EFlowEvent event, SActivationInfo 
 			}
 			else
 			{
-				cv_debugRender->Set(0);
+				if (cv_debugRender)
+					cv_debugRender->Set(0);
 			}
 			
 		}

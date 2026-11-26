@@ -114,6 +114,7 @@ private:
 	std::vector<FTextLayoutRun> m_layoutRunsScratch;
 	FTextLayoutResult m_layoutCache;
 	float m_layoutWidth = -1.0f;
+	float m_layoutRasterScale = -1.0f;
 	FColor m_color;
 	float m_fontSize = 16.0f;
 	float m_fontScale = 1.0f;

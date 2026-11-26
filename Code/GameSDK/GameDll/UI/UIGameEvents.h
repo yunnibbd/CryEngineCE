@@ -13,7 +13,7 @@
 #define __UIGameEvents_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "GameUI/GameUIContracts.h"
 #include <ILevelSystem.h>
 
 class CUIGameEvents 
@@ -37,13 +37,12 @@ private:
 	void OnResumeGame();
 	void OnExitGame();
 	void OnStartGame();
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
 
 private:
-	IUIEventSystem* m_pUIEvents;
-	SUIEventReceiverDispatcher<CUIGameEvents> m_eventDispatcher;
-
 	IGameFramework* m_pGameFramework;
 	ILevelSystem* m_pLevelSystem;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
 };
 
 

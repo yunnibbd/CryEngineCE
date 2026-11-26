@@ -211,7 +211,6 @@
             "PostProcessDOF.cpp", 
             "PostProcessFilters.cpp", 
             "PostProcessGame.cpp", 
-            "PostProcessHud3D.cpp", 
             "PostProcessMisc.cpp", 
             "PostProcessMotionBlur.cpp", 
             "PostProcessRenderModes.cpp", 
@@ -223,7 +222,6 @@
         "Common": [
             "../Common/CommonRender.cpp", 
             "../Common/DeferredRenderUtils.cpp", 
-            "../Common/IntroMovieRenderer.cpp", 
             "../Common/MatrixStack.cpp", 
             "../Common/LightVolumeBuffer.cpp", 
             "../Common/ParticleBuffer.cpp", 
@@ -237,7 +235,6 @@
             "../Common/TextMessages.cpp", 
             "../Common/WaterUtils.cpp", 
             "../Common/SmartGlassContext.h", 
-            "../Common/IntroMovieRenderer.h", 
             "../Common/TextMessages.h", 
             "../Common/Include_HLSL_CPP_Shared.h", 
             "../Common/RenderView.cpp", 
@@ -299,13 +296,6 @@
             "DeviceInfo.inl", 
             "D3DOsvr.h", 
             "CompiledRenderObject.h"
-        ], 
-        "Scaleform": [
-            "../Scaleform/Scaleform.cpp", 
-            "../Scaleform/ScaleformRender.cpp", 
-            "../Scaleform/ScaleformPlayback.cpp", 
-            "../Scaleform/ScaleformRender.h", 
-            "../Scaleform/ScaleformPlayback.h"
         ]
     }, 
     "CryRenderer_uber_4.cpp": {

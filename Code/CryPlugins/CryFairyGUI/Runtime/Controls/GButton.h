@@ -7,7 +7,10 @@ namespace Cry::FairyGUI
 class CGButton final : public CGComponent
 {
 public:
-	explicit CGButton(CUIContext& context) : CGComponent(context, EObjectType::Button) {}
+	explicit CGButton(CUIContext& context) : CGComponent(context, EObjectType::Button)
+	{
+		SetFocusable(true);
+	}
 	void SetText(const char* text) override;
 	void SetIcon(const char* packageUrl) override;
 	void SetSelectedText(const char* text);

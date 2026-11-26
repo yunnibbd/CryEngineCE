@@ -13,13 +13,11 @@
 #define __UIEntityDynTexTag_H__
 
 #include "IUIGameEventSystem.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "GameUI/GameUIContracts.h"
 #include <CryEntitySystem/IEntitySystem.h>
 
 class CUIEntityDynTexTag 
 	: public IUIGameEventSystem
-	, public IUIModule
-	, public IUIElementEventListener
 	, public IEntityEventListener
 {
 public:
@@ -29,14 +27,8 @@ public:
 	virtual void UnloadEventSystem() override;
 	virtual void OnUpdate(float fDeltaTime) override;
 
-	// IUIModule
-	virtual void Reset() override;
-	virtual void Reload() override;
-	// ~IUIModule
-
-	// IUIElementEventListener
-	virtual void OnInstanceDestroyed( IUIElement* pSender, IUIElement* pDeletedInstance ) override;
-	// ~IUIElementEventListener
+	void Reset();
+	void Reload();
 
 	// IEntityEventListener
 	virtual void OnEntityEvent( IEntity *pEntity, const SEntityEvent& event ) override;
@@ -51,21 +43,26 @@ private:
 	void RemoveAllEntityTags( EntityId entityId, bool bUnregisterListener = true );
 	void ClearAllTags();
 	inline bool HasEntityTag( EntityId entityId ) const;
+	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
 
 private:
-	SUIEventReceiverDispatcher<CUIEntityDynTexTag> s_EventDispatcher;
-	IUIEventSystem* m_pUIOFct;
+	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
 
 	struct STagInfo
 	{
-		STagInfo(EntityId ownerId, EntityId tagEntityId, const string& idx, const Vec3& offset, IUIElement* pInst) : OwnerId(ownerId), TagEntityId(tagEntityId), Idx(idx), vOffset(offset), vNewOffset(offset), pInstance(pInst), fLerp(2), fSpeed(0) {}
+		STagInfo(EntityId ownerId, EntityId tagEntityId, const string& idx, const Vec3& offset,
+			Cry::FairyGUI::SFairyGuiObjectHandle object,
+			Cry::FairyGUI::SFairyGuiRenderSurfaceHandle surface)
+			: OwnerId(ownerId), TagEntityId(tagEntityId), Idx(idx), vOffset(offset),
+			  vNewOffset(offset), Object(object), Surface(surface), fLerp(2), fSpeed(0) {}
 
 		EntityId OwnerId;
 		EntityId TagEntityId;
 		string Idx;
 		Vec3 vOffset;
 		Vec3 vNewOffset;
-		IUIElement* pInstance;
+		Cry::FairyGUI::SFairyGuiObjectHandle Object;
+		Cry::FairyGUI::SFairyGuiRenderSurfaceHandle Surface;
 		float fLerp;
 		float fSpeed;
 	};
@@ -75,4 +72,3 @@ private:
 };
 
 #endif // __UIEntityDynTexTag_H__
-

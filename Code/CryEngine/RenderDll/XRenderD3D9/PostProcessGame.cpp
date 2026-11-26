@@ -900,49 +900,6 @@ void CNanoGlass::DownSampleBackBuffer()
 */
 }
 
-void CNanoGlass::CreateHudMask(CHud3D* pHud3D)
-{
-	ASSERT_LEGACY_PIPELINE
-/*
-	PROFILE_LABEL_SCOPE("CREATE_HUD_MASK");
-
-	// Render HUD
-	gRenDev->m_RP.m_FlagsShader_RT |= g_HWSR_MaskBit[HWSR_SAMPLE1];
-
-	CD3DStereoRenderer& pS3DRend = gcpRendD3D->GetS3DRend();
-	bool bPostProcStereo = pS3DRend.IsPostStereoEnabled();
-
-	if (bPostProcStereo && CRenderer::CV_r_StereoHudScreenDist)
-	{
-		// Not perfect S3D solution, as mask will be slightly larger, but looks ok and is cheap
-		// Ideally we want to render the NanoGlass twice (once for each eye) - but we don't have the budget!
-		const float maxParallax = 0.005f * pS3DRend.GetStereoStrength();
-
-		// Render left eye
-		pHud3D->SetMaxParallax(-maxParallax);
-		pHud3D->UpdateBloomRT(m_pHudMask, NULL);
-
-		// Render right eye
-		pHud3D->SetMaxParallax(maxParallax);
-		pHud3D->UpdateBloomRT(m_pHudMask, NULL);
-
-		pHud3D->SetMaxParallax(0);
-	}
-	else
-	{
-		pHud3D->UpdateBloomRT(m_pHudMask, NULL);
-	}
-
-	gRenDev->m_RP.m_FlagsShader_RT &= ~g_HWSR_MaskBit[HWSR_SAMPLE1];
-
-	// Blur
-	const int blurIterationCount = 2;
-
-	const bool bDilate = false;
-	GetUtils().TexBlurIterative(m_pHudMask, blurIterationCount, bDilate, m_pHudMaskTemp);
-*/
-}
-
 void CNanoGlass::RenderPass(bool bDebugPass, bool bIsHudRendering)
 {
 	ASSERT_LEGACY_PIPELINE

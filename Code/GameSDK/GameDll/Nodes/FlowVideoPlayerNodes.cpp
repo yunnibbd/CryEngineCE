@@ -4,315 +4,238 @@
 #include "Game.h"
 #include "GameActions.h"
 
+#include <CEVPlayer/IVideoPlugin.h>
 #include <CryFlowGraph/IFlowBaseNode.h>
-#include <CrySystem/Scaleform/IFlashUI.h>
 #include <CryGame/IGameFramework.h>
+#include <CrySystem/File/ICryPak.h>
 
-//----------------------------------- Video Player --------------------------------------
-
-class CFlowFlashVideoPlayerNode
+// Preserves the legacy GameSDK Flow Graph ABI while routing playback through
+// the engine-owned CEVPlayer plug-in instead of the removed Flash USMPlayer.
+class CFlowVideoPlayerNode final
 	: public CFlowBaseNode<eNCT_Instanced>
-	  , public IUIElementEventListener
-	  , public IActionListener
+	, public CEVPlayer::IVideoPlayerEventListener
+	, public IActionListener
 {
 public:
-	CFlowFlashVideoPlayerNode(SActivationInfo* pActInfo)
-		: m_pElement(NULL)
-		, m_bPlaying(false)
+	explicit CFlowVideoPlayerNode(SActivationInfo*)
 	{
-		m_pActionMapMan = gEnv->pGameFramework->GetIActionMapManager();
-		m_pActionMapMan->AddExtraActionListener(this);
+		m_pActionMapManager = gEnv->pGameFramework ? gEnv->pGameFramework->GetIActionMapManager() : nullptr;
+		if (m_pActionMapManager)
+			m_pActionMapManager->AddExtraActionListener(this);
 
 		if (s_actionHandler.GetNumHandlers() == 0)
-			s_actionHandler.AddHandler(g_pGame->Actions().ui_skip_video, &CFlowFlashVideoPlayerNode::OnActionSkipVideo);
+			s_actionHandler.AddHandler(g_pGame->Actions().ui_skip_video, &CFlowVideoPlayerNode::OnActionSkipVideo);
 	}
 
-	virtual ~CFlowFlashVideoPlayerNode()
+	~CFlowVideoPlayerNode() override
 	{
-		if (m_pElement)
-			m_pElement->RemoveEventListener(this);
+		if (m_bPlaying)
+		{
+			if (CEVPlayer::IVideoPlugin* const pPlugin = GetPlugin())
+				pPlugin->StopVideo(CEVPlayer::EVideoType::ToMainWindow);
+		}
 		if (gEnv->pGameFramework && gEnv->pGameFramework->GetIActionMapManager())
 			gEnv->pGameFramework->GetIActionMapManager()->RemoveExtraActionListener(this);
 	}
 
-	virtual void GetConfiguration(SFlowNodeConfig& config)
+	void GetConfiguration(SFlowNodeConfig& config) override
 	{
 		static const SInputPortConfig inputs[] = {
-			InputPortConfig_Void("Play",            _HELP("Display USMPlayer and start playback")),
-			InputPortConfig_Void("Stop",            _HELP("Stop playback and hide USMPlayer")),
-			InputPortConfig_Void("Pause",           _HELP("Pause playback")),
-			InputPortConfig_Void("Resume",          _HELP("Resume playback")),
-			InputPortConfig<int>("InstanceID",      -1,                                                                       _HELP("Instance ID of USMPlayer (e.g. to use USMPlayer on dynamic textures)")),
-			InputPortConfig<string>("VideoFile",    _HELP("Name of usm file, file should be placed in Libs/UI/ or subfolder"),_HELP("VideoFile"),                                                                       _UICONFIG("dt=file")),
-			InputPortConfig<bool>("Transparent",    false,                                                                    _HELP("If player background is transparent or not")),
-			InputPortConfig<bool>("Loop",           false,                                                                    _HELP("If true, video playback loops")),
-			InputPortConfig<bool>("Skipable",       true,                                                                     _HELP("If true, player can skip video by pressing on of the skip keys (see ActionMap)")),
-			InputPortConfig<int>("AudioChannel",    0,                                                                        _HELP("Audio channel")),
-			InputPortConfig<int>("SubtitleChannel", 0,                                                                        _HELP("Subtitle channel")),
+			InputPortConfig_Void("Play", _HELP("Display a WebM video and start playback")),
+			InputPortConfig_Void("Stop", _HELP("Stop playback")),
+			InputPortConfig_Void("Pause", _HELP("Pause playback")),
+			InputPortConfig_Void("Resume", _HELP("Resume playback")),
+			InputPortConfig<int>("InstanceID", -1, _HELP("Deprecated compatibility port; CEVPlayer renders to the main viewport")),
+			InputPortConfig<string>("VideoFile", _HELP("Video name from the Videos folder, without .webm"), _HELP("VideoFile"), _UICONFIG("dt=file")),
+			InputPortConfig<bool>("Transparent", false, _HELP("Deprecated compatibility port")),
+			InputPortConfig<bool>("Loop", false, _HELP("Loop video playback")),
+			InputPortConfig<bool>("Skipable", true, _HELP("Allow the configured video-skip action")),
+			InputPortConfig<int>("AudioChannel", 0, _HELP("Audio track index")),
+			InputPortConfig<int>("SubtitleChannel", 0, _HELP("Deprecated compatibility port")),
 			{ 0 }
 		};
 
 		static const SOutputPortConfig outputs[] = {
-			OutputPortConfig_Void("OnPlay",          _HELP("Triggered once the video started")),
-			OutputPortConfig<bool>("OnStop",         _HELP("Triggered once the video stopped. True if the video was finished, false if skipped")),
-			OutputPortConfig_Void("OnPause",         _HELP("Triggered once the video is paused")),
-			OutputPortConfig_Void("OnResume",        _HELP("Triggered once the video resumes")),
-			OutputPortConfig_Void("OnLooped",        _HELP("Triggered once the video looped and start again")),
-			OutputPortConfig_Void("OnVideoNotFound", _HELP("Triggered on Video was not found")),
+			OutputPortConfig_Void("OnPlay", _HELP("Triggered when playback starts")),
+			OutputPortConfig<bool>("OnStop", _HELP("True on natural completion, false on stop/skip")),
+			OutputPortConfig_Void("OnPause", _HELP("Triggered when playback pauses")),
+			OutputPortConfig_Void("OnResume", _HELP("Triggered when playback resumes")),
+			OutputPortConfig_Void("OnLooped", _HELP("Triggered when a loop starts again")),
+			OutputPortConfig_Void("OnVideoNotFound", _HELP("Triggered when the WebM file does not exist")),
 			{ 0 }
 		};
 
 		config.pInputPorts = inputs;
 		config.pOutputPorts = outputs;
-		config.sDescription = _HELP("Video player node that is using USMPlayer UIElement");
+		config.sDescription = _HELP("GameSDK video player backed by CEVPlayer");
 		config.SetCategory(EFLN_ADVANCED);
 	}
 
-	virtual void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo)
+	void ProcessEvent(EFlowEvent event, SActivationInfo* pActInfo) override
 	{
-		switch (event)
+		if (event == eFE_Initialize)
 		{
-		case eFE_Initialize:
+			m_activationInfo = *pActInfo;
 			m_bPlaying = false;
 			m_bSkipable = false;
-			m_ActInfo = *pActInfo;
-
-			if (m_pElement)
-			{
-				m_pElement->Unload();
-				m_pElement->SetVisible(false);
-				m_pElement->RemoveEventListener(this);
-			}
-
-			m_pElement = NULL;
-			break;
-		case eFE_Activate:
-			if (IsPortActive(pActInfo, eI_Play) || (m_bPlaying && IsPortActive(pActInfo, eI_VideoFile)))
-			{
-				if (gEnv->pFlashUI && !m_pElement)
-				{
-					m_pElement = gEnv->pFlashUI->GetUIElement("USMPlayer");
-					int instanceId = GetPortInt(pActInfo, eI_InstanceID);
-					if (m_pElement && instanceId > -1)
-						m_pElement = m_pElement->GetInstance(instanceId);
-					if (m_pElement)
-					{
-						m_pElement->AddEventListener(this, "CFlowVideoPlayerNode");
-					}
-					else
-					{
-						gEnv->pLog->LogError("CFlowVideoPlayerNode: UIElement \"USMPlayer\" not found!");
-					}
-				}
-				if (!m_pElement)
-					return;
-
-				string video_file = GetPortString(pActInfo, eI_VideoFile);
-				if (video_file[0] != '/' && video_file[0] != '\\')
-				{
-					video_file = '/' + video_file;
-				}
-
-				m_pElement->CallFunction("SetMoviePath", SUIArguments::Create(video_file));
-				m_pElement->CallFunction("SetLoopMode", SUIArguments::Create(GetPortBool(pActInfo, eI_Loop)));
-				m_pElement->CallFunction("SelectAudioChannel", SUIArguments::Create(GetPortInt(pActInfo, eI_AudioChannel)));
-				m_pElement->CallFunction("SelectSubtitleChannel", SUIArguments::Create(GetPortInt(pActInfo, eI_SubtitleChannel)));
-
-				const bool bTransparent = GetPortBool(pActInfo, eI_Transparent);
-				m_pElement->CallFunction("SetBGAlpha", bTransparent ? SUIArguments::Create(0.f) : SUIArguments::Create(100.f));
-				m_pElement->SetAlpha(bTransparent ? 0.f : 100.f);
-
-				m_bSkipable = GetPortBool(pActInfo, eI_Skipable);
-
-				m_pElement->SetVisible(true);
-				m_pElement->CallFunction("Play");
-				m_bPlaying = true;
-			}
-			if (m_pElement)
-			{
-				if (m_bPlaying)
-				{
-					if (IsPortActive(pActInfo, eI_Stop))
-					{
-						m_pElement->CallFunction("Stop");
-						m_pElement->Unload();
-						m_pElement->SetVisible(false);
-					}
-					if (IsPortActive(pActInfo, eI_Pause))
-					{
-						m_pElement->CallFunction("Pause");
-					}
-					if (IsPortActive(pActInfo, eI_Resume))
-					{
-						m_pElement->CallFunction("Resume");
-					}
-					if (IsPortActive(pActInfo, eI_Transparent))
-					{
-						const bool bTransparent = GetPortBool(pActInfo, eI_Transparent);
-						m_pElement->CallFunction("SetBGAlpha", bTransparent ? SUIArguments::Create(0.f) : SUIArguments::Create(100.f));
-						m_pElement->SetAlpha(bTransparent ? 0.f : 100.f);
-					}
-					if (IsPortActive(pActInfo, eI_Skipable))
-					{
-						m_bSkipable = GetPortBool(pActInfo, eI_Skipable);
-					}
-					if (IsPortActive(pActInfo, eI_Loop))
-					{
-						m_pElement->CallFunction("SetLoopMode", SUIArguments::Create(GetPortBool(pActInfo, eI_Loop)));
-					}
-					if (IsPortActive(pActInfo, eI_AudioChannel))
-					{
-						m_pElement->CallFunction("SelectAudioChannel", SUIArguments::Create(GetPortInt(pActInfo, eI_AudioChannel)));
-					}
-					if (IsPortActive(pActInfo, eI_SubtitleChannel))
-					{
-						m_pElement->CallFunction("SelectSubtitleChannel", SUIArguments::Create(GetPortInt(pActInfo, eI_SubtitleChannel)));
-					}
-				}
-
-			}
-			break;
-		case eFE_Update:
-			if (m_pElement)
-			{
-				m_pElement->Unload();
-				m_pElement->SetVisible(false);
-			}
-			pActInfo->pGraph->SetRegularlyUpdated(pActInfo->myID, false);
-			break;
+			m_bStopRequested = false;
+			m_bSkipped = false;
+			m_bReceivedPlay = false;
+			return;
 		}
+		if (event != eFE_Activate)
+			return;
+
+		m_activationInfo = *pActInfo;
+		CEVPlayer::IVideoPlugin* const pPlugin = GetPlugin();
+		if (pPlugin == nullptr)
+		{
+			CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING,
+				"[Video:VideoPlayback] CEVPlayer plug-in is not loaded");
+			return;
+		}
+
+		if (IsPortActive(pActInfo, eI_Play) || (m_bPlaying && IsPortActive(pActInfo, eI_VideoFile)))
+		{
+			string videoName = GetPortString(pActInfo, eI_VideoFile);
+			NormalizeVideoName(videoName);
+			if (videoName.empty() || !VideoExists(videoName))
+			{
+				m_bPlaying = false;
+				ActivateOutput(&m_activationInfo, eO_OnStop, false);
+				ActivateOutput(&m_activationInfo, eO_OnVideoNotFound, true);
+				return;
+			}
+
+			m_bSkipable = GetPortBool(pActInfo, eI_Skipable);
+			m_bStopRequested = false;
+			m_bSkipped = false;
+			m_bReceivedPlay = false;
+			m_bPlaying = true;
+			m_videoName = videoName;
+			pPlugin->PlayVideoToMainWindow(videoName.c_str(), false,
+				GetPortBool(pActInfo, eI_Loop), GetPortInt(pActInfo, eI_AudioChannel),
+				m_bSkipable, true, this);
+		}
+
+		if (!m_bPlaying)
+			return;
+		if (IsPortActive(pActInfo, eI_Stop))
+		{
+			m_bStopRequested = true;
+			pPlugin->StopVideo(CEVPlayer::EVideoType::ToMainWindow);
+		}
+		else if (IsPortActive(pActInfo, eI_Pause))
+			pPlugin->PauseVideo(CEVPlayer::EVideoType::ToMainWindow);
+		else if (IsPortActive(pActInfo, eI_Resume))
+			pPlugin->ResumeVideo(CEVPlayer::EVideoType::ToMainWindow);
+
+		if (IsPortActive(pActInfo, eI_Skipable))
+			m_bSkipable = GetPortBool(pActInfo, eI_Skipable);
 	}
 
-	virtual void GetMemoryUsage(ICrySizer* s) const
-	{
-		s->Add(*this);
-	}
+	void GetMemoryUsage(ICrySizer* pSizer) const override { pSizer->Add(*this); }
+	IFlowNodePtr Clone(SActivationInfo* pActInfo) override { return new CFlowVideoPlayerNode(pActInfo); }
 
-	virtual IFlowNodePtr Clone(SActivationInfo* pActInfo)
+	void OnVideoPlayerEvent(const char*, CEVPlayer::EVideoPlayerEvents event) override
 	{
-		return new CFlowFlashVideoPlayerNode(pActInfo);
-	}
+		if (gEnv->pSystem == nullptr || gEnv->pSystem->IsQuitting())
+			return;
 
-	// IUIElementEventListener
-	virtual void OnUIEvent(IUIElement* pSender, const SUIEventDesc& event, const SUIArguments& args)
-	{
-		assert(pSender == m_pElement);
-
-		if (strcmp(event.sDisplayName, "OnPlay") == 0)
+		switch (event)
 		{
-			ActivateOutput(&m_ActInfo, eO_OnPlay, true);
-		}
-		else if (strcmp(event.sDisplayName, "OnPause") == 0)
-		{
-			ActivateOutput(&m_ActInfo, eO_OnPause, true);
-		}
-		else if (strcmp(event.sDisplayName, "OnResume") == 0)
-		{
-			ActivateOutput(&m_ActInfo, eO_OnResume, true);
-		}
-		else if (strcmp(event.sDisplayName, "OnStop") == 0)
-		{
+		case CEVPlayer::EVideoPlayerEvents::OnPlay:
+			if (m_bReceivedPlay)
+				ActivateOutput(&m_activationInfo, eO_OnLooped, true);
+			else
+			{
+				m_bReceivedPlay = true;
+				ActivateOutput(&m_activationInfo, eO_OnPlay, true);
+			}
+			break;
+		case CEVPlayer::EVideoPlayerEvents::OnPause:
+			ActivateOutput(&m_activationInfo, eO_OnPause, true);
+			break;
+		case CEVPlayer::EVideoPlayerEvents::OnResume:
+			ActivateOutput(&m_activationInfo, eO_OnResume, true);
+			break;
+		case CEVPlayer::EVideoPlayerEvents::OnSkip:
+			m_bSkipped = true;
+			break;
+		case CEVPlayer::EVideoPlayerEvents::OnStop:
 			if (m_bPlaying)
 			{
 				m_bPlaying = false;
-				UnloadPlayerNextFrame();
-
-				bool bFinished;
-				args.GetArg(0, bFinished);
-				ActivateOutput(&m_ActInfo, eO_OnStop, bFinished);
+				ActivateOutput(&m_activationInfo, eO_OnStop, !m_bStopRequested && !m_bSkipped);
 			}
-		}
-		else if (strcmp(event.sDisplayName, "OnLooped") == 0)
-		{
-			ActivateOutput(&m_ActInfo, eO_OnLooped, true);
-		}
-		else if (strcmp(event.sDisplayName, "OnFileNotFound") == 0)
-		{
-			m_bPlaying = false;
-			UnloadPlayerNextFrame();
-			ActivateOutput(&m_ActInfo, eO_OnStop, false);
-			ActivateOutput(&m_ActInfo, eO_OnVideoNotFound, true);
+			break;
 		}
 	}
 
-	virtual void OnUnload(IUIElement* pSender)
-	{
-		assert(pSender == m_pElement);
-		if (m_bPlaying)
-			ActivateOutput(&m_ActInfo, eO_OnStop, false);
-		m_bPlaying = false;
-	}
-
-	virtual void OnInstanceDestroyed(IUIElement* pSender, IUIElement* pDeletedInstance)
-	{
-		if (pDeletedInstance == m_pElement)
-		{
-			if (m_bPlaying)
-				ActivateOutput(&m_ActInfo, eO_OnStop, false);
-			m_pElement = NULL;
-			m_bPlaying = false;
-		}
-	}
-	// ~IUIElementEventListener
-
-	void UnloadPlayerNextFrame()
-	{
-		if (m_pElement) m_pElement->SetVisible(false);
-		m_ActInfo.pGraph->SetRegularlyUpdated(m_ActInfo.myID, true);
-	}
-
-	// IUIInputExtraListener
-	virtual void OnAction(const ActionId& action, int activationMode, float value)
+	void OnAction(const ActionId& action, int activationMode, float value) override
 	{
 		s_actionHandler.Dispatch(this, 0, action, activationMode, value);
 	}
-	// ~IUIInputExtraListener
 
-	bool OnActionSkipVideo(EntityId entityId, const ActionId& actionId, int activationMode, float value)
+	bool OnActionSkipVideo(EntityId, const ActionId&, int activationMode, float)
 	{
-		if (m_pElement && m_bPlaying && m_bSkipable && activationMode == eAAM_OnPress)
+		if (m_bPlaying && m_bSkipable && activationMode == eAAM_OnPress)
 		{
-			m_pElement->CallFunction("Stop");
-			m_pElement->Unload();
-			m_pElement->SetVisible(false);
+			m_bSkipped = true;
+			if (CEVPlayer::IVideoPlugin* const pPlugin = GetPlugin())
+				pPlugin->StopVideo(CEVPlayer::EVideoType::ToMainWindow);
 		}
 		return false;
 	}
 
 private:
-	IUIElement*        m_pElement;
-	bool               m_bPlaying;
-	bool               m_bSkipable;
-	SActivationInfo    m_ActInfo;
-	IActionMapManager* m_pActionMapMan;
-	static TActionHandler<CFlowFlashVideoPlayerNode> s_actionHandler;
+	static CEVPlayer::IVideoPlugin* GetPlugin()
+	{
+		return gEnv->pSystem && gEnv->pSystem->GetIPluginManager()
+			? gEnv->pSystem->GetIPluginManager()->QueryPlugin<CEVPlayer::IVideoPlugin>() : nullptr;
+	}
+
+	static void NormalizeVideoName(string& videoName)
+	{
+		videoName.replace('\\', '/');
+		while (!videoName.empty() && videoName[0] == '/')
+			videoName.erase(0, 1);
+		if (videoName.length() >= 7 && cry_strnicmp(videoName.c_str(), "Videos/", 7) == 0)
+			videoName.erase(0, 7);
+		const size_t extension = videoName.rfind(".webm");
+		if (extension != string::npos && extension + 5 == videoName.length())
+			videoName.erase(extension);
+	}
+
+	static bool VideoExists(const string& videoName)
+	{
+		const string path = string().Format("Videos/%s.webm", videoName.c_str());
+		return gEnv->pCryPak && gEnv->pCryPak->IsFileExist(path.c_str());
+	}
 
 	enum EInputPorts
 	{
-		eI_Play = 0,
-		eI_Stop,
-		eI_Pause,
-		eI_Resume,
-		eI_InstanceID,
-		eI_VideoFile,
-		eI_Transparent,
-		eI_Loop,
-		eI_Skipable,
-		eI_AudioChannel,
-		eI_SubtitleChannel
+		eI_Play = 0, eI_Stop, eI_Pause, eI_Resume, eI_InstanceID,
+		eI_VideoFile, eI_Transparent, eI_Loop, eI_Skipable,
+		eI_AudioChannel, eI_SubtitleChannel
 	};
-
 	enum EOutputPorts
 	{
-		eO_OnPlay = 0,
-		eO_OnStop,
-		eO_OnPause,
-		eO_OnResume,
-		eO_OnLooped,
-		eO_OnVideoNotFound,
+		eO_OnPlay = 0, eO_OnStop, eO_OnPause, eO_OnResume,
+		eO_OnLooped, eO_OnVideoNotFound
 	};
+
+	bool m_bPlaying = false;
+	bool m_bSkipable = false;
+	bool m_bStopRequested = false;
+	bool m_bSkipped = false;
+	bool m_bReceivedPlay = false;
+	string m_videoName;
+	SActivationInfo m_activationInfo;
+	IActionMapManager* m_pActionMapManager = nullptr;
+	static TActionHandler<CFlowVideoPlayerNode> s_actionHandler;
 };
 
-TActionHandler<CFlowFlashVideoPlayerNode> CFlowFlashVideoPlayerNode::s_actionHandler;
+TActionHandler<CFlowVideoPlayerNode> CFlowVideoPlayerNode::s_actionHandler;
 
-REGISTER_FLOW_NODE("Video:VideoPlayback", CFlowFlashVideoPlayerNode);
+REGISTER_FLOW_NODE("Video:VideoPlayback", CFlowVideoPlayerNode);

@@ -1095,9 +1095,6 @@ protected:
 	//! <seealso cref="GetMaterialFloat">
 	int GetMaterialVec3(IFunctionHandler* pH, int slot, int nSubMtlId, const char* sParamName);
 
-	//! <code>Entity.MaterialFlashInvoke()</code>
-	int MaterialFlashInvoke(IFunctionHandler* pH);
-
 	//! <code>Entity.ToLocal( slotId, point )</code>
 	int ToLocal(IFunctionHandler* pH, int slotId, Vec3 point);
 

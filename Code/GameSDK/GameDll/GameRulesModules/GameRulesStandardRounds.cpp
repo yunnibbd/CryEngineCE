@@ -1668,14 +1668,6 @@ void CGameRulesStandardRounds::EnterRoundEndHUDState( ERoundEndHUDState state )
 	CryLog("CGameRulesStandardRounds::EnterRoundEndHUDState() %d -> %d", m_roundEndHUDState, state);
 	m_roundEndHUDState = state;
 	m_timeSinceRoundEndStateChange = 0.f;
-#if 0 // old frontend
-	// Close menu if equipment select, to show round end. 
-	TFlashFrontEndPtr pFlashMenu = g_pGame->GetFlashFrontEnd();
-	if (pFlashMenu.get() && pFlashMenu->GetCurrentMenuScreen() == eFFES_equipment_select)
-	{
-		pFlashMenu->Schedule(eSchedule_Clear);
-	}
-#endif
 	
 	switch (state)
 	{
@@ -1847,4 +1839,3 @@ void CGameRulesStandardRounds::AdjustTimers( CTimeValue adjustment )
 		m_bShownLoadout = false;
 	}
 }
-

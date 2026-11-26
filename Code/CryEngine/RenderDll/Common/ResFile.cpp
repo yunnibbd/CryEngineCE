@@ -3,7 +3,7 @@
 #include "StdAfx.h"
 #include "ResFile.h"
 
-// Prevent type-clash between LZMA and Scaleform
+// Prevent type clashes with third-party compression headers.
 #define UInt32 UInt32_NoOverwrite
 #define UInt64 UInt64_NoOverwrite
 #include <lzss/LZSS.H>

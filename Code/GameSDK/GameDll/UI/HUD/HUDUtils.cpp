@@ -7,8 +7,6 @@
 #include "UI/Utils/ScreenLayoutManager.h"
 
 #include <CryString/StringUtils.h>
-#include <CryString/StringUtils.h>
-#include <CrySystem/Scaleform/IFlashPlayer.h>
 
 #include "GameRules.h"
 #include "GameRulesModules/IGameRulesRoundsModule.h"
@@ -18,8 +16,6 @@
 
 #include "Player.h"
 
-
-static const float MIN_ASPECT_RATIO = (16.0f / 9.0f);
 
 namespace CHUDUtils
 {
@@ -300,122 +296,6 @@ const EFriendState GetFriendlyState( const EntityId entityId, CActor* pLocalActo
 
 	return eFS_Unknown;
 }
-
-IFlashPlayer* GetFlashPlayerFromMaterial( IMaterial* pMaterial, bool bGetTemporary )
-{
-	IFlashPlayer* pRetFlashPlayer(NULL);
-	const SShaderItem& shaderItem(pMaterial->GetShaderItem());
-	if (shaderItem.m_pShaderResources)
-	{
-		SEfResTexture* pTex = shaderItem.m_pShaderResources->GetTexture(EEfResTextures(0));
-		if (pTex)
-		{
-			IDynTextureSource* pDynTexSrc = pTex->m_Sampler.m_pDynTexSource;
-			if (pDynTexSrc)
-			{
-				if (bGetTemporary)
-				{
-					pRetFlashPlayer = (IFlashPlayer*) pDynTexSrc->GetSourceTemp(IDynTextureSource::DTS_I_FLASHPLAYER);
-				}
-				else
-				{
-					pRetFlashPlayer = (IFlashPlayer*) pDynTexSrc->GetSourcePerm(IDynTextureSource::DTS_I_FLASHPLAYER);
-				}
-			}
-		}
-	}
-
-	return pRetFlashPlayer;
-}
-
-// assume the cgf is loaded at slot 0
-// assume that each cgf has only one dynamic flash material
-// assume that the dynamic texture is texture 0 on teh shader
-IFlashPlayer* GetFlashPlayerFromCgfMaterial( IEntity* pCgfEntity, bool bGetTemporary/*, const char* materialName*/ )
-{
-	IFlashPlayer* pRetFlashPlayer(NULL);
-
-	// First get the Material from slot 0 on the entity
-	assert(pCgfEntity); // should never be NULL
-
-	//IMaterial* pSrcMat = gEnv->p3DEngine->GetMaterialManager()->LoadMaterial( materialName, false );
-
-	IStatObj* pStatObj = pCgfEntity->GetStatObj(0);	
-
-	//const int subObjCount = pStatObj->GetSubObjectCount();
-
-	//for( int subObjId=0; subObjId<subObjCount; subObjId++ )
-	{
-		//IStatObj::SSubObject* pSubObject = pStatObj->GetSubObject( subObjId );
-		//IStatObj* pSubStatObj = pSubObject->pStatObj;
-
-		IMaterial* pMaterial = pStatObj->GetMaterial();
-		if (!pMaterial)
-		{
-			GameWarning( "HUD: Static object '%s' does not have a material!", pStatObj->GetGeoName() );
-			return NULL;
-		}
-
-		pRetFlashPlayer = CHUDUtils::GetFlashPlayerFromMaterialIncludingSubMaterials(pMaterial, bGetTemporary);
-	}
-	return pRetFlashPlayer;
-}
-
-
-IFlashPlayer* GetFlashPlayerFromMaterialIncludingSubMaterials( IMaterial* pMaterial, bool bGetTemporary )
-{
-	IFlashPlayer* pRetFlashPlayer = CHUDUtils::GetFlashPlayerFromMaterial( pMaterial, bGetTemporary );
-
-	const int subMtlCount = pMaterial->GetSubMtlCount();
-	for (int i = 0; i != subMtlCount; ++i)
-	{
-		IMaterial* pSubMat = pMaterial->GetSubMtl(i);
-		if (!pSubMat)
-		{
-			GameWarning( "HUD: Failed to get unified asset 3D submaterial #%d.", i );
-			continue;
-		}
-
-		IFlashPlayer* pFlashPlayer = CHUDUtils::GetFlashPlayerFromMaterial( pSubMat, bGetTemporary );
-		if(pFlashPlayer)
-		{
-			if(pRetFlashPlayer)
-			{
-				GameWarning( "HUD: Multiple flash assets in texture!");
-			}
-
-			pRetFlashPlayer = pFlashPlayer;
-		}
-	}
-
-	return pRetFlashPlayer;
-}
-
-void UpdateFlashPlayerViewport(IFlashPlayer* pFlashPlayer, int iWidth, int iHeight)
-{
-	if (pFlashPlayer)
-	{
-		const float assetWidth = (float)pFlashPlayer->GetWidth();
-		const float assetHeight = (float)pFlashPlayer->GetHeight();
-
-		const float renderWidth = (float)iWidth;
-		const float renderHeight = (float)iHeight;
-
-		if( (renderWidth * __fres(renderHeight)) > MIN_ASPECT_RATIO )
-		{
-			const int proposedWidth = int_round( (renderHeight * __fres(assetHeight)) * assetWidth);
-			const int offset = int_round(0.5f * (float)(iWidth - proposedWidth));
-			pFlashPlayer->SetViewport(offset, 0, proposedWidth, iHeight);
-		}
-		else
-		{
-			const int proposedHeight = int_round( (renderWidth / assetWidth) * assetHeight);
-			const int offset = int_round(0.5f * (float)(iHeight - proposedHeight));
-			pFlashPlayer->SetViewport(0, offset, iWidth, proposedHeight);
-		}
-	}
-}
-
 
 const ColorF& GetHUDColor()
 {

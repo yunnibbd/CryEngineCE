@@ -1,5 +1,6 @@
 #include "StdAfx.h"
 #include "CryFairyGuiSystem.h"
+#include "CryRenderSurface.h"
 
 #include "CryEnvironment.h"
 
@@ -7,6 +8,8 @@
 #include "../Format/PackageParser.h"
 #include "../Runtime/Controls/GRoot.h"
 #include "../Runtime/Controls/GGraph.h"
+#include "../Runtime/Controls/GLoader.h"
+#include "../Runtime/Controls/GTextField.h"
 #include "../Runtime/Controls/GList.h"
 #include "../Runtime/Controls/GTree.h"
 #include "../Runtime/Controls/GTreeNode.h"
@@ -19,12 +22,25 @@
 #include <CryRenderer/IRenderer.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <memory>
 
 namespace Cry::FairyGUI
 {
+namespace
+{
+std::string NormalizeHotReloadPath(const char* path)
+{
+	std::string normalized = path != nullptr ? path : "";
+	std::replace(normalized.begin(), normalized.end(), '\\', '/');
+	std::transform(normalized.begin(), normalized.end(), normalized.begin(),
+		[](unsigned char value) { return static_cast<char>(std::tolower(value)); });
+	return normalized;
+}
+}
+
 CCryFairyGuiSystem::CCryFairyGuiSystem()
 {
 	SSystemGlobalEnvironment* const pEnv = GetCryEnvironment();
@@ -37,6 +53,7 @@ CCryFairyGuiSystem::CCryFairyGuiSystem()
 	services.pRenderer = &m_renderer;
 	services.pClock = &m_clock;
 	services.pAudioBackend = &m_audioBackend;
+	services.pLocalization = &m_localizationProvider;
 	services.pJobs = &m_jobDispatcher;
 	services.pInputSource = &m_inputSource;
 	// Keep the backend wired even when the renderer is initialized after this
@@ -76,6 +93,52 @@ CCryFairyGuiSystem::CCryFairyGuiSystem()
 	SetDesignResolution(m_designWidth, m_designHeight, m_scaleMode);
 }
 
+void CCryFairyGuiSystem::RefreshLocalization()
+{
+	if (!m_shuttingDown && m_pContext != nullptr)
+		m_pContext->RefreshLocalization();
+}
+
+bool CCryFairyGuiSystem::SubmitPointerEvent(const SFairyGuiPointerEvent& event,
+	SFairyGuiError* pError)
+{
+	if (m_shuttingDown || m_pInputRouter == nullptr)
+	{
+		SetError(pError, EFairyGuiErrorCode::SystemShuttingDown, 0,
+			"FairyGUI is shutting down");
+		return false;
+	}
+	if (!std::isfinite(event.screenX) || !std::isfinite(event.screenY)
+		|| !std::isfinite(event.wheelDelta))
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"pointer coordinates and wheel delta must be finite");
+		return false;
+	}
+	FPointerInput input;
+	switch (event.type)
+	{
+	case EFairyGuiPointerEventType::Move: input.type = FPointerInput::EType::Move; break;
+	case EFairyGuiPointerEventType::Down: input.type = FPointerInput::EType::Down; break;
+	case EFairyGuiPointerEventType::Up: input.type = FPointerInput::EType::Up; break;
+	case EFairyGuiPointerEventType::DoubleClick: input.type = FPointerInput::EType::DoubleClick; break;
+	case EFairyGuiPointerEventType::Wheel: input.type = FPointerInput::EType::Wheel; break;
+	case EFairyGuiPointerEventType::Cancel: input.type = FPointerInput::EType::Cancel; break;
+	default:
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"pointer event type is invalid");
+		return false;
+	}
+	input.pointerId = event.pointerId;
+	input.screenPosition = { event.screenX, event.screenY };
+	input.wheelDelta = event.wheelDelta;
+	input.buttons = event.buttons;
+	input.modifiers = event.modifiers;
+	m_pInputRouter->Queue(input);
+	SetError(pError, EFairyGuiErrorCode::None, 0, "");
+	return true;
+}
+
 CCryFairyGuiSystem::~CCryFairyGuiSystem()
 {
 	Shutdown();
@@ -111,6 +174,7 @@ bool CCryFairyGuiSystem::LoadPackage(const char* path, SFairyGuiPackageHandle& o
 	if (m_packages.Resolve(existing) != nullptr)
 	{
 		outHandle = existing;
+		TrackPackageForHotReload(path, outHandle);
 		SetError(pError, EFairyGuiErrorCode::None, 0, "");
 		return true;
 	}
@@ -142,6 +206,7 @@ bool CCryFairyGuiSystem::LoadPackage(const char* path, SFairyGuiPackageHandle& o
 		SetError(pError, EFairyGuiErrorCode::MalformedPackage, 0, "package ID, name, or path is already registered");
 		return false;
 	}
+	TrackPackageForHotReload(path, outHandle);
 	SetError(pError, EFairyGuiErrorCode::None, 0, "");
 	return true;
 }
@@ -198,6 +263,8 @@ bool CCryFairyGuiSystem::LoadPackageAsync(const char* path, FFairyGuiPackageLoad
 				if (!package.IsValid())
 					SetError(&publicError, EFairyGuiErrorCode::MalformedPackage, 0,
 						"package ID, name, or path is already registered");
+				else
+					TrackPackageForHotReload(result->path, package);
 			}
 			else if (result->error.code != Format::EFuiErrorCode::None)
 			{
@@ -229,6 +296,55 @@ bool CCryFairyGuiSystem::LoadPackageAsync(const char* path, FFairyGuiPackageLoad
 	return true;
 }
 
+bool CCryFairyGuiSystem::ReloadPackage(SFairyGuiPackageHandle package,
+	SFairyGuiError* pError)
+{
+	if (m_shuttingDown)
+	{
+		SetError(pError, EFairyGuiErrorCode::SystemShuttingDown, 0,
+			"FairyGUI is shutting down");
+		return false;
+	}
+	CUIPackage* const pExisting = m_packages.Resolve(package);
+	if (pExisting == nullptr)
+	{
+		SetError(pError, EFairyGuiErrorCode::PackageNotFound, 0,
+			"package handle is invalid");
+		return false;
+	}
+	const std::string path = pExisting->Path();
+	std::vector<uint8_t> bytes;
+	std::string readError;
+	if (!m_fileSystem.ReadAllBytes(path.c_str(), bytes, readError))
+	{
+		SetError(pError, readError == "file was not found" ? EFairyGuiErrorCode::FileNotFound
+			: EFairyGuiErrorCode::ReadFailed, 0, readError.c_str());
+		return false;
+	}
+	Format::FOwnedBuffer ownedBuffer(std::move(bytes));
+	Format::FPackageParserOptions options;
+	options.sourcePath = path;
+	auto parsed = Format::CPackageParser::Parse(ownedBuffer, options);
+	if (!parsed)
+	{
+		const EFairyGuiErrorCode code = parsed.Error().code == Format::EFuiErrorCode::UnsupportedVersion
+			? EFairyGuiErrorCode::UnsupportedVersion
+			: parsed.Error().code == Format::EFuiErrorCode::UnsupportedCompression
+				? EFairyGuiErrorCode::UnsupportedCompression : EFairyGuiErrorCode::MalformedPackage;
+		SetError(pError, code, parsed.Error().offset, parsed.Error().message.c_str());
+		return false;
+	}
+	if (!m_packages.Replace(package, parsed.TakeValue()))
+	{
+		SetError(pError, EFairyGuiErrorCode::MalformedPackage, 0,
+			"reloaded package ID or name differs from the loaded package");
+		return false;
+	}
+	SetError(pError, EFairyGuiErrorCode::None, 0, "");
+	CryLogAlways("[FairyGUI] Reloaded package '%s'", path.c_str());
+	return true;
+}
+
 void CCryFairyGuiSystem::CancelRequest(SFairyGuiRequestHandle request)
 {
 	if (m_pContext != nullptr)
@@ -237,7 +353,71 @@ void CCryFairyGuiSystem::CancelRequest(SFairyGuiRequestHandle request)
 
 void CCryFairyGuiSystem::UnloadPackage(SFairyGuiPackageHandle package)
 {
+	if (const CUIPackage* const pPackage = m_packages.Resolve(package))
+	{
+		std::lock_guard<std::mutex> lock(m_hotReloadMutex);
+		m_hotReloadPackages.erase(NormalizeHotReloadPath(pPackage->Path().c_str()));
+	}
 	m_packages.Remove(package);
+}
+
+void CCryFairyGuiSystem::TrackPackageForHotReload(const std::string& path,
+	SFairyGuiPackageHandle package)
+{
+	SSystemGlobalEnvironment* const pEnv = GetCryEnvironment();
+	if (!package.IsValid() || pEnv == nullptr || !pEnv->IsEditing()
+		|| pEnv->pFileChangeMonitor == nullptr)
+	{
+		return;
+	}
+	const std::string normalized = NormalizeHotReloadPath(path.c_str());
+	bool registerPath = false;
+	{
+		std::lock_guard<std::mutex> lock(m_hotReloadMutex);
+		m_hotReloadPackages[normalized] = package;
+		registerPath = m_registeredHotReloadPaths.insert(normalized).second;
+	}
+	if (registerPath && !pEnv->pFileChangeMonitor->RegisterListener(this, path.c_str()))
+	{
+		CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING,
+			"[FairyGUI] Could not monitor package for hot reload: '%s'", path.c_str());
+	}
+}
+
+void CCryFairyGuiSystem::OnFileChange(const char* filename, EChangeType type)
+{
+	if (type != eChangeType_Created && type != eChangeType_Modified
+		&& type != eChangeType_RenamedNewName)
+	{
+		return;
+	}
+	std::lock_guard<std::mutex> lock(m_hotReloadMutex);
+	const auto found = m_hotReloadPackages.find(NormalizeHotReloadPath(filename));
+	if (found == m_hotReloadPackages.end()) return;
+	if (std::find(m_pendingHotReloads.begin(), m_pendingHotReloads.end(), found->second)
+		== m_pendingHotReloads.end())
+	{
+		m_pendingHotReloads.push_back(found->second);
+	}
+}
+
+void CCryFairyGuiSystem::ProcessPendingHotReloads()
+{
+	std::vector<SFairyGuiPackageHandle> pending;
+	{
+		std::lock_guard<std::mutex> lock(m_hotReloadMutex);
+		pending.swap(m_pendingHotReloads);
+	}
+	for (const SFairyGuiPackageHandle package : pending)
+	{
+		SFairyGuiError error;
+		if (!ReloadPackage(package, &error))
+		{
+			CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING,
+				"[FairyGUI] Package hot reload failed at byte %llu: %s",
+				static_cast<unsigned long long>(error.offset), error.message);
+		}
+	}
 }
 
 bool CCryFairyGuiSystem::CreateObject(SFairyGuiPackageHandle package, const char* resourceName,
@@ -386,6 +566,12 @@ bool CCryFairyGuiSystem::CreateRectangle(SFairyGuiObjectHandle parentHandle,
 		return false;
 	}
 
+	// Dispose() detaches a public object from the display tree immediately, but
+	// its owning component keeps the unique_ptr until a collection boundary.
+	// Public primitive creation is also a switching boundary (just like
+	// CreateObject above), so stale disposed children must not contribute to the
+	// insertion index used by the display container.
+	pParent->CollectDisposedChildren();
 	size_t insertIndex = pParent->ChildCount();
 	if (insertBeforeHandle.IsValid())
 	{
@@ -419,6 +605,118 @@ bool CCryFairyGuiSystem::CreateRectangle(SFairyGuiObjectHandle parentHandle,
 		outObject.Reset();
 		SetError(pError, EFairyGuiErrorCode::CapabilityUnavailable, 0,
 			"rectangle could not be attached to its parent");
+		return false;
+	}
+	SetError(pError, EFairyGuiErrorCode::None, 0, "");
+	return true;
+}
+
+bool CCryFairyGuiSystem::CreateText(SFairyGuiObjectHandle parentHandle,
+	float x, float y, float width, float height, const char* text, float fontSize,
+	uint32_t colorRgba, uint8_t horizontalAlign, uint8_t verticalAlign, bool bold,
+	bool singleLine,
+	SFairyGuiObjectHandle& outObject, SFairyGuiError* pError)
+{
+	outObject.Reset();
+	CGObject* const pParentObject = m_pContext != nullptr
+		? m_pContext->Objects().ResolveAs<CGObject>(parentHandle) : nullptr;
+	CGComponent* const pParent = pParentObject != nullptr
+		&& (pParentObject->Type() == EObjectType::Component
+			|| pParentObject->Type() == EObjectType::Button
+			|| pParentObject->Type() == EObjectType::Label
+			|| pParentObject->Type() == EObjectType::ComboBox
+			|| pParentObject->Type() == EObjectType::List
+			|| pParentObject->Type() == EObjectType::Tree)
+		? static_cast<CGComponent*>(pParentObject) : nullptr;
+	if (pParent == nullptr || pParent->IsDisposed() || text == nullptr
+		|| !std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width)
+		|| !std::isfinite(height) || !std::isfinite(fontSize)
+		|| width < 0.0f || height < 0.0f || fontSize <= 0.0f
+		|| horizontalAlign > 2 || verticalAlign > 2)
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"text parent, geometry or format is invalid");
+		return false;
+	}
+
+	auto decodeColor = [](uint32_t color)
+	{
+		return FColor{ ((color >> 24) & 0xffu) / 255.0f,
+			((color >> 16) & 0xffu) / 255.0f,
+			((color >> 8) & 0xffu) / 255.0f,
+			(color & 0xffu) / 255.0f };
+	};
+	auto textObject = std::make_unique<CGTextField>(*m_pContext);
+	textObject->SetPosition(x, y);
+	textObject->SetSize(width, height);
+	textObject->SetTextFormat({}, fontSize, decodeColor(colorRgba),
+		horizontalAlign, verticalAlign, 0.0f, 0.0f,
+		bold, false, false, singleLine);
+	textObject->SetText(text);
+	textObject->SetTouchable(false);
+	outObject = textObject->GetHandle();
+	// Keep primitive creation consistent with CreateObject/CreateRectangle when
+	// a caller replaces a screen in the same update tick.
+	pParent->CollectDisposedChildren();
+	if (!pParent->AddChild(std::move(textObject)))
+	{
+		outObject.Reset();
+		SetError(pError, EFairyGuiErrorCode::CapabilityUnavailable, 0,
+			"text object could not be attached to its parent");
+		return false;
+	}
+	SetError(pError, EFairyGuiErrorCode::None, 0, "");
+	return true;
+}
+
+bool CCryFairyGuiSystem::CreateImage(SFairyGuiObjectHandle parentHandle,
+	float x, float y, float width, float height, const char* texturePath,
+	uint8_t fillMode, float alpha, SFairyGuiObjectHandle& outObject,
+	SFairyGuiError* pError)
+{
+	outObject.Reset();
+	CGObject* const pParentObject = m_pContext != nullptr
+		? m_pContext->Objects().ResolveAs<CGObject>(parentHandle) : nullptr;
+	CGComponent* const pParent = pParentObject != nullptr
+		&& (pParentObject->Type() == EObjectType::Component
+			|| pParentObject->Type() == EObjectType::Button
+			|| pParentObject->Type() == EObjectType::Label
+			|| pParentObject->Type() == EObjectType::ComboBox
+			|| pParentObject->Type() == EObjectType::List
+			|| pParentObject->Type() == EObjectType::Tree)
+		? static_cast<CGComponent*>(pParentObject) : nullptr;
+	if (pParent == nullptr || pParent->IsDisposed() || texturePath == nullptr
+		|| texturePath[0] == '\0' || !std::isfinite(x) || !std::isfinite(y)
+		|| !std::isfinite(width) || !std::isfinite(height) || !std::isfinite(alpha)
+		|| width < 0.0f || height < 0.0f
+		|| fillMode > static_cast<uint8_t>(ELoaderFillType::ScaleNoBorder))
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"image parent, path, geometry or fill mode is invalid");
+		return false;
+	}
+
+	auto image = std::make_unique<CGLoader>(*m_pContext);
+	image->SetPackageRegistry(&m_packages);
+	image->SetPosition(x, y);
+	image->SetSize(width, height);
+	image->SetFillMode(fillMode);
+	image->SetAlpha(std::max(0.0f, std::min(alpha, 1.0f)));
+	image->SetTouchable(false);
+	if (!image->SetTexturePath(texturePath))
+	{
+		SetError(pError, EFairyGuiErrorCode::ResourceNotFound, 0,
+			"image texture could not be loaded through CryPak");
+		return false;
+	}
+
+	outObject = image->GetHandle();
+	pParent->CollectDisposedChildren();
+	if (!pParent->AddChild(std::move(image)))
+	{
+		outObject.Reset();
+		SetError(pError, EFairyGuiErrorCode::CapabilityUnavailable, 0,
+			"image object could not be attached to its parent");
 		return false;
 	}
 	SetError(pError, EFairyGuiErrorCode::None, 0, "");
@@ -696,6 +994,154 @@ bool CCryFairyGuiSystem::SubmitImeEvent(EFairyGuiImeEventType type, const char* 
 	return true;
 }
 
+SFairyGuiEventSubscriptionHandle CCryFairyGuiSystem::SubscribeBusinessEvent(
+	SFairyGuiBusinessEventType type, SFairyGuiBusinessEventSchema schema,
+	FairyGuiBusinessEventCallback callback, void* pUserData, int32_t priority, bool once)
+{
+	if (m_shuttingDown)
+	{
+		return {};
+	}
+	return m_businessEvents.Subscribe(type, schema, callback, pUserData, priority, once);
+}
+
+bool CCryFairyGuiSystem::UnsubscribeBusinessEvent(
+	SFairyGuiEventSubscriptionHandle subscription)
+{
+	return m_businessEvents.Unsubscribe(subscription);
+}
+
+bool CCryFairyGuiSystem::PublishBusinessEvent(const SFairyGuiBusinessEvent& event,
+	uint32_t* pDeliveredCount, SFairyGuiError* pError)
+{
+	if (pDeliveredCount != nullptr)
+	{
+		*pDeliveredCount = 0;
+	}
+	if (m_shuttingDown)
+	{
+		SetError(pError, EFairyGuiErrorCode::SystemShuttingDown, 0,
+			"FairyGUI is shutting down");
+		return false;
+	}
+	const EBusinessEventDispatchResult result = m_businessEvents.Dispatch(event,
+		pDeliveredCount);
+	if (result == EBusinessEventDispatchResult::Success)
+	{
+		SetError(pError, EFairyGuiErrorCode::None, 0, "");
+		return true;
+	}
+	if (result == EBusinessEventDispatchResult::InvalidUtf8)
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidUtf8, 0,
+			"business event contains invalid UTF-8");
+	}
+	else if (result == EBusinessEventDispatchResult::DuplicateField)
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"business event contains duplicate field IDs");
+	}
+	else
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"business event type, schema, or fields are invalid");
+	}
+	return false;
+}
+
+bool CCryFairyGuiSystem::CreateRenderSurface(const SFairyGuiRenderSurfaceDesc& desc,
+	SFairyGuiRenderSurfaceHandle& outHandle, SFairyGuiError* pError)
+{
+	outHandle.Reset();
+	if (m_shuttingDown)
+	{
+		SetError(pError, EFairyGuiErrorCode::SystemShuttingDown, 0,
+			"FairyGUI is shutting down");
+		return false;
+	}
+	if (desc.width == 0 || desc.height == 0 || desc.width > 16384
+		|| desc.height > 16384 || !std::isfinite(desc.dpiScale)
+		|| desc.dpiScale <= 0.0f
+		|| !std::all_of(std::begin(desc.clearColor), std::end(desc.clearColor),
+			[](float value) { return std::isfinite(value); }))
+	{
+		SetError(pError, EFairyGuiErrorCode::InvalidArgument, 0,
+			"render surface dimensions, DPI, or clear color are invalid");
+		return false;
+	}
+	FRenderTargetDesc targetDesc;
+	targetDesc.width = desc.width;
+	targetDesc.height = desc.height;
+	targetDesc.clearColor = { desc.clearColor[0], desc.clearColor[1],
+		desc.clearColor[2], desc.clearColor[3] };
+	targetDesc.transient = desc.transient;
+	targetDesc.clearOnRender = desc.clearOnRender;
+	switch (desc.colorSpace)
+	{
+	case EFairyGuiColorSpace::Linear:
+		targetDesc.colorSpace = FRenderTargetDesc::EColorSpace::Linear; break;
+	case EFairyGuiColorSpace::Hdr10:
+		targetDesc.colorSpace = FRenderTargetDesc::EColorSpace::Hdr10; break;
+	default: targetDesc.colorSpace = FRenderTargetDesc::EColorSpace::Srgb; break;
+	}
+	const FRenderTargetResource resource = m_renderer.CreateRenderTarget(targetDesc);
+	if (!resource)
+	{
+		SetError(pError, EFairyGuiErrorCode::CapabilityUnavailable, 0,
+			"UI2D render target creation is unavailable");
+		return false;
+	}
+
+	size_t slotIndex = 0;
+	for (; slotIndex < m_renderSurfaces.size()
+		&& m_renderSurfaces[slotIndex].pSurface != nullptr; ++slotIndex) {}
+	if (slotIndex == m_renderSurfaces.size())
+	{
+		if (m_renderSurfaces.size() >= static_cast<size_t>(UINT32_MAX))
+		{
+			m_renderer.DestroyRenderTarget(resource.target);
+			SetError(pError, EFairyGuiErrorCode::CapabilityUnavailable, 0,
+				"render surface handle table is full");
+			return false;
+		}
+		m_renderSurfaces.emplace_back();
+	}
+	FRenderSurfaceSlot& slot = m_renderSurfaces[slotIndex];
+	outHandle = { static_cast<uint32_t>(slotIndex), slot.generation };
+	slot.pSurface = std::make_unique<CCryRenderSurface>(*this, outHandle, desc, resource);
+	SetError(pError, EFairyGuiErrorCode::None, 0, "");
+	return true;
+}
+
+void CCryFairyGuiSystem::DestroyRenderSurface(SFairyGuiRenderSurfaceHandle surface)
+{
+	if (!surface.IsValid() || surface.index >= m_renderSurfaces.size())
+	{
+		return;
+	}
+	FRenderSurfaceSlot& slot = m_renderSurfaces[surface.index];
+	if (slot.generation != surface.generation || slot.pSurface == nullptr)
+	{
+		return;
+	}
+	slot.pSurface.reset();
+	if (++slot.generation == 0)
+	{
+		slot.generation = 1;
+	}
+}
+
+IUIRenderSurface* CCryFairyGuiSystem::ResolveRenderSurface(
+	SFairyGuiRenderSurfaceHandle surface)
+{
+	if (!surface.IsValid() || surface.index >= m_renderSurfaces.size())
+	{
+		return nullptr;
+	}
+	FRenderSurfaceSlot& slot = m_renderSurfaces[surface.index];
+	return slot.generation == surface.generation ? slot.pSurface.get() : nullptr;
+}
+
 SFairyGuiRuntimeStats CCryFairyGuiSystem::GetRuntimeStats() const
 {
 	SFairyGuiRuntimeStats stats;
@@ -707,6 +1153,12 @@ SFairyGuiRuntimeStats CCryFairyGuiSystem::GetRuntimeStats() const
 	stats.livePackageCount = static_cast<uint32_t>(m_packages.EntryCount());
 	stats.shuttingDown = m_shuttingDown;
 	stats.imeCompositionActive = m_inputMethodBridge.IsComposing();
+	stats.businessEventListenerCount = static_cast<uint32_t>(m_businessEvents.ListenerCount());
+	stats.renderSurfaceCount = static_cast<uint32_t>(std::count_if(m_renderSurfaces.begin(),
+		m_renderSurfaces.end(), [](const FRenderSurfaceSlot& slot)
+		{
+			return slot.pSurface != nullptr;
+		}));
 	if (m_pInputRouter != nullptr)
 	{
 		m_pInputRouter->AccumulateRuntimeStats(stats);
@@ -782,6 +1234,7 @@ void CCryFairyGuiSystem::Update(float frameTime)
 	// rendered UI frame. During Sandbox MainUpdate the renderer's active output
 	// can be the full editor window rather than the Perspective game viewport.
 	UpdateStageMetrics(false);
+	ProcessPendingHotReloads();
 	if (m_pInputRouter != nullptr)
 	{
 		m_pInputRouter->Update();
@@ -807,9 +1260,21 @@ void CCryFairyGuiSystem::Render()
 	// ISystem::RenderBegin, after MainUpdate. Refresh once more here so both the
 	// layout metrics and the submitted frame target the Play viewport.
 	UpdateStageMetrics(true);
+	const uint64_t frameId = ++m_frameId;
+	m_renderer.BeginFrame(frameId, m_pStage->ViewportWidth(),
+		m_pStage->ViewportHeight(), m_pStage->DpiScale());
+	// UI2D consumes offscreen routes in submission order and presents the screen
+	// route last. This lets materials sample freshly rendered surfaces in the
+	// same graphics-stage execution without changing screen composition order.
+	for (FRenderSurfaceSlot& slot : m_renderSurfaces)
+	{
+		if (slot.pSurface != nullptr)
+		{
+			slot.pSurface->Render(frameId);
+		}
+	}
 	FRenderFrame frame;
-	m_pStage->BuildFrame(++m_frameId, *m_pDrawList, frame);
-	m_renderer.BeginFrame(frame.frameId, frame.viewportWidth, frame.viewportHeight, frame.dpiScale);
+	m_pStage->BuildFrame(frameId, *m_pDrawList, frame);
 	m_renderer.SubmitFrame(frame, *m_pDrawList);
 }
 
@@ -825,7 +1290,20 @@ void CCryFairyGuiSystem::Shutdown()
 		return;
 	}
 	m_shuttingDown = true;
+	if (SSystemGlobalEnvironment* const pEnv = GetCryEnvironment();
+		pEnv != nullptr && pEnv->pFileChangeMonitor != nullptr)
+	{
+		pEnv->pFileChangeMonitor->UnregisterListener(this);
+	}
+	{
+		std::lock_guard<std::mutex> lock(m_hotReloadMutex);
+		m_hotReloadPackages.clear();
+		m_registeredHotReloadPaths.clear();
+		m_pendingHotReloads.clear();
+	}
+	m_renderSurfaces.clear();
 	if (m_pContext != nullptr) m_pContext->AsyncLoads().InvalidateOwner(m_asyncOwner);
+	m_businessEvents.Reset();
 	m_inputSource.Shutdown();
 	m_inputMethodBridge.CancelComposition();
 	m_inputMethodBridge.SetConsumer({});

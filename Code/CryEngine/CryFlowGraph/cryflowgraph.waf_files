@@ -18,7 +18,6 @@
             "FlowSystem/Nodes/FlowEngineNodes.cpp",
             "FlowSystem/Nodes/FlowEntityNode.cpp",
             "FlowSystem/Nodes/FlowEnvironmentNodes.cpp",
-            "FlowSystem/Nodes/FlowFlashInvokeNode.cpp",
             "FlowSystem/Nodes/FlowGeometryNodes.cpp",
             "FlowSystem/Nodes/FlowGameVolumesNodes.cpp",
             "FlowSystem/Nodes/FlowHUDNodes.cpp",

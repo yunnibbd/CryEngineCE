@@ -178,10 +178,9 @@ enum EPrecacheType
 	Precache_Sound,
 	Precache_AudioHint,
 	Precache_VehicleXML,
-	Precache_FlashTexs,
+	Precache_UITextures,
 	Precache_Ammo,
 	Precache_BodyDamage,
-	Precache_GFX,
 	Precache_ADB,
 	Precache_ADBTagDefs,
 	Precache_Item,
@@ -200,10 +199,9 @@ const char *PRECACHE_TYPES[Precache_TOTAL] =
 	"Sounds",
 	"AudioHints",
 	"VehicleXMLs",
-	"FlashTexs",
+	"UITextures",
 	"Ammos",
 	"BodyDamages",
-	"GFXs",
 	"ADBs",
 	"ADBTagDefs",
 	"Items",
@@ -2072,15 +2070,15 @@ void CGameRules::PrecacheList(XmlNodeRef precacheListNode)
 						}
 						break;
 					}	
-				case Precache_FlashTexs:
+				case Precache_UITextures:
 					{
-						CryLog("Preload FlashTex %s", precacheItem);
+						CryLog("Preload UI texture %s", precacheItem);
 						if (IRenderer* piRenderer=gEnv->pRenderer)
 						{
 							if (TTextureInstancePtr pTextureToCache=piRenderer->EF_LoadTexture(precacheItem, (FT_NOMIPS|FT_DONT_STREAM)))
 							{
 								piRenderer->EF_PrecacheResource(pTextureToCache, 0, 0, 0, -1);
-								m_cachedFlashTextures.push_back(pTextureToCache);
+								m_cachedUITextures.push_back(pTextureToCache);
 								pTextureToCache->Release();
 							}
 						}
@@ -2132,14 +2130,6 @@ void CGameRules::PrecacheList(XmlNodeRef precacheListNode)
 								CBodyDamageManager::GetBodyDestructibilityDef(precacheItem, def);
 								pBodyDamageManager->CacheBodyDestruction(def);
 							}
-						}
-						break;
-					}
-				case Precache_GFX:
-					{
-						if (!gEnv->IsDedicated())
-						{
-							CryLog("Preload GFX %s", precacheItem);
 						}
 						break;
 					}

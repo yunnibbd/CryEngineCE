@@ -16,11 +16,54 @@
 #include "Game.h"
 #include "Actor.h"
 #include "GameRules.h"
+#include "UIManager.h"
+#include "UIMenuEvents.h"
+#include "GameUI/IGameUIService.h"
+
+namespace GameEventsMigration
+{
+const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
+	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	for (uint32_t i = 0; i < event.fieldCount; ++i)
+	{
+		if (event.pFields[i].id == id)
+			return &event.pFields[i].value;
+	}
+	return nullptr;
+}
+
+string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+{
+	const Cry::FairyGUI::SFairyGuiBusinessValue* const pValue = FindField(event, id);
+	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || pValue->pUtf8Value == nullptr)
+		return string();
+	return string(pValue->pUtf8Value, pValue->utf8Length);
+}
+
+bool ReadBool(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, bool defaultValue = false)
+{
+	const Cry::FairyGUI::SFairyGuiBusinessValue* const pValue = FindField(event, id);
+	if (pValue == nullptr)
+		return defaultValue;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Boolean)
+		return pValue->booleanValue;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+		return pValue->signedIntegerValue != 0;
+	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+		return pValue->unsignedIntegerValue != 0;
+	return defaultValue;
+}
+
+GameUI::IGameUIService* GetService()
+{
+	return g_pGame && g_pGame->GetUI() ? g_pGame->GetUI()->GetGameUIService() : nullptr;
+}
+}
 
 ////////////////////////////////////////////////////////////////////////////
 CUIGameEvents::CUIGameEvents()
-	: m_pUIEvents(NULL)
-	, m_pGameFramework(NULL)
+	: m_pGameFramework(NULL)
 	, m_pLevelSystem(NULL)
 {
 }
@@ -28,9 +71,6 @@ CUIGameEvents::CUIGameEvents()
 ////////////////////////////////////////////////////////////////////////////
 void CUIGameEvents::InitEventSystem()
 {
-	if (!gEnv->pFlashUI)
-		return;
-
 	m_pGameFramework = gEnv->pGameFramework;
 	m_pLevelSystem = m_pGameFramework ? m_pGameFramework->GetILevelSystem() : NULL;
 
@@ -38,58 +78,54 @@ void CUIGameEvents::InitEventSystem()
 	if (!m_pLevelSystem || !m_pGameFramework)
 		return;
 
-	// events that can be sent from UI flowgraphs to this class
-	m_pUIEvents = gEnv->pFlashUI->CreateEventSystem("Game", IUIEventSystem::eEST_UI_TO_SYSTEM);
-	m_eventDispatcher.Init(m_pUIEvents, this, "CUIGameEvents");
+	if (GameUI::IGameUIService* const pService = GameEventsMigration::GetService())
 	{
-		SUIEventDesc eventDesc("LoadLevel", "Loads a level");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("Level", "Name of the Level");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Bool>  ("Server", "If true, load as Server");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_String>("GameRules", "Name of the gamerules that should be used");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnLoadLevel );
-	}
-
-	{
-		SUIEventDesc eventDesc("ReloadLevel", "Reload current level");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnReloadLevel );
-	}
-
-	{
-		SUIEventDesc eventDesc("SaveGame", "Quicksave current game");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("Resume", "If true, game will be resumed if game was paused");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnSaveGame );
-	}
-
-	{
-		SUIEventDesc eventDesc("LoadGame", "Quickload current game");
-		eventDesc.AddParam<SUIParameterDesc::eUIPT_Bool>("Resume", "If true, game will be resumed if game was paused");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnLoadGame );
-	}
-
-	{
-		SUIEventDesc eventDesc("PauseGame", "Pause the game (does not pause in mp)");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnPauseGame );
-	}
-
-	{
-		SUIEventDesc eventDesc("ResumeGame", "Resumes the game (does not pause in mp)");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnResumeGame );
-	}
-
-	{
-		SUIEventDesc eventDesc("ExitGame", "Quit the game");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnExitGame );
-	}
-
-	{
-		SUIEventDesc eventDesc("StartGame", "Starts the current game (sends the GAMEPLAY START event)");
-		m_eventDispatcher.RegisterEvent( eventDesc, &CUIGameEvents::OnStartGame );
+		m_commandSubscription = pService->Subscribe(GameUI::Event::ExecuteCommand,
+			GameUI::Schema::Command, &CUIGameEvents::OnBusinessEvent, this);
 	}
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIGameEvents::UnloadEventSystem()
 {
+	if (GameUI::IGameUIService* const pService = GameEventsMigration::GetService())
+		pService->Unsubscribe(m_commandSubscription);
+	m_commandSubscription.Reset();
+}
+
+void CUIGameEvents::OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+{
+	CUIGameEvents* const pThis = static_cast<CUIGameEvents*>(pUserData);
+	if (pThis == nullptr)
+		return;
+
+	const string command = GameEventsMigration::ReadText(event, GameUI::Field::Name);
+	if (command == "Game.LoadLevel")
+	{
+		const string levelName = GameEventsMigration::ReadText(event, GameUI::Field::LevelName);
+		const string gameRules = GameEventsMigration::ReadText(event, GameUI::Field::GameRules);
+		pThis->OnLoadLevel(levelName.c_str(),
+			GameEventsMigration::ReadBool(event, GameUI::Field::Server), gameRules.c_str());
+	}
+	else if (command == "Game.ReloadLevel") pThis->OnReloadLevel();
+	else if (command == "Game.Save") pThis->OnSaveGame(GameEventsMigration::ReadBool(event, GameUI::Field::Resume));
+	else if (command == "Game.Load") pThis->OnLoadGame(GameEventsMigration::ReadBool(event, GameUI::Field::Resume));
+	else if (command == "Game.Pause") pThis->OnPauseGame();
+	else if (command == "Game.Resume") pThis->OnResumeGame();
+	else if (command == "Game.ClosePauseMenu")
+	{
+		if (CUIMenuEvents* const pMenu = UIEvents::Get<CUIMenuEvents>())
+			pMenu->DisplayIngameMenu(false);
+	}
+	else if (command == "Game.ReturnToMenu")
+	{
+		if (CUIMenuEvents* const pMenu = UIEvents::Get<CUIMenuEvents>())
+			pMenu->DisplayIngameMenu(false);
+		if (!gEnv->IsEditor() && pThis->m_pGameFramework != nullptr)
+			pThis->m_pGameFramework->ExecuteCommandNextFrame("disconnect");
+	}
+	else if (command == "Game.Exit") pThis->OnExitGame();
+	else if (command == "Game.Start") pThis->OnStartGame();
 }
 
 

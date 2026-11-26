@@ -11,7 +11,8 @@
 #include "BlendedEffect.h"
 #include "BlendNode.h"
 #include "GameCodeCoverage/GameCodeCoverageTracker.h"
-#include <CrySystem/Scaleform/IFlashUI.h>
+#include "UI/UIManager.h"
+#include "UI/GameUI/IGameUIService.h"
 #include <CryGame/IGameFramework.h>
 #include <CryMovie/IMovieSystem.h>
 
@@ -172,9 +173,15 @@ void CScreenEffects::CamShake(Vec3 rotateShake, Vec3 shiftShake, float freq, flo
 			if (pView)
 			{
 				const bool bClientActorView = pViewSystem->IsClientActorViewActive();;
-				if (gEnv->pFlashUI)
+				if (CUIManager* const pUI = g_pGame->GetUI())
 				{
-					gEnv->pFlashUI->SetHudElementsVisible(bClientActorView);
+					if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
+					{
+						const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
+							{ GameUI::Field::Enabled, Cry::FairyGUI::SFairyGuiBusinessValue::Boolean(bClientActorView) }
+						};
+						pService->Publish(GameUI::Event::HudChanged, GameUI::Schema::State, fields, CRY_ARRAY_COUNT(fields));
+					}
 				}
 
 				if (bClientActorView && shakeID == eCS_GID_Player)
@@ -314,6 +321,5 @@ void CScreenEffects::GetMemoryStatistics(ICrySizer * s)
 	s->AddContainer(m_blends);
 	s->AddContainer(m_enabledGroups);	
 }
-
 
 

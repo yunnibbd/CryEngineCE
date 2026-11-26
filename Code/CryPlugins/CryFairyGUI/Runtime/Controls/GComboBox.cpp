@@ -188,11 +188,17 @@ void CGComboBox::HandleControllerChanged(CController& controller)
 void CGComboBox::SetDropdown(std::unique_ptr<CGObject> dropdown, CGList* pList,
 	FDropdownItemFactory itemFactory)
 {
-	if (m_pDropdownList != nullptr && m_dropdownChangedListener.IsValid())
-		m_pDropdownList->RemoveEventListener(m_dropdownChangedListener);
+	if (CGList* const pPreviousList = ResolveDropdownList();
+		pPreviousList != nullptr && m_dropdownChangedListener.IsValid())
+	{
+		pPreviousList->RemoveEventListener(m_dropdownChangedListener);
+	}
 	m_ownedDropdown = std::move(dropdown);
 	m_pDropdown = m_ownedDropdown.get();
 	m_pDropdownList = pList;
+	m_dropdownHandle = m_pDropdown != nullptr ? m_pDropdown->GetHandle() : SFairyGuiObjectHandle{};
+	m_dropdownListHandle = m_pDropdownList != nullptr
+		? m_pDropdownList->GetHandle() : SFairyGuiObjectHandle{};
 	m_dropdownItemFactory = std::move(itemFactory);
 	m_dropdownChangedListener.Reset();
 	m_dropdownItemsDirty = true;
@@ -218,9 +224,11 @@ void CGComboBox::SetDropdown(std::unique_ptr<CGObject> dropdown, CGList* pList,
 bool CGComboBox::RefreshDropdownItems()
 {
 	if (!m_dropdownItemsDirty) return true;
-	if (m_pDropdownList == nullptr) return true;
-	while (m_pDropdownList->ChildCount() > 0)
-		m_pDropdownList->RemoveChild(m_pDropdownList->ChildAt(m_pDropdownList->ChildCount() - 1));
+	CGList* const pDropdownList = ResolveDropdownList();
+	CGObject* const pDropdown = ResolveDropdown();
+	if (pDropdownList == nullptr) return true;
+	while (pDropdownList->ChildCount() > 0)
+		pDropdownList->RemoveChild(pDropdownList->ChildAt(pDropdownList->ChildCount() - 1));
 	for (size_t index = 0; index < m_items.size(); ++index)
 	{
 		std::unique_ptr<CGObject> item = m_dropdownItemFactory ? m_dropdownItemFactory() : nullptr;
@@ -228,26 +236,26 @@ bool CGComboBox::RefreshDropdownItems()
 		item->SetText(m_items[index].c_str());
 		item->SetIcon(index < m_icons.size() ? m_icons[index].c_str() : "");
 		item->SetName(index < m_values.size() ? m_values[index] : std::string{});
-		if (!m_pDropdownList->AddChild(std::move(item))) return false;
+		if (!pDropdownList->AddChild(std::move(item))) return false;
 	}
-	m_pDropdownList->LayoutItems();
-	if (m_pDropdown != nullptr)
+	pDropdownList->LayoutItems();
+	if (pDropdown != nullptr)
 	{
 		const float dropdownWidth = Size().x;
 		const float listWidth = std::max(0.0f, dropdownWidth - m_dropdownWidthDelta);
 		float listHeight = 0.0f;
-		if (m_pDropdownList->ChildCount() > 0)
+		if (pDropdownList->ChildCount() > 0)
 		{
 			const size_t visibleCount = std::min(static_cast<size_t>(m_visibleItemCount),
-				m_pDropdownList->ChildCount());
-			listHeight = m_pDropdownList->ChildAt(0)->Size().y * visibleCount;
+				pDropdownList->ChildCount());
+			listHeight = pDropdownList->ChildAt(0)->Size().y * visibleCount;
 		}
-		m_pDropdown->SetSize(dropdownWidth, m_pDropdown->Size().y);
-		m_pDropdownList->SetSize(listWidth, listHeight);
+		pDropdown->SetSize(dropdownWidth, pDropdown->Size().y);
+		pDropdownList->SetSize(listWidth, listHeight);
 		// The list keeps all items so a scroll pane can reach the remaining
 		// entries, but the popup viewport must expose at most visibleItemCount.
-		m_pDropdownList->SetClipToBounds(true);
-		if (auto* pDropdownComponent = dynamic_cast<CGComponent*>(m_pDropdown))
+		pDropdownList->SetClipToBounds(true);
+		if (auto* pDropdownComponent = dynamic_cast<CGComponent*>(pDropdown))
 			pDropdownComponent->ResolveRelations();
 	}
 	m_dropdownItemsDirty = false;
@@ -259,19 +267,25 @@ void CGComboBox::OnClick(SFairyGuiEvent& event, void* pUserData)
 	auto* comboBox = static_cast<CGComboBox*>(pUserData);
 	if (comboBox->m_items.empty()) return;
 	CGRoot* pRoot = CGRoot::FindFor(comboBox);
-	if (pRoot != nullptr && comboBox->m_pDropdown != nullptr)
+	CGObject* pDropdown = comboBox->ResolveDropdown();
+	CGList* pDropdownList = comboBox->ResolveDropdownList();
+	if (pRoot != nullptr && pDropdown != nullptr)
 	{
-		if (pRoot->IsPopupShown(comboBox->m_pDropdown)) pRoot->HidePopup(comboBox->m_pDropdown);
+		if (pRoot->IsPopupShown(pDropdown)) pRoot->HidePopup(pDropdown);
 		else
 		{
 			if (!comboBox->RefreshDropdownItems()) return;
-			if (comboBox->m_pDropdownList != nullptr)
-				comboBox->m_pDropdownList->SetSelectedIndexSilently(-1);
+			if (pDropdownList != nullptr)
+				pDropdownList->SetSelectedIndexSilently(-1);
 			if (comboBox->m_ownedDropdown)
+			{
 				comboBox->m_pDropdown = pRoot->ShowPopup(std::move(comboBox->m_ownedDropdown), comboBox,
 					comboBox->m_popupDirection == 2 ? EPopupDirection::Up
 					: comboBox->m_popupDirection == 1 ? EPopupDirection::Down : EPopupDirection::Auto);
-			else pRoot->ShowPopup(comboBox->m_pDropdown, comboBox,
+				comboBox->m_dropdownHandle = comboBox->m_pDropdown != nullptr
+					? comboBox->m_pDropdown->GetHandle() : SFairyGuiObjectHandle{};
+			}
+			else pRoot->ShowPopup(pDropdown, comboBox,
 				comboBox->m_popupDirection == 2 ? EPopupDirection::Up
 				: comboBox->m_popupDirection == 1 ? EPopupDirection::Down : EPopupDirection::Auto);
 		}
@@ -282,25 +296,40 @@ void CGComboBox::OnClick(SFairyGuiEvent& event, void* pUserData)
 void CGComboBox::OnDropdownChanged(SFairyGuiEvent&, void* pUserData)
 {
 	auto* comboBox = static_cast<CGComboBox*>(pUserData);
-	if (comboBox->m_pDropdownList == nullptr) return;
-	comboBox->SetSelectedIndex(comboBox->m_pDropdownList->SelectedIndex(), true);
-	if (CGRoot* pRoot = CGRoot::FindFor(comboBox)) pRoot->HidePopup(comboBox->m_pDropdown);
+	CGList* const pDropdownList = comboBox->ResolveDropdownList();
+	if (pDropdownList == nullptr) return;
+	comboBox->SetSelectedIndex(pDropdownList->SelectedIndex(), true);
+	if (CGRoot* pRoot = CGRoot::FindFor(comboBox)) pRoot->HidePopup(comboBox->ResolveDropdown());
+}
+
+CGObject* CGComboBox::ResolveDropdown() const
+{
+	return Context().Objects().ResolveAs<CGObject>(m_dropdownHandle);
+}
+
+CGList* CGComboBox::ResolveDropdownList() const
+{
+	return Context().Objects().ResolveAs<CGList>(m_dropdownListHandle);
 }
 
 void CGComboBox::OnDispose()
 {
-	if (m_pDropdownList != nullptr && m_dropdownChangedListener.IsValid())
-		m_pDropdownList->RemoveEventListener(m_dropdownChangedListener);
+	CGList* const pDropdownList = ResolveDropdownList();
+	CGObject* const pDropdown = ResolveDropdown();
+	if (pDropdownList != nullptr && m_dropdownChangedListener.IsValid())
+		pDropdownList->RemoveEventListener(m_dropdownChangedListener);
 	m_dropdownChangedListener.Reset();
 	if (CGRoot* pRoot = CGRoot::FindFor(this))
 	{
-		pRoot->HidePopup(m_pDropdown);
-		if (m_pDropdown != nullptr && m_pDropdown->Parent() == pRoot)
-			pRoot->RemoveChild(m_pDropdown);
+		pRoot->HidePopup(pDropdown);
+		if (pDropdown != nullptr && pDropdown->Parent() == pRoot)
+			pRoot->RemoveChild(pDropdown);
 	}
 	m_ownedDropdown.reset();
 	m_pDropdown = nullptr;
 	m_pDropdownList = nullptr;
+	m_dropdownHandle.Reset();
+	m_dropdownListHandle.Reset();
 	m_dropdownItemFactory = {};
 	CGComponent::OnDispose();
 }

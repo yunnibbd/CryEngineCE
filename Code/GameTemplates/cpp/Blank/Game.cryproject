@@ -31,10 +31,6 @@
                 "path": "CryDefaultEntities"
             },
             {
-                "type": "EType::Native",
-                "path": "CryScaleformSchematyc"
-            },
-            {
                 "type": "EPluginType::Native",
                 "path": "CrySensorSystem"
             },

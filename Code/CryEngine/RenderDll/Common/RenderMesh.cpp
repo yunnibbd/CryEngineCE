@@ -5161,15 +5161,9 @@ void CRenderMesh::Render(CRenderObject* pObj, const SRenderingPassInfo& passInfo
 		}
 	}
 
-	int nList = EFSLIST_GENERAL;
-	if (pObj->m_ObjFlags & FOB_RENDER_AFTER_POSTPROCESSING)
-	{
-		// Check for mesh conditions regarding post processing
-		if ((CRenderer::CV_r_PostProcess > 0) && (CRenderer::CV_r_PostProcessHUD3D > 0))
-			AddHUDRenderElement(pObj, pMaterial, passInfo);
-
-		return;
-	}
+	const int nList = (pObj->m_ObjFlags & FOB_RENDER_AFTER_POSTPROCESSING)
+		? EFSLIST_AFTER_POSTPROCESS
+		: EFSLIST_GENERAL;
 
 	const int nAW = (pObj->m_ObjFlags & FOB_AFTER_WATER) || (pObj->m_ObjFlags & FOB_NEAREST) ? 1 : 0;
 
@@ -5227,32 +5221,6 @@ void CRenderMesh::Render(CRenderObject* pObj, const SRenderingPassInfo& passInfo
 		passInfo.GetRenderView()->AddRenderObject(pREMesh, ShaderItem, pObj, passInfo, nList, nAW);
 
 		pPrevChunk = pChunk;
-	}
-}
-
-void CRenderMesh::AddHUDRenderElement(CRenderObject* pObj, IMaterial* pMaterial, const SRenderingPassInfo& passInfo)
-{
-	EPostEffectID postEffectID = EPostEffectID::HUD3D;
-	SRenderObjData* pOD        = pObj->GetObjData();
-
-	if (pOD)
-	{
-		if (pOD->m_nCustomFlags & COB_CUSTOM_POST_EFFECT)
-		{
-			postEffectID = (EPostEffectID)pOD->m_nCustomData;
-		}
-	}
-	CPostEffect* pPostEffect   = PostEffectMgr()->GetEffect(postEffectID);
-	TRenderChunkArray* pChunks = &m_Chunks;
-	const uint32 ni            = (uint32)pChunks->size();
-
-	for (uint32 i = 0; i < ni; i++)
-	{
-		CRenderChunk* pChunk      = &pChunks->at(i);
-		CRenderElement* pREMesh = pChunk->pRE;
-		SShaderItem* pShaderItem  = &pMaterial->GetShaderItem(pChunk->m_nMatID);
-
-		pPostEffect->AddRE(pREMesh, pShaderItem, pObj, passInfo);
 	}
 }
 
@@ -5418,20 +5386,6 @@ void CRenderMesh::ClearJobResources()
 			gEnv->pJobManager->WaitForJob(rJobEntry.jobState);
 		}
 		m_meshSubSetRenderMeshJobs[i].reset_container();
-	}
-}
-
-////////////////////////////////////////////////////////////////////////////////////////////////////
-////////////////////////////////////////////////////////////////////////////////////////////////////
-void CHud3D::AddRE(const CRenderElement* re, const SShaderItem* pShaderItem, CRenderObject* pObj, const SRenderingPassInfo& passInfo)
-{
-	// Main thread
-	const uint32 nThreadID = gRenDev->GetMainThreadID();
-	// Only add valid render elements
-	if (!passInfo.IsRecursivePass() && re && pObj && pShaderItem && pShaderItem->m_pShaderResources)
-	{
-		SHudData pHudData(re, pShaderItem, (const CShaderResources*)pShaderItem->m_pShaderResources, pObj);
-		m_pRenderData[nThreadID].push_back(pHudData);
 	}
 }
 

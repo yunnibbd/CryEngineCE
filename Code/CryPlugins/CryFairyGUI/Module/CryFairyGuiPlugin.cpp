@@ -68,9 +68,6 @@ bool CCryFairyGuiPlugin::Initialize(SSystemGlobalEnvironment& env, const SSystem
 		REGISTER_COMMAND("fgui_stats", &CCryFairyGuiPlugin::CommandPrintStats,
 			VF_NULL, "Print the current FairyGUI runtime lifecycle and render counters");
 	}
-	EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, true);
-	EnableUpdate(IEnginePlugin::EUpdateStep::BeforeRender, true);
-	EnableUpdate(IEnginePlugin::EUpdateStep::AfterRender, true);
 	CryLogAlways("[FairyGUI] C++ runtime initialized");
 	return true;
 }
@@ -79,7 +76,18 @@ void CCryFairyGuiPlugin::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT
 {
 	(void)wparam;
 	(void)lparam;
-	if (event == ESYSTEM_EVENT_FULL_SHUTDOWN || event == ESYSTEM_EVENT_FAST_SHUTDOWN)
+	if (event == ESYSTEM_EVENT_GAME_POST_INIT_DONE)
+	{
+		// Native plug-ins are registered with the engine update scheduler only
+		// after Initialize() returns. Re-enable every FairyGUI update phase at the
+		// post-init boundary so GameLauncher and Sandbox both advance and present
+		// the runtime even when the plug-in was loaded during system bootstrap.
+		EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, true);
+		EnableUpdate(IEnginePlugin::EUpdateStep::BeforeRender, true);
+		EnableUpdate(IEnginePlugin::EUpdateStep::AfterRender, true);
+		CryLogAlways("[FairyGUI] Runtime update and render callbacks enabled");
+	}
+	else if (event == ESYSTEM_EVENT_FULL_SHUTDOWN || event == ESYSTEM_EVENT_FAST_SHUTDOWN)
 	{
 		EnableUpdate(IEnginePlugin::EUpdateStep::MainUpdate, false);
 		EnableUpdate(IEnginePlugin::EUpdateStep::BeforeRender, false);
@@ -169,11 +177,12 @@ void CCryFairyGuiPlugin::CommandPrintStats(IConsoleCmdArgs*)
 	}
 	const SFairyGuiRuntimeStats stats = s_pInstance->m_pSystem->GetRuntimeStats();
 	CryLogAlways(
-		"[FairyGUI] frame=%llu objects=%u packages=%u textures=%u listeners=%u "
+		"[FairyGUI] frame=%llu objects=%u packages=%u textures=%u listeners=%u businessListeners=%u "
 		"tweens=%u transitions=%u timers=%u async=%u input=%u pointers=%u captures=%u "
 		"movieClips=%u focus=%u drag=%u ime=%u draws=%u vertices=%u indices=%u shuttingDown=%u",
 		static_cast<unsigned long long>(stats.frameId), stats.liveObjectCount,
 		stats.livePackageCount, stats.textureCount, stats.listenerCount,
+		stats.businessEventListenerCount,
 		stats.activeTweenCount, stats.activeTransitionCount, stats.activeTimerCount,
 		stats.pendingAsyncLoadCount, stats.queuedInputCount, stats.pointerStateCount,
 		stats.pointerCaptureCount, stats.movieClipCount, stats.hasFocus ? 1u : 0u,

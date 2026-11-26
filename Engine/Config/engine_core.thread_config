@@ -84,7 +84,6 @@ StackSizeKB:
 		<Thread name ="ShaderCompile" Affinity="6"/>
 		
 		<!-- [SYSTEM] -->
-		<Thread name ="GFxMeshCacheReset"/>		
 		<Thread name ="MTrace NetPump" StackSizeKB="64"/>
 		<Thread name ="NotificationNetwork"/>
 		<Thread name ="ReplayRecord" Affinity="6"/>
@@ -167,10 +166,6 @@ StackSizeKB:
 		<!-- [VOXEL]-->
 		<Thread name ="VoxelStreamingWorker_*" Priority="Below_Normal"/>
 		
-		<!-- [SCALEFORM][3rd Party] -->
-		<Thread name ="GFxVideo_SoundUpdate" DisablePriorityBoost="ignore" StackSizeKB="16"/>	
-		<Thread name ="GFxVideo_Decoder" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>	
-		<Thread name ="GFxVideo_Reader" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>	
 	</Platform> 
 
 	<!-- ============= -->
@@ -197,7 +192,6 @@ StackSizeKB:
 		<Thread name ="SceVideoOutAuxEqueue" Affinity="4,5" Priority="Above_Normal" />
 
 		<!-- [SYSTEM] -->
-		<Thread name ="GFxMeshCacheReset"/>
 		<Thread name ="MTrace NetPump" Priority="25"/>
 		<Thread name ="NotificationNetwork"/>
 		<Thread name ="ReplayRecord"/>
@@ -278,10 +272,6 @@ StackSizeKB:
 		<!-- [VOXEL]-->
 		<Thread name ="VoxelStreamingWorker_*" Priority="Below_Normal"/>
 
-		<!-- [SCALEFORM][3rd Party] -->
-		<Thread name ="GFxVideo_SoundUpdate" Affinity="5" Priority="time_critical" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>
-		<Thread name ="GFxVideo_Decoder" Affinity="5" Priority="highest" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>
-		<Thread name ="GFxVideo_Reader" Affinity="6" Priority="highest" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>
 	</Platform>
 
 	<!-- ============ -->
@@ -309,7 +299,6 @@ StackSizeKB:
 		<Thread name ="ShaderCompile"/>	
 
 		<!-- [SYSTEM] -->
-		<Thread name ="GFxMeshCacheReset"/>		
 		<Thread name ="MTrace NetPump" Priority="25" StackSizeKB="64"/>		
 		<Thread name ="NotificationNetwork"/>
 		<Thread name ="ReplayRecord"/>		
@@ -379,13 +368,6 @@ StackSizeKB:
 		<!-- [VOXEL]-->
 		<Thread name ="VoxelStreamingWorker_*" Priority="Below_Normal"/>		
 		
-		<!-- [SCALEFORM][3rd Party] -->
-		<Thread name ="GFxVideo_SoundUpdate" Affinity="ignore" Priority="highest" DisablePriorityBoost="ignore" StackSizeKB="16"/>	
-		
-		<!-- Special case to add additional decoder threads with an increase incremental number. "GFxVideo_Decoder_0" sets thread priority for all other decoder threads-->
-		<!-- Wildcards such as GFxVideo_Decoder_* is not allowed for video threads -->
-		<Thread name ="GFxVideo_Decoder_0" Affinity="ignore" Priority="normal" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>	
-		<Thread name ="GFxVideo_Decoder_1" Affinity="ignore" Priority="normal" DisablePriorityBoost="ignore" StackSizeKB="ignore"/>	
 	</Platform>
 	
 	<!-- ============ -->
@@ -427,7 +409,6 @@ StackSizeKB:
 		<Thread name ="ShaderCompile"/>
 
 		<!-- [SYSTEM] -->
-		<Thread name ="GFxMeshCacheReset"/>
 		<Thread name ="MTrace NetPump" Priority="25" StackSizeKB="64"/>
 		<Thread name ="NotificationNetwork"/>
 		<Thread name ="ReplayRecord"/>
@@ -514,7 +495,6 @@ StackSizeKB:
 		<Thread name ="ShaderCompile"/>
 
 		<!-- [SYSTEM] -->
-		<Thread name ="GFxMeshCacheReset"/>
 		<Thread name ="MTrace NetPump" Priority="25" StackSizeKB="64"/>
 		<Thread name ="NotificationNetwork"/>
 		<Thread name ="ReplayRecord"/>
