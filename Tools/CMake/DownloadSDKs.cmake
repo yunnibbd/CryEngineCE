@@ -63,6 +63,23 @@ if(NOT extract_code EQUAL 0)
 	file(REMOVE_RECURSE "${sdk_staging}")
 	message(FATAL_ERROR "Could not extract native SDKs from ${sdk_source}")
 endif()
+# Drop managed tools and bindings from the native SDKs.
+file(REMOVE
+	"${sdk_staging}/Brofiler/Brofiler.exe"
+	"${sdk_staging}/Brofiler/Brofiler.exe.config"
+	"${sdk_staging}/Brofiler/Brofiler.pdb"
+)
+file(REMOVE_RECURSE
+	"${sdk_staging}/zlib-1.2.11/contrib/dotzlib"
+	"${sdk_staging}/SDL_mixer/external/mpg123-1.25.6/ports/MSVC++/2008clr"
+)
+file(GLOB_RECURSE managed_sdk_sources LIST_DIRECTORIES FALSE
+	"${sdk_staging}/*.cs" "${sdk_staging}/*.csproj" "${sdk_staging}/*.mdb" "${sdk_staging}/*.nupkg")
+# Tix uses the .cs extension for Tcl color schemes.
+list(FILTER managed_sdk_sources EXCLUDE REGEX "/netgen/tix[0-9.]+/pref/")
+if(managed_sdk_sources)
+	file(REMOVE ${managed_sdk_sources})
+endif()
 foreach(sdk IN LISTS missing_sdks)
 	file(RENAME "${sdk_staging}/${sdk}" "${SDK_DIR}/${sdk}")
 endforeach()
