@@ -365,7 +365,6 @@
         <file alias="General/Pointer_Up_Tinted.ico">icons/general_Pointer_Up_Tinted.ico</file>
         <file alias="General/Project_Default.ico">icons/general_project_default.ico</file>
         <file alias="General/Project_Language_Cpp.ico">icons/general_project_language_subicon_cpp.ico</file>
-        <file alias="General/Project_Language_CSharp.ico">icons/general_project_language_subicon_csharp.ico</file>
         <file alias="General/Project_Language_Unknown.ico">icons/general_project_language_subicon_unknown.ico</file>
         <file alias="General/Project_Language_VisualScripting.ico">icons/general_project_language_subicon_visualscripting.ico</file>
 		<file alias="General/Project_Browser_startup_project_badge.ico">icons/project_browser_startup_project_badge.ico</file>

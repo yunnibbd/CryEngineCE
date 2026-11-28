@@ -3,14 +3,6 @@ try(cbt.form.close()) catch()
 global cbt = undefined
 gc()
 
-try(
-	projectRoot = csexport.get_root_path()
-	dotNet.loadAssembly (projectRoot + "/Tools/CryMaxTools/Model/CodersLab.Windows.Controls.TreeView.dll")
-) catch (
-	messageBox ("ERROR: Cannot find required library: " + projectRoot + "/Tools/CryMaxTools/Model/CodersLab.Windows.Controls.TreeView.dll")
-	return()
-)
-
 function cryBreakablesRemoveCallbacks =
 (
 	try(
@@ -142,7 +134,9 @@ dnTreeView.Font = theFont
 	form = dotNetObject "maxCustomControls.maxform" name:"form" pos:[0,0],
 
 	crySplit = dotNetObject "System.Windows.Forms.SplitContainer" name:"crySplit",
-	tvObjList = dotNetObject "CodersLab.Windows.Controls.TreeView" name:"tvObjList",
+	tvObjList = dotNetObject "System.Windows.Forms.TreeView" name:"tvObjList",
+	treeSelection = dotNetObject "System.Collections.ArrayList",
+	treeSelectionAnchor = undefined,
 	panLeftPanel = dotNetObject "System.Windows.Forms.Panel" name:"panLeftPanel",
 	panRightPanel = dotNetObject "System.Windows.Forms.Panel" name:"panRightPanel",
 	
@@ -273,9 +267,9 @@ dnTreeView.Font = theFont
 		dgMatList.SuspendLayout()
 		dgMatList.Rows.Clear()
 		
-		for i=0 to (tvObjList.SelectedNodes.count-1) do
+		for i=0 to (treeSelection.count-1) do
 		(
-			local obj = (tvObjList.SelectedNodes.item i).tag.value
+			local obj = (treeSelection.item i).tag.value
 			if (isValidNode obj) then
 			(
 				local mat = obj.material
@@ -401,9 +395,9 @@ dnTreeView.Font = theFont
 	function refreshUDPBox =
 	(
 		local sUdp = ""
-		if tvObjList.selectedNodes.count == 1 then
+		if treeSelection.count == 1 then
 		(
-			obj = (tvObjList.selectedNodes.item(0)).tag.value
+			obj = (treeSelection.item(0)).tag.value
 			sUdp = getUserPropBuffer obj
 		) else (
 			
@@ -420,7 +414,7 @@ dnTreeView.Font = theFont
 
 		dgObjProps.suspendLayout()
 
-		if tvObjList.selectedNodes.count <= 1 then
+		if treeSelection.count <= 1 then
 		(
 			local thisUDP = #()
 			local obj = undefined
@@ -428,12 +422,12 @@ dnTreeView.Font = theFont
 			local objName = ""
 			local sUdp = ""
 
-			if tvObjList.selectedNodes.count == 1 then
+			if treeSelection.count == 1 then
 			(
-				if (tvObjList.selectedNodes.item(0) == (tvObjList.nodes.item 0)) then
+				if (treeSelection.item(0) == (tvObjList.nodes.item 0)) then
 					return()
 
-				obj = (tvObjList.selectedNodes.item(0)).tag.value
+				obj = (treeSelection.item(0)).tag.value
 				type = getObjectType obj
 				objName = obj.name
 				sUdp = getUserPropBuffer obj
@@ -512,7 +506,7 @@ dnTreeView.Font = theFont
 			)
 			
 		) else (
-			local firstType = getObjectType (tvObjList.selectedNodes.item 0).tag.value
+			local firstType = getObjectType (treeSelection.item 0).tag.value
 			makeDataGridView firstType
 
 			tbUDPBox.backColor = clrStyle[2].backColor
@@ -523,9 +517,9 @@ dnTreeView.Font = theFont
 			local summaryUDPVals = #()
 			local flatUDPKeys = firstType.udpKeys
 			-- first, get all the struct labels/types that we need in an array
-			for i=0 to (tvObjList.selectedNodes.count-1) do
+			for i=0 to (treeSelection.count-1) do
 			(
-				obj = (tvObjList.selectedNodes.item(i)).tag.value
+				obj = (treeSelection.item(i)).tag.value
 				local type = getObjectType obj
 				for k=1 to type.udpKeys.count do
 				(
@@ -673,6 +667,7 @@ dnTreeView.Font = theFont
 	function setTreeNodeColor treeNode =
 	(
 		treeNode.ForeColor = undefined
+		treeNode.BackColor = dNColor.Empty
 
 		if treeNode.tag.value != "" then
 		(
@@ -681,6 +676,12 @@ dnTreeView.Font = theFont
 		
 			if ((treeNode.tag.value).isHidden == true) then
 				treeNode.ForeColor = dNColor.fromArgb 200 0 0 --clrStyle[5].foreColor
+		)
+		if (treeSelection.IndexOf treeNode) >= 0 then
+		(
+			local colors = dotNetClass "System.Drawing.SystemColors"
+			treeNode.BackColor = colors.Highlight
+			treeNode.ForeColor = colors.HighlightText
 		)
 	),
 	
@@ -761,7 +762,7 @@ dnTreeView.Font = theFont
 			(
 				if (treeNodes[i]).Tag.value == obj then
 				(
-					tvObjList.SelectedNodes.Add(treeNodes[i])
+					treeSelection.Add(treeNodes[i])
 					break
 				)
 			)
@@ -770,10 +771,10 @@ dnTreeView.Font = theFont
 
 	function expandTreeView =
 	(
-		for i = 0 to (tvObjList.selectedNodes.count-1) do
+		for i = 0 to (treeSelection.count-1) do
 		(
-			(tvObjList.selectedNodes.item(i)).expandAll()
-			thisParent = (tvObjList.selectedNodes.item(i)).parent
+			(treeSelection.item(i)).expandAll()
+			thisParent = (treeSelection.item(i)).parent
 			while thisParent != (tvObjList.nodes.item 0) do
 			(
 				thisParent.expandAll()
@@ -781,7 +782,7 @@ dnTreeView.Font = theFont
 			)
 		)
 		bExpandTree=true
-		if tvObjList.SelectedNodes.count > 0 then
+		if treeSelection.count > 0 then
 		(
 			if tvLastTopNode == undefined then
 				tvLastTopNode = tvObjList.Nodes.Item 0
@@ -791,13 +792,68 @@ dnTreeView.Font = theFont
 		tvExpanding = false
 	),
 	
+	function selectTreeNode treeNode =
+	(
+		if treeNode == undefined then return()
+
+		local previous = treeSelection.Clone()
+		local rootNode = tvObjList.Nodes.Item 0
+		local oldIndex = treeSelection.IndexOf treeNode
+		if treeNode == rootNode then
+		(
+			treeSelection.Clear()
+			treeSelection.Add treeNode
+			treeSelectionAnchor = treeNode
+		)
+		else if keyboard.shiftPressed and treeSelectionAnchor != undefined then
+		(
+			local span = #()
+			local nextNode = treeSelectionAnchor
+			while nextNode != undefined and nextNode != treeNode do
+			(
+				append span nextNode
+				nextNode = nextNode.NextVisibleNode
+			)
+			if nextNode == undefined then
+			(
+				span = #()
+				nextNode = treeSelectionAnchor
+				while nextNode != undefined and nextNode != treeNode do
+				(
+					append span nextNode
+					nextNode = nextNode.PrevVisibleNode
+				)
+			)
+			treeSelection.Clear()
+			if nextNode != undefined then
+				for node in span where node != rootNode do treeSelection.Add node
+			treeSelection.Add treeNode
+		)
+		else
+		(
+			if keyboard.controlPressed and oldIndex >= 0 then
+				treeSelection.RemoveAt oldIndex
+			else
+			(
+				if not keyboard.controlPressed then treeSelection.Clear()
+				treeSelection.Remove rootNode
+				treeSelection.Add treeNode
+			)
+			treeSelectionAnchor = treeNode
+		)
+
+		for i = 0 to (previous.count - 1) do setTreeNodeColor (previous.item i)
+		for i = 0 to (treeSelection.count - 1) do setTreeNodeColor (treeSelection.item i)
+	),
+
 	function refreshTreeView =
 	(
-		tvObjList.selectedNodes.clear()
+		treeSelection.clear()
 		for i = 1 to treeNodes.count do
 			setTreeNodeColor treeNodes[i]
 
 		updateSelectedNodes()
+		for i = 0 to (treeSelection.count - 1) do setTreeNodeColor (treeSelection.item i)
 	),
 	
 	function rebuildTreeView =
@@ -806,6 +862,8 @@ dnTreeView.Font = theFont
 		tvObjList.BeginUpdate()
 		
 		tvObjList.nodes.clear()
+		treeSelection.Clear()
+		treeSelectionAnchor = undefined
 		treeNodes = #()
 		
 		local topNodes = #()
@@ -837,10 +895,10 @@ dnTreeView.Font = theFont
 	(
 		tvSelectionHandled = true
 		local selObjs = #()
-		for i = 0 to (tvObjList.SelectedNodes.count-1) do
+		for i = 0 to (treeSelection.count-1) do
 		(
-			if (tvObjList.SelectedNodes.item i) != (tvObjList.nodes.item 0) then
-				append selObjs (tvObjList.SelectedNodes.item(i)).tag.value
+			if (treeSelection.item i) != (tvObjList.nodes.item 0) then
+				append selObjs (treeSelection.item(i)).tag.value
 		)
 		try(select selObjs) catch(rebuildTreeView())
 		--selectedNodes = nodes
@@ -1521,12 +1579,12 @@ dnTreeView.Font = theFont
 			(
 				--print ("DELETE")
 				if cbt.dgObjProps.CurrentCell == undefined then
-					if selection.count > 0 then
+					if selection.count > 0 and cbt.treeSelection.count > 0 then
 					(
-						local newsel = (cbt.tvObjList.SelectedNodes.item 0).Parent
+						local newsel = (cbt.treeSelection.item 0).Parent
 						delete selection
-						cbt.tvObjList.SelectedNodes.Clear()
-						cbt.tvObjList.SelectedNodes.Add newsel
+						cbt.treeSelection.Clear()
+						cbt.treeSelection.Add newsel
 						
 						cbt.rebuildTreeView()
 						cbt.updateDataGridData()
@@ -1534,6 +1592,17 @@ dnTreeView.Font = theFont
 			)
 		)
 		dotNet.addEventHandler cbt.tvObjList "KeyUp" event_tvObjList_KeyUp
+
+		function event_tvObjList_AfterSelect arg =
+		(
+			if arg.Action == (dotNetClass "System.Windows.Forms.TreeViewAction").ByKeyboard then
+			(
+				cbt.selectTreeNode arg.Node
+				cbt.selectObjsFromList()
+				cbt.updateDataGridData()
+			)
+		)
+		dotNet.addEventHandler cbt.tvObjList "AfterSelect" event_tvObjList_AfterSelect
 		
 		function event_tvObjList_DoubleClick arg =
 		(
@@ -1569,7 +1638,7 @@ dnTreeView.Font = theFont
 					if cbt.lastHoverNode != undefined then
 						cbt.setTreeNodeColor cbt.lastHoverNode
 					
-					if tempNode.node != cbt.pickedNode then
+					if tempNode.node != undefined and tempNode.node != cbt.pickedNode then
 					(
 						if cbt.pickedNodes.IndexOf(tempNode.node) == -1 then
 						(
@@ -1621,8 +1690,13 @@ dnTreeView.Font = theFont
 
 			cbt.bMouseIsDown = true
 			cbt.dgObjProps.CurrentCell = undefined
+			if arg.button == arg.button.left and tempNode.node != undefined then
+			(
+				if keyboard.shiftPressed or keyboard.controlPressed or (cbt.treeSelection.IndexOf tempNode.node) < 0 then
+					cbt.selectTreeNode tempNode.node
+			)
 			cbt.pickedNode = tempNode.node
-			cbt.pickedNodes = cbt.tvObjList.selectedNodes
+			cbt.pickedNodes = cbt.treeSelection.Clone()
 			cbt.isDragging = false
 			cbt.tvLastTopNode = cbt.tvObjList.TopNode
 		)
@@ -1651,6 +1725,9 @@ dnTreeView.Font = theFont
 			
 			if cbt.pickedNode != undefined then
 			(
+				if not cbt.isDragging and not keyboard.shiftPressed and not keyboard.controlPressed then
+					cbt.selectTreeNode cbt.pickedNode
+
 				-- if DRAGGED
 				if cbt.isDragging and (cbt.isNodeInList tempNode.node cbt.pickedNodes) == false then
 				(
@@ -1883,7 +1960,6 @@ dnTreeView.Font = theFont
 			panLeftTVPanel.Top = panLeftButPanel.Bottom
 			
 				-- TREE VIEW
-					tvObjList.selectionMode = tvObjList.selectionMode.MultiSelect --SameLevel
 					tvObjList.showLines = true
 					tvObjList.fullRowSelect = true
 					tvObjList.hideSelection = false

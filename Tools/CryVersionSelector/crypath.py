@@ -4,7 +4,7 @@ import sys
 
 
 def get_cmake_exe_path():
-    return shutil.which('cmake') or 'cmake.exe'
+    return shutil.which('cmake')
 
 
 def get_cmake_dir():

@@ -35,7 +35,6 @@ BIN_DIRS = [
 
 # "\\\\?\\" is added to make sure copying doesn't crash on Windows
 # because the path gets too long for some files.
-# This is a requirement to copy the Mono folder on Windows.
 LONG_PATH_PREFIX = "\\\\?\\" if platform.system() == "Windows" else ""
 
 

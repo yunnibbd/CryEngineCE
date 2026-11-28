@@ -168,6 +168,7 @@ def run(project_file):
     task_list.append((
         "Creating config files...", create_config, project_file, export_path,
         bin_path, config_type))
+    task_list.append(("Checking native binaries...", verify_native_binaries, export_path, bin_path))
     if native_ui:
         task_list.append((
             "Recording native UI package contents...", write_native_ui_manifest,
@@ -446,7 +447,42 @@ def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols, nat
             continue
         destpath = os.path.normpath(os.path.join(export_path, path))
         os.makedirs(os.path.dirname(destpath), exist_ok=True)
-        shutil.copy(os.path.join(engine_path, path), destpath)
+        source = os.path.join(engine_path, path)
+        if is_pe_binary(path):
+            with open(source, "rb") as binary:
+                if has_managed_header(binary):
+                    continue
+        shutil.copy(source, destpath)
+
+
+def is_pe_binary(path):
+    return path.lower().endswith((".dll", ".exe"))
+
+
+def has_managed_header(binary):
+    dos = binary.read(64)
+    if len(dos) != 64 or dos[:2] != b"MZ":
+        return False
+    binary.seek(int.from_bytes(dos[60:64], "little"))
+    coff = binary.read(24)
+    if len(coff) != 24 or coff[:4] != b"PE\x00\x00":
+        return False
+    optional = binary.read(int.from_bytes(coff[20:22], "little"))
+    # The CLR data directory is the 15th directory in PE32 and PE32+.
+    clr = {b"\x0b\x01": 208, b"\x0b\x02": 224}.get(optional[:2])
+    return clr is not None and len(optional) >= clr + 8 and any(optional[clr:clr + 4])
+
+
+def verify_native_binaries(export_path, bin_path):
+    for directory, _, filenames in os.walk(os.path.join(export_path, bin_path)):
+        for filename in filenames:
+            path = os.path.join(directory, filename)
+            if is_retired_managed_file(os.path.relpath(path, export_path)):
+                raise ValueError("Unsupported managed file in release: {}".format(path))
+            if is_pe_binary(filename):
+                with open(path, "rb") as binary:
+                    if has_managed_header(binary):
+                        raise ValueError("Unsupported managed binary in release: {}".format(path))
 
 
 def run_command(command, silent=True):
@@ -551,12 +587,12 @@ def is_retired_ui_asset(name):
 
 
 def is_retired_managed_file(name):
-    path = name.replace("\\\\", "/").lower()
+    path = name.replace("\\", "/").lower()
     filename = path.rsplit("/", 1)[-1]
     if filename.endswith(".cryasset"):
         filename = filename[:-len(".cryasset")]
     return (
-        any(part in ("mono", "monodevelop") for part in path.split("/"))
+        any(part in ("mono", "monodevelop", "swig", "nunit") for part in path.split("/"))
         or filename.endswith((".cs", ".csproj", ".cs.txt", ".csproj.txt", ".mdb"))
         or filename == "managedsolutiontemplate.sln.txt"
         or filename.startswith(("crymonobridge.", "libcrymonobridge.", "mono-2.0", "libmono",
@@ -591,10 +627,17 @@ def copy_release_paks(src_dir, dst_dir, native_ui):
                 continue
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             with ZipFile(source) as pak:
-                retained = [entry for entry in pak.infolist()
-                            if not is_retired_managed_file(entry.filename)
-                            and not (native_ui and is_retired_ui_asset(entry.filename))]
-                if len(retained) == len(pak.infolist()):
+                entries = pak.infolist()
+                retained = []
+                for entry in entries:
+                    if is_retired_managed_file(entry.filename) or (native_ui and is_retired_ui_asset(entry.filename)):
+                        continue
+                    if is_pe_binary(entry.filename):
+                        with read_cry_pak_entry(pak, entry) as data:
+                            if has_managed_header(data):
+                                continue
+                    retained.append(entry)
+                if len(retained) == len(entries):
                     shutil.copyfile(source, destination)
                     continue
                 with NamedTemporaryFile(prefix="pak-", dir=os.path.dirname(destination), delete=False) as staged:

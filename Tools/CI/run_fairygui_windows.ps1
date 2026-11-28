@@ -5,8 +5,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
-$CMake = Join-Path $RepositoryRoot "Tools/CMake/Win32/bin/cmake.exe"
-$CTest = Join-Path $RepositoryRoot "Tools/CMake/Win32/bin/ctest.exe"
+$CMake = (Get-Command cmake.exe -CommandType Application).Source
+$CTest = Join-Path (Split-Path -Parent $CMake) "ctest.exe"
 
 function Invoke-Checked {
 	param([string]$Executable, [string[]]$Arguments)

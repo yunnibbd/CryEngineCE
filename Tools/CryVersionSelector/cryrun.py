@@ -253,6 +253,7 @@ def cmd_projgen(args, open_cmake=False):
     except Exception:
         error_project_json_decode(args.project_file)
 
+    project.validate_native_plugins()
     project_path = os.path.abspath(os.path.dirname(args.project_file))
     engine_path = crypath.get_engine_path()
 
@@ -534,19 +535,8 @@ def upgrade_identify50(project_file):
     dirname = os.path.dirname(project_file)
 
     listdir = os.listdir(os.path.join(dirname, 'Code'))
-    if all((filename in listdir) for filename in (
-            'CESharp', 'EditorApp', 'Game', 'SandboxInteraction',
-            'SandboxInteraction.sln')):
-        return ('cs', 'SandboxInteraction')
-
-    if all((filename in listdir) for filename in (
-            'CESharp', 'Game', 'Sydewinder', 'Sydewinder.sln')):
-        return ('cs', 'Sydewinder')
-
-    if all((filename in listdir) for filename in ('CESharp', 'Game')):
-        if os.path.isdir(
-                os.path.join(dirname, 'Code', 'CESharp', 'SampleApp')):
-            return ('cs', 'Blank')
+    if 'CESharp' in listdir:
+        error_managed_upgrade(project_file)
 
     if all((filename in listdir) for filename in ('Game', )):
         if os.path.isdir(os.path.join(dirname, 'Assets', 'levels', 'example')):
@@ -559,24 +549,21 @@ def upgrade_identify51(project_file):
     dirname = os.path.dirname(project_file)
 
     listdir = os.listdir(os.path.join(dirname, 'Code'))
-    if all((filename in listdir) for filename in (
-            'Game', 'SampleApp', 'SampleApp.sln')):
-        return ('cs', 'Blank')
-
-    if all((filename in listdir) for filename in (
-            'Game', 'EditorApp', 'SandboxInteraction',
-            'SandboxInteraction.sln')):
-        return ('cs', 'SandboxInteraction')
-
-    if all((filename in listdir) for filename in (
-            'Game', 'Sydewinder', 'Sydewinder.sln')):
-        return ('cs', 'Sydewinder')
+    if 'Game' in listdir and any(
+            name in listdir and name + '.sln' in listdir
+            for name in ('SampleApp', 'SandboxInteraction', 'Sydewinder')):
+        error_managed_upgrade(project_file)
 
     if all((filename in listdir) for filename in ('Game', )):
         if os.path.isdir(os.path.join(dirname, 'Assets', 'levels', 'example')):
             return ('cpp', 'Blank')
 
     return None
+
+
+def error_managed_upgrade(project_file):
+    sys.stderr.write("The legacy C# project '{}' requires migration to C++ before it can be upgraded.\n".format(project_file))
+    sys.exit(631)
 
 
 def cmd_upgrade(args):
@@ -630,7 +617,7 @@ def cmd_upgrade(args):
 
     # .bat
     for filename in (
-            basename, 'Code_CPP.bat', 'Code_CS.bat', 'Editor.bat', 'Game.bat',
+            basename, 'Code_CPP.bat', 'Editor.bat', 'Game.bat',
             'CMakeLists.txt'):
         if os.path.isfile(filename):
             backup.write(filename)

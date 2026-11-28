@@ -1,6 +1,5 @@
-CryLink is an extension which registers 'CryLink' URI to the OS and allows to handle them from the OS, editor and game.
+CryLink is an extension for creating and handling CryLink URIs in the editor and game.
 
-	* It registers a helper tool (CryLinkHelper) to the OS so links can be opened from explorer, mails etc.
 	* It provides an easy way to create links in code and to feed it with commands.
 	* A link can contain one or multiple commands
 
