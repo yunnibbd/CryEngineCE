@@ -481,26 +481,26 @@ void CSwapChainBackedRenderDisplayContext::ChangeOutputIfNecessary(bool isFullsc
 void CSwapChainBackedRenderDisplayContext::ChangeDisplayResolution(uint32_t displayWidth, uint32_t displayHeight, const SRenderViewport& vp)
 {
 	const bool hasSwapChain = m_swapChain.GetSwapChain() != nullptr;
+	SRenderViewport viewport = vp;
 	if (hasSwapChain)
+	{
 		ReleaseBackBuffers();
-	SetDisplayResolutionAndRecreateTargets(displayWidth, displayHeight, vp);
+		m_swapChain.ResizeSwapChain(CRendererCVars::CV_r_MaxFrameLatency + 1, displayWidth, displayHeight, m_fullscreen, IsMainContext());
+
+#if CRY_RENDERER_VULKAN >= 10
+		// Allocate targets once, using the extent chosen when the swapchain was created.
+		const auto& surface = m_swapChain.GetSurfaceDesc();
+		if (surface.Width != displayWidth || surface.Height != displayHeight)
+		{
+			displayWidth = viewport.width = surface.Width;
+			displayHeight = viewport.height = surface.Height;
+		}
+#endif
+	}
+	SetDisplayResolutionAndRecreateTargets(displayWidth, displayHeight, viewport);
 
 	if (hasSwapChain)
 	{
-		m_swapChain.ResizeSwapChain(CRendererCVars::CV_r_MaxFrameLatency + 1, m_DisplayWidth, m_DisplayHeight, m_fullscreen, IsMainContext());
-
-#if CRY_RENDERER_VULKAN >= 10
-		// A window can change size again while a replacement swapchain is being created.
-		const auto& surface = m_swapChain.GetSurfaceDesc();
-		if (surface.Width != m_DisplayWidth || surface.Height != m_DisplayHeight)
-		{
-			SRenderViewport actualViewport = vp;
-			actualViewport.width = surface.Width;
-			actualViewport.height = surface.Height;
-			SetDisplayResolutionAndRecreateTargets(surface.Width, surface.Height, actualViewport);
-		}
-#endif
-
 		AllocateBackBuffers();
 
 		// Update swapchain dimensions

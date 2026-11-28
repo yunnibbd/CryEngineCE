@@ -1,0 +1,28 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="entries">
+ <Label id="title" position="230,57" size="990,62" text="WEAPONS" style="classicTitle">
+  <Translation locale="zh-CN" text="武器" />
+ </Label>
+ <Label id="weaponTitle" position="230,213" size="160,36" text="Weapon" stateSource="entries" style="classicText">
+  <Translation locale="zh-CN" text="武器" />
+ </Label>
+ <List id="entries" position="391,213" size="275,36" style="classicText" choiceStepper="1" selectFirst="1" action="selectWeapon" accessibleName="Weapon" tooltip="Choose a weapon to customize">
+  <Translation locale="zh-CN" text="" tooltip="选择要定制的武器" />
+ </List>
+ <Label id="accessoryTitle" position="230,251" size="160,36" text="Attachment" stateSource="accessories" style="classicText" group="accessories" hidden="1">
+  <Translation locale="zh-CN" text="配件" />
+ </Label>
+ <List id="accessories" position="391,251" size="275,36" style="classicText" choiceStepper="1" selectFirst="1" accessibleName="Weapon attachment" group="accessories" hidden="1" tooltip="Choose an attachment">
+  <Translation locale="zh-CN" text="" tooltip="选择配件" />
+ </List>
+ <Button id="attach" position="230,289" size="210,36" text="Attach" action="attach" style="classicNavigation" group="attach" hidden="1" tooltip="Attach the selected accessory">
+  <Translation locale="zh-CN" text="安装" tooltip="安装选中的配件" />
+ </Button>
+ <Button id="detach" position="230,289" size="210,36" text="Detach" action="detach" style="classicNavigation" group="detach" hidden="1" tooltip="Detach the selected accessory">
+  <Translation locale="zh-CN" text="拆卸" tooltip="拆卸选中的配件" />
+ </Button>
+ <Button id="goBack" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="status" position="648,587" size="542,35" style="classicHint" />
+ <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+</Canvas>

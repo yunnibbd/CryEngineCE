@@ -1173,6 +1173,19 @@ bool CGameLobby::CheckDLCRequirements()
 					}
 
 					checkOk = pDLCManager->IsLevelStandard( pTrimmedLevelName );
+					if (!checkOk && gEnv->pNetwork->GetLobby()->GetLobbyServiceType() == eCLS_LAN)
+					{
+						// LAN can use levels shipped by the current project. DLC advertised
+						// by the session or registered for this level still requires ownership.
+						const ILevelInfo* pLevelInfo = g_pGame->GetIGameFramework()->GetILevelSystem()->GetLevelInfo(pLevelName);
+						if (pLevelInfo && !pLevelInfo->GetIsModLevel() && pDLCManager->GetRequiredDLCsForLevel(pLevelName) == 0)
+						{
+							const string projectRoot = PathUtil::Make(PathUtil::GetProjectFolder(), PathUtil::GetGameFolder());
+							const string projectLevels = PathUtil::ToUnixPath(PathUtil::AddSlash(PathUtil::Make(projectRoot, "levels")));
+							const string levelPath = PathUtil::ToUnixPath(pLevelInfo->GetPath());
+							checkOk = strnicmp(levelPath.c_str(), projectLevels.c_str(), projectLevels.size()) == 0;
+						}
+					}
 				}
 			}
 		}
@@ -5490,44 +5503,30 @@ void CGameLobby::SendChatMessage(bool team, const char* message)
 //static-------------------------------------------------------------------------
 void CGameLobby::CmdStartGame(IConsoleCmdArgs* pCmdArgs)
 {
-	CGameLobby *pGameLobby = g_pGame->GetGameLobby();
-	if (pGameLobby)
-	{
-		if(pGameLobby->m_server)
-		{
-			// Check if any players are connected without the required DLC
-			const int nameSize = pGameLobby->m_nameList.Size();
+	if (CGameLobby* lobby = g_pGame->GetGameLobby())
+		lobby->RequestStartGame();
+}
 
-			stack_string playersMissingDLC;
-			uint32 requiredDLCs = g_pGame->GetDLCManager()->GetRequiredDLCs();
-			for (int i=0; i<nameSize; ++i)
-			{
-				SSessionNames::SSessionName &player = pGameLobby->m_nameList.m_sessionNames[i];
-				uint32 loadedDLC = (uint32)player.m_userData[eLUD_LoadedDLCs];
-				if (!CDLCManager::MeetsDLCRequirements(requiredDLCs, loadedDLC))
-				{
-					CryLog("CGameLobby::CmdStartGame: %s does not meet DLC requirements for this game", player.m_name);
-					if (!playersMissingDLC.empty())
-					{
-						playersMissingDLC.append(", ");
-					}
-					playersMissingDLC.append(player.m_name);
-				}
-			}
+bool CGameLobby::RequestStartGame()
+{
+	if (!m_server)
+		return false;
+
+	const uint32 requiredDLC = g_pGame->GetDLCManager()->GetRequiredDLCs();
+	for (const auto& player : m_nameList.m_sessionNames)
+	{
+		if (CDLCManager::MeetsDLCRequirements(requiredDLC, player.m_userData[eLUD_LoadedDLCs]))
+			continue;
 #if !defined( _RELEASE )
-			if( !playersMissingDLC.empty() && !s_pGameLobbyCVars->gl_allowDevLevels )
-#else
-			if (!playersMissingDLC.empty())
-#endif //!defined( _RELEASE )
-			{
-				g_pGame->AddGameWarning("DlcNotAvailable", "a player does not meet DLC requirement");
-			}
-			else
-			{
-				pGameLobby->m_bSkipCountdown = true;
-			}
-		}
+		if (s_pGameLobbyCVars->gl_allowDevLevels)
+			break;
+#endif
+		CryLog("CGameLobby::RequestStartGame: %s does not meet DLC requirements", player.m_name);
+		g_pGame->AddGameWarning("DlcNotAvailable", "a player does not meet DLC requirement");
+		return false;
 	}
+	m_bSkipCountdown = true;
+	return true;
 }
 
 //static-------------------------------------------------------------------------

@@ -5,7 +5,7 @@
 #include "GameUI/GameUIContracts.h"
 
 #include <CryEntitySystem/IEntitySystem.h>
-#include <CryFairyGUI/Interface/FairyGuiHandles.h>
+#include <CryGameUI/Interface/ICryGameUI.h>
 
 class CUIEntityTag final
 	: public IUIGameEventSystem
@@ -24,10 +24,10 @@ public:
 	struct STagInfo
 	{
 		STagInfo(EntityId ownerId, const string& index, const string& resourceName,
-			const Vec3& offset, Cry::FairyGUI::SFairyGuiObjectHandle object,
+			const Vec3& offset, Cry::GameUI::CanvasId canvas,
 			bool scale, const Vec3& currentPosition, bool attachedToCamera)
 			: OwnerId(ownerId), Index(index), ResourceName(resourceName), Offset(offset),
-			  CurrentPosition(currentPosition), Object(object), ScaleWithDistance(scale),
+			  CurrentPosition(currentPosition), Canvas(canvas), ScaleWithDistance(scale),
 			  AttachedToCamera(attachedToCamera)
 		{}
 
@@ -36,7 +36,7 @@ public:
 		string ResourceName;
 		Vec3 Offset = ZERO;
 		Vec3 CurrentPosition = ZERO;
-		Cry::FairyGUI::SFairyGuiObjectHandle Object;
+		Cry::GameUI::CanvasId Canvas;
 		bool ScaleWithDistance = false;
 		bool AttachedToCamera = false;
 		float LerpSpeed = 0.0f;
@@ -46,7 +46,7 @@ public:
 	const STagInfo* GetTagInfo(EntityId entityId, const string& tagIndex) const;
 
 private:
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event,
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event,
 		void* pUserData);
 	bool AddTaggedEntity(EntityId entityId, const char* resourceName,
 		const Vec3& offset, const char* index, bool scale, bool attachedToCamera);
@@ -59,6 +59,6 @@ private:
 	Vec3 AddOffset(const Matrix34& cameraMatrix, const Vec3& position,
 		const Vec3& offset, bool relativeToCamera) const;
 
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 	std::vector<STagInfo> m_tags;
 };

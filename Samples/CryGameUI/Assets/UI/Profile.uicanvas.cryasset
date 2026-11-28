@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="3bdada28-dfc7-4ee8-a2bd-6d716847ac59">
+ <Files><File path="Profile.uicanvas"/></Files>
+ <Dependencies><Path usageCount="1">UI/Menu.uistyle</Path></Dependencies>
+</AssetMetadata>

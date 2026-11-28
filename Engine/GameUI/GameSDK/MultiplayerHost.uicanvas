@@ -1,0 +1,50 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="playerName">
+ <Label id="title" position="230,57" size="990,62" text="HOST SERVER" style="classicTitle">
+  <Translation locale="zh-CN" text="创建服务器" />
+ </Label>
+ <Label id="playerTitle" position="230,148" size="160,36" text="Player name" stateSource="playerName" style="classicText">
+  <Translation locale="zh-CN" text="玩家名称" />
+ </Label>
+ <TextField id="playerName" position="439,151" size="424,28" style="classicField" bind="lobby.playerName" bindType="text" accessibleName="Player name" tooltip="Player name for Multiplayer">
+  <Translation locale="zh-CN" text="" tooltip="设置多人游戏中的玩家名称" />
+ </TextField>
+ <Label id="serverTitle" position="230,187" size="160,36" text="Server" stateSource="serverName" style="classicText">
+  <Translation locale="zh-CN" text="服务器" />
+ </Label>
+ <TextField id="serverName" position="439,190" size="424,28" style="classicField" bind="lobby.serverName" bindType="text" accessibleName="Server name" tooltip="Set the name of the server">
+  <Translation locale="zh-CN" text="" tooltip="设置服务器名称" />
+ </TextField>
+ <Label id="lobbyTitle" position="230,226" size="180,36" text="Lobby Type" style="classicText">
+  <Translation locale="zh-CN" text="大厅类型" />
+ </Label>
+ <Label id="lobbyType" position="441,226" size="250,36" text="LAN" style="classicText">
+  <Translation locale="zh-CN" text="局域网" />
+ </Label>
+ <Label id="filterTitle" position="230,265" size="180,36" text="Filter MP" style="classicText">
+  <Translation locale="zh-CN" text="筛选多人关卡" />
+ </Label>
+ <Label id="filterValue" position="441,265" size="250,36" text="Yes" style="classicText">
+  <Translation locale="zh-CN" text="是" />
+ </Label>
+ <Label id="rulesTitle" position="230,304" size="180,36" text="Gametype" stateSource="rules" style="classicText">
+  <Translation locale="zh-CN" text="游戏类型" />
+ </Label>
+ <List id="rules" position="391,304" size="275,36" style="classicText" choiceStepper="1" selectFirst="1" accessibleName="Gametype" tooltip="Choose a game type supported by this level">
+  <Translation locale="zh-CN" text="" tooltip="选择当前关卡支持的游戏类型" />
+ </List>
+ <Label id="levelTitle" position="230,343" size="180,36" text="Level" stateSource="entries" style="classicText">
+  <Translation locale="zh-CN" text="关卡" />
+ </Label>
+ <Panel id="listRail" position="433,345" size="6,220" color="#FFFFFF59" />
+ <List id="entries" position="457,345" size="272,220" style="classicText" rowHeight="38" hoverColor="#00A3CE66" checkedColor="#00A3CE" selectFirst="1" action="select" accessibleName="Multiplayer levels" tooltip="Select the level to host">
+  <Translation locale="zh-CN" text="" tooltip="选择要创建的多人关卡" />
+ </List>
+ <Button id="host" position="229,565" size="155,39" text="CREATE" action="host" style="classicAction" tooltip="Create a multiplayer lobby">
+  <Translation locale="zh-CN" text="创建" tooltip="创建多人游戏大厅" />
+ </Button>
+ <Button id="goBack" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="status" position="648,587" size="542,35" style="classicHint" />
+ <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+</Canvas>

@@ -232,6 +232,12 @@ void CWeapon::OnShoot(EntityId shooterId, EntityId ammoId, IEntityClass* pAmmoTy
 		event.AddData(SHUDEventData((int)shooterId));
 		CHUDEventDispatcher::CallEvent(event);
 	}
+	if (shooterId && pClientActor && shooterId == pClientActor->GetEntityId())
+	{
+		SHUDEvent event(eHUDEvent_OnClientWeaponFired);
+		event.eventPtrData = static_cast<IWeapon*>(this);
+		CHUDEventDispatcher::CallEvent(event);
+	}
 }
 
 void CWeapon::EndBurst()
@@ -249,6 +255,12 @@ void CWeapon::OnStartFire(EntityId shooterId)
 void CWeapon::OnStopFire(EntityId shooterId)
 {
 	BROADCAST_WEAPON_EVENT(OnStopFire, (this, shooterId));
+	if (shooterId && shooterId == m_pGameFramework->GetClientActorId())
+	{
+		SHUDEvent event(eHUDEvent_OnStopFire);
+		event.eventPtrData = static_cast<IWeapon*>(this);
+		CHUDEventDispatcher::CallEvent(event);
+	}
 }
 
 

@@ -436,6 +436,8 @@ public:
 	bool SignInOrOutEventOccured() const { return m_bSignInOrOutEventOccured; }
 
 	void InitGameType(bool multiplayer, bool fromInit = false);
+	bool IsGameTypeInitialized(bool multiplayer) const { return m_gameTypeInitialized && m_gameTypeMultiplayer == multiplayer; }
+	void EnsureLobbySessionHandler();
 	void InitPatchableModules(bool inIsMultiplayer);
 	bool IsGameTypeFullyInitialised() const { return !m_needsInitPatchables; }
 
@@ -911,7 +913,6 @@ private:
 	// Game side HUD, only valid when client,
 	// only functions after player joins.
 	CUIManager*                 m_pUIManager;
-	std::unique_ptr<class CNativeGameUI> m_pNativeGameUI;
 	CTacticalManager*           m_pTacticalManager;
 	CAutoAimManager*            m_pAutoAimManager;
 	CHitDeathReactionsSystem*   m_pHitDeathReactionsSystem;

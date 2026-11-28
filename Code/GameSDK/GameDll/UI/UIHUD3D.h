@@ -13,12 +13,20 @@
 #define __UIHUD3D_H__
 
 #include "IUIGameEventSystem.h"
+#include "HUD/HUDEventDispatcher.h"
+#include <CryRenderer/IUIRenderer.h>
+#include <CryGameUI/Interface/ICryGameUI.h>
+
+class CActor;
+class CPlayer;
+struct ILevelInfo;
 
 class CUIHUD3D
 	: public IUIGameEventSystem
 	, public ISystemEventListener
 	, public IEntityEventListener
 	, public IViewSystemListener
+	, private IHUDEventListener
 {
 public:
 	CUIHUD3D();
@@ -28,6 +36,7 @@ public:
 	virtual void InitEventSystem() override;
 	virtual void UnloadEventSystem() override;
 	virtual void UpdateView( const SViewParams &viewParams ) override;
+	virtual void OnUpdate(float frameTime) override;
 
 	// ISystemEventListener
 	virtual void OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam ) override;
@@ -44,15 +53,20 @@ public:
 	// ~IViewSystemListener
 
 	void Reload();
-	void Update(float fDeltaTime);
-
 	void SetVisible(bool visible);
 	bool IsVisible() const;
 
 private:
 	void SpawnHudEntities();
 	void RemoveHudEntities();
-
+	void RenderNativeCanvas();
+	void ReleaseNativeCanvas();
+	void UpdateCanvas(Cry::GameUI::ICryGameUI& ui, CActor& actor);
+	void OnHUDEvent(const SHUDEvent& event) override;
+	void UpdateRadar(Cry::GameUI::ICryGameUI& ui, const CActor& actor, float yaw);
+	void UpdateNotice(Cry::GameUI::ICryGameUI& ui, const CPlayer* player);
+	void ShowNotice(const char* text, float duration);
+	void RefreshVisibility();
 
 	static void OnVisCVarChange( ICVar * );
 
@@ -80,7 +94,25 @@ private:
 
 	float m_fHudDist;
 	float m_fHudZOffset;
-	//IAnimSequence* m_pSequence;
+	Cry::GameUI::CanvasId m_nativeCanvas = 0;
+	TUIRenderTargetHandle m_nativeTarget = 0;
+	uint32 m_deviceGeneration = 0;
+	bool m_materialBound = false;
+	const ILevelInfo* m_minimapLevel = nullptr;
+	bool m_minimapAvailable = false;
+	EntityId m_weaponId = 0;
+	int m_clip = -1;
+	int m_reserve = -1;
+	int m_chamber = -1;
+	bool m_ammoWarning = false;
+	int m_threat = -1;
+	float m_health = -1.0f;
+	float m_stamina = -1.0f;
+	std::vector<EntityId> m_trackedEntities;
+	size_t m_visibleMarkers = 0;
+	string m_notice;
+	float m_noticeStart = 0.0f;
+	float m_noticeEnd = 0.0f;
 };
 
 #endif // __UIHUD3D_H__

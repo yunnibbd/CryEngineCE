@@ -31,6 +31,7 @@
 
 	<!-- This should allow hiding of initial load behind movies -->
 	<DefaultProperties CreateIntroMovies="1" />
+	<DefaultProperties IncludeFairyGUIAssets="1" />
 
 	<!-- Shared constant properties -->
 	<Properties LegacyUIAssets="*.gfx;*.swf;*.fla;*.as;*.jsfl;*.swd;*.usm;Libs/UI/UIActions/*.*;Libs/UI/UIElements/*.*;Libs/UI/FlashAssets/*.*" />
@@ -179,7 +180,7 @@
 		<!-- FairyGUI exports immutable .fui metadata plus PNG atlases. Keep the
 		     authored package and font/audio dependencies in the Shipping PAK;
 		     the runtime prefers a compiled DDS sibling when one is available. -->
-		<Properties AllExtensions="*.bank;*.bnk;*.cal;*.cfg;*.schematyc_ent;*.dat;*.dialog;*.fdp;*.fev;*.fsb;*.fui;*.grd;*.grp;*.lua;*.lut;*.ogg;*.otf;*.pfx2;*.pfx;*.pfxp;*.png;*.response;*.thread_config;*.ttf;*.txt;*.wav;*.webm;*.wem;*.xls;" />
+		<Properties AllExtensions="*.bank;*.bnk;*.cal;*.cfg;*.schematyc_ent;*.dat;*.dialog;*.fdp;*.fev;*.fsb;*.grd;*.grp;*.lua;*.lut;*.ogg;*.otf;*.pfx2;*.pfx;*.pfxp;*.png;*.response;*.thread_config;*.ttf;*.txt;*.wav;*.webm;*.wem;*.xls;" />
 
 		<Run Job="AnimationsJob" />
 		<Run Job="MeshesJob" />
@@ -191,6 +192,9 @@
 
 		<!-- Grab all valid files and copy them to the temp location. Some files already got copied by the previous jobs. -->
 		<Job Input="${AllExtensions}" CopyOnly="1" />
+		<If IncludeFairyGUIAssets="1">
+			<Job Input="*.fui" CopyOnly="1" />
+		</If>
 		<If TargetHasEditor="1">
 			<Job Input="${GameUITypes}" CopyOnly="1" />
 		</If>
@@ -219,6 +223,11 @@
 		<Job Zip="${TargetRoot}/Objects.pak"	Input="*.cgf"				Exclude="${DefaultExcludes}"        Zip_SizeSplit="1" Zip_MaxSize="1900000" />
 		<Job Zip="${TargetRoot}/Textures.pak"	Input="${TextureTypes}"		Exclude="${CryassetType}"           Zip_SizeSplit="1" Zip_MaxSize="1900000" />
 		<Job Zip="${TargetRoot}/GameData.pak"	Input="${GameDataInputs}"	Exclude="Libs/UI/*.*;${CryassetType};${LegacyUIAssets}" />
+
+		<IfNot TargetHasEditor="1">
+			<!-- Game modes and minimaps are read before the level pak is mounted. -->
+			<Job Zip="${TargetRoot}/LevelMetadata.pak" Input="Levels/*.xml" Exclude="Levels/*/Layers/*.*;${LegacyUIAssets}" />
+		</IfNot>
 
 		<!-- Startup cache, this is deprecated -->
 		<If CreateStartupCache="1">

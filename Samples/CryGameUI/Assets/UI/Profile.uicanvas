@@ -1,0 +1,31 @@
+<Canvas version="2" size="1280,720" scale="expand" safeArea="24,24,24,24" backdrop="#111B27" styles="UI/Menu.uistyle">
+ <Panel id="page" size="870,580" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" color="#1B2937"
+        layout="vertical" gap="13" padding="26,18,26,18">
+  <Panel id="header" anchorMax="1,0" size="0,48" layout="horizontal" gap="12" color="#00000000">
+   <Button id="back" size="120,48" style="menuButton" text="Back" action="dashboard" />
+   <Label id="title" flex="1" size="280,48" fontSize="30" text="Profile" />
+   <Button id="inventory" size="136,48" style="menuButton" text="Inventory" action="inventory" />
+  </Panel>
+  <RichText id="intro" anchorMax="1,0" size="0,88" fontSize="20">
+   <Span text="Player notes " textColor="#74E9BB" fontSize="26" />
+   <Span text="· Type several lines, then press Ctrl+Enter or Save. 中文输入、换行和撤销都可在这里测试。" textColor="#BDCDD9" />
+  </RichText>
+  <MultiLineTextField id="notes" anchorMax="1,0" size="0,218" color="#112232" textColor="#F3F8FE"
+                      fontSize="21" bind="profile.notes" bindType="text" action="saveProfile" accessibleName="Player notes" />
+  <Panel id="preferences" anchorMax="1,0" size="0,48" layout="horizontal" gap="9" color="#00000000">
+   <Label id="slotsTitle" size="92,48" fontSize="18" text="Slots" />
+   <SpinBox id="slots" size="128,48" style="menuButton" fontSize="20" numberMin="1" numberMax="100" value="8"
+            bind="profile.slots" bindType="number" accessibleName="Equipment slots" />
+   <RadioButton id="private" size="108,48" style="menuButton" fontSize="17" radioGroup="visibility" checked="1" text="Private" />
+   <RadioButton id="public" size="108,48" style="menuButton" fontSize="17" radioGroup="visibility" text="Public" />
+   <SearchDropdown id="language" flex="1" size="164,48" rowHeight="38" style="menuButton" fontSize="18">
+    <Choice id="en" text="English" /><Choice id="zh" text="简体中文" /><Choice id="de" text="Deutsch" />
+    <Choice id="fr" text="Français" /><Choice id="jp" text="日本語" />
+   </SearchDropdown>
+  </Panel>
+  <Panel id="actions" anchorMax="1,0" size="0,46" layout="horizontal" gap="12" color="#00000000">
+   <Button id="save" size="140,46" style="menuButton" text="Save" action="saveProfile" />
+   <Label id="status" flex="1" size="100,46" fontSize="18" textColor="#74E9BB" text="" />
+  </Panel>
+ </Panel>
+</Canvas>

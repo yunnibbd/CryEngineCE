@@ -751,7 +751,12 @@ void CLevelInfo::ReadMetaData()
 	m_levelDisplayName = string("@ui_") + mapName;
 
 	if (!gEnv->pCryPak->IsFileExist(fullPath.c_str()))
-		return;
+	{
+		// Project archives can be mounted under a project-relative bind root.
+		fullPath = PathUtil::MakeProjectPath(fullPath);
+		if (!gEnv->pCryPak->IsFileExist(fullPath.c_str()))
+			return;
+	}
 
 	XmlNodeRef mapInfo = GetISystem()->LoadXmlFromFile(fullPath.c_str());
 	//retrieve the coordinates of the map
@@ -800,11 +805,9 @@ void CLevelInfo::ReadMetaData()
 				const char* minimap_dds = "";
 				foundMinimapInfo &= rulesNode->getAttr("Filename", &minimap_dds);
 				m_minimapImagePath = minimap_dds;
-				m_minimapInfo.sMinimapName = GetPath();
-				size_t pos = m_minimapInfo.sMinimapName.find("Level");
-				m_minimapInfo.sMinimapName = m_minimapInfo.sMinimapName.substr(pos);
-				m_minimapInfo.sMinimapName.append("/");
-				m_minimapInfo.sMinimapName.append(minimap_dds);
+				m_minimapInfo.sMinimapName = foundMinimapInfo
+					? PathUtil::MakeGamePath(PathUtil::MakeProjectPath(PathUtil::Make(GetPath(), minimap_dds)))
+					: string();
 
 				foundMinimapInfo &= rulesNode->getAttr("startX", m_minimapInfo.fStartX);
 				foundMinimapInfo &= rulesNode->getAttr("startY", m_minimapInfo.fStartY);

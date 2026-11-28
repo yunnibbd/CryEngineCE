@@ -135,6 +135,7 @@ protected:
 private:
 	bool        SendEventToListeners(const SInputEvent& event);
 	bool        SendEventToListeners(const SUnicodeEvent& event);
+	void        UpdateListenerOrder();
 	void        AddEventToHoldSymbols(const SInputEvent& event);
 	void        RemoveDeviceHoldSymbols(EInputDeviceType deviceType, uint8 deviceIndex);
 	static bool OnFilterInputEventDummy(SInputEvent* pInput);
@@ -146,6 +147,7 @@ private:
 	TInputEventListeners               m_consoleListeners;
 	IInputEventListener*               m_pExclusiveListener;
 	CListenerSet<ITouchEventListener*> m_touchListeners;
+	bool                               m_listenerOrderDirty = false;
 
 	bool                               m_enableEventPosting;
 	bool                               m_retriggering;

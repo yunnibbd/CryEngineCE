@@ -34,7 +34,7 @@ public:
 
 	// UI functions
 	void InviteAccepted();
-	void SearchCompleted();
+	void SearchCompleted(ECryLobbyError result = eCLE_Success);
 	void SearchStarted();
 	void UpdateNatType();
 	void ServerFound(SCrySessionSearchResult session, string sServerName);
@@ -46,10 +46,8 @@ public:
 	void HideLoadingDialog(const  char* sLoadingDialog);
 	void LeaderboardEntryReturn(const char* playerName, int32 score, const string& customColumns);
 	void InviteFriends(int containerIdx, int friendIdx);
-	void SendUserStat(const char* name, const Cry::FairyGUI::SFairyGuiBusinessValue& value);
+	void SendUserStat(const char* name, const GameUI::SBusinessValue& value);
 
-	//Callback when session is found
-	static void MatchmakingSessionSearchCallback(CryLobbyTaskID taskID, ECryLobbyError error, SCrySessionSearchResult* session, void* arg);
 	static void ReadLeaderBoardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, SCryStatsLeaderBoardReadResult *Result, void *Arg);
 	static void RegisterLeaderboardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, void *Arg);
 	static void WriteLeaderboardCallback(CryLobbyTaskID TaskID, ECryLobbyError Error, void *Arg);
@@ -72,10 +70,10 @@ private:
 	void GetPlayerList();
 	void MutePlayer(int playerId, bool mute);
 	void GetFriends(int containerIdx);
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData);
 
 private:
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 	std::vector<SCrySessionSearchResult> m_FoundServers;
 };
 

@@ -1,0 +1,5 @@
+<Canvas version="2" size="138,34" scale="expand">
+ <ToggleButton id="pin" position="5,3" size="0,28" anchorMax="0.92,0" bind="cell.value" bindType="toggle"
+               action="pinItem" text="Pin" checkedText="Pinned" fontSize="18" color="#284659" hoverColor="#346174"
+               pressedColor="#32786D" checkedColor="#23675E" textColor="#F0F9FB"/>
+</Canvas>

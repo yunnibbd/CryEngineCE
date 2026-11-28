@@ -105,6 +105,8 @@ static THUDEventLookup s_eventLookUpTable[] = {
 	{"OnSetAmmoCount",               eHUDEvent_OnSetAmmoCount},
 	{"OnSetInventoryAmmoCount",      eHUDEvent_OnSetInventoryAmmoCount},
 	{"OnShoot",                      eHUDEvent_OnShoot},
+	{"OnClientWeaponFired",          eHUDEvent_OnClientWeaponFired},
+	{"OnStopFire",                   eHUDEvent_OnStopFire},
 	{"OnItemSelected",               eHUDEvent_OnItemSelected},
 	{"OnPrepareItemSelected",        eHUDEvent_OnPrepareItemSelected},
 	{"OnFireModeChanged",            eHUDEvent_OnFireModeChanged},

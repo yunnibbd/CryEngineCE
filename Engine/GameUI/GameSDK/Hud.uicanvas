@@ -1,0 +1,442 @@
+<Canvas version="2" size="1280,720" scale="expand" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" requiredLocales="zh-CN">
+ <Panel id="reticles" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" size="96,96" hitTest="none" color="#00000000">
+  <Panel id="hipReticles" size="96,96" color="#00000000">
+   <Track property="opacity" input="hud.reticleAim">
+    <Key time="0" value="1" />
+    <Key time="1" value="0" />
+   </Track>
+   <!-- The input is shots held divided by 60. The original spreads each arm by two canvas pixels per shot. -->
+   <Panel id="reticlePistol" group="reticlePistol" hidden="1" size="96,96" color="#00000000">
+    <Panel id="reticlePistolLeft" position="8,42" size="28,14" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="-120,0" />
+     </Track>
+     <Image id="reticlePistolLeftImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticlePistol.dds" position="-8,-42" size="96,96" />
+    </Panel>
+    <Panel id="reticlePistolRight" position="60,42" size="28,14" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="120,0" />
+     </Track>
+     <Image id="reticlePistolRightImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticlePistol.dds" position="-60,-42" size="96,96" />
+    </Panel>
+    <Panel id="reticlePistolTop" position="42,8" size="14,28" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="0,-120" />
+     </Track>
+     <Image id="reticlePistolTopImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticlePistol.dds" position="-42,-8" size="96,96" />
+    </Panel>
+    <Panel id="reticlePistolBottom" position="42,60" size="14,28" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="0,120" />
+     </Track>
+     <Image id="reticlePistolBottomImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticlePistol.dds" position="-42,-60" size="96,96" />
+    </Panel>
+   </Panel>
+   <Panel id="reticleRifle" group="reticleRifle" hidden="1" size="96,96" color="#00000000">
+    <Panel id="reticleRifleTop" position="42,16" size="14,22" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="0,-120" />
+     </Track>
+     <Image id="reticleRifleTopImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticleRifle.dds" position="-42,-16" size="96,96" />
+    </Panel>
+    <Panel id="reticleRifleLeft" position="18,56" size="21,22" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="-120,120" />
+     </Track>
+     <Image id="reticleRifleLeftImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticleRifle.dds" position="-18,-56" size="96,96" />
+    </Panel>
+    <Panel id="reticleRifleRight" position="57,56" size="21,22" clip="1" color="#00000000">
+     <Track property="offset" input="hud.reticleShots">
+      <Key time="0" value="0,0" />
+      <Key time="1" value="120,120" />
+     </Track>
+     <Image id="reticleRifleRightImage" source="%ENGINE%/GameUI/GameSDKArt/HudReticleRifle.dds" position="-57,-56" size="96,96" />
+    </Panel>
+   </Panel>
+   <Image id="reticleShotgun" group="reticleShotgun" hidden="1" size="96,96" source="%ENGINE%/GameUI/GameSDKArt/HudReticleShotgun.dds">
+    <Track property="scale" input="hud.reticleShots">
+     <Key time="0" value="1" />
+     <Key time="0.583333" value="8" />
+    </Track>
+   </Image>
+  </Panel>
+  <Panel id="reticleBinoculars" group="reticleBinoculars" hidden="1" size="96,96" color="#00000000">
+   <Track property="opacity" input="hud.reticleAim">
+    <Key time="0" value="0" />
+    <Key time="1" value="1" />
+   </Track>
+   <Panel id="binocularHorizontal" position="39.5,47.65" size="17,0.7" color="#9CD6B6" />
+   <Panel id="binocularVertical" position="47.65,39.5" size="0.7,17" color="#9CD6B6" />
+   <Label id="binocularDistanceGlow" position="0,60" size="96,24" fontSize="22" textColor="#77BD9B5C" />
+   <Label id="binocularDistance" position="0,59" size="96,24" fontSize="22" textColor="#9CD6B6" />
+  </Panel>
+  <Panel id="reticleConfiguredNormal" group="reticleConfiguredNormal" hidden="1" size="96,96" color="#00000000">
+   <Panel id="reticleConfiguredNormalLeft" position="13,47.5" size="20,1" color="#84C5A9C8">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-6,0" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredNormalRight" position="63,47.5" size="20,1" color="#84C5A9C8">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="6,0" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredNormalTop" position="38,22.5" size="20,1" color="#84C5A9C8" rotation="90">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="0,-6" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredNormalBottom" position="38,72.5" size="20,1" color="#84C5A9C8" rotation="90">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="0,6" />
+    </Track>
+   </Panel>
+  </Panel>
+  <Panel id="reticleConfiguredShotgun" group="reticleConfiguredShotgun" hidden="1" size="96,96" color="#00000000">
+   <Panel id="reticleConfiguredShotgunArc1" position="63.5,47.375" size="7,1.25" color="#84C5A9C8" rotation="90">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="12,0" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc2" position="57.935,60.81" size="7,1.25" color="#84C5A9C8" rotation="135">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="8.4853,8.4853" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc3" position="44.5,66.375" size="7,1.25" color="#84C5A9C8" rotation="180">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="0,12" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc4" position="31.065,60.81" size="7,1.25" color="#84C5A9C8" rotation="225">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-8.4853,8.4853" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc5" position="25.5,47.375" size="7,1.25" color="#84C5A9C8" rotation="270">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-12,0" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc6" position="31.065,33.94" size="7,1.25" color="#84C5A9C8" rotation="315">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-8.4853,-8.4853" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc7" position="44.5,28.375" size="7,1.25" color="#84C5A9C8" rotation="360">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-0,-12" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredShotgunArc8" position="57.935,33.94" size="7,1.25" color="#84C5A9C8" rotation="45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="8.4853,-8.4853" />
+    </Track>
+   </Panel>
+  </Panel>
+  <Panel id="reticleConfiguredLTAG" group="reticleConfiguredLTAG" hidden="1" size="96,96" color="#00000000">
+   <Panel id="reticleConfiguredLTAGLeft" position="15,47.375" size="18,1.25" color="#84C5A9C8">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-7.8,0" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGRight" position="63,47.375" size="18,1.25" color="#84C5A9C8">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="7.8,0" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGTop" position="39,23.375" size="18,1.25" color="#84C5A9C8" rotation="90">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="0,-7.8" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGBottom" position="39,71.375" size="18,1.25" color="#84C5A9C8" rotation="90">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="0,7.8" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGNW" position="38.8431,41.8431" size="7,1" color="#84C5A9C8" rotation="45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-2.9698,-2.9698" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGNE" position="50.1569,41.8431" size="7,1" color="#84C5A9C8" rotation="-45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="2.9698,-2.9698" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGSE" position="50.1569,53.1569" size="7,1" color="#84C5A9C8" rotation="45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="2.9698,2.9698" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGSW" position="38.8431,53.1569" size="7,1" color="#84C5A9C8" rotation="-45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-2.9698,2.9698" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredLTAGDot" position="46.75,46.75" size="2.5,2.5" color="#84C5A9C8" />
+  </Panel>
+  <Panel id="reticleConfiguredGauss" group="reticleConfiguredGauss" hidden="1" size="96,96" color="#00000000">
+   <Panel id="reticleConfiguredGaussNW" position="34.5503,42.4253" size="17,1.25" color="#84C5A9C8" rotation="45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-4.2426,-4.2426" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredGaussNE" position="44.4497,42.4253" size="17,1.25" color="#84C5A9C8" rotation="-45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="4.2426,-4.2426" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredGaussSE" position="44.4497,52.3247" size="17,1.25" color="#84C5A9C8" rotation="45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="4.2426,4.2426" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredGaussSW" position="34.5503,52.3247" size="17,1.25" color="#84C5A9C8" rotation="-45">
+    <Track property="offset" input="hud.reticleSpread">
+     <Key time="0" value="0,0" />
+     <Key time="1" value="-4.2426,4.2426" />
+    </Track>
+   </Panel>
+   <Panel id="reticleConfiguredGaussDot" position="46.5,46.5" size="3,3" color="#84C5A9C8" rotation="45" />
+  </Panel>
+  <Panel id="reticleHit" group="reticleHit" hidden="1" size="96,96" color="#00000000">
+   <Track animation="reticleHit" property="opacity">
+    <Key time="0" value="1" />
+    <Key time="0.25" value="0" />
+   </Track>
+   <Panel id="reticleHitNW" position="34.5,38.375" size="9,1.25" color="#B9FFD8" rotation="45" />
+   <Panel id="reticleHitNE" position="52.5,38.375" size="9,1.25" color="#B9FFD8" rotation="-45" />
+   <Panel id="reticleHitSE" position="52.5,56.375" size="9,1.25" color="#B9FFD8" rotation="45" />
+   <Panel id="reticleHitSW" position="34.5,56.375" size="9,1.25" color="#B9FFD8" rotation="-45" />
+  </Panel>
+ </Panel>
+ <Label id="chatHistory" anchorMin="0.5,0.5" anchorMax="0.5,0.5" position="320,-34" size="270,131" fontSize="14" textAlign="left" textAlignTop="1" textColor="#9AD5B7" clip="1" />
+ <Panel id="scoreboard" position="0,0" size="1280,720" color="#00000000" group="scoreboard" hidden="1">
+  <Label id="scoreboardTitle" position="305,119" size="650,48" fontSize="40" textAlign="left" textColor="#D3D3D3" text="SCOREBOARD">
+   <Translation locale="zh-CN" text="计分板" />
+  </Label>
+  <Panel id="scoreboardOutline" position="305,167" size="649,439" color="#000602D9" />
+  <Panel id="scoreboardPlate" position="306,168" size="647,437" color="#071A0CD0" />
+  <Label id="scoreColumn0" position="317,176" size="277,20" fontSize="14" textAlign="left" textColor="#A0D9BE" text="Player">
+   <Translation locale="zh-CN" text="玩家" />
+  </Label>
+  <Label id="scoreColumn1" position="597,176" size="66,20" fontSize="14" textAlign="left" textColor="#00FB78" text="Kills">
+   <Translation locale="zh-CN" text="击杀" />
+  </Label>
+  <Label id="scoreColumn2" position="667,176" size="55,20" fontSize="14" textAlign="left" textColor="#FF2625" text="Deaths">
+   <Translation locale="zh-CN" text="死亡" />
+  </Label>
+  <Label id="scoreColumn3" position="728,176" size="67,20" fontSize="14" textAlign="left" textColor="#F1F9F4" text="K/D">
+   <Translation locale="zh-CN" text="击杀/死亡" />
+  </Label>
+  <Label id="scoreColumn4" position="798,176" size="43,20" fontSize="14" textAlign="left" textColor="#FFC61D" text="Ping">
+   <Translation locale="zh-CN" text="延迟" />
+  </Label>
+  <Label id="scoreColumn5" position="844,176" size="107,20" fontSize="14" textAlign="left" textColor="#00F190" text="Team">
+   <Translation locale="zh-CN" text="队伍" />
+  </Label>
+  <Panel id="scoreboardDivider" position="315,198" size="635,1" color="#B2C9B9DC" />
+  <Panel id="scoreRow0" position="315,205" size="637,20" color="#00000000" group="scoreRow0" hidden="1">
+   <Label id="score0_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score0_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score0_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score0_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score0_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score0_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule0" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow1" position="315,225" size="637,20" color="#00000000" group="scoreRow1" hidden="1">
+   <Label id="score1_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score1_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score1_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score1_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score1_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score1_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule1" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow2" position="315,245" size="637,20" color="#00000000" group="scoreRow2" hidden="1">
+   <Label id="score2_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score2_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score2_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score2_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score2_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score2_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule2" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow3" position="315,265" size="637,20" color="#00000000" group="scoreRow3" hidden="1">
+   <Label id="score3_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score3_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score3_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score3_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score3_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score3_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule3" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow4" position="315,285" size="637,20" color="#00000000" group="scoreRow4" hidden="1">
+   <Label id="score4_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score4_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score4_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score4_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score4_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score4_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule4" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow5" position="315,305" size="637,20" color="#00000000" group="scoreRow5" hidden="1">
+   <Label id="score5_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score5_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score5_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score5_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score5_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score5_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule5" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow6" position="315,325" size="637,20" color="#00000000" group="scoreRow6" hidden="1">
+   <Label id="score6_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score6_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score6_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score6_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score6_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score6_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule6" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow7" position="315,345" size="637,20" color="#00000000" group="scoreRow7" hidden="1">
+   <Label id="score7_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score7_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score7_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score7_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score7_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score7_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule7" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow8" position="315,365" size="637,20" color="#00000000" group="scoreRow8" hidden="1">
+   <Label id="score8_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score8_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score8_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score8_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score8_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score8_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule8" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow9" position="315,385" size="637,20" color="#00000000" group="scoreRow9" hidden="1">
+   <Label id="score9_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score9_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score9_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score9_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score9_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score9_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule9" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow10" position="315,405" size="637,20" color="#00000000" group="scoreRow10" hidden="1">
+   <Label id="score10_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score10_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score10_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score10_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score10_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score10_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule10" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow11" position="315,425" size="637,20" color="#00000000" group="scoreRow11" hidden="1">
+   <Label id="score11_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score11_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score11_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score11_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score11_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score11_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule11" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow12" position="315,445" size="637,20" color="#00000000" group="scoreRow12" hidden="1">
+   <Label id="score12_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score12_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score12_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score12_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score12_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score12_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule12" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow13" position="315,465" size="637,20" color="#00000000" group="scoreRow13" hidden="1">
+   <Label id="score13_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score13_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score13_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score13_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score13_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score13_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule13" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow14" position="315,485" size="637,20" color="#00000000" group="scoreRow14" hidden="1">
+   <Label id="score14_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score14_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score14_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score14_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score14_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score14_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule14" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow15" position="315,505" size="637,20" color="#00000000" group="scoreRow15" hidden="1">
+   <Label id="score15_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score15_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score15_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score15_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score15_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score15_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule15" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow16" position="315,525" size="637,20" color="#00000000" group="scoreRow16" hidden="1">
+   <Label id="score16_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score16_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score16_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score16_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score16_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score16_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule16" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow17" position="315,545" size="637,20" color="#00000000" group="scoreRow17" hidden="1">
+   <Label id="score17_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score17_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score17_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score17_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score17_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score17_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule17" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+  <Panel id="scoreRow18" position="315,565" size="637,20" color="#00000000" group="scoreRow18" hidden="1">
+   <Label id="score18_0" position="4,0" size="274,19" fontSize="14" textAlign="left" textColor="#A0D9BE" />
+   <Label id="score18_1" position="284,0" size="63,19" fontSize="14" textAlign="left" textColor="#00FB78" />
+   <Label id="score18_2" position="354,0" size="52,19" fontSize="14" textAlign="left" textColor="#FF2625" />
+   <Label id="score18_3" position="415,0" size="64,19" fontSize="14" textAlign="left" textColor="#F1F9F4" />
+   <Label id="score18_4" position="485,0" size="40,19" fontSize="14" textAlign="left" textColor="#FFC61D" />
+   <Label id="score18_5" position="531,0" size="104,19" fontSize="14" textAlign="left" textColor="#00F190" />
+   <Panel id="scoreRule18" position="2,20" size="635,1" color="#A7C1AFB4" />
+  </Panel>
+ </Panel>
+</Canvas>

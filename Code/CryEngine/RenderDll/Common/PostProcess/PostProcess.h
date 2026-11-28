@@ -48,7 +48,7 @@ enum EPostEffectID : int8
 	KillCamera,
 	AlienInterference,
 	PostStereo,
-	RemovedLegacyHUD3D,
+	HUD3D,
 
 	ScreenFader,
 

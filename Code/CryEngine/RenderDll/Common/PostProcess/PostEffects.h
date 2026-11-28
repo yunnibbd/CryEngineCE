@@ -1240,25 +1240,138 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // The post-effect manager stores effects in enum order and indexes the vector directly by
 // EPostEffectID. Keep this reserved entry to preserve the indices of later effects.
-class CRemovedLegacyHUD3D final : public CPostEffect
+struct SHudData
 {
-public:
-	CRemovedLegacyHUD3D()
-	{
-		m_nRenderFlags = 0;
-		m_nID = EPostEffectID::RemovedLegacyHUD3D;
-	}
-
-	bool IsActive() const override { return false; }
-	bool Preprocess(const SRenderViewInfo&) override { return false; }
-	void Execute() override {}
-	void Reset(bool = false) override {}
-
-	const char* GetName() const override
-	{
-		return "RemovedLegacyHUD3D";
-	}
+	const CRenderElement*   pRE;
+	CRenderObject*          pRO;
+	const CShaderResources* pShaderResources;
+	SEfResTexture*          pDiffuse = nullptr;
 };
+
+class CHud3D : public CPostEffect
+{
+	friend class CHud3DPass;
+
+public:
+
+	typedef CryMT::CThreadSafePushContainer<SHudData> SHudDataVec;
+
+public:
+
+	CHud3D()
+	{
+		m_nRenderFlags = PSP_REQUIRES_UPDATE;
+		m_nID = EPostEffectID::HUD3D;
+
+		m_pNoise = 0;
+
+		m_mProj.SetIdentity();
+
+		AddParamFloatNoTransition("HUD3D_OpacityMultiplier", m_pOpacityMul, 1.0f);
+		AddParamFloatNoTransition("HUD3D_GlowMultiplier", m_pGlowMul, 1.0f);
+		AddParamVec4NoTransition("HUD3D_GlowColorMultiplier", m_pGlowColorMul, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+		AddParamFloatNoTransition("HUD3D_ChromaShift", m_pChromaShift, 0.0f);
+		AddParamFloatNoTransition("HUD3D_DofMultiplier", m_pDofMultiplier, 1.0f);
+		AddParamVec4NoTransition("clr_HUD3D_Color", m_pHudColor, Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+
+		AddParamFloat("HUD3D_FOV", m_pFOV, 55.0f);
+
+		AddParamFloat("HUD3D_Interference", m_pInterference, 0.0f);
+
+		AddParamFloat("HUD3D_InterferenceMinValue", m_pInterferenceMinValue, 0.0f);
+
+		// x= hudItemOverrideStrength, y= interferenceRandFrequency, z= dofInterferenceStrength, w = free
+		AddParamVec4("HUD3D_InterferenceParams0", m_pInterferenceParams[0], Vec4(1.0f, 0.055f, 0.8f, 0.0f));
+
+		// x = randomGrainStrengthScale, y= randomFadeStrengthScale, z= chromaShiftStrength, w= chromaShiftDist
+		AddParamVec4("HUD3D_InterferenceParams1", m_pInterferenceParams[1], Vec4(0.3f, 0.4f, 0.25f, 1.0f));
+
+		// x= disruptScale, y= disruptMovementScale, z= noiseStrength, w = barScale
+		AddParamVec4("HUD3D_InterferenceParams2", m_pInterferenceParams[2], Vec4(0.3f, 1.0f, 0.2f, 0.8f));
+
+		// xyz= barColor, w= barColorMultiplier
+		AddParamVec4("HUD3D_InterferenceParams3", m_pInterferenceParams[3], Vec4(0.39f, 0.6f, 1.0f, 5.0f));
+
+		m_pGeneralTechName = "General";
+		m_pDownsampleTechName = "Downsample4x4";
+		m_pUpdateBloomTechName = "UpdateBloomRT";
+		m_pHudParamName = "HudParams";
+		m_pHudEffectsParamName = "HudEffectParams";
+		m_pMatViewProjParamName = "mViewProj";
+		m_pHudTexCoordParamName = "HudTexCoordParams";
+		m_pHudOverrideColorMultParamName = "HudOverrideColorMult";
+
+		m_maxParallax = 0.0f;
+		m_interferenceRandTimer = 0.0f;
+
+		m_interferenceRandNums = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+
+#ifndef _RELEASE
+		m_bDebugView = false;
+		m_bWireframeEnabled = false;
+#endif
+	}
+
+	virtual int         CreateResources();
+	virtual void        Release();
+	virtual bool        Preprocess(const SRenderViewInfo& viewInfo);
+	virtual bool        IsActive() const;
+
+	virtual void        Update();
+	virtual void        OnBeginFrame(const SRenderingPassInfo& passInfo);
+
+	virtual void        Reset(bool bOnSpecChange = false);
+	virtual void        AddRE(const CRenderElement* re, const SShaderItem* pShaderItem, CRenderObject* pObj, const SRenderingPassInfo& passInfo);
+	virtual void        Execute() override {}
+
+	virtual const char* GetName() const
+	{
+		return "3DHud";
+	}
+
+	CEffectParam* GetFov() const
+	{
+		return m_pFOV;
+	}
+
+	void SetMaxParallax(float maxParallax)
+	{
+		m_maxParallax = maxParallax;
+	}
+
+private:
+	void CalculateProjMatrix();
+
+	Vec4          m_interferenceRandNums;
+	float         m_interferenceRandTimer;
+	CEffectParam* m_pOpacityMul;
+	CEffectParam* m_pGlowMul;
+	CEffectParam* m_pGlowColorMul;
+	CEffectParam* m_pChromaShift;
+	CEffectParam* m_pHudColor;
+	CEffectParam* m_pDofMultiplier;
+	CEffectParam* m_pFOV;
+	CEffectParam* m_pInterference;
+	CEffectParam* m_pInterferenceMinValue;
+	CEffectParam* m_pInterferenceParams[4];
+	CTexture*     m_pNoise;
+	SHudDataVec   m_pRenderData[RT_COMMAND_BUF_COUNT];
+	Matrix44A     m_mProj;
+	CCryNameTSCRC m_pGeneralTechName;
+	CCryNameTSCRC m_pDownsampleTechName;
+	CCryNameTSCRC m_pUpdateBloomTechName;
+	CCryNameR     m_pHudParamName;
+	CCryNameR     m_pHudEffectsParamName;
+	CCryNameR     m_pMatViewProjParamName;
+	CCryNameR     m_pHudTexCoordParamName;
+	CCryNameR     m_pHudOverrideColorMultParamName;
+	float         m_maxParallax;
+#ifndef _RELEASE
+	bool          m_bDebugView;
+	bool          m_bWireframeEnabled;
+#endif
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////

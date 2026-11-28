@@ -16,6 +16,13 @@
 #include "ZipEncrypt.h"
 #include "FileIOWrapper.h"
 #include <CryCore/Platform/IPlatformOS.h>
+#if CRY_PLATFORM_WINDOWS
+	#include <io.h>
+#elif CRY_PLATFORM_LINUX
+	#include <fcntl.h>
+	#include <sys/mman.h>
+	#include <unistd.h>
+#endif
 
 using namespace ZipFile;
 
@@ -213,9 +220,9 @@ ZipDir::CacheRWPtr ZipDir::CacheFactory::NewRW(const char* szFileName)
 	if (m_nFlags & FLAGS_READ_ONLY)
 	{
 		m_fileExt.m_file = CIOWrapper::Fopen(szFileName, "rb");
-		pCache->m_nFlags |= CacheRW::FLAGS_CDR_DIRTY | CacheRW::FLAGS_READ_ONLY;
+		pCache->m_nFlags |= CacheRW::FLAGS_READ_ONLY;
 
-		if (!m_fileExt.m_file)
+		if (!m_fileExt.m_file || !ReadCacheRW(*pCache))
 		{
 			THROW_ZIPDIR_ERROR(ZD_ERROR_IO_FAILED, "Could not open file in binary mode for reading");
 			return 0;
@@ -282,7 +289,7 @@ ZipDir::CacheRWPtr ZipDir::CacheFactory::NewRW(const char* szFileName)
 bool ZipDir::CacheFactory::ReadCacheRW(CacheRW& rwCache)
 {
 	m_bBuildFileEntryTree = true;
-	if (!Prepare())
+	if (!Prepare(false))
 		return false;
 
 	// since it's open for R/W, we need to know exactly how much space
@@ -315,7 +322,7 @@ static bool IsShippedLevel(const char* str)
 }
 
 // reads everything and prepares the maps
-bool ZipDir::CacheFactory::Prepare()
+bool ZipDir::CacheFactory::Prepare(bool readOnly)
 {
 	if (!FindCDREnd())
 		return false;
@@ -492,14 +499,7 @@ bool ZipDir::CacheFactory::Prepare()
 		return false;
 	}
 
-#if defined(ENCRYPTED_PAKS_ONLY)
-	if (!BuildFileEntryMap())
-		return false;
-#else
-	BuildFileEntryMap();
-#endif
-
-	return true;
+	return BuildFileEntryMap(readOnly);
 }
 
 struct SortFileEntryByNameOffsetPredicate
@@ -527,7 +527,7 @@ inline uint64 GenPakFileOffsetOnMedia(const char* szFile)
 
 ZipDir::CachePtr ZipDir::CacheFactory::MakeCache(const char* szFile)
 {
-	if (!Prepare())
+	if (!Prepare(true))
 		return NULL;
 
 	size_t nSizeRequired = 0;
@@ -735,10 +735,80 @@ bool ZipDir::CacheFactory::FindCDREnd()
 	return false;
 }
 
+struct ZipDir::CacheFactory::SLocalHeaderCache
+{
+	SLocalHeaderCache(FILE* file, uint32 size, uint16 numEntries)
+	{
+		if (!file || !size)
+			return;
+#if CRY_PLATFORM_WINDOWS && !defined(USE_FILE_HANDLE_CACHE)
+		const intptr_t handle = _get_osfhandle(_fileno(file));
+		if (handle != -1)
+		{
+			HANDLE mapping = CreateFileMapping(reinterpret_cast<HANDLE>(handle), nullptr, PAGE_READONLY, 0, 0, nullptr);
+			if (mapping)
+			{
+				pView = static_cast<const char*>(MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, size));
+				CloseHandle(mapping);
+			}
+		}
+#elif CRY_PLATFORM_LINUX && !defined(USE_FILE_HANDLE_CACHE)
+		fd = fileno(file);
+		if (fd >= 0 && numEntries >= 32 && size <= 32 * 1024 * 1024 && size / numEntries <= 64 * 1024)
+		{
+			// Sample a page away from the central directory. This only decides whether to request readahead.
+			const uint32 pageSize = getpagesize();
+			void* page = mmap(nullptr, 1, PROT_NONE, MAP_PRIVATE, fd, (size / 2 / pageSize) * pageSize);
+			if (page != MAP_FAILED)
+			{
+				unsigned char residency = 0;
+				const bool cached = mincore(page, 1, &residency) == 0 && (residency & 1);
+				munmap(page, 1);
+				if (cached)
+					return;
+			}
+			// The kernel may cap each readahead request. Queue adjacent ranges before visiting the headers.
+			const uint32 chunk = 128 * 1024;
+			for (uint32 pos = 0; pos < size; pos += chunk)
+				posix_fadvise(fd, pos, std::min(chunk, size - pos), POSIX_FADV_WILLNEED);
+		}
+#endif
+	}
+
+	~SLocalHeaderCache()
+	{
+#if CRY_PLATFORM_WINDOWS && !defined(USE_FILE_HANDLE_CACHE)
+		if (pView)
+			UnmapViewOfFile(pView);
+#endif
+	}
+
+	bool Read(uint32 offset, LocalFileHeader& header) const
+	{
+#if CRY_PLATFORM_WINDOWS && !defined(USE_FILE_HANDLE_CACHE)
+		if (pView)
+		{
+			memcpy(&header, pView + offset, sizeof(header));
+			return true;
+		}
+#elif CRY_PLATFORM_LINUX && !defined(USE_FILE_HANDLE_CACHE)
+		if (fd >= 0)
+			return pread(fd, &header, sizeof(header), offset) == sizeof(header);
+#endif
+		return false;
+	}
+
+#if CRY_PLATFORM_WINDOWS && !defined(USE_FILE_HANDLE_CACHE)
+	const char* pView = nullptr;
+#elif CRY_PLATFORM_LINUX && !defined(USE_FILE_HANDLE_CACHE)
+	int fd = -1;
+#endif
+};
+
 //////////////////////////////////////////////////////////////////////////
 // uses the found CDREnd to scan the CDR and probably the Zip file itself
 // builds up the m_mapFileEntries
-bool ZipDir::CacheFactory::BuildFileEntryMap()
+bool ZipDir::CacheFactory::BuildFileEntryMap(bool readOnly)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
 
@@ -772,6 +842,14 @@ bool ZipDir::CacheFactory::BuildFileEntryMap()
 	// now we've read the complete CDR - parse it.
 	CDRFileHeader* pFile = (CDRFileHeader*)(&pBuffer[0]);
 	const char* pEndOfData = &pBuffer[0] + m_CDREnd.lCDRSize, * pFileName;
+	// Full validation also reads file names at the current stream position.
+	const bool readLocalHeaders = m_nInitMethod == ZD_INIT_FAST && m_encryptedHeaders == HEADERS_NOT_ENCRYPTED && !m_fileExt.IsInMemory();
+#if !defined(OPTIMIZED_READONLY_ZIP_ENTRY) && !(CRY_PLATFORM_ANDROID && defined(ANDROID_OBB))
+	const bool deferLocalHeaders = readOnly && readLocalHeaders && m_signedHeaders == HEADERS_NOT_SIGNED;
+#else
+	const bool deferLocalHeaders = false; // Compact entries and OBB containers need their payload offsets up front.
+#endif
+	SLocalHeaderCache headerCache(readLocalHeaders && !deferLocalHeaders ? m_fileExt.m_file : nullptr, m_CDREnd.lCDROffset, m_CDREnd.numEntriesTotal);
 
 	while ((pFileName = (const char*)(pFile + 1)) <= pEndOfData)
 	{
@@ -839,7 +917,8 @@ bool ZipDir::CacheFactory::BuildFileEntryMap()
 #endif
 			}
 			str[pFile->nFileNameLength] = 0; // Not standart!, may overwrite signature of the next memory record data in zip.
-			AddFileEntry(str, pFile, extra);
+			if (!AddFileEntry(str, pFile, extra, headerCache, deferLocalHeaders))
+				return false;
 		}
 
 		// move to the next file
@@ -853,27 +932,34 @@ bool ZipDir::CacheFactory::BuildFileEntryMap()
 //////////////////////////////////////////////////////////////////////////
 // give the CDR File Header entry, reads the local file header to validate
 // and determine where the actual file lies
-void ZipDir::CacheFactory::AddFileEntry(char* strFilePath, const ZipFile::CDRFileHeader* pFileHeader, const SExtraZipFileData& extra)
+bool ZipDir::CacheFactory::AddFileEntry(char* strFilePath, const ZipFile::CDRFileHeader* pFileHeader, const SExtraZipFileData& extra, SLocalHeaderCache& headerCache, bool deferLocalHeaders)
 {
 	if (pFileHeader->lLocalHeaderOffset > m_CDREnd.lCDROffset)
 	{
 		THROW_ZIPDIR_ERROR(ZD_ERROR_CDR_IS_CORRUPT, "Central Directory contains file descriptors pointing outside the archive file boundaries. The archive file is either truncated or damaged. Please try to repair the file");  // the file offset is beyond the CDR: impossible
-		return;
+		return false;
 	}
 
 	if ((pFileHeader->nMethod == METHOD_STORE || pFileHeader->nMethod == METHOD_STORE_AND_STREAMCIPHER_KEYTABLE) && pFileHeader->desc.lSizeUncompressed != pFileHeader->desc.lSizeCompressed)
 	{
 		THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "File with STORE compression method declares its compressed size not matching its uncompressed size. File descriptor is inconsistent, archive content may be damaged, please try to repair the archive");
-		return;
+		return false;
 	}
 
 	FileEntry fileEntry(*pFileHeader, extra);
 
-	// when using encrypted headers we should always initialize data offsets from CDR
-	if ((m_encryptedHeaders != HEADERS_NOT_ENCRYPTED || m_nInitMethod >= ZD_INIT_FULL) && pFileHeader->desc.lSizeCompressed)
+	if (deferLocalHeaders && !fileEntry.IsEncrypted())
 	{
-		InitDataOffset(fileEntry, pFileHeader);
+		// Even without the local name and extra fields, the header and payload must fit before the CDR.
+		if (uint64(pFileHeader->lLocalHeaderOffset) + sizeof(LocalFileHeader) + fileEntry.desc.lSizeCompressed > m_CDREnd.lCDROffset)
+		{
+			THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The archive entry extends beyond the start of the central directory");
+			return false;
+		}
+		fileEntry.nFileDataOffset = FileEntry::INVALID_DATA_OFFSET;
 	}
+	else if (!InitDataOffset(fileEntry, pFileHeader, headerCache))
+		return false;
 
 	if (m_bBuildFileEntryMap)
 		m_mapFileEntries.insert(FileEntryMap::value_type(strFilePath, fileEntry));
@@ -896,77 +982,72 @@ void ZipDir::CacheFactory::AddFileEntry(char* strFilePath, const ZipFile::CDRFil
 		fileEntry.nNameOffset = nHash;
 		m_optimizedFileEntries.push_back(fileEntry);
 	}
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////////
 // initializes the actual data offset in the file in the fileEntry structure
 // searches to the local file header, reads it and calculates the actual offset in the file
-void ZipDir::CacheFactory::InitDataOffset(FileEntry& fileEntry, const ZipFile::CDRFileHeader* pFileHeader)
+bool ZipDir::CacheFactory::InitDataOffset(FileEntry& fileEntry, const ZipFile::CDRFileHeader* pFileHeader, SLocalHeaderCache& headerCache)
 {
-	/*
-	   // without validation, it would be like this:
-	   ErrorEnum nError = Refresh(&fileEntry);
-	   if (nError != ZD_ERROR_SUCCESS)
-	   THROW_ZIPDIR_ERROR(nError,"Cannot refresh file entry. Probably corrupted file header inside zip file");
-	 */
-
+	const uint64 headerEnd = uint64(pFileHeader->lLocalHeaderOffset) + sizeof(LocalFileHeader);
 	if (m_encryptedHeaders != HEADERS_NOT_ENCRYPTED)
 	{
-		// use CDR instead of local header
-		// The pak encryption tool asserts that there is no extra data at the end of the local file header, so don't add any extra data from the CDR header.
-		fileEntry.nFileDataOffset = pFileHeader->lLocalHeaderOffset + sizeof(LocalFileHeader) + pFileHeader->nFileNameLength;
+		// The encrypted pak format stores no local extra data.
+		const uint64 dataOffset = headerEnd + pFileHeader->nFileNameLength;
+		const uint64 endOffset = dataOffset + fileEntry.desc.lSizeCompressed;
+		if (endOffset > m_CDREnd.lCDROffset)
+		{
+			THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The archive file data extends beyond the start of the central directory");
+			return false;
+		}
+		fileEntry.nFileDataOffset = static_cast<uint32>(dataOffset);
+#ifndef OPTIMIZED_READONLY_ZIP_ENTRY
+		fileEntry.nEOFOffset = static_cast<uint32>(endOffset);
+#endif
 	}
 	else
 	{
-		Seek(pFileHeader->lLocalHeaderOffset);
-
-		// read the local file header and the name (for validation) into the buffer
-		DynArray<char> pBuffer;
-		unsigned nBufferLength = sizeof(LocalFileHeader) + pFileHeader->nFileNameLength;
-		pBuffer.resize(nBufferLength);
-		Read(&pBuffer[0], nBufferLength);
-
-		// validate the local file header (compare with the CDR file header - they should contain basically the same information)
-		const LocalFileHeader* pLocalFileHeader = (const LocalFileHeader*)&pBuffer[0];
-		if (pFileHeader->desc != pLocalFileHeader->desc
-		    || pFileHeader->nMethod != pLocalFileHeader->nMethod
-		    || pFileHeader->nFileNameLength != pLocalFileHeader->nFileNameLength
-		    // for a tough validation, we can compare the timestamps of the local and central directory entries
-		    // but we won't do that for backward compatibility with ZipDir
-		    //|| pFileHeader->nLastModDate != pLocalFileHeader->nLastModDate
-		    //|| pFileHeader->nLastModTime != pLocalFileHeader->nLastModTime
-		    )
+		LocalFileHeader localHeader;
+		const uint32 offset = pFileHeader->lLocalHeaderOffset;
+		if (headerEnd > m_CDREnd.lCDROffset)
 		{
-			THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The local file header descriptor doesn't match the basic parameters declared in the global file header in the file. The archive content is misconsistent and may be damaged. Please try to repair the archive");
-			return;
+			THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "Local file header overlaps the central directory");
+			return false;
+		}
+		if (!headerCache.Read(offset, localHeader)
+		    && (ZipDir::FSeek(&m_fileExt, offset, SEEK_SET) || !Read(&localHeader, sizeof(localHeader))))
+		{
+			return false;
 		}
 
-		// now compare the local file name with the one recorded in CDR: they must match.
-		if (memicmp((const char*)&pBuffer[sizeof(LocalFileHeader)], (const char*)pFileHeader + 1, pFileHeader->nFileNameLength))
+		SwapEndian(localHeader);
+		if (!SetLocalDataOffset(fileEntry, localHeader, offset, m_CDREnd.lCDROffset))
 		{
-			// either file name, or the extra field do not match
-			THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The local file header contains file name which does not match the file name of the global file header. The archive content is misconsistent with its directory. Please repair the archive");
-			return;
+			THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The local archive header is invalid");
+			return false;
 		}
 
-		fileEntry.nFileDataOffset = pFileHeader->lLocalHeaderOffset + sizeof(LocalFileHeader) + pLocalFileHeader->nFileNameLength + pLocalFileHeader->nExtraFieldLength;
+		if (m_nInitMethod >= ZD_INIT_FULL)
+		{
+			if (localHeader.desc != pFileHeader->desc || localHeader.nFileNameLength != pFileHeader->nFileNameLength)
+			{
+				THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The local archive header does not match the central directory");
+				return false;
+			}
+			DynArray<char> localName(localHeader.nFileNameLength);
+			if (!localName.empty() && (!Read(&localName[0], localHeader.nFileNameLength)
+			    || memicmp(&localName[0], reinterpret_cast<const char*>(pFileHeader + 1), localHeader.nFileNameLength)))
+			{
+				THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The local file name does not match the central directory");
+				return false;
+			}
+		}
 	}
 
-#ifndef OPTIMIZED_READONLY_ZIP_ENTRY
-	// make sure it's the same file and the fileEntry structure is properly initialized
-	assert(fileEntry.nFileHeaderOffset == pFileHeader->lLocalHeaderOffset);
-
-	fileEntry.nEOFOffset = fileEntry.nFileDataOffset + fileEntry.desc.lSizeCompressed;
-#endif
-
-	if (fileEntry.nFileDataOffset >= m_nCDREndPos)
-	{
-		THROW_ZIPDIR_ERROR(ZD_ERROR_VALIDATION_FAILED, "The global file header declares the file which crosses the boundaries of the archive. The archive is either corrupted or truncated, please try to repair it");
-		return;
-	}
-
-	if (m_nInitMethod >= ZD_INIT_VALIDATE)
+	if (m_nInitMethod >= ZD_INIT_VALIDATE && fileEntry.desc.lSizeCompressed)
 		Validate(fileEntry);
+	return true;
 }
 
 //////////////////////////////////////////////////////////////////////////

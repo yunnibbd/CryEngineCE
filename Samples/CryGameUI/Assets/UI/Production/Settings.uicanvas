@@ -1,0 +1,23 @@
+<Canvas version="2" size="1280,720" backdrop="#101C27" initialFocus="notes" transitionDuration="0.24">
+ <Instance id="navigation" source="UI/Production/Navigation.uiwidget" position="96,48" size="1088,64"/>
+ <Panel id="preferences" position="96,146" size="1088,506" color="#192C3B" mask="rounded" maskRadius="12">
+  <Label id="heading" text="Player settings" position="34,27" size="500,56" fontSize="38" textColor="#F0F6FB"/>
+  <Label id="notesLabel" text="Player notes" position="36,104" size="450,38" fontSize="24" textColor="#B9CEE0"/>
+  <MultiLineTextField id="notes" bind="settings.notes" bindType="text" position="36,150" size="550,222" color="#101D29" textColor="#F1F7FC" borderColor="#466278" tabIndex="0" focusRight="shortcuts"/>
+  <ToggleButton id="shortcuts" bind="settings.shortcuts" bindType="toggle" text="Shortcuts off" checkedText="Shortcuts on" checked="1" color="#2B4357" checkedColor="#1F645C" textColor="#EAF8F7" position="630,150" size="414,50" tabIndex="1"/>
+  <Label id="keyLabel" text="Action key" position="630,212" size="414,32" fontSize="20" textColor="#B9CEE0"/>
+  <KeySelector id="actionKey" text="Unassigned" bind="settings.actionKey" bindType="text" position="630,254" size="414,48" color="#2B4357" textColor="#EAF8F7" tabIndex="2"/>
+  <Label id="rangeLabel" text="Camera range" position="630,313" size="414,32" fontSize="20" textColor="#B9CEE0"/>
+  <RangeSlider id="cameraRange" position="630,353" size="414,28" color="#10232F" checkedColor="#70D1B8" value="0.2" upperValue="0.8" step="0.05" tabIndex="3"/>
+  <Button id="saveSettings" text="Save settings" action="askSave" position="36,412" size="210,53" color="#23675E" hoverColor="#2C8074" textColor="#F4FCFB" tabIndex="4"/>
+  <Label id="status" position="274,414" size="450,49" textColor="#93E2CA" fontSize="22"/>
+ </Panel>
+ <Panel id="shield" group="confirmation" hidden="1" anchorMax="1,1" color="#08111ABB">
+  <Panel id="confirmDialog" position="320,214" size="640,292" color="#243B4E" mask="rounded" maskRadius="12">
+   <Label id="confirmTitle" text="Save these settings?" position="35,32" size="570,58" fontSize="35" textColor="#F0F6FB"/>
+   <Label id="confirmDetail" text="Your player notes will be available next time." position="35,114" size="570,50" fontSize="21" textColor="#BED2E1"/>
+   <Button id="cancelSave" text="Cancel" action="cancel" position="35,203" size="250,50" color="#385369" textColor="#F2F8FA"/>
+   <Button id="confirmSave" text="Save" action="save" position="355,203" size="250,50" color="#23675E" textColor="#F2FCFA"/>
+  </Panel>
+ </Panel>
+</Canvas>

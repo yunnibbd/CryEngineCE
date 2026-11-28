@@ -1,0 +1,10 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="9ba29b9d-e783-5120-aa57-65069fb410dd">
+ <Files>
+  <File path="GraphicsOptions.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

@@ -858,6 +858,7 @@ void CWheeledVehicleEntity::CheckAdditionalGeometry(float time_interval)
 				ip.bSweepTest = true;
 			}
 
+			const int surfaceContact = bRayCast ? 0 : 1;
 			for(icont=0; icont<ncontacts; icont++) {
 				pcontacts[icont].t -= m_susp[iwheel].r*bRayCast;
 				newlen = m_susp[iwheel].curlen;
@@ -869,17 +870,24 @@ void CWheeledVehicleEntity::CheckAdditionalGeometry(float time_interval)
 						pcontacts[icont].n = -pcontacts[icont].dir;
 				}
 				tcur = ip.bSweepTest ? ip.time_interval-pcontacts[icont].t : pcontacts[icont].t*-(pcontacts[icont].dir*axisz);
-				if (pcontacts[icont].iFeature[1] & 0xA0) switch(pGeom1->GetType()) {
-				case GEOM_HEIGHTFIELD: case GEOM_TRIMESH:
-					// for mesh edge contacts, check if the contact normal is between the normals of the corresponding triangles; correct it otherwise
-					// (for sweep checks contact normal can be an incorrect open-edge one due to premature check exit on distance limit)
-					CTriMesh *pMesh = (CTriMesh*)pGeom1;
-					int ibuddy = pMesh->m_pTopology[pcontacts[icont].iPrim[1]].ibuddy[pcontacts[icont].iFeature[1] & 3];
-					if (ibuddy>=0) {
-						Vec3 ntri[2]={ pMesh->m_pNormals[pcontacts[icont].iPrim[1]], pMesh->m_pNormals[ibuddy] };
-						Vec3 ncnt = -pcontacts[icont].n*gwd[1].R;
-						if ((ncnt^ntri[0])*(ncnt^ntri[1])>0)
-							pcontacts[icont].n = -(gwd[1].R*(ntri[0]+ntri[1]).normalized());
+				const int feature = pcontacts[icont].iFeature[surfaceContact];
+				const int surfaceType = pGeom1->GetType();
+				// A terrain ray already supplies a normal from the heightfield grid.
+				// The triangle topology only belongs to the most recent mesh intersection patch.
+				if ((feature & 0xA0) && (surfaceType == GEOM_TRIMESH || (surfaceType == GEOM_HEIGHTFIELD && !bRayCast))) {
+					CTriMesh* pMesh = static_cast<CTriMesh*>(pGeom1);
+					ReadLockCond lock(pMesh->m_lockUpdate, isneg(pMesh->m_lockUpdate) ^ 1);
+					const int primitive = pcontacts[icont].iPrim[surfaceContact];
+					const int edge = feature & 3;
+					if (primitive >= 0 && primitive < pMesh->m_nTris && edge < 3 && pMesh->m_pTopology && pMesh->m_pNormals) {
+						const int buddy = pMesh->m_pTopology[primitive].ibuddy[edge];
+						if (buddy >= 0 && buddy < pMesh->m_nTris) {
+							const Vec3& first = pMesh->m_pNormals[primitive];
+							const Vec3& second = pMesh->m_pNormals[buddy];
+							const Vec3 localNormal = -pcontacts[icont].n * gwd[1].R;
+							if ((localNormal ^ first) * (localNormal ^ second) > 0)
+								pcontacts[icont].n = -(gwd[1].R * (first + second).normalized());
+						}
 					}
 				}
 				n_accum += pcontacts[icont].n*-tcur;
@@ -888,8 +896,8 @@ void CWheeledVehicleEntity::CheckAdditionalGeometry(float time_interval)
 						tmax = tcur; dirmax = pcontacts[icont].dir; m_susp[iwheel].bContact = 1;
 						m_susp[iwheel].pent = pentlist[ient]; m_susp[iwheel].ipart = j;
 						m_susp[iwheel].pbody = pentlist[ient]->GetRigidBody(j);
-						m_susp[iwheel].surface_idx[0] = GetMatId(pcontacts[icont].id[0],i);
-						m_susp[iwheel].surface_idx[1] = pentlist[ient]->GetMatId(pcontacts[icont].id[1],j);
+						m_susp[iwheel].surface_idx[0] = GetMatId(pcontacts[icont].id[surfaceContact ^ 1],i);
+						m_susp[iwheel].surface_idx[1] = pentlist[ient]->GetMatId(pcontacts[icont].id[surfaceContact],j);
 						// project contact point to the outer wheel edge if the wheel has a buddy on the opposite side of the axle, and to the center otherwise
 						m_susp[iwheel].ptcontact = pcontacts[icont].pt + axis*(m_susp[iwheel].width*isneg(-m_susp[iwheel].iBuddy-1)-axis*(pcontacts[icont].pt-ptcw)); 
 						m_susp[iwheel].ncontact = -pcontacts[icont].n;

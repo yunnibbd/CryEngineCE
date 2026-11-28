@@ -1,6 +1,6 @@
 #pragma once
 
-#include <CryFairyGUI/Interface/FairyGuiBusinessEvents.h>
+#include "BusinessEvents.h"
 
 #include <cstdint>
 
@@ -21,22 +21,22 @@ enum class EPackage : uint8_t
 // resource names, generated hashes or the legacy string-based Flash ABI.
 namespace Event
 {
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType OpenScreen{ 0x47414D4555490001ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType CloseScreen{ 0x47414D4555490002ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType ExecuteCommand{ 0x47414D4555490003ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType GameStateChanged{ 0x47414D4555490004ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType SettingsChanged{ 0x47414D4555490005ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType LobbyChanged{ 0x47414D4555490006ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType HudChanged{ 0x47414D4555490007ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventType InputChanged{ 0x47414D4555490008ULL };
+constexpr GameUI::EBusinessEventType OpenScreen{ 0x47414D4555490001ULL };
+constexpr GameUI::EBusinessEventType CloseScreen{ 0x47414D4555490002ULL };
+constexpr GameUI::EBusinessEventType ExecuteCommand{ 0x47414D4555490003ULL };
+constexpr GameUI::EBusinessEventType GameStateChanged{ 0x47414D4555490004ULL };
+constexpr GameUI::EBusinessEventType SettingsChanged{ 0x47414D4555490005ULL };
+constexpr GameUI::EBusinessEventType LobbyChanged{ 0x47414D4555490006ULL };
+constexpr GameUI::EBusinessEventType HudChanged{ 0x47414D4555490007ULL };
+constexpr GameUI::EBusinessEventType InputChanged{ 0x47414D4555490008ULL };
 }
 
 namespace Schema
 {
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventSchema Screen{ 0x47414D4555491001ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventSchema Command{ 0x47414D4555491002ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventSchema State{ 0x47414D4555491003ULL };
-constexpr Cry::FairyGUI::SFairyGuiBusinessEventSchema Property{ 0x47414D4555491004ULL };
+constexpr GameUI::EBusinessEventSchema Screen{ 0x47414D4555491001ULL };
+constexpr GameUI::EBusinessEventSchema Command{ 0x47414D4555491002ULL };
+constexpr GameUI::EBusinessEventSchema State{ 0x47414D4555491003ULL };
+constexpr GameUI::EBusinessEventSchema Property{ 0x47414D4555491004ULL };
 }
 
 namespace Field
@@ -103,5 +103,9 @@ constexpr uint64_t InvertMouse = 59;
 constexpr uint64_t InvertController = 60;
 constexpr uint64_t LevelPath = 61;
 constexpr uint64_t Complete = 62;
+constexpr uint64_t SessionId = 63;
+constexpr uint64_t PlayerCount = 64;
+constexpr uint64_t PlayerCapacity = 65;
+constexpr uint64_t Ping = 66;
 }
 }

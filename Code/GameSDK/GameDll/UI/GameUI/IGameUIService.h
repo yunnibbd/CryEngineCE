@@ -2,16 +2,10 @@
 
 #include "GameUIContracts.h"
 
-#include <CryFairyGUI/Interface/FairyGuiHandles.h>
-
-#include <cstdint>
+#include <CryGameUI/Interface/ICryGameUI.h>
+#include <memory>
 
 struct ISystem;
-
-namespace Cry::FairyGUI
-{
-struct IFairyGuiSystem;
-}
 
 namespace GameUI
 {
@@ -25,24 +19,15 @@ public:
 	virtual void Update() = 0;
 	virtual void SetRuntimePresentationEnabled(bool enabled) = 0;
 	virtual bool IsRuntimePresentationEnabled() const = 0;
-	virtual Cry::FairyGUI::IFairyGuiSystem* GetRuntime() const = 0;
-	virtual bool LoadPackage(EPackage package, const char* path) = 0;
-	virtual void UnloadPackage(EPackage package) = 0;
-	virtual bool CreateObject(EPackage package, const char* resourceName,
-		Cry::FairyGUI::SFairyGuiObjectHandle& outObject) = 0;
-	virtual bool Publish(Cry::FairyGUI::SFairyGuiBusinessEventType type,
-		Cry::FairyGUI::SFairyGuiBusinessEventSchema schema,
-		const Cry::FairyGUI::SFairyGuiBusinessEventField* pFields,
-		uint32_t fieldCount,
-		Cry::FairyGUI::SFairyGuiObjectHandle source = {}) = 0;
-	virtual Cry::FairyGUI::SFairyGuiEventSubscriptionHandle Subscribe(
-		Cry::FairyGUI::SFairyGuiBusinessEventType type,
-		Cry::FairyGUI::SFairyGuiBusinessEventSchema schema,
-		Cry::FairyGUI::FairyGuiBusinessEventCallback callback,
-		void* pUserData,
-		int32_t priority = 0,
-		bool once = false) = 0;
-	virtual bool Unsubscribe(Cry::FairyGUI::SFairyGuiEventSubscriptionHandle subscription) = 0;
+	virtual Cry::GameUI::ICryGameUI* GetRuntime() const = 0;
+	virtual bool HandleBack() = 0;
+	virtual bool Publish(EBusinessEventType type, EBusinessEventSchema schema,
+		const SBusinessEventField* fields, uint32_t fieldCount) = 0;
+	virtual SBusinessEventSubscription Subscribe(EBusinessEventType type, EBusinessEventSchema schema,
+		BusinessEventCallback callback, void* userData, int32_t priority = 0, bool once = false) = 0;
+	virtual bool Unsubscribe(SBusinessEventSubscription subscription) = 0;
 	virtual void Shutdown() = 0;
 };
+
+std::unique_ptr<IGameUIService> CreateGameUIService(ISystem* system, bool dedicatedServer);
 }

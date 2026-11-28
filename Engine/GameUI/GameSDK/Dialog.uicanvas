@@ -1,0 +1,26 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" initialFocus="accept">
+ <Panel id="ribbon" position="456,246" size="368,46" color="#6F1918BE" />
+ <Panel id="leftCapTop" position="442,246" size="27,23" color="#FF700B" backgroundSlant="13" />
+ <Panel id="leftCapBottom" position="442,269" size="27,23" color="#FF700B" backgroundSlant="-13" />
+ <Panel id="rightCapTop" position="811,246" size="27,23" color="#FF700B" backgroundSlant="-13" />
+ <Panel id="rightCapBottom" position="811,269" size="27,23" color="#FF700B" backgroundSlant="13" />
+ <Panel id="leftShadeTop" position="448,252" size="28,17" color="#751C1A" backgroundSlant="10" />
+ <Panel id="leftShadeBottom" position="448,269" size="28,17" color="#751C1A" backgroundSlant="-10" />
+ <Panel id="rightShadeTop" position="804,252" size="28,17" color="#751C1A" backgroundSlant="-10" />
+ <Panel id="rightShadeBottom" position="804,269" size="28,17" color="#751C1A" backgroundSlant="10" />
+ <Label id="dialogTitle" position="449,246" size="382,46" style="classicText" textAlign="center" textColor="#FFD129" fontSize="24" />
+ <Label id="dialogMessage" position="408,301" size="464,45" style="classicText" textAlign="center" fontSize="20" />
+ <TextField id="answer" position="455,375" size="370,33" style="classicField" bind="dialog.answer" bindType="text" group="answer" hidden="1" accessibleName="Answer" />
+ <Panel id="acceptEdge" position="454,436" size="160,30" color="#FAFAFA" backgroundSlant="28" group="accept" />
+ <Panel id="acceptSlashEdge" position="592,436" size="42,30" color="#FAFAFA" backgroundSlant="28" group="accept" />
+ <Panel id="acceptSlash" position="594,437" size="38,28" color="#FF730D" backgroundSlant="27" group="accept" />
+ <Button id="accept" position="456,437" size="156,28" text="OK" action="accept" style="classicDialogAction" backgroundSlant="27" group="accept">
+  <Translation locale="zh-CN" text="确定" />
+ </Button>
+ <Panel id="declineEdge" position="654,436" size="160,30" color="#FAFAFA" backgroundSlant="28" group="decline" />
+ <Panel id="declineSlashEdge" position="792,436" size="42,30" color="#FAFAFA" backgroundSlant="28" group="decline" />
+ <Panel id="declineSlash" position="794,437" size="38,28" color="#FF730D" backgroundSlant="27" group="decline" />
+ <Button id="decline" position="655,437" size="156,28" text="Cancel" action="decline" style="classicDialogAction" backgroundSlant="27" group="decline">
+  <Translation locale="zh-CN" text="取消" />
+ </Button>
+</Canvas>

@@ -14,7 +14,49 @@
 #include "UpToDateFileHelpers.h"
 #include <CryCore/Platform/CryWindows.h>   // needed for DbgHelp.h
 #include "DbgHelp.h"
-#include "../../../CryPlugins/CryGameUI/Module/CanvasAsset.h"
+#include "../../../CryPlugins/CryGameUI/Module/Canvas/CanvasAsset.h"
+
+#include <filesystem>
+
+namespace
+{
+bool HasExactGameUIAssetPath(const string& root, const char* relative)
+{
+	namespace fs = std::filesystem;
+	fs::path directory(root.empty() ? "." : root.c_str());
+	for (const fs::path& component : fs::u8path(relative))
+	{
+		if (component == ".")
+			continue;
+		const std::string requested = component.u8string();
+		std::string matched;
+		std::error_code failure;
+		for (fs::directory_iterator it(directory, failure), end; !failure && it != end; it.increment(failure))
+		{
+			const std::string name = it->path().filename().u8string();
+			if (!StringHelpers::EqualsIgnoreCase(requested.c_str(), name.c_str()))
+				continue;
+			if (!matched.empty())
+			{
+				RCLogError("Game UI: ambiguous dependency '%s' under '%s': '%s' and '%s' differ by case",
+					relative, directory.u8string().c_str(), matched.c_str(), name.c_str());
+				return false;
+			}
+			matched = name;
+		}
+		if (failure || matched.empty())
+			return false;
+		if (matched != requested)
+		{
+			RCLogError("Game UI: dependency '%s' uses '%s', but the filesystem contains '%s' under '%s'",
+				relative, requested.c_str(), matched.c_str(), directory.u8string().c_str());
+			return false;
+		}
+		directory /= component;
+	}
+	return true;
+}
+}
 
 XMLCompiler::XMLCompiler(
 	ICryXML* pCryXML,
@@ -592,16 +634,19 @@ bool XMLCompiler::Process()
 	{
 		const string project = m_CC.config->GetAsString("uiprojectroot", "", "");
 		const string engine = m_CC.config->GetAsString("uiengineroot", "Engine", "Engine");
-		auto resolve = [&](const char* path)
+		auto resolve = [&](const char* path) -> string
 		{
-			if (strnicmp(path, "%ENGINE%/", 9) == 0)
-				return PathUtil::Make(engine, path + 9);
-			return PathUtil::Make(project.empty() ? m_CC.sourceFolder : project, path);
+			const bool fromEngine = strnicmp(path, "%ENGINE%/", 9) == 0;
+			const string& root = fromEngine ? engine : project.empty() ? m_CC.sourceFolder : project;
+			const char* relative = fromEngine ? path + 9 : path;
+			return HasExactGameUIAssetPath(root, relative) ? PathUtil::Make(root, relative) : string();
 		};
 		auto load = [&](const char* path)
 		{
 			char errors[256] = {};
 			const string source = resolve(path);
+			if (source.empty())
+				return XmlNodeRef();
 			const XmlNodeRef document = pSerializer->Read(FileXmlBufferSource(source.c_str()), true, sizeof(errors), errors);
 			if (document)
 				m_CC.pRC->AddInputOutputFilePair(source, sOutputFile);
@@ -610,7 +655,7 @@ bool XMLCompiler::Process()
 		auto exists = [&](const char* path)
 		{
 			const string source = resolve(path);
-			if (!FileUtil::FileExists(source.c_str()))
+			if (source.empty() || !FileUtil::FileExists(source.c_str()))
 				return false;
 			m_CC.pRC->AddInputOutputFilePair(source, sOutputFile);
 			return true;
@@ -619,7 +664,7 @@ bool XMLCompiler::Process()
 		Cry::GameUI::SAssetDiagnostic diagnostic;
 		const bool valid = isStyle ? Cry::GameUI::ValidateStyleSheet(root, sInputFile.c_str(), diagnostic) :
 			Cry::GameUI::CompileCanvasDefinition(root, sInputFile.c_str(), load, exists, compiled, diagnostic);
-		if (!valid)
+		if (!valid || (!isStyle && !Cry::GameUI::ValidatePublishLocales(root, sInputFile.c_str(), diagnostic)))
 		{
 			RCLogError("Game UI: %s:%d [%s.%s] %s", diagnostic.path.c_str(), diagnostic.line,
 				diagnostic.node.c_str(), diagnostic.property.c_str(), diagnostic.message.c_str());

@@ -116,7 +116,8 @@ void CLinuxInputDevice::PostEvent(SInputSymbol* pSymbol, unsigned keyMod)
 	event.keyName = pSymbol->name;
 	event.state = pSymbol->state;
 	event.deviceType = pSymbol->deviceType;
-	event.modifiers = CSDLKeyboard::ConvertModifiers(keyMod);
+	event.modifiers = CSDLKeyboard::ConvertModifiers(keyMod == ~0u ? SDL_GetModState() : keyMod);
+	GetLinuxInput().SetModifiers(event.modifiers);
 	event.value = pSymbol->value;
 	event.keyId = pSymbol->keyId;
 	GetLinuxInput().PostInputEvent(event);

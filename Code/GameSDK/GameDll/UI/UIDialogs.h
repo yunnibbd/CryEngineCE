@@ -59,12 +59,12 @@ public:
 private:
 	// ui events
 	void OnDialogResult( int dialogid, int result, const char* message );
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData);
 
 private:
 	typedef std::map<uint32, IDialogCallback*> TDialogs;
 	TDialogs m_dialogs;
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 
 	inline uint32 GetNextFreeId() const
 	{

@@ -37,12 +37,12 @@ private:
 	void OnResumeGame();
 	void OnExitGame();
 	void OnStartGame();
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData);
 
 private:
 	IGameFramework* m_pGameFramework;
 	ILevelSystem* m_pLevelSystem;
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 };
 
 

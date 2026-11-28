@@ -1,4 +1,13 @@
 <Styles>
-  <Style id="menuButton" color="#263A54" textColor="#F3F8FE"
-         hoverColor="#35668D" pressedColor="#204765" checkedColor="#187564" fontSize="24"/>
+ <Style id="menuButton" color="#263A54" textColor="#F3F8FE" hoverColor="#35668D" pressedColor="#204765" checkedColor="#187564" fontSize="24" />
+ <Style id="menuNav" color="#00000000" hoverColor="#05A5E24D" pressedColor="#0299D07A" focusedColor="#07A5E263" disabledColor="#20272B66" textColor="#F5FBFF" textAlign="left" fontSize="25" letterSpacing="2" stateDuration="0.14" />
+ <Style id="classicText" color="#00000000" textColor="#F5F5F5" textAlign="left" hoverTextColor="#00A3CE" focusedTextColor="#00A3CE" pressedTextColor="#37C8EF" focusStroke="0" stateDuration="0.085" fontSize="18" />
+ <Style id="classicNavigation" extends="classicText" textColor="#B7B7B7" fontSize="17" />
+ <Style id="classicTitle" textColor="#FFFFFF" textAlign="left" fontSize="50" letterSpacing="10" />
+ <Style id="classicHint" textColor="#FFFFFF78" textAlign="left" fontSize="18" />
+ <Style id="classicFooter" extends="classicText" textColor="#F4F4F4" fontSize="20" letterSpacing="8" />
+ <Style id="classicAction" extends="classicText" color="#000000F0" hoverColor="#009EDB" pressedColor="#0088BB" textColor="#F4F4F4" hoverTextColor="#FFFFFF" pressedTextColor="#FFFFFF" textAlign="center" fontSize="20" letterSpacing="5" />
+ <Style id="classicField" extends="classicText" color="#00131A20" focusedColor="#062B3E38" borderColor="#FFFFFFAD" focusStroke="1"
+        hoverTextColor="#F5F5F5" focusedTextColor="#F5F5F5" pressedTextColor="#F5F5F5" />
+ <Style id="classicDialogAction" extends="classicAction" fontSize="22" letterSpacing="0" color="#C45405" hoverColor="#FF710A" pressedColor="#B34803" hoverTextColor="#FFFFFF" focusedTextColor="#FFFFFF" />
 </Styles>

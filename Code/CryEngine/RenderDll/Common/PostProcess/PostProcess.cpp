@@ -415,7 +415,7 @@ int CPostEffectsMgr::Init()
 	AddEffect(CImageGhosting);
 	AddEffect(CPostAA);
 	AddEffect(CPostStereo);
-	AddEffect(CRemovedLegacyHUD3D);
+	AddEffect(CHud3D);
 	AddEffect(CFilterKillCamera);
 	AddEffect(CNanoGlass);
 	AddEffect(CUberGamePostProcess);

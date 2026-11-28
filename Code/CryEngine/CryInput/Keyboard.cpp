@@ -502,6 +502,11 @@ void CKeyboard::ProcessKey(uint32 devSpecId, bool pressed)
 }
 
 //////////////////////////////////////////////////////////////////////////
+bool CKeyboard::UsesWindowMessageForEscape() const
+{
+	return !gEnv->IsEditor() && (m_baseflags & DISCL_NONEXCLUSIVE) != 0;
+}
+
 void CKeyboard::Update(bool bFocus)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_INPUT);
@@ -542,6 +547,8 @@ void CKeyboard::Update(bool bFocus)
 				for (unsigned int k = 0; k < dwItems; k++)
 				{
 					int key = rgdod[k].dwOfs;
+					if (key == DIK_ESCAPE && UsesWindowMessageForEscape())
+						continue;
 					bool pressed = ((rgdod[k].dwData & 0x80) != 0);
 
 					ProcessKey(key, pressed);

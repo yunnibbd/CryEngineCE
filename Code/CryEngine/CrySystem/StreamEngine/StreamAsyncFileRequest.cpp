@@ -910,7 +910,13 @@ void CAsyncIOFileRequest::ComputeSortKey(uint64 nCurrentKeyInProgress)
 
 	if (pFileEntry)
 	{
-		m_nDiskOffset = pZip->GetPakFileOffsetOnMedia() + (uint64)pFileEntry->nFileDataOffset;
+		// Sorting needs the entry's location, not a seek to resolve its payload.
+#ifdef OPTIMIZED_READONLY_ZIP_ENTRY
+		const uint32 sortOffset = pFileEntry->nFileDataOffset;
+#else
+		const uint32 sortOffset = pFileEntry->nFileHeaderOffset;
+#endif
+		m_nDiskOffset = pZip->GetPakFileOffsetOnMedia() + sortOffset;
 
 		m_nSizeOnMedia = pFileEntry->desc.lSizeCompressed;
 		m_nFileSize = pFileEntry->desc.lSizeUncompressed;

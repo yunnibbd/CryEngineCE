@@ -54,6 +54,9 @@ protected:
 	void ProcessKey(uint32 devSpecId, bool pressed);
 
 private:
+	friend class CDXInput;
+	bool UsesWindowMessageForEscape() const;
+
 	static SScanCode     m_scanCodes[256];
 	static SInputSymbol* Symbol[256];
 	DWORD                m_baseflags;

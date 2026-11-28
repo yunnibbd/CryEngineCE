@@ -400,8 +400,8 @@ void CDoorPanel::PublishUiState(const char* state, bool visible) const
 	if (pService == nullptr)
 		return;
 
-	using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
-	using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+	using TField = GameUI::SBusinessEventField;
+	using TValue = GameUI::SBusinessValue;
 	const char* const safeState = state != nullptr ? state : "";
 	const TField fields[] =
 	{

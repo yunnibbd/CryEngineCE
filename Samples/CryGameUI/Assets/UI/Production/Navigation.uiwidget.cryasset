@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUIWidget" guid="b050145c-34ce-4d2a-af90-5577ad1d9907" source="">
+ <Files><File path="Navigation.uiwidget"/></Files>
+ <Dependencies><Path usageCount="1">UI/Production/Workbench.uistyle</Path><Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudBullet.dds</Path></Dependencies>
+</AssetMetadata>

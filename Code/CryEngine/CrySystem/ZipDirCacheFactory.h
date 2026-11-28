@@ -71,7 +71,7 @@ protected:
 	void Clear();
 
 	// reads everything and prepares the maps
-	bool Prepare();
+	bool Prepare(bool readOnly);
 
 	// return the CRC that has been hard coded into the exe for this pak (tamper protection + build validation for patches)
 	unsigned long GetReferenceCRCForPak();
@@ -81,12 +81,14 @@ protected:
 
 	// uses the found CDREnd to scan the CDR and probably the Zip file itself
 	// builds up the m_mapFileEntries
-	bool BuildFileEntryMap();// throw (ErrorEnum);
+	bool BuildFileEntryMap(bool readOnly);// throw (ErrorEnum);
+
+	struct SLocalHeaderCache;
 
 	// give the CDR File Header entry, reads the local file header to validate and determine where
 	// the actual file lies
 	// This function can actually modify strFilePath variable, make sure you use a copy of the real path.
-	void AddFileEntry(char* strFilePath, const ZipFile::CDRFileHeader* pFileHeader, const SExtraZipFileData& extra); // throw (ErrorEnum);
+	bool AddFileEntry(char* strFilePath, const ZipFile::CDRFileHeader* pFileHeader, const SExtraZipFileData& extra, SLocalHeaderCache& headerCache, bool deferLocalHeaders); // throw (ErrorEnum);
 
 	// extracts the file path from the file header with subsequent information
 	// may, or may not, put all letters to lower-case (depending on whether the system is to be case-sensitive or not)
@@ -112,7 +114,7 @@ protected:
 
 	// initializes the actual data offset in the file in the fileEntry structure
 	// searches to the local file header, reads it and calculates the actual offset in the file
-	void InitDataOffset(FileEntry& fileEntry, const ZipFile::CDRFileHeader* pFileHeader);
+	bool InitDataOffset(FileEntry& fileEntry, const ZipFile::CDRFileHeader* pFileHeader, SLocalHeaderCache& headerCache);
 
 	// seeks in the file relative to the starting position
 	void  Seek(uint32 nPos, int nOrigin = SEEK_SET);   // throw

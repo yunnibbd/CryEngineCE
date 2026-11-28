@@ -1,0 +1,18 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="c1508642-103f-5b2d-9baf-7fe677aa895f">
+ <Files>
+  <File path="FrontEndBackdrop.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="2">%ENGINE%/GameUI/GameSDKArt/Forest1.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Forest2.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Forest3.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Forest4.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Forest5.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Forest6.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Grain.dds</Path>
+  <Path usageCount="2">%ENGINE%/GameUI/GameSDKArt/Particle1.dds</Path>
+  <Path usageCount="3">%ENGINE%/GameUI/GameSDKArt/Particle2.dds</Path>
+  <Path usageCount="3">%ENGINE%/GameUI/GameSDKArt/Particle3.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Scanline.dds</Path>
+ </Dependencies>
+</AssetMetadata>

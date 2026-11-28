@@ -170,6 +170,19 @@ bool CDXInput::HandleMessage(CRY_HWND hWnd, UINT message, WPARAM wParam, LPARAM 
 	uint32 input = 0;
 	switch (message)
 	{
+	case WM_KEYDOWN:
+	case WM_KEYUP:
+		// Use one Escape event source in a standalone, non-exclusive window.
+		// Win32 delivers the key through the same path as the IME.
+		if (hWnd == m_hwnd && wParam == VK_ESCAPE && m_pKeyboard && m_pKeyboard->UsesWindowMessageForEscape())
+		{
+			const bool pressed = message == WM_KEYDOWN;
+			const LPARAM previousKeyState = 1L << 30;
+			if (!pressed || (!m_bImeComposing && !(lParam & previousKeyState)))
+				m_pKeyboard->ProcessKey(DIK_ESCAPE, pressed);
+		}
+		return false;
+
 	case WM_IME_STARTCOMPOSITION:
 		m_bImeComposing = true;
 		break;

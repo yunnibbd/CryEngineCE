@@ -72,8 +72,8 @@ void CUIMenuEvents::StartIngameMenu()
 	{
 		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
 		{
-			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
-				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8Literal("InGameMenu") }
+			const GameUI::SBusinessEventField fields[] = {
+				{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8Literal("InGameMenu") }
 			};
 			pService->Publish(GameUI::Event::OpenScreen, GameUI::Schema::Screen, fields, CRY_ARRAY_COUNT(fields));
 		}
@@ -98,8 +98,8 @@ void CUIMenuEvents::StopIngameMenu()
 	{
 		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
 		{
-			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
-				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8Literal("InGameMenu") }
+			const GameUI::SBusinessEventField fields[] = {
+				{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8Literal("InGameMenu") }
 			};
 			pService->Publish(GameUI::Event::CloseScreen, GameUI::Schema::Screen, fields, CRY_ARRAY_COUNT(fields));
 		}

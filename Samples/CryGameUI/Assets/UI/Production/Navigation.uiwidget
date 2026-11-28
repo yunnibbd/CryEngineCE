@@ -1,0 +1,14 @@
+<Canvas version="2" size="1088,64" backdrop="#00000000" layout="horizontal" gap="12" styles="UI/Production/Workbench.uistyle">
+ <Label id="title" text="UI WORKBENCH" size="398,64" style="title"/>
+ <Button id="settings" text="Settings" action="settings" size="208,60" style="navigation" tabIndex="20" hoverAnimation="raise">
+  <Track animation="raise" property="offset" easing="easeOut">
+   <Key time="0" value="0,0"/><Key time="0.12" value="0,-3"/>
+  </Track>
+ </Button>
+ <Button id="inventory" accessibleName="Inventory" action="inventory" size="208,60" style="navigation" tabIndex="21" layout="horizontal" padding="26,0,12,0" gap="10">
+  <Image id="inventoryIcon" source="%ENGINE%/GameUI/GameSDKArt/HudBullet.dds" size="23,26" anchorMin="0,0.5" anchorMax="0,0.5" pivot="0,0.5" color="#9EE4D4"/>
+  <Label id="inventoryCaption" text="Inventory" size="131,60" textAlign="left" fontSize="27" textColor="#F0F9FB" hoverTextColor="#FFFFFF"/>
+ </Button>
+ <Button id="hud" text="HUD" action="hud" size="208,60" style="navigation" tabIndex="22"/>
+ <Parameter id="caption" target="title" property="text"/>
+</Canvas>

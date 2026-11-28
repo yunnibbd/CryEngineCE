@@ -10,8 +10,8 @@
 
 namespace ModelToHudMigration
 {
-using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
-using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+using TField = GameUI::SBusinessEventField;
+using TValue = GameUI::SBusinessValue;
 
 TField Text(uint64_t id, const char* value)
 {
@@ -55,7 +55,7 @@ void CFlowSetupModelPostRender::GetConfiguration(SFlowNodeConfig& config)
 	static const SInputPortConfig inputs[] = {
 		InputPortConfig_Void("Start", _HELP("Start rendering")),
 		InputPortConfig_Void("Shutdown", _HELP("Shutdown")),
-		InputPortConfig<string>( "uiMovieclips_MovieClip",_HELP("Compatibility target path for the FairyGUI loader that receives the model texture") ),
+		InputPortConfig<string>( "uiMovieclips_MovieClip",_HELP("Target image path for the model texture") ),
 		InputPortConfig<Vec3>( "AmbientLightColor",_HELP("") ),
 		InputPortConfig<float>( "AmbientLightStrength", 0.8f, _HELP("") ),
 		InputPortConfig<Vec3>( "LightColor1", Vec3(5.f, 6.f, 5.5f), _HELP("") ),

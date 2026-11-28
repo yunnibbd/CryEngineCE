@@ -13,6 +13,8 @@
 
 #include "D3D_SVO.h"
 #include <Common/RenderDisplayContext.h>
+#include "GraphicsPipeline/PostEffects.h"
+#include "GraphicsPipeline/UI2DStage.h"
 //=======================================================================
 
 bool CD3D9Renderer::RT_CreateDevice()
@@ -126,6 +128,19 @@ void CD3D9Renderer::RT_ReleaseRenderResources(uint32 nFlags)
 
 	if (nFlags & FRR_TEXTURES)
 	{
+		// The texture registry is cleared even for a texture-only purge. Release
+		// UI stage ownership while its render targets and glyph textures still exist.
+		if (!(nFlags & FRR_SYSTEM_RESOURCES))
+		{
+			m_ui2DRenderer.OnDeviceReset();
+			for (const auto& pipeline : m_graphicsPipelines)
+			{
+				if (CUI2DStage* stage = pipeline.second->GetStage<CUI2DStage>())
+					stage->ResetDeviceResources();
+				if (CPostEffectStage* stage = pipeline.second->GetStage<CPostEffectStage>())
+					stage->ReleaseHudTargets();
+			}
+		}
 		// Must also delete back buffers from Display Contexts
 		for (auto& pCtx : m_displayContexts)
 			pCtx.second->ReleaseResources();

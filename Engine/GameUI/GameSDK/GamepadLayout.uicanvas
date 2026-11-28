@@ -1,0 +1,51 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="device">
+ <Label id="title" position="230,57" size="980,62" text="CONTROLS" style="classicTitle">
+  <Translation locale="zh-CN" text="控制" />
+ </Label>
+ <Label id="deviceName" position="230,213" size="160,36" text="Controller" style="classicText" stateSource="device">
+  <Translation locale="zh-CN" text="控制设备" />
+ </Label>
+ <Dropdown id="device" position="391,213" size="275,36" style="classicText" choiceStepper="1" tooltip="Select input device" accessibleName="Controller" bind="layout.device" bindType="text">
+  <Translation locale="zh-CN" text="" tooltip="选择输入设备" />
+  <Choice id="x360" text="Xbox 360">
+   <Translation locale="zh-CN" text="Xbox 360" />
+  </Choice>
+  <Choice id="keyboard" text="Keyboard &amp; Mouse">
+   <Translation locale="zh-CN" text="键盘和鼠标" />
+  </Choice>
+  <Choice id="ps4" text="PlayStation 4">
+   <Translation locale="zh-CN" text="PlayStation 4" />
+  </Choice>
+ </Dropdown>
+ <Label id="vehicleName" position="230,251" size="160,36" text="In Vehicle" style="classicText" stateSource="vehicle">
+  <Translation locale="zh-CN" text="载具中" />
+ </Label>
+ <Dropdown id="vehicle" position="391,251" size="275,36" style="classicText" choiceStepper="1" tooltip="Display vehicle controls" accessibleName="In Vehicle" bind="layout.vehicle" bindType="text">
+  <Translation locale="zh-CN" text="" tooltip="显示载具控制" />
+  <Choice id="vehicle" text="Yes">
+   <Translation locale="zh-CN" text="是" />
+  </Choice>
+  <Choice id="foot" text="No">
+   <Translation locale="zh-CN" text="否" />
+  </Choice>
+ </Dropdown>
+ <Panel id="xboxLayout" position="540,235" size="720,360" color="#00000000" visibilitySource="device" visibilityValue="x360">
+  <Image id="xboxOnFoot" size="720,360" source="%ENGINE%/GameUI/GameSDKArt/Xbox_OnFoot.dds" visibilitySource="vehicle" visibilityValue="foot" fadeIn="0.25" fadeOut="0.25" />
+  <Image id="xboxVehicle" size="720,360" source="%ENGINE%/GameUI/GameSDKArt/Xbox_Vehicle.dds" visibilitySource="vehicle" visibilityValue="vehicle" fadeIn="0.25" fadeOut="0.25" />
+ </Panel>
+ <Panel id="keyboardLayout" position="540,260" size="720,360" color="#00000000" visibilitySource="device" visibilityValue="keyboard">
+  <Image id="keyboardOnFoot" size="720,360" source="%ENGINE%/GameUI/GameSDKArt/PC_OnFoot.dds" visibilitySource="vehicle" visibilityValue="foot" fadeIn="0.25" fadeOut="0.25" />
+  <Image id="keyboardVehicle" size="720,360" source="%ENGINE%/GameUI/GameSDKArt/PC_Vehicle.dds" visibilitySource="vehicle" visibilityValue="vehicle" fadeIn="0.25" fadeOut="0.25" />
+ </Panel>
+ <Panel id="playStationLayout" position="490,310" size="720,360" color="#00000000" visibilitySource="device" visibilityValue="ps4">
+  <Image id="playStationOnFoot" size="720,360" source="%ENGINE%/GameUI/GameSDKArt/PS4_OnFoot.dds" visibilitySource="vehicle" visibilityValue="foot" fadeIn="0.25" fadeOut="0.25" />
+  <Image id="playStationVehicle" size="720,360" source="%ENGINE%/GameUI/GameSDKArt/PS4_Vehicle.dds" visibilitySource="vehicle" visibilityValue="vehicle" fadeIn="0.25" fadeOut="0.25" />
+ </Panel>
+ <Button id="apply" position="229,565" size="155,39" text="Apply" style="classicAction" action="apply">
+  <Translation locale="zh-CN" text="应用" />
+ </Button>
+ <Button id="goBack" position="230,655" size="152,38" text="BACK" style="classicFooter" action="back">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="menuHint" position="648,624" size="520,35" style="classicHint" />
+</Canvas>

@@ -263,6 +263,16 @@ bool CryInitializeEngine(SSystemInitParams& startupParams, bool bManualEngineLoo
 
 		return false;
 	}
+
+	if (!bManualEngineLoop)
+	{
+		const auto runEngineMainLoop = systemLibrary.GetProcedureAddress<decltype(&CryRunEngineMainLoop)>("CryRunEngineMainLoop");
+		if (runEngineMainLoop)
+			return runEngineMainLoop(startupParams);
+	}
+#else
+	if (!bManualEngineLoop)
+		return CryRunEngineMainLoop(startupParams);
 #endif
 
 	if (CreateSystemInterface(startupParams, bManualEngineLoop) != nullptr)

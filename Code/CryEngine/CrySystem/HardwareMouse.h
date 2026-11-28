@@ -68,6 +68,7 @@ public:
 	virtual void*                        GetCurrentCursor();
 #endif
 	virtual ISystemEventListener*        GetSystemEventListener() { return this; }
+	bool                                 GetSoftwareCursor(SSoftwareMouseCursor& cursor) override;
 
 	void                                 Update();
 	void                                 Render();

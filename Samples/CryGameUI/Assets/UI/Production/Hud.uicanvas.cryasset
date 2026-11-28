@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="1ffde1f6-b7dc-40ff-838b-d2a99075bfa7" source="">
+ <Files><File path="Hud.uicanvas"/></Files>
+ <Dependencies><Path usageCount="1">UI/Production/Navigation.uiwidget</Path></Dependencies>
+</AssetMetadata>

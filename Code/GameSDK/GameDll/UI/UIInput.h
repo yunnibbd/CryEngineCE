@@ -53,6 +53,7 @@ private:
 	// actions
 	bool OnActionTogglePause(EntityId entityId, const ActionId& actionId, int activationMode, float value);
 	bool OnActionStartPause(EntityId entityId, const ActionId& actionId, int activationMode, float value);
+	bool OnActionGameHud(EntityId entityId, const ActionId& action, int activationMode, float value);
 	bool OnActionUp(EntityId entityId, const ActionId& actionId, int activationMode, float value);
 	bool OnActionDown(EntityId entityId, const ActionId& actionId, int activationMode, float value);
 	bool OnActionLeft(EntityId entityId, const ActionId& actionId, int activationMode, float value);

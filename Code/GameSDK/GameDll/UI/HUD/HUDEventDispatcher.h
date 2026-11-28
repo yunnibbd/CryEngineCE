@@ -347,6 +347,8 @@ enum EHUDEventType
 	// local player target
 	eHUDEvent_LocalPlayerTargeted,
   // Last
+	eHUDEvent_OnClientWeaponFired,
+	eHUDEvent_OnStopFire,
 	eHUDEvent_LAST // KEEP LAST!
 };
 

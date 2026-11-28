@@ -39,7 +39,9 @@ bool CCryLobbySessionHandler::ShouldCallMapCommand( const char *pLevelName, cons
 	CGameLobby* pGameLobby = g_pGame->GetGameLobby();
 	if (pGameLobby)
 	{
-		result = pGameLobby->ShouldCallMapCommand(pLevelName, pGameRules);
+		const bool singlePlayer = !gEnv->bMultiplayer && !pGameLobby->IsCurrentlyInSession()
+			&& pGameRules && stricmp(pGameRules, "SinglePlayer") == 0;
+		result = singlePlayer || pGameLobby->ShouldCallMapCommand(pLevelName, pGameRules);
 		if(result)
 		{
 			IPlatformOS* pPlatform = gEnv->pSystem->GetPlatformOS();

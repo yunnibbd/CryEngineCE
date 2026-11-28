@@ -1,0 +1,15 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#D9D9D9" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle">
+ <Panel id="light" position="0,0" anchorMax="1,1" color="#00000000" mask="soft" maskFeather="505,280,505,280">
+  <Panel id="cream" anchorMax="1,1" color="#FFFDF1" />
+ </Panel>
+ <Panel id="eyeSlot" position="559,359" size="153,68" clip="1" color="#00000000">
+  <Image id="eye" size="535,67" source="%ENGINE%/GameUI/GameSDKArt/CryEngineWordmark.dds" color="#595B5C" />
+ </Panel>
+ <Panel id="markSlot" position="477,462" size="328,56" clip="1" color="#00000000">
+  <Image id="mark" position="-158,0" size="486,60" source="%ENGINE%/GameUI/GameSDKArt/CryEngineWordmark.dds" color="#595B5C" />
+ </Panel>
+ <Panel id="rule" position="0,629" size="0,3" anchorMax="1,0" color="#A9A9A9" />
+ <Label id="title" position="0,637" size="0,42" anchorMax="1,0" text="LOADING" textColor="#353839" fontSize="22" textAlign="center" letterSpacing="6">
+  <Translation locale="zh-CN" text="载入中" />
+ </Label>
+</Canvas>

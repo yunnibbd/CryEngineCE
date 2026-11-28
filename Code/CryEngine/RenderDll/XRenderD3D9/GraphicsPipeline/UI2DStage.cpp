@@ -6,6 +6,7 @@
 #include "Common/UtilityPasses.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
 
@@ -22,6 +23,21 @@ uint32 NextCapacity(uint32 requested)
 }
 }
 
+struct CUI2DStage::SBackdrop
+{
+	explicit SBackdrop(CGraphicsPipeline& pipeline) : downsample(&pipeline), blur(&pipeline) {}
+	_smart_ptr<CTexture> capture;
+	_smart_ptr<CTexture> filtered;
+	_smart_ptr<CTexture> temporary;
+	CStretchRectPass downsample;
+	CGaussianBlurPass blur;
+};
+
+CUI2DStage::CUI2DStage(CGraphicsPipeline& graphicsPipeline)
+	: CGraphicsPipelineStage(graphicsPipeline)
+{
+}
+
 CUI2DStage::~CUI2DStage()
 {
 	ResetDeviceResources();
@@ -32,28 +48,101 @@ ETEX_Format CUI2DStage::GetRenderTargetFormat(EUIColorSpace colorSpace)
 	return colorSpace == EUIColorSpace::Srgb ? eTF_R8G8B8A8 : eTF_R16G16B16A16F;
 }
 
-bool CUI2DStage::EnsureStencilTarget(uint32 width, uint32 height)
+bool CUI2DStage::EnsureStencilTarget(CTexture*& target, uint32 width, uint32 height, const char* identifier)
 {
 	if (width == 0 || height == 0) return false;
 	const ETEX_Format format = CRendererResources::s_hwTexFormatSupport.GetClosestFormatSupported(eTF_D24S8);
-	if (m_pStencilTarget == nullptr)
+	if (target == nullptr)
 	{
-		const std::string name = m_graphicsPipeline.MakeUniqueTexIdentifierName("$UI2DStencil");
-		m_pStencilTarget = CTexture::GetOrCreateDepthStencil(name.c_str(), width, height,
+		const std::string name = m_graphicsPipeline.MakeUniqueTexIdentifierName(identifier);
+		target = CTexture::GetOrCreateDepthStencil(name.c_str(), width, height,
 			Clr_FarPlane, eTT_2D, FT_NOMIPS | FT_DONT_STREAM, format);
 	}
-	else if (m_stencilWidth != width || m_stencilHeight != height)
+	else if (target->GetWidth() != width || target->GetHeight() != height || !CTexture::IsTextureExist(target))
 	{
-		if (m_pStencilTarget->Invalidate(width, height, format)
-			|| !CTexture::IsTextureExist(m_pStencilTarget))
-		{
-			m_pStencilTarget->CreateDepthStencil(format, Clr_FarPlane);
-		}
+		if (target->Invalidate(width, height, format) || !CTexture::IsTextureExist(target))
+			target->CreateDepthStencil(format, Clr_FarPlane);
 	}
-	m_stencilWidth = width;
-	m_stencilHeight = height;
-	return m_pStencilTarget != nullptr && CTexture::IsTextureExist(m_pStencilTarget)
-		&& (m_pStencilTarget->GetFlags() & FT_FAILED) == 0;
+	return target && CTexture::IsTextureExist(target) && (target->GetFlags() & FT_FAILED) == 0;
+}
+
+CTexture* CUI2DStage::CreateEffectTarget(const char* identifier, uint32 width, uint32 height, ETEX_Format format)
+{
+	char label[96];
+	cry_sprintf(label, "%s_%llu", identifier, static_cast<unsigned long long>(++m_renderTargetNameSerial));
+	const std::string name = m_graphicsPipeline.MakeUniqueTexIdentifierName(label);
+	CTexture* target = CTexture::GetOrCreateRenderTarget(name.c_str(), width, height, Clr_Transparent,
+		eTT_2D, FT_NOMIPS | FT_DONT_STREAM | FT_STATE_CLAMP, format);
+	if (!CTexture::IsTextureExist(target) || (target->GetFlags() & FT_FAILED))
+		SAFE_RELEASE(target);
+	return target;
+}
+
+CTexture* CUI2DStage::BlurBackdrop(CTexture* source, uint32 width, uint32 height, float radius)
+{
+	if (!source || !source->GetDevTexture() || !CShaderMan::s_shPostEffects || !std::isfinite(radius) || radius <= 0.0f)
+		return nullptr;
+	PROFILE_LABEL_SCOPE("UI2D_BACKDROP_BLUR");
+	const ETEX_Format format = source->GetDstFormat();
+	if (!m_backdrop || m_backdrop->capture->GetWidth() != width || m_backdrop->capture->GetHeight() != height
+		|| m_backdrop->capture->GetDstFormat() != format)
+	{
+		m_backdrop.reset();
+		auto backdrop = std::make_unique<SBackdrop>(m_graphicsPipeline);
+		backdrop->capture.Assign_NoAddRef(CreateEffectTarget("$UI2DBackdropInput", width, height, format));
+		const uint32 halfWidth = (width + 1) / 2, halfHeight = (height + 1) / 2;
+		backdrop->filtered.Assign_NoAddRef(CreateEffectTarget("$UI2DBackdropBlur", halfWidth, halfHeight, format));
+		backdrop->temporary.Assign_NoAddRef(CreateEffectTarget("$UI2DBackdropTemporary", halfWidth, halfHeight, format));
+		if (!backdrop->capture || !backdrop->filtered || !backdrop->temporary)
+			return nullptr;
+		m_backdrop = std::move(backdrop);
+	}
+	// Swapchain images need not expose a shader-resource view. Copy the already
+	// drawn pixels into a sampleable image before running the existing blur pass.
+	const SResourceRegionMapping region = { { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { width, height, 1, 1 }, 0 };
+	GetDeviceObjectFactory().GetCoreCommandList().GetCopyInterface()->Copy(source->GetDevTexture(),
+		m_backdrop->capture->GetDevTexture(), region);
+	m_backdrop->downsample.Execute(m_backdrop->capture, m_backdrop->filtered);
+	m_backdrop->blur.Execute(m_backdrop->filtered, m_backdrop->temporary, 1.0f, clamp_tpl(radius / 5.0f, 0.3f, 12.0f));
+	return m_backdrop->filtered;
+}
+
+CUI2DStage::SRetainedLayer* CUI2DStage::AcquireRetainedLayer(uint64 id, uint32 width, uint32 height, ETEX_Format format)
+{
+	constexpr uint64 PixelBudget = 16 * 1024 * 1024;
+	constexpr size_t MaxLayers = 8;
+	const uint64 pixels = uint64(width) * height;
+	if (!id || pixels > PixelBudget)
+		return nullptr;
+	const auto existing = m_retainedLayers.find(id);
+	if (existing != m_retainedLayers.end())
+	{
+		SRetainedLayer& layer = existing->second;
+		if (layer.texture->GetWidth() == width && layer.texture->GetHeight() == height && layer.texture->GetDstFormat() == format)
+		{
+			layer.touched = m_executionSerial;
+			return &layer;
+		}
+		m_retainedLayers.erase(existing);
+	}
+	uint64 usedPixels = 0;
+	for (const auto& entry : m_retainedLayers)
+		usedPixels += uint64(entry.second.texture->GetWidth()) * entry.second.texture->GetHeight();
+	while (m_retainedLayers.size() >= MaxLayers || usedPixels + pixels > PixelBudget)
+	{
+		const auto oldest = std::min_element(m_retainedLayers.begin(), m_retainedLayers.end(),
+			[](const auto& a, const auto& b) { return a.second.touched < b.second.touched; });
+		if (oldest->second.touched == m_executionSerial)
+			return nullptr;
+		usedPixels -= uint64(oldest->second.texture->GetWidth()) * oldest->second.texture->GetHeight();
+		m_retainedLayers.erase(oldest);
+	}
+	SRetainedLayer layer;
+	layer.texture.Assign_NoAddRef(CreateEffectTarget("$UI2DRetained", width, height, format));
+	if (!layer.texture)
+		return nullptr;
+	layer.touched = m_executionSerial;
+	return &m_retainedLayers.emplace(id, std::move(layer)).first->second;
 }
 
 void CUI2DStage::Init()
@@ -116,6 +205,8 @@ uint64 CUI2DStage::GetRenderState(EUIBlendMode blendMode) const
 		return base | GS_BLSRC_ONE | GS_BLDST_ONEMINUSSRCCOL;
 	case EUIBlendMode::Replace:
 		return base | GS_BLSRC_ONE | GS_BLDST_ZERO;
+	case EUIBlendMode::NormalStraight:
+		return base | GS_BLSRC_SRCALPHA | GS_BLDST_ONEMINUSSRCALPHA;
 	default:
 		return base | GS_BLSRC_ONE | GS_BLDST_ONEMINUSSRCALPHA;
 	}
@@ -135,7 +226,7 @@ CTexture* CUI2DStage::ResolveTexture(TUITextureHandle handle) const
 
 void CUI2DStage::ReleaseTextures()
 {
-	for (auto& entry : m_textures) SAFE_RELEASE_FORCE(entry.second);
+	for (auto& entry : m_textures) SAFE_RELEASE(entry.second);
 	m_textures.clear();
 	m_renderTargets.clear();
 }
@@ -143,8 +234,10 @@ void CUI2DStage::ReleaseTextures()
 void CUI2DStage::ResetDeviceResources()
 {
 	SAFE_RELEASE(m_pStencilTarget);
-	m_stencilWidth = 0;
-	m_stencilHeight = 0;
+	SAFE_RELEASE(m_pLayerStencilTarget);
+	m_primitives.clear();
+	m_backdrop.reset();
+	m_retainedLayers.clear();
 	ReleaseTextures();
 	CollectRetiredRenderTargets(true);
 	ReleaseBuffers();
@@ -172,7 +265,7 @@ void CUI2DStage::CollectRetiredRenderTargets(bool force)
 		if (force || (ready && (!retired.desc.transient
 			|| readyTransientTargets++ >= MaxReadyTransientTargets)))
 		{
-			SAFE_RELEASE_FORCE(retired.pTexture);
+			SAFE_RELEASE(retired.pTexture);
 			m_retiredRenderTargets.erase(m_retiredRenderTargets.begin() + index);
 			continue;
 		}
@@ -261,7 +354,7 @@ void CUI2DStage::ProcessTextureChanges(CUI2DRenderer& renderer)
 	{
 		const auto found = m_textures.find(handle);
 		if (found == m_textures.end()) continue;
-		SAFE_RELEASE_FORCE(found->second);
+		SAFE_RELEASE(found->second);
 		m_textures.erase(found);
 	}
 	for (const CUI2DFramePool::STextureSnapshot& snapshot : dirty)
@@ -440,13 +533,14 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 	}
 
 	// A dynamic buffer write can move its backing allocation without changing its handle.
-	GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface()->InvalidateGeometryStreams();
+	auto* const pGraphics = GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface();
+	pGraphics->InvalidateGeometryStreams();
 
 	const bool hasMasks = std::any_of(view.pCommands, view.pCommands + view.counts.commandCount,
 		[](const SUIDrawCommand& command) { return command.maskOp != EUIMaskOp::None; });
 	if (hasMasks)
 	{
-		if (!EnsureStencilTarget(view.desc.viewportWidth, view.desc.viewportHeight)) return;
+		if (!EnsureStencilTarget(m_pStencilTarget, view.desc.viewportWidth, view.desc.viewportHeight, "$UI2DStencil")) return;
 		CClearSurfacePass::Execute(m_pStencilTarget, CLEAR_STENCIL, Clr_Unused.r, 0);
 	}
 	const SRenderViewport viewport(0, 0, static_cast<int>(view.desc.viewportWidth),
@@ -456,18 +550,20 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 	static const CCryNameTSCRC sdfTechnique("UI_SDFText");
 	static const CCryNameTSCRC maskTechnique("UI_MaskWrite");
 	static const CCryNameTSCRC compositeTechnique("UI_Composite");
+	// Resource sets from the previous UI frame are destroyed here. A new set can
+	// reuse an address from the command list's cache even when its texture differs.
+	pGraphics->InvalidateResourceBindings();
 	m_primitives.clear();
 	m_primitives.reserve(view.counts.commandCount);
 
-	for (uint32 index = 0; index < view.counts.commandCount; ++index)
+	const auto draw = [&](const SUIDrawCommand& command, CTexture* colorTarget, CTexture* stencilTarget, CTexture* effectTexture)
 	{
-		const SUIDrawCommand& command = view.pCommands[index];
-		if (command.indexCount == 0) continue;
+		if (command.indexCount == 0) return true;
 		// Test against reference zero is used by a top-level inverted FairyGUI
 		// mask. Push and Pop still require a non-zero level.
 		if (command.maskOp != EUIMaskOp::None
 			&& (command.stencilRef > 254
-				|| (command.stencilRef == 0 && command.maskOp != EUIMaskOp::Test))) continue;
+				|| (command.stencilRef == 0 && command.maskOp != EUIMaskOp::Test))) return true;
 
 		const int left = std::max(0, command.scissor.x);
 		const int top = std::max(0, command.scissor.y);
@@ -475,19 +571,25 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 			command.scissor.x + std::max(0, command.scissor.width));
 		const int bottom = std::min(static_cast<int>(view.desc.viewportHeight),
 			command.scissor.y + std::max(0, command.scissor.height));
-		if (right <= left || bottom <= top) continue;
+		if (right <= left || bottom <= top) return true;
 
 		const bool writesMask = command.maskOp == EUIMaskOp::Push
 			|| command.maskOp == EUIMaskOp::Pop;
-		m_primitives.emplace_back(writesMask
+		// An untextured MaskWrite command covers its entire geometry. Only
+		// texture masks need the alpha test in UI_MaskWrite.
+		const bool testsMaskAlpha = writesMask
+			&& (command.shader != EUIShaderVariant::MaskWrite || command.texture != 0);
+		m_primitives.emplace_back(testsMaskAlpha
 			? CRenderPrimitive::eFlags_None
 			: CRenderPrimitive::eFlags_ReflectShaderConstants_PS);
 		CRenderPrimitive& primitive = m_primitives.back();
 		const CCryNameTSCRC* pTechnique = &rgbaTechnique;
-		if (writesMask)
+		if (testsMaskAlpha)
 			pTechnique = &maskTechnique;
 		else if (command.shader == EUIShaderVariant::Alpha) pTechnique = &alphaTechnique;
 		else if (command.shader == EUIShaderVariant::SdfText) pTechnique = &sdfTechnique;
+		// Generated effect textures already contain premultiplied color. The
+		// standard RGBA technique samples them with the same tint and clip.
 		else if (command.shader == EUIShaderVariant::Composite) pTechnique = &compositeTechnique;
 		primitive.SetTechnique(m_pShader, *pTechnique, 0);
 		uint64 renderState = GetRenderState(command.blend);
@@ -524,11 +626,11 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 		primitive.SetCustomIndexStream(m_indexBuffer, Index32);
 		primitive.SetDrawInfo(eptTriangleList, command.baseVertex, command.firstIndex,
 			command.indexCount);
-		primitive.SetTexture(0, ResolveTexture(command.texture));
+		primitive.SetTexture(0, effectTexture ? effectTexture : ResolveTexture(command.texture));
 		primitive.SetSampler(0, EDefaultSamplerStates::LinearClamp);
 
-		m_renderPass.SetRenderTarget(0, pTarget);
-		m_renderPass.SetDepthTarget(hasMasks ? m_pStencilTarget : nullptr);
+		m_renderPass.SetRenderTarget(0, colorTarget);
+		m_renderPass.SetDepthTarget(stencilTarget);
 		m_renderPass.SetViewport(viewport);
 		D3DRectangle scissor;
 		scissor.left = left;
@@ -539,7 +641,7 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 		m_renderPass.BeginAddingPrimitives();
 		if (primitive.Compile(m_renderPass) == CRenderPrimitive::eDirty_None)
 		{
-			if (!writesMask)
+			if (!testsMaskAlpha)
 			{
 				SUICommandConstants constants;
 				std::memcpy(&constants, view.pConstants + command.constantsOffset, sizeof(constants));
@@ -557,7 +659,65 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 			if (m_renderPass.AddPrimitive(&primitive))
 			{
 				m_renderPass.Execute();
+				return true;
 			}
 		}
+		else if (view.desc.frameId <= 2)
+		{
+			CryLogAlways("[UI2D] Could not build the UI render pipeline. Check the installed shader cache for this renderer.");
+		}
+		return false;
+	};
+
+	CTexture* const screenStencil = hasMasks ? m_pStencilTarget : nullptr;
+	const uint32 width = view.desc.viewportWidth, height = view.desc.viewportHeight;
+	for (uint32 index = 0; index < view.counts.commandCount; ++index)
+	{
+		const SUIDrawCommand& command = view.pCommands[index];
+		if (command.shader == EUIShaderVariant::RetainedLayer)
+		{
+			const uint32 length = command.layerCommandCount;
+			if (!length || length >= view.counts.commandCount - index)
+				continue;
+			SRetainedLayer* layer = AcquireRetainedLayer(command.texture, width, height, pTarget->GetDstFormat());
+			if (!layer)
+				continue;
+			SUICommandConstants constants;
+			std::memcpy(&constants, view.pConstants + command.constantsOffset, sizeof(constants));
+			const bool due = constants.layerRefreshFrames
+				? m_executionSerial - layer->refreshed >= constants.layerRefreshFrames : constants.layerSignature != layer->signature;
+			if (due || !layer->refreshed || layer->request != constants.layerRefreshRequest)
+			{
+				PROFILE_LABEL_SCOPE("UI2D_RETAINED_LAYER_REFRESH");
+				const auto* first = view.pCommands + index + 1;
+				const auto* end = first + length;
+				CTexture* layerStencil = nullptr;
+				if (std::any_of(first, end, [](const SUIDrawCommand& item) { return item.maskOp != EUIMaskOp::None; }))
+				{
+					if (!EnsureStencilTarget(m_pLayerStencilTarget, width, height, "$UI2DLayerStencil"))
+						continue;
+					layerStencil = m_pLayerStencilTarget;
+					CClearSurfacePass::Execute(layerStencil, CLEAR_STENCIL, Clr_Unused.r, 0);
+				}
+				CClearSurfacePass::Execute(layer->texture, Clr_Transparent);
+				if (!std::all_of(first, end, [&](const SUIDrawCommand& item) { return draw(item, layer->texture, layerStencil, nullptr); }))
+					continue;
+				layer->signature = constants.layerSignature;
+				layer->request = constants.layerRefreshRequest;
+				layer->refreshed = m_executionSerial;
+			}
+			if (draw(command, pTarget, screenStencil, layer->texture))
+				index += length;
+			continue;
+		}
+		if (command.shader == EUIShaderVariant::BackdropBlur)
+		{
+			SUICommandConstants constants;
+			std::memcpy(&constants, view.pConstants + command.constantsOffset, sizeof(constants));
+			if (CTexture* backdrop = BlurBackdrop(pTarget, width, height, constants.blurRadius))
+				draw(command, pTarget, screenStencil, backdrop);
+			continue;
+		}
+		draw(command, pTarget, screenStencil, nullptr);
 	}
 }

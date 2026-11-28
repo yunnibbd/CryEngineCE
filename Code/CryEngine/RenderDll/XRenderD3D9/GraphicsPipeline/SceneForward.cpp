@@ -129,7 +129,7 @@ void CSceneForwardStage::Init()
 	m_forwardLDRPass.SetLabel("FORWARD_AFTER_POSTFX_LDR");
 	m_forwardLDRPass.SetFlags(CSceneRenderPass::ePassFlags_None);
 	m_forwardLDRPass.SetPassResources(m_pTransparentResourceLayout, m_pTransparentPassResourceSet);
-	m_forwardLDRPass.SetRenderTargets(pDummyDepthTexture, pDummyDepthTexture);
+	m_forwardLDRPass.SetRenderTargets(pDummyDepthTexture, pDummyColorTexture);
 
 #if RENDERER_ENABLE_MOBILE_PIPELINE
 	m_forwardOpaquePassMobile.SetLabel("OPAQUE");

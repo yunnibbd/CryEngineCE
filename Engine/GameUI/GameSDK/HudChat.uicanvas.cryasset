@@ -1,0 +1,8 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="8c403ddd-382a-5e10-a126-e9fa83a6b5b9">
+ <Files>
+  <File path="HudChat.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+ </Dependencies>
+</AssetMetadata>

@@ -1,0 +1,5 @@
+<Canvas version="2" requiredLocales="zh-CN" size="550,550" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf">
+ <Label id="label" size="550,110" anchorMin="0,0.5" anchorMax="0,0.5" pivot="0,0.5" fontSize="80" textAlign="center" textColor="#666666" text="Player">
+  <Translation locale="zh-CN" text="玩家" />
+ </Label>
+</Canvas>

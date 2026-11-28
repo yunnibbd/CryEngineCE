@@ -23,6 +23,8 @@ class ICrySizer;
 namespace ZipDir
 {
 
+bool SetLocalDataOffset(FileEntry& entry, const ZipFile::LocalFileHeader& header, uint32 headerOffset, uint32 cdrOffset);
+
 // this is the header of the instance data allocated dynamically
 // it contains the FILE* : it owns it and closes upon destruction
 struct Cache
@@ -196,6 +198,9 @@ public:
 	void PreloadToMemory(IMemoryBlock* pMemoryBlock = NULL);
 	void UnloadFromMemory();
 private:
+	// m_csCacheIOLock protects both the file cursor and publication of the resolved offset.
+	ErrorEnum RefreshUnderLock(FileEntry& entry);
+
 	// the constructor/destructor cannot be called at all - everything will go through the factory class
 	Cache() { m_nCacheFactoryFlags = 0; m_nPakFileOffsetOnMedia = 0; }
 	~Cache(){}

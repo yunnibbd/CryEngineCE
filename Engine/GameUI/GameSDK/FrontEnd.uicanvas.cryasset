@@ -1,0 +1,11 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="7b457925-9b1b-50d3-8e2d-6013e71b49af">
+ <Files>
+  <File path="FrontEnd.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/CryEngineWordmark.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

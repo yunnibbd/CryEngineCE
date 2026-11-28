@@ -527,15 +527,14 @@ bool CD3D9Renderer::FX_DrawToRenderTarget(
 	if (m_LogFile)
 		Logv("*** Set RT for Water reflections ***\n");
 
-	// TODO: ClearTexture()
-	assert(pEnvTex);
-	PREFAST_ASSUME(pEnvTex);
+	SDynTexture* const pDynamicTarget = pEnvTex ? pEnvTex->m_pTex : nullptr;
+	if (!pDynamicTarget || !pDynamicTarget->GetTexture())
+		return false;
 
-	CRenderOutputPtr pRenderOutput = nullptr;
-	if (m_nGraphicsPipeline >= 3)
-	{
-		pRenderOutput = std::make_shared<CRenderOutput>(pEnvTex->m_pTex, pEnvTex->m_pTex->m_nWidth, pEnvTex->m_pTex->m_nHeight, pRT->m_bTempDepth, (pRT->m_nFlags & FRT_CLEAR), pRT->m_ClearColor, pRT->m_fClearDepth);
-	}
+	// The recursive pass needs its own output regardless of the main pipeline setting.
+	const auto pRenderOutput = std::make_shared<CRenderOutput>(pDynamicTarget,
+		pDynamicTarget->m_nWidth, pDynamicTarget->m_nHeight, pRT->m_bTempDepth,
+		pRT->m_nFlags & FRT_CLEAR, pRT->m_ClearColor, pRT->m_fClearDepth);
 
 	float fAnisoScale = 1.0f;
 	{

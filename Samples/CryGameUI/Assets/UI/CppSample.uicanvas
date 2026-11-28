@@ -1,0 +1,18 @@
+<Canvas version="2" size="1280,720" scale="fit" backdrop="#111B27" styles="UI/Menu.uistyle">
+  <Panel id="card" position="298,62" size="684,596" color="#1B2937" layout="vertical" padding="24,20,24,22" gap="11">
+    <Panel id="header" anchorMax="1,0" size="0,46" layout="horizontal" gap="8" color="#00000000">
+      <Label id="title" flex="1" size="200,46" fontSize="25" text="CryGameUI C++ Sample" />
+      <Button id="inventory" size="142,46" style="menuButton" fontSize="19" text="Inventory" action="inventory" />
+      <Button id="profile" size="128,46" style="menuButton" fontSize="19" text="Profile" action="profile" />
+    </Panel>
+    <Instance id="counter" source="UI/Widgets/Counter.uiwidget" anchorMax="1,0" size="0,88" />
+    <Label id="listTitle" anchorMax="1,0" size="0,35" fontSize="21" text="Choose from 10,000 keyed rows">
+      <Translation locale="zh-CN" text="从一万条带标识的记录中选择" />
+    </Label>
+    <List id="entries" anchorMax="1,0" size="0,270" rowHeight="41" fontSize="20" action="inspect"
+          color="#112232" checkedColor="#176B67" hoverColor="#244962" accessibleName="Items" />
+    <Label id="selection" anchorMax="1,0" size="0,37" fontSize="21" text="Selected key: {key}">
+      <Translation locale="zh-CN" text="已选标识：{key}" />
+    </Label>
+  </Panel>
+</Canvas>

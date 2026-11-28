@@ -621,6 +621,9 @@ set(SDL_MIXER_SLN_DIR "Libs/Audio/SDL_mixer")
 
 ################### flac ###################
 CryEngineStaticModule(flac SOLUTION_FOLDER ${SDL_MIXER_SLN_DIR})
+if (LINUX)
+	target_compile_definitions(${THIS_PROJECT} PRIVATE _XOPEN_SOURCE=700 _DEFAULT_SOURCE)
+endif()
 
 target_link_libraries(${THIS_PROJECT} PRIVATE libogg)
 target_include_directories(${THIS_PROJECT} PRIVATE

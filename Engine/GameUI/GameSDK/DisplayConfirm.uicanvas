@@ -1,0 +1,32 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" initialFocus="keep">
+ <Panel id="ribbon" position="456,246" size="368,46" color="#6F1918BE" />
+ <Panel id="leftCapTop" position="442,246" size="27,23" color="#FF700B" backgroundSlant="13" />
+ <Panel id="leftCapBottom" position="442,269" size="27,23" color="#FF700B" backgroundSlant="-13" />
+ <Panel id="rightCapTop" position="811,246" size="27,23" color="#FF700B" backgroundSlant="-13" />
+ <Panel id="rightCapBottom" position="811,269" size="27,23" color="#FF700B" backgroundSlant="13" />
+ <Panel id="leftShadeTop" position="448,252" size="28,17" color="#751C1A" backgroundSlant="10" />
+ <Panel id="leftShadeBottom" position="448,269" size="28,17" color="#751C1A" backgroundSlant="-10" />
+ <Panel id="rightShadeTop" position="804,252" size="28,17" color="#751C1A" backgroundSlant="-10" />
+ <Panel id="rightShadeBottom" position="804,269" size="28,17" color="#751C1A" backgroundSlant="10" />
+ <Label id="title" position="449,246" size="382,46" text="Display settings" style="classicText" textAlign="center" textColor="#FFD129" fontSize="24">
+  <Translation locale="zh-CN" text="显示设置" />
+ </Label>
+ <Label id="message" position="422,301" size="436,45" text="Keep the new display settings?" style="classicText" textAlign="center" fontSize="20">
+  <Translation locale="zh-CN" text="保留新的显示设置？" />
+ </Label>
+ <Label id="countdown" position="422,352" size="436,41" text="Reverting in {seconds} seconds" style="classicHint" textAlign="center">
+  <Translation locale="zh-CN" text="将在 {seconds} 秒后恢复" />
+ </Label>
+ <Panel id="keepEdge" position="454,436" size="160,30" color="#FAFAFA" backgroundSlant="28" />
+ <Panel id="keepSlashEdge" position="592,436" size="42,30" color="#FAFAFA" backgroundSlant="28" />
+ <Panel id="keepSlash" position="594,437" size="38,28" color="#FF730D" backgroundSlant="27" />
+ <Button id="keep" position="456,437" size="156,28" text="OK" action="keep" style="classicDialogAction" backgroundSlant="27">
+  <Translation locale="zh-CN" text="确定" />
+ </Button>
+ <Panel id="revertEdge" position="654,436" size="160,30" color="#FAFAFA" backgroundSlant="28" />
+ <Panel id="revertSlashEdge" position="792,436" size="42,30" color="#FAFAFA" backgroundSlant="28" />
+ <Panel id="revertSlash" position="794,437" size="38,28" color="#FF730D" backgroundSlant="27" />
+ <Button id="revert" position="655,437" size="156,28" text="Cancel" action="revert" style="classicDialogAction" backgroundSlant="27">
+  <Translation locale="zh-CN" text="取消" />
+ </Button>
+</Canvas>

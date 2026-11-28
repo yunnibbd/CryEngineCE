@@ -578,7 +578,7 @@ macro(apply_compile_settings)
 		set_solution_folder("${MODULE_SOLUTION_FOLDER}" ${THIS_PROJECT})
 	endif()
 
-	if (WINDOWS AND NOT OPTION_DEDICATED_SERVER)
+	if (WINDOWS AND OPTION_PURE_CLIENT AND NOT OPTION_DEDICATED_SERVER)
 		target_compile_options(${THIS_PROJECT} PRIVATE $<$<CONFIG:Release>:-DPURE_CLIENT>)
 	endif()
 	

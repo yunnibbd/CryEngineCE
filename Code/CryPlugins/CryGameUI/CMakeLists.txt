@@ -7,31 +7,39 @@ sources_platform(ALL)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Interface"
 		"Interface/ICryGameUI.h"
+		"Interface/CanvasSelection.h"
+		"Interface/GameUIControlSchema.h"
 	SOURCE_GROUP "Module"
 		"Module/StdAfx.cpp"
 		"Module/StdAfx.h"
 		"Module/resource.h"
 		"Module/CryGameUI.cpp"
-		"Module/Canvas.cpp"
-		"Module/Canvas.h"
-		"Module/CanvasAsset.cpp"
-		"Module/CanvasAsset.h"
-		"Module/CanvasAsset.inl"
-		"Module/CanvasLayout.cpp"
-		"Module/CanvasTests.cpp"
-		"Module/UnicodeGraphemes.cpp"
-		"Module/UnicodeGraphemes.h"
-		"Module/UnicodeGraphemeData.inl"
-		"Module/CanvasRenderer.cpp"
-		"Module/CanvasRenderer.h"
-		"Module/WorldCanvas.cpp"
-		"Module/WorldCanvas.h"
+	SOURCE_GROUP "Module\\\\Canvas"
+		"Module/Canvas/Canvas.cpp"
+		"Module/Canvas/Canvas.h"
+		"Module/Canvas/CanvasAsset.cpp"
+		"Module/Canvas/CanvasAsset.h"
+		"Module/Canvas/CanvasAsset.inl"
+		"Module/Canvas/CanvasLayout.cpp"
+		"Module/Canvas/CanvasList.cpp"
+	SOURCE_GROUP "Module\\\\Rendering"
+		"Module/Rendering/CanvasRenderer.cpp"
+		"Module/Rendering/CanvasRenderer.h"
+		"Module/Rendering/WorldCanvas.cpp"
+		"Module/Rendering/WorldCanvas.h"
+	SOURCE_GROUP "Module\\\\Text"
+		"Module/Text/UnicodeGraphemes.cpp"
+		"Module/Text/UnicodeGraphemes.h"
+		"Module/Text/UnicodeGraphemeData.inl"
+		"Module/Text/WindowsImeCandidates.h"
+	SOURCE_GROUP "Tests"
+		"Tests/CanvasTests.cpp"
 )
 end_sources()
 
 CryEngineModule(CryGameUI FORCE_SHARED PCH "Module/StdAfx.cpp" SOLUTION_FOLDER "CryPlugins")
 target_include_directories(${THIS_PROJECT} PRIVATE "Module")
-target_link_libraries(${THIS_PROJECT} PRIVATE freetype)
+target_link_libraries(${THIS_PROJECT} PRIVATE freetype harfbuzz sheenbidi)
 if (WINDOWS)
 	target_link_libraries(${THIS_PROJECT} PRIVATE imm32)
 elseif(LINUX)

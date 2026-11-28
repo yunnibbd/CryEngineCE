@@ -16,11 +16,12 @@
 
 static float g_music = 1.0f;
 static float g_sfx = 1.0f;
+static float g_video = 1.0f;
 
 namespace UISettingsMigration
 {
-using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
-using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+using TField = GameUI::SBusinessEventField;
+using TValue = GameUI::SBusinessValue;
 
 GameUI::IGameUIService* GetService()
 {
@@ -55,7 +56,7 @@ void Publish(const TField* pFields, uint32_t fieldCount)
 		pService->Publish(GameUI::Event::SettingsChanged, GameUI::Schema::State, pFields, fieldCount);
 }
 
-const TValue* Find(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+const TValue* Find(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	for (uint32_t i = 0; i < event.fieldCount; ++i)
 	{
@@ -65,53 +66,53 @@ const TValue* Find(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t 
 	return nullptr;
 }
 
-string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+string ReadText(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const TValue* const pValue = Find(event, id);
-	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8
+	if (pValue == nullptr || pValue->type != GameUI::EBusinessValueType::Utf8
 		|| pValue->pUtf8Value == nullptr)
 		return string();
 	return string(pValue->pUtf8Value, pValue->utf8Length);
 }
 
-int ReadInteger(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, int fallback = 0)
+int ReadInteger(const GameUI::SBusinessEvent& event, uint64_t id, int fallback = 0)
 {
 	const TValue* const pValue = Find(event, id);
 	if (pValue == nullptr)
 		return fallback;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger)
 		return static_cast<int>(pValue->signedIntegerValue);
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger)
 		return static_cast<int>(pValue->unsignedIntegerValue);
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Number)
+	if (pValue->type == GameUI::EBusinessValueType::Number)
 		return static_cast<int>(pValue->numberValue);
 	return fallback;
 }
 
-double ReadNumber(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, double fallback = 0.0)
+double ReadNumber(const GameUI::SBusinessEvent& event, uint64_t id, double fallback = 0.0)
 {
 	const TValue* const pValue = Find(event, id);
 	if (pValue == nullptr)
 		return fallback;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Number)
+	if (pValue->type == GameUI::EBusinessValueType::Number)
 		return pValue->numberValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger)
 		return static_cast<double>(pValue->signedIntegerValue);
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger)
 		return static_cast<double>(pValue->unsignedIntegerValue);
 	return fallback;
 }
 
-bool ReadBoolean(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, bool fallback = false)
+bool ReadBoolean(const GameUI::SBusinessEvent& event, uint64_t id, bool fallback = false)
 {
 	const TValue* const pValue = Find(event, id);
 	if (pValue == nullptr)
 		return fallback;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Boolean)
+	if (pValue->type == GameUI::EBusinessValueType::Boolean)
 		return pValue->booleanValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger)
 		return pValue->signedIntegerValue != 0;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger)
 		return pValue->unsignedIntegerValue != 0;
 	return fallback;
 }
@@ -128,7 +129,6 @@ CUISettings::CUISettings()
 	, m_pRYVar(nullptr)
 	, m_pFSVar(nullptr)
 	, m_pGQVar(nullptr)
-	, m_pVideoVar(nullptr)
 	, m_pMouseSensitivity(nullptr)
 	, m_pInvertMouse(nullptr)
 	, m_pInvertController(nullptr)
@@ -146,7 +146,7 @@ void CUISettings::InitEventSystem()
 	GET_CVAR_SAFE(m_pGQVar, "sys_spec");
 	m_musicVolumeId = CryAudio::StringToId("volume_music");
 	m_sfxVolumeId = CryAudio::StringToId("volume_sfx");
-	GET_CVAR_SAFE(m_pVideoVar, "sys_flash_video_soundvolume");
+	m_videoVolumeId = CryAudio::StringToId("volume_video");
 	GET_CVAR_SAFE(m_pMouseSensitivity, "cl_sensitivity");
 	GET_CVAR_SAFE(m_pInvertMouse, "cl_invertMouse");
 	GET_CVAR_SAFE(m_pInvertController, "cl_invertController");
@@ -228,14 +228,6 @@ void CUISettings::OnUpdate(float fDeltaTime)
 		SendGraphicSettingsChange();
 	}
 
-	static float lastVideo = -1.0f;
-	const float newVideo = m_pVideoVar->GetFVal();
-	if (newVideo != lastVideo)
-	{
-		lastVideo = newVideo;
-		SendSoundSettingsChange();
-	}
-
 	static float sensitivity = -1.0f;
 	static bool invertMouse = m_pInvertMouse->GetIVal() != 0;
 	static bool invertController = m_pInvertController->GetIVal() != 0;
@@ -299,7 +291,8 @@ void CUISettings::OnSetSoundSettings(float music, float sfx, float video)
 	SetVolume(m_sfxVolumeId, sfx);
 	g_music = music;
 	g_sfx = sfx;
-	m_pVideoVar->Set(video);
+	g_video = clamp_tpl(video, 0.0f, 1.0f);
+	SetVolume(m_videoVolumeId, g_video);
 	if (g_pGame != nullptr && g_pGame->GetProfileOptions() != nullptr)
 	{
 		g_pGame->GetProfileOptions()->SetOptionValue(OPTION_MUSIC_VOLUME, music);
@@ -407,7 +400,7 @@ void CUISettings::SendSoundSettingsChange()
 		UISettingsMigration::Text(GameUI::Field::Name, "Settings.SoundChanged"),
 		UISettingsMigration::Number(GameUI::Field::MusicVolume, g_music),
 		UISettingsMigration::Number(GameUI::Field::SfxVolume, g_sfx),
-		UISettingsMigration::Number(GameUI::Field::VideoVolume, m_pVideoVar->GetFVal())
+		UISettingsMigration::Number(GameUI::Field::VideoVolume, g_video)
 	};
 	UISettingsMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
@@ -424,7 +417,7 @@ void CUISettings::SendGameSettingsChange()
 	UISettingsMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 }
 
-void CUISettings::OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+void CUISettings::OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData)
 {
 	CUISettings* const pThis = static_cast<CUISettings*>(pUserData);
 	if (pThis == nullptr)
@@ -459,7 +452,7 @@ void CUISettings::OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& e
 		pThis->OnSetSoundSettings(
 			static_cast<float>(UISettingsMigration::ReadNumber(event, GameUI::Field::MusicVolume, g_music)),
 			static_cast<float>(UISettingsMigration::ReadNumber(event, GameUI::Field::SfxVolume, g_sfx)),
-			static_cast<float>(UISettingsMigration::ReadNumber(event, GameUI::Field::VideoVolume, pThis->m_pVideoVar->GetFVal())));
+			static_cast<float>(UISettingsMigration::ReadNumber(event, GameUI::Field::VideoVolume, g_video)));
 	}
 	else if (command == "Settings.SetGame")
 	{

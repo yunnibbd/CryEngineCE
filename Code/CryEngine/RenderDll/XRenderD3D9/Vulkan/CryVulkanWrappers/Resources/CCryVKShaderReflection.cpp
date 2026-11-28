@@ -260,6 +260,13 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 
 HRESULT D3DReflect(const void* pShaderBytecode, size_t BytecodeLength, UINT pInterface, void** ppReflector)
 {
+	*ppReflector = nullptr;
+	if (!pShaderBytecode || BytecodeLength < 5 * sizeof(uint32) || BytecodeLength % sizeof(uint32) != 0)
+		return E_FAIL;
+	uint32 magic;
+	memcpy(&magic, pShaderBytecode, sizeof(magic));
+	if (magic != spv::MagicNumber)
+		return E_FAIL;
 	*ppReflector = new CCryVKShaderReflection(pShaderBytecode, BytecodeLength);
 	return S_OK;
 }

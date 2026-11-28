@@ -1,0 +1,5 @@
+<Material MtlFlags="524288" Shader="Hud3D" Diffuse="1,1,1" Specular="0,0,0" Emissive="0,0,0" Opacity="1" GlowAmount="0.4">
+ <Textures>
+  <Texture Map="Diffuse" File="%ENGINE%/EngineAssets/Textures/vector_noise.dds" />
+ </Textures>
+</Material>

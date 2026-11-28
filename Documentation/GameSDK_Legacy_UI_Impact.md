@@ -1,13 +1,13 @@
 # GameSDK 旧 UI ABI 清零报告
 
-> 本报告由 `Tools/CI/gamesdk_legacy_ui_impact.py` 生成，作为 GameSDK FairyGUI 迁移的
-> C++ 旧 UI ABI 零容忍门禁。任何新增命中都会使 `--check` 失败。
+> 使用 `Tools/CI/gamesdk_legacy_ui_impact.py` 检查 GameSDK C++ 中的旧 UI 引用。
+> 任一命中都会使 `--check` 失败。
 
 ## 构建策略
 
-- `OPTION_GAMESDK_MIGRATION=ON` 显式启用迁移目标。
-- `CryGameSDK` 必须同时通过本检查器和 Debug/Profile 构建。
-- 不提供 Scaleform/Flash 兼容 stub，也不允许旧 ABI 回流。
+- 使用 `PROJECT_CRYENGINE_GAMESDK=ON` 构建 GameSDK。
+- 桌面 Launcher 的 GameSDK UI 加载原生 CryGameUI 插件。
+- 在检查旧 UI 引用的同时验证桌面 Release 构建和专用服务器构建。
 
 ## 扫描摘要
 
@@ -22,6 +22,7 @@
 | Legacy UI action/event ABI | 0 |
 | Global Flash UI service | 0 |
 | Scaleform/FlashUI implementation token | 0 |
+| CryUI/FairyGUI runtime | 0 |
 
 ## 文件级影响
 

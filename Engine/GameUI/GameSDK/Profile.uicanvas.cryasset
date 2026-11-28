@@ -1,0 +1,12 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="381d228a-db81-5e22-9edc-6cb9bacad69a">
+ <Files>
+  <File path="Profile.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/ProfileAvatarCryEngine.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/ProfileAvatarCrytek.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

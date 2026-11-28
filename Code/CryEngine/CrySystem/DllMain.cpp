@@ -194,6 +194,18 @@ extern "C"
 		return pSystem.release();
 	}
 
+	CRYSYSTEM_API bool CryRunEngineMainLoop(SSystemInitParams& startupParams)
+	{
+		std::unique_ptr<CSystem> pSystem(static_cast<CSystem*>(CreateSystemInterface(startupParams, true)));
+		if (!pSystem)
+			return false;
+
+		pSystem->RunMainLoop();
+		pSystem.reset();
+		startupParams.pSystem = nullptr;
+		return true;
+	}
+
 #if defined(ENABLE_PROFILING_CODE) && !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE
 	CRYSYSTEM_API void CryInstallPostExceptionHandler(void (* PostExceptionHandlerCallback)())
 	{

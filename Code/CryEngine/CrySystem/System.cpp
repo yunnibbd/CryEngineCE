@@ -502,6 +502,7 @@ CSystem::~CSystem()
 	SAFE_DELETE(m_pNULLRenderAuxGeom);
 
 #ifdef CRY_TESTING
+	// Fast shutdown can return before the test system is released.
 	m_pTestSystem.reset();
 #endif
 
@@ -668,6 +669,11 @@ void CSystem::ShutDown()
 	{
 		m_pSystemEventDispatcher->OnSystemEvent(ESYSTEM_EVENT_FULL_SHUTDOWN, 0, 0);
 	}
+
+#ifdef CRY_TESTING
+	// Test instances and reporters can reference code in unloadable modules.
+	m_pTestSystem.reset();
+#endif
 
 	//////////////////////////////////////////////////////////////////////////
 	// Release Game.

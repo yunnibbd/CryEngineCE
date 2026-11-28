@@ -1,0 +1,27 @@
+<Canvas version="2" size="1280,720" backdrop="#101C27" scale="expand" safeArea="36,22,36,22" transitionDuration="0.24" transitionInAnimation="enter" transitionOutAnimation="exit">
+ <Instance id="navigation" source="UI/Production/Navigation.uiwidget" position="60,26" size="1088,64"/>
+ <Panel id="worldPreview" position="60,120" anchorMax="1,1" size="0,0" maxSize="1088,468" color="#203746" clip="1" mask="rounded" maskRadius="12">
+  <Track animation="enter" property="offset" easing="easeOut"><Key time="0" value="0,14"/><Key time="0.24" value="0,0"/></Track>
+  <Track animation="exit" property="offset" easing="easeIn"><Key time="0" value="0,0"/><Key time="0.24" value="0,-14"/></Track>
+  <Label id="mission" position="22,20" size="400,40" text="CHECKPOINT 03" textColor="#9BC5D1" fontSize="22" letterSpacing="3"/>
+  <Panel id="heading" anchorMin="0.5,0" anchorMax="0.5,0" pivot="0.5,0" position="0,22" size="234,48" color="#152633">
+   <Label id="direction" position="0,0" size="234,48" text="W     270     N" textColor="#F0F7FA" textAlign="center"/>
+  </Panel>
+  <Panel id="reticleH" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" size="32,2" color="#A9DEC9" hitTest="none"/>
+  <Panel id="reticleV" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" size="2,32" color="#A9DEC9" hitTest="none"/>
+  <Panel id="healthGroup" anchorMin="0,1" anchorMax="0,1" pivot="0,1" position="26,-28" size="348,95" color="#132735" hitTest="none">
+   <Track animation="damage" property="offset" easing="easeOut">
+    <Key time="0" value="-14,0"/>
+    <Key time="0.32" value="0,0"/>
+   </Track>
+   <Label id="healthLabel" position="18,7" size="155,35" text="HEALTH" fontSize="20" textColor="#A8D9CB"/>
+   <Label id="healthText" position="182,7" size="145,35" text="100 / 100" textAlign="right" fontSize="21" textColor="#E8F8F1"/>
+   <ProgressBar id="health" position="18,51" size="310,16" value="1" color="#0D1C24" checkedColor="#73D7B6" bind="hud.health" bindType="number" bindingMode="modelToView" bindingScale="100"/>
+  </Panel>
+  <Panel id="ammoGroup" anchorMin="1,1" anchorMax="1,1" pivot="1,1" position="-26,-28" size="220,95" color="#132735" hitTest="none">
+   <Label id="weapon" position="17,7" size="184,32" text="CARBINE" textColor="#AAC9D5" fontSize="18" letterSpacing="2"/>
+   <Label id="rounds" position="17,43" size="184,41" text="30 / 120" textColor="#F1F8FA" fontSize="30"/>
+  </Panel>
+ </Panel>
+ <Button id="damage" action="damage" text="Simulate damage" position="60,615" size="246,48" color="#23675E" hoverColor="#2C8074" textColor="#F2FCFA"/>
+</Canvas>

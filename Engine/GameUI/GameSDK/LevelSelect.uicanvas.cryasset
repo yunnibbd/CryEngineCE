@@ -1,0 +1,11 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="2644731f-6750-5354-9c88-6f7420bce065">
+ <Files>
+  <File path="LevelSelect.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/Difficulty.uiwidget</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

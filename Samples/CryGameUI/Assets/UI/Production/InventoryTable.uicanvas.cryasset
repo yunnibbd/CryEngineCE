@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="83de8a67-6161-4f75-90dc-f131393dd3c5" source="">
+ <Files><File path="InventoryTable.uicanvas"/></Files>
+ <Dependencies><Path usageCount="1">UI/Production/Navigation.uiwidget</Path><Path usageCount="1">UI/Production/PinCell.uiwidget</Path></Dependencies>
+</AssetMetadata>

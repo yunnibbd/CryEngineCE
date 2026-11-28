@@ -1,0 +1,64 @@
+<Canvas version="2" size="1280,720" scale="fit" requiredLocales="zh-CN" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" scrimWidth="0.5" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="settingsTabs">
+ <Panel id="settingsPage" anchorMax="1,1" color="#00000000" group="settings">
+  <Label id="title" position="230,57" size="990,62" text="ACCESSIBILITY" style="classicTitle">
+   <Translation locale="zh-CN" text="无障碍设置" />
+  </Label>
+  <Tabs id="settingsTabs" position="230,151" size="468,37" style="classicText" checkedColor="#00A3CE58" bind="settings.tab" bindType="text" action="settingsTab">
+   <Choice id="accessibility" text="Accessibility"><Translation locale="zh-CN" text="无障碍" /></Choice>
+   <Choice id="controls" text="Controls"><Translation locale="zh-CN" text="操作设置" /></Choice>
+  </Tabs>
+  <Panel id="accessibilityPage" anchorMax="1,1" group="accessibility" color="#00000000">
+   <Label id="subtitlesLabel" position="230,213" size="170,36" text="Subtitles" style="classicText" stateSource="subtitles">
+    <Translation locale="zh-CN" text="字幕" />
+   </Label>
+   <Dropdown id="subtitles" position="391,213" size="310,36" style="classicText" choiceStepper="1" bind="settings.subtitles" bindType="text" accessibleName="Subtitles">
+    <Choice id="off" text="Off"><Translation locale="zh-CN" text="关闭" /></Choice>
+    <Choice id="all" text="All"><Translation locale="zh-CN" text="全部" /></Choice>
+    <Choice id="cutscenes" text="Cutscenes only"><Translation locale="zh-CN" text="仅过场动画" /></Choice>
+   </Dropdown>
+   <Label id="textScaleLabel" position="230,251" size="170,36" text="Menu text size" style="classicText" stateSource="textScale">
+    <Translation locale="zh-CN" text="菜单字号" />
+   </Label>
+   <Slider id="textScale" position="441,261" size="187,16" color="#FFFFFF3C" checkedColor="#00A3CE" step="0.1" bind="settings.textScale" bindType="number" accessibleName="Menu text size" />
+   <Label id="contrastLabel" position="230,289" size="170,36" text="High contrast" style="classicText" stateSource="contrast">
+    <Translation locale="zh-CN" text="高对比度" />
+   </Label>
+   <ToggleButton id="contrast" position="391,289" size="275,36" text="No" checkedText="Yes" style="classicText" choiceStepper="1" bind="settings.contrast" bindType="toggle">
+    <Translation locale="zh-CN" text="否" checkedText="是" />
+   </ToggleButton>
+   <Label id="reducedMotionLabel" position="230,327" size="170,36" text="Reduce motion" style="classicText" stateSource="reducedMotion">
+    <Translation locale="zh-CN" text="减少动效" />
+   </Label>
+   <ToggleButton id="reducedMotion" position="391,327" size="275,36" text="No" checkedText="Yes" style="classicText" choiceStepper="1" bind="settings.reduceMotion" bindType="toggle">
+    <Translation locale="zh-CN" text="否" checkedText="是" />
+   </ToggleButton>
+  </Panel>
+  <Panel id="controlsPage" anchorMax="1,1" group="controls" hidden="1" color="#00000000">
+   <Label id="sensitivityLabel" position="230,213" size="160,36" text="Mouse sensitivity" style="classicText" stateSource="mouseSensitivity">
+    <Translation locale="zh-CN" text="鼠标灵敏度" />
+   </Label>
+   <Slider id="mouseSensitivity" position="391,213" size="275,36" style="classicText" valueScale="100" step="0.005" bind="settings.sensitivity" bindType="number" accessibleName="Mouse sensitivity" />
+   <Label id="invertLabel" position="230,251" size="170,36" text="Invert mouse" style="classicText" stateSource="invertMouse">
+    <Translation locale="zh-CN" text="反转鼠标" />
+   </Label>
+   <ToggleButton id="invertMouse" position="391,251" size="275,36" text="No" checkedText="Yes" style="classicText" choiceStepper="1" bind="settings.invert" bindType="toggle">
+    <Translation locale="zh-CN" text="否" checkedText="是" />
+   </ToggleButton>
+  </Panel>
+  <Label id="noteLabel" position="230,400" size="170,36" text="Player note" style="classicText" stateSource="playerNote">
+   <Translation locale="zh-CN" text="玩家备注" />
+  </Label>
+  <TextField id="playerNote" position="439,403" size="424,28" style="classicField" bind="settings.note" bindType="text" accessibleName="Player note" />
+  <Button id="settingsApply" position="229,565" size="155,39" style="classicAction" text="Apply" action="apply">
+   <Translation locale="zh-CN" text="应用" />
+  </Button>
+  <Button id="settingsDefaults" position="399,565" size="195,39" style="classicAction" text="Defaults" action="defaults">
+   <Translation locale="zh-CN" text="恢复默认" />
+  </Button>
+  <Button id="settingsBack" position="230,655" size="210,38" style="classicFooter" text="BACK" action="back">
+   <Translation locale="zh-CN" text="返回" />
+  </Button>
+  <Label id="settingsStatus" position="648,587" size="542,35" style="classicHint" bind="settings.status" bindType="text" />
+  <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+ </Panel>
+</Canvas>

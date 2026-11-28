@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <CryThreading/IThreadManager.h>
 #include <concqueue/concqueue.hpp>
 #include "VKBase.hpp"
@@ -32,7 +33,7 @@ public:
 	void Present(
 		VkSwapchainKHR SwapChain, UINT Index,
 		INT NumPendingWSemaphores, VkSemaphore const* pPendingWSemaphoreHeap,
-		VkResult* pPresentResult);
+		std::atomic<VkResult>* pPresentResult);
 	void ResetCommandList(
 		CCommandList* pCommandList);
 	void ExecuteCommandLists(
@@ -98,7 +99,7 @@ private:
 		INT              NumWaitableSemaphores;
 		VkSemaphore      WaitableSemaphores[64];
 		uint32           Index;
-		VkResult*        pPresentResult;
+		std::atomic<VkResult>* pPresentResult;
 
 		void             Process(const STaskArgs& args);
 	};

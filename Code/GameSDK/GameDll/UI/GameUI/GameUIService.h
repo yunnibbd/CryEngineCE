@@ -2,27 +2,19 @@
 
 #include "IGameUIService.h"
 #include "../HUD/HUDEventDispatcher.h"
+#include <CryInput/IInput.h>
 
-#include <array>
-#include <memory>
-#include <string>
-#include <unordered_map>
+#include <deque>
+#include <initializer_list>
+#include <map>
 #include <vector>
-
-namespace Cry::FairyGUI
-{
-struct SFairyGuiEvent;
-}
 
 namespace GameUI
 {
-class CGameUIPageController;
-struct SRuntimeScreen;
-struct SRuntimeButton;
-struct SDeferredRuntimeAction;
-struct SCrosshairRuntimeState;
+struct SCrosshairState;
+struct SLevelEntry;
 
-class CGameUIService final : public IGameUIService, private IHUDEventListener
+class CGameUIService final : public IGameUIService, private IHUDEventListener, private IInputEventListener
 {
 public:
 	explicit CGameUIService(ISystem& system);
@@ -32,125 +24,140 @@ public:
 	bool IsAvailable() const override;
 	void Update() override;
 	void SetRuntimePresentationEnabled(bool enabled) override;
-	bool IsRuntimePresentationEnabled() const override { return m_runtimePresentationEnabled; }
-	Cry::FairyGUI::IFairyGuiSystem* GetRuntime() const override;
-	bool LoadPackage(EPackage package, const char* path) override;
-	void UnloadPackage(EPackage package) override;
-	bool CreateObject(EPackage package, const char* resourceName,
-		Cry::FairyGUI::SFairyGuiObjectHandle& outObject) override;
-	bool Publish(Cry::FairyGUI::SFairyGuiBusinessEventType type,
-		Cry::FairyGUI::SFairyGuiBusinessEventSchema schema,
-		const Cry::FairyGUI::SFairyGuiBusinessEventField* pFields,
-		uint32_t fieldCount,
-		Cry::FairyGUI::SFairyGuiObjectHandle source = {}) override;
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle Subscribe(
-		Cry::FairyGUI::SFairyGuiBusinessEventType type,
-		Cry::FairyGUI::SFairyGuiBusinessEventSchema schema,
-		Cry::FairyGUI::FairyGuiBusinessEventCallback callback,
-		void* pUserData,
-		int32_t priority = 0,
-		bool once = false) override;
-	bool Unsubscribe(Cry::FairyGUI::SFairyGuiEventSubscriptionHandle subscription) override;
+	bool IsRuntimePresentationEnabled() const override { return m_presentationEnabled; }
+	Cry::GameUI::ICryGameUI* GetRuntime() const override;
+	bool HandleBack() override;
+	bool Publish(EBusinessEventType type, EBusinessEventSchema schema,
+		const SBusinessEventField* fields, uint32_t fieldCount) override;
+	SBusinessEventSubscription Subscribe(EBusinessEventType type, EBusinessEventSchema schema,
+		BusinessEventCallback callback, void* userData, int32_t priority, bool once) override;
+	bool Unsubscribe(SBusinessEventSubscription subscription) override;
 	void Shutdown() override;
 
 private:
-	static size_t ToIndex(EPackage package);
-	bool EnsurePackageLoaded(EPackage package);
-	bool ShowScreen(const std::string& name);
-	void HideScreen(const std::string& name);
-	bool IsRuntimeScreen(const std::string& name) const;
-	bool ShowRuntimeScreen(const std::string& name);
-	void HideRuntimeScreen(const std::string& name);
-	void UpdateHardwareMouseVisibility();
-	void SetHardwareMouseVisible(bool visible);
-	bool AddRuntimeRectangle(SRuntimeScreen& screen, float x, float y, float width,
-		float height, uint32_t fillColorRgba, bool touchable = false,
-		uint32_t lineColorRgba = 0x00000000u, float lineWidth = 0.0f,
-		Cry::FairyGUI::SFairyGuiObjectHandle* pOutObject = nullptr);
-	bool AddRuntimeText(SRuntimeScreen& screen, float x, float y, float width,
-		float height, const char* text, float fontSize, uint32_t colorRgba,
-		uint8_t horizontalAlign = 0, uint8_t verticalAlign = 1, bool bold = false,
-		bool singleLine = false);
-	bool AddRuntimeImage(SRuntimeScreen& screen, float x, float y, float width,
-		float height, const char* texturePath, uint8_t fillMode = 4,
-		float alpha = 1.0f);
-	bool AddRuntimeButton(SRuntimeScreen& screen, float x, float y, float width,
-		float height, const char* text, uint32_t action, const char* argument = nullptr,
-		bool server = false, const char* gameRules = nullptr, uint64_t fieldId = 0,
-		double fieldValue = 0.0, const char* fieldText = nullptr);
-	bool PublishCommand(const char* command, const char* argument = nullptr,
-		bool server = false, const char* gameRules = nullptr);
-	bool PublishHostGameCommand(const char* mapPath, const char* gameRules, bool lan);
-	bool PublishNumberCommand(const char* command, uint64_t fieldId, double value);
-	bool PublishBooleanCommand(const char* command, uint64_t fieldId, bool value);
-	bool PublishTextCommand(const char* command, uint64_t fieldId, const char* value);
-	bool PublishResolutionCommand(int width, int height);
-	bool PublishLeaderboardCommand();
-	bool NavigateRuntimeScreen(const std::string& source, const std::string& target);
-	bool NavigateBack(const std::string& source);
-	void QueueRuntimeAction(uint32_t action, const std::string& sourceScreen,
-		const std::string& argument, const std::string& gameRules, bool server,
-		uint64_t fieldId, double fieldValue, const std::string& fieldText);
-	void ProcessRuntimeAction(const SDeferredRuntimeAction& action);
-	static void OnRuntimeButtonClicked(Cry::FairyGUI::SFairyGuiEvent& event,
-		void* pUserData);
-	void HandleScreenEvent(Cry::FairyGUI::SFairyGuiBusinessEventType type,
-		const Cry::FairyGUI::SFairyGuiBusinessEventField* pFields,
-		uint32_t fieldCount);
-	void OnHUDEvent(const SHUDEvent& event) override;
+	struct SPage
+	{
+		Cry::GameUI::CanvasId canvas = 0;
+		bool visible = false;
+	};
+	struct SDialog
+	{
+		uint32 id = 0;
+		int type = 0;
+		string title;
+		string message;
+		string primary;
+		string secondary;
+		const char* confirmedCommand = nullptr;
+	};
+	struct SSubscription
+	{
+		SBusinessEventSubscription handle;
+		EBusinessEventType type;
+		EBusinessEventSchema schema;
+		BusinessEventCallback callback = nullptr;
+		void* userData = nullptr;
+		int32_t priority = 0;
+		bool once = false;
+	};
+	struct SDisplayMode
+	{
+		int width = 0;
+		int height = 0;
+		int windowType = 0;
+		int quality = 0;
+	};
+	struct SStatisticRow
+	{
+		string label;
+		string value;
+	};
+
+	bool SetPageVisible(const string& page, bool visible, bool keepForTransition = false);
+	void FinishPageChange(const string& outgoing, const string& incoming, bool reverse);
+	bool OpenRoot(const string& page);
+	bool Navigate(const string& page);
+	bool Back();
+	bool ResumeGame();
+	void CloseMenu();
+	void UpdateCursor();
+	void SetPageData(const string& page, Cry::GameUI::CanvasId canvas);
+	void RefreshList(const char* page, const std::map<uint64, string>& rows);
+	void RefreshStatistics(const char* page, const std::vector<SStatisticRow>& rows);
+	void RefreshHostGameTypes(Cry::GameUI::ICryGameUI& ui, Cry::GameUI::CanvasId canvas);
+	void RefreshServers();
+	void RefreshKeyboardBindings();
+	void UpdateWeaponSelection(Cry::GameUI::ICryGameUI& ui, Cry::GameUI::CanvasId canvas, bool refresh, const char* operation = nullptr);
+	void HandleAction(const string& page, Cry::GameUI::CanvasId canvas, const string& action);
+	bool Send(const char* command, std::initializer_list<SBusinessEventField> fields = {});
+	bool HandleScreenEvent(const SBusinessEvent& event);
+	void HandleStateEvent(const SBusinessEvent& event);
+	void RenderDialog();
+	void FinishDialog(int response);
+	void ConfigureDisplay(const SDisplayMode& mode);
+	void LoadProfilePreferences();
+	void FinishDisplayTrial(bool keep);
+	void UpdateLobby(Cry::GameUI::ICryGameUI& ui);
+	void UpdateCrosshair(Cry::GameUI::ICryGameUI& ui, Cry::GameUI::CanvasId canvas, float frameTime);
+	bool IsPageVisible(const char* page) const;
+	void SetHudChatVisible(bool visible);
+	void SetHudScoreboardVisible(bool visible);
+	void UpdateHudMultiplayer(Cry::GameUI::ICryGameUI& ui, Cry::GameUI::CanvasId canvas);
+	void UpdateHudScoreboard(Cry::GameUI::ICryGameUI& ui, Cry::GameUI::CanvasId canvas);
 	void RegisterHudEvents();
 	void UnregisterHudEvents();
-	bool CreateRuntimeCrosshair(SRuntimeScreen& screen);
-	void UpdateRuntimeCrosshair(float frameTime);
-	void ResetRuntimeCrosshairHandles();
+	void OnHUDEvent(const SHUDEvent& event) override;
+	int GetPriority() const override { return 110; }
+	bool OnInputEvent(const SInputEvent& event) override;
 
 	ISystem& m_system;
-	std::array<Cry::FairyGUI::SFairyGuiPackageHandle,
-		static_cast<size_t>(EPackage::Count)> m_packages;
-	std::unordered_map<std::string, Cry::FairyGUI::SFairyGuiObjectHandle> m_screens;
-	std::unordered_map<std::string, std::unique_ptr<CGameUIPageController>> m_pageControllers;
-	std::unordered_map<std::string, std::unique_ptr<SRuntimeScreen>> m_runtimeScreens;
-	std::unordered_map<std::string, std::string> m_runtimeBackTargets;
-	std::vector<SDeferredRuntimeAction> m_deferredRuntimeActions;
-	std::unique_ptr<SCrosshairRuntimeState> m_crosshair;
-	bool m_runtimePresentationEnabled = true;
-	bool m_hardwareMouseVisible = false;
+	std::map<string, SPage> m_pages;
+	std::vector<string> m_navigation;
+	std::deque<SDialog> m_dialogs;
+	std::vector<SSubscription> m_subscriptions;
+	std::vector<SLevelEntry> m_levels;
+	struct SServer
+	{
+		string name;
+		string map;
+		uint64 index = 0;
+		int64 players = 0;
+		int64 capacity = 0;
+		int64 ping = 0;
+	};
+	std::map<uint64, SServer> m_servers;
+	std::map<string, uint64> m_serverKeys;
+	std::map<uint64, bool> m_favoriteServers;
+	uint64 m_serverSelection = 0;
+	std::map<uint64, string> m_lobbyPlayers;
+	std::map<uint64, string> m_lobbyVariants;
+	std::vector<SStatisticRow> m_statistics;
+	std::vector<SStatisticRow> m_leaderboard;
+	std::unique_ptr<SCrosshairState> m_crosshair;
+	struct SChatLine
+	{
+		string text;
+		float expires = 0.0f;
+	};
+	std::deque<SChatLine> m_chatLines;
+	float m_nextScoreboardRefresh = 0.0f;
+	bool m_scoreboardVisible = false;
+	bool m_chatOpenRequested = false;
+	bool m_ownsChatActionFilter = false;
+	SDisplayMode m_previousDisplay;
+	SDisplayMode m_pendingDisplay;
+	float m_trialEnds = 0.0f;
+	float m_nextLobbyUpdate = 0.0f;
+	string m_profileUser;
+	string m_profileName;
+	uint64 m_nextSubscription = 1;
+	bool m_presentationEnabled = true;
+	bool m_mouseVisible = false;
 	bool m_hudEventsRegistered = false;
+	uint64 m_keyboardCapture = 0;
+	EKeyId m_menuOpeningKey = eKI_Unknown;
+	EKeyId m_scoreboardKey = eKI_Unknown;
+	IInput* m_input = nullptr;
+	bool m_stopping = false;
 };
-
-class CNullGameUIService final : public IGameUIService
-{
-public:
-	bool Initialize() override { return true; }
-	bool IsAvailable() const override { return false; }
-	void Update() override {}
-	void SetRuntimePresentationEnabled(bool) override {}
-	bool IsRuntimePresentationEnabled() const override { return false; }
-	Cry::FairyGUI::IFairyGuiSystem* GetRuntime() const override { return nullptr; }
-	bool LoadPackage(EPackage, const char*) override { return false; }
-	void UnloadPackage(EPackage) override {}
-	bool CreateObject(EPackage, const char*, Cry::FairyGUI::SFairyGuiObjectHandle&) override
-	{
-		return false;
-	}
-	bool Publish(Cry::FairyGUI::SFairyGuiBusinessEventType,
-		Cry::FairyGUI::SFairyGuiBusinessEventSchema,
-		const Cry::FairyGUI::SFairyGuiBusinessEventField*, uint32_t,
-		Cry::FairyGUI::SFairyGuiObjectHandle) override
-	{
-		return false;
-	}
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle Subscribe(
-		Cry::FairyGUI::SFairyGuiBusinessEventType,
-		Cry::FairyGUI::SFairyGuiBusinessEventSchema,
-		Cry::FairyGUI::FairyGuiBusinessEventCallback,
-		void*, int32_t, bool) override
-	{
-		return {};
-	}
-	bool Unsubscribe(Cry::FairyGUI::SFairyGuiEventSubscriptionHandle) override { return false; }
-	void Shutdown() override {}
-};
-
-std::unique_ptr<IGameUIService> CreateGameUIService(ISystem* pSystem, bool dedicatedServer);
 }

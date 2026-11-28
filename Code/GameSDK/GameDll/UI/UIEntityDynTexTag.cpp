@@ -15,8 +15,6 @@
 #include "Game.h"
 #include "UIManager.h"
 #include "GameUI/IGameUIService.h"
-#include <CryFairyGUI/Interface/IFairyGuiObject.h>
-#include <CryFairyGUI/Interface/IFairyGuiSystem.h>
 #include <CryMath/Cry_Camera.h>
 #include <Cry3DEngine/I3DEngine.h>
 
@@ -28,8 +26,8 @@ GameUI::IGameUIService* GetDynTagGameUIService()
 		? g_pGame->GetUI()->GetGameUIService() : nullptr;
 }
 
-const Cry::FairyGUI::SFairyGuiBusinessValue* FindDynTagField(
-	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+const GameUI::SBusinessValue* FindDynTagField(
+	const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	for (uint32_t i = 0; i < event.fieldCount; ++i)
 	{
@@ -39,38 +37,38 @@ const Cry::FairyGUI::SFairyGuiBusinessValue* FindDynTagField(
 	return nullptr;
 }
 
-string ReadDynTagText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+string ReadDynTagText(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const auto* const pValue = FindDynTagField(event, id);
-	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8
+	if (pValue == nullptr || pValue->type != GameUI::EBusinessValueType::Utf8
 		|| pValue->pUtf8Value == nullptr)
 		return string();
 	return string(pValue->pUtf8Value, pValue->utf8Length);
 }
 
-uint64_t ReadDynTagUnsigned(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+uint64_t ReadDynTagUnsigned(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const auto* const pValue = FindDynTagField(event, id);
 	if (pValue == nullptr)
 		return 0;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger)
 		return pValue->unsignedIntegerValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger)
 		return pValue->signedIntegerValue > 0 ? static_cast<uint64_t>(pValue->signedIntegerValue) : 0;
 	return 0;
 }
 
-double ReadDynTagNumber(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+double ReadDynTagNumber(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const auto* const pValue = FindDynTagField(event, id);
-	return pValue != nullptr && pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Number
+	return pValue != nullptr && pValue->type == GameUI::EBusinessValueType::Number
 		? pValue->numberValue : 0.0;
 }
 
-Vec3 ReadDynTagVector3(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+Vec3 ReadDynTagVector3(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const auto* const pValue = FindDynTagField(event, id);
-	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Vector3)
+	if (pValue == nullptr || pValue->type != GameUI::EBusinessValueType::Vector3)
 		return ZERO;
 	return Vec3(pValue->components[0], pValue->components[1], pValue->components[2]);
 }
@@ -154,7 +152,7 @@ void CUIEntityDynTexTag::Reload()
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIEntityDynTexTag::OnBusinessEvent(
-	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+	const GameUI::SBusinessEvent& event, void* pUserData)
 {
 	CUIEntityDynTexTag* const pThis = static_cast<CUIEntityDynTexTag*>(pUserData);
 	if (pThis == nullptr)
@@ -199,54 +197,29 @@ void CUIEntityDynTexTag::OnEntityEvent( IEntity *pEntity, const SEntityEvent& ev
 void CUIEntityDynTexTag::OnAddTaggedEntity( EntityId entityId, const char* uiElementName, const char* entityClass, const char* materialTemplate, const Vec3& offset, const char* idx)
 {
 	OnRemoveTaggedEntity(entityId, idx);
+	IEntity* owner = gEnv->pEntitySystem->GetEntity(entityId);
+	IEntityClass* targetClass = gEnv->pEntitySystem->GetClassRegistry()->FindClass(entityClass);
+	GameUI::IGameUIService* service = GetDynTagGameUIService();
+	Cry::GameUI::ICryGameUI* ui = service ? service->GetRuntime() : nullptr;
+	if (!owner || !targetClass || !ui)
+		return;
 
-	IEntityClass* pEntClass = gEnv->pEntitySystem->GetClassRegistry()->FindClass( entityClass );
-	GameUI::IGameUIService* const pService = GetDynTagGameUIService();
-	Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService != nullptr ? pService->GetRuntime() : nullptr;
-	if (pEntClass && pRuntime)
+	SEntitySpawnParams params;
+	params.nFlags = ENTITY_FLAG_CLIENT_ONLY;
+	params.pClass = targetClass;
+	IEntity* entity = gEnv->pEntitySystem->SpawnEntity(params);
+	if (!entity)
+		return;
+	const char* source = uiElementName && cry_stricmp(PathUtil::GetExt(uiElementName), "uicanvas") == 0
+		? uiElementName : "%ENGINE%/GameUI/GameSDK/WorldTag.uicanvas";
+	if (!ui->AttachCanvasSurface(*entity, source, materialTemplate))
 	{
-		SEntitySpawnParams params;
-		params.nFlags = ENTITY_FLAG_CLIENT_ONLY;
-		params.pClass = pEntClass;
-
-		IEntity* pTagEntity = gEnv->pEntitySystem->SpawnEntity(params);
-		Cry::FairyGUI::SFairyGuiObjectHandle object;
-		Cry::FairyGUI::SFairyGuiRenderSurfaceHandle surface;
-		if (pTagEntity && pService->CreateObject(GameUI::EPackage::WorldSpace, uiElementName, object))
-		{
-			Cry::FairyGUI::SFairyGuiRenderSurfaceDesc surfaceDesc;
-			surfaceDesc.width = 512;
-			surfaceDesc.height = 512;
-			surfaceDesc.transient = false;
-			Cry::FairyGUI::SFairyGuiError error;
-			if (pRuntime->CreateRenderSurface(surfaceDesc, surface, &error))
-			{
-				Cry::FairyGUI::IUIRenderSurface* const pSurface = pRuntime->ResolveRenderSurface(surface);
-				Cry::FairyGUI::SFairyGuiRenderSurfaceTextureBinding binding;
-				if (pSurface != nullptr && pSurface->BindObject(object, &error)
-					&& pSurface->GetTextureBinding(binding, &error) && binding.stableMaterialTexture)
-				{
-					IMaterial* const pTemplate = gEnv->p3DEngine->GetMaterialManager()->LoadMaterial(materialTemplate, false);
-					IMaterial* const pMaterial = pTemplate != nullptr
-						? gEnv->p3DEngine->GetMaterialManager()->CloneMaterial(pTemplate) : nullptr;
-					if (pMaterial != nullptr && pMaterial->GetShaderItem().m_pShaderResources != nullptr
-						&& pMaterial->GetShaderItem().m_pShaderResources->GetTexture(EEfResTextures(0)) != nullptr)
-					{
-						pMaterial->GetShaderItem().m_pShaderResources->GetTexture(EEfResTextures(0))->m_Name = binding.textureName;
-						pTagEntity->SetMaterial(pMaterial);
-					}
-				}
-			}
-			pTagEntity->SetViewDistRatio(256);
-			gEnv->pEntitySystem->AddEntityEventListener(entityId, ENTITY_EVENT_DONE, this);
-			m_Tags.push_back(STagInfo(entityId, pTagEntity->GetId(), idx, offset, object, surface));
-		}
-		else
-		{
-			if (pTagEntity != nullptr)
-				gEnv->pEntitySystem->RemoveEntity(pTagEntity->GetId());
-		}
+		gEnv->pEntitySystem->RemoveEntity(entity->GetId());
+		return;
 	}
+	entity->SetViewDistRatio(256);
+	gEnv->pEntitySystem->AddEntityEventListener(entityId, ENTITY_EVENT_DONE, this);
+	m_Tags.emplace_back(entityId, entity->GetId(), idx, offset);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -279,15 +252,6 @@ void CUIEntityDynTexTag::OnRemoveTaggedEntity( EntityId entityId, const string& 
 		if (it->OwnerId == entityId && it->Idx == idx)
 		{
 			gEnv->pEntitySystem->RemoveEntity(it->TagEntityId);
-			if (GameUI::IGameUIService* const pService = GetDynTagGameUIService())
-			{
-				if (Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService->GetRuntime())
-				{
-					if (Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(it->Object))
-						pObject->Dispose();
-					pRuntime->DestroyRenderSurface(it->Surface);
-				}
-			}
 			m_Tags.erase(it);
 			break;
 		}
@@ -310,15 +274,6 @@ void CUIEntityDynTexTag::RemoveAllEntityTags( EntityId entityId, bool bUnregiste
 		if (it->OwnerId == entityId)
 		{
 			gEnv->pEntitySystem->RemoveEntity(it->TagEntityId);
-			if (GameUI::IGameUIService* const pService = GetDynTagGameUIService())
-			{
-				if (Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService->GetRuntime())
-				{
-					if (Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(it->Object))
-						pObject->Dispose();
-					pRuntime->DestroyRenderSurface(it->Surface);
-				}
-			}
 			it = m_Tags.erase(it);
 		}
 		else
@@ -336,15 +291,6 @@ void CUIEntityDynTexTag::ClearAllTags()
 	for (TTags::const_iterator it = m_Tags.begin(); it != m_Tags.end(); ++it)
 	{
 		gEnv->pEntitySystem->RemoveEntity(it->TagEntityId);
-		if (GameUI::IGameUIService* const pService = GetDynTagGameUIService())
-		{
-			if (Cry::FairyGUI::IFairyGuiSystem* const pRuntime = pService->GetRuntime())
-			{
-				if (Cry::FairyGUI::IFairyGuiObject* const pObject = pRuntime->ResolveObject(it->Object))
-					pObject->Dispose();
-				pRuntime->DestroyRenderSurface(it->Surface);
-			}
-		}
 		gEnv->pEntitySystem->RemoveEntityEventListener(it->OwnerId, ENTITY_EVENT_DONE, this);
 	}
 	m_Tags.clear();

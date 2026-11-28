@@ -1,0 +1,23 @@
+{
+  "version": 4,
+  "type": "CRYENGINE Project",
+  "info": { "name": "CryGameUI C++ Sample", "guid": "08770daa-428a-45e4-8d6f-d1900b6a8b6d" },
+  "content": { "assets": ["Assets"], "code": ["Code"], "libs": [] },
+  "require": {
+    "engine": "engine-5.7-custom",
+    "plugins": [
+      { "type": "EType::Native", "path": "CryDefaultEntities" },
+      { "type": "EType::Native", "path": "CryGameUI" },
+      { "type": "EType::Native", "path": "CryGameUISample" }
+    ]
+  },
+  "console_variables": {
+    "sys_ime": "1",
+    "sys_use_mono": "0",
+    "r_WindowType": "0",
+    "r_Width": "1280",
+    "r_Height": "720",
+    "r_DisplayInfo": "0"
+  },
+  "console_commands": {}
+}

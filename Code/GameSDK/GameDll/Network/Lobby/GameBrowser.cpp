@@ -96,14 +96,15 @@ CGameBrowser::~CGameBrowser()
 }
 
 //-------------------------------------------------------------------------
-void CGameBrowser::StartSearchingForServers(CryMatchmakingSessionSearchCallback cb)
+void CGameBrowser::StartSearchingForServers()
 {
 	ICryLobby *lobby = gEnv->pNetwork->GetLobby();
-	if (lobby != NULL && lobby->GetLobbyService())
+	ICryLobbyService* service = lobby ? lobby->GetLobbyService() : nullptr;
+	if (service && service->GetMatchMaking())
 	{
 		CCCPOINT (GameLobby_StartSearchingForServers);
 
-		if (CanStartSearch())
+		if (!CanStartSearch())
 		{
 			CryLog("[UI] Delayed Searching for sessions");
 			m_delayedSearchType = eDST_Full;
@@ -150,7 +151,7 @@ void CGameBrowser::StartSearchingForServers(CryMatchmakingSessionSearchCallback 
 
 		//CRY_ASSERT(m_searchingTask==CryLobbyInvalidTaskID,"CGameBrowser Trying to search for sessions when you think you are already searching.");
 
-		ECryLobbyError error = StartSearchingForServers(&param, cb, this, false);
+		ECryLobbyError error = StartSearchingForServers(&param, &CGameBrowser::MatchmakingSessionSearchCallback, this, false);
 
 		//CRY_ASSERT(error==eCLE_Success,"CGameBrowser searching for sessions failed.");
 
@@ -162,14 +163,14 @@ void CGameBrowser::StartSearchingForServers(CryMatchmakingSessionSearchCallback 
 		}
 		else
 		{
-			NOTIFY_UILOBBY_MP(SearchCompleted());
+			NOTIFY_UILOBBY_MP(SearchCompleted(error));
 
 			m_searchingTask = CryLobbyInvalidTaskID;
 		}
 	}
 	else
 	{
-		CRY_ASSERT(0,"CGameBrowser Cannot search for servers : no lobby service available.");
+		NOTIFY_UILOBBY_MP(SearchCompleted(eCLE_ServiceNotSupported));
 	}
 }
 
@@ -275,7 +276,7 @@ bool CGameBrowser::CanStartSearch()
 {
 	const float currTime = gEnv->pTimer->GetCurrTime();
 	return m_searchingTask == CryLobbyInvalidTaskID // No search running
-		&& (m_lastSearchTime + MIN_TIME_BETWEEN_SEARCHES) >= currTime; // Timout
+		&& (m_lastSearchTime + MIN_TIME_BETWEEN_SEARCHES) <= currTime;
 }
 
 //---------------------------------------
@@ -526,6 +527,14 @@ void CGameBrowser::ConfigurationCallback(ECryLobbyService service, SConfiguratio
 		{
 		case CLCC_LAN_USER_NAME:
 			{
+				const ICVar* nickname = gEnv->pConsole ? gEnv->pConsole->GetCVar("cl_nickname") : nullptr;
+				const char* configured = nickname ? nickname->GetString() : "";
+				if (*configured && strlen(configured) < CRYLOBBY_USER_NAME_LENGTH)
+				{
+					cry_strcpy(s_profileName, configured);
+					requestedParams[a].m_pData = s_profileName;
+					break;
+				}
 				uint32 userIndex = g_pGame->GetExclusiveControllerDeviceIndex();
 
 				IPlatformOS *pPlatformOS = gEnv->pSystem->GetPlatformOS();
@@ -817,6 +826,8 @@ void CGameBrowser::MatchmakingSessionSearchCallback(CryLobbyTaskID taskID, ECryL
 
 	if (error == eCLE_SuccessContinue || error == eCLE_Success)
 	{
+		if (session)
+			NOTIFY_UILOBBY_MP(ServerFound(*session, session->m_data.m_name));
 	}
 	else if (error != eCLE_SuccessUnreachable)
 	{
@@ -828,7 +839,10 @@ void CGameBrowser::MatchmakingSessionSearchCallback(CryLobbyTaskID taskID, ECryL
 	{
 		CryLogAlways("CCGameBrowser::MatchmakingSessionSearchCallback DONE");
 
-		pGameBrowser->FinishedSearch(true, !pGameBrowser->m_bFavouriteIdSearch); // FavouriteId might start another search after this one has finished
+		const bool favourite = pGameBrowser->m_bFavouriteIdSearch;
+		pGameBrowser->FinishedSearch(favourite, !favourite); // A favourite search can queue another query.
+		if (!favourite)
+			NOTIFY_UILOBBY_MP(SearchCompleted(error));
 	}
 }
 

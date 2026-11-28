@@ -1,0 +1,6 @@
+<Canvas version="2" size="200,84" scale="expand" backdrop="#00000000">
+ <Panel id="tile" position="4,4" size="0,76" anchorMax="0.96,0" layout="vertical" gap="3" padding="11,5,10,4" color="#31526888">
+  <Label id="item" anchorMax="1,0" size="0,34" bind="row.text" bindType="text" fontSize="18" textColor="#EDF7FC" />
+  <Label id="category" anchorMax="1,0" size="0,26" bind="row.category" bindType="text" fontSize="15" textColor="#9BDCC8" />
+ </Panel>
+</Canvas>

@@ -205,7 +205,6 @@ CSwapChain::CSwapChain(CCommandListPool& commandQueue, VkSurfaceKHR KHRSurface, 
 	}
 
 	m_presentFence.Init();
-	m_presentResult = VK_SUCCESS;
 	m_KHRSurface = KHRSurface;
 	m_KHRSwapChain = KHRSwapChain;
 
@@ -228,6 +227,24 @@ void CSwapChain::DiscardRetiredSwapChain()
 	m_KHRSwapChain = VK_NULL_HANDLE;
 	m_NumBackbuffers = 0;
 	m_needsResize = true;
+}
+
+bool CSwapChain::NeedsResize() const
+{
+	const VkResult presentResult = GetLastPresentReturnValue();
+	if (m_needsResize || presentResult == VK_ERROR_OUT_OF_DATE_KHR)
+		return true;
+	if (!m_suboptimal && presentResult != VK_SUBOPTIMAL_KHR)
+		return false;
+
+	// Some drivers report suboptimal for other reasons. Rebuild only for an actual extent change.
+	VkSurfaceCapabilitiesKHR capabilities;
+	if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_pDevice->GetPhysicalDeviceInfo()->device, m_KHRSurface, &capabilities) != VK_SUCCESS)
+		return false;
+
+	const VkExtent2D extent = capabilities.currentExtent;
+	return extent.width != ~0u && extent.width > 0 && extent.height > 0
+	    && (extent.width != m_Info.imageExtent.width || extent.height != m_Info.imageExtent.height);
 }
 
 //HRESULT CSwapChain::ResizeTarget(const DXGI_MODE_DESC* pNewTargetParameters)

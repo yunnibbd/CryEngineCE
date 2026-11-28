@@ -1969,18 +1969,23 @@ SDiskShaderCache::~SDiskShaderCache() noexcept
 
 std::pair<std::unique_ptr<byte[]>, uint32> SDiskShaderCache::DecompressResource(CResFileOpenScope& scope, size_t offset, size_t size) const
 {
-	using ReturnType = std::pair<std::unique_ptr<byte[]>, size_t>;
-
+	constexpr uint32 maxShaderSize = 10000000;
 	auto* handle = scope.getHandle();
+	FILE* file = handle ? handle->mfGetHandle() : nullptr;
+	if (!file || size == 0 || size >= maxShaderSize)
+		return {};
+	ICryPak& pak = *gEnv->pCryPak;
+	const size_t fileSize = pak.FGetSize(file);
+	if (offset > fileSize || size > fileSize - offset || pak.FSeek(file, offset, SEEK_SET) != 0)
+		return {};
 
 	// Read resource
-	gEnv->pCryPak->FSeek(handle->mfGetHandle(), offset, SEEK_SET);
-	std::unique_ptr<byte[]> dataSource = std::unique_ptr<byte[]>(new byte[size]);
-	const auto readBytes = gEnv->pCryPak->FReadRaw(dataSource.get(), size, 1, handle->mfGetHandle());
-	gEnv->pCryPak->FSeek(handle->mfGetHandle(), 0, SEEK_SET);
+	std::unique_ptr<byte[]> dataSource(new byte[size]);
+	const size_t readBytes = pak.FReadRaw(dataSource.get(), 1, size, file);
+	pak.FSeek(file, 0, SEEK_SET);
 
-	if (!readBytes)
-		return ReturnType{};
+	if (readBytes != size)
+		return {};
 	byte* buf = dataSource.get();
 
 	const auto resVersion = handle->mfGetVersion();
@@ -1991,21 +1996,23 @@ std::pair<std::unique_ptr<byte[]>, uint32> SDiskShaderCache::DecompressResource(
 	switch(resVersion)
 	{
 	case RESVERSION_LZSS:
-		decompressedSize = *reinterpret_cast<uint32*>(buf);
-		if (size >= 10000000)
-			return ReturnType{};
+		if (size <= sizeof(decompressedSize))
+			return {};
+		memcpy(&decompressedSize, buf, sizeof(decompressedSize));
 		if (swapEndian)
 			SwapEndian(decompressedSize, eBigEndian);
+		if (decompressedSize == 0 || decompressedSize >= maxShaderSize)
+			return {};
 		pData = std::unique_ptr<byte[]>(new byte[decompressedSize]);
 		if (!pData)
 		{
 			CryWarning(EValidatorModule::VALIDATOR_MODULE_RENDERER, EValidatorSeverity::VALIDATOR_ERROR, "FileRead - Allocation fault");
-			return ReturnType{};
+			return {};
 		}
 		if (!Decodem(&buf[4], pData.get(), size - 4, decompressedSize))
 		{
 			CryWarning(EValidatorModule::VALIDATOR_MODULE_RENDERER, EValidatorSeverity::VALIDATOR_ERROR, "FileRead - Decodem fault");
-			return ReturnType{};
+			return {};
 		}
 
 		break;
@@ -2015,8 +2022,10 @@ std::pair<std::unique_ptr<byte[]>, uint32> SDiskShaderCache::DecompressResource(
 		if (Lzma86_GetUnpackSize(buf, size, &outSize64) != 0)
 		{
 			CryWarning(EValidatorModule::VALIDATOR_MODULE_RENDERER, EValidatorSeverity::VALIDATOR_ERROR, "FileRead - data error");
-			return ReturnType{};
+			return {};
 		}
+		if (outSize64 >= maxShaderSize)
+			return {};
 		decompressedSize = static_cast<uint32>(outSize64);
 		if (decompressedSize != 0)
 		{
@@ -2024,7 +2033,7 @@ std::pair<std::unique_ptr<byte[]>, uint32> SDiskShaderCache::DecompressResource(
 			if (!pData)
 			{
 				CryWarning(EValidatorModule::VALIDATOR_MODULE_RENDERER, EValidatorSeverity::VALIDATOR_ERROR, "FileRead - can't allocate");
-				return ReturnType{};
+				return {};
 			}
 			size_t sizeOut = decompressedSize;
 			const auto res = Lzma86_Decode(pData.get(), &sizeOut, buf, &size);
@@ -2032,7 +2041,7 @@ std::pair<std::unique_ptr<byte[]>, uint32> SDiskShaderCache::DecompressResource(
 			if (res != 0)
 			{
 				CryWarning(EValidatorModule::VALIDATOR_MODULE_RENDERER, EValidatorSeverity::VALIDATOR_ERROR, "FileRead - LzmaDecoder error");
-				return ReturnType{};
+				return {};
 			}
 		}
 
@@ -2043,7 +2052,7 @@ std::pair<std::unique_ptr<byte[]>, uint32> SDiskShaderCache::DecompressResource(
 		if (size <= 20 || decompressedSize > 128 * 1024 * 1024)
 		{
 			CryWarning(EValidatorModule::VALIDATOR_MODULE_RENDERER, EValidatorSeverity::VALIDATOR_ERROR, "FileRead - Corrupt DirEntiy size");
-			return ReturnType{};
+			return {};
 		}
 		pData = std::unique_ptr<byte[]>(new byte[decompressedSize]);
 		memcpy(pData.get(), &buf[10], decompressedSize);
@@ -2495,19 +2504,26 @@ byte* CHWShader_D3D::mfBindsToCache(SHWSInstance* pInst, std::vector<SCGBind>* B
 	return pP;
 }
 
-const byte* CHWShader_D3D::mfBindsFromCache(std::vector<SCGBind>& Binds, int nParams, const byte* pP)
+const byte* CHWShader_D3D::mfBindsFromCache(std::vector<SCGBind>& Binds, int nParams, const byte* pP, const byte* pEnd)
 {
+	constexpr size_t nameOffset = offsetof(SShaderCacheHeaderItemVar, m_Name);
 	for (int i = 0; i < nParams; i++)
 	{
+		if (static_cast<size_t>(pEnd - pP) <= nameOffset)
+			return nullptr;
+		const char* name = reinterpret_cast<const char*>(pP + nameOffset);
+		const char* terminator = static_cast<const char*>(memchr(name, 0, pEnd - pP - nameOffset));
+		if (!terminator)
+			return nullptr;
 		SCGBind cgb;
-		SShaderCacheHeaderItemVar* pVar = (SShaderCacheHeaderItemVar*)pP;
+		const auto* pVar = reinterpret_cast<const SShaderCacheHeaderItemVar*>(pP);
 
 		short nParameters = pVar->m_nCount;
 		if (CParserBin::m_bEndians)
 			SwapEndian(nParameters, eBigEndian);
 		cgb.m_nParameters = nParameters;
 
-		cgb.m_Name = pVar->m_Name;
+		cgb.m_Name = name;
 
 		int dwBind = pVar->m_Reg;
 		if (CParserBin::m_bEndians)
@@ -2515,7 +2531,7 @@ const byte* CHWShader_D3D::mfBindsFromCache(std::vector<SCGBind>& Binds, int nPa
 		cgb.m_dwBind = dwBind;
 
 		Binds.push_back(cgb);
-		pP += offsetof(SShaderCacheHeaderItemVar, m_Name) + strlen(pVar->m_Name) + 1;
+		pP += nameOffset + (terminator - name) + 1;
 	}
 	return pP;
 }

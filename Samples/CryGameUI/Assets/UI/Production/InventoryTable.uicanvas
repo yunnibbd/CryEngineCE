@@ -1,0 +1,18 @@
+<Canvas version="2" size="1280,720" backdrop="#101C27" initialFocus="filter" transitionDuration="0.24">
+ <Instance id="navigation" source="UI/Production/Navigation.uiwidget" position="96,48" size="1088,64"/>
+ <Panel id="stockPanel" position="96,144" size="1088,525" color="#192C3B" mask="rounded" maskRadius="12">
+  <Panel id="container1" layout="contents" color="#00000000">
+   <RichText id="heading" text="Inventory" position="30,19" size="482,47" fontSize="36" textColor="#F2F7FA"/>
+   <TextField id="filter" bind="inventory.filter" bindType="text" position="30,78" size="740,44" color="#101D29" textColor="#F2F7FA" borderColor="#466278" action="filter"/>
+   <Button id="applyFilter" text="Filter inventory" action="filter" position="790,78" size="259,44" color="#23675E" hoverColor="#2C8074" textColor="#F4FCFB"/>
+  </Panel>
+  <Table id="inventory" position="30,144" size="989,311" rowHeight="34" rowHeightField="height" multiSelect="1" action="selectItem" color="#10212C" hoverColor="#30516A" checkedColor="#235D56" textColor="#E9F6FC" fontSize="21">
+   <Column field="row.text" text="Equipment" weight="3"/>
+   <Column field="category" text="Category" weight="2"/>
+   <Column field="quantity" text="Quantity" weight="1.2"/>
+   <Column field="pinned" text="Pinned" weight="1.1" cellTemplate="UI/Production/PinCell.uiwidget"/>
+  </Table>
+  <Scrollbar id="inventoryScroll" target="inventory" position="1030,144" size="19,311" color="#132431" checkedColor="#6ACAB4"/>
+  <Label id="inventoryStatus" text="10,000 items" position="30,464" size="700,41" fontSize="21" textColor="#93E0CB"/>
+ </Panel>
+</Canvas>

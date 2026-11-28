@@ -1,0 +1,5 @@
+<Styles version="2" font="%ENGINE%/Fonts/NotoSans-Regular.ttf">
+ <Style id="title" textColor="#E8F4F9" fontSize="32" letterSpacing="3"/>
+ <Style id="navigation" color="#284659" hoverColor="#346174" pressedColor="#32786D"
+  focusedColor="#3E5F70" textColor="#F0F9FB" stateDuration="0.12" margin="0,0,2,0" mask="rounded" maskRadius="4"/>
+</Styles>

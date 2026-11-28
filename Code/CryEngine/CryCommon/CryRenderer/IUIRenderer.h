@@ -22,7 +22,8 @@ enum class EUIBlendMode : uint8
 	Add,
 	Multiply,
 	Screen,
-	Replace
+	Replace,
+	NormalStraight
 };
 
 enum class EUIMaskOp : uint8
@@ -39,7 +40,9 @@ enum class EUIShaderVariant : uint8
 	Alpha,
 	SdfText,
 	MaskWrite,
-	Composite
+	Composite,
+	BackdropBlur,
+	RetainedLayer
 };
 
 enum class EUIColorSpace : uint8
@@ -84,6 +87,10 @@ struct SUICommandConstants
 	Vec4 softClipRectangle = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
 	// Fade distance for the corresponding rectangle edge. Zero disables an edge.
 	Vec4 softClipSoftness = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+	uint64 layerSignature = 0;
+	uint32 layerRefreshFrames = 0;
+	uint32 layerRefreshRequest = 0;
+	float blurRadius = 0.0f;
 };
 
 struct SUIDrawCommand
@@ -91,6 +98,8 @@ struct SUIDrawCommand
 	uint32 firstIndex = 0;
 	uint32 indexCount = 0;
 	uint32 baseVertex = 0;
+	// For RetainedLayer, the number of immediately following commands in the layer.
+	uint32 layerCommandCount = 0;
 	TUITextureHandle texture = 0;
 	SUIScissorRect scissor;
 	EUIBlendMode blend = EUIBlendMode::NormalPremultiplied;

@@ -6,7 +6,7 @@
 #include "GameActions.h"
  
 #include "UI/UIManager.h"
-#include "UI/NativeGameUI.h"
+#include "UI/GameUI/IGameUIService.h"
 #include "UI/ProfileOptions.h"
 #include "UI/WarningsManager.h"
 #include "UI/Menu3dModels/FrontEndModelCache.h"
@@ -587,8 +587,6 @@ CGame::CGame()
 
 CGame::~CGame()
 {
-	m_pNativeGameUI.reset();
-
 	// Remove the functor we added earlier
 	if (ICVar* pStereoOutput = gEnv->pConsole->GetCVar("r_StereoOutput"))
 	{
@@ -763,6 +761,21 @@ static inline void InlineInitializationProcessing(const char* sDescription)
 	gEnv->pLog->UpdateLoadingScreen(0);
 }
 
+namespace
+{
+void LoadActionMapDefinitions(IActionMapEventListener* listener, const char* filename)
+{
+	if (IActionMapManager* maps = gEnv->pGameFramework->GetIActionMapManager())
+	{
+		maps->RegisterActionMapEventListener(listener);
+		if (!maps->InitActionMaps(filename))
+			CryFatalError("CGame::LoadActionMaps() Invalid action maps setup");
+	}
+}
+
+void ConfigureLoadedActionMaps();
+}
+
 bool CGame::Init(/*IGameFramework* pFramework*/)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
@@ -854,15 +867,15 @@ bool CGame::Init(/*IGameFramework* pFramework*/)
 	// set game GUID
 	gEnv->pGameFramework->SetGameGUID(CRYENGINE_SDK_GUID);
 
-	// TEMP
-	// Load the action map beforehand (see above)
-	// afterwards load the user's profile whose action maps get merged with default's action map
 	m_pPlayerProfileManager = gEnv->pGameFramework->GetIPlayerProfileManager();
 
 	if (CProfileOptions* profileOptions = GetProfileOptions())
 		profileOptions->Init();
 
 	InlineInitializationProcessing("CGame::Init PlayerProfileManager");
+
+	// Local sign-in loads the player's action overrides synchronously.
+	LoadActionMapDefinitions(m_pGameActions, "libs/config/defaultProfile.xml");
 
 #if !defined(_RELEASE)
 	if (!g_pGameCVars->g_skipStartupSignIn)
@@ -871,7 +884,7 @@ bool CGame::Init(/*IGameFramework* pFramework*/)
 		gEnv->pSystem->GetPlatformOS()->UserDoSignIn(0); // sign in the default user
 	}
 
-	LoadActionMaps("libs/config/defaultProfile.xml");
+	ConfigureLoadedActionMaps();
 	InlineInitializationProcessing("CGame::Init LoadActionMaps");
 
 #if CRY_PLATFORM_DURANGO
@@ -954,13 +967,12 @@ bool CGame::Init(/*IGameFramework* pFramework*/)
 		{
 			pLobby->SetUserPacketEnd(eGUPD_End);
 
-#if !defined(_RELEASE) || defined(PERFORMANCE_BUILD)
-			if (!(g_pGameCVars && (g_pGameCVars->g_useOnlineServiceForDedicated) && gEnv->IsDedicated()))
+			if (!isDedicated || !g_pGameCVars || !g_pGameCVars->g_useOnlineServiceForDedicated)
 			{
 				error = pLobby->Initialise(eCLS_LAN, features, CGameBrowser::ConfigurationCallback, CGameBrowser::InitialiseCallback, this);
-				CRY_ASSERT(error == eCLE_Success, "Failed to initialize LAN lobby service");
+				if (error != eCLE_Success)
+					CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING, "Failed to initialize LAN lobby service (%d)", error);
 			}
-#endif // #if !defined(_RELEASE) || defined(PERFORMANCE_BUILD)
 
 			if (!gEnv->IsDedicated())
 			{
@@ -1532,7 +1544,7 @@ void CGame::InitGameType(bool multiplayer, bool fromInit /*= false*/)
 			g_pGameCVars->g_multiplayerDefault = 1;
 
 			//The Squadmanager, gamebrowser and gamelobbymanager upon which this is dependent are initialised early, so that Rich Presence and certain PSN related functions can run on init.
-			m_pLobbySessionHandler = new CCryLobbySessionHandler();
+			EnsureLobbySessionHandler();
 
 			m_pDataPatchDownloader = new CDataPatchDownloader();
 			m_pPlaylistManager = new CPlaylistManager;
@@ -2423,13 +2435,6 @@ void CGame::UpdateSaveIcon()
 //warning 6262 needs an investigation
 int CGame::Update(bool haveFocus, unsigned int updateFlags) PREFAST_SUPPRESS_WARNING(6262)
 {
-	if (!gEnv->IsDedicated())
-	{
-		if (!m_pNativeGameUI)
-			m_pNativeGameUI.reset(new CNativeGameUI());
-		m_pNativeGameUI->Update(*gEnv->pGameFramework);
-	}
-
 #if defined(USER_timf)
 	if (m_needMultiplayerFrontEndAssets)
 	{
@@ -3418,15 +3423,11 @@ bool CGame::OnInputEvent(const SInputEvent& inputEvent)
 
 	if (m_pInputEventListenerOverride && m_pInputEventListenerOverride->OnInputEvent(inputEvent))
 		return true;
-	return m_pNativeGameUI && m_pNativeGameUI->OnInputEvent(inputEvent);
+	return false;
 }
 
 bool CGame::OnInputEventUI(const SUnicodeEvent& inputEvent)
 {
-#if CRY_PLATFORM_WINDOWS
-	if (inputEvent.inputChar == 27 && m_pNativeGameUI && m_pNativeGameUI->OnEscapePressed())
-		return true;
-#endif
 	bool result = false;
 	if (m_pInputEventListenerOverride)
 	{
@@ -3593,8 +3594,6 @@ void CGame::OnActionEvent(const SActionEvent& event)
 	}
 	case eAE_unloadLevel:
 		{
-			if (m_pNativeGameUI)
-				m_pNativeGameUI->Reset();
 			MEMSTAT_LABEL_SCOPED("CGame::OnActionEvent(eAE_unloadLevel)");
 			
 			if (m_pDialogSystem)
@@ -3783,17 +3782,15 @@ CHUDMissionObjectiveSystem* CGame::GetMOSystem() const
 
 void CGame::LoadActionMaps(const char* filename)
 {
+	LoadActionMapDefinitions(m_pGameActions, filename);
+	ConfigureLoadedActionMaps();
+}
+
+namespace
+{
+void ConfigureLoadedActionMaps()
+{
 	IActionMapManager* pActionMapManager = gEnv->pGameFramework->GetIActionMapManager();
-
-	if (pActionMapManager)
-	{
-		pActionMapManager->RegisterActionMapEventListener(m_pGameActions);
-		if (!pActionMapManager->InitActionMaps(filename))
-		{
-			CryFatalError("CGame::LoadActionMaps() Invalid action maps setup");
-		}
-	}
-
 	const char* disableGamemodeActionMapName = "player_mp";
 	const char* gamemodeActionMapName = "player_sp";
 
@@ -3900,6 +3897,7 @@ void CGame::LoadActionMaps(const char* filename)
 	}
 
 	pActionMapManager->Enable(true);
+}
 }
 
 void CGame::InitScriptBinds()
@@ -5073,8 +5071,6 @@ void CGame::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam)
 		}
 	case ESYSTEM_EVENT_EDITOR_GAME_MODE_CHANGED:
 		{
-			if (wparam == 0 && m_pNativeGameUI)
-				m_pNativeGameUI->Reset();
 			if (wparam != 0)
 			{
 				// Update audio environments on the player if dropping into game!
@@ -5701,6 +5697,12 @@ bool CGame::LoadLastSave()
 CGameLobby* CGame::GetGameLobby()
 {
 	return m_pGameLobbyManager ? m_pGameLobbyManager->GetGameLobby() : NULL;
+}
+
+void CGame::EnsureLobbySessionHandler()
+{
+	if (!m_pLobbySessionHandler && !gEnv->IsEditor())
+		m_pLobbySessionHandler = new CCryLobbySessionHandler();
 }
 
 void CGame::ClearGameSessionHandler()

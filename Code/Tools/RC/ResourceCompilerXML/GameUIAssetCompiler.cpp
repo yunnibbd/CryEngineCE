@@ -1,2 +1,2 @@
 #include "stdafx.h"
-#include "../../../CryPlugins/CryGameUI/Module/CanvasAsset.inl"
+#include "../../../CryPlugins/CryGameUI/Module/Canvas/CanvasAsset.inl"

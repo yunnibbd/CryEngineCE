@@ -942,15 +942,13 @@ add_sources("CryGameSDKDLL_uber_21.cpp"
 		"UI/UISettings.h"
 )
 
-# Keep the replacement runtime bridge outside the legacy UI unity unit. This
-# makes it independently compilable while the old event systems are removed.
+# Keep the gameplay UI service and event contracts in their own unity unit.
 add_sources("CryGameSDKDLL_uber_GameUI.cpp"
 	PROJECTS CryGameSDK
 	SOURCE_GROUP "UI\\\\GameUI"
 		"UI/GameUI/GameUIService.cpp"
-		"UI/GameUI/GameUIPageController.cpp"
+		"UI/GameUI/BusinessEvents.h"
 		"UI/GameUI/GameUIContracts.h"
-		"UI/GameUI/GameUIPageController.h"
 		"UI/GameUI/GameUIService.h"
 		"UI/GameUI/IGameUIService.h"
 )
@@ -1262,8 +1260,6 @@ add_sources("CryGameSDKDLL_uber_7.cpp"
 		"CinematicInput.cpp"
 		"DLCManager.cpp"
 		"Game.cpp"
-		"UI/NativeGameUI.cpp"
-		"UI/NativeGameUI.h"
 		"GameActions.cpp"
 		"GameCache.cpp"
 		"GameCVars.cpp"
@@ -1438,10 +1434,6 @@ target_include_directories(${THIS_PROJECT} PRIVATE
 	"${CRYENGINE_DIR}/Code/CryPlugins"
 	"${CRYENGINE_DIR}/Code/CryPlugins/CEVPlayer/Interface"
 )
-
-if (OPTION_GAMESDK_MIGRATION)
-	target_compile_definitions(${THIS_PROJECT} PRIVATE GAMESDK_FAIRYGUI_MIGRATION=1)
-endif()
 
 target_link_libraries( ${THIS_PROJECT} PRIVATE CryLobby )
 target_link_libraries( ${THIS_PROJECT} PRIVATE CryPerceptionSystem )

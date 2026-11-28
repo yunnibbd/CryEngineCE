@@ -1,0 +1,9 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="d47e2b43-17e8-59c2-b568-6e13dea24c9a">
+ <Files>
+  <File path="DisplayConfirm.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

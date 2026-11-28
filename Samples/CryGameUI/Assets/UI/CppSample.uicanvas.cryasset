@@ -1,0 +1,7 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="4624a234-2df1-49e7-b61f-d9b6b2f18104">
+  <Files><File path="CppSample.uicanvas"/></Files>
+  <Dependencies>
+    <Path usageCount="1">UI/Menu.uistyle</Path>
+    <Path usageCount="1">UI/Widgets/Counter.uiwidget</Path>
+  </Dependencies>
+</AssetMetadata>

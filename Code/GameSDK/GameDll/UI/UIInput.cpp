@@ -36,10 +36,10 @@ void PublishInputEvent(const char* name, int activationMode, float amount)
 	{
 		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
 		{
-			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
-				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(name, static_cast<uint32_t>(strlen(name))) },
-				{ GameUI::Field::ActivationMode, Cry::FairyGUI::SFairyGuiBusinessValue::SignedInteger(activationMode) },
-				{ GameUI::Field::Amount, Cry::FairyGUI::SFairyGuiBusinessValue::Number(amount) }
+			const GameUI::SBusinessEventField fields[] = {
+				{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8(name, static_cast<uint32_t>(strlen(name))) },
+				{ GameUI::Field::ActivationMode, GameUI::SBusinessValue::SignedInteger(activationMode) },
+				{ GameUI::Field::Amount, GameUI::SBusinessValue::Number(amount) }
 			};
 			pService->Publish(GameUI::Event::InputChanged, GameUI::Schema::Command, fields, CRY_ARRAY_COUNT(fields));
 		}
@@ -56,9 +56,9 @@ void PublishKeyboardEvent(const char* name, const char* value)
 		if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
 		{
 			const char* const safeValue = value != nullptr ? value : "";
-			const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
-				{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(name, static_cast<uint32_t>(strlen(name))) },
-				{ GameUI::Field::Value, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) }
+			const GameUI::SBusinessEventField fields[] = {
+				{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8(name, static_cast<uint32_t>(strlen(name))) },
+				{ GameUI::Field::Value, GameUI::SBusinessValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) }
 			};
 			pService->Publish(GameUI::Event::InputChanged, GameUI::Schema::Command, fields, CRY_ARRAY_COUNT(fields));
 		}
@@ -105,6 +105,9 @@ void CUIInput::InitEventSystem()
 
 		ADD_HANDLER(ui_confirm, OnActionConfirm);	
 		ADD_HANDLER(ui_reset, OnActionReset);	
+		ADD_HANDLER(menu_scoreboard_open, OnActionGameHud);
+		ADD_HANDLER(menu_scoreboard_close, OnActionGameHud);
+		ADD_HANDLER(hud_openchat, OnActionGameHud);
 
 		#undef ADD_HANDLER
 	}
@@ -171,6 +174,8 @@ bool CUIInput::OnAction( const ActionId& action, int activationMode, float value
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionTogglePause(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
+	if (!(activationMode & eAAM_OnPress))
+		return true;
 	CUIMenuEvents* pMenuEvents = UIEvents::Get<CUIMenuEvents>();
 	if (g_pGame->GetIGameFramework()->IsGameStarted() && pMenuEvents)
 	{
@@ -183,11 +188,27 @@ bool CUIInput::OnActionTogglePause(EntityId entityId, const ActionId& actionId, 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CUIInput::OnActionStartPause(EntityId entityId, const ActionId& actionId, int activationMode, float value)
 {
+	if (!(activationMode & eAAM_OnPress))
+		return true;
 	CUIMenuEvents* pMenuEvents = UIEvents::Get<CUIMenuEvents>();
 	if (g_pGame->GetIGameFramework()->IsGameStarted() && pMenuEvents && !pMenuEvents->IsIngameMenuStarted())
 	{
 			pMenuEvents->DisplayIngameMenu(true);
 	}
+	return true;
+}
+
+bool CUIInput::OnActionGameHud(EntityId entityId, const ActionId& action, int activationMode, float value)
+{
+	if (!gEnv->bMultiplayer || !g_pGame->IsGameActive())
+		return false;
+	const CGameActions& actions = g_pGame->Actions();
+	if (action == actions.menu_scoreboard_open && (activationMode & (eAAM_OnPress | eAAM_OnHold)))
+		PublishInputEvent("Hud.ShowScoreboard", activationMode, value);
+	else if (action == actions.menu_scoreboard_close && (activationMode & eAAM_OnRelease))
+		PublishInputEvent("Hud.HideScoreboard", activationMode, value);
+	else if (action == actions.hud_openchat && (activationMode & eAAM_OnPress))
+		PublishInputEvent("Hud.OpenChat", activationMode, value);
 	return true;
 }
 

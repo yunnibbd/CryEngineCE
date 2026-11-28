@@ -1,0 +1,8 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="6d64a139-9c99-5214-9b15-c4f5acc8b76e">
+ <Files>
+  <File path="WorldTag.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+ </Dependencies>
+</AssetMetadata>

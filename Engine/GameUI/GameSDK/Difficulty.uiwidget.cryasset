@@ -1,0 +1,8 @@
+<AssetMetadata version="0" type="GameUIWidget" guid="b0f25261-2fbf-4cb5-8daa-2118269c4583">
+ <Files>
+  <File path="Difficulty.uiwidget" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

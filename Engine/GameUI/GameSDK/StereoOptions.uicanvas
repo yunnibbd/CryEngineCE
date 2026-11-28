@@ -1,0 +1,36 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="flip">
+ <Label id="title" position="230,57" size="990,62" text="STEREO SETTINGS" style="classicTitle">
+  <Translation locale="zh-CN" text="立体显示设置" />
+ </Label>
+ <Label id="flipTitle" position="230,213" size="160,36" text="Flip Eyes" stateSource="flip" style="classicText">
+  <Translation locale="zh-CN" text="交换左右眼" />
+ </Label>
+ <Dropdown id="flip" position="391,213" size="275,36" style="classicText" choiceStepper="1" bind="stereo.flip" bindType="text" tooltip="Flip eyes for stereo 3D output">
+  <Translation locale="zh-CN" text="" tooltip="交换立体输出的左右眼" />
+  <Choice id="0" text="No"><Translation locale="zh-CN" text="否" /></Choice>
+  <Choice id="1" text="Yes"><Translation locale="zh-CN" text="是" /></Choice>
+ </Dropdown>
+ <Label id="strengthTitle" position="230,251" size="160,36" text="Stereo" stateSource="strength" style="classicText">
+  <Translation locale="zh-CN" text="立体强度" />
+ </Label>
+ <Slider id="strength" position="391,251" size="275,36" style="classicText" value="0.5" bind="stereo.strength" bindType="number" valueScale="1" valueOffset="0.5" step="0.1" accessibleName="Stereo strength" tooltip="Change stereo 3D strength">
+  <Translation locale="zh-CN" text="" tooltip="调整立体显示强度" />
+ </Slider>
+ <Label id="modeTitle" position="230,290" size="160,36" text="Stereo 3D" stateSource="mode" style="classicText">
+  <Translation locale="zh-CN" text="立体显示模式" />
+ </Label>
+ <Dropdown id="mode" position="391,290" size="275,36" style="classicText" choiceStepper="1" bind="stereo.mode" bindType="text" tooltip="Select stereo 3D output">
+  <Translation locale="zh-CN" text="" tooltip="选择立体显示输出格式" />
+  <Choice id="off" text="Disabled"><Translation locale="zh-CN" text="关闭" /></Choice>
+  <Choice id="sideBySide" text="Side-by-Side"><Translation locale="zh-CN" text="左右并排" /></Choice>
+  <Choice id="interlaced" text="Interlaced"><Translation locale="zh-CN" text="逐行交错" /></Choice>
+ </Dropdown>
+ <Button id="apply" position="229,565" size="155,39" text="Apply" action="apply" style="classicAction">
+  <Translation locale="zh-CN" text="应用" />
+ </Button>
+ <Button id="goBack" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="status" position="648,587" size="542,35" style="classicHint" />
+ <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+</Canvas>

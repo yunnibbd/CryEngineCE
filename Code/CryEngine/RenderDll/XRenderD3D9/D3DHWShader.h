@@ -584,7 +584,7 @@ public:
 	bool               mfAddCacheItem(SDiskShaderCache* pCache, SShaderCacheHeaderItem* pItem, const byte* pData, int nLen, bool bFlush, CCryNameTSCRC Name);
 
 	static byte*       mfBindsToCache(SHWSInstance* pInst, std::vector<SCGBind>* Binds, int nParams, byte* pP);
-	const byte*        mfBindsFromCache(std::vector<SCGBind>& Binds, int nParams, const byte* pP);
+	const byte*        mfBindsFromCache(std::vector<SCGBind>& Binds, int nParams, const byte* pP, const byte* pEnd);
 
 	bool               mfActivateCacheItem(CShader* pSH, const SDeviceShaderEntry* cacheEntry, uint32 nFlags);
 	bool               mfCreateCacheItem(SHWSInstance* pInst, CShader* ef, std::vector<SCGBind>& InstBinds, byte* pData, int nLen, bool bShaderThread);

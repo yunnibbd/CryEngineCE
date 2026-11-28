@@ -22,6 +22,7 @@
 
 #if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
 	#include <SDL_video.h>
+	#include <SDL_vulkan.h>
 #endif
 
 #if CRY_PLATFORM_WINDOWS
@@ -744,6 +745,31 @@ void CD3D9Renderer::InitBaseDisplayContext()
 	}
 #endif
 }
+
+#if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
+void CD3D9Renderer::UpdateSDLWindowSize()
+{
+	if (!m_hWnd || !m_CVWidth || !m_CVHeight)
+		return;
+
+	SDL_Window* window = static_cast<SDL_Window*>(m_hWnd);
+	const Vec2i requestedSize(std::max(32, m_CVWidth->GetIVal()), std::max(32, m_CVHeight->GetIVal()));
+	if (CalculateWindowState() < EWindowState::BorderlessFullscreen && requestedSize != m_lastSDLWindowSizeRequest)
+	{
+		m_lastSDLWindowSizeRequest = requestedSize;
+		int width, height;
+		SDL_GetWindowSize(window, &width, &height);
+		if (requestedSize != Vec2i(width, height))
+			SDL_SetWindowSize(window, requestedSize.x, requestedSize.y);
+	}
+
+	// Publish the latest drawable extent without queuing intermediate resize requests.
+	int width, height;
+	SDL_Vulkan_GetDrawableSize(window, &width, &height);
+	if (width > 0 && height > 0)
+		m_sdlDrawableSize.store(Vec2i(width, height), std::memory_order_relaxed);
+}
+#endif
 
 bool CD3D9Renderer::SetWindow(int width, int height)
 {

@@ -843,24 +843,26 @@ void CHardwareMouse::Update()
 
 //-----------------------------------------------------------------------------------------------------
 
+bool CHardwareMouse::GetSoftwareCursor(SSoftwareMouseCursor& cursor)
+{
+	if (m_shouldUseSystemCursor || !m_bFocus || m_iReferenceCounter <= 0 || m_hide
+	    || !gEnv || !gEnv->pRenderer || !m_pCursorTexture || (m_pCursorTexture->GetFlags() & FT_FAILED))
+		return false;
+
+	GetHardwareMouseClientPosition(&cursor.x, &cursor.y);
+	cursor.x += s_MouseCursorSoftwareOffsetX;
+	cursor.y += s_MouseCursorSoftwareOffsetY;
+	cursor.width = static_cast<float>(m_pCursorTexture->GetWidth());
+	cursor.height = static_cast<float>(m_pCursorTexture->GetHeight());
+	cursor.texture = m_pCursorTexture->GetTextureID();
+	return cursor.texture > 0;
+}
+
 void CHardwareMouse::Render()
 {
-	if (m_shouldUseSystemCursor)
-		return;
-
-	if (gEnv && gEnv->pRenderer && m_iReferenceCounter && m_pCursorTexture && !m_hide)
-	{
-		// TODO: relative/normalized coordinate system in screen-space
-		const float fScalerX = 1.0f; //800.0f / float(gEnv->pRenderer->GetOverlayWidth());
-		const float fScalerY = 1.0f; //600.0f / float(gEnv->pRenderer->GetOverlayHeight());
-		const float fSizeX = float(m_pCursorTexture->GetWidth());
-		const float fSizeY = float(m_pCursorTexture->GetHeight());
-		float fPosX, fPosY;
-		GetHardwareMouseClientPosition(&fPosX, &fPosY);
-		fPosX += s_MouseCursorSoftwareOffsetX;
-		fPosY += s_MouseCursorSoftwareOffsetY;
-		IRenderAuxImage::Draw2dImage(fPosX * fScalerX, fPosY * fScalerY, fSizeX * fScalerX, fSizeY * fScalerY, m_pCursorTexture->GetTextureID(), 0, 1, 1, 0, 0, 1, 1, 1, 1, 0);
-	}
+	SSoftwareMouseCursor cursor;
+	if (GetSoftwareCursor(cursor))
+		IRenderAuxImage::Draw2dImage(cursor.x, cursor.y, cursor.width, cursor.height, cursor.texture, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0);
 }
 
 //-----------------------------------------------------------------------------------------------------

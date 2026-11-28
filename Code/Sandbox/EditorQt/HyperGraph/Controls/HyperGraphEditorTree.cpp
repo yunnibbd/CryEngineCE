@@ -13,11 +13,11 @@
 #include "HyperGraph/FlowGraph.h"
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraphEditorWnd.h"
-#include "FlowGraphTreeBranchRenderer.h"
 
 #include "Objects/EntityObject.h"
 #include "Objects/PrefabObject.h"
 
+#include <Controls/TreeBranchRenderer.h>
 #include <CryIcon.h>
 #include <QPalette>
 #include <QStyle>
@@ -96,7 +96,7 @@ CHyperGraphsTreeCtrl::~CHyperGraphsTreeCtrl()
 void CHyperGraphsTreeCtrl::drawBranches(QPainter* pPainter, const QRect& rect, const QModelIndex& index) const
 {
 	QTreeWidget::drawBranches(pPainter, rect, index);
-	FlowGraphTreeBranchRenderer::Draw(*this, pPainter, rect, index);
+	TreeBranchRenderer::Draw(*this, pPainter, rect, index);
 }
 
 

@@ -22,8 +22,8 @@
 
 namespace GameEventsMigration
 {
-const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
-	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+const GameUI::SBusinessValue* FindField(
+	const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	for (uint32_t i = 0; i < event.fieldCount; ++i)
 	{
@@ -33,24 +33,24 @@ const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
 	return nullptr;
 }
 
-string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+string ReadText(const GameUI::SBusinessEvent& event, uint64_t id)
 {
-	const Cry::FairyGUI::SFairyGuiBusinessValue* const pValue = FindField(event, id);
-	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || pValue->pUtf8Value == nullptr)
+	const GameUI::SBusinessValue* const pValue = FindField(event, id);
+	if (pValue == nullptr || pValue->type != GameUI::EBusinessValueType::Utf8 || pValue->pUtf8Value == nullptr)
 		return string();
 	return string(pValue->pUtf8Value, pValue->utf8Length);
 }
 
-bool ReadBool(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, bool defaultValue = false)
+bool ReadBool(const GameUI::SBusinessEvent& event, uint64_t id, bool defaultValue = false)
 {
-	const Cry::FairyGUI::SFairyGuiBusinessValue* const pValue = FindField(event, id);
+	const GameUI::SBusinessValue* const pValue = FindField(event, id);
 	if (pValue == nullptr)
 		return defaultValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Boolean)
+	if (pValue->type == GameUI::EBusinessValueType::Boolean)
 		return pValue->booleanValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger)
 		return pValue->signedIntegerValue != 0;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger)
 		return pValue->unsignedIntegerValue != 0;
 	return defaultValue;
 }
@@ -58,6 +58,18 @@ bool ReadBool(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, b
 GameUI::IGameUIService* GetService()
 {
 	return g_pGame && g_pGame->GetUI() ? g_pGame->GetUI()->GetGameUIService() : nullptr;
+}
+
+void PublishResult(const char* operation, bool success)
+{
+	if (GameUI::IGameUIService* const ui = GetService())
+	{
+		const GameUI::SBusinessEventField fields[] = {
+			{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8(operation, static_cast<uint32>(strlen(operation))) },
+			{ GameUI::Field::Result, GameUI::SBusinessValue::SignedInteger(success ? 1 : 0) },
+		};
+		ui->Publish(GameUI::Event::GameStateChanged, GameUI::Schema::State, fields, CRY_ARRAY_COUNT(fields));
+	}
 }
 }
 
@@ -93,7 +105,7 @@ void CUIGameEvents::UnloadEventSystem()
 	m_commandSubscription.Reset();
 }
 
-void CUIGameEvents::OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+void CUIGameEvents::OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData)
 {
 	CUIGameEvents* const pThis = static_cast<CUIGameEvents*>(pUserData);
 	if (pThis == nullptr)
@@ -158,31 +170,40 @@ void CUIGameEvents::OnReloadLevel()
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
-void CUIGameEvents::OnSaveGame( bool shouldResume )
+void CUIGameEvents::OnSaveGame(bool shouldResume)
 {
-	if (gEnv->IsEditor()) return;
-
-	ILevelInfo* pLevel = m_pLevelSystem->GetCurrentLevel();
-	if (pLevel)
+	if (gEnv->IsEditor())
+		return;
+	bool saved = false;
+	if (!gEnv->bMultiplayer && m_pGameFramework->CanSave())
 	{
-		m_pGameFramework->SaveGame(pLevel->GetPath(), true);
-		if ( shouldResume && m_pGameFramework->IsGamePaused() )
-			m_pGameFramework->PauseGame(false, true);
+		const auto name = m_pGameFramework->CreateSaveGameName();
+		saved = !name.empty() && m_pGameFramework->SaveGame(name.c_str(), false, true, eSGR_Command);
 	}
+	GameEventsMigration::PublishResult("Game.SaveCompleted", saved);
+	if (saved && shouldResume)
+		if (CUIMenuEvents* menu = UIEvents::Get<CUIMenuEvents>())
+			menu->DisplayIngameMenu(false);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////
-void CUIGameEvents::OnLoadGame( bool shouldResume )
+void CUIGameEvents::OnLoadGame(bool shouldResume)
 {
-	if (gEnv->IsEditor()) return;
-
-	ILevelInfo* pLevel = m_pLevelSystem->GetCurrentLevel();
-	if (pLevel)
+	if (gEnv->IsEditor())
+		return;
+	ELoadGameResult result = eLGR_Failed;
+	const string name = g_pGame->GetLastSaveGame();
+	if (!gEnv->bMultiplayer && !name.empty())
 	{
-		m_pGameFramework->LoadGame(pLevel->GetPath(), true);
-		if ( shouldResume && m_pGameFramework->IsGamePaused() )
-			m_pGameFramework->PauseGame(false, true);
+		const bool quick = m_pLevelSystem->GetCurrentLevel() != nullptr;
+		result = m_pGameFramework->LoadGame(name.c_str(), quick);
+		if (result == eLGR_CantQuick_NeedFullLoad)
+			result = m_pGameFramework->LoadGame(name.c_str(), false);
 	}
+	GameEventsMigration::PublishResult("Game.LoadCompleted", result == eLGR_Ok);
+	if (result == eLGR_Ok && shouldResume)
+		if (CUIMenuEvents* menu = UIEvents::Get<CUIMenuEvents>())
+			menu->DisplayIngameMenu(false);
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////

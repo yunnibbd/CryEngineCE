@@ -1,0 +1,40 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="leave">
+ <Label id="title" position="230,57" size="990,62" text="LOBBY" style="classicTitle">
+  <Translation locale="zh-CN" text="大厅" />
+ </Label>
+ <Label id="players" position="230,213" size="160,36" text="Players" style="classicText">
+  <Translation locale="zh-CN" text="玩家" />
+ </Label>
+ <Panel id="listRail" position="433,217" size="6,227" color="#FFFFFF59" />
+ <List id="entries" position="457,217" size="272,227" style="classicText" rowHeight="38" hoverColor="#00A3CE66" checkedColor="#00A3CE" selectFirst="1" accessibleName="Players" tooltip="Players in this lobby">
+  <Translation locale="zh-CN" text="" tooltip="查看大厅里的玩家" />
+ </List>
+ <Label id="variantTitle" position="230,452" size="160,36" text="Variant" style="classicText" stateSource="variants" group="host" hidden="1">
+  <Translation locale="zh-CN" text="规则变体" />
+ </Label>
+ <Label id="variant" position="441,452" size="428,36" text="Standard" style="classicText" group="variantLabel" hidden="1">
+  <Translation locale="zh-CN" text="标准" />
+ </Label>
+ <List id="variants" position="391,452" size="275,36" style="classicText" choiceStepper="1" selectFirst="1" action="chooseVariant" group="variantPicker" hidden="1" accessibleName="Variant" tooltip="Select the rules variant for this match">
+  <Translation locale="zh-CN" text="" tooltip="选择本场比赛使用的规则变体" />
+ </List>
+ <Label id="map" position="648,548" size="540,35" text="{level} · {rules}" style="classicHint">
+  <Translation locale="zh-CN" text="{level} · {rules}" />
+ </Label>
+ <Label id="waiting" position="648,587" size="542,35" text="Waiting for the host to start the match." style="classicHint" group="guest">
+  <Translation locale="zh-CN" text="正在等待房主开始比赛。" />
+ </Label>
+ <Label id="startingMessage" position="648,587" size="542,35" text="Starting the match…" style="classicHint" group="starting" hidden="1">
+  <Translation locale="zh-CN" text="正在开始比赛…" />
+ </Label>
+ <Label id="failed" position="648,587" size="542,35" text="The match could not be started." style="classicHint" group="startFailed" hidden="1">
+  <Translation locale="zh-CN" text="无法开始比赛。" />
+ </Label>
+ <Button id="start" position="229,565" size="155,39" text="START" action="startMatch" style="classicAction" group="host" hidden="1" tooltip="Start game">
+  <Translation locale="zh-CN" text="开始" tooltip="开始多人比赛" />
+ </Button>
+ <Button id="leave" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+</Canvas>

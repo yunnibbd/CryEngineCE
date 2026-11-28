@@ -1,0 +1,25 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.5" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="single">
+ <Image id="wordmark" position="134,70" size="298,37.25" source="%ENGINE%/GameUI/GameSDKArt/CryEngineWordmark.dds" />
+ <Button id="single" position="230,213" size="366,36" text="Singleplayer" style="classicNavigation" action="open:SinglePlayer" tooltip="Start singleplayer game">
+  <Translation locale="zh-CN" text="单人游戏" tooltip="开始单人游戏" />
+ </Button>
+ <Button id="multi" position="230,250" size="366,36" text="Multiplayer" style="classicNavigation" action="open:Multiplayer" tooltip="Start multiplayer game">
+  <Translation locale="zh-CN" text="多人游戏" tooltip="开始多人游戏" />
+ </Button>
+ <Button id="settings" position="230,352" size="366,36" text="Game Settings" style="classicNavigation" action="open:GameSettings" tooltip="Change game settings">
+  <Translation locale="zh-CN" text="游戏设置" tooltip="调整游戏设置" />
+ </Button>
+ <Button id="graphics" position="230,389" size="366,36" text="Graphic Settings" style="classicNavigation" action="open:GraphicsOptions" tooltip="Change graphic settings">
+  <Translation locale="zh-CN" text="图形设置" tooltip="调整图形设置" />
+ </Button>
+ <Button id="sound" position="230,426" size="366,36" text="Sound Settings" style="classicNavigation" action="open:SoundOptions" tooltip="Change sound settings">
+  <Translation locale="zh-CN" text="声音设置" tooltip="调整声音设置" />
+ </Button>
+ <Button id="controls" position="230,463" size="366,36" text="Show Controls" style="classicNavigation" action="open:GamepadLayout" tooltip="Show controls">
+  <Translation locale="zh-CN" text="查看控制" tooltip="查看操作布局" />
+ </Button>
+ <Button id="quit" position="230,655" size="152,38" text="Exit" style="classicFooter" action="exit">
+  <Translation locale="zh-CN" text="退出" />
+ </Button>
+ <Label id="menuHint" position="648,624" size="520,35" style="classicHint" />
+</Canvas>

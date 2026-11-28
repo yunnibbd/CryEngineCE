@@ -43,26 +43,22 @@ private:
 	void RemoveAllEntityTags( EntityId entityId, bool bUnregisterListener = true );
 	void ClearAllTags();
 	inline bool HasEntityTag( EntityId entityId ) const;
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData);
 
 private:
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 
 	struct STagInfo
 	{
-		STagInfo(EntityId ownerId, EntityId tagEntityId, const string& idx, const Vec3& offset,
-			Cry::FairyGUI::SFairyGuiObjectHandle object,
-			Cry::FairyGUI::SFairyGuiRenderSurfaceHandle surface)
+		STagInfo(EntityId ownerId, EntityId tagEntityId, const string& idx, const Vec3& offset)
 			: OwnerId(ownerId), TagEntityId(tagEntityId), Idx(idx), vOffset(offset),
-			  vNewOffset(offset), Object(object), Surface(surface), fLerp(2), fSpeed(0) {}
+			  vNewOffset(offset), fLerp(2), fSpeed(0) {}
 
 		EntityId OwnerId;
 		EntityId TagEntityId;
 		string Idx;
 		Vec3 vOffset;
 		Vec3 vNewOffset;
-		Cry::FairyGUI::SFairyGuiObjectHandle Object;
-		Cry::FairyGUI::SFairyGuiRenderSurfaceHandle Surface;
 		float fLerp;
 		float fSpeed;
 	};

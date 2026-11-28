@@ -177,8 +177,8 @@ void CScreenEffects::CamShake(Vec3 rotateShake, Vec3 shiftShake, float freq, flo
 				{
 					if (GameUI::IGameUIService* const pService = pUI->GetGameUIService())
 					{
-						const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
-							{ GameUI::Field::Enabled, Cry::FairyGUI::SFairyGuiBusinessValue::Boolean(bClientActorView) }
+						const GameUI::SBusinessEventField fields[] = {
+							{ GameUI::Field::Enabled, GameUI::SBusinessValue::Boolean(bClientActorView) }
 						};
 						pService->Publish(GameUI::Event::HudChanged, GameUI::Schema::State, fields, CRY_ARRAY_COUNT(fields));
 					}

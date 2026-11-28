@@ -1,0 +1,23 @@
+{
+  "id":"oqv64gwp",
+  "name":"ModalWaiting",
+  "version":2,
+  "dependencies":[],
+  "items":[
+    {"id":"p6037","name":"WindowFrame","type":"component","file":"","width":615,"height":387},
+    {"id":"p6039","name":"CloseButton","type":"component","file":"","width":60,"height":74},
+    {"id":"p603d","name":"Button1","type":"component","file":"","width":100,"height":36},
+    {"id":"e3bcf","name":"icon_zzz","type":"image","file":"","width":100,"height":100},
+    {"id":"p6035","name":"2","type":"image","file":"","width":69,"height":69},
+    {"id":"p6038","name":"5","type":"image","file":"","width":615,"height":387},
+    {"id":"p603a","name":"02","type":"image","file":"","width":60,"height":74},
+    {"id":"p603b","name":"4","type":"image","file":"","width":61,"height":53},
+    {"id":"p6036","name":"qtm011","type":"movieClip","file":"","width":49,"height":31},
+    {"id":"p6030","name":"GlobalModalWaiting","type":"component","file":"","width":300,"height":300},
+    {"id":"p6034","name":"WindowModalWaiting","type":"component","file":"","width":200,"height":200},
+    {"id":"p603c","name":"TestWin","type":"component","file":"","width":500,"height":500},
+    {"id":"p603e","name":"Main","type":"component","file":"","width":1136,"height":640},
+    {"id":"atlas0","name":"","type":"atlas","file":"atlas0.png","width":1024,"height":512}
+  ],
+  "sprites":[{"item":"p6038","atlas":"atlas0","x":0,"y":0,"width":615,"height":387,"rotated":false},{"item":"e3bcf","atlas":"atlas0","x":0,"y":389,"width":100,"height":100,"rotated":false},{"item":"p603a","atlas":"atlas0","x":102,"y":389,"width":60,"height":74,"rotated":false},{"item":"p6035","atlas":"atlas0","x":164,"y":389,"width":69,"height":69,"rotated":false},{"item":"p603b","atlas":"atlas0","x":235,"y":389,"width":61,"height":53,"rotated":true},{"item":"p6036_4","atlas":"atlas0","x":102,"y":465,"width":45,"height":31,"rotated":true},{"item":"p6036_0","atlas":"atlas0","x":135,"y":465,"width":45,"height":31,"rotated":true},{"item":"p6036_5","atlas":"atlas0","x":168,"y":460,"width":45,"height":31,"rotated":true},{"item":"p6036_3","atlas":"atlas0","x":201,"y":460,"width":41,"height":31,"rotated":true},{"item":"p6036_2","atlas":"atlas0","x":234,"y":460,"width":41,"height":31,"rotated":true},{"item":"p6036_1","atlas":"atlas0","x":267,"y":452,"width":41,"height":31,"rotated":true}]
+}

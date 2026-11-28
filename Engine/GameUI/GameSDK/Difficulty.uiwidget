@@ -1,0 +1,13 @@
+<Canvas version="2" requiredLocales="zh-CN" size="436,36" backdrop="#00000000" styles="%ENGINE%/GameUI/Menu.uistyle">
+ <Label id="difficultyTitle" size="160,36" text="Difficulty" style="classicText" stateSource="difficulty">
+  <Translation locale="zh-CN" text="难度" />
+ </Label>
+ <Dropdown id="difficulty" position="161,0" size="275,36" style="classicText" choiceStepper="1" tooltip="Select difficulty" bind="difficulty" bindType="text">
+  <Translation locale="zh-CN" text="" tooltip="选择游戏难度" />
+  <Choice id="1" text="Easy"><Translation locale="zh-CN" text="简单" /></Choice>
+  <Choice id="2" text="Normal"><Translation locale="zh-CN" text="普通" /></Choice>
+  <Choice id="3" text="Hard"><Translation locale="zh-CN" text="困难" /></Choice>
+  <Choice id="4" text="Delta"><Translation locale="zh-CN" text="三角洲" /></Choice>
+  <Choice id="5" text="Extreme"><Translation locale="zh-CN" text="极限" /></Choice>
+ </Dropdown>
+</Canvas>

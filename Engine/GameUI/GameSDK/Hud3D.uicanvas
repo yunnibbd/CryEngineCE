@@ -1,0 +1,96 @@
+<Canvas version="2" size="800,512" backdrop="#00000000" font="%ENGINE%/Fonts/GameSDKHudBody.ttf" requiredLocales="zh-CN">
+ <Image id="compassPlate" source="%ENGINE%/GameUI/GameSDKArt/HudCompass.dds" position="575,44" size="184,22" />
+ <Panel id="compassTape" position="586,45" size="171,18" clip="1" color="#00000000">
+  <Image id="compass0" position="-6.5,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds" />
+  <Image id="compass1" position="21.3,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds" />
+  <Image id="compass2" position="49.1,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds" />
+  <Image id="compass3" position="76.9,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassWest.dds" />
+  <Image id="compass4" position="104.7,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds" />
+  <Image id="compass5" position="132.5,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds" />
+  <Image id="compass6" position="160.3,0" size="14,18" source="%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds" />
+ </Panel>
+ <Panel id="mapClip" position="602,68" size="132,105" clip="1" color="#00000000" group="map" hidden="1">
+  <Image id="minimap" source="%ENGINE%/GameUI/GameSDKArt/HudCompass.dds" position="-135,-149" size="402,402" color="#80C6A5" />
+ </Panel>
+ <Image id="selfDot" source="%ENGINE%/GameUI/GameSDKArt/HudRadarSelf.dds" position="661,134" size="14,14" />
+ <Image id="radarReady" source="%ENGINE%/GameUI/GameSDKArt/HudRadarReady.dds" position="740,44" size="42,135" group="threatNormal" />
+ <Image id="radarWarning" source="%ENGINE%/GameUI/GameSDKArt/HudRadarWarning.dds" position="740,44" size="42,135" group="threatWarning" hidden="1" />
+ <Image id="radarDanger" source="%ENGINE%/GameUI/GameSDKArt/HudRadarDanger.dds" position="740,44" size="42,135" group="threatDanger" hidden="1" />
+ <Image id="heart" source="%ENGINE%/GameUI/GameSDKArt/HudHeart.dds" position="603,458" size="26,27" />
+ <Image id="healthDark" source="%ENGINE%/GameUI/GameSDKArt/HudHealthDark.dds" position="634,455" size="154,33" />
+ <Panel id="healthFill" position="634,455" size="154,33" clip="1" color="#00000000">
+  <Image id="healthBright" source="%ENGINE%/GameUI/GameSDKArt/HudHealthBright.dds" position="0,0" size="154,33" />
+ </Panel>
+ <Label id="health" position="634,455" size="154,33" fontSize="27" textAlign="center" textColor="#000000FF" />
+ <Image id="staminaDark" source="%ENGINE%/GameUI/GameSDKArt/HudStaminaDark.dds" position="634,490" size="154,5" />
+ <Panel id="staminaFill" position="634,490" size="154,5" clip="1" color="#00000000">
+  <Image id="staminaBright" source="%ENGINE%/GameUI/GameSDKArt/HudStaminaBright.dds" position="0,0" size="154,5" />
+ </Panel>
+ <Label id="weapon" position="634,394" size="154,19" fontSize="14" textAlign="left" textColor="#9AD5B7" text="NoWeapon">
+  <Translation locale="zh-CN" text="无武器" />
+ </Label>
+ <Panel id="ammo" position="0,0" size="800,512" color="#00000000" group="ammo">
+  <Image id="ammoSeparator" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoSeparator.dds" position="690,418" size="17,33" />
+  <Image id="bullet" source="%ENGINE%/GameUI/GameSDKArt/HudBullet.dds" position="762,432" size="27,11" />
+  <Panel id="clipNormal" position="0,0" size="800,512" color="#00000000" group="clipNormal">
+   <Image id="clip0" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="644,420" size="12,29" />
+   <Image id="clip1" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="656,420" size="12,29" />
+   <Image id="clip2" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="668,420" size="12,29" />
+   <Image id="chamberPlus" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoChamberPlus.dds" position="679,419" size="9,10" />
+   <Label id="chamber" position="689,410" size="18,24" fontSize="16" textAlign="left" textColor="#9AD5B7" />
+  </Panel>
+  <Panel id="clipWarning" position="0,0" size="800,512" color="#00000000" group="clipWarning" hidden="1">
+   <Image id="clipAlert0" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="644,420" size="12,29" color="#BD0000" />
+   <Image id="clipAlert1" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="656,420" size="12,29" color="#BD0000" />
+   <Image id="clipAlert2" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="668,420" size="12,29" color="#BD0000" />
+   <Image id="chamberWarningPlus" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoChamberWarningPlus.dds" position="679,419" size="9,10" />
+   <Label id="chamberWarning" position="689,410" size="18,24" fontSize="16" textAlign="left" textColor="#AC0000" />
+  </Panel>
+  <Label id="outOfAmmoText" position="634,378" size="154,18" fontSize="14" textAlign="left" textColor="#AC0000" group="outOfAmmo" hidden="1" text="OUT OF AMMO">
+   <Translation locale="zh-CN" text="弹药耗尽" />
+  </Label>
+  <Image id="reserve0" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="720,420" size="12,29" />
+  <Image id="reserve1" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="732,420" size="12,29" />
+  <Image id="reserve2" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="744,420" size="12,29" />
+ </Panel>
+ <Panel id="messagePanel" position="0,0" size="800,512" color="#00000000" group="message" hidden="1">
+  <Image id="messageleft" source="%ENGINE%/GameUI/GameSDKArt/HudMessageLeft.dds" position="26,47" size="22,34" />
+  <Image id="messageright" source="%ENGINE%/GameUI/GameSDKArt/HudMessageRight.dds" position="388,47" size="22,34" />
+  <Label id="messageText" position="51,47" size="333,34" fontSize="25" letterSpacing="1.1" textAlign="center" textColor="#9AD5B7" />
+ </Panel>
+ <Panel id="radarMarkers" position="599,67" size="139,112" color="#00000000" clip="1">
+  <Image id="radarMarker0" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker0" hidden="1" />
+  <Image id="radarMarker1" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker1" hidden="1" />
+  <Image id="radarMarker2" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker2" hidden="1" />
+  <Image id="radarMarker3" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker3" hidden="1" />
+  <Image id="radarMarker4" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker4" hidden="1" />
+  <Image id="radarMarker5" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker5" hidden="1" />
+  <Image id="radarMarker6" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker6" hidden="1" />
+  <Image id="radarMarker7" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker7" hidden="1" />
+  <Image id="radarMarker8" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker8" hidden="1" />
+  <Image id="radarMarker9" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker9" hidden="1" />
+  <Image id="radarMarker10" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker10" hidden="1" />
+  <Image id="radarMarker11" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker11" hidden="1" />
+  <Image id="radarMarker12" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker12" hidden="1" />
+  <Image id="radarMarker13" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker13" hidden="1" />
+  <Image id="radarMarker14" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker14" hidden="1" />
+  <Image id="radarMarker15" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker15" hidden="1" />
+  <Image id="radarMarker16" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker16" hidden="1" />
+  <Image id="radarMarker17" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker17" hidden="1" />
+  <Image id="radarMarker18" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker18" hidden="1" />
+  <Image id="radarMarker19" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker19" hidden="1" />
+  <Image id="radarMarker20" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker20" hidden="1" />
+  <Image id="radarMarker21" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker21" hidden="1" />
+  <Image id="radarMarker22" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker22" hidden="1" />
+  <Image id="radarMarker23" source="%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds" position="0,0" size="13,13" group="radarMarker23" hidden="1" />
+ </Panel>
+ <Panel id="unarmed" position="0,0" size="800,512" color="#00000000" group="unarmed" hidden="1">
+  <Image id="unarmedDigit0" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="644,420" size="12,29" />
+  <Image id="unarmedDigit1" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="656,420" size="12,29" />
+  <Image id="unarmedDigit2" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="668,420" size="12,29" />
+  <Image id="unarmedDigit3" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="720,420" size="12,29" />
+  <Image id="unarmedDigit4" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="732,420" size="12,29" />
+  <Image id="unarmedDigit5" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds" position="744,420" size="12,29" />
+  <Image id="unarmedChamber" source="%ENGINE%/GameUI/GameSDKArt/HudAmmoChamberUnarmed.dds" position="679,415" size="17,15" />
+ </Panel>
+</Canvas>

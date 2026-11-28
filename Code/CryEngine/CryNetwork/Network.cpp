@@ -926,7 +926,8 @@ void CNetwork::DoSyncWithGameMinimal()
 		return;                                     // No point doing these if we are shutting down
 	}
 
-	m_toGame.Flush(true);           // Keep network and game talking - but don't try to process lazy queue - we are actually in the middle of its flush
+	// The loading ticker runs off the game thread. Leave incoming gameplay
+	// callbacks for the game thread while it loads the new context.
 	m_fromGame.Flush(true);
 
 	ICryLobby* pLobby = GetLobby();

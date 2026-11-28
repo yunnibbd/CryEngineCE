@@ -1,0 +1,49 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="entries">
+ <Label id="title" position="230,57" size="980,62" text="GRAPHICS SETTINGS" style="classicTitle">
+  <Translation locale="zh-CN" text="图形设置" />
+ </Label>
+ <Label id="resolution" position="230,213" size="160,36" text="Resolution" style="classicText" stateSource="entries">
+  <Translation locale="zh-CN" text="分辨率" />
+ </Label>
+ <List id="entries" position="391,213" size="275,36" style="classicText" choiceStepper="1" selectFirst="1" action="select" tooltip="Select screen resolution" accessibleName="Screen resolution">
+  <Translation locale="zh-CN" text="" tooltip="选择屏幕分辨率" />
+ </List>
+ <Label id="fullscreenName" position="230,251" size="160,36" text="Fullscreen" style="classicText" stateSource="fullscreen">
+  <Translation locale="zh-CN" text="全屏" />
+ </Label>
+ <ToggleButton id="fullscreen" position="391,251" size="275,36" choiceStepper="1" text="No" checkedText="Yes" style="classicText" bind="graphics.fullscreen" bindType="toggle" tooltip="Switch fullscreen mode">
+  <Translation locale="zh-CN" text="否" tooltip="切换全屏模式" checkedText="是" />
+ </ToggleButton>
+ <Label id="qualityName" position="230,290" size="160,36" text="Quality" style="classicText" stateSource="quality">
+  <Translation locale="zh-CN" text="画质" />
+ </Label>
+ <Dropdown id="quality" position="391,290" size="275,36" style="classicText" choiceStepper="1" tooltip="Select graphics quality" bind="graphics.quality" bindType="text">
+  <Translation locale="zh-CN" text="" tooltip="选择图形画质" />
+  <Choice id="1" text="Low">
+   <Translation locale="zh-CN" text="低" />
+  </Choice>
+  <Choice id="2" text="Medium">
+   <Translation locale="zh-CN" text="中" />
+  </Choice>
+  <Choice id="3" text="High">
+   <Translation locale="zh-CN" text="高" />
+  </Choice>
+  <Choice id="4" text="Very High">
+   <Translation locale="zh-CN" text="很高" />
+  </Choice>
+ </Dropdown>
+ <Button id="stereo" position="230,329" size="240,36" text="Stereo 3D Settings" style="classicNavigation" action="open:StereoOptions" tooltip="Change stereo 3D settings">
+  <Translation locale="zh-CN" text="立体显示设置" tooltip="调整立体显示设置" />
+ </Button>
+ <Button id="apply" position="229,565" size="155,39" text="Apply" style="classicAction" action="apply">
+  <Translation locale="zh-CN" text="应用" />
+ </Button>
+ <Button id="reset" position="399,565" size="155,39" text="Reset" style="classicAction" letterSpacing="8" action="reset">
+  <Translation locale="zh-CN" text="重置" />
+ </Button>
+ <Button id="goBack" position="230,655" size="152,38" text="BACK" style="classicFooter" action="back">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="status" position="648,587" size="555,31" style="classicHint" />
+ <Label id="menuHint" position="648,624" size="520,35" style="classicHint" />
+</Canvas>

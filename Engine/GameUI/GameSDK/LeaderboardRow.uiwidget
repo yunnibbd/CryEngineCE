@@ -1,0 +1,6 @@
+<Canvas version="2" size="646,38" scale="expand" backdrop="#00000000">
+ <Panel id="row" anchorMax="1,1" layout="horizontal" color="#00000000">
+  <Label id="player" size="1,38" flex="1" fontSize="18" textColor="#F5F5F5" bind="row.text" bindType="text" />
+  <Label id="score" size="136,38" fontSize="18" textAlign="right" textColor="#F5F5F5" bind="row.value" bindType="text" />
+ </Panel>
+</Canvas>

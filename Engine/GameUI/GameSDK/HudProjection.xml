@@ -1,0 +1,11 @@
+<HudProjection>
+ <Mesh name="HUD_Missionmessage" geometry="objects/hud/hud_plane_i.cgf" position="-0.637146,0.47949219,0.14700317" rotation="0.92399603,0,0.38240203,0" scale="0.25377896,0.25377876,0.25377885" />
+ <Mesh name="HUD_MPMessages" geometry="objects/hud/hud_plane_d.cgf" position="-0.61010742,0.25860596,0" rotation="-0.27059802,0.27059811,0.65328145,0.65328151" scale="0.25,0.25,0.25" />
+ <Mesh name="HUD_Message" geometry="objects/hud/hud_plane_g.cgf" position="-0.00073242188,0.13772583,0.021118164" rotation="-3.0908623e-008,-3.0908623e-008,0.70710677,0.70710677" scale="0.25,0.25,0.25" />
+ <Mesh name="HUD_Warning" geometry="objects/hud/hud_plane_f.cgf" position="-0.00079345703,-0.16516113,-0.0021057129" rotation="3.0908623e-008,3.0908623e-008,0.70710677,0.70710677" scale="0.25,0.25,0.25" />
+ <Mesh name="HUD_Video" geometry="objects/hud/hud_plane_a.cgf" position="-0.64935303,0.25860596,0" rotation="-0.27059802,0.27059811,0.65328145,0.65328151" scale="0.25,0.25,0.25" />
+ <Mesh name="HUD_HealthAmmo" geometry="objects/hud/hud_plane_e.cgf" position="0.69006348,-0.27630615,0" rotation="0.27059811,-0.27059802,0.65328151,0.65328145" scale="0.20999999,0.20999999,0.20999999" />
+ <Mesh name="HUD_Radar" geometry="objects/hud/hud_plane_c.cgf" position="-0.64196777,-0.26870728,0.00021362305" rotation="-0.27059805,0.27059811,0.65328151,0.65328145" scale="0.31999999,0.31999999,0.31999999" />
+ <Mesh name="HUD_MissionmessageSecondary" geometry="objects/hud/hud_plane_j.cgf" position="-0.64068604,0.3704834,0.14920044" rotation="0.9238795,0,0.38268346,0" scale="0.25377896,0.25377876,0.25377885" />
+ <Mesh name="HUD_MissionmessageDetail" geometry="objects/hud/hud_plane_h.cgf" position="0.53924561,0.37130737,0.14700317" rotation="-0.27059808,0.27059802,-0.65328145,-0.65328145" scale="0.27920905,0.2792089,0.27920899" />
+</HudProjection>

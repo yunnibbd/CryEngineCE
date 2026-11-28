@@ -1,0 +1,4 @@
+<AssetMetadata version="0" type="GameUIWidget" guid="fb2c8835-7d50-46d9-8800-f35ccae4378a">
+  <Files><File path="Counter.uiwidget"/></Files>
+  <Dependencies><Path usageCount="1">UI/Menu.uistyle</Path></Dependencies>
+</AssetMetadata>

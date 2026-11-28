@@ -83,32 +83,19 @@ static const inline size_t NoAlign(size_t nSize) { return nSize; }
 
 VkDescriptorSetLayout CDeviceResourceSet_Vulkan::CreateLayout(const VectorMap<SResourceBindPoint, SResourceBinding>& resources)
 {
-	CryStackAllocWithSizeVector(VkSampler, 16, immutableSamplers, NoAlign);
 	CryStackAllocWithSizeVector(VkDescriptorSetLayoutBinding, resources.size(), layoutBindings, NoAlign);
 
-	unsigned int samplerCount = 0;
 	unsigned int descriptorCount = 0;
 
-	for (auto it : resources)
+	for (const auto& it : resources)
 	{
 		const SResourceBindPoint& bindPoint = it.first;
-		const SResourceBinding&   resource = it.second;
 
 		layoutBindings[descriptorCount].binding = descriptorCount;
 		layoutBindings[descriptorCount].descriptorCount = 1;
 		layoutBindings[descriptorCount].stageFlags = GetShaderStageFlags(bindPoint.stages);
 		layoutBindings[descriptorCount].descriptorType = GetDescriptorType(bindPoint);
 		layoutBindings[descriptorCount].pImmutableSamplers = nullptr;
-
-		if (resource.type == SResourceBinding::EResourceType::Sampler)
-		{
-			immutableSamplers[samplerCount] = CDeviceObjectFactory::LookupSamplerState(resource.samplerState).second->GetHandle();
-
-			layoutBindings[descriptorCount].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
-			layoutBindings[descriptorCount].pImmutableSamplers = &immutableSamplers[samplerCount];
-
-			++samplerCount;
-		}
 
 		++descriptorCount;
 	}
@@ -139,7 +126,6 @@ bool CDeviceResourceSet_Vulkan::FillDescriptors(const CDeviceResourceSetDesc& de
 	CryStackAllocWithSizeVector(VkBufferView, descriptorCount, descriptorBufferViews, NoAlign);
 
 	unsigned int descriptorIndex = 0;
-	unsigned int descriptorWriteIndex = 0;
 	unsigned int imageInfoIndex = 0;
 	unsigned int bufferInfoIndex = 0;
 	unsigned int bufferViewIndex = 0;
@@ -147,105 +133,83 @@ bool CDeviceResourceSet_Vulkan::FillDescriptors(const CDeviceResourceSetDesc& de
 	for (const auto& it : desc.GetResources())
 	{
 		const SResourceBindPoint& bindPoint = it.first;
-		const SResourceBinding&   resource = it.second;
-
+		const SResourceBinding& resource = it.second;
 		if (!resource.IsValid())
 		{
 			CRY_ASSERT(false, "Invalid resource in resource set desc. Update failed");
 			return false;
 		}
 
-		if (resource.type != SResourceBinding::EResourceType::Sampler)
+		VkWriteDescriptorSet& write = descriptorWrites[descriptorIndex];
+		write = {};
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.dstSet = pDescriptorSet->vkDescriptorSet;
+		write.dstBinding = descriptorIndex++;
+		write.descriptorCount = 1;
+		write.descriptorType = GetDescriptorType(bindPoint);
+
+		switch (resource.type)
 		{
-			descriptorWrites[descriptorWriteIndex].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-			descriptorWrites[descriptorWriteIndex].pNext = nullptr;
-			descriptorWrites[descriptorWriteIndex].dstSet = pDescriptorSet->vkDescriptorSet;
-			descriptorWrites[descriptorWriteIndex].dstBinding = descriptorIndex;
-			descriptorWrites[descriptorWriteIndex].dstArrayElement = 0;
-			descriptorWrites[descriptorWriteIndex].descriptorCount = 1;
-			descriptorWrites[descriptorWriteIndex].descriptorType = GetDescriptorType(bindPoint);
-			descriptorWrites[descriptorWriteIndex].pImageInfo = nullptr;
-			descriptorWrites[descriptorWriteIndex].pBufferInfo = nullptr;
-			descriptorWrites[descriptorWriteIndex].pTexelBufferView = nullptr;
-
-			switch (resource.type)
-			{
-			case SResourceBinding::EResourceType::ConstantBuffer:
-			{
-				buffer_size_t start, length;
-				CBufferResource* pBuffer = resource.pConstantBuffer->GetD3D(&start, &length);
-				m_inUseResources.emplace_back(pBuffer, false);
-
-				VkDeviceSize offset = start;
-				VkDeviceSize range = length > 0 ? length : (pBuffer->GetElementCount() * pBuffer->GetStride() - start);
-
-				descriptorBufferInfos[bufferInfoIndex].buffer = pBuffer->GetHandle();
-				descriptorBufferInfos[bufferInfoIndex].offset = offset;
-				descriptorBufferInfos[bufferInfoIndex].range = range;
-
-				descriptorWrites[descriptorWriteIndex].pBufferInfo = &descriptorBufferInfos[bufferInfoIndex];
-
-				++bufferInfoIndex;
-			}
+		case SResourceBinding::EResourceType::Sampler:
+		{
+			// Pass layouts can be shared by sets with different material filtering.
+			const auto* sampler = CDeviceObjectFactory::LookupSamplerState(resource.samplerState).second;
+			auto& imageInfo = descriptorImageInfos[imageInfoIndex++];
+			imageInfo = { sampler->GetHandle(), VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED };
+			write.pImageInfo = &imageInfo;
 			break;
-
-			case SResourceBinding::EResourceType::Texture:
-			{
-				CImageView* const pView = static_cast<CImageView*>(resource.pTexture->GetDevTexture()->LookupResourceView(resource.view).second);
-
-				const bool bBindAsSrv = it.first.slotType == SResourceBindPoint::ESlotType::TextureAndBuffer;
-				m_inUseResources.emplace_back(pView->GetResource(), !bBindAsSrv);
-
-				pView->FillInfo(descriptorImageInfos[imageInfoIndex], bBindAsSrv ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL);
-
-				descriptorWrites[descriptorWriteIndex].pImageInfo = &descriptorImageInfos[imageInfoIndex];
-
-				++imageInfoIndex;
-			}
-			break;
-
-			case SResourceBinding::EResourceType::Buffer:
-			{
-				CBufferView* const pView = static_cast<CBufferView*>(resource.pBuffer->GetDevBuffer()->LookupResourceView(resource.view).second);
-
-				const bool bBindAsSrv = it.first.slotType == SResourceBindPoint::ESlotType::TextureAndBuffer;
-				m_inUseResources.emplace_back(pView->GetResource(), !bBindAsSrv);
-
-				if (IsTexelBuffer(descriptorWrites[descriptorWriteIndex].descriptorType))
-				{
-					pView->FillInfo(descriptorBufferViews[bufferViewIndex]);
-
-					descriptorWrites[descriptorWriteIndex].pBufferInfo = nullptr;
-					descriptorWrites[descriptorWriteIndex].pTexelBufferView = &descriptorBufferViews[bufferViewIndex];
-
-					++bufferViewIndex;
-				}
-				else
-				{
-					pView->FillInfo(descriptorBufferInfos[bufferInfoIndex]);
-
-					descriptorWrites[descriptorWriteIndex].pBufferInfo = &descriptorBufferInfos[bufferInfoIndex];
-					descriptorWrites[descriptorWriteIndex].pTexelBufferView = nullptr;
-
-					++bufferInfoIndex;
-				}
-			}
-			break;
-
-			}
-
-			++descriptorWriteIndex;
 		}
+		case SResourceBinding::EResourceType::ConstantBuffer:
+		{
+			buffer_size_t start, length;
+			CBufferResource* pBuffer = resource.pConstantBuffer->GetD3D(&start, &length);
+			m_inUseResources.emplace_back(pBuffer, false);
 
-		++descriptorIndex;
+			const VkDeviceSize range = length > 0 ? length : pBuffer->GetElementCount() * pBuffer->GetStride() - start;
+			auto& bufferInfo = descriptorBufferInfos[bufferInfoIndex++];
+			bufferInfo = { pBuffer->GetHandle(), start, range };
+			write.pBufferInfo = &bufferInfo;
+			break;
+		}
+		case SResourceBinding::EResourceType::Texture:
+		{
+			auto* view = static_cast<CImageView*>(resource.pTexture->GetDevTexture()->LookupResourceView(resource.view).second);
+			const bool readOnly = bindPoint.slotType == SResourceBindPoint::ESlotType::TextureAndBuffer;
+			m_inUseResources.emplace_back(view->GetResource(), !readOnly);
+
+			auto& imageInfo = descriptorImageInfos[imageInfoIndex++];
+			view->FillInfo(imageInfo, readOnly ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_GENERAL);
+			write.pImageInfo = &imageInfo;
+			break;
+		}
+		case SResourceBinding::EResourceType::Buffer:
+		{
+			auto* view = static_cast<CBufferView*>(resource.pBuffer->GetDevBuffer()->LookupResourceView(resource.view).second);
+			const bool readOnly = bindPoint.slotType == SResourceBindPoint::ESlotType::TextureAndBuffer;
+			m_inUseResources.emplace_back(view->GetResource(), !readOnly);
+
+			if (IsTexelBuffer(write.descriptorType))
+			{
+				auto& bufferView = descriptorBufferViews[bufferViewIndex++];
+				view->FillInfo(bufferView);
+				write.pTexelBufferView = &bufferView;
+			}
+			else
+			{
+				auto& bufferInfo = descriptorBufferInfos[bufferInfoIndex++];
+				view->FillInfo(bufferInfo);
+				write.pBufferInfo = &bufferInfo;
+			}
+			break;
+		}
+		default:
+			CRY_ASSERT(false, "Unsupported resource in Vulkan descriptor set");
+			return false;
+		}
 	}
 
-	if (descriptorWriteIndex == 0)
-	{
-		return true;
-	}
-
-	vkUpdateDescriptorSets(m_pDevice->GetVkDevice(), descriptorWriteIndex, descriptorWrites, 0, nullptr);
+	if (descriptorCount != 0)
+		vkUpdateDescriptorSets(m_pDevice->GetVkDevice(), descriptorCount, descriptorWrites, 0, nullptr);
 	return true;
 }
 

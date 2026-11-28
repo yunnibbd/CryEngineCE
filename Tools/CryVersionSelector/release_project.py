@@ -6,12 +6,20 @@ It also creates .pak files from the asset directory and writes an
 appropriate system.cfg.
 """
 import os
+import copy
 import sys
 import shutil
 import stat
 import fnmatch
+import hashlib
+import json
+import shlex
 import subprocess
 import platform
+from xml.etree import ElementTree
+from struct import Struct
+from tempfile import NamedTemporaryFile, mkdtemp
+from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 import cryplugin
 import cryproject
 import cryregistry
@@ -52,10 +60,10 @@ CONFIGURATION_BUILD_TARGET_LOOKUP = {
     "win_x64:Release": "win_x64",
     "win_x86:Profile": "win_x86",
     "win_x86:Release": "win_x86",
-    "linux_x64_clang:Profile": "win_x64",
-    "linux_x64_clang:Release": "win_x64",
-    "linux_x64_gcc:Profile": "win_x64",
-    "linux_x64_gcc:Release": "win_x64",
+    "linux_x64_clang:Profile": "linux_x64",
+    "linux_x64_clang:Release": "linux_x64",
+    "linux_x64_gcc:Profile": "linux_x64",
+    "linux_x64_gcc:Release": "linux_x64",
 }
 
 # "\\\\?\\" is added to make sure copying doesn't crash on Windows
@@ -108,32 +116,39 @@ def run(project_file):
         # the window, so close this as well.
         return
 
-    export_path = os.path.normpath(configuration[0])
-    export_path_long = LONG_PATH_PREFIX + export_path
+    release_path = os.path.abspath(configuration[0])
     config_type = configuration[1]
     bin_path = os.path.normpath(configuration[2])
     include_symbols = configuration[3]
     bit_type = CONFIGURATION_BUILD_TARGET_LOOKUP[config_type]
+    native_ui = uses_native_game_ui(project)
 
     print("Packaging project {}".format(project.name()))
     print("Configuration: {}".format(config_type))
     print("Debug symbols are {}".format(
         "included" if include_symbols else "excluded"))
-    print("Building to: {}".format(export_path))
+    print("Building to: {}".format(release_path))
+
+    export_path = release_path
+    if native_ui:
+        parent = os.path.dirname(release_path)
+        os.makedirs(parent, exist_ok=True)
+        export_path = mkdtemp(prefix='.cry-release-', dir=parent)
+    export_path_long = LONG_PATH_PREFIX + export_path
 
     task_list = []
 
-    if os.path.exists(export_path_long):
+    if not native_ui and os.path.exists(export_path_long):
         task_list.append(("Deleting previous build...",
                           delete_previous_build, export_path_long))
 
     task_list.append(("Packaging custom engine assets...",
-                      package_engine_assets, engine_path, export_path))
+                      package_engine_assets, engine_path, export_path, native_ui))
     task_list.append(("Copying default engine assets...",
-                      copy_engine_assets, engine_path_long, export_path_long))
+                      copy_engine_assets, engine_path_long, export_path_long, native_ui))
     task_list.append(("Copying engine binaries...", copy_engine_binaries,
                       engine_path_long, export_path_long, bin_path,
-                      include_symbols))
+                      include_symbols, native_ui))
 
     if requires_mono(project, project_path_long):
         task_list.append((
@@ -158,20 +173,118 @@ def run(project_file):
     task_list.append((
         "Creating config files...", create_config, project_file, export_path,
         bin_path, config_type))
+    if native_ui:
+        task_list.append((
+            "Recording native UI package contents...", write_native_ui_manifest,
+            project, engine_path, project_path, export_path, config_type))
+        task_list.append((
+            "Publishing the complete package...", publish_native_release,
+            export_path_long, LONG_PATH_PREFIX + release_path))
 
     i = 0
     count = len(task_list)
-    for task in task_list:
-        description = task[0]
-        print(description)
-        set_title("{}% {}".format(int(get_percentage(i, count)), description))
-        task[1](*task[2:])
-        i += 1
+    try:
+        for task in task_list:
+            description = task[0]
+            print(description)
+            set_title("{}% {}".format(int(get_percentage(i, count)), description))
+            task[1](*task[2:])
+            i += 1
+    finally:
+        if native_ui and os.path.isdir(export_path_long):
+            delete_previous_build(export_path_long)
 
     set_title("100% Build packaged successfully")
     print("Build packaged successfully")
     print("Press Enter to exit")
     input()
+
+
+def publish_native_release(staged_path, release_path):
+    """Keep the previous engine and paks together for rollback."""
+    backup = None
+    if os.path.lexists(release_path):
+        if not os.path.isdir(release_path) or os.path.islink(release_path):
+            raise NotADirectoryError(release_path)
+        backup = mkdtemp(prefix=os.path.basename(release_path) + '.previous-',
+                         dir=os.path.dirname(release_path))
+        previous = os.path.join(backup, 'package')
+        try:
+            os.replace(release_path, previous)
+        except OSError:
+            os.rmdir(backup)
+            raise
+
+    try:
+        os.replace(staged_path, release_path)
+    except OSError:
+        if backup is not None:
+            os.replace(previous, release_path)
+            os.rmdir(backup)
+        raise
+
+    if backup is not None:
+        print("Previous package kept at '{}'".format(previous))
+
+
+def write_native_ui_manifest(project, engine_path, project_path, export_path, configuration):
+    """Record the exact packages and source dependencies of a native UI release."""
+    try:
+        revision = subprocess.check_output(
+            ["git", "-C", engine_path, "describe", "--always", "--dirty"],
+            stderr=subprocess.DEVNULL, universal_newlines=True).strip()
+    except (OSError, subprocess.CalledProcessError):
+        revision = None
+
+    packages = {}
+    fonts = []
+    native_assets = []
+    for root, _, files in os.walk(export_path):
+        for name in files:
+            if not name.lower().endswith(".pak"):
+                continue
+            path = os.path.join(root, name)
+            relative = os.path.relpath(path, export_path).replace("\\", "/")
+            digest = hashlib.sha256()
+            with open(path, "rb") as source:
+                for block in iter(lambda: source.read(1024 * 1024), b""):
+                    digest.update(block)
+            packages[relative] = {"size": os.path.getsize(path), "sha256": digest.hexdigest()}
+            try:
+                with ZipFile(path) as package:
+                    for member in package.namelist():
+                        entry = {"pak": relative, "path": member.replace("\\", "/")}
+                        if member.lower().endswith((".uicanvas", ".uiwidget", ".uistyle")):
+                            native_assets.append(entry)
+                        elif member.lower().endswith((".ttf", ".otf")):
+                            fonts.append(entry)
+            except BadZipFile:
+                # Opaque prebuilt packages still have a verifiable byte hash.
+                continue
+
+    dependencies = {}
+    roots = (("", os.path.join(project_path, project.asset_dir())),
+             ("%ENGINE%/", os.path.join(engine_path, "Engine")))
+    for prefix, assets in roots:
+        for root, _, files in os.walk(assets):
+            for name in files:
+                if not name.lower().endswith((".uicanvas.cryasset", ".uiwidget.cryasset", ".uistyle.cryasset")):
+                    continue
+                path = os.path.join(root, name)
+                relative = os.path.relpath(path, assets).replace("\\", "/")
+                metadata = ElementTree.parse(path).getroot()
+                dependencies[prefix + relative[:-len(".cryasset")]] = sorted(
+                    node.text for node in metadata.findall("./Dependencies/Path") if node.text)
+
+    sort_entry = lambda entry: (entry["pak"], entry["path"])
+    manifest = {
+        "project": project.name(), "configuration": configuration, "engineRevision": revision,
+        "packages": packages, "nativeAssets": sorted(native_assets, key=sort_entry),
+        "fonts": sorted(fonts, key=sort_entry), "sourceDependencies": dependencies,
+    }
+    with open(os.path.join(export_path, "native-ui-manifest.json"), "w", encoding="utf-8") as output:
+        json.dump(manifest, output, ensure_ascii=False, indent=2, sort_keys=True)
+        output.write("\n")
 
 
 def get_available_configurations(engine_path):
@@ -275,7 +388,19 @@ def set_title(title):
         os.system("title {}".format(title))
 
 
-def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols):
+RETIRED_UI_MODULES = ("cryui", "cryfairygui", "cryscaleform")
+
+
+def uses_native_game_ui(project):
+    modules = {
+        os.path.basename((plugin.get("path") or "").replace("\\", "/")).split(".", 1)[0].lower()
+        for plugin in (project.plugins_list() or ())
+    }
+    modules = {module[3:] if module.startswith("lib") else module for module in modules}
+    return "crygameui" in modules and not modules.intersection(RETIRED_UI_MODULES)
+
+
+def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols, native_ui=False):
     """
     Copy a directory to its corresponding location in the export directory.
     :param engine_path: Current location of the files.
@@ -323,6 +448,11 @@ def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols):
 
     clean_dir = sanitize_for_fn(rel_dir)
     for path in copypaths:
+        module = os.path.basename(path).lower().split(".", 1)[0]
+        if module.startswith("lib"):
+            module = module[3:]
+        if native_ui and module in RETIRED_UI_MODULES:
+            continue
         excluded = False
         for pattern in excludes:
             excluded = fnmatch.fnmatch(path, os.path.join(clean_dir, pattern))
@@ -379,7 +509,7 @@ def run_command(command, silent=True):
     return True
 
 
-def package_engine_assets(engine_path, export_path):
+def package_engine_assets(engine_path, export_path, native_ui=False):
     """
     Runs the Resource Compiler on the engine assets following the
     instructions of engine_assets.xml. Outputs the
@@ -401,8 +531,13 @@ def package_engine_assets(engine_path, export_path):
                   '/IncludeShaderSource=1',
                   '/stripMetadata',
                   '/skipmissing']
-        run_command(rc_cmd)
-        os.chdir(pwd)
+        if native_ui:
+            rc_cmd.extend(('/IncludeFairyGUIAssets=0', '/TargetHasEditor=0'))
+        try:
+            if not run_command(rc_cmd) and native_ui:
+                raise RuntimeError("Native Game UI engine asset compilation failed")
+        finally:
+            os.chdir(pwd)
     else:
         if not os.path.isfile(rc_path):
             print("Unable to package the engine assets with the resource "
@@ -412,7 +547,7 @@ def package_engine_assets(engine_path, export_path):
                   "compiler because '{}' is missing!".format(rc_job_path))
 
 
-def copy_engine_assets(engine_path, export_path):
+def copy_engine_assets(engine_path, export_path, native_ui=False):
     """
     Copy the engine assets, making sure to avoid .cryasset.pak files.
     If the engine assets have already been packaged this function will
@@ -421,7 +556,10 @@ def copy_engine_assets(engine_path, export_path):
     srcpath = os.path.join(engine_path, 'engine')
     dstpath = os.path.join(export_path, 'engine')
 
-    copy_directory_contents(srcpath, dstpath, ["*.pak"], ["*.cryasset.pak"])
+    if native_ui:
+        copy_native_ui_paks(srcpath, dstpath)
+    else:
+        copy_directory_contents(srcpath, dstpath, ["*.pak"], ["*.cryasset.pak"])
 
 
 def copy_assets(project, project_path, export_path):
@@ -434,7 +572,65 @@ def copy_assets(project, project_path, export_path):
     srcpath = os.path.join(project_path, asset_dir)
     dstpath = os.path.join(export_path, asset_dir)
 
-    copy_directory_contents(srcpath, dstpath, ["*.pak"], ["*.cryasset.pak"])
+    if uses_native_game_ui(project):
+        copy_native_ui_paks(srcpath, dstpath)
+    else:
+        copy_directory_contents(srcpath, dstpath, ["*.pak"], ["*.cryasset.pak"])
+
+
+RETIRED_UI_TYPES = {".gfx", ".swf", ".fla", ".as", ".jsfl", ".swd", ".usm", ".fui"}
+RETIRED_UI_FOLDERS = ("libs/ui/uiactions/", "libs/ui/uielements/", "libs/ui/flashassets/", "engineassets/fairygui/")
+ZIP_LOCAL_HEADER = Struct("<4s22xHH")
+
+
+def is_retired_ui_asset(name):
+    path = name.replace("\\", "/").lower()
+    if path.endswith(".cryasset"):
+        path = path[:-len(".cryasset")]
+    return os.path.splitext(path)[1] in RETIRED_UI_TYPES or path.startswith(RETIRED_UI_FOLDERS)
+
+
+def read_cry_pak_entry(pak, entry):
+    pak.fp.seek(entry.header_offset)
+    marker, filename_size, _ = ZIP_LOCAL_HEADER.unpack(pak.fp.read(ZIP_LOCAL_HEADER.size))
+    if marker != b"PK\x03\x04":
+        raise BadZipFile("Invalid entry header for {}".format(entry.filename))
+    codec = "utf-8" if entry.flag_bits & 0x800 else "cp437"
+    filename = pak.fp.read(filename_size).decode(codec)
+    if filename.replace("\\", "/") != entry.orig_filename.replace("\\", "/"):
+        raise BadZipFile("Inconsistent pak entry names for {}".format(entry.filename))
+    local = copy.copy(entry)
+    local.orig_filename = filename
+    return pak.open(local)
+
+
+def copy_native_ui_paks(src_dir, dst_dir):
+    for directory, _, filenames in os.walk(src_dir):
+        for name in filenames:
+            lower = name.lower()
+            if not lower.endswith(".pak") or lower.endswith(".cryasset.pak") or lower == "editor.pak":
+                continue
+            source = os.path.join(directory, name)
+            destination = os.path.join(dst_dir, os.path.relpath(source, src_dir))
+            if os.path.exists(destination):
+                continue
+            os.makedirs(os.path.dirname(destination), exist_ok=True)
+            with ZipFile(source) as pak:
+                retained = [entry for entry in pak.infolist() if not is_retired_ui_asset(entry.filename)]
+                if len(retained) == len(pak.infolist()):
+                    shutil.copyfile(source, destination)
+                    continue
+                with NamedTemporaryFile(prefix="pak-", dir=os.path.dirname(destination), delete=False) as staged:
+                    temporary = staged.name
+                try:
+                    with ZipFile(temporary, "w", allowZip64=True) as clean:
+                        for entry in retained:
+                            with read_cry_pak_entry(pak, entry) as data, clean.open(copy.copy(entry), "w") as packed:
+                                shutil.copyfileobj(data, packed, 1024 * 1024)
+                    os.replace(temporary, destination)
+                finally:
+                    if os.path.isfile(temporary):
+                        os.unlink(temporary)
 
 
 def copy_directory_contents(
@@ -554,8 +750,14 @@ def package_assets(project, engine_path, project_path, export_path):
                   '/game="{}"'.format(asset_dir),
                   '/stripMetadata',
                   '/skipmissing']
-        run_command(rc_cmd)
-        os.chdir(pwd)
+        native_ui = uses_native_game_ui(project)
+        if native_ui:
+            rc_cmd.append('/IncludeFairyGUIAssets=0')
+        try:
+            if not run_command(rc_cmd) and native_ui:
+                raise RuntimeError("Native Game UI project asset compilation failed")
+        finally:
+            os.chdir(pwd)
     else:
         if not os.path.isfile(rc_path):
             print("Unable to package the game assets with the resource "
@@ -632,6 +834,7 @@ def create_config(project_file, export_path, config_path, config_type):
                 new_plugins.append(it)
 
         project.set_plugin_list(new_plugins)
+    native_linux = CONFIGURATION_PLATFORM_LOOKUP[config_type] == 'Linux' and uses_native_game_ui(project)
 
     project.save(dst_file)
 
@@ -650,6 +853,22 @@ def create_config(project_file, export_path, config_path, config_type):
             file_handle.write('sys_project={}\n'.format(alt_project_name))
         file_handle.write('sys_asserts=0\n')
         file_handle.write('sys_float_exceptions = 0\n')
+        if native_linux:
+            file_handle.write('r_Driver = VK\n')
+
+    if native_linux:
+        launcher = os.path.join(export_path, 'GameLauncher.sh')
+        relative_bin = shlex.quote(config_path.replace('\\', '/'))
+        with open(launcher, 'w', encoding='utf-8', newline='\n') as file_handle:
+            file_handle.write(
+                '#!/bin/sh\n'
+                'set -eu\n'
+                'cd -- "$(dirname -- "$0")"\n'
+                'root=$PWD\n'
+                f'bin="$root"/{relative_bin}\n'
+                'export LD_LIBRARY_PATH="$bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"\n'
+                'exec "$bin/GameLauncher" "$@"\n')
+        os.chmod(launcher, 0o755)
 
 
 def create_config_pak(export_path, project_file):
@@ -657,32 +876,31 @@ def create_config_pak(export_path, project_file):
     Tries to package the cryproject file in a config.pak.
     Returns True if successful, False otherwise.
     """
-    zip_exe = os.path.join(crypath.get_tools_path(), '7za.exe')
-    if not os.path.isfile(zip_exe):
+    dst_file = os.path.join(export_path, 'config.pak')
+    try:
+        with NamedTemporaryFile(dir=export_path, delete=False) as temporary:
+            temporary_path = temporary.name
+    except OSError:
         return False
 
-    dst_file = os.path.join(export_path, "config.pak")
-    # By setting the current working directory we prevent the project
-    # file to be in a folder in the config.pak.
-    pwd = os.getcwd()
-    os.chdir(export_path)
-    zip_cmd = ['"{}"'.format(zip_exe),
-               'a',
-               '-tzip',
-               '"{}"'.format(dst_file),
-               '"{}"'.format(project_file),
-               '-mx0']
-    run_command(zip_cmd)
-    os.chdir(pwd)
-
-    return os.path.isfile(dst_file)
+    try:
+        with ZipFile(temporary_path, 'w', compression=ZIP_STORED) as package:
+            with open(project_file, 'rb') as source:
+                package.writestr(ZipInfo(os.path.basename(project_file)), source.read())
+        os.replace(temporary_path, dst_file)
+        return True
+    except (OSError, BadZipFile):
+        return False
+    finally:
+        if os.path.isfile(temporary_path):
+            os.remove(temporary_path)
 
 
 def copy_project_plugins(
         project, project_path, export_path, config_path, config_type,
         include_symbols):
     """
-    Copies all .dll files that belong to the plugins of the project.
+    Copies platform binaries that belong to the plugins of the project.
     """
     plugins = project.plugins_list()
     for plugin in plugins:
@@ -723,20 +941,27 @@ def copy_project_plugins(
             if not path:
                 continue
 
-            # Skip engine plugins. They are copied elsewhere.
-            if not path.endswith(".dll"):
+            current_platform = CONFIGURATION_PLATFORM_LOOKUP[config_type]
+            if platforms and current_platform not in platforms:
                 continue
 
-            if platforms:
-                current_platform = CONFIGURATION_PLATFORM_LOOKUP[config_type]
-                platform_included = current_platform in platforms
-                if not platform_included:
+            native_plugin = plugin_type in ("EPluginType::Native", "EType::Native")
+            extension = os.path.splitext(path)[1].lower()
+            if extension == "" and native_plugin:
+                # A bare name can refer to an engine plugin or to a C++ plugin
+                # built beside the project. Engine binaries are copied separately.
+                filename = os.path.basename(path.replace('\\', '/'))
+                filename = 'lib' + filename + '.so' if current_platform == 'Linux' else filename + '.dll'
+                path = os.path.join(config_path, filename)
+                if not os.path.isfile(os.path.join(project_path, path)):
                     continue
+            elif extension != '.dll' and not (extension == '.so' and current_platform == 'Linux'):
+                continue
 
             src_file = os.path.join(project_path, path)
             dst_file = os.path.join(export_path, path)
 
-            if plugin_type == "EPluginType::Native":
+            if native_plugin:
                 # Try to apply the selected engine configuration to the
                 # plugin as well. This prevents mixing release with profile
                 # configurations for example. This does assume plugins
@@ -811,15 +1036,10 @@ def copy_libs(project, project_path, export_path, bin_path, config, include_symb
         if not shared:
             continue
 
-        any_config = shared.get("any", None)
-        specific_config = shared.get(config, None)
-        if specific_config == any_config:
-            specific_config = None
-
-        if any_config:
-            include = ["{}*".format(any_config)]
-            copy_directory_contents(src_path, dst_path, include, exclude)
-
-        if specific_config:
-            include = ["{}*".format(specific_config)]
+        for filename in dict.fromkeys((shared.get("any"), shared.get(config))):
+            if not filename:
+                continue
+            include = [filename + "*"]
+            if config == "linux_x64" and not filename.startswith("lib"):
+                include.append("lib" + filename + "*")
             copy_directory_contents(src_path, dst_path, include, exclude)

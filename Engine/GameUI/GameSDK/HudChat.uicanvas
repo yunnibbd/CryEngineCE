@@ -1,0 +1,5 @@
+<Canvas version="2" size="1280,720" scale="expand" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" initialFocus="message">
+ <Panel id="chatBorder" anchorMin="0.5,1" anchorMax="0.5,1" position="-256,-107" size="485,18" color="#696969C0">
+  <TextField id="message" position="1,1" size="483,16" fontSize="12" textAlign="left" color="#080D0BC0" focusedColor="#080D0BE0" textColor="#FFFFFFFF" focusStroke="0" bind="chat.message" bindType="text" action="send" accessibleName="Chat message" />
+ </Panel>
+</Canvas>

@@ -1521,6 +1521,9 @@ extern int g_iTraceAllocations;
 extern "C"
 {
 	CRYSYSTEM_API ISystem* CreateSystemInterface(SSystemInitParams& initParams, bool bManualEngineLoop);
+
+	//! Runs the automatic main loop and returns whether initialization succeeded.
+	CRYSYSTEM_API bool CryRunEngineMainLoop(SSystemInitParams& initParams);
 }
 
 //! Displays error message, logs it to console and file and error message box, tThen terminates execution.

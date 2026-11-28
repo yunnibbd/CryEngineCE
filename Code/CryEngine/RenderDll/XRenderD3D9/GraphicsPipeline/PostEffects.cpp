@@ -123,6 +123,7 @@ void CPostEffectStage::Init()
 	    m_postEffectArray[EPostEffectID::KillCamera          ] = stl::make_unique<CKillCameraPass          >(&m_graphicsPipeline);
 	//	m_postEffectArray[EPostEffectID::AlienInterference   ] = stl::make_unique<CAlienInterferencePass   >();
 	    m_postEffectArray[EPostEffectID::PostStereo          ] = stl::make_unique<CPostStereoPass          >(&m_graphicsPipeline);
+	    m_postEffectArray[EPostEffectID::HUD3D               ] = stl::make_unique<CHud3DPass               >(&m_graphicsPipeline);
 	    m_postEffectArray[EPostEffectID::ScreenFader         ] = stl::make_unique<CScreenFaderPass         >(&m_graphicsPipeline);
 	//	m_postEffectArray[EPostEffectID::Post3DRenderer      ] = stl::make_unique<CPost3DRendererPass      >();
 
@@ -159,6 +160,12 @@ void CPostEffectStage::Resize(int outputWidth, int outputHeight)
 
 void CPostEffectStage::OnCVarsChanged(const CCVarUpdateRecorder& cvarUpdater)
 {
+}
+
+void CPostEffectStage::ReleaseHudTargets()
+{
+	if (auto* pass = static_cast<CHud3DPass*>(m_postEffectArray[EPostEffectID::HUD3D].get()))
+		pass->ReleaseTargets();
 }
 
 void CPostEffectStage::Update()
@@ -1390,3 +1397,709 @@ void CHudSilhouettesPass::ExecuteDeferredSilhouettesOptimised(const CPostEffectC
 }
 
 //////////////////////////////////////////////////////////////////////////
+
+int CHud3D::CreateResources()
+{
+	SAFE_RELEASE(m_pNoise);
+
+	m_pNoise = CTexture::ForName("%ENGINE%/EngineAssets/Textures/vector_noise.dds", FT_DONT_STREAM, eTF_Unknown);
+
+	return true;
+}
+
+void CHud3D::Release()
+{
+	SAFE_RELEASE(m_pNoise);
+
+	for (uint32 i = 0; i < RT_COMMAND_BUF_COUNT; ++i)
+		m_pRenderData[i].reset_container();
+}
+
+bool CHud3D::IsActive() const
+{
+	const uint32 nThreadID = gRenDev->GetRenderThreadID();
+	if (m_pRenderData[nThreadID].empty())
+	{
+		return false;
+	}
+
+	return true;
+}
+
+void CHud3D::OnBeginFrame(const SRenderingPassInfo& passInfo)
+{
+	const uint32 nThreadID = gRenDev->GetMainThreadID();
+	if (passInfo.IsGeneralPass())
+		m_pRenderData[nThreadID].clear();
+}
+
+void CHud3D::Reset(bool bOnSpecChange)
+{
+	for (uint32 i = 0; i < RT_COMMAND_BUF_COUNT; ++i)
+		m_pRenderData[i].reset_container();
+	m_pOpacityMul->ResetParam(1.0f);
+	m_pHudColor->ResetParamVec4(Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+	m_pGlowMul->ResetParam(1.0f);
+	m_pGlowColorMul->ResetParamVec4(Vec4(1.0f, 1.0f, 1.0f, 1.0f));
+	m_pChromaShift->ResetParam(0.0f);
+	m_pDofMultiplier->ResetParam(1.0f);
+	m_maxParallax = 0.0f;
+	m_interferenceRandTimer = 0.0f;
+	m_pInterference->ResetParam(0.0f);
+
+	m_pInterferenceMinValue->ResetParam(0.0f);
+
+	// x= hudItemOverrideStrength, y= interferenceRandFrequency, z= dofInterferenceStrength, w = free
+	m_pInterferenceParams[0]->ResetParamVec4(Vec4(1.0f, 0.055f, 0.8f, 0.0f));
+
+	// x = randomGrainStrengthScale, y= randomFadeStrengthScale, z= chromaShiftStrength, w= chromaShiftDist
+	m_pInterferenceParams[1]->ResetParamVec4(Vec4(0.3f, 0.4f, 0.25f, 1.0f));
+
+	// x= disruptScale, y= disruptMovementScale, z= noiseStrength, w = barScale
+	m_pInterferenceParams[2]->ResetParamVec4(Vec4(0.3f, 1.0f, 0.2f, 0.8f));
+
+	// xyz= barColor, w= barColorMultiplier
+	m_pInterferenceParams[3]->ResetParamVec4(Vec4(0.39f, 0.6f, 1.0f, 5.0f));
+}
+
+void CHud3D::CalculateProjMatrix()
+{
+	const float fHUDFov = clamp_tpl<float>(m_pFOV->GetParam(), 1.0f, 180.0f);
+	const auto& viewInfo = m_pCurrentContext->GetRenderView()->GetViewInfo(CCamera::eEye_Left);
+
+	// Patch projection matrix to have HUD FOV
+	m_mProj = viewInfo.unjitteredProjMatrix;
+
+	// Calc aspect ratio
+	const float cameraPixelAspectRatio = viewInfo.pCamera->GetPixelAspectRatio();
+	const float overscanBorderAspectRatio = GetUtils().GetOverscanBorderAspectRatio();
+	const float aspectRatio = overscanBorderAspectRatio / max(cameraPixelAspectRatio, 0.0001f);
+
+	ICVar* r_3MonHack = iConsole->GetCVar("r_3MonHack");
+
+	if (r_3MonHack->GetIVal() == 0)
+	{
+		float h = 1 / tanf(DEG2RAD(fHUDFov / 2));
+		m_mProj.m00 = h / aspectRatio;
+		m_mProj.m11 = h;
+	}
+	else // 3 monitor center hack
+	{
+		ICVar* r_3MonHackHUDFOVX = iConsole->GetCVar("r_3MonHackHUDFOVX");
+		ICVar* r_3MonHackHUDFOVY = iConsole->GetCVar("r_3MonHackHUDFOVY");
+
+		float hX = (1 / tanf(DEG2RAD(r_3MonHackHUDFOVX->GetFVal() / 2))) / 3;
+		float hY = (1 / tanf(DEG2RAD(r_3MonHackHUDFOVY->GetFVal() / 2)));
+		m_mProj.m00 = hX / aspectRatio;
+		m_mProj.m11 = hY;
+	}
+
+	// Patch projection matrix to do x-shift by (maxParallax * (1 - hudScreenDist/w))
+	m_mProj.m20 = -m_maxParallax;
+	m_mProj.m30 = -m_maxParallax * CRenderer::CV_r_StereoHudScreenDist;
+}
+
+bool CHud3D::Preprocess(const SRenderViewInfo& viewInfo)
+{
+	return IsActive();
+}
+
+void CHud3D::Update()
+{
+	for (SHudData& item : m_pRenderData[gRenDev->GetRenderThreadID()])
+		item.pDiffuse = item.pShaderResources->GetTexture(EFTT_DIFFUSE);
+}
+
+void CHud3D::AddRE(const CRenderElement* element, const SShaderItem* material, CRenderObject* object, const SRenderingPassInfo& pass)
+{
+	if (pass.IsGeneralPass() && element && object && material && material->m_pShaderResources)
+		m_pRenderData[gRenDev->GetMainThreadID()].push_back(
+			{ element, object, static_cast<const CShaderResources*>(material->m_pShaderResources), nullptr });
+}
+
+CHud3DPass::~CHud3DPass()
+{
+	for (auto it = m_downsamplePrimitiveArray.begin(); it != m_downsamplePrimitiveArray.end(); ++it)
+	{
+		delete *it;
+	}
+	m_downsamplePrimitiveArray.clear();
+
+	for (auto it = m_bloomPrimitiveArray.begin(); it != m_bloomPrimitiveArray.end(); ++it)
+	{
+		delete *it;
+	}
+	m_bloomPrimitiveArray.clear();
+
+	for (auto it = m_hudPrimitiveArray.begin(); it != m_hudPrimitiveArray.end(); ++it)
+	{
+		delete *it;
+	}
+	m_hudPrimitiveArray.clear();
+	ReleaseTargets();
+}
+
+void CHud3DPass::ReleaseTargets()
+{
+	SAFE_RELEASE(m_scaledHud);
+}
+
+void CHud3DPass::Init(CPostEffectContext* p)
+{
+	m_pContext = p;
+}
+
+void CHud3DPass::Execute()
+{
+	// TODO: each viewport would need to have its own post effect instance when we will support multi-viewport.
+	auto* pPostEffect = const_cast<CPostEffect*>(m_pContext->GetPostEffect(EPostEffectID::HUD3D));
+	if (pPostEffect)
+	{
+		PROFILE_LABEL_SCOPE("3D HUD");
+
+		CD3D9Renderer* const RESTRICT_POINTER rd = gcpRendD3D;
+
+		auto& hud3d = *static_cast<CHud3D*>(pPostEffect);
+
+		CD3DStereoRenderer& pS3DRend = rd->GetS3DRend();
+
+		// Update interference rand timer
+		hud3d.m_interferenceRandTimer += gEnv->pTimer->GetFrameTime();
+
+		CTexture* pDstTex = m_pContext->GetDstBackBufferTexture();
+		CTexture* pDepthS = m_pContext->GetDstDepthStencilTexture();
+		if (pS3DRend.IsPostStereoEnabled())
+			if (auto* context = pS3DRend.GetVrQuadLayerDisplayContext(RenderLayer::eQuadLayers_Headlocked_0).first)
+				pDstTex = context->GetCurrentBackBuffer();
+
+		if (hud3d.m_pRenderData[gRenDev->GetRenderThreadID()].empty())
+			return;
+
+		// Keep the atlas-space prefilter at display resolution. The next pass applies the screen-space downsample.
+		const int width = pDstTex->GetWidth();
+		const int height = pDstTex->GetHeight();
+		if ((!CTexture::IsTextureExist(m_scaledHud) || m_scaledHud->GetWidth() != width || m_scaledHud->GetHeight() != height)
+		    && !SPostEffectsUtils::GetOrCreateRenderTarget(m_pipeline.MakeUniqueTexIdentifierName("$GameUIHudScaled").c_str(),
+		        m_scaledHud, width, height, Clr_Transparent, false, false, eTF_R8G8B8A8))
+			return;
+		ExecuteDownsampleHud4x4(hud3d, m_scaledHud);
+		ExecuteBloomTexUpdate(hud3d);
+		ExecuteFinalPass(pDstTex, pDepthS, hud3d);
+	}
+}
+
+void CHud3DPass::ExecuteDownsampleHud4x4(class CHud3D& hud3d, CTexture* pDstRT)
+{
+	PROFILE_LABEL_SCOPE("3D HUD DOWNSAMPLE 4X4");
+
+	const uint32 nThreadID = gRenDev->GetRenderThreadID();
+
+	// temporary clear/fix - try avoiding this
+	CClearSurfacePass::Execute(pDstRT, Clr_Transparent);
+
+	// Render in uv space - use unique geometry for discarding uncovered pixels for faster blur/downsampling
+	// tessellation and skinning aren't supported.
+	{
+		auto& pass = m_passDownsampleHud4x4;
+
+		D3DViewPort viewport;
+		viewport.TopLeftX = 0.0f;
+		viewport.TopLeftY = 0.0f;
+		viewport.Width = static_cast<float>(pDstRT->GetWidth());
+		viewport.Height = static_cast<float>(pDstRT->GetHeight());
+		viewport.MinDepth = 0.0f;
+		viewport.MaxDepth = 1.0f;
+
+		pass.SetRenderTarget(0, pDstRT);
+		pass.SetViewport(viewport);
+		pass.BeginAddingPrimitives();
+
+		auto& renderDataArray = hud3d.m_pRenderData[nThreadID];
+		uint32 index = 0;
+
+		CConstantBufferPtr pPerViewCB = m_pContext->GetRenderView()->GetGraphicsPipeline()->GetMainViewConstantBuffer();
+
+		auto& primArray = m_downsamplePrimitiveArray;
+		const uint32 nRECount = renderDataArray.capacity();
+		if (primArray.size() > nRECount)
+		{
+			for (auto it = (primArray.begin() + nRECount); it != primArray.end(); ++it)
+			{
+				delete *it;
+			}
+		}
+		primArray.resize(nRECount, nullptr);
+
+		for (SHudData& pData : renderDataArray)
+		{
+			if (!pData.pDiffuse || !pData.pDiffuse->m_Sampler.m_pTex)
+				continue;
+
+			SEfResTexture* pDiffuse = pData.pDiffuse;
+			SRenderObjData* pROData = pData.pRO->GetObjData();
+			if (pROData)
+			{
+				if (pROData->m_nCustomFlags & COB_HUD_DISABLEBLOOM)
+				{
+					continue; // Skip the low alpha planes in bloom phase (Fixes overglow and cut off with alien hud ghosted planes)
+				}
+			}
+
+			if (primArray[index] == nullptr)
+			{
+				primArray[index] = new CRenderPrimitive();
+			}
+			auto& prim = *primArray[index];
+
+			if (SetVertex(prim, pData))
+			{
+				prim.SetFlags(CRenderPrimitive::eFlags_ReflectShaderConstants);
+				prim.SetTechnique(CShaderMan::s_sh3DHUD, hud3d.m_pDownsampleTechName, 0);
+				prim.SetCullMode(eCULL_Back);
+				prim.SetRenderState(GS_NODEPTHTEST);
+
+				prim.SetTexture(0, pDiffuse->m_Sampler.m_pTex);
+				prim.SetSampler(0, EDefaultSamplerStates::LinearClamp);
+				prim.SetInlineConstantBuffer(eConstantBufferShaderSlot_PerView, pPerViewCB, EShaderStage_Vertex | EShaderStage_Pixel);
+				prim.Compile(pass);
+
+				// update constant buffer
+				{
+					auto& cm = prim.GetConstantManager();
+					cm.BeginNamedConstantUpdate();
+
+					SetShaderParams(EShaderStage_Vertex | EShaderStage_Pixel, cm, pData, hud3d);
+
+					// ScrSize defines the quincunx offsets in source texels.
+					const CTexture* pSource = pDiffuse->m_Sampler.m_pTex;
+					D3DViewPort sourceViewport = viewport;
+					sourceViewport.Width = static_cast<float>(pSource->GetWidth());
+					sourceViewport.Height = static_cast<float>(pSource->GetHeight());
+					cm.EndNamedConstantUpdate(&sourceViewport, m_pContext->GetRenderView());
+				}
+
+				pass.AddPrimitive(&prim);
+
+				++index;
+			}
+		}
+
+		pass.Execute();
+	}
+}
+
+void CHud3DPass::ExecuteBloomTexUpdate(class CHud3D& hud3d)
+{
+	PROFILE_LABEL_SCOPE("UPDATE BLOOM TEX");
+
+	const auto nThreadID = gRenDev->GetRenderThreadID();
+
+	// Calculate HUD's projection matrix using fixed FOV.
+	hud3d.CalculateProjMatrix();
+
+	CGraphicsPipelineResources& pipelineResources = m_pContext->GetRenderView()->GetGraphicsPipeline()->GetPipelineResources();
+
+	CTexture* pOutputRT = pipelineResources.m_pTexDisplayTargetScaled[1];
+
+	// temporary clear/fix - try avoiding this
+	CClearSurfacePass::Execute(pOutputRT, Clr_Transparent);
+
+	// render HUD meshes. tessellation and skinning aren't supported.
+	{
+		auto& pass = m_passUpdateBloom;
+
+		D3DViewPort viewport;
+		viewport.TopLeftX = 0.0f;
+		viewport.TopLeftY = 0.0f;
+		viewport.Width = static_cast<float>(pOutputRT->GetWidth());
+		viewport.Height = static_cast<float>(pOutputRT->GetHeight());
+		viewport.MinDepth = 0.0f;
+		viewport.MaxDepth = 1.0f;
+
+		pass.SetRenderTarget(0, pOutputRT);
+		pass.SetViewport(viewport);
+		pass.BeginAddingPrimitives();
+
+		auto& renderDataArray = hud3d.m_pRenderData[nThreadID];
+		uint32 index = 0;
+
+		CConstantBufferPtr pPerViewCB = m_pContext->GetRenderView()->GetGraphicsPipeline()->GetMainViewConstantBuffer();
+
+		auto& primArray = m_bloomPrimitiveArray;
+		const uint32 nRECount = renderDataArray.capacity();
+		if (primArray.size() > nRECount)
+		{
+			for (auto it = (primArray.begin() + nRECount); it != primArray.end(); ++it)
+			{
+				delete *it;
+			}
+		}
+		primArray.resize(nRECount, nullptr);
+
+		for (SHudData& pData : renderDataArray)
+		{
+			if (!pData.pDiffuse || !pData.pDiffuse->m_Sampler.m_pTex)
+				continue;
+
+
+			SRenderObjData* pROData = pData.pRO->GetObjData();
+			if (pROData)
+			{
+				if (pROData->m_nCustomFlags & COB_HUD_DISABLEBLOOM)
+				{
+					continue; // Skip the low alpha planes in bloom phase (Fixes overglow and cut off with alien hud ghosted planes)
+				}
+			}
+
+			if (primArray[index] == nullptr)
+			{
+				primArray[index] = new CRenderPrimitive();
+			}
+			auto& prim = *primArray[index];
+
+			if (SetVertex(prim, pData))
+			{
+				prim.SetFlags(CRenderPrimitive::eFlags_ReflectShaderConstants_VS);
+				prim.SetTechnique(CShaderMan::s_sh3DHUD, hud3d.m_pUpdateBloomTechName, 0);
+				prim.SetCullMode(eCULL_Back);
+				prim.SetRenderState(GS_NODEPTHTEST);
+
+				prim.SetTexture(0, m_scaledHud);
+				prim.SetSampler(0, EDefaultSamplerStates::LinearClamp);
+				prim.SetInlineConstantBuffer(eConstantBufferShaderSlot_PerView, pPerViewCB, EShaderStage_Vertex | EShaderStage_Pixel);
+				prim.Compile(pass);
+
+				// update constant buffer
+				{
+					auto& cm = prim.GetConstantManager();
+					cm.BeginNamedConstantUpdate();
+
+					SetShaderParams(EShaderStage_Vertex, cm, pData, hud3d);
+
+					cm.EndNamedConstantUpdate(&viewport, m_pContext->GetRenderView()); // Unmap constant buffers and mark as bound
+				}
+
+				pass.AddPrimitive(&prim);
+
+				++index;
+			}
+		}
+
+		pass.Execute();
+	}
+
+	CTexture* pBlurDst = pipelineResources.m_pTexDisplayTargetScaledTemp[1];
+	if (pBlurDst)
+	{
+		m_passBlurGaussian.Execute(pOutputRT, pBlurDst, 1.0f, 0.85f);
+	}
+}
+
+void CHud3DPass::ExecuteFinalPass(CTexture* pOutputRT, CTexture* pOutputDS, CHud3D& hud3d)
+{
+	PROFILE_LABEL_SCOPE("3D HUD FINAL PASS");
+
+	CGraphicsPipelineResources& pipelineResources = m_pContext->GetRenderView()->GetGraphicsPipeline()->GetPipelineResources();
+
+	const auto nThreadID = gRenDev->GetRenderThreadID();
+
+	// Calculate HUD's projection matrix using fixed FOV.
+	hud3d.CalculateProjMatrix();
+
+	bool bInterferenceApplied = false;
+	uint32 hudEffectParamCount = 1; // Default to only pass 1 vecs
+
+	// [0] = default params
+	// [1]-[4] = interference params
+	Vec4 vHudEffectParams[5];
+	Vec4 vInterferenceParams;
+	float interferenceStrength = clamp_tpl<float>(hud3d.m_pInterference->GetParam(), hud3d.m_pInterferenceMinValue->GetParam(), 1.0f);
+	uint64 rtMask = 0;
+
+	if (interferenceStrength > 0.0f)
+	{
+		bInterferenceApplied = true;
+		rtMask = g_HWSR_MaskBit[HWSR_SAMPLE1]; // Set interference combination
+		hudEffectParamCount += 4;              // Pass interference params as well
+
+		// x= hudItemOverrideStrength, y= interferenceRandFrequency, z= dofInterferenceStrength, w = free
+		vInterferenceParams = hud3d.m_pInterferenceParams[0]->GetParamVec4();
+		Limit(vInterferenceParams.x, 0.0f, 1.0f);
+		Limit(vInterferenceParams.y, 0.0f, 1.0f);
+		Limit(vInterferenceParams.z, 0.0f, 1.0f);
+
+		float interferenceRandFrequency = max(vInterferenceParams.y, 0.0f);
+		if (hud3d.m_interferenceRandTimer >= interferenceRandFrequency)
+		{
+			hud3d.m_interferenceRandNums.x = cry_random(-1.0f, 1.0f);
+			hud3d.m_interferenceRandNums.y = cry_random(-1.0f, 1.0f);
+			hud3d.m_interferenceRandNums.z = cry_random(0.0f, 1.0f);
+			hud3d.m_interferenceRandNums.w = cry_random(-1.0f, 1.0f);
+			hud3d.m_interferenceRandTimer = 0.0f;
+		}
+
+		// x = randomGrainStrengthScale, y= randomFadeStrengthScale, z= chromaShiftStrength, w= chromaShiftDist
+		const float chromaShiftMaxStrength = 2.0f;
+		const float chromaShiftMaxDist = 0.007f;
+		vHudEffectParams[2] = hud3d.m_pInterferenceParams[1]->GetParamVec4();
+		Limit(vHudEffectParams[2].x, 0.0f, 1.0f);
+		Limit(vHudEffectParams[2].y, 0.0f, 1.0f);
+		vHudEffectParams[2].x = ((1.0f - vHudEffectParams[2].x) + (hud3d.m_interferenceRandNums.z * vHudEffectParams[2].x));
+		vHudEffectParams[2].y = ((1.0f - vHudEffectParams[2].y) + (hud3d.m_interferenceRandNums.z * vHudEffectParams[2].y));
+		vHudEffectParams[2].z = clamp_tpl<float>(vHudEffectParams[2].z, 0.0f, 1.0f) * chromaShiftMaxStrength;
+		vHudEffectParams[2].w = clamp_tpl<float>(vHudEffectParams[2].w, 0.0f, 1.0f) * chromaShiftMaxDist;
+
+		// x= disruptScale, y= disruptMovementScale, z= noiseStrength, w = barScale
+		const float disruptMaxScale = 100.0f;
+		const float disruptMovementMaxScale = 0.012f;
+		const float noiseMaxScale = 10.0f;
+		const float barMaxScale = 10.0f;
+		vHudEffectParams[3] = hud3d.m_pInterferenceParams[2]->GetParamVec4();
+		vHudEffectParams[3].x = clamp_tpl<float>(vHudEffectParams[3].x, 0.0f, 1.0f) * disruptMaxScale;
+		vHudEffectParams[3].y = clamp_tpl<float>(vHudEffectParams[3].y, 0.0f, 1.0f) * disruptMovementMaxScale;
+		vHudEffectParams[3].z = clamp_tpl<float>(vHudEffectParams[3].z, 0.0f, 1.0f) * noiseMaxScale;
+		Limit(vHudEffectParams[3].w, 0.0f, 1.0f);
+		vHudEffectParams[3].x *= hud3d.m_interferenceRandNums.z * hud3d.m_interferenceRandNums.z;
+		vHudEffectParams[3].w = (1.0f - vHudEffectParams[3].w) * hud3d.m_interferenceRandNums.z * barMaxScale;
+
+		// xyz= barColor, w= bar color scale
+		vHudEffectParams[4] = hud3d.m_pInterferenceParams[3]->GetParamVec4();
+		Limit(vHudEffectParams[4].x, 0.0f, 1.0f);
+		Limit(vHudEffectParams[4].y, 0.0f, 1.0f);
+		Limit(vHudEffectParams[4].z, 0.0f, 1.0f);
+		Limit(vHudEffectParams[4].w, 0.0f, 20.0f);
+		vHudEffectParams[4] *= vHudEffectParams[4].w;  // Scale color values by color scale
+		vHudEffectParams[4].w = vInterferenceParams.z; // dofInterferenceStrength
+	}
+
+	// Hud simple 2D dof blend
+	const CPostEffect* pDofPostEffect = m_pContext->GetPostEffect(EPostEffectID::DepthOfField);
+	const bool bGameDof = pDofPostEffect->IsActive();
+
+	static float fDofBlend = 0.0f;
+	fDofBlend += ((bGameDof ? .6f : 0.0f) - fDofBlend) * gEnv->pTimer->GetFrameTime() * 10.0f;
+	float dofMultiplier = clamp_tpl<float>(hud3d.m_pDofMultiplier->GetParam(), 0.0f, 2.0f);
+	float fCurrentDofBlend = fDofBlend * dofMultiplier;
+
+	Vec4 vOverrideColorParams = hud3d.m_pGlowColorMul->GetParamVec4(); // Apply override color multipliers (Used to change the glow flash color for Alien HUD), alpha multiplier (.w) is set per plane
+
+	// render HUD meshes. tessellation and skinning aren't supported.
+	{
+		auto& pass = m_passRenderHud;
+
+		D3DViewPort viewport;
+		viewport.TopLeftX = 0.0f;
+		viewport.TopLeftY = 0.0f;
+		viewport.Width = static_cast<float>(pOutputRT->GetWidth());
+		viewport.Height = static_cast<float>(pOutputRT->GetHeight());
+		viewport.MinDepth = 0.0f;
+		viewport.MaxDepth = 1.0f;
+
+		pass.SetRenderTarget(0, pOutputRT);
+		pass.SetDepthTarget(pOutputDS);
+		pass.SetViewport(viewport);
+		pass.BeginAddingPrimitives();
+
+		auto& renderDataArray = hud3d.m_pRenderData[nThreadID];
+		uint32 index = 0;
+
+		CConstantBufferPtr pPerViewCB = m_pContext->GetRenderView()->GetGraphicsPipeline()->GetMainViewConstantBuffer();
+
+		auto& primArray = m_hudPrimitiveArray;
+		const uint32 nRECount = renderDataArray.capacity();
+		if (primArray.size() > nRECount)
+		{
+			for (auto it = (primArray.begin() + nRECount); it != primArray.end(); ++it)
+			{
+				delete *it;
+			}
+		}
+		primArray.resize(nRECount, nullptr);
+
+		for (SHudData& pData : renderDataArray)
+		{
+			if (!pData.pDiffuse || !pData.pDiffuse->m_Sampler.m_pTex)
+				continue;
+			CShaderResources* pShaderResources = (CShaderResources*)pData.pShaderResources;
+
+			SEfResTexture* pDiffuse = pData.pDiffuse;
+
+			if (primArray[index] == nullptr)
+			{
+				primArray[index] = new CRenderPrimitive();
+			}
+			auto& prim = *primArray[index];
+
+			if (SetVertex(prim, pData))
+			{
+				SRenderObjData* pROData = pData.pRO->GetObjData();
+
+				prim.SetFlags(CRenderPrimitive::eFlags_ReflectShaderConstants);
+				prim.SetTechnique(CShaderMan::s_sh3DHUD, hud3d.m_pGeneralTechName, rtMask);
+				prim.SetCullMode(eCULL_Back);
+
+				int64 nRenderState = GS_BLSRC_ONE | GS_BLDST_ONEMINUSSRCALPHA;
+				if (!pROData || !(pROData->m_nCustomFlags & COB_HUD_REQUIRE_DEPTHTEST))
+				{
+					nRenderState |= GS_NODEPTHTEST;
+				}
+				prim.SetRenderState(nRenderState);
+
+				prim.SetTexture(0, pDiffuse->m_Sampler.m_pTex);
+				prim.SetSampler(0, EDefaultSamplerStates::LinearClamp);
+
+				prim.SetTexture(1, pipelineResources.m_pTexDisplayTargetScaled[1]);
+				prim.SetSampler(1, EDefaultSamplerStates::LinearClamp);
+
+				if (bInterferenceApplied)
+				{
+					prim.SetTexture(2, hud3d.m_pNoise);
+					prim.SetSampler(2, EDefaultSamplerStates::PointWrap);
+				}
+
+				prim.SetInlineConstantBuffer(eConstantBufferShaderSlot_PerView, pPerViewCB, EShaderStage_Vertex | EShaderStage_Pixel);
+				prim.Compile(pass);
+
+				// update constant buffer
+				{
+					auto& cm = prim.GetConstantManager();
+					cm.BeginNamedConstantUpdate();
+
+					SetShaderParams(EShaderStage_Vertex | EShaderStage_Pixel, cm, pData, hud3d);
+
+					// Set additional parameters
+					vHudEffectParams[0].x = fCurrentDofBlend;
+
+					// baking constant glow out of shader
+					const float fGlowConstScale = CRenderer::CV_r_PostProcessHUD3DGlowAmount; // tweaked constant - before was 2.0, but barely visible due to hud shadow
+					vHudEffectParams[0].y = pShaderResources->GetFinalEmittance().Luminance() * hud3d.m_pGlowMul->GetParam() * fGlowConstScale;
+					vHudEffectParams[0].z = interferenceStrength;
+
+					if (pROData)
+					{
+						// Apply filter if ignore flag not set
+						if ((pROData->m_nCustomFlags ^ COB_IGNORE_HUD_INTERFERENCE_FILTER) && interferenceStrength > 0.0f)  // without the last check it is possible that vInterference is NaN
+						{
+							vHudEffectParams[0].z *= vInterferenceParams.x;
+						}
+
+						// Set per plane alpha multiplier
+						vOverrideColorParams.w = pData.pRO->m_fAlpha;
+					}
+
+					// baking out of shader shadow amount const multiplication
+					const float fShadowAmountDotConst = 0.33f;
+					vHudEffectParams[0].w = CRenderer::CV_r_PostProcessHUD3DShadowAmount * fShadowAmountDotConst;
+
+					if (bInterferenceApplied)
+					{
+						const float vTCScaleX = 2.0f;
+						const float vTCScaleY = 2.0f;
+
+						vHudEffectParams[1].x = hud3d.m_interferenceRandNums.x * vTCScaleX;
+						vHudEffectParams[1].y = hud3d.m_interferenceRandNums.y * vTCScaleY;
+						vHudEffectParams[1].z = 0.0f;
+						vHudEffectParams[1].w = hud3d.m_interferenceRandNums.w;
+					}
+
+					cm.SetNamedConstantArray(hud3d.m_pHudEffectsParamName, vHudEffectParams, hudEffectParamCount, eHWSC_Pixel);
+					cm.SetNamedConstant(hud3d.m_pHudOverrideColorMultParamName, vOverrideColorParams, eHWSC_Pixel);
+
+					cm.EndNamedConstantUpdate(&viewport, m_pContext->GetRenderView()); // Unmap constant buffers and mark as bound
+				}
+
+				pass.AddPrimitive(&prim);
+
+				++index;
+			}
+		}
+
+		pass.Execute();
+	}
+}
+
+bool CHud3DPass::SetVertex(CRenderPrimitive& prim, struct SHudData& pData) const
+{
+	if (pData.pRE /* && pData.pRE->mfGetType() == eDATA_Mesh*/)
+	{
+		const auto* pREMesh = static_cast<const CREMesh*>(pData.pRE);
+
+		auto* pRenderMesh = const_cast<CRenderMesh*>(pREMesh->m_pRenderMesh);
+		if (pRenderMesh)
+		{
+			pRenderMesh->RT_CheckUpdate(pRenderMesh->_GetVertexContainer(), pRenderMesh->_GetVertexFormat(), 0);
+
+			buffer_handle_t hVertexStream = pRenderMesh->_GetVBStream(VSF_GENERAL);
+			buffer_handle_t hIndexStream = pRenderMesh->_GetIBStream();
+
+			if (hVertexStream != ~0u && hIndexStream != ~0u)
+			{
+				const auto primType = pRenderMesh->_GetPrimitiveType();
+				const auto numIndex = pRenderMesh->_GetNumInds();
+
+				prim.SetCustomVertexStream(hVertexStream, pRenderMesh->_GetVertexFormat(), pRenderMesh->GetStreamStride(VSF_GENERAL));
+				prim.SetCustomIndexStream(hIndexStream, (sizeof(vtx_idx) == 2 ? Index16 : Index32));
+				prim.SetDrawInfo(primType, 0, 0, numIndex);
+
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+void CHud3DPass::SetShaderParams(
+	EShaderStage shaderStages,
+	CRenderPrimitive::ConstantManager& constantManager,
+	const struct SHudData& data,
+	const class CHud3D& hud3d) const
+{
+	CShaderResources* pShaderResources = (CShaderResources*)data.pShaderResources;
+	float fOpacity = pShaderResources->GetStrengthValue(EFTT_OPACITY) * hud3d.m_pOpacityMul->GetParam();
+
+	const CRenderObject* pRO = data.pRO;
+	Matrix44A mObjCurr, mViewProj;
+	mObjCurr = pRO->GetMatrix();
+	mObjCurr.Transpose();
+
+	// Render in camera space to remove precision bugs
+	const bool bCameraSpace = (pRO->m_ObjFlags & FOB_NEAREST) ? true : false;
+
+	Matrix44A mView = m_pContext->GetRenderView()->GetViewInfo(CCamera::eEye_Left).viewMatrix;
+	if (bCameraSpace)
+	{
+		mView.m30 = 0.0f;
+		mView.m31 = 0.0f;
+		mView.m32 = 0.0f;
+	}
+
+	mViewProj = mView * hud3d.m_mProj;
+	mViewProj = mObjCurr * mViewProj;
+	mViewProj.Transpose();
+
+	constantManager.SetNamedConstantArray(hud3d.m_pMatViewProjParamName, (Vec4*)mViewProj.GetData(), 4, eHWSC_Vertex);
+
+	const Vec4 vHudTexCoordParams(1.0f, 1.0f, 1.0f, 1.0f);
+
+	if (shaderStages & EShaderStage_Vertex)
+	{
+		constantManager.SetNamedConstant(hud3d.m_pHudTexCoordParamName, vHudTexCoordParams, eHWSC_Vertex);
+	}
+
+	if (shaderStages & EShaderStage_Pixel)
+	{
+		constantManager.SetNamedConstant(hud3d.m_pHudTexCoordParamName, vHudTexCoordParams, eHWSC_Pixel);
+
+		ColorF cDiffuse = pShaderResources->GetColorValue(EFTT_DIFFUSE);
+
+		cDiffuse *= fOpacity; // pre-multiply alpha in all cases
+		if (pShaderResources->m_ResFlags & MTL_FLAG_ADDITIVE)
+		{
+			fOpacity = 0.0f;
+		}
+
+		Vec4 vHudParams = Vec4(cDiffuse.r, cDiffuse.g, cDiffuse.b, fOpacity) * hud3d.m_pHudColor->GetParamVec4();
+		constantManager.SetNamedConstant(hud3d.m_pHudParamName, vHudParams, eHWSC_Pixel);
+	}
+}

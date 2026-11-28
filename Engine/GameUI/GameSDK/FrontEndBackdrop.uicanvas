@@ -1,0 +1,295 @@
+<Canvas version="2" size="1280,720" scale="expand" backdrop="#06080B">
+ <Panel id="photo" size="0,0" anchorMax="1,1" color="#00000000" clip="1">
+  <Image id="forest1" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest1.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="1" />
+    <Key time="30" value="1" />
+   </Track>
+  </Image>
+  <Image id="forest2" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest2.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="0" />
+    <Key time="0.466667" value="0.0195312" />
+    <Key time="0.766667" value="0.0585938" />
+    <Key time="1.13333" value="0.128906" />
+    <Key time="1.56667" value="0.230469" />
+    <Key time="1.6" value="0.25" />
+    <Key time="1.63333" value="0.25" />
+    <Key time="2.1" value="0.390625" />
+    <Key time="2.13333" value="0.390625" />
+    <Key time="2.16667" value="0.410156" />
+    <Key time="2.2" value="0.410156" />
+    <Key time="2.23333" value="0.429688" />
+    <Key time="2.26667" value="0.429688" />
+    <Key time="2.3" value="0.449219" />
+    <Key time="2.33333" value="0.449219" />
+    <Key time="2.4" value="0.480469" />
+    <Key time="2.56667" value="0.519531" />
+    <Key time="2.63333" value="0.550781" />
+    <Key time="2.66667" value="0.550781" />
+    <Key time="2.9" value="0.628906" />
+    <Key time="3.36667" value="0.75" />
+    <Key time="3.4" value="0.769531" />
+    <Key time="3.56667" value="0.800781" />
+    <Key time="3.6" value="0.820312" />
+    <Key time="4.2" value="0.941406" />
+    <Key time="4.63333" value="0.988281" />
+    <Key time="4.73333" value="0.988281" />
+    <Key time="4.76667" value="1" />
+    <Key time="9.9" value="1" />
+    <Key time="9.93333" value="0" />
+    <Key time="30" value="0" />
+   </Track>
+  </Image>
+  <Image id="forest3" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest3.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="0" />
+    <Key time="5.16667" value="0" />
+    <Key time="5.2" value="0.0117188" />
+    <Key time="5.43333" value="0.0195312" />
+    <Key time="5.83333" value="0.0703125" />
+    <Key time="6.53333" value="0.21875" />
+    <Key time="7" value="0.351562" />
+    <Key time="7.06667" value="0.359375" />
+    <Key time="7.1" value="0.378906" />
+    <Key time="7.13333" value="0.378906" />
+    <Key time="8" value="0.640625" />
+    <Key time="8.06667" value="0.648438" />
+    <Key time="8.33333" value="0.730469" />
+    <Key time="8.86667" value="0.859375" />
+    <Key time="9.36667" value="0.949219" />
+    <Key time="9.76667" value="0.988281" />
+    <Key time="9.86667" value="0.988281" />
+    <Key time="9.9" value="1" />
+    <Key time="14.8667" value="1" />
+    <Key time="14.9" value="0" />
+    <Key time="30" value="0" />
+   </Track>
+  </Image>
+  <Image id="forest4" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest4.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="0" />
+    <Key time="10.3" value="0" />
+    <Key time="10.8667" value="0.0585938" />
+    <Key time="11.4667" value="0.179688" />
+    <Key time="11.5" value="0.199219" />
+    <Key time="11.6667" value="0.230469" />
+    <Key time="11.7" value="0.25" />
+    <Key time="11.7333" value="0.25" />
+    <Key time="12.2" value="0.390625" />
+    <Key time="12.2333" value="0.390625" />
+    <Key time="12.2667" value="0.410156" />
+    <Key time="12.3" value="0.410156" />
+    <Key time="12.3333" value="0.429688" />
+    <Key time="12.3667" value="0.429688" />
+    <Key time="12.4" value="0.449219" />
+    <Key time="12.4333" value="0.449219" />
+    <Key time="12.5" value="0.480469" />
+    <Key time="12.6667" value="0.519531" />
+    <Key time="12.7333" value="0.550781" />
+    <Key time="12.7667" value="0.550781" />
+    <Key time="13" value="0.628906" />
+    <Key time="13.4667" value="0.75" />
+    <Key time="13.5" value="0.769531" />
+    <Key time="13.6667" value="0.800781" />
+    <Key time="13.7" value="0.820312" />
+    <Key time="14.3" value="0.941406" />
+    <Key time="14.7333" value="0.988281" />
+    <Key time="14.8333" value="0.988281" />
+    <Key time="14.8667" value="1" />
+    <Key time="19.8" value="1" />
+    <Key time="19.8333" value="0" />
+    <Key time="30" value="0" />
+   </Track>
+  </Image>
+  <Image id="forest5" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest5.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="0" />
+    <Key time="15.2333" value="0" />
+    <Key time="15.8" value="0.0585938" />
+    <Key time="16.4" value="0.179688" />
+    <Key time="16.4333" value="0.199219" />
+    <Key time="16.6" value="0.230469" />
+    <Key time="16.6333" value="0.25" />
+    <Key time="16.6667" value="0.25" />
+    <Key time="17.1333" value="0.390625" />
+    <Key time="17.1667" value="0.390625" />
+    <Key time="17.2" value="0.410156" />
+    <Key time="17.2333" value="0.410156" />
+    <Key time="17.2667" value="0.429688" />
+    <Key time="17.3" value="0.429688" />
+    <Key time="17.3333" value="0.449219" />
+    <Key time="17.3667" value="0.449219" />
+    <Key time="17.4333" value="0.480469" />
+    <Key time="17.6" value="0.519531" />
+    <Key time="17.6667" value="0.550781" />
+    <Key time="17.7" value="0.550781" />
+    <Key time="17.9333" value="0.628906" />
+    <Key time="18.4" value="0.75" />
+    <Key time="18.4333" value="0.769531" />
+    <Key time="18.6" value="0.800781" />
+    <Key time="18.6333" value="0.820312" />
+    <Key time="19.2333" value="0.941406" />
+    <Key time="19.6667" value="0.988281" />
+    <Key time="19.7667" value="0.988281" />
+    <Key time="19.8" value="1" />
+    <Key time="24.9" value="1" />
+    <Key time="24.9333" value="0" />
+    <Key time="30" value="0" />
+   </Track>
+  </Image>
+  <Image id="forest6" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest6.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="0" />
+    <Key time="20.2" value="0" />
+    <Key time="20.7333" value="0.0507812" />
+    <Key time="21.1667" value="0.128906" />
+    <Key time="21.8333" value="0.289062" />
+    <Key time="23.2667" value="0.710938" />
+    <Key time="23.3333" value="0.71875" />
+    <Key time="23.7" value="0.820312" />
+    <Key time="24.3667" value="0.949219" />
+    <Key time="24.7667" value="0.988281" />
+    <Key time="24.8667" value="0.988281" />
+    <Key time="24.9" value="1" />
+    <Key time="29.9" value="1" />
+    <Key time="29.9333" value="0" />
+    <Key time="30" value="0" />
+   </Track>
+  </Image>
+  <Image id="forest1Wrap" position="-82.05,-3" size="171.996,5.998" anchorMax="1,1" source="%ENGINE%/GameUI/GameSDKArt/Forest1.dds" animateOnShow="1" playback="loop">
+   <Track property="opacity" easing="linear">
+    <Key time="0" value="0" />
+    <Key time="25.2333" value="0" />
+    <Key time="25.6667" value="0.0390625" />
+    <Key time="26.2" value="0.128906" />
+    <Key time="26.9667" value="0.320312" />
+    <Key time="27" value="0.339844" />
+    <Key time="27.0333" value="0.339844" />
+    <Key time="27.0667" value="0.359375" />
+    <Key time="27.1" value="0.359375" />
+    <Key time="28.0333" value="0.640625" />
+    <Key time="28.0667" value="0.640625" />
+    <Key time="28.1667" value="0.679688" />
+    <Key time="28.4667" value="0.75" />
+    <Key time="28.5" value="0.769531" />
+    <Key time="29.2" value="0.921875" />
+    <Key time="29.7667" value="0.988281" />
+    <Key time="29.8667" value="0.988281" />
+    <Key time="29.9" value="1" />
+    <Key time="30" value="1" />
+   </Track>
+  </Image>
+ </Panel>
+ <Image id="grain" source="%ENGINE%/GameUI/GameSDKArt/Grain.dds" size="0,0" anchorMax="1,1" blend="screen" color="#C1D1D805" />
+ <Image id="scan" source="%ENGINE%/GameUI/GameSDKArt/Scanline.dds" size="0,80" position="0,-80" anchorMax="1,0" color="#A3E5F00C" blend="add" playback="loop" animateOnShow="1">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="9" value="0,980" />
+   <Key time="12" value="0,980" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="1" value="0.48" />
+   <Key time="7" value="0.24" />
+   <Key time="9" value="0" />
+   <Key time="12" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle1" source="%ENGINE%/GameUI/GameSDKArt/Particle1.dds" size="86,86" anchorMin="0.55,0.83" anchorMax="0.55,0.83" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="9" value="68,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="2.7" value="0.56" />
+   <Key time="5.85" value="0.38" />
+   <Key time="9" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle2" source="%ENGINE%/GameUI/GameSDKArt/Particle2.dds" size="45,45" anchorMin="0.69,0.76" anchorMax="0.69,0.76" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="7" value="47,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="2.1" value="0.56" />
+   <Key time="4.55" value="0.38" />
+   <Key time="7" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle3" source="%ENGINE%/GameUI/GameSDKArt/Particle3.dds" size="32,32" anchorMin="0.80,0.70" anchorMax="0.80,0.70" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="6" value="30,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="1.8" value="0.56" />
+   <Key time="3.9" value="0.38" />
+   <Key time="6" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle4" source="%ENGINE%/GameUI/GameSDKArt/Particle1.dds" size="64,64" anchorMin="0.91,0.87" anchorMax="0.91,0.87" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="10" value="-63,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="3.0" value="0.56" />
+   <Key time="6.5" value="0.38" />
+   <Key time="10" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle5" source="%ENGINE%/GameUI/GameSDKArt/Particle2.dds" size="43,43" anchorMin="0.66,0.93" anchorMax="0.66,0.93" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="8" value="42,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="2.4" value="0.56" />
+   <Key time="5.2" value="0.38" />
+   <Key time="8" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle6" source="%ENGINE%/GameUI/GameSDKArt/Particle3.dds" size="34,34" anchorMin="0.91,0.57" anchorMax="0.91,0.57" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="6.6" value="-36,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="1.98" value="0.56" />
+   <Key time="4.29" value="0.38" />
+   <Key time="6.6" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle7" source="%ENGINE%/GameUI/GameSDKArt/Particle2.dds" size="52,52" anchorMin="0.74,0.52" anchorMax="0.74,0.52" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="8.5" value="-43,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="2.55" value="0.56" />
+   <Key time="5.525" value="0.38" />
+   <Key time="8.5" value="0" />
+  </Track>
+ </Image>
+ <Image id="particle8" source="%ENGINE%/GameUI/GameSDKArt/Particle3.dds" size="25,25" anchorMin="0.56,0.67" anchorMax="0.56,0.67" color="#E3F1FA10" blend="add" animateOnShow="1" playback="loop">
+  <Track property="offset" easing="linear">
+   <Key time="0" value="0,0" />
+   <Key time="7.7" value="-30,-240" />
+  </Track>
+  <Track property="opacity" easing="smooth">
+   <Key time="0" value="0" />
+   <Key time="2.31" value="0.56" />
+   <Key time="5.005" value="0.38" />
+   <Key time="7.7" value="0" />
+  </Track>
+ </Image>
+</Canvas>

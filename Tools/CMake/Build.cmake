@@ -35,28 +35,7 @@ if (OPTION_SANDBOX AND WINDOWS)
 	include ("${TOOLS_CMAKE_DIR}/BuildSandbox.cmake")
 endif()
 	
-# Keep GameSDK opt-in during its FairyGUI migration.
 if(OPTION_ENGINE AND NOT PROJECT_BUILD)
-	option(OPTION_GAMESDK_MIGRATION
-		"Build GameSDK while migrating its legacy UI to CryFairyGUI"
-		OFF)
-	if(DEFINED OPTION_LEGACY_GAMESDK AND OPTION_LEGACY_GAMESDK)
-		message(FATAL_ERROR
-			"OPTION_LEGACY_GAMESDK has been replaced by OPTION_GAMESDK_MIGRATION. "
-			"Regenerate the build directory with -DOPTION_GAMESDK_MIGRATION=ON.")
-	endif()
-	if(OPTION_GAMESDK_MIGRATION)
-		set(PROJECT_CRYENGINE_GAMESDK ON CACHE BOOL
-			"Build GameSDK sample project for the CryFairyGUI migration" FORCE)
-	elseif(DEFINED PROJECT_CRYENGINE_GAMESDK AND PROJECT_CRYENGINE_GAMESDK)
-		message(FATAL_ERROR
-			"GameSDK is intentionally excluded from normal engine builds while its UI is being "
-			"migrated. Use -DOPTION_GAMESDK_MIGRATION=ON instead of setting "
-			"PROJECT_CRYENGINE_GAMESDK directly.")
-	else()
-		set(PROJECT_CRYENGINE_GAMESDK OFF CACHE BOOL
-			"Build GameSDK sample project for the CryFairyGUI migration" FORCE)
-	endif()
 	# 2. Games
 	add_subdirectories_glob("Code/Game*")
 endif()

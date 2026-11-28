@@ -61,11 +61,10 @@ CUIManager::~CUIManager()
 void CUIManager::Init()
 {
 	m_pGameUIService = GameUI::CreateGameUIService(gEnv->pSystem, gEnv->IsDedicated());
-	if (m_pGameUIService && m_pGameUIService->IsAvailable() &&
-		!m_pGameUIService->Initialize())
+	if (m_pGameUIService && !m_pGameUIService->Initialize())
 	{
 		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING,
-			"[GameUI] One or more FairyGUI GameSDK packages could not be loaded");
+			"[GameUI] CryGameUI is unavailable. Add it to the project's native plugins.");
 	}
 
 	CHUDEventDispatcher::SetUpEventListener();
@@ -495,8 +494,8 @@ void CUIManager::SetScreenVisible(const char* name, bool visible)
 	if (!pService || !pService->IsAvailable() || !name || !name[0])
 		return;
 
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] = {
-		{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(
+	const GameUI::SBusinessEventField fields[] = {
+		{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8(
 			name, static_cast<uint32_t>(strlen(name))) }
 	};
 	pService->Publish(visible ? GameUI::Event::OpenScreen : GameUI::Event::CloseScreen,
@@ -514,7 +513,7 @@ void CUIManager::ApplyState(const char* state, bool immediate)
 	if (!pService || !pService->IsAvailable())
 	{
 		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING,
-			"[GameUI] Cannot activate state '%s': FairyGUI service is unavailable", safeState);
+			"[GameUI] Cannot activate state '%s': the Game UI runtime is unavailable", safeState);
 		return;
 	}
 
@@ -528,11 +527,11 @@ void CUIManager::ApplyState(const char* state, bool immediate)
 		safeState, immediate ? 1u : 0u,
 		(g_pGame && g_pGame->IsGameActive()) ? 1u : 0u);
 
-	const Cry::FairyGUI::SFairyGuiBusinessEventField stateFields[] = {
-		{ GameUI::Field::Name, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8Literal("GameUI.State") },
-		{ GameUI::Field::Value, Cry::FairyGUI::SFairyGuiBusinessValue::Utf8(
+	const GameUI::SBusinessEventField stateFields[] = {
+		{ GameUI::Field::Name, GameUI::SBusinessValue::Utf8Literal("GameUI.State") },
+		{ GameUI::Field::Value, GameUI::SBusinessValue::Utf8(
 			m_uiState.c_str(), static_cast<uint32_t>(m_uiState.length())) },
-		{ GameUI::Field::Enabled, Cry::FairyGUI::SFairyGuiBusinessValue::Boolean(immediate) }
+		{ GameUI::Field::Enabled, GameUI::SBusinessValue::Boolean(immediate) }
 	};
 	pService->Publish(GameUI::Event::GameStateChanged, GameUI::Schema::State,
 		stateFields, CRY_ARRAY_COUNT(stateFields));

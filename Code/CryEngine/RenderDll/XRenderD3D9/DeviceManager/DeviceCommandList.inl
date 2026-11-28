@@ -181,10 +181,8 @@ inline void CDeviceGraphicsCommandInterface::SetResourceLayout(const CDeviceReso
 	{
 		// If a root signature is changed on a command list, all previous root signature bindings
 		// become stale and all newly expected bindings must be set before Draw/Dispatch
-		ZeroArray(m_graphicsState.pResourceSets);
-
+		InvalidateResourceBindings();
 		m_graphicsState.requiredResourceBindings = pResourceLayout->GetRequiredResourceBindings();
-		m_graphicsState.validResourceBindings = 0;  // invalidate all resource bindings
 
 		SetResourceLayoutImpl(pResourceLayout);
 
@@ -192,6 +190,12 @@ inline void CDeviceGraphicsCommandInterface::SetResourceLayout(const CDeviceReso
 		++m_profilingStats.numLayoutSwitches;
 #endif
 	}
+}
+
+inline void CDeviceGraphicsCommandInterface::InvalidateResourceBindings()
+{
+	ZeroArray(m_graphicsState.pResourceSets);
+	m_graphicsState.validResourceBindings = 0;
 }
 
 inline void CDeviceGraphicsCommandInterface::SetResources(uint32 bindSlot, const CDeviceResourceSet* pResources)

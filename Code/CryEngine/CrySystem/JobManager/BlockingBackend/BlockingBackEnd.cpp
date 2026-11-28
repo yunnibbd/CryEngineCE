@@ -78,7 +78,8 @@ bool JobManager::BlockingBackEnd::CBlockingBackEnd::ShutDown()
 		if (m_pWorkerThreads[i] == NULL)
 			continue;
 
-		if (gEnv->pThreadManager->JoinThread(m_pWorkerThreads[i], eJM_TryJoin))
+		// The worker still uses the thread manager while exiting.
+		if (gEnv->pThreadManager->JoinThread(m_pWorkerThreads[i], eJM_Join))
 		{
 			delete m_pWorkerThreads[i];
 			m_pWorkerThreads[i] = NULL;

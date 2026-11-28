@@ -1943,7 +1943,7 @@ void CGameRules::PrecacheList(XmlNodeRef precacheListNode)
 
 		int type;
 		const char *precacheType = precacheNode->getTag();
-		// Older GameSDK levels still list Scaleform textures in their precache data.
+		// Skip retired UI entries in existing level packages.
 		if (strcmpi(precacheType, "FlashTexs") == 0 || strcmpi(precacheType, "GFXs") == 0)
 			continue;
 		for (type=0; type<Precache_TOTAL; type++)
@@ -2352,8 +2352,9 @@ XmlNodeRef CGameRules::LoadLevelXml()
 		return NULL;
 	}
 
-	CryFixedStringT<128> xmlPath;
-	xmlPath.Format("%s/%s.xml", pLevelInfo->GetPath(), levelName.c_str());
+	string xmlPath = PathUtil::Make(pLevelInfo->GetPath(), (levelName + ".xml").c_str());
+	if (!gEnv->pCryPak->IsFileExist(xmlPath.c_str()))
+		xmlPath = PathUtil::MakeProjectPath(xmlPath);
 
 	XmlNodeRef xmlLevelData = gEnv->pSystem->LoadXmlFromFile( xmlPath.c_str() );
 	if(!xmlLevelData)

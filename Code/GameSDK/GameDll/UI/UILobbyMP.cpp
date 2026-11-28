@@ -19,6 +19,7 @@
 #include "GameRules.h"
 #include "Network/Lobby/GameLobby.h"
 #include "Network/Lobby/GameBrowser.h"
+#include "Network/Lobby/GameLobbyData.h"
 #include "Network/Lobby/GameLobbyManager.h"
 #include <CryCore/Platform/IPlatformOS.h>
 #include <CryLobby/ICryLobby.h>
@@ -34,8 +35,8 @@ static std::map<int, std::vector<CryUserID> > m_FriendsMap; // containerId -> fr
 
 namespace LobbyMigration
 {
-using TField = Cry::FairyGUI::SFairyGuiBusinessEventField;
-using TValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+using TField = GameUI::SBusinessEventField;
+using TValue = GameUI::SBusinessValue;
 
 GameUI::IGameUIService* GetService()
 {
@@ -58,7 +59,20 @@ void Publish(const TField* pFields, uint32_t count)
 		pService->Publish(GameUI::Event::LobbyChanged, GameUI::Schema::State, pFields, count);
 }
 
-const TValue* Find(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+void PublishResult(const char* name, ECryLobbyError result)
+{
+	const TField fields[] = { Text(GameUI::Field::Name, name), Integer(GameUI::Field::Result, result) };
+	Publish(fields, CRY_ARRAY_COUNT(fields));
+}
+
+ICryStats* GetOnlineStats()
+{
+	ICryLobby* lobby = gEnv->pNetwork ? gEnv->pNetwork->GetLobby() : nullptr;
+	ICryLobbyService* service = lobby ? lobby->GetLobbyService(eCLS_Online) : nullptr;
+	return service ? service->GetStats() : nullptr;
+}
+
+const TValue* Find(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	for (uint32_t i = 0; i < event.fieldCount; ++i)
 		if (event.pFields[i].id == id)
@@ -66,29 +80,29 @@ const TValue* Find(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t 
 	return nullptr;
 }
 
-string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+string ReadText(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const TValue* const pValue = Find(event, id);
-	if (!pValue || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || !pValue->pUtf8Value)
+	if (!pValue || pValue->type != GameUI::EBusinessValueType::Utf8 || !pValue->pUtf8Value)
 		return string();
 	return string(pValue->pUtf8Value, pValue->utf8Length);
 }
 
-int64_t ReadInteger(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, int64_t fallback = 0)
+int64_t ReadInteger(const GameUI::SBusinessEvent& event, uint64_t id, int64_t fallback = 0)
 {
 	const TValue* const pValue = Find(event, id);
 	if (!pValue) return fallback;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger) return pValue->signedIntegerValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger) return static_cast<int64_t>(pValue->unsignedIntegerValue);
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Number) return static_cast<int64_t>(pValue->numberValue);
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger) return pValue->signedIntegerValue;
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger) return static_cast<int64_t>(pValue->unsignedIntegerValue);
+	if (pValue->type == GameUI::EBusinessValueType::Number) return static_cast<int64_t>(pValue->numberValue);
 	return fallback;
 }
 
-bool ReadBool(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, bool fallback = false)
+bool ReadBool(const GameUI::SBusinessEvent& event, uint64_t id, bool fallback = false)
 {
 	const TValue* const pValue = Find(event, id);
 	if (!pValue) return fallback;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::Boolean) return pValue->booleanValue;
+	if (pValue->type == GameUI::EBusinessValueType::Boolean) return pValue->booleanValue;
 	return ReadInteger(event, id, fallback ? 1 : 0) != 0;
 }
 
@@ -117,6 +131,7 @@ CUILobbyMP::CUILobbyMP()
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::InitEventSystem()
 {
+	pUILObbyMP = this;
 	if (GameUI::IGameUIService* const pService = LobbyMigration::GetService())
 		m_commandSubscription = pService->Subscribe(GameUI::Event::ExecuteCommand,
 			GameUI::Schema::Command, &CUILobbyMP::OnBusinessEvent, this);
@@ -128,6 +143,8 @@ void CUILobbyMP::UnloadEventSystem()
 	if (GameUI::IGameUIService* const pService = LobbyMigration::GetService())
 		pService->Unsubscribe(m_commandSubscription);
 	m_commandSubscription.Reset();
+	if (pUILObbyMP == this)
+		pUILObbyMP = nullptr;
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -142,10 +159,25 @@ void CUILobbyMP::Reset()
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::ServerFound(SCrySessionSearchResult session, string sServerName)
 {
+	char sessionId[CRYSESSIONID_STRINGLEN] = {};
+	if (session.m_id)
+		session.m_id->AsCStr(sessionId, sizeof(sessionId));
+	const char* map = "";
+	for (uint32 i = 0; i < session.m_data.m_numData; ++i)
+		if (session.m_data.m_data[i].m_id == LID_MATCHDATA_MAP)
+		{
+			map = GameLobbyData::GetMapFromHash(session.m_data.m_data[i].m_int32, "");
+			break;
+		}
 	const LobbyMigration::TField fields[] = {
 		LobbyMigration::Text(GameUI::Field::Name, "Lobby.ServerFound"),
 		LobbyMigration::Integer(GameUI::Field::ServerId, static_cast<int64_t>(m_FoundServers.size())),
-		LobbyMigration::Text(GameUI::Field::Value, sServerName.c_str())
+		LobbyMigration::Text(GameUI::Field::Value, sServerName.c_str()),
+		LobbyMigration::Text(GameUI::Field::SessionId, sessionId),
+		LobbyMigration::Text(GameUI::Field::LevelName, map),
+		LobbyMigration::Integer(GameUI::Field::PlayerCount, session.m_numFilledSlots),
+		LobbyMigration::Integer(GameUI::Field::PlayerCapacity, session.m_data.m_numPublicSlots + session.m_data.m_numPrivateSlots),
+		LobbyMigration::Integer(GameUI::Field::Ping, session.m_ping)
 	};
 	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
 	m_FoundServers.push_back(session);
@@ -191,10 +223,9 @@ void CUILobbyMP::SearchStarted()
 }
 
 ////////////////////////////////////////////////////////////////////////////
-void CUILobbyMP::SearchCompleted()
+void CUILobbyMP::SearchCompleted(ECryLobbyError result)
 {
-	const LobbyMigration::TField fields[] = { LobbyMigration::Text(GameUI::Field::Name, "Lobby.SearchCompleted") };
-	LobbyMigration::Publish(fields, CRY_ARRAY_COUNT(fields));
+	LobbyMigration::PublishResult("Lobby.SearchCompleted", result);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -232,7 +263,7 @@ void CUILobbyMP::UpdateNatType()
 	}
 }
 
-void CUILobbyMP::OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+void CUILobbyMP::OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData)
 {
 	CUILobbyMP* const pThis = static_cast<CUILobbyMP*>(pUserData);
 	if (!pThis) return;
@@ -283,7 +314,14 @@ void CUILobbyMP::JoinGame(unsigned int sessionID)
 	}
 
 	if(pGameLobby && m_FoundServers.size() > sessionID)
+	{
+		if (!pGameLobby->IsOnlineGame())
+		{
+			SetMultiplayer(true);
+			g_pGame->EnsureLobbySessionHandler();
+		}
 		result = pGameLobby->JoinServer(m_FoundServers[sessionID].m_id, m_FoundServers[sessionID].m_data.m_name, CryMatchMakingInvalidConnectionUID, false);
+	}
 
 	return;
 }
@@ -304,6 +342,11 @@ void CUILobbyMP::HostGame(bool bLan, string sMapPath, string sGameRules)
 	if (CGameLobby* pGameLobby = g_pGame->GetGameLobby())
 	{
 		CGameLobby::SetLobbyService(bLan ? eCLS_LAN : eCLS_Online);
+		if (bLan)
+		{
+			SetMultiplayer(true);
+			g_pGame->EnsureLobbySessionHandler();
+		}
 				
 		if(!g_pGame->GetIGameFramework()->GetIGameRulesSystem()->HaveGameRules(sGameRules))
 		{
@@ -328,9 +371,10 @@ void CUILobbyMP::SearchGames(bool bLan)
 		else
 			CGameLobby::SetLobbyService(eCLS_Online);
 
-		pGameBrowser->StartSearchingForServers(CUILobbyMP::MatchmakingSessionSearchCallback);
+		pGameBrowser->StartSearchingForServers();
 	}
-
+	else
+		SearchCompleted(eCLE_ServiceNotSupported);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -361,18 +405,6 @@ void CUILobbyMP::LeaveGame()
 	{
     	pGameLobby->LeaveSession(true, true);
 		pGameLobby->SetMatchmakingGame(false);
-	}
-}
-
-////////////////////////////////////////////////////////////////////////////
-void CUILobbyMP::MatchmakingSessionSearchCallback(CryLobbyTaskID taskID, ECryLobbyError error, SCrySessionSearchResult* session, void* arg)
-{
-	if (error == eCLE_SuccessContinue || error == eCLE_Success)
-	{
-		if(session)
-		{
-			pUILObbyMP->ServerFound(*session, session->m_data.m_name);
-		}
 	}
 }
 
@@ -583,36 +615,26 @@ void CUILobbyMP::WriteLeaderboardCallback(CryLobbyTaskID TaskID, ECryLobbyError 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::ReadLeaderBoard(int leaderboardIdx, int mode, int nrOfEntries)
 {
-	ICryLobby *Lobby = gEnv->pNetwork->GetLobby();
-	ICryLobbyService *Service = (Lobby) ? Lobby->GetLobbyService(eCLS_Online) : NULL;
-	ICryStats *Stats = (Service != NULL) ? Service->GetStats() : NULL;
-
-	if(!Service || !Stats)
+	ICryStats* stats = LobbyMigration::GetOnlineStats();
+	if (!stats)
 	{
-		CryWarning( VALIDATOR_MODULE_GAME, VALIDATOR_ERROR, "CUILobbyMP::ReadLeaderBoard: online Stats/Service not available");
+		LobbyMigration::PublishResult("Lobby.LeaderboardCompleted", eCLE_ServiceNotSupported);
 		return;
 	}
-
-	const CryStatsLeaderBoardID id = leaderboardIdx;
-	ECryLobbyError Error;	
-
-	switch(mode)
-	{
-	case 0:
-		Error = Stats->StatsReadLeaderBoardByRankForUser(id, 1, 12, NULL, CUILobbyMP::ReadLeaderBoardCB, NULL);
-		break;
-	case 1:
-		Error = Stats->StatsReadLeaderBoardByRankForRange(id, 1, 10, NULL, CUILobbyMP::ReadLeaderBoardCB, NULL);
-		break;
-	}
+	const uint32 count = clamp_tpl(nrOfEntries, 1, 100);
+	const ECryLobbyError error = mode == 0
+	    ? stats->StatsReadLeaderBoardByRankForUser(leaderboardIdx, 1, count, nullptr, ReadLeaderBoardCB, nullptr)
+	    : stats->StatsReadLeaderBoardByRankForRange(leaderboardIdx, 1, count, nullptr, ReadLeaderBoardCB, nullptr);
+	if (error != eCLE_Success)
+		LobbyMigration::PublishResult("Lobby.LeaderboardCompleted", error);
 }
 
 ////////////////////////////////////////////////////////////////////////////
 void CUILobbyMP::ReadLeaderBoardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, SCryStatsLeaderBoardReadResult *Result, void *Arg)
 {
-	if(Error != eCLE_Success)
+	if (Error != eCLE_Success || !Result)
 	{
-		CryWarning( VALIDATOR_MODULE_GAME, VALIDATOR_ERROR, "CUILobbyMP: Read leaderboard failed.");
+		LobbyMigration::PublishResult("Lobby.LeaderboardCompleted", Error);
 		return;
 	}
 
@@ -670,6 +692,7 @@ void CUILobbyMP::ReadLeaderBoardCB(CryLobbyTaskID TaskID, ECryLobbyError Error, 
 		if (pUILObbyMP)
 			pUILObbyMP->LeaderboardEntryReturn(Result->pRows[i].name, score, customColumns);
 	}
+	LobbyMigration::PublishResult("Lobby.LeaderboardCompleted", eCLE_Success);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -702,17 +725,20 @@ void CUILobbyMP::SetMultiplayer( bool bIsMultiplayer )
 
 	gEnv->bMultiplayer = bIsMultiplayer;
 	g_pGameCVars->g_multiplayerDefault = bIsMultiplayer;
-	g_pGame->InitGameType(bIsMultiplayer);
+	if (!g_pGame->IsGameTypeInitialized(bIsMultiplayer))
+		g_pGame->InitGameType(bIsMultiplayer);
 }
 
 void CUILobbyMP::GetUserStats()
 {
-	unsigned int user = g_pGame->GetExclusiveControllerDeviceIndex();
-	if(gEnv->pLobby->GetLobbyService(eCLS_Online)->GetStats())
-		gEnv->pLobby->GetLobbyService(eCLS_Online)->GetStats()->StatsReadUserData(user, NULL, CUILobbyMP::ReadUserDataCallback, this);
+	ICryStats* stats = LobbyMigration::GetOnlineStats();
+	const uint32 user = g_pGame->GetExclusiveControllerDeviceIndex();
+	const ECryLobbyError error = stats ? stats->StatsReadUserData(user, nullptr, ReadUserDataCallback, nullptr) : eCLE_ServiceNotSupported;
+	if (error != eCLE_Success)
+		LobbyMigration::PublishResult("Lobby.UserStatsCompleted", error);
 }
 
-void CUILobbyMP::SendUserStat(const char* name, const Cry::FairyGUI::SFairyGuiBusinessValue& value)
+void CUILobbyMP::SendUserStat(const char* name, const GameUI::SBusinessValue& value)
 {
 	const LobbyMigration::TField fields[] = {
 		LobbyMigration::Text(GameUI::Field::Name, "Lobby.UserStatRead"),
@@ -724,26 +750,30 @@ void CUILobbyMP::SendUserStat(const char* name, const Cry::FairyGUI::SFairyGuiBu
 
 void CUILobbyMP::ReadUserDataCallback(CryLobbyTaskID taskID, ECryLobbyError error, SCryLobbyUserData* pData, uint32 numData, void* pArg)
 {
-	// 3 - ignore the checksum and version number of the stats (these are added for the profile manager)
-	for (int i = 3; i < numData; i++)
+	if (error != eCLE_Success || !pData || !pUILObbyMP)
 	{
-		Cry::FairyGUI::SFairyGuiBusinessValue value;
+		LobbyMigration::PublishResult("Lobby.UserStatsCompleted", error);
+		return;
+	}
+	// 3 - ignore the checksum and version number of the stats (these are added for the profile manager)
+	for (uint32 i = 3; i < numData; ++i)
+	{
+		GameUI::SBusinessValue value;
 		switch(pData[i].m_type)
 		{
 		case eCLUDT_Float32:
-			value = Cry::FairyGUI::SFairyGuiBusinessValue::Number(pData[i].m_f32);
+			value = GameUI::SBusinessValue::Number(pData[i].m_f32);
 			break;
 		case eCLUDT_Int32:
-			value = Cry::FairyGUI::SFairyGuiBusinessValue::SignedInteger(pData[i].m_int32);
+			value = GameUI::SBusinessValue::SignedInteger(pData[i].m_int32);
 			break;
 		default:
 			continue;
 		}
 
-			CUILobbyMP* pInstance = (CUILobbyMP*)(pArg);
-			if (pInstance)
-				pInstance->SendUserStat(pData[i].m_id.c_str(), value);
-		}
+		pUILObbyMP->SendUserStat(pData[i].m_id.c_str(), value);
+	}
+	LobbyMigration::PublishResult("Lobby.UserStatsCompleted", eCLE_Success);
 }
 
 ////////////////////////////////////////////////////////////////////////////

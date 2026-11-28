@@ -111,10 +111,10 @@ private:
 
 	void OnLogoutUser();
 	void InitSettings();
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData);
 
 private:
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 
 	ICVar* m_pRXVar;
 	ICVar* m_pRYVar;
@@ -125,7 +125,7 @@ private:
 	CryAudio::ControlId m_musicVolumeId;
 	CryAudio::ControlId m_sfxVolumeId;
 
-	ICVar* m_pVideoVar;
+	CryAudio::ControlId m_videoVolumeId;
 
 	ICVar* m_pMouseSensitivity;
 	ICVar* m_pInvertMouse;

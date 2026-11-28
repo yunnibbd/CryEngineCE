@@ -30,8 +30,8 @@ CUIMultiPlayer::CUIMultiPlayer()
 
 namespace UIMultiPlayerMigration
 {
-using TBusinessField = Cry::FairyGUI::SFairyGuiBusinessEventField;
-using TBusinessValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+using TBusinessField = GameUI::SBusinessEventField;
+using TBusinessValue = GameUI::SBusinessValue;
 
 GameUI::IGameUIService* GetService()
 {
@@ -60,8 +60,8 @@ void PublishLobby(const TBusinessField* pFields, uint32_t fieldCount)
 		pService->Publish(GameUI::Event::LobbyChanged, GameUI::Schema::State, pFields, fieldCount);
 }
 
-const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
-	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+const GameUI::SBusinessValue* FindField(
+	const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	for (uint32_t i = 0; i < event.fieldCount; ++i)
 	{
@@ -71,10 +71,10 @@ const Cry::FairyGUI::SFairyGuiBusinessValue* FindField(
 	return nullptr;
 }
 
-string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+string ReadText(const GameUI::SBusinessEvent& event, uint64_t id)
 {
-	const Cry::FairyGUI::SFairyGuiBusinessValue* const pValue = FindField(event, id);
-	if (pValue == nullptr || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || pValue->pUtf8Value == nullptr)
+	const GameUI::SBusinessValue* const pValue = FindField(event, id);
+	if (pValue == nullptr || pValue->type != GameUI::EBusinessValueType::Utf8 || pValue->pUtf8Value == nullptr)
 		return string();
 	return string(pValue->pUtf8Value, pValue->utf8Length);
 }
@@ -115,7 +115,7 @@ void CUIMultiPlayer::Reset()
 // ui functions
 void CUIMultiPlayer::EnteredGame()
 {
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.EnteredGame")
 	};
@@ -135,7 +135,7 @@ void CUIMultiPlayer::PlayerJoined(EntityId playerid, const string& name)
 		return;
 	}
 
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerJoined"),
 		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
@@ -147,7 +147,7 @@ void CUIMultiPlayer::PlayerJoined(EntityId playerid, const string& name)
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::UpdateScoreBoardItem(EntityId playerid, const string& name, int kills, int deaths, const string& team)
 {
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.ScoreBoardItemUpdated"),
 		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
@@ -186,7 +186,7 @@ void CUIMultiPlayer::PlayerLeft(EntityId playerid, const string& name)
 	stl::member_find_and_erase(m_Players, playerid);
 #endif
 
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerLeft"),
 		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
@@ -200,7 +200,7 @@ void CUIMultiPlayer::PlayerKilled(EntityId playerid, EntityId shooterid)
 {
 	const string playerName = GetPlayerNameById(playerid);
 	const string shooterName = GetPlayerNameById(shooterid);
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerKilled"),
 		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
@@ -218,7 +218,7 @@ void CUIMultiPlayer::PlayerRenamed(EntityId playerid, const string& newName)
 
 	m_Players[playerid].name = newName;
 
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerRenamed"),
 		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, playerid),
@@ -230,7 +230,7 @@ void CUIMultiPlayer::PlayerRenamed(EntityId playerid, const string& newName)
 void CUIMultiPlayer::OnChatReceived(EntityId senderId, int teamFaction, const char* message)
 {
 	const string playerName = GetPlayerNameById(senderId);
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.ChatMessageReceived"),
 		UIMultiPlayerMigration::MakeIntegerField(GameUI::Field::EntityId, senderId),
@@ -259,7 +259,7 @@ void CUIMultiPlayer::RequestPlayers()
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::GetPlayerName()
 {
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.PlayerName"),
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, m_LocalPlayerName.c_str())
@@ -302,7 +302,7 @@ void CUIMultiPlayer::ConnectToServer( const string& server )
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::GetServerName()
 {
-	const Cry::FairyGUI::SFairyGuiBusinessEventField fields[] =
+	const GameUI::SBusinessEventField fields[] =
 	{
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Name, "Multiplayer.ServerName"),
 		UIMultiPlayerMigration::MakeTextField(GameUI::Field::Value, m_ServerName.c_str())
@@ -325,7 +325,7 @@ void CUIMultiPlayer::OnSendChatMessage( const string& message )
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIMultiPlayer::OnBusinessEvent(
-	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+	const GameUI::SBusinessEvent& event, void* pUserData)
 {
 	CUIMultiPlayer* const pThis = static_cast<CUIMultiPlayer*>(pUserData);
 	if (pThis == nullptr)

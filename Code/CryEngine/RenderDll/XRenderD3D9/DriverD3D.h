@@ -779,6 +779,12 @@ private:
 	int      m_lastDisplayHeight;
 #endif
 
+#if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
+	void UpdateSDLWindowSize();
+	Vec2i m_lastSDLWindowSizeRequest = Vec2i(ZERO);
+	std::atomic<Vec2i> m_sdlDrawableSize{ Vec2i(ZERO) };
+#endif
+
 #if defined(ENABLE_PROFILING_CODE)
 	CTexture* m_pSaveTexture[2];
 

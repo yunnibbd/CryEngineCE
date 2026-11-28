@@ -180,10 +180,10 @@ struct IsPowerOfTwoCompileTime
 // Result ranges from -1 to 7/15/31/63
 #if CRY_COMPILER_GCC || CRY_COMPILER_CLANG
 
-static ILINE uint8  IntegerLog2(uint8  v) { return uint8 (31U   - __builtin_clz  (v)); }
-static ILINE uint16 IntegerLog2(uint16 v) { return uint16(31U   - __builtin_clz  (v)); }
-static ILINE uint32 IntegerLog2(uint32 v) { return uint32(31UL  - __builtin_clz  (v)); }
-static ILINE uint64 IntegerLog2(uint64 v) { return uint64(63ULL - __builtin_clzll(v)); }
+static ILINE uint8  IntegerLog2(uint8  v) { return v ? uint8 (31U   - __builtin_clz  (v)) : uint8 (~0U); }
+static ILINE uint16 IntegerLog2(uint16 v) { return v ? uint16(31U   - __builtin_clz  (v)) : uint16(~0U); }
+static ILINE uint32 IntegerLog2(uint32 v) { return v ? uint32(31U   - __builtin_clz  (v)) : ~0U; }
+static ILINE uint64 IntegerLog2(uint64 v) { return v ? uint64(63ULL - __builtin_clzll(v)) : ~0ULL; }
 
 #else  // Windows implementation
 

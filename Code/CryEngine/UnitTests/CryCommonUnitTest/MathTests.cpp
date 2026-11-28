@@ -15,6 +15,13 @@ CRndGen MathRand;  // Static generator for reproducible sequence
 
 TEST(CryMathTest, BitFiddling)
 {
+	REQUIRE(IntegerLog2(uint8(0)) == uint8(~0U));
+	REQUIRE(IntegerLog2(uint16(0)) == uint16(~0U));
+	REQUIRE(IntegerLog2(uint32(0)) == ~0U);
+	REQUIRE(IntegerLog2(uint64(0)) == ~0ULL);
+	REQUIRE(IntegerLog2_RoundUp(uint32(1)) == 0);
+	REQUIRE(IntegerLog2_RoundUp(uint64(1)) == 0);
+
 	for (uint32 i = 0, j = ~0U; i < 32; ++i, j >>= 1)
 		REQUIRE(countLeadingZeros32(j) == i);
 	for (uint32 i = 0, j = ~0U; i < 32; ++i, j <<= 1)

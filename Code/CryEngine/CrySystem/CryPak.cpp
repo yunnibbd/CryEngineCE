@@ -1648,7 +1648,7 @@ FILE* CCryPak::FOpen(const char* pName, const char* szMode, unsigned nInputFlags
 				const char* pZipFilePath = pZip->GetFilePath();
 				if (pZipFilePath && pZipFilePath[0])
 				{
-					CryLog("<PAK LOG FILE ACCESS> CCryPak::FOpen() has opened requested file %s from %s pak %s, disk offset %u", fullPath.c_str(), pZip->IsInMemory() ? "memory" : "disk", pZipFilePath, pFileData->GetFileEntry()->nFileDataOffset);
+					CryLog("<PAK LOG FILE ACCESS> CCryPak::FOpen() has opened requested file %s from %s pak %s, disk offset %u", fullPath.c_str(), pZip->IsInMemory() ? "memory" : "disk", pZipFilePath, pFileData->GetFileDataOffset());
 					logged = true;
 				}
 			}
@@ -2963,7 +2963,7 @@ size_t CZipPseudoFile::FReadAll(void* pDest, size_t nFileSize, FILE* hFile)
 		return 0;
 	}
 
-	if (!GetFile()->ReadData(pDest, 0, nFileSize))
+	if (GetFile()->ReadData(pDest, 0, nFileSize) != static_cast<int64>(nFileSize))
 		return 0;
 
 	m_nCurSeek = nFileSize;
@@ -3306,6 +3306,7 @@ void CCryPakFindData::ScanFS(CCryPak* pPak, const char* szDirIn)
 	if (nFS == -1)
 		return;
 
+	const char* dataRootName = m_szNameFilter && *m_szNameFilter ? PathUtil::GetFile(m_szNameFilter) : nullptr;
 	do
 	{
 		fd.attrib = fdw.attrib;
@@ -3348,10 +3349,24 @@ void CCryPakFindData::ScanFS(CCryPak* pPak, const char* szDirIn)
 					CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_ERROR, "Unable to get file handle%s: %s", bHasWildcard ? " (loaded using a wildcard)" : "", CryStringUtils::WStrToUTF8(szPath));
 			}
 		}
-		if (!m_szNameFilter || cry_stricmp(m_szNameFilter, fd.name))
+		if (dataRootName && (fd.attrib & _A_SUBDIR) && !cry_stricmp(dataRootName, fd.name))
 		{
-			m_mapFiles.insert(FileMap::value_type(fd.name, FileDesc(&fd)));
+			// Hide the actual data root, while allowing other directories of
+			// the same name, such as GameUI/GameSDK.
+			const auto slash = szDirInW.find_last_of(L"\\/");
+			wstring candidate = slash == wstring::npos ? wstring() : szDirInW.substr(0, slash + 1);
+			candidate.append(fdw.name);
+			wchar_t rootPath[MAX_PATH];
+			wchar_t candidatePath[MAX_PATH];
+			const wstring root = CryStringUtils::UTF8ToWStr(m_szNameFilter);
+			const DWORD rootLength = GetFullPathNameW(root.c_str(), CRY_ARRAY_COUNT(rootPath), rootPath, nullptr);
+			const DWORD candidateLength = GetFullPathNameW(candidate.c_str(), CRY_ARRAY_COUNT(candidatePath), candidatePath, nullptr);
+			if (rootLength && rootLength < CRY_ARRAY_COUNT(rootPath)
+			    && candidateLength && candidateLength < CRY_ARRAY_COUNT(candidatePath)
+			    && _wcsicmp(rootPath, candidatePath) == 0)
+				continue;
 		}
+		m_mapFiles.insert(FileMap::value_type(fd.name, FileDesc(&fd)));
 	}
 	while (0 == _wfindnext64(nFS, &fdw));
 
@@ -4482,7 +4497,8 @@ uint64 CCryPak::GetFileOffsetOnMedia(const char* sFilename)
 	{
 		return 0;
 	}
-	return pZip->GetPakFileOffsetOnMedia() + (uint64)pFileEntry->nFileDataOffset;
+	const uint32 offset = pZip->GetFileDataOffset(pFileEntry);
+	return offset != ZipDir::FileEntry::INVALID_DATA_OFFSET ? pZip->GetPakFileOffsetOnMedia() + offset : 0;
 }
 
 EStreamSourceMediaType CCryPak::GetFileMediaType(const char* szName)

@@ -1,0 +1,21 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="single.difficulty">
+ <Label id="title" position="230,57" size="990,62" text="SINGLEPLAYER" style="classicTitle">
+  <Translation locale="zh-CN" text="单人游戏" />
+ </Label>
+ <Instance id="single" source="%ENGINE%/GameUI/GameSDK/Difficulty.uiwidget" position="230,213" size="436,36" />
+ <Label id="levelTitle" position="230,251" size="180,36" text="Level Select" stateSource="entries" style="classicText">
+  <Translation locale="zh-CN" text="选择关卡" />
+ </Label>
+ <Panel id="listRail" position="433,255" size="6,228" color="#FFFFFF59" />
+ <List id="entries" position="457,255" size="272,228" style="classicText" rowHeight="38" checkedColor="#00A3CE" selectFirst="1" action="select" accessibleName="Level Select" tooltip="Choose a level to load">
+  <Translation locale="zh-CN" text="" tooltip="选择要载入的关卡" />
+ </List>
+ <Button id="play" position="229,565" size="155,39" text="LOAD" action="loadLevel" style="classicAction" tooltip="Load the selected level">
+  <Translation locale="zh-CN" text="载入" tooltip="载入选中的关卡" />
+ </Button>
+ <Button id="goBack" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="status" position="648,587" size="542,35" style="classicHint" />
+ <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+</Canvas>

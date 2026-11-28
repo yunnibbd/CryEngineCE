@@ -1,0 +1,11 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.5" scrimColor="#000000A1" transitionDuration="0.42" initialFocus="goBack">
+ <Label id="title" position="230,57" size="990,62" text="CREDITS" style="classicTitle">
+  <Translation locale="zh-CN" text="制作人员" />
+ </Label>
+ <Label id="studio" position="230,213" size="622,37" text="CRYENGINE team and GameSDK contributors" style="classicText">
+  <Translation locale="zh-CN" text="CRYENGINE 团队和 GameSDK 贡献者" />
+ </Label>
+ <Button id="goBack" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+</Canvas>

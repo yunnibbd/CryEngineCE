@@ -50,7 +50,7 @@ public:
 			{
 				for (auto& filter : acceptedFolders)
 				{
-					if (!filter.isEmpty() ? folder.startsWith(filter) : !folder.startsWith("%"))
+					if (!filter.isEmpty() ? folder.startsWith(filter, Qt::CaseInsensitive) : !isEngineAsset)
 					{
 						return true;
 					}

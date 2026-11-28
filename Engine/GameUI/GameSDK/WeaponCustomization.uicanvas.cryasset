@@ -1,0 +1,9 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="f4e025e7-3a94-53ff-9dfc-7707ca67be7c">
+ <Files>
+  <File path="WeaponCustomization.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

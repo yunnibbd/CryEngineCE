@@ -42,6 +42,15 @@ struct IHardwareMouseEventListener
 //-----------------------------------------------------------------------------------------------------
 typedef void* CRY_HWND;
 
+struct SSoftwareMouseCursor
+{
+	float x = 0.0f;
+	float y = 0.0f;
+	float width = 0.0f;
+	float height = 0.0f;
+	int texture = 0;
+};
+
 /*! Interface for managing the main OS cursor's state */
 struct IHardwareMouse
 {
@@ -107,4 +116,7 @@ struct IHardwareMouse
 #endif
 
 	virtual ISystemEventListener* GetSystemEventListener() = 0;
+
+	//! Returns the software cursor in client pixels, with the hotspot at its top-left corner.
+	virtual bool GetSoftwareCursor(SSoftwareMouseCursor& cursor) { return false; }
 };

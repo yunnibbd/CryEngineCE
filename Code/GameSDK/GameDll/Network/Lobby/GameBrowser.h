@@ -33,7 +33,7 @@ public :
 	CGameBrowser();
 	~CGameBrowser();
 	void Init( void );
-	void StartSearchingForServers(CryMatchmakingSessionSearchCallback cb = CGameBrowser::MatchmakingSessionSearchCallback);
+	void StartSearchingForServers();
 	ECryLobbyError StartSearchingForServers(SCrySessionSearchParam* param, CryMatchmakingSessionSearchCallback cb, void* cbArg, const bool bFavouriteIdSearch);
 	void CancelSearching(bool feedback = true);
 	void FinishedSearch(bool feedback, bool finishedSearch);

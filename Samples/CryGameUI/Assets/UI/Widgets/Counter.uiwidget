@@ -1,0 +1,10 @@
+<Canvas version="2" size="632,88" layout="vertical" gap="8" backdrop="#00000000" styles="UI/Menu.uistyle">
+  <Panel id="controls" anchorMax="1,0" size="0,47" layout="horizontal" gap="8" color="#00000000">
+    <Button id="minus" anchorMax="0,1" size="110,0" style="menuButton" text="−" accessibleName="Decrease" action="decrease" />
+    <Label id="amount" anchorMax="0,1" flex="1" fontSize="21" text="Counter value: {count}">
+      <Translation locale="zh-CN" text="当前计数：{count}" />
+    </Label>
+    <Button id="plus" anchorMax="0,1" size="110,0" style="menuButton" text="+" accessibleName="Increase" action="increase" />
+  </Panel>
+  <ProgressBar id="fill" anchorMax="1,0" size="0,12" bind="progress" bindType="number" value="0" color="#112232" checkedColor="#49CBB0" accessibleName="Counter progress" />
+</Canvas>

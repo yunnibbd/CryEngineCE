@@ -1,0 +1,47 @@
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="fit" backdrop="#00000000" font="%ENGINE%/Fonts/NotoSans-Regular.ttf" styles="%ENGINE%/GameUI/Menu.uistyle" previewBackdrop="%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas" scrimWidth="0.8" scrimColor="#000000A1" transitionDuration="0.42" tooltipTarget="menuHint" initialFocus="playerName">
+ <Label id="title" position="230,57" size="990,62" text="JOIN MULTIPLAYER" style="classicTitle">
+  <Translation locale="zh-CN" text="加入多人游戏" />
+ </Label>
+ <Label id="playerTitle" position="230,213" size="160,36" text="Player name" stateSource="playerName" style="classicText">
+  <Translation locale="zh-CN" text="玩家名称" />
+ </Label>
+ <TextField id="playerName" position="439,216" size="424,28" style="classicField" bind="lobby.playerName" bindType="text" accessibleName="Player name" tooltip="Player name for Multiplayer">
+  <Translation locale="zh-CN" text="" tooltip="设置多人游戏中的玩家名称" />
+ </TextField>
+ <Label id="lobbyTitle" position="230,252" size="180,36" text="Lobby Type" style="classicText">
+  <Translation locale="zh-CN" text="大厅类型" />
+ </Label>
+ <Label id="lobbyType" position="441,252" size="250,36" text="LAN" style="classicText">
+  <Translation locale="zh-CN" text="局域网" />
+ </Label>
+ <Button id="search" position="230,291" size="150,36" text="Search" action="search" style="classicNavigation" tooltip="Search for multiplayer servers">
+  <Translation locale="zh-CN" text="搜索" tooltip="搜索多人游戏服务器" />
+ </Button>
+ <TextField id="serverFilter" position="439,295" size="231,27" style="classicField" bind="server.filter" bindType="text" group="discoveryOptions" hidden="1" accessibleName="Filter by server name or map" tooltip="Filter by server name or map">
+  <Translation locale="zh-CN" text="" tooltip="按服务器名称或关卡筛选" />
+ </TextField>
+ <Button id="applyServerFilter" position="688,291" size="94,36" text="Filter" action="filterServers" style="classicNavigation" group="discoveryOptions" hidden="1" tooltip="Apply the server filter">
+  <Translation locale="zh-CN" text="筛选" tooltip="应用服务器筛选条件" />
+ </Button>
+ <Dropdown id="serverSort" position="785,291" size="281,36" style="classicText" choiceStepper="1" bind="server.sort" bindType="text" action="filterServers" group="discoveryOptions" hidden="1" tooltip="Change how servers are sorted">
+  <Translation locale="zh-CN" text="" tooltip="更改服务器排序方式" />
+  <Choice id="name" text="Server name"><Translation locale="zh-CN" text="服务器名称" /></Choice>
+  <Choice id="ping" text="Latency"><Translation locale="zh-CN" text="延迟" /></Choice>
+  <Choice id="players" text="Players"><Translation locale="zh-CN" text="玩家人数" /></Choice>
+ </Dropdown>
+ <Label id="listTitle" position="230,329" size="180,36" text="Server List" stateSource="entries" style="classicText">
+  <Translation locale="zh-CN" text="服务器列表" />
+ </Label>
+ <Panel id="listRail" position="433,332" size="6,226" color="#FFFFFF59" />
+ <List id="entries" position="457,332" size="674,226" style="classicText" rowHeight="38" hoverColor="#00A3CE66" checkedColor="#00A3CE" action="select" rowTemplate="%ENGINE%/GameUI/GameSDK/ServerRow.uiwidget" accessibleName="Server list" tooltip="Choose a multiplayer server">
+  <Translation locale="zh-CN" text="" tooltip="选择多人游戏服务器" />
+ </List>
+ <Button id="join" position="229,565" size="155,39" text="JOIN" action="join" style="classicAction" tooltip="Join the selected server">
+  <Translation locale="zh-CN" text="加入" tooltip="加入选中的服务器" />
+ </Button>
+ <Button id="goBack" position="230,655" size="210,38" text="BACK" action="back" style="classicFooter">
+  <Translation locale="zh-CN" text="返回" />
+ </Button>
+ <Label id="status" position="648,587" size="542,35" style="classicHint" />
+ <Label id="menuHint" position="648,624" size="542,35" style="classicHint" />
+</Canvas>

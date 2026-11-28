@@ -126,7 +126,7 @@ ZipDir::FileEntry* ZipDir::Cache::FindFile(const char* szPath, bool bRefresh)
 		FileEntry* pEntry = std::lower_bound(pFirstEntry, pLastEntry, nNameAsCrc32, FileEntryNameAsCrc32Predicate());
 		if (pEntry != pLastEntry && pEntry->nNameOffset == nNameAsCrc32)
 		{
-			return pEntry;
+			return !bRefresh || Refresh(pEntry) == ZD_ERROR_SUCCESS ? pEntry : nullptr;
 		}
 		return NULL;
 	}
@@ -140,8 +140,8 @@ ZipDir::FileEntry* ZipDir::Cache::FindFile(const char* szPath, bool bRefresh)
 	}
 	// cppcheck-suppress assertWithSideEffect
 	assert(fd.GetFileEntry());
-	return fd.GetFileEntry();
-
+	FileEntry* pEntry = fd.GetFileEntry();
+	return !bRefresh || Refresh(pEntry) == ZD_ERROR_SUCCESS ? pEntry : nullptr;
 }
 
 // loads the given file into the pCompressed buffer (the actual compressed data)
@@ -156,15 +156,10 @@ ZipDir::ErrorEnum ZipDir::Cache::ReadFile(FileEntry* pFileEntry, void* pCompress
 
 	if (pFileEntry->desc.lSizeUncompressed == 0)
 	{
-		assert(pFileEntry->desc.lSizeCompressed == 0);
-		return ZD_ERROR_SUCCESS;
+		return Refresh(pFileEntry);
 	}
 
 	assert(pFileEntry->desc.lSizeCompressed > 0);
-
-	ErrorEnum nError = Refresh(pFileEntry);
-	if (nError != ZD_ERROR_SUCCESS)
-		return nError;
 
 #if !defined(SUPPORT_UNENCRYPTED_PAKS)
 	if (!pFileEntry->IsEncrypted())
@@ -220,6 +215,10 @@ ZipDir::ErrorEnum ZipDir::Cache::ReadFile(FileEntry* pFileEntry, void* pCompress
 	{
 		CryAutoCriticalSection lock(m_pCacheData->m_csCacheIOLock); // guarantees that fseek() and fread() will be executed together
 		CRY_PROFILE_SECTION(PROFILE_SYSTEM, "ZipDir_Cache_ReadFile");
+
+		const ErrorEnum result = RefreshUnderLock(*pFileEntry);
+		if (result != ZD_ERROR_SUCCESS)
+			return result;
 
 		{
 			int64 nSeekRes = ZipDir::FSeek(&m_zipFile, nFileOffset + pFileEntry->nFileDataOffset, SEEK_SET);
@@ -363,8 +362,7 @@ ZipDir::ErrorEnum ZipDir::Cache::ReadFileStreaming(FileEntry* pFileEntry, void* 
 
 	if (pFileEntry->desc.lSizeUncompressed == 0)
 	{
-		assert(pFileEntry->desc.lSizeCompressed == 0);
-		return ZD_ERROR_SUCCESS;
+		return Refresh(pFileEntry);
 	}
 
 	assert(pFileEntry->desc.lSizeCompressed > 0);
@@ -389,6 +387,10 @@ ZipDir::ErrorEnum ZipDir::Cache::ReadFileStreaming(FileEntry* pFileEntry, void* 
 
 		if (m_zipFile.m_unbufferedFile != INVALID_HANDLE_VALUE)
 		{
+			const ErrorEnum result = RefreshUnderLock(*pFileEntry);
+			if (result != ZD_ERROR_SUCCESS)
+				return result;
+
 			if (!nDataReadSize)
 				nDataReadSize = pFileEntry->desc.lSizeCompressed;
 			nDataOffset += pFileEntry->nFileDataOffset;
@@ -500,28 +502,50 @@ void ZipDir::Cache::Free(void* pData)
 	m_pCacheData->m_pHeap->FreeTemporary(pData);
 }
 
-// refreshes information about the given file entry into this file entry
+bool ZipDir::SetLocalDataOffset(FileEntry& entry, const LocalFileHeader& header, uint32 headerOffset, uint32 cdrOffset)
+{
+	const uint64 dataOffset = uint64(headerOffset) + sizeof(header) + header.nFileNameLength + header.nExtraFieldLength;
+	const uint64 endOffset = dataOffset + entry.desc.lSizeCompressed;
+	if (header.lSignature != LocalFileHeader::SIGNATURE || header.nMethod != entry.nMethod || endOffset > cdrOffset)
+		return false;
+
+	// A data descriptor can supply the sizes after the payload. Use the sizes from the CDR.
+	entry.nFileDataOffset = static_cast<uint32>(dataOffset);
+#ifndef OPTIMIZED_READONLY_ZIP_ENTRY
+	entry.nEOFOffset = static_cast<uint32>(endOffset);
+#endif
+	return true;
+}
+
+ZipDir::ErrorEnum ZipDir::Cache::RefreshUnderLock(FileEntry& entry)
+{
+	if (entry.nFileDataOffset != FileEntry::INVALID_DATA_OFFSET)
+		return ZD_ERROR_SUCCESS;
+
+#ifndef OPTIMIZED_READONLY_ZIP_ENTRY
+	LocalFileHeader header;
+	if (ZipDir::FSeek(&m_zipFile, entry.nFileHeaderOffset, SEEK_SET) || ZipDir::FRead(&m_zipFile, &header, sizeof(header), 1) != 1)
+		return ZD_ERROR_IO_FAILED;
+	SwapEndian(header);
+	if (SetLocalDataOffset(entry, header, entry.nFileHeaderOffset, m_cdrOffset))
+		return ZD_ERROR_SUCCESS;
+#endif
+	return ZD_ERROR_VALIDATION_FAILED;
+}
+
 ZipDir::ErrorEnum ZipDir::Cache::Refresh(FileEntry* pFileEntry)
 {
 	if (!pFileEntry)
 		return ZD_ERROR_INVALID_CALL;
 
-	if (pFileEntry->nFileDataOffset != pFileEntry->INVALID_DATA_OFFSET)
-		return ZD_ERROR_SUCCESS; // the data offset has been successfully read..
-
-	CryAutoCriticalSection lock(m_pCacheData->m_csCacheIOLock); // Not thread safe without this
-	return ZipDir::Refresh(&m_zipFile, pFileEntry);
+	CryAutoCriticalSection lock(m_pCacheData->m_csCacheIOLock);
+	return RefreshUnderLock(*pFileEntry);
 }
 
 //////////////////////////////////////////////////////////////////////////
 uint32 ZipDir::Cache::GetFileDataOffset(FileEntry* pFileEntry)
 {
-	if (pFileEntry->nFileDataOffset == pFileEntry->INVALID_DATA_OFFSET)
-	{
-		CryAutoCriticalSection lock(m_pCacheData->m_csCacheIOLock); // Not thread safe without this
-		ZipDir::Refresh(&m_zipFile, pFileEntry);
-	}
-	return pFileEntry->nFileDataOffset;
+	return Refresh(pFileEntry) == ZD_ERROR_SUCCESS ? pFileEntry->nFileDataOffset : FileEntry::INVALID_DATA_OFFSET;
 }
 
 // returns the size of memory occupied by the instance referred to by this cache

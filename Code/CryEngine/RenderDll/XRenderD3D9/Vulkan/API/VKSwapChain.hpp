@@ -65,6 +65,7 @@ public:
 		auto* const pFence = m_presentFence.GetFence();
 		VkSemaphore Semaphore = pFence->second[m_semaphoreIndex++ % pFence->second.size()];
 		const VkResult result = vkAcquireNextImageKHR(m_pDevice->GetVkDevice(), m_KHRSwapChain, ~0ULL, Semaphore, VK_NULL_HANDLE, &m_nCurrentBackBufferIndex);
+		m_suboptimal = result == VK_SUBOPTIMAL_KHR;
 		if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
 		{
 			m_nCurrentBackBufferIndex = InvalidBackBufferIndex;
@@ -86,7 +87,7 @@ public:
 		const UINT index = GetCurrentBackbufferIndex();
 		return index == InvalidBackBufferIndex ? nullptr : &m_BackBuffers[index];
 	}
-	bool NeedsResize() const { return m_needsResize; }
+	bool NeedsResize() const;
 
 	ILINE bool IsPresentScheduled() const
 	{
@@ -102,7 +103,7 @@ public:
 		m_bChangedBackBufferIndex = true;
 	}
 
-	VkResult GetLastPresentReturnValue() { return m_presentResult; }
+	VkResult GetLastPresentReturnValue() const { return m_presentResult.load(std::memory_order_relaxed); }
 
 //	VkResult ResizeTarget(const DXGI_MODE_DESC* pNewTargetParameters);
 //	VkResult ResizeBuffers(UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT NewFormat, UINT SwapChainFlags);
@@ -125,10 +126,11 @@ private:
 	uint32_t                 m_NumBackbuffers;
 	mutable bool             m_bChangedBackBufferIndex;
 	mutable bool             m_needsResize = false;
+	mutable bool             m_suboptimal = false;
 	mutable uint32_t         m_nCurrentBackBufferIndex;
 	mutable uint32_t         m_semaphoreIndex = 0;
 
-	VkResult                 m_presentResult;
+	std::atomic<VkResult>    m_presentResult{ VK_SUCCESS };
 	VkSurfaceKHR             m_KHRSurface;
 	VkSwapchainKHR           m_KHRSwapChain;
 

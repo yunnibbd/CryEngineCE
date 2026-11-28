@@ -311,6 +311,7 @@ public:
 #endif
 
 	static void CmdStartGame(IConsoleCmdArgs* pCmdArgs);
+	bool RequestStartGame();
 	static void CmdSetMap(IConsoleCmdArgs* pCmdArgs);
 	static void CmdSetGameRules(IConsoleCmdArgs* pCmdArgs);
 	static void CmdVote(IConsoleCmdArgs* pCmdArgs);

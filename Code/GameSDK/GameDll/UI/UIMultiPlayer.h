@@ -60,7 +60,7 @@ private:
 	void SubmitNewName();
 	string GetPlayerNameById( EntityId playerid );
 	string GetPlayerTeamById( EntityId playerid );
-	static void OnBusinessEvent(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData);
+	static void OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUserData);
 
 private:
 	struct SPlayerInfo
@@ -74,7 +74,7 @@ private:
 
 	string m_LocalPlayerName;
 	string m_ServerName;
-	Cry::FairyGUI::SFairyGuiEventSubscriptionHandle m_commandSubscription;
+	GameUI::SBusinessEventSubscription m_commandSubscription;
 };
 
 

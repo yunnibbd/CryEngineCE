@@ -21,8 +21,8 @@ CUIDialogs::CUIDialogs() = default;
 
 namespace
 {
-using TBusinessField = Cry::FairyGUI::SFairyGuiBusinessEventField;
-using TBusinessValue = Cry::FairyGUI::SFairyGuiBusinessValue;
+using TBusinessField = GameUI::SBusinessEventField;
+using TBusinessValue = GameUI::SBusinessValue;
 
 GameUI::IGameUIService* GetGameUIService()
 {
@@ -35,7 +35,7 @@ TBusinessField TextField(uint64_t id, const char* value)
 	return { id, TBusinessValue::Utf8(safeValue, static_cast<uint32_t>(strlen(safeValue))) };
 }
 
-const TBusinessValue* FindField(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+const TBusinessValue* FindField(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	for (uint32_t i = 0; i < event.fieldCount; ++i)
 	{
@@ -45,22 +45,22 @@ const TBusinessValue* FindField(const Cry::FairyGUI::SFairyGuiBusinessEvent& eve
 	return nullptr;
 }
 
-int64_t ReadInteger(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id, int64_t fallback = 0)
+int64_t ReadInteger(const GameUI::SBusinessEvent& event, uint64_t id, int64_t fallback = 0)
 {
 	const TBusinessValue* const pValue = FindField(event, id);
 	if (!pValue)
 		return fallback;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::SignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::SignedInteger)
 		return pValue->signedIntegerValue;
-	if (pValue->type == Cry::FairyGUI::EFairyGuiBusinessValueType::UnsignedInteger)
+	if (pValue->type == GameUI::EBusinessValueType::UnsignedInteger)
 		return static_cast<int64_t>(pValue->unsignedIntegerValue);
 	return fallback;
 }
 
-string ReadText(const Cry::FairyGUI::SFairyGuiBusinessEvent& event, uint64_t id)
+string ReadText(const GameUI::SBusinessEvent& event, uint64_t id)
 {
 	const TBusinessValue* const pValue = FindField(event, id);
-	if (!pValue || pValue->type != Cry::FairyGUI::EFairyGuiBusinessValueType::Utf8 || !pValue->pUtf8Value)
+	if (!pValue || pValue->type != GameUI::EBusinessValueType::Utf8 || !pValue->pUtf8Value)
 		return string();
 	return string(pValue->pUtf8Value, pValue->utf8Length);
 }
@@ -163,7 +163,7 @@ void CUIDialogs::OnDialogResult(int dialogid, int result, const char* message)
 
 ////////////////////////////////////////////////////////////////////////////
 void CUIDialogs::OnBusinessEvent(
-	const Cry::FairyGUI::SFairyGuiBusinessEvent& event, void* pUserData)
+	const GameUI::SBusinessEvent& event, void* pUserData)
 {
 	CUIDialogs* const pThis = static_cast<CUIDialogs*>(pUserData);
 	if (!pThis || ReadText(event, GameUI::Field::Name) != "Dialogs.Result")

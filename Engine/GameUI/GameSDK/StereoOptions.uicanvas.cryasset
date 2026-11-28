@@ -1,0 +1,10 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="9fdd1381-82d6-565f-9ae1-c9e40b3f09f7">
+ <Files>
+  <File path="StereoOptions.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

@@ -1,0 +1,21 @@
+<Canvas version="2" size="1280,720" scale="expand" safeArea="24,24,24,24" backdrop="#111B27" styles="UI/Menu.uistyle">
+ <Panel id="page" anchorMax="1,1" layout="vertical" color="#1B2937" padding="24,18,24,16" gap="12">
+  <Panel id="header" anchorMax="1,0" size="0,48" layout="horizontal" gap="12" color="#00000000">
+   <Button id="back" size="120,48" style="menuButton" text="Back" action="dashboard" />
+   <Label id="title" flex="1" size="280,48" fontSize="30" text="Inventory" />
+   <Button id="showProfile" size="132,48" style="menuButton" text="Profile" action="profile" />
+  </Panel>
+  <Panel id="body" anchorMax="1,0" size="0,440" flex="1" layout="horizontal" gap="14" color="#00000000">
+   <TreeView id="categories" size="230,0" anchorMax="0,1" rowHeight="43" fontSize="19" color="#112232" checkedColor="#206958"
+             action="category" accessibleName="Equipment categories" />
+   <TileView id="items" size="1,0" anchorMax="0,1" flex="1" columns="4" rowHeight="84" fontSize="18" color="#112232"
+             checkedColor="#206958" hoverColor="#28465B" rowTemplate="UI/Widgets/InventoryTile.uiwidget"
+             action="selectItem" dropAction="moveItem" contextMenu="itemMenu" accessibleName="Equipment" />
+  </Panel>
+  <Label id="status" anchorMax="1,0" size="0,32" fontSize="17" text="Drag an item to reorder. Right-click for item actions." />
+ </Panel>
+ <ContextMenu id="itemMenu" size="210,30" rowHeight="38" style="menuButton" bind="inventory.menu" bindType="text" action="itemMenu">
+  <Choice id="reset" text="Reset order" />
+  <Choice id="details" text="Show selection" />
+ </ContextMenu>
+</Canvas>

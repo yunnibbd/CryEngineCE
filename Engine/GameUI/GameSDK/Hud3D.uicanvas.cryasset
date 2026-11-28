@@ -1,0 +1,43 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="91abf0e0-92d2-57a0-aa62-6ed3503c4d90">
+ <Files>
+  <File path="Hud3D.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/GameSDKHudBody.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoChamberPlus.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoChamberUnarmed.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoChamberWarningPlus.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoSeparator.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudBullet.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudCompass.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudCompassEast.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudCompassNorth.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudCompassSouth.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudCompassTick.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudCompassWest.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudHealthBright.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudHealthDark.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudHeart.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudRadarDanger.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudRadarReady.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudRadarSelf.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudRadarWarning.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudStaminaBright.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudStaminaDark.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit0.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit1.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit2.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit3.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit4.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit5.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit6.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit7.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit8.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigit9.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudAmmoDigitLeading.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudMessageLeft.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudMessageRight.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudRadarInfantry.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudRadarVehicle.dds</Path>
+ </Dependencies>
+</AssetMetadata>

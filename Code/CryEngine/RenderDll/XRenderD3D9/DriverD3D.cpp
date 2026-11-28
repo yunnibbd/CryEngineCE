@@ -27,6 +27,7 @@
 #include "GraphicsPipeline/Common/UtilityPasses.h"
 #include "GraphicsPipeline/SceneCustom.h"
 #include "GraphicsPipeline/GpuParticles.h"
+#include "GraphicsPipeline/UI2DStage.h"
 
 #include <CryMovie/AnimKey.h>
 #include <CryAISystem/IAISystem.h>
@@ -657,6 +658,14 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 		CRenderDisplayContext* pBC = GetBaseDisplayContext();
 		int displayWidthRequested = !IsEditorMode() && (pDC == pBC) && m_CVWidth ? m_CVWidth->GetIVal() : displayWidthBefore;
 		int displayHeightRequested = !IsEditorMode() && (pDC == pBC) && m_CVHeight ? m_CVHeight->GetIVal() : displayHeightBefore;
+#if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
+		if (!IsEditorMode() && pDC == pBC)
+		{
+			const Vec2i drawableSize = m_sdlDrawableSize.load(std::memory_order_relaxed);
+			displayWidthRequested = drawableSize.x > 0 ? drawableSize.x : displayWidthBefore;
+			displayHeightRequested = drawableSize.y > 0 ? drawableSize.y : displayHeightBefore;
+		}
+#endif
 #endif
 
 		// Tweak, adjust and fudge any of the requested changes
@@ -926,6 +935,10 @@ void CD3D9Renderer::BeginFrame(const SDisplayContextKey& displayContextKey, cons
 	}
 #endif
 
+#if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
+	if (!IsEditorMode() && displayContextKey == SDisplayContextKey{})
+		UpdateSDLWindowSize();
+#endif
 	m_pRT->RC_BeginFrame(displayContextKey, graphicsPipelineKey);
 }
 
@@ -3363,8 +3376,8 @@ void CD3D9Renderer::RT_EndFrame()
 	if (!GetS3DRend().IsMenuModeEnabled())
 		GetS3DRend().DisplaySocialScreen();
 
-	// Hardware mouse
-	if (gEnv->pHardwareMouse)
+	// UI2D overlays already include the software cursor in their submitted frame.
+	if (gEnv->pHardwareMouse && !GetActiveGraphicsPipeline()->GetStage<CUI2DStage>())
 		gEnv->pHardwareMouse->Render();
 
 	EF_RemoveParticlesFromScene();

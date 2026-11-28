@@ -1,58 +1,110 @@
-<Canvas version="2" size="1280,720" scale="expand" backdrop="#00000000" styles="%ENGINE%/GameUI/Menu.uistyle">
+<Canvas version="2" requiredLocales="zh-CN" size="1280,720" scale="expand" backdrop="#00000000" styles="%ENGINE%/GameUI/Menu.uistyle" transitionDuration="0.24" transitionOffset="-25,0">
  <Panel id="hud" anchorMin="0,1" anchorMax="0,1" pivot="0,1" position="34,-34" size="318,76" layout="vertical" padding="16,5,16,12" gap="3" color="#122031EB" group="hud">
-  <Label id="healthText" size="284,32" text="Health" bind="health.label" bindType="text" textColor="#F4F8FC" fontSize="21"/>
+  <Label id="healthText" size="284,32" text="Health" bind="health.label" bindType="text" textColor="#F4F8FC" fontSize="21">
+   <Translation locale="zh-CN" text="生命值" />
+  </Label>
   <ProgressBar id="health" size="285,13" bind="health.value" bindType="number" color="#24495A" checkedColor="#5DD5AE"/>
  </Panel>
  <Panel id="pauseScrim" anchorMax="1,1" color="#0B1420A6" group="pause" hidden="1">
   <Panel id="pauseCard" size="420,306" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="50,28,50,24" gap="16" color="#17283A" fadeIn="0.15">
-   <Label id="pauseTitle" size="320,62" text="Game paused" textColor="#E6F5FE" fontSize="32"/>
+   <Label id="pauseTitle" size="320,62" text="Game paused" textColor="#E6F5FE" fontSize="32">
+    <Translation locale="zh-CN" text="游戏已暂停" />
+   </Label>
    <Instance id="resume" source="%ENGINE%/GameUI/MenuButton.uiwidget" size="320,56">
-    <Override target="button" text="Resume" action="resume"/>
+    <Override target="button" text="Resume" action="resume">
+     <Translation locale="zh-CN" text="继续游戏" />
+    </Override>
    </Instance>
    <Instance id="openSettings" source="%ENGINE%/GameUI/MenuButton.uiwidget" size="320,56">
-    <Override target="button" text="Settings" action="settings"/>
+    <Override target="button" text="Settings" action="settings">
+     <Translation locale="zh-CN" text="设置" />
+    </Override>
    </Instance>
   </Panel>
  </Panel>
  <Panel id="settingsScrim" anchorMax="1,1" color="#0B1420A6" group="settings" hidden="1">
-  <Panel id="settingsCard" size="576,506" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="32,24,32,24" gap="12" color="#17283A">
-   <Label id="settingsTitle" size="0,48" anchorMax="1,0" text="Game settings" textColor="#E6F5FE" fontSize="32"/>
-   <Tabs id="settingsTabs" size="0,46" anchorMax="1,0" bind="settings.tab" bindType="text" color="#20344B" checkedColor="#32698A" textColor="#F3F8FE" fontSize="19">
-    <Choice id="controls" text="Controls"/>
-    <Choice id="accessibility" text="Subtitles"/>
+  <Panel id="settingsCard" size="620,636" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="32,24,32,24" gap="12" color="#17283A">
+   <Label id="settingsTitle" size="0,48" anchorMax="1,0" text="Game settings" textColor="#E6F5FE" fontSize="32">
+    <Translation locale="zh-CN" text="游戏设置" />
+   </Label>
+   <Tabs id="settingsTabs" size="0,46" anchorMax="1,0" bind="settings.tab" bindType="text" color="#20344B" checkedColor="#32698A" textColor="#F3F8FE" fontSize="19" action="settingsTab">
+    <Choice id="controls" text="Controls">
+     <Translation locale="zh-CN" text="控制" />
+    </Choice>
+    <Choice id="accessibility" text="Accessibility">
+     <Translation locale="zh-CN" text="无障碍" />
+    </Choice>
    </Tabs>
-   <Panel id="settingsPages" size="0,156" anchorMax="1,0" layout="overlay" color="#00000000">
+   <Panel id="settingsPages" size="0,276" anchorMax="1,0" layout="overlay" color="#00000000">
     <Panel id="controlsPage" group="controls" layout="vertical" gap="8" color="#00000000">
-     <Label id="sensitivityLabel" size="0,29" anchorMax="1,0" text="Mouse sensitivity" textColor="#AEC9DA" fontSize="19"/>
+     <Label id="sensitivityLabel" size="0,29" anchorMax="1,0" text="Mouse sensitivity" textColor="#AEC9DA" fontSize="19">
+      <Translation locale="zh-CN" text="鼠标灵敏度" />
+     </Label>
      <Slider id="mouseSensitivity" size="0,25" anchorMax="1,0" bind="settings.sensitivity" bindType="number" value="0.293" color="#263A54" checkedColor="#5DD5AE"/>
-     <ToggleButton id="invertMouse" size="0,42" anchorMax="1,0" bind="settings.invert" bindType="toggle" style="menuButton" text="Invert mouse: Off" checkedText="Invert mouse: On"/>
+     <ToggleButton id="invertMouse" size="0,42" anchorMax="1,0" bind="settings.invert" bindType="toggle" style="menuButton" text="Invert mouse">
+      <Translation locale="zh-CN" text="反转鼠标" />
+     </ToggleButton>
     </Panel>
     <Panel id="accessibilityPage" group="accessibility" hidden="1" layout="vertical" gap="8" color="#00000000">
-     <Label id="subtitlesLabel" size="0,29" anchorMax="1,0" text="Subtitle mode" textColor="#AEC9DA" fontSize="19"/>
+     <Label id="subtitlesLabel" size="0,29" anchorMax="1,0" text="Subtitle mode" textColor="#AEC9DA" fontSize="19">
+      <Translation locale="zh-CN" text="字幕模式" />
+     </Label>
      <Dropdown id="subtitles" size="0,42" anchorMax="1,0" bind="settings.subtitles" bindType="text" color="#263A54" hoverColor="#305676" checkedColor="#32698A" textColor="#F3F8FE" fontSize="19" rowHeight="39">
-      <Choice id="off" text="Off"/>
-      <Choice id="all" text="All"/>
-      <Choice id="cutscenes" text="Cutscenes only"/>
+      <Choice id="off" text="Off">
+       <Translation locale="zh-CN" text="关闭" />
+      </Choice>
+      <Choice id="all" text="All">
+       <Translation locale="zh-CN" text="全部" />
+      </Choice>
+      <Choice id="cutscenes" text="Cutscenes only">
+       <Translation locale="zh-CN" text="仅过场动画" />
+      </Choice>
      </Dropdown>
+     <Label id="textScaleLabel" size="0,29" anchorMax="1,0" text="Menu text size" textColor="#AEC9DA" fontSize="19">
+      <Translation locale="zh-CN" text="菜单字号"/>
+     </Label>
+     <Slider id="textScale" size="0,25" anchorMax="1,0" bind="settings.textScale" bindType="number" value="0" color="#263A54" checkedColor="#5DD5AE"/>
+     <ToggleButton id="contrast" size="0,42" anchorMax="1,0" bind="settings.contrast" bindType="toggle" style="menuButton" text="High contrast">
+      <Translation locale="zh-CN" text="高对比度"/>
+     </ToggleButton>
+     <ToggleButton id="reducedMotion" size="0,42" anchorMax="1,0" bind="settings.reduceMotion" bindType="toggle" style="menuButton" text="Reduce motion">
+      <Translation locale="zh-CN" text="减少动效"/>
+     </ToggleButton>
     </Panel>
    </Panel>
-   <Label id="noteLabel" size="0,24" anchorMax="1,0" text="Player note  玩家备注" textColor="#AEC9DA" fontSize="19"/>
+   <Label id="noteLabel" size="0,24" anchorMax="1,0" text="Player note" textColor="#AEC9DA" fontSize="19">
+    <Translation locale="zh-CN" text="玩家备注" />
+   </Label>
    <TextField id="playerNote" size="0,42" anchorMax="1,0" bind="settings.note" bindType="text" color="#263A54" textColor="#F3F8FE" hoverColor="#305676" focusedColor="#284966"/>
    <Label id="settingsStatus" size="0,23" anchorMax="1,0" bind="settings.status" bindType="text" textColor="#8DD6BC" fontSize="16"/>
    <Panel id="settingsActions" size="0,44" anchorMax="1,0" layout="horizontal" gap="10" color="#00000000">
-    <Button id="settingsBack" flex="1" anchorMax="0,1" style="menuButton" text="Back" action="back"/>
-    <Button id="settingsDefaults" flex="1" anchorMax="0,1" style="menuButton" text="Defaults" action="defaults"/>
-    <Button id="settingsApply" flex="1" anchorMax="0,1" style="menuButton" text="Apply" action="apply"/>
+    <Button id="settingsBack" flex="1" anchorMax="0,1" style="menuButton" text="Back" action="back">
+     <Translation locale="zh-CN" text="返回" />
+    </Button>
+    <Button id="settingsDefaults" flex="1" anchorMax="0,1" style="menuButton" text="Defaults" action="defaults">
+     <Translation locale="zh-CN" text="恢复默认" />
+    </Button>
+    <Button id="settingsApply" flex="1" anchorMax="0,1" style="menuButton" text="Apply" action="apply">
+     <Translation locale="zh-CN" text="应用" />
+    </Button>
    </Panel>
   </Panel>
  </Panel>
  <Panel id="confirmScrim" anchorMax="1,1" color="#0B1420A6" group="confirm" hidden="1">
   <Panel id="confirmCard" size="492,226" anchorMin="0.5,0.5" anchorMax="0.5,0.5" pivot="0.5,0.5" layout="vertical" padding="26,24,26,24" gap="14" color="#1A3046">
-   <Label id="confirmTitle" size="0,46" anchorMax="1,0" text="Discard changes?" textColor="#E6F5FE" fontSize="28"/>
-   <Label id="confirmDetail" size="0,34" anchorMax="1,0" text="Your local settings will stay as saved." textColor="#AEC9DA" fontSize="18"/>
+   <Label id="confirmTitle" size="0,46" anchorMax="1,0" text="Discard changes?" textColor="#E6F5FE" fontSize="28">
+    <Translation locale="zh-CN" text="放弃更改？" />
+   </Label>
+   <Label id="confirmDetail" size="0,34" anchorMax="1,0" text="Your local settings will stay as saved." textColor="#AEC9DA" fontSize="18">
+    <Translation locale="zh-CN" text="已保存的本地设置将保留。" />
+   </Label>
    <Panel id="confirmActions" size="0,52" anchorMax="1,0" layout="horizontal" gap="12" color="#00000000">
-    <Button id="keepEditing" flex="1" anchorMax="0,1" style="menuButton" text="Keep editing" action="keepEditing"/>
-    <Button id="discard" flex="1" anchorMax="0,1" style="menuButton" text="Discard" action="discard"/>
+    <Button id="keepEditing" flex="1" anchorMax="0,1" style="menuButton" text="Keep editing" action="keepEditing">
+     <Translation locale="zh-CN" text="继续编辑" />
+    </Button>
+    <Button id="discard" flex="1" anchorMax="0,1" style="menuButton" text="Discard" action="discard">
+     <Translation locale="zh-CN" text="放弃" />
+    </Button>
    </Panel>
   </Panel>
  </Panel>

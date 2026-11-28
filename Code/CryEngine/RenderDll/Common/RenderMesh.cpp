@@ -5201,6 +5201,16 @@ void CRenderMesh::Render(CRenderObject* pObj, const SRenderingPassInfo& passInfo
 			continue;
 		}
 
+		if (nList == EFSLIST_AFTER_POSTPROCESS && (pS == CShaderMan::s_sh3DHUD || !stricmp(pS->GetName(), "Hud3D")))
+		{
+			if (passInfo.IsGeneralPass() && CRenderer::CV_r_PostProcess && CRenderer::CV_r_PostProcessHUD3D)
+				if (CPostEffectsMgr* effects = PostEffectMgr())
+					if (CPostEffect* hud = effects->GetEffect(EPostEffectID::HUD3D))
+						hud->AddRE(pREMesh, &ShaderItem, pObj, passInfo);
+			pPrevChunk = nullptr;
+			continue;
+		}
+
 		if (pS->m_Flags2 & EF2_NODRAW)
 		{
 			pPrevChunk = NULL;

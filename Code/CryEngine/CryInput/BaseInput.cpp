@@ -20,20 +20,6 @@
 #include "EyeTrackerInput.h"
 #include <CryString/UnicodeFunctions.h>
 
-bool compareInputListener(const IInputEventListener* pListenerA, const IInputEventListener* pListenerB)
-{
-	CRY_ASSERT(pListenerA != NULL && pListenerB != NULL);
-	if (!pListenerA || !pListenerB)
-		return false;
-
-	if (pListenerA->GetPriority() > pListenerB->GetPriority())
-	{
-		return true;
-	}
-
-	return false;
-}
-
 CBaseInput::CBaseInput()
 	: m_listeners(0)
 	, m_consoleListeners(0)
@@ -385,8 +371,21 @@ void CBaseInput::RetriggerKeyState()
 
 void CBaseInput::AddEventListener(IInputEventListener* pListener)
 {
-	// Add new listener to list if not added yet.
-	m_listeners.Add(pListener);
+	if (m_listeners.Add(pListener))
+		m_listenerOrderDirty = true;
+}
+
+void CBaseInput::UpdateListenerOrder()
+{
+	// Notification callbacks can register another listener during dispatch.
+	if (m_listenerOrderDirty && !m_listeners.IsNotifying())
+	{
+		m_listeners.StableSort([](const IInputEventListener* lhs, const IInputEventListener* rhs)
+		{
+			return lhs->GetPriority() > rhs->GetPriority();
+		});
+		m_listenerOrderDirty = false;
+	}
 }
 
 void CBaseInput::RemoveEventListener(IInputEventListener* pListener)
@@ -556,6 +555,7 @@ bool CBaseInput::SendEventToListeners(const SInputEvent& event)
 	bool bInputBlocked = ShouldBlockInputEventPosting(e.keyId, e.deviceType, e.deviceIndex);
 	if (!bInputBlocked)
 	{
+		UpdateListenerOrder();
 		// Send this event to all listeners until the first one returns true.
 		for (TInputEventListeners::Notifier notifier(m_listeners); notifier.IsValid(); notifier.Next())
 		{
@@ -586,6 +586,7 @@ bool CBaseInput::SendEventToListeners(const SUnicodeEvent& event)
 			return false;
 	}
 
+	UpdateListenerOrder();
 	// Send this event to all listeners until the first one returns true.
 	for (TInputEventListeners::Notifier notifier(m_listeners); notifier.IsValid(); notifier.Next())
 	{

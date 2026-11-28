@@ -1,0 +1,5 @@
+<Styles version="2" font="%ENGINE%/Fonts/VeraMono.ttf">
+ <Style id="title" textColor="#FFFFFF" fontSize="32" letterSpacing="3"/>
+ <Style id="navigation" color="#30363A" hoverColor="#424B50" pressedColor="#6F490C"
+  focusedColor="#735B11" textColor="#FFF2AD" stateDuration="0.08" margin="0,0,5,0" mask="rounded" maskRadius="8"/>
+</Styles>

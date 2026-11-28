@@ -1,0 +1,7 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="62c4ea16-39c2-4764-a49f-aad8ecbdd2e8">
+ <Files><File path="Inventory.uicanvas"/></Files>
+ <Dependencies>
+  <Path usageCount="1">UI/Menu.uistyle</Path>
+  <Path usageCount="1">UI/Widgets/InventoryTile.uiwidget</Path>
+ </Dependencies>
+</AssetMetadata>

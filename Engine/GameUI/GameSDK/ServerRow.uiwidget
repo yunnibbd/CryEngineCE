@@ -1,0 +1,15 @@
+<Canvas version="2" requiredLocales="zh-CN" size="674,38" scale="expand" backdrop="#00000000">
+ <Panel id="row" anchorMax="1,1" layout="horizontal" gap="8" padding="5,2,5,2" color="#00000000">
+  <Label id="server" size="150,34" flex="1" fontSize="18" textColor="#F5F5F5" bind="row.text" bindType="text" />
+  <Label id="map" size="120,34" fontSize="17" textColor="#F5F5F5" bind="row.map" bindType="text" />
+  <Label id="players" size="70,34" fontSize="17" textColor="#F5F5F5" bind="row.players" bindType="text" />
+  <Label id="ping" size="64,34" fontSize="17" textColor="#F5F5F5" bind="row.ping" bindType="text" />
+  <ToggleButton id="favorite" size="78,34" color="#00000000" hoverColor="#002F3FAA" pressedColor="#006079" checkedColor="#005771" focusStroke="0" hoverTextColor="#00A3CE" focusedTextColor="#00A3CE"
+                text="Star" checkedText="Starred" fontSize="15" bind="row.favorite" bindType="toggle" action="favoriteServer">
+   <Translation locale="zh-CN" text="收藏" checkedText="已收藏" />
+  </ToggleButton>
+  <Button id="join" size="64,34" color="#00000000" hoverColor="#002F3FAA" pressedColor="#006079" focusStroke="0" hoverTextColor="#00A3CE" focusedTextColor="#00A3CE" text="Join" fontSize="15" action="joinRow">
+   <Translation locale="zh-CN" text="加入" />
+  </Button>
+ </Panel>
+</Canvas>

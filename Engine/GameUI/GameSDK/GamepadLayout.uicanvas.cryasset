@@ -1,0 +1,16 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="87d7347c-e4ec-5cf0-9c65-8334b25f6860">
+ <Files>
+  <File path="GamepadLayout.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDK/FrontEndBackdrop.uicanvas</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/PC_OnFoot.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/PC_Vehicle.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/PS4_OnFoot.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/PS4_Vehicle.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Xbox_OnFoot.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/Xbox_Vehicle.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/Menu.uistyle</Path>
+ </Dependencies>
+</AssetMetadata>

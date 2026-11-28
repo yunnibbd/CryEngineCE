@@ -8,6 +8,7 @@
 #include "GameRulesModules/IGameRulesModulesManager.h"
 #include "GameRulesModules/GameRulesModulesManager.h"
 #include <ILevelSystem.h>
+#include <CryString/CryPath.h>
 #include <CryString/NameCRCHelper.h>
 #include "GameCVars.h"
 #include "PlaylistManager.h"
@@ -63,10 +64,26 @@ namespace GameLobbyData
 		const int levelCount = pLevelSystem->GetLevelCount();
 		for(int i = 0; i < levelCount; i++)
 		{
-			const char* name = pLevelSystem->GetLevelInfo(i)->GetName();
-			if(ConvertMapToHash(name) == hash)
+			const ILevelInfo* level = pLevelSystem->GetLevelInfo(i);
+			const char* name = level->GetName();
+			if (ConvertMapToHash(name) == hash)
 			{
 				return name;
+			}
+			if (const char* path = level->GetPath())
+			{
+				string normalized = PathUtil::ToUnixPath(path);
+				normalized.MakeLower();
+				size_t relativeStart = 7;
+				if (normalized.compare(0, 7, "levels/") != 0)
+				{
+					const size_t marker = normalized.find("/levels/");
+					if (marker == string::npos)
+						continue;
+					relativeStart = marker + 8;
+				}
+				if (ConvertMapToHash(normalized.c_str() + relativeStart) == hash)
+					return path + relativeStart;
 			}
 		}
 		for(int i = 0; i < levelCount; i++)

@@ -658,14 +658,12 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 
 	// Read resource
 	const std::unique_ptr<byte[]> pData = std::move(decompressedDataAndSize.first);
-	const int32 dataSize = static_cast<int32>(decompressedDataAndSize.second);
-	auto cacheItemHeader = pData ? *reinterpret_cast<const SShaderCacheHeaderItem*>(pData.get()) : SShaderCacheHeaderItem{};
-	CRY_ASSERT(dataSize && pData);
-	// Bad bad shader (invalid size, data or uncompiled stub entry)
-	if (dataSize <= sizeof(SShaderCacheHeaderItem) || !pData || cacheItemHeader.m_Class == 255)
+	const size_t dataSize = decompressedDataAndSize.second;
+	if (!pData || dataSize <= sizeof(SShaderCacheHeaderItem))
 		return {};
-
-	CRY_ASSERT(this->m_eSHClass == cacheItemHeader.m_Class);
+	auto cacheItemHeader = *reinterpret_cast<const SShaderCacheHeaderItem*>(pData.get());
+	if (cacheItemHeader.m_Class != m_eSHClass)
+		return {};
 
 	// Create fake instance
 	SHWSInstance instance = {};
@@ -678,8 +676,11 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 
 	std::vector<SCGBind> bindsFromCache;
 	const byte* pShaderData = pData.get() + sizeof(SShaderCacheHeaderItem);
-	const byte* pBuf = mfBindsFromCache(bindsFromCache, cacheItemHeader.m_nInstBinds, pShaderData);
-	const auto nSize = dataSize - sizeof(SShaderCacheHeaderItem) - std::distance(pBuf, pShaderData);
+	const byte* pEnd = pData.get() + dataSize;
+	const byte* pBuf = mfBindsFromCache(bindsFromCache, cacheItemHeader.m_nInstBinds, pShaderData, pEnd);
+	if (!pBuf || pBuf == pEnd || pEnd - pBuf > UINT32_MAX)
+		return {};
+	const uint32 nSize = static_cast<uint32>(pEnd - pBuf);
 
 	// Store whole binary for vertex shaders and other vertex properties, as they are special that way (and need the binary for generating input layout).
 	std::unique_ptr<byte[]> pVertexShaderBinary;
@@ -690,13 +691,6 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 
 	if (!gRenDev->IsShaderCacheGenMode())
 	{
-		// Upload to device
-		if (!mfUploadHW(&instance, pBuf, nSize, pFX, 0))
-		{
-			CRY_ASSERT(false, "CHWShader_D3D::mfShaderEntryFromCache(): mfUploadHW() failed!");
-			return {};
-		}
-
 		// Reflect binds
 		void* pShaderReflBuf = nullptr;
 		HRESULT hr = D3DReflection(pBuf, nSize, IID_D3DShaderReflection, &pShaderReflBuf);
@@ -711,6 +705,11 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 			mfCreateBinds(bindVars, pShaderReflection, (std::size_t)nSize);
 
 		SAFE_RELEASE(pShaderReflection);
+		if (!mfUploadHW(&instance, pBuf, nSize, pFX, 0))
+		{
+			CRY_ASSERT(false, "CHWShader_D3D::mfShaderEntryFromCache(): mfUploadHW() failed!");
+			return {};
+		}
 
 		// Vertex shenanigans
 		if (instance.m_eClass == EHWShaderClass::eHWSC_Vertex)
@@ -821,10 +820,9 @@ void CHWShader_D3D::mfPrecacheAllCombinations(CShader* pFX, CResFileOpenScope& r
 		auto it = std::lower_bound(entries.begin(), entries.end(), offset, entries_pred);
 		CRY_ASSERT(it != entries.end() && std::get<0>(*it) == offset, "CHWShader_D3D::mfPrecacheAllCombinations(): Duplicate entry not found!");
 
-		// Add duplicate entry
-		const auto ptr = std::get<1>(*it);
-		if (it != entries.end() && std::get<0>(*it) == offset && ptr)
-			devCache.insert(std::make_pair(p.second, SHWShaderCache::deviceShaderCacheValue{ ptr }));
+		// A failed or unavailable original must not be added as an alias.
+		if (it != entries.end() && std::get<0>(*it) == offset && std::get<1>(*it))
+			devCache.insert(std::make_pair(p.second, SHWShaderCache::deviceShaderCacheValue{ std::get<1>(*it) }));
 	}
 }
 

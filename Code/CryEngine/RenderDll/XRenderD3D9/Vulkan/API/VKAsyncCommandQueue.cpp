@@ -63,7 +63,7 @@ void CAsyncCommandQueue::SPresentBackbuffer::Process(const STaskArgs& args)
 	Info.pImageIndices      = &Index;
 	// *INDENT-ON*
 
-	*pPresentResult = vkQueuePresentKHR(args.pCommandListPool->GetVkCommandQueue(), &Info);
+	pPresentResult->store(vkQueuePresentKHR(args.pCommandListPool->GetVkCommandQueue(), &Info), std::memory_order_relaxed);
 
 	CryInterlockedDecrement(args.QueueFramesCounter);
 }
@@ -169,7 +169,7 @@ void CAsyncCommandQueue::SyncAdapters(VkFence pFence, const UINT64 FenceValue)
 void CAsyncCommandQueue::Present(
 	VkSwapchainKHR SwapChain, UINT Index,
 	INT NumPendingWSemaphores, VkSemaphore const* pPendingWSemaphoreHeap,
-	VkResult* pPresentResult)
+	std::atomic<VkResult>* pPresentResult)
 {
 	CryInterlockedIncrement(&m_QueuedFramesCounter);
 
@@ -181,8 +181,8 @@ void CAsyncCommandQueue::Present(
 	task.Data.PresentBackbuffer.Index = Index;
 	task.Data.PresentBackbuffer.pPresentResult = pPresentResult;
 
-	task.Data.ExecuteCommandList.NumWaitableSemaphores = NumPendingWSemaphores;
-	memcpy(task.Data.ExecuteCommandList.WaitableSemaphores, pPendingWSemaphoreHeap, NumPendingWSemaphores * sizeof(VkSemaphore));
+	task.Data.PresentBackbuffer.NumWaitableSemaphores = NumPendingWSemaphores;
+	memcpy(task.Data.PresentBackbuffer.WaitableSemaphores, pPendingWSemaphoreHeap, NumPendingWSemaphores * sizeof(VkSemaphore));
 
 	AddTask<SPresentBackbuffer>(task);
 

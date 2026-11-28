@@ -760,29 +760,24 @@ bool CMatInfo::SetGetMaterialParamVec3(const char* sParamName, Vec3& v, bool bGe
 
 void CMatInfo::SetTexture(int textureId, int textureSlot)
 {
-	ITexture* pTexture = gEnv->pRenderer->EF_GetTextureByID(textureId);
-	if (pTexture)
-	{
-		ITexture*& pTex = m_shaderItem.m_pShaderResources->GetTexture(textureSlot)->m_Sampler.m_pITex;
-		SAFE_RELEASE(pTex);
-		pTex = pTexture;
+	if (!m_shaderItem.m_pShaderResources || textureSlot < 0 || textureSlot >= EFTT_MAX)
+		return;
+	SEfResTexture* sampler = m_shaderItem.m_pShaderResources->GetTexture(textureSlot);
+	ITexture* texture = gEnv->pRenderer->EF_GetTextureByID(textureId);
+	if (!sampler || !texture || sampler->m_Sampler.m_pITex == texture)
+		return;
 
-		gEnv->pRenderer->ForceUpdateShaderItem(&m_shaderItem, this);
-	}
+	// The renderer lookup borrows the texture. The material sampler releases its own reference.
+	texture->AddRef();
+	SAFE_RELEASE(sampler->m_Sampler.m_pITex);
+	sampler->m_Sampler.m_pITex = texture;
+	gEnv->pRenderer->ForceUpdateShaderItem(&m_shaderItem, this);
 }
 
 void CMatInfo::SetSubTexture(int textureId, int subMaterialSlot, int textureSlot)
 {
-	ITexture* pTexture = gEnv->pRenderer->EF_GetTextureByID(textureId);
-	if (pTexture)
-	{
-		if (IMaterial* pSubMtl = GetSubMtl(subMaterialSlot))
-		{
-			ITexture*& pTex = pSubMtl->GetShaderItem().m_pShaderResources->GetTexture(textureSlot)->m_Sampler.m_pITex;
-			SAFE_RELEASE(pTex);
-			pTex = pTexture;
-		}
-	}
+	if (IMaterial* subMaterial = GetSubMtl(subMaterialSlot))
+		subMaterial->SetTexture(textureId, textureSlot);
 }
 
 //////////////////////////////////////////////////////////////////////////

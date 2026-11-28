@@ -1,0 +1,11 @@
+<AssetMetadata version="0" type="GameUICanvas" guid="799bac6b-0f74-5183-920b-08eb5f78d54f">
+ <Files>
+  <File path="Hud.uicanvas" />
+ </Files>
+ <Dependencies>
+  <Path usageCount="1">%ENGINE%/Fonts/NotoSans-Regular.ttf</Path>
+  <Path usageCount="4">%ENGINE%/GameUI/GameSDKArt/HudReticlePistol.dds</Path>
+  <Path usageCount="3">%ENGINE%/GameUI/GameSDKArt/HudReticleRifle.dds</Path>
+  <Path usageCount="1">%ENGINE%/GameUI/GameSDKArt/HudReticleShotgun.dds</Path>
+ </Dependencies>
+</AssetMetadata>

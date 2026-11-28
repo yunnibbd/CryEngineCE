@@ -427,15 +427,17 @@ void CCryAction::StaticSetPbClEnabled(IConsoleCmdArgs* pArgs)
 	GameWarning("PunkBuster client will be %s for the next MP session", m_pThis->m_pbClEnabled ? "enabled" : "disabled");
 }
 
-uint16 ChooseListenPort()
+uint16 ChooseListenPort(bool hasGameSession = false)
 {
-	if (gEnv->bMultiplayer)
+	if (gEnv->bMultiplayer || hasGameSession)
 	{
 		if (gEnv->pLobby)
 		{
 			if (gEnv->pLobby->GetLobbyService() != nullptr)
 			{
-				return gEnv->pLobby->GetLobbyParameters().m_listenPort;
+				const uint16 port = gEnv->pLobby->GetLobbyParameters().m_listenPort;
+				if (port != 0)
+					return port;
 			}
 		}
 	}
@@ -776,8 +778,8 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 		}
 
 		params.pContextParams = &ctx;
-		params.port = ChooseListenPort();
 		params.session = CCryAction::GetCryAction()->GetIGameSessionHandler()->GetGameSessionHandle();
+		params.port = ChooseListenPort(server && params.session != CrySessionInvalidHandle);
 
 		if (!CCryAction::GetCryAction()->GetIGameRulesSystem()->GetCurrentGameRules())
 		{

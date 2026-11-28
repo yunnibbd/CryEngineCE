@@ -7,8 +7,8 @@
 #include "HyperGraph/FlowGraphManager.h"
 #include "HyperGraph/FlowGraphNode.h"
 #include "HyperGraphEditorWnd.h"
-#include "FlowGraphTreeBranchRenderer.h"
 
+#include <Controls/TreeBranchRenderer.h>
 #include <CryIcon.h>
 
 #include <QCursor>
@@ -85,7 +85,7 @@ CHyperGraphComponentsReportCtrl::CHyperGraphComponentsReportCtrl(QWidget* pParen
 void CHyperGraphComponentsReportCtrl::drawBranches(QPainter* pPainter, const QRect& rect, const QModelIndex& index) const
 {
 	QTreeWidget::drawBranches(pPainter, rect, index);
-	FlowGraphTreeBranchRenderer::Draw(*this, pPainter, rect, index, QColor(104, 215, 142), Qt::SolidLine, false);
+	TreeBranchRenderer::DrawGreen(*this, pPainter, rect, index);
 }
 
 void CHyperGraphComponentsReportCtrl::SetSearchKeyword(const QString& keyword)

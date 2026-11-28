@@ -141,6 +141,17 @@ public:
 	//! \return True if currently in the process of notifying listeners.
 	inline bool IsNotifying() const;
 
+	//! Reorders the listeners between notifications, preserving order among equal listeners.
+	template<typename Compare>
+	inline void StableSort(const Compare& compare)
+	{
+		CRY_ASSERT(!IsNotifying());
+		std::stable_sort(m_listeners.begin(), m_listeners.end(), [&compare](const ListenerRecord& lhs, const ListenerRecord& rhs)
+		{
+			return compare(lhs.m_pListener, rhs.m_pListener);
+		});
+	}
+
 	//! Invokes the provided functor f once witho each listener in the set.
 	template<typename TFunctor>
 	inline void ForEachListener(const TFunctor& f);
