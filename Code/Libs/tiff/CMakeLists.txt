@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.6)
 
 start_sources()
-# -- tiff.waf_files --
 
 sources_platform(WINDOWS)
 add_sources("NoUberFile"

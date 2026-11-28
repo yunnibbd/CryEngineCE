@@ -1171,7 +1171,6 @@ function(CryPipelineModule target)
 	apply_compile_settings()	
 endfunction()
 
-# WAF features
 function(use_qt_modules)
 	set(_QT_MODULES ${ARGN})
 	foreach(MODULE ${_QT_MODULES})

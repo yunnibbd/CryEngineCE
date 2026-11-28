@@ -4,12 +4,11 @@ Instructions on getting started with Git can be found [here](https://docs.cryeng
    
    
 ## Building
-CRYENGINE uses the CMake project generation and build tools. For more information please visit the [CMake Documentation](https://docs.cryengine.com/display/CEPROG/CMake).
-In order to compile, you will need to install:
-Visual Studio 2017, 2019 or 2022 with
+CRYENGINE uses CMake. Maintain each module's source files and platform conditions in its `CMakeLists.txt`.
+For Windows, install Visual Studio with
+
 * Desktop Development with C++ Package
 * Optional Windows SDK 10.0.20348.0
-* Optional C++ MFC for your build tools (Required by Sandbox)
 * [FBX SDK (2016.1)](https://images.autodesk.com/adsk/files/fbx20161_fbxsdk_vs2015_win0.exe) (Required by Sandbox)
    
    
@@ -32,6 +31,29 @@ Steps:
     3. Modify the line `"name": "CRYENGINE 5.7",` to something memorable. For example: `"name": "CRYENGINE 5.7 - GitHub No.1",`
     
 **Note:** The generated Visual Studio solution file will be located at `solutions_cmake/win64/CRYENGINE_Win64.sln`
+
+### Command-line builds
+
+Run these commands from the repository root after installing the platform SDK dependencies. The default build includes the engine modules and plug-ins used by the Launcher. Enable `PROJECT_CRYENGINE_GAMESDK` to build the sample game module too. Running GameSDK requires the matching game assets and project descriptor.
+
+This Windows build uses Visual Studio 2022 x64 and includes Sandbox.
+
+```powershell
+cmake -S . -B solutions_cmake/win64 -G "Visual Studio 17 2022" -A x64 -DPROJECT_CRYENGINE_GAMESDK=ON -DOPTION_SANDBOX=ON
+cmake --build solutions_cmake/win64 --config Profile --parallel
+```
+
+The Ubuntu x86-64 build uses Ninja, Clang and the Linux SDK dependencies.
+
+```sh
+cmake -S . -B solutions_cmake/linux64 -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/Tools/CMake/toolchain/linux/Linux_Clang.cmake" \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DPROJECT_CRYENGINE_GAMESDK=ON -DOPTION_SANDBOX=OFF
+cmake --build solutions_cmake/linux64 --parallel
+```
+
+The Launcher targets are `WindowsLauncher` and `LinuxLauncher`. Both produce `GameLauncher`. The game module is `CryGameSDK`. Build the Windows editor with the `Profile` configuration. When building for an older Ubuntu release using a sysroot, set `CRY_SDL2_LINUX_RUNTIME` to the SDL2 shared library from that sysroot.
    
 ## Branches
 - The `Release` branch provides stable snapshots of the Engine. Most of the commits to this branch are [tagged](https://github.com/CRYTEK/CRYENGINE/releases).

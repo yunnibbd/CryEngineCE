@@ -1,5 +1,3 @@
-#START-FILE-LIST
-
 start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"
@@ -23,7 +21,6 @@ add_sources("NoUberFile"
 )
 
 end_sources()
-#END-FILE-LIST
 
 CryEngineModule(qpOASES SOLUTION_FOLDER "Libs" FORCE_SHARED)
 

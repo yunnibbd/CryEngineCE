@@ -8,8 +8,8 @@ python Tools/CI/check_mfc_free.py Code/Sandbox/Plugins/EditorUDR
 python Tools/CI/check_mfc_free.py ModuleA ModuleB/CMakeLists.txt
 ```
 
-It recursively scans C/C++ headers and sources, resource scripts, CMake files,
-and `wscript`. Common vendor directories such as `Code/SDKs`, `thirdparty`,
+It recursively scans C/C++ headers and sources, resource scripts, and CMake files.
+Common vendor directories such as `Code/SDKs`, `thirdparty`,
 `vendor`, and `external` are skipped. Add another exclusion with
 `--exclude-dir generated`; use `--no-default-excludes` when vendor code must be
 checked explicitly.

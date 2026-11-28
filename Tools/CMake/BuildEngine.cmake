@@ -611,8 +611,6 @@ cry_create_python_validation_target(check_atl_free
 	"${CRYENGINE_DIR}/Code/CryEngine"
 	"${CRYENGINE_DIR}/Code/Sandbox"
 	"${CRYENGINE_DIR}/Code/Tools/RC"
-	"${CRYENGINE_DIR}/Code/Tools/waf-1.7.13/crywaflib/mscv_helper.py"
-	"${CRYENGINE_DIR}/Code/Tools/waf-1.7.13/waflib/Tools/msvc.py"
 	"${CRYENGINE_DIR}/Editor/Python/windows/Lib/site-packages/setuptools/msvc.py"
 	"${CRYENGINE_DIR}/Tools/CMake/CommonMacros.cmake"
 	"${CRYENGINE_DIR}/Tools/CMake/BuildEngine.cmake"
@@ -637,8 +635,7 @@ set(LEGACY_ADOBE_UI_CHECK_ROOTS
 	"${CRYENGINE_DIR}/Code/Tools"
 	"${CRYENGINE_DIR}/Tools"
 	"${CRYENGINE_DIR}/Engine"
-	"${CRYENGINE_DIR}/Templates"
-	"${CRYENGINE_DIR}/_WAF_")
+	"${CRYENGINE_DIR}/Templates")
 
 cry_create_python_validation_target(check_legacy_adobe_ui_ratchet
 	"${CRYENGINE_DIR}/Tools/CI/check_legacy_adobe_ui_free.py"

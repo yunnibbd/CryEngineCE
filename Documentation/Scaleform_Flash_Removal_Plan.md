@@ -4,6 +4,8 @@
 
 本文档定义在 `remove_scaleform` 分支上，从 CryEngine 引擎源码、公共 ABI、运行时、编辑器、构建系统、工具链、引擎模板、引擎资源规则和发布产物中完全移除 Autodesk Scaleform、GFx 与 Adobe Flash 技术栈的实施方案。
 
+以下历史记录中的 Waf 路径对应迁移前的源码。当前构建入口和平台命令见仓库根目录的 [README](../README.md#command-line-builds)。
+
 本方案以现有 `CryFairyGUI + IUIRenderer/UI2D` 为主要替代方向，但不把“FairyGUI 示例能够显示”误认为引擎替代能力已经完整。最终状态必须满足：不安装 Scaleform SDK、不保留 Flash 兼容层、不加载旧 DLL、不识别 SWF/GFx 资产，同时由 Engine 自有验证工程证明编辑器、菜单、HUD、Dialog、世界空间 UI 和视频等引擎级能力可用；这不代表本次要恢复 GameSDK 的具体业务页面。
 
 本文档既是实施计划，也是 `remove_scaleform` 分支的执行状态记录。删除工作按阶段推进；在消费者迁移和替代能力通过验证前，不提前删除其公共 ABI 或 Renderer provider。
@@ -445,8 +447,7 @@ $engineRoots = @(
   'Code/Tools',
   'Tools',
   'Engine',
-  'Templates',
-  '_WAF_'
+  'Templates'
 ) | Where-Object { Test-Path -LiteralPath $_ }
 
 $engineFiles = git ls-files -- $engineRoots
@@ -537,7 +538,7 @@ rg -uuu -n $contentPattern $build `
 | 产品 | Sandbox、Engine 自有验证项目、GameLauncher、Dedicated Server；不包含 GameSDK |
 | Renderer | D3D11、D3D12、Vulkan；支持的平台后续加入 Metal |
 | 平台 | Windows 必过；Linux/macOS 在目标平台 CI 上配置并构建可支持目标 |
-| 工具链 | CMake 主轴；若仍承诺 Waf，则 Waf configure/generate/build 也必须通过 |
+| 工具链 | 用 CMake 配置、生成并构建目标 |
 
 `Release` 只验证实际 Release 产品目标。Sandbox 的原始工程设计依赖仅在非 `_RELEASE` 下存在的 Editor API，因此本仓库支持的 Sandbox 配置是 Debug/Profile；不得为了填矩阵而把这类 Editor API 临时塞进 Release。Release 轴由 WindowsLauncher、DedicatedLauncher、CEVPlayer、FairyGUIUnitTest 和三个 Renderer 目标承担。
 
@@ -590,7 +591,7 @@ Get-ChildItem -LiteralPath bin -Recurse -File | Where-Object {
 | FlowGraph 持有旧 UI 对象 | 关闭/重载时 UAF | 保持先释放 FlowSystem、再销毁 UI Runtime 的顺序 |
 | 旧节点/资产被静默忽略 | 关卡能打开但行为缺失 | 提供迁移器或带文件/节点定位的硬错误 |
 | 假 `OPTION_SCALEFORM=OFF` | CI 误判完成 | 扫描全新生成项目、二进制和 PAK，不相信变量值 |
-| Waf/CMake 双源不一致 | 重新生成后旧代码复活 | 先改 Waf/`.waf_files`，再生成并 diff CMake |
+| 模块文件表残留旧源码 | 重新配置时引用已移除文件 | 直接维护模块的 `CMakeLists.txt`，用全新构建目录核对生成结果 |
 | 误删共享依赖 | RC、Renderer 或其他插件构建失败 | 按实际 link graph 删除，只移除 Scaleform 专用接线 |
 | 错误假设 CEVPlayer 能播放 USM，或把 `.usm` 全删 | IntroMovie 无法播放或视频功能回归 | 明确选择转码 WebM、合法原生 USM 解码器或删除功能；当前 CEVPlayer 只支持 WebM |
 | FairyGUI demo 被当成引擎能力完成 | 输入、IME、RTT、PAK 等晚期暴雷 | 阶段 1 使用 Engine 自有验证工程覆盖菜单/HUD/RTT/视频，不修改 GameSDK 资产 |

@@ -1,7 +1,4 @@
-#START-FILE-LIST
-
 start_sources()
-# -- editor.waf_files --
 sources_platform(ALL)
 add_sources("Editor_Uber_AI.cpp"
 	SOURCE_GROUP "AI"
@@ -1464,7 +1461,6 @@ add_sources("NoUberFile" SOURCE_GROUP "Manifest"
 )
 
 end_sources()
-#END-FILE-LIST
 
 # Rename the manifest so cmake will use it as such
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/editor_manifest.xml" "${CMAKE_CURRENT_BINARY_DIR}/editor.manifest" COPYONLY)

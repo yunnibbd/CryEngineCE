@@ -1,5 +1,3 @@
-#START-FILE-LIST
-
 start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"
@@ -19,7 +17,6 @@ add_sources("NoUberFile"
 	)
 
 end_sources()
-#END-FILE-LIST
 
 CryEngineStaticModule(Detours SOLUTION_FOLDER "Libs" MSVC_PERMISSIVE)
 target_compile_options(${THIS_PROJECT} PRIVATE /W4 /WX /Zi /MT /Gy /Gm- /Zl /Od)

@@ -1,5 +1,3 @@
-# -- python.waf_files --
-
 start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"

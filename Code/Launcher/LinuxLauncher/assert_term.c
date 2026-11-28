@@ -53,8 +53,7 @@ int main(int argc, char ** argv)
 	};
 	
 	/* Get Window Limits */
-	int row, col;
-	getmaxyx(stdscr,row,col);
+	const int col = getmaxx(stdscr);
 	
 	/* Create Form */
 	

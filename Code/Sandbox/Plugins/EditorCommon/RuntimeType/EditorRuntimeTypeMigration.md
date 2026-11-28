@@ -82,7 +82,7 @@ contract exactly once.
 
 All four dialog translation units compile outside the Sandbox PCH with `_AFXDLL`
 undefined. Their sources and headers run through `check_mfc_free.py` before every
-Sandbox build, with equivalent Waf source settings retained for legacy builds.
+Sandbox build.
 `CryEdit.rc` is UTF-8 without BOM and declares code page 65001 so future resource
 cleanup does not require legacy ANSI file handling.
 

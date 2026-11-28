@@ -1,6 +1,5 @@
 #pragma once
 
-//May be defined in waf file
 #ifndef NOT_USE_CRY_MEMORY_MANAGER
 #define NOT_USE_CRY_MEMORY_MANAGER
 #endif 

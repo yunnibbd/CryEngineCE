@@ -34,7 +34,7 @@ SCANNED_SUFFIXES = frozenset(
         ".cmake",
     }
 )
-SCANNED_NAMES = frozenset({"cmakelists.txt", "wscript"})
+SCANNED_NAMES = frozenset({"cmakelists.txt"})
 
 # Directory names are matched case-insensitively.  Explicitly passed files are
 # still scanned, even when they live below one of these directories.
@@ -432,7 +432,7 @@ def scan_paths(
 def _create_argument_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
-            "Check selected first-party C/C++/RC/CMake/wscript files for MFC and "
+            "Check selected first-party C/C++/RC/CMake files for MFC and "
             "ToolkitPro dependencies."
         ),
         epilog=(

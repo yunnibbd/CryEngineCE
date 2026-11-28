@@ -1,5 +1,4 @@
 start_sources()
-# -- SamplePlugin.waf_files --
 sources_platform(ALL)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Plugin"
@@ -30,7 +29,6 @@ add_sources("NoUberFile"
 )
 
 end_sources()
-#END-FILE-LIST
 
 set(SUPPORTED_PLATFORM YES)
 

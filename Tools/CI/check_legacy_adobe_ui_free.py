@@ -59,14 +59,13 @@ TEXT_SUFFIXES = frozenset(
         ".ninja",
         ".yaml",
         ".yml",
-        ".waf_files",
         ".cfx",
         ".ext",
         ".shader",
         ".thread_config",
     }
 )
-TEXT_NAMES = frozenset({"cmakelists.txt", "wscript", "waf_files", "makefile"})
+TEXT_NAMES = frozenset({"cmakelists.txt", "makefile"})
 LEGACY_ASSET_SUFFIXES = frozenset({".swf", ".gfx", ".fla", ".as", ".jsfl", ".swd"})
 
 DEFAULT_EXCLUDED_DIRS = (
@@ -104,6 +103,10 @@ SELF_EXCLUDED_FILES = frozenset(
 
 # Exclusion declarations reject obsolete inputs during packaging.
 PACKAGING_EXCLUSIONS = {
+    "tools/cryversionselector/release_project.py": re.compile(
+        r'(?m)^RETIRED_UI_(?:MODULES = \("[a-z0-9_]+"(?:, "[a-z0-9_]+")*\)'
+        r'|TYPES = \{"\.[a-z0-9]+"(?:, "\.[a-z0-9]+")*\})[ \t]*\r?$'
+    ),
     "tools/cryversionselector/rc_jobs/game_assets.xml": re.compile(
         r'(?m)^[ \t]*<Properties LegacyUIAssets="[^"\n]*" />[ \t]*\r?$'
     ),

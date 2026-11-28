@@ -3,12 +3,18 @@ start_sources()
 sources_platform(LINUX)
 
 add_sources("NoUberFile"
+	PROJECTS LinuxLauncher
 	SOURCE_GROUP "Header Files"
 		"StdAfx.h"
 		"assert.h"
 	SOURCE_GROUP "Source Files"
 		"Assert.cpp"
 		"Main.cpp"
+)
+add_sources("NoUberFile"
+	PROJECTS assert_term
+	SOURCE_GROUP "Source Files"
+		"assert_term.c"
 )
 end_sources()
 
@@ -63,6 +69,10 @@ if(LINUX)
 			-Wno-switch
 		)
     endif()
+	# CryAssert starts this helper in a separate terminal.
+	CryConsoleApplication(assert_term SOLUTION_FOLDER "Launcher")
+	target_link_libraries(assert_term PRIVATE menuw formw ncursesw)
+	add_dependencies(LinuxLauncher assert_term)
 else()
 	CryFileContainer(LinuxLauncher SOLUTION_FOLDER "Launcher")
 endif()

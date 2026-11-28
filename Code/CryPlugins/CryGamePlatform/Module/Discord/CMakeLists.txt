@@ -12,7 +12,6 @@ endif()
 
 start_sources()
 
-# -- discord.waf_files --
 sources_platform(WINDOWS)
 add_sources("CryGamePlatform_Discord_uber_0.cpp"
 	SOURCE_GROUP "Root"

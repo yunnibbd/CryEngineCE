@@ -7,7 +7,6 @@ set(crashrpt_dir "${SDK_DIR}/CrashRpt/1403")
 # Create the list of source files
 start_sources()
 
-# -- crashrpt.waf_files --
 sources_platform(WINDOWS)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Root"

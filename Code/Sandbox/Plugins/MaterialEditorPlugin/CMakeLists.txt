@@ -1,7 +1,4 @@
-#START-FILE-LIST
-
 start_sources()
-# -- MaterialEditor.waf_files --
 sources_platform(ALL)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Root"
@@ -27,7 +24,6 @@ add_sources("Editor_Uber_MaterialEditorPlugin.cpp"
 )
 
 end_sources()
-#END-FILE-LIST
 
 CryEditorPlugin(MaterialEditorPlugin PCH "StdAfx.cpp" SOLUTION_FOLDER "Sandbox/Plugins" DISABLE_MFC)
 

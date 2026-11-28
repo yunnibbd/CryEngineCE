@@ -46,7 +46,7 @@ macro(configure_android_build)
 	file(MAKE_DIRECTORY "${apk_folder}/build")
 
 		
-	# TODO: implement process_android_java_files from waf compile rules
+	# TODO: Add Java source processing for Android.
 
 	#Generate APK manifest
 	file(WRITE "${apk_folder}/AndroidManifest.xml" 

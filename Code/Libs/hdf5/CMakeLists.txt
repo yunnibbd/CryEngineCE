@@ -1,7 +1,6 @@
 cmake_minimum_required(VERSION 3.6)
 
 start_sources()
-# -- hdf5.waf_files --
 sources_platform(WIN32)
 add_sources("NoUberFile"
 	PROJECTS hdf5
@@ -439,7 +438,6 @@ add_sources("NoUberFile"
 		"${SDK_DIR}/hdf5/hl/src/hdf5_hl.h"
 )
 
-# -- h5libsettings.waf_files --
 sources_platform(ALL)
 add_sources("NoUberFile"
 	PROJECTS H5LibSettings
@@ -447,7 +445,6 @@ add_sources("NoUberFile"
 	    "${SDK_DIR}/hdf5/src/H5make_libsettings.c"
 )
 
-# -- h5detect.waf_files --
 sources_platform(ALL)
 add_sources("NoUberFile"
 	PROJECTS H5Detect
@@ -456,7 +453,6 @@ add_sources("NoUberFile"
 )
 
 end_sources()
-#END-FILE-LIST
 
 if(WIN32)
 	set(DISABLE_WARNINGS /W0)
@@ -505,3 +501,32 @@ target_compile_options(${THIS_PROJECT} PRIVATE ${DISABLE_WARNINGS})
 CryConsoleApplication(H5LibSettings SOLUTION_FOLDER "Tools/HDF5")
 target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/hdf5/src" ${PLATFORM_INCLUDE_DIR})
 target_compile_options(${THIS_PROJECT} PRIVATE ${DISABLE_WARNINGS})
+
+# SDK maintenance targets. Normal builds consume the shipped headers and tables.
+set(hdf5_sdk "${SDK_DIR}/hdf5")
+add_custom_target(regenerate_hdf5_headers
+	COMMAND perl "${hdf5_sdk}/bin/make_err" "${hdf5_sdk}/src/H5err.txt"
+	COMMAND perl "${hdf5_sdk}/bin/make_vers" "${hdf5_sdk}/src/H5vers.txt"
+	COMMAND perl "${hdf5_sdk}/bin/make_overflow" "${hdf5_sdk}/src/H5overflow.txt"
+	VERBATIM)
+
+# H5LibSettings reads libhdf5.settings in its working directory.
+set(settings_dir "${CMAKE_CURRENT_BINARY_DIR}/settings/$<CONFIG>")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/libhdf5.settings")
+	set(settings_dir "${CMAKE_CURRENT_SOURCE_DIR}")
+else()
+	file(STRINGS "${PLATFORM_INCLUDE_DIR}/H5pubconf.h" version_line REGEX "^#define H5_PACKAGE_VERSION ")
+	string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" hdf5_version "${version_line}")
+	file(GENERATE OUTPUT "${settings_dir}/libhdf5.settings" CONTENT
+		"HDF5 ${hdf5_version}\nSystem: ${CMAKE_SYSTEM_NAME} ${CMAKE_SYSTEM_PROCESSOR}\nC compiler: ${CMAKE_C_COMPILER_ID} ${CMAKE_C_COMPILER_VERSION}\nConfiguration: $<CONFIG>\n")
+endif()
+
+set(generator_script "${CMAKE_CURRENT_SOURCE_DIR}/../../../Tools/CMake/GenerateSource.cmake")
+add_custom_target(regenerate_hdf5_tables
+	COMMAND "${CMAKE_COMMAND}" "-DGENERATOR=$<TARGET_FILE:H5Detect>"
+		"-DOUTPUT=${PLATFORM_INCLUDE_DIR}/H5Tinit.c" -P "${generator_script}"
+	COMMAND "${CMAKE_COMMAND}" "-DGENERATOR=$<TARGET_FILE:H5LibSettings>"
+		"-DOUTPUT=${PLATFORM_INCLUDE_DIR}/H5lib_settings.c" -P "${generator_script}"
+	DEPENDS H5Detect H5LibSettings
+	WORKING_DIRECTORY "${settings_dir}"
+	VERBATIM)
