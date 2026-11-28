@@ -13,7 +13,6 @@
   },
   "console_variables": {
     "sys_ime": "1",
-    "sys_use_mono": "0",
     "r_WindowType": "0",
     "r_Width": "1280",
     "r_Height": "720",

@@ -530,9 +530,6 @@ add_sources("NoUberFile"
 		"CryMemory/CryPool/PoolAlloc.h"
 		"CryMemory/CryPool/STLWrapper.h"
 		"CryMemory/CryPool/ThreadSafe.h"
-	SOURCE_GROUP "CryMono"
-		"CryMono/IMonoRuntime.h"
-		"CryMono/IManagedBridgeDispatcher.h"
 	SOURCE_GROUP "CryMovie"
 		"CryMovie/IMovieSystem.h"
 		"CryMovie/AnimKey.h"
@@ -1205,7 +1202,7 @@ endmacro()
 install_headers(Cry3DEngine CryAction CryAISystem CryAnimation CryAssert CryAudio)
 install_headers(CryCore CryDynamicResponseSystem CryEntitySystem CryExtension)
 install_headers(CryFlowGraph CryFont CryGame CryInput CryLiveCreate CryLobby CryMath)
-install_headers(CryMemory CryMono CryMovie CryNetwork CryParticleSystem CryPhysics)
+install_headers(CryMemory CryMovie CryNetwork CryParticleSystem CryPhysics)
 install_headers(CryRenderer CrySandbox CryScriptSystem CrySerialization CryString)
 install_headers(CrySystem CryThreading)
 

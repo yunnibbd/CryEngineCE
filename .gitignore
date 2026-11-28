@@ -36,6 +36,8 @@ __pycache__/*
 
 # These are handled elsewhere.
 /Code/SDKs/*
+/Tools/SettingsMgr.exe
+/Tools/SettingsMgr.pdb
 !/Code/SDKs/harfbuzz/
 !/Code/SDKs/harfbuzz/**
 !/Code/SDKs/sheenbidi/

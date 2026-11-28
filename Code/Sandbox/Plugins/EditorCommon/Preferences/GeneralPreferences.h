@@ -28,8 +28,6 @@ struct SEditorFilePreferences : public SPreferencePage
 	SEditorFilePreferences();
 	virtual bool Serialize(yasli::Archive& ar) override;
 
-	bool   openCSharpSolution;
-	string textEditorCSharp;
 	string textEditorScript;
 	string textEditorShaders;
 	string textEditorBspaces;

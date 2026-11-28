@@ -18,8 +18,7 @@ namespace Cry
 		{
 			// C++ plug-in
 			Native = 0,
-			// Mono / C# plug-in
-			Managed
+			Unsupported
 		};
 
 		// Alias for backwards compatibility.
@@ -27,9 +26,7 @@ namespace Cry
 		enum class EPluginType
 		{
 			// C++ plug-in
-			Native = static_cast<int32>(EType::Native),
-			// Mono / C# plug-in
-			Managed = static_cast<int32>(EType::Managed)
+			Native = static_cast<int32>(EType::Native)
 		};
 
 		struct IEventListener
@@ -90,13 +87,11 @@ namespace Cry
 // Registration for cryproject serialization.
 YASLI_ENUM_BEGIN_NESTED(IPluginManager, EType, "PluginType")
 YASLI_ENUM_VALUE_NESTED(IPluginManager, EType::Native, "Native")
-YASLI_ENUM_VALUE_NESTED(IPluginManager, EType::Managed, "Managed")
 YASLI_ENUM_END()
 
 // Backwards compatibility for old projects.
 YASLI_ENUM_BEGIN_NESTED(IPluginManager, EPluginType, "PluginTypeDeprecated")
 YASLI_ENUM_VALUE_NESTED(IPluginManager, EPluginType::Native, "Native")
-YASLI_ENUM_VALUE_NESTED(IPluginManager, EPluginType::Managed, "Managed")
 YASLI_ENUM_END()
 
 }

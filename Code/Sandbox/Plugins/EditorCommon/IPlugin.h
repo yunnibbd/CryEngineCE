@@ -2,7 +2,7 @@
 
 #pragma once
 
-#define SANDBOX_PLUGIN_SYSTEM_VERSION 1
+#define SANDBOX_PLUGIN_SYSTEM_VERSION 2
 
 #include "Commands/ICommandManager.h"
 #include "EditorFramework/TrayArea.h"

@@ -30,25 +30,17 @@ class CryProject:
     def engine_id(self):
         return self.data.get('require', {}).get('engine')
 
-    def is_managed(self):
-        for plugin in self.plugins_list():
-            if 'managed' in plugin.get('type', '').lower():
-                return True
+    def validate_native_plugins(self):
+        for plugin in self.plugins_list() or ():
+            plugin_type = plugin.get("type", "EType::Native")
+            if plugin_type not in ("EType::Native", "EPluginType::Native"):
+                raise ValueError("Unsupported plug-in type {} in {}".format(plugin_type, self.path))
 
-            if plugin.get('guid', '') != '':
-                plugin_file = cryplugin.find(
-                    self.data.get(
-                        'require', []).get('engine', '.'), plugin['guid'])
-                _plugin = cryplugin.CryPlugin()
-                try:
-                    _plugin.load(plugin_file)
-                except Exception:
-                    print("Unable to read plugin file %s" % (plugin_file))
-                    raise
-
-                return not _plugin.isNative()
-
-        return False
+            if plugin.get("guid"):
+                descriptor = cryplugin.CryPlugin()
+                descriptor.load(cryplugin.find(self.engine_id(), plugin["guid"]))
+                if not descriptor.isNative():
+                    raise ValueError("Unsupported plug-in {} in {}".format(plugin["guid"], self.path))
 
     def name(self):
         return self.data.get('info', {}).get('name')

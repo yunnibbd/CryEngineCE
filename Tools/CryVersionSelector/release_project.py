@@ -68,7 +68,6 @@ CONFIGURATION_BUILD_TARGET_LOOKUP = {
 
 # "\\\\?\\" is added to make sure copying doesn't crash on Windows
 # because the path gets too long for some files.
-# This is a requirement to copy the Mono folder on Windows.
 LONG_PATH_PREFIX = "\\\\?\\" if platform.system() == "Windows" else ""
 
 
@@ -121,6 +120,7 @@ def run(project_file):
     bin_path = os.path.normpath(configuration[2])
     include_symbols = configuration[3]
     bit_type = CONFIGURATION_BUILD_TARGET_LOOKUP[config_type]
+    project.validate_native_plugins()
     native_ui = uses_native_game_ui(project)
 
     print("Packaging project {}".format(project.name()))
@@ -149,11 +149,6 @@ def run(project_file):
     task_list.append(("Copying engine binaries...", copy_engine_binaries,
                       engine_path_long, export_path_long, bin_path,
                       include_symbols, native_ui))
-
-    if requires_mono(project, project_path_long):
-        task_list.append((
-            "Copying mono files...", copy_mono_files, engine_path_long,
-            export_path_long))
 
     task_list.append((
         "Copying game binaries...", copy_project_plugins, project,
@@ -350,17 +345,6 @@ def on_rm_error(func, path, exc_info):
     os.unlink(path)
 
 
-def requires_mono(project, project_path):
-    """
-    Returns true if the project requires Mono, false otherwise.
-    """
-    if project.is_managed():
-        return True
-
-    asset_path = os.path.join(project_path, project.asset_dir())
-    return directory_contains_file(asset_path, ["*.cs"])
-
-
 def get_percentage(index, count):
     """
     Returns index / count but as a percentage from 0 - 100.
@@ -451,7 +435,7 @@ def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols, nat
         module = os.path.basename(path).lower().split(".", 1)[0]
         if module.startswith("lib"):
             module = module[3:]
-        if native_ui and module in RETIRED_UI_MODULES:
+        if is_retired_managed_file(path) or (native_ui and module in RETIRED_UI_MODULES):
             continue
         excluded = False
         for pattern in excludes:
@@ -463,24 +447,6 @@ def copy_engine_binaries(engine_path, export_path, rel_dir, include_symbols, nat
         destpath = os.path.normpath(os.path.join(export_path, path))
         os.makedirs(os.path.dirname(destpath), exist_ok=True)
         shutil.copy(os.path.join(engine_path, path), destpath)
-
-
-def copy_mono_files(engine_path, export_path):
-    """
-    Copy mono directory and CRYENGINE C# libraries to export path.
-    """
-    input_bindir = os.path.join(engine_path, 'bin')
-    output_bindir = os.path.join(export_path, 'bin')
-
-    shutil.copytree(os.path.join(input_bindir, 'common'),
-                    os.path.join(output_bindir, 'common'))
-
-    for csharp_file in os.listdir(os.path.join(input_bindir, 'win_x64')):
-        # We've already copied the non-C# libraries, so skip them here.
-        if not fnmatch.fnmatch(csharp_file, 'CryEngine.*.dll'):
-            continue
-        shutil.copyfile(os.path.join(input_bindir, 'win_x64', csharp_file),
-                        os.path.join(output_bindir, 'win_x64', csharp_file))
 
 
 def run_command(command, silent=True):
@@ -556,10 +522,7 @@ def copy_engine_assets(engine_path, export_path, native_ui=False):
     srcpath = os.path.join(engine_path, 'engine')
     dstpath = os.path.join(export_path, 'engine')
 
-    if native_ui:
-        copy_native_ui_paks(srcpath, dstpath)
-    else:
-        copy_directory_contents(srcpath, dstpath, ["*.pak"], ["*.cryasset.pak"])
+    copy_release_paks(srcpath, dstpath, native_ui)
 
 
 def copy_assets(project, project_path, export_path):
@@ -572,10 +535,7 @@ def copy_assets(project, project_path, export_path):
     srcpath = os.path.join(project_path, asset_dir)
     dstpath = os.path.join(export_path, asset_dir)
 
-    if uses_native_game_ui(project):
-        copy_native_ui_paks(srcpath, dstpath)
-    else:
-        copy_directory_contents(srcpath, dstpath, ["*.pak"], ["*.cryasset.pak"])
+    copy_release_paks(srcpath, dstpath, uses_native_game_ui(project))
 
 
 RETIRED_UI_TYPES = {".gfx", ".swf", ".fla", ".as", ".jsfl", ".swd", ".usm", ".fui"}
@@ -588,6 +548,21 @@ def is_retired_ui_asset(name):
     if path.endswith(".cryasset"):
         path = path[:-len(".cryasset")]
     return os.path.splitext(path)[1] in RETIRED_UI_TYPES or path.startswith(RETIRED_UI_FOLDERS)
+
+
+def is_retired_managed_file(name):
+    path = name.replace("\\\\", "/").lower()
+    filename = path.rsplit("/", 1)[-1]
+    if filename.endswith(".cryasset"):
+        filename = filename[:-len(".cryasset")]
+    return (
+        any(part in ("mono", "monodevelop") for part in path.split("/"))
+        or filename.endswith((".cs", ".csproj", ".cs.txt", ".csproj.txt", ".mdb"))
+        or filename == "managedsolutiontemplate.sln.txt"
+        or filename.startswith(("crymonobridge.", "libcrymonobridge.", "mono-2.0", "libmono",
+                                "editorcsharp.", "cryengine.core.", "cryengine.core.ui.",
+                                "cryengine.common.", "cryengine.csharp.", "monoframeworkui."))
+    )
 
 
 def read_cry_pak_entry(pak, entry):
@@ -604,11 +579,11 @@ def read_cry_pak_entry(pak, entry):
     return pak.open(local)
 
 
-def copy_native_ui_paks(src_dir, dst_dir):
+def copy_release_paks(src_dir, dst_dir, native_ui):
     for directory, _, filenames in os.walk(src_dir):
         for name in filenames:
             lower = name.lower()
-            if not lower.endswith(".pak") or lower.endswith(".cryasset.pak") or lower == "editor.pak":
+            if not lower.endswith(".pak") or lower.endswith(".cryasset.pak") or (native_ui and lower == "editor.pak"):
                 continue
             source = os.path.join(directory, name)
             destination = os.path.join(dst_dir, os.path.relpath(source, src_dir))
@@ -616,7 +591,9 @@ def copy_native_ui_paks(src_dir, dst_dir):
                 continue
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             with ZipFile(source) as pak:
-                retained = [entry for entry in pak.infolist() if not is_retired_ui_asset(entry.filename)]
+                retained = [entry for entry in pak.infolist()
+                            if not is_retired_managed_file(entry.filename)
+                            and not (native_ui and is_retired_ui_asset(entry.filename))]
                 if len(retained) == len(pak.infolist()):
                     shutil.copyfile(source, destination)
                     continue
@@ -768,6 +745,8 @@ def package_assets(project, engine_path, project_path, export_path):
 
 
 def serialize_plugin_for_config(plugin, engine_id, config_path):
+    if not plugin.isNative():
+        raise ValueError("Unsupported plug-in type in {}".format(plugin.path))
     plugins = []
 
     if plugin.dependencies():
@@ -783,10 +762,7 @@ def serialize_plugin_for_config(plugin, engine_id, config_path):
 
     for it in plugin.binaries(config_path):
         serialized_plugin = {}
-        if plugin.isNative():
-            serialized_plugin['type'] = 'EPluginType::Native'
-        else:
-            serialized_plugin['type'] = 'EPluginType::Managed'
+        serialized_plugin['type'] = 'EPluginType::Native'
         serialized_plugin['path'] = os.path.basename(it)
         plugins.append(serialized_plugin)
 
@@ -835,6 +811,7 @@ def create_config(project_file, export_path, config_path, config_type):
 
         project.set_plugin_list(new_plugins)
     native_linux = CONFIGURATION_PLATFORM_LOOKUP[config_type] == 'Linux' and uses_native_game_ui(project)
+    project.data.get("console_variables", {}).pop("sys_use_mono", None)
 
     project.save(dst_file)
 
@@ -987,25 +964,6 @@ def copy_project_plugins(
                 print("Failed to copy plugin file '{}' from {}!".format(
                     path, src_file))
 
-    # Also copy the assembly generated from C# assets
-    asset_assembly = os.path.join("bin", "CRYENGINE.CSharp.dll")
-    src_file = os.path.join(project_path, asset_assembly)
-    if os.path.isfile(src_file):
-        dst_file = os.path.join(export_path, asset_assembly)
-        os.makedirs(os.path.dirname(dst_file), exist_ok=True)
-        shutil.copyfile(src_file, dst_file)
-
-        if include_symbols:
-            src_file = "{}.pdb".format(os.path.splitext(src_file)[0])
-            if os.path.isfile(src_file):
-                dst_file = "{}.pdb".format(os.path.splitext(dst_file)[0])
-                shutil.copyfile(src_file, dst_file)
-            else:
-                src_file = "{}.dll.mdb".format(os.path.splitext(src_file)[0])
-                if os.path.isfile(src_file):
-                    dst_file = "{}.dll.mdb".format(
-                        os.path.splitext(dst_file)[0])
-                    shutil.copyfile(src_file, dst_file)
 
 
 def copy_libs(project, project_path, export_path, bin_path, config, include_symbols):

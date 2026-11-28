@@ -46,7 +46,6 @@
 #include "VisRegTest.h"
 #include <CryDynamicResponseSystem/IDynamicResponseSystem.h>
 #include <Cry3DEngine/ITimeOfDay.h>
-#include <CryMono/IMonoRuntime.h>
 #include <CrySchematyc/ICore.h>
 #include <CrySchematyc2/IFramework.h>
 
@@ -309,7 +308,6 @@ CSystem::CSystem(const SSystemInitParams& startupParams)
 	m_sys_spec = nullptr;
 	m_sys_firstlaunch = nullptr;
 	m_sys_enable_budgetmonitoring = nullptr;
-	m_sys_use_Mono = nullptr;
 	m_sys_dll_ai = nullptr;
 	m_sys_dll_response_system = nullptr;
 	m_sys_user_folder = nullptr;
@@ -691,9 +689,6 @@ void CSystem::ShutDown()
 	if (m_env.pEntitySystem)
 		m_env.pEntitySystem->Unload();
 
-	if (m_env.pMonoRuntime)
-		m_env.pMonoRuntime->Shutdown();
-
 	if (m_env.pPhysicalWorld)
 	{
 		m_env.pPhysicalWorld->SetPhysicsStreamer(0);
@@ -739,7 +734,6 @@ void CSystem::ShutDown()
 	SAFE_DELETE(m_pPhysRenderer); // Must be destroyed before unloading CryPhysics as it holds memory that was allocated by that module
 	UnloadEngineModule("CryPhysics");
 
-	UnloadEngineModule("CryMonoBridge");
 
 	if (m_env.pConsole)
 		((CXConsole*)m_env.pConsole)->FreeRenderResources();
@@ -1931,13 +1925,6 @@ bool CSystem::Update(CEnumFlags<ESystemUpdateFlags> updateFlags, int nPauseMode)
 	if (m_env.pDynamicResponseSystem)
 	{
 		m_env.pDynamicResponseSystem->Update();
-	}
-
-	//////////////////////////////////////////////////////////////////////////
-	//update the mono runtime
-	if (m_env.pMonoRuntime)
-	{
-		m_env.pMonoRuntime->Update(updateFlags.UnderlyingValue(), nPauseMode);
 	}
 
 	//////////////////////////////////////////////////////////////////////

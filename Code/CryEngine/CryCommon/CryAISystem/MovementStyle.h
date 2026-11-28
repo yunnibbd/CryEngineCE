@@ -169,7 +169,6 @@ inline void MovementStyle::WriteToXml(const XmlNodeRef& node)
 	node->setAttr("glanceInMovementDirection", m_glanceInMovementDirection);
 }
 
-#ifndef SWIG
 SERIALIZATION_ENUM_BEGIN_NESTED(MovementStyle, Stance, "Stance")
 SERIALIZATION_ENUM(MovementStyle::Stance::Relaxed, "relaxed", "Relaxed")
 SERIALIZATION_ENUM(MovementStyle::Stance::Alerted, "alerted", "Alerted")
@@ -182,6 +181,5 @@ SERIALIZATION_ENUM(MovementStyle::Speed::Walk, "walk", "Walk")
 SERIALIZATION_ENUM(MovementStyle::Speed::Run, "run", "Run")
 SERIALIZATION_ENUM(MovementStyle::Speed::Sprint, "sprint", "Sprint")
 SERIALIZATION_ENUM_END()
-#endif // SWIG
 
 //! \endcond INTERNAL

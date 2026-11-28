@@ -209,8 +209,8 @@
 		<Properties TextureTypes="*.dds;*.dds.*" />
 		<Properties AlembicTypes="*.cax" />
 		<Properties GameDataInputs="Libs/*.*;config/*.*;Materials/*.*;Prefabs/*.*;Fonts/*.*;Difficulty/*.*;Data/*.*;Particles/*.*" />
-		<Properties CompressedExcludes="audio/*.*;Music/*.*;Libs/UI/*.*;config/*.*;${AnimationTypes};*.cgf;${TextureTypes};Levels/*.*;${CryassetType};${LegacyUIAssets}" />
-		<Properties DefaultExcludes="Levels/*.*;${CryassetType};${LegacyUIAssets}" />
+		<Properties CompressedExcludes="*.cs;*.csproj;*.mdb;audio/*.*;Music/*.*;Libs/UI/*.*;config/*.*;${AnimationTypes};*.cgf;${TextureTypes};Levels/*.*;${CryassetType};${LegacyUIAssets}" />
+		<Properties DefaultExcludes="*.cs;*.csproj;*.mdb;Levels/*.*;${CryassetType};${LegacyUIAssets}" />
 
 		<!-- Pak all files that don't need to be compressed. -->
 		<Job Zip="${TargetRoot}/Data.pak"		Input="*.*"						Exclude="${CompressedExcludes}"	Zip_SizeSplit="1"	Zip_MaxSize="1900000"	Zip_Compression="0" />

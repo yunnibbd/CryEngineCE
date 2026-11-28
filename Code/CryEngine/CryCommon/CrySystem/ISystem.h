@@ -58,7 +58,6 @@ struct ILZ4Decompressor;
 struct IManualFrameStepController;
 struct IMaterialEffects;
 struct IMemoryManager;
-struct IMonoEngineModule;
 struct IMouse;
 struct IMovieSystem;
 struct INameTable;
@@ -770,7 +769,6 @@ struct SSystemGlobalEnvironment
 	LiveCreate::IManager* pLiveCreateManager = nullptr;
 	LiveCreate::IHost*    pLiveCreateHost = nullptr;
 
-	IMonoEngineModule*    pMonoRuntime = nullptr;
 
 	threadID              mMainThreadId = THREADID_NULL;      //!< The main thread ID is used in multiple systems so should be stored globally.
 
@@ -1191,7 +1189,6 @@ struct ISystem
 	virtual ITimer*                            GetITimer() = 0;
 
 	virtual IThreadManager*                    GetIThreadManager() = 0;
-	virtual IMonoEngineModule*                 GetIMonoEngineModule() = 0;
 
 	virtual void                               SetLoadingProgressListener(ILoadingProgressListener* pListener) = 0;
 	virtual ISystem::ILoadingProgressListener* GetLoadingProgressListener() const = 0;

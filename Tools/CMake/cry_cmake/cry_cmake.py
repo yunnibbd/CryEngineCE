@@ -12,8 +12,6 @@ CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 # CRYENGINE_DIR = os.path.abspath(os.path.join(CURRENT_DIR,'../../../'))
 CRYENGINE_DIR = os.getcwd()
 CMAKE_DIR = os.path.abspath(os.path.join(CRYENGINE_DIR, 'Tools', 'CMake'))
-CMAKE_EXE = os.path.abspath(os.path.join(CMAKE_DIR, 'Win32', 'bin', 'cmake.exe'))
-CMAKE_GUI_EXE = os.path.abspath(os.path.join(CMAKE_DIR, 'Win32', 'bin', 'cmake-gui.exe'))
 CODE_SDKS_DIR = os.path.abspath(os.path.join(CRYENGINE_DIR, 'Code', 'SDKs'))
 
 VS2026_GENERATOR = 'Visual Studio 18 2026'
@@ -144,12 +142,8 @@ def visual_studio_2026_cmake_paths():
 
 
 def cmake_tools(generator):
-    if generator != VS2026_GENERATOR:
-        return CMAKE_EXE, CMAKE_GUI_EXE
-
-    candidates = [CMAKE_EXE]
-    candidates.extend(os.path.join(directory.strip('"'), 'cmake.exe')
-                      for directory in os.get_exec_path() if directory)
+    candidates = [os.path.join(directory.strip('"'), 'cmake.exe')
+                  for directory in os.get_exec_path() if directory]
     candidates.extend(visual_studio_2026_cmake_paths())
 
     command_line_cmake = None
@@ -173,14 +167,13 @@ def cmake_tools(generator):
     if command_line_cmake is not None:
         return command_line_cmake, None
     raise RuntimeError(
-        'Visual Studio 2026 requires CMake 4.2 or later. '
-        'Install CMake or add the C++ CMake tools for Windows component '
-        'in Visual Studio Installer.'
+        "No installed CMake supports '{}'. Install CMake or add the C++ "
+        "CMake tools for Windows component in Visual Studio Installer.".format(generator)
     )
 
 
-def cmake_configure(generator, srcdir, builddir, cmakeexe=CMAKE_EXE,
-                    options=(), toolchain=None, cmake_gui_exe=CMAKE_GUI_EXE):
+def cmake_configure(generator, srcdir, builddir, cmakeexe,
+                    options=(), toolchain=None, cmake_gui_exe=None):
     srcdir = srcdir.replace('\\', '/')
     builddir = builddir.replace('\\', '/')
     cmake_command = [

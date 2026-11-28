@@ -14,6 +14,6 @@ public:
 	QVariantList GetIcons(const string& language, bool isStartupProject) const;
 
 private:
-	std::array<QVariant, 4> m_languageIcons;
+	std::array<QVariant, 3> m_languageIcons;
 	QVariant                m_startupIcon;
 };

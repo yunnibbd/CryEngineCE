@@ -141,11 +141,11 @@
 		<!-- Pack files -->
 		<Properties SourceRoot="${TempPath}/${DataFolder}_Assets" />
 		<Properties TargetRoot="${OutputPath}/${DataFolder}" />
-		<Job Zip="${TargetRoot}/Engine.pak"      Input="*.*"           Exclude="Shaders/*.*;${CryassetType}" />
+		<Job Zip="${TargetRoot}/Engine.pak"      Input="*.*"           Exclude="Shaders/*.*;${CryassetType};*.cs;*.csproj;*.cs.txt;*.csproj.txt;*ManagedSolutionTemplate.sln.txt" />
 
 		<!-- Shaders -->
 		<If IncludeShaderSource="1">
-			<Job Zip="${TargetRoot}/Shaders.pak" Input="Shaders/*.*"   Exclude="${CryassetType}" />
+			<Job Zip="${TargetRoot}/Shaders.pak" Input="Shaders/*.*"   Exclude="${CryassetType};*MonoFrameworkUI.*" />
 		</If>
 		<If IncludeShaderSource="0">
 			<Job Zip="${TargetRoot}/Shaders.pak" Input="Shaders/*.ext" Exclude="${CryassetType}" />

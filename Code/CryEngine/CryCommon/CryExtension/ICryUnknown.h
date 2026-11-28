@@ -9,7 +9,6 @@ struct ICryUnknown;
 
 namespace InterfaceCastSemantics
 {
-#if !defined(SWIG)
 template<class T>
 struct has_cryiidof
 {
@@ -21,7 +20,6 @@ struct has_cryiidof
 
 	static constexpr bool value = sizeof(check<T>(0)) == sizeof(yes);
 };
-#endif
 
 template<class T>
 const CryInterfaceID& cryiidof()
@@ -29,14 +27,9 @@ const CryInterfaceID& cryiidof()
 	return T::IID();
 }
 
-#if !defined(SWIG)
 #define _BEFRIEND_CRYIIDOF() \
   template<class T> friend const CryInterfaceID &InterfaceCastSemantics::cryiidof(); \
   template<class T> friend struct InterfaceCastSemantics::has_cryiidof;
-#else
-#define _BEFRIEND_CRYIIDOF() \
-  template<class T> friend const CryInterfaceID &InterfaceCastSemantics::cryiidof();
-#endif
 
 template<class Dst, class Src>
 Dst* cryinterface_cast(Src* p)

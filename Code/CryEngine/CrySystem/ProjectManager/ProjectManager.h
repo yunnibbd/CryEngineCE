@@ -17,7 +17,7 @@ public:
 	CProjectManager();
 
 	bool ParseProjectFile();
-	void MigrateFromLegacyWorkflowIfNecessary();
+	bool MigrateFromLegacyWorkflowIfNecessary();
 
 	// IProjectManager
 	virtual const char*  GetCurrentProjectName() const override;
@@ -48,7 +48,7 @@ public:
 protected:
 	void RegisterCVars();
 
-	void LoadLegacyPluginCSV();
+	bool LoadLegacyPluginCSV();
 	void LoadLegacyGameCfg();
 	void AddDefaultPlugins(unsigned int previousVersion);
 

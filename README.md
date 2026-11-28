@@ -13,10 +13,7 @@ For Windows, install Visual Studio with
    
    
 Steps:
-1. Run `cry_cmake.exe` in the repository folder root. This will download and extract the SDK zip we provide to the correct location.
-    **Note:** If for any reason the automatic SDK Zip download does not work, please follow the additional steps mentioned below:
-    1. Download the SDKs zip from the [releases page](https://github.com/CRYTEK/CRYENGINE_Source/releases).
-    2. Extract the SDK zip contents to `Code/SDKs`.
+1. Install CMake and add it to PATH. Run `cry_cmake.exe` at the repository root. The SDK setup downloads and extracts the native dependencies. For offline setup, put `CRYENGINE_v5.7.0_SDKs.zip` at the repository root before running CMake.
 2. _If you want to build the Sandbox Editor:_
     1. Download and Install the FBX SDK to the default location `C:\Program Files\Autodesk\FBX\FBX SDK\2016.1`.
     2. Copy `C:\Program Files\Autodesk\FBX\FBX SDK\2016.1` to `Code/SDKs` and rename it to `FbxSdk`.

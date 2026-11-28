@@ -18,8 +18,6 @@
 #include <CrySystem/IEngineModule.h>
 #include <CrySystem/ICryPlugin.h>
 #include <CryExtension/CryCreateClassInstance.h>
-#include <CryMono/IMonoRuntime.h>
-#include <CryMono/IMonoRuntime.h>
 #include <CryGame/IGameStartup.h>
 #include <CryFont/IFont.h>
 #include <CrySystem/ConsoleRegistration.h>
@@ -179,7 +177,6 @@ extern AAssetManager* androidGetAssetManager();
 #define DLL_RENDERER_VK   "CryRenderVulkan"
 #define DLL_RENDERER_GNM  "CryRenderGNM"
 #define DLL_LIVECREATE    "CryLiveCreate"
-#define DLL_MONO_BRIDGE   "CryMonoBridge"
 #define DLL_UDR           "CryUDR"
 
 //////////////////////////////////////////////////////////////////////////
@@ -1227,22 +1224,6 @@ bool CSystem::InitLiveCreate(const SSystemInitParams& startupParams)
 }
 
 //////////////////////////////////////////////////////////////////////////
-bool CSystem::InitMonoBridge(const SSystemInitParams& startupParams)
-{
-	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
-	MEMSTAT_CONTEXT(EMemStatContextType::Other, "Init C#");
-
-	if (!InitializeEngineModule(startupParams, DLL_MONO_BRIDGE, cryiidof<IMonoEngineModule>(), false))
-	{
-		gEnv->pLog->LogWarning("MonoRuntime not created.");
-		m_env.pMonoRuntime = nullptr;
-		return false;
-	}
-
-	return true;
-}
-
-//////////////////////////////////////////////////////////////////////////
 bool CSystem::InitUDR(const SSystemInitParams& startupParams)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
@@ -1979,7 +1960,8 @@ bool CSystem::InitFileSystem_LoadEngineFolders()
 		m_env.pCryPak->AddMod(PathUtil::AddSlash(g_cvars.sys_build_folder->GetString()) + m_pProjectManager->GetCurrentAssetDirectoryRelative());
 	}
 
-	m_pProjectManager->MigrateFromLegacyWorkflowIfNecessary();
+	if (!m_pProjectManager->MigrateFromLegacyWorkflowIfNecessary())
+		return false;
 
 	// Load engine folders.
 	ChangeUserPath(m_sys_user_folder->GetString());
@@ -3015,26 +2997,6 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 
 		// Create the platform IME manager before editor and game input starts.
 		m_pImeManager = new CImeManager();
-
-#if defined(USE_MONO) && USE_MONO == 1
-		// Initialize CryMono / C# integration
-		// Note that this has to occur before plug-ins are loaded as this is a prerequisite for C# plug-ins!
-		{
-			const ICVar* pCVar = m_env.pConsole->GetCVar("sys_use_mono");
-			if (pCVar && pCVar->GetIVal())
-			{
-				CryLogAlways("C# Backend initialization");
-				INDENT_LOG_DURING_SCOPE();
-
-				if (m_pUserCallback)
-				{
-					m_pUserCallback->OnInitProgress("Initializing C#...");
-				}
-
-				InitMonoBridge(startupParams);
-			}
-		}
-#endif
 
 		InlineInitializationProcessing("CSystem::Init LoadProjectPlugins");
 		m_pPluginManager->LoadProjectPlugins();
@@ -4961,11 +4923,6 @@ void CSystem::CreateSystemVars()
 	REGISTER_CVAR2("sys_maxTimeStepForMovieSystem", &g_cvars.sys_maxTimeStepForMovieSystem, 0.1f, VF_NULL, "Caps the time step for the movie system so that a cut-scene won't be jumped in the case of an extreme stall.");
 
 	REGISTER_CVAR2("sys_force_installtohdd_mode", &g_cvars.sys_force_installtohdd_mode, 0, VF_NULL, "Forces install to HDD mode even when doing DVD emulation");
-
-	m_sys_use_Mono = REGISTER_INT("sys_use_mono", 1, 0,
-	                              "Use Mono Framework\n"
-	                              "0 = off\n"
-	                              "1 = on");
 
 #define CRASH_CMD_HELP                      \
   " 0=off\n"                                \

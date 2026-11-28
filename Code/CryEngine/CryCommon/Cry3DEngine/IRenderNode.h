@@ -634,7 +634,6 @@ public:
 
 	void SetOnePassTraversalFrameId(uint32 onePassTraversalFrameId, int shadowFrustumLod)
 	{
-#if !defined(SWIG)
 		uint64 onePassDataPrev = m_onePassData.load();
 		uint64 onePassDataCurr;
 
@@ -653,7 +652,6 @@ public:
 			onePassDataCurr    = uint64(traversalCascades) << 32 | traversalFrameId;
 
 		} while (!m_onePassData.compare_exchange_weak(onePassDataPrev, onePassDataCurr));
-#endif
 	}
 
 private:
@@ -665,10 +663,8 @@ private:
 	IRenderNode* m_pNext, * m_pPrev;
 
 protected:
-#if !defined(SWIG) && !defined(CryMonoBridge_EXPORTS)
 	friend void CopyCommonData(SRenderNodeChunk* pChunk, IRenderNode* pObj);
 	friend void LoadCommonData(SRenderNodeChunk* pChunk, IRenderNode* pObj, const SLayerVisibility* pLayerVisibility);
-#endif
 
 	//! Current objects tree cell.
 	IOctreeNode* m_pOcNode;
@@ -693,9 +689,7 @@ public:
 	//! Used to request visiting of the node during one-pass traversal
 	union
 	{
-#if !defined(SWIG)
 		std::atomic<uint64> m_onePassData;
-#endif
 		struct
 		{
 			uint32 m_onePassTraversalFrameId;

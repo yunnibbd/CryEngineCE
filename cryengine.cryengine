@@ -149,26 +149,6 @@
                     "optional": true
                 }
             ]
-        },
-        {
-            "name": "Tools and Plugins",
-            "description": "Within this section are the various tools required to debug C# engine code and give access to custom exporters in a wide range of external DCC tools.",
-            "list": [
-                {
-                    "name": "CryEngine.Debugger.Mono",
-                    "category": "Tools and Plugins",
-                    "description": "Extension for Visual Studio 2017 that makes it possible to develop and debug C# solutions in the CRYENGINE.",
-                    "path": "Tools/VisualStudioExtensions/CryEngine.Debugger.Mono.vsix",
-                    "optional": true
-                },
-                {
-                    "name": "CryToolsInstaller",
-                    "category": "Tools and Plugins",
-                    "description": "CryToolsInstaller is an application for plugins & tools, supporting export and content creation in various DCC packages. Applications supported include: Autodesk Maya, Autodesk Max, Autodesk Motionbuilder, xNormal, and Adobe Photoshop for texturing.",
-                    "path": "Tools/CryToolsInstaller.exe",
-                    "optional": true
-                }
-            ]
         }
     ]
 }

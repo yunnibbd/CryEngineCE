@@ -1,6 +1,6 @@
 @echo off
 
-set CMAKE=%~dp0../../../Tools/CMake/Win32/bin/cmake.exe
+set CMAKE=cmake
 
 if not exist .\Intermediate mkdir .\Intermediate
 Pushd .\Intermediate

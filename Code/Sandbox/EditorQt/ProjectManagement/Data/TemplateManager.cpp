@@ -94,11 +94,6 @@ string AdjustLanguageName(const QString& folder)
 {
 	QFileInfo fileInfo(folder);
 	string language = fileInfo.baseName().toStdString().c_str();
-	if (language.CompareNoCase("cs") == 0)
-	{
-		return "C#";
-	}
-
 	if (language.CompareNoCase("cpp") == 0)
 	{
 		return "C++";
@@ -168,6 +163,9 @@ std::vector<STemplateDescription> EnumerateProjectTemplates()
 	for (int i = 0; i < list.size(); ++i)
 	{
 		const QFileInfo& fileInfo = list.at(i);
+		if (fileInfo.fileName().compare(QStringLiteral("cs"), Qt::CaseInsensitive) == 0)
+			continue;
+
 		const QString subFolder = fileInfo.absoluteFilePath();
 
 		FindProjectsInLanguageFolder(subFolder, engineRoot.size() + 1, templates);

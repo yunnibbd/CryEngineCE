@@ -12,7 +12,6 @@
   },
   "console_variables": {
     "sys_ime": "1",
-    "sys_use_mono": "0",
     "ui_gameui_canvas": "UI/Preview.uicanvas",
     "r_Fullscreen": "0",
     "r_Width": "1280",

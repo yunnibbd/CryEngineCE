@@ -41,11 +41,19 @@ struct SPluginDefinition
 		const bool success = ar(type, "type", "type");
 		if (!success && ar.isInput())
 		{
-			Cry::IPluginManager::EPluginType pluginType = IPluginManager::EPluginType::Native;
-			ar(pluginType, "type", "type");
-
-			const int32 typeValue = static_cast<int32>(pluginType);
-			type = static_cast<Cry::IPluginManager::EType>(typeValue);
+			Cry::IPluginManager::EPluginType legacyType = IPluginManager::EPluginType::Native;
+			if (ar(legacyType, "type", "type"))
+			{
+				type = IPluginManager::EType::Native;
+			}
+			else
+			{
+				string storedType;
+				if (ar(storedType, "type", "type"))
+				{
+					type = IPluginManager::EType::Unsupported;
+				}
+			}
 		}
 		ar(path, "path", "path");
 
@@ -64,7 +72,7 @@ struct SPluginDefinition
 		return !(*this == rhs);
 	}
 
-	Cry::IPluginManager::EType type;
+	Cry::IPluginManager::EType type = IPluginManager::EType::Native;
 	string                     path;
 	//! Determines the platforms for which this plug-in should be loaded
 	//! An empty vector indicates that we should always load

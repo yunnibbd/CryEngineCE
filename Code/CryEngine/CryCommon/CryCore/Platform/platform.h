@@ -214,35 +214,19 @@ enum class EPlatform
 // Define BIT macro for use in enums and bit masks.
 // SWIG copies the C++ code directly, so some BIT() methods need SWIG specific versions.
 // 8 bit
-#if defined(SWIG)
-	#define BIT8(x)  (((byte)1) << (x))
-#else
 	#define BIT8(x)  ((static_cast<uint8>(1)) << (x))
-#endif
 
 // 16 bit
-#if defined(SWIG)
-	#define BIT16(x)  (((ushort)1) << (x))
-#else
 	#define BIT16(x)  ((static_cast<uint16>(1)) << (x))
-#endif
 
 // 32 bit
 #define BIT32(x)       (1u << (x))
 
 // 64 bit
-#if defined(SWIG)
-	#define BIT64(x)  (1ul << (x))
-#else
 	#define BIT64(x)  (1ull << (x))
-#endif
 
 // BIT(x) defaults to BIT32(x)
-#if defined(SWIG)
-	#define BIT(x)     (1u << (x)) // Swig can't handle nested macros properly, so we have to write the whole macro here again.
-#else
 	#define BIT BIT32
-#endif
 
 // Bitmasks
 #define MASK(x)   (BIT(x) - 1U)

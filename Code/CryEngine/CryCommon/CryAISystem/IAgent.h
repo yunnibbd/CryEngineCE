@@ -1869,7 +1869,6 @@ enum EWaypointNodeType {WNT_UNSET, WNT_WAYPOINT, WNT_HIDE, WNT_ENTRYEXIT, WNT_EX
 enum EWaypointLinkType {WLT_AUTO_PASS = 320, WLT_AUTO_IMPASS = -320, WLT_EDITOR_PASS = 321, WLT_EDITOR_IMPASS = -321, WLT_UNKNOWN_TYPE = 0};
 
 
-#ifndef SWIG
 SERIALIZATION_ENUM_BEGIN(EStance, "Stance")
 SERIALIZATION_ENUM(EStance::STANCE_STAND, "stand", "Stand")
 SERIALIZATION_ENUM(EStance::STANCE_CROUCH, "crouch", "Crouch")
@@ -1909,6 +1908,5 @@ SERIALIZATION_ENUM(EBodyOrientationMode::FullyTowardsMovementDirection, "fully_t
 SERIALIZATION_ENUM(EBodyOrientationMode::FullyTowardsAimOrLook, "fully_towards_aim_or_look", "Fully Towards Aim Or Look")
 SERIALIZATION_ENUM(EBodyOrientationMode::HalfwayTowardsAimOrLook, "halfway_towards_aim_or_look", "Halfway Towards Aim Or Look")
 SERIALIZATION_ENUM_END()
-#endif // SWIG
 
 //! \endcond

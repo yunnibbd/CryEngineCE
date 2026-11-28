@@ -139,6 +139,18 @@ bool CProjectManager::ParseProjectFile()
 		file.ReadRaw(projectFileJson.data(), fileSize) == fileSize &&
 		gEnv->pSystem->GetArchiveHost()->LoadJsonBuffer(Serialization::SStruct(m_project), projectFileJson.data(), projectFileJson.size()))
 	{
+		for (const SPluginDefinition& plugin : m_project.plugins)
+		{
+			if (plugin.type == IPluginManager::EType::Unsupported)
+			{
+				const string message = string().Format("Project '%s' declares an unsupported plug-in type for '%s'. Use the engine version that created the project.", m_project.filePath.c_str(), plugin.path.c_str());
+				CryLogAlways("%s", message.c_str());
+				CryMessageBox(message.c_str(), "Unsupported project plug-in", eMB_Error);
+				return false;
+			}
+		}
+
+		m_project.consoleVariables.erase("sys_use_mono");
 		if (m_project.version > LatestProjectFileVersion)
 		{
 			EQuestionResult result = CryMessageBox("Attempting to start the engine with a potentially unsupported .cryproject made with a newer version of the engine!\nDo you want to continue?", "Loading unknown .cryproject version", eMB_YesCancel);
@@ -228,7 +240,8 @@ bool CProjectManager::ParseProjectFile()
 			// Add default plug-ins since they were hardcoded before version 1
 			if (m_project.version == 0)
 			{
-				LoadLegacyPluginCSV();
+				if (!LoadLegacyPluginCSV())
+					return false;
 				LoadLegacyGameCfg();
 			}
 			else if(m_project.version == 1)
@@ -307,7 +320,7 @@ bool CProjectManager::ParseProjectFile()
 	return true;
 }
 
-void CProjectManager::MigrateFromLegacyWorkflowIfNecessary()
+bool CProjectManager::MigrateFromLegacyWorkflowIfNecessary()
 {
 	// Populate project data and save .cryproject if no project was used
 	// This is done by assuming legacy game folder setup.
@@ -331,7 +344,8 @@ void CProjectManager::MigrateFromLegacyWorkflowIfNecessary()
 
 		// Make sure we include default plug-ins
 		AddDefaultPlugins(0);
-		LoadLegacyPluginCSV();
+		if (!LoadLegacyPluginCSV())
+			return false;
 		LoadLegacyGameCfg();
 
 		const char* legacyDllName = m_sys_dll_game->GetString();
@@ -345,6 +359,7 @@ void CProjectManager::MigrateFromLegacyWorkflowIfNecessary()
 		m_project.filePath = PathUtil::ReplaceExtension(sProjectFile, ".cryproject");
 		SaveProjectChanges();
 	}
+	return true;
 }
 
 void CProjectManager::RegisterCVars()
@@ -391,11 +406,11 @@ static bool Parser_StrEquals(const char* pStart, const char* pEnd, const char* s
 	return (klen == pEnd - pStart) && memcmp(pStart, szKey, klen) == 0;
 }
 
-void CProjectManager::LoadLegacyPluginCSV()
+bool CProjectManager::LoadLegacyPluginCSV()
 {
 	FILE* pFile = gEnv->pCryPak->FOpen("cryplugin.csv", "rb", ICryPak::FLAGS_PATH_REAL);
 	if (pFile == nullptr)
-		return;
+		return true;
 
 	std::vector<char> buffer;
 	buffer.resize(gEnv->pCryPak->FGetSize(pFile));
@@ -410,9 +425,13 @@ void CProjectManager::LoadLegacyPluginCSV()
 		const char* pNewline = Parser_StrChr(pTokenStart, pBufferEnd, '\n');
 		const char* pSemicolon = Parser_StrChr(pTokenStart, pNewline, ';');
 
-		Cry::IPluginManager::EType pluginType = Cry::IPluginManager::EType::Native;
 		if (Parser_StrEquals(pTokenStart, pSemicolon, "C#"))
-			pluginType = Cry::IPluginManager::EType::Managed;
+		{
+			const char* message = "cryplugin.csv declares a C# plug-in. Use the engine version that created the project.";
+			CryLogAlways("%s", message);
+			CryMessageBox(message, "Unsupported project plug-in", eMB_Error);
+			return false;
+		}
 
 		// Parsing of plugin name
 		pTokenStart = Parser_NextChar(pSemicolon, pNewline);
@@ -440,8 +459,9 @@ void CProjectManager::LoadLegacyPluginCSV()
 		pluginAssetDirectory.Trim();
 
 		pTokenStart = Parser_NextChar(pNewline, pBufferEnd);
-		AddPlugin(SPluginDefinition{ pluginType, pluginBinaryPath });
+		AddPlugin(SPluginDefinition{ IPluginManager::EType::Native, pluginBinaryPath });
 	}
+	return true;
 }
 
 void CProjectManager::LoadLegacyGameCfg()

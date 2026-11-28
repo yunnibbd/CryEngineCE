@@ -71,8 +71,7 @@ struct SChildAttachParams
 };
 
 #if (eCryModule != eCryM_LegacyGameDLL && eCryModule != eCryM_ScriptSystem && eCryModule != eCryM_AISystem && eCryModule != eCryM_FlowGraph \
-  && eCryModule != eCryM_GameFramework && eCryModule != eCryM_Legacy && eCryModule != eCryM_Editor && eCryModule != eCryM_EntitySystem \
-  && eCryModule != eCryM_MonoBridge)
+  && eCryModule != eCryM_GameFramework && eCryModule != eCryM_Legacy && eCryModule != eCryM_Editor && eCryModule != eCryM_EntitySystem)
 	#define CRY_DEPRECATED_ENTTIY_ARCHETYPE CRY_DEPRECATED("(v5.4) Entity archetypes are deprecated in favour of Schematyc usage")
 #else
 	#define CRY_DEPRECATED_ENTTIY_ARCHETYPE
@@ -80,8 +79,8 @@ struct SChildAttachParams
 
 #if (eCryModule != eCryM_LegacyGameDLL && eCryModule != eCryM_System && eCryModule != eCryM_ScriptSystem && eCryModule != eCryM_Movie \
   && eCryModule != eCryM_FlowGraph && eCryModule != eCryM_GameFramework && eCryModule != eCryM_Legacy && eCryModule != eCryM_Editor   \
-  && eCryModule != eCryM_EntitySystem && eCryModule != eCryM_AISystem && eCryModule != eCryM_MonoBridge)
-	#define CRY_DEPRECATED_ENTTIY_LUA CRY_DEPRECATED("(v5.5) Lua has been deprecated in favor of C# and Schematyc")
+  && eCryModule != eCryM_EntitySystem && eCryModule != eCryM_AISystem)
+	#define CRY_DEPRECATED_ENTTIY_LUA CRY_DEPRECATED("(v5.5) Lua has been deprecated in favor of Schematyc")
 #else
 	#define CRY_DEPRECATED_ENTTIY_LUA
 #endif
@@ -416,14 +415,12 @@ struct IEntityEventListener
 //! Entities themselves can not contain custom logic, instead they can contain Components (see IEntityComponent).
 struct IEntity
 {
-#ifndef SWIG
 	//! This is a GUID of the Schematyc environment scope where all entity components must be registered under to be found in UI.
 	static CryGUID GetEntityScopeGUID()
 	{
 		static CryGUID guid = "be845278-0dd2-409f-b8be-97895607c256"_cry_guid;
 		return guid;
 	}
-#endif
 
 	enum EEntityLoadFlags
 	{
@@ -791,7 +788,6 @@ public:
 	//! Queries an entity component implementing the specified component interface
 	virtual IEntityComponent* QueryComponentByInterfaceID(const CryInterfaceID& interfaceID) const = 0;
 
-#if !defined(SWIG)
 	// Helper to check for reflection in std::enable_if, since this can't be done with a constexpr function
 	template<class ComponentType>
 	struct IsComponentReflected { static constexpr bool value = Schematyc::IsReflectedType<ComponentType>(); };
@@ -966,7 +962,6 @@ public:
 			RemoveComponent(pComponent);
 		}
 	}
-#endif // !defined(SWIG)
 
 	//! Retrieve array of entity components
 	virtual void GetComponents(DynArray<IEntityComponent*>& components) const = 0;
@@ -1493,7 +1488,6 @@ inline void IEntityComponent::KillAllTimers()
 //! Utility namespace used by physics.
 namespace EntityPhysicsUtils
 {
-#if !defined(SWIG)
 enum EPartIds
 {
 	PARTID_MAX_SLOTS_log2  = 9,
@@ -1501,7 +1495,6 @@ enum EPartIds
 	PARTID_MAX_ATTACHMENTS = 32,                         //!< The maximum amount of physicalized entity attachments(must be a power of 2 and <32).
 	PARTID_LINKED          = 1 << 30,                    //!< Marks partids that belong to linked entities.
 };
-#endif
 
 //! Phys part id format:.
 //! Bit 31 = 0 (since partids can't be negative).

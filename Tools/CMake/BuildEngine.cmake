@@ -56,11 +56,6 @@ if(WINDOWS)
 		option(PLUGIN_VR_OCULUS "Oculus support" OFF)
 	endif()
 
-	option(OPTION_CRYMONO "C# support" OFF)
-
-	if (OPTION_CRYMONO)
-		option(OPTION_CRYMONO_SWIG "Expose C++ API to C# with SWIG" ON)
-	endif()
 	if(EXISTS "${SDK_DIR}/OSVR")
 		option(PLUGIN_VR_OSVR "OSVR support" ON)
 	else()
@@ -458,13 +453,10 @@ if (OPTION_ENGINE)
 		add_subdirectory ("Code/CryEngine/CryLiveCreate")
 	endif (WINDOWS)
 
-	#mono
-	if (OPTION_CRYMONO)
-		target_compile_definitions(CrySystem PUBLIC USE_MONO=1)
-		if (TARGET CrySystemLib)
-			target_compile_definitions(CrySystemLib PUBLIC USE_MONO=1)
-		endif()
+	if (WINDOWS AND NOT OPTION_DEDICATED_SERVER)
+		add_subdirectory("Code/Tools/SettingsMgr")
 	endif()
+
 
 	#physics
 	if (PHYSICS_CRYPHYSICS)
@@ -629,7 +621,6 @@ set(LEGACY_ADOBE_UI_CHECK_ROOTS
 	"${CRYENGINE_DIR}/Code/CryExtensions"
 	"${CRYENGINE_DIR}/Code/GameTemplates"
 	"${CRYENGINE_DIR}/Code/CryPlugins"
-	"${CRYENGINE_DIR}/Code/CryManaged"
 	"${CRYENGINE_DIR}/Code/Launcher"
 	"${CRYENGINE_DIR}/Code/Sandbox"
 	"${CRYENGINE_DIR}/Code/Tools"

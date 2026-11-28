@@ -732,13 +732,11 @@ template<typename F> struct Plane_tpl
 
 // define the constants
 
-#if !defined(SWIG)
 template<typename T> const Vec3_tpl<T> Vec3Constants<T >::fVec3_Zero(0, 0, 0);
 template<typename T> const Vec3_tpl<T> Vec3Constants<T >::fVec3_OneX(1, 0, 0);
 template<typename T> const Vec3_tpl<T> Vec3Constants<T >::fVec3_OneY(0, 1, 0);
 template<typename T> const Vec3_tpl<T> Vec3Constants<T >::fVec3_OneZ(0, 0, 1);
 template<typename T> const Vec3_tpl<T> Vec3Constants<T >::fVec3_One(1, 1, 1);
-#endif
 
 // Specialized functions
 template<typename F> ILINE Vec3_tpl<F> min(const Vec3_tpl<F>& a, const Vec3_tpl<F>& b)

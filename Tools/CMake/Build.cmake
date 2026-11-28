@@ -53,10 +53,6 @@ endif()
 # 5. Launchers
 include ("${TOOLS_CMAKE_DIR}/BuildLaunchers.cmake")
 
-if (OPTION_CRYMONO)
-	add_subdirectory(Code/CryManaged)
-endif()
-
 macro(generate_crytest_targets target_name using_runner_target_name)
 	add_custom_target(${target_name})
 	set_target_properties(${target_name} PROPERTIES EXCLUDE_FROM_ALL TRUE)

@@ -210,7 +210,6 @@ struct SamplerStateHandle
 	// Auto cast for array access operator []
 	operator ValueType() const { return value; }
 
-	// Not an enum, because of SWIG
 	static constexpr ValueType Unspecified = ValueType(~0);
 };
 
@@ -297,7 +296,6 @@ struct SSubresourceData
 		SAFE_DELETE_ARRAY(m_subresourcePointers);
 	}
 
-#if !defined(SWIG) && !defined(CryMonoBridge_EXPORTS)
 	SSubresourceData(const SSubresourceData&  other) = delete;
 	SSubresourceData(      SSubresourceData&& other)
 	{
@@ -312,13 +310,6 @@ struct SSubresourceData
 		memset(&other, 0, sizeof(*this));
 		return *this;
 	}
-#else
-	SSubresourceData(const SSubresourceData&  other) { abort(); }
-	SSubresourceData(      SSubresourceData&& other) { abort(); }
-	
-	SSubresourceData& operator= (const SSubresourceData&  other) { abort(); }
-	SSubresourceData& operator= (      SSubresourceData&& other) { abort(); }
-#endif
 };
 
 typedef SSubresourceData* SSubresourceDataPtr;
@@ -364,7 +355,6 @@ public:
 				delete[] m_pData[i];
 	}
 
-#if !defined(SWIG) && !defined(CryMonoBridge_EXPORTS)
 	STexData(const STexData&  other) = delete;
 	STexData(      STexData&& other)
 	{
@@ -379,13 +369,6 @@ public:
 		memset(&other, 0, sizeof(*this));
 		return *this;
 	}
-#else
-	STexData(const STexData&  other) { abort(); }
-	STexData(      STexData&& other) { abort(); }
-	
-	STexData& operator= (const STexData&  other) { abort(); }
-	STexData& operator= (      STexData&& other) { abort(); }
-#endif
 
 	SSubresourceData Transfer()
 	{

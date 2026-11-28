@@ -47,8 +47,6 @@ bool SEditorGeneralPreferences::Serialize(yasli::Archive& ar)
 //////////////////////////////////////////////////////////////////////////
 SEditorFilePreferences::SEditorFilePreferences()
 	: SPreferencePage("File", "General/File")
-	, openCSharpSolution(true)
-	, textEditorCSharp("devenv.exe")
 	, textEditorScript("notepad++.exe")
 	, textEditorShaders("notepad++.exe")
 	, textEditorBspaces("notepad++.exe")
@@ -70,8 +68,6 @@ bool SEditorFilePreferences::Serialize(yasli::Archive& ar)
 	ar.closeBlock();
 
 	ar.openBlock("textEditors", "Text Editors");
-	ar(openCSharpSolution, "openCSharSolution", "Open C# solution instead of files");
-	ar(textEditorCSharp, "textEditorCSharp", "C# Text Editor");
 	ar(textEditorScript, "textEditorScript", "Scripts Text Editor");
 	ar(textEditorShaders, "textEditorShaders", "Shaders Text Editor");
 	ar(textEditorBspaces, "textEditorBspaces", "BSpace Text Editor");

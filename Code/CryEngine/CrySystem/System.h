@@ -314,7 +314,6 @@ public:
 	LiveCreate::IHost*           GetLiveCreateHost()             { return m_env.pLiveCreateHost; }
 	LiveCreate::IManager*        GetLiveCreateManager()          { return m_env.pLiveCreateManager; }
 	IThreadManager*              GetIThreadManager() override    { return m_env.pThreadManager; }
-	IMonoEngineModule*           GetIMonoEngineModule() override { return m_env.pMonoRuntime; }
 	ICryFont*                    GetICryFont() override          { return m_env.pCryFont; }
 	ILog*                        GetILog() override              { return m_env.pLog; }
 	ICmdLine*                    GetICmdLine() override;
@@ -537,7 +536,6 @@ private:
 	bool InitEntitySystem(const SSystemInitParams& startupParams);
 	bool InitDynamicResponseSystem(const SSystemInitParams& startupParams);
 	bool InitLiveCreate(const SSystemInitParams& startupParams);
-	bool InitMonoBridge(const SSystemInitParams& startupParams);
 	bool InitUDR(const SSystemInitParams& startupParams);
 	void InitGameFramework(SSystemInitParams& startupParams);
 	bool OpenRenderLibrary(const SSystemInitParams& startupParams, int type);
@@ -821,7 +819,6 @@ private: // ------------------------------------------------------
 	ICVar* m_sys_max_step;
 	ICVar* m_sys_enable_budgetmonitoring;
 	ICVar* m_sys_memory_debug;
-	ICVar* m_sys_use_Mono;
 
 	//	ICVar *m_sys_filecache;
 	ICVar* m_gpu_particle_physics;

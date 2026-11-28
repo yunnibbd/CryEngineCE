@@ -10,7 +10,6 @@
 #include <CryExtension/ICryFactoryRegistry.h>
 #include <CryExtension/CryCreateClassInstance.h>
 
-#include <CryMono/IMonoRuntime.h>
 
 #include <CryCore/Platform/CryLibrary.h>
 #include "CrySystem/Testing/CryTest.h"
@@ -92,7 +91,7 @@ struct SPluginContainer
 		, m_module(std::move(module))
 	{}
 
-	// Constructor for managed (Mono) plug-ins, or statically linked ones
+	// Constructor for statically linked plug-ins
 	SPluginContainer(const std::shared_ptr<Cry::IEnginePlugin>& plugin)
 		: m_pPlugin(plugin) 
 	{
@@ -247,109 +246,73 @@ bool CCryPluginManager::LoadPluginBinary(EType type, const char* szBinaryPath, b
 {
 	CRY_ASSERT(m_bLoadedProjectPlugins, "Plug-ins must not be loaded before LoadProjectPlugins!");
 
+	if (type != EType::Native)
+		return false;
+
 	const string binaryName = PathUtil::GetFileName(szBinaryPath);
 	CryLogAlways("Loading plug-in %s", binaryName.c_str());
 
-	switch (type)
+	MEMSTAT_CONTEXT(EMemStatContextType::Other, "LoadPlugin");
+	MEMSTAT_CONTEXT(EMemStatContextType::Other, binaryName.c_str());
+
+	WIN_HMODULE hModule = static_cast<CSystem*>(gEnv->pSystem)->LoadDynamicLibrary(szBinaryPath, false);
+	if (hModule == nullptr)
 	{
-	case EType::Native:
+		const string errorMessage = string().Format("Plugin load failed, could not find dynamic library %s!", binaryName.c_str());
+		CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
+		if (notifyUserOnFailure)
 		{
-			MEMSTAT_CONTEXT(EMemStatContextType::Other, "LoadPlugin");
-			MEMSTAT_CONTEXT(EMemStatContextType::Other, binaryName.c_str());
-
-			WIN_HMODULE hModule = static_cast<CSystem*>(gEnv->pSystem)->LoadDynamicLibrary(szBinaryPath, false);
-			if (hModule == nullptr)
-			{
-				const string errorMessage = string().Format("Plugin load failed, could not find dynamic library %s!", binaryName.c_str());
-				CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
-				if (notifyUserOnFailure)
-				{
-					CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
-				}
-
-				return false;
-			}
-
-			// Create RAII struct to ensure that module is unloaded on failure
-			SNativePluginModule nativeModule(szBinaryPath);
-
-			// Find the first Cry::IEnginePlugin instance inside the module
-			PtrFunc_GetHeadToRegFactories getHeadToRegFactories = (PtrFunc_GetHeadToRegFactories)CryGetProcAddress(hModule, "GetHeadToRegFactories");
-			SRegFactoryNode* pFactoryNode = getHeadToRegFactories();
-
-			while (pFactoryNode != nullptr)
-			{
-				if (pFactoryNode->m_pFactory->ClassSupports(cryiidof<Cry::IEnginePlugin>()))
-				{
-					nativeModule.m_pFactory = pFactoryNode->m_pFactory;
-					break;
-				}
-
-				pFactoryNode = pFactoryNode->m_pNext;
-			}
-
-			if (nativeModule.m_pFactory == nullptr)
-			{
-				const string errorMessage = string().Format("Plugin load failed - valid ICryPlugin implementation was not found in plugin %s!", binaryName.c_str());
-				CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
-				if (notifyUserOnFailure)
-				{
-					CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
-				}
-
-				return false;
-			}
-
-			ICryUnknownPtr pUnk = nativeModule.m_pFactory->CreateClassInstance();
-			std::shared_ptr<Cry::IEnginePlugin> pPlugin = cryinterface_cast<Cry::IEnginePlugin>(pUnk);
-			if (pPlugin == nullptr)
-			{
-				const string errorMessage = string().Format("Plugin load failed - failed to create plug-in class instance in %s!", binaryName.c_str());
-				CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
-				if (notifyUserOnFailure)
-				{
-					CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
-				}
-
-				return false;
-			}
-
-			m_pluginContainer.emplace_back(pPlugin, std::move(nativeModule));
-
-			break;
+			CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
 		}
 
-	case EType::Managed:
-		{
-			if (gEnv->pMonoRuntime == nullptr)
-			{
-				const string errorMessage = string().Format("Plugin load failed - Tried to load Mono plugin %s without having loaded the CryMono module!", binaryName.c_str());
-				CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
-				if (notifyUserOnFailure)
-				{
-					CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
-				}
-
-				return false;
-			}
-
-			std::shared_ptr<Cry::IEnginePlugin> pPlugin = gEnv->pMonoRuntime->LoadBinary(szBinaryPath);
-			if (pPlugin == nullptr)
-			{
-				const string errorMessage = string().Format("Plugin load failed - Plugin load failed - Could not load Mono binary %s!", binaryName.c_str());
-				CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
-				if (notifyUserOnFailure)
-				{
-					CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
-				}
-
-				return false;
-			}
-
-			m_pluginContainer.emplace_back(pPlugin);
-			break;
-		}
+		return false;
 	}
+
+	// Create RAII struct to ensure that module is unloaded on failure
+	SNativePluginModule nativeModule(szBinaryPath);
+
+	// Find the first Cry::IEnginePlugin instance inside the module
+	PtrFunc_GetHeadToRegFactories getHeadToRegFactories = (PtrFunc_GetHeadToRegFactories)CryGetProcAddress(hModule, "GetHeadToRegFactories");
+	SRegFactoryNode* pFactoryNode = getHeadToRegFactories();
+
+	while (pFactoryNode != nullptr)
+	{
+		if (pFactoryNode->m_pFactory->ClassSupports(cryiidof<Cry::IEnginePlugin>()))
+		{
+			nativeModule.m_pFactory = pFactoryNode->m_pFactory;
+			break;
+		}
+
+		pFactoryNode = pFactoryNode->m_pNext;
+	}
+
+	if (nativeModule.m_pFactory == nullptr)
+	{
+		const string errorMessage = string().Format("Plugin load failed - valid ICryPlugin implementation was not found in plugin %s!", binaryName.c_str());
+		CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
+		if (notifyUserOnFailure)
+		{
+			CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
+		}
+
+		return false;
+	}
+
+	ICryUnknownPtr pUnk = nativeModule.m_pFactory->CreateClassInstance();
+	std::shared_ptr<Cry::IEnginePlugin> pPlugin = cryinterface_cast<Cry::IEnginePlugin>(pUnk);
+	if (pPlugin == nullptr)
+	{
+		const string errorMessage = string().Format("Plugin load failed - failed to create plug-in class instance in %s!", binaryName.c_str());
+		CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", errorMessage.c_str());
+		if (notifyUserOnFailure)
+		{
+			CryMessageBox(errorMessage.c_str(), "Plug-in load failed!", eMB_Error);
+		}
+
+		return false;
+	}
+
+	m_pluginContainer.emplace_back(pPlugin, std::move(nativeModule));
 
 	return OnPluginLoaded(notifyUserOnFailure);
 }
@@ -362,33 +325,13 @@ bool CCryPluginManager::LoadPluginFromFile(const char* szPluginFile, bool notify
 		{
 			int api_version;
 			int release_version;
-			EType type;
+			string type;
 			CryGUID guid;
 			string display_name;
 			
 			void Serialize(Serialization::IArchive& ar)
 			{
-				if (ar.isInput())
-				{
-					string typeString;
-					ar(typeString, "type");
-
-					if (typeString == "native")
-						type = EType::Native;
-					else if (typeString == "managed")
-						type = EType::Managed;
-				}
-				else if (ar.isOutput())
-				{
-					string typeString;
-					if (type == EType::Native)
-						typeString = "native";
-					else if (type == EType::Managed)
-						typeString = "managed";
-
-					ar(typeString, "type");
-				}
-
+				ar(type, "type");
 				ar(api_version, "api_version");
 				ar(release_version, "release_version");
 				ar(guid, "guid");
@@ -454,6 +397,15 @@ bool CCryPluginManager::LoadPluginFromFile(const char* szPluginFile, bool notify
 		return false;
 	}
 
+	if (plugin.info.type != "native")
+	{
+		const string message = string().Format("Plug-in descriptor '%s' declares an unsupported type '%s'.", szPluginFile, plugin.info.type.c_str());
+		CryWarning(VALIDATOR_MODULE_SYSTEM, notifyUserOnFailure ? VALIDATOR_ERROR : VALIDATOR_COMMENT, "%s", message.c_str());
+		if (notifyUserOnFailure)
+			CryMessageBox(message.c_str(), "Unsupported plug-in type", eMB_Error);
+		return false;
+	}
+
 	// Load all dependencies
 	for (const auto& it : plugin.require.plugins)
 	{
@@ -468,7 +420,7 @@ bool CCryPluginManager::LoadPluginFromFile(const char* szPluginFile, bool notify
 	const string pluginRoot = PathUtil::GetPathWithoutFilename(szPluginFile);
 	const string binaryDirectory = PathUtil::Make(pluginRoot, pathBuffer);
 	for (const auto& it : plugin.content.binaries)
-		LoadPluginBinary(plugin.info.type, PathUtil::Make(binaryDirectory, it));
+		LoadPluginBinary(EType::Native, PathUtil::Make(binaryDirectory, it));
 
 	return true;
 }

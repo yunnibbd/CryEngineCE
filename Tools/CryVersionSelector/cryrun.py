@@ -646,7 +646,7 @@ def cmd_upgrade(args):
     for (dirpath, dirnames, filenames) in os.walk('Code'):
         for filename in filter(
                 lambda a: os.path.splitext(a)[1] in (
-                    '.sln', '.vcxproj', '.filters', '.user', '.csproj'),
+                    '.sln', '.vcxproj', '.filters', '.user'),
                 filenames):
             path = os.path.join(dirpath, filename)
             backup.write(path)

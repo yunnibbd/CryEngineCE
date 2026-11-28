@@ -1036,9 +1036,7 @@ struct CONTROLLER_CHUNK_DESC_0832
 	AUTO_STRUCT_INFO;
 };
 
-#if !defined(SWIG)
 static_assert(sizeof(CONTROLLER_CHUNK_DESC_0832) % 4 == 0, "CONTROLLER_CHUNK_DESC_0832 should be padded to a 4-byte boundary!");
-#endif
 
 //! Uncompressed animation controller chunk. Used in .i_caf files.
 //! The chunk payload consists of numKeys of CryKeyPQS structures that represent sampled animation frames.

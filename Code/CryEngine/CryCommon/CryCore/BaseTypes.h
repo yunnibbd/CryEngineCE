@@ -3,9 +3,6 @@
 #pragma once
 
 // SWIG can't handle static_assert so we hide it behind a macro.
-#if SWIG
-#define static_assert(...)
-#endif
 
 static_assert(sizeof(char) == 1, "Wrong type size!");
 static_assert(sizeof(float) == 4, "Wrong type size!");
