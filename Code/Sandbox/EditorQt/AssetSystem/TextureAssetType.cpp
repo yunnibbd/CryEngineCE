@@ -111,7 +111,8 @@ CAssetEditor* CTextureType::Edit(CAsset* pAsset) const
 
 	if (!pAsset->GetSourceFile() || !*pAsset->GetSourceFile())
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Unable to edit %s. No source file.", pAsset->GetName());
+		const char* szFile = pAsset->GetFilesCount() ? pAsset->GetFile(0).c_str() : pAsset->GetName().c_str();
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Unable to edit texture '%s'. No source image is registered.", szFile);
 		return nullptr;
 	}
 

@@ -18,6 +18,8 @@ public:
 	{
 	}
 
+	using QSortFilterProxyModel::invalidateFilter;
+
 	bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override
 	{
 		auto& acceptedFolders = m_parent->m_acceptedFolders;
@@ -316,19 +318,22 @@ void CAssetFolderFilterModel::SetAcceptedFolders(const QStringList& folders)
 		}
 	}
 
-	if(m_acceptedFolders != folders)
+	QStringList acceptedFolders = folders;
+	// CAsset::GetFolder() includes the trailing slash.
+	for (QString& folder : acceptedFolders)
 	{
-		m_acceptedFolders = folders;
-
-		//adding trailing / for filtering since CAsset::GetFolder() returns with trailing /
-		for (auto& folder : m_acceptedFolders)
+		if (!folder.isEmpty() && !folder.endsWith('/'))
 		{
-			if (!folder.isEmpty() && !folder.endsWith('/'))
-				folder += '/';
+			folder += '/';
 		}
-		
+	}
+
+	if (m_acceptedFolders != acceptedFolders)
+	{
+		m_acceptedFolders.swap(acceptedFolders);
 		m_foldersModel->UpdateFolders();
-		m_assetsModel->invalidate();
+		m_assetsModel->invalidateFilter();
+		m_newAssetModel->invalidateFilter();
 	}
 }
 
@@ -338,7 +343,8 @@ void CAssetFolderFilterModel::ClearAcceptedFolders()
 	{
 		m_acceptedFolders.clear();
 		m_foldersModel->UpdateFolders();
-		m_assetsModel->invalidate();
+		m_assetsModel->invalidateFilter();
+		m_newAssetModel->invalidateFilter();
 	}
 }
 
@@ -347,7 +353,8 @@ void CAssetFolderFilterModel::SetRecursive(bool recursive)
 	if(recursive != m_isRecursive)
 	{
 		m_isRecursive = recursive;
-		m_assetsModel->invalidate();
+		m_assetsModel->invalidateFilter();
+		m_newAssetModel->invalidateFilter();
 	}
 }
 
@@ -357,7 +364,6 @@ void CAssetFolderFilterModel::SetShowFolders(bool showFolders)
 	{
 		m_showFolders = showFolders;
 		m_foldersModel->UpdateFolders();
-		m_assetsModel->invalidate();
 	}
 }
 

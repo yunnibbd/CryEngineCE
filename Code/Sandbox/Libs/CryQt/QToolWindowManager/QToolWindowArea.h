@@ -109,6 +109,7 @@ protected Q_SLOTS:
 	void swapToRollup();
 
 private:
+	void         closeOtherTabs(QPointer<QWidget> tabToKeep);
 	QPushButton* createCloseButton();
 	virtual void mouseReleaseEvent(QMouseEvent* e) override;
 

@@ -195,10 +195,27 @@ std::vector<SAssetDependencyInfo> GetDependencies(const IEditableAsset& level)
 
 CAssetEditor* CLevelType::Edit(CAsset* pAsset) const
 {
-	// Editing the level type presents a special case, as it does not return an asset editor.
-	// Instead we load the level.
-	auto levelFullPath = PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), pAsset->GetFile(0));
-	CCryEditApp::GetInstance()->LoadLevel(PathUtil::AbsolutePathToCryPakPath(levelFullPath));
+	if (pAsset->GetFilesCount() == 0)
+	{
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Level asset '%s' has no level file.", pAsset->GetMetadataFile().c_str());
+		return nullptr;
+	}
+
+	const string& file = pAsset->GetFile(0);
+	const string levelPath = PathUtil::AbsolutePathToCryPakPath(PathUtil::Make(PathUtil::GetGameProjectAssetsPath(), file));
+	const CCryEditDoc* pDoc = GetIEditorImpl()->GetDocument();
+	if (pDoc && pDoc->IsDocumentReady() && PathUtil::AbsolutePathToCryPakPath(pDoc->GetPathName()).CompareNoCase(levelPath) == 0)
+	{
+		GetIEditorImpl()->ExecuteCommand("general.focus_level_editor");
+	}
+	else if (gEnv->pCryPak->IsFileExist(file))
+	{
+		CCryEditApp::GetInstance()->LoadLevel(levelPath);
+	}
+	else
+	{
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Unable to open level '%s'. Level file not found.", file.c_str());
+	}
 
 	return nullptr;
 }

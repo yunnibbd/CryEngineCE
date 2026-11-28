@@ -35,8 +35,7 @@ void PyFocusOnLevelEditor()
 	auto mng = CTabPaneManager::GetInstance();
 	if (mng)
 	{
-		auto pane = mng->FindPaneByTitle("Perspective");
-		mng->BringToFront(pane);
+		mng->OpenOrCreatePane("ViewportClass_Perspective");
 	}
 }
 
@@ -217,7 +216,7 @@ REGISTER_PYTHON_COMMAND_WITH_EXAMPLE(Private_EditorCommands::PyRedo, general, re
 REGISTER_EDITOR_UI_COMMAND_DESC(general, redo, "Redo", CKeyboardShortcut::StandardKey::Redo, "icons:General/History_Redo.ico", false);
 
 REGISTER_PYTHON_COMMAND_WITH_EXAMPLE(Private_EditorCommands::PyFocusOnLevelEditor, general, focus_level_editor,
-                                     "Brings the level editor window to front",
+                                     "Opens or focuses the Perspective viewport",
                                      "general.focus_level_editor()");
 REGISTER_EDITOR_COMMAND_SHORTCUT(general, focus_level_editor, "F4");
 REGISTER_PYTHON_COMMAND_WITH_EXAMPLE(Private_EditorCommands::PyOpenOrFocusViewPane, general, open_or_focus_pane,

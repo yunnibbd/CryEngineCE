@@ -190,6 +190,26 @@ void QToolWindowArea::closeTab(int index)
 	m_manager->releaseToolWindow(widget(index), true);
 }
 
+void QToolWindowArea::closeOtherTabs(QPointer<QWidget> tabToKeep)
+{
+	// A pane's close dialog can change the tab list.
+	QList<QPointer<QWidget>> otherTabs;
+	for (QWidget* tab : toolWindows())
+	{
+		if (tab != tabToKeep)
+			otherTabs.append(tab);
+	}
+
+	setCurrentWidget(tabToKeep);
+	for (const QPointer<QWidget>& tab : otherTabs)
+	{
+		if (!tabToKeep || indexOf(tabToKeep) < 0)
+			break;
+		if (tab && indexOf(tab) >= 0 && !m_manager->releaseToolWindow(tab, true))
+			break;
+	}
+}
+
 void QToolWindowArea::removeToolWindow(QWidget* toolWindow)
 {
 	toolWindow->disconnect(this);
@@ -600,12 +620,22 @@ void QToolWindowArea::showContextMenu(const QPoint& point)
 		return;
 	}
 
-	int tabIndex = tabBar()->tabAt(point);
+	const int tabIndex = tabBar()->tabAt(point);
 	if (tabIndex >= 0)
 	{
+		const QPointer<QWidget> tab = widget(tabIndex);
 		QMenu menu(this);
-		connect(menu.addAction(tr("Close")), &QAction::triggered, [this, tabIndex]() { closeTab(tabIndex); });
-		menu.exec(mapToGlobal(QPoint(point.x(), point.y())));
+		QAction* close = menu.addAction(tr("Close"));
+		QAction* closeOthers = count() > 1 ? menu.addAction(tr("Close Other Tabs")) : nullptr;
+		QAction* action = menu.exec(mapToGlobal(point));
+		const int index = tab ? indexOf(tab) : -1;
+		if (!action || index < 0)
+			return;
+
+		if (action == close)
+			closeTab(index);
+		else if (action == closeOthers)
+			closeOtherTabs(tab);
 	}
 }
 

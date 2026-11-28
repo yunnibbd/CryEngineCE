@@ -1098,6 +1098,12 @@ CCryEditDoc* CCryEditApp::LoadLevel(const char* lpszFileName)//this path is a pa
 
 	if (GetIEditorImpl()->GetLevelIndependentFileMan()->PromptChangedFiles() && GetIEditorImpl()->GetDocument()->CanClose())
 	{
+		// The level restores its saved camera into the Perspective viewport during loading.
+		if (IsInRegularEditorMode())
+		{
+			GetIEditorImpl()->ExecuteCommand("general.focus_level_editor");
+		}
+
 		CProgressNotification notification("Loading Level", QString(lpszFileName));
 
 		if (pDoc)
