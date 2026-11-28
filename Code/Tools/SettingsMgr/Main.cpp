@@ -1,4 +1,5 @@
 #include <CryCore/Platform/platform.h>
+#include <CryCore/ToolsHelpers/SettingsManagerHelpers.inl>
 #include <CryCore/ToolsHelpers/EngineSettingsManager.inl>
 
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)

@@ -453,7 +453,7 @@ if (OPTION_ENGINE)
 		add_subdirectory ("Code/CryEngine/CryLiveCreate")
 	endif (WINDOWS)
 
-	if (WINDOWS AND NOT OPTION_DEDICATED_SERVER)
+	if (WINDOWS AND NOT OPTION_DEDICATED_SERVER AND (OPTION_SANDBOX OR OPTION_RC))
 		add_subdirectory("Code/Tools/SettingsMgr")
 	endif()
 
