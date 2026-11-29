@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DeviceResources_WebGPU.h"
 #include "WebGPUShaderLibrary.h"
 #include "UI2DFramePool.h"
 
@@ -22,13 +23,6 @@ private:
 		uint32 height = 0;
 	};
 
-	struct SBuffer
-	{
-		wgpu::Buffer buffer;
-		uint64 capacity = 0;
-		bool Upload(const CDevice& device, wgpu::BufferUsage usage, const void* data, uint64 bytes);
-	};
-
 	STexture CreateTexture(wgpu::TextureFormat format, uint32 width, uint32 height) const;
 	void UploadTexture(const STexture& texture, uint32 x, uint32 y, uint32 width, uint32 height,
 		const void* data, size_t bytes, uint32 pitch, uint32 rows) const;
@@ -45,9 +39,9 @@ private:
 	wgpu::Sampler m_sampler;
 	wgpu::Texture m_stencil;
 	STexture m_white;
-	SBuffer m_vertexBuffer;
-	SBuffer m_indexBuffer;
-	SBuffer m_uniformBuffer;
+	CUploadBuffer m_vertexBuffer;
+	CUploadBuffer m_indexBuffer;
+	CUploadBuffer m_uniformBuffer;
 	std::map<uint32, wgpu::RenderPipeline> m_pipelines;
 	std::map<std::string, uint32> m_images;
 	std::unordered_map<TUITextureHandle, STexture> m_gpuTextures;

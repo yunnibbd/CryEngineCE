@@ -42,25 +42,6 @@ wgpu::BlendState BlendState(EUIBlendMode mode)
 }
 }
 
-bool CUI2D::SBuffer::Upload(const CDevice& device, wgpu::BufferUsage usage, const void* data, uint64 bytes)
-{
-	if (bytes > device.GetCapabilities().maxBufferSize)
-		return false;
-	if (!buffer || capacity < bytes)
-	{
-		wgpu::BufferDescriptor description;
-		description.size = std::min<uint64>(device.GetCapabilities().maxBufferSize, std::max<uint64>(bytes + bytes / 2, 256));
-		description.size = Align(description.size, uint64(4));
-		description.usage = usage | wgpu::BufferUsage::CopyDst;
-		buffer = device.GetDevice().CreateBuffer(&description);
-		capacity = description.size;
-	}
-	if (!buffer)
-		return false;
-	device.GetQueue().WriteBuffer(buffer, 0, data, bytes);
-	return true;
-}
-
 bool CUI2D::Prepare()
 {
 	if (m_device.GetState() != CDevice::EState::Ready)
@@ -169,27 +150,26 @@ TUITextureHandle CUI2D::LoadImage(const char* path, uint32& width, uint32& heigh
 	}
 	else
 		format = DDSFormats::GetFormatByDesc(header.ddspf);
-	wgpu::TextureFormat gpuFormat = wgpu::TextureFormat::Undefined;
-	uint32 blockSize = 4;
-	uint32 bytesPerBlock = 0;
 	switch (format)
 	{
-	case eTF_BC1: gpuFormat = wgpu::TextureFormat::BC1RGBAUnorm; bytesPerBlock = 8; break;
-	case eTF_BC2: gpuFormat = wgpu::TextureFormat::BC2RGBAUnorm; bytesPerBlock = 16; break;
-	case eTF_BC3: gpuFormat = wgpu::TextureFormat::BC3RGBAUnorm; bytesPerBlock = 16; break;
-	case eTF_BC7: gpuFormat = wgpu::TextureFormat::BC7RGBAUnorm; bytesPerBlock = 16; break;
-	case eTF_R8G8B8A8: gpuFormat = wgpu::TextureFormat::RGBA8Unorm; blockSize = 1; bytesPerBlock = 4; break;
-	case eTF_B8G8R8A8: gpuFormat = wgpu::TextureFormat::BGRA8Unorm; blockSize = 1; bytesPerBlock = 4; break;
+	case eTF_BC1:
+	case eTF_BC2:
+	case eTF_BC3:
+	case eTF_BC7:
+	case eTF_R8G8B8A8:
+	case eTF_B8G8R8A8:
+		break;
 	default: return 0;
 	}
-	if (blockSize != 1 && (!m_device.GetCapabilities().blockCompression ||
-		header.dwWidth % blockSize || header.dwHeight % blockSize))
+	const STextureFormat info = GetTextureFormat(format);
+	if (info.blockSize != 1 && (!m_device.GetCapabilities().blockCompression ||
+		header.dwWidth % info.blockSize || header.dwHeight % info.blockSize))
 		return 0;
-	STexture texture = CreateTexture(gpuFormat, header.dwWidth, header.dwHeight);
+	STexture texture = CreateTexture(info.format, header.dwWidth, header.dwHeight);
 	if (!texture.view)
 		return 0;
-	const uint32 pitch = texture.width / blockSize * bytesPerBlock;
-	const uint32 rows = texture.height / blockSize;
+	const uint32 pitch = texture.width / info.blockSize * info.bytesPerBlock;
+	const uint32 rows = texture.height / info.blockSize;
 	std::vector<uint8> pixels(size_t(pitch) * rows);
 	if (file.ReadRaw(pixels.data(), pixels.size()) != pixels.size())
 		return 0;
@@ -362,8 +342,8 @@ bool CUI2D::RecordFrame(const wgpu::CommandEncoder& encoder, const wgpu::RenderP
 	description.colorAttachments = &color;
 	description.depthStencilAttachment = &stencil;
 	const auto pass = encoder.BeginRenderPass(&description);
-	pass.SetVertexBuffer(0, m_vertexBuffer.buffer);
-	pass.SetIndexBuffer(m_indexBuffer.buffer, wgpu::IndexFormat::Uint32);
+	pass.SetVertexBuffer(0, m_vertexBuffer.GetBuffer());
+	pass.SetIndexBuffer(m_indexBuffer.GetBuffer(), wgpu::IndexFormat::Uint32);
 	std::unordered_map<TUITextureHandle, wgpu::BindGroup> bindGroups;
 	for (uint32 i = 0; i < frame.counts.commandCount; ++i)
 	{
@@ -385,7 +365,7 @@ bool CUI2D::RecordFrame(const wgpu::CommandEncoder& encoder, const wgpu::RenderP
 			const auto image = m_gpuTextures.find(draw.texture);
 			std::array<wgpu::BindGroupEntry, 3> bindings;
 			bindings[0].binding = 0;
-			bindings[0].buffer = m_uniformBuffer.buffer;
+			bindings[0].buffer = m_uniformBuffer.GetBuffer();
 			bindings[0].size = sizeof(SClipUniforms);
 			bindings[1].binding = 128;
 			bindings[1].textureView = image != m_gpuTextures.end() && image->second.view ? image->second.view : m_white.view;

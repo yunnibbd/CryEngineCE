@@ -8,6 +8,9 @@ if (WEB)
 			"WebGPU/API/WebGPUDevice.h"
 			"WebGPU/API/WebGPUShaderLibrary.cpp"
 			"WebGPU/API/WebGPUShaderLibrary.h"
+		SOURCE_GROUP "DeviceManager\\\\WebGPU"
+			"DeviceManager/WebGPU/DeviceResources_WebGPU.cpp"
+			"DeviceManager/WebGPU/DeviceResources_WebGPU.h"
 	)
 	if (PLUGIN_CRYGAMEUI)
 		add_sources("NoUberFile"
@@ -25,12 +28,12 @@ if (WEB)
 	end_sources()
 
 	CryEngineModule(CryRenderWebGPU SOLUTION_FOLDER "CryEngine")
-	target_include_directories(CryRenderWebGPU PUBLIC "WebGPU/API")
+	target_include_directories(CryRenderWebGPU PUBLIC "WebGPU/API" "DeviceManager/WebGPU")
 	target_compile_options(CryRenderWebGPU PUBLIC "--use-port=emdawnwebgpu")
 	target_link_options(CryRenderWebGPU INTERFACE "--use-port=emdawnwebgpu")
 	if (PLUGIN_CRYGAMEUI)
 		target_include_directories(CryRenderWebGPU PUBLIC
-			"DeviceManager/WebGPU" "../Common/UI2D" "${CRYENGINE_DIR}/Code/CryPlugins/CryGameUI/Interface")
+			"../Common/UI2D" "${CRYENGINE_DIR}/Code/CryPlugins/CryGameUI/Interface")
 		target_compile_definitions(CryRenderWebGPU PUBLIC CRY_WEB_UI2D)
 	endif()
 	return()
