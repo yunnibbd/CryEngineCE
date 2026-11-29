@@ -6,7 +6,7 @@ WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 e
 
 Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. Set `CRY_EMSCRIPTEN_ROOT` to the installed Emscripten compiler directory, or activate `emsdk` before configuring. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.
 
-For GameSDK, configure from the engine root. For a standalone C++ game, configure from the project's `Code` directory with `OPTION_ENGINE=ON` and `CRYENGINE_DIR` set to the engine root. Use the regular engine SDK configuration for the C++ dependencies.
+For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`. For a standalone C++ game, configure from the project's `Code` directory with `OPTION_ENGINE=ON` and `CRYENGINE_DIR` set to the engine root. Use the regular engine SDK configuration for the C++ dependencies.
 
 | CMake setting | Value |
 | --- | --- |
