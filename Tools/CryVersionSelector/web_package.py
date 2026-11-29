@@ -8,7 +8,8 @@ import json
 from pathlib import Path, PurePosixPath
 import shutil
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zlib import compress
 
 from release_project import publish_native_release, read_cry_pak_entry
 
@@ -37,14 +38,14 @@ def resource_path(root, name):
     return source
 
 
-def build_pak_subset(source, destination, patterns):
+def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
     if not isinstance(patterns, list) or not patterns or any(not isinstance(pattern, str) or not pattern for pattern in patterns):
         raise ValueError(f"{destination.name} requires non-empty member patterns")
     patterns = [pattern.lower() for pattern in patterns]
     matched = set()
     names = set()
     destination.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(source) as original, ZipFile(destination, "w", ZIP_DEFLATED, allowZip64=False) as subset:
+    with ZipFile(source) as original, ZipFile(destination, "w", compression, allowZip64=False) as subset:
         for entry in original.infolist():
             if entry.is_dir():
                 continue
@@ -130,11 +131,17 @@ def write_chunks(source, asset_dir):
     size = 0
     with source.open("rb") as stream:
         while block := stream.read(CHUNK_SIZE):
-            digest = hashlib.sha256(block).hexdigest()
+            compressed = compress(block, level=3)
+            use_compressed = len(compressed) + 64 < len(block)
+            payload = compressed if use_compressed else block
+            digest = hashlib.sha256(payload).hexdigest()
             chunk = asset_dir / digest
             if not chunk.is_file():
-                chunk.write_bytes(block)
-            chunks.append({"sha256": digest, "bytes": len(block)})
+                chunk.write_bytes(payload)
+            record = {"sha256": digest, "bytes": len(block)}
+            if use_compressed:
+                record.update({"codec": "deflate", "transferBytes": len(payload)})
+            chunks.append(record)
             size += len(block)
     return {"bytes": size, "chunks": chunks}
 
@@ -178,6 +185,14 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
                 path_keys.add(key)
                 paths[name] = path
 
+    worker_inflated_paks = layout.get("workerInflatedPaks", [])
+    if not isinstance(worker_inflated_paks, list) or any(
+        not isinstance(name, str) or name not in paths or not name.lower().endswith(".pak")
+        for name in worker_inflated_paks
+    ):
+        raise ValueError("workerInflatedPaks must list pak files used by the resource groups")
+    worker_inflated_paks = set(worker_inflated_paks)
+
     levels = layout.get("levels", {})
     if not isinstance(levels, dict):
         raise ValueError("The level catalog must map cooked level directories to resource groups")
@@ -218,7 +233,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
                 raise ValueError(f"Invalid or unused pak subset {name}")
             source = resource_path(resources, subset.get("source"))
             destination = Path(temporary) / "subsets" / relative_resource_path(name)
-            build_pak_subset(source, destination, subset.get("members"))
+            compression = ZIP_STORED if name in worker_inflated_paks else ZIP_DEFLATED
+            build_pak_subset(source, destination, subset.get("members"), compression)
             paths[name] = destination
 
         if static_plugins:
@@ -229,6 +245,11 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
                 path.replace("\\", "/").lower(): name for path, name in static_plugins.items()
             })
             paths["config.pak"] = destination
+
+        for name in sorted(worker_inflated_paks - subsets.keys()):
+            destination = Path(temporary) / "stored" / relative_resource_path(name)
+            build_pak_subset(paths[name], destination, ["*"], ZIP_STORED)
+            paths[name] = destination
 
         startup_names = set(startup_assets(groups, startup, set()))
         startup_size = sum(paths[name].stat().st_size for name in startup_names)
@@ -250,9 +271,14 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         shutil.copy2(launcher.with_name("AssetWorker.js"), stage / "AssetWorker.js")
 
         files = {name: write_chunks(path, assets) for name, path in paths.items()}
+        startup_chunks = {
+            chunk["sha256"]: chunk.get("transferBytes", chunk["bytes"])
+            for name in startup_names for chunk in files[name]["chunks"]
+        }
         manifest = {
             "version": 1, "startup": startup, "groups": groups, "files": files,
-            "levels": level_paths, "startupBytes": startup_size, "residentBudget": resident_budget,
+            "levels": level_paths, "startupBytes": startup_size,
+            "startupTransferBytes": sum(startup_chunks.values()), "residentBudget": resident_budget,
             "launchArguments": launch_arguments,
         }
         (stage / "packages.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")

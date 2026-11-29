@@ -1,6 +1,6 @@
 # WebLauncher
 
-WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. The current WebGPU path draws screen canvases. Full 3D scene rendering and in-level gameplay are still under development.
+WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. The current WebGPU path draws screen canvases. A build launched with `-skiprenderer` can run local single-player level loading and draw the screen HUD. Full 3D scene rendering is still under development.
 
 ## Build and package
 
@@ -19,7 +19,7 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 
 Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, **File → Package Web Build…** runs the same target for a selected CMake build directory. Use **Export to Engine** to prepare level paks before packaging.
 
-Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The package includes a dedicated worker for download and checksum validation. User data is stored in IndexedDB by deployment origin and directory.
+Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
 
 ## Resource layout
 
@@ -44,6 +44,8 @@ The layout uses resource paths relative to the cooked directory. Its `levels` ke
 The example enables the screen-canvas preview through `-skiprenderer`. A `pakSubsets` entry can generate a smaller pak from a large cooked archive by selecting its members with glob patterns. Pass those smaller paks in the startup group and reserve the full assets for the levels that use them.
 
 If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
+
+List archives in `workerInflatedPaks` to store their entries uncompressed in the browser. The worker inflates their transport chunks before CryPak opens the archives. Startup and resident budgets use the mounted sizes. The manifest records the transfer size as `startupTransferBytes`. CryPak handles entry decompression for archives outside the list.
 
 ## Shader compilation
 

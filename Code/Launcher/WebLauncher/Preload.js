@@ -45,7 +45,8 @@ Module['preRun'].push(() => {
 			const id = ++nextChunkId;
 			downloads.set(id, { resolve, reject });
 			worker.postMessage({ id, url: new URL('assets/' + chunk.sha256, manifestUrl).href,
-				size: chunk.bytes, sha256: chunk.sha256 });
+				size: chunk.bytes, sha256: chunk.sha256, codec: chunk.codec ?? 'raw',
+				transferSize: chunk.transferBytes ?? chunk.bytes });
 		});
 	}
 
@@ -82,6 +83,8 @@ Module['preRun'].push(() => {
 					for (const chunk of file.chunks) {
 						if (!/^[0-9a-f]{64}$/.test(chunk.sha256))
 							throw new Error('Invalid chunk identifier for ' + path);
+						if (!Number.isSafeInteger(chunk.bytes) || chunk.bytes <= 0 || chunk.bytes > file.bytes - offset)
+							throw new Error('Invalid chunk length for ' + path);
 						const bytes = await readChunk(chunk).catch(error => {
 							throw new Error('Loading ' + path + ' failed. ' + error.message);
 						});

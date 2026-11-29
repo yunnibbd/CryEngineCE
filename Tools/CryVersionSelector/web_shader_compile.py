@@ -95,9 +95,15 @@ def compile_shaders(manifest, output, dxc, tint):
             web_source = prepare_source(source, variant, staging, shader)
             spirv = staging / "variant.spv"
             wgsl = staging / "variant.wgsl"
-            run_compiler(dxc, [
+            spirv_options = [
                 "-spirv", "-fspv-target-env=vulkan1.1", "-HV", "2018", "-T", profile, "-E", variant["entry"], "-Zpr",
                 "-fvk-t-shift", 128, "all", "-fvk-s-shift", 256, "all", "-fvk-u-shift", 384, "all",
+            ]
+            if variant["stage"] == "fragment":
+                # Preserve helper invocations for texture derivatives after CryFX alpha clipping.
+                spirv_options.append("-fspv-extension=SPV_EXT_demote_to_helper_invocation")
+            run_compiler(dxc, [
+                *spirv_options,
                 "-I", source.parent, "-Fo", spirv, web_source,
             ], shader)
             reflection = run_compiler(tint, [
