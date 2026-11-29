@@ -43,16 +43,6 @@ message(STATUS "SDK_DIR = ${SDK_DIR}")
 message(STATUS "PROJECT_DIR = ${PROJECT_DIR}")
 message(STATUS "TOOLS_CMAKE_DIR = ${TOOLS_CMAKE_DIR}")
 
-# Bootstrap support
-if(EXISTS "${TOOLS_CMAKE_DIR}/Bootstrap.cmake")
-	include("${TOOLS_CMAKE_DIR}/Bootstrap.cmake")
-	if(OPTION_AUTO_BOOTSTRAP)
-		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "bootstrap.dat")
-	endif()
-elseif(EXISTS "${TOOLS_CMAKE_DIR}/DownloadSDKs.cmake")
-	include("${TOOLS_CMAKE_DIR}/DownloadSDKs.cmake")
-endif()
-
 # Including the Toolchain file, as it sets important variables.
 if(DEFINED CMAKE_TOOLCHAIN_FILE)
 	include(${CMAKE_TOOLCHAIN_FILE})
@@ -63,6 +53,16 @@ endif()
 if (NOT DEFINED BUILD_PLATFORM)
 	# For now, we expect BUILD_PLATFORM to have been set via a Toolchain file.
 	message(FATAL_ERROR "BUILD_PLATFORM not defined. Please always supply one of the CRYENGINE toolchain files.")
+endif()
+
+# Bootstrap support. The selected platform determines which SDKs to install.
+if(EXISTS "${TOOLS_CMAKE_DIR}/Bootstrap.cmake")
+	include("${TOOLS_CMAKE_DIR}/Bootstrap.cmake")
+	if(OPTION_AUTO_BOOTSTRAP)
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "bootstrap.dat")
+	endif()
+elseif(EXISTS "${TOOLS_CMAKE_DIR}/DownloadSDKs.cmake")
+	include("${TOOLS_CMAKE_DIR}/DownloadSDKs.cmake")
 endif()
 
 set(CMAKE_C_STANDARD 11)

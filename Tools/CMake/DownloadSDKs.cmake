@@ -9,6 +9,9 @@ set(native_sdks
 	libHttpClient libstrophe lz4 lzma lzss md5 ncurses netgen png16 qpOASES
 	speex-1.0.5 spirv-cross squish-ccr tiff-4.0.4 zlib-1.2.11
 )
+if(WEB)
+	list(REMOVE_ITEM native_sdks VulkanSDK spirv-cross)
+endif()
 
 set(missing_sdks)
 foreach(sdk IN LISTS native_sdks)
