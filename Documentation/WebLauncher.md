@@ -4,6 +4,8 @@ WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 e
 
 The Web build links `CryRenderWebGPU`. Its device and swap chain live in `XRenderD3D9/WebGPU/API`. Device objects, render passes and command lists live in `XRenderD3D9/DeviceManager/WebGPU` alongside the other backends. Both layers use Emdawnwebgpu's C++ API. The browser must support WebGPU, Wasm64 and WebAssembly JavaScript Promise Integration (JSPI).
 
+WebGPU defaults to the engine's single G-buffer pass (`r_UseZPass=1`). It writes depth and material attributes together, so alpha-tested foliage and first-person meshes use the same depth samples for visibility and shading. Shadow maps and deferred lighting still run in their own passes.
+
 ## Build and package
 
 Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. Set `CRY_EMSCRIPTEN_ROOT` to the installed Emscripten compiler directory, or activate `emsdk` before configuring. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.

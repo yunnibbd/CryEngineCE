@@ -1311,7 +1311,14 @@ void CRendererCVars::InitCVars()
 	               "Set ZPrepass max dist.\n"
 	               "Usage: r_ZPrepassMaxDist (16.0f default) [distance in meters]\n");
 
-	REGISTER_CVAR3("r_UseZPass", CV_r_UseZPass, 2, VF_DUMPTODISK | VF_RENDERER_CVAR,
+	// Write material and depth together on WebGPU. Separately compiled depth and material
+	// vertex shaders need not produce bit-identical depth for the subsequent EQUAL test.
+#if CRY_RENDERER_WEBGPU
+	const int defaultZPass = 1;
+#else
+	const int defaultZPass = 2;
+#endif
+	REGISTER_CVAR3("r_UseZPass", CV_r_UseZPass, defaultZPass, VF_DUMPTODISK | VF_RENDERER_CVAR,
 	               "Toggles g-buffer pass.\n"
 	               "Usage: r_UseZPass [0/1/2/3]\n"
 	               "0: Disable Z-pass (not recommended, this disables any g-buffer rendering)\n"
