@@ -294,13 +294,13 @@ void RearrangeParticlesCS(uint3 DTid : SV_DispatchThreadID)
 [numthreads(1024, 1, 1)] 
 void CalcLambdaCS(uint3 DTid : SV_DispatchThreadID)
 {
-	uint i = DTid;
+	uint i = DTid.x;
 
 	if (i < c_numberOfBodies)
 	{
 		float denom = 0.f;
 		float density = 0.f;
-		float3 r = float(0.0, 0.0, 0.0);
+		float3 gradientSum = 0.0;
 
 		float3 myPos = bodiesTemp[i].xp;
 
@@ -321,18 +321,16 @@ void CalcLambdaCS(uint3 DTid : SV_DispatchThreadID)
 					float l2 = dot(d, d);
 					if (l2 < c_h * c_h)
 					{
-						float3 dw = d_dw(d);
-						float3 dc = dw / c_r0;
+						float3 dc = d_dw(d) * (c_mass / c_r0);
 						denom += dot(dc, dc);
-						density += d_w(l2);
-						// sum for k == i
-						r += dw;
+						density += c_mass * d_w(l2);
+						gradientSum += dc;
 					}
 				}
 			}
 		}
-		r /= c_r0;
-		denom += dot(r, r);
+		const float constraint = density / c_r0 - 1.0;
+		denom += dot(gradientSum, gradientSum);
 		bodiesTemp[i].density = -constraint / (denom + 0.01);
 	}
 }

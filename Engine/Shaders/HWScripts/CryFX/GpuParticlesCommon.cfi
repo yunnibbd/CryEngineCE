@@ -4,8 +4,13 @@
 struct SDefaultParticleData
 {
 	float3 position;
+#if WEBGPU
+	uint color;
+	float3 velocity;
+#else
 	float3 velocity;
 	uint color;
+#endif
 	uint auxData;
 };
 
@@ -16,17 +21,20 @@ struct SAuxData
 	int isDead;
 };
 
+// Six adjacent scalars match the two Vec3i fields read by the CPU.
 struct SReadbackData
 {
-	int3 min;
-	int3 max;
+	int min[3];
+	int max[3];
 };
 
 
 struct SInitialData
 {
-	float3 position;
-	float3 velocity;
+	// The CPU supplies two consecutive Vec3s (24 bytes).
+	float2 positionXY;
+	float2 positionZVelocityX;
+	float2 velocityYZ;
 };
 
 // Feature Parameter definitions

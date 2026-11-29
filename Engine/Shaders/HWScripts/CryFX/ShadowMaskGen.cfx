@@ -413,6 +413,8 @@ technique DeferredShadowPass
     PixelShader = StencilCullPS() ShadowMaskGenPS;
   }
 
+  // Local lights use LightVolumeStencil and ShadowMaskGenVolume in the graphics pipeline.
+#if !WEBGPU
   //StencilCull pass for point light sources
   pass p1
   {
@@ -425,6 +427,7 @@ technique DeferredShadowPass
 
     PixelShader = StencilCullPS() ShadowMaskGenPS;
   }
+#endif
 }
 
 technique ReprojectShadowMap

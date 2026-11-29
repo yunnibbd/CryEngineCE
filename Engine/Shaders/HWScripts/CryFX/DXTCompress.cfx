@@ -263,7 +263,7 @@ void DXTCompressVS(const in float4 iPosition	: POSITION0,
 }
 
 //[maxtempreg(25)]
-float4 DXTCompressPS(const in float2 vTexCoords : TEXCOORD0) : COLOR0
+float4 DXTCompressPS(const in float2 vTexCoords : TEXCOORD0) : SV_Target0
 {
 	float3 colors[16];
 

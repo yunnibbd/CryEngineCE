@@ -78,36 +78,37 @@ RWStructuredBuffer<SReadbackData> readback : register(u3);
 // a conversion scale to apply on the floats since the atomics are only
 // defined for integers
 #define FLOAT_SCALE 100.f
+#if WEBGPU
+#define BLOCK_DIM_BOUNDS 256
+#else
 #define BLOCK_DIM_BOUNDS 1024
+#endif
 #define GRID_DIM_BOUNDS 16
 #define BOUNDS_MAX 200000000
 
-SReadbackData LoadReadbackData(float3 p)
+struct SParticleBounds
 {
-	SReadbackData result;
-	result.min.x = min(BOUNDS_MAX, max(-BOUNDS_MAX, p.x * FLOAT_SCALE));
-	result.min.y = min(BOUNDS_MAX, max(-BOUNDS_MAX, p.y * FLOAT_SCALE));
-	result.min.z = min(BOUNDS_MAX, max(-BOUNDS_MAX, p.z * FLOAT_SCALE));
-	result.max.x = min(BOUNDS_MAX, max(-BOUNDS_MAX, p.x * FLOAT_SCALE));
-	result.max.y = min(BOUNDS_MAX, max(-BOUNDS_MAX, p.y * FLOAT_SCALE));
-	result.max.z = min(BOUNDS_MAX, max(-BOUNDS_MAX, p.z * FLOAT_SCALE));
+	int3 min;
+	int3 max;
+};
+
+SParticleBounds LoadReadbackData(float3 p)
+{
+	SParticleBounds result;
+	result.min = int3(clamp(p * FLOAT_SCALE, -BOUNDS_MAX, BOUNDS_MAX));
+	result.max = result.min;
 	return result;
 }
 
-SReadbackData MinMaxCombine(SReadbackData a, SReadbackData b)
+SParticleBounds MinMaxCombine(SParticleBounds a, SParticleBounds b)
 {
-	SReadbackData r;
-	r.min.x = min(a.min.x, b.min.x);
-	r.min.y = min(a.min.y, b.min.y);
-	r.min.z = min(a.min.z, b.min.z);
-	r.max.x = max(a.max.x, b.max.x);
-	r.max.y = max(a.max.y, b.max.y);
-	r.max.z = max(a.max.z, b.max.z);
-	return r;
+	SParticleBounds result;
+	result.min = min(a.min, b.min);
+	result.max = max(a.max, b.max);
+	return result;
 }
 
-
-groupshared SReadbackData calcBoundsShared[BLOCK_DIM_BOUNDS];
+groupshared SParticleBounds calcBoundsShared[BLOCK_DIM_BOUNDS];
 
 [numthreads(BLOCK_DIM_BOUNDS, 1, 1)]
 void CalculateBoundsCS(uint3 threadIdx : SV_GroupThreadID, uint3 groupIdx : SV_GroupID)
@@ -115,13 +116,13 @@ void CalculateBoundsCS(uint3 threadIdx : SV_GroupThreadID, uint3 groupIdx : SV_G
     int tid = threadIdx.x;
     int gid = (BLOCK_DIM_BOUNDS * groupIdx.x) + tid;
 
-	SReadbackData me;
+	SParticleBounds me;
 	me.min = int3( BOUNDS_MAX,  BOUNDS_MAX,  BOUNDS_MAX);
 	me.max = int3(-BOUNDS_MAX, -BOUNDS_MAX, -BOUNDS_MAX);
 
 	while (gid < c_numParticles)
 	{
-		SReadbackData next = LoadReadbackData(defaultParticleData[gid].position);
+		SParticleBounds next = LoadReadbackData(defaultParticleData[gid].position);
         me = MinMaxCombine(me, next);
         gid += GRID_DIM_BOUNDS * BLOCK_DIM_BOUNDS;
     }
@@ -141,12 +142,12 @@ void CalculateBoundsCS(uint3 threadIdx : SV_GroupThreadID, uint3 groupIdx : SV_G
 
     if (tid == 0)
 	{
-		InterlockedMin(readback[c_managerSlot].min.x, calcBoundsShared[0].min.x);
-		InterlockedMin(readback[c_managerSlot].min.y, calcBoundsShared[0].min.y);
-		InterlockedMin(readback[c_managerSlot].min.z, calcBoundsShared[0].min.z);
-		InterlockedMax(readback[c_managerSlot].max.x, calcBoundsShared[0].max.x);
-		InterlockedMax(readback[c_managerSlot].max.y, calcBoundsShared[0].max.y);
-		InterlockedMax(readback[c_managerSlot].max.z, calcBoundsShared[0].max.z);
+		InterlockedMin(readback[c_managerSlot].min[0], calcBoundsShared[0].min.x);
+		InterlockedMin(readback[c_managerSlot].min[1], calcBoundsShared[0].min.y);
+		InterlockedMin(readback[c_managerSlot].min[2], calcBoundsShared[0].min.z);
+		InterlockedMax(readback[c_managerSlot].max[0], calcBoundsShared[0].max.x);
+		InterlockedMax(readback[c_managerSlot].max[1], calcBoundsShared[0].max.y);
+		InterlockedMax(readback[c_managerSlot].max[2], calcBoundsShared[0].max.z);
 	}
 }
 
@@ -174,8 +175,11 @@ void FillKillListCS(uint3 DTid : SV_DispatchThreadID)
 	// hijack for clearing bbox for now
 	if (j == 0)
 	{
-		readback[c_managerSlot].min = int3( BOUNDS_MAX,  BOUNDS_MAX,  BOUNDS_MAX);
-		readback[c_managerSlot].max = int3(-BOUNDS_MAX, -BOUNDS_MAX, -BOUNDS_MAX);
+		[unroll] for (int axis = 0; axis < 3; ++axis)
+		{
+			readback[c_managerSlot].min[axis] = BOUNDS_MAX;
+			readback[c_managerSlot].max[axis] = -BOUNDS_MAX;
+		}
 	}
 }
 
@@ -564,13 +568,15 @@ void FeatureInitializationCS(uint3 DTid : SV_DispatchThreadID)
 	if (i < c_numNewBorns)
 	{
 	    int b = c_numParticles - c_numNewBorns + i;
-		float3 position = parentData[newBornIndices[i]].position;
-		float3 velocity = parentData[newBornIndices[i]].velocity * c_init_velocityScale;
+		SInitialData parent = parentData[newBornIndices[i]];
+		float3 position = float3(parent.positionXY, parent.positionZVelocityX.x);
+		float3 parentVelocity = float3(parent.positionZVelocityX.y, parent.velocityYZ);
+		float3 velocity = parentVelocity * c_init_velocityScale;
 		float fraction = (float)(i) / c_numNewBorns;
 		float currentTime = c_currentTime + fraction * c_deltaTime;
 		uint auxData = PackAuxData(fraction - 1.0, c_init_size, 0);
 		float4 color = float4(c_init_color, c_init_opacity);
-		position += parentData[newBornIndices[i]].velocity * c_deltaTime * fraction;
+		position += parentVelocity * c_deltaTime * fraction;
 
 		// seed the random number generator for the location features etc.
 		uint randKey;

@@ -984,12 +984,12 @@ SamplerState PostAA_DbgSampler            : register(s0);
 pixout DebugPostAA_PS(vtxOut IN)
 {
 	pixout OUT = (pixout) 0;
-	vDebugParams.xy = clamp(vDebugParams.xy, 0, PS_ScreenSize.xy);
+	const float2 debugCenter = clamp(vDebugParams.xy, 0, PS_ScreenSize.xy);
 
 	OUT.Color = PostAA_Dbg.Load(int3(IN.WPos.xy, 0));
 
-	const float2 tcZoomed = ((IN.WPos.xy - vDebugParams.xy) * rcp(vDebugParams.w) + vDebugParams.xy) * PS_ScreenSize.zw * 2.0;	
-	const float2 vArea = (IN.WPos.xy-(vDebugParams.xy - PS_ScreenSize.xy * 0.25 ));	
+	const float2 tcZoomed = ((IN.WPos.xy - debugCenter) * rcp(vDebugParams.w) + debugCenter) * PS_ScreenSize.zw * 2.0;
+	const float2 vArea = (IN.WPos.xy-(debugCenter - PS_ScreenSize.xy * 0.25 ));
 	const float2 vZoomedArea = (vArea > 0 && vArea < PS_ScreenSize.xy * 0.5) ? float2(1,1) : float2(0,0);
 	const float2 vBorder = (((vArea.xy >= 0 && vArea.xy < 1) || (vArea.xy >= PS_ScreenSize.xy*0.5-1 && vArea.xy < PS_ScreenSize.xy*0.5)) && vArea.yx > 0 && vArea.yx < PS_ScreenSize.yx*0.5) ? float2(1,1) : float2(0,0);
 

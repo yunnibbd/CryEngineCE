@@ -425,7 +425,7 @@ pixout NearestDepthUpsamplePS(vtxOutTexToTex IN)
 	[branch]
 	if(!bDiscontinuity)
 	{
-		OUT.Color = HalfResColor.Sample(SampStateLinear, IN.baseTC.xy);
+		OUT.Color = HalfResColor.SampleLevel(SampStateLinear, IN.baseTC.xy, 0);
 	}
 	else
 	{
@@ -1269,6 +1269,9 @@ pixout DilatePS(vtxOutDilate IN)
   if( GetShaderQuality() > QUALITY_LOW )
   	iSampleCount=8+12;
 
+	const float2 uvDx = ddx(IN.baseTC.xy);
+	const float2 uvDy = ddy(IN.baseTC.xy);
+
 	// our alpha is 0 so we're not part of the tree
 	if(cColor.a < 1.0/256.0)
 	{
@@ -1280,7 +1283,7 @@ pixout DilatePS(vtxOutDilate IN)
 		for(int i=0;i<iSampleCount;i++)	
 		{
 			float2 vLocalOffset = IN.baseTC.xy+Kernel_Neighbors[i].xy*vPixelOffset.xy;
-			half4 cVal = GetTexture2D(GaussB_Source, GaussB_Sampler, vLocalOffset);		// sun contribution
+			half4 cVal = GetTexture2DGrad(GaussB_Source, GaussB_Sampler, vLocalOffset, uvDx, uvDy);		// sun contribution
 			
 			if(cVal.a > cColor.a)
 			{

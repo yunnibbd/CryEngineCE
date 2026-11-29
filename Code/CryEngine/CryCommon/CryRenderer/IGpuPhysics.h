@@ -26,7 +26,13 @@ struct SBodyBase
 {
 	static const EBodyType bodyType = EBodyType::Base;
 	Vec3                   x;
+#if CRY_PLATFORM_WEB
+	float                  padX; // WGSL storage vectors start on a 16-byte boundary.
+#endif
 	Vec3                   v;
+#if CRY_PLATFORM_WEB
+	float                  padV;
+#endif
 	Vec3                   xp;
 };
 
@@ -36,10 +42,17 @@ struct SFluidBody : SBodyBase
 	float                  density;
 	float                  densityPredicted;
 	float                  alpha;
+#if CRY_PLATFORM_WEB
+	alignas(16) Vec3       vorticity;
+#else
 	Vec3                   vorticity;
+#endif
 	int                    phase;
 	float                  lifeTime;
 };
+#if CRY_PLATFORM_WEB
+static_assert(sizeof(SBodyBase) == 44 && sizeof(SFluidBody) == 96, "Fluid body layout must match GpuPhysicsParticleFluid.cfx");
+#endif
 
 struct SFluidParticle : SBodyBase
 {

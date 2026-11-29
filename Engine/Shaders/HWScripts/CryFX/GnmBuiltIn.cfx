@@ -1,4 +1,5 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
+#if !WEBGPU
 #include "GnmBuiltIn.cfi"
 
 struct SEmpty
@@ -281,3 +282,4 @@ technique GnmTexCpy3D
 		ComputeShader = GnmTexCpy3DCS();
 	}
 }
+#endif

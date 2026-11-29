@@ -1091,6 +1091,8 @@ technique TiledDeferredShading
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 
+// The WebGPU stage builds these lists in compute (CTiledLightVolumesStage).
+#if !WEBGPU
 RWBuffer<uint> VolumeOpaqueLightMaskUAV : register(u0);
 RWBuffer<uint> VolumeTranspLightMaskUAV : register(u1);
 Buffer<float4> VolumeVertexData         : register(t0);
@@ -1263,5 +1265,6 @@ technique VolumeLightListGen
     PixelShader  = VolumeLightListGenPS();
   }
 }
+#endif
 
 #endif

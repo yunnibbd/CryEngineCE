@@ -13,10 +13,17 @@ namespace gpu_pfx2
 struct SDefaultParticleData
 {
 	Vec3   Position;
+#if CRY_RENDERER_WEBGPU
+	// Each WGSL vec3 starts on a 16-byte boundary.
+	uint32 Color;
+	Vec3   Velocity;
+#else
 	Vec3   Velocity;
 	uint32 Color;
+#endif
 	uint32 AuxData;
 };
+static_assert(sizeof(SDefaultParticleData) == 32, "Particle buffer stride must match GpuParticlesCommon.cfi");
 
 class CParticleContainer
 {

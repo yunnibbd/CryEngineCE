@@ -506,6 +506,14 @@ void CVolumetricCloudsStage::Update()
 	const bool bStereo = rd->IsStereoEnabled();
 	const bool stereoReproj = bStereo && CRenderer::CV_r_VolumetricCloudsStereoReprojection != 0;
 
+#if CRY_RENDERER_WEBGPU
+	const ETEX_Format shadowTexFormat = eTF_R16G16B16A16F;
+	const ETEX_Format densityTexFormat = eTF_R32F;
+#else
+	const ETEX_Format shadowTexFormat = eTF_R11G11B10F;
+	const ETEX_Format densityTexFormat = eTF_R16F;
+#endif
+
 	// TODO: move this texture to view-dependent structure if volumetric clouds is rendered in multiple view ports such as split screens.
 	if (m_pTexVolCloudShadow)
 	{
@@ -513,7 +521,6 @@ void CVolumetricCloudsStage::Update()
 		const int w = shadowTexSize;
 		const int h = shadowTexSize;
 		const int d = VCVerticalShadowTexSize;
-		const ETEX_Format shadowTexFormat = eTF_R11G11B10F;
 		const int nRTFlags = FT_NOMIPS | FT_USAGE_UNORDERED_ACCESS;
 
 		const int width  = m_pTexVolCloudShadow->GetWidth();
@@ -607,9 +614,9 @@ void CVolumetricCloudsStage::Update()
 
 	if (CRenderer::CV_r_VolumetricCloudsPipeline != 0)
 	{
-		createTexture3D(m_pCloudDensityTex, eTF_R16F);
+		createTexture3D(m_pCloudDensityTex, densityTexFormat);
 
-		createTexture3D(m_pCloudShadowTex, eTF_R11G11B10F);
+		createTexture3D(m_pCloudShadowTex, shadowTexFormat);
 	}
 	else
 	{

@@ -89,15 +89,15 @@ pixout AlienInterferencePS(vtxOutAlienInterference IN)
 	test        += GetTexture2D(texAlienInt_noise, ssAlienInt_noise, ((IN.baseTC0.xy  - 0.5) * (1.0 + (frac(AnimGenParams + 0.2)*2-1)*0.085 ) + 0.5)*fScreenScale );
 	test        += GetTexture2D(texAlienInt_noise, ssAlienInt_noise, ((IN.baseTC0.xy  - 0.5) * (1.0 + (frac(AnimGenParams + 0.3)*2-1)*0.095 ) + 0.5)*fScreenScale );
 
-	AnimGenParams*= 4*2;//*fAmount;
+	const float stripeTime = 8.0 * AnimGenParams;
 
 	test *= 0.25;
 
 	float4 cScreen = GetTexture2D(texAlienInt_sceneTarget, ssAlienInt_sceneTarget, IN.baseTC0.xy);
 
 	fScreenScale = ( float2(0.01, 3) )*0.01;
-	float4 stripes  = GetTexture2D(texAlienInt_perlinNoise, ssAlienInt_perlinNoise, IN.baseTC0.xy*fScreenScale  + float2(1, 0) * (AnimGenParams*0.05) ) ;
-	stripes        += GetTexture2D(texAlienInt_perlinNoise, ssAlienInt_perlinNoise, IN.baseTC0.xy*fScreenScale*0.99  - float2(1.1, 0) * (AnimGenParams )*0.05) ;
+	float4 stripes  = GetTexture2D(texAlienInt_perlinNoise, ssAlienInt_perlinNoise, IN.baseTC0.xy*fScreenScale  + float2(1, 0) * (stripeTime*0.05) ) ;
+	stripes        += GetTexture2D(texAlienInt_perlinNoise, ssAlienInt_perlinNoise, IN.baseTC0.xy*fScreenScale*0.99  - float2(1.1, 0) * stripeTime*0.05) ;
 
 	stripes *= 0.5;
 	fScreenScale = ( float2(0.25,0.5) );

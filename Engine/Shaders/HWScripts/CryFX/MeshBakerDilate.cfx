@@ -6,7 +6,8 @@ float4 TINTCOLOUR;
 float4 MISSCOLOUR;
 float2 PIXSIZE;
 float  FIXNORMAL;
-sampler2D SrcTexture : register(s0);
+Texture2D SrcTexture : register(t0);
+SamplerState SrcSampler : register(s0);
 
 struct a2v
 {
@@ -37,14 +38,14 @@ float4 Dilate(v2f IN)
   weights[1]=weights[3]=weights[4]=weights[6]=1.0f;
 
   float4 samples[8];
-  samples[0]=tex2D(SrcTexture, IN.texCoord+float2(-1*PIXSIZE.x, -1*PIXSIZE.y));
-  samples[1]=tex2D(SrcTexture, IN.texCoord+float2(+0*PIXSIZE.x, -1*PIXSIZE.y));
-  samples[2]=tex2D(SrcTexture, IN.texCoord+float2(+1*PIXSIZE.x, -1*PIXSIZE.y));
-  samples[3]=tex2D(SrcTexture, IN.texCoord+float2(-1*PIXSIZE.x, +0*PIXSIZE.y));
-  samples[4]=tex2D(SrcTexture, IN.texCoord+float2(+1*PIXSIZE.x, +0*PIXSIZE.y));
-  samples[5]=tex2D(SrcTexture, IN.texCoord+float2(-1*PIXSIZE.x, +1*PIXSIZE.y));
-  samples[6]=tex2D(SrcTexture, IN.texCoord+float2(+0*PIXSIZE.x, +1*PIXSIZE.y));
-  samples[7]=tex2D(SrcTexture, IN.texCoord+float2(+1*PIXSIZE.x, +1*PIXSIZE.y));
+  samples[0]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(-1*PIXSIZE.x, -1*PIXSIZE.y));
+  samples[1]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(+0*PIXSIZE.x, -1*PIXSIZE.y));
+  samples[2]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(+1*PIXSIZE.x, -1*PIXSIZE.y));
+  samples[3]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(-1*PIXSIZE.x, +0*PIXSIZE.y));
+  samples[4]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(+1*PIXSIZE.x, +0*PIXSIZE.y));
+  samples[5]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(-1*PIXSIZE.x, +1*PIXSIZE.y));
+  samples[6]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(+0*PIXSIZE.x, +1*PIXSIZE.y));
+  samples[7]=SrcTexture.Sample(SrcSampler, IN.texCoord+float2(+1*PIXSIZE.x, +1*PIXSIZE.y));
 
   float4 total=0.0f;
   float count=0.0f;
@@ -76,7 +77,7 @@ pixout MeshBakerDilateThresholdAlpha_PS(v2f IN)
 {
   pixout OUT;
   OUT.Color = Dilate(IN);
-  OUT.Color.w = tex2D(SrcTexture, IN.texCoord).w;
+  OUT.Color.w = SrcTexture.Sample(SrcSampler, IN.texCoord).w;
   return OUT;
 }
 
@@ -91,7 +92,7 @@ pixout MeshBakerFixGamma_PS(v2f IN)
 {
   pixout OUT;
 	
-	OUT.Color = tex2D(SrcTexture, IN.texCoord);
+	OUT.Color = SrcTexture.Sample(SrcSampler, IN.texCoord);
 	
 	// Final gamma correction not required as we output in sRGB space during baking to ensure consistent decal blending
 	//OUT.Color.rgb = LinearToSRGB(OUT.Color.rgb);
@@ -103,7 +104,7 @@ pixout MeshBakerFixNormals_PS(v2f IN)
 {
   pixout OUT;
 
-  float4 inColour=tex2D(SrcTexture, IN.texCoord);
+  float4 inColour=SrcTexture.Sample(SrcSampler, IN.texCoord);
   OUT.Color.xyzw=inColour.xyzw;
 
   return OUT;
@@ -112,7 +113,7 @@ pixout MeshBakerFixNormals_PS(v2f IN)
 pixout MeshBakerPassthrough_PS(v2f IN)
 {
   pixout OUT;
-  OUT.Color=tex2D(SrcTexture, IN.texCoord) * TINTCOLOUR;
+  OUT.Color=SrcTexture.Sample(SrcSampler, IN.texCoord) * TINTCOLOUR;
   return OUT;
 }
 

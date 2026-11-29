@@ -375,7 +375,14 @@ float GetOpticalThickness(in float3 rayOriginWS, in float3 rayDir, in float exti
 ////////////////////////////////////////////////////////////////////////////////////////////
 // Volumetric cloud shadow gen
 
-RWTexture3D< float3 > VolShadowRW : register( u0 );
+#if WEBGPU
+#define CLOUD_SHADOW_STORAGE min16float4
+float4 PackCloudShadow(float3 shadow) { return float4(shadow, 0); }
+#else
+#define CLOUD_SHADOW_STORAGE float3
+float3 PackCloudShadow(float3 shadow) { return shadow; }
+#endif
+RWTexture3D< CLOUD_SHADOW_STORAGE > VolShadowRW : register( u0 );
 
 Texture3D CloudShadowNoiseTex : register(t0);
 Texture3D CloudShadowEdgeNoiseTex : register(t1);
@@ -486,7 +493,8 @@ void CloudShadowGenCS(uint3 GroupID : SV_GroupID,
 	float opticalThicknessSky = GetOpticalThickness(worldPos, float3(0, 0, 1), extinctionCoefficient, cloudGenParam);
 	float opticalThicknessGround = GetOpticalThickness(worldPos, float3(0, 0, -1), extinctionCoefficient, cloudGenParam);
 
-	VolShadowRW[ pixelCoord ] = float3(opticalThickness, opticalThicknessSky, opticalThicknessGround);
+	float3 shadow = float3(opticalThickness, opticalThicknessSky, opticalThicknessGround);
+	VolShadowRW[ pixelCoord ] = PackCloudShadow(shadow);
 }
 
 technique CloudShadowGen
@@ -1225,9 +1233,14 @@ float4 GetAltoAndCirrusCloud(in float3 posCloudSpace, in float3 camDir)
 ////////////////////////////////////////////////////////////////////////////////////////////
 // Compute clouds density, and render clouds by using ray-marching in one shader.
 
-RWTexture2D< float4 > VolCloudColorOUT : register( u0 );
-RWTexture2D<float> cloudDepthOutput : register(u1);
+#if WEBGPU
+RWTexture2D<min16float4> VolCloudColorOUT : register(u0);
+RWTexture2D<min16float4> cloudMinDepthColorOutput : register(u2);
+#else
+RWTexture2D<float4> VolCloudColorOUT : register(u0);
 RWTexture2D<float4> cloudMinDepthColorOutput : register(u2);
+#endif
+RWTexture2D<float> cloudDepthOutput : register(u1);
 
 [numthreads(8, 8, 1)]
 void RenderCloudMonolithicCS(uint3 GroupID : SV_GroupID,
@@ -1772,7 +1785,7 @@ technique RenderCloud_Monolithic
 ////////////////////////////////////////////////////////////////////////////////////////////
 // Inject clouds density and shadow to frustum aligned volume texture
 
-RWTexture3D< float3 > VolCloudShadowOUT : register( u0 );
+RWTexture3D< CLOUD_SHADOW_STORAGE > VolCloudShadowOUT : register( u0 );
 RWTexture3D< float > VolCloudDensityOUT : register( u1 );
 
 [numthreads(8, 8, 1)]
@@ -2100,7 +2113,7 @@ void InjectCloudDensityAndShadowCS(uint3 GroupID : SV_GroupID,
 			transmittance *= trns;
 		}
 
-		VolCloudShadowOUT[ int3(DispatchThreadID.xy, int(index)) ] = opticalThickness;
+		VolCloudShadowOUT[ int3(DispatchThreadID.xy, int(index)) ] = PackCloudShadow(opticalThickness);
 	}
 }
 
