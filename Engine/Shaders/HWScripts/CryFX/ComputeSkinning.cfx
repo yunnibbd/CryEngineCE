@@ -232,9 +232,9 @@ void DeformCS(
 	uint3 GTid : SV_GroupThreadID, 
 	uint  GI   : SV_GroupIndex)
 {
-	static uint numVertices     = (uint)g_DeformDispatchParams.x;
+	static uint numVertices = (uint)g_DeformDispatchParams.x;
+#if %COMPUTE_SKINNING_WITH_MORPHS
 	static uint numActiveMorphs = (uint)g_DeformDispatchParams.y;
-	static uint numMorphMasks   = (uint)g_DeformDispatchParams.w;
 	
 	for (uint k=GTid.x; k<numActiveMorphs; k+=THREADS_X)
 	{
@@ -246,7 +246,9 @@ void DeformCS(
 		sh_weights[k] = g_activeMorphs[k].weight;
 	}
 
-	GroupMemoryBarrier();
+	// The shared morph data must be initialized before any vertex uses it.
+	GroupMemoryBarrierWithGroupSync();
+#endif
 
 	uint vidx = Gid.x*THREADS_X+GTid.x;
 	if(vidx >= numVertices)
