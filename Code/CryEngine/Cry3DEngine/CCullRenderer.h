@@ -464,7 +464,8 @@ public:
 			return;
 		}
 
-		m_nNumWorker = gEnv->pJobManager->GetNumWorkerThreads();
+		// Synchronous jobs reproject into slot zero on the main thread.
+		m_nNumWorker = std::max(1u, gEnv->pJobManager->GetNumWorkerThreads());
 		CRY_ASSERT(m_ZBufferSwap == nullptr);
 		m_ZBufferSwap = new tdZexel*[m_nNumWorker];
 		for (uint32 i = 0; i < m_nNumWorker; ++i)
