@@ -39,8 +39,18 @@ def resource_path(root, name):
     return source
 
 
-def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
-    if not isinstance(patterns, list) or not patterns or any(not isinstance(pattern, str) or not pattern for pattern in patterns):
+def level_resources(resources, level_pak):
+    source = resource_path(resources, level_pak)
+    with ZipFile(source) as archive:
+        with read_cry_pak_entry(archive, archive.getinfo("resourcelist.txt")) as stream:
+            names = stream.read().decode("utf-8-sig").splitlines()
+    prefix = PurePosixPath(level_pak).parts[0].lower() + "/"
+    paths = {name.strip().replace("\\", "/").lower() for name in names if name.strip()}
+    return {name[len(prefix):] if name.startswith(prefix) else name for name in paths}
+
+
+def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED, recorded=()):
+    if not isinstance(patterns, list) or (not patterns and not recorded) or any(not isinstance(pattern, str) or not pattern for pattern in patterns):
         raise ValueError(f"{destination.name} requires non-empty member patterns")
     patterns = {pattern.lower() for pattern in patterns}
     wildcards = {pattern for pattern in patterns if any(c in pattern for c in "*?[")}
@@ -57,8 +67,10 @@ def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
             selections = {pattern for pattern in wildcards if fnmatchcase(name, pattern)}
             if name in exact:
                 selections.add(name)
-            if not selections:
-                continue
+            if not selections and name not in recorded:
+                # RC stores streamed DDS mips and alpha planes alongside the base texture.
+                if not recorded or re.sub(r"(\.dds)\.(?:\d+a?|a)$", r"\1", name) not in recorded:
+                    continue
             relative_resource_path(relative)
             if name in names:
                 raise ValueError(f"Duplicate resource {entry.filename} in {source.name}")
@@ -68,6 +80,8 @@ def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
                 shutil.copyfileobj(src, dst, CHUNK_SIZE)
     if matched != patterns:
         raise ValueError(f"{source.name} has no members matching {', '.join(sorted(patterns - matched))}")
+    if not names:
+        raise ValueError(f"{source.name} contains no resources selected for {destination.name}")
 
 
 def map_static_plugins(source, destination, plugin_names):
@@ -215,7 +229,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
     if shader_library is not None:
         shader_library = Path(shader_library).resolve(strict=True)
         shader_index = shader_library / "shaders.json"
-        shader_data = json.loads(shader_index.read_text(encoding="utf-8"))
+        shader_index_bytes = shader_index.read_bytes()
+        shader_data = json.loads(shader_index_bytes)
         if not isinstance(shader_data, dict) or shader_data.get("version") != 1 or not isinstance(shader_data.get("shaders"), dict):
             raise ValueError(f"Invalid WebGPU shader library {shader_index}")
         modules = {"shaders.json"}
@@ -246,13 +261,27 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary:
+        if shader_library is not None:
+            # A concurrent cook can publish a new index. Package the index that selected these modules.
+            index = Path(temporary) / "shaders.json"
+            index.write_bytes(shader_index_bytes)
+            paths["Engine/Shaders/WebGPU/shaders.json"] = index
+        recorded_levels = {}
         for name, subset in subsets.items():
             if name not in paths or not name.lower().endswith(".pak") or not isinstance(subset, dict):
                 raise ValueError(f"Invalid or unused pak subset {name}")
             source = resource_path(resources, subset.get("source"))
             destination = Path(temporary) / "subsets" / relative_resource_path(name)
             compression = ZIP_STORED if name in worker_inflated_paks else ZIP_DEFLATED
-            build_pak_subset(source, destination, subset.get("members"), compression)
+            recorded = ()
+            if "levelResourceList" in subset:
+                level_pak = subset["levelResourceList"]
+                if not isinstance(level_pak, str) or level_pak not in paths:
+                    raise ValueError(f"{name} must reference a packaged level pak")
+                if level_pak not in recorded_levels:
+                    recorded_levels[level_pak] = level_resources(resources, level_pak)
+                recorded = recorded_levels[level_pak]
+            build_pak_subset(source, destination, subset.get("members", []), compression, recorded)
             paths[name] = destination
 
         if static_plugins:

@@ -29,6 +29,8 @@ To read a project save opened through CryPak, pass `ICryPak::FOPEN_ONDISK` when 
 
 The layout uses resource paths relative to the cooked directory. Its `levels` keys identify cooked level directories. Each referenced group must include the corresponding `level.pak`, directly or through a dependency.
 
+The GameSDK layout in `Code/GameSDK/Resources/WebPackage.json` includes Testlevel, Woodland and Particle Showcase. It mounts the menu and HUD projection meshes at startup and fetches shared gameplay assets and the selected level on demand. Set `CRY_WEB_RESIDENT_BUDGET` to 1610612736 bytes for this layout.
+
 ```json
 {
   "version": 1,
@@ -44,7 +46,7 @@ The layout uses resource paths relative to the cooked directory. Its `levels` ke
 }
 ```
 
-A `pakSubsets` entry can generate a smaller pak from a large cooked archive by selecting its members with glob patterns. Pass those smaller paks in the startup group and reserve the full assets for the levels that use them.
+A `pakSubsets` entry selects members of a cooked archive with `members` glob patterns. Set `levelResourceList` to the path of a packaged level pak to also select resources from its exported `resourcelist.txt`, including streamed DDS mips and alpha planes. Use explicit patterns for resources loaded dynamically by game code.
 
 If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
 

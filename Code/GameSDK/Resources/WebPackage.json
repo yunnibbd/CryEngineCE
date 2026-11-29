@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "startup": "menu",
+  "groups": {
+    "menu": {
+      "assets": [
+        "Engine/Engine.pak", "Engine/Shaders.pak", "Engine/shadersbin.pak", "config.pak",
+        "gamesdk/data.pak", "gamesdk/scripts.pak", "gamesdk/LevelMetadata.pak",
+        "gamesdk/localization/english.pak", "gamesdk/localization/english_xml.pak",
+        "gamesdk/WebGameConfig.pak", "gamesdk/WebMenuTextures.pak", "gamesdk/WebHudMeshes.pak"
+      ]
+    },
+    "gameplay": {
+      "dependencies": ["menu"],
+      "assets": [
+        "gamesdk/GameData.pak", "gamesdk/animations.pak", "gamesdk/Textures-part1.pak",
+        "gamesdk/WebPlayer.pak", "gamesdk/WebWeapons.pak", "gamesdk/WebEffects.pak"
+      ]
+    },
+    "testlevel": {
+      "dependencies": ["gameplay"],
+      "assets": [
+        "gamesdk/levels/testlevel/level.pak", "gamesdk/levels/testlevel/terraintexture.pak",
+        "gamesdk/levels/testlevel/filelist.xml", "gamesdk/WebTestObjects0.pak",
+        "gamesdk/WebTestObjects1.pak", "gamesdk/WebTestTextures.pak"
+      ]
+    },
+    "woodland": {
+      "dependencies": ["gameplay"],
+      "assets": [
+        "gamesdk/levels/singleplayer/woodland/level.pak", "gamesdk/levels/singleplayer/woodland/terraintexture.pak",
+        "gamesdk/levels/singleplayer/woodland/filelist.xml", "gamesdk/WebWoodlandObjects0.pak",
+        "gamesdk/WebWoodlandObjects1.pak", "gamesdk/WebWoodlandTextures.pak"
+      ]
+    },
+    "particle_showcase": {
+      "dependencies": ["gameplay"],
+      "assets": [
+        "gamesdk/levels/_testmaps/particle_showcase/level.pak", "gamesdk/levels/_testmaps/particle_showcase/terraintexture.pak",
+        "gamesdk/levels/_testmaps/particle_showcase/filelist.xml", "gamesdk/WebParticleObjects0.pak",
+        "gamesdk/WebParticleObjects1.pak", "gamesdk/WebParticleTextures.pak"
+      ]
+    }
+  },
+  "levels": {
+    "gamesdk/levels/testlevel": "testlevel",
+    "gamesdk/levels/singleplayer/woodland": "woodland",
+    "gamesdk/levels/_testmaps/particle_showcase": "particle_showcase"
+  },
+  "pakSubsets": {
+    "gamesdk/WebGameConfig.pak": {"source": "gamesdk/GameData.pak", "members": ["libs/*.xml", "difficulty/*", "config/*"]},
+    "gamesdk/WebMenuTextures.pak": {"source": "gamesdk/Textures-part0.pak", "members": ["GameUI/GameSDKArt/*.dds"]},
+    "gamesdk/WebHudMeshes.pak": {"source": "gamesdk/objects-part0.pak", "members": ["objects/hud/*"]},
+    "gamesdk/WebPlayer.pak": {
+      "source": "gamesdk/objects-part0.pak",
+      "members": ["objects/characters/human/generic/*", "objects/characters/human/sdk_player/*",
+                  "objects/characters/human/sdk_player_35/*", "objects/effects/*", "objects/default/*"]
+    },
+    "gamesdk/WebWeapons.pak": {"source": "gamesdk/objects-part1.pak", "members": ["objects/weapons/*"]},
+    "gamesdk/WebEffects.pak": {
+      "source": "gamesdk/Textures-part0.pak",
+      "members": ["textures/sprites/*", "textures/lights/*", "textures/clouds/*", "textures/skys/*",
+                  "textures/colorcharts/*", "textures/defaults/*", "textures/detail_bumpmaps/*"]
+    },
+    "gamesdk/WebTestObjects0.pak": {"source": "gamesdk/objects-part0.pak", "levelResourceList": "gamesdk/levels/testlevel/level.pak"},
+    "gamesdk/WebTestObjects1.pak": {"source": "gamesdk/objects-part1.pak", "levelResourceList": "gamesdk/levels/testlevel/level.pak"},
+    "gamesdk/WebTestTextures.pak": {"source": "gamesdk/Textures-part0.pak", "levelResourceList": "gamesdk/levels/testlevel/level.pak"},
+    "gamesdk/WebWoodlandObjects0.pak": {"source": "gamesdk/objects-part0.pak", "levelResourceList": "gamesdk/levels/singleplayer/woodland/level.pak"},
+    "gamesdk/WebWoodlandObjects1.pak": {"source": "gamesdk/objects-part1.pak", "levelResourceList": "gamesdk/levels/singleplayer/woodland/level.pak"},
+    "gamesdk/WebWoodlandTextures.pak": {"source": "gamesdk/Textures-part0.pak", "levelResourceList": "gamesdk/levels/singleplayer/woodland/level.pak"},
+    "gamesdk/WebParticleObjects0.pak": {"source": "gamesdk/objects-part0.pak", "levelResourceList": "gamesdk/levels/_testmaps/particle_showcase/level.pak"},
+    "gamesdk/WebParticleObjects1.pak": {"source": "gamesdk/objects-part1.pak", "levelResourceList": "gamesdk/levels/_testmaps/particle_showcase/level.pak"},
+    "gamesdk/WebParticleTextures.pak": {"source": "gamesdk/Textures-part0.pak", "levelResourceList": "gamesdk/levels/_testmaps/particle_showcase/level.pak"}
+  },
+  "workerInflatedPaks": ["gamesdk/WebGameConfig.pak", "gamesdk/levels/testlevel/level.pak"]
+}
