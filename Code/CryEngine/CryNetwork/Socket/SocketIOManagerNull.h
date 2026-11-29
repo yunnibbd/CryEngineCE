@@ -41,6 +41,14 @@ public:
 	virtual bool NetworkSleep() override      { return true; }
 #endif
 
-	virtual IDatagramSocketPtr CreateDatagramSocket(const TNetAddress& addr, uint32 flags) override { return NULL; }
+	virtual IDatagramSocketPtr CreateDatagramSocket(const TNetAddress& addr, uint32 flags) override
+	{
+#if CRY_PLATFORM_WEB
+		// Single-player sessions use the in-process transport and need no OS sockets.
+		if (stl::get_if<TLocalNetAddress>(&addr))
+			return OpenSocket(addr, flags);
+#endif
+		return nullptr;
+	}
 	virtual void               FreeDatagramSocket(IDatagramSocketPtr pSocket) override              {}
 };

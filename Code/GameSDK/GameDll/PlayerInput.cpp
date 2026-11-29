@@ -1130,7 +1130,8 @@ void CPlayerInput::SerializeSaveGame( TSerialize ser )
 	if(ser.GetSerializationTarget() != eST_Network)
 	{
 		// Store the frame we serialize, to avoid accumulated input during serialization.
-		m_lastSerializeFrameID = gEnv->pRenderer->GetFrameID();
+		if (gEnv->pRenderer)
+			m_lastSerializeFrameID = gEnv->pRenderer->GetFrameID();
 
 		if(ser.IsReading())
 		{

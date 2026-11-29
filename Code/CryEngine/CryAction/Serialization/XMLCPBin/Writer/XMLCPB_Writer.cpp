@@ -70,7 +70,7 @@ void CWriter::Init(const char* pNameRootNode, const char* pFileName)
 #endif
 		m_tableStrDataConstants.CreateStringsFromConstants();
 		{
-			m_compressor = new CZLibCompressor(pFileName); // Don't delete this when finished, it is held by the compressor thread until finished with and destroyed by it.
+			m_compressor = new CZLibCompressor(pFileName);
 		}
 	}
 
@@ -86,6 +86,10 @@ void CWriter::Init(const char* pNameRootNode, const char* pFileName)
 
 CWriter::~CWriter()
 {
+#if CRY_PLATFORM_WEB
+	// Web writes and flushes the blocks during serialization.
+	delete m_compressor;
+#endif
 #ifdef XMLCPB_COLLECT_STATS
 	if (m_isSavingIntoFile)
 	{

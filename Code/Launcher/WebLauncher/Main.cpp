@@ -241,6 +241,9 @@ int main(int argc, char** argv)
 		return EXIT_FAILURE;
 	}
 	SDL_StopTextInput();
+	// The browser owns navigation and IDBFS persists the profile. SDL's unload
+	// callback returns a string pointer that Emscripten does not convert on Wasm64.
+	emscripten_set_beforeunload_callback(nullptr, nullptr);
 	g_device.Initialize("#canvas");
 	if (g_device.GetState() == WebGPU::CDevice::EState::Failed)
 		return EXIT_FAILURE;

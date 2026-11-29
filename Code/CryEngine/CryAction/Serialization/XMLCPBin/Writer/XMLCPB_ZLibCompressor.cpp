@@ -42,7 +42,9 @@ public:
 
 	~CFile()
 	{
+#if !CRY_PLATFORM_WEB
 		delete m_pCompressor;
+#endif
 	}
 
 	void Close()
@@ -51,7 +53,7 @@ public:
 		m_event.Set();
 	}
 
-	void Finish()
+	bool Finish()
 	{
 #ifdef XMLCPB_CHECK_FILE_INTEGRITY
 		if (m_pICompressor)
@@ -65,15 +67,15 @@ public:
 		}
 #endif
 
-		Write(&m_pCompressor->m_fileHeader, sizeof(m_pCompressor->m_fileHeader));
-
-		m_pPlatformOSSaveWriter->Close();
+		const bool wroteFooter = Write(&m_pCompressor->m_fileHeader, sizeof(m_pCompressor->m_fileHeader));
+		const bool closed = m_pPlatformOSSaveWriter && m_pPlatformOSSaveWriter->Close() == IPlatformOS::eFOC_Success;
 
 #if !defined(EXCLUDE_NORMAL_LOG)
 		float finalTime = gEnv->pTimer->GetAsyncTime().GetMilliSeconds();
 		CryLog("[SAVE GAME] Binary saveload: After writing, result: %s   filesize/uncompressed: %u/%u (%u kb / %u kb)   generation time: %d ms ",
-		       (m_pCompressor->m_errorWritingIntoFile) ? "FAIL" : "SUCCESS", m_bytesWrittenIntoFile, m_bytesWrittenIntoFileUncompressed, m_bytesWrittenIntoFile / 1024, m_bytesWrittenIntoFileUncompressed / 1024, int(finalTime - m_startingTime));
+		       (wroteFooter && closed && !m_pCompressor->m_errorWritingIntoFile) ? "SUCCESS" : "FAIL", m_bytesWrittenIntoFile, m_bytesWrittenIntoFileUncompressed, m_bytesWrittenIntoFile / 1024, m_bytesWrittenIntoFileUncompressed / 1024, int(finalTime - m_startingTime));
 #endif
+		return wroteFooter && closed;
 	}
 
 	bool Write(void* pSrc, uint32 numBytes)
@@ -85,13 +87,31 @@ public:
 		}
 #endif
 
-		if (CRY_VERIFY(m_pPlatformOSSaveWriter->AppendBytes(pSrc, numBytes) == IPlatformOS::eFOC_Success))
+		if (m_pPlatformOSSaveWriter && CRY_VERIFY(m_pPlatformOSSaveWriter->AppendBytes(pSrc, numBytes) == IPlatformOS::eFOC_Success))
 		{
 			m_bytesWrittenIntoFile += numBytes;
 			return true;
 		}
 		CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_ERROR, "CCompressorThread::WriteDataIntoFileInternal ERROR: failed to AppendBytes");
 		return false;
+	}
+
+	bool WriteBlock(const SZLibBlock& block, uint8* pCompressedBuffer)
+	{
+		if (!m_pCompressor->m_bUseZLibCompression)
+			return Write(block.m_pZLibBuffer, block.m_ZLibBufferSizeUsed);
+
+		size_t compressedLength = XMLCPB_ZLIB_BUFFER_SIZE;
+		const bool compressed = gEnv->pSystem->CompressDataBlock(
+			block.m_pZLibBuffer, block.m_ZLibBufferSizeUsed, pCompressedBuffer, compressedLength);
+		SZLibBlockHeader header;
+		header.m_compressedSize = compressed ? compressedLength : SZLibBlockHeader::NO_ZLIB_USED;
+		header.m_uncompressedSize = block.m_ZLibBufferSizeUsed;
+		m_bytesWrittenIntoFileUncompressed += block.m_ZLibBufferSizeUsed;
+
+		return Write(&header, sizeof(header)) && (compressed
+			? Write(pCompressedBuffer, compressedLength)
+			: Write(block.m_pZLibBuffer, block.m_ZLibBufferSizeUsed));
 	}
 
 	void AddBlock(SZLibBlock* block)
@@ -129,8 +149,10 @@ public:
 
 	~CCompressorThread()
 	{
+#if !CRY_PLATFORM_WEB
 		SignalStopWork();
 		gEnv->pThreadManager->JoinThread(this, eJM_Join);
+#endif
 	}
 
 	// Start accepting work on thread
@@ -159,26 +181,7 @@ public:
 						CRY_ASSERT(block);
 						PREFAST_ASSUME(block);
 
-						if (pFile->m_pCompressor->m_bUseZLibCompression)
-						{
-							size_t compressedLength = XMLCPB_ZLIB_BUFFER_SIZE;
-							bool compressionOk = gEnv->pSystem->CompressDataBlock(block->m_pZLibBuffer, block->m_ZLibBufferSizeUsed, pZLibCompressedBuffer, compressedLength);
-
-							SZLibBlockHeader zlibHeader;
-							zlibHeader.m_compressedSize = compressionOk ? compressedLength : SZLibBlockHeader::NO_ZLIB_USED;
-							zlibHeader.m_uncompressedSize = block->m_ZLibBufferSizeUsed;
-							pFile->m_bytesWrittenIntoFileUncompressed += block->m_ZLibBufferSizeUsed;
-
-							pFile->Write(&zlibHeader, sizeof(SZLibBlockHeader));
-							if (compressionOk)
-								pFile->Write(pZLibCompressedBuffer, compressedLength);
-							else
-								pFile->Write(block->m_pZLibBuffer, block->m_ZLibBufferSizeUsed);
-						}
-						else
-						{
-							pFile->Write(block->m_pZLibBuffer, block->m_ZLibBufferSizeUsed);
-						}
+						pFile->WriteBlock(*block, pZLibCompressedBuffer);
 
 						delete block;
 					}
@@ -202,7 +205,9 @@ public:
 	CFile* CreateFile(CZLibCompressor* pCompressor, const char* pFileName)
 	{
 		CFile* pFile = new CFile(pCompressor, pFileName, m_event);
+#if !CRY_PLATFORM_WEB
 		m_files.push(pFile);
+#endif
 		return pFile;
 	}
 
@@ -266,6 +271,7 @@ bool InitializeCompressorThread()
 
 	s_pCompressorThread = new CCompressorThread;
 
+#if !CRY_PLATFORM_WEB
 	if (!gEnv->pThreadManager->SpawnThread(s_pCompressorThread, "ZLibCompressor"))
 	{
 		CRY_ASSERT(false, "Error spawning \"ZLibCompressor\" thread.");
@@ -273,6 +279,7 @@ bool InitializeCompressorThread()
 		s_pCompressorThread = NULL;
 		return false;
 	}
+#endif
 
 	return true;
 }
@@ -281,8 +288,10 @@ void ShutdownCompressorThread()
 {
 	if (s_pCompressorThread != NULL)
 	{
+#if !CRY_PLATFORM_WEB
 		s_pCompressorThread->SignalStopWork();
 		gEnv->pThreadManager->JoinThread(s_pCompressorThread, eJM_Join);
+#endif
 		delete s_pCompressorThread;
 		s_pCompressorThread = NULL;
 	}
@@ -313,6 +322,9 @@ CZLibCompressor::CZLibCompressor(const char* pFileName)
 CZLibCompressor::~CZLibCompressor()
 {
 	delete m_currentZlibBlock;
+#if CRY_PLATFORM_WEB
+	delete m_pFile;
+#endif
 }
 
 void CZLibCompressor::WriteDataIntoFile(void* pSrc, uint32 numBytes)
@@ -348,7 +360,14 @@ void CZLibCompressor::CompressAndWriteZLibBufferIntoFile(bool bFlush)
 {
 	if (m_currentZlibBlock->m_ZLibBufferSizeUsed > 0)
 	{
+#if CRY_PLATFORM_WEB
+		std::unique_ptr<uint8[]> compressed(m_bUseZLibCompression ? CCompressorThread::AllocateBlock() : nullptr);
+		if (!m_pFile->WriteBlock(*m_currentZlibBlock, compressed.get()))
+			m_errorWritingIntoFile = true;
+		delete m_currentZlibBlock;
+#else
 		m_pFile->AddBlock(m_currentZlibBlock);
+#endif
 		if (bFlush)
 			m_currentZlibBlock = NULL;
 		else
@@ -369,7 +388,13 @@ void CZLibCompressor::FlushZLibBuffer()
 	CompressAndWriteZLibBufferIntoFile(true); // to flush the not-yet saved data
 	if (m_pFile)
 	{
+#if CRY_PLATFORM_WEB
+		if (!m_pFile->Finish())
+			m_errorWritingIntoFile = true;
+		delete m_pFile;
+#else
 		m_pFile->Close();
+#endif
 		m_pFile = NULL;
 	}
 }

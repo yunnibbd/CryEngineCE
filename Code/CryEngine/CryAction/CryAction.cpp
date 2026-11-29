@@ -736,12 +736,16 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 		forceNewContext = true;
 	}
 
+#if CRY_PLATFORM_WEB
+	flags |= eGSF_NonBlockingConnect;
+#else
 	const ICVar* pAsyncLoad = gEnv->pConsole->GetCVar("g_asynclevelload");
 	const bool bAsyncLoad = pAsyncLoad && pAsyncLoad->GetIVal() > 0;
 	if (bAsyncLoad)
 	{
 		flags |= eGSF_NonBlockingConnect;
 	}
+#endif
 
 	if (::gEnv->IsDedicated())
 		dedicated = true;
