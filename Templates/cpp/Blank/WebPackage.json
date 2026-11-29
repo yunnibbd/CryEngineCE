@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "projectType": "standalone",
+  "startup": "startup",
+  "groups": {
+    "startup": { "assets": ["config.pak", "engine/engine.pak", "engine/Shaders.pak", "engine/shadersbin.pak", "assets/example.pak"] },
+    "example": { "dependencies": ["startup"], "assets": ["assets/levels/example/level.pak", "assets/levels/example/terraintexture.pak"] }
+  },
+  "levels": { "assets/levels/example": "example" },
+  "staticPluginNames": { "bin/win_x64/Game.dll": "Blank" },
+  "workerInflatedPaks": ["assets/levels/example/level.pak"],
+  "projectResources": {
+    "enabledEffects": [],
+    "workerInflatedPaks": ["engine/engine.pak"],
+    "fontCharacters": "示例关卡开始游戏继续设置保存读取返回确认取消退出中文输入测试再次"
+  }
+}

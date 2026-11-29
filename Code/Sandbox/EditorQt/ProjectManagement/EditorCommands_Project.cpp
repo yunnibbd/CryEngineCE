@@ -52,23 +52,29 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QSt
 	compression.setCurrentIndex(qMax(0, compression.findData(format)));
 	resources.addItem(QObject::tr("Full project resources"), "full");
 	if (!gameSDK)
+	{
 		resources.addItem(QObject::tr("Standalone (exclude GameSDK assets)"), "standalone");
-	resources.setCurrentIndex(!gameSDK && profile != "full" ? 1 : 0);
+		resources.addItem(QObject::tr("Project dependencies and enabled effects"), "project");
+	}
+	resources.setCurrentIndex(qMax(0, resources.findData(profile.section('-', 0, 0))));
 	resources.setEnabled(!gameSDK);
-	font.addItem(QObject::tr("Include at startup"));
-	font.addItem(QObject::tr("Download on first use"));
-	font.setCurrentIndex(!gameSDK && profile == "standalone-on-demand" ? 1 : 0);
-	for (QComboBox* box : { &compression, &resources, &font })
-		box->setMinimumWidth(box->sizeHint().width() + box->iconSize().width());
 	const auto updateFont = [&]()
 	{
-		const bool standalone = resources.currentData() == "standalone";
-		if (!standalone)
-			font.setCurrentIndex(0);
-		font.setEnabled(standalone);
+		const QString previous = font.currentData().toString();
+		font.clear();
+		font.addItem(QObject::tr("Include at startup"), "");
+		if (resources.currentData() != "full")
+			font.addItem(QObject::tr("Download on first use"), "-on-demand");
+		if (resources.currentData() == "project")
+			font.addItem(QObject::tr("Project text only, on first use"), "-text");
+		font.setCurrentIndex(qMax(0, font.findData(previous)));
+		font.setEnabled(font.count() > 1);
 	};
 	QObject::connect(&resources, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, updateFont);
 	updateFont();
+	font.setCurrentIndex(qMax(0, font.findData(profile.mid(resources.currentData().toString().size()))));
+	for (QComboBox* box : { &compression, &resources, &font })
+		box->setMinimumWidth(box->sizeHint().width() + box->iconSize().width());
 
 	auto* layout = new QFormLayout(&dialog);
 	layout->addRow(QObject::tr("HTTP compression"), &compression);
@@ -81,7 +87,7 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QSt
 	if (dialog.exec() != QDialog::Accepted)
 		return false;
 	format = compression.currentData().toString();
-	profile = font.currentIndex() == 1 ? "standalone-on-demand" : resources.currentData().toString();
+	profile = resources.currentData().toString() + font.currentData().toString();
 	return true;
 }
 

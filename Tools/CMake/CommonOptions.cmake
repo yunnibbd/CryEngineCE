@@ -11,6 +11,14 @@ endif()
 option(OPTION_PROFILE "Enable Profiling" ON)
 option(OPTION_UNITY_BUILD "Enable Unity Build" ON)
 
+if(WEB)
+	option(CRY_WEB_OPTIMIZE_SIZE "Optimize the Release WebAssembly module for download size" OFF)
+	if(CRY_WEB_OPTIMIZE_SIZE)
+		add_compile_options("$<$<CONFIG:Release>:-Oz>" "$<$<CONFIG:Release>:-flto>")
+		add_link_options("$<$<CONFIG:Release>:-Oz>" "$<$<CONFIG:Release>:-flto>")
+	endif()
+endif()
+
 option(OPTION_PCH "Enable Precompiled Headers" ON)
 
 option(OPTION_GEOM_CACHES "Enable Geom Cache" ON)

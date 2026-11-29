@@ -16,12 +16,13 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from zlib import compress
 
 from release_project import publish_native_release, read_cry_pak_entry
+from web_project_resources import DESKTOP_SHADER_DIRS, ProjectResources, base_asset, filter_preload, string_list, subset_chinese_font
 
 
 CHUNK_SIZE = 8 * 1024 * 1024
 CHINESE_FONT = "fonts/notosanssc-regular.ttf"
 COMPRESSION_FORMATS = ("none", "gzip", "brotli", "brotli-11")
-RESOURCE_PROFILES = ("full", "standalone", "standalone-on-demand")
+RESOURCE_PROFILES = ("full", "standalone", "standalone-on-demand", "project", "project-on-demand", "project-text")
 
 
 def http_compression(name):
@@ -87,14 +88,17 @@ def add_cooked_gamesdk_files(root, paths, path_keys):
 def level_resources(resources, level_pak):
     source = resource_path(resources, level_pak)
     with ZipFile(source) as archive:
-        with read_cry_pak_entry(archive, archive.getinfo("resourcelist.txt")) as stream:
+        entry = next((e for e in archive.infolist() if e.filename.lower() == "resourcelist.txt"), None)
+        if entry is None:
+            raise ValueError(f"{level_pak} has no exported resourcelist.txt")
+        with read_cry_pak_entry(archive, entry) as stream:
             names = stream.read().decode("utf-8-sig").splitlines()
     prefix = PurePosixPath(level_pak).parts[0].lower() + "/"
     paths = {name.strip().replace("\\", "/").lower() for name in names if name.strip()}
     return {name[len(prefix):] if name.startswith(prefix) else name for name in paths}
 
 
-def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED, recorded=()):
+def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED, recorded=(), replacements=None):
     if not isinstance(patterns, list) or (not patterns and not recorded) or any(not isinstance(pattern, str) or not pattern for pattern in patterns):
         raise ValueError(f"{destination.name} requires non-empty member patterns")
     patterns = {pattern.lower() for pattern in patterns}
@@ -121,16 +125,21 @@ def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED, re
                 raise ValueError(f"Duplicate resource {entry.filename} in {source.name}")
             names.add(name)
             matched.update(selections)
-            with read_cry_pak_entry(original, entry) as src, subset.open(name, "w") as dst:
-                shutil.copyfileobj(src, dst, CHUNK_SIZE)
+            with subset.open(name, "w") as dst:
+                if replacements and name in replacements:
+                    dst.write(replacements[name])
+                else:
+                    with read_cry_pak_entry(original, entry) as src:
+                        shutil.copyfileobj(src, dst, CHUNK_SIZE)
     if matched != patterns:
         raise ValueError(f"{source.name} has no members matching {', '.join(sorted(patterns - matched))}")
     if not names:
         raise ValueError(f"{source.name} contains no resources selected for {destination.name}")
 
 
-def map_static_plugins(source, destination, plugin_names):
+def configure_project_pak(source, destination, plugin_names, web_cvars):
     remaining = set(plugin_names)
+    configured = False
     with ZipFile(source) as original, ZipFile(destination, "w", allowZip64=False) as mapped:
         for entry in original.infolist():
             if entry.is_dir():
@@ -138,6 +147,12 @@ def map_static_plugins(source, destination, plugin_names):
             with read_cry_pak_entry(original, entry) as src:
                 if entry.filename.lower() == "game.cryproject":
                     project = json.load(src)
+                    configured = True
+                    if web_cvars:
+                        cvars = project.setdefault("console_variables", {})
+                        existing = {key.lower(): key for key in cvars}
+                        for key, value in web_cvars.items():
+                            cvars[existing.get(key.lower(), key)] = value
                     for plugin in project.get("require", {}).get("plugins", []):
                         path = plugin.get("path", "").replace("\\", "/").lower()
                         if path in plugin_names:
@@ -150,22 +165,28 @@ def map_static_plugins(source, destination, plugin_names):
                         shutil.copyfileobj(src, dst, CHUNK_SIZE)
     if remaining:
         raise ValueError(f"No matching project plug-in for {', '.join(sorted(remaining))}")
+    if web_cvars and not configured:
+        raise ValueError("config.pak is missing game.cryproject for the selected Web effects")
 
 
-def prepare_standalone_resources(paths, groups, directory, on_demand, stored_paks):
-    """Filter only GameSDK's engine assets. Keep shared UI styles, materials and widgets."""
+def prepare_standalone_resources(paths, groups, directory, on_demand, stored_paks, project=None):
     engine = next((name for name in paths if name.casefold() == "engine/engine.pak"), None)
     font = next((name for name in paths if name.casefold() == "engine/" + CHINESE_FONT), None)
     if engine:
         source = paths[engine]
         members = []
         filtered = False
+        replacements = {}
         with ZipFile(source) as archive:
+            omitted = project.omitted_textures(archive) if project else set()
             for entry in archive.infolist():
                 if entry.is_dir():
                     continue
                 name = entry.filename.replace("\\", "/").casefold()
-                if name == "gameui/gamesdk.uicanvas" or name.startswith(("gameui/gamesdk/", "gameui/gamesdkart/")):
+                game_sdk_asset = name == "gameui/gamesdk.uicanvas" or name.startswith(("gameui/gamesdk/", "gameui/gamesdkart/"))
+                if game_sdk_asset and not (project and base_asset(name) in project.references):
+                    filtered = True
+                elif base_asset(name) in omitted:
                     filtered = True
                 elif on_demand and name == CHINESE_FONT:
                     filtered = True
@@ -176,10 +197,14 @@ def prepare_standalone_resources(paths, groups, directory, on_demand, stored_pak
                             shutil.copyfileobj(src, dst, CHUNK_SIZE)
                 else:
                     members.append(name)
-        if filtered:
+                    if omitted and name == "engineassets/defaulttextures.xml":
+                        with read_cry_pak_entry(archive, entry) as src:
+                            replacements[name] = filter_preload(src.read(), omitted)
+        if filtered or engine in stored_paks:
             destination = directory / "standalone-engine.pak"
             if members:
-                build_pak_subset(source, destination, members, ZIP_STORED if engine in stored_paks else ZIP_DEFLATED)
+                build_pak_subset(source, destination, members, ZIP_STORED if engine in stored_paks else ZIP_DEFLATED,
+                                 replacements=replacements)
             else:
                 with ZipFile(destination, "w"):
                     pass
@@ -191,6 +216,25 @@ def prepare_standalone_resources(paths, groups, directory, on_demand, stored_pak
         for group in groups.values():
             group["assets"] = [name for name in group["assets"] if name != font]
         return font
+
+
+def filter_platform_shader_cache(paths, groups, stored_paks, directory):
+    cache = next((name for name in paths if name.lower() == "engine/shadersbin.pak"), None)
+    if not cache:
+        return
+    with ZipFile(paths[cache]) as pak:
+        members = [e.filename.replace("\\", "/") for e in pak.infolist() if not e.is_dir()]
+    keep = [name for name in members if not name.lower().startswith(DESKTOP_SHADER_DIRS)]
+    if keep:
+        if len(keep) != len(members):
+            dest = directory / "shadersbin.pak"
+            build_pak_subset(paths[cache], dest, keep, ZIP_STORED if cache in stored_paks else ZIP_DEFLATED)
+            paths[cache] = dest
+    else:
+        del paths[cache]
+        stored_paks.discard(cache)
+        for group in groups.values():
+            group["assets"] = [name for name in group["assets"] if name != cache]
 
 
 def legacy_project_type(resources):
@@ -285,7 +329,7 @@ def write_launcher(launcher, stage, suffix, encode):
             shutil.copy2(build_file, stage / build_file.name)
 
 
-def write_shader_pak(library, effects, destination):
+def write_shader_pak(library, effects, destination, project=None):
     index = (library / "shaders.json").read_bytes()
     data = json.loads(index)
     if not isinstance(data, dict) or data.get("version") != 1 or data.get("effects") != "webshaders.pak":
@@ -293,6 +337,12 @@ def write_shader_pak(library, effects, destination):
     shaders = data.get("shaders")
     if not isinstance(shaders, dict) or not shaders:
         raise ValueError("Empty WebGPU shader library")
+    if project:
+        shaders = {k: v for k, v in shaders.items() if k.partition("/")[0].lower() not in project.unused_shaders}
+        if not shaders:
+            raise ValueError("Project resource selection removed every WebGPU shader")
+        data["shaders"] = shaders
+        index = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
     with ZipFile(effects) as pak:
         if not any(name.lower().startswith("shaders/cache/webgpu/") and name.lower().endswith(".cfxb")
                    for name in pak.namelist()):
@@ -371,6 +421,13 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
                 paths[name] = path
 
     worker_inflated_paks = layout.get("workerInflatedPaks", [])
+    project_options = None
+    if resource_profile.startswith("project"):
+        project_options = layout.get("projectResources")
+        if not isinstance(project_options, dict):
+            raise ValueError("Project resource profiles require projectResources in the Web layout")
+        if isinstance(worker_inflated_paks, list):
+            worker_inflated_paks = worker_inflated_paks + string_list(project_options.get("workerInflatedPaks", []), "workerInflatedPaks")
     if not isinstance(worker_inflated_paks, list) or any(
         not isinstance(name, str) or name not in paths or not name.lower().endswith(".pak")
         for name in worker_inflated_paks
@@ -409,7 +466,6 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary:
         paths[module_pak] = Path(temporary) / "webgpulibrary.pak"
-        write_shader_pak(shader_library, effects, paths[module_pak])
         recorded_levels = {}
         for name, subset in subsets.items():
             if name not in paths or not name.lower().endswith(".pak") or not isinstance(subset, dict):
@@ -428,24 +484,44 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             build_pak_subset(source, destination, subset.get("members", []), pak_compression, recorded)
             paths[name] = destination
 
-        if static_plugins:
+        project = None
+        if project_options is not None:
+            recorded = set()
+            for folder in levels:
+                level_pak = folder + "/level.pak"
+                if level_pak not in recorded_levels:
+                    recorded_levels[level_pak] = level_resources(resources, level_pak)
+                recorded.update(recorded_levels[level_pak])
+            project = ProjectResources(project_options, recorded)
+            project.inspect_project(paths)
+            filter_platform_shader_cache(paths, groups, worker_inflated_paks, Path(temporary))
+
+        if static_plugins or (project and project.cvars):
             if "config.pak" not in paths:
-                raise ValueError("Static plug-in mapping requires config.pak")
+                raise ValueError("Web project configuration requires config.pak")
             destination = Path(temporary) / "config.pak"
-            map_static_plugins(paths["config.pak"], destination, {
+            configure_project_pak(paths["config.pak"], destination, {
                 path.replace("\\", "/").lower(): name for path, name in static_plugins.items()
-            })
+            }, project.cvars if project else None)
             paths["config.pak"] = destination
 
         for name in sorted(worker_inflated_paks - subsets.keys()):
+            if name.lower() == "engine/engine.pak" and resource_profile != "full":
+                continue  # Apply the entry storage policy while filtering the engine archive below.
             destination = Path(temporary) / "stored" / relative_resource_path(name)
             build_pak_subset(paths[name], destination, ["*"], ZIP_STORED)
             paths[name] = destination
 
         optional_font = None
         if resource_profile != "full":
+            on_demand = resource_profile.endswith(("-on-demand", "-text"))
             optional_font = prepare_standalone_resources(paths, groups, Path(temporary),
-                                                        resource_profile == "standalone-on-demand", worker_inflated_paks)
+                                                        on_demand, worker_inflated_paks, project)
+            if resource_profile == "project-text":
+                destination = Path(temporary) / "project-chinese.ttf"
+                subset_chinese_font(paths[optional_font], destination, project.characters)
+                paths[optional_font] = destination
+        write_shader_pak(shader_library, effects, paths[module_pak], project)
         startup_names = set(startup_assets(groups, startup, set()))
         startup_size = sum(paths[name].stat().st_size for name in startup_names)
         if startup_size > startup_budget:
