@@ -114,6 +114,7 @@ def center_window(win):
 def tool_output(command):
     return subprocess.check_output(
         command,
+        stdin=subprocess.DEVNULL,  # The windowed launcher has no console input to inherit.
         stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW,
         timeout=5,
