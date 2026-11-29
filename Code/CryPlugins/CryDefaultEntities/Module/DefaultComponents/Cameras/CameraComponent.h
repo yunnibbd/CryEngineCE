@@ -67,10 +67,14 @@ namespace Cry
 
 				gEnv->pSystem->SetViewCamera(m_camera);
 
-				if (IHmdDevice* pDevice = gEnv->pSystem->GetHmdManager()->GetHmdDevice())
+				IHmdManager* pHmdManager = gEnv->pSystem->GetHmdManager();
+				if (pHmdManager && gEnv->pRenderer)
 				{
-					const auto& worldTranform = GetWorldTransformMatrix();
-					pDevice->EnableLateCameraInjectionForCurrentFrame(gEnv->pRenderer->GetFrameID(), std::make_pair(Quat(worldTranform), worldTranform.GetTranslation()));
+					if (IHmdDevice* pDevice = pHmdManager->GetHmdDevice())
+					{
+						const auto& worldTransform = GetWorldTransformMatrix();
+						pDevice->EnableLateCameraInjectionForCurrentFrame(gEnv->pRenderer->GetFrameID(), std::make_pair(Quat(worldTransform), worldTransform.GetTranslation()));
+					}
 				}
 			}
 				else if (event.event == ENTITY_EVENT_START_GAME || event.event == ENTITY_EVENT_COMPONENT_PROPERTY_CHANGED)
