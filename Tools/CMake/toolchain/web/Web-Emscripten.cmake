@@ -1,9 +1,11 @@
 include_guard(GLOBAL)
 
-set(CRY_EMSCRIPTEN_ROOT "$ENV{EMSDK}/upstream/emscripten" CACHE PATH "Emscripten compiler directory")
+find_path(CRY_EMSCRIPTEN_ROOT NAMES cmake/Modules/Platform/Emscripten.cmake
+	HINTS "$ENV{EMSDK}/upstream/emscripten" ENV PATH
+	NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH DOC "Emscripten compiler directory (emsdk/upstream/emscripten)")
 set(emscripten_toolchain "${CRY_EMSCRIPTEN_ROOT}/cmake/Modules/Platform/Emscripten.cmake")
 if(NOT EXISTS "${emscripten_toolchain}")
-	message(FATAL_ERROR "Set CRY_EMSCRIPTEN_ROOT to the Emscripten SDK's upstream/emscripten directory.")
+	message(FATAL_ERROR "Activate emsdk or set CRY_EMSCRIPTEN_ROOT to its upstream/emscripten directory and configure again.")
 endif()
 
 # Keep protected calls (including nested Lua calls) on the Wasm stack so JSPI can suspend them.

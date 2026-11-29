@@ -27,7 +27,9 @@ Steps:
     2. Modify the line `"id": "engine-5.7",` to something unique. For example: `"id": "engine-5.7-git1",`.
     3. Modify the line `"name": "CRYENGINE 5.7",` to something memorable. For example: `"name": "CRYENGINE 5.7 - GitHub No.1",`
     
-**Note:** The generated Visual Studio solution file will be located at `solutions_cmake/win64/CRYENGINE_Win64.sln`
+The VS 2026 preset writes its solution to `solutions_cmake/win64_vs2026`. The VS 2022 preset uses `solutions_cmake/win64`.
+
+For a browser build, select **Web Wasm64 (Emscripten)** in the generator or CMake GUI. A Win64 solution can also expose the two Web projects by enabling `OPTION_WEB_BUILD_TARGETS`. [Web build and package settings](Documentation/WebLauncher.md#build-and-package)
 
 ### Command-line builds
 

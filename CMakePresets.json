@@ -1,0 +1,77 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "win64",
+      "hidden": true,
+      "architecture": "x64",
+      "toolchainFile": "${sourceDir}/Tools/CMake/toolchain/windows/WindowsPC-MSVC.cmake",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    },
+    {
+      "name": "win64-vs2026",
+      "displayName": "Visual Studio 2026 Win64",
+      "inherits": "win64",
+      "generator": "Visual Studio 18 2026",
+      "binaryDir": "${sourceDir}/solutions_cmake/win64_vs2026"
+    },
+    {
+      "name": "win64-vs2022",
+      "displayName": "Visual Studio 2022 Win64",
+      "inherits": "win64",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/solutions_cmake/win64"
+    },
+    {
+      "name": "win64-vs2019",
+      "displayName": "Visual Studio 2019 Win64",
+      "inherits": "win64",
+      "generator": "Visual Studio 16 2019",
+      "binaryDir": "${sourceDir}/solutions_cmake/win64_vs2019"
+    },
+    {
+      "name": "win64-vs2017",
+      "displayName": "Visual Studio 2017 Win64",
+      "inherits": "win64",
+      "generator": "Visual Studio 15 2017",
+      "binaryDir": "${sourceDir}/solutions_cmake/win64_vs2017"
+    },
+    {
+      "name": "win64-vs2015",
+      "displayName": "Visual Studio 2015 Win64",
+      "inherits": "win64",
+      "generator": "Visual Studio 14 2015",
+      "binaryDir": "${sourceDir}/solutions_cmake/win64_vs2015"
+    },
+    {
+      "name": "win64-vs2015-express",
+      "displayName": "Visual Studio 2015 Express Win64",
+      "inherits": "win64-vs2015",
+      "binaryDir": "${sourceDir}/solutions/win64"
+    },
+    {
+      "name": "linux-clang",
+      "displayName": "Linux x64 (Clang)",
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/Tools/CMake/toolchain/linux/Linux_Clang.cmake",
+      "binaryDir": "${sourceDir}/solutions_cmake/linux64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "web-wasm64",
+      "displayName": "Web Wasm64 (Emscripten)",
+      "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/Tools/CMake/toolchain/web/Web-Emscripten.cmake",
+      "binaryDir": "${sourceDir}/solutions_cmake/web_wasm64",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "web-wasm64",
+      "configurePreset": "web-wasm64",
+      "targets": ["WebLauncher"]
+    }
+  ]
+}

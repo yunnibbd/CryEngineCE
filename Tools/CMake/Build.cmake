@@ -4,6 +4,13 @@ include_guard(GLOBAL)
 # Templates do need Configure.cmake to set up some defines.
 # In order to not have duplicate add_subdirectory calls (which causes errors), we need an include guard here.
 
+if(WINDOWS AND OPTION_ENGINE AND CMAKE_GENERATOR MATCHES "^Visual Studio")
+	option(OPTION_WEB_BUILD_TARGETS "Include WebAssembly renderer and launcher build targets in the Windows solution" OFF)
+	if(OPTION_WEB_BUILD_TARGETS)
+		include("${TOOLS_CMAKE_DIR}/WebBuildTargets.cmake")
+	endif()
+endif()
+
 if(OPTION_ENGINE OR OPTION_SHADERCACHEGEN OR OPTION_SANDBOX OR OPTION_PAKTOOLS OR OPTION_DOXYGEN_EXAMPLES)
 	# Add custom project with just listing of cmake files
 	add_subdirectory("${TOOLS_CMAKE_DIR}")

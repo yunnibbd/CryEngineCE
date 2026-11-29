@@ -1,6 +1,6 @@
 start_sources()
-if (WEB)
-	sources_platform(WEB)
+if (WEB OR COMMAND cry_add_web_build_target)
+	sources_platform(ALL)
 	add_sources("NoUberFile"
 		PROJECTS CryRenderWebGPU
 		SOURCE_GROUP "WebGPU\\\\API"
@@ -899,6 +899,8 @@ if (WEB)
 	target_compile_definitions(CryRenderWebGPU PRIVATE CRY_RENDERER_WEBGPU=1 DO_RENDERSTATS _RENDERER TEMPORARY_RENDERER_EXPORTS)
 	target_link_libraries(CryRenderWebGPU PRIVATE lzma lzss lz4 zlib)
 	return()
+elseif(COMMAND cry_add_web_build_target)
+	cry_add_web_build_target(CryRenderWebGPU "CryEngine" ${CryRenderWebGPU_SOURCES})
 endif()
 
 set(extra_defines)

@@ -3,8 +3,18 @@ sources_platform(ALL)
 add_sources("NoUberFile"
 	SOURCE_GROUP "Source Files"
 		"Main.cpp"
+	SOURCE_GROUP "Browser"
+		"AssetWorker.js"
+		"BrowserInput.js"
+		"Preload.js"
+		"Shell.html"
 )
 end_sources()
+
+if(COMMAND cry_add_web_build_target)
+	cry_add_web_build_target(WebLauncher "Launcher" ${SOURCES})
+	return()
+endif()
 
 CryLauncher(WebLauncher SOLUTION_FOLDER "Launcher")
 set_target_properties(WebLauncher PROPERTIES SUFFIX ".html")
@@ -26,9 +36,17 @@ target_link_options(WebLauncher PRIVATE
 set_property(TARGET WebLauncher APPEND PROPERTY LINK_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js" "${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js"
 	"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html")
+if(NOT CMAKE_CONFIGURATION_TYPES)
+	# Ninja must relink when an Emscripten output is missing even if the HTML still exists.
+	set(web_launcher_byproducts
+		"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${OPTION_LAUNCHER_EXECUTABLE}.wasm"
+		"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${OPTION_LAUNCHER_EXECUTABLE}.js"
+		"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/AssetWorker.js")
+endif()
 add_custom_command(TARGET WebLauncher POST_BUILD
 	COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js"
 		"$<TARGET_FILE_DIR:WebLauncher>/AssetWorker.js"
+	BYPRODUCTS ${web_launcher_byproducts}
 	VERBATIM
 )
 set_property(TARGET WebLauncher APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js")
@@ -47,6 +65,9 @@ else()
 	set(web_profiles standalone standalone-on-demand full)
 endif()
 list(GET web_profiles 0 web_default_profile)
+if(CRY_WEB_PROJECT_TYPE STREQUAL "standalone" AND web_project_type STREQUAL "gamesdk" AND CRY_WEB_RESOURCE_PROFILE MATCHES "^standalone(-on-demand)?$")
+	unset(CRY_WEB_RESOURCE_PROFILE CACHE)
+endif()
 set(CRY_WEB_PROJECT_TYPE "${web_project_type}" CACHE INTERNAL "Game linked by WebLauncher")
 set(CRY_WEB_RESOURCE_PROFILE "${web_default_profile}" CACHE STRING "Resources and Chinese font delivery for the Web package")
 set_property(CACHE CRY_WEB_RESOURCE_PROFILE PROPERTY STRINGS ${web_profiles})

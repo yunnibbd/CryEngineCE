@@ -10,6 +10,12 @@ WebGPU defaults to the engine's single G-buffer pass (`r_UseZPass=1`). It writes
 
 Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. Set `CRY_EMSCRIPTEN_ROOT` to the installed Emscripten compiler directory, or activate `emsdk` before configuring. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.
 
+From the engine root, select **Web Wasm64 (Emscripten)** in `cry_cmake.exe` or in the CMake GUI's **Preset** list. The command-line equivalent is `cmake --preset web-wasm64` followed by `cmake --build --preset web-wasm64`. The preset requires CMake 3.21 or newer and Ninja. It configures a Release build in `solutions_cmake/web_wasm64`. Set `PROJECT_CRYENGINE_GAMESDK` in that configuration to link GameSDK.
+
+To build Web from a native Visual Studio solution, enable `OPTION_WEB_BUILD_TARGETS` in the Win64 configuration, then configure and generate again. Right-click **CryEngine → CryRenderWebGPU** or **Launcher → WebLauncher** and choose **Build**. The first builds the Web renderer archive. The second links the launcher and writes `GameLauncher.html`, `GameLauncher.js` and `GameLauncher.wasm` to the Web output directory (by default `bin/web_wasm64`). Both projects are excluded from the default Windows build.
+
+The VS projects share the separate Web build directory selected by `CRY_WEB_BUILD_DIR`. An existing Web build supplies its own settings, including build type and game selection. An empty directory is initialized on the first project build using the engine Web preset and the native solution's initial GameSDK selection. For a standalone C++ game the initial configure uses that game's own source directory and the engine Web toolchain. Set `CRY_EMSCRIPTEN_ROOT` in the Windows cache if the SDK is outside the environment seen by Visual Studio.
+
 For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`. For a standalone C++ game, configure from the project's `Code` directory with `OPTION_ENGINE=ON` and `CRYENGINE_DIR` set to the engine root. Use the regular engine SDK configuration for the C++ dependencies.
 
 | CMake setting | Value |

@@ -3,6 +3,7 @@
 *.caf
 
 # Config files
+/CMakeUserPresets.json
 /user.cfg
 /system.cfg
 /editor.cfg
