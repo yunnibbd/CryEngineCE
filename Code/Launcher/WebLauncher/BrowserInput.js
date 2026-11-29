@@ -80,10 +80,12 @@
 		if (capture && document.pointerLockElement !== canvas)
 			Module['_CryWebMouseCapture'](1);
 	});
-	document.addEventListener('pointerlockchange', () => {
+	const releaseCapture = () => {
 		if (document.pointerLockElement !== canvas)
 			Module['_CryWebMouseCapture']?.(0);
-	});
+	};
+	document.addEventListener('pointerlockchange', releaseCapture);
+	document.addEventListener('pointerlockerror', releaseCapture);
 	for (const type of ['focus', 'blur']) {
 		window.addEventListener(type, () => {
 			focused = type === 'focus';
