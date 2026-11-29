@@ -6,6 +6,16 @@
 	let committed = null;
 	let focused = document.hasFocus();
 
+	// SDL's Emscripten driver handles pointerlockerror but ignores the returned promise.
+	if (canvas.requestPointerLock) {
+		const requestPointerLock = canvas.requestPointerLock.bind(canvas);
+		canvas.requestPointerLock = options => {
+			const request = requestPointerLock(options);
+			request?.catch(() => {});
+			return request;
+		};
+	}
+
 	function sendText(text, preedit) {
 		if (text.length <= 4096)
 			Module['ccall']('CryWebTextInput', null, ['string', 'number'], [text, preedit ? 1 : 0]);
