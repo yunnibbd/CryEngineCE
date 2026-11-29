@@ -101,7 +101,16 @@ void DrawUi()
 	if (output && emscripten_get_element_css_size("#canvas", &width, &height) == EMSCRIPTEN_RESULT_SUCCESS)
 	{
 		ui->RenderWebScreen(Vec2(float(width), float(height)), { 0, g_device.GetWidth(), g_device.GetHeight() }, g_ui);
-		presented = g_ui.Draw(output);
+
+		wgpu::RenderPassColorAttachment color;
+		color.view = output;
+		color.loadOp = wgpu::LoadOp::Clear;
+		color.storeOp = wgpu::StoreOp::Store;
+		color.clearValue = { 0.02, 0.03, 0.04, 1.0 };
+		const auto encoder = g_device.GetDevice().CreateCommandEncoder();
+		presented = g_ui.Record(encoder, color);
+		if (presented)
+			g_device.Submit(encoder.Finish());
 	}
 	EM_ASM({
 		if ($0)

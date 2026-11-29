@@ -295,19 +295,19 @@ wgpu::RenderPipeline CUI2D::GetPipeline(EUIShaderVariant variant, EUIBlendMode b
 	return pipeline;
 }
 
-bool CUI2D::Draw(const wgpu::TextureView& output)
+bool CUI2D::Record(const wgpu::CommandEncoder& encoder, const wgpu::RenderPassColorAttachment& color)
 {
 	UploadPendingTextures();
 	TUIFrameHandle handle = 0;
 	SReadView frame;
 	if (!ConsumeLatest(0, handle, frame))
 		return false;
-	const bool drawn = DrawFrame(output, frame);
+	const bool recorded = RecordFrame(encoder, color, frame);
 	ReleaseFrame(handle);
-	return drawn;
+	return recorded;
 }
 
-bool CUI2D::DrawFrame(const wgpu::TextureView& output, const SReadView& frame)
+bool CUI2D::RecordFrame(const wgpu::CommandEncoder& encoder, const wgpu::RenderPassColorAttachment& color, const SReadView& frame)
 {
 	const uint32 width = frame.desc.viewportWidth;
 	const uint32 height = frame.desc.viewportHeight;
@@ -351,11 +351,6 @@ bool CUI2D::DrawFrame(const wgpu::TextureView& output, const SReadView& frame)
 		depth.usage = wgpu::TextureUsage::RenderAttachment;
 		m_stencil = device.CreateTexture(&depth);
 	}
-	wgpu::RenderPassColorAttachment color;
-	color.view = output;
-	color.loadOp = wgpu::LoadOp::Clear;
-	color.storeOp = wgpu::StoreOp::Store;
-	color.clearValue = { 0.02, 0.03, 0.04, 1.0 };
 	wgpu::RenderPassDepthStencilAttachment stencil;
 	stencil.view = m_stencil.CreateView();
 	stencil.depthClearValue = 0.0f;
@@ -366,7 +361,6 @@ bool CUI2D::DrawFrame(const wgpu::TextureView& output, const SReadView& frame)
 	description.colorAttachmentCount = 1;
 	description.colorAttachments = &color;
 	description.depthStencilAttachment = &stencil;
-	const auto encoder = device.CreateCommandEncoder();
 	const auto pass = encoder.BeginRenderPass(&description);
 	pass.SetVertexBuffer(0, m_vertexBuffer.buffer);
 	pass.SetIndexBuffer(m_indexBuffer.buffer, wgpu::IndexFormat::Uint32);
@@ -411,7 +405,6 @@ bool CUI2D::DrawFrame(const wgpu::TextureView& output, const SReadView& frame)
 		pass.DrawIndexed(draw.indexCount, 1, draw.firstIndex, draw.baseVertex);
 	}
 	pass.End();
-	m_device.Submit(encoder.Finish());
 	return true;
 }
 }

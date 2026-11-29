@@ -10,7 +10,7 @@ class CUI2D final : public CUI2DFramePool
 public:
 	CUI2D(CDevice& device, CShaderLibrary& shaders) : m_device(device), m_shaders(shaders) {}
 	bool Prepare();
-	bool Draw(const wgpu::TextureView& output);
+	bool Record(const wgpu::CommandEncoder& encoder, const wgpu::RenderPassColorAttachment& color);
 	TUITextureHandle LoadImage(const char* path, uint32& width, uint32& height) override;
 
 private:
@@ -34,7 +34,7 @@ private:
 		const void* data, size_t bytes, uint32 pitch, uint32 rows) const;
 	void UploadPendingTextures();
 	wgpu::RenderPipeline GetPipeline(EUIShaderVariant variant, EUIBlendMode blend, EUIMaskOp mask);
-	bool DrawFrame(const wgpu::TextureView& output, const SReadView& frame);
+	bool RecordFrame(const wgpu::CommandEncoder& encoder, const wgpu::RenderPassColorAttachment& color, const SReadView& frame);
 
 	CDevice& m_device;
 	CShaderLibrary& m_shaders;
