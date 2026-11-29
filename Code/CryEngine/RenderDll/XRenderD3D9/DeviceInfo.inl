@@ -151,7 +151,6 @@ bool DeviceInfo::CreateDevice(int zbpp, OnCreateDeviceCallback pCreateDeviceCall
 	auto& library = WebGPU::CShaderLibrary::GetInstance();
 	if (!library.Load(*gEnv->pSystem))
 		return false;
-	library.Prepare(WebGPU::CDevice::GetInstance());
 
 	m_pDevice = new WebGPU::CGraphicsDevice();
 	m_pContext = m_pDevice;

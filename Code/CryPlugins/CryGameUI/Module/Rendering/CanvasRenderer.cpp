@@ -15,6 +15,9 @@
 #include FT_SIZES_H
 #include <hb-ft.h>
 #include <SheenBidi/SheenBidi.h>
+#if CRY_PLATFORM_WEB
+	#include <emscripten/emscripten.h>
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +34,14 @@ constexpr int GlyphPixelSize = 48;
 constexpr int MinRasterPixelSize = 4;
 constexpr uint32 MaxAtlasPages = 24;
 constexpr const char* FontPaths[] = { "%ENGINE%/Fonts/NotoSansSC-Regular.ttf", "%ENGINE%/Fonts/VeraMono.ttf" };
+
+#if CRY_PLATFORM_WEB
+// -1 for a bundled font, 0 while deferred or downloading, 1 once present on disk.
+int WebChineseFontState(bool request)
+{
+	return EM_ASM_INT({ return Module['prepareChineseFont'] ? Number(Module['prepareChineseFont'](!!$0)) : -1; }, request);
+}
+#endif
 
 struct SGlyph
 {
@@ -115,49 +126,46 @@ public:
 
 	bool Initialize()
 	{
-		if (m_ready)
-			return true;
+#if CRY_PLATFORM_WEB
+		if (m_deferredFont >= 0 && m_needsChinese && WebChineseFontState(true) == 1)
+		{
+			if (LoadFace(m_deferredFont, FontPaths[0], ICryPak::FOPEN_ONDISK))
+			{
+				// Use the same face priority as an atlas with the Chinese font bundled.
+				m_baselineFace = m_faces[0].face ? m_faces[0].face : m_faces[m_deferredFont].face;
+				m_lines.clear();
+				m_ready = true;
+				CryLog("[CryGameUI] Loaded on-demand Chinese font");
+			}
+			m_deferredFont = -1;
+		}
+#endif
 		if (m_loadAttempted)
-			return false;
+			return m_ready;
 		m_loadAttempted = true;
 
 		if (!gEnv->pCryPak || FT_Init_FreeType(&m_library))
 			return false;
-		ICryPak& pak = *gEnv->pCryPak;
 		const char* paths[] = { m_primary.c_str(), FontPaths[0], FontPaths[1] };
 		for (size_t i = 0; i < CRY_ARRAY_COUNT(paths); ++i)
 		{
-			if (!*paths[i] || (i > 0 && m_primary == paths[i]))
+			if (!*paths[i] || (i > 0 && !stricmp(m_primary.c_str(), paths[i])))
 				continue;
-			SFace& font = m_faces[i];
-			FILE* file = pak.FOpen(paths[i], "rb", ICryPak::FOPEN_HINT_QUIET);
-			if (!file)
+#if CRY_PLATFORM_WEB
+			if (!stricmp(paths[i], FontPaths[0]) && WebChineseFontState(false) >= 0)
 			{
-				CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "[CryGameUI] Could not open %s", paths[i]);
+				m_deferredFont = static_cast<int>(i);
 				continue;
 			}
-			font.bytes.resize(pak.FGetSize(file));
-			const size_t bytesRead = pak.FReadRawAll(font.bytes.data(), font.bytes.size(), file);
-			pak.FClose(file);
-			if (font.bytes.empty() || bytesRead != font.bytes.size()
-			    || FT_New_Memory_Face(m_library, font.bytes.data(), static_cast<FT_Long>(font.bytes.size()), 0, &font.face)
-			    || FT_Set_Pixel_Sizes(font.face, 0, GlyphPixelSize))
-			{
-				if (font.face)
-					FT_Done_Face(font.face);
-				font.face = nullptr;
-				font.bytes.clear();
-				CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "[CryGameUI] Could not initialize %s", paths[i]);
-				continue;
-			}
-			if (!m_baselineFace)
-				m_baselineFace = font.face;
-			font.shapingFont = hb_ft_font_create_referenced(font.face);
+#endif
+			if (LoadFace(i, paths[i]) && !m_baselineFace)
+				m_baselineFace = m_faces[i].face;
 		}
-		if (!m_baselineFace)
-			return false;
-		m_ready = true;
-		return true;
+		m_ready = m_baselineFace != nullptr;
+#if CRY_PLATFORM_WEB
+		m_needsChinese = !m_ready && m_deferredFont >= 0;
+#endif
+		return m_ready;
 	}
 
 	const SGlyph& GetGlyph(size_t fontIndex, uint32 glyphIndex, int pixels)
@@ -247,6 +255,34 @@ public:
 	}
 
 private:
+	bool LoadFace(size_t index, const char* path, unsigned flags = 0)
+	{
+		ICryPak& pak = *gEnv->pCryPak;
+		FILE* file = pak.FOpen(path, "rb", ICryPak::FOPEN_HINT_QUIET | flags);
+		if (!file)
+		{
+			CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "[CryGameUI] Could not open %s", path);
+			return false;
+		}
+		SFace& font = m_faces[index];
+		font.bytes.resize(pak.FGetSize(file));
+		const size_t bytesRead = pak.FReadRawAll(font.bytes.data(), font.bytes.size(), file);
+		pak.FClose(file);
+		if (font.bytes.empty() || bytesRead != font.bytes.size()
+		    || FT_New_Memory_Face(m_library, font.bytes.data(), static_cast<FT_Long>(font.bytes.size()), 0, &font.face)
+		    || FT_Set_Pixel_Sizes(font.face, 0, GlyphPixelSize))
+		{
+			if (font.face)
+				FT_Done_Face(font.face);
+			font.face = nullptr;
+			font.bytes.clear();
+			CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "[CryGameUI] Could not initialize %s", path);
+			return false;
+		}
+		font.shapingFont = hb_ft_font_create_referenced(font.face);
+		return true;
+	}
+
 	struct SGlyphCluster
 	{
 		float left;
@@ -254,7 +290,7 @@ private:
 		bool rtl;
 	};
 
-	size_t SelectFont(const uint8* first, const uint8* last) const
+	size_t SelectFont(const uint8* first, const uint8* last)
 	{
 		size_t fallback = 0;
 		bool foundFace = false;
@@ -282,6 +318,24 @@ private:
 			if (covers)
 				return index;
 		}
+#if CRY_PLATFORM_WEB
+		if (m_deferredFont >= 0 && !m_needsChinese)
+		{
+			for (Unicode::CIterator<const uint8*> rune(first, last); rune != last; ++rune)
+			{
+				const uint32 codepoint = *rune;
+				const hb_script_t script = hb_unicode_script(hb_unicode_funcs_get_default(), codepoint);
+				if (script == HB_SCRIPT_HAN || script == HB_SCRIPT_BOPOMOFO || script == HB_SCRIPT_HIRAGANA
+				    || script == HB_SCRIPT_KATAKANA || (codepoint >= 0x3000 && codepoint <= 0x303f)
+				    || (codepoint >= 0xff01 && codepoint <= 0xffef))
+				{
+					m_needsChinese = true;
+					WebChineseFontState(true);
+					break;
+				}
+			}
+		}
+#endif
 		return fallback;
 	}
 
@@ -462,6 +516,10 @@ private:
 
 	string                            m_primary;
 	SFace                             m_faces[CRY_ARRAY_COUNT(FontPaths) + 1];
+#if CRY_PLATFORM_WEB
+	int                               m_deferredFont = -1;
+	bool                              m_needsChinese = false;
+#endif
 	std::vector<SPage>                m_pages;
 	std::unordered_map<uint64, SGlyph> m_glyphs;
 	std::map<string, STextLine>       m_lines;

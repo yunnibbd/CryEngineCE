@@ -44,13 +44,13 @@
 
 enum
 {
-	E_OUTOFMEMORY = 0x8007000E,
-	E_FAIL        = 0x80004005,
-	E_ABORT       = 0x80004004,
-	E_INVALIDARG  = 0x80070057,
-	E_NOINTERFACE = 0x80004002,
-	E_NOTIMPL     = 0x80004001,
-	E_UNEXPECTED  = 0x8000FFFF
+	E_OUTOFMEMORY = static_cast<HRESULT>(0x8007000Eu),
+	E_FAIL        = static_cast<HRESULT>(0x80004005u),
+	E_ABORT       = static_cast<HRESULT>(0x80004004u),
+	E_INVALIDARG  = static_cast<HRESULT>(0x80070057u),
+	E_NOINTERFACE = static_cast<HRESULT>(0x80004002u),
+	E_NOTIMPL     = static_cast<HRESULT>(0x80004001u),
+	E_UNEXPECTED  = static_cast<HRESULT>(0x8000FFFFu)
 };
 
 typedef struct _LUID

@@ -9,11 +9,13 @@
 		canvas { display: block; width: 100vw; height: 100vh; }
 		.game-text-input { position: fixed; width: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 		output { position: fixed; inset: auto 24px 24px; pointer-events: none; }
+		#restart { position: fixed; left: 24px; bottom: 56px; }
 	</style>
 </head>
 <body>
 	<canvas id="canvas" tabindex="0" aria-label="Game viewport"></canvas>
 	<output id="status" role="status">Loading game files…</output>
+	<button id="restart" type="button" hidden>Restart game</button>
 	<script>
 		const statusOutput = document.getElementById('status');
 		var Module = {

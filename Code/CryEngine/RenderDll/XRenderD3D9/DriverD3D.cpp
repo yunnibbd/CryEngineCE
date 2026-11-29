@@ -5376,6 +5376,9 @@ public:
 		case ESYSTEM_EVENT_LEVEL_POST_UNLOAD:
 			{
 				gRenDev->PostLevelUnload();
+#if CRY_RENDERER_WEBGPU
+				GetDeviceObjectFactory().GetCoreCommandList().ReleaseLevelResources();
+#endif
 				break;
 			}
 		case ESYSTEM_EVENT_RESIZE:

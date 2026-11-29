@@ -5,7 +5,8 @@ Module['preRun'].push(() => {
 	const manifestUrl = new URL('packages.json', document.baseURI);
 	const files = new Map();
 	const groups = new Map();
-	const levelStates = new Map();
+	const pinnedGroups = new Set();
+	let activeLevel = '', nextLevel = '', levelState = -1;
 	const downloads = new Map();
 	let worker;
 	let nextChunkId = 0;
@@ -60,6 +61,31 @@ Module['preRun'].push(() => {
 		});
 	}
 
+	Module['recoverGraphics'] = () => {
+		const key = 'cry-last-device-loss:' + location.pathname;
+		const restart = () => location.reload();
+		// A permanently unavailable adapter must not send the browser into a reload loop.
+		let retry = false;
+		try {
+			retry = Date.now() - Number(sessionStorage.getItem(key)) > 60000;
+			sessionStorage.setItem(key, String(Date.now()));
+		} catch (_) {}
+		const button = document.getElementById('restart');
+		const offerRestart = () => {
+			Module['setStatus']('Graphics device lost. Restart to continue.');
+			button.hidden = false;
+			button.onclick = restart;
+		};
+		const timer = setTimeout(offerRestart, 5000);
+		FS.syncfs(false, error => {
+			clearTimeout(timer);
+			if (error || !retry)
+				offerRestart();
+			else
+				restart();
+		});
+	};
+
 	function prepareFile(path) {
 		if (!files.has(path)) {
 			files.set(path, (async () => {
@@ -80,6 +106,9 @@ Module['preRun'].push(() => {
 				residentBytes += file.bytes;
 				let offset = 0;
 				try {
+					// Avoid growing and copying large MEMFS pak buffers for every downloaded chunk.
+					if (file.chunks.length > 1)
+						FS.ftruncate(stream.fd, file.bytes);
 					for (const chunk of file.chunks) {
 						if (!/^[0-9a-f]{64}$/.test(chunk.sha256))
 							throw new Error('Invalid chunk identifier for ' + path);
@@ -121,8 +150,15 @@ Module['preRun'].push(() => {
 					throw new Error('Unknown resource group ' + name);
 				for (const dependencyName of group.dependencies || [])
 					await prepareGroup(dependencyName);
-				for (const path of group.assets)
-					await prepareFile(path);
+				let i = 0;
+				const loadFiles = async () => {
+					while (i < group.assets.length)
+						await prepareFile(group.assets[i++]);
+				};
+				const results = await Promise.allSettled(Array.from({ length: Math.min(4, group.assets.length) }, loadFiles));
+				const failed = results.find(result => result.status === 'rejected');
+				if (failed)
+					throw failed.reason;
 			})().catch(error => {
 				groups.delete(name);
 				throw error;
@@ -131,22 +167,75 @@ Module['preRun'].push(() => {
 		return groups.get(name);
 	}
 
+	function groupFiles(name, keep, visited) {
+		if (visited.has(name))
+			return;
+		visited.add(name);
+		const group = manifest.groups[name];
+		for (const path of group.assets)
+			keep.add(path);
+		for (const dependency of group.dependencies || [])
+			groupFiles(dependency, keep, visited);
+	}
+
+	function releaseLevel(path) {
+		const folder = path.toLowerCase().replace(/^\/game\//, '');
+		if (folder && folder !== activeLevel)
+			return true;
+		const keep = new Set([manifest.onDemandChineseFont]), visited = new Set();
+		for (const group of pinnedGroups)
+			groupFiles(group, keep, visited);
+		if (nextLevel)
+			groupFiles(manifest.levels[nextLevel], keep, visited);
+
+		let released = true;
+		for (const name of files.keys()) {
+			if (keep.has(name))
+				continue;
+			const filename = gameRoot + '/' + name.toLowerCase();
+			if (!FS.analyzePath(filename).exists)
+				continue;
+			if (filename.endsWith('.pak') && !Module.ccall('CryWebCloseLevelPak', 'number', ['string'], [filename])) {
+				released = false;
+				continue;
+			}
+			FS.unlink(filename);
+			files.delete(name);
+			residentBytes -= manifest.files[name].bytes;
+		}
+		for (const name of groups.keys())
+			if (!visited.has(name)) groups.delete(name);
+		if (released)
+			activeLevel = '';
+		return released;
+	}
+
 	function prepareLevel(path, start) {
 		const folder = path.toLowerCase().replace(/^\/game\//, '');
 		const group = manifest.levels && Object.hasOwn(manifest.levels, folder) && manifest.levels[folder];
-		if (!group)
+		if (!group || activeLevel === folder)
 			return 0;
-
-		const state = levelStates.get(folder);
-		if (state === 0 || state === 1 || !start)
-			return state ?? -1;
-
-		levelStates.set(folder, 1);
+		if (nextLevel !== folder) {
+			if (!start || levelState === 1)
+				return -1;
+			nextLevel = folder;
+			levelState = -1;
+		}
+		// Native level and streaming handles have to be closed before their MEMFS files go away.
+		if (activeLevel)
+			return 2;
+		if (levelState === 1 || !start)
+			return levelState;
+		levelState = 1;
 		prepareGroup(group).then(() => {
-			levelStates.set(folder, 0);
+			activeLevel = folder;
+			nextLevel = '';
+			levelState = 0;
 		}).catch(error => {
 			console.error(error);
-			levelStates.set(folder, -1);
+			nextLevel = '';
+			levelState = -1;
+			releaseLevel('');
 		});
 		return 1;
 	}
@@ -157,8 +246,26 @@ Module['preRun'].push(() => {
 		if (manifest.version !== 1)
 			throw new Error('Unsupported CryEngine web package version');
 		arguments_.unshift(...(manifest.launchArguments || []));
-		Module['prepareAssetGroup'] = prepareGroup;
+		pinnedGroups.add(manifest.startup);
+		Module['prepareAssetGroup'] = name => {
+			pinnedGroups.add(name);
+			return prepareGroup(name);
+		};
+		Module['releaseLevelAssets'] = releaseLevel;
 		Module['prepareLevelAssets'] = prepareLevel;
+		if (manifest.onDemandChineseFont) {
+			let ready = false, pending = false, retryAfter = 0;
+			Module['prepareChineseFont'] = request => {
+				if (request && !ready && !pending && performance.now() >= retryAfter) {
+					pending = true;
+					prepareFile(manifest.onDemandChineseFont).then(() => { ready = true; }).catch(error => {
+						console.error(error);
+						retryAfter = performance.now() + 10000;
+					}).finally(() => { pending = false; });
+				}
+				return ready;
+			};
+		}
 		await Promise.all([restoreProfile(), prepareGroup(manifest.startup)]);
 		FS.writeFile(gameRoot + '/.cry-web-levels.json', JSON.stringify({ levels: Object.keys(manifest.levels || {}) }));
 		FS.chdir(gameRoot);

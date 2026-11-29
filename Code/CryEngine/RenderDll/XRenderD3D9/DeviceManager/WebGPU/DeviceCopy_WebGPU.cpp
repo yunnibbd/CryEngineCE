@@ -182,22 +182,16 @@ void CDeviceCopyCommandInterfaceImpl::CopyImpl(const void* src, CDeviceTexture* 
 	const uint32 pitch = (bytes + 255) & ~255u;
 	if (!pitch || !rows || !r.Extent.Depth || blocks * pixel.SourceBytesPerBlock() > r.MemoryLayout.rowStride) return;
 	wgpu::Extent3D extent = {blocks * pixel.blockSize, rows * pixel.blockSize, r.Extent.Depth};
-	wgpu::BufferDescriptor desc{};
-	desc.size = uint64(pitch) * rows * extent.depthOrArrayLayers;
-	desc.usage = wgpu::BufferUsage::CopySrc;
-	desc.mappedAtCreation = true;
 	wgpu::TexelCopyBufferInfo upload{};
-	upload.buffer = CDevice::GetInstance().GetDevice().CreateBuffer(&desc);
 	upload.layout.bytesPerRow = pitch;
 	upload.layout.rowsPerImage = rows;
-	auto* mapped = static_cast<uint8*>(upload.buffer.GetMappedRange());
+	auto* mapped = AllocateUpload(size_t(pitch) * rows * extent.depthOrArrayLayers, 256, upload.buffer, upload.layout.offset);
 	for (uint32 z = 0; z < extent.depthOrArrayLayers; ++z)
 		for (uint32 y = 0; y < rows; ++y)
 		{
 			auto* row = mapped + (size_t(z) * rows + y) * pitch;
 			pixel.EncodeRow(row, static_cast<const uint8*>(src) + size_t(z) * r.MemoryLayout.planeStride + size_t(y) * r.MemoryLayout.rowStride, blocks);
 		}
-	upload.buffer.Unmap();
 	GetEncoder().CopyBufferToTexture(&upload, &image, &extent);
 }
 void CDeviceCopyCommandInterfaceImpl::CopyImpl(const void* src, CDeviceTexture* dst, const SResourceMemoryAlignment& layout)

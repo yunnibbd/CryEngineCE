@@ -15,7 +15,7 @@ bool CHWShader_D3D::mfActivateWebGPU(SHWSInstance* instance, CShader* pShader, u
 	if (id.m_LightMask)
 		key.append(string().Format("(lt%x)", id.m_LightMask));
 	const auto* program = library.FindVariant(key.c_str());
-	if (!program || !program->shader || program->interfaceData.empty())
+	if (!program || !program->shader || !program->interfaceData)
 	{
 		// Emit ShaderCacheGen's request format so a missing runtime permutation can be cooked exactly.
 		string request;
@@ -29,8 +29,8 @@ bool CHWShader_D3D::mfActivateWebGPU(SHWSInstance* instance, CShader* pShader, u
 	}
 
 	WebGPU::CShaderReflection reflection;
-	const size_t bytes = program->interfaceData.size();
-	if (!reflection.Read(program->interfaceData.data(), bytes))
+	const size_t bytes = program->interfaceData->size();
+	if (!reflection.Read(program->interfaceData->data(), bytes))
 		return false;
 	instance->m_eClass = m_eSHClass;
 	mfCreateBinds(instance->m_pBindVars, &reflection, bytes);
@@ -38,16 +38,16 @@ bool CHWShader_D3D::mfActivateWebGPU(SHWSInstance* instance, CShader* pShader, u
 	if (m_eSHClass == eHWSC_Vertex)
 	{
 		WebGPU::CBlob blob(bytes);
-		memcpy(blob.GetBufferPointer(), program->interfaceData.data(), bytes);
+		memcpy(blob.GetBufferPointer(), program->interfaceData->data(), bytes);
 		mfVertexFormat(instance, this, &blob, &reflection);
 		auto* signature = new char[bytes];
-		memcpy(signature, program->interfaceData.data(), bytes);
+		memcpy(signature, program->interfaceData->data(), bytes);
 		instance->m_Shader.m_pShaderData = signature;
 		instance->m_Shader.m_nDataSize = bytes;
 		if (!(flags & HWSF_PRECACHE) && !instance->m_bFallback)
 			mfUpdateFXVertexFormat(instance, pShader);
 	}
-	const size_t codeSize = program->source.size();
+	const size_t codeSize = program->sourceSize;
 	instance->m_Handle = SD3DShaderHandle(new WebGPU::CShader(*program), m_eSHClass, codeSize);
 	(m_eSHClass == eHWSC_Pixel ? s_nDevicePSDataSize : s_nDeviceVSDataSize) += codeSize;
 	return true;

@@ -1,6 +1,9 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#if CRY_PLATFORM_WEB
+	#include <emscripten/emscripten.h>
+#endif
 #include "LevelSystem.h"
 #include <CryMovie/IMovieSystem.h>
 #include <CryRenderer/IRenderAuxGeom.h>
@@ -2426,6 +2429,9 @@ void CLevelSystem::UnLoadLevel()
 
 	GetISystem()->GetIResourceManager()->UnloadLevel();
 
+#if CRY_PLATFORM_WEB
+	const string webLevelPath = m_pCurrentLevelInfo ? m_pCurrentLevelInfo->GetPath() : "";
+#endif
 	m_pCurrentLevelInfo = nullptr;
 
 	// Force to clean render resources left after deleting all objects and materials.
@@ -2458,6 +2464,10 @@ void CLevelSystem::UnLoadLevel()
 	{
 		pRenderer->InitSystemResources(flags);
 	}
+#if CRY_PLATFORM_WEB
+	if (!webLevelPath.empty())
+		EM_ASM({ Module['releaseLevelAssets'](UTF8ToString($0)); }, webLevelPath.c_str());
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////

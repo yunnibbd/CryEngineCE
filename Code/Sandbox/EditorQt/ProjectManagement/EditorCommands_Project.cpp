@@ -5,10 +5,15 @@
 #include "ProjectManagement/Utils.h"
 #include "QT/QtMainFrame.h"
 
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
+#include <QFormLayout>
 #include <QProcess>
+#include <QProcessEnvironment>
 
 namespace Private_ProjectCommands
 {
@@ -35,6 +40,51 @@ void PyOpenProject()
 	RunProjectManager(CSelectProjectDialog::Tab::Open);
 }
 
+bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QString& profile)
+{
+	QDialog dialog(parent);
+	dialog.setWindowTitle(QObject::tr("Package Web Build"));
+	QComboBox compression(&dialog), resources(&dialog), font(&dialog);
+	compression.addItem(QObject::tr("Disabled"), "none");
+	compression.addItem("Gzip", "gzip");
+	compression.addItem(QObject::tr("Brotli 6 (standard)"), "brotli");
+	compression.addItem(QObject::tr("Brotli 11 (maximum)"), "brotli-11");
+	compression.setCurrentIndex(qMax(0, compression.findData(format)));
+	resources.addItem(QObject::tr("Full project resources"), "full");
+	if (!gameSDK)
+		resources.addItem(QObject::tr("Standalone (exclude GameSDK assets)"), "standalone");
+	resources.setCurrentIndex(!gameSDK && profile != "full" ? 1 : 0);
+	resources.setEnabled(!gameSDK);
+	font.addItem(QObject::tr("Include at startup"));
+	font.addItem(QObject::tr("Download on first use"));
+	font.setCurrentIndex(!gameSDK && profile == "standalone-on-demand" ? 1 : 0);
+	for (QComboBox* box : { &compression, &resources, &font })
+		box->setMinimumWidth(box->sizeHint().width() + box->iconSize().width());
+	const auto updateFont = [&]()
+	{
+		const bool standalone = resources.currentData() == "standalone";
+		if (!standalone)
+			font.setCurrentIndex(0);
+		font.setEnabled(standalone);
+	};
+	QObject::connect(&resources, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, updateFont);
+	updateFont();
+
+	auto* layout = new QFormLayout(&dialog);
+	layout->addRow(QObject::tr("HTTP compression"), &compression);
+	layout->addRow(QObject::tr("Project resources"), &resources);
+	layout->addRow(QObject::tr("Chinese font"), &font);
+	QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+	layout->addRow(&buttons);
+	QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+	QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	if (dialog.exec() != QDialog::Accepted)
+		return false;
+	format = compression.currentData().toString();
+	profile = font.currentIndex() == 1 ? "standalone-on-demand" : resources.currentData().toString();
+	return true;
+}
+
 void PyPackageWeb()
 {
 	CEditorMainFrame* const frame = CEditorMainFrame::GetInstance();
@@ -48,23 +98,37 @@ void PyPackageWeb()
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "The selected directory does not contain a CMake build.");
 		return;
 	}
-	const QByteArray prefix("CMAKE_COMMAND:INTERNAL=");
-	QString cmake;
+	QString cmake, projectType, format, profile;
 	while (!cache.atEnd())
 	{
 		const QByteArray line = cache.readLine().trimmed();
-		if (!line.startsWith(prefix))
+		const int separator = line.indexOf('=');
+		if (separator < 0)
 			continue;
-		cmake = QString::fromUtf8(line.mid(prefix.size()));
-		break;
+		const QByteArray key = line.left(separator);
+		if (key == "CMAKE_COMMAND:INTERNAL")
+			cmake = QString::fromUtf8(line.mid(separator + 1));
+		else if (key == "CRY_WEB_COMPRESSION:STRING")
+			format = QString::fromUtf8(line.mid(separator + 1));
+		else if (key == "CRY_WEB_RESOURCE_PROFILE:STRING")
+			profile = QString::fromUtf8(line.mid(separator + 1));
+		else if (key == "CRY_WEB_PROJECT_TYPE:INTERNAL")
+			projectType = QString::fromUtf8(line.mid(separator + 1));
 	}
-	if (cmake.isEmpty())
+	if (cmake.isEmpty() || projectType.isEmpty())
 	{
-		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "The selected build does not record its CMake executable.");
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Configure a WebLauncher CMake build with the current engine before packaging.");
 		return;
 	}
 
+	if (!SelectWebPackageOptions(frame, projectType == "gamesdk", format, profile))
+		return;
+
 	QProcess* const process = new QProcess(frame);
+	QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+	environment.insert("CRY_WEB_PACKAGE_COMPRESSION", format);
+	environment.insert("CRY_WEB_PACKAGE_RESOURCES", profile);
+	process->setProcessEnvironment(environment);
 	process->setProcessChannelMode(QProcess::MergedChannels);
 	QObject::connect(process, &QProcess::readyReadStandardOutput, process, [process]
 	{
@@ -72,10 +136,10 @@ void PyPackageWeb()
 		CryLogAlways("%s", output.constData());
 	});
 	QObject::connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), process,
-		[process, build](int exitCode, QProcess::ExitStatus status)
+		[process, build, format, profile](int exitCode, QProcess::ExitStatus status)
 	{
 		if (status == QProcess::NormalExit && exitCode == 0)
-			CryLogAlways("Web package created in %s", QDir(build).filePath("WebPackage").toUtf8().constData());
+			CryLogAlways("Web package created in %s (compression: %s, resources: %s)", QDir(build).filePath("WebPackage").toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
 		else
 			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Web packaging failed. See the CMake output in the console.");
 		process->deleteLater();
@@ -88,7 +152,7 @@ void PyPackageWeb()
 			process->deleteLater();
 		}
 	});
-	process->start(cmake, { "--build", build, "--target", "WebPackage" });
+	process->start(cmake, { "--build", build, "--target", "WebPackage-Sandbox" });
 }
 
 }

@@ -10,17 +10,63 @@
 #include <string_view>
 #include <utility>
 
+namespace
+{
+void WaitForCallback(const wgpu::Instance& instance, wgpu::Future future, const bool& complete)
+{
+	if (!complete && instance.WaitAny(future, UINT64_MAX) != wgpu::WaitStatus::Success)
+	{
+		while (!complete)
+			emscripten_sleep(0);
+	}
+}
+
+template<class Pipeline, class Start>
+Pipeline WaitForPipeline(const wgpu::Instance& instance, Start start, wgpu::StringView label)
+{
+	bool complete = false;
+	Pipeline result;
+	const auto future = start([&](wgpu::CreatePipelineAsyncStatus status, Pipeline pipeline, wgpu::StringView message)
+	{
+		if (status == wgpu::CreatePipelineAsyncStatus::Success)
+			result = std::move(pipeline);
+		else
+		{
+			const std::string_view name(label), reason(message);
+			std::fprintf(stderr, "WebGPU pipeline %.*s: %.*s\n", int(name.size()), name.empty() ? "" : name.data(),
+				int(reason.size()), reason.empty() ? "" : reason.data());
+		}
+		complete = true;
+	});
+	WaitForCallback(instance, future, complete);
+	return result;
+}
+}
+
+wgpu::RenderPipeline WebGPU::CDevice::CreatePipeline(const wgpu::RenderPipelineDescriptor& desc) const
+{
+	return WaitForPipeline<wgpu::RenderPipeline>(m_instance, [&](auto callback) {
+		return m_device.CreateRenderPipelineAsync(&desc, wgpu::CallbackMode::AllowSpontaneous, std::move(callback));
+	}, desc.label);
+}
+
+wgpu::ComputePipeline WebGPU::CDevice::CreatePipeline(const wgpu::ComputePipelineDescriptor& desc) const
+{
+	return WaitForPipeline<wgpu::ComputePipeline>(m_instance, [&](auto callback) {
+		return m_device.CreateComputePipelineAsync(&desc, wgpu::CallbackMode::AllowSpontaneous, std::move(callback));
+	}, desc.label);
+}
+
 bool WebGPU::CDevice::WaitForQueue() const
 {
 	bool finished = false, success = false;
-	m_queue.OnSubmittedWorkDone(wgpu::CallbackMode::AllowSpontaneous,
+	const auto future = m_queue.OnSubmittedWorkDone(wgpu::CallbackMode::AllowSpontaneous,
 		[&](wgpu::QueueWorkDoneStatus status, wgpu::StringView)
 		{
 			success = status == wgpu::QueueWorkDoneStatus::Success;
 			finished = true;
 		});
-	while (!finished)
-		emscripten_sleep(0);
+	WaitForCallback(m_instance, future, finished);
 	return success;
 }
 
@@ -38,14 +84,13 @@ bool WebGPU::CDevice::ReadBuffer(const wgpu::Buffer& source, uint64_t offset, si
 	encoder.CopyBufferToBuffer(source, begin, staging, 0, desc.size);
 	Submit(encoder.Finish());
 	bool finished = false, success = false;
-	staging.MapAsync(wgpu::MapMode::Read, 0, desc.size, wgpu::CallbackMode::AllowSpontaneous,
+	const auto future = staging.MapAsync(wgpu::MapMode::Read, 0, desc.size, wgpu::CallbackMode::AllowSpontaneous,
 		[&](wgpu::MapAsyncStatus status, wgpu::StringView)
 		{
 			success = status == wgpu::MapAsyncStatus::Success;
 			finished = true;
 		});
-	while (!finished)
-		emscripten_sleep(0);
+	WaitForCallback(m_instance, future, finished);
 	if (success)
 	{
 		auto* data = static_cast<const uint8_t*>(staging.GetConstMappedRange(0, desc.size));
@@ -66,7 +111,11 @@ CDevice& CDevice::GetInstance()
 void CDevice::Initialize(const char* pCanvasSelector)
 {
 	m_pCanvasSelector = pCanvasSelector;
-	m_instance = wgpu::CreateInstance();
+	const wgpu::InstanceFeatureName timedWait = wgpu::InstanceFeatureName::TimedWaitAny;
+	wgpu::InstanceDescriptor desc{};
+	desc.requiredFeatureCount = 1;
+	desc.requiredFeatures = &timedWait;
+	m_instance = wgpu::CreateInstance(&desc);
 	if (!m_instance)
 	{
 		Fail("creating the instance", "WebGPU is unavailable");
@@ -91,9 +140,7 @@ void CDevice::Initialize(const char* pCanvasSelector)
 
 void CDevice::Update()
 {
-	if (m_state == EState::Lost)
-		RequestAdapter();
-	else if (m_state == EState::Ready && m_sizeDirty)
+	if (m_state == EState::Ready && m_sizeDirty)
 		ConfigureSurface();
 }
 
@@ -171,15 +218,15 @@ void CDevice::RequestAdapter()
 				std::fprintf(stderr, "WebGPU validation: %.*s\n", int(reason.size()), reason.data());
 			});
 			description.SetDeviceLostCallback(wgpu::CallbackMode::AllowSpontaneous,
-				[this, generation](const wgpu::Device&, wgpu::DeviceLostReason reason, wgpu::StringView)
+				[this, generation](const wgpu::Device&, wgpu::DeviceLostReason, wgpu::StringView)
 				{
-					if (reason != wgpu::DeviceLostReason::Destroyed && generation == m_generation)
+					if (generation == m_generation && m_state != EState::Failed)
 						m_state = EState::Lost;
 				});
 			adapter.RequestDevice(&description, wgpu::CallbackMode::AllowSpontaneous,
 				[this, generation](wgpu::RequestDeviceStatus status, wgpu::Device device, wgpu::StringView message)
 				{
-					if (generation != m_generation)
+					if (generation != m_generation || m_state != EState::Pending)
 						return;
 					if (status != wgpu::RequestDeviceStatus::Success)
 					{

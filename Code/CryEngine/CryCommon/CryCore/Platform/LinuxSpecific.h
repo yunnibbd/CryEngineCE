@@ -111,7 +111,11 @@ typedef const WCHAR* LPCUWSTR, * PCUWSTR;
 typedef int      BOOL;
 typedef int32_t  LONG;
 typedef uint32_t ULONG;
+#if CRY_PLATFORM_WEB
+typedef int32_t  HRESULT;
+#else
 typedef long     HRESULT;
+#endif
 typedef uint32_t HMONITOR;
 
 #if !_MSC_EXTENSIONS

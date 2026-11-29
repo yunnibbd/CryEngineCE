@@ -29,6 +29,23 @@ wgpu::Buffer Constant(const void* data, size_t bytes)
 	return b;
 }
 
+wgpu::ComputePipeline StorageClearPipeline(wgpu::TextureFormat format, bool volume, bool array, const char* type, const char* storage)
+{
+	using Key = std::tuple<wgpu::TextureFormat, bool, bool>;
+	static std::map<Key, wgpu::ComputePipeline> pipelines;
+	const Key key(format, volume, array);
+	auto it = pipelines.find(key);
+	if (it != pipelines.end())
+		return it->second;
+	string code;
+	code.Format("struct P { value: vec4<%s>, rect: vec4u }; @group(0) @binding(0) var<uniform> p:P; @group(0) @binding(1) var dst:texture_storage_%s<%s,write>; @compute @workgroup_size(8,8) fn cs(@builtin(global_invocation_id) id:vec3u) { if(all(id.xy < p.rect.zw)) { textureStore(dst,%s,p.value); } }",
+		type, volume ? "3d" : array ? "2d_array" : "2d", storage, volume ? "vec3u(id.xy+p.rect.xy,id.z)" : array ? "id.xy+p.rect.xy,id.z" : "id.xy+p.rect.xy");
+	wgpu::ComputePipelineDescriptor pipelineDesc{};
+	pipelineDesc.compute.module = MakeShader(code.c_str());
+	pipelineDesc.compute.entryPoint = "cs";
+	return pipelines.emplace(key, WebGPU::CDevice::GetInstance().CreatePipeline(pipelineDesc)).first->second;
+}
+
 wgpu::RenderPipeline RectanglePipeline(wgpu::TextureFormat format, uint32 samples, bool color, int flags)
 {
 	using Key = std::tuple<wgpu::TextureFormat, uint32, bool, int>;
@@ -75,7 +92,7 @@ wgpu::RenderPipeline RectanglePipeline(wgpu::TextureFormat format, uint32 sample
 		}
 		desc.depthStencil = &depth;
 	}
-	return pipelines.emplace(key, device.GetDevice().CreateRenderPipeline(&desc)).first->second;
+	return pipelines.emplace(key, device.CreatePipeline(desc)).first->second;
 }
 }
 
@@ -115,6 +132,7 @@ void CDeviceCommandListImpl::ClearAttachment(WebGPU::CResourceView* view, const 
 		const auto& texture = static_cast<WebGPU::CTexture*>(view->resource.get())->texture;
 		const uint32 w = std::max(1u, texture.GetWidth() >> view->mip), h = std::max(1u, texture.GetHeight() >> view->mip);
 		auto pipeline = RectanglePipeline(view->format, texture.GetSampleCount(), color != nullptr, flags);
+		if (!pipeline) { pass.End(); return; }
 		pass.SetPipeline(pipeline);
 		if (color)
 		{
@@ -188,14 +206,9 @@ void CDeviceCommandListImpl::ClearStorage(WebGPU::CResourceView* view, const voi
 	EndPass();
 	const bool volume = image->texture.GetDimension() == wgpu::TextureDimension::e3D;
 	const bool array = !volume && view->sliceCount > 1;
-	string code;
-	code.Format("struct P { value: vec4<%s>, rect: vec4u }; @group(0) @binding(0) var<uniform> p:P; @group(0) @binding(1) var dst:texture_storage_%s<%s,write>; @compute @workgroup_size(8,8) fn cs(@builtin(global_invocation_id) id:vec3u) { if(all(id.xy < p.rect.zw)) { textureStore(dst,%s,p.value); } }",
-		type, volume ? "3d" : array ? "2d_array" : "2d", storage, volume ? "vec3u(id.xy+p.rect.xy,id.z)" : array ? "id.xy+p.rect.xy,id.z" : "id.xy+p.rect.xy");
 	auto& device = WebGPU::CDevice::GetInstance().GetDevice();
-	wgpu::ComputePipelineDescriptor pipelineDesc{};
-	pipelineDesc.compute.module = MakeShader(code.c_str());
-	pipelineDesc.compute.entryPoint = "cs";
-	const auto pipeline = device.CreateComputePipeline(&pipelineDesc);
+	const auto pipeline = StorageClearPipeline(format, volume, array, type, storage);
+	if (!pipeline) return;
 	auto pass = GetEncoder().BeginComputePass();
 	pass.SetPipeline(pipeline);
 	const int w = std::max(1u, image->texture.GetWidth() >> view->mip), h = std::max(1u, image->texture.GetHeight() >> view->mip);

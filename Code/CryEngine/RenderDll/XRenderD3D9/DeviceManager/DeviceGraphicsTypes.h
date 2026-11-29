@@ -19,13 +19,13 @@ typedef RECT   D3D11_RECT;
 	#define THIS void
 	#define THIS_
 	#define DXGI_STATUS_OCCLUDED             (0x087A0001L)
-	#define DXGI_ERROR_INVALID_CALL          (0x887A0001L)
-	#define DXGI_ERROR_NOT_FOUND             (0x887A0002L)
-	#define DXGI_ERROR_UNSUPPORTED           (0x887A0004L)
-	#define DXGI_ERROR_DEVICE_REMOVED        (0x887A0005L)
-	#define DXGI_ERROR_DEVICE_HUNG           (0x887A0006L)
-	#define DXGI_ERROR_DEVICE_RESET          (0x887A0007L)
-	#define DXGI_ERROR_DRIVER_INTERNAL_ERROR (0x887A0020L)
+	#define DXGI_ERROR_INVALID_CALL          (static_cast<HRESULT>(0x887A0001u))
+	#define DXGI_ERROR_NOT_FOUND             (static_cast<HRESULT>(0x887A0002u))
+	#define DXGI_ERROR_UNSUPPORTED           (static_cast<HRESULT>(0x887A0004u))
+	#define DXGI_ERROR_DEVICE_REMOVED        (static_cast<HRESULT>(0x887A0005u))
+	#define DXGI_ERROR_DEVICE_HUNG           (static_cast<HRESULT>(0x887A0006u))
+	#define DXGI_ERROR_DEVICE_RESET          (static_cast<HRESULT>(0x887A0007u))
+	#define DXGI_ERROR_DRIVER_INTERNAL_ERROR (static_cast<HRESULT>(0x887A0020u))
 
 	#define interface struct
 	#define STDMETHOD(method)         virtual long int STDMETHODCALLTYPE method

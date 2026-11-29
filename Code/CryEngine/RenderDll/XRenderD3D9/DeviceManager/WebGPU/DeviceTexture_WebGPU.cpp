@@ -1,6 +1,8 @@
 #include "StdAfx.h"
 #include "DeviceResources_WebGPU.h"
 
+static_assert(sizeof(HRESULT) == 4 && SUCCEEDED(S_FALSE) && FAILED(E_FAIL) && FAILED(E_INVALIDARG) && FAILED(DXGI_ERROR_DEVICE_REMOVED), "WebGPU requires signed 32-bit HRESULTs");
+
 namespace
 {
 using Factory = CDeviceObjectFactory;

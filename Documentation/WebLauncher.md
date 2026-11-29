@@ -18,12 +18,30 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | `CRY_WEB_PACKAGE_LAYOUT` | JSON file describing the startup group, dependencies and level packages |
 | `CRY_WEB_STARTUP_BUDGET` | Maximum startup resource bytes, 64 MiB by default |
 | `CRY_WEB_RESIDENT_BUDGET` | Maximum loaded resource bytes, 512 MiB by default |
+| `CRY_WEB_COMPRESSION` | HTTP compression. Choose `none` (default), `gzip`, `brotli` (quality 6) or `brotli-11` (maximum) |
+| `CRY_WEB_RESOURCE_PROFILE` | GameSDK uses `full`. An independent game defaults to `standalone`. Choose `standalone-on-demand` to defer the Chinese fallback font, or `full` for projects using GameSDK assets |
 | `CRY_WEB_SHADER_MANIFEST` | JSON index of CryFX-generated HLSL variants for the WebGPU shaders |
+| `CRY_WEB_SHADER_LIBRARY` | Directory containing a previously cooked WebGPU shader library |
 | `CRY_WEB_DXC` and `CRY_WEB_TINT` | Paths to the host executables if they are outside `PATH` |
 
-Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, **File → Package Web Build…** runs the same target for a selected CMake build directory. Use **Export to Engine** to prepare level paks before packaging.
+Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, choose **File → Package Web Build…** and select the Web CMake build directory. **HTTP compression**, **Project resources** and **Chinese font** start with the selected build's settings. Your choices apply to this release. For a one-off command-line build, select `WebPackage-none`, `WebPackage-gzip`, `WebPackage-brotli` or `WebPackage-brotli-11`. They use the configured resource profile and publish to the build's `WebPackage` directory. Use **Export to Engine** to prepare level paks before packaging.
+
+GameSDK publishes all assets in the cooked `Engine` and `gamesdk` directories. The Web layout selects the files to download for the menu and for each supported level. Additional cooked files stay in the published manifest, including the original level, audio, model and texture paks. Large additional paks with internally compressed entries keep their original encoding. Native binaries, logs and user profiles are outside the cooked asset directories.
+
+Standalone packaging omits the GameSDK canvases and artwork in the engine pak and retains shared UI widgets, styles, materials and fonts. **Include at startup** ships the complete simplified Chinese font inside the engine pak. With **Download on first use**, the release contains the same font as a separate verified resource. CryGameUI requests it when shaping a Chinese glyph the available faces cannot display, then reshapes the text once the font is available. This reduces the first download for a screen using Latin text. A first screen with Chinese text can request the font immediately. The resident memory budget includes the font in both modes.
 
 Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
+
+### Hosting a compressed build
+
+Gzip uses the Python standard library. For Brotli, install the encoder in the Python interpreter selected by CMake (`python -m pip install Brotli`). Compression runs on the publishing machine. The browser uses its native HTTP decoder and can stream the WebAssembly module.
+
+Upload the complete release, including `index.html`. Clients use the usual URLs such as `GameLauncher.wasm` and `packages.json`. Configure the HTTPS server to serve a matching `.gz` or `.br` file at each original URL with `Content-Encoding: gzip` or `Content-Encoding: br` and the MIME type of the original file. Serve the plain file when it exists. This applies to requests under `assets/` too. The package stores a single representation per file and leaves small or poorly compressible chunks in their raw form.
+
+- **Apache 2.4** – Deploy the generated `.htaccess` with the package. Enable `mod_rewrite`, `mod_mime` and `AllowOverride FileInfo` for the release directory.
+- **NGINX** – Enable `gzip_static on;` or `brotli_static on;` in the release location, using the matching static compression module. Include the normal JavaScript, JSON and WebAssembly MIME mappings.
+
+To verify deployment, request the original Wasm URL, for example with `curl -I -H "Accept-Encoding: br, gzip" https://your-host/game/GameLauncher.wasm`. A compressed release returns HTTP 200, `Content-Type: application/wasm` and the selected encoding. Use **Disabled** on a host that can only serve literal files. This setting retains the original worker-based Deflate compression for resource chunks.
 
 To read a project save opened through CryPak, pass `ICryPak::FOPEN_ONDISK` when opening the file under `%USER%`. This allows Release builds to read the restored save with pak-only asset access enabled.
 
@@ -52,13 +70,17 @@ A `pakSubsets` entry selects members of a cooked archive with `members` glob pat
 
 If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
 
-List archives in `workerInflatedPaks` to store their entries uncompressed in the browser. The worker inflates their transport chunks before CryPak opens the archives. Startup and resident budgets use the mounted sizes. The manifest records the transfer size as `startupTransferBytes`. CryPak handles entry decompression for archives outside the list.
+List archives in `workerInflatedPaks` to store their entries uncompressed in the browser. With HTTP compression enabled, the browser decodes the transport chunks as the worker fetches them. With HTTP compression disabled, the worker inflates Deflate chunks itself. Startup and resident budgets use the mounted sizes. The manifest records the transfer size as `startupTransferBytes`. CryPak handles entry decompression for archives outside the list.
 
 ## Shader compilation
 
 Run the host ShaderCacheGen against the game's shader request list with `r_ShaderTarget=WGSL` and `r_ShadersAllowCompilation=1`. The host expands the Web platform macros and writes each requested CryFX permutation under the project's `WebCG` directory. Use the full permutation suffix in each manifest key, including the light mask when nonzero. Each entry has a `name`, `source`, `stage` and `entry`. Optional `material` and `technique` names identify the original selection in diagnostics. `WebShaders` compiles those sources into WGSL and records their binding layouts.
 
 Set the manifest's `cryfxTokenDirectory` to the ShaderCacheGen output directory containing the matching `.cfxb` and `.cfib` files. The shader cook extracts their platform-independent CryFX tokens into `Engine/webshaders.pak`. The startup package mounts these definitions so the renderer can resolve materials and techniques before it looks up their individual WGSL stages.
+
+The publisher also puts the variant index, WGSL modules and shader interfaces in `Engine/webgpulibrary.pak`. All release profiles require both archives. The renderer creates each module on first use and shares it across variants with identical WGSL. When publishing a precooked library, point `CRY_WEB_SHADER_LIBRARY` at its `shaders.json` directory, or place the directory at `Engine/Shaders/WebGPU` under the cooked resources.
+
+`WebShaders` tracks the compiler binaries, variant options, HLSL and included files. Incremental cooks recompile affected variants and recreate missing modules. The startup archive contains the modules referenced by the current index.
 
 The GameSDK shader audit records the outcome of each previously failing permutation, including the native passes that take its place where applicable. [GameSDK WebGPU shader audit](WebGPUShaderAudit.md)
 

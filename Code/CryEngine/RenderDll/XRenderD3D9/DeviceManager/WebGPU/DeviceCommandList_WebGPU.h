@@ -77,6 +77,7 @@ public:
 
 	void Submit();
 	void Upload(const wgpu::Buffer& buffer, uint64_t offset, const void* data, size_t size);
+	void ReleaseLevelResources();
 
 protected:
 	void ClearStateImpl(bool bOutputMergerOnly) const;
@@ -86,6 +87,7 @@ protected:
 	void CloseImpl();
 
 	wgpu::CommandEncoder& GetEncoder();
+	uint8* AllocateUpload(size_t size, size_t alignment, wgpu::Buffer& buffer, uint64_t& offset);
 	void EndPass();
 	void SetResourceSet(uint32 slot, const CDeviceResourceSet* set, uint32 stageMask);
 	void SetConstantBuffer(uint32 slot, const CConstantBuffer* buffer, uint32 binding, uint32 stageMask);
@@ -96,6 +98,39 @@ protected:
 	bool PrepareDraw();
 	void ClearAttachment(WebGPU::CResourceView* view, const float* color, int flags, float depth, uint32 stencil, uint32 count, const D3D11_RECT* rects);
 	void ClearStorage(WebGPU::CResourceView* view, const void* values, uint32 count, const D3D11_RECT* rects);
+
+private:
+	struct SUploadPage
+	{
+		wgpu::Buffer buffer;
+		std::vector<uint8> data;
+		size_t capacity = 0;
+	};
+	struct SCachedGroup
+	{
+		wgpu::RenderPipeline graphics;
+		wgpu::ComputePipeline compute;
+		size_t hash = 0;
+		uint32 index = 0;
+		std::vector<wgpu::BindGroupEntry> entries;
+		wgpu::BindGroup group;
+	};
+	struct SGroupBucket
+	{
+		std::array<SCachedGroup, 4> entries;
+		uint32 next = 0;
+	};
+	struct SBinding
+	{
+		const wgpu::BindGroupEntry* entry;
+		uint64 size;
+	};
+	std::vector<SUploadPage> m_uploadPages;
+	wgpu::BindGroup GetCachedBindGroup(bool compute, uint32 group, size_t hash);
+	// The core list owns the device-wide caches. Recording lists own their unsubmitted pages.
+	std::vector<SUploadPage> m_freeUploadPages;
+	std::vector<SGroupBucket> m_bindGroups;
+	std::vector<SBinding> m_bindings;
 };
 
 class CDeviceGraphicsCommandInterfaceImpl : public CDeviceCommandListImpl

@@ -37,7 +37,24 @@ set(CRY_WEB_COOKED_RESOURCES "" CACHE PATH "Directory containing the cooked proj
 set(CRY_WEB_PACKAGE_LAYOUT "" CACHE FILEPATH "Resource group layout for the Web package")
 set(CRY_WEB_STARTUP_BUDGET "67108864" CACHE STRING "Startup resource budget in bytes")
 set(CRY_WEB_RESIDENT_BUDGET "536870912" CACHE STRING "Maximum resident resource bytes")
+set(CRY_WEB_COMPRESSION "none" CACHE STRING "HTTP compression for the Web package")
+set_property(CACHE CRY_WEB_COMPRESSION PROPERTY STRINGS none gzip brotli brotli-11)
+if(PROJECT_CRYENGINE_GAMESDK)
+	set(web_project_type gamesdk)
+	set(web_profiles full)
+else()
+	set(web_project_type standalone)
+	set(web_profiles standalone standalone-on-demand full)
+endif()
+list(GET web_profiles 0 web_default_profile)
+set(CRY_WEB_PROJECT_TYPE "${web_project_type}" CACHE INTERNAL "Game linked by WebLauncher")
+set(CRY_WEB_RESOURCE_PROFILE "${web_default_profile}" CACHE STRING "Resources and Chinese font delivery for the Web package")
+set_property(CACHE CRY_WEB_RESOURCE_PROFILE PROPERTY STRINGS ${web_profiles})
+if(NOT CRY_WEB_RESOURCE_PROFILE IN_LIST web_profiles)
+	message(FATAL_ERROR "Invalid CRY_WEB_RESOURCE_PROFILE for ${web_project_type}. Choose one of: ${web_profiles}")
+endif()
 set(CRY_WEB_SHADER_MANIFEST "" CACHE FILEPATH "Shader variants to build from generated HLSL")
+set(CRY_WEB_SHADER_LIBRARY "" CACHE PATH "Precompiled WebGPU shader library to publish in place of a shader manifest")
 if(CRY_WEB_SHADER_MANIFEST OR (CRY_WEB_COOKED_RESOURCES AND CRY_WEB_PACKAGE_LAYOUT))
 	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
@@ -45,30 +62,47 @@ if(CRY_WEB_SHADER_MANIFEST)
 	find_program(CRY_WEB_DXC NAMES dxc REQUIRED)
 	find_program(CRY_WEB_TINT NAMES tint REQUIRED)
 	set(shader_output "${CMAKE_BINARY_DIR}/WebShaders")
-	add_custom_target(WebShaders
+	add_custom_command(OUTPUT "${shader_output}/shaders.json"
 		COMMAND "${Python3_EXECUTABLE}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_shader_compile.py"
 			--manifest "${CRY_WEB_SHADER_MANIFEST}" --output "${shader_output}"
-			--dxc "${CRY_WEB_DXC}" --tint "${CRY_WEB_TINT}"
+			--dxc "${CRY_WEB_DXC}" --tint "${CRY_WEB_TINT}" --depfile "${shader_output}/shaders.d"
+		DEPENDS "${CRY_WEB_SHADER_MANIFEST}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_shader_compile.py"
+		DEPFILE "${shader_output}/shaders.d"
+		BYPRODUCTS "${shader_output}/.shader-cache.json" "${shader_output}/webshaders.pak"
 		VERBATIM
 	)
+	add_custom_target(WebShaders DEPENDS "${shader_output}/shaders.json")
 	set(web_package_shaders --shaders "${shader_output}")
 	set_solution_folder("Launcher" WebShaders)
+elseif(CRY_WEB_SHADER_LIBRARY)
+	set(web_package_shaders --shaders "${CRY_WEB_SHADER_LIBRARY}")
 endif()
-if(CRY_WEB_COOKED_RESOURCES AND CRY_WEB_PACKAGE_LAYOUT)
-	add_custom_target(WebPackage
+function(add_web_package_target target)
+	add_custom_target(${target}
 		COMMAND "${Python3_EXECUTABLE}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py"
 			--launcher "$<TARGET_FILE:WebLauncher>"
 			--resources "${CRY_WEB_COOKED_RESOURCES}"
 			--layout "${CRY_WEB_PACKAGE_LAYOUT}"
 			--startup-budget "${CRY_WEB_STARTUP_BUDGET}"
 			--resident-budget "${CRY_WEB_RESIDENT_BUDGET}"
+			--project-type "${web_project_type}"
+			${ARGN}
 			--output "${CMAKE_BINARY_DIR}/WebPackage"
 			${web_package_shaders}
 		DEPENDS WebLauncher
 		VERBATIM
 	)
 	if(TARGET WebShaders)
-		add_dependencies(WebPackage WebShaders)
+		add_dependencies(${target} WebShaders)
 	endif()
-	set_solution_folder("Launcher" WebPackage)
+	set_solution_folder("Launcher" ${target})
+endfunction()
+
+if(CRY_WEB_COOKED_RESOURCES AND CRY_WEB_PACKAGE_LAYOUT)
+	add_web_package_target(WebPackage --compression "${CRY_WEB_COMPRESSION}" --resource-profile "${CRY_WEB_RESOURCE_PROFILE}")
+	foreach(format IN ITEMS none gzip brotli brotli-11)
+		add_web_package_target(WebPackage-${format} --compression ${format} --resource-profile "${CRY_WEB_RESOURCE_PROFILE}")
+	endforeach()
+	# Sandbox passes its two choices in this build process's environment.
+	add_web_package_target(WebPackage-Sandbox)
 endif()

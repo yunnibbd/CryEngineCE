@@ -14,7 +14,6 @@ class CShaderLibrary
 public:
 	static CShaderLibrary& GetInstance();
 	bool Load(ISystem& system);
-	void Prepare(const CDevice& device);
 
 	struct SBinding
 	{
@@ -23,19 +22,26 @@ public:
 	};
 	struct SVariant
 	{
-		std::string source;
+		std::string moduleFile, interfaceFile;
+		size_t sourceSize = 0;
 		std::string material;
 		std::string technique;
 		std::string entry;
 		std::string stage;
-		std::vector<uint8_t> interfaceData;
+		const std::vector<uint8_t>* interfaceData = nullptr;
 		std::vector<SBinding> bindings;
 		wgpu::ShaderModule shader;
 	};
-	const SVariant* FindVariant(std::string key) const;
+	const SVariant* FindVariant(std::string key);
 
 private:
 	std::map<std::string, SVariant> m_variants;
-	uint32_t m_generation = 0;
+	struct SModule
+	{
+		wgpu::ShaderModule shader;
+		size_t bytes = 0;
+	};
+	std::map<std::string, SModule> m_modules;
+	std::map<std::string, std::vector<uint8_t>> m_interfaces;
 };
 }

@@ -61,7 +61,7 @@ bool CSwapChain::Resize(uint32 width, uint32 height)
 		pipeline.vertex.module = module;
 		pipeline.vertex.entryPoint = "vs";
 		pipeline.fragment = &fragment;
-		m_blit = device.GetDevice().CreateRenderPipeline(&pipeline);
+		m_blit = device.CreatePipeline(pipeline);
 		if (!m_blit)
 			return false;
 		m_generation = device.GetGeneration();

@@ -44,6 +44,8 @@ public:
 	uint32_t GetHeight() const { return m_height; }
 	wgpu::TextureView AcquireFrame();
 	void Submit(const wgpu::CommandBuffer& command) const;
+	wgpu::RenderPipeline CreatePipeline(const wgpu::RenderPipelineDescriptor& desc) const;
+	wgpu::ComputePipeline CreatePipeline(const wgpu::ComputePipelineDescriptor& desc) const;
 	bool WaitForQueue() const;
 	bool ReadBuffer(const wgpu::Buffer& source, uint64_t offset, size_t size, void* destination) const;
 

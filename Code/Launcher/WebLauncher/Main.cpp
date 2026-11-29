@@ -107,6 +107,18 @@ bool Update()
 {
 	using EDeviceState = WebGPU::CDevice::EState;
 	g_device.Update();
+	if (g_device.GetState() == EDeviceState::Lost)
+	{
+		// A new GPUDevice cannot use resources or command buffers from this engine instance.
+		static bool recovering = false;
+		if (!recovering)
+		{
+			recovering = true;
+			SetStatus("lost", "Graphics device lost. Restarting the game…");
+			EM_ASM({ Module['cryUpdateInput'](false, false, 0, 0, 0); Module['recoverGraphics'](); });
+		}
+		return true;
+	}
 	if (g_device.GetState() == EDeviceState::Failed)
 	{
 		SetStatus("failed", "Unable to initialize WebGPU.");
@@ -121,6 +133,8 @@ bool Update()
 		SetStatus("starting", "Starting CRYENGINE…");
 		if (!StartEngine())
 		{
+			if (g_device.GetState() == EDeviceState::Lost)
+				return true;
 			SetStatus("failed", "CRYENGINE initialization failed. See the browser console.");
 			g_pSystem.reset();
 			return false;

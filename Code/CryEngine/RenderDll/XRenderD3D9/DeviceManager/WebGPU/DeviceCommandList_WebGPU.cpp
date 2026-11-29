@@ -37,8 +37,60 @@ void CDeviceCommandListImpl::Submit()
 {
 	if (!m_sharedState.encoder) return;
 	EndPass();
-	WebGPU::CDevice::GetInstance().Submit(m_sharedState.encoder.Finish());
+	auto& device = WebGPU::CDevice::GetInstance();
+	for (auto& page : m_uploadPages)
+	{
+		if (!page.data.empty())
+			device.GetQueue().WriteBuffer(page.buffer, 0, page.data.data(), page.data.size());
+		page.data.clear();
+	}
+	device.Submit(m_sharedState.encoder.Finish());
+	auto& pool = GetDeviceObjectFactory().GetCoreCommandList().m_freeUploadPages;
+	for (auto& page : m_uploadPages)
+		if (page.capacity <= 512 * 1024 && pool.size() < 16)
+			pool.emplace_back(std::move(page));
+	m_uploadPages.clear();
 	m_sharedState.encoder = nullptr;
+}
+
+uint8* CDeviceCommandListImpl::AllocateUpload(size_t size, size_t alignment, wgpu::Buffer& buffer, uint64_t& offset)
+{
+	const size_t padded = (size + 3) & ~size_t(3);
+	auto it = std::find_if(m_uploadPages.begin(), m_uploadPages.end(), [&](const SUploadPage& page)
+	{
+		const size_t begin = (page.data.size() + alignment - 1) & ~(alignment - 1);
+		return begin <= page.capacity && padded <= page.capacity - begin;
+	});
+	if (it == m_uploadPages.end())
+	{
+		auto& pool = GetDeviceObjectFactory().GetCoreCommandList().m_freeUploadPages;
+		if (!pool.empty() && pool.back().capacity >= padded)
+		{
+			m_uploadPages.emplace_back(std::move(pool.back()));
+			pool.pop_back();
+		}
+		else
+		{
+			wgpu::BufferDescriptor desc{};
+			desc.size = std::max<size_t>(512 * 1024, padded);
+			desc.usage = wgpu::BufferUsage::CopySrc | wgpu::BufferUsage::CopyDst;
+			m_uploadPages.push_back({ NativeDevice().CreateBuffer(&desc), {}, size_t(desc.size) });
+		}
+		it = m_uploadPages.end() - 1;
+	}
+	offset = (it->data.size() + alignment - 1) & ~(alignment - 1);
+	it->data.resize(offset + padded);
+	buffer = it->buffer;
+	return it->data.data() + offset;
+}
+
+void CDeviceCommandListImpl::ReleaseLevelResources()
+{
+	ResetImpl();
+	m_bindGroups.clear();
+	m_bindings.clear();
+	m_freeUploadPages.clear();
+	m_uploadPages.clear();
 }
 
 void CDeviceCommandListImpl::Upload(const wgpu::Buffer& buffer, uint64_t offset, const void* data, size_t size)
@@ -48,16 +100,12 @@ void CDeviceCommandListImpl::Upload(const wgpu::Buffer& buffer, uint64_t offset,
 		WebGPU::CDevice::GetInstance().GetQueue().WriteBuffer(buffer, offset, data, size);
 		return;
 	}
-	// Queue writes would run ahead of draws already recorded in this encoder.
-	wgpu::BufferDescriptor desc{};
-	desc.size = size;
-	desc.usage = wgpu::BufferUsage::CopySrc;
-	desc.mappedAtCreation = true;
-	auto staging = NativeDevice().CreateBuffer(&desc);
-	memcpy(staging.GetMappedRange(), data, size);
-	staging.Unmap();
+	// Record each destination write between its dependent draws. Submit fills the source pages first.
+	wgpu::Buffer staging;
+	uint64_t begin;
+	memcpy(AllocateUpload(size, 4, staging, begin), data, size);
 	EndPass();
-	GetEncoder().CopyBufferToBuffer(staging, 0, buffer, offset, size);
+	GetEncoder().CopyBufferToBuffer(staging, begin, buffer, offset, size);
 }
 
 void CDeviceCommandListImpl::ResetImpl()
@@ -141,7 +189,14 @@ bool CDeviceCommandListImpl::BindStage(EHWShaderClass shaderStage, const WebGPU:
 	auto& stage = m_sharedState.stages[shaderStage];
 	if (stage.dirty || !stage.group)
 	{
-		std::vector<wgpu::BindGroupEntry> entries;
+		m_bindings.clear();
+		const bool compute = shaderStage == eHWSC_Compute;
+		const auto graphicsPipeline = compute ? nullptr : m_sharedState.activePipeline.Get();
+		const auto computePipeline = compute ? m_sharedState.computePSO->pipeline.Get() : nullptr;
+		size_t hash = group;
+		const auto combine = [&hash](size_t value) { hash ^= value + 0x9e3779b9 + (hash << 6) + (hash >> 2); };
+		combine(reinterpret_cast<uintptr_t>(graphicsPipeline));
+		combine(reinterpret_cast<uintptr_t>(computePipeline));
 		for (const auto& binding : variant.bindings)
 		{
 			const wgpu::BindGroupEntry* bound = nullptr;
@@ -155,20 +210,62 @@ bool CDeviceCommandListImpl::BindStage(EHWShaderClass shaderStage, const WebGPU:
 				CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "WebGPU %s/%s: unbound %s at %u", variant.material.c_str(), variant.entry.c_str(), binding.resourceType.c_str(), binding.binding);
 				return false;
 			}
-			entries.push_back(*bound);
-			if (binding.resourceType == "UniformBuffer")
-				entries.back().size = std::min<uint64_t>(bound->size, WebGPU::CDevice::GetInstance().GetCapabilities().maxUniformBufferBindingSize);
+			const uint64 size = binding.resourceType == "UniformBuffer" ?
+				std::min<uint64_t>(bound->size, WebGPU::CDevice::GetInstance().GetCapabilities().maxUniformBufferBindingSize) : bound->size;
+			m_bindings.push_back({ bound, size });
+			combine(bound->binding);
+			combine(reinterpret_cast<uintptr_t>(bound->buffer.Get()));
+			combine(reinterpret_cast<uintptr_t>(bound->textureView.Get()));
+			combine(reinterpret_cast<uintptr_t>(bound->sampler.Get()));
+			combine(bound->offset);
+			combine(size);
 		}
-		wgpu::BindGroupDescriptor desc{};
-		desc.layout = shaderStage == eHWSC_Compute ? m_sharedState.computePSO->pipeline.GetBindGroupLayout(group) : m_sharedState.activePipeline.GetBindGroupLayout(group);
-		desc.entryCount = entries.size();
-		desc.entries = entries.data();
-		stage.group = NativeDevice().CreateBindGroup(&desc);
+		stage.group = GetCachedBindGroup(compute, group, hash);
 		stage.dirty = false;
 	}
 	if (shaderStage == eHWSC_Compute) m_sharedState.computePass.SetBindGroup(group, stage.group);
 	else m_sharedState.renderPass.SetBindGroup(group, stage.group);
 	return bool(stage.group);
+}
+
+wgpu::BindGroup CDeviceCommandListImpl::GetCachedBindGroup(bool compute, uint32 group, size_t hash)
+{
+	auto& groups = GetDeviceObjectFactory().GetCoreCommandList().m_bindGroups;
+	if (groups.empty())
+		groups.resize(1024);
+	auto& bucket = groups[hash % groups.size()];
+	const auto graphics = compute ? nullptr : m_sharedState.activePipeline.Get();
+	const auto cs = compute ? m_sharedState.computePSO->pipeline.Get() : nullptr;
+	for (const auto& cached : bucket.entries)
+	{
+		if (cached.hash != hash || !cached.group || cached.index != group || cached.graphics.Get() != graphics ||
+			cached.compute.Get() != cs || cached.entries.size() != m_bindings.size())
+			continue;
+		if (std::equal(m_bindings.begin(), m_bindings.end(), cached.entries.begin(), [](const SBinding& a, const wgpu::BindGroupEntry& b)
+		{
+			const auto& e = *a.entry;
+			return e.binding == b.binding && e.buffer.Get() == b.buffer.Get() && e.textureView.Get() == b.textureView.Get() &&
+				e.sampler.Get() == b.sampler.Get() && e.offset == b.offset && a.size == b.size;
+		}))
+			return cached.group;
+	}
+	auto& cached = bucket.entries[bucket.next++ % bucket.entries.size()];
+	cached.hash = hash;
+	cached.graphics = compute ? nullptr : m_sharedState.activePipeline;
+	cached.compute = compute ? m_sharedState.computePSO->pipeline : nullptr;
+	cached.index = group;
+	cached.entries.clear();
+	for (const auto& binding : m_bindings)
+	{
+		cached.entries.push_back(*binding.entry);
+		cached.entries.back().size = binding.size;
+	}
+	wgpu::BindGroupDescriptor desc{};
+	desc.layout = compute ? cached.compute.GetBindGroupLayout(group) : cached.graphics.GetBindGroupLayout(group);
+	desc.entryCount = cached.entries.size();
+	desc.entries = cached.entries.data();
+	cached.group = NativeDevice().CreateBindGroup(&desc);
+	return cached.group;
 }
 
 bool CDeviceCommandListImpl::BeginGraphics()

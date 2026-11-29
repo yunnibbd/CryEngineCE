@@ -451,6 +451,11 @@ uint16 ChooseListenPort(bool hasGameSession = false)
 
 //------------------------------------------------------------------------
 #if CRY_PLATFORM_WEB
+extern "C" EMSCRIPTEN_KEEPALIVE int CryWebCloseLevelPak(const char* path)
+{
+	return gEnv->pCryPak->ClosePack(path, ICryPak::FLAGS_PATH_REAL);
+}
+
 static int PrepareWebLevelAssets(const char* path, bool start)
 {
 	return EM_ASM_INT({
@@ -586,11 +591,17 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 	else
 	{
 #if CRY_PLATFORM_WEB
-		if (PrepareWebLevelAssets(pLevelInfo->GetPath(), true) == 1)
+		CCryAction* pAction = GetCryAction();
+		if (!pAction->m_webMapCommand.empty())
+			return;
+		const int state = PrepareWebLevelAssets(pLevelInfo->GetPath(), true);
+		if (state != 0)
 		{
-			CCryAction* pAction = GetCryAction();
-			pAction->m_webLevelPath = pLevelInfo->GetPath();
-			pAction->m_webMapCommand = args->GetCommandLine();
+			if (state > 0)
+			{
+				pAction->m_webLevelPath = pLevelInfo->GetPath();
+				pAction->m_webMapCommand = args->GetCommandLine();
+			}
 			return;
 		}
 #endif
@@ -2507,8 +2518,16 @@ void CCryAction::PreSystemUpdate()
 #if CRY_PLATFORM_WEB
 	if (!m_webMapCommand.empty())
 	{
-		const int state = PrepareWebLevelAssets(m_webLevelPath, false);
-		if (state != 1)
+		int state = PrepareWebLevelAssets(m_webLevelPath, false);
+		if (state == 2)
+		{
+			if (StartedGameContext())
+				EndGameContext();
+			// Unload may have already released everything. Retry busy archives on the next frame.
+			if (EM_ASM_INT({ return Module['releaseLevelAssets']('') ? 1 : 0; }))
+				state = PrepareWebLevelAssets(m_webLevelPath, true);
+		}
+		if (state <= 0)
 		{
 			string command = std::move(m_webMapCommand);
 			m_webMapCommand.clear();

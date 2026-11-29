@@ -242,11 +242,12 @@ wgpu::RenderPipeline CGraphicsPSO::GetPipeline(float bias, float slope, float cl
 	}
 	if (strip)
 		desc.primitive.stripIndexFormat = format;
-	return m_variants.emplace(key, CDevice::GetInstance().GetDevice().CreateRenderPipeline(&desc)).first->second;
+	return m_variants.emplace(key, CDevice::GetInstance().CreatePipeline(desc)).first->second;
 }
 
 CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc& pso)
 {
+	pipeline = nullptr;
 	m_variants.clear();
 	m_variantState.reset();
 	SPipelineState local;
@@ -373,7 +374,7 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc&
 		desc.depthStencil = &ds;
 		desc.multisample.count = static_cast<CTexture*>(view->resource.get())->texture.GetSampleCount();
 	}
-	pipeline = CDevice::GetInstance().GetDevice().CreateRenderPipeline(&desc);
+	pipeline = CDevice::GetInstance().CreatePipeline(desc);
 #if defined(ENABLE_PROFILING_CODE)
 	m_PrimitiveTypeForProfiling = pso.m_PrimitiveType;
 #endif
@@ -383,6 +384,7 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc&
 
 bool CComputePSO::Init(const CDeviceComputePSODesc& pso)
 {
+	pipeline = nullptr;
 	m_isValid = false;
 	++m_updateCount;
 	SDeviceObjectHelpers::THwShaderInfo shaders = {};
@@ -393,9 +395,10 @@ bool CComputePSO::Init(const CDeviceComputePSODesc& pso)
 	cs = &shader->variant;
 	m_pHwShaderInstance = shaders[eHWSC_Compute].pHwShaderInstance;
 	wgpu::ComputePipelineDescriptor desc{};
+	desc.label = cs->entry.c_str();
 	desc.compute.module = cs->shader;
 	desc.compute.entryPoint = cs->entry.c_str();
-	pipeline = CDevice::GetInstance().GetDevice().CreateComputePipeline(&desc);
+	pipeline = CDevice::GetInstance().CreatePipeline(desc);
 	return m_isValid = bool(pipeline);
 }
 }

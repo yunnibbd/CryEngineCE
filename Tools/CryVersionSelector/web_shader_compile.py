@@ -9,7 +9,7 @@ import re
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 PROFILES = {"vertex": "vs_6_0", "fragment": "ps_6_0", "compute": "cs_6_0"}
@@ -126,10 +126,17 @@ def write_effect_tokens(directory, destination):
             strings, local_info, tokens = struct.unpack_from("<III", data, 12)
             if strings != 28 + 4 * tokens or not strings <= local_info <= len(data):
                 raise ValueError(f"Invalid CryFX token offsets in {path}")
-            pak.writestr("shaders/cache/webgpu/" + path.name.lower(), data[:local_info])
+            pak.writestr(ZipInfo("shaders/cache/webgpu/" + path.name.lower()), data[:local_info], compress_type=ZIP_DEFLATED)
 
 
-def compile_shaders(manifest, output, dxc, tint):
+def write_depfile(depfile, output, dependencies):
+    def escape(path):
+        return path.as_posix().replace("$", "$$").replace("#", r"\#").replace(" ", r"\ ")
+    depfile.write_text(escape(output) + ": " + " ".join(escape(path) for path in sorted(dependencies)) + "\n",
+                       encoding="utf-8")
+
+
+def compile_shaders(manifest, output, dxc, tint, depfile=None):
     manifest = Path(manifest).resolve(strict=True)
     output = Path(output).resolve()
     values = json.loads(manifest.read_text(encoding="utf-8"))
@@ -139,6 +146,26 @@ def compile_shaders(manifest, output, dxc, tint):
         raise ValueError(f"No shader variants in {manifest}")
 
     output.parent.mkdir(parents=True, exist_ok=True)
+    cache_file = output / ".shader-cache.json"
+    try:
+        previous = json.loads(cache_file.read_bytes())
+    except (FileNotFoundError, ValueError):
+        previous = {}
+    cache = {}
+    hashes = {}
+    def digest_file(path):
+        if path not in hashes:
+            hashes[path] = hashlib.sha256(path.read_bytes()).hexdigest()
+        return hashes[path]
+
+    tools = [Path(dxc).resolve(strict=True), Path(tint).resolve(strict=True), Path(__file__).resolve()]
+    for name in ("dxcompiler.dll", "libdxcompiler.so", "libdxcompiler.dylib"):
+        dll = tools[0].with_name(name)
+        if dll.is_file():
+            tools.append(dll)
+    compiler_key = [digest_file(path) for path in tools]
+    dependencies = set(tools)
+    rebuilt = 0
     compiled = {}
     with TemporaryDirectory(prefix="web-shaders-", dir=output.parent) as temporary:
         staging = Path(temporary)
@@ -157,6 +184,20 @@ def compile_shaders(manifest, output, dxc, tint):
                 raise ValueError(f"{shader}: WebGPU cannot compile the {variant['stage']} stage")
 
             source = (manifest.parent / variant["source"]).resolve(strict=True)
+            key = hashlib.sha256(json.dumps([compiler_key, str(source), digest_file(source), variant],
+                                            sort_keys=True).encode()).hexdigest()
+            old = previous.get(name, {})
+            if old.get("key") == key:
+                entry = old["variant"]
+                includes = {Path(path): digest for path, digest in old["includes"].items()}
+                products = [output / entry["file"], output / entry["interface"]]
+                if (all(path.is_file() and digest_file(path) == digest for path, digest in includes.items()) and
+                        all(path.is_file() and digest_file(path) == path.stem for path in products)):
+                    compiled[name] = entry
+                    cache[name] = old
+                    dependencies.update([source, *includes, *products])
+                    continue
+            rebuilt += 1
             web_source = prepare_source(source, variant, staging, shader)
             spirv = staging / "variant.spv"
             wgsl = staging / "variant.wgsl"
@@ -169,9 +210,9 @@ def compile_shaders(manifest, output, dxc, tint):
                 spirv_options.extend(["-auto-binding-space", 1])
                 # Preserve helper invocations for texture derivatives after CryFX alpha clipping.
                 spirv_options.append("-fspv-extension=SPV_EXT_demote_to_helper_invocation")
-            run_compiler(dxc, [
+            include_trace = run_compiler(dxc, [
                 *spirv_options,
-                "-I", source.parent, "-Fo", spirv, web_source,
+                "-Vi", "-I", source.parent, "-Fo", spirv, web_source,
             ], shader)
             reflection = run_compiler(tint, [
                 "--format", "wgsl", "--validate", "true", "--dump-inspector-bindings", "true", "-o", wgsl, spirv,
@@ -190,9 +231,17 @@ def compile_shaders(manifest, output, dxc, tint):
                 "technique": variant.get("technique", name),
             }
 
+            includes = {Path(path).resolve(strict=True) for path in
+                        re.findall(r"^; Opening file \[(.*)\], stack top \[\d+\]", include_trace, re.MULTILINE)}
+            cache[name] = {"key": key, "includes": {str(path): digest_file(path) for path in includes},
+                           "variant": compiled[name]}
+            dependencies.update([source, *includes, output / file_name, output / interface_file])
+
         library = {"version": 1, "shaders": compiled}
         if "cryfxTokenDirectory" in values:
             directory = (manifest.parent / values["cryfxTokenDirectory"]).resolve(strict=True)
+            dependencies.add(directory)
+            dependencies.update(path for path in directory.iterdir() if path.suffix.lower() in (".cfxb", ".cfib"))
             write_effect_tokens(directory, staging / "webshaders.pak")
             library["effects"] = "webshaders.pak"
         index = staging / "shaders.json"
@@ -200,7 +249,13 @@ def compile_shaders(manifest, output, dxc, tint):
         output.mkdir(parents=True, exist_ok=True)
         for module in (*staging.glob("*.wgsl"), *staging.glob("*.sif"), *staging.glob("*.pak")):
             os.replace(module, output / module.name)
+        cache_stage = staging / cache_file.name
+        cache_stage.write_text(json.dumps(cache, sort_keys=True), encoding="utf-8")
+        os.replace(cache_stage, cache_file)
+        if depfile:
+            write_depfile(Path(depfile), output / index.name, dependencies)
         os.replace(index, output / index.name)
+    print(f"WebGPU shader cook: {rebuilt} compiled, {len(compiled) - rebuilt} reused")
     return len(compiled)
 
 
@@ -210,9 +265,10 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--dxc", required=True, type=Path)
     parser.add_argument("--tint", required=True, type=Path)
+    parser.add_argument("--depfile", type=Path)
     args = parser.parse_args()
     try:
-        print(f"Compiled {compile_shaders(args.manifest, args.output, args.dxc, args.tint)} WebGPU shader variants")
+        print(f"Compiled {compile_shaders(args.manifest, args.output, args.dxc, args.tint, args.depfile)} WebGPU shader variants")
     except (OSError, ValueError) as error:
         parser.exit(1, f"{error}\n")
 

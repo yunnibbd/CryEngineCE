@@ -1,21 +1,42 @@
 """Publish an Emscripten launcher and cooked resource groups as a static site."""
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from fnmatch import fnmatchcase
+import gzip
 import hashlib
 import json
+import os
 import re
 from pathlib import Path, PurePosixPath
 import shutil
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from zlib import compress
 
 from release_project import publish_native_release, read_cry_pak_entry
 
 
 CHUNK_SIZE = 8 * 1024 * 1024
+CHINESE_FONT = "fonts/notosanssc-regular.ttf"
+COMPRESSION_FORMATS = ("none", "gzip", "brotli", "brotli-11")
+RESOURCE_PROFILES = ("full", "standalone", "standalone-on-demand")
+
+
+def http_compression(name):
+    if name == "none":
+        return "", None
+    if name == "gzip":
+        return ".gz", lambda data: gzip.compress(data, compresslevel=6, mtime=0)
+    if name in ("brotli", "brotli-11"):
+        try:
+            import brotli
+        except ImportError as error:
+            raise ValueError("Brotli publishing requires the Brotli module in the packaging Python (python -m pip install Brotli).") from error
+        quality = 11 if name == "brotli-11" else 6
+        return ".br", lambda data: brotli.compress(data, quality=quality)
+    raise ValueError(f"Unsupported Web compression format: {name}")
 
 
 def relative_resource_path(name):
@@ -37,6 +58,30 @@ def resource_path(root, name):
     if not source.is_file():
         raise ValueError(f"Resource is not a file: {source}")
     return source
+
+
+def add_cooked_gamesdk_files(root, paths, path_keys):
+    # The menu and level groups mount working sets. Preserve the remaining cooked assets on the server.
+    compressed_paks = set()
+    for directory in root.iterdir():
+        if directory.name.casefold() not in ("engine", "gamesdk") or not directory.is_dir():
+            continue
+        for source in directory.rglob("*"):
+            if not source.is_file():
+                continue
+            name = source.relative_to(root).as_posix()
+            if name.casefold() in path_keys:
+                continue
+            paths[name] = resource_path(root, name)
+            path_keys.add(name.casefold())
+            if source.suffix.lower() == ".pak" and source.stat().st_size > CHUNK_SIZE:
+                try:
+                    with ZipFile(source) as archive:
+                        if all(entry.compress_type != ZIP_STORED for entry in archive.infolist() if entry.file_size):
+                            compressed_paks.add(name)
+                except BadZipFile:
+                    pass  # Opaque cooked archives can still be published byte for byte.
+    return compressed_paks
 
 
 def level_resources(resources, level_pak):
@@ -107,6 +152,64 @@ def map_static_plugins(source, destination, plugin_names):
         raise ValueError(f"No matching project plug-in for {', '.join(sorted(remaining))}")
 
 
+def prepare_standalone_resources(paths, groups, directory, on_demand, stored_paks):
+    """Filter only GameSDK's engine assets. Keep shared UI styles, materials and widgets."""
+    engine = next((name for name in paths if name.casefold() == "engine/engine.pak"), None)
+    font = next((name for name in paths if name.casefold() == "engine/" + CHINESE_FONT), None)
+    if engine:
+        source = paths[engine]
+        members = []
+        filtered = False
+        with ZipFile(source) as archive:
+            for entry in archive.infolist():
+                if entry.is_dir():
+                    continue
+                name = entry.filename.replace("\\", "/").casefold()
+                if name == "gameui/gamesdk.uicanvas" or name.startswith(("gameui/gamesdk/", "gameui/gamesdkart/")):
+                    filtered = True
+                elif on_demand and name == CHINESE_FONT:
+                    filtered = True
+                    if not font:
+                        font = "engine/" + CHINESE_FONT
+                        paths[font] = directory / "chinese.ttf"
+                        with read_cry_pak_entry(archive, entry) as src, paths[font].open("wb") as dst:
+                            shutil.copyfileobj(src, dst, CHUNK_SIZE)
+                else:
+                    members.append(name)
+        if filtered:
+            destination = directory / "standalone-engine.pak"
+            if members:
+                build_pak_subset(source, destination, members, ZIP_STORED if engine in stored_paks else ZIP_DEFLATED)
+            else:
+                with ZipFile(destination, "w"):
+                    pass
+            paths[engine] = destination
+
+    if on_demand:
+        if not font:
+            raise ValueError(f"The on-demand font is missing from the cooked resources: {CHINESE_FONT}")
+        for group in groups.values():
+            group["assets"] = [name for name in group["assets"] if name != font]
+        return font
+
+
+def legacy_project_type(resources):
+    # Layouts authored before resource profiles identified the game in config.pak.
+    config = resources / "config.pak"
+    if config.is_file():
+        with ZipFile(config) as archive:
+            for entry in archive.infolist():
+                if entry.filename.lower() == "game.cryproject":
+                    with read_cry_pak_entry(archive, entry) as stream:
+                        project = json.load(stream)
+                    for lib in project.get("content", {}).get("libs", []):
+                        for module in lib.get("shared", {}).values():
+                            if module and PurePosixPath(module.replace("\\", "/")).stem.lower() == "crygamesdk":
+                                return "gamesdk"
+                    break
+    return "standalone"
+
+
 def validate_groups(groups, startup):
     if not isinstance(groups, dict) or not isinstance(startup, str) or startup not in groups:
         raise ValueError("The layout must specify an existing startup group")
@@ -145,27 +248,83 @@ def startup_assets(groups, name, visited):
         yield from startup_assets(groups, dependency, visited)
 
 
-def write_chunks(source, asset_dir):
+def write_chunks(source, asset_dir, suffix="", encode=None, already_compressed=False):
     chunks = []
     size = 0
     with source.open("rb") as stream:
         while block := stream.read(CHUNK_SIZE):
-            compressed = compress(block, level=3)
+            compressed = block
+            if not already_compressed:
+                compressed = encode(block) if encode else compress(block, level=3)
             use_compressed = len(compressed) + 64 < len(block)
             payload = compressed if use_compressed else block
-            digest = hashlib.sha256(payload).hexdigest()
-            chunk = asset_dir / digest
-            if not chunk.is_file():
-                chunk.write_bytes(payload)
+            # HTTP Content-Encoding is removed by fetch before the asset worker verifies the bytes.
+            digest = hashlib.sha256(block if encode else payload).hexdigest()
+            chunk = asset_dir / (digest + suffix if use_compressed else digest)
+            try:
+                with chunk.open("xb") as output:
+                    output.write(payload)
+            except FileExistsError:
+                pass  # The same block can occur in several resources.
             record = {"sha256": digest, "bytes": len(block)}
-            if use_compressed:
+            if use_compressed and encode:
+                record["httpBytes"] = len(payload)
+            elif use_compressed:
                 record.update({"codec": "deflate", "transferBytes": len(payload)})
             chunks.append(record)
             size += len(block)
     return {"bytes": size, "chunks": chunks}
 
 
-def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=512 * 1024 * 1024):
+def write_launcher(launcher, stage, suffix, encode):
+    shutil.copy2(launcher, stage / "index.html")
+    for build_file in (launcher.with_suffix(".js"), launcher.with_suffix(".wasm"), launcher.with_name("AssetWorker.js")):
+        if encode:
+            (stage / (build_file.name + suffix)).write_bytes(encode(build_file.read_bytes()))
+        else:
+            shutil.copy2(build_file, stage / build_file.name)
+
+
+def write_shader_pak(library, effects, destination):
+    index = (library / "shaders.json").read_bytes()
+    data = json.loads(index)
+    if not isinstance(data, dict) or data.get("version") != 1 or data.get("effects") != "webshaders.pak":
+        raise ValueError("Invalid WebGPU shader library or missing CryFX effects")
+    shaders = data.get("shaders")
+    if not isinstance(shaders, dict) or not shaders:
+        raise ValueError("Empty WebGPU shader library")
+    with ZipFile(effects) as pak:
+        if not any(name.lower().startswith("shaders/cache/webgpu/") and name.lower().endswith(".cfxb")
+                   for name in pak.namelist()):
+            raise ValueError("No cooked CryFX effects in webshaders.pak")
+
+    modules = set()
+    keys = set()
+    for key, variant in shaders.items():
+        if (not key or key.lower() in keys or not isinstance(variant, dict) or
+                variant.get("stage") not in ("vertex", "fragment", "compute") or not variant.get("entry")):
+            raise ValueError(f"Invalid WebGPU shader variant: {key}")
+        keys.add(key.lower())
+        for field, extension in (("file", "wgsl"), ("interface", "sif")):
+            filename = variant.get(field)
+            if not isinstance(filename, str) or not re.fullmatch(r"[0-9a-f]{64}\." + extension, filename):
+                raise ValueError(f"Invalid {field} for WebGPU shader {key}")
+            modules.add(filename)
+
+    # Fixed entry timestamps keep identical cooks byte-identical for the HTTP cache.
+    with ZipFile(destination, "w", ZIP_STORED) as pak:
+        prefix = "shaders/webgpu/"
+        pak.writestr(ZipInfo(prefix + "shaders.json"), index)
+        for filename in sorted(modules):
+            payload = (library / filename).read_bytes()
+            if not payload or hashlib.sha256(payload).hexdigest() != filename[:64]:
+                raise ValueError(f"Corrupt cooked WebGPU shader file: {filename}")
+            pak.writestr(ZipInfo(prefix + filename), payload)
+
+
+def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=512 * 1024 * 1024,
+                compression="none", resource_profile="auto", project_type=None):
+    suffix, encode = http_compression(compression)
     launcher = Path(launcher).resolve(strict=True)
     resources = Path(resources).resolve(strict=True)
     output = Path(output).resolve()
@@ -177,6 +336,13 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
     layout = json.loads(Path(layout).read_text(encoding="utf-8"))
     if not isinstance(layout, dict) or layout.get("version") != 1:
         raise ValueError("Unsupported resource layout version")
+    declared_type = layout.get("projectType") or project_type or legacy_project_type(resources)
+    if declared_type not in ("gamesdk", "standalone") or (project_type and project_type != declared_type):
+        raise ValueError("The Web package layout and build must agree on the project type (gamesdk or standalone)")
+    if resource_profile == "auto":
+        resource_profile = "full" if declared_type == "gamesdk" else "standalone"
+    if resource_profile not in RESOURCE_PROFILES or (declared_type == "gamesdk" and resource_profile != "full"):
+        raise ValueError(f"Invalid resource profile {resource_profile} for {declared_type}. GameSDK requires full resources.")
     groups = layout.get("groups")
     startup = layout.get("startup")
     validate_groups(groups, startup)
@@ -226,53 +392,31 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             raise ValueError(f"Level directories differ only in case: {folder}")
         level_paths[canonical] = group
 
-    if shader_library is not None:
-        shader_library = Path(shader_library).resolve(strict=True)
-        shader_index = shader_library / "shaders.json"
-        shader_index_bytes = shader_index.read_bytes()
-        shader_data = json.loads(shader_index_bytes)
-        if not isinstance(shader_data, dict) or shader_data.get("version") != 1 or not isinstance(shader_data.get("shaders"), dict):
-            raise ValueError(f"Invalid WebGPU shader library {shader_index}")
-        modules = {"shaders.json"}
-        for shader in shader_data["shaders"].values():
-            if not isinstance(shader, dict) or not isinstance(shader.get("file"), str) or not shader["file"].endswith(".wgsl"):
-                raise ValueError(f"Invalid WebGPU shader module in {shader_index}")
-            modules.add(shader["file"])
-            if "interface" in shader:
-                interface = shader["interface"]
-                if not isinstance(interface, str) or not re.fullmatch(r"[0-9a-f]{64}\.sif", interface):
-                    raise ValueError(f"Invalid WebGPU shader interface in {shader_index}")
-                modules.add(interface)
-        if shader_data.get("effects") != "webshaders.pak":
-            raise ValueError("The Web shader library needs CryFX effect metadata. Set cryfxTokenDirectory in the shader manifest.")
-        effects = "Engine/webshaders.pak"
-        if effects.casefold() in path_keys:
-            raise ValueError(f"Shader library conflicts with a resource: {effects}")
-        paths[effects] = resource_path(shader_library, "webshaders.pak")
-        path_keys.add(effects.casefold())
-        groups[startup]["assets"].append(effects)
-        for module in sorted(modules):
-            name = "Engine/Shaders/WebGPU/" + module
-            if name.casefold() in path_keys:
-                raise ValueError(f"Shader library conflicts with a resource: {name}")
-            paths[name] = resource_path(shader_library, module)
-            path_keys.add(name.casefold())
-            groups[startup]["assets"].append(name)
-
+    shader_library = Path(shader_library or resources / "Engine/Shaders/WebGPU")
+    effects = shader_library / "webshaders.pak"
+    if not effects.is_file():
+        effects = resources / "Engine/webshaders.pak"
+    if not (shader_library / "shaders.json").is_file() or not effects.is_file():
+        raise ValueError("WebGPU publishing requires a cooked shader index and CryFX effects. Build WebShaders or specify --shaders.")
+    effects_name, module_pak = "Engine/webshaders.pak", "Engine/webgpulibrary.pak"
+    for name in (effects_name, module_pak):
+        if name.casefold() in path_keys:
+            raise ValueError(f"Shader library conflicts with a resource: {name}")
+        path_keys.add(name.casefold())
+        groups[startup]["assets"].append(name)
+    paths[effects_name] = effects
+    compressed_paks = add_cooked_gamesdk_files(resources, paths, path_keys) if declared_type == "gamesdk" else set()
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary:
-        if shader_library is not None:
-            # A concurrent cook can publish a new index. Package the index that selected these modules.
-            index = Path(temporary) / "shaders.json"
-            index.write_bytes(shader_index_bytes)
-            paths["Engine/Shaders/WebGPU/shaders.json"] = index
+        paths[module_pak] = Path(temporary) / "webgpulibrary.pak"
+        write_shader_pak(shader_library, effects, paths[module_pak])
         recorded_levels = {}
         for name, subset in subsets.items():
             if name not in paths or not name.lower().endswith(".pak") or not isinstance(subset, dict):
                 raise ValueError(f"Invalid or unused pak subset {name}")
             source = resource_path(resources, subset.get("source"))
             destination = Path(temporary) / "subsets" / relative_resource_path(name)
-            compression = ZIP_STORED if name in worker_inflated_paks else ZIP_DEFLATED
+            pak_compression = ZIP_STORED if name in worker_inflated_paks else ZIP_DEFLATED
             recorded = ()
             if "levelResourceList" in subset:
                 level_pak = subset["levelResourceList"]
@@ -281,7 +425,7 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
                 if level_pak not in recorded_levels:
                     recorded_levels[level_pak] = level_resources(resources, level_pak)
                 recorded = recorded_levels[level_pak]
-            build_pak_subset(source, destination, subset.get("members", []), compression, recorded)
+            build_pak_subset(source, destination, subset.get("members", []), pak_compression, recorded)
             paths[name] = destination
 
         if static_plugins:
@@ -298,12 +442,18 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             build_pak_subset(paths[name], destination, ["*"], ZIP_STORED)
             paths[name] = destination
 
+        optional_font = None
+        if resource_profile != "full":
+            optional_font = prepare_standalone_resources(paths, groups, Path(temporary),
+                                                        resource_profile == "standalone-on-demand", worker_inflated_paks)
         startup_names = set(startup_assets(groups, startup, set()))
         startup_size = sum(paths[name].stat().st_size for name in startup_names)
         if startup_size > startup_budget:
             raise ValueError(f"Startup needs {startup_size} bytes, exceeding its {startup_budget} byte budget")
-        for group in groups.keys() - {startup}:
+        for group in groups:
             resident = startup_names.union(startup_assets(groups, group, set()))
+            if optional_font:
+                resident.add(optional_font)
             resident_size = sum(paths[name].stat().st_size for name in resident)
             if resident_size > resident_budget:
                 raise ValueError(f"{group} needs {resident_size} resident resource bytes, exceeding its {resident_budget} byte budget")
@@ -311,15 +461,19 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         stage = Path(temporary) / "package"
         assets = stage / "assets"
         assets.mkdir(parents=True)
-        shutil.copy2(launcher, stage / "index.html")
-        for suffix in (".js", ".wasm"):
-            build_file = launcher.with_suffix(suffix)
-            shutil.copy2(build_file, stage / build_file.name)
-        shutil.copy2(launcher.with_name("AssetWorker.js"), stage / "AssetWorker.js")
+        write_launcher(launcher, stage, suffix, encode)
 
-        files = {name: write_chunks(path, assets) for name, path in paths.items()}
+        def write_resource(name):
+            return name, write_chunks(paths[name], assets, suffix, encode, name in compressed_paks)
+
+        if compression == "brotli-11":
+            # Each encoder uses its own memory window. Bound concurrent encodes on large releases.
+            with ThreadPoolExecutor(max_workers=min(6, os.cpu_count() or 1)) as workers:
+                files = dict(workers.map(write_resource, sorted(paths, key=lambda name: -paths[name].stat().st_size)))
+        else:
+            files = dict(map(write_resource, paths))
         startup_chunks = {
-            chunk["sha256"]: chunk.get("transferBytes", chunk["bytes"])
+            chunk["sha256"]: chunk.get("httpBytes", chunk.get("transferBytes", chunk["bytes"]))
             for name in startup_names for chunk in files[name]["chunks"]
         }
         manifest = {
@@ -328,7 +482,21 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             "startupTransferBytes": sum(startup_chunks.values()), "residentBudget": resident_budget,
             "launchArguments": launch_arguments,
         }
-        (stage / "packages.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        if optional_font:
+            manifest["onDemandChineseFont"] = optional_font
+        manifest_path = stage / "packages.json"
+        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        if encode:
+            (stage / ("packages.json" + suffix)).write_bytes(encode(manifest_path.read_bytes()))
+            manifest_path.unlink()
+            # Apache serves the encoded representation at the original URL; raw chunks fall through.
+            content_encoding = "br" if suffix == ".br" else "gzip"
+            (stage / ".htaccess").write_text(
+                f"RewriteEngine On\nRewriteCond %{{REQUEST_FILENAME}}{suffix} -f\n"
+                f"RewriteRule ^(.+)$ $1{suffix} [END]\n"
+                f"RemoveType {suffix}\nAddEncoding {content_encoding} {suffix}\n"
+                "AddType application/wasm .wasm\nAddType application/javascript .js\nAddType application/json .json\n",
+                encoding="ascii")
         publish_native_release(str(stage), str(output))
     return len(paths), startup_size
 
@@ -342,11 +510,15 @@ def main():
     parser.add_argument("--shaders", type=Path, help="Directory containing the compiled WGSL shader library")
     parser.add_argument("--startup-budget", type=int, required=True, help="Maximum startup resource bytes")
     parser.add_argument("--resident-budget", type=int, default=512 * 1024 * 1024, help="Maximum resident resource bytes")
+    parser.add_argument("--compression", choices=COMPRESSION_FORMATS, default=os.getenv("CRY_WEB_PACKAGE_COMPRESSION", "none"),
+                        help="HTTP publishing compression (brotli is quality 6)")
+    parser.add_argument("--resource-profile", choices=("auto",) + RESOURCE_PROFILES, default=os.getenv("CRY_WEB_PACKAGE_RESOURCES", "auto"))
+    parser.add_argument("--project-type", choices=("gamesdk", "standalone"), help="Type of the linked game project")
     args = parser.parse_args()
     try:
         count, startup = publish_web(args.launcher, args.resources, args.layout, args.output, args.startup_budget,
-                                     args.shaders, args.resident_budget)
-        print(f"Published {count} resources, {startup} bytes needed before startup")
+                                     args.shaders, args.resident_budget, args.compression, args.resource_profile, args.project_type)
+        print(f"Published {count} resources with HTTP compression {args.compression}, {startup} bytes needed before startup")
     except (OSError, ValueError, BadZipFile) as error:
         parser.exit(1, f"{error}\n")
 
