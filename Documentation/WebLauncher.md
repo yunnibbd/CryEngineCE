@@ -2,6 +2,8 @@
 
 WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. The current WebGPU path draws screen canvases. A build launched with `-skiprenderer` can run local single-player level loading and draw the screen HUD. Full 3D scene rendering is still under development.
 
+The Web build links the `CryRenderWebGPU` backend from `XRenderD3D9/WebGPU/API`. Its screen-canvas adapter is in `XRenderD3D9/DeviceManager/WebGPU`. Both use Emdawnwebgpu's C++ API.
+
 ## Build and package
 
 Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. Set `CRY_EMSCRIPTEN_ROOT` to the installed Emscripten compiler directory, or activate `emsdk` before configuring. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.

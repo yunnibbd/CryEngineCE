@@ -8,29 +8,11 @@ end_sources()
 
 CryLauncher(WebLauncher SOLUTION_FOLDER "Launcher")
 set_target_properties(WebLauncher PROPERTIES SUFFIX ".html")
-set(webgpu_device_dir "${CRYENGINE_DIR}/Code/CryEngine/RenderDll/XRenderD3D9/DeviceManager/WebGPU")
-target_sources(WebLauncher PRIVATE
-	"${webgpu_device_dir}/WebGPUDevice.cpp" "${webgpu_device_dir}/WebGPUDevice.h"
-	"${webgpu_device_dir}/WebGPUShaderLibrary.cpp" "${webgpu_device_dir}/WebGPUShaderLibrary.h"
-)
-target_include_directories(WebLauncher PRIVATE "${webgpu_device_dir}")
-if(PLUGIN_CRYGAMEUI)
-	set(ui2d_dir "${CRYENGINE_DIR}/Code/CryEngine/RenderDll/Common/UI2D")
-	target_sources(WebLauncher PRIVATE
-		"${webgpu_device_dir}/WebGPUUI2D.cpp" "${webgpu_device_dir}/WebGPUUI2D.h"
-		"${ui2d_dir}/UI2DFramePool.cpp" "${ui2d_dir}/UI2DFramePool.h"
-	)
-	set_source_files_properties("${ui2d_dir}/UI2DFramePool.cpp" PROPERTIES COMPILE_DEFINITIONS NOT_USE_CRY_MEMORY_MANAGER)
-	target_include_directories(WebLauncher PRIVATE "${ui2d_dir}" "${CRYENGINE_DIR}/Code/CryPlugins/CryGameUI/Interface")
-	target_compile_definitions(WebLauncher PRIVATE CRY_WEB_UI2D)
-endif()
 target_link_libraries(WebLauncher PRIVATE SDL2 freetype)
 if(AUDIO_SDL_MIXER)
 	target_link_libraries(WebLauncher PRIVATE sdl_mixer)
 endif()
-target_compile_options(WebLauncher PRIVATE "--use-port=emdawnwebgpu")
 target_link_options(WebLauncher PRIVATE
-	"--use-port=emdawnwebgpu"
 	"SHELL:--pre-js \"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js\""
 	"SHELL:--pre-js \"${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js\""
 	"SHELL:--shell-file \"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html\""

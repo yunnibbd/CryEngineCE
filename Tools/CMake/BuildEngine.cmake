@@ -411,9 +411,7 @@ endif()
 	
 if (OPTION_ENGINE OR OPTION_SHADERCACHEGEN)
 	add_subdirectory ("Code/CryEngine/CrySystem")
-	if(NOT WEB)
-		add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
-	endif()
+	add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
 	
 	# Shaders custom project
 	if(EXISTS "${CRYENGINE_DIR}/Engine/Shaders")

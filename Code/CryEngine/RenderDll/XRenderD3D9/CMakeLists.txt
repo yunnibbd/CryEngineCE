@@ -1,3 +1,41 @@
+if (WEB)
+	start_sources()
+	sources_platform(WEB)
+	add_sources("NoUberFile"
+		PROJECTS CryRenderWebGPU
+		SOURCE_GROUP "WebGPU\\\\API"
+			"WebGPU/API/WebGPUDevice.cpp"
+			"WebGPU/API/WebGPUDevice.h"
+			"WebGPU/API/WebGPUShaderLibrary.cpp"
+			"WebGPU/API/WebGPUShaderLibrary.h"
+	)
+	if (PLUGIN_CRYGAMEUI)
+		add_sources("NoUberFile"
+			PROJECTS CryRenderWebGPU
+			SOURCE_GROUP "DeviceManager\\\\WebGPU"
+				"DeviceManager/WebGPU/WebGPUUI2D.cpp"
+				"DeviceManager/WebGPU/WebGPUUI2D.h"
+			SOURCE_GROUP "Common\\\\UI2D"
+				"../Common/UI2D/UI2DFramePool.cpp"
+				"../Common/UI2D/UI2DFramePool.h"
+		)
+		set_source_files_properties("../Common/UI2D/UI2DFramePool.cpp" PROPERTIES
+			COMPILE_DEFINITIONS NOT_USE_CRY_MEMORY_MANAGER)
+	endif()
+	end_sources()
+
+	CryEngineModule(CryRenderWebGPU SOLUTION_FOLDER "CryEngine")
+	target_include_directories(CryRenderWebGPU PUBLIC "WebGPU/API")
+	target_compile_options(CryRenderWebGPU PUBLIC "--use-port=emdawnwebgpu")
+	target_link_options(CryRenderWebGPU INTERFACE "--use-port=emdawnwebgpu")
+	if (PLUGIN_CRYGAMEUI)
+		target_include_directories(CryRenderWebGPU PUBLIC
+			"DeviceManager/WebGPU" "../Common/UI2D" "${CRYENGINE_DIR}/Code/CryPlugins/CryGameUI/Interface")
+		target_compile_definitions(CryRenderWebGPU PUBLIC CRY_WEB_UI2D)
+	endif()
+	return()
+endif()
+
 start_sources()
 sources_platform(DURANGO)
 add_sources("CryRenderer_uber_5_dur_dx11.cpp"
