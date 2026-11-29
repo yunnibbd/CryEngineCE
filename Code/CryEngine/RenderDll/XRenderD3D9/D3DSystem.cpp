@@ -1913,8 +1913,9 @@ HRESULT CALLBACK CD3D9Renderer::OnD3D11CreateDevice(D3DDevice* pd3dDevice)
 	ReleaseDC(hWndDesktop, dc);
 #endif
 
-	// For safety, lots of drivers don't handle tiny texture sizes too tell.
-#if defined(SUPPORT_DEVICE_INFO)
+	// WebGPU exposes allocation limits but no VRAM heap size. Use the same
+	// texture budget as devices without adapter memory information.
+#if defined(SUPPORT_DEVICE_INFO) && !CRY_RENDERER_WEBGPU
 	rd->m_MaxTextureMemory = rd->m_devInfo.AdapterDesc().DedicatedVideoMemory;
 #else
 	rd->m_MaxTextureMemory = 256 * 1024 * 1024;
