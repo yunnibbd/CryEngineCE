@@ -252,6 +252,10 @@ void SRenderThread::RC_BeginFrame(const SDisplayContextKey& displayContextKey, c
 {
 	if (IsRenderThread())
 	{
+		// Without a command-buffer swap, this is where the render frame starts.
+		if (!IsMultithreaded())
+			gRenDev->m_nRenderThreadFrameID = gRenDev->GetMainFrameID();
+
 		// NOTE: bypasses time measurement!
 		gcpRendD3D->RT_BeginFrame(displayContextKey, graphicsPipelineKey);
 		return;
@@ -756,7 +760,11 @@ void SRenderThread::SyncMainWithRender(bool bFrameToFrame)
 	if (!IsMultithreaded())
 	{
 		if (bFrameToFrame)
+		{
 			gRenDev->SyncMainWithRender();
+			if (gEnv->pCharacterManager)
+				gEnv->pCharacterManager->UpdateRendererFrame();
+		}
 
 		return;
 	}
