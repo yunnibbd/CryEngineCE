@@ -21,6 +21,8 @@ Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, **Fil
 
 Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
 
+To read a project save opened through CryPak, pass `ICryPak::FOPEN_ONDISK` when opening the file under `%USER%`. This allows Release builds to read the restored save with pak-only asset access enabled.
+
 ## Resource layout
 
 The layout uses resource paths relative to the cooked directory. Its `levels` keys identify cooked level directories. Each referenced group must include the corresponding `level.pak`, directly or through a dependency.
