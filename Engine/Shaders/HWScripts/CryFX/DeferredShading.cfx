@@ -395,8 +395,8 @@ pixout SSRRaytracePS(vtxOutWPOS IN)
 #endif
 
 	MaterialAttribsCommon attribs = DecodeGBuffer(
-		GetTexture2D( SSRRay_Norms, SSRRay_Norms_Sampler, ScreenTC + halfTexel ), 0,
-		GetTexture2D( SSRRay_Spec, SSRRay_Norms_Sampler, ScreenTC + halfTexel ) );
+		GetTexture2DLod( SSRRay_Norms, SSRRay_Norms_Sampler, ScreenTC + halfTexel, 0 ), 0,
+		GetTexture2DLod( SSRRay_Spec, SSRRay_Norms_Sampler, ScreenTC + halfTexel, 0 ) );
 	
 	ReflParams params = (ReflParams)0;
 	

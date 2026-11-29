@@ -851,7 +851,7 @@ pixout Hair_MotionBlurPassPS(vert2fragMotionBlur IN)
 	fAlpha = fOpacity;
 #endif
 
-	OUT.Color = OutputVelocityRT(IN.vVelocity.xy/IN.vVelocity.w, IN.vVelocityPrev.xy/IN.vVelocityPrev.w, fAlpha);
+	OUT.Color.xy = OutputVelocityRT(IN.vVelocity.xy/IN.vVelocity.w, IN.vVelocityPrev.xy/IN.vVelocityPrev.w, fAlpha);
 
 	return OUT;
 }

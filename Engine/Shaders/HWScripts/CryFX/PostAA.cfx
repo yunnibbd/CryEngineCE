@@ -90,11 +90,11 @@ float3 FilterHistory(Texture2D<float4> tex, SamplerState sampSt, float2 texcoord
 	float2 tc12 = (tc1 + w2 / w12) * texSize.zw;
 	
 	// Bicubic filter using bilinear lookups, skipping the 4 corner texels
-	float4 filtered = float4(GetTexture2D(tex, sampSt, float2(tc12.x, tc0.y )).rgb, 1.0) * (w12.x *  w0.y) +
-	                  float4(GetTexture2D(tex, sampSt, float2(tc0.x,  tc12.y)).rgb, 1.0) * ( w0.x * w12.y) +
-	                  float4(GetTexture2D(tex, sampSt, float2(tc12.x, tc12.y)).rgb, 1.0) * (w12.x * w12.y) +  // Center pixel
-	                  float4(GetTexture2D(tex, sampSt, float2(tc3.x,  tc12.y)).rgb, 1.0) * ( w3.x * w12.y) +
-	                  float4(GetTexture2D(tex, sampSt, float2(tc12.x, tc3.y )).rgb, 1.0) * (w12.x *  w3.y);
+	float4 filtered = float4(GetTexture2DLod(tex, sampSt, float2(tc12.x, tc0.y ), 0).rgb, 1.0) * (w12.x *  w0.y) +
+	                  float4(GetTexture2DLod(tex, sampSt, float2(tc0.x,  tc12.y), 0).rgb, 1.0) * ( w0.x * w12.y) +
+	                  float4(GetTexture2DLod(tex, sampSt, float2(tc12.x, tc12.y), 0).rgb, 1.0) * (w12.x * w12.y) +  // Center pixel
+	                  float4(GetTexture2DLod(tex, sampSt, float2(tc3.x,  tc12.y), 0).rgb, 1.0) * ( w3.x * w12.y) +
+	                  float4(GetTexture2DLod(tex, sampSt, float2(tc12.x, tc3.y ), 0).rgb, 1.0) * (w12.x *  w3.y);
 	
 	return filtered.rgb * rcp(filtered.a);
 }
@@ -155,7 +155,7 @@ pixout PostAA_PS(vtxOutAA IN)
 	
 	float2 multiresTC = MapViewportToRaster(tc);
 
-	float2 vObj = GetTexture2D(PostAA_VelObj, PostAA_LVSS, multiresTC);
+	float2 vObj = GetTexture2DLod(PostAA_VelObj, PostAA_LVSS, multiresTC, 0);
 	if (vObj.x != 0)
 	{
 		v = DecodeMotionVector(vObj);
@@ -185,7 +185,7 @@ pixout PostAA_PS(vtxOutAA IN)
 	// Prev frame texel (fall back to current pixel if offsceen)
 	[branch] if (!offscreen)
 	{
-		half4 cHistory = GetTexture2D(PostAA_PrvNatTarg, PostAA_CPSS, tc + v);
+		half4 cHistory = GetTexture2DLod(PostAA_PrvNatTarg, PostAA_CPSS, tc + v, 0);
 
 #if %_RT_SAMPLE3
 		// TSAA
@@ -372,7 +372,7 @@ short SMAASearchDiag1(Texture2D<float2> edgesTex, short2 vPixCoord, short2 dir, 
 	short i = 0;
 	for (i = 0; i < SMAA_MAX_SEARCH_STEPS_DIAG; i++) 
 	{
-		e.rg = edgesTex.Load(int3(vPixCoord, 0), offset).rg;
+		e.rg = edgesTex.Load(int3(vPixCoord + offset, 0)).rg;
 		[flatten] if (dot(e, 1.0) < 1.9) break;
 		offset += dir;
 	}
@@ -386,8 +386,8 @@ short SMAASearchDiag2(Texture2D<float2> edgesTex, short2 vPixCoord, short2 dir, 
 	short i = 0;
 	for (i = 0; i < SMAA_MAX_SEARCH_STEPS_DIAG; i++) 
 	{
-		e.g = edgesTex.Load(int3(vPixCoord, 0), offset).g;
-		e.r = edgesTex.Load(int3(vPixCoord, 0), offset + int2(1, 0)).r;
+		e.g = edgesTex.Load(int3(vPixCoord + offset, 0)).g;
+		e.r = edgesTex.Load(int3(vPixCoord + offset + int2(1, 0), 0)).r;
 		[flatten] if (dot(e, 1.0) < 1.9) break;
 		offset += dir;
 	}

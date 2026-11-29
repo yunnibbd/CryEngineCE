@@ -62,13 +62,6 @@ STextureFormat GetTextureFormat(ETEX_Format format, bool sRGB)
 {
 	using F = wgpu::TextureFormat;
 	using E = STextureFormat::EEncoding;
-	auto norm16 = [](F native, F fallback, uint32_t bytes, E encoding) -> STextureFormat
-	{
-		const auto& device = CDevice::GetInstance().GetDevice();
-		if (device && device.HasFeature(wgpu::FeatureName::TextureFormatsTier1))
-			return { native, 1, bytes };
-		return { fallback, 1, bytes, encoding };
-	};
 	switch (format)
 	{
 	case eTF_A8:              return { F::RGBA8Unorm, 1, 4, E::Alpha };
@@ -83,12 +76,13 @@ STextureFormat GetTextureFormat(ETEX_Format format, bool sRGB)
 	case eTF_R10G10B10A2:     return { F::RGB10A2Unorm, 1, 4 };
 	case eTF_R11G11B10F:      return { F::RG11B10Ufloat, 1, 4 };
 	case eTF_R9G9B9E5:        return { F::RGB9E5Ufloat, 1, 4 };
-	case eTF_R16:             return norm16(F::R16Unorm, F::R16Float, 2, E::UNorm16);
-	case eTF_R16S:            return norm16(F::R16Snorm, F::R16Float, 2, E::SNorm16);
-	case eTF_R16G16:          return norm16(F::RG16Unorm, F::RG16Float, 4, E::UNorm16);
-	case eTF_R16G16S:         return norm16(F::RG16Snorm, F::RG16Float, 4, E::SNorm16);
-	case eTF_R16G16B16A16:    return norm16(F::RGBA16Unorm, F::RGBA16Float, 8, E::UNorm16);
-	case eTF_R16G16B16A16S:   return norm16(F::RGBA16Snorm, F::RGBA16Float, 8, E::SNorm16);
+	// WebGPU's normalized 16-bit formats cannot be filtered by material samplers.
+	case eTF_R16:             return { F::R16Float, 1, 2, E::UNorm16 };
+	case eTF_R16S:            return { F::R16Float, 1, 2, E::SNorm16 };
+	case eTF_R16G16:          return { F::RG16Float, 1, 4, E::UNorm16 };
+	case eTF_R16G16S:         return { F::RG16Float, 1, 4, E::SNorm16 };
+	case eTF_R16G16B16A16:    return { F::RGBA16Float, 1, 8, E::UNorm16 };
+	case eTF_R16G16B16A16S:   return { F::RGBA16Float, 1, 8, E::SNorm16 };
 	case eTF_R16F:            return { F::R16Float, 1, 2 };
 	case eTF_R16G16F:         return { F::RG16Float, 1, 4 };
 	case eTF_R16G16B16A16F:   return { F::RGBA16Float, 1, 8 };

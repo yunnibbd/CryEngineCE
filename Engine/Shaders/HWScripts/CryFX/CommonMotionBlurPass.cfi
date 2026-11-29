@@ -92,7 +92,7 @@ pixout Common_MotionBlurPassPS(vert2fragMotionBlur IN)
 	fAlpha *= fDifAlpha;		// In case alpha blended scale values
 #endif
 
-	OUT.Color = OutputVelocityRT(IN.vVelocity.xy/IN.vVelocity.w, IN.vVelocityPrev.xy/IN.vVelocityPrev.w, fAlpha);
+	OUT.Color.xy = OutputVelocityRT(IN.vVelocity.xy/IN.vVelocity.w, IN.vVelocityPrev.xy/IN.vVelocityPrev.w, fAlpha);
  
 	return OUT;
 }

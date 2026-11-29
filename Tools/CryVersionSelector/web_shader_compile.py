@@ -71,10 +71,18 @@ def prepare_source(source, variant, staging, shader):
     buffers = variant.get("structuredBuffers", [])
     if not isinstance(buffers, list) or any(not isinstance(name, str) or not re.fullmatch(r"\w+", name, re.ASCII) for name in buffers):
         raise ValueError(f"{shader}: Invalid structured buffer override")
-    if not buffers and variant["stage"] != "fragment":
-        return source
-
     text = source.read_text(encoding="utf-8-sig")
+    original = text
+    # The shader-model 6.0 input uses binary32. WGSL supports bitcasts but has no
+    # finite-value classification intrinsics. These expressions also operate on vectors.
+    classify = {
+        "isfinite": "((asuint(x) & 0x7f800000u) != 0x7f800000u)",
+        "isinf": "((asuint(x) & 0x7fffffffu) == 0x7f800000u)",
+        "isnan": "((asuint(x) & 0x7fffffffu) > 0x7f800000u)",
+    }
+    for name, expression in classify.items():
+        if re.search(rf"\b{name}\s*\(", text):
+            text = f"#define {name}(x) {expression}\n" + text
     if variant["stage"] == "fragment":
         # WGSL preserves the written depth but has no conservative-depth hint.
         text = re.sub(r"\bSV_Depth(?:Less|Greater)Equal\b", "SV_Depth", text, flags=re.I)
@@ -85,6 +93,8 @@ def prepare_source(source, variant, staging, shader):
         text, count = re.subn(declaration, r"\1StructuredBuffer<\2> \3", text)
         if count != 1:
             raise ValueError(f"{shader}: Expected one scalar typed buffer named {name}")
+    if text == original:
+        return source
     adapted = staging / "variant.hlsl"
     adapted.write_text(text, encoding="utf-8")
     return adapted

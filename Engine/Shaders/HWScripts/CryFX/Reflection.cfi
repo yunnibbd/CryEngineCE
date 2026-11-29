@@ -277,7 +277,7 @@ float4 SSRaycast
 		{
 			// Get Device-Depth
 			float2 fLinearDepthTapXY =
-				GetTexture2D(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, depthPos.xy).xy;
+				GetTexture2DLod(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, depthPos.xy, 0).xy;
 			float fLinearDepthTap = params.UnscaledMultiplier.x <= 1.0f ?
 				fLinearDepthTapXY.x :
 				fLinearDepthTapXY.y;
@@ -403,14 +403,14 @@ float4 SSRRaytrace
 		
 	#if BACKFACE_HIT_DETECTION
 		MaterialAttribsCommon attribs2 = DecodeGBuffer(
-			GetTexture2D( SSRRay_Norms, SSRRay_Linear_Sampler, projPos.xy ), 0,
-			GetTexture2D( SSRRay_Spec , SSRRay_Linear_Sampler, projPos.xy ) );
+			GetTexture2DLod( SSRRay_Norms, SSRRay_Linear_Sampler, projPos.xy, 0 ), 0,
+			GetTexture2DLod( SSRRay_Spec , SSRRay_Linear_Sampler, projPos.xy, 0 ) );
 	#endif
 		
 	#if !RAYBUNDLE_TRACING
 		// Sample min(fDepth) when sub-sampled depth is read (better results)
 		float2 fLinearDepthTapXY =
-			GetTexture2D(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, uvMultiRes.xy).xy;
+			GetTexture2DLod(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, uvMultiRes.xy, 0).xy;
 		float fLinearDepthTap = params.UnscaledMultiplier.x <= 1.0f ?
 			fLinearDepthTapXY.x :
 			fLinearDepthTapXY.y;
@@ -566,7 +566,7 @@ float4 SSRRaytrace
 		{
 			// Get Device-Depth
 			float2 fLinearDepthTapXY =
-				GetTexture2D(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, depthPos.xy).xy;
+				GetTexture2DLod(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, depthPos.xy, 0).xy;
 			float fLinearDepthTap = params.UnscaledMultiplier.x <= 1.0f ?
 				fLinearDepthTapXY.x :
 				fLinearDepthTapXY.y;
@@ -656,7 +656,7 @@ float4 SSRRaytrace
 #if NEAREST_HALFRES_MASKING
 			// Sample min(fDepth)
 			float2 fLinearDepthTapXY =
-				GetTexture2D(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, depthPos.xy).xy;
+				GetTexture2DLod(SSRRay_LinDepthSc, SSRRay_Linear_Sampler, depthPos.xy, 0).xy;
 			float fLinearDepthTest = params.UnscaledMultiplier.x <= 1.0f ?
 				fLinearDepthTapXY.x :
 				fLinearDepthTapXY.y;

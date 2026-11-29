@@ -35,6 +35,7 @@ struct CustomForwardShadingAttribs
 	float3    concavityNormalTS;
 	float3    vertexNormal;
 	float     irisMask;
+	float     heightLod;
 };
 
 
@@ -309,10 +310,11 @@ void Callback_ShadingDirect(in ForwardShadingAttribs attribs, in ForwardLightPar
 		const float2 lightDelta = float2(vLightTS.x, vLightTS.y) * IrisDepth;
 		const float2 uv = attribs.custom.baseTC.xy;
 		
-		const float h0 = GetHeightTex(heightTex, half4(uv, 0, 0));
-		float h = max(h0, GetHeightTex(heightTex, half4(uv + 1.000 * lightDelta, 0, 0)));
-		h = max(h, GetHeightTex(heightTex, half4(uv + 0.666 * lightDelta, 0, 0)));
-		h = max(h, GetHeightTex(heightTex, half4(uv + 0.333 * lightDelta, 0, 0)));
+		const float lod = attribs.custom.heightLod;
+		const float h0 = GetHeightTexLod(heightTex, float4(uv, 0, lod));
+		float h = max(h0, GetHeightTexLod(heightTex, float4(uv + 1.000 * lightDelta, 0, lod)));
+		h = max(h, GetHeightTexLod(heightTex, float4(uv + 0.666 * lightDelta, 0, lod)));
+		h = max(h, GetHeightTexLod(heightTex, float4(uv + 0.333 * lightDelta, 0, lod)));
 		cDiffuse.rgb *= 1.0h - saturate((h - h0) * IrisShadowing) * attribs.custom.irisMask;
 	}
 #endif
@@ -370,6 +372,7 @@ pixout EyePS(vert2FragGeneral IN)
 	normalsTex.GetDimensions(normalTexRes.x, normalTexRes.y);
 
 	const float lod = ComputeTextureLOD(IN.baseTC.xy, normalTexRes.xy);
+	attribs.custom.heightLod = lod;
 	float2 texOffset = ComputeEyeParallax(irisDepth, IN.baseTC, lod, viewVecTS, IrisDepth * 10.0f);
 	
 	half3 corneaNormalMap = GetNormalMap(corneaBumpTex, IN.baseTC.xy);
