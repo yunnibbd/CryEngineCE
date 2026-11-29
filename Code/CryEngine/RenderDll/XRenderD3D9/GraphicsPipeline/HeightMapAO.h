@@ -13,6 +13,9 @@ public:
 
 	CHeightMapAOStage(CGraphicsPipeline& graphicsPipeline)
 		: CGraphicsPipelineStage(graphicsPipeline)
+#if CRY_RENDERER_WEBGPU
+		, m_passCopyDepth(&graphicsPipeline)
+#endif
 		, m_passSampling(&graphicsPipeline)
 		, m_passSmoothing(&graphicsPipeline)
 		, m_passMipmapGen(&graphicsPipeline) {}
@@ -48,6 +51,9 @@ private:
 	CTexture*               m_pHeightMapAOScreenDepthTex; // references NO_DELETE
 	CTexture*               m_pHeightMapAOTex;            // references local tex
 
+#if CRY_RENDERER_WEBGPU
+	CFullscreenPass         m_passCopyDepth;
+#endif
 	CFullscreenPass         m_passSampling;
 	CFullscreenPass         m_passSmoothing;
 	CMipmapGenPass          m_passMipmapGen;

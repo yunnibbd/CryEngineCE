@@ -61,7 +61,12 @@ public:
 
 	static inline bool    IsSeparateVolumeListGen()
 	{
+#if CRY_RENDERER_WEBGPU
+		// WGSL has no early depth test for fragment storage writes. Use the compute light culler.
+		return false;
+#else
 		return CRendererCVars::CV_r_DeferredShadingTiled == CTiledShadingStage::eDeferredMode_2Pass || CRendererCVars::CV_r_GraphicsPipelineMobile;
+#endif
 	}
 
 	// Cubemap Array(s) ==================================================================

@@ -196,7 +196,7 @@ void PrefixSumBlocksCS(uint3 threadIdx : SV_GroupThreadID,
   // build the sum in place up the tree
   for (int d = blockDim_x; d > 0; d >>= 1)
   {
-    AllMemoryBarrierWithGroupSync();
+    GroupMemoryBarrierWithGroupSync();
 
     if (thid < d)
     {
@@ -218,7 +218,7 @@ void PrefixSumBlocksCS(uint3 threadIdx : SV_GroupThreadID,
   for (int d = 1; d <= blockDim_x; d *= 2)
   {
     stride >>= 1;
-    AllMemoryBarrierWithGroupSync();
+    GroupMemoryBarrierWithGroupSync();
 
     if (thid < d)
     {
@@ -230,7 +230,7 @@ void PrefixSumBlocksCS(uint3 threadIdx : SV_GroupThreadID,
       temp[bi] += t;
     }
   }
-  AllMemoryBarrierWithGroupSync();
+  GroupMemoryBarrierWithGroupSync();
 
   grid[mem_ai].blockSum = temp[ai];
   grid[mem_bi].blockSum = temp[bi];

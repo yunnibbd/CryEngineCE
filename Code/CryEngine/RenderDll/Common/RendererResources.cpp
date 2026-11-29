@@ -428,6 +428,10 @@ void CRendererResources::LoadDefaultSystemTextures()
 
 ETEX_Format CRendererResources::GetHDRFormat(bool withAlpha, bool lowQuality)
 {
+#if CRY_RENDERER_WEBGPU
+	// Tiled lighting writes these targets as rgba16float storage textures.
+	return eTF_R16G16B16A16F;
+#else
 	ETEX_Format candidate = eTF_R16G16B16A16F;
 
 	if (!withAlpha && s_hwTexFormatSupport.IsFormatSupported(eTF_R11G11B10F))
@@ -439,6 +443,7 @@ ETEX_Format CRendererResources::GetHDRFormat(bool withAlpha, bool lowQuality)
 	}
 
 	return candidate;
+#endif
 }
 
 ETEX_Format CRendererResources::GetLDRFormat(bool precisionBits)

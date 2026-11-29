@@ -1389,6 +1389,10 @@ bool CSystem::InitRenderer(SSystemInitParams& startupParams)
 			m_rColorBits->GetIVal(), m_rDepthBits->GetIVal(), m_rStencilBits->GetIVal(),
 			startupParams, false);
 
+#if CRY_PLATFORM_WEB
+		if (!m_hWnd)
+			return false;
+#endif
 		m_env.pAuxGeomRenderer = m_env.pRenderer->GetIRenderAuxGeom();
 		InitPhysicsRenderer(startupParams);
 

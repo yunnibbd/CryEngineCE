@@ -397,8 +397,13 @@ float4 ForwGiIntegrationMode : PB_SvoParams4;
 #endif
 
 RWBuffer<uint> TileTranspLightMaskUAV : register(u0);
+#if WEBGPU
+RWTexture2D<min16float4> HDRSceneTargetUAV : register(u1);
+RWTexture2D<min16float4> DiffuseAccUAV : register(u2);
+#else
 RWTexture2D<float3> HDRSceneTargetUAV : register(u1);
 RWTexture2D<float3> DiffuseAccUAV : register(u2);
+#endif
 
 Texture2D<float>  DepthRT: register(t0);
 Texture2D<float4> NormalRT : register(t1);
@@ -1065,10 +1070,10 @@ void TiledDeferredShadingCS( uint3 GroupID : SV_GroupID,
 			diffuseAcc = 0;
 		}
 	
-		DiffuseAccUAV[pixelCoord] = float3( diffuseAcc );
+		DiffuseAccUAV[pixelCoord] = float4(diffuseAcc, 0);
 #endif
 
-		HDRSceneTargetUAV[pixelCoord] = float3( finalCol );
+		HDRSceneTargetUAV[pixelCoord] = float4(finalCol, 1);
 	}
 #endif
 }

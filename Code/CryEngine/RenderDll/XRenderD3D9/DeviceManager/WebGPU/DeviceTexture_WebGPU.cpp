@@ -150,7 +150,7 @@ CDeviceResourceView* CDeviceResource::CreateResourceView(const SResourceView vie
 	{
 		auto* buffer = static_cast<WebGPU::CBuffer*>(m_pNativeResource);
 		const uint32 shift = 46 - v.nOffsetBits;
-		const uint32 stride = std::max(1u, buffer->desc.StructureByteStride);
+		const uint32 stride = (m_eFlags & Factory::USAGE_RAW) ? 1u : buffer->desc.StructureByteStride;
 		result->offset = (v.nOffsetAndSize >> shift) * stride;
 		result->size = (v.nOffsetAndSize & MASK64(shift)) * stride;
 		if (buffer->isNullBuffer)
@@ -237,11 +237,17 @@ SResourceLayout CDeviceResource::GetLayout() const
 	SResourceLayout layout = {};
 	if (!m_pNativeResource) return layout;
 	layout.m_eFlags = m_eFlags;
-	layout.m_elementCount = m_resourceElements;
 	if (m_pNativeResource->GetDimension() == D3D11_RESOURCE_DIMENSION_BUFFER)
-		layout.m_byteCount = static_cast<WebGPU::CBuffer*>(m_pNativeResource)->desc.ByteWidth;
+	{
+		const auto& desc = static_cast<WebGPU::CBuffer*>(m_pNativeResource)->desc;
+		layout.m_byteCount = desc.ByteWidth;
+		layout.m_elementCount = desc.ByteWidth / desc.StructureByteStride;
+	}
 	else
+	{
+		layout.m_elementCount = m_resourceElements;
 		layout.m_byteCount = static_cast<const CDeviceTexture*>(this)->GetDeviceSize();
+	}
 	return layout;
 }
 

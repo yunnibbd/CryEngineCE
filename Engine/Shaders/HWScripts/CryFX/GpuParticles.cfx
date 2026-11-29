@@ -128,7 +128,7 @@ void CalculateBoundsCS(uint3 threadIdx : SV_GroupThreadID, uint3 groupIdx : SV_G
 
 	calcBoundsShared[tid] = me;
 
-	AllMemoryBarrierWithGroupSync();
+	GroupMemoryBarrierWithGroupSync();
 
     gid = (BLOCK_DIM_BOUNDS * groupIdx.x) + tid;
     for (int s = BLOCK_DIM_BOUNDS / 2; s > 0; s >>= 1)
@@ -136,7 +136,7 @@ void CalculateBoundsCS(uint3 threadIdx : SV_GroupThreadID, uint3 groupIdx : SV_G
         if (tid < s && gid < c_numParticles)
             calcBoundsShared[tid] = MinMaxCombine(calcBoundsShared[tid], calcBoundsShared[tid + s]);
 
-		AllMemoryBarrierWithGroupSync();
+		GroupMemoryBarrierWithGroupSync();
     }
 
     if (tid == 0)

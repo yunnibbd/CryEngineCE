@@ -4,6 +4,7 @@
 
 #include <CryParticleSystem/IParticlesPfx2.h>
 #include <CryMemory/HeapAllocator.h>
+#include <CryThreading/IJobManager.h>
 
 // compile options
 #ifdef _DEBUG
@@ -241,7 +242,10 @@ private:
 
 ///////////////////////////////////////////////////////////////////////////////
 inline const CVars* GetCVars() { return Cry3DEngineBase::GetCVars(); }
-inline int ThreadMode() { return GetCVars()->e_ParticlesThread; }
+inline int ThreadMode()
+{
+	return gEnv->pJobManager->GetNumWorkerThreads() ? GetCVars()->e_ParticlesThread : 0;
+}
 inline int DebugVar() { return GetCVars()->e_ParticlesDebug; }
 inline int DebugMode(char flag) { return (DebugVar() & AlphaBit(flag)); }
 inline int DebugMode(int flags) { return (DebugVar() & AlphaBits(flags)); }

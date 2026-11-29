@@ -51,7 +51,9 @@ std::vector<CDeviceCommandListUPtr> CDeviceObjectFactory::AcquireCommandLists(ui
 
 void CDeviceObjectFactory::ForfeitCommandList(CDeviceCommandListUPtr list, EQueueType)
 {
-	list->Submit();
+	// Render jobs may already have returned individual lists before the batch is retired.
+	if (list)
+		list->Submit();
 }
 
 void CDeviceObjectFactory::ForfeitCommandLists(std::vector<CDeviceCommandListUPtr> lists, EQueueType queue)

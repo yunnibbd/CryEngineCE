@@ -73,6 +73,19 @@ def prepare_source(source, variant, staging, shader):
         raise ValueError(f"{shader}: Invalid structured buffer override")
     text = source.read_text(encoding="utf-8-sig")
     original = text
+    # Shader model 6.0 promotes min16float arithmetic to float. Keep the declared
+    # texture's 16-bit storage layout when DXC emits the intermediate for Tint.
+    def half_storage(match):
+        texture_type, name = match.groups()
+        # HLSL uses RWTexture for both access modes. WebGPU can bind a write-only
+        # RGBA16F target on core devices. Keep read/write when any use is ambiguous.
+        suffix = text[match.end():]
+        uses = re.finditer(rf"\b{re.escape(name)}\b", suffix)
+        write_only = all(re.match(r"\s*\[[^\[\];{}]+\]\s*=(?!=)", suffix[use.end():]) for use in uses)
+        access = "[[vk::ext_decorate(25)]] " if write_only else ""  # NonReadable
+        return f'{access}[[vk::image_format("rgba16f")]] {texture_type}<float4> {name}'
+
+    text = re.sub(r"\b(RWTexture(?:1D|2D|3D)(?:Array)?)\s*<\s*min16float4\s*>\s*(\w+)", half_storage, text)
     # The shader-model 6.0 input uses binary32. WGSL supports bitcasts but has no
     # finite-value classification intrinsics. These expressions also operate on vectors.
     classify = {

@@ -107,7 +107,10 @@ bool CShaderLibrary::Load(ISystem& system)
 
 		std::ifstream stream(directory.c_str() + file, std::ios::binary);
 		if (!stream)
+		{
+			CryLogAlways("WebGPU shader '%s' is missing module %s", item.first.c_str(), file.c_str());
 			return false;
+		}
 		SVariant variant;
 		variant.source.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
 		variant.material = entry.material.c_str();
@@ -124,7 +127,10 @@ bool CShaderLibrary::Load(ISystem& system)
 				return false;
 			std::ifstream layout(directory.c_str() + name, std::ios::binary);
 			if (!layout)
+			{
+				CryLogAlways("WebGPU shader '%s' is missing interface %s", item.first.c_str(), name.c_str());
 				return false;
+			}
 			variant.interfaceData.assign(std::istreambuf_iterator<char>(layout), std::istreambuf_iterator<char>());
 		}
 		if (!variants.emplace(CanonicalName(item.first.c_str()), std::move(variant)).second)

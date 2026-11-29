@@ -203,6 +203,19 @@ void CHeightMapAOStage::Execute()
 		{
 			PROFILE_LABEL_SCOPE("GENERATE_MIPS");
 
+#if CRY_RENDERER_WEBGPU
+			// The depth attachment and the color mip pyramid are distinct WebGPU formats.
+			if (m_passCopyDepth.IsDirty(m_pHeightMapAODepth[0]->GetTextureID(), m_pHeightMapAODepth[1]->GetTextureID()))
+			{
+				static CCryNameTSCRC techCopy("CopyDeviceDepthToColor");
+				m_passCopyDepth.SetPrimitiveType(CRenderPrimitive::ePrim_ProceduralTriangle);
+				m_passCopyDepth.SetTechnique(CShaderMan::s_shPostEffects, techCopy, 0);
+				m_passCopyDepth.SetRenderTarget(0, m_pHeightMapAODepth[1]);
+				m_passCopyDepth.SetState(GS_NODEPTHTEST);
+				m_passCopyDepth.SetTexture(0, m_pHeightMapAODepth[0]);
+			}
+			m_passCopyDepth.Execute();
+#else
 			const SResourceRegionMapping mapping =
 			{
 				{ 0, 0, 0, 0 }, // src position
@@ -214,6 +227,7 @@ void CHeightMapAOStage::Execute()
 				m_pHeightMapAODepth[0]->GetDevTexture(), // DSV
 				m_pHeightMapAODepth[1]->GetDevTexture(), // SRV
 				mapping);
+#endif
 
 			m_passMipmapGen.Execute(m_pHeightMapAODepth[1], 3);
 		}

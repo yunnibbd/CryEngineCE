@@ -110,13 +110,6 @@ pixout SSDO_Blur_PS(vtxOut IN)
 
 float4 HMAO_ClipVolumeData[MAX_CLIPVOLUMES];
 
-SamplerState SampStatePoint
-{
-	Filter = MIN_MAG_MIP_POINT;
-	AddressU = Clamp;
-	AddressV = Clamp;
-};
-
 float2 HMAO_Blur_PS(vtxOut IN) : SV_Target
 {
 	float2 OUT = float2(0, 0);
@@ -147,7 +140,7 @@ float2 HMAO_Blur_PS(vtxOut IN) : SV_Target
 	OUT.rg /= weightSum;
 	
 #if %_RT_SAMPLE0
-	float4 clipVolumeIDs = ClipVolumeIdTex.GatherRed(SampStatePoint, IN.baseTC.xy);
+	float4 clipVolumeIDs = ClipVolumeIdTex.GatherRed(ClipVolumeIdSS, IN.baseTC.xy);
 	
 	const uint4 nClipVolumeID = uint4(clipVolumeIDs * 255.0f) & MAX_CLIPVOLUMES;
 	const uint4 nClipVolumeData = uint4(

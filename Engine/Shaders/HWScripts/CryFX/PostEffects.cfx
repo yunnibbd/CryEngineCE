@@ -757,6 +757,23 @@ technique DownsampleDepth
 
 Texture2D<float4> CopyToDeviceDepth_Tex0 : register(t0);
 
+#if WEBGPU
+float CopyDeviceDepthToColorPS(vtxOut IN) : SV_Target0
+{
+	return LinearizeDepth_DepthTex.Load(int3(IN.WPos.xy, 0));
+}
+
+technique CopyDeviceDepthToColor
+{
+	pass p0
+	{
+		VertexShader = FullscreenTriVS();
+		PixelShader = CopyDeviceDepthToColorPS();
+		CullMode = None;
+	}
+}
+#endif
+
 void CopyToDeviceDepthPS(vtxOut IN, out float Depth : SV_Depth)
 {
 	float linearDepth = CopyToDeviceDepth_Tex0.Load(int3(IN.WPos.xy, 0)).x;

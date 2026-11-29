@@ -150,6 +150,11 @@ void CDevice::RequestAdapter()
 			required.maxTextureArrayLayers = supported.maxTextureArrayLayers;
 			required.maxColorAttachmentBytesPerSample = supported.maxColorAttachmentBytesPerSample;
 			required.maxTextureDimension2D = supported.maxTextureDimension2D;
+			required.maxSampledTexturesPerShaderStage = supported.maxSampledTexturesPerShaderStage;
+			required.maxStorageBuffersPerShaderStage = supported.maxStorageBuffersPerShaderStage;
+			required.maxStorageTexturesPerShaderStage = supported.maxStorageTexturesPerShaderStage;
+			required.maxComputeInvocationsPerWorkgroup = supported.maxComputeInvocationsPerWorkgroup;
+			required.maxComputeWorkgroupSizeX = supported.maxComputeWorkgroupSizeX;
 			description.requiredLimits = &required;
 			std::array<wgpu::FeatureName, 6> features{};
 			for (const auto feature : { wgpu::FeatureName::TextureCompressionBC, wgpu::FeatureName::ShaderF16,

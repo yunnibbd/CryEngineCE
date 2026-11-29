@@ -140,9 +140,9 @@ v2f ParticleImposterVS(a2v IN)
 
 	// Blend 2 frames at diferent phases (similar to flowmaps)
     float2 vAnimGen = CV_AnimGenParams.zz * AnimSpeed * float2(1, -BumpAnimSpeed);
-	AnimAmplitude *= saturate(1.0 + AnimOffset - IN.baseTC.y); // scale amplitude via V coordinate
+	half amplitude = AnimAmplitude * saturate(1.0 + AnimOffset - IN.baseTC.y);
 	float2 vAnimFreq = frac(vAnimGen.x - float2(0.0, 0.5));
-	float4 vAnim = (vAnimFreq * AnimAmplitude - AnimOffset).xxyy * float4(0,1,0,1);
+	float4 vAnim = (vAnimFreq * amplitude - AnimOffset).xxyy * float4(0,1,0,1);
 
 	OUT.baseTC.xyzw = IN.baseTC.xyxy + vAnim.xyzw;
 	OUT.bumpTC.xy = (IN.baseTC.xy - 0.5) * BumpTilling + 0.5 + float2(0,vAnimGen.y);
