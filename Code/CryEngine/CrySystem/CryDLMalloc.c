@@ -664,7 +664,7 @@ static int munmap(void *start, size_t length)
 #include <memory.h>
 #include <time.h>
 
-#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 
 #include <time.h>
 #define HAVE_MMAP					1
@@ -675,7 +675,7 @@ static int munmap(void *start, size_t length)
 #define DEFAULT_MMAP_THRESHOLD (16*1024*1024)
 #define DEFAULT_TRIM_THRESHOLD (16*1024*1024)
 
-#if !CRY_PLATFORM_ANDROID && !defined(LINUX_CROSS_COMPILE)
+#if !CRY_PLATFORM_WEB && !CRY_PLATFORM_ANDROID && !defined(LINUX_CROSS_COMPILE)
 #define PROT_READ 0
 #define PROT_WRITE 0
 #define MAP_PRIVATE 0
@@ -1537,9 +1537,7 @@ int mspace_mallopt(int, int);
 #ifndef LACKS_ERRNO_H
 #include <errno.h>       /* for MALLOC_FAILURE_ACTION */
 #endif /* LACKS_ERRNO_H */
-#if FOOTERS || DEBUG
 #include <time.h>        /* for magic initialization */
-#endif /* FOOTERS */
 #ifndef LACKS_STDLIB_H
 #include <stdlib.h>      /* for abort() */
 #endif /* LACKS_STDLIB_H */

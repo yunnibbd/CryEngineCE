@@ -981,7 +981,7 @@ void CSystem::Quit()
 		_exit(0);
 #endif
 	}
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_DURANGO && !CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_WINDOWS
 	PostQuitMessage(0);
 #endif
 }
@@ -1896,7 +1896,9 @@ bool CSystem::Update(CEnumFlags<ESystemUpdateFlags> updateFlags, int nPauseMode)
 		{
 			//////////////////////////////////////////////////////////////////////
 			//update input system
-#if !CRY_PLATFORM_WINDOWS
+#if CRY_PLATFORM_WEB
+			m_env.pInput->Update(m_hasWindowFocus);
+#elif !CRY_PLATFORM_WINDOWS
 			m_env.pInput->Update(true);
 #else
 			bool bFocus = (::GetForegroundWindow() == m_hWnd) || m_env.IsEditor();
@@ -3149,6 +3151,11 @@ void CSystem::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam
 {
 	switch (event)
 	{
+#if CRY_PLATFORM_WEB
+	case ESYSTEM_EVENT_CHANGE_FOCUS:
+		m_hasWindowFocus = wparam != 0;
+		break;
+#endif
 	case ESYSTEM_EVENT_LEVEL_LOAD_END:
 		{
 			SetSystemGlobalState(ESYSTEM_GLOBAL_STATE_LEVEL_LOAD_END);

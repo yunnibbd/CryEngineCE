@@ -18,7 +18,7 @@
 //////////////////////////////////////////////////////////////////////////
 IAVI_Reader* CSystem::CreateAVIReader()
 {
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_DURANGO && !CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_WINDOWS
 	CAVI_Reader* pAVIReader = new CAVI_Reader();
 	return (pAVIReader);
 #else
@@ -29,7 +29,7 @@ IAVI_Reader* CSystem::CreateAVIReader()
 //////////////////////////////////////////////////////////////////////////
 void CSystem::ReleaseAVIReader(IAVI_Reader* pAVIReader)
 {
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_DURANGO && !CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_WINDOWS
 	SAFE_DELETE(pAVIReader);
 #endif
 }

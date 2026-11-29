@@ -19,7 +19,7 @@
 	#include <CryCore/Platform/CryPlatform.Durango.h>
 #elif CRY_PLATFORM_ORBIS
 	#include <CryCore/Platform/CryPlatform.Orbis.h>
-#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB
 	#include <CryCore/Platform/CryPlatform.Linux.h>
 #elif CRY_PLATFORM_APPLE
 	#include "CryCore/Platform/CryPlatform.Darwin.h"

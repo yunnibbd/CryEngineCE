@@ -23,7 +23,7 @@ class CSDLPadManager;
 class CSDLMouse;
 struct ILog;
 
-	#if !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_IOS
+	#if !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_IOS && !CRY_PLATFORM_WEB
 		#define SDL_USE_HAPTIC_FEEDBACK
 	#endif
 

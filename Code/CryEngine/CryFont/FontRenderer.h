@@ -4,7 +4,7 @@
 
 #include "GlyphBitmap.h"
 #include <ft2build.h>
-#include <freetype.h>
+#include FT_FREETYPE_H
 
 // Corresponds to the Unicode character set. This value covers all versions of the Unicode repertoire,
 // including ASCII and Latin-1. Most fonts include a Unicode charmap, but not all of them.

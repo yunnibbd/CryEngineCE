@@ -824,6 +824,8 @@ const char *CTelemetryCollector::GetWebSafePlatformName()
 	// This function chould use CGame::GetPlatform() function
 #if CRY_PLATFORM_ANDROID
     return "android";
+#elif CRY_PLATFORM_WEB
+	return "web";
 #elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_MAC || CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
 	return "pc";
 #elif CRY_PLATFORM_DURANGO

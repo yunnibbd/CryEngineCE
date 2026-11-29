@@ -477,7 +477,7 @@ add_sources("CrySystem_uber_4.cpp"
 		"Profiling/PixForWindows.h"
 )
 
-sources_platform(ANDROID APPLE LINUX WINDOWS)
+sources_platform(ANDROID APPLE LINUX WINDOWS WEB)
 add_sources("NoUberFile"
 	PROJECTS CrySystem
 	SOURCE_GROUP "PlatformOS"

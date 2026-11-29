@@ -18,9 +18,6 @@ History:
 #include "HitDeathReactionsDefs.h"
 
 struct SReactionParams;
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_ORBIS
-struct SReactionParams::SValidationParams;
-#endif
 struct HitInfo;
 class CPlayer;
 class CActor;

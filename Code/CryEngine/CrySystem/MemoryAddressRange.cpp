@@ -12,7 +12,7 @@ CMemoryAddressRange::CMemoryAddressRange(char* pBaseAddress, size_t nPageSize, s
 	: m_pBaseAddress(pBaseAddress)
 	, m_nPageSize(nPageSize)
 	, m_nPageCount(nPageCount)
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 	, m_allocatedSpace(0)
 #endif
 {
@@ -150,6 +150,47 @@ void CMemoryAddressRange::UnmapPage(size_t pageIdx)
 	CryGetIMemReplay()->UnMapPage(pBase, m_nPageSize);
 
 	VirtualAllocator::UnmapPage(pBase);
+}
+
+#elif CRY_PLATFORM_WEB
+
+void* CMemoryAddressRange::ReserveSpace(size_t capacity)
+{
+	void* pMemory = nullptr;
+	return posix_memalign(&pMemory, GetSystemPageSize(), capacity) == 0 ? pMemory : nullptr;
+}
+
+size_t CMemoryAddressRange::GetSystemPageSize()
+{
+	return 64 * 1024;
+}
+
+CMemoryAddressRange::CMemoryAddressRange(size_t capacity, const char* name)
+	: m_nPageSize(GetSystemPageSize())
+	, m_allocatedSpace(Align(capacity, m_nPageSize))
+{
+	m_pBaseAddress = static_cast<char*>(ReserveSpace(m_allocatedSpace));
+	m_nPageCount = m_pBaseAddress ? m_allocatedSpace / m_nPageSize : 0;
+}
+
+CMemoryAddressRange::~CMemoryAddressRange()
+{
+	if (m_allocatedSpace)
+		free(m_pBaseAddress);
+}
+
+void* CMemoryAddressRange::MapPage(size_t pageIdx)
+{
+	if (pageIdx >= m_nPageCount)
+		return nullptr;
+	void* pPage = m_pBaseAddress + pageIdx * m_nPageSize;
+	memset(pPage, 0, m_nPageSize);
+	return pPage;
+}
+
+void CMemoryAddressRange::UnmapPage(size_t pageIdx)
+{
+	// Wasm linear memory cannot release individual pages inside an allocation.
 }
 
 #elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE

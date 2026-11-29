@@ -71,6 +71,7 @@ threadID CryGetThreadId(TThreadHandle hThreadHandle)
 // Note: On OSX the thread name can only be set by the thread itself.
 void CrySetThreadName(TThreadHandle pThreadHandle, const char* sThreadName)
 {
+#if !CRY_PLATFORM_WEB
 	char threadName[CRY_PTHREAD_THREAD_NAME_MAX];
 	if (!cry_strcpy(threadName, sThreadName))
 	{
@@ -95,12 +96,15 @@ void CrySetThreadName(TThreadHandle pThreadHandle, const char* sThreadName)
 			break;
 		}
 	}
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////
 void CrySetThreadAffinityMask(TThreadHandle pThreadHandle, DWORD dwAffinityMask)
 {
-#if CRY_PLATFORM_ANDROID
+#if CRY_PLATFORM_WEB
+	// Browser scheduling does not expose CPU affinity.
+#elif CRY_PLATFORM_ANDROID
 	// Not supported on ANDROID
 	// Alternative solution
 	// Watch out that android will clear the mask after a core has been switched off hence loosing the affinity mask setting!
@@ -147,12 +151,14 @@ void CrySetThreadAffinityMask(TThreadHandle pThreadHandle, DWORD dwAffinityMask)
 //////////////////////////////////////////////////////////////////////////
 void CrySetThreadPriority(TThreadHandle pThreadHandle, DWORD dwPriority)
 {
+#if !CRY_PLATFORM_WEB
 	int policy;
 	struct sched_param param;
 
 	pthread_getschedparam(pThreadHandle, &policy, &param);
 	param.sched_priority = sched_get_priority_max(dwPriority);
 	pthread_setschedparam(pThreadHandle, policy, &param);
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////

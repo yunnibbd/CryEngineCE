@@ -30,6 +30,10 @@ public:
 
 private:
 
+#if CRY_PLATFORM_WEB
+	volatile bool m_doWork = false;
+#else
 	volatile bool m_doWork = true;
+#endif
 };
 } // namespace CryAudio

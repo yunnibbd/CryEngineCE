@@ -674,6 +674,9 @@ void DownloadConfig()
 
 void CNetwork::SetMultithreadingMode(ENetwork_Multithreading_Mode threadingMode)
 {
+#if CRY_PLATFORM_WEB
+	return;
+#else
 	m_mutex.Lock();
 
 	if (gEnv->IsEditor() == true)
@@ -706,6 +709,7 @@ void CNetwork::SetMultithreadingMode(ENetwork_Multithreading_Mode threadingMode)
 		m_multithreadedMode = threadingMode;
 	}
 	m_mutex.Unlock();
+#endif
 }
 
 void CNetwork::WakeThread()

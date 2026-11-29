@@ -1866,7 +1866,7 @@ uint64 CCryPak::GetModificationTime(FILE* hFile)
 			return m_arrOpenFiles[nPseudoFile].GetModificationTime();
 	}
 	{
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_POSIX
 		return GetFileModifTime(hFile);
 #elif CRY_PLATFORM_WINDOWS
 		HANDLE hOsFile = (void*)_get_osfhandle(fileno(hFile));

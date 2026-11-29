@@ -354,8 +354,25 @@ public:
 		IRenderer* const renderer = gEnv->pRenderer;
 		IUIRenderer* const ui = renderer ? renderer->GetUIRenderer() : nullptr;
 		SCanvas* const instance = PreparePresentation(canvas);
-		return ui && instance && m_renderer.Render(*instance, clientSize, *renderer, *ui, output, target);
+		return ui && instance && m_renderer.Render(*instance, clientSize, renderer, *ui, output, target);
 	}
+
+#if CRY_PLATFORM_WEB
+	bool RenderWebScreen(const Vec2& clientSize, const SUIDisplayContext& output, IUIRenderer& renderer) override
+	{
+		m_windowSize = clientSize;
+		m_activeViewport = output.id;
+		return RenderScreen(RoutedViewport(output.id), clientSize, output, LauncherCanvas(), &renderer);
+	}
+
+	CanvasId GetWebTextInputRect(Vec2& position, Vec2& size) const override
+	{
+		if (gEnv->pConsole && gEnv->pConsole->IsOpened())
+			return 0;
+		const CanvasId canvas = TextInputCanvas();
+		return GetTextInputRect(canvas, position, size) ? canvas : 0;
+	}
+#endif
 
 	bool HandlePointer(CanvasId canvas, EPointerEvent event, const Vec2& position) override
 	{
@@ -1761,10 +1778,11 @@ private:
 		return instance;
 	}
 
-	bool RenderScreen(uint64 viewport, const Vec2& clientSize, const SUIDisplayContext& output, CanvasId underlay)
+	bool RenderScreen(uint64 viewport, const Vec2& clientSize, const SUIDisplayContext& output, CanvasId underlay,
+	                  IUIRenderer* outputOverride = nullptr)
 	{
 		IRenderer* const renderer = gEnv->pRenderer;
-		IUIRenderer* const ui = renderer ? renderer->GetUIRenderer() : nullptr;
+		IUIRenderer* const ui = outputOverride ? outputOverride : (renderer ? renderer->GetUIRenderer() : nullptr);
 		if (!ui)
 			return false;
 		m_screenCanvases.clear();
@@ -1795,7 +1813,7 @@ private:
 			m_imeCandidates.Clear();
 #endif
 		const bool showCursor = viewport == PrimaryViewport && m_mouse && m_mouse->GetSoftwareCursor(cursor);
-		return m_renderer.RenderLayers(m_screenCanvases, clientSize, *renderer, *ui, output, showCursor ? &cursor : nullptr);
+		return m_renderer.RenderLayers(m_screenCanvases, clientSize, renderer, *ui, output, showCursor ? &cursor : nullptr);
 	}
 
 	void DispatchCanvasActions()

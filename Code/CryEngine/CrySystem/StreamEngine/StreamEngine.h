@@ -93,6 +93,9 @@ public:
 	// Dispatches synchrnous callbacks, free temporary memory hold for callbacks.
 	void   MainThread_FinalizeIOJobs();
 	void   MainThread_FinalizeIOJobs(uint32 type);
+#if CRY_PLATFORM_WEB
+	void   PumpWebIO();
+#endif
 
 	void*  TempAlloc(size_t nSize, const char* szDbgSource, bool bFallBackToMalloc = true, bool bUrgent = false, uint32 align = 0);
 	void   TempFree(void* p, size_t nSize);

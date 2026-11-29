@@ -49,6 +49,12 @@ namespace CryMT
 	{
 		static constexpr int32 s_nMaxThreads = 30;
 		static constexpr int32 s_tombstone = 0xfbfbfbfb;
+#if CRY_PLATFORM_WEB
+		// Wasm cannot reserve sparse pages. Let the existing overflow chain grow incrementally.
+		static constexpr size_t s_defaultCapacity = 8 << 20;
+#else
+		static constexpr size_t s_defaultCapacity = 128 << 20;
+#endif
 		static_assert(sizeof(T) >= sizeof(s_tombstone), "Size of T must be at least sizeof(int32) due to internal s_tombstone value");
 		
 	public:
@@ -168,7 +174,7 @@ namespace CryMT
 		};
 
 	public:
-		CThreadSafePushContainer(uint32 elementsPerStride = 64, size_t maximumCapacity = 128 << 20 /*MB*/);
+		CThreadSafePushContainer(uint32 elementsPerStride = 64, size_t maximumCapacity = s_defaultCapacity);
 		~CThreadSafePushContainer();
 
 		T&       operator[](uint32 n);

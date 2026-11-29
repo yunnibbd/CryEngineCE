@@ -2,10 +2,9 @@
 
 #include "StdAfx.h"
 #include "FontRenderer.h"
-#include <freetype.h>
-#include <ftoutln.h>
-#include <ftglyph.h>
-#include <ftimage.h>
+#include FT_OUTLINE_H
+#include FT_GLYPH_H
+#include FT_IMAGE_H
 
 //-------------------------------------------------------------------------------------------------
 CFontRenderer::CFontRenderer()

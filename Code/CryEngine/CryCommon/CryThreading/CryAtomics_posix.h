@@ -259,7 +259,7 @@ public:
 
 	void Backoff()
 	{
-#if !CRY_PLATFORM_ANDROID
+#if CRY_PLATFORM_SSE2
 		_mm_pause();
 #endif
 

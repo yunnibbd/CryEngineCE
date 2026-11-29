@@ -19,6 +19,7 @@ enum class EPlatform
 	PS4,
 	Android,
 	iOS,
+	Web,
 
 #ifdef CRY_PLATFORM_WINDOWS
 	Current = Windows
@@ -34,6 +35,8 @@ enum class EPlatform
 	Current = Android
 #elif defined(CRY_PLATFORM_APPLE) && defined(CRY_PLATFORM_MOBILE)
 	Current = iOS
+#elif defined(CRY_PLATFORM_WEB)
+	Current = Web
 #endif
 };
 
@@ -147,7 +150,9 @@ enum class EPlatform
 #endif
 
 #if !defined(PRISIZE_T)
-	#if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_DURANGO
+	#if CRY_PLATFORM_WEB
+		#define PRISIZE_T "zu"
+	#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_DURANGO
 		#define PRISIZE_T "I64u"     //size_t defined as unsigned __int64
 	#elif CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX || CRY_PLATFORM_ORBIS || CRY_PLATFORM_ANDROID
 		#define PRISIZE_T "lu"
@@ -157,7 +162,9 @@ enum class EPlatform
 #endif
 
 #if !defined(PRI_PTRDIFF_T)
-	#if CRY_PLATFORM_WINDOWS
+	#if CRY_PLATFORM_WEB
+		#define PRI_PTRDIFF_T "td"
+	#elif CRY_PLATFORM_WINDOWS
 		#define PRI_PTRDIFF_T "I64d"
 	#elif CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX || CRY_PLATFORM_ORBIS || CRY_PLATFORM_ANDROID || CRY_PLATFORM_DURANGO
 		#define PRI_PTRDIFF_T "ld"
@@ -169,7 +176,7 @@ enum class EPlatform
 #if !defined(PRI_THREADID)
 	#if (CRY_PLATFORM_APPLE && defined(__LP64__)) || CRY_PLATFORM_ORBIS
 		#define PRI_THREADID "llu"
-	#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_DURANGO
+	#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_DURANGO || CRY_PLATFORM_WEB
 		#define PRI_THREADID "lu"
 	#else
 		#error "Please defined PRI_THREADID for this platform"
@@ -255,7 +262,7 @@ enum class EPlatform
 	#include <CryCore/Platform/WindowsSpecific.h>
 #endif
 
-#if CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB
 	#include <CryCore/Platform/Linux64Specific.h>
 #endif
 
@@ -552,7 +559,7 @@ ILINE void SetFlags(T& dest, U flags, bool b)
 }
 
 // Wrapper code for non-windows builds.
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC || CRY_PLATFORM_IOS || CRY_PLATFORM_ANDROID
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC || CRY_PLATFORM_IOS || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB
 	#include <CryCore/Platform/Linux_Win32Wrapper.h>
 #elif CRY_PLATFORM_ORBIS
 	#include <CryCore/Platform/Orbis_Win32Wrapper.h>

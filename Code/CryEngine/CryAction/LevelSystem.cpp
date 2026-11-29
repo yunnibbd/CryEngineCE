@@ -19,6 +19,10 @@
 #include "CustomEvents/CustomEventsManager.h"
 #include "GameVolumes/GameVolumesManager.h"
 
+#if CRY_PLATFORM_WEB
+	#include <CrySerialization/IArchiveHost.h>
+	#include <CrySerialization/STL.h>
+#endif
 
 #define LOCAL_WARNING(cond, msg) do { if (!(cond)) { CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING, "%s", msg); } } while (0)
 //#define LOCAL_WARNING(cond, msg)  CRY_ASSERT(cond, msg)
@@ -953,6 +957,9 @@ void CLevelSystem::Rescan(const char* levelsFolder, const uint32 tag)
 
 	m_levelInfos.reserve(64);
 	ScanFolder(m_levelsFolder, false, tag);
+#if CRY_PLATFORM_WEB
+	ScanWebLevels(tag);
+#endif
 
 	g_LevelNameAutoComplete.levels.clear();
 	for (int i = 0; i < (int)m_levelInfos.size(); i++)
@@ -1055,45 +1062,61 @@ void CLevelSystem::ScanFolder(const string& rootFolder, bool modFolder, const ui
 				}
 			}
 
-			CLevelInfo levelInfo;
-
-			levelInfo.m_levelPaks = PathUtil::Make(rootFolder, fd.name);
-			levelInfo.m_levelPath = rootFolder;
-			levelInfo.m_levelName = PathUtil::GetFile(levelInfo.m_levelPath);
-
-			levelInfo.m_isModLevel = modFolder;
-			levelInfo.m_scanTag = tag;
-			levelInfo.m_levelTag = ILevelSystem::TAG_UNKNOWN;
-
-			SwapEndian(levelInfo.m_scanTag, eBigEndian);
-			SwapEndian(levelInfo.m_levelTag, eBigEndian);
-
-			CLevelInfo* pExistingInfo = GetLevelInfoByPathInternal(levelInfo.m_levelPath);
-			if (pExistingInfo && pExistingInfo->MetadataLoaded() == false)
-			{
-				//Reload metadata if it failed to load
-				pExistingInfo->ReadMetaData();
-			}
-
-			// Don't add the level if it is already in the list
-			if (pExistingInfo == NULL)
-			{
-				levelInfo.ReadMetaData();
-
-				m_levelInfos.push_back(levelInfo);
-			}
-			else
-			{
-				// Update the scan tag
-				pExistingInfo->m_scanTag = tag;
-			}
-
+			AddLevelInfo(rootFolder, fd.name, modFolder, tag);
 		}
 		while (gEnv->pCryPak->FindNext(handle, &fd) >= 0);
 
 		gEnv->pCryPak->FindClose(handle);
 	}
 }
+
+void CLevelSystem::AddLevelInfo(const string& rootFolder, const char* pakName, bool modFolder, uint32 tag)
+{
+	if (CLevelInfo* pExistingInfo = GetLevelInfoByPathInternal(rootFolder))
+	{
+		if (!pExistingInfo->MetadataLoaded())
+			pExistingInfo->ReadMetaData();
+		pExistingInfo->m_scanTag = tag;
+		return;
+	}
+
+	CLevelInfo levelInfo;
+	levelInfo.m_levelPaks = PathUtil::Make(rootFolder, pakName);
+	levelInfo.m_levelPath = rootFolder;
+	levelInfo.m_levelName = PathUtil::GetFile(rootFolder);
+	levelInfo.m_isModLevel = modFolder;
+	levelInfo.m_scanTag = tag;
+	levelInfo.m_levelTag = ILevelSystem::TAG_UNKNOWN;
+
+	SwapEndian(levelInfo.m_scanTag, eBigEndian);
+	SwapEndian(levelInfo.m_levelTag, eBigEndian);
+	levelInfo.ReadMetaData();
+	m_levelInfos.push_back(std::move(levelInfo));
+}
+
+#if CRY_PLATFORM_WEB
+void CLevelSystem::ScanWebLevels(uint32 tag)
+{
+	struct SCatalog
+	{
+		std::vector<string> levels;
+		void Serialize(Serialization::IArchive& ar) { ar(levels, "levels", "Levels"); }
+	} catalog;
+
+	const string project = PathUtil::GetProjectFolder();
+	const string catalogPath = PathUtil::Make(project, ".cry-web-levels.json");
+	if (!m_pSystem->GetArchiveHost()->LoadJsonFile(Serialization::SStruct(catalog), catalogPath, true))
+		return;
+
+	const string prefix = PathUtil::AddSlash(m_levelsFolder);
+	for (const auto& folder : catalog.levels)
+	{
+		const string path = PathUtil::Make(project, folder);
+		if (path.size() > prefix.size() && strnicmp(path, prefix, prefix.size()) == 0)
+			AddLevelInfo(path, "level.pak", false, tag);
+	}
+}
+#endif
 
 //------------------------------------------------------------------------
 int CLevelSystem::GetLevelCount()
@@ -2138,6 +2161,9 @@ bool CLevelInfo::OpenLevelPak()
 	m_levelPakFullPath.assign(fullLevelPakPath.c_str());
 	if (bOk)
 	{
+#if CRY_PLATFORM_WEB
+		CryLogAlways("Mounted Web level pak %s", m_levelPakFullPath.c_str());
+#endif
 		string levelmmpak = m_levelPath + string("/levelmm.pak");
 		if (gEnv->pCryPak->IsFileExist(levelmmpak, ICryPak::eFileLocation_OnDisk))
 		{

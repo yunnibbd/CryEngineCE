@@ -17,7 +17,7 @@
 #pragma once
 
 #if !defined(DEDICATED_SERVER)
-	#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+	#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 // Linux client (not dedicated server)
 		#define USE_LINUXINPUT
 		#include "LinuxInput.h"
@@ -32,7 +32,7 @@
 		#define USE_DXINPUT
 		#include "DXInput.h"
 	#endif
-	#if !defined(_RELEASE) && !CRY_PLATFORM_WINDOWS
+	#if !defined(_RELEASE) && !CRY_PLATFORM_WINDOWS && !CRY_PLATFORM_WEB
 		#define USE_SYNERGY_INPUT
 	#endif
 	#include "InputCVars.h"

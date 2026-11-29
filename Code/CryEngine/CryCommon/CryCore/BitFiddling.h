@@ -229,7 +229,7 @@ inline uint64 NextPower2_64(uint64 x)
 	return 1ULL << IntegerLog2_RoundUp(x);
 }
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 inline unsigned long int IntegerLog2(unsigned long int x)
 {
 	return IntegerLog2((uint64)x);

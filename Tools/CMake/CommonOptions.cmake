@@ -15,13 +15,16 @@ option(OPTION_PCH "Enable Precompiled Headers" ON)
 
 option(OPTION_GEOM_CACHES "Enable Geom Cache" ON)
 
-if(ORBIS OR ANDROID)
+if(ORBIS OR ANDROID OR WEB)
 	set(OPTION_STATIC_LINKING TRUE)
 else()
 	option(OPTION_STATIC_LINKING "Link all CryEngine modules as static libs to single exe" OFF)
 endif()
 
 option(OPTION_STATIC_LINKING_WITH_GAME_AS_DLL "Build game as DLL in a monolithic CryEngine build" OFF)
+if(WEB AND OPTION_STATIC_LINKING_WITH_GAME_AS_DLL)
+	message(FATAL_ERROR "The WebLauncher requires a static game module.")
+endif()
 
 option(OPTION_RUNTIME_CVAR_OVERRIDES "Use runtime CVar overrides to allow for multiple projects in the same solution without having to recompile" OFF)
 

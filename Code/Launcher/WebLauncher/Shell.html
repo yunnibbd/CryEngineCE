@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>CRYENGINE</title>
+	<style>
+		body { margin: 0; background: #10161d; color: #e6ebef; font: 15px system-ui, sans-serif; }
+		canvas { display: block; width: 100vw; height: 100vh; }
+		.game-text-input { position: fixed; width: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+		output { position: fixed; inset: auto 24px 24px; pointer-events: none; }
+	</style>
+</head>
+<body>
+	<canvas id="canvas" tabindex="0" aria-label="Game viewport"></canvas>
+	<output id="status" role="status">Loading game files…</output>
+	<script>
+		const statusOutput = document.getElementById('status');
+		var Module = {
+			canvas: document.getElementById('canvas'),
+			setStatus(message) {
+				statusOutput.textContent = message;
+				statusOutput.hidden = !message;
+			},
+			onAbort(message) {
+				Module.setStatus(message);
+			}
+		};
+	</script>
+	{{{ SCRIPT }}}
+</body>
+</html>

@@ -66,40 +66,54 @@ template <typename F>             struct FunctionFirstArgType;
 template <typename R, typename T> struct FunctionFirstArgType<R(*)(T)> { typedef T type; };
 template <typename R>             struct FunctionFirstArgType<R(*)(void)> { typedef void type; };
 
-template <typename ... PARAM_TYPE>
-class CStaticAutoRegistrar : public CStaticInstanceList< CStaticAutoRegistrar<PARAM_TYPE...> >
+template <typename MODULE, typename ... PARAM_TYPE>
+class CModuleAutoRegistrar : public CStaticInstanceList<CModuleAutoRegistrar<MODULE, PARAM_TYPE...>>
 {
 	typedef void (*CallbackPtr)(PARAM_TYPE...);
 	CallbackPtr m_pCallback;
 
 public:
-	CStaticAutoRegistrar(CallbackPtr pCallback) : m_pCallback(pCallback) {}
+	CModuleAutoRegistrar(CallbackPtr pCallback) : m_pCallback(pCallback) {}
 
 	static void InvokeStaticCallbacks(PARAM_TYPE ... params)
 	{
-		for (const CStaticAutoRegistrar* pInstance = CStaticInstanceList<CStaticAutoRegistrar<PARAM_TYPE...>>::GetFirstInstance(); pInstance; pInstance = pInstance->GetNextInstance())
+		for (const CModuleAutoRegistrar* pInstance = CModuleAutoRegistrar::GetFirstInstance(); pInstance; pInstance = pInstance->GetNextInstance())
 		{
 			(*pInstance->m_pCallback)(std::forward<PARAM_TYPE>(params)...);
 		}
 	}
 };
 
-template <>
-class CStaticAutoRegistrar<void> : public CStaticInstanceList< CStaticAutoRegistrar<void> >
+template <typename MODULE>
+class CModuleAutoRegistrar<MODULE, void> : public CStaticInstanceList<CModuleAutoRegistrar<MODULE, void>>
 {
 	typedef void(*CallbackPtr)();
 	CallbackPtr m_pCallback;
 public:
-	CStaticAutoRegistrar(CallbackPtr pCallback) : m_pCallback(pCallback) {}
+	CModuleAutoRegistrar(CallbackPtr pCallback) : m_pCallback(pCallback) {}
 	
 	static void InvokeStaticCallbacks()
 	{
-		for (const CStaticAutoRegistrar* pInstance = GetFirstInstance(); pInstance; pInstance = pInstance->GetNextInstance())
+		for (const CModuleAutoRegistrar* pInstance = CModuleAutoRegistrar::GetFirstInstance(); pInstance; pInstance = pInstance->GetNextInstance())
 		{
 			(*pInstance->m_pCallback)();
 		}
 	}
 };
+
+namespace StaticRegistrationModules
+{
+#if defined(CRY_STATIC_REGISTRATION_MODULE)
+struct CRY_STATIC_REGISTRATION_MODULE;
+using Module = CRY_STATIC_REGISTRATION_MODULE;
+#else
+struct Module;
+#endif
+}
+
+// Static modules have no DLL boundary to keep their registration lists local.
+template <typename ... PARAM_TYPE>
+using CStaticAutoRegistrar = CModuleAutoRegistrar<StaticRegistrationModules::Module, PARAM_TYPE...>;
 
 } // Detail
 

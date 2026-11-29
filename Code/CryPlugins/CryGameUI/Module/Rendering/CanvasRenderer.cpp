@@ -89,7 +89,7 @@ class CFontAtlas
 		SPage() : pixels(AtlasSize * AtlasSize, 0) {}
 
 		std::vector<uint8> pixels;
-		uint32 texture = 0;
+		TUITextureHandle texture = 0;
 		int nextX = 1;
 		int nextY = 1;
 		int rowHeight = 0;
@@ -210,24 +210,37 @@ public:
 		return static_cast<float>(metrics.ascender + metrics.descender) / 128.0f;
 	}
 
-	uint32 UpdateTexture(IRenderer& renderer, uint32 deviceGeneration, uint32 index)
+	TUITextureHandle UpdateTexture(IRenderer* renderer, IUIRenderer* webOutput, uint32 deviceGeneration, uint32 index)
 	{
-		if (m_renderer != &renderer || m_deviceGeneration != deviceGeneration)
+		if (m_renderer != renderer || m_output != webOutput || m_deviceGeneration != deviceGeneration)
 		{
 			ReleaseTextures();
-			m_renderer = &renderer;
+			m_renderer = renderer;
+			m_output = webOutput;
 			m_deviceGeneration = deviceGeneration;
 		}
 		SPage& page = m_pages[index];
+		if (webOutput)
+		{
+			const SUITextureUpload upload{ page.pixels.data(), AtlasSize * AtlasSize, AtlasSize, 0, 0, AtlasSize, AtlasSize };
+			if (!page.texture)
+				page.texture = webOutput->CreateTexture({ AtlasSize, AtlasSize, EUITextureFormat::R8, false, true }, upload);
+			else if (page.dirty)
+				webOutput->UpdateTextureRegion(page.texture, upload);
+			page.dirty = false;
+			return page.texture;
+		}
+		if (!renderer)
+			return 0;
 		if (!page.texture)
 		{
 			// A native texture ID is shared by every graphics pipeline, including each preview viewport.
-			page.texture = renderer.UploadToVideoMemory(page.pixels.data(), AtlasSize, AtlasSize, eTF_A8, eTF_A8,
+			page.texture = renderer->UploadToVideoMemory(page.pixels.data(), AtlasSize, AtlasSize, eTF_A8, eTF_A8,
 				1, false, FILTER_BILINEAR, 0, nullptr, FT_DONT_STREAM | FT_NOMIPS | FT_STATE_CLAMP);
 		}
 		else if (page.dirty)
 		{
-			renderer.UpdateTextureInVideoMemory(page.texture, page.pixels.data(), 0, 0, AtlasSize, AtlasSize, eTF_A8);
+			renderer->UpdateTextureInVideoMemory(uint32(page.texture), page.pixels.data(), 0, 0, AtlasSize, AtlasSize, eTF_A8);
 		}
 		page.dirty = false;
 		return page.texture;
@@ -430,12 +443,18 @@ private:
 
 	void ReleaseTextures()
 	{
+		if (m_output)
+		{
+			for (const SPage& page : m_pages)
+				if (page.texture)
+					m_output->DestroyTexture(page.texture);
+		}
 		if (m_renderer && gEnv && gEnv->pRenderer == m_renderer
 		    && std::any_of(m_pages.begin(), m_pages.end(), [](const SPage& page) { return page.texture != 0; }))
 		{
 			m_renderer->FlushRTCommands(true, true, true);
 			for (const SPage& page : m_pages)
-				m_renderer->RemoveTexture(page.texture);
+				m_renderer->RemoveTexture(uint32(page.texture));
 		}
 		for (SPage& page : m_pages)
 			page.texture = 0;
@@ -449,6 +468,7 @@ private:
 	FT_Library                        m_library = nullptr;
 	FT_Face                           m_baselineFace = nullptr;
 	IRenderer*                        m_renderer = nullptr;
+	IUIRenderer*                      m_output = nullptr;
 	uint32                            m_deviceGeneration = 0;
 	bool                              m_loadAttempted = false;
 	bool                              m_ready = false;
@@ -610,27 +630,40 @@ void CCanvasRenderer::DrawRoundedMask(const Vec2& position, const Vec2& size, fl
 	m_maskOp = previousOperation;
 }
 
-const ITexture* CCanvasRenderer::ResolveImage(IRenderer& renderer, const string& source)
+CCanvasRenderer::SImage CCanvasRenderer::ResolveImage(IRenderer* renderer, const string& source)
 {
+	if (!renderer)
+	{
+		SImage image;
+#if CRY_PLATFORM_WEB
+		if (m_webOutput)
+			image.handle = m_webOutput->LoadImage(source.c_str(), image.width, image.height);
+#endif
+		return image;
+	}
 	auto found = m_images.find(source);
 	if (found == m_images.end())
 	{
-		ITexture* texture = renderer.EF_LoadTexture(source.c_str(), FT_DONT_STREAM | FT_NOMIPS);
+		ITexture* texture = renderer->EF_LoadTexture(source.c_str(), FT_DONT_STREAM | FT_NOMIPS);
 		found = m_images.emplace(source, texture).first;
 		if (texture)
 			texture->Release();
 	}
-	return found->second;
+	const ITexture* texture = found->second;
+	if (!texture || texture->GetWidth() <= 0 || texture->GetHeight() <= 0)
+		return {};
+	return { static_cast<TUITextureHandle>(texture->GetTextureID()),
+		static_cast<uint32>(texture->GetWidth()), static_cast<uint32>(texture->GetHeight()) };
 }
 
-void CCanvasRenderer::AddImage(IRenderer& renderer, const string& source, const Vec4& slice, const Vec2& position,
+void CCanvasRenderer::AddImage(IRenderer* renderer, const string& source, const Vec4& slice, const Vec2& position,
                                const Vec2& size, float scale, uint32 color, const SUIScissorRect& clip)
 {
-	const ITexture* texture = ResolveImage(renderer, source);
-	if (!texture || texture->GetWidth() <= 0 || texture->GetHeight() <= 0)
+	const SImage texture = ResolveImage(renderer, source);
+	if (!texture.handle || !texture.width || !texture.height)
 		return;
-	const Vec2 extent(static_cast<float>(texture->GetWidth()), static_cast<float>(texture->GetHeight()));
-	const TUITextureHandle handle = texture->GetTextureID();
+	const Vec2 extent(static_cast<float>(texture.width), static_cast<float>(texture.height));
+	const TUITextureHandle handle = texture.handle;
 	const float left = std::min(slice.x, extent.x);
 	const float top = std::min(slice.y, extent.y);
 	const float right = std::min(slice.z, extent.x - left);
@@ -907,7 +940,7 @@ void CCanvasRenderer::AddMultilineField(const SCanvas& canvas, const SElement& e
 
 void CCanvasRenderer::AddRichText(const SCanvas& canvas, const SElement& element, const SElementState& state,
                                  const Vec2& position, const Vec2& size, const SUIScissorRect& clip,
-                                 IRenderer& renderer, float opacity)
+                                 IRenderer* renderer, float opacity)
 {
 	if (size.x <= 0 || size.y <= 0)
 		return;
@@ -1010,7 +1043,7 @@ void CCanvasRenderer::AddRichText(const SCanvas& canvas, const SElement& element
 
 void CCanvasRenderer::AddListRow(const SCanvas& canvas, int listIndex, const SElement& list, SElementState& state, size_t index,
                                  const Vec2& boundsPosition, const Vec2& boundsSize, const SUIScissorRect& clip,
-                                 IRenderer& renderer, float opacity)
+                                 IRenderer* renderer, float opacity)
 {
 	const SListItemState& item = state.ListItem(list, index);
 	const Vec2 zero(ZERO);
@@ -1049,7 +1082,7 @@ void CCanvasRenderer::AddListRow(const SCanvas& canvas, int listIndex, const SEl
 }
 
 void CCanvasRenderer::AddListTemplate(const SCanvas& canvas, int listIndex, const SElementState& state, const SListItemState& item, int column,
-                                      const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer& renderer, float opacity)
+                                      const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer* renderer, float opacity)
 {
 	SCanvas& row = *state.ListTemplate(column);
 	const bool hover = canvas.hover == listIndex && state.listHover.key == item.key && state.listHover.tableColumn == column;
@@ -1121,7 +1154,7 @@ void CCanvasRenderer::AddListTemplate(const SCanvas& canvas, int listIndex, cons
 
 void CCanvasRenderer::AddTableCells(const SCanvas& canvas, int listIndex, const SElement& table, const SElementState& state,
                                    const SListItemState* item, const Vec2& position, const Vec2& size,
-                                   const SUIScissorRect& clip, IRenderer& renderer, float opacity)
+                                   const SUIScissorRect& clip, IRenderer* renderer, float opacity)
 {
 	const float unit = size.x / TableColumnsWeight(table);
 	const float padding = 8.0f * canvas.scale * state.transformScale;
@@ -1148,7 +1181,7 @@ void CCanvasRenderer::AddTableCells(const SCanvas& canvas, int listIndex, const 
 }
 
 const SCanvasBatch* CCanvasRenderer::PrepareCanvas(SCanvas& canvas, const Vec2& clientSize,
-                                                    IRenderer& renderer, IUIRenderer& ui,
+                                                    IRenderer* renderer, IUIRenderer& ui,
                                                     const SUIDisplayContext& output, CTimeValue start)
 {
 	if (!clientSize.IsValid() || clientSize.x <= 0 || clientSize.y <= 0 || !output.width || !output.height)
@@ -1158,6 +1191,9 @@ const SCanvasBatch* CCanvasRenderer::PrepareCanvas(SCanvas& canvas, const Vec2& 
 	if (canvas.scale <= 0.0f)
 		return nullptr;
 	canvas.stats = {};
+#if CRY_PLATFORM_WEB
+	m_webOutput = renderer ? nullptr : &ui;
+#endif
 	if (m_imageGeneration != ui.GetDeviceGeneration())
 	{
 		m_images.clear();
@@ -1241,7 +1277,7 @@ const SCanvasBatch* CCanvasRenderer::PrepareCanvas(SCanvas& canvas, const Vec2& 
 	return batch;
 }
 
-bool CCanvasRenderer::Render(SCanvas& canvas, const Vec2& clientSize, IRenderer& renderer, IUIRenderer& ui,
+bool CCanvasRenderer::Render(SCanvas& canvas, const Vec2& clientSize, IRenderer* renderer, IUIRenderer& ui,
                              const SUIDisplayContext& output, TUIRenderTargetHandle target)
 {
 	const CTimeValue start = gEnv->pTimer ? gEnv->pTimer->GetAsyncTime() : CTimeValue();
@@ -1258,7 +1294,7 @@ bool CCanvasRenderer::Render(SCanvas& canvas, const Vec2& clientSize, IRenderer&
 }
 
 bool CCanvasRenderer::RenderLayers(const std::vector<SCanvas*>& canvases, const Vec2& clientSize,
-                                   IRenderer& renderer, IUIRenderer& ui, const SUIDisplayContext& output,
+                                   IRenderer* renderer, IUIRenderer& ui, const SUIDisplayContext& output,
                                    const SSoftwareMouseCursor* cursor)
 {
 	if (clientSize.x <= 0.0f || clientSize.y <= 0.0f || !output.width || !output.height
@@ -1321,14 +1357,18 @@ bool CCanvasRenderer::RenderLayers(const std::vector<SCanvas*>& canvases, const 
 	return Submit(m_screen, m_screen.commands, ui, output, clientSize, output.width / clientSize.x, 0);
 }
 
-bool CCanvasRenderer::ResolveTextures(std::vector<SUIDrawCommand>& commands, size_t first, IRenderer& renderer)
+bool CCanvasRenderer::ResolveTextures(std::vector<SUIDrawCommand>& commands, size_t first, IRenderer* renderer)
 {
 	for (size_t i = first; i < commands.size(); ++i)
 	{
 		SUIDrawCommand& command = commands[i];
 		if (command.shader != EUIShaderVariant::Alpha)
 			continue;
-		command.texture = m_font->UpdateTexture(renderer, m_imageGeneration, static_cast<uint32>(command.texture));
+		IUIRenderer* output = nullptr;
+#if CRY_PLATFORM_WEB
+		output = m_webOutput;
+#endif
+		command.texture = m_font->UpdateTexture(renderer, output, m_imageGeneration, static_cast<uint32>(command.texture));
 		if (!command.texture)
 			return false;
 	}
@@ -1389,7 +1429,7 @@ static uint64 HashLayerData(uint64 signature, const void* data, size_t size)
 	return signature;
 }
 
-void CCanvasRenderer::BuildBatch(SCanvas& canvas, IRenderer& renderer, const SUIDisplayContext& output,
+void CCanvasRenderer::BuildBatch(SCanvas& canvas, IRenderer* renderer, const SUIDisplayContext& output,
 	const string& locale, bool drawText, float now)
 {
 #if !defined(_RELEASE)
@@ -1600,10 +1640,10 @@ void CCanvasRenderer::BuildBatch(SCanvas& canvas, IRenderer& renderer, const SUI
 			TUITextureHandle texture = 0;
 			if (element.type == EElementType::Image)
 			{
-				const ITexture* image = ResolveImage(renderer, imageSource);
-				if (!image)
+				const SImage image = ResolveImage(renderer, imageSource);
+				if (!image.handle)
 					continue;
-				texture = image->GetTextureID();
+				texture = image.handle;
 			}
 			const float angle = DEG2RAD(rotation);
 			const float sine = std::sin(angle);

@@ -24,7 +24,6 @@ import cryplugin
 import cryproject
 import cryregistry
 import crypath
-import release_project_gui
 
 HAS_WIN_MODULES = True
 try:
@@ -108,6 +107,7 @@ def run(project_file):
 
     # configuration is returned as
     # (export_path, config_name, config_bin_folder, include_symbols)
+    import release_project_gui
     configuration = release_project_gui.configure_build(
         export_path, configurations)
     if not configuration:

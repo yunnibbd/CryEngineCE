@@ -22,7 +22,17 @@
 	#define CRY_PLATFORM_UNKNOWNCPU 1
 #endif
 
-#if defined(__APPLE__)
+#if defined(__EMSCRIPTEN__)
+
+	#define CRY_PLATFORM_WEB     1
+	#define CRY_PLATFORM_POSIX   1
+	#define CRY_PLATFORM_DESKTOP 1
+	#define CRY_NO_PRAGMA_LIB    1
+	#if !defined(__wasm64__)
+		#error The Web target requires the 64-bit WebAssembly ABI.
+	#endif
+
+#elif defined(__APPLE__)
 
 	#define CRY_PLATFORM_APPLE 1
 	#define CRY_PLATFORM_POSIX 1

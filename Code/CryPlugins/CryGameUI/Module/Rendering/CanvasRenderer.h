@@ -24,20 +24,20 @@ public:
 	CCanvasRenderer();
 	~CCanvasRenderer();
 
-	bool Render(SCanvas& canvas, const Vec2& clientSize, IRenderer& renderer, IUIRenderer& ui,
+	bool Render(SCanvas& canvas, const Vec2& clientSize, IRenderer* renderer, IUIRenderer& ui,
 	            const SUIDisplayContext& output, TUIRenderTargetHandle target = 0);
-	bool RenderLayers(const std::vector<SCanvas*>& canvases, const Vec2& clientSize, IRenderer& renderer,
+	bool RenderLayers(const std::vector<SCanvas*>& canvases, const Vec2& clientSize, IRenderer* renderer,
 	                  IUIRenderer& ui, const SUIDisplayContext& output, const SSoftwareMouseCursor* cursor);
 	void ReleaseResources();
 
 private:
-	const SCanvasBatch* PrepareCanvas(SCanvas& canvas, const Vec2& clientSize, IRenderer& renderer,
+	const SCanvasBatch* PrepareCanvas(SCanvas& canvas, const Vec2& clientSize, IRenderer* renderer,
 	                                  IUIRenderer& ui, const SUIDisplayContext& output, CTimeValue start);
-	bool ResolveTextures(std::vector<SUIDrawCommand>& commands, size_t first, IRenderer& renderer);
+	bool ResolveTextures(std::vector<SUIDrawCommand>& commands, size_t first, IRenderer* renderer);
 	bool Submit(const SCanvasBatch& batch, const std::vector<SUIDrawCommand>& commands, IUIRenderer& ui,
 	            const SUIDisplayContext& output, const Vec2& logicalSize, float dpiScale, TUIRenderTargetHandle target);
 	static void RecordCpuTime(SCanvas& canvas, CTimeValue start);
-	void BuildBatch(SCanvas& canvas, IRenderer& renderer, const SUIDisplayContext& output,
+	void BuildBatch(SCanvas& canvas, IRenderer* renderer, const SUIDisplayContext& output,
 	                const string& locale, bool drawText, float now);
 	void AddQuad(const Vec2& position, const Vec2& size, uint32 color, const Vec2& uvMin,
 	             const Vec2& uvMax, EUIShaderVariant shader, const SUIScissorRect& clip, TUITextureHandle texture = 0,
@@ -50,8 +50,14 @@ private:
 	                       const Vec2& position, const Vec2& size, float scale, float opacity, const SUIScissorRect& clip);
 	void DrawRoundedMask(const Vec2& position, const Vec2& size, float radius, const SUIScissorRect& clip,
 	                     EUIMaskOp operation, uint8 depth);
-	const ITexture* ResolveImage(IRenderer& renderer, const string& source);
-	void AddImage(IRenderer& renderer, const string& source, const Vec4& slice, const Vec2& position, const Vec2& size,
+	struct SImage
+	{
+		TUITextureHandle handle = 0;
+		uint32 width = 0;
+		uint32 height = 0;
+	};
+	SImage ResolveImage(IRenderer* renderer, const string& source);
+	void AddImage(IRenderer* renderer, const string& source, const Vec4& slice, const Vec2& position, const Vec2& size,
 	              float scale, uint32 color, const SUIScissorRect& clip);
 	void AddChoiceArrows(const SCanvas& canvas, const Vec2& position, const Vec2& size, float gutter,
 	                     float fontSize, uint32 color, const SUIScissorRect& clip);
@@ -63,21 +69,24 @@ private:
 	void AddMultilineField(const SCanvas& canvas, const SElement& element, SElementState& state,
 	                       const Vec2& position, const Vec2& size, const SUIScissorRect& clip, uint32 color, bool focused, float now);
 	void AddRichText(const SCanvas& canvas, const SElement& element, const SElementState& state,
-	                 const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer& renderer, float opacity);
+	                 const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer* renderer, float opacity);
 	void AddListRow(const SCanvas& canvas, int listIndex, const SElement& list, SElementState& state, size_t index,
-	                const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer& renderer,
+	                const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer* renderer,
 	                float opacity);
 	void AddListTemplate(const SCanvas& canvas, int listIndex, const SElementState& state, const SListItemState& item, int column,
-	                     const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer& renderer, float opacity);
+	                     const Vec2& position, const Vec2& size, const SUIScissorRect& clip, IRenderer* renderer, float opacity);
 	void AddTableCells(const SCanvas& canvas, int listIndex, const SElement& table, const SElementState& state,
 	                   const SListItemState* item, const Vec2& position, const Vec2& size,
-	                   const SUIScissorRect& clip, IRenderer& renderer, float opacity);
+	                   const SUIScissorRect& clip, IRenderer* renderer, float opacity);
 	Vec2 ToOutputPixels(const Vec2& position) const;
 	SUIScissorRect Clip(const Vec2& position, const Vec2& size) const;
 
 	std::map<string, std::unique_ptr<CFontAtlas>> m_fonts;
 	CFontAtlas*                   m_font = nullptr;
 	std::map<string, _smart_ptr<ITexture>> m_images;
+#if CRY_PLATFORM_WEB
+	IUIRenderer*                  m_webOutput = nullptr;
+#endif
 	uint32                         m_imageGeneration = 0;
 	SCanvasBatch                   m_scratch;
 	SCanvasBatch                   m_screen;

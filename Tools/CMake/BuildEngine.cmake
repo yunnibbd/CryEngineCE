@@ -37,7 +37,7 @@ option(OPTION_DEVELOPER_CONSOLE_IN_RELEASE "Enables the developer console in Rel
 #The remote console is useful in development, but it is a potential security vulnerability, therefore opt-in
 option(OPTION_REMOTE_CONSOLE "Allows remote console connection" OFF)
 
-if(NOT ANDROID) # Unit test is disabled for Android until fully supported
+if(NOT ANDROID AND NOT WEB)
 	if(EXISTS "${SDK_DIR}/googletest_CE_Support")
 		option(OPTION_UNIT_TEST "Unit Tests" ON)
 	elseif(OPTION_UNIT_TEST)
@@ -96,7 +96,7 @@ if(WINDOWS)
 endif()
 
 #Renderer modules
-if(NOT (ORBIS OR ANDROID OR LINUX))
+if(NOT (ORBIS OR ANDROID OR LINUX OR WEB))
 	option(RENDERER_DX11 "Renderer for DirectX 11" ON)
 endif()
 
@@ -131,8 +131,13 @@ option(AUDIO_USE_OCCLUSION "Enable" ON)
 # Can be changed back to include all supported middlewares once that has been rectified.
 if (OPTION_STATIC_LINKING)
 	if (NOT DEFINED AUDIO_IMPL)
-		set(AUDIO_IMPL "FMOD" CACHE STRING "Audio library to use in a monolithic build")
-		set(AUDIO_IMPL_OPTIONS "ADX2" "FMOD" "PORTAUDIO" "SDL_MIXER" "WWISE")
+		if (WEB)
+			set(AUDIO_IMPL "SDL_MIXER" CACHE STRING "Audio library to use in a monolithic build")
+			set(AUDIO_IMPL_OPTIONS "SDL_MIXER" "NONE")
+		else()
+			set(AUDIO_IMPL "FMOD" CACHE STRING "Audio library to use in a monolithic build")
+			set(AUDIO_IMPL_OPTIONS "ADX2" "FMOD" "PORTAUDIO" "SDL_MIXER" "WWISE")
+		endif()
 		set_property(CACHE AUDIO_IMPL PROPERTY STRINGS ${AUDIO_IMPL_OPTIONS})
 	endif()
 
@@ -406,7 +411,9 @@ endif()
 	
 if (OPTION_ENGINE OR OPTION_SHADERCACHEGEN)
 	add_subdirectory ("Code/CryEngine/CrySystem")
-	add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
+	if(NOT WEB)
+		add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
+	endif()
 	
 	# Shaders custom project
 	if(EXISTS "${CRYENGINE_DIR}/Engine/Shaders")
@@ -503,7 +510,7 @@ if (OPTION_ENGINE)
 	endif ()
 	add_subdirectory ("Code/Libs/freetype")
 	if(NOT OPTION_DEDICATED_SERVER AND
-		((PLUGIN_CRYGAMEUI AND (WINDOWS OR LINUX)) OR OPTION_FAIRYGUI OR OPTION_FAIRYGUI_TESTS OR OPTION_FAIRYGUI_TOOLS))
+		((PLUGIN_CRYGAMEUI AND (WINDOWS OR LINUX OR WEB)) OR OPTION_FAIRYGUI OR OPTION_FAIRYGUI_TESTS OR OPTION_FAIRYGUI_TOOLS))
 		add_subdirectory ("Code/Libs/harfbuzz")
 		add_subdirectory ("Code/Libs/sheenbidi")
 	endif()

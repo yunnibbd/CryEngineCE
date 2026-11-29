@@ -202,6 +202,10 @@ struct IUIRenderer
 	// strong resource references.
 	virtual void DiscardAllFrames() = 0;
 	virtual uint32 GetDeviceGeneration() const = 0;
+#if CRY_PLATFORM_WEB
+	// Cooked images can be uploaded by a browser renderer without a native texture ID.
+	virtual TUITextureHandle LoadImage(const char* path, uint32& width, uint32& height) { return 0; }
+#endif
 	// Returns true when immutable UI frames are waiting for the specified output.
 	// Storage-only implementations may keep the default unsupported result.
 	virtual bool HasPendingFrames(uint64 displayContext) const

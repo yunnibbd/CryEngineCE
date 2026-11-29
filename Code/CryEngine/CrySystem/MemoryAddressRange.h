@@ -39,7 +39,7 @@ private:
 	char*  m_pBaseAddress;
 	size_t m_nPageSize;
 	size_t m_nPageCount;
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 	size_t m_allocatedSpace; // Required to unmap latter on
 #endif
 };

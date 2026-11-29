@@ -10,6 +10,9 @@
 	#include <CryCore/Platform/CryWindows.h>
 	#include <ShellApi.h>
 #endif
+#if CRY_PLATFORM_WEB
+	#include <emscripten/emscripten.h>
+#endif
 
 #include <CryCore/Platform/CryLibrary.h>
 #include <CryCore/Platform/platform_impl.inl>
@@ -159,7 +162,9 @@
 #include <CryFlowGraph/IFlowBaseNode.h>
 #include <CrySystem/ConsoleRegistration.h>
 
-#if !CrySharedLibrarySupported
+#if CRY_PLATFORM_WEB
+extern "C" IGameStartup* CreateGameStartup() __attribute__((weak));
+#elif !CrySharedLibrarySupported
 extern "C" IGameStartup * CreateGameStartup();
 #endif //!CrySharedLibrarySupported
 
@@ -445,6 +450,16 @@ uint16 ChooseListenPort(bool hasGameSession = false)
 }
 
 //------------------------------------------------------------------------
+#if CRY_PLATFORM_WEB
+static int PrepareWebLevelAssets(const char* path, bool start)
+{
+	return EM_ASM_INT({
+		const prepare = Module['prepareLevelAssets'];
+		return prepare ? prepare(UTF8ToString($0), Boolean($1)) : 0;
+	}, path, int(start));
+}
+#endif
+
 void CCryAction::MapCmd(IConsoleCmdArgs* args)
 {
 	SLICE_SCOPE_DEFINE();
@@ -570,6 +585,15 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 	}
 	else
 	{
+#if CRY_PLATFORM_WEB
+		if (PrepareWebLevelAssets(pLevelInfo->GetPath(), true) == 1)
+		{
+			CCryAction* pAction = GetCryAction();
+			pAction->m_webLevelPath = pLevelInfo->GetPath();
+			pAction->m_webMapCommand = args->GetCommandLine();
+			return;
+		}
+#endif
 #if defined(IS_COMMERCIAL)
 		string levelpak = pLevelInfo->GetPath() + string("/level.pak");
 		if (!gEnv->pCryPak->OpenPack(levelpak, (unsigned)0))
@@ -622,12 +646,17 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 	bool server = false;
 	bool forceNewContext = false;
 
+	// Level loading must give control back to the browser between frames.
+#if CRY_PLATFORM_WEB
+	bool blocking = false;
+#else
 	//if running dedicated network server - default nonblocking mode
 	bool blocking = true;
 	if (GetCryAction()->StartedGameContext())
 	{
 		blocking = !::gEnv->IsDedicated();
 	}
+#endif
 	//
 	ICVar* pImmersive = gEnv->pConsole->GetCVar("g_immersive");
 	if (pImmersive && pImmersive->GetIVal() != 0)
@@ -723,6 +752,11 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 		//		ctx.levelName = tempLevel.c_str();
 		server = true;
 	}
+#if CRY_PLATFORM_WEB
+	// Use the existing in-process transport for browser sessions.
+	dedicated = false;
+	server = false;
+#endif
 
 	bool startedContext = false;
 	// if we already have a game context, then we just change it
@@ -2020,6 +2054,12 @@ bool CCryAction::InitGame(SSystemInitParams& startupParams)
 
 	HMODULE hGameDll = 0;
 
+#if CRY_PLATFORM_WEB
+	// Entity-component projects use their registered plugin instead of a legacy game entry.
+	if (!CreateGameStartup)
+		return gameDLLName.empty();
+#endif
+
 #if CrySharedLibrarySupported
 	IGameStartup::TEntryFunction CreateGameStartup = (IGameStartup::TEntryFunction)CryGetProcAddress(CryGetCurrentModule(), "CreateGameStartup");
 	if (!CreateGameStartup)
@@ -2459,6 +2499,29 @@ void CCryAction::PrePhysicsUpdate()
 void CCryAction::PreSystemUpdate()
 {
 	CRY_PROFILE_SECTION(PROFILE_GAME, "CCryAction::PreRenderUpdate");
+
+#if CRY_PLATFORM_WEB
+	if (!m_webMapCommand.empty())
+	{
+		const int state = PrepareWebLevelAssets(m_webLevelPath, false);
+		if (state != 1)
+		{
+			string command = std::move(m_webMapCommand);
+			m_webMapCommand.clear();
+			if (state == 0)
+			{
+				const string gameFolder = PathUtil::GetGameFolder();
+				gEnv->pCryPak->OpenPacks(gameFolder, PathUtil::Make(gameFolder, "*.pak"));
+				gEnv->pConsole->ExecuteString(command);
+			}
+			else
+			{
+				GameWarning("Could not download pak files for level '%s'", m_webLevelPath.c_str());
+				gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_LEVEL_LOAD_ERROR, 0, 0);
+			}
+		}
+	}
+#endif
 
 	if (!m_nextFrameCommand->empty())
 	{

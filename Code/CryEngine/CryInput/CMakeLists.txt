@@ -51,7 +51,7 @@ add_sources("CryInput_orbis_shared_uber.cpp"
 		"OrbisPadWin.h"
 )
 
-sources_platform(ANDROID LINUX)
+sources_platform(ANDROID LINUX WEB)
 add_sources("CryInput_sdl_uber.cpp"
 	PROJECTS CryInput
 	SOURCE_GROUP "Linux"
@@ -132,7 +132,7 @@ elseif(APPLE)
 elseif(ANDROID)
 	target_include_directories( ${THIS_PROJECT} PRIVATE "${SDK_DIR}/SDL2/include/linux" "${SDK_DIR}/SDL2/include/SDL" )
 	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
-elseif(LINUX)
+elseif(LINUX OR WEB)
 	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
 elseif (WINDOWS)
 	target_link_libraries( ${THIS_PROJECT} PRIVATE dinput8 dxguid )

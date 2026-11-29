@@ -14,7 +14,7 @@
 	#include <mach/mach.h> // task_info
 #endif
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 	#include <sys/types.h> // required by mman.h
 	#include <sys/mman.h>  //mmap - virtual memory manager
 #endif
@@ -281,8 +281,10 @@ void* CCryMemoryManager::AllocPages(size_t size)
 
 	return CryModuleMemalign(size, PAGE_SIZE);
 
-#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 	ret = mmap(0, size, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
+	if (ret == MAP_FAILED)
+		return nullptr;
 #else
 
 	ret = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -305,7 +307,7 @@ void CCryMemoryManager::FreePages(void* p, size_t size)
 
 	CryModuleMemalignFree(p);
 
-#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 	#if defined(_DEBUG)
 	int ret = munmap(p, size);
 	CRY_ASSERT(ret == 0, "munmap returned error.");

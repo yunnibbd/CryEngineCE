@@ -267,7 +267,7 @@ void AddLoadLevel( IContextEstablisher * pEst, EContextViewState state, bool ** 
 	const bool bIsEditor = gEnv->IsEditor();
 	const bool bIsDedicated = gEnv->IsDedicated();
 	const ICVar* pAsyncLoad = gEnv->pConsole->GetCVar("g_asynclevelload");
-	const bool bAsyncLoad = pAsyncLoad && pAsyncLoad->GetIVal() > 0;
+	const bool bAsyncLoad = !CRY_PLATFORM_WEB && pAsyncLoad && pAsyncLoad->GetIVal() > 0;
 
 	if(!bIsEditor && !bIsDedicated && bAsyncLoad)
 	{
@@ -278,7 +278,7 @@ void AddLoadLevel( IContextEstablisher * pEst, EContextViewState state, bool ** 
 	else
 	{
 		const ICVar* pTimeSliced = gEnv->pConsole->GetCVar("g_levelLoadTimeSliced");
-		const bool isTimeSliced = pTimeSliced && pTimeSliced->GetIVal() > 0;
+		const bool isTimeSliced = CRY_PLATFORM_WEB || (pTimeSliced && pTimeSliced->GetIVal() > 0);
 
 		if (isTimeSliced)
 		{

@@ -25,7 +25,9 @@
 #include <malloc.h>
 #include <stdint.h>
 #include <sys/dir.h>
-#include <sys/io.h>
+#if !CRY_PLATFORM_WEB
+	#include <sys/io.h>
+#endif
 #include <fcntl.h>
 #include <sys/types.h>
 #include <sys/stat.h>

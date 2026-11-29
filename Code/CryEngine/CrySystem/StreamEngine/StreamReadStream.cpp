@@ -229,14 +229,19 @@ void CReadStream::Wait(int nMaxWaitMillis)
 
 	while (!m_bFinished && !m_bError)
 	{
+#if CRY_PLATFORM_WEB
+		m_pEngine->PumpWebIO();
+#endif
 		if (bNeedFinalize)
 		{
 			m_pEngine->MainThread_FinalizeIOJobs();
 		}
+#if !CRY_PLATFORM_WEB
 		if (!m_bFileRequestComplete)
 		{
 			CrySleep(5);
 		}
+#endif
 
 		if (nMaxWaitMillis > 0)
 		{

@@ -36,7 +36,7 @@
 // during development.  If automatic input grabbing support is off, then input
 // grabbing can be enforced by typing CTRL+ALT+G.
 
-	#if !defined(_DEBUG)
+	#if !defined(_DEBUG) && !CRY_PLATFORM_WEB
 		#define LINUXINPUT_AUTOGRAB 1
 		#define HIDE_MOUSE_POINTER
 	#else
@@ -297,7 +297,11 @@ void CSDLMouse::GrabInput()
 
 	if (m_bGrabInput)
 		return;
-	SDL_Window* pWindow = *static_cast<SDL_Window**>(m_pRenderer->GetHWND());
+#if CRY_PLATFORM_WEB
+	SDL_Window* pWindow = SDL_GetMouseFocus();
+#else
+	SDL_Window* pWindow = m_pRenderer ? *static_cast<SDL_Window**>(m_pRenderer->GetHWND()) : nullptr;
+#endif
 	if (!pWindow) return;
 	SDL_SetWindowGrab(pWindow, SDL_TRUE);
 
@@ -400,7 +404,13 @@ void CSDLMouse::UngrabInput()
 		return;
 	m_bGrabInput = false;
 
-	SDL_SetWindowGrab(*static_cast<SDL_Window**>(m_pRenderer->GetHWND()), SDL_FALSE);
+#if CRY_PLATFORM_WEB
+	SDL_Window* pWindow = SDL_GetMouseFocus();
+#else
+	SDL_Window* pWindow = m_pRenderer ? *static_cast<SDL_Window**>(m_pRenderer->GetHWND()) : nullptr;
+#endif
+	if (pWindow)
+		SDL_SetWindowGrab(pWindow, SDL_FALSE);
 	if (SDL_SetRelativeMouseMode(SDL_FALSE) != 0)
 		CryLogAlways("SDL: Could not unset relative mouse mode: %s", SDL_GetError());
 	SDL_ShowCursor(SDL_ENABLE);

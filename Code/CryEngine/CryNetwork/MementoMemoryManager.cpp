@@ -279,7 +279,7 @@ static void MMMDebugAddAlloc(void* p, size_t sz)
 {
 	PREVENT_ZERO_ALLOCS(sz);
 	#if !MMM_USE_BUCKET_ALLOCATOR
-	int pool = std::max((int)IntegerLog2_RoundUp(sz) - MMMDEBUG_FIRST_POOL, 0);
+	int pool = std::max((int)IntegerLog2_RoundUp(uint64(sz)) - MMMDEBUG_FIRST_POOL, 0);
 
 	if (pool < MMMDEBUG_NPOOLS)
 	{
@@ -297,7 +297,7 @@ static void MMMDebugRemoveAlloc(void* p, size_t sz)
 {
 	PREVENT_ZERO_ALLOCS(sz);
 	#if !MMM_USE_BUCKET_ALLOCATOR
-	int pool = std::max((int)IntegerLog2_RoundUp(sz) - MMMDEBUG_FIRST_POOL, 0);
+	int pool = std::max((int)IntegerLog2_RoundUp(uint64(sz)) - MMMDEBUG_FIRST_POOL, 0);
 
 	if (pool < MMMDEBUG_NPOOLS)
 	{
@@ -603,7 +603,7 @@ void CMementoMemoryManager::CMementoMemoryManagerAllocator::FreePtr(void* p, siz
 	#endif
 	}
 #else
-	int pool = std::max((int)IntegerLog2_RoundUp(sz) - FIRST_POOL, 0);
+	int pool = std::max((int)IntegerLog2_RoundUp(uint64(sz)) - FIRST_POOL, 0);
 
 	if (pool < NPOOLS)
 	{
@@ -682,7 +682,7 @@ void CMementoMemoryManager::CMementoMemoryManagerAllocator::InitHandleData(SHand
 	#endif
 	}
 #else
-	size_t szP2 = IntegerLog2_RoundUp(sz);
+	size_t szP2 = IntegerLog2_RoundUp(uint64(sz));
 	uint32 pool = std::max((int)szP2 - FIRST_POOL, 0);
 
 	if (pool < NPOOLS)

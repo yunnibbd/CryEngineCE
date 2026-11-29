@@ -871,8 +871,12 @@ void CSystem::ExternalUpdate()
 	m_accumulatedFrameTime += gEnv->pTimer->GetFrameTime();
 	++m_externalThreadFrameId;
 
+#if CRY_PLATFORM_WEB
+	InternalUpdate();
+#else
 	// If sleeping, wake up the audio thread to start processing requests again.
 	m_audioThreadWakeupEvent.Set();
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////
@@ -882,6 +886,19 @@ void CSystem::PushRequest(CRequest const& request)
 
 	if ((g_systemStates& ESystemStates::ImplShuttingDown) == ESystemStates::None)
 	{
+#if CRY_PLATFORM_WEB
+		if ((request.flags & ERequestFlags::ExecuteBlocking) != ERequestFlags::None)
+		{
+			ProcessRequests(m_requestQueue);
+			CRequest syncRequest(request);
+			syncRequest.status = ERequestStatus::Pending;
+			ProcessRequest(syncRequest);
+			const auto callbackFlags = ERequestFlags::CallbackOnAudioThread | ERequestFlags::CallbackOnExternalOrCallingThread;
+			if (syncRequest.status != ERequestStatus::Pending && (request.flags & callbackFlags) != ERequestFlags::None)
+				NotifyListener(syncRequest);
+			return;
+		}
+#endif
 		m_requestQueue.enqueue(request);
 
 		if ((request.flags & ERequestFlags::ExecuteBlocking) != ERequestFlags::None)

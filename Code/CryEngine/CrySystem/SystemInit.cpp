@@ -889,7 +889,12 @@ bool CSystem::InitializeEngineModule(const SSystemInitParams& startupParams, con
 	if (!CryCreateClassInstanceForInterface(moduleInterfaceId, pModule))
 	{
 		if (LoadDynamicLibrary(dllName, bQuitIfNotFound, true) == 0)
+		{
+#if CRY_PLATFORM_WEB
+			CryLogAlways("No linked factory for engine module %s", dllName);
+#endif
 			return false;
+		}
 
 		loadedLibrary = true;
 		CryCreateClassInstanceForInterface(moduleInterfaceId, pModule);
@@ -903,6 +908,9 @@ bool CSystem::InitializeEngineModule(const SSystemInitParams& startupParams, con
 	MEMSTAT_CONTEXT_FMT(EMemStatContextType::Other, "Initialize module: %s", pModule->GetFactory()->GetName());
 	if (!pModule->Initialize(m_env, startupParams))
 	{
+#if CRY_PLATFORM_WEB
+		CryLogAlways("Engine module %s reported an initialization failure", dllName);
+#endif
 		if (loadedLibrary)
 		{
 			pModule.reset();
@@ -1107,7 +1115,10 @@ bool CSystem::InitSchematyc(const SSystemInitParams& startupParams)
 	if (sys_SchematycPlugin == 0 || sys_SchematycPlugin == 1)
 	{
 		if (!InitializeEngineModule(startupParams, "CrySchematyc2", cryiidof<Schematyc2::IFramework>(), true))
+		{
+			CryLogAlways("Could not initialize CrySchematyc2 (sys_SchematycPlugin=%d)", sys_SchematycPlugin);
 			return false;
+		}
 
 		if (m_env.pSchematyc2 == nullptr)
 		{
@@ -1119,7 +1130,10 @@ bool CSystem::InitSchematyc(const SSystemInitParams& startupParams)
 	if (sys_SchematycPlugin == 0 || sys_SchematycPlugin == 2)
 	{
 		if (!InitializeEngineModule(startupParams, "CrySchematyc", cryiidof<ICrySchematycCore>(), true))
+		{
+			CryLogAlways("Could not initialize CrySchematyc (sys_SchematycPlugin=%d)", sys_SchematycPlugin);
 			return false;
+		}
 
 		if (m_env.pSchematyc == nullptr)
 		{
@@ -2552,7 +2566,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		m_pHmdManager = new CHmdManager();
 	}
 
-#if CRY_PLATFORM_DESKTOP
+#if CRY_PLATFORM_DESKTOP && !CRY_PLATFORM_WEB
 	#if !defined(_RELEASE)
 	bool isDaemonMode = (m_pCmdLine->FindArg(eCLAT_Pre, "daemon") != 0);
 	#else
@@ -3046,7 +3060,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		}
 		else
 		{
-#if CRY_PLATFORM_DESKTOP
+#if CRY_PLATFORM_DESKTOP && !CRY_PLATFORM_WEB
 			if (m_env.IsDedicated() && !isDaemonMode)
 			{
 				m_pNULLRenderAuxGeom = CNULLRenderAuxGeom::Create();

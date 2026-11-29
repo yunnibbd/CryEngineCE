@@ -38,17 +38,75 @@ CStreamingIOThread::CStreamingIOThread(CStreamEngine* pStreamEngine, EStreamSour
 
 	m_nReadCounter = 0;
 
+#if CRY_PLATFORM_WEB
+	m_nLastReadDiskOffset = 0;
+#else
 	if (!gEnv->pThreadManager->SpawnThread(this, name))
 	{
 		CryFatalError("Error spawning \"%s\" thread.", name);
 	}
+#endif
 }
 
 CStreamingIOThread::~CStreamingIOThread()
 {
 	SignalStopWork();
+#if !CRY_PLATFORM_WEB
 	gEnv->pThreadManager->JoinThread(this, eJM_Join);
+#endif
 }
+
+#if CRY_PLATFORM_WEB
+void CStreamingIOThread::Pump(uint32 requestBudget)
+{
+	if (m_bNeedReset)
+		ProcessReset();
+	if (m_bCancelThreadRequest || (m_bPaused && !m_bAbortReads))
+		return;
+	if (m_bNewRequests || !m_newFileRequests.empty())
+		ProcessNewRequests();
+	if (m_bNeedSorting)
+		SortRequests();
+
+	while (requestBudget-- && !m_fileRequestQueue.empty())
+	{
+		CAsyncIOFileRequest_TransferPtr request(m_fileRequestQueue.back());
+		m_fileRequestQueue.pop_back();
+		const bool urgent = request->IgnoreOutofTmpMem();
+		if (urgent)
+			--m_iUrgentRequests;
+
+		uint32 error = 0;
+		if (m_bAbortReads)
+			error = ERROR_ABORTED_ON_SHUTDOWN;
+		else if (!request->HasFailed())
+			error = request->m_bReadBegun ? request->ReadFileResume(this) : request->ReadFile(this);
+
+		if (error == ERROR_OUT_OF_MEMORY || error == ERROR_PREEMPTED)
+		{
+			request->SetPriority(estpPreempted);
+			if (urgent)
+				++m_iUrgentRequests;
+			m_fileRequestQueue.push_back(request.Relinquish());
+			m_bNewRequests = true;
+			return;
+		}
+		if (error == ERROR_MISSCHEDULED)
+		{
+			request->m_bSortKeyComputed = false;
+			AddRequest(&*request, false);
+			continue;
+		}
+		if (error)
+		{
+			request->SyncWithDecrypt();
+			request->SyncWithDecompress();
+			request->Failed(error);
+		}
+		CAsyncIOFileRequest::JobFinalize_Read(request, m_pStreamEngine->GetJobEngineState());
+	}
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 void CStreamingIOThread::AddRequest(CAsyncIOFileRequest* pRequest, bool bStartImmidietly)
@@ -627,7 +685,12 @@ void CStreamingIOThread::BeginReset()
 
 void CStreamingIOThread::EndReset()
 {
+#if CRY_PLATFORM_WEB
+	if (m_bNeedReset)
+		ProcessReset();
+#else
 	m_resetDoneEvent.Wait();
+#endif
 }
 //////////////////////////////////////////////////////////////////////////
 void CStreamingIOThread::RegisterFallbackIOThread(EStreamSourceMediaType mediaType, CStreamingIOThread* pIOThread)
@@ -697,17 +760,35 @@ CStreamingWorkerThread::CStreamingWorkerThread(CStreamEngine* pStreamEngine, con
 	m_bCancelThreadRequest = false;
 	m_bNeedsReset = false;
 
+#if !CRY_PLATFORM_WEB
 	if (!gEnv->pThreadManager->SpawnThread(this, name))
 	{
 		CryFatalError("Error spawning \"%s\" thread.", name);
 	}
+#endif
 }
 
 CStreamingWorkerThread::~CStreamingWorkerThread()
 {
 	SignalStopWork();
+#if !CRY_PLATFORM_WEB
 	gEnv->pThreadManager->JoinThread(this, eJM_Join);
+#endif
 }
+
+#if CRY_PLATFORM_WEB
+void CStreamingWorkerThread::Pump()
+{
+	CAsyncIOFileRequest_AutoPtr request;
+	while (!m_bCancelThreadRequest && !m_bNeedsReset && m_pQueue->TryPopRequest(request))
+	{
+		m_pStreamEngine->ReportAsyncFileRequestComplete(request);
+#ifdef STREAMENGINE_ENABLE_STATS
+		CryInterlockedDecrement(&m_pStreamEngine->GetStreamingStatistics().nCurrentAsyncCount);
+#endif
+	}
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 void CStreamingWorkerThread::ThreadEntry()
@@ -783,5 +864,9 @@ void CStreamingWorkerThread::BeginReset()
 
 void CStreamingWorkerThread::EndReset()
 {
+#if CRY_PLATFORM_WEB
+	m_bNeedsReset = false;
+#else
 	m_resetDoneEvent.Wait();
+#endif
 }

@@ -16,6 +16,8 @@ namespace ScreenResolution
   void InitialiseScreenResolutions()
   {
     #if CRY_PLATFORM_DESKTOP
+		if (!gEnv->pRenderer)
+			return;
 		
 		CryFixedStringT<16> format;
 

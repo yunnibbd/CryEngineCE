@@ -423,7 +423,7 @@ long long _atoi64(const char* str)
 #if !CRY_PLATFORM_ORBIS
 bool QueryPerformanceCounter(LARGE_INTEGER* counter)
 {
-	#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
+	#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB
 	// replaced gettimeofday
 	// http://fixunix.com/kernel/378888-gettimeofday-resolution-linux.html
 	timespec tv;
@@ -440,7 +440,7 @@ bool QueryPerformanceCounter(LARGE_INTEGER* counter)
 
 bool QueryPerformanceFrequency(LARGE_INTEGER* frequency)
 {
-	#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
+	#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB
 	// On Linux we'll use gettimeofday().  The API resolution is microseconds,
 	// so we'll report that to the caller.
 	frequency->u.LowPart = 1000000;
@@ -998,7 +998,7 @@ intptr_t _findfirst64(const char* pFileName, __finddata64_t* pFindData)
 			char d_name[MAX_PATH];
 			cry_strcpy(d_name, dirent.d_name);
 			// On Mac OS X Sometimes the \0 dilimeter does not get updated to the correct position.
-#if !(CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID)
+#if !(CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB)
 			d_name[dirent.d_namlen] = '\0';
 #endif
 			if (dirent.d_type == FS_TYPE_DIRECTORY)
@@ -1891,7 +1891,7 @@ int CryGetWritableDirectory(unsigned int nBufferLength, char* lpBuffer)
 #endif
 }
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB
 //////////////////////////////////////////////////////////////////////////
 void CrySetCurrentWorkingDirectory(const char* szWorkingDirectory)
 {
@@ -2947,7 +2947,7 @@ extern "C" int WrappedFclose(FILE* fp)
 
 #endif
 
-#if (CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE) && !defined(OutputDebugString)
+#if CRY_PLATFORM_POSIX && !defined(OutputDebugString)
 // WinAPI debug functions.
 DLL_EXPORT void OutputDebugString(const char* outputString)
 {

@@ -107,7 +107,7 @@ int CIOWrapper::FcloseEx(FILE* hFile)
 
 int64 CIOWrapper::FTell(FILE* hFile)
 {
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_POSIX
 	return (int64)ftell(hFile);
 #else
 	return _ftelli64(hFile);

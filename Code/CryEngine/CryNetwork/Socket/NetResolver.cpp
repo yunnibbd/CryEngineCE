@@ -286,6 +286,9 @@ void CResolverToStringVisitor::VisitVariant<stl::variant_size<TNetAddress>::valu
 
 TAddressString CNetAddressResolver::ToString(const TNetAddress& addr, float timeout)
 {
+#if CRY_PLATFORM_WEB
+	return ToNumericString(addr);
+#else
 	m_lock.Lock();
 	TAddressToNameCache::iterator iter = m_addressToNameCache.find(addr);
 	if (iter != m_addressToNameCache.end())
@@ -309,6 +312,7 @@ TAddressString CNetAddressResolver::ToString(const TNetAddress& addr, float time
 	CResolverToNumericStringVisitor visitor(fallback);
 	stl::visit(visitor, addr);
 	return fallback;
+#endif
 }
 
 TAddressString CNetAddressResolver::ToNumericString(const TNetAddress& addr)
@@ -378,7 +382,9 @@ bool CNetAddressResolver::SlowLookupName(TAddressString str, TNetAddressVec& add
 	}
 	else
 	{
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_WEB
+		return false;
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
 		char* end;
 		long portNum = strtol(port.c_str(), &end, 0);
 		if (portNum < 0 || portNum > 65535 || *end != 0)
@@ -758,16 +764,20 @@ bool ConvertAddr(const TNetAddress& addrIn, CRYSOCKADDR* pSockAddr, int* addrLen
 
 CNetAddressResolver::CNetAddressResolver() : m_die(false)
 {
+#if !CRY_PLATFORM_WEB
 	if (!gEnv->pThreadManager->SpawnThread(this, "NetAddressSolver"))
 	{
 		CryFatalError("Error spawning \"NetAddressSolver\" thread.");
 	}
+#endif
 }
 
 CNetAddressResolver::~CNetAddressResolver()
 {
+#if !CRY_PLATFORM_WEB
 	SignalStopWork();
 	gEnv->pThreadManager->JoinThread(this, eJM_Join);
+#endif
 }
 
 void CNetAddressResolver::ThreadEntry()
@@ -808,10 +818,14 @@ void CNetAddressResolver::SignalStopWork()
 CNameRequestPtr CNetAddressResolver::RequestNameLookup(const string& name)
 {
 	CNameRequestPtr pNR = new CNameRequest(name, m_lock, m_condOut);
+#if CRY_PLATFORM_WEB
+	pNR->Execute(this);
+#else
 	m_lock.Lock();
 	m_requests.push(&*pNR);
 	m_cond.Notify();
 	m_lock.Unlock();
+#endif
 	return pNR;
 }
 

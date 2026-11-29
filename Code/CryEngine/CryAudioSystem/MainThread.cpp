@@ -25,25 +25,35 @@ void CMainThread::SignalStopWork()
 ///////////////////////////////////////////////////////////////////////////
 void CMainThread::Activate()
 {
+#if CRY_PLATFORM_WEB
+	m_doWork = true;
+#else
 	if (!gEnv->pThreadManager->SpawnThread(this, "AudioMainThread"))
 	{
 		CryFatalError(R"(Error spawning "AudioMainThread" thread.)");
 	}
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////
 void CMainThread::Deactivate()
 {
 	SignalStopWork();
+#if !CRY_PLATFORM_WEB
 	gEnv->pThreadManager->JoinThread(this, eJM_Join);
+#endif
 }
 
 ///////////////////////////////////////////////////////////////////////////
 bool CMainThread::IsActive()
 {
+#if CRY_PLATFORM_WEB
+	return m_doWork;
+#else
 	// JoinThread returns true if thread is not running.
 	// JoinThread returns false if thread is still running
 	return !gEnv->pThreadManager->JoinThread(this, eJM_TryJoin);
+#endif
 }
 
 } // namespace CryAudio

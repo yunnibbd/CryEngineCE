@@ -1,3 +1,11 @@
+if(WEB)
+	add_library(sdl_mixer INTERFACE)
+	target_link_libraries(sdl_mixer INTERFACE SDL2)
+	target_compile_options(sdl_mixer INTERFACE "--use-port=sdl2_mixer:formats=ogg,mp3")
+	target_link_options(sdl_mixer INTERFACE "--use-port=sdl2_mixer:formats=ogg,mp3")
+	return()
+endif()
+
 start_sources()
 
 set(SDL_MIXER_SDK_DIR "${SDK_DIR}/SDL_mixer")

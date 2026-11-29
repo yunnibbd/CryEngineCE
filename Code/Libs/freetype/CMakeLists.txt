@@ -1,3 +1,10 @@
+if(WEB)
+	add_library(freetype INTERFACE)
+	target_compile_options(freetype INTERFACE "--use-port=freetype")
+	target_link_options(freetype INTERFACE "--use-port=freetype")
+	return()
+endif()
+
 start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"

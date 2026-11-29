@@ -1,0 +1,139 @@
+"""Compile CryFX-generated HLSL into the WebGPU shader library."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+
+
+PROFILES = {"vertex": "vs_6_0", "fragment": "ps_6_0", "compute": "cs_6_0"}
+BINDING_HEADER = re.compile(r"\s*\[(\d+)\]\[(\d+)\]:\s*")
+ENTRY_HEADER = "Entry Point = "
+
+
+def run_compiler(executable, arguments, shader):
+    result = subprocess.run([str(executable), *map(str, arguments)], text=True, capture_output=True)
+    if result.returncode:
+        details = "\n".join(filter(None, (result.stderr.strip(), result.stdout.strip())))
+        if "capability 'SampledBuffer'" in details or "capability 'ImageBuffer'" in details:
+            details += "\nUse a StructuredBuffer or RWStructuredBuffer in the Web technique, or select a technique without typed buffers."
+        raise ValueError(f"{shader}: {Path(executable).name} failed\n{details}")
+    return result.stdout
+
+
+def reflect_shader(output, shader):
+    entry = None
+    current_binding = None
+    bindings = []
+    for line in output.splitlines():
+        line = line.strip()
+        if line.startswith(ENTRY_HEADER):
+            if entry is not None:
+                raise ValueError(f"{shader}: Expected a single WGSL entry point")
+            entry = line[len(ENTRY_HEADER):]
+        elif match := BINDING_HEADER.fullmatch(line):
+            current_binding = {"group": int(match[1]), "binding": int(match[2])}
+            bindings.append(current_binding)
+        elif current_binding is not None and " = " in line:
+            key, value = line.split(" = ", 1)
+            current_binding[key] = value
+    if not entry:
+        raise ValueError(f"{shader}: Tint did not provide entry point reflection")
+    return entry, sorted(bindings, key=lambda binding: (binding["group"], binding["binding"]))
+
+
+def prepare_source(source, variant, staging, shader):
+    buffers = variant.get("structuredBuffers", [])
+    if not isinstance(buffers, list) or any(not isinstance(name, str) or not re.fullmatch(r"\w+", name, re.ASCII) for name in buffers):
+        raise ValueError(f"{shader}: Invalid structured buffer override")
+    if not buffers:
+        return source
+
+    text = source.read_text(encoding="utf-8-sig")
+    for name in buffers:
+        declaration = rf"\b(RW)?Buffer\s*<\s*(uint|int|float)\s*>\s*({re.escape(name)})\b"
+        text, count = re.subn(declaration, r"\1StructuredBuffer<\2> \3", text)
+        if count != 1:
+            raise ValueError(f"{shader}: Expected one scalar typed buffer named {name}")
+    adapted = staging / "variant.hlsl"
+    adapted.write_text(text, encoding="utf-8")
+    return adapted
+
+
+def compile_shaders(manifest, output, dxc, tint):
+    manifest = Path(manifest).resolve(strict=True)
+    output = Path(output).resolve()
+    values = json.loads(manifest.read_text(encoding="utf-8"))
+    if not isinstance(values, dict) or values.get("version") != 1 or not isinstance(values.get("shaders"), list):
+        raise ValueError(f"Invalid shader manifest {manifest}")
+    if not values["shaders"]:
+        raise ValueError(f"No shader variants in {manifest}")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    compiled = {}
+    with TemporaryDirectory(prefix="web-shaders-", dir=output.parent) as temporary:
+        staging = Path(temporary)
+        for variant in values["shaders"]:
+            if not isinstance(variant, dict) or any(
+                not isinstance(variant.get(field), str) or not variant[field]
+                for field in ("name", "source", "stage", "entry")
+            ):
+                raise ValueError("Each shader variant requires a name, source, stage and entry")
+            name = variant["name"]
+            shader = f"{variant.get('material', variant['source'])} / {variant.get('technique', name)}"
+            if name in compiled:
+                raise ValueError(f"Duplicate shader variant {name}")
+            profile = PROFILES.get(variant["stage"])
+            if profile is None:
+                raise ValueError(f"{shader}: WebGPU cannot compile the {variant['stage']} stage")
+
+            source = (manifest.parent / variant["source"]).resolve(strict=True)
+            web_source = prepare_source(source, variant, staging, shader)
+            spirv = staging / "variant.spv"
+            wgsl = staging / "variant.wgsl"
+            run_compiler(dxc, [
+                "-spirv", "-fspv-target-env=vulkan1.1", "-HV", "2018", "-T", profile, "-E", variant["entry"], "-Zpr",
+                "-fvk-t-shift", 128, "all", "-fvk-s-shift", 256, "all", "-fvk-u-shift", 384, "all",
+                "-I", source.parent, "-Fo", spirv, web_source,
+            ], shader)
+            reflection = run_compiler(tint, [
+                "--format", "wgsl", "--validate", "true", "--dump-inspector-bindings", "true", "-o", wgsl, spirv,
+            ], shader)
+            entry, bindings = reflect_shader(reflection, shader)
+            digest = hashlib.sha256(wgsl.read_bytes()).hexdigest()
+            file_name = f"{digest}.wgsl"
+            wgsl.replace(staging / file_name)
+            compiled[name] = {
+                "file": file_name, "entry": entry, "stage": variant["stage"], "bindings": bindings,
+                "material": variant.get("material", variant["source"]),
+                "technique": variant.get("technique", name),
+            }
+
+        index = staging / "shaders.json"
+        index.write_text(json.dumps({"version": 1, "shaders": compiled}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        output.mkdir(parents=True, exist_ok=True)
+        for module in staging.glob("*.wgsl"):
+            os.replace(module, output / module.name)
+        os.replace(index, output / index.name)
+    return len(compiled)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--dxc", required=True, type=Path)
+    parser.add_argument("--tint", required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        print(f"Compiled {compile_shaders(args.manifest, args.output, args.dxc, args.tint)} WebGPU shader variants")
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()

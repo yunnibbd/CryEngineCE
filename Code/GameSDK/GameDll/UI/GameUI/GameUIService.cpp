@@ -356,7 +356,7 @@ std::vector<SLevelEntry> EnumerateRuntimeLevels()
 {
 	std::vector<SLevelEntry> levels;
 	std::vector<std::string> levelIdentities;
-	ILevelSystem* const pLevelSystem = gEnv != nullptr && gEnv->pGameFramework != nullptr
+	ILevelSystem* const pLevelSystem = gEnv && gEnv->pGameFramework != nullptr
 		? gEnv->pGameFramework->GetILevelSystem() : nullptr;
 	if (pLevelSystem == nullptr)
 		return levels;
@@ -438,7 +438,7 @@ float ClampUnit(float value)
 
 IWeapon* GetClientWeapon()
 {
-	if (gEnv == nullptr || gEnv->pGameFramework == nullptr)
+	if (!gEnv || gEnv->pGameFramework == nullptr)
 		return nullptr;
 	IActor* const pActor = gEnv->pGameFramework->GetClientActor();
 	IItem* const pItem = pActor != nullptr ? pActor->GetCurrentItem() : nullptr;
@@ -460,7 +460,7 @@ CWeapon* GetInventoryWeapon(const IInventory& inventory, EntityId id)
 
 const char* GetClientWeaponClassName()
 {
-	if (gEnv == nullptr || gEnv->pGameFramework == nullptr)
+	if (!gEnv || gEnv->pGameFramework == nullptr)
 		return "";
 	IActor* const pActor = gEnv->pGameFramework->GetClientActor();
 	IItem* const pItem = pActor != nullptr ? pActor->GetCurrentItem() : nullptr;

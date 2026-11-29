@@ -46,8 +46,12 @@ class CEngineModule_CryInput : public IInputEngineModule
 	{
 		IInput* pInput = nullptr;
 
-		//Specific input systems only make sense in 'normal' mode when renderer is on
-		if (gEnv->pRenderer)
+#if CRY_PLATFORM_WEB
+		const bool hasInputWindow = initParams.hWnd != nullptr;
+#else
+		const bool hasInputWindow = gEnv->pRenderer != nullptr;
+#endif
+		if (hasInputWindow)
 		{
 #if defined(USE_DXINPUT)
 			pInput = new CDXInput(env.pSystem);

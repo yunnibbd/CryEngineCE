@@ -299,6 +299,10 @@ struct ICryGameUI : Cry::IEnginePlugin
 	// Submit between BeginFrame and EndFrame of the supplied renderer output.
 	virtual bool RenderCanvas(CanvasId canvas, const Vec2& clientSize, const SUIDisplayContext& output,
 	                          TUIRenderTargetHandle target = 0) = 0;
+#if CRY_PLATFORM_WEB
+	virtual bool RenderWebScreen(const Vec2& clientSize, const SUIDisplayContext& output, IUIRenderer& renderer) = 0;
+	virtual CanvasId GetWebTextInputRect(Vec2& position, Vec2& size) const = 0;
+#endif
 
 	// Position is a fraction of the host's client area, with origin at its top left.
 	// Fractions outside [0, 1] are valid when releasing a captured pointer.

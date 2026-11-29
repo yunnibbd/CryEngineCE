@@ -348,6 +348,7 @@ public:
 		menuFile->AddCommand("asset.toggle_browser");
 		menuFile->addSeparator();
 		menuFile->AddCommand("exporter.export_to_engine");
+		menuFile->AddCommand("project.package_web");
 		menuFile->AddCommand("exporter.export_occlusion_mesh");
 		menuFile->AddCommand("exporter.export_svogi_data");
 		menuFile->addSeparator();

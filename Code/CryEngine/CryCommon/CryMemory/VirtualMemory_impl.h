@@ -78,6 +78,39 @@ void CVirtualMemory::UnmapPages(void* pBase, size_t size)
 	VA_UNREGISTER_PAGE(pBase, size);
 }
 
+#elif CRY_PLATFORM_WEB
+
+const size_t CVirtualMemory::s_systemPageSize = 64 * 1024;
+
+bool CVirtualMemory::ValidateSystemPageSize()
+{
+	return true;
+}
+
+void* CVirtualMemory::ReserveAddressRange(size_t reserveSize, const char* usage, size_t alignment)
+{
+	void* pBase = nullptr;
+	const size_t pageAlignment = std::max(alignment, s_systemPageSize);
+	if (posix_memalign(&pBase, pageAlignment, Align(reserveSize, s_systemPageSize)) != 0)
+		return nullptr;
+	return pBase;
+}
+
+void CVirtualMemory::UnreserveAddressRange(void* pBase, size_t reservedSize, size_t alignment)
+{
+	free(pBase);
+}
+
+void CVirtualMemory::MapPages(void* pBase, size_t size)
+{
+	memset(pBase, 0, size);
+}
+
+void CVirtualMemory::UnmapPages(void* pBase, size_t size)
+{
+	// Wasm linear memory cannot decommit part of a live allocation.
+}
+
 #elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
 
 const size_t CVirtualMemory::s_systemPageSize = 4 * 1024;

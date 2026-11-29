@@ -463,7 +463,7 @@ void CUISettings::OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUs
 	}
 	else if (command == "Settings.SetStereoOutput")
 	{
-		if (gEnv != nullptr && gEnv->pConsole != nullptr)
+		if (gEnv && gEnv->pConsole != nullptr)
 		{
 			if (ICVar* const pStereoOutput = gEnv->pConsole->GetCVar("r_StereoOutput"))
 				pStereoOutput->Set(UISettingsMigration::ReadInteger(event, GameUI::Field::Mode));
@@ -471,7 +471,7 @@ void CUISettings::OnBusinessEvent(const GameUI::SBusinessEvent& event, void* pUs
 	}
 	else if (command == "Settings.SetWeaponCustomization")
 	{
-		if (gEnv != nullptr && gEnv->pConsole != nullptr)
+		if (gEnv && gEnv->pConsole != nullptr)
 		{
 			if (ICVar* const pAllowCustomization =
 				gEnv->pConsole->GetCVar("g_allowWeaponCustomisation"))

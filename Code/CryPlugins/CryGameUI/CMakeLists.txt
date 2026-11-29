@@ -1,4 +1,4 @@
-if (NOT PLUGIN_CRYGAMEUI OR NOT (WINDOWS OR LINUX) OR NOT OPTION_ENGINE OR OPTION_DEDICATED_SERVER)
+if (NOT PLUGIN_CRYGAMEUI OR NOT (WINDOWS OR LINUX OR WEB) OR NOT OPTION_ENGINE OR OPTION_DEDICATED_SERVER)
 	return()
 endif()
 
@@ -37,11 +37,15 @@ add_sources("NoUberFile"
 )
 end_sources()
 
-CryEngineModule(CryGameUI FORCE_SHARED PCH "Module/StdAfx.cpp" SOLUTION_FOLDER "CryPlugins")
+if (WEB)
+	CryEngineModule(CryGameUI PCH "Module/StdAfx.cpp" SOLUTION_FOLDER "CryPlugins")
+else()
+	CryEngineModule(CryGameUI FORCE_SHARED PCH "Module/StdAfx.cpp" SOLUTION_FOLDER "CryPlugins")
+endif()
 target_include_directories(${THIS_PROJECT} PRIVATE "Module")
 target_link_libraries(${THIS_PROJECT} PRIVATE freetype harfbuzz sheenbidi)
 if (WINDOWS)
 	target_link_libraries(${THIS_PROJECT} PRIVATE imm32)
-elseif(LINUX)
+elseif(LINUX OR WEB)
 	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
 endif()

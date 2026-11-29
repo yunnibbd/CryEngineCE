@@ -259,6 +259,10 @@ private:
 	void OnUnloadComplete(ILevelInfo* pLevel);
 
 	void    ScanFolder(const string& rootFolder, bool modFolder, const uint32 tag);
+	void    AddLevelInfo(const string& rootFolder, const char* pakName, bool modFolder, uint32 tag);
+#if CRY_PLATFORM_WEB
+	void    ScanWebLevels(uint32 tag);
+#endif
 	void    LogLoadingTime();
 	bool    LoadLevelInfo(CLevelInfo& levelInfo);
 

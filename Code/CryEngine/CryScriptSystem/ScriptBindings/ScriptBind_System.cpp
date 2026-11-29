@@ -552,7 +552,7 @@ int CScriptBind_System::GetLocalOSTime(IFunctionHandler* pH)
 {
 	SCRIPT_CHECK_PARAMETERS(0);
 	//! Get time.
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_POSIX
 	time_t long_time = time(NULL);
 	struct tm* newtime = localtime(&long_time); /* Convert to local time. */
 #else

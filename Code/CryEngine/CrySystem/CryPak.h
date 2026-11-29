@@ -362,7 +362,7 @@ public:
 	enum {g_nPseudoFileIdxOffset = 1};
 
 	// this defines which slash will be kept internally
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_POSIX
 	enum {g_cNativeSlash = '/', g_cNonNativeSlash = '\\'};
 #else
 	enum {g_cNativeSlash = '\\', g_cNonNativeSlash = '/'};

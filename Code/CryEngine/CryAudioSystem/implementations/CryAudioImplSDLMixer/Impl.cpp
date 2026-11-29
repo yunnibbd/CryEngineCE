@@ -46,7 +46,11 @@ namespace Impl
 namespace SDL_mixer
 {
 static string const s_regularAssetsPath = string(CRY_AUDIO_DATA_ROOT) + "/" + g_szImplFolderName + "/" + g_szAssetsFolderName + "/";
+#if CRY_PLATFORM_WEB
+constexpr int g_supportedFormats = MIX_INIT_MP3 | MIX_INIT_OGG;
+#else
 constexpr int g_supportedFormats = MIX_INIT_FLAC | MIX_INIT_MP3 | MIX_INIT_OGG | MIX_INIT_MID | MIX_INIT_OPUS | MIX_INIT_MOD;
+#endif
 constexpr int g_sampleRate = 48000;
 constexpr int g_bufferSize = 4096;
 static string s_localizedAssetsPath = "";
@@ -407,7 +411,7 @@ CImpl::CImpl()
 	m_memoryAlignment = 16;
 #elif CRY_PLATFORM_MAC
 	m_memoryAlignment = 16;
-#elif CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB
 	m_memoryAlignment = 16;
 #elif CRY_PLATFORM_IOS
 	m_memoryAlignment = 16;

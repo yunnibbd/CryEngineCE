@@ -164,7 +164,7 @@ public:
 			return false;
 		memcpy(TAllocator::template Resolve<uint8*>(pNewData),
 		       TAllocator::template Resolve<uint8*>(*pData), min(TAllocator::Item(*pData)->MemSize(), Size));
-		TAllocator::template Free(*pData);
+		TAllocator::Free(*pData);
 		*pData = pNewData;
 		return true;
 	}

@@ -15,7 +15,7 @@
 
 #include <CryCore/Platform/CryWindows.h>
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_POSIX
 struct EXCEPTION_POINTERS;
 #endif
 //! Limits the maximal number of functions in call stack.

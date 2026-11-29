@@ -562,6 +562,7 @@ void JobManager::CJobManager::Init(uint32 nSysMaxWorker)
 
 	m_Initialized = true;
 
+#if !CRY_PLATFORM_WEB
 	// initialize the backends for this platform
 	if (m_pThreadBackEnd)
 	{
@@ -572,6 +573,7 @@ void JobManager::CJobManager::Init(uint32 nSysMaxWorker)
 		}
 	}
 	if (m_pBlockingBackEnd)    m_pBlockingBackEnd->Init(1);
+#endif
 }
 
 bool JobManager::CJobManager::InvokeAsJob(const JobManager::TJobHandle cJobHandle) const
@@ -582,6 +584,10 @@ bool JobManager::CJobManager::InvokeAsJob(const JobManager::TJobHandle cJobHandl
 
 bool JobManager::CJobManager::InvokeAsJob(const char* cpJobName) const
 {
+#if CRY_PLATFORM_WEB
+	// Browser builds run jobs on the calling thread until a worker backend is enabled.
+	return false;
+#else
 #if !defined(_RELEASE) // job filtering is only supported in non-release builds
 	// try to find the jobname in the job filter list
 	IF (m_pJobFilter, 0)
@@ -597,6 +603,7 @@ bool JobManager::CJobManager::InvokeAsJob(const char* cpJobName) const
 #endif
 
 	return m_nJobSystemEnabled != 0;
+#endif
 }
 
 uint32 JobManager::CJobManager::GetWorkerThreadId() const

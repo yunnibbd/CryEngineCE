@@ -81,6 +81,8 @@
 
 	#if CRY_PLATFORM_WINDOWS && !defined(DXGI_FORMAT_DEFINED)
 		#include <dxgiformat.h> // DX10+ formats.
+	#elif CRY_PLATFORM_WEB
+		#include <CryRenderer/DXGIFormat.h>
 	#endif
 
 namespace CImageExtensionHelper

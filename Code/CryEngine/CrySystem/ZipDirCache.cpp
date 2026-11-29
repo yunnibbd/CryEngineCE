@@ -224,7 +224,7 @@ ZipDir::ErrorEnum ZipDir::Cache::ReadFile(FileEntry* pFileEntry, void* pCompress
 			int64 nSeekRes = ZipDir::FSeek(&m_zipFile, nFileOffset + pFileEntry->nFileDataOffset, SEEK_SET);
 			if (nSeekRes)
 			{
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 				int errnoVal = errno;
 #elif !CRY_PLATFORM_ORBIS
 				int errnoVal = *_errno();
@@ -246,7 +246,7 @@ ZipDir::ErrorEnum ZipDir::Cache::ReadFile(FileEntry* pFileEntry, void* pCompress
 			int64 nReadRes = ZipDir::FRead(&m_zipFile, pBuffer, (size_t)nFileReadSize, 1);
 			if (nReadRes != 1)
 			{
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 				int errnoVal = errno;
 #elif !CRY_PLATFORM_ORBIS
 				int errnoVal = *_errno();

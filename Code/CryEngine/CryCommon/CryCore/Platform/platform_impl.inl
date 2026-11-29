@@ -367,7 +367,12 @@ void CryFindRootFolderAndSetAsCurrentWorkingDirectory()
 #endif
 }
 
-#if CRY_PLATFORM_WINAPI || CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_WEB
+void CryFindEngineRootFolder(unsigned int engineRootPathSize, char* szEngineRootPath)
+{
+	cry_strcpy(szEngineRootPath, engineRootPathSize, "/game/");
+}
+#elif CRY_PLATFORM_WINAPI || CRY_PLATFORM_LINUX
 //////////////////////////////////////////////////////////////////////////
 void CryFindEngineRootFolder(unsigned int engineRootPathSize, char* szEngineRootPath)
 {
@@ -457,7 +462,7 @@ EQuestionResult CryMessageBox(const char* szText, const char* szCaption, EMessag
 		return gEnv->pSystem->GetUserCallback()->ShowMessage(szText, szCaption, type);
 	}
 
-#if !defined(CRY_PLATFORM_MOBILE) && !defined(CRY_PLATFORM_LINUX)
+#if !defined(CRY_PLATFORM_MOBILE) && !defined(CRY_PLATFORM_LINUX) && !defined(CRY_PLATFORM_WEB)
 	// Invoke platform-specific implementation
 	EQuestionResult result = CryMessageBoxImpl(szText, szCaption, type);
 #else

@@ -532,6 +532,8 @@ const char* CThreadConfigManager::IdentifyPlatform()
 	return "linux";
 #elif defined(APPLE)
 	return "mac";
+#elif CRY_PLATFORM_WEB
+	return "web";
 #elif defined(WIN32) || defined(WIN64)
 	return "pc";
 #else

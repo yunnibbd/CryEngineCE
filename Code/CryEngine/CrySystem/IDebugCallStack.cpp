@@ -26,7 +26,7 @@ IDebugCallStack::IDebugCallStack() : m_bIsFatalError(false), m_postBackupProcess
 
 }
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_WEB
 IDebugCallStack* IDebugCallStack::instance()
 {
 	static IDebugCallStack sInstance;
@@ -57,7 +57,7 @@ const char* IDebugCallStack::TranslateExceptionCode(DWORD dwExcept)
 {
 	switch (dwExcept)
 	{
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_WINAPI
 	case EXCEPTION_ACCESS_VIOLATION:
 		return "EXCEPTION_ACCESS_VIOLATION";
 		break;
@@ -184,7 +184,7 @@ void IDebugCallStack::PutVersion(char* str)
 		}
 	}
 
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_DURANGO && !CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_WINDOWS
 	GetModuleFileNameA(NULL, s, sizeof(s));
 	strcat(str, "Executable: ");
 	strcat(str, s);

@@ -157,7 +157,7 @@ void CSystem::LogVersion()
 	CryLogAlways("Built on " __DATE__ " " __TIME__);
 	CryLogAlways("Built for: %s Version: 0x%08zx", GetPlatformDescription(), GetPlatformVersion());
 	CryLogAlways("Command Line: %s", m_pCmdLine->GetCommandLine());
-#if !CRY_PLATFORM_LINUX && !CRY_PLATFORM_ANDROID && !CRY_PLATFORM_APPLE && !CRY_PLATFORM_DURANGO && !CRY_PLATFORM_ORBIS
+#if CRY_PLATFORM_WINDOWS
 	GetModuleFileName(NULL, s, sizeof(s));
 	CryLogAlways("Executable: %s", s);
 #endif

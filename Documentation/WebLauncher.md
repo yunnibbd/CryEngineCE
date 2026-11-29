@@ -1,0 +1,50 @@
+# WebLauncher
+
+WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. The current WebGPU path draws screen canvases. Full 3D scene rendering and in-level gameplay are still under development.
+
+## Build and package
+
+Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. Set `CRY_EMSCRIPTEN_ROOT` to the installed Emscripten compiler directory, or activate `emsdk` before configuring. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.
+
+For GameSDK, configure from the engine root. For a standalone C++ game, configure from the project's `Code` directory with `OPTION_ENGINE=ON` and `CRYENGINE_DIR` set to the engine root. Use the regular engine SDK configuration for the C++ dependencies.
+
+| CMake setting | Value |
+| --- | --- |
+| `CRY_WEB_COOKED_RESOURCES` | Directory containing `config.pak`, the engine pak and cooked game assets |
+| `CRY_WEB_PACKAGE_LAYOUT` | JSON file describing the startup group, dependencies and level packages |
+| `CRY_WEB_STARTUP_BUDGET` | Maximum startup resource bytes, 64 MiB by default |
+| `CRY_WEB_RESIDENT_BUDGET` | Maximum loaded resource bytes, 512 MiB by default |
+| `CRY_WEB_SHADER_MANIFEST` | JSON index of CryFX-generated HLSL variants for the WebGPU shaders |
+| `CRY_WEB_DXC` and `CRY_WEB_TINT` | Paths to the host executables if they are outside `PATH` |
+
+Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, **File → Package Web Build…** runs the same target for a selected CMake build directory. Use **Export to Engine** to prepare level paks before packaging.
+
+Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The package includes a dedicated worker for download and checksum validation. User data is stored in IndexedDB by deployment origin and directory.
+
+## Resource layout
+
+The layout uses resource paths relative to the cooked directory. Its `levels` keys identify cooked level directories. Each referenced group must include the corresponding `level.pak`, directly or through a dependency.
+
+```json
+{
+  "version": 1,
+  "startup": "menu",
+  "launchArguments": ["-skiprenderer"],
+  "groups": {
+    "menu": { "assets": ["config.pak", "engine/engine.pak", "assets/data.pak"] },
+    "example": {
+      "dependencies": ["menu"],
+      "assets": ["assets/levels/example/level.pak", "assets/levels/example/terraintexture.pak"]
+    }
+  },
+  "levels": { "assets/levels/example": "example" }
+}
+```
+
+The example enables the screen-canvas preview through `-skiprenderer`. A `pakSubsets` entry can generate a smaller pak from a large cooked archive by selecting its members with glob patterns. Pass those smaller paks in the startup group and reserve the full assets for the levels that use them.
+
+If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
+
+## Shader compilation
+
+Use the host ShaderCacheGen and `r_ShadersDebug=2` to obtain the CryFX-generated shader sources. Each entry in the Web shader manifest has a `name`, `source`, `stage` and `entry`. Optional `material` and `technique` names identify the original selection in diagnostics. The `WebShaders` target builds the corresponding WGSL modules and records the binding layout. The packager includes that index and its referenced modules.

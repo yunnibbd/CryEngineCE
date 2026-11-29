@@ -925,7 +925,7 @@ inline void __cas_new_head(_ListElem* volatile* __free_list, _ListElem* __new_he
 		__old_head = *__free_list;
 		__new_head->_M_next = __old_head;
 	}
-	while (!Node_Alloc_Lock<__threads, __size>::ATOMIC_CAS((LONG volatile*)__free_list, (LONG)__new_head, (LONG)__old_head));
+	while (!Node_Alloc_Lock<__threads, __size>::ATOMIC_CAS_PTR(reinterpret_cast<void* volatile*>(__free_list), __new_head, __old_head));
 }
 
 template<class _ListElem, bool __threads, int __size>
@@ -937,7 +937,7 @@ inline void __cas_new_head_block(_ListElem* volatile* __free_list, _ListElem* __
 		__old_head = *__free_list;
 		__new_head->_M_Block_next = __old_head;
 	}
-	while (!Node_Alloc_Lock<__threads, __size>::ATOMIC_CAS((LONG volatile*)__free_list, (LONG)__new_head, (LONG)__old_head));
+	while (!Node_Alloc_Lock<__threads, __size>::ATOMIC_CAS_PTR(reinterpret_cast<void* volatile*>(__free_list), __new_head, __old_head));
 }
 
 template<EAllocFreeType _alloc, bool __threads, int _Size>
@@ -1105,13 +1105,13 @@ char* node_alloc<_alloc, __threads, _Size >::_S_chunk_alloc(size_t _p_size,
 
 	//We get the first available free block:
 	_Mem_block* __pblock;
-	LONG volatile* pMemBlock = alias_cast<LONG volatile*>(&_S_free_mem_blocks);
+	void* volatile* pMemBlock = reinterpret_cast<void* volatile*>(&_S_free_mem_blocks);
 
 	do
 	{
 		__pblock = _S_free_mem_blocks;
 	}
-	while (__pblock != 0 && !Node_Alloc_Lock<__threads, _Size>::ATOMIC_CAS(pMemBlock, (LONG)__pblock->_M_next, (LONG)__pblock));
+	while (__pblock != 0 && !Node_Alloc_Lock<__threads, _Size>::ATOMIC_CAS_PTR(pMemBlock, __pblock->_M_next, __pblock));
 
 	if (__pblock != 0)
 	{
@@ -1426,7 +1426,7 @@ void node_alloc<_alloc, __threads, _Size >::_S_freememblocks_delete_inside(int n
 			break;
 		}
 	}
-	while (Node_Alloc_Lock<__threads, _Size>::ATOMIC_CAS((LONG volatile*)__pList, (LONG)__r->_M_next, (LONG)__r));
+	while (Node_Alloc_Lock<__threads, _Size>::ATOMIC_CAS_PTR(reinterpret_cast<void* volatile*>(__pList), __r->_M_next, __r));
 
 	_Mem_block* __pcur = __REINTERPRET_CAST(_Mem_block*, *__pList), * __pnext, * __pfirst;
 	__pfirst = __pcur;

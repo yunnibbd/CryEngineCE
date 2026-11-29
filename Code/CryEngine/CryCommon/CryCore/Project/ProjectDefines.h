@@ -104,7 +104,9 @@ extern void SliceAndSleep(const char* pFunc, int line);
 	#define CAPTURE_REPLAY_LOG 0
 #endif
 
-#define USE_GLOBAL_BUCKET_ALLOCATOR
+#if !CRY_PLATFORM_WEB
+	#define USE_GLOBAL_BUCKET_ALLOCATOR
+#endif
 
 #define OLD_VOICE_SYSTEM_DEPRECATED
 

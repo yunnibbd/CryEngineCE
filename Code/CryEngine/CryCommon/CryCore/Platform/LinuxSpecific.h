@@ -31,7 +31,11 @@
 #include <arpa/inet.h>
 #include <vector>
 #include <string>
-#include <linux/version.h>
+#if CRY_PLATFORM_WEB
+	#include <emscripten/version.h>
+#else
+	#include <linux/version.h>
+#endif
 
 typedef const void* LPCVOID;
 typedef void* LPVOID;
@@ -226,7 +230,11 @@ typedef struct in_addr_windows
 //#define __TIMESTAMP__ __DATE__" "__TIME__
 
 // function renaming
-#define _finite   __finite
+#if CRY_PLATFORM_WEB
+	#define _finite std::isfinite
+#else
+	#define _finite __finite
+#endif
 #define _isnan    isnan
 #define stricmp   strcasecmp
 #define _stricmp  strcasecmp
@@ -506,10 +514,18 @@ inline constexpr typename std::enable_if<Detail::SIsFlagEnum<TEnum>::value, TEnu
 
 inline constexpr size_t GetPlatformVersion()
 {
+	#if CRY_PLATFORM_WEB
+	return (__EMSCRIPTEN_MAJOR__ << 16) | (__EMSCRIPTEN_MINOR__ << 8) | __EMSCRIPTEN_TINY__;
+	#else
 	return LINUX_VERSION_CODE;
+	#endif
 }
 
 inline constexpr const char* GetPlatformDescription()
 {
+	#if CRY_PLATFORM_WEB
+	return "WebAssembly";
+	#else
 	return "Linux";
+	#endif
 }

@@ -624,6 +624,10 @@ private:
 	bool                     m_bAllowSave;
 	bool                     m_bAllowLoad;
 	string*                  m_nextFrameCommand;
+#if CRY_PLATFORM_WEB
+	string                   m_webLevelPath;
+	string                   m_webMapCommand;
+#endif
 	string*                  m_connectServer;
 
 #if !defined(_RELEASE)

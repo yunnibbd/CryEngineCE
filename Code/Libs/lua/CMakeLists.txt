@@ -70,6 +70,9 @@ end_sources()
 
 CryEngineStaticModule(lua SOLUTION_FOLDER "Libs")
 target_include_directories(${THIS_PROJECT} INTERFACE "${SDK_DIR}/Lua/src" )
+if (WEB)
+	target_compile_options(${THIS_PROJECT} PRIVATE -fms-extensions)
+endif()
 
 if (WINDOWS)
 	CryConsoleApplication(LuaCompiler SOLUTION_FOLDER "Libs")

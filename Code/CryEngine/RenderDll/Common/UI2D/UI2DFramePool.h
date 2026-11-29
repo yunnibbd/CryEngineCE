@@ -9,7 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
-class CUI2DFramePool final : public IUIRenderer
+class CUI2DFramePool : public IUIRenderer
 {
 public:
 	struct SReadView

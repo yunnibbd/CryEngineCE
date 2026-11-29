@@ -388,11 +388,28 @@ void UpdateIOThreadStats(
 }
 #endif
 
+#if CRY_PLATFORM_WEB
+void CStreamEngine::PumpWebIO()
+{
+	constexpr uint32 requestsPerQueue = 8;
+	for (const auto& thread : m_pThreadIO)
+	{
+		if (thread)
+			thread->Pump(requestsPerQueue);
+	}
+	for (const auto& thread : m_asyncCallbackThreads)
+		thread->Pump();
+}
+#endif
+
 void CStreamEngine::Update(uint32 nUpdateTypesBitmask)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_SYSTEM);
 	MEMSTAT_CONTEXT(EMemStatContextType::Other, "CStreamEngine::Update");
 
+#if CRY_PLATFORM_WEB
+	PumpWebIO();
+#endif
 	// Dispatch completed callbacks.
 	MainThread_FinalizeIOJobs(nUpdateTypesBitmask);
 }
@@ -405,6 +422,9 @@ void CStreamEngine::Update()
 {
 	CRY_PROFILE_FUNCTION(PROFILE_SYSTEM);
 
+#if CRY_PLATFORM_WEB
+	PumpWebIO();
+#endif
 	// Dispatch completed callbacks.
 	MainThread_FinalizeIOJobs();
 
@@ -556,8 +576,10 @@ void CStreamEngine::UpdateAndWait(bool bAbortAll)
 		Update();
 		// If a stream finishes while Update is running, it will not be finalized until the next Update call.
 		// It can therefore happen that there are finished streams already, in which case we don't need to wait.
+#if !CRY_PLATFORM_WEB
 		if(m_finishedStreams.empty() && !m_streams.empty())
 			CrySleep(10);
+#endif
 	}
 
 	if (bAbortAll)
