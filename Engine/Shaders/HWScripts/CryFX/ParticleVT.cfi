@@ -43,10 +43,23 @@ cbuffer ParticleParamsCB : register (b4)
 	} particleParams;
 };
 
+// Particle stream vectors are tightly packed on the CPU (12 bytes per Vec3).
+struct SParticleVector
+{
+	float x;
+	float y;
+	float z;
+};
+
+float3 LoadParticleVector(SParticleVector v)
+{
+	return float3(v.x, v.y, v.z);
+}
+
 struct SParticleAxes
 {
-	float3 XAxis;
-	float3 YAxis;
+	SParticleVector XAxis;
+	SParticleVector YAxis;
 };
 
 struct SParticleColorST
@@ -57,7 +70,7 @@ struct SParticleColorST
 
 struct SParticlePosition
 {
-	float3 position;
+	SParticleVector position;
 };
 
 StructuredBuffer<SParticlePosition>    positionsSRV   : register(t35);

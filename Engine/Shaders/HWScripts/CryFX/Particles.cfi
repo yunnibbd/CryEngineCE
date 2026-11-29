@@ -339,11 +339,11 @@ OutputVS ParticlePulledVS(uint vertID : SV_VertexID)
 #if %_RT_SPRITE
 	const uint particleId = (vertID>>2) + particleInstance.vertexOffset;
 
-	float4 Position = float4(positionsSRV[particleId].position, 1.0);
+	float4 Position = float4(LoadParticleVector(positionsSRV[particleId].position), 1.0);
 
 	app2vertParticleGeneral IN = (app2vertParticleGeneral)0;
-	IN.XAxis = axesSRV[particleId].XAxis;
-	IN.YAxis = axesSRV[particleId].YAxis;
+	IN.XAxis = LoadParticleVector(axesSRV[particleId].XAxis);
+	IN.YAxis = LoadParticleVector(axesSRV[particleId].YAxis);
 	IN.Color = UintToFloat4(colorSTsSRV[particleId].Color);
 	IN.baseTC = UintToFloat4(colorSTsSRV[particleId].baseTC);
 
@@ -359,10 +359,10 @@ OutputVS ParticlePulledVS(uint vertID : SV_VertexID)
 	const bool isOdd    = vertID & 1;
 	const uint offset   = (isDegen && isOdd) ? 1 : 0;
 
-	float4 Position = float4(positionsSRV[vertexId+offset].position, 1.0);
+	float4 Position = float4(LoadParticleVector(positionsSRV[vertexId+offset].position), 1.0);
 	app2vertParticleGeneral IN = (app2vertParticleGeneral)0;
-	IN.XAxis = axesSRV[vertexId+offset].XAxis;
-	IN.YAxis = axesSRV[vertexId+offset].YAxis;
+	IN.XAxis = LoadParticleVector(axesSRV[vertexId+offset].XAxis);
+	IN.YAxis = LoadParticleVector(axesSRV[vertexId+offset].YAxis);
 	IN.Color = UintToFloat4(colorSTsSRV[vertexId+offset].Color);
 	IN.baseTC = UintToFloat4(colorSTsSRV[vertexId+offset].baseTC);
 
@@ -449,9 +449,9 @@ ParticleHSInput ParticlePulledTessVS(uint vertID : SV_VertexID)
     const uint vertexOther = segment + 1 - end + particleInstance.vertexOffset;
     const bool isDegen = (colorSTsSRV[vertexId].baseTC | colorSTsSRV[vertexOther].baseTC) & 0x10000;
 
-    OUT.Position = float4(positionsSRV[vertexId].position, 1.0);
-    OUT.VSIn.XAxis = axesSRV[vertexId].XAxis;
-    OUT.VSIn.YAxis = axesSRV[vertexId].YAxis;
+    OUT.Position = float4(LoadParticleVector(positionsSRV[vertexId].position), 1.0);
+    OUT.VSIn.XAxis = LoadParticleVector(axesSRV[vertexId].XAxis);
+    OUT.VSIn.YAxis = LoadParticleVector(axesSRV[vertexId].YAxis);
     OUT.VSIn.Color = UintToFloat4(colorSTsSRV[vertexId].Color);
     OUT.VSIn.baseTC = UintToFloat4(colorSTsSRV[vertexId].baseTC);
 
