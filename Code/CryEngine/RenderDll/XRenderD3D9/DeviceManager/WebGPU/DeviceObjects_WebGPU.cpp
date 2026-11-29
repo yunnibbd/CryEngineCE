@@ -126,7 +126,10 @@ void CDeviceObjectFactory::AllocateNullResources()
 {
 	D3DBuffer* buffer = nullptr;
 	if (SUCCEEDED(CreateBuffer(256, 1, 0, BIND_CONSTANT_BUFFER | BIND_SHADER_RESOURCE, &buffer)))
+	{
+		buffer->isNullBuffer = true;
 		m_NullResources[D3D11_RESOURCE_DIMENSION_BUFFER] = buffer;
+	}
 	for (auto dimension : {wgpu::TextureDimension::e1D, wgpu::TextureDimension::e2D, wgpu::TextureDimension::e3D})
 	{
 		wgpu::TextureDescriptor desc{};

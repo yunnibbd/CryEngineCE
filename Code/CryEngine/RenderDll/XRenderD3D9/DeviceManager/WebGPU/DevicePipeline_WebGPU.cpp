@@ -205,32 +205,55 @@ bool CResourceSet::UpdateImpl(const CDeviceResourceSetDesc& desc, CDeviceResourc
 	return true;
 }
 
-CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc& pso)
+struct CGraphicsPSO::SPipelineState
 {
-	m_variants.clear();
-	m_variantDesc.reset();
-	if (pso.m_bDynamicDepthBias || pso.m_PrimitiveType == eptTriangleStrip || pso.m_PrimitiveType == eptLineStrip)
-		m_variantDesc.reset(new CDeviceGraphicsPSODesc(pso));
-	return Build(pso, 0, 0, 0, wgpu::IndexFormat::Uint16);
-}
+	wgpu::RenderPipelineDescriptor desc{};
+	wgpu::FragmentState fragment{};
+	wgpu::DepthStencilState depth{};
+	std::array<wgpu::ColorTargetState, CDeviceRenderPassDesc::MaxRendertargetCount> targets{};
+	std::array<wgpu::BlendState, CDeviceRenderPassDesc::MaxRendertargetCount> blends{};
+	std::vector<std::vector<wgpu::VertexAttribute>> attributes;
+	std::vector<wgpu::VertexBufferLayout> buffers;
+	bool dynamicDepthBias = false;
+};
+
+CGraphicsPSO::CGraphicsPSO() = default;
+CGraphicsPSO::~CGraphicsPSO() = default;
 
 wgpu::RenderPipeline CGraphicsPSO::GetPipeline(float bias, float slope, float clamp, wgpu::IndexFormat format) const
 {
-	if (!m_variantDesc) return pipeline;
-	if (!m_variantDesc->m_bDynamicDepthBias) bias = slope = clamp = 0;
-	if (m_variantDesc->m_PrimitiveType != eptTriangleStrip && m_variantDesc->m_PrimitiveType != eptLineStrip)
+	if (!m_variantState) return pipeline;
+	if (!m_variantState->dynamicDepthBias) bias = slope = clamp = 0;
+	const bool strip = m_variantState->desc.primitive.stripIndexFormat != wgpu::IndexFormat::Undefined;
+	if (!strip)
 		format = wgpu::IndexFormat::Uint16;
 	if (bias == 0 && slope == 0 && clamp == 0 && format == wgpu::IndexFormat::Uint16) return pipeline;
 	const auto key = std::make_tuple(bias, slope, clamp, format);
 	auto it = m_variants.find(key);
 	if (it != m_variants.end()) return it->second;
-	CGraphicsPSO variant;
-	variant.Build(*m_variantDesc, bias, slope, clamp, format);
-	return m_variants.emplace(key, variant.pipeline).first->second;
+	auto desc = m_variantState->desc;
+	auto depth = m_variantState->depth;
+	if (m_variantState->dynamicDepthBias && desc.depthStencil)
+	{
+		depth.depthBias = int32(bias);
+		depth.depthBiasSlopeScale = slope;
+		depth.depthBiasClamp = clamp;
+		desc.depthStencil = &depth;
+	}
+	if (strip)
+		desc.primitive.stripIndexFormat = format;
+	return m_variants.emplace(key, CDevice::GetInstance().GetDevice().CreateRenderPipeline(&desc)).first->second;
 }
 
-CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Build(const CDeviceGraphicsPSODesc& pso, float bias, float slope, float clamp, wgpu::IndexFormat indexFormat)
+CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc& pso)
 {
+	m_variants.clear();
+	m_variantState.reset();
+	SPipelineState local;
+	if (pso.m_bDynamicDepthBias || pso.m_PrimitiveType == eptTriangleStrip || pso.m_PrimitiveType == eptLineStrip)
+		m_variantState.reset(new SPipelineState());
+	auto& state = m_variantState ? *m_variantState : local;
+	state.dynamicDepthBias = pso.m_bDynamicDepthBias;
 	m_isValid = false;
 	++m_updateCount;
 	vertexSlots.clear();
@@ -247,14 +270,15 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Build(const CDeviceGraphicsPSODesc
 	if (!vertex) return EInitResult::Failure;
 	vs = &vertex->variant;
 	ps = pixel ? &pixel->variant : nullptr;
-	wgpu::RenderPipelineDescriptor desc{};
+	auto& desc = state.desc;
+	desc.label = ps ? ps->entry.c_str() : vs->entry.c_str();
 	desc.vertex.module = vs->shader;
 	desc.vertex.entryPoint = vs->entry.c_str();
 	desc.primitive.topology = Topology(pso.m_PrimitiveType);
 	if (desc.primitive.topology == wgpu::PrimitiveTopology::Undefined)
 		return EInitResult::ErrorShadersAndTopologyCombination;
 	if (pso.m_PrimitiveType == eptTriangleStrip || pso.m_PrimitiveType == eptLineStrip)
-		desc.primitive.stripIndexFormat = indexFormat;
+		desc.primitive.stripIndexFormat = wgpu::IndexFormat::Uint16;
 	D3D11_RASTERIZER_DESC raster;
 	D3D11_BLEND_DESC blend;
 	D3D11_DEPTH_STENCIL_DESC depth;
@@ -263,8 +287,8 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Build(const CDeviceGraphicsPSODesc
 	desc.primitive.cullMode = raster.CullMode == D3D11_CULL_NONE ? wgpu::CullMode::None :
 		(raster.CullMode == D3D11_CULL_FRONT ? wgpu::CullMode::Front : wgpu::CullMode::Back);
 
-	std::vector<std::vector<wgpu::VertexAttribute>> attributes;
-	std::vector<wgpu::VertexBufferLayout> buffers;
+	auto& attributes = state.attributes;
+	auto& buffers = state.buffers;
 	if (pso.m_VertexFormat != EDefaultInputLayouts::Empty && pso.m_VertexFormat != EDefaultInputLayouts::Unspecified)
 	{
 		auto* inst = static_cast<CHWShader_D3D::SHWSInstance*>(shaders[eHWSC_Vertex].pHwShaderInstance);
@@ -301,9 +325,11 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Build(const CDeviceGraphicsPSODesc
 	desc.vertex.bufferCount = buffers.size();
 	desc.vertex.buffers = buffers.data();
 	auto& pass = *pso.m_pRenderPass;
-	std::array<wgpu::ColorTargetState, CDeviceRenderPassDesc::MaxRendertargetCount> targets{};
-	std::array<wgpu::BlendState, CDeviceRenderPassDesc::MaxRendertargetCount> blends{};
-	wgpu::FragmentState fs{};
+	if (!pass.m_pDepthStencilView && (!ps || !pass.m_RenderTargetCount))
+		return EInitResult::Failure;
+	auto& targets = state.targets;
+	auto& blends = state.blends;
+	auto& fs = state.fragment;
 	if (ps)
 	{
 		fs.module = ps->shader;
@@ -328,15 +354,15 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Build(const CDeviceGraphicsPSODesc
 			desc.multisample.count = static_cast<CTexture*>(view->resource.get())->texture.GetSampleCount();
 		}
 	}
-	wgpu::DepthStencilState ds{};
+	auto& ds = state.depth;
 	if (auto* view = pass.m_pDepthStencilView)
 	{
 		ds.format = view->format;
 		ds.depthWriteEnabled = depth.DepthEnable && depth.DepthWriteMask != D3D11_DEPTH_WRITE_MASK_ZERO;
 		ds.depthCompare = depth.DepthEnable ? Compare(depth.DepthFunc) : wgpu::CompareFunction::Always;
-		ds.depthBias = pso.m_bDynamicDepthBias ? int32(bias) : raster.DepthBias;
-		ds.depthBiasSlopeScale = pso.m_bDynamicDepthBias ? slope : raster.SlopeScaledDepthBias;
-		ds.depthBiasClamp = pso.m_bDynamicDepthBias ? clamp : raster.DepthBiasClamp;
+		ds.depthBias = pso.m_bDynamicDepthBias ? 0 : raster.DepthBias;
+		ds.depthBiasSlopeScale = pso.m_bDynamicDepthBias ? 0 : raster.SlopeScaledDepthBias;
+		ds.depthBiasClamp = pso.m_bDynamicDepthBias ? 0 : raster.DepthBiasClamp;
 		if (depth.StencilEnable)
 		{
 			ds.stencilFront = Stencil(depth.FrontFace);

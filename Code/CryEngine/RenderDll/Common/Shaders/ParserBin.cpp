@@ -807,7 +807,7 @@ void CParserBin::SetupForPlatform(uint32 nPlatform)
 		break;
 
 	case SF_WEBGPU:
-		AddMacro(CParserBin::fxToken("WEBGPU"), nMacro, 1, 0, m_StaticMacros);
+		AddMacro(GetCRC32("WEBGPU"), nMacro, 1, 0, m_StaticMacros);
 		gRenDev->m_cEF.m_ShadersCache = "Shaders/Cache/WebGPU/";
 		gRenDev->m_cEF.m_ShadersFilter = "WebGPU";
 		break;
@@ -1033,6 +1033,8 @@ void CParserBin::CleanPlatformMacros()
 	RemoveMacro(CParserBin::fxToken("DURANGO"), m_StaticMacros);
 	RemoveMacro(CParserBin::fxToken("ORBIS"),   m_StaticMacros);
 	RemoveMacro(CParserBin::fxToken("PCDX11"),  m_StaticMacros);
+	RemoveMacro(CParserBin::fxToken("PCDX12"),  m_StaticMacros);
+	RemoveMacro(GetCRC32("WEBGPU"), m_StaticMacros);
 	RemoveMacro(CParserBin::fxToken("VULKAN"),  m_StaticMacros);
 }
 

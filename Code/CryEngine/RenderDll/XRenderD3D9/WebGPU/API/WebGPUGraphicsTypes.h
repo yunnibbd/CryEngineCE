@@ -54,6 +54,7 @@ public:
 	D3D11_RESOURCE_DIMENSION GetDimension() const override { return D3D11_RESOURCE_DIMENSION_BUFFER; }
 	wgpu::Buffer buffer;
 	std::vector<uint8> hostData;
+	bool isNullBuffer = false;
 	D3D11_BUFFER_DESC desc = {};
 	void GetDesc(D3D11_BUFFER_DESC* out) const { *out = desc; }
 	void SetLabel(const char* label) override { CObject::SetLabel(label); if (buffer) buffer.SetLabel(label); }

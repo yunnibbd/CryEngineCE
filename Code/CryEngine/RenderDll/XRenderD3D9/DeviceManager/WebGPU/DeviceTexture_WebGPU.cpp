@@ -153,7 +153,12 @@ CDeviceResourceView* CDeviceResource::CreateResourceView(const SResourceView vie
 		const uint32 stride = std::max(1u, buffer->desc.StructureByteStride);
 		result->offset = (v.nOffsetAndSize >> shift) * stride;
 		result->size = (v.nOffsetAndSize & MASK64(shift)) * stride;
-		if (result->offset > buffer->buffer.GetSize() || result->size > buffer->buffer.GetSize() - result->offset)
+		if (buffer->isNullBuffer)
+		{
+			result->offset = 0;
+			result->size = buffer->buffer.GetSize();
+		}
+		if (!result->size || result->offset > buffer->buffer.GetSize() || result->size > buffer->buffer.GetSize() - result->offset)
 			return nullptr;
 	}
 	else

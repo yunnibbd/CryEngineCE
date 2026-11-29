@@ -21,6 +21,8 @@ protected:
 class CGraphicsPSO final : public CDeviceGraphicsPSO
 {
 public:
+	CGraphicsPSO();
+	~CGraphicsPSO() override;
 	EInitResult Init(const CDeviceGraphicsPSODesc& desc) override;
 	wgpu::RenderPipeline GetPipeline(float bias, float slope, float clamp, wgpu::IndexFormat format) const;
 	wgpu::RenderPipeline pipeline;
@@ -28,8 +30,8 @@ public:
 	const CShaderLibrary::SVariant* ps = nullptr;
 	std::vector<uint32> vertexSlots;
 private:
-	EInitResult Build(const CDeviceGraphicsPSODesc& desc, float bias, float slope, float clamp, wgpu::IndexFormat format);
-	std::unique_ptr<CDeviceGraphicsPSODesc> m_variantDesc;
+	struct SPipelineState;
+	std::unique_ptr<SPipelineState> m_variantState;
 	mutable std::map<std::tuple<float, float, float, wgpu::IndexFormat>, wgpu::RenderPipeline> m_variants;
 };
 

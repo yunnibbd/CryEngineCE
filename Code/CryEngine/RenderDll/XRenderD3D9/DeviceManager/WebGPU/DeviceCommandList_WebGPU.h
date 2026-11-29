@@ -25,6 +25,8 @@ struct SWebGPUStream
 
 struct SWebGPUCommandState
 {
+	std::vector<string> profilerScopes;
+	string marker;
 	wgpu::CommandEncoder encoder;
 	wgpu::RenderPassEncoder renderPass;
 	wgpu::ComputePassEncoder computePass;

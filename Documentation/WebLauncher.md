@@ -52,4 +52,6 @@ List archives in `workerInflatedPaks` to store their entries uncompressed in the
 
 ## Shader compilation
 
-Use the host ShaderCacheGen and `r_ShadersDebug=2` to obtain the CryFX-generated shader sources. Each entry in the Web shader manifest has a `name`, `source`, `stage` and `entry`. Optional `material` and `technique` names identify the original selection in diagnostics. The `WebShaders` target builds the corresponding WGSL modules and records the binding layout. The packager includes that index and its referenced modules.
+Run the host ShaderCacheGen against the game's shader request list with `r_ShaderTarget=WGSL` and `r_ShadersAllowCompilation=1`. The host expands the Web platform macros and writes each requested CryFX permutation under the project's `WebCG` directory. Use the full permutation suffix in each manifest key, including the light mask when nonzero. Each entry has a `name`, `source`, `stage` and `entry`. Optional `material` and `technique` names identify the original selection in diagnostics. `WebShaders` compiles those sources into WGSL and records their binding layouts.
+
+Set the manifest's `cryfxTokenDirectory` to the ShaderCacheGen output directory containing the matching `.cfxb` and `.cfib` files. The shader cook extracts their platform-independent CryFX tokens into `Engine/webshaders.pak`. The startup package mounts these definitions so the renderer can resolve materials and techniques before it looks up their individual WGSL stages.

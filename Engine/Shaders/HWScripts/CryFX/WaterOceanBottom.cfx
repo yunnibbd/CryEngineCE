@@ -129,6 +129,7 @@ pixout_gbuffer OceanBottomZpassPS( v2fWaterBottomZpass IN )
 	pixout_gbuffer OUT = (pixout_gbuffer)0;
 	
 	MaterialAttribsCommon attribs = MaterialAttribsDefault();
+	attribs.NormalWorld = float3(0, 0, 1);
 #if %_RT_SAMPLE0
 	EncodeMicroGBuffer( attribs, OUT.GBufferA, IN.Position.xy );
 #else

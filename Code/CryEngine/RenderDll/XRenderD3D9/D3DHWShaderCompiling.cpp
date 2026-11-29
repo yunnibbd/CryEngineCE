@@ -2799,10 +2799,10 @@ bool CHWShader_D3D::mfCreateCacheItem(SHWSInstance* pInst, CShader* ef, std::vec
 
 //============================================================================
 
-void CHWShader_D3D::mfSaveCGFile(const char* scr, const char* path)
+bool CHWShader_D3D::mfSaveCGFile(const char* scr, const char* path)
 {
-	if (CRenderer::CV_r_shadersdebug < 1)
-		return;
+	if (CRenderer::CV_r_shadersdebug < 1 && CParserBin::m_nPlatform != SF_WEBGPU)
+		return false;
 	char name[1024];
 	if (path && path[0])
 	{
@@ -2821,16 +2821,12 @@ void CHWShader_D3D::mfSaveCGFile(const char* scr, const char* path)
 #endif
 	}
 
-	FILE* fp;
-
-	fp = gEnv->pCryPak->FOpen(name, "w");
-
-	if (fp)
-	{
-		size_t len = strlen(scr);
-		gEnv->pCryPak->FWrite(scr, len, fp);
-		gEnv->pCryPak->FClose(fp);
-	}
+	FILE* fp = gEnv->pCryPak->FOpen(name, "w");
+	if (!fp)
+		return false;
+	const size_t len = strlen(scr);
+	const size_t written = gEnv->pCryPak->FWrite(scr, 1, len, fp);
+	return gEnv->pCryPak->FClose(fp) == 0 && written == len;
 }
 
 void CHWShader_D3D::mfOutputCompilerError(string& strErr, const char* szSrc)
@@ -3691,6 +3687,11 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 			return false;
 		}
 
+		if (CParserBin::m_nPlatform == SF_WEBGPU && gRenDev->IsShaderCacheGenMode())
+		{
+			// WebShaders compiles this target's permutation into WGSL on the build host.
+			return mfSaveCGFile(newScr.Data(), "WebCG");
+		}
 		{
 			PROFILE_FRAME(Shader_CompileHLSL);
 			pShader = mfCompileHLSL(pSH, newScr.Data(), &pConstantTable, &pErrorMsgs, nFlags, InstBindVars);

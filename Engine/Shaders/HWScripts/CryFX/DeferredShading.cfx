@@ -231,7 +231,7 @@ Texture2D   Decal_Opacity      : register(t5);
 SamplerState  Decal_SamplerTrilinearWrap : register(s0);
 SamplerState  Decal_SamplerDiffuse       : register(s1);
 
-#if !ORBIS
+#if !ORBIS && !WEBGPU
 [earlydepthstencil]
 #endif
 poDecalsMRT DefDecalPassPS(fragInWPOS IN)
@@ -1423,7 +1423,9 @@ vtxOutShadowMaskVolume ShadowMaskVolumeVS(vtxInLightPrePass IN)
 	return OUT;
 }
 
+#if !WEBGPU
 [earlydepthstencil]
+#endif
 pixout ShadowMaskGenPS(float4 WPos : SV_POSITION)
 {
   pixout OUT = (pixout) 0;

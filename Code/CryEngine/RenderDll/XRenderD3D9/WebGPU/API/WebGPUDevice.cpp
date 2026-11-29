@@ -151,9 +151,10 @@ void CDevice::RequestAdapter()
 			required.maxColorAttachmentBytesPerSample = supported.maxColorAttachmentBytesPerSample;
 			required.maxTextureDimension2D = supported.maxTextureDimension2D;
 			description.requiredLimits = &required;
-			std::array<wgpu::FeatureName, 4> features{};
+			std::array<wgpu::FeatureName, 6> features{};
 			for (const auto feature : { wgpu::FeatureName::TextureCompressionBC, wgpu::FeatureName::ShaderF16,
-			                            wgpu::FeatureName::TextureFormatsTier1, wgpu::FeatureName::Depth32FloatStencil8 })
+			                            wgpu::FeatureName::TextureFormatsTier1, wgpu::FeatureName::Depth32FloatStencil8,
+			                            wgpu::FeatureName::Float32Filterable, wgpu::FeatureName::Float32Blendable })
 			{
 				if (adapter.HasFeature(feature))
 					features[description.requiredFeatureCount++] = feature;
@@ -187,7 +188,7 @@ void CDevice::RequestAdapter()
 						return;
 					}
 					m_capabilities = { limits.maxTextureDimension2D, limits.maxBufferSize,
-						limits.maxColorAttachments, limits.minUniformBufferOffsetAlignment,
+						limits.maxColorAttachments, limits.minUniformBufferOffsetAlignment, limits.maxUniformBufferBindingSize,
 						device.HasFeature(wgpu::FeatureName::TextureCompressionBC),
 						device.HasFeature(wgpu::FeatureName::ShaderF16) };
 					m_device = std::move(device);

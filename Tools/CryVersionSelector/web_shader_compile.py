@@ -9,6 +9,7 @@ import re
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 PROFILES = {"vertex": "vs_6_0", "fragment": "ps_6_0", "compute": "cs_6_0"}
@@ -89,6 +90,22 @@ def prepare_source(source, variant, staging, shader):
     return adapted
 
 
+def write_effect_tokens(directory, destination):
+    """Ship CryFX tokens and strings. The trailing dependency cache belongs to the host target."""
+    effects = sorted(path for path in directory.iterdir() if path.suffix.lower() in (".cfxb", ".cfib"))
+    if not any(path.suffix.lower() == ".cfxb" for path in effects):
+        raise ValueError(f"No tokenized CryFX effects in {directory}")
+    with ZipFile(destination, "w", ZIP_DEFLATED) as pak:
+        for path in effects:
+            data = path.read_bytes()
+            if len(data) < 28 or data[:4] != b"FXB0":
+                raise ValueError(f"Invalid CryFX token header in {path}")
+            strings, local_info, tokens = struct.unpack_from("<III", data, 12)
+            if strings != 28 + 4 * tokens or not strings <= local_info <= len(data):
+                raise ValueError(f"Invalid CryFX token offsets in {path}")
+            pak.writestr("shaders/cache/webgpu/" + path.name.lower(), data[:local_info])
+
+
 def compile_shaders(manifest, output, dxc, tint):
     manifest = Path(manifest).resolve(strict=True)
     output = Path(output).resolve()
@@ -150,10 +167,15 @@ def compile_shaders(manifest, output, dxc, tint):
                 "technique": variant.get("technique", name),
             }
 
+        library = {"version": 1, "shaders": compiled}
+        if "cryfxTokenDirectory" in values:
+            directory = (manifest.parent / values["cryfxTokenDirectory"]).resolve(strict=True)
+            write_effect_tokens(directory, staging / "webshaders.pak")
+            library["effects"] = "webshaders.pak"
         index = staging / "shaders.json"
-        index.write_text(json.dumps({"version": 1, "shaders": compiled}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        index.write_text(json.dumps(library, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         output.mkdir(parents=True, exist_ok=True)
-        for module in (*staging.glob("*.wgsl"), *staging.glob("*.sif")):
+        for module in (*staging.glob("*.wgsl"), *staging.glob("*.sif"), *staging.glob("*.pak")):
             os.replace(module, output / module.name)
         os.replace(index, output / index.name)
     return len(compiled)

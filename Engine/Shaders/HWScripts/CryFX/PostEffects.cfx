@@ -69,7 +69,9 @@ vtxOutTexToTex TexToTexRegVS(vtxIn IN)
 
 ///////////////// pixel shader //////////////////
 
+#if !WEBGPU
 [earlydepthstencil]
+#endif
 pixout TexToTexPS(vtxOutTexToTex IN)
 {
   pixout OUT = (pixout) 0;
@@ -116,7 +118,9 @@ pixout TexToTexPS(vtxOutTexToTex IN)
   return OUT;
 }
 
+#if !WEBGPU
 [earlydepthstencil]
+#endif
 pixout TexToTexTintedPS(vtxOutTexToTex IN)
 {
     pixout OUT = TexToTexPS(IN);

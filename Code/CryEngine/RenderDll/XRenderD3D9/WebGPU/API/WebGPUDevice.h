@@ -26,6 +26,7 @@ public:
 		uint64_t maxBufferSize = 0;
 		uint32_t maxColorAttachments = 0;
 		uint32_t uniformBufferAlignment = 0;
+		uint64_t maxUniformBufferBindingSize = 0;
 		bool blockCompression = false;
 		bool shaderFloat16 = false;
 	};

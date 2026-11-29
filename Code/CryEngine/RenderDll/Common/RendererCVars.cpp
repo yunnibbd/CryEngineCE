@@ -779,7 +779,7 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 	else if (shaderTargetStr == STR_WEBGPU_SHADER_TARGET)
 	{
 		CRenderer::ShaderTargetFlag = SF_WEBGPU;
-		if (stricmp(r_driverStr.c_str(), STR_WEBGPU_RENDERER))
+		if (stricmp(r_driverStr.c_str(), STR_WEBGPU_RENDERER) && !gEnv->pSystem->IsShaderCacheGenMode())
 			CryFatalError("WGSL shaders require the WebGPU renderer");
 	}
 	else if (shaderTargetStr == STR_VULKAN_SHADER_TARGET)

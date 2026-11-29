@@ -228,6 +228,14 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
                 if not isinstance(interface, str) or not re.fullmatch(r"[0-9a-f]{64}\.sif", interface):
                     raise ValueError(f"Invalid WebGPU shader interface in {shader_index}")
                 modules.add(interface)
+        if shader_data.get("effects") != "webshaders.pak":
+            raise ValueError("The Web shader library needs CryFX effect metadata. Set cryfxTokenDirectory in the shader manifest.")
+        effects = "Engine/webshaders.pak"
+        if effects.casefold() in path_keys:
+            raise ValueError(f"Shader library conflicts with a resource: {effects}")
+        paths[effects] = resource_path(shader_library, "webshaders.pak")
+        path_keys.add(effects.casefold())
+        groups[startup]["assets"].append(effects)
         for module in sorted(modules):
             name = "Engine/Shaders/WebGPU/" + module
             if name.casefold() in path_keys:

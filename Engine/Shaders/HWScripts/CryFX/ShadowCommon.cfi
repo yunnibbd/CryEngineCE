@@ -319,7 +319,7 @@ void irregular_filter(Texture2D depthMap, float2 invShadowMapSize, ShadowSamplin
 	float2 randDirTC = filterKernel.noiseLookupPos.xy;
 	float2 kernelRadius = filterKernel.scale * invShadowMapSize;
 
-	half2 rotSample = GetTexture2D(samplingContext.noiseTex, samplingContext.pointSamplerWrap, randDirTC.xy).xy * kernelRadius.xy;
+	half2 rotSample = GetTexture2DLod(samplingContext.noiseTex, samplingContext.pointSamplerWrap, randDirTC.xy, 0).xy * kernelRadius.xy;
 	float4 rotMatr = float4(rotSample.x, -rotSample.y, rotSample.y, rotSample.x);
 	
 	irregular_filter_impl(depthMap, samplingContext, filterKernel, p, rotMatr, kernelRadius, shadowTest, bContactHardening);

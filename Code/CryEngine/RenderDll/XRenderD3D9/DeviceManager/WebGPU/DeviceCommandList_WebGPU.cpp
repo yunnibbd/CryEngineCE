@@ -68,9 +68,18 @@ void CDeviceCommandListImpl::ResetImpl()
 void CDeviceCommandListImpl::LockToThreadImpl() { GetEncoder(); }
 void CDeviceCommandListImpl::CloseImpl() { EndPass(); }
 void CDeviceCommandListImpl::ClearStateImpl(bool) const {} // All native pass state is restored when encoding a draw.
-void CDeviceCommandListImpl::SetProfilerMarker(const char* label) { GetEncoder().InsertDebugMarker(label); }
-void CDeviceCommandListImpl::BeginProfilerEvent(const char* label) { SetProfilerMarker(label); }
-void CDeviceCommandListImpl::EndProfilerEvent(const char*) {}
+void CDeviceCommandListImpl::SetProfilerMarker(const char* label) { m_sharedState.marker = label; }
+void CDeviceCommandListImpl::BeginProfilerEvent(const char* label)
+{
+	m_sharedState.profilerScopes.emplace_back(label);
+	SetProfilerMarker(label);
+}
+void CDeviceCommandListImpl::EndProfilerEvent(const char*)
+{
+	auto& scopes = m_sharedState.profilerScopes;
+	if (!scopes.empty()) scopes.pop_back();
+	SetProfilerMarker(scopes.empty() ? "" : scopes.back().c_str());
+}
 
 void CDeviceCommandListImpl::SetResourceSet(uint32 slot, const CDeviceResourceSet* set, uint32 mask)
 {
@@ -147,6 +156,8 @@ bool CDeviceCommandListImpl::BindStage(EHWShaderClass shaderStage, const WebGPU:
 				return false;
 			}
 			entries.push_back(*bound);
+			if (binding.resourceType == "UniformBuffer")
+				entries.back().size = std::min<uint64_t>(bound->size, WebGPU::CDevice::GetInstance().GetCapabilities().maxUniformBufferBindingSize);
 		}
 		wgpu::BindGroupDescriptor desc{};
 		desc.layout = shaderStage == eHWSC_Compute ? m_sharedState.computePSO->pipeline.GetBindGroupLayout(group) : m_sharedState.activePipeline.GetBindGroupLayout(group);
@@ -183,6 +194,7 @@ bool CDeviceCommandListImpl::BeginGraphics()
 	state.width = std::max(1u, texture.GetWidth() >> extentView->mip);
 	state.height = std::max(1u, texture.GetHeight() >> extentView->mip);
 	wgpu::RenderPassDescriptor desc{};
+	desc.label = state.marker.c_str();
 	desc.colorAttachmentCount = targets->m_RenderTargetCount;
 	desc.colorAttachments = colors.data();
 	wgpu::RenderPassDepthStencilAttachment depth{};
@@ -191,6 +203,7 @@ bool CDeviceCommandListImpl::BeginGraphics()
 		depth.view = view->textureView;
 		depth.depthLoadOp = wgpu::LoadOp::Load;
 		depth.depthStoreOp = wgpu::StoreOp::Store;
+		depth.depthClearValue = 0.0f;
 		if (HasStencil(view->format))
 		{
 			depth.stencilLoadOp = wgpu::LoadOp::Load;
@@ -328,7 +341,9 @@ void CDeviceComputeCommandInterfaceImpl::DispatchImpl(uint32 x, uint32 y, uint32
 	if (!s.computePass)
 	{
 		EndPass();
-		s.computePass = GetEncoder().BeginComputePass();
+		wgpu::ComputePassDescriptor desc{};
+		desc.label = s.marker.c_str();
+		s.computePass = GetEncoder().BeginComputePass(&desc);
 	}
 	s.computePass.SetPipeline(s.computePSO->pipeline);
 	if (s.computePSO->cs->bindings.empty() || BindStage(eHWSC_Compute, *s.computePSO->cs, 0))

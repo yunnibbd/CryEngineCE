@@ -75,7 +75,9 @@ vert2fragMotionBlur Common_MotionBlurPassVS(app2vertMotionBlur IN)
 
 ///////////////// pixel shaders //////////////////
 
+#if !WEBGPU
 [earlydepthstencil]
+#endif
 pixout Common_MotionBlurPassPS(vert2fragMotionBlur IN)
 {
 	pixout OUT = (pixout) 1;  

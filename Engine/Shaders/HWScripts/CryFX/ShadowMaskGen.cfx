@@ -268,7 +268,9 @@ vtxOutShadowMaskVolume ShadowMaskVolumeVS(float3 inPosition  : POSITION)
 
 ///////////////// shadows pixel shader //////////////////
 
+#if !WEBGPU
 [earlydepthstencil]
+#endif
 pixout_cl DeferredShadowPS(float4 WPos : SV_POSITION)
 {
   pixout_cl OUT;

@@ -605,7 +605,7 @@ public:
 	bool mfSetHWStartProfile(uint32 nFlags);
 	//bool mfNextProfile(uint32 nFlags);
 
-	void        mfSaveCGFile(const char* scr, const char* path);
+	bool        mfSaveCGFile(const char* scr, const char* path);
 	void        mfOutputCompilerError(string& strErr, const char* szSrc);
 	static bool mfCreateShaderEnv(int nThread, SHWSInstance* pInst, D3DBlob* pShader, void*& pConstantTable, D3DBlob*& pErrorMsgs, std::vector<SCGBind>& InstBindVars, CHWShader_D3D* pSH, bool bShaderThread, CShader* pFXShader, int nCombination, const char* src = NULL);
 	void        mfPrintCompileInfo(SHWSInstance* pInst);

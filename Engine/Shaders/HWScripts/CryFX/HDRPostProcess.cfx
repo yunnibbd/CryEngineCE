@@ -123,7 +123,7 @@ Texture2D<float4> HDRBloom_Temp           : register(t0); // WxH quarter res
 Texture2D<float4> HDRBloom_Temp2          : register(t1); // WxH quarter res
 SamplerState HDRCalc_BloomSampler         : register(s0); // PointClamp or LinearClamp
 
-float3 HDRBloomGaussianPS(vtxOut IN) : SV_Target
+float4 HDRBloomGaussianPS(vtxOut IN) : SV_Target
 {
 	const float weights[15] = { 153, 816, 3060, 8568, 18564, 31824, 43758, 48620, 43758, 31824, 18564, 8568, 3060, 816, 153 };
 	const float weightSum = 262106.0;
@@ -146,7 +146,7 @@ float3 HDRBloomGaussianPS(vtxOut IN) : SV_Target
 	vColor = (0.0174 * bloom0 + 0.192 * bloom1) / (0.0174 + 0.192);
 #endif
 	
-	return vColor;
+	return float4(vColor, 1);
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
