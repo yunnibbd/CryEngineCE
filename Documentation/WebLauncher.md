@@ -61,3 +61,5 @@ Run the host ShaderCacheGen against the game's shader request list with `r_Shade
 Set the manifest's `cryfxTokenDirectory` to the ShaderCacheGen output directory containing the matching `.cfxb` and `.cfib` files. The shader cook extracts their platform-independent CryFX tokens into `Engine/webshaders.pak`. The startup package mounts these definitions so the renderer can resolve materials and techniques before it looks up their individual WGSL stages.
 
 The GameSDK shader audit records the outcome of each previously failing permutation, including the native passes that take its place where applicable. [GameSDK WebGPU shader audit](WebGPUShaderAudit.md)
+
+To reproduce the GameSDK and Blank release library, use the [Web shader request list](../Code/GameSDK/Resources/WebShaderList.txt) as the export project's `user/shaders/shaderlist.txt` before running ShaderCacheGen. To extend it for another level, append the `<2>...` requests reported by the Web renderer to the project's list and repeat the export and cook.

@@ -43,6 +43,8 @@ The GameSDK request list at `214cb1a6` produced 1,825 vertex, fragment and compu
 | PostEffectsGame | `AlienInterferencePS` | Cook. Derive the stripe animation time locally and preserve the original noise timing. |
 | ShadowMaskGen | `FrustumVolumeVS` | Omit the legacy second pass of `DeferredShadowPass`. No current C++ stage binds its `TexGen0` and `LSPos` uniforms. `CLocalLightShadows` uses `LightVolumeStencil` and samples with `ShadowMaskGenVolume` or `ShadowMaskGen`. |
 
-The Web export contains 1,810 permutations. It includes the 26 portable entries above. Excluding the GNM effect also removes three previously compilable private helpers (`GnmEmptyPS`, `GnmQuadVS`, `GnmZeroPS`). The native WebGPU device implements its own render passes and transfers.
+The original request list now exports 1,810 permutations, including the 26 portable entries above. Excluding the GNM effect also removes three previously compilable private helpers (`GnmEmptyPS`, `GnmQuadVS`, `GnmZeroPS`). The native WebGPU device implements its own render passes and transfers.
+
+The HTTPS gameplay runs exposed eight additional requests outside that original list. Loading a saved GameSDK game requests two motion-blurred first-person depth variants. The independent Blank level requests four translucent material variants, one motion-blurred depth variant and one ocean fog variant. ShaderCacheGen expands the depth request to two further quality settings. The [release request list](../Code/GameSDK/Resources/WebShaderList.txt) exports 1,820 permutations in total.
 
 The particle storage strides and cloud storage formats follow the WebGPU device contracts. [WGSL host-shareable type layout](https://www.w3.org/TR/WGSL/#alignment-and-size) · [WebGPU texture format capabilities](https://www.w3.org/TR/webgpu/#texture-format-caps)
