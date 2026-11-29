@@ -294,11 +294,13 @@ class IManager;
 #define R_DX12_RENDERER   1
 #define R_VK_RENDERER     3
 #define R_GNM_RENDERER    4
+#define R_WEBGPU_RENDERER 5
 
 #define STR_DX11_RENDERER   "DX11"
 #define STR_DX12_RENDERER   "DX12"
 #define STR_VK_RENDERER     "VK"
 #define STR_GNM_RENDERER    "GNM"
+#define STR_WEBGPU_RENDERER "WebGPU"
 #define STR_AUTO_RENDERER   "Auto"
 
 #define STR_ORBIS_SHADER_TARGET   "ORBIS"
@@ -306,6 +308,7 @@ class IManager;
 #define STR_D3D11_SHADER_TARGET   "D3D11"
 #define STR_D3D12_SHADER_TARGET   "D3D12"
 #define STR_VULKAN_SHADER_TARGET  "VULKAN"
+#define STR_WEBGPU_SHADER_TARGET  "WGSL"
 
 //////////////////////////////////////////////////////////////////////
 #define STR_VK_SHADER_COMPILER_HLSLCC    "HLSLCC"
@@ -768,7 +771,8 @@ enum class ERenderType : uint8
 	Direct3D11,
 	Direct3D12,
 	Vulkan,
-	GNM
+	GNM,
+	WebGPU
 };
 
 //! Scale factor between photometric and internal light units.

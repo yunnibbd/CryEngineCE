@@ -825,6 +825,7 @@ struct SortByToken
 
 #define SF_D3D12    0x02000000U // SM5.1, SM6.0, SM6.1, SM6.2
 #define SF_VULKAN   0x04000000U
+#define SF_WEBGPU   0x08000000U
 #define SF_D3D11    0x10000000U // SM5.0
 #define SF_ORBIS    0x20000000U
 #define SF_DURANGO  0x40000000U
@@ -992,11 +993,11 @@ public:
 	static void          SetupFeatureDefines();
 	static CCryNameTSCRC GetPlatformSpecName(CCryNameTSCRC orgName);
 	static const char*   GetPlatformShaderlistName();
-	static bool          PlatformSupportsConstantBuffers() { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN)) != 0; }
+	static bool          PlatformSupportsConstantBuffers() { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN | SF_WEBGPU)) != 0; }
 	static bool          PlatformSupportsGeometryShaders() { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN)) != 0; }
 	static bool          PlatformSupportsHullShaders()     { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN)) != 0; }
 	static bool          PlatformSupportsDomainShaders()   { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN)) != 0; }
-	static bool          PlatformSupportsComputeShaders()  { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN)) != 0; }
+	static bool          PlatformSupportsComputeShaders()  { return (CParserBin::m_nPlatform & (SF_D3D12 | SF_D3D11 | SF_ORBIS | SF_DURANGO | SF_VULKAN | SF_WEBGPU)) != 0; }
 	static bool          PlatformIsConsole()               { return (CParserBin::m_nPlatform & (SF_ORBIS | SF_DURANGO)) != 0; }
 
 	static bool m_bEditable;

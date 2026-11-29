@@ -643,7 +643,10 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 
 		const int displayWidthBefore  = pDC->GetDisplayResolution()[0];
 		const int displayHeightBefore = pDC->GetDisplayResolution()[1];
-#if (CRY_RENDERER_DIRECT3D >= 110) || (CRY_RENDERER_VULKAN >= 10)
+#if CRY_RENDERER_WEBGPU
+		// Browser presentation controls its own frame queue.
+		const int bufferCountBefore = CRendererCVars::CV_r_MaxFrameLatency + 1;
+#elif (CRY_RENDERER_DIRECT3D >= 110) || (CRY_RENDERER_VULKAN >= 10)
 		const int bufferCountBefore = pDC->IsSwapChainBacked() ? static_cast<const CSwapChainBackedRenderDisplayContext*>(pDC)->GetSwapChain().GetDesc                   ().BufferCount : CRendererCVars::CV_r_MaxFrameLatency + 1;
 #else
 		const int bufferCountBefore = pDC->IsSwapChainBacked() ? static_cast<const CSwapChainBackedRenderDisplayContext*>(pDC)->GetSwapChain().GetSwapChain()->GnmGetDesc().numBuffers  : CRendererCVars::CV_r_MaxFrameLatency + 1;
@@ -658,6 +661,13 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 		CRenderDisplayContext* pBC = GetBaseDisplayContext();
 		int displayWidthRequested = !IsEditorMode() && (pDC == pBC) && m_CVWidth ? m_CVWidth->GetIVal() : displayWidthBefore;
 		int displayHeightRequested = !IsEditorMode() && (pDC == pBC) && m_CVHeight ? m_CVHeight->GetIVal() : displayHeightBefore;
+#if CRY_RENDERER_WEBGPU
+		if (pDC == pBC)
+		{
+			displayWidthRequested = WebGPU::CDevice::GetInstance().GetWidth();
+			displayHeightRequested = WebGPU::CDevice::GetInstance().GetHeight();
+		}
+#endif
 #if CRY_PLATFORM_LINUX && USE_SDL2_VIDEO && CRY_RENDERER_VULKAN
 		if (!IsEditorMode() && pDC == pBC)
 		{

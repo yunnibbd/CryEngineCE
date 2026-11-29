@@ -51,7 +51,7 @@ public:
 	_smart_ptr<DXGISwapChain> GetSwapChain() const { return m_pSwapChain; }
 	const DXGI_SURFACE_DESC&  GetSurfaceDesc() const { return m_surfaceDesc; }
 
-#if (CRY_RENDERER_DIRECT3D >= 110) || (CRY_RENDERER_VULKAN >= 10)
+#if (CRY_RENDERER_DIRECT3D >= 110) || (CRY_RENDERER_VULKAN >= 10) || CRY_RENDERER_WEBGPU
 	DXGI_SWAP_CHAIN_DESC      GetDesc() const { DXGI_SWAP_CHAIN_DESC scDesc; ZeroStruct(scDesc); m_pSwapChain->GetDesc(&scDesc); return scDesc; }
 #endif
 

@@ -145,6 +145,9 @@ void CSwapChainBackedRenderDisplayContext::CreateSwapChain(CRY_HWND hWnd, bool i
 			h = rc.bottom - rc.top;
 		}
 	}
+#elif CRY_RENDERER_WEBGPU
+	w = WebGPU::CDevice::GetInstance().GetWidth();
+	h = WebGPU::CDevice::GetInstance().GetHeight();
 #endif
 
 	CreateOutput();
@@ -323,6 +326,9 @@ void CSwapChainBackedRenderDisplayContext::AllocateBackBuffers()
 #elif CRY_RENDERER_VULKAN
 			D3DTexture* pBackBuffer = m_swapChain.GetSwapChain()->GetVKBuffer(i);
 			CRY_ASSERT(pBackBuffer != nullptr);
+#elif CRY_RENDERER_WEBGPU
+			D3DTexture* pBackBuffer = m_swapChain.GetSwapChain()->GetBuffer();
+			pBackBuffer->AddRef();
 #else
 			D3DTexture* pBackBuffer = nullptr;
 			HRESULT hr = m_swapChain.GetSwapChain()->GetBuffer(i, IID_GFX_ARGS(&pBackBuffer));

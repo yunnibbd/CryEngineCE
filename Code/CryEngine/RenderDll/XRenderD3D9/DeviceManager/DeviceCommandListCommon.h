@@ -97,6 +97,8 @@ enum EResourceTransitionType
 
 #if CRY_RENDERER_GNM
 #include "GNM/DeviceCommandList_GNM.h"
+#elif CRY_RENDERER_WEBGPU
+#include "WebGPU/DeviceCommandList_WebGPU.h"
 #elif (CRY_RENDERER_VULKAN >= 10)
 #include "Vulkan/DeviceCommandList_Vulkan.h"
 #elif (CRY_RENDERER_DIRECT3D >= 120)

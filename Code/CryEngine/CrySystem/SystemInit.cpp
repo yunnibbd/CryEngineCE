@@ -176,6 +176,7 @@ extern AAssetManager* androidGetAssetManager();
 #define DLL_RENDERER_DX12 "CryRenderD3D12"
 #define DLL_RENDERER_VK   "CryRenderVulkan"
 #define DLL_RENDERER_GNM  "CryRenderGNM"
+#define DLL_RENDERER_WEBGPU "CryRenderWebGPU"
 #define DLL_LIVECREATE    "CryLiveCreate"
 #define DLL_UDR           "CryUDR"
 
@@ -955,6 +956,8 @@ bool CSystem::OpenRenderLibrary(const SSystemInitParams& startupParams, const ch
 		return OpenRenderLibrary(startupParams, R_VK_RENDERER);
 	else if (stricmp(t_rend, STR_GNM_RENDERER) == 0)
 		return OpenRenderLibrary(startupParams, R_GNM_RENDERER);
+	else if (stricmp(t_rend, STR_WEBGPU_RENDERER) == 0)
+		return OpenRenderLibrary(startupParams, R_WEBGPU_RENDERER);
 
 	CryFatalError("Unknown renderer type: %s", t_rend);
 	return false;
@@ -976,6 +979,8 @@ bool CSystem::CloseRenderLibrary(const char* t_rend)
 		return UnloadEngineModule(DLL_RENDERER_VK);
 	else if (stricmp(t_rend, STR_GNM_RENDERER) == 0)
 		return UnloadEngineModule(DLL_RENDERER_GNM);
+	else if (stricmp(t_rend, STR_WEBGPU_RENDERER) == 0)
+		return UnloadEngineModule(DLL_RENDERER_WEBGPU);
 
 	CryFatalError("Unknown renderer type: %s", t_rend);
 	return false;
@@ -1068,6 +1073,8 @@ bool CSystem::OpenRenderLibrary(const SSystemInitParams& startupParams, int type
 		libname = DLL_RENDERER_VK;
 	else if (type == R_GNM_RENDERER)
 		libname = DLL_RENDERER_GNM;
+	else if (type == R_WEBGPU_RENDERER)
+		libname = DLL_RENDERER_WEBGPU;
 	else
 	{
 		CryFatalError("No renderer specified!");
@@ -2906,6 +2913,8 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 				m_env.pConsole->LoadConfigVar("r_Driver", STR_VK_RENDERER);
 			else if (m_pCmdLine->FindArg(eCLAT_Pre, STR_GNM_RENDERER))
 				m_env.pConsole->LoadConfigVar("r_Driver", STR_GNM_RENDERER);
+			else if (m_pCmdLine->FindArg(eCLAT_Pre, STR_WEBGPU_RENDERER))
+				m_env.pConsole->LoadConfigVar("r_Driver", STR_WEBGPU_RENDERER);
 		}
 
 		CryLogAlways("BuildTime: " __DATE__ " " __TIME__);
@@ -2944,6 +2953,9 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 				m_rDriver->Set(STR_DX11_RENDERER);
 			}
 		}
+#elif CRY_PLATFORM_WEB
+		if (!startupParams.bSkipRenderer && stricmp(m_rDriver->GetString(), STR_AUTO_RENDERER) == 0)
+			m_rDriver->Set(STR_WEBGPU_RENDERER);
 #endif
 
 #if CRY_PLATFORM_WINDOWS

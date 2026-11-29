@@ -8,7 +8,7 @@ namespace WebGPU
 class CDevice
 {
 public:
-	CDevice() = default;
+	static CDevice& GetInstance();
 	CDevice(const CDevice&) = delete;
 	CDevice& operator=(const CDevice&) = delete;
 
@@ -35,6 +35,7 @@ public:
 	EState GetState() const { return m_state; }
 	const SCapabilities& GetCapabilities() const { return m_capabilities; }
 	const wgpu::Device& GetDevice() const { return m_device; }
+	const wgpu::Surface& GetSurface() const { return m_surface; }
 	const wgpu::Queue& GetQueue() const { return m_queue; }
 	wgpu::TextureFormat GetSurfaceFormat() const { return m_format; }
 	uint32_t GetGeneration() const { return m_generation; }
@@ -42,9 +43,11 @@ public:
 	uint32_t GetHeight() const { return m_height; }
 	wgpu::TextureView AcquireFrame();
 	void Submit(const wgpu::CommandBuffer& command) const;
-	bool Clear(const wgpu::Color& color);
+	bool WaitForQueue() const;
+	bool ReadBuffer(const wgpu::Buffer& source, uint64_t offset, size_t size, void* destination) const;
 
 private:
+	CDevice() = default;
 	void RequestAdapter();
 	bool ConfigureSurface();
 	void Fail(const char* pOperation, wgpu::StringView message);
@@ -62,6 +65,5 @@ private:
 	uint32_t m_height = 0;
 	bool m_sizeDirty = true;
 
-	// This device is owned by the launcher for the lifetime of the browser session.
 };
 }

@@ -25,7 +25,14 @@ typedef CRY_HWND (*         CreateWindowCallback)();
 struct DeviceInfo
 {
 	DeviceInfo();
-	bool IsOk() const { return m_pFactory != nullptr && m_pAdapter != nullptr && m_pDevice != nullptr && m_pContext != nullptr; }
+	bool IsOk() const
+	{
+#if CRY_RENDERER_WEBGPU
+		return m_pDevice && m_pContext;
+#else
+		return m_pFactory && m_pAdapter && m_pDevice && m_pContext;
+#endif
+	}
 	void Release();
 
 	bool CreateDevice(int zbpp, OnCreateDeviceCallback pCreateDeviceCallback, CreateWindowCallback pCreateWindowCallback);

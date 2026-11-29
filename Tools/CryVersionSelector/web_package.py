@@ -5,6 +5,7 @@ from copy import copy
 from fnmatch import fnmatchcase
 import hashlib
 import json
+import re
 from pathlib import Path, PurePosixPath
 import shutil
 from tempfile import TemporaryDirectory
@@ -41,7 +42,9 @@ def resource_path(root, name):
 def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
     if not isinstance(patterns, list) or not patterns or any(not isinstance(pattern, str) or not pattern for pattern in patterns):
         raise ValueError(f"{destination.name} requires non-empty member patterns")
-    patterns = [pattern.lower() for pattern in patterns]
+    patterns = {pattern.lower() for pattern in patterns}
+    wildcards = {pattern for pattern in patterns if any(c in pattern for c in "*?[")}
+    exact = patterns - wildcards
     matched = set()
     names = set()
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -51,7 +54,9 @@ def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
                 continue
             relative = entry.filename.replace("\\", "/")
             name = relative.lower()
-            selections = {pattern for pattern in patterns if fnmatchcase(name, pattern)}
+            selections = {pattern for pattern in wildcards if fnmatchcase(name, pattern)}
+            if name in exact:
+                selections.add(name)
             if not selections:
                 continue
             relative_resource_path(relative)
@@ -61,8 +66,8 @@ def build_pak_subset(source, destination, patterns, compression=ZIP_DEFLATED):
             matched.update(selections)
             with read_cry_pak_entry(original, entry) as src, subset.open(name, "w") as dst:
                 shutil.copyfileobj(src, dst, CHUNK_SIZE)
-    if matched != set(patterns):
-        raise ValueError(f"{source.name} has no members matching {', '.join(sorted(set(patterns) - matched))}")
+    if matched != patterns:
+        raise ValueError(f"{source.name} has no members matching {', '.join(sorted(patterns - matched))}")
 
 
 def map_static_plugins(source, destination, plugin_names):
@@ -218,6 +223,11 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             if not isinstance(shader, dict) or not isinstance(shader.get("file"), str) or not shader["file"].endswith(".wgsl"):
                 raise ValueError(f"Invalid WebGPU shader module in {shader_index}")
             modules.add(shader["file"])
+            if "interface" in shader:
+                interface = shader["interface"]
+                if not isinstance(interface, str) or not re.fullmatch(r"[0-9a-f]{64}\.sif", interface):
+                    raise ValueError(f"Invalid WebGPU shader interface in {shader_index}")
+                modules.add(interface)
         for module in sorted(modules):
             name = "Engine/Shaders/WebGPU/" + module
             if name.casefold() in path_keys:

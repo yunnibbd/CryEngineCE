@@ -728,7 +728,7 @@ CRY_HWND CD3D9Renderer::CreateWindowCallback()
 
 void CD3D9Renderer::InitBaseDisplayContext()
 {
-#if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB
 	m_VSync = !IsEditorMode() ? CV_r_vsync : 0;
 
 	// Update base context hWnd and key
@@ -777,7 +777,9 @@ bool CD3D9Renderer::SetWindow(int width, int height)
 
 	GetISystem()->GetISystemEventDispatcher()->RegisterListener(this, "CD3DRenderer");
 
-#if USE_SDL2_VIDEO && (CRY_RENDERER_VULKAN)
+#if CRY_RENDERER_WEBGPU
+	m_hWnd = reinterpret_cast<CRY_HWND>(WebGPU::CDevice::GetInstance().GetSurface().Get());
+#elif USE_SDL2_VIDEO && (CRY_RENDERER_VULKAN)
 	VKCreateSDLWindow(m_WinTitle, width, height, IsFullscreen(), &m_hWnd);
 	#if CRY_PLATFORM_LINUX
 	if (m_hWnd && !IsFullscreen())
@@ -1669,7 +1671,7 @@ bool CD3D9Renderer::CreateDeviceMobile()
 
 	return true;
 }
-#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB
 bool CD3D9Renderer::CreateDeviceDesktop()
 {
 	auto* pDC = GetBaseDisplayContext();
@@ -1743,7 +1745,7 @@ bool CD3D9Renderer::CreateDevice()
 	if (!CreateDeviceMobile())
 		return false;
 
-#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_WINDOWS || CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB
 	if (!CreateDeviceDesktop())
 		return false;
 
@@ -1818,7 +1820,7 @@ void CD3D9Renderer::GetVideoMemoryUsageStats(size_t& vidMemUsedThisFrame, size_t
 
 //===========================================================================================
 
-#if defined(SUPPORT_DEVICE_INFO) && !CRY_RENDERER_VULKAN
+#if defined(SUPPORT_DEVICE_INFO) && CRY_PLATFORM_WINDOWS && !CRY_RENDERER_VULKAN
 #include <d3d10.h>
 #endif
 
@@ -1852,7 +1854,7 @@ HRESULT CALLBACK CD3D9Renderer::OnD3D11CreateDevice(D3DDevice* pd3dDevice)
 	auto version = VK_VERSION_1_0;
 	driverVersion.HighPart = (VK_VERSION_MAJOR(version) << 16) | VK_VERSION_MINOR(version);
 	driverVersion.LowPart = (VK_VERSION_PATCH(version) << 16) | VK_HEADER_VERSION;
-	#else
+	#elif CRY_PLATFORM_WINDOWS
 	// Note  You can use CheckInterfaceSupport only to check whether a Direct3D 10.x interface is
 	// supported, and only on Windows Vista SP1 and later versions of the operating system.
 	rd->m_devInfo.Adapter()->CheckInterfaceSupport(__uuidof(ID3D10Device), &driverVersion);

@@ -15,12 +15,25 @@ namespace WebGPU
 {
 namespace
 {
+struct SBindingEntry
+{
+	uint32 group = 0, binding = 0;
+	string resourceType, dimension, sampledKind, storageFormat, samplerType;
+	void Serialize(Serialization::IArchive& ar)
+	{
+		ar(group, "group"); ar(binding, "binding"); ar(resourceType, "resource_type");
+		ar(dimension, "dim"); ar(sampledKind, "sampled_kind"); ar(storageFormat, "image_format");
+		ar(samplerType, "sampler_type");
+	}
+};
 struct SShaderEntry
 {
 	string file;
 	string material;
 	string technique;
 	string entry;
+	string stage, interfaceFile;
+	std::vector<SBindingEntry> bindings;
 
 	void Serialize(Serialization::IArchive& ar)
 	{
@@ -28,6 +41,9 @@ struct SShaderEntry
 		ar(material, "material");
 		ar(technique, "technique");
 		ar(entry, "entry");
+		ar(stage, "stage");
+		ar(interfaceFile, "interface");
+		ar(bindings, "bindings");
 	}
 };
 
@@ -44,16 +60,41 @@ struct SShaderIndex
 };
 }
 
+CShaderLibrary& CShaderLibrary::GetInstance()
+{
+	static CShaderLibrary shaders;
+	return shaders;
+}
+
+static std::string CanonicalName(std::string name)
+{
+	for (char& c : name)
+		if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+	return name;
+}
+
+const CShaderLibrary::SVariant* CShaderLibrary::FindVariant(std::string key) const
+{
+	const auto it = m_variants.find(CanonicalName(std::move(key)));
+	return it == m_variants.end() ? nullptr : &it->second;
+}
+
 bool CShaderLibrary::Load(ISystem& system)
 {
 	const string directory = PathUtil::Make(system.GetRootFolder(), "engine/shaders/webgpu/");
 	const string indexPath = directory + "shaders.json";
 	if (!std::ifstream(indexPath.c_str()))
-		return true; // Projects with no shaders have no library.
+	{
+		CryLogAlways("WebGPU shader index missing: %s. Package the project's CryFX variants with WebShaders.", indexPath.c_str());
+		return false;
+	}
 
 	SShaderIndex index;
-	if (!system.GetArchiveHost()->LoadJsonFile(Serialization::SStruct(index), indexPath, true) || index.version != 1)
+	if (!system.GetArchiveHost()->LoadJsonFile(Serialization::SStruct(index), indexPath, true) || index.version != 1 || index.shaders.empty())
+	{
+		CryLogAlways("WebGPU shader index is empty or invalid: %s", indexPath.c_str());
 		return false;
+	}
 
 	std::map<std::string, SVariant> variants;
 	for (const auto& item : index.shaders)
@@ -72,10 +113,26 @@ bool CShaderLibrary::Load(ISystem& system)
 		variant.material = entry.material.c_str();
 		variant.technique = entry.technique.c_str();
 		variant.entry = entry.entry.c_str();
-		variants.emplace(item.first.c_str(), std::move(variant));
+		variant.stage = entry.stage.c_str();
+		for (const auto& b : entry.bindings)
+			variant.bindings.push_back({ b.group, b.binding, b.resourceType.c_str(), b.dimension.c_str(),
+				b.sampledKind.c_str(), b.storageFormat.c_str(), b.samplerType.c_str() });
+		if (!entry.interfaceFile.empty())
+		{
+			const std::string name = entry.interfaceFile.c_str();
+			if (name.size() != 68 || name.compare(64, 4, ".sif") || name.substr(0, 64).find_first_not_of("0123456789abcdef") != std::string::npos)
+				return false;
+			std::ifstream layout(directory.c_str() + name, std::ios::binary);
+			if (!layout)
+				return false;
+			variant.interfaceData.assign(std::istreambuf_iterator<char>(layout), std::istreambuf_iterator<char>());
+		}
+		if (!variants.emplace(CanonicalName(item.first.c_str()), std::move(variant)).second)
+			return false;
 	}
 
 	m_variants.swap(variants);
+	CryLog("Loaded %" PRISIZE_T " WebGPU shader variants", m_variants.size());
 	m_generation = 0;
 	return true;
 }
@@ -89,9 +146,9 @@ void CShaderLibrary::Prepare(const CDevice& device)
 	for (auto& item : m_variants)
 	{
 		SVariant& variant = item.second;
-		wgpu::ShaderSourceWGSL source;
+		wgpu::ShaderSourceWGSL source{};
 		source.code = variant.source.c_str();
-		wgpu::ShaderModuleDescriptor description;
+		wgpu::ShaderModuleDescriptor description{};
 		description.nextInChain = &source;
 		description.label = item.first.c_str();
 		variant.shader = device.GetDevice().CreateShaderModule(&description);
@@ -118,13 +175,4 @@ void CShaderLibrary::Prepare(const CDevice& device)
 	}
 }
 
-wgpu::ShaderModule CShaderLibrary::Find(const char* material, const char* entry) const
-{
-	for (const auto& item : m_variants)
-	{
-		if (item.second.material == material && item.second.entry == entry)
-			return item.second.shader;
-	}
-	return {};
-}
 }

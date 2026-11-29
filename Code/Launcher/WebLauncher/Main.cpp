@@ -12,7 +12,6 @@
 #include <CrySystem/SystemInitParams.h>
 
 #include "WebGPUDevice.h"
-#include "WebGPUShaderLibrary.h"
 
 #include <SDL.h>
 #include <emscripten/emscripten.h>
@@ -22,18 +21,13 @@
 #include <string>
 
 #ifdef CRY_WEB_UI2D
-	#include "WebGPUUI2D.h"
 	#include <ICryGameUI.h>
 #endif
 
 namespace
 {
 std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> g_window(nullptr, SDL_DestroyWindow);
-WebGPU::CDevice g_device;
-WebGPU::CShaderLibrary g_shaders;
-#ifdef CRY_WEB_UI2D
-WebGPU::CUI2D g_ui(g_device, g_shaders);
-#endif
+WebGPU::CDevice& g_device = WebGPU::CDevice::GetInstance();
 std::unique_ptr<ISystem> g_pSystem;
 std::string g_commandLine;
 #ifdef CRY_WEB_UI2D
@@ -66,7 +60,7 @@ void SetStatus(const char* state, const char* message)
 bool StartEngine()
 {
 	SCvarsDefault cvars;
-	cvars.sz_r_DriverDef = "WebGPU";
+	cvars.sz_r_DriverDef = STR_WEBGPU_RENDERER;
 	SSystemInitParams params;
 	if (g_commandLine.size() >= sizeof(params.szSystemCmdLine))
 		return false;
@@ -79,46 +73,13 @@ bool StartEngine()
 	params.bSkipWebsocketServer = true;
 	params.bUnattendedMode = true;
 	g_pSystem.reset(CreateSystemInterface(params, true));
-	if (!g_pSystem)
-		return false;
-	if (!g_shaders.Load(*g_pSystem))
-	{
-		std::fputs("Invalid WebGPU shader library.\n", stderr);
-		return false;
-	}
-	return true;
+	return g_pSystem && g_pSystem->GetIRenderer() &&
+		g_pSystem->GetIRenderer()->GetRenderType() == ERenderType::WebGPU;
 }
 
-#ifdef CRY_WEB_UI2D
-void DrawUi()
-{
-	auto* ui = GetGameUI();
-	if (!ui || g_pSystem->GetIRenderer() || !g_ui.Prepare())
-		return;
-	const auto output = g_device.AcquireFrame();
-	bool presented = false;
-	double width = 0, height = 0;
-	if (output && emscripten_get_element_css_size("#canvas", &width, &height) == EMSCRIPTEN_RESULT_SUCCESS)
-	{
-		ui->RenderWebScreen(Vec2(float(width), float(height)), { 0, g_device.GetWidth(), g_device.GetHeight() }, g_ui);
-
-		wgpu::RenderPassColorAttachment color;
-		color.view = output;
-		color.loadOp = wgpu::LoadOp::Clear;
-		color.storeOp = wgpu::StoreOp::Store;
-		color.clearValue = { 0.02, 0.03, 0.04, 1.0 };
-		const auto encoder = g_device.GetDevice().CreateCommandEncoder();
-		presented = g_ui.Record(encoder, color);
-		if (presented)
-			g_device.Submit(encoder.Finish());
-	}
-	EM_ASM({
-		if ($0)
-			Module['cryPresentedFrames'] = (Module['cryPresentedFrames'] || 0) + 1;
-		Module['cryDeviceGeneration'] = $1;
-	}, presented, g_device.GetGeneration());
-}
-#endif
+EM_ASYNC_JS(void, WaitForAnimationFrame, (), {
+	await new Promise(resolve => requestAnimationFrame(resolve));
+});
 
 void SyncBrowserInput()
 {
@@ -142,48 +103,41 @@ void SyncBrowserInput()
 	}, lockPointer, textActive, point.x, point.y, extent.y);
 }
 
-void Update()
+bool Update()
 {
 	using EDeviceState = WebGPU::CDevice::EState;
 	g_device.Update();
 	if (g_device.GetState() == EDeviceState::Failed)
 	{
 		SetStatus("failed", "Unable to initialize WebGPU.");
-		emscripten_cancel_main_loop();
 		g_pSystem.reset();
-		return;
+		return false;
 	}
 	if (g_device.GetState() != EDeviceState::Ready)
-		return;
+		return true;
 
 	if (!g_pSystem)
 	{
 		SetStatus("starting", "Starting CRYENGINE…");
-		g_device.Clear({ 0.02, 0.03, 0.04, 1.0 });
 		if (!StartEngine())
 		{
 			SetStatus("failed", "CRYENGINE initialization failed. See the browser console.");
-			emscripten_cancel_main_loop();
 			g_pSystem.reset();
+			return false;
 		}
-		else
-			SetStatus("ready", "");
-		return;
+		SetStatus("ready", "");
+		return true;
 	}
-	g_shaders.Prepare(g_device);
-	if (g_pSystem->DoFrame(SDisplayContextKey(), SGraphicsPipelineKey()))
+	if (g_pSystem->DoFrame(SDisplayContextKey(), SGraphicsPipelineKey::BaseGraphicsPipelineKey))
 	{
-#ifdef CRY_WEB_UI2D
-		DrawUi();
-#endif
 		SyncBrowserInput();
-		return;
+		return true;
 	}
 
-	emscripten_cancel_main_loop();
 	EM_ASM({ Module['cryUpdateInput'](false, false, 0, 0, 0); });
 	g_pSystem.reset();
 	SetStatus("stopped", "The game has closed.");
+	return false;
 }
 }
 
@@ -257,6 +211,7 @@ int main(int argc, char** argv)
 	if (g_device.GetState() == WebGPU::CDevice::EState::Failed)
 		return EXIT_FAILURE;
 
-	emscripten_set_main_loop(Update, 0, false);
+	while (Update())
+		WaitForAnimationFrame();
 	return EXIT_SUCCESS;
 }

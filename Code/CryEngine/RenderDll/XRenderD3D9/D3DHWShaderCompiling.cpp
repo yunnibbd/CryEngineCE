@@ -6,7 +6,7 @@
 #include <lzma/Lzma86.h>
 #include <cstring>
 
-#if !CRY_RENDERER_VULKAN && !CRY_RENDERER_GNM
+#if !CRY_RENDERER_VULKAN && !CRY_RENDERER_GNM && !CRY_RENDERER_WEBGPU
 	#if CRY_RENDERER_DIRECT3D >= 120
 		#if CRY_PLATFORM_DURANGO
 			#include <D3D12Shader_x.h>
@@ -2549,6 +2549,9 @@ byte* CHWShader::mfIgnoreBindsFromCache(int nParams, byte* pP)
 
 bool CHWShader_D3D::mfUploadHW(SHWSInstance* pInst, const byte* pBuf, uint32 nSize, CShader* pSH, uint32 nFlags)
 {
+#if defined(CRY_RENDERER_WEBGPU)
+	return mfActivateWebGPU(pInst, pSH, nFlags);
+#else
 	PROFILE_FRAME(Shader_mfUploadHW);
 
 	const char* sHwShaderName = _HELP("Vertex Shader");
@@ -2641,6 +2644,7 @@ bool CHWShader_D3D::mfUploadHW(SHWSInstance* pInst, const byte* pBuf, uint32 nSi
 	}
 
 	return (hr == S_OK);
+#endif
 }
 
 bool CHWShader_D3D::mfUploadHW(D3DBlob* pShader, SHWSInstance* pInst, CShader* pSH, uint32 nFlags)
@@ -3571,6 +3575,9 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 {
 	PROFILE_FRAME(Shader_HWShaderActivate);
 
+#if CRY_RENDERER_WEBGPU
+	return mfActivateWebGPU(m_pCurInst, pSH, nFlags);
+#else
 	bool bResult = true;
 	SHWSInstance* pInst = m_pCurInst;
 
@@ -3711,6 +3718,7 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 	bool bSuccess = (shResult == ED3DShError_Ok) || (shResult == ED3DShError_Fake);
 
 	return bSuccess;
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////

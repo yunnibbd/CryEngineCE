@@ -20,6 +20,7 @@ target_link_options(WebLauncher PRIVATE
 	"-sFORCE_FILESYSTEM=1"
 	"-lidbfs.js"
 	"-sALLOW_MEMORY_GROWTH=1"
+	"-sJSPI=1"
 	"-sSTACK_SIZE=2097152"
 )
 set_property(TARGET WebLauncher APPEND PROPERTY LINK_DEPENDS

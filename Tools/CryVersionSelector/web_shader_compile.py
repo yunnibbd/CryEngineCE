@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 
@@ -46,14 +47,38 @@ def reflect_shader(output, shader):
     return entry, sorted(bindings, key=lambda binding: (binding["group"], binding["binding"]))
 
 
+def shader_interface(module):
+    """Keep DXC's names, types and resource layout. Only WGSL is sent to the GPU."""
+    if len(module) < 20 or len(module) % 4 or struct.unpack_from("<I", module)[0] != 0x07230203:
+        raise ValueError("Invalid DXC shader module")
+    records = bytearray(module[:20])
+    offset = 20
+    while offset < len(module):
+        opcode, count = struct.unpack_from("<HH", module, offset)
+        size = count * 4
+        if not count or offset + size > len(module):
+            raise ValueError("Invalid DXC shader interface")
+        if opcode == 54:  # OpFunction, after all declarations
+            break
+        if opcode in (5, 6, 43, 59, 71, 72) or 19 <= opcode <= 33:
+            records.extend(module[offset:offset + size])
+        offset += size
+    return records
+
+
 def prepare_source(source, variant, staging, shader):
     buffers = variant.get("structuredBuffers", [])
     if not isinstance(buffers, list) or any(not isinstance(name, str) or not re.fullmatch(r"\w+", name, re.ASCII) for name in buffers):
         raise ValueError(f"{shader}: Invalid structured buffer override")
-    if not buffers:
+    if not buffers and variant["stage"] != "fragment":
         return source
 
     text = source.read_text(encoding="utf-8-sig")
+    if variant["stage"] == "fragment":
+        # WGSL preserves the written depth but has no conservative-depth hint.
+        text = re.sub(r"\bSV_Depth(?:Less|Greater)Equal\b", "SV_Depth", text, flags=re.I)
+        # Fragment position is a built-in, not an interpolated user varying.
+        text = re.sub(r"\bsample\s+(float4\s+\w+\s*:\s*SV_Position\b)", r"\1", text, flags=re.I)
     for name in buffers:
         declaration = rf"\b(RW)?Buffer\s*<\s*(uint|int|float)\s*>\s*({re.escape(name)})\b"
         text, count = re.subn(declaration, r"\1StructuredBuffer<\2> \3", text)
@@ -96,10 +121,12 @@ def compile_shaders(manifest, output, dxc, tint):
             spirv = staging / "variant.spv"
             wgsl = staging / "variant.wgsl"
             spirv_options = [
-                "-spirv", "-fspv-target-env=vulkan1.1", "-HV", "2018", "-T", profile, "-E", variant["entry"], "-Zpr",
+                "-spirv", "-HV", "2018", "-T", profile, "-E", variant["entry"], "-Zpr",
                 "-fvk-t-shift", 128, "all", "-fvk-s-shift", 256, "all", "-fvk-u-shift", 384, "all",
             ]
             if variant["stage"] == "fragment":
+                # D3D register numbers are local to a stage. Keep VS and PS resources independent.
+                spirv_options.extend(["-auto-binding-space", 1])
                 # Preserve helper invocations for texture derivatives after CryFX alpha clipping.
                 spirv_options.append("-fspv-extension=SPV_EXT_demote_to_helper_invocation")
             run_compiler(dxc, [
@@ -113,7 +140,11 @@ def compile_shaders(manifest, output, dxc, tint):
             digest = hashlib.sha256(wgsl.read_bytes()).hexdigest()
             file_name = f"{digest}.wgsl"
             wgsl.replace(staging / file_name)
+            interface = shader_interface(spirv.read_bytes())
+            interface_file = hashlib.sha256(interface).hexdigest() + ".sif"
+            (staging / interface_file).write_bytes(interface)
             compiled[name] = {
+                "interface": interface_file,
                 "file": file_name, "entry": entry, "stage": variant["stage"], "bindings": bindings,
                 "material": variant.get("material", variant["source"]),
                 "technique": variant.get("technique", name),
@@ -122,7 +153,7 @@ def compile_shaders(manifest, output, dxc, tint):
         index = staging / "shaders.json"
         index.write_text(json.dumps({"version": 1, "shaders": compiled}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         output.mkdir(parents=True, exist_ok=True)
-        for module in staging.glob("*.wgsl"):
+        for module in (*staging.glob("*.wgsl"), *staging.glob("*.sif")):
             os.replace(module, output / module.name)
         os.replace(index, output / index.name)
     return len(compiled)

@@ -3593,12 +3593,14 @@ ERenderType CRenderer::GetRenderType() const
 	return ERenderType::GNM;
 #elif CRY_RENDERER_VULKAN
 	return ERenderType::Vulkan;
+#elif CRY_RENDERER_WEBGPU
+	return ERenderType::WebGPU;
 #elif (CRY_RENDERER_DIRECT3D >= 120)
 	return ERenderType::Direct3D12;
 #elif (CRY_RENDERER_DIRECT3D >= 110)
 	return ERenderType::Direct3D11;
 #else
-	return ERenderType::eRT_Undefined;
+	return ERenderType::Undefined;
 #endif
 }
 

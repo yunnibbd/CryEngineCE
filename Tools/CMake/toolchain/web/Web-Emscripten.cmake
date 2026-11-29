@@ -6,10 +6,10 @@ if(NOT EXISTS "${emscripten_toolchain}")
 	message(FATAL_ERROR "Set CRY_EMSCRIPTEN_ROOT to the Emscripten SDK's upstream/emscripten directory.")
 endif()
 
-# Preserve the engine's 64-bit pointer layout in the Web build.
+# Keep protected calls (including nested Lua calls) on the Wasm stack so JSPI can suspend them.
 set(EMSCRIPTEN_SYSTEM_PROCESSOR wasm64)
-string(APPEND CMAKE_C_FLAGS_INIT " -sMEMORY64=1")
-string(APPEND CMAKE_CXX_FLAGS_INIT " -sMEMORY64=1")
+string(APPEND CMAKE_C_FLAGS_INIT " -sMEMORY64=1 -sSUPPORT_LONGJMP=wasm")
+string(APPEND CMAKE_CXX_FLAGS_INIT " -sMEMORY64=1 -fwasm-exceptions")
 include("${emscripten_toolchain}")
 set(CMAKE_SIZEOF_VOID_P 8)
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES CRY_EMSCRIPTEN_ROOT)

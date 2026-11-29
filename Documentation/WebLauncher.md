@@ -1,8 +1,8 @@
 # WebLauncher
 
-WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. The current WebGPU path draws screen canvases. A build launched with `-skiprenderer` can run local single-player level loading and draw the screen HUD. Full 3D scene rendering is still under development.
+WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. CrySystem selects the WebGPU renderer at startup. The launcher advances the engine's standard graphics pipeline on the browser animation frame.
 
-The Web build links the `CryRenderWebGPU` backend from `XRenderD3D9/WebGPU/API`. Its screen-canvas adapter is in `XRenderD3D9/DeviceManager/WebGPU`. Both use Emdawnwebgpu's C++ API.
+The Web build links `CryRenderWebGPU`. Its device and swap chain live in `XRenderD3D9/WebGPU/API`. Device objects, render passes and command lists live in `XRenderD3D9/DeviceManager/WebGPU` alongside the other backends. Both layers use Emdawnwebgpu's C++ API. The browser must support WebGPU, Wasm64 and WebAssembly JavaScript Promise Integration (JSPI).
 
 ## Build and package
 
@@ -33,7 +33,6 @@ The layout uses resource paths relative to the cooked directory. Its `levels` ke
 {
   "version": 1,
   "startup": "menu",
-  "launchArguments": ["-skiprenderer"],
   "groups": {
     "menu": { "assets": ["config.pak", "engine/engine.pak", "assets/data.pak"] },
     "example": {
@@ -45,7 +44,7 @@ The layout uses resource paths relative to the cooked directory. Its `levels` ke
 }
 ```
 
-The example enables the screen-canvas preview through `-skiprenderer`. A `pakSubsets` entry can generate a smaller pak from a large cooked archive by selecting its members with glob patterns. Pass those smaller paks in the startup group and reserve the full assets for the levels that use them.
+A `pakSubsets` entry can generate a smaller pak from a large cooked archive by selecting its members with glob patterns. Pass those smaller paks in the startup group and reserve the full assets for the levels that use them.
 
 If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
 

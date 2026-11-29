@@ -145,7 +145,26 @@ bool DeviceInfo::CreateDevice(int zbpp, OnCreateDeviceCallback pCreateDeviceCall
 		return false;
 	}
 
-#if (CRY_RENDERER_VULKAN >= 10)
+#if CRY_RENDERER_WEBGPU
+	if (WebGPU::CDevice::GetInstance().GetState() != WebGPU::CDevice::EState::Ready)
+		return false;
+	auto& library = WebGPU::CShaderLibrary::GetInstance();
+	if (!library.Load(*gEnv->pSystem))
+		return false;
+	library.Prepare(WebGPU::CDevice::GetInstance());
+
+	m_pDevice = new WebGPU::CGraphicsDevice();
+	m_pContext = m_pDevice;
+	m_pContext->AddRef();
+	m_driverType = D3D_DRIVER_TYPE_HARDWARE;
+	m_autoDepthStencilFmt = DXGI_FORMAT_R24G8_TYPELESS;
+	m_driverVersion = 0;
+	cry_strcpy(m_buildBranchVersion, "WebGPU");
+	const wchar_t description[] = L"WebGPU";
+	std::copy(std::begin(description), std::end(description), m_adapterDesc.Description);
+	m_featureLevel = D3D_FEATURE_LEVEL_11_0;
+	return !pCreateDeviceCallback || SUCCEEDED(pCreateDeviceCallback(m_pDevice));
+#elif (CRY_RENDERER_VULKAN >= 10)
 
 	const int r_overrideDXGIAdapter = GetDXGIAdapterOverride();
 	unsigned int nAdapterOrdinal = r_overrideDXGIAdapter >= 0 ? r_overrideDXGIAdapter : 0;

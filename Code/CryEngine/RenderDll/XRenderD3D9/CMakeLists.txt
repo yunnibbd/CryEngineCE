@@ -1,45 +1,33 @@
+start_sources()
 if (WEB)
-	start_sources()
 	sources_platform(WEB)
 	add_sources("NoUberFile"
 		PROJECTS CryRenderWebGPU
 		SOURCE_GROUP "WebGPU\\\\API"
 			"WebGPU/API/WebGPUDevice.cpp"
 			"WebGPU/API/WebGPUDevice.h"
+			"WebGPU/API/WebGPUGraphicsTypes.h"
+			"WebGPU/API/WebGPUHardwareShader.cpp"
+			"WebGPU/API/WebGPUShaderReflection.cpp"
+			"WebGPU/API/WebGPUShaderReflection.h"
+			"WebGPU/API/WebGPUSwapChain.cpp"
 			"WebGPU/API/WebGPUShaderLibrary.cpp"
 			"WebGPU/API/WebGPUShaderLibrary.h"
 		SOURCE_GROUP "DeviceManager\\\\WebGPU"
 			"DeviceManager/WebGPU/DeviceResources_WebGPU.cpp"
 			"DeviceManager/WebGPU/DeviceResources_WebGPU.h"
+			"DeviceManager/WebGPU/DeviceTexture_WebGPU.cpp"
+			"DeviceManager/WebGPU/DeviceBuffer_WebGPU.cpp"
+			"DeviceManager/WebGPU/DeviceObjects_WebGPU.cpp"
+			"DeviceManager/WebGPU/DeviceObjects_WebGPU.inl"
+			"DeviceManager/WebGPU/DevicePipeline_WebGPU.cpp"
+			"DeviceManager/WebGPU/DevicePipeline_WebGPU.h"
+			"DeviceManager/WebGPU/DeviceCommandList_WebGPU.cpp"
+			"DeviceManager/WebGPU/DeviceCommandList_WebGPU.h"
+			"DeviceManager/WebGPU/DeviceCopy_WebGPU.cpp"
+			"DeviceManager/WebGPU/DeviceClear_WebGPU.cpp"
 	)
-	if (PLUGIN_CRYGAMEUI)
-		add_sources("NoUberFile"
-			PROJECTS CryRenderWebGPU
-			SOURCE_GROUP "DeviceManager\\\\WebGPU"
-				"DeviceManager/WebGPU/WebGPUUI2D.cpp"
-				"DeviceManager/WebGPU/WebGPUUI2D.h"
-			SOURCE_GROUP "Common\\\\UI2D"
-				"../Common/UI2D/UI2DFramePool.cpp"
-				"../Common/UI2D/UI2DFramePool.h"
-		)
-		set_source_files_properties("../Common/UI2D/UI2DFramePool.cpp" PROPERTIES
-			COMPILE_DEFINITIONS NOT_USE_CRY_MEMORY_MANAGER)
-	endif()
-	end_sources()
-
-	CryEngineModule(CryRenderWebGPU SOLUTION_FOLDER "CryEngine")
-	target_include_directories(CryRenderWebGPU PUBLIC "WebGPU/API" "DeviceManager/WebGPU")
-	target_compile_options(CryRenderWebGPU PUBLIC "--use-port=emdawnwebgpu")
-	target_link_options(CryRenderWebGPU INTERFACE "--use-port=emdawnwebgpu")
-	if (PLUGIN_CRYGAMEUI)
-		target_include_directories(CryRenderWebGPU PUBLIC
-			"../Common/UI2D" "${CRYENGINE_DIR}/Code/CryPlugins/CryGameUI/Interface")
-		target_compile_definitions(CryRenderWebGPU PUBLIC CRY_WEB_UI2D)
-	endif()
-	return()
 endif()
-
-start_sources()
 sources_platform(DURANGO)
 add_sources("CryRenderer_uber_5_dur_dx11.cpp"
 	PROJECTS CryRenderD3D11
@@ -313,9 +301,9 @@ add_sources("NoUberFile"
 		"GNM/GnmTexture.cpp"
 )
 
-sources_platform(ANDROID APPLE DURANGO LINUX WINDOWS)
+sources_platform(ANDROID APPLE DURANGO LINUX WINDOWS WEB)
 add_sources("NoUberFile"
-	PROJECTS CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Source Files"
 		"D3DMeshBaker.cpp"
 )
@@ -386,7 +374,6 @@ add_sources("NoUberFile"
 		"Vulkan/API/VKOcclusionQueryManager.cpp"
 	SOURCE_GROUP "Vulkan\\\\CryVulkanWrappers\\\\GI"
 		"Vulkan/CryVulkanWrappers/GI/CCryVKGuid.hpp"
-		"Vulkan/CryVulkanWrappers/GI/CCryVKMisc.hpp"
 		"Vulkan/CryVulkanWrappers/GI/CCryVKGIObject.hpp"
 		"Vulkan/CryVulkanWrappers/GI/CCryVKGIAdapter.hpp"
 		"Vulkan/CryVulkanWrappers/GI/CCryVKGIAdapter.cpp"
@@ -415,7 +402,7 @@ add_sources("CryRenderer_uber_5_vulkan_dxgi.cpp"
 
 sources_platform(ALL)
 add_sources("CryGpuParticles_uber.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Header Files\\\\Gpu"
 		"Gpu/GpuComputeBackend.h"
 		"Gpu/GpuBitonicSort.h"
@@ -451,7 +438,7 @@ add_sources("CryGpuParticles_uber.cpp"
 )
 
 add_sources("CryRender_resfile_uber.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common"
 		"../Common/ResFile.cpp"
 		"../Common/ResFileLookupDataMan.cpp"
@@ -462,7 +449,7 @@ add_sources("CryRender_resfile_uber.cpp"
 )
 
 add_sources("CryRenderer_ui2d_uber.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common\\\\UI2D"
 		"../Common/UI2D/UI2DFramePool.cpp"
 		"../Common/UI2D/UI2DFramePool.h"
@@ -471,7 +458,7 @@ add_sources("CryRenderer_ui2d_uber.cpp"
 )
 
 add_sources("CryRenderer_render_elements_uber_0.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common\\\\RendElements"
 		"../Common/RendElements/CREBreakableGlass.cpp"
 		"CRELensOpticsD3D.cpp"
@@ -484,7 +471,7 @@ add_sources("CryRenderer_render_elements_uber_0.cpp"
 )
 
 add_sources("CryRenderer_render_elements_uber_1.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common\\\\RendElements"
 		"../Common/RendElements/CREParticle.cpp"
 		"../Common/RendElements/CREWaterOcean.cpp"
@@ -536,7 +523,7 @@ add_sources("CryRenderer_render_elements_uber_1.cpp"
 )
 
 add_sources("CryRenderer_textures_uber.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common\\\\Textures"
 		"../Common/Textures/ITextureStreamer.cpp"
 		"../Common/Textures/PlanningTextureStreamer.cpp"
@@ -570,7 +557,7 @@ add_sources("CryRenderer_textures_uber.cpp"
 )
 
 add_sources("CryRenderer_uber_0.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Header Files"
 		"D3DREBreakableGlassBuffer.h"
 		"D3D_SVO.h"
@@ -595,7 +582,7 @@ add_sources("CryRenderer_uber_0.cpp"
 )
 
 add_sources("CryRenderer_uber_1.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Source Files"
 		"D3DRenderAuxGeom.cpp"
 		"D3DRenderThread.cpp"
@@ -614,7 +601,7 @@ add_sources("CryRenderer_uber_1.cpp"
 )
 
 add_sources("CryRenderer_uber_2.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Source Files"
 		"DriverD3D.cpp"
 		"PipelineProfiler.cpp"
@@ -632,7 +619,7 @@ add_sources("CryRenderer_uber_2.cpp"
 )
 
 add_sources("CryRenderer_uber_3.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common"
 		"../Common/CommonRender.cpp"
 		"../Common/DeferredRenderUtils.cpp"
@@ -706,7 +693,7 @@ add_sources("CryRenderer_uber_3.cpp"
 )
 
 add_sources("CryRenderer_uber_4.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Common\\\\PostProcess"
 		"../Common/PostProcess/PostEffects.cpp"
 		"../Common/PostProcess/PostProcess.cpp"
@@ -748,7 +735,7 @@ add_sources("CryRenderer_uber_4.cpp"
 )
 
 add_sources("CryRenderer_uber_5.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "DeviceManager"
 		"DevBuffer.cpp"
 		"../Common/DevBuffer.h"
@@ -775,7 +762,7 @@ add_sources("CryRenderer_uber_5.cpp"
 )
 
 add_sources("CryRenderer_uber_6.cpp"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "GraphicsPipeline"
 		"GraphicsPipeline/AutoExposure.h"
 		"GraphicsPipeline/AutoExposure.cpp"
@@ -888,14 +875,31 @@ add_sources("CryRenderer_uber_6.cpp"
 )
 
 add_sources("NoUberFile"
-	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
+	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU
 	SOURCE_GROUP "Root"
 		"../StdAfx.cpp"
 		"../StdAfx.h"
+		"DeviceManager/DeviceGraphicsTypes.h"
 		"ResourceCompilerHelpers.cpp"
 )
 
 end_sources()
+
+if (WEB)
+	CryEngineModule(CryRenderWebGPU SOLUTION_FOLDER "CryEngine")
+	target_include_directories(CryRenderWebGPU PRIVATE .. "${SDK_DIR}/squish-ccr" PUBLIC "WebGPU/API" "DeviceManager/WebGPU")
+	target_compile_options(CryRenderWebGPU PUBLIC "--use-port=emdawnwebgpu")
+	target_compile_options(CryRenderWebGPU PRIVATE -msimd128 -msse2)
+	target_link_options(CryRenderWebGPU INTERFACE "--use-port=emdawnwebgpu")
+	if (PLUGIN_CRYGAMEUI)
+		target_include_directories(CryRenderWebGPU PUBLIC
+			"../Common/UI2D" "${CRYENGINE_DIR}/Code/CryPlugins/CryGameUI/Interface")
+		target_compile_definitions(CryRenderWebGPU PUBLIC CRY_WEB_UI2D)
+	endif()
+	target_compile_definitions(CryRenderWebGPU PRIVATE CRY_RENDERER_WEBGPU=1 DO_RENDERSTATS _RENDERER TEMPORARY_RENDERER_EXPORTS)
+	target_link_libraries(CryRenderWebGPU PRIVATE lzma lzss lz4 zlib)
+	return()
+endif()
 
 set(extra_defines)
 

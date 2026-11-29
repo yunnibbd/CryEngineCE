@@ -84,7 +84,11 @@ bool CDeviceObjectFactory::CanUseCoreCommandList()
 
 void CDeviceObjectFactory::FlushToGPU(bool bWait, bool bGarbageCollect) const
 {
-#if (CRY_RENDERER_DIRECT3D >= 120)
+#if defined(CRY_RENDERER_WEBGPU)
+	m_pCoreCommandList->Submit();
+	if (bWait)
+		WebGPU::CDevice::GetInstance().WaitForQueue();
+#elif (CRY_RENDERER_DIRECT3D >= 120)
 	GetDX12Scheduler()->Flush(bWait);
 	if (bGarbageCollect)
 		GetDX12Scheduler()->GarbageCollect();

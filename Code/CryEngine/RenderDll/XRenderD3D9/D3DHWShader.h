@@ -136,6 +136,8 @@ public:
 
 #ifdef CRY_PLATFORM_DURANGO
 using d3dShaderHandleType = IGraphicsUnknown;
+#elif CRY_RENDERER_WEBGPU
+using d3dShaderHandleType = WebGPU::CShader;
 #else
 using d3dShaderHandleType = IUnknown;
 #endif
@@ -395,6 +397,9 @@ class CHWShader_D3D : public CHWShader
 	friend class CDeviceGraphicsPSO;
 	friend class CDeviceGraphicsPSO_DX11;
 	friend class CDeviceGraphicsPSO_DX12;
+#if defined(CRY_RENDERER_WEBGPU)
+	friend class WebGPU::CGraphicsPSO;
+#endif
 	friend class CGnmGraphicsPipelineState;
 	friend class CDeviceObjectFactory;
 	friend struct SInputLayout;
@@ -669,6 +674,9 @@ public:
 	bool        mfGetCacheTokenMap(FXShaderToken& Table, TArray<uint32>& pSHData);
 	bool        mfGenerateScript(CShader* pSH, SHWSInstance* pInst, std::vector<SCGBind>& InstBindVars, uint32 nFlags, TArray<char>& sNewScr);
 	bool        mfActivate(CShader* pSH, uint32 nFlags);
+#if CRY_RENDERER_WEBGPU
+	bool        mfActivateWebGPU(SHWSInstance* instance, CShader* pShader, uint32 flags);
+#endif
 
 	void        SetTokenFlags(uint32 nToken);
 	uint64      CheckToken(uint32 nToken);

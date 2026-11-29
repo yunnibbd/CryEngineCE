@@ -1,4 +1,6 @@
 #include "WebGPUDevice.h"
+#include <emscripten/emscripten.h>
+#include <cstring>
 
 #include <emscripten/html5.h>
 #include <algorithm>
@@ -8,8 +10,59 @@
 #include <string_view>
 #include <utility>
 
+bool WebGPU::CDevice::WaitForQueue() const
+{
+	bool finished = false, success = false;
+	m_queue.OnSubmittedWorkDone(wgpu::CallbackMode::AllowSpontaneous,
+		[&](wgpu::QueueWorkDoneStatus status, wgpu::StringView)
+		{
+			success = status == wgpu::QueueWorkDoneStatus::Success;
+			finished = true;
+		});
+	while (!finished)
+		emscripten_sleep(0);
+	return success;
+}
+
+bool WebGPU::CDevice::ReadBuffer(const wgpu::Buffer& source, uint64_t offset, size_t size, void* destination) const
+{
+	if (!source || !destination || !size || offset > source.GetSize() || size > source.GetSize() - offset)
+		return false;
+	const auto begin = offset & ~uint64_t(3);
+	const auto end = (offset + size + 3) & ~uint64_t(3);
+	wgpu::BufferDescriptor desc{};
+	desc.size = end - begin;
+	desc.usage = wgpu::BufferUsage::MapRead | wgpu::BufferUsage::CopyDst;
+	auto staging = m_device.CreateBuffer(&desc);
+	auto encoder = m_device.CreateCommandEncoder();
+	encoder.CopyBufferToBuffer(source, begin, staging, 0, desc.size);
+	Submit(encoder.Finish());
+	bool finished = false, success = false;
+	staging.MapAsync(wgpu::MapMode::Read, 0, desc.size, wgpu::CallbackMode::AllowSpontaneous,
+		[&](wgpu::MapAsyncStatus status, wgpu::StringView)
+		{
+			success = status == wgpu::MapAsyncStatus::Success;
+			finished = true;
+		});
+	while (!finished)
+		emscripten_sleep(0);
+	if (success)
+	{
+		auto* data = static_cast<const uint8_t*>(staging.GetConstMappedRange(0, desc.size));
+		std::memcpy(destination, data + offset - begin, size);
+		staging.Unmap();
+	}
+	return success;
+}
+
 namespace WebGPU
 {
+CDevice& CDevice::GetInstance()
+{
+	static CDevice device;
+	return device;
+}
+
 void CDevice::Initialize(const char* pCanvasSelector)
 {
 	m_pCanvasSelector = pCanvasSelector;
@@ -40,6 +93,8 @@ void CDevice::Update()
 {
 	if (m_state == EState::Lost)
 		RequestAdapter();
+	else if (m_state == EState::Ready && m_sizeDirty)
+		ConfigureSurface();
 }
 
 void CDevice::RequestAdapter()
@@ -54,7 +109,7 @@ void CDevice::RequestAdapter()
 
 	wgpu::EmscriptenSurfaceSourceCanvasHTMLSelector canvas;
 	canvas.selector = m_pCanvasSelector;
-	wgpu::SurfaceDescriptor surfaceDescription;
+	wgpu::SurfaceDescriptor surfaceDescription{};
 	surfaceDescription.nextInChain = &canvas;
 	m_surface = m_instance.CreateSurface(&surfaceDescription);
 	if (!m_surface)
@@ -84,14 +139,31 @@ void CDevice::RequestAdapter()
 			}
 			m_format = capabilities.formats[0];
 
-			wgpu::DeviceDescriptor description;
-			std::array<wgpu::FeatureName, 2> features;
-			for (const auto feature : { wgpu::FeatureName::TextureCompressionBC, wgpu::FeatureName::ShaderF16 })
+			wgpu::DeviceDescriptor description{};
+			wgpu::Limits supported{}, required{};
+			if (adapter.GetLimits(&supported) != wgpu::Status::Success)
+			{
+				Fail("reading adapter limits", "Unable to configure engine render targets");
+				return;
+			}
+			// Probe atlases contain six faces per probe. Deferred passes use several render targets.
+			required.maxTextureArrayLayers = supported.maxTextureArrayLayers;
+			required.maxColorAttachmentBytesPerSample = supported.maxColorAttachmentBytesPerSample;
+			required.maxTextureDimension2D = supported.maxTextureDimension2D;
+			description.requiredLimits = &required;
+			std::array<wgpu::FeatureName, 4> features{};
+			for (const auto feature : { wgpu::FeatureName::TextureCompressionBC, wgpu::FeatureName::ShaderF16,
+			                            wgpu::FeatureName::TextureFormatsTier1, wgpu::FeatureName::Depth32FloatStencil8 })
 			{
 				if (adapter.HasFeature(feature))
 					features[description.requiredFeatureCount++] = feature;
 			}
 			description.requiredFeatures = features.data();
+			description.SetUncapturedErrorCallback([](const wgpu::Device&, wgpu::ErrorType, wgpu::StringView message)
+			{
+				const std::string_view reason(message);
+				std::fprintf(stderr, "WebGPU validation: %.*s\n", int(reason.size()), reason.data());
+			});
 			description.SetDeviceLostCallback(wgpu::CallbackMode::AllowSpontaneous,
 				[this, generation](const wgpu::Device&, wgpu::DeviceLostReason reason, wgpu::StringView)
 				{
@@ -181,28 +253,6 @@ void CDevice::Submit(const wgpu::CommandBuffer& command) const
 {
 	if (m_state == EState::Ready && command)
 		m_queue.Submit(1, &command);
-}
-
-bool CDevice::Clear(const wgpu::Color& color)
-{
-	wgpu::TextureView frame = AcquireFrame();
-	if (!frame)
-		return false;
-
-	wgpu::RenderPassColorAttachment attachment;
-	attachment.view = std::move(frame);
-	attachment.loadOp = wgpu::LoadOp::Clear;
-	attachment.storeOp = wgpu::StoreOp::Store;
-	attachment.clearValue = color;
-	wgpu::RenderPassDescriptor descriptor;
-	descriptor.colorAttachmentCount = 1;
-	descriptor.colorAttachments = &attachment;
-
-	wgpu::CommandEncoder encoder = m_device.CreateCommandEncoder();
-	wgpu::RenderPassEncoder pass = encoder.BeginRenderPass(&descriptor);
-	pass.End();
-	Submit(encoder.Finish());
-	return true;
 }
 
 void CDevice::Fail(const char* pOperation, wgpu::StringView message)

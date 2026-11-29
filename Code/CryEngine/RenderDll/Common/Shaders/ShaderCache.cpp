@@ -1948,6 +1948,7 @@ void CShaderMan::mfPrecacheShaders(bool bStatsOnly)
 	{
 	case SF_ORBIS  : gRenDev->m_Features |= RFT_HW_SM50; break;
 	case SF_D3D11  : gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51; break;
+	case SF_WEBGPU : gRenDev->m_Features |= RFT_HW_SM50; break;
 	case SF_D3D12  : gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51 | RFT_HW_SM60 | RFT_HW_SM62; break;
 	case SF_DURANGO: gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51 | RFT_HW_SM60 | RFT_HW_SM62; break;
 	case SF_VULKAN : gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51 | RFT_HW_SM60 | RFT_HW_SM62; break;

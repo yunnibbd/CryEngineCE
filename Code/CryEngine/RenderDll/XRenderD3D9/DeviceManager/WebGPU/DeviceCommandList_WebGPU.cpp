@@ -1,0 +1,391 @@
+// Copyright 2016-2021 Crytek GmbH / Crytek Group. All rights reserved.
+#include "StdAfx.h"
+#include "DevicePipeline_WebGPU.h"
+
+namespace
+{
+bool HasStencil(wgpu::TextureFormat format)
+{
+	return format == wgpu::TextureFormat::Depth24PlusStencil8 || format == wgpu::TextureFormat::Depth32FloatStencil8;
+}
+
+const wgpu::Device& NativeDevice() { return WebGPU::CDevice::GetInstance().GetDevice(); }
+}
+
+wgpu::CommandEncoder& CDeviceCommandListImpl::GetEncoder()
+{
+	if (!m_sharedState.encoder)
+		m_sharedState.encoder = NativeDevice().CreateCommandEncoder();
+	return m_sharedState.encoder;
+}
+
+void CDeviceCommandListImpl::EndPass()
+{
+	if (m_sharedState.renderPass)
+	{
+		m_sharedState.renderPass.End();
+		m_sharedState.renderPass = nullptr;
+	}
+	if (m_sharedState.computePass)
+	{
+		m_sharedState.computePass.End();
+		m_sharedState.computePass = nullptr;
+	}
+}
+
+void CDeviceCommandListImpl::Submit()
+{
+	if (!m_sharedState.encoder) return;
+	EndPass();
+	WebGPU::CDevice::GetInstance().Submit(m_sharedState.encoder.Finish());
+	m_sharedState.encoder = nullptr;
+}
+
+void CDeviceCommandListImpl::Upload(const wgpu::Buffer& buffer, uint64_t offset, const void* data, size_t size)
+{
+	if (!m_sharedState.encoder)
+	{
+		WebGPU::CDevice::GetInstance().GetQueue().WriteBuffer(buffer, offset, data, size);
+		return;
+	}
+	// Queue writes would run ahead of draws already recorded in this encoder.
+	wgpu::BufferDescriptor desc{};
+	desc.size = size;
+	desc.usage = wgpu::BufferUsage::CopySrc;
+	desc.mappedAtCreation = true;
+	auto staging = NativeDevice().CreateBuffer(&desc);
+	memcpy(staging.GetMappedRange(), data, size);
+	staging.Unmap();
+	EndPass();
+	GetEncoder().CopyBufferToBuffer(staging, 0, buffer, offset, size);
+}
+
+void CDeviceCommandListImpl::ResetImpl()
+{
+	Submit();
+	m_sharedState = SWebGPUCommandState{};
+}
+void CDeviceCommandListImpl::LockToThreadImpl() { GetEncoder(); }
+void CDeviceCommandListImpl::CloseImpl() { EndPass(); }
+void CDeviceCommandListImpl::ClearStateImpl(bool) const {} // All native pass state is restored when encoding a draw.
+void CDeviceCommandListImpl::SetProfilerMarker(const char* label) { GetEncoder().InsertDebugMarker(label); }
+void CDeviceCommandListImpl::BeginProfilerEvent(const char* label) { SetProfilerMarker(label); }
+void CDeviceCommandListImpl::EndProfilerEvent(const char*) {}
+
+void CDeviceCommandListImpl::SetResourceSet(uint32 slot, const CDeviceResourceSet* set, uint32 mask)
+{
+	for (uint32 i = 0; i < eHWSC_Num; ++i)
+	{
+		if (!(mask & BIT(i))) continue;
+		auto& stage = m_sharedState.stages[i];
+		auto& entries = stage.slots[slot];
+		entries.clear();
+		if (set)
+			for (const auto& binding : static_cast<const WebGPU::CResourceSet*>(set)->resources)
+				if (binding.stages & BIT(i))
+					entries.push_back(binding.entry);
+		stage.dirty = true;
+	}
+}
+
+void CDeviceCommandListImpl::SetResource(uint32 slot, uint32 mask, const wgpu::BindGroupEntry& entry)
+{
+	for (uint32 i = 0; i < eHWSC_Num; ++i)
+	{
+		if (!(mask & BIT(i))) continue;
+		auto& stage = m_sharedState.stages[i];
+		stage.slots[slot].assign(1, entry);
+		stage.dirty = true;
+	}
+}
+
+void CDeviceCommandListImpl::SetConstantBuffer(uint32 slot, const CConstantBuffer* buffer, uint32 binding, uint32 mask)
+{
+	buffer_size_t offset, size;
+	auto* native = buffer ? buffer->GetD3D(&offset, &size) : nullptr;
+	wgpu::BindGroupEntry entry{};
+	entry.binding = binding;
+	if (native)
+	{
+		entry.buffer = native->buffer;
+		entry.offset = offset;
+		entry.size = size;
+	}
+	SetResource(slot, mask, entry);
+}
+
+void CDeviceCommandListImpl::SetStorageBuffer(uint32 slot, const CDeviceBuffer* buffer, uint32 binding, uint32 mask, ResourceViewHandle handle)
+{
+	wgpu::BindGroupEntry entry{};
+	entry.binding = 128 + binding;
+	if (auto* view = buffer ? buffer->LookupSRV(handle) : nullptr)
+	{
+		entry.buffer = static_cast<WebGPU::CBuffer*>(view->resource.get())->buffer;
+		entry.offset = view->offset;
+		entry.size = view->size;
+	}
+	SetResource(slot, mask, entry);
+}
+
+bool CDeviceCommandListImpl::BindStage(EHWShaderClass shaderStage, const WebGPU::CShaderLibrary::SVariant& variant, uint32 group)
+{
+	auto& stage = m_sharedState.stages[shaderStage];
+	if (stage.dirty || !stage.group)
+	{
+		std::vector<wgpu::BindGroupEntry> entries;
+		for (const auto& binding : variant.bindings)
+		{
+			const wgpu::BindGroupEntry* bound = nullptr;
+			for (const auto& slot : stage.slots)
+			{
+				auto it = std::find_if(slot.begin(), slot.end(), [&](const wgpu::BindGroupEntry& entry) { return entry.binding == binding.binding; });
+				if (it != slot.end()) { bound = &*it; break; }
+			}
+			if (!bound || !(bound->buffer || bound->sampler || bound->textureView))
+			{
+				CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "WebGPU %s/%s: unbound %s at %u", variant.material.c_str(), variant.entry.c_str(), binding.resourceType.c_str(), binding.binding);
+				return false;
+			}
+			entries.push_back(*bound);
+		}
+		wgpu::BindGroupDescriptor desc{};
+		desc.layout = shaderStage == eHWSC_Compute ? m_sharedState.computePSO->pipeline.GetBindGroupLayout(group) : m_sharedState.activePipeline.GetBindGroupLayout(group);
+		desc.entryCount = entries.size();
+		desc.entries = entries.data();
+		stage.group = NativeDevice().CreateBindGroup(&desc);
+		stage.dirty = false;
+	}
+	if (shaderStage == eHWSC_Compute) m_sharedState.computePass.SetBindGroup(group, stage.group);
+	else m_sharedState.renderPass.SetBindGroup(group, stage.group);
+	return bool(stage.group);
+}
+
+bool CDeviceCommandListImpl::BeginGraphics()
+{
+	auto& state = m_sharedState;
+	if (state.renderPass) return true;
+	const auto* targets = state.targets;
+	if (!targets) return false;
+	EndPass();
+	std::array<wgpu::RenderPassColorAttachment, CDeviceRenderPassDesc::MaxRendertargetCount> colors{};
+	WebGPU::CResourceView* extentView = targets->m_pDepthStencilView;
+	for (int i = 0; i < targets->m_RenderTargetCount; ++i)
+	{
+		auto* view = targets->m_RenderTargetViews[i];
+		if (!view) continue;
+		extentView = view;
+		colors[i].view = view->textureView;
+		colors[i].loadOp = wgpu::LoadOp::Load;
+		colors[i].storeOp = wgpu::StoreOp::Store;
+	}
+	if (!extentView) return false;
+	const auto& texture = static_cast<WebGPU::CTexture*>(extentView->resource.get())->texture;
+	state.width = std::max(1u, texture.GetWidth() >> extentView->mip);
+	state.height = std::max(1u, texture.GetHeight() >> extentView->mip);
+	wgpu::RenderPassDescriptor desc{};
+	desc.colorAttachmentCount = targets->m_RenderTargetCount;
+	desc.colorAttachments = colors.data();
+	wgpu::RenderPassDepthStencilAttachment depth{};
+	if (auto* view = targets->m_pDepthStencilView)
+	{
+		depth.view = view->textureView;
+		depth.depthLoadOp = wgpu::LoadOp::Load;
+		depth.depthStoreOp = wgpu::StoreOp::Store;
+		if (HasStencil(view->format))
+		{
+			depth.stencilLoadOp = wgpu::LoadOp::Load;
+			depth.stencilStoreOp = wgpu::StoreOp::Store;
+		}
+		desc.depthStencilAttachment = &depth;
+	}
+	if (state.query) desc.occlusionQuerySet = state.query->queries;
+	state.renderPass = GetEncoder().BeginRenderPass(&desc);
+	return bool(state.renderPass);
+}
+
+bool CDeviceCommandListImpl::PrepareDraw()
+{
+	auto& s = m_sharedState;
+	const auto* pso = s.graphicsPSO;
+	if (!pso || !pso->pipeline || !BeginGraphics()) return false;
+	auto& pass = s.renderPass;
+	const auto pipeline = pso->GetPipeline(s.depthBias, s.slopeBias, s.biasClamp, s.indexFormat);
+	if (!pipeline) return false;
+	if (pipeline.Get() != s.activePipeline.Get())
+	{
+		s.activePipeline = pipeline;
+		s.stages[eHWSC_Vertex].dirty = s.stages[eHWSC_Pixel].dirty = true;
+	}
+	pass.SetPipeline(pipeline);
+	const bool psResources = pso->ps && !pso->ps->bindings.empty();
+	if ((!pso->vs->bindings.empty() || psResources) && !BindStage(eHWSC_Vertex, *pso->vs, 0)) return false;
+	if (psResources && !BindStage(eHWSC_Pixel, *pso->ps, 1)) return false;
+	for (size_t i = 0; i < pso->vertexSlots.size(); ++i)
+	{
+		const auto& stream = s.streams[pso->vertexSlots[i]];
+		if (!stream.buffer) return false;
+		pass.SetVertexBuffer(i, stream.buffer, stream.offset);
+	}
+	if (s.indices.buffer)
+		pass.SetIndexBuffer(s.indices.buffer, s.indexFormat, s.indices.offset);
+	if (s.hasViewport)
+	{
+		const auto& vp = s.viewport;
+		pass.SetViewport(vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, vp.MinDepth, vp.MaxDepth);
+	}
+	if (s.hasScissor)
+	{
+		const auto& r = s.scissor;
+		const uint32 x = clamp_tpl<int>(r.left, 0, s.width), y = clamp_tpl<int>(r.top, 0, s.height);
+		const uint32 w = clamp_tpl<int>(r.right, x, s.width) - x, h = clamp_tpl<int>(r.bottom, y, s.height) - y;
+		pass.SetScissorRect(x, y, w, h);
+	}
+	pass.SetStencilReference(s.stencil);
+	return true;
+}
+
+void CDeviceGraphicsCommandInterfaceImpl::BeginRenderPassImpl(const CDeviceRenderPass& pass, const D3DRectangle& area)
+{
+	EndPass();
+	m_sharedState.targets = &pass;
+	m_sharedState.scissor = area;
+	m_sharedState.hasScissor = true;
+}
+void CDeviceGraphicsCommandInterfaceImpl::EndRenderPassImpl(const CDeviceRenderPass&) { EndPass(); m_sharedState.targets = nullptr; }
+void CDeviceGraphicsCommandInterfaceImpl::SetViewportsImpl(uint32 count, const D3DViewPort* values)
+{
+	m_sharedState.hasViewport = count != 0;
+	if (count) m_sharedState.viewport = values[0];
+}
+void CDeviceGraphicsCommandInterfaceImpl::SetScissorRectsImpl(uint32 count, const D3DRectangle* values)
+{
+	m_sharedState.hasScissor = count != 0;
+	if (count) m_sharedState.scissor = values[0];
+}
+void CDeviceGraphicsCommandInterfaceImpl::SetPipelineStateImpl(const CDeviceGraphicsPSO* pso)
+{
+	m_sharedState.graphicsPSO = static_cast<const WebGPU::CGraphicsPSO*>(pso);
+	m_sharedState.stages[eHWSC_Vertex].dirty = m_sharedState.stages[eHWSC_Pixel].dirty = true;
+}
+void CDeviceComputeCommandInterfaceImpl::SetPipelineStateImpl(const CDeviceComputePSO* pso)
+{
+	m_sharedState.computePSO = static_cast<const WebGPU::CComputePSO*>(pso);
+	m_sharedState.stages[eHWSC_Compute].dirty = true;
+}
+void CDeviceGraphicsCommandInterfaceImpl::SetResourceLayoutImpl(const CDeviceResourceLayout*)
+{
+	m_sharedState.stages[eHWSC_Vertex] = {};
+	m_sharedState.stages[eHWSC_Pixel] = {};
+}
+void CDeviceComputeCommandInterfaceImpl::SetResourceLayoutImpl(const CDeviceResourceLayout*) { m_sharedState.stages[eHWSC_Compute] = {}; }
+void CDeviceGraphicsCommandInterfaceImpl::SetResourcesImpl(uint32 slot, const CDeviceResourceSet* set) { SetResourceSet(slot, set, EShaderStage_Vertex | EShaderStage_Pixel); }
+void CDeviceComputeCommandInterfaceImpl::SetResourcesImpl(uint32 slot, const CDeviceResourceSet* set) { SetResourceSet(slot, set, EShaderStage_Compute); }
+void CDeviceGraphicsCommandInterfaceImpl::SetInlineConstantBufferImpl(uint32 slot, const CConstantBuffer* buffer, EConstantBufferShaderSlot reg, EHWShaderClass stage) { SetConstantBuffer(slot, buffer, reg, BIT(stage)); }
+void CDeviceGraphicsCommandInterfaceImpl::SetInlineConstantBufferImpl(uint32 slot, const CConstantBuffer* buffer, EConstantBufferShaderSlot reg, EShaderStage stages) { SetConstantBuffer(slot, buffer, reg, stages); }
+void CDeviceComputeCommandInterfaceImpl::SetInlineConstantBufferImpl(uint32 slot, const CConstantBuffer* buffer, EConstantBufferShaderSlot reg) { SetConstantBuffer(slot, buffer, reg, EShaderStage_Compute); }
+void CDeviceGraphicsCommandInterfaceImpl::SetInlineShaderResourceImpl(uint32 slot, const CDeviceBuffer* buffer, EShaderResourceShaderSlot reg, EHWShaderClass stage, ResourceViewHandle view) { SetStorageBuffer(slot, buffer, reg, BIT(stage), view); }
+void CDeviceGraphicsCommandInterfaceImpl::SetInlineShaderResourceImpl(uint32 slot, const CDeviceBuffer* buffer, EShaderResourceShaderSlot reg, EShaderStage stages, ResourceViewHandle view) { SetStorageBuffer(slot, buffer, reg, stages, view); }
+void CDeviceComputeCommandInterfaceImpl::SetInlineShaderResourceImpl(uint32 slot, const CDeviceBuffer* buffer, EShaderResourceShaderSlot reg, ResourceViewHandle view) { SetStorageBuffer(slot, buffer, reg, EShaderStage_Compute, view); }
+void CDeviceGraphicsCommandInterfaceImpl::SetVertexBuffersImpl(uint32 count, uint32, const CDeviceInputStream* streams)
+{
+	for (uint32 i = 0; i < count; ++i)
+	{
+		buffer_size_t offset;
+		auto* buffer = gcpRendD3D->m_DevBufMan.GetD3D(streams[i].hStream, &offset);
+		if (streams[i].nSlot < m_sharedState.streams.size() && buffer)
+			m_sharedState.streams[streams[i].nSlot] = {buffer->buffer, offset};
+	}
+}
+void CDeviceGraphicsCommandInterfaceImpl::SetIndexBufferImpl(const CDeviceInputStream* stream)
+{
+	buffer_size_t offset;
+	auto* buffer = gcpRendD3D->m_DevBufMan.GetD3D(stream->hStream, &offset);
+	m_sharedState.indices = buffer ? SWebGPUStream{buffer->buffer, offset} : SWebGPUStream{};
+#if defined(SUPPORT_FLEXIBLE_INDEXBUFFER)
+	m_sharedState.indexFormat = stream->nStride == DXGI_FORMAT_R32_UINT ? wgpu::IndexFormat::Uint32 : wgpu::IndexFormat::Uint16;
+#endif
+}
+
+void CDeviceGraphicsCommandInterfaceImpl::SetStencilRefImpl(uint8 value) { m_sharedState.stencil = value; }
+void CDeviceGraphicsCommandInterfaceImpl::SetDepthBiasImpl(float bias, float slope, float clamp)
+{
+	m_sharedState.depthBias = bias;
+	m_sharedState.slopeBias = slope;
+	m_sharedState.biasClamp = clamp;
+}
+void CDeviceGraphicsCommandInterfaceImpl::DrawImpl(uint32 n, uint32 instances, uint32 first, uint32 firstInstance)
+{
+	if (n && instances && PrepareDraw()) m_sharedState.renderPass.Draw(n, instances, first, firstInstance);
+}
+void CDeviceGraphicsCommandInterfaceImpl::DrawIndexedImpl(uint32 n, uint32 instances, uint32 first, int base, uint32 firstInstance)
+{
+	if (n && instances && m_sharedState.indices.buffer && PrepareDraw()) m_sharedState.renderPass.DrawIndexed(n, instances, first, base, firstInstance);
+}
+void CDeviceComputeCommandInterfaceImpl::DispatchImpl(uint32 x, uint32 y, uint32 z)
+{
+	auto& s = m_sharedState;
+	if (!s.computePSO || !x || !y || !z) return;
+	if (!s.computePass)
+	{
+		EndPass();
+		s.computePass = GetEncoder().BeginComputePass();
+	}
+	s.computePass.SetPipeline(s.computePSO->pipeline);
+	if (s.computePSO->cs->bindings.empty() || BindStage(eHWSC_Compute, *s.computePSO->cs, 0))
+		s.computePass.DispatchWorkgroups(x, y, z);
+}
+
+void CDeviceGraphicsCommandInterfaceImpl::BeginOcclusionQueryImpl(D3DOcclusionQuery* query)
+{
+	EndPass();
+	m_sharedState.query = query;
+	query->ready = false;
+	++query->generation;
+	if (BeginGraphics()) m_sharedState.renderPass.BeginOcclusionQuery(0);
+}
+void CDeviceGraphicsCommandInterfaceImpl::EndOcclusionQueryImpl(D3DOcclusionQuery* query)
+{
+	if (m_sharedState.query != query || !m_sharedState.renderPass) return;
+	m_sharedState.renderPass.EndOcclusionQuery();
+	EndPass();
+	m_sharedState.query = nullptr;
+	wgpu::BufferDescriptor desc{};
+	desc.size = sizeof(uint64);
+	desc.usage = wgpu::BufferUsage::QueryResolve | wgpu::BufferUsage::CopySrc;
+	auto resolve = NativeDevice().CreateBuffer(&desc);
+	desc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead;
+	auto result = NativeDevice().CreateBuffer(&desc);
+	GetEncoder().ResolveQuerySet(query->queries, 0, 1, resolve, 0);
+	GetEncoder().CopyBufferToBuffer(resolve, 0, result, 0, desc.size);
+	Submit();
+	_smart_ptr<D3DOcclusionQuery> owner = query;
+	const uint32 generation = query->generation;
+	result.MapAsync(wgpu::MapMode::Read, 0, desc.size, wgpu::CallbackMode::AllowSpontaneous,
+		[owner, result, generation](wgpu::MapAsyncStatus status, wgpu::StringView)
+		{
+			if (status != wgpu::MapAsyncStatus::Success) return;
+			if (owner->generation == generation)
+			{
+				memcpy(&owner->samples, result.GetConstMappedRange(), sizeof(owner->samples));
+				owner->ready = true;
+			}
+			result.Unmap();
+		});
+}
+
+// WebGPU derives usage transitions from the resources actually referenced by each pass.
+void CDeviceGraphicsCommandInterfaceImpl::PrepareUAVsForUseImpl(uint32, CDeviceBuffer**, bool) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareRenderPassForUseImpl(CDeviceRenderPass&) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareResourceForUseImpl(uint32, CTexture*, const ResourceViewHandle, EShaderStage) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareResourcesForUseImpl(uint32, CDeviceResourceSet*) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareInlineConstantBufferForUseImpl(uint32, CConstantBuffer*, EConstantBufferShaderSlot, EHWShaderClass) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareInlineConstantBufferForUseImpl(uint32, CConstantBuffer*, EConstantBufferShaderSlot, EShaderStage) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareInlineShaderResourceForUseImpl(uint32, CDeviceBuffer*, EShaderResourceShaderSlot, EHWShaderClass) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareInlineShaderResourceForUseImpl(uint32, CDeviceBuffer*, EShaderResourceShaderSlot, EShaderStage) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareVertexBuffersForUseImpl(uint32, uint32, const CDeviceInputStream*) const {}
+void CDeviceGraphicsCommandInterfaceImpl::PrepareIndexBufferForUseImpl(const CDeviceInputStream*) const {}
+void CDeviceGraphicsCommandInterfaceImpl::BeginResourceTransitionsImpl(uint32, CTexture**, EResourceTransitionType) {}
+void CDeviceComputeCommandInterfaceImpl::PrepareUAVsForUseImpl(uint32, CDeviceBuffer**) const {}
+void CDeviceComputeCommandInterfaceImpl::PrepareResourcesForUseImpl(uint32, CDeviceResourceSet*) const {}
+void CDeviceComputeCommandInterfaceImpl::PrepareInlineConstantBufferForUseImpl(uint32, CConstantBuffer*, EConstantBufferShaderSlot) const {}
+void CDeviceComputeCommandInterfaceImpl::PrepareInlineShaderResourceForUseImpl(uint32, CDeviceBuffer*, EShaderResourceShaderSlot) const {}

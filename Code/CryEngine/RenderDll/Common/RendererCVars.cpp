@@ -690,7 +690,13 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 	std::transform(shaderTargetStr.begin(), shaderTargetStr.end(), shaderTargetStr.begin(), toUpperLamda);
 	std::transform(r_driverStr.begin(), r_driverStr.end(), r_driverStr.begin(), toUpperLamda);
 
-#if CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX || CRY_PLATFORM_APPLE
+#if CRY_PLATFORM_WEB
+	if (shaderTargetStr != STR_WEBGPU_SHADER_TARGET)
+	{
+		pCVar->Set(STR_WEBGPU_SHADER_TARGET);
+		return;
+	}
+#elif CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX || CRY_PLATFORM_APPLE
 	if (strcmp(pCVar->GetString(), STR_VULKAN_SHADER_TARGET))
 	{
 		pCVar->Set(STR_VULKAN_SHADER_TARGET);
@@ -736,6 +742,8 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 #endif
 		else if (r_driverStr == STR_VK_RENDERER)
 			CRenderer::ShaderTargetFlag = SF_VULKAN;
+		else if (!stricmp(r_driverStr.c_str(), STR_WEBGPU_RENDERER))
+			CRenderer::ShaderTargetFlag = SF_WEBGPU;
 	}
 	else if (shaderTargetStr == STR_ORBIS_SHADER_TARGET)
 	{
@@ -768,6 +776,12 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 		if (r_driverStr != STR_DX12_RENDERER)
 			CryFatalError("r_driver MUST support shader target flag.");
 	}
+	else if (shaderTargetStr == STR_WEBGPU_SHADER_TARGET)
+	{
+		CRenderer::ShaderTargetFlag = SF_WEBGPU;
+		if (stricmp(r_driverStr.c_str(), STR_WEBGPU_RENDERER))
+			CryFatalError("WGSL shaders require the WebGPU renderer");
+	}
 	else if (shaderTargetStr == STR_VULKAN_SHADER_TARGET)
 	{
 		CRenderer::ShaderTargetFlag = SF_VULKAN;
@@ -776,13 +790,14 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 	}
 	else
 	{
-		CryFatalError("Using %s as a shader target string is not allowed. Available valid options are %s/%s/%s/%s/%s/%s/%s", 
+		CryFatalError("Unknown shader target %s. Available targets are %s/%s/%s/%s/%s/%s",
 		              shaderTargetStr.c_str(),
 		              STR_ORBIS_SHADER_TARGET, 
 		              STR_DURANGO_SHADER_TARGET,
 		              STR_D3D11_SHADER_TARGET,
 		              STR_D3D12_SHADER_TARGET,
-		              STR_VULKAN_SHADER_TARGET);
+		              STR_VULKAN_SHADER_TARGET,
+		              STR_WEBGPU_SHADER_TARGET);
 	}
 }
 

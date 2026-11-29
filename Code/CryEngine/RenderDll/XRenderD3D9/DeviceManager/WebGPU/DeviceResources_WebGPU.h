@@ -8,23 +8,17 @@ namespace WebGPU
 {
 struct STextureFormat
 {
+	enum class EEncoding { Native, Bgrx, Alpha, UNorm16, SNorm16 };
 	wgpu::TextureFormat format = wgpu::TextureFormat::Undefined;
 	uint32_t blockSize = 1;
 	uint32_t bytesPerBlock = 0;
+	EEncoding encoding = EEncoding::Native;
+
+	uint32_t SourceBytesPerBlock() const { return encoding == EEncoding::Alpha ? 1 : bytesPerBlock; }
+	void EncodeRow(void* dst, const void* src, uint32_t blocks) const;
+	void DecodeRow(void* dst, const void* src, uint32_t blocks) const;
 };
 
 STextureFormat GetTextureFormat(ETEX_Format format, bool sRGB = false);
 
-class CUploadBuffer
-{
-public:
-	bool Upload(const CDevice& device, wgpu::BufferUsage usage, const void* pData, size_t bytes);
-	const wgpu::Buffer& GetBuffer() const { return m_buffer; }
-
-private:
-	wgpu::Buffer m_buffer;
-	uint64_t m_capacity = 0;
-	uint32_t m_generation = 0;
-	wgpu::BufferUsage m_usage = wgpu::BufferUsage::None;
-};
 }

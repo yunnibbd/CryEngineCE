@@ -72,7 +72,16 @@ DXGI_FORMAT CSwapChain::GetSwapChainFormat()
 	return fmt;
 }
 
-#if !CRY_PLATFORM_DURANGO && !CRY_RENDERER_GNM
+#if CRY_RENDERER_WEBGPU
+CSwapChain CSwapChain::CreateSwapChain(CRY_HWND, DXGIOutput*, uint32_t width, uint32_t height, bool, bool, bool)
+{
+	_smart_ptr<DXGISwapChain> swapChain;
+	swapChain.Assign_NoAddRef(new WebGPU::CSwapChain());
+	if (!swapChain->Resize(width, height))
+		return {};
+	return CSwapChain(std::move(swapChain), nullptr);
+}
+#elif !CRY_PLATFORM_DURANGO && !CRY_RENDERER_GNM
 CSwapChain CSwapChain::CreateSwapChain(CRY_HWND hWnd, DXGIOutput* pOutput, uint32_t width, uint32_t height, bool isMainContext, bool isFullscreen, bool vsync)
 {
 	IDXGISwapChain* piSwapChain = nullptr;
@@ -275,7 +284,10 @@ void CSwapChain::UserOverrideDisplayProperties(DXGI_MODE_DESC& desc)
 
 void CSwapChain::ResizeSwapChain(uint32_t buffers, uint32_t width, uint32_t height, bool isFullscreen, bool isMainContext, bool bResizeTarget /*= false*/)
 {
-#if !CRY_PLATFORM_DURANGO && !CRY_RENDERER_GNM
+#if CRY_RENDERER_WEBGPU
+	if (m_pSwapChain->Resize(width, height))
+		ReadSwapChainSurfaceDesc();
+#elif !CRY_PLATFORM_DURANGO && !CRY_RENDERER_GNM
 	// Wait for GPU to finish occupying the resources
 	GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface()->ClearState(true);
 
