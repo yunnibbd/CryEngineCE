@@ -99,6 +99,7 @@ elseif(CRY_WEB_SHADER_LIBRARY)
 	set(web_package_shaders --shaders "${CRY_WEB_SHADER_LIBRARY}")
 endif()
 function(add_web_package_target target)
+	set(linked_targets "$<FILTER:$<TARGET_PROPERTY:WebLauncher,LINK_LIBRARIES>,INCLUDE,^[A-Za-z_][A-Za-z0-9_.+-]*$>")
 	add_custom_target(${target}
 		COMMAND "${Python3_EXECUTABLE}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py"
 			--launcher "$<TARGET_FILE:WebLauncher>"
@@ -107,6 +108,7 @@ function(add_web_package_target target)
 			--startup-budget "${CRY_WEB_STARTUP_BUDGET}"
 			--resident-budget "${CRY_WEB_RESIDENT_BUDGET}"
 			--project-type "${web_project_type}"
+			--linked-modules "$<JOIN:${linked_targets},$<COMMA>>"
 			${ARGN}
 			--output "${CMAKE_BINARY_DIR}/WebPackage"
 			${web_package_shaders}

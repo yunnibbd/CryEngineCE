@@ -1,6 +1,10 @@
 {
   "version": 1,
   "projectType": "standalone",
+  "requiredModules": ["CryDefaultEntities", "CrySchematyc"],
+  "fontResources": [
+    { "path": "engine/fonts/notosanssc-regular.ttf", "locales": ["zh"] }
+  ],
   "startup": "startup",
   "groups": {
     "startup": { "assets": ["config.pak", "engine/engine.pak", "engine/Shaders.pak", "engine/shadersbin.pak", "assets/example.pak"] },
@@ -11,11 +15,15 @@
   "workerInflatedPaks": ["assets/levels/example/level.pak"],
   "projectResources": {
     "enabledEffects": [],
+    "disabledEffects": ["lightPatterns", "screenDroplets"],
+    "filmGrain": false,
     "omitEngineTextures": [
       "engineassets/textures/startscreen_eaas.dds",
       "engineassets/animated/watervolume.dds",
       "engineassets/textures/scratch*.dds",
-      "engineassets/textures/alienhud_*.dds"
+      "engineassets/textures/alienhud_*.dds",
+      "engineassets/texturemsg/rcerror*.dds",
+      "engineassets/texturemsg/texturecompiling*.dds"
     ],
     "engineTextureMaxDimension": {
       "engineassets/shading/defaultprobe_cm.dds": 64,

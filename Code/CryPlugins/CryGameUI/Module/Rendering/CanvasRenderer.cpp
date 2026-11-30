@@ -16,6 +16,9 @@
 #include <hb-ft.h>
 #include <SheenBidi/SheenBidi.h>
 #if CRY_PLATFORM_WEB
+	#include <CrySerialization/IArchiveHost.h>
+	#include <CrySerialization/STL.h>
+	#include <CryString/CryPath.h>
 	#include <emscripten/emscripten.h>
 #endif
 
@@ -36,12 +39,75 @@ constexpr uint32 MaxAtlasPages = 24;
 constexpr const char* FontPaths[] = { "%ENGINE%/Fonts/NotoSansSC-Regular.ttf", "%ENGINE%/Fonts/VeraMono.ttf" };
 
 #if CRY_PLATFORM_WEB
-// -1 for a bundled font, 0 while deferred or downloading, 1 once present on disk.
-int WebChineseFontState(bool request)
+struct SWebFontResource
 {
-	return EM_ASM_INT({ return Module['prepareChineseFont'] ? Number(Module['prepareChineseFont'](!!$0)) : -1; }, request);
+	string path;
+	std::vector<string> locales;
+	std::vector<uint32> coverage;
+	bool deferred = false;
+
+	void Serialize(Serialization::IArchive& ar)
+	{
+		ar(path, "path", "Path");
+		ar(locales, "locales", "Locales");
+		ar(coverage, "coverage", "Coverage");
+		ar(deferred, "deferred", "Deferred");
+	}
+
+	size_t LocaleRank(const string& locale) const
+	{
+		size_t rank = 0;
+		for (const string& tag : locales)
+		{
+			if (locale.size() >= tag.size() && strnicmp(locale.c_str(), tag.c_str(), tag.size()) == 0
+			    && (locale.size() == tag.size() || locale[tag.size()] == '-'))
+				rank = std::max(rank, static_cast<size_t>(tag.size()));
+		}
+		return rank;
+	}
+
+	bool Covers(uint32 codepoint) const
+	{
+		const auto boundary = std::upper_bound(coverage.begin(), coverage.end(), codepoint);
+		return (boundary - coverage.begin()) % 2 != 0;
+	}
+};
+
+const std::vector<SWebFontResource>& WebFontResources()
+{
+	struct SCatalog
+	{
+		std::vector<SWebFontResource> fonts;
+		void Serialize(Serialization::IArchive& ar) { ar(fonts, "fonts", "Fonts"); }
+	};
+	static const SCatalog catalog = []
+	{
+		SCatalog value;
+		const string path = PathUtil::Make(PathUtil::GetProjectFolder(), ".cry-web-fonts.json");
+		gEnv->pSystem->GetArchiveHost()->LoadJsonFile(Serialization::SStruct(value), path, true);
+		return value;
+	}();
+	return catalog.fonts;
+}
+
+int WebFontState(int font, bool request)
+{
+	return EM_ASM_INT({ return Module['prepareWebFont']?.(Number($0), !!$1) ?? -1; }, font, request);
 }
 #endif
+
+template<typename Covers>
+bool CoversCluster(const uint8* first, const uint8* last, Covers covers)
+{
+	for (Unicode::CIterator<const uint8*> rune(first, last); rune != last; ++rune)
+	{
+		const uint32 codepoint = *rune;
+		if (codepoint != 0x200d && codepoint != 0x200c && !(codepoint >= 0xfe00 && codepoint <= 0xfe0f)
+		    && !covers(codepoint))
+			return false;
+	}
+	return true;
+}
 
 struct SGlyph
 {
@@ -93,6 +159,12 @@ class CFontAtlas
 		FT_Face face = nullptr;
 		FT_Size rasterSize = nullptr;
 		hb_font_t* shapingFont = nullptr;
+#if CRY_PLATFORM_WEB
+		int webFont = -1;
+		size_t localeRank = 0;
+		bool requested = false;
+		bool failed = false;
+#endif
 	};
 
 	struct SPage
@@ -124,49 +196,78 @@ public:
 			FT_Done_FreeType(m_library);
 	}
 
-	bool Initialize()
+	bool Initialize(const string& locale)
 	{
-#if CRY_PLATFORM_WEB
-		if (m_deferredFont >= 0 && m_needsChinese && WebChineseFontState(true) == 1)
+		if (!m_loadAttempted)
 		{
-			if (LoadFace(m_deferredFont, FontPaths[0], ICryPak::FOPEN_ONDISK))
-			{
-				// Use the same face priority as an atlas with the Chinese font bundled.
-				m_baselineFace = m_faces[0].face ? m_faces[0].face : m_faces[m_deferredFont].face;
-				m_lines.clear();
-				m_ready = true;
-				CryLog("[CryGameUI] Loaded on-demand Chinese font");
-			}
-			m_deferredFont = -1;
+			m_loadAttempted = true;
+			if (!gEnv->pCryPak || FT_Init_FreeType(&m_library))
+				return false;
+			InitializeFaces();
 		}
-#endif
-		if (m_loadAttempted)
-			return m_ready;
-		m_loadAttempted = true;
-
-		if (!gEnv->pCryPak || FT_Init_FreeType(&m_library))
+		if (!m_library)
 			return false;
-		const char* paths[] = { m_primary.c_str(), FontPaths[0], FontPaths[1] };
-		for (size_t i = 0; i < CRY_ARRAY_COUNT(paths); ++i)
+
+		const bool localeChanged = m_faceOrder.empty() || m_locale != locale;
+		if (localeChanged)
 		{
-			if (!*paths[i] || (i > 0 && !stricmp(m_primary.c_str(), paths[i])))
-				continue;
+			m_locale = locale;
+			m_faceOrder.resize(m_faces.size());
+			for (size_t i = 0; i < m_faces.size(); ++i)
+				m_faceOrder[i] = i;
 #if CRY_PLATFORM_WEB
-			if (!stricmp(paths[i], FontPaths[0]) && WebChineseFontState(false) >= 0)
-			{
-				m_deferredFont = static_cast<int>(i);
-				continue;
-			}
+			string language = locale;
+			language.replace('_', '-');
+			m_shapeLanguage = language.empty() ? HB_LANGUAGE_INVALID : hb_language_from_string(language.c_str(), -1);
+			const auto& webFonts = WebFontResources();
+			for (SFace& face : m_faces)
+				face.localeRank = face.webFont >= 0 ? webFonts[face.webFont].LocaleRank(language) : 0;
+			std::stable_sort(m_faceOrder.begin() + 1, m_faceOrder.end(),
+				[&](size_t lhs, size_t rhs) { return m_faces[lhs].localeRank > m_faces[rhs].localeRank; });
 #endif
-			if (LoadFace(i, paths[i]) && !m_baselineFace)
-				m_baselineFace = m_faces[i].face;
 		}
-		m_ready = m_baselineFace != nullptr;
+
+		bool fontsChanged = localeChanged;
+		bool waiting = false;
 #if CRY_PLATFORM_WEB
-		m_needsChinese = !m_ready && m_deferredFont >= 0;
+		const auto& webFonts = WebFontResources();
+		for (size_t i : m_faceOrder)
+		{
+			SFace& face = m_faces[i];
+			if (face.webFont < 0 || face.face || face.failed)
+				continue;
+			const auto& resource = webFonts[face.webFont];
+			const bool preferred = i == 0 || face.localeRank != 0;
+			if (resource.deferred && !face.requested && !preferred)
+				continue;
+			const int state = WebFontState(face.webFont, face.requested || preferred);
+			if (state == 1)
+			{
+				const string path = PathUtil::Make(PathUtil::GetProjectFolder(), resource.path);
+				if (LoadFace(i, path.c_str(), ICryPak::FOPEN_ONDISK))
+				{
+					fontsChanged = true;
+					CryLog("[CryGameUI] Loaded Web font %s", resource.path.c_str());
+				}
+				else
+					face.failed = true;
+			}
+			else if (preferred && state == 0)
+				waiting = true;
+		}
 #endif
-		return m_ready;
+		if (fontsChanged)
+		{
+			m_lines.clear();
+			++m_generation;
+			const auto first = std::find_if(m_faceOrder.begin(), m_faceOrder.end(),
+				[&](size_t i) { return m_faces[i].face != nullptr; });
+			m_baselineFace = first != m_faceOrder.end() ? m_faces[*first].face : nullptr;
+		}
+		return m_baselineFace && !waiting;
 	}
+
+	uint32 Generation() const { return m_generation; }
 
 	const SGlyph& GetGlyph(size_t fontIndex, uint32 glyphIndex, int pixels)
 	{
@@ -255,6 +356,47 @@ public:
 	}
 
 private:
+	void InitializeFaces()
+	{
+		const char* paths[] = { m_primary.c_str(), FontPaths[0], FontPaths[1] };
+		m_faces.resize(CRY_ARRAY_COUNT(paths));
+#if CRY_PLATFORM_WEB
+		const auto& webFonts = WebFontResources();
+#endif
+		for (size_t i = 0; i < CRY_ARRAY_COUNT(paths); ++i)
+		{
+			if (!*paths[i] || (i > 0 && !stricmp(paths[i], m_primary.c_str())))
+				continue;
+#if CRY_PLATFORM_WEB
+			string path = PathUtil::ToUnixPath(paths[i]);
+			if (strnicmp(path.c_str(), "%ENGINE%/", 9) == 0)
+				path = PathUtil::Make("engine", path.substr(9));
+			const auto resource = std::find_if(webFonts.begin(), webFonts.end(),
+				[&](const SWebFontResource& font) { return font.path.CompareNoCase(path.c_str()) == 0; });
+			if (resource != webFonts.end())
+			{
+				m_faces[i].webFont = static_cast<int>(resource - webFonts.begin());
+				continue;
+			}
+#endif
+			LoadFace(i, paths[i]);
+		}
+#if CRY_PLATFORM_WEB
+		for (int i = 0; i < static_cast<int>(webFonts.size()); ++i)
+		{
+			if (std::none_of(m_faces.begin(), m_faces.end(), [i](const SFace& face) { return face.webFont == i; }))
+				m_faces.emplace_back().webFont = i;
+		}
+		if (std::none_of(m_faces.begin(), m_faces.end(), [&](const SFace& face)
+			{ return face.face || (face.webFont >= 0 && !webFonts[face.webFont].deferred); }))
+		{
+			const auto fallback = std::find_if(m_faces.begin(), m_faces.end(), [](const SFace& face) { return face.webFont >= 0; });
+			if (fallback != m_faces.end())
+				fallback->requested = true;
+		}
+#endif
+	}
+
 	bool LoadFace(size_t index, const char* path, unsigned flags = 0)
 	{
 		ICryPak& pak = *gEnv->pCryPak;
@@ -294,7 +436,7 @@ private:
 	{
 		size_t fallback = 0;
 		bool foundFace = false;
-		for (size_t index = 0; index < CRY_ARRAY_COUNT(m_faces); ++index)
+		for (size_t index : m_faceOrder)
 		{
 			if (!m_faces[index].face)
 				continue;
@@ -303,36 +445,21 @@ private:
 				fallback = index;
 				foundFace = true;
 			}
-			bool covers = true;
-			for (Unicode::CIterator<const uint8*> rune(first, last); rune != last; ++rune)
-			{
-				const uint32 codepoint = *rune;
-				if (codepoint != 0x200d && codepoint != 0x200c
-				    && !(codepoint >= 0xfe00 && codepoint <= 0xfe0f)
-				    && !FT_Get_Char_Index(m_faces[index].face, codepoint))
-				{
-					covers = false;
-					break;
-				}
-			}
-			if (covers)
+			if (CoversCluster(first, last, [&](uint32 codepoint) { return FT_Get_Char_Index(m_faces[index].face, codepoint) != 0; }))
 				return index;
 		}
 #if CRY_PLATFORM_WEB
-		if (m_deferredFont >= 0 && !m_needsChinese)
+		const auto& webFonts = WebFontResources();
+		for (size_t index : m_faceOrder)
 		{
-			for (Unicode::CIterator<const uint8*> rune(first, last); rune != last; ++rune)
+			SFace& face = m_faces[index];
+			if (face.webFont < 0 || face.face || face.failed)
+				continue;
+			const auto& resource = webFonts[face.webFont];
+			if (CoversCluster(first, last, [&](uint32 codepoint) { return resource.Covers(codepoint); }))
 			{
-				const uint32 codepoint = *rune;
-				const hb_script_t script = hb_unicode_script(hb_unicode_funcs_get_default(), codepoint);
-				if (script == HB_SCRIPT_HAN || script == HB_SCRIPT_BOPOMOFO || script == HB_SCRIPT_HIRAGANA
-				    || script == HB_SCRIPT_KATAKANA || (codepoint >= 0x3000 && codepoint <= 0x303f)
-				    || (codepoint >= 0xff01 && codepoint <= 0xffef))
-				{
-					m_needsChinese = true;
-					WebChineseFontState(true);
-					break;
-				}
+				face.requested = true;
+				break;
 			}
 		}
 #endif
@@ -385,6 +512,10 @@ private:
 				hb_buffer_set_direction(buffer, rtl ? HB_DIRECTION_RTL : HB_DIRECTION_LTR);
 				if (span.script != HB_SCRIPT_UNKNOWN)
 					hb_buffer_set_script(buffer, span.script);
+#if CRY_PLATFORM_WEB
+				if (m_shapeLanguage != HB_LANGUAGE_INVALID)
+					hb_buffer_set_language(buffer, m_shapeLanguage);
+#endif
 				hb_buffer_add_utf8(buffer, text.c_str(), static_cast<int>(text.size()),
 					static_cast<unsigned int>(span.start), static_cast<int>(span.end - span.start));
 				hb_buffer_guess_segment_properties(buffer);
@@ -515,10 +646,11 @@ private:
 	}
 
 	string                            m_primary;
-	SFace                             m_faces[CRY_ARRAY_COUNT(FontPaths) + 1];
+	string                            m_locale;
+	std::vector<SFace>                m_faces;
+	std::vector<size_t>               m_faceOrder;
 #if CRY_PLATFORM_WEB
-	int                               m_deferredFont = -1;
-	bool                              m_needsChinese = false;
+	hb_language_t                     m_shapeLanguage = HB_LANGUAGE_INVALID;
 #endif
 	std::vector<SPage>                m_pages;
 	std::unordered_map<uint64, SGlyph> m_glyphs;
@@ -528,8 +660,8 @@ private:
 	IRenderer*                        m_renderer = nullptr;
 	IUIRenderer*                      m_output = nullptr;
 	uint32                            m_deviceGeneration = 0;
+	uint32                            m_generation = 0;
 	bool                              m_loadAttempted = false;
-	bool                              m_ready = false;
 };
 
 CCanvasRenderer::CCanvasRenderer() = default;
@@ -1264,8 +1396,8 @@ const SCanvasBatch* CCanvasRenderer::PrepareCanvas(SCanvas& canvas, const Vec2& 
 	if (font == m_fonts.end())
 		font = m_fonts.emplace(canvas.definition.font, std::make_unique<CFontAtlas>(canvas.definition.font)).first;
 	m_font = font->second.get();
-	const bool drawText = m_font->Initialize();
 	const string locale = CurrentLocale(canvas);
+	const bool drawText = m_font->Initialize(locale);
 	if (canvas.definition.measuresText && drawText)
 	{
 		for (size_t i = 0; i < canvas.states.size(); ++i)
@@ -1301,7 +1433,8 @@ const SCanvasBatch* CCanvasRenderer::PrepareCanvas(SCanvas& canvas, const Vec2& 
 	if (retain)
 	{
 		const SCanvasBatchKey key{ locale, canvas.paintRevision, canvas.layoutPasses, m_imageGeneration, output.width,
-			output.height, canvas.textScale, canvas.focus, canvas.hover, canvas.pressed, canvas.OpenDropdown(), canvas.highContrast, drawText };
+			output.height, canvas.textScale, canvas.focus, canvas.hover, canvas.pressed, canvas.OpenDropdown(), canvas.highContrast, drawText,
+			m_font->Generation() };
 		if (!canvas.drawBatch || !(canvas.drawBatchKey == key))
 		{
 			if (!canvas.drawBatch)

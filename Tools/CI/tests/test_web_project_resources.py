@@ -61,6 +61,69 @@ class WebProjectResourcesTests(unittest.TestCase):
             self.assertNotIn("r_Snow", rules.cvars)
             self.assertEqual(rules.cvars["r_Rain"], "0")
 
+    def test_film_grain_and_rc_texture_selection(self):
+        grain = "engineassets/screenspace/film_grain.dds"
+        compiling = "engineassets/texturemsg/texturecompiling_cm.dds"
+        missing = "engineassets/texturemsg/notfound_cm.dds"
+        options = {"enabledEffects": []}
+        with tempfile.TemporaryFile() as archive, ZipFile(archive, "w") as pak:
+            for name in (grain, compiling, compiling + ".4", missing):
+                pak.writestr(name, b"dds")
+            legacy = ProjectResources(options, ())
+            self.assertNotIn("r_WebFilmGrain", legacy.cvars)
+            self.assertEqual(legacy.omitted_textures(pak), set())
+
+            options["filmGrain"] = False
+            options["omitEngineTextures"] = ["engineassets/texturemsg/texturecompiling*.dds"]
+            disabled = ProjectResources(options, ())
+            self.assertEqual(disabled.cvars["r_WebFilmGrain"], "0")
+            self.assertEqual(disabled.omitted_textures(pak), {grain, compiling})
+            self.assertEqual(ProjectResources(options, (grain, compiling)).omitted_textures(pak), set())
+
+            options["filmGrain"] = True
+            enabled = ProjectResources(options, ())
+            self.assertEqual(enabled.cvars["r_WebFilmGrain"], "1")
+            self.assertEqual(enabled.omitted_textures(pak), {compiling})
+            with self.assertRaisesRegex(ValueError, "filmGrain must be a boolean"):
+                ProjectResources(dict(options, filmGrain="off"), ())
+
+    def test_optional_light_patterns_and_screen_droplets(self):
+        textures = "engineassets/textures/"
+        area = textures + "lights/white_disk_areatex.dds"
+        used = textures + "lights/used.dds"
+        unused = textures + "lights/unused.dds"
+        drops = textures + "water_droplets.dds"
+        snow = textures + "perlinnoisederivatives.dds"
+        options = {"enabledEffects": []}
+        with tempfile.TemporaryFile() as archive, ZipFile(archive, "w") as pak:
+            for name in (used, used + ".5a", area, unused, drops, snow, snow + ".4"):
+                pak.writestr(name, b"texture")
+            self.assertEqual(ProjectResources(options, ()).omitted_textures(pak), {snow})
+
+            options["disabledEffects"] = ["lightPatterns", "screenDroplets"]
+            project = ProjectResources(options, ())
+            project.inspect("level.xml", b'<Light ProjectorTexture="Textures/lights/used.tif"/>')
+            self.assertEqual(project.omitted_textures(pak), {unused, drops, snow})
+            self.assertEqual(project.cvars["r_WebScreenDroplets"], "0")
+            self.assertNotIn("r_WebWater", project.cvars)
+
+    def test_project_shader_variants_preserve_unrestricted_families(self):
+        lit = "Illum/BasePS/(rt0)"
+        additional = "Illum/BasePS/(rt1)"
+        common = "Common/BaseVS/(rt0)"
+        droplets = "PostEffectsGame/WaterDropletsPS/(rt0)"
+        water = "Water/WaterPS/(rt0)"
+        options = {"enabledEffects": [], "disabledEffects": ["screenDroplets", "water"],
+                   "shaderVariants": {"Illum": [lit.lower()]}}
+        project = ProjectResources(options, ("%ENGINE%/shaders/hwscripts/cryfx/water.cfx",))
+        library = dict.fromkeys((lit, additional, common, droplets, water))
+        self.assertEqual(set(project.select_shaders(library)), {lit, common})
+        self.assertEqual(project.cvars["r_WebWater"], "0")
+        self.assertEqual(project.cvars["e_WaterOceanBottom"], "0")
+        del library[lit]
+        with self.assertRaisesRegex(ValueError, "Uncooked WebGPU shader variants"):
+            project.select_shaders(library)
+
     def test_binary_texture_preload_reuses_original_entries_and_attributes(self):
         strings = b"textures\0entry\0drop.dds\0keep.dds\0nomips\0" + b"1\0"
         def node(tag, text, attrs, children, parent, attr, first):

@@ -39,6 +39,7 @@ struct SCanvasBatchKey
 	int dropdown = -1;
 	bool highContrast = false;
 	bool textReady = false;
+	uint32 fontGeneration = 0;
 
 	bool operator==(const SCanvasBatchKey& other) const;
 };

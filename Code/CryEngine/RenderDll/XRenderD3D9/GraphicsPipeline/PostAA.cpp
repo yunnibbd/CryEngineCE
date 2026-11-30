@@ -409,7 +409,11 @@ void CPostAAStage::DoFinalComposition(CTexture*& pCurrRT, CTexture* pDestRT, uin
 	CEffectParam* pParamArtifactsGrain = PostEffectMgr()->GetByName("FilterArtifacts_Grain");
 	const float paramGrainAmount = max(pParamGrainAmount->GetParam(), pParamArtifactsGrain->GetParam());
 	const float environmentGrainAmount = hdrSetupParams[1].w * CRenderer::CV_r_HDRGrainAmount;
-	const float grainAmount = max(paramGrainAmount, environmentGrainAmount);
+	float grainAmount = max(paramGrainAmount, environmentGrainAmount);
+#if CRY_PLATFORM_WEB
+	if (CRendererResources::s_ptexFilmGrainMap == CRendererResources::s_ptexNoise3D)
+		grainAmount = 0.0f;
+#endif
 
 	uint64 rtMask = 0;
 	if (aaMode & (eAT_SMAA_2TX_MASK | eAT_TSAA_MASK))

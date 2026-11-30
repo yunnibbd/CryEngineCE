@@ -9,7 +9,7 @@ import unittest
 import zlib
 from pathlib import Path
 from unittest.mock import patch
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
 from web_package import add_cooked_gamesdk_files, publish_web, write_launcher, write_deployment_config
@@ -32,6 +32,42 @@ def shader_fixture(root):
 
 
 class WebCompressionTests(unittest.TestCase):
+    def test_project_report_and_lossless_shader_repacking(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            engine = root / "cooked/engine"
+            engine.mkdir(parents=True)
+            launcher = root / "GameLauncher.html"
+            for name in (launcher.name, "GameLauncher.wasm", "GameLauncher.js", "AssetWorker.js"):
+                (root / name).write_bytes(name.encode())
+            texture = "engineassets/textures/lights/unused.dds"
+            with ZipFile(engine / "engine.pak", "w") as pak:
+                pak.writestr(texture, b"light pixels")
+            with ZipFile(engine / "Shaders.pak", "w", ZIP_DEFLATED) as pak:
+                pak.writestr("Shaders/Test.cfx", b"CryFX source" * 250)
+            with ZipFile(engine.parent / "config.pak", "w") as pak:
+                pak.writestr("game.cryproject", "{}")
+            library = shader_fixture(root)
+            layout = root / "layout.json"
+            layout.write_text(json.dumps({"version": 1, "startup": "boot", "projectType": "standalone",
+                "groups": {"boot": {"assets": ["config.pak", "engine/engine.pak", "engine/Shaders.pak"]}},
+                "projectResources": {"enabledEffects": [], "disabledEffects": ["lightPatterns"]}}))
+            site = root / "WebPackage"
+            publish_web(launcher, engine.parent, layout, site, 1048576, library,
+                        compression="gzip", resource_profile="project")
+            report = json.loads((root / "WebPackage.resources.json").read_bytes())
+            self.assertEqual(report["engineTextures"][0], {
+                "path": texture, "cookedBytes": 12, "packagedBytes": 0, "reason": "disabled effect (lightPatterns)"})
+            manifest_bytes = gzip.decompress((site / "packages.json.gz").read_bytes())
+            self.assertEqual(report["manifestSha256"], hashlib.sha256(manifest_bytes).hexdigest())
+            file = json.loads(manifest_bytes)["files"]["engine/Shaders.pak"]
+            piece = file["chunks"][0]
+            encoded = (site / "assets" / (piece["sha256"] + ".gz")).read_bytes()
+            self.assertEqual(report["files"]["engine/Shaders.pak"]["transferBytes"], len(encoded))
+            with ZipFile(BytesIO(gzip.decompress(encoded))) as pak:
+                self.assertEqual(pak.getinfo("shaders/test.cfx").compress_type, ZIP_STORED)
+                self.assertEqual(pak.read("shaders/test.cfx"), b"CryFX source" * 250)
+
     def test_manifest_update_keeps_unchanged_runtime_urls(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -176,11 +212,11 @@ class WebCompressionTests(unittest.TestCase):
                 pak.writestr("Fonts/NotoSansSC-Regular.ttf", font)
             layout = {"version": 1, "startup": "boot", "groups": {"boot": {"assets": ["engine/engine.pak"]}}}
             library = shader_fixture(root)
-            def publish(name, profile="auto", budget=1048576):
+            def publish(name, profile="auto", budget=1048576, linked_modules=None):
                 (root / "layout.json").write_text(json.dumps(layout), encoding="utf-8")
                 site = root / name
                 publish_web(root / "GameLauncher.html", engine.parent, root / "layout.json", site,
-                            budget, library, resident_budget=budget, resource_profile=profile)
+                            budget, library, resident_budget=budget, resource_profile=profile, linked_modules=linked_modules)
                 return site, json.loads((site / "packages.json").read_bytes())
             def payload(site, entry):
                 blocks = []
@@ -207,6 +243,11 @@ class WebCompressionTests(unittest.TestCase):
                         publish("too-small", profile, manifest["startupBytes"] + len(font) - 1)
                 else:
                     self.assertNotIn("onDemandChineseFont", manifest)
+            layout["requiredModules"] = ["CrySchematyc", "CryDefaultEntities"]
+            with self.assertRaisesRegex(ValueError, "missing required modules: CrySchematyc"):
+                publish("missing-module", linked_modules=["CryDefaultEntities"])
+            publish("with-modules", linked_modules=["CrySchematyc", "CryDefaultEntities", "Game"])
+            layout.pop("requiredModules")
             with ZipFile(engine.parent / "config.pak", "w") as config:
                 config.writestr("game.cryproject", json.dumps({"content": {"libs": [{"shared": {"any": "CryGameSDK"}}]}}))
             extra = engine.parent / "GameSDK" / "levels" / "airfield" / "level.pak"
@@ -222,3 +263,63 @@ class WebCompressionTests(unittest.TestCase):
             layout["projectType"] = "gamesdk"
             with self.assertRaisesRegex(ValueError, "GameSDK requires full resources"):
                 publish("invalid", "standalone-on-demand")
+
+    def test_configured_fonts_use_independent_delivery_and_coverage(self):
+        try:
+            from fontTools.ttLib import TTFont
+        except ImportError:
+            self.skipTest("Web font resources require fontTools")
+        source = Path(__file__).resolve().parents[3] / "Engine/Fonts"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resources = root / "cooked"
+            engine = resources / "engine"
+            engine.mkdir(parents=True)
+            latin = resources / "assets/fonts/latin.ttf"
+            latin.parent.mkdir(parents=True)
+            latin.write_bytes((source / "NotoSans-Regular.ttf").read_bytes())
+            for name in ("GameLauncher.html", "GameLauncher.js", "AssetWorker.js", "GameLauncher.wasm"):
+                (root / name).write_bytes(name.encode())
+            with ZipFile(engine / "engine.pak", "w") as pak:
+                pak.write(source / "NotoSansSC-Regular.ttf", "Fonts/Kana.ttf")
+                pak.writestr("shared.xml", "<shared/>")
+            canvas = resources / "assets" / "menu.uicanvas"
+            canvas.write_text('<Canvas><Label text="Play" text.ja="かな"/></Canvas>', encoding="utf-8")
+            path_ja = "engine/fonts/kana.ttf"
+            path_latin = "assets/fonts/latin.ttf"
+            layout = {"version": 1, "projectType": "standalone", "startup": "boot",
+                      "groups": {"boot": {"assets": ["engine/engine.pak", "assets/menu.uicanvas"]}},
+                      "fontResources": [
+                          {"path": path_ja, "locales": ["ja_JP"], "delivery": "subset"},
+                          {"path": path_latin, "locales": ["ru"], "delivery": "startup", "characters": "Ж"},
+                      ]}
+            layout_path = root / "layout.json"
+            layout_path.write_text(json.dumps(layout), encoding="utf-8")
+            site = root / "release"
+            library = shader_fixture(root)
+            publish_web(root / "GameLauncher.html", resources, layout_path, site, 1048576, library)
+            manifest = json.loads((site / "packages.json").read_bytes())
+            subset, base = manifest["fontResources"]
+            self.assertEqual((subset["path"], subset["locales"], subset["deferred"]), (path_ja, ["ja-jp"], True))
+            self.assertEqual((base["path"], base["locales"], base["deferred"]), (path_latin, ["ru"], False))
+            self.assertNotIn(path_ja, manifest["groups"]["boot"]["assets"])
+            self.assertIn(path_latin, manifest["groups"]["boot"]["assets"])
+            def payload(name):
+                blocks = ((site / "assets" / chunk["sha256"]).read_bytes()
+                          for chunk in manifest["files"][name]["chunks"])
+                return b"".join(zlib.decompress(data) if chunk.get("codec") == "deflate" else data
+                                for chunk, data in zip(manifest["files"][name]["chunks"], blocks))
+            with TTFont(BytesIO(payload(path_ja))) as font:
+                cmap = font.getBestCmap()
+                self.assertTrue(set(map(ord, "かな")).issubset(cmap))
+                self.assertNotIn(ord("雪"), cmap)
+                coverage = subset["coverage"]
+                self.assertEqual(set(cmap), {cp for start, end in zip(coverage[::2], coverage[1::2])
+                                             for cp in range(start, end)})
+            with ZipFile(BytesIO(payload("engine/engine.pak"))) as pak:
+                self.assertEqual(pak.namelist(), ["shared.xml"])
+
+            layout["fontResources"][1]["characters"] = "汉"
+            layout_path.write_text(json.dumps(layout), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Missing glyphs for U\\+6C49"):
+                publish_web(root / "GameLauncher.html", resources, layout_path, root / "invalid", 1048576, library)

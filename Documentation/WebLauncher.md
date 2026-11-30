@@ -25,22 +25,26 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | `CRY_WEB_STARTUP_BUDGET` | Maximum startup resource bytes, 64 MiB by default |
 | `CRY_WEB_RESIDENT_BUDGET` | Maximum loaded resource bytes, 512 MiB by default |
 | `CRY_WEB_COMPRESSION` | HTTP compression. Choose `none` (default), `gzip`, `brotli` (quality 6) or `brotli-11` (maximum) |
-| `CRY_WEB_RESOURCE_PROFILE` | GameSDK uses `full`. An independent game defaults to `standalone`. Choose `standalone-on-demand` to defer the Chinese fallback font, or `full` for projects using GameSDK assets |
+| `CRY_WEB_RESOURCE_PROFILE` | GameSDK uses `full`. An independent game defaults to `standalone`. The `-on-demand` and `-text` suffixes set the default font delivery for the selected resource profile. |
 | `CRY_WEB_OPTIMIZE_SIZE` | Build Web Release objects and the launcher with `-Oz -flto`. Optional. Changing it recompiles the Web build. |
 | `CRY_WEB_AI`, `CRY_WEB_MOVIES` | Build AI and navigation or the Track View movie runtime. New standalone Web builds default to OFF. GameSDK builds default to ON. |
+| `AUDIO_IMPL` | `SDL_MIXER` provides audio. Select `NONE` for a project that does not play audio. |
+| `CRY_WEB_AUDIO_MP3` | Include MP3 decoding with Web SDL_mixer (default ON). Set OFF for projects that only play WAV and Ogg Vorbis. |
 | `CRY_WEB_SHADER_MANIFEST` | JSON index of CryFX-generated HLSL variants for the WebGPU shaders |
 | `CRY_WEB_SHADER_LIBRARY` | Directory containing a previously cooked WebGPU shader library |
 | `CRY_WEB_DXC` and `CRY_WEB_TINT` | Paths to the host executables if they are outside `PATH` |
 
-Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, choose **File → Package Web Build…** and select the Web CMake build directory. **HTTP compression**, **Project resources** and **Chinese font** start with the selected build's settings. Your choices apply to this release. For a one-off command-line build, select `WebPackage-none`, `WebPackage-gzip`, `WebPackage-brotli` or `WebPackage-brotli-11`. They use the configured resource profile and publish to the build's `WebPackage` directory. Use **Export to Engine** to prepare level paks before packaging.
+Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, choose **File → Package Web Build…** and select the Web CMake build directory. **HTTP compression**, **Project resources** and **Font resources** start with the selected build's settings. Your choices apply to this release. For a one-off command-line build, select `WebPackage-none`, `WebPackage-gzip`, `WebPackage-brotli` or `WebPackage-brotli-11`. They use the configured resource profile and publish to the build's `WebPackage` directory. Use **Export to Engine** to prepare level paks before packaging.
 
 GameSDK publishes all assets in the cooked `Engine` and `gamesdk` directories. The Web layout selects the files to download for the menu and for each supported level. Additional cooked files stay in the published manifest, including the original level, audio, model and texture paks. Large additional paks with internally compressed entries keep their original encoding. Native binaries, logs and user profiles are outside the cooked asset directories.
 
-Standalone packaging omits the GameSDK canvases and artwork in the engine pak and retains shared UI widgets, styles, materials and fonts. **Include at startup** ships the complete simplified Chinese font inside the engine pak. With **Download on first use**, the release contains the same font as a separate verified resource. CryGameUI requests it when shaping a Chinese glyph the available faces cannot display, then reshapes the text once the font is available. This reduces the first download for a screen using Latin text. A first screen with Chinese text can request the font immediately. The resident memory budget includes the font in both modes.
+Standalone packaging omits the GameSDK canvases and artwork in the engine pak and retains shared UI widgets, styles, materials and fonts. Layouts that predate `fontResources` continue to use the built-in simplified Chinese fallback and the original startup, on-demand and subset profiles.
 
 Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
 
 Set the optional modules in the Web CMake build before packaging. The Sandbox Export to Engine workflow produces assets. The selected Web binary determines the supported modules, including modules called by C++ at runtime. New standalone Web builds also default `PLUGIN_DRS`, `PLUGIN_CRYUQS` and `PLUGIN_GAMEPLATFORM` to OFF. Enable the modules the project uses. For Schematyc UQS nodes, enable `PLUGIN_CRYUQS` and `OPTION_UQS_SCHEMATYC_SUPPORT`. Existing CMake caches retain the configured values.
+
+List essential CMake targets in the layout's `requiredModules` array. Both the CMake publish target and the Sandbox menu verify the list against the selected WebLauncher build. Blank declares `CrySchematyc` for its C++ component registry and `CryDefaultEntities` for its player components. An audio project can require `CryAudioImplSDLMixer`.
 
 ### Hosting a compressed build
 
@@ -84,15 +88,39 @@ A `pakSubsets` entry selects members of a cooked archive with `members` glob pat
 
 ### Size-oriented standalone publishing
 
-Use the [Blank Web layout](../Templates/cpp/Blank/WebPackage.json) as a starting point. In Sandbox choose **Project dependencies and enabled effects**. In CMake use `project` for the full Chinese font at startup, `project-on-demand` for the full font on first use, or `project-text` for a font subset on first use. Each works with the existing HTTP compression choices.
+Use the [Blank Web layout](../Templates/cpp/Blank/WebPackage.json) as a starting point. In Sandbox choose **Project dependencies and enabled effects**. In CMake use `project` for full fonts at startup, `project-on-demand` for full fonts on first use, or `project-text` for project text subsets on first use. Individual declarations can override the default delivery.
 
 Set `projectResources.enabledEffects` to the families the game can activate at runtime. The supported names are `rain`, `snow`, `screenFrost`, `breakableGlass`, `characters` (skin, hair and eyes), `vegetation` and `gpuParticles`. The publisher reads every declared level's exported resource list, project material and UI references, and referenced engine materials. It keeps their texture mip chains, explicit material shader families, common renderer passes, and unclassified engine resources. Omitted weather and breakable-glass stages are disabled in the published project configuration. Use `projectResources.keepEngineAssets` for assets constructed by name, for example `["engineassets/textures/rain/ripple/*.dds"]`.
 
+`projectResources.disabledEffects` can opt out of `lightPatterns`, `screenDroplets`, `terrain` and `water`, which are included by default in older layouts. `lightPatterns` trims unused built-in projector and flare textures while keeping the area light defaults. `screenDroplets` disables the water droplet and blood distortion passes that share a distortion texture. `terrain` turns off terrain rendering. `water` turns off the ocean, water volumes, and underwater light passes. Enable the corresponding feature and republish for a level that uses it. Blank opts out of `lightPatterns` and `screenDroplets` and includes its terrain and sea.
+
+Arrange shared scene meshes and materials in a project pak. Keep level-specific paks in the existing resource groups and list shared groups as dependencies, so each distinct asset is downloaded once. Export the level resource list from Sandbox to include project and engine textures referenced by materials and light projectors.
+
 `projectResources.omitEngineTextures` accepts specific EngineAssets textures or patterns. The publisher keeps textures found in the project dependency scan, including those named in `keepEngineAssets`. `projectResources.engineTextureMaxDimension` can cap named default textures by keeping their existing smaller mips. The current cooker supports complete block-compressed DX10 DDS files and preserves their texture format and cubemap face order. Files with split or separate alpha data retain their existing layout. These settings apply to the published Web copy.
 
-With `project-text`, install `fonttools` in the packaging Python. The cooker collects characters from project UI and localization. Add strings generated by C++ to `projectResources.fontCharacters`. Choose the full on-demand font for chat or player names that can contain arbitrary Chinese characters. The subset preserves glyph outlines, hinting and the font licence.
+Set `projectResources.filmGrain` to `false` to disable film grain and omit its texture when no project asset references it. The Web renderer binds its existing 3D noise texture at zero grain strength. Layouts without this setting keep film grain enabled. Blank also omits the Resource Compiler's compiling and error textures in this resource profile.
+
+### Font resources
+
+List optional fallback faces in the layout's `fontResources` array. Paths are relative to the root of the cooked export. The publisher can extract a declared `engine/fonts/…` face from `engine/engine.pak`. Put other declared TTF or OTF files at their cooked paths before publishing.
+
+```json
+{
+  "fontResources": [
+    { "path": "engine/fonts/notosanssc-regular.ttf", "locales": ["zh-Hans", "zh-CN"], "delivery": "subset" },
+    { "path": "assets/fonts/japanese.otf", "locales": ["ja"], "delivery": "on-demand" },
+    { "path": "assets/fonts/arabic.ttf", "locales": ["ar"], "delivery": "startup" }
+  ]
+}
+```
+
+`delivery` accepts `startup`, `on-demand` and `subset`. Omit it to use the **Font resources** choice in Sandbox or the equivalent CMake profile. `locales` lists language tags. CryGameUI gives an explicit canvas font first priority, then prefers fallback fonts matching the current locale, with more specific tags taking precedence. It requests those faces when that locale is used and can request another face on a missing grapheme. The launcher verifies downloaded fonts and includes them in the resident resource budget.
+
+Install `fonttools` in the packaging Python to publish declared fonts. Subsets include supported glyphs from project UI and localization and preserve OpenType shaping. Use `projectResources.fontCharacters` for additional text generated in C++. A declaration's `characters` can require glyphs in that specific font. Use a full font for arbitrary chat or player names.
 
 The Blank layout lists `engine/engine.pak` in `projectResources.workerInflatedPaks` so Brotli can compress adjacent textures together. These archives use their uncompressed entry sizes in the browser's resident budget. The publisher checks both startup and per-group budgets before releasing the site.
+
+With HTTP compression, the project resource profile also stores the CryFX entries in `Shaders.pak` and `webshaders.pak` so the HTTP encoder can compress across entries. The resource report next to the exported directory shows mounted and HTTP transfer bytes by pak, retained and omitted engine textures, and shader variant counts. Sandbox prints the report path after publishing. Texture sizes in the report are cooked entry sizes. The HTTP transfer total is measured for the archive as a whole.
 
 If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
 
@@ -105,6 +133,8 @@ Run the host ShaderCacheGen against the game's shader request list with `r_Shade
 Set the manifest's `cryfxTokenDirectory` to the ShaderCacheGen output directory containing the matching `.cfxb` and `.cfib` files. The shader cook extracts their platform-independent CryFX tokens into `Engine/webshaders.pak`. The startup package mounts these definitions so the renderer can resolve materials and techniques before it looks up their individual WGSL stages.
 
 The publisher also puts the variant index, WGSL modules and shader interfaces in `Engine/webgpulibrary.pak`. All release profiles require both archives. The renderer creates each module on first use and shares it across variants with identical WGSL. When publishing a precooked library, point `CRY_WEB_SHADER_LIBRARY` at its `shaders.json` directory, or place the directory at `Engine/Shaders/WebGPU` under the cooked resources.
+
+For a project with a measured set of shader variants, set `projectResources.shaderVariants` to an object mapping a shader family to the exact keys to keep, such as `{"Illum": ["illum/common_sg_ps/(rt0)(md0)(mdv0)(gl0)(pss0)"]}`. In a profiling run, set `r_WebShaderUsage=1` in `game.cryproject` and collect the `Used WebGPU shader` lines from all advertised levels, quality settings and gameplay paths. Merge the keys for those runs and include any variants loaded by code paths they did not exercise. Omit a family from this object to keep its applicable cooked variants. Export checks keys against the cooked library. Test the reduced package across the same levels and settings.
 
 `WebShaders` tracks the compiler binaries, variant options, HLSL and included files. Incremental cooks recompile affected variants and recreate missing modules. The startup archive contains the modules referenced by the current index.
 

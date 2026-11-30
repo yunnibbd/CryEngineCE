@@ -83,7 +83,10 @@ void CStandardGraphicsPipeline::Init()
 	RegisterStage<CDeferredDecalsStage>();
 	RegisterStage<CShadowMaskStage>();
 	RegisterStage<CTiledShadingStage>();
-	RegisterStage<CWaterStage>(); // Has a custom PSO cache like Forward
+#if CRY_PLATFORM_WEB
+	if (CRendererCVars::CV_r_WebWater)
+#endif
+		RegisterStage<CWaterStage>(); // Has a custom PSO cache like Forward
 	RegisterStage<CLensOpticsStage>();
 	RegisterStage<CColorGradingStage>();
 	RegisterStage<CPostEffectStage>();
@@ -353,7 +356,9 @@ void CStandardGraphicsPipeline::Execute()
 			GetStage<CTiledLightVolumesStage>()->Execute();
 
 		// Water volume caustics (before m_pTiledShadingStage->Execute())
-		GetStage<CWaterStage>()->ExecuteWaterVolumeCaustics();
+		auto* pWaterStage = GetStage<CWaterStage>();
+		if (pWaterStage)
+			pWaterStage->ExecuteWaterVolumeCaustics();
 
 		SetPipelineFlags(GetPipelineFlags() | EPipelineFlags::NO_SHADER_FOG);
 
@@ -395,8 +400,8 @@ void CStandardGraphicsPipeline::Execute()
 		}
 
 		// Deferred ocean caustics
-		if (GetStage<CWaterStage>()->IsDeferredOceanCausticsEnabled())
-			GetStage<CWaterStage>()->ExecuteDeferredOceanCaustics();
+		if (pWaterStage && pWaterStage->IsDeferredOceanCausticsEnabled())
+			pWaterStage->ExecuteDeferredOceanCaustics();
 		{
 			// Fog
 			if (GetStage<CVolumetricFogStage>()->IsStageActive(m_renderingFlags))
@@ -412,7 +417,8 @@ void CStandardGraphicsPipeline::Execute()
 				GetStage<CVolumetricCloudsStage>()->Execute();
 
 			// Water fog volumes
-			GetStage<CWaterStage>()->ExecuteWaterFogVolumeBeforeTransparent();
+			if (pWaterStage)
+				pWaterStage->ExecuteWaterFogVolumeBeforeTransparent();
 		}
 
 		{
@@ -421,7 +427,8 @@ void CStandardGraphicsPipeline::Execute()
 			// Transparent (below water)
 			GetStage<CSceneForwardStage>()->ExecuteTransparentBelowWater();
 			// Ocean and water volumes
-			GetStage<CWaterStage>()->Execute();
+			if (pWaterStage)
+				pWaterStage->Execute();
 			// Transparent (above water)
 			GetStage<CSceneForwardStage>()->ExecuteTransparentAboveWater();
 

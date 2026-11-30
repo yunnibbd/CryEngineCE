@@ -47,7 +47,7 @@ namespace SDL_mixer
 {
 static string const s_regularAssetsPath = string(CRY_AUDIO_DATA_ROOT) + "/" + g_szImplFolderName + "/" + g_szAssetsFolderName + "/";
 #if CRY_PLATFORM_WEB
-constexpr int g_supportedFormats = MIX_INIT_MP3 | MIX_INIT_OGG;
+constexpr int g_supportedFormats = MIX_INIT_OGG | (CRY_WEB_AUDIO_MP3 ? MIX_INIT_MP3 : 0);
 #else
 constexpr int g_supportedFormats = MIX_INIT_FLAC | MIX_INIT_MP3 | MIX_INIT_OGG | MIX_INIT_MID | MIX_INIT_OPUS | MIX_INIT_MOD;
 #endif

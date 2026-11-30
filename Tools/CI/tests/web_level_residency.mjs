@@ -4,10 +4,12 @@ import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-test('assembles out-of-order chunks and switches levels within one resident budget', async () => {
+test('assembles out-of-order chunks and keeps on-demand fonts across level changes', async () => {
 	const manifest = {
-		version: 1, residentBudget: 12, startup: 'boot',
+		version: 1, residentBudget: 14, startup: 'boot',
 		levels: { 'levels/one': 'one', 'levels/two': 'two' },
+		fontResources: [{ path: 'assets/fonts/ja.ttf', locales: ['ja'], coverage: [0x3040, 0x3100], deferred: true }],
+		onDemandChineseFont: 'engine/fonts/notosanssc-regular.ttf',
 		groups: {
 			boot: { assets: ['boot.pak'] },
 			shared: { dependencies: ['boot'], assets: ['shared.pak'] },
@@ -23,11 +25,16 @@ test('assembles out-of-order chunks and switches levels within one resident budg
 		bytes: 8,
 		chunks: Array.from({ length: 8 }, (_, index) => ({ bytes: 1, sha256: 'f'.repeat(63) + index }))
 	};
+	const japanese = manifest.fontResources[0].path;
+	const chinese = manifest.onDemandChineseFont;
+	for (const [index, path] of [japanese, chinese].entries())
+		manifest.files[path] = { bytes: 1, chunks: [{ bytes: 1, sha256: String(index + 3).repeat(64) }] };
 
 	const files = new Set(), requests = new Map(), openArchives = new Set();
-	const contents = new Map(), writeOrder = [];
+	const contents = new Map(), writeOrder = [], metadata = new Map();
 	const fs = {
-		mkdirTree() {}, chdir() {}, writeFile() {}, mount() {}, symlink() {}, close() {},
+		mkdirTree() {}, chdir() {}, mount() {}, symlink() {}, close() {},
+		writeFile(path, data) { metadata.set(path, data); },
 		syncfs(populate, done) { done(); },
 		open(path) { files.add(path); return { fd: path }; },
 		ftruncate(path, size) { contents.set(path, new Uint8Array(size)); },
@@ -70,7 +77,7 @@ test('assembles out-of-order chunks and switches levels within one resident budg
 	let serial = 0;
 	await new Promise((resolve, reject) => {
 		runInNewContext(preload, {
-			Module, Worker, FS: fs, IDBFS: {}, URL, console, arguments_: [],
+			Module, Worker, FS: fs, IDBFS: {}, URL, console, performance, arguments_: [],
 			crypto: { randomUUID: () => String(++serial) },
 			document: { baseURI: 'https://localhost/game/' },
 			fetch: async () => ({ ok: true, json: async () => manifest }),
@@ -78,6 +85,16 @@ test('assembles out-of-order chunks and switches levels within one resident budg
 		});
 		Module.preRun[0]();
 	});
+	const catalog = JSON.parse(metadata.get('/game/.cry-web-fonts.json'));
+	assert.deepEqual(catalog.fonts.map(font => font.path), [japanese, chinese]);
+	assert.equal(requests.size, 1);
+	assert.equal(Module.prepareWebFont(0, false), 0);
+	assert.equal(Module.prepareWebFont(0, true), 0);
+	assert.equal(Module.prepareWebFont(0, true), 0);
+	assert.equal(Module.prepareChineseFont(true), false);
+	await setImmediate();
+	assert.equal(Module.prepareWebFont(0, false), 1);
+	assert.equal(Module.prepareChineseFont(false), true);
 	async function load(level) {
 		const path = 'levels/' + level;
 		assert.equal(Module.prepareLevelAssets(path, true), 1);
@@ -104,6 +121,8 @@ test('assembles out-of-order chunks and switches levels within one resident budg
 	const downloads = file => requests.get(manifest.files[file].chunks[0].sha256);
 	assert.equal(downloads('shared.pak'), 1);
 	assert.equal(downloads('one.pak'), 2);
+	assert.equal(downloads(japanese), 1);
+	assert.equal(downloads(chinese), 1);
 	assert.equal(Module.releaseLevelAssets('levels/one'), true);
-	assert.deepEqual([...files], ['/game/boot.pak']);
+	assert.deepEqual([...files].sort(), [`/game/${japanese}`, '/game/boot.pak', `/game/${chinese}`].sort());
 });

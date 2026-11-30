@@ -60,7 +60,9 @@ static std::unordered_map<char const*, char const*> const g_supportedExtensions
 {
 	{ "ogg", "Ogg Vorbis" },
 	{ "wav", "Wave (Microsoft)" },
+#if !CRY_PLATFORM_WEB || CRY_WEB_AUDIO_MP3
 	{ "mp3", "Mpeg Layer 3" },
+#endif
 	{ "opus", "OPUS" },
 	{ "flac", "FLAC" },
 	{ "mod", "MOD (15 and 31 instruments)" },

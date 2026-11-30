@@ -287,6 +287,10 @@ void CColorGrading::Reset(bool bOnSpecChange)
 
 bool CUnderwaterGodRays::Preprocess(const SRenderViewInfo& viewInfo)
 {
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::CV_r_WebWater)
+		return false;
+#endif
 	bool bQualityCheck = CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium);
 	if (!bQualityCheck)
 		return false;
@@ -374,6 +378,10 @@ bool CAlienInterference::Preprocess(const SRenderViewInfo& viewInfo)
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 bool CWaterDroplets::Preprocess(const SRenderViewInfo& viewInfo)
 {
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::CV_r_WebScreenDroplets)
+		return false;
+#endif
 	bool bQualityCheck = CPostEffectsMgr::CheckPostProcessQuality(eRQ_Medium, eSQ_Medium);
 	if (!bQualityCheck)
 		return false;
@@ -812,6 +820,10 @@ void CScreenBlood::Reset(bool bOnSpecChange)
 
 bool CScreenBlood::Preprocess(const SRenderViewInfo& viewInfo)
 {
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::CV_r_WebScreenDroplets)
+		return false;
+#endif
 	return (CRenderer::CV_r_PostProcessGameFx && m_pAmount->GetParam() > 0.005f);
 }
 

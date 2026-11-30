@@ -446,6 +446,12 @@ public:
 	static float CV_r_HDREyeAdaptationSpeed;
 
 	static float CV_r_HDRGrainAmount;
+#if CRY_PLATFORM_WEB
+	static int CV_r_WebFilmGrain;
+	static int CV_r_WebScreenDroplets;
+	static int CV_r_WebWater;
+	static int CV_r_WebShaderUsage;
+#endif
 
 	static float CV_r_Sharpening;
 	static float CV_r_ChromaticAberration;

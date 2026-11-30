@@ -3001,6 +3001,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		// AUDIO
 		//////////////////////////////////////////////////////////////////////////
 		bool bAudioInitSuccess = false;
+#if !defined(CRY_WEB_NO_AUDIO)
 		if (!m_env.IsDedicated() && !m_bUIFrameworkMode && !startupParams.bShaderCacheGen &&
 		    (m_sys_audio_disable->GetIVal() == 0))
 		{
@@ -3010,6 +3011,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 
 			bAudioInitSuccess = InitializeEngineModule(startupParams, DLL_AUDIOSYSTEM, cryiidof<CryAudio::ISystemModule>(), false);
 		}
+#endif
 
 		if (!bAudioInitSuccess)
 		{

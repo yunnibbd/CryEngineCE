@@ -200,6 +200,12 @@ int CRendererCVars::CV_r_HDREyeAdaptationMode;
 
 float CRendererCVars::CV_r_HDRRangeAdaptationSpeed;
 float CRendererCVars::CV_r_HDRGrainAmount;
+#if CRY_PLATFORM_WEB
+int CRendererCVars::CV_r_WebFilmGrain;
+int CRendererCVars::CV_r_WebScreenDroplets;
+int CRendererCVars::CV_r_WebWater;
+int CRendererCVars::CV_r_WebShaderUsage;
+#endif
 AllocateConstIntCVar(CRendererCVars, CV_r_GrainEnableExposureThreshold);
 
 float CRendererCVars::CV_r_Sharpening;
@@ -1244,6 +1250,17 @@ void CRendererCVars::InitCVars()
 	               "HDR camera grain amount\n"
 	               "Usage: r_HDRGrainAmount [Value]\n"
 	               "Modulates the grain configured in FlowGraph or TimeOfDay.");
+
+#if CRY_PLATFORM_WEB
+	REGISTER_CVAR3("r_WebFilmGrain", CV_r_WebFilmGrain, 1, VF_REQUIRE_APP_RESTART,
+	               "Load and apply film grain in Web builds.");
+	REGISTER_CVAR3("r_WebScreenDroplets", CV_r_WebScreenDroplets, 1, VF_REQUIRE_APP_RESTART,
+	               "Load and apply the water droplet and blood distortion passes in Web builds.");
+	REGISTER_CVAR3("r_WebWater", CV_r_WebWater, 1, VF_REQUIRE_APP_RESTART,
+	               "Load and draw ocean and water volume passes in Web builds.");
+	REGISTER_CVAR3("r_WebShaderUsage", CV_r_WebShaderUsage, 0, VF_NULL,
+	               "Log each WebGPU shader variant when it is first loaded.");
+#endif
 
 	DefineConstIntCVar3("r_GrainEnableExposureThreshold", CV_r_GrainEnableExposureThreshold, 0, VF_DUMPTODISK,
 	                    "Enable/Disable Legacy Exposure-based grain threshold\n"

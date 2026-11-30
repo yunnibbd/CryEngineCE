@@ -359,6 +359,10 @@ CUnderwaterGodRaysPass::~CUnderwaterGodRaysPass()
 void CUnderwaterGodRaysPass::Init(CPostEffectContext* p)
 {
 	m_pContext = p;
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::CV_r_WebWater)
+		return;
+#endif
 
 	CRY_ASSERT(m_pWavesTex == nullptr);
 	m_pWavesTex = CTexture::ForName("%ENGINE%/EngineAssets/Textures/oceanwaves_ddn.tif", FT_DONT_STREAM, eTF_Unknown);
@@ -478,6 +482,10 @@ CWaterDropletsPass::~CWaterDropletsPass()
 void CWaterDropletsPass::Init(CPostEffectContext* p)
 {
 	m_pContext = p;
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::CV_r_WebScreenDroplets)
+		return;
+#endif
 
 	CRY_ASSERT(m_pWaterDropletsBumpTex == nullptr);
 	m_pWaterDropletsBumpTex = CTexture::ForName("%ENGINE%/EngineAssets/Textures/water_droplets.dds", FT_DONT_STREAM, eTF_Unknown);
@@ -1158,6 +1166,10 @@ CScreenBloodPass::~CScreenBloodPass()
 void CScreenBloodPass::Init(CPostEffectContext* p)
 {
 	m_pContext = p;
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::CV_r_WebScreenDroplets)
+		return;
+#endif
 
 	CRY_ASSERT(m_pWaterDropletsBumpTex == nullptr);
 	m_pWaterDropletsBumpTex = CTexture::ForName("%ENGINE%/EngineAssets/Textures/water_droplets.dds", FT_DONT_STREAM, eTF_Unknown);

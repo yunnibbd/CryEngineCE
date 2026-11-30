@@ -1,6 +1,7 @@
 """Publish an Emscripten launcher and cooked resource groups as a static site."""
 
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from fnmatch import fnmatchcase
@@ -16,7 +17,9 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from zlib import compress
 
 from release_project import publish_native_release, read_cry_pak_entry
-from web_project_resources import DESKTOP_SHADER_DIRS, ProjectResources, base_asset, filter_preload, string_list, subset_chinese_font
+from web_project_resources import (
+    DESKTOP_SHADER_DIRS, ProjectResources, base_asset, cook_web_font, filter_preload, string_list, subset_chinese_font,
+)
 
 
 CHUNK_SIZE = 8 * 1024 * 1024
@@ -242,6 +245,74 @@ def filter_platform_shader_cache(paths, groups, stored_paks, directory):
             group["assets"] = [name for name in group["assets"] if name != cache]
 
 
+def prepare_font_resources(layout, resources, paths, groups, startup, stored_paks, directory, default_delivery, project):
+    declarations = layout["fontResources"]
+    if not isinstance(declarations, list):
+        raise ValueError("fontResources must be an array of font declarations")
+    engine = next((name for name in paths if name.casefold() == "engine/engine.pak"), None)
+    engine_members = {}
+    if engine:
+        with ZipFile(paths[engine]) as pak:
+            engine_members = {entry.filename.replace("\\", "/").casefold(): entry for entry in pak.infolist()
+                              if not entry.is_dir()}
+
+    fonts = []
+    removed = set()
+    used_paths = set()
+    scanned = project
+    for index, font in enumerate(declarations):
+        if not isinstance(font, dict):
+            raise ValueError("fontResources entries must be objects")
+        path = relative_resource_path(font.get("path")).as_posix()
+        if PurePosixPath(path).suffix.casefold() not in (".ttf", ".otf") or path.casefold() in used_paths:
+            raise ValueError(f"Invalid or duplicate Web font path {path}")
+        used_paths.add(path.casefold())
+        locales = font.get("locales", [])
+        delivery = font.get("delivery", default_delivery)
+        required = font.get("characters", "")
+        if (not isinstance(locales, list) or
+                any(not isinstance(tag, str) or not re.fullmatch(r"[a-zA-Z]{2,8}(?:[-_][a-zA-Z0-9]{1,8})*", tag)
+                    for tag in locales)):
+            raise ValueError(f"Invalid locales for Web font {path}")
+        if delivery not in ("startup", "on-demand", "subset") or not isinstance(required, str):
+            raise ValueError(f"Invalid delivery or characters for Web font {path}")
+
+        path = next((name for name in paths if name.casefold() == path.casefold()), path)
+        source = paths.get(path)
+        member = path.casefold().removeprefix("engine/")
+        if path.casefold().startswith("engine/") and member in engine_members:
+            removed.add(member)
+            if source is None:
+                source = directory / f"font-source-{index}{PurePosixPath(path).suffix}"
+                with ZipFile(paths[engine]) as pak, read_cry_pak_entry(pak, engine_members[member]) as data, source.open("wb") as out:
+                    shutil.copyfileobj(data, out, CHUNK_SIZE)
+        if source is None:
+            source = resource_path(resources, path)
+
+        if delivery == "subset" and scanned is None:
+            options = layout.get("projectResources", {})
+            if not isinstance(options, dict):
+                raise ValueError("projectResources must be an object")
+            scanned = ProjectResources({"enabledEffects": [], "fontCharacters": options.get("fontCharacters", "")}, ())
+            scanned.inspect_project(paths)
+        destination = directory / f"web-font-{index}{PurePosixPath(path).suffix}"
+        coverage = cook_web_font(source, destination, scanned.characters if delivery == "subset" else None, required)
+        paths[path] = destination if delivery == "subset" else source
+        for group in groups.values():
+            group["assets"] = [name for name in group["assets"] if name != path]
+        if delivery == "startup":
+            groups[startup]["assets"].append(path)
+        fonts.append({"path": path, "locales": [tag.replace("_", "-").lower() for tag in locales],
+                      "coverage": coverage, "deferred": delivery != "startup"})
+
+    if removed:
+        destination = directory / "font-engine.pak"
+        build_pak_subset(paths[engine], destination, sorted(engine_members.keys() - removed),
+                         ZIP_STORED if engine in stored_paks else ZIP_DEFLATED)
+        paths[engine] = destination
+    return fonts
+
+
 def legacy_project_type(resources):
     # Layouts authored before resource profiles identified the game in config.pak.
     config = resources / "config.pak"
@@ -395,8 +466,9 @@ def write_shader_pak(library, effects, destination, project=None):
     shaders = data.get("shaders")
     if not isinstance(shaders, dict) or not shaders:
         raise ValueError("Empty WebGPU shader library")
+    original_counts = Counter(key.partition("/")[0] for key in shaders)
     if project:
-        shaders = {k: v for k, v in shaders.items() if k.partition("/")[0].lower() not in project.unused_shaders}
+        shaders = project.select_shaders(shaders)
         if not shaders:
             raise ValueError("Project resource selection removed every WebGPU shader")
         data["shaders"] = shaders
@@ -428,10 +500,45 @@ def write_shader_pak(library, effects, destination, project=None):
             if not payload or hashlib.sha256(payload).hexdigest() != filename[:64]:
                 raise ValueError(f"Corrupt cooked WebGPU shader file: {filename}")
             pak.writestr(ZipInfo(prefix + filename), payload)
+    return original_counts, Counter(key.partition("/")[0] for key in shaders)
+
+
+def write_resource_report(path, project, original_engine, packed_engine, files, startup_names, shader_counts, manifest):
+    def texture_sizes(source):
+        sizes = Counter()
+        if source:
+            with ZipFile(source) as archive:
+                for entry in archive.infolist():
+                    name = base_asset(entry.filename)
+                    if name.endswith(".dds"):
+                        sizes[name] += entry.file_size
+        return sizes
+
+    original = texture_sizes(original_engine)
+    packaged = texture_sizes(packed_engine)
+    before, after = shader_counts
+    textures = []
+    for name, size in original.most_common():
+        packaged_size = packaged[name]
+        reason = project.texture_reason(name, packaged_size > 0)
+        if 0 < packaged_size < size:
+            reason += " (capped mip chain)"
+        textures.append({"path": name, "cookedBytes": size, "packagedBytes": packaged_size, "reason": reason})
+    report = {
+        "manifestSha256": hashlib.sha256(manifest).hexdigest(),
+        "enabledEffects": sorted(project.enabled_effects),
+        "files": {name: {"archiveBytes": item["bytes"], "startup": name in startup_names,
+                         "transferBytes": sum(c.get("httpBytes", c.get("transferBytes", c["bytes"])) for c in item["chunks"])}
+                  for name, item in files.items()},
+        "engineTextures": textures,
+        "webGPUShaders": {name: {"cookedVariants": before[name], "packagedVariants": after[name]}
+                          for name in before},
+    }
+    path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
 
 def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=512 * 1024 * 1024,
-                compression="none", resource_profile="auto", project_type=None):
+                compression="none", resource_profile="auto", project_type=None, linked_modules=None):
     suffix, encode = http_compression(compression)
     launcher = Path(launcher).resolve(strict=True)
     resources = Path(resources).resolve(strict=True)
@@ -451,6 +558,14 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         resource_profile = "full" if declared_type == "gamesdk" else "standalone"
     if resource_profile not in RESOURCE_PROFILES or (declared_type == "gamesdk" and resource_profile != "full"):
         raise ValueError(f"Invalid resource profile {resource_profile} for {declared_type}. GameSDK requires full resources.")
+    required_modules = layout.get("requiredModules", [])
+    if not isinstance(required_modules, list) or any(not isinstance(name, str) or not name.strip() for name in required_modules):
+        raise ValueError("requiredModules must be an array of non-empty CMake target names")
+    if required_modules:
+        missing_modules = set(required_modules).difference(linked_modules or ())
+        if missing_modules:
+            raise ValueError(f"Web build is missing required modules: {', '.join(sorted(missing_modules))}. "
+                             "Select a CMake build with those modules enabled.")
     groups = layout.get("groups")
     startup = layout.get("startup")
     validate_groups(groups, startup)
@@ -520,6 +635,9 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         path_keys.add(name.casefold())
         groups[startup]["assets"].append(name)
     paths[effects_name] = effects
+    if project_options is not None and encode:
+        # Store the two CryFX archives as raw ZIP entries so the HTTP encoder can compress across files.
+        worker_inflated_paks.update(name for name in paths if name.lower() in ("engine/shaders.pak", effects_name.lower()))
     compressed_paks = add_cooked_gamesdk_files(resources, paths, path_keys) if declared_type == "gamesdk" else set()
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary:
@@ -570,22 +688,32 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             build_pak_subset(paths[name], destination, ["*"], ZIP_STORED)
             paths[name] = destination
 
+        engine = next((name for name in paths if name.lower() == "engine/engine.pak"), None)
+        original_engine = paths.get(engine)
         optional_font = None
+        declared_fonts = "fontResources" in layout
         if resource_profile != "full":
-            on_demand = resource_profile.endswith(("-on-demand", "-text"))
+            on_demand = not declared_fonts and resource_profile.endswith(("-on-demand", "-text"))
             optional_font = prepare_standalone_resources(paths, groups, Path(temporary),
                                                         on_demand, worker_inflated_paks, project)
-            if resource_profile == "project-text":
+            if optional_font and resource_profile == "project-text":
                 destination = Path(temporary) / "project-chinese.ttf"
                 subset_chinese_font(paths[optional_font], destination, project.characters)
                 paths[optional_font] = destination
-        write_shader_pak(shader_library, effects, paths[module_pak], project)
+        fonts = []
+        if declared_fonts:
+            default_delivery = ("subset" if resource_profile.endswith("-text") else
+                                "on-demand" if resource_profile.endswith("-on-demand") else "startup")
+            fonts = prepare_font_resources(layout, resources, paths, groups, startup, worker_inflated_paks,
+                                           Path(temporary), default_delivery, project)
+        shader_counts = write_shader_pak(shader_library, paths[effects_name], paths[module_pak], project)
         startup_names = set(startup_assets(groups, startup, set()))
         startup_size = sum(paths[name].stat().st_size for name in startup_names)
         if startup_size > startup_budget:
             raise ValueError(f"Startup needs {startup_size} bytes, exceeding its {startup_budget} byte budget")
         for group in groups:
             resident = startup_names.union(startup_assets(groups, group, set()))
+            resident.update(font["path"] for font in fonts)
             if optional_font:
                 resident.add(optional_font)
             resident_size = sum(paths[name].stat().st_size for name in resident)
@@ -617,12 +745,20 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         }
         if optional_font:
             manifest["onDemandChineseFont"] = optional_font
+        if fonts:
+            manifest["fontResources"] = fonts
         if resource_profile == "full":
             manifest["cacheChunks"] = True
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         write_launcher(launcher, stage, suffix, encode, manifest_bytes)
         write_deployment_config(stage, suffix)
+        if project:
+            report = Path(temporary) / "resources.json"
+            write_resource_report(report, project, original_engine, paths.get(engine), files, startup_names, shader_counts,
+                                  manifest_bytes)
         publish_native_release(str(stage), str(output))
+        if project:
+            os.replace(report, output.with_name(output.name + ".resources.json"))
     return len(paths), startup_size
 
 
@@ -639,11 +775,16 @@ def main():
                         help="HTTP publishing compression (brotli is quality 6)")
     parser.add_argument("--resource-profile", choices=("auto",) + RESOURCE_PROFILES, default=os.getenv("CRY_WEB_PACKAGE_RESOURCES", "auto"))
     parser.add_argument("--project-type", choices=("gamesdk", "standalone"), help="Type of the linked game project")
+    parser.add_argument("--linked-modules", type=lambda names: names.split(","),
+                        help="Comma-separated CMake targets linked into the selected WebLauncher")
     args = parser.parse_args()
     try:
         count, startup = publish_web(args.launcher, args.resources, args.layout, args.output, args.startup_budget,
-                                     args.shaders, args.resident_budget, args.compression, args.resource_profile, args.project_type)
+                                     args.shaders, args.resident_budget, args.compression, args.resource_profile, args.project_type,
+                                     args.linked_modules)
         print(f"Published {count} resources with HTTP compression {args.compression}, {startup} bytes needed before startup")
+        if args.resource_profile.startswith("project"):
+            print("Web resource report:", args.output.with_name(args.output.name + ".resources.json"))
     except (OSError, ValueError, BadZipFile) as error:
         parser.exit(1, f"{error}\n")
 

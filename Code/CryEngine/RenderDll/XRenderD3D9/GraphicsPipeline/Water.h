@@ -138,6 +138,7 @@ public:
 
 private:
 	CDeviceResourceLayoutPtr CreateScenePassLayout(const CDeviceResourceSetDesc& perPassResources);
+	void                     LoadRainRippleTextures();
 	bool                     PrepareDefaultPerInstanceResources();
 	bool                     UpdatePerPassResources(bool bOnInit, EPass passId);
 	void                     UpdatePerPassResources(EPass passId);

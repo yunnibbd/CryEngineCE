@@ -17,15 +17,25 @@ from release_project import read_cry_pak_entry
 # Patterns apply to the base texture; the selection also covers its streamed mips and alpha plane.
 EFFECTS = {
     "rain": (("engineassets/textures/rain/*",), ("deferredrain",), ("r_Rain",)),
-    "snow": (("engineassets/textures/frozen/*", "engineassets/textures/snowflakes.dds"),
+    "snow": (("engineassets/textures/frozen/*", "engineassets/textures/snowflakes.dds",
+              "engineassets/textures/perlinnoisederivatives.dds"),
              ("deferredsnow",), ("r_Snow",)),
     "screenFrost": (("engineassets/textures/screenfrost*.dds", "engineassets/textures/frost_refl2.dds"), (), ()),
     "breakableGlass": (("engineassets/textures/glass_decalatlas_*.dds",), (), ("g_glassSystemEnable",)),
     "characters": ((), ("humanskin", "hair", "eye"), ()),
     "vegetation": ((), ("vegetation",), ()),
     "gpuParticles": ((), ("gpuparticles", "gpuphysicsparticlefluid"), ()),
+    "lightPatterns": (("engineassets/textures/lights/*", "engineassets/textures/flares/*"), (), ()),
+    "screenDroplets": (("engineassets/textures/water_droplets.dds",), (), ("r_WebScreenDroplets",)),
+    "terrain": ((), ("terrain",), ("e_Terrain",)),
+    "water": (("engineassets/textures/water_gloss.dds", "engineassets/textures/oceanwaves_ddn.dds",
+               "engineassets/textures/screen_noisy_bump.dds", "engineassets/shading/waterfoam.dds"),
+              ("water", "wateroceanbottom", "waterfogvolume", "deferredcaustics"), ("r_WebWater", "e_WaterOceanBottom")),
 }
-ASSET_PATH = re.compile(r"(?:%engine%/)?((?:engineassets|gameui|fonts)/[^\x00\r\n\"'<>|;]+?\.(?:dds|tif|mtl|cgf|cfx|xml|uiwidget|uistyle|uicanvas|ttf))\b", re.I)
+# Keep these resources in layouts created before the project could opt out of them.
+DEFAULT_ENABLED_EFFECTS = {"lightPatterns", "screenDroplets", "terrain", "water"}
+AREA_LIGHT_TEXTURES = {f"engineassets/textures/lights/white_{shape}_areatex.dds" for shape in ("disk", "rectangle")}
+ASSET_PATH = re.compile(r"(?:%engine%/)?((?:engineassets|gameui|fonts|textures/(?:lights|flares))/[^\x00\r\n\"'<>|;]+?\.(?:dds|tif|mtl|cgf|cfx|xml|uiwidget|uistyle|uicanvas|ttf))\b", re.I)
 RELATIVE_PATH = re.compile(r"""(?:^|[\x00"'])([^\x00\r\n"'<>:|;]+\.(?:dds|tif|mtl|uiwidget|uistyle|uicanvas))(?=[\x00"']|$)""", re.I)
 DESKTOP_SHADER_DIRS = ("shaders/cache/d3d11/", "shaders/cache/d3d12/", "shaders/cache/vulkan/")
 TEXT_ASSETS = (".uicanvas", ".uiwidget", ".uistyle")
@@ -35,6 +45,8 @@ def base_asset(name):
     name = name.strip().replace("\\", "/").lower()
     if name.startswith("%engine%/"):
         name = name[len("%engine%/"):]
+    if name.startswith(("textures/lights/", "textures/flares/")):
+        name = "engineassets/" + name
     return re.sub(r"\.tif$|\.dds\.(?:\d+a?|a)$", ".dds", name)
 
 
@@ -140,17 +152,32 @@ class ProjectResources:
         if not isinstance(options, dict) or "enabledEffects" not in options:
             raise ValueError("Project resource profiles require projectResources.enabledEffects in the Web layout")
         enabled = set(string_list(options["enabledEffects"], "enabledEffects"))
-        if enabled - EFFECTS.keys():
-            raise ValueError("Unknown Web effects: " + ", ".join(sorted(enabled - EFFECTS.keys())))
+        disabled = set(string_list(options.get("disabledEffects", []), "disabledEffects"))
+        unknown = (enabled | disabled) - EFFECTS.keys()
+        if unknown:
+            raise ValueError("Unknown Web effects: " + ", ".join(sorted(unknown)))
+        if enabled & disabled:
+            raise ValueError("Web effects cannot be both enabled and disabled: " + ", ".join(sorted(enabled & disabled)))
+        self.enabled_effects = (enabled | DEFAULT_ENABLED_EFFECTS) - disabled
+        # Exported level lists include engine defaults for passes the project can turn off.
+        self.disabled_shaders = {shader for effect in disabled for shader in EFFECTS[effect][1]}
         self.patterns = []
+        self.optional_textures = {}
         self.unused_shaders = set()
         self.cvars = {}
         for effect, (textures, shaders, cvars) in EFFECTS.items():
-            if effect in enabled:
+            if effect in self.enabled_effects:
                 continue
-            self.patterns.extend(textures)
+            self.optional_textures.update(dict.fromkeys(textures, effect))
             self.unused_shaders.update(shaders)
             self.cvars.update(dict.fromkeys(cvars, "0"))
+        if "filmGrain" in options:
+            film_grain = options["filmGrain"]
+            if not isinstance(film_grain, bool):
+                raise ValueError("projectResources.filmGrain must be a boolean")
+            self.cvars["r_WebFilmGrain"] = "1" if film_grain else "0"
+            if not film_grain:
+                self.patterns.append("engineassets/screenspace/film_grain.dds")
         omit = [base_asset(p) for p in string_list(options.get("omitEngineTextures", []), "omitEngineTextures")]
         if any(not p.startswith("engineassets/") for p in omit):
             raise ValueError("projectResources.omitEngineTextures must select paths under EngineAssets")
@@ -163,11 +190,48 @@ class ProjectResources:
         self.texture_limits = {base_asset(name): size for name, size in limits.items()}
         self.keep = [base_asset(p) for p in string_list(options.get("keepEngineAssets", []), "keepEngineAssets")]
         self.references = {base_asset(name) for name in recorded}
+        self.explicit_assets = set()
         self.unused_shaders.difference_update(PurePosixPath(s).stem for s in self.references if s.endswith(".cfx"))
+        variants = options.get("shaderVariants", {})
+        if not isinstance(variants, dict):
+            raise ValueError("projectResources.shaderVariants must map shader families to variant key arrays")
+        self.shader_variants = {}
+        for family, keys in variants.items():
+            keys = string_list(keys, "shaderVariants." + family)
+            canonical = family.casefold()
+            if not keys or canonical in self.shader_variants or any(
+                    key.casefold().partition("/")[0] != canonical or key.count("/") != 2 for key in keys):
+                raise ValueError(f"Invalid WebGPU variant list for {family}")
+            self.shader_variants[canonical] = {key.casefold() for key in keys}
         text = options.get("fontCharacters", "")
         if not isinstance(text, str):
             raise ValueError("projectResources.fontCharacters must be a string")
         self.characters = set(text)
+
+    def select_shaders(self, shaders):
+        keys = {key.casefold() for key in shaders}
+        for family, variants in self.shader_variants.items():
+            missing = variants - keys
+            if missing:
+                raise ValueError("Uncooked WebGPU shader variants: " + ", ".join(sorted(missing)))
+        unused = (self.unused_shaders - self.shader_variants.keys()) | self.disabled_shaders
+        selected = {}
+        for key, variant in shaders.items():
+            canonical = key.casefold()
+            family, _, rest = canonical.partition("/")
+            entry = rest.partition("/")[0]
+            if family in unused:
+                continue
+            if ("screenDroplets" not in self.enabled_effects and family == "posteffectsgame"
+                    and entry.startswith(("waterdroplets", "screenblood"))):
+                continue
+            if family in self.shader_variants and canonical not in self.shader_variants[family]:
+                continue
+            selected[key] = variant
+        required = set().union(*self.shader_variants.values())
+        if required - {key.casefold() for key in selected}:
+            raise ValueError("A selected WebGPU shader variant is part of a disabled effect")
+        return selected
 
     def inspect(self, name, data, localized=False):
         text = xml_strings(data)
@@ -186,7 +250,7 @@ class ProjectResources:
             else:
                 values = re.findall(r"""\bshader\s*=\s*["']([^"']+)""", text, re.I)
             self.unused_shaders.difference_update(s.casefold() for s in values)
-        if name.endswith("shaderslist.txt"):
+        if name.endswith(("shaderlist.txt", "shaderslist.txt")):
             self.unused_shaders.difference_update(m[1].lower() for m in re.finditer(r"(?:^|>)([\w$]+)@", text, re.M))
         if name.endswith(TEXT_ASSETS) or localized or "localization/" in name:
             if not data.startswith(b"CryXmlB\0") and name.endswith(TEXT_ASSETS + (".xml",)):
@@ -216,7 +280,7 @@ class ProjectResources:
     @staticmethod
     def is_description(name):
         return name.endswith(TEXT_ASSETS + (".xml", ".mtl", ".cryasset", ".lua", ".cfg", ".env", ".lyr",
-                                             "resourcelist.txt", "shaderslist.txt")) or (
+                                             "resourcelist.txt", "shaderlist.txt", "shaderslist.txt")) or (
             "localization/" in name and name.endswith((".txt", ".csv", ".json")))
 
     def omitted_textures(self, pak):
@@ -225,7 +289,8 @@ class ProjectResources:
             matches = {name for name in entries if fnmatchcase(name, pattern)}
             if not matches:
                 raise ValueError(f"engine.pak has no resource matching {pattern}")
-            self.references.update(base_asset(n) for n in matches)
+            self.explicit_assets.update(base_asset(n) for n in matches)
+        self.references.update(self.explicit_assets)
         # Follow referenced engine materials and widgets as well as direct level references.
         queue = deque(self.references.intersection(entries))
         visited = set()
@@ -238,7 +303,24 @@ class ProjectResources:
                 dependencies = self.inspect(name, stream.read())
             queue.extend(dependencies.intersection(entries) - visited)
         textures = {base_asset(name) for name in entries if base_asset(name).endswith(".dds")}
-        return {name for name in textures - self.references if any(fnmatchcase(name, p) for p in self.patterns)}
+        return {name for name in textures - self.references - AREA_LIGHT_TEXTURES
+                if any(fnmatchcase(name, p) for p in (*self.patterns, *self.optional_textures))}
+
+    def texture_reason(self, name, retained):
+        if name in self.explicit_assets:
+            return "explicit keep rule"
+        if name in self.references:
+            return "project dependency"
+        if name in AREA_LIGHT_TEXTURES:
+            return "renderer area light lookup"
+        if retained:
+            return "engine resource"
+        for pattern, effect in self.optional_textures.items():
+            if fnmatchcase(name, pattern):
+                return f"disabled effect ({effect})"
+        if any(fnmatchcase(name, pattern) for pattern in self.patterns):
+            return "project omit rule"
+        return "engine resource"
 
     def limit_texture_mips(self, pak, omitted):
         entries = {e.filename.replace("\\", "/").lower(): e for e in pak.infolist() if not e.is_dir()}
@@ -275,3 +357,40 @@ def subset_chinese_font(source, destination, characters):
                                                                     range(0xff01, 0xff60), {0xfffd}))
         subsetter.subset(font)
         font.save(destination)
+
+
+def cook_web_font(source, destination, text=None, required=""):
+    """Return the Unicode coverage of the delivered face as half-open ranges."""
+    try:
+        from fontTools import subset
+        from fontTools.ttLib import TTFont, TTLibError
+    except ImportError as error:
+        raise ValueError("Web font resources require fontTools (python -m pip install fonttools).") from error
+    try:
+        with TTFont(source, recalcTimestamp=False) as font:
+            cmap = font.getBestCmap()
+            if not cmap:
+                raise ValueError("No Unicode character map")
+            missing = set(map(ord, required)) - cmap.keys()
+            if missing:
+                raise ValueError("Missing glyphs for " + ", ".join(f"U+{value:04X}" for value in sorted(missing)))
+            if text is not None:
+                options = subset.Options()
+                options.name_IDs = ["*"]  # Preserve attribution and license records.
+                options.layout_features = ["*"]  # Keep shaping and localized glyph forms.
+                subsetter = subset.Subsetter(options=options)
+                subsetter.populate(unicodes=set(map(ord, text)) | set(map(ord, required)) | set(range(32, 127)) | {0xfffd})
+                subsetter.subset(font)
+                font.save(destination)
+                cmap = font.getBestCmap()
+            if not cmap:
+                raise ValueError("No project glyphs in the font subset")
+    except (TTLibError, ValueError) as error:
+        raise ValueError(f"Invalid Web font {source.name}: {error}") from error
+    ranges = []
+    for codepoint in sorted(cmap):
+        if ranges and codepoint == ranges[-1]:
+            ranges[-1] += 1
+        else:
+            ranges.extend((codepoint, codepoint + 1))
+    return ranges

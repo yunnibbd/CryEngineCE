@@ -62,11 +62,11 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QSt
 	{
 		const QString previous = font.currentData().toString();
 		font.clear();
-		font.addItem(QObject::tr("Include at startup"), "");
+		font.addItem(QObject::tr("Full fonts at startup"), "");
 		if (resources.currentData() != "full")
-			font.addItem(QObject::tr("Download on first use"), "-on-demand");
+			font.addItem(QObject::tr("Full fonts on first use"), "-on-demand");
 		if (resources.currentData() == "project")
-			font.addItem(QObject::tr("Project text only, on first use"), "-text");
+			font.addItem(QObject::tr("Project text subsets on first use"), "-text");
 		font.setCurrentIndex(qMax(0, font.findData(previous)));
 		font.setEnabled(font.count() > 1);
 	};
@@ -79,7 +79,8 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QSt
 	auto* layout = new QFormLayout(&dialog);
 	layout->addRow(QObject::tr("HTTP compression"), &compression);
 	layout->addRow(QObject::tr("Project resources"), &resources);
-	layout->addRow(QObject::tr("Chinese font"), &font);
+	font.setToolTip(QObject::tr("Default delivery for fallback fonts. Individual fonts can override it in the project's WebPackage.json."));
+	layout->addRow(QObject::tr("Font resources"), &font);
 	QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 	layout->addRow(&buttons);
 	QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);

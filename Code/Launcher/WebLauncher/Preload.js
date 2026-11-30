@@ -7,6 +7,7 @@ Module['preRun'].push(() => {
 	const files = new Map();
 	const groups = new Map();
 	const pinnedGroups = new Set();
+	const fontResources = [];
 	let activeLevel = '', nextLevel = '', levelState = -1;
 	const downloads = new Map();
 	let worker;
@@ -197,7 +198,7 @@ Module['preRun'].push(() => {
 		const folder = path.toLowerCase().replace(/^\/game\//, '');
 		if (folder && folder !== activeLevel)
 			return true;
-		const keep = new Set([manifest.onDemandChineseFont]), visited = new Set();
+		const keep = new Set(fontResources.map(font => font.path)), visited = new Set();
 		for (const group of pinnedGroups)
 			groupFiles(group, keep, visited);
 		if (nextLevel)
@@ -268,21 +269,39 @@ Module['preRun'].push(() => {
 		};
 		Module['releaseLevelAssets'] = releaseLevel;
 		Module['prepareLevelAssets'] = prepareLevel;
+		fontResources.push(...(manifest.fontResources || []));
+		let legacyFont = -1;
 		if (manifest.onDemandChineseFont) {
-			let ready = false, pending = false, retryAfter = 0;
-			Module['prepareChineseFont'] = request => {
-				if (request && !ready && !pending && performance.now() >= retryAfter) {
-					pending = true;
-					prepareFile(manifest.onDemandChineseFont).then(() => { ready = true; }).catch(error => {
+			legacyFont = fontResources.findIndex(font => font.path === manifest.onDemandChineseFont);
+			if (legacyFont < 0) {
+				legacyFont = fontResources.length;
+				fontResources.push({ path: manifest.onDemandChineseFont, locales: [], deferred: true,
+					coverage: [0x3000, 0x3140, 0x31a0, 0x31c0, 0x3400, 0xa000, 0xf900, 0xfb00,
+						0xff01, 0xfff0, 0x20000, 0x32400] });
+			}
+		}
+		if (fontResources.length) {
+			const states = fontResources.map(font => ({ ready: !font.deferred, pending: false, retryAfter: 0 }));
+			Module['prepareWebFont'] = (index, request) => {
+				const state = states[index];
+				if (!state)
+					return 0;
+				if (request && !state.ready && !state.pending && performance.now() >= state.retryAfter) {
+					state.pending = true;
+					prepareFile(fontResources[index].path).then(() => { state.ready = true; }).catch(error => {
 						console.error(error);
-						retryAfter = performance.now() + 10000;
-					}).finally(() => { pending = false; });
+						state.retryAfter = performance.now() + 10000;
+					}).finally(() => { state.pending = false; });
 				}
-				return ready;
+				return state.ready ? 1 : state.retryAfter > performance.now() ? -1 : 0;
 			};
+			if (legacyFont >= 0)
+				Module['prepareChineseFont'] = request => Module['prepareWebFont'](legacyFont, request) === 1;
 		}
 		await Promise.all([restoreProfile(), prepareGroup(manifest.startup)]);
 		FS.writeFile(gameRoot + '/.cry-web-levels.json', JSON.stringify({ levels: Object.keys(manifest.levels || {}) }));
+		if (fontResources.length)
+			FS.writeFile(gameRoot + '/.cry-web-fonts.json', JSON.stringify({ fonts: fontResources }));
 		FS.chdir(gameRoot);
 		removeRunDependency(dependency);
 	})().catch(error => {

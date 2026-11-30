@@ -256,6 +256,16 @@ void CRendererResources::LoadDefaultSystemTextures()
 	{
 		m_bLoadedSystem = true;
 
+#if CRY_PLATFORM_WEB
+		const bool useFilmGrain = CRendererCVars::CV_r_WebFilmGrain != 0;
+#else
+		constexpr bool useFilmGrain = true;
+#endif
+		// PostAA requires a volume texture even when film grain has zero strength.
+		const char* filmGrainMap = useFilmGrain ? "%ENGINE%/EngineAssets/ScreenSpace/film_grain.dds"
+		                                     : "%ENGINE%/EngineAssets/Textures/noise3d.dds";
+		const uint32 filmGrainFlags = FT_DONT_RELEASE | FT_DONT_STREAM | (useFilmGrain ? FT_NOMIPS : 0);
+
 		// Textures loaded directly from file
 		struct
 		{
@@ -285,7 +295,7 @@ void CRendererResources::LoadDefaultSystemTextures()
 			{ s_ptexDissolveNoiseMap,            "%ENGINE%/EngineAssets/Textures/noise.dds",                         FT_DONT_RELEASE | FT_DONT_STREAM },
 			{ s_ptexNoise3D,                     "%ENGINE%/EngineAssets/Textures/noise3d.dds",                       FT_DONT_RELEASE | FT_DONT_STREAM },
 			{ s_ptexGrainFilterMap,              "%ENGINE%/EngineAssets/ScreenSpace/grain_bayer_mul.tif",            FT_DONT_RELEASE | FT_DONT_STREAM | FT_NOMIPS },
-			{ s_ptexFilmGrainMap,                "%ENGINE%/EngineAssets/ScreenSpace/film_grain.dds",                 FT_DONT_RELEASE | FT_DONT_STREAM | FT_NOMIPS },
+			{ s_ptexFilmGrainMap,                filmGrainMap,                                                       filmGrainFlags },
 			{ s_ptexVignettingMap,               "%ENGINE%/EngineAssets/Shading/vignetting.tif",                     FT_DONT_RELEASE | FT_DONT_STREAM },
 			{ s_ptexAOJitter,                    "%ENGINE%/EngineAssets/ScreenSpace/PointsOnSphere4x4.tif",          FT_DONT_RELEASE | FT_DONT_STREAM },
 			{ s_ptexAOVOJitter,                  "%ENGINE%/EngineAssets/ScreenSpace/PointsOnSphereVO4x4.tif",        FT_DONT_RELEASE | FT_DONT_STREAM },

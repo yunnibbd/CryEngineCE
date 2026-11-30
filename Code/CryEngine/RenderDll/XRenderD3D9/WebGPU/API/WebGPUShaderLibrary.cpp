@@ -1,3 +1,4 @@
+#include "StdAfx.h"
 #include "WebGPUShaderLibrary.h"
 
 #include <CryCore/Platform/platform.h>
@@ -113,6 +114,8 @@ const CShaderLibrary::SVariant* CShaderLibrary::FindVariant(std::string key)
 	variant.sourceSize = module.bytes;
 	variant.shader = module.shader;
 	variant.interfaceData = &interfaceData;
+	if (variant.shader && CRendererCVars::CV_r_WebShaderUsage)
+		CryLogAlways("Used WebGPU shader %s", it->first.c_str());
 	return &variant;
 }
 

@@ -197,16 +197,7 @@ void CWaterStage::Init()
 	CRY_ASSERT(m_pFoamTex == nullptr);
 	m_pFoamTex = CTexture::ForNamePtr("%ENGINE%/EngineAssets/Shading/WaterFoam.tif", FT_DONT_STREAM, eTF_Unknown);
 
-	const string fileNamePath = "%ENGINE%/EngineAssets/Textures/Rain/Ripple/ripple";
-	const string fileNameExt = "_ddn.tif";
-	uint32 index = 1;
-	for (auto& pTex : m_pRainRippleTex)
-	{
-		CRY_ASSERT(pTex == nullptr);
-		string fileName = fileNamePath + string().Format("%d", index) + fileNameExt;
-		pTex = CTexture::ForNamePtr(fileName.c_str(), FT_DONT_STREAM, eTF_Unknown);
-		++index;
-	}
+	LoadRainRippleTextures();
 
 	CRY_ASSERT(m_pJitterTex == nullptr);
 	m_pJitterTex = CTexture::ForNamePtr("%ENGINE%/EngineAssets/Textures/FogVolShadowJitter.tif", FT_DONT_STREAM, eTF_Unknown);
@@ -279,8 +270,30 @@ void CWaterStage::Init()
 		m_prevViewProj[i] = IDENTITY;
 }
 
+void CWaterStage::LoadRainRippleTextures()
+{
+#if CRY_PLATFORM_WEB
+	if (!CRendererCVars::IsRainEnabled() || m_pRainRippleTex[0])
+		return;
+#endif
+	const string fileNamePath = "%ENGINE%/EngineAssets/Textures/Rain/Ripple/ripple";
+	const string fileNameExt = "_ddn.tif";
+	uint32 index = 1;
+	for (auto& pTex : m_pRainRippleTex)
+	{
+		CRY_ASSERT(pTex == nullptr);
+		string fileName = fileNamePath + string().Format("%d", index) + fileNameExt;
+		pTex = CTexture::ForNamePtr(fileName.c_str(), FT_DONT_STREAM, eTF_Unknown);
+		++index;
+	}
+}
+
 void CWaterStage::OnCVarsChanged(const CCVarUpdateRecorder& cvarUpdater)
 {
+#if CRY_PLATFORM_WEB
+	if (cvarUpdater.GetCVar("r_Rain"))
+		LoadRainRippleTextures();
+#endif
 	bool causticsHasChanged = false;
 
 	int32 caustics = CRendererCVars::CV_r_watercaustics;
@@ -1084,7 +1097,12 @@ bool CWaterStage::PrepareDefaultPerInstanceResources()
 		}
 
 		CRY_ASSERT(m_rainRippleTexIndex < m_pRainRippleTex.size());
-		res.SetTexture(ePerInstanceTexture_RainRipple, m_pRainRippleTex[m_rainRippleTexIndex], EDefaultResourceViews::Default, EShaderStage_Pixel);
+		CTexture* pRipple = m_pRainRippleTex[m_rainRippleTexIndex];
+#if CRY_PLATFORM_WEB
+		if (!pRipple)
+			pRipple = CRendererResources::s_ptexFlatBump;
+#endif
+		res.SetTexture(ePerInstanceTexture_RainRipple, pRipple, EDefaultResourceViews::Default, EShaderStage_Pixel);
 		// NOTE ePerInstanceTexture_OceanReflection maps to ePerInstanceTexture_RainRipple (both are EShaderStage_Pixel)
 	}
 

@@ -60,7 +60,8 @@ bool SCanvasBatchKey::operator==(const SCanvasBatchKey& other) const
 	return revision == other.revision && layout == other.layout && device == other.device
 	    && width == other.width && height == other.height && textScale == other.textScale
 	    && focus == other.focus && hover == other.hover && pressed == other.pressed && dropdown == other.dropdown
-	    && highContrast == other.highContrast && textReady == other.textReady && locale == other.locale;
+	    && highContrast == other.highContrast && textReady == other.textReady && locale == other.locale
+	    && fontGeneration == other.fontGeneration;
 }
 
 SCanvas::SCanvas(std::shared_ptr<const SCanvasDefinition> compiled)
