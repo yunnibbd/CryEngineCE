@@ -34,7 +34,6 @@ add_subdirectory(CEVPlayer/Module)
 
 add_subdirectory(CryUltralight/Module)
 
-add_subdirectory(CryUI/Module)
 add_subdirectory(CryGameUI)
 
 if((OPTION_FAIRYGUI OR OPTION_FAIRYGUI_TESTS OR OPTION_FAIRYGUI_TOOLS) AND NOT OPTION_DEDICATED_SERVER)
