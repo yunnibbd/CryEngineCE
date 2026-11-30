@@ -1549,8 +1549,17 @@ bool CSystem::InitPhysics(const SSystemInitParams& startupParams)
 		return false;
 	}
 	//m_env.pPhysicalWorld->Init();	// don't need a second Init, the world is created initialized
+#if CRY_PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+	// This Wasm build can step the world and run the solver only on the frame thread.
+	m_sys_physics_enable_MT->SetAllowedValues({ 0 });
+	m_sys_physics_enable_MT->Set(0);
+	m_env.pPhysicalWorld->GetPhysVars()->numThreads = 1;
+	if (ICVar* pNumThreads = m_env.pConsole->GetCVar("p_num_threads"))
+		pNumThreads->SetAllowedValues({ 1 });
+#else
 	if (!m_env.IsDedicated())
 		m_env.pPhysicalWorld->GetPhysVars()->bMultithreaded = 1;
+#endif
 
 	return true;
 }

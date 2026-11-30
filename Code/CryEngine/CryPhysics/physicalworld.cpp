@@ -1839,7 +1839,13 @@ int CPhysicalWorld::GetEntitiesAround(const Vec3 &ptmin,const Vec3 &ptmax, CPhys
 
 	if ((ptmin-m_prevGEABBox[iCaller][0]).len2()+(ptmax-m_prevGEABBox[iCaller][1]).len2()+(objtypes & ent_GEA_recursive) == 0.0f &&
 		sqr(objtypes-m_prevGEAobjtypes[iCaller])+ 1+(iCaller-MAX_PHYS_THREADS>>31) == 0) {
-		pList = pTmpEntList; nout = m_nprevGEAEnts[iCaller];
+#if CRY_PLATFORM_WEB && !defined(__EMSCRIPTEN_PTHREADS__)
+		// Render queries share the physics thread cache. Preserve their output
+		// buffer for the copy or allocation below.
+#else
+		pList = pTmpEntList;
+#endif
+		nout = m_nprevGEAEnts[iCaller];
 		goto ReuseList;
 	}
 
