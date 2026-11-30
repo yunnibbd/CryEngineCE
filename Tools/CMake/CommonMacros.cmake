@@ -1199,6 +1199,12 @@ macro(use_qt)
 
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DQT_GUI_LIB -DQT_NO_EMIT -DQT_WIDGETS_LIB)
 	target_include_directories(${THIS_PROJECT} PRIVATE "${QT_DIR}/include")
+	if(MSVC AND MSVC_VERSION GREATER_EQUAL 1951)
+		set(QT_COMPATIBILITY_INCLUDE_DIR "${CMAKE_BINARY_DIR}/QtCompatibility")
+		configure_file("${CRYENGINE_DIR}/Code/Sandbox/Libs/CryQt/QtCompatibility.h.in"
+			"${QT_COMPATIBILITY_INCLUDE_DIR}/QtCore/qglobal.h" @ONLY)
+		target_include_directories(${THIS_PROJECT} BEFORE PRIVATE "${QT_COMPATIBILITY_INCLUDE_DIR}")
+	endif()
 	set_libpath_flag()
 	set_property(TARGET ${THIS_PROJECT} APPEND_STRING PROPERTY LINK_FLAGS " ${LIBPATH_FLAG}\"${QT_DIR}/lib\"")
 

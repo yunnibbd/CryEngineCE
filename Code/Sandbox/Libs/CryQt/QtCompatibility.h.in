@@ -1,0 +1,10 @@
+#pragma once
+
+#include "@QT_DIR@/include/QtCore/qglobal.h"
+
+// MSVC 14.51 removed the iterator extensions used by Qt 5.12.
+// Use the same pointer iterators as Qt's portable fallback.
+#undef QT_MAKE_CHECKED_ARRAY_ITERATOR
+#define QT_MAKE_CHECKED_ARRAY_ITERATOR(x, N) (x)
+#undef QT_MAKE_UNCHECKED_ARRAY_ITERATOR
+#define QT_MAKE_UNCHECKED_ARRAY_ITERATOR(x) (x)
