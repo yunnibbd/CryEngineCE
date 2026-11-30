@@ -14,6 +14,7 @@ struct SWebGPUStageBindings
 {
 	std::array<std::vector<wgpu::BindGroupEntry>, EResourceLayoutSlot_Num> slots;
 	wgpu::BindGroup group;
+	wgpu::BindGroup boundGroup;
 	bool dirty = true;
 };
 
@@ -33,17 +34,23 @@ struct SWebGPUCommandState
 	const CDeviceRenderPass* targets = nullptr;
 	const WebGPU::CGraphicsPSO* graphicsPSO = nullptr;
 	wgpu::RenderPipeline activePipeline;
+	wgpu::RenderPipeline passGraphicsPipeline;
 	float depthBias = 0, slopeBias = 0, biasClamp = 0;
 	const WebGPU::CComputePSO* computePSO = nullptr;
+	wgpu::ComputePipeline passComputePipeline;
 	std::array<SWebGPUStageBindings, eHWSC_Num> stages;
 	std::array<SWebGPUStream, 16> streams;
+	std::array<SWebGPUStream, 16> boundStreams;
 	SWebGPUStream indices;
+	SWebGPUStream boundIndices;
 	wgpu::IndexFormat indexFormat = wgpu::IndexFormat::Uint16;
+	wgpu::IndexFormat boundIndexFormat = wgpu::IndexFormat::Undefined;
 	D3DRectangle scissor = {};
 	D3DViewPort viewport = {};
 	uint32 width = 0, height = 0, stencil = 0;
 	D3DOcclusionQuery* query = nullptr;
 	bool hasViewport = false, hasScissor = false;
+	bool viewportDirty = true, scissorDirty = true, stencilDirty = true;
 };
 
 struct SWebGPUEmptyState {};

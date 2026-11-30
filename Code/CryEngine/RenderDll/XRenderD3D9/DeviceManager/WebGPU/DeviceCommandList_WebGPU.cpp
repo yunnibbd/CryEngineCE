@@ -25,11 +25,19 @@ void CDeviceCommandListImpl::EndPass()
 	{
 		m_sharedState.renderPass.End();
 		m_sharedState.renderPass = nullptr;
+		m_sharedState.passGraphicsPipeline = nullptr;
+		m_sharedState.stages[eHWSC_Vertex].boundGroup = nullptr;
+		m_sharedState.stages[eHWSC_Pixel].boundGroup = nullptr;
+		m_sharedState.boundStreams = {};
+		m_sharedState.boundIndices = {};
+		m_sharedState.viewportDirty = m_sharedState.scissorDirty = m_sharedState.stencilDirty = true;
 	}
 	if (m_sharedState.computePass)
 	{
 		m_sharedState.computePass.End();
 		m_sharedState.computePass = nullptr;
+		m_sharedState.passComputePipeline = nullptr;
+		m_sharedState.stages[eHWSC_Compute].boundGroup = nullptr;
 	}
 }
 
@@ -223,9 +231,15 @@ bool CDeviceCommandListImpl::BindStage(EHWShaderClass shaderStage, const WebGPU:
 		stage.group = GetCachedBindGroup(compute, group, hash);
 		stage.dirty = false;
 	}
-	if (shaderStage == eHWSC_Compute) m_sharedState.computePass.SetBindGroup(group, stage.group);
-	else m_sharedState.renderPass.SetBindGroup(group, stage.group);
-	return bool(stage.group);
+	if (!stage.group)
+		return false;
+	if (stage.group.Get() != stage.boundGroup.Get())
+	{
+		if (shaderStage == eHWSC_Compute) m_sharedState.computePass.SetBindGroup(group, stage.group);
+		else m_sharedState.renderPass.SetBindGroup(group, stage.group);
+		stage.boundGroup = stage.group;
+	}
+	return true;
 }
 
 wgpu::BindGroup CDeviceCommandListImpl::GetCachedBindGroup(bool compute, uint32 group, size_t hash)
@@ -326,7 +340,11 @@ bool CDeviceCommandListImpl::PrepareDraw()
 		s.activePipeline = pipeline;
 		s.stages[eHWSC_Vertex].dirty = s.stages[eHWSC_Pixel].dirty = true;
 	}
-	pass.SetPipeline(pipeline);
+	if (pipeline.Get() != s.passGraphicsPipeline.Get())
+	{
+		pass.SetPipeline(pipeline);
+		s.passGraphicsPipeline = pipeline;
+	}
 	const bool psResources = pso->ps && !pso->ps->bindings.empty();
 	if ((!pso->vs->bindings.empty() || psResources) && !BindStage(eHWSC_Vertex, *pso->vs, 0)) return false;
 	if (psResources && !BindStage(eHWSC_Pixel, *pso->ps, 1)) return false;
@@ -334,23 +352,39 @@ bool CDeviceCommandListImpl::PrepareDraw()
 	{
 		const auto& stream = s.streams[pso->vertexSlots[i]];
 		if (!stream.buffer) return false;
-		pass.SetVertexBuffer(i, stream.buffer, stream.offset);
+		auto& bound = s.boundStreams[i];
+		if (bound.buffer.Get() != stream.buffer.Get() || bound.offset != stream.offset)
+		{
+			pass.SetVertexBuffer(i, stream.buffer, stream.offset);
+			bound = stream;
+		}
 	}
-	if (s.indices.buffer)
+	if (s.indices.buffer && (s.boundIndices.buffer.Get() != s.indices.buffer.Get() ||
+	                         s.boundIndices.offset != s.indices.offset || s.boundIndexFormat != s.indexFormat))
+	{
 		pass.SetIndexBuffer(s.indices.buffer, s.indexFormat, s.indices.offset);
-	if (s.hasViewport)
+		s.boundIndices = s.indices;
+		s.boundIndexFormat = s.indexFormat;
+	}
+	if (s.hasViewport && s.viewportDirty)
 	{
 		const auto& vp = s.viewport;
 		pass.SetViewport(vp.TopLeftX, vp.TopLeftY, vp.Width, vp.Height, vp.MinDepth, vp.MaxDepth);
+		s.viewportDirty = false;
 	}
-	if (s.hasScissor)
+	if (s.hasScissor && s.scissorDirty)
 	{
 		const auto& r = s.scissor;
 		const uint32 x = clamp_tpl<int>(r.left, 0, s.width), y = clamp_tpl<int>(r.top, 0, s.height);
 		const uint32 w = clamp_tpl<int>(r.right, x, s.width) - x, h = clamp_tpl<int>(r.bottom, y, s.height) - y;
 		pass.SetScissorRect(x, y, w, h);
+		s.scissorDirty = false;
 	}
-	pass.SetStencilReference(s.stencil);
+	if (s.stencilDirty)
+	{
+		pass.SetStencilReference(s.stencil);
+		s.stencilDirty = false;
+	}
 	return true;
 }
 
@@ -360,16 +394,19 @@ void CDeviceGraphicsCommandInterfaceImpl::BeginRenderPassImpl(const CDeviceRende
 	m_sharedState.targets = &pass;
 	m_sharedState.scissor = area;
 	m_sharedState.hasScissor = true;
+	m_sharedState.scissorDirty = true;
 }
 void CDeviceGraphicsCommandInterfaceImpl::EndRenderPassImpl(const CDeviceRenderPass&) { EndPass(); m_sharedState.targets = nullptr; }
 void CDeviceGraphicsCommandInterfaceImpl::SetViewportsImpl(uint32 count, const D3DViewPort* values)
 {
 	m_sharedState.hasViewport = count != 0;
+	m_sharedState.viewportDirty = true;
 	if (count) m_sharedState.viewport = values[0];
 }
 void CDeviceGraphicsCommandInterfaceImpl::SetScissorRectsImpl(uint32 count, const D3DRectangle* values)
 {
 	m_sharedState.hasScissor = count != 0;
+	m_sharedState.scissorDirty = true;
 	if (count) m_sharedState.scissor = values[0];
 }
 void CDeviceGraphicsCommandInterfaceImpl::SetPipelineStateImpl(const CDeviceGraphicsPSO* pso)
@@ -416,7 +453,14 @@ void CDeviceGraphicsCommandInterfaceImpl::SetIndexBufferImpl(const CDeviceInputS
 #endif
 }
 
-void CDeviceGraphicsCommandInterfaceImpl::SetStencilRefImpl(uint8 value) { m_sharedState.stencil = value; }
+void CDeviceGraphicsCommandInterfaceImpl::SetStencilRefImpl(uint8 value)
+{
+	if (m_sharedState.stencil != value)
+	{
+		m_sharedState.stencil = value;
+		m_sharedState.stencilDirty = true;
+	}
+}
 void CDeviceGraphicsCommandInterfaceImpl::SetDepthBiasImpl(float bias, float slope, float clamp)
 {
 	m_sharedState.depthBias = bias;
@@ -442,7 +486,11 @@ void CDeviceComputeCommandInterfaceImpl::DispatchImpl(uint32 x, uint32 y, uint32
 		desc.label = s.marker.c_str();
 		s.computePass = GetEncoder().BeginComputePass(&desc);
 	}
-	s.computePass.SetPipeline(s.computePSO->pipeline);
+	if (s.computePSO->pipeline.Get() != s.passComputePipeline.Get())
+	{
+		s.computePass.SetPipeline(s.computePSO->pipeline);
+		s.passComputePipeline = s.computePSO->pipeline;
+	}
 	if (s.computePSO->cs->bindings.empty() || BindStage(eHWSC_Compute, *s.computePSO->cs, 0))
 		s.computePass.DispatchWorkgroups(x, y, z);
 }

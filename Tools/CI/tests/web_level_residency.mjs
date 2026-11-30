@@ -4,9 +4,9 @@ import { setImmediate } from 'node:timers/promises';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-test('switches levels within one level’s resident budget and waits for open CryPak handles', async () => {
+test('assembles out-of-order chunks and switches levels within one resident budget', async () => {
 	const manifest = {
-		version: 1, residentBudget: 10, startup: 'boot',
+		version: 1, residentBudget: 12, startup: 'boot',
 		levels: { 'levels/one': 'one', 'levels/two': 'two' },
 		groups: {
 			boot: { assets: ['boot.pak'] },
@@ -16,25 +16,48 @@ test('switches levels within one level’s resident budget and waits for open Cr
 		},
 		files: {}
 	};
-	for (const [index, [file, bytes]] of Object.entries({ boot: 2, shared: 2, one: 6, two: 6 }).entries()) {
+	for (const [index, [file, bytes]] of Object.entries({ boot: 2, shared: 2, two: 6 }).entries()) {
 		manifest.files[file + '.pak'] = { bytes, chunks: [{ bytes, sha256: String(index).repeat(64) }] };
 	}
+	manifest.files['one.pak'] = {
+		bytes: 8,
+		chunks: Array.from({ length: 8 }, (_, index) => ({ bytes: 1, sha256: 'f'.repeat(63) + index }))
+	};
 
 	const files = new Set(), requests = new Map(), openArchives = new Set();
+	const contents = new Map(), writeOrder = [];
 	const fs = {
 		mkdirTree() {}, chdir() {}, writeFile() {}, mount() {}, symlink() {}, close() {},
 		syncfs(populate, done) { done(); },
-		open(path) { files.add(path); return {}; },
-		write(stream, data) { return data.length; },
-		rename(from, to) { files.delete(from); files.add(to); },
+		open(path) { files.add(path); return { fd: path }; },
+		ftruncate(path, size) { contents.set(path, new Uint8Array(size)); },
+		write(stream, data, start, length, offset) {
+			const pak = contents.get(stream.fd);
+			if (pak) {
+				pak.set(data.subarray(start, start + length), offset);
+				writeOrder.push(offset);
+			}
+			return length;
+		},
+		rename(from, to) {
+			files.delete(from); files.add(to);
+			if (contents.has(from)) {
+				contents.set(to, contents.get(from));
+				contents.delete(from);
+			}
+		},
 		analyzePath(path) { return { exists: files.has(path) }; },
-		unlink(path) { assert.ok(files.delete(path)); }
+		unlink(path) { contents.delete(path); assert.ok(files.delete(path)); }
 	};
 	class Worker {
 		addEventListener(type, callback) { this[type] = callback; }
 		postMessage({ id, sha256, size }) {
 			requests.set(sha256, (requests.get(sha256) || 0) + 1);
-			queueMicrotask(() => this.message({ data: { id, buffer: new ArrayBuffer(size) } }));
+			const bytes = new Uint8Array(size);
+			if (sha256.startsWith('f')) bytes.fill(Number(sha256.at(-1)) + 1);
+			const deliver = () => this.message({ data: { id, buffer: bytes.buffer } });
+			if (bytes[0] === 1) setImmediate().then(deliver);
+			else queueMicrotask(deliver);
 		}
 	}
 	const Module = {
@@ -58,10 +81,15 @@ test('switches levels within one level’s resident budget and waits for open Cr
 	async function load(level) {
 		const path = 'levels/' + level;
 		assert.equal(Module.prepareLevelAssets(path, true), 1);
-		await setImmediate();
-		assert.equal(Module.prepareLevelAssets(path, false), 0);
+		for (let i = 0; i < 10; ++i) {
+			await setImmediate();
+			if (Module.prepareLevelAssets(path, false) === 0) return;
+		}
+		assert.fail('Level did not become ready');
 	}
 	await load('one');
+	assert.deepEqual([...contents.get('/game/one.pak')], [1, 2, 3, 4, 5, 6, 7, 8]);
+	assert.equal(writeOrder[0], 1);
 	assert.equal(Module.prepareLevelAssets('levels/two', true), 2);
 	openArchives.add('/game/one.pak');
 	assert.equal(Module.releaseLevelAssets('levels/one'), false);

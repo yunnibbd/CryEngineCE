@@ -2,7 +2,8 @@ Module['preRun'] = Module['preRun'] || [];
 Module['preRun'].push(() => {
 	const dependency = 'cry-web-packages';
 	const gameRoot = '/game';
-	const manifestUrl = new URL('packages.json', document.baseURI);
+	const packageRoot = new URL('.', document.baseURI);
+	const manifestUrl = new URL(Module['cryPackageManifest'] || 'packages.json', packageRoot);
 	const files = new Map();
 	const groups = new Map();
 	const pinnedGroups = new Set();
@@ -22,7 +23,7 @@ Module['preRun'].push(() => {
 
 	function readChunk(chunk) {
 		if (!worker) {
-			worker = new Worker(new URL('AssetWorker.js', manifestUrl));
+			worker = new Worker(new URL(Module['cryAssetWorker'] || 'AssetWorker.js', packageRoot));
 			worker.addEventListener('message', event => {
 				const { id, buffer, error } = event.data;
 				const download = downloads.get(id);
@@ -45,14 +46,15 @@ Module['preRun'].push(() => {
 		return new Promise((resolve, reject) => {
 			const id = ++nextChunkId;
 			downloads.set(id, { resolve, reject });
-			worker.postMessage({ id, url: new URL('assets/' + chunk.sha256, manifestUrl).href,
+			worker.postMessage({ id, url: new URL('assets/' + chunk.sha256, packageRoot).href,
 				size: chunk.bytes, sha256: chunk.sha256, codec: chunk.codec ?? 'raw',
-				transferSize: chunk.transferBytes ?? chunk.bytes });
+				transferSize: chunk.transferBytes ?? chunk.bytes,
+				cacheName: manifest.cacheChunks ? 'cry-web-chunks:' + packageRoot.pathname : undefined });
 		});
 	}
 
 	function restoreProfile() {
-		const profile = '/.cry-web-profiles/' + encodeURIComponent(new URL('.', manifestUrl).pathname);
+		const profile = '/.cry-web-profiles/' + encodeURIComponent(packageRoot.pathname);
 		FS.mkdirTree(profile);
 		FS.mount(IDBFS, { autoPersist: true }, profile);
 		FS.symlink(profile, '/user');
@@ -104,24 +106,37 @@ Module['preRun'].push(() => {
 				const temporary = '/.cry-web-download/' + crypto.randomUUID();
 				const stream = FS.open(temporary, 'w');
 				residentBytes += file.bytes;
-				let offset = 0;
+				let nextChunk = 0, offset = 0, failed = false;
 				try {
 					// Avoid growing and copying large MEMFS pak buffers for every downloaded chunk.
 					if (file.chunks.length > 1)
 						FS.ftruncate(stream.fd, file.bytes);
-					for (const chunk of file.chunks) {
-						if (!/^[0-9a-f]{64}$/.test(chunk.sha256))
-							throw new Error('Invalid chunk identifier for ' + path);
-						if (!Number.isSafeInteger(chunk.bytes) || chunk.bytes <= 0 || chunk.bytes > file.bytes - offset)
-							throw new Error('Invalid chunk length for ' + path);
-						const bytes = await readChunk(chunk).catch(error => {
+					const loadChunks = async () => {
+						try {
+							while (!failed && nextChunk < file.chunks.length) {
+								const chunk = file.chunks[nextChunk++];
+								if (!/^[0-9a-f]{64}$/.test(chunk.sha256))
+									throw new Error('Invalid chunk identifier for ' + path);
+								if (!Number.isSafeInteger(chunk.bytes) || chunk.bytes <= 0 || chunk.bytes > file.bytes - offset)
+									throw new Error('Invalid chunk length for ' + path);
+								// Reserve each offset before the read. Responses may arrive out of order.
+								const chunkOffset = offset;
+								offset += chunk.bytes;
+								const bytes = await readChunk(chunk);
+								if (bytes.length !== chunk.bytes || FS.write(stream, bytes, 0, bytes.length, chunkOffset, file.chunks.length === 1) !== chunk.bytes)
+									throw new Error('Unable to store ' + path);
+							}
+						} catch (error) {
+							failed = true;
 							throw new Error('Loading ' + path + ' failed. ' + error.message);
-						});
-						const written = FS.write(stream, bytes, 0, bytes.length, offset, file.chunks.length === 1);
-						if (written !== bytes.length)
-							throw new Error('Unable to store ' + path);
-						offset += written;
-					}
+						}
+					};
+					// Give large paks more than one outstanding read, even when the rest of the group is ready.
+					const readers = file.chunks.length >= 8 ? 3 : 1;
+					const results = await Promise.allSettled(Array.from({ length: readers }, loadChunks));
+					const failedRead = results.find(result => result.status === 'rejected');
+					if (failedRead)
+						throw failedRead.reason;
 					if (offset !== file.bytes)
 						throw new Error('Resource length mismatch for ' + path);
 					FS.mkdirTree(destination.substring(0, destination.lastIndexOf('/')) || '/');

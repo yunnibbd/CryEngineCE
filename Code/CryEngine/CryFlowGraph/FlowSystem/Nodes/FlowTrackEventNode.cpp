@@ -104,13 +104,17 @@ void CFlowTrackEventNode::AddListener(SActivationInfo* pActInfo)
 	}
 
 	// Look up sequence
+	IMovieSystem* pMovieSystem = gEnv->pMovieSystem;
+	if (!pMovieSystem)
+		return;
+
 	const int kSequenceName = 0;
 	const int kSequenceId = 1;
-	m_pSequence = gEnv->pMovieSystem->FindSequenceById((uint32)GetPortInt(pActInfo, kSequenceId));
+	m_pSequence = pMovieSystem->FindSequenceById((uint32)GetPortInt(pActInfo, kSequenceId));
 	if (m_pSequence == nullptr)
 	{
 		string name = GetPortString(pActInfo, kSequenceName);
-		m_pSequence = gEnv->pMovieSystem->FindSequence(name.c_str());
+		m_pSequence = pMovieSystem->FindSequence(name.c_str());
 	}
 	if (m_pSequence != nullptr)
 		m_pSequence->AddTrackEventListener(this);

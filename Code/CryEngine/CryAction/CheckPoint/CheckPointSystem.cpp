@@ -554,7 +554,8 @@ void CCheckpointSystem::ResetEngine()
 	//flow system
 
 	//reset trackview
-	gEnv->pMovieSystem->Reset(true, true);
+	if (gEnv->pMovieSystem)
+		gEnv->pMovieSystem->Reset(true, true);
 
 	//entity system
 	SEntityEvent event;

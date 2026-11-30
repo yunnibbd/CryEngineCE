@@ -7403,7 +7403,7 @@ bool CScriptBind_Entity::ParseLightParams(IScriptTable* pLightTable, SRenderLigh
 	}
 
 	const char* pLightAnimationNodeName = 0;
-	if (chain.GetValue("light_animation", pLightAnimationNodeName))
+	if (gEnv->pMovieSystem && chain.GetValue("light_animation", pLightAnimationNodeName))
 	{
 		if (pLightAnimationNodeName && strlen(pLightAnimationNodeName) > 0)
 		{

@@ -92,6 +92,49 @@ def filter_preload(data, omitted):
     return ET.tostring(root, encoding="utf-8")
 
 
+def limit_dds_mips(data, max_size):
+    """Keep the smaller mip levels of a complete, block-compressed DX10 DDS."""
+    if len(data) < 148 or data[:8] != b"DDS |\0\0\0" or data[84:88] != b"DX10":
+        return data
+    height, width, pitch, depth, mips = struct.unpack_from("<5I", data, 12)
+    flags = struct.unpack_from("<I", data, 36)[0]
+    dxgi, dimension, misc, layers, _ = struct.unpack_from("<5I", data, 128)
+    faces = 6 if misc & 4 else 1
+    if (not width or not height or not 1 <= mips <= 32 or max(width, height) <= max_size
+            or dimension != 3 or depth > 1 or pitch or layers not in (1, faces)
+            or flags & (0x80000 | 0x200000)):  # Cry DDS tiling or split mip data.
+        return data
+    if dxgi in (70, 71, 72, 79, 80, 81):  # BC1 and BC4.
+        block_size = 8
+    elif dxgi in (*range(73, 79), *range(82, 85), *range(94, 100)):
+        block_size = 16
+    else:
+        return data
+    sizes = []
+    skip = 0
+    for mip in range(mips):
+        level_width, level_height = max(1, width >> mip), max(1, height >> mip)
+        sizes.append(((level_width + 3) // 4) * ((level_height + 3) // 4) * block_size)
+        if max(level_width, level_height) > max_size:
+            skip += 1
+    face_size = sum(sizes)
+    end = 148 + faces * face_size
+    if not 0 < skip < mips or end > len(data):
+        return data
+    extension = data[end:]
+    if extension not in (b"", b"CExtCEnd"):
+        return data  # An attached alpha image or other metadata may depend on the original dimensions.
+    header = bytearray(data[:148])
+    struct.pack_into("<II", header, 12, max(1, height >> skip), max(1, width >> skip))
+    struct.pack_into("<I", header, 28, mips - skip)
+    # Keep the new base and all remaining mips in the DDS. CryF's byte at 116 is bNumPersistentMips.
+    if header[124:128] == b"FYRC":
+        header[116] = mips - skip
+    offset = sum(sizes[:skip])
+    faces_data = [data[148 + face * face_size + offset:148 + (face + 1) * face_size] for face in range(faces)]
+    return bytes(header) + b"".join(faces_data) + extension
+
+
 class ProjectResources:
     def __init__(self, options, recorded):
         if not isinstance(options, dict) or "enabledEffects" not in options:
@@ -108,6 +151,16 @@ class ProjectResources:
             self.patterns.extend(textures)
             self.unused_shaders.update(shaders)
             self.cvars.update(dict.fromkeys(cvars, "0"))
+        omit = [base_asset(p) for p in string_list(options.get("omitEngineTextures", []), "omitEngineTextures")]
+        if any(not p.startswith("engineassets/") for p in omit):
+            raise ValueError("projectResources.omitEngineTextures must select paths under EngineAssets")
+        self.patterns.extend(omit)
+        limits = options.get("engineTextureMaxDimension", {})
+        if not isinstance(limits, dict) or any(
+                not base_asset(name).startswith("engineassets/") or not base_asset(name).endswith(".dds") or
+                type(size) is not int or size < 4 for name, size in limits.items()):
+            raise ValueError("projectResources.engineTextureMaxDimension must map EngineAssets DDS paths to sizes of at least 4")
+        self.texture_limits = {base_asset(name): size for name, size in limits.items()}
         self.keep = [base_asset(p) for p in string_list(options.get("keepEngineAssets", []), "keepEngineAssets")]
         self.references = {base_asset(name) for name in recorded}
         self.unused_shaders.difference_update(PurePosixPath(s).stem for s in self.references if s.endswith(".cfx"))
@@ -184,8 +237,22 @@ class ProjectResources:
             with read_cry_pak_entry(pak, entries[name]) as stream:
                 dependencies = self.inspect(name, stream.read())
             queue.extend(dependencies.intersection(entries) - visited)
-        return {base_asset(name) for name in entries if any(fnmatchcase(base_asset(name), p) for p in self.patterns)
-                and base_asset(name) not in self.references}
+        textures = {base_asset(name) for name in entries if base_asset(name).endswith(".dds")}
+        return {name for name in textures - self.references if any(fnmatchcase(name, p) for p in self.patterns)}
+
+    def limit_texture_mips(self, pak, omitted):
+        entries = {e.filename.replace("\\", "/").lower(): e for e in pak.infolist() if not e.is_dir()}
+        with_alpha = {base_asset(name) for name in entries if re.search(r"\.dds\.(?:\d+)?a$", name)}
+        replacements = {}
+        for name, size in self.texture_limits.items():
+            if name not in entries or name in omitted or name in with_alpha:
+                continue
+            with read_cry_pak_entry(pak, entries[name]) as stream:
+                original = stream.read()
+            resized = limit_dds_mips(original, size)
+            if resized is not original:
+                replacements[name] = resized
+        return replacements
 
 
 def subset_chinese_font(source, destination, characters):

@@ -9,10 +9,27 @@ from zipfile import ZIP_STORED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
 from web_package import configure_project_pak, filter_platform_shader_cache, prepare_standalone_resources, write_shader_pak
-from web_project_resources import ProjectResources, filter_preload, subset_chinese_font
+from web_project_resources import ProjectResources, filter_preload, limit_dds_mips, subset_chinese_font
 
 
 class WebProjectResourcesTests(unittest.TestCase):
+    def test_complete_cubemap_mips_are_kept_in_face_order(self):
+        header = bytearray(148)
+        header[:8] = b"DDS |\0\0\0"
+        header[84:88] = b"DX10"
+        header[124:128] = b"FYRC"
+        struct.pack_into("<5I", header, 12, 16, 16, 0, 0, 3)
+        struct.pack_into("<5I", header, 128, 71, 3, 4, 6, 0)
+        faces = [bytes([face]) * 128 + bytes([face + 10]) * 32 + bytes([face + 20]) * 8 for face in range(6)]
+        data = bytes(header) + b"".join(faces) + b"CExtCEnd"
+        smaller = limit_dds_mips(data, 8)
+        self.assertEqual(struct.unpack_from("<5I", smaller, 12), (8, 8, 0, 0, 2))
+        self.assertEqual(smaller[116], 2)
+        self.assertEqual(smaller[148:], b"".join(face[128:] for face in faces) + b"CExtCEnd")
+        struct.pack_into("<I", header, 36, 0x200000)
+        split = bytes(header) + b"".join(faces)
+        self.assertEqual(limit_dds_mips(split, 8), split)
+
     def test_project_references_override_optional_texture_families(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

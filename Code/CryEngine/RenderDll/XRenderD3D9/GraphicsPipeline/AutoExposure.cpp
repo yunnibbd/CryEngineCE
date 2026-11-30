@@ -138,28 +138,31 @@ void CAutoExposureStage::AdjustExposure()
 
 	CRendererResources::s_nCurLumTextureIndex++;
 	CTexture* pTexPrev = CRendererResources::s_ptexHDRAdaptedLuminanceCur[(CRendererResources::s_nCurLumTextureIndex - numTextures) & lumMask];
-	CTexture* pTexCur = CRendererResources::s_ptexHDRAdaptedLuminanceCur[CRendererResources::s_nCurLumTextureIndex & lumMask];
+	const auto textureIndex = CRendererResources::s_nCurLumTextureIndex & lumMask;
+	CTexture* pTexCur = CRendererResources::s_ptexHDRAdaptedLuminanceCur[textureIndex];
 	CRendererResources::s_ptexCurLumTexture = pTexCur;
 	assert(pTexCur);
 
 	CShader* pShader = CShaderMan::s_shHDRPostProcess;
 
-	if (m_passAutoExposure.IsDirty(pTexCur->GetTextureID(), pTexPrev->GetTextureID()))
+	// Keep the WebGPU pipeline for each target in the luminance history ring.
+	auto& pass = m_passAutoExposure[textureIndex % m_passAutoExposure.size()];
+	if (pass.IsDirty(pTexCur->GetTextureID(), pTexPrev->GetTextureID()))
 	{
 		static CCryNameTSCRC techAdaptedLum("HDRCalculateAdaptedLum");
-		m_passAutoExposure.SetPrimitiveFlags(CRenderPrimitive::eFlags_ReflectShaderConstants_PS);
-		m_passAutoExposure.SetPrimitiveType(CRenderPrimitive::ePrim_ProceduralTriangle);
-		m_passAutoExposure.SetTechnique(pShader, techAdaptedLum, 0);
-		m_passAutoExposure.SetRenderTarget(0, pTexCur);
-		m_passAutoExposure.SetState(GS_NODEPTHTEST);
+		pass.SetPrimitiveFlags(CRenderPrimitive::eFlags_ReflectShaderConstants_PS);
+		pass.SetPrimitiveType(CRenderPrimitive::ePrim_ProceduralTriangle);
+		pass.SetTechnique(pShader, techAdaptedLum, 0);
+		pass.SetRenderTarget(0, pTexCur);
+		pass.SetState(GS_NODEPTHTEST);
 
-		m_passAutoExposure.SetTexture(0, pTexPrev);
-		m_passAutoExposure.SetTexture(1, CRendererResources::s_ptexHDRToneMaps[0]);
+		pass.SetTexture(0, pTexPrev);
+		pass.SetTexture(1, CRendererResources::s_ptexHDRToneMaps[0]);
 	}
 
 	static CCryNameR param0Name("ElapsedTime");
 
-	m_passAutoExposure.BeginConstantUpdate();
+	pass.BeginConstantUpdate();
 
 	Vec4 param0(iTimer->GetFrameTime() * numTextures, 1, 1, 0);
 	if (!RenderView()->GetCamera(CCamera::eEye_Left).IsJustActivated() && pRenderer->m_nDisableTemporalEffects == 0)
@@ -167,9 +170,9 @@ void CAutoExposureStage::AdjustExposure()
 		param0[1] = 1.0f - expf(-CRenderer::CV_r_HDREyeAdaptationSpeed * param0[0]);
 		param0[2] = 1.0f - expf(-CRenderer::CV_r_HDRRangeAdaptationSpeed * param0[0]);
 	}
-	m_passAutoExposure.SetConstant(param0Name, param0, eHWSC_Pixel);
+	pass.SetConstant(param0Name, param0, eHWSC_Pixel);
 
-	m_passAutoExposure.Execute();
+	pass.Execute();
 }
 
 void CAutoExposureStage::Execute()

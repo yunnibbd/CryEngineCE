@@ -2630,7 +2630,8 @@ bool CCryAction::PostSystemUpdate(bool haveFocus, CEnumFlags<ESystemUpdateFlags>
 			}
 		}
 
-		gEnv->pMovieSystem->ControlCapture();
+		if (gEnv->pMovieSystem)
+			gEnv->pMovieSystem->ControlCapture();
 
 		// if the Game had been paused and is now unpaused, don't update viewsystem until next frame
 		// if the Game had been unpaused and is now paused, don't update viewsystem until next frame

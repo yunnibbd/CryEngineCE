@@ -73,16 +73,14 @@ int CScriptBind_Movie::StopSequence(IFunctionHandler* pH, const char* sSequenceN
 //////////////////////////////////////////////////////////////////////////
 int CScriptBind_Movie::AbortSequence(IFunctionHandler* pH, const char* sSequenceName)
 {
+	if (!m_pMovieSystem)
+		return pH->EndFunction();
+
 	bool bLeaveTime = false;
 	if (pH->GetParamCount() == 2)
 		pH->GetParam(2, bLeaveTime);
-	//
-	IAnimSequence* seq = m_pMovieSystem->FindSequence(sSequenceName);
-	if (seq)
-	{
-		if (m_pMovieSystem != NULL)
-			m_pMovieSystem->AbortSequence(seq, bLeaveTime);
-	}
+	if (IAnimSequence* pSequence = m_pMovieSystem->FindSequence(sSequenceName))
+		m_pMovieSystem->AbortSequence(pSequence, bLeaveTime);
 	return pH->EndFunction();
 }
 
@@ -97,10 +95,8 @@ int CScriptBind_Movie::StopAllSequences(IFunctionHandler* pH)
 //////////////////////////////////////////////////////////////////////////
 int CScriptBind_Movie::StopAllCutScenes(IFunctionHandler* pH)
 {
-	//pGame->StopCurrentCutscene();
-	//if (m_pMovieSystem != NULL)
-	//  m_pMovieSystem->StopAllCutScenes();
-	gEnv->pMovieSystem->StopAllCutScenes();
+	if (gEnv->pMovieSystem)
+		gEnv->pMovieSystem->StopAllCutScenes();
 
 	return pH->EndFunction();
 }

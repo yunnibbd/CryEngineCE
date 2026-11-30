@@ -11,6 +11,20 @@
   "workerInflatedPaks": ["assets/levels/example/level.pak"],
   "projectResources": {
     "enabledEffects": [],
+    "omitEngineTextures": [
+      "engineassets/textures/startscreen_eaas.dds",
+      "engineassets/animated/watervolume.dds",
+      "engineassets/textures/scratch*.dds",
+      "engineassets/textures/alienhud_*.dds"
+    ],
+    "engineTextureMaxDimension": {
+      "engineassets/shading/defaultprobe_cm.dds": 64,
+      "engineassets/shading/generic_reflections.dds": 64,
+      "engineassets/texturemsg/replacemecm.dds": 32,
+      "engineassets/textures/blackcm.dds": 16,
+      "engineassets/textures/white_cm.dds": 16,
+      "engineassets/textures/skys/night/half_moon.dds": 512
+    },
     "workerInflatedPaks": ["engine/engine.pak"],
     "fontCharacters": "示例关卡开始游戏继续设置保存读取返回确认取消退出中文输入测试再次"
   }

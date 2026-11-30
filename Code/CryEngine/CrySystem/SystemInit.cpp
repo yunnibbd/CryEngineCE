@@ -3165,6 +3165,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		//////////////////////////////////////////////////////////////////////////
 		// MOVIE
 		//////////////////////////////////////////////////////////////////////////
+#if !defined(CRY_WEB_NO_MOVIES)
 		if (!m_bUIFrameworkMode && !startupParams.bShaderCacheGen)
 		{
 			INDENT_LOG_DURING_SCOPE();
@@ -3173,6 +3174,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		}
 
 		InlineInitializationProcessing("CSystem::Init InitMovie");
+#endif
 
 		//////////////////////////////////////////////////////////////////////////
 		// SERVICE NETWORK
@@ -3399,6 +3401,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 		//////////////////////////////////////////////////////////////////////////
 		// AI
 		//////////////////////////////////////////////////////////////////////////
+#if !defined(CRY_WEB_NO_AI)
 		if (!m_bUIFrameworkMode && !startupParams.bShaderCacheGen)
 		{
 			if (gEnv->IsDedicated() && m_svAISystem && !m_svAISystem->GetIVal())
@@ -3412,6 +3415,7 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 					return false;
 			}
 		}
+#endif
 
 		//////////////////////////////////////////////////////////////////////////
 		// AI SYSTEM INITIALIZATION

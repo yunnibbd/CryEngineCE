@@ -2,7 +2,7 @@
 
 WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. CrySystem selects the WebGPU renderer at startup. The launcher advances the engine's standard graphics pipeline on the browser animation frame.
 
-The Web build links `CryRenderWebGPU`. Its device and swap chain live in `XRenderD3D9/WebGPU/API`. Device objects, render passes and command lists live in `XRenderD3D9/DeviceManager/WebGPU` alongside the other backends. Both layers use Emdawnwebgpu's C++ API. The browser must support WebGPU, Wasm64 and WebAssembly JavaScript Promise Integration (JSPI).
+The Web build links `CryRenderWebGPU`. Its device and swap chain live in `XRenderD3D9/WebGPU/API`. Device objects, render passes and command lists live in `XRenderD3D9/DeviceManager/WebGPU` alongside the other backends. Both layers use Emdawnwebgpu's C++ API. The browser must support WebGPU, Wasm64, WebAssembly SIMD and JavaScript Promise Integration (JSPI).
 
 WebGPU defaults to the engine's single G-buffer pass (`r_UseZPass=1`). It writes depth and material attributes together, so alpha-tested foliage and first-person meshes use the same depth samples for visibility and shading. Shadow maps and deferred lighting still run in their own passes.
 
@@ -27,6 +27,7 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | `CRY_WEB_COMPRESSION` | HTTP compression. Choose `none` (default), `gzip`, `brotli` (quality 6) or `brotli-11` (maximum) |
 | `CRY_WEB_RESOURCE_PROFILE` | GameSDK uses `full`. An independent game defaults to `standalone`. Choose `standalone-on-demand` to defer the Chinese fallback font, or `full` for projects using GameSDK assets |
 | `CRY_WEB_OPTIMIZE_SIZE` | Build Web Release objects and the launcher with `-Oz -flto`. Optional. Changing it recompiles the Web build. |
+| `CRY_WEB_AI`, `CRY_WEB_MOVIES` | Build AI and navigation or the Track View movie runtime. New standalone Web builds default to OFF. GameSDK builds default to ON. |
 | `CRY_WEB_SHADER_MANIFEST` | JSON index of CryFX-generated HLSL variants for the WebGPU shaders |
 | `CRY_WEB_SHADER_LIBRARY` | Directory containing a previously cooked WebGPU shader library |
 | `CRY_WEB_DXC` and `CRY_WEB_TINT` | Paths to the host executables if they are outside `PATH` |
@@ -39,16 +40,22 @@ Standalone packaging omits the GameSDK canvases and artwork in the engine pak an
 
 Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
 
+Set the optional modules in the Web CMake build before packaging. The Sandbox Export to Engine workflow produces assets. The selected Web binary determines the supported modules, including modules called by C++ at runtime. New standalone Web builds also default `PLUGIN_DRS`, `PLUGIN_CRYUQS` and `PLUGIN_GAMEPLATFORM` to OFF. Enable the modules the project uses. For Schematyc UQS nodes, enable `PLUGIN_CRYUQS` and `OPTION_UQS_SCHEMATYC_SUPPORT`. Existing CMake caches retain the configured values.
+
 ### Hosting a compressed build
 
 Gzip uses the Python standard library. For Brotli, install the encoder in the Python interpreter selected by CMake (`python -m pip install Brotli`). Compression runs on the publishing machine. The browser uses its native HTTP decoder and can stream the WebAssembly module.
 
-Upload the complete release, including `index.html`. Clients use the usual URLs such as `GameLauncher.wasm` and `packages.json`. Configure the HTTPS server to serve a matching `.gz` or `.br` file at each original URL with `Content-Encoding: gzip` or `Content-Encoding: br` and the MIME type of the original file. Serve the plain file when it exists. This applies to requests under `assets/` too. The package stores a single representation per file and leaves small or poorly compressible chunks in their raw form.
+The launcher, Wasm, worker and manifest use content hashes in their URLs. Configure the HTTPS server to serve a matching `.gz` or `.br` file at each requested URL with `Content-Encoding: gzip` or `Content-Encoding: br` and the MIME type of the original file. Serve the plain file when it exists. The package stores a single representation per file and leaves small or poorly compressible chunks in their raw form.
 
-- **Apache 2.4** – Deploy the generated `.htaccess` with the package. Enable `mod_rewrite`, `mod_mime` and `AllowOverride FileInfo` for the release directory.
+Set `Cache-Control: public, max-age=31536000, immutable` on the hashed assets. Serve `index.html` and the stable `packages.json` URL with `Cache-Control: no-cache`. Upload the new hashed files before switching the entry page and keep the previous hashes available while open tabs still use that release. An asset-only update can reuse the identical launcher and Wasm. Publish to the same path to retain access to the existing saves.
+
+The full resource profile also keeps up to 1.5 GiB of downloaded resource chunks in Cache Storage per deployment. The worker hands verified data to the engine and writes one chunk at a time in the background. Pending data can use up to 384 MiB of worker memory. During download bursts, the browser's HTTP cache can hold the remaining chunks until the writer catches up. Keep the immutable cache headers on resource URLs to enable this. Cache Storage recycles the oldest entries at its limit.
+
+- **Apache 2.4** – Deploy the generated `.htaccess` with the package. Enable `mod_rewrite`, `mod_mime`, `mod_headers` and `AllowOverride FileInfo` for the release directory.
 - **NGINX** – Enable `gzip_static on;` or `brotli_static on;` in the release location, using the matching static compression module. Include the normal JavaScript, JSON and WebAssembly MIME mappings.
 
-To verify deployment, request the original Wasm URL, for example with `curl -I -H "Accept-Encoding: br, gzip" https://your-host/game/GameLauncher.wasm`. A compressed release returns HTTP 200, `Content-Type: application/wasm` and the selected encoding. Use **Disabled** on a host that can only serve literal files. This setting retains the original worker-based Deflate compression for resource chunks.
+To verify deployment, use Chrome Network to check the file requested with the `.wasm` extension. A compressed release returns HTTP 200, `Content-Type: application/wasm` and the selected encoding. Use **Disabled** on a host that can only serve literal files. This setting retains the original worker-based Deflate compression for resource chunks.
 
 To read a project save opened through CryPak, pass `ICryPak::FOPEN_ONDISK` when opening the file under `%USER%`. This allows Release builds to read the restored save with pak-only asset access enabled.
 
@@ -80,6 +87,8 @@ A `pakSubsets` entry selects members of a cooked archive with `members` glob pat
 Use the [Blank Web layout](../Templates/cpp/Blank/WebPackage.json) as a starting point. In Sandbox choose **Project dependencies and enabled effects**. In CMake use `project` for the full Chinese font at startup, `project-on-demand` for the full font on first use, or `project-text` for a font subset on first use. Each works with the existing HTTP compression choices.
 
 Set `projectResources.enabledEffects` to the families the game can activate at runtime. The supported names are `rain`, `snow`, `screenFrost`, `breakableGlass`, `characters` (skin, hair and eyes), `vegetation` and `gpuParticles`. The publisher reads every declared level's exported resource list, project material and UI references, and referenced engine materials. It keeps their texture mip chains, explicit material shader families, common renderer passes, and unclassified engine resources. Omitted weather and breakable-glass stages are disabled in the published project configuration. Use `projectResources.keepEngineAssets` for assets constructed by name, for example `["engineassets/textures/rain/ripple/*.dds"]`.
+
+`projectResources.omitEngineTextures` accepts specific EngineAssets textures or patterns. The publisher keeps textures found in the project dependency scan, including those named in `keepEngineAssets`. `projectResources.engineTextureMaxDimension` can cap named default textures by keeping their existing smaller mips. The current cooker supports complete block-compressed DX10 DDS files and preserves their texture format and cubemap face order. Files with split or separate alpha data retain their existing layout. These settings apply to the published Web copy.
 
 With `project-text`, install `fonttools` in the packaging Python. The cooker collects characters from project UI and localization. Add strings generated by C++ to `projectResources.fontCharacters`. Choose the full on-demand font for chat or player names that can contain arbitrary Chinese characters. The subset preserves glyph outlines, hinting and the font licence.
 

@@ -78,7 +78,11 @@
 
 // Enables/disables the use of vectorized instructions for large parts of the
 // simulation / skinning
-#define MMRM_USE_VECTORIZED_SSE_INSTRUCTIONS CRY_PLATFORM_SSE2
+#if CRY_PLATFORM_WEB && defined(__wasm_simd128__)
+	#define MMRM_USE_VECTORIZED_SSE_INSTRUCTIONS 1
+#else
+	#define MMRM_USE_VECTORIZED_SSE_INSTRUCTIONS CRY_PLATFORM_SSE2
+#endif
 
 // Enables/disables the use of the frameprofiler for mergedmesh geometry stages
 #define MMRM_ENABLE_PROFILER 1

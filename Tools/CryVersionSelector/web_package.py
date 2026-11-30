@@ -179,6 +179,9 @@ def prepare_standalone_resources(paths, groups, directory, on_demand, stored_pak
         replacements = {}
         with ZipFile(source) as archive:
             omitted = project.omitted_textures(archive) if project else set()
+            if project:
+                replacements.update(project.limit_texture_mips(archive, omitted))
+                filtered = bool(replacements)
             for entry in archive.infolist():
                 if entry.is_dir():
                     continue
@@ -188,6 +191,8 @@ def prepare_standalone_resources(paths, groups, directory, on_demand, stored_pak
                     filtered = True
                 elif base_asset(name) in omitted:
                     filtered = True
+                elif name.startswith(base_asset(name) + ".") and base_asset(name) in replacements:
+                    continue  # The replacement DDS carries all of its remaining mips.
                 elif on_demand and name == CHINESE_FONT:
                     filtered = True
                     if not font:
@@ -320,13 +325,66 @@ def write_chunks(source, asset_dir, suffix="", encode=None, already_compressed=F
     return {"bytes": size, "chunks": chunks}
 
 
-def write_launcher(launcher, stage, suffix, encode):
-    shutil.copy2(launcher, stage / "index.html")
+def write_launcher(launcher, stage, suffix, encode, manifest):
+    html = launcher.read_text(encoding="utf-8")
+    versioned = "cry-web-package" in html
+    (stage / "assets").mkdir(exist_ok=True)
+    destinations = {}
     for build_file in (launcher.with_suffix(".js"), launcher.with_suffix(".wasm"), launcher.with_name("AssetWorker.js")):
-        if encode:
-            (stage / (build_file.name + suffix)).write_bytes(encode(build_file.read_bytes()))
-        else:
-            shutil.copy2(build_file, stage / build_file.name)
+        data = build_file.read_bytes()
+        path = f"assets/{hashlib.sha256(data).hexdigest()}{build_file.suffix}" if versioned else build_file.name
+        (stage / (path + suffix)).write_bytes(encode(data) if encode else data)
+        destinations[build_file.name] = path
+
+    encoded_manifest = encode(manifest) if encode else manifest
+    (stage / ("packages.json" + suffix)).write_bytes(encoded_manifest)
+    if versioned:
+        manifest_path = f"assets/{hashlib.sha256(manifest).hexdigest()}.json"
+        (stage / (manifest_path + suffix)).write_bytes(encoded_manifest)
+        js_name = launcher.with_suffix(".js").name
+        wasm_name = launcher.with_suffix(".wasm").name
+        config = json.dumps({
+            "cryPackageManifest": manifest_path,
+            "cryAssetWorker": destinations["AssetWorker.js"],
+        })
+        wasm_name_js = json.dumps(wasm_name).replace("<", "\\u003c")
+        bootstrap = (
+            f"<script>Object.assign(Module,{config});"
+            f"Module['locateFile']=(name,prefix)=>name==={wasm_name_js}?"
+            f"new URL('{destinations[wasm_name]}',document.baseURI).href:prefix+name;</script>"
+        )
+        src = re.escape(js_name)
+        pattern = rf"""(<script\b[^>]*\bsrc\s*=\s*)(?:"{src}"|'{src}'|{src}(?=\s|>))"""
+        html, replacements = re.subn(pattern, lambda m: bootstrap + m[1] + f'"{destinations[js_name]}"', html)
+        if replacements != 1:
+            raise ValueError("The WebLauncher HTML must reference its generated JavaScript once")
+    (stage / "index.html").write_text(html, encoding="utf-8", newline="\n")
+
+
+def write_deployment_config(stage, suffix):
+    rules = ""
+    if suffix:
+        content_encoding = "br" if suffix == ".br" else "gzip"
+        # Serve encoded files at their original URLs and let uncompressed chunks fall through.
+        rules = (
+            f"RewriteEngine On\nRewriteCond %{{REQUEST_FILENAME}}{suffix} -f\n"
+            f"RewriteRule ^(.+)$ $1{suffix} [END]\n"
+            f"RemoveType {suffix}\nAddEncoding {content_encoding} {suffix}\n"
+        )
+    (stage / ".htaccess").write_text(
+        rules + "AddType application/wasm .wasm\nAddType application/javascript .js\nAddType application/json .json\n"
+        '<IfModule mod_headers.c>\n'
+        '  <FilesMatch "^[0-9a-f]{64}(\\.(js|wasm|json))?(\\.(br|gz))?$">\n'
+        '    Header set Cache-Control "public, max-age=31536000, immutable"\n'
+        '    Header merge Vary Accept-Encoding\n'
+        '  </FilesMatch>\n'
+        '  <FilesMatch "^(index\\.html|packages\\.json(\\.(br|gz))?)$">\n'
+        '    Header set Cache-Control "no-cache"\n'
+        '    Header merge Vary Accept-Encoding\n'
+        '  </FilesMatch>\n'
+        '</IfModule>\n',
+        encoding="ascii",
+    )
 
 
 def write_shader_pak(library, effects, destination, project=None):
@@ -537,7 +595,6 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         stage = Path(temporary) / "package"
         assets = stage / "assets"
         assets.mkdir(parents=True)
-        write_launcher(launcher, stage, suffix, encode)
 
         def write_resource(name):
             return name, write_chunks(paths[name], assets, suffix, encode, name in compressed_paks)
@@ -560,19 +617,11 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         }
         if optional_font:
             manifest["onDemandChineseFont"] = optional_font
-        manifest_path = stage / "packages.json"
-        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        if encode:
-            (stage / ("packages.json" + suffix)).write_bytes(encode(manifest_path.read_bytes()))
-            manifest_path.unlink()
-            # Apache serves the encoded representation at the original URL; raw chunks fall through.
-            content_encoding = "br" if suffix == ".br" else "gzip"
-            (stage / ".htaccess").write_text(
-                f"RewriteEngine On\nRewriteCond %{{REQUEST_FILENAME}}{suffix} -f\n"
-                f"RewriteRule ^(.+)$ $1{suffix} [END]\n"
-                f"RemoveType {suffix}\nAddEncoding {content_encoding} {suffix}\n"
-                "AddType application/wasm .wasm\nAddType application/javascript .js\nAddType application/json .json\n",
-                encoding="ascii")
+        if resource_profile == "full":
+            manifest["cacheChunks"] = True
+        manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        write_launcher(launcher, stage, suffix, encode, manifest_bytes)
+        write_deployment_config(stage, suffix)
         publish_native_release(str(stage), str(output))
     return len(paths), startup_size
 

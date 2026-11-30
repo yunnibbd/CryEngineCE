@@ -2,6 +2,7 @@ import gzip
 import hashlib
 from io import BytesIO
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,7 @@ from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
-from web_package import add_cooked_gamesdk_files, publish_web
+from web_package import add_cooked_gamesdk_files, publish_web, write_launcher, write_deployment_config
 
 
 def shader_fixture(root):
@@ -31,6 +32,35 @@ def shader_fixture(root):
 
 
 class WebCompressionTests(unittest.TestCase):
+    def test_manifest_update_keeps_unchanged_runtime_urls(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            launcher = root / "GameLauncher.html"
+            launcher.write_text('<meta name=cry-web-package content=1>'
+                                '<script>var Module={};</script><script async src=GameLauncher.js></script>', encoding="utf-8")
+            (root / "GameLauncher.js").write_bytes(b"javascript")
+            (root / "GameLauncher.wasm").write_bytes(b"wasm")
+            (root / "AssetWorker.js").write_bytes(b"worker")
+            packages = []
+            for index in range(2):
+                out = root / f"site{index}"
+                out.mkdir()
+                manifest = json.dumps({"version": 1, "build": index}).encode()
+                write_launcher(launcher, out, ".gz", gzip.compress, manifest)
+                write_deployment_config(out, ".gz")
+                html = (out / "index.html").read_text(encoding="utf-8")
+                references = set(re.findall(r"assets/[0-9a-f]{64}\.(?:js|wasm|json)\b", html))
+                self.assertEqual(len(references), 4)
+                self.assertEqual(gzip.decompress((out / "packages.json.gz").read_bytes()), manifest)
+                for name in references:
+                    body = gzip.decompress((out / (name + ".gz")).read_bytes())
+                    self.assertEqual(Path(name).stem, hashlib.sha256(body).hexdigest())
+                config = (out / ".htaccess").read_text(encoding="ascii")
+                self.assertIn('max-age=31536000, immutable', config)
+                self.assertIn('Cache-Control "no-cache"', config)
+                packages.append(references)
+            self.assertEqual(len(packages[0] & packages[1]), 3)
+
     def check_package(self, mode, suffix, decode):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -161,6 +191,7 @@ class WebCompressionTests(unittest.TestCase):
 
             for profile in ("auto", "standalone-on-demand", "full"):
                 site, manifest = publish(profile, profile)
+                self.assertEqual(manifest.get("cacheChunks", False), profile == "full")
                 data = payload(site, manifest["files"]["engine/engine.pak"])
                 with ZipFile(BytesIO(data)) as pak:
                     names = [n.lower() for n in pak.namelist()]

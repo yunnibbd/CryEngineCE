@@ -11,6 +11,9 @@
 
 #if CRY_PLATFORM_NEON
 	#include "VMath_NEON.hpp"
+#elif CRY_PLATFORM_WEB && defined(__wasm_simd128__)
+	#include <emmintrin.h>
+	#include "VMath_SSE.hpp"
 #elif CRY_PLATFORM_SSE2 || CRY_PLATFORM_SSE4
 	#include "VMath_SSE.hpp"
 #else

@@ -382,6 +382,10 @@ end_sources()
 MACRO(setup_Cry3DEngine)
 	target_link_libraries( ${THIS_PROJECT} PRIVATE lz4 mikkelsen)
 	target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/TangentBasisComputation")
+	if(WEB)
+		# Emscripten maps the existing SSE2 math to WebAssembly SIMD.
+		target_compile_options(${THIS_PROJECT} PRIVATE -msimd128 -msse2)
+	endif()
 
 	if (ORBIS OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 		target_compile_options(${THIS_PROJECT} PRIVATE
