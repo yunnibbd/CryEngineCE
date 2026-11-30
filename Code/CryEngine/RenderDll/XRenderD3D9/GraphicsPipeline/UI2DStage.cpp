@@ -443,6 +443,13 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 			|| view.desc.viewportHeight > pTargetDesc->height
 			|| view.desc.colorSpace != pTargetDesc->colorSpace) return;
 	}
+#if CRY_RENDERER_WEBGPU
+	else if (auto* pDisplay = GetRenderOutput().GetDisplayContext())
+	{
+		if (pDisplay->IsNativeScalingEnabled())
+			pTarget = pDisplay->GetCurrentBackBuffer();
+	}
+#endif
 	if (pTarget == nullptr)
 	{
 		if (view.desc.frameId <= 2) CryLogAlways("[UI2D] Frame %llu has no color target",

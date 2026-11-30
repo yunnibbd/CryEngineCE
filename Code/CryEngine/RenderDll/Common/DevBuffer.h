@@ -295,6 +295,9 @@ public:
 	void* BeginRead(buffer_handle_t handle);
 	void* BeginWrite(buffer_handle_t handle);
 	void  EndReadWrite(buffer_handle_t handle);
+#if CRY_RENDERER_WEBGPU
+	void  EndWrite(buffer_handle_t handle, buffer_size_t writtenSize);
+#endif
 	bool UpdateBuffer(buffer_handle_t handle, const void*, buffer_size_t, buffer_size_t = 0);
 
 	template<class T>

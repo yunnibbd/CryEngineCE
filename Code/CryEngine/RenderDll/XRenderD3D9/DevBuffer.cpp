@@ -1017,6 +1017,11 @@ public:
 
 	void EndReadWrite(CDeviceBuffer* buffer, buffer_size_t size, buffer_size_t offset)
 	{
+#if CRY_RENDERER_WEBGPU
+		// Web maps a CPU mirror. An empty write has no data to enqueue.
+		if (!size)
+			return;
+#endif
 		DEVBUFFERMAN_ASSERT(buffer && size);
 		CDeviceObjectFactory::Unmap(buffer->GetBuffer(), 0, offset, size, BINDFLAGS_to_NOOVERWRITE(BIND_FLAGS));
 	}
@@ -1585,7 +1590,7 @@ public:
 	virtual void          ReleaseEmptyBanks()                                                         {}
 	virtual void*         BeginRead(SBufferPoolItem* item)                                            { return NULL; }
 	virtual void*         BeginWrite(SBufferPoolItem* item)                                           { return NULL; }
-	virtual void          EndReadWrite(SBufferPoolItem* item, bool requires_flush)                    {}
+	virtual void          EndReadWrite(SBufferPoolItem* item, bool requires_flush, buffer_size_t size) {}
 	virtual void          Write(SBufferPoolItem* item, const void* src, buffer_size_t size, buffer_size_t offset) { CRY_FUNCTION_NOT_IMPLEMENTED; }
 	SBufferPoolItem*      Resolve(item_handle_t handle)                                               { return &m_item_table[handle]; }
 };
@@ -2471,7 +2476,7 @@ public:
 		return m_updater.BeginWrite(item->m_buffer, item->m_size, item->m_offset);
 	}
 
-	void EndReadWrite(SBufferPoolItem* item, bool requires_flush) final
+	void EndReadWrite(SBufferPoolItem* item, bool requires_flush, buffer_size_t size) final
 	{
 		item = ReturnUnwritableItem(item);
 		IF(item->m_bank != ~0u, 1)
@@ -2515,7 +2520,7 @@ public:
 #endif
 		}
 
-		m_updater.EndReadWrite(item->m_buffer, item->m_size, item->m_offset);
+		m_updater.EndReadWrite(item->m_buffer, size, item->m_offset);
 
 		GetDeviceObjectFactory().SyncToGPU();
 	}
@@ -2769,12 +2774,12 @@ public:
 	#endif
 		return ret;
 	}
-	void EndReadWrite(SBufferPoolItem* item, bool requires_flush) final
+	void EndReadWrite(SBufferPoolItem* item, bool requires_flush, buffer_size_t size) final
 	{
 	#if BUFFER_ENABLE_DIRECT_ACCESS
-		CDeviceObjectFactory::MarkWriteRange(item->m_buffer->GetBuffer(), item->m_offset, item->m_size, D3D11_MAP_WRITE);
+		CDeviceObjectFactory::MarkWriteRange(item->m_buffer->GetBuffer(), item->m_offset, size, D3D11_MAP_WRITE);
 	#else
-		CDeviceObjectFactory::Unmap(item->m_buffer->GetBuffer(), 0, item->m_offset, item->m_size, m_map_type);
+		CDeviceObjectFactory::Unmap(item->m_buffer->GetBuffer(), 0, item->m_offset, size, m_map_type);
 	#endif
 
 		m_map_type = BINDFLAGS_to_NOOVERWRITE(BIND_FLAGS);
@@ -2914,9 +2919,9 @@ public:
 	{
 		return m_updater.BeginWrite(item->m_buffer, item->m_size, item->m_offset);
 	}
-	void EndReadWrite(SBufferPoolItem* item, bool requires_flush) final
+	void EndReadWrite(SBufferPoolItem* item, bool requires_flush, buffer_size_t size) final
 	{
-		m_updater.EndReadWrite(item->m_buffer, item->m_size, item->m_offset);
+		m_updater.EndReadWrite(item->m_buffer, size, item->m_offset);
 	}
 	void Write(SBufferPoolItem* item, const void* src, buffer_size_t size, buffer_size_t offset) final
 	{
@@ -3883,8 +3888,17 @@ void CDeviceBufferManager::EndReadWrite_Locked(buffer_handle_t handle)
 	MEMORY_SCOPE_CHECK_HEAP();
 	DEVBUFFERMAN_ASSERT(handle != 0);
 	SBufferPoolItem& item = *reinterpret_cast<SBufferPoolItem*>(handle);
-	item.m_pool->EndReadWrite(&item, true);
+	item.m_pool->EndReadWrite(&item, true, item.m_size);
 }
+#if CRY_RENDERER_WEBGPU
+void CDeviceBufferManager::EndWrite(buffer_handle_t handle, buffer_size_t writtenSize)
+{
+	SBufferPoolItem& item = *reinterpret_cast<SBufferPoolItem*>(handle);
+	SREC_AUTO_LOCK(item.m_pool->m_lock);
+	DEVBUFFERMAN_ASSERT(writtenSize <= item.m_size);
+	item.m_pool->EndReadWrite(&item, true, std::min(writtenSize, item.m_size));
+}
+#endif
 void CDeviceBufferManager::EndReadWrite(buffer_handle_t handle)
 {
 #if CRY_PLATFORM_WINDOWS

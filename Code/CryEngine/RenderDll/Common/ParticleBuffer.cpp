@@ -92,7 +92,11 @@ void CParticleSubBuffer::Unlock(uint32 size)
 	{
 		if (IsStream(m_flags))
 		{
+#if CRY_RENDERER_WEBGPU
+			gRenDev->m_DevBufMan.EndWrite(m_handle, size);
+#else
 			gRenDev->m_DevBufMan.EndReadWrite(m_handle);
+#endif
 		}
 		else if (m_buffer.GetDevBuffer())
 		{

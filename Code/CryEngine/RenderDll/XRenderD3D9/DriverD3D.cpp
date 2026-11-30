@@ -464,8 +464,14 @@ void CD3D9Renderer::RT_ResumeDevice()
 static void CalculateOutputAndRenderResolutions(bool scalable, int maxTextureSize, const Vec2i& display,
 	const Vec2i& samples, int& renderWidth, int& renderHeight, int& outputWidth, int& outputHeight)
 {
+#if CRY_PLATFORM_WEB
+	const Vec2i output = CRendererCVars::GetWebOutputResolution(scalable, maxTextureSize, display);
+	outputWidth = output.x;
+	outputHeight = output.y;
+#else
 	outputWidth = CRendererCVars::GetCustomResWidth(scalable, maxTextureSize, display.x);
 	outputHeight = CRendererCVars::GetCustomResHeight(scalable, maxTextureSize, display.y);
+#endif
 
 	const int maxResolution = CRendererCVars::GetMaxCustomResSize(maxTextureSize);
 	const int samplesX = std::clamp(samples.x, 1, std::max(1, maxResolution / std::max(1, outputWidth)));
@@ -1388,12 +1394,21 @@ void CD3D9Renderer::ResolveSubsampledOutput(std::shared_ptr<CGraphicsPipeline> p
 
 	const CRenderOutput* pOutput = pActiveGraphicsPipeline->GetCurrentRenderOutput();
 	CRenderDisplayContext* pDC = GetActiveDisplayContext();
+#if CRY_RENDERER_WEBGPU
+	// Reflections render into a texture and have no display output to upscale.
+	if (pOutput->GetDisplayContext() != pDC)
+		return;
+#endif
 
 	CRY_ASSERT(pOutput->GetColorTarget() != pDC->GetStorableColorOutput());
 	CRY_ASSERT(pOutput->GetColorTarget() != pDC->GetCurrentBackBuffer());
 
 	// TODO: add HDR meta-data coding to upscaling
 	pActiveGraphicsPipeline->m_UpscalePass->Execute(pOutput->GetColorTarget(), pDC->GetCurrentBackBuffer());
+#if CRY_RENDERER_WEBGPU
+	if (!(pActiveGraphicsPipeline->GetRenderFlags() & SHDF_CUBEMAPGEN))
+		pActiveGraphicsPipeline->ExecuteScreenOverlays();
+#endif
 }
 
 void CD3D9Renderer::ResolveHighDynamicRangeDisplay(std::shared_ptr<CGraphicsPipeline> pActiveGraphicsPipeline)

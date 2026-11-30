@@ -18,6 +18,9 @@ class CRendererCVars
 {
 public:
 	void InitCVars();
+#if CRY_PLATFORM_WEB
+	static Vec2i GetWebOutputResolution(bool scalable, int maxTextureSize, const Vec2i& display);
+#endif
 
 	static int GetMaxCustomResSize(int maxTextureSize = 0)
 	{
@@ -447,6 +450,7 @@ public:
 
 	static float CV_r_HDRGrainAmount;
 #if CRY_PLATFORM_WEB
+	static int CV_r_WebMaxRenderPixels;
 	static int CV_r_WebFilmGrain;
 	static int CV_r_WebScreenDroplets;
 	static int CV_r_WebWater;

@@ -201,6 +201,7 @@ int CRendererCVars::CV_r_HDREyeAdaptationMode;
 float CRendererCVars::CV_r_HDRRangeAdaptationSpeed;
 float CRendererCVars::CV_r_HDRGrainAmount;
 #if CRY_PLATFORM_WEB
+int CRendererCVars::CV_r_WebMaxRenderPixels;
 int CRendererCVars::CV_r_WebFilmGrain;
 int CRendererCVars::CV_r_WebScreenDroplets;
 int CRendererCVars::CV_r_WebWater;
@@ -1037,6 +1038,20 @@ static void ShadersStatsList(IConsoleCmdArgs* Cmd)
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////
+#if CRY_PLATFORM_WEB
+Vec2i CRendererCVars::GetWebOutputResolution(bool scalable, int maxTextureSize, const Vec2i& display)
+{
+	// The DOM determines presentation size. Explicit project resolutions take precedence over the browser default.
+	const double pixels = double(display.x) * display.y;
+	if (scalable && !CV_r_CustomResWidth && !CV_r_CustomResHeight && CV_r_WebMaxRenderPixels > 0 && pixels > CV_r_WebMaxRenderPixels)
+	{
+		const double scale = std::sqrt(CV_r_WebMaxRenderPixels / pixels);
+		return Vec2i(std::max((display.x + 1) / 2, int(display.x * scale)), std::max((display.y + 1) / 2, int(display.y * scale)));
+	}
+	return Vec2i(GetCustomResWidth(scalable, maxTextureSize, display.x), GetCustomResHeight(scalable, maxTextureSize, display.y));
+}
+#endif
+
 void CRendererCVars::InitCVars()
 {
 	REGISTER_CVAR3("r_GraphicsPipeline", CV_r_GraphicsPipeline, 3, VF_NULL,
@@ -1252,6 +1267,8 @@ void CRendererCVars::InitCVars()
 	               "Modulates the grain configured in FlowGraph or TimeOfDay.");
 
 #if CRY_PLATFORM_WEB
+	REGISTER_CVAR3("r_WebMaxRenderPixels", CV_r_WebMaxRenderPixels, 1280 * 720, VF_RENDERER_CVAR,
+	               "Maximum pixel count of the Web 3D scene. The display and screen-space UI retain native resolution. 0 = native.");
 	REGISTER_CVAR3("r_WebFilmGrain", CV_r_WebFilmGrain, 1, VF_REQUIRE_APP_RESTART,
 	               "Load and apply film grain in Web builds.");
 	REGISTER_CVAR3("r_WebScreenDroplets", CV_r_WebScreenDroplets, 1, VF_REQUIRE_APP_RESTART,

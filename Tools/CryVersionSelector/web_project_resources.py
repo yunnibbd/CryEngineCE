@@ -39,6 +39,11 @@ ASSET_PATH = re.compile(r"(?:%engine%/)?((?:engineassets|gameui|fonts|textures/(
 RELATIVE_PATH = re.compile(r"""(?:^|[\x00"'])([^\x00\r\n"'<>:|;]+\.(?:dds|tif|mtl|uiwidget|uistyle|uicanvas))(?=[\x00"']|$)""", re.I)
 DESKTOP_SHADER_DIRS = ("shaders/cache/d3d11/", "shaders/cache/d3d12/", "shaders/cache/vulkan/")
 TEXT_ASSETS = (".uicanvas", ".uiwidget", ".uistyle")
+# A browser window can start using the scene upscaler after a resize.
+DISPLAY_SHADERS = {
+    "postaa/basevs/(rt0)(md0)(mdv0)(gl0)(pss0)",
+    "postaa/upscaleimageps/(rt0)(md0)(mdv0)(gl0)(pss0)",
+}
 
 
 def base_asset(name):
@@ -225,7 +230,7 @@ class ProjectResources:
             if ("screenDroplets" not in self.enabled_effects and family == "posteffectsgame"
                     and entry.startswith(("waterdroplets", "screenblood"))):
                 continue
-            if family in self.shader_variants and canonical not in self.shader_variants[family]:
+            if family in self.shader_variants and canonical not in self.shader_variants[family] and canonical not in DISPLAY_SHADERS:
                 continue
             selected[key] = variant
         required = set().union(*self.shader_variants.values())

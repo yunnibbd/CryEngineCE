@@ -63,6 +63,9 @@ struct SDynTexture : public IDynTexture
 	char               m_sSource[128];        //!< pointer to the given name in the constructor call
 
 	CTexture*          m_pTexture;
+#if CRY_RENDERER_WEBGPU
+	_smart_ptr<CTexture> m_pCachedDepthTarget;
+#endif
 	ETEX_Format        m_eTF;
 	ETEX_Type          m_eTT;
 	uint16             m_nWidth;

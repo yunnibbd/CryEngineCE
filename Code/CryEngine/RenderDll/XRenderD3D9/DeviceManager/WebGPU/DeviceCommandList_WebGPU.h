@@ -2,6 +2,9 @@
 
 #pragma once
 
+#include <list>
+#include <unordered_map>
+
 class CDeviceGraphicsCommandInterfaceImpl;
 class CDeviceComputeCommandInterfaceImpl;
 class CDeviceNvidiaCommandInterfaceImpl;
@@ -117,15 +120,15 @@ private:
 	{
 		wgpu::RenderPipeline graphics;
 		wgpu::ComputePipeline compute;
-		size_t hash = 0;
+		std::list<size_t>::iterator lastUse;
 		uint32 index = 0;
 		std::vector<wgpu::BindGroupEntry> entries;
 		wgpu::BindGroup group;
 	};
-	struct SGroupBucket
+	struct SBindGroupCache
 	{
-		std::array<SCachedGroup, 4> entries;
-		uint32 next = 0;
+		std::list<size_t> order;
+		std::unordered_map<size_t, SCachedGroup> groups;
 	};
 	struct SBinding
 	{
@@ -136,7 +139,7 @@ private:
 	wgpu::BindGroup GetCachedBindGroup(bool compute, uint32 group, size_t hash);
 	// The core list owns the device-wide caches. Recording lists own their unsubmitted pages.
 	std::vector<SUploadPage> m_freeUploadPages;
-	std::vector<SGroupBucket> m_bindGroups;
+	SBindGroupCache m_bindGroups;
 	std::vector<SBinding> m_bindings;
 };
 

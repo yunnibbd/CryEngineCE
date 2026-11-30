@@ -263,6 +263,12 @@ void CStandardGraphicsPipeline::Execute()
 	CRenderView* pRenderView = GetCurrentRenderView();
 	auto& renderItemDrawer = pRenderView->GetDrawer();
 	CTexture* pZTexture = pRenderView->GetDepthTarget();
+#if CRY_RENDERER_WEBGPU
+	// A scaled scene is resolved before the display-sized UI is composited.
+	const auto* pOutput = pRenderView->GetRenderOutput();
+	const auto* pDisplay = pOutput ? pOutput->GetDisplayContext() : nullptr;
+	const bool drawScreenOverlays = !pDisplay || !pDisplay->IsNativeScalingEnabled();
+#endif
 
 	m_renderPassScheduler.SetEnabled(true);
 
@@ -457,7 +463,10 @@ void CStandardGraphicsPipeline::Execute()
 		// until a level is loaded. UI2D is a screen overlay and must still be
 		// presented on that path; otherwise a package-free FairyGUI frontend builds
 		// valid frames that are never consumed and the launcher remains black.
-		ExecuteScreenOverlays();
+#if CRY_RENDERER_WEBGPU
+		if (drawScreenOverlays)
+#endif
+			ExecuteScreenOverlays();
 		return;
 	}
 
@@ -492,7 +501,10 @@ void CStandardGraphicsPipeline::Execute()
 
 			// CRenderOutput->m_pColorTarget
 			GetStage<CSceneForwardStage>()->ExecuteAfterPostProcessLDR();
-			ExecuteScreenOverlays();
+#if CRY_RENDERER_WEBGPU
+			if (drawScreenOverlays)
+#endif
+				ExecuteScreenOverlays();
 		}
 
 		if (GetStage<CSceneCustomStage>()->IsSelectionHighlightEnabled())

@@ -124,6 +124,14 @@ class WebProjectResourcesTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Uncooked WebGPU shader variants"):
             project.select_shaders(library)
 
+    def test_display_upscale_survives_project_shader_filter(self):
+        suffix = "/(rt0)(md0)(mdv0)(gl0)(pss0)"
+        resolve, vertex, upscale, other = ["PostAA/" + name + suffix for name in
+                                           ("PostAA_PS", "BaseVS", "UpscaleImagePS", "DebugPS")]
+        project = ProjectResources({"enabledEffects": [], "shaderVariants": {"PostAA": [resolve]}}, ())
+        library = dict.fromkeys((resolve, vertex, upscale, other))
+        self.assertEqual(set(project.select_shaders(library)), {resolve, vertex, upscale})
+
     def test_binary_texture_preload_reuses_original_entries_and_attributes(self):
         strings = b"textures\0entry\0drop.dds\0keep.dds\0nomips\0" + b"1\0"
         def node(tag, text, attrs, children, parent, attr, first):

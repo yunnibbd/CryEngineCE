@@ -620,7 +620,9 @@ bool CD3D9Renderer::FX_DrawToRenderTarget(
 		ExecuteRenderThreadCommand(
 			[=]
 		{
+#if !CRY_RENDERER_WEBGPU
 			pRenderOutput->BeginRendering(pRecursiveRenderView);
+#endif
 			CGraphicsPipeline* pGraphicsPipeline = pRecursiveRenderView->GetGraphicsPipeline().get();
 			pGraphicsPipeline->Resize(pRenderOutput->GetOutputResolution().x, pRenderOutput->GetOutputResolution().y);
 
@@ -630,6 +632,8 @@ bool CD3D9Renderer::FX_DrawToRenderTarget(
 
 		eng->RenderWorld(graphicsPipelineDesc.shaderFlags, recursivePassInfo, __FUNCTION__);
 
+#if !CRY_RENDERER_WEBGPU
+		// WebGPU uses the render view's Reading / ReadingDone transitions for this output.
 		ExecuteRenderThreadCommand(
 			[=]
 		{
@@ -637,6 +641,7 @@ bool CD3D9Renderer::FX_DrawToRenderTarget(
 		},
 			ERenderCommandFlags::None
 			);
+#endif
 	}
 
 	// Very Hi specs get anisotropic reflections

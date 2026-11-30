@@ -70,8 +70,13 @@ void CRenderOutput::InitializeDisplayContext()
 {
 	CRY_ASSERT(m_pDisplayContext);
 
+#if CRY_PLATFORM_WEB
+	const Vec2i output = CRendererCVars::GetWebOutputResolution(m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution());
+	const int outputWidth = output.x, outputHeight = output.y;
+#else
 	const int outputWidth  = CRendererCVars::GetCustomResWidth (m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()[0]);
 	const int outputHeight = CRendererCVars::GetCustomResHeight(m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()[1]);
+#endif
 
 	InitializeOutputResolution(outputWidth, outputHeight);
 	SetViewport(SRenderViewport(0, 0, outputWidth, outputHeight));
@@ -87,8 +92,13 @@ void CRenderOutput::ReinspectDisplayContext()
 	m_clearColor = m_pDisplayContext->m_desc.clearColor;
 	m_clearDepth = m_pDisplayContext->m_desc.clearDepthStencil.r;
 
+#if CRY_PLATFORM_WEB
+	const Vec2i output = CRendererCVars::GetWebOutputResolution(m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution());
+	const int outputWidth = output.x, outputHeight = output.y;
+#else
 	const int outputWidth  = CRendererCVars::GetCustomResWidth (m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()[0]);
 	const int outputHeight = CRendererCVars::GetCustomResHeight(m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()[1]);
+#endif
 
 	ChangeOutputResolution(outputWidth, outputHeight);
 	SetViewport(SRenderViewport(0, 0, outputWidth, outputHeight));
@@ -106,8 +116,12 @@ void CRenderOutput::BeginRendering(CRenderView* pRenderView, stl::optional<uint3
 
 	if (m_pDisplayContext)
 	{
+#if CRY_PLATFORM_WEB
+		CRY_ASSERT(Vec2i(m_OutputWidth, m_OutputHeight) == CRendererCVars::GetWebOutputResolution(m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()));
+#else
 		CRY_ASSERT(m_OutputWidth  == CRendererCVars::GetCustomResWidth (m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()[0]));
 		CRY_ASSERT(m_OutputHeight == CRendererCVars::GetCustomResHeight(m_pDisplayContext->IsScalable(), 0, m_pDisplayContext->GetDisplayResolution()[1]));
+#endif
 
 		if (pRenderView)
 		{
@@ -129,13 +143,29 @@ void CRenderOutput::BeginRendering(CRenderView* pRenderView, stl::optional<uint3
 	if (m_bUseTempDepthBuffer)
 	{
 		m_pDepthTarget = nullptr;
-		m_pDepthTarget.Assign_NoAddRef(CRendererResources::CreateDepthTarget(m_OutputWidth, m_OutputHeight, Clr_Empty, eTF_Unknown));
+#if CRY_RENDERER_WEBGPU
+		// A fresh depth attachment also invalidates render passes and their pipelines.
+		// Reuse an idle attachment only when the view will clear its contents.
+		if (m_pDynTexture && (overrideClearFlags.value_or(m_clearTargetFlag) & ~m_hasBeenCleared & FRT_CLEAR_DEPTH))
+		{
+			auto& pCachedDepth = m_pDynTexture->m_pCachedDepthTarget;
+			if (pCachedDepth && pCachedDepth->GetWidth() == m_OutputWidth && pCachedDepth->GetHeight() == m_OutputHeight &&
+			    pCachedDepth->GetDstFormat() == CRendererResources::GetDepthFormat())
+				m_pDepthTarget.swap(pCachedDepth);
+		}
+		if (!m_pDepthTarget)
+#endif
+			m_pDepthTarget.Assign_NoAddRef(CRendererResources::CreateDepthTarget(m_OutputWidth, m_OutputHeight, Clr_Empty, eTF_Unknown));
 	}
 
 	//////////////////////////////////////////////////////////////////////////
 	// Clear render targets on demand.
 	//////////////////////////////////////////////////////////////////////////
 	uint32 clearTargetFlag = overrideClearFlags.value_or(m_clearTargetFlag);
+#if CRY_RENDERER_WEBGPU
+	if (m_pDynTexture && m_bUseTempDepthBuffer && (clearTargetFlag & FRT_CLEAR_DEPTH))
+		clearTargetFlag |= FRT_CLEAR_STENCIL;
+#endif
 	ColorF clearColor = m_clearColor;
 
 	if (pRenderView && pRenderView->IsClearTarget() && CRendererCVars::CV_r_wireframe)
@@ -181,6 +211,10 @@ void CRenderOutput::EndRendering(CRenderView* pRenderView)
 
 	if (m_bUseTempDepthBuffer)
 	{
+#if CRY_RENDERER_WEBGPU
+		if (m_pDynTexture && (m_hasBeenCleared & FRT_CLEAR_DEPTH))
+			m_pDynTexture->m_pCachedDepthTarget = std::move(m_pDepthTarget);
+#endif
 		m_pDepthTarget = nullptr;
 	}
 

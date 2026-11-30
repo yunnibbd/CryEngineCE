@@ -45,6 +45,8 @@ The GameSDK request list at `214cb1a6` produced 1,825 vertex, fragment and compu
 
 The original request list now exports 1,810 permutations, including the 26 portable entries above. Excluding the GNM effect also removes three previously compilable private helpers (`GnmEmptyPS`, `GnmQuadVS`, `GnmZeroPS`). The native WebGPU device implements its own render passes and transfers.
 
-The HTTPS gameplay runs exposed ten requests outside that original list. Loading a saved GameSDK game requests two motion-blurred first-person depth variants. The independent Blank level requests six translucent material variants (including the depth fragments paired with its depth vertices), one motion-blurred depth variant and one ocean fog variant. ShaderCacheGen expands the depth fragments to six further quality permutations. The [release request list](../Code/GameSDK/Resources/WebShaderList.txt) exports 1,826 permutations in total.
+The HTTPS gameplay runs exposed ten requests outside that original list. Loading a saved GameSDK game requests two motion-blurred first-person depth variants. The independent Blank level requests six translucent material variants (including the depth fragments paired with its depth vertices), one motion-blurred depth variant and one ocean fog variant. ShaderCacheGen expands the depth fragments to six further quality permutations, bringing this set to 1,826.
+
+Testing Example and Woodland at different window sizes also exercised translucent materials in reflections, foliage fading, decals and water depth passes. Adding the 15 missing requests to the [shared Web shader list](../Code/GameSDK/Resources/WebShaderList.txt) produces 19 additional permutations, for a total of 1,845.
 
 The particle storage strides and cloud storage formats follow the WebGPU device contracts. [WGSL host-shareable type layout](https://www.w3.org/TR/WGSL/#alignment-and-size) · [WebGPU texture format capabilities](https://www.w3.org/TR/webgpu/#texture-format-caps)

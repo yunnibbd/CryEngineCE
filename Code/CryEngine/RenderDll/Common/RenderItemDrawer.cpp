@@ -265,6 +265,12 @@ void CRenderItemDrawer::JobifyDrawSubmission(bool bForceImmediateExecution)
 	if (!CRenderer::CV_r_multithreadedDrawing)
 		bForceImmediateExecution = true;
 
+#if CRY_PLATFORM_WEB
+	// No spare draw workers on the single-threaded launcher. Keep these passes on the core command list.
+	if (gEnv->GetJobManager()->GetNumWorkerThreads() <= 2)
+		bForceImmediateExecution = true;
+#endif
+
 	if (!bForceImmediateExecution)
 	{
 		int32 numTasksTentative = CRenderer::CV_r_multithreadedDrawing;

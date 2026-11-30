@@ -409,6 +409,9 @@ bool SDynTexture::FreeAvailableDynamicRT(size_t nNeedSpace, TextureSet* pSet, bo
 
 void SDynTexture::ReleaseDynamicRT(bool bForce)
 {
+#if CRY_RENDERER_WEBGPU
+	m_pCachedDepthTarget = nullptr;
+#endif
 	if (!m_pTexture)
 		return;
 	m_nUpdateMask = 0;

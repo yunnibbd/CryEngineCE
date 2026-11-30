@@ -95,7 +95,8 @@ uint8* CDeviceCommandListImpl::AllocateUpload(size_t size, size_t alignment, wgp
 void CDeviceCommandListImpl::ReleaseLevelResources()
 {
 	ResetImpl();
-	m_bindGroups.clear();
+	m_bindGroups.groups.clear();
+	m_bindGroups.order.clear();
 	m_bindings.clear();
 	m_freeUploadPages.clear();
 	m_uploadPages.clear();
@@ -244,27 +245,39 @@ bool CDeviceCommandListImpl::BindStage(EHWShaderClass shaderStage, const WebGPU:
 
 wgpu::BindGroup CDeviceCommandListImpl::GetCachedBindGroup(bool compute, uint32 group, size_t hash)
 {
-	auto& groups = GetDeviceObjectFactory().GetCoreCommandList().m_bindGroups;
-	if (groups.empty())
-		groups.resize(1024);
-	auto& bucket = groups[hash % groups.size()];
+	auto& cache = GetDeviceObjectFactory().GetCoreCommandList().m_bindGroups;
+	auto it = cache.groups.find(hash);
+	const bool found = it != cache.groups.end();
+	if (!found)
+	{
+		constexpr size_t maxGroups = 4096;
+		if (cache.groups.size() < maxGroups)
+		{
+			it = cache.groups.try_emplace(hash).first;
+			it->second.lastUse = cache.order.insert(cache.order.end(), hash);
+		}
+		else
+		{
+			// Reuse the least recently bound group's storage once the cache is full.
+			auto node = cache.groups.extract(cache.order.back());
+			node.key() = hash;
+			cache.order.back() = hash;
+			it = cache.groups.insert(std::move(node)).position;
+		}
+	}
+	auto& cached = it->second;
+	cache.order.splice(cache.order.begin(), cache.order, cached.lastUse);
 	const auto graphics = compute ? nullptr : m_sharedState.activePipeline.Get();
 	const auto cs = compute ? m_sharedState.computePSO->pipeline.Get() : nullptr;
-	for (const auto& cached : bucket.entries)
-	{
-		if (cached.hash != hash || !cached.group || cached.index != group || cached.graphics.Get() != graphics ||
-			cached.compute.Get() != cs || cached.entries.size() != m_bindings.size())
-			continue;
-		if (std::equal(m_bindings.begin(), m_bindings.end(), cached.entries.begin(), [](const SBinding& a, const wgpu::BindGroupEntry& b)
+	if (found && cached.group && cached.index == group && cached.graphics.Get() == graphics &&
+	    cached.compute.Get() == cs && cached.entries.size() == m_bindings.size() &&
+	    std::equal(m_bindings.begin(), m_bindings.end(), cached.entries.begin(), [](const SBinding& a, const wgpu::BindGroupEntry& b)
 		{
 			const auto& e = *a.entry;
 			return e.binding == b.binding && e.buffer.Get() == b.buffer.Get() && e.textureView.Get() == b.textureView.Get() &&
 				e.sampler.Get() == b.sampler.Get() && e.offset == b.offset && a.size == b.size;
 		}))
-			return cached.group;
-	}
-	auto& cached = bucket.entries[bucket.next++ % bucket.entries.size()];
-	cached.hash = hash;
+		return cached.group;
 	cached.graphics = compute ? nullptr : m_sharedState.activePipeline;
 	cached.compute = compute ? m_sharedState.computePSO->pipeline : nullptr;
 	cached.index = group;

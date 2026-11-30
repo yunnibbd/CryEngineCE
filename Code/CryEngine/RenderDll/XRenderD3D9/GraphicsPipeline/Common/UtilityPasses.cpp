@@ -253,7 +253,12 @@ void CSharpeningUpsamplePass::Execute(CTexture* pSrcRT, CTexture* pDestRT)
 	params0.x = (float)pSrcRT->GetWidth();
 	params0.y = (float)pSrcRT->GetHeight();
 
+#if CRY_RENDERER_WEBGPU
+	// BaseVS reads the per-batch screen size even though UpscaleImagePS only uses the UV's xy components.
+	m_pass.SetPrimitiveFlags(CRenderPrimitive::eFlags_ReflectShaderConstants);
+#else
 	m_pass.SetPrimitiveFlags(CRenderPrimitive::eFlags_ReflectShaderConstants_PS);
+#endif
 	m_pass.SetPrimitiveType(CRenderPrimitive::ePrim_ProceduralTriangle);
 	m_pass.SetRenderTarget(0, pDestRT);
 	m_pass.SetTechnique(CShaderMan::s_shPostAA, techName, 0);
