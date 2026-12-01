@@ -1,4 +1,4 @@
-if (NOT PLUGIN_CRYGAMEUI OR NOT (WINDOWS OR LINUX OR WEB) OR NOT OPTION_ENGINE OR OPTION_DEDICATED_SERVER)
+if (NOT PLUGIN_CRYGAMEUI OR NOT (WINDOWS OR LINUX OR WEB OR MACOS) OR NOT OPTION_ENGINE OR OPTION_DEDICATED_SERVER)
 	return()
 endif()
 
@@ -46,6 +46,6 @@ target_include_directories(${THIS_PROJECT} PRIVATE "Module")
 target_link_libraries(${THIS_PROJECT} PRIVATE freetype harfbuzz sheenbidi)
 if (WINDOWS)
 	target_link_libraries(${THIS_PROJECT} PRIVATE imm32)
-elseif(LINUX OR WEB)
+elseif(LINUX OR WEB OR MACOS)
 	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
 endif()

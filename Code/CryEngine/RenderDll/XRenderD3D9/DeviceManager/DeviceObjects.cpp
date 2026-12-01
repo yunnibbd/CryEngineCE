@@ -84,7 +84,25 @@ bool CDeviceObjectFactory::CanUseCoreCommandList()
 
 void CDeviceObjectFactory::FlushToGPU(bool bWait, bool bGarbageCollect) const
 {
-#if defined(CRY_RENDERER_WEBGPU)
+#if CRY_RENDERER_METAL
+	auto submitted = m_pCoreCommandList->Submit();
+	if (bWait)
+	{
+		auto pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+		if (!submitted)
+		{
+			auto* pQueue = NCryMetal::CDevice::GetInstance().GetCommandQueue();
+			if (pQueue)
+			{
+				submitted = NS::RetainPtr(pQueue->commandBuffer());
+				if (submitted)
+					submitted->commit();
+			}
+		}
+		if (submitted)
+			submitted->waitUntilCompleted();
+	}
+#elif defined(CRY_RENDERER_WEBGPU)
 	m_pCoreCommandList->Submit();
 	if (bWait)
 		WebGPU::CDevice::GetInstance().WaitForQueue();

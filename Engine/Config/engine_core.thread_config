@@ -381,7 +381,8 @@ StackSizeKB:
 	<!-- === MAC_Common === -->
 	<!-- ============ -->
 	<Platform name="MAC_Common">
-		<ThreadDefault Affinity="-1" Priority="Normal" StackSizeKB="64"/>
+		<!-- Texture streaming and other jobs use large stack scratch arrays. -->
+		<ThreadDefault Affinity="-1" Priority="Normal" StackSizeKB="1024"/>
 	</Platform>
 
 	<!-- ============ -->

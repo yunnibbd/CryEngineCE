@@ -27,7 +27,7 @@ struct DeviceInfo
 	DeviceInfo();
 	bool IsOk() const
 	{
-#if CRY_RENDERER_WEBGPU
+#if CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
 		return m_pDevice && m_pContext;
 #else
 		return m_pFactory && m_pAdapter && m_pDevice && m_pContext;

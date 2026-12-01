@@ -45,7 +45,11 @@ private:
 			#undef MOUSE_MOVED
 		#endif
 
-		#include <ncursesw/ncurses.h>
+		#if CRY_PLATFORM_MAC
+			#include <ncurses.h>
+		#else
+			#include <ncursesw/ncurses.h>
+		#endif
 
 // Avoid naming conflicts with pdcurses.
 // Use werase(stdscr) instead of erase().

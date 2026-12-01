@@ -119,6 +119,19 @@ ILINE unsigned char CryInterlockedCompareExchange128(volatile int64* pDst, int64
 		: "c" (exchangehigh), "b" (exchangelow)
 		: "cc");
 		return (char)bEquals;
+	#elif CRY_PLATFORM_MAC && CRY_PLATFORM_ARM
+		// Apple Clang emits a native pair compare-exchange on arm64.
+		using UInt128 = __uint128_t;
+		const UInt128 replacement = (UInt128(uint64(exchangehigh)) << 64) | uint64(exchangelow);
+		UInt128 expected = (UInt128(uint64(pComparandResult[1])) << 64) | uint64(pComparandResult[0]);
+		auto* pValue = reinterpret_cast<volatile UInt128*>(pDst);
+		const bool exchanged = __atomic_compare_exchange_n(pValue, &expected, replacement, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+		if (!exchanged)
+		{
+			pComparandResult[0] = int64(uint64(expected));
+			pComparandResult[1] = int64(uint64(expected >> 64));
+		}
+		return exchanged;
 	#else
 		// Use lock for targeted CPU architecture that does not support DCAS/CAS2/MCAS
 		static pthread_mutex_t mutex;

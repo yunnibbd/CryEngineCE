@@ -213,7 +213,10 @@ void ListDrawCommandRecorderJob(
 	while (cursor < endJobItem);
 
 	(*commandList)->Close();
+#if !CRY_RENDERER_METAL
 	GetDeviceObjectFactory().ForfeitCommandList(std::move(*commandList));
+#endif
+	// Metal submits the recorded lists in order after WaitForJobs.
 }
 
 DECLARE_JOB("ListDrawCommandRecorder", TListDrawCommandRecorder, ListDrawCommandRecorderJob);

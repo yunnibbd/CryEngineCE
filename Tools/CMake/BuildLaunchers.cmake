@@ -1,6 +1,6 @@
 
 # Tool-only configurations such as ShaderCacheGen should not build the client launcher.
-if (OPTION_ENGINE)
+if (OPTION_ENGINE OR MACOS)
 	if (NOT ANDROID)
 		set(OPTION_LAUNCHER_EXECUTABLE "GameLauncher" CACHE STRING "Base file name for the game executable (without file extension)")
 	endif()
@@ -14,6 +14,8 @@ if (OPTION_ENGINE)
 		add_subdirectory("Code/Launcher/AndroidLauncher")
 	elseif (LINUX)
 		add_subdirectory("Code/Launcher/LinuxLauncher")
+	elseif (MACOS)
+		add_subdirectory("Code/Launcher/MacLauncher")
 	elseif (WINDOWS)
 		add_subdirectory("Code/Launcher/DedicatedLauncher")
 		add_subdirectory("Code/Launcher/WindowsLauncher")

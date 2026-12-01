@@ -1509,6 +1509,18 @@ void CSystem::ChangeUserPath(const char* sUserPath)
 #elif CRY_PLATFORM_WEB
 	userFolder = "/user";
 	m_sys_user_folder->Set(userFolder.c_str());
+#elif CRY_PLATFORM_MAC
+	if (userFolder.empty())
+		userFolder = "CryEngine";
+	if (userFolder[0] != '/')
+	{
+		const char* home = getenv("HOME");
+		const string base = home && home[0] == '/' ?
+		                    PathUtil::Make(string(home), "Library/Application Support/CryEngine") :
+		                    string(GetRootFolder());
+		userFolder = PathUtil::Make(base, userFolder);
+	}
+	m_env.pCryPak->MakeDir(userFolder.c_str());
 #elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
 	if (userFolder.empty())
 	{

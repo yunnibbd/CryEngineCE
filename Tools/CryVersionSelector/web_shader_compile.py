@@ -113,7 +113,7 @@ def prepare_source(source, variant, staging, shader):
     return adapted
 
 
-def write_effect_tokens(directory, destination):
+def write_effect_tokens(directory, destination, platform="webgpu"):
     """Ship CryFX tokens and strings. The trailing dependency cache belongs to the host target."""
     effects = sorted(path for path in directory.iterdir() if path.suffix.lower() in (".cfxb", ".cfib"))
     if not any(path.suffix.lower() == ".cfxb" for path in effects):
@@ -126,7 +126,7 @@ def write_effect_tokens(directory, destination):
             strings, local_info, tokens = struct.unpack_from("<III", data, 12)
             if strings != 28 + 4 * tokens or not strings <= local_info <= len(data):
                 raise ValueError(f"Invalid CryFX token offsets in {path}")
-            pak.writestr(ZipInfo("shaders/cache/webgpu/" + path.name.lower()), data[:local_info], compress_type=ZIP_DEFLATED)
+            pak.writestr(ZipInfo(f"shaders/cache/{platform}/" + path.name.lower()), data[:local_info], compress_type=ZIP_DEFLATED)
 
 
 def write_depfile(depfile, output, dependencies):

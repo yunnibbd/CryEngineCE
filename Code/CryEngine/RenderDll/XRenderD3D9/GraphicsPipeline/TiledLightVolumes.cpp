@@ -26,12 +26,13 @@ struct HLSL_VolumeLightListGenConstants
 {
 	Matrix44 matViewProj;
 	uint32   lightIndexOffset, numVertices;
-	Vec4     screenScale;
+	CRY_ALIGN(16) Vec4 screenScale;
 	Vec4     viewerPos;
 	Vec4     worldBasisX;
 	Vec4     worldBasisY;
 	Vec4     worldBasisZ;
 };
+static_assert(offsetof(HLSL_VolumeLightListGenConstants, screenScale) == 80, "Light volume constants must match HLSL packing");
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

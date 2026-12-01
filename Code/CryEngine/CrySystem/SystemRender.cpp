@@ -168,6 +168,8 @@ void CSystem::CreateRendererVars(const SSystemInitParams& startupParams)
 
 #if CRY_PLATFORM_ANDROID
 	const char* p_r_DriverDef = STR_VK_RENDERER;
+#elif CRY_PLATFORM_MAC
+	const char* p_r_DriverDef = STR_METAL_RENDERER;
 #elif CRY_PLATFORM_LINUX || CRY_PLATFORM_APPLE
 	const char* p_r_DriverDef = STR_VK_RENDERER;
 #elif CRY_PLATFORM_DURANGO
@@ -187,7 +189,7 @@ void CSystem::CreateRendererVars(const SSystemInitParams& startupParams)
 	}
 
 	m_rDriver = REGISTER_STRING("r_Driver", p_r_DriverDef, VF_DUMPTODISK | VF_REQUIRE_APP_RESTART,
-		"Sets the renderer driver ( DX11/DX12/GL/VK/AUTO ).\n"
+		"Sets the renderer driver ( DX11/DX12/GL/VK/Metal/WebGPU/AUTO ).\n"
 		"Specify in system.cfg like this: r_Driver = \"DX11\"");
 
 	m_rFullscreen = REGISTER_INT_CB("r_Fullscreen", iFullScreenDefault, VF_DUMPTODISK,

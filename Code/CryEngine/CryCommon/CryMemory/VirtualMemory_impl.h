@@ -113,7 +113,11 @@ void CVirtualMemory::UnmapPages(void* pBase, size_t size)
 
 #elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE
 
+#if CRY_PLATFORM_MAC && CRY_PLATFORM_ARM
+const size_t CVirtualMemory::s_systemPageSize = 16 * 1024;
+#else
 const size_t CVirtualMemory::s_systemPageSize = 4 * 1024;
+#endif
 
 #ifdef RELEASE
 #	define VA_ASSERT_POSIX_SUCCESS(EXPR) EXPR

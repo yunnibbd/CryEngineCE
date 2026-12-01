@@ -17,6 +17,8 @@
 namespace MNM
 {
 
+class CNavMesh;
+
 namespace DefaultQueryFilters
 {
 	//! Global filter for QueryTriangles that is used when no user filter is provided.

@@ -1739,7 +1739,7 @@ void CShaderMan::_PrecacheShaderList(bool bStatsOnly)
 			CmbsMapRTDst.clear();
 			CmbsMapRTSrc.clear();
 			uint32 nFlags = HWSF_PRECACHE;
-			if (CParserBin::m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_DURANGO | SF_ORBIS | SF_VULKAN | SF_WEBGPU))
+			if (CParserBin::m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_DURANGO | SF_ORBIS | SF_VULKAN | SF_WEBGPU | SF_METAL))
 				nFlags |= HWSF_STOREDATA;
 			if (bStatsOnly)
 				nFlags |= HWSF_FAKE;
@@ -1948,7 +1948,8 @@ void CShaderMan::mfPrecacheShaders(bool bStatsOnly)
 	{
 	case SF_ORBIS  : gRenDev->m_Features |= RFT_HW_SM50; break;
 	case SF_D3D11  : gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51; break;
-	case SF_WEBGPU : gRenDev->m_Features |= RFT_HW_SM50; break;
+	case SF_WEBGPU :
+	case SF_METAL : gRenDev->m_Features |= RFT_HW_SM50; break;
 	case SF_D3D12  : gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51 | RFT_HW_SM60 | RFT_HW_SM62; break;
 	case SF_DURANGO: gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51 | RFT_HW_SM60 | RFT_HW_SM62; break;
 	case SF_VULKAN : gRenDev->m_Features |= RFT_HW_SM50 | RFT_HW_SM51 | RFT_HW_SM60 | RFT_HW_SM62; break;

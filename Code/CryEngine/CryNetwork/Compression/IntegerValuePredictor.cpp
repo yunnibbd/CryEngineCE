@@ -316,7 +316,7 @@ void CIntegerValuePredictor::Serialize(class CByteOutputStream& stm)
 {
 	//	NetLog("CIVP: %d %d %d %d", m_delta, m_off, m_lastValue, m_belowMinimum);
 
-	SAlignedData ad = { m_delta, m_lastTime32, m_off, m_lastValue };
+	SAlignedData ad = { static_cast<int16>(m_delta), m_lastTime32, m_off, m_lastValue };
 	stm.PutTyped<SAlignedData>() = ad;
 
 	NET_ASSERT(this->m_lastValue >= 0);

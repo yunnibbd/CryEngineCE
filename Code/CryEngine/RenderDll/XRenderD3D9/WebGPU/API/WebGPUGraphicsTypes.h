@@ -136,10 +136,6 @@ private:
 	uint32 m_generation = 0;
 };
 
-class CShaderReflection;
-class CShaderReflectionConstantBuffer;
-class CShaderReflectionType;
-class CShaderReflectionVariable;
 }
 
 inline void SetDebugName(WebGPU::CObject* object, const char* name)
@@ -189,9 +185,3 @@ inline std::string GetDebugName(const WebGPU::CObject* object)
 #define ID3D11Query WebGPU::CObject
 #define ID3D11Asynchronous WebGPU::CObject
 #define ID3DBlob WebGPU::CBlob
-#define ID3D11ShaderReflection WebGPU::CShaderReflection
-#define ID3D11ShaderReflectionConstantBuffer WebGPU::CShaderReflectionConstantBuffer
-#define ID3D11ShaderReflectionType WebGPU::CShaderReflectionType
-#define ID3D11ShaderReflectionVariable WebGPU::CShaderReflectionVariable
-
-#include "WebGPUShaderReflection.h"

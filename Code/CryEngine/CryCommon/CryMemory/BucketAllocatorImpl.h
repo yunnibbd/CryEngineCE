@@ -1341,13 +1341,26 @@ inline void* BucketAllocatorDetail::SystemAllocator::CleanupAllocator::Calloc(si
 	UINT_PTR end = reinterpret_cast<UINT_PTR>(m_end);
 	if (end + size <= (base + m_reserveCapacity))
 	{
+#if CRY_PLATFORM_MAC
+		// Commit only whole native pages from the reserved range on Apple silicon.
+		const UINT_PTR pageMask = static_cast<UINT_PTR>(getpagesize()) - 1;
+		const UINT_PTR endAligned = (end + pageMask) & ~pageMask;
+		const UINT_PTR neededEnd = (end + size + pageMask) & ~pageMask;
+		const UINT_PTR sizeNeeded = neededEnd - endAligned;
+#else
 		UINT_PTR endAligned = (end + 4095) & ~4095;
 		UINT_PTR sizeNeeded = ((end + size - endAligned) + 4095) & ~4095;
+#endif
 
 		if (sizeNeeded)
 		{
+#if CRY_PLATFORM_MAC
+			if (mprotect(reinterpret_cast<void*>(endAligned), sizeNeeded, PROT_READ | PROT_WRITE) != 0)
+				return nullptr;
+#else
 			if (MAP_FAILED == mmap(reinterpret_cast<void*>(endAligned), sizeNeeded, PROT_READ | PROT_WRITE, MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0))
 				return NULL;
+#endif
 		}
 
 		result = m_end;

@@ -433,8 +433,8 @@ private:
 					// Print info about entities locking profile's reaction anims
 					if (bNewStreamingPolicy)
 					{
-						const char YES[] = "YES";
-						const char NO[] = " NO";
+						const char active[] = "YES";
+						const char inactive[] = " NO";
 						SReactionsProfile::entitiesUsingProfileContainer::const_iterator itEnd = profile.entitiesUsingProfile.end();
 						for (SReactionsProfile::entitiesUsingProfileContainer::const_iterator it = profile.entitiesUsingProfile.begin(); it != itEnd; ++it)
 						{
@@ -460,9 +460,9 @@ private:
 									const bool bNotInPoolCorrect = bNotInPool == !pActor->IsPoolEntity();
 
 									m_widget.m_pTable->AddData(eSTC_Name, textColor, "  %s", pActor->GetEntity()->GetName());
-									m_widget.m_pTable->AddData(eSTC_Alive, bAliveCorrect ? textColor : ColorB(Col_Red), bAlive ? YES : NO);
-									m_widget.m_pTable->AddData(eSTC_AIProxyEnabled, bAIEnabledCorrect ? textColor : ColorB(Col_Red), bAIEnabled ? YES : NO);
-									m_widget.m_pTable->AddData(eSTC_OutOfEntityPool, bNotInPoolCorrect ? textColor : ColorB(Col_Red), bNotInPool ? YES : NO);
+									m_widget.m_pTable->AddData(eSTC_Alive, bAliveCorrect ? textColor : ColorB(Col_Red), bAlive ? active : inactive);
+									m_widget.m_pTable->AddData(eSTC_AIProxyEnabled, bAIEnabledCorrect ? textColor : ColorB(Col_Red), bAIEnabled ? active : inactive);
+									m_widget.m_pTable->AddData(eSTC_OutOfEntityPool, bNotInPoolCorrect ? textColor : ColorB(Col_Red), bNotInPool ? active : inactive);
 								}
 								else
 								{

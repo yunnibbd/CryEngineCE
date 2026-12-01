@@ -46,8 +46,10 @@
 	#elif TARGET_OS_MAC
 		#define CRY_PLATFORM_DESKTOP 1
 		#define CRY_PLATFORM_MAC     1
-		#if !CRY_PLATFORM_X64
-			#error Unsupported Mac CPU (the only supported is x86-64).
+		#if CRY_PLATFORM_ARM
+			#define CRY_PLATFORM_NEON 1
+		#elif !CRY_PLATFORM_X64
+			#error Unsupported Mac CPU.
 		#endif
 	#else
 		#error Unknown Apple platform.

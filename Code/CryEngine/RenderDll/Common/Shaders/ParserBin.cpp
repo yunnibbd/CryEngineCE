@@ -765,6 +765,8 @@ void CParserBin::Init()
 			SetupForPlatform(SF_VULKAN);
 	#elif CRY_RENDERER_WEBGPU
 			SetupForPlatform(SF_WEBGPU);
+	#elif CRY_RENDERER_METAL
+			SetupForPlatform(SF_METAL);
 	#elif CRY_RENDERER_DIRECT3D >= 120
 			SetupForPlatform(SF_D3D12);
 	#else
@@ -811,6 +813,13 @@ void CParserBin::SetupForPlatform(uint32 nPlatform)
 		gRenDev->m_cEF.m_ShadersCache = "Shaders/Cache/WebGPU/";
 		gRenDev->m_cEF.m_ShadersFilter = "WebGPU";
 		break;
+	case SF_METAL:
+		// Keep the existing portable HLSL layouts for both offline shader cooks.
+		AddMacro(GetCRC32("WEBGPU"), nMacro, 1, 0, m_StaticMacros);
+		AddMacro(GetCRC32("METAL"), nMacro, 1, 0, m_StaticMacros);
+		gRenDev->m_cEF.m_ShadersCache = "Shaders/Cache/Metal/";
+		gRenDev->m_cEF.m_ShadersFilter = "Metal";
+		break;
 	case SF_VULKAN:
 		AddMacro(CParserBin::fxToken("VULKAN"), nMacro, 1, 0, m_StaticMacros);
 		gRenDev->m_cEF.m_ShadersCache = "Shaders/Cache/Vulkan/";
@@ -835,6 +844,8 @@ void CParserBin::SetupForPlatform(uint32 nPlatform)
 
 const char* CParserBin::GetPlatformShaderlistName()
 {
+	if (CParserBin::m_nPlatform == SF_METAL)
+		return "ShaderList_Metal.txt";
 	if (CParserBin::m_nPlatform == SF_WEBGPU)
 		return "ShaderList_WebGPU.txt";
 	if (CParserBin::m_nPlatform == SF_D3D11)
@@ -858,6 +869,8 @@ CCryNameTSCRC CParserBin::GetPlatformSpecName(CCryNameTSCRC orgName)
 	CCryNameTSCRC nmTemp = orgName;
 	if (CParserBin::m_nPlatform == SF_WEBGPU)
 		nmTemp.add(0x800);
+	else if (CParserBin::m_nPlatform == SF_METAL)
+		nmTemp.add(0x900);
 	else if (CParserBin::m_nPlatform == SF_D3D11)
 		nmTemp.add(0x200);
 	else if (CParserBin::m_nPlatform == SF_D3D12)

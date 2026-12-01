@@ -2,6 +2,11 @@ if(EXISTS "${CRYENGINE_DIR}/Tools/branch_bootstrap/bootstrap.exe" OR (PROJECT_BU
 	return()
 endif()
 
+# A launcher can also be built against an existing set of runtime modules.
+if(MACOS AND DEFINED OPTION_ENGINE AND NOT OPTION_ENGINE)
+	return()
+endif()
+
 set(native_sdks
 	Alembic Audio BigDigits Brofiler CrashRpt DXC Detours LibTomCrypt LibTomMath Lua
 	OSVR OculusSDK OpenVR Python Qt SDL2 SDL_mixer TangentBasisComputation VulkanSDK
@@ -9,7 +14,12 @@ set(native_sdks
 	libHttpClient libstrophe lz4 lzma lzss md5 ncurses netgen png16 qpOASES
 	speex-1.0.5 spirv-cross squish-ccr tiff-4.0.4 zlib-1.2.11
 )
-if(WEB)
+if(MACOS)
+	set(native_sdks
+		BigDigits LibTomCrypt LibTomMath Lua TangentBasisComputation boost expat-2.1.0 freetype jpeg jsmn
+		lz4 lzma lzss md5 qpOASES squish-ccr tiff-4.0.4 zlib-1.2.11
+	)
+elseif(WEB)
 	list(REMOVE_ITEM native_sdks VulkanSDK spirv-cross)
 endif()
 

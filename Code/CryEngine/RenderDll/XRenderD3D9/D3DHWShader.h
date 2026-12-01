@@ -138,6 +138,8 @@ public:
 using d3dShaderHandleType = IGraphicsUnknown;
 #elif CRY_RENDERER_WEBGPU
 using d3dShaderHandleType = WebGPU::CShader;
+#elif CRY_RENDERER_METAL
+using d3dShaderHandleType = NCryMetal::CShader;
 #else
 using d3dShaderHandleType = IUnknown;
 #endif
@@ -399,6 +401,8 @@ class CHWShader_D3D : public CHWShader
 	friend class CDeviceGraphicsPSO_DX12;
 #if defined(CRY_RENDERER_WEBGPU)
 	friend class WebGPU::CGraphicsPSO;
+#elif CRY_RENDERER_METAL
+	friend class NCryMetal::CGraphicsPSO;
 #endif
 	friend class CGnmGraphicsPipelineState;
 	friend class CDeviceObjectFactory;
@@ -676,6 +680,8 @@ public:
 	bool        mfActivate(CShader* pSH, uint32 nFlags);
 #if CRY_RENDERER_WEBGPU
 	bool        mfActivateWebGPU(SHWSInstance* instance, CShader* pShader, uint32 flags);
+#elif CRY_RENDERER_METAL
+	bool        mfActivateMetal(SHWSInstance* instance, CShader* pShader, uint32 flags);
 #endif
 
 	void        SetTokenFlags(uint32 nToken);

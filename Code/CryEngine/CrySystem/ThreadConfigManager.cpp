@@ -530,7 +530,7 @@ const char* CThreadConfigManager::IdentifyPlatform()
 	return "android";
 #elif defined(LINUX)
 	return "linux";
-#elif defined(APPLE)
+#elif defined(APPLE) || CRY_PLATFORM_MAC
 	return "mac";
 #elif CRY_PLATFORM_WEB
 	return "web";

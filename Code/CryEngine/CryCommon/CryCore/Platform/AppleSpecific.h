@@ -58,6 +58,11 @@
 	#define BOOST_DISABLE_WIN32
 
 typedef void* LPVOID;
+#if CRY_PLATFORM_MAC
+typedef const void* LPCVOID;
+typedef int INT;
+typedef uint32_t HMONITOR;
+#endif
 	#define VOID  void
 	#define PVOID void*
 
@@ -145,8 +150,13 @@ typedef const WCHAR* LPCUWSTR, * PCUWSTR;
 	   ((DWORD)(BYTE)(ch2) << 16) | ((DWORD)(BYTE)(ch3) << 24))
 	#define FILE_ATTRIBUTE_NORMAL 0x00000080
 
+#if CRY_PLATFORM_MAC
+	#include <objc/objc.h>
+	#undef Nil
+#else
 //! Conflict with Objective-C defined bool type.
 typedef int          BOOL;
+#endif
 typedef int32_t      LONG;
 typedef unsigned int ULONG;
 typedef int          HRESULT;
@@ -398,7 +408,9 @@ typedef struct in_addr_windows
 	#define __analysis_assume(x)
 	#define _flushall sync
 
-//! We take the definition of the pthread_t type directly from the pthread file.
+#if CRY_PLATFORM_MAC
+typedef uint64_t threadID;
+#endif
 constexpr threadID THREADID_NULL = 0;
 
 #endif // CRY_PLATFORM_APPLE

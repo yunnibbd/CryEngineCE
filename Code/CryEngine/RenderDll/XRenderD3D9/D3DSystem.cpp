@@ -351,7 +351,13 @@ void CD3D9Renderer::UnSetRes()
 
 void CD3D9Renderer::DestroyWindow(void)
 {
-#if defined(USE_SDL2_VIDEO) && (CRY_RENDERER_VULKAN)
+#if CRY_RENDERER_METAL
+	if (m_hWnd)
+	{
+		SDL_DestroyWindow(static_cast<SDL_Window*>(m_hWnd));
+		m_hWnd = nullptr;
+	}
+#elif defined(USE_SDL2_VIDEO) && (CRY_RENDERER_VULKAN)
 	VKDestroySDLWindow(m_hWnd);
 #elif CRY_PLATFORM_WINDOWS
 	if (gEnv && gEnv->pSystem && !m_bShaderCacheGen)
@@ -728,7 +734,7 @@ CRY_HWND CD3D9Renderer::CreateWindowCallback()
 
 void CD3D9Renderer::InitBaseDisplayContext()
 {
-#if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB
+#if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX || CRY_PLATFORM_WEB || CRY_RENDERER_METAL
 	m_VSync = !IsEditorMode() ? CV_r_vsync : 0;
 
 	// Update base context hWnd and key
@@ -775,9 +781,27 @@ bool CD3D9Renderer::SetWindow(int width, int height)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
 
+#if CRY_RENDERER_METAL
+	if (m_hWnd)
+		return true;
+#endif
 	GetISystem()->GetISystemEventDispatcher()->RegisterListener(this, "CD3DRenderer");
 
-#if CRY_RENDERER_WEBGPU
+#if CRY_RENDERER_METAL
+	if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
+	{
+		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_ERROR, "SDL video initialization failed: %s", SDL_GetError());
+		return false;
+	}
+	uint32 flags = SDL_WINDOW_METAL | SDL_WINDOW_ALLOW_HIGHDPI;
+	if (!CV_r_ResizableWindow || CV_r_ResizableWindow->GetIVal())
+		flags |= SDL_WINDOW_RESIZABLE;
+	if (IsFullscreen())
+		flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+	m_hWnd = SDL_CreateWindow(m_WinTitle, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, flags);
+	if (!m_hWnd)
+		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_ERROR, "SDL Metal window creation failed: %s", SDL_GetError());
+#elif CRY_RENDERER_WEBGPU
 	m_hWnd = reinterpret_cast<CRY_HWND>(WebGPU::CDevice::GetInstance().GetSurface().Get());
 #elif USE_SDL2_VIDEO && (CRY_RENDERER_VULKAN)
 	VKCreateSDLWindow(m_WinTitle, width, height, IsFullscreen(), &m_hWnd);
@@ -1169,6 +1193,11 @@ CRY_HWND CD3D9Renderer::Init(int x, int y, int width, int height, unsigned int c
 		m_hWnd = CRY_HWND(0);
 #endif
 
+#if CRY_RENDERER_METAL
+		// Create the AppKit window on the main thread before initializing Metal.
+		if (!SetWindow(displayWidth, displayHeight))
+			return CRY_HWND(0);
+#endif
 		// Creates Device here.
 		bool bRes = m_pRT->RC_CreateDevice();
 		if (!bRes)
@@ -1941,7 +1970,7 @@ HRESULT CALLBACK CD3D9Renderer::OnD3D11CreateDevice(D3DDevice* pd3dDevice)
 #if CRY_RENDERER_VULKAN
 	rd->m_bDeviceSupportsGeometryShaders &= GetDeviceObjectFactory().GetVKDevice()->IsGeometryShaderSupported();
 	rd->m_bDeviceSupportsTessellation &= GetDeviceObjectFactory().GetVKDevice()->IsTessellationShaderSupported();
-#elif CRY_RENDERER_WEBGPU
+#elif CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
 	rd->m_bDeviceSupportsGeometryShaders = false;
 	rd->m_bDeviceSupportsTessellation = false;
 #endif

@@ -17,6 +17,7 @@
 #include "LinuxInput.h"
 
 struct IRenderer;
+struct SDL_Window;
 class CSDLMouse : public CLinuxInputDevice
 {
 public:
@@ -41,6 +42,8 @@ protected:
 	void SmoothDeltas(float accel, float decel = 0.0f);
 
 private:
+	SDL_Window* GetWindow() const;
+
 	IRenderer* m_pRenderer;
 	Vec2       m_deltas;
 	Vec2       m_oldDeltas;

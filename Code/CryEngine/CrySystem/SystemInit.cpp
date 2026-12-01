@@ -177,6 +177,7 @@ extern AAssetManager* androidGetAssetManager();
 #define DLL_RENDERER_VK   "CryRenderVulkan"
 #define DLL_RENDERER_GNM  "CryRenderGNM"
 #define DLL_RENDERER_WEBGPU "CryRenderWebGPU"
+#define DLL_RENDERER_METAL  "CryRenderMetal"
 #define DLL_LIVECREATE    "CryLiveCreate"
 #define DLL_UDR           "CryUDR"
 
@@ -958,6 +959,10 @@ bool CSystem::OpenRenderLibrary(const SSystemInitParams& startupParams, const ch
 		return OpenRenderLibrary(startupParams, R_GNM_RENDERER);
 	else if (stricmp(t_rend, STR_WEBGPU_RENDERER) == 0)
 		return OpenRenderLibrary(startupParams, R_WEBGPU_RENDERER);
+#if CRY_PLATFORM_MAC
+	else if (stricmp(t_rend, STR_METAL_RENDERER) == 0)
+		return OpenRenderLibrary(startupParams, R_METAL_RENDERER);
+#endif
 
 	CryFatalError("Unknown renderer type: %s", t_rend);
 	return false;
@@ -981,6 +986,10 @@ bool CSystem::CloseRenderLibrary(const char* t_rend)
 		return UnloadEngineModule(DLL_RENDERER_GNM);
 	else if (stricmp(t_rend, STR_WEBGPU_RENDERER) == 0)
 		return UnloadEngineModule(DLL_RENDERER_WEBGPU);
+#if CRY_PLATFORM_MAC
+	else if (stricmp(t_rend, STR_METAL_RENDERER) == 0)
+		return UnloadEngineModule(DLL_RENDERER_METAL);
+#endif
 
 	CryFatalError("Unknown renderer type: %s", t_rend);
 	return false;
@@ -1075,6 +1084,10 @@ bool CSystem::OpenRenderLibrary(const SSystemInitParams& startupParams, int type
 		libname = DLL_RENDERER_GNM;
 	else if (type == R_WEBGPU_RENDERER)
 		libname = DLL_RENDERER_WEBGPU;
+#if CRY_PLATFORM_MAC
+	else if (type == R_METAL_RENDERER)
+		libname = DLL_RENDERER_METAL;
+#endif
 	else
 	{
 		CryFatalError("No renderer specified!");
@@ -1389,7 +1402,7 @@ bool CSystem::InitRenderer(SSystemInitParams& startupParams)
 			m_rColorBits->GetIVal(), m_rDepthBits->GetIVal(), m_rStencilBits->GetIVal(),
 			startupParams, false);
 
-#if CRY_PLATFORM_WEB
+#if CRY_PLATFORM_WEB || CRY_PLATFORM_MAC
 		if (!m_hWnd)
 			return false;
 #endif
@@ -2928,6 +2941,10 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 				m_env.pConsole->LoadConfigVar("r_Driver", STR_GNM_RENDERER);
 			else if (m_pCmdLine->FindArg(eCLAT_Pre, STR_WEBGPU_RENDERER))
 				m_env.pConsole->LoadConfigVar("r_Driver", STR_WEBGPU_RENDERER);
+#if CRY_PLATFORM_MAC
+			else if (m_pCmdLine->FindArg(eCLAT_Pre, STR_METAL_RENDERER))
+				m_env.pConsole->LoadConfigVar("r_Driver", STR_METAL_RENDERER);
+#endif
 		}
 
 		CryLogAlways("BuildTime: " __DATE__ " " __TIME__);
@@ -2969,6 +2986,9 @@ bool CSystem::Initialize(SSystemInitParams& startupParams)
 #elif CRY_PLATFORM_WEB
 		if (!startupParams.bSkipRenderer && stricmp(m_rDriver->GetString(), STR_AUTO_RENDERER) == 0)
 			m_rDriver->Set(STR_WEBGPU_RENDERER);
+#elif CRY_PLATFORM_MAC
+		if (!startupParams.bSkipRenderer && stricmp(m_rDriver->GetString(), STR_AUTO_RENDERER) == 0)
+			m_rDriver->Set(STR_METAL_RENDERER);
 #endif
 
 #if CRY_PLATFORM_WINDOWS

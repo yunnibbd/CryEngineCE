@@ -38,10 +38,18 @@ static const unsigned int cMaxWorkQueueJobs_BlockingBackEnd_StreamPriority = 512
 struct SJobQueueSlotState
 {
 public:
+#if CRY_PLATFORM_MAC && CRY_PLATFORM_ARM
+	// Acquire the payload written before the producer publishes this slot.
+	bool IsReady() const { return __atomic_load_n(&m_state, __ATOMIC_ACQUIRE) == READY; }
+
+	void SetReady()      { __atomic_store_n(&m_state, READY, __ATOMIC_RELEASE); }
+	void SetNotReady()   { __atomic_store_n(&m_state, NOT_READY, __ATOMIC_RELAXED); }
+#else
 	bool IsReady() const { return m_state == READY; }
 
 	void SetReady()      { m_state = READY; }
 	void SetNotReady()   { m_state = NOT_READY; }
+#endif
 
 private:
 	enum StateT
@@ -49,7 +57,11 @@ private:
 		NOT_READY = 0,
 		READY     = 1
 	};
+#if CRY_PLATFORM_MAC && CRY_PLATFORM_ARM
+	uint32 m_state;
+#else
 	volatile StateT m_state;
+#endif
 };
 
 }   // namespace detail

@@ -145,14 +145,31 @@ bool DeviceInfo::CreateDevice(int zbpp, OnCreateDeviceCallback pCreateDeviceCall
 		return false;
 	}
 
-#if CRY_RENDERER_WEBGPU
-	if (WebGPU::CDevice::GetInstance().GetState() != WebGPU::CDevice::EState::Ready)
-		return false;
-	auto& library = WebGPU::CShaderLibrary::GetInstance();
-	if (!library.Load(*gEnv->pSystem))
+#if CRY_RENDERER_METAL
+	m_pDevice = NCryMetal::CreateDevice(*gEnv->pSystem);
+	if (!m_pDevice)
 		return false;
 
-	m_pDevice = new WebGPU::CGraphicsDevice();
+	m_pContext = m_pDevice;
+	m_pContext->AddRef();
+	m_driverType = D3D_DRIVER_TYPE_HARDWARE;
+	m_featureLevel = D3D_FEATURE_LEVEL_11_0;
+	m_autoDepthStencilFmt = DXGI_FORMAT_R32G8X24_TYPELESS;
+	m_driverVersion = 0;
+	cry_strcpy(m_buildBranchVersion, "Metal");
+	auto pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
+	auto* pDevice = m_pDevice->GetNative();
+	const auto* name = pDevice->name()->utf8String();
+	mbstowcs(m_adapterDesc.Description, name, CRY_ARRAY_COUNT(m_adapterDesc.Description) - 1);
+	m_adapterDesc.DedicatedVideoMemory = pDevice->recommendedMaxWorkingSetSize();
+	CryLogAlways("Metal GPU: %s, recommended working set %llu MiB", name,
+		static_cast<unsigned long long>(m_adapterDesc.DedicatedVideoMemory / (1024 * 1024)));
+	return !pCreateDeviceCallback || SUCCEEDED(pCreateDeviceCallback(m_pDevice));
+#elif CRY_RENDERER_WEBGPU
+	m_pDevice = WebGPU::CreateDevice(*gEnv->pSystem);
+	if (!m_pDevice)
+		return false;
+
 	m_pContext = m_pDevice;
 	m_pContext->AddRef();
 	m_driverType = D3D_DRIVER_TYPE_HARDWARE;

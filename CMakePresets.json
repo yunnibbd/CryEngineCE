@@ -59,6 +59,15 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "mac-arm64",
+      "displayName": "macOS ARM64 (Apple Clang)",
+      "generator": "Unix Makefiles",
+      "toolchainFile": "${sourceDir}/Tools/CMake/toolchain/macos/MacOS-AppleClang.cmake",
+      "binaryDir": "${sourceDir}/solutions_cmake/mac_arm64",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Profile" }
+    },
+    {
       "name": "web-wasm64",
       "displayName": "Web Wasm64 (Emscripten)",
       "generator": "Ninja",

@@ -33,6 +33,7 @@
 	#include <pthread.h> //already includes sched.h
 #endif
 
+#if !(CRY_PLATFORM_MAC && CRY_PLATFORM_ARM)
 /* features */
 #define FPU_FLAG    0x0001
 #define SERIAL_FLAG 0x40000
@@ -955,6 +956,7 @@ static void* DetectProcessorThreadProc(void* pData)
 	return NULL;
 }
 #endif
+#endif // x86 CPU detection
 
 /*
    #if CRY_PLATFORM_WINDOWS
@@ -1240,6 +1242,29 @@ void CCpuFeatures::Detect(void)
 		fclose(cpu_info);
 	}
 
+#elif CRY_PLATFORM_MAC && CRY_PLATFORM_ARM
+	uint ncpu = 0;
+	size_t len = sizeof(ncpu);
+	if (sysctlbyname("hw.physicalcpu", &ncpu, &len, nullptr, 0) == 0 && ncpu != 0)
+		m_NumSystemProcessors = ncpu;
+
+	len = sizeof(ncpu);
+	m_NumLogicalProcessors = m_NumSystemProcessors;
+	if (sysctlbyname("hw.logicalcpu", &ncpu, &len, nullptr, 0) == 0 && ncpu != 0)
+		m_NumLogicalProcessors = ncpu;
+	m_NumAvailProcessors = std::min(m_NumLogicalProcessors, static_cast<uint>(MAX_CPU));
+
+	SCpu cpuInfo;
+	len = sizeof(cpuInfo.mCpuType);
+	if (sysctlbyname("machdep.cpu.brand_string", cpuInfo.mCpuType, &len, nullptr, 0) != 0)
+		cry_strcpy(cpuInfo.mCpuType, "Apple silicon");
+	cpuInfo.mCpuType[sizeof(cpuInfo.mCpuType) - 1] = '\0';
+	cry_strcpy(cpuInfo.mFpuType, "ARM64");
+	for (uint c = 0; c < m_NumAvailProcessors; ++c)
+	{
+		m_Cpu[c] = cpuInfo;
+		m_Cpu[c].mbPhysical = c < m_NumSystemProcessors;
+	}
 #elif CRY_PLATFORM_APPLE
 	size_t len;
 	uint ncpu;

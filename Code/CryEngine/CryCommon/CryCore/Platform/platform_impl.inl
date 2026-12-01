@@ -12,6 +12,9 @@
 #include <CryString/UnicodeFunctions.h>
 #include <CrySystem/CryUtils.h>
 #include <CryFlowGraph/IFlowBaseNode.h>
+#if CRY_PLATFORM_MAC
+	#include <CrySystem/SystemInitParams.h>
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 // Global environment variable.
@@ -250,7 +253,17 @@ bool CryInitializeEngine(SSystemInitParams& startupParams, bool bManualEngineLoo
 	CCryLibrary systemLibrary(CryLibraryDefName("CrySystem"));
 	if (!systemLibrary.IsLoaded())
 	{
+#if CRY_PLATFORM_MAC
+		const char* error = dlerror();
+		if (error)
+			fprintf(stderr, "%s\n", error);
+#endif
 		string errorStr = string().Format("Failed to load the " CryLibraryDefName("CrySystem") " library!");
+#if CRY_PLATFORM_MAC
+		if (startupParams.bUnattendedMode)
+			fprintf(stderr, "%s\n", errorStr.c_str());
+		else
+#endif
 		CryMessageBox(errorStr.c_str(), "Engine initialization failed!");
 		return false;
 	}
@@ -259,6 +272,11 @@ bool CryInitializeEngine(SSystemInitParams& startupParams, bool bManualEngineLoo
 	if (CreateSystemInterface == nullptr)
 	{
 		string errorStr = string().Format(CryLibraryDefName("CrySystem") " library was invalid, entry-point not found!");
+#if CRY_PLATFORM_MAC
+		if (startupParams.bUnattendedMode)
+			fprintf(stderr, "%s\n", errorStr.c_str());
+		else
+#endif
 		CryMessageBox(errorStr.c_str(), "Engine initialization failed!");
 
 		return false;
@@ -362,7 +380,7 @@ void CryFindRootFolderAndSetAsCurrentWorkingDirectory()
 	char szEngineRootDir[_MAX_PATH] = "";
 	CryFindEngineRootFolder(CRY_ARRAY_COUNT(szEngineRootDir), szEngineRootDir);
 
-#if CRY_PLATFORM_WINAPI || CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_WINAPI || CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 	CrySetCurrentWorkingDirectory(szEngineRootDir);
 #endif
 }
@@ -372,7 +390,7 @@ void CryFindEngineRootFolder(unsigned int engineRootPathSize, char* szEngineRoot
 {
 	cry_strcpy(szEngineRootPath, engineRootPathSize, "/game/");
 }
-#elif CRY_PLATFORM_WINAPI || CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_WINAPI || CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 //////////////////////////////////////////////////////////////////////////
 void CryFindEngineRootFolder(unsigned int engineRootPathSize, char* szEngineRootPath)
 {

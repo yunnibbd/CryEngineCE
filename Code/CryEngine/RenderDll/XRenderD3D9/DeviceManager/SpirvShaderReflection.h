@@ -1,6 +1,8 @@
 #pragma once
 
-namespace WebGPU
+#include <CryCore/smartptr.h>
+
+namespace Spirv
 {
 struct CShaderReflectionType
 {
@@ -26,9 +28,10 @@ struct CShaderReflectionConstantBuffer
 	CShaderReflectionVariable* GetVariableByIndex(UINT index) { return &variables.at(index); }
 };
 
-class CShaderReflection : public CObject
+class CShaderReflection : public CMultiThreadRefCount
 {
 public:
+	CShaderReflection() { AddRef(); }
 	bool Read(const void* bytes, size_t size);
 	void GetDesc(D3D11_SHADER_DESC* out) const;
 	void GetInputParameterDesc(UINT index, D3D11_SIGNATURE_PARAMETER_DESC* out) const;
@@ -44,5 +47,5 @@ private:
 }
 
 HRESULT D3DReflect(const void* data, size_t size, UINT, void** out);
-HRESULT D3DCreateBlob(size_t size, WebGPU::CBlob** out);
-HRESULT D3DDisassemble(const void* data, size_t size, UINT, const char*, WebGPU::CBlob** out);
+HRESULT D3DCreateBlob(size_t size, ID3DBlob** out);
+HRESULT D3DDisassemble(const void* data, size_t size, UINT, const char*, ID3DBlob** out);

@@ -125,7 +125,7 @@ CDeviceResourceLayoutPtr CDeviceObjectFactory::CreateResourceLayoutImpl(const SD
 
 CDeviceInputLayout* CDeviceObjectFactory::CreateInputLayout(const SInputLayout& layout, const SShaderBlob* shader)
 {
-	WebGPU::CShaderReflection reflection;
+	Spirv::CShaderReflection reflection;
 	if (!reflection.Read(shader->m_pShaderData, shader->m_nDataSize)) return nullptr;
 	D3D11_SHADER_DESC signature;
 	reflection.GetDesc(&signature);

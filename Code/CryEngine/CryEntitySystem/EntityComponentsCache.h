@@ -4,6 +4,8 @@
 #ifndef RELEASE
 #include <CrySchematyc/Utils/ClassProperties.h>
 
+class CEntity;
+
 //! Entity components cache stores the states of components as they are edited during game mode in Sandbox
 //! This allows us to restore state when switching back to editing mode
 class CEntityComponentsCache

@@ -71,6 +71,11 @@ bool CSDLMouse::Init()
 	MapSymbol(MOUSE_AXIS_Y, eKI_MouseY, "maxis_y", SInputSymbol::RawAxis);
 	MapSymbol(MOUSE_AXIS_Z, eKI_MouseZ, "maxis_z", SInputSymbol::RawAxis);
 
+#if CRY_PLATFORM_MAC
+	// Keep the system cursor associated with mouse movement for remote desktop input.
+	SDL_SetHintWithPriority(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "1", SDL_HINT_DEFAULT);
+#endif
+
 	#if defined(HIDE_MOUSE_POINTER)
 	SDL_ShowCursor(SDL_DISABLE);
 	#endif
@@ -290,6 +295,17 @@ void CSDLMouse::Update(bool focus)
 	   m_posY = newY;*/
 }
 
+SDL_Window* CSDLMouse::GetWindow() const
+{
+#if CRY_PLATFORM_WEB
+	return SDL_GetMouseFocus();
+#elif CRY_PLATFORM_MAC
+	return m_pRenderer ? static_cast<SDL_Window*>(m_pRenderer->GetHWND()) : nullptr;
+#else
+	return m_pRenderer ? *static_cast<SDL_Window**>(m_pRenderer->GetHWND()) : nullptr;
+#endif
+}
+
 void CSDLMouse::GrabInput()
 {
 	//SInputSymbol* pSymbol = NULL;
@@ -297,11 +313,7 @@ void CSDLMouse::GrabInput()
 
 	if (m_bGrabInput)
 		return;
-#if CRY_PLATFORM_WEB
-	SDL_Window* pWindow = SDL_GetMouseFocus();
-#else
-	SDL_Window* pWindow = m_pRenderer ? *static_cast<SDL_Window**>(m_pRenderer->GetHWND()) : nullptr;
-#endif
+	SDL_Window* pWindow = GetWindow();
 	if (!pWindow) return;
 	SDL_SetWindowGrab(pWindow, SDL_TRUE);
 
@@ -310,7 +322,14 @@ void CSDLMouse::GrabInput()
 	#endif
 
 	if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0)
+	{
 		CryLogAlways("SDL: Could not set relative mouse mode: %s", SDL_GetError());
+#if CRY_PLATFORM_MAC
+		SDL_SetWindowGrab(pWindow, SDL_FALSE);
+		SDL_ShowCursor(SDL_ENABLE);
+		return;
+#endif
+	}
 	// Warp the cursor to the upper left corner of the screen.
 
 	/*width = gEnv->pRenderer->GetWidth();
@@ -404,15 +423,13 @@ void CSDLMouse::UngrabInput()
 		return;
 	m_bGrabInput = false;
 
-#if CRY_PLATFORM_WEB
-	SDL_Window* pWindow = SDL_GetMouseFocus();
-#else
-	SDL_Window* pWindow = m_pRenderer ? *static_cast<SDL_Window**>(m_pRenderer->GetHWND()) : nullptr;
-#endif
-	if (pWindow)
+	if (SDL_Window* pWindow = GetWindow())
 		SDL_SetWindowGrab(pWindow, SDL_FALSE);
 	if (SDL_SetRelativeMouseMode(SDL_FALSE) != 0)
 		CryLogAlways("SDL: Could not unset relative mouse mode: %s", SDL_GetError());
+#if CRY_PLATFORM_MAC
+	SDL_SetCursor(SDL_GetDefaultCursor());
+#endif
 	SDL_ShowCursor(SDL_ENABLE);
 }
 

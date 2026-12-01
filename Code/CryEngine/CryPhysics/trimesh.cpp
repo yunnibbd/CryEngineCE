@@ -3745,7 +3745,7 @@ template<bool rngchk> void CTriMesh::voxgrid_tpl<rngchk>::DrawHelpers(IPhysRende
 	geom_world_data gwd;
 	gwd.R = Matrix33(qrot*q);	gwd.scale = celldim*scale;
 	Vec3 offs0 = pos + qrot*center*scale;
-	union {	float f; uint i; } u = { bitVis };
+	union {	float f; uint i; } u = { static_cast<float>(bitVis) };
 	bitmax = (u.i>>23)-127;	bitmax += (bitVis>>bitmax)-1;
 
 	vox_iterate((*this),ix,iy,iz) if ((v=(*this)(ix,iy,iz))&bitVis) {
@@ -4260,7 +4260,7 @@ struct SVoxSurf {
 inline bool MergeLine(SVoxLine& ldst, const SVoxLine& lsrc)
 {
 	Vec3 org[]={ ldst.ends[0],lsrc.ends[0] }, dir[]={ ldst.ends[1]-ldst.ends[0], lsrc.ends[1]-lsrc.ends[0] };
-	int len[]={ dir[0].len2(), dir[1].len2() }, i=isneg(len[0]-len[1]), closed[]={ ldst.closed,lsrc.closed };
+	int len[]={ static_cast<int>(dir[0].len2()), static_cast<int>(dir[1].len2()) }, i=isneg(len[0]-len[1]), closed[]={ ldst.closed,lsrc.closed };
 	if (sqr(dir[0]*dir[1])>len[0]*len[1]*sqr(0.95f)	&& // almost parallel
 			fabs_tpl((org[0]*2+dir[0]-org[1]*2-dir[1])*dir[i]) <= len[i]+fabs_tpl(dir[0]*dir[1]) && // ends overlap along the longest dir
 			((org[i^1]-org[i]^dir[i]).len2() <= len[i]*4 || (org[i^1]+dir[i^1]-org[i]^dir[i]).len2() <= len[i]*4)) // distance is <=2 voxels

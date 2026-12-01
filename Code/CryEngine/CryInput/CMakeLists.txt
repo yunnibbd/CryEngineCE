@@ -5,7 +5,7 @@ if(EXISTS ${SDK_DIR}/OrbisPad)
 endif()
 
 start_sources()
-sources_platform(ANDROID DURANGO LINUX ORBIS)
+sources_platform(ANDROID DURANGO LINUX MACOS ORBIS)
 add_sources("CryInput_synergy_uber.cpp"
 	PROJECTS CryInput
 	SOURCE_GROUP "Synergy"
@@ -51,7 +51,7 @@ add_sources("CryInput_orbis_shared_uber.cpp"
 		"OrbisPadWin.h"
 )
 
-sources_platform(ANDROID LINUX WEB)
+sources_platform(ANDROID LINUX MACOS WEB)
 add_sources("CryInput_sdl_uber.cpp"
 	PROJECTS CryInput
 	SOURCE_GROUP "Linux"
@@ -127,6 +127,8 @@ CryEngineModule(CryInput PCH "StdAfx.cpp" SOLUTION_FOLDER "CryEngine")
 if (DURANGO)
 	target_link_libraries( ${THIS_PROJECT} PRIVATE uuid ws2_32 xi)
 	target_compile_options(${THIS_PROJECT} PRIVATE /EHsc /ZW)
+elseif(MACOS)
+	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
 elseif(APPLE)
 	target_include_directories( ${THIS_PROJECT} PRIVATE "${SDK_DIR}/SDL2/include/mac" "${SDK_DIR}/SDL2/include/SDL" "${SDK_DIR}/SDL2/SDL@8112/include" )
 elseif(ANDROID)

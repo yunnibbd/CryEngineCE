@@ -203,8 +203,8 @@ void CHeightMapAOStage::Execute()
 		{
 			PROFILE_LABEL_SCOPE("GENERATE_MIPS");
 
-#if CRY_RENDERER_WEBGPU
-			// The depth attachment and the color mip pyramid are distinct WebGPU formats.
+#if CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
+			// Convert the depth attachment to the color format of the mip pyramid.
 			if (m_passCopyDepth.IsDirty(m_pHeightMapAODepth[0]->GetTextureID(), m_pHeightMapAODepth[1]->GetTextureID()))
 			{
 				static CCryNameTSCRC techCopy("CopyDeviceDepthToColor");

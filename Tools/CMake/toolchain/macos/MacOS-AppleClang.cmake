@@ -1,0 +1,14 @@
+if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+	message(FATAL_ERROR "The macOS toolchain requires an Apple development host.")
+endif()
+
+set(BUILD_PLATFORM MacOS)
+set(BUILD_CPU_ARCHITECTURE arm64)
+set(OUTPUT_DIRECTORY_NAME mac_arm64)
+set(MACOS TRUE)
+
+set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "macOS runtime architecture")
+set(CMAKE_OSX_SYSROOT macosx CACHE STRING "macOS SDK")
+
+set(CMAKE_C_FLAGS_PROFILE_INIT "-O2 -g -DNDEBUG -D_PROFILE")
+set(CMAKE_CXX_FLAGS_PROFILE_INIT "-O2 -g -DNDEBUG -D_PROFILE")

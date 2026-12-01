@@ -96,7 +96,7 @@ if(WINDOWS)
 endif()
 
 #Renderer modules
-if(NOT (ORBIS OR ANDROID OR LINUX OR WEB))
+if(NOT (ORBIS OR ANDROID OR LINUX OR WEB OR MACOS))
 	option(RENDERER_DX11 "Renderer for DirectX 11" ON)
 endif()
 
@@ -519,7 +519,7 @@ if (OPTION_ENGINE)
 	endif ()
 	add_subdirectory ("Code/Libs/freetype")
 	if(NOT OPTION_DEDICATED_SERVER AND
-		((PLUGIN_CRYGAMEUI AND (WINDOWS OR LINUX OR WEB)) OR OPTION_FAIRYGUI OR OPTION_FAIRYGUI_TESTS OR OPTION_FAIRYGUI_TOOLS))
+		((PLUGIN_CRYGAMEUI AND (WINDOWS OR LINUX OR WEB OR MACOS)) OR OPTION_FAIRYGUI OR OPTION_FAIRYGUI_TESTS OR OPTION_FAIRYGUI_TOOLS))
 		add_subdirectory ("Code/Libs/harfbuzz")
 		add_subdirectory ("Code/Libs/sheenbidi")
 	endif()

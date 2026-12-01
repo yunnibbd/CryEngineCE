@@ -25,6 +25,9 @@
 #endif
 
 #include <CryString/StringUtils.h>
+#if CRY_PLATFORM_APPLE
+	#include <CrySystem/ISystem.h>
+#endif
 
 #define SD_SEND SHUT_WR
 #define SD_BOTH SHUT_RDWR

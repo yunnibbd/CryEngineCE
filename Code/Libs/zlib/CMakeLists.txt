@@ -38,8 +38,12 @@ if (WINDOWS OR DURANGO)
 target_compile_definitions(${THIS_PROJECT} PRIVATE -D_CRT_NONSTDC_NO_DEPRECATE -D_CRT_SECURE_NO_WARNINGS)
 endif()
 
-if (ORBIS OR DARWIN OR LINUX OR ANDROID OR WEB)
+if (ORBIS OR DARWIN OR MACOS OR LINUX OR ANDROID OR WEB)
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DHAVE_UNISTD_H)
 	target_compile_options(${THIS_PROJECT} PRIVATE -w)
+endif()
+if(MACOS)
+	# zlib 1.2.11's classic Mac branch supplies a stub when fdopen is not a macro.
+	target_compile_definitions(${THIS_PROJECT} PRIVATE fdopen=fdopen)
 endif()
 target_include_directories(${THIS_PROJECT} PUBLIC "${SDK_DIR}/zlib-1.2.11")

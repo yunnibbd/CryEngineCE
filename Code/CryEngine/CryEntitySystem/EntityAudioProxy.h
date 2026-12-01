@@ -7,6 +7,8 @@
 #include <CryEntitySystem/IEntityComponent.h>
 #include <CryMemory/CrySizer.h>
 
+class CEntity;
+
 //////////////////////////////////////////////////////////////////////////
 // Description:
 //    Handles audio on the entity.

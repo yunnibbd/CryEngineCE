@@ -10,7 +10,7 @@
 #include <CrySystem/IWindowMessageHandler.h>
 #include <imm.h>
 #include "Text/WindowsImeCandidates.h"
-#elif CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 #include <SDL.h>
 #endif
 #include <CryCore/Platform/platform_impl.inl>
@@ -96,7 +96,7 @@ bool WriteClipboard(const string& text)
 	}
 	CloseClipboard();
 	return written;
-#elif CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 	return SDL_SetClipboardText(text.c_str()) == 0;
 #else
 	return false;
@@ -125,7 +125,7 @@ bool ReadClipboard(string& text)
 		}
 	}
 	CloseClipboard();
-#elif CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 	char* data = SDL_GetClipboardText();
 	const bool read = data && *data && std::strlen(data) <= MaxTextBytes;
 	if (read)
@@ -269,7 +269,7 @@ public:
 		}
 		UpdateMouseListener();
 		DispatchCanvasActions();
-#if CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 		UpdateTextInput(playing);
 #endif
 		IRenderer* const renderer = gEnv->pRenderer;
@@ -1837,7 +1837,7 @@ private:
 		}
 	}
 
-#if CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 	static int SDLCALL ObserveSDLTextEvent(void* data, SDL_Event* event)
 	{
 		if (event->type == SDL_TEXTEDITING && gEnv && CryGetCurrentThreadId() == gEnv->mMainThreadId)
@@ -2318,7 +2318,7 @@ private:
 		m_gameplayCanvas = 0;
 		if (gEnv)
 		{
-#if CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 			UpdateTextInput(false);
 #endif
 			UpdateMouseListener();
@@ -2344,7 +2344,7 @@ private:
 	ICVar*                                m_textScale = nullptr;
 	ICVar*                                m_highContrast = nullptr;
 	ICVar*                                m_reduceMotion = nullptr;
-#if CRY_PLATFORM_LINUX
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_MAC
 	CanvasId                              m_sdlCanvas = 0;
 	bool                                  m_startedSDLText = false;
 #endif

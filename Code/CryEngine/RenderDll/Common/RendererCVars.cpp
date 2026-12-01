@@ -703,6 +703,12 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 		pCVar->Set(STR_WEBGPU_SHADER_TARGET);
 		return;
 	}
+#elif CRY_PLATFORM_MAC
+	if (shaderTargetStr != STR_METAL_SHADER_TARGET)
+	{
+		pCVar->Set(STR_METAL_SHADER_TARGET);
+		return;
+	}
 #elif CRY_PLATFORM_ANDROID || CRY_PLATFORM_LINUX || CRY_PLATFORM_APPLE
 	if (strcmp(pCVar->GetString(), STR_VULKAN_SHADER_TARGET))
 	{
@@ -789,6 +795,12 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 		if (stricmp(r_driverStr.c_str(), STR_WEBGPU_RENDERER) && !gEnv->pSystem->IsShaderCacheGenMode())
 			CryFatalError("WGSL shaders require the WebGPU renderer");
 	}
+#if CRY_PLATFORM_MAC
+	else if (shaderTargetStr == STR_METAL_SHADER_TARGET)
+	{
+		CRenderer::ShaderTargetFlag = SF_METAL;
+	}
+#endif
 	else if (shaderTargetStr == STR_VULKAN_SHADER_TARGET)
 	{
 		CRenderer::ShaderTargetFlag = SF_VULKAN;
@@ -1345,9 +1357,9 @@ void CRendererCVars::InitCVars()
 	               "Set ZPrepass max dist.\n"
 	               "Usage: r_ZPrepassMaxDist (16.0f default) [distance in meters]\n");
 
-	// Write material and depth together on WebGPU. Separately compiled depth and material
+	// Write material and depth together on WebGPU and Metal. Separate depth and material
 	// vertex shaders need not produce bit-identical depth for the subsequent EQUAL test.
-#if CRY_RENDERER_WEBGPU
+#if CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
 	const int defaultZPass = 1;
 #else
 	const int defaultZPass = 2;

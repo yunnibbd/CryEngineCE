@@ -2,6 +2,11 @@
 
 #pragma once
 
+#if CRY_RENDERER_METAL
+	#include "XRenderD3D9/Metal/API/MetalDevice.hpp"
+	#undef Nil
+#endif
+
 #include <CryCore/Project/CryModuleDefs.h>
 #ifndef eCryModule
 #define eCryModule eCryM_Render
@@ -13,6 +18,7 @@
  *  CRY_RENDERER_DIRECT3D       110, 111, 120, 121, 122
  *  CRY_RENDERER_GNM            40
  *  CRY_RENDERER_WEBGPU         1
+ *  CRY_RENDERER_METAL          1
  *  CRY_RENDERER_VULKAN         10
  *
  *  CRY_RENDERER_DIRECT3D + CRY_PLATFORM_DURANGO -> Durango-only Direct3D extensions
@@ -42,7 +48,7 @@
 #endif
 
 #if (defined(CRY_USE_GNM) || defined(CRY_USE_GNM_RENDERER) || defined(CRY_USE_DX12) || defined(VULKAN)) || \
-   !(defined(CRY_RENDERER_DIRECT3D) || defined(CRY_RENDERER_GNM) || defined(CRY_RENDERER_VULKAN) || defined(CRY_RENDERER_WEBGPU))
+   !(defined(CRY_RENDERER_DIRECT3D) || defined(CRY_RENDERER_GNM) || defined(CRY_RENDERER_VULKAN) || defined(CRY_RENDERER_WEBGPU) || defined(CRY_RENDERER_METAL))
      #error "Renderer-Type configuration has not been changed to the unified naming scheme!"
 #endif
 
@@ -228,7 +234,7 @@ typedef void (*RenderFunc)(void);
 	#define EXCLUDE_SQUISH_SDK
 #endif
 
-#if defined(USE_SDL2) && (CRY_PLATFORM_ANDROID || CRY_PLATFORM_IOS || CRY_PLATFORM_LINUX)
+#if defined(USE_SDL2) && (CRY_PLATFORM_ANDROID || CRY_PLATFORM_APPLE || CRY_PLATFORM_LINUX)
 	#define USE_SDL2_VIDEO	1
 	#include <SDL.h>
 #endif
@@ -259,7 +265,7 @@ typedef void (*RenderFunc)(void);
 	#define WINDOWS_DESKTOP_API
 #endif
 
-#if (CRY_RENDERER_DIRECT3D >= 120) || CRY_PLATFORM_DURANGO /*|| CRY_PLATFORM_ANDROID*/ || (CRY_RENDERER_VULKAN >= 10) || CRY_RENDERER_WEBGPU
+#if (CRY_RENDERER_DIRECT3D >= 120) || CRY_PLATFORM_DURANGO /*|| CRY_PLATFORM_ANDROID*/ || (CRY_RENDERER_VULKAN >= 10) || CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
 	#define DX11_COM_INTERFACES 0
 #else
 	#define DX11_COM_INTERFACES 1
@@ -367,7 +373,7 @@ template<> inline void           safe_release<ID3D11Buffer>(ID3D11Buffer*& ptr);
 
 	#if (CRY_RENDERER_DIRECT3D >= 120)
 		#include "XRenderD3D9/DX12/CryDX12Guid.hpp"
-	#elif CRY_RENDERER_WEBGPU
+	#elif CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
 		#include "XRenderD3D9/DeviceManager/DeviceGraphicsTypes.h"
 	#elif (CRY_RENDERER_VULKAN >= 10)
 		#include "XRenderD3D9/Vulkan/CryVulkanWrappers/GI/CCryVKGuid.hpp"
@@ -493,6 +499,14 @@ template<> inline void           safe_release<ID3D11Buffer>(ID3D11Buffer*& ptr);
 	#define DXGISwapChain    WebGPU::CSwapChain
 	#define D3DDeviceContext WebGPU::CGraphicsDevice
 	#define D3DDevice        WebGPU::CGraphicsDevice
+#elif CRY_RENDERER_METAL
+	#define DXGIFactory      NCryMetal::CDisplay
+	#define DXGIDevice       NCryMetal::CGraphicsDevice
+	#define DXGIAdapter      NCryMetal::CDisplay
+	#define DXGIOutput       NCryMetal::CDisplay
+	#define DXGISwapChain    NCryMetal::CDisplaySwapChain
+	#define D3DDeviceContext NCryMetal::CGraphicsDevice
+	#define D3DDevice        NCryMetal::CGraphicsDevice
 #elif (CRY_RENDERER_GNM)
 	#define     DXGIFactory               IUnknown
 	#define     DXGIDevice                CGnmDevice
@@ -537,6 +551,8 @@ template<> inline void           safe_release<ID3D11Buffer>(ID3D11Buffer*& ptr);
 	#define     D3DOcclusionQuery         NCryVulkan::COcclusionQuery
 #elif CRY_RENDERER_WEBGPU
 	#define     D3DOcclusionQuery         WebGPU::COcclusionQuery
+#elif CRY_RENDERER_METAL
+	#define     D3DOcclusionQuery         NCryMetal::COcclusionQuery
 #elif CRY_RENDERER_GNM
 	#define     D3DOcclusionQuery         CGnmOcclusionQuery
 #endif
@@ -719,8 +735,17 @@ template<> inline void           safe_release<ID3D11Buffer>(ID3D11Buffer*& ptr);
 	#include "XRenderD3D9/Vulkan/CryVulkan.hpp"
 	typedef uintptr_t SOCKET;
 
-#elif CRY_RENDERER_WEBGPU
-	#include "XRenderD3D9/WebGPU/API/WebGPUGraphicsTypes.h"
+#elif CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
+	#if CRY_RENDERER_METAL
+		#include "XRenderD3D9/Metal/CryMetal.hpp"
+	#else
+		#include "XRenderD3D9/WebGPU/CryWebGPU.hpp"
+	#endif
+	#define ID3D11ShaderReflection Spirv::CShaderReflection
+	#define ID3D11ShaderReflectionConstantBuffer Spirv::CShaderReflectionConstantBuffer
+	#define ID3D11ShaderReflectionType Spirv::CShaderReflectionType
+	#define ID3D11ShaderReflectionVariable Spirv::CShaderReflectionVariable
+	#include "XRenderD3D9/DeviceManager/SpirvShaderReflection.h"
 	typedef uintptr_t SOCKET;
 
 #elif (CRY_RENDERER_GNM)

@@ -6,7 +6,7 @@
 #include <lzma/Lzma86.h>
 #include <cstring>
 
-#if !CRY_RENDERER_VULKAN && !CRY_RENDERER_GNM && !CRY_RENDERER_WEBGPU
+#if !CRY_RENDERER_VULKAN && !CRY_RENDERER_GNM && !CRY_RENDERER_WEBGPU && !CRY_RENDERER_METAL
 	#if CRY_RENDERER_DIRECT3D >= 120
 		#if CRY_PLATFORM_DURANGO
 			#include <D3D12Shader_x.h>
@@ -2551,6 +2551,8 @@ bool CHWShader_D3D::mfUploadHW(SHWSInstance* pInst, const byte* pBuf, uint32 nSi
 {
 #if defined(CRY_RENDERER_WEBGPU)
 	return mfActivateWebGPU(pInst, pSH, nFlags);
+#elif CRY_RENDERER_METAL
+	return mfActivateMetal(pInst, pSH, nFlags);
 #else
 	PROFILE_FRAME(Shader_mfUploadHW);
 
@@ -3573,6 +3575,8 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 
 #if CRY_RENDERER_WEBGPU
 	return mfActivateWebGPU(m_pCurInst, pSH, nFlags);
+#elif CRY_RENDERER_METAL
+	return mfActivateMetal(m_pCurInst, pSH, nFlags);
 #else
 	bool bResult = true;
 	SHWSInstance* pInst = m_pCurInst;

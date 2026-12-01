@@ -135,18 +135,26 @@ void CLinuxInput::Update(bool bFocus)
 		{
 			const uint32 windowId = SDL_GetWindowID(window);
 			const int count = SDL_PeepEvents(eventList, CRY_ARRAY_COUNT(eventList), SDL_GETEVENT, SDL_WINDOWEVENT, SDL_WINDOWEVENT);
+			bool resized = false;
 			for (int i = 0; i < count; ++i)
 			{
 				const SDL_WindowEvent& event = eventList[i].window;
-				if (event.windowID != windowId || event.event != SDL_WINDOWEVENT_SIZE_CHANGED)
+				if (event.windowID != windowId)
 					continue;
 
+#if CRY_PLATFORM_MAC
+				if (event.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.event == SDL_WINDOWEVENT_FOCUS_LOST)
+					m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_CHANGE_FOCUS, event.event == SDL_WINDOWEVENT_FOCUS_GAINED, 0);
+#endif
+				resized |= event.event == SDL_WINDOWEVENT_SIZE_CHANGED;
+			}
+			if (resized)
+			{
 				// Read the final size after SDL has processed this batch of window events.
 				int width, height;
 				SDL_GetWindowSize(window, &width, &height);
 				if (width > 0 && height > 0)
 					m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_RESIZE, width, height);
-				break;
 			}
 		}
 	}
@@ -191,6 +199,9 @@ bool CLinuxInput::GrabInput(bool bGrab)
 
 int CLinuxInput::ShowCursor(const bool bShow)
 {
+#if CRY_PLATFORM_MAC
+	return SDL_ShowCursor(bShow ? SDL_ENABLE : SDL_DISABLE);
+#else
 	static int displayCounter = 0;
 	if (bShow)
 		++displayCounter;
@@ -200,6 +211,7 @@ int CLinuxInput::ShowCursor(const bool bShow)
 	SDL_ShowCursor(displayCounter >= 0 ? SDL_ENABLE : SDL_DISABLE);
 
 	return displayCounter;
+#endif
 }
 
 #endif

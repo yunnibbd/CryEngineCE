@@ -245,7 +245,7 @@ CDeviceTexture* CDeviceTexture::Create(const STextureLayout& pLayout, const STex
 
 	bool bIsSRGB = pLayout.m_bIsSRGB;
 #if CRY_PLATFORM_MAC
-	if (!(pLayout.m_eFlags & FT_FROMIMAGE) && IsBlockCompressed(m_eTFDst))
+	if (!(pLayout.m_eFlags & FT_FROMIMAGE) && CImageExtensionHelper::IsBlockCompressed(pLayout.m_eDstFormat))
 		bIsSRGB = true;
 #endif
 
@@ -500,7 +500,7 @@ CDeviceTexture* CDeviceTexture::Associate(const STextureLayout& pLayout, D3DReso
 
 	bool bIsSRGB = pLayout.m_bIsSRGB;
 #if CRY_PLATFORM_MAC
-	if (!(pLayout.m_eFlags & FT_FROMIMAGE) && IsBlockCompressed(m_eTFDst))
+	if (!(pLayout.m_eFlags & FT_FROMIMAGE) && CImageExtensionHelper::IsBlockCompressed(pLayout.m_eDstFormat))
 		bIsSRGB = true;
 #endif
 

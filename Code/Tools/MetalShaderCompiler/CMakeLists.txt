@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.18)
+project(CryMetalShaderCompiler LANGUAGES CXX)
+
+set(SPIRV_CROSS_DIR "" CACHE PATH "Path to the SPIRV-Cross source tree")
+if(NOT EXISTS "${SPIRV_CROSS_DIR}/spirv_msl.hpp")
+	message(FATAL_ERROR "Set SPIRV_CROSS_DIR to the SPIRV-Cross source tree")
+endif()
+
+set(SPIRV_CROSS_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_CLI OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_HLSL OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_C_API OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_REFLECT OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_ENABLE_UTIL OFF CACHE BOOL "" FORCE)
+set(SPIRV_CROSS_SKIP_INSTALL ON CACHE BOOL "" FORCE)
+add_subdirectory("${SPIRV_CROSS_DIR}" spirv-cross EXCLUDE_FROM_ALL)
+
+add_executable(CryMetalShaderCompiler Main.cpp)
+target_compile_features(CryMetalShaderCompiler PRIVATE cxx_std_17)
+target_link_libraries(CryMetalShaderCompiler PRIVATE spirv-cross-msl)

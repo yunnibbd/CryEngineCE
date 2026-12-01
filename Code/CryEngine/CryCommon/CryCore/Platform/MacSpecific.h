@@ -2,16 +2,18 @@
 
 #pragma once
 
+#include "EnumFlagOperators.h"
+
 #include "AppleSpecific.h"
 #include <cstddef>
 #include <cfloat>
 #include <cstdlib>
-#include <xmmintrin.h>
+#if CRY_PLATFORM_SSE2
+	#include <xmmintrin.h>
+#endif
 
 #define USE_CRT    1
 #define SIZEOF_PTR 8
-
-typedef uint64_t threadID;
 
 // curses.h stubs for PDcurses keys
 #define PADENTER KEY_MAX + 1
@@ -46,7 +48,7 @@ extern EDialogAction MacOSXHandleAssert(const char* condition, const char* file,
 
 inline constexpr size_t GetPlatformVersion()
 {
-	return MAC_OS_X_VERSION_MAX_ALLOWED;
+	return __MAC_OS_X_VERSION_MAX_ALLOWED;
 }
 
 inline constexpr const char* GetPlatformDescription()

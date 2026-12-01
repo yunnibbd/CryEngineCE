@@ -608,6 +608,8 @@ static ILINE CDeviceObjectFactory& GetDeviceObjectFactory() { return CDeviceObje
 
 #if CRY_RENDERER_WEBGPU
 	#include "WebGPU/DeviceObjects_WebGPU.inl"
+#elif CRY_RENDERER_METAL
+	#include "Metal/DeviceObjects_Metal.inl"
 #endif
 
 #if (CRY_RENDERER_DIRECT3D >= 110) && (CRY_RENDERER_DIRECT3D < 120)

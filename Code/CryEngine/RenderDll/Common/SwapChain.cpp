@@ -72,12 +72,19 @@ DXGI_FORMAT CSwapChain::GetSwapChainFormat()
 	return fmt;
 }
 
-#if CRY_RENDERER_WEBGPU
+#if CRY_RENDERER_METAL
+CSwapChain CSwapChain::CreateSwapChain(CRY_HWND window, DXGIOutput*, uint32_t width, uint32_t height, bool, bool, bool vsync)
+{
+	auto swapChain = NCryMetal::CreateSwapChain(static_cast<SDL_Window*>(window), width, height, vsync);
+	if (!swapChain)
+		return {};
+	return CSwapChain(std::move(swapChain), nullptr);
+}
+#elif CRY_RENDERER_WEBGPU
 CSwapChain CSwapChain::CreateSwapChain(CRY_HWND, DXGIOutput*, uint32_t width, uint32_t height, bool, bool, bool)
 {
-	_smart_ptr<DXGISwapChain> swapChain;
-	swapChain.Assign_NoAddRef(new WebGPU::CSwapChain());
-	if (!swapChain->Resize(width, height))
+	auto swapChain = WebGPU::CreateSwapChain(width, height);
+	if (!swapChain)
 		return {};
 	return CSwapChain(std::move(swapChain), nullptr);
 }
@@ -284,7 +291,7 @@ void CSwapChain::UserOverrideDisplayProperties(DXGI_MODE_DESC& desc)
 
 void CSwapChain::ResizeSwapChain(uint32_t buffers, uint32_t width, uint32_t height, bool isFullscreen, bool isMainContext, bool bResizeTarget /*= false*/)
 {
-#if CRY_RENDERER_WEBGPU
+#if CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
 	if (m_pSwapChain->Resize(width, height))
 		ReadSwapChainSurfaceDesc();
 #elif !CRY_PLATFORM_DURANGO && !CRY_RENDERER_GNM

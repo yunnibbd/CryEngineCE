@@ -211,6 +211,9 @@ ILINE vec4 Vec4Epsilon()
 template<int INDEX>
 ILINE vec4 Splat(vec4 V)
 {
+#ifdef __AARCH64_SIMD__
+	return vdupq_laneq_f32(V, INDEX);
+#else
 	switch (INDEX)
 	{
 	case 0:
@@ -226,6 +229,7 @@ ILINE vec4 Splat(vec4 V)
 		assert(0);
 		return Vec4FFFFFFFF();
 	}
+#endif
 }
 
 template<ECacheLvl L>
@@ -407,9 +411,8 @@ ILINE uint32 SignMask(vec4 V)
 	return vget_lane_u32((uint32x2_t)sign_bytes, 0);
 	//return (V.m_Xu>>31)|((V.m_Yu>>31)<<1)|((V.m_Zu>>31)<<2)|((V.m_Wu>>31)<<3);
 	#else
-	const uint8x16_t tbl = vcombine_u8((uint8x8_t)vget_low_f32(V), (uint8x8_t)vget_high_f32(V));
 	const uint8x8_t idx_sign = { 3, 7, 11, 15 }; // MSB -> LSB = W -> X (0xWWZZYYXX)
-	const uint8x8_t sign_bytes = vtbl1q_u8(tbl, idx_sign);
+	const uint8x8_t sign_bytes = vqtbl1_u8(vreinterpretq_u8_f32(V), idx_sign);
 	return vget_lane_u32((uint32x2_t)sign_bytes, 0);
 	#endif
 }

@@ -24,6 +24,10 @@ project("${METADATA_PROJECT_NAME}_${BUILD_PLATFORM}"
 		VERSION "${METADATA_VERSION}"
 		LANGUAGES C CXX)
 
+if(MACOS)
+	enable_language(OBJCXX)
+endif()
+
 # Keep the root test manifest available for optional module tests. Calling this
 # unconditionally is side-effect free when no add_test() commands are enabled.
 enable_testing()

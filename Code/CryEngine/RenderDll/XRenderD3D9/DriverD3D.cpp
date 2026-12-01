@@ -649,8 +649,8 @@ void CD3D9Renderer::HandleDisplayPropertyChanges(std::shared_ptr<CGraphicsPipeli
 
 		const int displayWidthBefore  = pDC->GetDisplayResolution()[0];
 		const int displayHeightBefore = pDC->GetDisplayResolution()[1];
-#if CRY_RENDERER_WEBGPU
-		// Browser presentation controls its own frame queue.
+#if CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
+		// The browser and CAMetalLayer manage presentation independently of renderer back buffers.
 		const int bufferCountBefore = CRendererCVars::CV_r_MaxFrameLatency + 1;
 #elif (CRY_RENDERER_DIRECT3D >= 110) || (CRY_RENDERER_VULKAN >= 10)
 		const int bufferCountBefore = pDC->IsSwapChainBacked() ? static_cast<const CSwapChainBackedRenderDisplayContext*>(pDC)->GetSwapChain().GetDesc                   ().BufferCount : CRendererCVars::CV_r_MaxFrameLatency + 1;
@@ -3988,9 +3988,18 @@ bool CD3D9Renderer::RT_ReadTexture(void* pDst, int destinationWidth, int destina
 	if (!pDst || !CTexture::IsTextureExist(pSrc))
 		return false;
 
-#if CRY_PLATFORM_WINDOWS
+#if CRY_PLATFORM_WINDOWS || CRY_RENDERER_METAL
 	CTexture* pTmpCopyTex = nullptr;
+#if CRY_RENDERER_METAL
+	const ETEX_Format srcFormat = pSrc->GetDstFormat();
+	const bool bNativeColor = srcFormat == eTF_B8G8R8A8 || srcFormat == eTF_R8G8B8A8;
+	const ETEX_Format dstTexFormat = bNativeColor ? srcFormat : eTF_R8G8B8A8;
+	const bool bSwapRedAndBlue = (dstTexFormat == eTF_B8G8R8A8) != (dstFormat == EReadTextureFormat::BGR8);
+	bool bCopied = false;
+#else
 	ETEX_Format dstTexFormat = dstFormat == EReadTextureFormat::BGR8 ? eTF_B8G8R8A8 : eTF_R8G8B8A8;
+	constexpr bool bSwapRedAndBlue = false;
+#endif
 
 	if (destinationWidth != pSrc->GetWidth() || destinationHeight != pSrc->GetHeight() || pSrc->GetDstFormat() != dstTexFormat)
 	{
@@ -4014,19 +4023,25 @@ bool CD3D9Renderer::RT_ReadTexture(void* pDst, int destinationWidth, int destina
 
 			for (unsigned int j = 0; j < destinationWidth; ++j, pLocalSrc += srcStride, pLocalDst += dstStride)
 			{
-				pLocalDst[0] = pLocalSrc[0];
+				pLocalDst[0] = pLocalSrc[bSwapRedAndBlue ? 2 : 0];
 				pLocalDst[1] = pLocalSrc[1];
-				pLocalDst[2] = pLocalSrc[2];
+				pLocalDst[2] = pLocalSrc[bSwapRedAndBlue ? 0 : 2];
 
 				if (dstFormat == EReadTextureFormat::RGBA8)
 					pLocalDst[3] = 255;
 			}
 		}
 
+#if CRY_RENDERER_METAL
+		bCopied = true;
+#endif
 		return true;
 	});
 
 	SAFE_RELEASE(pTmpCopyTex);
+#if CRY_RENDERER_METAL
+	return bCopied;
+#endif
 #endif
 
 	return true;

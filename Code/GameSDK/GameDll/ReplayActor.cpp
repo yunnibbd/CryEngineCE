@@ -256,7 +256,10 @@ void CReplayActor::UpdateScopeContexts()
 		}
 
 		const uint32 NUM_ACCESSORY_SLOTS = 2;
-		uint32 ACCESSORY_CONTEXT_IDS[NUM_ACCESSORY_SLOTS] = {PlayerMannequin.contextIDs.attachment_top, PlayerMannequin.contextIDs.attachment_bottom};
+		uint32 ACCESSORY_CONTEXT_IDS[NUM_ACCESSORY_SLOTS] = {
+			static_cast<uint32>(PlayerMannequin.contextIDs.attachment_top),
+			static_cast<uint32>(PlayerMannequin.contextIDs.attachment_bottom)
+		};
 		for (uint32 attachmentSlot=0; attachmentSlot<NUM_ACCESSORY_SLOTS; attachmentSlot++)
 		{
 			const int attachmentContextID = ACCESSORY_CONTEXT_IDS[attachmentSlot];

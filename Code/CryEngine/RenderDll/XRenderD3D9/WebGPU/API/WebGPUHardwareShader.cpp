@@ -28,7 +28,7 @@ bool CHWShader_D3D::mfActivateWebGPU(SHWSInstance* instance, CShader* pShader, u
 		return false;
 	}
 
-	WebGPU::CShaderReflection reflection;
+	Spirv::CShaderReflection reflection;
 	const size_t bytes = program->interfaceData->size();
 	if (!reflection.Read(program->interfaceData->data(), bytes))
 		return false;

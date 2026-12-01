@@ -1173,9 +1173,9 @@ void CAIGroup::UpdateGroupCountStatus()
 		AIObjects::iterator it, itEnd = pAISystem->m_mapGroups.end();
 		for (it = pAISystem->m_mapGroups.lower_bound(m_groupID); it != itEnd && it->first == m_groupID; ++it)
 		{
-			// Objects will now already be validated or removed
+			// Group members are weak references and can expire between these passes.
 			CAIObject* pObject = it->second.GetAIObject();
-			if (pObject->IsEnabled() && pObject->GetType() != AIOBJECT_LEADER)
+			if (pObject && pObject->IsEnabled() && pObject->GetType() != AIOBJECT_LEADER)
 			{
 				if (IEntity* pEntity = pObject->GetEntity())
 					gAIEnv.pSmartObjectManager->AddSmartObjectState(pEntity, "GroupHalved");

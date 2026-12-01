@@ -30,6 +30,9 @@
 #if CRY_PLATFORM_APPLE
 	#include "../CrySystem/SystemUtilsApple.h"
 #endif
+#if CRY_PLATFORM_MAC
+	#include <mach-o/dyld.h>
+#endif
 
 #if CRY_PLATFORM_ANDROID
 	#define FIX_FILENAME_CASE 0 // everything is lower case on android
@@ -1891,7 +1894,7 @@ int CryGetWritableDirectory(unsigned int nBufferLength, char* lpBuffer)
 #endif
 }
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB
+#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_WEB || CRY_PLATFORM_MAC
 //////////////////////////////////////////////////////////////////////////
 void CrySetCurrentWorkingDirectory(const char* szWorkingDirectory)
 {
@@ -1904,6 +1907,23 @@ void CrySetCurrentWorkingDirectory(const char* szWorkingDirectory)
 //////////////////////////////////////////////////////////////////////////
 void CryGetExecutableFolder(unsigned int pathSize, char* szPath)
 {
+#if CRY_PLATFORM_MAC
+	if (pathSize == 0)
+		return;
+
+	szPath[0] = '\0';
+	char executablePath[PATH_MAX];
+	char resolvedPath[PATH_MAX];
+	uint32_t bufferSize = sizeof(executablePath);
+	if (_NSGetExecutablePath(executablePath, &bufferSize) != 0 || !realpath(executablePath, resolvedPath))
+		return;
+
+	if (char* lastSlash = strrchr(resolvedPath, '/'))
+	{
+		lastSlash[1] = '\0';
+		cry_strcpy(szPath, pathSize, resolvedPath);
+	}
+#else
 	size_t nLen = readlink("/proc/self/exe", szPath, pathSize);
 	if (nLen <= 0)
 	{
@@ -1914,6 +1934,7 @@ void CryGetExecutableFolder(unsigned int pathSize, char* szPath)
 	{
 		strEnd[1] = '\0';
 	}
+#endif
 }
 #endif
 

@@ -1,6 +1,6 @@
 #include "StdAfx.h"
 
-namespace WebGPU
+namespace Spirv
 {
 namespace
 {
@@ -230,21 +230,21 @@ void CShaderReflectionConstantBuffer::GetDesc(D3D11_SHADER_BUFFER_DESC* out) con
 HRESULT D3DReflect(const void* data, size_t size, UINT, void** out)
 {
 	*out = nullptr;
-	auto reflection = std::make_unique<WebGPU::CShaderReflection>();
+	auto reflection = std::make_unique<Spirv::CShaderReflection>();
 	if (!reflection->Read(data, size))
 		return E_FAIL;
 	*out = reflection.release();
 	return S_OK;
 }
 
-HRESULT D3DCreateBlob(size_t size, WebGPU::CBlob** out)
+HRESULT D3DCreateBlob(size_t size, ID3DBlob** out)
 {
-	*out = new WebGPU::CBlob(size);
+	*out = new ID3DBlob(size);
 	return S_OK;
 }
 
-HRESULT D3DDisassemble(const void*, size_t, UINT, const char*, WebGPU::CBlob** out)
+HRESULT D3DDisassemble(const void*, size_t, UINT, const char*, ID3DBlob** out)
 {
 	*out = nullptr;
-	return E_NOTIMPL; // Native shader dumps are the WGSL files in the package.
+	return E_NOTIMPL; // The intermediate program is not part of the runtime package.
 }
