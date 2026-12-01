@@ -34,16 +34,21 @@ add_definitions(-DCRASHRPT_LIB)
 
 CryEngineStaticModule(crashrpt SOLUTION_FOLDER "Libs" MSVC_PERMISSIVE)
 target_include_directories(${THIS_PROJECT} PUBLIC ${crashrpt_dir}/include)
-target_include_directories(${THIS_PROJECT} PRIVATE ${crashrpt_dir}/thirdparty/wtl)
+# Match the non-throwing ATL::CAtlModule::Unlock declaration in the bundled WTL.
+set(wtl_dir "${crashrpt_dir}/thirdparty/wtl")
+set(wtl_compat_dir "${CMAKE_CURRENT_BINARY_DIR}/wtl")
+file(READ "${wtl_dir}/atlapp.h" wtl_atlapp)
+string(REGEX REPLACE "LONG Unlock\\(\\)([ \t\r\n]*\\{)" "LONG Unlock() throw()\\1"
+	wtl_atlapp "${wtl_atlapp}")
+file(GENERATE OUTPUT "${wtl_compat_dir}/atlapp.h" CONTENT "${wtl_atlapp}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${wtl_dir}/atlapp.h")
+target_include_directories(${THIS_PROJECT} PRIVATE "${wtl_compat_dir}" "${wtl_dir}")
 
 #Disable C4530 (warning C4530: C++ exception handler used, but unwind semantics are not enabled. Specify /EHsc)
 target_compile_options(${PROJECT_NAME} PRIVATE "/wd4530")
 
 #Disable C4996 (warning C4996: 'GetVersionExA': was declared deprecated)
 target_compile_options(${PROJECT_NAME} PRIVATE "/wd4996")
-
-#Disable mismatched exception specifications diagnosis
-target_compile_options(${PROJECT_NAME} PRIVATE "/Zc:noexceptTypes-")
 
 #Disable link warning LNK4221 (StdAfx.obj : warning LNK4221: This object file does not define any previously undefined public symbols, so it will not be used by any link operation that consumes this library)
 set_target_properties(${PROJECT_NAME} PROPERTIES STATIC_LIBRARY_FLAGS "/ignore:4221")

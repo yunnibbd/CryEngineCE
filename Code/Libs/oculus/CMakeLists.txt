@@ -1,3 +1,13 @@
+set(oculus_capi_shim "${SDK_DIR}/OculusSDK/LibOVR/Shim/OVR_CAPIShim.c")
+if(WINDOWS AND MSVC_VERSION EQUAL 1952)
+	# Widen the byte-XOR accumulator to avoid an MSVC 19.52 optimizer crash.
+	file(READ "${oculus_capi_shim}" oculus_capi_source)
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${oculus_capi_shim}")
+	string(REPLACE "uint8_t crc = 0;" "unsigned int crc = 0;" oculus_capi_source "${oculus_capi_source}")
+	set(oculus_capi_shim "${CMAKE_CURRENT_BINARY_DIR}/Shim/OVR_CAPIShim.c")
+	file(GENERATE OUTPUT "${oculus_capi_shim}" CONTENT "${oculus_capi_source}")
+endif()
+
 start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"
@@ -86,7 +96,7 @@ add_sources("NoUberFile"
 		"../../SDKs/OculusSDK/LibOVR/Include/Extras/OVR_Math.h"
 		"../../SDKs/OculusSDK/LibOVR/Include/Extras/OVR_CAPI_Util.h"
 		"../../SDKs/OculusSDK/LibOVR/Include/Extras/OVR_StereoProjection.h"
-		"../../SDKs/OculusSDK/LibOVR/Shim/OVR_CAPIShim.c"
+		"${oculus_capi_shim}"
 		"../../SDKs/OculusSDK/LibOVR/Shim/OVR_CAPI_Util.cpp"
 		"../../SDKs/OculusSDK/LibOVR/Shim/OVR_StereoProjection.cpp"
 		"../../SDKs/OculusSDK/LibOVR/Shim/OVR_CAPI_Prototypes.h"
@@ -120,7 +130,7 @@ if(NOT MSVC_VERSION LESS 1900 AND WINDOWS)
 	CryEngineStaticModule(oculus SOLUTION_FOLDER "Libs" MSVC_PERMISSIVE)
 	if(WINDOWS)
 		target_compile_options(${THIS_PROJECT} PRIVATE /EHsc /W0 /Wv:18)
-		target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/OculusSDK/LibOVRKernel/Src" "${SDK_DIR}/OculusSDK/LibOVR/Include" "${SDK_DIR}/OculusSDK/Logging/Include")
+		target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/OculusSDK/LibOVRKernel/Src" "${SDK_DIR}/OculusSDK/LibOVR/Include" "${SDK_DIR}/OculusSDK/Logging/Include" "${SDK_DIR}/OculusSDK/LibOVR/Shim")
 		target_link_libraries(${THIS_PROJECT} PUBLIC oleaut32)
 	endif()
 	target_compile_definitions(${THIS_PROJECT} INTERFACE -DINCLUDE_OCULUS_SDK)

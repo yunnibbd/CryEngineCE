@@ -316,6 +316,10 @@ add_sources("NoUberFile"
 end_sources()
 
 CryEngineStaticModule(alembic SOLUTION_FOLDER "Libs")
+if(MSVC AND MSVC_VERSION GREATER_EQUAL 1914)
+	# Alembic selects its standard-library types using __cplusplus.
+	target_compile_options(${THIS_PROJECT} PUBLIC /Zc:__cplusplus)
+endif()
 target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/Alembic/lib" )
 target_compile_definitions(${THIS_PROJECT} PRIVATE -DNOMINMAX) # No min/max macro (from Windows.h)
 target_compile_definitions(${THIS_PROJECT} PRIVATE -D_SCL_SECURE_NO_WARNINGS)  # Potentially unsafe use of std::copy
