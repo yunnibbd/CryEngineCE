@@ -234,7 +234,8 @@ void CParticleBufferSet::Unlock(int frameId)
 
 void CParticleBufferSet::SetFence(int frameId)
 {
-#if BUFFER_ENABLE_DIRECT_ACCESS == 1
+#if BUFFER_ENABLE_DIRECT_ACCESS == 1 || CRY_RENDERER_METAL
+	// Metal maps the legacy particle vertex and index buffers directly into shared storage.
 	assert(m_valid);
 	assert(gRenDev->m_pRT->IsRenderThread());
 
@@ -245,7 +246,7 @@ void CParticleBufferSet::SetFence(int frameId)
 
 void CParticleBufferSet::WaitForFence(int frameId)
 {
-#if BUFFER_ENABLE_DIRECT_ACCESS == 1
+#if BUFFER_ENABLE_DIRECT_ACCESS == 1 || CRY_RENDERER_METAL
 	assert(m_valid);
 	float time0 = iTimer->GetAsyncCurTime();
 

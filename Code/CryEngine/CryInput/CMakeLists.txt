@@ -120,6 +120,13 @@ add_sources("CryInput_dx_uber.cpp"
 		"Mouse.h"
 )
 
+sources_platform(MACOS)
+add_sources("NoUberFile"
+	PROJECTS CryInput
+	SOURCE_GROUP "SDL"
+		"SDLCocoaCursor.mm"
+)
+
 end_sources()
 
 CryEngineModule(CryInput PCH "StdAfx.cpp" SOLUTION_FOLDER "CryEngine")
@@ -128,7 +135,10 @@ if (DURANGO)
 	target_link_libraries( ${THIS_PROJECT} PRIVATE uuid ws2_32 xi)
 	target_compile_options(${THIS_PROJECT} PRIVATE /EHsc /ZW)
 elseif(MACOS)
-	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
+	find_library(CRY_INPUT_APPKIT_FRAMEWORK AppKit REQUIRED)
+	find_library(CRY_INPUT_COREGRAPHICS_FRAMEWORK CoreGraphics REQUIRED)
+	set_source_files_properties("SDLCocoaCursor.mm" PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2 "${CRY_INPUT_APPKIT_FRAMEWORK}" "${CRY_INPUT_COREGRAPHICS_FRAMEWORK}")
 elseif(APPLE)
 	target_include_directories( ${THIS_PROJECT} PRIVATE "${SDK_DIR}/SDL2/include/mac" "${SDK_DIR}/SDL2/include/SDL" "${SDK_DIR}/SDL2/SDL@8112/include" )
 elseif(ANDROID)

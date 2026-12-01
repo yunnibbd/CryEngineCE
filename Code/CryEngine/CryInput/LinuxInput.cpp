@@ -144,7 +144,12 @@ void CLinuxInput::Update(bool bFocus)
 
 #if CRY_PLATFORM_MAC
 				if (event.event == SDL_WINDOWEVENT_FOCUS_GAINED || event.event == SDL_WINDOWEVENT_FOCUS_LOST)
-					m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_CHANGE_FOCUS, event.event == SDL_WINDOWEVENT_FOCUS_GAINED, 0);
+				{
+					const bool bFocused = event.event == SDL_WINDOWEVENT_FOCUS_GAINED;
+					m_pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_CHANGE_FOCUS, bFocused, 0);
+					if (m_pMouse)
+						m_pMouse->OnWindowFocus(bFocused);
+				}
 #endif
 				resized |= event.event == SDL_WINDOWEVENT_SIZE_CHANGED;
 			}
@@ -200,6 +205,8 @@ bool CLinuxInput::GrabInput(bool bGrab)
 int CLinuxInput::ShowCursor(const bool bShow)
 {
 #if CRY_PLATFORM_MAC
+	if (m_pMouse)
+		return m_pMouse->SetCursorVisible(bShow);
 	return SDL_ShowCursor(bShow ? SDL_ENABLE : SDL_DISABLE);
 #else
 	static int displayCounter = 0;

@@ -42,7 +42,7 @@ private:
 	ISystem*        m_pSystem;
 	ILog*           m_pLog;
 	CSDLPadManager* m_pPadManager;
-	CSDLMouse*      m_pMouse;
+	CSDLMouse*      m_pMouse = nullptr;
 };
 
 class CLinuxInputDevice : public CInputDevice

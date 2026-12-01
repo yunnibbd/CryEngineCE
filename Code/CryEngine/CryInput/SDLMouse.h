@@ -35,6 +35,11 @@ public:
 
 	void         UngrabInput();
 
+#if CRY_PLATFORM_MAC
+	int          SetCursorVisible(bool bVisible);
+	void         OnWindowFocus(bool bFocused);
+#endif
+
 protected:
 
 	void CapDeltas(float cap);
@@ -43,6 +48,12 @@ protected:
 
 private:
 	SDL_Window* GetWindow() const;
+
+#if CRY_PLATFORM_MAC
+	void        UpdateNativeCursor(bool bHide);
+	uint32      m_nativeCursorWindowId = 0;
+	bool        m_restoreCursorRects = false;
+#endif
 
 	IRenderer* m_pRenderer;
 	Vec2       m_deltas;

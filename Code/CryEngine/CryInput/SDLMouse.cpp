@@ -53,7 +53,9 @@ CSDLMouse::CSDLMouse(CLinuxInput& input) :
 
 CSDLMouse::~CSDLMouse()
 {
-
+#if CRY_PLATFORM_MAC
+	UpdateNativeCursor(false);
+#endif
 }
 
 bool CSDLMouse::Init()
@@ -77,7 +79,11 @@ bool CSDLMouse::Init()
 #endif
 
 	#if defined(HIDE_MOUSE_POINTER)
+#if CRY_PLATFORM_MAC
+	SetCursorVisible(false);
+#else
 	SDL_ShowCursor(SDL_DISABLE);
+#endif
 	#endif
 
 	#if defined(LINUXINPUT_AUTOGRAB)
@@ -306,6 +312,23 @@ SDL_Window* CSDLMouse::GetWindow() const
 #endif
 }
 
+#if CRY_PLATFORM_MAC
+int CSDLMouse::SetCursorVisible(bool bVisible)
+{
+	if (!bVisible)
+		UpdateNativeCursor(true);
+	const int result = SDL_ShowCursor(bVisible ? SDL_ENABLE : SDL_DISABLE);
+	if (bVisible)
+		UpdateNativeCursor(m_bGrabInput);
+	return result;
+}
+
+void CSDLMouse::OnWindowFocus(bool bFocused)
+{
+	UpdateNativeCursor(bFocused && (m_bGrabInput || SDL_ShowCursor(SDL_QUERY) == SDL_DISABLE));
+}
+#endif
+
 void CSDLMouse::GrabInput()
 {
 	//SInputSymbol* pSymbol = NULL;
@@ -317,6 +340,10 @@ void CSDLMouse::GrabInput()
 	if (!pWindow) return;
 	SDL_SetWindowGrab(pWindow, SDL_TRUE);
 
+#if CRY_PLATFORM_MAC
+	UpdateNativeCursor(true);
+#endif
+
 	#if defined(HIDE_MOUSE_POINTER)
 	SDL_ShowCursor(SDL_DISABLE);
 	#endif
@@ -327,6 +354,7 @@ void CSDLMouse::GrabInput()
 #if CRY_PLATFORM_MAC
 		SDL_SetWindowGrab(pWindow, SDL_FALSE);
 		SDL_ShowCursor(SDL_ENABLE);
+		UpdateNativeCursor(false);
 		return;
 #endif
 	}
@@ -431,6 +459,9 @@ void CSDLMouse::UngrabInput()
 	SDL_SetCursor(SDL_GetDefaultCursor());
 #endif
 	SDL_ShowCursor(SDL_ENABLE);
+#if CRY_PLATFORM_MAC
+	UpdateNativeCursor(false);
+#endif
 }
 
 void CSDLMouse::CapDeltas(float cap)
