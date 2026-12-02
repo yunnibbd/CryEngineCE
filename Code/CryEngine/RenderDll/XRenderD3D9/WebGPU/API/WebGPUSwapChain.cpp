@@ -1,5 +1,4 @@
 #include "StdAfx.h"
-#include <emscripten/emscripten.h>
 
 namespace WebGPU
 {
@@ -122,10 +121,6 @@ HRESULT CSwapChain::Present(unsigned int, unsigned int)
 	pass.Draw(3);
 	pass.End();
 	device.Submit(encoder.Finish());
-	EM_ASM({
-		Module['cryPresentedFrames'] = (Module['cryPresentedFrames'] || 0) + 1;
-		Module['cryDeviceGeneration'] = $0;
-	}, device.GetGeneration());
 	return S_OK;
 }
 }

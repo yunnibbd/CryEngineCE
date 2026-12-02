@@ -48,13 +48,12 @@ public:
 
 CBrowserPrintSink g_printSink;
 
-void SetStatus(const char* state, const char* message)
+void SetStatus(const char* message)
 {
 	EM_ASM({
-		Module['cryEngineState'] = UTF8ToString($0);
 		if (Module['setStatus'])
-			Module['setStatus'](UTF8ToString($1));
-	}, state, message);
+			Module['setStatus'](UTF8ToString($0));
+	}, message);
 }
 
 bool StartEngine()
@@ -114,14 +113,14 @@ bool Update()
 		if (!recovering)
 		{
 			recovering = true;
-			SetStatus("lost", "Graphics device lost. Restarting the game…");
+			SetStatus("Graphics device lost. Restarting the game…");
 			EM_ASM({ Module['cryUpdateInput'](false, false, 0, 0, 0); Module['recoverGraphics'](); });
 		}
 		return true;
 	}
 	if (g_device.GetState() == EDeviceState::Failed)
 	{
-		SetStatus("failed", "Unable to initialize WebGPU.");
+		SetStatus("Unable to initialize WebGPU.");
 		g_pSystem.reset();
 		return false;
 	}
@@ -130,16 +129,16 @@ bool Update()
 
 	if (!g_pSystem)
 	{
-		SetStatus("starting", "Starting CRYENGINE…");
+		SetStatus("Starting CRYENGINE…");
 		if (!StartEngine())
 		{
 			if (g_device.GetState() == EDeviceState::Lost)
 				return true;
-			SetStatus("failed", "CRYENGINE initialization failed. See the browser console.");
+			SetStatus("CRYENGINE initialization failed. See the browser console.");
 			g_pSystem.reset();
 			return false;
 		}
-		SetStatus("ready", "");
+		SetStatus("");
 		return true;
 	}
 	if (g_pSystem->DoFrame(SDisplayContextKey(), SGraphicsPipelineKey::BaseGraphicsPipelineKey))
@@ -150,7 +149,7 @@ bool Update()
 
 	EM_ASM({ Module['cryUpdateInput'](false, false, 0, 0, 0); });
 	g_pSystem.reset();
-	SetStatus("stopped", "The game has closed.");
+	SetStatus("The game has closed.");
 	return false;
 }
 }
@@ -200,21 +199,21 @@ int main(int argc, char** argv)
 			g_commandLine += '[' + argument + ']';
 		else
 		{
-			SetStatus("failed", "Invalid CRYENGINE command line argument.");
+			SetStatus("Invalid CRYENGINE command line argument.");
 			return EXIT_FAILURE;
 		}
 	}
 
 	if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
 	{
-		SetStatus("failed", SDL_GetError());
+		SetStatus(SDL_GetError());
 		return EXIT_FAILURE;
 	}
 	g_window.reset(SDL_CreateWindow("CRYENGINE", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
 		1280, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI));
 	if (!g_window)
 	{
-		SetStatus("failed", SDL_GetError());
+		SetStatus(SDL_GetError());
 		return EXIT_FAILURE;
 	}
 	SDL_StopTextInput();
