@@ -81,10 +81,22 @@ struct SRwiRequest : IPhysicalWorld::SRWIParams {
 };
 
 #define max_def(a,b) (a) + ((b)-(a) & (a)-(b)>>31)
-struct SPwiRequest : IPhysicalWorld::SPWIParams {
-	char primbuf[max_def(max_def(max_def(max_def(sizeof(box),sizeof(cylinder)),sizeof(capsule)),sizeof(sphere)),sizeof(triangle))];
+// The queue relocates requests by copying bytes. Contact locks belong to the executing query.
+struct SPwiRequest {
+	void* pForeignData;
+	int iForeignData;
+	int (*OnEvent)(const EventPhysPWIResult*);
+	int itype;
+	Vec3 sweepDir;
+	int entTypes;
+	int geomFlagsAll;
+	int geomFlagsAny;
+	int nSkipEnts;
+	IPhysicalEntity** pSkipEnts = nullptr;
+	alignas(box) char primbuf[max_def(max_def(max_def(max_def(sizeof(box),sizeof(cylinder)),sizeof(capsule)),sizeof(sphere)),sizeof(triangle))];
 	int idSkipEnts[4];
 };
+static_assert(std::is_trivially_copyable<SPwiRequest>::value, "The primitive query queue requires relocatable requests");
 
 struct SBreakRequest {
 	pe_explosion expl;

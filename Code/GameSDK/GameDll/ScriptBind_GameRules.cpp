@@ -881,8 +881,12 @@ int CScriptBind_GameRules::SendDamageIndicator(IFunctionHandler* pH, ScriptHandl
 	if (!pActor || !pActor->IsPlayer())
 		return pH->EndFunction();
 
+	const int channelId = pActor->GetChannelId();
+	if (channelId <= 0)
+		return pH->EndFunction();
+
 	pGameRules->SanityCheckHitData(dir, sId, tId, wId, hitTypeId, "CScriptBind_GameRules::SendDamageIndicator");
-	pGameRules->GetGameObject()->InvokeRMIWithDependentObject(CGameRules::ClProcessHit(), CGameRules::ProcessHitParams(sId, wId, dir, damage, (uint16)projectileClassId, (uint8)hitTypeId), eRMI_ToClientChannel, tId, pGameRules->GetChannelId(tId));
+	pGameRules->GetGameObject()->InvokeRMIWithDependentObject(CGameRules::ClProcessHit(), CGameRules::ProcessHitParams(sId, wId, dir, damage, (uint16)projectileClassId, (uint8)hitTypeId), eRMI_ToClientChannel, tId, channelId);
 
 	return pH->EndFunction();
 }

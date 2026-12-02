@@ -802,9 +802,11 @@ int CPhysicalWorld::TracePendingRays(int bDoTracing)
 	}
 
 	{ SPwiRequest curreq;
+		SPWIParams query;
 		EventPhysPWIResult eppr;
 		eppr.pEntity = &g_StaticPhysicalEntity;
 		geom_contact *pcontact=0;
+		query.ppcontact = &pcontact;
 
 		do {
 			{ WriteLock lock(m_lockPwiQueue);
@@ -821,10 +823,15 @@ int CPhysicalWorld::TracePendingRays(int bDoTracing)
 			for(i=0; i<curreq.nSkipEnts; i++)
 				pSkipEnts[i] = GetPhysicalEntityById(idSkipEnts[i]);
 			eppr.OnEvent = curreq.OnEvent;
-			curreq.pprim = (primitive*)curreq.primbuf;
-			curreq.pSkipEnts = pSkipEnts;
-			curreq.ppcontact = &pcontact;
-			if ((eppr.dist = bDoTracing ? PrimitiveWorldIntersection(curreq, &curreq.lockContacts, "PrimitiveWorldIntersection(Queued)") : 0) && pcontact)
+			query.pprim = reinterpret_cast<const primitive*>(curreq.primbuf);
+			query.itype = curreq.itype;
+			query.sweepDir = curreq.sweepDir;
+			query.entTypes = curreq.entTypes;
+			query.geomFlagsAll = curreq.geomFlagsAll;
+			query.geomFlagsAny = curreq.geomFlagsAny;
+			query.nSkipEnts = curreq.nSkipEnts;
+			query.pSkipEnts = pSkipEnts;
+			if ((eppr.dist = bDoTracing ? PrimitiveWorldIntersection(query, nullptr, "PrimitiveWorldIntersection(Queued)") : 0) && pcontact)
 			{ eppr.pt = pcontact->pt;
 				eppr.n = pcontact->n;
 				eppr.idxMat = pcontact->id[1];

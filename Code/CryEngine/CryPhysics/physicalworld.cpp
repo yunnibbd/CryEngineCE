@@ -4344,7 +4344,6 @@ float CPhysicalWorld::PrimitiveWorldIntersection(const SPWIParams &pp, WriteLock
 			return 0;
 
 		ReallocQueue(m_pwiQueue, m_pwiQueueSz,m_pwiQueueAlloc, m_pwiQueueHead,m_pwiQueueTail, 64);
-		m_pwiQueue[m_pwiQueueHead].pprim = (primitives::primitive*)m_pwiQueue[m_pwiQueueHead].primbuf;
 		switch (m_pwiQueue[m_pwiQueueHead].itype = pp.itype) {
 			case box::type: *(box*)m_pwiQueue[m_pwiQueueHead].primbuf = *(box*)pp.pprim; break;
 			case cylinder::type: *(cylinder*)m_pwiQueue[m_pwiQueueHead].primbuf = *(cylinder*)pp.pprim; break;

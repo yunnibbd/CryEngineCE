@@ -1557,7 +1557,6 @@ void CEditorMainFrame::OnEditorNotifyEvent(EEditorNotifyEvent event)
 			GetIEditorImpl()->SetActionsEnabled(false);
 			break;
 
-		case eNotify_OnEndLoad:
 		case eNotify_OnEndNewScene:
 			GetIEditorImpl()->SetActionsEnabled(true);
 			break;

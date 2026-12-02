@@ -35,14 +35,6 @@ bool CCollisionAvoidanceSystem::RegisterAgent(IAgent* pAgent)
 		return false;
 	}
 
-	// The magic number '3' was already a constraint. See ComputeFeasibleArea function.
-	if (m_registeredAgentsPtrs.size() + 3 >= FeasibleAreaMaxVertexCount)
-	{
-		// With this early return we avoid registering more agents that the maximum allowed to prevent memory corruptions in 'ComputeFeasibleArea' function.
-		CRY_ASSERT(m_registeredAgentsPtrs.size() + 3 < FeasibleAreaMaxVertexCount, "Maximum number of agents is 61 (value of enum 'FeasibleAreaMaxVertexCount' minus 3).");
-		return false;
-	}
-
 	auto actorIt = std::find(m_registeredAgentsPtrs.begin(), m_registeredAgentsPtrs.end(), pAgent);
 	if (actorIt == m_registeredAgentsPtrs.end())
 	{
@@ -89,7 +81,7 @@ CCollisionAvoidanceSystem::AgentID CCollisionAvoidanceSystem::CreateAgent(Naviga
 
 CCollisionAvoidanceSystem::ObstacleID CCollisionAvoidanceSystem::CreateObstable()
 {
-	uint32 id = m_obstacles.size();
+	const ObstacleID id = m_obstacles.size();
 	m_obstacles.resize(id + 1);
 
 	return id;
@@ -141,6 +133,9 @@ void CCollisionAvoidanceSystem::Clear()
 	stl::free_container(m_constraintLines);
 	stl::free_container(m_nearbyAgents);
 	stl::free_container(m_nearbyObstacles);
+	for (auto& area : m_overflowFeasibleAreas)
+		stl::free_container(area);
+	stl::free_container(m_overflowCandidates);
 }
 
 bool CCollisionAvoidanceSystem::ClipPolygon(const Vec2* polygon, size_t vertexCount, const SConstraintLine& line, Vec2* output,
@@ -190,50 +185,45 @@ bool CCollisionAvoidanceSystem::ClipPolygon(const Vec2* polygon, size_t vertexCo
 	return shapeChanged;
 }
 
-size_t CCollisionAvoidanceSystem::ComputeFeasibleArea(const SConstraintLine* lines, size_t lineCount, float radius, Vec2* feasibleArea) const
+size_t CCollisionAvoidanceSystem::ComputeFeasibleArea(const SConstraintLine* lines, size_t lineCount, float radius, const Vec2*& feasibleArea)
 {
-	Vec2 buf0[FeasibleAreaMaxVertexCount];
-	Vec2* original = buf0;
-
-	Vec2 buf1[FeasibleAreaMaxVertexCount];
-	Vec2* clipped = buf1;
-	Vec2* output = clipped;
-
-	CRY_ASSERT(3 + lineCount <= FeasibleAreaMaxVertexCount, "More agents/obstacles than the maximum supported are being handled. This will cause memory buffers to go beyond their limit, possibly corrupting memory. This shouldn't happen since the system should not allow to register more agents than the maximum which is equivalent to 'FeasibleAreaMaxVertexCount' - 3. See RegisterAgent function.");
-
+	Vec2* pInitial = m_inlineFeasibleAreas[0];
 	const float HalfSize = 1.0f + radius;
+	pInitial[0] = Vec2(-HalfSize, HalfSize);
+	pInitial[1] = Vec2(HalfSize, HalfSize);
+	pInitial[2] = Vec2(HalfSize, -HalfSize);
+	pInitial[3] = Vec2(-HalfSize, -HalfSize);
 
-	original[0] = Vec2(-HalfSize, HalfSize);
-	original[1] = Vec2(HalfSize, HalfSize);
-	original[2] = Vec2(HalfSize, -HalfSize);
-	original[3] = Vec2(-HalfSize, -HalfSize);
-
-	size_t feasibleVertexCount = 4;
-	size_t outputCount = feasibleVertexCount;
-
+	feasibleArea = pInitial;
+	size_t vertexCount = 4;
+	size_t outputIndex = 1;
 	for (size_t i = 0; i < lineCount; ++i)
 	{
-		const SConstraintLine& constraint = lines[i];
-
-		if (ClipPolygon(original, outputCount, constraint, clipped, &outputCount))
+		Vec2* pClipped = m_inlineFeasibleAreas[outputIndex];
+		// Each edge can emit a vertex and an intersection, even for nearly collinear input.
+		const size_t maxOutputCount = 2 * vertexCount;
+		if (maxOutputCount > kInlineFeasibleAreaVertexCount)
 		{
-			if (outputCount)
-			{
-				output = clipped;
-				std::swap(original, clipped);
-			}
-			else
-				return 0;
+			auto& overflow = m_overflowFeasibleAreas[outputIndex];
+			if (overflow.size() < maxOutputCount)
+				overflow.resize(maxOutputCount);
+			pClipped = overflow.data();
+		}
+
+		size_t clippedCount;
+		if (ClipPolygon(feasibleArea, vertexCount, lines[i], pClipped, &clippedCount))
+		{
+			feasibleArea = pClipped;
+			vertexCount = clippedCount;
+			if (!vertexCount)
+				break;
+			outputIndex ^= 1;
 		}
 	}
-
-	PREFAST_SUPPRESS_WARNING(6385)
-		memcpy(feasibleArea, output, outputCount * sizeof(Vec2));
-
-	return outputCount;
+	return vertexCount;
 }
 
-bool CCollisionAvoidanceSystem::ClipVelocityByFeasibleArea(const Vec2& velocity, Vec2* feasibleArea, size_t vertexCount,
+bool CCollisionAvoidanceSystem::ClipVelocityByFeasibleArea(const Vec2& velocity, const Vec2* feasibleArea, size_t vertexCount,
 	Vec2& output) const
 {
 	if (Overlap::Point_Polygon2D(velocity, feasibleArea, vertexCount))
@@ -316,12 +306,22 @@ size_t IntersectLineSegCircle(const Vec2& center, float radius, const Vec2& a, c
 	return resultCount;
 }
 
-size_t CCollisionAvoidanceSystem::ComputeOptimalAvoidanceVelocity(Vec2* feasibleArea, size_t vertexCount, const SAgentParams& agent,
-	const float minSpeed, const float maxSpeed, SCandidateVelocity* output) const
+size_t CCollisionAvoidanceSystem::ComputeOptimalAvoidanceVelocity(const Vec2* feasibleArea, size_t vertexCount, const SAgentParams& agent,
+	const float minSpeed, const float maxSpeed, SCandidateVelocity*& output)
 {
 	const Vec2& desiredVelocity = agent.desiredVelocity;
 	if (vertexCount > 2)
 	{
+		output = m_inlineCandidates;
+		// One clipped desired velocity, one vertex and up to two circle intersections per edge.
+		const size_t maxCandidateCount = 1 + 3 * vertexCount;
+		if (maxCandidateCount > kInlineCandidateCount)
+		{
+			if (m_overflowCandidates.size() < maxCandidateCount)
+				m_overflowCandidates.resize(maxCandidateCount);
+			output = m_overflowCandidates.data();
+		}
+
 		Vec2 velocity;
 
 		if (!ClipVelocityByFeasibleArea(desiredVelocity, feasibleArea, vertexCount, velocity))
@@ -495,14 +495,14 @@ void CCollisionAvoidanceSystem::Update(float updateTime)
 		// In this case if no ORCA speed can be found, we use our desired one
 		//newVelocity.zero();
 
-		Vec2 feasibleArea[FeasibleAreaMaxVertexCount];
-		size_t vertexCount = ComputeFeasibleArea(&m_constraintLines.front(), constraintCount, agent.maxSpeed,
+		const Vec2* feasibleArea = nullptr;
+		size_t vertexCount = ComputeFeasibleArea(m_constraintLines.data(), constraintCount, agent.maxSpeed,
 			feasibleArea);
 
 		float minSpeed = gAIEnv.CVars.collisionAvoidance.CollisionAvoidanceMinSpeed;
 
-		SCandidateVelocity candidates[FeasibleAreaMaxVertexCount + 1]; // +1 for clipped desired velocity
-		size_t candidateCount = ComputeOptimalAvoidanceVelocity(feasibleArea, vertexCount, agent, minSpeed, agent.maxSpeed, &candidates[0]);
+		SCandidateVelocity* candidates = nullptr;
+		size_t candidateCount = ComputeOptimalAvoidanceVelocity(feasibleArea, vertexCount, agent, minSpeed, agent.maxSpeed, candidates);
 
 		if (!candidateCount || !FindFirstWalkableVelocity(index, candidates, candidateCount, newVelocity))
 		{
@@ -516,10 +516,10 @@ void CCollisionAvoidanceSystem::Update(float updateTime)
 
 			while (considerCount > 0)
 			{
-				vertexCount = ComputeFeasibleArea(&m_constraintLines.front(), m_constraintLines.size(), agent.maxSpeed,
+				vertexCount = ComputeFeasibleArea(m_constraintLines.data(), m_constraintLines.size(), agent.maxSpeed,
 					feasibleArea);
 
-				candidateCount = ComputeOptimalAvoidanceVelocity(feasibleArea, vertexCount, agent, minSpeed, agent.maxSpeed, &candidates[0]);
+				candidateCount = ComputeOptimalAvoidanceVelocity(feasibleArea, vertexCount, agent, minSpeed, agent.maxSpeed, candidates);
 
 				if (candidateCount && !FindFirstWalkableVelocity(index, candidates, candidateCount, newVelocity))
 					break;
@@ -553,18 +553,15 @@ void CCollisionAvoidanceSystem::Update(float updateTime)
 				dc->SetBackFaceCulling(false);
 				dc->SetAlphaBlended(true);
 
-				Vec3 polygon3D[128];
-
-				for (size_t i = 0; i < vertexCount; ++i)
-					polygon3D[i] = Vec3(agentLocation.x + feasibleArea[i].x, agentLocation.y + feasibleArea[i].y,
-						agentLocation.z + 0.005f);
-
+				const auto toWorld = [&agentLocation](const Vec2& vertex)
+				{
+					return Vec3(agentLocation.x + vertex.x, agentLocation.y + vertex.y, agentLocation.z + 0.005f);
+				};
 				ColorB polyColor(255, 255, 255, 128);
 				polyColor.a = 96;
-
 				for (size_t i = 2; i < vertexCount; ++i)
-					gEnv->pRenderer->GetIRenderAuxGeom()->DrawTriangle(polygon3D[0], polyColor, polygon3D[i - 1], polyColor,
-						polygon3D[i], polyColor);
+					gEnv->pRenderer->GetIRenderAuxGeom()->DrawTriangle(toWorld(feasibleArea[0]), polyColor,
+						toWorld(feasibleArea[i - 1]), polyColor, toWorld(feasibleArea[i]), polyColor);
 
 				ConstraintLines::iterator fit = m_constraintLines.begin();
 				ConstraintLines::iterator fend = m_constraintLines.begin() + constraintCount;
@@ -650,7 +647,7 @@ size_t CCollisionAvoidanceSystem::ComputeNearbyObstacles(const SAgentParams& age
 	const Vec2 agentLocation2D = agent.currentLocation;
 	const float agentHeightPos = agent.currentLocation.z;
 
-	for (uint16 obstacleIndex = 0; obstacleIndex < m_obstacles.size(); ++obstacleIndex)
+	for (ObstacleID obstacleIndex = 0; obstacleIndex < m_obstacles.size(); ++obstacleIndex)
 	{
 		const SObstacleParams& obstacle = m_obstacles[obstacleIndex];
 		

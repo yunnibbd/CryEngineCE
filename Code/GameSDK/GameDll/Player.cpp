@@ -8437,10 +8437,15 @@ bool CPlayer::DoSTAPAiming() const
 
 void CPlayer::UpdateFPAiming()
 {
-	ICharacterInstance* pCharacter = GetEntity()->GetCharacter(0);
-	CRY_ASSERT(pCharacter);
-	if (pCharacter == 0)
+	IEntity* const pEntity = GetEntity();
+	ICharacterInstance* const pCharacter = pEntity->GetCharacter(0);
+	if (!pCharacter)
 	{
+		// A hidden actor can still receive updates after its model moves to an AI corpse.
+		CRY_ASSERT(!gEnv->bMultiplayer && !IsClient() && IsDead() && pEntity->IsHidden(), "Missing character for first-person aiming");
+		m_weaponParams.skelAnim = nullptr;
+		m_weaponParams.characterInst = nullptr;
+		m_weaponFPAiming.SetActive(false);
 		return;
 	}
 

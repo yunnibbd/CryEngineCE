@@ -678,6 +678,9 @@ int CPhysicalEntity::SetParams(pe_params *_params, int bThreadSafe)
 	}
 	
 	if (_params->type==pe_params_foreign_data::type_id) {
+		// Normal destruction clears this pointer before queued requests are processed.
+		if (m_iDeletionTime==1)
+			return 0;
 		//WriteLock lock(m_lockUpdate);
 		pe_params_foreign_data *params = (pe_params_foreign_data*)_params;
 

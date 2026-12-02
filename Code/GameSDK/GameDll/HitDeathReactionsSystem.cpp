@@ -467,7 +467,7 @@ private:
 								else
 								{
 									text.Format("  %s -- Alive[%s] -- AIProxy[%s] -- Pool[%s]", pActor->GetEntity()->GetName(),
-									            !pActor->IsDead() ? YES : NO, (pAIProxy && pAIProxy->IsEnabled()) ? YES : NO, !pActor->IsPoolEntity() ? NO : YES);
+									            !pActor->IsDead() ? active : inactive, (pAIProxy && pAIProxy->IsEnabled()) ? active : inactive, pActor->IsPoolEntity() ? active : inactive);
 									m_widget.m_pInfoBox->AddEntry(text.c_str(), textColor, fTextSize);
 								}
 							}

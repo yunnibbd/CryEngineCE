@@ -2006,6 +2006,9 @@ void CItem::PickUp(EntityId pickerId, bool sound, bool select, bool keepHistory,
 			g_pGame->GetGameRules()->OnItemPickedUp(GetEntityId(), pickerId);
 		}
 
+		// The duplicate contributes ammo but never enters the inventory.
+		SetOwnerId(0);
+
 		if (isServer && !IsDemoPlayback())
 		{
 			RemoveEntity();

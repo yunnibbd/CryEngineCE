@@ -1104,17 +1104,18 @@ CCryEditDoc* CCryEditApp::LoadLevel(const char* lpszFileName)//this path is a pa
 			GetIEditorImpl()->ExecuteCommand("general.focus_level_editor");
 		}
 
-		CProgressNotification notification("Loading Level", QString(lpszFileName));
-
-		if (pDoc)
+		GetIEditorImpl()->SetActionsEnabled(false);
 		{
-			delete pDoc;
-		}
-		pDoc = new CCryEditDoc;
+			CProgressNotification notification("Loading Level", QString(lpszFileName));
 
-		const string newPath = PathUtil::AbsolutePathToCryPakPath(lpszFileName);
-		pDoc->OnOpenDocument(newPath);
-		pDoc->SetLastLoadedLevelName(newPath);
+			delete pDoc;
+			pDoc = new CCryEditDoc;
+
+			const string newPath = PathUtil::AbsolutePathToCryPakPath(lpszFileName);
+			pDoc->OnOpenDocument(newPath);
+			pDoc->SetLastLoadedLevelName(newPath);
+		}
+		GetIEditorImpl()->SetActionsEnabled(true);
 	}
 
 	return pDoc;

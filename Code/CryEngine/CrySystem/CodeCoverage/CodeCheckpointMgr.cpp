@@ -73,10 +73,8 @@ void CCodeCheckpointMgr::RegisterCheckpoint(CCodeCheckpoint* pCheckpoint)
 		else  // Error: This is a duplicate of a preexisting CP
 		{
 			CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_ERROR, "Duplicate CODECHECKPOINT(\"%s\") found. Ignoring.", pCheckpoint->Name());
+			CRY_ASSERT(oldRec.m_pCheckpoint == NULL, "Duplicate CODECHECKPOINT(\"%s\") found. Please rename!", pCheckpoint->Name());
 		}
-
-		// Ensure duplicate code checkpoints are renamed
-		CRY_ASSERT(oldRec.m_pCheckpoint == NULL, "Duplicate CODECHECKPOINT(\"%s\") found. Please rename!", pCheckpoint->Name());
 	}
 }
 

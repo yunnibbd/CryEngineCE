@@ -28,6 +28,8 @@ public:
     void DebugDraw();
 private:
     static const size_t kMaxAvoidingAgents = 512;
+    static const size_t kInlineFeasibleAreaVertexCount = 64;
+    static const size_t kInlineCandidateCount = kInlineFeasibleAreaVertexCount + 1;
 
     typedef size_t AgentID;
     typedef size_t ObstacleID;
@@ -63,7 +65,7 @@ private:
         Vec2   point;
 
         uint16 flags;
-        uint16 objectID; // debug only
+        size_t objectID; // debug only
     };
 
     struct SNearbyAgent
@@ -100,9 +102,9 @@ private:
             , flags(0)
         {}
 
-        SNearbyObstacle(float _distanceSq, uint16 _agentID, uint16 _flags = 0)
+        SNearbyObstacle(float _distanceSq, ObstacleID _obstacleID, uint16 _flags = 0)
             : distanceSq(_distanceSq)
-            , obstacleID(_agentID)
+            , obstacleID(_obstacleID)
             , flags(_flags)
         {}
 
@@ -118,7 +120,7 @@ private:
         };
 
         float  distanceSq;
-        uint16 obstacleID;
+        ObstacleID obstacleID;
         uint16 flags;
     };
 
@@ -139,8 +141,6 @@ private:
         const INavMeshQueryFilter* pQueryFilter;
     };
 
-    enum { FeasibleAreaMaxVertexCount = 64, };
-
     typedef std::vector<SNearbyAgent>    NearbyAgents;
     typedef std::vector<SNearbyObstacle> NearbyObstacles;
     typedef std::vector<SConstraintLine> ConstraintLines;
@@ -159,11 +159,11 @@ private:
 
     bool   ClipPolygon(const Vec2* polygon, size_t vertexCount, const SConstraintLine& line, Vec2* output,
         size_t* outputVertexCount) const;
-    size_t ComputeFeasibleArea(const SConstraintLine* lines, size_t lineCount, float radius, Vec2* feasibleArea) const;
-    bool   ClipVelocityByFeasibleArea(const Vec2& velocity, Vec2* feasibleArea, size_t vertexCount, Vec2& output) const;
+    size_t ComputeFeasibleArea(const SConstraintLine* lines, size_t lineCount, float radius, const Vec2*& feasibleArea);
+    bool   ClipVelocityByFeasibleArea(const Vec2& velocity, const Vec2* feasibleArea, size_t vertexCount, Vec2& output) const;
 
-    size_t ComputeOptimalAvoidanceVelocity(Vec2* feasibleArea, size_t vertexCount, const SAgentParams& agent,
-        const float minSpeed, const float maxSpeed, SCandidateVelocity* output) const;
+    size_t ComputeOptimalAvoidanceVelocity(const Vec2* feasibleArea, size_t vertexCount, const SAgentParams& agent,
+        const float minSpeed, const float maxSpeed, SCandidateVelocity*& output);
 
     Vec2 ClampSpeedWithNavigationMesh(const SNavigationProperties& agentNavProperties, const Vec3& agentPosition, const Vec3& currentVelocity, const Vec2& velocityToClamp) const;
     bool FindFirstWalkableVelocity(AgentID agentID, SCandidateVelocity* candidates, size_t candidateCount,
@@ -184,6 +184,10 @@ private:
     NearbyAgents    m_nearbyAgents;
     NearbyObstacles m_nearbyObstacles;
     ConstraintLines m_constraintLines;
+    Vec2 m_inlineFeasibleAreas[2][kInlineFeasibleAreaVertexCount];
+    SCandidateVelocity m_inlineCandidates[kInlineCandidateCount];
+    std::vector<Vec2> m_overflowFeasibleAreas[2];
+    std::vector<SCandidateVelocity> m_overflowCandidates;
 
     std::vector<SNavigationProperties> m_agentsNavigationProperties;
 

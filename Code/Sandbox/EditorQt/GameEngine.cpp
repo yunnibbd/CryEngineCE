@@ -985,8 +985,19 @@ void CGameEngine::SwitchToInEditor()
 	GetIEditorImpl()->Notify(eNotify_OnEndGameMode);
 }
 
+namespace
+{
+bool IsLevelReadyForGameMode(const CCryEditDoc* pDocument)
+{
+	return pDocument && pDocument->IsDocumentReady() && !pDocument->IsLevelBeingLoaded();
+}
+}
+
 void CGameEngine::RequestSetGameMode(bool inGame)
 {
+	if (inGame && !IsLevelReadyForGameMode(GetIEditorImpl()->GetDocument()))
+		return;
+
 	m_ePendingGameMode = inGame ? ePGM_SwitchToInGame : ePGM_SwitchToInEditor;
 }
 
@@ -995,7 +1006,8 @@ void CGameEngine::SetGameMode(bool bInGame)
 	if (m_bInGameMode == bInGame)
 		return;
 
-	if (!GetIEditorImpl()->GetDocument())
+	const CCryEditDoc* pDocument = GetIEditorImpl()->GetDocument();
+	if (!pDocument || (bInGame && !IsLevelReadyForGameMode(pDocument)))
 		return;
 
 	LOADING_TIME_PROFILE_AUTO_SESSION(bInGame ? "SetGameModeGame" : "SetGameModeEditor");
@@ -1633,6 +1645,7 @@ void CGameEngine::OnEditorNotifyEvent(EEditorNotifyEvent event)
 		{
 			CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "CGameEngine::OnEditorNotifyEvent() OnClearLevelContents");
 
+			m_ePendingGameMode = ePGM_NotPending;
 			SetGameMode(false);
 
 			if (m_pEditorGame)
@@ -1839,13 +1852,15 @@ void ToggleGameMode()
 		return;
 	}
 
-	if (!GetIEditor()->GetDocument()->IsDocumentReady())
+	const bool inGame = !GetIEditorImpl()->IsInGameMode();
+	if (inGame && !IsLevelReadyForGameMode(GetIEditorImpl()->GetDocument()))
 	{
-		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING, "Please load a level before going into game");
+		if (QAction* pAction = GetIEditorImpl()->GetICommandManager()->GetAction("game.toggle_game_mode"))
+			pAction->setChecked(false);
+
+		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING, "Cannot enter Game Mode until a level has finished loading.");
 		return;
 	}
-
-	bool inGame = !GetIEditorImpl()->IsInGameMode();
 
 	if (inGame)
 	{
