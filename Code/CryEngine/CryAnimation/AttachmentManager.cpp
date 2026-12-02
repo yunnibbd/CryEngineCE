@@ -2548,12 +2548,9 @@ void CAttachmentManager::SAttachedCharacterCache::Erase(IAttachment* pAttachment
 	switch (pAttachmentObject->GetAttachmentType())
 	{
 	case IAttachmentObject::eAttachment_Skeleton:
-	{
-		CRY_ASSERT(!pAttachmentObject->GetICharacterInstance() || m_attachmentCRCToCharacterMap.find(attachmentCRC) != m_attachmentCRCToCharacterMap.end());
-
+		// A binding can be cleared before its pending cache insertion has been processed.
 		QueueErase(attachmentCRC);
-	}
-	break;
+		break;
 	case IAttachmentObject::eAttachment_Entity:
 	{
 		const EntityId entityId = static_cast<CEntityAttachment*>(pAttachmentObject)->GetEntityId();
