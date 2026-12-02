@@ -68,7 +68,11 @@ CHardwareMouse::CHardwareMouse(bool bVisibleByDefault)
 #else
 	, m_allowConfine(true)
 #endif // !defined(_RELEASE)
-	, m_shouldUseSystemCursor(CRY_PLATFORM_MAC != 0)
+#if CRY_PLATFORM_MAC
+	, m_shouldUseSystemCursor(true)
+#else
+	, m_shouldUseSystemCursor(false)
+#endif
 #if CRY_PLATFORM_DESKTOP
 	, m_usingSystemCursor(true)
 #else

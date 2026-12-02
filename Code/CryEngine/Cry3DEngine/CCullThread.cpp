@@ -542,6 +542,11 @@ void CCullThread::PrepareOcclusion()
 		{
 			CRY_PROFILE_SECTION(PROFILE_3DENGINE, "Transfer Previous Frame Z-Buffer");
 			m_Enabled = RASTERIZER.DownLoadHWDepthBuffer(m_NearPlane, m_FarPlane, m_NearestMax, GetCVars()->e_CoverageBufferBias);
+#if CRY_PLATFORM_WEB
+			// A pending readback leaves no depth to reproject for the current view.
+			if (!m_Enabled)
+				RASTERIZER.Clear();
+#endif
 		}
 		else
 			RASTERIZER.Clear();

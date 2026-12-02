@@ -5,33 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
-import re
 from tempfile import TemporaryDirectory
 from threading import Lock
 
 from web_shader_compile import PROFILES, prepare_source, run_compiler, shader_interface, write_effect_tokens
-
-
-def remove_unused_gbuffer_depth(source, staging):
-    """Keep rasterized depth when the exported GBuffer shader only zero-initializes it."""
-    text = source.read_text(encoding="utf-8")
-    if not re.search(r"\bpixout_gbuffer\s+\w+\s*=\s*\(\s*pixout_gbuffer\s*\)\s*0\s*;", text):
-        return source
-    output = re.search(r"\bstruct\s+pixout_gbuffer\s*\{([^{}]*)\}", text)
-    if not output:
-        return source
-    field = re.search(r"\bfloat\s+fDepth\s*:\s*SV_Depth(?:LessEqual|GreaterEqual)?\s*;",
-                      output[1], flags=re.IGNORECASE)
-    if not field:
-        return source
-    start = output.start(1) + field.start()
-    end = output.start(1) + field.end()
-    without_depth = text[:start] + text[end:]
-    if re.search(r"\bfDepth\b", without_depth, flags=re.IGNORECASE):
-        return source
-    adapted = staging / "gbuffer.hlsl"
-    adapted.write_text(without_depth, encoding="utf-8")
-    return adapted
 
 
 def cook_one(variant, output, dxc, converter, publish_lock):
@@ -41,8 +18,6 @@ def cook_one(variant, output, dxc, converter, publish_lock):
     with TemporaryDirectory(prefix="metal-shader-", dir=output.parent) as scratch:
         scratch = Path(scratch)
         hlsl = prepare_source(source, variant, scratch, name)
-        if variant["stage"] == "fragment" and variant["entry"] == "Common_ZPassPS":
-            hlsl = remove_unused_gbuffer_depth(hlsl, scratch)
         spirv = scratch / "shader.spv"
         metal = scratch / "shader.metal"
         bindings = scratch / "bindings.json"

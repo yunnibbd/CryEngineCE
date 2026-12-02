@@ -7,7 +7,37 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
-from web_shader_compile import compile_shaders
+from web_shader_compile import compile_shaders, prepare_source
+
+
+class ShaderPreparationTests(unittest.TestCase):
+    def test_gbuffer_depth_field_requires_a_shader_write(self):
+        prototype = """
+struct pixout_gbuffer {
+    float4 color : SV_Target0;
+    float fDepth : SV_DepthGreaterEqual;
+};
+pixout_gbuffer Common_ZPassPS(float4 position : SV_Position) {
+    pixout_gbuffer output = (pixout_gbuffer)0;
+    output.color = 1.0;
+    DEPTH_WRITE
+    return output;
+}
+"""
+        variant = {"stage": "fragment", "entry": "Common_ZPassPS"}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "cryfx.hlsl"
+            for depth_write in ("", "output.fDepth = position.z;"):
+                with self.subTest(depth_write=depth_write):
+                    source.write_text(prototype.replace("DEPTH_WRITE", depth_write), encoding="utf-8")
+                    adapted = prepare_source(source, variant, root, variant["entry"]).read_text(encoding="utf-8")
+                    self.assertIn("float4 color : SV_Target0;", adapted)
+                    if depth_write:
+                        self.assertIn("float fDepth : SV_Depth;", adapted)
+                        self.assertIn(depth_write, adapted)
+                    else:
+                        self.assertNotIn("SV_Depth", adapted)
 
 
 class ShaderIncrementalTests(unittest.TestCase):

@@ -480,7 +480,6 @@ void CSceneDepthStage::ReadbackLatestData()
 	for (uint32 i = 0; i < kMaxReadbackPasses; ++i)
 	{
 		const uint32 readbackIndex = (oldestReadback - i - 1) % kMaxReadbackPasses;
-		const bool bOldest = oldestReadback == readbackIndex;
 		CTexture* const pTarget = m_pTexLinearDepthReadBack[readbackIndex];
 		SReadback& readback = m_readback[readbackIndex];
 
@@ -488,7 +487,13 @@ void CSceneDepthStage::ReadbackLatestData()
 		{
 			readback.bCompleted = pTarget->GetDevTexture()->AccessCurrStagingResource(0, false);
 		}
-		if ((readback.bCompleted || (readback.bIssued && bOldest)) && !readback.bReceived)
+#if CRY_RENDERER_WEBGPU
+		// Mapping a WebGPU staging texture is asynchronous, including when the slot is about to be reused.
+		const bool bCanReceive = readback.bCompleted;
+#else
+		const bool bCanReceive = readback.bCompleted || (readback.bIssued && oldestReadback == readbackIndex);
+#endif
+		if (bCanReceive && !readback.bReceived)
 		{
 			receivableIndex = readbackIndex;
 			break;

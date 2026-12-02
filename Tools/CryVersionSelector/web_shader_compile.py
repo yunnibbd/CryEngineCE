@@ -67,6 +67,25 @@ def shader_interface(module):
     return records
 
 
+def remove_unused_gbuffer_depth(text):
+    """Keep rasterized depth when the exported GBuffer shader only zero-initializes it."""
+    if not re.search(r"\bpixout_gbuffer\s+\w+\s*=\s*\(\s*pixout_gbuffer\s*\)\s*0\s*;", text):
+        return text
+    output = re.search(r"\bstruct\s+pixout_gbuffer\s*\{([^{}]*)\}", text)
+    if not output:
+        return text
+    field = re.search(r"\bfloat\s+fDepth\s*:\s*SV_Depth(?:LessEqual|GreaterEqual)?\s*;",
+                      output[1], flags=re.IGNORECASE)
+    if not field:
+        return text
+    start = output.start(1) + field.start()
+    end = output.start(1) + field.end()
+    without_depth = text[:start] + text[end:]
+    if re.search(r"\bfDepth\b", without_depth, flags=re.IGNORECASE):
+        return text
+    return without_depth
+
+
 def prepare_source(source, variant, staging, shader):
     buffers = variant.get("structuredBuffers", [])
     if not isinstance(buffers, list) or any(not isinstance(name, str) or not re.fullmatch(r"\w+", name, re.ASCII) for name in buffers):
@@ -97,6 +116,8 @@ def prepare_source(source, variant, staging, shader):
         if re.search(rf"\b{name}\s*\(", text):
             text = f"#define {name}(x) {expression}\n" + text
     if variant["stage"] == "fragment":
+        if variant["entry"] == "Common_ZPassPS":
+            text = remove_unused_gbuffer_depth(text)
         # WGSL preserves the written depth but has no conservative-depth hint.
         text = re.sub(r"\bSV_Depth(?:Less|Greater)Equal\b", "SV_Depth", text, flags=re.I)
         # Fragment position is a built-in, not an interpolated user varying.
