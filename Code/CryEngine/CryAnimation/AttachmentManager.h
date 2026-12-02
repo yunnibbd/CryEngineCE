@@ -187,8 +187,14 @@ private:
 		void RemoveEntityCharactersFromCache(EntityId entityId);
 		void UpdateEntityCharactersInCache(IEntity* pEntity);
 
+		struct SEntityAttachment
+		{
+			const IAttachment* pAttachment;
+			uint32 attachmentCRC;
+		};
+
 		std::unordered_multimap<uint32, CCharInstance*> m_attachmentCRCToCharacterMap;
-		std::unordered_map<EntityId, uint32> m_entityToAttachmentCRCMap;
+		std::unordered_map<EntityId, SEntityAttachment> m_entityAttachments;
 		std::vector<CCharInstance*> m_charactersCache;
 
 		struct SCommand 
