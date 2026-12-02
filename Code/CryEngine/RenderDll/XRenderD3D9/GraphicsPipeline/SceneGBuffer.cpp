@@ -87,10 +87,17 @@ bool CSceneGBufferStage::CreatePipelineState(const SGraphicsPipelineStateDescrip
 
 	CShader* pShader = static_cast<CShader*>(desc.shaderItem.m_pShader);
 	CShaderResources* pRes = static_cast<CShaderResources*>(desc.shaderItem.m_pShaderResources);
-	if (pRes->IsTransparent() && !(pShader->m_Flags2 & EF2_HAIR))
-		return true;
-
 	const uint64 objectFlags = desc.objectFlags;
+	const bool isDecal = (objectFlags & FOB_DECAL) || (pShader->GetFlags() & EF_DECAL);
+	if (pRes->IsTransparent() && !(pShader->m_Flags2 & EF2_HAIR))
+	{
+#if CRY_PLATFORM_WEB
+		// The decal overlay blends material opacity into the G-buffer.
+		if (!isDecal || passID == ePass_DepthBufferFill)
+#endif
+			return true;
+	}
+
 	CSceneRenderPass* pSceneRenderPass = (passID == ePass_DepthBufferFill) ? &m_depthPrepass : &m_opaquePass;
 
 	// Enable stencil for vis area and dynamic object markup
@@ -121,7 +128,7 @@ bool CSceneGBufferStage::CreatePipelineState(const SGraphicsPipelineStateDescrip
 			pSceneRenderPass = &m_opaqueVelocityPass;
 		}
 
-		if ((objectFlags & FOB_DECAL) || (objectFlags & FOB_TERRAIN_LAYER) || (((CShader*)desc.shaderItem.m_pShader)->GetFlags() & EF_DECAL))
+		if (isDecal || (objectFlags & FOB_TERRAIN_LAYER))
 		{
 			// Shouldn't this be EQUAL for DECAL and LEQUAL for TERRAIN?
 			psoDesc.m_RenderState = (psoDesc.m_RenderState & ~(GS_BLEND_MASK | GS_DEPTHWRITE | GS_DEPTHFUNC_MASK));

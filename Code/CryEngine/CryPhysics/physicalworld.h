@@ -335,8 +335,31 @@ struct SEntityGrid : public CPhysicalPlaceholder, grid {
 		imask &= -bHasPODGrid & ~pmask;
 		return pcell0 + ((ix&7)+((iy&7)<<3) & imask);
 	}
+#if CRY_PLATFORM_WEB
+	// Keep component access within the Vec3 object when converting grid bounds.
+	Vec3 vecToGrid(const Vec3& src) const
+	{
+		switch (iup)
+		{
+		case 0: return Vec3(src.y, src.z, src.x);
+		case 1: return Vec3(src.z, src.x, src.y);
+		default: return src;
+		}
+	}
+
+	Vec3 vecFromGrid(const Vec3& src) const
+	{
+		switch (iup)
+		{
+		case 0: return Vec3(src.z, src.x, src.y);
+		case 1: return Vec3(src.y, src.z, src.x);
+		default: return src;
+		}
+	}
+#else
 	Vec3 vecToGrid(const Vec3& src) const { return src.GetPermutated(iup); }
 	Vec3 vecFromGrid(const Vec3& src) const { return src.GetPermutated(iup^1^iup>>1); }
+#endif
 	void BBoxToGrid(const Vec3& ptmin, const Vec3& ptmax, Vec3* dst) const {	dst[0]=vecToGrid(ptmin-origin); dst[1]=vecToGrid(ptmax-origin); }
 	void BBoxFromGrid(const Vec3& ptmin, const Vec3& ptmax, Vec3* dst) const {	dst[0]=vecFromGrid(ptmin)+origin; dst[1]=vecFromGrid(ptmax)+origin; }
 };

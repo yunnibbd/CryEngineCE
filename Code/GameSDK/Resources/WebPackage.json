@@ -15,7 +15,7 @@
       "dependencies": ["menu"],
       "assets": [
         "gamesdk/GameData.pak", "gamesdk/animations.pak", "gamesdk/Textures-part1.pak",
-        "gamesdk/WebPlayer.pak", "gamesdk/WebWeapons.pak", "gamesdk/WebEffects.pak"
+        "gamesdk/WebPlayer.pak", "gamesdk/WebWeapons.pak", "gamesdk/WebEffects.pak", "gamesdk/WebImpactTextures.pak"
       ]
     },
     "testlevel": {
@@ -24,6 +24,14 @@
         "gamesdk/levels/testlevel/level.pak", "gamesdk/levels/testlevel/terraintexture.pak",
         "gamesdk/levels/testlevel/filelist.xml", "gamesdk/WebTestObjects0.pak",
         "gamesdk/WebTestObjects1.pak", "gamesdk/WebTestTextures.pak"
+      ]
+    },
+    "airfield": {
+      "dependencies": ["gameplay"],
+      "assets": [
+        "gamesdk/levels/multiplayer/airfield/level.pak", "gamesdk/levels/multiplayer/airfield/terraintexture.pak",
+        "gamesdk/levels/multiplayer/airfield/filelist.xml", "gamesdk/WebAirfieldObjects0.pak",
+        "gamesdk/WebAirfieldObjects1.pak", "gamesdk/WebAirfieldTextures.pak"
       ]
     },
     "woodland": {
@@ -45,6 +53,7 @@
   },
   "levels": {
     "gamesdk/levels/testlevel": "testlevel",
+    "gamesdk/levels/multiplayer/airfield": "airfield",
     "gamesdk/levels/singleplayer/woodland": "woodland",
     "gamesdk/levels/_testmaps/particle_showcase": "particle_showcase"
   },
@@ -63,9 +72,28 @@
       "members": ["textures/sprites/*", "textures/lights/*", "textures/clouds/*", "textures/skys/*",
                   "textures/colorcharts/*", "textures/defaults/*", "textures/detail_bumpmaps/*"]
     },
+    "gamesdk/WebImpactTextures.pak": {
+      "source": "gamesdk/Textures-part0.pak",
+      "members": ["textures/decals/explo_decal.dds*",
+                  "textures/decals/blood/human_body.dds*", "textures/decals/blood/human_body_ddna.dds*",
+                  "textures/decals/concrete/concrete_broken_02_ddna.dds*", "textures/decals/concrete/concrete_broken_02_diff.dds*",
+                  "textures/decals/concrete/concrete_ddna.dds*", "textures/decals/concrete/concrete_diff.dds*",
+                  "textures/decals/concrete/crack_concrete_01_ddna.dds*", "textures/decals/concrete/crack_concrete_01_diff.dds*",
+                  "textures/decals/dirt/ground.dds*", "textures/decals/dirt/terrain_soil.dds*", "textures/decals/dirt/terrain_soil_ddna.dds*",
+                  "textures/decals/glass/glass_b.dds*", "textures/decals/glass/glass_b_ddn.dds*",
+                  "textures/decals/ice/ice.dds*", "textures/decals/ice/ice_ddn.dds*",
+                  "textures/decals/metal/metal_tin.dds*", "textures/decals/metal/metal_tin_ddna.dds*",
+                  "textures/decals/rock/rock_hard_ddna.dds*", "textures/decals/rock/rock_hard_diff.dds*",
+                  "textures/decals/rock/rock_sandy_ddna.dds*", "textures/decals/rock/rock_sandy_diff.dds*",
+                  "textures/decals/snow/snow_melt.dds*", "textures/decals/snow/snow_melt_ddna.dds*",
+                  "textures/decals/wood/wood_planks.dds*", "textures/decals/wood/wood_planks_ddna.dds*"]
+    },
     "gamesdk/WebTestObjects0.pak": {"source": "gamesdk/objects-part0.pak", "levelResourceList": "gamesdk/levels/testlevel/level.pak"},
     "gamesdk/WebTestObjects1.pak": {"source": "gamesdk/objects-part1.pak", "levelResourceList": "gamesdk/levels/testlevel/level.pak"},
     "gamesdk/WebTestTextures.pak": {"source": "gamesdk/Textures-part0.pak", "levelResourceList": "gamesdk/levels/testlevel/level.pak"},
+    "gamesdk/WebAirfieldObjects0.pak": {"source": "gamesdk/objects-part0.pak", "levelResourceList": "gamesdk/levels/multiplayer/airfield/level.pak"},
+    "gamesdk/WebAirfieldObjects1.pak": {"source": "gamesdk/objects-part1.pak", "levelResourceList": "gamesdk/levels/multiplayer/airfield/level.pak"},
+    "gamesdk/WebAirfieldTextures.pak": {"source": "gamesdk/Textures-part0.pak", "levelResourceList": "gamesdk/levels/multiplayer/airfield/level.pak"},
     "gamesdk/WebWoodlandObjects0.pak": {"source": "gamesdk/objects-part0.pak", "levelResourceList": "gamesdk/levels/singleplayer/woodland/level.pak"},
     "gamesdk/WebWoodlandObjects1.pak": {"source": "gamesdk/objects-part1.pak", "levelResourceList": "gamesdk/levels/singleplayer/woodland/level.pak"},
     "gamesdk/WebWoodlandTextures.pak": {"source": "gamesdk/Textures-part0.pak", "levelResourceList": "gamesdk/levels/singleplayer/woodland/level.pak"},

@@ -69,7 +69,7 @@ To read a project save opened through CryPak, pass `ICryPak::FOPEN_ONDISK` when 
 
 The layout uses resource paths relative to the cooked directory. Its `levels` keys identify cooked level directories. Each referenced group must include the corresponding `level.pak`, directly or through a dependency.
 
-The GameSDK layout in `Code/GameSDK/Resources/WebPackage.json` includes Testlevel, Woodland and Particle Showcase. It mounts the menu and HUD projection meshes at startup and fetches shared gameplay assets and the selected level on demand. Set `CRY_WEB_RESIDENT_BUDGET` to 1610612736 bytes for this layout.
+The GameSDK layout in `Code/GameSDK/Resources/WebPackage.json` includes Testlevel, Woodland, Particle Showcase and Airfield. It mounts the menu and HUD projection meshes at startup and fetches shared gameplay assets and the selected level on demand. The Web single-player menu opens Airfield for offline play. Set `CRY_WEB_RESIDENT_BUDGET` to 1610612736 bytes for this layout.
 
 ```json
 {
