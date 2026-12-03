@@ -114,6 +114,24 @@ void CSDLMouse::Update(bool focus)
 		gEnv->pLog->LogError("SDL_GETEVENT error: %s", SDL_GetError());
 		return;
 	}
+
+#if CRY_PLATFORM_WEB
+	// SDL reports window coordinates, while the hardware cursor and UI use overlay pixels.
+	Vec2 overlayScale(1.0f, 1.0f);
+	if (nEvents > 0 && !m_bGrabInput && m_pRenderer)
+	{
+		if (SDL_Window* pWindow = GetWindow())
+		{
+			int width, height;
+			SDL_GetWindowSize(pWindow, &width, &height);
+			const int overlayWidth = m_pRenderer->GetOverlayWidth();
+			const int overlayHeight = m_pRenderer->GetOverlayHeight();
+			if (width > 0 && height > 0 && overlayWidth > 0 && overlayHeight > 0)
+				overlayScale = Vec2(static_cast<float>(overlayWidth) / width, static_cast<float>(overlayHeight) / height);
+		}
+	}
+#endif
+
 	for (int i = 0; i < nEvents; ++i)
 	{
 		const bool hasHardwareMouse = (gEnv && gEnv->pHardwareMouse);
@@ -124,6 +142,12 @@ void CSDLMouse::Update(bool focus)
 			pSymbol = DevSpecIdToSymbol((uint32)MOUSE_SYM(buttonEvent->button));
 			if (pSymbol == NULL)
 				continue;
+			int x = buttonEvent->x;
+			int y = buttonEvent->y;
+#if CRY_PLATFORM_WEB
+			x = static_cast<int>(x * overlayScale.x);
+			y = static_cast<int>(y * overlayScale.y);
+#endif
 			if (type == SDL_MOUSEBUTTONDOWN)
 			{
 				pSymbol->state = eIS_Pressed;
@@ -149,7 +173,7 @@ void CSDLMouse::Update(bool focus)
 						mouseEvent = HARDWAREMOUSEEVENT_RBUTTONDOWN;
 						break;
 					}
-					gEnv->pHardwareMouse->Event(buttonEvent->x, buttonEvent->y, mouseEvent);
+					gEnv->pHardwareMouse->Event(x, y, mouseEvent);
 				}
 			}
 			else
@@ -174,7 +198,7 @@ void CSDLMouse::Update(bool focus)
 						mouseEvent = HARDWAREMOUSEEVENT_RBUTTONUP;
 						break;
 					}
-					gEnv->pHardwareMouse->Event(buttonEvent->x, buttonEvent->y, mouseEvent);
+					gEnv->pHardwareMouse->Event(x, y, mouseEvent);
 				}
 			}
 		}
@@ -236,7 +260,13 @@ void CSDLMouse::Update(bool focus)
 			if (hasHardwareMouse)
 			{
 				//gEnv->pHardwareMouse->Event(motionEvent->x, motionEvent->y, HARDWAREMOUSEEVENT_MOVE);
-				gEnv->pHardwareMouse->SetHardwareMousePosition((float)motionEvent->x, (float)motionEvent->y);
+				float x = static_cast<float>(motionEvent->x);
+				float y = static_cast<float>(motionEvent->y);
+#if CRY_PLATFORM_WEB
+				x *= overlayScale.x;
+				y *= overlayScale.y;
+#endif
+				gEnv->pHardwareMouse->SetHardwareMousePosition(x, y);
 			}
 		}
 		else if (type == SDL_MOUSEWHEEL)

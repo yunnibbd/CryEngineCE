@@ -86,6 +86,7 @@
 		}
 	};
 
+	canvas.addEventListener('contextmenu', event => event.preventDefault());
 	canvas.addEventListener('mousedown', () => {
 		if (capture && document.pointerLockElement !== canvas)
 			Module['_CryWebMouseCapture'](1);
