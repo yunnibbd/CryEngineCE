@@ -61,8 +61,8 @@ public:
 
 	static inline bool    IsSeparateVolumeListGen()
 	{
-#if CRY_RENDERER_WEBGPU
-		// WGSL has no early depth test for fragment storage writes. Use the compute light culler.
+#if CRY_RENDERER_WEBGPU || CRY_RENDERER_METAL
+		// The portable shaders provide light culling in the tiled shading compute pass.
 		return false;
 #else
 		return CRendererCVars::CV_r_DeferredShadingTiled == CTiledShadingStage::eDeferredMode_2Pass || CRendererCVars::CV_r_GraphicsPipelineMobile;

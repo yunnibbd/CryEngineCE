@@ -5,10 +5,54 @@ from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 from pathlib import Path
+import re
 from tempfile import TemporaryDirectory
 from threading import Lock
 
 from web_shader_compile import PROFILES, prepare_source, run_compiler, shader_interface, write_effect_tokens
+
+
+def publish_shader_file(source, output, permutation):
+    label = re.match(r"([a-zA-Z0-9_.$-]+)/([a-zA-Z0-9_.$-]+)/", permutation)
+    if not label:
+        source.replace(output / source.name)
+        return source.name
+
+    effect, entry = label.groups()
+    stem = entry if entry.lower().startswith(effect.lower()) else f"{effect}@{entry}"
+    masks = re.findall(r"\((rt|mdv|md|gl|pss|lt)([0-9a-f]+)\)", permutation[label.end():])
+    variant_stem = stem + "".join(f"({kind.upper()}{value})" for kind, value in masks if int(value, 16))
+    name = stem
+    number = 1
+    contents = source.read_bytes()
+    while True:
+        destination = output / f"{name}{source.suffix}"
+        try:
+            with destination.open("xb") as product:
+                product.write(contents)
+            return destination.name
+        except FileExistsError:
+            if destination.is_file() and destination.read_bytes() == contents:
+                return destination.name
+        # An existing index can still reference an older program with this name.
+        if name == stem and variant_stem != stem:
+            name = variant_stem
+        else:
+            number += 1
+            name = f"{variant_stem}-{number}"
+
+
+def publish_shader_files(shaders, staging, output):
+    published = {}
+    for permutation, shader in sorted(shaders.items()):
+        for field in ("file", "interface"):
+            name = shader[field]
+            if name not in published:
+                source = staging / name
+                if source.name != name or not source.is_file():
+                    continue
+                published[name] = publish_shader_file(source, output, permutation)
+            shader[field] = published[name]
 
 
 def cook_one(variant, output, dxc, converter, publish_lock):
@@ -64,13 +108,14 @@ def link_libraries(index, jobs):
             run_compiler("xcrun", ["--sdk", "macosx", "metal", "-std=metal3.1", "-O2",
                                    "-fpreserve-invariance", source, "-o", binary], name)
             filename = hashlib.sha256(binary.read_bytes()).hexdigest() + ".metallib"
-            binary.replace(index.parent / filename)
+            binary.replace(scratch / filename)
             return name, filename
 
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             binaries = dict(pool.map(compile_module, modules))
         for variant in variants:
             variant["file"] = binaries[variant["file"]]
+        publish_shader_files(data["shaders"], scratch, index.parent)
         staged = scratch / index.name
         staged.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
         staged.replace(index)
@@ -104,23 +149,31 @@ def main():
     shaders = {}
     failures = []
     publish_lock = Lock()
-    with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        futures = [pool.submit(cook_one, variant, args.output, args.dxc, args.converter, publish_lock) for variant in variants]
-        for future in futures:
-            try:
-                name, product = future.result()
-            except (OSError, ValueError) as error:
-                failures.append(str(error))
-                continue
-            shaders[name] = product
+    with TemporaryDirectory(prefix="metal-cook-", dir=args.output) as temporary:
+        staging = Path(temporary)
+        with ThreadPoolExecutor(max_workers=args.jobs) as pool:
+            futures = [pool.submit(cook_one, variant, staging, args.dxc, args.converter, publish_lock) for variant in variants]
+            for future in futures:
+                try:
+                    name, product = future.result()
+                except (OSError, ValueError) as error:
+                    failures.append(str(error))
+                    continue
+                shaders[name] = product
+        publish_shader_files(shaders, staging, args.output)
+
+        index = {"version": 1, "shaders": shaders}
+        if "cryfxTokenDirectory" in manifest:
+            directory = (args.manifest.parent / manifest["cryfxTokenDirectory"]).resolve(strict=True)
+            index["effects"] = "metalshaders.pak"
+            effects = staging / index["effects"]
+            write_effect_tokens(directory, effects, "metal")
+            effects.replace(args.output / effects.name)
+        staged_index = staging / "shaders.json"
+        staged_index.write_text(json.dumps(index, sort_keys=True), encoding="utf-8")
+        staged_index.replace(args.output / staged_index.name)
     for failure in failures:
         print(failure)
-    index = {"version": 1, "shaders": shaders}
-    if "cryfxTokenDirectory" in manifest:
-        directory = (args.manifest.parent / manifest["cryfxTokenDirectory"]).resolve(strict=True)
-        index["effects"] = "metalshaders.pak"
-        write_effect_tokens(directory, args.output / index["effects"], "metal")
-    (args.output / "shaders.json").write_text(json.dumps(index, sort_keys=True), encoding="utf-8")
     print(f"Cooked {len(shaders)} Metal shaders, {len(failures)} failed")
     return bool(failures)
 

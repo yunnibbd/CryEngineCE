@@ -91,7 +91,7 @@ bool CSceneGBufferStage::CreatePipelineState(const SGraphicsPipelineStateDescrip
 	const bool isDecal = (objectFlags & FOB_DECAL) || (pShader->GetFlags() & EF_DECAL);
 	if (pRes->IsTransparent() && !(pShader->m_Flags2 & EF2_HAIR))
 	{
-#if CRY_PLATFORM_WEB
+#if CRY_PLATFORM_WEB || CRY_RENDERER_METAL
 		// The decal overlay blends material opacity into the G-buffer.
 		if (!isDecal || passID == ePass_DepthBufferFill)
 #endif

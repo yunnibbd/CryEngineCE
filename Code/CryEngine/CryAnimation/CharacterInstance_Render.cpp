@@ -160,7 +160,9 @@ void CCharInstance::RenderCGA(const struct SRendParams& RendParams, const Matrix
 
 				if (tm34.IsValid())
 				{
-					m_SkeletonPose.m_arrCGAJoints[i].m_CGAObjectInstance->Render(nodeRP, passInfo);
+					// Keep the fixed-argument virtual call distinct from the variadic LogError call on AppleClang.
+					IStatObj* pObject = m_SkeletonPose.m_arrCGAJoints[i].m_CGAObjectInstance.get();
+					pObject->Render(nodeRP, passInfo);
 				}
 				else
 				{

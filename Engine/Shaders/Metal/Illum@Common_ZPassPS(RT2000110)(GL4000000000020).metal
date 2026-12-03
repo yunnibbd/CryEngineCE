@@ -1,0 +1,158 @@
+#pragma clang diagnostic ignored "-Wmissing-prototypes"
+#pragma clang diagnostic ignored "-Wmissing-braces"
+
+#include <metal_stdlib>
+#include <simd/simd.h>
+
+using namespace metal;
+
+template<typename T, size_t Num>
+struct spvUnsafeArray
+{
+    T elements[Num ? Num : 1];
+    
+    thread T& operator [] (size_t pos) thread
+    {
+        return elements[pos];
+    }
+    constexpr const thread T& operator [] (size_t pos) const thread
+    {
+        return elements[pos];
+    }
+    
+    device T& operator [] (size_t pos) device
+    {
+        return elements[pos];
+    }
+    constexpr const device T& operator [] (size_t pos) const device
+    {
+        return elements[pos];
+    }
+    
+    constexpr const constant T& operator [] (size_t pos) const constant
+    {
+        return elements[pos];
+    }
+    
+    threadgroup T& operator [] (size_t pos) threadgroup
+    {
+        return elements[pos];
+    }
+    constexpr const threadgroup T& operator [] (size_t pos) const threadgroup
+    {
+        return elements[pos];
+    }
+};
+
+struct type_PER_MATERIAL
+{
+    char _m0_pad[448];
+    float4 MatDifColor;
+    float4 MatSpecColor;
+    char _m2_pad[128];
+    float3 _0bendDetailFrequency_1bendDetailLeafAmplitude_2bendDetailBranchAmplitude_3;
+    char _m3_pad[48];
+    float _0EmittanceMapGamma_1_2_3;
+    char _m4_pad[88];
+    float2 _0_1SSSIndex_2_3;
+};
+
+struct type_CBPerDraw
+{
+    float3x4 CD_WorldMatrix;
+    float3x4 CD_PrevWorldMatrix;
+    float4 CD_CustomData;
+    float4 CD_CustomData1;
+    float4 CD_CustomData2;
+};
+
+constant float3 _97 = {};
+constant float4 _99 = {};
+
+constant spvUnsafeArray<float, 4> _86 = spvUnsafeArray<float, 4>({ 0.0, 0.75, 0.1875, 0.9375 });
+constant spvUnsafeArray<float, 4> _87 = spvUnsafeArray<float, 4>({ 0.5, 0.25, 0.6875, 0.4375 });
+constant spvUnsafeArray<float, 4> _88 = spvUnsafeArray<float, 4>({ 0.125, 0.875, 0.0625, 0.8125 });
+constant spvUnsafeArray<float, 4> _89 = spvUnsafeArray<float, 4>({ 0.625, 0.375, 0.5625, 0.3125 });
+constant spvUnsafeArray<spvUnsafeArray<float, 4>, 4> _90 = spvUnsafeArray<spvUnsafeArray<float, 4>, 4>({ spvUnsafeArray<float, 4>({ 0.0, 0.75, 0.1875, 0.9375 }), spvUnsafeArray<float, 4>({ 0.5, 0.25, 0.6875, 0.4375 }), spvUnsafeArray<float, 4>({ 0.125, 0.875, 0.0625, 0.8125 }), spvUnsafeArray<float, 4>({ 0.625, 0.375, 0.5625, 0.3125 }) });
+
+struct Common_ZPassPS_out
+{
+    float4 out_var_SV_Target0 [[color(0)]];
+    float4 out_var_SV_Target1 [[color(1)]];
+    float4 out_var_SV_Target2 [[color(2)]];
+};
+
+struct Common_ZPassPS_in
+{
+    float4 in_var_TEXCOORD0 [[user(locn0)]];
+    float4 in_var_TEXCOORD1 [[user(locn1)]];
+    float4 in_var_TEXCOORD2 [[user(locn2)]];
+    float4 in_var_TEXCOORD3 [[user(locn3)]];
+};
+
+fragment Common_ZPassPS_out Common_ZPassPS(Common_ZPassPS_in in [[stage_in]], constant type_PER_MATERIAL& PER_MATERIAL [[buffer(0)]], constant type_CBPerDraw& CBPerDraw [[buffer(1)]], texture2d<float> normalsTex [[texture(0)]], texture2d<float> smoothnessTex [[texture(1)]], texture2d<float> diffuseTex [[texture(2)]], sampler ssMaterialTrilinear [[sampler(0)]], sampler ssMaterialAnisoHigh [[sampler(1)]], float4 gl_FragCoord [[position]], bool gl_FrontFacing [[front_facing]])
+{
+    Common_ZPassPS_out out = {};
+    if ((diffuseTex.sample(ssMaterialAnisoHigh, in.in_var_TEXCOORD0.xy).w - in.in_var_TEXCOORD3.w) < 0.0)
+    {
+        discard_fragment();
+    }
+    int2 _128 = int2(gl_FragCoord.xy);
+    if ((float((CBPerDraw.CD_CustomData.w > 0.0) ? 1 : (-1)) * (_90[_128.y & 3][_128.x & 3] - abs(CBPerDraw.CD_CustomData.w))) < 0.0)
+    {
+        discard_fragment();
+    }
+    float4 _147 = normalsTex.sample(ssMaterialAnisoHigh, in.in_var_TEXCOORD0.xy);
+    float3 _148 = float3(_147.y, _147.x, _97.z);
+    float2 _149 = _147.yx;
+    _148.z = sqrt(fast::clamp(1.0 + dot(_149, -_149), 0.0, 1.0));
+    int _182 = int(PER_MATERIAL._0_1SSSIndex_2_3.y != 0.0);
+    float3 _184 = (fast::normalize(float3x3(in.in_var_TEXCOORD1.xyz, in.in_var_TEXCOORD2.xyz, in.in_var_TEXCOORD3.xyz * (gl_FrontFacing ? 1.0 : (-1.0))) * _148) * 0.5) + float3(0.5);
+    float4 _185 = float4(_184.x, _184.y, _184.z, float4(0.0).w);
+    _185.w = 0.0;
+    float3 _187 = sqrt(diffuseTex.sample(ssMaterialAnisoHigh, in.in_var_TEXCOORD0.xy).xyz * PER_MATERIAL.MatDifColor.xyz);
+    float4 _188 = float4(_187.x, _187.y, _187.z, float4(0.0).w);
+    _188.w = 0.0;
+    float4 _190;
+    _190.x = PER_MATERIAL.MatSpecColor.w * smoothnessTex.sample(ssMaterialTrilinear, in.in_var_TEXCOORD0.xy).x;
+    float3 _191 = sqrt(PER_MATERIAL.MatSpecColor.xyz);
+    float3 _199 = float3(dot(float3(0.2989999949932098388671875, 0.58700001239776611328125, 0.114000000059604644775390625), _191), (dot(float3(-0.16869999468326568603515625, -0.33120000362396240234375, 0.5), _191) * 0.4980392158031463623046875) + 0.4980392158031463623046875, (dot(float3(0.5, -0.4185999929904937744140625, -0.081299997866153717041015625), _191) * 0.4980392158031463623046875) + 0.4980392158031463623046875);
+    float4 _200 = float4(_190.x, _199.x, _199.y, _199.z);
+    float4 _217;
+    float4 _218;
+    float4 _219;
+    if (_182 == 1)
+    {
+        float4 _214 = _188;
+        _214.w = (fract(PER_MATERIAL._0_1SSSIndex_2_3.y) > 0.00999999977648258209228515625) ? (PER_MATERIAL._0_1SSSIndex_2_3.y * 0.2502443790435791015625) : 0.0;
+        float4 _215 = _185;
+        _215.w = 0.0;
+        _217 = _214;
+        _218 = float4(_200.x, _200.y, float3(0.0, 0.4980392158031463623046875, 0.4980392158031463623046875).y, float3(0.0, 0.4980392158031463623046875, 0.4980392158031463623046875).z);
+        _219 = _215;
+    }
+    else
+    {
+        float4 _209;
+        if (_182 == 2)
+        {
+            float4 _208 = _200;
+            _208.z = 0.4980392158031463623046875;
+            _209 = _208;
+        }
+        else
+        {
+            _209 = _200;
+        }
+        _217 = _188;
+        _218 = _209;
+        _219 = _185;
+    }
+    float4 _225 = _219;
+    _225.w = (float(_182) + (_219.w * 0.99609375)) * 0.2502443790435791015625;
+    out.out_var_SV_Target0 = _225;
+    out.out_var_SV_Target1 = _217;
+    out.out_var_SV_Target2 = _218;
+    return out;
+}
+
