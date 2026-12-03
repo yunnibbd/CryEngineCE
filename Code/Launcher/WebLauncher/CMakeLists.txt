@@ -16,40 +16,49 @@ if(COMMAND cry_add_web_build_target)
 	return()
 endif()
 
-CryLauncher(WebLauncher SOLUTION_FOLDER "Launcher")
-set_target_properties(WebLauncher PROPERTIES SUFFIX ".html")
-target_link_libraries(WebLauncher PRIVATE SDL2 freetype)
-if(AUDIO_SDL_MIXER)
-	target_link_libraries(WebLauncher PRIVATE sdl_mixer)
-endif()
-target_link_options(WebLauncher PRIVATE
-	"SHELL:--pre-js \"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js\""
-	"SHELL:--pre-js \"${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js\""
-	"SHELL:--shell-file \"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html\""
-	"-sEXPORTED_RUNTIME_METHODS=ccall"
-	"-sFORCE_FILESYSTEM=1"
-	"-lidbfs.js"
-	"-sALLOW_MEMORY_GROWTH=1"
-	"-sJSPI=1"
-	"-sSTACK_SIZE=2097152"
-)
-set_property(TARGET WebLauncher APPEND PROPERTY LINK_DEPENDS
-	"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js" "${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js"
-	"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html")
-if(NOT CMAKE_CONFIGURATION_TYPES)
-	# Ninja must relink when an Emscripten output is missing even if the HTML still exists.
-	set(web_launcher_byproducts
-		"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${OPTION_LAUNCHER_EXECUTABLE}.wasm"
-		"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${OPTION_LAUNCHER_EXECUTABLE}.js"
-		"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/AssetWorker.js")
-endif()
-add_custom_command(TARGET WebLauncher POST_BUILD
-	COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js"
-		"$<TARGET_FILE_DIR:WebLauncher>/AssetWorker.js"
-	BYPRODUCTS ${web_launcher_byproducts}
-	VERBATIM
-)
-set_property(TARGET WebLauncher APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js")
+function(add_web_launcher target output_name output_directory)
+	set(OPTION_LAUNCHER_EXECUTABLE "${output_name}")
+	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${output_directory}")
+	CryLauncher(${target} SOLUTION_FOLDER "Launcher")
+	set_target_properties(${target} PROPERTIES SUFFIX ".html")
+	target_link_libraries(${target} PRIVATE SDL2 freetype)
+	if(AUDIO_SDL_MIXER)
+		target_link_libraries(${target} PRIVATE sdl_mixer)
+	endif()
+	target_link_options(${target} PRIVATE
+		"SHELL:--pre-js \"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js\""
+		"SHELL:--pre-js \"${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js\""
+		"SHELL:--shell-file \"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html\""
+		"-sEXPORTED_RUNTIME_METHODS=ccall"
+		"-sFORCE_FILESYSTEM=1"
+		"-lidbfs.js"
+		"-sALLOW_MEMORY_GROWTH=1"
+		"-sJSPI=1"
+		"-sSTACK_SIZE=2097152"
+		${ARGN}
+	)
+	set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+		"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js" "${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js"
+		"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html" "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js")
+	if(NOT CMAKE_CONFIGURATION_TYPES)
+		# Ninja must relink when an Emscripten output is missing even if the HTML still exists.
+		set(web_launcher_byproducts
+			"${output_directory}/${OPTION_LAUNCHER_EXECUTABLE}.wasm"
+			"${output_directory}/${OPTION_LAUNCHER_EXECUTABLE}.js"
+			"${output_directory}/AssetWorker.js")
+	endif()
+	add_custom_command(TARGET ${target} POST_BUILD
+		COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js"
+			"$<TARGET_FILE_DIR:${target}>/AssetWorker.js"
+		BYPRODUCTS ${web_launcher_byproducts}
+		VERBATIM
+	)
+endfunction()
+
+add_web_launcher(WebLauncher "${OPTION_LAUNCHER_EXECUTABLE}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
+# Link the same 64-bit engine libraries with Wasm32 memory and table indices for browsers without Memory64.
+add_web_launcher(WebLauncherWasm32 "${OPTION_LAUNCHER_EXECUTABLE}-wasm32"
+	"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/wasm32" "-sMEMORY64=2")
 
 set(CRY_WEB_COOKED_RESOURCES "" CACHE PATH "Directory containing the cooked project resources")
 set(CRY_WEB_PACKAGE_LAYOUT "" CACHE FILEPATH "Resource group layout for the Web package")
@@ -103,6 +112,7 @@ function(add_web_package_target target)
 	add_custom_target(${target}
 		COMMAND "${Python3_EXECUTABLE}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py"
 			--launcher "$<TARGET_FILE:WebLauncher>"
+			--wasm32-launcher "$<TARGET_FILE:WebLauncherWasm32>"
 			--resources "${CRY_WEB_COOKED_RESOURCES}"
 			--layout "${CRY_WEB_PACKAGE_LAYOUT}"
 			--startup-budget "${CRY_WEB_STARTUP_BUDGET}"
@@ -112,7 +122,7 @@ function(add_web_package_target target)
 			${ARGN}
 			--output "${CMAKE_BINARY_DIR}/WebPackage"
 			${web_package_shaders}
-		DEPENDS WebLauncher
+		DEPENDS WebLauncher WebLauncherWasm32
 		VERBATIM
 	)
 	if(TARGET WebShaders)

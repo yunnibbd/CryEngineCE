@@ -97,6 +97,42 @@ class WebCompressionTests(unittest.TestCase):
                 packages.append(references)
             self.assertEqual(len(packages[0] & packages[1]), 3)
 
+    def test_versioned_package_shares_manifest_and_keeps_runtime_pairs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            launcher = root / "GameLauncher.html"
+            launcher.write_text('<meta name=cry-web-package content=1>'
+                                '<script>var Module={};</script><script async src=GameLauncher.js></script>', encoding="utf-8")
+            fallback = root / "GameLauncher-wasm32.html"
+            fallback.touch()
+            files = {
+                "GameLauncher.js": b"wasm64 javascript",
+                "GameLauncher.wasm": b"wasm64 binary",
+                "GameLauncher-wasm32.js": b"wasm32 javascript",
+                "GameLauncher-wasm32.wasm": b"wasm32 binary",
+                "AssetWorker.js": b"shared worker",
+            }
+            for name, data in files.items():
+                (root / name).write_bytes(data)
+            output = root / "site"
+            output.mkdir()
+            manifest = b'{"version":1}'
+            write_launcher(launcher, output, ".gz", gzip.compress, manifest, fallback)
+            html = (output / "index.html").read_text(encoding="utf-8")
+            self.assertNotIn("<script async src=", html)
+            runtimes = json.loads(re.search(r"\}\)\((\{[^\n]+\})\);</script>", html)[1])
+            for runtime, stem in (("wasm64", launcher.stem), ("wasm32", fallback.stem)):
+                self.assertEqual(runtimes[runtime]["wasmName"], stem + ".wasm")
+                for field, extension in (("script", ".js"), ("wasm", ".wasm")):
+                    asset = output / (runtimes[runtime][field] + ".gz")
+                    self.assertEqual(gzip.decompress(asset.read_bytes()), files[stem + extension])
+            shared = [
+                gzip.decompress(path.read_bytes()) for path in (output / "assets").iterdir()
+                if path.name.endswith(".json.gz") or path.stem.endswith(".js")
+            ]
+            self.assertEqual(shared.count(manifest), 1)
+            self.assertEqual(shared.count(files["AssetWorker.js"]), 1)
+
     def check_package(self, mode, suffix, decode):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

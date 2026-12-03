@@ -1,10 +1,12 @@
 # WebLauncher
 
-WebLauncher builds the native runtime, game module and CryGameUI into a Wasm64 executable. CrySystem selects the WebGPU renderer at startup. The launcher advances the engine's standard graphics pipeline on the browser animation frame.
+WebLauncher builds the native runtime, game module and CryGameUI for WebAssembly. CrySystem selects the WebGPU renderer at startup. The launcher advances the engine's standard graphics pipeline on the browser animation frame.
 
 Web builds target 921,600 pixels for the 3D scene. Larger windows use the renderer's spatial upscaler, which supports up to 2× scaling on each axis. The browser canvas and pointer coordinates keep their display resolution. Set `r_WebMaxRenderPixels` in the project's console variables to change the budget, or set it to `0` for native resolution. Explicit `r_CustomResWidth` and `r_CustomResHeight` settings take precedence.
 
-The Web build links `CryRenderWebGPU`. Its device and swap chain live in `XRenderD3D9/WebGPU/API`. Device objects, render passes and command lists live in `XRenderD3D9/DeviceManager/WebGPU` alongside the other backends. Both layers use Emdawnwebgpu's C++ API. The browser must support WebGPU, Wasm64, WebAssembly SIMD and JavaScript Promise Integration (JSPI).
+The Web build links `CryRenderWebGPU`. Its device and swap chain live in `XRenderD3D9/WebGPU/API`. Device objects, render passes and command lists live in `XRenderD3D9/DeviceManager/WebGPU` alongside the other backends. Both layers use Emdawnwebgpu's C++ API. The browser must support WebGPU, WebAssembly SIMD and JavaScript Promise Integration (JSPI).
+
+`WebPackage` builds `WebLauncher` and `WebLauncherWasm32` from the same engine libraries. The compatibility launcher uses Emscripten's `-sMEMORY64=2` to keep the 64-bit C++ ABI and emit 32-bit memory and table indices. The package entry page tests the browser's Memory64 support and loads one JavaScript and Wasm pair. Both variants use the same asset worker and resource manifest.
 
 WebGPU defaults to the engine's single G-buffer pass (`r_UseZPass=1`). It writes depth and material attributes together, so alpha-tested foliage and first-person meshes use the same depth samples for visibility and shading. Shadow maps and deferred lighting still run in their own passes.
 
@@ -42,7 +44,7 @@ GameSDK publishes all assets in the cooked `Engine` and `gamesdk` directories. T
 
 Standalone packaging omits the GameSDK canvases and artwork in the engine pak and retains shared UI widgets, styles, materials and fonts. Layouts that predate `fontResources` continue to use the built-in simplified Chinese fallback and the original startup, on-demand and subset profiles.
 
-Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and the two JavaScript files as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
+Serve the contents of the resulting `WebPackage` directory together over HTTPS. The server needs to serve `.wasm` as `application/wasm` and `.js` as JavaScript. The asset worker downloads and verifies each chunk and inflates compressed chunks before mounting them. User data is stored in IndexedDB by deployment origin and directory.
 
 Set the optional modules in the Web CMake build before packaging. The Sandbox Export to Engine workflow produces assets. The selected Web binary determines the supported modules, including modules called by C++ at runtime. New standalone Web builds also default `PLUGIN_DRS`, `PLUGIN_CRYUQS` and `PLUGIN_GAMEPLATFORM` to OFF. Enable the modules the project uses. For Schematyc UQS nodes, enable `PLUGIN_CRYUQS` and `OPTION_UQS_SCHEMATYC_SUPPORT`. Existing CMake caches retain the configured values.
 

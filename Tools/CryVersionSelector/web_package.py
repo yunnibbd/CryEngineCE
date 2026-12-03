@@ -396,37 +396,77 @@ def write_chunks(source, asset_dir, suffix="", encode=None, already_compressed=F
     return {"bytes": size, "chunks": chunks}
 
 
-def write_launcher(launcher, stage, suffix, encode, manifest):
+def write_launcher(launcher, stage, suffix, encode, manifest, wasm32_launcher=None):
     html = launcher.read_text(encoding="utf-8")
     versioned = "cry-web-package" in html
+    if wasm32_launcher is not None and not versioned:
+        raise ValueError("The Wasm32 launcher requires a versioned WebLauncher shell")
     (stage / "assets").mkdir(exist_ok=True)
-    destinations = {}
-    for build_file in (launcher.with_suffix(".js"), launcher.with_suffix(".wasm"), launcher.with_name("AssetWorker.js")):
+
+    def write_build_file(build_file):
         data = build_file.read_bytes()
         path = f"assets/{hashlib.sha256(data).hexdigest()}{build_file.suffix}" if versioned else build_file.name
         (stage / (path + suffix)).write_bytes(encode(data) if encode else data)
-        destinations[build_file.name] = path
+        return path
+
+    js = launcher.with_suffix(".js")
+    wasm = launcher.with_suffix(".wasm")
+    js_path = write_build_file(js)
+    wasm_path = write_build_file(wasm)
+    worker_path = write_build_file(launcher.with_name("AssetWorker.js"))
 
     encoded_manifest = encode(manifest) if encode else manifest
     (stage / ("packages.json" + suffix)).write_bytes(encoded_manifest)
     if versioned:
         manifest_path = f"assets/{hashlib.sha256(manifest).hexdigest()}.json"
         (stage / (manifest_path + suffix)).write_bytes(encoded_manifest)
-        js_name = launcher.with_suffix(".js").name
-        wasm_name = launcher.with_suffix(".wasm").name
         config = json.dumps({
             "cryPackageManifest": manifest_path,
-            "cryAssetWorker": destinations["AssetWorker.js"],
+            "cryAssetWorker": worker_path,
         })
-        wasm_name_js = json.dumps(wasm_name).replace("<", "\\u003c")
-        bootstrap = (
-            f"<script>Object.assign(Module,{config});"
-            f"Module['locateFile']=(name,prefix)=>name==={wasm_name_js}?"
-            f"new URL('{destinations[wasm_name]}',document.baseURI).href:prefix+name;</script>"
-        )
-        src = re.escape(js_name)
+        bootstrap = f"<script>Object.assign(Module,{config});"
+        src = re.escape(js.name)
         pattern = rf"""(<script\b[^>]*\bsrc\s*=\s*)(?:"{src}"|'{src}'|{src}(?=\s|>))"""
-        html, replacements = re.subn(pattern, lambda m: bootstrap + m[1] + f'"{destinations[js_name]}"', html)
+        if wasm32_launcher is None:
+            wasm_name_js = json.dumps(wasm.name).replace("<", "\\u003c")
+            bootstrap += (
+                f"Module['locateFile']=(name,prefix)=>name==={wasm_name_js}?"
+                f"new URL('{wasm_path}',document.baseURI).href:prefix+name;</script>"
+            )
+            html, replacements = re.subn(pattern, lambda m: bootstrap + m[1] + f'"{js_path}"', html)
+        else:
+            fallback_wasm = wasm32_launcher.with_suffix(".wasm")
+            launchers = json.dumps({
+                "wasm64": {"script": js_path, "wasm": wasm_path, "wasmName": wasm.name},
+                "wasm32": {
+                    "script": write_build_file(wasm32_launcher.with_suffix(".js")),
+                    "wasm": write_build_file(fallback_wasm),
+                    "wasmName": fallback_wasm.name,
+                },
+            }).replace("<", "\\u003c")
+            bootstrap += """((launchers) => {
+    if (!navigator.gpu) {
+        Module.setStatus('This game requires WebGPU.');
+        return;
+    }
+    if (typeof WebAssembly === 'undefined' || typeof WebAssembly.Suspending !== 'function'
+        || typeof WebAssembly.promising !== 'function') {
+        Module.setStatus('This game requires WebAssembly JavaScript Promise Integration (JSPI).');
+        return;
+    }
+    // A Wasm module declaring one 64-bit table and one 64-bit memory.
+    const memory64 = WebAssembly.validate(new Uint8Array([
+        0, 97, 115, 109, 1, 0, 0, 0, 4, 5, 1, 112, 5, 0, 0, 5, 4, 1, 5, 0, 0
+    ]));
+    const runtime = memory64 ? launchers.wasm64 : launchers.wasm32;
+    Module['locateFile'] = (name, prefix) => name === runtime.wasmName
+        ? new URL(runtime.wasm, document.baseURI).href : prefix + name;
+    const script = document.createElement('script');
+    script.src = runtime.script;
+    script.onerror = () => Module.setStatus('Unable to load the game runtime.');
+    document.head.append(script);
+})(""" + launchers + ");</script>"
+            html, replacements = re.subn(pattern + r"[^>]*>\s*</script\s*>", lambda m: bootstrap, html)
         if replacements != 1:
             raise ValueError("The WebLauncher HTML must reference its generated JavaScript once")
     (stage / "index.html").write_text(html, encoding="utf-8", newline="\n")
@@ -538,14 +578,19 @@ def write_resource_report(path, project, original_engine, packed_engine, files, 
 
 
 def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=512 * 1024 * 1024,
-                compression="none", resource_profile="auto", project_type=None, linked_modules=None):
+                compression="none", resource_profile="auto", project_type=None, linked_modules=None, wasm32_launcher=None):
     suffix, encode = http_compression(compression)
     launcher = Path(launcher).resolve(strict=True)
+    if wasm32_launcher is not None:
+        wasm32_launcher = Path(wasm32_launcher).resolve(strict=True)
+        if wasm32_launcher.suffix.lower() != ".html" or wasm32_launcher == launcher:
+            raise ValueError("Select the separate Wasm32 launcher .html build output")
     resources = Path(resources).resolve(strict=True)
     output = Path(output).resolve()
     if launcher.suffix.lower() != ".html":
         raise ValueError("Select the WebLauncher .html build output")
-    if output in (launcher.parent, resources) or output in launcher.parents or output in resources.parents:
+    if (output == resources or output in launcher.parents or output in resources.parents
+            or (wasm32_launcher is not None and output in wasm32_launcher.parents)):
         raise ValueError("Select a release directory separate from the build and cooked resources")
 
     layout = json.loads(Path(layout).read_text(encoding="utf-8"))
@@ -750,7 +795,7 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         if resource_profile == "full":
             manifest["cacheChunks"] = True
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
-        write_launcher(launcher, stage, suffix, encode, manifest_bytes)
+        write_launcher(launcher, stage, suffix, encode, manifest_bytes, wasm32_launcher)
         write_deployment_config(stage, suffix)
         if project:
             report = Path(temporary) / "resources.json"
@@ -765,6 +810,7 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", type=Path, required=True)
+    parser.add_argument("--wasm32-launcher", type=Path, help="Companion launcher built with -sMEMORY64=2")
     parser.add_argument("--resources", type=Path, required=True)
     parser.add_argument("--layout", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
@@ -781,7 +827,7 @@ def main():
     try:
         count, startup = publish_web(args.launcher, args.resources, args.layout, args.output, args.startup_budget,
                                      args.shaders, args.resident_budget, args.compression, args.resource_profile, args.project_type,
-                                     args.linked_modules)
+                                     args.linked_modules, args.wasm32_launcher)
         print(f"Published {count} resources with HTTP compression {args.compression}, {startup} bytes needed before startup")
         if args.resource_profile.startswith("project"):
             print("Web resource report:", args.output.with_name(args.output.name + ".resources.json"))
