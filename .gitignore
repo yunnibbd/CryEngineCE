@@ -1,5 +1,6 @@
 # Asset files.
 *.pak
+!/Templates/cpp/Blank/Assets/levels/example/level.pak
 *.caf
 
 # Config files
