@@ -1577,11 +1577,9 @@ void CGameUIService::HandleAction(const string& page, CanvasId canvas, const str
 			const char* gameRules = level.gameRules.c_str();
 			if ((page == "SinglePlayer" || page == "LevelSelect") && !gEnv->bMultiplayer)
 			{
-#if CRY_PLATFORM_WEB
-				// The browser can explore these maps in the local game context.
+				// Maps selected from the single-player menu use the local game context.
 				if (level.server)
 					gameRules = "SinglePlayer";
-#endif
 				const string difficulty = BoundText(ui, canvas, "single.difficulty");
 				if (difficulty.size() == 1 && difficulty[0] >= '1' && difficulty[0] <= '5')
 					g_pGame->SetDifficultyLevel(static_cast<EDifficulty>(difficulty[0] - '0'));

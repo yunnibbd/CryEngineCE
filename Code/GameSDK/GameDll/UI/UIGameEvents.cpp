@@ -147,10 +147,12 @@ void CUIGameEvents::OnBusinessEvent(const GameUI::SBusinessEvent& event, void* p
 void CUIGameEvents::OnLoadLevel( const char* mapname, bool isServer, const char* gamerules )
 {
 	if (gEnv->IsEditor()) return;
+	const string command = string().Format("map %s%s", mapname, isServer ? " s" : "");
+	if (!g_pGame->GetUI()->QueueLevelLoad(command))
+		return;
 
 	ICVar* pGameRulesVar = gEnv->pConsole->GetCVar("sv_GameRules");
 	if (pGameRulesVar) pGameRulesVar->Set( gamerules );
-	m_pGameFramework->ExecuteCommandNextFrame(string().Format("map %s%s", mapname, isServer ? " s" : ""));
 	if ( m_pGameFramework->IsGamePaused() )
 		m_pGameFramework->PauseGame(false, true);
 }

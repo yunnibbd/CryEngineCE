@@ -62,6 +62,7 @@ public:
 	void ActivateStateImmediate(const char* state);
 	void ActivateDefaultState();
 	void ActivateDefaultStateImmediate();
+	bool QueueLevelLoad(const string& command);
 
 	// menu state
 	bool IsLoading();
@@ -89,7 +90,7 @@ public:
 	virtual void OnSaveGame(ISaveGame* pSaveGame) {}
 	virtual void OnLoadGame(ILoadGame* pLoadGame) {}
 	virtual void OnLevelEnd(const char* nextLevel) {}
-	virtual void OnActionEvent(const SActionEvent& event) {}
+	virtual void OnActionEvent(const SActionEvent& event) override;
 	virtual void OnPreRender() {};
 	// ~IGameFrameworkListener
 
@@ -109,6 +110,11 @@ private:
 	void SetRuntimePresentationEnabled(bool enabled);
 	void SetScreenVisible(const char* name, bool visible);
 	void ApplyState(const char* state, bool immediate);
+	void FinishLevelLoad();
+#if CRY_PLATFORM_WINDOWS
+	void UpdateLevelShaderWarmup();
+	void EndLevelShaderWarmup();
+#endif
 private:
 	EntityId m_soundListener;
 	bool m_bRegistered;
@@ -122,7 +128,14 @@ private:
 	CHUDMissionObjectiveSystem *m_pMOSystem;
 	std::unique_ptr<GameUI::IGameUIService> m_pGameUIService;
 	string m_uiState;
+	string m_menuLevelCommand;
 	bool m_bLoading;
+	bool m_menuLevelLoad = false;
+#if CRY_PLATFORM_WINDOWS
+	bool m_waitForLevelShaders = false;
+	bool m_pausedForLevelShaders = false;
+	int m_firstReadyShaderFrame = -1;
+#endif
 
 	EControlScheme m_curControlScheme;
 	TUIControlSchemeListeners m_controlSchemeListeners;

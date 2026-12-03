@@ -15,6 +15,7 @@
 
 #include <CryGame/IGame.h>
 #include <CryGame/IGameFramework.h>
+#include <CryRenderer/IRenderer.h>
 
 #include "Game.h"
 #include "WarningsManager.h"
@@ -207,6 +208,18 @@ IUIGameEventSystem* CUIManager::GetUIEventSystem(const char* type) const
 /////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::OnPostUpdate(float fDeltaTime)
 {
+#if CRY_PLATFORM_WINDOWS
+	if (m_waitForLevelShaders)
+		UpdateLevelShaderWarmup();
+#endif
+
+	// The menu runs after rendering. Let the loading page render before queuing the map.
+	if (!m_menuLevelCommand.empty() && !gEnv->pGameFramework->GetNextFrameCommand()[0])
+	{
+		gEnv->pGameFramework->ExecuteCommandNextFrame(m_menuLevelCommand.c_str());
+		m_menuLevelCommand.clear();
+	}
+
 	if (m_pGameUIService)
 		m_pGameUIService->Update();
 
@@ -294,6 +307,74 @@ void CUIManager::SetCurControlScheme( const EControlScheme controlScheme )
 	}
 }
 /////////////////////////////////////////////////////////////////////////////////////
+void CUIManager::OnActionEvent(const SActionEvent& event)
+{
+	if (event.m_event == eAE_disconnectCommandFinished && m_menuLevelLoad)
+		OnSystemEvent(ESYSTEM_EVENT_LEVEL_LOAD_ERROR, 0, 0);
+}
+
+void CUIManager::FinishLevelLoad()
+{
+	m_menuLevelLoad = false;
+	m_bLoading = false;
+	if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+	{
+		SetRuntimePresentationEnabled(false);
+		return;
+	}
+
+	SetRuntimePresentationEnabled(true);
+	if (g_pGame && g_pGame->IsGameActive())
+		ActivateDefaultStateImmediate();
+	else
+		SetScreenVisible("Bootstrap", false);
+}
+
+#if CRY_PLATFORM_WINDOWS
+void CUIManager::UpdateLevelShaderWarmup()
+{
+	IGameFramework& framework = *gEnv->pGameFramework;
+	if (!framework.IsGameStarted() || gEnv->pSystem->GetSystemGlobalState() < ESYSTEM_GLOBAL_STATE_LEVEL_LOAD_COMPLETE)
+		return;
+
+	IRenderer& renderer = *gEnv->pRenderer;
+	SShaderCacheStatistics stats;
+	renderer.EF_Query(EFQ_GetShaderCacheInfo, stats);
+	if (stats.m_nNumShaderAsyncCompiles != 0)
+	{
+		m_firstReadyShaderFrame = -1;
+		if (!framework.IsGamePaused())
+		{
+			framework.PauseGame(true, true);
+			m_pausedForLevelShaders = true;
+		}
+		return;
+	}
+
+	// Let the render thread present a scene frame using the compiled shaders.
+	const int frame = renderer.GetFrameID(false);
+	if (m_firstReadyShaderFrame < 0)
+		m_firstReadyShaderFrame = frame;
+	if (frame - m_firstReadyShaderFrame < 2)
+		return;
+
+	EndLevelShaderWarmup();
+	FinishLevelLoad();
+}
+
+void CUIManager::EndLevelShaderWarmup()
+{
+	m_waitForLevelShaders = false;
+	m_firstReadyShaderFrame = -1;
+	if (m_pausedForLevelShaders)
+	{
+		m_pausedForLevelShaders = false;
+		gEnv->pGameFramework->PauseGame(false, true);
+	}
+}
+#endif
+
+/////////////////////////////////////////////////////////////////////////////////////
 void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam )
 {
 
@@ -301,6 +382,8 @@ void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lp
 	{
 	case ESYSTEM_EVENT_LEVEL_POST_UNLOAD:
 		InitSound();
+		if (m_menuLevelLoad)
+			break;
 		m_bLoading = false;
 		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
 			SetRuntimePresentationEnabled(false);
@@ -313,6 +396,10 @@ void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lp
 	case ESYSTEM_EVENT_LEVEL_LOAD_START_LOADINGSCREEN:
 	case ESYSTEM_EVENT_LEVEL_LOAD_START:
 	case ESYSTEM_EVENT_LEVEL_LOAD_PREPARE:
+#if CRY_PLATFORM_WINDOWS
+		if (m_waitForLevelShaders)
+			EndLevelShaderWarmup();
+#endif
 		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
 		{
 			m_bLoading = false;
@@ -324,20 +411,28 @@ void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lp
 		ApplyState("loading", true);
 		break;
 	case ESYSTEM_EVENT_LEVEL_LOAD_END:
-		m_bLoading = false;
-		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
+#if CRY_PLATFORM_WINDOWS
+		if (m_menuLevelLoad && !gEnv->IsEditor() && !gEnv->bMultiplayer && gEnv->pRenderer
+			&& gEnv->pRenderer->GetRenderType() == ERenderType::Direct3D11
+			&& gEnv->pGameFramework->GetILevelSystem()->IsLevelLoaded())
 		{
-			SetRuntimePresentationEnabled(false);
-			break;
+			SShaderCacheStatistics stats;
+			gEnv->pRenderer->EF_Query(EFQ_GetShaderCacheInfo, stats);
+			if (stats.m_bShaderCompileActive)
+			{
+				m_waitForLevelShaders = true;
+				break;
+			}
 		}
-
-		SetRuntimePresentationEnabled(true);
-		if (g_pGame && g_pGame->IsGameActive())
-			ActivateDefaultStateImmediate();
-		else
-			SetScreenVisible("Bootstrap", false);
+#endif
+		FinishLevelLoad();
 		break;
 	case ESYSTEM_EVENT_LEVEL_LOAD_ERROR:
+#if CRY_PLATFORM_WINDOWS
+		EndLevelShaderWarmup();
+#endif
+		m_menuLevelCommand.clear();
+		m_menuLevelLoad = false;
 		m_bLoading = false;
 		if (GetGameUiHostMode() == EGameUiHostMode::EditorEditing)
 			SetRuntimePresentationEnabled(false);
@@ -356,9 +451,14 @@ void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lp
 				break;
 			}
 
-			SetRuntimePresentationEnabled(true);
-			m_bLoading = false;
-			ActivateDefaultStateImmediate();
+#if CRY_PLATFORM_WINDOWS
+			if (!m_waitForLevelShaders)
+#endif
+			{
+				SetRuntimePresentationEnabled(true);
+				m_bLoading = false;
+				ActivateDefaultStateImmediate();
+			}
 			ILevelInfo* pLevel = gEnv->pGameFramework->GetILevelSystem()->GetCurrentLevel();
 			if (pLevel)
 			{
@@ -433,6 +533,17 @@ void CUIManager::ActivateState(const char* state)
 void CUIManager::ActivateStateImmediate(const char* state)
 {
 	ApplyState(state, true);
+}
+
+bool CUIManager::QueueLevelLoad(const string& command)
+{
+	if (m_bLoading || gEnv->pGameFramework->StartingGameContext())
+		return false;
+
+	m_menuLevelCommand = command;
+	m_menuLevelLoad = true;
+	ActivateStateImmediate("loading");
+	return true;
 }
 
 /////////////////////////////////////////////////////////////////////////////////////

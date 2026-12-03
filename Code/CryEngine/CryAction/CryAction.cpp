@@ -602,6 +602,10 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 				pAction->m_webLevelPath = pLevelInfo->GetPath();
 				pAction->m_webMapCommand = args->GetCommandLine();
 			}
+			else
+			{
+				gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_LEVEL_LOAD_ERROR, 0, 0);
+			}
 			return;
 		}
 #endif
@@ -789,6 +793,8 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 	if (CCryAction::GetCryAction()->GetIGameSessionHandler() &&
 	    !CCryAction::GetCryAction()->GetIGameSessionHandler()->ShouldCallMapCommand(tempLevel, tempGameRules))
 	{
+		if (!server)
+			gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_LEVEL_LOAD_ERROR, 0, 0);
 		return;
 	}
 
@@ -835,7 +841,8 @@ void CCryAction::MapCmd(IConsoleCmdArgs* args)
 			params.flags |= (eGSF_NoSpawnPlayer | eGSF_NoGameRules);
 		}
 
-		CCryAction::GetCryAction()->StartGameContext(&params);
+		if (!CCryAction::GetCryAction()->StartGameContext(&params))
+			gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_LEVEL_LOAD_ERROR, 0, 0);
 	}
 }
 
