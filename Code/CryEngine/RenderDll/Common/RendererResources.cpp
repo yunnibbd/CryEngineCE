@@ -763,20 +763,50 @@ void CRendererResources::ShutDown()
 size_t CRendererResources::m_RTallocs = 0;
 size_t CRendererResources::m_DTallocs = 0;
 
+CTexture* CRendererResources::RegisterTemporaryTarget(const char* name, int width, int height, uint32 usage)
+{
+	SYNCHRONOUS_LOADING_TICK();
+	MEMSTAT_CONTEXT(EMemStatContextType::Texture, name);
+
+	CTexture* pTarget = new CTexture(FT_USAGE_TEMPORARY | FT_NOMIPS | usage);
+	pTarget->SetWidth(width);
+	pTarget->SetHeight(height);
+	pTarget->m_SrcName = name;
+
+	// Generated target names can use the case-insensitive texture CRC directly.
+	const CCryNameTSCRC& textureClass = CTexture::mfGetClassName();
+	if (pTarget->Register(textureClass, CCryNameTSCRC(name)))
+		return pTarget;
+
+	// A temporary target needs a fresh entry even if its generated CRC is already in use.
+	char retryName[96];
+	size_t attempt = 0;
+	do
+	{
+		cry_sprintf(retryName, "%s_%zu", name, ++attempt);
+		pTarget->m_SrcName = retryName;
+	}
+	while (!pTarget->Register(textureClass, CCryNameTSCRC(retryName)));
+
+	return pTarget;
+}
+
 CTexture* CRendererResources::CreateDepthTarget(int nWidth, int nHeight, const ColorF& cClear, ETEX_Format eTF)
 {
-	char pName[128]; // Create unique names for every allocation, otherwise name-matches would occur in GetOrCreateDepthStencil()
-	cry_sprintf(pName, "$DynDepthStencil_%8_x%d", m_DTallocs + 1, m_DTallocs + 2);
-	++m_DTallocs;
-	return CTexture::GetOrCreateDepthStencil(pName, nWidth, nHeight, cClear, eTT_2D, FT_USAGE_TEMPORARY | FT_NOMIPS, eTF == eTF_Unknown ? GetDepthFormat() : eTF);
+	char name[64];
+	cry_sprintf(name, "$DynDepthStencil__x%zu", ++m_DTallocs);
+	CTexture* pTarget = RegisterTemporaryTarget(name, nWidth, nHeight, FT_USAGE_DEPTHSTENCIL);
+	pTarget->CreateDepthStencil(eTF == eTF_Unknown ? GetDepthFormat() : eTF, cClear);
+	return pTarget;
 }
 
 CTexture* CRendererResources::CreateRenderTarget(int nWidth, int nHeight, const ColorF& cClear, ETEX_Format eTF)
 {
-	char pName[128]; // Create unique names for every allocation, otherwise name-matches would occur in GetOrCreateRenderTarget()
-	cry_sprintf(pName, "$DynRenderTarget_%8_x%d", m_RTallocs + 1, m_RTallocs + 2);
-	++m_RTallocs;
-	return CTexture::GetOrCreateRenderTarget(pName, nWidth, nHeight, cClear, eTT_2D, FT_USAGE_TEMPORARY | FT_NOMIPS, eTF);
+	char name[64];
+	cry_sprintf(name, "$DynRenderTarget__x%zu", ++m_RTallocs);
+	CTexture* pTarget = RegisterTemporaryTarget(name, nWidth, nHeight, FT_USAGE_RENDERTARGET);
+	pTarget->CreateRenderTarget(eTF, cClear);
+	return pTarget;
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -143,6 +143,9 @@ private:
 
 class CRendererResources
 {
+private:
+	static CTexture* RegisterTemporaryTarget(const char* name, int width, int height, uint32 usage);
+
 public:
 	void InitResources() {}
 
