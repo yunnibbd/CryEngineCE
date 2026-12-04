@@ -69,6 +69,7 @@ public:
 	void ExecuteHelpers();
 	bool ExecuteDebugger();
 	void ExecuteSelectionHighlight();
+	void ReleaseSelectionDepthTargets();
 
 	bool CreatePipelineStates(DevicePipelineStatesArray* pStateArray, const SGraphicsPipelineStateDescription& stateDesc, CGraphicsPipelineStateLocalCache* pStateCache);
 	bool CreatePipelineState(const SGraphicsPipelineStateDescription& desc, EPass passID, CDeviceGraphicsPSOPtr& outPSO);
@@ -85,6 +86,7 @@ private:
 	CDeviceResourceLayoutPtr m_pResourceLayout;
 	CConstantBufferPtr       m_pPerPassConstantBuffer;
 
+	std::array<_smart_ptr<CTexture>, 2> m_selectionDepthTargets;
 	CSceneRenderPass         m_debugViewPass;
 	CSceneRenderPass         m_selectionIDPass;
 	CSceneRenderPass         m_silhouetteMaskPass;

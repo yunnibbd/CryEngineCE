@@ -315,6 +315,12 @@ bool CSceneCustomStage::UpdateRenderPasses()
 
 void CSceneCustomStage::Resize(int renderWidth, int renderHeight)
 {
+	for (auto& depthTarget : m_selectionDepthTargets)
+	{
+		if (depthTarget && (depthTarget->GetWidth() != renderWidth || depthTarget->GetHeight() != renderHeight))
+			depthTarget.reset();
+	}
+
 	const uint32 numPixels = renderWidth * renderHeight;
 
 	if (m_overdrawCount.IsAvailable() && ((CRenderer::CV_r_OverdrawComplexity == 0) || (m_overdrawCount.GetElementCount() != numPixels)))
@@ -574,9 +580,28 @@ void CSceneCustomStage::ExecuteSelectionHighlight()
 	if (numItems == 0)
 		return;
 
-	// update our depth texture here
 	CTexture* pTargetRT = m_graphicsPipelineResources.m_pTexSceneSelectionIDs;
-	CTexture* pTargetDS = CRendererResources::CreateDepthTarget(pTargetRT->GetWidth(), pTargetRT->GetHeight(), ColorF(Clr_FarPlane_Rev.r, 1, 0, 0), eTF_Unknown);
+	const int width = pTargetRT->GetWidth();
+	const int height = pTargetRT->GetHeight();
+	const ETEX_Format depthFormat = CRendererResources::GetDepthFormat();
+#if CRY_PLATFORM_WINDOWS && (CRY_RENDERER_DIRECT3D == 110)
+	// Keep consecutive frames on separate depth targets.
+	auto& depthTarget = m_selectionDepthTargets[uint32(pRenderView->GetFrameId()) % m_selectionDepthTargets.size()];
+#else
+	_smart_ptr<CTexture> depthTarget;
+#endif
+	CTexture* pTargetDS = depthTarget;
+	if (!CTexture::IsTextureExist(pTargetDS) || pTargetDS->GetWidth() != width ||
+	    pTargetDS->GetHeight() != height || pTargetDS->GetSrcFormat() != depthFormat)
+	{
+		_smart_ptr<CTexture> pReplacement;
+		pReplacement.Assign_NoAddRef(CRendererResources::CreateDepthTarget(width, height, ColorF(Clr_FarPlane_Rev.r, 1, 0, 0), depthFormat));
+		if (!CTexture::IsTextureExist(pReplacement))
+			return;
+
+		depthTarget.swap(pReplacement);
+		pTargetDS = depthTarget;
+	}
 
 	CClearSurfacePass::Execute(pTargetDS, CLEAR_ZBUFFER | CLEAR_STENCIL, Clr_FarPlane_Rev.r, 1);
 	CClearSurfacePass::Execute(pTargetRT, ColorF(0.0f, 0.0f, 0.0f, 0.0f));
@@ -635,8 +660,12 @@ void CSceneCustomStage::ExecuteSelectionHighlight()
 	m_highlightPass.SetConstant(outlineName, Vec4(pRenderer->GetHighlightParams().x), eHWSC_Vertex);
 
 	m_highlightPass.Execute();
+}
 
-	SAFE_RELEASE(pTargetDS);
+void CSceneCustomStage::ReleaseSelectionDepthTargets()
+{
+	for (auto& depthTarget : m_selectionDepthTargets)
+		depthTarget.reset();
 }
 
 void CSceneCustomStage::ExecuteSilhouettePass()
