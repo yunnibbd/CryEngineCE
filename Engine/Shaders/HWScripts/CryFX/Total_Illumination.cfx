@@ -1052,6 +1052,11 @@ pixoutMRTDemosaic DemosaicPS(vtxOutWPOS IN)
 
 	float fRangeFade = 1.2f + 0.5f * saturate(1 - fDistM / 16);
 
+#if %_RT_SAMPLE4 && !%_RT_SAMPLE5 && !%_RT_SAMPLE3 && !%_RT_HW_PCF_COMPARE
+	// The two reference depths are shared by every tap of the full diffuse kernel.
+	const float2 vDepthReciprocal = rcp(float2(fDepthMin, fDepthMax));
+#endif
+
 	//	if(SampleLinearDepth(sceneDepth, IN.baseTC.xy) < 0.8f)
 	for (int x = -nRange / 2; x <= nRange / 2; x += nStep)
 		for (int y = -nRange / 2; y <= nRange / 2; y += nStep)
@@ -1068,8 +1073,14 @@ pixoutMRTDemosaic DemosaicPS(vtxOutWPOS IN)
 
 			float fDotTest = lerp(.25, saturate(fAverTransmittanceY * 4 + dot(normalize(vNorm), vFocus) - fDotMax), saturate(length(vNorm) / max(0.0001, texALD.w) * 8.f)) + .001;
 
+#if %_RT_SAMPLE4 && !%_RT_SAMPLE5 && !%_RT_SAMPLE3 && !%_RT_HW_PCF_COMPARE
+			const float2 vRelativeDepth = fNewDepth * vDepthReciprocal;
+			float fDepTest0 = saturate((fDepthRange - abs(1.f - vRelativeDepth.x)) * 4) + .001;
+			float fDepTest1 = saturate((fDepthRange - abs(1.f - vRelativeDepth.y)) * 4) + .001;
+#else
 			float fDepTest0 = saturate((fDepthRange - abs(1.f - fNewDepth / fDepthMin)) * 4) + .001;
 			float fDepTest1 = saturate((fDepthRange - abs(1.f - fNewDepth / fDepthMax)) * 4) + .001;
+#endif
 
 			float fWeigth0 = fDepTest0 * fDotTest * fDistW;
 			float fWeigth1 = fDepTest1 * fDotTest * fDistW;
