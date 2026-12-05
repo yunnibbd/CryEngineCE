@@ -15,6 +15,7 @@ import stat
 
 import cryproject
 import cryregistry
+import crysettings
 import crysolutiongenerator
 import release_project
 import cryrun_gui
@@ -27,6 +28,10 @@ except ImportError:
     HAS_WIN_MODULES = False
 
 # --- helpers
+
+VS2026_GENERATOR = 'Visual Studio 18 2026'
+VS2026_SOLUTION_DIR = 'solutions/win64_vs2026'
+
 
 def get_available_configs():
     return [
@@ -65,11 +70,30 @@ def get_available_configs():
                 'key_path': r'\VisualStudio.DTE.17.0'
             }
         },
+
+        # Visual Studio 18 2026
+        {
+            'title': 'Visual Studio 2026 Win64',
+            'cmake_toolchain': 'toolchain/windows/WindowsPC-MSVC.cmake',
+            'cmake_generator': VS2026_GENERATOR,
+            'cmake_architecture': 'x64',
+            'cmake_builddir': VS2026_SOLUTION_DIR,
+            'compiler': {
+                'reg_key': winreg.HKEY_CLASSES_ROOT,
+                'key_path': r'\VisualStudio.DTE.18.0'
+            }
+        },
     ]
 
 def get_project_solution_dir(project_path):
     x64 = os.path.join("Solutions", "win64")
     x86 = os.path.join("Solutions", "win32")
+    directories = (x64, VS2026_SOLUTION_DIR)
+    if crysettings.Settings().get_last_cmake_config() == VS2026_GENERATOR:
+        directories = (VS2026_SOLUTION_DIR, x64)
+    for directory in directories:
+        if get_cached_generator(os.path.join(project_path, directory)):
+            return directory
 
     if os.path.isdir(os.path.join(project_path, x64)):
         return x64
@@ -79,6 +103,55 @@ def get_project_solution_dir(project_path):
         return x86
 
     return None
+
+
+def windows_tool_output(command):
+    return subprocess.check_output(
+        command, stdin=subprocess.DEVNULL, stderr=subprocess.STDOUT, timeout=5,
+    ).decode('utf-8', errors='replace')
+
+
+def vs2026_cmake_candidates():
+    directories = os.get_exec_path()
+    program_files = os.environ.get('ProgramW6432', os.environ.get('ProgramFiles', ''))
+    directories.append(os.path.join(program_files, 'CMake', 'bin'))
+    for directory in directories:
+        if directory:
+            yield os.path.join(directory.strip('"'), 'cmake.exe')
+
+    vswhere = os.path.join(os.environ.get('ProgramFiles(x86)', ''), 'Microsoft Visual Studio',
+                           'Installer', 'vswhere.exe')
+    if not os.path.isfile(vswhere):
+        return
+    try:
+        installations = windows_tool_output([
+            vswhere, '-products', '*', '-version', '[18.0,19.0)', '-prerelease',
+            '-property', 'installationPath', '-utf8',
+        ])
+    except (OSError, subprocess.SubprocessError):
+        return
+    for installation in installations.splitlines():
+        yield os.path.join(installation, 'Common7', 'IDE', 'CommonExtensions',
+                           'Microsoft', 'CMake', 'CMake', 'bin', 'cmake.exe')
+
+
+def get_solution_cmake(generator):
+    if generator != VS2026_GENERATOR:
+        cmake = crypath.get_cmake_exe_path()
+        if cmake is None:
+            error_cmake_not_found()
+        return cmake
+
+    for cmake in vs2026_cmake_candidates():
+        if os.path.isfile(cmake):
+            try:
+                if VS2026_GENERATOR in windows_tool_output([cmake, '--help']):
+                    return cmake
+            except (OSError, subprocess.SubprocessError):
+                continue
+    sys.stderr.write("Visual Studio 2026 requires CMake 4.2 or newer. "
+                     "Add a supported CMake to PATH or install the Visual Studio CMake tools.\n")
+    sys.exit(621)
 
 
 # --- errors
@@ -179,16 +252,17 @@ def cmd_build(args):
     except Exception:
         error_project_json_decode(args.project_file)
 
-    cmake_path = crypath.get_cmake_exe_path()
-    if cmake_path is None:
-        error_cmake_not_found()
-
     # --- cmake
     if project.cmakelists_dir() is not None:
         project_path = os.path.dirname(os.path.abspath(args.project_file))
         solution_dir = get_project_solution_dir(project_path)
+        if solution_dir is None:
+            sys.stderr.write("Generate the project solution before building.\n")
+            sys.exit(1)
         if 'win32' in solution_dir:
             error_platform_deprecated('win32')
+        solution_path = os.path.join(project_path, solution_dir)
+        cmake_path = get_solution_cmake(get_cached_generator(solution_path))
         subcmd = (
             cmake_path,
             '--build', solution_dir,
@@ -229,13 +303,16 @@ def cmd_cmake_gui(args):
             open_cmake_gui(source_path, solution_path)
 
 
-def open_cmake_gui(source_dir, build_dir):
-    cmake_path = crypath.get_cmake_exe_path()
+def open_cmake_gui(source_dir, build_dir, cmake_path=None):
+    generator = get_cached_generator(build_dir)
     if cmake_path is None:
-        error_cmake_not_found()
-
-    cmake_gui_path = cmake_path.replace('cmake.exe', 'cmake-gui.exe')
+        cmake_path = get_solution_cmake(generator)
+    cmake_gui_path = os.path.join(os.path.dirname(cmake_path), 'cmake-gui.exe')
     if not os.path.isfile(cmake_gui_path):
+        if generator == VS2026_GENERATOR:
+            # The CMake bundled with Visual Studio can open its solution directly.
+            subprocess.Popen([cmake_path, '--open', build_dir], cwd=source_dir)
+            return
         error_cmake_not_found()
 
     command_str = '"{}" -S"{}" -B"{}"'.format(
@@ -341,10 +418,8 @@ def generate_engine_solution(engine_path):
 
 def generate_solution(working_directory, cmakelists_dir, config, open_gui):
     cmake_dir = crypath.get_cmake_dir()
-    cmake_path = crypath.get_cmake_exe_path()
-
-    if cmake_path is None:
-        error_cmake_not_found()
+    generator = config['cmake_generator']
+    cmake_path = get_solution_cmake(generator)
 
     # By default the CMake output is hidden. This is printed to make
     # sure the user knows it's not stuck.
@@ -353,7 +428,6 @@ def generate_solution(working_directory, cmakelists_dir, config, open_gui):
     # toolchain is relative path, e.g. toolchain/windows/WindowsPC-MSVC.cmake
     toolchain = config['cmake_toolchain']
     solution_path = os.path.join(working_directory, config['cmake_builddir'])
-    generator = config['cmake_generator']
 
     print("Solution path: {}".format(solution_path))
 
@@ -368,6 +442,8 @@ def generate_solution(working_directory, cmakelists_dir, config, open_gui):
     cmake_command = [cmake_path,
                      '-Wno-dev',
                      '-G{}'.format(generator)]
+    if config.get('cmake_architecture'):
+        cmake_command.extend(['-A', config['cmake_architecture']])
     if toolchain:
         cmake_command.append('-DCMAKE_TOOLCHAIN_FILE={}'.format(toolchain))
     cmake_command.append(cmakelists_dir)
@@ -387,33 +463,24 @@ def generate_solution(working_directory, cmakelists_dir, config, open_gui):
         sys.exit(1)
 
     if open_gui:
-        open_cmake_gui(cmakelists_dir, solution_path)
+        open_cmake_gui(cmakelists_dir, solution_path, cmake_path)
+
+
+def get_cached_generator(solution_path):
+    cache_file = os.path.join(solution_path, "CMakeCache.txt")
+    if not os.path.isfile(cache_file):
+        return None
+    pattern = "CMAKE_GENERATOR:INTERNAL="
+    with open(cache_file, encoding='utf-8', errors='replace') as file:
+        for line in file:
+            if line.startswith(pattern):
+                return line[len(pattern):].rstrip()
+    return None
 
 
 def check_cmake_cache(solution_path, generator):
-    """
-    Checks the line CMAKE_GENERATOR:INTERNAL in the cmake_cache.
-    If this line is different than the selected generator,
-    the cache will be deleted.
-    """
-    cache_file = os.path.join(solution_path, "CMakeCache.txt")
-    if not os.path.isfile(cache_file):
-        return
-
-    pattern = "CMAKE_GENERATOR:INTERNAL="
-    found = False
-
-    with open(cache_file) as file:
-        for line in file:
-            if line.startswith(pattern):
-                current_generator = line.rpartition("=")[2].rstrip()
-                if current_generator == generator:
-                    return
-                else:
-                    found = True
-                    break
-
-    if found:
+    current_generator = get_cached_generator(solution_path)
+    if current_generator is not None and current_generator != generator:
         print("Generator has changed. Deleting {}".format(solution_path))
         remove_directory(solution_path)
 

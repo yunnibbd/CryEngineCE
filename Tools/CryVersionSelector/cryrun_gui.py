@@ -77,9 +77,7 @@ if HAS_TK:
 
             self.filtered_configs = self.filter_configs()
             if not self.filtered_configs:
-                print("Unable to find Visual Studio 2017, 2019 or 2022. "
-                      "Make sure either Visual Studio 2017, 2019, or "
-                      "2022 is installed!")
+                print("Unable to detect a supported Visual Studio installation.")
                 self.filtered_configs = self.configurations
             config_list = []
             for config in self.filtered_configs:
