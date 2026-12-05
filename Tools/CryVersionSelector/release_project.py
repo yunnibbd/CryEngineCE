@@ -146,6 +146,8 @@ def run(project_file):
                       package_engine_assets, engine_path, export_path, native_ui))
     task_list.append(("Copying default engine assets...",
                       copy_engine_assets, engine_path_long, export_path_long, native_ui))
+    task_list.append(("Checking engine resource packages...",
+                      verify_engine_paks, export_path_long))
     task_list.append(("Copying engine binaries...", copy_engine_binaries,
                       engine_path_long, export_path_long, bin_path,
                       include_symbols, native_ui))
@@ -559,6 +561,20 @@ def copy_engine_assets(engine_path, export_path, native_ui=False):
     dstpath = os.path.join(export_path, 'engine')
 
     copy_release_paks(srcpath, dstpath, native_ui)
+
+
+def verify_engine_paks(export_path):
+    required = {"engine.pak", "shaders.pak"}
+    for directory in ("Engine", "engine"):
+        path = os.path.join(export_path, directory)
+        if os.path.isdir(path):
+            with os.scandir(path) as entries:
+                required.difference_update(entry.name.lower() for entry in entries
+                                           if entry.is_file() and entry.stat().st_size > 0)
+    if required:
+        raise RuntimeError("Missing engine resource packages in '{}': {}. "
+                           "Build the engine's RC target (OPTION_RC=ON) and check the resource compiler output."
+                           .format(os.path.join(export_path, "Engine"), ", ".join(sorted(required))))
 
 
 def copy_assets(project, project_path, export_path):
