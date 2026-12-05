@@ -12,7 +12,7 @@ WebGPU defaults to the engine's single G-buffer pass (`r_UseZPass=1`). It writes
 
 ## Build and package
 
-Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. Set `CRY_EMSCRIPTEN_ROOT` to the installed Emscripten compiler directory, or activate `emsdk` before configuring. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.
+Configure a Ninja build using `Tools/CMake/toolchain/web/Web-Emscripten.cmake`. The toolchain checks the active SDK and an installed `emsdk` beside the engine directory. `CRY_EMSCRIPTEN_ROOT` can also point to an installed emsdk root or its `upstream/emscripten` directory. On Windows, the toolchain looks for Ninja on `PATH` and in the Visual Studio CMake tools. The build has been exercised with Emscripten 5.0.7 and its emdawnwebgpu, SDL, SDL_mixer and FreeType ports.
 
 From the engine root, select **Web Wasm64 (Emscripten)** in `cry_cmake.exe` or in the CMake GUI's **Preset** list. The command-line equivalent is `cmake --preset web-wasm64` followed by `cmake --build --preset web-wasm64`. The preset requires CMake 3.21 or newer and Ninja. It configures a Release build in `solutions_cmake/web_wasm64`. Set `PROJECT_CRYENGINE_GAMESDK` in that configuration to link GameSDK.
 
@@ -41,7 +41,9 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 
 Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, choose **File → Package Web Build…** and select the Web CMake build directory. **HTTP compression**, **Project resources** and **Font resources** start with the selected build's settings. Your choices apply to this release. For a one-off command-line build, select `WebPackage-none`, `WebPackage-gzip`, `WebPackage-brotli` or `WebPackage-brotli-11`. They use the configured resource profile and publish to the build's `WebPackage` directory. Use **Export to Engine** to prepare level paks before packaging.
 
-For a new C++ Blank project, generate its CMake files with `cryrun projgen` and prepare its cooked resources with `cryrun package`. Set `CRY_WEB_COOKED_RESOURCES` to that package when configuring the project's Web build. The Blank layout mounts the paks produced by RC and maps the native game DLL to the `Blank` plug-in factory. Install `fonttools` in the Python interpreter used for packaging to read the fallback font's glyph coverage.
+For a new C++ Blank project, prepare its cooked resources with `cryrun package`, then run `cryrun cmake-gui <project.cryproject>`. Select **Blank Web** in the **Preset** dropdown, then click **Configure** and **Generate**. CryRun generates the project's CMake files on the first launch and supplies the engine path and cooked resources to the preset. It uses `Builds/WebCooked` when that directory contains `config.pak`, or the default `<project name>_package` location. In Sandbox, select **File → Package Web Build…** and choose the project's `Builds/WebBuild` directory.
+
+The Blank layout mounts the paks produced by RC and maps the native game DLL to the `Blank` plug-in factory. Activate emsdk before launching CryRun and install `fonttools` in the Python interpreter used for packaging.
 
 GameSDK publishes all assets in the cooked `Engine` and `gamesdk` directories. The Web layout selects the files to download for the menu and for each supported level. Additional cooked files stay in the published manifest, including the original level, audio, model and texture paks. Large additional paks with internally compressed entries keep their original encoding. Native binaries, logs and user profiles are outside the cooked asset directories.
 

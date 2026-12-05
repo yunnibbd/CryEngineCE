@@ -1,11 +1,35 @@
 include_guard(GLOBAL)
 
-find_path(CRY_EMSCRIPTEN_ROOT NAMES cmake/Modules/Platform/Emscripten.cmake
-	HINTS "$ENV{EMSDK}/upstream/emscripten" ENV PATH
+set(emscripten_toolchain_file "cmake/Modules/Platform/Emscripten.cmake")
+if(CRY_EMSCRIPTEN_ROOT AND EXISTS "${CRY_EMSCRIPTEN_ROOT}/upstream/emscripten/${emscripten_toolchain_file}")
+	set(CRY_EMSCRIPTEN_ROOT "${CRY_EMSCRIPTEN_ROOT}/upstream/emscripten" CACHE PATH "Emscripten compiler directory" FORCE)
+endif()
+find_path(CRY_EMSCRIPTEN_ROOT NAMES "${emscripten_toolchain_file}"
+	HINTS "$ENV{EMSDK}/upstream/emscripten" ENV PATH "${CMAKE_CURRENT_LIST_DIR}/../../../../../emsdk/upstream/emscripten"
 	NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH DOC "Emscripten compiler directory (emsdk/upstream/emscripten)")
-set(emscripten_toolchain "${CRY_EMSCRIPTEN_ROOT}/cmake/Modules/Platform/Emscripten.cmake")
+set(emscripten_toolchain "${CRY_EMSCRIPTEN_ROOT}/${emscripten_toolchain_file}")
 if(NOT EXISTS "${emscripten_toolchain}")
-	message(FATAL_ERROR "Activate emsdk or set CRY_EMSCRIPTEN_ROOT to its upstream/emscripten directory and configure again.")
+	message(FATAL_ERROR "Install and activate Emscripten with emsdk, or set CRY_EMSCRIPTEN_ROOT to an installed emsdk directory.")
+endif()
+
+if(CMAKE_HOST_WIN32 AND CMAKE_GENERATOR STREQUAL "Ninja" AND NOT CMAKE_MAKE_PROGRAM)
+	find_program(CMAKE_MAKE_PROGRAM NAMES ninja NO_CMAKE_FIND_ROOT_PATH)
+	if(NOT CMAKE_MAKE_PROGRAM)
+		set(vswhere "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer/vswhere.exe")
+		if(EXISTS "${vswhere}")
+			execute_process(COMMAND "${vswhere}" -products * -prerelease -sort -utf8
+				-find "Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe"
+				OUTPUT_VARIABLE ninja_paths OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET ENCODING UTF-8)
+			string(REGEX MATCH "^[^\r\n]+" visual_studio_ninja "${ninja_paths}")
+			if(EXISTS "${visual_studio_ninja}")
+				file(TO_CMAKE_PATH "${visual_studio_ninja}" visual_studio_ninja)
+				set(CMAKE_MAKE_PROGRAM "${visual_studio_ninja}" CACHE FILEPATH "Ninja build program" FORCE)
+			endif()
+		endif()
+	endif()
+	if(NOT CMAKE_MAKE_PROGRAM)
+		message(FATAL_ERROR "Install Ninja on PATH or install the Visual Studio C++ CMake tools for Windows.")
+	endif()
 endif()
 
 # Keep protected calls (including nested Lua calls) on the Wasm stack so JSPI can suspend them.

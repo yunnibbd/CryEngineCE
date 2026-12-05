@@ -73,6 +73,10 @@ CONFIGURATION_BUILD_TARGET_LOOKUP = {
 LONG_PATH_PREFIX = "\\\\?\\" if platform.system() == "Windows" else ""
 
 
+def default_package_path(project_path, project):
+    return os.path.join(project_path, '{}_package'.format(project.name()))
+
+
 def run(project_file):
     """
     Entry point for setting up the process to release a packaged build.
@@ -95,8 +99,7 @@ def run(project_file):
     engine_path_long = LONG_PATH_PREFIX + engine_path
 
     # Path to which the game is to be exported.
-    export_path = os.path.join(
-        project_path, '{}_package'.format(project.name()))
+    export_path = default_package_path(project_path, project)
 
     configurations = get_available_configurations(engine_path)
     if not configurations:

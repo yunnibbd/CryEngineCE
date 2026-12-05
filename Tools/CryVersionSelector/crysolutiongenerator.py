@@ -28,7 +28,9 @@ def generate_cpp_cmakelists(
     project_file_name = os.path.basename(project_file)
 
     if is_default_project:
-        cmakelists_template.template += """set(CRYENGINE_DIR "$engine_root_directory" CACHE STRING "CRYENGINE root directory.")
+        cmakelists_template.template += """project(Project LANGUAGES C CXX)
+
+set(CRYENGINE_DIR "$engine_root_directory" CACHE STRING "CRYENGINE root directory.")
 set(TOOLS_CMAKE_DIR "$${CRYENGINE_DIR}/Tools/CMake")
 
 set(PROJECT_BUILD 1)
@@ -139,9 +141,8 @@ endif()\n'''
 
     # Try to copy custom data
     if os.path.exists(cmakelists_path):
-        cmakelists_file = open(cmakelists_path, 'r')
-
-        existing_cmakelists_contents = cmakelists_file.read()
+        with open(cmakelists_path, 'r') as cmakelists_file:
+            existing_cmakelists_contents = cmakelists_file.read()
 
         current_index = 0
         while True:
@@ -234,9 +235,8 @@ endif()\n'''
         'output_path': output_path.replace('\\', '/')})
     cmakelists_contents += custom_contents
 
-    cmakelists_file = open(cmakelists_path, 'w')
-
-    cmakelists_file.write(cmakelists_contents)
+    with open(cmakelists_path, 'w') as cmakelists_file:
+        cmakelists_file.write(cmakelists_contents)
 
 
 def get_startup_and_launcher_projects(

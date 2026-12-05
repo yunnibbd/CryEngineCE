@@ -287,37 +287,60 @@ def cmd_cmake_gui(args):
     except Exception:
         error_project_json_decode(args.project_file)
 
-    # --- cpp
     cmakelists_dir = project.cmakelists_dir()
-    if cmakelists_dir is not None:
-        project_path = os.path.abspath(os.path.dirname(args.project_file))
-        source_path = os.path.join(project_path, cmakelists_dir)
-        solution_dir = get_project_solution_dir(project_path)
-        if solution_dir is None:
-            args.buildmachine = False
-            cmd_projgen(args, True)
-        elif 'win32' in solution_dir:
-            error_platform_deprecated('win32')
-        else:
-            solution_path = os.path.join(project_path, solution_dir)
-            open_cmake_gui(source_path, solution_path)
+    if cmakelists_dir is None:
+        return
+
+    project_path = os.path.abspath(os.path.dirname(args.project_file))
+    source_path = os.path.join(project_path, cmakelists_dir)
+    solution_dir = get_project_solution_dir(project_path)
+    if solution_dir and 'win32' in solution_dir:
+        error_platform_deprecated('win32')
+
+    solution_path = os.path.join(project_path, solution_dir) if solution_dir else None
+    if (os.path.isfile(os.path.join(source_path, 'CMakePresets.json')) and
+            os.path.isfile(os.path.join(project_path, 'WebPackage.json'))):
+        engine_path = crypath.get_engine_path()
+        if not os.path.isfile(os.path.join(source_path, 'CMakeLists.txt')):
+            project.validate_native_plugins()
+            crysolutiongenerator.generate_solution(args.project_file, source_path, engine_path)
+
+        cooked_resources = os.path.join(project_path, 'Builds', 'WebCooked')
+        if not os.path.isfile(os.path.join(cooked_resources, 'config.pak')):
+            cooked_resources = release_project.default_package_path(project_path, project)
+
+        environment = os.environ.copy()
+        environment['CRYENGINE_DIR'] = engine_path.replace('\\', '/')
+        environment.setdefault('CRY_WEB_COOKED_RESOURCES', cooked_resources.replace('\\', '/'))
+        open_cmake_gui(source_path, solution_path, environment=environment)
+    elif solution_dir is None:
+        args.buildmachine = False
+        cmd_projgen(args, True)
+    else:
+        open_cmake_gui(source_path, solution_path)
 
 
-def open_cmake_gui(source_dir, build_dir, cmake_path=None):
-    generator = get_cached_generator(build_dir)
+def open_cmake_gui(source_dir, build_dir, cmake_path=None, environment=None):
+    generator = get_cached_generator(build_dir) if build_dir else None
     if cmake_path is None:
         cmake_path = get_solution_cmake(generator)
     cmake_gui_path = os.path.join(os.path.dirname(cmake_path), 'cmake-gui.exe')
     if not os.path.isfile(cmake_gui_path):
-        if generator == VS2026_GENERATOR:
-            # The CMake bundled with Visual Studio can open its solution directly.
+        if environment is not None:
+            # A Visual Studio installation may provide only the CMake CLI.
+            cmake_gui_path = shutil.which('cmake-gui')
+            if not cmake_gui_path:
+                error_cmake_not_found()
+        elif generator == VS2026_GENERATOR:
             subprocess.Popen([cmake_path, '--open', build_dir], cwd=source_dir)
             return
-        error_cmake_not_found()
+        else:
+            error_cmake_not_found()
 
-    command_str = '"{}" -S"{}" -B"{}"'.format(
-        cmake_gui_path, source_dir, build_dir)
-    subprocess.Popen(command_str, cwd=source_dir)
+    command = [cmake_gui_path, '-S', source_dir]
+    if build_dir:
+        command.extend(['-B', build_dir])
+    subprocess.Popen(command, cwd=source_dir, env=environment)
 
 
 def cmd_projgen(args, open_cmake=False):

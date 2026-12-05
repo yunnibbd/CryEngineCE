@@ -1,0 +1,18 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "blank-web",
+      "displayName": "Blank Web",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../Builds/WebBuild",
+      "toolchainFile": "$env{CRYENGINE_DIR}/Tools/CMake/toolchain/web/Web-Emscripten.cmake",
+      "cacheVariables": {
+        "CRYENGINE_DIR": { "type": "PATH", "value": "$env{CRYENGINE_DIR}" },
+        "OPTION_ENGINE": true,
+        "CMAKE_BUILD_TYPE": "Release",
+        "CRY_WEB_COOKED_RESOURCES": { "type": "PATH", "value": "$env{CRY_WEB_COOKED_RESOURCES}" }
+      }
+    }
+  ]
+}
