@@ -31,14 +31,16 @@ class BlankWebPresetTests(unittest.TestCase):
         self.cmake = tools / "cmake.exe"
         self.cmake_gui = tools / "cmake-gui.exe"
         self.cmake_gui.touch()
-        env = patch.dict(os.environ, {"CRY_WEB_COOKED_RESOURCES": ""})
+        env = patch.dict(os.environ, {})
         env.start()
         self.addCleanup(env.stop)
-        os.environ.pop("CRY_WEB_COOKED_RESOURCES", None)
+        for name in ("CRY_WEB_COOKED_RESOURCES", "CRY_EMSCRIPTEN_ROOT", "EMSDK", "EM_CONFIG"):
+            os.environ.pop(name, None)
 
     def test_new_blank_opens_presets_without_a_native_solution(self):
         with patch.object(cryrun, "get_solution_cmake", return_value=str(self.cmake)), \
-             patch.object(cryrun.subprocess, "Popen") as gui, patch.object(cryrun, "cmd_projgen") as native:
+             patch.object(cryrun.subprocess, "Popen") as gui, patch.object(cryrun, "cmd_projgen") as native, \
+             patch.object(cryrun, "find_emsdk_root", return_value=None):
             cryrun.cmd_cmake_gui(self.args)
 
         native.assert_not_called()
@@ -60,13 +62,49 @@ class BlankWebPresetTests(unittest.TestCase):
         (solution / "CMakeCache.txt").write_text(
             f"CMAKE_GENERATOR:INTERNAL={cryrun.VS2026_GENERATOR}\n", encoding="utf-8")
 
-        with patch.object(cryrun, "open_cmake_gui") as gui:
+        with patch.object(cryrun, "open_cmake_gui") as gui, patch.object(cryrun, "find_emsdk_root", return_value=None):
             cryrun.cmd_cmake_gui(self.args)
 
         source_path, build_path = gui.call_args.args
         self.assertEqual(Path(source_path), self.code)
         self.assertEqual(Path(build_path), solution)
         self.assertEqual(gui.call_args.kwargs["environment"]["CRY_WEB_COOKED_RESOURCES"], resources.as_posix())
+
+    @unittest.skipUnless(sys.platform == "win32", "CryRun loads the Windows emsdk environment")
+    def test_web_gui_activates_the_installed_sdk_then_loads_its_environment(self):
+        engine = self.project.parent / "CryEngineCE"
+        sdk = engine.with_name("emsdk")
+        compiler = sdk / "upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+        compiler.parent.mkdir(parents=True)
+        compiler.touch()
+        version = "releases-0123456789012345678901234567890123456789-64bit"
+        (sdk / "upstream/.emsdk_version").write_text(version, encoding="ascii")
+        (sdk / "emsdk.bat").write_text(
+            f'@if not "%1 %2"=="activate sdk-{version}" exit /b 1\n'
+            '@type nul >.emscripten\n@call .\\emsdk_env.bat\n', encoding="ascii")
+        (sdk / "emsdk_env.bat").write_text(
+            '@set "EMSDK=%CD%"\n@set "EMSDK_PYTHON=%CD%\\python.exe"\n', encoding="ascii")
+        config = sdk / ".emscripten"
+        stale_config = self.project / "missing.emscripten"
+        os.environ["EM_CONFIG"] = str(stale_config)
+
+        with patch.object(cryrun.crypath, "get_engine_path", return_value=str(engine)), \
+             patch.object(cryrun, "open_cmake_gui") as gui:
+            cryrun.cmd_cmake_gui(self.args)
+            self.assertTrue(config.is_file())
+            config.write_text("preserved", encoding="ascii")
+            cryrun.cmd_cmake_gui(self.args)
+
+        self.assertEqual(config.read_text(encoding="ascii"), "preserved")
+        self.assertEqual(gui.call_count, 2)
+        for launch in gui.call_args_list:
+            environment = launch.kwargs["environment"]
+            self.assertEqual(Path(environment["EMSDK"]), sdk)
+            self.assertEqual(Path(environment["EMSDK_PYTHON"]), sdk / "python.exe")
+            self.assertEqual(Path(environment["EM_CONFIG"]), config)
+            self.assertEqual(environment["CRYENGINE_DIR"], engine.as_posix())
+        self.assertNotIn("EMSDK", os.environ)
+        self.assertEqual(os.environ["EM_CONFIG"], str(stale_config))
 
 
 if __name__ == "__main__":

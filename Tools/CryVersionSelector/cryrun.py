@@ -277,6 +277,50 @@ def cmd_build(args):
 # --- PROJGEN ---
 
 
+def find_emsdk_root(engine_path, compiler_root, environment):
+    sibling_sdk = os.path.join(os.path.dirname(engine_path), 'emsdk')
+    candidates = (compiler_root, environment.get('CRY_EMSCRIPTEN_ROOT'), environment.get('EMSDK'),
+                  sibling_sdk, *os.get_exec_path(environment))
+    for directory in filter(None, candidates):
+        sdk_root = os.path.abspath(directory.strip('"'))
+        upstream = os.path.dirname(sdk_root)
+        if os.path.basename(sdk_root).lower() == 'emscripten' and os.path.basename(upstream).lower() == 'upstream':
+            sdk_root = os.path.dirname(upstream)
+        compiler_dir = os.path.join(sdk_root, 'upstream', 'emscripten')
+        if (os.path.isfile(os.path.join(sdk_root, 'emsdk_env.bat')) and
+                os.path.isfile(os.path.join(compiler_dir, 'cmake', 'Modules', 'Platform', 'Emscripten.cmake'))):
+            return sdk_root
+    return None
+
+
+def load_emsdk_environment(sdk_root, environment):
+    config = os.path.join(sdk_root, '.emscripten')
+    try:
+        command = r'call .\emsdk_env.bat'
+        if not os.path.isfile(config):
+            # Activate the installed revision, which may differ from the SDK's latest release.
+            marker = os.path.join(sdk_root, 'upstream', '.emsdk_version')
+            with open(marker, encoding='ascii') as version_file:
+                version = version_file.read().strip()
+            if not re.fullmatch(r'releases-[0-9a-f]{40}-64bit', version):
+                raise ValueError('unrecognized installed SDK version')
+            command = r'call .\emsdk.bat activate sdk-' + version
+
+        output = subprocess.check_output(
+            [environment.get('COMSPEC', 'cmd.exe'), '/d', '/u', '/v:off', '/c', command + ' >nul && set'],
+            cwd=sdk_root, env=environment, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30,
+        ).decode('utf-16-le')
+        activated = dict(line.split('=', 1) for line in output.splitlines() if '=' in line and not line.startswith('='))
+        if not activated.get('EMSDK') or not os.path.isfile(config):
+            raise ValueError('emsdk did not provide an active configuration')
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        sys.stderr.write(f"Could not load emsdk from '{sdk_root}': {error}. Check the SDK installation.\n")
+        return environment
+
+    activated['EM_CONFIG'] = config
+    return activated
+
+
 def cmd_cmake_gui(args):
     if not os.path.isfile(args.project_file):
         error_project_not_found(args.project_file)
@@ -312,6 +356,12 @@ def cmd_cmake_gui(args):
         environment = os.environ.copy()
         environment['CRYENGINE_DIR'] = engine_path.replace('\\', '/')
         environment.setdefault('CRY_WEB_COOKED_RESOURCES', cooked_resources.replace('\\', '/'))
+        if sys.platform == 'win32':
+            web_build_dir = os.path.join(project_path, 'Builds', 'WebBuild')
+            compiler_root = get_cmake_cache_entry(web_build_dir, 'CRY_EMSCRIPTEN_ROOT:PATH')
+            sdk_root = find_emsdk_root(engine_path, compiler_root, environment)
+            if sdk_root:
+                environment = load_emsdk_environment(sdk_root, environment)
         open_cmake_gui(source_path, solution_path, environment=environment)
     elif solution_dir is None:
         args.buildmachine = False
@@ -490,10 +540,14 @@ def generate_solution(working_directory, cmakelists_dir, config, open_gui):
 
 
 def get_cached_generator(solution_path):
+    return get_cmake_cache_entry(solution_path, 'CMAKE_GENERATOR:INTERNAL')
+
+
+def get_cmake_cache_entry(solution_path, variable):
     cache_file = os.path.join(solution_path, "CMakeCache.txt")
     if not os.path.isfile(cache_file):
         return None
-    pattern = "CMAKE_GENERATOR:INTERNAL="
+    pattern = variable + '='
     with open(cache_file, encoding='utf-8', errors='replace') as file:
         for line in file:
             if line.startswith(pattern):

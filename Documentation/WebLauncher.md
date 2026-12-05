@@ -43,7 +43,7 @@ Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, choos
 
 For a new C++ Blank project, prepare its cooked resources with `cryrun package`, then run `cryrun cmake-gui <project.cryproject>`. Select **Blank Web** in the **Preset** dropdown, then click **Configure** and **Generate**. CryRun generates the project's CMake files on the first launch and supplies the engine path and cooked resources to the preset. It uses `Builds/WebCooked` when that directory contains `config.pak`, or the default `<project name>_package` location. In Sandbox, select **File → Package Web Build…** and choose the project's `Builds/WebBuild` directory.
 
-The Blank layout mounts the paks produced by RC and maps the native game DLL to the `Blank` plug-in factory. Activate emsdk before launching CryRun and install `fonttools` in the Python interpreter used for packaging.
+On Windows, install emsdk beside the engine or point the `EMSDK` environment variable at an existing installation. CryRun loads its environment into CMake GUI and activates the installed SDK release on the first launch if needed. The Blank layout mounts the paks produced by RC and maps the native game DLL to the `Blank` plug-in factory. Install `fonttools` in the Python interpreter used for packaging.
 
 GameSDK publishes all assets in the cooked `Engine` and `gamesdk` directories. The Web layout selects the files to download for the menu and for each supported level. Additional cooked files stay in the published manifest, including the original level, audio, model and texture paks. Large additional paks with internally compressed entries keep their original encoding. Native binaries, logs and user profiles are outside the cooked asset directories.
 
