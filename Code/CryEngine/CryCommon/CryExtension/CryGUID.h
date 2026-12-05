@@ -5,6 +5,7 @@
 #include <CrySerialization/IArchive.h>
 #include <CrySerialization/TypeID.h>
 
+#include <cstdlib>
 #include <functional>
 
 //! Globally Unique Identifier binary compatible with standard 128bit GUID

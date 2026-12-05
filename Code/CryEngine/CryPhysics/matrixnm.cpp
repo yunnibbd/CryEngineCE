@@ -710,6 +710,13 @@ __declspec(naked) void PIII_Mult00_6x6_6x6(float *src1, float *src2, float *dst)
 }
 #endif
 
+#if CRY_PLATFORM_WEB
+// Emit the matrix specializations used by the other physics translation units.
+template class matrix_tpl<float>;
+	#ifndef REAL_IS_FLOAT
+template class matrix_tpl<real>;
+	#endif
+#else
 void ForceCompilerToGenerateCodeForMatrixTemplates()
 {
 	matrixf mtxf; float f,*pf; int *pi;
@@ -734,3 +741,4 @@ void ForceCompilerToGenerateCodeForMatrixTemplates()
 	mtxr.determinant();
 	mtxr.invert();
 }
+#endif

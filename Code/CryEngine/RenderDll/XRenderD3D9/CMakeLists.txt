@@ -950,6 +950,7 @@ endif()
 
 if (WEB)
 	CryEngineModule(CryRenderWebGPU SOLUTION_FOLDER "CryEngine")
+	target_compile_features(CryRenderWebGPU PUBLIC cxx_std_20)
 	target_include_directories(CryRenderWebGPU PRIVATE .. "${SDK_DIR}/squish-ccr" PUBLIC "WebGPU/API" "DeviceManager/WebGPU")
 	target_compile_options(CryRenderWebGPU PUBLIC "--use-port=emdawnwebgpu")
 	target_compile_options(CryRenderWebGPU PRIVATE -msimd128 -msse2)
