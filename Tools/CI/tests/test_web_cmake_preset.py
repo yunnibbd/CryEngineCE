@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,25 @@ class BlankWebPresetTests(unittest.TestCase):
         self.assertEqual(Path(build_path), solution)
         self.assertEqual(gui.call_args.kwargs["environment"]["CRY_WEB_COOKED_RESOURCES"], resources.as_posix())
 
+    def test_opening_an_older_blank_with_user_presets_updates_its_generated_preamble(self):
+        (self.code / "CMakePresets.json").rename(self.code / "CMakeUserPresets.json")
+        cmakelists = self.code / "CMakeLists.txt"
+        minimum = b'cmake_minimum_required (VERSION 3.14)\r\n'
+        original_body = (
+            b'set(CRYENGINE_DIR "D:/engine" CACHE STRING "CRYENGINE root directory.")\r\n'
+            b'set(TOOLS_CMAKE_DIR "${CRYENGINE_DIR}/Tools/CMake")\r\n'
+            b'\r\n#BEGIN-CUSTOM\r\nset(MY_SETTING ON)\r\n#END-CUSTOM\r\n'
+        )
+        cmakelists.write_bytes(minimum + original_body)
+
+        with patch.object(cryrun, "open_cmake_gui") as gui, patch.object(cryrun, "find_emsdk_root", return_value=None):
+            cryrun.cmd_cmake_gui(self.args)
+            cryrun.cmd_cmake_gui(self.args)
+
+        self.assertEqual(gui.call_count, 2)
+        self.assertEqual(cmakelists.read_bytes(),
+                         minimum + b'project(Project LANGUAGES C CXX)\r\n\r\n' + original_body)
+
     @unittest.skipUnless(sys.platform == "win32", "CryRun loads the Windows emsdk environment")
     def test_web_gui_activates_the_installed_sdk_then_loads_its_environment(self):
         engine = self.project.parent / "CryEngineCE"
@@ -105,6 +125,44 @@ class BlankWebPresetTests(unittest.TestCase):
             self.assertEqual(environment["CRYENGINE_DIR"], engine.as_posix())
         self.assertNotIn("EMSDK", os.environ)
         self.assertEqual(os.environ["EM_CONFIG"], str(stale_config))
+
+
+@unittest.skipUnless(sys.platform == "win32", "The Web toolchain activates Windows emsdk")
+class WebEmsdkToolchainTests(unittest.TestCase):
+    def test_configure_activates_emsdk_before_loading_the_compiler(self):
+        cmake = shutil.which("cmake")
+        if not cmake:
+            self.skipTest("CMake is required to run the Web toolchain")
+
+        with tempfile.TemporaryDirectory() as temp:
+            qa = Path(temp)
+            sdk = qa / "Test SDK"
+            compiler = sdk / "upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
+            compiler.parent.mkdir(parents=True)
+            config = sdk / ".emscripten"
+            compiler.write_text(
+                f'if(NOT "$ENV{{EM_CONFIG}}" STREQUAL "{config.as_posix()}" OR NOT EXISTS "$ENV{{EM_CONFIG}}")\n'
+                '    message(FATAL_ERROR "The emsdk configuration was not loaded")\n'
+                'endif()\n', encoding="utf-8")
+            version = "releases-0123456789012345678901234567890123456789-64bit"
+            (sdk / "upstream/.emsdk_version").write_text(version + "\n", encoding="ascii")
+            (sdk / "emsdk.bat").write_text(
+                f'@if not "%1 %2"=="activate sdk-{version}" exit /b 1\n'
+                '@type nul >.emscripten\n', encoding="ascii")
+
+            engine = Path(cryrun.crypath.get_engine_path())
+            toolchain = engine / "Tools/CMake/toolchain/web/Web-Emscripten.cmake"
+            script = qa / "configure.cmake"
+            script.write_text(
+                f'set(CRY_EMSCRIPTEN_ROOT "{(sdk / "upstream/emscripten").as_posix()}")\n'
+                f'include("{toolchain.as_posix()}")\n', encoding="utf-8")
+            environment = os.environ.copy()
+            environment["EM_CONFIG"] = str(qa / "missing.emscripten")
+
+            result = subprocess.run([cmake, "-P", str(script)], env=environment, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, universal_newlines=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertTrue(config.is_file())
 
 
 if __name__ == "__main__":

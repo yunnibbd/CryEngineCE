@@ -342,10 +342,17 @@ def cmd_cmake_gui(args):
         error_platform_deprecated('win32')
 
     solution_path = os.path.join(project_path, solution_dir) if solution_dir else None
-    if (os.path.isfile(os.path.join(source_path, 'CMakePresets.json')) and
-            os.path.isfile(os.path.join(project_path, 'WebPackage.json'))):
+    has_presets = any(os.path.isfile(os.path.join(source_path, filename))
+                      for filename in ('CMakePresets.json', 'CMakeUserPresets.json'))
+    if has_presets and os.path.isfile(os.path.join(project_path, 'WebPackage.json')):
         engine_path = crypath.get_engine_path()
-        if not os.path.isfile(os.path.join(source_path, 'CMakeLists.txt')):
+        cmakelists_path = os.path.join(source_path, 'CMakeLists.txt')
+        if os.path.isfile(cmakelists_path):
+            try:
+                crysolutiongenerator.update_legacy_project_preamble(cmakelists_path)
+            except OSError as error:
+                sys.stderr.write(f"Could not update the CMake project file '{cmakelists_path}': {error}\n")
+        else:
             project.validate_native_plugins()
             crysolutiongenerator.generate_solution(args.project_file, source_path, engine_path)
 

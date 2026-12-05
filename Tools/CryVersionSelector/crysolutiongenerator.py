@@ -4,8 +4,10 @@ import os
 import os.path
 import uuid
 import glob
+import re
 
 from string import Template
+from tempfile import NamedTemporaryFile
 
 has_win_modules = True
 try:
@@ -19,6 +21,30 @@ def generate_solution(project_file, code_directory, engine_root_directory):
 
     generate_cpp_cmakelists(project_name, project_file,
                             code_directory, engine_root_directory)
+
+
+def update_legacy_project_preamble(cmakelists_path):
+    with open(cmakelists_path, 'rb') as cmakelists_file:
+        contents = cmakelists_file.read()
+    legacy_header = re.match(
+        rb'(?:\xef\xbb\xbf)?cmake_minimum_required \(VERSION 3\.14\)(\r?\n)'
+        rb'set\(CRYENGINE_DIR "[^\r\n]*" CACHE STRING "CRYENGINE root directory\."\)\1'
+        rb'set\(TOOLS_CMAKE_DIR "\$\{CRYENGINE_DIR\}/Tools/CMake"\)\1', contents)
+    if not legacy_header or re.search(rb'^\s*project\s*\(', contents, re.IGNORECASE | re.MULTILINE):
+        return
+
+    newline = legacy_header.group(1)
+    insert_at = legacy_header.end(1)
+    temporary_path = None
+    try:
+        with NamedTemporaryFile(dir=os.path.dirname(cmakelists_path), delete=False) as staged:
+            temporary_path = staged.name
+            staged.write(contents[:insert_at] + b'project(Project LANGUAGES C CXX)'
+                         + newline * 2 + contents[insert_at:])
+        os.replace(temporary_path, cmakelists_path)
+    finally:
+        if temporary_path and os.path.exists(temporary_path):
+            os.remove(temporary_path)
 
 
 def generate_cpp_cmakelists(
