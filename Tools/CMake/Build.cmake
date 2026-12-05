@@ -126,6 +126,8 @@ if (OPTION_RC AND EXISTS "${CRYENGINE_DIR}/Code/Tools/RC")
             "-DCMAKE_BUILD_TYPE=$<$<CONFIG:Profile>:Release>$<$<NOT:$<CONFIG:Profile>>:$<CONFIG>>"
             "-DCMAKE_SYSTEM_VERSION=${CMAKE_SYSTEM_VERSION}"
 		SOURCE_DIR "${CRYENGINE_DIR}/Code/Tools/RC"
+		# The nested build tracks edits to the local RC sources and build settings.
+		BUILD_ALWAYS TRUE
 		BUILD_COMMAND "${CMAKE_COMMAND}" --build "." --config $<$<CONFIG:Profile>:Release>$<$<NOT:$<CONFIG:Profile>>:$<CONFIG>>
 		INSTALL_COMMAND echo "Skipping install"
 	)
