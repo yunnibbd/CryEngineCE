@@ -25,6 +25,9 @@ import cryproject
 import cryregistry
 import crypath
 
+WEBGPU_SHADER_CACHE = "Shaders/WebGPU/ShaderCache.pak"
+METAL_SHADER_CACHE = "Shaders/Metal/ShaderCache.pak"
+
 HAS_WIN_MODULES = True
 try:
     import ctypes
@@ -560,7 +563,8 @@ def copy_engine_assets(engine_path, export_path, native_ui=False):
     srcpath = os.path.join(engine_path, 'engine')
     dstpath = os.path.join(export_path, 'engine')
 
-    copy_release_paks(srcpath, dstpath, native_ui)
+    backend_caches = {WEBGPU_SHADER_CACHE.casefold(), METAL_SHADER_CACHE.casefold()}
+    copy_release_paks(srcpath, dstpath, native_ui, excluded_paths=backend_caches)
 
 
 def verify_engine_paks(export_path):
@@ -631,14 +635,17 @@ def read_cry_pak_entry(pak, entry):
     return pak.open(local)
 
 
-def copy_release_paks(src_dir, dst_dir, native_ui):
+def copy_release_paks(src_dir, dst_dir, native_ui, excluded_paths=()):
     for directory, _, filenames in os.walk(src_dir):
         for name in filenames:
             lower = name.lower()
             if not lower.endswith(".pak") or lower.endswith(".cryasset.pak") or (native_ui and lower == "editor.pak"):
                 continue
             source = os.path.join(directory, name)
-            destination = os.path.join(dst_dir, os.path.relpath(source, src_dir))
+            relative = os.path.relpath(source, src_dir)
+            if relative.replace("\\", "/").casefold() in excluded_paths:
+                continue
+            destination = os.path.join(dst_dir, relative)
             if os.path.exists(destination):
                 continue
             os.makedirs(os.path.dirname(destination), exist_ok=True)

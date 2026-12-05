@@ -31,6 +31,18 @@ The VS 2026 preset writes its solution to `solutions_cmake/win64_vs2026`. The VS
 
 For a browser build, select **Web Wasm64 (Emscripten)** in the generator or CMake GUI. A Win64 solution can also expose the two Web projects by enabling `OPTION_WEB_BUILD_TARGETS`. [Web build and package settings](Documentation/WebLauncher.md#build-and-package)
 
+WebGPU and Metal generate shader caches from the shared sources in `Engine/Shaders/HWScripts/CryFX`. Web packaging on Windows builds the cache when the project uses the engine's shader lists. [Web shader compilation](Documentation/WebLauncher.md#shader-compilation)
+
+For a macOS package, build `MetalShaderCache` on a Windows host with the Profile engine. Set `SPIRV_CROSS_DIR` to a recent [Khronos SPIRV-Cross source tree](https://github.com/KhronosGroup/SPIRV-Cross/releases). Set `CRY_METAL_DXC` if [DXC](https://github.com/microsoft/DirectXShaderCompiler/releases) is outside `PATH`.
+
+```powershell
+cmake --preset win64-vs2026 -DOPTION_SHADERCACHEGEN=ON -DOPTION_METAL_SHADER_CACHE=ON "-DSPIRV_CROSS_DIR=C:/Tools/SPIRV-Cross"
+cmake --build solutions_cmake/win64_vs2026 --config Profile --target MetalShaderCache --parallel
+cmake --install solutions_cmake/win64_vs2026 --config Profile --component MetalShaderCache --prefix D:/Builds/GameSDK-macOS
+```
+
+The install step puts `ShaderCache.pak` under `Engine/Shaders/Metal` in the macOS package. The renderer mounts that archive at startup and loads Metal source and reflection data from the shader stage directories inside it.
+
 ### Command-line builds
 
 Run these commands from the repository root after installing the platform SDK dependencies. The default build includes the engine modules and plug-ins used by the Launcher. Enable `PROJECT_CRYENGINE_GAMESDK` to build the sample game module too. Running GameSDK requires the matching game assets and project descriptor.

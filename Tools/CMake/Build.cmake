@@ -105,11 +105,34 @@ if (OPTION_SANDBOX AND WINDOWS)
 endif()
 
 if(WINDOWS AND EXISTS "${CRYENGINE_DIR}/Code/Tools/ShaderCacheGen/ShaderCacheGen")
-	option(OPTION_SHADERCACHEGEN "Build the shader cache generator." OFF)
+	set(build_shader_cache_gen OFF)
+	if(OPTION_ENGINE AND NOT OPTION_STATIC_LINKING)
+		set(build_shader_cache_gen ON)
+	endif()
+	option(OPTION_SHADERCACHEGEN "Build the shader cache generator." ${build_shader_cache_gen})
 endif()
 
 if (OPTION_SHADERCACHEGEN)
 	add_subdirectory(Code/Tools/ShaderCacheGen/ShaderCacheGen)
+endif()
+
+if(WINDOWS AND TARGET ShaderCacheGen AND TARGET CryRenderD3D11 AND TARGET CrySystem AND NOT OPTION_STATIC_LINKING)
+	option(OPTION_METAL_SHADER_CACHE "Build the Metal shader cache on this Windows build host" OFF)
+	if(OPTION_METAL_SHADER_CACHE)
+		find_package(Python3 REQUIRED COMPONENTS Interpreter)
+		find_program(CRY_METAL_DXC NAMES dxc)
+		add_subdirectory(Code/Tools/MetalShaderCompiler EXCLUDE_FROM_ALL)
+		include("${TOOLS_CMAKE_DIR}/ShaderCache.cmake")
+		set(metal_shader_cache "${CMAKE_BINARY_DIR}/Engine/Shaders/Metal/ShaderCache.pak")
+		cry_add_shader_cache(MetalShaderCache metal "${metal_shader_cache}" "$<TARGET_FILE:ShaderCacheGen>"
+			"${CRY_METAL_DXC}" "$<TARGET_FILE:CryMetalShaderCompiler>"
+			"$<TARGET_FILE:CryRenderD3D11>" "$<TARGET_FILE:CrySystem>")
+		set_target_properties(MetalShaderCache PROPERTIES EXCLUDE_FROM_DEFAULT_BUILD TRUE)
+		set_solution_folder("ShaderCacheGen" MetalShaderCache)
+		set_solution_folder("ShaderCacheGen" CryMetalShaderCompiler)
+		install(FILES "${metal_shader_cache}" DESTINATION "Engine/Shaders/Metal"
+			COMPONENT MetalShaderCache EXCLUDE_FROM_ALL)
+	endif()
 endif()
 
 if (OPTION_PAKTOOLS AND EXISTS "${CRYENGINE_DIR}/Code/Tools/PakEncrypt")

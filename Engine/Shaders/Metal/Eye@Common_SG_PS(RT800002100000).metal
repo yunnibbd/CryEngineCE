@@ -1,9 +1,0 @@
-#include <metal_stdlib>
-#include <simd/simd.h>
-
-using namespace metal;
-
-fragment void Common_SG_PS()
-{
-}
-

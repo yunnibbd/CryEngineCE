@@ -12,10 +12,13 @@ from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
+from metal_shader_compile import write_metal_shader_cache
+from release_project import copy_engine_assets
 from web_package import add_cooked_gamesdk_files, publish_web, write_launcher, write_deployment_config
+from web_shader_compile import write_shader_cache
 
 
-def shader_fixture(root):
+def shader_fixture(root, permutations=("first", "second")):
     library = root / "shaders"
     library.mkdir()
     wgsl, sif = b"@compute @workgroup_size(1) fn main() {}", bytes.fromhex("03022307") + bytes(16)
@@ -25,9 +28,9 @@ def shader_fixture(root):
         (library / filename).write_bytes(payload)
         shader[field] = filename
     (library / "shaders.json").write_text(json.dumps({"version": 1, "effects": "webshaders.pak",
-        "shaders": {"first": shader, "second": shader}}), encoding="utf-8")
+        "shaders": dict.fromkeys(permutations, shader)}), encoding="utf-8")
     with ZipFile(library / "webshaders.pak", "w") as pak:
-        pak.writestr("shaders/cache/webgpu/test.cfxb", b"FXB0" + bytes(24))
+        pak.writestr("shaders/cache/webgpu/test.cfxb", b"FXB0" + bytes(8) + b"\x1c\0\0\0" * 2 + bytes(8))
     return library
 
 
@@ -151,7 +154,7 @@ class WebCompressionTests(unittest.TestCase):
             }}), encoding="utf-8")
             output = root / "site"
             library = shader_fixture(root)
-            with self.assertRaisesRegex(ValueError, "cooked shader index"):
+            with patch("web_package.ENGINE_SHADER_LIBRARY", root / "missing"), self.assertRaisesRegex(ValueError, "cooked shader index"):
                 publish_web(launcher, resources, layout, output, 1024 * 1024, compression=mode)
             if mode == "none":
                 cooked = resources / "Engine" / "Shaders" / "WebGPU"
@@ -217,6 +220,108 @@ class WebCompressionTests(unittest.TestCase):
             (library / "shaders.json").write_text('{"version":1,"effects":"webshaders.pak","shaders":{}}')
             with self.assertRaisesRegex(ValueError, "Empty"):
                 write_shader_pak(library, library / "webshaders.pak", dest)
+
+    def test_blank_inherits_cooked_paks_and_engine_shaders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cooked = root / "cooked"
+            launcher = root / "GameLauncher.html"
+            for name in (launcher.name, "GameLauncher.js", "GameLauncher.wasm", "AssetWorker.js"):
+                (root / name).write_bytes(name.encode())
+            pak_entries = {
+                "config.pak": {"game.cryproject": '{"require":{"plugins":[{"path":"bin/win_x64/Game.dll"}]}}'},
+                "engine/engine.pak": {"default.xml": "engine resource"},
+                "engine/Shaders.pak": {"Shaders/Illum.ext": "shader source"},
+                "assets/Data.pak": {"scripts/test.lua": "project resource"},
+                "assets/levels/example/level.pak": {"LevelInfo.xml": "<level/>"},
+            }
+            for name, entries in pak_entries.items():
+                path = cooked / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with ZipFile(path, "w") as pak:
+                    for member, content in entries.items():
+                        pak.writestr(member, content)
+
+            library = shader_fixture(root, ("GpuParticles/UpdateCS/(rt0)(md0)(mdv0)(gl0)(pss0)",))
+            engine_library = root / "WebGPU/ShaderCache.pak"
+            write_shader_cache(library, engine_library)
+            with ZipFile(engine_library) as cache:
+                self.assertIn("shaders/cache/webgpu/cgcshaders/GpuParticles@UpdateCS.wgsl", cache.namelist())
+                self.assertIn("shaders/cache/webgpu/cgcshaders/GpuParticles@UpdateCS.sif", cache.namelist())
+            template = Path(__file__).resolve().parents[3] / "Templates/cpp/Blank/WebPackage.json"
+            layout = json.loads(template.read_bytes())
+            layout.pop("fontResources")
+            layout_file = root / "WebPackage.json"
+            site = root / "site"
+
+            def published_pak(manifest, name):
+                data = bytearray()
+                for chunk in manifest["files"][name]["chunks"]:
+                    payload = (site / "assets" / chunk["sha256"]).read_bytes()
+                    data.extend(zlib.decompress(payload) if chunk.get("codec") == "deflate" else payload)
+                return ZipFile(BytesIO(data))
+
+            for legacy in (False, True):
+                with self.subTest(legacy=legacy), patch("web_package.ENGINE_SHADER_LIBRARY", engine_library):
+                    if legacy:
+                        startup = layout["groups"]["startup"]
+                        startup.pop("pakDirectories")
+                        startup["assets"] += ["engine/shadersbin.pak", "assets/example.pak"]
+                        example = layout["groups"]["example"]
+                        example["assets"] += example.pop("optionalAssets")
+                    layout_file.write_text(json.dumps(layout), encoding="utf-8")
+                    publish_web(launcher, cooked, layout_file, site, 1048576,
+                                linked_modules=["CryDefaultEntities", "CrySchematyc", "Game"])
+                    manifest = json.loads((site / "packages.json").read_bytes())
+                    self.assertIn("assets/Data.pak", manifest["groups"]["startup"]["assets"])
+                    self.assertEqual(manifest["groups"]["example"]["assets"], ["assets/levels/example/level.pak"])
+                    with published_pak(manifest, "config.pak") as pak:
+                        config = json.loads(pak.read("game.cryproject"))
+                        self.assertEqual(config["require"]["plugins"], [{"path": "Blank"}])
+                    with published_pak(manifest, "Engine/webgpulibrary.pak") as pak:
+                        index = json.loads(pak.read("shaders/webgpu/shaders.json"))
+                        self.assertNotIn("sourceFiles", index)
+                        shader = next(iter(index["shaders"].values()))
+                        self.assertIn("shaders/webgpu/" + shader["file"], pak.namelist())
+
+    def test_metal_shader_cache_preserves_named_modules_and_tokens(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            index = root / "shaders.json"
+            shader = {"file": "AuxGeomVS.metallib", "interface": "AuxGeomVS.sif", "entry": "AuxGeomVS", "stage": "vertex"}
+            (root / shader["file"]).write_bytes(b"native Metal library")
+            (root / shader["interface"]).write_bytes(b"shader interface")
+            index.write_text(json.dumps({"version": 1, "effects": "metalshaders.pak",
+                                         "shaders": {"AuxGeom/AuxGeomVS/(rt0)": shader}}), encoding="utf-8")
+            effect = "shaders/cache/metal/auxgeom.cfxb"
+            with ZipFile(root / "metalshaders.pak", "w") as tokens:
+                tokens.writestr(effect, b"cooked CryFX tokens")
+
+            destination = root / "ShaderCache.pak"
+            write_metal_shader_cache(index, destination)
+            with ZipFile(destination) as cache:
+                self.assertEqual(cache.read(effect), b"cooked CryFX tokens")
+                cached_shader = json.loads(cache.read("shaders/cache/metal/shaders.json"))["shaders"]["AuxGeom/AuxGeomVS/(rt0)"]
+                self.assertEqual(cached_shader["file"], "cgvshaders/AuxGeomVS.metallib")
+                self.assertEqual(cached_shader["interface"], "cgvshaders/AuxGeomVS.sif")
+                self.assertEqual(cache.read("shaders/cache/metal/" + cached_shader["file"]), b"native Metal library")
+                self.assertEqual(cache.read("shaders/cache/metal/" + cached_shader["interface"]), b"shader interface")
+                self.assertEqual(cache.getinfo("shaders/cache/metal/" + cached_shader["file"]).compress_type, ZIP_STORED)
+
+    def test_native_engine_package_keeps_desktop_shader_cache(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            engine = root / "engine"
+            for backend in ("Metal", "WebGPU"):
+                path = engine / "Shaders" / backend / "ShaderCache.pak"
+                path.parent.mkdir(parents=True)
+                path.write_bytes(b"backend-specific shader cache")
+            with ZipFile(engine / "ShaderCache.pak", "w") as native:
+                native.writestr("shaders/cache/d3d11/test.cfxb", b"cooked CryFX")
+            output = root / "package"
+            copy_engine_assets(str(root), str(output))
+            files = list((output / "engine").rglob("*.pak"))
+            self.assertEqual(files, [output / "engine/ShaderCache.pak"])
 
     def test_preserve_additional_gamesdk_paks(self):
         with tempfile.TemporaryDirectory() as directory, patch("web_package.CHUNK_SIZE", 64):

@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from copy import copy
 from fnmatch import fnmatchcase
 import gzip
@@ -13,19 +14,21 @@ import re
 from pathlib import Path, PurePosixPath
 import shutil
 from tempfile import TemporaryDirectory
-from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import BadZipFile, Path as ZipPath, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from zlib import compress
 
-from release_project import publish_native_release, read_cry_pak_entry
+from release_project import METAL_SHADER_CACHE, WEBGPU_SHADER_CACHE, publish_native_release, read_cry_pak_entry
 from web_project_resources import (
     DESKTOP_SHADER_DIRS, ProjectResources, base_asset, cook_web_font, filter_preload, string_list, subset_chinese_font,
 )
+from web_shader_compile import SHADER_CACHE_STAGE_DIRECTORIES, WEBGPU_CACHE_DIRECTORY, write_effect_tokens
 
 
 CHUNK_SIZE = 8 * 1024 * 1024
 CHINESE_FONT = "fonts/notosanssc-regular.ttf"
 COMPRESSION_FORMATS = ("none", "gzip", "brotli", "brotli-11")
 RESOURCE_PROFILES = ("full", "standalone", "standalone-on-demand", "project", "project-on-demand", "project-text")
+ENGINE_SHADER_LIBRARY = Path(__file__).resolve().parents[2] / "Engine" / WEBGPU_SHADER_CACHE
 
 
 def http_compression(name):
@@ -67,6 +70,7 @@ def resource_path(root, name):
 def add_cooked_gamesdk_files(root, paths, path_keys):
     # The menu and level groups mount working sets. Preserve the remaining cooked assets on the server.
     compressed_paks = set()
+    backend_caches = {f"engine/{name.casefold()}" for name in (WEBGPU_SHADER_CACHE, METAL_SHADER_CACHE)}
     for directory in root.iterdir():
         if directory.name.casefold() not in ("engine", "gamesdk") or not directory.is_dir():
             continue
@@ -74,7 +78,7 @@ def add_cooked_gamesdk_files(root, paths, path_keys):
             if not source.is_file():
                 continue
             name = source.relative_to(root).as_posix()
-            if name.casefold() in path_keys:
+            if name.casefold() in path_keys or name.casefold() in backend_caches:
                 continue
             paths[name] = resource_path(root, name)
             path_keys.add(name.casefold())
@@ -358,6 +362,47 @@ def validate_groups(groups, startup):
         visit(name)
 
 
+def upgrade_blank_layout(layout):
+    groups = layout["groups"]
+    shared = groups.get("startup", {})
+    example = groups.get("example", {})
+    game_plugin = "bin/win_x64/Game.dll"
+    required = ["config.pak", "engine/engine.pak", "engine/Shaders.pak"]
+    optional = ["engine/shadersbin.pak", "assets/example.pak"]
+    level = "assets/levels/example/level.pak"
+    terrain = "assets/levels/example/terraintexture.pak"
+    if (layout.get("projectType") == "standalone" and layout["startup"] == "startup" and
+            layout.get("staticPluginNames") == {game_plugin: "Blank"} and
+            shared.get("assets") == required + optional and example.get("assets") == [level, terrain]):
+        # Projects copied from the original Blank template have an older resource list.
+        shared.update(assets=required, optionalAssets=optional, pakDirectories=["assets"])
+        example.update(assets=[level], optionalAssets=[terrain])
+
+
+def add_group_resources(resources, group):
+    candidates = []
+    for field in ("optionalAssets", "pakDirectories"):
+        entries = group.pop(field, [])
+        if not isinstance(entries, list):
+            raise ValueError(f"Resource group {field} must be an array of paths")
+        for name in entries:
+            relative = relative_resource_path(name)
+            source = resources.joinpath(*relative.parts).resolve()
+            source.relative_to(resources)
+            if field == "optionalAssets":
+                if source.is_file():
+                    candidates.append(name)
+            elif source.is_dir():
+                for pak in sorted(source.iterdir()):
+                    if pak.is_file() and pak.suffix.lower() == ".pak" and not pak.name.lower().endswith(".cryasset.pak"):
+                        candidates.append(f"{name}/{pak.name}")
+    included = {name.casefold() for name in group["assets"]}
+    for name in candidates:
+        if name.casefold() not in included:
+            included.add(name.casefold())
+            group["assets"].append(name)
+
+
 def startup_assets(groups, name, visited):
     if name in visited:
         return
@@ -498,6 +543,35 @@ def write_deployment_config(stage, suffix):
     )
 
 
+def prepare_shader_library(library, resources, directory, use_engine_library, opened):
+    if library is None:
+        cooked_cache = resources / "Engine" / WEBGPU_SHADER_CACHE
+        if cooked_cache.is_file():
+            library = cooked_cache
+        else:
+            library = cooked_cache.parent
+            if use_engine_library and not (library / "shaders.json").is_file():
+                library = ENGINE_SHADER_LIBRARY
+    library = Path(library)
+    if library.is_file():
+        cache = ZipPath(opened.enter_context(ZipFile(library))) / WEBGPU_CACHE_DIRECTORY
+        if not (cache / "shaders.json").is_file():
+            raise ValueError(f"The WebGPU shader index is missing from {library}")
+        effects = directory / "webshaders.pak"
+        write_effect_tokens(cache, effects)
+        return cache, effects
+
+    effects = library / "webshaders.pak"
+    if not effects.is_file() and (library / "CryFX").is_dir():
+        effects = directory / "webshaders.pak"
+        write_effect_tokens(library / "CryFX", effects)
+    elif not effects.is_file():
+        effects = resources / "Engine/webshaders.pak"
+    if not (library / "shaders.json").is_file() or not effects.is_file():
+        raise ValueError("WebGPU publishing requires a cooked shader index and CryFX effects. Build WebShaders or specify --shaders.")
+    return library, effects
+
+
 def write_shader_pak(library, effects, destination, project=None):
     index = (library / "shaders.json").read_bytes()
     data = json.loads(index)
@@ -506,12 +580,16 @@ def write_shader_pak(library, effects, destination, project=None):
     shaders = data.get("shaders")
     if not isinstance(shaders, dict) or not shaders:
         raise ValueError("Empty WebGPU shader library")
+    source_files = data.pop("sourceFiles", {})
+    if not isinstance(source_files, dict):
+        raise ValueError("Invalid WebGPU shader library filenames")
     original_counts = Counter(key.partition("/")[0] for key in shaders)
     if project:
         shaders = project.select_shaders(shaders)
         if not shaders:
             raise ValueError("Project resource selection removed every WebGPU shader")
         data["shaders"] = shaders
+    if project or source_files:
         index = json.dumps(data, separators=(",", ":"), sort_keys=True).encode()
     with ZipFile(effects) as pak:
         if not any(name.lower().startswith("shaders/cache/webgpu/") and name.lower().endswith(".cfxb")
@@ -536,7 +614,15 @@ def write_shader_pak(library, effects, destination, project=None):
         prefix = "shaders/webgpu/"
         pak.writestr(ZipInfo(prefix + "shaders.json"), index)
         for filename in sorted(modules):
-            payload = (library / filename).read_bytes()
+            stored_name = source_files.get(filename, filename)
+            extension = filename.partition(".")[2]
+            if not isinstance(stored_name, str):
+                raise ValueError(f"Invalid source filename for WebGPU shader {filename}")
+            stage, separator, name = stored_name.rpartition("/")
+            if ((separator and stage not in SHADER_CACHE_STAGE_DIRECTORIES.values()) or
+                    not re.fullmatch(r"[A-Za-z0-9_.$@()-]+\." + extension, name)):
+                raise ValueError(f"Invalid source filename for WebGPU shader {filename}")
+            payload = (library / stored_name).read_bytes()
             if not payload or hashlib.sha256(payload).hexdigest() != filename[:64]:
                 raise ValueError(f"Corrupt cooked WebGPU shader file: {filename}")
             pak.writestr(ZipInfo(prefix + filename), payload)
@@ -614,6 +700,7 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
     groups = layout.get("groups")
     startup = layout.get("startup")
     validate_groups(groups, startup)
+    upgrade_blank_layout(layout)
     launch_arguments = layout.get("launchArguments", [])
     if not isinstance(launch_arguments, list) or any(not isinstance(arg, str) or "\0" in arg for arg in launch_arguments):
         raise ValueError("launchArguments must be an array of command line arguments")
@@ -630,6 +717,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
     for group in groups.values():
         for name in group["assets"]:
             relative_resource_path(name)
+        add_group_resources(resources, group)
+        for name in group["assets"]:
             path = None if name in subsets else resource_path(resources, name)
             if name not in paths:
                 key = name.casefold()
@@ -667,25 +756,20 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             raise ValueError(f"Level directories differ only in case: {folder}")
         level_paths[canonical] = group
 
-    shader_library = Path(shader_library or resources / "Engine/Shaders/WebGPU")
-    effects = shader_library / "webshaders.pak"
-    if not effects.is_file():
-        effects = resources / "Engine/webshaders.pak"
-    if not (shader_library / "shaders.json").is_file() or not effects.is_file():
-        raise ValueError("WebGPU publishing requires a cooked shader index and CryFX effects. Build WebShaders or specify --shaders.")
     effects_name, module_pak = "Engine/webshaders.pak", "Engine/webgpulibrary.pak"
     for name in (effects_name, module_pak):
         if name.casefold() in path_keys:
             raise ValueError(f"Shader library conflicts with a resource: {name}")
         path_keys.add(name.casefold())
         groups[startup]["assets"].append(name)
-    paths[effects_name] = effects
     if project_options is not None and encode:
         # Store the two CryFX archives as raw ZIP entries so the HTTP encoder can compress across files.
         worker_inflated_paks.update(name for name in paths if name.lower() in ("engine/shaders.pak", effects_name.lower()))
     compressed_paks = add_cooked_gamesdk_files(resources, paths, path_keys) if declared_type == "gamesdk" else set()
     output.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary:
+    with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary, ExitStack() as opened:
+        shader_library, paths[effects_name] = prepare_shader_library(
+            shader_library, resources, Path(temporary), declared_type == "standalone", opened)
         paths[module_pak] = Path(temporary) / "webgpulibrary.pak"
         recorded_levels = {}
         for name, subset in subsets.items():
@@ -814,7 +898,7 @@ def main():
     parser.add_argument("--resources", type=Path, required=True)
     parser.add_argument("--layout", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--shaders", type=Path, help="Directory containing the compiled WGSL shader library")
+    parser.add_argument("--shaders", type=Path, help="WebGPU shader cache pak or compiled shader directory")
     parser.add_argument("--startup-budget", type=int, required=True, help="Maximum startup resource bytes")
     parser.add_argument("--resident-budget", type=int, default=512 * 1024 * 1024, help="Maximum resident resource bytes")
     parser.add_argument("--compression", choices=COMPRESSION_FORMATS, default=os.getenv("CRY_WEB_PACKAGE_COMPRESSION", "none"),

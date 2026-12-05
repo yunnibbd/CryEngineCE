@@ -2,6 +2,7 @@
 
 #include "StdAfx.h"
 #include "MetalShaderLibrary.h"
+#include <CryCore/ScopeGuard.h>
 #include <CrySerialization/IArchiveHost.h>
 #include <CrySerialization/STL.h>
 #include <CrySystem/File/CryFile.h>
@@ -11,6 +12,8 @@ namespace NCryMetal
 namespace
 {
 constexpr const char* ShaderDirectory = "%ENGINE%/shaders/metal/";
+constexpr const char* ShaderCachePak = "%ENGINE%/Shaders/Metal/ShaderCache.pak";
+constexpr const char* ShaderCacheDirectory = "%ENGINE%/shaders/cache/metal/";
 
 std::string CanonicalName(std::string name)
 {
@@ -63,13 +66,21 @@ struct SShaderIndex
 };
 
 template<class Buffer>
-bool ReadShaderFile(const std::string& name, Buffer& data)
+bool ReadShaderFile(const char* directory, const std::string& name, Buffer& data)
 {
-	if (name.empty() || name.find_first_of("/\\:") != std::string::npos)
+	const size_t separator = name.find('/');
+	const size_t filenameOffset = separator == std::string::npos ? 0 : separator + 1;
+	if (filenameOffset != 0 &&
+	    name.compare(0, separator, "cgvshaders") != 0 &&
+	    name.compare(0, separator, "cgpshaders") != 0 &&
+	    name.compare(0, separator, "cgcshaders") != 0)
+		return false;
+
+	if (name.size() == filenameOffset || name.find_first_of("/\\:", filenameOffset) != std::string::npos)
 		return false;
 
 	CCryFile file;
-	if (!file.Open((string(ShaderDirectory) + name.c_str()).c_str(), "rb"))
+	if (!file.Open((string(directory) + name.c_str()).c_str(), "rb"))
 		return false;
 
 	data.resize(file.GetLength());
@@ -92,18 +103,32 @@ bool CShaderLibrary::Load(ISystem& system)
 	if (!m_variants.empty())
 		return true;
 
+	auto* pPak = gEnv->pCryPak;
+	const bool useCache = pPak->IsFileExist(ShaderCachePak, ICryPak::eFileLocation_OnDisk);
+	if (useCache && !pPak->OpenPack("%ENGINE%/", ShaderCachePak))
+	{
+		CryLogAlways("Metal shader cache could not be mounted at %s", ShaderCachePak);
+		return false;
+	}
+	ScopeGuard unmountCache{ [pPak, useCache]()
+	{
+		if (useCache)
+			pPak->ClosePack(ShaderCachePak);
+	} };
+	const char* shaderDirectory = useCache ? ShaderCacheDirectory : ShaderDirectory;
+
 	std::string data;
 	SShaderIndex index;
-	if (!ReadShaderFile("shaders.json", data) ||
+	if (!ReadShaderFile(shaderDirectory, "shaders.json", data) ||
 	    !system.GetArchiveHost()->LoadJsonBuffer(Serialization::SStruct(index), data.data(), data.size()) ||
 	    index.version != 1 || index.shaders.empty())
 	{
-		CryLogAlways("Metal shader index missing or invalid at %s", ShaderDirectory);
+		CryLogAlways("Metal shader index missing or invalid at %s", shaderDirectory);
 		return false;
 	}
-	if (!index.effects.empty() &&
+	if (!useCache && !index.effects.empty() &&
 	    (index.effects != "metalshaders.pak" ||
-	     !gEnv->pCryPak->OpenPack("%ENGINE%/", (string(ShaderDirectory) + index.effects).c_str())))
+	     !pPak->OpenPack("%ENGINE%/", (string(ShaderDirectory) + index.effects).c_str())))
 	{
 		CryLogAlways("Metal shader token pak could not be mounted");
 		return false;
@@ -129,7 +154,11 @@ bool CShaderLibrary::Load(ISystem& system)
 			return false;
 	}
 
+	m_shaderDirectory = shaderDirectory;
 	m_variants.swap(variants);
+	unmountCache.Dismiss();
+	if (useCache)
+		CryLogAlways("Metal shader cache mounted at %s", ShaderCachePak);
 	CryLogAlways("Metal shader index contains %u permutations", static_cast<unsigned>(m_variants.size()));
 	return !m_variants.empty();
 }
@@ -146,7 +175,7 @@ const CShaderLibrary::SVariant* CShaderLibrary::FindVariant(std::string name)
 		return &variant;
 
 	auto& reflection = m_interfaces[variant.interfaceFile];
-	if (reflection.empty() && !ReadShaderFile(variant.interfaceFile, reflection))
+	if (reflection.empty() && !ReadShaderFile(m_shaderDirectory, variant.interfaceFile, reflection))
 		return nullptr;
 
 	auto pool = NS::TransferPtr(NS::AutoreleasePool::alloc()->init());
@@ -158,7 +187,7 @@ const CShaderLibrary::SVariant* CShaderLibrary::FindVariant(std::string name)
 		if (variant.moduleFile.size() >= 9 && variant.moduleFile.compare(variant.moduleFile.size() - 9, 9, ".metallib") == 0)
 		{
 			std::vector<uint8_t> code;
-			if (!ReadShaderFile(variant.moduleFile, code))
+			if (!ReadShaderFile(m_shaderDirectory, variant.moduleFile, code))
 				return nullptr;
 			dispatch_data_t data = dispatch_data_create(code.data(), code.size(), nullptr, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
 			library = NS::TransferPtr(pDevice->newLibrary(data, &pError));
@@ -167,7 +196,7 @@ const CShaderLibrary::SVariant* CShaderLibrary::FindVariant(std::string name)
 		else
 		{
 			std::string source;
-			if (!ReadShaderFile(variant.moduleFile, source))
+			if (!ReadShaderFile(m_shaderDirectory, variant.moduleFile, source))
 				return nullptr;
 			auto options = NS::TransferPtr(MTL::CompileOptions::alloc()->init());
 			options->setPreserveInvariance(true);

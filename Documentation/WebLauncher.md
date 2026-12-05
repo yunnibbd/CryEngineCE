@@ -25,7 +25,7 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | CMake setting | Value |
 | --- | --- |
 | `CRY_WEB_COOKED_RESOURCES` | Directory containing `config.pak`, the engine pak and cooked game assets |
-| `CRY_WEB_PACKAGE_LAYOUT` | JSON file describing the startup group, dependencies and level packages |
+| `CRY_WEB_PACKAGE_LAYOUT` | JSON file describing the startup group, dependencies and level packages. Standalone project builds use the project's `WebPackage.json` by default. |
 | `CRY_WEB_STARTUP_BUDGET` | Maximum startup resource bytes, 64 MiB by default |
 | `CRY_WEB_RESIDENT_BUDGET` | Maximum loaded resource bytes, 512 MiB by default |
 | `CRY_WEB_COMPRESSION` | HTTP compression. Choose `none` (default), `gzip`, `brotli` (quality 6) or `brotli-11` (maximum) |
@@ -35,10 +35,13 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | `AUDIO_IMPL` | `SDL_MIXER` provides audio. Select `NONE` for a project that does not play audio. |
 | `CRY_WEB_AUDIO_MP3` | Include MP3 decoding with Web SDL_mixer (default ON). Set OFF for projects that only play WAV and Ogg Vorbis. |
 | `CRY_WEB_SHADER_MANIFEST` | JSON index of CryFX-generated HLSL variants for the WebGPU shaders |
-| `CRY_WEB_SHADER_LIBRARY` | Directory containing a previously cooked WebGPU shader library |
-| `CRY_WEB_DXC` and `CRY_WEB_TINT` | Paths to the host executables if they are outside `PATH` |
+| `CRY_WEB_SHADER_LIBRARY` | Optional prebuilt WebGPU shader cache pak or compiled shader library directory |
+| `CRY_WEB_SHADER_CACHE_GEN` | Windows Profile `ShaderCacheGen.exe` path for a native engine built outside `bin/win_x64` |
+| `CRY_WEB_DXC` and `CRY_WEB_TINT` | Paths to recent DXC and Tint executables if they are outside `PATH` |
 
 Run `cmake --build <web-build-directory> --target WebPackage`. In Sandbox, choose **File → Package Web Build…** and select the Web CMake build directory. **HTTP compression**, **Project resources** and **Font resources** start with the selected build's settings. Your choices apply to this release. For a one-off command-line build, select `WebPackage-none`, `WebPackage-gzip`, `WebPackage-brotli` or `WebPackage-brotli-11`. They use the configured resource profile and publish to the build's `WebPackage` directory. Use **Export to Engine** to prepare level paks before packaging.
+
+For a new C++ Blank project, generate its CMake files with `cryrun projgen` and prepare its cooked resources with `cryrun package`. Set `CRY_WEB_COOKED_RESOURCES` to that package when configuring the project's Web build. The Blank layout mounts the paks produced by RC and maps the native game DLL to the `Blank` plug-in factory. Install `fonttools` in the Python interpreter used for packaging to read the fallback font's glyph coverage.
 
 GameSDK publishes all assets in the cooked `Engine` and `gamesdk` directories. The Web layout selects the files to download for the menu and for each supported level. Additional cooked files stay in the published manifest, including the original level, audio, model and texture paks. Large additional paks with internally compressed entries keep their original encoding. Native binaries, logs and user profiles are outside the cooked asset directories.
 
@@ -70,6 +73,8 @@ To read a project save opened through CryPak, pass `ICryPak::FOPEN_ONDISK` when 
 ## Resource layout
 
 The layout uses resource paths relative to the cooked directory. Its `levels` keys identify cooked level directories. Each referenced group must include the corresponding `level.pak`, directly or through a dependency.
+
+Within a group, `optionalAssets` includes each listed file when present. `pakDirectories` includes the runtime paks directly inside the listed cooked directories. Use `staticPluginNames` to map native plug-in paths to the factory names registered by their C++ code.
 
 The GameSDK layout in `Code/GameSDK/Resources/WebPackage.json` includes Testlevel, Woodland, Particle Showcase and Airfield. It mounts the menu and HUD projection meshes at startup and fetches shared gameplay assets and the selected level on demand. The Web single-player menu opens Airfield for offline play. Set `CRY_WEB_RESIDENT_BUDGET` to 1610612736 bytes for this layout.
 
@@ -132,15 +137,21 @@ List archives in `workerInflatedPaks` to store their entries uncompressed in the
 
 ## Shader compilation
 
+On Windows, `WebPackage` and Sandbox's **Package Web Build…** build the engine's default shader cache automatically when no shader library or manifest is supplied. Build the native Profile engine with `OPTION_SHADERCACHEGEN=ON` and make [DXC](https://github.com/microsoft/DirectXShaderCompiler/releases) and [Dawn Tint](https://github.com/google/dawn/releases) available to the Web CMake configuration. Existing native CMake directories may need `OPTION_SHADERCACHEGEN` enabled explicitly. A standalone Blank project uses the same engine shader sources and request list as GameSDK.
+
+`WebShaders` writes `Engine/Shaders/WebGPU/ShaderCache.pak` inside the Web CMake build directory. The target also runs independently of the launcher. CMake reuses the archive until the shader sources, request lists or compiler inputs change. On another build host, set `CRY_WEB_SHADER_LIBRARY` to the Windows build's generated cache or provide `CRY_WEB_SHADER_MANIFEST` and the matching HLSL export.
+
 Run the host ShaderCacheGen against the game's shader request list with `r_ShaderTarget=WGSL` and `r_ShadersAllowCompilation=1`. The host expands the Web platform macros and writes each requested CryFX permutation under the project's `WebCG` directory. Use the full permutation suffix in each manifest key, including the light mask when nonzero. Each entry has a `name`, `source`, `stage` and `entry`. Optional `material` and `technique` names identify the original selection in diagnostics. `WebShaders` compiles those sources into WGSL and records their binding layouts.
 
 Set the manifest's `cryfxTokenDirectory` to the ShaderCacheGen output directory containing the matching `.cfxb` and `.cfib` files. The shader cook extracts their platform-independent CryFX tokens into `Engine/webshaders.pak`. The startup package mounts these definitions so the renderer can resolve materials and techniques before it looks up their individual WGSL stages.
 
-The publisher also puts the variant index, WGSL modules and shader interfaces in `Engine/webgpulibrary.pak`. All release profiles require both archives. The renderer creates each module on first use and shares it across variants with identical WGSL. When publishing a precooked library, point `CRY_WEB_SHADER_LIBRARY` at its `shaders.json` directory, or place the directory at `Engine/Shaders/WebGPU` under the cooked resources.
+The publisher also puts the variant index, WGSL modules and shader interfaces in `Engine/webgpulibrary.pak`. All release profiles require both archives. The renderer creates each module on first use and shares it across variants with identical WGSL. Point `CRY_WEB_SHADER_LIBRARY` at a shader cache pak or at a compiled library's `shaders.json` directory. The publisher also looks for a cache or library under `Engine/Shaders/WebGPU` in the cooked resources.
+
+To pack a custom export, pass `--cache-pak` and a destination to `web_shader_compile.py` with the normal shader cook arguments. Compiled cache members keep their effect and entry names in the `cgvshaders`, `cgpshaders` and `cgcshaders` stage directories under `shaders/cache/webgpu/`. The publisher reads the cache directly and verifies the content hashes of the selected shaders when generating the runtime paks.
 
 For a project with a measured set of shader variants, set `projectResources.shaderVariants` to an object mapping a shader family to the exact keys to keep, such as `{"Illum": ["illum/common_sg_ps/(rt0)(md0)(mdv0)(gl0)(pss0)"]}`. In a profiling run, set `r_WebShaderUsage=1` in `game.cryproject` and collect the `Used WebGPU shader` lines from all advertised levels, quality settings and gameplay paths. Merge the keys for those runs and include any variants loaded by code paths they did not exercise. Omit a family from this object to keep its applicable cooked variants. Export checks keys against the cooked library. Test the reduced package across the same levels and settings.
 
-`WebShaders` tracks the compiler binaries, variant options, HLSL and included files. Incremental cooks recompile affected variants and recreate missing modules. The startup archive contains the modules referenced by the current index.
+With a custom manifest, `WebShaders` tracks the compiler binaries, variant options, HLSL and included files. Incremental cooks recompile affected variants and recreate missing modules. The startup archive contains the modules referenced by the current index.
 
 The GameSDK shader audit records the outcome of each previously failing permutation, including the native passes that take its place where applicable. [GameSDK WebGPU shader audit](WebGPUShaderAudit.md)
 

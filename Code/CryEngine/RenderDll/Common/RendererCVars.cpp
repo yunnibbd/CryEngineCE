@@ -795,9 +795,13 @@ static void OnChange_CV_r_ShaderTarget(ICVar* pCVar)
 		if (stricmp(r_driverStr.c_str(), STR_WEBGPU_RENDERER) && !gEnv->pSystem->IsShaderCacheGenMode())
 			CryFatalError("WGSL shaders require the WebGPU renderer");
 	}
-#if CRY_PLATFORM_MAC
+#if CRY_PLATFORM_MAC || CRY_PLATFORM_WINDOWS
 	else if (shaderTargetStr == STR_METAL_SHADER_TARGET)
 	{
+	#if CRY_PLATFORM_WINDOWS
+		if (!gEnv->pSystem->IsShaderCacheGenMode())
+			CryFatalError("MSL shaders require the Metal renderer");
+	#endif
 		CRenderer::ShaderTargetFlag = SF_METAL;
 	}
 #endif

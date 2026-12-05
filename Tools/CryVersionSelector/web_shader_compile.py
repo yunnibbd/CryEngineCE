@@ -4,17 +4,23 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 PROFILES = {"vertex": "vs_6_0", "fragment": "ps_6_0", "compute": "cs_6_0"}
 BINDING_HEADER = re.compile(r"\s*\[(\d+)\]\[(\d+)\]:\s*")
 ENTRY_HEADER = "Entry Point = "
+WEBGPU_CACHE_DIRECTORY = "shaders/cache/webgpu"
+SHADER_CACHE_STAGE_DIRECTORIES = {
+    "vertex": "cgvshaders",
+    "fragment": "cgpshaders",
+    "compute": "cgcshaders",
+}
 
 
 def run_compiler(executable, arguments, shader):
@@ -136,7 +142,8 @@ def prepare_source(source, variant, staging, shader):
 
 def write_effect_tokens(directory, destination, platform="webgpu"):
     """Ship CryFX tokens and strings. The trailing dependency cache belongs to the host target."""
-    effects = sorted(path for path in directory.iterdir() if path.suffix.lower() in (".cfxb", ".cfib"))
+    effects = sorted((path for path in directory.iterdir() if path.suffix.lower() in (".cfxb", ".cfib")),
+                     key=lambda path: path.name)
     if not any(path.suffix.lower() == ".cfxb" for path in effects):
         raise ValueError(f"No tokenized CryFX effects in {directory}")
     with ZipFile(destination, "w", ZIP_DEFLATED) as pak:
@@ -155,6 +162,74 @@ def write_depfile(depfile, output, dependencies):
         return path.as_posix().replace("$", "$$").replace("#", r"\#").replace(" ", r"\ ")
     depfile.write_text(escape(output) + ": " + " ".join(escape(path) for path in sorted(dependencies)) + "\n",
                        encoding="utf-8")
+
+
+def shader_permutation_stems(permutation):
+    label = re.match(r"([a-zA-Z0-9_.$-]+)/([a-zA-Z0-9_.$-]+)/", permutation)
+    if not label:
+        return None
+    effect, entry = label.groups()
+    stem = entry if entry.lower().startswith(effect.lower()) else f"{effect}@{entry}"
+    masks = re.findall(r"\((rt|mdv|md|gl|pss|lt)([0-9a-f]+)\)", permutation[label.end():])
+    variant_stem = stem + "".join(f"({kind.upper()}{value})" for kind, value in masks if int(value, 16))
+    return stem, variant_stem
+
+
+def copy_cooked_effects(cache, source, directory):
+    with ZipFile(source) as effects:
+        tokens = sorted(path for path in map(PurePosixPath, effects.namelist()) if
+                        path.parent == directory and path.suffix in (".cfxb", ".cfib"))
+        if not any(path.suffix == ".cfxb" for path in tokens):
+            raise ValueError(f"No cooked CryFX effects in {source}")
+        for path in tokens:
+            name = path.as_posix()
+            cache.writestr(ZipInfo(name), effects.read(name), ZIP_DEFLATED)
+
+
+def write_shader_cache(library, destination):
+    library, destination = Path(library), Path(destination)
+    index = json.loads((library / "shaders.json").read_bytes())
+    if (not isinstance(index, dict) or index.get("version") != 1 or index.get("effects") != "webshaders.pak" or
+            not isinstance(index.get("shaders"), dict) or not index["shaders"]):
+        raise ValueError("The WebGPU shader cache requires a compiled index and CryFX effects")
+    source_files = {}
+    used_names = set()
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="web-shader-library-", dir=destination.parent) as temporary:
+        staged = Path(temporary) / destination.name
+        with ZipFile(staged, "w", ZIP_DEFLATED) as cache:
+            directory = PurePosixPath(WEBGPU_CACHE_DIRECTORY)
+            copy_cooked_effects(cache, library / "webshaders.pak", directory)
+
+            for permutation, shader in sorted(index["shaders"].items()):
+                names = shader_permutation_stems(permutation)
+                stage_directory = SHADER_CACHE_STAGE_DIRECTORIES.get(shader.get("stage"))
+                if names is None or stage_directory is None:
+                    raise ValueError(f"Cannot classify the WebGPU shader permutation {permutation}")
+                stem, variant_stem = names
+                for field, suffix in (("file", ".wgsl"), ("interface", ".sif")):
+                    filename = shader[field]
+                    if filename in source_files:
+                        continue
+                    if not re.fullmatch(r"[0-9a-f]{64}" + re.escape(suffix), filename):
+                        raise ValueError(f"Invalid cooked WebGPU shader filename: {filename}")
+                    payload = (library / filename).read_bytes()
+                    if hashlib.sha256(payload).hexdigest() != filename[:64]:
+                        raise ValueError(f"Corrupt cooked WebGPU shader file: {filename}")
+                    name = stem + suffix
+                    if (stage_directory, name.casefold()) in used_names:
+                        name = variant_stem + suffix
+                    number = 2
+                    while (stage_directory, name.casefold()) in used_names:
+                        name = f"{variant_stem}-{number}{suffix}"
+                        number += 1
+                    used_names.add((stage_directory, name.casefold()))
+                    source_files[filename] = f"{stage_directory}/{name}"
+                    cache.writestr(ZipInfo((directory / source_files[filename]).as_posix()), payload, ZIP_DEFLATED)
+            index["sourceFiles"] = source_files
+            cache.writestr(ZipInfo((directory / "shaders.json").as_posix()),
+                           json.dumps(index, separators=(",", ":"), sort_keys=True), ZIP_DEFLATED)
+        staged.replace(destination)
 
 
 def compile_shaders(manifest, output, dxc, tint, depfile=None):
@@ -287,10 +362,13 @@ def main():
     parser.add_argument("--dxc", required=True, type=Path)
     parser.add_argument("--tint", required=True, type=Path)
     parser.add_argument("--depfile", type=Path)
+    parser.add_argument("--cache-pak", type=Path, help="Also write a CryPak WebGPU shader cache")
     args = parser.parse_args()
     try:
         print(f"Compiled {compile_shaders(args.manifest, args.output, args.dxc, args.tint, args.depfile)} WebGPU shader variants")
-    except (OSError, ValueError) as error:
+        if args.cache_pak:
+            write_shader_cache(args.output, args.cache_pak)
+    except (OSError, ValueError, BadZipFile) as error:
         parser.exit(1, f"{error}\n")
 
 

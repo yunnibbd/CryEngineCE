@@ -4,24 +4,24 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
-from pathlib import Path
-import re
+from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from threading import Lock
+from zipfile import BadZipFile, ZIP_DEFLATED, ZipFile, ZipInfo
 
-from web_shader_compile import PROFILES, prepare_source, run_compiler, shader_interface, write_effect_tokens
+from web_shader_compile import (
+    PROFILES, SHADER_CACHE_STAGE_DIRECTORIES, copy_cooked_effects, prepare_source, run_compiler, shader_interface,
+    shader_permutation_stems, write_effect_tokens,
+)
 
 
 def publish_shader_file(source, output, permutation):
-    label = re.match(r"([a-zA-Z0-9_.$-]+)/([a-zA-Z0-9_.$-]+)/", permutation)
-    if not label:
+    names = shader_permutation_stems(permutation)
+    if names is None:
         source.replace(output / source.name)
         return source.name
 
-    effect, entry = label.groups()
-    stem = entry if entry.lower().startswith(effect.lower()) else f"{effect}@{entry}"
-    masks = re.findall(r"\((rt|mdv|md|gl|pss|lt)([0-9a-f]+)\)", permutation[label.end():])
-    variant_stem = stem + "".join(f"({kind.upper()}{value})" for kind, value in masks if int(value, 16))
+    stem, variant_stem = names
     name = stem
     number = 1
     contents = source.read_bytes()
@@ -74,6 +74,7 @@ def cook_one(variant, output, dxc, converter, publish_lock):
         run_compiler(dxc, [*options, "-I", source.parent, "-Fo", spirv, hlsl], name)
         run_compiler(converter, [spirv, variant["entry"], metal, bindings], name)
         info = json.loads(bindings.read_bytes())
+        info["stage"] = variant["stage"]
         program = metal.read_bytes()
         interface = shader_interface(spirv.read_bytes())
         info["file"] = hashlib.sha256(program).hexdigest() + ".metal"
@@ -122,6 +123,39 @@ def link_libraries(index, jobs):
     print(f"Linked {len(modules)} Metal shader libraries")
 
 
+def write_metal_shader_cache(index, destination):
+    index, destination = Path(index), Path(destination)
+    data = json.loads(index.read_bytes())
+    if (not isinstance(data, dict) or data.get("version") != 1 or data.get("effects") != "metalshaders.pak" or
+            not isinstance(data.get("shaders"), dict) or not data["shaders"]):
+        raise ValueError("The Metal shader cache requires a compiled index and CryFX effects")
+    effects = index.parent / data.pop("effects")
+    files = {}
+    for _, variant in sorted(data["shaders"].items()):
+        stage_directory = SHADER_CACHE_STAGE_DIRECTORIES.get(variant.get("stage"), "")
+        for field in ("file", "interface"):
+            name = variant[field]
+            # Indices from older cooks may omit the stage. Keep those files at the cache root.
+            variant[field] = files.setdefault(name, f"{stage_directory}/{name}" if stage_directory else name)
+    if len(files) != len({name.casefold() for name in files}):
+        raise ValueError("Metal shader cache filenames must be unique regardless of case")
+
+    directory = PurePosixPath("shaders/cache/metal")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix="metal-shader-cache-", dir=destination.parent) as temporary:
+        staged = Path(temporary) / destination.name
+        with ZipFile(staged, "w") as cache:
+            copy_cooked_effects(cache, effects, directory)
+            for name, member in sorted(files.items()):
+                source = index.parent / name
+                if source.name != name or source.suffix not in (".metal", ".metallib", ".sif") or not source.stat().st_size:
+                    raise ValueError(f"Invalid Metal shader file: {name}")
+                cache.writestr(ZipInfo((directory / member).as_posix()), source.read_bytes())
+            cache.writestr(ZipInfo((directory / "shaders.json").as_posix()),
+                           json.dumps(data, separators=(",", ":"), sort_keys=True), ZIP_DEFLATED)
+        staged.replace(destination)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
@@ -129,10 +163,19 @@ def main():
     parser.add_argument("--dxc", type=Path)
     parser.add_argument("--converter", type=Path)
     parser.add_argument("--link", action="store_true", help="Link a cooked shaders.json to native libraries using Xcode")
+    parser.add_argument("--cache-pak", type=Path, help="Write a CryPak Metal shader cache from a cooked shaders.json")
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if args.cache_pak:
+        if args.output or args.dxc or args.converter or args.link:
+            parser.error("--cache-pak takes a cooked shaders.json and a destination pak")
+        try:
+            write_metal_shader_cache(args.manifest, args.cache_pak)
+        except (OSError, ValueError, BadZipFile) as error:
+            parser.exit(1, f"{error}\n")
+        return False
     if args.link:
         if args.output or args.dxc or args.converter:
             parser.error("--link takes the cooked shaders.json and writes its native libraries alongside it")

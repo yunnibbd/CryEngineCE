@@ -61,7 +61,11 @@ add_web_launcher(WebLauncherWasm32 "${OPTION_LAUNCHER_EXECUTABLE}-wasm32"
 	"${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/wasm32" "-sMEMORY64=2")
 
 set(CRY_WEB_COOKED_RESOURCES "" CACHE PATH "Directory containing the cooked project resources")
-set(CRY_WEB_PACKAGE_LAYOUT "" CACHE FILEPATH "Resource group layout for the Web package")
+set(CRY_WEB_PACKAGE_LAYOUT "" CACHE FILEPATH "Resource group layout for the Web package (defaults to the project's WebPackage.json)")
+set(web_package_layout "${CRY_WEB_PACKAGE_LAYOUT}")
+if(NOT web_package_layout AND PROJECT_BUILD AND EXISTS "${PROJECT_DIR}/WebPackage.json")
+	get_filename_component(web_package_layout "${PROJECT_DIR}/WebPackage.json" ABSOLUTE)
+endif()
 set(CRY_WEB_STARTUP_BUDGET "67108864" CACHE STRING "Startup resource budget in bytes")
 set(CRY_WEB_RESIDENT_BUDGET "536870912" CACHE STRING "Maximum resident resource bytes")
 set(CRY_WEB_COMPRESSION "none" CACHE STRING "HTTP compression for the Web package")
@@ -84,8 +88,8 @@ if(NOT CRY_WEB_RESOURCE_PROFILE IN_LIST web_profiles)
 	message(FATAL_ERROR "Invalid CRY_WEB_RESOURCE_PROFILE for ${web_project_type}. Choose one of: ${web_profiles}")
 endif()
 set(CRY_WEB_SHADER_MANIFEST "" CACHE FILEPATH "Shader variants to build from generated HLSL")
-set(CRY_WEB_SHADER_LIBRARY "" CACHE PATH "Precompiled WebGPU shader library to publish in place of a shader manifest")
-if(CRY_WEB_SHADER_MANIFEST OR (CRY_WEB_COOKED_RESOURCES AND CRY_WEB_PACKAGE_LAYOUT))
+set(CRY_WEB_SHADER_LIBRARY "" CACHE PATH "Prebuilt WebGPU shader cache pak or compiled shader directory")
+if(CRY_WEB_SHADER_MANIFEST OR (CRY_WEB_COOKED_RESOURCES AND web_package_layout))
 	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
 if(CRY_WEB_SHADER_MANIFEST)
@@ -106,6 +110,28 @@ if(CRY_WEB_SHADER_MANIFEST)
 	set_solution_folder("Launcher" WebShaders)
 elseif(CRY_WEB_SHADER_LIBRARY)
 	set(web_package_shaders --shaders "${CRY_WEB_SHADER_LIBRARY}")
+elseif(CMAKE_HOST_WIN32 AND CRY_WEB_COOKED_RESOURCES AND web_package_layout
+	AND NOT EXISTS "${CRY_WEB_COOKED_RESOURCES}/Engine/Shaders/WebGPU/ShaderCache.pak"
+	AND NOT EXISTS "${CRY_WEB_COOKED_RESOURCES}/Engine/Shaders/WebGPU/shaders.json")
+	include("${TOOLS_CMAKE_DIR}/ShaderCache.cmake")
+	find_program(CRY_WEB_SHADER_CACHE_GEN NAMES ShaderCacheGen
+		HINTS "${CRYENGINE_DIR}/bin/win_x64" NO_CMAKE_FIND_ROOT_PATH)
+	find_program(CRY_WEB_DXC NAMES dxc NO_CMAKE_FIND_ROOT_PATH)
+	find_program(CRY_WEB_TINT NAMES tint NO_CMAKE_FIND_ROOT_PATH)
+	set(shader_host_libraries)
+	if(CRY_WEB_SHADER_CACHE_GEN)
+		get_filename_component(shader_host_dir "${CRY_WEB_SHADER_CACHE_GEN}" DIRECTORY)
+		foreach(library IN ITEMS CryRenderD3D11.dll CrySystem.dll)
+			if(EXISTS "${shader_host_dir}/${library}")
+				list(APPEND shader_host_libraries "${shader_host_dir}/${library}")
+			endif()
+		endforeach()
+	endif()
+	set(web_shader_cache "${CMAKE_BINARY_DIR}/Engine/Shaders/WebGPU/ShaderCache.pak")
+	cry_add_shader_cache(WebShaders webgpu "${web_shader_cache}" "${CRY_WEB_SHADER_CACHE_GEN}"
+		"${CRY_WEB_DXC}" "${CRY_WEB_TINT}" ${shader_host_libraries})
+	set(web_package_shaders --shaders "${web_shader_cache}")
+	set_solution_folder("Launcher" WebShaders)
 endif()
 function(add_web_package_target target)
 	set(linked_targets "$<FILTER:$<TARGET_PROPERTY:WebLauncher,LINK_LIBRARIES>,INCLUDE,^[A-Za-z_][A-Za-z0-9_.+-]*$>")
@@ -114,7 +140,7 @@ function(add_web_package_target target)
 			--launcher "$<TARGET_FILE:WebLauncher>"
 			--wasm32-launcher "$<TARGET_FILE:WebLauncherWasm32>"
 			--resources "${CRY_WEB_COOKED_RESOURCES}"
-			--layout "${CRY_WEB_PACKAGE_LAYOUT}"
+			--layout "${web_package_layout}"
 			--startup-budget "${CRY_WEB_STARTUP_BUDGET}"
 			--resident-budget "${CRY_WEB_RESIDENT_BUDGET}"
 			--project-type "${web_project_type}"
@@ -131,7 +157,7 @@ function(add_web_package_target target)
 	set_solution_folder("Launcher" ${target})
 endfunction()
 
-if(CRY_WEB_COOKED_RESOURCES AND CRY_WEB_PACKAGE_LAYOUT)
+if(CRY_WEB_COOKED_RESOURCES AND web_package_layout)
 	add_web_package_target(WebPackage --compression "${CRY_WEB_COMPRESSION}" --resource-profile "${CRY_WEB_RESOURCE_PROFILE}")
 	foreach(format IN ITEMS none gzip brotli brotli-11)
 		add_web_package_target(WebPackage-${format} --compression ${format} --resource-profile "${CRY_WEB_RESOURCE_PROFILE}")

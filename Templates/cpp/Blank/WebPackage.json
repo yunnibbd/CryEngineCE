@@ -7,8 +7,15 @@
   ],
   "startup": "startup",
   "groups": {
-    "startup": { "assets": ["config.pak", "engine/engine.pak", "engine/Shaders.pak", "engine/shadersbin.pak", "assets/example.pak"] },
-    "example": { "dependencies": ["startup"], "assets": ["assets/levels/example/level.pak", "assets/levels/example/terraintexture.pak"] }
+    "startup": {
+      "assets": ["config.pak", "engine/engine.pak", "engine/Shaders.pak"],
+      "pakDirectories": ["assets"]
+    },
+    "example": {
+      "dependencies": ["startup"],
+      "assets": ["assets/levels/example/level.pak"],
+      "optionalAssets": ["assets/levels/example/terraintexture.pak"]
+    }
   },
   "levels": { "assets/levels/example": "example" },
   "staticPluginNames": { "bin/win_x64/Game.dll": "Blank" },

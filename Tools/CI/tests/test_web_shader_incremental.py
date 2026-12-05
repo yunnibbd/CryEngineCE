@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
+from shader_cache_gen import create_manifest
 from web_shader_compile import compile_shaders, prepare_source
 
 
@@ -38,6 +39,31 @@ pixout_gbuffer Common_ZPassPS(float4 position : SV_Position) {
                         self.assertIn(depth_write, adapted)
                     else:
                         self.assertNotIn("SV_Depth", adapted)
+
+
+class ShaderExportTests(unittest.TestCase):
+    def test_manifest_uses_request_case_and_keeps_light_mask(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            requests = root / "shaderlist.txt"
+            requests.write_text("<2>Illum@Common_ZPassPS()()(2)(0)(0)(0)(PS)\n"
+                                "<2>Illum@Common_ZPassHS()()(0)(0)(0)(0)(HS)\n", encoding="utf-8")
+            tokens = root / "tokens"
+            tokens.mkdir()
+            (tokens / "illum.cfxb").touch()
+            exports = root / "WebCG"
+            source = exports / "illum@common_zpassps(lt2)/(rt0)(md0)(mdv0)(gl0)(pss0).cg"
+            source.parent.mkdir(parents=True)
+            source.write_text("RWBuffer<uint> LightBits : register(u0);", encoding="utf-8")
+
+            manifest = create_manifest(requests, exports, tokens)
+            self.assertEqual(manifest["cryfxTokenDirectory"], tokens.as_posix())
+            self.assertEqual(manifest["shaders"], [{
+                "name": "Illum/Common_ZPassPS/(rt0)(md0)(mdv0)(gl0)(pss0)(lt2)",
+                "stage": "fragment", "entry": "Common_ZPassPS", "material": "Illum",
+                "technique": "Common_ZPassPS", "source": source.as_posix(),
+                "structuredBuffers": ["LightBits"],
+            }])
 
 
 class ShaderIncrementalTests(unittest.TestCase):

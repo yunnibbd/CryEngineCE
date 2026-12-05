@@ -3696,6 +3696,12 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 			// WebShaders compiles this target's permutation into WGSL on the build host.
 			return mfSaveCGFile(newScr.Data(), "WebCG");
 		}
+#if CRY_PLATFORM_WINDOWS
+		if (CParserBin::m_nPlatform == SF_METAL && gRenDev->IsShaderCacheGenMode())
+		{
+			return mfSaveCGFile(newScr.Data(), "MetalCG");
+		}
+#endif
 		{
 			PROFILE_FRAME(Shader_CompileHLSL);
 			pShader = mfCompileHLSL(pSH, newScr.Data(), &pConstantTable, &pErrorMsgs, nFlags, InstBindVars);

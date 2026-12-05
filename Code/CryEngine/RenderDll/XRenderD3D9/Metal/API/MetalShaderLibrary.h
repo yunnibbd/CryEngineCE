@@ -44,6 +44,7 @@ public:
 
 private:
 	std::mutex m_lock;
+	const char* m_shaderDirectory = nullptr;
 	std::map<std::string, SVariant> m_variants;
 	std::map<std::string, NS::SharedPtr<MTL::Library>> m_modules;
 	std::map<std::string, std::vector<uint8_t>> m_interfaces;
