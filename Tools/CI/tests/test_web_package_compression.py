@@ -86,6 +86,12 @@ class WebCompressionTests(unittest.TestCase):
             with ZipFile(engine.parent / "config.pak", "w") as pak:
                 pak.writestr("game.cryproject", "{}")
             library = shader_fixture(root)
+            effects = library / "webshaders.pak"
+            token_name = "shaders/cache/webgpu/test.cfxb"
+            with ZipFile(effects) as pak:
+                token = pak.read(token_name)
+            with ZipFile(effects, "w", ZIP_DEFLATED) as pak:
+                pak.writestr(token_name, token)
             layout = root / "layout.json"
             layout.write_text(json.dumps({"version": 1, "startup": "boot", "projectType": "standalone",
                 "groups": {"boot": {"assets": ["config.pak", "engine/engine.pak", "engine/Shaders.pak"]}},
@@ -98,13 +104,16 @@ class WebCompressionTests(unittest.TestCase):
                 "path": texture, "cookedBytes": 12, "packagedBytes": 0, "reason": "disabled effect (lightPatterns)"})
             manifest_bytes = gzip.decompress((site / "packages.json.gz").read_bytes())
             self.assertEqual(report["manifestSha256"], hashlib.sha256(manifest_bytes).hexdigest())
-            file = json.loads(manifest_bytes)["files"]["engine/Shaders.pak"]
-            piece = file["chunks"][0]
-            encoded = (site / "assets" / (piece["sha256"] + ".gz")).read_bytes()
-            self.assertEqual(report["files"]["engine/Shaders.pak"]["transferBytes"], len(encoded))
-            with ZipFile(BytesIO(gzip.decompress(encoded))) as pak:
-                self.assertEqual(pak.getinfo("shaders/test.cfx").compress_type, ZIP_STORED)
-                self.assertEqual(pak.read("shaders/test.cfx"), b"CryFX source" * 250)
+            files = json.loads(manifest_bytes)["files"]
+            for archive, member, original in (("engine/Shaders.pak", "shaders/test.cfx", b"CryFX source" * 250),
+                                              ("Engine/webshaders.pak", token_name, token)):
+                piece = files[archive]["chunks"][0]
+                compressed = "httpBytes" in piece
+                encoded = (site / "assets" / (piece["sha256"] + (".gz" if compressed else ""))).read_bytes()
+                self.assertEqual(report["files"][archive]["transferBytes"], len(encoded))
+                with ZipFile(BytesIO(gzip.decompress(encoded) if compressed else encoded)) as pak:
+                    self.assertEqual(pak.getinfo(member).compress_type, ZIP_STORED)
+                    self.assertEqual(pak.read(member), original)
 
     def test_manifest_update_keeps_unchanged_runtime_urls(self):
         with tempfile.TemporaryDirectory() as directory:

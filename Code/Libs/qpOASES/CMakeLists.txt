@@ -22,7 +22,11 @@ add_sources("NoUberFile"
 
 end_sources()
 
-CryEngineModule(qpOASES SOLUTION_FOLDER "Libs" FORCE_SHARED)
+if(WEB)
+	CryEngineStaticModule(qpOASES SOLUTION_FOLDER "Libs")
+else()
+	CryEngineModule(qpOASES SOLUTION_FOLDER "Libs" FORCE_SHARED)
+endif()
 
 if (ORBIS OR LINUX OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
 	target_compile_options(${THIS_PROJECT} PRIVATE

@@ -12,6 +12,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QLabel>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTextCodec>
@@ -41,11 +42,16 @@ void PyOpenProject()
 	RunProjectManager(CSelectProjectDialog::Tab::Open);
 }
 
-bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QString& profile)
+bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, bool supportsLightweight, QString& format, QString& profile, bool& lightweight)
 {
 	QDialog dialog(parent);
 	dialog.setWindowTitle(QObject::tr("Package Web Build"));
-	QComboBox compression(&dialog), resources(&dialog), font(&dialog);
+	QComboBox packageType(&dialog);
+	packageType.addItem(QObject::tr("Compatible (Wasm64 and Wasm32)"), false);
+	if (supportsLightweight)
+		packageType.addItem(QObject::tr("Lightweight (Wasm64 only)"), true);
+	QWidget compatibleOptions(&dialog);
+	QComboBox compression(&compatibleOptions), resources(&compatibleOptions), font(&compatibleOptions);
 	compression.addItem(QObject::tr("Disabled"), "none");
 	compression.addItem("Gzip", "gzip");
 	compression.addItem(QObject::tr("Brotli 6 (standard)"), "brotli");
@@ -77,19 +83,38 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QSt
 	for (QComboBox* box : { &compression, &resources, &font })
 		box->setMinimumWidth(box->sizeHint().width() + box->iconSize().width());
 
-	auto* layout = new QFormLayout(&dialog);
-	layout->addRow(QObject::tr("HTTP compression"), &compression);
-	layout->addRow(QObject::tr("Project resources"), &resources);
+	auto* optionsLayout = new QFormLayout(&compatibleOptions);
+	optionsLayout->setContentsMargins(0, 0, 0, 0);
+	optionsLayout->addRow(QObject::tr("HTTP compression"), &compression);
+	optionsLayout->addRow(QObject::tr("Project resources"), &resources);
 	font.setToolTip(QObject::tr("Default delivery for fallback fonts. Individual fonts can override it in the project's WebPackage.json."));
-	layout->addRow(QObject::tr("Font resources"), &font);
+	optionsLayout->addRow(QObject::tr("Font resources"), &font);
+
+	auto* layout = new QFormLayout(&dialog);
+	if (supportsLightweight)
+		layout->addRow(QObject::tr("Package type"), &packageType);
+	else
+		packageType.hide();
+	layout->addRow(&compatibleOptions);
+	QLabel lightweightOptions(QObject::tr("Brotli 11, project resources and on-demand font subsets. Requires Memory64. Audio supports WAV and Ogg Vorbis."), &dialog);
+	lightweightOptions.setWordWrap(true);
+	layout->addRow(&lightweightOptions);
+	lightweightOptions.hide();
+	QObject::connect(&packageType, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, [&]
+	{
+		const bool selected = packageType.currentData().toBool();
+		compatibleOptions.setVisible(!selected);
+		lightweightOptions.setVisible(selected);
+	});
 	QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 	layout->addRow(&buttons);
 	QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
 	QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 	if (dialog.exec() != QDialog::Accepted)
 		return false;
-	format = compression.currentData().toString();
-	profile = resources.currentData().toString() + font.currentData().toString();
+	lightweight = packageType.currentData().toBool();
+	format = lightweight ? QStringLiteral("brotli-11") : compression.currentData().toString();
+	profile = lightweight ? QStringLiteral("project-text") : resources.currentData().toString() + font.currentData().toString();
 	return true;
 }
 
@@ -122,7 +147,8 @@ void PyPackageWeb()
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "The selected directory does not contain a CMake build.");
 		return;
 	}
-	QString cmake, projectType, format, profile;
+	QString cmake, projectType, generator, format, profile;
+	bool lightweightBuild = false;
 	while (!cache.atEnd())
 	{
 		const QByteArray line = cache.readLine().trimmed();
@@ -132,22 +158,34 @@ void PyPackageWeb()
 		const QByteArray key = line.left(separator);
 		if (key == "CMAKE_COMMAND:INTERNAL")
 			cmake = QString::fromUtf8(line.mid(separator + 1));
+		else if (key == "CMAKE_GENERATOR:INTERNAL")
+			generator = QString::fromUtf8(line.mid(separator + 1));
 		else if (key == "CRY_WEB_COMPRESSION:STRING")
 			format = QString::fromUtf8(line.mid(separator + 1));
 		else if (key == "CRY_WEB_RESOURCE_PROFILE:STRING")
 			profile = QString::fromUtf8(line.mid(separator + 1));
 		else if (key == "CRY_WEB_PROJECT_TYPE:INTERNAL")
 			projectType = QString::fromUtf8(line.mid(separator + 1));
+		else if (key == "CRY_WEB_LIGHTWEIGHT_BUILD:INTERNAL")
+			lightweightBuild = line.mid(separator + 1) == "ON";
 	}
 	if (cmake.isEmpty() || projectType.isEmpty())
 	{
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Configure a WebLauncher CMake build with the current engine before packaging.");
 		return;
 	}
+	if (lightweightBuild)
+	{
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Select the parent Web CMake build directory to package.");
+		return;
+	}
 
-	if (!SelectWebPackageOptions(frame, projectType == "gamesdk", format, profile))
+	bool lightweight = false;
+	if (!SelectWebPackageOptions(frame, projectType == "gamesdk", projectType == "standalone" && generator == "Ninja", format, profile, lightweight))
 		return;
 
+	const QString target = lightweight ? QStringLiteral("WebPackage-Lite") : QStringLiteral("WebPackage-Sandbox");
+	const QString output = QDir(build).filePath(lightweight ? "Lightweight/WebPackage" : "WebPackage");
 	QProcess* const process = new QProcess(frame);
 	QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 	environment.insert("CRY_WEB_PACKAGE_COMPRESSION", format);
@@ -159,11 +197,11 @@ void PyPackageWeb()
 		LogWebPackageOutput(*process, false);
 	});
 	QObject::connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), process,
-		[process, build, format, profile](int exitCode, QProcess::ExitStatus status)
+		[process, output, format, profile](int exitCode, QProcess::ExitStatus status)
 	{
 		LogWebPackageOutput(*process, true);
 		if (status == QProcess::NormalExit && exitCode == 0)
-			CryLogAlways("Web package created in %s (compression: %s, resources: %s)", QDir(build).filePath("WebPackage").toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
+			CryLogAlways("Web package created in %s (compression: %s, resources: %s)", output.toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
 		else
 			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Web packaging failed. See the CMake output in the console.");
 		process->deleteLater();
@@ -176,9 +214,9 @@ void PyPackageWeb()
 			process->deleteLater();
 		}
 	});
-	CryLogAlways("Starting Web build and packaging in %s (compression: %s, resources: %s)",
-	             build.toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
-	process->start(cmake, { "--build", build, "--target", "WebPackage-Sandbox" });
+	CryLogAlways("Starting %s in %s (compression: %s, resources: %s)",
+	             target.toUtf8().constData(), build.toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
+	process->start(cmake, { "--build", build, "--target", target });
 }
 
 }

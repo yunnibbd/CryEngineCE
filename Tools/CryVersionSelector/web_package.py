@@ -798,7 +798,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         groups[startup]["assets"].append(name)
     if project_options is not None and encode:
         # Store the two CryFX archives as raw ZIP entries so the HTTP encoder can compress across files.
-        worker_inflated_paks.update(name for name in paths if name.lower() in ("engine/shaders.pak", effects_name.lower()))
+        worker_inflated_paks.add(effects_name)
+        worker_inflated_paks.update(name for name in paths if name.lower() == "engine/shaders.pak")
     compressed_paks = add_cooked_gamesdk_files(resources, paths, path_keys) if declared_type == "gamesdk" else set()
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix="cry-web-release-", dir=output.parent) as temporary, ExitStack() as opened:

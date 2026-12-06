@@ -1,3 +1,4 @@
+Module['arguments'] = Module['arguments'] || [];
 Module['preRun'] = Module['preRun'] || [];
 Module['preRun'].push(() => {
 	const dependency = 'cry-web-packages';
@@ -261,7 +262,7 @@ Module['preRun'].push(() => {
 		manifest = await (await fetchChecked(manifestUrl)).json();
 		if (manifest.version !== 1)
 			throw new Error('Unsupported CryEngine web package version');
-		arguments_.unshift(...(manifest.launchArguments || []));
+		Module['arguments'].unshift(...(manifest.launchArguments || []));
 		pinnedGroups.add(manifest.startup);
 		Module['prepareAssetGroup'] = name => {
 			pinnedGroups.add(name);

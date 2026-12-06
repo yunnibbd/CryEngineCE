@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm';
 test('assembles out-of-order chunks and keeps on-demand fonts across level changes', async () => {
 	const manifest = {
 		version: 1, residentBudget: 14, startup: 'boot',
+		launchArguments: ['-devmode'],
 		levels: { 'levels/one': 'one', 'levels/two': 'two' },
 		fontResources: [{ path: 'assets/fonts/ja.ttf', locales: ['ja'], coverage: [0x3040, 0x3100], deferred: true }],
 		onDemandChineseFont: 'engine/fonts/notosanssc-regular.ttf',
@@ -67,7 +68,9 @@ test('assembles out-of-order chunks and keeps on-demand fonts across level chang
 			else queueMicrotask(deliver);
 		}
 	}
+	const existingArguments = ['-skipinput'];
 	const Module = {
+		arguments: existingArguments,
 		ccall(name, result, types, [path]) {
 			assert.equal(name, 'CryWebCloseLevelPak');
 			return !openArchives.has(path);
@@ -77,7 +80,7 @@ test('assembles out-of-order chunks and keeps on-demand fonts across level chang
 	let serial = 0;
 	await new Promise((resolve, reject) => {
 		runInNewContext(preload, {
-			Module, Worker, FS: fs, IDBFS: {}, URL, console, performance, arguments_: [],
+			Module, Worker, FS: fs, IDBFS: {}, URL, console, performance,
 			crypto: { randomUUID: () => String(++serial) },
 			document: { baseURI: 'https://localhost/game/' },
 			fetch: async () => ({ ok: true, json: async () => manifest }),
@@ -85,6 +88,8 @@ test('assembles out-of-order chunks and keeps on-demand fonts across level chang
 		});
 		Module.preRun[0]();
 	});
+	assert.strictEqual(Module.arguments, existingArguments);
+	assert.deepEqual(existingArguments, ['-devmode', '-skipinput']);
 	const catalog = JSON.parse(metadata.get('/game/.cry-web-fonts.json'));
 	assert.deepEqual(catalog.fonts.map(font => font.path), [japanese, chinese]);
 	assert.equal(requests.size, 1);

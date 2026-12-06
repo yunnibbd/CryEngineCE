@@ -30,6 +30,36 @@ class WebProjectResourcesTests(unittest.TestCase):
         split = bytes(header) + b"".join(faces)
         self.assertEqual(limit_dds_mips(split, 8), split)
 
+    def test_rc_split_cubemap_cap_keeps_the_selected_mips_and_discards_sidecars(self):
+        texture = "engineassets/shading/probe_cm.dds"
+        header = bytearray(148)
+        header[:8] = b"DDS |\0\0\0"
+        header[84:88] = b"DX10"
+        header[124:128] = b"FYRC"
+        struct.pack_into("<5I", header, 12, 32, 32, 0, 0, 5)
+        struct.pack_into("<I", header, 36, 0x200011)
+        struct.pack_into("<5I", header, 128, 71, 3, 4, 6, 0)
+        retained = [bytes([face + 1]) * 128 for face in range(6)]
+        persistent = [bytes([face + 7]) * 48 for face in range(6)]
+        base = bytes(header) + b"".join(persistent) + b"CExtCEnd"
+        self.assertEqual(limit_dds_mips(base, 16, lambda _: None), base)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = {"engine/engine.pak": root / "source.pak"}
+            with ZipFile(paths["engine/engine.pak"], "w") as pak:
+                pak.writestr(texture, base)
+                pak.writestr(texture + ".1", b"".join(retained))
+                pak.writestr(texture + ".2", b"\0" * (512 * 6))
+            rules = ProjectResources({"enabledEffects": [], "engineTextureMaxDimension": {texture: 16}}, ())
+            prepare_standalone_resources(paths, {}, root, False, {"engine/engine.pak"}, rules)
+            with ZipFile(paths["engine/engine.pak"]) as pak:
+                self.assertEqual(pak.namelist(), [texture])
+                data = pak.read(texture)
+        self.assertEqual(struct.unpack_from("<5I", data, 12), (16, 16, 0, 0, 4))
+        self.assertEqual(struct.unpack_from("<I", data, 36)[0], 0x11)
+        self.assertEqual(data[116], 4)
+        self.assertEqual(data[148:], b"".join(a + b for a, b in zip(retained, persistent)) + b"CExtCEnd")
+
     def test_project_references_override_optional_texture_families(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

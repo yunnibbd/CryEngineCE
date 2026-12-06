@@ -109,17 +109,20 @@ def filter_preload(data, omitted):
     return ET.tostring(root, encoding="utf-8")
 
 
-def limit_dds_mips(data, max_size):
-    """Keep the smaller mip levels of a complete, block-compressed DX10 DDS."""
+def limit_dds_mips(data, max_size, read_split_mip=None):
+    """Keep the smaller mip levels of a block-compressed DX10 DDS."""
     if len(data) < 148 or data[:8] != b"DDS |\0\0\0" or data[84:88] != b"DX10":
         return data
     height, width, pitch, depth, mips = struct.unpack_from("<5I", data, 12)
     flags = struct.unpack_from("<I", data, 36)[0]
+    split_flag = 0x200000
+    has_cry_header = data[124:128] == b"FYRC"
+    split = bool(flags & split_flag)
     dxgi, dimension, misc, layers, _ = struct.unpack_from("<5I", data, 128)
     faces = 6 if misc & 4 else 1
     if (not width or not height or not 1 <= mips <= 32 or max(width, height) <= max_size
             or dimension != 3 or depth > 1 or pitch or layers not in (1, faces)
-            or flags & (0x80000 | 0x200000)):  # Cry DDS tiling or split mip data.
+            or flags & 0x80000 or (split and (not has_cry_header or read_split_mip is None))):
         return data
     if dxgi in (70, 71, 72, 79, 80, 81):  # BC1 and BC4.
         block_size = 8
@@ -134,21 +137,35 @@ def limit_dds_mips(data, max_size):
         sizes.append(((level_width + 3) // 4) * ((level_height + 3) // 4) * block_size)
         if max(level_width, level_height) > max_size:
             skip += 1
-    face_size = sum(sizes)
+    # RC writes at least three persistent levels into the header file. Every
+    # earlier level occupies one numbered sidecar, with the faces in order.
+    first_persistent = max(0, mips - max(3, data[116])) if split else 0
+    face_size = sum(sizes[first_persistent:])
     end = 148 + faces * face_size
     if not 0 < skip < mips or end > len(data):
         return data
     extension = data[end:]
     if extension not in (b"", b"CExtCEnd"):
         return data  # An attached alpha image or other metadata may depend on the original dimensions.
+    streamed = []
+    for mip in range(skip, first_persistent):
+        stride = sizes[mip]
+        chunk = read_split_mip(first_persistent - mip)
+        if chunk is None or len(chunk) != stride * faces:
+            return data
+        streamed.append((chunk, stride))
     header = bytearray(data[:148])
     struct.pack_into("<II", header, 12, max(1, height >> skip), max(1, width >> skip))
     struct.pack_into("<I", header, 28, mips - skip)
+    struct.pack_into("<I", header, 36, flags & ~split_flag)
     # Keep the new base and all remaining mips in the DDS. CryF's byte at 116 is bNumPersistentMips.
-    if header[124:128] == b"FYRC":
+    if has_cry_header:
         header[116] = mips - skip
-    offset = sum(sizes[:skip])
-    faces_data = [data[148 + face * face_size + offset:148 + (face + 1) * face_size] for face in range(faces)]
+    offset = sum(sizes[first_persistent:skip])
+    faces_data = []
+    for face in range(faces):
+        faces_data.extend(chunk[face * stride:(face + 1) * stride] for chunk, stride in streamed)
+        faces_data.append(data[148 + face * face_size + offset:148 + (face + 1) * face_size])
     return bytes(header) + b"".join(faces_data) + extension
 
 
@@ -336,7 +353,15 @@ class ProjectResources:
                 continue
             with read_cry_pak_entry(pak, entries[name]) as stream:
                 original = stream.read()
-            resized = limit_dds_mips(original, size)
+
+            def read_split_mip(chunk):
+                entry = entries.get(f"{name}.{chunk}")
+                if entry is not None:
+                    with read_cry_pak_entry(pak, entry) as stream:
+                        return stream.read()
+                return None
+
+            resized = limit_dds_mips(original, size, read_split_mip)
             if resized is not original:
                 replacements[name] = resized
         return replacements
