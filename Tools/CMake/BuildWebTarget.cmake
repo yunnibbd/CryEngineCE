@@ -13,24 +13,27 @@ if(EXISTS "${web_build_dir}/CMakeCache.txt")
 	endif()
 endif()
 
-if(web_lightweight_cache OR NOT EXISTS "${web_build_dir}/build.ninja")
-	if(web_lightweight_cache)
-		file(READ "${web_package_layout}" layout)
-		string(JSON enabled_effects_type ERROR_VARIABLE layout_error TYPE "${layout}" projectResources enabledEffects)
-		if(NOT enabled_effects_type STREQUAL "ARRAY")
-			message(FATAL_ERROR "Lightweight Web packaging needs projectResources.enabledEffects in '${web_package_layout}'.")
-		endif()
-		message(STATUS "Configuring the lightweight Web build in ${web_build_dir}")
-		set(options -G Ninja -C "${web_lightweight_cache}"
+if(web_size_cache OR NOT EXISTS "${web_build_dir}/build.ninja")
+	if(web_size_cache)
+		message(STATUS "Configuring the size-optimized Web build in ${web_build_dir}")
+		set(options -G Ninja -C "${web_size_cache}"
 			"-DCMAKE_TOOLCHAIN_FILE=${toolchain}" "-DCRYENGINE_DIR=${engine_dir}"
 			-DCMAKE_BUILD_TYPE=Release "-DOUTPUT_DIRECTORY:PATH=${web_build_dir}/bin"
-			-DCRY_WEB_LIGHTWEIGHT_BUILD:INTERNAL=ON -DCRY_WEB_OPTIMIZE_SIZE=ON -DCRY_WEB_AUDIO_MP3=OFF
-			-DCRY_WEB_COMPRESSION=brotli-11 -DCRY_WEB_RESOURCE_PROFILE=project-text
+			-DCRY_WEB_SIZE_OPTIMIZED_BUILD:INTERNAL=ON "-DCRY_WEB_LIGHTWEIGHT_BUILD:INTERNAL=${web_lite_preset}"
+			-DCRY_WEB_OPTIMIZE_SIZE=ON
 			"-DCRY_WEB_PACKAGE_LAYOUT:FILEPATH=${web_package_layout}"
 			"-DCRY_WEB_SHADER_MANIFEST:FILEPATH=" "-DCRY_WEB_SHADER_LIBRARY:PATH=${web_shader_library}"
 			"-DPython3_EXECUTABLE:FILEPATH=${web_python}")
-		set(ENV{CRY_WEB_PACKAGE_COMPRESSION} "brotli-11")
-		set(ENV{CRY_WEB_PACKAGE_RESOURCES} "project-text")
+		if(web_lite_preset)
+			file(READ "${web_package_layout}" layout)
+			string(JSON enabled_effects_type ERROR_VARIABLE layout_error TYPE "${layout}" projectResources enabledEffects)
+			if(NOT enabled_effects_type STREQUAL "ARRAY")
+				message(FATAL_ERROR "Lightweight Web packaging needs projectResources.enabledEffects in '${web_package_layout}'.")
+			endif()
+			list(APPEND options -DCRY_WEB_AUDIO_MP3=OFF -DCRY_WEB_COMPRESSION=brotli-11 -DCRY_WEB_RESOURCE_PROFILE=project-text)
+			set(ENV{CRY_WEB_PACKAGE_COMPRESSION} "brotli-11")
+			set(ENV{CRY_WEB_PACKAGE_RESOURCES} "project-text")
+		endif()
 	elseif(web_source_dir STREQUAL engine_dir)
 		set(options --preset web-wasm64 "-DPROJECT_CRYENGINE_GAMESDK=${gamesdk}")
 	else()

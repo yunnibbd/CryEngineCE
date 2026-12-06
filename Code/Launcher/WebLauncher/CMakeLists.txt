@@ -168,6 +168,7 @@ elseif(CMAKE_HOST_WIN32 AND CRY_WEB_COOKED_RESOURCES AND web_package_layout
 	set_solution_folder("Launcher" WebShaders)
 endif()
 function(add_web_package_target target)
+	cmake_parse_arguments(package "SANDBOX;WASM64_ONLY" "" "" ${ARGN})
 	if(web_shader_tools_error)
 		add_custom_target(${target} DEPENDS WebShaders)
 		set_solution_folder("Launcher" ${target})
@@ -177,13 +178,13 @@ function(add_web_package_target target)
 	set(web_package_script "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py")
 	set(launcher_targets WebLauncher)
 	set(wasm32_argument)
-	if(TARGET WebLauncherWasm32)
+	if(TARGET WebLauncherWasm32 AND NOT package_WASM64_ONLY)
 		list(APPEND launcher_targets WebLauncherWasm32)
 		set(wasm32_argument --wasm32-launcher "$<TARGET_FILE:WebLauncherWasm32>")
 	endif()
 	set(prepare_dependencies)
 	set(package_options)
-	if(target STREQUAL "WebPackage-Sandbox")
+	if(package_SANDBOX)
 		# Start the publisher in a fresh interpreter so it also sees a first-time user-site install.
 		set(prepare_dependencies COMMAND "${Python3_EXECUTABLE}" "${web_package_script}"
 			--prepare-sandbox-dependencies --layout "${web_package_layout}")
@@ -201,7 +202,7 @@ function(add_web_package_target target)
 			--resident-budget "${CRY_WEB_RESIDENT_BUDGET}"
 			--project-type "${web_project_type}"
 			--linked-modules "$<JOIN:${linked_targets},$<COMMA>>"
-			${ARGN}
+			${package_UNPARSED_ARGUMENTS}
 			--output "${CMAKE_BINARY_DIR}/WebPackage"
 			${web_package_shaders}
 		DEPENDS ${launcher_targets}
@@ -214,9 +215,36 @@ function(add_web_package_target target)
 	set_solution_folder("Launcher" ${target})
 endfunction()
 
-function(add_web_lightweight_package_target)
-	set(lightweight_dir "${CMAKE_BINARY_DIR}/Lightweight")
-	set(initial_cache "${CMAKE_CURRENT_BINARY_DIR}/WebPackageLiteCache.cmake")
+function(add_web_size_package_target target build_target subdir initial_cache shader_library)
+	get_filename_component(source_dir "${CMAKE_SOURCE_DIR}" REALPATH)
+	set(lite_preset OFF)
+	if(target STREQUAL "WebPackage-Lite")
+		set(lite_preset ON)
+	endif()
+	add_custom_target(${target}
+		COMMAND "${CMAKE_COMMAND}"
+			"-Dweb_target=${build_target}"
+			"-Dweb_build_dir=${CMAKE_BINARY_DIR}/${subdir}"
+			"-Dweb_source_dir=${source_dir}"
+			"-Dengine_dir=${CRYENGINE_DIR}"
+			"-Dsdk_dir=${SDK_DIR}"
+			"-Dweb_size_cache=${initial_cache}"
+			"-Dweb_lite_preset=${lite_preset}"
+			"-Dweb_package_layout=${web_package_layout}"
+			"-Dweb_shader_library=${shader_library}"
+			"-Dweb_python=${Python3_EXECUTABLE}"
+			-P "${TOOLS_CMAKE_DIR}/BuildWebTarget.cmake"
+		USES_TERMINAL VERBATIM
+		COMMENT "Building size-optimized Web package"
+	)
+	if(TARGET WebShaders)
+		add_dependencies(${target} WebShaders)
+	endif()
+	set_solution_folder("Launcher" ${target})
+endfunction()
+
+function(add_web_size_package_targets)
+	set(initial_cache "${CMAKE_CURRENT_BINARY_DIR}/WebPackageSizeCache.cmake")
 	set(cache_content "")
 	# Keep the project's feature options and SDK paths. CMake must determine build-local state again.
 	get_cmake_property(cache_variables CACHE_VARIABLES)
@@ -243,26 +271,9 @@ function(add_web_lightweight_package_target)
 	if(web_package_shaders)
 		list(GET web_package_shaders 1 shader_library)
 	endif()
-	get_filename_component(source_dir "${CMAKE_SOURCE_DIR}" REALPATH)
-	add_custom_target(WebPackage-Lite
-		COMMAND "${CMAKE_COMMAND}"
-			"-Dweb_target=WebPackage-Sandbox"
-			"-Dweb_build_dir=${lightweight_dir}"
-			"-Dweb_source_dir=${source_dir}"
-			"-Dengine_dir=${CRYENGINE_DIR}"
-			"-Dsdk_dir=${SDK_DIR}"
-			"-Dweb_lightweight_cache=${initial_cache}"
-			"-Dweb_package_layout=${web_package_layout}"
-			"-Dweb_shader_library=${shader_library}"
-			"-Dweb_python=${Python3_EXECUTABLE}"
-			-P "${TOOLS_CMAKE_DIR}/BuildWebTarget.cmake"
-		USES_TERMINAL VERBATIM
-		COMMENT "Building lightweight Web package"
-	)
-	if(TARGET WebShaders)
-		add_dependencies(WebPackage-Lite WebShaders)
-	endif()
-	set_solution_folder("Launcher" WebPackage-Lite)
+	add_web_size_package_target(WebPackage-Sandbox-SizeOptimized WebPackage-Sandbox SizeOptimized "${initial_cache}" "${shader_library}")
+	add_web_size_package_target(WebPackage-Sandbox-SizeOptimized-Wasm64 WebPackage-Sandbox-Wasm64 SizeOptimized "${initial_cache}" "${shader_library}")
+	add_web_size_package_target(WebPackage-Lite WebPackage-Sandbox-Wasm64 Lightweight "${initial_cache}" "${shader_library}")
 endfunction()
 
 if(CRY_WEB_COOKED_RESOURCES AND web_package_layout)
@@ -270,9 +281,11 @@ if(CRY_WEB_COOKED_RESOURCES AND web_package_layout)
 	foreach(format IN ITEMS none gzip brotli brotli-11)
 		add_web_package_target(WebPackage-${format} --compression ${format} --resource-profile "${CRY_WEB_RESOURCE_PROFILE}")
 	endforeach()
-	# Sandbox passes its two choices in this build process's environment.
-	add_web_package_target(WebPackage-Sandbox --progress)
-	if(NOT CRY_WEB_LIGHTWEIGHT_BUILD AND web_project_type STREQUAL "standalone" AND CMAKE_GENERATOR STREQUAL "Ninja")
-		add_web_lightweight_package_target()
+	# Sandbox passes the selected compression and resource profile through the build environment.
+	add_web_package_target(WebPackage-Sandbox SANDBOX --progress)
+	add_web_package_target(WebPackage-Sandbox-Wasm64 SANDBOX WASM64_ONLY --progress)
+	if(NOT CRY_WEB_LIGHTWEIGHT_BUILD AND NOT CRY_WEB_SIZE_OPTIMIZED_BUILD AND
+	   web_project_type STREQUAL "standalone" AND CMAKE_GENERATOR STREQUAL "Ninja")
+		add_web_size_package_targets()
 	endif()
 endif()

@@ -5,6 +5,7 @@
 #include "ProjectManagement/Utils.h"
 #include "QT/QtMainFrame.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -12,7 +13,6 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFormLayout>
-#include <QLabel>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QTextCodec>
@@ -42,16 +42,17 @@ void PyOpenProject()
 	RunProjectManager(CSelectProjectDialog::Tab::Open);
 }
 
-bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, bool supportsLightweight, QString& format, QString& profile, bool& lightweight)
+bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, bool supportsSizeOptimization,
+                             QString& format, QString& profile, bool& includeWasm32, bool& optimizeSize)
 {
 	QDialog dialog(parent);
 	dialog.setWindowTitle(QObject::tr("Package Web Build"));
-	QComboBox packageType(&dialog);
-	packageType.addItem(QObject::tr("Compatible (Wasm64 and Wasm32)"), false);
-	if (supportsLightweight)
-		packageType.addItem(QObject::tr("Lightweight (Wasm64 only)"), true);
-	QWidget compatibleOptions(&dialog);
-	QComboBox compression(&compatibleOptions), resources(&compatibleOptions), font(&compatibleOptions);
+	QComboBox wasmVariants(&dialog), compression(&dialog), resources(&dialog), font(&dialog);
+	wasmVariants.addItem(QObject::tr("Wasm64 and Wasm32"), true);
+	wasmVariants.addItem(QObject::tr("Wasm64 only"), false);
+	wasmVariants.setToolTip(QObject::tr("Wasm32 provides a fallback for browsers without WebAssembly Memory64."));
+	QCheckBox sizeOptimization(QObject::tr("Optimize for size"), &dialog);
+	sizeOptimization.setToolTip(QObject::tr("Use a separate Web Release build with -Oz and link-time optimization."));
 	compression.addItem(QObject::tr("Disabled"), "none");
 	compression.addItem("Gzip", "gzip");
 	compression.addItem(QObject::tr("Brotli 6 (standard)"), "brotli");
@@ -80,41 +81,29 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, bool supportsLightwe
 	QObject::connect(&resources, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, updateFont);
 	updateFont();
 	font.setCurrentIndex(qMax(0, font.findData(profile.mid(resources.currentData().toString().size()))));
-	for (QComboBox* box : { &compression, &resources, &font })
+	for (QComboBox* box : { &wasmVariants, &compression, &resources, &font })
 		box->setMinimumWidth(box->sizeHint().width() + box->iconSize().width());
 
-	auto* optionsLayout = new QFormLayout(&compatibleOptions);
-	optionsLayout->setContentsMargins(0, 0, 0, 0);
-	optionsLayout->addRow(QObject::tr("HTTP compression"), &compression);
-	optionsLayout->addRow(QObject::tr("Project resources"), &resources);
-	font.setToolTip(QObject::tr("Default delivery for fallback fonts. Individual fonts can override it in the project's WebPackage.json."));
-	optionsLayout->addRow(QObject::tr("Font resources"), &font);
-
 	auto* layout = new QFormLayout(&dialog);
-	if (supportsLightweight)
-		layout->addRow(QObject::tr("Package type"), &packageType);
+	layout->addRow(QObject::tr("Wasm variants"), &wasmVariants);
+	if (supportsSizeOptimization)
+		layout->addRow(QObject::tr("Wasm build"), &sizeOptimization);
 	else
-		packageType.hide();
-	layout->addRow(&compatibleOptions);
-	QLabel lightweightOptions(QObject::tr("Brotli 11, project resources and on-demand font subsets. Requires Memory64. Audio supports WAV and Ogg Vorbis."), &dialog);
-	lightweightOptions.setWordWrap(true);
-	layout->addRow(&lightweightOptions);
-	lightweightOptions.hide();
-	QObject::connect(&packageType, QOverload<int>::of(&QComboBox::currentIndexChanged), &dialog, [&]
-	{
-		const bool selected = packageType.currentData().toBool();
-		compatibleOptions.setVisible(!selected);
-		lightweightOptions.setVisible(selected);
-	});
+		sizeOptimization.hide();
+	layout->addRow(QObject::tr("HTTP compression"), &compression);
+	layout->addRow(QObject::tr("Project resources"), &resources);
+	font.setToolTip(QObject::tr("Default delivery for fallback fonts. Individual fonts can override it in the project's WebPackage.json."));
+	layout->addRow(QObject::tr("Font resources"), &font);
 	QDialogButtonBox buttons(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
 	layout->addRow(&buttons);
 	QObject::connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
 	QObject::connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
 	if (dialog.exec() != QDialog::Accepted)
 		return false;
-	lightweight = packageType.currentData().toBool();
-	format = lightweight ? QStringLiteral("brotli-11") : compression.currentData().toString();
-	profile = lightweight ? QStringLiteral("project-text") : resources.currentData().toString() + font.currentData().toString();
+	includeWasm32 = wasmVariants.currentData().toBool();
+	optimizeSize = sizeOptimization.isChecked();
+	format = compression.currentData().toString();
+	profile = resources.currentData().toString() + font.currentData().toString();
 	return true;
 }
 
@@ -148,7 +137,7 @@ void PyPackageWeb()
 		return;
 	}
 	QString cmake, projectType, generator, format, profile;
-	bool lightweightBuild = false;
+	bool packageSubbuild = false;
 	while (!cache.atEnd())
 	{
 		const QByteArray line = cache.readLine().trimmed();
@@ -166,26 +155,32 @@ void PyPackageWeb()
 			profile = QString::fromUtf8(line.mid(separator + 1));
 		else if (key == "CRY_WEB_PROJECT_TYPE:INTERNAL")
 			projectType = QString::fromUtf8(line.mid(separator + 1));
-		else if (key == "CRY_WEB_LIGHTWEIGHT_BUILD:INTERNAL")
-			lightweightBuild = line.mid(separator + 1) == "ON";
+		else if (key == "CRY_WEB_LIGHTWEIGHT_BUILD:INTERNAL" || key == "CRY_WEB_SIZE_OPTIMIZED_BUILD:INTERNAL")
+			packageSubbuild |= line.mid(separator + 1) == "ON";
 	}
 	if (cmake.isEmpty() || projectType.isEmpty())
 	{
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Configure a WebLauncher CMake build with the current engine before packaging.");
 		return;
 	}
-	if (lightweightBuild)
+	if (packageSubbuild)
 	{
 		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Select the parent Web CMake build directory to package.");
 		return;
 	}
 
-	bool lightweight = false;
-	if (!SelectWebPackageOptions(frame, projectType == "gamesdk", projectType == "standalone" && generator == "Ninja", format, profile, lightweight))
+	bool includeWasm32 = true;
+	bool optimizeSize = false;
+	if (!SelectWebPackageOptions(frame, projectType == "gamesdk", projectType == "standalone" && generator == "Ninja",
+	                             format, profile, includeWasm32, optimizeSize))
 		return;
 
-	const QString target = lightweight ? QStringLiteral("WebPackage-Lite") : QStringLiteral("WebPackage-Sandbox");
-	const QString output = QDir(build).filePath(lightweight ? "Lightweight/WebPackage" : "WebPackage");
+	QString target = QStringLiteral("WebPackage-Sandbox");
+	if (optimizeSize)
+		target += QStringLiteral("-SizeOptimized");
+	if (!includeWasm32)
+		target += QStringLiteral("-Wasm64");
+	const QString output = QDir(build).filePath(optimizeSize ? "SizeOptimized/WebPackage" : "WebPackage");
 	QProcess* const process = new QProcess(frame);
 	QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 	environment.insert("CRY_WEB_PACKAGE_COMPRESSION", format);
