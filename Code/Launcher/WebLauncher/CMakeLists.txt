@@ -92,9 +92,12 @@ set(CRY_WEB_SHADER_LIBRARY "" CACHE PATH "Prebuilt WebGPU shader cache pak or co
 if(CRY_WEB_SHADER_MANIFEST OR (CRY_WEB_COOKED_RESOURCES AND web_package_layout))
 	find_package(Python3 REQUIRED COMPONENTS Interpreter)
 endif()
+set(web_shader_tools "${SDK_DIR}/WebShaderTools")
+set(web_dxc_search HINTS "${web_shader_tools}/DXC/bin/x64" ENV VULKAN_SDK PATH_SUFFIXES Bin NO_CMAKE_FIND_ROOT_PATH)
+set(web_tint_search HINTS "${web_shader_tools}/Dawn/bin" NO_CMAKE_FIND_ROOT_PATH)
 if(CRY_WEB_SHADER_MANIFEST)
-	find_program(CRY_WEB_DXC NAMES dxc REQUIRED)
-	find_program(CRY_WEB_TINT NAMES tint REQUIRED)
+	find_program(CRY_WEB_DXC NAMES dxc ${web_dxc_search} REQUIRED)
+	find_program(CRY_WEB_TINT NAMES tint ${web_tint_search} REQUIRED)
 	set(shader_output "${CMAKE_BINARY_DIR}/WebShaders")
 	add_custom_command(OUTPUT "${shader_output}/shaders.json"
 		COMMAND "${Python3_EXECUTABLE}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_shader_compile.py"
@@ -116,8 +119,25 @@ elseif(CMAKE_HOST_WIN32 AND CRY_WEB_COOKED_RESOURCES AND web_package_layout
 	include("${TOOLS_CMAKE_DIR}/ShaderCache.cmake")
 	find_program(CRY_WEB_SHADER_CACHE_GEN NAMES ShaderCacheGen
 		HINTS "${CRYENGINE_DIR}/bin/win_x64" NO_CMAKE_FIND_ROOT_PATH)
-	find_program(CRY_WEB_DXC NAMES dxc NO_CMAKE_FIND_ROOT_PATH)
-	find_program(CRY_WEB_TINT NAMES tint NO_CMAKE_FIND_ROOT_PATH)
+	find_program(CRY_WEB_DXC NAMES dxc ${web_dxc_search})
+	find_program(CRY_WEB_TINT NAMES tint ${web_tint_search})
+	set(web_shader_cache "${CMAKE_BINARY_DIR}/Engine/Shaders/WebGPU/ShaderCache.pak")
+	if(NOT EXISTS "${web_shader_cache}")
+		set(missing_shader_tools)
+		foreach(tool IN ITEMS CRY_WEB_DXC CRY_WEB_TINT CRY_WEB_SHADER_CACHE_GEN)
+			if(NOT EXISTS "${${tool}}" OR IS_DIRECTORY "${${tool}}")
+				list(APPEND missing_shader_tools "${tool}")
+			endif()
+		endforeach()
+		if(missing_shader_tools)
+			list(JOIN missing_shader_tools ", " missing_shader_tools)
+			string(CONCAT web_shader_tools_error
+				"Web packaging requires these shader tools: ${missing_shader_tools}. "
+				"Install the tools or set their executable paths, then configure the Web build again. "
+				"See Documentation/WebLauncher.md under Shader compilation.")
+			message(WARNING "${web_shader_tools_error}")
+		endif()
+	endif()
 	set(shader_host_libraries)
 	if(CRY_WEB_SHADER_CACHE_GEN)
 		get_filename_component(shader_host_dir "${CRY_WEB_SHADER_CACHE_GEN}" DIRECTORY)
@@ -127,13 +147,24 @@ elseif(CMAKE_HOST_WIN32 AND CRY_WEB_COOKED_RESOURCES AND web_package_layout
 			endif()
 		endforeach()
 	endif()
-	set(web_shader_cache "${CMAKE_BINARY_DIR}/Engine/Shaders/WebGPU/ShaderCache.pak")
-	cry_add_shader_cache(WebShaders webgpu "${web_shader_cache}" "${CRY_WEB_SHADER_CACHE_GEN}"
-		"${CRY_WEB_DXC}" "${CRY_WEB_TINT}" ${shader_host_libraries})
+	if(web_shader_tools_error)
+		add_custom_target(WebShaders
+			COMMAND "${CMAKE_COMMAND}" -E echo "${web_shader_tools_error}"
+			COMMAND "${CMAKE_COMMAND}" -E false
+			VERBATIM)
+	else()
+		cry_add_shader_cache(WebShaders webgpu "${web_shader_cache}" "${CRY_WEB_SHADER_CACHE_GEN}"
+			"${CRY_WEB_DXC}" "${CRY_WEB_TINT}" ${shader_host_libraries})
+	endif()
 	set(web_package_shaders --shaders "${web_shader_cache}")
 	set_solution_folder("Launcher" WebShaders)
 endif()
 function(add_web_package_target target)
+	if(web_shader_tools_error)
+		add_custom_target(${target} DEPENDS WebShaders)
+		set_solution_folder("Launcher" ${target})
+		return()
+	endif()
 	set(linked_targets "$<FILTER:$<TARGET_PROPERTY:WebLauncher,LINK_LIBRARIES>,INCLUDE,^[A-Za-z_][A-Za-z0-9_.+-]*$>")
 	add_custom_target(${target}
 		COMMAND "${Python3_EXECUTABLE}" "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py"
