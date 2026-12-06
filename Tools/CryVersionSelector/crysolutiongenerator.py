@@ -4,6 +4,7 @@ import os
 import os.path
 import uuid
 import glob
+import json
 import re
 
 from string import Template
@@ -35,16 +36,71 @@ def update_legacy_project_preamble(cmakelists_path):
 
     newline = legacy_header.group(1)
     insert_at = legacy_header.end(1)
+    replace_project_file(cmakelists_path, contents[:insert_at] + b'project(Project LANGUAGES C CXX)'
+                         + newline * 2 + contents[insert_at:])
+
+
+def replace_project_file(path, contents):
     temporary_path = None
     try:
-        with NamedTemporaryFile(dir=os.path.dirname(cmakelists_path), delete=False) as staged:
+        with NamedTemporaryFile(dir=os.path.dirname(path), delete=False) as staged:
             temporary_path = staged.name
-            staged.write(contents[:insert_at] + b'project(Project LANGUAGES C CXX)'
-                         + newline * 2 + contents[insert_at:])
-        os.replace(temporary_path, cmakelists_path)
+            staged.write(contents)
+        os.replace(temporary_path, path)
     finally:
         if temporary_path and os.path.exists(temporary_path):
             os.remove(temporary_path)
+
+
+def prepare_project_web_presets(code_directory, project_directory, engine_root_directory):
+    preset_paths = [os.path.join(code_directory, name) for name in ('CMakePresets.json', 'CMakeUserPresets.json')]
+    existing_paths = [path for path in preset_paths if os.path.isfile(path)]
+    with open(os.path.join(engine_root_directory, 'CMakePresets.json'), encoding='utf-8') as engine_file:
+        engine_presets = json.load(engine_file)
+    web_preset = next((preset for preset in engine_presets['configurePresets'] if preset['name'] == 'web-wasm64'), None)
+    if web_preset is None:
+        raise ValueError("The engine's web-wasm64 preset is missing")
+
+    if existing_paths:
+        for path in existing_paths:
+            update_legacy_web_preset_label(path, web_preset['displayName'])
+        return
+
+    build_directory = os.path.join(project_directory, 'Builds', 'WebBuild')
+    try:
+        binary_dir = '${sourceDir}/' + os.path.relpath(build_directory, code_directory)
+    except ValueError:
+        binary_dir = build_directory
+    web_preset['binaryDir'] = binary_dir.replace('\\', '/')
+    web_preset['toolchainFile'] = web_preset['toolchainFile'].replace('${sourceDir}', '$env{CRYENGINE_DIR}', 1)
+    web_preset['cacheVariables'].update({
+        'CRYENGINE_DIR': {'type': 'PATH', 'value': '$env{CRYENGINE_DIR}'},
+        'OPTION_ENGINE': True,
+        'CRY_WEB_COOKED_RESOURCES': {'type': 'PATH', 'value': '$env{CRY_WEB_COOKED_RESOURCES}'},
+    })
+    project_presets = {'version': engine_presets['version'], 'configurePresets': [web_preset]}
+    contents = (json.dumps(project_presets, indent=2) + '\n').encode('utf-8')
+    replace_project_file(preset_paths[0], contents)
+
+
+def update_legacy_web_preset_label(path, display_name):
+    with open(path, 'rb') as preset_file:
+        contents = preset_file.read()
+    label = rb'("displayName"\s*:\s*)"Blank Web"'
+    if len(re.findall(label, contents)) != 1:
+        return
+
+    try:
+        data = json.loads(contents)
+    except ValueError:
+        return
+    presets = data.get('configurePresets', []) if isinstance(data, dict) else []
+    if isinstance(presets, list) and any(
+            isinstance(preset, dict) and preset.get('name') == 'blank-web'
+            and preset.get('displayName') == 'Blank Web' for preset in presets):
+        new_label = json.dumps(display_name).encode('ascii')
+        updated = re.sub(label, lambda match: match.group(1) + new_label, contents)
+        replace_project_file(path, updated)
 
 
 def generate_cpp_cmakelists(

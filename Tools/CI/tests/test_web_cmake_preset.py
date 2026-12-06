@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector
 import cryrun
 
 
-class BlankWebPresetTests(unittest.TestCase):
+class ProjectWebPresetTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -51,8 +51,20 @@ class BlankWebPresetTests(unittest.TestCase):
         self.assertEqual(environment["CRYENGINE_DIR"], Path(cryrun.crypath.get_engine_path()).as_posix())
         self.assertEqual(environment["CRY_WEB_COOKED_RESOURCES"], (self.project / "Blank QA_package").as_posix())
         preset, = json.loads((self.code / "CMakePresets.json").read_bytes())["configurePresets"]
-        self.assertEqual(preset["displayName"], "Blank Web")
+        self.assertEqual(preset["name"], "web-wasm64")
+        self.assertEqual(preset["displayName"], "Web Wasm64 (Emscripten)")
         self.assertEqual(preset["binaryDir"], "${sourceDir}/../Builds/WebBuild")
+
+    def test_project_without_presets_derives_the_generic_web_preset(self):
+        preset_path = self.code / "CMakePresets.json"
+        template_presets = json.loads(preset_path.read_bytes())
+        preset_path.unlink()
+
+        with patch.object(cryrun, "open_cmake_gui") as gui, patch.object(cryrun, "find_emsdk_root", return_value=None):
+            cryrun.cmd_cmake_gui(self.args)
+
+        gui.assert_called_once()
+        self.assertEqual(json.loads(preset_path.read_bytes()), template_presets)
 
     def test_previous_web_resource_export_is_detected_with_a_native_solution(self):
         resources = self.project / "Builds/WebCooked"
@@ -72,7 +84,10 @@ class BlankWebPresetTests(unittest.TestCase):
         self.assertEqual(gui.call_args.kwargs["environment"]["CRY_WEB_COOKED_RESOURCES"], resources.as_posix())
 
     def test_opening_an_older_blank_with_user_presets_updates_its_generated_preamble(self):
-        (self.code / "CMakePresets.json").rename(self.code / "CMakeUserPresets.json")
+        user_presets = (self.code / "CMakePresets.json").rename(self.code / "CMakeUserPresets.json")
+        generic_label = b'"Web Wasm64 (Emscripten)"'
+        legacy_preset = user_presets.read_bytes().replace(b'"web-wasm64"', b'"blank-web"').replace(generic_label, b'"Blank Web"')
+        user_presets.write_bytes(legacy_preset)
         cmakelists = self.code / "CMakeLists.txt"
         minimum = b'cmake_minimum_required (VERSION 3.14)\r\n'
         original_body = (
@@ -89,10 +104,13 @@ class BlankWebPresetTests(unittest.TestCase):
         self.assertEqual(gui.call_count, 2)
         self.assertEqual(cmakelists.read_bytes(),
                          minimum + b'project(Project LANGUAGES C CXX)\r\n\r\n' + original_body)
+        self.assertEqual(user_presets.read_bytes(), legacy_preset.replace(b'"Blank Web"', generic_label))
 
     @unittest.skipUnless(sys.platform == "win32", "CryRun loads the Windows emsdk environment")
     def test_web_gui_activates_the_installed_sdk_then_loads_its_environment(self):
         engine = self.project.parent / "CryEngineCE"
+        engine.mkdir()
+        shutil.copyfile(Path(cryrun.crypath.get_engine_path()) / "CMakePresets.json", engine / "CMakePresets.json")
         sdk = engine.with_name("emsdk")
         compiler = sdk / "upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake"
         compiler.parent.mkdir(parents=True)

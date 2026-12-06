@@ -342,9 +342,7 @@ def cmd_cmake_gui(args):
         error_platform_deprecated('win32')
 
     solution_path = os.path.join(project_path, solution_dir) if solution_dir else None
-    has_presets = any(os.path.isfile(os.path.join(source_path, filename))
-                      for filename in ('CMakePresets.json', 'CMakeUserPresets.json'))
-    if has_presets and os.path.isfile(os.path.join(project_path, 'WebPackage.json')):
+    if os.path.isfile(os.path.join(project_path, 'WebPackage.json')):
         engine_path = crypath.get_engine_path()
         cmakelists_path = os.path.join(source_path, 'CMakeLists.txt')
         if os.path.isfile(cmakelists_path):
@@ -355,6 +353,11 @@ def cmd_cmake_gui(args):
         else:
             project.validate_native_plugins()
             crysolutiongenerator.generate_solution(args.project_file, source_path, engine_path)
+
+        try:
+            crysolutiongenerator.prepare_project_web_presets(source_path, project_path, engine_path)
+        except (OSError, ValueError) as error:
+            sys.stderr.write(f"Could not prepare the Web preset in '{source_path}': {error}\n")
 
         cooked_resources = os.path.join(project_path, 'Builds', 'WebCooked')
         if not os.path.isfile(os.path.join(cooked_resources, 'config.pak')):

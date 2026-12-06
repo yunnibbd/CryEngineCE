@@ -2,8 +2,8 @@
   "version": 3,
   "configurePresets": [
     {
-      "name": "blank-web",
-      "displayName": "Blank Web",
+      "name": "web-wasm64",
+      "displayName": "Web Wasm64 (Emscripten)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/../Builds/WebBuild",
       "toolchainFile": "$env{CRYENGINE_DIR}/Tools/CMake/toolchain/web/Web-Emscripten.cmake",
