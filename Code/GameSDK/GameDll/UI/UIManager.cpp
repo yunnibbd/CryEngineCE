@@ -338,12 +338,13 @@ void CUIManager::UpdateLevelShaderWarmup()
 		return;
 
 	IRenderer& renderer = *gEnv->pRenderer;
-	SShaderCacheStatistics stats;
-	renderer.EF_Query(EFQ_GetShaderCacheInfo, stats);
-	if (stats.m_nNumShaderAsyncCompiles != 0)
+	bool scenePresented = false;
+	renderer.EF_Query(EFQ_IsLevelScenePresented, scenePresented);
+	if (!scenePresented)
 	{
-		m_firstReadyShaderFrame = -1;
-		if (!framework.IsGamePaused())
+		// The first scene needs the local actor to finish initializing the view camera.
+		if (!framework.IsGamePaused() && framework.GetClientActor()
+			&& !IsEquivalent(gEnv->pSystem->GetViewCamera().GetPosition(), Vec3(ZERO), VEC_EPSILON))
 		{
 			framework.PauseGame(true, true);
 			m_pausedForLevelShaders = true;
@@ -351,21 +352,15 @@ void CUIManager::UpdateLevelShaderWarmup()
 		return;
 	}
 
-	// Let the render thread present a scene frame using the compiled shaders.
-	const int frame = renderer.GetFrameID(false);
-	if (m_firstReadyShaderFrame < 0)
-		m_firstReadyShaderFrame = frame;
-	if (frame - m_firstReadyShaderFrame < 2)
-		return;
-
 	EndLevelShaderWarmup();
 	FinishLevelLoad();
 }
 
 void CUIManager::EndLevelShaderWarmup()
 {
+	if (m_waitForLevelShaders)
+		gEnv->pRenderer->EF_Query(EFQ_EndLevelSceneShaderCheck);
 	m_waitForLevelShaders = false;
-	m_firstReadyShaderFrame = -1;
 	if (m_pausedForLevelShaders)
 	{
 		m_pausedForLevelShaders = false;
@@ -416,13 +411,9 @@ void CUIManager::OnSystemEvent( ESystemEvent event, UINT_PTR wparam, UINT_PTR lp
 			&& gEnv->pRenderer->GetRenderType() == ERenderType::Direct3D11
 			&& gEnv->pGameFramework->GetILevelSystem()->IsLevelLoaded())
 		{
-			SShaderCacheStatistics stats;
-			gEnv->pRenderer->EF_Query(EFQ_GetShaderCacheInfo, stats);
-			if (stats.m_bShaderCompileActive)
-			{
-				m_waitForLevelShaders = true;
-				break;
-			}
+			gEnv->pRenderer->EF_Query(EFQ_BeginLevelSceneShaderCheck);
+			m_waitForLevelShaders = true;
+			break;
 		}
 #endif
 		FinishLevelLoad();

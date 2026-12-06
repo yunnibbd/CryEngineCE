@@ -56,6 +56,8 @@ GameSDK 的 UI 源资产在 `Engine/GameUI/GameSDK`，无障碍设置页在 `Eng
 4. 使用 CryVersionSelector 的发布流程或相同的 RC 作业 `rc_jobs/engine_assets.xml` 和 `rc_jobs/game_assets.xml`。纯原生项目使用 `TargetHasEditor=0` 和 `IncludeFairyGUIAssets=0`。原项目已经封进 pak 的退休 UI 条目也从导出副本过滤。RC 会检查引用是否存在和大小写是否准确，结构化诊断标出文件、节点和属性。
 5. Release 从 `config.pak` 的 `game.cryproject` 读取清单。Windows 启动发布的 Launcher，Ubuntu 从发布目录执行 `./GameLauncher.sh`。脚本使用同目录发布的运行库，默认渲染器为 Vulkan。核对 `[CryGameUI] Opened` 中的实际来源 pak，再验证点击、键盘、窗口变更和保存重启。发布包应带上运行时、RC 输出、同版的着色器包及第三方许可。
 
+Windows D3D11 GameSDK 打包会用 `ShaderCacheGen` 编译引擎附带的 GameSDK 着色器请求。项目可在 `Shaders/D3D11ShaderList.txt` 加入自己的请求。打包器按 CryFX、请求清单和编译工具的内容重用项目 `Builds/D3D11Shaders` 中的缓存，检查字节码、查找表和包内 CryFX 源码的校验值，再将缓存写入发布包的 `Engine/ShaderCache.pak`。Sandbox 下次启动项目时会优先载入最近一次通过校验的 D3D11 缓存。首次生成需要编译启用 `OPTION_SHADERCACHEGEN` 的 Windows 原生引擎。同一目录里有实际 Debug 的 `GameLauncher.exe` 时，打包器会将该配置显示为 Debug。
+
 原生项目导出时会写入 `native-ui-manifest.json`，记录引擎版本、每个 pak 的 SHA-256、画布和字体条目，以及源资产元数据中的引用。新版打包完成后才替换发布目录，上一版运行时和 pak 保存在同级的 `*.previous-*` 目录里，可整套恢复。
 
 画布和组件可在根节点声明 `requiredLocales="zh-CN"`。RC 检查源资产中为每种所需语言填写的 `Translation`，覆盖控件文字、选项和组件文字覆盖。以 `@` 开头的键使用 CryEngine 项目的本地化目录，基础 `text` 字段提供默认语言。Launcher 默认使用项目语言，`ui_gameui_locale zh-CN` 可切换原生 UI 的内联译文。`ui_gameui_stats` 输出画布的 CPU p95、批次和可见列表行数。

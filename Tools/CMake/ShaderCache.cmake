@@ -34,7 +34,7 @@ function(cry_add_shader_cache target platform output shader_cache_gen dxc compil
 			${compiler_option} "${compiler}" --output "${output}"
 		DEPENDS ${cryfx_sources} ${shader_extensions} ${shader_lists} ${tool_dependencies}
 			"${CRYENGINE_DIR}/cryengine.cryengine" "${selector}/shader_cache_gen.py"
-			"${selector}/web_shader_compile.py" "${selector}/metal_shader_compile.py"
+			"${selector}/shader_cache_host.py" "${selector}/web_shader_compile.py" "${selector}/metal_shader_compile.py"
 		COMMENT "Cooking ${platform} shader cache from CryFX"
 		USES_TERMINAL VERBATIM
 	)

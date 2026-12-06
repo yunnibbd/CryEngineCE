@@ -3,15 +3,12 @@
 import argparse
 import json
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from metal_shader_compile import write_metal_shader_cache
-from web_shader_compile import compile_shaders, write_shader_cache
-
+from shader_cache_host import run_shader_cache_gen
 
 ENGINE = Path(__file__).resolve().parents[2]
 DEFAULT_SHADER_LIST = ENGINE / "Code/GameSDK/Resources/WebShaderList.txt"
@@ -71,57 +68,9 @@ def create_manifest(shader_list, exports, tokens):
 
 
 def export_sources(shader_cache_gen, shader_lists, platform, work):
-    # ShaderCacheGen finds the engine root relative to its executable. Give each cook
-    # a clean engine and user directory, including when two projects cook concurrently.
-    bin_dir = work / "bin/win_x64"
-    bin_dir.mkdir(parents=True)
-    for name in (shader_cache_gen.name, "CrySystem.dll", "CryRenderD3D11.dll",
-                 "ProfilerCore64.dll", "dbghelp.dll", "dbgcore.dll"):
-        binary = shader_cache_gen.with_name(name)
-        if binary.is_file():
-            shutil.copyfile(binary, bin_dir / name)
-        elif name in ("CrySystem.dll", "CryRenderD3D11.dll"):
-            raise ValueError(f"Build the native Profile engine before cooking shaders. Missing {binary}")
-
-    (work / "Assets").mkdir()
-    shaders = work / "Engine/Shaders"
-    shutil.copytree(ENGINE / "Engine/Shaders/HWScripts", shaders / "HWScripts")
-    for source in (ENGINE / "Engine/Shaders").glob("*.ext"):
-        shutil.copyfile(source, shaders / source.name)
-    shutil.copyfile(ENGINE / "cryengine.cryengine", work / "cryengine.cryengine")
-
-    shader_list = work / "user/shaders/shaderlist.txt"
-    shader_list.parent.mkdir(parents=True)
     requests = [path.read_text(encoding="utf-8-sig").strip() for path in shader_lists]
-    shader_list.write_text("\n".join(requests) + "\n", encoding="utf-8")
-
-    project = work / "Shaders.cryproject"
-    project.write_text(json.dumps({
-        "version": 4,
-        "type": "CRYENGINE Project",
-        "info": {"name": "Shader Cache Build", "guid": "1d8fa2f0-9597-4fcb-8cd0-f457a170c54c"},
-        "content": {"assets": ["Assets"], "code": [], "libs": []},
-        "require": {"engine": ".", "plugins": []},
-        "console_variables": {
-            "r_Driver": "DX11",
-            "r_MultiThreaded": "0",
-            "r_ShaderTarget": "MSL" if platform == "metal" else "WGSL",
-            "r_ShadersAllowCompilation": "1",
-            "r_ShadersAsyncCompiling": "0",
-            "r_ShadersDebug": "1",
-            "r_ShadersEditing": "1",
-            "r_ShadersRemoteCompiler": "0",
-            "r_ShadersSubmitRequestline": "0",
-            "sys_no_crash_dialog": "1",
-            "sys_vr_support": "0",
-        },
-    }), encoding="utf-8")
-
-    print(f"Exporting {platform} shaders with {shader_cache_gen}", flush=True)
-    result = subprocess.run([str(bin_dir / shader_cache_gen.name), "-devmode", "-project", str(project),
-                             "-skipinput", "-unattended", "-shadercache-local-user"],
-                            cwd=str(work), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            creationflags=subprocess.CREATE_NO_WINDOW)
+    result = run_shader_cache_gen(shader_cache_gen, requests, platform, work)
+    shader_list = work / "user/shaders/shaderlist.txt"
     try:
         if result.returncode:
             raise ValueError(f"ShaderCacheGen exited with code {result.returncode}")
@@ -144,16 +93,18 @@ def export_sources(shader_cache_gen, shader_lists, platform, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("platform", choices=("webgpu", "metal"))
+    parser.add_argument("platform", choices=("webgpu", "metal", "d3d11"))
     parser.add_argument("--shader-cache-gen", type=Path, required=True)
     parser.add_argument("--shader-list", type=Path, action="append", help="Shader request list, repeat to combine lists")
-    parser.add_argument("--dxc", type=Path, required=True)
+    parser.add_argument("--dxc", type=Path)
     parser.add_argument("--tint", type=Path)
     parser.add_argument("--converter", type=Path, help="Path to CryMetalShaderCompiler")
     parser.add_argument("--output", type=Path, required=True, help="Path to the generated ShaderCache.pak")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("CryFX export requires the Windows Profile ShaderCacheGen and DX11 renderer")
+    if args.platform != "d3d11" and args.dxc is None:
+        parser.error("{} requires --dxc".format(args.platform))
     if args.platform == "webgpu" and args.tint is None:
         parser.error("WebGPU requires --tint")
     if args.platform == "metal" and args.converter is None:
@@ -163,6 +114,12 @@ def main():
         shader_cache_gen = resolve_tool(args.shader_cache_gen, "ShaderCacheGen.exe",
                                         "Build the Windows Profile engine with OPTION_SHADERCACHEGEN=ON. "
                                         "For Web packaging with a custom native build location, set CRY_WEB_SHADER_CACHE_GEN.")
+        if args.platform == "d3d11":
+            from d3d11_shader_cache import build_cache, read_requests
+            build_cache(shader_cache_gen, read_requests(args.shader_list), args.output)
+            print(f"Wrote {args.output}")
+            return
+
         dxc_option = "CRY_WEB_DXC" if args.platform == "webgpu" else "CRY_METAL_DXC"
         dxc = resolve_tool(args.dxc, "DXC", f"Set {dxc_option} to a current DirectX Shader Compiler executable.")
         if args.platform == "webgpu":
@@ -177,9 +134,11 @@ def main():
             manifest = export_sources(shader_cache_gen, shader_lists, args.platform, work)
             library = work / "Compiled"
             if args.platform == "webgpu":
+                from web_shader_compile import compile_shaders, write_shader_cache
                 compile_shaders(manifest, library, dxc, compiler)
                 write_shader_cache(library, args.output)
             else:
+                from metal_shader_compile import write_metal_shader_cache
                 command = [sys.executable, Path(__file__).with_name("metal_shader_compile.py"),
                            manifest, library, "--dxc", dxc, "--converter", compiler]
                 subprocess.run(list(map(str, command)), check=True)

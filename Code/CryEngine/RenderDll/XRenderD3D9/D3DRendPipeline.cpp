@@ -586,6 +586,20 @@ void CD3D9Renderer::RT_RenderScene(CRenderView* pRenderView)
 	std::shared_ptr<CGraphicsPipeline> pActiveGraphicsPipeline = pRenderView->GetGraphicsPipeline();
 	uint32 shaderRenderingFlags = pActiveGraphicsPipeline->GetRenderFlags();
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	// Scope the check to the primary scene. Pipeline retries before this
+	// scope and UI passes after it do not count as scene work.
+	const uint32 shaderRequest = m_levelSceneShaderRequest.load(std::memory_order_relaxed);
+	const bool checkSceneShaders = shaderRequest != 0 && !pRenderView->IsRecursive()
+		&& !pRenderView->IsBillboardGenView() && !(shaderRenderingFlags & SHDF_SECONDARY_VIEWPORT)
+		&& GetActiveDisplayContext() == GetBaseDisplayContext();
+	if (checkSceneShaders)
+	{
+		m_collectLevelSceneShaders = true;
+		m_levelSceneShaderPending = false;
+	}
+#endif
+
 	if (!pRenderView->IsRecursive())
 	{
 		D3D11_VIEWPORT viewport = RenderViewportToD3D11Viewport(pRenderView->GetViewport());
@@ -645,6 +659,14 @@ void CD3D9Renderer::RT_RenderScene(CRenderView* pRenderView)
 
 		pActiveGraphicsPipeline->ClearState();
 	}
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	if (checkSceneShaders)
+	{
+		m_collectLevelSceneShaders = false;
+		m_levelSceneShaderFrame = m_levelSceneShaderPending ? 0 : shaderRequest;
+	}
+#endif
 
 	////////////////////////////////////////////////
 

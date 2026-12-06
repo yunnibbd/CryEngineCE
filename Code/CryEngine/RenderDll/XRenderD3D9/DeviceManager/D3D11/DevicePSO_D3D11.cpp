@@ -31,8 +31,9 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_DX11::Init(const CDeviceGraph
 	m_requiredSamplers.fill(0);
 
 	SDeviceObjectHelpers::THwShaderInfo hwShaders;
+	m_pendingShader = false;
 	EShaderStage validShaderStages = SDeviceObjectHelpers::GetShaderInstanceInfo(hwShaders, psoDesc.m_pShader, psoDesc.m_technique,
-		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, psoDesc.m_ShaderFlags_MDV, nullptr, psoDesc.m_bAllowTesselation);
+		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, psoDesc.m_ShaderFlags_MDV, nullptr, psoDesc.m_bAllowTesselation, &m_pendingShader);
 
 	if (validShaderStages == EShaderStage_None)
 		return EInitResult::Failure;
@@ -128,8 +129,9 @@ bool CDeviceComputePSO_DX11::Init(const CDeviceComputePSODesc& psoDesc)
 	m_updateCount++;
 
 	SDeviceObjectHelpers::THwShaderInfo hwShaders;
-	EShaderStage validShaderStages = SDeviceObjectHelpers::GetShaderInstanceInfo(hwShaders, psoDesc.m_pShader, psoDesc.m_technique, 
-		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, MDV_NONE, nullptr, false);
+	m_pendingShader = false;
+	EShaderStage validShaderStages = SDeviceObjectHelpers::GetShaderInstanceInfo(hwShaders, psoDesc.m_pShader, psoDesc.m_technique,
+		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, MDV_NONE, nullptr, false, &m_pendingShader);
 
 	if (validShaderStages != EShaderStage_Compute)
 		return false;

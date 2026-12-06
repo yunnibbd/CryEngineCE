@@ -2469,6 +2469,17 @@ void CRenderer::EF_QueryImpl(ERenderQueryTypes eQuery, void* pInOut0, uint32 nIn
 		}
 		break;
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	case EFQ_BeginLevelSceneShaderCheck:
+	case EFQ_EndLevelSceneShaderCheck:
+		gcpRendD3D->SetLevelSceneShaderCheck(eQuery == EFQ_BeginLevelSceneShaderCheck);
+		break;
+
+	case EFQ_IsLevelScenePresented:
+		WriteQueryResult(pInOut0, nInOutSize0, gcpRendD3D->IsLevelScenePresented());
+		break;
+#endif
+
 	case EFQ_OverscanBorders:
 		{
 			WriteQueryResult(pInOut0, nInOutSize0, s_overscanBorders);

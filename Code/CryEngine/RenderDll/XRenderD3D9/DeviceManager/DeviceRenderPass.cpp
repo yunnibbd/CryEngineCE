@@ -5,6 +5,10 @@
 #include "DeviceRenderPass.h"
 #include "DeviceObjects.h"
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	#include "D3D11/DevicePSO_D3D11.h"
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 uint64 CDeviceRenderPassDesc::SHash::operator()(const CDeviceRenderPassDesc& renderPassDesc) const
 {
@@ -326,6 +330,10 @@ CDeviceGraphicsPSOPtr CDeviceObjectFactory::CreateGraphicsPSO(const CDeviceGraph
 	}
 
 	pPso->SetLastUseFrame(gRenDev->GetRenderFrameID());
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	if (static_cast<const CDeviceGraphicsPSO_DX11&>(*pPso).HasPendingShader())
+		gcpRendD3D->RT_MarkPendingSceneShader();
+#endif
 	return pPso;
 }
 
@@ -348,6 +356,10 @@ CDeviceComputePSOPtr CDeviceObjectFactory::CreateComputePSO(const CDeviceCompute
 	}
 
 	pPso->SetLastUseFrame(gRenDev->GetRenderFrameID());
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	if (static_cast<const CDeviceComputePSO_DX11&>(*pPso).HasPendingShader())
+		gcpRendD3D->RT_MarkPendingSceneShader();
+#endif
 	return pPso;
 }
 

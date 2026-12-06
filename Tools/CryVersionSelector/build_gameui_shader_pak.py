@@ -4,7 +4,6 @@
 import argparse
 import os
 from contextlib import ExitStack
-from pathlib import Path
 from struct import Struct
 from tempfile import NamedTemporaryFile
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -103,6 +102,8 @@ def add_cache(stock, stock_effects, output, backend, cooked, include_world):
 
 
 def main():
+    from pathlib import Path
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--stock", type=Path, required=True, help="Existing engine ShaderCache.pak")
     parser.add_argument("--stock-effects", type=Path, help="Existing engine ShadersBin.pak for world caches")

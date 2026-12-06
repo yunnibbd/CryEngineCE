@@ -210,7 +210,10 @@ enum ERenderQueryTypes
 	EFQ_GetViewportDownscaleFactor,
 	EFQ_ReverseDepthEnabled,
 
-	EFQ_GetLastD3DDebugMessage
+	EFQ_GetLastD3DDebugMessage,
+	EFQ_BeginLevelSceneShaderCheck,
+	EFQ_EndLevelSceneShaderCheck,
+	EFQ_IsLevelScenePresented
 };
 
 enum class EGraphicsPipelineType

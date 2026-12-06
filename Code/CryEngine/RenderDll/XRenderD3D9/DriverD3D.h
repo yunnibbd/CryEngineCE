@@ -41,6 +41,7 @@ struct SGraphicsPipelinePassContext;
 #include "Common/Textures/Texture.h"
 
 #include <memory>
+#include <atomic>
 
 //=====================================================
 
@@ -246,6 +247,27 @@ public:
 	virtual void RT_Reset() final;
 	virtual void RT_PreRenderScene(CRenderView* pRenderView) final;
 	virtual void RT_RenderScene(CRenderView* pRenderView) final;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	void SetLevelSceneShaderCheck(bool enabled)
+	{
+		// Zero disables tracking. A new request cannot observe presentation of the previous level.
+		if (enabled && ++m_levelSceneShaderGeneration == 0)
+			++m_levelSceneShaderGeneration;
+		m_levelSceneShaderRequest.store(enabled ? m_levelSceneShaderGeneration : 0, std::memory_order_relaxed);
+	}
+
+	bool IsLevelScenePresented() const
+	{
+		const uint32 request = m_levelSceneShaderRequest.load(std::memory_order_relaxed);
+		return request != 0 && request == m_levelSceneShaderPresented.load(std::memory_order_relaxed);
+	}
+
+	void RT_MarkPendingSceneShader()
+	{
+		if (m_collectLevelSceneShaders)
+			m_levelSceneShaderPending = true;
+	}
+#endif
 	virtual void RT_PostRenderScene(CRenderView* pRenderView) final;
 
 	virtual void RT_ReleaseRenderResources(uint32 nFlags) final;
@@ -524,6 +546,14 @@ public:
 	void EF_Exit(bool bFastShutdown = false);
 
 private:
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	std::atomic<uint32> m_levelSceneShaderRequest{ 0 };
+	std::atomic<uint32> m_levelSceneShaderPresented{ 0 };
+	uint32 m_levelSceneShaderGeneration = 0; // Main thread.
+	uint32 m_levelSceneShaderFrame = 0;      // Render thread, ready to present.
+	bool m_collectLevelSceneShaders = false;
+	bool m_levelSceneShaderPending = false;
+#endif
 	//friend class CStandardGraphicsPipeline;
 
 	bool RT_ScreenShot(const char* filename, CRenderDisplayContext*);

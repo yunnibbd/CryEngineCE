@@ -47,8 +47,10 @@ DEFAULT_CONFIGURATIONS = [
 ]
 
 CONFIGURATION_PLATFORM_LOOKUP = {
+    "win_x64:Debug": "Windows",
     "win_x64:Profile": "Windows",
     "win_x64:Release": "Windows",
+    "win_x86:Debug": "Windows",
     "win_x86:Profile": "Windows",
     "win_x86:Release": "Windows",
     "linux_x64_clang:Profile": "Linux",
@@ -58,8 +60,10 @@ CONFIGURATION_PLATFORM_LOOKUP = {
 }
 
 CONFIGURATION_BUILD_TARGET_LOOKUP = {
+    "win_x64:Debug": "win_x64",
     "win_x64:Profile": "win_x64",
     "win_x64:Release": "win_x64",
+    "win_x86:Debug": "win_x86",
     "win_x86:Profile": "win_x86",
     "win_x86:Release": "win_x86",
     "linux_x64_clang:Profile": "linux_x64",
@@ -128,6 +132,8 @@ def run(project_file):
     bit_type = CONFIGURATION_BUILD_TARGET_LOOKUP[config_type]
     project.validate_native_plugins()
     native_ui = uses_native_game_ui(project)
+    d3d11 = uses_d3d11_game_sdk(project, engine_path, bin_path, config_type)
+    staged_release = native_ui or d3d11
 
     print("Packaging project {}".format(project.name()))
     print("Configuration: {}".format(config_type))
@@ -136,7 +142,7 @@ def run(project_file):
     print("Building to: {}".format(release_path))
 
     export_path = release_path
-    if native_ui:
+    if staged_release:
         parent = os.path.dirname(release_path)
         os.makedirs(parent, exist_ok=True)
         export_path = mkdtemp(prefix='.cry-release-', dir=parent)
@@ -144,7 +150,7 @@ def run(project_file):
 
     task_list = []
 
-    if not native_ui and os.path.exists(export_path_long):
+    if not staged_release and os.path.exists(export_path_long):
         task_list.append(("Deleting previous build...",
                           delete_previous_build, export_path_long))
 
@@ -154,6 +160,9 @@ def run(project_file):
                       copy_engine_assets, engine_path_long, export_path_long, native_ui))
     task_list.append(("Checking engine resource packages...",
                       verify_engine_paks, export_path_long))
+    if d3d11:
+        task_list.append(("Preparing and checking the D3D11 shader cache...",
+                          package_d3d11_shaders, engine_path, project_path, project.asset_dir(), export_path))
     task_list.append(("Copying engine binaries...", copy_engine_binaries,
                       engine_path_long, export_path_long, bin_path,
                       include_symbols, native_ui))
@@ -181,6 +190,7 @@ def run(project_file):
         task_list.append((
             "Recording native UI package contents...", write_native_ui_manifest,
             project, engine_path, project_path, export_path, config_type))
+    if staged_release:
         task_list.append((
             "Publishing the complete package...", publish_native_release,
             export_path_long, LONG_PATH_PREFIX + release_path))
@@ -195,7 +205,7 @@ def run(project_file):
             task[1](*task[2:])
             i += 1
     finally:
-        if native_ui and os.path.isdir(export_path_long):
+        if staged_release and os.path.isdir(export_path_long):
             delete_previous_build(export_path_long)
 
     set_title("100% Build packaged successfully")
@@ -291,6 +301,29 @@ def write_native_ui_manifest(project, engine_path, project_path, export_path, co
         output.write("\n")
 
 
+def is_windows_debug_launcher(path):
+    if sys.platform != "win32" or not HAS_WIN_MODULES:
+        return False
+    version = ctypes.WinDLL("version")
+    version.GetFileVersionInfoSizeW.argtypes = (ctypes.c_wchar_p, ctypes.c_void_p)
+    version.GetFileVersionInfoW.argtypes = (ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p)
+    version.VerQueryValueW.argtypes = (ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_void_p),
+                                      ctypes.POINTER(ctypes.c_uint32))
+    size = version.GetFileVersionInfoSizeW(path, None)
+    if not size:
+        return False
+    data = ctypes.create_string_buffer(size)
+    info = ctypes.c_void_p()
+    length = ctypes.c_uint32()
+    if not version.GetFileVersionInfoW(path, 0, size, data):
+        return False
+    if not version.VerQueryValueW(data, "\\", ctypes.byref(info), ctypes.byref(length)) or length.value < 52:
+        return False
+    # VS_FIXEDFILEINFO contains thirteen DWORDs. The flag mask and value are fields 6 and 7.
+    fields = ctypes.cast(info, ctypes.POINTER(ctypes.c_uint32))
+    return fields[0] == 0xFEEF04BD and bool(fields[6] & fields[7] & 1)
+
+
 def get_available_configurations(engine_path):
     """
     Returns the configurations that are available for this engine.
@@ -300,6 +333,9 @@ def get_available_configurations(engine_path):
         win_path = os.path.join(engine_path, value, "GameLauncher.exe")
         linux_path = os.path.join(engine_path, value, "GameLauncher")
         if os.path.isfile(win_path) or os.path.isfile(linux_path):
+            # Visual Studio can place Debug and Profile in the same directory.
+            if key.startswith("win_") and key.endswith(":Profile") and is_windows_debug_launcher(win_path):
+                key = key.replace(":Profile", ":Debug")
             available_configurations.append((key, value))
 
     return available_configurations
@@ -582,6 +618,61 @@ def verify_engine_paks(export_path):
         raise RuntimeError("Missing engine resource packages in '{}': {}. "
                            "Build the engine's RC target (OPTION_RC=ON) and check the resource compiler output."
                            .format(os.path.join(export_path, "Engine"), ", ".join(sorted(required))))
+
+
+def uses_d3d11_game_sdk(project, engine_path, bin_path, config_type):
+    driver = project.data.get("console_variables", {}).get("r_Driver", "").strip().lower()
+    if driver not in ("", "auto", "dx11"):
+        return False
+    if not config_type.startswith("win_x64:") or not os.path.isfile(os.path.join(engine_path, bin_path, "CryRenderD3D11.dll")):
+        return False
+    libraries = (entry.get("shared", {}).get("any", "") for entry in project.libs_list() or ())
+    plugins = (entry.get("path", "") for entry in project.plugins_list() or ())
+    return any(os.path.splitext(os.path.basename(path.replace("\\", "/")))[0].lower() == "crygamesdk"
+               for path in (*libraries, *plugins))
+
+
+def package_d3d11_shaders(engine_path, project_path, asset_dir, export_path):
+    from d3d11_shader_cache import (DEFAULT_REQUESTS, build_cache, cache_key, install_cache,
+                                    packaged_source_crcs, read_requests, validate_cache)
+
+    host = os.path.join(engine_path, "bin", "win_x64", "ShaderCacheGen.exe")
+    if not os.path.isfile(host):
+        raise RuntimeError(f"Missing {host}. Build the Windows engine with OPTION_SHADERCACHEGEN=ON "
+                           "and build the ShaderCacheGen, CrySystem and CryRenderD3D11 targets.")
+
+    lists = [DEFAULT_REQUESTS]
+    project_requests = os.path.join(project_path, "Shaders", "D3D11ShaderList.txt")
+    if os.path.isfile(project_requests):
+        lists.append(project_requests)
+    requests = read_requests(lists)
+    game_shaders = os.path.join(project_path, asset_dir, "GameShaders")
+    key = cache_key(host, requests, game_shaders)
+    cache = os.path.join(project_path, "Builds", "D3D11Shaders", key + ".pak")
+    if os.path.isfile(cache):
+        try:
+            validate_cache(cache, key)
+        except ValueError as error:
+            print(f"{error}. Rebuilding the cache.", flush=True)
+            build_cache(host, requests, cache, game_shaders, key)
+    else:
+        build_cache(host, requests, cache, game_shaders, key)
+    engine_output = os.path.join(export_path, "Engine")
+    game_shader_output = os.path.join(export_path, asset_dir, "GameShaders")
+    if os.path.isdir(game_shaders):
+        copy_directory_contents(game_shaders, game_shader_output,
+                                include_patterns=("*.ext", "*.cfx", "*.cfi"))
+    source_crcs = packaged_source_crcs(engine_output, game_shader_output)
+    variants = install_cache(engine_output, cache, read_cry_pak_entry, source_crcs)
+    with NamedTemporaryFile(mode="w", encoding="ascii", dir=os.path.dirname(cache),
+                            prefix=".active-", delete=False) as pointer:
+        pointer.write(key)
+    try:
+        os.replace(pointer.name, os.path.join(os.path.dirname(cache), "active.txt"))
+    finally:
+        if os.path.isfile(pointer.name):
+            os.unlink(pointer.name)
+    print(f"Verified {variants} D3D11 shader variants in Engine/ShaderCache.pak")
 
 
 def copy_assets(project, project_path, export_path):

@@ -134,7 +134,6 @@ private:
 #if CRY_PLATFORM_WINDOWS
 	bool m_waitForLevelShaders = false;
 	bool m_pausedForLevelShaders = false;
-	int m_firstReadyShaderFrame = -1;
 #endif
 
 	EControlScheme m_curControlScheme;

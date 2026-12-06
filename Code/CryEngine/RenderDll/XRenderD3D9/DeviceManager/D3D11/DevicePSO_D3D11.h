@@ -10,6 +10,7 @@ public:
 	CDeviceGraphicsPSO_DX11();
 
 	virtual EInitResult Init(const CDeviceGraphicsPSODesc& psoDesc) final;
+	bool HasPendingShader() const { return m_pendingShader; }
 
 	_smart_ptr<ID3D11RasterizerState>                 m_pRasterizerState;
 	_smart_ptr<ID3D11BlendState>                      m_pBlendState;
@@ -29,6 +30,9 @@ public:
 	EVertexModifier  m_ShaderFlags_MDV;
 
 	D3DPrimitiveType m_PrimitiveTopology;
+
+private:
+	bool m_pendingShader = false;
 };
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -39,6 +43,10 @@ public:
 	CDeviceComputePSO_DX11();
 
 	virtual bool Init(const CDeviceComputePSODesc& psoDesc) final;
+	bool HasPendingShader() const { return m_pendingShader; }
 
 	void* m_pDeviceShader;
+
+private:
+	bool m_pendingShader = false;
 };

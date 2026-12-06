@@ -999,6 +999,10 @@ void CD3D9Renderer::RT_BeginFrame(const SDisplayContextKey& displayContextKey, c
 {
 	PROFILE_FRAME(RT_BeginFrame);
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+	m_levelSceneShaderFrame = 0;
+#endif
+
 #if defined(ENABLE_SIMPLE_GPU_TIMERS)
 	m_pPipelineProfiler->BeginFrame(gRenDev->GetRenderFrameID());
 	m_pPipelineProfiler->BeginSection("BEGIN");
@@ -3482,6 +3486,15 @@ void CD3D9Renderer::RT_EndFrame()
 #elif defined(SUPPORT_DEVICE_INFO)
 			DWORD syncInterval = swapDC->ComputePresentInterval(m_VSync ? 1 : 0);
 			HRESULT hReturn = swapDC->GetSwapChain().Present(syncInterval, 0);
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+			if (m_levelSceneShaderFrame != 0 && pDC == GetBaseDisplayContext())
+			{
+				if (SUCCEEDED(hReturn))
+					m_levelSceneShaderPresented.store(m_levelSceneShaderFrame, std::memory_order_relaxed);
+				m_levelSceneShaderFrame = 0;
+			}
+#endif
 
 			if (IHmdRenderer* pHmdRenderer = GetS3DRend().GetIHmdRenderer())
 			{
