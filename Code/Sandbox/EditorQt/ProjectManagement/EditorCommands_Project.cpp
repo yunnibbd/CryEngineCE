@@ -14,6 +14,7 @@
 #include <QFormLayout>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QTextCodec>
 
 namespace Private_ProjectCommands
 {
@@ -92,6 +93,22 @@ bool SelectWebPackageOptions(QWidget* parent, bool gameSDK, QString& format, QSt
 	return true;
 }
 
+static void LogWebPackageOutput(QProcess& process, bool finished)
+{
+	const QTextCodec* const utf8 = QTextCodec::codecForName("UTF-8");
+	// Read complete lines so a UTF-8 character split across writes is decoded once.
+	while (process.canReadLine() || (finished && process.bytesAvailable() > 0))
+	{
+		const QByteArray line = process.readLine();
+		QTextCodec::ConverterState state;
+		QString message = utf8->toUnicode(line.constData(), line.size(), &state);
+		// Native tools can emit text in the system code page.
+		if (state.invalidChars || state.remainingChars)
+			message = QString::fromLocal8Bit(line);
+		CryLogAlways("%s", message.toUtf8().constData());
+	}
+}
+
 void PyPackageWeb()
 {
 	CEditorMainFrame* const frame = CEditorMainFrame::GetInstance();
@@ -139,12 +156,12 @@ void PyPackageWeb()
 	process->setProcessChannelMode(QProcess::MergedChannels);
 	QObject::connect(process, &QProcess::readyReadStandardOutput, process, [process]
 	{
-		const QByteArray output = process->readAllStandardOutput();
-		CryLogAlways("%s", output.constData());
+		LogWebPackageOutput(*process, false);
 	});
 	QObject::connect(process, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), process,
 		[process, build, format, profile](int exitCode, QProcess::ExitStatus status)
 	{
+		LogWebPackageOutput(*process, true);
 		if (status == QProcess::NormalExit && exitCode == 0)
 			CryLogAlways("Web package created in %s (compression: %s, resources: %s)", QDir(build).filePath("WebPackage").toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
 		else
