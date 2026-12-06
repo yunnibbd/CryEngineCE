@@ -57,7 +57,7 @@ List essential CMake targets in the layout's `requiredModules` array. Both the C
 
 ### Hosting a compressed build
 
-Gzip uses the Python standard library. For Brotli, install the encoder in the Python interpreter selected by CMake (`python -m pip install Brotli`). Compression runs on the publishing machine. The browser uses its native HTTP decoder and can stream the WebAssembly module.
+Gzip uses the Python standard library. When you select Brotli in Sandbox, the packager checks for the encoder and uses pip to install it if needed in the Python interpreter selected by CMake. For command-line Brotli builds, install the encoder in that interpreter (`python -m pip install Brotli`). Compression runs on the publishing machine. The browser uses its native HTTP decoder and can stream the WebAssembly module.
 
 The launcher, Wasm, worker and manifest use content hashes in their URLs. Configure the HTTPS server to serve a matching `.gz` or `.br` file at each requested URL with `Content-Encoding: gzip` or `Content-Encoding: br` and the MIME type of the original file. Serve the plain file when it exists. The package stores a single representation per file and leaves small or poorly compressible chunks in their raw form.
 

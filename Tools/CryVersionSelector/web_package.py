@@ -8,11 +8,14 @@ from copy import copy
 from fnmatch import fnmatchcase
 import gzip
 import hashlib
+from importlib import import_module
 import json
 import os
 import re
 from pathlib import Path, PurePosixPath
 import shutil
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from zipfile import BadZipFile, Path as ZipPath, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 from zlib import compress
@@ -26,9 +29,23 @@ from web_shader_compile import SHADER_CACHE_STAGE_DIRECTORIES, WEBGPU_CACHE_DIRE
 
 CHUNK_SIZE = 8 * 1024 * 1024
 CHINESE_FONT = "fonts/notosanssc-regular.ttf"
-COMPRESSION_FORMATS = ("none", "gzip", "brotli", "brotli-11")
+BROTLI_FORMATS = ("brotli", "brotli-11")
+COMPRESSION_FORMATS = ("none", "gzip") + BROTLI_FORMATS
 RESOURCE_PROFILES = ("full", "standalone", "standalone-on-demand", "project", "project-on-demand", "project-text")
 ENGINE_SHADER_LIBRARY = Path(__file__).resolve().parents[2] / "Engine" / WEBGPU_SHADER_CACHE
+
+
+def prepare_sandbox_compression(name):
+    if name not in BROTLI_FORMATS:
+        return
+    try:
+        import_module("brotli")
+        return
+    except ModuleNotFoundError as error:
+        if error.name != "brotli":
+            raise
+    print(f"Installing Brotli with {sys.executable}", flush=True)
+    subprocess.run([sys.executable, "-m", "pip", "install", "--no-input", "Brotli"], check=True)
 
 
 def http_compression(name):
@@ -36,7 +53,7 @@ def http_compression(name):
         return "", None
     if name == "gzip":
         return ".gz", lambda data: gzip.compress(data, compresslevel=6, mtime=0)
-    if name in ("brotli", "brotli-11"):
+    if name in BROTLI_FORMATS:
         try:
             import brotli
         except ImportError as error:
@@ -892,6 +909,14 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
 
 
 def main():
+    compression = os.getenv("CRY_WEB_PACKAGE_COMPRESSION", "none")
+    if sys.argv[1:] == ["--prepare-sandbox-compression"]:
+        try:
+            prepare_sandbox_compression(compression)
+        except (ImportError, OSError, subprocess.CalledProcessError) as error:
+            raise SystemExit(f"Could not prepare Brotli with {sys.executable}: {error}") from error
+        return
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", type=Path, required=True)
     parser.add_argument("--wasm32-launcher", type=Path, help="Companion launcher built with -sMEMORY64=2")
@@ -901,7 +926,7 @@ def main():
     parser.add_argument("--shaders", type=Path, help="WebGPU shader cache pak or compiled shader directory")
     parser.add_argument("--startup-budget", type=int, required=True, help="Maximum startup resource bytes")
     parser.add_argument("--resident-budget", type=int, default=512 * 1024 * 1024, help="Maximum resident resource bytes")
-    parser.add_argument("--compression", choices=COMPRESSION_FORMATS, default=os.getenv("CRY_WEB_PACKAGE_COMPRESSION", "none"),
+    parser.add_argument("--compression", choices=COMPRESSION_FORMATS, default=compression,
                         help="HTTP publishing compression (brotli is quality 6)")
     parser.add_argument("--resource-profile", choices=("auto",) + RESOURCE_PROFILES, default=os.getenv("CRY_WEB_PACKAGE_RESOURCES", "auto"))
     parser.add_argument("--project-type", choices=("gamesdk", "standalone"), help="Type of the linked game project")

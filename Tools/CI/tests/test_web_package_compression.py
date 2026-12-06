@@ -14,7 +14,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
 from metal_shader_compile import write_metal_shader_cache
 from release_project import copy_engine_assets
-from web_package import add_cooked_gamesdk_files, publish_web, write_launcher, write_deployment_config
+from web_package import add_cooked_gamesdk_files, prepare_sandbox_compression, publish_web, write_launcher, write_deployment_config
 from web_shader_compile import write_shader_cache
 
 
@@ -35,6 +35,23 @@ def shader_fixture(root, permutations=("first", "second")):
 
 
 class WebCompressionTests(unittest.TestCase):
+    def test_sandbox_installs_missing_brotli_with_packaging_python(self):
+        for compression in ("brotli", "brotli-11"):
+            with self.subTest(compression=compression), \
+                 patch("web_package.import_module", side_effect=ModuleNotFoundError(name="brotli")), \
+                 patch("web_package.subprocess.run") as pip:
+                prepare_sandbox_compression(compression)
+                pip.assert_called_once_with([sys.executable, "-m", "pip", "install", "--no-input", "Brotli"], check=True)
+
+    def test_sandbox_skips_install_for_builtin_compression_or_existing_brotli(self):
+        with patch("web_package.import_module") as load, patch("web_package.subprocess.run") as pip:
+            prepare_sandbox_compression("none")
+            prepare_sandbox_compression("gzip")
+            load.assert_not_called()
+            prepare_sandbox_compression("brotli")
+            load.assert_called_once_with("brotli")
+            pip.assert_not_called()
+
     def test_project_report_and_lossless_shader_repacking(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
