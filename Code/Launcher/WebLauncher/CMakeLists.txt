@@ -174,10 +174,13 @@ function(add_web_package_target target)
 	set(linked_targets "$<FILTER:$<TARGET_PROPERTY:WebLauncher,LINK_LIBRARIES>,INCLUDE,^[A-Za-z_][A-Za-z0-9_.+-]*$>")
 	set(web_package_script "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py")
 	set(prepare_dependencies)
+	set(package_options)
 	if(target STREQUAL "WebPackage-Sandbox")
 		# Start the publisher in a fresh interpreter so it also sees a first-time user-site install.
 		set(prepare_dependencies COMMAND "${Python3_EXECUTABLE}" "${web_package_script}"
 			--prepare-sandbox-dependencies --layout "${web_package_layout}")
+		# Let Ninja forward the packager's progress while it runs.
+		set(package_options COMMENT "Packaging Web build" USES_TERMINAL)
 	endif()
 	add_custom_target(${target}
 		${prepare_dependencies}
@@ -194,6 +197,7 @@ function(add_web_package_target target)
 			--output "${CMAKE_BINARY_DIR}/WebPackage"
 			${web_package_shaders}
 		DEPENDS WebLauncher WebLauncherWasm32
+		${package_options}
 		VERBATIM
 	)
 	if(TARGET WebShaders)
@@ -208,5 +212,5 @@ if(CRY_WEB_COOKED_RESOURCES AND web_package_layout)
 		add_web_package_target(WebPackage-${format} --compression ${format} --resource-profile "${CRY_WEB_RESOURCE_PROFILE}")
 	endforeach()
 	# Sandbox passes its two choices in this build process's environment.
-	add_web_package_target(WebPackage-Sandbox)
+	add_web_package_target(WebPackage-Sandbox --progress)
 endif()

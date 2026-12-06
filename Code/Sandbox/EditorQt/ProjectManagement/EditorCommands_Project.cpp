@@ -176,6 +176,8 @@ void PyPackageWeb()
 			process->deleteLater();
 		}
 	});
+	CryLogAlways("Starting Web build and packaging in %s (compression: %s, resources: %s)",
+	             build.toUtf8().constData(), format.toUtf8().constData(), profile.toUtf8().constData());
 	process->start(cmake, { "--build", build, "--target", "WebPackage-Sandbox" });
 }
 

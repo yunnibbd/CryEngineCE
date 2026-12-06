@@ -697,7 +697,10 @@ def write_resource_report(path, project, original_engine, packed_engine, files, 
 
 
 def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=512 * 1024 * 1024,
-                compression="none", resource_profile="auto", project_type=None, linked_modules=None, wasm32_launcher=None):
+                compression="none", resource_profile="auto", project_type=None, linked_modules=None, wasm32_launcher=None,
+                *, show_progress=False):
+    if show_progress:
+        print("Preparing Web resources...", flush=True)
     suffix, encode = http_compression(compression)
     launcher = Path(launcher).resolve(strict=True)
     if wasm32_launcher is not None:
@@ -883,6 +886,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         stage = Path(temporary) / "package"
         assets = stage / "assets"
         assets.mkdir(parents=True)
+        if show_progress:
+            print(f"Packing {len(paths)} Web resources (HTTP compression: {compression})...", flush=True)
 
         def write_resource(name):
             return name, write_chunks(paths[name], assets, suffix, encode, name in compressed_paks)
@@ -910,6 +915,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         if resource_profile == "full":
             manifest["cacheChunks"] = True
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
+        if show_progress:
+            print("Writing Web launcher and publishing package...", flush=True)
         write_launcher(launcher, stage, suffix, encode, manifest_bytes, wasm32_launcher)
         write_deployment_config(stage, suffix)
         if project:
@@ -929,6 +936,7 @@ def main():
     if sys.argv[1:2] == ["--prepare-sandbox-dependencies"]:
         parser.add_argument("--layout", type=Path, required=True)
         args = parser.parse_args(sys.argv[2:])
+        print("Checking Python dependencies for Web packaging...", flush=True)
         try:
             prepare_sandbox_dependencies(compression, resource_profile, load_web_layout(args.layout))
         except (ImportError, OSError, ValueError, subprocess.CalledProcessError) as error:
@@ -949,11 +957,12 @@ def main():
     parser.add_argument("--project-type", choices=("gamesdk", "standalone"), help="Type of the linked game project")
     parser.add_argument("--linked-modules", type=lambda names: names.split(","),
                         help="Comma-separated CMake targets linked into the selected WebLauncher")
+    parser.add_argument("--progress", action="store_true", help="Print packaging stages as they begin")
     args = parser.parse_args()
     try:
         count, startup = publish_web(args.launcher, args.resources, args.layout, args.output, args.startup_budget,
                                      args.shaders, args.resident_budget, args.compression, args.resource_profile, args.project_type,
-                                     args.linked_modules, args.wasm32_launcher)
+                                     args.linked_modules, args.wasm32_launcher, show_progress=args.progress)
         print(f"Published {count} resources with HTTP compression {args.compression}, {startup} bytes needed before startup")
         if args.resource_profile.startswith("project"):
             print("Web resource report:", args.output.with_name(args.output.name + ".resources.json"))
