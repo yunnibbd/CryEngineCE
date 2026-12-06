@@ -119,7 +119,12 @@ typename std::add_pointer<const typename stl::variant_alternative<I, CryVariant<
 }
 
 template<class Visitor, class... Variants>
-auto visit(Visitor&& visitor, Variants&&... variants) -> std::invoke_result_t<Visitor, Variants&&...>
+auto visit(Visitor&& visitor, Variants&&... variants)
+#if defined(__cpp_lib_is_invocable)
+	-> std::invoke_result_t<Visitor, Variants&&...>
+#else
+	-> typename std::result_of<Visitor(Variants&&...)>::type
+#endif
 {
 	return visitor(variants...);
 }
