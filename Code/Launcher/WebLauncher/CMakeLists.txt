@@ -173,13 +173,14 @@ function(add_web_package_target target)
 	endif()
 	set(linked_targets "$<FILTER:$<TARGET_PROPERTY:WebLauncher,LINK_LIBRARIES>,INCLUDE,^[A-Za-z_][A-Za-z0-9_.+-]*$>")
 	set(web_package_script "${CRYENGINE_DIR}/Tools/CryVersionSelector/web_package.py")
-	set(prepare_compression)
+	set(prepare_dependencies)
 	if(target STREQUAL "WebPackage-Sandbox")
 		# Start the publisher in a fresh interpreter so it also sees a first-time user-site install.
-		set(prepare_compression COMMAND "${Python3_EXECUTABLE}" "${web_package_script}" --prepare-sandbox-compression)
+		set(prepare_dependencies COMMAND "${Python3_EXECUTABLE}" "${web_package_script}"
+			--prepare-sandbox-dependencies --layout "${web_package_layout}")
 	endif()
 	add_custom_target(${target}
-		${prepare_compression}
+		${prepare_dependencies}
 		COMMAND "${Python3_EXECUTABLE}" "${web_package_script}"
 			--launcher "$<TARGET_FILE:WebLauncher>"
 			--wasm32-launcher "$<TARGET_FILE:WebLauncherWasm32>"

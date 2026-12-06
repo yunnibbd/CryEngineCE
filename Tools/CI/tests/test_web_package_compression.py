@@ -14,7 +14,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "CryVersionSelector"))
 from metal_shader_compile import write_metal_shader_cache
 from release_project import copy_engine_assets
-from web_package import add_cooked_gamesdk_files, prepare_sandbox_compression, publish_web, write_launcher, write_deployment_config
+from web_package import (add_cooked_gamesdk_files, prepare_sandbox_dependencies, publish_web, write_launcher,
+                         write_deployment_config)
 from web_shader_compile import write_shader_cache
 
 
@@ -40,16 +41,33 @@ class WebCompressionTests(unittest.TestCase):
             with self.subTest(compression=compression), \
                  patch("web_package.import_module", side_effect=ModuleNotFoundError(name="brotli")), \
                  patch("web_package.subprocess.run") as pip:
-                prepare_sandbox_compression(compression)
+                prepare_sandbox_dependencies(compression, "auto", {})
                 pip.assert_called_once_with([sys.executable, "-m", "pip", "install", "--no-input", "Brotli"], check=True)
 
     def test_sandbox_skips_install_for_builtin_compression_or_existing_brotli(self):
         with patch("web_package.import_module") as load, patch("web_package.subprocess.run") as pip:
-            prepare_sandbox_compression("none")
-            prepare_sandbox_compression("gzip")
+            prepare_sandbox_dependencies("none", "auto", {})
+            prepare_sandbox_dependencies("gzip", "auto", {})
             load.assert_not_called()
-            prepare_sandbox_compression("brotli")
+            prepare_sandbox_dependencies("brotli", "auto", {})
             load.assert_called_once_with("brotli")
+            pip.assert_not_called()
+
+    def test_sandbox_installs_fonttools_for_declared_fonts_and_legacy_subsets(self):
+        for profile, layout in (("full", {"fontResources": [{"path": "fonts/full.ttf"}]}), ("project-text", {})):
+            with self.subTest(profile=profile), \
+                 patch("web_package.import_module", side_effect=ModuleNotFoundError(name="fontTools")), \
+                 patch("web_package.subprocess.run") as pip:
+                prepare_sandbox_dependencies("gzip", profile, layout)
+                pip.assert_called_once_with([sys.executable, "-m", "pip", "install", "--no-input", "fonttools"], check=True)
+
+    def test_sandbox_checks_fonttools_only_when_processing_fonts(self):
+        with patch("web_package.import_module") as load, patch("web_package.subprocess.run") as pip:
+            prepare_sandbox_dependencies("none", "standalone-on-demand", {})
+            prepare_sandbox_dependencies("none", "project-text", {"fontResources": []})
+            load.assert_not_called()
+            prepare_sandbox_dependencies("none", "auto", {"fontResources": [{"path": "fonts/full.ttf"}]})
+            load.assert_called_once_with("fontTools")
             pip.assert_not_called()
 
     def test_project_report_and_lossless_shader_repacking(self):

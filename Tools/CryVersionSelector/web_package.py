@@ -35,17 +35,33 @@ RESOURCE_PROFILES = ("full", "standalone", "standalone-on-demand", "project", "p
 ENGINE_SHADER_LIBRARY = Path(__file__).resolve().parents[2] / "Engine" / WEBGPU_SHADER_CACHE
 
 
-def prepare_sandbox_compression(name):
-    if name not in BROTLI_FORMATS:
-        return
-    try:
-        import_module("brotli")
-        return
-    except ModuleNotFoundError as error:
-        if error.name != "brotli":
-            raise
-    print(f"Installing Brotli with {sys.executable}", flush=True)
-    subprocess.run([sys.executable, "-m", "pip", "install", "--no-input", "Brotli"], check=True)
+def load_web_layout(path):
+    layout = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(layout, dict) or layout.get("version") != 1:
+        raise ValueError("Unsupported resource layout version")
+    return layout
+
+
+def prepare_sandbox_dependencies(compression, resource_profile, layout):
+    dependencies = []
+    if compression in BROTLI_FORMATS:
+        dependencies.append(("brotli", "Brotli"))
+    fonts = layout.get("fontResources")
+    # Declared fonts need Unicode coverage even when they are kept at full size.
+    if (isinstance(fonts, list) and fonts) or ("fontResources" not in layout and resource_profile == "project-text"):
+        dependencies.append(("fontTools", "fonttools"))
+
+    missing = []
+    for module, package in dependencies:
+        try:
+            import_module(module)
+        except ModuleNotFoundError as error:
+            if error.name != module:
+                raise
+            missing.append(package)
+    if missing:
+        print(f"Installing {', '.join(missing)} with {sys.executable}", flush=True)
+        subprocess.run([sys.executable, "-m", "pip", "install", "--no-input", *missing], check=True)
 
 
 def http_compression(name):
@@ -696,9 +712,7 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
             or (wasm32_launcher is not None and output in wasm32_launcher.parents)):
         raise ValueError("Select a release directory separate from the build and cooked resources")
 
-    layout = json.loads(Path(layout).read_text(encoding="utf-8"))
-    if not isinstance(layout, dict) or layout.get("version") != 1:
-        raise ValueError("Unsupported resource layout version")
+    layout = load_web_layout(layout)
     declared_type = layout.get("projectType") or project_type or legacy_project_type(resources)
     if declared_type not in ("gamesdk", "standalone") or (project_type and project_type != declared_type):
         raise ValueError("The Web package layout and build must agree on the project type (gamesdk or standalone)")
@@ -910,14 +924,17 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
 
 def main():
     compression = os.getenv("CRY_WEB_PACKAGE_COMPRESSION", "none")
-    if sys.argv[1:] == ["--prepare-sandbox-compression"]:
+    resource_profile = os.getenv("CRY_WEB_PACKAGE_RESOURCES", "auto")
+    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.argv[1:2] == ["--prepare-sandbox-dependencies"]:
+        parser.add_argument("--layout", type=Path, required=True)
+        args = parser.parse_args(sys.argv[2:])
         try:
-            prepare_sandbox_compression(compression)
-        except (ImportError, OSError, subprocess.CalledProcessError) as error:
-            raise SystemExit(f"Could not prepare Brotli with {sys.executable}: {error}") from error
+            prepare_sandbox_dependencies(compression, resource_profile, load_web_layout(args.layout))
+        except (ImportError, OSError, ValueError, subprocess.CalledProcessError) as error:
+            parser.exit(1, f"Could not prepare Sandbox packaging dependencies with {sys.executable}: {error}\n")
         return
 
-    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--launcher", type=Path, required=True)
     parser.add_argument("--wasm32-launcher", type=Path, help="Companion launcher built with -sMEMORY64=2")
     parser.add_argument("--resources", type=Path, required=True)
@@ -928,7 +945,7 @@ def main():
     parser.add_argument("--resident-budget", type=int, default=512 * 1024 * 1024, help="Maximum resident resource bytes")
     parser.add_argument("--compression", choices=COMPRESSION_FORMATS, default=compression,
                         help="HTTP publishing compression (brotli is quality 6)")
-    parser.add_argument("--resource-profile", choices=("auto",) + RESOURCE_PROFILES, default=os.getenv("CRY_WEB_PACKAGE_RESOURCES", "auto"))
+    parser.add_argument("--resource-profile", choices=("auto",) + RESOURCE_PROFILES, default=resource_profile)
     parser.add_argument("--project-type", choices=("gamesdk", "standalone"), help="Type of the linked game project")
     parser.add_argument("--linked-modules", type=lambda names: names.split(","),
                         help="Comma-separated CMake targets linked into the selected WebLauncher")
