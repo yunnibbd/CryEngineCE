@@ -1478,8 +1478,10 @@ void CSystem::ChangeUserPath(const char* sUserPath)
 
 	if (!folderCreated)
 	{
-		// pick a unique dir name for this instance
-		int instance = GetApplicationInstance();
+		// The shader cook already runs in a private working directory.
+		const bool useLocalShaderCacheUserFolder = m_bShaderCacheGenMode &&
+			GetICmdLine()->FindArg(eCLAT_Pre, "shadercache-local-user");
+		const int instance = useLocalShaderCacheUserFolder ? 0 : GetApplicationInstance();
 		if (instance != 0)
 		{
 			userFolder.Format("USER(%d)", instance);

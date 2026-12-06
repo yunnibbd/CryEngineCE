@@ -119,8 +119,9 @@ def export_sources(shader_cache_gen, shader_lists, platform, work):
 
     print(f"Exporting {platform} shaders with {shader_cache_gen}", flush=True)
     result = subprocess.run([str(bin_dir / shader_cache_gen.name), "-devmode", "-project", str(project),
-                             "-skipinput", "-unattended"], cwd=str(work), stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+                             "-skipinput", "-unattended", "-shadercache-local-user"],
+                            cwd=str(work), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         if result.returncode:
             raise ValueError(f"ShaderCacheGen exited with code {result.returncode}")
@@ -128,6 +129,11 @@ def export_sources(shader_cache_gen, shader_lists, platform, work):
         tokens = work / "user/shaders/cache" / platform
         manifest = create_manifest(shader_list, exports, tokens)
     except ValueError as error:
+        if result.returncode == 0:
+            for instance_list in work.glob("user(*)/shaders/shaderlist.txt"):
+                if instance_list.stat().st_size == 0:
+                    raise ValueError(f"ShaderCacheGen opened the empty list at {instance_list.relative_to(work)}. "
+                                     "Rebuild the Windows Profile CrySystem target to cook while Sandbox is running.") from error
         log = result.stdout.decode(errors="replace").splitlines()
         raise ValueError(f"{error}\n" + "\n".join(log[-30:])) from error
     path = work / "shaders.json"
