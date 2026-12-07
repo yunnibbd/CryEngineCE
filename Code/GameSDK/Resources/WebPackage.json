@@ -5,11 +5,12 @@
   "groups": {
     "menu": {
       "assets": [
-        "Engine/Engine.pak", "Engine/Shaders.pak", "Engine/shadersbin.pak", "config.pak",
+        "Engine/Engine.pak", "Engine/Shaders.pak", "config.pak",
         "gamesdk/data.pak", "gamesdk/scripts.pak", "gamesdk/LevelMetadata.pak",
         "gamesdk/localization/english.pak", "gamesdk/localization/english_xml.pak",
         "gamesdk/WebGameConfig.pak", "gamesdk/WebMenuTextures.pak", "gamesdk/WebHudMeshes.pak"
-      ]
+      ],
+      "optionalAssets": ["Engine/shadersbin.pak"]
     },
     "gameplay": {
       "dependencies": ["menu"],
