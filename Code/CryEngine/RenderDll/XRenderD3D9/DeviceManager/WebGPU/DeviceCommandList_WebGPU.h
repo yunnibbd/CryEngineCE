@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <functional>
 #include <list>
 #include <unordered_map>
 
@@ -87,6 +88,8 @@ public:
 
 	void Submit();
 	void Upload(const wgpu::Buffer& buffer, uint64_t offset, const void* data, size_t size);
+	void QueueTextureReadback(const wgpu::TexelCopyTextureInfo& source, const wgpu::TexelCopyBufferInfo& target,
+	                         const wgpu::Extent3D& extent, std::function<void()> map);
 	void ReleaseLevelResources();
 
 protected:
@@ -136,6 +139,7 @@ private:
 		uint64 size;
 	};
 	std::vector<SUploadPage> m_uploadPages;
+	std::vector<std::function<void()>> m_pendingReadbacks;
 	wgpu::BindGroup GetCachedBindGroup(bool compute, uint32 group, size_t hash);
 	// The core list owns the device-wide caches. Recording lists own their unsubmitted pages.
 	std::vector<SUploadPage> m_freeUploadPages;

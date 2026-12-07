@@ -494,6 +494,10 @@ public:
 
 	void   DownloadToStagingResource(uint32 nSubRes, StagingHook cbTransfer);
 	void   DownloadToStagingResource(uint32 nSubRes);
+#if CRY_RENDERER_WEBGPU
+	void   QueueStagingReadback(uint32 nSubRes);
+	bool   IsStagingReadbackPending(uint32 nSubRes) const;
+#endif
 	void   UploadFromStagingResource(uint32 nSubRes, StagingHook cbTransfer);
 	void   UploadFromStagingResource(uint32 nSubRes);
 	void   AccessCurrStagingResource(uint32 nSubRes, bool forUpload, StagingHook cbTransfer);

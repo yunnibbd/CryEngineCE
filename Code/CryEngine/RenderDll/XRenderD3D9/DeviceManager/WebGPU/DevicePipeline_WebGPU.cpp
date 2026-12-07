@@ -2,6 +2,10 @@
 #include "StdAfx.h"
 #include "DevicePipeline_WebGPU.h"
 
+#include <deque>
+#include <string>
+#include <string_view>
+
 namespace
 {
 wgpu::VertexFormat VertexFormat(DXGI_FORMAT fmt)
@@ -217,37 +221,188 @@ struct CGraphicsPSO::SPipelineState
 	bool dynamicDepthBias = false;
 };
 
+struct SPreparedRenderPipeline
+{
+	// Keep the module handles used in cache keys alive.
+	wgpu::ShaderModule vertex;
+	wgpu::ShaderModule fragment;
+	wgpu::RenderPipeline pipeline;
+	wgpu::Future future{};
+	bool complete = false;
+
+	const wgpu::RenderPipeline& Get() const
+	{
+		if (!complete)
+			CDevice::GetInstance().WaitForCompletion(future, complete);
+		return pipeline;
+	}
+};
+
+namespace
+{
+struct SRenderPipelineKey
+{
+	std::string vertexEntry;
+	std::string fragmentEntry;
+	std::vector<uint64> state;
+
+	bool operator<(const SRenderPipelineKey& other) const
+	{
+		return std::tie(vertexEntry, fragmentEntry, state) < std::tie(other.vertexEntry, other.fragmentEntry, other.state);
+	}
+};
+
+// CGraphicsPSO uses an automatic layout without specialization constants or descriptor extensions.
+SRenderPipelineKey MakeRenderPipelineKey(const wgpu::RenderPipelineDescriptor& desc)
+{
+	SRenderPipelineKey key;
+	key.vertexEntry.assign(std::string_view(desc.vertex.entryPoint));
+	key.state.reserve(64);
+	const auto append = [&](auto... values)
+	{
+		(key.state.push_back(static_cast<uint64>(values)), ...);
+	};
+	const auto floatBits = [](float value)
+	{
+		uint32 bits;
+		std::memcpy(&bits, &value, sizeof(bits));
+		return bits;
+	};
+
+	const auto& primitive = desc.primitive;
+	append(primitive.topology, primitive.stripIndexFormat, primitive.frontFace, primitive.cullMode, primitive.unclippedDepth,
+		desc.multisample.count, desc.multisample.mask, desc.multisample.alphaToCoverageEnabled);
+	append(reinterpret_cast<uintptr_t>(desc.vertex.module.Get()), desc.vertex.bufferCount);
+	for (size_t i = 0; i < desc.vertex.bufferCount; ++i)
+	{
+		const auto& buffer = desc.vertex.buffers[i];
+		append(buffer.arrayStride, buffer.stepMode, buffer.attributeCount);
+		for (size_t a = 0; a < buffer.attributeCount; ++a)
+		{
+			const auto& attribute = buffer.attributes[a];
+			append(attribute.format, attribute.offset, attribute.shaderLocation);
+		}
+	}
+	append(desc.depthStencil != nullptr);
+	if (const auto* depth = desc.depthStencil)
+	{
+		append(depth->format, depth->depthWriteEnabled, depth->depthCompare, depth->stencilReadMask, depth->stencilWriteMask,
+			depth->depthBias, floatBits(depth->depthBiasSlopeScale), floatBits(depth->depthBiasClamp));
+		for (const auto* face : { &depth->stencilFront, &depth->stencilBack })
+			append(face->compare, face->failOp, face->depthFailOp, face->passOp);
+	}
+	append(desc.fragment != nullptr);
+	if (const auto* fragment = desc.fragment)
+	{
+		key.fragmentEntry.assign(std::string_view(fragment->entryPoint));
+		append(reinterpret_cast<uintptr_t>(fragment->module.Get()), fragment->targetCount);
+		for (size_t i = 0; i < fragment->targetCount; ++i)
+		{
+			const auto& target = fragment->targets[i];
+			append(target.format, target.writeMask, target.blend != nullptr);
+			if (target.blend)
+			{
+				for (const auto* component : { &target.blend->color, &target.blend->alpha })
+					append(component->operation, component->srcFactor, component->dstFactor);
+			}
+		}
+	}
+	return key;
+}
+
+std::shared_ptr<SPreparedRenderPipeline> PrepareRenderPipeline(const wgpu::RenderPipelineDescriptor& desc)
+{
+	using Cache = std::map<SRenderPipelineKey, std::shared_ptr<SPreparedRenderPipeline>>;
+	static Cache cache;
+	static std::deque<Cache::iterator> order;
+	static uint32 generation = 0;
+	auto& device = CDevice::GetInstance();
+	if (generation != device.GetGeneration())
+	{
+		order.clear();
+		cache.clear();
+		generation = device.GetGeneration();
+	}
+
+	constexpr size_t maxPipelines = 1024;
+	auto key = MakeRenderPipelineKey(desc);
+	auto found = cache.find(key);
+	if (found != cache.end() && (!found->second->complete || found->second->pipeline))
+		return found->second;
+
+	auto prepared = std::make_shared<SPreparedRenderPipeline>();
+	prepared->vertex = desc.vertex.module;
+	if (desc.fragment)
+		prepared->fragment = desc.fragment->module;
+	const std::string label{std::string_view(desc.label)};
+	prepared->future = device.GetDevice().CreateRenderPipelineAsync(&desc, wgpu::CallbackMode::AllowSpontaneous,
+		[prepared, label](wgpu::CreatePipelineAsyncStatus status, wgpu::RenderPipeline pipeline, wgpu::StringView message)
+		{
+			if (status == wgpu::CreatePipelineAsyncStatus::Success)
+				prepared->pipeline = std::move(pipeline);
+			else
+			{
+				const std::string_view reason(message);
+				std::fprintf(stderr, "WebGPU pipeline %s: %.*s\n", label.c_str(), int(reason.size()), reason.empty() ? "" : reason.data());
+			}
+			prepared->complete = true;
+		});
+
+	if (found == cache.end())
+	{
+		if (cache.size() == maxPipelines)
+		{
+			cache.erase(order.front());
+			order.pop_front();
+		}
+		order.push_back(cache.emplace(std::move(key), prepared).first);
+	}
+	else
+	{
+		found->second = prepared;
+	}
+	return prepared;
+}
+}
+
 CGraphicsPSO::CGraphicsPSO() = default;
 CGraphicsPSO::~CGraphicsPSO() = default;
 
+bool CGraphicsPSO::IsValid() const
+{
+	return m_pipeline && (!m_pipeline->complete || m_pipeline->pipeline);
+}
+
 wgpu::RenderPipeline CGraphicsPSO::GetPipeline(float bias, float slope, float clamp, wgpu::IndexFormat format) const
 {
-	if (!m_variantState) return pipeline;
-	if (!m_variantState->dynamicDepthBias) bias = slope = clamp = 0;
+	if (!m_pipeline) return {};
+	if (!m_variantState) return m_pipeline->Get();
+	const int32 depthBias = m_variantState->dynamicDepthBias ? int32(bias) : 0;
+	if (!m_variantState->dynamicDepthBias) slope = clamp = 0;
 	const bool strip = m_variantState->desc.primitive.stripIndexFormat != wgpu::IndexFormat::Undefined;
 	if (!strip)
 		format = wgpu::IndexFormat::Uint16;
-	if (bias == 0 && slope == 0 && clamp == 0 && format == wgpu::IndexFormat::Uint16) return pipeline;
-	const auto key = std::make_tuple(bias, slope, clamp, format);
+	if (depthBias == 0 && slope == 0 && clamp == 0 && format == wgpu::IndexFormat::Uint16) return m_pipeline->Get();
+	const auto key = std::make_tuple(depthBias, slope, clamp, format);
 	auto it = m_variants.find(key);
-	if (it != m_variants.end()) return it->second;
+	if (it != m_variants.end()) return it->second->Get();
 	auto desc = m_variantState->desc;
 	auto depth = m_variantState->depth;
 	if (m_variantState->dynamicDepthBias && desc.depthStencil)
 	{
-		depth.depthBias = int32(bias);
+		depth.depthBias = depthBias;
 		depth.depthBiasSlopeScale = slope;
 		depth.depthBiasClamp = clamp;
 		desc.depthStencil = &depth;
 	}
 	if (strip)
 		desc.primitive.stripIndexFormat = format;
-	return m_variants.emplace(key, CDevice::GetInstance().CreatePipeline(desc)).first->second;
+	return m_variants.emplace(key, PrepareRenderPipeline(desc)).first->second->Get();
 }
 
 CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc& pso)
 {
-	pipeline = nullptr;
+	m_pipeline.reset();
 	m_variants.clear();
 	m_variantState.reset();
 	SPipelineState local;
@@ -374,12 +529,12 @@ CDeviceGraphicsPSO::EInitResult CGraphicsPSO::Init(const CDeviceGraphicsPSODesc&
 		desc.depthStencil = &ds;
 		desc.multisample.count = static_cast<CTexture*>(view->resource.get())->texture.GetSampleCount();
 	}
-	pipeline = CDevice::GetInstance().CreatePipeline(desc);
+	// Start compiling during render object preparation. Draws wait for the exact pipeline they use.
+	m_pipeline = PrepareRenderPipeline(desc);
 #if defined(ENABLE_PROFILING_CODE)
 	m_PrimitiveTypeForProfiling = pso.m_PrimitiveType;
 #endif
-	m_isValid = bool(pipeline);
-	return m_isValid ? EInitResult::Success : EInitResult::Failure;
+	return IsValid() ? EInitResult::Success : EInitResult::Failure;
 }
 
 bool CComputePSO::Init(const CDeviceComputePSODesc& pso)

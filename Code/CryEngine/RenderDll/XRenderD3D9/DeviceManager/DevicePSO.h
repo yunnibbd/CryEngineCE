@@ -145,6 +145,9 @@ public:
 	virtual ~CDeviceGraphicsPSO() {}
 
 	virtual EInitResult Init(const CDeviceGraphicsPSODesc& psoDesc) = 0;
+#if CRY_RENDERER_WEBGPU
+	virtual bool IsValid() const { return CDevicePSO::IsValid(); }
+#endif
 
 	std::array<void*, eHWSC_Num>          m_pHwShaderInstances;
 

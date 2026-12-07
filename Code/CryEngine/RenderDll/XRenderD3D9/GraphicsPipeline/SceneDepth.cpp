@@ -400,6 +400,14 @@ void CSceneDepthStage::ExecutePasses(float sourceWidth, float sourceHeight, floa
 
 	PROFILE_LABEL_SCOPE("DEPTH READBACK");
 
+	const uint32 readbackIndex = m_readbackIndex % kMaxReadbackPasses;
+	CTexture* const pReadbackTarget = m_pTexLinearDepthReadBack[readbackIndex];
+#if CRY_RENDERER_WEBGPU
+	// Keep the pending copy and its camera together until mapping completes.
+	if (pReadbackTarget->GetDevTexture()->IsStagingReadbackPending(0))
+		return;
+#endif
+
 	// Helper to execute a pass, the pass must already be configured
 	const auto executePass = [sampledWidth, sampledHeight](CFullscreenPass& pass, bool bInitial, float sourceWidth, float sourceHeight)
 	{
@@ -443,16 +451,20 @@ void CSceneDepthStage::ExecutePasses(float sourceWidth, float sourceHeight, floa
 	}
 
 	// Issue readback
-	const uint32 readbackIndex = m_readbackIndex % kMaxReadbackPasses;
 	++m_readbackIndex;
-	CTexture* const pTarget = m_pTexLinearDepthReadBack[readbackIndex];
 	SReadback& readback = m_readback[readbackIndex];
 	CFullscreenPass& pass = readback.pass;
 	if (!executePass(pass, bInitial, sourceWidth, sourceHeight))
 		return;
 
-	readback.bIssued = true; pTarget->GetDevTexture()->DownloadToStagingResource(0);
-	readback.bCompleted =    pTarget->GetDevTexture()->AccessCurrStagingResource(0, false);
+	auto* pReadbackTexture = pReadbackTarget->GetDevTexture();
+	readback.bIssued = true;
+#if CRY_RENDERER_WEBGPU
+	pReadbackTexture->QueueStagingReadback(0);
+#else
+	pReadbackTexture->DownloadToStagingResource(0);
+#endif
+	readback.bCompleted = pReadbackTexture->AccessCurrStagingResource(0, false);
 	readback.bReceived = false;
 
 	const auto& viewInfo = GetCurrentViewInfo();

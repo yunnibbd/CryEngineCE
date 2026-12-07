@@ -59,6 +59,17 @@ void CDeviceCommandListImpl::Submit()
 			pool.emplace_back(std::move(page));
 	m_uploadPages.clear();
 	m_sharedState.encoder = nullptr;
+	for (auto& map : m_pendingReadbacks)
+		map();
+	m_pendingReadbacks.clear();
+}
+
+void CDeviceCommandListImpl::QueueTextureReadback(const wgpu::TexelCopyTextureInfo& source,
+	const wgpu::TexelCopyBufferInfo& target, const wgpu::Extent3D& extent, std::function<void()> map)
+{
+	EndPass();
+	GetEncoder().CopyTextureToBuffer(&source, &target, &extent);
+	m_pendingReadbacks.push_back(std::move(map));
 }
 
 uint8* CDeviceCommandListImpl::AllocateUpload(size_t size, size_t alignment, wgpu::Buffer& buffer, uint64_t& offset)
@@ -344,7 +355,7 @@ bool CDeviceCommandListImpl::PrepareDraw()
 {
 	auto& s = m_sharedState;
 	const auto* pso = s.graphicsPSO;
-	if (!pso || !pso->pipeline || !BeginGraphics()) return false;
+	if (!pso || !pso->IsValid() || !BeginGraphics()) return false;
 	auto& pass = s.renderPass;
 	const auto pipeline = pso->GetPipeline(s.depthBias, s.slopeBias, s.biasClamp, s.indexFormat);
 	if (!pipeline) return false;

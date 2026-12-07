@@ -43,6 +43,11 @@ Pipeline WaitForPipeline(const wgpu::Instance& instance, Start start, wgpu::Stri
 }
 }
 
+void WebGPU::CDevice::WaitForCompletion(wgpu::Future future, const bool& complete) const
+{
+	WaitForCallback(m_instance, future, complete);
+}
+
 wgpu::RenderPipeline WebGPU::CDevice::CreatePipeline(const wgpu::RenderPipelineDescriptor& desc) const
 {
 	return WaitForPipeline<wgpu::RenderPipeline>(m_instance, [&](auto callback) {

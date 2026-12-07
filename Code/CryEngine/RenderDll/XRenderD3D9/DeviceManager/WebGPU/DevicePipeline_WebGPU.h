@@ -18,21 +18,24 @@ protected:
 	bool UpdateImpl(const CDeviceResourceSetDesc& desc, CDeviceResourceSetDesc::EDirtyFlags dirtyFlags) override;
 };
 
+struct SPreparedRenderPipeline;
+
 class CGraphicsPSO final : public CDeviceGraphicsPSO
 {
 public:
 	CGraphicsPSO();
 	~CGraphicsPSO() override;
 	EInitResult Init(const CDeviceGraphicsPSODesc& desc) override;
+	bool IsValid() const override;
 	wgpu::RenderPipeline GetPipeline(float bias, float slope, float clamp, wgpu::IndexFormat format) const;
-	wgpu::RenderPipeline pipeline;
 	const CShaderLibrary::SVariant* vs = nullptr;
 	const CShaderLibrary::SVariant* ps = nullptr;
 	std::vector<uint32> vertexSlots;
 private:
 	struct SPipelineState;
 	std::unique_ptr<SPipelineState> m_variantState;
-	mutable std::map<std::tuple<float, float, float, wgpu::IndexFormat>, wgpu::RenderPipeline> m_variants;
+	std::shared_ptr<SPreparedRenderPipeline> m_pipeline;
+	mutable std::map<std::tuple<int32, float, float, wgpu::IndexFormat>, std::shared_ptr<SPreparedRenderPipeline>> m_variants;
 };
 
 class CComputePSO final : public CDeviceComputePSO

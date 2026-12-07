@@ -319,6 +319,10 @@ CDeviceGraphicsPSOPtr CDeviceObjectFactory::CreateGraphicsPSO(const CDeviceGraph
 	if (it != m_GraphicsPsoCache.end())
 	{
 		pPso = it->second;
+#if CRY_RENDERER_WEBGPU
+		if (!pPso->IsValid())
+			m_InvalidGraphicsPsos.emplace(psoDesc, pPso);
+#endif
 	}
 	else
 	{

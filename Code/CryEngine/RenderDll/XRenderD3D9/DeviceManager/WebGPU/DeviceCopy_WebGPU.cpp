@@ -27,8 +27,9 @@ wgpu::Extent3D ImageSize(D3DTexture* image, uint32 mip)
 struct SReadback
 {
 	std::vector<uint8> data;
+	wgpu::Buffer staging;
 	uint32 pitch = 0, plane = 0;
-	bool finished = false, valid = false;
+	bool finished = true, valid = false;
 };
 
 class CStagingTexture : public WebGPU::CResource
@@ -45,58 +46,88 @@ WebGPU::STextureFormat PixelLayout(D3DTexture* image)
 	return WebGPU::GetTextureFormat(DeviceFormats::ConvertToTexFormat(image->format));
 }
 
+void ResizeRegion(SReadback& region, const wgpu::Extent3D& extent, const WebGPU::STextureFormat& pixel)
+{
+	const uint32 blocks = (extent.width + pixel.blockSize - 1) / pixel.blockSize;
+	region.pitch = (blocks * pixel.bytesPerBlock + 255) & ~255u;
+	region.plane = region.pitch * ((extent.height + pixel.blockSize - 1) / pixel.blockSize);
+	region.data.resize(size_t(region.plane) * extent.depthOrArrayLayers);
+}
+
 std::shared_ptr<SReadback> AllocateRegion(const wgpu::Extent3D& extent, const WebGPU::STextureFormat& pixel)
 {
 	auto region = std::make_shared<SReadback>();
-	const uint32 blocks = (extent.width + pixel.blockSize - 1) / pixel.blockSize;
-	region->pitch = (blocks * pixel.bytesPerBlock + 255) & ~255u;
-	region->plane = region->pitch * ((extent.height + pixel.blockSize - 1) / pixel.blockSize);
-	region->data.resize(size_t(region->plane) * extent.depthOrArrayLayers);
+	ResizeRegion(*region, extent, pixel);
 	return region;
 }
 
-void ReadImage(D3DTexture* image, const SResourceCoordinate& offset, wgpu::Extent3D extent, const std::shared_ptr<SReadback>& result)
+void ReadImage(CDeviceCommandListImpl& commandList, D3DTexture* image, const SResourceCoordinate& offset,
+               wgpu::Extent3D extent, const std::shared_ptr<SReadback>& result)
 {
-	auto& device = CDevice::GetInstance();
 	const auto pixel = PixelLayout(image);
-	if (!result->plane || !result->pitch) { result->finished = true; return; }
-	wgpu::BufferDescriptor desc{};
-	desc.size = result->data.size();
-	desc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead;
-	auto staging = device.GetDevice().CreateBuffer(&desc);
+	result->valid = false;
+	if (result->data.empty())
+		return;
+
+	const size_t size = result->data.size();
+	if (!result->staging || result->staging.GetSize() != size)
+	{
+		wgpu::BufferDescriptor desc{};
+		desc.size = size;
+		desc.usage = wgpu::BufferUsage::CopyDst | wgpu::BufferUsage::MapRead;
+		result->staging = CDevice::GetInstance().GetDevice().CreateBuffer(&desc);
+	}
+	if (!result->staging)
+		return;
+
 	wgpu::TexelCopyBufferInfo target{};
-	target.buffer = staging;
+	target.buffer = result->staging;
 	target.layout.bytesPerRow = result->pitch;
 	target.layout.rowsPerImage = result->plane / result->pitch;
 	auto src = ImageRegion(image, offset);
 	extent.width = ((extent.width + pixel.blockSize - 1) / pixel.blockSize) * pixel.blockSize;
 	extent.height = ((extent.height + pixel.blockSize - 1) / pixel.blockSize) * pixel.blockSize;
-	auto encoder = device.GetDevice().CreateCommandEncoder();
-	encoder.CopyTextureToBuffer(&src, &target, &extent);
-	device.Submit(encoder.Finish());
-	staging.MapAsync(wgpu::MapMode::Read, 0, desc.size, wgpu::CallbackMode::AllowSpontaneous,
-		[staging, result, extent, pixel](wgpu::MapAsyncStatus status, wgpu::StringView)
-		{
-			if (status == wgpu::MapAsyncStatus::Success)
+	result->finished = false;
+	commandList.QueueTextureReadback(src, target, extent, [result, extent, pixel, size]
+	{
+		result->staging.MapAsync(wgpu::MapMode::Read, 0, size, wgpu::CallbackMode::AllowSpontaneous,
+			[result, extent, pixel](wgpu::MapAsyncStatus status, wgpu::StringView)
 			{
-				const auto* mapped = static_cast<const uint8*>(staging.GetConstMappedRange());
-				if (pixel.encoding == WebGPU::STextureFormat::EEncoding::Native)
-					memcpy(result->data.data(), mapped, result->data.size());
-				else
+				if (status == wgpu::MapAsyncStatus::Success)
 				{
-					const uint32 rows = extent.height / pixel.blockSize;
-					for (uint32 z = 0; z < extent.depthOrArrayLayers; ++z)
-						for (uint32 y = 0; y < rows; ++y)
-						{
-							const size_t offset = size_t(z) * result->plane + size_t(y) * result->pitch;
-							pixel.DecodeRow(result->data.data() + offset, mapped + offset, extent.width / pixel.blockSize);
-						}
+					const auto* mapped = static_cast<const uint8*>(result->staging.GetConstMappedRange());
+					if (pixel.encoding == WebGPU::STextureFormat::EEncoding::Native)
+						memcpy(result->data.data(), mapped, result->data.size());
+					else
+					{
+						const uint32 rows = extent.height / pixel.blockSize;
+						for (uint32 z = 0; z < extent.depthOrArrayLayers; ++z)
+							for (uint32 y = 0; y < rows; ++y)
+							{
+								const size_t offset = size_t(z) * result->plane + size_t(y) * result->pitch;
+								pixel.DecodeRow(result->data.data() + offset, mapped + offset, extent.width / pixel.blockSize);
+							}
+					}
+					result->staging.Unmap();
+					result->valid = true;
 				}
-				staging.Unmap();
-				result->valid = true;
-			}
-			result->finished = true;
-		});
+				result->finished = true;
+			});
+	});
+}
+
+std::shared_ptr<SReadback> QueueReadback(CDeviceCommandListImpl& commandList, D3DTexture* image,
+                                      D3DResource*& staging, uint32 subresource)
+{
+	if (!staging)
+		staging = new CStagingTexture(image->GetDimension());
+	auto& region = static_cast<CStagingTexture*>(staging)->regions[subresource];
+	if (!region || !region->finished)
+		region = std::make_shared<SReadback>();
+	const auto extent = ImageSize(image, subresource % image->texture.GetMipLevelCount());
+	ResizeRegion(*region, extent, PixelLayout(image));
+	ReadImage(commandList, image, {0, 0, 0, subresource}, extent, region);
+	return region;
 }
 }
 
@@ -212,12 +243,12 @@ void CDeviceCopyCommandInterfaceImpl::CopyImpl(CDeviceBuffer* src, void* dst, co
 }
 void CDeviceCopyCommandInterfaceImpl::CopyImpl(CDeviceTexture* src, void* dst, const SResourceMemoryMapping& r)
 {
-	Submit();
 	auto* image = src->GetBaseTexture();
 	const auto pixel = PixelLayout(image);
 	wgpu::Extent3D extent = {r.Extent.Width, r.Extent.Height, r.Extent.Depth};
 	auto read = AllocateRegion(extent, pixel);
-	ReadImage(image, r.ResourceOffset, extent, read);
+	ReadImage(*this, image, r.ResourceOffset, extent, read);
+	Submit();
 	while (!read->finished) emscripten_sleep(0);
 	if (!read->valid) return;
 	const uint32 rows = (extent.height + pixel.blockSize - 1) / pixel.blockSize;
@@ -242,13 +273,9 @@ void CDeviceObjectFactory::ReleaseStagingResource(D3DResource* resource) { SAFE_
 
 void CDeviceTexture::DownloadToStagingResource(uint32 subresource, StagingHook callback)
 {
-	auto* image = GetBaseTexture();
-	if (!m_pStagingResource[0]) m_pStagingResource[0] = new CStagingTexture(image->GetDimension());
-	const auto extent = ImageSize(image, subresource % image->texture.GetMipLevelCount());
-	auto data = AllocateRegion(extent, PixelLayout(image));
-	static_cast<CStagingTexture*>(m_pStagingResource[0])->regions[subresource] = data;
-	GetDeviceObjectFactory().GetCoreCommandList().Submit();
-	ReadImage(image, {0, 0, 0, subresource}, extent, data);
+	auto& commandList = GetDeviceObjectFactory().GetCoreCommandList();
+	const auto data = QueueReadback(commandList, GetBaseTexture(), m_pStagingResource[0], subresource);
+	commandList.Submit();
 	if (callback)
 	{
 		while (!data->finished) emscripten_sleep(0);
@@ -256,6 +283,21 @@ void CDeviceTexture::DownloadToStagingResource(uint32 subresource, StagingHook c
 	}
 }
 void CDeviceTexture::DownloadToStagingResource(uint32 subresource) { DownloadToStagingResource(subresource, {}); }
+
+void CDeviceTexture::QueueStagingReadback(uint32 subresource)
+{
+	QueueReadback(GetDeviceObjectFactory().GetCoreCommandList(), GetBaseTexture(), m_pStagingResource[0], subresource);
+}
+
+bool CDeviceTexture::IsStagingReadbackPending(uint32 subresource) const
+{
+	const auto* staging = static_cast<const CStagingTexture*>(m_pStagingResource[0]);
+	if (!staging)
+		return false;
+	const auto it = staging->regions.find(subresource);
+	return it != staging->regions.end() && it->second && !it->second->finished;
+}
+
 void CDeviceTexture::AccessCurrStagingResource(uint32 subresource, bool upload, StagingHook callback)
 {
 	auto*& staging = m_pStagingResource[upload];
