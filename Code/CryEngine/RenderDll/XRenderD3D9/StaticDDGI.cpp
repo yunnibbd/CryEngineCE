@@ -431,7 +431,9 @@ void CStaticDDGI::OnModeChanged()
 {
 	if (m_applyingMode || !m_mode)
 		return;
-	if (m_lighting.mode == EMode::Project)
+	// A console switch during a Sandbox level only applies to that level.
+	const bool editorLevelIsOpen = gEnv->IsEditor() && !m_levelFile.empty();
+	if (!editorLevelIsOpen && m_lighting.mode == EMode::Project)
 		m_projectMode = m_mode->GetIVal();
 	UpdateSelection();
 }

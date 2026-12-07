@@ -8,6 +8,26 @@
 
 Airfield 最新固定机位的三轮 DDGI 提交 P99 为 7.78、9.18 和 7.81 ms，均低于原来的 9.52 ms 提交基线。59.94 Hz 主屏上的 P99 约为 16.74 ms，后续按两种口径分别对照。SVOGI 稳态提交 P99 从 11.28 ms 变为 11.85 ms，提交 FPS 中位数从 97.91 变为 97.72。该差异纳入下一轮同机交替复测，确认能否复现。
 
+## Sandbox 默认 GI 与切关验证
+
+2026-12-07 在 Windows DX11 Profile Sandbox 复现了 GI 默认值被覆盖的问题。项目默认关闭 DDGI 时，在 Airfield 控制台临时执行 `r_StaticDDGI 1`，再打开同样继承项目默认值的 testlevel。修复前 testlevel 读到 `1` 并加载了探针图集，修复后读到 `0`，按关卡原有 GI 配置加载。Sandbox 已打开关卡时，控制台切换只作用于当前关卡。项目或关卡保存的 GI 设置仍用于下一次加载。[模式切换实现](../Code/CryEngine/RenderDll/XRenderD3D9/StaticDDGI.cpp#L430)
+
+两张地图在独立测试项目中配置了有效的探针图集。每轮从 Airfield 切到 testlevel，再切回 Airfield。切关次数从首次打开完成后计起。各配置使用独立的 Sandbox 进程。
+
+| 测试条件 | 往返轮数 | 切关次数 | 结果 |
+| --- | ---: | ---: | --- |
+| 两张图沿用原有 GI 配置 | 5 | 10 | 每次进关的 `r_StaticDDGI` 都为 `0`，沿用各自的关卡设置 |
+| 每次手动开启 DDGI 后切关 | 5 | 10 | 日志确认两张图都加载了探针图集。下一关恢复项目默认值 `0` |
+| 项目明确启用 DDGI，切关前临时关闭 | 4 | 8 | 按上次触发 CryString 断言的顺序和等待间隔复测。每次进关恢复项目配置 `1` |
+| testlevel 使用现有 `testlevel_svogi` 预设，沿用项目默认 GI | 2 | 4 | 两次进 testlevel 都确认 SVOGI 已启用 |
+| 同一 SVOGI 预设下手动开启 DDGI 后切关 | 2 | 4 | 切关前确认 DDGI 图集已加载，回到 testlevel 时恢复 SVOGI |
+
+共完成 18 轮往返、36 次切关。5 个进程均正常退出，退出码为 `0`。测试期间启用断言记录，日志未见断言、崩溃或 GPU 设备丢失。
+
+**CryString 断言未复现，原因待确认。** 上次试跑中 CryEntitySystem 在 `CryString.h:734` 报出引用计数断言 `count > -1`。当时只取得断言位置和关卡加载日志，缺少调用栈。现有记录不足以确认由 DDGI 切关引起。
+
+本机逐次切关记录和日志位于 `solutions_cmake/win64_vs2026/ddgi-shader-startup-qa/ddgi-default-level-qa`。表内五组依次对应 `original-gi-default`、`original-gi-manual`、`crystring-repro-opt-out`、`svogi-preset-default` 和 `svogi-preset-manual`，每组汇总见 `result.json`。
+
 ## 下一阶段计划
 
 1. **跑通标准 Release 发布流程。** 用分支最新代码生成 Windows DX11 Release 和 GameSDK 包。用标准关卡导出与发布入口核对探针图集、环境预设和 DX11 着色器缓存。用空用户缓存启动，核对单体积、双体积和多体积的着色器组合，同时验证缺失或损坏图集时能按关卡设置回退。验收以可重复生成的成品包为准。
@@ -54,7 +74,7 @@ Windows DX11 主视图先编译就绪的临时对象，再在同一帧内处理�
 
 在 Windows DX11 Sandbox 打开已保存的关卡，再打开 Environment Editor 的 Global Illumination 面板。旧布局首次打开时会在 Constants 旁加入该面板。Window → Panels 也可以打开它。
 
-- **Level GI method** 选择项目默认设置、SVOGI 或静态 DDGI。状态区显示实际生效的模式，首次切回 SVOGI 时也显示体素树准备状态。项目级开关 `r_StaticDDGI` 可继续用于临时切换。
+- **Level GI method** 选择项目默认设置、SVOGI 或静态 DDGI。状态区显示实际生效的模式，首次切回 SVOGI 时也显示体素树准备状态。在 Sandbox 控制台用 `r_StaticDDGI` 可临时切换已打开的关卡。
 - **Static DDGI Probe Volumes** 编辑体积名称、原点、间距、各轴探针数和烘焙辐照度倍率。启用 Show Probe Bounds and Positions 可在视口核对探针覆盖。关卡最多八个体积、4096 个探针。
 - **Static DDGI Sampling** 提供实时漫反射间接光倍率、法线偏移和边缘混合宽度。后两项以探针网格单元为单位。默认数值沿用已有采样公式。
 - **Save GI Settings** 将关卡设置写入 `staticddgi.xml`。**Bake** 保存本次编辑并按可用探针数显示两轮采集进度。取消或失败时保留上一次成功的图集。新图集记录布局签名、环境预设和烘焙时刻，仍可读取 v1 和 v2 图集。
