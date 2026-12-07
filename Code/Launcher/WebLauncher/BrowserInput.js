@@ -1,24 +1,35 @@
 (() => {
 	const canvas = Module['canvas'];
+	const mouseLookHint = document.getElementById('mouse-look-hint');
 	let capture = false;
+	let pointerLockRequest;
 	let textInput;
 	let composing = false;
 	let committed = null;
 	let focused = document.hasFocus();
 
-	// SDL's Emscripten driver handles pointerlockerror but ignores the returned promise.
+	// SDL enters relative mode and can request pointer lock again while handling the same click.
 	if (canvas.requestPointerLock) {
 		const requestPointerLock = canvas.requestPointerLock.bind(canvas);
 		canvas.requestPointerLock = options => {
-			const request = requestPointerLock(options);
-			request?.catch(() => {});
-			return request;
+			if (pointerLockRequest)
+				return pointerLockRequest.result;
+			const result = requestPointerLock(options);
+			pointerLockRequest = { result };
+			// SDL listens for pointerlockerror and does not await the browser promise.
+			result?.catch(() => {});
+			return result;
 		};
 	}
 
 	function sendText(text, preedit) {
 		if (text.length <= 4096)
 			Module['ccall']('CryWebTextInput', null, ['string', 'number'], [text, preedit ? 1 : 0]);
+	}
+
+	function updateMouseLookHint() {
+		if (mouseLookHint)
+			mouseLookHint.hidden = !capture || document.pointerLockElement === canvas;
 	}
 
 	function createTextInput() {
@@ -67,7 +78,11 @@
 	}
 
 	Module['cryUpdateInput'] = (lockPointer, textActive, x, y, height) => {
-		capture = lockPointer && !textActive;
+		const wantsCapture = lockPointer && !textActive;
+		if (capture !== wantsCapture) {
+			capture = wantsCapture;
+			updateMouseLookHint();
+		}
 		if (!capture && document.pointerLockElement === canvas)
 			Module['_CryWebMouseCapture'](0);
 		if (textActive && focused) {
@@ -91,12 +106,14 @@
 		if (capture && document.pointerLockElement !== canvas)
 			Module['_CryWebMouseCapture'](1);
 	});
-	const releaseCapture = () => {
-		if (document.pointerLockElement !== canvas)
+	const syncPointerLock = () => {
+		pointerLockRequest = undefined;
+		if (!capture || document.pointerLockElement !== canvas)
 			Module['_CryWebMouseCapture']?.(0);
+		updateMouseLookHint();
 	};
-	document.addEventListener('pointerlockchange', releaseCapture);
-	document.addEventListener('pointerlockerror', releaseCapture);
+	document.addEventListener('pointerlockchange', syncPointerLock);
+	document.addEventListener('pointerlockerror', syncPointerLock);
 	for (const type of ['focus', 'blur']) {
 		window.addEventListener(type, () => {
 			focused = type === 'focus';
