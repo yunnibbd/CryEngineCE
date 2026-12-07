@@ -259,6 +259,7 @@ public:
 	void          CloseTerrainTextureFile();
 	void          DrawVisibleSectors(const SRenderingPassInfo& passInfo);
 	virtual int   GetDetailTextureMaterials(IMaterial* materials[]);
+	void          PrecacheSurfaceMaterials(float fDistance);
 	void          MakeCrater(Vec3 vExploPos, float fExploRadius);
 	bool          RemoveObjectsInArea(Vec3 vExploPos, float fExploRadius);
 	float         GetDistanceToSectorWithWater() { return m_fDistanceToSectorWithWater; }
@@ -490,6 +491,7 @@ protected:
 	PodArray<STerrainVisItem>      m_lstVisSectors;
 	PodArray<struct CTerrainNode*> m_lstUpdatedSectors;
 	int                            m_checkVisSectorsCount = 0;
+	float                          m_minSurfacePrecacheDistance[2] = { FLT_MAX, FLT_MAX };
 
 	PodArray<SSurfaceType>         m_SSurfaceType;
 
@@ -573,6 +575,7 @@ public:
 	{
 		m_lstVisSectors.Clear();
 		m_checkVisSectorsCount = 0;
+		m_minSurfacePrecacheDistance[0] = m_minSurfacePrecacheDistance[1] = FLT_MAX;
 	}
 
 #if defined(FEATURE_SVO_GI)

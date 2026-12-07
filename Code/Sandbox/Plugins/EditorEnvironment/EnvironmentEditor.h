@@ -31,9 +31,11 @@ private:
 	virtual void                                  OnInitialize() override;
 	virtual void                                  OnCreateDefaultLayout(CDockableContainer* pSender, QWidget* pAssetBrowser) override;
 	virtual void                                  OnFocus() override;
+	void                                          showEvent(QShowEvent* event) override;
 
 private:
 	ITimeOfDay::IPreset* m_pPreset;
 	string               m_presetFileName;
 	CController          m_controller;
+	bool                 m_giLayoutChecked = false;
 };

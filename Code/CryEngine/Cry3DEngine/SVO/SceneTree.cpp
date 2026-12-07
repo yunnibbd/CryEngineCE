@@ -27,7 +27,7 @@
 
 CSvoEnv* gSvoEnv = 0;
 
-void CSvoEnv::ReconstructTree(bool bMultiPoint)
+void CSvoEnv::ReconstructTree(bool bMultiPoint, bool prepareOverFrames)
 {
 	if (GetCVars()->e_svoTI_Active)
 	{
@@ -41,8 +41,10 @@ void CSvoEnv::ReconstructTree(bool bMultiPoint)
 		AllocateRootNode();
 
 		m_bReady = true;
+		m_preparingSvogi = prepareOverFrames;
 
-		CVoxelSegment::CheckAllocateTexturePool();
+		if (!prepareOverFrames)
+			CVoxelSegment::CheckAllocateTexturePool();
 	}
 }
 
@@ -103,7 +105,8 @@ bool CSvoEnv::Render()
 
 	AUTO_LOCK(m_csLockTree);
 
-	CVoxelSegment::CheckAllocateTexturePool();
+	if (!CVoxelSegment::CheckAllocateTexturePool(m_preparingSvogi))
+		return false;
 
 	CVoxelSegment::UpdateObjectLayersInfo();
 
@@ -221,6 +224,8 @@ bool CSvoEnv::Render()
 	#endif
 	}
 
+	// Keep interactive preparation within the steady-state streaming and upload budgets.
+	const int maxStreamRequests = m_preparingSvogi ? min(GetCVars()->e_svoMaxStreamRequests, 4) : GetCVars()->e_svoMaxStreamRequests;
 	int maxLoadedNodes = Cry3DEngineBase::GetCVars()->e_svoMaxBricksOnCPU;
 
 	if (m_voxTexFormat != eTF_R8G8B8A8)
@@ -235,12 +240,12 @@ bool CSvoEnv::Render()
 			for (int distId = 0; (distId < SVO_STREAM_QUEUE_MAX_SIZE); distId++)
 			{
 				if (!m_bFirst_StartStreaming)
-					for (int i = 0; (i < m_arrForStreaming[treeLevel][distId].Count()) && (CVoxelSegment::m_streamingTasksInProgress < Cry3DEngineBase::GetCVars()->e_svoMaxStreamRequests); i++)
+					for (int i = 0; (i < m_arrForStreaming[treeLevel][distId].Count()) && (CVoxelSegment::m_streamingTasksInProgress < maxStreamRequests); i++)
 					{
 						if (CVoxelSegment::m_arrLoadedSegments.Count() > maxLoadedNodes)
 							break;
 
-						if (/*m_arrForStreaming[treeLevel][nDistId][i]->m_nFileStreamSize>0 && */ !m_arrForStreaming[treeLevel][distId][i]->StartStreaming(m_pStreamEngine))
+						if (/*m_arrForStreaming[treeLevel][nDistId][i]->m_nFileStreamSize>0 && */ !m_arrForStreaming[treeLevel][distId][i]->StartStreaming(m_pStreamEngine, m_preparingSvogi))
 							break;
 					}
 
@@ -297,7 +302,9 @@ bool CSvoEnv::Render()
 	m_pStreamEngine->ProcessSyncCallBacks();
 
 	CVoxelSegment::m_maxBrickUpdates = max(1, bMultiUserMode ? Cry3DEngineBase::GetCVars()->e_svoMaxBrickUpdates * 16 : (Cry3DEngineBase::GetCVars()->e_svoMaxBrickUpdates / max(1, Cry3DEngineBase::GetCVars()->e_svoTI_LowSpecMode / (int)2 + 1)));
-	if (!(m_streamingStartTime < 0)) // if not bSvoReady yet
+	if (m_preparingSvogi)
+		CVoxelSegment::m_maxBrickUpdates = min(CVoxelSegment::m_maxBrickUpdates, 4);
+	else if (m_streamingStartTime >= 0)
 		CVoxelSegment::m_maxBrickUpdates *= 100;
 
 	//if(nUserId == 0 || !bMultiUserMode)
@@ -2108,6 +2115,7 @@ void CSvoEnv::StartupStreamingTimeTest(bool bDone)
 		//		time - m_fStreamingStartTime, CVoxelSegment::m_voxTrisCounter/1000);
 
 		m_streamingStartTime = -1;
+		m_preparingSvogi = false;
 
 		OnLevelGeometryChanged();
 

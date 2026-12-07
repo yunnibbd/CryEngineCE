@@ -392,7 +392,7 @@ public:
 	void          RemoveProcObjects(bool bRecursive = false);
 	void          IntersectWithBox(const AABB& aabbBox, PodArray<CTerrainNode*>* plstResult);
 	CTerrainNode* FindMinNodeContainingBox(const AABB& aabbBox);
-	bool          RenderSector(const SRenderingPassInfo& passInfo); // returns true only if the sector rendermesh is valid and does not need to be updated
+	bool          RenderSector(const SRenderingPassInfo& passInfo, bool bTexturingPrepared = false); // true if the mesh needs no update
 	CTerrainNode* GetTexuringSourceNode(int nTexMML, eTexureType eTexType);
 	CTerrainNode* GetReadyTexSourceNode(int nTexMML, eTexureType eTexType);
 	int           GetData(byte*& pData, int& nDataSize, EEndian eEndian, SHotUpdateInfo* pExportInfo);
@@ -418,7 +418,7 @@ public:
 	void                         ResetHeightMapGeometry(bool bRecursive = false, const AABB* pBox = NULL);
 	int                          GetSecIndex();
 
-	void                         DrawArray(const SRenderingPassInfo& passInfo);
+	void                         DrawArray(const SRenderingPassInfo& passInfo, bool bTexturingPrepared = false);
 
 	void                         UpdateRenderMesh(struct CStripsInfo* pArrayInfo);
 	void                         BuildVertices(float stepSize);
@@ -452,7 +452,7 @@ public:
 	void                         CheckLeafData();
 	inline STerrainNodeLeafData* GetLeafData() { return m_pLeafData; }
 	virtual void                 OffsetPosition(const Vec3& delta) override;
-	_smart_ptr<IRenderMesh>      GetSharedRenderMesh();
+	IRenderMesh*                GetSharedRenderMesh();
 	uint32                       GetMaterialsModificationId();
 	void                         SetTraversalFrameId(uint32 onePassTraversalFrameId, int shadowFrustumLod);
 	void                         UpdateGeomError();

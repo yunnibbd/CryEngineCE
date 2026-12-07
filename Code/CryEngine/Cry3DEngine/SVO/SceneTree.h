@@ -143,7 +143,7 @@ public:
 	int  GetWorstPointInSubSet(const int start, const int end);
 	void StartupStreamingTimeTest(bool bDone);
 	void OnLevelGeometryChanged();
-	void ReconstructTree(bool bMultiPoint);
+	void ReconstructTree(bool bMultiPoint, bool prepareOverFrames = false);
 	void AllocateRootNode();
 	int  ExportSvo(ICryArchive* pArchive);
 	AABB GetPlayableArea();
@@ -163,6 +163,8 @@ public:
 	CVoxStreamEngine*         m_pStreamEngine;
 	CSvoNode*                 m_pSvoRoot;
 	bool                      m_bReady;
+	bool                      m_preparingSvogi = false;
+	int                       m_texturePoolClearSlice = 0;
 	bool                      m_bRootTeleportSkipFrame = false;
 	PodArray<CVoxelSegment*>  m_arrForStreaming[SVO_STREAM_QUEUE_MAX_SIZE][SVO_STREAM_QUEUE_MAX_SIZE];
 	int                       m_debugDrawVoxelsCounter;

@@ -40,6 +40,7 @@
 
 #include <CryGame/IGame.h>
 #include <CryGame/IGameFramework.h>
+#include <CryRenderer/StaticDDGISettings.h>
 #include <CrySandbox/ScopedVariableSetter.h>
 
 #define GAMETOKENS_LEVEL_LIBRARY_FILE "LevelGameTokens.xml"
@@ -684,6 +685,7 @@ void CGameExporter::ExportLevelData(const string& path, bool bExportMission)
 	}
 
 	// Save Level Data XML
+	ExportStaticDDGI(root, path);
 	string levelDataFile = path + "LevelData.xml";
 	WriteXmlFileToPak(root, levelDataFile);
 
@@ -703,6 +705,48 @@ void CGameExporter::ExportLevelData(const string& path, bool bExportMission)
 		//			return;
 
 		WriteXmlFileToPak(missionNode, path + currentMissionFileName, 5000000);
+	}
+}
+
+void CGameExporter::ExportStaticDDGI(const XmlNodeRef& levelData, const string& path)
+{
+	const string settingsPath = path + StaticDDGI::SettingsName;
+	const string atlasPath = path + StaticDDGI::AtlasName;
+	StaticDDGI::SSettings settings;
+	string error;
+	if (!StaticDDGI::ReadSettings(settingsPath.c_str(), settings, error))
+	{
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "%s", error.c_str());
+		settings = StaticDDGI::SSettings();
+	}
+	if (gEnv->pCryPak->IsFileExist(settingsPath))
+		StaticDDGI::WriteLighting(levelData->newChild("StaticDDGI"), settings.lighting);
+
+	// Read the authored atlas from disk. The previously exported archive may still exist.
+	CCryFile file;
+	StaticDDGI::SAtlasInfo info;
+	const unsigned flags = ICryPak::FOPEN_ONDISK | ICryPak::FOPEN_HINT_QUIET;
+	const bool present = file.Open(atlasPath.c_str(), "rb", flags);
+	if (present && StaticDDGI::ReadAtlasInfo(file, info))
+	{
+		std::vector<uint8> bytes(file.GetLength());
+		file.Seek(0, SEEK_SET);
+		if (file.ReadRaw(bytes.data(), bytes.size()) == bytes.size()
+		    && m_levelPak.m_pakFile.UpdateFile(atlasPath.c_str(), bytes.data(), int(bytes.size())))
+		{
+			if (info.hasStamp && info.stamp.volumes != StaticDDGI::VolumeSignature(settings))
+				CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Static DDGI probe settings have changed. Exported the last successful bake for %s.", path.c_str());
+			return;
+		}
+	}
+
+	// Do not leave an earlier atlas in an archive that is being updated in place.
+	if (m_levelPak.m_pakFile.GetArchive()->FindFile(atlasPath.c_str()))
+		m_levelPak.m_pakFile.RemoveFile(atlasPath.c_str());
+	if (present || settings.lighting.mode == StaticDDGI::EMode::StaticDDGI)
+	{
+		CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING,
+			"No usable static DDGI atlas was exported for %s. The game will use the level's SVOGI settings.", path.c_str());
 	}
 }
 

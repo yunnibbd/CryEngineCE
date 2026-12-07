@@ -1497,4 +1497,28 @@ technique LightVolumeStencil
 #define TILED_DEFERRED_SHADING_TECHNIQUE 1
 #include "TiledShading.cfi"
 
+technique TiledStaticDDGI
+{
+  pass p0
+  {
+    ComputeShader = TiledStaticDDGICS() TiledShadingCS;
+  }
+}
+
+technique TiledStaticDDGIPair
+{
+  pass p0
+  {
+    ComputeShader = TiledStaticDDGIPairCS() TiledShadingCS;
+  }
+}
+
+technique TiledStaticDDGIVolumes
+{
+  pass p0
+  {
+    ComputeShader = TiledStaticDDGIVolumesCS() TiledShadingCS;
+  }
+}
+
 #include "VolumeLighting.cfi"

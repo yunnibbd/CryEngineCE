@@ -99,7 +99,8 @@ void CVoxStreamEngine::CVoxStreamEngineThread::ThreadEntry()
 		SVoxStreamItem pItem;
 		if (m_pStreamingEngine->m_arrForFileRead.dequeue(pItem))
 		{
-			if (Cry3DEngineBase::GetCVars()->e_svoMaxStreamRequests > 4 && !Cry3DEngineBase::GetCVars()->e_svoTI_RT_Active)
+			// During a live GI switch, leave the render job pool free for the viewport.
+			if (!pItem.useStreamingWorker && Cry3DEngineBase::GetCVars()->e_svoMaxStreamRequests > 4 && !Cry3DEngineBase::GetCVars()->e_svoTI_RT_Active)
 			{
 				TDecompressVoxStreamItemJob job(pItem);
 				job.SetClassInstance(m_pStreamingEngine);
@@ -159,6 +160,11 @@ CVoxStreamEngine::~CVoxStreamEngine()
 	}
 	m_workerThreads.clear();
 
+	// The nodes are about to be destroyed. Retire queued requests that never started.
+	SVoxStreamItem item;
+	while (m_arrForFileRead.dequeue(item))
+		--CVoxelSegment::m_streamingTasksInProgress;
+
 	ProcessSyncCallBacks();
 }
 
@@ -184,11 +190,11 @@ void CVoxStreamEngine::ProcessSyncCallBacks()
 	}
 }
 
-bool CVoxStreamEngine::StartRead(CVoxelSegment* pObj, int64 fileOffset, int bytesToRead)
+bool CVoxStreamEngine::StartRead(CVoxelSegment* pObj, bool useStreamingWorker)
 {
 	FUNCTION_PROFILER_3DENGINE;
 
-	if (m_arrForFileRead.enqueue({ pObj, GetCurrPassMainFrameID() / 10 }))
+	if (m_arrForFileRead.enqueue({ pObj, useStreamingWorker }))
 	{
 		m_fileReadSemaphore.Release();
 		return true;
@@ -672,7 +678,7 @@ void CVoxelSegment::UnloadStreamableData()
 	m_eStreamingStatus = ecss_NotLoaded;
 }
 
-bool CVoxelSegment::StartStreaming(CVoxStreamEngine* pVoxStreamEngine)
+bool CVoxelSegment::StartStreaming(CVoxStreamEngine* pVoxStreamEngine, bool useStreamingWorker)
 {
 	if (m_eStreamingStatus != ecss_NotLoaded)
 	{
@@ -705,7 +711,7 @@ bool CVoxelSegment::StartStreaming(CVoxStreamEngine* pVoxStreamEngine)
 	else
 	{
 		// generate voxels on CPU
-		if (!pVoxStreamEngine->StartRead(this, m_fileStreamOffset64, m_fileStreamSize))
+		if (!pVoxStreamEngine->StartRead(this, useStreamingWorker))
 		{
 			return false;
 		}
@@ -1064,7 +1070,7 @@ void CVoxelSegment::UpdateObjectLayersInfo()
 	m_arrObjectLayersInfo = Get3DEngine()->m_arrObjectLayersActivity;
 }
 
-void CVoxelSegment::CheckAllocateTexturePool()
+bool CVoxelSegment::CheckAllocateTexturePool(bool prepareOverFrames)
 {
 	int flagsReadOnly = FT_DONT_STREAM;
 	int flagsReadWrite = FT_DONT_STREAM | FT_USAGE_UNORDERED_ACCESS | FT_USAGE_UAV_RWTEXTURE;
@@ -1138,27 +1144,9 @@ void CVoxelSegment::CheckAllocateTexturePool()
 		}
 	}
 
-	if (!gSvoEnv->m_texOpasPoolId)
-	{
-	#ifndef _RELEASE
-		int voxDataSize = m_voxTexPoolDimXY * m_voxTexPoolDimXY * m_voxTexPoolDimZ * sizeof(ColorB);
-		byte* pDataZero = new byte[voxDataSize];
-		memset(pDataZero, 0, voxDataSize);
-	#else
-		byte* pDataZero = 0;
-	#endif
-
-		gSvoEnv->m_texOpasPoolId = gEnv->pRenderer->UploadToVideoMemory3D(pDataZero,
-		                                                                  m_voxTexPoolDimXY, m_voxTexPoolDimXY, m_voxTexPoolDimZ, gSvoEnv->m_voxTexFormat, gSvoEnv->m_voxTexFormat, 1, false, FILTER_LINEAR, 0, 0, flagsReadOnly);
-		m_svoDataPoolsCounter++;
-
-		gSvoEnv->m_texNodePoolId = gEnv->pRenderer->UploadToVideoMemory3D(pDataZero,
-		                                                                  SVO_NODES_POOL_DIM_XY, SVO_NODES_POOL_DIM_XY, SVO_NODES_POOL_DIM_Z, eTF_R32G32B32A32F, eTF_R32G32B32A32F, 1, false, FILTER_POINT, 0, 0, flagsReadOnly);
-
-	#ifndef _RELEASE
-		delete[] pDataZero;
-	#endif
-	}
+	if ((!gSvoEnv->m_texOpasPoolId || !gSvoEnv->m_texNodePoolId || prepareOverFrames)
+	    && !AllocateCoreTexturePools(prepareOverFrames))
+		return false;
 
 	// mesh
 	if (!gSvoEnv->m_texTrisPoolId && Cry3DEngineBase::GetCVars()->e_svoTI_RT_Active)
@@ -1167,6 +1155,62 @@ void CVoxelSegment::CheckAllocateTexturePool()
 		                                                                  m_voxTexPoolDimXY, m_voxTexPoolDimXY, m_voxTexPoolDimZ, gSvoEnv->m_voxTexFormat, gSvoEnv->m_voxTexFormat, 1, false, FILTER_POINT, 0, 0, flagsReadOnly);
 		m_svoDataPoolsCounter++;
 	}
+	return true;
+}
+
+bool CVoxelSegment::AllocateCoreTexturePools(bool prepareOverFrames)
+{
+	const int flags = FT_DONT_STREAM;
+	IRenderer* pRenderer = gEnv->pRenderer;
+	byte* zeroes = nullptr;
+#ifndef _RELEASE
+	// Keep the same initialized contents in Profile and Debug. A live switch clears in slices.
+	const int opacityBytes = m_voxTexPoolDimXY * m_voxTexPoolDimXY * m_voxTexPoolDimZ * sizeof(ColorB);
+	const int nodeBytes = SVO_NODES_POOL_DIM_XY * SVO_NODES_POOL_DIM_XY * SVO_NODES_POOL_DIM_Z * sizeof(Vec4);
+	if (!prepareOverFrames)
+		zeroes = new byte[max(opacityBytes, nodeBytes)]();
+#endif
+
+	if (!gSvoEnv->m_texOpasPoolId)
+	{
+		gSvoEnv->m_texOpasPoolId = pRenderer->UploadToVideoMemory3D(zeroes,
+		    m_voxTexPoolDimXY, m_voxTexPoolDimXY, m_voxTexPoolDimZ, gSvoEnv->m_voxTexFormat,
+		    gSvoEnv->m_voxTexFormat, 1, false, FILTER_LINEAR, 0, nullptr, flags);
+		++m_svoDataPoolsCounter;
+		if (prepareOverFrames)
+			return false;
+	}
+
+	if (!gSvoEnv->m_texNodePoolId)
+	{
+		gSvoEnv->m_texNodePoolId = pRenderer->UploadToVideoMemory3D(zeroes,
+		    SVO_NODES_POOL_DIM_XY, SVO_NODES_POOL_DIM_XY, SVO_NODES_POOL_DIM_Z, eTF_R32G32B32A32F,
+		    eTF_R32G32B32A32F, 1, false, FILTER_POINT, 0, nullptr, flags);
+		if (prepareOverFrames)
+			return false;
+	}
+
+#ifndef _RELEASE
+	delete[] zeroes;
+
+	int& cleared = gSvoEnv->m_texturePoolClearSlice;
+	if (prepareOverFrames && cleared < m_voxTexPoolDimZ + SVO_NODES_POOL_DIM_Z)
+	{
+		const bool opacity = cleared < m_voxTexPoolDimZ;
+		const int textureId = opacity ? gSvoEnv->m_texOpasPoolId : gSvoEnv->m_texNodePoolId;
+		const int width = opacity ? m_voxTexPoolDimXY : SVO_NODES_POOL_DIM_XY;
+		const int depth = opacity ? m_voxTexPoolDimZ : SVO_NODES_POOL_DIM_Z;
+		const int bytesPerSlice = width * width * (opacity ? sizeof(ColorB) : sizeof(Vec4));
+		const int firstSlice = opacity ? cleared : cleared - m_voxTexPoolDimZ;
+		const int slices = min(depth - firstSlice, max(1, (2 * 1024 * 1024) / bytesPerSlice));
+		std::vector<byte> zeros(slices * bytesPerSlice);
+		pRenderer->UpdateTextureInVideoMemory(textureId, zeros.data(), 0, 0, width, width,
+		    opacity ? gSvoEnv->m_voxTexFormat : eTF_R32G32B32A32F, firstSlice, slices);
+		cleared += slices;
+		return false;
+	}
+#endif
+	return true;
 }
 
 void CVoxelSegment::UpdateNodeRenderData()

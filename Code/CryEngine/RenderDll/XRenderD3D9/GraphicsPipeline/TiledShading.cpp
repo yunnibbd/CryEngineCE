@@ -111,10 +111,54 @@ void CTiledShadingStage::Execute()
 	}
 #endif
 
-	if (m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID()))
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	const bool cubemap = (m_graphicsPipeline.GetRenderFlags() & SHDF_CUBEMAPGEN) != 0;
+	const auto& probeAtlas = gcpRendD3D->GetStaticDDGI().GetProbeAtlas(cubemap);
+	const CStaticDDGI::SProbeVolume* visibleVolumes[CStaticDDGI::MaxVolumes];
+	uint32 visibleCount = 0;
+	if (probeAtlas.texture)
+	{
+		if (probeAtlas.volumeCount == 1)
+			visibleVolumes[visibleCount++] = &probeAtlas.volumes[0];
+		else
+		{
+			const auto& camera = m_pRenderView->GetCamera(CCamera::eEye_Left);
+			const bool stereo = m_pRenderView->GetViewInfoCount() > 1;
+			for (uint32 i = 0; i < probeAtlas.volumeCount; ++i)
+			{
+				const auto& volume = probeAtlas.volumes[i];
+				if (camera.IsAABBVisible_F(volume.bounds)
+				    || (stereo && m_pRenderView->GetCamera(CCamera::eEye_Right).IsAABBVisible_F(volume.bounds)))
+					visibleVolumes[visibleCount++] = &volume;
+			}
+		}
+	}
+	const bool useStaticDDGI = visibleCount != 0;
+	const bool useSingleGrid = visibleCount == 1 && visibleVolumes[0]->gridSizeAndOffset.w == 0.f;
+	const bool useVolumePair = visibleCount == 2;
+	if (useStaticDDGI)
+		pTexGiDiff = probeAtlas.texture.get();
+	// The visible volumes can change the shader technique without replacing the atlas.
+	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(),
+	                                                       pTexAOColorBleed->GetID(), useSingleGrid, useVolumePair);
+#else
+	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID());
+#endif
+
+	if (shadingDirty)
 	{
 		static CCryNameTSCRC techTiledShading("TiledDeferredShading");
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		static CCryNameTSCRC techStaticDDGI("TiledStaticDDGI");
+		static CCryNameTSCRC techStaticDDGIPair("TiledStaticDDGIPair");
+		static CCryNameTSCRC techStaticDDGIVolumes("TiledStaticDDGIVolumes");
+		const CCryNameTSCRC* technique = &techTiledShading;
+		if (useStaticDDGI)
+			technique = useSingleGrid ? &techStaticDDGI : (useVolumePair ? &techStaticDDGIPair : &techStaticDDGIVolumes);
+		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, *technique, rtFlags);
+#else
 		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, techTiledShading, rtFlags);
+#endif
 
 		m_passCullingShading.SetOutputUAV(0, tiledLights->GetTiledTranspLightMaskBuffer());
 		m_passCullingShading.SetOutputUAV(1, m_graphicsPipelineResources.m_pTexHDRTarget);
@@ -198,6 +242,44 @@ void CTiledShadingStage::Execute()
 #endif
 		Vec4 ssdoNullParams(0, 0, 0, 0);
 		m_passCullingShading.SetConstant(ssdoParamsName, CRenderer::CV_r_ssdo ? ssdoParams : ssdoNullParams);
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		if (useStaticDDGI)
+		{
+			static const CCryNameR invAtlasSizeName("StaticDDGIInvAtlasSize");
+			static const CCryNameR samplingName("StaticDDGISampling");
+			m_passCullingShading.SetConstant(invAtlasSizeName, probeAtlas.inverseTextureSize);
+			m_passCullingShading.SetConstant(samplingName, probeAtlas.sampling);
+			const Vec3 cameraOrigin = viewInfo[0].cameraOrigin;
+			if (!useSingleGrid)
+			{
+				static const CCryNameR originsName("StaticDDGIVolumeOrigins");
+				static const CCryNameR gridSizesName("StaticDDGIVolumeGridSizes");
+				static const CCryNameR paramsName("StaticDDGIVolumeParams");
+				Vec4 origins[CStaticDDGI::MaxVolumes];
+				Vec4 gridSizes[CStaticDDGI::MaxVolumes];
+				for (uint32 i = 0; i < visibleCount; ++i)
+				{
+					const auto& volume = *visibleVolumes[i];
+					const Vec4& origin = volume.originAndInvSpacing;
+					origins[i] = Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w);
+					gridSizes[i] = volume.gridSizeAndOffset;
+				}
+				m_passCullingShading.SetConstantArray(originsName, origins, visibleCount);
+				m_passCullingShading.SetConstantArray(gridSizesName, gridSizes, visibleCount);
+				m_passCullingShading.SetConstant(paramsName, Vec4(float(visibleCount), 0.f, 0.f, 0.f));
+			}
+			else
+			{
+				static const CCryNameR gridOriginName("StaticDDGIOrigin");
+				static const CCryNameR gridSizeName("StaticDDGIGridSize");
+				const auto& volume = *visibleVolumes[0];
+				const Vec4& origin = volume.originAndInvSpacing;
+				m_passCullingShading.SetConstant(gridOriginName, Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w));
+				m_passCullingShading.SetConstant(gridSizeName, volume.gridSizeAndOffset);
+			}
+		}
+#endif
 	}
 
 	if (m_graphicsPipeline.GetVrProjectionManager()->IsMultiResEnabledStatic())

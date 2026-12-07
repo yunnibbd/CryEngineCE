@@ -3301,6 +3301,10 @@ void CD3D9Renderer::EndFrame()
 	CRY_ASSERT(static_cast<const CD3D9Renderer*>(this)->GetDevice());
 
 	// Aux
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (gEnv->IsEditor())
+		GetStaticDDGI().DrawEditorPreview();
+#endif
 	RenderAux();
 
 	m_pRT->RC_EndFrame(!m_bStartLevelLoading);
@@ -3432,6 +3436,10 @@ void CD3D9Renderer::RT_EndFrame()
 
 	// NOTE: This flushes the start of the "BEGIN" label query
 	GetDeviceObjectFactory().OnEndFrame(gRenDev->GetRenderFrameID());
+#if defined(FEATURE_SVO_GI) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (auto* pSvoRenderer = CSvoRenderer::GetInstance(); pSvoRenderer && pSvoRenderer->HasPendingSunRsmRelease())
+		pSvoRenderer->ProcessSunRsmRelease();
+#endif
 
 	SRenderStatistics::Write().m_Summary.endTime = iTimer->GetAsyncTime().GetDifferenceInSeconds(TimeEndF);
 
@@ -5439,6 +5447,9 @@ extern "C" DLL_EXPORT IRenderer * CreateCryRenderInterface(ISystem * pSystem)
 	iSystem = gEnv->pSystem;
 
 	gcpRendD3D->InitRenderer();
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	gcpRendD3D->GetStaticDDGI().RegisterConsole();
+#endif
 
 	LARGE_INTEGER li;
 	QueryPerformanceCounter(&li);

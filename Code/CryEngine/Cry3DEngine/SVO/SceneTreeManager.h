@@ -19,7 +19,16 @@ public:
 	static int   ExportSvo(ICryArchive* pArchive);
 	static void  RegisterMovement(const AABB& objBox);
 	static void  CheckAllocateGlobalCloud();
+	static void  OnLevelUnloading();
 	static void  Release();
+	static void  SetStaticDDGIActive(bool active);
+	static void  PrepareSvogi(UINT_PTR request);
+
+private:
+	static void       FinishSvogiPreparation();
+	static bool       s_staticDDGIActive;
+	static UINT_PTR   s_svogiRequest;
+	static CTimeValue s_svogiPreparationStart;
 };
 
 #endif

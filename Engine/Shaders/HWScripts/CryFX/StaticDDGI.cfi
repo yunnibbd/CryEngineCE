@@ -1,0 +1,152 @@
+// Each probe stores paired 8x8 octahedral maps, with a one-texel mirrored border.
+float4 StaticDDGIOrigin;   // Camera minus grid origin, and inverse probe spacing.
+float4 StaticDDGIGridSize; // XYZ probe counts, first probe's index in the atlas.
+float4 StaticDDGIInvAtlasSize;
+float4 StaticDDGISampling; // Indirect intensity, normal bias, inverse blend width.
+
+// Keep the array size in sync with CStaticDDGI::MaxVolumes.
+float4 StaticDDGIVolumeOrigins[8];
+float4 StaticDDGIVolumeGridSizes[8];
+float4 StaticDDGIVolumeParams;
+
+float2 EncodeStaticDDGIDirection(float3 direction)
+{
+	direction /= max(dot(abs(direction), 1.0.xxx), 0.00001);
+	if (direction.z < 0.0)
+		direction.xy = (1.0 - abs(direction.yx)) * (direction.xy >= 0.0 ? 1.0 : -1.0);
+	return direction.xy * 4.0 + 5.0;
+}
+
+float StaticDDGIEdgeWeight(float3 gridPosition, float3 lastProbe)
+{
+	float3 toEdge = min(gridPosition, lastProbe - gridPosition);
+	return saturate(1.0 + StaticDDGISampling.z * min(toEdge.x, min(toEdge.y, toEdge.z)));
+}
+
+float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstProbe, float3 normal, float3 bias, float2 irradianceUV)
+{
+	uint3 counts = (uint3)gridSize;
+	float3 samplePosition = clamp(gridPosition, 0.0, gridSize - 1.0);
+	uint3 baseProbe = min((uint3)samplePosition, counts - 2);
+	float3 fraction = samplePosition - baseProbe;
+	float3 baseProbeToSurface = gridPosition - baseProbe + bias;
+	uint sliceStride = counts.x * counts.y;
+	uint baseIndex = firstProbe + baseProbe.x + baseProbe.y * counts.x + baseProbe.z * sliceStride;
+
+	float3 irradiance = 0.0;
+	float weightSum = 0.0;
+	[unroll]
+	for (uint layer = 0; layer < 2; ++layer)
+	{
+		float layerWeight = layer == 0 ? 1.0 - fraction.z : fraction.z;
+		[branch] if (layerWeight > 0.0)
+		{
+			uint layerBaseIndex = baseIndex + layer * sliceStride;
+			float3 layerProbeToSurface = baseProbeToSurface - float3(0.0, 0.0, layer);
+			[unroll]
+			for (uint i = 0; i < 4; ++i)
+			{
+				uint2 corner = uint2(i & 1, i >> 1);
+				float2 interpolation = lerp(1.0 - fraction.xy, fraction.xy, corner);
+				float weight = interpolation.x * interpolation.y * layerWeight;
+
+				uint index = layerBaseIndex + corner.x + corner.y * counts.x;
+				// Only the first row can contain fewer than 32 atlas columns.
+				float2 tileStart = float2((index & 31) * 20, (index >> 5) * 10);
+				float3 probeToSurface = layerProbeToSurface - float3(corner, 0.0);
+				float distanceSquared = dot(probeToSurface, probeToSurface);
+				float invDistance = rsqrt(max(distanceSquared, 0.00000001));
+				float2 visibilityUV = EncodeStaticDDGIDirection(probeToSurface) + float2(10.0, 0.0);
+				float2 moments = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + visibilityUV) * StaticDDGIInvAtlasSize.xy, 0).xy;
+
+				// Distance is in cells. Baked moments use four cells as their unit.
+				float variance = max(moments.y - moments.x * moments.x, 0.000002);
+				float delta = max(0.25 * distanceSquared * invDistance - moments.x, 0.0);
+				float visibility = variance / (variance + delta * delta);
+				visibility *= visibility * visibility;
+
+				float wrap = saturate(0.5 - 0.5 * invDistance * dot(probeToSurface, normal));
+				float4 sampleValue = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + irradianceUV) * StaticDDGIInvAtlasSize.xy, 0);
+				weight *= visibility * (wrap * wrap + 0.05) * sampleValue.a;
+				irradiance += sampleValue.rgb * weight;
+				weightSum += weight;
+			}
+		}
+	}
+	return float4(irradiance / max(weightSum, 0.00001), saturate(weightSum * 25.0));
+}
+
+void ApplyStaticDDGI(float3 cameraRelativePosition, float3 normal, inout float3 diffuse)
+{
+	float3 gridPosition = (cameraRelativePosition + StaticDDGIOrigin.xyz) * StaticDDGIOrigin.w;
+	float edgeWeight = StaticDDGIEdgeWeight(gridPosition, StaticDDGIGridSize.xyz - 1.0);
+	[branch] if (edgeWeight > 0.0)
+	{
+		float3 bias = normal * StaticDDGISampling.y - normalize(cameraRelativePosition) * 0.02;
+		float4 sampleValue = SampleStaticDDGIVolume(gridPosition, StaticDDGIGridSize.xyz, 0, normal, bias, EncodeStaticDDGIDirection(normal));
+		diffuse = lerp(diffuse, sampleValue.rgb * StaticDDGISampling.x, edgeWeight * sampleValue.a);
+	}
+}
+
+float4 SampleStaticDDGILayer(uint volume, float3 position, float3 normal, float3 bias, float2 irradianceUV)
+{
+	float4 origin = StaticDDGIVolumeOrigins[volume];
+	float4 gridSize = StaticDDGIVolumeGridSizes[volume];
+	float3 gridPosition = (position + origin.xyz) * origin.w;
+	float edgeWeight = StaticDDGIEdgeWeight(gridPosition, gridSize.xyz - 1.0);
+	[branch] if (edgeWeight <= 0.0)
+		return 0.0;
+	float4 sampleValue = SampleStaticDDGIVolume(gridPosition, gridSize.xyz, (uint)gridSize.w, normal, bias, irradianceUV);
+	sampleValue.a *= edgeWeight;
+	return sampleValue;
+}
+
+void ApplyStaticDDGIPair(float3 position, float3 normal, inout float3 diffuse)
+{
+	float4 fineOrigin = StaticDDGIVolumeOrigins[0];
+	float4 coarseOrigin = StaticDDGIVolumeOrigins[1];
+	float4 fineGrid = StaticDDGIVolumeGridSizes[0];
+	float4 coarseGrid = StaticDDGIVolumeGridSizes[1];
+	float3 finePosition = (position + fineOrigin.xyz) * fineOrigin.w;
+	float3 coarsePosition = (position + coarseOrigin.xyz) * coarseOrigin.w;
+	float fineEdge = StaticDDGIEdgeWeight(finePosition, fineGrid.xyz - 1.0);
+	float coarseEdge = StaticDDGIEdgeWeight(coarsePosition, coarseGrid.xyz - 1.0);
+	bool useFine = fineEdge > 0.0;
+
+	[branch] if (useFine || coarseEdge > 0.0)
+	{
+		// Use the same sampling instructions for fine-only and coarse-only pixels in a wave.
+		float3 bias = normal * StaticDDGISampling.y - normalize(position) * 0.02;
+		float2 irradianceUV = EncodeStaticDDGIDirection(normal);
+		float4 grid = useFine ? fineGrid : coarseGrid;
+		float3 gridPosition = useFine ? finePosition : coarsePosition;
+		float4 primary = SampleStaticDDGIVolume(gridPosition, grid.xyz, (uint)grid.w, normal, bias, irradianceUV);
+		primary.a *= useFine ? fineEdge : coarseEdge;
+
+		[branch] if (useFine && primary.a < 1.0 && coarseEdge > 0.0)
+		{
+			float4 coarse = SampleStaticDDGIVolume(coarsePosition, coarseGrid.xyz, (uint)coarseGrid.w, normal, bias, irradianceUV);
+			diffuse = lerp(diffuse, coarse.rgb * StaticDDGISampling.x, coarseEdge * coarse.a);
+		}
+		diffuse = lerp(diffuse, primary.rgb * StaticDDGISampling.x, primary.a);
+	}
+}
+
+void ApplyStaticDDGIVolumes(float3 cameraRelativePosition, float3 normal, inout float3 diffuse)
+{
+	float3 bias = normal * StaticDDGISampling.y - normalize(cameraRelativePosition) * 0.02;
+	float2 irradianceUV = EncodeStaticDDGIDirection(normal);
+	float3 irradiance = 0.0;
+	float uncovered = 1.0;
+	// Finer grids have priority. Only boundaries and occluded probes need coarser samples.
+	[loop]
+	for (uint i = 0; i < (uint)StaticDDGIVolumeParams.x; ++i)
+	{
+		float4 sampleValue = SampleStaticDDGILayer(i, cameraRelativePosition, normal, bias, irradianceUV);
+		irradiance += uncovered * sampleValue.a * sampleValue.rgb;
+		uncovered *= 1.0 - sampleValue.a;
+		if (uncovered == 0.0)
+			break;
+	}
+	diffuse = irradiance * StaticDDGISampling.x + uncovered * diffuse;
+}

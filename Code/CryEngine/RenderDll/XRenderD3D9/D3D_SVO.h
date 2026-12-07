@@ -7,6 +7,10 @@
 	#include "GraphicsPipeline/Common/ComputeRenderPass.h"
 	#include "GraphicsPipeline/Common/FullscreenPass.h"
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	#include <dxgi1_3.h>
+#endif
+
 class CSvoComputePass : public CComputeRenderPass
 {
 public:
@@ -80,6 +84,11 @@ public:
 
 	static CSvoRenderer* GetInstance(bool bCheckAlloce = false);
 	static bool          IsActive();
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	bool                 HasPendingSunRsmRelease() const { return m_pSunRsmTrimDevice != nullptr; }
+	void                 ScheduleSunRsmRelease();
+	void                 ProcessSunRsmRelease();
+#endif
 	void                 UpdateCompute(CRenderView* pRenderView);
 	void                 UpdateRender(CRenderView* pRenderView);
 	int                  GetIntegratioMode() const;
@@ -214,6 +223,12 @@ protected:
 	PodArray<I3DEngine::SSvoNodeInfo> m_arrNodeInfo;
 
 	std::unique_ptr<SSvoPrimitivePasses> m_pPasses;
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	_smart_ptr<IDXGIDevice3> m_pSunRsmTrimDevice;
+	CTimeValue m_sunRsmReleaseAfter;
+	uint64 m_sunRsmReleaseFence = 0;
+#endif
 
 	// cvar values
 	#define INIT_ALL_SVO_CVARS                                      \

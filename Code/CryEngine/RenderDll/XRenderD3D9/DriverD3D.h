@@ -27,6 +27,7 @@ struct SGraphicsPipelinePassContext;
 #include "D3DStereo.h"
 #include "DeviceInfo.h"
 #include "PipelineProfiler.h"
+#include "StaticDDGI.h"
 
 #if defined(DX11_ALLOW_D3D_DEBUG_RUNTIME)
 	#include "D3DDebug.h"
@@ -161,6 +162,15 @@ public:
 	virtual void ActivateLayer(const char* pLayerName, bool activate) override;
 
 	virtual void OnSystemEvent(ESystemEvent eEvent, UINT_PTR wParam, UINT_PTR lParam) final;
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	CStaticDDGI& GetStaticDDGI() { return m_staticDDGI; }
+
+private:
+	CStaticDDGI m_staticDDGI;
+
+public:
+#endif
 	virtual void UpdateVsync() final { m_VSync = (gEnv->pConsole->GetCVar("r_VSync")) ? gEnv->pConsole->GetCVar("r_VSync")->GetIVal() : 0; };
 	virtual void UpdateWindowMode() final;
 	virtual void UpdateResolution() final;

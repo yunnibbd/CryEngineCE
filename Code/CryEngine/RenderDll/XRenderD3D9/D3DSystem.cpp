@@ -647,6 +647,12 @@ void CD3D9Renderer::RT_ShutDown(uint32 nFlags)
 
 void CD3D9Renderer::ShutDown(bool bReInit)
 {
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (bReInit)
+		m_staticDDGI.OnLevelUnloading();
+	else
+		m_staticDDGI.UnregisterConsole();
+#endif
 	m_bInShutdown = true;
 
 	// Force Flush RT command buffer
@@ -2336,6 +2342,25 @@ void CD3D9Renderer::OnSystemEvent(ESystemEvent eEvent, UINT_PTR wParam, UINT_PTR
 
 	switch (eEvent)
 	{
+#if CRY_RENDERER_DIRECT3D == 110
+	case ESYSTEM_EVENT_STATIC_DDGI_CHANGED:
+		if (static_cast<EStaticDDGIEvent>(wParam) == EStaticDDGIEvent::QueryEditor && gEnv->IsEditor())
+			*reinterpret_cast<StaticDDGI::IEditor**>(lParam) = &m_staticDDGI;
+		else if (static_cast<EStaticDDGIEvent>(wParam) == EStaticDDGIEvent::LevelSettings)
+			m_staticDDGI.SetLevelLighting(*reinterpret_cast<const StaticDDGI::SLighting*>(lParam));
+#if defined(FEATURE_SVO_GI)
+		else if (static_cast<EStaticDDGIEvent>(wParam) == EStaticDDGIEvent::SvogiReady)
+			m_staticDDGI.OnSvogiReady(lParam);
+#endif
+		break;
+	case ESYSTEM_EVENT_LEVEL_LOAD_END:
+		m_staticDDGI.OnLevelLoaded();
+		break;
+	case ESYSTEM_EVENT_LEVEL_UNLOAD:
+	case ESYSTEM_EVENT_LEVEL_LOAD_START:
+		m_staticDDGI.OnLevelUnloading();
+		break;
+#endif
 	case ESYSTEM_EVENT_RESIZE:
 		if (gEnv->IsEditor())
 		{

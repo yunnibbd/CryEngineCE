@@ -1,0 +1,319 @@
+// Copyright 2021 Crytek GmbH / Crytek Group. All rights reserved.
+
+#pragma once
+
+#include <CrySystem/ISystem.h>
+#include <CrySystem/File/CryFile.h>
+#include <CrySystem/XML/IXml.h>
+
+#include <vector>
+
+namespace StaticDDGI
+{
+constexpr char SettingsName[] = "staticddgi.xml";
+constexpr char AtlasName[] = "staticddgi.bin";
+constexpr uint32 MaxVolumes = 8;
+constexpr uint32 MaxProbes = 4096;
+constexpr uint32 MaxAxis = 64;
+constexpr uint32 FileMagic = 0x49474444;
+constexpr uint32 SingleVolumeVersion = 1;
+constexpr uint32 MultivolumeVersion = 2;
+constexpr uint32 BakeInfoVersion = 3;
+constexpr uint32 TileSize = 10;
+constexpr uint32 ProbesPerRow = 32;
+constexpr uint32 TexelSize = 8; // RGBA16F
+
+struct SProbeGrid
+{
+	Vec3 origin = Vec3(ZERO);
+	float spacing = 4.f;
+	uint32 nx = 3;
+	uint32 ny = 3;
+	uint32 nz = 2;
+
+	bool IsValid() const
+	{
+		return origin.IsValid() && spacing >= 0.25f && spacing <= 1024.f
+		    && nx >= 2 && ny >= 2 && nz >= 2 && nx <= MaxAxis && ny <= MaxAxis && nz <= MaxAxis
+		    && ProbeCount() <= MaxProbes;
+	}
+
+	uint32 ProbeCount() const { return nx * ny * nz; }
+	Vec3 Position(uint32 index) const
+	{
+		return origin + spacing * Vec3(float(index % nx), float(index / nx % ny), float(index / (nx * ny)));
+	}
+};
+
+struct SLayout
+{
+	uint32 probeCount = 0;
+	uint32 Columns() const { return probeCount < ProbesPerRow ? probeCount : ProbesPerRow; }
+	uint32 Width() const { return Columns() * 2 * TileSize; }
+	uint32 Height() const { return probeCount ? ((probeCount + Columns() - 1) / Columns()) * TileSize : 0; }
+	size_t TexelCount() const { return size_t(Width()) * Height(); }
+	size_t Tile(uint32 index) const
+	{
+		return (index / Columns()) * TileSize * Width() + (index % Columns()) * 2 * TileSize;
+	}
+
+	bool Add(const SProbeGrid& grid)
+	{
+		if (!grid.IsValid() || grid.ProbeCount() > MaxProbes - probeCount)
+			return false;
+		probeCount += grid.ProbeCount();
+		return true;
+	}
+};
+
+enum class EMode : int { Project = -1, Svogi = 0, StaticDDGI = 1 };
+
+struct SLighting
+{
+	EMode mode = EMode::Project;
+	float intensity = 1.f;
+	float normalBias = 0.08f;
+	float blendWidth = 0.5f; // Probe cells outside the grid bounds.
+
+	bool IsValid() const
+	{
+		return (mode == EMode::Project || mode == EMode::Svogi || mode == EMode::StaticDDGI)
+		    && intensity >= 0.f && intensity <= 4.f && normalBias >= 0.f && normalBias <= 0.5f
+		    && blendWidth >= 0.05f && blendWidth <= 2.f;
+	}
+};
+
+struct SVolume
+{
+	string name;
+	SProbeGrid grid;
+	float irradianceScale = 1.f;
+};
+
+struct SSettings
+{
+	SLighting lighting;
+	std::vector<SVolume> volumes;
+
+	bool Validate(string& error) const
+	{
+		if (!lighting.IsValid())
+		{
+			error = "Invalid static DDGI lighting settings.";
+			return false;
+		}
+		if (volumes.size() > MaxVolumes)
+		{
+			error.Format("A level can have at most %u static DDGI volumes.", MaxVolumes);
+			return false;
+		}
+		SLayout layout;
+		for (size_t i = 0; i < volumes.size(); ++i)
+		{
+			const SVolume& volume = volumes[i];
+			if (volume.name.empty() || !(volume.irradianceScale > 0.f && volume.irradianceScale <= 4.f) || !layout.Add(volume.grid))
+			{
+				error.Format("Invalid volume '%s', or the level exceeds %u probes.", volume.name.c_str(), MaxProbes);
+				return false;
+			}
+			for (size_t previous = 0; previous < i; ++previous)
+			{
+				if (volumes[previous].name == volume.name)
+				{
+					error.Format("The volume name '%s' is already used.", volume.name.c_str());
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+};
+
+template<typename T>
+inline bool ReadOptional(const XmlNodeRef& node, const char* key, T& value)
+{
+	return !node->haveAttr(key) || node->getAttr(key, value);
+}
+
+inline bool ReadLighting(const XmlNodeRef& node, SLighting& lighting)
+{
+	int mode = static_cast<int>(lighting.mode);
+	if (!ReadOptional(node, "mode", mode) || !ReadOptional(node, "intensity", lighting.intensity)
+	    || !ReadOptional(node, "normalBias", lighting.normalBias) || !ReadOptional(node, "blendWidth", lighting.blendWidth))
+		return false;
+	lighting.mode = static_cast<EMode>(mode);
+	return lighting.IsValid();
+}
+
+inline void WriteLighting(const XmlNodeRef& node, const SLighting& lighting)
+{
+	node->setAttr("mode", static_cast<int>(lighting.mode));
+	node->setAttr("intensity", lighting.intensity);
+	node->setAttr("normalBias", lighting.normalBias);
+	node->setAttr("blendWidth", lighting.blendWidth);
+}
+
+inline void WriteGrid(const XmlNodeRef& node, const SVolume& volume)
+{
+	node->setAttr("name", volume.name.c_str());
+	node->setAttr("origin", volume.grid.origin);
+	node->setAttr("spacing", volume.grid.spacing);
+	node->setAttr("nx", volume.grid.nx);
+	node->setAttr("ny", volume.grid.ny);
+	node->setAttr("nz", volume.grid.nz);
+	node->setAttr("irradianceScale", volume.irradianceScale);
+}
+
+inline bool ReadSettings(const char* path, SSettings& settings, string& error)
+{
+	settings = SSettings();
+	if (!gEnv->pCryPak->IsFileExist(path))
+		return true;
+	const XmlNodeRef root = gEnv->pSystem->LoadXmlFromFile(path);
+	if (!root || !root->isTag("StaticDDGI") || root->getChildCount() > MaxVolumes || !ReadLighting(root, settings.lighting))
+	{
+		error.Format("Invalid static DDGI settings in %s.", path);
+		return false;
+	}
+	for (int i = 0; i < root->getChildCount(); ++i)
+	{
+		const XmlNodeRef node = root->getChild(i);
+		SVolume volume;
+		volume.name = node->getAttr("name");
+		SProbeGrid& grid = volume.grid;
+		if (!node->isTag("Volume") || !node->getAttr("origin", grid.origin) || !node->getAttr("spacing", grid.spacing)
+		    || !node->getAttr("nx", grid.nx) || !node->getAttr("ny", grid.ny) || !node->getAttr("nz", grid.nz)
+		    || !ReadOptional(node, "irradianceScale", volume.irradianceScale))
+		{
+			error.Format("Invalid static DDGI volume in %s.", path);
+			return false;
+		}
+		settings.volumes.push_back(volume);
+	}
+	return settings.Validate(error);
+}
+
+// Hash the serialized authoring values so the signature survives XML round trips.
+inline uint32 VolumeSignature(const SSettings& settings)
+{
+	const XmlNodeRef root = gEnv->pSystem->CreateXmlNode("StaticDDGI");
+	for (const SVolume& volume : settings.volumes)
+		WriteGrid(root->newChild("Volume"), volume);
+	const XmlString xml = root->getXML();
+	uint32 hash = 2166136261u;
+	for (size_t i = 0; i < xml.size(); ++i)
+		hash = (hash ^ static_cast<uint8>(xml[i])) * 16777619u;
+	return hash;
+}
+
+struct SFileHeader
+{
+	uint32 magic = FileMagic;
+	uint32 version = BakeInfoVersion;
+};
+
+struct SBakeStamp
+{
+	uint32 volumes = 0;
+	uint32 presetBytes = 0;
+	float timeOfDay = 0.f;
+};
+
+struct SAtlasInfo
+{
+	std::vector<SProbeGrid> grids;
+	SLayout layout;
+	SBakeStamp stamp;
+	string preset;
+	bool hasStamp = false;
+};
+
+inline bool ReadAtlasInfo(CCryFile& file, SAtlasInfo& info)
+{
+	info = SAtlasInfo();
+	SFileHeader header;
+	if (file.ReadTypeRaw(&header) != sizeof(header) || header.magic != FileMagic)
+		return false;
+	size_t headerSize = sizeof(header);
+	uint32 count = 1;
+	if (header.version == MultivolumeVersion || header.version == BakeInfoVersion)
+	{
+		if (file.ReadTypeRaw(&count) != sizeof(count) || count == 0 || count > MaxVolumes)
+			return false;
+		headerSize += sizeof(count);
+	}
+	else if (header.version != SingleVolumeVersion)
+		return false;
+	if (header.version == BakeInfoVersion)
+	{
+		if (file.ReadTypeRaw(&info.stamp) != sizeof(info.stamp) || info.stamp.presetBytes > 1024
+		    || !(info.stamp.timeOfDay >= 0.f && info.stamp.timeOfDay <= 24.f))
+			return false;
+		char preset[1025] = {};
+		if (info.stamp.presetBytes && file.ReadRaw(preset, info.stamp.presetBytes) != info.stamp.presetBytes)
+			return false;
+		info.preset = preset;
+		info.hasStamp = true;
+		headerSize += sizeof(info.stamp) + info.stamp.presetBytes;
+	}
+	info.grids.resize(count);
+	if (file.ReadTypeRaw(info.grids.data(), count) != count * sizeof(SProbeGrid))
+		return false;
+	for (const SProbeGrid& grid : info.grids)
+		if (!info.layout.Add(grid))
+			return false;
+	return file.GetLength() == headerSize + count * sizeof(SProbeGrid) + info.layout.TexelCount() * TexelSize;
+}
+
+enum class EAtlasStatus { Missing, Invalid, Legacy, Current, Outdated };
+
+// Keep returned text inline across the Sandbox and renderer allocator boundary.
+struct SEditorText
+{
+	const char* c_str() const { return text; }
+	bool empty() const { return text[0] == '\0'; }
+	void Set(const char* value) { cry_strcpy(text, value); }
+	char text[1025] = {};
+};
+
+struct SEditorStatus
+{
+	SEditorText levelFile;
+	SEditorText message;
+	SEditorText bakedPreset;
+	float bakedTime = 0.f;
+	uint32 completedCaptures = 0;
+	uint32 totalCaptures = 0;
+	uint32 bakedProbes = 0;
+	EAtlasStatus atlas = EAtlasStatus::Missing;
+	bool canEdit = false;
+	bool canBake = false;
+	bool active = false;
+	bool preparingSvogi = false;
+	bool baking = false;
+};
+
+// Sandbox uses this optional service on the engine's main thread.
+struct IEditor
+{
+	virtual ~IEditor() = default;
+	virtual SEditorStatus GetEditorStatus() const = 0;
+	// The caller owns the settings container. The renderer only borrows it for these calls.
+	virtual bool SaveSettings(const SSettings& settings, SEditorText& error) = 0;
+	virtual bool PreviewSettings(const SSettings& settings, bool showProbes, SEditorText& error) = 0;
+	virtual void RestoreSettings() = 0;
+	virtual bool StartBake(SEditorText& error) = 0;
+	virtual void AdvanceBake() = 0;
+	virtual void CancelBake() = 0;
+};
+
+inline IEditor* GetEditor()
+{
+	if (!gEnv || !gEnv->pSystem || !gEnv->IsEditor() || gEnv->mMainThreadId != CryGetCurrentThreadId())
+		return nullptr;
+	IEditor* result = nullptr;
+	gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_STATIC_DDGI_CHANGED,
+		static_cast<UINT_PTR>(EStaticDDGIEvent::QueryEditor), reinterpret_cast<UINT_PTR>(&result));
+	return result;
+}
+}

@@ -31,6 +31,19 @@ EShaderStage SDeviceObjectHelpers::GetShaderInstanceInfo(THwShaderInfo& result, 
 		CRY_ASSERT(eHWSC_Hull     == (&shaderPass.m_HShader - &shaderPass.m_VShader));
 		CRY_ASSERT(eHWSC_Compute  == (&shaderPass.m_CShader - &shaderPass.m_VShader));
 
+		const auto getInstance = [&](CHWShader_D3D& shader, EHWShaderClass stage)
+		{
+			const bool pixel = stage == eHWSC_Pixel;
+			SShaderCombIdent ident;
+			ident.m_LightMask = 0;
+			ident.m_RTMask = (rtFlags & shader.m_nMaskAnd_RT) | shader.m_nMaskOr_RT;
+			ident.m_MDMask = mdFlags & (pixel ? ~HWMD_TEXCOORD_FLAG_MASK : 0xFFFFFFFF);
+			ident.m_MDVMask = (pixel ? 0 : mdvFlags) | CParserBin::m_nPlatform;
+			ident.m_GLMask = shader.m_nMaskGenShader;
+			ident.m_pipelineState = pipelineState ? pipelineState[stage] : UPipelineState();
+			return shader.mfGetInstance(ident, 0);
+		};
+
 		EShaderStage validShaderStages = EShaderStage_None;
 
 		for (EHWShaderClass shaderStage = eHWSC_Vertex; shaderStage < eHWSC_Num; shaderStage = EHWShaderClass(shaderStage + 1))
@@ -60,16 +73,9 @@ EShaderStage SDeviceObjectHelpers::GetShaderInstanceInfo(THwShaderInfo& result, 
 
 			if (pHWShaderD3D)
 			{
-				SShaderCombIdent Ident;
-				Ident.m_LightMask = 0;
-				Ident.m_RTMask = (rtFlags & pHWShaderD3D->m_nMaskAnd_RT) | pHWShaderD3D->m_nMaskOr_RT;
-				Ident.m_MDMask = mdFlags & (shaderStage != eHWSC_Pixel ? 0xFFFFFFFF : ~HWMD_TEXCOORD_FLAG_MASK);
-				Ident.m_MDVMask = ((shaderStage != eHWSC_Pixel) ? mdvFlags : 0) | CParserBin::m_nPlatform;
-				Ident.m_GLMask = pHWShaderD3D->m_nMaskGenShader;
-				Ident.m_pipelineState = pipelineState ? pipelineState[shaderStage] : UPipelineState();
-
+				auto* pInstance = getInstance(*pHWShaderD3D, shaderStage);
 				bool isShaderValid = false;
-				if (auto pInstance = pHWShaderD3D->mfGetInstance(Ident, 0))
+				if (pInstance)
 				{
 					if (pHWShaderD3D->CheckActivation(pShader, pInstance, 0))
 					{
@@ -91,6 +97,20 @@ EShaderStage SDeviceObjectHelpers::GetShaderInstanceInfo(THwShaderInfo& result, 
 
 				if (!isShaderValid)
 				{
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+					// Queue the independent pixel shader during the same DX11 pipeline attempt.
+					if (shaderStage == eHWSC_Vertex && pInstance && pInstance->IsAsyncCompiling()
+						&& CParserBin::m_nPlatform == SF_D3D11 && CRenderer::CV_r_shadersasynccompiling
+						&& !pVRProjectionManager->IsMultiResEnabledStatic())
+					{
+						auto* pPixelShader = static_cast<CHWShader_D3D*>(shaderPass.m_PShader);
+						if (pPixelShader && !(pPixelShader->m_Flags & HWSG_SYNC))
+						{
+							if (auto* pPixelInstance = getInstance(*pPixelShader, eHWSC_Pixel))
+								pPixelShader->CheckActivation(pShader, pPixelInstance, 0);
+						}
+					}
+#endif
 					return EShaderStage_None;
 				}
 			}

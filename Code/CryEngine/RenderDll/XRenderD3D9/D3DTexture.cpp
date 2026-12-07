@@ -680,12 +680,8 @@ void SEnvTexture::ReleaseDeviceObjects()
 
 //////////////////////////////////////////////////////////////////////////
 
-static void DrawSceneToCubeSide(CRenderOutputPtr pRenderOutput, const Vec3& Pos, int tex_size, int side, uint32 shaderRenderflags, const SGraphicsPipelineKey& graphicsPipelineKey)
+Matrix33 CTexture::GetEnvironmentCubeFaceRotation(int side)
 {
-	CRY_ASSERT(gRenDev->m_pRT->IsMainThread());
-	if (!iSystem)
-		return;
-
 	const float sCubeVector[6][7] =
 	{
 		{ 1,  0,  0,  0, 0, 1,  -90 }, //posx
@@ -696,6 +692,18 @@ static void DrawSceneToCubeSide(CRenderOutputPtr pRenderOutput, const Vec3& Pos,
 		{ 0,  0,  -1, 0, 1, 0,  0   }, //negz
 	};
 
+	const float* face = sCubeVector[side];
+	return Matrix33::CreateOrientation(Vec3(face[0], face[1], face[2]), Vec3(face[3], face[4], face[5]), DEG2RAD(face[6]));
+}
+
+static void DrawSceneToCubeSide(CRenderOutputPtr pRenderOutput, const Vec3& Pos, int tex_size, int side, bool captureDepth, uint32 shaderRenderflags,
+                                const SGraphicsPipelineKey& graphicsPipelineKey, const SDisplayContextKey& displayContextKey)
+{
+	CRY_ASSERT(gRenDev->m_pRT->IsMainThread());
+	if (!iSystem)
+		return;
+
+
 #ifdef DO_RENDERLOG
 	CRenderer* r = gRenDev;
 #endif
@@ -705,13 +713,10 @@ static void DrawSceneToCubeSide(CRenderOutputPtr pRenderOutput, const Vec3& Pos,
 
 	I3DEngine* pEngine = gEnv->p3DEngine;
 
-	Vec3 vForward = Vec3(sCubeVector[side][0], sCubeVector[side][1], sCubeVector[side][2]);
-	Vec3 vUp = Vec3(sCubeVector[side][3], sCubeVector[side][4], sCubeVector[side][5]);
-
-	Matrix33 matRot = Matrix33::CreateOrientation(vForward, vUp, DEG2RAD(sCubeVector[side][6]));
-	Matrix34 mFinal = Matrix34(matRot, Pos);
-	tmpCamera.SetMatrix(mFinal);
-	tmpCamera.SetFrustum(tex_size, tex_size, 90.0f * gf_PI / 180.0f, prevCamera.GetNearPlane(), prevCamera.GetFarPlane()); //90.0f*gf_PI/180.0f
+	tmpCamera.SetMatrix(Matrix34(CTexture::GetEnvironmentCubeFaceRotation(side), Pos));
+	if (captureDepth)
+		tmpCamera.SetAsymmetry(0, 0, 0, 0);
+	tmpCamera.SetFrustum(tex_size, tex_size, gf_PI / 2.0f, captureDepth ? 0.05f : prevCamera.GetNearPlane(), prevCamera.GetFarPlane());
 
 #ifdef DO_RENDERLOG
 	if (CRenderer::CV_r_log)
@@ -720,10 +725,21 @@ static void DrawSceneToCubeSide(CRenderOutputPtr pRenderOutput, const Vec3& Pos,
 
 	gEnv->pSystem->SetViewCamera(tmpCamera);
 
-	uint32 nRenderPassFlags = SRenderingPassInfo::DEFAULT_FLAGS | SRenderingPassInfo::CUBEMAP_GEN;
+	if (captureDepth)
+		gcpRendD3D->ResizeGraphicsPipeline(graphicsPipelineKey, tex_size, tex_size);
+	else
+		gcpRendD3D->ResizePipelineAndContext(graphicsPipelineKey, displayContextKey, tex_size, tex_size);
+	// BeginFrame advances the scene frame ID. Create both the primary and shadow passes after it.
+	gcpRendD3D->BeginFrame(displayContextKey, graphicsPipelineKey);
 
-	// TODO: Try to run cube-map generation as recursive pass
-	auto generalPassInfo = SRenderingPassInfo::CreateGeneralPassRenderingInfo(graphicsPipelineKey, tmpCamera, nRenderPassFlags, false, {});
+	uint32 nRenderPassFlags = SRenderingPassInfo::DEFAULT_FLAGS | SRenderingPassInfo::CUBEMAP_GEN;
+	if (captureDepth)
+	{
+		// Reflection preprocessing expects render targets larger than this probe capture.
+		nRenderPassFlags &= ~(SRenderingPassInfo::WATEROCEAN | SRenderingPassInfo::WATER_WAVES
+		                      | SRenderingPassInfo::WATER_VOLUMES | SRenderingPassInfo::PARTICLES);
+	}
+	auto generalPassInfo = SRenderingPassInfo::CreateGeneralPassRenderingInfo(graphicsPipelineKey, tmpCamera, nRenderPassFlags, false, displayContextKey);
 	CRenderView* pRenderView = generalPassInfo.GetRenderView();
 	pRenderView->AssignRenderOutput(pRenderOutput);
 	pRenderView->SetSkinningDataPools(gcpRendD3D->GetSkinningDataPools());
@@ -732,9 +748,6 @@ static void DrawSceneToCubeSide(CRenderOutputPtr pRenderOutput, const Vec3& Pos,
 	pRenderView->SetCameras(&cam, 1);
 	pRenderView->SetPreviousFrameCameras(&cam, 1);
 
-	gcpRendD3D->ResizePipelineAndContext(generalPassInfo.GetGraphicsPipelineKey(), generalPassInfo.GetDisplayContextKey(), tex_size, tex_size);
-	gcpRendD3D->BeginFrame(generalPassInfo.GetDisplayContextKey(), generalPassInfo.GetGraphicsPipelineKey());
-	
 	pEngine->RenderWorld(shaderRenderflags, generalPassInfo, __FUNCTION__);
 
 	gcpRendD3D->EndFrame();
@@ -796,26 +809,28 @@ private:
 	ICVar*                 m_pCVar;
 };
 
-DynArray<std::uint16_t> CTexture::RenderEnvironmentCMHDR(std::size_t size, const Vec3& Pos)
+DynArray<uint16_t> CTexture::RenderEnvironmentCMHDR(size_t size, const Vec3& pos)
 {
-	DynArray<std::uint16_t> vecData;
-
-#if CRY_PLATFORM_DESKTOP
-
-	float timeStart = gEnv->pTimer->GetAsyncTime().GetSeconds();
-
-	iLog->Log("Start generating a cubemap (%d x %d) at position (%.1f, %.1f, %.1f)", size, size, Pos.x, Pos.y, Pos.z);
-
-	CTexture* ptexGenEnvironmentCM = CTexture::GetOrCreate2DTexture("$GenEnvironmentCM", size, size, 1, FT_DONT_STREAM | FT_USAGE_RENDERTARGET, nullptr, eTF_R16G16B16A16F);
-	if (!ptexGenEnvironmentCM)
+	DynArray<uint16_t> radiance;
+	CaptureEnvironmentCubesHDR(size, &pos, 1, false, [&](size_t, DynArray<uint16_t>& cube, const DynArray<float>&)
 	{
-		iLog->Log("Failed generating the cubemap texture");
+		radiance.swap(cube);
+		return true;
+	});
+	return radiance;
+}
 
-		SAFE_RELEASE(ptexGenEnvironmentCM);
-		return DynArray<std::uint16_t>{};
-	}
+bool CTexture::CaptureEnvironmentCubesHDR(size_t size, const Vec3* positions, size_t count, bool captureDepth, const EnvironmentCubeConsumer& consume)
+{
+#if CRY_PLATFORM_DESKTOP
+	const float timeStart = gEnv->pTimer->GetAsyncTime().GetSeconds();
+	const Vec2i previousRenderSize(CRendererResources::s_renderWidth, CRendererResources::s_renderHeight);
+	const Vec2i previousResourceSize(CRendererResources::s_resourceWidth, CRendererResources::s_resourceHeight);
+	_smart_ptr<CTexture> color;
+	color.Assign_NoAddRef(CTexture::GetOrCreate2DTexture("$GenEnvironmentCM", size, size, 1, FT_DONT_STREAM | FT_USAGE_RENDERTARGET, nullptr, eTF_R16G16B16A16F));
+	if (!color)
+		return false;
 
-	// Disable/set cvars that can affect cube map generation.
 	SCvarOverrideHelper cvarOverrides[]
 	{
 		{ "e_CheckOcclusion",           0      },
@@ -828,118 +843,180 @@ DynArray<std::uint16_t> CTexture::RenderEnvironmentCMHDR(std::size_t size, const
 		{ "r_flares",                   0      },
 		{ "r_ssdoHalfRes",              0      },
 	};
+	SCvarOverrideHelper bakeOverrides[]
+	{
+		{ "e_svoTI_Apply",              0 },
+		{ "e_svoRender",                0 },
+		{ "r_SSReflections",            0 },
+		{ "e_CameraFreeze",             0 },
+	};
 
-	for (auto& cvarOverride : cvarOverrides)
-		cvarOverride.ApplyValue();
+	for (auto& cvar : cvarOverrides)
+		cvar.ApplyValue();
+	if (captureDepth)
+	{
+		for (auto& cvar : bakeOverrides)
+			cvar.ApplyValue();
+	}
 
 	Vec3 oldSunDir, oldSunStr, oldSunRGB;
 	float oldSkyKm, oldSkyKr, oldSkyG;
-	if (CRenderer::CV_r_HideSunInCubemaps)
+	const bool hideSun = CRendererCVars::CV_r_HideSunInCubemaps != 0 || captureDepth;
+	if (hideSun)
 	{
-		// if (isSkyProcedural)
 		gEnv->p3DEngine->GetSkyLightParameters(oldSunDir, oldSunStr, oldSkyKm, oldSkyKr, oldSkyG, oldSunRGB);
-		gEnv->p3DEngine->SetSkyLightParameters(oldSunDir, oldSunStr, oldSkyKm, oldSkyKr, 1.0f, oldSunRGB, true); // Hide sun disc
+		gEnv->p3DEngine->SetSkyLightParameters(oldSunDir, oldSunStr, oldSkyKm, oldSkyKr, 1.0f, oldSunRGB, true);
 	}
 
-	// TODO: allow cube-map super-sampling
-	CRenderOutputPtr pRenderOutput = std::make_shared<CRenderOutput>(ptexGenEnvironmentCM, FRT_CLEAR, Clr_Transparent, 1.0f);
-
+	CRenderOutputPtr renderOutput = std::make_shared<CRenderOutput>(color, FRT_CLEAR, Clr_Transparent, 1.0f);
 	IRenderer::SGraphicsPipelineDescription pipelineDesc;
 	pipelineDesc.type = EGraphicsPipelineType::Standard;
 	pipelineDesc.shaderFlags = SHDF_CUBEMAPGEN | SHDF_ALLOWPOSTPROCESS | SHDF_ALLOWHDR | SHDF_ZPASS | SHDF_NOASYNC | SHDF_ALLOW_AO | SHDF_ALLOW_SKY;
-	SGraphicsPipelineKey pipelineKey = gcpRendD3D->CreateGraphicsPipeline(pipelineDesc);
-
-	vecData.reserve(size * size * 6 * 4);
-	for (int nSide = 0; nSide < 6; nSide++)
+	const SGraphicsPipelineKey pipelineKey = gcpRendD3D->CreateGraphicsPipeline(pipelineDesc);
+	SDisplayContextKey captureContextKey;
+	SDisplayContextKey previousContextKey;
+	bool previousSwapBuffers = false;
+	if (captureDepth)
 	{
-		int32 waitFrames = max(0, CRendererCVars::CV_r_CubemapGenerationTimeout);
-		while (waitFrames-- > 0)
-		{
-#if defined(FEATURE_SVO_GI)
-			const bool is_svo_ready_pre_draw = gEnv->p3DEngine->IsSvoReady(true);
-#endif
-
-			gEnv->nMainFrameID++;
-			DrawSceneToCubeSide(pRenderOutput, Pos, size, nSide, pipelineDesc.shaderFlags, pipelineKey);
-
-			SStreamEngineOpenStats streamStats;
-			gEnv->pSystem->GetStreamEngine()->GetStreamingOpenStatistics(streamStats);
-			if (streamStats.nOpenRequestCountByType[eStreamTaskTypeGeometry] == 0
-				&& streamStats.nOpenRequestCountByType[eStreamTaskTypeTexture] == 0
-				&& streamStats.nOpenRequestCountByType[eStreamTaskTypeTerrain] == 0
-#if defined(FEATURE_SVO_GI)
-				&& gEnv->p3DEngine->IsSvoReady(true)
-				&& is_svo_ready_pre_draw
-#endif
-				)
-				break;
-
-			// Update streaming engine
-			CrySleep(10);
-			gEnv->pSystem->GetStreamEngine()->Update(eStreamTaskTypeTerrain | eStreamTaskTypeTexture | eStreamTaskTypeGeometry);
-
-			// Flush and garbage collect
-			gcpRendD3D->ExecuteRenderThreadCommand([&]
-			{
-				GetDeviceObjectFactory().FlushToGPU(false, true);
-			}, ERenderCommandFlags::FlushAndWait);
-		}
-
-		if (waitFrames < 0)
-		{
-			CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING,
-			           "Cubemap generation timeout: some outstanding tasks didn't finish on time, generated cubemap might be incorrect.\n" \
-			           "Consider increasing r_CubemapGenerationTimeout");
-		}
-
-		bool success = false;
+		// Sampling a probe should never resize or present the editor viewport.
 		gcpRendD3D->ExecuteRenderThreadCommand([&]
 		{
-			CDeviceTexture* pDstDevTex = ptexGenEnvironmentCM->GetDevTexture();
-			if (!pDstDevTex)
+			IRenderer::SDisplayContextDescription desc;
+			desc.type = IRenderer::eViewportType_Secondary;
+			desc.clearColor = Clr_Transparent;
+			std::vector<_smart_ptr<CTexture>> buffers{ color };
+			auto context = std::make_shared<CCustomRenderDisplayContext>(desc, "Static DDGI Capture", gcpRendD3D->GenerateUniqueContextId(), std::move(buffers));
+			captureContextKey = gcpRendD3D->AddCustomContext(context);
+			previousContextKey = gcpRendD3D->SetCurrentContext(captureContextKey).second;
+			previousSwapBuffers = gcpRendD3D->m_bSwapBuffers;
+			gcpRendD3D->EnableSwapBuffers(false);
+		}, ERenderCommandFlags::FlushAndWait);
+	}
+	const float farPlane = gEnv->pSystem->GetViewCamera().GetFarPlane();
+	const size_t facePixels = size * size;
+	DynArray<uint16_t> radiance;
+	DynArray<float> depth;
+	bool success = true;
+	for (size_t probe = 0; probe < count && success; ++probe)
+	{
+		radiance.resize(6 * facePixels * 4);
+		if (captureDepth)
+			depth.resize(6 * facePixels);
+
+		for (int side = 0; side < 6 && success; ++side)
+		{
+			int32 waitFrames = max(0, CRendererCVars::CV_r_CubemapGenerationTimeout);
+			do
 			{
-				iLog->Log("Failed generating a cubemap: out of video memory");
-				return;
+#if defined(FEATURE_SVO_GI)
+				const bool svoReadyBeforeDraw = captureDepth || gEnv->p3DEngine->IsSvoReady(true);
+#endif
+				DrawSceneToCubeSide(renderOutput, positions[probe], size, side, captureDepth, pipelineDesc.shaderFlags, pipelineKey, captureContextKey);
+
+				SStreamEngineOpenStats streamStats;
+				gEnv->pSystem->GetStreamEngine()->GetStreamingOpenStatistics(streamStats);
+				if (streamStats.nOpenRequestCountByType[eStreamTaskTypeGeometry] == 0
+				    && streamStats.nOpenRequestCountByType[eStreamTaskTypeTexture] == 0
+				    && streamStats.nOpenRequestCountByType[eStreamTaskTypeTerrain] == 0
+#if defined(FEATURE_SVO_GI)
+				    && (captureDepth || (svoReadyBeforeDraw && gEnv->p3DEngine->IsSvoReady(true)))
+#endif
+				)
+					break;
+
+				CrySleep(10);
+				gEnv->pSystem->GetStreamEngine()->Update(eStreamTaskTypeTerrain | eStreamTaskTypeTexture | eStreamTaskTypeGeometry);
+				gcpRendD3D->ExecuteRenderThreadCommand([] { GetDeviceObjectFactory().FlushToGPU(false, true); }, ERenderCommandFlags::FlushAndWait);
+			}
+			while (waitFrames-- > 0);
+
+			if (waitFrames < 0)
+			{
+				CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING,
+				           "Cubemap generation timeout. Consider increasing r_CubemapGenerationTimeout.");
+				if (captureDepth)
+				{
+					success = false;
+					break;
+				}
 			}
 
-			pDstDevTex->DownloadToStagingResource(0, [&](void* pData, uint32 rowPitch, uint32 slicePitch)
+			bool colorRead = false;
+			bool depthRead = false;
+			gcpRendD3D->ExecuteRenderThreadCommand([&]
 			{
-				const auto* pTarg = reinterpret_cast<const std::uint16_t*>(pData);
-				const uint32 nLineStride = CTexture::TextureDataSize(size, 1, 1, 1, 1, eTF_R16G16B16A16F, eTM_None) / sizeof(*pTarg);
-
-				// Copy vertically flipped image
-				for (uint32 nLine = 0; nLine < size; ++nLine)
+				CDeviceTexture* colorTexture = color->GetDevTexture();
+				if (!colorTexture)
+					return;
+				colorTexture->DownloadToStagingResource(0, [&](void* data, uint32 rowPitch, uint32)
 				{
-					const auto src = pTarg + ((size - 1) - nLine) * nLineStride;
-					std::copy(src, src + nLineStride, std::back_inserter(vecData));
+					for (size_t y = 0; y < size; ++y)
+					{
+						const byte* row = static_cast<const byte*>(data) + (size - 1 - y) * rowPitch;
+						memcpy(radiance.data() + (side * facePixels + y * size) * 4, row, size * 4 * sizeof(uint16_t));
+					}
+					colorRead = true;
+					return true;
+				});
+
+				if (captureDepth)
+				{
+					const auto pipeline = gcpRendD3D->FindGraphicsPipeline(pipelineKey);
+					CTexture* linearDepth = pipeline ? pipeline->GetPipelineResources().m_pTexLinearDepth : nullptr;
+					if (linearDepth && linearDepth->GetDevTexture() && linearDepth->GetDstFormat() == eTF_R32F
+					    && linearDepth->GetWidth() == size && linearDepth->GetHeight() == size)
+					{
+						linearDepth->GetDevTexture()->DownloadToStagingResource(0, [&](void* data, uint32 rowPitch, uint32)
+						{
+							for (size_t y = 0; y < size; ++y)
+							{
+								const float* row = reinterpret_cast<const float*>(static_cast<const byte*>(data) + (size - 1 - y) * rowPitch);
+								float* out = depth.data() + side * facePixels + y * size;
+								for (size_t x = 0; x < size; ++x)
+									out[x] = row[x] * farPlane;
+							}
+							depthRead = true;
+							return true;
+						});
+					}
 				}
+				GetDeviceObjectFactory().FlushToGPU(false, true);
+			}, ERenderCommandFlags::FlushAndWait);
+			success = colorRead && (!captureDepth || depthRead);
+		}
 
-				success = true;
-				return true;
-			});
-
-			// After download clean up temporal memory pools
-			GetDeviceObjectFactory().FlushToGPU(false, true);
-		}, ERenderCommandFlags::FlushAndWait);
-
-		if (!success)
-			return DynArray<std::uint16_t>{};
+		if (success)
+			success = consume(probe, radiance, depth);
 	}
 
 	gcpRendD3D->DeleteGraphicsPipeline(pipelineKey);
-	SAFE_RELEASE(ptexGenEnvironmentCM);
-
-	for (auto& cvarOverride : cvarOverrides)
-		cvarOverride.RestoreValue();
-
-	if (CRenderer::CV_r_HideSunInCubemaps)
+	if (captureDepth)
+	{
+		gcpRendD3D->ExecuteRenderThreadCommand([&]
+		{
+			gcpRendD3D->SetCurrentContext(previousContextKey);
+			CRendererResources::OnRenderResolutionChanged(previousRenderSize.x, previousRenderSize.y);
+			CRendererResources::ResizeSystemTargets(previousResourceSize.x, previousResourceSize.y);
+			gcpRendD3D->EnableSwapBuffers(previousSwapBuffers);
+		}, ERenderCommandFlags::FlushAndWait);
+		gcpRendD3D->DeleteContext(captureContextKey);
+	}
+	for (auto& cvar : cvarOverrides)
+		cvar.RestoreValue();
+	if (captureDepth)
+	{
+		for (auto& cvar : bakeOverrides)
+			cvar.RestoreValue();
+	}
+	if (hideSun)
 		gEnv->p3DEngine->SetSkyLightParameters(oldSunDir, oldSunStr, oldSkyKm, oldSkyKr, oldSkyG, oldSunRGB, true);
 
-	float timeUsed = gEnv->pTimer->GetAsyncTime().GetSeconds() - timeStart;
-	iLog->Log("Successfully finished generating a cubemap in %.1f sec", timeUsed);
+	if (success)
+		iLog->Log("Captured %zu HDR environment cubemap(s) at %zux%zu in %.1f seconds", count, size, size, gEnv->pTimer->GetAsyncTime().GetSeconds() - timeStart);
+	return success;
+#else
+	return false;
 #endif
-
-	return vecData;
 }
 
 //////////////////////////////////////////////////////////////////////////

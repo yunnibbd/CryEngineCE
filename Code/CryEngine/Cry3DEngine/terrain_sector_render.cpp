@@ -391,19 +391,24 @@ void CTerrainNode::SetupTexGenParams(SSurfaceType* pSurfaceType, float* pOutPara
 	}
 }
 
-void CTerrainNode::DrawArray(const SRenderingPassInfo& passInfo)
+void CTerrainNode::DrawArray(const SRenderingPassInfo& passInfo, bool bTexturingPrepared)
 {
 	// Use mesh instancing for distant low-lod sectors and during shadow map generation
-	if (passInfo.IsShadowPass() || (m_nTreeLevel >= GetCVars()->e_TerrainMeshInstancingMinLod))
-	{
+	const bool bUseSharedMesh = passInfo.IsShadowPass() || m_nTreeLevel >= GetCVars()->e_TerrainMeshInstancingMinLod;
+	if (bUseSharedMesh && !bTexturingPrepared)
 		SetupTexturing(false, passInfo);
 
-		const auto pTempData = Get3DEngine()->CheckAndCreateRenderNodeTempData(this, passInfo);
-		if (!CRY_VERIFY(pTempData != nullptr))
-		{
-			return;
-		}
+	auto pTempData = Get3DEngine()->CheckAndCreateRenderNodeTempData(this, passInfo);
+	if (!CRY_VERIFY(pTempData != nullptr))
+		return;
 
+	// Keep permanent objects for the main and shadow views when a recursive
+	// view allocates its temporary objects.
+	if (passInfo.IsRecursivePass())
+		pTempData = nullptr;
+
+	if (bUseSharedMesh)
+	{
 		IRenderMesh* pRenderMesh = GetSharedRenderMesh();
 
 		CRenderObject* pTerrainRenderObject = nullptr;
@@ -431,12 +436,6 @@ void CTerrainNode::DrawArray(const SRenderingPassInfo& passInfo)
 			pRenderMesh->AddRenderElements(GetTerrain()->m_pTerrainEf, pTerrainRenderObject, passInfo, EFSLIST_GENERAL, 1);
 		}
 
-		return;
-	}
-
-	const auto pTempData = Get3DEngine()->CheckAndCreateRenderNodeTempData(this, passInfo);
-	if (!CRY_VERIFY(pTempData != nullptr))
-	{
 		return;
 	}
 
@@ -776,11 +775,15 @@ void CTerrainNode::BuildIndices(CStripsInfo& si, const SRenderingPassInfo& passI
 }
 
 // entry point
-bool CTerrainNode::RenderSector(const SRenderingPassInfo& passInfo)
+bool CTerrainNode::RenderSector(const SRenderingPassInfo& passInfo, bool bTexturingPrepared)
 {
 	FUNCTION_PROFILER_3DENGINE;
 
-	IRenderMesh* pRenderMesh = (m_nTreeLevel >= GetCVars()->e_TerrainMeshInstancingMinLod) ? GetSharedRenderMesh() : GetLeafData()->m_pRenderMesh;
+	const STerrainNodeLeafData* pLeafData = GetLeafData();
+	if (!pLeafData)
+		return false;
+
+	IRenderMesh* pRenderMesh = (m_nTreeLevel >= GetCVars()->e_TerrainMeshInstancingMinLod) ? GetSharedRenderMesh() : pLeafData->m_pRenderMesh.get();
 
 	bool bDetailLayersReady = passInfo.IsShadowPass() ||
 	                          !m_lstSurfaceTypeInfo.Count() ||
@@ -794,12 +797,9 @@ bool CTerrainNode::RenderSector(const SRenderingPassInfo& passInfo)
 	}
 
 	// just draw if everything is up to date already
-	if (!GetLeafData())
-		return false;
-
 	if (pRenderMesh && GetCVars()->e_TerrainDrawThisSectorOnly < 2 && bDetailLayersReady)
 	{
-		DrawArray(passInfo);
+		DrawArray(passInfo, bTexturingPrepared);
 		return true;
 	}
 
@@ -1255,12 +1255,12 @@ void AddIndexShared(int _x, int _y, PodArray<vtx_idx>& arrIndices, int nSectorSi
 }
 
 // Build single render mesh (with safety borders) to be re-used for multiple sectors
-_smart_ptr<IRenderMesh> CTerrainNode::GetSharedRenderMesh()
+IRenderMesh* CTerrainNode::GetSharedRenderMesh()
 {
-	const int meshDim = int(float(CTerrain::GetSectorSize()) / CTerrain::GetHeightMapUnitSize());
-
 	if (m_pTerrain->m_pSharedRenderMesh)
-		return m_pTerrain->m_pSharedRenderMesh;
+		return m_pTerrain->m_pSharedRenderMesh.get();
+
+	const int meshDim = int(float(CTerrain::GetSectorSize()) / CTerrain::GetHeightMapUnitSize());
 
 	int nBorder = 1;
 
@@ -1324,7 +1324,7 @@ _smart_ptr<IRenderMesh> CTerrainNode::GetSharedRenderMesh()
 
 	m_pTerrain->m_pSharedRenderMesh->SetChunk(NULL, 0, arrVertices.Count(), 0, arrIndices.Count(), 1.0f, 0);
 
-	return m_pTerrain->m_pSharedRenderMesh;
+	return m_pTerrain->m_pSharedRenderMesh.get();
 }
 
 uint32 CTerrainNode::GetMaterialsModificationId()

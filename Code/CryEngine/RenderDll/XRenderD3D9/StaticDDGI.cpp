@@ -1,0 +1,980 @@
+// Copyright 2021 Crytek GmbH / Crytek Group. All rights reserved.
+
+#include "StdAfx.h"
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+
+#include "StaticDDGI.h"
+#include "D3D_SVO.h"
+#include <Cry3DEngine/I3DEngine.h>
+#include <Cry3DEngine/ITimeOfDay.h>
+#include <CryMath/CryHalf.inl>
+#include <CryPhysics/physinterface.h>
+#include <CryRenderer/IRenderAuxGeom.h>
+#include <CryString/StringUtils.h>
+#include <CrySystem/File/CryFile.h>
+#include <CrySystem/XML/IXml.h>
+
+namespace
+{
+using namespace StaticDDGI;
+constexpr int kOctSize = 8;
+constexpr int kTileSize = TileSize;
+constexpr int kCaptureSize = 32;
+constexpr int kCubePixels = 6 * kCaptureSize * kCaptureSize;
+
+static_assert(sizeof(SFileHeader) == 8 && sizeof(SBakeStamp) == 12 && sizeof(SProbeGrid) == 28
+    && sizeof(CryHalf4) == TexelSize, "Unexpected static DDGI file layout");
+
+struct SCubeRay
+{
+	Vec3 direction;
+	float solidAngle;
+	float distanceScale;
+};
+
+std::vector<SCubeRay> MakeCubeRays()
+{
+	std::vector<SCubeRay> rays;
+	rays.reserve(kCubePixels);
+	for (int side = 0; side < 6; ++side)
+	{
+		const Matrix33 rotation = CTexture::GetEnvironmentCubeFaceRotation(side);
+		for (int y = 0; y < kCaptureSize; ++y)
+		{
+			const float v = (2.f * y + 1.f) / kCaptureSize - 1.f;
+			for (int x = 0; x < kCaptureSize; ++x)
+			{
+				const float u = (2.f * x + 1.f) / kCaptureSize - 1.f;
+				const Vec3 direction = rotation * Vec3(u, 1.f, v);
+				const float length = direction.GetLength();
+				rays.push_back({ direction / length, 1.f / (length * length * length), length * 0.25f });
+			}
+		}
+	}
+	return rays;
+}
+
+Vec3 UnpackOctahedron(int x, int y)
+{
+	Vec3 direction((2.f * x + 1.f) / kOctSize - 1.f, (2.f * y + 1.f) / kOctSize - 1.f, 0.f);
+	direction.z = 1.f - fabsf(direction.x) - fabsf(direction.y);
+	const float fold = max(0.f, -direction.z);
+	direction.x += direction.x >= 0.f ? -fold : fold;
+	direction.y += direction.y >= 0.f ? -fold : fold;
+	return direction.GetNormalized();
+}
+
+struct SProbeFilter
+{
+	float diffuse;
+	float visibility;
+};
+
+std::vector<SProbeFilter> MakeFilters(const std::vector<SCubeRay>& rays)
+{
+	std::vector<SProbeFilter> filters;
+	filters.reserve(kOctSize * kOctSize * kCubePixels);
+	for (int y = 0; y < kOctSize; ++y)
+	{
+		for (int x = 0; x < kOctSize; ++x)
+		{
+			const Vec3 direction = UnpackOctahedron(x, y);
+			float diffuseSum = 0.f;
+			float visibilitySum = 0.f;
+			const size_t start = filters.size();
+			for (const SCubeRay& ray : rays)
+			{
+				const float cosine = max(0.f, direction.Dot(ray.direction));
+				const float diffuse = cosine * ray.solidAngle;
+				const float visibility = powf(cosine, 48.f) * ray.solidAngle;
+				filters.push_back({ diffuse, visibility });
+				diffuseSum += diffuse;
+				visibilitySum += visibility;
+			}
+			for (size_t i = start; i < filters.size(); ++i)
+			{
+				filters[i].diffuse /= diffuseSum;
+				filters[i].visibility /= visibilitySum;
+			}
+		}
+	}
+	return filters;
+}
+
+void CopyOctahedronBorders(CryHalf4* tile, uint32 stride)
+{
+	for (int i = 1; i <= kOctSize; ++i)
+	{
+		tile[i] = tile[stride + kTileSize - 1 - i];
+		tile[(kTileSize - 1) * stride + i] = tile[kOctSize * stride + kTileSize - 1 - i];
+		tile[i * stride] = tile[(kTileSize - 1 - i) * stride + 1];
+		tile[i * stride + kTileSize - 1] = tile[(kTileSize - 1 - i) * stride + kOctSize];
+	}
+	tile[0] = tile[kOctSize * stride + kOctSize];
+	tile[kTileSize - 1] = tile[kOctSize * stride + 1];
+	tile[(kTileSize - 1) * stride] = tile[stride + kOctSize];
+	tile[(kTileSize - 1) * stride + kTileSize - 1] = tile[stride + 1];
+}
+
+bool FilterProbe(const std::vector<SCubeRay>& rays, const std::vector<SProbeFilter>& filters, const DynArray<uint16_t>& radiance,
+                 const DynArray<float>& depth, CryHalf4* tile, uint32 stride, float invSpacing, float irradianceScale)
+{
+	if (radiance.size() != kCubePixels * 4 || depth.size() != kCubePixels)
+		return false;
+
+	std::vector<Vec3> colors(kCubePixels);
+	std::vector<Vec2> distances(kCubePixels);
+	for (int i = 0; i < kCubePixels; ++i)
+	{
+		const uint16_t* pixel = radiance.data() + 4 * i;
+		if ((pixel[0] & 0x7c00) == 0x7c00 || (pixel[1] & 0x7c00) == 0x7c00 || (pixel[2] & 0x7c00) == 0x7c00)
+			return false;
+		colors[i] = Vec3(CryConvertHalfToFloat(pixel[0]), CryConvertHalfToFloat(pixel[1]), CryConvertHalfToFloat(pixel[2]));
+		if (!std::isfinite(depth[i]))
+			return false;
+		const float distance = clamp_tpl(depth[i] * rays[i].distanceScale * invSpacing, 0.f, 1.f);
+		distances[i] = Vec2(distance, distance * distance);
+	}
+
+	CryHalf4* visibilityTile = tile + kTileSize;
+	for (int y = 0; y < kOctSize; ++y)
+	{
+		for (int x = 0; x < kOctSize; ++x)
+		{
+			const SProbeFilter* weights = filters.data() + (y * kOctSize + x) * kCubePixels;
+			Vec3 diffuse(ZERO);
+			Vec2 moments(ZERO);
+			for (int i = 0; i < kCubePixels; ++i)
+			{
+				diffuse += colors[i] * weights[i].diffuse;
+				moments += distances[i] * weights[i].visibility;
+			}
+
+			const uint32 texel = (y + 1) * stride + x + 1;
+			// Store irradiance divided by pi, as required by the diffuse BRDF in tiled shading.
+			diffuse *= irradianceScale;
+			constexpr float kMaxHalf = 65504.f;
+			tile[texel] = CryHalf4(min(diffuse.x, kMaxHalf), min(diffuse.y, kMaxHalf), min(diffuse.z, kMaxHalf), 1.f);
+			visibilityTile[texel] = CryHalf4(moments.x, moments.y, 0.f, 0.f);
+		}
+	}
+	CopyOctahedronBorders(tile, stride);
+	CopyOctahedronBorders(visibilityTile, stride);
+	return true;
+}
+
+template<typename F>
+bool WriteLevelFile(const char* path, const F& write)
+{
+	CryPathString destination;
+	gEnv->pCryPak->AdjustFileName(path, destination, ICryPak::FLAGS_FOR_WRITING);
+	const wstring name = CryStringUtils::UTF8ToWStr(destination.c_str());
+	const wstring temporary = name + L".tmp";
+	FILE* file = _wfopen(temporary.c_str(), L"wb");
+	if (!file)
+		return false;
+	const bool wrote = write(file);
+	const bool closed = fclose(file) == 0;
+	if (wrote && closed && MoveFileExW(temporary.c_str(), name.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+		return true;
+	DeleteFileW(temporary.c_str());
+	return false;
+}
+
+bool SaveBakedAtlas(const char* path, const SAtlasInfo& info, const std::vector<CryHalf4>& texels)
+{
+	return WriteLevelFile(path, [&](FILE* file)
+	{
+		const uint32 count = info.grids.size();
+		const SFileHeader header{ FileMagic, info.hasStamp ? BakeInfoVersion : (count == 1 ? SingleVolumeVersion : MultivolumeVersion) };
+		return fwrite(&header, sizeof(header), 1, file) == 1
+		    && (header.version == SingleVolumeVersion || fwrite(&count, sizeof(count), 1, file) == 1)
+		    && (!info.hasStamp || (fwrite(&info.stamp, sizeof(info.stamp), 1, file) == 1
+		        && fwrite(info.preset.data(), 1, info.preset.size(), file) == info.preset.size()))
+		    && fwrite(info.grids.data(), sizeof(SProbeGrid), count, file) == count
+		    && fwrite(texels.data(), sizeof(CryHalf4), texels.size(), file) == texels.size();
+	});
+}
+
+void SetAtlasSampling(CStaticDDGI::SProbeAtlas& atlas, const SLighting& lighting)
+{
+	atlas.sampling = Vec4(lighting.intensity, lighting.normalBias, 1.f / lighting.blendWidth, 0.f);
+	for (uint32 i = 0; i < atlas.volumeCount; ++i)
+	{
+		auto& volume = atlas.volumes[i];
+		const Vec4& originAndInvSpacing = volume.originAndInvSpacing;
+		const Vec3 origin(originAndInvSpacing.x, originAndInvSpacing.y, originAndInvSpacing.z);
+		const Vec4& size = volume.gridSizeAndOffset;
+		const float spacing = 1.f / originAndInvSpacing.w;
+		const Vec3 span = spacing * Vec3(size.x - 1.f, size.y - 1.f, size.z - 1.f);
+		const Vec3 padding(spacing * lighting.blendWidth + 1.f);
+		volume.bounds = AABB(origin - padding, origin + span + padding);
+	}
+}
+
+bool UploadProbeAtlas(CStaticDDGI::SProbeAtlas& destination, const std::vector<SProbeGrid>& grids, const SLayout& layout,
+                      const std::vector<CryHalf4>& texels, uint32& version, const SLighting& lighting = {}, bool enteringStaticDDGI = false)
+{
+	bool uploaded = false;
+	gcpRendD3D->ExecuteRenderThreadCommand([&]
+	{
+		CryFixedStringT<64> name;
+		name.Format("$StaticDDGI_%u", ++version);
+		_smart_ptr<CTexture> texture;
+		texture.Assign_NoAddRef(CTexture::GetOrCreate2DTexture(name.c_str(), layout.Width(), layout.Height(), 1,
+			FT_DONT_STREAM | FT_NOMIPS, reinterpret_cast<const byte*>(texels.data()), eTF_R16G16B16A16F));
+		if (texture && texture->GetDevTexture())
+		{
+			uint32 offset = 0;
+			for (uint32 i = 0; i < grids.size(); ++i)
+			{
+				const SProbeGrid& grid = grids[i];
+				auto& volume = destination.volumes[i];
+				volume.originAndInvSpacing = Vec4(grid.origin, 1.f / grid.spacing);
+				volume.gridSizeAndOffset = Vec4(float(grid.nx), float(grid.ny), float(grid.nz), float(offset));
+				offset += grid.ProbeCount();
+			}
+			// Runtime priority is independent of the order of probe tiles in the texture.
+			std::stable_sort(destination.volumes, destination.volumes + grids.size(),
+				[](const CStaticDDGI::SProbeVolume& a, const CStaticDDGI::SProbeVolume& b)
+				{
+					return a.originAndInvSpacing.w > b.originAndInvSpacing.w;
+				});
+			destination.texture = std::move(texture);
+			destination.volumeCount = grids.size();
+			destination.inverseTextureSize = Vec4(1.f / layout.Width(), 1.f / layout.Height(), 0.f, 0.f);
+			SetAtlasSampling(destination, lighting);
+			uploaded = true;
+#if defined(FEATURE_SVO_GI)
+			if (enteringStaticDDGI)
+			{
+				if (auto* pSvoRenderer = CSvoRenderer::GetInstance())
+					pSvoRenderer->ScheduleSunRsmRelease();
+			}
+#endif
+		}
+	}, ERenderCommandFlags::FlushAndWait);
+	return uploaded;
+}
+
+bool SupportsTiledShading()
+{
+	return CRenderer::CV_r_DeferredShadingTiled >= 2 && CRenderer::CV_r_DeferredShadingTiled <= 3
+	    && !CRenderer::CV_r_GraphicsPipelineMobile;
+}
+
+bool ReadFloat(const char* text, float& value)
+{
+	char* end = nullptr;
+	value = strtof(text, &end);
+	return end != text && *end == '\0' && std::isfinite(value);
+}
+
+bool ReadCount(const char* text, uint32& value)
+{
+	char* end = nullptr;
+	const unsigned long parsed = strtoul(text, &end, 10);
+	if (end == text || *end != '\0' || parsed < 2 || parsed > MaxAxis)
+		return false;
+	value = uint32(parsed);
+	return true;
+}
+
+bool ReadBakeVolume(IConsoleCmdArgs* args, int first, SVolume& volume)
+{
+	const int count = args->GetArgCount() - first;
+	SProbeGrid& grid = volume.grid;
+	return (count == 7 || count == 8)
+		&& ReadFloat(args->GetArg(first), grid.origin.x) && ReadFloat(args->GetArg(first + 1), grid.origin.y)
+		&& ReadFloat(args->GetArg(first + 2), grid.origin.z) && ReadFloat(args->GetArg(first + 3), grid.spacing)
+		&& ReadCount(args->GetArg(first + 4), grid.nx) && ReadCount(args->GetArg(first + 5), grid.ny)
+		&& ReadCount(args->GetArg(first + 6), grid.nz) && grid.IsValid()
+		&& (count == 7 || (ReadFloat(args->GetArg(first + 7), volume.irradianceScale)
+		                   && volume.irradianceScale > 0.f && volume.irradianceScale <= 4.f));
+}
+
+bool IsBlockedProbe(const Vec3& position)
+{
+	I3DEngine* engine = gEnv->p3DEngine;
+	const float terrainSize = float(engine->GetTerrainSize());
+	if (engine->GetITerrain() && position.x >= 0.f && position.y >= 0.f && position.x < terrainSize && position.y < terrainSize
+	    && position.z < engine->GetTerrainElevation(position.x, position.y)
+	    && !engine->GetTerrainHole(position.x, position.y))
+		return true;
+
+	if (!gEnv->pPhysicalWorld)
+		return false;
+	IPhysicalEntity** entities = nullptr;
+	const Vec3 padding(0.01f);
+	const int count = gEnv->pPhysicalWorld->GetEntitiesInBox(position - padding, position + padding, entities, ent_static | ent_ignore_noncolliding);
+	pe_status_contains_point status;
+	status.pt = position;
+	for (int i = 0; i < count; ++i)
+	{
+		if (entities[i]->GetStatus(&status))
+			return true;
+	}
+	return false;
+}
+}
+
+void CStaticDDGI::RegisterConsole()
+{
+	m_mode = REGISTER_INT_CB("r_StaticDDGI", 0, VF_NULL,
+		"0: use the level's SVOGI settings. 1: use baked static DDGI volumes when available (D3D11 tiled deferred).",
+		[](ICVar*) { gcpRendD3D->GetStaticDDGI().OnModeChanged(); });
+	m_projectMode = m_mode->GetIVal();
+	if (gEnv->IsEditor())
+	{
+		REGISTER_COMMAND("r_StaticDDGIBake", [](IConsoleCmdArgs* args) { gcpRendD3D->GetStaticDDGI().Bake(args); }, VF_CHEAT,
+			"Bake all saved static DDGI volumes, or bake one grid with x y z spacing nx ny nz [irradianceScale=1].");
+		REGISTER_COMMAND("r_StaticDDGIVolume", [](IConsoleCmdArgs* args) { gcpRendD3D->GetStaticDDGI().EditVolumes(args); }, VF_CHEAT,
+			"List saved volumes, set one with set name x y z spacing nx ny nz [irradianceScale=1], or remove one with remove name.");
+		m_preview = REGISTER_INT_CB("r_StaticDDGIPreview", 0, VF_NULL,
+			"Draw authored volume bounds and probe locations in Sandbox. Red points are inside static collision or terrain.",
+			[](ICVar*) { gcpRendD3D->GetStaticDDGI().UpdateEditorPreview(); });
+	}
+
+	if (!m_tiledShading)
+	{
+		m_tiledShading = iConsole->GetCVar("r_DeferredShadingTiled");
+		if (m_tiledShading)
+		{
+			m_tiledShadingCallback = m_tiledShading->AddOnChange([this]
+			{
+				if (m_active != SupportsTiledShading())
+					UpdateSelection();
+			});
+		}
+	}
+}
+
+void CStaticDDGI::UnregisterConsole()
+{
+	if (m_tiledShading)
+	{
+		m_tiledShading->RemoveOnChangeFunctor(m_tiledShadingCallback);
+		m_tiledShading = nullptr;
+	}
+	OnLevelUnloading();
+	if (!m_mode)
+		return;
+
+	if (m_preview)
+	{
+		iConsole->RemoveCommand("r_StaticDDGIBake");
+		iConsole->RemoveCommand("r_StaticDDGIVolume");
+		iConsole->UnregisterVariable("r_StaticDDGIPreview");
+		m_preview = nullptr;
+	}
+	iConsole->UnregisterVariable("r_StaticDDGI");
+	m_mode = nullptr;
+}
+
+struct CStaticDDGI::SBakeTask
+{
+	struct SProbe
+	{
+		size_t tile;
+		float invSpacing;
+		float irradianceScale;
+	};
+
+	string levelFile;
+	SAtlasInfo info;
+	std::vector<Vec3> positions;
+	std::vector<SProbe> probes;
+	std::vector<CryHalf4> texels;
+	std::vector<SCubeRay> rays;
+	std::vector<SProbeFilter> filters;
+	size_t completed = 0;
+	bool capturing = false;
+};
+
+void CStaticDDGI::SetLevelLighting(const SLighting& lighting)
+{
+	m_levelLighting = lighting;
+}
+
+void CStaticDDGI::OnLevelLoaded()
+{
+	const char* folder = gEnv->p3DEngine->GetLevelFilePath("");
+	m_levelFile = folder && *folder ? gEnv->p3DEngine->GetLevelFilePath(AtlasName) : "";
+	if (gEnv->IsEditor())
+	{
+		RestoreSettings();
+		RefreshAtlasInfo();
+	}
+	else
+	{
+		ApplyLighting(m_levelLighting);
+	}
+}
+
+void CStaticDDGI::OnLevelUnloading()
+{
+	CancelBake();
+	m_levelFile.clear();
+	m_previewBounds.clear();
+	m_previewPoints.clear();
+	m_previewBlockedPoints.clear();
+	m_atlasInfo = SAtlasInfo();
+	m_atlasStatus = EAtlasStatus::Missing;
+	m_savedSignature = 0;
+	m_bakeMessage.clear();
+	m_levelLighting = SLighting();
+	ApplyLighting(m_levelLighting);
+}
+
+void CStaticDDGI::OnModeChanged()
+{
+	if (m_applyingMode || !m_mode)
+		return;
+	if (m_lighting.mode == EMode::Project)
+		m_projectMode = m_mode->GetIVal();
+	UpdateSelection();
+}
+
+void CStaticDDGI::ApplyLighting(const SLighting& lighting)
+{
+	const bool updateSampling = m_lighting.intensity != lighting.intensity || m_lighting.normalBias != lighting.normalBias
+	    || m_lighting.blendWidth != lighting.blendWidth;
+	m_lighting = lighting;
+	if (m_mode)
+	{
+		m_applyingMode = true;
+		m_mode->Set(lighting.mode == EMode::Project ? m_projectMode : static_cast<int>(lighting.mode));
+		m_applyingMode = false;
+	}
+	if (updateSampling && m_active)
+	{
+		gcpRendD3D->ExecuteRenderThreadCommand([this, lighting] { SetAtlasSampling(m_atlas, lighting); }, ERenderCommandFlags::FlushAndWait);
+	}
+	UpdateSelection();
+}
+
+void CStaticDDGI::ClearAtlas()
+{
+#if defined(FEATURE_SVO_GI)
+	m_svogiRequest = 0;
+#endif
+	if (!m_active)
+		return;
+
+	gcpRendD3D->ExecuteRenderThreadCommand([this] { m_atlas.texture.reset(); }, ERenderCommandFlags::FlushAndWait);
+	m_active = false;
+	iSystem->GetISystemEventDispatcher()->OnSystemEvent(
+		ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::SvogiActive), 0);
+}
+
+#if defined(FEATURE_SVO_GI)
+void CStaticDDGI::OnSvogiReady(UINT_PTR request)
+{
+	if (m_svogiRequest && request == m_svogiRequest && m_mode && m_mode->GetIVal() != 1)
+		ClearAtlas();
+}
+#endif
+
+void CStaticDDGI::UpdateSelection()
+{
+#if defined(FEATURE_SVO_GI)
+	if (m_active && !m_levelFile.empty() && m_mode && SupportsTiledShading())
+	{
+		if (m_mode->GetIVal() != 1)
+		{
+			if (!m_svogiRequest)
+			{
+				m_svogiRequest = ++m_svogiRequestSequence;
+				iSystem->GetISystemEventDispatcher()->OnSystemEvent(
+					ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::PrepareSvogi), m_svogiRequest);
+			}
+			return;
+		}
+
+		if (m_svogiRequest)
+		{
+			m_svogiRequest = 0;
+			iSystem->GetISystemEventDispatcher()->OnSystemEvent(
+				ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::DdgiActive), 0);
+			return;
+		}
+	}
+#endif
+	if (m_levelFile.empty() || !m_mode || m_mode->GetIVal() != 1)
+	{
+		ClearAtlas();
+		return;
+	}
+	if (m_active && SupportsTiledShading())
+		return;
+
+	CCryFile file;
+	if (!SupportsTiledShading() || !file.Open(m_levelFile.c_str(), "rb", ICryPak::FOPEN_HINT_QUIET))
+	{
+		ClearAtlas();
+		iLog->Log("Static DDGI unavailable for %s. Using the level's SVOGI settings.", m_levelFile.c_str());
+		return;
+	}
+
+	SAtlasInfo info;
+	if (!ReadAtlasInfo(file, info))
+	{
+		ClearAtlas();
+		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "Invalid static DDGI data in %s", m_levelFile.c_str());
+		return;
+	}
+
+	const SLayout& layout = info.layout;
+	std::vector<CryHalf4> texels(layout.TexelCount());
+	if (file.ReadTypeRaw(texels.data(), texels.size()) != texels.size() * sizeof(CryHalf4)
+	    || !UploadProbeAtlas(m_atlas, info.grids, layout, texels, m_atlasVersion, m_lighting, true))
+	{
+		ClearAtlas();
+		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "Could not upload static DDGI atlas from %s", m_levelFile.c_str());
+		return;
+	}
+	NotifyAtlasActive();
+	iLog->Log("Static DDGI active for %s (%u probes, %ux%u atlas, %zu bytes)",
+		m_levelFile.c_str(), layout.probeCount, layout.Width(), layout.Height(), layout.TexelCount() * sizeof(CryHalf4));
+	if (info.grids.size() > 1)
+		iLog->Log("Static DDGI loaded %zu volumes.", info.grids.size());
+}
+
+void CStaticDDGI::NotifyAtlasActive()
+{
+	if (m_active)
+		return;
+	m_active = true;
+	iSystem->GetISystemEventDispatcher()->OnSystemEvent(
+		ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::DdgiActive), 0);
+}
+
+bool CStaticDDGI::CanEdit() const
+{
+	return gEnv->IsEditor() && !gEnv->IsEditorGameMode() && !gEnv->IsEditorSimulationMode() && !m_levelFile.empty();
+}
+
+SEditorStatus CStaticDDGI::GetEditorStatus() const
+{
+	SEditorStatus status;
+	status.levelFile.Set(m_levelFile.c_str());
+	status.message.Set(m_bakeMessage.c_str());
+	status.bakedPreset.Set(m_atlasInfo.preset.c_str());
+	status.bakedTime = m_atlasInfo.stamp.timeOfDay;
+	status.bakedProbes = m_atlasInfo.layout.probeCount;
+	status.atlas = m_atlasStatus;
+	if (status.atlas == EAtlasStatus::Current && m_atlasInfo.stamp.volumes != m_savedSignature)
+		status.atlas = EAtlasStatus::Outdated;
+	status.canEdit = CanEdit();
+	status.canBake = status.canEdit && SupportsTiledShading();
+	status.active = m_active;
+#if defined(FEATURE_SVO_GI)
+	status.preparingSvogi = m_svogiRequest != 0;
+#endif
+	status.baking = m_bake != nullptr;
+	if (m_bake)
+	{
+		status.totalCaptures = uint32(2 * m_bake->positions.size());
+		status.completedCaptures = uint32(m_bake->completed);
+	}
+	return status;
+}
+
+bool CStaticDDGI::GetSettings(SSettings& settings, string& error) const
+{
+	if (!CanEdit())
+	{
+		error = "Open a saved level in Sandbox edit mode.";
+		return false;
+	}
+	return ReadSettings(gEnv->p3DEngine->GetLevelFilePath(SettingsName), settings, error);
+}
+
+bool CStaticDDGI::SaveSettings(const SSettings& settings, SEditorText& result)
+{
+	string error;
+	const bool saved = StoreSettings(settings, error);
+	result.Set(error.c_str());
+	return saved;
+}
+
+bool CStaticDDGI::StoreSettings(const SSettings& settings, string& error)
+{
+	if (!CanEdit() || m_bake)
+	{
+		error = "Static DDGI settings are unavailable during baking or outside Sandbox edit mode.";
+		return false;
+	}
+	if (!settings.Validate(error))
+		return false;
+
+	const XmlNodeRef root = iSystem->CreateXmlNode("StaticDDGI");
+	WriteLighting(root, settings.lighting);
+	for (const SVolume& volume : settings.volumes)
+		WriteGrid(root->newChild("Volume"), volume);
+	const XmlString xml = root->getXML();
+	const string path = gEnv->p3DEngine->GetLevelFilePath(SettingsName);
+	if (!WriteLevelFile(path, [&](FILE* file) { return fwrite(xml.data(), 1, xml.size(), file) == xml.size(); }))
+	{
+		error.Format("Could not save static DDGI settings to %s.", path.c_str());
+		return false;
+	}
+	m_savedSignature = VolumeSignature(settings);
+	ApplyLighting(settings.lighting);
+	UpdateEditorPreview(settings);
+	return true;
+}
+
+bool CStaticDDGI::PreviewSettings(const SSettings& settings, bool showProbes, SEditorText& result)
+{
+	if (!CanEdit() || m_bake)
+		return false;
+	string error;
+	if (!settings.Validate(error))
+	{
+		result.Set(error.c_str());
+		return false;
+	}
+	ApplyLighting(settings.lighting);
+	if (m_preview)
+		m_preview->Set(showProbes ? 1 : 0);
+	UpdateEditorPreview(settings);
+	return true;
+}
+
+void CStaticDDGI::RestoreSettings()
+{
+	SSettings settings;
+	string error;
+	if (CanEdit() && !GetSettings(settings, error))
+	{
+		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "%s", error.c_str());
+		settings = SSettings();
+	}
+	m_savedSignature = VolumeSignature(settings);
+	ApplyLighting(settings.lighting);
+	UpdateEditorPreview(settings);
+}
+
+void CStaticDDGI::RefreshAtlasInfo()
+{
+	m_atlasInfo = SAtlasInfo();
+	m_atlasStatus = EAtlasStatus::Missing;
+	CCryFile file;
+	if (m_levelFile.empty() || !file.Open(m_levelFile, "rb", ICryPak::FOPEN_HINT_QUIET))
+		return;
+	if (!ReadAtlasInfo(file, m_atlasInfo))
+		m_atlasStatus = EAtlasStatus::Invalid;
+	else
+		m_atlasStatus = m_atlasInfo.hasStamp ? EAtlasStatus::Current : EAtlasStatus::Legacy;
+}
+
+void CStaticDDGI::EditVolumes(IConsoleCmdArgs* args)
+{
+	SSettings settings;
+	string error;
+	if (!GetSettings(settings, error))
+	{
+		iLog->Log("%s", error.c_str());
+		return;
+	}
+
+	const int argCount = args->GetArgCount();
+	if (argCount == 1)
+	{
+		uint32 probeCount = 0;
+		for (const SVolume& volume : settings.volumes)
+		{
+			const SProbeGrid& grid = volume.grid;
+			iLog->Log("Static DDGI volume %s: origin (%.3f, %.3f, %.3f), spacing %.3f, grid %ux%ux%u, scale %.3f",
+				volume.name.c_str(), grid.origin.x, grid.origin.y, grid.origin.z, grid.spacing, grid.nx, grid.ny, grid.nz,
+				volume.irradianceScale);
+			probeCount += grid.ProbeCount();
+		}
+		iLog->Log("%zu static DDGI volumes, %u/%u probes", settings.volumes.size(), probeCount, MaxProbes);
+		return;
+	}
+
+	SVolume volume;
+	const bool set = argCount >= 3 && strcmp(args->GetArg(1), "set") == 0 && ReadBakeVolume(args, 3, volume);
+	const bool remove = argCount == 3 && strcmp(args->GetArg(1), "remove") == 0;
+	if ((!set && !remove) || !*args->GetArg(2))
+	{
+		iLog->Log("Usage: r_StaticDDGIVolume set name x y z spacing nx ny nz [irradianceScale=1] or r_StaticDDGIVolume remove name");
+		return;
+	}
+
+	volume.name = args->GetArg(2);
+	auto it = std::find_if(settings.volumes.begin(), settings.volumes.end(), [&](const SVolume& item) { return item.name == volume.name; });
+	if (set && it == settings.volumes.end())
+		settings.volumes.push_back(volume);
+	else if (set)
+		*it = volume;
+	else if (it != settings.volumes.end())
+		settings.volumes.erase(it);
+	else
+	{
+		iLog->Log("No static DDGI volume named %s.", volume.name.c_str());
+		return;
+	}
+	if (!StoreSettings(settings, error))
+		iLog->Log("%s", error.c_str());
+	else
+		iLog->Log("Saved static DDGI volume settings. Run r_StaticDDGIBake to update the atlas.");
+}
+
+void CStaticDDGI::UpdateEditorPreview()
+{
+	SSettings settings;
+	string error;
+	GetSettings(settings, error);
+	UpdateEditorPreview(settings);
+}
+
+void CStaticDDGI::UpdateEditorPreview(const SSettings& settings)
+{
+	const bool show = m_preview && m_preview->GetIVal() != 0 && CanEdit();
+	const uint32 signature = show ? VolumeSignature(settings) : 0;
+	if (show && !m_previewBounds.empty() && m_previewSignature == signature)
+		return;
+	m_previewSignature = signature;
+	m_previewBounds.clear();
+	m_previewPoints.clear();
+	m_previewBlockedPoints.clear();
+	if (!show)
+		return;
+	for (const SVolume& volume : settings.volumes)
+	{
+		const SProbeGrid& grid = volume.grid;
+		m_previewBounds.emplace_back(grid.origin, grid.Position(grid.ProbeCount() - 1));
+		for (uint32 i = 0; i < grid.ProbeCount(); ++i)
+		{
+			const Vec3 position = grid.Position(i);
+			(IsBlockedProbe(position) ? m_previewBlockedPoints : m_previewPoints).push_back(position);
+		}
+	}
+}
+
+void CStaticDDGI::DrawEditorPreview() const
+{
+	if (m_previewBounds.empty() || m_bake || gEnv->IsEditorGameMode())
+		return;
+	if (auto* aux = gEnv->pRenderer->GetIRenderAuxGeom())
+	{
+		SAuxGeomRenderFlags previewFlags(e_Def3DPublicRenderflags);
+		previewFlags.SetDepthTestFlag(e_DepthTestOff);
+		const SAuxGeomRenderFlags flags = aux->SetRenderFlags(previewFlags);
+		for (const AABB& bounds : m_previewBounds)
+			aux->DrawAABB(bounds, false, ColorB(0, 180, 255, 255), eBBD_Faceted);
+		if (!m_previewPoints.empty())
+			aux->DrawPoints(m_previewPoints.data(), m_previewPoints.size(), ColorB(0, 255, 180, 255), 4);
+		if (!m_previewBlockedPoints.empty())
+			aux->DrawPoints(m_previewBlockedPoints.data(), m_previewBlockedPoints.size(), ColorB(255, 40, 0, 255), 5);
+		aux->SetRenderFlags(flags);
+	}
+}
+
+void CStaticDDGI::Bake(IConsoleCmdArgs* args)
+{
+	SSettings settings;
+	string error;
+	const bool saved = args->GetArgCount() == 1;
+	if (saved)
+	{
+		if (!GetSettings(settings, error))
+		{
+			iLog->Log("%s", error.c_str());
+			return;
+		}
+	}
+	else
+	{
+		SVolume volume;
+		volume.name = "Volume";
+		if (!ReadBakeVolume(args, 1, volume))
+		{
+			iLog->Log("Usage: r_StaticDDGIBake or r_StaticDDGIBake x y z spacing nx ny nz [irradianceScale=1]");
+			return;
+		}
+		settings.volumes.push_back(volume);
+	}
+	if (!StartBake(settings, saved, error))
+	{
+		iLog->Log("%s", error.c_str());
+		return;
+	}
+	while (m_bake)
+		AdvanceBake(MaxProbes);
+}
+
+bool CStaticDDGI::StartBake(SEditorText& result)
+{
+	SSettings settings;
+	string error;
+	const bool started = GetSettings(settings, error) && StartBake(settings, true, error);
+	result.Set(error.c_str());
+	return started;
+}
+
+bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string& error)
+{
+	if (!CanEdit() || m_bake || !SupportsTiledShading())
+	{
+		error = "Baking requires a saved level in Sandbox edit mode and tiled deferred shading.";
+		return false;
+	}
+	if (!settings.Validate(error))
+		return false;
+	if (settings.volumes.empty())
+	{
+		error = "Add a probe volume before baking static DDGI.";
+		return false;
+	}
+
+	auto task = std::make_shared<SBakeTask>();
+	task->levelFile = m_levelFile;
+	ITimeOfDay* timeOfDay = gEnv->p3DEngine->GetTimeOfDay();
+	task->info.preset = timeOfDay->GetCurrentPresetName();
+	task->info.stamp.timeOfDay = timeOfDay->GetTime();
+	task->info.hasStamp = skipBlocked;
+	task->info.stamp.volumes = VolumeSignature(settings);
+	task->info.stamp.presetBytes = uint32(task->info.preset.size());
+	if (task->info.stamp.presetBytes > 1024)
+	{
+		error = "The environment preset path is too long for the baked atlas.";
+		return false;
+	}
+
+	auto volumes = settings.volumes;
+	// Coarse grids go first so a view of only the outdoor grid can use the existing fast path.
+	std::stable_sort(volumes.begin(), volumes.end(), [](const SVolume& a, const SVolume& b) { return a.grid.spacing > b.grid.spacing; });
+	for (const SVolume& volume : volumes)
+		task->info.layout.Add(volume.grid);
+	uint32 atlasIndex = 0;
+	for (const SVolume& volume : volumes)
+	{
+		const SProbeGrid& grid = volume.grid;
+		task->info.grids.push_back(grid);
+		const size_t first = task->positions.size();
+		for (uint32 i = 0; i < grid.ProbeCount(); ++i, ++atlasIndex)
+		{
+			const Vec3 position = grid.Position(i);
+			if (skipBlocked && IsBlockedProbe(position))
+				continue;
+			task->positions.push_back(position);
+			task->probes.push_back({ task->info.layout.Tile(atlasIndex), 1.f / grid.spacing, volume.irradianceScale });
+		}
+		if (task->positions.size() == first)
+		{
+			error.Format("The volume '%s' has no usable probe positions.", volume.name.c_str());
+			return false;
+		}
+	}
+	task->texels.assign(task->info.layout.TexelCount(), CryHalf4(0.f, 0.f, 0.f, 0.f));
+	task->rays = MakeCubeRays();
+	task->filters = MakeFilters(task->rays);
+	iLog->Log("Baking static DDGI for %s (%zu volumes, %zu usable of %u probes)",
+		m_levelFile.c_str(), volumes.size(), task->positions.size(), task->info.layout.probeCount);
+	m_bakeMessage = "Capturing the first bounce.";
+	m_bake = std::move(task);
+	return true;
+}
+
+void CStaticDDGI::AdvanceBake()
+{
+	AdvanceBake(1);
+}
+
+void CStaticDDGI::AdvanceBake(size_t maxProbes)
+{
+	const auto task = m_bake;
+	if (!task || task->capturing)
+		return;
+
+	ITimeOfDay* timeOfDay = gEnv->p3DEngine->GetTimeOfDay();
+	if (!CanEdit() || !SupportsTiledShading() || task->levelFile != m_levelFile
+	    || task->info.preset != timeOfDay->GetCurrentPresetName()
+	    || fabsf(task->info.stamp.timeOfDay - timeOfDay->GetTime()) > 0.001f)
+	{
+		FinishBake("Static DDGI bake cancelled because the level or lighting changed.");
+		return;
+	}
+	const size_t probes = task->positions.size();
+	const bool secondBounce = task->completed >= probes;
+	const size_t first = task->completed % probes;
+	const size_t count = min(maxProbes, probes - first);
+	task->capturing = true;
+	const bool captured = CTexture::CaptureEnvironmentCubesHDR(kCaptureSize, task->positions.data() + first, count, true,
+		[&](size_t probe, DynArray<uint16_t>& radiance, const DynArray<float>& depth)
+		{
+			const SBakeTask::SProbe& params = task->probes[first + probe];
+			return FilterProbe(task->rays, task->filters, radiance, depth, task->texels.data() + params.tile,
+				task->info.layout.Width(), params.invSpacing, secondBounce ? params.irradianceScale : 1.f);
+		});
+	task->capturing = false;
+	if (m_bake != task)
+		return;
+	if (!captured)
+	{
+		FinishBake("Static DDGI bake failed during probe capture.");
+		return;
+	}
+
+	task->completed += count;
+	if (!secondBounce && task->completed == probes)
+	{
+		// Publish all first-bounce volumes together for the second capture.
+		if (!UploadProbeAtlas(m_bakeAtlas, task->info.grids, task->info.layout, task->texels, m_atlasVersion))
+			FinishBake("Could not upload the first-bounce probe atlas.");
+		else
+			m_bakeMessage = "Capturing the second bounce.";
+	}
+	if (task->completed != 2 * probes)
+		return;
+
+	const bool activate = m_mode && m_mode->GetIVal() == 1;
+	if (activate && !UploadProbeAtlas(m_bakeAtlas, task->info.grids, task->info.layout, task->texels, m_atlasVersion, m_lighting))
+	{
+		FinishBake("Could not upload the completed probe atlas.");
+		return;
+	}
+	if (!SaveBakedAtlas(task->levelFile.c_str(), task->info, task->texels))
+	{
+		FinishBake("Could not save the completed probe atlas.");
+		return;
+	}
+	if (activate)
+	{
+		const bool entering = !m_active;
+		gcpRendD3D->ExecuteRenderThreadCommand([this, entering]
+		{
+			m_atlas = std::move(m_bakeAtlas);
+#if defined(FEATURE_SVO_GI)
+			if (entering)
+				if (auto* pSvoRenderer = CSvoRenderer::GetInstance())
+					pSvoRenderer->ScheduleSunRsmRelease();
+#endif
+		}, ERenderCommandFlags::FlushAndWait);
+		NotifyAtlasActive();
+	}
+	RefreshAtlasInfo();
+	FinishBake("Saved static DDGI bake.");
+	iLog->Log("Saved static DDGI bake to %s", task->levelFile.c_str());
+}
+
+void CStaticDDGI::FinishBake(const char* message)
+{
+	m_bake.reset();
+	gcpRendD3D->ExecuteRenderThreadCommand([this] { m_bakeAtlas.texture.reset(); }, ERenderCommandFlags::FlushAndWait);
+	m_bakeMessage = message;
+	iLog->Log("%s", message);
+}
+
+void CStaticDDGI::CancelBake()
+{
+	if (m_bake)
+		FinishBake("Static DDGI bake cancelled.");
+}
+
+#endif
