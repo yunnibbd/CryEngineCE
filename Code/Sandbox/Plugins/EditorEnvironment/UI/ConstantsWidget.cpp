@@ -4,13 +4,15 @@
 #include "ConstantsWidget.h"
 #include "EnvironmentEditor.h"
 
+#include <Serialization/PropertyTreeLegacy/PropertyTreeModel.h>
 #include <Serialization/QPropertyTreeLegacy/QPropertyTreeLegacy.h>
 #include <IUndoObject.h>
 
+#include <CryRenderer/StaticDDGISettings.h>
 #include <CrySerialization/IArchiveHost.h>
-#include <CrySystem/ISystem.h>
 
 #include <QCloseEvent>
+#include <QTimer>
 #include <QVBoxLayout>
 
 class CConstantsWidget::CUndoConstPropTreeCommand : public IUndoObject
@@ -95,15 +97,67 @@ CConstantsWidget::CConstantsWidget(CController& controller)
 	connect(m_pPropertyTree, &QPropertyTreeLegacy::signalChanged, this, &CConstantsWidget::OnChanged);
 	connect(m_pPropertyTree, &QPropertyTreeLegacy::signalBeginUndo, this, &CConstantsWidget::OnBeginUndo);
 	connect(m_pPropertyTree, &QPropertyTreeLegacy::signalEndUndo, this, &CConstantsWidget::OnEndUndo);
+	connect(m_pPropertyTree, &QPropertyTreeLegacy::signalSerialized, this, [this](Serialization::IArchive& ar)
+	{
+		if (!ar.isOutput() || !m_staticDDGIActive)
+			return;
+
+		// The property tree hides rows with empty labels. The preset data stays in the model.
+		for (const auto& row : *m_pPropertyTree->model()->root())
+		{
+			const char* name = row->name();
+			if (strcmp(name, "TotalIllumination") == 0 || strcmp(name, "TotalIlluminationAdv") == 0)
+				row->setLabel("");
+		}
+	});
 
 	m_controller.signalAssetOpened.Connect(this, &CConstantsWidget::OnAssetOpened);
 	m_controller.signalAssetClosed.Connect(this, &CConstantsWidget::OnAssetClosed);
 	m_controller.signalPlaybackModeChanged.Connect(this, &CConstantsWidget::OnPlaybackModeChanged);
+	GetISystem()->GetISystemEventDispatcher()->RegisterListener(this, "CConstantsWidget");
 
 	if (m_controller.GetEditor().GetPreset())
 	{
 		// The window is opened through Window->Panels->... command
 		OnAssetOpened();
+	}
+}
+
+CConstantsWidget::~CConstantsWidget()
+{
+	GetISystem()->GetISystemEventDispatcher()->RemoveListener(this);
+}
+
+void CConstantsWidget::showEvent(QShowEvent* pEvent)
+{
+	QWidget::showEvent(pEvent);
+	UpdateGiVisibility();
+}
+
+void CConstantsWidget::OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR)
+{
+	if (event != ESYSTEM_EVENT_STATIC_DDGI_CHANGED || !isVisible())
+		return;
+
+	const auto giEvent = static_cast<EStaticDDGIEvent>(wparam);
+	if (giEvent == EStaticDDGIEvent::DdgiActive || giEvent == EStaticDDGIEvent::SvogiActive)
+	{
+		QTimer::singleShot(0, this, [this]
+		{
+			if (isVisible())
+				UpdateGiVisibility();
+		});
+	}
+}
+
+void CConstantsWidget::UpdateGiVisibility()
+{
+	const auto* ddgi = StaticDDGI::GetEditor();
+	const bool active = ddgi && ddgi->GetEditorStatus().active;
+	if (m_staticDDGIActive != active)
+	{
+		m_staticDDGIActive = active;
+		m_pPropertyTree->revert();
 	}
 }
 

@@ -16,6 +16,8 @@ class QListWidget;
 class QProgressBar;
 class QPushButton;
 class QSpinBox;
+class CStaticDDGIVolumeTool;
+class CUndoStaticDDGIGrid;
 
 class CGlobalIlluminationWidget final : public QWidget, private IAutoEditorNotifyListener
 {
@@ -24,6 +26,9 @@ public:
 	~CGlobalIlluminationWidget() override;
 
 private:
+	friend class CStaticDDGIVolumeTool;
+	friend class CUndoStaticDDGIGrid;
+
 	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 	void showEvent(QShowEvent* event) override;
 	void Reload();
@@ -32,6 +37,8 @@ private:
 	void EditSettings();
 	void AddVolume();
 	void RemoveVolume();
+	void SetViewportEditing(bool enabled);
+	void ApplyVolumeGrid(int row, const StaticDDGI::SProbeGrid& grid);
 	bool Save();
 	void Bake();
 	void Cancel();
@@ -46,6 +53,7 @@ private:
 	bool m_dirty = false;
 	bool m_baking = false;
 	bool m_canEdit = false;
+	CStaticDDGIVolumeTool* m_viewportTool = nullptr;
 
 	QWidget* m_controls = nullptr;
 	QWidget* m_volumeFields = nullptr;
@@ -62,6 +70,7 @@ private:
 	QCheckBox* m_preview = nullptr;
 	QPushButton* m_add = nullptr;
 	QPushButton* m_remove = nullptr;
+	QPushButton* m_editVolume = nullptr;
 	QPushButton* m_save = nullptr;
 	QPushButton* m_bake = nullptr;
 	QPushButton* m_cancel = nullptr;
