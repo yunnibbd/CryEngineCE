@@ -62,7 +62,9 @@ def run_shader_cache_gen(shader_cache_gen, requests, platform, work, game_shader
         }, output)
 
     print(f"{'Compiling' if native else 'Exporting'} {platform} shaders with {shader_cache_gen}", flush=True)
+    # CryRun's bundled Python 3.6 accepts the Win32 flag by value.
+    creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
     return subprocess.run([os.path.join(bin_dir, host_name), "-devmode", "-project", project,
                            "-skipinput", "-unattended", "-shadercache-local-user"],
                           cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          creationflags=subprocess.CREATE_NO_WINDOW)
+                          creationflags=creation_flags)
