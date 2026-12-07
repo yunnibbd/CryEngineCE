@@ -321,22 +321,6 @@ def load_emsdk_environment(sdk_root, environment):
     return activated
 
 
-def load_web_build_environment(engine_path, web_build_dir, environment):
-    if sys.platform != 'win32':
-        return environment, None
-
-    compiler_root = get_cmake_cache_entry(web_build_dir, 'CRY_EMSCRIPTEN_ROOT:PATH')
-    sdk_root = find_emsdk_root(engine_path, compiler_root, environment)
-    if not sdk_root:
-        engine_web_dir = os.path.join(engine_path, 'solutions_cmake', 'web_wasm64')
-        compiler_root = get_cmake_cache_entry(engine_web_dir, 'CRY_EMSCRIPTEN_ROOT:PATH')
-        if compiler_root:
-            sdk_root = find_emsdk_root(engine_path, compiler_root, environment)
-    if sdk_root:
-        environment = load_emsdk_environment(sdk_root, environment)
-    return environment, sdk_root
-
-
 def cmd_cmake_gui(args):
     if not os.path.isfile(args.project_file):
         error_project_not_found(args.project_file)
@@ -355,14 +339,10 @@ def cmd_cmake_gui(args):
         if not all(os.path.isfile(os.path.join(engine_path, path)) for path in
                    ('CMakeLists.txt', 'Code/GameSDK/GameDll/CMakeLists.txt')):
             error_missing_engine_source()
-        web_build_dir = os.path.join(project_path, 'Builds', 'WebBuild')
-        environment, sdk_root = load_web_build_environment(engine_path, web_build_dir, os.environ.copy())
+        build_dir = os.path.join(project_path, 'Builds', 'GameSDK')
+        environment = os.environ.copy()
         environment['PROJECT_CRYENGINE_GAMESDK'] = 'ON'
-        if sdk_root:
-            open_cmake_gui(engine_path, web_build_dir, environment=environment, preset='web-wasm64')
-        else:
-            build_dir = os.path.join(project_path, 'Builds', 'GameSDK')
-            open_cmake_gui(engine_path, build_dir, environment=environment)
+        open_cmake_gui(engine_path, build_dir, environment=environment)
         return
 
     if cmakelists_dir is None:
@@ -398,8 +378,12 @@ def cmd_cmake_gui(args):
         environment = os.environ.copy()
         environment['CRYENGINE_DIR'] = engine_path.replace('\\', '/')
         environment.setdefault('CRY_WEB_COOKED_RESOURCES', cooked_resources.replace('\\', '/'))
-        web_build_dir = os.path.join(project_path, 'Builds', 'WebBuild')
-        environment, _ = load_web_build_environment(engine_path, web_build_dir, environment)
+        if sys.platform == 'win32':
+            web_build_dir = os.path.join(project_path, 'Builds', 'WebBuild')
+            compiler_root = get_cmake_cache_entry(web_build_dir, 'CRY_EMSCRIPTEN_ROOT:PATH')
+            sdk_root = find_emsdk_root(engine_path, compiler_root, environment)
+            if sdk_root:
+                environment = load_emsdk_environment(sdk_root, environment)
         open_cmake_gui(source_path, solution_path, environment=environment)
     elif solution_dir is None:
         args.buildmachine = False
@@ -408,7 +392,7 @@ def cmd_cmake_gui(args):
         open_cmake_gui(source_path, solution_path)
 
 
-def open_cmake_gui(source_dir, build_dir, cmake_path=None, environment=None, preset=None):
+def open_cmake_gui(source_dir, build_dir, cmake_path=None, environment=None):
     generator = get_cached_generator(build_dir) if build_dir else None
     if cmake_path is None:
         cmake_path = get_solution_cmake(generator)
@@ -428,8 +412,6 @@ def open_cmake_gui(source_dir, build_dir, cmake_path=None, environment=None, pre
     command = [cmake_gui_path, '-S', source_dir]
     if build_dir:
         command.extend(['-B', build_dir])
-    if preset:
-        command.append('--preset=' + preset)
     subprocess.Popen(command, cwd=source_dir, env=environment)
 
 
