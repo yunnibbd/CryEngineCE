@@ -1,0 +1,195 @@
+// Added to MobileComposition.cfx when cooking shaders for Android.
+
+Texture2DArray<float4> MobileSunShadowMask : register(t4);
+
+vtxOutWPOS LightingMobileSunVS(vtxInWPOS IN)
+{
+	return LightingMobileVS(IN);
+}
+
+pixout LightingMobileSunPS(vtxOutWPOS IN)
+{
+	int2 pixel = int2(IN.baseTC.xy * CV_ScreenSize.xy);
+	float visibility = 1.0 - MobileSunShadowMask.Load(int4(pixel, 0, 0)).x;
+	return ComputeMobileLighting(IN, visibility);
+}
+
+technique LightingMobileSun
+{
+	pass p0
+	{
+		VertexShader = LightingMobileSunVS();
+		PixelShader = LightingMobileSunPS();
+	}
+}
+
+Texture2D OceanWaveNormals : register(t4);
+Texture2D OceanFoam : register(t5);
+SamplerState ssOceanWrap : register(s1);
+float4 MobileOceanParams;
+float4 MobileOceanWind;
+float4 MobileOceanFog;
+
+pixout OceanMobilePS(vtxOutWPOS IN)
+{
+	pixout OUT = (pixout)0;
+	float3 camera = GetWorldViewPos();
+	float3 ray = IN.CamVec.xyz;
+	float rawDepth = DepthTex.Load(int3(int2(IN.baseTC.xy * CV_ScreenSize.xy), 0)).x;
+	float sceneDepth = CV_ProjRatio.y / (rawDepth - CV_ProjRatio.x);
+	float planeOffset = MobileOceanParams.x - camera.z;
+	bool underwater = planeOffset > 0.0;
+	float surfaceDepth = abs(ray.z) > 0.00001 ? planeOffset / ray.z : -1.0;
+	bool seesSurface = surfaceDepth > 0.0 && surfaceDepth < sceneDepth;
+	if (!underwater && !seesSurface)
+		discard;
+
+	float waterDepth = underwater ? (seesSurface ? surfaceDepth : sceneDepth) : sceneDepth - surfaceDepth;
+	float shoreDepth = max(0.0, (surfaceDepth - sceneDepth) * ray.z);
+	float transmittance = exp(-MobileOceanFog.w * waterDepth * length(ray));
+	// Fade the seabed out past the shallows so the terrain-to-ocean cap seam stays submerged.
+	if (!underwater)
+		transmittance *= 1.0 - smoothstep(0.0, 2.0, shoreDepth);
+	float3 scattering = MobileOceanFog.xyz * (1.0 - transmittance);
+	if (!seesSurface)
+	{
+		OUT.Color = float4(scattering, 1.0 - transmittance);
+		return OUT;
+	}
+
+	float3 surface = camera + ray * surfaceDepth;
+	float2 waveUV = surface.xy * (0.14 / max(0.25, MobileOceanParams.y));
+	float2 flow = MobileOceanWind.xy * 0.025;
+	float2 smallWaves = GetXYNormalMap(OceanWaveNormals, ssOceanWrap, waveUV + flow);
+	float2 largeWaves = GetXYNormalMap(OceanWaveNormals, ssOceanWrap, waveUV * 0.37 - flow * 0.4);
+	float3 normal = normalize(float3((smallWaves + largeWaves) * (0.12 * MobileOceanParams.z), underwater ? -1.0 : 1.0));
+	float3 direction = normalize(ray);
+	float fresnel = 0.02 + 0.98 * pow(1.0 - saturate(dot(-direction, normal)), 5.0);
+	float3 reflection = GetTextureCubeLod(EnvProbeSpecular, ssTrilinearClamp, float4(reflect(direction, normal), 1.0)).rgb;
+	float3 sunHalf = normalize(CV_SunLightDir.xyz - direction);
+	reflection += CV_SunColor.xyz * pow(saturate(dot(normal, sunHalf)), 96.0) * max(normal.z, 0.0);
+
+	float shore = (1.0 - smoothstep(0.05, 0.6, shoreDepth)) * smoothstep(0.0, 0.12, shoreDepth);
+	float foam = (!underwater && rawDepth > 0.0) ? shore * OceanFoam.Sample(ssOceanWrap, waveUV * 0.45 + flow * 0.3).r : 0.0;
+	OUT.Color.rgb = lerp(lerp(scattering, reflection, fresnel), CV_SunColor.xyz * 0.35, foam);
+	OUT.Color.a = 1.0 - transmittance * (1.0 - fresnel) * (1.0 - foam);
+	return OUT;
+}
+
+technique OceanMobile
+{
+	pass p0
+	{
+		VertexShader = LightingMobileVS();
+		PixelShader = OceanMobilePS();
+	}
+}
+
+Texture2D texMobileExposure : register(t2);
+Texture2D texMobileMeterNormals : register(t3);
+Texture2D texMobileMeterDiffuse : register(t4);
+Texture2D texMobileMeterSpecular : register(t5);
+float4 MobileExposureParams;
+float4 MobileExposureMetering; // Legacy mode, full G-buffer, adaptation blend, light unit scale
+
+float GetMobileMeterReflectance(float2 uv)
+{
+	// Sky and the micro G-buffer have no separate diffuse and specular targets.
+	if (MobileExposureMetering.y == 0.0)
+		return 0.2;
+
+	MaterialAttribsCommon material = DecodeGBuffer(
+		texMobileMeterNormals.SampleLevel(ssSceneTarget, uv, 0),
+		texMobileMeterDiffuse.SampleLevel(ssSceneTarget, uv, 0),
+		texMobileMeterSpecular.SampleLevel(ssSceneTarget, uv, 0));
+	float albedo = GetLuminance(material.Albedo);
+	return albedo > 0.0 ? max(max(albedo, GetLuminance(material.Reflectance)), 0.01) : 0.2;
+}
+
+pixout ExposureMobilePS(vtxOut IN)
+{
+	pixout OUT = (pixout)0;
+	const int sampleGridSize = 8;
+	float logLuminance = 0.0;
+	const bool legacy = MobileExposureMetering.x != 0.0;
+	// Meter the whole HDR frame with one low-resolution pass.
+	for (int y = 0; y < sampleGridSize; ++y)
+	{
+		for (int x = 0; x < sampleGridSize; ++x)
+		{
+			float2 uv = (float2(x, y) + 0.5) / sampleGridSize;
+			float3 color = texSceneTarget.SampleLevel(ssSceneTarget, uv, 0).rgb;
+			float luminance = all(isfinite(color)) ? max(GetLuminance(color), 0.0) : 0.0;
+			if (!legacy)
+				luminance *= PI / GetMobileMeterReflectance(uv);
+			logLuminance += log2(luminance + 1e-6);
+		}
+	}
+	float mean = exp2(logLuminance / (sampleGridSize * sampleGridSize));
+	float exposure;
+	if (legacy)
+	{
+		float sceneKey = 1.03 - 2.0 / (2.0 + log2(mean + 1.0));
+		exposure = clamp(sceneKey / mean, MobileExposureParams.y, MobileExposureParams.z);
+	}
+	else
+	{
+		float illuminance = mean * MobileExposureMetering.w;
+		float ev100 = log2(illuminance * (100.0 / 330.0));
+		ev100 -= (clamp(log10(illuminance + 1.0), 0.1, 5.2) - 3.0) * 0.5 * MobileExposureParams.z;
+		ev100 = clamp(ev100, MobileExposureParams.x, MobileExposureParams.y);
+		exposure = (MobileExposureMetering.w / 1.2) * exp2(-ev100);
+	}
+	float blend = MobileExposureMetering.z;
+	OUT.Color.x = blend >= 1.0 ? exposure : lerp(texMobileExposure.Load(int3(0, 0, 0)).x, exposure, blend);
+	return OUT;
+}
+
+technique ExposureMobile
+{
+	pass p0
+	{
+		VertexShader = TonemappingMobileVS();
+		PixelShader = ExposureMobilePS();
+	}
+}
+
+float4 MobileHDRFilmCurve;
+float4 MobileHDRColorBalance;
+
+pixout TonemappingMobileAndroidPS(vtxOut IN)
+{
+	pixout OUT = (pixout)0;
+
+	float3 col = GetTexture2D(texSceneTarget, ssSceneTarget, IN.baseTC.xy).rgb;
+
+	col *= texMobileExposure.Load(int3(0, 0, 0)).x;
+
+	// Apply vignette
+	col *= GetTexture2D(texVignettingMap, ssVignettingMap, IN.baseTC.xy).x;
+
+	float luminance = GetLuminance(col);
+	col = (luminance + MobileHDRColorBalance.a * (col - luminance)) * MobileHDRColorBalance.rgb;
+
+	// Use the same white-point-normalized Hable curve as HDRPostProcess.
+	float4 color = float4(max(col, 0.0), MobileHDRFilmCurve.w);
+	float shoulder = 0.22 * MobileHDRFilmCurve.x;
+	float linearStrength = 0.3 * MobileHDRFilmCurve.y;
+	float toe = 0.01 * MobileHDRFilmCurve.z;
+	float4 mapped = (color * (shoulder * color + 0.1 * linearStrength) + 0.2 * toe)
+	                / (color * (shoulder * color + linearStrength) + 0.06) - toe / 0.3;
+
+	OUT.Color.rgb = LinearToSRGB(mapped.rgb / max(mapped.w, 1e-6));
+	OUT.Color.a = 1.0;
+
+	return OUT;
+}
+
+technique TonemappingMobileAndroid
+{
+  pass p0
+  {
+    VertexShader = TonemappingMobileVS();
+    PixelShader  = TonemappingMobileAndroidPS();
+  }
+}

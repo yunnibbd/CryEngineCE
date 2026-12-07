@@ -464,6 +464,7 @@ typedef void* PIXELFORMATDESCRIPTOR;
 
 #endif
 
+#if !CRY_PLATFORM_ANDROID
 inline constexpr size_t GetPlatformVersion()
 {
 	#if CRY_PLATFORM_WEB
@@ -481,3 +482,4 @@ inline constexpr const char* GetPlatformDescription()
 	return "Linux";
 	#endif
 }
+#endif

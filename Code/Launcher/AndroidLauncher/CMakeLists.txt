@@ -20,6 +20,22 @@ set( SOURCE_FILES_JAVA
 )
 source_group("Java Files" FILES ${SOURCE_FILES_JAVA})
 
+if(ANDROID AND CRY_ANDROID_NDK_BUILD)
+	set(THIS_PROJECT AndroidLauncher)
+	add_library(AndroidLauncher SHARED
+		Main.cpp
+		"${CRYENGINE_DIR}/Code/Tools/SDLExtension/src/jni/SDLExt_android_init.c"
+	)
+	set_solution_folder("Launcher" AndroidLauncher)
+	SET_PLATFORM_TARGET_PROPERTIES(AndroidLauncher)
+	target_compile_definitions(AndroidLauncher PRIVATE CRY_IS_APPLICATION CRY_IS_MONOLITHIC_BUILD CRY_ANDROID_APK _LIB)
+	wrap_whole_archive(AndroidLauncher WRAPPED_MODULES MODULES)
+	wrap_whole_archive(AndroidLauncher WRAPPED_GAME_MODULES GAME_MODULES)
+	target_link_libraries(AndroidLauncher PRIVATE ${WRAPPED_MODULES} ${WRAPPED_GAME_MODULES} SDL2 SDLExt android log dl)
+	include("${CMAKE_CURRENT_LIST_DIR}/AndroidPackage.cmake")
+	return()
+endif()
+
 if(ANDROID)
 
 	set( CFilesForAndroidLauncher_SOURCES

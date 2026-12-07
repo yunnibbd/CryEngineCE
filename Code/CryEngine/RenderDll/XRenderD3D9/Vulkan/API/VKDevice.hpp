@@ -166,7 +166,7 @@ private:
 	struct ReleaseInfo
 	{
 		THash      hHash;
-		UINT32     bFlags;
+		uint32     bFlags;
 		UINT64     fenceValues[CMDQUEUE_NUM];
 	};
 

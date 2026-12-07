@@ -329,7 +329,7 @@ CDeviceGraphicsPSOPtr CDeviceObjectFactory::CreateGraphicsPSO(const CDeviceGraph
 		pPso = CreateGraphicsPSOImpl(psoDesc);
 		m_GraphicsPsoCache.emplace(psoDesc, pPso);
 
-		if (!pPso->IsValid())
+		if (!pPso->IsValid() && pPso->CanRetryInitialization())
 			m_InvalidGraphicsPsos.emplace(psoDesc, pPso);
 	}
 
@@ -355,7 +355,7 @@ CDeviceComputePSOPtr CDeviceObjectFactory::CreateComputePSO(const CDeviceCompute
 		pPso = CreateComputePSOImpl(psoDesc);
 		m_ComputePsoCache.emplace(psoDesc, pPso);
 
-		if (!pPso->IsValid())
+		if (!pPso->IsValid() && pPso->CanRetryInitialization())
 			m_InvalidComputePsos.emplace(psoDesc, pPso);
 	}
 

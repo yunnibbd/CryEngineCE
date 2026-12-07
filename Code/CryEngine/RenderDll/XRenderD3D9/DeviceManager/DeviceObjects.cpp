@@ -629,7 +629,8 @@ void CDeviceObjectFactory::ReloadPipelineStates(int currentFrameID)
 			switch (result)
 			{
 			case CDeviceGraphicsPSO::EInitResult::Failure:
-				m_InvalidGraphicsPsos.emplace(itCurrentPSO->first, itCurrentPSO->second);
+				if (itCurrentPSO->second->CanRetryInitialization())
+					m_InvalidGraphicsPsos.emplace(itCurrentPSO->first, itCurrentPSO->second);
 				break;
 			case CDeviceGraphicsPSO::EInitResult::ErrorShadersAndTopologyCombination:
 				m_GraphicsPsoCache.erase(itCurrentPSO);
@@ -645,7 +646,7 @@ void CDeviceObjectFactory::ReloadPipelineStates(int currentFrameID)
 		auto itCurrentPSO = it++;
 		const bool success = itCurrentPSO->second->Init(itCurrentPSO->first);
 
-		if (!success)
+		if (!success && itCurrentPSO->second->CanRetryInitialization())
 			m_InvalidComputePsos.emplace(itCurrentPSO->first, itCurrentPSO->second);
 	}
 }
@@ -659,14 +660,14 @@ void CDeviceObjectFactory::UpdatePipelineStates()
 		auto itCurrentPSO = it++;
 		auto pPso = itCurrentPSO->second.lock();
 
-		if (!pPso)
+		if (!pPso || !pPso->CanRetryInitialization())
 		{
 			m_InvalidGraphicsPsos.erase(itCurrentPSO);
 		}
 		else
 		{
 			const CDeviceGraphicsPSO::EInitResult result = pPso->Init(itCurrentPSO->first);
-			if (result != CDeviceGraphicsPSO::EInitResult::Failure)
+			if (result != CDeviceGraphicsPSO::EInitResult::Failure || !pPso->CanRetryInitialization())
 			{
 				if (result == CDeviceGraphicsPSO::EInitResult::ErrorShadersAndTopologyCombination)
 				{
@@ -687,7 +688,7 @@ void CDeviceObjectFactory::UpdatePipelineStates()
 		auto itCurrentPSO = it++;
 		auto pPso = itCurrentPSO->second.lock();
 
-		if (!pPso || pPso->Init(itCurrentPSO->first))
+		if (!pPso || !pPso->CanRetryInitialization() || pPso->Init(itCurrentPSO->first))
 			m_InvalidComputePsos.erase(itCurrentPSO);
 	}
 }

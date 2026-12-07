@@ -20,6 +20,16 @@ static FOURCC FOURCC_SHADERBIN = MAKEFOURCC('F', 'X', 'B', '0');
 namespace
 {
 static std::vector<SFXParam> s_tempFXParams;
+
+#if CRY_PLATFORM_ANDROID
+bool ShaderParamCacheMatchesFragments(const SParamCacheInfo& cache, uint32 fragmentCount)
+{
+	return std::all_of(cache.m_AffectedFuncs.begin(), cache.m_AffectedFuncs.end(), [fragmentCount](int32 index)
+	{
+		return index >= 0 && static_cast<uint32>(index) < fragmentCount;
+	});
+}
+#endif
 }
 
 SShaderBin SShaderBin::s_Root;
@@ -2683,6 +2693,11 @@ bool CShaderManBin::ParseBinFX_Technique_Pass_GenerateShaderData(CParserBin& Par
 	SCodeFragment* pFunc = &Parser.m_CodeFragments[nNum];
 	SShaderBin* pBin = Parser.m_pCurBinShader;
 	SParamCacheInfo* pCache = GetParamInfo(pBin, pFunc->m_dwName, Parser.m_pCurShader->m_nMaskGenFX);
+#if CRY_PLATFORM_ANDROID
+	// The Windows shader host can expand a different set of fragments for the same entry point.
+	if (pCache && !ShaderParamCacheMatchesFragments(*pCache, Parser.m_CodeFragments.size()))
+		pCache = nullptr;
+#endif
 	if (pCache)
 	{
 		AffectedFragments.SetUse(0);
@@ -4203,6 +4218,10 @@ SShaderTexSlots* CShaderManBin::GetTextureSlots(CParserBin& Parser, SShaderBin* 
 
 			// get the cached info for the entry func
 			SParamCacheInfo* pCache = GetParamInfo(pBin, dwEntryFuncName, ef->m_nMaskGenFX);
+#if CRY_PLATFORM_ANDROID
+			if (pCache && !ShaderParamCacheMatchesFragments(*pCache, Parser.m_CodeFragments.size()))
+				pCache = nullptr;
+#endif
 
 			if (pCache)
 			{

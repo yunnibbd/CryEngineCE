@@ -31,7 +31,7 @@ vtxOutWPOS LightingMobileVS(vtxInWPOS IN)
   return OUT;
 }
 
-pixout LightingMobilePS(vtxOutWPOS IN)
+pixout ComputeMobileLighting(vtxOutWPOS IN, float sunVisibility)
 {
 	pixout OUT = (pixout)0;
 	
@@ -102,7 +102,7 @@ pixout LightingMobilePS(vtxOutWPOS IN)
 
 	// Sun
 	{
-		float NdotL = saturate(dot(attribs.NormalWorld, CV_SunLightDir.xyz));
+		float NdotL = saturate(dot(attribs.NormalWorld, CV_SunLightDir.xyz)) * sunVisibility;
 		diffuseAcc += NdotL * CV_SunColor.xyz;
 		specularAcc += SpecularBRDF(attribs.NormalWorld, viewVec, CV_SunLightDir.xyz, attribs.Smoothness, attribs.Reflectance) * NdotL * CV_SunColor.xyz * CV_SunColor.w;
 	}
@@ -154,6 +154,11 @@ pixout LightingMobilePS(vtxOutWPOS IN)
 	OUT.Color = float4(specularAcc + diffuseAcc * attribs.Albedo, 1);
 	
 	return OUT;
+}
+
+pixout LightingMobilePS(vtxOutWPOS IN)
+{
+	return ComputeMobileLighting(IN, 1.0);
 }
 
 technique LightingMobile

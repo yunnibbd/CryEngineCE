@@ -62,6 +62,11 @@ public:
 		m_asyncQueue.FlushNextPresent();
 		VK_ASSERT(!IsPresentScheduled(), "Flush didn't dry out all outstanding Present() calls!");
 
+#if CRY_PLATFORM_ANDROID
+		if (NeedsNewSurface())
+			return m_nCurrentBackBufferIndex = InvalidBackBufferIndex;
+#endif
+
 		auto* const pFence = m_presentFence.GetFence();
 		VkSemaphore Semaphore = pFence->second[m_semaphoreIndex++ % pFence->second.size()];
 		const VkResult result = vkAcquireNextImageKHR(m_pDevice->GetVkDevice(), m_KHRSwapChain, ~0ULL, Semaphore, VK_NULL_HANDLE, &m_nCurrentBackBufferIndex);
@@ -69,6 +74,13 @@ public:
 		if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
 		{
 			m_nCurrentBackBufferIndex = InvalidBackBufferIndex;
+#if CRY_PLATFORM_ANDROID
+			if (result == VK_ERROR_SURFACE_LOST_KHR)
+			{
+				m_surfaceLost = true;
+				return m_nCurrentBackBufferIndex;
+			}
+#endif
 			m_needsResize = result == VK_ERROR_OUT_OF_DATE_KHR;
 			VK_ASSERT(m_needsResize, "vkAcquireNextImageKHR failed: %d", result);
 			return m_nCurrentBackBufferIndex;
@@ -88,6 +100,9 @@ public:
 		return index == InvalidBackBufferIndex ? nullptr : &m_BackBuffers[index];
 	}
 	bool NeedsResize() const;
+#if CRY_PLATFORM_ANDROID
+	bool NeedsNewSurface() const { return m_surfaceLost || GetLastPresentReturnValue() == VK_ERROR_SURFACE_LOST_KHR; }
+#endif
 
 	ILINE bool IsPresentScheduled() const
 	{
@@ -113,6 +128,13 @@ public:
 	void    VerifyBufferCounters();
 	void    ForfeitBuffers();
 	void    FlushAndWaitForBuffers();
+#if CRY_PLATFORM_ANDROID
+	void    DiscardSwapChain()
+	{
+		if (m_KHRSwapChain != VK_NULL_HANDLE)
+			DiscardRetiredSwapChain();
+	}
+#endif
 
 private:
 	void DiscardRetiredSwapChain();
@@ -127,6 +149,9 @@ private:
 	mutable bool             m_bChangedBackBufferIndex;
 	mutable bool             m_needsResize = false;
 	mutable bool             m_suboptimal = false;
+#if CRY_PLATFORM_ANDROID
+	mutable bool             m_surfaceLost = false;
+#endif
 	mutable uint32_t         m_nCurrentBackBufferIndex;
 	mutable uint32_t         m_semaphoreIndex = 0;
 

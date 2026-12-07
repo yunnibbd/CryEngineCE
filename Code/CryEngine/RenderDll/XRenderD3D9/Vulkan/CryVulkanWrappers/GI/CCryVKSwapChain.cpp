@@ -10,6 +10,30 @@
 #if USE_SDL2 && (CRY_PLATFORM_ANDROID || CRY_PLATFORM_IOS || CRY_PLATFORM_LINUX)
 #include <SDL_syswm.h>
 #endif
+#if CRY_PLATFORM_ANDROID
+#include <SDL_system.h>
+#include <android/native_window_jni.h>
+
+namespace
+{
+ANativeWindow* AcquireAndroidNativeWindow()
+{
+	auto* env = static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
+	auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if (!env || !activity)
+		return nullptr;
+
+	jclass activityClass = env->GetObjectClass(activity);
+	jmethodID getSurface = env->GetStaticMethodID(activityClass, "getNativeSurface", "()Landroid/view/Surface;");
+	jobject surface = env->CallStaticObjectMethod(activityClass, getSurface);
+	ANativeWindow* window = surface ? ANativeWindow_fromSurface(env, surface) : nullptr;
+	env->DeleteLocalRef(surface);
+	env->DeleteLocalRef(activityClass);
+	env->DeleteLocalRef(activity);
+	return window;
+}
+}
+#endif
 
 _smart_ptr<CCryVKSwapChain> CCryVKSwapChain::Create(_smart_ptr<NCryVulkan::CDevice> pDevice, CONST DXGI_SWAP_CHAIN_DESC* pDesc)
 {
@@ -104,6 +128,10 @@ CCryVKSwapChain::~CCryVKSwapChain()
 {
 	VK_FUNC_LOG();
 
+#if CRY_PLATFORM_ANDROID
+	m_pVKSwapChain->FlushAndWaitForBuffers();
+	m_pVKSwapChain = nullptr;
+#endif
 	gcpRendD3D.DevInfo().Factory()->GetVkInstance()->DestroySurface(m_Surface);
 }
 
@@ -138,6 +166,21 @@ NCryVulkan::CImageResource* CCryVKSwapChain::GetVKBuffer(UINT Buffer) const
 	return pResource;
 }
 
+#if CRY_PLATFORM_ANDROID
+bool CCryVKSwapChain::NeedsResize() const
+{
+	if (m_Surface == VK_NULL_HANDLE || m_pVKSwapChain->NeedsNewSurface())
+	{
+		ANativeWindow* window = AcquireAndroidNativeWindow();
+		if (!window)
+			return false;
+		ANativeWindow_release(window);
+		return true;
+	}
+	return m_pVKSwapChain->NeedsResize();
+}
+#endif
+
 HRESULT STDMETHODCALLTYPE CCryVKSwapChain::ResizeBuffers(
   UINT BufferCount,
   UINT Width,
@@ -166,12 +209,45 @@ HRESULT STDMETHODCALLTYPE CCryVKSwapChain::ResizeBuffers(
 	auto& commandQueue = pVKDevice->GetScheduler().GetCommandListPool(CMDQUEUE_GRAPHICS);
 	VkPhysicalDevice physicalDevice = commandQueue.GetDevice()->GetPhysicalDeviceInfo()->device;
 
+#if CRY_PLATFORM_ANDROID
+	VkSurfaceKHR surface = m_Surface;
+	NCryVulkan::CSwapChain* previous = m_pVKSwapChain.get();
+	auto* instance = gcpRendD3D.DevInfo().Factory()->GetVkInstance();
+	if (surface == VK_NULL_HANDLE || previous->NeedsNewSurface())
+	{
+		ANativeWindow* window = AcquireAndroidNativeWindow();
+		if (!window)
+			return S_FALSE;
+
+		previous->FlushAndWaitForBuffers();
+		previous->DiscardSwapChain();
+		instance->DestroySurface(surface);
+		m_Surface = VK_NULL_HANDLE;
+		m_Desc.BufferCount = 0;
+
+		NCryVulkan::SSurfaceCreationInfo surfaceInfo = {};
+		surfaceInfo.pWindow = reinterpret_cast<SDL_Window*>(Desc.OutputWindow);
+		surfaceInfo.pNativeWindow = window;
+		const VkResult result = instance->CreateSurface(surfaceInfo, &surface);
+		ANativeWindow_release(window);
+		if (result != VK_SUCCESS)
+			return S_FALSE;
+		previous = nullptr;
+	}
+	VkPresentModeKHR presentMode = GetPresentMode(physicalDevice, surface, Desc.SwapEffect, m_bVSync);
+	if (previous)
+		previous->FlushAndWaitForBuffers();
+	_smart_ptr<NCryVulkan::CSwapChain> pVKSwapChain = NCryVulkan::CSwapChain::Create(commandQueue, previous,
+		Desc.BufferCount, Desc.BufferDesc.Width, Desc.BufferDesc.Height, surface, NCryVulkan::DXGIFormatToVKFormat(Desc.BufferDesc.Format),
+		presentMode, NCryVulkan::DXGIUsagetoVkUsage((DXGI_USAGE)Desc.BufferUsage));
+#else
 	VkPresentModeKHR presentMode = GetPresentMode(physicalDevice, m_Surface, Desc.SwapEffect, m_bVSync);
 
 	m_pVKSwapChain->FlushAndWaitForBuffers();
 	_smart_ptr<NCryVulkan::CSwapChain> pVKSwapChain = NCryVulkan::CSwapChain::Create(commandQueue, m_pVKSwapChain.get(),
 		Desc.BufferCount, Desc.BufferDesc.Width, Desc.BufferDesc.Height, m_pVKSwapChain->GetKHRSurface(), NCryVulkan::DXGIFormatToVKFormat(Desc.BufferDesc.Format),
 		presentMode, NCryVulkan::DXGIUsagetoVkUsage((DXGI_USAGE)Desc.BufferUsage));
+#endif
 
 	if (pVKSwapChain)
 	{
@@ -184,11 +260,18 @@ HRESULT STDMETHODCALLTYPE CCryVKSwapChain::ResizeBuffers(
 		Desc.BufferCount = pVKSwapChain->GetBackBufferCount();
 
 		m_pVKSwapChain = std::move(pVKSwapChain);
+#if CRY_PLATFORM_ANDROID
+		m_Surface = surface;
+#endif
 		m_Desc = Desc;
 
 		return S_OK;
 	}
 
+#if CRY_PLATFORM_ANDROID
+	if (surface != m_Surface)
+		instance->DestroySurface(surface);
+#endif
 	m_Desc.BufferCount = m_pVKSwapChain->GetBackBufferCount();
 	return S_FALSE;
 }

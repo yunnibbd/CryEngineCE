@@ -1,3 +1,18 @@
+set(lua_gc_source "${SDK_DIR}/Lua/src/lgc.c")
+if(CRY_ANDROID_NDK_BUILD)
+	# Lua stores characters after the TString header. Bionic's fortified
+	# strchr sees the header's size rather than the full string allocation.
+	set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${lua_gc_source}")
+	file(READ "${lua_gc_source}" lua_gc_contents)
+	string(REGEX REPLACE
+		"weakkey = \\(strchr\\(svalue\\(mode\\), 'k'\\) != NULL\\);[\r\n ]+weakvalue = \\(strchr\\(svalue\\(mode\\), 'v'\\) != NULL\\);"
+		"const char *flags = svalue(mode);\n    size_t flag;\n    for (flag = 0; flag < tsvalue(mode)->len && flags[flag]; ++flag) {\n      weakkey |= flags[flag] == 'k';\n      weakvalue |= flags[flag] == 'v';\n    }"
+		lua_gc_contents "${lua_gc_contents}")
+	set(lua_gc_source "${CMAKE_CURRENT_BINARY_DIR}/lgc.c")
+	file(GENERATE OUTPUT "${lua_gc_source}" CONTENT "${lua_gc_contents}")
+	set_source_files_properties("${lua_gc_source}" PROPERTIES GENERATED TRUE)
+endif()
+
 start_sources()
 sources_platform(ALL)
 add_sources("NoUberFile"
@@ -12,7 +27,7 @@ add_sources("NoUberFile"
 		"${SDK_DIR}/Lua/src/ldo.c"
 		"${SDK_DIR}/Lua/src/ldump.c"
 		"${SDK_DIR}/Lua/src/lfunc.c"
-		"${SDK_DIR}/Lua/src/lgc.c"
+		"${lua_gc_source}"
 		"${SDK_DIR}/Lua/src/linit.c"
 		"${SDK_DIR}/Lua/src/liolib.c"
 		"${SDK_DIR}/Lua/src/llex.c"
@@ -70,8 +85,11 @@ end_sources()
 
 CryEngineStaticModule(lua SOLUTION_FOLDER "Libs")
 target_include_directories(${THIS_PROJECT} INTERFACE "${SDK_DIR}/Lua/src" )
-if (WEB OR MACOS)
+if (WEB OR MACOS OR CRY_ANDROID_NDK_BUILD)
 	target_compile_options(${THIS_PROJECT} PRIVATE -fms-extensions)
+endif()
+if(CRY_ANDROID_NDK_BUILD)
+	target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/Lua/src")
 endif()
 
 if (WINDOWS)

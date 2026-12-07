@@ -28,10 +28,15 @@ const char* CryGetUserStoragePath()
 // Get path to project root. i.e. assets are stored in a sub folder here
 const char* CryGetProjectStoragePath()
 {
+#if defined(CRY_ANDROID_APK)
+	extern const char* g_androidPakPath;
+	return g_androidPakPath;
+#else
 	// For now assume the assets are directly on the external storage. Not even in a CE sub folder.
 	// They should move to a folder that is persistent to the application but hidden away to the user
 	// i.e. Cry::JNI::JNI_GetFilesDirectory();
 	return Cry::JNI::JNI_GetExternalStorageDirectory();
+#endif
 }
 
 #include <dlfcn.h>

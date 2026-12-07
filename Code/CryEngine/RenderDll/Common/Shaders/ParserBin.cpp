@@ -3161,36 +3161,40 @@ void CParserBin::SetupFeatureDefines()
 	RemoveMacro(CParserBin::GetCRC32("FEATURE_SVO_GI"), m_StaticMacros);
 
 	uint32 nEnable[1] = { eT_1 };
-#if defined(MESH_TESSELLATION)
-	if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_DURANGO | SF_ORBIS | SF_VULKAN))
+	bool useDesktopFeatures = true;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN
+	// The Android packaging cook runs on Windows with the mobile shader feature set.
+	if (m_nPlatform == SF_VULKAN && gRenDev->IsShaderCacheGenMode() &&
+	    gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "shadercache-android-vulkan"))
 	{
-		AddMacro(CParserBin::GetCRC32("FEATURE_MESH_TESSELLATION"), nEnable, 1, 0, m_StaticMacros);
+		useDesktopFeatures = false;
+		if (m_bShaderCacheGen)
+			CryLogAlways("Using Android Vulkan shader features");
 	}
+#endif
+	if (useDesktopFeatures)
+	{
+#if defined(MESH_TESSELLATION)
+		if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_DURANGO | SF_ORBIS | SF_VULKAN))
+			AddMacro(CParserBin::GetCRC32("FEATURE_MESH_TESSELLATION"), nEnable, 1, 0, m_StaticMacros);
 #endif
 
 #if defined(FEATURE_DEFERRED_SHADING_SELF_SHADOWS)
-	if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_VULKAN))
-	{
-		AddMacro(CParserBin::GetCRC32("FEATURE_SELF_SHADOWS"), nEnable, 1, 0, m_StaticMacros);
-	}
+		if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_VULKAN))
+			AddMacro(CParserBin::GetCRC32("FEATURE_SELF_SHADOWS"), nEnable, 1, 0, m_StaticMacros);
 #endif
 
 #if defined(PARTICLES_TESSELLATION)
-	if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_DURANGO | SF_ORBIS |  SF_VULKAN))
-	{
-		AddMacro(CParserBin::GetCRC32("FEATURE_PARTICLES_TESSELLATION"), nEnable, 1, 0, m_StaticMacros);
-	}
+		if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_DURANGO | SF_ORBIS | SF_VULKAN))
+			AddMacro(CParserBin::GetCRC32("FEATURE_PARTICLES_TESSELLATION"), nEnable, 1, 0, m_StaticMacros);
 #endif
-
-	if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_ORBIS | SF_DURANGO | SF_VULKAN))
-	{
-		AddMacro(CParserBin::GetCRC32("FEATURE_GEOMETRY_SHADERS"), nEnable, 1, 0, m_StaticMacros);
-	}
 
 #if defined(FEATURE_SVO_GI)
-	if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_ORBIS | SF_DURANGO | SF_VULKAN))
-	{
-		AddMacro(CParserBin::GetCRC32("FEATURE_SVO_GI"), nEnable, 1, 0, m_StaticMacros);
-	}
+		if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_ORBIS | SF_DURANGO | SF_VULKAN))
+			AddMacro(CParserBin::GetCRC32("FEATURE_SVO_GI"), nEnable, 1, 0, m_StaticMacros);
 #endif
+	}
+
+	if (m_nPlatform & (SF_D3D11 | SF_D3D12 | SF_ORBIS | SF_DURANGO | SF_VULKAN))
+		AddMacro(CParserBin::GetCRC32("FEATURE_GEOMETRY_SHADERS"), nEnable, 1, 0, m_StaticMacros);
 }

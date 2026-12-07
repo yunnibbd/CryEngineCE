@@ -199,7 +199,10 @@ VkResult CInstance::CreateSurface(const SSurfaceCreationInfo& info, VkSurfaceKHR
 
 void CInstance::DestroySurface(VkSurfaceKHR surface)
 {
-	
+#if CRY_PLATFORM_ANDROID
+	if (surface != VK_NULL_HANDLE)
+		vkDestroySurfaceKHR(m_instanceHandle, surface, nullptr);
+#endif
 }
 
 bool CInstance::Initialize(const char* appName, uint32_t appVersion, const char* engineName, uint32_t engineVersion)

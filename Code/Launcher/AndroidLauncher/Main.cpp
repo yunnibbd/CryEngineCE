@@ -22,6 +22,7 @@
 #include <sys/prctl.h>
 #include <dlfcn.h>
 
+#if !defined(CRY_ANDROID_APK)
 bool GetDefaultThreadStackSize(size_t* pStackSize)
 {
 	pthread_attr_t kDefAttr;
@@ -60,6 +61,8 @@ bool IncreaseResourceMaxLimit(int iResource, rlim_t uMax)
 
 	return true;
 }
+
+#endif
 
 size_t fopenwrapper_basedir_maxsize = MAX_PATH;
 namespace { char fopenwrapper_basedir_buffer[MAX_PATH] = ""; }
@@ -143,6 +146,16 @@ int _main(int argc, char **argv)
 	}
 	atexit(SDL_Quit);
 
+#if defined(CRY_ANDROID_APK)
+	if (argc < 2 || chdir(argv[1]) != 0)
+	{
+		LOGE("Could not open the installed project directory");
+		return EXIT_FAILURE;
+	}
+	g_androidPakPath = argv[1];
+	cry_strcpy(fopenwrapper_basedir_buffer, g_androidPakPath);
+	LOGI("Starting CryEngine in %s", g_androidPakPath);
+#else
 	char absPath[MAX_PATH];
 	memset(absPath, 0, sizeof(char)* MAX_PATH);
 
@@ -190,9 +203,12 @@ int _main(int argc, char **argv)
 	if (!IncreaseResourceMaxLimit(RLIMIT_CORE, RLIM_INFINITY) || !GetDefaultThreadStackSize(&uDefStackSize) ||
 		!IncreaseResourceMaxLimit(RLIMIT_STACK, RLIM_INFINITY*uDefStackSize))
 		RunGame_EXIT(1);
+#endif
 
 	SSystemInitParams startupParams;
-	memset(&startupParams, 0, sizeof(SSystemInitParams));
+#if defined(CRY_ANDROID_APK)
+	cry_strcpy(startupParams.szSystemCmdLine, "AndroidLauncher -project game.cryproject");
+#endif
 
 #if CAPTURE_REPLAY_LOG
 	// Since Android doesn't support native command line argument, please
@@ -207,7 +223,7 @@ int _main(int argc, char **argv)
 	startupParams.pPrintSync = &g_androidPrintSink;
 #endif
 
-#if !defined(_LIB)
+#if !defined(_LIB) && !defined(CRY_ANDROID_APK)
 	SetModulePath((strcmp(absPath, "/") == 0) ? "" : absPath);
 #endif
 
@@ -223,10 +239,9 @@ int _main(int argc, char **argv)
 /**
  * Entry point when running in SDL framework.
  */
-extern "C" int SDL_main(int argc, char* argv[])
+extern "C" DLL_EXPORT int SDL_main(int argc, char* argv[])
 {
-	_main(0, NULL);
-	return 0;
+	return _main(argc, argv);
 }
 
 // vim:sw=4:ts=4:si:noet

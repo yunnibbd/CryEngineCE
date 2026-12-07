@@ -41,7 +41,7 @@
 		#define VK_DEFINE_TYPE_GUID(_CLASS, _TYPE, _D0, _W0, _W1, _B0, _B1, _B2, _B3, _B4, _B5, _B6, _B7) \
 				  _CLASS __declspec(uuid(VK_GUID_STRING(_D0, _W0, _W1, _B0, _B1, _B2, _B3, _B4, _B5, _B6, _B7))) _TYPE;
 	#endif
-#elif CRY_PLATFORM_LINUX
+#elif CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID
 	enum ECryGUID
 	{
 		ID3D11Texture1D__GUID,

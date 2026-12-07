@@ -32,6 +32,9 @@ EShaderStage SDeviceObjectHelpers::GetShaderInstanceInfo(THwShaderInfo& result, 
 		CRY_ASSERT(eHWSC_Compute  == (&shaderPass.m_CShader - &shaderPass.m_VShader));
 
 		EShaderStage validShaderStages = EShaderStage_None;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		bool missingShaderStage = false;
+#endif
 
 		for (EHWShaderClass shaderStage = eHWSC_Vertex; shaderStage < eHWSC_Num; shaderStage = EHWShaderClass(shaderStage + 1))
 		{
@@ -89,17 +92,30 @@ EShaderStage SDeviceObjectHelpers::GetShaderInstanceInfo(THwShaderInfo& result, 
 					}
 					else if (pendingShader)
 					{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+						*pendingShader |= pInstance->IsAsyncCompiling();
+#else
 						*pendingShader = pInstance->IsAsyncCompiling();
+#endif
 					}
 				}
 
 				if (!isShaderValid)
 				{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+					// Capture requests for every missing stage in the offline Android cache.
+					missingShaderStage = true;
+#else
 					return EShaderStage_None;
+#endif
 				}
 			}
 		}
 
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		if (missingShaderStage)
+			return EShaderStage_None;
+#endif
 		return validShaderStages;
 	}
 

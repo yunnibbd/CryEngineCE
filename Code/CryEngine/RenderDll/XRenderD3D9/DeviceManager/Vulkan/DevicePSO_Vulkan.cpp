@@ -47,6 +47,9 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 {
 	m_isValid = false;
 	m_updateCount++;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	m_canRetryInitialization = psoDesc.m_pResourceLayout != nullptr && psoDesc.m_pShader != nullptr;
+#endif
 
 	if (psoDesc.m_pResourceLayout == nullptr || psoDesc.m_pShader == nullptr)
 		return EInitResult::Failure;
@@ -55,11 +58,23 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 	UPipelineState customPipelineState[] = { resourceLayoutHash, resourceLayoutHash, resourceLayoutHash, resourceLayoutHash, resourceLayoutHash, resourceLayoutHash };
 
 	SDeviceObjectHelpers::THwShaderInfo hwShaders;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	bool pendingShader = false;
+	bool* const pPendingShader = &pendingShader;
+#else
+	constexpr bool* pPendingShader = nullptr;
+#endif
 	EShaderStage validShaderStages = SDeviceObjectHelpers::GetShaderInstanceInfo(hwShaders, psoDesc.m_pShader, psoDesc.m_technique, 
-		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, psoDesc.m_ShaderFlags_MDV, customPipelineState, psoDesc.m_bAllowTesselation);
+		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, psoDesc.m_ShaderFlags_MDV, customPipelineState, psoDesc.m_bAllowTesselation, pPendingShader);
 
 	if (validShaderStages == EShaderStage_None)
+	{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		// An absent cooked shader can become available on an explicit shader reload.
+		m_canRetryInitialization = pendingShader || CRendererCVars::CV_r_shadersAllowCompilation != 0;
+#endif
 		return EInitResult::Failure;
+	}
 
 	// Vertex shader is required, both tessellation shaders should be used or omitted.
 	if (hwShaders[eHWSC_Vertex].pHwShader == nullptr || (!(hwShaders[eHWSC_Domain].pHwShader == nullptr && hwShaders[eHWSC_Hull].pHwShader == nullptr) && !(hwShaders[eHWSC_Domain].pHwShader != nullptr && hwShaders[eHWSC_Hull].pHwShader != nullptr)))
@@ -511,7 +526,25 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 	VkResult result = vkCreateGraphicsPipelines(m_pDevice->GetVkDevice(), m_pDevice->GetVkPipelineCache(), 1, &graphicsPipelineCreateInfo, nullptr, &m_pipeline);
 
 	if (result != VK_SUCCESS)
+	{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		m_canRetryInitialization = result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
+		if (!m_canRetryInitialization)
+		{
+			const auto* pVS = hwShaders[eHWSC_Vertex].pHwShader;
+			const auto* pPS = hwShaders[eHWSC_Pixel].pHwShader;
+			const auto* pVSInstance = reinterpret_cast<const CHWShader_D3D::SHWSInstance*>(hwShaders[eHWSC_Vertex].pHwShaderInstance);
+			const auto* pPSInstance = reinterpret_cast<const CHWShader_D3D::SHWSInstance*>(hwShaders[eHWSC_Pixel].pHwShaderInstance);
+			CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING,
+			           "Android Vulkan graphics pipeline creation failed for %s (VS %s/%08x, PS %s/%08x, %u stages, %u vertex attributes, %u color attachments, VkResult %d)",
+			           psoDesc.m_pShader->GetName(), pVS ? pVS->m_EntryFunc.c_str() : "none", pVSInstance ? pVSInstance->m_DeviceObjectID : 0,
+			           pPS ? pPS->m_EntryFunc.c_str() : "none", pPSInstance ? pPSInstance->m_DeviceObjectID : 0,
+			           static_cast<unsigned>(validShaderCount), static_cast<unsigned>(vertexInputStateCreateInfo.vertexAttributeDescriptionCount),
+			           static_cast<unsigned>(validBlendAttachmentStateCount), static_cast<int>(result));
+		}
+#endif
 		return EInitResult::Failure;
+	}
 
 #if defined(ENABLE_PROFILING_CODE)
 	m_PrimitiveTypeForProfiling = psoDesc.m_PrimitiveType;
@@ -533,6 +566,9 @@ bool CDeviceComputePSO_Vulkan::Init(const CDeviceComputePSODesc& psoDesc)
 {
 	m_isValid = false;
 	m_updateCount++;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	m_canRetryInitialization = psoDesc.m_pResourceLayout != nullptr && psoDesc.m_pShader != nullptr;
+#endif
 
 	if (psoDesc.m_pResourceLayout == nullptr || psoDesc.m_pShader == nullptr)
 		return false;
@@ -541,11 +577,22 @@ bool CDeviceComputePSO_Vulkan::Init(const CDeviceComputePSODesc& psoDesc)
 	UPipelineState customPipelineState[] = { resourceLayoutHash, resourceLayoutHash, resourceLayoutHash, resourceLayoutHash, resourceLayoutHash, resourceLayoutHash };
 
 	SDeviceObjectHelpers::THwShaderInfo hwShaders;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	bool pendingShader = false;
+	bool* const pPendingShader = &pendingShader;
+#else
+	constexpr bool* pPendingShader = nullptr;
+#endif
 	EShaderStage validShaderStages = SDeviceObjectHelpers::GetShaderInstanceInfo(hwShaders, psoDesc.m_pShader, psoDesc.m_technique,
-		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, MDV_NONE, customPipelineState, false);
+		psoDesc.m_ShaderFlags_RT, psoDesc.m_ShaderFlags_MD, MDV_NONE, customPipelineState, false, pPendingShader);
 
 	if (validShaderStages != EShaderStage_Compute)
+	{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		m_canRetryInitialization = pendingShader || CRendererCVars::CV_r_shadersAllowCompilation != 0;
+#endif
 		return false;
+	}
 
 	VkComputePipelineCreateInfo computePipelineCreateInfo = {};
 	computePipelineCreateInfo.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
@@ -568,7 +615,14 @@ bool CDeviceComputePSO_Vulkan::Init(const CDeviceComputePSODesc& psoDesc)
 	VkResult result = vkCreateComputePipelines(m_pDevice->GetVkDevice(), m_pDevice->GetVkPipelineCache(), 1, &computePipelineCreateInfo, nullptr, &m_pipeline);
 
 	if (result != VK_SUCCESS)
+	{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		m_canRetryInitialization = result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
+		if (!m_canRetryInitialization)
+			CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "Android Vulkan compute pipeline creation failed for %s (VkResult %d)", psoDesc.m_pShader->GetName(), static_cast<int>(result));
+#endif
 		return false;
+	}
 
 	m_pHwShaderInstance = hwShaders[eHWSC_Compute].pHwShaderInstance;
 	m_isValid = true;

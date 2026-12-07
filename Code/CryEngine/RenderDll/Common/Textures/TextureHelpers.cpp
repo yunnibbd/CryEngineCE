@@ -122,7 +122,7 @@ CTexture* LookupTexNeutral(EEfResTextures texSlot)
 
 bool IsSlotAvailable(EEfResTextures texSlot)
 {
-#if !RENDERER_ENABLE_FULL_PIPELINE
+#if !RENDERER_ENABLE_FULL_PIPELINE && !(CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN)
 	return
 		texSlot == EFTT_DIFFUSE        ||
 		texSlot == EFTT_NORMALS        ||
@@ -133,6 +133,7 @@ bool IsSlotAvailable(EEfResTextures texSlot)
 		texSlot == EFTT_DETAIL_OVERLAY ||
 		texSlot == EFTT_DECAL_OVERLAY;
 #else
+	// Android Vulkan's scene passes use the desktop material shaders, including opacity and layers.
 	return true;
 #endif
 }

@@ -6,6 +6,11 @@
 #include <cctype>
 #include <cstring>
 #include <string_view>
+#if CRY_PLATFORM_ANDROID
+	#include <locale>
+	#include <sstream>
+	#include <type_traits>
+#endif
 
 namespace Cry::GameUI
 {
@@ -50,9 +55,24 @@ inline bool ParsePropertyNumber(std::string_view text, T& value, float minimum, 
 			return false;
 	}
 	T parsed{};
-	const char* end = text.data() + text.size();
-	const auto result = std::from_chars(text.data(), end, parsed);
-	if (result.ec != std::errc{} || result.ptr != end || !(parsed >= minimum && parsed <= maximum))
+#if CRY_PLATFORM_ANDROID
+	// The NDK's libc++ only provides integer overloads of from_chars.
+	if constexpr (std::is_floating_point_v<T>)
+	{
+		std::istringstream stream{ std::string(text) };
+		stream.imbue(std::locale::classic());
+		if (!(stream >> std::noskipws >> parsed) || !stream.eof())
+			return false;
+	}
+	else
+#endif
+	{
+		const char* end = text.data() + text.size();
+		const auto result = std::from_chars(text.data(), end, parsed);
+		if (result.ec != std::errc{} || result.ptr != end)
+			return false;
+	}
+	if (!(parsed >= minimum && parsed <= maximum))
 		return false;
 	value = parsed;
 	return true;

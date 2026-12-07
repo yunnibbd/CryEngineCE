@@ -15,6 +15,9 @@
 #include "../Common/ReverseDepth.h"
 #include "../Common/ComputeSkinningStorage.h"
 #include "DeviceManager/DeviceObjects.h" // SInputLayout
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+#include "GraphicsPipeline/MobileComposition.h"
+#endif
 
 #if defined(FEATURE_SVO_GI)
 #include "D3D_SVO.h"
@@ -103,6 +106,16 @@ bool CD3D9Renderer::FX_DrawToRenderTarget(
 	uint32 nPrFlags = pRT->m_nFlags;
 	if (nPrFlags & FRT_RENDTYPE_CURSCENE)
 		return false;
+
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	if ((nPrFlags & FRT_CAMERA_REFLECTED_WATERPLANE) && pRE && pRE->mfGetType() == eDATA_WaterOcean)
+	{
+		const auto pPipeline = FindGraphicsPipeline(passInfo.GetGraphicsPipelineKey());
+		// The mobile ocean samples an environment probe and has no planar reflection input.
+		if (pPipeline && pPipeline->GetStage<CMobileCompositionStage>())
+			return true;
+	}
+#endif
 
 	CTexture* Tex           = pRT->m_pTarget;
 	SEnvTexture* pEnvTex    = NULL;

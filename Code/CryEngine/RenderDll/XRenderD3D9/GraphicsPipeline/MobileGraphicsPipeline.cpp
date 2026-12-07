@@ -15,6 +15,11 @@
 #include "TiledShading.h"
 #include "TiledLightVolumes.h"
 #include "MobileComposition.h"
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+#include "Fog.h"
+#include "ShadowMask.h"
+#include "UI2DStage.h"
+#endif
 
 #include "Common/TypedConstantBuffer.h"
 #include "Common/Textures/TextureHelpers.h"
@@ -41,6 +46,11 @@ void CMobileGraphicsPipeline::Init()
 	RegisterStage<CTiledShadingStage>();
 	RegisterStage<CMobileCompositionStage>();
 	RegisterStage<CSceneDepthStage>();
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	RegisterStage<CFogStage>();
+	RegisterStage<CShadowMaskStage>();
+	RegisterStage<CUI2DStage>();
+#endif
 
 	// Register and initialize all common stages
 	CGraphicsPipeline::Init();
@@ -132,6 +142,12 @@ void CMobileGraphicsPipeline::Execute()
 
 	pRenderView->GetDrawer().WaitForDrawSubmission();
 
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	// The full G-buffer already prepares depth for tiled lighting, shadows and overlays.
+	if (CRendererCVars::CV_r_GraphicsPipelineMobile != 2)
+		GetStage<CSceneDepthStage>()->Execute();
+#endif
+
 	// Deferred shading
 	{
 		PROFILE_LABEL_SCOPE("DEFERRED_LIGHTING");
@@ -155,6 +171,10 @@ void CMobileGraphicsPipeline::Execute()
 	pRenderer->InsertParticleVideoDataFence(pRenderer->GetRenderFrameID());
 
 	GetStage<CMobileCompositionStage>()->ExecutePostProcessing(pRenderView->GetRenderOutput()->GetColorTarget());
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	if (!(m_renderingFlags & SHDF_CUBEMAPGEN))
+		ExecuteScreenOverlays();
+#endif
 
 	pRenderer->m_pPostProcessMgr->End(pRenderView);
 
@@ -163,3 +183,16 @@ void CMobileGraphicsPipeline::Execute()
 		m_pipelineResources.Discard();
 	}
 }
+
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+bool CMobileGraphicsPipeline::HasPendingScreenOverlays(uint64 displayContext) const
+{
+	const IUIRenderer* const pUIRenderer = GetUIRenderer();
+	return pUIRenderer && pUIRenderer->HasPendingFrames(displayContext);
+}
+
+void CMobileGraphicsPipeline::ExecuteScreenOverlays()
+{
+	GetStage<CUI2DStage>()->Execute();
+}
+#endif

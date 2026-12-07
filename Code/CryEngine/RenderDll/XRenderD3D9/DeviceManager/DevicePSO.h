@@ -122,9 +122,20 @@ public:
 	uint32 GetUpdateCount() const { return m_updateCount; }
 	int    GetLastUseFrame() const { return m_frameLastUsed; }
 	void   SetLastUseFrame(int frameLastUsed) { m_frameLastUsed = frameLastUsed; }
+	bool   CanRetryInitialization() const
+	{
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		return m_canRetryInitialization;
+#else
+		return true;
+#endif
+	}
 
 protected:
 	bool   m_isValid       = false;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	bool   m_canRetryInitialization = true;
+#endif
 	uint32 m_updateCount   =  0;
 	int    m_frameLastUsed = -1;
 };

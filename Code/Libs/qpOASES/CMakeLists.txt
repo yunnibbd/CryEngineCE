@@ -22,7 +22,7 @@ add_sources("NoUberFile"
 
 end_sources()
 
-if(WEB)
+if(WEB OR CRY_ANDROID_NDK_BUILD)
 	CryEngineStaticModule(qpOASES SOLUTION_FOLDER "Libs")
 else()
 	CryEngineModule(qpOASES SOLUTION_FOLDER "Libs" FORCE_SHARED)

@@ -5,8 +5,7 @@
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 #include <SDL_error.h>
-
-extern JNIEnv* Android_JNI_GetEnv(void);
+#include <SDL_system.h>
 
 static int s_active = 0;
 struct LocalReferenceHolder
@@ -93,7 +92,7 @@ const char * SDLExt_AndroidGetExternalStorageDirectory()
 		jstring pathString;
 		const char *path;
 
-		JNIEnv *env = Android_JNI_GetEnv();
+		JNIEnv *env = (JNIEnv*)SDL_AndroidGetJNIEnv();
 		if (!LocalReferenceHolder_Init(&refs, env)) {
 			LocalReferenceHolder_Cleanup(&refs);
 			return NULL;
@@ -133,7 +132,7 @@ const char * SDLExt_AndroidGetPackageName()
 		jstring nameString;
 		const char *name;
 
-		JNIEnv *env = Android_JNI_GetEnv();
+		JNIEnv *env = (JNIEnv*)SDL_AndroidGetJNIEnv();
 		if (!LocalReferenceHolder_Init(&refs, env)) {
 			LocalReferenceHolder_Cleanup(&refs);
 			return NULL;
@@ -170,7 +169,7 @@ const char * SDLExt_GetSharedLibDirectory()
 	{
 		struct LocalReferenceHolder refs = LocalReferenceHolder_Setup(__FUNCTION__);
 		jmethodID mid;
-		JNIEnv *env = Android_JNI_GetEnv();
+		JNIEnv *env = (JNIEnv*)SDL_AndroidGetJNIEnv();
 		if (!LocalReferenceHolder_Init(&refs, env)) {
 			LocalReferenceHolder_Cleanup(&refs);
 			return NULL;

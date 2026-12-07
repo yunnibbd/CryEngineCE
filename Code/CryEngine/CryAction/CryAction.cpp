@@ -162,7 +162,7 @@
 #include <CryFlowGraph/IFlowBaseNode.h>
 #include <CrySystem/ConsoleRegistration.h>
 
-#if CRY_PLATFORM_WEB
+#if CRY_PLATFORM_WEB || (CRY_PLATFORM_ANDROID && defined(CRY_IS_MONOLITHIC_BUILD))
 extern "C" IGameStartup* CreateGameStartup() __attribute__((weak));
 #elif !CrySharedLibrarySupported
 extern "C" IGameStartup * CreateGameStartup();
@@ -2076,13 +2076,11 @@ bool CCryAction::InitGame(SSystemInitParams& startupParams)
 
 	HMODULE hGameDll = 0;
 
-#if CRY_PLATFORM_WEB
+#if CRY_PLATFORM_WEB || (CRY_PLATFORM_ANDROID && defined(CRY_IS_MONOLITHIC_BUILD))
 	// Entity-component projects use their registered plugin instead of a legacy game entry.
 	if (!CreateGameStartup)
 		return gameDLLName.empty();
-#endif
-
-#if CrySharedLibrarySupported
+#elif CrySharedLibrarySupported
 	IGameStartup::TEntryFunction CreateGameStartup = (IGameStartup::TEntryFunction)CryGetProcAddress(CryGetCurrentModule(), "CreateGameStartup");
 	if (!CreateGameStartup)
 	{

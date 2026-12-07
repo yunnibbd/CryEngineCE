@@ -32,7 +32,7 @@ namespace Cry
 			jstring message = (jstring)env->CallObjectMethod(e, getMessage);
 			const char* exceptionString = env->GetStringUTFChars(message, NULL);
 
-			CryLogAlways(exceptionString);
+			CryLogAlways("%s", exceptionString);
 
 			env->ReleaseStringUTFChars(message, exceptionString);
 			env->DeleteLocalRef(message);

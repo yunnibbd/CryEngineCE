@@ -127,6 +127,15 @@ void CLinuxInput::Update(bool bFocus)
 {
 	SDL_PumpEvents();
 
+#if CRY_PLATFORM_ANDROID
+	// SDL waits for the background notifications to leave its queue before blocking on pause.
+	if (SDL_HasEvents(SDL_APP_WILLENTERBACKGROUND, SDL_APP_DIDENTERFOREGROUND))
+	{
+		SDL_FlushEvents(SDL_APP_WILLENTERBACKGROUND, SDL_APP_DIDENTERFOREGROUND);
+		SDL_FlushEvent(SDL_MOUSEMOTION);
+	}
+#endif
+
 	SDL_Event eventList[32];
 	if (gEnv->pRenderer)
 	{

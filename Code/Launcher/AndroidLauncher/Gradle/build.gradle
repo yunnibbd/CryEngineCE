@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+def staging = file(providers.gradleProperty('cryAndroidStaging').get())
+def launcherId = providers.gradleProperty('cryAndroidApplicationId').get()
+def launcherName = providers.gradleProperty('cryAndroidApplicationName').get()
+def ndkDirectory = file(providers.gradleProperty('cryAndroidNdk').get())
+def ndkProperties = new Properties()
+new File(ndkDirectory, 'source.properties').withInputStream { ndkProperties.load(it) }
+
+layout.buildDirectory.set(staging.toPath().resolveSibling('gradle-build').toFile())
+
+android {
+    namespace 'com.crytek.cryengine'
+    compileSdk 35
+    ndkPath ndkDirectory.path
+    ndkVersion ndkProperties.getProperty('Pkg.Revision')
+
+    defaultConfig {
+        applicationId launcherId
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        resValue 'string', 'launcher_name', launcherName
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs = [new File(staging, 'java')]
+            assets.srcDirs = [new File(staging, 'assets')]
+            jniLibs.srcDirs = [new File(staging, 'jniLibs')]
+        }
+    }
+
+    androidResources {
+        noCompress += 'zip'
+    }
+
+    // The existing SDL activity opens the launcher using its extracted library path.
+    packaging.jniLibs.useLegacyPackaging = true
+}

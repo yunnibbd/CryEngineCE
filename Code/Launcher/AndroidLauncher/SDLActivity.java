@@ -3,6 +3,7 @@ package org.libsdl.app;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
 import java.lang.reflect.Method;
 
 import android.app.*;
@@ -30,8 +31,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ApplicationInfo;
 import android.Manifest;
-import android.content.pm.PackageManager;
-import android.support.v4.app.ActivityCompat;
 
 /**
     SDL Activity
@@ -39,7 +38,8 @@ import android.support.v4.app.ActivityCompat;
 public class SDLActivity extends Activity {
     private static final String TAG = "SDL";
 
-    public static boolean mIsResumedCalled, mIsSurfaceReady, mHasFocus;
+    public static boolean mIsResumedCalled, mHasFocus;
+    public static volatile boolean mIsSurfaceReady;
 
     // Handle the state of the native layer
     public enum NativeState {
@@ -77,6 +77,7 @@ public class SDLActivity extends Activity {
 	// Storage Permissions
 	private static final int REQUEST_EXTERNAL_STORAGE = 1;
 	public boolean  permission_request_external_storage_granted = false;
+	private final CountDownLatch storagePermissionResponse = new CountDownLatch(1);
 	private static String[] PERMISSIONS_STORAGE = {
 			Manifest.permission.READ_EXTERNAL_STORAGE,
 			Manifest.permission.WRITE_EXTERNAL_STORAGE
@@ -87,24 +88,28 @@ public class SDLActivity extends Activity {
 	 *
 	 * If the app does not has permission then the user will be prompted to grant permissions
 	 *
-	 * @param activity
 	 */
 	public void verifyStoragePermissions() {
-		// Check if we have write permission
-		permission_request_external_storage_granted = ActivityCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==  PackageManager.PERMISSION_GRANTED;
-
-		if (!permission_request_external_storage_granted) {
-			// We don't have permission so prompt the user
-			ActivityCompat.requestPermissions(
-					this,
-					PERMISSIONS_STORAGE,
-					REQUEST_EXTERNAL_STORAGE
-			);
+		// APK-packaged projects use app-private storage.
+		if (getApplicationInfo().targetSdkVersion >= 30 || Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+			permission_request_external_storage_granted = true;
+			return;
 		}
 
-		while (permission_request_external_storage_granted == false)
-		{
-			// Asynch: Wait for user to allow permission. Asynch CB via onRequestPermissionsResult.
+		permission_request_external_storage_granted =
+				checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+		if (!permission_request_external_storage_granted) {
+			runOnUiThread(new Runnable() {
+				@Override
+				public void run() {
+					requestPermissions(PERMISSIONS_STORAGE, REQUEST_EXTERNAL_STORAGE);
+				}
+			});
+			try {
+				storagePermissionResponse.await();
+			} catch (InterruptedException interrupted) {
+				Thread.currentThread().interrupt();
+			}
 		}
 	}
 
@@ -118,6 +123,7 @@ public class SDLActivity extends Activity {
 			if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) 
 			{
 				permission_request_external_storage_granted = true;
+				storagePermissionResponse.countDown();
 			}
 			else 
 			{
@@ -656,8 +662,9 @@ public class SDLActivity extends Activity {
             orientation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT;
         }
 
-        /* no valid hint */
-        if (orientation == -1) {
+        // Modern applications get their initial orientation from the manifest.
+        // The window size here might have been measured before Android rotated it.
+        if (orientation == -1 && getApplicationInfo().targetSdkVersion < 30) {
             if (resizable) {
                 /* no fixed orientation */
             } else {
@@ -818,10 +825,11 @@ public class SDLActivity extends Activity {
      * This method is called by SDL using JNI.
      */
     public static Surface getNativeSurface() {
-        if (SDLActivity.mSurface == null) {
+        if (!SDLActivity.mIsSurfaceReady || SDLActivity.mSurface == null) {
             return null;
         }
-        return SDLActivity.mSurface.getNativeSurface();
+        Surface surface = SDLActivity.mSurface.getNativeSurface();
+        return surface.isValid() ? surface : null;
     }
 
     // Input
@@ -1203,18 +1211,17 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
             setOnGenericMotionListener(new SDLGenericMotionListener_API12());
         }
 
-		// Create a Surface with the desired vertical resolution, and 
-		// horizontal resolution depending on the device aspect ratio.
-		// TODO: res should vary depending on screen dpi/physical dimensions
-		// TODO: need to take size of status bar into account
-		final int horizRes = 720;
-		android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
-		((Activity)SDLActivity.getContext()).getWindowManager().getDefaultDisplay().getMetrics(dm);
-		final float ratio = ((float)dm.widthPixels) / dm.heightPixels;
-		// Resoltion of render surfaces
-		getHolder().setFixedSize((int)(ratio*horizRes), horizRes);
-		// Resolution of display screen (upscaling when res > surfaces)
-		setLayoutParams( new ViewGroup.LayoutParams(dm.widthPixels, dm.heightPixels) );
+        if (context.getApplicationInfo().targetSdkVersion >= 30) {
+            setLayoutParams(new RelativeLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            final int surfaceHeight = 720;
+            DisplayMetrics metrics = new DisplayMetrics();
+            mDisplay.getMetrics(metrics);
+            final float ratio = (float)metrics.widthPixels / metrics.heightPixels;
+            getHolder().setFixedSize((int)(ratio * surfaceHeight), surfaceHeight);
+            setLayoutParams(new RelativeLayout.LayoutParams(metrics.widthPixels, metrics.heightPixels));
+        }
 
         // Some arbitrary defaults to avoid a potential division by zero
         mWidth = 1.0f;
@@ -1250,12 +1257,12 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
         Log.v("SDL", "surfaceDestroyed()");
+        SDLActivity.mIsSurfaceReady = false;
 
         // Transition to pause, if needed
         SDLActivity.mNextNativeState = SDLActivity.NativeState.PAUSED;
         SDLActivity.handleNativeState();
 
-        SDLActivity.mIsSurfaceReady = false;
         SDLActivity.onNativeSurfaceDestroyed();
     }
 
@@ -1317,7 +1324,11 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
 
 
         boolean skip = false;
-        int requestedOrientation = SDLActivity.mSingleton.getRequestedOrientation();
+        // The system can letterbox an activity with a valid surface whose aspect
+        // ratio differs from the activity's requested orientation.
+        int requestedOrientation = SDLActivity.mSingleton.getApplicationInfo().targetSdkVersion >= 30
+                ? ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                : SDLActivity.mSingleton.getRequestedOrientation();
 
         if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
         {
@@ -1427,6 +1438,8 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
         int mouseButton;
         int i = -1;
         float x,y,p;
+        final float viewWidth = Math.max(v.getWidth(), 1);
+        final float viewHeight = Math.max(v.getHeight(), 1);
 
         // !!! FIXME: dump this SDK check after 2.0.4 ships and require API14.
         if (event.getSource() == InputDevice.SOURCE_MOUSE && SDLActivity.mSeparateMouseAndTouch) {
@@ -1445,8 +1458,8 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
                 case MotionEvent.ACTION_MOVE:
                     for (i = 0; i < pointerCount; i++) {
                         pointerFingerId = event.getPointerId(i);
-                        x = event.getX(i) / mWidth;
-                        y = event.getY(i) / mHeight;
+                        x = event.getX(i) / viewWidth;
+                        y = event.getY(i) / viewHeight;
                         p = event.getPressure(i);
                         if (p > 1.0f) {
                             // may be larger than 1.0f on some devices
@@ -1469,8 +1482,8 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
                     }
 
                     pointerFingerId = event.getPointerId(i);
-                    x = event.getX(i) / mWidth;
-                    y = event.getY(i) / mHeight;
+                    x = event.getX(i) / viewWidth;
+                    y = event.getY(i) / viewHeight;
                     p = event.getPressure(i);
                     if (p > 1.0f) {
                         // may be larger than 1.0f on some devices
@@ -1483,8 +1496,8 @@ class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
                 case MotionEvent.ACTION_CANCEL:
                     for (i = 0; i < pointerCount; i++) {
                         pointerFingerId = event.getPointerId(i);
-                        x = event.getX(i) / mWidth;
-                        y = event.getY(i) / mHeight;
+                        x = event.getX(i) / viewWidth;
+                        y = event.getY(i) / viewHeight;
                         p = event.getPressure(i);
                         if (p > 1.0f) {
                             // may be larger than 1.0f on some devices

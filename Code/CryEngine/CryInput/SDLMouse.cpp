@@ -335,7 +335,7 @@ SDL_Window* CSDLMouse::GetWindow() const
 {
 #if CRY_PLATFORM_WEB
 	return SDL_GetMouseFocus();
-#elif CRY_PLATFORM_MAC
+#elif CRY_PLATFORM_MAC || CRY_PLATFORM_ANDROID
 	return m_pRenderer ? static_cast<SDL_Window*>(m_pRenderer->GetHWND()) : nullptr;
 #else
 	return m_pRenderer ? *static_cast<SDL_Window**>(m_pRenderer->GetHWND()) : nullptr;
@@ -378,6 +378,8 @@ void CSDLMouse::GrabInput()
 	SDL_ShowCursor(SDL_DISABLE);
 	#endif
 
+	// Android touch motion provides deltas without SDL's relative-mode cursor warp.
+#if !CRY_PLATFORM_ANDROID
 	if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0)
 	{
 		CryLogAlways("SDL: Could not set relative mouse mode: %s", SDL_GetError());
@@ -388,6 +390,7 @@ void CSDLMouse::GrabInput()
 		return;
 #endif
 	}
+#endif
 	// Warp the cursor to the upper left corner of the screen.
 
 	/*width = gEnv->pRenderer->GetWidth();
@@ -483,8 +486,10 @@ void CSDLMouse::UngrabInput()
 
 	if (SDL_Window* pWindow = GetWindow())
 		SDL_SetWindowGrab(pWindow, SDL_FALSE);
+#if !CRY_PLATFORM_ANDROID
 	if (SDL_SetRelativeMouseMode(SDL_FALSE) != 0)
 		CryLogAlways("SDL: Could not unset relative mouse mode: %s", SDL_GetError());
+#endif
 #if CRY_PLATFORM_MAC
 	SDL_SetCursor(SDL_GetDefaultCursor());
 #endif

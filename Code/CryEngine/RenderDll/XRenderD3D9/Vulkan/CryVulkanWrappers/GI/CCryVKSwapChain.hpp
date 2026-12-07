@@ -130,7 +130,11 @@ public:
 		VK_FUNC_LOG();
 		return m_pVKSwapChain->GetCurrentBackbufferIndex();
 	}
+#if CRY_PLATFORM_ANDROID
+	bool NeedsResize() const;
+#else
 	bool NeedsResize() const { return m_pVKSwapChain->NeedsResize(); }
+#endif
 	
 	#pragma endregion
 	

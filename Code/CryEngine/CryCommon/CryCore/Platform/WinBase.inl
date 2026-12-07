@@ -921,26 +921,27 @@ intptr_t _findfirst64(const char* pFileName, __finddata64_t* pFindData)
 #endif
 	FS_ERRNO_TYPE fsErr = 0;
 	char filename[MAX_PATH];
-	size_t filenameLength = 0;
 	const char* dirname = 0;
 	const char* pattern = 0;
 
 	pFindData->m_LastIndex = -1;
-	cry_strcpy(filename, pFileName);
-	filenameLength = strlen(filename);
+	if (!cry_strcpy(filename, pFileName))
+		return -1;
+	const size_t filenameLength = strlen(filename);
+	if (filenameLength == 0)
+		return -1;
 
 	// Normalize ".*" and "*.*" suffixes to "*".
-	if (!strcmp(filename + filenameLength - 3, "*.*"))
+	if (filenameLength >= 3 && !strcmp(filename + filenameLength - 3, "*.*"))
 		filename[filenameLength - 2] = 0;
-	else if (!strcmp(filename + filenameLength - 2, ".*"))
+	else if (filenameLength >= 2 && !strcmp(filename + filenameLength - 2, ".*"))
 	{
 		filename[filenameLength - 2] = '*';
 		filename[filenameLength - 1] = 0;
 	}
 
 	// Map backslashes to fwdslashes.
-	const int cLen = strlen(pFileName);
-	for (int i = 0; i < cLen; ++i)
+	for (size_t i = 0; i < filenameLength; ++i)
 		if (filename[i] == '\\') filename[i] = '/';
 
 	// Get the dirname.

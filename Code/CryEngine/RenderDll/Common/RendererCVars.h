@@ -84,7 +84,10 @@ public:
 	static int   CV_r_overrideScanlineOrder;
 #endif
 
-#if CRY_PLATFORM_ANDROID
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	// The micro GBuffer shares color, normal, and alpha channels during terrain blending.
+	#define GRAPHICS_PIPELINE_MOBILE_DEFAULT_VAL 2
+#elif CRY_PLATFORM_ANDROID
 	#define GRAPHICS_PIPELINE_MOBILE_DEFAULT_VAL 1
 #else
 	#define GRAPHICS_PIPELINE_MOBILE_DEFAULT_VAL 0

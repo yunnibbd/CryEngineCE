@@ -13,6 +13,9 @@
 #include "GraphicsPipeline/ClipVolumes.h"
 #include "GraphicsPipeline/TiledShading.h"
 #include "GraphicsPipeline/ShadowMap.h"
+#if CRY_PLATFORM_ANDROID
+	#include "GraphicsPipeline/MobileComposition.h"
+#endif
 
 struct SPerPassConstantBuffer
 {
@@ -1205,7 +1208,11 @@ void CSceneForwardStage::ExecuteMobile()
 	CRenderView* pRenderView = RenderView();
 	auto& renderItemDrawer = pRenderView->GetDrawer();
 
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+	UpdatePerPassResources(false, true, pRenderView->IsGlobalFogEnabled());
+#else
 	UpdatePerPassResources(false);
+#endif
 
 	auto& RESTRICT_REFERENCE commandList = GetDeviceObjectFactory().GetCoreCommandList();
 
@@ -1226,12 +1233,55 @@ void CSceneForwardStage::ExecuteMobile()
 			m_forwardOpaquePassMobile.DrawRenderItems(pRenderView, EFSLIST_GENERAL);
 		m_forwardOpaquePassMobile.EndExecution();
 
+		uint32 deferredOverlays = 0;
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		// The Android full G-buffer has already rendered these terrain layers and decals.
+		if (CRendererCVars::CV_r_GraphicsPipelineMobile == 2
+		    && CRendererCVars::CV_r_DeferredShadingTiled < CTiledShadingStage::eDeferredMode_Disabled)
+			deferredOverlays = FB_Z;
+#endif
 		m_forwardOverlayPassMobile.BeginExecution(m_graphicsPipeline);
-		m_forwardOverlayPassMobile.SetupDrawContext(StageID, ePass_ForwardMobile, TTYPE_GENERAL, FB_GENERAL);
+		m_forwardOverlayPassMobile.SetupDrawContext(StageID, ePass_ForwardMobile, TTYPE_GENERAL, FB_GENERAL, deferredOverlays);
 		m_forwardOverlayPassMobile.DrawRenderItems(pRenderView, EFSLIST_TERRAINLAYER);
 		m_forwardOverlayPassMobile.DrawRenderItems(pRenderView, EFSLIST_DECAL);
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		if (deferredOverlays)
+			m_forwardOverlayPassMobile.SetupDrawContext(StageID, ePass_ForwardMobile, TTYPE_GENERAL, FB_GENERAL);
+#endif
 		m_forwardOverlayPassMobile.DrawRenderItems(pRenderView, EFSLIST_SKY);
 		m_forwardOverlayPassMobile.EndExecution();
+
+#if CRY_PLATFORM_ANDROID && CRY_RENDERER_VULKAN
+		auto* pFogStage = m_graphicsPipeline.GetStage<CFogStage>();
+		if (pFogStage && pFogStage->IsStageActive(static_cast<EShaderRenderingFlags>(m_graphicsPipeline.GetRenderFlags())))
+		{
+			renderItemDrawer.JobifyDrawSubmission();
+			renderItemDrawer.WaitForDrawSubmission();
+			pFogStage->Execute();
+			m_forwardTransparentPassMobile.PrepareRenderPassForUse(commandList);
+			renderItemDrawer.InitDrawSubmission();
+		}
+#endif
+
+#if CRY_PLATFORM_ANDROID
+		auto* pCompositionStage = m_graphicsPipeline.GetStage<CMobileCompositionStage>();
+		if (pCompositionStage && pCompositionStage->HasVisibleOcean())
+		{
+			if (pRenderView->HasRenderItems(EFSLIST_TRANSP_BW, FB_GENERAL))
+			{
+				m_forwardTransparentPassMobile.BeginExecution(m_graphicsPipeline);
+				m_forwardTransparentPassMobile.SetupDrawContext(StageID, ePass_ForwardMobile, TTYPE_GENERAL, FB_GENERAL);
+				m_forwardTransparentPassMobile.DrawRenderItems(pRenderView, EFSLIST_TRANSP_BW);
+				m_forwardTransparentPassMobile.EndExecution();
+			}
+
+			renderItemDrawer.JobifyDrawSubmission();
+			renderItemDrawer.WaitForDrawSubmission();
+			pCompositionStage->ExecuteOcean();
+			m_forwardTransparentPassMobile.PrepareRenderPassForUse(commandList);
+			renderItemDrawer.InitDrawSubmission();
+		}
+#endif
 
 		m_forwardTransparentPassMobile.BeginExecution(m_graphicsPipeline);
 		m_forwardTransparentPassMobile.SetupDrawContext(StageID, ePass_ForwardMobile, TTYPE_GENERAL, FB_GENERAL);

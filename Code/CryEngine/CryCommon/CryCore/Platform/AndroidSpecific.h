@@ -48,6 +48,8 @@ FILE* android_apk_fopen(const char* fname, const char* mode);
 
 // Returns path to CRYENGINE and Crytek provided 3rd Party shared libraries
 const char* CryGetSharedLibraryStoragePath();
+const char* CryGetUserStoragePath();
+const char* CryGetProjectStoragePath();
 
 // Get path to user application internal storage
 // On Android this points to the secure internal storage path
