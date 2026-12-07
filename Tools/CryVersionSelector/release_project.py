@@ -626,10 +626,7 @@ def uses_d3d11_game_sdk(project, engine_path, bin_path, config_type):
         return False
     if not config_type.startswith("win_x64:") or not os.path.isfile(os.path.join(engine_path, bin_path, "CryRenderD3D11.dll")):
         return False
-    libraries = (entry.get("shared", {}).get("any", "") for entry in project.libs_list() or ())
-    plugins = (entry.get("path", "") for entry in project.plugins_list() or ())
-    return any(os.path.splitext(os.path.basename(path.replace("\\", "/")))[0].lower() == "crygamesdk"
-               for path in (*libraries, *plugins))
+    return project.uses_game_sdk()
 
 
 def package_d3d11_shaders(engine_path, project_path, asset_dir, export_path):

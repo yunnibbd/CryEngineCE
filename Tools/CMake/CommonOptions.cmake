@@ -11,6 +11,11 @@ endif()
 option(OPTION_PROFILE "Enable Profiling" ON)
 option(OPTION_UNITY_BUILD "Enable Unity Build" ON)
 
+# CryRun uses this default when opening an asset-only GameSDK project.
+if(NOT PROJECT_BUILD AND NOT DEFINED PROJECT_CRYENGINE_GAMESDK AND "$ENV{PROJECT_CRYENGINE_GAMESDK}" STREQUAL "ON")
+	set(PROJECT_CRYENGINE_GAMESDK ON CACHE BOOL "Build GameSDK sample project")
+endif()
+
 if(WEB)
 	if(PROJECT_CRYENGINE_GAMESDK)
 		set(web_game_systems_default ON)

@@ -2,6 +2,7 @@
 
 import cryplugin
 import json
+import os.path
 
 
 class CryProject:
@@ -25,7 +26,7 @@ class CryProject:
         return self.data.get('content', {}).get('assets', [None])[0]
 
     def cmakelists_dir(self):
-        return self.data.get('content', {}).get('code', [None])[0]
+        return (self.data.get('content', {}).get('code') or [None])[0]
 
     def engine_id(self):
         return self.data.get('require', {}).get('engine')
@@ -50,6 +51,12 @@ class CryProject:
 
     def plugins_list(self):
         return self.data.get('require', {}).get('plugins')
+
+    def uses_game_sdk(self):
+        libraries = (entry.get('shared', {}).get('any', '') for entry in self.libs_list() or ())
+        plugins = (entry.get('path', '') for entry in self.plugins_list() or ())
+        return any(os.path.splitext(os.path.basename(path.replace('\\', '/')))[0].lower() == 'crygamesdk'
+                   for path in (*libraries, *plugins))
 
     def require_list(self):
         return self.data.get('require', [])

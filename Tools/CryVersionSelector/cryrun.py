@@ -331,11 +331,23 @@ def cmd_cmake_gui(args):
     except Exception:
         error_project_json_decode(args.project_file)
 
+    project_path = os.path.abspath(os.path.dirname(args.project_file))
     cmakelists_dir = project.cmakelists_dir()
+    if (not cmakelists_dir and project.uses_game_sdk()
+            and not os.path.isfile(os.path.join(project_path, 'CMakeLists.txt'))):
+        engine_path = crypath.get_engine_path()
+        if not all(os.path.isfile(os.path.join(engine_path, path)) for path in
+                   ('CMakeLists.txt', 'Code/GameSDK/GameDll/CMakeLists.txt')):
+            error_missing_engine_source()
+        build_dir = os.path.join(project_path, 'Builds', 'GameSDK')
+        environment = os.environ.copy()
+        environment['PROJECT_CRYENGINE_GAMESDK'] = 'ON'
+        open_cmake_gui(engine_path, build_dir, environment=environment)
+        return
+
     if cmakelists_dir is None:
         return
 
-    project_path = os.path.abspath(os.path.dirname(args.project_file))
     source_path = os.path.join(project_path, cmakelists_dir)
     solution_dir = get_project_solution_dir(project_path)
     if solution_dir and 'win32' in solution_dir:
