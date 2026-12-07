@@ -69,7 +69,13 @@ if(NOT web_package_layout AND PROJECT_BUILD AND EXISTS "${PROJECT_DIR}/WebPackag
 	get_filename_component(web_package_layout "${PROJECT_DIR}/WebPackage.json" ABSOLUTE)
 endif()
 set(CRY_WEB_STARTUP_BUDGET "67108864" CACHE STRING "Startup resource budget in bytes")
-set(CRY_WEB_RESIDENT_BUDGET "536870912" CACHE STRING "Maximum resident resource bytes")
+# Older builds saved the generic default as a numeric value.
+if(DEFINED CACHE{CRY_WEB_PROJECT_TYPE} AND NOT DEFINED CACHE{CRY_WEB_RESIDENT_BUDGET_MIGRATED}
+	AND CRY_WEB_RESIDENT_BUDGET STREQUAL "536870912")
+	unset(CRY_WEB_RESIDENT_BUDGET CACHE)
+endif()
+set(CRY_WEB_RESIDENT_BUDGET "auto" CACHE STRING "Maximum resident resource bytes, or auto for the project default")
+set(CRY_WEB_RESIDENT_BUDGET_MIGRATED ON CACHE INTERNAL "Migrated the old Web resident resource budget default")
 set(CRY_WEB_COMPRESSION "none" CACHE STRING "HTTP compression for the Web package")
 set_property(CACHE CRY_WEB_COMPRESSION PROPERTY STRINGS none gzip brotli brotli-11)
 if(PROJECT_CRYENGINE_GAMESDK)
@@ -182,6 +188,10 @@ function(add_web_package_target target)
 		list(APPEND launcher_targets WebLauncherWasm32)
 		set(wasm32_argument --wasm32-launcher "$<TARGET_FILE:WebLauncherWasm32>")
 	endif()
+	set(resident_budget_argument)
+	if(NOT CRY_WEB_RESIDENT_BUDGET STREQUAL "auto")
+		set(resident_budget_argument --resident-budget "${CRY_WEB_RESIDENT_BUDGET}")
+	endif()
 	set(prepare_dependencies)
 	set(package_options)
 	if(package_SANDBOX)
@@ -199,7 +209,7 @@ function(add_web_package_target target)
 			--resources "${CRY_WEB_COOKED_RESOURCES}"
 			--layout "${web_package_layout}"
 			--startup-budget "${CRY_WEB_STARTUP_BUDGET}"
-			--resident-budget "${CRY_WEB_RESIDENT_BUDGET}"
+			${resident_budget_argument}
 			--project-type "${web_project_type}"
 			--linked-modules "$<JOIN:${linked_targets},$<COMMA>>"
 			${package_UNPARSED_ARGUMENTS}

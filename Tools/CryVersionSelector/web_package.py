@@ -696,7 +696,7 @@ def write_resource_report(path, project, original_engine, packed_engine, files, 
     path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
 
-def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=512 * 1024 * 1024,
+def publish_web(launcher, resources, layout, output, startup_budget, shader_library=None, resident_budget=None,
                 compression="none", resource_profile="auto", project_type=None, linked_modules=None, wasm32_launcher=None,
                 *, show_progress=False):
     if show_progress:
@@ -719,6 +719,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
     declared_type = layout.get("projectType") or project_type or legacy_project_type(resources)
     if declared_type not in ("gamesdk", "standalone") or (project_type and project_type != declared_type):
         raise ValueError("The Web package layout and build must agree on the project type (gamesdk or standalone)")
+    if resident_budget is None:
+        resident_budget = (1536 if declared_type == "gamesdk" else 512) * 1024 * 1024
     if resource_profile == "auto":
         resource_profile = "full" if declared_type == "gamesdk" else "standalone"
     if resource_profile not in RESOURCE_PROFILES or (declared_type == "gamesdk" and resource_profile != "full"):
@@ -951,7 +953,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--shaders", type=Path, help="WebGPU shader cache pak or compiled shader directory")
     parser.add_argument("--startup-budget", type=int, required=True, help="Maximum startup resource bytes")
-    parser.add_argument("--resident-budget", type=int, default=512 * 1024 * 1024, help="Maximum resident resource bytes")
+    parser.add_argument("--resident-budget", type=int, help="Override the project's default resident resource budget in bytes")
     parser.add_argument("--compression", choices=COMPRESSION_FORMATS, default=compression,
                         help="HTTP publishing compression (brotli is quality 6)")
     parser.add_argument("--resource-profile", choices=("auto",) + RESOURCE_PROFILES, default=resource_profile)

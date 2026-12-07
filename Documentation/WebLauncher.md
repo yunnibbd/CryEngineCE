@@ -27,7 +27,7 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | `CRY_WEB_COOKED_RESOURCES` | Directory containing `config.pak`, the engine pak and cooked game assets |
 | `CRY_WEB_PACKAGE_LAYOUT` | JSON file describing the startup group, dependencies and level packages. Standalone project builds use the project's `WebPackage.json` by default. |
 | `CRY_WEB_STARTUP_BUDGET` | Maximum startup resource bytes, 64 MiB by default |
-| `CRY_WEB_RESIDENT_BUDGET` | Maximum loaded resource bytes, 512 MiB by default |
+| `CRY_WEB_RESIDENT_BUDGET` | `auto` uses 1.5 GiB for GameSDK and 512 MiB for standalone projects. Enter a value in bytes to set a custom limit. |
 | `CRY_WEB_COMPRESSION` | HTTP compression. Choose `none` (default), `gzip`, `brotli` (quality 6) or `brotli-11` (maximum) |
 | `CRY_WEB_RESOURCE_PROFILE` | GameSDK uses `full`. An independent game defaults to `standalone`. The `-on-demand` and `-text` suffixes set the default font delivery for the selected resource profile. |
 | `CRY_WEB_OPTIMIZE_SIZE` | Build Web Release objects and the launcher with `-Oz -flto`. Optional. Changing it recompiles the Web build. |
@@ -80,7 +80,7 @@ The layout uses resource paths relative to the cooked directory. Its `levels` ke
 
 Within a group, `optionalAssets` includes each listed file when present. `pakDirectories` includes the runtime paks directly inside the listed cooked directories. Use `staticPluginNames` to map native plug-in paths to the factory names registered by their C++ code.
 
-The GameSDK layout in `Code/GameSDK/Resources/WebPackage.json` includes Testlevel, Woodland, Particle Showcase and Airfield. It mounts the menu and HUD projection meshes at startup and fetches shared gameplay assets and the selected level on demand. The Web single-player menu opens Airfield for offline play. Set `CRY_WEB_RESIDENT_BUDGET` to 1610612736 bytes for this layout.
+The GameSDK layout in `Code/GameSDK/Resources/WebPackage.json` includes Testlevel, Woodland, Particle Showcase and Airfield. It mounts the menu and HUD projection meshes at startup and fetches shared gameplay assets and the selected level on demand. The Web single-player menu opens Airfield for offline play. On the next configure, a Web build with the old 512 MiB default switches to `auto`.
 
 ```json
 {

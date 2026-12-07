@@ -213,6 +213,7 @@ class WebCompressionTests(unittest.TestCase):
                 if suffix:
                     self.assertFalse((output / name).exists())
             manifest = json.loads(decode((output / ("packages.json" + suffix)).read_bytes()))
+            self.assertEqual(manifest["residentBudget"], 512 * 1024 * 1024)
             shader_bytes = sum(manifest["files"][name]["bytes"] for name in ("Engine/webgpulibrary.pak", "Engine/webshaders.pak"))
             self.assertEqual(manifest["startupBytes"], 2 * len(block) + 1 + shader_bytes)
             assets = output / "assets"
@@ -397,11 +398,12 @@ class WebCompressionTests(unittest.TestCase):
                 pak.writestr("Fonts/NotoSansSC-Regular.ttf", font)
             layout = {"version": 1, "startup": "boot", "groups": {"boot": {"assets": ["engine/engine.pak"]}}}
             library = shader_fixture(root)
-            def publish(name, profile="auto", budget=1048576, linked_modules=None):
+            def publish(name, profile="auto", budget=None, linked_modules=None):
                 (root / "layout.json").write_text(json.dumps(layout), encoding="utf-8")
                 site = root / name
+                startup_budget = 1048576 if budget is None else budget
                 publish_web(root / "GameLauncher.html", engine.parent, root / "layout.json", site,
-                            budget, library, resident_budget=budget, resource_profile=profile, linked_modules=linked_modules)
+                            startup_budget, library, resident_budget=budget, resource_profile=profile, linked_modules=linked_modules)
                 return site, json.loads((site / "packages.json").read_bytes())
             def payload(site, entry):
                 blocks = []
@@ -440,6 +442,7 @@ class WebCompressionTests(unittest.TestCase):
             extra.write_bytes(b"additional cooked level")
             (engine.parent / "game.log").write_bytes(b"desktop log")
             site, manifest = publish("legacy-gamesdk")
+            self.assertEqual(manifest["residentBudget"], 1536 * 1024 * 1024)
             self.assertEqual(payload(site, manifest["files"]["engine/engine.pak"]), (engine / "engine.pak").read_bytes())
             self.assertEqual(payload(site, manifest["files"]["GameSDK/levels/airfield/level.pak"]), extra.read_bytes())
             self.assertEqual(set(manifest["groups"]["boot"]["assets"]),
