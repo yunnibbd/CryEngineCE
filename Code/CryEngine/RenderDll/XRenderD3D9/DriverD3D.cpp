@@ -3301,10 +3301,6 @@ void CD3D9Renderer::EndFrame()
 	CRY_ASSERT(static_cast<const CD3D9Renderer*>(this)->GetDevice());
 
 	// Aux
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
-	if (gEnv->IsEditor())
-		GetStaticDDGI().DrawEditorPreview();
-#endif
 	RenderAux();
 
 	m_pRT->RC_EndFrame(!m_bStartLevelLoading);
@@ -5133,12 +5129,8 @@ IRenderAuxGeom* CD3D9Renderer::GetOrCreateIRenderAuxGeom(const CCamera* pCustomC
 #if defined(ENABLE_RENDER_AUX_GEOM)
 	auto auxGeom = m_auxGeomCBPool.GetOrCreateOneElement();
 
-	bool usesDefaultCamera = true;
-	if (pCustomCamera)
-		usesDefaultCamera = false;
-
-	auxGeom->SetUsingCustomCamera(usesDefaultCamera);
-	auxGeom->SetCamera(!usesDefaultCamera ? *pCustomCamera : m_currentAuxGeomCBCollector->GetCamera());
+	auxGeom->SetUsingCustomCamera(pCustomCamera != nullptr);
+	auxGeom->SetCamera(pCustomCamera ? *pCustomCamera : m_currentAuxGeomCBCollector->GetCamera());
 
 	return auxGeom;
 #else

@@ -768,6 +768,11 @@ void CD3D9Renderer::EF_EndEf3D(const int nPrecacheUpdateIdSlow, const int nPreca
 		pRenderView->SetPreviousFrameCameras(&cam, 1);
 	}
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (gEnv->IsEditor() && passInfo.IsGeneralPass() && (nRenderFlags & (SHDF_SECONDARY_VIEWPORT | SHDF_CUBEMAPGEN)) == 0)
+		GetStaticDDGI().DrawEditorPreview(passInfo);
+#endif
+
 	int nAsyncShaders = CV_r_shadersasynccompiling;
 	if (nRenderFlags & SHDF_NOASYNC)
 		CV_r_shadersasynccompiling = 0;

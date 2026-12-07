@@ -36,6 +36,8 @@ private:
 	void ShowVolume();
 	void EditSettings();
 	void AddVolume();
+	void AppendVolume(const StaticDDGI::SProbeGrid& grid);
+	void FitToSelection();
 	void RemoveVolume();
 	void SetViewportEditing(bool enabled);
 	void ApplyVolumeGrid(int row, const StaticDDGI::SProbeGrid& grid);
@@ -61,12 +63,14 @@ private:
 	QListWidget* m_volumes = nullptr;
 	QLineEdit* m_name = nullptr;
 	QDoubleSpinBox* m_origin[3] = {};
+	QDoubleSpinBox* m_rotation[3] = {};
 	QSpinBox* m_counts[3] = {};
 	QDoubleSpinBox* m_spacing = nullptr;
 	QDoubleSpinBox* m_irradiance = nullptr;
 	QDoubleSpinBox* m_intensity = nullptr;
 	QDoubleSpinBox* m_normalBias = nullptr;
 	QDoubleSpinBox* m_blendWidth = nullptr;
+	QCheckBox* m_relocate = nullptr;
 	QCheckBox* m_preview = nullptr;
 	QPushButton* m_add = nullptr;
 	QPushButton* m_remove = nullptr;

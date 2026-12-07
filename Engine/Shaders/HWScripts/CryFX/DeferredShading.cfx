@@ -1521,4 +1521,12 @@ technique TiledStaticDDGIVolumes
   }
 }
 
+technique TiledStaticDDGIProbePlacement
+{
+  pass p0
+  {
+    ComputeShader = TiledStaticDDGIProbePlacementCS() TiledShadingCS;
+  }
+}
+
 #include "VolumeLighting.cfi"

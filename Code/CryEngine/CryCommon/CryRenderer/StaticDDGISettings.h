@@ -19,29 +19,39 @@ constexpr uint32 FileMagic = 0x49474444;
 constexpr uint32 SingleVolumeVersion = 1;
 constexpr uint32 MultivolumeVersion = 2;
 constexpr uint32 BakeInfoVersion = 3;
+constexpr uint32 ProbePlacementVersion = 4;
 constexpr uint32 TileSize = 10;
 constexpr uint32 ProbesPerRow = 32;
 constexpr uint32 TexelSize = 8; // RGBA16F
 
-struct SProbeGrid
+// All atlas versions store these fields in this order.
+struct SProbeGridDimensions
 {
 	Vec3 origin = Vec3(ZERO);
 	float spacing = 4.f;
 	uint32 nx = 3;
 	uint32 ny = 3;
 	uint32 nz = 2;
+};
+
+struct SProbeGrid : SProbeGridDimensions
+{
+	Quat rotation = Quat(IDENTITY);
 
 	bool IsValid() const
 	{
-		return origin.IsValid() && spacing >= 0.25f && spacing <= 1024.f
+		return origin.IsValid() && rotation.IsValid() && rotation.IsUnit() && spacing >= 0.25f && spacing <= 1024.f
 		    && nx >= 2 && ny >= 2 && nz >= 2 && nx <= MaxAxis && ny <= MaxAxis && nz <= MaxAxis
 		    && ProbeCount() <= MaxProbes;
 	}
 
 	uint32 ProbeCount() const { return nx * ny * nz; }
+	bool IsRotated() const { return rotation.v.GetLengthSquared() > 0.f; }
+	Vec3 Size() const { return spacing * Vec3(float(nx - 1), float(ny - 1), float(nz - 1)); }
+	Vec3 Center() const { return origin + rotation * (Size() * 0.5f); }
 	Vec3 Position(uint32 index) const
 	{
-		return origin + spacing * Vec3(float(index % nx), float(index / nx % ny), float(index / (nx * ny)));
+		return origin + rotation * (spacing * Vec3(float(index % nx), float(index / nx % ny), float(index / (nx * ny))));
 	}
 };
 
@@ -88,6 +98,7 @@ struct SVolume
 	string name;
 	SProbeGrid grid;
 	float irradianceScale = 1.f;
+	bool relocateBlockedProbes = false;
 };
 
 struct SSettings
@@ -162,6 +173,10 @@ inline void WriteGrid(const XmlNodeRef& node, const SVolume& volume)
 	node->setAttr("ny", volume.grid.ny);
 	node->setAttr("nz", volume.grid.nz);
 	node->setAttr("irradianceScale", volume.irradianceScale);
+	if (volume.grid.IsRotated())
+		node->setAttr("rotation", volume.grid.rotation);
+	if (volume.relocateBlockedProbes)
+		node->setAttr("relocateBlockedProbes", true);
 }
 
 inline bool ReadSettings(const char* path, SSettings& settings, string& error)
@@ -183,7 +198,8 @@ inline bool ReadSettings(const char* path, SSettings& settings, string& error)
 		SProbeGrid& grid = volume.grid;
 		if (!node->isTag("Volume") || !node->getAttr("origin", grid.origin) || !node->getAttr("spacing", grid.spacing)
 		    || !node->getAttr("nx", grid.nx) || !node->getAttr("ny", grid.ny) || !node->getAttr("nz", grid.nz)
-		    || !ReadOptional(node, "irradianceScale", volume.irradianceScale))
+		    || !ReadOptional(node, "irradianceScale", volume.irradianceScale) || !ReadOptional(node, "rotation", grid.rotation)
+		    || !ReadOptional(node, "relocateBlockedProbes", volume.relocateBlockedProbes))
 		{
 			error.Format("Invalid static DDGI volume in %s.", path);
 			return false;
@@ -225,26 +241,36 @@ struct SAtlasInfo
 	SLayout layout;
 	SBakeStamp stamp;
 	string preset;
+	uint32 relocatedVolumes = 0;
 	bool hasStamp = false;
+
+	bool HasCustomProbePlacement() const
+	{
+		if (relocatedVolumes)
+			return true;
+		for (const SProbeGrid& grid : grids)
+			if (grid.IsRotated())
+				return true;
+		return false;
+	}
 };
 
 inline bool ReadAtlasInfo(CCryFile& file, SAtlasInfo& info)
 {
 	info = SAtlasInfo();
 	SFileHeader header;
-	if (file.ReadTypeRaw(&header) != sizeof(header) || header.magic != FileMagic)
+	if (file.ReadTypeRaw(&header) != sizeof(header) || header.magic != FileMagic
+	    || header.version < SingleVolumeVersion || header.version > ProbePlacementVersion)
 		return false;
 	size_t headerSize = sizeof(header);
 	uint32 count = 1;
-	if (header.version == MultivolumeVersion || header.version == BakeInfoVersion)
+	if (header.version >= MultivolumeVersion)
 	{
 		if (file.ReadTypeRaw(&count) != sizeof(count) || count == 0 || count > MaxVolumes)
 			return false;
 		headerSize += sizeof(count);
 	}
-	else if (header.version != SingleVolumeVersion)
-		return false;
-	if (header.version == BakeInfoVersion)
+	if (header.version >= BakeInfoVersion)
 	{
 		if (file.ReadTypeRaw(&info.stamp) != sizeof(info.stamp) || info.stamp.presetBytes > 1024
 		    || !(info.stamp.timeOfDay >= 0.f && info.stamp.timeOfDay <= 24.f))
@@ -257,12 +283,23 @@ inline bool ReadAtlasInfo(CCryFile& file, SAtlasInfo& info)
 		headerSize += sizeof(info.stamp) + info.stamp.presetBytes;
 	}
 	info.grids.resize(count);
-	if (file.ReadTypeRaw(info.grids.data(), count) != count * sizeof(SProbeGrid))
-		return false;
+	for (SProbeGrid& grid : info.grids)
+		if (file.ReadTypeRaw(static_cast<SProbeGridDimensions*>(&grid)) != sizeof(SProbeGridDimensions))
+			return false;
+	headerSize += count * sizeof(SProbeGridDimensions);
+	if (header.version >= ProbePlacementVersion)
+	{
+		if (file.ReadTypeRaw(&info.relocatedVolumes) != sizeof(info.relocatedVolumes) || info.relocatedVolumes >> count)
+			return false;
+		for (SProbeGrid& grid : info.grids)
+			if (file.ReadTypeRaw(&grid.rotation) != sizeof(grid.rotation))
+				return false;
+		headerSize += sizeof(info.relocatedVolumes) + count * sizeof(Quat);
+	}
 	for (const SProbeGrid& grid : info.grids)
 		if (!info.layout.Add(grid))
 			return false;
-	return file.GetLength() == headerSize + count * sizeof(SProbeGrid) + info.layout.TexelCount() * TexelSize;
+	return file.GetLength() == headerSize + info.layout.TexelCount() * TexelSize;
 }
 
 enum class EAtlasStatus { Missing, Invalid, Legacy, Current, Outdated };

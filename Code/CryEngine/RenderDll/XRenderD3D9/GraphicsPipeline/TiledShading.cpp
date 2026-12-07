@@ -134,13 +134,24 @@ void CTiledShadingStage::Execute()
 		}
 	}
 	const bool useStaticDDGI = visibleCount != 0;
-	const bool useSingleGrid = visibleCount == 1 && visibleVolumes[0]->gridSizeAndOffset.w == 0.f;
-	const bool useVolumePair = visibleCount == 2;
+	uint32 rotatedVolumes = 0;
+	uint32 relocatedVolumes = 0;
+	for (uint32 i = 0; i < visibleCount; ++i)
+	{
+		const auto& volume = *visibleVolumes[i];
+		if (volume.rotation.v.GetLengthSquared() > 0.f)
+			rotatedVolumes |= 1u << i;
+		if (volume.hasRelocatedProbes)
+			relocatedVolumes |= 1u << i;
+	}
+	const bool customPlacement = (rotatedVolumes | relocatedVolumes) != 0;
+	const bool useSingleGrid = !customPlacement && visibleCount == 1 && visibleVolumes[0]->gridSizeAndOffset.w == 0.f;
+	const bool useVolumePair = !customPlacement && visibleCount == 2;
 	if (useStaticDDGI)
 		pTexGiDiff = probeAtlas.texture.get();
 	// The visible volumes can change the shader technique without replacing the atlas.
 	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(),
-	                                                       pTexAOColorBleed->GetID(), useSingleGrid, useVolumePair);
+	                                                       pTexAOColorBleed->GetID(), useSingleGrid, useVolumePair, customPlacement);
 #else
 	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID());
 #endif
@@ -152,8 +163,11 @@ void CTiledShadingStage::Execute()
 		static CCryNameTSCRC techStaticDDGI("TiledStaticDDGI");
 		static CCryNameTSCRC techStaticDDGIPair("TiledStaticDDGIPair");
 		static CCryNameTSCRC techStaticDDGIVolumes("TiledStaticDDGIVolumes");
+		static CCryNameTSCRC techStaticDDGIPlacement("TiledStaticDDGIProbePlacement");
 		const CCryNameTSCRC* technique = &techTiledShading;
-		if (useStaticDDGI)
+		if (customPlacement)
+			technique = &techStaticDDGIPlacement;
+		else if (useStaticDDGI)
 			technique = useSingleGrid ? &techStaticDDGI : (useVolumePair ? &techStaticDDGIPair : &techStaticDDGIVolumes);
 		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, *technique, rtFlags);
 #else
@@ -258,16 +272,24 @@ void CTiledShadingStage::Execute()
 				static const CCryNameR paramsName("StaticDDGIVolumeParams");
 				Vec4 origins[CStaticDDGI::MaxVolumes];
 				Vec4 gridSizes[CStaticDDGI::MaxVolumes];
+				Vec4 rotations[CStaticDDGI::MaxVolumes];
 				for (uint32 i = 0; i < visibleCount; ++i)
 				{
 					const auto& volume = *visibleVolumes[i];
 					const Vec4& origin = volume.originAndInvSpacing;
 					origins[i] = Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w);
 					gridSizes[i] = volume.gridSizeAndOffset;
+					if (customPlacement)
+						rotations[i] = Vec4(volume.rotation.v, volume.rotation.w);
 				}
 				m_passCullingShading.SetConstantArray(originsName, origins, visibleCount);
 				m_passCullingShading.SetConstantArray(gridSizesName, gridSizes, visibleCount);
-				m_passCullingShading.SetConstant(paramsName, Vec4(float(visibleCount), 0.f, 0.f, 0.f));
+				m_passCullingShading.SetConstant(paramsName, Vec4(float(visibleCount), float(rotatedVolumes), float(relocatedVolumes), 0.f));
+				if (customPlacement)
+				{
+					static const CCryNameR rotationsName("StaticDDGIVolumeRotations");
+					m_passCullingShading.SetConstantArray(rotationsName, rotations, visibleCount);
+				}
 			}
 			else
 			{

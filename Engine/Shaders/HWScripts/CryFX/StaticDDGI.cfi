@@ -7,7 +7,13 @@ float4 StaticDDGISampling; // Indirect intensity, normal bias, inverse blend wid
 // Keep the array size in sync with CStaticDDGI::MaxVolumes.
 float4 StaticDDGIVolumeOrigins[8];
 float4 StaticDDGIVolumeGridSizes[8];
-float4 StaticDDGIVolumeParams;
+float4 StaticDDGIVolumeParams; // Visible count, rotated mask, relocated mask.
+float4 StaticDDGIVolumeRotations[8];
+
+float3 RotateStaticDDGIVector(float4 rotation, float3 direction)
+{
+	return direction + 2.0 * cross(rotation.xyz, cross(rotation.xyz, direction) + rotation.w * direction);
+}
 
 float2 EncodeStaticDDGIDirection(float3 direction)
 {
@@ -23,13 +29,16 @@ float StaticDDGIEdgeWeight(float3 gridPosition, float3 lastProbe)
 	return saturate(1.0 + StaticDDGISampling.z * min(toEdge.x, min(toEdge.y, toEdge.z)));
 }
 
-float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstProbe, float3 normal, float3 bias, float2 irradianceUV)
+float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstProbe, float3 normal, float3 bias,
+                             float2 irradianceUV, float4 rotation, bool rotated, bool relocated)
 {
 	uint3 counts = (uint3)gridSize;
 	float3 samplePosition = clamp(gridPosition, 0.0, gridSize - 1.0);
 	uint3 baseProbe = min((uint3)samplePosition, counts - 2);
 	float3 fraction = samplePosition - baseProbe;
-	float3 baseProbeToSurface = gridPosition - baseProbe + bias;
+	float3 baseProbeToSurface = gridPosition - baseProbe;
+	if (!rotated)
+		baseProbeToSurface += bias;
 	uint sliceStride = counts.x * counts.y;
 	uint baseIndex = firstProbe + baseProbe.x + baseProbe.y * counts.x + baseProbe.z * sliceStride;
 
@@ -54,10 +63,23 @@ float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstPr
 				// Only the first row can contain fewer than 32 atlas columns.
 				float2 tileStart = float2((index & 31) * 20, (index >> 5) * 10);
 				float3 probeToSurface = layerProbeToSurface - float3(corner, 0.0);
+				if (rotated)
+					probeToSurface = RotateStaticDDGIVector(rotation, probeToSurface) + bias;
 				float distanceSquared = dot(probeToSurface, probeToSurface);
 				float invDistance = rsqrt(max(distanceSquared, 0.00000001));
 				float2 visibilityUV = EncodeStaticDDGIDirection(probeToSurface) + float2(10.0, 0.0);
-				float2 moments = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + visibilityUV) * StaticDDGIInvAtlasSize.xy, 0).xy;
+				float4 probeData = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + visibilityUV) * StaticDDGIInvAtlasSize.xy, 0);
+				// The displacement is constant across the tile. Only moved probes need a second lookup.
+				[branch] if (relocated && probeData.z != 0.0)
+				{
+					float3 axis = 1.0 - step(0.5, abs(probeData.w - float3(0, 1, 2)));
+					probeToSurface -= axis * probeData.z;
+					visibilityUV = EncodeStaticDDGIDirection(probeToSurface) + float2(10.0, 0.0);
+					probeData.xy = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + visibilityUV) * StaticDDGIInvAtlasSize.xy, 0).xy;
+					distanceSquared = dot(probeToSurface, probeToSurface);
+					invDistance = rsqrt(max(distanceSquared, 0.00000001));
+				}
+				float2 moments = probeData.xy;
 
 				// Distance is in cells. Baked moments use four cells as their unit.
 				float variance = max(moments.y - moments.x * moments.x, 0.000002);
@@ -76,6 +98,11 @@ float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstPr
 	return float4(irradiance / max(weightSum, 0.00001), saturate(weightSum * 25.0));
 }
 
+float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstProbe, float3 normal, float3 bias, float2 irradianceUV)
+{
+	return SampleStaticDDGIVolume(gridPosition, gridSize, firstProbe, normal, bias, irradianceUV, float4(0, 0, 0, 1), false, false);
+}
+
 void ApplyStaticDDGI(float3 cameraRelativePosition, float3 normal, inout float3 diffuse)
 {
 	float3 gridPosition = (cameraRelativePosition + StaticDDGIOrigin.xyz) * StaticDDGIOrigin.w;
@@ -88,16 +115,33 @@ void ApplyStaticDDGI(float3 cameraRelativePosition, float3 normal, inout float3 
 	}
 }
 
-float4 SampleStaticDDGILayer(uint volume, float3 position, float3 normal, float3 bias, float2 irradianceUV)
+float4 SampleStaticDDGILayer(uint volume, float3 position, float3 normal, float3 bias, float2 irradianceUV, bool customPlacement)
 {
 	float4 origin = StaticDDGIVolumeOrigins[volume];
 	float4 gridSize = StaticDDGIVolumeGridSizes[volume];
-	float3 gridPosition = (position + origin.xyz) * origin.w;
+	float4 rotation = float4(0, 0, 0, 1);
+	bool rotated = false;
+	bool relocated = false;
+	float3 gridPosition = position + origin.xyz;
+	if (customPlacement)
+	{
+		rotated = ((uint)StaticDDGIVolumeParams.y & (1u << volume)) != 0;
+		relocated = ((uint)StaticDDGIVolumeParams.z & (1u << volume)) != 0;
+		if (rotated)
+		{
+			rotation = StaticDDGIVolumeRotations[volume];
+			gridPosition = RotateStaticDDGIVector(float4(-rotation.xyz, rotation.w), gridPosition);
+		}
+	}
+	gridPosition *= origin.w;
 	float edgeWeight = StaticDDGIEdgeWeight(gridPosition, gridSize.xyz - 1.0);
-	[branch] if (edgeWeight <= 0.0)
-		return 0.0;
-	float4 sampleValue = SampleStaticDDGIVolume(gridPosition, gridSize.xyz, (uint)gridSize.w, normal, bias, irradianceUV);
-	sampleValue.a *= edgeWeight;
+	float4 sampleValue = 0.0;
+	[branch] if (edgeWeight > 0.0)
+	{
+		sampleValue = SampleStaticDDGIVolume(gridPosition, gridSize.xyz, (uint)gridSize.w, normal, bias, irradianceUV,
+			rotation, rotated, relocated);
+		sampleValue.a *= edgeWeight;
+	}
 	return sampleValue;
 }
 
@@ -132,7 +176,7 @@ void ApplyStaticDDGIPair(float3 position, float3 normal, inout float3 diffuse)
 	}
 }
 
-void ApplyStaticDDGIVolumes(float3 cameraRelativePosition, float3 normal, inout float3 diffuse)
+void ApplyStaticDDGIVolumes(float3 cameraRelativePosition, float3 normal, inout float3 diffuse, bool customPlacement)
 {
 	float3 bias = normal * StaticDDGISampling.y - normalize(cameraRelativePosition) * 0.02;
 	float2 irradianceUV = EncodeStaticDDGIDirection(normal);
@@ -142,7 +186,7 @@ void ApplyStaticDDGIVolumes(float3 cameraRelativePosition, float3 normal, inout 
 	[loop]
 	for (uint i = 0; i < (uint)StaticDDGIVolumeParams.x; ++i)
 	{
-		float4 sampleValue = SampleStaticDDGILayer(i, cameraRelativePosition, normal, bias, irradianceUV);
+		float4 sampleValue = SampleStaticDDGILayer(i, cameraRelativePosition, normal, bias, irradianceUV, customPlacement);
 		irradiance += uncovered * sampleValue.a * sampleValue.rgb;
 		uncovered *= 1.0 - sampleValue.a;
 		if (uncovered == 0.0)

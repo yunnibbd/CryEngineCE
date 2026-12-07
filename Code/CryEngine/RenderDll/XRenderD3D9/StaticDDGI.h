@@ -17,7 +17,7 @@ public:
 #if defined(FEATURE_SVO_GI)
 	void OnSvogiReady(UINT_PTR request);
 #endif
-	void DrawEditorPreview() const;
+	void DrawEditorPreview(const SRenderingPassInfo& passInfo) const;
 
 	StaticDDGI::SEditorStatus GetEditorStatus() const override;
 	bool SaveSettings(const StaticDDGI::SSettings& settings, StaticDDGI::SEditorText& error) override;
@@ -33,7 +33,9 @@ public:
 	{
 		Vec4 originAndInvSpacing = Vec4(ZERO);
 		Vec4 gridSizeAndOffset = Vec4(ZERO);
+		Quat rotation = Quat(IDENTITY);
 		AABB bounds = AABB::RESET;
+		bool hasRelocatedProbes = false;
 	};
 
 	struct SProbeAtlas
@@ -87,8 +89,9 @@ private:
 	uint32 m_atlasVersion = 0;
 
 	ICVar* m_preview = nullptr;
-	std::vector<AABB> m_previewBounds;
+	std::vector<StaticDDGI::SProbeGrid> m_previewGrids;
 	std::vector<Vec3> m_previewPoints;
+	std::vector<Vec3> m_previewRelocatedPoints;
 	std::vector<Vec3> m_previewBlockedPoints;
 	uint32 m_previewSignature = 0;
 	std::shared_ptr<SBakeTask> m_bake;

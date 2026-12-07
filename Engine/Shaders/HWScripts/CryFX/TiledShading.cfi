@@ -794,8 +794,8 @@ void ExecuteTiledDeferredShading(uint3 GroupID, uint3 GroupThreadID, const uint 
 		}
 	}
 
-	if (staticDDGIMode == 3)
-		ApplyStaticDDGIVolumes(position, surfNormal, diffuseAcc);
+	if (staticDDGIMode >= 3)
+		ApplyStaticDDGIVolumes(position, surfNormal, diffuseAcc, staticDDGIMode == 4);
 	else if (staticDDGIMode == 2)
 		ApplyStaticDDGIPair(position, surfNormal, diffuseAcc);
 	else if (staticDDGIMode == 1)
@@ -1108,6 +1108,12 @@ void TiledStaticDDGIPairCS(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_
 void TiledStaticDDGIVolumesCS(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
 {
 	ExecuteTiledDeferredShading(groupId, groupThreadId, 3);
+}
+
+[numthreads(TILED_SHADING_TILE_SIZE_X, TILED_SHADING_TILE_SIZE_Y, 1)]
+void TiledStaticDDGIProbePlacementCS(uint3 groupId : SV_GroupID, uint3 groupThreadId : SV_GroupThreadID)
+{
+	ExecuteTiledDeferredShading(groupId, groupThreadId, 4);
 }
 
 technique TiledDeferredShading

@@ -6,8 +6,12 @@
 #include <Gizmos/IGizmoManager.h>
 #include <IUndoObject.h>
 #include <LevelEditor/Tools/EditTool.h>
+#include <Objects/BaseObject.h>
 #include <Objects/DisplayContext.h>
+#include <Objects/ISelectionGroup.h>
 #include <Cry3DEngine/I3DEngine.h>
+#include <Cry3DEngine/IRenderNode.h>
+#include <Cry3DEngine/IStatObj.h>
 #include <CryMath/Cry_Camera.h>
 #include <QCheckBox>
 #include <QComboBox>
@@ -52,18 +56,119 @@ bool ReadCurrentLevelSettings(StaticDDGI::SSettings& settings, string& error)
 
 bool SameGrid(const StaticDDGI::SProbeGrid& a, const StaticDDGI::SProbeGrid& b)
 {
-	return a.origin == b.origin && a.spacing == b.spacing && a.nx == b.nx && a.ny == b.ny && a.nz == b.nz;
-}
-
-Vec3 GridCenter(const StaticDDGI::SProbeGrid& grid)
-{
-	return (grid.origin + grid.Position(grid.ProbeCount() - 1)) * 0.5f;
+	return a.origin == b.origin && a.spacing == b.spacing && a.nx == b.nx && a.ny == b.ny && a.nz == b.nz
+	    && Quat::IsEquivalent(a.rotation, b.rotation, 1e-6f);
 }
 
 uint32 ScaleProbeCount(uint32 count, float scale)
 {
 	const float intervals = clamp_tpl(float(count - 1) * scale, 1.f, float(StaticDDGI::MaxAxis - 1));
 	return uint32(floorf(intervals + 0.5f)) + 1;
+}
+
+AABB SelectedStaticModelBounds(const ISelectionGroup& selection, Quat& rotation)
+{
+	AABB worldBounds(AABB::RESET);
+	AABB rotatedBounds(AABB::RESET);
+	Quat heading(IDENTITY);
+	for (int index = 0; index < selection.GetCount(); ++index)
+	{
+		const CBaseObject& object = *selection.GetObject(index);
+		IRenderNode* node = object.GetEngineNode();
+		Matrix34A slotTransform(IDENTITY);
+		const IStatObj* model = node ? node->GetEntityStatObj(0, &slotTransform) : nullptr;
+		if (!model)
+			continue;
+		// Use the brush's editor transform, including changes waiting for the render node.
+		const Matrix34 modelToWorld = node->GetRenderNodeType() == eERType_Brush ? object.GetWorldTM() : Matrix34(slotTransform);
+		const AABB& localBounds = model->GetAABB();
+		const bool useModelBounds = modelToWorld.IsValid() && !localBounds.IsReset() && localBounds.min.IsValid() && localBounds.max.IsValid();
+		const AABB modelBounds = useModelBounds ? AABB::CreateTransformedAABB(modelToWorld, localBounds) : node->GetBBox();
+		if (modelBounds.IsReset() || !modelBounds.min.IsValid() || !modelBounds.max.IsValid())
+			continue;
+		if (worldBounds.IsReset())
+		{
+			// Keep the fitted Z axis vertical so the bottom layer can follow terrain clearance.
+			const Vec3 x = modelToWorld.GetColumn0();
+			if (x.IsValid() && x.x * x.x + x.y * x.y > 1e-6f)
+				heading = Quat::CreateRotationZ(atan2f(x.y, x.x));
+		}
+		worldBounds.Add(modelBounds);
+		const Matrix34 worldToGrid(Matrix33(!heading), Vec3(ZERO));
+		if (useModelBounds)
+			rotatedBounds.Add(AABB::CreateTransformedAABB(worldToGrid * modelToWorld, localBounds));
+		else
+			rotatedBounds.Add(AABB::CreateTransformedAABB(worldToGrid, modelBounds));
+	}
+	if (!worldBounds.IsReset() && !rotatedBounds.IsReset())
+	{
+		const Vec3 worldSize = worldBounds.GetSize();
+		const Vec3 rotatedSize = rotatedBounds.GetSize();
+		if (rotatedSize.x * rotatedSize.y < worldSize.x * worldSize.y * 0.999f)
+		{
+			rotation = heading;
+			return rotatedBounds;
+		}
+	}
+	return worldBounds;
+}
+
+uint32 FitProbeCount(float size, float spacing)
+{
+	const float intervals = clamp_tpl(ceilf(size / spacing), 1.f, float(StaticDDGI::MaxAxis));
+	return uint32(intervals) + 1;
+}
+
+float FitProbeBaseToTerrain(const StaticDDGI::SProbeGrid& grid, I3DEngine& engine, float clearance)
+{
+	float base = grid.origin.z;
+	if (engine.GetITerrain())
+	{
+		const float terrainSize = float(engine.GetTerrainSize());
+		for (uint32 index = 0; index < grid.nx * grid.ny; ++index)
+		{
+			const Vec3 point = grid.Position(index);
+			if (point.x >= 0.f && point.y >= 0.f && point.x < terrainSize && point.y < terrainSize
+			    && !engine.GetTerrainHole(point.x, point.y))
+				base = std::max(base, engine.GetTerrainElevation(point.x, point.y) + clearance);
+		}
+	}
+	return base;
+}
+
+bool FitProbeGrid(const AABB& bounds, const Quat& rotation, I3DEngine& engine, uint32 budget, StaticDDGI::SProbeGrid& result)
+{
+	constexpr float minSpacing = 0.25f;
+	constexpr float maxSpacing = 1024.f;
+	constexpr float targetIntervals = 6.f;
+	const Vec3 size = bounds.GetSize();
+	const Vec3 center = bounds.GetCenter();
+	const float longestSide = std::max(size.x, std::max(size.y, size.z));
+	float spacing = clamp_tpl(ceilf(longestSide / (targetIntervals * minSpacing)) * minSpacing, minSpacing, maxSpacing);
+	for (;;)
+	{
+		StaticDDGI::SProbeGrid grid;
+		grid.spacing = spacing;
+		grid.rotation = rotation;
+		const float margin = spacing * 0.25f;
+		const float clearance = std::min(margin, 0.35f);
+		grid.nx = FitProbeCount(size.x + 2.f * margin, spacing);
+		grid.ny = FitProbeCount(size.y + 2.f * margin, spacing);
+		if (grid.nx <= StaticDDGI::MaxAxis && grid.ny <= StaticDDGI::MaxAxis && 2 * grid.nx * grid.ny <= budget)
+		{
+			grid.origin = rotation * Vec3(center.x - 0.5f * spacing * (grid.nx - 1), center.y - 0.5f * spacing * (grid.ny - 1), bounds.min.z);
+			grid.origin.z = FitProbeBaseToTerrain(grid, engine, clearance);
+			grid.nz = FitProbeCount(bounds.max.z + margin - grid.origin.z, spacing);
+			if (grid.IsValid() && grid.ProbeCount() <= budget && grid.origin.z <= bounds.max.z + margin)
+			{
+				result = grid;
+				return true;
+			}
+		}
+		if (spacing == maxSpacing)
+			return false;
+		spacing = std::min(2.f * spacing, maxSpacing);
+	}
 }
 }
 
@@ -134,7 +239,7 @@ public:
 	void Activate() override
 	{
 		auto* editorState = GetIEditor()->GetLevelEditorSharedState();
-		if (editorState->GetEditMode() != EditMode::Scale)
+		if (editorState->GetEditMode() != EditMode::Scale && editorState->GetEditMode() != EditMode::Rotate)
 			editorState->SetEditMode(EditMode::Move);
 		UpdateTransform();
 	}
@@ -143,7 +248,7 @@ public:
 	{
 		if (m_dragRow < 0)
 			if (const auto* grid = SelectedGrid())
-				m_manipulator->SetCustomTransform(true, Matrix34::CreateTranslationMat(GridCenter(*grid)));
+				m_manipulator->SetCustomTransform(true, Matrix34(Matrix33(grid->rotation), grid->Center()));
 	}
 
 	void Display(SDisplayContext& dc) override
@@ -155,7 +260,9 @@ public:
 		const auto state = dc.GetState();
 		dc.DepthTestOff();
 		dc.SetColor(ColorB(255, 192, 64, 255));
-		dc.DrawWireBox(grid->origin, grid->Position(grid->ProbeCount() - 1));
+		dc.PushMatrix(Matrix34(Matrix33(grid->rotation), grid->origin));
+		dc.DrawWireBox(Vec3(ZERO), grid->Size());
+		dc.PopMatrix();
 		dc.SetColor(color);
 		dc.SetState(state);
 	}
@@ -187,13 +294,13 @@ private:
 	void GetManipulatorPosition(Vec3& position) override
 	{
 		const auto* grid = SelectedGrid();
-		position = grid ? GridCenter(*grid) : Vec3(ZERO);
+		position = grid ? grid->Center() : Vec3(ZERO);
 	}
 
 	bool IsManipulatorVisible() override
 	{
 		const auto mode = GetIEditor()->GetLevelEditorSharedState()->GetEditMode();
-		return (mode == EditMode::Move || mode == EditMode::Scale) && SelectedGrid();
+		return (mode == EditMode::Move || mode == EditMode::Scale || mode == EditMode::Rotate) && SelectedGrid();
 	}
 
 	void BeginDrag(IDisplayViewport*, ITransformManipulator*, const Vec2i&, int)
@@ -220,12 +327,21 @@ private:
 		{
 			grid.origin += data.accumulateDelta;
 		}
+		else if (m_dragMode == EditMode::Rotate)
+		{
+			const Quat delta = Quat::CreateRotationXYZ(Ang3(data.accumulateDelta));
+			const auto coordSystem = GetIEditor()->GetLevelEditorSharedState()->GetCoordSystem();
+			grid.rotation = coordSystem == CLevelEditorSharedState::CoordSystem::View
+				? delta * grid.rotation : grid.rotation * delta;
+			grid.rotation.Normalize();
+			grid.origin += m_startGrid.Center() - grid.Center();
+		}
 		else
 		{
 			grid.nx = ScaleProbeCount(grid.nx, data.accumulateDelta.x);
 			grid.ny = ScaleProbeCount(grid.ny, data.accumulateDelta.y);
 			grid.nz = ScaleProbeCount(grid.nz, data.accumulateDelta.z);
-			grid.origin += GridCenter(m_startGrid) - GridCenter(grid);
+			grid.origin += m_startGrid.Center() - grid.Center();
 		}
 		if (grid.IsValid() && grid.ProbeCount() <= m_probeBudget)
 			m_dragGrid = grid;
@@ -297,10 +413,14 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 	volumeButtons->addWidget(m_add);
 	volumeButtons->addWidget(m_remove);
 	volumeLayout->addLayout(volumeButtons);
+	auto* fitSelection = new QPushButton(tr("Fit to Selection"));
+	fitSelection->setObjectName("ddgiFitSelection");
+	fitSelection->setToolTip(tr("Fit the current volume to the selected static models, using their heading when it gives a tighter fit. Raise the bottom probes above terrain."));
+	volumeLayout->addWidget(fitSelection);
 	m_editVolume = new QPushButton(tr("Edit in Viewport"));
 	m_editVolume->setObjectName("ddgiEditInViewport");
 	m_editVolume->setCheckable(true);
-	m_editVolume->setToolTip(tr("Use the Move and Scale tools in the viewport. Scaling changes probe counts at the current spacing. Press Esc to finish."));
+	m_editVolume->setToolTip(tr("Use Move, Rotate and Scale in the viewport. Scaling changes probe counts at the current spacing. Press Esc to finish."));
 	volumeLayout->addWidget(m_editVolume);
 	m_volumeFields = new QWidget();
 	auto* fields = new QFormLayout(m_volumeFields);
@@ -316,6 +436,12 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 		m_origin[axis] = AddNumber(fields, tr("Origin %1 (m)").arg(name), "ddgiOrigin", -1000000, 1000000, 0.25);
 		m_origin[axis]->setObjectName(QStringLiteral("ddgiOrigin") + name);
 	}
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		const QString name = QString::fromLatin1(axisNames[axis]);
+		m_rotation[axis] = AddNumber(fields, tr("Rotation %1 (degrees)").arg(name), "ddgiRotation", -180, 180, 1);
+		m_rotation[axis]->setObjectName(QStringLiteral("ddgiRotation") + name);
+	}
 	m_spacing = AddNumber(fields, tr("Probe Spacing (m)"), "ddgiSpacing", 0.25, 1024, 0.25);
 	for (int axis = 0; axis < 3; ++axis)
 	{
@@ -327,9 +453,14 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 		fields->addRow(tr("Probes %1").arg(name), m_counts[axis]);
 	}
 	m_irradiance = AddNumber(fields, tr("Bake Irradiance Scale"), "ddgiIrradiance", 0.001, 4, 0.05);
+	m_relocate = new QCheckBox(tr("Relocate blocked probes"));
+	m_relocate->setObjectName("ddgiRelocateBlockedProbes");
+	m_relocate->setToolTip(tr("Move probes out of terrain or solid static geometry within their grid cells during baking. Skip probes that still have no free position."));
+	fields->addRow(m_relocate);
 	volumeLayout->addWidget(m_volumeFields);
 	m_preview = new QCheckBox(tr("Show Probe Bounds and Positions"));
 	m_preview->setObjectName("ddgiPreview");
+	m_preview->setToolTip(tr("Green probes are usable, amber probes are relocated, and red probes are blocked."));
 	volumeLayout->addWidget(m_preview);
 	content->addWidget(volumes);
 
@@ -359,13 +490,19 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 	connect(m_volumes, &QListWidget::currentRowChanged, this, &CGlobalIlluminationWidget::ShowVolume);
 	connect(m_add, &QPushButton::clicked, this, &CGlobalIlluminationWidget::AddVolume);
 	connect(m_remove, &QPushButton::clicked, this, &CGlobalIlluminationWidget::RemoveVolume);
+	connect(fitSelection, &QPushButton::clicked, this, &CGlobalIlluminationWidget::FitToSelection);
 	connect(m_editVolume, &QPushButton::toggled, this, &CGlobalIlluminationWidget::SetViewportEditing);
 	connect(m_name, &QLineEdit::editingFinished, this, &CGlobalIlluminationWidget::EditSettings);
 	connect(m_mode, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &CGlobalIlluminationWidget::EditSettings);
-	for (auto* spin : { m_origin[0], m_origin[1], m_origin[2], m_spacing, m_irradiance, m_intensity, m_normalBias, m_blendWidth })
+	for (auto* spin : { m_spacing, m_irradiance, m_intensity, m_normalBias, m_blendWidth })
 		connect(spin, QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &CGlobalIlluminationWidget::EditSettings);
-	for (auto* spin : m_counts)
-		connect(spin, QOverload<int>::of(&QSpinBox::valueChanged), this, &CGlobalIlluminationWidget::EditSettings);
+	for (int axis = 0; axis < 3; ++axis)
+	{
+		connect(m_origin[axis], QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &CGlobalIlluminationWidget::EditSettings);
+		connect(m_rotation[axis], QOverload<double>::of(&QDoubleSpinBox::valueChanged), this, &CGlobalIlluminationWidget::EditSettings);
+		connect(m_counts[axis], QOverload<int>::of(&QSpinBox::valueChanged), this, &CGlobalIlluminationWidget::EditSettings);
+	}
+	connect(m_relocate, &QCheckBox::toggled, this, &CGlobalIlluminationWidget::EditSettings);
 	connect(m_preview, &QCheckBox::toggled, this, &CGlobalIlluminationWidget::Preview);
 	connect(m_save, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Save);
 	connect(reload, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Reload);
@@ -504,11 +641,15 @@ void CGlobalIlluminationWidget::ShowVolume()
 	m_origin[0]->setValue(volume.grid.origin.x);
 	m_origin[1]->setValue(volume.grid.origin.y);
 	m_origin[2]->setValue(volume.grid.origin.z);
+	const Ang3 angles(volume.grid.rotation);
+	for (int axis = 0; axis < 3; ++axis)
+		m_rotation[axis]->setValue(RAD2DEG(angles[axis]));
 	m_spacing->setValue(volume.grid.spacing);
 	m_counts[0]->setValue(volume.grid.nx);
 	m_counts[1]->setValue(volume.grid.ny);
 	m_counts[2]->setValue(volume.grid.nz);
 	m_irradiance->setValue(volume.irradianceScale);
+	m_relocate->setChecked(volume.relocateBlockedProbes);
 	m_populating = false;
 	if (m_viewportTool)
 		m_viewportTool->UpdateTransform();
@@ -540,6 +681,20 @@ void CGlobalIlluminationWidget::EditSettings()
 			volume.grid.spacing = float(m_spacing->value());
 		else if (control == m_irradiance)
 			volume.irradianceScale = float(m_irradiance->value());
+		else if (control == m_relocate)
+			volume.relocateBlockedProbes = m_relocate->isChecked();
+		else if (control == m_rotation[0] || control == m_rotation[1] || control == m_rotation[2])
+		{
+			const Vec3 center = volume.grid.Center();
+			const Ang3 angles(DEG2RAD(float(m_rotation[0]->value())), DEG2RAD(float(m_rotation[1]->value())), DEG2RAD(float(m_rotation[2]->value())));
+			volume.grid.rotation = Quat::CreateRotationXYZ(angles);
+			volume.grid.origin += center - volume.grid.Center();
+			// Update the origin without resetting the spin box the user is editing.
+			m_populating = true;
+			for (int axis = 0; axis < 3; ++axis)
+				m_origin[axis]->setValue(volume.grid.origin[axis]);
+			m_populating = false;
+		}
 		uint32* dimensions[] = { &volume.grid.nx, &volume.grid.ny, &volume.grid.nz };
 		for (int axis = 0; axis < 3; ++axis)
 		{
@@ -557,6 +712,14 @@ void CGlobalIlluminationWidget::EditSettings()
 
 void CGlobalIlluminationWidget::AddVolume()
 {
+	StaticDDGI::SProbeGrid grid;
+	const auto& camera = gEnv->pSystem->GetViewCamera();
+	grid.origin = camera.GetPosition() + camera.GetViewdir() * 4.f;
+	AppendVolume(grid);
+}
+
+void CGlobalIlluminationWidget::AppendVolume(const StaticDDGI::SProbeGrid& grid)
+{
 	if (!m_canEdit || m_settings.volumes.size() >= StaticDDGI::MaxVolumes)
 		return;
 	StaticDDGI::SVolume volume;
@@ -567,12 +730,58 @@ void CGlobalIlluminationWidget::AddVolume()
 		if (used == m_settings.volumes.end())
 			break;
 	}
-	const auto& camera = gEnv->pSystem->GetViewCamera();
-	volume.grid.origin = camera.GetPosition() + camera.GetViewdir() * 4.f;
+	volume.grid = grid;
+	volume.relocateBlockedProbes = true;
 	m_settings.volumes.push_back(volume);
 	m_dirty = true;
 	ShowSettings(int(m_settings.volumes.size()) - 1);
 	Preview();
+}
+
+void CGlobalIlluminationWidget::FitToSelection()
+{
+	if (!m_canEdit || m_baking)
+		return;
+	Quat rotation(IDENTITY);
+	const AABB bounds = SelectedStaticModelBounds(*GetIEditor()->GetISelectionGroup(), rotation);
+	if (bounds.IsReset() || bounds.IsEmpty())
+	{
+		m_error = tr("Select a static model in the level to fit a probe volume.");
+		UpdateStatus();
+		return;
+	}
+
+	const int row = m_volumes->currentRow();
+	uint32 otherProbes = 0;
+	for (int index = 0; index < int(m_settings.volumes.size()); ++index)
+		if (index != row)
+			otherProbes += m_settings.volumes[index].grid.ProbeCount();
+	const uint32 budget = StaticDDGI::MaxProbes - std::min(otherProbes, StaticDDGI::MaxProbes);
+	StaticDDGI::SProbeGrid grid;
+	if (!FitProbeGrid(bounds, rotation, *gEnv->p3DEngine, budget, grid))
+	{
+		m_error = tr("Could not fit the selection above the terrain within the level's probe budget.");
+		UpdateStatus();
+		return;
+	}
+
+	SetViewportEditing(false);
+	const QSignalBlocker blocker(m_preview);
+	m_preview->setChecked(true);
+	if (row < 0)
+	{
+		AppendVolume(grid);
+		return;
+	}
+	if (SameGrid(m_settings.volumes[row].grid, grid))
+	{
+		Preview();
+		return;
+	}
+	const CUndo undo("Fit Static DDGI Volume to Selection");
+	if (CUndo::IsRecording())
+		CUndo::Record(new CUndoStaticDDGIGrid(*this, row, grid));
+	ApplyVolumeGrid(row, grid);
 }
 
 void CGlobalIlluminationWidget::RemoveVolume()
