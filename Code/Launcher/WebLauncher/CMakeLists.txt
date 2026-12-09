@@ -37,6 +37,9 @@ function(add_web_launcher target output_name output_directory)
 		"-sSTACK_SIZE=2097152"
 		${ARGN}
 	)
+	if(CRY_WEB_PHYSICS_THREAD)
+		target_link_options(${target} PRIVATE "-sPTHREAD_POOL_SIZE=1")
+	endif()
 	set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
 		"${CMAKE_CURRENT_SOURCE_DIR}/Preload.js" "${CMAKE_CURRENT_SOURCE_DIR}/BrowserInput.js"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Shell.html" "${CMAKE_CURRENT_SOURCE_DIR}/AssetWorker.js")

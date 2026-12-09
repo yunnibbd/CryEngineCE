@@ -31,6 +31,7 @@ For GameSDK, configure from the engine root with `PROJECT_CRYENGINE_GAMESDK=ON`.
 | `CRY_WEB_COMPRESSION` | HTTP compression. Choose `none` (default), `gzip`, `brotli` (quality 6) or `brotli-11` (maximum) |
 | `CRY_WEB_RESOURCE_PROFILE` | GameSDK uses `full`. An independent game defaults to `standalone`. The `-on-demand` and `-text` suffixes set the default font delivery for the selected resource profile. |
 | `CRY_WEB_OPTIMIZE_SIZE` | Build Web Release objects and the launcher with `-Oz -flto`. Optional. Changing it recompiles the Web build. |
+| `CRY_WEB_PHYSICS_THREAD` | Run physics on a dedicated browser worker. Defaults to OFF. Changing it recompiles the Web build. |
 | `CRY_WEB_AI`, `CRY_WEB_MOVIES` | Build AI and navigation or the Track View movie runtime. New standalone Web builds default to OFF. GameSDK builds default to ON. |
 | `AUDIO_IMPL` | `SDL_MIXER` provides audio. Select `NONE` for a project that does not play audio. |
 | `CRY_WEB_AUDIO_MP3` | Include MP3 decoding with Web SDL_mixer (default ON). Set OFF for projects that only play WAV and Ogg Vorbis. |
@@ -138,6 +139,12 @@ With HTTP compression, the project resource profile also stores the CryFX entrie
 If a C++ project still identifies its plug-in by a native DLL path, specify `staticPluginNames` in the layout. For the Blank template, use `{"bin/win_x64/Game.dll": "Blank"}`. The packager changes the copy of `game.cryproject` inside the Web package to point at the linked factory.
 
 List archives in `workerInflatedPaks` to store their entries uncompressed in the browser. With HTTP compression enabled, the browser decodes the transport chunks as the worker fetches them. With HTTP compression disabled, the worker inflates Deflate chunks itself. Startup and resident budgets use the mounted sizes. The manifest records the transfer size as `startupTransferBytes`. CryPak handles entry decompression for archives outside the list.
+
+### Hosting a physics worker build
+
+Enable `CRY_WEB_PHYSICS_THREAD` in the Web CMake configuration before building and packaging. The build uses the existing physics thread and keeps the solver on that worker. The browser still runs input and rendering on its main thread.
+
+Serve the published package over HTTPS or on a loopback address. Set `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` on the package responses, including the JavaScript loaded by the worker. The generated Apache `.htaccess` sets both headers with `mod_headers`. On other servers, configure the same response headers for the package directory. The browser must report `crossOriginIsolated === true` when opening the entry page.
 
 ## Shader compilation
 

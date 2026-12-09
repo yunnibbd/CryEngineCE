@@ -6,6 +6,12 @@
 //#include "ini_vars.h"
 #include <CryCore/Platform/CryLibrary.h>
 
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+	#include <atomic>
+	#include <emscripten.h>
+	#include <emscripten/threading.h>
+#endif
+
 #if defined(_RELEASE) && CRY_PLATFORM_DURANGO //note: check if orbis needs this
 //exclude some not needed functionality for release console builds
 	#define EXCLUDE_UPDATE_ON_CONSOLE
@@ -1038,10 +1044,17 @@ public:
 	CPhysicsThreadTask()
 	{
 		m_bStopRequested = 0;
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+		// The caller can request work or shutdown before the browser starts the worker.
+		m_bIsActive = 1;
+#else
 		m_bIsActive = 0;
+#endif
 		m_stepRequested = 0;
 		m_bProcessing = 0;
+#if !CRY_PLATFORM_WEB || !defined(__EMSCRIPTEN_PTHREADS__)
 		m_doZeroStep = 0;
+#endif
 		m_lastStepTimeTaken = 0U;
 		m_lastWaitTimeTaken = 0U;
 	}
@@ -1056,8 +1069,12 @@ public:
 	// Start accepting work on thread
 	virtual void ThreadEntry()
 	{
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+		bool loggedFirstStep = false;
+#else
 		m_bStopRequested = 0;
 		m_bIsActive = 1;
+#endif
 
 		float step, timeTaken, kSlowdown = 1.0f;
 		int nSlowFrames = 0;
@@ -1091,12 +1108,9 @@ public:
 				QueryPerformanceCounter(&stepStart);
 #endif
 				IGameFramework* pIGameFramework = gEnv->pGameFramework;
-				while ((step = m_stepRequested) > 0 || m_doZeroStep)
+				while (TakeStep(step))
 				{
 					stepped = true;
-					m_stepRequested = 0;
-					m_bProcessing = 1;
-					m_doZeroStep = 0;
 
 					PhysicsVars* pVars = gEnv->pPhysicalWorld->GetPhysVars();
 					pVars->bMultithreaded = 1;
@@ -1113,6 +1127,13 @@ public:
 					pIGameFramework->PrePhysicsTimeStep(step);
 					gEnv->pPhysicalWorld->TimeStep(step);
 					timeTaken = gEnv->pTimer->TicksToSeconds(CryGetTicks() - timeStart);
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+					if (!loggedFirstStep)
+					{
+						loggedFirstStep = true;
+						CryLogAlways("Physics stepped on the Web worker");
+					}
+#endif
 					if (timeTaken > step * 0.9f)
 					{
 						if (++nSlowFrames > 5)
@@ -1146,6 +1167,14 @@ public:
 
 	int Pause()
 	{
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+		const int wasActive = m_bIsActive.exchange(0);
+		m_stepRequested = 0;
+		while (m_bProcessing)
+			WaitForFrameDone();
+		gEnv->pPhysicalWorld->GetPhysVars()->lastTimeStep = 0;
+		return wasActive;
+#else
 		if (m_bIsActive)
 		{
 			PhysicsVars* vars = gEnv->pPhysicalWorld->GetPhysVars();
@@ -1157,6 +1186,7 @@ public:
 		}
 		gEnv->pPhysicalWorld->GetPhysVars()->lastTimeStep = 0;
 		return 0;
+#endif
 	}
 	int Resume()
 	{
@@ -1172,10 +1202,18 @@ public:
 	{
 		if (m_bIsActive && dt > FLT_EPSILON)
 		{
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+			const float maxPending = 10.f * gEnv->pPhysicalWorld->GetPhysVars()->maxWorldStep;
+			float pending = m_stepRequested.load();
+			while (!m_stepRequested.compare_exchange_weak(pending, min(pending + dt, maxPending)))
+			{
+			}
+#else
 			m_stepRequested += dt;
 			m_stepRequested = min((float)m_stepRequested, 10.f * gEnv->pPhysicalWorld->GetPhysVars()->maxWorldStep);
 			if (dt <= 0.0f)
 				m_doZeroStep = 1;
+#endif
 			m_FrameEvent.Set();
 		}
 
@@ -1201,13 +1239,53 @@ public:
 		{
 			while (m_stepRequested > 0.0f || m_bProcessing)
 			{
-				m_FrameDone.Wait();
+				WaitForFrameDone();
 			}
 		}
 	}
 
 protected:
+	bool TakeStep(float& step)
+	{
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+		// Publish the busy state before taking the request so a waiter can see one or the other.
+		m_bProcessing = 1;
+		step = m_stepRequested.exchange(0.0f);
+		if (step > 0.0f)
+			return true;
+		m_bProcessing = 0;
+		return false;
+#else
+		step = m_stepRequested;
+		if (step <= 0.0f && !m_doZeroStep)
+			return false;
+		m_stepRequested = 0;
+		m_bProcessing = 1;
+		m_doZeroStep = 0;
+		return true;
+#endif
+	}
 
+	void WaitForFrameDone()
+	{
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+		if (emscripten_is_main_browser_thread())
+		{
+			emscripten_sleep(0);
+			return;
+		}
+#endif
+		m_FrameDone.Wait();
+	}
+
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+	std::atomic<int>    m_bStopRequested;
+	std::atomic<int>    m_bIsActive;
+	std::atomic<float>  m_stepRequested;
+	std::atomic<int>    m_bProcessing;
+	std::atomic<uint64> m_lastStepTimeTaken;
+	std::atomic<uint64> m_lastWaitTimeTaken;
+#else
 	volatile int    m_bStopRequested;
 	volatile int    m_bIsActive;
 	volatile float  m_stepRequested;
@@ -1215,6 +1293,7 @@ protected:
 	volatile int    m_doZeroStep;
 	volatile uint64 m_lastStepTimeTaken;
 	volatile uint64 m_lastWaitTimeTaken;
+#endif
 
 	CryEvent        m_FrameEvent;
 	CryEvent        m_FrameDone;
@@ -1227,7 +1306,15 @@ void CSystem::CreatePhysicsThread()
 		m_PhysThread = new CPhysicsThreadTask;
 		if (!gEnv->pThreadManager->SpawnThread(m_PhysThread, "Physics"))
 		{
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+			delete m_PhysThread;
+			m_PhysThread = nullptr;
+			m_sys_physics_enable_MT->Set(0);
+			CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "Could not start the physics worker. Running physics on the frame thread.");
+			return;
+#else
 			CryFatalError("Error spawning \"Physics\" thread.");
+#endif
 		}
 	}
 
@@ -1243,6 +1330,14 @@ void CSystem::KillPhysicsThread()
 	if (m_PhysThread)
 	{
 		m_PhysThread->SignalStopWork();
+#if CRY_PLATFORM_WEB && defined(__EMSCRIPTEN_PTHREADS__)
+		if (emscripten_is_main_browser_thread())
+		{
+			while (!gEnv->pThreadManager->JoinThread(m_PhysThread, eJM_TryJoin))
+				emscripten_sleep(0);
+		}
+		else
+#endif
 		gEnv->pThreadManager->JoinThread(m_PhysThread, eJM_Join);
 		delete m_PhysThread;
 		m_PhysThread = 0;

@@ -1,4 +1,7 @@
 (() => {
+	if (typeof document === 'undefined')
+		return;
+
 	const canvas = Module['canvas'];
 	const mouseLookHint = document.getElementById('mouse-look-hint');
 	let capture = false;

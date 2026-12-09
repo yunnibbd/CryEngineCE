@@ -1,6 +1,16 @@
+if (typeof document !== 'undefined' && document.querySelector('meta[name="cry-web-physics-worker"]')
+	&& (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer !== 'function')) {
+	const message = 'This build uses a physics worker. Serve it with COOP same-origin and COEP require-corp.';
+	Module['setStatus'](message);
+	throw new Error(message);
+}
+
 Module['arguments'] = Module['arguments'] || [];
 Module['preRun'] = Module['preRun'] || [];
 Module['preRun'].push(() => {
+	if (typeof document === 'undefined')
+		return;
+
 	const dependency = 'cry-web-packages';
 	const gameRoot = '/game';
 	const packageRoot = new URL('.', document.baseURI);

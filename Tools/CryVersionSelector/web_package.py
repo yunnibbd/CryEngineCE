@@ -477,8 +477,14 @@ def write_chunks(source, asset_dir, suffix="", encode=None, already_compressed=F
 def write_launcher(launcher, stage, suffix, encode, manifest, wasm32_launcher=None):
     html = launcher.read_text(encoding="utf-8")
     versioned = "cry-web-package" in html
+    worker_marker = "cry-web-physics-worker"
+    uses_physics_worker = worker_marker in html
     if wasm32_launcher is not None and not versioned:
         raise ValueError("The Wasm32 launcher requires a versioned WebLauncher shell")
+    if wasm32_launcher is not None:
+        fallback_uses_worker = worker_marker in wasm32_launcher.read_text(encoding="utf-8")
+        if fallback_uses_worker != uses_physics_worker:
+            raise ValueError("Wasm64 and Wasm32 launchers must agree on Web physics threading")
     (stage / "assets").mkdir(exist_ok=True)
 
     def write_build_file(build_file):
@@ -532,9 +538,10 @@ def write_launcher(launcher, stage, suffix, encode, manifest, wasm32_launcher=No
         Module.setStatus('This game requires WebAssembly JavaScript Promise Integration (JSPI).');
         return;
     }
-    // A Wasm module declaring one 64-bit table and one 64-bit memory.
+    // Test the memory type used by this build as well as 64-bit table indices.
+    const memoryFlags = document.querySelector('meta[name="cry-web-physics-worker"]') ? 7 : 5;
     const memory64 = WebAssembly.validate(new Uint8Array([
-        0, 97, 115, 109, 1, 0, 0, 0, 4, 5, 1, 112, 5, 0, 0, 5, 4, 1, 5, 0, 0
+        0, 97, 115, 109, 1, 0, 0, 0, 4, 5, 1, 112, 5, 0, 0, 5, 4, 1, memoryFlags, 0, 0
     ]));
     const runtime = memory64 ? launchers.wasm64 : launchers.wasm32;
     Module['locateFile'] = (name, prefix) => name === runtime.wasmName
@@ -548,9 +555,10 @@ def write_launcher(launcher, stage, suffix, encode, manifest, wasm32_launcher=No
         if replacements != 1:
             raise ValueError("The WebLauncher HTML must reference its generated JavaScript once")
     (stage / "index.html").write_text(html, encoding="utf-8", newline="\n")
+    return uses_physics_worker
 
 
-def write_deployment_config(stage, suffix):
+def write_deployment_config(stage, suffix, uses_physics_worker=False):
     rules = ""
     if suffix:
         content_encoding = "br" if suffix == ".br" else "gzip"
@@ -560,9 +568,13 @@ def write_deployment_config(stage, suffix):
             f"RewriteRule ^(.+)$ $1{suffix} [END]\n"
             f"RemoveType {suffix}\nAddEncoding {content_encoding} {suffix}\n"
         )
+    isolation_headers = (
+        '  Header always set Cross-Origin-Opener-Policy "same-origin"\n'
+        '  Header always set Cross-Origin-Embedder-Policy "require-corp"\n'
+    ) if uses_physics_worker else ""
     (stage / ".htaccess").write_text(
         rules + "AddType application/wasm .wasm\nAddType application/javascript .js\nAddType application/json .json\n"
-        '<IfModule mod_headers.c>\n'
+        '<IfModule mod_headers.c>\n' + isolation_headers +
         '  <FilesMatch "^[0-9a-f]{64}(\\.(js|wasm|json))?(\\.(br|gz))?$">\n'
         '    Header set Cache-Control "public, max-age=31536000, immutable"\n'
         '    Header merge Vary Accept-Encoding\n'
@@ -920,8 +932,8 @@ def publish_web(launcher, resources, layout, output, startup_budget, shader_libr
         manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
         if show_progress:
             print("Writing Web launcher and publishing package...", flush=True)
-        write_launcher(launcher, stage, suffix, encode, manifest_bytes, wasm32_launcher)
-        write_deployment_config(stage, suffix)
+        uses_physics_worker = write_launcher(launcher, stage, suffix, encode, manifest_bytes, wasm32_launcher)
+        write_deployment_config(stage, suffix, uses_physics_worker)
         if project:
             report = Path(temporary) / "resources.json"
             write_resource_report(report, project, original_engine, paths.get(engine), files, startup_names, shader_counts,
