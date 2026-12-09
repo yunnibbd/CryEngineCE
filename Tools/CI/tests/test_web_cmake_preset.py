@@ -177,7 +177,9 @@ class WebEmsdkToolchainTests(unittest.TestCase):
             environment = os.environ.copy()
             environment["EM_CONFIG"] = str(qa / "missing.emscripten")
 
-            result = subprocess.run([cmake, "-P", str(script)], env=environment, stdout=subprocess.PIPE,
+            # SDK activation is tested in script mode, which cannot set compiler or linker options.
+            result = subprocess.run([cmake, "-DCRY_WEB_PHYSICS_THREAD=OFF", "-P", str(script)],
+                                    env=environment, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, universal_newlines=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout)
             self.assertTrue(config.is_file())
