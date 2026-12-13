@@ -23,6 +23,9 @@ public:
 	bool SaveSettings(const StaticDDGI::SSettings& settings, StaticDDGI::SEditorText& error) override;
 	bool PreviewSettings(const StaticDDGI::SSettings& settings, bool showProbes, StaticDDGI::SEditorText& error) override;
 	void RestoreSettings() override;
+	void ReloadAtlas() override;
+	void CheckScene() override;
+	void DescribeSceneChanges(const StaticDDGI::SAtlasInfo& info, StaticDDGI::SEditorText& reason) const override;
 	bool StartBake(StaticDDGI::SEditorText& error) override;
 	void AdvanceBake() override;
 	void CancelBake() override;
@@ -58,7 +61,7 @@ private:
 	bool StoreSettings(const StaticDDGI::SSettings& settings, string& error);
 	void OnModeChanged();
 	void ApplyLighting(const StaticDDGI::SLighting& lighting);
-	void UpdateSelection();
+	void UpdateSelection(bool forceReload = false);
 	void NotifyAtlasActive();
 	void ClearAtlas();
 	void Bake(IConsoleCmdArgs* args);
@@ -98,7 +101,8 @@ private:
 	string m_bakeMessage;
 	StaticDDGI::SAtlasInfo m_atlasInfo;
 	StaticDDGI::EAtlasStatus m_atlasStatus = StaticDDGI::EAtlasStatus::Missing;
-	uint32 m_savedSignature = 0;
+	uint32 m_editorSignature = 0;
+	StaticDDGI::SEditorText m_sceneChanges;
 };
 
 #endif

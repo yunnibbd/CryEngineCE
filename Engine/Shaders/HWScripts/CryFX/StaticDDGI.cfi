@@ -26,14 +26,28 @@ float2 EncodeStaticDDGIDirection(float3 direction)
 float StaticDDGIEdgeWeight(float3 gridPosition, float3 lastProbe)
 {
 	float3 toEdge = min(gridPosition, lastProbe - gridPosition);
-	return saturate(1.0 + StaticDDGISampling.z * min(toEdge.x, min(toEdge.y, toEdge.z)));
+	float fade = saturate(1.0 + StaticDDGISampling.z * min(toEdge.x, min(toEdge.y, toEdge.z)));
+#if PCDX11
+	// Zero slope on both sides of a volume boundary. Keep the artist's blend width.
+	return fade * fade * (3.0 - 2.0 * fade);
+#else
+	return fade;
+#endif
 }
 
 float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstProbe, float3 normal, float3 bias,
                              float2 irradianceUV, float4 rotation, bool rotated, bool relocated)
 {
 	uint3 counts = (uint3)gridSize;
+#if PCDX11
+	// Select and interpolate the cell on the receiving side of the surface too.
+	// For rotated grids, cell coordinates are local but the normal and bias are world space.
+	float3 localBias = rotated ? RotateStaticDDGIVector(float4(-rotation.xyz, rotation.w), bias) : bias;
+	float3 samplePosition = clamp(gridPosition + localBias, 0.0, gridSize - 1.0);
+	float support = 0.0;
+#else
 	float3 samplePosition = clamp(gridPosition, 0.0, gridSize - 1.0);
+#endif
 	uint3 baseProbe = min((uint3)samplePosition, counts - 2);
 	float3 fraction = samplePosition - baseProbe;
 	float3 baseProbeToSurface = gridPosition - baseProbe;
@@ -65,10 +79,24 @@ float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstPr
 				float3 probeToSurface = layerProbeToSurface - float3(corner, 0.0);
 				if (rotated)
 					probeToSurface = RotateStaticDDGIVector(rotation, probeToSurface) + bias;
+#if PCDX11
+				// Irradiance alpha is constant over each tile, including its mirrored border.
+				// 0 = invalid, 1 = regular, otherwise 1 + world axis + signed offset in cells.
+				float4 sampleValue = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + irradianceUV) * StaticDDGIInvAtlasSize.xy, 0);
+				weight *= step(0.5, sampleValue.a);
+				support += weight;
+				if (relocated)
+				{
+					float tag = round(sampleValue.a);
+					float3 axis = 1.0 - step(0.5, abs(tag - float3(1, 2, 3)));
+					probeToSurface -= axis * (sampleValue.a - tag);
+				}
+#endif
 				float distanceSquared = dot(probeToSurface, probeToSurface);
 				float invDistance = rsqrt(max(distanceSquared, 0.00000001));
 				float2 visibilityUV = EncodeStaticDDGIDirection(probeToSurface) + float2(10.0, 0.0);
 				float4 probeData = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + visibilityUV) * StaticDDGIInvAtlasSize.xy, 0);
+#if !PCDX11
 				// The displacement is constant across the tile. Only moved probes need a second lookup.
 				[branch] if (relocated && probeData.z != 0.0)
 				{
@@ -79,23 +107,44 @@ float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstPr
 					distanceSquared = dot(probeToSurface, probeToSurface);
 					invDistance = rsqrt(max(distanceSquared, 0.00000001));
 				}
+#endif
 				float2 moments = probeData.xy;
 
 				// Distance is in cells. Baked moments use four cells as their unit.
 				float variance = max(moments.y - moments.x * moments.x, 0.000002);
+#if PCDX11
+				// Across a doorway or a thin occluder bilinear filtering can mix a nearby
+				// blocker with sky. Limit the standard deviation to 0.2 probe cells.
+				variance = min(variance, 0.0025);
+#endif
 				float delta = max(0.25 * distanceSquared * invDistance - moments.x, 0.0);
 				float visibility = variance / (variance + delta * delta);
 				visibility *= visibility * visibility;
 
+#if PCDX11
+				// Suppress light coming through the back of a surface. A small transition
+				// around grazing angles keeps normal maps from creating a hard cutoff.
+				float facing = -invDistance * dot(probeToSurface, normal);
+				float wrap = saturate(0.5 + 0.5 * facing);
+				weight *= visibility * (wrap * wrap + 0.05) * saturate(1.0 + 4.0 * facing);
+#else
 				float wrap = saturate(0.5 - 0.5 * invDistance * dot(probeToSurface, normal));
 				float4 sampleValue = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + irradianceUV) * StaticDDGIInvAtlasSize.xy, 0);
 				weight *= visibility * (wrap * wrap + 0.05) * sampleValue.a;
+#endif
 				irradiance += sampleValue.rgb * weight;
 				weightSum += weight;
 			}
 		}
 	}
+#if PCDX11
+	// A blocked line of sight inside a covered cell must not expose a coarser grid
+	// or the outdoor environment. Only missing probes or the geometric edge fade out.
+	// Bound the gain of a nearly fully occluded sample when normalizing.
+	return float4(irradiance / max(weightSum, 0.01), smoothstep(0.0, 0.25, support));
+#else
 	return float4(irradiance / max(weightSum, 0.00001), saturate(weightSum * 25.0));
+#endif
 }
 
 float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstProbe, float3 normal, float3 bias, float2 irradianceUV)

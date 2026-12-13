@@ -505,7 +505,7 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 	connect(m_relocate, &QCheckBox::toggled, this, &CGlobalIlluminationWidget::EditSettings);
 	connect(m_preview, &QCheckBox::toggled, this, &CGlobalIlluminationWidget::Preview);
 	connect(m_save, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Save);
-	connect(reload, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Reload);
+	connect(reload, &QPushButton::clicked, this, [this] { Reload(true); });
 	connect(m_bake, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Bake);
 	connect(m_cancel, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Cancel);
 	connect(&m_timer, &QTimer::timeout, this, [this, reload]
@@ -516,8 +516,16 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 			return;
 		}
 		if (m_baking)
+		{
 			if (auto* ddgi = StaticDDGI::GetEditor())
 				ddgi->AdvanceBake();
+		}
+		else if (m_canEdit && (!m_lastSceneCheck.isValid() || m_lastSceneCheck.elapsed() >= 2000))
+		{
+			if (auto* ddgi = StaticDDGI::GetEditor())
+				ddgi->CheckScene();
+			m_lastSceneCheck.start();
+		}
 		UpdateStatus();
 		reload->setEnabled(m_canEdit && !m_baking);
 	});
@@ -579,7 +587,7 @@ void CGlobalIlluminationWidget::showEvent(QShowEvent* event)
 	m_timer.start(m_baking ? 45 : 200);
 }
 
-void CGlobalIlluminationWidget::Reload()
+void CGlobalIlluminationWidget::Reload(bool reloadAtlas)
 {
 	if (m_baking)
 		return;
@@ -600,6 +608,9 @@ void CGlobalIlluminationWidget::Reload()
 		}
 		else if (status.canEdit)
 		{
+			if (reloadAtlas)
+				ddgi->ReloadAtlas();
+			m_lastSceneCheck.invalidate();
 			StaticDDGI::SEditorText previewError;
 			ddgi->PreviewSettings(m_settings, m_preview->isChecked(), previewError);
 		}
@@ -920,8 +931,16 @@ void CGlobalIlluminationWidget::UpdateStatus()
 	for (const auto& volume : m_settings.volumes)
 		probes += volume.grid.ProbeCount();
 	lines << tr("%1 / %2 probes").arg(probes).arg(StaticDDGI::MaxProbes);
+	if (status.bakedProbes)
+	{
+		lines << tr("Baked: %1/%2 usable (%3%), %4 relocated")
+			.arg(status.usableProbes).arg(status.bakedProbes)
+			.arg(100.0 * status.usableProbes / status.bakedProbes, 0, 'f', 1).arg(status.relocatedProbes);
+		const QString bottom = tr("Bottom layer: %1/%2 usable").arg(status.usableBottomProbes).arg(status.bottomProbes);
+		lines << (status.usableBottomProbes < status.bottomProbes ? tr("%1. Check terrain and obstacles.").arg(bottom) : bottom);
+	}
 	if (status.atlas == StaticDDGI::EAtlasStatus::Outdated)
-		lines << tr("Probe settings have changed. Rebake to update the atlas.");
+		lines << tr("%1 Rebake to update the atlas.").arg(QString::fromUtf8(status.outdatedReason.c_str()));
 	else if (status.atlas == StaticDDGI::EAtlasStatus::Missing)
 	{
 		if (m_settings.lighting.mode == StaticDDGI::EMode::StaticDDGI && !status.active)
@@ -934,9 +953,9 @@ void CGlobalIlluminationWidget::UpdateStatus()
 			lines << tr("No baked atlas");
 	}
 	else if (status.atlas == StaticDDGI::EAtlasStatus::Invalid)
-		lines << tr("Invalid baked atlas");
+		lines << (status.bakedProbes ? tr("No usable probes in the baked atlas.") : tr("Invalid baked atlas"));
 	else if (status.atlas == StaticDDGI::EAtlasStatus::Legacy)
-		lines << tr("Baked atlas: %1 probes").arg(status.bakedProbes);
+		lines << tr("Legacy bake. Rebake to enable change detection.");
 	if (!status.bakedPreset.empty())
 		lines << tr("Baked at %1 with %2").arg(FormatBakeTime(status.bakedTime), QString::fromUtf8(status.bakedPreset.c_str()));
 	if (!status.canBake && status.canEdit)

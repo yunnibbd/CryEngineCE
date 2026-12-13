@@ -2,6 +2,7 @@
 
 import cryplugin
 import json
+import os.path
 
 
 class CryProject:
@@ -50,6 +51,17 @@ class CryProject:
 
     def plugins_list(self):
         return self.data.get('require', {}).get('plugins')
+
+    def uses_windows_game_sdk(self):
+        def is_sdk(path):
+            return bool(path) and os.path.basename(path.replace('\\', '/')).lower() in ('crygamesdk', 'crygamesdk.dll')
+
+        for entry in self.libs_list() or ():
+            shared = (entry or {}).get('shared') or {}
+            if is_sdk(shared.get('win_x64') or shared.get('any')):
+                return True
+        return any(plugin and ('Windows' in (plugin.get('platforms') or ['Windows'])) and is_sdk(plugin.get('path'))
+                   for plugin in self.plugins_list() or ())
 
     def require_list(self):
         return self.data.get('require', [])

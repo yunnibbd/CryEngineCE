@@ -60,5 +60,6 @@ target_include_directories(${THIS_PROJECT} PRIVATE
 
 target_compile_definitions(${THIS_PROJECT} PRIVATE _SILENCE_TR1_NAMESPACE_DEPRECATION_WARNING)
 target_link_libraries(${THIS_PROJECT} PRIVATE zlib lz4 alembic ilmbase)
-target_compile_options(${THIS_PROJECT} PRIVATE /EHsc /GR)
+# RC enables floating-point exceptions. Preserve them when MSVC vectorizes the geometry conversion.
+target_compile_options(${THIS_PROJECT} PRIVATE /EHsc /GR /fp:except)
 set_target_properties(${THIS_PROJECT} PROPERTIES LINK_FLAGS "/DEF:ResourceCompilerPlugin.def")

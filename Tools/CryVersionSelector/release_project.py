@@ -122,6 +122,8 @@ def run(project_file):
     bit_type = CONFIGURATION_BUILD_TARGET_LOOKUP[config_type]
     project.validate_native_plugins()
     native_ui = uses_native_game_ui(project)
+    d3d11 = uses_d3d11_game_sdk(project, engine_path, bin_path, config_type)
+    staged_release = native_ui or d3d11
 
     print("Packaging project {}".format(project.name()))
     print("Configuration: {}".format(config_type))
@@ -130,7 +132,7 @@ def run(project_file):
     print("Building to: {}".format(release_path))
 
     export_path = release_path
-    if native_ui:
+    if staged_release:
         parent = os.path.dirname(release_path)
         os.makedirs(parent, exist_ok=True)
         export_path = mkdtemp(prefix='.cry-release-', dir=parent)
@@ -138,7 +140,7 @@ def run(project_file):
 
     task_list = []
 
-    if not native_ui and os.path.exists(export_path_long):
+    if not staged_release and os.path.exists(export_path_long):
         task_list.append(("Deleting previous build...",
                           delete_previous_build, export_path_long))
 
@@ -146,6 +148,10 @@ def run(project_file):
                       package_engine_assets, engine_path, export_path, native_ui))
     task_list.append(("Copying default engine assets...",
                       copy_engine_assets, engine_path_long, export_path_long, native_ui))
+    if d3d11:
+        task_list.append(("Checking engine resource packages...", verify_engine_paks, export_path_long))
+        task_list.append(("Preparing and checking the D3D11 shader cache...",
+                          package_d3d11_shaders, engine_path, project_path, project.asset_dir(), export_path))
     task_list.append(("Copying engine binaries...", copy_engine_binaries,
                       engine_path_long, export_path_long, bin_path,
                       include_symbols, native_ui))
@@ -156,6 +162,9 @@ def run(project_file):
     task_list.append((
         "Copying shared libraries...", copy_libs,
         project, project_path, export_path, bin_path, bit_type, include_symbols))
+    if d3d11:
+        task_list.append(("Checking the GameSDK runtime...", ensure_game_sdk_runtime,
+                          engine_path, export_path, bin_path, include_symbols))
     task_list.append((
         "Copying existing game asset packages...",
         copy_assets, project, project_path_long, export_path_long))
@@ -173,6 +182,7 @@ def run(project_file):
         task_list.append((
             "Recording native UI package contents...", write_native_ui_manifest,
             project, engine_path, project_path, export_path, config_type))
+    if staged_release:
         task_list.append((
             "Publishing the complete package...", publish_native_release,
             export_path_long, LONG_PATH_PREFIX + release_path))
@@ -187,7 +197,7 @@ def run(project_file):
             task[1](*task[2:])
             i += 1
     finally:
-        if native_ui and os.path.isdir(export_path_long):
+        if staged_release and os.path.isdir(export_path_long):
             delete_previous_build(export_path_long)
 
     set_title("100% Build packaged successfully")
@@ -559,6 +569,86 @@ def copy_engine_assets(engine_path, export_path, native_ui=False):
     dstpath = os.path.join(export_path, 'engine')
 
     copy_release_paks(srcpath, dstpath, native_ui)
+
+
+def verify_engine_paks(export_path):
+    required = {"engine.pak", "shaders.pak"}
+    for directory in ("Engine", "engine"):
+        path = os.path.join(export_path, directory)
+        if os.path.isdir(path):
+            with os.scandir(path) as entries:
+                required.difference_update(entry.name.lower() for entry in entries
+                                           if entry.is_file() and entry.stat().st_size > 0)
+    if required:
+        raise RuntimeError("Missing engine resource packages in '{}': {}. "
+                           "Build the engine's RC target (OPTION_RC=ON) and check the resource compiler output."
+                           .format(os.path.join(export_path, "Engine"), ", ".join(sorted(required))))
+
+
+def uses_d3d11_game_sdk(project, engine_path, bin_path, config_type):
+    driver = project.data.get("console_variables", {}).get("r_Driver", "").strip().lower()
+    if driver not in ("", "auto", "dx11"):
+        return False
+    if not config_type.startswith("win_x64:") or not os.path.isfile(os.path.join(engine_path, bin_path, "CryRenderD3D11.dll")):
+        return False
+    return project.uses_windows_game_sdk()
+
+
+def ensure_game_sdk_runtime(engine_path, export_path, bin_path, include_symbols):
+    """Keep the project-built DLL when present, otherwise use the matching engine build."""
+    target = os.path.join(export_path, bin_path, "CryGameSDK.dll")
+    if os.path.isfile(target):
+        return
+    source = os.path.join(engine_path, bin_path, "CryGameSDK.dll")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"Missing CryGameSDK.dll. Build CryGameSDK for {bin_path} before packaging.")
+    shutil.copyfile(source, target)
+    symbols = os.path.splitext(source)[0] + ".pdb"
+    if include_symbols and os.path.isfile(symbols):
+        shutil.copyfile(symbols, os.path.splitext(target)[0] + ".pdb")
+
+
+def package_d3d11_shaders(engine_path, project_path, asset_dir, export_path):
+    from d3d11_shader_cache import (DEFAULT_REQUESTS, build_cache, cache_key, install_cache,
+                                    packaged_source_crcs, read_requests, validate_cache)
+
+    host = os.path.join(engine_path, "bin", "win_x64", "ShaderCacheGen.exe")
+    if not os.path.isfile(host):
+        raise RuntimeError(f"Missing {host}. Build the Windows engine with OPTION_SHADERCACHEGEN=ON "
+                           "and build the ShaderCacheGen, CrySystem and CryRenderD3D11 targets.")
+
+    lists = [DEFAULT_REQUESTS]
+    project_requests = os.path.join(project_path, "Shaders", "D3D11ShaderList.txt")
+    if os.path.isfile(project_requests):
+        lists.append(project_requests)
+    requests = read_requests(lists)
+    game_shaders = os.path.join(project_path, asset_dir, "GameShaders")
+    key = cache_key(host, requests, game_shaders)
+    cache = os.path.join(project_path, "Builds", "D3D11Shaders", key + ".pak")
+    if os.path.isfile(cache):
+        try:
+            validate_cache(cache, key)
+        except ValueError as error:
+            print(f"{error}. Rebuilding the cache.", flush=True)
+            build_cache(host, requests, cache, game_shaders, key)
+    else:
+        build_cache(host, requests, cache, game_shaders, key)
+    engine_output = os.path.join(export_path, "Engine")
+    game_shader_output = os.path.join(export_path, asset_dir, "GameShaders")
+    if os.path.isdir(game_shaders):
+        copy_directory_contents(game_shaders, game_shader_output,
+                                include_patterns=("*.ext", "*.cfx", "*.cfi"))
+    source_crcs = packaged_source_crcs(engine_output, game_shader_output)
+    variants = install_cache(engine_output, cache, read_cry_pak_entry, source_crcs)
+    with NamedTemporaryFile(mode="w", encoding="ascii", dir=os.path.dirname(cache),
+                            prefix=".active-", delete=False) as pointer:
+        pointer.write(key)
+    try:
+        os.replace(pointer.name, os.path.join(os.path.dirname(cache), "active.txt"))
+    finally:
+        if os.path.isfile(pointer.name):
+            os.unlink(pointer.name)
+    print(f"Verified {variants} D3D11 shader variants in Engine/ShaderCache.pak")
 
 
 def copy_assets(project, project_path, export_path):

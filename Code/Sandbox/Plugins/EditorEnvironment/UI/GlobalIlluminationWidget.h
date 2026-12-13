@@ -5,6 +5,7 @@
 #include <CryRenderer/StaticDDGISettings.h>
 #include <IEditor.h>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
 
 class QCheckBox;
@@ -31,7 +32,7 @@ private:
 
 	void OnEditorNotifyEvent(EEditorNotifyEvent event) override;
 	void showEvent(QShowEvent* event) override;
-	void Reload();
+	void Reload(bool reloadAtlas = false);
 	void ShowSettings(int selection);
 	void ShowVolume();
 	void EditSettings();
@@ -51,6 +52,7 @@ private:
 	string m_levelFile;
 	QString m_error;
 	QTimer m_timer;
+	QElapsedTimer m_lastSceneCheck;
 	bool m_populating = false;
 	bool m_dirty = false;
 	bool m_baking = false;

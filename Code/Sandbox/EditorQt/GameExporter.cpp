@@ -729,14 +729,29 @@ void CGameExporter::ExportStaticDDGI(const XmlNodeRef& levelData, const string& 
 	const bool present = file.Open(atlasPath.c_str(), "rb", flags);
 	if (present && StaticDDGI::ReadAtlasInfo(file, info))
 	{
+		const size_t texelOffset = file.GetPosition();
 		std::vector<uint8> bytes(file.GetLength());
 		file.Seek(0, SEEK_SET);
-		if (file.ReadRaw(bytes.data(), bytes.size()) == bytes.size()
-		    && m_levelPak.m_pakFile.UpdateFile(atlasPath.c_str(), bytes.data(), int(bytes.size())))
+		if (file.ReadRaw(bytes.data(), bytes.size()) != bytes.size() || texelOffset >= bytes.size()
+		    || !StaticDDGI::InspectAtlasTexels(info, bytes.data() + texelOffset, bytes.size() - texelOffset))
 		{
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Damaged static DDGI atlas: %s", atlasPath.c_str());
+		}
+		else if (!info.usableProbes)
+		{
+			CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Static DDGI has no usable probes in %s.", path.c_str());
+		}
+		else
+		{
+			StaticDDGI::SEditorText reason;
 			if (info.hasStamp && info.stamp.volumes != StaticDDGI::VolumeSignature(settings))
-				CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Static DDGI probe settings have changed. Exported the last successful bake for %s.", path.c_str());
-			return;
+				reason.Set("Probe settings have changed.");
+			else if (auto* editor = StaticDDGI::GetEditor())
+				editor->DescribeSceneChanges(info, reason);
+			if (!reason.empty())
+				CryWarning(VALIDATOR_MODULE_EDITOR, VALIDATOR_WARNING, "Static DDGI: %s Exporting the last successful bake for %s.", reason.c_str(), path.c_str());
+			if (m_levelPak.m_pakFile.UpdateFile(atlasPath.c_str(), bytes.data(), int(bytes.size())))
+				return;
 		}
 	}
 

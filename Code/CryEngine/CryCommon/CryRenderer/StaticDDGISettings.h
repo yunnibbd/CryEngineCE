@@ -5,6 +5,7 @@
 #include <CrySystem/ISystem.h>
 #include <CrySystem/File/CryFile.h>
 #include <CrySystem/XML/IXml.h>
+#include <CryCore/CryCrc32.h>
 
 #include <vector>
 
@@ -20,6 +21,7 @@ constexpr uint32 SingleVolumeVersion = 1;
 constexpr uint32 MultivolumeVersion = 2;
 constexpr uint32 BakeInfoVersion = 3;
 constexpr uint32 ProbePlacementVersion = 4;
+constexpr uint32 SceneStampVersion = 5;
 constexpr uint32 TileSize = 10;
 constexpr uint32 ProbesPerRow = 32;
 constexpr uint32 TexelSize = 8; // RGBA16F
@@ -235,6 +237,16 @@ struct SBakeStamp
 	float timeOfDay = 0.f;
 };
 
+struct SSceneStamp
+{
+	uint32 geometry = 0;
+	uint32 terrain = 0;
+	uint32 materials = 0;
+	uint32 lights = 0;
+	uint32 environment = 0;
+	uint32 texelCrc = 0;
+};
+
 struct SAtlasInfo
 {
 	std::vector<SProbeGrid> grids;
@@ -243,6 +255,12 @@ struct SAtlasInfo
 	string preset;
 	uint32 relocatedVolumes = 0;
 	bool hasStamp = false;
+	SSceneStamp scene;
+	bool hasSceneStamp = false;
+	uint32 usableProbes = 0;
+	uint32 relocatedProbes = 0;
+	uint32 bottomProbes = 0;
+	uint32 usableBottomProbes = 0;
 
 	bool HasCustomProbePlacement() const
 	{
@@ -260,7 +278,7 @@ inline bool ReadAtlasInfo(CCryFile& file, SAtlasInfo& info)
 	info = SAtlasInfo();
 	SFileHeader header;
 	if (file.ReadTypeRaw(&header) != sizeof(header) || header.magic != FileMagic
-	    || header.version < SingleVolumeVersion || header.version > ProbePlacementVersion)
+	    || header.version < SingleVolumeVersion || header.version > SceneStampVersion)
 		return false;
 	size_t headerSize = sizeof(header);
 	uint32 count = 1;
@@ -296,10 +314,56 @@ inline bool ReadAtlasInfo(CCryFile& file, SAtlasInfo& info)
 				return false;
 		headerSize += sizeof(info.relocatedVolumes) + count * sizeof(Quat);
 	}
+	if (header.version >= SceneStampVersion)
+	{
+		if (file.ReadTypeRaw(&info.scene) != sizeof(info.scene))
+			return false;
+		info.hasSceneStamp = true;
+		headerSize += sizeof(info.scene);
+	}
 	for (const SProbeGrid& grid : info.grids)
 		if (!info.layout.Add(grid))
 			return false;
 	return file.GetLength() == headerSize + info.layout.TexelCount() * TexelSize;
+}
+
+// Irradiance alpha is constant across a probe tile. Blocked probes have zero weight.
+inline bool InspectAtlasTexels(SAtlasInfo& info, const void* data, size_t size)
+{
+	if (size != info.layout.TexelCount() * TexelSize || !data
+	    || (info.hasSceneStamp && CCrc32::Compute(data, size) != info.scene.texelCrc))
+		return false;
+
+	info.usableProbes = info.relocatedProbes = info.bottomProbes = info.usableBottomProbes = 0;
+	const auto* bytes = static_cast<const uint8*>(data);
+	uint32 index = 0;
+	for (size_t v = 0; v < info.grids.size(); ++v)
+	{
+		const auto& grid = info.grids[v];
+		const uint32 bottom = grid.nx * grid.ny;
+		info.bottomProbes += bottom;
+		for (uint32 i = 0; i < grid.ProbeCount(); ++i, ++index)
+		{
+			const uint8* sample = bytes + (info.layout.Tile(index) + info.layout.Width() + 1) * TexelSize;
+			uint16 alpha;
+			memcpy(&alpha, sample + 6, sizeof(alpha));
+			if (alpha == 0)
+				continue;
+			if (alpha != 0x3c00) // Only 0 and 1 are valid half-float weights.
+				return false;
+			++info.usableProbes;
+			if (i < bottom)
+				++info.usableBottomProbes;
+			if (info.relocatedVolumes & (1u << v))
+			{
+				uint16 displacement;
+				memcpy(&displacement, sample + TileSize * TexelSize + 4, sizeof(displacement));
+				if (displacement & 0x7fff)
+					++info.relocatedProbes;
+			}
+		}
+	}
+	return true;
 }
 
 enum class EAtlasStatus { Missing, Invalid, Legacy, Current, Outdated };
@@ -318,10 +382,15 @@ struct SEditorStatus
 	SEditorText levelFile;
 	SEditorText message;
 	SEditorText bakedPreset;
+	SEditorText outdatedReason;
 	float bakedTime = 0.f;
 	uint32 completedCaptures = 0;
 	uint32 totalCaptures = 0;
 	uint32 bakedProbes = 0;
+	uint32 usableProbes = 0;
+	uint32 relocatedProbes = 0;
+	uint32 bottomProbes = 0;
+	uint32 usableBottomProbes = 0;
 	EAtlasStatus atlas = EAtlasStatus::Missing;
 	bool canEdit = false;
 	bool canBake = false;
@@ -339,6 +408,9 @@ struct IEditor
 	virtual bool SaveSettings(const SSettings& settings, SEditorText& error) = 0;
 	virtual bool PreviewSettings(const SSettings& settings, bool showProbes, SEditorText& error) = 0;
 	virtual void RestoreSettings() = 0;
+	virtual void ReloadAtlas() = 0;
+	virtual void CheckScene() = 0;
+	virtual void DescribeSceneChanges(const SAtlasInfo& info, SEditorText& reason) const = 0;
 	virtual bool StartBake(SEditorText& error) = 0;
 	virtual void AdvanceBake() = 0;
 	virtual void CancelBake() = 0;

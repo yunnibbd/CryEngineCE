@@ -12,6 +12,10 @@
 #include <Cry3DEngine/I3DEngine.h>
 #include <Cry3DEngine/CGF/CryHeaders.h>
 #include <CrySystem/CryVersion.h>
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+#include <CrySystem/File/CryFile.h>
+#include <CrySystem/IProjectManager.h>
+#endif
 
 #include "Common/RenderView.h"
 #include "Common/RendererResources.h"
@@ -1129,6 +1133,26 @@ void CShaderMan::mfInit(void)
 		// make sure correct paks are open - shaders.pak will be unloaded from memory after init
 		gEnv->pCryPak->OpenPack(PathUtil::GetGameFolder() + "/", "%ENGINEROOT%/Engine/Shaders.pak",
 		                        ICryPak::FLAGS_PAK_IN_MEMORY | ICryPak::FLAGS_PATH_REAL);
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
+		// Bind the project's last validated cook before reading the D3D11 lookup.
+		if (gEnv->IsEditor() && !CRenderer::CV_r_shadersediting)
+		{
+			const char* project = gEnv->pSystem->GetIProjectManager()->GetCurrentProjectDirectoryAbsolute();
+			const string directory = PathUtil::Make(project, "Builds/D3D11Shaders");
+			CCryFile active;
+			char key[65] = {};
+			if (active.Open(PathUtil::Make(directory, "active.txt").c_str(), "rb", ICryPak::FLAGS_PATH_REAL | ICryPak::FOPEN_ONDISK)
+			    && active.GetLength() == sizeof(key) - 1 && active.ReadRaw(key, sizeof(key) - 1) == sizeof(key) - 1
+			    && strspn(key, "0123456789abcdef") == sizeof(key) - 1)
+			{
+				const string cache = PathUtil::Make(directory, string(key) + ".pak");
+				if (gEnv->pCryPak->OpenPack(gEnv->pCryPak->GetAlias("%ENGINE%", false), cache,
+				                          ICryPak::FLAGS_PATH_REAL | ICryArchive::FLAGS_OVERRIDE_PAK))
+					CryLog("Using project D3D11 shader cache %s", cache.c_str());
+			}
+		}
+#endif
 
 		ParseShaderProfiles();
 

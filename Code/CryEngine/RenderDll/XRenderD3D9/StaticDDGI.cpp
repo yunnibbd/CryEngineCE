@@ -8,6 +8,7 @@
 #include "D3D_SVO.h"
 #include "Common/RenderView.h"
 #include <Cry3DEngine/I3DEngine.h>
+#include <Cry3DEngine/IStatObj.h>
 #include <Cry3DEngine/ITimeOfDay.h>
 #include <CryMath/CryHalf.inl>
 #include <CryPhysics/physinterface.h>
@@ -24,7 +25,7 @@ constexpr int kTileSize = TileSize;
 constexpr int kCaptureSize = 32;
 constexpr int kCubePixels = 6 * kCaptureSize * kCaptureSize;
 
-static_assert(sizeof(SFileHeader) == 8 && sizeof(SBakeStamp) == 12 && sizeof(SProbeGridDimensions) == 28 && sizeof(Quat) == 16
+static_assert(sizeof(SFileHeader) == 8 && sizeof(SBakeStamp) == 12 && sizeof(SSceneStamp) == 24 && sizeof(SProbeGridDimensions) == 28 && sizeof(Quat) == 16
     && sizeof(CryHalf4) == TexelSize, "Unexpected static DDGI file layout");
 
 struct SCubeRay
@@ -189,8 +190,7 @@ bool SaveBakedAtlas(const char* path, const SAtlasInfo& info, const std::vector<
 	return WriteLevelFile(path, [&](FILE* file)
 	{
 		const uint32 count = info.grids.size();
-		const bool placement = info.HasCustomProbePlacement();
-		const uint32 version = placement ? ProbePlacementVersion
+		const uint32 version = info.hasSceneStamp ? SceneStampVersion : info.HasCustomProbePlacement() ? ProbePlacementVersion
 		    : info.hasStamp ? BakeInfoVersion : (count == 1 ? SingleVolumeVersion : MultivolumeVersion);
 		const SFileHeader header{ FileMagic, version };
 		if (fwrite(&header, sizeof(header), 1, file) != 1
@@ -201,7 +201,7 @@ bool SaveBakedAtlas(const char* path, const SAtlasInfo& info, const std::vector<
 		for (const SProbeGrid& grid : info.grids)
 			if (fwrite(static_cast<const SProbeGridDimensions*>(&grid), sizeof(SProbeGridDimensions), 1, file) != 1)
 				return false;
-		if (placement)
+		if (version >= ProbePlacementVersion)
 		{
 			if (fwrite(&info.relocatedVolumes, sizeof(info.relocatedVolumes), 1, file) != 1)
 				return false;
@@ -209,6 +209,8 @@ bool SaveBakedAtlas(const char* path, const SAtlasInfo& info, const std::vector<
 				if (fwrite(&grid.rotation, sizeof(grid.rotation), 1, file) != 1)
 					return false;
 		}
+		if (info.hasSceneStamp && fwrite(&info.scene, sizeof(info.scene), 1, file) != 1)
+			return false;
 		return fwrite(texels.data(), sizeof(CryHalf4), texels.size(), file) == texels.size();
 	});
 }
@@ -230,10 +232,74 @@ void SetAtlasSampling(CStaticDDGI::SProbeAtlas& atlas, const SLighting& lighting
 	}
 }
 
+// Prepare only the GPU copy. The saved atlas and its CRC always describe the original captures.
+void PrepareProbeSamples(const SAtlasInfo& info, std::vector<CryHalf4>& texels, bool finalBounce)
+{
+	// An octahedral texel represents a solid angle proportional to 1/|unfolded|^3.
+	// Weight sky visibility by projected solid angle over the upper hemisphere.
+	float weights[kOctSize][kOctSize];
+	float skyWeights[kOctSize][kOctSize];
+	float sum = 0.f, skySum = 0.f;
+	for (int y = 0; y < kOctSize; ++y)
+		for (int x = 0; x < kOctSize; ++x)
+		{
+			const Vec3 d = UnpackOctahedron(x, y);
+			const float invLength = fabsf(d.x) + fabsf(d.y) + fabsf(d.z);
+			weights[y][x] = invLength * invLength * invLength;
+			skyWeights[y][x] = weights[y][x] * max(d.z, 0.f);
+			sum += weights[y][x];
+			skySum += skyWeights[y][x];
+		}
+
+	const uint32 stride = info.layout.Width();
+	for (uint32 probe = 0; probe < info.layout.probeCount; ++probe)
+	{
+		CryHalf4* tile = texels.data() + info.layout.Tile(probe);
+		if (tile[stride + 1].w == 0)
+			continue;
+
+		// The displacement is constant across the tile. Read it with irradiance so that
+		// even a relocated probe only needs a single, correctly directed visibility fetch.
+		const CryHalf4& metadata = tile[stride + 1 + kTileSize];
+		const float delta = info.relocatedVolumes ? CryConvertHalfToFloat(metadata.z) : 0.f;
+		const float axis = CryConvertHalfToFloat(metadata.w);
+		const float tag = delta != 0.f ? 1.f + axis + delta : 1.f;
+
+		Vec3 mean(ZERO);
+		float openSky = 0.f;
+		if (finalBounce)
+		{
+			for (int y = 0; y < kOctSize; ++y)
+				for (int x = 0; x < kOctSize; ++x)
+				{
+					const CryHalf4* t = tile + (y + 1) * stride + x + 1;
+					mean += Vec3(CryConvertHalfToFloat(t->x), CryConvertHalfToFloat(t->y), CryConvertHalfToFloat(t->z)) * weights[y][x];
+					const float distance = CryConvertHalfToFloat(t[kTileSize].x);
+					// Captured depths saturate at four cells. Fade the last cell to avoid a hard classification.
+					openSky += skyWeights[y][x] * clamp_tpl(4.f * distance - 3.f, 0.f, 1.f);
+				}
+		}
+		// Approximate residual diffuse bounces in enclosed spaces from this probe alone.
+		// Bound the returned energy by its measured mean. Never borrow energy across a wall.
+		const float enclosed = max(0.f, 1.f - 2.f * openSky / skySum);
+		const Vec3 bounce = mean * (enclosed * enclosed / sum);
+		for (int y = 1; y <= kOctSize; ++y)
+			for (int x = 1; x <= kOctSize; ++x)
+			{
+				CryHalf4& t = tile[y * stride + x];
+				t = CryHalf4(min(65504.f, CryConvertHalfToFloat(t.x) + bounce.x),
+				             min(65504.f, CryConvertHalfToFloat(t.y) + bounce.y),
+				             min(65504.f, CryConvertHalfToFloat(t.z) + bounce.z), tag);
+			}
+		CopyOctahedronBorders(tile, stride);
+	}
+}
+
 bool UploadProbeAtlas(CStaticDDGI::SProbeAtlas& destination, const SAtlasInfo& info,
-                      const std::vector<CryHalf4>& texels, uint32& version, const SLighting& lighting = {}, bool enteringStaticDDGI = false)
+                      std::vector<CryHalf4> texels, uint32& version, const SLighting& lighting, bool enteringStaticDDGI = false, bool finalBounce = true)
 {
 	const SLayout& layout = info.layout;
+	PrepareProbeSamples(info, texels, finalBounce);
 	bool uploaded = false;
 	gcpRendD3D->ExecuteRenderThreadCommand([&]
 	{
@@ -312,6 +378,127 @@ bool ReadBakeVolume(IConsoleCmdArgs* args, int first, SVolume& volume)
 		&& ReadCount(args->GetArg(first + 6), grid.nz) && grid.IsValid()
 		&& (count == 7 || (ReadFloat(args->GetArg(first + 7), volume.irradianceScale)
 		                   && volume.irradianceScale > 0.f && volume.irradianceScale <= 4.f));
+}
+
+template<typename T>
+void AddBakeValue(CCrc32& crc, const T& value)
+{
+	crc.Add(&value, sizeof(value));
+}
+
+void AddBakeMaterial(CCrc32& crc, IMaterial* material)
+{
+	if (!material)
+		return;
+	crc.AddLowercase(material->GetName());
+	const auto& item = material->GetShaderItem();
+	if (item.m_pShader)
+		crc.AddLowercase(item.m_pShader->GetName());
+	if (auto* resources = item.m_pShaderResources)
+	{
+		for (const auto slot : { EFTT_DIFFUSE, EFTT_EMITTANCE, EFTT_SPECULAR })
+		{
+			AddBakeValue(crc, resources->GetColorValue(slot));
+			AddBakeValue(crc, resources->GetStrengthValue(slot));
+			if (const auto* texture = resources->GetTexture(slot))
+				crc.AddLowercase(texture->m_Name.c_str());
+		}
+		AddBakeValue(crc, resources->GetAlphaRef());
+	}
+	for (int i = 0; i < material->GetSubMtlCount(); ++i)
+		AddBakeMaterial(crc, material->GetSubMtl(i));
+}
+
+// The octree can return the same objects in a different order after a move or a reload.
+uint32 SortedBakeHash(std::vector<uint32>& values)
+{
+	std::sort(values.begin(), values.end());
+	return values.empty() ? 0 : CCrc32::Compute(values.data(), values.size() * sizeof(uint32));
+}
+
+SSceneStamp GetBakeScene(const std::vector<SProbeGrid>& grids)
+{
+	I3DEngine& engine = *gEnv->p3DEngine;
+	SSceneStamp stamp;
+	std::vector<uint32> geometry, materials, lights;
+	std::vector<IRenderNode*> nodes;
+	CCrc32 terrain;
+	for (const SProbeGrid& grid : grids)
+	{
+		// Cover the grid and nearby occluders, including geometry just outside the volume.
+		const auto box = OBB::CreateOBBfromAABB(grid.rotation, AABB(Vec3(ZERO), grid.Size()));
+		AABB bounds = AABB::CreateAABBfromOBB(grid.origin, box);
+		bounds.Expand(Vec3(max(16.f, 4.f * grid.spacing)));
+		for (const auto type : { eERType_Brush, eERType_Vegetation, eERType_Road, eERType_Light })
+		{
+			nodes.resize(engine.GetObjectsByTypeInBox(type, bounds));
+			if (nodes.empty())
+				continue;
+			engine.GetObjectsByTypeInBox(type, bounds, nodes.data());
+			for (IRenderNode* node : nodes)
+			{
+				if (node->IsHidden())
+					continue;
+				CCrc32 crc;
+				if (type == eERType_Light)
+				{
+					const auto* source = static_cast<ILightSource*>(node);
+					const SRenderLight& light = source->GetLightProperties();
+					if (light.m_Flags & DLF_SUN)
+						continue;
+					AddBakeValue(crc, source->GetMatrix());
+					AddBakeValue(crc, light.m_BaseColor);
+					AddBakeValue(crc, light.m_fClipRadius);
+					AddBakeValue(crc, light.m_fLightFrustumAngle);
+					AddBakeValue(crc, light.m_Flags & (DLF_LIGHTTYPE_MASK | DLF_CASTSHADOW_MAPS));
+					lights.push_back(crc.Get());
+					continue;
+				}
+				AddBakeValue(crc, type);
+				if (type == eERType_Brush)
+					AddBakeValue(crc, static_cast<IBrush*>(node)->GetMatrix());
+				else
+					AddBakeValue(crc, node->GetBBox());
+				IStatObj* model = node->GetEntityStatObj();
+				if (model)
+					crc.AddLowercase(model->GetFilePath());
+				geometry.push_back(crc.Get());
+				IMaterial* material = node->GetMaterial();
+				AddBakeMaterial(crc, material ? material : (model ? model->GetMaterial() : nullptr));
+				materials.push_back(crc.Get());
+			}
+		}
+		if (engine.GetITerrain())
+		{
+			const float size = float(engine.GetTerrainSize());
+			const float step = max(engine.GetHeightMapUnitSize(), max(bounds.GetSize().x, bounds.GetSize().y) / 256.f);
+			for (float y = max(0.f, bounds.min.y); y < min(size, bounds.max.y); y += step)
+				for (float x = max(0.f, bounds.min.x); x < min(size, bounds.max.x); x += step)
+				{
+					AddBakeValue(terrain, engine.GetTerrainElevation(x, y));
+					AddBakeValue(terrain, engine.GetTerrainHole(x, y));
+				}
+		}
+	}
+	stamp.geometry = SortedBakeHash(geometry);
+	stamp.materials = SortedBakeHash(materials);
+	stamp.lights = SortedBakeHash(lights);
+	stamp.terrain = terrain.Get();
+	ITimeOfDay& tod = *engine.GetTimeOfDay();
+	CCrc32 environment;
+	const auto& sun = tod.GetSunParams();
+	AddBakeValue(environment, sun.latitude);
+	AddBakeValue(environment, sun.longitude);
+	AddBakeValue(environment, sun.sunLinkedToTOD);
+	environment.AddLowercase(tod.GetSkyParams().materialDefSpec.c_str());
+	for (int i = 0; i < tod.GetVariableCount(); ++i)
+	{
+		ITimeOfDay::SVariableInfo variable = {};
+		if (tod.GetVariableInfo(i, variable))
+			AddBakeValue(environment, variable.fValue);
+	}
+	stamp.environment = environment.Get();
+	return stamp;
 }
 
 bool IsBlockedProbe(const Vec3& position)
@@ -476,7 +663,8 @@ void CStaticDDGI::OnLevelUnloading()
 	m_previewBlockedPoints.clear();
 	m_atlasInfo = SAtlasInfo();
 	m_atlasStatus = EAtlasStatus::Missing;
-	m_savedSignature = 0;
+	m_editorSignature = 0;
+	m_sceneChanges = {};
 	m_bakeMessage.clear();
 	m_levelLighting = SLighting();
 	ApplyLighting(m_levelLighting);
@@ -533,7 +721,7 @@ void CStaticDDGI::OnSvogiReady(UINT_PTR request)
 }
 #endif
 
-void CStaticDDGI::UpdateSelection()
+void CStaticDDGI::UpdateSelection(bool forceReload)
 {
 #if defined(FEATURE_SVO_GI)
 	if (m_active && !m_levelFile.empty() && m_mode && SupportsTiledShading())
@@ -554,7 +742,8 @@ void CStaticDDGI::UpdateSelection()
 			m_svogiRequest = 0;
 			iSystem->GetISystemEventDispatcher()->OnSystemEvent(
 				ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::DdgiActive), 0);
-			return;
+			if (!forceReload)
+				return;
 		}
 	}
 #endif
@@ -563,11 +752,12 @@ void CStaticDDGI::UpdateSelection()
 		ClearAtlas();
 		return;
 	}
-	if (m_active && SupportsTiledShading())
+	if (m_active && SupportsTiledShading() && !forceReload)
 		return;
 
 	CCryFile file;
-	if (!SupportsTiledShading() || !file.Open(m_levelFile.c_str(), "rb", ICryPak::FOPEN_HINT_QUIET))
+	const int flags = ICryPak::FOPEN_HINT_QUIET | (gEnv->IsEditor() ? ICryPak::FOPEN_ONDISK : 0);
+	if (!SupportsTiledShading() || !file.Open(m_levelFile.c_str(), "rb", flags))
 	{
 		ClearAtlas();
 		iLog->Log("Static DDGI unavailable for %s. Using the level's SVOGI settings.", m_levelFile.c_str());
@@ -585,10 +775,11 @@ void CStaticDDGI::UpdateSelection()
 	const SLayout& layout = info.layout;
 	std::vector<CryHalf4> texels(layout.TexelCount());
 	if (file.ReadTypeRaw(texels.data(), texels.size()) != texels.size() * sizeof(CryHalf4)
-	    || !UploadProbeAtlas(m_atlas, info, texels, m_atlasVersion, m_lighting, true))
+	    || !InspectAtlasTexels(info, texels.data(), texels.size() * sizeof(CryHalf4)) || !info.usableProbes
+	    || !UploadProbeAtlas(m_atlas, info, std::move(texels), m_atlasVersion, m_lighting, !m_active))
 	{
 		ClearAtlas();
-		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "Could not upload static DDGI atlas from %s", m_levelFile.c_str());
+		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "Could not validate or upload static DDGI atlas from %s", m_levelFile.c_str());
 		return;
 	}
 	NotifyAtlasActive();
@@ -620,8 +811,15 @@ SEditorStatus CStaticDDGI::GetEditorStatus() const
 	status.bakedPreset.Set(m_atlasInfo.preset.c_str());
 	status.bakedTime = m_atlasInfo.stamp.timeOfDay;
 	status.bakedProbes = m_atlasInfo.layout.probeCount;
+	status.usableProbes = m_atlasInfo.usableProbes;
+	status.relocatedProbes = m_atlasInfo.relocatedProbes;
+	status.bottomProbes = m_atlasInfo.bottomProbes;
+	status.usableBottomProbes = m_atlasInfo.usableBottomProbes;
 	status.atlas = m_atlasStatus;
-	if (status.atlas == EAtlasStatus::Current && m_atlasInfo.stamp.volumes != m_savedSignature)
+	status.outdatedReason = m_sceneChanges;
+	if (status.atlas == EAtlasStatus::Current && m_atlasInfo.stamp.volumes != m_editorSignature)
+		status.outdatedReason.Set("Probe settings have changed.");
+	if (status.atlas == EAtlasStatus::Current && !status.outdatedReason.empty())
 		status.atlas = EAtlasStatus::Outdated;
 	status.canEdit = CanEdit();
 	status.canBake = status.canEdit && SupportsTiledShading();
@@ -677,7 +875,7 @@ bool CStaticDDGI::StoreSettings(const SSettings& settings, string& error)
 		error.Format("Could not save static DDGI settings to %s.", path.c_str());
 		return false;
 	}
-	m_savedSignature = VolumeSignature(settings);
+	m_editorSignature = VolumeSignature(settings);
 	ApplyLighting(settings.lighting);
 	UpdateEditorPreview(settings);
 	return true;
@@ -693,6 +891,7 @@ bool CStaticDDGI::PreviewSettings(const SSettings& settings, bool showProbes, SE
 		result.Set(error.c_str());
 		return false;
 	}
+	m_editorSignature = VolumeSignature(settings);
 	ApplyLighting(settings.lighting);
 	if (m_preview)
 		m_preview->Set(showProbes ? 1 : 0);
@@ -709,7 +908,7 @@ void CStaticDDGI::RestoreSettings()
 		CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "%s", error.c_str());
 		settings = SSettings();
 	}
-	m_savedSignature = VolumeSignature(settings);
+	m_editorSignature = VolumeSignature(settings);
 	ApplyLighting(settings.lighting);
 	UpdateEditorPreview(settings);
 }
@@ -717,14 +916,67 @@ void CStaticDDGI::RestoreSettings()
 void CStaticDDGI::RefreshAtlasInfo()
 {
 	m_atlasInfo = SAtlasInfo();
+	m_sceneChanges = {};
 	m_atlasStatus = EAtlasStatus::Missing;
 	CCryFile file;
-	if (m_levelFile.empty() || !file.Open(m_levelFile, "rb", ICryPak::FOPEN_HINT_QUIET))
+	if (m_levelFile.empty() || !file.Open(m_levelFile, "rb", ICryPak::FOPEN_ONDISK | ICryPak::FOPEN_HINT_QUIET))
 		return;
-	if (!ReadAtlasInfo(file, m_atlasInfo))
-		m_atlasStatus = EAtlasStatus::Invalid;
-	else
+	m_atlasStatus = EAtlasStatus::Invalid;
+	SAtlasInfo info;
+	if (!ReadAtlasInfo(file, info))
+		return;
+	std::vector<CryHalf4> texels(info.layout.TexelCount());
+	const size_t size = texels.size() * sizeof(CryHalf4);
+	if (file.ReadRaw(texels.data(), size) != size || !InspectAtlasTexels(info, texels.data(), size))
+		return;
+	m_atlasInfo = std::move(info);
+	if (m_atlasInfo.usableProbes)
 		m_atlasStatus = m_atlasInfo.hasStamp ? EAtlasStatus::Current : EAtlasStatus::Legacy;
+}
+
+void CStaticDDGI::ReloadAtlas()
+{
+	if (!CanEdit() || m_bake)
+		return;
+	m_bakeMessage.clear();
+	m_previewGrids.clear();
+	RefreshAtlasInfo();
+	if (m_mode && m_mode->GetIVal() == 1)
+		UpdateSelection(true);
+	CheckScene();
+}
+
+void CStaticDDGI::DescribeSceneChanges(const SAtlasInfo& info, SEditorText& reason) const
+{
+	reason = {};
+	if (!info.hasStamp)
+		return;
+	ITimeOfDay* tod = gEnv->p3DEngine->GetTimeOfDay();
+	if (stricmp(info.preset.c_str(), tod->GetCurrentPresetName()) != 0)
+		reason.Set("Environment preset has changed.");
+	else if (fabsf(info.stamp.timeOfDay - tod->GetTime()) > 0.001f)
+		reason.Set("Time of day has changed.");
+	else if (info.hasSceneStamp)
+	{
+		const SSceneStamp scene = GetBakeScene(info.grids);
+		if (scene.geometry != info.scene.geometry)
+			reason.Set("Static geometry has changed.");
+		else if (scene.terrain != info.scene.terrain)
+			reason.Set("Terrain has changed.");
+		else if (scene.materials != info.scene.materials)
+			reason.Set("Materials have changed.");
+		else if (scene.lights != info.scene.lights)
+			reason.Set("Scene lights have changed.");
+		else if (scene.environment != info.scene.environment)
+			reason.Set("Environment lighting has changed.");
+	}
+}
+
+void CStaticDDGI::CheckScene()
+{
+	if (!CanEdit() || m_bake || m_atlasStatus != EAtlasStatus::Current)
+		return;
+	DescribeSceneChanges(m_atlasInfo, m_sceneChanges);
 }
 
 void CStaticDDGI::EditVolumes(IConsoleCmdArgs* args)
@@ -957,6 +1209,11 @@ bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string&
 			return false;
 		}
 	}
+	if (task->info.hasStamp)
+	{
+		task->info.hasSceneStamp = true;
+		task->info.scene = GetBakeScene(task->info.grids);
+	}
 	task->texels.assign(task->info.layout.TexelCount(), CryHalf4(0.f, 0.f, 0.f, 0.f));
 	task->rays = MakeCubeRays();
 	task->filters = MakeFilters(task->rays);
@@ -1013,7 +1270,7 @@ void CStaticDDGI::AdvanceBake(size_t maxProbes)
 	if (!secondBounce && task->completed == probes)
 	{
 		// Publish all first-bounce volumes together for the second capture.
-		if (!UploadProbeAtlas(m_bakeAtlas, task->info, task->texels, m_atlasVersion))
+		if (!UploadProbeAtlas(m_bakeAtlas, task->info, task->texels, m_atlasVersion, SLighting(), false, false))
 			FinishBake("Could not upload the first-bounce probe atlas.");
 		else
 			m_bakeMessage = "Capturing the second bounce.";
@@ -1021,6 +1278,19 @@ void CStaticDDGI::AdvanceBake(size_t maxProbes)
 	if (task->completed != 2 * probes)
 		return;
 
+	if (task->info.hasSceneStamp)
+	{
+		SEditorText changed;
+		DescribeSceneChanges(task->info, changed);
+		if (!changed.empty())
+		{
+			string message = "Static DDGI bake cancelled. ";
+			message += changed.c_str();
+			FinishBake(message.c_str());
+			return;
+		}
+		task->info.scene.texelCrc = CCrc32::Compute(task->texels.data(), task->texels.size() * sizeof(CryHalf4));
+	}
 	const bool activate = m_mode && m_mode->GetIVal() == 1;
 	if (activate && !UploadProbeAtlas(m_bakeAtlas, task->info, task->texels, m_atlasVersion, m_lighting))
 	{
