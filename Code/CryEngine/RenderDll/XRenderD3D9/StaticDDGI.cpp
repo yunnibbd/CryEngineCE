@@ -5,6 +5,8 @@
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
 
 #include "StaticDDGI.h"
+#include "StaticDDGIFilter.h"
+#include <D3DCompiler.h>
 #include "D3D_SVO.h"
 #include "Common/RenderView.h"
 #include <Cry3DEngine/I3DEngine.h>
@@ -16,6 +18,8 @@
 #include <CryString/StringUtils.h>
 #include <CrySystem/File/CryFile.h>
 #include <CrySystem/XML/IXml.h>
+
+#include "StaticDDGIFilter.inl"
 
 namespace
 {
@@ -57,9 +61,9 @@ std::vector<SCubeRay> MakeCubeRays()
 	return rays;
 }
 
-Vec3 UnpackOctahedron(int x, int y)
+Vec3 UnpackOctahedron(int x, int y, int size = kOctSize)
 {
-	Vec3 direction((2.f * x + 1.f) / kOctSize - 1.f, (2.f * y + 1.f) / kOctSize - 1.f, 0.f);
+	Vec3 direction((2.f * x + 1.f) / size - 1.f, (2.f * y + 1.f) / size - 1.f, 0.f);
 	direction.z = 1.f - fabsf(direction.x) - fabsf(direction.y);
 	const float fold = max(0.f, -direction.z);
 	direction.x += direction.x >= 0.f ? -fold : fold;
@@ -67,60 +71,56 @@ Vec3 UnpackOctahedron(int x, int y)
 	return direction.GetNormalized();
 }
 
-struct SProbeFilter
+void CopyOctahedronBorders(CryHalf4* tile, uint32 stride, int size = kOctSize)
 {
-	float diffuse;
-	float visibility;
-};
-
-std::vector<SProbeFilter> MakeFilters(const std::vector<SCubeRay>& rays)
-{
-	std::vector<SProbeFilter> filters;
-	filters.reserve(kOctSize * kOctSize * kCubePixels);
-	for (int y = 0; y < kOctSize; ++y)
+	const int extent = size + 2;
+	for (int i = 1; i <= size; ++i)
 	{
-		for (int x = 0; x < kOctSize; ++x)
+		tile[i] = tile[stride + extent - 1 - i];
+		tile[(extent - 1) * stride + i] = tile[size * stride + extent - 1 - i];
+		tile[i * stride] = tile[(extent - 1 - i) * stride + 1];
+		tile[i * stride + extent - 1] = tile[(extent - 1 - i) * stride + size];
+	}
+	tile[0] = tile[size * stride + size];
+	tile[extent - 1] = tile[size * stride + 1];
+	tile[(extent - 1) * stride] = tile[stride + size];
+	tile[(extent - 1) * stride + extent - 1] = tile[stride + 1];
+}
+
+std::vector<Vec4> FilterDirections(bool fine)
+{
+	std::vector<Vec4> directions;
+	for (int size : { kOctSize, fine ? 16 : kOctSize })
+		for (int y = 0; y < size; ++y)
+			for (int x = 0; x < size; ++x)
+				directions.emplace_back(UnpackOctahedron(x, y, size), size == 16 ? 1.f : 0.f);
+	return directions;
+}
+
+std::vector<float> MakeFilters(const std::vector<SCubeRay>& rays, const std::vector<Vec4>& directions)
+{
+	std::vector<float> weights;
+	weights.reserve(rays.size() * directions.size());
+	for (size_t i = 0; i < directions.size(); ++i)
+	{
+		const Vec3 direction(directions[i].x, directions[i].y, directions[i].z);
+		float sum = 0.f;
+		const size_t first = weights.size();
+		for (const auto& ray : rays)
 		{
-			const Vec3 direction = UnpackOctahedron(x, y);
-			float diffuseSum = 0.f;
-			float visibilitySum = 0.f;
-			const size_t start = filters.size();
-			for (const SCubeRay& ray : rays)
-			{
-				const float cosine = max(0.f, direction.Dot(ray.direction));
-				const float diffuse = cosine * ray.solidAngle;
-				const float visibility = powf(cosine, 48.f) * ray.solidAngle;
-				filters.push_back({ diffuse, visibility });
-				diffuseSum += diffuse;
-				visibilitySum += visibility;
-			}
-			for (size_t i = start; i < filters.size(); ++i)
-			{
-				filters[i].diffuse /= diffuseSum;
-				filters[i].visibility /= visibilitySum;
-			}
+			const float c = clamp_tpl(direction.Dot(ray.direction), 0.f, 1.f);
+			const float w = ray.solidAngle * (i < 64 ? c : powf(c, directions[i].w > 0.f ? 96.f : 48.f));
+			weights.push_back(w);
+			sum += w;
 		}
+		for (size_t j = first; j < weights.size(); ++j)
+			weights[j] /= sum;
 	}
-	return filters;
+	return weights;
 }
 
-void CopyOctahedronBorders(CryHalf4* tile, uint32 stride)
-{
-	for (int i = 1; i <= kOctSize; ++i)
-	{
-		tile[i] = tile[stride + kTileSize - 1 - i];
-		tile[(kTileSize - 1) * stride + i] = tile[kOctSize * stride + kTileSize - 1 - i];
-		tile[i * stride] = tile[(kTileSize - 1 - i) * stride + 1];
-		tile[i * stride + kTileSize - 1] = tile[(kTileSize - 1 - i) * stride + kOctSize];
-	}
-	tile[0] = tile[kOctSize * stride + kOctSize];
-	tile[kTileSize - 1] = tile[kOctSize * stride + 1];
-	tile[(kTileSize - 1) * stride] = tile[stride + kOctSize];
-	tile[(kTileSize - 1) * stride + kTileSize - 1] = tile[stride + 1];
-}
-
-bool FilterProbe(const std::vector<SCubeRay>& rays, const std::vector<SProbeFilter>& filters, const DynArray<uint16_t>& radiance,
-                 const DynArray<float>& depth, CryHalf4* tile, uint32 stride, float invSpacing, float irradianceScale, const Vec2& relocation)
+bool FilterProbe(const std::vector<SCubeRay>& rays, const std::vector<float>& filters, const DynArray<uint16_t>& radiance,
+                 const DynArray<float>& depth, float invSpacing, Vec4* result)
 {
 	if (radiance.size() != kCubePixels * 4 || depth.size() != kCubePixels)
 		return false;
@@ -139,31 +139,49 @@ bool FilterProbe(const std::vector<SCubeRay>& rays, const std::vector<SProbeFilt
 		distances[i] = Vec2(distance, distance * distance);
 	}
 
-	CryHalf4* visibilityTile = tile + kTileSize;
-	for (int y = 0; y < kOctSize; ++y)
+	for (size_t j = 0; j < filters.size() / kCubePixels; ++j)
 	{
-		for (int x = 0; x < kOctSize; ++x)
+		const float* weights = filters.data() + j * kCubePixels;
+		if (j < 64)
 		{
-			const SProbeFilter* weights = filters.data() + (y * kOctSize + x) * kCubePixels;
 			Vec3 diffuse(ZERO);
+			for (int i = 0; i < kCubePixels; ++i)
+				diffuse += colors[i] * weights[i];
+			result[j] = Vec4(diffuse, 1.f);
+		}
+		else
+		{
 			Vec2 moments(ZERO);
 			for (int i = 0; i < kCubePixels; ++i)
-			{
-				diffuse += colors[i] * weights[i].diffuse;
-				moments += distances[i] * weights[i].visibility;
-			}
-
-			const uint32 texel = (y + 1) * stride + x + 1;
-			// Store irradiance divided by pi, as required by the diffuse BRDF in tiled shading.
-			diffuse *= irradianceScale;
-			constexpr float kMaxHalf = 65504.f;
-			tile[texel] = CryHalf4(min(diffuse.x, kMaxHalf), min(diffuse.y, kMaxHalf), min(diffuse.z, kMaxHalf), 1.f);
-			// These channels store a signed displacement in probe cells and a world axis.
-			visibilityTile[texel] = CryHalf4(moments.x, moments.y, relocation.x, relocation.y);
+				moments += distances[i] * weights[i];
+			result[j] = Vec4(moments.x, moments.y, 0.f, 1.f);
 		}
 	}
+	return true;
+}
+
+bool StoreProbe(const Vec4* result, CryHalf4* tile, const SLayout& layout, float scale, const Vec2& relocation)
+{
+	const uint32 stride = layout.Width();
+	const int size = layout.TileHeight() - 2;
+	for (int i = 0; i < 64; ++i)
+	{
+		const Vec4& c = result[i];
+		if (!c.IsValid() || c.w < 0.99f)
+			return false;
+		tile[(1 + i / 8) * stride + 1 + i % 8] = CryHalf4(clamp_tpl(c.x * scale, 0.f, 65504.f),
+			clamp_tpl(c.y * scale, 0.f, 65504.f), clamp_tpl(c.z * scale, 0.f, 65504.f), 1.f);
+	}
+	CryHalf4* vis = tile + kTileSize;
+	for (int i = 0; i < size * size; ++i)
+	{
+		const Vec4& m = result[64 + i];
+		if (!m.IsValid() || m.w < 0.99f)
+			return false;
+		vis[(1 + i / size) * stride + 1 + i % size] = CryHalf4(m.x, m.y, relocation.x, relocation.y);
+	}
 	CopyOctahedronBorders(tile, stride);
-	CopyOctahedronBorders(visibilityTile, stride);
+	CopyOctahedronBorders(vis, stride, size);
 	return true;
 }
 
@@ -190,7 +208,7 @@ bool SaveBakedAtlas(const char* path, const SAtlasInfo& info, const std::vector<
 	return WriteLevelFile(path, [&](FILE* file)
 	{
 		const uint32 count = info.grids.size();
-		const uint32 version = info.hasSceneStamp ? SceneStampVersion : info.HasCustomProbePlacement() ? ProbePlacementVersion
+		const uint32 version = info.layout.fineVisibility ? FineVisibilityVersion : info.hasSceneStamp ? SceneStampVersion : info.HasCustomProbePlacement() ? ProbePlacementVersion
 		    : info.hasStamp ? BakeInfoVersion : (count == 1 ? SingleVolumeVersion : MultivolumeVersion);
 		const SFileHeader header{ FileMagic, version };
 		if (fwrite(&header, sizeof(header), 1, file) != 1
@@ -274,7 +292,11 @@ void PrepareProbeSamples(const SAtlasInfo& info, std::vector<CryHalf4>& texels, 
 				{
 					const CryHalf4* t = tile + (y + 1) * stride + x + 1;
 					mean += Vec3(CryConvertHalfToFloat(t->x), CryConvertHalfToFloat(t->y), CryConvertHalfToFloat(t->z)) * weights[y][x];
-					const float distance = CryConvertHalfToFloat(t[kTileSize].x);
+					const uint32 step = info.layout.fineVisibility ? 2 : 1;
+					const CryHalf4* vis = tile + kTileSize + (step * y + 1) * stride + step * x + 1;
+					float distance = CryConvertHalfToFloat(vis->x);
+					if (step == 2)
+						distance = 0.25f * (distance + CryConvertHalfToFloat(vis[1].x) + CryConvertHalfToFloat(vis[stride].x) + CryConvertHalfToFloat(vis[stride + 1].x));
 					// Captured depths saturate at four cells. Fade the last cell to avoid a hard classification.
 					openSky += skyWeights[y][x] * clamp_tpl(4.f * distance - 3.f, 0.f, 1.f);
 				}
@@ -319,6 +341,19 @@ bool UploadProbeAtlas(CStaticDDGI::SProbeAtlas& destination, const SAtlasInfo& i
 				volume.gridSizeAndOffset = Vec4(float(grid.nx), float(grid.ny), float(grid.nz), float(offset));
 				volume.rotation = grid.rotation;
 				volume.hasRelocatedProbes = (info.relocatedVolumes & (1u << i)) != 0;
+				if (volume.hasRelocatedProbes)
+				{
+					AABB moved(AABB::RESET);
+					for (uint32 j = 0; j < grid.ProbeCount(); ++j)
+					{
+						const CryHalf4& meta = texels[layout.Tile(offset + j) + layout.Width() + 1 + kTileSize];
+						if (meta.z & 0x7fff)
+							moved.Add(Vec3(float(j % grid.nx), float(j / grid.nx % grid.ny), float(j / (grid.nx * grid.ny))));
+					}
+					volume.hasRelocatedProbes = !moved.IsReset();
+					volume.relocationMin = moved.min;
+					volume.relocationMax = moved.max;
+				}
 				offset += grid.ProbeCount();
 			}
 			// Runtime priority is independent of the order of probe tiles in the texture.
@@ -329,7 +364,7 @@ bool UploadProbeAtlas(CStaticDDGI::SProbeAtlas& destination, const SAtlasInfo& i
 				});
 			destination.texture = std::move(texture);
 			destination.volumeCount = info.grids.size();
-			destination.inverseTextureSize = Vec4(1.f / layout.Width(), 1.f / layout.Height(), 0.f, 0.f);
+			destination.inverseTextureSize = Vec4(1.f / layout.Width(), 1.f / layout.Height(), layout.fineVisibility ? 1.f : 0.f, 0.f);
 			SetAtlasSampling(destination, lighting);
 			uploaded = true;
 #if defined(FEATURE_SVO_GI)
@@ -416,7 +451,7 @@ uint32 SortedBakeHash(std::vector<uint32>& values)
 	return values.empty() ? 0 : CCrc32::Compute(values.data(), values.size() * sizeof(uint32));
 }
 
-SSceneStamp GetBakeScene(const std::vector<SProbeGrid>& grids)
+SSceneStamp GetBakeScene(const std::vector<SProbeGrid>& grids, std::vector<std::pair<uint32, AABB>>* entries = nullptr)
 {
 	I3DEngine& engine = *gEnv->p3DEngine;
 	SSceneStamp stamp;
@@ -466,6 +501,8 @@ SSceneStamp GetBakeScene(const std::vector<SProbeGrid>& grids)
 				IMaterial* material = node->GetMaterial();
 				AddBakeMaterial(crc, material ? material : (model ? model->GetMaterial() : nullptr));
 				materials.push_back(crc.Get());
+				if (entries)
+					entries->emplace_back(crc.Get(), node->GetBBox());
 			}
 		}
 		if (engine.GetITerrain())
@@ -525,7 +562,7 @@ bool IsBlockedProbe(const Vec3& position)
 	return false;
 }
 
-bool FindProbePosition(const SVolume& volume, Vec3& position, Vec2& relocation)
+bool FindProbePosition(const SVolume& volume, Vec3& position, Vec2& relocation, bool allowDiagonal)
 {
 	relocation = Vec2(ZERO);
 	if (!IsBlockedProbe(position))
@@ -554,6 +591,24 @@ bool FindProbePosition(const SVolume& volume, Vec3& position, Vec2& relocation)
 			}
 		}
 	}
+	// Legacy v5 readers only support axial offsets.
+	if (!allowDiagonal)
+		return false;
+	// For narrow diagonal gaps, try a displacement along two world axes.
+	for (float extent : { 0.125f, 0.25f })
+		for (int code = 0; code < 27; ++code)
+		{
+			const Vec3 direction(float(code % 3 - 1), float((code / 3) % 3 - 1), float(code / 9 - 1));
+			if (direction.GetLengthSquared() != 2.f)
+				continue;
+			const Vec3 candidate = position + direction * (extent * volume.grid.spacing);
+			if (!IsBlockedProbe(candidate))
+			{
+				position = candidate;
+				relocation = Vec2(extent, float(3 + code));
+				return true;
+			}
+		}
 	return false;
 }
 }
@@ -566,8 +621,9 @@ void CStaticDDGI::RegisterConsole()
 	m_projectMode = m_mode->GetIVal();
 	if (gEnv->IsEditor())
 	{
+		m_gpuFilter = REGISTER_INT("r_StaticDDGIBakeGPU", 1, VF_NULL, "Filter probe captures on the D3D11 GPU. Set to 0 for the CPU reference.");
 		REGISTER_COMMAND("r_StaticDDGIBake", [](IConsoleCmdArgs* args) { gcpRendD3D->GetStaticDDGI().Bake(args); }, VF_CHEAT,
-			"Bake all saved static DDGI volumes, or bake one grid with x y z spacing nx ny nz [irradianceScale=1].");
+			"Bake all grids, use local x y z radius for an area, or x y z spacing nx ny nz [irradianceScale=1] for one grid.");
 		REGISTER_COMMAND("r_StaticDDGIVolume", [](IConsoleCmdArgs* args) { gcpRendD3D->GetStaticDDGI().EditVolumes(args); }, VF_CHEAT,
 			"List saved volumes, set one with set name x y z spacing nx ny nz [irradianceScale=1], or remove one with remove name.");
 		m_preview = REGISTER_INT_CB("r_StaticDDGIPreview", 0, VF_NULL,
@@ -602,6 +658,8 @@ void CStaticDDGI::UnregisterConsole()
 
 	if (m_preview)
 	{
+		iConsole->UnregisterVariable("r_StaticDDGIBakeGPU");
+		m_gpuFilter = nullptr;
 		iConsole->RemoveCommand("r_StaticDDGIBake");
 		iConsole->RemoveCommand("r_StaticDDGIVolume");
 		iConsole->UnregisterVariable("r_StaticDDGIPreview");
@@ -610,6 +668,40 @@ void CStaticDDGI::UnregisterConsole()
 	iConsole->UnregisterVariable("r_StaticDDGI");
 	m_mode = nullptr;
 }
+
+// Per-level authoring data. Keep the intermediate bounces out of the game package.
+// A new bake only replaces the last usable cache after the atlas is saved.
+struct CStaticDDGI::SBakeCache
+{
+	SBakeStamp stamp;
+	string preset;
+	SSceneStamp scene;
+	uint32 placement = 0;
+	std::vector<std::pair<uint32, AABB>> nodes;
+	std::vector<std::vector<CryHalf4>> images;
+
+	bool CanReuse(const SBakeCache& next, const AABB& region) const
+	{
+		if (stamp.volumes != next.stamp.volumes || stamp.timeOfDay != next.stamp.timeOfDay
+		    || preset != next.preset || scene.environment != next.scene.environment
+		    || scene.terrain != next.scene.terrain || scene.lights != next.scene.lights
+		    || placement != next.placement || images.size() != next.images.size())
+			return false;
+
+		// Reject a selection that misses an old or new object extent. This also
+		// handles deleted objects and moves across the selected region's boundary.
+		auto outside = [&](const SBakeCache& data)
+		{
+			std::vector<uint32> signatures;
+			for (const auto& node : data.nodes)
+				if (!region.IsContainPoint(node.second.min) || !region.IsContainPoint(node.second.max))
+					signatures.push_back(node.first);
+			std::sort(signatures.begin(), signatures.end());
+			return signatures;
+		};
+		return outside(*this) == outside(next);
+	}
+};
 
 struct CStaticDDGI::SBakeTask
 {
@@ -625,9 +717,20 @@ struct CStaticDDGI::SBakeTask
 	SAtlasInfo info;
 	std::vector<Vec3> positions;
 	std::vector<SProbe> probes;
-	std::vector<CryHalf4> texels;
+	struct SStep
+	{
+		std::vector<size_t> indices;
+		std::vector<Vec3> positions;
+		std::vector<float> invSpacing;
+	};
+	std::vector<SStep> steps;
+	std::shared_ptr<SBakeCache> cache = std::make_shared<SBakeCache>();
+	std::unique_ptr<CStaticDDGIFilter> gpu;
 	std::vector<SCubeRay> rays;
-	std::vector<SProbeFilter> filters;
+	std::vector<float> filters;
+	size_t total = 0;
+	size_t pass = 0;
+	size_t next = 0;
 	size_t completed = 0;
 	uint32 relocatedProbes = 0;
 	bool capturing = false;
@@ -656,6 +759,7 @@ void CStaticDDGI::OnLevelLoaded()
 void CStaticDDGI::OnLevelUnloading()
 {
 	CancelBake();
+	m_cache.reset();
 	m_levelFile.clear();
 	m_previewGrids.clear();
 	m_previewPoints.clear();
@@ -830,7 +934,7 @@ SEditorStatus CStaticDDGI::GetEditorStatus() const
 	status.baking = m_bake != nullptr;
 	if (m_bake)
 	{
-		status.totalCaptures = uint32(2 * m_bake->positions.size());
+		status.totalCaptures = uint32(m_bake->total);
 		status.completedCaptures = uint32(m_bake->completed);
 	}
 	return status;
@@ -866,6 +970,7 @@ bool CStaticDDGI::StoreSettings(const SSettings& settings, string& error)
 
 	const XmlNodeRef root = iSystem->CreateXmlNode("StaticDDGI");
 	WriteLighting(root, settings.lighting);
+	WriteBakeOptions(root, settings);
 	for (const SVolume& volume : settings.volumes)
 		WriteGrid(root->newChild("Volume"), volume);
 	const XmlString xml = root->getXML();
@@ -1062,7 +1167,7 @@ void CStaticDDGI::UpdateEditorPreview(const SSettings& settings)
 		{
 			Vec3 position = grid.Position(i);
 			Vec2 relocation(ZERO);
-			if (!FindProbePosition(volume, position, relocation))
+			if (!FindProbePosition(volume, position, relocation, settings.fineVisibility))
 				m_previewBlockedPoints.push_back(position);
 			else if (relocation.x != 0.f)
 				m_previewRelocatedPoints.push_back(position);
@@ -1106,11 +1211,105 @@ void CStaticDDGI::DrawEditorPreview(const SRenderingPassInfo& passInfo) const
 	}
 }
 
+bool CStaticDDGI::SuggestDetailGrid(const SSettings& settings, uint32 parent, SProbeGrid& result, SEditorText& error) const
+{
+	string reason;
+	if (!CanEdit() || !gEnv->pPhysicalWorld || !settings.Validate(reason) || parent >= settings.volumes.size())
+	{
+		error.Set("Select a probe volume in a loaded level.");
+		return false;
+	}
+	const SProbeGrid& grid = settings.volumes[parent].grid;
+	uint32 available = MaxProbes;
+	for (const auto& item : settings.volumes)
+		available -= item.grid.ProbeCount();
+	if (settings.volumes.size() >= MaxVolumes || grid.spacing < 0.5f || available < 27)
+	{
+		error.Set("Refinement needs a free volume, at least 27 free probes and a parent spacing of 0.5 m or more.");
+		return false;
+	}
+	// Look for cells with nearby walls, opposing occluders or a ceiling.
+	// Flat terrain alone must not pull a refinement away from a building.
+	float best = 0.f;
+	const Vec3 half(0.5f * grid.spacing);
+	for (uint32 z = 0; z + 1 < grid.nz; ++z)
+		for (uint32 y = 0; y + 1 < grid.ny; ++y)
+			for (uint32 x = 0; x + 1 < grid.nx; ++x)
+			{
+				const Vec3 center = grid.Position(x + grid.nx * (y + grid.ny * z)) + grid.rotation * half;
+				if (IsBlockedProbe(center))
+					continue;
+				float score = 0.f;
+				const float reach = 1.25f * grid.spacing;
+				for (int axis = 0; axis < 3; ++axis)
+				{
+					for (float sign : { -1.f, 1.f })
+					{
+						Vec3 dir(ZERO);
+						dir[axis] = sign;
+						dir = grid.rotation * dir;
+						if (dir.z < -0.8f)
+							continue;
+						ray_hit hit;
+						if (gEnv->pPhysicalWorld->RayWorldIntersection(center, dir * reach, ent_static, rwi_stop_at_pierceable, &hit, 1))
+							score += 1.f - clamp_tpl(hit.dist / reach, 0.f, 1.f);
+					}
+				}
+				if (score <= best)
+					continue;
+				SProbeGrid candidate;
+				candidate.rotation = grid.rotation;
+				candidate.spacing = grid.spacing * 0.5f;
+				const uint32 side = available >= 75 ? 2 : 1;
+				const uint32 w = min(side, grid.nx - 1), h = min(side, grid.ny - 1);
+				const uint32 ix = min(x, grid.nx - 1 - w), iy = min(y, grid.ny - 1 - h);
+				candidate.origin = grid.Position(ix + grid.nx * (iy + grid.ny * z));
+				candidate.nx = 2 * w + 1;
+				candidate.ny = 2 * h + 1;
+				candidate.nz = 3;
+				const auto duplicate = std::find_if(settings.volumes.begin(), settings.volumes.end(), [&](const SVolume& other)
+				{
+					return other.grid.spacing <= candidate.spacing &&
+					       (other.grid.Center() - candidate.Center()).GetLengthSquared() < sqr(candidate.spacing);
+				});
+				if (duplicate != settings.volumes.end())
+					continue;
+				best = score;
+				result = candidate;
+			}
+	if (best == 0.f)
+		error.Set("No unrefined cell near static walls or ceilings was found.");
+	return best > 0.f;
+}
+
+bool CStaticDDGI::StartLocalBake(const AABB& region, SEditorText& result)
+{
+	SSettings settings;
+	string error;
+	const bool ok = GetSettings(settings, error) && StartBake(settings, true, error, &region);
+	result.Set(error.c_str());
+	return ok;
+}
+
 void CStaticDDGI::Bake(IConsoleCmdArgs* args)
 {
 	SSettings settings;
 	string error;
-	const bool saved = args->GetArgCount() == 1;
+	const bool local = args->GetArgCount() > 1 && !stricmp(args->GetArg(1), "local");
+	AABB region(AABB::RESET);
+	if (local)
+	{
+		Vec3 center;
+		float radius;
+		if (args->GetArgCount() != 6 || !ReadFloat(args->GetArg(2), center.x) || !ReadFloat(args->GetArg(3), center.y)
+		    || !ReadFloat(args->GetArg(4), center.z) || !ReadFloat(args->GetArg(5), radius) || !(radius > 0.f))
+		{
+			iLog->Log("Usage: r_StaticDDGIBake local x y z radius");
+			return;
+		}
+		region = AABB(center - Vec3(radius), center + Vec3(radius));
+	}
+	const bool saved = local || args->GetArgCount() == 1;
 	if (saved)
 	{
 		if (!GetSettings(settings, error))
@@ -1130,7 +1329,7 @@ void CStaticDDGI::Bake(IConsoleCmdArgs* args)
 		}
 		settings.volumes.push_back(volume);
 	}
-	if (!StartBake(settings, saved, error))
+	if (!StartBake(settings, saved, error, local ? &region : nullptr))
 	{
 		iLog->Log("%s", error.c_str());
 		return;
@@ -1148,7 +1347,7 @@ bool CStaticDDGI::StartBake(SEditorText& result)
 	return started;
 }
 
-bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string& error)
+bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string& error, const AABB* region)
 {
 	if (!CanEdit() || m_bake || !SupportsTiledShading())
 	{
@@ -1169,6 +1368,8 @@ bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string&
 	task->info.preset = timeOfDay->GetCurrentPresetName();
 	task->info.stamp.timeOfDay = timeOfDay->GetTime();
 	task->info.hasStamp = skipBlocked;
+	task->info.hasSceneStamp = skipBlocked;
+	task->info.layout.fineVisibility = skipBlocked && settings.fineVisibility;
 	task->info.stamp.volumes = VolumeSignature(settings);
 	task->info.stamp.presetBytes = uint32(task->info.preset.size());
 	if (task->info.stamp.presetBytes > 1024)
@@ -1193,7 +1394,7 @@ bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string&
 		{
 			Vec3 position = grid.Position(i);
 			Vec2 relocation(ZERO);
-			if (skipBlocked && !FindProbePosition(volume, position, relocation))
+			if (skipBlocked && !FindProbePosition(volume, position, relocation, settings.fineVisibility))
 				continue;
 			if (relocation.x != 0.f)
 			{
@@ -1209,26 +1410,88 @@ bool CStaticDDGI::StartBake(const SSettings& settings, bool skipBlocked, string&
 			return false;
 		}
 	}
-	if (task->info.hasStamp)
+	auto& cache = *task->cache;
+	cache.stamp = task->info.stamp;
+	cache.preset = task->info.preset;
+	cache.images.resize(settings.bounces);
+	CCrc32 placement;
+	for (size_t i = 0; i < task->positions.size(); ++i)
 	{
-		task->info.hasSceneStamp = true;
-		task->info.scene = GetBakeScene(task->info.grids);
+		AddBakeValue(placement, task->positions[i]);
+		AddBakeValue(placement, task->probes[i].tile);
 	}
-	task->texels.assign(task->info.layout.TexelCount(), CryHalf4(0.f, 0.f, 0.f, 0.f));
+	cache.placement = placement.Get();
+	if (task->info.hasSceneStamp)
+	{
+		task->info.scene = GetBakeScene(task->info.grids, &cache.nodes);
+		cache.scene = task->info.scene;
+	}
+	if (region && (region->IsReset() || !region->min.IsValid() || !region->max.IsValid()))
+	{
+		error = "Select a finite region to bake.";
+		return false;
+	}
+	const bool local = region && m_cache && m_cache->CanReuse(cache, *region);
+	if (region && !local)
+		iLog->Log("Static DDGI: no compatible per-bounce cache or changes outside the selection. Running a full bake.");
+	task->steps.resize(settings.bounces);
+	for (uint32 pass = 0; pass < settings.bounces; ++pass)
+	{
+		auto& step = task->steps[pass];
+		if (local)
+			cache.images[pass] = m_cache->images[pass];
+		else
+			cache.images[pass].assign(task->info.layout.TexelCount(), CryHalf4(0.f, 0.f, 0.f, 0.f));
+		for (size_t i = 0; i < task->positions.size(); ++i)
+		{
+			// Rebuild the interpolation neighbourhood and one additional ring per bounce.
+			// Distances are measured independently for each overlapping grid.
+			if (local && region->GetDistanceSqr(task->positions[i]) > sqr(float(pass + 1) / task->probes[i].invSpacing))
+				continue;
+			step.positions.push_back(task->positions[i]);
+			step.invSpacing.push_back(task->probes[i].invSpacing);
+			step.indices.push_back(i);
+		}
+		if (step.indices.empty())
+		{
+			error = "The selected region has no nearby probes.";
+			return false;
+		}
+		task->total += step.indices.size();
+	}
+
 	task->rays = MakeCubeRays();
-	task->filters = MakeFilters(task->rays);
+	const auto directions = FilterDirections(task->info.layout.fineVisibility);
+	if (m_gpuFilter && m_gpuFilter->GetIVal())
+	{
+		std::vector<Vec4> rays;
+		for (const auto& ray : task->rays)
+			rays.emplace_back(ray.direction, 4.f * ray.distanceScale);
+		task->gpu.reset(new CStaticDDGIFilter());
+		if (!task->gpu->Init(rays, directions))
+		{
+			task->gpu.reset();
+			CryWarning(VALIDATOR_MODULE_RENDERER, VALIDATOR_WARNING, "Static DDGI compute filter unavailable. Using the CPU filter.");
+		}
+	}
+	if (!task->gpu)
+		task->filters = MakeFilters(task->rays, directions);
+	iLog->Log("Static DDGI %s bake: %zu captures, %u bounces, %s filter, %ux%u visibility",
+		local ? "local" : "full", task->total, settings.bounces, task->gpu ? "GPU" : "CPU",
+		task->info.layout.TileHeight() - 2, task->info.layout.TileHeight() - 2);
+
 	iLog->Log("Baking static DDGI for %s (%zu volumes, %zu usable of %u probes)",
 		m_levelFile.c_str(), volumes.size(), task->positions.size(), task->info.layout.probeCount);
 	if (task->relocatedProbes)
 		iLog->Log("Static DDGI relocated %u probes.", task->relocatedProbes);
-	m_bakeMessage = "Capturing the first bounce.";
+	m_bakeMessage.Format("%s bake. Capturing bounce 1 of %u.", local ? "Local" : "Full", settings.bounces);
 	m_bake = std::move(task);
 	return true;
 }
 
 void CStaticDDGI::AdvanceBake()
 {
-	AdvanceBake(1);
+	AdvanceBake(4);
 }
 
 void CStaticDDGI::AdvanceBake(size_t maxProbes)
@@ -1245,38 +1508,51 @@ void CStaticDDGI::AdvanceBake(size_t maxProbes)
 		FinishBake("Static DDGI bake cancelled because the level or lighting changed.");
 		return;
 	}
-	const size_t probes = task->positions.size();
-	const bool secondBounce = task->completed >= probes;
-	const size_t first = task->completed % probes;
-	const size_t count = min(maxProbes, probes - first);
+	auto& step = task->steps[task->pass];
+	const size_t first = task->next;
+	const size_t count = min(maxProbes, step.positions.size() - first);
+	const bool finalBounce = task->pass + 1 == task->steps.size();
+	auto& texels = task->cache->images[task->pass];
+	auto store = [&](size_t probe, const Vec4* values)
+	{
+		const auto& params = task->probes[step.indices[first + probe]];
+		return StoreProbe(values, texels.data() + params.tile, task->info.layout, finalBounce ? params.irradianceScale : 1.f, params.relocation);
+	};
+	if (task->gpu)
+		task->gpu->SetBatch(step.invSpacing.data() + first, store);
 	task->capturing = true;
-	const bool captured = CTexture::CaptureEnvironmentCubesHDR(kCaptureSize, task->positions.data() + first, count, true,
+	const bool captured = CTexture::CaptureEnvironmentCubesHDR(kCaptureSize, step.positions.data() + first, count, true,
 		[&](size_t probe, DynArray<uint16_t>& radiance, const DynArray<float>& depth)
 		{
-			const SBakeTask::SProbe& params = task->probes[first + probe];
-			return FilterProbe(task->rays, task->filters, radiance, depth, task->texels.data() + params.tile,
-				task->info.layout.Width(), params.invSpacing, secondBounce ? params.irradianceScale : 1.f, params.relocation);
-		});
+			Vec4 values[320];
+			return FilterProbe(task->rays, task->filters, radiance, depth, step.invSpacing[first + probe], values) && store(probe, values);
+		}, task->gpu.get());
 	task->capturing = false;
 	if (m_bake != task)
 		return;
 	if (!captured)
 	{
-		FinishBake("Static DDGI bake failed during probe capture.");
+		FinishBake("Static DDGI bake failed during capture or filtering. The previous atlas was retained.");
 		return;
 	}
 
 	task->completed += count;
-	if (!secondBounce && task->completed == probes)
-	{
-		// Publish all first-bounce volumes together for the second capture.
-		if (!UploadProbeAtlas(m_bakeAtlas, task->info, task->texels, m_atlasVersion, SLighting(), false, false))
-			FinishBake("Could not upload the first-bounce probe atlas.");
-		else
-			m_bakeMessage = "Capturing the second bounce.";
-	}
-	if (task->completed != 2 * probes)
+	task->next += count;
+	if (task->next < step.positions.size())
 		return;
+	iLog->Log("Static DDGI bounce %zu complete: %zu captures", task->pass + 1, step.positions.size());
+	if (!finalBounce)
+	{
+		if (!UploadProbeAtlas(m_bakeAtlas, task->info, texels, m_atlasVersion, SLighting(), false, false))
+		{
+			FinishBake("Could not upload the intermediate probe atlas.");
+			return;
+		}
+		task->next = 0;
+		++task->pass;
+		m_bakeMessage.Format("Capturing bounce %zu of %zu.", task->pass + 1, task->steps.size());
+		return;
+	}
 
 	if (task->info.hasSceneStamp)
 	{
@@ -1289,15 +1565,15 @@ void CStaticDDGI::AdvanceBake(size_t maxProbes)
 			FinishBake(message.c_str());
 			return;
 		}
-		task->info.scene.texelCrc = CCrc32::Compute(task->texels.data(), task->texels.size() * sizeof(CryHalf4));
+		task->info.scene.texelCrc = CCrc32::Compute(texels.data(), texels.size() * sizeof(CryHalf4));
 	}
 	const bool activate = m_mode && m_mode->GetIVal() == 1;
-	if (activate && !UploadProbeAtlas(m_bakeAtlas, task->info, task->texels, m_atlasVersion, m_lighting))
+	if (activate && !UploadProbeAtlas(m_bakeAtlas, task->info, texels, m_atlasVersion, m_lighting))
 	{
 		FinishBake("Could not upload the completed probe atlas.");
 		return;
 	}
-	if (!SaveBakedAtlas(task->levelFile.c_str(), task->info, task->texels))
+	if (!SaveBakedAtlas(task->levelFile.c_str(), task->info, texels))
 	{
 		FinishBake("Could not save the completed probe atlas.");
 		return;
@@ -1316,6 +1592,7 @@ void CStaticDDGI::AdvanceBake(size_t maxProbes)
 		}, ERenderCommandFlags::FlushAndWait);
 		NotifyAtlasActive();
 	}
+	m_cache = task->info.hasSceneStamp ? task->cache : nullptr;
 	RefreshAtlasInfo();
 	string message;
 	message.Format("Saved static DDGI bake. %u relocated, %zu skipped.", task->relocatedProbes,

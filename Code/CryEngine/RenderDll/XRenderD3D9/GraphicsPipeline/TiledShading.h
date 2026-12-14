@@ -50,6 +50,10 @@ private:
 	};
 
 private:
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	struct SDispatchTiming;
+	std::unique_ptr<SDispatchTiming> m_dispatchTiming;
+#endif
 	CGpuBuffer            m_lightVolumeInfoBuf;
 
 	_smart_ptr<CTexture>  m_pTexGiDiff;

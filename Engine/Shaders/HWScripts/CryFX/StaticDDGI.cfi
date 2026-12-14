@@ -1,4 +1,4 @@
-// Each probe stores paired 8x8 octahedral maps, with a one-texel mirrored border.
+// Paired octahedra with mirrored borders: 8x8 irradiance, 8x8 or 16x16 visibility.
 float4 StaticDDGIOrigin;   // Camera minus grid origin, and inverse probe spacing.
 float4 StaticDDGIGridSize; // XYZ probe counts, first probe's index in the atlas.
 float4 StaticDDGIInvAtlasSize;
@@ -9,6 +9,16 @@ float4 StaticDDGIVolumeOrigins[8];
 float4 StaticDDGIVolumeGridSizes[8];
 float4 StaticDDGIVolumeParams; // Visible count, rotated mask, relocated mask.
 float4 StaticDDGIVolumeRotations[8];
+#if PCDX11
+float3 StaticDDGIBias(float3 normal, float3 viewDir, float invSpacing)
+{
+	// Large cells must not bias the receiver through thin walls.
+	float2 bias = float2(StaticDDGISampling.y, 0.02);
+	if (StaticDDGIInvAtlasSize.z > 0.0)
+		bias = min(bias, float2(0.18, 0.05) * invSpacing);
+	return normal * bias.x - viewDir * bias.y;
+}
+#endif
 
 float3 RotateStaticDDGIVector(float4 rotation, float3 direction)
 {
@@ -75,7 +85,11 @@ float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstPr
 
 				uint index = layerBaseIndex + corner.x + corner.y * counts.x;
 				// Only the first row can contain fewer than 32 atlas columns.
+#if PCDX11
+				float2 tileStart = float2(index & 31, index >> 5) * (float2(20, 10) + 8.0 * StaticDDGIInvAtlasSize.z);
+#else
 				float2 tileStart = float2((index & 31) * 20, (index >> 5) * 10);
+#endif
 				float3 probeToSurface = layerProbeToSurface - float3(corner, 0.0);
 				if (rotated)
 					probeToSurface = RotateStaticDDGIVector(rotation, probeToSurface) + bias;
@@ -85,16 +99,25 @@ float4 SampleStaticDDGIVolume(float3 gridPosition, float3 gridSize, uint firstPr
 				float4 sampleValue = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + irradianceUV) * StaticDDGIInvAtlasSize.xy, 0);
 				weight *= step(0.5, sampleValue.a);
 				support += weight;
-				if (relocated)
+				[branch] if (relocated)
 				{
 					float tag = round(sampleValue.a);
 					float3 axis = 1.0 - step(0.5, abs(tag - float3(1, 2, 3)));
+					// Tags 4..30 carry a two-axis offset encoded as three base-3 digits.
+					float3 digits = floor((tag - 4.0) * float3(1.0, 1.0 / 3.0, 1.0 / 9.0) + 0.001);
+					axis = tag >= 4.0 ? digits - 3.0 * floor(digits / 3.0) - 1.0 : axis;
 					probeToSurface -= axis * (sampleValue.a - tag);
 				}
 #endif
 				float distanceSquared = dot(probeToSurface, probeToSurface);
 				float invDistance = rsqrt(max(distanceSquared, 0.00000001));
+#if PCDX11
+				float2 visibilityUV = EncodeStaticDDGIDirection(probeToSurface);
+				visibilityUV += (visibilityUV - 1.0) * StaticDDGIInvAtlasSize.z;
+				visibilityUV.x += 10.0;
+#else
 				float2 visibilityUV = EncodeStaticDDGIDirection(probeToSurface) + float2(10.0, 0.0);
+#endif
 				float4 probeData = GiDiffuseRT.SampleLevel(SampStateTrilinearClamp, (tileStart + visibilityUV) * StaticDDGIInvAtlasSize.xy, 0);
 #if !PCDX11
 				// The displacement is constant across the tile. Only moved probes need a second lookup.
@@ -158,7 +181,11 @@ void ApplyStaticDDGI(float3 cameraRelativePosition, float3 normal, inout float3 
 	float edgeWeight = StaticDDGIEdgeWeight(gridPosition, StaticDDGIGridSize.xyz - 1.0);
 	[branch] if (edgeWeight > 0.0)
 	{
+#if PCDX11
+		float3 bias = StaticDDGIBias(normal, normalize(cameraRelativePosition), StaticDDGIOrigin.w);
+#else
 		float3 bias = normal * StaticDDGISampling.y - normalize(cameraRelativePosition) * 0.02;
+#endif
 		float4 sampleValue = SampleStaticDDGIVolume(gridPosition, StaticDDGIGridSize.xyz, 0, normal, bias, EncodeStaticDDGIDirection(normal));
 		diffuse = lerp(diffuse, sampleValue.rgb * StaticDDGISampling.x, edgeWeight * sampleValue.a);
 	}
@@ -183,10 +210,26 @@ float4 SampleStaticDDGILayer(uint volume, float3 position, float3 normal, float3
 		}
 	}
 	gridPosition *= origin.w;
+#if PCDX11
+	// The upper two bytes bound moved probes. Other techniques use raw counts.
+	uint3 packedSize = (uint3)gridSize.xyz;
+	gridSize.xyz = packedSize & 255u;
+#endif
 	float edgeWeight = StaticDDGIEdgeWeight(gridPosition, gridSize.xyz - 1.0);
 	float4 sampleValue = 0.0;
 	[branch] if (edgeWeight > 0.0)
 	{
+#if PCDX11
+		bias = StaticDDGIBias(normal, bias, origin.w);
+		// Only cells touching a moved probe need the dependent texture lookup.
+		if (relocated)
+		{
+			float3 receiver = gridPosition + (rotated ? RotateStaticDDGIVector(float4(-rotation.xyz, rotation.w), bias) : bias);
+			receiver = clamp(receiver, 0.0, gridSize.xyz - 1.0);
+			relocated = all(receiver >= float3((packedSize >> 8) & 255u) - 1.0)
+			         && all(receiver <= float3(packedSize >> 16) + 1.0);
+		}
+#endif
 		sampleValue = SampleStaticDDGIVolume(gridPosition, gridSize.xyz, (uint)gridSize.w, normal, bias, irradianceUV,
 			rotation, rotated, relocated);
 		sampleValue.a *= edgeWeight;
@@ -209,7 +252,12 @@ void ApplyStaticDDGIPair(float3 position, float3 normal, inout float3 diffuse)
 	[branch] if (useFine || coarseEdge > 0.0)
 	{
 		// Use the same sampling instructions for fine-only and coarse-only pixels in a wave.
+#if PCDX11
+		float3 viewDir = normalize(position);
+		float3 bias = StaticDDGIBias(normal, viewDir, useFine ? fineOrigin.w : coarseOrigin.w);
+#else
 		float3 bias = normal * StaticDDGISampling.y - normalize(position) * 0.02;
+#endif
 		float2 irradianceUV = EncodeStaticDDGIDirection(normal);
 		float4 grid = useFine ? fineGrid : coarseGrid;
 		float3 gridPosition = useFine ? finePosition : coarsePosition;
@@ -218,6 +266,9 @@ void ApplyStaticDDGIPair(float3 position, float3 normal, inout float3 diffuse)
 
 		[branch] if (useFine && primary.a < 1.0 && coarseEdge > 0.0)
 		{
+#if PCDX11
+			bias = StaticDDGIBias(normal, viewDir, coarseOrigin.w);
+#endif
 			float4 coarse = SampleStaticDDGIVolume(coarsePosition, coarseGrid.xyz, (uint)coarseGrid.w, normal, bias, irradianceUV);
 			diffuse = lerp(diffuse, coarse.rgb * StaticDDGISampling.x, coarseEdge * coarse.a);
 		}
@@ -227,7 +278,11 @@ void ApplyStaticDDGIPair(float3 position, float3 normal, inout float3 diffuse)
 
 void ApplyStaticDDGIVolumes(float3 cameraRelativePosition, float3 normal, inout float3 diffuse, bool customPlacement)
 {
+#if PCDX11
+	float3 bias = normalize(cameraRelativePosition); // Converted to per-grid bias inside SampleStaticDDGILayer.
+#else
 	float3 bias = normal * StaticDDGISampling.y - normalize(cameraRelativePosition) * 0.02;
+#endif
 	float2 irradianceUV = EncodeStaticDDGIDirection(normal);
 	float3 irradiance = 0.0;
 	float uncovered = 1.0;

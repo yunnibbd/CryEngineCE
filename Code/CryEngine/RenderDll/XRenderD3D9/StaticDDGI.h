@@ -29,6 +29,8 @@ public:
 	bool StartBake(StaticDDGI::SEditorText& error) override;
 	void AdvanceBake() override;
 	void CancelBake() override;
+	bool SuggestDetailGrid(const StaticDDGI::SSettings& settings, uint32 parent, StaticDDGI::SProbeGrid& result, StaticDDGI::SEditorText& error) const override;
+	bool StartLocalBake(const AABB& region, StaticDDGI::SEditorText& error) override;
 
 	static constexpr uint32 MaxVolumes = StaticDDGI::MaxVolumes;
 
@@ -39,6 +41,8 @@ public:
 		Quat rotation = Quat(IDENTITY);
 		AABB bounds = AABB::RESET;
 		bool hasRelocatedProbes = false;
+		Vec3 relocationMin = Vec3(0.f);
+		Vec3 relocationMax = Vec3(0.f);
 	};
 
 	struct SProbeAtlas
@@ -65,7 +69,7 @@ private:
 	void NotifyAtlasActive();
 	void ClearAtlas();
 	void Bake(IConsoleCmdArgs* args);
-	bool StartBake(const StaticDDGI::SSettings& settings, bool skipBlocked, string& error);
+	bool StartBake(const StaticDDGI::SSettings& settings, bool skipBlocked, string& error, const AABB* region = nullptr);
 	void AdvanceBake(size_t maxProbes);
 	void FinishBake(const char* message);
 	void RefreshAtlasInfo();
@@ -98,6 +102,9 @@ private:
 	std::vector<Vec3> m_previewBlockedPoints;
 	uint32 m_previewSignature = 0;
 	std::shared_ptr<SBakeTask> m_bake;
+	struct SBakeCache;
+	std::shared_ptr<SBakeCache> m_cache;
+	ICVar* m_gpuFilter = nullptr;
 	string m_bakeMessage;
 	StaticDDGI::SAtlasInfo m_atlasInfo;
 	StaticDDGI::EAtlasStatus m_atlasStatus = StaticDDGI::EAtlasStatus::Missing;

@@ -40,17 +40,28 @@ struct Constants
 	Float4 origin, size, invAtlas, sampling, origins[8], sizes[8], params, rotations[8];
 };
 
-constexpr UINT kWidth = 32 * 20;
-constexpr UINT kHeight = 10;
+constexpr UINT kWidth = 32 * 28;
+constexpr UINT kHeight = 2 * 18;
 constexpr UINT kSteps = 256;
-constexpr UINT kMovedCases = 3 * 2 * 3;
-constexpr UINT kSamples = kSteps + 2;
+constexpr UINT kMovedCases = 18 + 12;
+constexpr UINT kSamples = kSteps + 4;
 
 const char* kTestShader = R"(
 RWStructuredBuffer<float4> results : register(u0);
 [numthreads(1,1,1)]
 void main(uint3 tid : SV_DispatchThreadID)
 {
+    if (tid.x == 258)
+    {
+        // Only -X is open on the probe in the next row. Check both the stride
+        // and the angular coordinates of the distance map.
+        float3 x = float3(1,0,0);
+        float3 y = float3(0,1,0);
+        float4 openRay = SampleStaticDDGIVolume(-0.5 * x, 2.0.xxx, 32, x, 0.0.xxx, EncodeStaticDDGIDirection(x));
+        float4 blockedRay = SampleStaticDDGIVolume(-0.5 * y, 2.0.xxx, 32, y, 0.0.xxx, EncodeStaticDDGIDirection(y));
+        results[tid.x] = float4(openRay.x, blockedRay.x, openRay.w, blockedRay.w);
+        return;
+    }
     if (tid.x > 256)
     {
         // One probe, shifted in world space inside a 90-degree rotated grid.
@@ -58,6 +69,19 @@ void main(uint3 tid : SV_DispatchThreadID)
         uint test = (uint)StaticDDGIVolumeParams.w;
         float3 axis = test % 3 == 0 ? float3(1,0,0) : (test % 3 == 1 ? float3(0,1,0) : float3(0,0,1));
         float3 n = test % 6 < 3 ? axis : -axis;
+        if (test >= 18)
+        {
+            uint code = (uint)StaticDDGIInvAtlasSize.w;
+            n = normalize(float3(code % 3, (code / 3) % 3, code / 9) - 1.0);
+        }
+        if (tid.x == 259)
+        {
+            // Cancel normal bias at the first corner of a grid with packed movement bounds.
+            float4 front = SampleStaticDDGILayer(3, -n*.08, n, 0.0.xxx, EncodeStaticDDGIDirection(n), true);
+            float4 back = SampleStaticDDGILayer(3, n*.08, -n, 0.0.xxx, EncodeStaticDDGIDirection(-n), true);
+            results[tid.x] = float4(front.x, back.x, front.a, back.a);
+            return;
+        }
         float4 rotation = float4(0,0,0.70710678,0.70710678);
         float4 front = SampleStaticDDGIVolume(0.0.xxx, 2.0.xxx, 24, n, 0.0.xxx,
                           EncodeStaticDDGIDirection(n), rotation, true, true);
@@ -87,13 +111,14 @@ enum class Grid
 	Missing
 };
 
-std::vector<Float4> MakeAtlas(Grid grid, unsigned test)
+std::vector<Float4> MakeAtlas(Grid grid, unsigned test, unsigned tileWidth, unsigned code)
 {
 	// Each test volume has a 2x2x2 grid. The left tile stores irradiance and
 	// validity/relocation. The right tile stores distance and its second moment.
 	std::vector<Float4> pixels(kWidth * kHeight);
 	constexpr float offsets[] = {0.125f, 0.25f, 0.4375f};
-	const float tag = 1.f + float(test % 3) + (test % 6 < 3 ? 1.f : -1.f) * offsets[test / 6];
+	const float tag = test >= 18 ? 4.25f + float(code) : 1.f + float(test % 3) + (test % 6 < 3 ? 1.f : -1.f) * offsets[test / 6];
+	const unsigned height = tileWidth - 10;
 	for (unsigned probe = 0; probe < 32; ++probe)
 	{
 		const bool exterior = probe >= 16 && probe < 24 && probe % 2 == 0;
@@ -101,11 +126,17 @@ std::vector<Float4> MakeAtlas(Grid grid, unsigned test)
 		const float depth = grid == Grid::Blocked && probe < 8 ? .001f : exterior ? .16f : 1.f;
 		const float variance = exterior ? .02f : 0.f;
 		const float alpha = grid == Grid::Missing && probe < 8 ? 0.f : probe >= 24 ? tag : 1.f;
-		for (unsigned y = 0; y < kHeight; ++y)
-			for (unsigned x = 0; x < 20; ++x)
-				pixels[y * kWidth + probe * 20 + x] =
+		for (unsigned y = 0; y < height; ++y)
+			for (unsigned x = 0; x < tileWidth; ++x)
+				pixels[y * kWidth + probe * tileWidth + x] =
 				    x < 10 ? Float4{light, light, light, alpha} : Float4{depth, depth * depth + variance, 0, 0};
 	}
+	for (unsigned y = 0; y < height; ++y)
+		for (unsigned x = 0; x < tileWidth; ++x)
+		{
+			const float d = x < 12 && (y == height / 2 || y + 1 == height / 2) ? 1.f : 0.f;
+			pixels[(y + height) * kWidth + x] = x < 10 ? Float4{.5f, .5f, .5f, 1.f} : Float4{d, d*d, 0, 0};
+		}
 	return pixels;
 }
 
@@ -129,7 +160,20 @@ bool Valid(const Float4* values, Grid grid, unsigned test)
 			return false;
 		}
 	}
+	const Float4& layer = values[kSteps + 3];
+	if (!closeEnough(layer.x, .25f) || !closeEnough(layer.y, 0) || layer.z < .8f || layer.w < .8f)
+	{
+		std::fprintf(stderr, "Packed movement bounds failed in case %u, got %.7f %.7f\n", test, layer.x, layer.y);
+		return false;
+	}
 	const Float4 moved = values[kSteps + 1];
+	const Float4& direction = values[kSteps + 2];
+	if (!closeEnough(direction.x, .5f) || !closeEnough(direction.y, 0.f)
+	    || !closeEnough(direction.z, 1.f) || !closeEnough(direction.w, 1.f))
+	{
+		std::fprintf(stderr, "Second atlas row failed, got %.7f %.7f\n", direction.x, direction.y);
+		return false;
+	}
 	if (!closeEnough(moved.x, .25f) || !closeEnough(moved.y, 0) || !closeEnough(moved.z, 1) || !closeEnough(moved.w, 1))
 	{
 		std::fprintf(stderr, "Relocation case %u failed, got %.7f %.7f %.7f %.7f\n", test, moved.x, moved.y, moved.z,
@@ -177,6 +221,9 @@ int main(int argc, char** argv)
 	constants.sizes[0] = {2, 2, 2, 0};
 	constants.sizes[1] = {2, 2, 2, 8};
 	constants.params.x = 2;
+	constants.params.z = 8;
+	constants.origins[3] = {0, 0, 0, 1};
+	constants.sizes[3] = {65538, 65538, 65538, 24}; // 2 probes, moved range [0, 1].
 	D3D11_BUFFER_DESC buffer = {};
 	buffer.ByteWidth = sizeof(constants);
 	buffer.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
@@ -213,8 +260,19 @@ int main(int argc, char** argv)
 	desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
 	desc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
 	desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-	for (unsigned test = 0; test < kMovedCases; ++test)
+	constexpr unsigned diagonals[] = {1, 3, 5, 7, 9, 11, 15, 17, 19, 21, 23, 25};
+	for (unsigned iteration = 0; iteration < 2 * kMovedCases; ++iteration)
 	{
+		const unsigned test = iteration % kMovedCases;
+		const bool fine = iteration >= kMovedCases;
+		const unsigned code = test >= 18 ? diagonals[test - 18] : 0;
+		constants.invAtlas.z = float(fine);
+		constants.invAtlas.w = float(code);
+		if (test == 0)
+		{
+			constants.origins[1].x = 1.75f;
+			constants.params.x = 2;
+		}
 		const Grid grid = Grid(test % 3);
 		if (test == kMovedCases / 2)
 		{
@@ -226,7 +284,7 @@ int main(int argc, char** argv)
 		}
 		constants.params.w = float(test);
 		context->UpdateSubresource(cb.Get(), 0, nullptr, &constants, 0, 0);
-		const auto pixels = MakeAtlas(grid, test);
+		const auto pixels = MakeAtlas(grid, test, fine ? 28 : 20, code);
 		D3D11_SUBRESOURCE_DATA data = {pixels.data(), kWidth * sizeof(Float4)};
 		ComPtr<ID3D11Texture2D> atlas;
 		ComPtr<ID3D11ShaderResourceView> srv;
@@ -242,6 +300,6 @@ int main(int argc, char** argv)
 		if (!ok)
 			return 2;
 	}
-	std::puts("Static DDGI passed on D3D11 WARP: wall, 257 two/three-grid blends, blocked/missing grids, 18 world-space offsets.");
+	std::puts("Static DDGI passed on D3D11 WARP: wall, 257 two/three-grid blends, blocked/missing grids, 18 axial and 12 diagonal offsets at both visibility resolutions.");
 	return 0;
 }

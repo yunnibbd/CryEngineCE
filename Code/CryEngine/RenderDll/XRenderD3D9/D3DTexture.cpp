@@ -9,6 +9,9 @@
    =============================================================================*/
 
 #include "StdAfx.h"
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+#include "StaticDDGIFilter.h"
+#endif
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryString/StringUtils.h>
 #include <Cry3DEngine/ImageExtensionHelper.h>
@@ -820,7 +823,11 @@ DynArray<uint16_t> CTexture::RenderEnvironmentCMHDR(size_t size, const Vec3& pos
 	return radiance;
 }
 
-bool CTexture::CaptureEnvironmentCubesHDR(size_t size, const Vec3* positions, size_t count, bool captureDepth, const EnvironmentCubeConsumer& consume)
+bool CTexture::CaptureEnvironmentCubesHDR(size_t size, const Vec3* positions, size_t count, bool captureDepth, const EnvironmentCubeConsumer& consume
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+                                         , CStaticDDGIFilter* filter
+#endif
+                                        )
 {
 #if CRY_PLATFORM_DESKTOP
 	const float timeStart = gEnv->pTimer->GetAsyncTime().GetSeconds();
@@ -941,6 +948,22 @@ bool CTexture::CaptureEnvironmentCubesHDR(size_t size, const Vec3* positions, si
 				}
 			}
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+			if (filter)
+			{
+				// Queue in face order. The capture context, targets and consumer stay alive until Drain().
+				gcpRendD3D->ExecuteRenderThreadCommand([filter, color, pipelineKey, probe, side, size, farPlane]
+				{
+					const auto pipeline = gcpRendD3D->FindGraphicsPipeline(pipelineKey);
+					CTexture* depthTarget = pipeline ? pipeline->GetPipelineResources().m_pTexLinearDepth : nullptr;
+					const bool valid = depthTarget && depthTarget->GetDstFormat() == eTF_R32F
+					                   && depthTarget->GetWidth() == size && depthTarget->GetHeight() == size;
+					filter->CopyFace(probe, side, color->GetDevTexture() ? color->GetDevTexture()->Get2DTexture() : nullptr,
+					                 valid && depthTarget->GetDevTexture() ? depthTarget->GetDevTexture()->Get2DTexture() : nullptr, farPlane);
+				});
+				continue;
+			}
+#endif
 			bool colorRead = false;
 			bool depthRead = false;
 			gcpRendD3D->ExecuteRenderThreadCommand([&]
@@ -985,10 +1008,20 @@ bool CTexture::CaptureEnvironmentCubesHDR(size_t size, const Vec3* positions, si
 			success = colorRead && (!captureDepth || depthRead);
 		}
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		if (filter)
+			continue;
+#endif
 		if (success)
 			success = consume(probe, radiance, depth);
 	}
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (filter)
+	{
+		gcpRendD3D->ExecuteRenderThreadCommand([&] { success = filter->Drain() && success; }, ERenderCommandFlags::FlushAndWait);
+	}
+#endif
 	gcpRendD3D->DeleteGraphicsPipeline(pipelineKey);
 	if (captureDepth)
 	{

@@ -44,6 +44,7 @@ private:
 	void ApplyVolumeGrid(int row, const StaticDDGI::SProbeGrid& grid);
 	bool Save();
 	void Bake();
+	void BeginBake(const AABB* selection);
 	void Cancel();
 	void UpdateStatus();
 	void Preview();
@@ -79,6 +80,10 @@ private:
 	QPushButton* m_editVolume = nullptr;
 	QPushButton* m_save = nullptr;
 	QPushButton* m_bake = nullptr;
+	QPushButton* m_bakeSelection = nullptr;
+	QPushButton* m_refine = nullptr;
+	QSpinBox* m_bounces = nullptr;
+	QCheckBox* m_fineVisibility = nullptr;
 	QPushButton* m_cancel = nullptr;
 	QLabel* m_status = nullptr;
 	QProgressBar* m_progress = nullptr;

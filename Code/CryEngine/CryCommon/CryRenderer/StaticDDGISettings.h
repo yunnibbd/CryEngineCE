@@ -22,6 +22,7 @@ constexpr uint32 MultivolumeVersion = 2;
 constexpr uint32 BakeInfoVersion = 3;
 constexpr uint32 ProbePlacementVersion = 4;
 constexpr uint32 SceneStampVersion = 5;
+constexpr uint32 FineVisibilityVersion = 6; // 8x8 irradiance paired with 16x16 distance moments.
 constexpr uint32 TileSize = 10;
 constexpr uint32 ProbesPerRow = 32;
 constexpr uint32 TexelSize = 8; // RGBA16F
@@ -60,13 +61,16 @@ struct SProbeGrid : SProbeGridDimensions
 struct SLayout
 {
 	uint32 probeCount = 0;
+	bool fineVisibility = false;
+	uint32 TileWidth() const { return fineVisibility ? 28 : 2 * TileSize; }
+	uint32 TileHeight() const { return fineVisibility ? 18 : TileSize; }
 	uint32 Columns() const { return probeCount < ProbesPerRow ? probeCount : ProbesPerRow; }
-	uint32 Width() const { return Columns() * 2 * TileSize; }
-	uint32 Height() const { return probeCount ? ((probeCount + Columns() - 1) / Columns()) * TileSize : 0; }
+	uint32 Width() const { return Columns() * TileWidth(); }
+	uint32 Height() const { return ((probeCount + ProbesPerRow - 1) / ProbesPerRow) * TileHeight(); }
 	size_t TexelCount() const { return size_t(Width()) * Height(); }
 	size_t Tile(uint32 index) const
 	{
-		return (index / Columns()) * TileSize * Width() + (index % Columns()) * 2 * TileSize;
+		return (index / Columns()) * TileHeight() * Width() + (index % Columns()) * TileWidth();
 	}
 
 	bool Add(const SProbeGrid& grid)
@@ -107,9 +111,16 @@ struct SSettings
 {
 	SLighting lighting;
 	std::vector<SVolume> volumes;
+	uint32 bounces = 2;
+	bool fineVisibility = true;
 
 	bool Validate(string& error) const
 	{
+		if (bounces < 1 || bounces > 4)
+		{
+			error = "Select one to four static DDGI bounces.";
+			return false;
+		}
 		if (!lighting.IsValid())
 		{
 			error = "Invalid static DDGI lighting settings.";
@@ -181,13 +192,21 @@ inline void WriteGrid(const XmlNodeRef& node, const SVolume& volume)
 		node->setAttr("relocateBlockedProbes", true);
 }
 
+inline void WriteBakeOptions(const XmlNodeRef& node, const SSettings& settings)
+{
+	node->setAttr("bounces", settings.bounces);
+	node->setAttr("fineVisibility", settings.fineVisibility);
+}
+
 inline bool ReadSettings(const char* path, SSettings& settings, string& error)
 {
 	settings = SSettings();
 	if (!gEnv->pCryPak->IsFileExist(path))
 		return true;
 	const XmlNodeRef root = gEnv->pSystem->LoadXmlFromFile(path);
-	if (!root || !root->isTag("StaticDDGI") || root->getChildCount() > MaxVolumes || !ReadLighting(root, settings.lighting))
+	settings.fineVisibility = false; // Existing projects keep the original layout until explicitly upgraded.
+	if (!root || !root->isTag("StaticDDGI") || root->getChildCount() > MaxVolumes || !ReadLighting(root, settings.lighting)
+	    || !ReadOptional(root, "bounces", settings.bounces) || !ReadOptional(root, "fineVisibility", settings.fineVisibility))
 	{
 		error.Format("Invalid static DDGI settings in %s.", path);
 		return false;
@@ -215,6 +234,9 @@ inline bool ReadSettings(const char* path, SSettings& settings, string& error)
 inline uint32 VolumeSignature(const SSettings& settings)
 {
 	const XmlNodeRef root = gEnv->pSystem->CreateXmlNode("StaticDDGI");
+	// Preserve the legacy signature for existing two-bounce, 8x8 bakes.
+	if (settings.bounces != 2 || settings.fineVisibility)
+		WriteBakeOptions(root, settings);
 	for (const SVolume& volume : settings.volumes)
 		WriteGrid(root->newChild("Volume"), volume);
 	const XmlString xml = root->getXML();
@@ -278,8 +300,9 @@ inline bool ReadAtlasInfo(CCryFile& file, SAtlasInfo& info)
 	info = SAtlasInfo();
 	SFileHeader header;
 	if (file.ReadTypeRaw(&header) != sizeof(header) || header.magic != FileMagic
-	    || header.version < SingleVolumeVersion || header.version > SceneStampVersion)
+	    || header.version < SingleVolumeVersion || header.version > FineVisibilityVersion)
 		return false;
+	info.layout.fineVisibility = header.version >= FineVisibilityVersion;
 	size_t headerSize = sizeof(header);
 	uint32 count = 1;
 	if (header.version >= MultivolumeVersion)
@@ -414,6 +437,8 @@ struct IEditor
 	virtual bool StartBake(SEditorText& error) = 0;
 	virtual void AdvanceBake() = 0;
 	virtual void CancelBake() = 0;
+	virtual bool SuggestDetailGrid(const SSettings& settings, uint32 parent, SProbeGrid& result, SEditorText& error) const = 0;
+	virtual bool StartLocalBake(const AABB& region, SEditorText& error) = 0;
 };
 
 inline IEditor* GetEditor()

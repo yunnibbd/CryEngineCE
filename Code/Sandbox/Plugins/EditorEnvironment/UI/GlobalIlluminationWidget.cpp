@@ -458,6 +458,10 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 	m_relocate->setToolTip(tr("Move probes out of terrain or solid static geometry within their grid cells during baking. Skip probes that still have no free position."));
 	fields->addRow(m_relocate);
 	volumeLayout->addWidget(m_volumeFields);
+	m_refine = new QPushButton(tr("Add Detail Grid"));
+	m_refine->setObjectName("ddgiRefine");
+	m_refine->setToolTip(tr("Find a cell near walls or a ceiling in the current volume and add a grid with half its spacing."));
+	volumeLayout->addWidget(m_refine);
 	m_preview = new QCheckBox(tr("Show Probe Bounds and Positions"));
 	m_preview->setObjectName("ddgiPreview");
 	m_preview->setToolTip(tr("Green probes are usable, amber probes are relocated, and red probes are blocked."));
@@ -469,7 +473,20 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 	m_intensity = AddNumber(samplingFields, tr("Indirect Intensity"), "ddgiIntensity", 0, 4, 0.05);
 	m_normalBias = AddNumber(samplingFields, tr("Normal Bias (probe cells)"), "ddgiNormalBias", 0, 0.5, 0.01);
 	m_blendWidth = AddNumber(samplingFields, tr("Blend Width (probe cells)"), "ddgiBlendWidth", 0.05, 2, 0.05);
+	m_bounces = new QSpinBox();
+	m_bounces->setRange(1, 4);
+	m_bounces->setObjectName("ddgiBounces");
+	m_bounces->setToolTip(tr("One bounce for previews. Each extra bounce captures the probes again."));
+	samplingFields->addRow(tr("Bake Bounces"), m_bounces);
+	m_fineVisibility = new QCheckBox(tr("16 x 16 Visibility"));
+	m_fineVisibility->setObjectName("ddgiFineVisibility");
+	m_fineVisibility->setToolTip(tr("Increase the resolution of the distance map. Irradiance stays at 8 x 8. Requires a new bake."));
+	samplingFields->addRow(m_fineVisibility);
 	content->addWidget(sampling);
+	m_bakeSelection = new QPushButton(tr("Bake Selected Area"));
+	m_bakeSelection->setObjectName("ddgiBakeSelection");
+	m_bakeSelection->setToolTip(tr("Rebake around the selected level objects. Falls back to a full bake if intermediate bounces cannot be reused."));
+	content->addWidget(m_bakeSelection);
 	content->addStretch();
 
 	auto* actions = new QHBoxLayout();
@@ -506,6 +523,35 @@ CGlobalIlluminationWidget::CGlobalIlluminationWidget()
 	connect(m_preview, &QCheckBox::toggled, this, &CGlobalIlluminationWidget::Preview);
 	connect(m_save, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Save);
 	connect(reload, &QPushButton::clicked, this, [this] { Reload(true); });
+	connect(m_bounces, QOverload<int>::of(&QSpinBox::valueChanged), this, &CGlobalIlluminationWidget::EditSettings);
+	connect(m_fineVisibility, &QCheckBox::toggled, this, &CGlobalIlluminationWidget::EditSettings);
+	connect(m_refine, &QPushButton::clicked, this, [this]
+	{
+		if (auto* ddgi = StaticDDGI::GetEditor())
+		{
+			StaticDDGI::SProbeGrid grid;
+			StaticDDGI::SEditorText error;
+			if (ddgi->SuggestDetailGrid(m_settings, uint32(m_volumes->currentRow()), grid, error))
+				AppendVolume(grid);
+			else
+			{
+				m_error = QString::fromUtf8(error.c_str());
+				UpdateStatus();
+			}
+		}
+	});
+	connect(m_bakeSelection, &QPushButton::clicked, this, [this]
+	{
+		const auto* selection = GetIEditor()->GetISelectionGroup();
+		if (!selection || !selection->GetCount())
+		{
+			m_error = tr("Select the changed objects in the level before baking an area.");
+			UpdateStatus();
+			return;
+		}
+		const AABB bounds = selection->GetBounds();
+		BeginBake(&bounds);
+	});
 	connect(m_bake, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Bake);
 	connect(m_cancel, &QPushButton::clicked, this, &CGlobalIlluminationWidget::Cancel);
 	connect(&m_timer, &QTimer::timeout, this, [this, reload]
@@ -623,6 +669,8 @@ void CGlobalIlluminationWidget::ShowSettings(int selection)
 {
 	m_populating = true;
 	m_mode->setCurrentIndex(m_mode->findData(int(m_settings.lighting.mode)));
+	m_bounces->setValue(int(m_settings.bounces));
+	m_fineVisibility->setChecked(m_settings.fineVisibility);
 	m_intensity->setValue(m_settings.lighting.intensity);
 	m_normalBias->setValue(m_settings.lighting.normalBias);
 	m_blendWidth->setValue(m_settings.lighting.blendWidth);
@@ -673,6 +721,10 @@ void CGlobalIlluminationWidget::EditSettings()
 	const QObject* control = sender();
 	if (control == m_mode)
 		m_settings.lighting.mode = static_cast<StaticDDGI::EMode>(m_mode->currentData().toInt());
+	else if (control == m_bounces)
+		m_settings.bounces = uint32(m_bounces->value());
+	else if (control == m_fineVisibility)
+		m_settings.fineVisibility = m_fineVisibility->isChecked();
 	else if (control == m_intensity)
 		m_settings.lighting.intensity = float(m_intensity->value());
 	else if (control == m_normalBias)
@@ -858,13 +910,19 @@ bool CGlobalIlluminationWidget::Save()
 
 void CGlobalIlluminationWidget::Bake()
 {
+	BeginBake(nullptr);
+}
+
+void CGlobalIlluminationWidget::BeginBake(const AABB* selection)
+{
 	SetViewportEditing(false);
 	if (m_dirty && !Save())
 		return;
 	if (auto* ddgi = StaticDDGI::GetEditor())
 	{
 		StaticDDGI::SEditorText error;
-		m_baking = m_levelFile == ddgi->GetEditorStatus().levelFile.c_str() && ddgi->StartBake(error);
+		m_baking = m_levelFile == ddgi->GetEditorStatus().levelFile.c_str()
+		        && (selection ? ddgi->StartLocalBake(*selection, error) : ddgi->StartBake(error));
 		m_error = QString::fromUtf8(error.c_str());
 		UpdateStatus();
 		m_timer.start(45);
@@ -912,6 +970,8 @@ void CGlobalIlluminationWidget::UpdateStatus()
 	m_editVolume->setEnabled(m_canEdit && row >= 0 && m_settings.volumes[row].grid.IsValid());
 	m_save->setEnabled(m_canEdit && m_dirty);
 	m_bake->setEnabled(m_canEdit && status.canBake && !m_settings.volumes.empty());
+	m_bakeSelection->setEnabled(m_bake->isEnabled());
+	m_refine->setEnabled(m_canEdit && row >= 0 && m_settings.volumes.size() < StaticDDGI::MaxVolumes);
 	m_cancel->setVisible(m_baking);
 	m_progress->setVisible(status.baking);
 	m_progress->setRange(0, status.totalCaptures);
