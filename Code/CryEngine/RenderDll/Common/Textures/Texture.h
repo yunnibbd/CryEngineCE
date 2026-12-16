@@ -1346,6 +1346,14 @@ public:
 	static ETEX_Type    TextureTypeForName(const char* str)      { return CImageExtensionHelper::TextureTypeForName(str); }
 
 	static DynArray<std::uint16_t> RenderEnvironmentCMHDR(std::size_t size, const Vec3& Pos);
+	static Matrix33 GetEnvironmentCubeFaceRotation(int side);
+	// Depth, when requested, is view-space Z in metres. Both arrays use the same bottom-up rows.
+	using EnvironmentCubeConsumer = std::function<bool(size_t, DynArray<uint16_t>&, const DynArray<float>&)>;
+	static bool CaptureEnvironmentCubesHDR(size_t size, const Vec3* positions, size_t count, bool captureDepth, const EnvironmentCubeConsumer& consume
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	                                       , class CStaticDDGIFilter* filter = nullptr
+#endif
+	                                      );
 
 public:
 

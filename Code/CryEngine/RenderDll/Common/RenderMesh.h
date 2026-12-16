@@ -387,6 +387,7 @@ public:
   void FreeSystemBuffers();
 
 	bool SyncAsyncUpdate(int threadId, bool block = true);
+	bool HasPendingAsyncUpdate(int threadId) const { return m_asyncUpdateState[threadId] != 0; }
 	void MarkRenderElementsDirty();
 
   //===========================================================================================

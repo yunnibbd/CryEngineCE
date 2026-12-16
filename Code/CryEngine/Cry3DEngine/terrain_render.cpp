@@ -44,6 +44,30 @@ int CTerrain::GetDetailTextureMaterials(IMaterial* materials[])
 	return materialNumber;
 }
 
+void CTerrain::PrecacheSurfaceMaterials(float fDistance)
+{
+	const bool bFullUpdate = fDistance < 32.f;
+	float& fClosestDistance = m_minSurfacePrecacheDistance[bFullUpdate];
+
+	// Both streaming rounds accumulate the nearest request. Forward the first
+	// request immediately to preserve round transitions, then only closer ones.
+	if (fDistance >= fClosestDistance)
+		return;
+	fClosestDistance = fDistance;
+
+	for (SSurfaceType& surface : m_SSurfaceType)
+	{
+		if (!surface.HasMaterial())
+			continue;
+
+		for (uint8 axis = 'X'; axis <= 'Z'; ++axis)
+		{
+			if (CMatInfo* pMaterial = static_cast<CMatInfo*>(surface.GetMaterialOfProjection(axis)))
+				pMaterial->PrecacheMaterial(fDistance, nullptr, bFullUpdate);
+		}
+	}
+}
+
 void CTerrain::DrawVisibleSectors(const SRenderingPassInfo& passInfo)
 {
 	FUNCTION_PROFILER_3DENGINE;

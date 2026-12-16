@@ -173,6 +173,9 @@ def run(project_file):
     task_list.append((
         "Copying shared libraries...", copy_libs,
         project, project_path, export_path, bin_path, bit_type, include_symbols))
+    if d3d11:
+        task_list.append(("Checking the GameSDK runtime...", ensure_game_sdk_runtime,
+                          engine_path, export_path, bin_path, include_symbols))
     task_list.append((
         "Copying existing game asset packages...",
         copy_assets, project, project_path_long, export_path_long))
@@ -626,7 +629,21 @@ def uses_d3d11_game_sdk(project, engine_path, bin_path, config_type):
         return False
     if not config_type.startswith("win_x64:") or not os.path.isfile(os.path.join(engine_path, bin_path, "CryRenderD3D11.dll")):
         return False
-    return project.uses_game_sdk()
+    return project.uses_windows_game_sdk()
+
+
+def ensure_game_sdk_runtime(engine_path, export_path, bin_path, include_symbols):
+    """Keep the project-built DLL when present, otherwise use the matching engine build."""
+    target = os.path.join(export_path, bin_path, "CryGameSDK.dll")
+    if os.path.isfile(target):
+        return
+    source = os.path.join(engine_path, bin_path, "CryGameSDK.dll")
+    if not os.path.isfile(source):
+        raise RuntimeError(f"Missing CryGameSDK.dll. Build CryGameSDK for {bin_path} before packaging.")
+    shutil.copyfile(source, target)
+    symbols = os.path.splitext(source)[0] + ".pdb"
+    if include_symbols and os.path.isfile(symbols):
+        shutil.copyfile(symbols, os.path.splitext(target)[0] + ".pdb")
 
 
 def package_d3d11_shaders(engine_path, project_path, asset_dir, export_path):

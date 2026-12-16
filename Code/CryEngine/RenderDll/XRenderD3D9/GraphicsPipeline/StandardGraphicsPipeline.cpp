@@ -336,7 +336,11 @@ void CStandardGraphicsPipeline::Execute()
 		// SVOGI
 		{
 #if defined(FEATURE_SVO_GI)
-			if (CSvoRenderer::GetInstance())
+			if (CSvoRenderer::GetInstance()
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+			    && !gcpRendD3D->GetStaticDDGI().GetAtlas()
+#endif
+			)
 			{
 				PROFILE_LABEL_SCOPE("SVOGI");
 

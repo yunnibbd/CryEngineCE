@@ -584,10 +584,10 @@ void CCryEditApp::InitLevel(CEditCommandLineInfo& cmdInfo)
 				GetIEditorImpl()->GetGameEngine()->GenerateAiAll(eExp_AI_All);
 			}
 			ExportLevel(cmdInfo.m_bExport, cmdInfo.m_bExportTexture, true);
-			// Terminate process.
+			// Command-line exports have no main frame to release level objects before shutdown.
+			GetIEditorImpl()->CloseDocument();
 			CLogFile::WriteLine("Editor: Terminate Process after export");
 		}
-		exit(0);
 	}
 	else if (stricmp(PathUtil::GetExt(cmdInfo.m_strFileName.GetString()), CLevelType::GetFileExtensionStatic()) == 0)
 	{
@@ -741,6 +741,10 @@ bool CCryEditApp::InitInstance()
 	m_pEditor->InitFinished();
 
 	InitLevel(cmdInfo);
+	// Let QtMain call ExitInstance while the editor and plug-in registries are still alive.
+	// Calling exit() here ran plug-in deregistration during CRT static destruction.
+	if (m_bExportMode && !m_exportFile.IsEmpty())
+		return FALSE;
 
 	const ICmdLineArg* pCommandArg = GetISystem()->GetICmdLine()->FindArg(eCLAT_Pre, "edCommand");
 	if (nullptr != pCommandArg)

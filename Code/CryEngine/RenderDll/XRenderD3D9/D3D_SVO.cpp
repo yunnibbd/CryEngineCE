@@ -18,6 +18,10 @@
 	#include "GraphicsPipeline/TiledLightVolumes.h"
 	#include "GraphicsPipeline/ShadowMap.h"
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	#include "DX11/API/DX11CommandScheduler.hpp"
+#endif
+
 _smart_ptr<CTexture> CSvoRenderer::s_pRsmColorMap;
 _smart_ptr<CTexture> CSvoRenderer::s_pRsmNormlMap;
 _smart_ptr<CTexture> CSvoRenderer::s_pRsmPoolCol;
@@ -73,6 +77,63 @@ void CSvoRenderer::Release()
 	s_pRsmPoolCol.reset();
 	s_pRsmPoolNor.reset();
 }
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+void CSvoRenderer::ScheduleSunRsmRelease()
+{
+	if (!CTexture::IsTextureExist(s_pRsmColorMap) && !CTexture::IsTextureExist(s_pRsmNormlMap))
+		return;
+
+	if (!m_pSunRsmTrimDevice)
+	{
+		IDXGIDevice3* pDevice = nullptr;
+		if (FAILED(gcpRendD3D->GetDevice()->QueryInterface(IID_PPV_ARGS(&pDevice))))
+			return;
+		m_pSunRsmTrimDevice.Assign_NoAddRef(pDevice);
+	}
+
+	// Avoid retiring targets while the user is quickly toggling GI modes.
+	m_sunRsmReleaseAfter = iTimer->GetAsyncTime() + CTimeValue(0.25f);
+}
+
+void CSvoRenderer::ProcessSunRsmRelease()
+{
+	CRY_ASSERT(m_pSunRsmTrimDevice);
+	const auto& fences = GetDeviceObjectFactory().GetDX11Scheduler()->GetFenceManager();
+	if (m_sunRsmReleaseAfter.GetValue())
+	{
+		if (!gcpRendD3D->GetStaticDDGI().GetAtlas())
+		{
+			m_sunRsmReleaseAfter = CTimeValue();
+			if (!m_sunRsmReleaseFence)
+				m_pSunRsmTrimDevice.reset();
+			return;
+		}
+
+		if (iTimer->GetAsyncTime() < m_sunRsmReleaseAfter)
+			return;
+
+		// The dynamic sun pass can recreate these attachments on demand.
+		if (CTexture::IsTextureExist(s_pRsmColorMap))
+			s_pRsmColorMap->ReleaseDeviceTexture(false);
+		if (CTexture::IsTextureExist(s_pRsmNormlMap))
+			s_pRsmNormlMap->ReleaseDeviceTexture(false);
+		m_sunRsmReleaseAfter = CTimeValue();
+		m_sunRsmReleaseFence = fences.GetCurrentValue();
+		return;
+	}
+
+	if (fences.GetLastCompletedFenceValue() < m_sunRsmReleaseFence)
+		return;
+
+	// End-of-frame collection has released the native resources. Trim the
+	// driver's cached allocations once the retirement fence has completed.
+	PROFILE_LABEL_SCOPE("SVOGI_RSM_TRIM");
+	m_pSunRsmTrimDevice->Trim();
+	m_pSunRsmTrimDevice.reset();
+	m_sunRsmReleaseFence = 0;
+}
+#endif
 
 void CSvoRenderer::SetEditingHelper(const Sphere& sp)
 {
@@ -1654,7 +1715,11 @@ int CSvoRenderer::GetIntegratioMode(bool& bSpecTracingInUse) const
 
 bool CSvoRenderer::IsActive()
 {
-	return CSvoRenderer::s_pInstance && CSvoRenderer::s_pInstance->e_svoTI_Apply;
+	return s_pInstance && s_pInstance->e_svoTI_Apply
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		&& !gcpRendD3D->GetStaticDDGI().GetAtlas()
+#endif
+		;
 }
 
 void CSvoRenderer::InitCVarValues()

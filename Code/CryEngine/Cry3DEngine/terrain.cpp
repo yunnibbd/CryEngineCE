@@ -131,13 +131,8 @@ void CTerrain::ActivateNodeTexture(CTerrainNode* pNode, const SRenderingPassInfo
 
 	pNode->m_nNodeTextureLastUsedSec4 = (uint16)(GetCurTimeSec() / 4.f);
 
-	if (m_lstActiveTextureNodes.Find(pNode) < 0)
-	{
-		if (!pNode->m_nNodeTexSet.nTex1 || !pNode->m_nNodeTexSet.nTex0)
-		{
-			m_lstActiveTextureNodes.Add(pNode);
-		}
-	}
+	if ((!pNode->m_nNodeTexSet.nTex0 || !pNode->m_nNodeTexSet.nTex1) && m_lstActiveTextureNodes.Find(pNode) < 0)
+		m_lstActiveTextureNodes.Add(pNode);
 }
 
 void CTerrain::ActivateNodeProcObj(CTerrainNode* pNode)

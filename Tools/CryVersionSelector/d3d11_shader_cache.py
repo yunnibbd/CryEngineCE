@@ -24,6 +24,8 @@ PROGRAM = re.compile(PREFIX + r"cg[cdghpv]shaders/[^/]+(?:/[^/]+)?$")
 PROGRAM_HEADER = struct.Struct("<4siiI")
 EFFECT_HEADER = struct.Struct("<4sIHHIIII")
 SHADER_PAKS = ("ShaderCache.pak", "ShadersBin.pak", "ShaderCacheStartup.pak", "z_gameui_shadercache.pak")
+DDGI_PROGRAMS = {PREFIX + "cgcshaders/deferredshading@tiledstaticddgi" + suffix + "cs"
+                 for suffix in ("", "pair", "volumes", "probeplacement")}
 
 
 def read_requests(paths=None):
@@ -102,6 +104,7 @@ def validate_cache(path, expected_key=None, source_crcs=None):
                 raise ValueError("the CryFX tokens are missing")
             variants = 0
             programs = 0
+            missing_ddgi = DDGI_PROGRAMS.copy()
             for entry in archive.infolist():
                 if PROGRAM.fullmatch(entry.filename) is None or entry.is_dir():
                     continue
@@ -115,8 +118,14 @@ def validate_cache(path, expected_key=None, source_crcs=None):
                 effect = entry.filename[len(PREFIX):].split("/", 1)[1].split("@", 1)[0] + ".cfxb"
                 if record[3] != effect_crcs.get(effect):
                     raise ValueError(f"CryFX token checksum for {entry.filename} does not match its lookup record")
+                # Each DDGI kernel is used both with and without screen-space reflections
+                # (including probe capture), with two GI flag combinations per path.
+                if count >= 4:
+                    missing_ddgi.discard(entry.filename)
                 programs += 1
                 variants += count
+            if missing_ddgi:
+                raise ValueError("Missing D3D11 DDGI variants: " + ", ".join(sorted(missing_ddgi)))
             if not programs or programs != manifest["programs"] or variants != manifest["variants"]:
                 raise ValueError("the compiled program or variant count does not match the cache manifest")
             damaged = archive.testzip()

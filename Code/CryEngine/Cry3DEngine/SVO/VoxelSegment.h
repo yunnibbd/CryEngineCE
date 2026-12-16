@@ -169,7 +169,7 @@ public:
 	struct SVoxStreamItem
 	{
 		CVoxelSegment* pObj;
-		uint           requestFrameId;
+		bool           useStreamingWorker;
 	};
 
 	class CVoxStreamEngineThread final : public IThread
@@ -189,7 +189,7 @@ public:
 
 	void DecompressVoxStreamItem(const SVoxStreamItem item);
 	void ProcessSyncCallBacks();
-	bool StartRead(CVoxelSegment* pObj, int64 fileOffset, int bytesToRead);
+	bool StartRead(CVoxelSegment* pObj, bool useStreamingWorker);
 
 public:
 	BoundMPMC<SVoxStreamItem> m_arrForFileRead;
@@ -210,7 +210,7 @@ public:
 	bool         CheckUpdateBrickRenderData(bool bJustCheck);
 	bool         LoadVoxels(byte* pData, int size);
 	void         SaveVoxels(PodArray<byte>& arrData);
-	bool         StartStreaming(CVoxStreamEngine* pVoxStreamEngine);
+	bool         StartStreaming(CVoxStreamEngine* pVoxStreamEngine, bool useStreamingWorker);
 	bool         UpdateBrickRenderData();
 	ColorF       GetBilinearAt(float iniX, float iniY, const ColorB* pImg, int dimW, int dimH, float multiplier);
 	ColorF       GetColorF_255(int x, int y, const ColorB* pImg, int imgSizeW, int imgSizeH);
@@ -224,7 +224,8 @@ public:
 	static int   GetBrickPoolUsageMB();
 	static int32 ComparemLastVisFrameID(const void* v1, const void* v2);
 	static void  CheckAllocateBrick(ColorB*& pPtr, int elems, bool bClean = false);
-	static void  CheckAllocateTexturePool();
+	static bool  CheckAllocateTexturePool(bool prepareOverFrames = false);
+	static bool  AllocateCoreTexturePools(bool prepareOverFrames);
 	static void  FreeBrick(ColorB*& pPtr);
 	static void  MakeFolderName(char szFolder[256], bool bCreateDirectory = false);
 	static void  SetVoxCamera(const CCamera& newCam);

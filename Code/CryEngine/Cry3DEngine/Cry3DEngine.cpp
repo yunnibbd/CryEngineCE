@@ -18,6 +18,7 @@
 
 #include "3dEngine.h"
 #include "MatMan.h"
+#include "SVO/SceneTreeManager.h"
 
 #include <CrySystem/IEngineModule.h>
 #include <CryExtension/ICryFactory.h>
@@ -39,6 +40,17 @@ public:
 	{
 		switch (event)
 		{
+#if defined(FEATURE_SVO_GI)
+		case ESYSTEM_EVENT_STATIC_DDGI_CHANGED:
+			switch (static_cast<EStaticDDGIEvent>(wparam))
+			{
+			case EStaticDDGIEvent::SvogiActive: CSvoManager::SetStaticDDGIActive(false); break;
+			case EStaticDDGIEvent::DdgiActive: CSvoManager::SetStaticDDGIActive(true); break;
+			case EStaticDDGIEvent::PrepareSvogi: CSvoManager::PrepareSvogi(lparam); break;
+			default: break;
+			}
+			break;
+#endif
 		case ESYSTEM_EVENT_LEVEL_POST_UNLOAD:
 			{
 				if (Cry3DEngineBase::Get3DEngine())
@@ -62,6 +74,9 @@ public:
 		case ESYSTEM_EVENT_LEVEL_UNLOAD:
 			{
 				Cry3DEngineBase::m_bLevelLoadingInProgress = true;
+#if defined(FEATURE_SVO_GI)
+				CSvoManager::OnLevelUnloading();
+#endif
 				break;
 			}
 		case ESYSTEM_EVENT_3D_POST_RENDERING_START:

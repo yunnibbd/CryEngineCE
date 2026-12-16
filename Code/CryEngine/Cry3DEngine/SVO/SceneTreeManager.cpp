@@ -166,13 +166,60 @@ void CSvoManager::OnFrameComplete()
 	CVoxelSegment::m_pCurrPassInfo = 0;
 }
 
+void CSvoManager::OnLevelUnloading()
+{
+	s_svogiRequest = 0;
+	// Stop preparation before the level's mesh sources are released.
+	if (gSvoEnv && gSvoEnv->m_preparingSvogi)
+		Release();
+}
+
 void CSvoManager::Release()
 {
+	s_svogiRequest = 0;
 	SAFE_DELETE(gSvoEnv);
+}
+
+bool CSvoManager::s_staticDDGIActive = false;
+UINT_PTR CSvoManager::s_svogiRequest = 0;
+CTimeValue CSvoManager::s_svogiPreparationStart;
+
+void CSvoManager::SetStaticDDGIActive(bool active)
+{
+	s_staticDDGIActive = active;
+	s_svogiRequest = 0;
+}
+
+void CSvoManager::PrepareSvogi(UINT_PTR request)
+{
+	const auto* pCVars = GetCVars();
+	const bool useExistingPath = gSvoEnv && (!gSvoEnv->m_preparingSvogi || pCVars->e_svoLoadTree);
+	if (!pCVars->e_svoTI_Apply || pCVars->e_svoDVR || pCVars->e_svoTI_Troposphere_Active || CSvoNode::IsStreamingActive() || useExistingPath)
+	{
+		gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(
+			ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::SvogiReady), request);
+		return;
+	}
+
+	s_svogiRequest = request;
+	s_svogiPreparationStart = gEnv->pTimer->GetAsyncTime();
+}
+
+void CSvoManager::FinishSvogiPreparation()
+{
+	const UINT_PTR request = s_svogiRequest;
+	s_svogiRequest = 0;
+	// Switch atlases at the next system update, outside the current render pass.
+	gEnv->pSystem->GetISystemEventDispatcher()->OnSystemEvent(
+		ESYSTEM_EVENT_STATIC_DDGI_CHANGED, static_cast<UINT_PTR>(EStaticDDGIEvent::SvogiReady), request, true);
 }
 
 void CSvoManager::Render(bool bSyncUpdate)
 {
+	const bool staticDDGI = s_staticDDGIActive && !CVoxelSegment::m_bExportMode;
+	if (staticDDGI && (!s_svogiRequest || bSyncUpdate))
+		return;
+
 	CRY_PROFILE_FUNCTION(PROFILE_LOADING_ONLY);
 	MEMSTAT_CONTEXT(EMemStatContextType::Other, "CSvoManager::Render");
 
@@ -200,9 +247,25 @@ void CSvoManager::Render(bool bSyncUpdate)
 		float mapSize = (float)Cry3DEngineBase::Get3DEngine()->GetTerrainSize();
 		AABB areaBox(Vec3(0, 0, 0), Vec3(mapSize, mapSize, mapSize));
 		gSvoEnv = new CSvoEnv(areaBox);
-		gSvoEnv->ReconstructTree(0 /*m_pGamePlayArea && (m_pGamePlayArea->GetPoints().Count()>0)*/);
+		gSvoEnv->ReconstructTree(false, staticDDGI);
 
 		GetCVars()->e_svoLoadTree = 0;
+	}
+
+	if (staticDDGI)
+	{
+		if (gSvoEnv && GetCVars()->e_svoEnabled && GetCVars()->e_svoRender && GetCVars()->e_svoTI_Apply)
+		{
+			gSvoEnv->m_bFirst_SvoFreezeTime = false;
+			gSvoEnv->m_svoFreezeTime = -1;
+			if (!gSvoEnv->Render() || gSvoEnv->m_streamingStartTime >= 0)
+				return;
+
+			const float elapsed = (gEnv->pTimer->GetAsyncTime() - s_svogiPreparationStart).GetSeconds();
+			CryLog("Static DDGI prepared the SVOGI voxel tree in %.3f seconds.", elapsed);
+		}
+		FinishSvogiPreparation();
+		return;
 	}
 
 	if (GetCVars()->e_svoEnabled && GetCVars()->e_svoRender)

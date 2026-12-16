@@ -226,7 +226,7 @@
 
 		<IfNot TargetHasEditor="1">
 			<!-- Game modes and minimaps are read before the level pak is mounted. -->
-			<Job Zip="${TargetRoot}/LevelMetadata.pak" Input="Levels/*.xml" Exclude="Levels/*/Layers/*.*;${LegacyUIAssets}" />
+			<Job Zip="${TargetRoot}/LevelMetadata.pak" Input="Levels/*.xml" Exclude="Levels/*/Layers/*.*;Levels/*/staticddgi.xml;${LegacyUIAssets}" />
 		</IfNot>
 
 		<!-- Startup cache, this is deprecated -->
@@ -236,7 +236,8 @@
 
 		<!-- Loose files -->
 		<Properties SourceRoot="${InputPath}/${DataFolder}" />
-		<Properties EditorOnlyTypes="*.txt;*.cry;*.scry;*.bak;*.bak2;*.level;*.cryasset" /> <!-- Those files only have meaning for the editor, ignore them for non-editor targets -->
+		<!-- The exported level.pak owns the validated atlas. Loose bakes can be newer or damaged. -->
+		<Properties EditorOnlyTypes="*.txt;*.cry;*.scry;*.bak;*.bak2;*.level;*.cryasset;*/staticddgi.bin;*/staticddgi.xml" />
 		<Properties EditorOnlyLevelSubFolders="*/Layers/*.*;" />                            <!-- Those folders contain files that only have meaning for the editor, ignore them for non-editor targets -->
 		<Properties AlreadyConvertedTypes="${XmlExtensions};${GameUITypes};*.tif" />       <!-- Those files have already been converted previously, ignore them now -->
 
@@ -261,7 +262,7 @@
 			<Run Job="CopySubfolderJob" SubFolder="Levels" Input="*.*" Exclude="${TextureTypes};*.$*;${LegacyUIAssets}" Refresh="1" />
 		</If>
 		<IfNot TargetHasEditor="1">
-			<Run Job="CopySubfolderJob" SubFolder="Levels" Input="*.*" Exclude="${TextureTypes};${EditorOnlyLevelSubFolders};*.$*;${LegacyUIAssets}" Refresh="1" />
+			<Run Job="CopySubfolderJob" SubFolder="Levels" Input="*.*" Exclude="${TextureTypes};${EditorOnlyLevelSubFolders};*/staticddgi.xml;*.$*;${LegacyUIAssets}" Refresh="1" />
 		</IfNot>
 
 		<!-- Also copy some level meta-files into GameData.pak for signing purposes -->

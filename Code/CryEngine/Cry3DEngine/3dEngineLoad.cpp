@@ -2,6 +2,10 @@
 
 #include "StdAfx.h"
 
+#if CRY_PLATFORM_WINDOWS
+	#include <CryRenderer/StaticDDGISettings.h>
+#endif
+
 #include "3dEngineLoad.h"
 #include "3dEngine.h"
 #include "BreezeGenerator.h"
@@ -804,6 +808,21 @@ I3DEngine::ELevelLoadStatus C3DEngineLevelLoadTimeslicer::DoStep()
 			m_owner.Error("%s: xml file not found (files missing?)", __FUNCTION__);  // files missing ?
 			return SetFailed();
 		}
+
+#if CRY_PLATFORM_WINDOWS
+		if (!gEnv->IsEditor() && gEnv->mMainThreadId == CryGetCurrentThreadId())
+		{
+			if (const XmlNodeRef node = m_xmlLevelData->findChild("StaticDDGI"))
+			{
+				StaticDDGI::SLighting lighting;
+				if (StaticDDGI::ReadLighting(node, lighting))
+				{
+					m_owner.GetSystem()->GetISystemEventDispatcher()->OnSystemEvent(ESYSTEM_EVENT_STATIC_DDGI_CHANGED,
+						static_cast<UINT_PTR>(EStaticDDGIEvent::LevelSettings), reinterpret_cast<UINT_PTR>(&lighting));
+				}
+			}
+		}
+#endif
 
 		// re-create decal manager
 		SAFE_DELETE(m_owner.m_pDecalManager);

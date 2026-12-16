@@ -3436,6 +3436,10 @@ void CD3D9Renderer::RT_EndFrame()
 
 	// NOTE: This flushes the start of the "BEGIN" label query
 	GetDeviceObjectFactory().OnEndFrame(gRenDev->GetRenderFrameID());
+#if defined(FEATURE_SVO_GI) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (auto* pSvoRenderer = CSvoRenderer::GetInstance(); pSvoRenderer && pSvoRenderer->HasPendingSunRsmRelease())
+		pSvoRenderer->ProcessSunRsmRelease();
+#endif
 
 	SRenderStatistics::Write().m_Summary.endTime = iTimer->GetAsyncTime().GetDifferenceInSeconds(TimeEndF);
 
@@ -5138,12 +5142,8 @@ IRenderAuxGeom* CD3D9Renderer::GetOrCreateIRenderAuxGeom(const CCamera* pCustomC
 #if defined(ENABLE_RENDER_AUX_GEOM)
 	auto auxGeom = m_auxGeomCBPool.GetOrCreateOneElement();
 
-	bool usesDefaultCamera = true;
-	if (pCustomCamera)
-		usesDefaultCamera = false;
-
-	auxGeom->SetUsingCustomCamera(usesDefaultCamera);
-	auxGeom->SetCamera(!usesDefaultCamera ? *pCustomCamera : m_currentAuxGeomCBCollector->GetCamera());
+	auxGeom->SetUsingCustomCamera(pCustomCamera != nullptr);
+	auxGeom->SetCamera(pCustomCamera ? *pCustomCamera : m_currentAuxGeomCBCollector->GetCamera());
 
 	return auxGeom;
 #else
@@ -5452,6 +5452,9 @@ extern "C" DLL_EXPORT IRenderer * CreateCryRenderInterface(ISystem * pSystem)
 	iSystem = gEnv->pSystem;
 
 	gcpRendD3D->InitRenderer();
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	gcpRendD3D->GetStaticDDGI().RegisterConsole();
+#endif
 
 	LARGE_INTEGER li;
 	QueryPerformanceCounter(&li);

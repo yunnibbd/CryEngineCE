@@ -242,6 +242,13 @@ add_sources("NoUberFile"
 )
 
 sources_platform(WINDOWS)
+add_sources("NoUberFile"
+	PROJECTS CryRenderD3D11
+	SOURCE_GROUP "Source Files"
+		"StaticDDGIFilter.h"
+		"StaticDDGIFilter.inl"
+)
+
 add_sources("CryRenderer_uber_5_dx11_dx11.cpp"
 	PROJECTS CryRenderD3D11
 	SOURCE_GROUP "DeviceManager\\\\D3D11"
@@ -635,6 +642,8 @@ add_sources("CryRenderer_uber_1.cpp"
 		"D3DStereo.cpp"
 		"D3DSystem.cpp"
 		"D3DTexture.cpp"
+		"StaticDDGI.h"
+		"StaticDDGI.cpp"
 		"D3DTexturesStreaming.cpp"
 		"D3DTextureStreamPool.cpp"
 		"CompiledRenderObject.cpp"

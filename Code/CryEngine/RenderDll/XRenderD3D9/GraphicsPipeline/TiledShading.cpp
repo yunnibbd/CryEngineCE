@@ -11,6 +11,91 @@
 #include "GraphicsPipeline/OmniCamera.h"
 #include "GraphicsPipeline/ClipVolumes.h"
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+// Opt-in timing for GI comparisons. This measures the whole tiled dispatch, including
+// direct lighting, not the separate SVOGI passes. Never wait for a pending query.
+struct CTiledShadingStage::SDispatchTiming
+{
+	struct SFrame
+	{
+		_smart_ptr<ID3D11Query> range, start, stop;
+		LARGE_INTEGER cpu = {};
+		uint32 volumes = 0;
+		bool pending = false;
+	};
+	SFrame frames[12];
+	size_t cursor = 0;
+	FILE* file = nullptr;
+	bool recording = false;
+
+	~SDispatchTiming()
+	{
+		if (file)
+			fclose(file);
+	}
+
+	void Begin(uint32 volumes)
+	{
+		auto* ctx = gcpRendD3D->GetDeviceContext();
+		SFrame& frame = frames[cursor];
+		if (frame.pending)
+		{
+			D3D11_QUERY_DATA_TIMESTAMP_DISJOINT range;
+			UINT64 start, stop;
+			const UINT flags = D3D11_ASYNC_GETDATA_DONOTFLUSH;
+			if (ctx->GetData(frame.range, &range, sizeof(range), flags) != S_OK
+			    || ctx->GetData(frame.start, &start, sizeof(start), flags) != S_OK
+			    || ctx->GetData(frame.stop, &stop, sizeof(stop), flags) != S_OK)
+				return;
+			if (!range.Disjoint && range.Frequency && stop > start)
+				fprintf(file, "%lld,%u,%.6f\n", frame.cpu.QuadPart, frame.volumes, 1000.0 * double(stop - start) / double(range.Frequency));
+			frame.pending = false;
+		}
+		if (!frame.range)
+		{
+			auto create = [] (D3D11_QUERY type, _smart_ptr<ID3D11Query>& dest)
+			{
+				D3D11_QUERY_DESC desc = { type, 0 };
+				ID3D11Query* query = nullptr;
+				gcpRendD3D->GetDevice()->CreateQuery(&desc, &query);
+				dest.Assign_NoAddRef(query);
+				return query != nullptr;
+			};
+			if (!create(D3D11_QUERY_TIMESTAMP, frame.start) || !create(D3D11_QUERY_TIMESTAMP, frame.stop)
+			    || !create(D3D11_QUERY_TIMESTAMP_DISJOINT, frame.range))
+				return;
+		}
+		if (!file)
+		{
+			CryPathString path;
+			gEnv->pCryPak->AdjustFileName("%USER%/ddgi-tiled-gpu.csv", path, ICryPak::FLAGS_FOR_WRITING);
+			file = _wfopen(CryStringUtils::UTF8ToWStr(path.c_str()).c_str(), L"wb");
+			if (!file)
+				return;
+			fprintf(file, "qpc,volumes,tiled_ms\n");
+		}
+		frame.volumes = volumes;
+		QueryPerformanceCounter(&frame.cpu);
+		ctx->Begin(frame.range);
+		ctx->End(frame.start);
+		recording = true;
+	}
+
+	void End()
+	{
+		if (!recording)
+			return;
+		SFrame& frame = frames[cursor];
+		auto* ctx = gcpRendD3D->GetDeviceContext();
+		ctx->End(frame.stop);
+		ctx->End(frame.range);
+		frame.pending = true;
+		recording = false;
+		cursor = (cursor + 1) % CRY_ARRAY_COUNT(frames);
+	}
+};
+#endif
+
 CTiledShadingStage::CTiledShadingStage(CGraphicsPipeline& graphicsPipeline)
 	: CGraphicsPipelineStage(graphicsPipeline)
 	, m_passCullingShading(&graphicsPipeline, CComputeRenderPass::eFlags_ReflectConstantBuffersFromShader)
@@ -24,6 +109,10 @@ CTiledShadingStage::~CTiledShadingStage()
 
 void CTiledShadingStage::Init()
 {
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	if (!gEnv->IsEditor() && gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "ddgiGPUStats"))
+		m_dispatchTiming.reset(new SDispatchTiming());
+#endif
 	m_pPerViewConstantBuffer = gcpRendD3D->m_DevBufMan.CreateConstantBuffer(sizeof(HLSL_PerViewGlobalConstantBuffer));
 	if (m_pPerViewConstantBuffer) m_pPerViewConstantBuffer->SetDebugName("TiledShadingStage Per-View CB");
 }
@@ -111,10 +200,68 @@ void CTiledShadingStage::Execute()
 	}
 #endif
 
-	if (m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID()))
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	const bool cubemap = (m_graphicsPipeline.GetRenderFlags() & SHDF_CUBEMAPGEN) != 0;
+	const auto& probeAtlas = gcpRendD3D->GetStaticDDGI().GetProbeAtlas(cubemap);
+	const CStaticDDGI::SProbeVolume* visibleVolumes[CStaticDDGI::MaxVolumes];
+	uint32 visibleCount = 0;
+	if (probeAtlas.texture)
+	{
+		if (probeAtlas.volumeCount == 1)
+			visibleVolumes[visibleCount++] = &probeAtlas.volumes[0];
+		else
+		{
+			const auto& camera = m_pRenderView->GetCamera(CCamera::eEye_Left);
+			const bool stereo = m_pRenderView->GetViewInfoCount() > 1;
+			for (uint32 i = 0; i < probeAtlas.volumeCount; ++i)
+			{
+				const auto& volume = probeAtlas.volumes[i];
+				if (camera.IsAABBVisible_F(volume.bounds)
+				    || (stereo && m_pRenderView->GetCamera(CCamera::eEye_Right).IsAABBVisible_F(volume.bounds)))
+					visibleVolumes[visibleCount++] = &volume;
+			}
+		}
+	}
+	const bool useStaticDDGI = visibleCount != 0;
+	uint32 rotatedVolumes = 0;
+	uint32 relocatedVolumes = 0;
+	for (uint32 i = 0; i < visibleCount; ++i)
+	{
+		const auto& volume = *visibleVolumes[i];
+		if (volume.rotation.v.GetLengthSquared() > 0.f)
+			rotatedVolumes |= 1u << i;
+		if (volume.hasRelocatedProbes)
+			relocatedVolumes |= 1u << i;
+	}
+	const bool customPlacement = (rotatedVolumes | relocatedVolumes) != 0;
+	const bool useSingleGrid = !customPlacement && visibleCount == 1 && visibleVolumes[0]->gridSizeAndOffset.w == 0.f;
+	const bool useVolumePair = !customPlacement && visibleCount == 2;
+	if (useStaticDDGI)
+		pTexGiDiff = probeAtlas.texture.get();
+	// The visible volumes can change the shader technique without replacing the atlas.
+	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(),
+	                                                       pTexAOColorBleed->GetID(), useSingleGrid, useVolumePair, customPlacement);
+#else
+	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID());
+#endif
+
+	if (shadingDirty)
 	{
 		static CCryNameTSCRC techTiledShading("TiledDeferredShading");
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		static CCryNameTSCRC techStaticDDGI("TiledStaticDDGI");
+		static CCryNameTSCRC techStaticDDGIPair("TiledStaticDDGIPair");
+		static CCryNameTSCRC techStaticDDGIVolumes("TiledStaticDDGIVolumes");
+		static CCryNameTSCRC techStaticDDGIPlacement("TiledStaticDDGIProbePlacement");
+		const CCryNameTSCRC* technique = &techTiledShading;
+		if (customPlacement)
+			technique = &techStaticDDGIPlacement;
+		else if (useStaticDDGI)
+			technique = useSingleGrid ? &techStaticDDGI : (useVolumePair ? &techStaticDDGIPair : &techStaticDDGIVolumes);
+		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, *technique, rtFlags);
+#else
 		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, techTiledShading, rtFlags);
+#endif
 
 		m_passCullingShading.SetOutputUAV(0, tiledLights->GetTiledTranspLightMaskBuffer());
 		m_passCullingShading.SetOutputUAV(1, m_graphicsPipelineResources.m_pTexHDRTarget);
@@ -198,6 +345,61 @@ void CTiledShadingStage::Execute()
 #endif
 		Vec4 ssdoNullParams(0, 0, 0, 0);
 		m_passCullingShading.SetConstant(ssdoParamsName, CRenderer::CV_r_ssdo ? ssdoParams : ssdoNullParams);
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		if (useStaticDDGI)
+		{
+			static const CCryNameR invAtlasSizeName("StaticDDGIInvAtlasSize");
+			static const CCryNameR samplingName("StaticDDGISampling");
+			m_passCullingShading.SetConstant(invAtlasSizeName, probeAtlas.inverseTextureSize);
+			m_passCullingShading.SetConstant(samplingName, probeAtlas.sampling);
+			const Vec3 cameraOrigin = viewInfo[0].cameraOrigin;
+			if (!useSingleGrid)
+			{
+				static const CCryNameR originsName("StaticDDGIVolumeOrigins");
+				static const CCryNameR gridSizesName("StaticDDGIVolumeGridSizes");
+				static const CCryNameR paramsName("StaticDDGIVolumeParams");
+				Vec4 origins[CStaticDDGI::MaxVolumes];
+				Vec4 gridSizes[CStaticDDGI::MaxVolumes];
+				Vec4 rotations[CStaticDDGI::MaxVolumes];
+				for (uint32 i = 0; i < visibleCount; ++i)
+				{
+					const auto& volume = *visibleVolumes[i];
+					const Vec4& origin = volume.originAndInvSpacing;
+					origins[i] = Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w);
+					gridSizes[i] = volume.gridSizeAndOffset;
+					if (customPlacement)
+						rotations[i] = Vec4(volume.rotation.v, volume.rotation.w);
+					if (volume.hasRelocatedProbes)
+					{
+						// Only the DDGI placement technique decodes this. Three bytes fit
+						// exactly in a float and keep the shared lighting constants unchanged.
+						static_assert(StaticDDGI::MaxAxis <= 255, "Probe coordinates must fit one byte");
+						for (int axis = 0; axis < 3; ++axis)
+							gridSizes[i][axis] = float(uint32(gridSizes[i][axis]) | (uint32(volume.relocationMin[axis]) << 8)
+							                           | (uint32(volume.relocationMax[axis]) << 16));
+					}
+				}
+				m_passCullingShading.SetConstantArray(originsName, origins, visibleCount);
+				m_passCullingShading.SetConstantArray(gridSizesName, gridSizes, visibleCount);
+				m_passCullingShading.SetConstant(paramsName, Vec4(float(visibleCount), float(rotatedVolumes), float(relocatedVolumes), 0.f));
+				if (customPlacement)
+				{
+					static const CCryNameR rotationsName("StaticDDGIVolumeRotations");
+					m_passCullingShading.SetConstantArray(rotationsName, rotations, visibleCount);
+				}
+			}
+			else
+			{
+				static const CCryNameR gridOriginName("StaticDDGIOrigin");
+				static const CCryNameR gridSizeName("StaticDDGIGridSize");
+				const auto& volume = *visibleVolumes[0];
+				const Vec4& origin = volume.originAndInvSpacing;
+				m_passCullingShading.SetConstant(gridOriginName, Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w));
+				m_passCullingShading.SetConstant(gridSizeName, volume.gridSizeAndOffset);
+			}
+		}
+#endif
 	}
 
 	if (m_graphicsPipeline.GetVrProjectionManager()->IsMultiResEnabledStatic())
@@ -221,7 +423,15 @@ void CTiledShadingStage::Execute()
 			const bool bAsynchronousCompute = CRenderer::CV_r_D3D12AsynchronousCompute & BIT((eStage_TiledShading - eStage_FIRST_ASYNC_COMPUTE)) ? true : false;
 			SScopedComputeCommandList computeCommandList(bAsynchronousCompute);
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+			if (m_dispatchTiming && !cubemap && !m_pRenderView->IsRecursive())
+				m_dispatchTiming->Begin(visibleCount);
+#endif
 			m_passCullingShading.Execute(computeCommandList, EShaderStage_All);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+			if (m_dispatchTiming)
+				m_dispatchTiming->End();
+#endif
 
 #if CRY_PLATFORM_DURANGO && (CRY_RENDERER_DIRECT3D >= 110) && (CRY_RENDERER_DIRECT3D < 120)
 			// This is needed because of a bug in Durango D3D driver

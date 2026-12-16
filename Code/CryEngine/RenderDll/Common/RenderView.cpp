@@ -1921,8 +1921,7 @@ void CRenderView::CompileModifiedRenderObjects()
 	}
 	m_permanentRenderObjectsToCompile.clear();
 
-	// Compile all temporary compiled objects
-	for (const auto& t : m_temporaryCompiledObjects)
+	auto compileTemporaryObject = [&](const STemporaryRenderObjectCompilationData& t)
 	{
 #if defined(ENABLE_PROFILING_CODE)
 		++numTempObjects;
@@ -1939,7 +1938,40 @@ void CRenderView::CompileModifiedRenderObjects()
 			// NOTE: this can race with the the main thread but the worst outcome will be that the object is rendered multiple times into the shadow cache
 			ShadowMapFrustum::ForceMarkNodeAsUncached(t.pObject->m_pRO->m_pRenderNode);
 		}
+	};
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	const bool deferPendingMeshUpdates = m_viewType == eViewType_Default;
+	const int renderThreadId = gRenDev->GetRenderThreadID();
+	std::vector<const STemporaryRenderObjectCompilationData*> pendingMeshes;
+#endif
+
+	// Compile ready objects while mesh jobs finish. The deferred objects still compile before drawing this frame.
+	for (const auto& t : m_temporaryCompiledObjects)
+	{
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+		if (deferPendingMeshUpdates)
+		{
+			auto* pElement = t.pObject->m_pRenderElement;
+			if (pElement && pElement->mfGetType() == eDATA_Mesh)
+			{
+				const auto* pMesh = static_cast<CREMesh*>(pElement)->m_pRenderMesh;
+				// Keep earlier items ahead of their root's constant buffer upload.
+				if (pMesh && pMesh->HasPendingAsyncUpdate(renderThreadId)
+				    && t.pObject == t.pObject->m_pRO->m_pCompiledObject)
+				{
+					pendingMeshes.push_back(&t);
+					continue;
+				}
+			}
+		}
+#endif
+		compileTemporaryObject(t);
 	}
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	for (const auto* pObject : pendingMeshes)
+		compileTemporaryObject(*pObject);
+#endif
 
 	//////////////////////////////////////////////////////////////////////////
 

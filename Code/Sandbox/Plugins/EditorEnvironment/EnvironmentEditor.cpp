@@ -4,6 +4,7 @@
 #include "EnvironmentEditor.h"
 
 #include "UI/ConstantsWidget.h"
+#include "UI/GlobalIlluminationWidget.h"
 #include "UI/CurveEditorWidget.h"
 #include "UI/VariablesWidget.h"
 
@@ -102,6 +103,7 @@ ITimeOfDay::IPreset* CEnvironmentEditor::GetPreset() const
 void CEnvironmentEditor::OnInitialize()
 {
 	RegisterDockableWidget("Constants", [=]() { return new CConstantsWidget(m_controller); }, true, false);
+	RegisterDockableWidget("Global Illumination", []() { return new CGlobalIlluminationWidget(); }, true, false);
 	RegisterDockableWidget("Variables", [=]() { return new CVariablesWidget(m_controller); }, true, false);
 	RegisterDockableWidget("Curve Editor", [=]() { return new CCurveEditorWidget(m_controller); }, true, false);
 }
@@ -109,6 +111,7 @@ void CEnvironmentEditor::OnInitialize()
 void CEnvironmentEditor::OnCreateDefaultLayout(CDockableContainer* pSender, QWidget* pAssetBrowser)
 {
 	QWidget* pConstantsTab = pSender->SpawnWidget("Constants", pAssetBrowser, QToolWindowAreaReference::Right);
+	pSender->SpawnWidget("Global Illumination", pConstantsTab, QToolWindowAreaReference::Combine);
 	QWidget* pVariablesTab = pSender->SpawnWidget("Variables", pConstantsTab, QToolWindowAreaReference::Right);
 	pSender->SpawnWidget("Curve Editor", pVariablesTab, QToolWindowAreaReference::Right);
 	pSender->SetSplitterSizes(pConstantsTab, { 1, 1, 1, 4 });
@@ -117,6 +120,32 @@ void CEnvironmentEditor::OnCreateDefaultLayout(CDockableContainer* pSender, QWid
 	{
 		m_controller.signalAssetOpened();
 	}
+}
+
+void CEnvironmentEditor::showEvent(QShowEvent* event)
+{
+	CAssetEditor::showEvent(event);
+	if (m_giLayoutChecked)
+		return;
+	QTimer::singleShot(0, this, [this]
+	{
+		if (m_giLayoutChecked || !m_dockingRegistry || !m_dockingRegistry->isVisible())
+			return;
+		m_giLayoutChecked = true;
+		if (m_dockingRegistry->findChild<QWidget*>("ddgiMethod"))
+			return;
+
+		// Existing saved layouts predate the GI panel. Keep their placement and add a tab beside Constants.
+		for (QWidget* widget : m_dockingRegistry->findChildren<QWidget*>())
+		{
+			if (widget->windowTitle() == "Constants")
+			{
+				m_dockingRegistry->SpawnWidget("Global Illumination", widget, QToolWindowAreaReference::Combine);
+				return;
+			}
+		}
+		m_dockingRegistry->SpawnWidget("Global Illumination");
+	});
 }
 
 bool CEnvironmentEditor::OnOpenAsset(CAsset* pAsset)

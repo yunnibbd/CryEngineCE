@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <CrySystem/ISystem.h>
 #include <QWidget>
 
 enum class PlaybackMode;
@@ -9,17 +10,21 @@ enum class PlaybackMode;
 class CController;
 class QPropertyTreeLegacy;
 
-class CConstantsWidget : public QWidget
+class CConstantsWidget : public QWidget, private ISystemEventListener
 {
 public:
 	CConstantsWidget(CController& controller);
+	~CConstantsWidget() override;
 	void OnChanged();
 
 private:
 	class CUndoConstPropTreeCommand;
 
 	virtual void closeEvent(QCloseEvent* pEvent) override;
+	virtual void showEvent(QShowEvent* pEvent) override;
+	virtual void OnSystemEvent(ESystemEvent event, UINT_PTR wparam, UINT_PTR lparam) override;
 
+	void         UpdateGiVisibility();
 	void         OnAssetOpened();
 	void         OnAssetClosed();
 
@@ -29,4 +34,5 @@ private:
 
 	CController&         m_controller;
 	QPropertyTreeLegacy* m_pPropertyTree;
+	bool                 m_staticDDGIActive = false;
 };

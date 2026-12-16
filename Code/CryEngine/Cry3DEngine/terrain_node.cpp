@@ -82,31 +82,10 @@ void CTerrainNode::RequestTextures(const SRenderingPassInfo& passInfo)
 	if (passInfo.IsRecursivePass())
 		return;
 
-	// check if diffuse need to be updated
-	if (CTerrainNode* pCorrectDiffSourceNode = GetTexuringSourceNode(m_cNodeNewTexMML, ett_Diffuse))
-	{
-		//    if(	pCorrectDiffSourceNode != pDiffSourceNode )
-		{
-			while (pCorrectDiffSourceNode)
-			{
-				GetTerrain()->ActivateNodeTexture(pCorrectDiffSourceNode, passInfo);
-				pCorrectDiffSourceNode = pCorrectDiffSourceNode->m_pParent;
-			}
-		}
-	}
-
-	// check if lightmap need to be updated
-	if (CTerrainNode* pCorrectLMapSourceNode = GetTexuringSourceNode(m_cNodeNewTexMML, ett_LM))
-	{
-		//    if(	pCorrectLMapSourceNode != pLMSourceNode )
-		{
-			while (pCorrectLMapSourceNode)
-			{
-				GetTerrain()->ActivateNodeTexture(pCorrectLMapSourceNode, passInfo);
-				pCorrectLMapSourceNode = pCorrectLMapSourceNode->m_pParent;
-			}
-		}
-	}
+	// The diffuse and normal maps are streamed together from the same sector.
+	CTerrain* const pTerrain = GetTerrain();
+	for (CTerrainNode* pNode = GetTexuringSourceNode(m_cNodeNewTexMML, ett_Diffuse); pNode; pNode = pNode->m_pParent)
+		pTerrain->ActivateNodeTexture(pNode, passInfo);
 }
 
 // setup texture id and texgen parameters
@@ -638,7 +617,7 @@ void CTerrainNode::RenderNodeHeightmap(const SRenderingPassInfo& passInfo, Frust
 
 	if ((passCullMask & kPassCullMainMask) != 0)
 	{
-		bMeshIsUpToDate = RenderSector(passInfo);
+		bMeshIsUpToDate = RenderSector(passInfo, true);
 	}
 
 	if ((passCullMask & ~kPassCullMainMask) != 0)
@@ -679,23 +658,7 @@ void CTerrainNode::RenderNodeHeightmap(const SRenderingPassInfo& passInfo, Frust
 	// pre-cache surface types
 	if ((passCullMask & kPassCullMainMask) != 0)
 	{
-		for (int s = 0; s < Cry3DEngineBase::GetTerrain()->m_SSurfaceType.Count(); s++)
-		{
-			SSurfaceType* pSurf = &Cry3DEngineBase::GetTerrain()->m_SSurfaceType[s];
-
-			if (pSurf->HasMaterial())
-			{
-				uint8 szProj[] = "XYZ";
-
-				for (int p = 0; p < 3; p++)
-				{
-					if (CMatInfo* pMatInfo = (CMatInfo*)(IMaterial*)pSurf->GetMaterialOfProjection(szProj[p]))
-					{
-						pMatInfo->PrecacheMaterial(GetDistance(passInfo), NULL, GetDistance(passInfo) < 32.f);
-					}
-				}
-			}
-		}
+		m_pTerrain->PrecacheSurfaceMaterials(GetDistance(passInfo));
 
 		if (!bMeshIsUpToDate)
 		{

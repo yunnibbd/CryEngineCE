@@ -83,6 +83,7 @@ private: // --------------------------------------------------------------------
 
 	bool               DoExport(unsigned int flags = 0, const char* subdirectory = 0);
 	void               ExportLevelData(const string& path, bool bExportMission = true);
+	void               ExportStaticDDGI(const XmlNodeRef& levelData, const string& path);
 	void               ExportLevelInfo(const string& path);
 
 	void               ExportBrushes(const string& path);

@@ -499,9 +499,22 @@ enum ESystemEvent
 	ESYSTEM_EVENT_GAME_FRAMEWORK_ABOUT_TO_SHUTDOWN,
 
 
+	//! Static DDGI mode changes and the SVOGI handoff. wparam is EStaticDDGIEvent.
+	ESYSTEM_EVENT_STATIC_DDGI_CHANGED,
+
 	//! Event IDs from this value upwards can be used to define custom events.
 	//! Should always be the last value!
 	ESYSTEM_EVENT_USER,
+};
+
+enum class EStaticDDGIEvent : UINT_PTR
+{
+	SvogiActive,
+	DdgiActive,
+	PrepareSvogi, // lparam identifies the current request.
+	SvogiReady,   // lparam matches that request.
+	QueryEditor,  // Synchronous; lparam points to the Sandbox service pointer.
+	LevelSettings, // Synchronous; lparam points to the exported lighting settings.
 };
 
 //! User defined callback, which can be passed to ISystem.
