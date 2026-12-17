@@ -1,0 +1,709 @@
+// Portable CPU implementation. No D3D device, renderer globals or engine allocations.
+#include <CryRenderer/IPathTracer.h>
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <numeric>
+#include <thread>
+#include <utility>
+
+namespace CryPathTracing
+{
+namespace
+{
+using V = Float3;
+using U = uint32_t;
+constexpr float Pi = 3.14159265358979323846f;
+constexpr float Eps = .000065f;
+V operator+(V a, V b)
+{
+    return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+V operator-(V a, V b)
+{
+    return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
+V operator-(V a)
+{
+    return {-a.x, -a.y, -a.z};
+}
+V operator*(V a, V b)
+{
+    return {a.x * b.x, a.y * b.y, a.z * b.z};
+}
+V operator*(V a, float f)
+{
+    return {a.x * f, a.y * f, a.z * f};
+}
+float dot(V a, V b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+V cross(V a, V b)
+{
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+V min3(V a, V b)
+{
+    return {std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)};
+}
+V max3(V a, V b)
+{
+    return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)};
+}
+float peak(V a)
+{
+    return std::max(a.x, std::max(a.y, a.z));
+}
+V splat(float x)
+{
+    return {x, x, x};
+}
+V normal(V v, V fallback = {0, 0, 1})
+{
+    float s = dot(v, v);
+    return s > 1.e-19f ? v * (1.f / std::sqrt(s)) : fallback;
+}
+bool valid(V v)
+{
+    return std::isfinite(dot(v, v)) && dot(v, v) < 1.e16f;
+}
+float sat(float x)
+{
+    return std::clamp(x, 0.f, 1.f);
+}
+float fifth(float x)
+{
+    float s = x * x;
+    return s * s * x;
+}
+V mix(V a, V b, float f)
+{
+    return a + (b - a) * f;
+}
+struct Random
+{
+    U state;
+    float next()
+    {
+        state = state * 747796405u + 2891336453u;
+        U x = ((state >> ((state >> 28) + 4u)) ^ state) * 277803737u;
+        return float(((x >> 22u) ^ x) >> 8) * (1.f / 16777216.f);
+    }
+    V hemisphere(V n)
+    {
+        float r = std::sqrt(next()), a = 2 * Pi * next();
+        V t = normal(cross(n, std::abs(n.z) < .99f ? V{0, 0, 1} : V{1, 0, 0}));
+        return t * (r * std::cos(a)) + cross(n, t) * (r * std::sin(a)) + n * std::sqrt(1.f - r * r);
+    }
+};
+struct Ray
+{
+    V o, d, inv;
+    Ray(V p, V v) : o(p), d(v)
+    {
+        auto reciprocal = [](float x) { return std::abs(x) < 1.e-20f ? std::copysign(1.e20f, x) : 1.f / x; };
+        inv = {reciprocal(d.x), reciprocal(d.y), reciprocal(d.z)};
+    }
+};
+struct Box
+{
+    V lo = splat(1.e30f), hi = splat(-1.e30f);
+    void add(V p)
+    {
+        lo = min3(lo, p);
+        hi = max3(hi, p);
+    }
+    void add(const Box &b)
+    {
+        lo = min3(lo, b.lo);
+        hi = max3(hi, b.hi);
+    }
+    float area() const
+    {
+        V e = hi - lo;
+        return e.x * e.y + e.y * e.z + e.x * e.z;
+    }
+    bool hit(const Ray &ray, float far) const
+    {
+        V a = (lo - ray.o) * ray.inv, b = (hi - ray.o) * ray.inv;
+        return std::max(Eps, peak(min3(a, b))) <= std::min(far, -peak(-max3(a, b)));
+    }
+};
+struct Node
+{
+    Box box;
+    U begin = 0, count = 0, right = 0, axis = 0;
+};
+struct Face
+{
+    V p, d1, d2;
+    U source;
+};
+struct Hit
+{
+    U id = 0;
+    float distance = 1.e8f, u = 0, v = 0, opacity = 1.f;
+    V tex = {1, 1, 1};
+};
+
+struct World
+{
+    Scene scene;
+    std::vector<Node> tree;
+    std::vector<Face> faces;
+    std::vector<V> centres;
+    std::vector<Box> boxes;
+    std::vector<U> order;
+    float linear[256] = {};
+    std::atomic<bool> *stop = nullptr;
+
+    U build(U start, U count, U depth)
+    {
+        U root = U(tree.size());
+        tree.emplace_back();
+        Box bound, centroid;
+        for (U i = start; i < start + count; i++)
+        {
+            bound.add(boxes[order[i]]);
+            centroid.add(centres[order[i]]);
+        }
+        tree[root].box = bound;
+        float best = bound.area() * count;
+        int axis = -1;
+        float plane = 0;
+        if (count > 5 && depth < 54 && !stop->load())
+        {
+            constexpr int N = 12;
+            for (int a = 0; a < 3; a++)
+            {
+                float x = centroid.lo[a], length = centroid.hi[a] - x;
+                if (length < 1.e-7f)
+                    continue;
+                float scale = N / length;
+                Box bins[N];
+                U weight[N] = {};
+                for (U i = start; i < start + count; i++)
+                {
+                    U id = order[i];
+                    int b = std::clamp(int((centres[id][a] - x) * scale), 0, N - 1);
+                    bins[b].add(boxes[id]);
+                    ++weight[b];
+                }
+                Box left, right;
+                U n = 0;
+                float cost[N] = {};
+                for (int k = 0; k < N - 1; k++)
+                {
+                    if (weight[k])
+                        left.add(bins[k]);
+                    n += weight[k];
+                    cost[k] = n ? left.area() * n : 1.e30f;
+                }
+                n = 0;
+                for (int k = N - 1; k > 0; k--)
+                {
+                    if (weight[k])
+                        right.add(bins[k]);
+                    n += weight[k];
+                    if (!n)
+                        continue;
+                    float split = cost[k - 1] + right.area() * n + bound.area() * .6f;
+                    if (split < best)
+                    {
+                        best = split;
+                        axis = a;
+                        plane = x + k / scale;
+                    }
+                }
+            }
+        }
+        if (axis >= 0)
+        {
+            auto it = std::partition(order.begin() + start, order.begin() + start + count,
+                                     [&](U i) { return centres[i][axis] < plane; });
+            U left = U(it - (order.begin() + start));
+            if (left && left < count)
+            {
+                tree[root].axis = axis;
+                build(start, left, depth + 1);
+                U child = build(start + left, count - left, depth + 1);
+                tree[root].right = child;
+                return root;
+            }
+        }
+        tree[root].begin = U(faces.size());
+        tree[root].count = count;
+        for (U i = start; i < start + count; i++)
+        {
+            U t = order[i];
+            auto &tri = scene.triangles[t];
+            auto &vs = scene.vertices;
+            V p = vs[tri.i[0]].position;
+            faces.push_back({p, vs[tri.i[1]].position - p, vs[tri.i[2]].position - p, t});
+        }
+        return root;
+    }
+
+    bool prepare()
+    {
+        for (unsigned i = 0; i < 256; i++)
+            linear[i] = std::pow(i / 255.f, 2.2f);
+        U n = U(scene.triangles.size());
+        order.resize(n);
+        centres.resize(n);
+        boxes.resize(n);
+        std::iota(order.begin(), order.end(), 0);
+        faces.reserve(n);
+        tree.reserve(n);
+        for (U i = 0; i < n; ++i)
+        {
+            const auto &t = scene.triangles[i];
+            if (t.material >= scene.materials.size())
+                return false;
+            for (U idx : t.i)
+            {
+                if (idx >= scene.vertices.size())
+                    return false;
+                const auto &v = scene.vertices[idx];
+                if (!valid(v.position) || !valid(v.normal) || !std::isfinite(v.u) || !std::isfinite(v.v))
+                    return false;
+                boxes[i].add(v.position);
+            }
+            centres[i] = (boxes[i].lo + boxes[i].hi) * .5f;
+        }
+        build(0, n, 0);
+        boxes.clear();
+        order.clear();
+        centres.clear();
+        return !stop->load();
+    }
+
+    V texture(const Triangle &tri, const Material &mat, float u, float v, float &alpha) const
+    {
+        if (!mat.width)
+            return {1, 1, 1};
+        auto &a = scene.vertices[tri.i[0]];
+        auto &b = scene.vertices[tri.i[1]];
+        auto &c = scene.vertices[tri.i[2]];
+        float s = a.u + u * (b.u - a.u) + v * (c.u - a.u), t = a.v + u * (b.v - a.v) + v * (c.v - a.v);
+        float x = (s - std::floor(s)) * mat.width - .5f, y = (t - std::floor(t)) * mat.height - .5f;
+        int ix = int(std::floor(x)), iy = int(std::floor(y));
+        float dx = x - ix, dy = y - iy;
+        V result = {};
+        float opacity = 0;
+        for (int k = 0; k < 4; k++)
+        {
+            U row = U(iy + (k >> 1) + int(mat.height)) % mat.height,
+              col = U(ix + (k & 1) + int(mat.width)) % mat.width;
+            const uint8_t *p = &mat.rgba[4 * (row * mat.width + col)];
+            float w = (k & 1 ? dx : 1.f - dx) * (k & 2 ? dy : 1.f - dy);
+            const V sample = mat.linearColour ? V{float(p[0]), float(p[1]), float(p[2])} * (1.f / 255.f)
+                                              : V{linear[p[0]], linear[p[1]], linear[p[2]]};
+            result = result + sample * w;
+            opacity += p[3] * w;
+        }
+        if (mat.cutoff > 0 || mat.surface == Surface::Hair || mat.opacity < .999f)
+            alpha *= opacity / 255.f;
+        return result;
+    }
+
+    bool trace(const Ray &r, Hit &hit, Random &rng, bool shadow = false) const
+    {
+        U stack[64] = {}, size = 1;
+        bool found = false;
+        while (size)
+        {
+            U index = stack[--size];
+            const Node &node = tree[index];
+            if (!node.box.hit(r, hit.distance))
+                continue;
+            if (!node.count)
+            {
+                bool flip = r.d[node.axis] < 0;
+                stack[size++] = flip ? index + 1 : node.right;
+                stack[size++] = flip ? node.right : index + 1;
+                continue;
+            }
+            for (U j = node.begin; j < node.begin + node.count; j++)
+            {
+                const auto &f = faces[j];
+                V h = cross(r.d, f.d2), s = r.o - f.p;
+                float det = dot(f.d1, h);
+                if (std::abs(det) < 1.e-12f)
+                    continue;
+                float inv = 1.f / det;
+                float u = dot(s, h) * inv;
+                if (u < 0 || u > 1)
+                    continue;
+                V q = cross(s, f.d1);
+                float v = dot(r.d, q) * inv;
+                if (v < 0 || u + v > 1)
+                    continue;
+                float d = dot(f.d2, q) * inv;
+                if (d < Eps || d >= hit.distance)
+                    continue;
+                auto &tri = scene.triangles[f.source];
+                const auto &m = scene.materials[tri.material];
+                if (shadow && m.surface == Surface::Cornea)
+                    continue;
+                float alpha = m.surface == Surface::Cornea ? 1.f : m.opacity;
+                V colour = {1, 1, 1};
+                if (!shadow || m.cutoff > 0 || m.surface == Surface::Hair || m.opacity < .999f)
+                    colour = texture(tri, m, u, v, alpha);
+                if (alpha < m.cutoff * .5f || (alpha < .998f && rng.next() > alpha))
+                    continue;
+                if (shadow)
+                    return true;
+                hit = {f.source, d, u, v, alpha, colour};
+                found = true;
+            }
+        }
+        return found;
+    }
+    static V brdf(V n, V eye, V l, V base, const Material &m, V tangent)
+    {
+        float nl = dot(n, l), nv = std::max(.001f, dot(n, eye));
+        bool hair = m.surface == Surface::Hair, skin = m.surface == Surface::Skin;
+        if (nl <= 0 && !hair && !skin)
+            return {};
+        V h = normal(eye + l, n);
+        float nh = sat(dot(n, h)), vh = sat(dot(eye, h));
+        float rough = std::clamp(m.roughness, .06f, .97f);
+        float alpha = rough * rough;
+        auto ggx = [&](float a)
+        {
+            float a2 = a * a, d = nh * nh * (a2 - 1) + 1;
+            float nl1 = sat(nl);
+            float g = nl1 * std::sqrt(nv * nv * (1 - a2) + a2) + nv * std::sqrt(nl1 * nl1 * (1 - a2) + a2);
+            return a2 / (Pi * d * d) * .5f * nl1 / std::max(1.e-5f, g);
+        };
+        float reflectance = ggx(alpha);
+        if (skin)
+            reflectance = reflectance * .72f + ggx(.085f) * .28f;
+        if (hair)
+        {
+            float th = dot(tangent, h);
+            reflectance =
+                sat(nl) * (.48f * std::exp(-95.f * th * th) + .22f * std::exp(-38.f * (th - .17f) * (th - .17f)));
+        }
+        V spec = mix(splat(m.specular), base, m.metal);
+        V fresnel = mix(spec, splat(1), fifth(1 - vh));
+        V diffuse = base * ((1.f - m.metal) / Pi);
+        if (m.surface == Surface::Cornea)
+            diffuse = {};
+        V irradiance = splat(sat(nl));
+        if (skin)
+        {
+            // Wavelength-dependent diffuse wrap for the short-range scattering lobe.
+            float w = sat(.43f * m.scattering);
+            irradiance =
+                mix(irradiance, V{sat((nl + .32f) / 1.32f), sat((nl + .14f) / 1.14f), sat((nl + .08f) / 1.08f)}, w);
+        }
+        if (hair)
+            irradiance = splat(.74f * sat(nl) + .25f * sat(-nl) + .06f);
+        if (m.surface == Surface::Textile)
+            reflectance += fifth(1 - vh) * .35f * sat(nl);
+        return diffuse * irradiance * (splat(1) - fresnel) + fresnel * reflectance;
+    }
+
+    V radiance(Ray r, Random &random, U limit, V &firstNormal, float &depth, V &albedo) const
+    {
+        V result = {}, weight = splat(1);
+        for (U bounce = 0; bounce < limit; ++bounce)
+        {
+            Hit hit;
+            if (!trace(r, hit, random))
+            {
+                result = result + weight * scene.sky * (.8f + .2f * r.d.z);
+                break;
+            }
+            auto &f = scene.triangles[hit.id];
+            auto &m = scene.materials[f.material];
+            auto &a = scene.vertices[f.i[0]];
+            auto &b = scene.vertices[f.i[1]];
+            auto &c = scene.vertices[f.i[2]];
+            V p = r.o + r.d * hit.distance;
+            V u = b.position - a.position, v = c.position - a.position;
+            V geom = normal(cross(u, v));
+            bool front = dot(geom, r.d) < 0;
+            if (!front)
+                geom = -geom;
+            V n = normal(a.normal * (1 - hit.u - hit.v) + b.normal * hit.u + c.normal * hit.v, geom);
+            if (dot(n, geom) < 0)
+                n = -n;
+            if (dot(n, r.d) > -.005f)
+                n = geom;
+            if (!bounce)
+            {
+                firstNormal = n;
+                depth = hit.distance;
+            }
+            V tangent = normal(v * (b.u - a.u) - u * (c.u - a.u), normal(u));
+            V base = min3(m.albedo * hit.tex, splat(.98f));
+            if (!bounce)
+                albedo = base;
+            result = result + weight * m.emission;
+            // Next-event estimation. Sample each softbox at the first surface.
+            U count = U(scene.lights.size());
+            U trials = bounce ? std::min(1u, count) : count;
+            for (U i = 0; i < trials; i++)
+            {
+                auto &light = scene.lights[bounce ? std::min(count - 1, U(random.next() * count)) : i];
+                V centre = light.centre - p;
+                V axis = normal(centre);
+                V disk = random.hemisphere(axis);
+                V delta = centre + (disk - axis * dot(axis, disk)) * light.radius;
+                float ds = dot(delta, delta), distance = std::sqrt(ds);
+                if (distance < .001f)
+                    continue;
+                V l = delta * (1.f / distance);
+                V value = brdf(n, -r.d, l, base, m, tangent);
+                if (peak(value) < .00001f)
+                    continue;
+                Hit blocker;
+                blocker.distance = distance - 2 * Eps;
+                if (!trace(Ray(p + geom * (2 * Eps), l), blocker, random, true))
+                {
+                    V contribution = weight * light.radiance * value *
+                                     ((bounce ? float(count) : 1.f) / (ds + .35f * light.radius * light.radius));
+                    // Radiance clamping is display-oriented, not an unbiased reference estimator.
+                    result = result + min3(contribution, splat(bounce ? .76f : 3.5f));
+                }
+            }
+            V next;
+            if (m.surface == Surface::Cornea)
+            {
+                float eta = front ? 1.f / 1.376f : 1.376f;
+                float cosI = sat(-dot(n, r.d)), k = 1.f - eta * eta * (1 - cosI * cosI);
+                next = k > 0 ? r.d * eta + n * (eta * cosI - std::sqrt(k)) : r.d + n * (2 * cosI);
+                weight = weight * .975f;
+            }
+            else
+            {
+                float chance = std::clamp(m.specular + .77f * m.metal, .035f, .90f);
+                if (random.next() < chance)
+                {
+                    // Trowbridge-Reitz distributed microfacet half-vector.
+                    float a2 = std::pow(std::max(.07f, m.roughness), 4.f);
+                    V d = random.hemisphere(n);
+                    float z = dot(d, n), slope = std::sqrt(a2);
+                    V h = normal((d - n * z) * slope + n * z);
+                    float vh = -dot(r.d, h);
+                    next = r.d + h * (2 * vh);
+                    if (dot(geom, next) <= 0 || vh <= 0)
+                        break;
+                    V colour = mix(splat(m.specular), base, m.metal);
+                    float nv = std::max(.0001f, -dot(r.d, n)), nl = std::max(.0001f, dot(n, next));
+                    float g = 4 * nl * vh /
+                              std::max(1.e-5f, dot(n, h) * (nv + std::sqrt(nv * nv * (1 - a2) + a2)) *
+                                                   (nl + std::sqrt(nl * nl * (1 - a2) + a2)));
+                    weight = weight * mix(colour, splat(1), fifth(1 - sat(vh))) * (g / chance);
+                }
+                else
+                {
+                    next = random.hemisphere(n);
+                    if (dot(geom, next) < 0)
+                        next = next - geom * (2 * dot(geom, next));
+                    weight = weight * base * ((1.f - m.metal) * (1.f - m.specular) / (1.f - chance));
+                }
+            }
+            // Bound pathological glossy paths before sampling the next emitter.
+            weight = min3(weight, splat(1.35f));
+            if (bounce >= 2)
+            {
+                float survive = std::clamp(peak(weight), .1f, .95f);
+                if (random.next() > survive)
+                    break;
+                weight = weight * (1.f / survive);
+            }
+            r = Ray(p + geom * (dot(next, geom) > 0 ? 2 * Eps : -2 * Eps), normal(next));
+        }
+        return valid(result) ? min3(result, splat(16)) : V{};
+    }
+};
+
+struct Renderer final : IPathTracer
+{
+    std::thread worker;
+    std::mutex mutex;
+    std::atomic<bool> stop{false}, failed{false};
+    Image ready;
+    ~Renderer() override
+    {
+        Cancel();
+    }
+    void Cancel() override
+    {
+        stop = true;
+        if (worker.joinable())
+            worker.join();
+        std::lock_guard<std::mutex> guard(mutex);
+        ready = {};
+    }
+    bool Poll(Image &out) override
+    {
+        std::lock_guard<std::mutex> guard(mutex);
+        if (ready.samples > out.samples)
+            out = ready;
+        return !failed && !stop;
+    }
+    bool Start(Scene &&scene, const Settings &cfg) override
+    {
+        Cancel();
+        if (!cfg.width || !cfg.height || cfg.width > 4096 || cfg.height > 4096 || !cfg.samples ||
+            cfg.samples > 4096 || !cfg.bounces || cfg.bounces > 24 || scene.triangles.empty() ||
+            scene.triangles.size() > 12000000 || !std::isfinite(cfg.exposure) || std::abs(cfg.exposure) > 16 ||
+            !(scene.camera.verticalFov > 0 && scene.camera.verticalFov < 170))
+            return false;
+        for (auto &m : scene.materials)
+            if ((!m.width) != (!m.height) || m.width > 8192 || m.height > 8192 ||
+                m.rgba.size() != size_t(m.width) * m.height * 4 || !valid(m.albedo) || !valid(m.emission) ||
+                !(m.opacity >= 0 && m.opacity <= 1))
+                return false;
+        stop = false;
+        failed = false;
+        try
+        {
+            worker = std::thread(
+                [this, cfg, input = std::move(scene)]() mutable
+                {
+                    try
+                    {
+                        Render(std::move(input), cfg);
+                    }
+                    catch (...)
+                    {
+                        failed = true;
+                    }
+                });
+        }
+        catch (...)
+        {
+            failed = true;
+            return false;
+        }
+        return true;
+    }
+
+    void Render(Scene &&scene, const Settings &s)
+    {
+        World world;
+        world.scene = std::move(scene);
+        world.stop = &stop;
+        if (!world.prepare())
+        {
+            failed = true;
+            return;
+        }
+        const Camera &c = world.scene.camera;
+        float scale = 2.f * std::tan(c.verticalFov * Pi / 360.f) / s.height;
+        const U width = s.width, height = s.height, pixels = width * height;
+        std::vector<V> sum(pixels), guide(pixels), albedo(pixels);
+        std::vector<float> depth(pixels);
+        const U threads =
+            std::clamp(s.threads ? s.threads : std::max(1u, std::thread::hardware_concurrency() * 3 / 4), 1u, 32u);
+        const float gain = std::exp2(s.exposure);
+        for (U sample = 1; sample <= s.samples && !stop; sample++)
+        {
+            std::atomic<U> top{0};
+            auto tile = [&]()
+            {
+                while (!stop)
+                {
+                    const U y = top++;
+                    if (y >= height)
+                        break;
+                    for (U x = 0; x < width; ++x)
+                    {
+                        U id = x + y * width;
+                        Random rng{id * 9781u + sample * 6271u + s.seed * 13007u};
+                        float dx = (float(x) + rng.next() - .5f * width) * scale;
+                        float dy = (.5f * height - float(y) - rng.next()) * scale;
+                        Ray camera(c.eye, normal(c.forward + c.right * dx + c.up * dy));
+                        V n = {}, base = {};
+                        float z = 1.e7f;
+                        sum[id] = sum[id] + world.radiance(camera, rng, s.bounces, n, z, base);
+                        albedo[id] = albedo[id] + base;
+                        if (sample == 1)
+                        {
+                            guide[id] = n;
+                            depth[id] = z;
+                        }
+                    }
+                }
+            };
+            std::vector<std::thread> team;
+            try
+            {
+                for (U i = 1; i < threads; ++i)
+                    team.emplace_back(tile);
+            }
+            catch (...)
+            {
+            }
+            tile();
+            for (auto &t : team)
+                t.join();
+            if (stop)
+                return;
+            if (sample != s.samples && (sample & (sample - 1)))
+                continue;
+            Image film;
+            film.samples = sample;
+            film.rgba.resize(pixels * 4);
+            auto encode = [](float x)
+            {
+                x = std::max(0.f, x);
+                float mapped = sat((x * (2.51f * x + .03f)) / (x * (2.43f * x + .59f) + .14f));
+                return uint8_t(255.f * std::pow(mapped, 1.f / 2.2f) + .5f);
+            };
+            // Edge-aware display filter. Never feed filtered pixels back into accumulation.
+            for (U y = 0; y < height; ++y)
+                for (U x = 0; x < width; ++x)
+                {
+                    U id = y * width + x;
+                    V color = sum[id];
+                    float total = 1;
+                    if (x > 1 && y > 1 && x + 2 < width && y + 2 < height)
+                    {
+                        for (int j = -2; j <= 2; j++)
+                            for (int i = -2; i <= 2; i++)
+                            {
+                                if (!(i || j))
+                                    continue;
+                                U other = id + j * width + i;
+                                float w =
+                                    sat((dot(guide[other], guide[id]) - .66f) * 3.f) *
+                                    sat(1.f - std::abs(depth[id] - depth[other]) / (.024f * depth[id] + .001f));
+                                if (w <= 0)
+                                    continue;
+                                V delta = (albedo[other] - albedo[id]) * (1.f / sample);
+                                V diff = (sum[other] - sum[id]) * (1.f / sample);
+                                w /= (1.f + .32f * (i * i + j * j)) *
+                                     (1.f + 155.f * dot(delta, delta) + .09f * sample * dot(diff, diff));
+                                total += w;
+                                color = color + sum[other] * w;
+                            }
+                    }
+                    color = color * (gain / (total * sample));
+                    auto *p = film.rgba.data() + 4 * id;
+                    p[0] = encode(color.x);
+                    p[1] = encode(color.y);
+                    p[2] = encode(color.z);
+                    p[3] = 255;
+                }
+            std::lock_guard<std::mutex> guard(mutex);
+            ready = std::move(film);
+        }
+    }
+};
+} // namespace
+
+std::unique_ptr<IPathTracer> CreatePathTracer()
+{
+    return std::make_unique<Renderer>();
+}
+} // namespace CryPathTracing

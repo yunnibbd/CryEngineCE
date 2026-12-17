@@ -1,0 +1,85 @@
+// Linear, metre-based scene contract for progressive still rendering.
+// The caller owns all authoring resources. Start takes a private snapshot.
+// No engine object is accessed by the sampling threads.
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+namespace CryPathTracing
+{
+struct Float3
+{
+    float x = 0, y = 0, z = 0;
+    float operator[](int i) const
+    {
+        return i == 0 ? x : i == 1 ? y : z;
+    }
+};
+struct Vertex
+{
+    Float3 position, normal;
+    float u = 0, v = 0;
+};
+struct Triangle
+{
+    uint32_t i[3], material;
+};
+enum class Surface : uint32_t
+{
+    Opaque,
+    Skin,
+    Eye,
+    Cornea,
+    Hair,
+    Textile,
+    Metal
+};
+struct Material
+{
+    Surface surface = Surface::Opaque;
+    Float3 albedo = {1, 1, 1}, emission = {};
+    float roughness = .6f, specular = .04f, metal = 0, opacity = 1, cutoff = 0, scattering = 1;
+    bool linearColour = false;
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> rgba; // sRGB colour, linear opacity, top-down, tiled
+};
+struct AreaLight
+{
+    Float3 centre, radiance; // radiance multiplied by emitter area
+    float radius = .4f;      // camera-facing spherical diffuser, metres
+};
+struct Camera
+{
+    Float3 eye, right = {1, 0, 0}, forward = {0, 1, 0}, up = {0, 0, 1};
+    float verticalFov = 38.f;
+};
+struct Scene
+{
+    Camera camera;
+    Float3 sky = {.08f, .095f, .12f};
+    std::vector<Vertex> vertices;
+    std::vector<Triangle> triangles;
+    std::vector<Material> materials;
+    std::vector<AreaLight> lights;
+};
+struct Settings
+{
+    uint32_t width = 1280, height = 720, samples = 32, bounces = 5, threads = 0, seed = 37;
+    float exposure = 0; // stops above unity
+};
+struct Image
+{
+    uint32_t samples = 0;
+    std::vector<uint8_t> rgba;
+};
+struct IPathTracer
+{
+    virtual ~IPathTracer() = default;
+    virtual bool Start(Scene &&scene, const Settings &settings) = 0;
+    // Nonblocking. Only completed passes are visible. Returns false after cancellation.
+    virtual bool Poll(Image &image) = 0;
+    virtual void Cancel() = 0;
+};
+std::unique_ptr<IPathTracer> CreatePathTracer();
+} // namespace CryPathTracing
