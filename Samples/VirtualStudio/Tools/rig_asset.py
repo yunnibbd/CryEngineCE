@@ -97,6 +97,8 @@ def bank(path,materials=None):
         for i,p in enumerate(data['parts']):
             p['streams']={k.split('_',1)[1]:source[k] for k in source if k.startswith(str(i)+'_')}
             for m in p['materials']:
+                for q in m.get('maps',{}).values():
+                    if q.get('file'):q['file']=str(path/q['file'])
                 if m['image']:m['image']=str(path/m['image'])
                 m.update((materials or {}).get(m['name'],{}))
     return data
@@ -263,6 +265,8 @@ def publish(asset):
             n=len(a['xyz'])
             entry={k:v for k,v in part.items() if k not in ('streams','materials','parent')}
             entry.update(start=start,count=n,slots=[])
+            entry['identity']=hashlib.sha256((entry['name']+'#'+str(sum(
+                1 for a in info['parts'] if a['name']==entry['name']))).encode()).hexdigest()[:24]
             info['parts'].append(entry)
             for i,(label,lo,hi) in enumerate(part['morph']):
                 m=a['delta'+str(i)].copy()
@@ -270,10 +274,14 @@ def publish(asset):
                 shapes.setdefault(label,[float(lo),float(hi),[]])[2].append(m)
             for i,mat in enumerate(part['materials']):
                 polys=np.flatnonzero(a['mat']==i)
+                from portrait import archive_maps
                 slot=len(images)
+                maps=archive_maps(mat.get('maps',{}))
                 images.append(mat)
                 entry['slots'].append(slot)
-                info['materials'].append(dict(name=mat['name'],part=part_id,color=mat['color'],hidden=bool(mat.get("hidden")),
+                info['materials'].append(dict(name=mat['name'],part=part_id,maps=maps,issues=mat.get('issues',[]),
+                    identity=hashlib.sha256((part['name']+'#'+mat['name']+'#'+str(sum(
+                        1 for t in info['materials'] if t['name']==mat['name'] and info['parts'][t['part']]['name']==part['name']))).encode()).hexdigest()[:24],color=mat['color'],hidden=bool(mat.get("hidden")),
                     alpha=mat.get('alpha',0),opacity=mat.get('opacity',1),texture=bool(mat['image'])))
                 for j in range(0,len(polys),18000):
                     tri=polys[j:j+18000]
@@ -281,11 +289,17 @@ def publish(asset):
                     uv=a['uv'][tri].reshape(-1,2)
                     # One render vertex per position and UV seam. Keep the original
                     # source index explicitly, including coincident garment layers.
-                    stream=np.empty((len(faces),3),dtype='<u4')
+                    # Split opposite tangent handedness even if the seam shares an identical UV.
+                    du,dv=uv.reshape(-1,3,2)[:,1]-uv[::3],uv.reshape(-1,3,2)[:,2]-uv[::3]
+                    det=du[:,0]*dv[:,1]-du[:,1]*dv[:,0]
+                    entry['degenerate_uv']=entry.get('degenerate_uv',0)+int(np.sum(abs(det)<1.e-10))
+                    entry['negative_uv']=entry.get('negative_uv',0)+int(np.sum(det<0))
+                    stream=np.empty((len(faces),4),dtype='<u4')
                     stream[:,0]=faces
-                    stream[:,1:]=uv.astype('<f4').view('<u4')
+                    stream[:,1:3]=uv.astype('<f4').view('<u4')
+                    stream[:,3]=np.repeat(det<0,3)
                     unique,idx=np.unique(stream,axis=0,return_inverse=True)
-                    chunks.append((slot,unique,idx.ravel().astype('<u4')))
+                    chunks.append((slot,unique[:,:3].copy(),idx.ravel().astype('<u4')))
                     triangles+=len(tri)
             start+=n
         pos=np.vstack([part['streams']['xyz'] for part in asset['parts']])

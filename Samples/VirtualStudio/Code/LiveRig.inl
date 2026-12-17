@@ -24,6 +24,8 @@
             unsigned slot;
             _smart_ptr<IStatObj> geometry;
             std::vector<Corner> corners;
+            std::vector<unsigned> topology;
+            std::vector<Vec3> du,dv;
         };
         struct Patch {unsigned garment,body[8];float factor[8];};
         static_assert(sizeof(Patch)==68,"Bind patch layout");
@@ -75,7 +77,7 @@
             auto* mgr=gEnv->p3DEngine->GetMaterialManager();
             for(unsigned i=0;i<h[7];i++)
             {
-                path.Format("objects/studio/imports/%s_%u",actor.key.c_str(),i);
+                path.Format("objects/studio/imports/%.32s_%u",actor.profile.surface[0]?actor.profile.surface:actor.key.c_str(),i);
                 auto* source=mgr->LoadMaterial(path,false);
                 if(!source)return false;
                 materials.emplace_back(mgr->CloneMaterial(source));
@@ -122,6 +124,11 @@
                     if(indices[j]>=p[1])return false;
                     mesh->m_pIndices[j]=vtx_idx(indices[j]);
                 }
+                if(actor.profile.surface[0])
+                {
+                    page.topology.swap(indices);
+                    page.du.resize(p[1]);page.dv.resize(p[1]);
+                }
                 g->Invalidate(false);
                 if(!g->GetRenderMesh()||g->GetRenderMesh()->GetVerticesCount()!=p[1])return false;
                 g->SetBBoxMin(Vec3(-3,-3,-1));g->SetBBoxMax(Vec3(3,3,4));
@@ -144,6 +151,28 @@
                 }
             }
             return !left;
+        }
+
+        // Accumulate the current UV derivatives only within a seam and parity group.
+        void Derivatives(Page& page,unsigned& degenerate)
+        {
+            std::fill(page.du.begin(),page.du.end(),Vec3(ZERO));
+            std::fill(page.dv.begin(),page.dv.end(),Vec3(ZERO));
+            for(size_t i=0;i<page.topology.size();i+=3)
+            {
+                auto* tri=&page.topology[i];
+                const Corner& a=page.corners[tri[0]];
+                const Corner& b=page.corners[tri[1]];
+                const Corner& c=page.corners[tri[2]];
+                Vec3 u=deformed[b.index].p-deformed[a.index].p;
+                Vec3 v=deformed[c.index].p-deformed[a.index].p;
+                float det=(b.u-a.u)*(c.v-a.v)-(b.v-a.v)*(c.u-a.u);
+                if(fabsf(det)<1.e-10f){++degenerate;continue;}
+                float factor=u.Cross(v).GetLength()/det;
+                Vec3 t=(u*(c.v-a.v)-v*(b.v-a.v))*factor;
+                Vec3 s=(v*(b.u-a.u)-u*(c.u-a.u))*factor;
+                for(int j=0;j<3;++j){page.du[tri[j]]+=t;page.dv[tri[j]]+=s;}
+            }
         }
 
         // Explicit QA capture. Raw skinned positions before UV duplication, in metres.
@@ -232,7 +261,8 @@
                 if(!deformed[i].p.IsValid())return false;
                 largest=max(largest,(deformed[i].p-rest[i].p).GetLengthSquared());
             }
-            unsigned visible=0;
+            unsigned visible=0,mirrored=0,fallback=0,degenerate=0;
+            float ortho=0;
             for(unsigned slot=0;slot<pages.size();++slot)
             {
                 auto& page=pages[slot];
@@ -248,11 +278,29 @@
                 if(!points.data)return false;
                 strided_pointer<SPipTangents> tangents;
                 tangents.data=(SPipTangents*)mesh->GetTangentPtr(tangents.iStride,FSL_SYSTEM_UPDATE);
+                if(!page.topology.empty())Derivatives(page,degenerate);
                 for(size_t j=0;j<page.corners.size();j++)
                 {
                     const Vertex& src=deformed[page.corners[j].index];
                     points[j]=src.p;
-                    if(tangents.data)FrameFor(src.n).ExportTo(tangents[j]);
+                    if(!tangents.data)continue;
+                    if(!page.topology.empty())
+                    {
+                        Vec3 n=src.n.GetNormalizedSafe(Vec3(0,0,1));
+                        Vec3 t=page.du[j]-n*n.Dot(page.du[j]);
+                        float l=t.GetLengthSquared();
+                        if(l>1.e-26f && t.IsValid())
+                        {
+                            t/=sqrtf(l);
+                            Vec3 b=n.Cross(t);
+                            if(b.Dot(page.dv[j])<0.f){b=-b;++mirrored;}
+                            ortho=max(ortho,fabsf(n.Dot(t)));
+                            SMeshTangents(t,b,n).ExportTo(tangents[j]);
+                            continue;
+                        }
+                        ++fallback;
+                    }
+                    FrameFor(src.n).ExportTo(tangents[j]);
                 }
                 if(tangents.data)mesh->UnlockStream(VSF_TANGENTS);
                 mesh->UnlockStream(VSF_GENERAL);
@@ -271,6 +319,9 @@
                 else memcpy(out.fingers[j-22],bone.rotation,16);
             }
             auto& stats=out.mesh[0];
+            auto& uvStats=out.mesh[1];
+            uvStats.inverted=float(mirrored);uvStats.contacts=float(fallback);
+            uvStats.pairs=float(degenerate);uvStats.peak=ortho;
             stats.seq=float(++sample);stats.vertices=float(rest.size());stats.triangles=float(triangles);
             stats.contacts=float(contacts);stats.pairs=float(patches.size());
             stats.before=before*1000.f;stats.after=after*1000.f;

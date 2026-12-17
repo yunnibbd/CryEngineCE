@@ -58,7 +58,7 @@ def volume(nodes,handles=0):
         if node.get('skeleton'):
             from rig_asset import load_asset
             info=load_asset(node['skeleton'])
-            live+=128+76*len(info['bones'])+4*len(info['morphs'])+28*len(info['materials'])
+            live+=224+128+76*len(info['bones'])+4*len(info['morphs'])+28*len(info['materials'])
     if 452+1868*count+live+128*(len(nodes)-count+handles)>SPLIT:
         raise ValueError('当前场景超出共享内存容量，请分成子场景')
 
@@ -96,6 +96,9 @@ def check_world(w,s):
         if k in BASE and n['kind']!='person':raise ValueError(k)
         if 'skeleton' in n and (n['kind']!='person' or not re.fullmatch('[a-f0-9]{32}',n['skeleton'])):
             raise ValueError('角色 ID 无效')
+        if 'portrait' in n:
+            from portrait import validate
+            validate(n)
         if n['kind']=='mesh' and not re.fullmatch('[a-f0-9]{32}',n['asset']):raise ValueError('无效模型编号')
         if 'bounds' in n and (len(n['bounds'])!=3 or not all(number(x) and x>0 for x in n['bounds'])):
             raise ValueError('模型包围盒无效')

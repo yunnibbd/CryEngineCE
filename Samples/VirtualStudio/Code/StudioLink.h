@@ -64,8 +64,19 @@ struct Parameters : Globals
         Vec3 Apply(const Vec3& p) const {return Rotate(p)+Vec3(rows[0][3],rows[1][3],rows[2][3]);}
     };
     struct SkinMaterial {float show,r,g,b,roughness,metal,glow;};
+    struct Profile
+    {
+        char surface[32]={},guides[32]={};
+        float channels[40]={};
+        bool SameFiles(const Profile& p) const
+        {
+            return !memcmp(surface,p.surface,sizeof(surface)) && !memcmp(guides,p.guides,sizeof(guides));
+        }
+    };
+    static_assert(sizeof(Profile)==224,"V9 portrait layout");
     struct Live
     {
+        Profile profile;
         string key;
         unsigned controls[32]={};
         std::vector<BoneFrame> bones;
@@ -157,7 +168,7 @@ struct Link
         MemoryBarrier();
         const size_t n=page->actors,c=page->count;
         const size_t bytes=page->bytes,minimum=sizeof(Globals)+n*sizeof(Wire)+c*sizeof(Parameters::Object);
-        if(page->version!=8 || n<4 || bytes<minimum || bytes>Split-sizeof(Packet) || n>Split/sizeof(Result))
+        if(page->version!=9 || n<4 || bytes<minimum || bytes>Split-sizeof(Packet) || n>Split/sizeof(Result))
             return false;
         Parameters pending;
         const char* src=reinterpret_cast<const char*>(page+1);
@@ -195,6 +206,14 @@ struct Link
                     src+=size*sizeof(v[0]);
                 };
                 read(live.bones,w.bones);read(live.morph,w.morphs);read(live.materials,w.materials);
+                auto& pr=live.profile;
+                if(size_t(end-src)<sizeof(pr))return false;
+                memcpy(&pr,src,sizeof(pr));src+=sizeof(pr);
+                for(const char* id:{pr.surface,pr.guides})
+                    for(int j=0;j<32;++j)
+                        if(id[0]? !((id[j]>='0'&&id[j]<='9')||(id[j]>='a'&&id[j]<='f')) : id[j]!=0)return false;
+                if(!finite(pr.channels,sizeof(pr.channels)))return false;
+                for(float v:pr.channels)if(fabsf(v)>32.f)return false;
             }
             pending.identity[i]=w.id;pending.quality[i]=w.quality;pending.outfit[i]=w.outfit;
             pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;

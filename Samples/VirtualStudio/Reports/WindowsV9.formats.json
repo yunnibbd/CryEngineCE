@@ -1,0 +1,176 @@
+{
+ "blend": {
+  "key": "89fc4c41f459a8d03dc671f8c9aa4052",
+  "bones": 80,
+  "mapped": 52,
+  "native": [
+   "PHMMouthSmile",
+   "PHMEyesClosedL",
+   "PHMEyesClosedR",
+   "PHMFaceSquareL",
+   "PHMFaceSquareR",
+   "FBMHeavy",
+   "PBMWaistWidth"
+  ],
+  "material_count": 18,
+  "triangles": 208788,
+  "weight_error": 4.7963112592697144e-08,
+  "uv_mirrored": 148627,
+  "uv_degenerate": 57,
+  "textures": {
+   "shirt": [
+    "base",
+    "normal",
+    "rough",
+    "metal",
+    "alpha"
+   ]
+  },
+  "issues": [
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color",
+   "Requires manual mapping MIX_RGB / Base Color"
+  ],
+  "frame0": {
+   "inverted": 85018.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 2.2239983081817627e-06
+  },
+  "frame1": {
+   "inverted": 85000.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 3.4570693969726562e-06
+  }
+ },
+ "fbx": {
+  "key": "15a8f4399128a13cf430ad43c406ef8d",
+  "bones": 80,
+  "mapped": 52,
+  "native": [
+   "PHMMouthSmile",
+   "PHMEyesClosedL",
+   "PHMEyesClosedR",
+   "PHMFaceSquareL",
+   "PHMFaceSquareR",
+   "FBMHeavy",
+   "PBMWaistWidth"
+  ],
+  "material_count": 18,
+  "triangles": 208788,
+  "weight_error": 4.7963112592697144e-08,
+  "uv_mirrored": 148627,
+  "uv_degenerate": 57,
+  "textures": {
+   "shirt": [
+    "base",
+    "normal",
+    "rough",
+    "metal",
+    "alpha"
+   ]
+  },
+  "issues": [],
+  "frame0": {
+   "inverted": 85018.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 1.996755599975586e-06
+  },
+  "frame1": {
+   "inverted": 85000.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 3.4868717193603516e-06
+  }
+ },
+ "glb": {
+  "key": "fa2103dfa474909f933ab6a194aba454",
+  "bones": 80,
+  "mapped": 52,
+  "native": [
+   "PHMMouthSmile",
+   "PHMEyesClosedL",
+   "PHMEyesClosedR",
+   "PHMFaceSquareL",
+   "PHMFaceSquareR",
+   "FBMHeavy",
+   "PBMWaistWidth"
+  ],
+  "material_count": 18,
+  "triangles": 208788,
+  "weight_error": 4.7963112592697144e-08,
+  "uv_mirrored": 148627,
+  "uv_degenerate": 57,
+  "textures": {
+   "shirt": [
+    "base",
+    "normal",
+    "rough",
+    "metal",
+    "alpha"
+   ]
+  },
+  "issues": [],
+  "frame0": {
+   "inverted": 85018.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 2.041459083557129e-06
+  },
+  "frame1": {
+   "inverted": 84998.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 3.7997961044311523e-06
+  }
+ },
+ "gltf": {
+  "key": "fa2103dfa474909f933ab6a194aba454",
+  "bones": 80,
+  "mapped": 52,
+  "native": [
+   "PHMMouthSmile",
+   "PHMEyesClosedL",
+   "PHMEyesClosedR",
+   "PHMFaceSquareL",
+   "PHMFaceSquareR",
+   "FBMHeavy",
+   "PBMWaistWidth"
+  ],
+  "material_count": 18,
+  "triangles": 208788,
+  "weight_error": 4.7963112592697144e-08,
+  "uv_mirrored": 148627,
+  "uv_degenerate": 57,
+  "textures": {
+   "shirt": [
+    "base",
+    "normal",
+    "rough",
+    "metal",
+    "alpha"
+   ]
+  },
+  "issues": [],
+  "frame0": {
+   "inverted": 85018.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 2.041459083557129e-06
+  },
+  "frame1": {
+   "inverted": 84998.0,
+   "contacts": 97.0,
+   "pairs": 57.0,
+   "peak": 3.7997961044311523e-06
+  }
+ }
+}

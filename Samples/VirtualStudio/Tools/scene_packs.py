@@ -52,6 +52,9 @@ def deps(data):
     for node in d.nodes.values():
         kind=node['kind']
         if node.get('skeleton'):names.update(check_skeleton(node['skeleton']))
+        if node.get('portrait'):
+            from portrait import dependencies
+            names.update(dependencies(node))
         if kind=='mesh':names.add('imports/'+node['asset']+'.cgf')
         if node.get('animated'):names.add('imports/'+node['asset']+'.vsa')
         if kind in ('block','ball','chair','sedan'):names.add(kind+'.cgf')

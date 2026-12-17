@@ -31,6 +31,60 @@ if rig:
 bones=[] if not rig else [dict(name=b.name,parent=b.parent.name if b.parent else '',
         bind=np.asarray(rig.matrix_world @ b.matrix_local).tolist()) for b in rig.data.bones]
 lookup={b['name']:i for i,b in enumerate(bones)}
+def inputs_of(mat,prefix):
+    result={}
+    issues=[]
+    if not mat or not mat.use_nodes:return result,issues
+    def trace(socket,channel='RGB',seen=None):
+        if seen is None:seen=set()
+        if not socket or not socket.is_linked:return
+        link=socket.links[0]
+        node=link.from_node
+        if node in seen:return
+        seen.add(node)
+        if node.type=='TEX_IMAGE':
+            img=node.image
+            if not img or not img.size[0] or img.source not in ('FILE','GENERATED'):
+                issues.append('Missing or unsupported image '+node.name)
+                return
+            if link.from_socket.name=='Alpha':channel='A'
+            if img.name not in exported:
+                file='channel%d.png'%len(exported)
+                try:img.save(filepath=str(out/file))
+                except RuntimeError:
+                    issues.append('Cannot read '+img.name)
+                    return
+                exported[img.name]=file
+            return dict(file=exported[img.name],source=img.name,channel=channel,space=img.colorspace_settings.name)
+        if node.type in ('SEPARATE_COLOR','SEPRGB'):
+            c={'Red':'R','Green':'G','Blue':'B','Alpha':'A'}.get(link.from_socket.name,link.from_socket.name)
+            return trace(node.inputs[0],c,seen)
+        if node.type in ('NORMAL_MAP','REROUTE'):
+            return trace(node.inputs.get('Color') or node.inputs[0],channel,seen)
+        issues.append('Requires manual mapping '+node.type+' / '+socket.name)
+    shader=next((n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+    if shader:
+        for target,key in [('Base Color','base'),('Normal','normal'),('Roughness','rough'),('Metallic','metal'),
+                           ('Specular IOR Level','spec'),('Alpha','alpha')]:
+            socket=shader.inputs.get(target)
+            if not socket:continue
+            tex=trace(socket)
+            if tex:result[key]=tex
+            elif key not in ('base','normal'):result[key]=dict(value=float(socket.default_value))
+    else:issues.append('Cannot resolve material surface')
+    for node in mat.node_tree.nodes:
+        for name in ['Occlusion','Ambient Occlusion','AO']:
+            tex=trace(node.inputs.get(name))
+            if tex:result['ao']=tex
+        if node.type=='TEX_IMAGE' and node.image:
+            name=node.image.name.lower().split('.')[0]
+            if name.endswith(('_ao','_occ','_occlusion')) and 'ao' not in result and node.outputs[0].is_linked:
+                dst=node.outputs[0].links[0].to_socket
+                tex=trace(dst,'R')
+                if tex:result['ao']=tex
+    return result,sorted(set(issues))
+
+exported={}
 records=[]
 arrays={}
 for mi,o in enumerate(meshes):
@@ -68,18 +122,13 @@ for mi,o in enumerate(meshes):
     for idx,slot in enumerate(list(o.material_slots) or [None]):
         m=slot.material if slot else None
         color=list(m.diffuse_color[:3]) if m else [.32,.37,.43]
-        path=''
-        if m and m.use_nodes:
-            shader=next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
-            if shader:
-                plug=shader.inputs['Base Color']
-                color=list(plug.default_value[:3])
-                if plug.is_linked:
-                    img=getattr(plug.links[0].from_node,'image',None)
-                    if img and img.size[0]:
-                        path=prefix+str(idx)+'.png'
-                        img.save(filepath=str(out/path))
-        materials.append(dict(name=m.name if m else o.name,color=color,image=path))
+        maps,issues=inputs_of(m,prefix)
+        path=maps.get('base',{}).get('file','')
+        if path:color=[1.,1.,1.]
+        elif m and m.use_nodes:
+            bsdf=next((n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED'),None)
+            if bsdf:color=list(bsdf.inputs['Base Color'].default_value[:3])
+        materials.append(dict(name=m.name if m else o.name,color=color,image=path,maps=maps,issues=issues))
     records.append(dict(name=o.name,materials=materials,morph=morph,parent=o.parent_bone))
 np.savez(out/'source.npz',**arrays)
 (out/'source.json').write_text(json.dumps(dict(bones=bones,parts=records)),encoding='utf8')

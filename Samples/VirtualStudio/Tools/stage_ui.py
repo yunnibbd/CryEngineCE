@@ -11,7 +11,10 @@ from rig import TIP
 from brush import Brush
 
 
-class StageUI:
+from portrait_ui import PortraitUI
+
+
+class StageUI(PortraitUI):
     def stage_setup(self):
         self.task=None
         self.bake_job=None
@@ -68,6 +71,8 @@ class StageUI:
                 raise ValueError('场景或装配已变动，保留导入缓存，未替换当前角色')
             old=self.info_for(who) if who else None
             n=install(self.doc,data,name,who)
+            from portrait import configure
+            configure(self.doc,n,self.doc.nodes[n].get('portrait',{}).get('enabled',True))
             if old:
                 start=len(old['parts'])
                 for part in old['parts']:
@@ -164,6 +169,7 @@ class StageUI:
         b=self.section('分区材质    /    '+part['name'])
         i=self.stage_pick(b,'material',{i:str(i+1)+'   '+info['materials'][i]['name'] for i in part['slots']})
         self.surface(b,a,i)
+        self.surfaces(a,info,i)
 
     def sculpt(self):
         a=self.active

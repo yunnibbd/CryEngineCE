@@ -276,7 +276,7 @@ class Runtime:
             bits=sum(1<<i for i,k in enumerate(BONES) if k in locks.get(who,()))
             payload.extend(struct.pack('<I455f',ident(who),flags,p['kit']+32*p['form'],
                                        *(p[k] for k in PERSON),*pack_actor(p),*(p[k] for k in RIG),bits&2047,bits>>11))
-            payload.extend(packet(nodes.get(who,{}).get('skeleton'),p,camera))
+            payload.extend(packet(nodes.get(who,{}).get('skeleton'),p,camera,nodes.get(who,{}).get('portrait')))
         count=0
         for k,node in nodes.items():
             p=s[k]
@@ -297,7 +297,7 @@ class Runtime:
         if len(payload)+160>SPLIT:raise ValueError('场景过大')
         self.actors=actors
         struct.pack_into('<i',self.memory,0,self.counter+1)
-        struct.pack_into('<4I',self.memory,128,8,len(actors),count,len(payload))
+        struct.pack_into('<4I',self.memory,128,9,len(actors),count,len(payload))
         self.memory[160:160+len(payload)] = payload
         self.counter += 2
         struct.pack_into('<i',self.memory,0,self.counter)

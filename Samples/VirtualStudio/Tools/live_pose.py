@@ -211,14 +211,18 @@ def morph_weights(info,p):
     return np.asarray(weights,dtype='<f4')
 
 
-def packet(key,p,view):
+def packet(key,p,view,config=None):
     if not key:return struct.pack('<32sIII',b'',0,0,0)
     info,_,_,_,ids=rig_info(key)
     frame=solve(key,p,view)
     morph=morph_weights(info,p)
     mats=np.array([[p[f'mat/{i}/{k}'] for k in FIELDS] for i in range(len(info['materials']))],dtype='<f4')
+    extension=bytes(224)
+    if config and config['enabled']:
+        from portrait import extension_bytes
+        extension=extension_bytes(info,config,p,mats)
     return b''.join([struct.pack('<32sIII32I',key.encode('ascii'),len(frame),len(morph),len(mats),*ids),
-                     frame.tobytes(),morph.tobytes(),mats.tobytes()])
+                     frame.tobytes(),morph.tobytes(),mats.tobytes(),extension])
 
 
 def skeleton_points(key,p,view=None):

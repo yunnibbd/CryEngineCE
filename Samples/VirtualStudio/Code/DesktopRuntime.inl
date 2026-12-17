@@ -539,7 +539,7 @@
         for (int i=0; i<int(data.actors.size()); ++i)
         {
             const bool identity=changed && !initial && data.identity[i]!=previous.identity[i];
-            if(identity || (changed && previous.live[i].key!=data.live[i].key))RemoveActor(i);
+            if(identity || (changed && (previous.live[i].key!=data.live[i].key || !previous.live[i].profile.SameFiles(data.live[i].profile))))RemoveActor(i);
             if(!data.live[i].key.empty())
             {
                 if(!UpdateLive(i,changed))page->errors|=256;
