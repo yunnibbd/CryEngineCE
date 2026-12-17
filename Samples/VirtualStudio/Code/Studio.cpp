@@ -8,6 +8,7 @@
 #include <CrySystem/ICryPlugin.h>
 #include <CrySystem/IConsole.h>
 #include <Cry3DEngine/I3DEngine.h>
+#include <Cry3DEngine/ITimeOfDay.h>
 #include <CryEntitySystem/IEntitySystem.h>
 #include <CryAnimation/ICryAnimation.h>
 #include <CryAnimation/IAttachment.h>
@@ -95,6 +96,12 @@ public:
 		m_pose = !m_capture || env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioPose") != nullptr;
 		m_trace = env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioTrace") != nullptr;
 		m_fixed = m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioFixedExposure") != nullptr;
+        if (m_trace)
+        {
+            const char* level=getenv("VS9_STAGE");
+            if(level && !strcmp(level,"testlevel"))m_location=1;
+            if(level && !strcmp(level,"airfield"))m_location=2;
+        }
 		if (!m_capture) m_link.Open();
 		env.pSystem->GetISystemEventDispatcher()->RegisterListener(this, "VirtualStudio");
 		EnableUpdate(EUpdateStep::MainUpdate, true);
@@ -103,7 +110,7 @@ public:
 		return true;
 	}
 
-	void OnSystemEvent(ESystemEvent event, UINT_PTR, UINT_PTR) override
+	void OnSystemEvent(ESystemEvent event, UINT_PTR wParam, UINT_PTR) override
 	{
 		if (event == ESYSTEM_EVENT_GAME_POST_INIT)
 		{
@@ -116,10 +123,12 @@ public:
 				gEnv->pConsole->ExecuteString("r_HDREyeAdaptationSpeed 50");
 				gEnv->pConsole->ExecuteString("r_HDRRangeAdaptationSpeed 50");
 			}
-			gEnv->pConsole->ExecuteString("map example s", false, true);
+			gEnv->pConsole->ExecuteString(m_location==1?"map testlevel s":m_location==2?"map multiplayer/airfield s":"map example s",false,true);
 		}
 		if (event == ESYSTEM_EVENT_FAST_SHUTDOWN && gEnv->pRenderer)
 			gEnv->pRenderer->FlushRTCommands(true, true, true);
+        if (event==ESYSTEM_EVENT_STATIC_DDGI_CHANGED && m_location)
+            CryLogAlways("[Studio] GI event %d",int(wParam));
 		if (event == ESYSTEM_EVENT_LEVEL_LOAD_END)
 		{
 			m_frame = 0;
@@ -130,6 +139,7 @@ public:
 			m_frame = -1;
 			ClearDetails();
             m_grade.Apply(nullptr);
+            m_portraitLights.Apply(nullptr);
             m_objects.clear();
             m_live.clear();
 			for (auto& actor : m_actors)
@@ -179,6 +189,27 @@ public:
 		{
 			const float xy = .5f * gEnv->p3DEngine->GetTerrainSize();
 			m_center = Vec3(xy - 28.f, xy + 25.f, gEnv->p3DEngine->GetTerrainZ(xy - 28.f, xy + 25.f) + .005f);
+            if(m_location)
+            {
+                float x=m_location==1?514.f:2186.f;
+                float y=m_location==1?506.f:1468.f;
+                m_center=Vec3(x,y,gEnv->p3DEngine->GetTerrainZ(x,y)+.005f);
+                auto set=[](const char* k,int v){if(auto* c=gEnv->pConsole->GetCVar(k))c->Set(v);};
+                const char* gi=getenv("VS9_GI");
+                bool probes=gi && !strcmp(gi,"ddgi");
+                bool direct=gi && !strcmp(gi,"direct");
+                if(auto* speed=gEnv->pConsole->GetCVar("e_TimeOfDaySpeed"))speed->Set(0.f);
+                set("e_svoTI_Apply",direct?0:1);
+                set("r_StaticDDGI",probes?1:0);
+                if(auto* tod=gEnv->p3DEngine->GetTimeOfDay())
+                {
+                    tod->SetTime(m_location==1?12.f:17.f,true);
+                    float ev[]={m_location==1?10.f:9.f,0.f,0.f};
+                    tod->GetVariables().SetVariableValue(ITimeOfDay::PARAM_HDR_EYEADAPTATION_EV_MIN,ev);
+                    tod->GetVariables().SetVariableValue(ITimeOfDay::PARAM_HDR_EYEADAPTATION_EV_MAX,ev);
+                    tod->Update(false,true);
+                }
+            }
 			CryLogAlways("[Studio] center %g %g %g", m_center.x, m_center.y, m_center.z);
 			Light("Key", Vec3(-1.8f, -2.2f, 2.4f), ColorF(3.0f, 2.78f, 2.55f, 1.f));
 			Light("Fill", Vec3(1.8f, -2.2f, 1.8f), ColorF(2.1f, 2.35f, 2.75f, 1.f));
@@ -199,6 +230,15 @@ public:
 		if (m_link.page && m_frame >= 2)
 		{
 			// Freeze a settled exposure for automated same-camera image comparisons.
+            if(m_location && (m_frame==145 || (m_frame%300)==0))
+            {
+                auto get=[](const char* k){auto* c=gEnv->pConsole->GetCVar(k);return c?c->GetIVal():-100;};
+                auto* tod=gEnv->p3DEngine->GetTimeOfDay();
+                ITimeOfDay::SVariableInfo low={},high={};
+                tod->GetVariables().GetVariableInfo(ITimeOfDay::PARAM_HDR_EYEADAPTATION_EV_MIN,low);
+                tod->GetVariables().GetVariableInfo(ITimeOfDay::PARAM_HDR_EYEADAPTATION_EV_MAX,high);
+                CryLogAlways("[Studio] Stage t %.3f EV %.3f %.3f DDGI %d SVO %d Apply %d",tod->GetTime(),low.fValue[0],high.fValue[0],get("r_StaticDDGI"),get("e_svoTI_Active"),get("e_svoTI_Apply"));
+            }
 			if (m_fixed && m_frame == 145)
 			{
 				gEnv->pConsole->ExecuteString("r_HDREyeAdaptationSpeed 0");
@@ -481,6 +521,7 @@ private:
 	bool m_far = false;
 	bool m_pose = false;
 	bool m_trace = false;
+    int m_location=0;
 	bool m_fixed = false;
 	float m_times[240] = {};
 	float m_gpu[240] = {};

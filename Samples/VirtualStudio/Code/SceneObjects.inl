@@ -2,6 +2,46 @@
 // import ID to a path. A scene file never supplies a native asset path.
     #include "MeshPlayback.inl"
     #include "LiveRig.inl"
+    // Screen-space passes are viewport-wide. Preserve the host's exact values
+    // across switching off, switching works and unloading a map.
+    struct PortraitLighting
+    {
+        int skin=-1,shadow=-1;
+        float length=0;
+        void Apply(const Parameters* scene)
+        {
+            bool sss=false,contact=false;
+            float feet=0;
+            if(scene)for(size_t i=0;i<scene->live.size();++i)
+            {
+                const auto& p=scene->live[i].profile;
+                if(!p.surface[0] || scene->actors[i].visible<.5f)continue;
+                sss|=p.channels[22]>.5f;
+                if(p.channels[23]>.5f){contact=true;feet=max(feet,p.channels[28]);}
+            }
+            auto assign=[](const char* key,int& saved,bool on)
+            {
+                if(!on && saved<0)return;
+                if(auto* v=gEnv->pConsole->GetCVar(key))
+                {
+                    if(saved<0)saved=v->GetIVal();
+                    int requested=on?max(saved,1):saved;
+                    if(requested!=v->GetIVal())v->Set(requested);
+                    if(!on)saved=-1;
+                }
+            };
+            assign("r_DeferredShadingSSS",skin,sss);
+            if(contact || shadow>=0)
+                if(auto* v=gEnv->pConsole->GetCVar("r_ShadowsScreenSpaceLength"))
+                {
+                    if(shadow<0)length=v->GetFVal();
+                    float wanted=contact?clamp_tpl(.036f*feet,0.f,.12f):length;
+                    if(v->GetFVal()!=wanted)v->Set(wanted);
+                }
+            assign("r_ShadowsScreenSpace",shadow,contact);
+        }
+    } m_portraitLights;
+
     struct SceneEntity
     {
         EntityId id=0;
@@ -99,6 +139,8 @@
                 if(auto ch=e->GetCharacter(0))ch->FinishAnimationComputations();
             gEnv->pEntitySystem->RemoveEntity(a.id);
         }
+        auto entry=m_live.find(int(i));
+        if(entry!=m_live.end() && entry->second.fill)gEnv->pEntitySystem->RemoveEntity(entry->second.fill);
         m_live.erase(int(i));
         a=Actor();
         m_link.result(int(i))=Link::Result();

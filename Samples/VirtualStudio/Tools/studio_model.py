@@ -231,6 +231,8 @@ class Runtime:
         self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
         self.output_step=1./output_rate if output_rate else 0.
+        from portrait_rig import Dynamics
+        self.dynamics=Dynamics()
         self.send(state)
         self.log = 'vs-desk-'+self.tag[-8:]+'.log'
         kw = {}
@@ -252,6 +254,7 @@ class Runtime:
         handles=getattr(s,'handles',())
         local=getattr(s,'local',False)
         nodes=(getattr(s,'world',None) or {}).get('nodes',{})
+        cursor=getattr(s,'cursor',None)
         s=resolve(s)
         camera=camera_view(s)
         # In sampled mode springs advance only when the capture counter changes.
@@ -276,7 +279,14 @@ class Runtime:
             bits=sum(1<<i for i,k in enumerate(BONES) if k in locks.get(who,()))
             payload.extend(struct.pack('<I455f',ident(who),flags,p['kit']+32*p['form'],
                                        *(p[k] for k in PERSON),*pack_actor(p),*(p[k] for k in RIG),bits&2047,bits>>11))
-            payload.extend(packet(nodes.get(who,{}).get('skeleton'),p,camera,nodes.get(who,{}).get('portrait')))
+            node=nodes.get(who,{})
+            cfg=node.get('portrait')
+            if cfg and cfg['enabled']:
+                from portrait_rig import direct_gaze
+                direct_gaze(s,who,actors,cfg)
+                p['_cursor']=cursor or 0.
+                p['_modes']=self.dynamics.values(who,p,cfg,cursor if cursor is not None else time.monotonic())
+            payload.extend(packet(node.get('skeleton'),p,camera,cfg))
         count=0
         for k,node in nodes.items():
             p=s[k]

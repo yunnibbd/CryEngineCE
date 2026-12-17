@@ -101,7 +101,7 @@ def rig_info(key):
     return info,pivots,parent,order,ids
 
 
-def solve(key,p,view=None):
+def solve(key,p,view=None,config=None):
     info,bind,parents,order,ids=rig_info(key)
     mapped=info['mapping']
     n=len(bind)
@@ -123,6 +123,17 @@ def solve(key,p,view=None):
         add('abdomen',9.*p['crouch'])
     add('abdomen2' if 'abdomen2' in mapped else 'chest',p['lean'],0,p['turn'])
     add('head',p['headTilt'],0,p['headYaw'])
+    if config and config['enabled']:
+        from portrait_rig import indices,look,face_values
+        bones=indices(info)
+        yaw,pitch,converge=look(p,config)
+        if config['switch']['eye'] and config['support']['bones']:
+            for eye,offset in [('leye',-converge),('reye',converge)]:
+                j=bones[eye]
+                rot[j]=rotate(-pitch,0.,yaw+offset)@rot[j]
+        if 'lowerjaw' in bones:
+            j=bones['lowerjaw']
+            rot[j]=rotate(9.*face_values(info,config,p)[0][0])@rot[j]
     drop=np.array([0,.11*p['crouch']+p['balance'],-.31*p['crouch']+.012*p['breath']])
     for i,d in enumerate(DIGITS):
         side=-1 if i<5 else 1
@@ -214,11 +225,15 @@ def morph_weights(info,p):
 def packet(key,p,view,config=None):
     if not key:return struct.pack('<32sIII',b'',0,0,0)
     info,_,_,_,ids=rig_info(key)
-    frame=solve(key,p,view)
+    frame=solve(key,p,view,config)
     morph=morph_weights(info,p)
-    mats=np.array([[p[f'mat/{i}/{k}'] for k in FIELDS] for i in range(len(info['materials']))],dtype='<f4')
+    mats=np.array([[p[f'mat/{i}/{k}'] for k in FIELDS]+[.028] for i in range(len(info['materials']))],dtype='<f4')
     extension=bytes(224)
     if config and config['enabled']:
+        from portrait_rig import face_values
+        extra=face_values(info,config,p)[1]
+        for j,m in enumerate(info['morphs']):
+            if m['name'] in extra:morph[j]=np.clip(morph[j]+extra[m['name']],m['min'],m['max'])
         from portrait import extension_bytes
         extension=extension_bytes(info,config,p,mats)
     return b''.join([struct.pack('<32sIII32I',key.encode('ascii'),len(frame),len(morph),len(mats),*ids),

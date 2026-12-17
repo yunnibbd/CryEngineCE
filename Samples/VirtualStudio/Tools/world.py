@@ -58,7 +58,7 @@ def volume(nodes,handles=0):
         if node.get('skeleton'):
             from rig_asset import load_asset
             info=load_asset(node['skeleton'])
-            live+=224+128+76*len(info['bones'])+4*len(info['morphs'])+28*len(info['materials'])
+            live+=224+128+76*len(info['bones'])+4*len(info['morphs'])+32*len(info['materials'])
     if 452+1868*count+live+128*(len(nodes)-count+handles)>SPLIT:
         raise ValueError('当前场景超出共享内存容量，请分成子场景')
 

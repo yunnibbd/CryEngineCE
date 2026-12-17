@@ -295,6 +295,7 @@ class Director:
         self.state.baked={}
 
     def sample_bakes(self,t,muted):
+        self.state.cursor=t
         from tracks import track_for
         self.state.baked={}
         for n,b in self.world['bakes'].items():

@@ -29,6 +29,13 @@ def memory(rt):
         return {k:round(getattr(usage,k)/1048576,2) for k in ('resident','private','peak')}
 
 
+def gpu_memory(pid):
+    # Query once outside of the timing interval. GPU memory counters are per process and adapter.
+    cmd=f"Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory | Where-Object Name -like 'pid_{pid}_*' | Select-Object Name,DedicatedUsage,SharedUsage | ConvertTo-Json -Compress"
+    p=subprocess.run(['powershell.exe','-NoProfile','-Command',cmd],creationflags=subprocess.CREATE_NO_WINDOW,capture_output=True)
+    return json.loads(p.stdout) if p.stdout.strip() and not p.returncode else None
+
+
 def performance(rt,d,cast,out):
     exe=Path(os.environ.get('VS9_PM','PresentMon.exe'))
     if exe.is_file():
@@ -60,6 +67,7 @@ def performance(rt,d,cast,out):
     m=dict(tick_hz=steps/elapsed,pose_hz=len(times)/elapsed,cpu_skin_ms=float(np.mean(np.array(times)[:,2])),
            p95_ack_ms=float(np.percentile(np.array(times)[:,1],95)),start_ms=t0*1000,end_ms=prev*1000,elapsed=elapsed,
            frames=steps,updates=len(times),memory_mib=memory(rt))
+    m['adapter']=gpu_memory(rt.proc.pid)
     atomic(out/'bench.json',m)
     np.savetxt(out/'ticks.csv',times,delimiter=',',header='qpc_ms,ack_ms,mesh_ms')
     print('measured',m,flush=True)

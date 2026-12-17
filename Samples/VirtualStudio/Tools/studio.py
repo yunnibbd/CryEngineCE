@@ -179,6 +179,10 @@ class Studio(Workshop,StageUI):
         for stamp in self.doc.selected_keys(self.chosen):
             x=8+w*float(stamp)/end
             t.create_polygon(x-5,17,x,12,x+5,17,x,22,fill='#fcc66a')
+        cfg=self.doc.nodes.get(self.active,{}).get('portrait',{})
+        for mark in cfg.get('marks',[]):
+            x=8+w*mark['time']/end
+            t.create_line(x,21,x,31,fill='#ff566f',width=2)
         for stamp,*_ in self.doc.data['events']:
             x=8+w*stamp/end
             t.create_line(x,4,x,10,fill='#ef8266',width=3)
@@ -208,10 +212,10 @@ class Studio(Workshop,StageUI):
         tabs={'人物':self.person,'细调':self.shape_editor,'姿态':self.pose,'场景':self.props,'镜头':self.camera,'灯光':self.lighting,
               '动作':self.animation,'物理':self.physics,'对白':self.dialogue,'资源':self.library,'层级':self.hierarchy,'骨骼':self.rig_panel,
               '抓取':self.simulation,'编排':self.arrangement,'逻辑':self.logic_panel,'装配':self.assembly,'塑形':self.sculpt,'影调':self.grading,
-              '互动':self.contact_panel,'导演':self.direct}
+              '互动':self.contact_panel,'导演':self.direct,'表情':self.expression_panel,'衣发':self.wardrobe_panel}
         for i in range(0,len(tabs),5):
             row(self.tabs,[(k,lambda k=k:self.switch(k),k==self.tab) for k in list(tabs)[i:i+5]])
-        if self.tab in ('人物','细调','姿态','动作','资源','物理','对白','骨骼','编排','装配','塑形','互动','导演'):
+        if self.tab in ('人物','细调','姿态','动作','资源','物理','对白','骨骼','编排','装配','塑形','互动','导演','表情','衣发'):
             self.actor_bar()
         self.bars=[]
         self.canvas=tk.Canvas(self.content,bg=BG,highlightthickness=0)
@@ -1127,6 +1131,10 @@ class Studio(Workshop,StageUI):
         width=max(1,self.track.winfo_width()-16)
         t=self.doc.data['duration']*(ev.x-8)/width
         marker=self.doc.nearest(t,self.chosen,tolerance=6*self.doc.data['duration']/width)
+        flags=self.doc.nodes.get(self.active,{}).get('portrait',{}).get('marks',[])
+        if flags and ev.y>=21:
+            nearest=min(flags,key=lambda m:abs(m['time']-t))
+            if abs(nearest['time']-t)<=6*self.doc.data['duration']/width:marker=nearest['time']
         self.seek(float(marker) if marker else t)
 
     def jump(self,d):

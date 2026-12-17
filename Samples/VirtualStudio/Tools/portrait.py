@@ -18,6 +18,19 @@ def digest(v):
     return hashlib.sha256(json.dumps(v,sort_keys=True,ensure_ascii=False,allow_nan=False).encode()).hexdigest()[:32]
 
 
+def decode(path):
+    # BC1/2/3 SRGB use the same block layout. Some DDS readers only accept
+    # UNORM headers. Preserve the bytes and the sRGB sampling semantics.
+    import io
+    path=Path(path)
+    if path.suffix.lower()=='.dds' and path.exists():
+        with path.open('rb') as f:
+            h=f.read(148)
+            if len(h)==148 and h[84:88]==b'DX10' and int.from_bytes(h[128:132],'little') in (72,75,78):
+                return Image.open(io.BytesIO(h[:128]+bytes([h[128]-1])+h[129:]+f.read()))
+    return Image.open(path)
+
+
 def archive_maps(inputs):
     result={}
     for k,q in inputs.items():
@@ -27,7 +40,7 @@ def archive_maps(inputs):
             src=Path(v['file'])
             if not src.is_absolute():src=DEST/src.name
             if not src.is_file():raise ValueError('找不到贴图 '+src.name)
-            with Image.open(src) as img:
+            with decode(src) as img:
                 if img.width*img.height>67108864:raise ValueError('贴图分辨率过大')
                 img=img.convert('RGBA')
                 img.thumbnail((2048,2048))
@@ -72,12 +85,12 @@ def build_pbr(base,maps,tag,i,color,rough,metal):
     dst=DEST/f'{tag}_{i}_pbr.dds'
     spec=DEST/f'{tag}_{i}_spec.dds'
     if not dst.exists() or not spec.exists():
-        try:img=Image.open(DEST/Path(base).name).convert('RGBA')
+        try:img=decode(DEST/Path(base).name).convert('RGBA')
         except (OSError,ValueError):img=Image.new('RGBA',(512,512),'white')
         def get(key,fallback):
             m=maps.get(key,{})
             if 'file' not in m:return np.float32(m.get('value',fallback))
-            src=Image.open(DEST/m['file']).convert('RGBA').resize(img.size)
+            src=decode(DEST/m['file']).convert('RGBA').resize(img.size)
             c=m.get('channel','R')
             if key=='spec' and c=='RGB':return np.asarray(src,'f')[:,:,:3]/255
             return np.asarray(src.getchannel(c if c in ('R','G','B','A') else 'R'),'f')[:,:,None]/255
@@ -106,8 +119,111 @@ def slots(info,config):
         yield i,kind,data,{**m.get('maps',{}),**data.get('maps',{})}
 
 
+def card_atlas(info,slot):
+    # Small, flat eye islands commonly use a face projection, not spherical UVs.
+    # Paint an analytic sclera, limbal ring, radial iris and pupil in those islands.
+    dest=DEST/(digest(['card9',info['id'],slot])+'_eye.dds')
+    if not dest.exists():
+        j=info['materials'][slot]['part']
+        with np.load(DEST/(info['id']+'.npz'),allow_pickle=False) as data:
+            rows=data[f'{j}_mat']==info['parts'][j]['slots'].index(slot)
+            uv=data[f'{j}_uv'][rows].reshape(-1,2)
+            pts=data[f'{j}_xyz'][data[f'{j}_tri'][rows].ravel()]
+        img=np.full((1024,1024,3),[218,209,200],dtype='u1')
+        for side in [-1,1]:
+            use=uv[pts[:,0]*side>0]
+            if len(use)<3:continue
+            low=use.min(0)
+            high=use.max(0)
+            if np.any(high-low<.0001):continue
+            center=(low+high)*512
+            width,height=(high-low)*1024
+            u,v=np.meshgrid(np.arange(1024),np.arange(1024))
+            x=(u-center[0])/(.212*width)
+            y=(v-center[1])/(.54*height)
+            r=np.hypot(x,y)
+            a=np.arctan2(x,y)
+            value=1+.11*np.sin(63*a+3*np.sin(r*4))+.056*np.sin(a*17)
+            value*=np.clip((1.01-r)*6,.31,1)*np.clip((r-.35)*8,.25,1)
+            color=np.clip(value[:,:,None]*np.array([86,56,38]),0,255)
+            img[r<1]=color[r<1]
+            img[((x+.31)**2+(y+.35)**2)<.014]=[240,237,229]
+        Image.fromarray(img).convert('RGBA').save(dest)
+    return 'objects/studio/imports/'+dest.name
+
+
+def fibre_gradient(src,data):
+    root=data.get('rootRGB',[1.,1.,1.])
+    tip=data.get('tipRGB',[1.,1.,1.])
+    if root==tip==[1.,1.,1.]:return src
+    target=DEST/(digest(['fibre',src,root,tip])+'_strand.dds')
+    if not target.exists():
+        texture=DEST/Path(src).name
+        img=decode(texture).convert('RGBA') if texture.is_file() else Image.new('RGBA',(32,256),'white')
+        a=np.array(img)
+        t=np.linspace(0.,1.,img.height,dtype='f')[:,None,None]
+        shade=np.clip((1.-t)*root+t*tip,0,3)**(1/2.2)
+        a[:,:,:3]=np.clip(a[:,:,:3]*shade,0,255)
+        Image.fromarray(a).save(target)
+    return 'objects/studio/imports/'+target.name
+
+
+def contact_map(src,info,cfg,index,kind):
+    # Local crease darkening from real surface proximity, packed into the UV atlas.
+    # This is a bind-pose term. Screen-space shadows handle moving contacts.
+    from rig_asset import kd
+    if kind not in ('face','hair','knit','cotton','denim','leather') or not cfg['switch']['contact']:return src
+    strength=cfg.get('contact',[1.]*4)[{'face':0,'hair':1}.get(kind,2)]
+    if not strength:return src
+    mat=info['materials'][index]
+    j=mat['part']
+    tag=digest(['crease2',src,info['id'],index,kind,strength,cfg['guides']])
+    file=DEST/(tag+'_crease.dds')
+    if not file.exists():
+        with np.load(DEST/(info['id']+'.npz'),allow_pickle=False) as raw:
+            group={'face':('hair',),'hair':('face','skin')}.get(kind,('face','skin','hair'))
+            other=[]
+            for k,role,_,_ in slots(info,cfg):
+                if role not in group:continue
+                q=info['materials'][k]['part']
+                select=raw[f'{q}_mat']==info['parts'][q]['slots'].index(k)
+                if select.any():other.append(raw[f'{q}_xyz'][np.unique(raw[f'{q}_tri'][select])])
+            if not other:return src
+            match=raw[f'{j}_mat']==info['parts'][j]['slots'].index(index)
+            if not match.any():return src
+            pos=raw[f'{j}_xyz'][raw[f'{j}_tri'][match].ravel()]
+            uv=raw[f'{j}_uv'][match].reshape(-1,2)
+        if kind in ('knit','cotton','denim','leather'):
+            neck=info['bones'][info['mapping']['neck']]['pivot'][2]
+            mask=abs(pos[:,2]-neck)<.145
+            if not mask.any():return src
+            pos,uv=pos[mask],uv[mask]
+        src_img=DEST/Path(src).name
+        try:img=decode(src_img).convert('RGBA') if src_img.exists() else Image.new('RGBA',(256,256),'white')
+        except (OSError,NotImplementedError):return src
+        if img.height>2048 or img.width>2048:return src
+        distance=kd(np.vstack(other)).query(pos,k=1)[0]
+        ao=np.exp(-(distance/.014)**2)
+        if ao.max()<.01:return src
+        from scipy.ndimage import gaussian_filter
+        u,v=np.clip(uv*256.,0,255).astype(int).T
+        attenuation=np.zeros((256,256),'f')
+        count=np.zeros_like(attenuation)
+        np.add.at(attenuation,(v,u),ao)
+        np.add.at(count,(v,u),1.)
+        density=gaussian_filter(attenuation,3.)/(gaussian_filter(count,3.)+.024)
+        light=np.uint8(255*np.clip(1.-strength*density*.16,.45,1.))
+        from PIL import ImageChops
+        scalar=Image.fromarray(light).resize(img.size,Image.Resampling.BILINEAR)
+        tone=Image.merge('RGB',(scalar,)*3)
+        shaded=ImageChops.multiply(img.convert('RGB'),tone)
+        shaded.putalpha(img.getchannel('A'))
+        shaded.save(file)
+    return 'objects/studio/imports/'+file.name
+
+
 def generate(info,conf):
-    tag=digest([info['id'],conf['switch'],conf['slots'],'material9-1'])
+    tag=digest([info['id'],{k:v for k,v in conf['switch'].items() if k!='fill'},conf['slots'],conf.get('contact'),conf.get('guides'),'material9-3'])
     sw=conf['switch']
     for i,kind,data,maps in slots(info,conf):
         file=DEST/f'{tag}_{i}.mtl'
@@ -120,7 +236,8 @@ def generate(info,conf):
         if 'file' in maps.get('base',{}):src=texture(maps['base'])
         rough=float(maps.get('rough',{}).get('value',BANDS.get(kind,(.6,0))[0]))
         metal=float(maps.get('metal',{}).get('value',0.))
-        src,spec=build_pbr(src,maps,tag,i,mat.get('Diffuse'),rough,metal)
+        conversion=digest(['cry9',src,maps,rough,metal])
+        src,spec=build_pbr(src,maps,conversion,0,mat.get('Diffuse'),rough,metal)
         images=dict(Diffuse=src)
         textures.clear()
         params={}
@@ -131,7 +248,9 @@ def generate(info,conf):
                           TranslucencyMultiplier=data.get('transmission',.055))
             images['Specular']='objects/studio/studio_skin_spec.dds'
             if sw['micro']:images['Bumpmap']='objects/studio/studio_skin_ddn.dds'
-        if kind=='iris' and sw['eye']:
+        if kind=='iris' and sw['eye'] and conf['support']['card'] and 'base' not in data.get('maps',{}):
+            images['Diffuse']=card_atlas(info,i)
+        elif kind=='iris' and sw['eye']:
             shader='Eye'
             params.update(IrisDepth=data.get('depth',.0018),CorneaRefraction=data.get('refraction',.009),
                           CorneaSmoothness=.91,IrisShadowing=1.3)
@@ -139,6 +258,8 @@ def generate(info,conf):
                           Heightmap='objects/studio/studio_iris_displ.dds')
         if kind=='hair' and sw['hair']:
             shader='Hair'
+            images['Diffuse']=fibre_gradient(src,data)
+            if data.get('order') is not None:mat.set('SortPrio',str(int(data['order'])))
             params.update(SecondaryHighlightWidth=data.get('highlight',1.65),ShiftVariation=.075,
                           DiffuseWrap=data.get('transmission',.48))
             images.update(Bumpmap='objects/studio/studio_wisp_ddn.dds',Detail='objects/studio/studio_flow_ddn.dds')
@@ -146,6 +267,7 @@ def generate(info,conf):
             if data.get('cutout') is not None:mat.set('AlphaTest',str(data['cutout']))
         if kind in ('knit','cotton','denim') and sw['cloth']:
             images.update(Bumpmap='objects/studio/studio_weave_ddn.dds')
+        images['Diffuse']=contact_map(images['Diffuse'],info,conf,i,kind)
         if spec:images['Specular']=spec
         if 'file' in maps.get('normal',{}):images['Bumpmap']=texture(maps['normal'])
         mat.set('Shader',shader)
@@ -171,6 +293,8 @@ def configure(doc,n,enabled=True,slot=None,edits=None,switch=None,**settings):
             if 'maps' in edits:data.setdefault('maps',{}).update(archive_maps(edits.pop('maps')))
             data.update(edits)
     if enabled:
+        from portrait_rig import prepare
+        prepare(info,config)
         config['surface']=generate(info,config)
     else:config.update(surface='',guides='')
     validate(dict(skeleton=info['id'],portrait=config))
@@ -193,7 +317,7 @@ def dependencies(node):
     validate(node)
     if not cfg['enabled']:return []
     info=load_asset(node['skeleton'])
-    names=[]
+    names=['imports/'+cfg['guides']+'.v9g'] if cfg.get('guides') else []
     for i,kind,data,maps in slots(info,cfg):
         names.append(f"imports/{cfg['surface']}_{i}.mtl")
         for v in maps.values():
@@ -208,6 +332,10 @@ def extension_bytes(info,cfg,p,mats):
             group={'face':'skin','skin':'skin','lip':'skin','iris':'eye','cornea':'eye','hair':'hair'}.get(kind,'cloth')
             if not cfg['switch'][group]:continue
             rough,spec=BANDS[kind]
+            mats[i,7]=data.get('highlightStrength',spec)
+            if kind in ('skin','face') and cfg['switch']['skin'] and cfg['support']['card']:
+                mats[i,1:4]*=([1.01,.87,.82] if kind=='face' else [.92,1.08,1.22])
             mats[i,4]=np.clip(mats[i,4]-.6+maps.get('rough',{}).get('value',rough),.02,.99)
             mats[i,5]=max(mats[i,5],maps.get('metal',{}).get('value',0))
-    return struct.pack('<32s32s40f',cfg['surface'].encode(),cfg.get('guides','').encode(),*([0.]*40))
+    from portrait_rig import channels
+    return struct.pack('<32s32s40f',cfg['surface'].encode(),cfg.get('guides','').encode(),*channels(info,cfg,p))

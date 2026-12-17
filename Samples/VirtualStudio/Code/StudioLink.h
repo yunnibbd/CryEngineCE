@@ -63,7 +63,7 @@ struct Parameters : Globals
         }
         Vec3 Apply(const Vec3& p) const {return Rotate(p)+Vec3(rows[0][3],rows[1][3],rows[2][3]);}
     };
-    struct SkinMaterial {float show,r,g,b,roughness,metal,glow;};
+    struct SkinMaterial {float show,r,g,b,roughness,metal,glow,spec;};
     struct Profile
     {
         char surface[32]={},guides[32]={};

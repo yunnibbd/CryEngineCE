@@ -42,7 +42,7 @@ def verify(names, base=ASSETS):
         name = name.replace('\\','/')
         if name.lower().startswith('%engine%/'):return
         name = name.removeprefix('objects/studio/')
-        if not re.fullmatch(r'(?:imports/)?[a-zA-Z0-9_-]+\.(?:cdf|mtl|cgf|chr|skin|dds|json|vsm|vsa|vsr|npz)',name):
+        if not re.fullmatch(r'(?:imports/)?[a-zA-Z0-9_-]+\.(?:cdf|mtl|cgf|chr|skin|dds|json|vsm|vsa|vsr|v9g|npz)',name):
             raise ValueError('无效本机资源引用  '+parent+' → '+name)
         if name in checked:return
         checked.add(name)
@@ -50,6 +50,13 @@ def verify(names, base=ASSETS):
         if file.parent not in (base,base/'imports') or not file.is_file() or not file.stat().st_size:
             errors.append(parent+' → '+name)
             return
+        if file.suffix=='.v9g':
+            import struct
+            with file.open('rb') as fh:header=fh.read(12)
+            if len(header)!=12:raise ValueError('近景引导数据不完整')
+            magic,n,m=struct.unpack('<4sII',header)
+            if magic!=b'VSG9' or n>2000000 or m>16000000 or file.stat().st_size!=12+n+20*m:
+                raise ValueError('近景引导数据损坏 '+name)
         if file.suffix=='.vsa':
             import struct
             with file.open('rb') as fh:header=fh.read(12)

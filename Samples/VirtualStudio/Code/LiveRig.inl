@@ -1,9 +1,9 @@
 // A studio-only, authoring-time CPU skin. One stream per material/UV batch,
 // sharing the original influence table and sparse shapes across all seams.
-    static void Paint(IMaterial* mat,Vec3 tint,float rough,float metal,float glow)
+    static void Paint(IMaterial* mat,Vec3 tint,float rough,float metal,float glow,float dielectric=.028f)
     {
         if(!mat)return;
-        Vec3 spec=Vec3(.028f)*(1.f-metal)+tint*metal;
+        Vec3 spec=Vec3(dielectric)*(1.f-metal)+tint*metal;
         Vec3 emissive=tint*glow;
         float smooth=255.f*(1.f-rough);
         mat->SetGetMaterialParamVec3("diffuse",tint,false);
@@ -33,11 +33,13 @@
         std::vector<Vertex> rest,deformed;
         std::vector<Vec3> shaped;
         std::vector<Influence> weights;
-        std::vector<Delta> deltas;
+        std::vector<Delta> deltas,correctives;
+        std::vector<unsigned char> region;
         std::vector<Page> pages;
         std::vector<_smart_ptr<IMaterial>> materials;
         std::vector<Parameters::SkinMaterial> dyes;
         unsigned triangles=0,sample=0;
+        EntityId fill=0;
         static SMeshTangents FrameFor(Vec3 n)
         {
             n=n.GetNormalizedSafe(Vec3(0,0,1));
@@ -150,7 +152,23 @@
                     if(fabsf(sum-1.f)>.001f)return false;
                 }
             }
-            return !left;
+            if(left)return false;
+            if(actor.profile.guides[0])
+            {
+                path.Format("objects/studio/imports/%.32s.v9g",actor.profile.guides);
+                file=fs->FOpen(path.c_str(),"rb");
+                if(!file)return false;
+                Close guide{fs,file};
+                left=fs->FGetSize(file);
+                unsigned header[3];
+                if(!read(header,sizeof(header)) || header[0]!=0x39475356 || header[1]!=rest.size() ||
+                   header[2]>16000000 || !load(region,header[1]) || !load(correctives,header[2]) || left)return false;
+                for(auto id:region)if(id>5)return false;
+                for(const auto& d:correctives)
+                    if(!(d.vertex>=0 && d.vertex<h[1] && d.shape>=0 && d.shape<16) ||
+                        !d.d.IsValid() || d.d.GetLengthSquared()>.04f)return false;
+            }
+            return true;
         }
 
         // Accumulate the current UV derivatives only within a seam and parity group.
@@ -198,7 +216,7 @@
             {
                 const auto& m=actor.materials[i];
                 if(i>=dyes.size()||memcmp(&m,&dyes[i],sizeof(m)))
-                    Paint(materials[i],Vec3(m.r,m.g,m.b),m.roughness,m.metal,m.glow);
+                    Paint(materials[i],Vec3(m.r,m.g,m.b),m.roughness,m.metal,m.glow,m.spec);
             }
             dyes=actor.materials;
             for(size_t i=0;i<rest.size();++i)
@@ -207,6 +225,9 @@
                 deformed[i].p=deformed[i].n=ZERO;
             }
             for(auto& d:deltas)shaped[unsigned(d.vertex)]+=d.d*actor.morph[unsigned(d.shape)];
+            const float* driver=actor.profile.channels;
+            for(const auto& d:correctives)
+                shaped[unsigned(d.vertex)]+=d.d*driver[unsigned(d.shape)];
             for(auto& w:weights)
             {
                 unsigned v=unsigned(w.vertex);
@@ -246,6 +267,8 @@
                         float length=drift.GetLength();
                         if(length>.002f)x+=drift*((length-.002f)/length);
                     }
+                    if(!region.empty() && region[p.garment]==2)
+                        x+=normal*(.0025f*driver[9]);
                     float depth=gap-(x-anchor).Dot(normal);
                     if(depth<=0 || normal.GetLengthSquared()<.5f)continue;
                     float move=min(depth,.026f);
@@ -258,6 +281,8 @@
             float largest=0;
             for(size_t i=0;i<deformed.size();++i)
             {
+                if(!region.empty() && region[i])
+                    deformed[i].p+=deformed[i].n*clamp_tpl(driver[15+region[i]]*.001f,-.008f,.020f);
                 if(!deformed[i].p.IsValid())return false;
                 largest=max(largest,(deformed[i].p-rest[i].p).GetLengthSquared());
             }
@@ -358,5 +383,27 @@
         entity->Hide(p.visible<.5f);
         entity->SetPosRotScale(m_center+Vec3(p.x,p.y,m_link.data.rigs[i].z),
             Quat::CreateRotationZ(DEG2RAD(p.angle)),Vec3(p.size));
+        EntityId& fill=m_live[i].fill;
+        const bool enabled=p.visible>.5f && src.profile.channels[24]>.5f;
+        if(enabled && !fill)
+        {
+            SEntitySpawnParams lightParams;
+            lightParams.pClass=es->GetClassRegistry()->GetDefaultClass();
+            lightParams.sName="Portrait bounce card";
+            if(auto* lamp=es->SpawnEntity(lightParams))
+            {
+                SRenderLight light;
+                light.m_Flags=DLF_DEFERRED_LIGHT|DLF_POINT;
+                light.SetLightColor(ColorF(.54f,.49f,.44f,1.f));
+                light.SetRadius(2.25f,.46f);
+                lamp->LoadLight(-1,&light);
+                fill=lamp->GetId();
+            }
+        }
+        if(fill)if(auto* lamp=es->GetEntity(fill))
+        {
+            lamp->Hide(!enabled);
+            if(enabled)lamp->SetPos(entity->GetWorldTM().TransformPoint(Vec3(-.44f,-.97f,1.64f)));
+        }
         return p.visible<.5f || m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.result(i),m_center);
     }

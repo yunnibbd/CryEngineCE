@@ -1,0 +1,1091 @@
+{
+ "geometry": {
+  "v8": {
+   "Joy": {
+    "original": {
+     "count": 34,
+     "peaks": {
+      "outer": 0,
+      "liner": 26,
+      "non_adjacent_outer": 0,
+      "non_adjacent_liner": 1,
+      "sewn": 26
+     },
+     "flagged_frames": 7,
+     "exposed_centres": 1
+    },
+    "continuous": {
+     "count": 192,
+     "peaks": {
+      "outer": 0,
+      "liner": 29,
+      "non_adjacent_outer": 0,
+      "non_adjacent_liner": 1,
+      "sewn": 29
+     },
+     "flagged_frames": 46,
+     "exposed_centres": 9
+    }
+   },
+   "A01": {
+    "original": {
+     "count": 34,
+     "peaks": {
+      "coat": 0,
+      "dress": 0,
+      "tights": 0,
+      "coat_dress": 0
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    },
+    "continuous": {
+     "count": 192,
+     "peaks": {
+      "coat": 0,
+      "dress": 0,
+      "tights": 0,
+      "coat_dress": 0
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    }
+   },
+   "Studio": {
+    "original": {
+     "count": 34,
+     "peaks": {
+      "shirt": 4,
+      "jeans": 440,
+      "drawn_shirt": 4,
+      "drawn_jeans": 0,
+      "shirt_jeans": 0,
+      "nodraw_jeans": 440
+     },
+     "flagged_frames": 2,
+     "exposed_centres": 0
+    },
+    "continuous": {
+     "count": 192,
+     "peaks": {
+      "shirt": 4,
+      "jeans": 444,
+      "drawn_shirt": 4,
+      "drawn_jeans": 0,
+      "shirt_jeans": 0,
+      "nodraw_jeans": 444
+     },
+     "flagged_frames": 17,
+     "exposed_centres": 0
+    }
+   }
+  },
+  "on": {
+   "Joy": {
+    "original": {
+     "count": 34,
+     "peaks": {
+      "outer": 0,
+      "liner": 29,
+      "non_adjacent_outer": 0,
+      "non_adjacent_liner": 0,
+      "sewn": 29
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    },
+    "continuous": {
+     "count": 192,
+     "peaks": {
+      "outer": 0,
+      "liner": 29,
+      "non_adjacent_outer": 0,
+      "non_adjacent_liner": 0,
+      "sewn": 29
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    }
+   },
+   "A01": {
+    "original": {
+     "count": 34,
+     "peaks": {
+      "coat": 0,
+      "dress": 0,
+      "tights": 0,
+      "coat_dress": 0
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    },
+    "continuous": {
+     "count": 192,
+     "peaks": {
+      "coat": 0,
+      "dress": 0,
+      "tights": 0,
+      "coat_dress": 0
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    }
+   },
+   "Studio": {
+    "original": {
+     "count": 34,
+     "peaks": {
+      "shirt": 0,
+      "jeans": 440,
+      "drawn_shirt": 0,
+      "drawn_jeans": 0,
+      "shirt_jeans": 0,
+      "nodraw_jeans": 440
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    },
+    "continuous": {
+     "count": 192,
+     "peaks": {
+      "shirt": 0,
+      "jeans": 444,
+      "drawn_shirt": 0,
+      "drawn_jeans": 0,
+      "shirt_jeans": 0,
+      "nodraw_jeans": 444
+     },
+     "flagged_frames": 0,
+     "exposed_centres": 0
+    }
+   }
+  }
+ },
+ "portrait": {
+  "Joy-front-front.jpg": {
+   "v8": {
+    "y": 100.135,
+    "low": 37.602,
+    "high": 157.234,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 100.135,
+    "low": 37.602,
+    "high": 157.234,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 73.974,
+    "low": 4.068,
+    "high": 158.457,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.1696
+  },
+  "Joy-front-threequarter.jpg": {
+   "v8": {
+    "y": 65.481,
+    "low": 6.778,
+    "high": 137.958,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 65.481,
+    "low": 6.778,
+    "high": 137.958,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 51.134,
+    "low": 3.778,
+    "high": 137.026,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.2104
+  },
+  "Joy-front-profile.jpg": {
+   "v8": {
+    "y": 37.223,
+    "low": 6.068,
+    "high": 77.494,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 37.223,
+    "low": 6.068,
+    "high": 77.494,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 30.961,
+    "low": 2.778,
+    "high": 76.765,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 2.2632
+  },
+  "Joy-front-neck.jpg": {
+   "v8": {
+    "y": 148.854,
+    "low": 72.074,
+    "high": 192.685,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 148.854,
+    "low": 72.074,
+    "high": 192.685,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 153.861,
+    "low": 72.906,
+    "high": 196.685,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.3229
+  },
+  "Joy-side-front.jpg": {
+   "v8": {
+    "y": 91.222,
+    "low": 31.93,
+    "high": 154.511,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 91.222,
+    "low": 31.93,
+    "high": 154.511,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 66.623,
+    "low": 3.068,
+    "high": 155.235,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.0167
+  },
+  "Joy-side-threequarter.jpg": {
+   "v8": {
+    "y": 56.069,
+    "low": 5.068,
+    "high": 121.737,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 56.069,
+    "low": 5.068,
+    "high": 121.737,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 42.927,
+    "low": 2.818,
+    "high": 119.532,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.1227
+  },
+  "Joy-side-profile.jpg": {
+   "v8": {
+    "y": 35.251,
+    "low": 5.778,
+    "high": 68.368,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 35.251,
+    "low": 5.778,
+    "high": 68.368,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 28.88,
+    "low": 2.778,
+    "high": 66.997,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 2.2873
+  },
+  "Joy-side-neck.jpg": {
+   "v8": {
+    "y": 138.962,
+    "low": 57.644,
+    "high": 187.46,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 138.962,
+    "low": 57.644,
+    "high": 187.46,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 143.902,
+    "low": 57.069,
+    "high": 191.822,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.3316
+  },
+  "Joy-back-front.jpg": {
+   "v8": {
+    "y": 85.931,
+    "low": 28.879,
+    "high": 146.72,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 85.931,
+    "low": 28.879,
+    "high": 146.72,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 61.59,
+    "low": 2.497,
+    "high": 146.72,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.1407
+  },
+  "Joy-back-threequarter.jpg": {
+   "v8": {
+    "y": 59.773,
+    "low": 8.846,
+    "high": 121.877,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 59.773,
+    "low": 8.846,
+    "high": 121.877,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 44.66,
+    "low": 3.068,
+    "high": 119.38,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.3548
+  },
+  "Joy-back-profile.jpg": {
+   "v8": {
+    "y": 44.124,
+    "low": 7.778,
+    "high": 101.128,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 44.124,
+    "low": 7.778,
+    "high": 101.128,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 37.078,
+    "low": 4.634,
+    "high": 104.128,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 2.4214
+  },
+  "Joy-back-neck.jpg": {
+   "v8": {
+    "y": 136.662,
+    "low": 55.567,
+    "high": 185.46,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 136.662,
+    "low": 55.567,
+    "high": 185.46,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 141.542,
+    "low": 53.997,
+    "high": 189.818,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.5121
+  },
+  "A01-front-front.jpg": {
+   "v8": {
+    "y": 106.48,
+    "low": 44.597,
+    "high": 170.779,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 106.48,
+    "low": 44.597,
+    "high": 170.779,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 100.906,
+    "low": 41.236,
+    "high": 168.407,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.1268
+  },
+  "A01-front-threequarter.jpg": {
+   "v8": {
+    "y": 78.777,
+    "low": 27.408,
+    "high": 164.06,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 78.777,
+    "low": 27.408,
+    "high": 164.06,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 85.722,
+    "low": 37.104,
+    "high": 162.186,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.9684
+  },
+  "A01-front-profile.jpg": {
+   "v8": {
+    "y": 37.75,
+    "low": 15.271,
+    "high": 91.02,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 37.75,
+    "low": 15.271,
+    "high": 91.02,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 48.035,
+    "low": 17.774,
+    "high": 96.225,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.2096
+  },
+  "A01-front-neck.jpg": {
+   "v8": {
+    "y": 133.216,
+    "low": 79.419,
+    "high": 167.41,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 133.216,
+    "low": 79.419,
+    "high": 167.41,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 136.854,
+    "low": 82.902,
+    "high": 163.188,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 7.52
+  },
+  "A01-side-front.jpg": {
+   "v8": {
+    "y": 96.3,
+    "low": 35.589,
+    "high": 161.634,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 96.3,
+    "low": 35.589,
+    "high": 161.634,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 89.194,
+    "low": 31.776,
+    "high": 159.331,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.237
+  },
+  "A01-side-threequarter.jpg": {
+   "v8": {
+    "y": 66.257,
+    "low": 23.182,
+    "high": 153.485,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 66.257,
+    "low": 23.182,
+    "high": 153.485,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 74.346,
+    "low": 29.114,
+    "high": 151.318,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.4042
+  },
+  "A01-side-profile.jpg": {
+   "v8": {
+    "y": 33.698,
+    "low": 15.055,
+    "high": 88.354,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 33.698,
+    "low": 15.055,
+    "high": 88.354,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 43.213,
+    "low": 16.905,
+    "high": 89.277,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.3522
+  },
+  "A01-side-neck.jpg": {
+   "v8": {
+    "y": 127.584,
+    "low": 66.542,
+    "high": 162.763,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 127.584,
+    "low": 66.542,
+    "high": 162.763,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 131.135,
+    "low": 66.563,
+    "high": 157.899,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 8.057
+  },
+  "A01-back-front.jpg": {
+   "v8": {
+    "y": 91.763,
+    "low": 34.708,
+    "high": 159.06,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 91.763,
+    "low": 34.708,
+    "high": 159.06,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 84.211,
+    "low": 27.608,
+    "high": 156.897,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.3315
+  },
+  "A01-back-threequarter.jpg": {
+   "v8": {
+    "y": 66.261,
+    "low": 24.186,
+    "high": 151.697,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 66.261,
+    "low": 24.186,
+    "high": 151.697,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 74.196,
+    "low": 30.534,
+    "high": 149.535,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 4.5808
+  },
+  "A01-back-profile.jpg": {
+   "v8": {
+    "y": 42.831,
+    "low": 21.774,
+    "high": 89.852,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 42.831,
+    "low": 21.774,
+    "high": 89.852,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 51.634,
+    "low": 26.764,
+    "high": 94.188,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 3.4949
+  },
+  "A01-back-neck.jpg": {
+   "v8": {
+    "y": 125.959,
+    "low": 65.544,
+    "high": 162.044,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 125.959,
+    "low": 65.544,
+    "high": 162.044,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 129.047,
+    "low": 65.341,
+    "high": 157.044,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 8.1311
+  },
+  "Studio-front-front.jpg": {
+   "v8": {
+    "y": 66.886,
+    "low": 14.66,
+    "high": 131.659,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 66.886,
+    "low": 14.66,
+    "high": 131.659,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 92.769,
+    "low": 18.41,
+    "high": 174.993,
+    "clip": 0.0
+   },
+   "off_mae": 0.0001,
+   "on_mae": 7.5298
+  },
+  "Studio-front-threequarter.jpg": {
+   "v8": {
+    "y": 29.474,
+    "low": 5.556,
+    "high": 106.668,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 29.474,
+    "low": 5.556,
+    "high": 106.668,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 57.007,
+    "low": 17.109,
+    "high": 146.392,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 6.6194
+  },
+  "Studio-front-profile.jpg": {
+   "v8": {
+    "y": 14.334,
+    "low": 3.778,
+    "high": 36.625,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 14.334,
+    "low": 3.778,
+    "high": 36.625,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 33.691,
+    "low": 8.678,
+    "high": 66.404,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 5.2074
+  },
+  "Studio-front-neck.jpg": {
+   "v8": {
+    "y": 74.045,
+    "low": 12.054,
+    "high": 146.167,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 74.045,
+    "low": 12.054,
+    "high": 146.167,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 82.786,
+    "low": 18.114,
+    "high": 149.738,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 14.017
+  },
+  "Studio-side-front.jpg": {
+   "v8": {
+    "y": 61.567,
+    "low": 11.972,
+    "high": 129.529,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 61.567,
+    "low": 11.972,
+    "high": 129.529,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 84.015,
+    "low": 13.453,
+    "high": 172.574,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 7.2811
+  },
+  "Studio-side-threequarter.jpg": {
+   "v8": {
+    "y": 24.238,
+    "low": 4.491,
+    "high": 92.585,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 24.238,
+    "low": 4.491,
+    "high": 92.585,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 47.302,
+    "low": 10.186,
+    "high": 128.207,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 6.2847
+  },
+  "Studio-side-profile.jpg": {
+   "v8": {
+    "y": 11.998,
+    "low": 3.068,
+    "high": 32.892,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 11.998,
+    "low": 3.068,
+    "high": 32.892,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 28.938,
+    "low": 6.591,
+    "high": 60.666,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 5.0847
+  },
+  "Studio-side-neck.jpg": {
+   "v8": {
+    "y": 69.724,
+    "low": 9.181,
+    "high": 142.167,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 69.724,
+    "low": 9.181,
+    "high": 142.167,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 77.312,
+    "low": 13.114,
+    "high": 145.235,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 13.5212
+  },
+  "Studio-back-front.jpg": {
+   "v8": {
+    "y": 56.87,
+    "low": 11.618,
+    "high": 120.587,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 56.87,
+    "low": 11.618,
+    "high": 120.587,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 76.778,
+    "low": 9.538,
+    "high": 163.06,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 7.3702
+  },
+  "Studio-back-threequarter.jpg": {
+   "v8": {
+    "y": 24.901,
+    "low": 4.778,
+    "high": 91.397,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 24.901,
+    "low": 4.778,
+    "high": 91.397,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 48.08,
+    "low": 10.684,
+    "high": 127.778,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 6.3753
+  },
+  "Studio-back-profile.jpg": {
+   "v8": {
+    "y": 13.901,
+    "low": 3.778,
+    "high": 34.476,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 13.901,
+    "low": 3.778,
+    "high": 34.476,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 34.003,
+    "low": 9.733,
+    "high": 65.404,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 5.4109
+  },
+  "Studio-back-neck.jpg": {
+   "v8": {
+    "y": 67.872,
+    "low": 10.552,
+    "high": 139.738,
+    "clip": 0.0
+   },
+   "off": {
+    "y": 67.872,
+    "low": 10.552,
+    "high": 139.738,
+    "clip": 0.0
+   },
+   "on": {
+    "y": 74.407,
+    "low": 11.476,
+    "high": 142.304,
+    "clip": 0.0
+   },
+   "off_mae": 0.0,
+   "on_mae": 13.894
+  }
+ },
+ "expressions": {
+  "Joy": {
+   "native": [],
+   "support": {
+    "card": false,
+    "eyes": 3346,
+    "bones": false,
+    "mouth": 1037,
+    "hair": 5174,
+    "cloth": 0,
+    "soft": 6269,
+    "sewn": 2,
+    "pins": 0,
+    "anchors": 6950
+   },
+   "tests": {
+    "blink": 22.21842,
+    "smile": 7.73187,
+    "AA": 9.46273,
+    "EH": 5.51588,
+    "ER": 3.639,
+    "F": 2.48823,
+    "IH": 2.5803,
+    "IY": 3.92203,
+    "K": 5.44662,
+    "L": 4.14713,
+    "OW": 7.55054,
+    "S": 2.54596,
+    "T": 1.79175,
+    "TH": 2.17024,
+    "UW": 7.21838,
+    "W": 6.42588,
+    "M": 0.81823,
+    "SH": 3.30261,
+    "target0": 1.11328,
+    "target1": 0.0,
+    "target2": 25.17582,
+    "reset": 0.0,
+    "pause": 0.0,
+    "scrub": 0.0
+   }
+  },
+  "A01": {
+   "native": [],
+   "support": {
+    "card": true,
+    "eyes": 98,
+    "bones": false,
+    "mouth": 209,
+    "hair": 18256,
+    "cloth": 42407,
+    "soft": 27572,
+    "sewn": 0,
+    "pins": 33584,
+    "anchors": 76551
+   },
+   "tests": {
+    "blink": 11.16097,
+    "smile": 7.7802,
+    "AA": 9.82654,
+    "EH": 5.66929,
+    "ER": 3.72866,
+    "F": 2.48858,
+    "IH": 2.85271,
+    "IY": 4.2943,
+    "K": 5.65943,
+    "L": 4.30036,
+    "OW": 7.80867,
+    "S": 2.67743,
+    "T": 1.81655,
+    "TH": 2.2275,
+    "UW": 7.54405,
+    "W": 6.64216,
+    "M": 0.84038,
+    "SH": 3.34559,
+    "target0": 1.11328,
+    "target1": 0.0,
+    "target2": 17.86761,
+    "reset": 0.0,
+    "pause": 0.0,
+    "scrub": 0.0
+   }
+  },
+  "Studio": {
+   "native": [
+    "PHMMouthSmile",
+    "PHMEyesClosedL",
+    "PHMEyesClosedR",
+    "PHMFaceSquareL",
+    "PHMFaceSquareR",
+    "FBMHeavy",
+    "PBMWaistWidth"
+   ],
+   "support": {
+    "card": false,
+    "eyes": 690,
+    "bones": true,
+    "mouth": 1775,
+    "hair": 40104,
+    "cloth": 6820,
+    "soft": 14744,
+    "sewn": 0,
+    "pins": 19344,
+    "anchors": 27210
+   },
+   "tests": {
+    "blink": 11.80879,
+    "smile": 10.67778,
+    "AA": 23.39464,
+    "EH": 12.90283,
+    "ER": 8.06278,
+    "F": 2.48735,
+    "IH": 5.17254,
+    "IY": 4.69933,
+    "K": 13.53622,
+    "L": 10.27443,
+    "OW": 15.55004,
+    "S": 2.85754,
+    "T": 3.05803,
+    "TH": 4.92891,
+    "UW": 8.1048,
+    "W": 6.72384,
+    "M": 1.4136,
+    "SH": 4.24574,
+    "target0": 5.09377,
+    "target1": 0.0424,
+    "target2": 21.59305,
+    "reset": 0.0,
+    "pause": 0.0,
+    "scrub": 0.0
+   }
+  }
+ }
+}
