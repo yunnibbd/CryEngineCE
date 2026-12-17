@@ -17,7 +17,7 @@ std::atomic<uint32> levelRevision{0};
 
 void CPathTracingStage::RegisterCVars()
 {
-    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Progressive still preview: 0 raster, 1 automatic DXR/CPU, 2 CPU, 3 require DXR 1.1.");
+    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Progressive still preview: 0 raster, 1 automatic GPU/CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan Ray Query.");
     REGISTER_CVAR3("r_PathTracingWidth", ptWidth, 640, VF_NULL, "Preview width in pixels. Zero uses the viewport width.");
     REGISTER_CVAR3("r_PathTracingSamples", ptSamples, 16, VF_NULL, "Samples per pixel (1-4096).");
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
@@ -447,7 +447,7 @@ bool CPathTracingStage::Retire()
 CTexture* CPathTracingStage::Execute(CRenderView& view)
 {
     using namespace CryPathTracing;
-    if (ptMode <= 0 || ptMode > 3)
+    if (ptMode <= 0 || ptMode > 4)
     {
         if (m_mode) CryLogAlways("[PathTracing] Off. Raster restored.");
         m_mode = 0;
@@ -510,7 +510,13 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
             m_failed = true;
             return nullptr;
         }
-        m_tracer = CreatePathTracer(m_mode == 1 ? Backend::Auto : m_mode == 2 ? Backend::CPU : Backend::DXR);
+#if CRY_RENDERER_VULKAN
+        const Backend automatic = Backend::VulkanAuto;
+#else
+        const Backend automatic = Backend::Auto;
+#endif
+        m_tracer = CreatePathTracer(m_mode == 1 ? automatic : m_mode == 2 ? Backend::CPU :
+                                    m_mode == 3 ? Backend::DXR : Backend::Vulkan);
         if (!m_tracer->Start(std::move(shot.scene), cfg))
         {
             CryLogAlways("[PathTracing] Snapshot rejected. Retaining raster.");
@@ -528,8 +534,12 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
         if (device == Device::NoDXR || device == Device::DXRError)
             CryLogAlways("[PathTracing] %s. %s", device == Device::NoDXR ? "DXR 1.1 unavailable" : "DXR execution failed",
                          m_mode == 1 ? "CPU fallback" : "DXR required, retaining raster");
+        else if (device == Device::NoVulkan || device == Device::VulkanError)
+            CryLogAlways("[PathTracing] %s. %s", device == Device::NoVulkan ? "Vulkan Ray Query unavailable" : "Vulkan execution failed",
+                         m_mode == 1 ? "CPU fallback" : "Vulkan required, retaining raster");
         else
-            CryLogAlways("[PathTracing] Device %s", device == Device::DXR ? "DXR 1.1" : "CPU");
+            CryLogAlways("[PathTracing] Device %s", device == Device::DXR ? "DXR 1.1" :
+                         device == Device::Vulkan ? "Vulkan Ray Query" : "CPU");
     }
     const uint32 previous = m_image.samples;
     if (!m_tracer->Poll(m_image))

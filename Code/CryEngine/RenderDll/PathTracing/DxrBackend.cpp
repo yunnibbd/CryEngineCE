@@ -1,6 +1,7 @@
 // D3D12 is loaded only when a Windows client requests GPU tracing. The
 // renderer can keep its original D3D11/D3D12 display device and swap chain.
 #include "DxrBackend.h"
+#include "GpuScene.h"
 #define NOMINMAX
 #include <windows.h>
 #include <dxgi1_4.h>
@@ -19,24 +20,7 @@ using Microsoft::WRL::ComPtr;
 using Resource = ComPtr<ID3D12Resource>;
 using U = uint32_t;
 using Size = uint64_t;
-struct GpuMaterial
-{
-    Float3 base; float roughness;
-    Float3 emission; float metal;
-    float specular, opacity, cutoff; U surface;
-    U offset, width, height, linearColour;
-};
-struct Constants
-{
-    Float3 eye; float scale;
-    Float3 forward; U width;
-    Float3 right; U height;
-    Float3 up; U pass;
-    Float3 sky; U bounces;
-    U lightCount, seed; float gain; U firstRow;
-};
-static_assert(sizeof(GpuMaterial) == 64 && sizeof(Constants) == 96 && sizeof(AreaLight) == 28);
-static_assert(sizeof(Vertex) == 32 && sizeof(Triangle) == 16 && offsetof(Vertex, position) == 0);
+using GpuData::Constants;
 
 void Check(HRESULT hr)
 {
@@ -191,29 +175,9 @@ struct Gpu
     void Trace(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                const std::function<void(Image&&)>& publish)
     {
-        std::vector<U> indices, pixels;
-        std::vector<GpuMaterial> materials;
-        indices.reserve(scene.triangles.size()*3);
-        for (const Triangle& face : scene.triangles)
-        {
-            if (face.material >= scene.materials.size()) throw E_INVALIDARG;
-            for (U index : face.i)
-            {
-                if (index >= scene.vertices.size()) throw E_INVALIDARG;
-                indices.push_back(index);
-            }
-        }
-        for (const Material& m : scene.materials)
-        {
-            if (pixels.size() + m.rgba.size()/4 > 128u*1024*1024) throw E_OUTOFMEMORY;
-            materials.push_back({m.albedo, m.roughness, m.emission, m.metal, m.specular, m.opacity, m.cutoff,
-                                 U(m.surface), U(pixels.size()), m.width, m.height, U(m.linearColour)});
-            if (!m.rgba.empty())
-            {
-                pixels.resize(pixels.size()+m.rgba.size()/4);
-                std::memcpy(pixels.data()+materials.back().offset, m.rgba.data(), m.rgba.size());
-            }
-        }
+        GpuData::Packed data;
+        if (!data.Pack(scene)) throw E_INVALIDARG;
+        const auto& [indices, pixels, materials] = data;
         if (stop) return;
         Resource vb = Upload(scene.vertices), ib = Upload(indices), faces = Upload(scene.triangles);
         Resource mtls = Upload(materials), textures = Upload(pixels), lights = Upload(scene.lights);
@@ -249,10 +213,7 @@ struct Gpu
         auto sum = Buffer(bytes*4, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         auto film = Buffer(bytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         auto download = Buffer(bytes, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_HEAP_TYPE_READBACK);
-        const Camera& c = scene.camera;
-        Constants k{c.eye, 2.f*std::tan(c.verticalFov * .00872664626f)/s.height, c.forward, s.width,
-                    c.right, s.height, c.up, 1, scene.sky, s.bounces, U(scene.lights.size()), s.seed,
-                    std::exp2(s.exposure), 0};
+        Constants k = GpuData::MakeConstants(scene, s);
         const Resource* srv[] = {&tlas, &vb, &faces, &mtls, &textures, &lights};
         // Bound submissions even at 4K. Cancellation waits for at most one
         // outstanding band, not the requested sample count.

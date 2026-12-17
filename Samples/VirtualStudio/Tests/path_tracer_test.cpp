@@ -61,27 +61,36 @@ int main()
     if (!automatic->Start(Example(), settings) || !wait(*automatic) ||
         !automatic->Poll(detected) || detected.samples != settings.samples)
         return 9;
-    auto hardware = CreatePathTracer(Backend::DXR);
+#ifdef _WIN32
+    constexpr Backend strictMode = Backend::DXR;
+    constexpr Device gpu = Device::DXR, unavailable = Device::NoDXR;
+    const char* label = "DXR";
+#else
+    constexpr Backend strictMode = Backend::Vulkan;
+    constexpr Device gpu = Device::Vulkan, unavailable = Device::NoVulkan;
+    const char* label = "Vulkan";
+#endif
+    auto hardware = CreatePathTracer(strictMode);
     Image strict;
     if (!hardware->Start(Example(), settings) || !wait(*hardware))
         return 10;
-    if (automatic->GetDevice() == Device::NoDXR)
+    if (automatic->GetDevice() == unavailable)
     {
-        if (detected.rgba != previous.rgba || hardware->GetDevice() != Device::NoDXR ||
+        if (detected.rgba != previous.rgba || hardware->GetDevice() != unavailable ||
             hardware->Poll(strict) || strict.samples)
             return 11;
-        puts("PASS automatic CPU fallback matches CPU, strict DXR rejected");
+        std::printf("PASS automatic CPU fallback matches CPU, strict %s rejected\n", label);
     }
     else
     {
-        if (automatic->GetDevice() != Device::DXR || hardware->GetDevice() != Device::DXR ||
+        if (automatic->GetDevice() != gpu || hardware->GetDevice() != gpu ||
             !hardware->Poll(strict) || strict.samples != settings.samples ||
             strict.rgba.size() != previous.rgba.size() || strict.rgba != detected.rgba)
             return 12;
         const auto* c = &strict.rgba[(160 * 45 + 80) * 4];
         if (c[0] <= c[1] || c[1] <= c[2] || c[3] != 255)
             return 13;
-        puts("PASS DXR hardware, automatic and strict images match");
+        std::printf("PASS %s hardware, automatic and strict images match\n", label);
     }
     settings.samples = 4096;
     if (!automatic->Start(Example(), settings))

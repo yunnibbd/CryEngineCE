@@ -1,3 +1,9 @@
+# A standalone build lets a headless render host exercise the same library.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    cmake_minimum_required(VERSION 3.16)
+    project(CryPathTracing LANGUAGES CXX)
+endif()
+
 # The CPU implementation can also be compiled on its own by offline tools.
 add_library(CryRenderPathTracing STATIC PathTracer.cpp ../../CryCommon/CryRenderer/IPathTracer.h)
 target_include_directories(CryRenderPathTracing PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../CryCommon")
@@ -5,10 +11,13 @@ target_compile_features(CryRenderPathTracing PUBLIC cxx_std_17)
 set_target_properties(CryRenderPathTracing PROPERTIES FOLDER "CryEngine/Rendering")
 if(MSVC)
     target_compile_options(CryRenderPathTracing PRIVATE /EHsc /permissive-)
+else()
+    target_compile_options(CryRenderPathTracing PRIVATE -fexceptions)
+    set_target_properties(CryRenderPathTracing PROPERTIES POSITION_INDEPENDENT_CODE ON)
 endif()
 
 option(OPTION_RENDER_PATH_TRACING_DXR "Build the Windows DXR 1.1 inline ray tracing backend" ON)
-if(OPTION_RENDER_PATH_TRACING_DXR)
+if(WIN32 AND OPTION_RENDER_PATH_TRACING_DXR)
     # Use the SDK compiler at build time. No external shader file or DXC DLL is
     # needed in a packaged game, and non-DXR devices retain the CPU backend.
     get_filename_component(kits "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots;KitsRoot10]" ABSOLUTE)
@@ -26,6 +35,44 @@ if(OPTION_RENDER_PATH_TRACING_DXR)
         target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_DXR=1)
         target_link_libraries(CryRenderPathTracing PRIVATE dxgi)
     else()
-        message(WARNING "No Windows SDK dxc found. Path tracing is CPU only.")
+        message(WARNING "No Windows SDK dxc found. DXR tracing disabled.")
     endif()
+endif()
+
+
+option(OPTION_RENDER_PATH_TRACING_VULKAN "Enable Vulkan 1.2 KHR ray queries when build tools are available" ON)
+if(OPTION_RENDER_PATH_TRACING_VULKAN)
+    # The legacy raster renderer has its own SDK. Do not change its include
+    # directories or force other renderers to depend on the Vulkan loader.
+    find_path(CRY_PATH_TRACING_VULKAN_INCLUDE_DIR vulkan/vulkan_core.h
+        HINTS "$ENV{VULKAN_SDK}/Include" "$ENV{VULKAN_SDK}/include")
+    find_program(CRY_PATH_TRACING_SPIRV_DXC dxc HINTS "$ENV{VULKAN_SDK}/Bin" "$ENV{VULKAN_SDK}/bin")
+    if(CRY_PATH_TRACING_VULKAN_INCLUDE_DIR AND CRY_PATH_TRACING_SPIRV_DXC)
+        file(STRINGS "${CRY_PATH_TRACING_VULKAN_INCLUDE_DIR}/vulkan/vulkan_core.h"
+            has_ray_query REGEX "^#define VK_KHR_ray_query " LIMIT_COUNT 1)
+        execute_process(COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -help
+            OUTPUT_VARIABLE dxc_help ERROR_QUIET TIMEOUT 10)
+    endif()
+    if(has_ray_query AND dxc_help MATCHES "-spirv +")
+        set(spv "${CMAKE_CURRENT_BINARY_DIR}/PathTracingSpv.h")
+        add_custom_command(OUTPUT "${spv}"
+            COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E Trace -O3 -WX -Ges
+                -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -fvk-u-shift 6 0
+                -Fh "${spv}" -Vn g_PathTracingSpv "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
+            DEPENDS PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+        target_sources(CryRenderPathTracing PRIVATE VulkanBackend.cpp VulkanBackend.h GpuScene.h "${spv}")
+        target_include_directories(CryRenderPathTracing BEFORE PRIVATE
+            "${CRY_PATH_TRACING_VULKAN_INCLUDE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+        target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_VULKAN=1)
+        target_link_libraries(CryRenderPathTracing PRIVATE ${CMAKE_DL_LIBS})
+        message(STATUS "CryRenderPathTracing: Vulkan Ray Query enabled")
+    else()
+        message(STATUS "CryRenderPathTracing: Vulkan Ray Query disabled (need KHR headers and SPIR-V DXC)")
+    endif()
+endif()
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    find_package(Threads REQUIRED)
+    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp)
+    target_link_libraries(CryPathTracingTest PRIVATE CryRenderPathTracing Threads::Threads)
 endif()

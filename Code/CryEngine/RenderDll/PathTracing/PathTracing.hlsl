@@ -1,4 +1,4 @@
-// DXR 1.1 inline queries. Keep StructuredBuffer layouts in sync with DxrBackend.cpp.
+// DXR 1.1 and VK_KHR_ray_query share the same integrator and GpuScene.h layout.
 struct Vertex { float3 position, normal; float2 uv; };
 struct Material
 {
@@ -8,7 +8,7 @@ struct Material
     uint offset, width, height, linearColour;
 };
 struct Light { float3 centre, radiance; float radius; };
-cbuffer View : register(b0)
+struct ViewData
 {
     float3 eye; float pixelScale;
     float3 forward; uint width;
@@ -17,6 +17,10 @@ cbuffer View : register(b0)
     float3 sky; uint bounces;
     uint lightCount, seed; float exposure; uint firstRow;
 };
+#ifdef __spirv__
+[[vk::push_constant]]
+#endif
+ConstantBuffer<ViewData> view : register(b0);
 RaytracingAccelerationStructure scene : register(t0);
 StructuredBuffer<Vertex> vertices : register(t1);
 StructuredBuffer<uint4> faces : register(t2);
@@ -35,32 +39,43 @@ float random(inout uint state)
 
 float3 hemisphere(float3 n, inout uint state)
 {
-    float r = random(state), phi = random(state) * 6.2831853;
-    float3 t = normalize(cross(abs(n.z) < .99 ? float3(0,0,1) : float3(0,1,0), n));
-    return sqrt(r) * (t * cos(phi) + cross(n, t) * sin(phi)) + n * sqrt(1 - r);
+    float r = sqrt(random(state));
+    float phi = random(state) * 6.2831853;
+    float3 t = normalize(cross(n, abs(n.z) < .99 ? float3(0,0,1) : float3(1,0,0)));
+    return t * (r * cos(phi)) + cross(n,t) * (r * sin(phi)) + n * sqrt(1 - r*r);
 }
 
 float4 sampleMap(uint4 face, float2 uv, Material m)
 {
     if (m.width == 0)
         return 1;
-    float3 w = float3(1 - uv.x - uv.y, uv);
-    float2 st = vertices[face.x].uv*w.x + vertices[face.y].uv*w.y + vertices[face.z].uv*w.z;
+    // Match the CPU's wrapped bilinear filter in linear space, including
+    // opacity. Point sampling here changes the visibility of cutout hits.
+    float2 a = vertices[face.x].uv;
+    float2 st = a + uv.x*(vertices[face.y].uv-a) + uv.y*(vertices[face.z].uv-a);
     uint2 size = uint2(m.width, m.height);
-    uint2 xy = min(uint2(frac(st) * size), size - 1);
-    uint bits = texels[m.offset + xy.x + xy.y * m.width];
-    float4 c = float4((bits >> uint4(0,8,16,24)) & 255) / 255.0;
-    if (m.linearColour == 0)
-        c.rgb = pow(c.rgb, 2.2);
-    return c;
+    float2 p = frac(st)*size - .5;
+    uint2 base = uint2(int2(floor(p)) + int2(size));
+    float2 f = frac(p);
+    float4 result = 0;
+    [unroll] for (uint k = 0; k < 4; ++k)
+    {
+        uint2 xy = (base + uint2(k & 1, k >> 1)) % size;
+        uint bits = texels[m.offset + xy.x + xy.y * m.width];
+        float4 c = float4((bits >> uint4(0,8,16,24)) & 255) / 255.0;
+        if (m.linearColour == 0)
+            c.rgb = pow(c.rgb, 2.2);
+        result += c * ((k & 1) ? f.x : 1-f.x) * ((k & 2) ? f.y : 1-f.y);
+    }
+    return result;
 }
 
 bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint state,
                out uint index, out float2 bary, out float t)
 {
-    RayDesc ray = {origin, .0002, dir, limit};
+    RayDesc ray = {origin, .000065, dir, limit};
     // Geometry is non-opaque so alpha cutouts affect both camera and shadow rays.
-    RayQuery<RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES> query;
+    RayQuery<RAY_FLAG_NONE> query;
     query.TraceRayInline(scene, shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE, 255, ray);
     while (query.Proceed())
     {
@@ -73,8 +88,13 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
             float alpha = m.opacity;
             if (m.cutoff > 0 || m.surface == 4 || alpha < .999)
                 alpha *= sampleMap(f, query.CandidateTriangleBarycentrics(), m).a;
-            if (m.surface == 3 || (alpha >= m.cutoff * .5 && (alpha >= .998 || random(state) <= alpha)))
-                query.CommitNonOpaqueTriangleHit();
+            if (m.surface != 3)
+            {
+                if (alpha < m.cutoff * .5) continue;
+                if (alpha < .998)
+                    if (random(state) > alpha) continue;
+            }
+            query.CommitNonOpaqueTriangleHit();
         }
     }
     index = 0; bary = 0; t = 0;
@@ -89,12 +109,12 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
 float3 shade(float3 origin, float3 d, inout uint state)
 {
     float3 L = 0, throughput = 1;
-    for (uint bounce = 0; bounce < bounces; ++bounce)
+    for (uint bounce = 0; bounce < view.bounces; ++bounce)
     {
         uint id; float2 uv; float t;
         if (!intersect(origin, d, 1.e6, false, state, id, uv, t))
         {
-            L += throughput * sky * (.8 + .2 * d.z);
+            L += throughput * view.sky * (.8 + .2 * d.z);
             break;
         }
         uint4 f = faces[id];
@@ -113,10 +133,12 @@ float3 shade(float3 origin, float3 d, inout uint state)
         float3 f0 = lerp(m.specular.xxx, base, m.metal);
         float a2 = pow(max(.07, m.roughness), 4);
         float nv = max(.0001, -dot(n,d));
-        uint trials = bounce == 0 ? lightCount : min(lightCount, 1u);
+        uint trials = bounce == 0 ? view.lightCount : min(view.lightCount, 1u);
         for (uint i = 0; i < trials; ++i)
         {
-            Light light = lights[bounce == 0 ? i : min(uint(random(state)*lightCount), lightCount-1)];
+            uint lightIndex = i;
+            if (bounce != 0) lightIndex = min(uint(random(state)*view.lightCount), view.lightCount-1);
+            Light light = lights[lightIndex];
             float3 delta = light.centre - p;
             if (dot(delta,delta) < .00001) continue;
             float3 axis = normalize(delta);
@@ -128,15 +150,16 @@ float3 shade(float3 origin, float3 d, inout uint state)
             float nl = saturate(dot(n,l));
             if (nl == 0) continue;
             uint unused; float2 coords; float z;
-            if (intersect(p+g*.0004, l, dist-.0004, true, state, unused, coords, z)) continue;
+            if (intersect(p+g*.00013, l, dist-.00013, true, state, unused, coords, z)) continue;
             float3 h = normalize(l-d);
             float nh = saturate(dot(n,h));
             float denom = nh*nh*(a2-1)+1;
             float D = a2 / (3.14159265*denom*denom);
-            float V = rcp(max(.00001, (nv+sqrt(nv*nv*(1-a2)+a2))*(nl+sqrt(nl*nl*(1-a2)+a2))));
+            float V = .5 / max(.00001, nl*sqrt(nv*nv*(1-a2)+a2) + nv*sqrt(nl*nl*(1-a2)+a2));
             float3 F = lerp(f0, 1, pow(1-saturate(dot(l,h)),5));
-            float3 brdf = (1-F)*(1-m.metal)*base/3.14159265 + F*D*V;
-            float gain = (bounce == 0 ? 1.0 : float(lightCount))/(dist*dist + .35*light.radius*light.radius);
+            float3 diffuse = m.surface == 3 ? 0 : (1-F)*(1-m.metal)*base/3.14159265;
+            float3 brdf = diffuse + F*D*V;
+            float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
             L += min(throughput * brdf * nl * light.radiance * gain, bounce == 0 ? 3.5 : .76);
         }
         if (m.surface == 3)
@@ -166,7 +189,8 @@ float3 shade(float3 origin, float3 d, inout uint state)
                 throughput *= base * ((1-m.metal)*(1-m.specular)/(1-chance));
             }
         }
-        origin = p + g * (dot(g,d) > 0 ? .0004 : -.0004);
+        d = normalize(d);
+        origin = p + g * (dot(g,d) > 0 ? .00013 : -.00013);
         throughput = min(throughput,1.35);
         if (bounce >= 2)
         {
@@ -181,19 +205,19 @@ float3 shade(float3 origin, float3 d, inout uint state)
 [numthreads(8,8,1)]
 void Trace(uint3 tid : SV_DispatchThreadID)
 {
-    uint2 pixel = tid.xy + uint2(0,firstRow);
-    if (pixel.x >= width || pixel.y >= height) return;
-    uint index = pixel.x + width * pixel.y;
-    uint state = index * 9781u + pass * 6271u + seed * 13007u;
+    uint2 pixel = tid.xy + uint2(0,view.firstRow);
+    if (pixel.x >= view.width || pixel.y >= view.height) return;
+    uint index = pixel.x + view.width * pixel.y;
+    uint state = index * 9781u + view.pass * 6271u + view.seed * 13007u;
     float2 jitter;
     jitter.x = random(state);
     jitter.y = random(state);
-    float2 offset = (float2(pixel)+jitter-.5*float2(width,height))*pixelScale;
-    float3 d = normalize(forward + offset.x*right - offset.y*up);
-    float3 colour = shade(eye,d,state);
-    if (pass > 1) colour += sum[index].rgb;
+    float2 offset = (float2(pixel)+jitter-.5*float2(view.width,view.height))*view.pixelScale;
+    float3 d = normalize(view.forward + offset.x*view.right - offset.y*view.up);
+    float3 colour = shade(view.eye,d,state);
+    if (view.pass > 1) colour += sum[index].rgb;
     sum[index] = float4(colour,1);
-    float3 x = max(0,colour*(exposure/pass));
+    float3 x = max(0,colour*(view.exposure/view.pass));
     uint3 rgb = uint3(.5 + 255*pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2));
     film[index] = rgb.x | (rgb.y << 8) | (rgb.z << 16) | 0xff000000;
 }

@@ -1,0 +1,236 @@
+// No project, window, external assets or online services. Exercise the same
+// public path tracer as the desktop renderers, including strict device checks.
+#include <CryRenderer/IPathTracer.h>
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <thread>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+namespace
+{
+using namespace CryPathTracing;
+using U = uint32_t;
+using V = Float3;
+using Clock = std::chrono::steady_clock;
+
+void Quad(Scene& scene, U material, V a, V b, V c, V d, float tile = 1)
+{
+    U i = U(scene.vertices.size());
+    scene.vertices.insert(scene.vertices.end(), {{a, {}, 0, 0}, {b, {}, tile, 0},
+                                                 {c, {}, tile, tile}, {d, {}, 0, tile}});
+    scene.triangles.push_back({{i, i+1, i+2}, material});
+    scene.triangles.push_back({{i, i+2, i+3}, material});
+}
+
+void Sphere(Scene& scene, U material, V centre, float radius)
+{
+    constexpr U n = 80, m = 40;
+    for (U row = 0; row <= m; ++row)
+    {
+        const float v = float(row)/m, phi = v*3.14159265f;
+        for (U col = 0; col <= n; ++col)
+        {
+            const float u = float(col)/n, theta = u*6.28318531f;
+            V normal{std::sin(phi)*std::cos(theta), std::sin(phi)*std::sin(theta), std::cos(phi)};
+            V p{centre.x + radius*normal.x, centre.y + radius*normal.y, centre.z + radius*normal.z};
+            U i = U(scene.vertices.size());
+            scene.vertices.push_back({p, normal, u, v});
+            if (row && col)
+            {
+                if (row > 1) scene.triangles.push_back({{i-n-2, i-1, i-n-1}, material});
+                if (row < m) scene.triangles.push_back({{i-1, i, i-n-1}, material});
+            }
+        }
+    }
+}
+
+Scene Room()
+{
+    Scene scene;
+    scene.camera.eye = {0, -4.85f, 1.7f};
+    scene.camera.forward = {0, .9945219f, -.1045285f};
+    scene.camera.up = {0, .1045285f, .9945219f};
+    scene.camera.verticalFov = 33;
+    scene.sky = {.15f, .18f, .22f};
+    scene.materials.resize(7);
+    auto& m = scene.materials;
+    m[0].albedo = {.68f, .68f, .68f};
+    m[1].albedo = {.67f, .09f, .037f};
+    m[2].albedo = {.025f, .38f, .40f};
+    m[3].width = m[3].height = 2;
+    m[3].rgba = {224,218,203,255, 96,99,109,255, 96,99,109,255, 224,218,203,255};
+    m[3].roughness = .28f;
+    m[4].albedo = {.95f, .67f, .32f};
+    m[4].metal = 1;
+    m[4].roughness = .16f;
+    m[5].surface = Surface::Cornea;
+    m[5].albedo = {};
+    m[5].roughness = .09f;
+    m[6].emission = {5, 4.3f, 3.6f};
+    Quad(scene, 3, {-2,-2,0}, {2,-2,0}, {2,2,0}, {-2,2,0}, 6);
+    Quad(scene, 0, {-2,2,0}, {2,2,0}, {2,2,2.6f}, {-2,2,2.6f});
+    Quad(scene, 0, {-2,-2,2.6f}, {-2,2,2.6f}, {2,2,2.6f}, {2,-2,2.6f});
+    Quad(scene, 1, {-2,-2,0}, {-2,2,0}, {-2,2,2.6f}, {-2,-2,2.6f});
+    Quad(scene, 2, {2,2,0}, {2,-2,0}, {2,-2,2.6f}, {2,2,2.6f});
+    Quad(scene, 6, {-.86f,.14f,2.58f}, {-.86f,1.14f,2.58f}, {.86f,1.14f,2.58f}, {.86f,.14f,2.58f});
+    Sphere(scene, 0, {-1.18f,.66f,.63f}, .63f);
+    Sphere(scene, 4, {0, .97f, .77f}, .77f);
+    Sphere(scene, 5, {.89f, -.23f,.55f}, .55f);
+    scene.lights.push_back({{0,.65f,2.46f}, {6.5f,5.8f,5.1f}, .58f});
+    scene.lights.push_back({{-.85f,-1.8f,1.94f}, {1,1.2f,1.5f}, .4f});
+    return scene;
+}
+
+// The front quad has a fully transparent left half. A successful run must
+// see the red material behind it on the left and the green one on the right.
+Scene Cutout()
+{
+    Scene s;
+    s.materials.resize(2);
+    s.materials[0].emission = {1,0,0};
+    s.materials[1].emission = {0,1,0};
+    s.materials[1].rgba = {255,255,255,0, 255,255,255,255};
+    s.materials[1].width = 2;
+    s.materials[1].height = 1;
+    s.materials[1].cutoff = .5f;
+    Quad(s, 0, {-4,2,-4}, {4,2,-4}, {4,2,4}, {-4,2,4});
+    Quad(s, 1, {-1,1,-1}, {1,1,-1}, {1,1,1}, {-1,1,1});
+    return s;
+}
+
+bool Finish(IPathTracer& tracer, Image& out)
+{
+    const auto end = Clock::now() + std::chrono::seconds(60);
+    while (tracer.IsRunning() && Clock::now() < end)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    return !tracer.IsRunning() && tracer.Poll(out);
+}
+
+bool Match(const Image& a, const Image& b, double tolerance)
+{
+    if (a.rgba.empty() || a.rgba.size() != b.rgba.size()) return false;
+    double error = 0;
+    for (size_t i = 0; i < a.rgba.size(); ++i)
+    {
+        if (i%4 == 3 && (b.rgba[i] != 255 || a.rgba[i] != 255)) return false;
+        error += std::abs(int(a.rgba[i])-int(b.rgba[i]));
+    }
+    const double mae = error / (a.rgba.size()/4*3);
+    std::fprintf(stderr, "mean_abs_rgb_error=%.3f/255\n", mae);
+    return mae <= tolerance;
+}
+} // namespace
+
+int main(int argc, char** argv)
+{
+    using namespace CryPathTracing;
+    bool fallback = false, write = false, high = false;
+    std::array<uint8_t,16> id{};
+    const uint8_t* uuid = nullptr;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (!std::strcmp(argv[i], "--expect-no-rt")) fallback = true;
+        else if (!std::strcmp(argv[i], "--rgba")) write = true;
+        else if (!std::strcmp(argv[i], "--quality")) high = true;
+        else if (!std::strcmp(argv[i], "--uuid") && ++i < argc && std::strlen(argv[i]) == 32)
+        {
+            for (size_t j = 0; j < 32; ++j)
+            {
+                const char c = argv[i][j];
+                const int v = c >= '0' && c <= '9' ? c-'0' : c >= 'A' && c <= 'F' ? c-'A'+10 :
+                              c >= 'a' && c <= 'f' ? c-'a'+10 : -1;
+                if (v < 0) return 2;
+                id[j/2] = uint8_t((id[j/2] << 4) | v);
+            }
+            uuid = id.data();
+        }
+        else return 2;
+    }
+    Settings cfg{83, 49, 2, 1, 2};
+    cfg.filterCPU = false;
+    auto tracer = CreatePathTracer(Backend::Vulkan, uuid);
+    auto automatic = CreatePathTracer(Backend::VulkanAuto, uuid);
+    auto cpu = CreatePathTracer(Backend::CPU);
+    Image reference, image, autoImage;
+    if (!cpu->Start(Cutout(), cfg) || !Finish(*cpu, reference)) return 3;
+    if (!tracer->Start(Cutout(), cfg)) return 4;
+    const bool ok = Finish(*tracer, image);
+    const auto info = tracer->GetVulkanStats();
+    std::fprintf(stderr, "adapter=%s vendor=%04x device=%04x api=%u.%u.%u state=%u result=%d\n",
+        info.adapter, info.vendor, info.device, info.apiVersion >> 22, (info.apiVersion >> 12) & 1023,
+        info.apiVersion & 4095, U(tracer->GetDevice()), info.result);
+    if (!automatic->Start(Cutout(), cfg) || !Finish(*automatic, autoImage)) return 5;
+    if (fallback)
+    {
+        if (ok || tracer->GetDevice() != Device::NoVulkan || !image.rgba.empty() ||
+            automatic->GetDevice() != Device::NoVulkan || autoImage.rgba != reference.rgba) return 6;
+        std::fprintf(stderr, "PASS strict rejected, automatic fallback exactly matches CPU\n");
+        return 0;
+    }
+    if (!ok || tracer->GetDevice() != Device::Vulkan || automatic->GetDevice() != Device::Vulkan ||
+        info.result || !info.dispatches || (uuid && std::memcmp(uuid, info.uuid, 16)) ||
+        image.rgba != autoImage.rgba || !Match(reference, image, .5)) return 7;
+    if (image.rgba[4*cfg.width*20+4*10] < 180 || image.rgba[4*cfg.width*20+4*70+1] < 180) return 8;
+    std::fprintf(stderr, "PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits\n");
+
+    cfg = {192,108,8,4,2};
+    cfg.filterCPU = false;
+    reference = {};
+    image = {};
+    if (!tracer->Start(Room(), cfg) || !Finish(*tracer, image) || !cpu->Start(Room(), cfg) ||
+        !Finish(*cpu, reference) || !Match(reference, image, 2.0)) return 9;
+    std::fprintf(stderr, "PASS textured room vs CPU, 192x108, 8 spp, 4 bounces\n");
+
+    cfg = {960,540,4096,4,2};
+    if (!tracer->Start(Room(), cfg)) return 10;
+    Image partial;
+    const auto limit = Clock::now() + std::chrono::seconds(15);
+    while (tracer->IsRunning() && Clock::now() < limit && tracer->Poll(partial) && !partial.samples)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    tracer->RequestCancel();
+    tracer->Cancel();
+    if (!partial.samples || partial.samples == cfg.samples || tracer->Poll(partial) || tracer->IsRunning()) return 11;
+    std::fprintf(stderr, "PASS cancel after %u spp\n", partial.samples);
+
+    cfg.samples = high ? 1024 : 32;
+    auto scene = Room();
+    const size_t triangles = scene.triangles.size();
+    const auto started = Clock::now();
+    image = {};
+    if (!tracer->Start(std::move(scene), cfg) || !Finish(*tracer, image) || tracer->GetDevice() != Device::Vulkan ||
+        image.samples != cfg.samples || image.rgba.size() != 4*cfg.width*cfg.height) return 12;
+    const double elapsed = std::chrono::duration<double, std::milli>(Clock::now()-started).count();
+    const auto stats = tracer->GetVulkanStats();
+    if (stats.result || stats.dispatches < cfg.samples || partial.rgba == image.rgba || (uuid && std::memcmp(uuid, stats.uuid, 16))) return 13;
+    std::fprintf(stderr, "PASS restart %ux%u %u spp %u bounces %zu triangles %u dispatches build_ms=%.3f trace_ms=%.3f wall_ms=%.3f\n",
+        cfg.width, cfg.height, cfg.samples, cfg.bounces, triangles, stats.dispatches, stats.buildMs, stats.traceMs, elapsed);
+    // Adjacent-pixel differences on the flat back wall should fall as the
+    // progressive sum converges. This also catches a reset between GPU passes.
+    auto noise = [&](const Image& sample) {
+        double error = 0;
+        for (U y = 90; y < 145; ++y)
+            for (U x = 268; x < 360; ++x)
+            {
+                const U p = 4*(y*cfg.width+x);
+                error += std::abs(int(sample.rgba[p+1])-int(sample.rgba[p+5]));
+            }
+        return error/(55*92);
+    };
+    std::fprintf(stderr, "wall_neighbor_delta start=%.3f final=%.3f\n", noise(partial), noise(image));
+    if (noise(image) >= noise(partial)) return 15;
+    if (write)
+    {
+#ifdef _WIN32
+        _setmode(_fileno(stdout), _O_BINARY);
+#endif
+        if (std::fwrite(image.rgba.data(), 1, image.rgba.size(), stdout) != image.rgba.size()) return 14;
+    }
+    return 0;
+}

@@ -633,7 +633,7 @@ add_sources("CryRenderer_uber_0.cpp"
 
 if(TARGET CryRenderPathTracing)
 	add_sources("NoUberFile"
-		PROJECTS CryRenderD3D11 CryRenderD3D12
+		PROJECTS CryRenderD3D11 CryRenderD3D12 CryRenderVulkan
 		SOURCE_GROUP "Graphics Pipeline"
 			"GraphicsPipeline/PathTracingStage.h"
 			"GraphicsPipeline/PathTracingStage.cpp"
@@ -1076,6 +1076,10 @@ if (RENDERER_VULKAN)
 	add_subdirectory("${CRY_LIBS_DIR}/spirv-cross" "${CMAKE_CURRENT_BINARY_DIR}/spirv-cross")
 
 	CryEngineModule(CryRenderVulkan FORCE_SHARED_WIN PCH "../StdAfx.cpp" SOLUTION_FOLDER "CryEngine")
+	if(TARGET CryRenderPathTracing)
+		target_link_libraries(CryRenderVulkan PRIVATE CryRenderPathTracing)
+		target_compile_definitions(CryRenderVulkan PRIVATE CRY_RENDERER_PATH_TRACING=1)
+	endif()
 	target_include_directories(${THIS_PROJECT} PRIVATE ..)
 	target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/squish-ccr")
 	target_link_libraries(${THIS_PROJECT} PRIVATE lzma lzss lz4 zlib spirv-cross)

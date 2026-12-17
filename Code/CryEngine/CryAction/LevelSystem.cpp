@@ -2283,11 +2283,17 @@ void CLevelSystem::UnLoadLevel()
 		}
 	}
 
-	//AM: Flush render thread (Flush is not exposed - using EndFrame())
-	//We are about to delete resources that could be in use
+	// Drain pending commands before releasing resources used by rendering.
 	if (gEnv->pRenderer)
 	{
-		gEnv->pRenderer->EndFrame();
+#if CRY_PLATFORM_WINDOWS
+		// The Vulkan launcher's final frame has already been presented at
+		// shutdown. A second EndFrame has no corresponding BeginFrame.
+		if (gEnv->pRenderer->GetRenderType() == ERenderType::Vulkan && gEnv->pSystem->IsQuitting())
+			gEnv->pRenderer->FlushRTCommands(true, true, true);
+		else
+#endif
+			gEnv->pRenderer->EndFrame();
 
 		// force a black screen as last render command
 		gEnv->pRenderer->FillFrame(Clr_Empty);

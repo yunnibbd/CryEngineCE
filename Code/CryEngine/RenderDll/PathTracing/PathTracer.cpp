@@ -3,6 +3,9 @@
 #ifdef CRY_PATH_TRACING_DXR
 #include "DxrBackend.h"
 #endif
+#ifdef CRY_PATH_TRACING_VULKAN
+#include "VulkanBackend.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -532,12 +535,23 @@ struct World
 
 struct Renderer final : IPathTracer
 {
-    explicit Renderer(Backend choice) : backend(choice) {}
+    Renderer(Backend choice, const uint8_t* uuid) : backend(choice), pinned(uuid != nullptr)
+    {
+        if (uuid) std::copy_n(uuid, adapterId.size(), adapterId.begin());
+    }
     const Backend backend;
+    const bool pinned;
+    std::array<uint8_t, 16> adapterId{};
+    VulkanStats stats;
+    VulkanStats GetVulkanStats() const override
+    {
+        std::lock_guard<std::mutex> guard(mutex);
+        return stats;
+    }
     std::atomic<Device> device{Device::Pending};
     std::atomic<bool> running{false};
     std::thread worker;
-    std::mutex mutex;
+    mutable std::mutex mutex;
     std::atomic<bool> stop{false}, failed{false};
     Image ready;
     Device GetDevice() const override { return device.load(); }
@@ -583,6 +597,10 @@ struct Renderer final : IPathTracer
                 !(m.opacity >= 0 && m.opacity <= 1) || !std::isfinite(m.roughness) || !std::isfinite(m.specular) ||
                 !std::isfinite(m.metal) || !std::isfinite(m.cutoff) || !std::isfinite(m.scattering))
                 return false;
+        {
+            std::lock_guard<std::mutex> guard(mutex);
+            stats = {};
+        }
         stop = false;
         failed = false;
         device = Device::Pending;
@@ -616,7 +634,6 @@ struct Renderer final : IPathTracer
     {
         if (backend != Backend::CPU)
         {
-#ifdef CRY_PATH_TRACING_DXR
             // The CPU builder validates vertices as it constructs the BVH.
             // Inline queries bypass it, so reject invalid streams before upload.
             for (const auto& v : scene.vertices)
@@ -625,17 +642,37 @@ struct Renderer final : IPathTracer
                     failed = true;
                     return;
                 }
-            const bool completed = RenderDXR(scene, s, stop, device, [&](Image&& image)
+            [[maybe_unused]] const auto publish = [&](Image&& image)
             {
                 std::lock_guard<std::mutex> guard(mutex);
                 ready = std::move(image);
-            });
-            if (completed || stop)
-                return;
-#else
-            device = Device::NoDXR;
+            };
+            bool useVulkan = backend == Backend::Vulkan || backend == Backend::VulkanAuto;
+#ifndef _WIN32
+            useVulkan |= backend == Backend::Auto;
 #endif
-            if (backend == Backend::DXR)
+            if (useVulkan)
+            {
+#ifdef CRY_PATH_TRACING_VULKAN
+                VulkanStats result;
+                const bool completed = RenderVulkan(scene, s, stop, device, publish,
+                                                    pinned ? adapterId.data() : nullptr, result);
+                std::lock_guard<std::mutex> guard(mutex);
+                stats = result;
+                if (completed || stop) return;
+#else
+                device = Device::NoVulkan;
+#endif
+            }
+            else
+            {
+#ifdef CRY_PATH_TRACING_DXR
+                if (RenderDXR(scene, s, stop, device, publish) || stop) return;
+#else
+                device = Device::NoDXR;
+#endif
+            }
+            if (backend == Backend::DXR || backend == Backend::Vulkan)
             {
                 failed = true;
                 return;
@@ -724,7 +761,7 @@ struct Renderer final : IPathTracer
                     U id = y * width + x;
                     V color = sum[id];
                     float total = 1;
-                    if (x > 1 && y > 1 && x + 2 < width && y + 2 < height)
+                    if (s.filterCPU && x > 1 && y > 1 && x + 2 < width && y + 2 < height)
                     {
                         for (int j = -2; j <= 2; j++)
                             for (int i = -2; i <= 2; i++)
@@ -759,8 +796,8 @@ struct Renderer final : IPathTracer
 };
 } // namespace
 
-std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend)
+std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend, const uint8_t* vulkanUuid)
 {
-    return std::make_unique<Renderer>(backend);
+    return std::make_unique<Renderer>(backend, vulkanUuid);
 }
 } // namespace CryPathTracing

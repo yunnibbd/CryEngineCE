@@ -31,102 +31,73 @@ void DumpError(const char* str)
 	fwrite(str, sizeof(char), strlen(str), stderr);
 }
  
-bool ShellExecute(const std::string& file, const std::string& parameters, const std::string& workingDir = "")
+// ProjectManager changes the working directory to the project. Win32 does
+// not resolve CryPak's %ENGINE% alias, so anchor the tools to the engine.
+static bool RunLocalShaderCompiler(const char* relativePath, const char* parameters)
 {
 #ifdef WIN32
-	HANDLE childStdInRead;
-	HANDLE childStdInWrite;
-	HANDLE childStdOutRead;
-	HANDLE childStdOutWrite;
+	const std::string file = std::string(gEnv->pSystem->GetRootFolder()) +
+		"\\Tools\\RemoteShaderCompiler\\Compiler\\SPIRV\\" + relativePath;
+	const std::string directory = file.substr(0, file.find_last_of("\\/"));
+	const std::string command = "\"" + file + "\" " + parameters;
+	auto app = CryStringUtils::UTF8ToWStr(file.c_str());
+	auto cwd = CryStringUtils::UTF8ToWStr(directory.c_str());
+	std::wstring args;
+	CryStringUtils::UTF8ToWStr(command.c_str(), args);
 
-	SECURITY_ATTRIBUTES securityAttributes;
-	securityAttributes.nLength = sizeof(SECURITY_ATTRIBUTES);
-	securityAttributes.bInheritHandle = true;
-	securityAttributes.lpSecurityDescriptor = nullptr;
+	SECURITY_ATTRIBUTES security = { sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+	HANDLE outRead = nullptr, outWrite = nullptr;
+	if (!CreatePipe(&outRead, &outWrite, &security, 0))
+	{
+		DumpError("Failed to create local shader compiler output pipe");
+		return false;
+	}
+	SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
+	STARTUPINFOW startup = {};
+	startup.cb = sizeof(startup);
+	startup.hStdOutput = startup.hStdError = outWrite;
+	startup.dwFlags = STARTF_USESTDHANDLES;
+	PROCESS_INFORMATION process = {};
+	const BOOL started = CreateProcessW(app.c_str(), &args[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW,
+	                                    nullptr, cwd.c_str(), &startup, &process);
+	const DWORD error = started ? ERROR_SUCCESS : GetLastError();
+	CloseHandle(outWrite);
+	if (!started)
+	{
+		CloseHandle(outRead);
+		DumpError(("Cannot launch " + file + " (Win32 " + std::to_string(error) + ")").c_str());
+		return false;
+	}
 
-	CreatePipe(&childStdInRead, &childStdInWrite, &securityAttributes, 0);
-	SetHandleInformation(childStdInWrite, HANDLE_FLAG_INHERIT, 0);
-
-	CreatePipe(&childStdOutRead, &childStdOutWrite, &securityAttributes, 0);
-	SetHandleInformation(childStdOutRead, HANDLE_FLAG_INHERIT, 0);
-
-	PROCESS_INFORMATION processInfo = { 0 };
-	STARTUPINFO startUpInfo = { 0 };
-
-	startUpInfo.cb = sizeof(STARTUPINFO);
-	startUpInfo.hStdInput = childStdInRead;
-	startUpInfo.hStdOutput = childStdOutWrite;
-	startUpInfo.hStdError = childStdOutWrite;
-	startUpInfo.dwFlags |= STARTF_USESTDHANDLES;
-
-	char parametersTemp[4096];
-	sprintf_s(parametersTemp, 4096, "%s %s", file.c_str(), parameters.c_str());
-
+	// Drain as the child runs. Several compiler processes may inherit the
+	// write handle, so do not wait for EOF from unrelated compiles.
 	std::string output;
-
-	CreateProcess(nullptr, parametersTemp, nullptr, nullptr, true, CREATE_NO_WINDOW, nullptr, workingDir.size() == 0 ? nullptr : workingDir.c_str(), &startUpInfo, &processInfo);
-	while (WaitForSingleObject(processInfo.hProcess, 100) == WAIT_TIMEOUT)
+	DWORD wait;
+	do
 	{
-		unsigned long size = GetFileSize(childStdOutRead, nullptr);
+		wait = WaitForSingleObject(process.hProcess, 10);
+		DWORD available = 0, bytes = 0;
+		char chunk[4096];
+		while (PeekNamedPipe(outRead, nullptr, 0, nullptr, &available, nullptr) && available &&
+		       ReadFile(outRead, chunk, (std::min)(available, DWORD(sizeof(chunk))), &bytes, nullptr) && bytes)
+			output.append(chunk, bytes);
+	} while (wait == WAIT_TIMEOUT);
 
-		if (size != 0)
-		{
-			std::string outputTemp;
-			outputTemp.resize(size);
-
-			unsigned long readBytes;
-			ReadFile(childStdOutRead, &outputTemp[0], size, &readBytes, nullptr);
-
-			output += outputTemp;
-		}
-	}
-
-	unsigned long size = GetFileSize(childStdOutRead, nullptr);
-
-	if (size != 0)
+	DWORD exitCode = 0;
+	const bool success = wait == WAIT_OBJECT_0 && GetExitCodeProcess(process.hProcess, &exitCode) && exitCode == 0;
+	CloseHandle(process.hThread);
+	CloseHandle(process.hProcess);
+	CloseHandle(outRead);
+	if (!success)
 	{
-		std::string outputTemp;
-		outputTemp.resize(size);
-
-		unsigned long readBytes;
-		ReadFile(childStdOutRead, &outputTemp[0], size, &readBytes, nullptr);
-
-		output += outputTemp;
+		DumpError((file + " exited with " + std::to_string(exitCode) + ": " + output).c_str());
+		return false;
 	}
-
-	unsigned long exitCode;
-	GetExitCodeProcess(processInfo.hProcess, &exitCode);
-
-	if (exitCode != 0)
-	{
-		// convert 'ERROR' to 'error' as remote compiler 
-		// doesn't report upper case version
-		size_t curPos = output.find("ERROR:", 0);
-		while (curPos != std::string::npos)
-		{
-			output.replace(curPos, 5, "error");
-			curPos = output.find("ERROR:", curPos + 1);
-		}
-
-		DumpError(output.c_str());
-	}
-	else
-	{
-		if (output.size() > 0)
-			DumpWarning(output.c_str());
-	}
-
-	CloseHandle(processInfo.hProcess);
-	CloseHandle(processInfo.hThread);
-
-	CloseHandle(childStdInRead);
-	CloseHandle(childStdInWrite);
-	CloseHandle(childStdOutRead);
-	CloseHandle(childStdOutWrite);
-
-	return exitCode == 0;
+	if (!output.empty())
+		DumpWarning(output.c_str());
+	return true;
 #else
-	CryFatalError("Cannot run the process! ShellExecute is implemented ONLY for Windows Platform.");
+	CryFatalError("Cannot run the local shader compiler on this platform.");
 	return false;
 #endif
 }
@@ -201,7 +172,8 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 			shaderPathWithoutFormat.c_str(), INPUT_HLSL_FORMAT
 			);
 
-		ShellExecute("%ENGINE%\\..\\Tools\\RemoteShaderCompiler\\Compiler\\SPIRV\\V002\\HLSL2SPIRV.exe", params, "%ENGINE%\\..\\Tools\\RemoteShaderCompiler\\Compiler\\SPIRV\\V002");
+		if (!RunLocalShaderCompiler("V002\\HLSL2SPIRV.exe", params))
+			return E_FAIL;
 	}
 	else if (vkShaderCompiler == STR_VK_SHADER_COMPILER_DXC)
 	{
@@ -220,7 +192,8 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 			shaderPathWithoutFormat.c_str(), OUTPUT_HUMAN_READABLE_SPIRV_FORMAT,
 			shaderPathWithoutFormat.c_str(), INPUT_HLSL_FORMAT);
 
-		ShellExecute("%ENGINE%\\..\\Tools\\RemoteShaderCompiler\\Compiler\\SPIRV\\V006\\dxc\\dxc.exe", params);
+		if (!RunLocalShaderCompiler("V006\\dxc\\dxc.exe", params))
+			return E_FAIL;
 	}
 	else if (vkShaderCompiler == STR_VK_SHADER_COMPILER_GLSLANG)
 	{
@@ -237,7 +210,8 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 			pEntrypoint,
 			needsInvertingY ? "--invert-y" : "");
 
-		ShellExecute("%ENGINE%\\..\\Tools\\RemoteShaderCompiler\\Compiler\\SPIRV\\V003\\glslang\\glslangValidator.exe", params);
+		if (!RunLocalShaderCompiler("V003\\glslang\\glslangValidator.exe", params))
+			return E_FAIL;
 	}
 
 	std::ifstream spirvShaderFile(shaderPathWithoutFormat + OUTPUT_SPIRV_FORMAT, std::ios::binary);

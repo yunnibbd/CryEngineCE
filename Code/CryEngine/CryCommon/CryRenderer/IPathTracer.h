@@ -67,16 +67,26 @@ struct Settings
 {
     uint32_t width = 1280, height = 720, samples = 32, bounces = 5, threads = 0, seed = 37;
     float exposure = 0; // stops above unity
+    bool filterCPU = true; // disable to compare raw samples against an unfiltered GPU film
 };
 struct Image
 {
     uint32_t samples = 0;
     std::vector<uint8_t> rgba;
 };
-// Auto attempts hardware ray queries first. DXR is strict so a diagnostic
-// capture can never silently benchmark software instead of the GPU.
-enum class Backend : uint32_t { CPU, Auto, DXR };
-enum class Device : uint32_t { Pending, CPU, DXR, NoDXR, DXRError };
+// The two explicit hardware modes never substitute CPU samples. Auto follows
+// the platform default, VulkanAuto prefers Vulkan even on Windows.
+enum class Backend : uint32_t { CPU, Auto, DXR, Vulkan, VulkanAuto };
+enum class Device : uint32_t { Pending, CPU, DXR, NoDXR, DXRError, Vulkan, NoVulkan, VulkanError };
+struct VulkanStats
+{
+    char adapter[256] = {};
+    uint8_t uuid[16] = {};
+    uint32_t vendor = 0, device = 0, apiVersion = 0;
+    int32_t result = 0;
+    uint32_t dispatches = 0;
+    double buildMs = 0, traceMs = 0; // GPU timestamps, zero if unavailable
+};
 struct IPathTracer
 {
     virtual ~IPathTracer() = default;
@@ -84,10 +94,12 @@ struct IPathTracer
     // Nonblocking. Only completed passes are visible. Returns false after cancellation.
     virtual bool Poll(Image &image) = 0;
     virtual Device GetDevice() const = 0;
+    virtual VulkanStats GetVulkanStats() const = 0;
     // RequestCancel never waits for CPU workers or submitted GPU commands.
     virtual void RequestCancel() = 0;
     virtual bool IsRunning() const = 0;
     virtual void Cancel() = 0;
 };
-std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend = Backend::CPU);
+// Optional exact physical-device UUID for multi-adapter render hosts.
+std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend = Backend::CPU, const uint8_t* vulkanUuid = nullptr);
 } // namespace CryPathTracing
