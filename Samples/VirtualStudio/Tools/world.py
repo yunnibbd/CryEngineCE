@@ -10,10 +10,15 @@ KINDS=['group','chair','sedan','block','ball','mesh','light','person']
 LABELS=['组','椅子','汽车','方块','球体','模型','点光源','人物']
 BASE='ABCD'
 ANCHORS=TIP+('hip','chest','head')
+ENV=dict(grading=0,sunPower=1.,skyPower=1.,fogEnable=0,fogR=.6,fogG=.7,fogB=.8,contrast=1.,
+         saturation=1.,brightness=1.,vignette=0.,reflections=1,shadows=1,sunR=1.,sunG=.94,sunB=.83,
+         bloom=.1,exposure=0.)
+SURFACE=dict(baseR=1.,baseG=1.,baseB=1.,rough=.6,metal=0.,glow=0.)
 OBJECT=dict(phase=0.,x=0.,y=0.,z=0.,angle=0.,pitch=0.,roll=0.,scale=1.,sx=1.,sy=1.,sz=1.,
             visible=1,red=1.,green=.94,blue=.86,level=2.,radius=4.,collision=0,
             dynamic=0,mass=1.,bounce=.26,friction=.4,stiffness=185.,drag=20.,spin=60.,angularDrag=12.)
-OBJ_LIMITS=dict(phase=(0,1),scale=(.01,80),sx=(.01,50),sy=(.01,50),sz=(.01,50),red=(0,1),green=(0,1),blue=(0,1),
+OBJECT.update(SURFACE,castShadow=0)
+OBJ_LIMITS=dict(baseR=(0,1),baseG=(0,1),baseB=(0,1),rough=(0,1),metal=(0,1),glow=(0,50),phase=(0,1),scale=(.01,80),sx=(.01,50),sy=(.01,50),sz=(.01,50),red=(0,1),green=(0,1),blue=(0,1),
                 level=(0,80),radius=(.05,150),mass=(.02,1000),bounce=(0,1),friction=(0,1),
                 stiffness=(0,2000),drag=(0,120),spin=(0,2000),angularDrag=(0,120))
 SPLIT=4*1024*1024
@@ -21,12 +26,13 @@ SPLIT=4*1024*1024
 
 class Scene(dict):
     world=None
+    baked=None
     handles=()
     local=False
 
 
 def blank():
-    return dict(version=7,nodes={i:dict(kind='person',name=i,parent='',locked=False) for i in BASE},
+    return dict(version=8,duets=[],machines={},bakes={},nodes={i:dict(kind='person',name=i,parent='',locked=False) for i in BASE},
                 bindings={},locks={},layers=[],curves={},variables={},rules=[])
 
 
@@ -47,13 +53,19 @@ def number(v):
 
 def volume(nodes,handles=0):
     count=sum(n['kind']=='person' for n in nodes.values())
-    if 380+1824*count+104*(len(nodes)-count+handles)>SPLIT:
+    live=0
+    for node in nodes.values():
+        if node.get('skeleton'):
+            from rig_asset import load_asset
+            info=load_asset(node['skeleton'])
+            live+=128+76*len(info['bones'])+4*len(info['morphs'])+28*len(info['materials'])
+    if 452+1868*count+live+128*(len(nodes)-count+handles)>SPLIT:
         raise ValueError('当前场景超出共享内存容量，请分成子场景')
 
 
 def check_object(k,v):
     lo,hi=OBJ_LIMITS.get(k,(-10000,10000))
-    if not number(v) or not lo<=v<=hi or k in ('dynamic','visible','collision') and v not in (0,1):
+    if not number(v) or not lo<=v<=hi or k in ('dynamic','visible','collision','castShadow') and v not in (0,1):
         raise ValueError('无效物体属性 '+k)
 
 
@@ -72,8 +84,9 @@ def locked(nodes,n):
 
 def check_world(w,s):
     nodes=w['nodes']
-    if w['version']!=7 or not set(BASE)<=nodes.keys():raise ValueError('未知层级版本')
-    volume(nodes)
+    if w['version']==7:
+        w.update(version=8,duets=[],machines={},bakes={})
+    if w['version']!=8 or not set(BASE)<=nodes.keys():raise ValueError('未知层级版本')
     for k,n in nodes.items():
         if not k:raise ValueError('无效节点编号')
         if k not in s or n['kind'] not in KINDS or not isinstance(n['name'],str) or type(n['locked'])!=bool:
@@ -81,12 +94,15 @@ def check_world(w,s):
         if k not in tuple(BASE) and not re.fullmatch(('p' if n['kind']=='person' else 'o')+'[0-9a-f]{10}',k):
             raise ValueError('无效节点编号')
         if k in BASE and n['kind']!='person':raise ValueError(k)
+        if 'skeleton' in n and (n['kind']!='person' or not re.fullmatch('[a-f0-9]{32}',n['skeleton'])):
+            raise ValueError('角色 ID 无效')
         if n['kind']=='mesh' and not re.fullmatch('[a-f0-9]{32}',n['asset']):raise ValueError('无效模型编号')
         if 'bounds' in n and (len(n['bounds'])!=3 or not all(number(x) and x>0 for x in n['bounds'])):
             raise ValueError('模型包围盒无效')
         if n.get('animated') and n['kind']!='mesh':raise ValueError('动画模型无效')
         for parent in list(ancestry(nodes,k))[1:]:
             if nodes[parent]['kind']!='group':raise ValueError('父级必须为组')
+    volume(nodes)
     for who,pins in w['bindings'].items():
         for tip,link in pins.items():
             if (who not in people(s) or tip not in ANCHORS or link['target'] not in nodes or who==link['target']
@@ -156,7 +172,10 @@ def resolve(s):
                         key='fk/'+tip+axis
                         angle=dst.get(k,0)-(out[who]['angle'] if axis=='Z' else 0)
                         out[who][key]=clamp(key,(angle+180)%360-180)
-    for who in people(out):
+    from director import constrained_order,follow
+    for who in constrained_order(w,people(out)):
+        follow(w,who,out)
+        for tip,point in (getattr(s,"baked",None) or {}).get(who,{}).items():pin(out[who],TIP.index(tip),point,True)
         if out[who].get('bodyIK'):
             from body_ik import reach
             reach(out[who],w['bindings'].get(who,{}),out,w['locks'].get(who,[]))
@@ -324,6 +343,8 @@ class World:
             elif not refs.intersection(remap):continue
             rules.append(rule)
         variable_map={k:prefix+k for k in src.world['variables']} if other else {}
+        from director import duplicate
+        duplicate(self,src,remap,variable_map,dx)
         for k,key in variable_map.items():self.world['variables'][key]=src.world['variables'][k]
         names={r['name']:prefix+r['name'] for r in rules}
         for original in rules:
@@ -385,6 +406,10 @@ class World:
         if 'lines' in self.data:self.data['lines']=[line for line in self.data['lines'] if line['who'] not in gone]
         self.world['bindings']={a:{t:v for t,v in pins.items() if v['target'] not in gone}
                                 for a,pins in self.world['bindings'].items() if a not in gone}
+        self.world['duets']=[link for link in self.world['duets'] if {link['who'],link['target']}.isdisjoint(gone)]
+        for n in gone:
+            self.world['machines'].pop(n,None)
+            self.world['bakes'].pop(n,None)
         self.world['layers']=[l for l in self.world['layers'] if l['target'] not in gone]
         self.world['rules']=[r for r in self.world['rules'] if not gone.intersection(
             [r.get('source'),r.get('target')]+[a.get('target') for a in r['actions']])]

@@ -129,7 +129,9 @@ public:
 		{
 			m_frame = -1;
 			ClearDetails();
+            m_grade.Apply(nullptr);
             m_objects.clear();
+            m_live.clear();
 			for (auto& actor : m_actors)
 				actor = Actor();
 		}

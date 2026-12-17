@@ -1,0 +1,330 @@
+{
+  "build": "Windows x64 Profile / DX11",
+  "base": "7a7fbc7b",
+  "resolution": [
+    1280,
+    720
+  ],
+  "scenes": [
+    "Ensemble.vstudio",
+    "Baked.vstudio",
+    "BakedLinks.vstudio",
+    "Transferred.vstudio"
+  ],
+  "assets": {
+    "Joy": {
+      "seconds": 2.563,
+      "bones": 71,
+      "vertices": 64260,
+      "triangles": 111257,
+      "native": [],
+      "channels": 18
+    },
+    "A01": {
+      "seconds": 3.812,
+      "bones": 52,
+      "vertices": 166905,
+      "triangles": 294042,
+      "native": [],
+      "channels": 18
+    },
+    "Studio": {
+      "seconds": 2.109,
+      "bones": 80,
+      "vertices": 114283,
+      "triangles": 208788,
+      "native": [
+        "PHMMouthSmile",
+        "PHMEyesClosedL",
+        "PHMEyesClosedR",
+        "PHMFaceSquareL",
+        "PHMFaceSquareR",
+        "FBMHeavy",
+        "PBMWaistWidth"
+      ],
+      "channels": 26
+    },
+    "shirt": {
+      "seconds": 2.141,
+      "bones": 80,
+      "vertices": 135833,
+      "triangles": 251620,
+      "native": [
+        "PHMMouthSmile",
+        "PHMEyesClosedL",
+        "PHMEyesClosedR",
+        "PHMFaceSquareL",
+        "PHMFaceSquareR",
+        "FBMHeavy",
+        "PBMWaistWidth"
+      ],
+      "channels": 26
+    },
+    "hair": {
+      "seconds": 2.422,
+      "bones": 80,
+      "vertices": 192653,
+      "triangles": 348252,
+      "native": [
+        "PHMMouthSmile",
+        "PHMEyesClosedL",
+        "PHMEyesClosedR",
+        "PHMFaceSquareL",
+        "PHMFaceSquareR",
+        "FBMHeavy",
+        "PBMWaistWidth"
+      ],
+      "channels": 26
+    }
+  },
+  "measurements": {
+    "Joy": {
+      "raise_m": 0.9296,
+      "drop_m": 0.31,
+      "turn_m": 0.2501,
+      "walk_m": 0.4258,
+      "stride_m": 0.275
+    },
+    "A01": {
+      "raise_m": 0.8616,
+      "drop_m": 0.31,
+      "turn_m": 0.1569,
+      "walk_m": 0.4258,
+      "stride_m": 0.275
+    },
+    "Studio": {
+      "raise_m": 0.904,
+      "drop_m": 0.31,
+      "turn_m": 0.1828,
+      "walk_m": 0.4258,
+      "stride_m": 0.275
+    },
+    "three": {
+      "ticks": 243,
+      "seconds": 3.8929,
+      "updates": 110,
+      "engine_hz": 62.42,
+      "pose_hz": 28.26,
+      "p95_submit_ack_ms": 44.66,
+      "skin_ms": 25.132
+    },
+    "grading_mae": [
+      77.8409,
+      0
+    ],
+    "prop_mae": [
+      0.6223,
+      0
+    ],
+    "reopen_mae": 0,
+    "baked_target_error_mm": 0.0165,
+    "contact": {
+      "frames": 6,
+      "initial_mm": 53.541,
+      "end_mm": 0,
+      "displacement_mm": [
+        91.4,
+        91.4
+      ]
+    },
+    "bake": {
+      "steps": 120,
+      "samples": 31,
+      "height_at_half": 0.35331249999999986
+    }
+  },
+  "controls": {
+    "bidirectional_prop_mm": 18.833,
+    "new_process_max_error_mm": 0.0007693255780426214,
+    "direct": {
+      "Joy": {
+        "sculpt_change": -0.4917,
+        "grab_mm": 279.262,
+        "restore_mm": 0
+      },
+      "A01": {
+        "sculpt_change": -0.4917,
+        "grab_mm": 276.394,
+        "restore_mm": 0
+      },
+      "Studio": {
+        "sculpt_change": -0.4917,
+        "grab_mm": 281.214,
+        "restore_mm": 0
+      }
+    },
+    "follow_mm": [
+      0.000476837158203125,
+      0.000476837158203125,
+      0.000476837158203125
+    ],
+    "background_bake_steps": 24,
+    "gui_import_bones": 52
+  },
+  "transfer": {
+    "vertices": 21550,
+    "influences": 66252,
+    "joints": 23,
+    "max_weight_error": 6.705522537231445e-8,
+    "source_shapes": [
+      "PHMMouthSmile",
+      "FBMHeavy",
+      "PBMWaistWidth"
+    ],
+    "body": {
+      "shape_max_mm": 44.335,
+      "affected": 11083,
+      "raised_max_mm": 1101.495
+    },
+    "overshirt": {
+      "shape_max_mm": 44.103,
+      "affected": 21402,
+      "raised_max_mm": 864.415
+    }
+  },
+  "max_solve_vs_engine_mm": 0.0271,
+  "triangle_overlap": {
+    "Joy": {
+      "count": 34,
+      "details": {
+        "outer": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        },
+        "liner": {
+          "maximum": 26,
+          "at": "turn",
+          "affected": 34
+        },
+        "non_adjacent_outer": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        },
+        "non_adjacent_liner": {
+          "maximum": 1,
+          "at": "walk",
+          "affected": 7
+        }
+      }
+    },
+    "A01": {
+      "count": 34,
+      "details": {
+        "coat": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        },
+        "dress": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        },
+        "tights": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        },
+        "coat_dress": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        }
+      }
+    },
+    "Studio": {
+      "count": 34,
+      "details": {
+        "shirt": {
+          "maximum": 4,
+          "at": "frame_29",
+          "affected": 2
+        },
+        "jeans": {
+          "maximum": 440,
+          "at": "squat",
+          "affected": 8
+        },
+        "drawn_shirt": {
+          "maximum": 4,
+          "at": "frame_29",
+          "affected": 2
+        },
+        "drawn_jeans": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        },
+        "shirt_jeans": {
+          "maximum": 0,
+          "at": null,
+          "affected": 0
+        }
+      }
+    }
+  },
+  "triangle_pairs_without_live_correction": {
+    "Joy": {
+      "outer": 1703,
+      "liner": 26,
+      "non_adjacent_outer": 1703,
+      "non_adjacent_liner": 0
+    },
+    "A01": {
+      "coat": 0,
+      "dress": 0,
+      "tights": 0,
+      "coat_dress": 0
+    },
+    "Studio": {
+      "shirt": 10,
+      "jeans": 941,
+      "drawn_shirt": 10,
+      "drawn_jeans": 0,
+      "shirt_jeans": 0
+    }
+  },
+  "coverage": "34 samples per person. Neutral, shape, outfit and 31 samples at 0.25 s intervals. No continuous intersection guarantee.",
+  "timing": "Engine ticks and unique pose acknowledgements per wall second. Not presentation or GPU timings.",
+  "notes": [
+    "The liner and body share boundaries. Non-adjacent counts exclude triangle pairs with common vertices.",
+    "Source Nodraw faces count in raw geometry but not in drawn_* tests.",
+    "The studio bake samples actor roots, bound hand/foot targets and dynamic prop transforms, not a vertex cache.",
+    "Linked assets and source meshes stay local."
+  ],
+  "platform": {
+    "cpu": "Intel Core i7-12700F",
+    "gpu": "Radeon RX 550",
+    "blender": "4.5.9 LTS",
+    "date": "2026-12-17"
+  },
+  "anomalies": [
+    "Startup log in the isolated Blank level reports missing CVars, localization, Lua scripts and %editor%/objects/envcube.cgf. Native studio acknowledgements and captures succeeded.",
+    "Repaired the dynamic prop separation regression and re-ran the original unchanged assertion in workshop_test.py."
+  ],
+  "regression": {
+    "passed": [
+      "document_test",
+      "track_test",
+      "resource_test",
+      "workshop_test",
+      "ensemble_test",
+      "panel --test",
+      "viewport_test",
+      "detail_cast",
+      "desktop_test",
+      "camera_test",
+      "export_test",
+      "dialogue_test",
+      "native_test"
+    ],
+    "win64_panel_reopen": {
+      "error": 0,
+      "exit": 0,
+      "ack": 42
+    },
+    "legacy_scene_reopened": true
+  }
+}

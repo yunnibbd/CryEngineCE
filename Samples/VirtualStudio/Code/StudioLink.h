@@ -14,6 +14,7 @@ struct Globals
 	float capture, quit, outputStep;
 	struct Light { float x, y, z, level, r, g, b, enabled; } lights[4];
 	float reserved[3];
+    float environment[18];
 };
 struct Parameters : Globals
 {
@@ -49,7 +50,29 @@ struct Parameters : Globals
         unsigned id, kind, flags;
         char asset[32];
         float pos[3],rot[4],scale[3],rgb[3],power,radius;
+        float material[6];
     };
+    struct BoneFrame
+    {
+        float rows[3][4],point[3],rotation[4];
+        Vec3 Rotate(const Vec3& p) const
+        {
+            return Vec3(p.x*rows[0][0]+p.y*rows[0][1]+p.z*rows[0][2],
+                        p.x*rows[1][0]+p.y*rows[1][1]+p.z*rows[1][2],
+                        p.x*rows[2][0]+p.y*rows[2][1]+p.z*rows[2][2]);
+        }
+        Vec3 Apply(const Vec3& p) const {return Rotate(p)+Vec3(rows[0][3],rows[1][3],rows[2][3]);}
+    };
+    struct SkinMaterial {float show,r,g,b,roughness,metal,glow;};
+    struct Live
+    {
+        string key;
+        unsigned controls[32]={};
+        std::vector<BoneFrame> bones;
+        std::vector<float> morph;
+        std::vector<SkinMaterial> materials;
+    };
+    std::vector<Live> live;
     std::vector<Person> actors;
     std::vector<Details> extra;
     std::vector<Rig> rigs;
@@ -58,11 +81,11 @@ struct Parameters : Globals
     std::vector<Object> objects;
     void resize(size_t n)
     {
-        actors.resize(n);extra.resize(n);quality.resize(n);outfit.resize(n);
+        live.resize(n);actors.resize(n);extra.resize(n);quality.resize(n);outfit.resize(n);
         identity.resize(n);rigs.resize(n);
     }
 };
-static_assert(sizeof(Globals)==55*4 && sizeof(Parameters::Rig)==157*4 && sizeof(Parameters::Object)==104,"V7 channel layout");
+static_assert(sizeof(Globals)==73*4 && sizeof(Parameters::Rig)==157*4 && sizeof(Parameters::Object)==128,"V8 channel layout");
 
 struct SurfaceStats
 {
@@ -102,8 +125,10 @@ struct Link
         Parameters::Person actor;
         Parameters::Details extra;
         Parameters::Rig rig;
+        char key[32];
+        unsigned bones,morphs,materials;
     };
-    static_assert(sizeof(Packet)==160 && sizeof(Result)==1208 && sizeof(Wire)==1824,"Unexpected studio channel size");
+    static_assert(sizeof(Packet)==160 && sizeof(Result)==1208 && sizeof(Wire)==1868,"Unexpected studio channel size");
     Packet* page=nullptr;
     HANDLE handle=nullptr;
     Parameters data{};
@@ -131,11 +156,12 @@ struct Link
         if(next==seen || (next&1))return false;
         MemoryBarrier();
         const size_t n=page->actors,c=page->count;
-        const size_t bytes=sizeof(Globals)+n*sizeof(Wire)+c*sizeof(Parameters::Object);
-        if(page->version!=7 || n<4 || bytes!=page->bytes || bytes>Split-sizeof(Packet) || n>Split/sizeof(Result))
+        const size_t bytes=page->bytes,minimum=sizeof(Globals)+n*sizeof(Wire)+c*sizeof(Parameters::Object);
+        if(page->version!=8 || n<4 || bytes<minimum || bytes>Split-sizeof(Packet) || n>Split/sizeof(Result))
             return false;
         Parameters pending;
         const char* src=reinterpret_cast<const char*>(page+1);
+        const char* end=src+bytes;
         memcpy(static_cast<Globals*>(&pending),src,sizeof(Globals));src+=sizeof(Globals);
         pending.resize(n);
         auto finite=[](const void* p,size_t len){
@@ -148,16 +174,36 @@ struct Link
         if(!finite(&pending,sizeof(Globals)))return false;
         for(size_t i=0;i<n;++i)
         {
+            if(size_t(end-src)<sizeof(Wire))return false;
             Wire w;
             memcpy(&w,src,sizeof(w));src+=sizeof(w);
-            if(!finite(&w.quality,sizeof(Wire)-4))return false;
+            if(!finite(&w.quality,sizeof(Wire)-48))return false;
+            if(w.bones)
+            {
+                if(w.bones>2048||w.materials>256||!w.materials||w.morphs>2048)return false;
+                for(char x:w.key)if(!(x>='0'&&x<='9')&&!(x>='a'&&x<='f'))return false;
+                auto& live=pending.live[i];
+                live.key.assign(w.key,32);
+                size_t length=w.bones*sizeof(Parameters::BoneFrame)+w.morphs*4+w.materials*sizeof(Parameters::SkinMaterial);
+                if(size_t(end-src)<sizeof(live.controls)+length)return false;
+                memcpy(live.controls,src,sizeof(live.controls));src+=sizeof(live.controls);
+                for(unsigned j:live.controls)if(j>=w.bones)return false;
+                if(!finite(src,length))return false;
+                auto read=[&](auto& v,unsigned size){
+                    v.resize(size);
+                    if(size)memcpy(v.data(),src,size*sizeof(v[0]));
+                    src+=size*sizeof(v[0]);
+                };
+                read(live.bones,w.bones);read(live.morph,w.morphs);read(live.materials,w.materials);
+            }
             pending.identity[i]=w.id;pending.quality[i]=w.quality;pending.outfit[i]=w.outfit;
             pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;
         }
+        if(size_t(end-src)!=sizeof(Parameters::Object)*c)return false;
         pending.objects.resize(c);
         if(c)memcpy(pending.objects.data(),src,sizeof(Parameters::Object)*c);
         for(const auto& p:pending.objects){
-            if(!finite(&p.pos,60) || p.kind>6 || !p.id)return false;
+            if(!finite(&p.pos,84) || p.kind>6 || !p.id)return false;
             if(p.kind==5)for(char k:p.asset)if(!(k>='0'&&k<='9') && !(k>='a'&&k<='f'))return false;
         }
         MemoryBarrier();

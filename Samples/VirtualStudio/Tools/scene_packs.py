@@ -14,6 +14,35 @@ STORE = LIBRARY/'Packages'
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,47}')
 
 
+def check_skeleton(key):
+    from rig_asset import load_asset,DEST
+    import struct
+    info=load_asset(key)
+    base='imports/'+key
+    names=[base+e for e in ['.vsr','.npz','.json']]+[base+'_'+str(i)+'.mtl' for i in range(len(info['materials']))]
+    verify(names)
+    with (DEST/(key+'.vsr')).open('rb') as f:
+        head=f.read(32)
+        if len(head)!=32:raise ValueError('人物蒙皮头不完整')
+        magic,n,w,d,b,j,m,s=struct.unpack('<4s7I',head)
+        if (magic!=b'VSR8' or n!=info['vertices'] or w!=info['weights'] or b!=info['batches'] or j!=len(info['bones'])
+            or m!=len(info['morphs']) or s!=len(info['materials'])):raise ValueError('骨架与蒙皮不匹配')
+        f.seek(n*24+w*12+d*20,1)
+        for _ in range(b):
+            chunk=f.read(12)
+            if len(chunk)!=12:raise ValueError('人物蒙皮缺少分块')
+            slot,verts,idx=struct.unpack('<3I',chunk)
+            if slot>=s or verts>60000 or idx>60000 or idx%3:raise ValueError('无效角色分块')
+            f.seek(verts*12+idx*4,1)
+        if 'patches' in info:
+            count=f.read(4)
+            if len(count)!=4 or struct.unpack('<I',count)[0]!=info['patches'] or not 0<=info['patches']<=n:
+                raise ValueError('衣物接触数据无效')
+            f.seek(info['patches']*68,1)
+        if f.tell()!=f.seek(0,2):raise ValueError('人物蒙皮数据长度异常')
+    return names
+
+
 def deps(data):
     names=set()
     # Only sample boundaries that can change a mesh or visibility.
@@ -22,6 +51,7 @@ def deps(data):
     d.validate_data(d.data)
     for node in d.nodes.values():
         kind=node['kind']
+        if node.get('skeleton'):names.update(check_skeleton(node['skeleton']))
         if kind=='mesh':names.add('imports/'+node['asset']+'.cgf')
         if node.get('animated'):names.add('imports/'+node['asset']+'.vsa')
         if kind in ('block','ball','chair','sedan'):names.add(kind+'.cgf')
@@ -32,7 +62,7 @@ def deps(data):
         if t is not None:d.evaluate(t)
         for id in people(d.state):
             actor=d.state[id]
-            if actor['visible']:names.update(actor_files(actor))
+            if actor['visible'] and not d.nodes[id].get('skeleton'):names.update(actor_files(actor))
         for key,name in [('chairVisible','chair.cgf'),('carVisible','sedan.cgf'),('cove','cove.cgf')]:
             if d.state['view'][key]:names.add(name)
     return sorted(names)

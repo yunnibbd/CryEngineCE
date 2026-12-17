@@ -1,14 +1,92 @@
 // Win64 scene objects have persistent IDs. Only the project may resolve an
 // import ID to a path. A scene file never supplies a native asset path.
     #include "MeshPlayback.inl"
+    #include "LiveRig.inl"
     struct SceneEntity
     {
         EntityId id=0;
         unsigned kind=0;
         string name;
         std::shared_ptr<MeshPlayback> motion;
+        float surface[6]={1,1,1,.6f,0,0};
+        _smart_ptr<IMaterial> instance;
     };
     std::unordered_map<unsigned,SceneEntity> m_objects;
+
+    // Take a local snapshot only when the author opts into grading.
+    struct StudioEnvironment
+    {
+        bool active=false;
+        Vec3 sun,sky,fog;
+        float bloom=0,post[3]={};
+        int switches[4]={};
+        void Apply(const float* v)
+        {
+            bool enable=v && v[0]>.5f;
+            if(!enable && !active)return;
+            const char* names[]={"e_Fog","r_HDRVignetting","r_SSReflections","e_Shadows"};
+            const char* filters[]={"Global_User_Contrast","Global_User_Saturation","Global_User_Brightness"};
+            const int idx[]={3,10,11,12};
+            auto engine=gEnv->p3DEngine;
+            if(!active)
+            {
+                sun=engine->GetSunColor();sky=engine->GetSkyColor();fog=engine->GetFogColor();
+                bloom=engine->GetGlobalParameter(E3DPARAM_HDR_BLOOM_AMOUNT);
+            }
+            for(int i=0;i<4;i++)
+                if(auto cvar=gEnv->pConsole->GetCVar(names[i]))
+                {
+                    if(!active)switches[i]=cvar->GetIVal();
+                    int value=enable?(v[idx[i]]>.5f?max(switches[i],1):0):switches[i];
+                    if(value!=cvar->GetIVal())cvar->Set(value);
+                }
+            for(int i=0;i<3;i++)
+            {
+                if(!active)engine->GetPostEffectParam(filters[i],post[i]);
+                engine->SetPostEffectParam(filters[i],enable?v[7+i]:post[i],true);
+            }
+            float gain=enable?exp2f(clamp_tpl(v[17],-6.f,6.f)):1.f;
+            engine->SetSunColor(enable?Vec3(v[13],v[14],v[15])*(v[1]*gain):sun);
+            engine->SetSkyColor(enable?sky*(v[2]*gain):sky);
+            engine->SetFogColor(enable?Vec3(v[4],v[5],v[6]):fog);
+            engine->SetGlobalParameter(E3DPARAM_HDR_BLOOM_AMOUNT,enable?v[16]:bloom);
+            active=enable;
+        }
+    } m_grade;
+
+    float StudioGain() const
+    {
+        const auto* v=m_link.data.environment;
+        return v[0]>.5f?exp2f(clamp_tpl(v[17],-6.f,6.f)):1.f;
+    }
+
+    void Surface(IEntity& e,SceneEntity& node,const float* v)
+    {
+        if(!memcmp(node.surface,v,sizeof(node.surface)))return;
+        const float defaults[]={1,1,1,.6f,0,0};
+        if(!memcmp(defaults,v,sizeof(defaults)))
+        {
+            e.SetSlotMaterial(0,nullptr);
+            node.instance=nullptr;
+        }
+        else
+        {
+            if(!node.instance)
+            {
+                IMaterial* src=e.GetRenderMaterial(0);
+                if(!src)return;
+                auto mgr=gEnv->p3DEngine->GetMaterialManager();
+                node.instance=src->GetSubMtlCount()?mgr->CloneMultiMaterial(src):mgr->CloneMaterial(src);
+                if(!node.instance)return;
+                e.SetSlotMaterial(0,node.instance);
+            }
+            auto set=[&](IMaterial* m){Paint(m,Vec3(v[0],v[1],v[2]),v[3],v[4],v[5]);};
+            int count=node.instance->GetSubMtlCount();
+            if(!count)set(node.instance);
+            for(int i=0;i<count;++i)set(node.instance->GetSubMtl(i));
+        }
+        memcpy(node.surface,v,sizeof(node.surface));
+    }
 
     void RemoveActor(size_t i)
     {
@@ -21,6 +99,7 @@
                 if(auto ch=e->GetCharacter(0))ch->FinishAnimationComputations();
             gEnv->pEntitySystem->RemoveEntity(a.id);
         }
+        m_live.erase(int(i));
         a=Actor();
         m_link.result(int(i))=Link::Result();
     }
@@ -115,6 +194,7 @@
                 }
                 if(!node.motion || !node.motion->Update(src.power))page->errors|=128;
             }
+            if(src.kind!=6)Surface(*obj,node,src.material);
             obj->Hide(!(src.flags&1));
             Quat q(src.rot[0],src.rot[1],src.rot[2],src.rot[3]);
             q.NormalizeSafe();
@@ -125,7 +205,10 @@
                 if(obj->GetSlotInfo(0,info)&&info.pLight)
                 {
                     SRenderLight lamp=info.pLight->GetLightProperties();
-                    lamp.SetLightColor(ColorF(src.rgb[0]*src.power,src.rgb[1]*src.power,src.rgb[2]*src.power,1.f));
+                    float power=src.power*StudioGain();
+                    lamp.SetLightColor(ColorF(src.rgb[0]*power,src.rgb[1]*power,src.rgb[2]*power,1.f));
+                    if(src.flags&32)lamp.m_Flags|=DLF_CASTSHADOW_MAPS;
+                    else lamp.m_Flags&=~DLF_CASTSHADOW_MAPS;
                     lamp.SetRadius(max(.05f,src.radius),.25f);
                     info.pLight->SetLightProperties(lamp);
                     if(src.flags&1)++page->liveLights;

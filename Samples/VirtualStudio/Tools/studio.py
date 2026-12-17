@@ -44,11 +44,14 @@ def row(parent,items):
 
 
 from workshop import Workshop,pick as select_option,fmt
-from world import people,resolve,OBJECT
+from world import people,resolve
 from blend import is_locked
 
 
-class Studio(Workshop):
+from stage_ui import StageUI
+
+
+class Studio(Workshop,StageUI):
     row=staticmethod(row)
     def __init__(self, win, demo=False):
         self.win=win
@@ -60,6 +63,7 @@ class Studio(Workshop):
         win.geometry(f'{width}x{height}+{max(0,w-width-24)}+{max(0,(h-height)//2)}')
         self.doc=Document()
         self.setup()
+        self.stage_setup()
         self.lib=LIBRARY
         self.lib.mkdir(exist_ok=True,parents=True)
         self.path=None
@@ -203,10 +207,11 @@ class Studio(Workshop):
             for widget in box.winfo_children():widget.destroy()
         tabs={'人物':self.person,'细调':self.shape_editor,'姿态':self.pose,'场景':self.props,'镜头':self.camera,'灯光':self.lighting,
               '动作':self.animation,'物理':self.physics,'对白':self.dialogue,'资源':self.library,'层级':self.hierarchy,'骨骼':self.rig_panel,
-              '抓取':self.simulation,'编排':self.arrangement,'逻辑':self.logic_panel}
+              '抓取':self.simulation,'编排':self.arrangement,'逻辑':self.logic_panel,'装配':self.assembly,'塑形':self.sculpt,'影调':self.grading,
+              '互动':self.contact_panel,'导演':self.direct}
         for i in range(0,len(tabs),5):
             row(self.tabs,[(k,lambda k=k:self.switch(k),k==self.tab) for k in list(tabs)[i:i+5]])
-        if self.tab in ('人物','细调','姿态','动作','资源','物理','对白','骨骼','编排'):
+        if self.tab in ('人物','细调','姿态','动作','资源','物理','对白','骨骼','编排','装配','塑形','互动','导演'):
             self.actor_bar()
         self.bars=[]
         self.canvas=tk.Canvas(self.content,bg=BG,highlightthickness=0)
@@ -248,7 +253,7 @@ class Studio(Workshop):
             line.pack(fill='x',pady=3)
             caption=label(line,name,9 if key in CHANNEL else 10,INK,width=15 if key in CHANNEL else 10)
             caption.pack(side='left')
-            caption.bind('<Double-Button-1>',lambda ev,k=key,g=group:self.change(g,**{k:(OBJECT if g.startswith('o') else scene()['A' if g.startswith('p') else g])[k]}))
+            caption.bind('<Double-Button-1>',lambda ev,k=key,g=group:self.change(g,**{k:self.default_value(g,k)}))
             value=label(line,'',9,MINT,width=7)
             value.pack(side='right')
             bar=tk.Canvas(line,height=22,bg=CARD,highlightthickness=0,cursor='hand2')
@@ -298,7 +303,7 @@ class Studio(Workshop):
     def change(self,g,**fields):
         if not self.editable(g):return
         fields={k:v for k,v in fields.items() if not is_locked(self.doc.world,g,k)}
-        if g in people(self.s) and {'kit','solid','triangles','strands','jumper','pants','shoes','hair'} & fields.keys():
+        if g in people(self.s) and not self.doc.nodes[g].get('skeleton') and {'kit','solid','triangles','strands','jumper','pants','shoes','hair'} & fields.keys():
             from resources import verify,actor_files
             verify(actor_files(dict(self.s[g],**fields)))
         if not self.recording:self.pause()
@@ -348,6 +353,7 @@ class Studio(Workshop):
 
     def shape_editor(self):
         a=self.active
+        if self.info_for(a):return self.sculpt()
         b=self.section(f'形态细调   ·   {len(SHAPES)} 个独立通道')
         areas=list(GROUPS.items())
         for start in range(0,len(areas),4):
@@ -398,7 +404,12 @@ class Studio(Workshop):
     def person(self):
         a=self.active
         p=self.actor
-        self.drawing()
+        info=self.info_for(a)
+        if info:
+            b=self.section(self.doc.nodes[a]['name']+'    /    原骨架')
+            self.info(b,f"{len(info['bones'])} 根骨骼   ·   {len(info['native'])} 个原生形态   ·   {len(info['materials'])} 个材质")
+            row(b,[('装配及材质',lambda:self.switch('装配')),('直接塑形',lambda:self.switch('塑形')),('多人约束',lambda:self.switch('互动'))])
+        else:self.drawing()
         b=self.section('实例与位置  ·  米')
         row(b,[('显示' if not p['visible'] else '隐藏',lambda:self.change(a,visible=1-p['visible'])),('复制角色',self.duplicate),
                ('解锁' if a in self.locked else '锁定',self.lock),('恢复默认',lambda:self.change(a,**scene()[a if a in 'ABCD' else 'A']))])
@@ -571,7 +582,7 @@ class Studio(Workshop):
                ('倒放插入',lambda:self.open_clip(reverse=True))])
         self.info(b,'动作保留表情和相对位移，沿用当前角色穿搭。载入按所选速度缩放时间，不会绑定其它作品的道具。')
         b=self.section('插入 2 秒动作')
-        row(b,[('走路',lambda:self.clip('walk')),('抬手',lambda:self.clip('wave')),('下蹲',lambda:self.clip('squat')),('清空轨道',self.clear_keys)])
+        row(b,[('走路',lambda:self.clip('walk')),('抬手',lambda:self.clip('wave')),('下蹲',lambda:self.clip('squat')),('转身',lambda:self.clip('turn')),('清空轨道',self.clear_keys)])
         row(b,[('点头',lambda:self.clip('nod')),('摇头',lambda:self.clip('shake')),('眨眼',lambda:self.clip('blink')),('呼吸',lambda:self.clip('breath'))])
         row(b,[('结束录制' if self.recording else '录制操作',self.record),('0.5 ×',lambda:self.rate(.5),self.speed==.5),
                ('1 ×',lambda:self.rate(1),self.speed==1),('2 ×',lambda:self.rate(2),self.speed==2)])
@@ -595,6 +606,16 @@ class Studio(Workshop):
     def physics(self):
         a=self.active
         b=self.section('模拟控制    ·    '+a)
+        if self.info_for(a):
+            row(b,[('布衣接触',lambda:self.change(a,collisions=1-self.actor['collisions']),bool(self.actor['collisions']))])
+            if self.info_for(a).get('waist_slots'):
+                row(b,[('腰部多层修形',lambda:self.change(a,layered=1-self.actor['layered']),bool(self.actor['layered']))])
+            self.controls(b,a,[('clearance','衣物间隙',0,1)])
+            self.info(b,'外部角色由原始骨骼和形态驱动，使用分段碰撞代理。内置角色的专用四面体、布料和发束数据不套用到外部拓扑。')
+            row(b,[('关节抓取',lambda:self.switch('互动')),('烘焙轨迹',lambda:self.switch('导演'))])
+            self.live_physics=label(b,'',9,MINT,wraplength=400,justify='left')
+            self.live_physics.pack(fill='x',pady=7)
+            return
         def switch(key):
             self.change(a,**{key:1-self.actor[key]})
         row(b,[(text+(' ✓' if self.actor[k] else ''),lambda k=k:switch(k),bool(self.actor[k]))
@@ -1083,7 +1104,7 @@ class Studio(Workshop):
             self.runtime.send(self.s,hold=True)
             self.refresh()
             return
-        if not self.doc.data['keys'] and not self.doc.world['layers']:
+        if not self.doc.data['keys'] and not any(self.doc.world[k] for k in ('layers','machines','bakes')):
             self.message.set('请先打关键帧，或在动作页选择片段')
             return
         start,end=self.doc.interval()
@@ -1225,6 +1246,10 @@ class Studio(Workshop):
                     device='GPU' if gpu[k]['backend']>0 else 'CPU 回退' if gpu[k]['backend']<0 else 'CPU'
                     residual=f"残差 {v['after']:.3f} {unit}" if v['after']>=0 else f"扫掠接触 {gpu[k]['swept']:.0f}"
                     values.append(f"{int(v['elements']):,} {label} {device}  {v['us']/1000:.2f} ms  {residual}")
+            if self.doc.nodes[self.active].get('skeleton'):
+                item=detail['body']
+                values=[f"实时蒙皮 {item['us']/1000:.2f} ms    {int(item['vertices']):,} 顶点    {int(item['written'])} 个可见批次",
+                        f"接触修正 {int(item['contacts']):,} / {int(item['pairs']):,}    锚点最大残差 {item['after']:.2f} mm"]
             self.live_physics.config(text='\n'.join(values))
         if self.pending_shot and status['shot']==self.pending_shot and not self.testing:
             target=self.lib/'Screens'/(time.strftime('%Y%m%d-%H%M%S-')+str(self.pending_shot)+'.jpg')
@@ -1247,9 +1272,10 @@ class Studio(Workshop):
             self.pad.update()
             self.pad_time=now
         self.draw_time()
-        self.win.after(16 if self.tab in ('姿态','层级','抓取') else (22 if self.playing or self.interaction.play or self.logic_enabled else 70),self.tick)
+        self.win.after(16 if self.tab in ('姿态','层级','抓取','塑形','互动') else (22 if self.playing or self.interaction.play or self.logic_enabled else 70),self.tick)
 
     def close(self):
+        if self.bake_job:self.bake_job[3].set()
         self.running=False
         self.monitor.stop()
         if self.doc.history and not self.testing:self.doc.save(self.lib/'last-session.vstudio')
@@ -1257,7 +1283,7 @@ class Studio(Workshop):
         self.win.destroy()
 
     def test_gui(self):
-        for tab in ('骨骼','抓取','层级','逻辑','编排','细调','姿态','场景','灯光','镜头','动作','物理','对白','资源','人物'):
+        for tab in ('装配','塑形','影调','互动','导演','骨骼','抓取','层级','逻辑','编排','细调','姿态','场景','灯光','镜头','动作','物理','对白','资源','人物'):
             self.switch(tab)
             self.win.update_idletasks()
         self.new_node('block')
@@ -1292,6 +1318,13 @@ class Studio(Workshop):
         self.remove_chair()
         self.undo()
         self.four()
+        if '--test-rig' in sys.argv:
+            self.load(sys.argv[sys.argv.index('--test-rig')+1])
+            self.select(next(n for n in self.doc.nodes if self.doc.nodes[n].get('skeleton')))
+            for tab in ('人物','装配','塑形','细调','骨骼','物理','导演','互动','影调','编排'):
+                self.switch(tab)
+                self.win.update_idletasks()
+            self.seek(1.)
         self.win.after(1200,self.finish_test)
 
     def finish_test(self):

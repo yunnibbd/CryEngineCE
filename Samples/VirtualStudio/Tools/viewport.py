@@ -77,10 +77,12 @@ class Viewport:
         joints={n:app.runtime.joints(n) for n in people(app.s)}
         state=resolve(app.s)
         candidates=[]
+        grabbing=getattr(app,'tab','')=='互动'
+        labels=self.labels if not grabbing else {**self.labels,3:'右肩',4:'右肘',6:'左肩',7:'左肘',9:'右髋',10:'右膝',12:'左髋',13:'左膝'}
         for who in people(state):
             if not state[who]['visible'] or who in app.locked:continue
-            for k in self.labels:
-                field={0:'crouch',1:'turn',2:'headYaw',5:'follow',8:'leftPin',11:'footPin',14:'leftFootPin'}[k]
+            for k in labels:
+                field={0:'crouch',1:'turn',2:'headYaw',5:'follow',8:'leftPin',11:'footPin',14:'leftFootPin'}.get(k,'turn')
                 if is_locked(app.doc.world,who,field):continue
                 pt=joints[who][k]
                 q=camera.screen(pt)
@@ -93,11 +95,13 @@ class Viewport:
         if not app.recording:app.pause()
         app.doc.checkpoint()
         if app.active!=who:app.select(who)
-        if k in TIPS:
+        if grabbing:
+            app.brush.returning.pop(who,None)
+        if k in TIPS and not grabbing:
             from rig import TIP
             app.doc.world['bindings'].get(who,{}).pop(TIP[TIPS.index(k)],None)
         self.drag=(camera,x,y,depth,who,k,dict(app.s[who]),joints)
-        app.message.set(self.labels[k]+'   拖动调整   Shift 沿镜头深度移动')
+        app.message.set(labels[k]+'   拖动调整   Shift 沿镜头深度移动')
         return True
 
     def move(self,app,x,y,along=False):
@@ -115,7 +119,7 @@ class Viewport:
         pts=joints[who]
         delta=cam.displacement(x-xx,y-yy,depth,along)
         point=shifted(pts[k],delta)
-        if p.get('interaction',1) and (k in TIPS or k==0):
+        if p.get('interaction',1) and (k in TIPS or k==0) and getattr(app,'tab','')!='互动':
             point=obstacles(resolve(app.s),who,joints,point,(.165 if k==0 else .046)*p['size'],k==0)
         if k in TIPS:
             limb=TIPS.index(k)
@@ -136,6 +140,15 @@ class Viewport:
             from rig import TIP
             p['mix/'+TIP[limb]]=1.
             app.limb=limb
+        elif k in (4,7,10,13):
+            from rig import TIP
+            i=TIPS.index(k+1)
+            local=transform(resolve(app.s)[who],point,False)
+            start=transform(resolve(app.s)[who],pts[k],False)
+            for axis,v,init in zip('XYZ',local,start):
+                name='pole/'+TIP[i]+axis
+                p[name]=clamp(base[name]+(v-init)*9,-2.,2.)
+            pin(p,i,pts[k+1],True)
         elif k==0:
             d=shifted(point,pts[0],-1)
             parent=app.doc.nodes[who]['parent']
@@ -150,6 +163,11 @@ class Viewport:
             dx=(x-xx)*140/max(200,cam.origin[1])
             dy=(y-yy)*115/max(200,cam.origin[1])
             if k==2:p.update(headYaw=clamp(base['headYaw']+dx,-62,62),headTilt=clamp(base['headTilt']+dy,-30,30),lookAt=0)
+            elif k in (3,6,9,12):
+                bone={3:'rCollar',6:'lCollar',9:'rThigh',12:'lThigh'}[k]
+                field='fk/'+bone+'Y'
+                p[field]=clamp(base[field]+dy,-40,40)
+                if k in (9,12):p['mix/'+('rFoot' if k==9 else 'lFoot')]=0.
             else:p.update(lean=clamp(base['lean']+dy,-45,45),turn=clamp(base['turn']+dx,-60,60))
         app.runtime.send(app.s)
         app.update_bars()
@@ -157,6 +175,8 @@ class Viewport:
     def end(self,app):
         if not self.drag:return
         if app.recording:app.doc.key(app.t,app.record_key,app.locked)
+        if getattr(app,'tab','')=='互动' and not app.recording:
+            app.brush.release(app,self.drag[4],self.drag[6],self.drag[7][self.drag[4]])
         self.drag=None
         app.message.set('姿态已调整   F9 记录关键帧   Ctrl+Z 撤销')
         app.refresh()
@@ -171,16 +191,19 @@ class Viewport:
         pid=wt.DWORD()
         u.GetWindowThreadProcessId(hwnd,ct.byref(pid))
         edit=app.tab in ('层级','抓取')
-        focus=pid.value==app.runtime.proc.pid and (edit or self.enabled and app.tab=='姿态')
+        focus=pid.value==app.runtime.proc.pid and (edit or app.tab in ('塑形','互动') or self.enabled and app.tab=='姿态')
         down=bool(focus and u.GetAsyncKeyState(1)&0x8000)
         if down:
             pos,rect=wt.POINT(),wt.RECT()
             if u.GetCursorPos(ct.byref(pos)) and u.ScreenToClient(hwnd,ct.byref(pos)) and u.GetClientRect(hwnd,ct.byref(rect)):
                 if not self.pressed and 0<=pos.x<rect.right and 0<=pos.y<rect.bottom:
                     if edit:app.interaction.begin(app,pos.x,pos.y,rect.right,rect.bottom)
+                    elif app.tab=='塑形':app.brush.begin(app,pos.x,pos.y,rect.right,rect.bottom)
                     else:self.begin(app,pos.x,pos.y,rect.right,rect.bottom)
                 elif app.interaction.drag:app.interaction.move(app,pos.x,pos.y,bool(u.GetAsyncKeyState(16)&0x8000))
+                elif app.brush.drag:app.brush.move(app,pos.x,pos.y,bool(u.GetAsyncKeyState(16)&0x8000))
                 elif self.drag:self.move(app,pos.x,pos.y,bool(u.GetAsyncKeyState(16)&0x8000))
         elif app.interaction.drag:app.interaction.release(app)
+        elif app.brush.drag:app.brush.end(app)
         elif self.drag:self.end(app)
         self.pressed=down

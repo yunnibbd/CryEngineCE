@@ -10,7 +10,7 @@ import secrets
 import zlib
 from rig import RIG,BONES,DIGITS
 from world import (Scene,World,people,resolve,check_world,blank,check_object,OBJECT,
-                   KINDS,xyz,rot,factors,SPLIT)
+                   KINDS,xyz,rot,factors,SPLIT,ENV,SURFACE)
 import struct
 import subprocess
 import time
@@ -32,7 +32,7 @@ LOOK = PERSON[5:11] + PERSON[22:26] + ['hair'] + STYLE + SHAPES
 
 def scene():
     s = {'view': dict(zip(SCENE, [0, 3.55, 0, 0, .92, 4, 38, -1.20, -.418, 0, 0, 0, 0, 2.4, 72, 0, .69], strict=True))}
-    s['view'].update(inertia=1.,cove=1,focus=0)
+    s['view'].update(inertia=1.,cove=1,focus=0,**ENV)
     for i, x in enumerate([-.89, .89, -2.4, 2.4]):
         values = [int(i < 2), x, 0, 0, 1, i % 2, 0, 0, 0, 0, 0,
                   0, 0, 0, 0, 0, 0, 0, 0, -.286, -.044, .995, 1, 1, 1, 1, 0, 1,
@@ -62,6 +62,13 @@ def camera_view(s):
 def bounded(k, x):
     if type(x) not in (int, float) or not math.isfinite(x) or abs(x)>10000:
         raise ValueError(f'Invalid {k}')
+    if k.startswith('mat/'):
+        if k.endswith('/visible') and x not in (0,1):raise ValueError('无效的材质可见性')
+        if not 0<=x<=(50 if k.endswith('/glow') else 16 if k.endswith(('/red','/green','/blue')) else 1):
+            raise ValueError('材质参数越界')
+    if k in ENV:
+        if k in ('grading','reflections','shadows','vignette','fogEnable') and x not in (0,1):raise ValueError('无效环境开关')
+        if not (-6 if k=='exposure' else 0)<=x<=32:raise ValueError('环境参数越界')
     if k in ('bodyIK','solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction') and x not in (0,1):
         raise ValueError(f'Invalid switch {k}')
     if k in ('focus','lookAt'):
@@ -81,10 +88,19 @@ def validate(s,w=None):
         s['view'].setdefault('inertia',1.)
         s['view'].setdefault('cove',1)
         s['view'].setdefault('focus',0)
+        for k,v in ENV.items():s['view'].setdefault(k,v)
     if w:
         check_world(w,s)
         for name in w['nodes']:
-            if name not in default:default[name]=default['A'] if name.startswith('p') else OBJECT
+            if name not in default:default[name]=default['A'].copy() if name.startswith('p') else OBJECT
+            if name.startswith('o'):
+                s[name].setdefault("castShadow",0)
+                for k,v in SURFACE.items():s[name].setdefault(k,v)
+            if 'skeleton' in w['nodes'][name]:
+                from live_pose import defaults,load_asset,check_channels
+                info=load_asset(w['nodes'][name]['skeleton'])
+                default[name].update(defaults(info))
+                check_channels(info,s[name])
     if s.keys() != default.keys():
         raise ValueError('Unexpected scene objects')
     for obj, fields in default.items():
@@ -107,7 +123,10 @@ def atomic(path, data):
     os.replace(temp, path)
 
 
-class Document(Timeline,World):
+from director import Director
+
+
+class Document(Timeline,World,Director):
     def __init__(self):
         self.data = {'schema':2, 'world':blank(), 'scene':scene(), 'keys':{}, 'duration':3., 'events':[], 'modes':{}, 'muted':[]}
         self.history, self.future = [], []
@@ -158,6 +177,8 @@ class Document(Timeline,World):
         validate_rules(new['world'],state)
         from blend import valid_shape,check_layer
         w=new['world']
+        from director import check_director
+        check_director(w,state)
         for layer in w['layers']:check_layer(layer,state)
         if any(line['who'] not in people(state) for line in new.get('lines',[])):raise ValueError('对白角色不存在')
         if any(track not in tracks or not valid_shape(v) for track,v in w['curves'].items()):raise ValueError('无效曲线')
@@ -205,7 +226,7 @@ class Document(Timeline,World):
 
 
 class Runtime:
-    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None):
+    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False):
         self.tag = 'Local\\VirtualStudio_'+secrets.token_hex(12)
         self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
@@ -219,6 +240,7 @@ class Runtime:
             si.wShowWindow = 0
             kw['startupinfo'] = si
         options = ['-studioTrace'] if test else []
+        if test and skin_capture:options.append('-studioSkinSnapshot')
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
         self.proc = subprocess.Popen([BIN/'GameLauncher.exe','-project',QA/'VirtualStudio.cryproject','-devmode',
@@ -238,7 +260,8 @@ class Runtime:
         params += [s[str(j)][k] for j in range(4) for k in LIGHT]
         params += [s['view']['inertia'],self.reset,s['view']['cove']]
         actors=people(s)
-        payload=bytearray(struct.pack('<55f',*params))
+        from live_pose import packet
+        payload=bytearray(struct.pack('<73f',*params,*(camera.get(k,v) for k,v in ENV.items())))
         ids=set()
         def ident(name):
             uid=zlib.crc32(name.encode('ascii'))
@@ -253,6 +276,7 @@ class Runtime:
             bits=sum(1<<i for i,k in enumerate(BONES) if k in locks.get(who,()))
             payload.extend(struct.pack('<I455f',ident(who),flags,p['kit']+32*p['form'],
                                        *(p[k] for k in PERSON),*pack_actor(p),*(p[k] for k in RIG),bits&2047,bits>>11))
+            payload.extend(packet(nodes.get(who,{}).get('skeleton'),p,camera))
         count=0
         for k,node in nodes.items():
             p=s[k]
@@ -262,17 +286,18 @@ class Runtime:
                 kind=0
             flags=int(p['visible']) | (2+4*int(local) if k in handles else 0) | (8 if p.get('collision') else 0)
             if node.get('animated'):flags|=16
+            if kind==6 and p.get('castShadow'):flags|=32
             # Point lights carry colour, power and radius. Geometry uses the same
             # five channels for its local bounds and normalized animation cursor.
             if kind==6:extra=[p[k] for k in ('red','green','blue','level','radius')]
             else:extra=[*node.get('bounds',{1:(.5,.51,1.1),2:(1.98,4.44,1.3)}.get(kind,(1,1,1))),p.get('phase',0),0]
-            payload.extend(struct.pack('<III32s15f',ident('g'+k),kind,flags,node.get('asset','').encode('ascii'),
-                                       *xyz(p),*rot(p),*factors(p),*extra))
+            payload.extend(struct.pack('<III32s21f',ident('g'+k),kind,flags,node.get('asset','').encode('ascii'),
+                                       *xyz(p),*rot(p),*factors(p),*extra,*(p.get(k,v) for k,v in SURFACE.items())))
             count+=1
         if len(payload)+160>SPLIT:raise ValueError('场景过大')
         self.actors=actors
         struct.pack_into('<i',self.memory,0,self.counter+1)
-        struct.pack_into('<4I',self.memory,128,7,len(actors),count,len(payload))
+        struct.pack_into('<4I',self.memory,128,8,len(actors),count,len(payload))
         self.memory[160:160+len(payload)] = payload
         self.counter += 2
         struct.pack_into('<i',self.memory,0,self.counter)

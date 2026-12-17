@@ -1,7 +1,6 @@
 """Fixed 120 Hz manipulation, damping and contact proxies in studio space."""
 from math import copysign,dist,exp,sqrt
 from world import resolve,xyz,rot,turn,factors,position,locked,people,ancestry
-from manipulators import LINKS
 from viewport import Projection,dot,shifted,clamp
 STEP=1/120
 UNIT=((1.,0.,0.),(0.,1.,0.),(0.,0.,1.))
@@ -75,6 +74,8 @@ class Interaction:
         self.follow={}
         self.accum=0.
         self.contacts=set()
+        self.last_contact=None
+        self.momentum={}
         self.steps=0
 
     def begin(self,app,x,y,w,h):
@@ -169,8 +170,12 @@ class Interaction:
         if not count:return False
         s=resolve(doc.state)
         bodies=[k for k,n in doc.nodes.items() if n['kind'] not in ('person','group','light') and s[k]['visible']]
-        moving={k:1/s[k]['mass'] for k in bodies if s[k]['dynamic'] and not locked(doc.nodes,k)}
+        moving={k:1/s[k]['mass'] for k in bodies if s[k]['dynamic'] and k not in (doc.state.baked or {}) and not locked(doc.nodes,k)}
+        from contacts import step
         self.contacts.clear()
+        actors={k:list(v) for k,v in joints.items() if k in s and s[k]['visible'] and s[k]['interaction'] and len(v)>=15}
+        before={k:xyz(s[k]) for k in actors}
+        self.momentum={k:v for k,v in self.momentum.items() if k in actors}
         self.linear={k:v for k,v in self.linear.items() if k in bodies}
         self.angular={k:v for k,v in self.angular.items() if k in moving}
         for k in bodies:
@@ -224,19 +229,6 @@ class Interaction:
                             if inv2:
                                 push(other,tuple(-a*depth*(1-share) for a in normal))
                                 self.linear[other]=shifted(v2,normal,-impulse*(1-share))
-                        for actor,points in joints.items():
-                            if actor not in s or not s[actor]['visible'] or not s[actor]['interaction']:continue
-                            for i,j in LINKS:
-                                a,b=points[i],points[j]
-                                edge=shifted(b,a,-1)
-                                ratio=dot(shifted(boxes[k][0],a,-1),edge)/max(1e-7,dot(edge,edge))
-                                center=shifted(a,edge,clamp(ratio,0,1))
-                                r=(.157 if j==1 else .107 if j==2 else .07 if j>8 else .05)*s[actor]['size']
-                                hit=overlap(boxes[k],sphere(center,r))
-                                if not hit:continue
-                                normal,depth=hit
-                                self.contacts.add(frozenset((k,actor)))
-                                push(k,tuple(a*depth for a in normal))
-                                v=shifted(v,normal,max(0,-dot(normal,v)))
                     self.linear[k]=v
-        return bool(moving)
+            if actors:step(self,doc,s,actors,boxes,moving,STEP)
+        return bool(moving) or any(xyz(s[k])!=v for k,v in before.items())

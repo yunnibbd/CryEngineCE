@@ -42,7 +42,7 @@ def verify(names, base=ASSETS):
         name = name.replace('\\','/')
         if name.lower().startswith('%engine%/'):return
         name = name.removeprefix('objects/studio/')
-        if not re.fullmatch(r'(?:imports/)?[a-zA-Z0-9_-]+\.(?:cdf|mtl|cgf|chr|skin|dds|json|vsm|vsa)',name):
+        if not re.fullmatch(r'(?:imports/)?[a-zA-Z0-9_-]+\.(?:cdf|mtl|cgf|chr|skin|dds|json|vsm|vsa|vsr|npz)',name):
             raise ValueError('无效本机资源引用  '+parent+' → '+name)
         if name in checked:return
         checked.add(name)

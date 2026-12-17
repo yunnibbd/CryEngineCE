@@ -22,7 +22,7 @@ from PIL import Image,ImageChops,ImageStat
 
 out=CACHE.parent
 report=json.loads((out/'workshop.json').read_text())
-photos=LIBRARY/'Reports/Desktop-v7'
+photos=Path(os.environ.get('VS7_CHECK_DIR',LIBRARY/'Reports/Desktop-v7'))
 photos.mkdir(parents=True,exist_ok=True)
 doc=Document()
 g=doc.add('group','Cast')

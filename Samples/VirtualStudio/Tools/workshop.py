@@ -65,6 +65,10 @@ class Workshop:
             self.interaction=Interaction()
             self.seq=[]
             self.last_world=self.doc.world
+            if hasattr(self,'brush'):
+                self.brush.drag=None
+                self.brush.returning.clear()
+                self.viewport.drag=None
         if self.active not in people(self.s):self.active='A'
         self.locked={n for n in self.doc.nodes if locked(self.doc.nodes,n)}
         self.selection.intersection_update(set(self.doc.nodes)|{'chair','car','0','1','2','3'})
@@ -75,12 +79,14 @@ class Workshop:
         if self.track_key=='object' and self.selected_object is None:self.track_key='all'
 
     def step_world(self,now):
+        self.stage_tick()
         sim=self.interaction
         dt=now-self.last
         if sim.play:
             people_now={n:self.runtime.joints(n) for n in people(self.s) if n in self.runtime.actors}
             changed=sim.advance(self.doc,dt,people_now)
         else:changed=False
+        changed=self.brush.advance(self,dt) or changed
         if self.logic_enabled and self.logic:
             changed=self.logic.step(dt,self.t,sim.contacts) or changed
         if changed:
@@ -400,13 +406,14 @@ class Workshop:
         if self.preview:
             name,clip=self.preview
             self.info(b,f"{name}     {clip['duration']:.3f} 秒     {len(clip['keys'])} 帧")
-            mask=pick(b,{'all':'全部通道','body':'仅姿态','face':'仅表情','placement':'仅位移'})
+            mask=pick(b,{'all':'全部通道','body':'仅姿态','face':'仅表情','placement':'仅位移','upper':'上半身','lower':'下半身'})
+            additive=pick(b,{False:'覆盖混合',True:'增量叠加'})
             weight=entry(b,'权重 0～1',1.)
             speed=entry(b,'速率',1.)
             fade=entry(b,'淡入淡出秒数',0)
             def apply(multi):
                 ids=[k for k in people(self.s) if resolve(self.s)[k]['visible'] and k not in self.locked] if multi else [self.active]
-                self.doc.layer(clip,ids,self.t,float(weight()),float(speed()),float(fade()),mask(),name)
+                self.doc.layer(clip,ids,self.t,float(weight()),float(speed()),float(fade()),mask(),name,additive())
                 self.seek(self.t)
                 self.refresh()
             row(b,[('叠加到当前角色',lambda:apply(False)),('同步到可见角色',lambda:apply(True))])

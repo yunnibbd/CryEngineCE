@@ -5,7 +5,7 @@ from world import people,remap_ref
 import math
 from character import EXPRESSION, SHAPES, STYLE, CHOICES, PHYSICS, VISEMES
 
-DISCRETE = set('bodyIK dynamic collision compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
+DISCRETE = set('castShadow vignette grading reflections shadows fogEnable bodyIK dynamic collision compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
 ANGLES = {'yaw','angle','chairYaw','carYaw'}
 EASING = {'smooth':'缓入缓出','linear':'线性','hold':'保持','in':'加速','out':'减速'}
 TRACKS = {'all':'整场','body':'姿态','face':'表情','look':'外观','placement':'位置',
@@ -20,6 +20,7 @@ def track_for(group, field):
     if group in ('0','1','2','3'):return 'lights'
     if group.startswith('o'):return group+'.object'
     if field in ('x','y','z','angle','visible','size'):return group+'.placement'
+    if field.startswith(('mat/','morph/')):return group+'.look'
     if field in PHYSICS:return group+'.physics'
     if field in VISEMES.values():return group+'.speech'
     if field in ('smile','blink','lookAt','eyeYaw','eyePitch') or field in EXPRESSION:return group+'.face'
@@ -166,7 +167,7 @@ class Timeline(Layers):
             if track in disabled or is_locked(self.world,obj,k):continue
             i=bisect.bisect_right(ts,t)
             if not i:value=vs[0]
-            elif i>=len(ts) or k in DISCRETE or vs[i]==vs[i-1] or t==ts[i-1]:
+            elif i>=len(ts) or k in DISCRETE or k.endswith('/visible') or vs[i]==vs[i-1] or t==ts[i-1]:
                 value=vs[i-1]
             else:
                 u=(t-ts[i-1])/(ts[i]-ts[i-1])
@@ -178,9 +179,12 @@ class Timeline(Layers):
                 value=vs[i-1]+delta*alpha
                 if k in ANGLES:value=(value+180)%360-180
             self.state[obj][k]=value
+        self.sample_machines(t,disabled)
         self.sample_layers(t,disabled)
         for at,obj,k,value in sorted(self.data['events'],key=lambda row:row[0]):
             if at<=t and track_for(obj,k) not in disabled and not is_locked(self.world,obj,k):self.state[obj][k]=value
+
+        self.sample_bakes(t,disabled)
 
     def set_event(self,t,obj,key,value):
         self.checkpoint()
@@ -190,7 +194,7 @@ class Timeline(Layers):
         self.invalidate()
 
     def movement(self, which, actor, start=0.):
-        if which not in ('walk','wave','squat','nod','shake','blink','breath'):raise ValueError('未知动作')
+        if which not in ('walk','wave','turn','squat','nod','shake','blink','breath'):raise ValueError('未知动作')
         if not 0<=start<=598:raise ValueError('时间轴长度不能超过 600 秒')
         self.checkpoint()
         initial=self.state[actor].copy()
@@ -198,7 +202,7 @@ class Timeline(Layers):
         if not keys and not self.data['events'] and not self.world['layers'] and 'range' not in self.data:self.data['duration']=start+2
         else:self.data['duration']=max(self.data['duration'],start+2)
         # Only overwrite channels authored by this clip. Preserve unrelated animation even inside it.
-        touched={'blink':('blink',),'breath':('breath',),'nod':('headTilt',),'shake':('headYaw',),
+        touched={'turn':('angle',),'blink':('blink',),'breath':('breath',),'nod':('headTilt',),'shake':('headYaw',),
                  'wave':('raiseR','follow','grip','smile','headYaw'),
                  'squat':('crouch','raiseR','raiseL','follow','leftPin','footPin','leftFootPin'),
                  'walk':('step','lift','crouch','y','footPin','leftFootPin')}[which]
@@ -213,7 +217,9 @@ class Timeline(Layers):
         if which=='blink':samples=[0.,.75,.82,.85,.98,2.]
         for t in samples:
             f=.5-.5*math.cos(math.pi*t)
-            if which=='wave':
+            if which=='turn':
+                update=dict(angle=initial['angle']+90*t)
+            elif which=='wave':
                 update=dict(raiseR=f,follow=0,grip=.33*f,smile=f*.82,headYaw=15*f)
             elif which=='squat':
                 update=dict(crouch=f,raiseR=.28*f,raiseL=.28*f,follow=0,leftPin=0,footPin=0,leftFootPin=0)

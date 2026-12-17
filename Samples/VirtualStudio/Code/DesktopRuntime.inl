@@ -504,6 +504,8 @@
 		if (changed)
 		{
 			page->errors = 0;
+            bool lighting=initial || memcmp(data.environment,previous.environment,sizeof(data.environment));
+            if(lighting)m_grade.Apply(data.environment);
             SyncScene();
 			Prop(2, "Studio Cove", "objects/studio/cove.cgf", Vec3(ZERO), 0.f, 1.f, data.reserved[2] > .5f && data.distance < 6.9f);
 			Prop(0, "Studio Chair", "objects/studio/chair.cgf", Vec3(data.chairX,data.chairY,data.chairZ), data.chairYaw, 1.f, data.chairVisible>.5f);
@@ -511,7 +513,7 @@
 			for (int j=0; j<4; ++j)
 			{
 				const auto& l = data.lights[j];
-				if (!initial && !memcmp(&l, &previous.lights[j], sizeof(l))) continue;
+				if (!lighting && !memcmp(&l, &previous.lights[j], sizeof(l))) continue;
 				if (auto lamp = gEnv->pEntitySystem->GetEntity(m_lamps[j]))
 				{
 					lamp->Hide(l.enabled<.5f);
@@ -520,7 +522,8 @@
 					if (lamp->GetSlotInfo(0,info) && info.pLight)
 					{
 						SRenderLight light = info.pLight->GetLightProperties();
-						light.SetLightColor(ColorF(l.r*l.level,l.g*l.level,l.b*l.level,1.f));
+						float level=l.level*StudioGain();
+                        light.SetLightColor(ColorF(l.r*level,l.g*level,l.b*level,1.f));
 						info.pLight->SetLightProperties(light);
 					}
 					else page->errors |= 8;
@@ -536,7 +539,12 @@
         for (int i=0; i<int(data.actors.size()); ++i)
         {
             const bool identity=changed && !initial && data.identity[i]!=previous.identity[i];
-            if(identity)RemoveActor(i);
+            if(identity || (changed && previous.live[i].key!=data.live[i].key))RemoveActor(i);
+            if(!data.live[i].key.empty())
+            {
+                if(!UpdateLive(i,changed))page->errors|=256;
+                continue;
+            }
             const bool first=initial || identity || !m_actors[i].id;
             if(!m_actors[i].id && !CreateActor(i)){page->errors|=1;continue;}
             Actor& actor = m_actors[i];
@@ -657,6 +665,10 @@
 		{
 			m_link.captureAt = 0;
 			string path; path.Format("desktop_%lu_%d.jpg", GetCurrentProcessId(), m_link.screenshot);
+            if(m_trace && gEnv->pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioSkinSnapshot"))
+                for(const auto& entry:m_live)
+                    if(data.actors[entry.first].visible>.5f && !entry.second.Snapshot(m_link.screenshot,entry.first))
+                        page->errors|=512;
 			if (gEnv->pRenderer->ScreenShot(path.c_str())) page->capture=m_link.screenshot;
 			else page->errors |= 32;
 		}
