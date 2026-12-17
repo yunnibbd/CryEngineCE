@@ -5,6 +5,7 @@
 #include "PathTracingSkin.h"
 #include "PathTracingLiveTrace.h"
 #include "PathTracingResolve.h"
+#include "PathTracingDetail.h"
 #include "GpuScene.h"
 #include "PathTracingSpv.h"
 #define VK_NO_PROTOTYPES
@@ -98,6 +99,7 @@ struct Gpu
     std::vector<VkAccelerationStructureKHR> liveBlas;
     VkFence frameFence{};
     VkPipeline skinPipeline{}, filterPipeline{};
+    VkPipeline detailPipeline{};
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{};
     VkPhysicalDeviceLimits core{};
@@ -121,6 +123,7 @@ struct Gpu
             if (queries) vkDestroyQueryPool(device, queries, nullptr);
             if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
             if (filterPipeline) vkDestroyPipeline(device, filterPipeline, nullptr);
+            if (detailPipeline) vkDestroyPipeline(device, detailPipeline, nullptr);
             if (frameFence) vkDestroyFence(device, frameFence, nullptr);
             for (auto sem : ready)
                 if (sem) vkDestroySemaphore(device, sem, nullptr);
@@ -624,7 +627,7 @@ struct Gpu
     }
 
     template<size_t N>
-    void CreateCompute(const unsigned char (&binary)[N], const char* entry, VkPipeline& output, const VkBool32* simpleMaps = nullptr)
+    void CreateCompute(const unsigned char (&binary)[N], const char* entry, VkPipeline& output, const U* specialization = nullptr)
     {
         static_assert(N % 4 == 0);
         std::vector<U> words(N/4);
@@ -638,9 +641,9 @@ struct Gpu
         pipe.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         pipe.stage.module = shader;
         pipe.stage.pName = entry;
-        const VkSpecializationMapEntry field{0,0,sizeof(VkBool32)};
-        const VkSpecializationInfo options{1,&field,sizeof(VkBool32),simpleMaps};
-        if (simpleMaps) pipe.stage.pSpecializationInfo = &options;
+        const VkSpecializationMapEntry field{0,0,sizeof(U)};
+        const VkSpecializationInfo options{1,&field,sizeof(U),specialization};
+        if (specialization) pipe.stage.pSpecializationInfo = &options;
         pipe.layout = layout;
         Check(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &output));
         vkDestroyShaderModule(device, shader, nullptr);

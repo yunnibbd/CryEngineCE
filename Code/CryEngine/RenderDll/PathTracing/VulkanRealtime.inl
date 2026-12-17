@@ -385,12 +385,17 @@ class LiveSession final : public IRealtimePathTracer
                             &scratch(Size(k.dynamicCount)*16),&scratch(n*16),&scratch(n*16),&scratch(n*16),
                             &scratch(n*2*32),film},sizeof(k));
         gpu.CreateCompute(g_PathTracingSkin,"Skin",gpu.skinPipeline);
-        const VkBool32 simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
+        const bool simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
         {
             return !m.width || (m.linearColour && !(m.width & (m.width-1)) && !(m.height & (m.height-1)));
         });
-        gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&simpleMaps);
+        // The visibility classes, sample count and number of lights cannot
+        // change until Open. Only build one pipeline for this capture.
+        const U traceOptions = (simpleMaps ? 1u : 0u) | (!stats.candidateTriangles ? 2u : 0u) |
+                               (settings.samples == 1 ? 4u : 0u) | (scene.lights.size() == 1 ? 8u : 0u);
+        gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&traceOptions);
         gpu.CreateCompute(g_PathTracingResolve,"Resolve",gpu.filterPipeline);
+        gpu.CreateCompute(g_PathTracingDetail,"Detail",gpu.detailPipeline);
         // Build the first BVH from posed vertices. At bind pose all actors
         // overlap at the origin, so refitting that partition would make a
         // single ray visit virtually every instance.
@@ -474,7 +479,7 @@ class LiveSession final : public IRealtimePathTracer
                            d.x*d.x+d.y*d.y+d.z*d.z > 2.25f ||
                            std::fabs(previous.scale-k.view.scale) > .05f*k.view.scale;
         if (reset) ++stats.resets;
-        k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u) | (stats.candidateTriangles ? 0u:8u);
+        k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u);
         if (reset) previous=k.view;
         std::memcpy(oldView->mapped,&previous,64);
         const Float4 filter{lighting.history,lighting.motionHistory,lighting.denoise,lighting.detail};
@@ -488,7 +493,13 @@ class LiveSession final : public IRealtimePathTracer
             if (k.frame>=ISharedFilm::Slots) TransferFilm(slot,true);
             k.view.firstRow = U(slot*filmStride/4);
         }
-        Dispatch(gpu.filterPipeline,groupsX,(settings.height+7)/8); // Resolve 8x8
+        const U groupsY = (settings.height+7)/8;
+        Dispatch(gpu.filterPipeline,groupsX,groupsY);
+        if (denoise && lighting.denoise > 0.f && lighting.detail > 0.f)
+        {
+            gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+            Dispatch(gpu.detailPipeline,groupsX,groupsY);
+        }
         if (shared)
         {
             TransferFilm(slot,false);

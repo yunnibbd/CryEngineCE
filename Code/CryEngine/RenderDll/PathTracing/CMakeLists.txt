@@ -60,7 +60,7 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                 -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -fvk-u-shift 6 0
                 -Fh "${spv}" -Vn g_PathTracingSpv "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
             DEPENDS PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
-        foreach(entry Skin LiveTrace Resolve)
+        foreach(entry Skin LiveTrace Resolve Detail)
             set(live "${CMAKE_CURRENT_BINARY_DIR}/PathTracing${entry}.h")
             add_custom_command(OUTPUT "${live}"
                 COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges

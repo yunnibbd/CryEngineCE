@@ -26,9 +26,13 @@ struct ViewData
 #endif
 ConstantBuffer<ViewData> view : register(b0);
 #ifdef PT_LIVE
-// Specialize once per captured scene. Most renderer CPU copies are
-// linear power-of-two textures. Keep general wrapping for arbitrary inputs.
-[[vk::constant_id(0)]] const bool simpleMaps = false;
+// Matches LiveSession::Prepare. Specialization removes unused ray queries
+// and the nested sample/light loops in the common single-sun preview.
+[[vk::constant_id(0)]] const uint traceOptions = 0;
+static const bool simpleMaps = (traceOptions & 1) != 0;
+static const bool opaqueOnly = (traceOptions & 2) != 0;
+static const bool singleSample = (traceOptions & 4) != 0;
+static const bool singleLight = (traceOptions & 8) != 0;
 [[vk::binding(0)]] RaytracingAccelerationStructure scene;
 [[vk::binding(1)]] RWStructuredBuffer<Vertex> vertices;
 [[vk::binding(2)]] StructuredBuffer<uint4> faces;
@@ -127,7 +131,7 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
     // A transmissive instance is visible to radiance rays, but never shadows.
     // When there are no cutouts the hardware completes the whole traversal.
     uint mask = shadow ? 1u : 3u;
-    if (view.flags & 8)
+    if (opaqueOnly)
     {
         RayQuery<RAY_FLAG_FORCE_OPAQUE> opaque;
         opaque.TraceRayInline(scene,shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE,mask,ray);
@@ -249,10 +253,17 @@ float3 shade(float3 origin, float3 d, inout uint state
         float a2 = pow(max(.07, m.roughness), 4);
         float nv = max(.0001, -dot(n,d));
         uint trials = bounce == 0 ? view.lightCount : min(view.lightCount, 1u);
+#ifdef PT_LIVE
+        if (singleLight) trials = 1;
+#endif
         for (uint i = 0; i < trials; ++i)
         {
             uint lightIndex = i;
             if (bounce != 0) lightIndex = min(uint(random(state)*view.lightCount), view.lightCount-1);
+#ifdef PT_LIVE
+            // Preserve the RNG advance for indirect paths.
+            if (singleLight) lightIndex = 0;
+#endif
             Light light = lights[lightIndex];
 #ifdef PT_LIVE
             light.radiance *= lightIndex==0 ? view.sunGain : view.localGain;
@@ -282,6 +293,11 @@ float3 shade(float3 origin, float3 d, inout uint state
             float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
             L += min(throughput * brdf * nl * light.radiance * gain, bounce == 0 ? 3.5 : .76);
         }
+#ifdef PT_LIVE
+        // No path can consume a new direction after the last bounce. With
+        // several samples the next sample still depends on the RNG state.
+        if (singleSample && bounce+1 == view.bounces) break;
+#endif
         if (m.surface == 3)
         {
             float3 transmitted = refract(d,n,front ? 1/1.376 : 1.376);

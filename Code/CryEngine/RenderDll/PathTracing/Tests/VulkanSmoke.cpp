@@ -335,6 +335,46 @@ int main(int argc, char** argv)
         if (CreateRealtimePathTracer()->Open(scene,geo,cfg,uuid)) return 33;
         std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
+    // The single-light specialization must agree with the general loop.
+    // Use an inert second light on the last bounce and a non-power-of-two
+    // map. The odd extent also exercises the partial filter tiles.
+    for (U samples : {1u, 4u})
+    {
+        Scene scene;
+        scene.materials.resize(1);
+        auto& material = scene.materials.front();
+        material.width = 3;
+        material.height = 1;
+        material.rgba = {210,115,92,255, 33,26,17,255, 104,91,34,255};
+        Quad(scene,0,{-4,2,-4},{4,2,-4},{4,2,4},{-4,2,4},4);
+        scene.lights.push_back({{0,-1,1},{16,14,13},.15f});
+        const Settings options{83,49,samples,1,1};
+        LiveGeometry geo;
+        geo.staticTriangles = 2;
+        auto specialized = CreateRealtimePathTracer();
+        auto general = CreateRealtimePathTracer();
+        if (!specialized->Open(scene,geo,options,uuid)) return 51;
+        scene.lights.push_back({{3,-1,0},{0,0,0},.1f});
+        if (!general->Open(scene,geo,options,uuid)) return 52;
+        for (bool filter : {false,true,true})
+        {
+            const auto* a = specialized->RenderMapped(scene.camera,{},filter);
+            const auto* b = general->RenderMapped(scene.camera,{},filter);
+            if (!a || !b) return 53;
+            U peak = 0;
+            for (U i = 0; i < options.width*options.height*4; ++i)
+            {
+                if (std::abs(int(a[i])-int(b[i])) > 1) return 54;
+                if ((i&3) == 3)
+                {
+                    if (a[i]!=255 || b[i]!=255) return 55;
+                }
+                else peak = std::max(peak,U(a[i]));
+            }
+            if (peak < 32) return 56;
+        }
+    }
+    std::fprintf(stderr,"PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered\n");
     cfg = {192,108,8,4,2};
     cfg.filterCPU = false;
     reference = {};

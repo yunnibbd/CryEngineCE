@@ -10,7 +10,7 @@ struct History
 {
     float4 rgbCount;
     float depth;
-    uint normal, albedo, coverage; // 32 bytes including separate edge history
+    uint normal, albedo, coverage; // High albedo byte holds this frame's pre-sharpen luma.
 };
 struct CameraData
 {
@@ -95,7 +95,8 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
     float2 firstJitter = 0;
     HitGuide first = (HitGuide)0;
     uint rng = pixel*9781u + view.frame*6271u + view.seed*13007u;
-    for (uint s = 0; s < view.pass; ++s)
+    const uint samples = singleSample ? 1 : view.pass;
+    for (uint s = 0; s < samples; ++s)
     {
         float2 jitter;
         jitter.x = random(rng);
@@ -119,7 +120,7 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
         radiance += all(isfinite(sampleL)) ? max(0,sampleL) : 0;
     }
     uint2 offset = uint2(saturate(firstJitter+.5)*255+.5);
-    noisy[pixel] = float4(radiance/view.pass,float(offset.x | (offset.y<<8)));
+    noisy[pixel] = float4(radiance/samples,float(offset.x | (offset.y<<8)));
     guide[pixel] = float4(first.normal, first.distance);
     CameraData old = previous[0];
     float3 v = first.distance > 0 ? first.position-old.eye : first.position;
@@ -146,6 +147,14 @@ uint packUnit(float3 value)
 }
 
 float3 unpackUnit(uint bits) { return ((bits >> uint3(0,10,20)) & 1023)/1023.; }
+
+float3 toScreen(float3 colour)
+{
+    float3 x = max(0,colour*view.exposure);
+    return pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2);
+}
+
+float luma(float3 rgb) { return dot(rgb, float3(.2126,.7152,.0722)); }
 
 float3 modulation(float3 base)
 {
@@ -191,6 +200,9 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         float4 g = tileGuide[centre], mv = motion[pixel];
         uint code = tileBase[centre];
         float3 base = decodeBase(code), factor = modulation(base);
+        float velocity = length(mv.xy-float2(xy));
+        float moving = saturate(velocity*.75);
+        float contrast = moving*(1.-smoothstep(.17,.35,max(base.x,max(base.y,base.z))));
         // At grazing angles adjacent primary rays can hit the same plane
         // several percent apart in depth. Limit the expansion near silhouettes.
         float2 uv = (float2(xy)+.5-.5*float2(shape))*view.pixelScale;
@@ -200,6 +212,7 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         float total = 0;
         float3 peak = 0;
         float4 coverage = 0;
+        float3 nearMax = 0;
         float mass = 0;
         bool mixed = false;
         float2 layers = float2(g.w,-g.w);
@@ -222,6 +235,7 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             // adjacent samples from another depth layer can cross a silhouette.
             if (abs(x)<=1 && abs(y)<=1)
             {
+                nearMax = max(nearMax,signal);
                 float2 d = float2(x,y)+tileOffset[id];
                 float c = exp2(-5.8*dot(d,d));
                 // Thin cutouts and adjacent materials often share depth.
@@ -251,11 +265,13 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         if (total>3.)
         {
             float3 rest = max(mean-peak,0);
-            float3 excess = max(0,peak-.62*rest-.018);
+            float3 excess = max(0,peak-lerp(.62,.52,contrast)*rest-.018);
             float3 scale = 1.-excess/max(.0001,mean);
             avg *= scale;
             mean -= excess;
-            m2 *= scale*scale;
+            // w <= 1, so removing the squared weighted peak is conservative.
+            // Leaving a large second moment would re-admit the rejected tap.
+            m2 = min(m2*scale*scale,max(0,m2-excess*(2.*peak-excess)));
         }
         avg /= max(total,.001);
         mean /= max(total,.001);
@@ -264,10 +280,6 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         float3 clean = min(colour,avg+1.65*sigma+.01);
         uint stride = view.width*view.height;
         uint cur = (view.frame&1)*stride;
-        float velocity = length(mv.xy-float2(xy));
-        // Recover detail lost to repeated bilinear reprojection. Limit the
-        // correction to coherent, low-reflectance surfaces and moving pixels.
-        float contrast = saturate(velocity*.75)*(1.-smoothstep(.17,.35,max(base.x,max(base.y,base.z))));
         float4 old = 0;
         float weight = 0;
         float4 edgeHistory = 0;
@@ -280,7 +292,10 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             int2 p = clamp(xy+foreground,0,shape-1);
             reprojection = motion[p.x+p.y*view.width].xy+float2(xy-p);
         }
-        float edgeSpeed = length(reprojection-float2(xy));
+        float motionWeight = saturate(length(reprojection-float2(xy))*1.5);
+        // A short highlight shoulder applies to moving coverage only. Keep
+        // the static average and the independent surface lighting linear.
+        float shoulder = .18*motionWeight;
         if (!(view.flags & 1) && all(reprojection>=-0.5) && all(reprojection<float2(shape)-.5))
         {
             int2 p = int2(floor(reprojection));
@@ -297,7 +312,7 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
                 if (edge && h.depth>=layers.x*.985 && h.depth<=-layers.y*1.015)
                 {
                     float3 c = unpackUnit(h.coverage);
-                    edgeHistory += float4(c/max(1.-c,.001),1.)*tap;
+                    edgeHistory += float4(c/max(1.-(1.-shoulder)*c,.001),1.)*tap;
                 }
                 float3 ratio = clamp(factor/modulation(oldBase),.65,1.6);
                 float dark = 1.-smoothstep(.18,.35,max(oldBase.x,max(oldBase.y,oldBase.z)));
@@ -319,23 +334,70 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         h.rgbCount = float4(result,age+1);
         h.normal = packUnit(.5+.5*g.xyz);
         h.depth = g.w;
-        h.albedo = code;
         if (edge)
         {
             // Only integrate coverage along a visible boundary. Never feed a
             // mixed foreground/background colour back into the lighting fit.
             // Multiple rays already integrate some subpixel coverage. Keep
             // their temporal history but reduce cross-boundary colour mixing.
-            float blend = min(.40,coverage.w/max(.01,mass)) * lerp(.7,1.,saturate(edgeSpeed)) / view.pass;
-            result = lerp(result,coverage.rgb/max(coverage.w,.0001),blend);
-            float trust = lerp(.9,.58,saturate(edgeSpeed*1.5));
+            float blend = min(.36,coverage.w/max(.01,mass)) * lerp(.7,1.,motionWeight) / view.pass;
+            float3 bounded = result/(1.+shoulder*result);
+            float3 other = coverage.rgb/max(coverage.w+shoulder*coverage.rgb,.0001);
+            bounded = lerp(bounded,other,blend);
+            // A tap can carry a bright background sample even when its
+            // depth now matches the foreground. Only keep historical energy
+            // supported by the current 3x3 footprint as the boundary moves.
+            float trust = lerp(.94,.64,motionWeight);
             trust *= saturate(lerp(previous[0].filter.x,previous[0].filter.y,saturate(velocity*.7))*.2);
-            result += (edgeHistory.rgb-result*edgeHistory.w)*trust;
+            float3 limit = max(nearMax/(1.+shoulder*nearMax),bounded)+.02;
+            float3 excess = max(0.,edgeHistory.rgb-limit*edgeHistory.w);
+            bounded += (edgeHistory.rgb-excess*motionWeight-bounded*edgeHistory.w)*trust;
+            result = bounded/max(1.-shoulder*bounded,.001);
         }
         h.coverage = packUnit(result/(1.+max(result,0)));
+        colour = toScreen(lerp(colour,result,previous[0].filter.z));
+        h.albedo = (code & 0xffffff) | (uint(luma(colour)*255.+.5)<<24);
         history[cur+pixel] = h;
-        colour = lerp(colour,result,previous[0].filter.z);
     }
-    float3 x = max(0,colour*view.exposure);
-    display[view.firstRow+pixel] = encodeBase(pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2)) | 0xff000000;
+    else colour = toScreen(colour);
+    display[view.firstRow+pixel] = encodeBase(colour) | 0xff000000;
+}
+
+// Read neighbours from the immutable luminance plane, never another lane's
+// output. The correction stays out of both histories. No extra image or copy.
+groupshared float tileLuma[144];
+
+[numthreads(8,8,1)]
+void Detail(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane:SV_GroupIndex)
+{
+    int2 shape = int2(view.width,view.height);
+    uint cur = (view.frame&1)*view.width*view.height;
+    for (uint i=lane;i<144;i+=64)
+    {
+        int2 q = clamp(int2(group.xy)*8+int2(i%12,i/12)-2,0,shape-1);
+        tileLuma[i] = (history[cur+q.x+q.y*view.width].albedo>>24)/255.;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (any(tid.xy>=uint2(shape))) return;
+    uint centre = 26+(lane&7)+12*(lane>>3);
+    float y = tileLuma[centre];
+    // Estimate the edge normal from the inner ring. Smooth local extrema
+    // along the tangent only, and sharpen across a wider, coherent step.
+    float4 a = float4(tileLuma[centre-12],tileLuma[centre-1],tileLuma[centre+1],tileLuma[centre+12]);
+    float4 b = float4(tileLuma[centre-13],tileLuma[centre-11],tileLuma[centre+11],tileLuma[centre+13]);
+    float4 outer = float4(tileLuma[centre-24],tileLuma[centre-2],tileLuma[centre+2],tileLuma[centre+24]);
+    float4 lo = min(a,b), hi = max(a,b);
+    float lower = min(min(lo.x,lo.y),min(lo.z,lo.w));
+    float upper = max(max(hi.x,hi.y),max(hi.z,hi.w));
+    float2 grad = abs(2.*(a.zw-a.yx) + b.yz + b.ww - b.xx - b.zy);
+    float edge = smoothstep(.12,.93,max(grad.x,grad.y));
+    float2 axis = grad.x>grad.y ? a.xw : a.yz;
+    float spike = clamp(y,min(axis.x,axis.y),max(axis.x,axis.y))-y;
+    float avg = dot(outer+a,.125);
+    float strength = saturate(previous[0].filter.w)*previous[0].filter.z;
+    float change = clamp(1.12*(y-avg),max(-.125,min(0.,lower-y)),min(.085,max(0.,upper-y)));
+    change = edge*(change+.58*clamp(spike,-.16,.16));
+    uint id = view.firstRow+tid.x+tid.y*view.width;
+    float3 rgb = decodeBase(display[id]);
+    display[id] = encodeBase(rgb*(1.+strength*clamp(change/max(.06,y),-.6,.6))) | 0xff000000;
 }
