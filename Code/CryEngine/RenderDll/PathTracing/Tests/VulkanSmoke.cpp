@@ -335,6 +335,51 @@ int main(int argc, char** argv)
         if (CreateRealtimePathTracer()->Open(scene,geo,cfg,uuid)) return 33;
         std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
+    // Place the boundary just left of the centre ray (less than one 1/256
+    // jitter step) to avoid a hit exactly on a triangle edge. Each complete
+    // 16-frame jitter cycle then sees red and blue equally.
+    // Half radiance maps to 205 after exposure, filmic mapping and gamma.
+    {
+        Scene scene;
+        scene.materials.resize(2);
+        scene.materials[0].emission = {1,0,0};
+        scene.materials[1].emission = {0,0,1};
+        Quad(scene,0,{-5,3,-5},{5,3,-5},{5,3,5},{-5,3,5});
+        constexpr float split = -0.00003f;
+        Quad(scene,1,{-5,2,-5},{split,2,-5},{split,2,5},{-5,2,5});
+        LiveGeometry geo;
+        geo.staticTriangles = 4;
+        for (U samples : {1u,4u})
+        {
+            auto live = CreateRealtimePathTracer();
+            const Settings options{83,49,samples,1,1};
+            if (!live->Open(scene,geo,options,uuid)) return 57;
+            const uint8_t* image = nullptr;
+            for (U i=0; i<32; ++i)
+            {
+                image = live->RenderMapped(scene.camera,{},true);
+                if (!image) return 58;
+                if ((i+1)%16) continue;
+                for (U y=0; y<options.height; ++y)
+                {
+                    const auto* edge = image+4*(y*options.width+options.width/2);
+                    if (std::abs(int(edge[0])-205)>2 || edge[1] || std::abs(int(edge[2])-205)>2 ||
+                        edge[-4] || edge[-2]<225 || edge[4]<225 || edge[6])
+                    {
+                        std::fprintf(stderr,"Unexpected edge at %u spp row %u: %u %u %u\n",samples,y,
+                            U(edge[0]),U(edge[1]),U(edge[2]));
+                        return 59;
+                    }
+                }
+            }
+            // A cut must start a new integral without a ghost of the boundary.
+            auto camera = scene.camera;
+            camera.eye.x = 2;
+            image = live->RenderMapped(camera,{},true);
+            if (!image || live->Stats().resets!=2 || image[4*(options.width/2)+2]) return 60;
+        }
+        std::fprintf(stderr,"PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut\n");
+    }
     // The single-light specialization must agree with the general loop.
     // Use an inert second light on the last bounce and a non-power-of-two
     // map. The odd extent also exercises the partial filter tiles.

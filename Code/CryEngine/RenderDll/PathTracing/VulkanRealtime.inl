@@ -479,7 +479,10 @@ class LiveSession final : public IRealtimePathTracer
                            d.x*d.x+d.y*d.y+d.z*d.z > 2.25f ||
                            std::fabs(previous.scale-k.view.scale) > .05f*k.view.scale;
         if (reset) ++stats.resets;
-        k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u);
+        // All camera axes, projection, resolution and sample count precede
+        // sky. Geometry motion is handled per pixel, including on a fixed view.
+        const bool fixedView = reset || std::memcmp(&previous,&k.view,offsetof(GpuData::Constants,sky)) == 0;
+        k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u) | (fixedView ? 8u:0u);
         if (reset) previous=k.view;
         std::memcpy(oldView->mapped,&previous,64);
         const Float4 filter{lighting.history,lighting.motionHistory,lighting.denoise,lighting.detail};
@@ -495,7 +498,7 @@ class LiveSession final : public IRealtimePathTracer
         }
         const U groupsY = (settings.height+7)/8;
         Dispatch(gpu.filterPipeline,groupsX,groupsY);
-        if (denoise && lighting.denoise > 0.f && lighting.detail > 0.f)
+        if (!fixedView && denoise && lighting.denoise > 0.f && lighting.detail > 0.f)
         {
             gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
             Dispatch(gpu.detailPipeline,groupsX,groupsY);

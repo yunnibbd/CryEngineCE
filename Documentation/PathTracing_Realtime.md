@@ -1,6 +1,6 @@
 # GameSDK 实时 Vulkan 路径追踪
 
-人物轮廓、横移暗部亮点和追踪耗时的同帧对照见 [testlevel 实时光追画质与性能](PathTracing_LiveDetail.md)。上一版的 Win64 Vulkan 输出和降噪数据见[实时光追的显存共享与轮廓稳定性](PathTracing_SharedFilm.md)。
+最新的同帧画质与 GPU 计时见 [testlevel 静止人物的边缘颜色与降噪](PathTracing_StillFilter.md)。此前两轮分别记录了[人物轮廓、横移亮点与追踪耗时](PathTracing_LiveDetail.md)和[显存共享与轮廓稳定性](PathTracing_SharedFilm.md)。
 
 本文记录提交 `92caac46` 的初版。后续版本改为分区更新和同帧异步提交。编辑环境预设、查看射线遍历测试和同机位对照，请看[实时路径追踪优化与环境预设](PathTracing_Realtime_Optimization.md)。
 

@@ -137,6 +137,8 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
 // illumination, not the final colour, so the wood grain survives filtering.
 groupshared float4 tileGuide[144];
 groupshared float3 tileLight[144];
+groupshared float3 tileSignal[144];
+groupshared float3 tileAlbedo[144];
 groupshared uint tileBase[144];
 groupshared float2 tileOffset[144];
 
@@ -171,6 +173,89 @@ float similarity(float4 a, float4 b, float3 base, float3 other, float tolerance,
     return dn*saturate(1.-dz)/(1.+colourScale*dot(delta,delta));
 }
 
+// Repeated jitter samples cover different surfaces at a silhouette. At rest,
+// integrate their linear radiance at the same pixel, without sharpening the
+// result or spreading its coverage back into neighbouring pixels.
+groupshared float tileSpeed2[144];
+static const uint mixedHistory = 0x80000000u;
+
+bool resolveAtRest(uint pixel, uint centre, float3 raw)
+{
+    float4 g = tileGuide[centre];
+    float3 base = tileAlbedo[centre];
+    float3 mean = 0, peak = 0, localMax = raw;
+    float weight = 0, speed2 = 0;
+    float2 depths = float2(g.w,-g.w);
+    static const int neighbours[8] = {-13,-12,-11,-1,1,11,12,13};
+    [unroll] for (uint tap=0; tap<8; ++tap)
+    {
+        uint i = centre+neighbours[tap];
+        float4 other = tileGuide[i];
+        float3 colour = tileAlbedo[i];
+        float w = similarity(g,other,base,colour,.012,40.);
+        float3 signal = tileSignal[i];
+        localMax = max(localMax,signal);
+        weight += w;
+        mean += w*signal;
+        peak = max(peak,w*signal);
+        depths = min(depths,float2(other.w,-other.w));
+        speed2 = max(speed2,tileSpeed2[i]);
+    }
+    // Animated foregrounds can move even under a fixed camera.
+    if (max(speed2,tileSpeed2[centre])>.0025) return false;
+
+    // Limit the strongest neighbour *before* using the mean. Suppressing
+    // just the centre splats the same bright path onto the other eight pixels.
+    float3 rest = max(mean-peak,0);
+    peak = min(peak,1.75*rest+.32);
+    mean = (rest+peak)/max(.001,weight);
+    float3 limited = min(raw,max(1.5*peak,4.25*mean)+.21);
+    float support = saturate((weight-.3)*.6);
+    float blend = .57;
+    if (view.pass>1)
+    {
+        // Only the first ray has a surface guide. Preserve mixed pixels
+        // near a depth break and reject a neighbour that brings a channel
+        // absent at the centre. Coherent interiors still need filtering.
+        float3 gap = localMax-raw;
+        float agreement = 1.-smoothstep(.08,.23,max(gap.x,max(gap.y,gap.z)));
+        blend = .78*agreement*saturate(weight-5.);
+        float span = -depths.y-depths.x;
+        if (span>.015*g.w) support = 0;
+        else limited = min(raw,max(1.2*peak,2.25*mean)+.065);
+    }
+    float3 sampleValue = lerp(raw,lerp(limited,mean,blend),support);
+    uint stride = view.width*view.height;
+    uint cur = (view.frame&1)*stride;
+    float age = 0;
+    if (!(view.flags & 1))
+    {
+        History old = history[stride-cur+pixel];
+        // Reject newly visible surfaces while permitting a jittered sample
+        // to alternate between layers still present in this pixel's footprint.
+        if (old.depth>=depths.x*.985 && old.depth<=-depths.y*1.015)
+        {
+            age = min(old.rgbCount.w,previous[0].filter.x);
+            // A rare bright path must not linger after its entire local
+            // footprint has gone dark. Retain both layers on true edges.
+            float3 historyValue = min(old.rgbCount.rgb,1.65*localMax+.12);
+            if (age>=4 && abs(g.w-old.depth)<=.005*g.w && weight<2.)
+                sampleValue = min(sampleValue,historyValue*6.+.14);
+            sampleValue = lerp(sampleValue,historyValue,age/(age+1.));
+        }
+    }
+    History h;
+    h.rgbCount = float4(sampleValue,age+1.);
+    h.depth = g.w;
+    h.normal = packUnit(.5+.5*g.xyz) | (weight<6. ? mixedHistory : 0u);
+    h.coverage = packUnit(sampleValue/(1.+sampleValue));
+    h.albedo = tileBase[centre] & 0xffffff;
+    history[cur+pixel] = h;
+    float3 rgb = toScreen(lerp(raw,sampleValue,previous[0].filter.z));
+    display[view.firstRow+pixel] = encodeBase(rgb) | 0xff000000;
+    return true;
+}
+
 [numthreads(8,8,1)]
 void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lane : SV_GroupIndex)
 {
@@ -181,11 +266,20 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         {
             int2 q = clamp(int2(group.xy)*8 + int2(i%12,i/12)-2,0,shape-1);
             uint id = q.x + q.y*view.width;
-            uint base = asuint(motion[id].w);
+            float4 velocity = motion[id];
+            if (view.flags & 8)
+            {
+                float2 v = velocity.xy-float2(q);
+                tileSpeed2[i] = dot(v,v);
+            }
+            uint base = asuint(velocity.w);
             tileGuide[i] = guide[id];
             tileBase[i] = base;
             float4 src = noisy[id];
-            tileLight[i] = src.rgb / modulation(decodeBase(base));
+            float3 albedo = decodeBase(base);
+            tileAlbedo[i] = albedo;
+            tileSignal[i] = src.rgb;
+            tileLight[i] = src.rgb / modulation(albedo);
             tileOffset[i] = float2(uint(src.w) & 255, uint(src.w) >> 8)/255. - .5;
         }
         // Includes inactive lanes in partially covered groups.
@@ -197,9 +291,13 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
     if (view.flags & 4)
     {
         uint centre = 26 + (lane & 7) + 12*(lane >> 3);
+        if (view.flags & 8)
+        {
+            if (resolveAtRest(pixel,centre,colour)) return;
+        }
         float4 g = tileGuide[centre], mv = motion[pixel];
         uint code = tileBase[centre];
-        float3 base = decodeBase(code), factor = modulation(base);
+        float3 base = tileAlbedo[centre], factor = modulation(base);
         float velocity = length(mv.xy-float2(xy));
         float moving = saturate(velocity*.75);
         float contrast = moving*(1.-smoothstep(.17,.35,max(base.x,max(base.y,base.z))));
@@ -222,13 +320,13 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         [unroll] for (int x=-2; x<=2; ++x)
         {
             uint id = centre + x + 12*y;
-            float3 other = decodeBase(tileBase[id]);
+            float3 other = tileAlbedo[id];
             float w = similarity(g,tileGuide[id],base,other,.012+3*slope,28.) / (1.+.48*(x*x+y*y));
             float3 s = tileLight[id];
             avg += w*s;
             // Clip history using the distribution of the original signal.
             // Measuring only illumination would reject thin texture details.
-            float3 signal = s*modulation(other);
+            float3 signal = tileSignal[id];
             mean += w*signal;
             peak = max(peak,w*signal);
             // Keep subpixel coverage out of the radiance history. Only
@@ -317,6 +415,9 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
                 float3 ratio = clamp(factor/modulation(oldBase),.65,1.6);
                 float dark = 1.-smoothstep(.18,.35,max(oldBase.x,max(oldBase.y,oldBase.z)));
                 h.rgbCount.rgb *= lerp(1.,ratio,previous[0].filter.w*contrast*dark);
+                // A stationary pixel may include background coverage. Keep
+                // that estimate in the edge channel when motion resumes.
+                if (h.normal & mixedHistory) w = 0;
                 old += h.rgbCount * w;
                 weight += w;
             }
