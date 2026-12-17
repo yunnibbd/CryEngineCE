@@ -222,18 +222,25 @@ def morph_weights(info,p):
     return np.asarray(weights,dtype='<f4')
 
 
-def packet(key,p,view,config=None):
-    if not key:return struct.pack('<32sIII',b'',0,0,0)
-    info,_,_,_,ids=rig_info(key)
-    frame=solve(key,p,view,config)
+def expressions(info,p,config):
     morph=morph_weights(info,p)
-    mats=np.array([[p[f'mat/{i}/{k}'] for k in FIELDS]+[.028] for i in range(len(info['materials']))],dtype='<f4')
-    extension=bytes(224)
     if config and config['enabled']:
         from portrait_rig import face_values
         extra=face_values(info,config,p)[1]
         for j,m in enumerate(info['morphs']):
             if m['name'] in extra:morph[j]=np.clip(morph[j]+extra[m['name']],m['min'],m['max'])
+    return morph
+
+
+def packet(key,p,view,config=None):
+    if not key:return struct.pack('<32sIII',b'',0,0,0)
+    info,_,_,_,ids=rig_info(key)
+    groups,frame,morph,_=p.get('_cached',((),None,None,None))
+    if 'bones' not in groups:frame=solve(key,p,view,config)
+    if 'expression' not in groups:morph=expressions(info,p,config)
+    mats=np.array([[p[f'mat/{i}/{k}'] for k in FIELDS]+[.028] for i in range(len(info['materials']))],dtype='<f4')
+    extension=bytes(224)
+    if config and config['enabled']:
         from portrait import extension_bytes
         extension=extension_bytes(info,config,p,mats)
     return b''.join([struct.pack('<32sIII32I',key.encode('ascii'),len(frame),len(morph),len(mats),*ids),
@@ -242,7 +249,9 @@ def packet(key,p,view,config=None):
 
 def skeleton_points(key,p,view=None):
     ids=rig_info(key)[-1]
-    return [transform(p,v,True) for v in solve(key,p,view)[ids[:15],12:15].astype(float)]
+    cached=p.get('_cached')
+    frame=cached[1] if cached and 'bones' in cached[0] else solve(key,p,view)
+    return [transform(p,v,True) for v in frame[ids[:15],12:15].astype(float)]
 
 
 def install(doc,info,name,who=None):

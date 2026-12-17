@@ -89,6 +89,7 @@ struct Parameters : Globals
     std::vector<Rig> rigs;
     std::vector<float> quality,outfit;
     std::vector<unsigned> identity;
+    CryPathTracing::Settings trace{};
     std::vector<Object> objects;
     void resize(size_t n)
     {
@@ -217,6 +218,14 @@ struct Link
             }
             pending.identity[i]=w.id;pending.quality[i]=w.quality;pending.outfit[i]=w.outfit;
             pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;
+        }
+        pending.trace.samples=0;
+        if(size_t(end-src)==sizeof(Parameters::Object)*c+20)
+        {
+            auto& t=pending.trace;
+            memcpy(&t.width,end-20,4);memcpy(&t.height,end-16,4);memcpy(&t.samples,end-12,4);
+            memcpy(&t.bounces,end-8,4);memcpy(&t.exposure,end-4,4);
+            end-=20;
         }
         if(size_t(end-src)!=sizeof(Parameters::Object)*c)return false;
         pending.objects.resize(c);

@@ -21,7 +21,7 @@ class StageUI(PortraitUI):
         self.brush=Brush()
         self.stage_slots={}
 
-    def start_bake(self,rate):
+    def start_bake(self,rate,groups=None):
         from copy import deepcopy
         from threading import Event
         if self.bake_job:raise ValueError('烘焙正在进行')
@@ -36,7 +36,8 @@ class StageUI(PortraitUI):
             if stop.is_set():raise InterruptedError('烘焙已取消')
             meter[0]=int(100*i/total)
         pool=ThreadPoolExecutor(max_workers=1)
-        future=pool.submit(clone.bake,rate,progress=progress)
+        from pose_cache import replace
+        future=pool.submit(replace,clone,rate,groups or (),progress)
         self.bake_job=future,clone,snapshot,stop,meter
         pool.shutdown(wait=False)
         self.refresh()
@@ -53,6 +54,8 @@ class StageUI(PortraitUI):
             if self.doc.data!=before:raise ValueError('场景已变动，未覆盖现有数据。请重新烘焙。')
             self.doc.checkpoint()
             self.doc.world['bakes']=clone.world['bakes']
+            self.doc.world.pop('pose_cache',None)
+            if 'pose_cache' in clone.world:self.doc.world['pose_cache']=clone.world['pose_cache']
             self.seek(self.t)
             self.message.set(f"已烘焙 {steps} 个物理步，{len(clone.world['bakes'])} 条轨道")
         except Exception as error:
@@ -202,7 +205,21 @@ class StageUI(PortraitUI):
         self.set_track(track)
         self.key()
 
+    def open_stills(self):
+        import os
+        folder=self.lib/'Screens'
+        folder.mkdir(exist_ok=True)
+        os.startfile(folder)
+
     def grading(self):
+        if self.atelier:
+            b=self.section('Atelier    /    引擎路径追踪')
+            self.info(b,'静态摄影棚、外部近景人物与四盏灯。采样期间保持画面静止。修改场景会停止累积。')
+            width=pick(b,{640:'640 × 360',1280:'1280 × 720',1920:'1920 × 1080'},1280)
+            samples=pick(b,{n:f'{n} 次 / 像素' for n in (4,16,32,48,64,128,256)},48)
+            exposure=entry(b,'成片曝光 EV',-.82)
+            self.row(b,[('路径追踪',lambda:self.film_start(width(),samples(),float(exposure()))),('实时视口',self.film_live)])
+            self.row(b,[('打开成片文件夹',self.open_stills)])
         b=self.section('舞台环境')
         s=self.s['view']
         def switches(rows):
@@ -334,4 +351,15 @@ class StageUI(PortraitUI):
             d.clear_bakes()
             self.seek(self.t)
             self.refresh()
-        self.row(b,[('烘焙接触与动力学',lambda:self.start_bake(rate())),('清除 '+str(len(d.world['bakes']))+' 条烘焙轨道',clear)])
+        from pose_cache import TRACKS,status
+        fields={k:pick(b,{True:'包含 '+v,False:'实时 '+v}) for k,v in TRACKS.items()}
+        self.row(b,[('烘焙接触与动力学',lambda:self.start_bake(rate(),[k for k,fn in fields.items() if fn()])),('清除 '+str(len(d.world['bakes']))+' 条烘焙轨道',clear)])
+        cache=d.world.get('pose_cache')
+        if cache:
+            self.info(b,status(d) or f"绑定 v{cache['version']}   {cache['rate']} fps    {len(cache['cast'])} 人    "+' / '.join(TRACKS[k]for k in cache['groups']))
+            def toggle():
+                self.doc.checkpoint()
+                cache['play']=not cache['play']
+                self.seek(self.t)
+                self.refresh()
+            self.row(b,[('切回实时计算' if cache['play'] else '使用烘焙数据',toggle)])

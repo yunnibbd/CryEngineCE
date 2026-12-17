@@ -1,6 +1,13 @@
 # VirtualStudio 桌面人物工作室
 
-当前版使用 Windows x64 Profile 和 DX11。在 `codex/character-runtime` 上基于 V7 提交 `7a7fbc7b` 开发。启动脚本打开独立控制面板和 CryEngine 视口。工程数据保留在本机，运行时只安装到独立的 VirtualStudio 工程。
+Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、作品与样片保留在本机。
+
+## Windows V9
+
+- [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内 CPU 静帧渲染，或点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。
+- [构建插件](Tools/build.cmd) 后运行 [摄影棚生成器](Tools/atelier.py) 可以生成新的 Atelier 关卡。第一次启动需要已安装的工作室基础资源和本地 Blender。渲染使用引擎自有的 [路径追踪接口](../../Code/CryEngine/CryCommon/CryRenderer/IPathTracer.h)。
+- 「装配」管理近景材质和纹理，「表情」设置视线和口型，「衣发」配置模拟与修正，「导演」选择缓存轨道。「资源」提供外部作品迁移。
+- [实测与限制](Reports/WindowsV9.md) · [性能和关卡数据](Reports/WindowsV9.json) · [人物检查](Reports/WindowsV9.characters.json) · [本机对照页](../../../VirtualStudio-Local/Reports/Desktop-v9/Compare.html)
 
 ## Windows V8
 

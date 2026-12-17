@@ -93,6 +93,9 @@ class Studio(Workshop,StageUI):
         self.running=True
         self.locked=set()
         self.pending_shot=None
+        self.atelier=os.environ.get('VS9_SET')=='atelier'
+        self.film=None
+        self.preparing=None
         self.export_job=None
         self.export_file=None
         self.output_rate=24
@@ -105,6 +108,17 @@ class Studio(Workshop,StageUI):
         self.monitor=speech.Monitor()
         self.testing=demo
         self.test_error=None
+        if self.atelier:
+            win.title('VirtualStudio   /   Atelier')
+            self.tab='影调'
+            self.lib=self.lib/'Atelier'
+            self.lib.mkdir(exist_ok=True)
+            seed=self.lib/'Ensemble.vstudio'
+            if seed.is_file():
+                self.doc.load(seed,check=preflight)
+                self.doc.history.clear()
+                self.active=next((n for n in people(self.s) if self.s[n]['visible']),'A')
+                self.selection={self.active}
         preflight(self.doc.data)
         self.runtime=Runtime(self.doc.state,test=demo)
         self.make_header()
@@ -822,10 +836,81 @@ class Studio(Workshop,StageUI):
         self.info(b,'未映射的形态、发型及服装不会自动套用。资源包中的脚本不执行。')
         b=self.section('本地场景包')
         row(b,[('安装或更新',self.install_pack),('生成场景包',self.make_pack)])
+        row(b,[('导出自有资源包',self.send_bundle),('导入自有资源包',self.receive_bundle)])
+        self.info(b,'可携包包括外部角色、贴图、对白与烘焙数据。只选择可迁移的自有素材。接收方需要同版工作室基础资源。')
         from scene_packs import installed
         for name,version,path in installed():
             row(b,[(name+'   v'+str(version),lambda f=path:self.open_pack(f)),('卸载',lambda n=name:self.unmount(n))])
         self.info(b,'场景包只保存参数与本机资源依赖。卸载时保留旧版本文件，不删除你的作品。')
+
+    def film_start(self,width=1280,samples=32,ev=-.82):
+        from concurrent.futures import ThreadPoolExecutor
+        from copy import deepcopy
+        from trace_scene import prepare
+        if self.preparing:raise ValueError('正在准备摄影棚材质')
+        if not -6.<=ev<=6.:raise ValueError('曝光范围为 -6 到 6 EV')
+        self.pause()
+        self.interaction.play=self.logic_enabled=False
+        self.film=None
+        self.runtime.send(self.s)
+        pool=ThreadPoolExecutor(max_workers=1)
+        self.preparing=pool.submit(prepare,deepcopy(self.s)),self.runtime.counter,(width,width*9//16,samples,5,ev)
+        pool.shutdown(wait=False)
+        self.message.set('正在为引擎准备材质，首次转换较慢')
+
+    def film_live(self):
+        self.film=self.preparing=None
+        self.runtime.send(self.s)
+        self.message.set('已切回实时预览')
+
+    def film_tick(self,status):
+        import tempfile
+        if self.preparing:
+            future,serial,options=self.preparing
+            if not future.done():return
+            self.preparing=None
+            try:future.result()
+            except Exception as e:
+                self.message.set(str(e))
+                return
+            if self.runtime.counter!=serial:
+                self.message.set('编辑已变更，请重新开始采样')
+                return
+            self.runtime.send(self.s,trace=options)
+            self.film=(self.runtime.counter,options[2])
+        if self.film:
+            serial,samples=self.film
+            if serial!=self.runtime.counter or status['error']:
+                self.film=None
+                self.message.set('引擎无法构建静帧' if status['error'] else '已返回实时预览')
+                return
+            if status['ack']!=serial:return
+            count,goal=status['motion']
+            self.reader.set(f'CPU  路径追踪    {int(count)} / {samples} spp')
+            file=Path(tempfile.gettempdir())/f'CryPath_{self.runtime.proc.pid}_{serial}.bmp'
+            if int(goal)!=samples or int(count)<samples or not file.exists():return
+            screens=self.lib/'Screens'
+            screens.mkdir(exist_ok=True)
+            dest=screens/(time.strftime('%Y%m%d-%H%M%S-')+str(serial)+'.bmp')
+            shutil.move(str(file),dest)
+            self.film=None
+            self.message.set('已保存 '+str(dest))
+
+    def send_bundle(self):
+        from portable import bundle
+        path=self.choose(True,'vswork')
+        if path:
+            bundle(self.doc,path)
+            self.message.set('已创建 '+str(path))
+
+    def receive_bundle(self):
+        from portable import receive
+        path=self.choose(False,'vswork')
+        if not path:return
+        target=self.choose(True,'vstudio')
+        if not target:return
+        receive(path,target)
+        self.load(target)
 
     def make_pack(self):
         from scene_packs import build
@@ -1259,6 +1344,7 @@ class Studio(Workshop,StageUI):
                 values=[f"实时蒙皮 {item['us']/1000:.2f} ms    {int(item['vertices']):,} 顶点    {int(item['written'])} 个可见批次",
                         f"接触修正 {int(item['contacts']):,} / {int(item['pairs']):,}    锚点最大残差 {item['after']:.2f} mm"]
             self.live_physics.config(text='\n'.join(values))
+        if self.atelier:self.film_tick(status)
         if self.pending_shot and status['shot']==self.pending_shot and not self.testing:
             target=self.lib/'Screens'/(time.strftime('%Y%m%d-%H%M%S-')+str(self.pending_shot)+'.jpg')
             shutil.copyfile(self.runtime.capture_file(self.pending_shot),target)

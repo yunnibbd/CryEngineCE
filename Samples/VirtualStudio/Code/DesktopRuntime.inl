@@ -508,7 +508,7 @@
             if(lighting)m_grade.Apply(data.environment);
             m_portraitLights.Apply(&data);
             SyncScene();
-			Prop(2, "Studio Cove", "objects/studio/cove.cgf", Vec3(ZERO), 0.f, 1.f, data.reserved[2] > .5f && data.distance < 6.9f);
+			Prop(2, "Studio Cove", "objects/studio/cove.cgf", Vec3(ZERO), 0.f, 1.f, !m_atelier && data.reserved[2] > .5f && data.distance < 6.9f);
 			Prop(0, "Studio Chair", "objects/studio/chair.cgf", Vec3(data.chairX,data.chairY,data.chairZ), data.chairYaw, 1.f, data.chairVisible>.5f);
 			Prop(1, "Studio Car", "objects/studio/sedan.cgf", Vec3(data.carX,data.carY,0), data.carYaw, max(.1f,data.carScale), data.carVisible>.5f);
 			for (int j=0; j<4; ++j)

@@ -27,6 +27,7 @@
 #include <CryCore/Platform/platform_impl.inl>
 #include <CrySystem/File/ICryPak.h>
 #include "DetailPacket.h"
+#include <CryRenderer/IPathTracer.h>
 #include "StudioLink.h"
 
 namespace Studio
@@ -96,7 +97,8 @@ public:
 		m_pose = !m_capture || env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioPose") != nullptr;
 		m_trace = env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioTrace") != nullptr;
 		m_fixed = m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioFixedExposure") != nullptr;
-        if (m_trace)
+        m_atelier=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioAtelier")!=nullptr;
+        if (m_trace && !m_atelier)
         {
             const char* level=getenv("VS9_STAGE");
             if(level && !strcmp(level,"testlevel"))m_location=1;
@@ -123,21 +125,33 @@ public:
 				gEnv->pConsole->ExecuteString("r_HDREyeAdaptationSpeed 50");
 				gEnv->pConsole->ExecuteString("r_HDRRangeAdaptationSpeed 50");
 			}
-			gEnv->pConsole->ExecuteString(m_location==1?"map testlevel s":m_location==2?"map multiplayer/airfield s":"map example s",false,true);
+			gEnv->pConsole->ExecuteString(m_atelier?"map atelier s":m_location==1?"map testlevel s":m_location==2?"map multiplayer/airfield s":"map example s",false,true);
 		}
 		if (event == ESYSTEM_EVENT_FAST_SHUTDOWN && gEnv->pRenderer)
 			gEnv->pRenderer->FlushRTCommands(true, true, true);
+        if(event==ESYSTEM_EVENT_LEVEL_LOAD_END && m_atelier)
+        {
+            // Dedicated project process. Do not change any engine defaults or game profiles.
+            auto* console=gEnv->pConsole;
+            console->ExecuteString("r_DeferredShadingSSS 1");
+            console->ExecuteString("r_ShadowsScreenSpace 1");
+            console->ExecuteString("r_ShadowsScreenSpaceLength 0.036");
+            console->ExecuteString("r_ssdo 1");
+            console->ExecuteString("r_HDRBloom 0");
+            CryLogAlways("[Studio] Atelier portrait set ready");
+        }
         if (event==ESYSTEM_EVENT_STATIC_DDGI_CHANGED && m_location)
             CryLogAlways("[Studio] GI event %d",int(wParam));
 		if (event == ESYSTEM_EVENT_LEVEL_LOAD_END)
 		{
 			m_frame = 0;
-			CryLogAlways("[Studio] loaded example, request %s", m_cpu ? "CPU" : "compute");
+			CryLogAlways("[Studio] loaded %s, request %s", m_atelier?"atelier":m_location==1?"testlevel":m_location==2?"airfield":"example",m_cpu ? "CPU" : "compute");
 		}
 		if (event == ESYSTEM_EVENT_LEVEL_UNLOAD_START)
 		{
 			m_frame = -1;
 			ClearDetails();
+            StopTracing();
             m_grade.Apply(nullptr);
             m_portraitLights.Apply(nullptr);
             m_objects.clear();
@@ -215,6 +229,26 @@ public:
 			Light("Fill", Vec3(1.8f, -2.2f, 1.8f), ColorF(2.1f, 2.35f, 2.75f, 1.f));
 			Light("Rim", Vec3(0, 1.25f, 2.35f), ColorF(1.2f, 1.1f, 1.05f, 1.f));
 			Light("Front", Vec3(0, -1.55f, 1.5f), ColorF(.82f, .81f, .80f, 1.f));
+            if(m_atelier)
+            {
+                for(float x:{-2.55f,2.55f})
+                {
+                    SEntitySpawnParams sp;
+                    sp.pClass=gEnv->pEntitySystem->GetClassRegistry()->GetDefaultClass();
+                    sp.sName="Atelier perimeter";
+                    sp.vPosition=m_center+Vec3(x,2.16f,3.38f);
+                    if(auto* lamp=gEnv->pEntitySystem->SpawnEntity(sp))
+                    {
+                        SRenderLight light;
+                        light.m_Flags=DLF_DEFERRED_LIGHT|DLF_POINT;
+                        light.SetLightColor(ColorF(4.4f,3.48f,2.49f,1.f));
+                        light.SetRadius(4.4f,.65f);
+                        lamp->LoadLight(-1,&light);
+                    }
+                }
+                gEnv->p3DEngine->SetSunColor(Vec3(.045f,.046f,.052f));
+                gEnv->p3DEngine->SetSkyColor(Vec3(.025f,.03f,.035f));
+            }
             m_actors.resize(m_link.page?4:2);
             for(int i=0;i<int(m_actors.size());++i)
             {
@@ -244,7 +278,10 @@ public:
 				gEnv->pConsole->ExecuteString("r_HDREyeAdaptationSpeed 0");
 				gEnv->pConsole->ExecuteString("r_HDRRangeAdaptationSpeed 0");
 			}
+            if(m_atelier && m_tracer && m_link.page->serial!=m_link.seen)
+                StopTracing();
 			Desktop(dt);
+            if(m_atelier && m_link.seen)TraceView();
 			return;
 		}
 		if (m_pose)
@@ -321,6 +358,12 @@ private:
 		{
 			SRenderLight light;
 			light.m_Flags = DLF_DEFERRED_LIGHT | DLF_POINT;
+            if(m_atelier)
+            {
+                if(!strcmp(name,"Key") || !strcmp(name,"Rim"))light.m_Flags|=DLF_CASTSHADOW_MAPS;
+                light.SetShadowBiasParams(.14f,.18f);
+                light.SetSpecularMult(!strcmp(name,"Fill")?.4f:1.f);
+            }
 			light.SetLightColor(color);
 			light.SetRadius(5.5f, 0.42f);
 			m_lamps[m_lampCount++ % 4] = lamp->GetId();
@@ -504,6 +547,7 @@ private:
 
 #include "DetailDriver.inl"
 #include "SceneObjects.inl"
+#include "TraceView.inl"
 #include "Rig.inl"
 #include "DesktopRuntime.inl"
 	Link m_link;
@@ -521,6 +565,7 @@ private:
 	bool m_far = false;
 	bool m_pose = false;
 	bool m_trace = false;
+    bool m_atelier=false;
     int m_location=0;
 	bool m_fixed = false;
 	float m_times[240] = {};

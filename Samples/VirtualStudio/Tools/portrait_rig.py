@@ -223,4 +223,9 @@ def channels(info,cfg,p):
     a[23]=float(cfg['switch']['contact'])
     a[24]=float(cfg['switch']['fill'])
     a[25:29]=cfg.get('contact',[1.]*4)
+    if '_cached' in p:
+        groups,_,_,values=p['_cached']
+        for key,start,stop in [('expression',0,8),('soft',10,11),('cloth',11,12),('hair',12,14),('cloth',16,21)]:
+            if key in groups:a[start:stop]=values[start:stop]
+        if 'cloth' in groups:a[8:10]=values[8:10]
     return a

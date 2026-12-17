@@ -49,6 +49,9 @@ def deps(data):
     d=Document()
     d.data=copy.deepcopy(data)
     d.validate_data(d.data)
+    if d.world.get('pose_cache'):
+        from pose_cache import dependencies
+        names.update(dependencies(d))
     for node in d.nodes.values():
         kind=node['kind']
         if node.get('skeleton'):names.update(check_skeleton(node['skeleton']))

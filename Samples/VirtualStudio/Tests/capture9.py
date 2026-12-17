@@ -41,7 +41,7 @@ def performance(rt,d,cast,out):
     if exe.is_file():
         with (out/'monitor.log').open('wb') as f:
             mon=subprocess.Popen([exe,'--process_id',str(rt.proc.pid),'--output_file',str(out/'presents.csv'),
-                 '--qpc_time_ms','--no_console_stats','--timed','18','--terminate_after_timed','--terminate_on_proc_exit'],
+                 '--qpc_time_ms','--session_name','VS9_'+str(rt.proc.pid),'--no_console_stats','--timed','18','--terminate_after_timed','--terminate_on_proc_exit'],
                  stdout=f,stderr=subprocess.STDOUT,cwd=out,creationflags=subprocess.CREATE_NO_WINDOW)
         time.sleep(1.2)
     for i in range(9):

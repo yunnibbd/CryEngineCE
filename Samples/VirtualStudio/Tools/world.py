@@ -177,6 +177,10 @@ def resolve(s):
                         out[who][key]=clamp(key,(angle+180)%360-180)
     from director import constrained_order,follow
     for who in constrained_order(w,people(out)):
+        baked=getattr(s,'cache_frame',{}).get(who)
+        if baked and 'bones' in baked[0]:
+            out[who]['_cached']=baked
+            continue
         follow(w,who,out)
         for tip,point in (getattr(s,"baked",None) or {}).get(who,{}).items():pin(out[who],TIP.index(tip),point,True)
         if out[who].get('bodyIK'):

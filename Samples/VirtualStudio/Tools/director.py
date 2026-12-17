@@ -292,10 +292,16 @@ class Director:
         for n,b in self.world['bakes'].items():
             if 'origin' in b:self.state[n].update(zip(TRANSLATION,b['origin']))
         self.world['bakes']={}
+        self.world.pop('pose_cache',None)
+        self.state.cache_frame={}
         self.state.baked={}
 
     def sample_bakes(self,t,muted):
         self.state.cursor=t
+        if 'pose_cache' in self.world:
+            from pose_cache import evaluate
+            evaluate(self,t)
+        else:self.state.cache_frame={}
         from tracks import track_for
         self.state.baked={}
         for n,b in self.world['bakes'].items():

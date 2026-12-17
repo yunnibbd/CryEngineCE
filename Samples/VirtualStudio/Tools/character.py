@@ -1,11 +1,12 @@
 """Stable scene keys and resource bindings for the local character catalogue."""
+import os
 import json
 from pathlib import Path
 import math
 from rig import RIG, RANGES
 from native_catalogue import KITS,FORMS,NEW_FORMS,prepared
 
-ASSETS = Path(__file__).resolve().parents[3] / 'solutions_cmake/virtualstudio-qa/Assets/objects/studio'
+ASSETS = Path(os.environ.get('VS9_PROJECT',Path(__file__).resolve().parents[3]/'solutions_cmake/virtualstudio-qa')).resolve()/'Assets/objects/studio'
 INDEX = ASSETS / 'channels.json'
 CHANNELS = json.loads(INDEX.read_text(encoding='utf-8')) if INDEX.exists() else []
 if len(CHANNELS) > 216 or len({c['id'] for c in CHANNELS})!=len(CHANNELS) or any(c['code'] != f'StudioCh{i:03}' for i,c in enumerate(CHANNELS)):

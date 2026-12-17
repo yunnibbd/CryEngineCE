@@ -1,0 +1,2037 @@
+{
+ "software": "Win64 Profile / DX11",
+ "v8": "abe4c9d4",
+ "resolution": [
+  1280,
+  720
+ ],
+ "performance": {
+  "v8": {
+   "mean": {
+    "tick_hz": 61.753,
+    "pose_hz": 27.507,
+    "cpu_skin_ms": 25.073,
+    "present_fps": 61.952,
+    "display_fps": 54.699,
+    "present_p99_ms": 26.0,
+    "p95_ack_ms": 44.974,
+    "gpu_ms": 11.954,
+    "gpu_busy_ms": 9.765,
+    "vram_mib": 530.428,
+    "working_mib": 439.1
+   },
+   "raw": [
+    {
+     "tick_hz": 61.47024885115133,
+     "pose_hz": 27.046909494506586,
+     "cpu_skin_ms": 24.923635704456675,
+     "p95_ack_ms": 44.95613998733461,
+     "start_ms": 1721736858.0912998,
+     "end_ms": 1721740925.0994,
+     "elapsed": 4.067008100217208,
+     "frames": 250,
+     "updates": 110,
+     "memory_mib": {
+      "resident": 439.62,
+      "private": 1357.46,
+      "peak": 486.99
+     },
+     "adapter": {
+      "Name": "pid_59760_luid_0x00000000_0x00027BAC_phys_0",
+      "DedicatedUsage": 555130880,
+      "SharedUsage": 27131904
+     },
+     "displayed_events": 221,
+     "presents": 251,
+     "present_fps": 61.65001575882474,
+     "display_fps": 54.50221193897835,
+     "present_p99_ms": 26.295,
+     "gpu_ms": 12.16793625498008,
+     "gpu_busy_ms": 9.748802788844623,
+     "vram_mib": 529.4140625,
+     "working_mib": 439.62
+    },
+    {
+     "tick_hz": 62.03666997737392,
+     "pose_hz": 27.96735121930791,
+     "cpu_skin_ms": 25.22254487526634,
+     "p95_ack_ms": 44.9924050597474,
+     "start_ms": 1721807296.1481,
+     "end_ms": 1721811229.3056998,
+     "elapsed": 3.9331575999967754,
+     "frames": 244,
+     "updates": 110,
+     "memory_mib": {
+      "resident": 438.58,
+      "private": 1361.15,
+      "peak": 463.88
+     },
+     "adapter": {
+      "Name": "pid_44392_luid_0x00000000_0x00027BAC_phys_0",
+      "DedicatedUsage": 557256704,
+      "SharedUsage": 27127808
+     },
+     "displayed_events": 216,
+     "presents": 245,
+     "present_fps": 62.254241851580396,
+     "display_fps": 54.894885443523236,
+     "present_p99_ms": 25.70414,
+     "gpu_ms": 11.739617959183674,
+     "gpu_busy_ms": 9.781755102040815,
+     "vram_mib": 531.44140625,
+     "working_mib": 438.58
+    }
+   ]
+  },
+  "off": {
+   "mean": {
+    "tick_hz": 61.992,
+    "pose_hz": 28.1,
+    "cpu_skin_ms": 25.163,
+    "present_fps": 62.199,
+    "display_fps": 52.68,
+    "present_p99_ms": 26.305,
+    "p95_ack_ms": 45.112,
+    "gpu_ms": 11.885,
+    "gpu_busy_ms": 9.774,
+    "vram_mib": 531.934,
+    "working_mib": 436.9
+   },
+   "raw": [
+    {
+     "tick_hz": 61.92818484863814,
+     "pose_hz": 29.111539886111945,
+     "cpu_skin_ms": 24.814272167968756,
+     "p95_ack_ms": 43.29153997823596,
+     "start_ms": 1721821011.0981002,
+     "end_ms": 1721824789.6684,
+     "elapsed": 3.7785702999681234,
+     "frames": 234,
+     "updates": 110,
+     "memory_mib": {
+      "resident": 435.81,
+      "private": 1359.79,
+      "peak": 463.44
+     },
+     "adapter": {
+      "Name": "pid_37448_luid_0x00000000_0x00027BAC_phys_0",
+      "DedicatedUsage": 558559232,
+      "SharedUsage": 27234304
+     },
+     "displayed_events": 202,
+     "presents": 235,
+     "present_fps": 62.15494418247973,
+     "display_fps": 53.32517722107877,
+     "present_p99_ms": 25.102926,
+     "gpu_ms": 11.925566382978724,
+     "gpu_busy_ms": 9.778870212765957,
+     "vram_mib": 532.68359375,
+     "working_mib": 435.81
+    },
+    {
+     "tick_hz": 62.05497563682517,
+     "pose_hz": 27.087489365280828,
+     "cpu_skin_ms": 25.510999351917615,
+     "p95_ack_ms": 46.932009840384126,
+     "start_ms": 1721795016.7286,
+     "end_ms": 1721799077.6439,
+     "elapsed": 4.0609152999240905,
+     "frames": 252,
+     "updates": 110,
+     "memory_mib": {
+      "resident": 437.99,
+      "private": 1358.98,
+      "peak": 464.28
+     },
+     "adapter": {
+      "Name": "pid_57044_luid_0x00000000_0x00027BAC_phys_0",
+      "DedicatedUsage": 556986368,
+      "SharedUsage": 27156480
+     },
+     "displayed_events": 211,
+     "presents": 253,
+     "present_fps": 62.24295412834512,
+     "display_fps": 52.03570201575212,
+     "present_p99_ms": 27.507723999999996,
+     "gpu_ms": 11.844370355731225,
+     "gpu_busy_ms": 9.76974861660079,
+     "vram_mib": 531.18359375,
+     "working_mib": 437.99
+    }
+   ]
+  },
+  "on": {
+   "mean": {
+    "tick_hz": 52.249,
+    "pose_hz": 17.763,
+    "cpu_skin_ms": 35.359,
+    "present_fps": 52.385,
+    "display_fps": 44.841,
+    "present_p99_ms": 34.156,
+    "p95_ack_ms": 59.021,
+    "gpu_ms": 13.56,
+    "gpu_busy_ms": 11.102,
+    "vram_mib": 682.527,
+    "working_mib": 472.96
+   },
+   "raw": [
+    {
+     "tick_hz": 50.45970203330758,
+     "pose_hz": 17.291486678080478,
+     "cpu_skin_ms": 35.74681739612925,
+     "p95_ack_ms": 61.00175492465496,
+     "start_ms": 1721766011.5243,
+     "end_ms": 1721772373.0363002,
+     "elapsed": 6.361511999974027,
+     "frames": 321,
+     "updates": 110,
+     "memory_mib": {
+      "resident": 473.54,
+      "private": 1546.64,
+      "peak": 640.72
+     },
+     "adapter": {
+      "Name": "pid_20908_luid_0x00000000_0x00027BAC_phys_0",
+      "DedicatedUsage": 715677696,
+      "SharedUsage": 28000256
+     },
+     "displayed_events": 275,
+     "presents": 322,
+     "present_fps": 50.592333310084946,
+     "display_fps": 43.404668511443994,
+     "present_p99_ms": 35.756996,
+     "gpu_ms": 14.130988509316769,
+     "gpu_busy_ms": 11.096984161490683,
+     "vram_mib": 682.5234375,
+     "working_mib": 473.54
+    },
+    {
+     "tick_hz": 54.038139190559825,
+     "pose_hz": 18.23372794773491,
+     "cpu_skin_ms": 34.97072634055398,
+     "p95_ack_ms": 57.041099993512034,
+     "start_ms": 1721833203.2157001,
+     "end_ms": 1721839235.9919002,
+     "elapsed": 6.032776199979708,
+     "frames": 326,
+     "updates": 110,
+     "memory_mib": {
+      "resident": 472.38,
+      "private": 1547.15,
+      "peak": 643.0
+     },
+     "adapter": {
+      "Name": "pid_37760_luid_0x00000000_0x00027BAC_phys_0",
+      "DedicatedUsage": 715685888,
+      "SharedUsage": 28102656
+     },
+     "displayed_events": 279,
+     "presents": 327,
+     "present_fps": 54.176766961171786,
+     "display_fps": 46.276925934941104,
+     "present_p99_ms": 32.555265999999996,
+     "gpu_ms": 12.988896024464834,
+     "gpu_busy_ms": 11.107522324159023,
+     "vram_mib": 682.53125,
+     "working_mib": 472.38
+    }
+   ]
+  }
+ },
+ "locations": {
+  "testlevel/window": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 90,
+    "distance": 2.86,
+    "x": 2.55,
+    "y": 0.5,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    516.55,
+    506.5,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 1.0,
+    "remaining": 0.0
+   },
+   "v8": {
+    "direct": {
+     "y": 53.378,
+     "low": 0.928,
+     "high": 253.852,
+     "clip": 0.09697,
+     "head": 67.4,
+     "floor": 1.066
+    },
+    "ddgi": {
+     "y": 123.765,
+     "low": 5.503,
+     "high": 254.134,
+     "clip": 0.10134,
+     "head": 161.188,
+     "floor": 31.848,
+     "delta_vs_direct": 70.387
+    },
+    "svogi": {
+     "y": 145.607,
+     "low": 7.924,
+     "high": 254.134,
+     "clip": 0.10616,
+     "head": 192.396,
+     "floor": 69.417,
+     "delta_vs_direct": 92.229
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 53.378,
+     "low": 0.928,
+     "high": 253.852,
+     "clip": 0.09692,
+     "head": 67.4,
+     "floor": 1.068,
+     "off_mae": 0.0432
+    },
+    "ddgi": {
+     "y": 123.765,
+     "low": 5.503,
+     "high": 254.134,
+     "clip": 0.10116,
+     "head": 161.188,
+     "floor": 31.849,
+     "off_mae": 0.0334,
+     "delta_vs_direct": 70.387
+    },
+    "svogi": {
+     "y": 145.607,
+     "low": 7.924,
+     "high": 254.134,
+     "clip": 0.10613,
+     "head": 192.398,
+     "floor": 69.423,
+     "off_mae": 0.0631,
+     "delta_vs_direct": 92.229
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 48.523,
+     "low": 0.574,
+     "high": 254.134,
+     "clip": 0.10329,
+     "head": 12.722,
+     "floor": 1.086
+    },
+    "ddgi": {
+     "y": 121.666,
+     "low": 5.503,
+     "high": 254.21,
+     "clip": 0.10771,
+     "head": 124.791,
+     "floor": 31.912,
+     "delta_vs_direct": 73.143
+    },
+    "svogi": {
+     "y": 144.899,
+     "low": 7.924,
+     "high": 254.21,
+     "clip": 0.112,
+     "head": 160.33,
+     "floor": 69.657,
+     "delta_vs_direct": 96.376
+    }
+   }
+  },
+  "testlevel/inside": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 110,
+    "distance": 2.86,
+    "x": -0.5,
+    "y": 0.4,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    513.5,
+    506.4,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 1.0,
+    "remaining": 0.0
+   },
+   "v8": {
+    "direct": {
+     "y": 1.089,
+     "low": 1.0,
+     "high": 1.0,
+     "clip": 0.0,
+     "head": 3.875,
+     "floor": 0.982
+    },
+    "ddgi": {
+     "y": 31.691,
+     "low": 2.974,
+     "high": 59.463,
+     "clip": 0.0,
+     "head": 40.848,
+     "floor": 4.774,
+     "delta_vs_direct": 30.602
+    },
+    "svogi": {
+     "y": 35.786,
+     "low": 5.076,
+     "high": 62.224,
+     "clip": 0.0,
+     "head": 46.739,
+     "floor": 7.715,
+     "delta_vs_direct": 34.697
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 1.089,
+     "low": 1.0,
+     "high": 1.0,
+     "clip": 0.0,
+     "head": 3.875,
+     "floor": 0.982,
+     "off_mae": 0.0059
+    },
+    "ddgi": {
+     "y": 31.691,
+     "low": 2.974,
+     "high": 59.463,
+     "clip": 0.0,
+     "head": 40.848,
+     "floor": 4.774,
+     "off_mae": 0.0122,
+     "delta_vs_direct": 30.602
+    },
+    "svogi": {
+     "y": 35.788,
+     "low": 5.076,
+     "high": 62.224,
+     "clip": 0.0,
+     "head": 46.737,
+     "floor": 7.715,
+     "off_mae": 0.0566,
+     "delta_vs_direct": 34.699
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 1.085,
+     "low": 1.0,
+     "high": 1.0,
+     "clip": 0.0,
+     "head": 4.478,
+     "floor": 0.982
+    },
+    "ddgi": {
+     "y": 31.331,
+     "low": 3.0,
+     "high": 59.029,
+     "clip": 0.0,
+     "head": 36.167,
+     "floor": 4.795,
+     "delta_vs_direct": 30.246
+    },
+    "svogi": {
+     "y": 35.768,
+     "low": 5.484,
+     "high": 62.224,
+     "clip": 0.0,
+     "head": 41.877,
+     "floor": 7.752,
+     "delta_vs_direct": 34.683
+    }
+   }
+  },
+  "testlevel/edge-in": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 80,
+    "distance": 2.86,
+    "x": 2.8,
+    "y": 0.38,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    516.8,
+    506.38,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 1.0,
+    "remaining": 0.0
+   },
+   "v8": {
+    "direct": {
+     "y": 53.454,
+     "low": 1.0,
+     "high": 253.845,
+     "clip": 0.09687,
+     "head": 67.452,
+     "floor": 84.449
+    },
+    "ddgi": {
+     "y": 124.866,
+     "low": 6.932,
+     "high": 254.134,
+     "clip": 0.10118,
+     "head": 162.085,
+     "floor": 102.516,
+     "delta_vs_direct": 71.412
+    },
+    "svogi": {
+     "y": 146.241,
+     "low": 8.068,
+     "high": 254.134,
+     "clip": 0.10689,
+     "head": 193.811,
+     "floor": 116.691,
+     "delta_vs_direct": 92.787
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 53.454,
+     "low": 1.0,
+     "high": 253.845,
+     "clip": 0.09687,
+     "head": 67.452,
+     "floor": 84.657,
+     "off_mae": 0.1398
+    },
+    "ddgi": {
+     "y": 124.866,
+     "low": 6.932,
+     "high": 254.134,
+     "clip": 0.10118,
+     "head": 162.085,
+     "floor": 102.555,
+     "off_mae": 0.1633,
+     "delta_vs_direct": 71.412
+    },
+    "svogi": {
+     "y": 146.242,
+     "low": 8.068,
+     "high": 254.134,
+     "clip": 0.10689,
+     "head": 193.805,
+     "floor": 116.678,
+     "off_mae": 0.1805,
+     "delta_vs_direct": 92.788
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 48.576,
+     "low": 0.85,
+     "high": 254.134,
+     "clip": 0.10345,
+     "head": 12.824,
+     "floor": 84.576
+    },
+    "ddgi": {
+     "y": 122.742,
+     "low": 6.932,
+     "high": 254.21,
+     "clip": 0.10779,
+     "head": 125.804,
+     "floor": 102.826,
+     "delta_vs_direct": 74.166
+    },
+    "svogi": {
+     "y": 145.501,
+     "low": 8.068,
+     "high": 254.213,
+     "clip": 0.11195,
+     "head": 161.686,
+     "floor": 116.987,
+     "delta_vs_direct": 96.925
+    }
+   }
+  },
+  "testlevel/edge-out": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 80,
+    "distance": 2.86,
+    "x": 3.3,
+    "y": 0.38,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    517.3,
+    506.38,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 0.76637,
+    "remaining": 0.23363
+   },
+   "v8": {
+    "direct": {
+     "y": 53.453,
+     "low": 1.0,
+     "high": 253.845,
+     "clip": 0.09679,
+     "head": 67.448,
+     "floor": 229.077
+    },
+    "ddgi": {
+     "y": 101.355,
+     "low": 3.497,
+     "high": 253.856,
+     "clip": 0.09726,
+     "head": 140.535,
+     "floor": 227.617,
+     "delta_vs_direct": 47.902
+    },
+    "svogi": {
+     "y": 148.573,
+     "low": 9.426,
+     "high": 254.134,
+     "clip": 0.10637,
+     "head": 194.752,
+     "floor": 228.854,
+     "delta_vs_direct": 95.12
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 53.453,
+     "low": 1.0,
+     "high": 253.845,
+     "clip": 0.09679,
+     "head": 67.448,
+     "floor": 229.077,
+     "off_mae": 0.1447
+    },
+    "ddgi": {
+     "y": 101.355,
+     "low": 3.497,
+     "high": 253.856,
+     "clip": 0.09726,
+     "head": 140.535,
+     "floor": 227.617,
+     "off_mae": 0.1678,
+     "delta_vs_direct": 47.902
+    },
+    "svogi": {
+     "y": 148.572,
+     "low": 9.426,
+     "high": 254.134,
+     "clip": 0.10645,
+     "head": 194.752,
+     "floor": 228.854,
+     "off_mae": 0.2889,
+     "delta_vs_direct": 95.119
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 48.498,
+     "low": 0.715,
+     "high": 254.134,
+     "clip": 0.10284,
+     "head": 12.448,
+     "floor": 229.074
+    },
+    "ddgi": {
+     "y": 98.528,
+     "low": 3.932,
+     "high": 254.134,
+     "clip": 0.10329,
+     "head": 98.847,
+     "floor": 227.696,
+     "delta_vs_direct": 50.03
+    },
+    "svogi": {
+     "y": 147.875,
+     "low": 9.277,
+     "high": 254.278,
+     "clip": 0.11166,
+     "head": 162.621,
+     "floor": 228.909,
+     "delta_vs_direct": 99.377
+    }
+   }
+  },
+  "testlevel/route-start": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 60,
+    "distance": 2.86,
+    "x": 8.41,
+    "y": -1,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    522.41,
+    505.0,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 0.0,
+    "remaining": 1.0
+   },
+   "v8": {
+    "direct": {
+     "y": 120.81,
+     "low": 1.0,
+     "high": 253.849,
+     "clip": 0.10021,
+     "head": 75.539,
+     "floor": 229.886
+    },
+    "ddgi": {
+     "y": 119.999,
+     "low": 1.0,
+     "high": 253.632,
+     "clip": 0.09203,
+     "head": 74.198,
+     "floor": 227.371,
+     "delta_vs_direct": -0.811
+    },
+    "svogi": {
+     "y": 213.282,
+     "low": 77.408,
+     "high": 254.134,
+     "clip": 0.11182,
+     "head": 206.143,
+     "floor": 230.986,
+     "delta_vs_direct": 92.472
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 120.81,
+     "low": 1.0,
+     "high": 253.849,
+     "clip": 0.10026,
+     "head": 75.539,
+     "floor": 229.886,
+     "off_mae": 0.1399
+    },
+    "ddgi": {
+     "y": 119.999,
+     "low": 1.0,
+     "high": 253.632,
+     "clip": 0.092,
+     "head": 74.196,
+     "floor": 227.371,
+     "off_mae": 0.1519,
+     "delta_vs_direct": -0.811
+    },
+    "svogi": {
+     "y": 213.282,
+     "low": 77.333,
+     "high": 254.134,
+     "clip": 0.11176,
+     "head": 206.141,
+     "floor": 230.986,
+     "off_mae": 0.2286,
+     "delta_vs_direct": 92.472
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 113.937,
+     "low": 1.0,
+     "high": 254.134,
+     "clip": 0.10689,
+     "head": 16.154,
+     "floor": 229.885
+    },
+    "ddgi": {
+     "y": 113.313,
+     "low": 1.0,
+     "high": 253.777,
+     "clip": 0.10026,
+     "head": 15.661,
+     "floor": 227.478,
+     "delta_vs_direct": -0.624
+    },
+    "svogi": {
+     "y": 210.689,
+     "low": 76.766,
+     "high": 254.21,
+     "clip": 0.11653,
+     "head": 169.432,
+     "floor": 231.061,
+     "delta_vs_direct": 96.752
+    }
+   }
+  },
+  "testlevel/route-mid": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 60,
+    "distance": 2.86,
+    "x": 12.85,
+    "y": -1,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    526.85,
+    505.0,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 0.0,
+    "remaining": 1.0
+   },
+   "v8": {
+    "direct": {
+     "y": 126.369,
+     "low": 1.0,
+     "high": 253.849,
+     "clip": 0.10013,
+     "head": 80.037,
+     "floor": 232.075
+    },
+    "ddgi": {
+     "y": 125.005,
+     "low": 1.0,
+     "high": 253.632,
+     "clip": 0.09147,
+     "head": 78.475,
+     "floor": 229.478,
+     "delta_vs_direct": -1.364
+    },
+    "svogi": {
+     "y": 217.708,
+     "low": 77.907,
+     "high": 254.134,
+     "clip": 0.11095,
+     "head": 209.566,
+     "floor": 233.189,
+     "delta_vs_direct": 91.339
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 126.369,
+     "low": 1.0,
+     "high": 253.849,
+     "clip": 0.10013,
+     "head": 80.037,
+     "floor": 232.075,
+     "off_mae": 0.1143
+    },
+    "ddgi": {
+     "y": 125.005,
+     "low": 1.0,
+     "high": 253.632,
+     "clip": 0.09147,
+     "head": 78.475,
+     "floor": 229.478,
+     "off_mae": 0.125,
+     "delta_vs_direct": -1.364
+    },
+    "svogi": {
+     "y": 217.708,
+     "low": 77.907,
+     "high": 254.134,
+     "clip": 0.11092,
+     "head": 209.566,
+     "floor": 233.188,
+     "off_mae": 0.1585,
+     "delta_vs_direct": 91.339
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 118.743,
+     "low": 1.0,
+     "high": 254.134,
+     "clip": 0.1065,
+     "head": 18.764,
+     "floor": 232.078
+    },
+    "ddgi": {
+     "y": 117.575,
+     "low": 1.0,
+     "high": 253.777,
+     "clip": 0.09989,
+     "head": 18.141,
+     "floor": 229.607,
+     "delta_vs_direct": -1.168
+    },
+    "svogi": {
+     "y": 214.388,
+     "low": 77.762,
+     "high": 254.21,
+     "clip": 0.11592,
+     "head": 171.217,
+     "floor": 233.257,
+     "delta_vs_direct": 95.645
+    }
+   }
+  },
+  "testlevel/route-end": {
+   "hour": 12.0,
+   "ev": 10.0,
+   "view": {
+    "yaw": 60,
+    "distance": 2.86,
+    "x": 17.2,
+    "y": -1,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    531.2,
+    505.0,
+    33.2548
+   ],
+   "geometric_weights": {
+    "Volume 1": 0.0,
+    "remaining": 1.0
+   },
+   "v8": {
+    "direct": {
+     "y": 126.482,
+     "low": 1.0,
+     "high": 253.849,
+     "clip": 0.10026,
+     "head": 80.034,
+     "floor": 227.942
+    },
+    "ddgi": {
+     "y": 125.107,
+     "low": 1.0,
+     "high": 253.632,
+     "clip": 0.09166,
+     "head": 78.476,
+     "floor": 225.36,
+     "delta_vs_direct": -1.375
+    },
+    "svogi": {
+     "y": 217.955,
+     "low": 78.762,
+     "high": 254.134,
+     "clip": 0.11066,
+     "head": 209.499,
+     "floor": 229.15,
+     "delta_vs_direct": 91.473
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 126.482,
+     "low": 1.0,
+     "high": 253.849,
+     "clip": 0.10026,
+     "head": 80.034,
+     "floor": 227.942,
+     "off_mae": 0.0947
+    },
+    "ddgi": {
+     "y": 125.107,
+     "low": 1.0,
+     "high": 253.632,
+     "clip": 0.09166,
+     "head": 78.476,
+     "floor": 225.36,
+     "off_mae": 0.1111,
+     "delta_vs_direct": -1.375
+    },
+    "svogi": {
+     "y": 217.954,
+     "low": 78.762,
+     "high": 254.134,
+     "clip": 0.11074,
+     "head": 209.5,
+     "floor": 229.15,
+     "off_mae": 0.131,
+     "delta_vs_direct": 91.472
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 118.903,
+     "low": 1.0,
+     "high": 254.134,
+     "clip": 0.10661,
+     "head": 18.962,
+     "floor": 227.942
+    },
+    "ddgi": {
+     "y": 117.726,
+     "low": 1.0,
+     "high": 253.777,
+     "clip": 0.10037,
+     "head": 18.296,
+     "floor": 225.488,
+     "delta_vs_direct": -1.177
+    },
+    "svogi": {
+     "y": 214.612,
+     "low": 78.409,
+     "high": 254.278,
+     "clip": 0.11626,
+     "head": 171.318,
+     "floor": 229.234,
+     "delta_vs_direct": 95.709
+    }
+   }
+  },
+  "airfield/gate": {
+   "hour": 17.0,
+   "ev": 9.0,
+   "view": {
+    "yaw": 155,
+    "distance": 2.86,
+    "x": 0.5,
+    "y": 4.6,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    2186.5,
+    1472.6,
+    37.2551
+   ],
+   "geometric_weights": {
+    "hangar": 1.0,
+    "outdoor": 0.0,
+    "remaining": 0.0
+   },
+   "v8": {
+    "direct": {
+     "y": 126.078,
+     "low": 23.276,
+     "high": 238.094,
+     "clip": 0.00868,
+     "head": 89.357,
+     "floor": 164.297
+    },
+    "ddgi": {
+     "y": 81.556,
+     "low": 13.568,
+     "high": 237.094,
+     "clip": 0.00745,
+     "head": 38.074,
+     "floor": 158.743,
+     "delta_vs_direct": -44.522
+    },
+    "svogi": {
+     "y": 135.931,
+     "low": 24.484,
+     "high": 236.737,
+     "clip": 0.00711,
+     "head": 106.812,
+     "floor": 158.234,
+     "delta_vs_direct": 9.853
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 126.074,
+     "low": 23.484,
+     "high": 238.094,
+     "clip": 0.00826,
+     "head": 89.375,
+     "floor": 164.299,
+     "off_mae": 1.3852
+    },
+    "ddgi": {
+     "y": 81.561,
+     "low": 13.276,
+     "high": 237.094,
+     "clip": 0.0075,
+     "head": 38.112,
+     "floor": 158.733,
+     "off_mae": 1.3391,
+     "delta_vs_direct": -44.513
+    },
+    "svogi": {
+     "y": 135.893,
+     "low": 24.104,
+     "high": 236.66,
+     "clip": 0.00713,
+     "head": 106.741,
+     "floor": 158.2,
+     "off_mae": 1.3553,
+     "delta_vs_direct": 9.819
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 124.936,
+     "low": 22.276,
+     "high": 238.094,
+     "clip": 0.00863,
+     "head": 78.913,
+     "floor": 164.399
+    },
+    "ddgi": {
+     "y": 80.514,
+     "low": 11.778,
+     "high": 237.094,
+     "clip": 0.00747,
+     "head": 34.382,
+     "floor": 158.719,
+     "delta_vs_direct": -44.422
+    },
+    "svogi": {
+     "y": 135.852,
+     "low": 23.497,
+     "high": 236.737,
+     "clip": 0.007,
+     "head": 97.088,
+     "floor": 158.233,
+     "delta_vs_direct": 10.916
+    }
+   }
+  },
+  "airfield/overlap": {
+   "hour": 17.0,
+   "ev": 9.0,
+   "view": {
+    "yaw": 155,
+    "distance": 2.86,
+    "x": 0.2,
+    "y": 1.8,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    2186.2,
+    1469.8,
+    37.2551
+   ],
+   "geometric_weights": {
+    "hangar": 1.0,
+    "outdoor": 0.0,
+    "remaining": 0.0
+   },
+   "v8": {
+    "direct": {
+     "y": 112.995,
+     "low": 23.276,
+     "high": 231.447,
+     "clip": 0.00879,
+     "head": 87.502,
+     "floor": 171.522
+    },
+    "ddgi": {
+     "y": 67.94,
+     "low": 13.634,
+     "high": 230.173,
+     "clip": 0.00679,
+     "head": 36.862,
+     "floor": 166.354,
+     "delta_vs_direct": -45.055
+    },
+    "svogi": {
+     "y": 123.759,
+     "low": 23.419,
+     "high": 230.081,
+     "clip": 0.00718,
+     "head": 108.108,
+     "floor": 166.604,
+     "delta_vs_direct": 10.764
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 112.924,
+     "low": 23.276,
+     "high": 231.447,
+     "clip": 0.00811,
+     "head": 87.407,
+     "floor": 171.442,
+     "off_mae": 1.3756
+    },
+    "ddgi": {
+     "y": 67.944,
+     "low": 13.634,
+     "high": 230.081,
+     "clip": 0.00692,
+     "head": 36.856,
+     "floor": 166.353,
+     "off_mae": 0.2803,
+     "delta_vs_direct": -44.98
+    },
+    "svogi": {
+     "y": 123.681,
+     "low": 23.055,
+     "high": 230.303,
+     "clip": 0.00718,
+     "head": 107.962,
+     "floor": 166.53,
+     "off_mae": 1.2896,
+     "delta_vs_direct": 10.757
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 111.745,
+     "low": 21.986,
+     "high": 231.447,
+     "clip": 0.00842,
+     "head": 76.663,
+     "floor": 171.546
+    },
+    "ddgi": {
+     "y": 66.846,
+     "low": 11.778,
+     "high": 230.303,
+     "clip": 0.00711,
+     "head": 32.889,
+     "floor": 166.381,
+     "delta_vs_direct": -44.899
+    },
+    "svogi": {
+     "y": 123.61,
+     "low": 22.982,
+     "high": 229.744,
+     "clip": 0.00732,
+     "head": 97.672,
+     "floor": 166.535,
+     "delta_vs_direct": 11.865
+    }
+   }
+  },
+  "airfield/inside": {
+   "hour": 17.0,
+   "ev": 9.0,
+   "view": {
+    "yaw": 155,
+    "distance": 2.86,
+    "x": -0.4,
+    "y": -0.7,
+    "z": 1.06,
+    "pitch": 5,
+    "fov": 38,
+    "chairX": -1.2,
+    "chairY": -0.418,
+    "chairYaw": 0,
+    "chairVisible": 0,
+    "chairZ": 0,
+    "carX": 0,
+    "carY": 2.4,
+    "carYaw": 72,
+    "carVisible": 0,
+    "carScale": 0.69,
+    "inertia": 1.0,
+    "cove": 0,
+    "focus": 0,
+    "grading": 0,
+    "sunPower": 1.0,
+    "skyPower": 1.0,
+    "fogEnable": 0,
+    "fogR": 0.6,
+    "fogG": 0.7,
+    "fogB": 0.8,
+    "contrast": 1.0,
+    "saturation": 1.0,
+    "brightness": 1.0,
+    "vignette": 0.0,
+    "reflections": 1,
+    "shadows": 1,
+    "sunR": 1.0,
+    "sunG": 0.94,
+    "sunB": 0.83,
+    "bloom": 0.1,
+    "exposure": 0.0
+   },
+   "point": [
+    2185.6,
+    1467.3,
+    37.2551
+   ],
+   "geometric_weights": {
+    "hangar": 1.0,
+    "outdoor": 0.0,
+    "remaining": 0.0
+   },
+   "v8": {
+    "direct": {
+     "y": 85.332,
+     "low": 23.982,
+     "high": 137.987,
+     "clip": 8e-05,
+     "head": 86.502,
+     "floor": 48.349
+    },
+    "ddgi": {
+     "y": 37.053,
+     "low": 13.473,
+     "high": 48.457,
+     "clip": 3e-05,
+     "head": 36.205,
+     "floor": 30.322,
+     "delta_vs_direct": -48.279
+    },
+    "svogi": {
+     "y": 92.953,
+     "low": 23.577,
+     "high": 147.434,
+     "clip": 5e-05,
+     "head": 105.797,
+     "floor": 31.355,
+     "delta_vs_direct": 7.621
+    }
+   },
+   "off": {
+    "direct": {
+     "y": 85.336,
+     "low": 23.774,
+     "high": 138.063,
+     "clip": 8e-05,
+     "head": 86.518,
+     "floor": 48.315,
+     "off_mae": 0.9918
+    },
+    "ddgi": {
+     "y": 37.053,
+     "low": 13.473,
+     "high": 48.457,
+     "clip": 3e-05,
+     "head": 36.205,
+     "floor": 30.322,
+     "off_mae": 0.1809,
+     "delta_vs_direct": -48.283
+    },
+    "svogi": {
+     "y": 92.947,
+     "low": 23.856,
+     "high": 147.304,
+     "clip": 5e-05,
+     "head": 105.767,
+     "floor": 31.346,
+     "off_mae": 0.8565,
+     "delta_vs_direct": 7.611
+    }
+   },
+   "on": {
+    "direct": {
+     "y": 84.102,
+     "low": 22.276,
+     "high": 136.285,
+     "clip": 5e-05,
+     "head": 75.645,
+     "floor": 48.328
+    },
+    "ddgi": {
+     "y": 35.992,
+     "low": 11.426,
+     "high": 46.954,
+     "clip": 3e-05,
+     "head": 32.128,
+     "floor": 30.312,
+     "delta_vs_direct": -48.11
+    },
+    "svogi": {
+     "y": 92.896,
+     "low": 23.556,
+     "high": 148.014,
+     "clip": 5e-05,
+     "head": 95.276,
+     "floor": 31.347,
+     "delta_vs_direct": 8.794
+    }
+   }
+  }
+ },
+ "stages": {
+  "testlevel": {
+   "original": "34ee739882c0afcd5e98e320c1df6617574eeb8586897948942f76dc3f5a35a8",
+   "stage": "3553b4e9d9af3384d71d473c520fbdffafc33b425d69ccdfe246533c828f2b60",
+   "atlas": "51621c7ad23fd92b2e844acd4b07b3d468b6db8a0b3eee72e027df4e0e10cc67",
+   "source": "included"
+  },
+  "multiplayer/airfield": {
+   "original": "6ede4a5b2f2057f273df3a0da3417bc3c1d399a0232af6250ceec634ef3e553f",
+   "stage": "92d78933236da4b2c018f7afad0d2eec52fcf1ec67b4c4a6477d7b0819ab3090",
+   "atlas": "4af7778d424a046cc69c5deba56cd60fd58e66c464e1a10e2aeeb4174693b04d",
+   "source": "existing hangar bake"
+  }
+ },
+ "lights": {
+  "base": {
+   "Joy": {
+    "y": 105.682,
+    "low": 16.545,
+    "high": 184.597,
+    "clip": 0.0
+   },
+   "A01": {
+    "y": 71.524,
+    "low": 6.552,
+    "high": 141.537,
+    "clip": 0.0
+   },
+   "Studio": {
+    "y": 82.297,
+    "low": 9.0,
+    "high": 185.8,
+    "clip": 0.0
+   }
+  },
+  "key": {
+   "Joy": {
+    "y": 109.05,
+    "low": 18.416,
+    "high": 187.822,
+    "clip": 0.0
+   },
+   "A01": {
+    "y": 73.555,
+    "low": 6.887,
+    "high": 143.617,
+    "clip": 0.0
+   },
+   "Studio": {
+    "y": 83.626,
+    "low": 9.634,
+    "high": 187.183,
+    "clip": 0.0
+   }
+  },
+  "fill": {
+   "Joy": {
+    "y": 107.21,
+    "low": 17.277,
+    "high": 184.966,
+    "clip": 0.0
+   },
+   "A01": {
+    "y": 73.603,
+    "low": 7.068,
+    "high": 143.188,
+    "clip": 0.0
+   },
+   "Studio": {
+    "y": 85.839,
+    "low": 10.503,
+    "high": 189.318,
+    "clip": 0.0
+   }
+  },
+  "rim": {
+   "Joy": {
+    "y": 105.908,
+    "low": 16.634,
+    "high": 184.46,
+    "clip": 0.0
+   },
+   "A01": {
+    "y": 71.626,
+    "low": 6.632,
+    "high": 141.687,
+    "clip": 0.0
+   },
+   "Studio": {
+    "y": 82.412,
+    "low": 9.0,
+    "high": 185.837,
+    "clip": 0.0
+   }
+  },
+  "front": {
+   "Joy": {
+    "y": 108.032,
+    "low": 17.927,
+    "high": 185.822,
+    "clip": 0.0
+   },
+   "A01": {
+    "y": 74.781,
+    "low": 7.076,
+    "high": 144.358,
+    "clip": 0.0
+   },
+   "Studio": {
+    "y": 84.248,
+    "low": 10.0,
+    "high": 187.761,
+    "clip": 0.0
+   }
+  },
+  "all": {
+   "Joy": {
+    "y": 112.834,
+    "low": 20.634,
+    "high": 189.541,
+    "clip": 0.0
+   },
+   "A01": {
+    "y": 78.613,
+    "low": 8.0,
+    "high": 148.044,
+    "clip": 0.0
+   },
+   "Studio": {
+    "y": 88.948,
+    "low": 11.856,
+    "high": 192.553,
+    "clip": 0.0
+   }
+  }
+ },
+ "delivery": {
+  "frames": 18,
+  "order": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   12,
+   5,
+   9,
+   1,
+   0
+  ],
+  "joint_mm": 0.0,
+  "vertex_mm": 0.0,
+  "video_bytes": 118124
+ },
+ "regressions": {
+  "document_test": 0,
+  "track_test": 0,
+  "resource_test": 0,
+  "workshop_test": 0,
+  "ensemble_test": 0,
+  "panel": 0,
+  "viewport_test": 0,
+  "detail_cast": 0,
+  "desktop_test": 0,
+  "camera_test": 0,
+  "export_test": 0,
+  "dialogue_test": 0,
+  "native_test": 0
+ },
+ "compatibility": {
+  "bidirectional_prop_mm": 18.833,
+  "new_process_max_error_mm": 0.0007693255780426214,
+  "direct": {
+   "Joy": {
+    "sculpt_change": -0.4917,
+    "grab_mm": 279.262,
+    "restore_mm": 0.0
+   },
+   "A01": {
+    "sculpt_change": -0.4917,
+    "grab_mm": 276.394,
+    "restore_mm": 0.0
+   },
+   "Studio": {
+    "sculpt_change": -0.4917,
+    "grab_mm": 281.214,
+    "restore_mm": 0.0
+   }
+  },
+  "follow_mm": [
+   0.000476837158203125,
+   0.000476837158203125,
+   0.000476837158203125
+  ],
+  "background_bake_steps": 24,
+  "gui_import_bones": 52
+ },
+ "native": {
+  "Studio": {
+   "size": [
+    1280,
+    720
+   ],
+   "passes": [
+    [
+     0,
+     0.11
+    ],
+    [
+     1,
+     1.275
+    ],
+    [
+     2,
+     2.288
+    ],
+    [
+     4,
+     4.009
+    ],
+    [
+     8,
+     7.406
+    ],
+    [
+     16,
+     14.161
+    ],
+    [
+     32,
+     27.321
+    ],
+    [
+     48,
+     42.204
+    ]
+   ],
+   "seconds": 42.204
+  },
+  "Joy": {
+   "size": [
+    1280,
+    720
+   ],
+   "passes": [
+    [
+     0,
+     0.106
+    ],
+    [
+     1,
+     1.067
+    ],
+    [
+     2,
+     2.081
+    ],
+    [
+     4,
+     3.857
+    ],
+    [
+     8,
+     7.317
+    ],
+    [
+     16,
+     13.92
+    ],
+    [
+     32,
+     26.727
+    ],
+    [
+     48,
+     39.464
+    ]
+   ],
+   "seconds": 39.464
+  },
+  "A01": {
+   "size": [
+    1280,
+    720
+   ],
+   "passes": [
+    [
+     0,
+     0.107
+    ],
+    [
+     1,
+     1.372
+    ],
+    [
+     2,
+     2.536
+    ],
+    [
+     4,
+     4.609
+    ],
+    [
+     8,
+     8.563
+    ],
+    [
+     16,
+     16.453
+    ],
+    [
+     32,
+     32.341
+    ],
+    [
+     48,
+     47.741
+    ]
+   ],
+   "seconds": 47.741
+  },
+  "Ensemble": {
+   "size": [
+    1280,
+    720
+   ],
+   "passes": [
+    [
+     0,
+     0.26
+    ],
+    [
+     1,
+     1.778
+    ],
+    [
+     2,
+     2.9
+    ],
+    [
+     4,
+     4.834
+    ],
+    [
+     8,
+     8.554
+    ],
+    [
+     16,
+     15.864
+    ],
+    [
+     32,
+     30.897
+    ],
+    [
+     48,
+     45.232
+    ]
+   ],
+   "seconds": 45.232
+  }
+ },
+ "panel": {
+  "actors": 3,
+  "seconds": [
+   2.125,
+   1.7660000000614673,
+   2.5149999998975545
+  ]
+ },
+ "repeat": {
+  "Studio": {
+   "mae": 0.0,
+   "max_error": 0.0,
+   "seconds": 45.107
+  },
+  "A01": {
+   "mae": 0.0,
+   "max_error": 0.0,
+   "seconds": 41.653
+  }
+ }
+}

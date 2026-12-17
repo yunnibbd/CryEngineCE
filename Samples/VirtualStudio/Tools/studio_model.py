@@ -18,8 +18,8 @@ from character import (CHOICES, CONTROLS, DEFAULTS, STYLE, SHAPES, CHANNEL,
                        pack_actor, upgrade_actor, limit)
 
 ROOT = Path(__file__).resolve().parents[3]
-QA = ROOT / 'solutions_cmake/virtualstudio-qa'
-LIBRARY = ROOT.parent / 'VirtualStudio-Local'
+QA = Path(os.environ.get('VS9_PROJECT',ROOT / 'solutions_cmake/virtualstudio-qa')).resolve()
+LIBRARY = Path(os.environ.get('VS9_LIBRARY',ROOT.parent / 'VirtualStudio-Local')).resolve()
 BIN = ROOT / 'bin/virtualstudio_qa'
 SCENE = 'yaw distance x y z pitch fov chairX chairY chairYaw chairVisible chairZ carX carY carYaw carVisible carScale'.split()
 LIGHT = 'x y z level red green blue enabled'.split()
@@ -242,18 +242,23 @@ class Runtime:
             si.wShowWindow = 0
             kw['startupinfo'] = si
         options = ['-studioTrace'] if test else []
+        if os.environ.get('VS9_SET')=='atelier':
+            if not (QA/'Assets/levels/atelier/level.pak').is_file():raise FileNotFoundError('请先运行 atelier.py 构建独立摄影棚')
+            options.append('-studioAtelier')
         if test and skin_capture:options.append('-studioSkinSnapshot')
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
-        self.proc = subprocess.Popen([BIN/'GameLauncher.exe','-project',QA/'VirtualStudio.cryproject','-devmode',
+        project='Atelier.cryproject' if '-studioAtelier' in options else 'VirtualStudio.cryproject'
+        self.proc = subprocess.Popen([BIN/'GameLauncher.exe','-project',QA/project,'-devmode',
                                       '-windowed','-logfile',self.log]+options,
                                      cwd=ROOT,env=dict(os.environ,VIRTUALSTUDIO_LINK=self.tag),**kw)
 
-    def send(self, s, quit=False, hold=False):
+    def send(self, s, quit=False, hold=False, trace=None):
         locks=(getattr(s,'world',None) or {}).get('locks',{})
         handles=getattr(s,'handles',())
         local=getattr(s,'local',False)
         nodes=(getattr(s,'world',None) or {}).get('nodes',{})
+        cached=getattr(s,'cache_frame',{})
         cursor=getattr(s,'cursor',None)
         s=resolve(s)
         camera=camera_view(s)
@@ -285,7 +290,9 @@ class Runtime:
                 from portrait_rig import direct_gaze
                 direct_gaze(s,who,actors,cfg)
                 p['_cursor']=cursor or 0.
-                p['_modes']=self.dynamics.values(who,p,cfg,cursor if cursor is not None else time.monotonic())
+                if who in cached:p['_cached']=cached[who]
+                if who not in cached or not {'soft','cloth','hair'}<=cached[who][0]:
+                    p['_modes']=self.dynamics.values(who,p,cfg,cursor if cursor is not None else time.monotonic())
             payload.extend(packet(node.get('skeleton'),p,camera,cfg))
         count=0
         for k,node in nodes.items():
@@ -304,6 +311,9 @@ class Runtime:
             payload.extend(struct.pack('<III32s21f',ident('g'+k),kind,flags,node.get('asset','').encode('ascii'),
                                        *xyz(p),*rot(p),*factors(p),*extra,*(p.get(k,v) for k,v in SURFACE.items())))
             count+=1
+        if trace is not None:
+            if os.environ.get('VS9_SET')!='atelier':raise ValueError('路径追踪请从独立摄影棚启动')
+            payload.extend(struct.pack('<4If',*trace))
         if len(payload)+160>SPLIT:raise ValueError('场景过大')
         self.actors=actors
         struct.pack_into('<i',self.memory,0,self.counter+1)
