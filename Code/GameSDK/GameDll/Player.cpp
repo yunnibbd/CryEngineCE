@@ -3626,6 +3626,20 @@ void CPlayer::Revive(EReasonForRevive reasonForRevive)
 	const bool isClient = IsClient();
 	IEntity* pEntity = GetEntity();
 
+	// Reviving an already living AI (including Sandbox's script reset) skips
+	// PostPhysicalize after clearing both stances. Request the configured stance
+	// while the movement hierarchy is on Ground, before it can transition to Fall.
+	if (!gEnv->bMultiplayer && IsAIControlled() && reasonForRevive != kRFR_StartSpectating
+	    && m_currentPhysProfile == eAP_Alive && GetStance() == STANCE_NULL && m_desiredStance == STANCE_NULL)
+	{
+		IPhysicalEntity* const pPhysics = pEntity->GetPhysics();
+		if (pPhysics && pPhysics->GetType() == PE_LIVING)
+		{
+			SetStance(m_params.defaultStance);
+			UpdateStance();
+		}
+	}
+
 	// This controls fadeToBlack effects. In most cases we want to remove screen effects when we revive (spectate OR true revive).
 	// However, in certain cases we only want to reset fade to black screen effects on a true revive.
 	if (!m_bDontResetFXUntilNextSpawnRevive ||
