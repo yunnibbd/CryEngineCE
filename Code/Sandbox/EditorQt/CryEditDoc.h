@@ -45,6 +45,7 @@ public:
 
 	//TODO: this modified flag is only the level, not the entire data, should be moved to assets-based modified flags instead
 	void SetModifiedFlag(bool bModified);
+	bool HasUnsavedLevelChanges() const { return IsModified(); }
 
 	//! Only true when closing the document
 	bool IsClosing() const { return m_bIsClosing; }

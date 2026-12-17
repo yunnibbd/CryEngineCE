@@ -31,7 +31,9 @@
 #endif
 
 class IPostRenderer;
+class CBaseObject;
 class CPakFile;
+struct IObjectLayer;
 struct IEquipmentSystemInterface;
 
 //! Narrow, ABI-stable bridges for editor plugins that must not include the
@@ -50,6 +52,23 @@ EDITOR_MFC_FREE_API bool OpenSmartObjectAction(const char* actionName);
 //! Returns the active game-export path and pak writer without exposing the
 //! legacy CGameExporter implementation to MFC-free plugins.
 EDITOR_MFC_FREE_API bool TryGetCurrentGameExportContext(string& levelPakPath, CPakFile*& pPakFile);
+
+//! Document and layer operations run only on the editor thread.
+enum class EOpenLevelResult { Opened, Busy, UnsavedChanges, Failed };
+EDITOR_MFC_FREE_API EOpenLevelResult OpenLevelDocument(const char* absolutePath);
+EDITOR_MFC_FREE_API string GetLevelDocumentPath();
+EDITOR_MFC_FREE_API bool HasUnsavedLevelChanges();
+//! Schedule one regular editor tick, including entity and animation updates, without acquiring focus.
+EDITOR_MFC_FREE_API void RequestEditorTick();
+EDITOR_MFC_FREE_API CBaseObject* CreateBrushOnLayer(const char* layer, const char* name, const char* geometry, const Matrix34& transform);
+//! Create a CGF brush or CDF animated mesh using a fresh, isolated layer.
+EDITOR_MFC_FREE_API CBaseObject* CreateModelOnNewLayer(const char* layer, const char* name, const char* geometry, const Matrix34& transform);
+//! Only for a new, single-object layer. Never saves the level or overwrites a layer.
+EDITOR_MFC_FREE_API bool SaveNewObjectLayer(CBaseObject* pObject);
+//! The public IObjectLayer has no dirty getter. Keep its vtable unchanged.
+EDITOR_MFC_FREE_API bool QueryLayerModified(IObjectLayer* layer, bool& modified);
+//! Refresh exactly one top-level layer in edit mode. Preserve the active layer.
+EDITOR_MFC_FREE_API bool ReloadObjectLayer(IObjectLayer* layer, bool discardModified);
 
 //! Viewport bridges are editor/UI-thread only.
 EDITOR_MFC_FREE_API bool TryGetGameViewportViewTM(Matrix34& viewTM);

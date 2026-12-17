@@ -520,6 +520,10 @@ void CAssetImporterFBX::ImportSkeleton(CAssetImportContext& ctx)
 	FbxMetaData::SMetaData metaData;
 	metaData.sourceFilename = filename;
 	metaData.outputFileExt = "chr";
+	// An importer creating a material alongside the skeleton can opt into
+	// the same reference as its skins. Otherwise keep the RC default.
+	if (ctx.HasSharedData("FBX.UseAssetMaterialForSkeleton") && ctx.GetSharedData("FBX.UseAssetMaterialForSkeleton").toBool())
+		metaData.materialFilename = basename;
 
 	GenerateAssetFile(metaData, GetTempDirPath(), basename);
 }
