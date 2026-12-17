@@ -302,6 +302,31 @@ void TotalIllumAdvImpl::Serialize(Serialization::IArchive& ar)
 }
 
 //////////////////////////////////////////////////////////////////////////
+void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
+{
+	ar(custom, "Custom", "Customize balanced preset");
+	ar.doc("Only affects Vulkan Real-time path tracing. Turn off to preview balanced settings without losing your edits.");
+	if (custom || !ar.isEdit())
+	{
+		values.Visit([&](float& value, float lo, float hi, const char* name, const char* label)
+		{
+			ar(yasli::Range(value, lo, hi), name + sizeof("r_PathTracingEnv") - 1, label);
+		});
+	}
+}
+
+void SPathTracingEnvironment::Apply() const
+{
+	if (!gEnv->pConsole || !gEnv->pConsole->GetCVar("r_PathTracingEnvExposure"))
+		return;
+	auto active = custom ? values : CryPathTracing::LiveEnvironment{};
+	active.Visit([](float& value, float lo, float hi, const char* name, const char*)
+	{
+		if (ICVar* var = gEnv->pConsole->GetCVar(name))
+			var->Set(clamp_tpl(value, lo, hi));
+	});
+}
+
 STimeOfDayConstants::STimeOfDayConstants()
 {
 	Reset();
@@ -317,6 +342,7 @@ void STimeOfDayConstants::Reset()
 	colorGrading.ResetVariables();
 	totalIllumination.ResetVariables();
 	totalIlluminationAdvanced.ResetVariables();
+	pathTracing = {};
 }
 
 void STimeOfDayConstants::Serialize(Serialization::IArchive& ar)
@@ -329,6 +355,10 @@ void STimeOfDayConstants::Serialize(Serialization::IArchive& ar)
 	ar(colorGrading, "ColorGrading", "Color Grading");
 	ar(totalIllumination, "TotalIllumination", "Total Illumination");
 	ar(totalIlluminationAdvanced, "TotalIlluminationAdv", "Total Illumination Advanced");
+	// Existing .env files have no such block. Reloading an older file into
+	// an already edited preset must not carry the previous overrides across.
+	if (!ar(pathTracing, "RealtimePathTracing", "Real-time Path Tracing") && ar.isInput() && !ar.isEdit())
+		pathTracing = {};
 }
 
 ITimeOfDay::Sun& STimeOfDayConstants::GetSunParams()

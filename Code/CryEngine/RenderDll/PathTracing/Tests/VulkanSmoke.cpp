@@ -185,6 +185,65 @@ int main(int argc, char** argv)
     if (image.rgba[4*cfg.width*20+4*10] < 180 || image.rgba[4*cfg.width*20+4*70+1] < 180) return 8;
     std::fprintf(stderr, "PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits\n");
 
+    {
+        // Interleave the primitives before packing. The new hit IDs must
+        // still address the matching material and respect alpha cutouts.
+        Scene scene = Cutout();
+        std::swap(scene.triangles[0],scene.triangles[3]);
+        auto live = CreateRealtimePathTracer();
+        LiveGeometry geo;
+        geo.staticTriangles = 4;
+        if (!live->Open(scene,geo,cfg,uuid) || live->Stats().candidateTriangles!=2) return 35;
+        auto film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[4*(20*cfg.width+10)]<180 || film[4*(20*cfg.width+70)+1]<180) return 36;
+        LiveEnvironment dim;
+        dim.exposure = -4;
+        live->SetEnvironment(dim);
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[4*(20*cfg.width+10)]>=120 || live->Stats().resets!=2) return 41;
+        live->SetEnvironment(dim);
+        if (!live->RenderMapped(scene.camera,{},false) || live->Stats().resets!=2) return 42;
+        live->SetEnvironment({});
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[4*(20*cfg.width+10)]<180 || live->Stats().builds!=1 || live->Stats().resets!=3) return 43;
+        // Primary rays see the receiver. An off-axis pane intersects only
+        // the rays towards the light: it must not shadow the receiver.
+        scene = {};
+        scene.materials.resize(2);
+        scene.materials[1].surface = Surface::Cornea;
+        Quad(scene,0,{-3,2,-3},{3,2,-3},{3,2,3},{-3,2,3});
+        Quad(scene,1,{.8f,1,-1},{1.2f,1,-1},{1.2f,1,1},{.8f,1,1});
+        scene.lights.push_back({{2,0,0},{40,40,40},.01f});
+        live = CreateRealtimePathTracer();
+        if (!live->Open(scene,geo,cfg,uuid) || live->Stats().transmissiveTriangles!=2 ||
+            live->Stats().candidateTriangles) return 37;
+        const U center = 4*((cfg.height/2)*cfg.width+cfg.width/2);
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[center]<160) return 38;
+        LiveEnvironment unlit;
+        unlit.local = 0;
+        live->SetEnvironment(unlit);
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[center]>5) return 44;
+        geo.hasSun = true;
+        live = CreateRealtimePathTracer();
+        if (!live->Open(scene,geo,cfg,uuid)) return 45;
+        live->SetEnvironment(unlit);
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[center]<160) return 46;
+        unlit.sun = 0;
+        live->SetEnvironment(unlit);
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[center]>5) return 47;
+        std::fprintf(stderr,"PASS live environment exposure, local vs sun, reset and resident reuse\n");
+        scene.materials[1].surface = Surface::Opaque;
+        live = CreateRealtimePathTracer();
+        if (!live->Open(scene,geo,cfg,uuid)) return 39;
+        film = live->RenderMapped(scene.camera,{},false);
+        if (!film || film[center]>5) return 40;
+        std::fprintf(stderr,"PASS live interleaved cutout, transmissive shadow mask and opaque blocker\n");
+    }
+
     // Keep one static and one moving mesh in distinct BLAS. A camera
     // change must not trigger a refit; a palette edit must reveal the rear quad.
     {
@@ -230,6 +289,40 @@ int main(int argc, char** argv)
         if (!live->Render(camera,geo.palette,true,frame) || live->Stats().resets!=2) return 24;
         if (!live->Render(camera,geo.palette,false,frame) || live->Stats().resets!=3) return 25;
         std::fprintf(stderr,"PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle\n");
+    }
+    {
+        // Two independently moving draws. The first quad must keep its last
+        // pose when the second moves, including through the borrowed-film API.
+        auto live = CreateRealtimePathTracer();
+        Scene scene = Cutout();
+        scene.materials[1].rgba[3] = 255;
+        LiveGeometry geo;
+        geo.palette = {{1,0,0,0},{0,1,0,0},{0,0,1,0},{},{1,0,0,0},{0,1,0,0},{0,0,1,0},{}};
+        geo.parts = {{2,4,4},{2,4,4}};
+        for (U v=0;v<8;++v) geo.bind.push_back({scene.vertices[v].position,{},0,0,0,v<4 ? 0u : 4u});
+        const U p = 4*(20*cfg.width+70);
+        if (!live->Open(scene,geo,cfg,uuid)) return 27;
+        auto render = [&]() {return live->RenderMapped(scene.camera,geo.palette,true);};
+        const auto* initial = render();
+        if (!initial || initial[p+1]<180 || live->Stats().parts!=2 || live->Stats().dirtyParts) return 28;
+        geo.palette[4].w = 4;
+        if (live->WaitForFilm() || !live->SubmitFrame(scene.camera,geo.palette,true) ||
+            live->SubmitFrame(scene.camera,geo.palette,true)) return 34;
+        const auto* moved = live->WaitForFilm();
+        if (!moved || moved[p]<180 || moved[p+1]>25 || live->Stats().dirtyParts!=1 ||
+            live->Stats().updatedTriangles!=2 || live->Stats().paletteBytes!=64) return 29;
+        geo.palette[0].w = .01f;
+        const auto* next = render();
+        if (!next || next[p]<180 || live->Stats().dirtyParts!=1 || live->Stats().refits!=2) return 30;
+        if (!render() || live->Stats().dirtyParts || live->Stats().paletteBytes || live->Stats().refits!=2) return 31;
+        geo.palette[4].w = 0;
+        geo.palette[0].w = 0;
+        const auto* restored = render();
+        if (!restored || restored[p+1]<180 || live->Stats().dirtyParts!=2 || live->Stats().refits!=3) return 32;
+        // Crossing partition boundaries would give stale motion vectors.
+        scene.triangles[0].i[0]=4;
+        if (CreateRealtimePathTracer()->Open(scene,geo,cfg,uuid)) return 33;
+        std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
     cfg = {192,108,8,4,2};
     cfg.filterCPU = false;

@@ -18,6 +18,7 @@ struct ViewData
     uint lightCount, seed; float exposure; uint firstRow;
 #ifdef PT_LIVE
     uint frame, flags, dynamicBase, dynamicCount;
+    float sunGain, sunRadius, localGain, indirectGain;
 #endif
 };
 #ifdef __spirv__
@@ -84,13 +85,54 @@ float4 sampleMap(uint4 face, float2 uv, Material m)
     return result;
 }
 
+#ifdef PT_LIVE
+// Bilinear alpha at a candidate hit without fetching or decoding RGB.
+float opacityAt(uint4 face, float2 uv, Material m)
+{
+    if (!m.width) return 1;
+    float2 a = vertices[face.x].uv;
+    float2 st = a + uv.x*(vertices[face.y].uv-a) + uv.y*(vertices[face.z].uv-a);
+    uint2 size = uint2(m.width,m.height);
+    float2 p = frac(st)*size - .5;
+    uint2 lo = uint2(int2(floor(p))+int2(size));
+    lo -= uint2(lo>=size)*size;
+    uint2 hi = lo+1;
+    hi -= uint2(hi==size)*size;
+    float2 f = frac(p);
+    uint2 row = m.offset + uint2(lo.y,hi.y)*m.width;
+    float2 top = uint2(texels[row.x+lo.x],texels[row.x+hi.x]) >> 24;
+    float2 bottom = uint2(texels[row.y+lo.x],texels[row.y+hi.x]) >> 24;
+    float2 alpha = lerp(top,bottom,f.y);
+    return lerp(alpha.x,alpha.y,f.x)/255.;
+}
+#endif
+
 bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint state,
                out uint index, out float2 bary, out float t)
 {
     RayDesc ray = {origin, .000065, dir, limit};
-    // Geometry is non-opaque so alpha cutouts affect both camera and shadow rays.
+#ifdef PT_LIVE
+    // A transmissive instance is visible to radiance rays, but never shadows.
+    // When there are no cutouts the hardware completes the whole traversal.
+    uint mask = shadow ? 1u : 3u;
+    if (view.flags & 8)
+    {
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> opaque;
+        opaque.TraceRayInline(scene,shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE,mask,ray);
+        opaque.Proceed();
+        index = 0; bary = 0; t = 0;
+        if (opaque.CommittedStatus()!=COMMITTED_TRIANGLE_HIT) return false;
+        if (shadow) return true;
+        index = opaque.CommittedPrimitiveIndex()+opaque.CommittedInstanceID();
+        bary = opaque.CommittedTriangleBarycentrics();
+        t = opaque.CommittedRayT();
+        return true;
+    }
+#else
+    const uint mask = 255;
+#endif
     RayQuery<RAY_FLAG_NONE> query;
-    query.TraceRayInline(scene, shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE, 255, ray);
+    query.TraceRayInline(scene, shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE, mask, ray);
     while (query.Proceed())
     {
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
@@ -101,6 +143,14 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
 #endif
             uint4 f = faces[candidate];
             Material m = materials[f.w];
+#ifdef PT_LIVE
+            float alpha = m.opacity;
+            if (m.cutoff > 0 || m.surface == 4 || alpha < .999)
+                alpha *= opacityAt(f,query.CandidateTriangleBarycentrics(),m);
+            if (alpha < m.cutoff * .5) continue;
+            if (alpha < .998)
+                if (random(state) > alpha) continue;
+#else
             if (shadow && m.surface == 3)
                 continue;
             float alpha = m.opacity;
@@ -112,12 +162,16 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
                 if (alpha < .998)
                     if (random(state) > alpha) continue;
             }
+#endif
             query.CommitNonOpaqueTriangleHit();
         }
     }
     index = 0; bary = 0; t = 0;
     if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return false;
+#ifdef PT_LIVE
+    if (shadow) return true;
+#endif
     index = query.CommittedPrimitiveIndex();
 #ifdef PT_LIVE
     index += query.CommittedInstanceID();
@@ -168,8 +222,12 @@ float3 shade(float3 origin, float3 d, inout uint state
             if ((view.flags & 2) && f.x >= view.dynamicBase)
             {
                 uint3 vi = f.xyz - view.dynamicBase;
-                guide.position = previousPositions[vi.x].xyz * (1-uv.x-uv.y) +
-                                 previousPositions[vi.y].xyz * uv.x + previousPositions[vi.z].xyz * uv.y;
+                // All three corners are in one partition. An unchanged mesh
+                // still contains its *last* update's previous positions.
+                float4 a0 = previousPositions[vi.x];
+                if (asuint(a0.w) == view.frame)
+                    guide.position = a0.xyz * (1-uv.x-uv.y) +
+                                     previousPositions[vi.y].xyz * uv.x + previousPositions[vi.z].xyz * uv.y;
             }
         }
 #endif
@@ -183,6 +241,11 @@ float3 shade(float3 origin, float3 d, inout uint state
             uint lightIndex = i;
             if (bounce != 0) lightIndex = min(uint(random(state)*view.lightCount), view.lightCount-1);
             Light light = lights[lightIndex];
+#ifdef PT_LIVE
+            light.radiance *= lightIndex==0 ? view.sunGain : view.localGain;
+            if (!lightIndex) light.radius *= view.sunRadius;
+            if (!any(light.radiance)) continue;
+#endif
             float3 delta = light.centre - p;
             if (dot(delta,delta) < .00001) continue;
             float3 axis = normalize(delta);
@@ -236,6 +299,11 @@ float3 shade(float3 origin, float3 d, inout uint state
         d = normalize(d);
         origin = p + g * (dot(g,d) > 0 ? .00013 : -.00013);
         throughput = min(throughput,1.35);
+#ifdef PT_LIVE
+        // Indirect radiance includes every bounce after the primary one.
+        if (!bounce) throughput *= view.indirectGain;
+        if (!any(throughput)) break;
+#endif
         if (bounce >= 2)
         {
             float survival = clamp(max(throughput.x,max(throughput.y,throughput.z)),.1,.95);

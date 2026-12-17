@@ -13,6 +13,7 @@
 namespace
 {
 int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples, ptDenoise, ptStats;
+CryPathTracing::LiveEnvironment ptEnvironment;
 std::atomic<uint32> levelRevision{0};
 }
 
@@ -27,6 +28,10 @@ void CPathTracingStage::RegisterCVars()
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
     REGISTER_CVAR3("r_PathTracingExposure", ptExposure, 0, VF_NULL, "Exposure compensation from the captured daylight in tenths of a stop.");
     REGISTER_CVAR3("r_PathTracingRefresh", ptRefresh, 0, VF_NULL, "Change this number to recapture actors, geometry, materials and lighting.");
+    ptEnvironment.Visit([](float& value, float, float, const char* name, const char* help)
+    {
+        REGISTER_CVAR3(name, value, value, VF_RENDERER_CVAR, help);
+    });
 }
 
 void CPathTracingStage::InvalidateLevel()
@@ -52,6 +57,9 @@ struct SLivePathState
     Vec3 lastEye = Vec3(ZERO), lastDir = Vec3(ZERO);
     uint32 tick = 0, missingFrames = 0;
     int missing = 0;
+    bool submitted = false;
+    uintptr_t lastNode = 0;
+    bool lastSkinned = false;
 
     static const SSkinningData* Pose(const CRenderObject& obj)
     {
@@ -84,12 +92,29 @@ struct SLivePathState
         }
     }
 
-    void Add(const CREMesh& el, const CRenderObject& obj, const std::vector<CryPathTracing::LiveVertex>& bind)
+    void Add(const CREMesh& el, const CRenderObject& obj, const std::vector<CryPathTracing::LiveVertex>& bind, uint32 triangles)
     {
         const auto* skin = Pose(obj);
         const uint32 offset = uint32(geometry.palette.size());
         const uint32 bones = skin ? skin->nNumBones : 0;
         geometry.palette.resize(offset+4+2*bones);
+        // Bound the number of BLAS even for scenes with thousands of small
+        // draws. Never split a draw or allow indices to cross a partition.
+        auto& parts = geometry.parts;
+        const bool newNode = lastNode!=uintptr_t(obj.m_pRenderNode);
+        const bool newType = lastSkinned!=(bones!=0);
+        // Avoid a deep stack of overlapping TLAS instances for nearby
+        // characters. Keep rigid items separate from deforming geometry.
+        const uint32 target = bones ? 262144 : 65536;
+        if (parts.empty() || (parts.size()<128 && (newType || parts.back().triangles>=2*target ||
+            (newNode && parts.back().triangles>=target))))
+            parts.push_back({});
+        lastNode = uintptr_t(obj.m_pRenderNode);
+        lastSkinned = bones!=0;
+        auto& part = parts.back();
+        part.triangles += triangles;
+        part.vertices += uint32(bind.size());
+        part.vectors += 4+2*bones;
         Binding binding{uintptr_t(obj.m_pRenderNode),uintptr_t(el.m_pRenderMesh),uintptr_t(obj.m_pCurrMaterial),
                         uint32(el.m_nFirstIndexId),uint32(el.m_nNumIndices),bones,offset,0,{}};
         // Unreferenced joints can change even with an idle actor. They must
@@ -481,7 +506,7 @@ struct Snapshot
             for (size_t v=0; v<bindings.size(); ++v)
                 bindings[v].normal = scene.vertices[base+v].normal;
             live->geometry.bind.insert(live->geometry.bind.end(),bindings.begin(),bindings.end());
-            live->Add(element,*obj,bindings);
+            live->Add(element,*obj,bindings,uint32(scene.triangles.size()-start));
             if (data.weights) ++skinned;
             return true;
         }
@@ -548,6 +573,7 @@ struct Snapshot
         settings.exposure = clamp_tpl(settings.exposure - log2f(max(1.f, daylight*.4f)), -16.f, 16.f);
         if (sun.GetLengthSquared() > 0.f)
         {
+            if (live) live->geometry.hasSun = true;
             constexpr float distance = 100000.f;
             // TimeOfDay has already divided illuminance by pi for the
             // raster diffuse term. The path tracer applies that factor itself.
@@ -580,30 +606,41 @@ struct Snapshot
         }
         // Use the primary submitted lists only. Depth, shadow, highlight and
         // terrain layer passes contain duplicates of the same triangles.
-        for (int pass=0; pass<(live ? 2 : 1); ++pass)
+        const auto append = [&](const SRendItem& item)
         {
-            if (pass) live->geometry.staticTriangles=uint32(scene.triangles.size());
-            for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})
+            if (!(item.nBatchFlags & FB_COMPILED_OBJECT) || !item.pCompiledObject ||
+                !AddMesh(*static_cast<CREMesh*>(item.pElem), *item.pCompiledObject))
+                ++skipped;
+            if (scene.triangles.size() <= 12000000 && scene.vertices.size() <= 12000000) return true;
+            CryLogAlways("[PathTracing] View exceeds the still preview budget (%u triangles, %u vertices, %u terrain, %u skinned). Retaining raster.",
+                         unsigned(scene.triangles.size()), unsigned(scene.vertices.size()), terrain, skinned);
+            return false;
+        };
+        // The raster lists are material-sorted. Regroup only the private
+        // dynamic capture so movement of one actor doesn't dirty unrelated
+        // meshes. Keep first-seen ordering, independent of pointer values.
+        std::unordered_map<uintptr_t,uint32> owners;
+        std::vector<std::pair<uint32,const SRendItem*>> moving;
+        for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})
+        {
+            for (const auto& item : view.GetRenderItems(list))
             {
-                for (const auto& item : view.GetRenderItems(list))
+                if (!item.pElem || item.pElem->mfGetType() != eDATA_Mesh) continue;
+                const auto* ro = live && (item.nBatchFlags & FB_COMPILED_OBJECT) && item.pCompiledObject ? item.pCompiledObject->m_pRO : nullptr;
+                if (ro && SLivePathState::Dynamic(*ro))
                 {
-                    if (!item.pElem || item.pElem->mfGetType() != eDATA_Mesh) continue;
-                    if (live)
-                    {
-                        const auto* ro = (item.nBatchFlags & FB_COMPILED_OBJECT) && item.pCompiledObject ? item.pCompiledObject->m_pRO : nullptr;
-                        if (int(ro && SLivePathState::Dynamic(*ro))!=pass) continue;
-                    }
-                    if (!(item.nBatchFlags & FB_COMPILED_OBJECT) || !item.pCompiledObject ||
-                        !AddMesh(*static_cast<CREMesh*>(item.pElem), *item.pCompiledObject))
-                        ++skipped;
-                    if (scene.triangles.size() > 12000000 || scene.vertices.size() > 12000000)
-                    {
-                        CryLogAlways("[PathTracing] View exceeds the still preview budget (%u triangles, %u vertices, %u terrain, %u skinned). Retaining raster.",
-                                     unsigned(scene.triangles.size()), unsigned(scene.vertices.size()), terrain, skinned);
-                        return false;
-                    }
+                    const uint32 index = owners.emplace(uintptr_t(ro->m_pRenderNode),uint32(owners.size())).first->second;
+                    moving.emplace_back(index | (SLivePathState::Pose(*ro) ? 0x80000000u : 0u), &item);
                 }
+                else if (!append(item)) return false;
             }
+        }
+        if (live)
+        {
+            live->geometry.staticTriangles = uint32(scene.triangles.size());
+            std::stable_sort(moving.begin(),moving.end(),[](const auto& a, const auto& b){return a.first<b.first;});
+            for (const auto& draw : moving)
+                if (!append(*draw.second)) return false;
         }
         CryLogAlways("[PathTracing] Snapshot %u triangles, %u materials, %u textured, %u terrain chunks, %u projected, %u skinned, %u skipped, %u lights, %u duplicates",
                      unsigned(scene.triangles.size()), unsigned(scene.materials.size()), textured, terrain, unsigned(ground.size()), skinned,
@@ -628,9 +665,10 @@ bool CPathTracingStage::Retire()
     return true;
 }
 
-CTexture* CPathTracingStage::Execute(CRenderView& view)
+CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
 {
     using namespace CryPathTracing;
+    if (submitOnly && (ptMode!=5 || !m_live)) return nullptr;
     if (ptMode <= 0 || ptMode > 5)
     {
         if (m_mode) CryLogAlways("[PathTracing] Off. Raster restored.");
@@ -648,7 +686,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
     const Matrix34& tm = cam.GetMatrix();
     const uint32 width = clamp_tpl(ptWidth > 0 ? ptWidth : int(size.x), 64, 4096);
     const uint32 height = clamp_tpl(uint32((uint64(width)*size.y + size.x/2)/size.x), 1u, 4096u);
-    if (ptMode==5) return ExecuteLive(view,cam,width,height);
+    if (ptMode==5) return ExecuteLive(view,cam,width,height,submitOnly);
     const uint32 samples = clamp_tpl(ptSamples, 1, 4096), bounces = clamp_tpl(ptBounces, 1, 24);
     const uint32 level = levelRevision.load();
     const int exposure = clamp_tpl(ptExposure, -160, 160);
@@ -737,7 +775,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
     }
     if (previous != m_image.samples)
     {
-        if (!UploadFilm(width,height))
+        if (!UploadFilm(width,height,m_image.rgba.data()))
         {
             Retire();
             return nullptr;
@@ -756,7 +794,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
     return m_texture.get();
 }
 
-bool CPathTracingStage::UploadFilm(uint32 width, uint32 height)
+bool CPathTracingStage::UploadFilm(uint32 width, uint32 height, const uint8* pixels)
 {
     if (!m_texture)
     {
@@ -764,7 +802,7 @@ bool CPathTracingStage::UploadFilm(uint32 width, uint32 height)
         CryFixedStringT<64> name;
         name.Format("$PathTracingFilm_%u", ++serial);
         m_texture.Assign_NoAddRef(CTexture::GetOrCreate2DTexture(name.c_str(), width, height, 1,
-            FT_DONT_STREAM | FT_NOMIPS, m_image.rgba.data(), eTF_R8G8B8A8));
+            FT_DONT_STREAM | FT_NOMIPS, pixels, eTF_R8G8B8A8));
         if (!m_texture || !m_texture->GetDevTexture())
         {
             m_failed = true;
@@ -773,11 +811,11 @@ bool CPathTracingStage::UploadFilm(uint32 width, uint32 height)
         }
     }
     else
-        m_texture->UpdateTextureRegion(m_image.rgba.data(), 0, 0, 0, width, height, 1, eTF_R8G8B8A8);
+        m_texture->UpdateTextureRegion(pixels, 0, 0, 0, width, height, 1, eTF_R8G8B8A8);
     return true;
 }
 
-CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, uint32 width, uint32 height)
+CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, uint32 width, uint32 height, bool submitOnly)
 {
     using namespace CryPathTracing;
     const uint32 spp = clamp_tpl(ptLiveSamples,1,4);
@@ -787,10 +825,11 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     // A snapshot only contains submitted geometry. Large view changes
     // recapture coverage, normal camera motion just moves the ray origin.
     const bool coverage = m_live && ((cam.GetPosition()-m_live->origin).GetLengthSquared()>16.f ||
-        (m.GetColumn1()|m_live->direction)<.85f || m_live->missingFrames>=30);
+        (m.GetColumn1()|m_live->direction)<.85f || (!m_live->submitted && m_live->missingFrames>=30));
     if (m_mode!=5 || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
         m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage)
     {
+        if (submitOnly) return nullptr;
         m_retiring = !Retire();
         m_mode=5;
         m_width=width;
@@ -833,14 +872,25 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         CryLogAlways("[PathTracingLive] Open %s, %ux%u, %u spp, %u bounces, %.2f EV, %u static triangles, %u dynamic triangles, %u poses",
             live->session->Stats().device.adapter,width,height,spp,bounces,cfg.exposure,
             live->geometry.staticTriangles,uint32(shot.scene.triangles.size())-live->geometry.staticTriangles,uint32(live->draws.size()));
+        const auto& stats = live->session->Stats();
+        CryLogAlways("[PathTracingLive] Traversal %u opaque, %u alpha-tested, %u transmissive, %u dynamic partitions",
+            unsigned(shot.scene.triangles.size())-stats.candidateTriangles-stats.transmissiveTriangles,
+            stats.candidateTriangles,stats.transmissiveTriangles,stats.parts);
         std::vector<LiveVertex>().swap(live->geometry.bind);
         m_live = std::move(live);
     }
-    else m_live->Update(view);
-
-    Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
-                  PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
-    if (!m_live->session->Render(camera,m_live->geometry.palette,ptDenoise!=0,m_image) || !UploadFilm(width,height))
+    else if (!m_live->submitted) m_live->Update(view);
+    if (!m_live->submitted)
+    {
+        Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
+                      PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
+        m_live->session->SetEnvironment(ptEnvironment);
+        m_live->submitted = m_live->session->SubmitFrame(camera,m_live->geometry.palette,ptDenoise!=0);
+    }
+    if (submitOnly && m_live->submitted) return nullptr;
+    const auto* pixels = m_live->submitted ? m_live->session->WaitForFilm() : nullptr;
+    m_live->submitted = false;
+    if (!pixels || !UploadFilm(width,height,pixels))
     {
         CryLogAlways("[PathTracingLive] Frame failed (%d). Retaining raster.",m_live->session->Stats().device.result);
         m_failed = true;
@@ -849,8 +899,9 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     }
     const LiveStats& s = m_live->session->Stats();
     if (s.frame==1 || (ptStats>0 && s.frame%uint32(ptStats)==0))
-        CryLogAlways("[PathTracingLive] Frame %u builds %u refits %u resets %u missing %d filter %d GPU %.5f %.5f %.5f eye %.5f %.5f %.5f",
+        CryLogAlways("[PathTracingLive] Frame %u builds %u refits %u resets %u missing %d filter %d GPU %.5f %.5f %.5f eye %.5f %.5f %.5f dirty %u/%u tris %u upload %u direct %u copy %.5f wait %.5f",
             s.frame,s.builds,s.refits,s.resets,m_live->missing,ptDenoise,s.structureMs,s.traceMs,s.filterMs,
-            cam.GetPosition().x,cam.GetPosition().y,cam.GetPosition().z);
+            cam.GetPosition().x,cam.GetPosition().y,cam.GetPosition().z,
+            s.dirtyParts,s.parts,s.updatedTriangles,s.paletteBytes,unsigned(s.directOutput),s.copyMs,s.waitMs);
     return m_texture.get();
 }

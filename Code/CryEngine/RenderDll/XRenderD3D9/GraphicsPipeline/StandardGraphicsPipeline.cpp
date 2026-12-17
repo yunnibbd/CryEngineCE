@@ -321,6 +321,11 @@ void CStandardGraphicsPipeline::Execute()
 
 		// Wait for Shadow Map draw jobs to finish (also required for HeightMap AO and SVOGI)
 		renderItemDrawer.WaitForDrawSubmission();
+#ifdef CRY_RENDERER_PATH_TRACING
+		// Only an active live session submits here. Overlap its private
+		// queue with the remaining work, then resolve this view before overlays.
+		m_pathTracing->Execute(*pRenderView, true);
+#endif
 
 		if (GetStage<CDeferredDecalsStage>()->IsStageActive(m_renderingFlags))
 			GetStage<CDeferredDecalsStage>()->Execute();

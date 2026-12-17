@@ -17,6 +17,7 @@
 #endif
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <deque>
 #include <utility>
 
@@ -44,6 +45,7 @@ void Check(VkResult rc)
     X(vkGetPhysicalDeviceFormatProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr)
 #define DEVICE_PROCS(X) \
     X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit) X(vkQueueWaitIdle) \
+    X(vkCreateFence) X(vkResetFences) X(vkWaitForFences) X(vkDestroyFence) \
     X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) \
     X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandPool) \
     X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkGetBufferDeviceAddress) \
@@ -63,6 +65,7 @@ struct Buffer
     VkDeviceMemory memory{};
     VkDeviceAddress addr{};
     Size size{};
+    void* mapped{};
 };
 
 struct Gpu
@@ -89,11 +92,14 @@ struct Gpu
     VkPipeline pipeline{};
     VkShaderModule shader{};
     VkQueryPool queries{};
-    VkAccelerationStructureKHR blas{}, tlas{}, dynamicBlas{};
+    VkAccelerationStructureKHR blas{}, tlas{};
+    std::vector<VkAccelerationStructureKHR> liveBlas;
+    VkFence frameFence{};
     VkPipeline skinPipeline{}, filterPipeline{};
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{};
     VkPhysicalDeviceLimits core{};
+    bool integrated = false;
     U timestampBits{};
     std::deque<Buffer> buffers;
 
@@ -109,16 +115,19 @@ struct Gpu
             if (queries) vkDestroyQueryPool(device, queries, nullptr);
             if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
             if (filterPipeline) vkDestroyPipeline(device, filterPipeline, nullptr);
-            if (dynamicBlas) vkDestroyAccelerationStructureKHR(device, dynamicBlas, nullptr);
+            if (frameFence) vkDestroyFence(device, frameFence, nullptr);
             if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
             if (shader) vkDestroyShaderModule(device, shader, nullptr);
             if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
             if (descriptors) vkDestroyDescriptorPool(device, descriptors, nullptr);
             if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
             if (tlas) vkDestroyAccelerationStructureKHR(device, tlas, nullptr);
+            for (auto handle : liveBlas)
+                if (handle) vkDestroyAccelerationStructureKHR(device, handle, nullptr);
             if (blas) vkDestroyAccelerationStructureKHR(device, blas, nullptr);
             for (Buffer& b : buffers)
             {
+                if (b.mapped) vkUnmapMemory(device, b.memory);
                 if (b.handle) vkDestroyBuffer(device, b.handle, nullptr);
                 if (b.memory) vkFreeMemory(device, b.memory, nullptr);
             }
@@ -200,6 +209,7 @@ struct Gpu
             id.pNext = &limits;
             vkGetPhysicalDeviceProperties2(gpu, &props);
             core = p.limits;
+            integrated = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
             vkGetPhysicalDeviceMemoryProperties(gpu, &memory);
             std::memcpy(stats.uuid, id.deviceUUID, VK_UUID_SIZE);
             std::memcpy(stats.adapter, p.deviceName, sizeof(stats.adapter));
@@ -237,14 +247,14 @@ struct Gpu
             {
                 VkQueryPoolCreateInfo qp{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
                 qp.queryType = VK_QUERY_TYPE_TIMESTAMP;
-                qp.queryCount = 2;
+                qp.queryCount = 5;
                 Check(vkCreateQueryPool(device, &qp, nullptr, &queries));
             }
             return true;
         }
         return false;
     }
-    const Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags prefer = 0)
+    Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags prefer = 0)
     {
         if ((usage & Storage) && bytes > core.maxStorageBufferRange) throw VK_ERROR_OUT_OF_DEVICE_MEMORY;
         auto& b = buffers.emplace_back();
@@ -297,7 +307,7 @@ struct Gpu
         return b;
     }
 
-    void Begin()
+    void Begin(U timestamps = 2)
     {
         Check(vkResetCommandPool(device, commandPool, 0));
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -305,27 +315,67 @@ struct Gpu
         Check(vkBeginCommandBuffer(cmd, &begin));
         if (queries)
         {
-            vkCmdResetQueryPool(cmd, queries, 0, 2);
+            vkCmdResetQueryPool(cmd, queries, 0, timestamps);
             vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
         }
     }
 
-    double Submit()
+    void Mark(U index)
     {
-        if (queries) vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, 1);
+        if (queries) vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, index);
+    }
+
+    // In live mode record all three stages into one command buffer. Keep the
+    // individual timestamps without draining the queue between stages.
+    void Enqueue(bool live)
+    {
+        Mark(live ? 4 : 1);
         Check(vkEndCommandBuffer(cmd));
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cmd;
-        Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
-        // Only the sampling worker waits, and only on its private queue.
-        Check(vkQueueWaitIdle(queue));
+        if (live)
+        {
+            Check(vkResetFences(device, 1, &frameFence));
+            Check(vkQueueSubmit(queue, 1, &submit, frameFence));
+        }
+        else
+        {
+            Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
+        }
+    }
+
+    double Finish(LiveStats* live = nullptr)
+    {
+        if (live)
+        {
+            using Clock = std::chrono::steady_clock;
+            const auto start = Clock::now();
+            Check(vkWaitForFences(device, 1, &frameFence, VK_TRUE, UINT64_MAX));
+            live->waitMs = std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+        }
+        else Check(vkQueueWaitIdle(queue));
         if (!queries) return 0;
-        uint64_t t[2]{};
-        Check(vkGetQueryPoolResults(device, queries, 0, 2, sizeof(t), t, sizeof(t[0]),
+        const U count = live ? 5 : 2;
+        uint64_t t[5]{};
+        Check(vkGetQueryPoolResults(device, queries, 0, count, sizeof(t), t, sizeof(t[0]),
                                     VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
         const uint64_t mask = ~uint64_t(0) >> (64 - timestampBits);
-        return double((t[1] - t[0]) & mask) * core.timestampPeriod * 1.e-6;
+        auto ms = [&](U a, U b) { return double((t[b] - t[a]) & mask) * core.timestampPeriod * 1.e-6; };
+        if (live)
+        {
+            if (live->dirtyParts) live->structureMs += ms(0,1);
+            live->traceMs = ms(live->dirtyParts ? 1 : 0,2);
+            live->filterMs = ms(2,4);
+            live->copyMs = live->directOutput ? 0. : ms(3,4);
+        }
+        return ms(0,count-1);
+    }
+
+    double Submit()
+    {
+        Enqueue(false);
+        return Finish();
     }
 
     void Barrier(VkPipelineStageFlags from, VkAccessFlags writes, VkPipelineStageFlags to, VkAccessFlags reads)
@@ -336,15 +386,34 @@ struct Gpu
         vkCmdPipelineBarrier(cmd, from, to, 0, 1, &dependency, 0, nullptr, 0, nullptr);
     }
 
+    // Geometry and scratch ranges in a batch are disjoint. The range pointers
+    // are fixed up after insertion so vector growth cannot invalidate them.
+    struct Batch
+    {
+        std::vector<VkAccelerationStructureBuildGeometryInfoKHR> jobs;
+        std::vector<VkAccelerationStructureBuildRangeInfoKHR> ranges;
+        std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> pointers;
+    };
+    void FlushBatch(Batch& batch)
+    {
+        for (const auto& range : batch.ranges) batch.pointers.push_back(&range);
+        vkCmdBuildAccelerationStructuresKHR(cmd, U(batch.jobs.size()), batch.jobs.data(), batch.pointers.data());
+        Barrier(VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+                VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR);
+        batch.jobs.clear();
+        batch.pointers.clear();
+        batch.ranges.clear();
+    }
+
     void BuildAS(const VkAccelerationStructureGeometryKHR& geometry, U primitives,
                  VkAccelerationStructureTypeKHR type, VkAccelerationStructureKHR& output,
-                 VkDeviceAddress* persistentScratch = nullptr, bool refit = false)
+                 VkDeviceAddress* persistentScratch = nullptr, bool refit = false, Batch* batch = nullptr)
     {
         VkAccelerationStructureBuildGeometryInfoKHR build{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR};
         build.type = type;
         build.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
-        if (persistentScratch) build.flags = VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR |
-                                             VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR;
+        if (persistentScratch) build.flags |= VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
         build.mode = refit ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
         build.geometryCount = 1;
         build.pGeometries = &geometry;
@@ -370,6 +439,12 @@ struct Gpu
         build.dstAccelerationStructure = output;
         VkAccelerationStructureBuildRangeInfoKHR range{};
         range.primitiveCount = primitives;
+        if (batch)
+        {
+            batch->jobs.push_back(build);
+            batch->ranges.push_back(range);
+            return;
+        }
         const auto* ptr = &range;
         vkCmdBuildAccelerationStructuresKHR(cmd, 1, &build, &ptr);
         Barrier(VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,

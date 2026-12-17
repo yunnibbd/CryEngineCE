@@ -13,12 +13,12 @@ class CPathTracingStage
 public:
     static void RegisterCVars();
     static void InvalidateLevel();
-    CTexture* Execute(CRenderView& view);
+    CTexture* Execute(CRenderView& view, bool submitOnly = false);
 
 private:
     bool Retire();
-    bool UploadFilm(uint32 width, uint32 height);
-    CTexture* ExecuteLive(CRenderView&, const CCamera&, uint32 width, uint32 height);
+    bool UploadFilm(uint32 width, uint32 height, const uint8* pixels);
+    CTexture* ExecuteLive(CRenderView&, const CCamera&, uint32 width, uint32 height, bool submitOnly);
     std::shared_ptr<SLivePathState> m_live;
     std::unique_ptr<CryPathTracing::IPathTracer> m_tracer;
     CryPathTracing::Image m_image;

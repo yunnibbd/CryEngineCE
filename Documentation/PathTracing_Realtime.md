@@ -1,5 +1,7 @@
 # GameSDK 实时 Vulkan 路径追踪
 
+本文记录提交 `92caac46` 的初版。后续版本改为分区更新和同帧异步提交。编辑环境预设、查看射线遍历测试和同机位对照，请看[实时路径追踪优化与环境预设](PathTracing_Realtime_Optimization.md)。
+
 2026-12-17 在 `codex/character-runtime` 的 `6b89047c` 基础上开发和测量。旧版[静帧模式的实测](PathTracing_GameSDK_Vulkan.md)统计完整出图任务。此处模式 5 的每帧都执行新的射线采样，同一张收敛图的重复显示不计作实时光追。
 
 ## 开启和恢复

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <Cry3DEngine/ITimeOfDay.h>
+#include <CryRenderer/PathTracingEnvironment.h>
 
 //Environment preset settings, that are not dependent of time change
 
@@ -62,6 +63,14 @@ struct TotalIllumAdvImpl : public ITimeOfDay::TotalIllumAdv
 	void Serialize(Serialization::IArchive& ar);
 };
 
+struct SPathTracingEnvironment
+{
+	bool custom = false;
+	CryPathTracing::LiveEnvironment values;
+	void Serialize(Serialization::IArchive& ar);
+	void Apply() const;
+};
+
 struct STimeOfDayConstants : public ITimeOfDay::IConstants
 {
 	STimeOfDayConstants();
@@ -86,4 +95,5 @@ struct STimeOfDayConstants : public ITimeOfDay::IConstants
 	ColorGradingImpl  colorGrading;
 	TotalIllumImpl    totalIllumination;
 	TotalIllumAdvImpl totalIlluminationAdvanced;
+	SPathTracingEnvironment pathTracing;
 };

@@ -1,0 +1,72 @@
+[
+  {
+    "pose": "staticA",
+    "frame": 100,
+    "primary": 2073600,
+    "shadows": 1457721,
+    "layoutPrimaryDelta": 0,
+    "layoutStatusDelta": 230,
+    "optimizedStatusDelta": 230,
+    "shaderPrimaryDelta": 0,
+    "shaderShadowDelta": 0,
+    "single": 0.25398,
+    "grouped": 0.34448,
+    "specialized": 0.25357
+  },
+  {
+    "pose": "moveA",
+    "frame": 350,
+    "primary": 2073600,
+    "shadows": 1463035,
+    "layoutPrimaryDelta": 1,
+    "layoutStatusDelta": 137,
+    "optimizedStatusDelta": 137,
+    "shaderPrimaryDelta": 0,
+    "shaderShadowDelta": 0,
+    "single": 0.3432,
+    "grouped": 0.46454,
+    "specialized": 0.32842
+  },
+  {
+    "pose": "staticB",
+    "frame": 710,
+    "primary": 2073600,
+    "shadows": 1457721,
+    "layoutPrimaryDelta": 0,
+    "layoutStatusDelta": 230,
+    "optimizedStatusDelta": 230,
+    "shaderPrimaryDelta": 0,
+    "shaderShadowDelta": 0,
+    "single": 0.4215,
+    "grouped": 0.57501,
+    "specialized": 0.42746
+  },
+  {
+    "pose": "moveB",
+    "frame": 900,
+    "primary": 2073600,
+    "shadows": 1459663,
+    "layoutPrimaryDelta": 0,
+    "layoutStatusDelta": 256,
+    "optimizedStatusDelta": 256,
+    "shaderPrimaryDelta": 0,
+    "shaderShadowDelta": 0,
+    "single": 0.51859,
+    "grouped": 0.65328,
+    "specialized": 0.51936
+  },
+  {
+    "pose": "animated",
+    "frame": 100,
+    "primary": 2073600,
+    "shadows": 1464426,
+    "layoutPrimaryDelta": 0,
+    "layoutStatusDelta": 426,
+    "optimizedStatusDelta": 426,
+    "shaderPrimaryDelta": 0,
+    "shaderShadowDelta": 0,
+    "single": 2.88157,
+    "grouped": 0.67245,
+    "specialized": 0.69421
+  }
+]

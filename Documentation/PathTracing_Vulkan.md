@@ -15,7 +15,7 @@
 
 模式 1 至 4 使用 `r_PathTracingSamples` 和 `r_PathTracingBounces` 控制质量。移动相机后重新累积。静止时编辑场景或角色后，改变 `r_PathTracingRefresh` 的值重新采集。详见 [Windows 预览和采集限制](PathTracing_Windows.md)。
 
-模式 5 使用 `r_PathTracingLiveSamples` 和 `r_PathTracingDenoise`。参见 [实时模式的操作、场景更新范围和 RTX 4090 实测](PathTracing_Realtime.md)。
+模式 5 使用 `r_PathTracingLiveSamples` 和 `r_PathTracingDenoise`。参见[环境预设与实时模式优化](PathTracing_Realtime_Optimization.md)和[初版对照](PathTracing_Realtime.md)。
 
 ## 接入和构建
 

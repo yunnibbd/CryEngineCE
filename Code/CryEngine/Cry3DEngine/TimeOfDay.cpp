@@ -606,6 +606,8 @@ bool CTimeOfDay::RemovePreset(const char* szPresetName)
 		ConstantsChanged();
 	}
 	
+	if (!m_pCurrentPreset)
+		SPathTracingEnvironment{}.Apply();
 	NotifyOnChange(IListener::EChangeType::PresetRemoved, szPresetName);
 	return true;
 }
@@ -900,6 +902,7 @@ void CTimeOfDay::LoadInternalState(struct IDataReadStream& reader)
 
 void CTimeOfDay::Reset()
 {
+	SPathTracingEnvironment{}.Apply();
 	m_pCurrentPreset = nullptr;
 	m_currentPresetName.clear();
 	m_defaultPresetName.clear();
@@ -981,6 +984,7 @@ void CTimeOfDay::Update(bool bInterpolate, bool bForceUpdate)
 
 void CTimeOfDay::ConstantsChanged()
 {
+	GetPreset().ApplyPathTracingEnvironment();
 	C3DEngine* p3DEngine((C3DEngine*)gEnv->p3DEngine);
 
 	p3DEngine->UpdateMoonParams();
@@ -1492,6 +1496,7 @@ void CTimeOfDay::Serialize(XmlNodeRef& node, bool bLoading)
 			m_pCurrentPreset = it->second.get();
 			m_currentPresetName = it->first;
 			m_defaultPresetName = it->first;
+			m_pCurrentPreset->ApplyPathTracingEnvironment();
 		}
 
 		SetTime(m_fTime, false);

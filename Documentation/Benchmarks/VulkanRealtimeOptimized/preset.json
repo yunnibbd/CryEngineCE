@@ -1,0 +1,43 @@
+{
+  "tag": "23qa2018",
+  "balanced": {
+    "Exposure": "0.0000",
+    "Sky": "1.0000",
+    "Sun": "1.0000",
+    "SunRadius": "1.0000",
+    "Local": "1.0000",
+    "Indirect": "1.0000",
+    "Denoise": "1.0000",
+    "Detail": "0.8200",
+    "History": "48.0000",
+    "MotionHistory": "12.0000"
+  },
+  "custom": {
+    "Exposure": "0.2500",
+    "Sky": "1.3000",
+    "Sun": "0.9000",
+    "SunRadius": "2.0000",
+    "Local": "1.1000",
+    "Indirect": "1.0500",
+    "Denoise": "0.9600",
+    "Detail": "0.7600",
+    "History": "40.0000",
+    "MotionHistory": "9.0000"
+  },
+  "modes": {
+    "initial": 0,
+    "custom": 0,
+    "legacy": 0,
+    "reloaded": 0,
+    "live": 5,
+    "balanced": 5,
+    "restored": 5,
+    "raster": 0
+  },
+  "builds": 1,
+  "resets": 3,
+  "compilerErrors": 0,
+  "startupAsserts": 2,
+  "imageDifference": 12.310050010681152,
+  "restoreDifference": 1.893808364868164
+}
