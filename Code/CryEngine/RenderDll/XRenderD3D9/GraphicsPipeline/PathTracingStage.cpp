@@ -485,6 +485,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
         m_refresh = ptRefresh;
         m_exposure = exposure;
         m_failed = false;
+        m_reported = false;
         m_stationary = 0;
         m_retiring = !Retire();
         return nullptr;
@@ -569,6 +570,15 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
         else
             m_texture->UpdateTextureRegion(m_image.rgba.data(), 0, 0, 0, width, height, 1, eTF_R8G8B8A8);
         CryLogAlways("[PathTracing] Display %u/%u spp", m_image.samples, samples);
+    }
+    // Statistics are published after the last film and private queue teardown.
+    // Read them once, without waiting on the render thread for GPU work.
+    if (!m_reported && device == Device::Vulkan && m_image.samples == samples && !m_tracer->IsRunning())
+    {
+        const auto stats = m_tracer->GetVulkanStats();
+        CryLogAlways("[PathTracing] Vulkan finished: %s (%04x:%04x), %u dispatches, AS %.3f ms, trace %.3f ms, result %d",
+                     stats.adapter, stats.vendor, stats.device, stats.dispatches, stats.buildMs, stats.traceMs, stats.result);
+        m_reported = true;
     }
     return m_texture.get();
 }

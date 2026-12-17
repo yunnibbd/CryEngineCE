@@ -24,5 +24,5 @@ private:
     uint32 m_width = 0, m_height = 0, m_samples = 0, m_bounces = 0;
     int m_mode = 0, m_refresh = 0, m_exposure = 0;
     uint32 m_level = 0, m_stationary = 0;
-    bool m_failed = false, m_retiring = false;
+    bool m_failed = false, m_retiring = false, m_reported = false;
 };

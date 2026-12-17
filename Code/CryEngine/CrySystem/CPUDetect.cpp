@@ -1103,22 +1103,31 @@ void CCpuFeatures::Detect(void)
 	SYSTEM_INFO sys_info;
 	DWORD_PTR system_affinity_mask;
 	GetSystemInfo(&sys_info);
-	m_NumLogicalProcessors = m_NumSystemProcessors = sys_info.dwNumberOfProcessors;
+	m_NumSystemProcessors = sys_info.dwNumberOfProcessors;
 	m_NumAvailProcessors = 0;
 	GetProcessAffinityMask(GetCurrentProcess(), &process_affinity_mask, &system_affinity_mask);
 
-	for (unsigned char c = 0; c < m_NumSystemProcessors; c++)
+	// The OS can report more processors than a single affinity mask or
+	// m_Cpu can represent. Bound the shift before testing each bit and
+	// store sparse process masks densely for the feature scan below.
+	const uint maskBits = static_cast<uint>(sizeof(DWORD_PTR) * 8);
+	const uint limit = std::min<uint>(m_NumSystemProcessors, maskBits);
+	for (uint c = 0; c < limit && m_NumAvailProcessors < MAX_CPU; ++c)
 	{
-		if (process_affinity_mask & ((DWORD_PTR)1 << c))
+		const DWORD_PTR bit = DWORD_PTR(1) << c;
+		if (process_affinity_mask & bit)
 		{
-			m_NumAvailProcessors++;
-			SetProcessAffinityMask(GetCurrentProcess(), static_cast<DWORD_PTR>(1) << c);
-			DetectProcessor(&m_Cpu[c]);
-			m_Cpu[c].mAffinityMask = ((DWORD_PTR)1 << c);
+			SetProcessAffinityMask(GetCurrentProcess(), bit);
+			SCpu& cpu = m_Cpu[m_NumAvailProcessors++];
+			DetectProcessor(&cpu);
+			cpu.mAffinityMask = bit;
 		}
 	}
 
 	SetProcessAffinityMask(GetCurrentProcess(), process_affinity_mask);
+	if (!m_NumAvailProcessors)
+		DetectProcessor(&m_Cpu[m_NumAvailProcessors++]);
+	m_NumLogicalProcessors = m_NumAvailProcessors;
 
 	m_bOS_ISSE = false;
 	m_bOS_ISSE_EXCEPTIONS = false;
@@ -1348,7 +1357,7 @@ void CCpuFeatures::Detect(void)
 	uint numSysCores(1), numProcessCores(1);
 	Win32SysInspect::GetNumCPUCores(numSysCores, numProcessCores);
 	m_NumSystemProcessors = numSysCores;
-	m_NumAvailProcessors = numProcessCores;
+	m_NumAvailProcessors = std::min(numProcessCores, m_NumLogicalProcessors);
 	CryLogAlways("Total number of system cores: %d", m_NumSystemProcessors);
 	CryLogAlways("Number of cores available to process: %d", m_NumAvailProcessors);
 

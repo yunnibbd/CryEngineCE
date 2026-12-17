@@ -486,21 +486,26 @@ void CCommandListPool::Configure()
 	memset(m_MapQueueIndices, 0U, sizeof(m_MapQueueIndices));
 	if (const SPhysicalDeviceInfo* pInfo = m_pDevice->GetPhysicalDeviceInfo())
 	{
+		// Drivers can expose extra bits (video, optical flow, etc.) even for
+		// Vulkan 1.0 instances. Only index permutations understood by this pool.
+		constexpr int allQueueFlagBits = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT | VK_QUEUE_SPARSE_BINDING_BIT
+#if CRY_RENDERER_VULKAN >= 11
+			| VK_QUEUE_PROTECTED_BIT
+#endif
+			;
+		static_assert(allQueueFlagBits < CRY_ARRAY_COUNT(m_MapQueueBits), "Queue mask exceeds the lookup table");
 		for (int f = 0, n = pInfo->queueFamilyProperties.size(); f < n; ++f)
 		{
-			int queueFlags = pInfo->queueFamilyProperties[f].queueFlags;
+			int queueFlags = pInfo->queueFamilyProperties[f].queueFlags & allQueueFlagBits;
 			int queueCount = pInfo->queueFamilyProperties[f].queueCount;
+			if (!queueFlags || !queueCount || f >= CRY_ARRAY_COUNT(m_MapQueueIndices))
+				continue;
 
 			// Add TRANSFER_BIT if missing (implied)
 			queueFlags |= !!(queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)) * VK_QUEUE_TRANSFER_BIT;
 
 			m_MapQueueBits[queueFlags] = std::make_pair(f, queueCount);
 		}
-
-		int allQueueFlagBits = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT | VK_QUEUE_SPARSE_BINDING_BIT;
-#if CRY_RENDERER_VULKAN >= 11
-		allQueueFlagBits |= VK_QUEUE_PROTECTED_BIT;
-#endif
 
 		for (int queueFlags = 0x1; queueFlags <= allQueueFlagBits; ++queueFlags)
 		{
@@ -525,16 +530,18 @@ bool CCommandListPool::Init(VkQueueFlagBits eType /*= VkQueueFlagBits(CMDLIST_DE
 		// In-order execution creating fenceValue
 		m_LastSignalledFenceValue = 0;
 
+		if (uint32(eType) >= CRY_ARRAY_COUNT(m_MapQueueBits))
+			return false;
 		m_ePoolType = eType;
 		m_nPoolFamily = m_MapQueueBits[eType].first;
-		m_nPoolIndex = m_MapQueueIndices[m_nPoolFamily];
 
-		if (m_nPoolFamily == 0xFFFFFFFF)
+		if (m_nPoolFamily >= CRY_ARRAY_COUNT(m_MapQueueIndices))
 		{
 			VK_ERROR("Could not create command queue");
 			return false;
 		}
 
+		m_nPoolIndex = m_MapQueueIndices[m_nPoolFamily];
 		// If more command-list pools for this queue-type are created, assign an incrementing index to each one.
 		m_MapQueueIndices[m_nPoolFamily] = (m_MapQueueIndices[m_nPoolFamily] + 1) % m_MapQueueBits[eType].second;
 
