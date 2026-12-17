@@ -73,13 +73,21 @@ struct Image
     uint32_t samples = 0;
     std::vector<uint8_t> rgba;
 };
+// Auto attempts hardware ray queries first. DXR is strict so a diagnostic
+// capture can never silently benchmark software instead of the GPU.
+enum class Backend : uint32_t { CPU, Auto, DXR };
+enum class Device : uint32_t { Pending, CPU, DXR, NoDXR, DXRError };
 struct IPathTracer
 {
     virtual ~IPathTracer() = default;
     virtual bool Start(Scene &&scene, const Settings &settings) = 0;
     // Nonblocking. Only completed passes are visible. Returns false after cancellation.
     virtual bool Poll(Image &image) = 0;
+    virtual Device GetDevice() const = 0;
+    // RequestCancel never waits for CPU workers or submitted GPU commands.
+    virtual void RequestCancel() = 0;
+    virtual bool IsRunning() const = 0;
     virtual void Cancel() = 0;
 };
-std::unique_ptr<IPathTracer> CreatePathTracer();
+std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend = Backend::CPU);
 } // namespace CryPathTracing

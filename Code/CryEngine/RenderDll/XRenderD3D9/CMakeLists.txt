@@ -631,6 +631,15 @@ add_sources("CryRenderer_uber_0.cpp"
 		"D3DOsvr.cpp"
 )
 
+if(TARGET CryRenderPathTracing)
+	add_sources("NoUberFile"
+		PROJECTS CryRenderD3D11 CryRenderD3D12
+		SOURCE_GROUP "Graphics Pipeline"
+			"GraphicsPipeline/PathTracingStage.h"
+			"GraphicsPipeline/PathTracingStage.cpp"
+	)
+endif()
+
 add_sources("CryRenderer_uber_1.cpp"
 	PROJECTS CryRenderGNM CryRenderD3D11 CryRenderD3D12 CryRenderVulkan CryRenderWebGPU CryRenderMetal
 	SOURCE_GROUP "Source Files"
@@ -995,6 +1004,10 @@ endif()
 
 if (RENDERER_DX11)
 	CryEngineModule(CryRenderD3D11 FORCE_SHARED_WIN PCH "../StdAfx.cpp" SOLUTION_FOLDER "CryEngine")
+	if(TARGET CryRenderPathTracing)
+		target_link_libraries(CryRenderD3D11 PRIVATE CryRenderPathTracing)
+		target_compile_definitions(CryRenderD3D11 PRIVATE CRY_RENDERER_PATH_TRACING=1)
+	endif()
 	
 	target_include_directories(${THIS_PROJECT} PRIVATE .. "${SDK_DIR}/squish-ccr")
 	target_link_libraries(${THIS_PROJECT} PRIVATE lzma lzss lz4 zlib)
@@ -1032,6 +1045,10 @@ endif()
 
 if (RENDERER_DX12)
 	CryEngineModule(CryRenderD3D12 FORCE_SHARED_WIN PCH "../StdAfx.cpp" SOLUTION_FOLDER "CryEngine")
+	if(TARGET CryRenderPathTracing)
+		target_link_libraries(CryRenderD3D12 PRIVATE CryRenderPathTracing)
+		target_compile_definitions(CryRenderD3D12 PRIVATE CRY_RENDERER_PATH_TRACING=1)
+	endif()
 	enable_atl_free_check(${THIS_PROJECT} "${CMAKE_CURRENT_SOURCE_DIR}/DX12")
 
 	target_compile_definitions(${THIS_PROJECT} PRIVATE -DCRY_RENDERER_DIRECT3D=120 -DDO_RENDERSTATS -D_RENDERER -DTEMPORARY_RENDERER_EXPORTS ${extra_defines})

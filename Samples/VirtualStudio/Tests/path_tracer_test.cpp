@@ -1,4 +1,5 @@
-// Engine-only API test. No Sandbox, D3D device, studio assets or Python.
+// Engine-only API test. Works with both the standalone CPU build and
+// CryRenderPathTracing.lib, without Sandbox, studio assets or Python.
 #include <CryRenderer/IPathTracer.h>
 #include <chrono>
 #include <thread>
@@ -48,5 +49,45 @@ int main()
     p->Cancel();
     if (p->Poll(previous))
         return 8;
+    settings.samples = 4;
+    const auto wait = [](IPathTracer& tracer)
+    {
+        for (int i = 0; i < 10000 && tracer.IsRunning(); ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return !tracer.IsRunning();
+    };
+    auto automatic = CreatePathTracer(Backend::Auto);
+    Image detected;
+    if (!automatic->Start(Example(), settings) || !wait(*automatic) ||
+        !automatic->Poll(detected) || detected.samples != settings.samples)
+        return 9;
+    auto hardware = CreatePathTracer(Backend::DXR);
+    Image strict;
+    if (!hardware->Start(Example(), settings) || !wait(*hardware))
+        return 10;
+    if (automatic->GetDevice() == Device::NoDXR)
+    {
+        if (detected.rgba != previous.rgba || hardware->GetDevice() != Device::NoDXR ||
+            hardware->Poll(strict) || strict.samples)
+            return 11;
+        puts("PASS automatic CPU fallback matches CPU, strict DXR rejected");
+    }
+    else
+    {
+        if (automatic->GetDevice() != Device::DXR || hardware->GetDevice() != Device::DXR ||
+            !hardware->Poll(strict) || strict.samples != settings.samples ||
+            strict.rgba.size() != previous.rgba.size() || strict.rgba != detected.rgba)
+            return 12;
+        const auto* c = &strict.rgba[(160 * 45 + 80) * 4];
+        if (c[0] <= c[1] || c[1] <= c[2] || c[3] != 255)
+            return 13;
+        puts("PASS DXR hardware, automatic and strict images match");
+    }
+    settings.samples = 4096;
+    if (!automatic->Start(Example(), settings))
+        return 14;
+    automatic->RequestCancel();
+    if (!wait(*automatic) || automatic->Poll(detected))
+        return 15;
     puts("PASS deterministic native samples, cancellation and restart");
 }

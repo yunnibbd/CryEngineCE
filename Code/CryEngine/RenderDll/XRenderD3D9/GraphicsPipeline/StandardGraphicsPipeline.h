@@ -5,6 +5,9 @@
 #include "Common/GraphicsPipeline.h"
 #include "Common/GraphicsPipelineStateSet.h"
 #include "Common/Include_HLSL_CPP_Shared.h"
+#ifdef CRY_RENDERER_PATH_TRACING
+#include "PathTracingStage.h"
+#endif
 
 class CShadowMapStage;
 class CSceneGBufferStage;
@@ -61,6 +64,9 @@ public:
 	void         ShutDown() final;
 
 private:
+#ifdef CRY_RENDERER_PATH_TRACING
+	std::unique_ptr<CPathTracingStage> m_pathTracing;
+#endif
 	std::unique_ptr<CStretchRectPass>      m_HDRToFramePass;
 	std::unique_ptr<CStretchRectPass>      m_PostToFramePass;
 	std::unique_ptr<CStretchRectPass>      m_FrameToFramePass;

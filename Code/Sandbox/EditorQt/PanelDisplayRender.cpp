@@ -24,6 +24,18 @@ enum ERenderMode
 	eWireframeMode = R_WIREFRAME_MODE,
 };
 
+enum EPathTracingPreview
+{
+	ePathTracingOff, ePathTracingAuto, ePathTracingCPU, ePathTracingDXR
+};
+
+SERIALIZATION_ENUM_BEGIN(EPathTracingPreview, "Path Tracing")
+SERIALIZATION_ENUM(ePathTracingOff, "raster", "Off (Raster)")
+SERIALIZATION_ENUM(ePathTracingAuto, "auto", "Auto (DXR or CPU)")
+SERIALIZATION_ENUM(ePathTracingCPU, "cpu", "CPU")
+SERIALIZATION_ENUM(ePathTracingDXR, "dxr", "DXR Only")
+SERIALIZATION_ENUM_END()
+
 enum ERenderStatsDebugMode
 {
 	eRenderStatsOff       = 0,
@@ -266,6 +278,16 @@ void CPanelDisplayRender::Serialize(Serialization::IArchive& ar)
 	if (ar.openBlock("profile", "Display Options"))
 	{
 		SerializeCVarEnum<ERenderMode>(ar, "r_wireframe", "Render Mode");
+		SerializeCVarEnum<EPathTracingPreview>(ar, "r_PathTracing", "Path Tracing");
+		if (ICVar* mode = gEnv->pConsole->GetCVar("r_PathTracing"))
+		{
+			if (mode->GetIVal() != 0)
+				ar(Serialization::ActionButton([]
+				{
+					if (ICVar* revision = gEnv->pConsole->GetCVar("r_PathTracingRefresh"))
+						revision->Set(revision->GetIVal() == 0 ? 1 : 0);
+				}), "capturePathTracing", "Recapture Scene");
+		}
 		ar(gViewportPreferences.showSafeFrame, "Safe Frame", "Safe Frame");
 		ar.closeBlock();
 	}
@@ -312,6 +334,8 @@ void CPanelDisplayRender::SetupCallbacks()
 	}
 
 	RegisterChangeCallback("r_wireframe", &OnCVarChanged);
+	if (gEnv->pConsole->GetCVar("r_PathTracing"))
+		RegisterChangeCallback("r_PathTracing", &OnCVarChanged);
 
 	// Debug variables
 	RegisterChangeCallback("r_TexLog", &OnCVarChanged);
@@ -341,6 +365,8 @@ void CPanelDisplayRender::RemoveCallbacks()
 	}
 
 	UnregisterChangeCallback("r_wireframe");
+	if (gEnv->pConsole->GetCVar("r_PathTracing"))
+		UnregisterChangeCallback("r_PathTracing");
 
 	// Debug variables
 	UnregisterChangeCallback("r_TexLog");

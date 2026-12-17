@@ -104,6 +104,9 @@ void CStandardGraphicsPipeline::Init()
 	// Out-of-pipeline passes for display
 	m_HDRToFramePass.reset(new CStretchRectPass(this));
 	m_PostToFramePass.reset(new CStretchRectPass(this));
+#ifdef CRY_RENDERER_PATH_TRACING
+	m_pathTracing.reset(new CPathTracingStage());
+#endif
 	m_FrameToFramePass.reset(new CStretchRectPass(this));
 
 	m_HQSubResPass[0].reset(new CStableDownsamplePass(this));
@@ -135,6 +138,9 @@ void CStandardGraphicsPipeline::ShutDown()
 
 	m_HDRToFramePass.reset();
 	m_PostToFramePass.reset();
+#ifdef CRY_RENDERER_PATH_TRACING
+	m_pathTracing.reset();
+#endif
 	m_FrameToFramePass.reset();
 
 	m_HQSubResPass[0].reset();
@@ -544,6 +550,12 @@ void CStandardGraphicsPipeline::Execute()
 
 	m_renderPassScheduler.SetEnabled(false);
 	m_renderPassScheduler.Execute(this);
+#ifdef CRY_RENDERER_PATH_TRACING
+	// Resolve a completed linear-light snapshot to the LDR scene before the
+	// display overlays. Keep raster feedback while moving or waiting for pass 1.
+	if (CTexture* image = m_pathTracing->Execute(*pRenderView))
+		m_PostToFramePass->Execute(image, pRenderView->GetRenderOutput()->GetColorTarget());
+#endif
 
 #if DURANGO_USE_ESRAM
 	m_pipelineResources.m_pTexSceneNormalsMap->ForfeitESRAMResidency(CDeviceResource::eResCoherence_Abandon);

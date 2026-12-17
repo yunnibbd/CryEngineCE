@@ -1,6 +1,9 @@
 // Copyright 2006-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#ifdef CRY_RENDERER_PATH_TRACING
+#include "GraphicsPipeline/PathTracingStage.h"
+#endif
 
 // Included only once per DLL module.
 #include <CryCore/Platform/platform_impl.inl>
@@ -73,6 +76,9 @@ CD3D9Renderer::CD3D9Renderer()
 void CD3D9Renderer::InitRenderer()
 {
 	CRenderer::InitRenderer();
+#ifdef CRY_RENDERER_PATH_TRACING
+	CPathTracingStage::RegisterCVars();
+#endif
 
 	// CRenderer creates the render thread in InitRenderer().  CD3D9Renderer is a
 	// global object, so binding UI2D from its constructor dereferences m_pRT
@@ -5406,12 +5412,18 @@ public:
 
 		case ESYSTEM_EVENT_LEVEL_PRECACHE_END:
 			{
+#ifdef CRY_RENDERER_PATH_TRACING
+				CPathTracingStage::InvalidateLevel();
+#endif
 				CTexture::s_bPrestreamPhase = false;
 			}
 			break;
 
 		case ESYSTEM_EVENT_LEVEL_UNLOAD:
 			{
+#ifdef CRY_RENDERER_PATH_TRACING
+				CPathTracingStage::InvalidateLevel();
+#endif
 				gRenDev->m_bInLevel = false;
 			}
 			break;

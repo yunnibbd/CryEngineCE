@@ -411,13 +411,13 @@ endif()
 	
 if (OPTION_ENGINE OR OPTION_SHADERCACHEGEN)
 	add_subdirectory ("Code/CryEngine/CrySystem")
-	add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
 	if(WIN32 AND OPTION_ENGINE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
-		option(OPTION_RENDER_PATH_TRACING "Build the optional CPU still renderer" OFF)
+		option(OPTION_RENDER_PATH_TRACING "Enable opt-in path tracing in the Windows D3D renderers" ON)
 		if(OPTION_RENDER_PATH_TRACING)
 			add_subdirectory("Code/CryEngine/RenderDll/PathTracing")
 		endif()
 	endif()
+	add_subdirectory ("Code/CryEngine/RenderDll/XRenderD3D9")
 	
 	# Shaders custom project
 	if(EXISTS "${CRYENGINE_DIR}/Engine/Shaders")

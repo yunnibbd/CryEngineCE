@@ -1,5 +1,8 @@
 // Portable CPU implementation. No D3D device, renderer globals or engine allocations.
 #include <CryRenderer/IPathTracer.h>
+#ifdef CRY_PATH_TRACING_DXR
+#include "DxrBackend.h"
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -260,6 +263,8 @@ struct World
         tree.reserve(n);
         for (U i = 0; i < n; ++i)
         {
+            if ((i & 4095) == 0 && stop->load())
+                return false;
             const auto &t = scene.triangles[i];
             if (t.material >= scene.materials.size())
                 return false;
@@ -527,10 +532,17 @@ struct World
 
 struct Renderer final : IPathTracer
 {
+    explicit Renderer(Backend choice) : backend(choice) {}
+    const Backend backend;
+    std::atomic<Device> device{Device::Pending};
+    std::atomic<bool> running{false};
     std::thread worker;
     std::mutex mutex;
     std::atomic<bool> stop{false}, failed{false};
     Image ready;
+    Device GetDevice() const override { return device.load(); }
+    void RequestCancel() override { stop = true; }
+    bool IsRunning() const override { return running.load(); }
     ~Renderer() override
     {
         Cancel();
@@ -558,13 +570,23 @@ struct Renderer final : IPathTracer
             scene.triangles.size() > 12000000 || !std::isfinite(cfg.exposure) || std::abs(cfg.exposure) > 16 ||
             !(scene.camera.verticalFov > 0 && scene.camera.verticalFov < 170))
             return false;
-        for (auto &m : scene.materials)
+        if (!valid(scene.sky) || !valid(scene.camera.eye) || !valid(scene.camera.forward) ||
+            !valid(scene.camera.right) || !valid(scene.camera.up))
+            return false;
+        for (const auto &light : scene.lights)
+            if (!valid(light.centre) || !std::isfinite(dot(light.radiance, light.radiance)) ||
+                !std::isfinite(light.radius) || light.radius < 0)
+                return false;
+        for (const auto &m : scene.materials)
             if ((!m.width) != (!m.height) || m.width > 8192 || m.height > 8192 ||
                 m.rgba.size() != size_t(m.width) * m.height * 4 || !valid(m.albedo) || !valid(m.emission) ||
-                !(m.opacity >= 0 && m.opacity <= 1))
+                !(m.opacity >= 0 && m.opacity <= 1) || !std::isfinite(m.roughness) || !std::isfinite(m.specular) ||
+                !std::isfinite(m.metal) || !std::isfinite(m.cutoff) || !std::isfinite(m.scattering))
                 return false;
         stop = false;
         failed = false;
+        device = Device::Pending;
+        running = true;
         try
         {
             worker = std::thread(
@@ -578,10 +600,12 @@ struct Renderer final : IPathTracer
                     {
                         failed = true;
                     }
+                    running = false;
                 });
         }
         catch (...)
         {
+            running = false;
             failed = true;
             return false;
         }
@@ -590,6 +614,39 @@ struct Renderer final : IPathTracer
 
     void Render(Scene &&scene, const Settings &s)
     {
+        if (backend != Backend::CPU)
+        {
+#ifdef CRY_PATH_TRACING_DXR
+            // The CPU builder validates vertices as it constructs the BVH.
+            // Inline queries bypass it, so reject invalid streams before upload.
+            for (const auto& v : scene.vertices)
+                if (!valid(v.position) || !valid(v.normal) || !std::isfinite(v.u) || !std::isfinite(v.v))
+                {
+                    failed = true;
+                    return;
+                }
+            const bool completed = RenderDXR(scene, s, stop, device, [&](Image&& image)
+            {
+                std::lock_guard<std::mutex> guard(mutex);
+                ready = std::move(image);
+            });
+            if (completed || stop)
+                return;
+#else
+            device = Device::NoDXR;
+#endif
+            if (backend == Backend::DXR)
+            {
+                failed = true;
+                return;
+            }
+            // If a device was lost after publishing a pass, start CPU sampling
+            // with a fresh accumulator. Never mix samples from two devices.
+            std::lock_guard<std::mutex> guard(mutex);
+            ready = {};
+        }
+        else
+            device = Device::CPU;
         World world;
         world.scene = std::move(scene);
         world.stop = &stop;
@@ -702,8 +759,8 @@ struct Renderer final : IPathTracer
 };
 } // namespace
 
-std::unique_ptr<IPathTracer> CreatePathTracer()
+std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend)
 {
-    return std::make_unique<Renderer>();
+    return std::make_unique<Renderer>(backend);
 }
 } // namespace CryPathTracing
