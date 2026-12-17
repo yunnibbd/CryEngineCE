@@ -1,6 +1,10 @@
 // A snapshot owns a private queue and device. It can run on a headless host,
 // or feed an existing CryRenderer viewport without changing its swap chain.
 #include "VulkanBackend.h"
+#include <CryRenderer/IRealtimePathTracer.h>
+#include "PathTracingSkin.h"
+#include "PathTracingLiveTrace.h"
+#include "PathTracingResolve.h"
 #include "GpuScene.h"
 #include "PathTracingSpv.h"
 #define VK_NO_PROTOTYPES
@@ -85,7 +89,8 @@ struct Gpu
     VkPipeline pipeline{};
     VkShaderModule shader{};
     VkQueryPool queries{};
-    VkAccelerationStructureKHR blas{}, tlas{};
+    VkAccelerationStructureKHR blas{}, tlas{}, dynamicBlas{};
+    VkPipeline skinPipeline{}, filterPipeline{};
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{};
     VkPhysicalDeviceLimits core{};
@@ -102,6 +107,9 @@ struct Gpu
             if (queue) vkDeviceWaitIdle(device);
             if (commandPool) vkDestroyCommandPool(device, commandPool, nullptr);
             if (queries) vkDestroyQueryPool(device, queries, nullptr);
+            if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
+            if (filterPipeline) vkDestroyPipeline(device, filterPipeline, nullptr);
+            if (dynamicBlas) vkDestroyAccelerationStructureKHR(device, dynamicBlas, nullptr);
             if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
             if (shader) vkDestroyShaderModule(device, shader, nullptr);
             if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
@@ -236,7 +244,7 @@ struct Gpu
         }
         return false;
     }
-    const Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags)
+    const Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags prefer = 0)
     {
         if ((usage & Storage) && bytes > core.maxStorageBufferRange) throw VK_ERROR_OUT_OF_DEVICE_MEMORY;
         auto& b = buffers.emplace_back();
@@ -247,10 +255,14 @@ struct Gpu
         Check(vkCreateBuffer(device, &info, nullptr, &b.handle));
         VkMemoryRequirements needs{};
         vkGetBufferMemoryRequirements(device, b.handle, &needs);
-        U index = 0;
-        for (; index < memory.memoryTypeCount; ++index)
-            if ((needs.memoryTypeBits & (1u << index)) && (memory.memoryTypes[index].propertyFlags & flags) == flags)
-                break;
+        U index = memory.memoryTypeCount;
+        for (U i=0; i<memory.memoryTypeCount; ++i)
+        {
+            const auto f = memory.memoryTypes[i].propertyFlags;
+            if (!(needs.memoryTypeBits & (1u << i)) || (f & flags)!=flags) continue;
+            if (index==memory.memoryTypeCount) index=i;
+            if ((f & prefer)==prefer) { index=i; break; }
+        }
         if (index == memory.memoryTypeCount) throw VK_ERROR_FEATURE_NOT_PRESENT;
         VkMemoryAllocateFlagsInfo address{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
         address.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
@@ -325,25 +337,37 @@ struct Gpu
     }
 
     void BuildAS(const VkAccelerationStructureGeometryKHR& geometry, U primitives,
-                 VkAccelerationStructureTypeKHR type, VkAccelerationStructureKHR& output)
+                 VkAccelerationStructureTypeKHR type, VkAccelerationStructureKHR& output,
+                 VkDeviceAddress* persistentScratch = nullptr, bool refit = false)
     {
         VkAccelerationStructureBuildGeometryInfoKHR build{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR};
         build.type = type;
         build.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
-        build.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+        if (persistentScratch) build.flags = VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR |
+                                             VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_BUILD_BIT_KHR;
+        build.mode = refit ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
         build.geometryCount = 1;
         build.pGeometries = &geometry;
-        VkAccelerationStructureBuildSizesInfoKHR sizes{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
-        vkGetAccelerationStructureBuildSizesKHR(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &build, &primitives, &sizes);
-        VkAccelerationStructureCreateInfoKHR info{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR};
-        info.type = type;
-        info.size = sizes.accelerationStructureSize;
-        info.buffer = Allocate(info.size, Address | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, Local).handle;
-        Check(vkCreateAccelerationStructureKHR(device, &info, nullptr, &output));
+        if (refit)
+        {
+            build.srcAccelerationStructure = output;
+            build.scratchData.deviceAddress = *persistentScratch;
+        }
+        else
+        {
+            VkAccelerationStructureBuildSizesInfoKHR sizes{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
+            vkGetAccelerationStructureBuildSizesKHR(device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &build, &primitives, &sizes);
+            VkAccelerationStructureCreateInfoKHR info{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_CREATE_INFO_KHR};
+            info.type = type;
+            info.size = sizes.accelerationStructureSize;
+            info.buffer = Allocate(info.size, Address | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, Local).handle;
+            Check(vkCreateAccelerationStructureKHR(device, &info, nullptr, &output));
+            const Size mask = limits.minAccelerationStructureScratchOffsetAlignment - 1;
+            auto scratch = Allocate(std::max(sizes.buildScratchSize, sizes.updateScratchSize) + mask, Storage | Address, Local).addr;
+            build.scratchData.deviceAddress = (scratch + mask) & ~mask;
+            if (persistentScratch) *persistentScratch = build.scratchData.deviceAddress;
+        }
         build.dstAccelerationStructure = output;
-        const Size mask = limits.minAccelerationStructureScratchOffsetAlignment - 1;
-        auto scratch = Allocate(sizes.buildScratchSize + mask, Storage | Address, Local).addr;
-        build.scratchData.deviceAddress = (scratch + mask) & ~mask;
         VkAccelerationStructureBuildRangeInfoKHR range{};
         range.primitiveCount = primitives;
         const auto* ptr = &range;
@@ -384,10 +408,11 @@ struct Gpu
         BuildAS(top, 1, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, tlas);
     }
 
-    void Bind(const std::array<const Buffer*, 7>& data)
+    template<size_t N>
+    void BindLayout(const std::array<const Buffer*, N>& data, U pushBytes)
     {
-        VkDescriptorSetLayoutBinding bindings[8]{};
-        for (U i = 0; i < 8; ++i)
+        VkDescriptorSetLayoutBinding bindings[N+1]{};
+        for (U i = 0; i <= N; ++i)
         {
             bindings[i].binding = i;
             bindings[i].descriptorType = i ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
@@ -396,9 +421,9 @@ struct Gpu
         }
         VkDescriptorSetLayoutCreateInfo desc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         desc.pBindings = bindings;
-        desc.bindingCount = 8;
+        desc.bindingCount = N+1;
         Check(vkCreateDescriptorSetLayout(device, &desc, nullptr, &setLayout));
-        VkDescriptorPoolSize sizes[] = {{bindings[0].descriptorType, 1}, {bindings[1].descriptorType, 7}};
+        VkDescriptorPoolSize sizes[] = {{bindings[0].descriptorType, 1}, {bindings[1].descriptorType, U(N)}};
         VkDescriptorPoolCreateInfo pool{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         pool.poolSizeCount = 2;
         pool.pPoolSizes = sizes;
@@ -413,9 +438,9 @@ struct Gpu
         VkWriteDescriptorSetAccelerationStructureKHR accel{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR};
         accel.accelerationStructureCount = 1;
         accel.pAccelerationStructures = &tlas;
-        VkDescriptorBufferInfo buffersInfo[7]{};
-        VkWriteDescriptorSet writes[8]{};
-        for (U i = 0; i < 8; ++i)
+        VkDescriptorBufferInfo buffersInfo[N]{};
+        VkWriteDescriptorSet writes[N+1]{};
+        for (U i = 0; i <= N; ++i)
         {
             auto& w = writes[i];
             w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
@@ -432,29 +457,39 @@ struct Gpu
                 w.pBufferInfo = &b;
             }
         }
-        vkUpdateDescriptorSets(device, 8, writes, 0, nullptr);
+        // The pose kernel does not use binding zero. A live session
+        // writes it once its first, already posed, TLAS has been built.
+        const U first = tlas ? 0 : 1;
+        vkUpdateDescriptorSets(device, U(N)+1-first, writes+first, 0, nullptr);
 
-        VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(GpuData::Constants)};
+        VkPushConstantRange range{VK_SHADER_STAGE_COMPUTE_BIT, 0, pushBytes};
         VkPipelineLayoutCreateInfo plan{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         plan.setLayoutCount = 1;
         plan.pSetLayouts = &setLayout;
         plan.pushConstantRangeCount = 1;
         plan.pPushConstantRanges = &range;
         Check(vkCreatePipelineLayout(device, &plan, nullptr, &layout));
-        static_assert(sizeof(g_PathTracingSpv) % 4 == 0);
-        std::vector<U> words(sizeof(g_PathTracingSpv)/4);
-        std::memcpy(words.data(), g_PathTracingSpv, sizeof(g_PathTracingSpv));
+    }
+
+    template<size_t N>
+    void CreateCompute(const unsigned char (&binary)[N], const char* entry, VkPipeline& output)
+    {
+        static_assert(N % 4 == 0);
+        std::vector<U> words(N/4);
+        std::memcpy(words.data(), binary, N);
         VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-        module.codeSize = sizeof(g_PathTracingSpv);
+        module.codeSize = N;
         module.pCode = words.data();
         Check(vkCreateShaderModule(device, &module, nullptr, &shader));
         VkComputePipelineCreateInfo pipe{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         pipe.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         pipe.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         pipe.stage.module = shader;
-        pipe.stage.pName = "Trace";
+        pipe.stage.pName = entry;
         pipe.layout = layout;
-        Check(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &pipeline));
+        Check(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &output));
+        vkDestroyShaderModule(device, shader, nullptr);
+        shader = VK_NULL_HANDLE;
     }
     void Trace(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                const std::function<void(Image&&)>& publish, VulkanStats& stats)
@@ -473,8 +508,9 @@ struct Gpu
         const auto& sum = Allocate(bytes * 4, Storage, Local);
         const auto& film = Allocate(bytes, Storage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Local);
         const auto& readback = Allocate(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Host);
-        Bind({&vb, &Upload(scene.triangles), &Upload(data.materials), &Upload(data.pixels),
-              &Upload(scene.lights), &sum, &film});
+        BindLayout<7>({&vb, &Upload(scene.triangles), &Upload(data.materials), &Upload(data.pixels),
+              &Upload(scene.lights), &sum, &film}, sizeof(GpuData::Constants));
+        CreateCompute(g_PathTracingSpv, "Trace", pipeline);
 
         auto k = GpuData::MakeConstants(scene, s);
         constexpr auto compute = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
@@ -517,9 +553,15 @@ struct Gpu
         }
     }
 };
+#include "VulkanRealtime.inl"
 #undef INSTANCE_PROCS
 #undef DEVICE_PROCS
 } // namespace
+
+std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer()
+{
+    return std::make_unique<LiveSession>();
+}
 
 bool RenderVulkan(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                   std::atomic<Device>& device, const std::function<void(Image&&)>& publish,

@@ -3,6 +3,8 @@
 
 class CRenderView;
 class CTexture;
+class CCamera;
+struct SLivePathState;
 
 // Owned by one standard graphics pipeline. All stage methods except the
 // registration and invalidation hooks run on the render thread.
@@ -15,6 +17,9 @@ public:
 
 private:
     bool Retire();
+    bool UploadFilm(uint32 width, uint32 height);
+    CTexture* ExecuteLive(CRenderView&, const CCamera&, uint32 width, uint32 height);
+    std::shared_ptr<SLivePathState> m_live;
     std::unique_ptr<CryPathTracing::IPathTracer> m_tracer;
     CryPathTracing::Image m_image;
     _smart_ptr<CTexture> m_texture;

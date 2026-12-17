@@ -1,6 +1,7 @@
 // No project, window, external assets or online services. Exercise the same
 // public path tracer as the desktop renderers, including strict device checks.
 #include <CryRenderer/IPathTracer.h>
+#include <CryRenderer/IRealtimePathTracer.h>
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -171,6 +172,10 @@ int main(int argc, char** argv)
     {
         if (ok || tracer->GetDevice() != Device::NoVulkan || !image.rgba.empty() ||
             automatic->GetDevice() != Device::NoVulkan || autoImage.rgba != reference.rgba) return 6;
+        auto live = CreateRealtimePathTracer();
+        LiveGeometry geometry;
+        geometry.staticTriangles = 4;
+        if (live && live->Open(Cutout(), geometry, cfg, uuid)) return 26;
         std::fprintf(stderr, "PASS strict rejected, automatic fallback exactly matches CPU\n");
         return 0;
     }
@@ -180,6 +185,52 @@ int main(int argc, char** argv)
     if (image.rgba[4*cfg.width*20+4*10] < 180 || image.rgba[4*cfg.width*20+4*70+1] < 180) return 8;
     std::fprintf(stderr, "PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits\n");
 
+    // Keep one static and one moving mesh in distinct BLAS. A camera
+    // change must not trigger a refit; a palette edit must reveal the rear quad.
+    {
+        auto live = CreateRealtimePathTracer();
+        Scene scene = Cutout();
+        // Remove stochastic coverage from the motion check. Cutouts are checked above.
+        scene.materials[1].rgba[3] = 255;
+        LiveGeometry geo;
+        geo.staticTriangles = 2;
+        geo.palette = {{1,0,0,0},{0,1,0,0},{0,0,1,0},{},{0,0,0,1},{}};
+        for (size_t v = 4; v < scene.vertices.size(); ++v)
+            geo.bind.push_back({scene.vertices[v].position,{},255,0,0,0});
+        Image frame;
+        cfg.samples = 1;
+        const U p = 4*(20*cfg.width+70);
+        if (!live || !live->Open(scene,geo,cfg,uuid))
+        {
+            std::fprintf(stderr, "live open failed result=%d\n",live?live->Stats().device.result:-1);
+            return 21;
+        }
+        if (!live->Render(scene.camera,geo.palette,true,frame)) {
+            std::fprintf(stderr, "live trace failed result=%d\n",live->Stats().device.result);
+            return 21;
+        }
+        if (frame.rgba[p+1]<180) {
+            for (unsigned x=0; x<cfg.width; ++x)
+            {
+                U j=4*(20*cfg.width+x);
+                std::fprintf(stderr,"%c",frame.rgba[j+1]>180?'G':frame.rgba[j]>180?'R':'_');
+            }
+            std::fprintf(stderr,"\\n");
+            std::fprintf(stderr, "unexpected live foreground pixel %d %d %d\n",frame.rgba[p],frame.rgba[p+1],frame.rgba[p+2]);
+            return 21;
+        }
+        auto camera = scene.camera;
+        camera.eye.x += .01f;
+        if (!live->Render(camera,geo.palette,true,frame) || live->Stats().refits != 0 ||
+            live->Stats().builds != 1 || live->Stats().resets != 1) return 22;
+        geo.palette[5].x = 2.f; // dual quaternion translation by four metres
+        if (!live->Render(camera,geo.palette,true,frame) || frame.rgba[p]<180 || frame.rgba[p+1]>25 ||
+            live->Stats().refits != 1) return 23;
+        camera.eye.z += 2;
+        if (!live->Render(camera,geo.palette,true,frame) || live->Stats().resets!=2) return 24;
+        if (!live->Render(camera,geo.palette,false,frame) || live->Stats().resets!=3) return 25;
+        std::fprintf(stderr,"PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle\n");
+    }
     cfg = {192,108,8,4,2};
     cfg.filterCPU = false;
     reference = {};

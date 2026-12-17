@@ -1,0 +1,652 @@
+{
+  "stages": {
+    "raster_hold": {
+      "n": 400,
+      "fps": 52.19826807451486,
+      "gpuSpan": 16.8671660575,
+      "p99": 21.717284999999997,
+      "valid": 400
+    },
+    "raster_move": {
+      "n": 400,
+      "fps": 50.416118254836995,
+      "gpuSpan": 17.485450354999998,
+      "p99": 24.597456999999988,
+      "valid": 400
+    },
+    "raw_hold": {
+      "n": 400,
+      "fps": 40.75393142988021,
+      "gpuSpan": 22.7077327125,
+      "p99": 27.909765,
+      "valid": 400,
+      "AS": 0.84359925,
+      "trace": 0.9419426,
+      "resolve": 0.56807085,
+      "rtGPU": 2.3536127000000002,
+      "gaps": 0,
+      "updates": 218,
+      "builds": 0,
+      "resetChanges": 0,
+      "maxMissing": 0
+    },
+    "raw_move": {
+      "n": 400,
+      "fps": 41.235623818290115,
+      "gpuSpan": 22.6946647825,
+      "p99": 27.530569,
+      "valid": 400,
+      "AS": 0.8188361749999999,
+      "trace": 1.498932075,
+      "resolve": 0.6071346,
+      "rtGPU": 2.9249028500000005,
+      "gaps": 0,
+      "updates": 185,
+      "builds": 0,
+      "resetChanges": 0,
+      "maxMissing": 0
+    },
+    "filtered_hold": {
+      "n": 400,
+      "fps": 39.87472597216052,
+      "gpuSpan": 23.547534685000002,
+      "p99": 29.679032,
+      "valid": 400,
+      "AS": 0.6554934,
+      "trace": 1.5266824749999999,
+      "resolve": 1.4684847250000002,
+      "rtGPU": 3.6506606,
+      "gaps": 0,
+      "updates": 147,
+      "builds": 0,
+      "resetChanges": 0,
+      "maxMissing": 0
+    },
+    "filtered_move": {
+      "n": 400,
+      "fps": 40.350716321047656,
+      "gpuSpan": 23.3582449425,
+      "p99": 29.004112999999993,
+      "valid": 400,
+      "AS": 0.47894977499999997,
+      "trace": 1.5902105,
+      "resolve": 1.4925099750000002,
+      "rtGPU": 3.56167025,
+      "gaps": 0,
+      "updates": 105,
+      "builds": 0,
+      "resetChanges": 0,
+      "maxMissing": 0
+    },
+    "returned_hold": {
+      "n": 400,
+      "fps": 49.24493298263225,
+      "gpuSpan": 18.347987,
+      "p99": 23.141636999999996,
+      "valid": 400
+    },
+    "returned_move": {
+      "n": 400,
+      "fps": 51.02721873490871,
+      "gpuSpan": 17.1636534925,
+      "p99": 21.663187,
+      "valid": 400
+    },
+    "animated": {
+      "n": 400,
+      "fps": 30.313704401367996,
+      "gpuSpan": 31.25202226,
+      "p99": 40.300475,
+      "valid": 400,
+      "AS": 1.117409475,
+      "trace": 8.578090775,
+      "resolve": 0.682875475,
+      "rtGPU": 10.378375725,
+      "gaps": 0,
+      "updates": 400,
+      "builds": 0,
+      "resetChanges": 0,
+      "maxMissing": 2
+    },
+    "control_hold": {
+      "n": 400,
+      "fps": 49.18409549151161,
+      "gpuSpan": 17.7126295275,
+      "p99": 24.637213999999997,
+      "valid": 400
+    },
+    "control_move": {
+      "n": 400,
+      "fps": 47.9559605068758,
+      "gpuSpan": 18.20380976,
+      "p99": 25.133475999999995,
+      "valid": 400
+    }
+  },
+  "quality": {
+    "still": {
+      "raw": {
+        "mae": 7.279658555984497,
+        "psnr": 22.835603126812273
+      },
+      "filtered": {
+        "mae": 2.7684335708618164,
+        "psnr": 29.091327988587896
+      }
+    },
+    "moving": {
+      "raw": {
+        "mae": 7.143183469772339,
+        "psnr": 23.038730540382453
+      },
+      "filtered": {
+        "mae": 2.980131506919861,
+        "psnr": 29.120524267108273
+      }
+    }
+  },
+  "runs": [
+    {
+      "name": "09measure",
+      "config": [
+        "config",
+        "1920",
+        "1080",
+        "3",
+        "0",
+        "0",
+        "3",
+        "0.959931",
+        "1920",
+        "4",
+        "1",
+        "0.00000"
+      ],
+      "opts": {
+        "PT_DIAG": 1,
+        "PT_W": 1920,
+        "PT_N": 200,
+        "PT_SPP": 1,
+        "PT_BOUNCES": 4,
+        "PT_BASE": 1,
+        "PT_SECONDS": 15,
+        "PT_LIGHT": 256,
+        "PT_SET": 0
+      },
+      "assertions": 2,
+      "liveFrames": 1326,
+      "starts": [
+        0,
+        1052
+      ],
+      "stages": {
+        "raster_hold": {
+          "fps": 55.05289964310582,
+          "cpuFrameMs": 18.164347499999998,
+          "duration": 3.6328695,
+          "frameP99": 20.952311999999992,
+          "gpuSpan": 15.969850255,
+          "valid": 200,
+          "draws": 2677.0
+        },
+        "raster_move": {
+          "fps": 52.74002492968239,
+          "cpuFrameMs": 18.960931499999997,
+          "duration": 3.7921862999999996,
+          "frameP99": 24.597456999999988,
+          "gpuSpan": 16.82781373,
+          "valid": 200,
+          "draws": 2679.0
+        },
+        "raw_hold": {
+          "fps": 42.89990855026494,
+          "cpuFrameMs": 23.310073000000003,
+          "duration": 4.6620146,
+          "frameP99": 26.172108,
+          "gpuSpan": 21.5611877,
+          "valid": 200,
+          "draws": 2677.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 111,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.84729425,
+          "trace": 0.8768134000000001,
+          "resolve": 0.56432465,
+          "rtGPU": 2.2884323,
+          "rtFirstLast": [
+            59,
+            258
+          ],
+          "filter": [
+            0.0
+          ]
+        },
+        "raw_move": {
+          "fps": 41.443133628058945,
+          "cpuFrameMs": 24.1294495,
+          "duration": 4.8258899,
+          "frameP99": 27.530569,
+          "gpuSpan": 22.52990805,
+          "valid": 200,
+          "draws": 2679.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 89,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.7777458999999999,
+          "trace": 1.4214918499999998,
+          "resolve": 0.6086905,
+          "rtGPU": 2.8079282500000007,
+          "rtFirstLast": [
+            281,
+            480
+          ],
+          "filter": [
+            0.0
+          ]
+        },
+        "filtered_hold": {
+          "fps": 38.35409757056133,
+          "cpuFrameMs": 26.072833499999998,
+          "duration": 5.2145667,
+          "frameP99": 29.733126,
+          "gpuSpan": 24.425935799999998,
+          "valid": 200,
+          "draws": 2677.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 66,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.6134187,
+          "trace": 1.5944956,
+          "resolve": 1.5266797500000002,
+          "rtGPU": 3.73459405,
+          "rtFirstLast": [
+            589,
+            788
+          ],
+          "filter": [
+            1.0
+          ]
+        },
+        "filtered_move": {
+          "fps": 39.81440118742471,
+          "cpuFrameMs": 25.116539999999997,
+          "duration": 5.023307999999999,
+          "frameP99": 29.006140999999992,
+          "gpuSpan": 23.70871944,
+          "valid": 200,
+          "draws": 2679.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 54,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.5090307,
+          "trace": 1.6273192,
+          "resolve": 1.52609915,
+          "rtGPU": 3.66244905,
+          "rtFirstLast": [
+            811,
+            1010
+          ],
+          "filter": [
+            1.0
+          ]
+        },
+        "returned_hold": {
+          "fps": 48.75923710224925,
+          "cpuFrameMs": 20.508934500000006,
+          "duration": 4.101786900000001,
+          "frameP99": 23.422591999999984,
+          "gpuSpan": 18.374189755,
+          "valid": 200,
+          "draws": 2677.0
+        },
+        "returned_move": {
+          "fps": 51.61877910799085,
+          "cpuFrameMs": 19.3727945,
+          "duration": 3.8745589,
+          "frameP99": 21.752827,
+          "gpuSpan": 17.073528590000002,
+          "valid": 200,
+          "draws": 2679.0
+        },
+        "animated": {
+          "fps": 29.332968157435086,
+          "cpuFrameMs": 34.0913335,
+          "duration": 6.818266700000001,
+          "frameP99": 40.31315399999998,
+          "gpuSpan": 32.359114774999995,
+          "valid": 200,
+          "draws": 2679.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 200,
+          "maxMissing": 2,
+          "resetChanges": 0,
+          "AS": 1.1236647,
+          "trace": 8.6880456,
+          "resolve": 0.6918734499999999,
+          "rtGPU": 10.50358375,
+          "rtFirstLast": [
+            54,
+            253
+          ],
+          "filter": [
+            1.0
+          ]
+        }
+      },
+      "pics": 11,
+      "still": {
+        "raster": {
+          "mae": 42.161827087402344,
+          "psnr": 14.716466091664577,
+          "roof": 42.13363265991211
+        },
+        "raw": {
+          "mae": 7.2804765701293945,
+          "psnr": 22.842237765643404,
+          "roof": 12.973488807678223
+        },
+        "filtered": {
+          "mae": 2.7617290019989014,
+          "psnr": 29.132295130608345,
+          "roof": 3.8961291313171387,
+          "refOffset": 0
+        },
+        "returned": {
+          "mae": 42.16088104248047,
+          "psnr": 14.716601347311435,
+          "roof": 42.13531494140625,
+          "rasterDelta": 0.07424607872962952
+        }
+      },
+      "moving": {
+        "raster": {
+          "mae": 42.09727096557617,
+          "psnr": 14.751885220676522,
+          "roof": 43.54515075683594
+        },
+        "raw": {
+          "mae": 7.142370223999023,
+          "psnr": 23.045377788879232,
+          "roof": 12.509438514709473
+        },
+        "filtered": {
+          "mae": 2.976766347885132,
+          "psnr": 29.139999034918212,
+          "roof": 4.883608341217041,
+          "refOffset": 0
+        },
+        "returned": {
+          "mae": 42.09796905517578,
+          "psnr": 14.751664613469588,
+          "roof": 43.54515075683594,
+          "rasterDelta": 0.018862364813685417
+        }
+      }
+    },
+    {
+      "name": "11verify",
+      "config": [
+        "config",
+        "1920",
+        "1080",
+        "3",
+        "0",
+        "0",
+        "3",
+        "0.959931",
+        "1920",
+        "4",
+        "1",
+        "0.00000"
+      ],
+      "opts": {
+        "PT_DIAG": 1,
+        "PT_W": 1920,
+        "PT_N": 200,
+        "PT_SPP": 1,
+        "PT_BOUNCES": 4,
+        "PT_BASE": 1,
+        "PT_SECONDS": 15,
+        "PT_LIGHT": 256,
+        "PT_SET": 0
+      },
+      "assertions": 2,
+      "liveFrames": 1326,
+      "starts": [
+        0,
+        1052
+      ],
+      "stages": {
+        "raster_hold": {
+          "fps": 49.62508250169966,
+          "cpuFrameMs": 20.1511,
+          "duration": 4.03022,
+          "frameP99": 21.727554999999988,
+          "gpuSpan": 17.76448186,
+          "valid": 200,
+          "draws": 2677.0
+        },
+        "raster_move": {
+          "fps": 48.28836692437123,
+          "cpuFrameMs": 20.708921499999995,
+          "duration": 4.141784299999999,
+          "frameP99": 22.463079999999962,
+          "gpuSpan": 18.14308698,
+          "valid": 200,
+          "draws": 2679.0
+        },
+        "raw_hold": {
+          "fps": 38.81242216411312,
+          "cpuFrameMs": 25.764947000000003,
+          "duration": 5.1529894,
+          "frameP99": 28.157109999999992,
+          "gpuSpan": 23.854277725000003,
+          "valid": 200,
+          "draws": 2677.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 107,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.8399042499999999,
+          "trace": 1.0070717999999999,
+          "resolve": 0.5718170499999999,
+          "rtGPU": 2.4187931,
+          "rtFirstLast": [
+            59,
+            258
+          ],
+          "filter": [
+            0.0
+          ]
+        },
+        "raw_move": {
+          "fps": 41.03018169908239,
+          "cpuFrameMs": 24.3723025,
+          "duration": 4.8744605000000005,
+          "frameP99": 27.465282999999996,
+          "gpuSpan": 22.859421514999998,
+          "valid": 200,
+          "draws": 2679.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 96,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.85992645,
+          "trace": 1.5763723,
+          "resolve": 0.6055786999999999,
+          "rtGPU": 3.04187745,
+          "rtFirstLast": [
+            281,
+            480
+          ],
+          "filter": [
+            0.0
+          ]
+        },
+        "filtered_hold": {
+          "fps": 41.520909244800684,
+          "cpuFrameMs": 24.084251,
+          "duration": 4.8168502,
+          "frameP99": 28.287241999999996,
+          "gpuSpan": 22.66913357,
+          "valid": 200,
+          "draws": 2677.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 81,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.6975681,
+          "trace": 1.4588693499999998,
+          "resolve": 1.4102897,
+          "rtGPU": 3.5667271499999997,
+          "rtFirstLast": [
+            589,
+            788
+          ],
+          "filter": [
+            1.0
+          ]
+        },
+        "filtered_move": {
+          "fps": 40.901677480047645,
+          "cpuFrameMs": 24.448875,
+          "duration": 4.889775,
+          "frameP99": 27.953227999999985,
+          "gpuSpan": 23.007770445000002,
+          "valid": 200,
+          "draws": 2679.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 51,
+          "maxMissing": 0,
+          "resetChanges": 0,
+          "AS": 0.44886885,
+          "trace": 1.5531018,
+          "resolve": 1.4589208000000002,
+          "rtGPU": 3.46089145,
+          "rtFirstLast": [
+            811,
+            1010
+          ],
+          "filter": [
+            1.0
+          ]
+        },
+        "returned_hold": {
+          "fps": 49.74040235309906,
+          "cpuFrameMs": 20.104381,
+          "duration": 4.0208762,
+          "frameP99": 21.917662999999997,
+          "gpuSpan": 18.321784245,
+          "valid": 200,
+          "draws": 2677.0
+        },
+        "returned_move": {
+          "fps": 50.44906351025038,
+          "cpuFrameMs": 19.8219735,
+          "duration": 3.9643946999999997,
+          "frameP99": 21.557060999999997,
+          "gpuSpan": 17.253778394999998,
+          "valid": 200,
+          "draws": 2679.0
+        },
+        "animated": {
+          "fps": 31.362290229989554,
+          "cpuFrameMs": 31.885426499999998,
+          "duration": 6.3770853,
+          "frameP99": 39.37264699999999,
+          "gpuSpan": 30.144929745,
+          "valid": 200,
+          "draws": 2679.0,
+          "cameraError": 0.0,
+          "gaps": 0,
+          "builds": 0,
+          "updates": 200,
+          "maxMissing": 2,
+          "resetChanges": 0,
+          "AS": 1.11115425,
+          "trace": 8.46813595,
+          "resolve": 0.6738775000000001,
+          "rtGPU": 10.253167699999999,
+          "rtFirstLast": [
+            54,
+            253
+          ],
+          "filter": [
+            1.0
+          ]
+        }
+      },
+      "pics": 11,
+      "still": {
+        "raster": {
+          "mae": 42.15579605102539,
+          "psnr": 14.717787913111302,
+          "roof": 42.1506462097168
+        },
+        "raw": {
+          "mae": 7.2788405418396,
+          "psnr": 22.82896848798114,
+          "roof": 12.970705032348633
+        },
+        "filtered": {
+          "mae": 2.7751381397247314,
+          "psnr": 29.050360846567447,
+          "roof": 3.8991994857788086,
+          "refOffset": 0
+        },
+        "returned": {
+          "mae": 42.154502868652344,
+          "psnr": 14.717982645224376,
+          "roof": 42.149940490722656,
+          "rasterDelta": 0.07076935470104218
+        }
+      },
+      "moving": {
+        "raster": {
+          "mae": 42.09356689453125,
+          "psnr": 14.752996706013388,
+          "roof": 43.55060958862305
+        },
+        "raw": {
+          "mae": 7.143996715545654,
+          "psnr": 23.03208329188567,
+          "roof": 12.511935234069824
+        },
+        "filtered": {
+          "mae": 2.98349666595459,
+          "psnr": 29.101049499298334,
+          "roof": 4.889271259307861,
+          "refOffset": 0
+        },
+        "returned": {
+          "mae": 42.09351348876953,
+          "psnr": 14.752966991267385,
+          "roof": 43.55060958862305,
+          "rasterDelta": 0.014914480037987232
+        }
+      }
+    }
+  ]
+}

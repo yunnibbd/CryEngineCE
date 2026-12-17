@@ -16,11 +16,24 @@ struct ViewData
     float3 up; uint pass;
     float3 sky; uint bounces;
     uint lightCount, seed; float exposure; uint firstRow;
+#ifdef PT_LIVE
+    uint frame, flags, dynamicBase, dynamicCount;
+#endif
 };
 #ifdef __spirv__
 [[vk::push_constant]]
 #endif
 ConstantBuffer<ViewData> view : register(b0);
+#ifdef PT_LIVE
+[[vk::binding(0)]] RaytracingAccelerationStructure scene;
+[[vk::binding(1)]] RWStructuredBuffer<Vertex> vertices;
+[[vk::binding(2)]] StructuredBuffer<uint4> faces;
+[[vk::binding(3)]] StructuredBuffer<Material> materials;
+[[vk::binding(4)]] StructuredBuffer<uint> texels;
+[[vk::binding(5)]] StructuredBuffer<Light> lights;
+struct HitGuide { float3 normal, albedo, position; float distance; };
+[[vk::binding(9)]] RWStructuredBuffer<float4> previousPositions;
+#else
 RaytracingAccelerationStructure scene : register(t0);
 StructuredBuffer<Vertex> vertices : register(t1);
 StructuredBuffer<uint4> faces : register(t2);
@@ -29,6 +42,7 @@ StructuredBuffer<uint> texels : register(t4);
 StructuredBuffer<Light> lights : register(t5);
 RWStructuredBuffer<float4> sum : register(u0);
 RWStructuredBuffer<uint> film : register(u1);
+#endif
 
 float random(inout uint state)
 {
@@ -81,7 +95,11 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
     {
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
         {
-            uint4 f = faces[query.CandidatePrimitiveIndex()];
+            uint candidate = query.CandidatePrimitiveIndex();
+#ifdef PT_LIVE
+            candidate += query.CandidateInstanceID();
+#endif
+            uint4 f = faces[candidate];
             Material m = materials[f.w];
             if (shadow && m.surface == 3)
                 continue;
@@ -101,13 +119,24 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
     if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return false;
     index = query.CommittedPrimitiveIndex();
+#ifdef PT_LIVE
+    index += query.CommittedInstanceID();
+#endif
     bary = query.CommittedTriangleBarycentrics();
     t = query.CommittedRayT();
     return true;
 }
 
-float3 shade(float3 origin, float3 d, inout uint state)
+float3 shade(float3 origin, float3 d, inout uint state
+#ifdef PT_LIVE
+    , out HitGuide guide
+#endif
+)
 {
+#ifdef PT_LIVE
+    guide = (HitGuide)0;
+    guide.position = d;
+#endif
     float3 L = 0, throughput = 1;
     for (uint bounce = 0; bounce < view.bounces; ++bounce)
     {
@@ -129,6 +158,21 @@ float3 shade(float3 origin, float3 d, inout uint state)
         if (dot(n,g) < 0) n = -n;
         if (dot(n,d) > -.005) n = g;
         float3 p = origin + d * t;
+#ifdef PT_LIVE
+        if (bounce == 0)
+        {
+            guide.normal = n;
+            guide.albedo = base;
+            guide.distance = t;
+            guide.position = p;
+            if ((view.flags & 2) && f.x >= view.dynamicBase)
+            {
+                uint3 vi = f.xyz - view.dynamicBase;
+                guide.position = previousPositions[vi.x].xyz * (1-uv.x-uv.y) +
+                                 previousPositions[vi.y].xyz * uv.x + previousPositions[vi.z].xyz * uv.y;
+            }
+        }
+#endif
         L += throughput * m.emission;
         float3 f0 = lerp(m.specular.xxx, base, m.metal);
         float a2 = pow(max(.07, m.roughness), 4);
@@ -202,6 +246,7 @@ float3 shade(float3 origin, float3 d, inout uint state)
     return L;
 }
 
+#ifndef PT_LIVE
 [numthreads(8,8,1)]
 void Trace(uint3 tid : SV_DispatchThreadID)
 {
@@ -221,3 +266,4 @@ void Trace(uint3 tid : SV_DispatchThreadID)
     uint3 rgb = uint3(.5 + 255*pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2));
     film[index] = rgb.x | (rgb.y << 8) | (rgb.z << 16) | 0xff000000;
 }
+#endif

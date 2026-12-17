@@ -60,7 +60,17 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                 -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -fvk-u-shift 6 0
                 -Fh "${spv}" -Vn g_PathTracingSpv "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
             DEPENDS PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
-        target_sources(CryRenderPathTracing PRIVATE VulkanBackend.cpp VulkanBackend.h GpuScene.h "${spv}")
+        foreach(entry Skin LiveTrace Resolve)
+            set(live "${CMAKE_CURRENT_BINARY_DIR}/PathTracing${entry}.h")
+            add_custom_command(OUTPUT "${live}"
+                COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
+                    -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout
+                    -Fh "${live}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Realtime.hlsl"
+                DEPENDS Realtime.hlsl PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+            target_sources(CryRenderPathTracing PRIVATE "${live}")
+        endforeach()
+        target_sources(CryRenderPathTracing PRIVATE VulkanBackend.cpp VulkanBackend.h GpuScene.h "${spv}"
+            VulkanRealtime.inl ../../CryCommon/CryRenderer/IRealtimePathTracer.h)
         target_include_directories(CryRenderPathTracing BEFORE PRIVATE
             "${CRY_PATH_TRACING_VULKAN_INCLUDE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
         target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_VULKAN=1)

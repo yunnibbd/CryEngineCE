@@ -4,6 +4,7 @@
 #include "Common/RenderMesh.h"
 #include "CompiledRenderObject.h"
 #include <Cry3DEngine/I3DEngine.h>
+#include <CryRenderer/IRealtimePathTracer.h>
 #include <CryCore/CryCrc32.h>
 #include <CryRenderer/RenderElements/CREMesh.h>
 #include <atomic>
@@ -11,13 +12,16 @@
 
 namespace
 {
-int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure;
+int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples, ptDenoise, ptStats;
 std::atomic<uint32> levelRevision{0};
 }
 
 void CPathTracingStage::RegisterCVars()
 {
-    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Progressive still preview: 0 raster, 1 automatic GPU/CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan Ray Query.");
+    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 automatic GPU/CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query.");
+    REGISTER_CVAR3("r_PathTracingLiveSamples", ptLiveSamples, 1, VF_NULL, "Fresh samples per live frame (1-4).");
+    REGISTER_CVAR3("r_PathTracingDenoise", ptDenoise, 1, VF_NULL, "Live Vulkan temporal reprojection and edge-aware spatial filter.");
+    REGISTER_CVAR3("r_PathTracingLiveStats", ptStats, 0, VF_NULL, "Live frame logging interval (0 off). GPU ms: AS, rays, resolve and copy.");
     REGISTER_CVAR3("r_PathTracingWidth", ptWidth, 640, VF_NULL, "Preview width in pixels. Zero uses the viewport width.");
     REGISTER_CVAR3("r_PathTracingSamples", ptSamples, 16, VF_NULL, "Samples per pixel (1-4096).");
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
@@ -29,6 +33,141 @@ void CPathTracingStage::InvalidateLevel()
 {
     ++levelRevision;
 }
+
+// IDs are never dereferenced after the submitting frame. Both the driver
+// buffers and the pose cache are owned by the view, not the level.
+struct SLivePathState
+{
+    using Palette = std::vector<CryPathTracing::Float4>;
+    struct Binding
+    {
+        uintptr_t node, mesh, material;
+        uint32 first, count, bones, offset, last;
+        std::vector<uint16> joints;
+    };
+    std::unique_ptr<CryPathTracing::IRealtimePathTracer> session;
+    CryPathTracing::LiveGeometry geometry;
+    Vec3 origin = Vec3(ZERO), direction = Vec3(ZERO);
+    std::unordered_multimap<uintptr_t,Binding> draws;
+    Vec3 lastEye = Vec3(ZERO), lastDir = Vec3(ZERO);
+    uint32 tick = 0, missingFrames = 0;
+    int missing = 0;
+
+    static const SSkinningData* Pose(const CRenderObject& obj)
+    {
+        const auto* skin = (obj.m_ObjFlags & FOB_SKINNED) ? obj.GetObjData()->m_pSkinningData : nullptr;
+        return skin && skin->pBoneQuatsS && skin->nNumBones && skin->nNumBones <= MAX_JOINT_AMOUNT ? skin : nullptr;
+    }
+
+    static bool Dynamic(const CRenderObject& obj)
+    {
+        return (obj.m_ObjFlags & (FOB_SKINNED | FOB_DYNAMIC_OBJECT)) != 0;
+    }
+
+    void Write(const Binding& binding, const CRenderObject& obj, const SSkinningData* skin)
+    {
+        auto* dst = geometry.palette.data()+binding.offset;
+        const auto& m = obj.GetMatrix();
+        dst[0] = {m.m00,m.m01,m.m02,m.m03-origin.x};
+        dst[1] = {m.m10,m.m11,m.m12,m.m13-origin.y};
+        dst[2] = {m.m20,m.m21,m.m22,m.m23-origin.z};
+        if (!skin) return;
+        const auto& t = skin->vecAdditionalOffset;
+        dst[3] = {t.x,t.y,t.z,0};
+        for (uint32 j : binding.joints)
+        {
+            const uint32 slot = skin->pRemapTable ? skin->pRemapTable[j] : j;
+            if (slot >= MAX_JOINT_AMOUNT) continue;
+            const DualQuat& q = skin->pBoneQuatsS[slot];
+            dst[4+2*j] = {q.nq.v.x,q.nq.v.y,q.nq.v.z,q.nq.w};
+            dst[5+2*j] = {q.dq.v.x,q.dq.v.y,q.dq.v.z,q.dq.w};
+        }
+    }
+
+    void Add(const CREMesh& el, const CRenderObject& obj, const std::vector<CryPathTracing::LiveVertex>& bind)
+    {
+        const auto* skin = Pose(obj);
+        const uint32 offset = uint32(geometry.palette.size());
+        const uint32 bones = skin ? skin->nNumBones : 0;
+        geometry.palette.resize(offset+4+2*bones);
+        Binding binding{uintptr_t(obj.m_pRenderNode),uintptr_t(el.m_pRenderMesh),uintptr_t(obj.m_pCurrMaterial),
+                        uint32(el.m_nFirstIndexId),uint32(el.m_nNumIndices),bones,offset,0,{}};
+        // Unreferenced joints can change even with an idle actor. They must
+        // not force a device upload or a BLAS refit.
+        if (bones)
+        {
+            std::vector<uint8> used(bones,0);
+            for (const auto& v : bind)
+                for (uint32 k=0;k<4;++k)
+                    if ((v.weights>>(8*k))&255)
+                        used[((k<2 ? v.joints01 : v.joints23)>>(16*(k&1)))&65535]=1;
+            for (uint32 j=0;j<bones;++j)
+                if (used[j]) binding.joints.push_back(uint16(j));
+        }
+        Write(binding,obj,skin);
+        draws.emplace(uintptr_t(obj.m_pRenderNode),std::move(binding));
+    }
+
+    void Update(CRenderView& view)
+    {
+        ++tick;
+        uint32 found = 0, unknown = 0, replacements = 0;
+        for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})
+        for (const auto& item : view.GetRenderItems(list))
+        {
+            if (!(item.nBatchFlags & FB_COMPILED_OBJECT) || !item.pCompiledObject || !item.pElem ||
+                item.pElem->mfGetType()!=eDATA_Mesh) continue;
+            const auto* obj = item.pCompiledObject->m_pRO;
+            if (!obj || !Dynamic(*obj) || (obj->m_ObjFlags & FOB_NEAREST)) continue;
+            const auto& el = *static_cast<const CREMesh*>(item.pElem);
+            const auto* skin = Pose(*obj);
+            auto range = draws.equal_range(uintptr_t(obj->m_pRenderNode));
+            Binding* match = nullptr;
+            float best=FLT_MAX;
+            for (auto it=range.first; it!=range.second; ++it)
+            {
+                auto& b=it->second;
+                if (b.last==tick ||
+                    b.first!=uint32(el.m_nFirstIndexId) || b.count!=uint32(el.m_nNumIndices) ||
+                    b.bones!=(skin ? skin->nNumBones : 0)) continue;
+                // Render meshes may alternate between skinning buffers. Prefer an exact
+                // match. Fall back only within the same node, material and index range.
+                const bool sameMesh=b.mesh==uintptr_t(el.m_pRenderMesh);
+                if (!sameMesh && (!b.node || b.material!=uintptr_t(obj->m_pCurrMaterial))) continue;
+                const auto* rows = geometry.palette.data()+b.offset;
+                const Vec3 delta = obj->GetMatrix().GetTranslation()-origin-Vec3(rows[0].w,rows[1].w,rows[2].w);
+                float cost = delta.GetLengthSquared() + (sameMesh ? 0.f : 1.e5f);
+                if (cost<best || (match && cost==best && b.offset<match->offset)) {match=&b;best=cost;}
+            }
+            if (!match) ++unknown;
+            if (match)
+            {
+                match->last=tick;
+                Write(*match,*obj,skin);
+                if (match->mesh!=uintptr_t(el.m_pRenderMesh)) ++replacements;
+                ++found;
+            }
+        }
+        missing=int(draws.size()-found);
+        // A changing visibility set is normal while moving. Keep the
+        // last valid transforms for indirect rays. Only refresh topology
+        // when the new set persists at a stationary viewpoint.
+        const auto& camera = view.GetCamera(CCamera::eEye_Left);
+        const Vec3 eye = camera.GetPosition(), dir = camera.GetMatrix().GetColumn1();
+        const bool steady = (eye-lastEye).GetLengthSquared()<1.e-8f &&
+                            (dir-lastDir).GetLengthSquared()<1.e-9f;
+        lastEye = eye;
+        lastDir = dir;
+        missingFrames = steady && (unknown || missing) ? missingFrames+1 : 0;
+        if (ptStats && (tick==1 || tick%120==0))
+        {
+            unsigned lostSkin = 0;
+            for (const auto& p : draws)
+                if (p.second.last!=tick && p.second.bones) ++lostSkin;
+            CryLogAlways("[PathTracingLive] Poses %u matched %u unseen %u unbound %u buffers %u",tick,found,lostSkin,unknown,replacements);
+        }
+    }
+};
 
 namespace
 {
@@ -129,6 +268,7 @@ struct MeshRead
 struct Snapshot
 {
     Scene scene;
+    SLivePathState* live = nullptr;
     Vec3 eye;
     std::unordered_map<IRenderShaderResources*, uint32> resources;
     struct Chunk { uint32 vertex, count, material; const CREMesh* mesh; };
@@ -251,7 +391,8 @@ struct Snapshot
 
         const int first = element.m_nFirstIndexId, count = element.m_nNumIndices;
         if (first < 0 || count < 3 || first > rm->_GetNumInds() || count > rm->_GetNumInds()-first) return false;
-        const auto* skin = (obj->m_ObjFlags & FOB_SKINNED) ? obj->GetObjData()->m_pSkinningData : nullptr;
+        const bool dynamic = live && SLivePathState::Dynamic(*obj);
+        const auto* skin = dynamic ? SLivePathState::Pose(*obj) : (obj->m_ObjFlags & FOB_SKINNED) ? obj->GetObjData()->m_pSkinningData : nullptr;
         const auto projection = ground.find(rm->_GetVertexContainer());
         const uint32 material = projection == ground.end() ? MaterialIndex(compiled.m_shaderItem) : projection->second.material;
         const Matrix34& transform = obj->GetMatrix();
@@ -262,6 +403,7 @@ struct Snapshot
         const auto format = data.vertices._GetVertexFormat();
         const uint32 base = uint32(scene.vertices.size());
         const size_t start = scene.triangles.size();
+        std::vector<LiveVertex> bindings;
         std::vector<uint32> remap(n, ~0u);
         for (int i = first; i+2 < first+count; i += 3)
         {
@@ -281,9 +423,27 @@ struct Snapshot
                         scene.triangles.resize(start);
                         return false;
                     }
-                    if (data.weights && data.skinStride >= sizeof(SVF_W4B_I4S))
+                    if (dynamic)
+                    {
+                        LiveVertex bind{};
+                        bind.position = PackVector(p);
+                        bind.palette = uint32(live->geometry.palette.size());
+                        if (data.weights && data.skinStride >= sizeof(SVF_W4B_I4S))
+                        {
+                            const auto& w = *reinterpret_cast<const SVF_W4B_I4S*>(data.weights+size_t(v)*data.skinStride);
+                            for (unsigned j=0; j<4; ++j)
+                            {
+                                const uint32 id = w.indices[j];
+                                if (!skin || id>=skin->nNumBones || (skin->pRemapTable && skin->pRemapTable[id]>=MAX_JOINT_AMOUNT)) continue;
+                                bind.weights |= uint32(w.weights.bcolor[j]) << (8*j);
+                                (j<2 ? bind.joints01 : bind.joints23) |= id << (16*(j&1));
+                            }
+                        }
+                        bindings.push_back(bind);
+                    }
+                    else if (data.weights && data.skinStride >= sizeof(SVF_W4B_I4S))
                         p = SkinPosition(*skin, *reinterpret_cast<const SVF_W4B_I4S*>(data.weights+size_t(v)*data.skinStride), p);
-                    const Vec3 world = transform.TransformPoint(p) - eye;
+                    const Vec3 world = dynamic ? p : transform.TransformPoint(p) - eye;
                     remap[v] = uint32(scene.vertices.size());
                     scene.vertices.push_back({PackVector(world), {}, uv.x, uv.y});
                 }
@@ -311,6 +471,20 @@ struct Snapshot
         // Only merge exact copies of an opaque chunk after posing. A common
         // bind mesh or a shared root transform is not sufficient.
         const Material& m = scene.materials[material];
+        if (dynamic)
+        {
+            if (scene.triangles.size()==start)
+            {
+                scene.vertices.resize(base);
+                return false;
+            }
+            for (size_t v=0; v<bindings.size(); ++v)
+                bindings[v].normal = scene.vertices[base+v].normal;
+            live->geometry.bind.insert(live->geometry.bind.end(),bindings.begin(),bindings.end());
+            live->Add(element,*obj,bindings);
+            if (data.weights) ++skinned;
+            return true;
+        }
         if (format != EDefaultInputLayouts::P2S_N4B_C4B_T1F && m.opacity >= 1.f && !m.cutoff && m.surface == Surface::Opaque && scene.vertices.size() > base)
         {
             const uint32 vertices = uint32(scene.vertices.size()) - base;
@@ -406,19 +580,28 @@ struct Snapshot
         }
         // Use the primary submitted lists only. Depth, shadow, highlight and
         // terrain layer passes contain duplicates of the same triangles.
-        for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})
+        for (int pass=0; pass<(live ? 2 : 1); ++pass)
         {
-            for (const auto& item : view.GetRenderItems(list))
+            if (pass) live->geometry.staticTriangles=uint32(scene.triangles.size());
+            for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})
             {
-                if (!item.pElem || item.pElem->mfGetType() != eDATA_Mesh) continue;
-                if (!(item.nBatchFlags & FB_COMPILED_OBJECT) || !item.pCompiledObject ||
-                    !AddMesh(*static_cast<CREMesh*>(item.pElem), *item.pCompiledObject))
-                    ++skipped;
-                if (scene.triangles.size() > 12000000 || scene.vertices.size() > 12000000)
+                for (const auto& item : view.GetRenderItems(list))
                 {
-                    CryLogAlways("[PathTracing] View exceeds the still preview budget (%u triangles, %u vertices, %u terrain, %u skinned). Retaining raster.",
-                                 unsigned(scene.triangles.size()), unsigned(scene.vertices.size()), terrain, skinned);
-                    return false;
+                    if (!item.pElem || item.pElem->mfGetType() != eDATA_Mesh) continue;
+                    if (live)
+                    {
+                        const auto* ro = (item.nBatchFlags & FB_COMPILED_OBJECT) && item.pCompiledObject ? item.pCompiledObject->m_pRO : nullptr;
+                        if (int(ro && SLivePathState::Dynamic(*ro))!=pass) continue;
+                    }
+                    if (!(item.nBatchFlags & FB_COMPILED_OBJECT) || !item.pCompiledObject ||
+                        !AddMesh(*static_cast<CREMesh*>(item.pElem), *item.pCompiledObject))
+                        ++skipped;
+                    if (scene.triangles.size() > 12000000 || scene.vertices.size() > 12000000)
+                    {
+                        CryLogAlways("[PathTracing] View exceeds the still preview budget (%u triangles, %u vertices, %u terrain, %u skinned). Retaining raster.",
+                                     unsigned(scene.triangles.size()), unsigned(scene.vertices.size()), terrain, skinned);
+                        return false;
+                    }
                 }
             }
         }
@@ -432,6 +615,7 @@ struct Snapshot
 
 bool CPathTracingStage::Retire()
 {
+    m_live.reset();
     m_texture = nullptr;
     m_image = {};
     if (m_tracer)
@@ -447,11 +631,11 @@ bool CPathTracingStage::Retire()
 CTexture* CPathTracingStage::Execute(CRenderView& view)
 {
     using namespace CryPathTracing;
-    if (ptMode <= 0 || ptMode > 4)
+    if (ptMode <= 0 || ptMode > 5)
     {
         if (m_mode) CryLogAlways("[PathTracing] Off. Raster restored.");
         m_mode = 0;
-        if (m_tracer) Retire();
+        if (m_tracer || m_live) Retire();
         return nullptr;
     }
     if (view.GetType() != IRenderView::eViewType_Default || !view.GetRenderOutput() ||
@@ -464,6 +648,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
     const Matrix34& tm = cam.GetMatrix();
     const uint32 width = clamp_tpl(ptWidth > 0 ? ptWidth : int(size.x), 64, 4096);
     const uint32 height = clamp_tpl(uint32((uint64(width)*size.y + size.x/2)/size.x), 1u, 4096u);
+    if (ptMode==5) return ExecuteLive(view,cam,width,height);
     const uint32 samples = clamp_tpl(ptSamples, 1, 4096), bounces = clamp_tpl(ptBounces, 1, 24);
     const uint32 level = levelRevision.load();
     const int exposure = clamp_tpl(ptExposure, -160, 160);
@@ -552,23 +737,11 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
     }
     if (previous != m_image.samples)
     {
-        if (!m_texture)
+        if (!UploadFilm(width,height))
         {
-            static uint32 serial = 0;
-            CryFixedStringT<64> name;
-            name.Format("$PathTracingFilm_%u", ++serial);
-            m_texture.Assign_NoAddRef(CTexture::GetOrCreate2DTexture(name.c_str(), width, height, 1,
-                FT_DONT_STREAM | FT_NOMIPS, m_image.rgba.data(), eTF_R8G8B8A8));
-            if (!m_texture || !m_texture->GetDevTexture())
-            {
-                m_failed = true;
-                Retire();
-                CryLogAlways("[PathTracing] Film allocation failed. Retaining raster.");
-                return nullptr;
-            }
+            Retire();
+            return nullptr;
         }
-        else
-            m_texture->UpdateTextureRegion(m_image.rgba.data(), 0, 0, 0, width, height, 1, eTF_R8G8B8A8);
         CryLogAlways("[PathTracing] Display %u/%u spp", m_image.samples, samples);
     }
     // Statistics are published after the last film and private queue teardown.
@@ -580,5 +753,104 @@ CTexture* CPathTracingStage::Execute(CRenderView& view)
                      stats.adapter, stats.vendor, stats.device, stats.dispatches, stats.buildMs, stats.traceMs, stats.result);
         m_reported = true;
     }
+    return m_texture.get();
+}
+
+bool CPathTracingStage::UploadFilm(uint32 width, uint32 height)
+{
+    if (!m_texture)
+    {
+        static uint32 serial = 0;
+        CryFixedStringT<64> name;
+        name.Format("$PathTracingFilm_%u", ++serial);
+        m_texture.Assign_NoAddRef(CTexture::GetOrCreate2DTexture(name.c_str(), width, height, 1,
+            FT_DONT_STREAM | FT_NOMIPS, m_image.rgba.data(), eTF_R8G8B8A8));
+        if (!m_texture || !m_texture->GetDevTexture())
+        {
+            m_failed = true;
+            CryLogAlways("[PathTracing] Film allocation failed. Retaining raster.");
+            return false;
+        }
+    }
+    else
+        m_texture->UpdateTextureRegion(m_image.rgba.data(), 0, 0, 0, width, height, 1, eTF_R8G8B8A8);
+    return true;
+}
+
+CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, uint32 width, uint32 height)
+{
+    using namespace CryPathTracing;
+    const uint32 spp = clamp_tpl(ptLiveSamples,1,4);
+    const uint32 bounces = clamp_tpl(ptBounces,1,8);
+    const uint32 level = levelRevision.load();
+    const auto& m = cam.GetMatrix();
+    // A snapshot only contains submitted geometry. Large view changes
+    // recapture coverage, normal camera motion just moves the ray origin.
+    const bool coverage = m_live && ((cam.GetPosition()-m_live->origin).GetLengthSquared()>16.f ||
+        (m.GetColumn1()|m_live->direction)<.85f || m_live->missingFrames>=30);
+    if (m_mode!=5 || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
+        m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage)
+    {
+        m_retiring = !Retire();
+        m_mode=5;
+        m_width=width;
+        m_height=height;
+        m_refresh=ptRefresh;
+        m_level=level;
+        m_samples=spp;
+        m_bounces=bounces;
+        m_exposure=ptExposure;
+        m_stationary=0;
+        m_failed=false;
+    }
+    if (m_failed) return nullptr;
+    if (m_retiring)
+    {
+        m_retiring = !Retire();
+        return nullptr;
+    }
+    if (!m_live)
+    {
+        // Do not require a stationary view. Allow render items to populate at level start.
+        if (++m_stationary<9) return nullptr;
+        auto live = std::make_shared<SLivePathState>();
+        live->session = CreateRealtimePathTracer();
+        live->origin = cam.GetPosition();
+        live->direction = m.GetColumn1();
+        Settings cfg;
+        cfg.width=width; cfg.height=height;
+        cfg.samples=spp; cfg.bounces=bounces;
+        cfg.exposure = clamp_tpl(ptExposure,-160,160)*.1f;
+        Snapshot shot;
+        shot.live = live.get();
+        if (!live->session || !shot.Capture(view,cfg) || !live->session->Open(shot.scene,live->geometry,cfg))
+        {
+            CryLogAlways("[PathTracingLive] Vulkan initialization failed (%d). Retaining raster.",
+                         live->session ? live->session->Stats().device.result : -1);
+            m_failed=true;
+            return nullptr;
+        }
+        CryLogAlways("[PathTracingLive] Open %s, %ux%u, %u spp, %u bounces, %.2f EV, %u static triangles, %u dynamic triangles, %u poses",
+            live->session->Stats().device.adapter,width,height,spp,bounces,cfg.exposure,
+            live->geometry.staticTriangles,uint32(shot.scene.triangles.size())-live->geometry.staticTriangles,uint32(live->draws.size()));
+        std::vector<LiveVertex>().swap(live->geometry.bind);
+        m_live = std::move(live);
+    }
+    else m_live->Update(view);
+
+    Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
+                  PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
+    if (!m_live->session->Render(camera,m_live->geometry.palette,ptDenoise!=0,m_image) || !UploadFilm(width,height))
+    {
+        CryLogAlways("[PathTracingLive] Frame failed (%d). Retaining raster.",m_live->session->Stats().device.result);
+        m_failed = true;
+        Retire();
+        return nullptr;
+    }
+    const LiveStats& s = m_live->session->Stats();
+    if (s.frame==1 || (ptStats>0 && s.frame%uint32(ptStats)==0))
+        CryLogAlways("[PathTracingLive] Frame %u builds %u refits %u resets %u missing %d filter %d GPU %.5f %.5f %.5f eye %.5f %.5f %.5f",
+            s.frame,s.builds,s.refits,s.resets,m_live->missing,ptDenoise,s.structureMs,s.traceMs,s.filterMs,
+            cam.GetPosition().x,cam.GetPosition().y,cam.GetPosition().z);
     return m_texture.get();
 }

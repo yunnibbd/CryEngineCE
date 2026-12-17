@@ -1,5 +1,6 @@
 // Portable CPU implementation. No D3D device, renderer globals or engine allocations.
 #include <CryRenderer/IPathTracer.h>
+#include <CryRenderer/IRealtimePathTracer.h>
 #ifdef CRY_PATH_TRACING_DXR
 #include "DxrBackend.h"
 #endif
@@ -796,6 +797,9 @@ struct Renderer final : IPathTracer
 };
 } // namespace
 
+#ifndef CRY_PATH_TRACING_VULKAN
+std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer() { return {}; }
+#endif
 std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend, const uint8_t* vulkanUuid)
 {
     return std::make_unique<Renderer>(backend, vulkanUuid);
