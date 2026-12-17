@@ -44,6 +44,8 @@ class LiveSession final : public IRealtimePathTracer
     std::vector<Float4> pose;
     GpuData::Constants previous{};
     Buffer *palette = nullptr, *oldView = nullptr, *film = nullptr, *readback = nullptr;
+    ISharedFilm* shared = nullptr;
+    Size filmStride = 0;
     bool active = false, filtered = false, attempted = false, pending = false;
     std::vector<Buffer*> staging;
 
@@ -73,8 +75,74 @@ class LiveSession final : public IRealtimePathTracer
         return &b;
     }
 
+#ifdef _WIN32
+    bool ExportFilm(Size bytes)
+    {
+        if (!gpu.canExport || !shared) return false;
+        auto getMemory = reinterpret_cast<PFN_vkGetMemoryWin32HandleKHR>(
+            gpu.vkGetDeviceProcAddr(gpu.device,"vkGetMemoryWin32HandleKHR"));
+        auto getSignal = reinterpret_cast<PFN_vkGetSemaphoreWin32HandleKHR>(
+            gpu.vkGetDeviceProcAddr(gpu.device,"vkGetSemaphoreWin32HandleKHR"));
+        if (!getMemory || !getSignal) return false;
+        struct Handles : ISharedFilm::Export
+        {
+            Handles() : Export{} {}
+            ~Handles()
+            {
+                for (auto h : ready) if (h) CloseHandle(h);
+                if (memory) CloseHandle(memory);
+            }
+        } handles;
+        std::memcpy(handles.device,stats.device.uuid,VK_UUID_SIZE);
+        std::memcpy(handles.driver,gpu.driver,VK_UUID_SIZE);
+        // A separate, aligned byte range per slot. Both devices use matching
+        // ownership barriers on precisely that range, even at odd resolutions.
+        handles.stride = filmStride = (bytes+255) & ~Size(255);
+        auto& buffer = gpu.Allocate(filmStride*ISharedFilm::Slots,Storage|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,Local,0,&handles);
+        VkMemoryGetWin32HandleInfoKHR mi{VK_STRUCTURE_TYPE_MEMORY_GET_WIN32_HANDLE_INFO_KHR};
+        mi.memory = buffer.memory;
+        mi.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        Check(getMemory(gpu.device,&mi,&handles.memory));
+        VkExportSemaphoreCreateInfo external{VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO};
+        external.handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        VkSemaphoreCreateInfo ci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,&external};
+        for (U i=0;i<ISharedFilm::Slots;++i)
+        {
+            Check(gpu.vkCreateSemaphore(gpu.device,&ci,nullptr,&gpu.ready[i]));
+            VkSemaphoreGetWin32HandleInfoKHR si{VK_STRUCTURE_TYPE_SEMAPHORE_GET_WIN32_HANDLE_INFO_KHR};
+            si.semaphore = gpu.ready[i];
+            si.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+            Check(getSignal(gpu.device,&si,&handles.ready[i]));
+        }
+        if (!shared->Import(handles)) return false;
+        film = &buffer;
+        stats.sharedOutput = stats.directOutput = true;
+        return true;
+    }
+#endif
+
     void Output(Size bytes)
     {
+#ifdef _WIN32
+        if (shared)
+        {
+            const auto prior = gpu.buffers.size();
+            try { if (ExportFilm(bytes)) return; }
+            catch (VkResult e) { if (e == VK_ERROR_DEVICE_LOST) throw; }
+            // Optional interop can fail on a different adapter, driver or
+            // Wine configuration. Roll back the tentative ring before mapping.
+            if (gpu.buffers.size()>prior)
+            {
+                const auto& buf = gpu.buffers.back();
+                if (buf.handle) gpu.vkDestroyBuffer(gpu.device,buf.handle,nullptr);
+                if (buf.memory) gpu.vkFreeMemory(gpu.device,buf.memory,nullptr);
+                gpu.buffers.pop_back();
+            }
+            for (auto& sem : gpu.ready)
+                if (sem) {gpu.vkDestroySemaphore(gpu.device,sem,nullptr); sem = VK_NULL_HANDLE;}
+        }
+#endif
+        shared = nullptr;
         // Direct stores to host pages are costly across PCIe. On discrete
         // cards write locally, then transfer the entire film in one copy.
         if (gpu.integrated)
@@ -315,9 +383,13 @@ class LiveSession final : public IRealtimePathTracer
         Output(n*4);
         gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,&lights,&bind,palette,oldView,
                             &scratch(Size(k.dynamicCount)*16),&scratch(n*16),&scratch(n*16),&scratch(n*16),
-                            &scratch(n*2*36),film},sizeof(k));
+                            &scratch(n*2*32),film},sizeof(k));
         gpu.CreateCompute(g_PathTracingSkin,"Skin",gpu.skinPipeline);
-        gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline);
+        const VkBool32 simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
+        {
+            return !m.width || (m.linearColour && !(m.width & (m.width-1)) && !(m.height & (m.height-1)));
+        });
+        gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&simpleMaps);
         gpu.CreateCompute(g_PathTracingResolve,"Resolve",gpu.filterPipeline);
         // Build the first BVH from posed vertices. At bind pose all actors
         // overlap at the origin, so refitting that partition would make a
@@ -361,6 +433,20 @@ class LiveSession final : public IRealtimePathTracer
         return false;
     }
 
+    void TransferFilm(U slot, bool acquire)
+    {
+        VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+        barrier.buffer = film->handle;
+        barrier.offset = slot*filmStride;
+        barrier.size = filmStride;
+        barrier.srcQueueFamilyIndex = acquire ? VK_QUEUE_FAMILY_EXTERNAL : gpu.queueFamily;
+        barrier.dstQueueFamilyIndex = acquire ? gpu.queueFamily : VK_QUEUE_FAMILY_EXTERNAL;
+        barrier.srcAccessMask = acquire ? 0 : VK_ACCESS_SHADER_WRITE_BIT;
+        barrier.dstAccessMask = acquire ? VK_ACCESS_SHADER_WRITE_BIT : 0;
+        gpu.vkCmdPipelineBarrier(gpu.cmd,acquire ? VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT : CS,
+            acquire ? CS : VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,0,0,nullptr,1,&barrier,0,nullptr);
+    }
+
     void Frame(const Camera& camera,const std::vector<Float4>& next,bool denoise)
     {
         if (next.size()!=pose.size()) throw VK_ERROR_UNKNOWN;
@@ -376,6 +462,8 @@ class LiveSession final : public IRealtimePathTracer
         k.indirect = lighting.indirect;
         k.view.pass = settings.samples;
         k.frame = stats.frame;
+        const U slot = k.frame % ISharedFilm::Slots;
+        if (shared && k.frame>=ISharedFilm::Slots && !shared->Recycle(slot)) throw VK_ERROR_UNKNOWN;
         if (stats.frame) stats.structureMs = 0;
         gpu.Begin(5);
         Update(next);
@@ -391,21 +479,32 @@ class LiveSession final : public IRealtimePathTracer
         std::memcpy(oldView->mapped,&previous,64);
         const Float4 filter{lighting.history,lighting.motionHistory,lighting.denoise,lighting.detail};
         std::memcpy(static_cast<uint8_t*>(oldView->mapped)+64,&filter,sizeof(filter));
-        const U x = (settings.width+7)/8, y = (settings.height+7)/8;
-        Dispatch(gpu.pipeline,x,y);
+        const U groupsX = (settings.width+7)/8;
+        Dispatch(gpu.pipeline,groupsX,(settings.height+3)/4); // LiveTrace 8x4
         gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT);
         gpu.Mark(2);
-        Dispatch(gpu.filterPipeline,x,y);
-        gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS|VK_PIPELINE_STAGE_HOST_BIT|Transfer,
-                    VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_HOST_READ_BIT|VK_ACCESS_TRANSFER_READ_BIT);
+        if (shared)
+        {
+            if (k.frame>=ISharedFilm::Slots) TransferFilm(slot,true);
+            k.view.firstRow = U(slot*filmStride/4);
+        }
+        Dispatch(gpu.filterPipeline,groupsX,(settings.height+7)/8); // Resolve 8x8
+        if (shared)
+        {
+            TransferFilm(slot,false);
+            gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT);
+        }
+        else
+            gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS|VK_PIPELINE_STAGE_HOST_BIT|Transfer,
+                        VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_HOST_READ_BIT|VK_ACCESS_TRANSFER_READ_BIT);
         gpu.Mark(3);
-        if (film != readback)
+        if (!shared && film != readback)
         {
             VkBufferCopy copy{0,0,Size(settings.width)*settings.height*4};
             gpu.vkCmdCopyBuffer(gpu.cmd,film->handle,readback->handle,1,&copy);
             gpu.Barrier(Transfer,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_HOST_BIT,VK_ACCESS_HOST_READ_BIT);
         }
-        gpu.Enqueue(true);
+        gpu.Enqueue(true,shared ? gpu.ready[slot] : VK_NULL_HANDLE);
         previous = k.view;
         environmentChanged = false;
         filtered = denoise;
@@ -432,7 +531,8 @@ public:
         }
     }
 
-    bool Open(const Scene& scene, const LiveGeometry& live, const Settings& cfg, const uint8_t* uuid) override
+    bool Open(const Scene& scene, const LiveGeometry& live, const Settings& cfg, const uint8_t* uuid,
+              ISharedFilm* target) override
     {
         if (attempted || !cfg.width || !cfg.height || cfg.width>4096 || cfg.height>4096 ||
             !cfg.samples || cfg.samples>4 || !cfg.bounces || cfg.bounces>8 ||
@@ -445,7 +545,8 @@ public:
         attempted = true;
         try
         {
-            if (!gpu.Select(uuid,stats.device)) return false;
+            if (!gpu.Select(uuid,stats.device,target!=nullptr)) return false;
+            shared = target;
             settings = cfg;
             environment.sky = scene.sky;
             environment.lights = scene.lights;
@@ -469,24 +570,27 @@ public:
         return false;
     }
 
-    const uint8_t* WaitForFilm() override
+    bool FinishFrame(const uint8_t*& pixels) override
     {
-        if (!active || !pending) return nullptr;
+        pixels = nullptr;
+        if (!active || !pending) return false;
         try
         {
             gpu.Finish(&stats);
             pending = false;
             ++stats.frame;
-            return static_cast<const uint8_t*>(readback->mapped);
+            if (!shared) pixels = static_cast<const uint8_t*>(readback->mapped);
+            return true;
         }
         catch (VkResult e) { stats.device.result = e; }
         catch (...) { stats.device.result = VK_ERROR_UNKNOWN; }
         active = false;
-        return nullptr;
+        return false;
     }
 
     bool Render(const Camera& camera,const std::vector<Float4>& next,bool denoise,Image& out) override
     {
+        if (shared) return false;
         const auto* pixels = RenderMapped(camera,next,denoise);
         if (!pixels) return false;
         out.rgba.assign(pixels,pixels+size_t(settings.width)*settings.height*4);

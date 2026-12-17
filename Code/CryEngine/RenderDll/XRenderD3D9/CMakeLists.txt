@@ -637,6 +637,7 @@ if(TARGET CryRenderPathTracing)
 		SOURCE_GROUP "Graphics Pipeline"
 			"GraphicsPipeline/PathTracingStage.h"
 			"GraphicsPipeline/PathTracingStage.cpp"
+			"GraphicsPipeline/SharedPathFilm.inl"
 	)
 endif()
 

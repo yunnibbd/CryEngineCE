@@ -9,10 +9,17 @@
 #include <CryRenderer/RenderElements/CREMesh.h>
 #include <atomic>
 #include <unordered_map>
+#if CRY_PLATFORM_WINDOWS && defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN >= 11
+#define CRY_LIVE_SHARED_FILM 1
+#include "SharedPathFilm.inl"
+#endif
 
 namespace
 {
 int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples, ptDenoise, ptStats;
+#ifdef CRY_LIVE_SHARED_FILM
+int ptShareFilm;
+#endif
 CryPathTracing::LiveEnvironment ptEnvironment;
 std::atomic<uint32> levelRevision{0};
 }
@@ -23,6 +30,9 @@ void CPathTracingStage::RegisterCVars()
     REGISTER_CVAR3("r_PathTracingLiveSamples", ptLiveSamples, 1, VF_NULL, "Fresh samples per live frame (1-4).");
     REGISTER_CVAR3("r_PathTracingDenoise", ptDenoise, 1, VF_NULL, "Live Vulkan temporal reprojection and edge-aware spatial filter.");
     REGISTER_CVAR3("r_PathTracingLiveStats", ptStats, 0, VF_NULL, "Live frame logging interval (0 off). GPU ms: AS, rays, resolve and copy.");
+#ifdef CRY_LIVE_SHARED_FILM
+    REGISTER_CVAR3("r_PathTracingShareFilm", ptShareFilm, 1, VF_NULL, "Share live output on compatible Vulkan adapters. Toggle before capture or change r_PathTracingRefresh.");
+#endif
     REGISTER_CVAR3("r_PathTracingWidth", ptWidth, 640, VF_NULL, "Preview width in pixels. Zero uses the viewport width.");
     REGISTER_CVAR3("r_PathTracingSamples", ptSamples, 16, VF_NULL, "Samples per pixel (1-4096).");
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
@@ -50,6 +60,9 @@ struct SLivePathState
         uint32 first, count, bones, offset, last;
         std::vector<uint16> joints;
     };
+#ifdef CRY_LIVE_SHARED_FILM
+    std::unique_ptr<CSharedPathFilm> sharedFilm;
+#endif
     std::unique_ptr<CryPathTracing::IRealtimePathTracer> session;
     CryPathTracing::LiveGeometry geometry;
     Vec3 origin = Vec3(ZERO), direction = Vec3(ZERO);
@@ -57,7 +70,23 @@ struct SLivePathState
     Vec3 lastEye = Vec3(ZERO), lastDir = Vec3(ZERO);
     uint32 tick = 0, missingFrames = 0;
     int missing = 0;
-    bool submitted = false;
+    enum class Phase { Idle, Submitted, Composited };
+    Phase phase = Phase::Idle;
+    Vec3 submittedEye = Vec3(ZERO);
+    int submittedFilter = 0;
+
+    bool Complete(const uint8*& pixels)
+    {
+        if (!session->FinishFrame(pixels)) return false;
+        phase = Phase::Idle;
+        const CryPathTracing::LiveStats& s = session->Stats();
+        if (s.frame==1 || (ptStats>0 && s.frame%uint32(ptStats)==0))
+            CryLogAlways("[PathTracingLive] Frame %u builds %u refits %u resets %u missing %d filter %d GPU %.5f %.5f %.5f eye %.5f %.5f %.5f dirty %u/%u tris %u upload %u direct %u copy %.5f wait %.5f",
+                s.frame,s.builds,s.refits,s.resets,missing,submittedFilter,s.structureMs,s.traceMs,s.filterMs,
+                submittedEye.x,submittedEye.y,submittedEye.z,
+                s.dirtyParts,s.parts,s.updatedTriangles,s.paletteBytes,unsigned(s.directOutput),s.copyMs,s.waitMs);
+        return true;
+    }
     uintptr_t lastNode = 0;
     bool lastSkinned = false;
 
@@ -810,7 +839,7 @@ bool CPathTracingStage::UploadFilm(uint32 width, uint32 height, const uint8* pix
             return false;
         }
     }
-    else
+    else if (pixels)
         m_texture->UpdateTextureRegion(pixels, 0, 0, 0, width, height, 1, eTF_R8G8B8A8);
     return true;
 }
@@ -825,7 +854,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     // A snapshot only contains submitted geometry. Large view changes
     // recapture coverage, normal camera motion just moves the ray origin.
     const bool coverage = m_live && ((cam.GetPosition()-m_live->origin).GetLengthSquared()>16.f ||
-        (m.GetColumn1()|m_live->direction)<.85f || (!m_live->submitted && m_live->missingFrames>=30));
+        (m.GetColumn1()|m_live->direction)<.85f || (m_live->phase!=SLivePathState::Phase::Submitted && m_live->missingFrames>=30));
     if (m_mode!=5 || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
         m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage)
     {
@@ -862,7 +891,15 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         cfg.exposure = clamp_tpl(ptExposure,-160,160)*.1f;
         Snapshot shot;
         shot.live = live.get();
-        if (!live->session || !shot.Capture(view,cfg) || !live->session->Open(shot.scene,live->geometry,cfg))
+        ISharedFilm* output = nullptr;
+#ifdef CRY_LIVE_SHARED_FILM
+        if (ptShareFilm)
+        {
+            live->sharedFilm = std::make_unique<CSharedPathFilm>();
+            output = live->sharedFilm.get();
+        }
+#endif
+        if (!live->session || !shot.Capture(view,cfg) || !live->session->Open(shot.scene,live->geometry,cfg,nullptr,output))
         {
             CryLogAlways("[PathTracingLive] Vulkan initialization failed (%d). Retaining raster.",
                          live->session ? live->session->Stats().device.result : -1);
@@ -873,35 +910,52 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             live->session->Stats().device.adapter,width,height,spp,bounces,cfg.exposure,
             live->geometry.staticTriangles,uint32(shot.scene.triangles.size())-live->geometry.staticTriangles,uint32(live->draws.size()));
         const auto& stats = live->session->Stats();
+#ifdef CRY_LIVE_SHARED_FILM
+        if (!stats.sharedOutput) live->sharedFilm.reset();
+#endif
+        CryLogAlways("[PathTracingLive] Film %s",stats.sharedOutput ? "shared GPU" :
+                     stats.directOutput ? "mapped" : "readback");
         CryLogAlways("[PathTracingLive] Traversal %u opaque, %u alpha-tested, %u transmissive, %u dynamic partitions",
             unsigned(shot.scene.triangles.size())-stats.candidateTriangles-stats.transmissiveTriangles,
             stats.candidateTriangles,stats.transmissiveTriangles,stats.parts);
         std::vector<LiveVertex>().swap(live->geometry.bind);
         m_live = std::move(live);
     }
-    else if (!m_live->submitted) m_live->Update(view);
-    if (!m_live->submitted)
-    {
-        Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
-                      PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
-        m_live->session->SetEnvironment(ptEnvironment);
-        m_live->submitted = m_live->session->SubmitFrame(camera,m_live->geometry.palette,ptDenoise!=0);
-    }
-    if (submitOnly && m_live->submitted) return nullptr;
-    const auto* pixels = m_live->submitted ? m_live->session->WaitForFilm() : nullptr;
-    m_live->submitted = false;
-    if (!pixels || !UploadFilm(width,height,pixels))
+    using Phase = SLivePathState::Phase;
+    auto fail = [&]() -> CTexture*
     {
         CryLogAlways("[PathTracingLive] Frame failed (%d). Retaining raster.",m_live->session->Stats().device.result);
         m_failed = true;
         Retire();
         return nullptr;
+    };
+    const uint8* pixels = nullptr;
+    // The graphics queue waits on the producer semaphore. Reclaim our
+    // command pool and read its timestamps only when the NEXT frame needs
+    // them, keeping camera, pose and counters paired with the submitted frame.
+    if (m_live->phase==Phase::Composited && !m_live->Complete(pixels)) return fail();
+    if (m_live->phase==Phase::Idle)
+    {
+        if (m_live->session->Stats().frame) m_live->Update(view);
+        Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
+                      PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
+        m_live->session->SetEnvironment(ptEnvironment);
+        if (!m_live->session->SubmitFrame(camera,m_live->geometry.palette,ptDenoise!=0)) return fail();
+        m_live->submittedEye = cam.GetPosition();
+        m_live->submittedFilter = ptDenoise;
+        m_live->phase = Phase::Submitted;
     }
-    const LiveStats& s = m_live->session->Stats();
-    if (s.frame==1 || (ptStats>0 && s.frame%uint32(ptStats)==0))
-        CryLogAlways("[PathTracingLive] Frame %u builds %u refits %u resets %u missing %d filter %d GPU %.5f %.5f %.5f eye %.5f %.5f %.5f dirty %u/%u tris %u upload %u direct %u copy %.5f wait %.5f",
-            s.frame,s.builds,s.refits,s.resets,m_live->missing,ptDenoise,s.structureMs,s.traceMs,s.filterMs,
-            cam.GetPosition().x,cam.GetPosition().y,cam.GetPosition().z,
-            s.dirtyParts,s.parts,s.updatedTriangles,s.paletteBytes,unsigned(s.directOutput),s.copyMs,s.waitMs);
+    if (submitOnly) return nullptr;
+#ifdef CRY_LIVE_SHARED_FILM
+    const auto& stats = m_live->session->Stats();
+    if (stats.sharedOutput)
+    {
+        if (!m_texture && !UploadFilm(width,height,nullptr)) return fail();
+        m_live->sharedFilm->Copy(stats.frame%ISharedFilm::Slots,*m_texture,width,height);
+        m_live->phase = Phase::Composited;
+        return m_texture.get();
+    }
+#endif
+    if (!m_live->Complete(pixels) || !pixels || !UploadFilm(width,height,pixels)) return fail();
     return m_texture.get();
 }

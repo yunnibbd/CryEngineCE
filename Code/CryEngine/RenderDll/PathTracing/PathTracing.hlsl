@@ -26,13 +26,16 @@ struct ViewData
 #endif
 ConstantBuffer<ViewData> view : register(b0);
 #ifdef PT_LIVE
+// Specialize once per captured scene. Most renderer CPU copies are
+// linear power-of-two textures. Keep general wrapping for arbitrary inputs.
+[[vk::constant_id(0)]] const bool simpleMaps = false;
 [[vk::binding(0)]] RaytracingAccelerationStructure scene;
 [[vk::binding(1)]] RWStructuredBuffer<Vertex> vertices;
 [[vk::binding(2)]] StructuredBuffer<uint4> faces;
 [[vk::binding(3)]] StructuredBuffer<Material> materials;
 [[vk::binding(4)]] StructuredBuffer<uint> texels;
 [[vk::binding(5)]] StructuredBuffer<Light> lights;
-struct HitGuide { float3 normal, albedo, position; float distance; };
+struct HitGuide { float3 normal, albedo, position; float distance; uint surfaceTag; };
 [[vk::binding(9)]] RWStructuredBuffer<float4> previousPositions;
 #else
 RaytracingAccelerationStructure scene : register(t0);
@@ -75,10 +78,19 @@ float4 sampleMap(uint4 face, float2 uv, Material m)
     float4 result = 0;
     [unroll] for (uint k = 0; k < 4; ++k)
     {
-        uint2 xy = (base + uint2(k & 1, k >> 1)) % size;
+        uint2 q = base + uint2(k & 1, k >> 1);
+#ifdef PT_LIVE
+        uint2 xy = simpleMaps ? (q & (size-1)) : q % size;
+#else
+        uint2 xy = q % size;
+#endif
         uint bits = texels[m.offset + xy.x + xy.y * m.width];
         float4 c = float4((bits >> uint4(0,8,16,24)) & 255) / 255.0;
+#ifdef PT_LIVE
+        if (!simpleMaps && m.linearColour == 0)
+#else
         if (m.linearColour == 0)
+#endif
             c.rgb = pow(c.rgb, 2.2);
         result += c * ((k & 1) ? f.x : 1-f.x) * ((k & 2) ? f.y : 1-f.y);
     }
@@ -95,9 +107,9 @@ float opacityAt(uint4 face, float2 uv, Material m)
     uint2 size = uint2(m.width,m.height);
     float2 p = frac(st)*size - .5;
     uint2 lo = uint2(int2(floor(p))+int2(size));
-    lo -= uint2(lo>=size)*size;
+    lo = simpleMaps ? lo & (size-1) : lo-uint2(lo>=size)*size;
     uint2 hi = lo+1;
-    hi -= uint2(hi==size)*size;
+    hi = simpleMaps ? hi & (size-1) : hi-uint2(hi==size)*size;
     float2 f = frac(p);
     uint2 row = m.offset + uint2(lo.y,hi.y)*m.width;
     float2 top = uint2(texels[row.x+lo.x],texels[row.x+hi.x]) >> 24;
@@ -215,6 +227,7 @@ float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
         if (bounce == 0)
         {
+            guide.surfaceTag = 1+(f.w&63);
             guide.normal = n;
             guide.albedo = base;
             guide.distance = t;

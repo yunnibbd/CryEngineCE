@@ -158,6 +158,22 @@ _smart_ptr<CDevice> CInstance::CreateDevice(size_t physicalDeviceIndex)
 		}
 	}
 
+#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// Only the Win64 live ray-query compositor needs interop. Avoid enabling
+	// either optional extension on a renderer that cannot share the film.
+	const auto supports = [&](const char* name)
+	{
+		for (const auto& e : pDeviceInfo.implicitExtensions)
+			if (!strcmp(e.extensionName, name)) return true;
+		return false;
+	};
+	if (supports("VK_KHR_ray_query") && supports(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME)
+	    && supports(VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME))
+	{
+		extensions.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+		extensions.push_back(VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME);
+	}
+#endif
 	auto device = CDevice::Create(&pDeviceInfo, &allocationCallbacks, m_enabledPhysicalDeviceLayers, extensions);
 	Extensions::Init(device.get(), extensions);
 

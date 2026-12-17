@@ -1,4 +1,5 @@
-// Optional live Vulkan session. Only copied values cross the renderer boundary.
+// Optional live Vulkan session. Geometry and poses use copied values. A
+// supported compositor can also consume the output through ISharedFilm.
 #pragma once
 #include <CryRenderer/IPathTracer.h>
 #include <CryRenderer/PathTracingEnvironment.h>
@@ -30,22 +31,50 @@ struct LiveStats
     uint32_t frame = 0, builds = 0, refits = 0, resets = 0;
     uint32_t parts = 0, dirtyParts = 0, updatedTriangles = 0, paletteBytes = 0;
     uint32_t candidateTriangles = 0, transmissiveTriangles = 0;
-    bool directOutput = false;
+    bool directOutput = false, sharedOutput = false;
     double structureMs = 0, traceMs = 0, filterMs = 0;
     double copyMs = 0, waitMs = 0;
     VulkanStats device;
+};
+// Optional renderer-owned consumer. Borrow these opaque Win32 handles only
+// during Import. The consumer must outlive the session. One slot per in-flight
+// graphics frame prevents the producer overwriting an outstanding copy.
+struct ISharedFilm
+{
+    static constexpr uint32_t Slots = 3;
+    struct Export
+    {
+        uint8_t device[16], driver[16];
+        void* memory;
+        void* ready[Slots];
+        uint64_t allocationSize, stride;
+        uint32_t memoryType;
+    };
+    virtual ~ISharedFilm() = default;
+    virtual bool Import(const Export&) = 0;
+    virtual bool Recycle(uint32_t slot) = 0;
 };
 struct IRealtimePathTracer
 {
     virtual ~IRealtimePathTracer() = default;
     // Fixed topology and resolution for a session. GPU resources are owned
     // until destruction. The owner can release the input scene after Open.
-    virtual bool Open(const Scene&, const LiveGeometry&, const Settings&, const uint8_t* uuid = nullptr) = 0;
+    virtual bool Open(const Scene&, const LiveGeometry&, const Settings&, const uint8_t* uuid = nullptr,
+                      ISharedFilm* target = nullptr) = 0;
     virtual void SetEnvironment(const LiveEnvironment&) = 0;
     // One outstanding submission per session. Consume the current frame at
     // composition time, without displaying a frame from an older camera pose.
     virtual bool SubmitFrame(const Camera&, const std::vector<Float4>& palette, bool denoise) = 0;
-    virtual const uint8_t* WaitForFilm() = 0;
+    // A successful shared submission has no host pointer. On the graphics
+    // device wait on ready[Stats().frame % Slots] and copy that slot before
+    // FinishFrame increments the completed frame count. A private host film
+    // instead returns a borrowed pointer valid until the next submission.
+    virtual bool FinishFrame(const uint8_t*& pixels) = 0;
+    const uint8_t* WaitForFilm()
+    {
+        const uint8_t* pixels = nullptr;
+        return FinishFrame(pixels) ? pixels : nullptr;
+    }
     // Borrow a completed RGBA8 film until the next submission or destruction.
     const uint8_t* RenderMapped(const Camera& camera, const std::vector<Float4>& palette, bool denoise)
     {

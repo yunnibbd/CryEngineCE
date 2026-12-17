@@ -9,8 +9,8 @@ struct BindVertex
 struct History
 {
     float4 rgbCount;
-    float4 normalDistance;
-    uint albedo;
+    float depth;
+    uint normal, albedo, coverage; // 32 bytes including separate edge history
 };
 struct CameraData
 {
@@ -84,7 +84,9 @@ uint encodeBase(float3 c)
 }
 float3 decodeBase(uint c) { return ((c >> uint3(0,8,16)) & 255)/255.; }
 
-[numthreads(8,8,1)]
+// Keep a compact footprint for neighbouring primary and shadow rays.
+// Resolve still uses an 8x8 cooperative tile and its own dispatch shape.
+[numthreads(8,4,1)]
 void LiveTrace(uint3 tid : SV_DispatchThreadID)
 {
     if (tid.x>=view.width || tid.y>=view.height) return;
@@ -98,6 +100,17 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
         float2 jitter;
         jitter.x = random(rng);
         jitter.y = random(rng);
+        if (view.flags & 4)
+        {
+            // A per-pixel rotation of a stratified sequence keeps neighbouring
+            // silhouettes decorrelated without perturbing the bounce RNG.
+            // The first ray keeps its phase across all sample counts. Stride
+            // seven permutes the 16 strata for the other rays in this pixel.
+            uint phase = pixel*0x9e3779b9u;
+            uint t = (view.frame + (phase >> 28) + s*7u) & 15;
+            jitter = (float2(t,reversebits(t)>>28) + .5) / 16.;
+            jitter = frac(jitter + float2((phase>>8)&255,(phase>>16)&255)/256.);
+        }
         float2 delta = (float2(tid.xy)+jitter - .5*float2(view.width,view.height))*view.pixelScale;
         float3 d = normalize(view.forward + view.right*delta.x - view.up*delta.y);
         HitGuide hit;
@@ -105,7 +118,8 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
         if (!s) { first = hit; firstJitter = jitter-.5; }
         radiance += all(isfinite(sampleL)) ? max(0,sampleL) : 0;
     }
-    noisy[pixel] = float4(radiance/view.pass,1);
+    uint2 offset = uint2(saturate(firstJitter+.5)*255+.5);
+    noisy[pixel] = float4(radiance/view.pass,float(offset.x | (offset.y<<8)));
     guide[pixel] = float4(first.normal, first.distance);
     CameraData old = previous[0];
     float3 v = first.distance > 0 ? first.position-old.eye : first.position;
@@ -115,7 +129,7 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
     // Reproject pixel centres. Feeding the random ray offset back into
     // history causes a static texture to diffuse a little more every frame.
     reproject -= firstJitter;
-    motion[pixel] = float4(z>0 ? reproject : float2(-2,-2), first.distance>0 ? length(v) : 0, asfloat(encodeBase(first.albedo)));
+    motion[pixel] = float4(z>0 ? reproject : float2(-2,-2), first.distance>0 ? length(v) : 0, asfloat(encodeBase(first.albedo) | (first.surfaceTag<<24)));
 }
 
 // Cooperative tile including a two-pixel border. Share the demodulated
@@ -123,6 +137,15 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
 groupshared float4 tileGuide[144];
 groupshared float3 tileLight[144];
 groupshared uint tileBase[144];
+groupshared float2 tileOffset[144];
+
+uint packUnit(float3 value)
+{
+    uint3 q = uint3(saturate(value)*1023+.5);
+    return q.x | (q.y<<10) | (q.z<<20);
+}
+
+float3 unpackUnit(uint bits) { return ((bits >> uint3(0,10,20)) & 1023)/1023.; }
 
 float3 modulation(float3 base)
 {
@@ -152,7 +175,9 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             uint base = asuint(motion[id].w);
             tileGuide[i] = guide[id];
             tileBase[i] = base;
-            tileLight[i] = noisy[id].rgb / modulation(decodeBase(base));
+            float4 src = noisy[id];
+            tileLight[i] = src.rgb / modulation(decodeBase(base));
+            tileOffset[i] = float2(uint(src.w) & 255, uint(src.w) >> 8)/255. - .5;
         }
         // Includes inactive lanes in partially covered groups.
         GroupMemoryBarrierWithGroupSync();
@@ -173,6 +198,13 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         float slope = min(.048,view.pixelScale/max(.01,abs(dot(g.xyz,dir))));
         float3 avg = 0, mean = 0, m2 = 0;
         float total = 0;
+        float3 peak = 0;
+        float4 coverage = 0;
+        float mass = 0;
+        bool mixed = false;
+        float2 layers = float2(g.w,-g.w);
+        float nearest = g.w>0 ? g.w : 1.e20;
+        int2 foreground = 0;
         [unroll] for (int y=-2; y<=2; ++y)
         [unroll] for (int x=-2; x<=2; ++x)
         {
@@ -185,8 +217,45 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             // Measuring only illumination would reject thin texture details.
             float3 signal = s*modulation(other);
             mean += w*signal;
+            peak = max(peak,w*signal);
+            // Keep subpixel coverage out of the radiance history. Only
+            // adjacent samples from another depth layer can cross a silhouette.
+            if (abs(x)<=1 && abs(y)<=1)
+            {
+                float2 d = float2(x,y)+tileOffset[id];
+                float c = exp2(-5.8*dot(d,d));
+                // Thin cutouts and adjacent materials often share depth.
+                // Their coverage changes with primary jitter even if depth
+                // is stable. A small tag is only a hint for the AA filter.
+                mixed = mixed || ((code^tileBase[id])>>24)!=0 ||
+                        (g.w>0 && dot(g.xyz,tileGuide[id].xyz)<.72);
+                float depth = tileGuide[id].w;
+                if (depth>0 && depth<nearest)
+                {
+                    nearest = depth;
+                    foreground = int2(x,y);
+                }
+                layers = min(layers,float2(depth,-depth));
+                float gap = abs(tileGuide[id].w-g.w);
+                float layer = saturate((gap/max(.01,g.w)-.014-2*slope)*42);
+                coverage += float4(signal,1)*(c*layer);
+                mass += c;
+            }
             m2 += w*signal*signal;
             total += w;
+        }
+        // A bright neighbour should not turn into a five-pixel blotch.
+        // Bound the most influential tap against the remaining support,
+        // separately per channel. Preserve isolated geometry and highlights
+        // supported by several paths. No second gather of the tile.
+        if (total>3.)
+        {
+            float3 rest = max(mean-peak,0);
+            float3 excess = max(0,peak-.62*rest-.018);
+            float3 scale = 1.-excess/max(.0001,mean);
+            avg *= scale;
+            mean -= excess;
+            m2 *= scale*scale;
         }
         avg /= max(total,.001);
         mean /= max(total,.001);
@@ -201,18 +270,35 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         float contrast = saturate(velocity*.75)*(1.-smoothstep(.17,.35,max(base.x,max(base.y,base.z))));
         float4 old = 0;
         float weight = 0;
-        if (!(view.flags & 1) && all(mv.xy>=-0.5) && all(mv.xy<float2(shape)-.5))
+        float4 edgeHistory = 0;
+        const bool edge = mixed || coverage.w>.001;
+        // At a silhouette the foreground carries the boundary. A background
+        // sample reprojected at the sky velocity would leave a trailing halo.
+        float2 reprojection = mv.xy;
+        if (edge && (g.w==0 || nearest<g.w*.975))
         {
-            int2 p = int2(floor(mv.xy));
-            float2 f = frac(mv.xy);
+            int2 p = clamp(xy+foreground,0,shape-1);
+            reprojection = motion[p.x+p.y*view.width].xy+float2(xy-p);
+        }
+        float edgeSpeed = length(reprojection-float2(xy));
+        if (!(view.flags & 1) && all(reprojection>=-0.5) && all(reprojection<float2(shape)-.5))
+        {
+            int2 p = int2(floor(reprojection));
+            float2 f = frac(reprojection);
             [unroll] for (uint j=0; j<4; ++j)
             {
                 int2 offset = int2(j&1,j>>1), q = p+offset;
                 if (any(q<0) || any(q>=shape)) continue;
                 History h = history[stride-cur + q.x + q.y*view.width];
                 float3 oldBase = decodeBase(h.albedo);
-                float w = similarity(float4(g.xyz,mv.z),h.normalDistance,base,oldBase,.006+1.65*slope,32.);
-                w *= (offset.x ? f.x : 1-f.x) * (offset.y ? f.y : 1-f.y);
+                float4 oldGuide = float4(unpackUnit(h.normal)*2-1,h.depth);
+                float tap = (offset.x ? f.x : 1-f.x) * (offset.y ? f.y : 1-f.y);
+                float w = similarity(float4(g.xyz,mv.z),oldGuide,base,oldBase,.006+1.65*slope,32.) * tap;
+                if (edge && h.depth>=layers.x*.985 && h.depth<=-layers.y*1.015)
+                {
+                    float3 c = unpackUnit(h.coverage);
+                    edgeHistory += float4(c/max(1.-c,.001),1.)*tap;
+                }
                 float3 ratio = clamp(factor/modulation(oldBase),.65,1.6);
                 float dark = 1.-smoothstep(.18,.35,max(oldBase.x,max(oldBase.y,oldBase.z)));
                 h.rgbCount.rgb *= lerp(1.,ratio,previous[0].filter.w*contrast*dark);
@@ -221,7 +307,7 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             }
         }
         float age = 0;
-        if (weight > .014)
+        if (weight > .014 && all(abs(reprojection-mv.xy)<.5))
         {
             old /= weight;
             float3 band = 1.9*sigma + .025 + .08*avg;
@@ -231,11 +317,25 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         float3 result = lerp(lerp(avg,clean,.12+.32*saturate(age/14.)),old.rgb,age/(1+age));
         History h;
         h.rgbCount = float4(result,age+1);
-        h.normalDistance = g;
+        h.normal = packUnit(.5+.5*g.xyz);
+        h.depth = g.w;
         h.albedo = code;
+        if (edge)
+        {
+            // Only integrate coverage along a visible boundary. Never feed a
+            // mixed foreground/background colour back into the lighting fit.
+            // Multiple rays already integrate some subpixel coverage. Keep
+            // their temporal history but reduce cross-boundary colour mixing.
+            float blend = min(.40,coverage.w/max(.01,mass)) * lerp(.7,1.,saturate(edgeSpeed)) / view.pass;
+            result = lerp(result,coverage.rgb/max(coverage.w,.0001),blend);
+            float trust = lerp(.9,.58,saturate(edgeSpeed*1.5));
+            trust *= saturate(lerp(previous[0].filter.x,previous[0].filter.y,saturate(velocity*.7))*.2);
+            result += (edgeHistory.rgb-result*edgeHistory.w)*trust;
+        }
+        h.coverage = packUnit(result/(1.+max(result,0)));
         history[cur+pixel] = h;
         colour = lerp(colour,result,previous[0].filter.z);
     }
     float3 x = max(0,colour*view.exposure);
-    display[pixel] = encodeBase(pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2)) | 0xff000000;
+    display[view.firstRow+pixel] = encodeBase(pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2)) | 0xff000000;
 }

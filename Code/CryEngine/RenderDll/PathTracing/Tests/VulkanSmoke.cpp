@@ -190,10 +190,19 @@ int main(int argc, char** argv)
         // still address the matching material and respect alpha cutouts.
         Scene scene = Cutout();
         std::swap(scene.triangles[0],scene.triangles[3]);
+        // Rejected imports (e.g. the viewport uses another adapter) must
+        // leave a usable mapped session, without attempting to reuse a slot.
+        struct RejectFilm final : ISharedFilm
+        {
+            bool attempted = false, recycled = false;
+            bool Import(const Export&) override { attempted = true; return false; }
+            bool Recycle(uint32_t) override { recycled = true; return false; }
+        } rejected;
         auto live = CreateRealtimePathTracer();
         LiveGeometry geo;
         geo.staticTriangles = 4;
-        if (!live->Open(scene,geo,cfg,uuid) || live->Stats().candidateTriangles!=2) return 35;
+        if (!live->Open(scene,geo,cfg,uuid,&rejected) || live->Stats().candidateTriangles!=2 ||
+            live->Stats().sharedOutput) return 35;
         auto film = live->RenderMapped(scene.camera,{},false);
         if (!film || film[4*(20*cfg.width+10)]<180 || film[4*(20*cfg.width+70)+1]<180) return 36;
         LiveEnvironment dim;
@@ -206,6 +215,8 @@ int main(int argc, char** argv)
         live->SetEnvironment({});
         film = live->RenderMapped(scene.camera,{},false);
         if (!film || film[4*(20*cfg.width+10)]<180 || live->Stats().builds!=1 || live->Stats().resets!=3) return 43;
+        if (rejected.recycled) return 44;
+        std::fprintf(stderr,"PASS mapped fallback, external import %s\n",rejected.attempted?"declined":"unavailable");
         // Primary rays see the receiver. An off-axis pane intersects only
         // the rays towards the light: it must not shadow the receiver.
         scene = {};

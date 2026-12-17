@@ -12,6 +12,7 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#include <vulkan/vulkan_win32.h>
 #else
 #include <dlfcn.h>
 #endif
@@ -46,6 +47,7 @@ void Check(VkResult rc)
 #define DEVICE_PROCS(X) \
     X(vkDestroyDevice) X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit) X(vkQueueWaitIdle) \
     X(vkCreateFence) X(vkResetFences) X(vkWaitForFences) X(vkDestroyFence) \
+    X(vkCreateSemaphore) X(vkDestroySemaphore) \
     X(vkCreateCommandPool) X(vkDestroyCommandPool) X(vkAllocateCommandBuffers) \
     X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandPool) \
     X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkGetBufferDeviceAddress) \
@@ -100,6 +102,10 @@ struct Gpu
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{};
     VkPhysicalDeviceLimits core{};
     bool integrated = false;
+    bool canExport = false;
+    U queueFamily = 0;
+    uint8_t driver[VK_UUID_SIZE]{};
+    VkSemaphore ready[ISharedFilm::Slots]{};
     U timestampBits{};
     std::deque<Buffer> buffers;
 
@@ -116,6 +122,8 @@ struct Gpu
             if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
             if (filterPipeline) vkDestroyPipeline(device, filterPipeline, nullptr);
             if (frameFence) vkDestroyFence(device, frameFence, nullptr);
+            for (auto sem : ready)
+                if (sem) vkDestroySemaphore(device, sem, nullptr);
             if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
             if (shader) vkDestroyShaderModule(device, shader, nullptr);
             if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
@@ -141,7 +149,43 @@ struct Gpu
 #endif
     }
 
-    bool Select(const uint8_t* uuid, VulkanStats& stats)
+#ifdef _WIN32
+    bool CanShareFilm(VkPhysicalDevice adapter, PFN_vkGetInstanceProcAddr get,
+                      const std::vector<VkExtensionProperties>& extensions) const
+    {
+        const auto supported = [&](const char* name) {
+            return std::any_of(extensions.begin(),extensions.end(),[&](const auto& e) {
+                return !std::strcmp(name,e.extensionName);
+            });
+        };
+        if (!supported(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME) ||
+            !supported(VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME)) return false;
+        auto query = reinterpret_cast<PFN_vkGetPhysicalDeviceExternalBufferProperties>(
+            get(instance,"vkGetPhysicalDeviceExternalBufferProperties"));
+        auto semQuery = reinterpret_cast<PFN_vkGetPhysicalDeviceExternalSemaphoreProperties>(
+            get(instance,"vkGetPhysicalDeviceExternalSemaphoreProperties"));
+        if (!query || !semQuery) return false;
+
+        VkPhysicalDeviceExternalBufferInfo bi{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_BUFFER_INFO};
+        bi.usage = Storage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        bi.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        VkExternalBufferProperties bp{VK_STRUCTURE_TYPE_EXTERNAL_BUFFER_PROPERTIES};
+        query(adapter,&bi,&bp);
+        const auto flags = bp.externalMemoryProperties.externalMemoryFeatures;
+        if (!(flags & VK_EXTERNAL_MEMORY_FEATURE_EXPORTABLE_BIT) ||
+            !(flags & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
+            (flags & VK_EXTERNAL_MEMORY_FEATURE_DEDICATED_ONLY_BIT)) return false;
+
+        VkPhysicalDeviceExternalSemaphoreInfo si{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_SEMAPHORE_INFO};
+        si.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        VkExternalSemaphoreProperties sp{VK_STRUCTURE_TYPE_EXTERNAL_SEMAPHORE_PROPERTIES};
+        semQuery(adapter,&si,&sp);
+        return (sp.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_EXPORTABLE_BIT) &&
+               (sp.externalSemaphoreFeatures & VK_EXTERNAL_SEMAPHORE_FEATURE_IMPORTABLE_BIT);
+    }
+#endif
+
+    bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false)
     {
         if (!loader) return false;
 #ifdef _WIN32
@@ -231,7 +275,22 @@ struct Gpu
             createInfo.pQueueCreateInfos = &queueInfo;
             createInfo.enabledExtensionCount = U(std::size(required));
             createInfo.ppEnabledExtensionNames = required;
-            Check(vkCreateDevice(gpu, &createInfo, nullptr, &device));
+            queueFamily = q;
+            std::memcpy(driver,id.driverUUID,VK_UUID_SIZE);
+#ifdef _WIN32
+            if (share && !integrated && CanShareFilm(gpu,get,exts))
+            {
+                std::array<const char*,std::size(required)+2> names{};
+                std::copy(std::begin(required),std::end(required),names.begin());
+                names[std::size(required)] = VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME;
+                names[std::size(required)+1] = VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME;
+                auto ci = createInfo;
+                ci.enabledExtensionCount = U(names.size());
+                ci.ppEnabledExtensionNames = names.data();
+                canExport = vkCreateDevice(gpu,&ci,nullptr,&device)==VK_SUCCESS;
+            }
+#endif
+            if (!canExport) Check(vkCreateDevice(gpu, &createInfo, nullptr, &device));
 #define LOAD(name) name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name)); if (!name) throw VK_ERROR_EXTENSION_NOT_PRESENT;
             DEVICE_PROCS(LOAD)
 #undef LOAD
@@ -254,7 +313,8 @@ struct Gpu
         }
         return false;
     }
-    Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags prefer = 0)
+    Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags prefer = 0,
+                     ISharedFilm::Export* shared = nullptr)
     {
         if ((usage & Storage) && bytes > core.maxStorageBufferRange) throw VK_ERROR_OUT_OF_DEVICE_MEMORY;
         auto& b = buffers.emplace_back();
@@ -262,6 +322,9 @@ struct Gpu
         VkBufferCreateInfo info{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         info.size = b.size;
         info.usage = usage;
+        VkExternalMemoryBufferCreateInfo external{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
+        external.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
+        if (shared) info.pNext = &external;
         Check(vkCreateBuffer(device, &info, nullptr, &b.handle));
         VkMemoryRequirements needs{};
         vkGetBufferMemoryRequirements(device, b.handle, &needs);
@@ -280,6 +343,15 @@ struct Gpu
         alloc.pNext = (usage & Address) ? &address : nullptr;
         alloc.allocationSize = needs.size;
         alloc.memoryTypeIndex = index;
+        VkExportMemoryAllocateInfo exportInfo{VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO};
+        if (shared)
+        {
+            exportInfo.handleTypes = external.handleTypes;
+            exportInfo.pNext = alloc.pNext;
+            alloc.pNext = &exportInfo;
+            shared->memoryType = index;
+            shared->allocationSize = needs.size;
+        }
         Check(vkAllocateMemory(device, &alloc, nullptr, &b.memory));
         Check(vkBindBufferMemory(device, b.handle, b.memory, 0));
         if (usage & Address)
@@ -327,13 +399,18 @@ struct Gpu
 
     // In live mode record all three stages into one command buffer. Keep the
     // individual timestamps without draining the queue between stages.
-    void Enqueue(bool live)
+    void Enqueue(bool live, VkSemaphore signal = VK_NULL_HANDLE)
     {
         Mark(live ? 4 : 1);
         Check(vkEndCommandBuffer(cmd));
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cmd;
+        if (signal)
+        {
+            submit.signalSemaphoreCount = 1;
+            submit.pSignalSemaphores = &signal;
+        }
         if (live)
         {
             Check(vkResetFences(device, 1, &frameFence));
@@ -547,7 +624,7 @@ struct Gpu
     }
 
     template<size_t N>
-    void CreateCompute(const unsigned char (&binary)[N], const char* entry, VkPipeline& output)
+    void CreateCompute(const unsigned char (&binary)[N], const char* entry, VkPipeline& output, const VkBool32* simpleMaps = nullptr)
     {
         static_assert(N % 4 == 0);
         std::vector<U> words(N/4);
@@ -561,6 +638,9 @@ struct Gpu
         pipe.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
         pipe.stage.module = shader;
         pipe.stage.pName = entry;
+        const VkSpecializationMapEntry field{0,0,sizeof(VkBool32)};
+        const VkSpecializationInfo options{1,&field,sizeof(VkBool32),simpleMaps};
+        if (simpleMaps) pipe.stage.pSpecializationInfo = &options;
         pipe.layout = layout;
         Check(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &output));
         vkDestroyShaderModule(device, shader, nullptr);
