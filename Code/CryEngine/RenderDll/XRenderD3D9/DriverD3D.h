@@ -116,8 +116,6 @@ public:
 	struct SCharacterInstanceCB
 	{
 		CConstantBufferPtr               boneTransformsBuffer;
-		// contains only the bone ids and the weighs [0-100] of the bones that move a morph for a particular frame
-		CGpuBuffer                       activeMorphsBuffer;
 		SSkinningData*                   m_pSD;
 		util::list<SCharacterInstanceCB> list;
 		bool                             updated;

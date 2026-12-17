@@ -3,6 +3,7 @@
 #include "StdAfx.h"
 
 #include "ComputeSkinning.h"
+#include <CryRenderer/ComputeSkinningLimits.h>
 #include "../../Common/ComputeSkinningStorage.h"
 #include "../../Common/RenderPipeline.h"
 #include "D3DPostProcess.h"
@@ -101,6 +102,7 @@ SPerInstanceResources::~SPerInstanceResources()
 size_t SPerInstanceResources::GetSizeBytesGpuBuffers()
 {
 	size_t total = 0;
+	total += activeMorphs.GetElementCount() * sizeof(SActiveMorphs);
 	total += sizeof(SComputeShaderSkinVertexOut) * verticesOut.GetSize();
 	total += sizeof(SComputeShaderTriangleNT) * tangentsOut.GetSize();
 	return total;
@@ -122,10 +124,15 @@ std::shared_ptr<SPerInstanceResources> const& CStorage::GetOrCreatePerInstanceRe
 {
 	CryAutoLock<CryCriticalSectionNonRecursive> lock(m_csInstance);
 	auto it = m_perInstanceResources.find(pCustomTag);
-	if (it == m_perInstanceResources.end())
+	// A clothing swap can reuse the same attachment address for a larger mesh.
+	if (it == m_perInstanceResources.end() || it->second->verticesOut.GetSize() < numVertices
+	    || it->second->tangentsOut.GetSize() < numTriangles)
 	{
-		std::shared_ptr<SPerInstanceResources> element(std::make_shared<SPerInstanceResources>(graphicsPipeline, numVertices, numTriangles));
-		it = m_perInstanceResources.insert(std::make_pair(pCustomTag, element)).first;
+		auto element = std::make_shared<SPerInstanceResources>(graphicsPipeline, numVertices, numTriangles);
+		if (it == m_perInstanceResources.end())
+			it = m_perInstanceResources.emplace(pCustomTag, std::move(element)).first;
+		else
+			it->second = std::move(element);
 	}
 
 	it->second->lastFrameInUse = frameId;
@@ -313,7 +320,9 @@ void CComputeSkinningStage::Prepare()
 
 		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->indicesIn.GetSize(), mr->indicesIn.GetSize() / 3);
 
-		bool bDoPreMorphs = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_PreMorphs ? true : false) && pRenderMesh->m_nMorphs;
+		const bool bDoPreMorphs = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_PreMorphs) && pSD->nNumActiveMorphs
+			&& mr->IsInitialized(compute_skinning::SPerMeshResources::sState_MorphsInitialized);
+		ir->morphsPrepared = bDoPreMorphs;
 		bool bDoTangents  = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_Tangents  ? true : false);
 		
 		uint32 numTriangles = pRenderMesh->GetIndicesCount() / 3;
@@ -337,14 +346,19 @@ void CComputeSkinningStage::Prepare()
 		ir->passDeform          .SetInlineConstantBuffer(eConstantBufferShaderSlot_SkinQuat, alias_cast<CD3D9Renderer::SCharacterInstanceCB*>(pSD->pCharInstCB)->boneTransformsBuffer);
 		ir->passDeformWithMorphs.SetInlineConstantBuffer(eConstantBufferShaderSlot_SkinQuat, alias_cast<CD3D9Renderer::SCharacterInstanceCB*>(pSD->pCharInstCB)->boneTransformsBuffer);
 
-		CD3D9Renderer::SCharacterInstanceCB* cicb = alias_cast<CD3D9Renderer::SCharacterInstanceCB*>(pSD->pCharInstCB);
-
-		// bind morphs if needed
 		if (bDoPreMorphs)
 		{
+			// Attachments can share one character CB but use completely different target orders.
+			// Upload only after the frame snapshot is complete, on the render thread.
+			CRY_ASSERT(pSD->pActiveMorphs && pSD->nNumActiveMorphs <= compute_skinning::MaxActiveMorphs);
+			if (ir->activeMorphs.GetElementCount() == 0)
+				ir->activeMorphs.Create(compute_skinning::MaxActiveMorphs, sizeof(compute_skinning::SActiveMorphs), DXGI_FORMAT_UNKNOWN,
+					CDeviceObjectFactory::USAGE_CPU_WRITE | CDeviceObjectFactory::USAGE_STRUCTURED | CDeviceObjectFactory::BIND_SHADER_RESOURCE, nullptr);
+
+			ir->activeMorphs.UpdateBufferContent(pSD->pActiveMorphs, pSD->nNumActiveMorphs * sizeof(compute_skinning::SActiveMorphs));
 			ir->passDeformWithMorphs.SetBuffer(3, &mr->morphsDeltas.GetBuffer());
 			ir->passDeformWithMorphs.SetBuffer(4, &mr->morphsBitField.GetBuffer());
-			ir->passDeformWithMorphs.SetBuffer(5, &cicb->activeMorphsBuffer);
+			ir->passDeformWithMorphs.SetBuffer(5, &ir->activeMorphs);
 		}
 
 		// bind tangents if needed
@@ -474,7 +488,8 @@ void CComputeSkinningStage::Execute()
 
 			auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->indicesIn.GetSize(), mr->indicesIn.GetSize() / 3);
 
-			bool bDoPreMorphs = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_PreMorphs ? true : false) && pRenderMesh->m_nMorphs;
+			// Do not switch passes if a stream finishes between Prepare and Execute.
+			const bool bDoPreMorphs = ir->morphsPrepared;
 			bool bDoTangents = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_Tangents   ? true : false);
 
 			uint32 numTriangles = pRenderMesh->GetIndicesCount() / 3;

@@ -2,6 +2,8 @@
 
 #include "stdafx.h"
 #include "AttachmentSkin.h"
+#include "Vertex/ActiveMorphs.h"
+#include <CryRenderer/ComputeSkinningLimits.h>
 
 #include <CryRenderer/IRenderAuxGeom.h>
 #include <CryRenderer/IShader.h>
@@ -40,11 +42,12 @@ uint32 CAttachmentSKIN::Immediate_AddBinding( IAttachmentObject* pIAttachmentObj
 
 	//only the SKIN-Instance is allowed to keep a smart-ptr CSkin object 
 	//this should prevent ptr-hijacking in the future
-	if (m_pModelSkin!=pCSkinModel)
+	const bool changed = m_pModelSkin != pCSkinModel;
+	if (changed)
 	{
 		ReleaseModelSkin();
-		g_pCharacterManager->RegisterInstanceSkin(pCSkinModel,this); //register this CAttachmentSKIN instance in CSkin. 
-		m_pModelSkin=pCSkinModel;            //increase the Ref-Counter 		
+		g_pCharacterManager->RegisterInstanceSkin(pCSkinModel, this);
+		m_pModelSkin = pCSkinModel;
 	}
 
 	{
@@ -123,6 +126,13 @@ uint32 CAttachmentSKIN::Immediate_AddBinding( IAttachmentObject* pIAttachmentObj
 
 	SAFE_RELEASE(m_pIAttachmentObject);
 	m_pIAttachmentObject = pIAttachmentObject;
+
+	// Runtime changes of binding must rebuild the same local indices as CDF loading.
+	if (changed)
+	{
+		if (const auto* model = m_pModelSkin->GetModelMesh(0))
+			m_vertexAnimation.CreateFrameStates(model->m_softwareMesh.GetVertexFrames(), *m_pAttachmentManager->m_pSkelInstance->m_pDefaultSkeleton);
+	}
 
 	static_cast<CSKINAttachment*>(m_pIAttachmentObject)->m_pIAttachmentSkin = this;
 
@@ -256,6 +266,10 @@ void CAttachmentSKIN::ReleaseModelSkin()
 {
 	if (m_pModelSkin)
 	{
+		ReleaseSoftwareRenderMeshes();
+		m_vertexAnimation.GetFrameStates().clear();
+		m_activeMorphs.clear();
+		m_reportedMorphOverflow = false;
 		g_pCharacterManager->UnregisterInstanceSkin(m_pModelSkin,this);
 		ReleaseRemapTablePair();
 		m_pModelSkin = 0;
@@ -408,6 +422,8 @@ void CAttachmentSKIN::CullVertexFrames(const SRenderingPassInfo& passInfo, float
 	for (uint i=0; i<stateCount; ++i)
 	{
 		SVertexFrameState& frameState = frameStates[i];
+		// Culling is view dependent, even when the weight is pinned by the editor.
+		frameState.flags &= ~VA_FRAME_CULLED;
 		if (const SSoftwareVertexFrame* const pMorphTarget = frameState.pFrame)
 		{
 			if (std::abs(frameState.weight * pMorphTarget->vertexMaxLength * fDeltaSize) < fPixelThreshold)
@@ -550,6 +566,8 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 	bool bAllowGPUComputeTagent      = (cvar_gdTangents && (cvar_gdTangents->GetIVal() == 2)) || (m_AttFlags & FLAGS_ATTACH_COMPUTE_SKINNING_TANGENTS);
 
 	bool bUseGPUComputeDeformation = (nRenderLOD == 0) && (cvar_gd && cvar_gd->GetIVal()) && bAllowGPUComputeDeformation;
+	const bool useComputeMorphs = bUseGPUComputeDeformation && bAllowGPUComputePreMorphs
+		&& cvar_gdMorphs && cvar_gdMorphs->GetIVal() && Console::GetInst().ca_vaBlendEnable;
 	bool bUseCPUDeformation        = !bUseGPUComputeDeformation && (nRenderLOD == 0) && ShouldSwSkin() && (Console::GetInst().ca_vaEnable != 0);
 
 	IF (!bUseCPUDeformation, 1) 
@@ -557,7 +575,7 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 
 	if (bNewFrame)
 	{
-		bool bUpdateActiveMorphs = (bUseGPUComputeDeformation && (cvar_gdMorphs && cvar_gdMorphs->GetIVal())) || (bUseCPUDeformation);
+		const bool bUpdateActiveMorphs = useComputeMorphs || bUseCPUDeformation;
 		if (bUpdateActiveMorphs && Console::GetInst().ca_vaBlendEnable && m_vertexAnimation.GetFrameStates().size())
 		{
 			m_vertexAnimation.UpdateFrameWeightsFromPose(m_pAttachmentManager->m_pSkelInstance->m_SkeletonPose.GetPoseData());
@@ -565,7 +583,7 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 		}
 	}
 
-	pD->m_pSkinningData = GetVertexTransformationData(bUseCPUDeformation, nRenderLOD, passInfo);
+	pD->m_pSkinningData = GetVertexTransformationData(bUseCPUDeformation, useComputeMorphs, nRenderLOD, passInfo);
 
 	Vec3 skinOffset = m_pModelSkin->m_arrModelMeshes[nRenderLOD].m_vRenderMeshOffset;
 	pD->m_pSkinningData->vecAdditionalOffset = skinOffset;
@@ -579,7 +597,7 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 			pObj->m_pCurrMaterial = m_pModelSkin->GetIMaterial(0);
 
 		pD->m_pSkinningData->nHWSkinningFlags |= eHWS_DC_deformation_Skinning;
-		if (bAllowGPUComputePreMorphs)
+		if (useComputeMorphs && pD->m_pSkinningData->nNumActiveMorphs)
 			pD->m_pSkinningData->nHWSkinningFlags |= eHWS_DC_Deformation_PreMorphs;
 		if (bAllowGPUComputeTagent)
 			pD->m_pSkinningData->nHWSkinningFlags |= eHWS_DC_Deformation_Tangents;
@@ -797,7 +815,7 @@ void CAttachmentSKIN::TriggerMeshStreaming(uint32 nDesiredRenderLOD, const SRend
 	m_pModelSkin->m_arrModelMeshes[nDesiredRenderLOD].m_stream.nFrameId = passInfo.GetMainFrameID();
 }
 
-SSkinningData* CAttachmentSKIN::GetVertexTransformationData(bool useSwSkinningCpu, uint8 nRenderLOD, const SRenderingPassInfo& passInfo)
+SSkinningData* CAttachmentSKIN::GetVertexTransformationData(bool useSwSkinningCpu, bool useComputeMorphs, uint8 nRenderLOD, const SRenderingPassInfo& passInfo)
 {
 	DEFINE_PROFILER_FUNCTION();
 
@@ -846,44 +864,25 @@ SSkinningData* CAttachmentSKIN::GetVertexTransformationData(bool useSwSkinningCp
 
 		nCustomDataSize = sizeof(SVertexAnimationJob) + commandBufferLength;
 	}
-	else
+	else if (useComputeMorphs)
 	{
-		static ICVar* cvar_gd       = gEnv->pConsole->GetCVar("r_ComputeSkinning");
-		static ICVar* cvar_gdMorphs = gEnv->pConsole->GetCVar("r_ComputeSkinningMorphs");
-
-		bool bAllowGPUComputeDeformation = (cvar_gd       && (cvar_gd      ->GetIVal() == 2)) || (m_AttFlags & FLAGS_ATTACH_COMPUTE_SKINNING);
-		bool bAllowGPUComputePreMorphs   = (cvar_gdMorphs && (cvar_gdMorphs->GetIVal() == 2)) || (m_AttFlags & FLAGS_ATTACH_COMPUTE_SKINNING_PREMORPHS);
-		bool bUpdateActiveMorphs = 
-			(cvar_gd       && cvar_gd      ->GetIVal()) && bAllowGPUComputeDeformation &&
-			(cvar_gdMorphs && cvar_gdMorphs->GetIVal()) && bAllowGPUComputePreMorphs;
-
-		if (bUpdateActiveMorphs)
+		const bool cull = Console::GetInst().ca_vaProfile != 1;
+		const bool debug = Console::GetInst().ca_vaBlendCullingDebug && (nFrameID & 1);
+		const auto& frames = m_vertexAnimation.GetFrameStates();
+		const auto enabled = [cull, debug](const SVertexFrameState& frame)
 		{
-			const bool bAllowCulling = Console::GetInst().ca_vaProfile != 1;
-			const bool bDebugCulling = Console::GetInst().ca_vaBlendCullingDebug && gEnv->pRenderer->EF_GetSkinningPoolID() % 2;
-
-			SSkinningData* sd = pMaster->arrSkinningRendererData[nList].pSkinningData;
-
-			uint32 numActiveMorphs = 0;
-			DynArray<SVertexFrameState>& frameStates = m_vertexAnimation.GetFrameStates();
-			const uint frameCount = uint(frameStates.size());
-			for (uint i=0; i<frameCount; ++i)
-			{
-				const SVertexFrameState& frameState = frameStates[i];
-
-				const bool bCullFrame = bAllowCulling && (frameState.flags == VA_FRAME_CULLED);
-				const bool bUseFrame = frameState.weight > 0.0f && !bCullFrame;
-
-				if (bUseFrame || bDebugCulling)
-				{
-					sd->pActiveMorphs[numActiveMorphs].morphIndex = frameState.frameIndex;
-					sd->pActiveMorphs[numActiveMorphs].weight = frameState.weight;
-
-					++numActiveMorphs;
-				}
-			}
-			sd->nNumActiveMorphs = numActiveMorphs;
+			return frame.pFrame && VertexAnimation::IsActive(frame.weight, cull && (frame.flags & VA_FRAME_CULLED), debug);
+		};
+		const bool valid = VertexAnimation::SelectMorphs(frames.begin(), frames.size(), enabled,
+			Console::GetInst().ca_vaScaleFactor, compute_skinning::MaxActiveMorphs, m_activeMorphs);
+		if (!valid && !m_reportedMorphOverflow)
+		{
+			CryWarning(VALIDATOR_MODULE_ANIMATION, VALIDATOR_WARNING,
+				"Skin '%s' exceeds %u active GPU morphs. Retaining its previous valid weights.",
+				m_pModelSkin->GetModelFilePath(), compute_skinning::MaxActiveMorphs);
 		}
+		m_reportedMorphOverflow = !valid;
+		nCustomDataSize = uint32(m_activeMorphs.size() * sizeof(compute_skinning::SActiveMorphs));
 	}
 
 	const uint32 skinningQuatCount = m_arrRemapTable.size();
@@ -893,7 +892,14 @@ SSkinningData* CAttachmentSKIN::GetVertexTransformationData(bool useSwSkinningCp
 	SSkinningData *pSkinningData = gEnv->pRenderer->EF_CreateRemappedSkinningData(passInfo.GetIRenderView(), nNumBones, pMaster->arrSkinningRendererData[nList].pSkinningData, nCustomDataSize, pMaster->m_pDefaultSkeleton->GetGuid());	
 	pSkinningData->pCustomTag = this;
 	pSkinningData->pRenderMesh = m_pModelSkin->GetIRenderMesh(nRenderLOD);
-	if (nCustomDataSize)
+	if (useComputeMorphs && nCustomDataSize)
+	{
+		// The render thread may still be reading the previous frame when weights change.
+		pSkinningData->pActiveMorphs = static_cast<compute_skinning::SActiveMorphs*>(pSkinningData->pCustomData);
+		pSkinningData->nNumActiveMorphs = uint32(m_activeMorphs.size());
+		memcpy(pSkinningData->pActiveMorphs, m_activeMorphs.data(), nCustomDataSize);
+	}
+	else if (useSwSkinningCpu && nCustomDataSize)
 	{
 		SVertexAnimationJob *pVertexAnimation = new (pSkinningData->pCustomData) SVertexAnimationJob();
 		pVertexAnimation->commandBufferLength = commandBufferLength;

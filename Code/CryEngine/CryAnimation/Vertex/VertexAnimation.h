@@ -21,6 +21,7 @@ struct RecTangents;
 enum VA_FRAME_FLAGS
 {
 	VA_FRAME_CULLED = 0x1,
+	VA_FRAME_MANUAL = 0x2,
 };
 
 struct SVertexFrameState

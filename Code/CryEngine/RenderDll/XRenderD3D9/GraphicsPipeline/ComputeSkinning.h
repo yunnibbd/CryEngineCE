@@ -137,6 +137,10 @@ struct SPerInstanceResources
 
 	size_t             GetSizeBytesGpuBuffers();
 
+	// Input owned by the attachment instance, independent of shared bone transforms.
+	CGpuBuffer activeMorphs;
+	bool       morphsPrepared = false;
+
 	// output data
 	gpu::CStructuredResource<SComputeShaderSkinVertexOut, gpu::BufferFlagsReadWrite> verticesOut;
 	gpu::CStructuredResource<SComputeShaderTriangleNT, gpu::BufferFlagsReadWrite>    tangentsOut;

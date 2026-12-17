@@ -6,6 +6,7 @@
 #include "Vertex/VertexData.h"
 #include "Vertex/VertexAnimation.h"
 #include "ModelSkin.h"
+#include <CryRenderer/IComputeSkinning.h>
 
 class CModelMesh;
 struct SVertexAnimationJob;
@@ -88,7 +89,7 @@ public:
 
 	// Vertex Transformation
 public:
-	SSkinningData*          GetVertexTransformationData(bool useSwSkinningCpu, uint8 nRenderLOD, const SRenderingPassInfo& passInfo);
+	SSkinningData*          GetVertexTransformationData(bool useSwSkinningCpu, bool useComputeMorphs, uint8 nRenderLOD, const SRenderingPassInfo& passInfo);
 	bool                    ShouldSwSkin() const     { return (m_AttFlags & FLAGS_ATTACH_SW_SKINNING) != 0; }
 	bool                    ShouldSkinLinear() const { return (m_AttFlags & FLAGS_ATTACH_LINEAR_SKINNING) != 0; }
 	_smart_ptr<IRenderMesh> CreateVertexAnimationRenderMesh(uint lod, uint id);
@@ -123,6 +124,10 @@ public:
 	struct { SSkinningData* pSkinningData; int nFrameID; } m_arrSkinningRendererData[3]; // triple buffered for motion blur
 
 private:
+	// Only shared geometry and joint transforms can be reused by other attachments.
+	std::vector<compute_skinning::SActiveMorphs> m_activeMorphs;
+	bool m_reportedMorphOverflow = false;
+
 	// function to keep in sync ref counts on skins and cleanup of remap tables
 	void ReleaseModelSkin();
 

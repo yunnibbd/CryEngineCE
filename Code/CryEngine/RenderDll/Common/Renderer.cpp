@@ -4552,7 +4552,6 @@ SSkinningData* CRenderer::EF_CreateSkinningData(IRenderView* pRenderView, uint32
 	uint32 nNeededSize = Align(sizeof(SSkinningData), 16);
 	nNeededSize += Align(bNeedJobSyncVar ? sizeof(JobManager::SJobState) : 0, 16);
 	nNeededSize += Align(nNumBones * sizeof(DualQuat), 16);
-	nNeededSize += Align(nNumBones * sizeof(compute_skinning::SActiveMorphs), 16);
 
 	byte* pData = static_cast<CRenderView*>(pRenderView)->GetSkinningDataPools().pDataCurrentFrame->Allocate(nNeededSize);
 
@@ -4570,8 +4569,8 @@ SSkinningData* CRenderer::EF_CreateSkinningData(IRenderView* pRenderView, uint32
 	pSkinningRenderData->pBoneQuatsS = alias_cast<DualQuat*>(pData);
 	pData += Align(nNumBones * sizeof(DualQuat), 16);
 
-	pSkinningRenderData->pActiveMorphs = alias_cast<compute_skinning::SActiveMorphs*>(pData);
-	pData += Align(nNumBones * sizeof(compute_skinning::SActiveMorphs), 16);
+	// Joint transforms belong to the character. Morph indices belong to a particular mesh.
+	pSkinningRenderData->pActiveMorphs = nullptr;
 
 	pSkinningRenderData->pRemapTable                 = NULL;
 	pSkinningRenderData->pCustomData                 = NULL;
@@ -4611,14 +4610,14 @@ SSkinningData* CRenderer::EF_CreateRemappedSkinningData(IRenderView* pRenderView
 	pData += nCustomDataSize ? Align(nCustomDataSize, 16) : 0;
 
 	pSkinningRenderData->nNumBones = nNumBones;
-	pSkinningRenderData->nNumActiveMorphs = pSourceSkinningData->nNumActiveMorphs;
+	pSkinningRenderData->nNumActiveMorphs = 0;
 	pSkinningRenderData->nHWSkinningFlags            = 0;
 	pSkinningRenderData->pPreviousSkinningRenderData = NULL;
 	pSkinningRenderData->pCustomTag = pSourceSkinningData->pCustomTag;
 
 	// use actual bone information from original skinning data
 	pSkinningRenderData->pBoneQuatsS    = pSourceSkinningData->pBoneQuatsS;
-	pSkinningRenderData->pActiveMorphs  = pSourceSkinningData->pActiveMorphs;
+	pSkinningRenderData->pActiveMorphs  = nullptr;
 	pSkinningRenderData->pAsyncJobs     = pSourceSkinningData->pAsyncJobs;
 	pSkinningRenderData->pRenderMesh    = pSourceSkinningData->pRenderMesh;
 

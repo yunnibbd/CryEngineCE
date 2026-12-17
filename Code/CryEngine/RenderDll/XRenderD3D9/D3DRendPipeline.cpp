@@ -387,12 +387,8 @@ void CD3D9Renderer::RT_UpdateSkinningConstantBuffers(CRenderView* pRenderView)
 		}
 
 		// NOTE: The pointers and the size is 16 byte aligned
-		size_t boneQuatsSSize   = Align(pSkinningData->nNumBones        * sizeof(DualQuat                       ), CRY_PLATFORM_ALIGNMENT);
-		size_t activeMorphsSize = Align(pSkinningData->nNumActiveMorphs * sizeof(compute_skinning::SActiveMorphs), CRY_PLATFORM_ALIGNMENT);
-
+		size_t boneQuatsSSize = Align(pSkinningData->nNumBones * sizeof(DualQuat), CRY_PLATFORM_ALIGNMENT);
 		cb->boneTransformsBuffer->UpdateBuffer(pSkinningData->pBoneQuatsS, boneQuatsSSize);
-		if (pSkinningData->nNumActiveMorphs)
-			cb->activeMorphsBuffer.UpdateBufferContent(pSkinningData->pActiveMorphs, activeMorphsSize);
 
 		cb->updated = true;
 	}
@@ -427,7 +423,6 @@ void* CD3D9Renderer::FX_AllocateCharInstCB(SSkinningData* pSkinningData, uint32 
 	{
 		cb = new SCharacterInstanceCB();
 		cb->boneTransformsBuffer = gcpRendD3D->m_DevBufMan.CreateConstantBuffer(768 * sizeof(DualQuat), true, true);
-		cb->activeMorphsBuffer.Create(768, sizeof(compute_skinning::SActiveMorphs), DXGI_FORMAT_UNKNOWN, CDeviceObjectFactory::USAGE_CPU_WRITE | CDeviceObjectFactory::USAGE_STRUCTURED | CDeviceObjectFactory::BIND_SHADER_RESOURCE, NULL);
 		CryInterlockedIncrement(&m_CharCBAllocated);
 	}
 	cb->updated = false;

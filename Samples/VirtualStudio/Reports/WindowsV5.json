@@ -1,0 +1,1189 @@
+{
+  "platform": "Windows x64 Profile, DX11, single actor, 1280 x 720 requested",
+  "branch": "codex/character-runtime, 1a669ec0 with working tree changes",
+  "jobs": {
+    "v5ship-detail_rate": {
+      "log": "v5ship-detail_rate.log",
+      "result": "PASS interactive update rate",
+      "studio_alerts": [],
+      "data": "ticks-033301"
+    },
+    "v5ship-fabric_bench": {
+      "log": "v5ship-fabric_bench.log",
+      "result": "PASS fixed input fabric benchmark",
+      "studio_alerts": [],
+      "data": "fabric-033348"
+    },
+    "v5ship-material_forms": {
+      "log": "v5ship-material_forms.log",
+      "result": "PASS material profiles and rendered form differences",
+      "studio_alerts": [],
+      "data": "profiles-033410"
+    },
+    "v5ship-detail_test": {
+      "log": "v5ship-detail_test.log",
+      "result": "PASS per-element job outputs, finite state, held pose and return to baseline",
+      "studio_alerts": [],
+      "data": "detail-033438"
+    },
+    "v5ship-detail_motion": {
+      "log": "v5ship-detail_motion.log",
+      "result": "PASS deterministic pose replay at 30/60/90 Hz",
+      "studio_alerts": [],
+      "data": "dense-033508"
+    },
+    "v5ship-detail_cast": {
+      "log": "v5ship-detail_cast.log",
+      "result": "PASS DX11 four actor detail isolation",
+      "studio_alerts": [],
+      "data": "owners-033545"
+    },
+    "v5ship-native_test": {
+      "log": "v5ship-native_test.log",
+      "result": "PASS 124 loaded states, 15 style motion sweeps",
+      "studio_alerts": [],
+      "data": "native-033556"
+    },
+    "v5ship-panel": {
+      "log": "v5ship-panel.log",
+      "result": "exit 0",
+      "studio_alerts": []
+    },
+    "v5ship-resource_test": {
+      "log": "v5ship-resource_test.log",
+      "result": "PASS missing texture rollback, repair, legacy package migration and local resource resolution",
+      "studio_alerts": []
+    },
+    "v5ship-track_test": {
+      "log": "v5ship-track_test.log",
+      "result": "PASS tracks, event reverse, clip overlay, copy, merge, legacy, package refs, presets 124",
+      "studio_alerts": []
+    },
+    "v5ship-document_test": {
+      "log": "v5ship-document_test.log",
+      "result": "PASS scene, timeline, undo/redo, package install, upgrade, downgrade rejection, restore, failed-open isolation",
+      "studio_alerts": []
+    },
+    "v5ship-cast_test": {
+      "log": "v5ship-cast_test.log",
+      "result": "PASS two fixed-step replays, independent clothing, physics, articulation and disabled actor",
+      "studio_alerts": [],
+      "data": "cast-033649"
+    },
+    "v5ship-wardrobe_test": {
+      "log": "v5ship-wardrobe_test.log",
+      "result": "PASS slot swap 840 styles on one rig and body animation, no fallback",
+      "studio_alerts": [],
+      "data": "wardrobe-033703"
+    },
+    "v5paired-detail_rate": {
+      "log": "v5paired-detail_rate.log",
+      "result": "PASS interactive update rate",
+      "studio_alerts": [],
+      "data": "ticks-033844"
+    },
+    "v4paired-detail_rate": {
+      "log": "v4paired-detail_rate.log",
+      "result": "PASS interactive update rate",
+      "studio_alerts": [],
+      "data": "ticks-033933"
+    },
+    "v5base-detail_rate": {
+      "log": "v5base-detail_rate.log",
+      "result": "PASS interactive update rate",
+      "studio_alerts": [],
+      "data": "ticks-031209"
+    },
+    "v5base-fabric_bench": {
+      "log": "v5base-fabric_bench.log",
+      "result": "PASS fixed input fabric benchmark",
+      "studio_alerts": [],
+      "data": "fabric-025958"
+    },
+    "v5trace-fabric_bench": {
+      "log": "v5trace-fabric_bench.log",
+      "result": "PASS fixed input fabric benchmark",
+      "studio_alerts": [],
+      "data": "fabric-030140"
+    },
+    "fitD": {
+      "log": "fitD.log",
+      "result": "PASS fixed input fabric benchmark",
+      "studio_alerts": [],
+      "data": "fabric-033236"
+    },
+    "holdA": {
+      "log": "holdA.log",
+      "result": "PASS fixed input fabric benchmark",
+      "studio_alerts": [],
+      "data": "fabric-032223"
+    },
+    "holdD": {
+      "log": "holdD.log",
+      "result": "PASS fixed input fabric benchmark",
+      "studio_alerts": [],
+      "data": "fabric-033211"
+    }
+  },
+  "workloads": {
+    "suit": {
+      "active_triangles": 55307.0,
+      "cpu_ms": [
+        31.335,
+        15.755
+      ],
+      "p95_cpu_ms": [
+        40.52,
+        21.31
+      ],
+      "max_residual_mm": [
+        5.386432647705078,
+        4.137388229370117
+      ],
+      "ticks_per_second": [
+        10.724770959907431,
+        34.97734501869102
+      ],
+      "windows": [
+        [
+          8.96730833138507,
+          10.485549863563635,
+          9.962558712061332,
+          11.461440276408517,
+          12.99369870548058,
+          10.963992056251225
+        ],
+        [
+          39.88730241666318,
+          38.494930214938066,
+          39.84756711577298,
+          29.879512359500705,
+          31.459759822443974,
+          29.46295034251482
+        ]
+      ],
+      "throughput_change_pct": 226.136,
+      "preview_tet_error_peak_pct": 0.27672648429870605,
+      "preview_hair_capsule_error_mm": 0.01055002212524414
+    },
+    "jacket": {
+      "active_triangles": 35446.0,
+      "cpu_ms": [
+        23.475,
+        11.91
+      ],
+      "p95_cpu_ms": [
+        27.19,
+        15.44
+      ],
+      "max_residual_mm": [
+        5.92291259765625,
+        4.5560302734375
+      ],
+      "ticks_per_second": [
+        29.439938754662926,
+        53.64260683314089
+      ],
+      "windows": [
+        [
+          26.429811673089503,
+          24.923504779854362,
+          24.422401481730535,
+          33.484997047828756,
+          32.45006583623635,
+          32.48363799174773
+        ],
+        [
+          55.90422488156204,
+          60.952584984985414,
+          60.47164484805522,
+          48.29335034267879,
+          51.38098878471973,
+          48.969763620101695
+        ]
+      ],
+      "throughput_change_pct": 82.21,
+      "preview_tet_error_peak_pct": 0.24199485778808594,
+      "preview_hair_capsule_error_mm": 5.9604644775390625e-05
+    },
+    "trim": {
+      "active_triangles": 4330.0,
+      "cpu_ms": [
+        5.44,
+        3.505
+      ],
+      "p95_cpu_ms": [
+        7.15,
+        4.02
+      ],
+      "max_residual_mm": [
+        22.095394134521484,
+        2.503002643585205
+      ],
+      "ticks_per_second": [
+        88.76455080946369,
+        92.3236419831822
+      ],
+      "windows": [
+        [
+          69.2339788229171,
+          74.21335092653078,
+          75.18005623157232,
+          107.32553161172328,
+          106.72341558980405,
+          102.34904538735505
+        ],
+        [
+          102.47166658317204,
+          103.95881670978174,
+          102.2224965818283,
+          82.42478738453612,
+          79.87009927630582,
+          81.41828453733326
+        ]
+      ],
+      "throughput_change_pct": 4.01,
+      "preview_tet_error_peak_pct": 0.22075176239013672,
+      "preview_hair_capsule_error_mm": 5.9604644775390625e-05
+    },
+    "layers": {
+      "active_triangles": 43925.0,
+      "cpu_ms": [
+        64.845,
+        46.705
+      ],
+      "p95_cpu_ms": [
+        77.05,
+        53.61
+      ],
+      "max_residual_mm": [
+        3.1722335815429688,
+        1.8415040969848633
+      ],
+      "ticks_per_second": [
+        9.228143127500239,
+        16.942556099774066
+      ],
+      "windows": [
+        [
+          7.976262642696423,
+          8.969060329870908,
+          8.968573222366684,
+          9.967094633847788,
+          9.487225925129572,
+          9.998003897871499
+        ],
+        [
+          17.447679642772943,
+          17.97007802326993,
+          18.428238596712784,
+          15.492898830759238,
+          16.43743255677519,
+          14.947908035391285
+        ]
+      ],
+      "throughput_change_pct": 83.597,
+      "preview_tet_error_peak_pct": 0.1927793025970459,
+      "preview_hair_capsule_error_mm": 0.03950297832489014
+    },
+    "urban": {
+      "active_triangles": 44336.0,
+      "cpu_ms": [
+        23.75,
+        13.705
+      ],
+      "p95_cpu_ms": [
+        27.54,
+        20.41
+      ],
+      "max_residual_mm": [
+        3.663393497467041,
+        3.5691752433776855
+      ],
+      "ticks_per_second": [
+        28.685620678379202,
+        52.90281273382367
+      ],
+      "windows": [
+        [
+          23.928644781132693,
+          23.443861330678295,
+          26.474630684600292,
+          30.896610672158115,
+          31.945365441119446,
+          31.437230852663458
+        ],
+        [
+          59.4849324695981,
+          58.95572719242236,
+          57.445868760315086,
+          48.352278953537336,
+          47.35155995926146,
+          48.35975670733226
+        ]
+      ],
+      "throughput_change_pct": 84.423,
+      "preview_tet_error_peak_pct": 0.3178060054779053,
+      "preview_hair_capsule_error_mm": 5.9604644775390625e-05
+    }
+  },
+  "intersections": {
+    "fitting": {
+      "self": {
+        "vs_blazer": {
+          "before": 35667,
+          "after": 33890,
+          "percent": -4.982,
+          "median_before": 307.5,
+          "median_after": 285.0,
+          "peak_before": 3294,
+          "peak_after": 3273
+        },
+        "outfit02": {
+          "before": 60434,
+          "after": 56932,
+          "percent": -5.795,
+          "median_before": 1462.5,
+          "median_after": 1406.0,
+          "peak_before": 2681,
+          "peak_after": 2580
+        },
+        "outfit11": {
+          "before": 47299,
+          "after": 39822,
+          "percent": -15.808,
+          "median_before": 1339.5,
+          "median_after": 1113.0,
+          "peak_before": 1430,
+          "peak_after": 1170
+        },
+        "outfit05": {
+          "before": 157135,
+          "after": 143573,
+          "percent": -8.631,
+          "median_before": 4275.5,
+          "median_after": 3970.0,
+          "peak_before": 5221,
+          "peak_after": 4918
+        },
+        "outfit17": {
+          "before": 39925,
+          "after": 37169,
+          "percent": -6.903,
+          "median_before": 1029.5,
+          "median_after": 982.0,
+          "peak_before": 1464,
+          "peak_after": 1359
+        },
+        "vs_suitpants": {
+          "before": 26779,
+          "after": 24060,
+          "percent": -10.153,
+          "median_before": 637.5,
+          "median_after": 584.0,
+          "peak_before": 1523,
+          "peak_after": 1374
+        },
+        "all": {
+          "before": 367239,
+          "after": 335446,
+          "percent": -8.657,
+          "median_before": 1361.5,
+          "median_after": 1152.0,
+          "peak_before": 5221,
+          "peak_after": 4918
+        }
+      },
+      "body": {
+        "vs_blazer": {
+          "before": 86309,
+          "after": 32280,
+          "percent": -62.599,
+          "median_before": 2180.5,
+          "median_after": 675.0,
+          "peak_before": 3377,
+          "peak_after": 1811
+        },
+        "outfit02": {
+          "before": 108868,
+          "after": 30072,
+          "percent": -72.378,
+          "median_before": 3067.0,
+          "median_after": 839.0,
+          "peak_before": 3391,
+          "peak_after": 1256
+        },
+        "outfit11": {
+          "before": 24148,
+          "after": 802,
+          "percent": -96.679,
+          "median_before": 666.0,
+          "median_after": 20.0,
+          "peak_before": 748,
+          "peak_after": 42
+        },
+        "outfit05": {
+          "before": 25636,
+          "after": 624,
+          "percent": -97.566,
+          "median_before": 676.5,
+          "median_after": 17.5,
+          "peak_before": 930,
+          "peak_after": 37
+        },
+        "outfit17": {
+          "before": 92970,
+          "after": 25517,
+          "percent": -72.554,
+          "median_before": 2569.0,
+          "median_after": 711.5,
+          "peak_before": 3003,
+          "peak_after": 1073
+        },
+        "vs_suitpants": {
+          "before": 7589,
+          "after": 1980,
+          "percent": -73.91,
+          "median_before": 175.5,
+          "median_after": 0.0,
+          "peak_before": 399,
+          "peak_after": 258
+        },
+        "all": {
+          "before": 345520,
+          "after": 91275,
+          "percent": -73.583,
+          "median_before": 1491.5,
+          "median_after": 390.0,
+          "peak_before": 3391,
+          "peak_after": 1811
+        }
+      }
+    },
+    "independent_motion": {
+      "self": {
+        "vs_blazer": {
+          "before": 54732,
+          "after": 51497,
+          "percent": -5.911,
+          "median_before": 1365.5,
+          "median_after": 1263.0,
+          "peak_before": 3278,
+          "peak_after": 3348
+        },
+        "outfit02": {
+          "before": 67943,
+          "after": 64635,
+          "percent": -4.869,
+          "median_before": 1729.0,
+          "median_after": 1637.0,
+          "peak_before": 2657,
+          "peak_after": 2621
+        },
+        "outfit11": {
+          "before": 45781,
+          "after": 36192,
+          "percent": -20.945,
+          "median_before": 1253.0,
+          "median_after": 1002.0,
+          "peak_before": 1406,
+          "peak_after": 1059
+        },
+        "outfit05": {
+          "before": 154669,
+          "after": 134364,
+          "percent": -13.128,
+          "median_before": 4287.0,
+          "median_after": 3766.5,
+          "peak_before": 4679,
+          "peak_after": 4035
+        },
+        "outfit17": {
+          "before": 41728,
+          "after": 39349,
+          "percent": -5.701,
+          "median_before": 1126.5,
+          "median_after": 1024.0,
+          "peak_before": 1448,
+          "peak_after": 1429
+        },
+        "vs_suitpants": {
+          "before": 15996,
+          "after": 15656,
+          "percent": -2.126,
+          "median_before": 261.5,
+          "median_after": 258.0,
+          "peak_before": 1170,
+          "peak_after": 1190
+        },
+        "all": {
+          "before": 380849,
+          "after": 341693,
+          "percent": -10.281,
+          "median_before": 1304.5,
+          "median_after": 1100.5,
+          "peak_before": 4679,
+          "peak_after": 4035
+        }
+      },
+      "body": {
+        "vs_blazer": {
+          "before": 90920,
+          "after": 42245,
+          "percent": -53.536,
+          "median_before": 2537.5,
+          "median_after": 1156.0,
+          "peak_before": 3297,
+          "peak_after": 2003
+        },
+        "outfit02": {
+          "before": 111062,
+          "after": 37044,
+          "percent": -66.646,
+          "median_before": 3057.0,
+          "median_after": 1056.5,
+          "peak_before": 3500,
+          "peak_after": 1468
+        },
+        "outfit11": {
+          "before": 28185,
+          "after": 4781,
+          "percent": -83.037,
+          "median_before": 803.0,
+          "median_after": 125.5,
+          "peak_before": 869,
+          "peak_after": 216
+        },
+        "outfit05": {
+          "before": 28196,
+          "after": 3914,
+          "percent": -86.119,
+          "median_before": 764.5,
+          "median_after": 81.5,
+          "peak_before": 1089,
+          "peak_after": 242
+        },
+        "outfit17": {
+          "before": 94605,
+          "after": 28933,
+          "percent": -69.417,
+          "median_before": 2629.5,
+          "median_after": 750.0,
+          "peak_before": 2985,
+          "peak_after": 1095
+        },
+        "vs_suitpants": {
+          "before": 8957,
+          "after": 767,
+          "percent": -91.437,
+          "median_before": 249.0,
+          "median_after": 12.0,
+          "peak_before": 373,
+          "peak_after": 104
+        },
+        "all": {
+          "before": 361925,
+          "after": 117684,
+          "percent": -67.484,
+          "median_before": 1611.5,
+          "median_after": 393.0,
+          "peak_before": 3500,
+          "peak_after": 2003
+        }
+      }
+    }
+  },
+  "source_shapes": {
+    "Futa_Kayla": {
+      "id": 10,
+      "nonzero": 165,
+      "resolved_targets": 151,
+      "expanded": 0,
+      "explicit_sides": 28,
+      "shape_mm": 24.000000000000007,
+      "unresolved": []
+    },
+    "Futa_Maria": {
+      "id": 11,
+      "nonzero": 94,
+      "resolved_targets": 85,
+      "expanded": 2,
+      "explicit_sides": 20,
+      "shape_mm": 24.000000000000004,
+      "unresolved": []
+    },
+    "Futa_Mia": {
+      "id": 12,
+      "nonzero": 171,
+      "resolved_targets": 156,
+      "expanded": 0,
+      "explicit_sides": 30,
+      "shape_mm": 21.727778709593643,
+      "unresolved": []
+    }
+  },
+  "notes": [
+    "Arrays compare V4 to V5. Throughput counts engine studio ticks divided by elapsed monotonic time. Two launches per version (V4 then V5, V5 then V4), each with three 2 second windows per outfit after warming. Median across all six. These are not presented FPS or GPU times.",
+    "Fixed tests use 60 Hz inputs and the same camera and exposure. CPU figures are post-skin cloth timings for the outfit or upper garment slot. Suit pants have a separate job.",
+    "Crossings count strict triangle-pair intersections after deformation, not contact margins, visible pixels or unique defects. The two actions each use 36 non-reset frames across five outfits and a separate trousers mesh. Adjacent faces and rigid decorations are excluded. Trim follows its carrier.",
+    "The main motion was also used to adjust garment ease. Independent motion combines side travel, an asymmetrical reach, stride and reversed wind. Different poses can still intersect. The additional back-collar displacement and sleeve clearance address the blazer regression in the first revision. The second motion was replayed after the adjustment.",
+    "The three forms use an additional shape bank. Explicit side coefficients take precedence over an aggregate. Bone centre shifts are removed for the studio rig, large retarget offsets are limited. Unmapped source attributes remain listed.",
+    "The adaptive preview groups constraint projections across at most four force substeps. Fixed-rate output always projects at the full rate for solids and hair. Cloth uses a discrete mesh test per sampled pose.",
+    "Motions are measured against internal numerical targets, not physical reference measurements. The solver remains an approximation and does not implement continuous contact or body-to-body contact.",
+    "The private MSBuild reports MSB8028 on ZERO_CHECK. Only the VirtualStudio private modules were installed. No other platform was tested."
+  ],
+  "retailoring": {
+    "first_blazer": {
+      "before": 35667,
+      "after": 36415,
+      "percent": 2.097,
+      "median_before": 307.5,
+      "median_after": 329.5,
+      "peak_before": 3294,
+      "peak_after": 3334
+    },
+    "revised_blazer": {
+      "before": 35667,
+      "after": 33890,
+      "percent": -4.982,
+      "median_before": 307.5,
+      "median_after": 285.0,
+      "peak_before": 3294,
+      "peak_after": 3273
+    }
+  },
+  "integrity": {
+    "asset": 1167,
+    "runtime": 5,
+    "fbx": 64,
+    "source": 104
+  },
+  "material_profiles": {
+    "0": {
+      "elements": 9354.0,
+      "median_us": 5190.0,
+      "peak_mm": 1.4557428359985352,
+      "max_cell_error_percent": 0.11750459671020508,
+      "last_mm": 0.005317611154168844,
+      "inverted": 0.0
+    },
+    "1": {
+      "elements": 9354.0,
+      "median_us": 5245.0,
+      "peak_mm": 1.930387020111084,
+      "max_cell_error_percent": 0.13608336448669434,
+      "last_mm": 0.01408775057643652,
+      "inverted": 0.0
+    },
+    "2": {
+      "elements": 9354.0,
+      "median_us": 5330.0,
+      "peak_mm": 1.3711799383163452,
+      "max_cell_error_percent": 0.10938048362731934,
+      "last_mm": 0.0022215854842215776,
+      "inverted": 0.0
+    },
+    "3": {
+      "elements": 9354.0,
+      "median_us": 2905.0,
+      "peak_mm": 2.678588390350342,
+      "max_cell_error_percent": 0.34825801849365234,
+      "last_mm": 0.007966949604451656,
+      "inverted": 0.0
+    }
+  },
+  "profile_order": [
+    "regional",
+    "soft",
+    "firm",
+    "uniform"
+  ],
+  "shape_difference_mm": {
+    "vs_body": {
+      "10-11": {
+        "face": 1.8826568126678467,
+        "torso": 4.247786045074463
+      },
+      "10-12": {
+        "face": 2.356135368347168,
+        "torso": 4.4330525398254395
+      },
+      "11-12": {
+        "face": 2.9312326908111572,
+        "torso": 6.37584924697876
+      }
+    },
+    "vs_liner": {
+      "10-11": {
+        "face": 1.8826568126678467,
+        "torso": 4.215634822845459
+      },
+      "10-12": {
+        "face": 2.356135368347168,
+        "torso": 4.4338765144348145
+      },
+      "11-12": {
+        "face": 2.9312326908111572,
+        "torso": 6.329228401184082
+      }
+    },
+    "vs_blazer": {
+      "10-11": {
+        "full": 3.0178592205047607
+      },
+      "10-12": {
+        "full": 3.455098867416382
+      },
+      "11-12": {
+        "full": 4.815919399261475
+      }
+    },
+    "vs_suitpants": {
+      "10-11": {
+        "full": 7.532862186431885
+      },
+      "10-12": {
+        "full": 5.859888076782227
+      },
+      "11-12": {
+        "full": 5.102672100067139
+      }
+    },
+    "outfit11": {
+      "10-11": {
+        "full": 5.940298557281494
+      },
+      "10-12": {
+        "full": 4.989441871643066
+      },
+      "11-12": {
+        "full": 6.1002702713012695
+      }
+    },
+    "fiber06": {
+      "10-11": {
+        "full": 1.7468764781951904
+      },
+      "10-12": {
+        "full": 1.7199395895004272
+      },
+      "11-12": {
+        "full": 2.537092685699463
+      }
+    }
+  },
+  "face_replay": {
+    "0": {
+      "repeat_mae": 0.0,
+      "face_mae_8bit": {
+        "9-10": 3.2825582027435303,
+        "9-11": 5.094271183013916,
+        "9-12": 3.9241394996643066,
+        "10-11": 4.727542400360107,
+        "10-12": 3.244945764541626,
+        "11-12": 4.803589344024658
+      }
+    },
+    "1": {
+      "repeat_mae": 0.0,
+      "face_mae_8bit": {
+        "9-10": 8.569604873657227,
+        "9-11": 10.417736053466797,
+        "9-12": 9.929255485534668,
+        "10-11": 8.469449996948242,
+        "10-12": 8.456643104553223,
+        "11-12": 11.344108581542969
+      }
+    }
+  },
+  "stress": {
+    "runs": 36,
+    "worst_cell_pct": 1.05643,
+    "inversions": 0
+  },
+  "geometry": {
+    "fabric_meshes": 28,
+    "hair_styles": 15,
+    "strands": 2880,
+    "nodes_per_strand": 11,
+    "body": {
+      "mesh": "vs_body",
+      "kind": 1,
+      "vertices": 23843,
+      "triangles": 42162,
+      "particles": 2635,
+      "tets": 9354,
+      "spacing": 0.042
+    }
+  },
+  "mesh_peaks": {
+    "body": {
+      "vertices": {
+        "median": 23781.0,
+        "p95": 23781.0,
+        "peak": 23781.0
+      },
+      "elements": {
+        "median": 9354.0,
+        "p95": 9354.0,
+        "peak": 9354.0
+      },
+      "us": {
+        "median": 5370.0,
+        "p95": 7902.999999999999,
+        "peak": 12200.0
+      },
+      "contacts": {
+        "median": 0.0,
+        "p95": 0.0,
+        "peak": 0.0
+      },
+      "pairs": {
+        "median": 0.0,
+        "p95": 0.0,
+        "peak": 0.0
+      },
+      "before": {
+        "median": 0.24691199511289597,
+        "p95": 1.0629956841468806,
+        "peak": 2.3189315795898438
+      },
+      "after": {
+        "median": 0.06663501262664795,
+        "p95": 0.26027292013168335,
+        "peak": 0.4957437515258789
+      },
+      "peak": {
+        "median": 0.6215246617794037,
+        "p95": 3.321172034740447,
+        "peak": 4.189950942993164
+      },
+      "written": {
+        "median": 14511.0,
+        "p95": 23775.0,
+        "peak": 23781.0
+      },
+      "inverted": {
+        "median": 0.0,
+        "p95": 0.0,
+        "peak": 0.0
+      }
+    },
+    "top": {
+      "vertices": {
+        "median": 45255.0,
+        "p95": 45255.0,
+        "peak": 45255.0
+      },
+      "elements": {
+        "median": 55307.0,
+        "p95": 55307.0,
+        "peak": 55307.0
+      },
+      "us": {
+        "median": 15550.0,
+        "p95": 19798.0,
+        "peak": 25950.0
+      },
+      "contacts": {
+        "median": 9604.0,
+        "p95": 10061.55,
+        "peak": 10176.0
+      },
+      "pairs": {
+        "median": 30860.5,
+        "p95": 32314.8,
+        "peak": 32441.0
+      },
+      "before": {
+        "median": 3.161499261856079,
+        "p95": 5.327688598632812,
+        "peak": 6.630871295928955
+      },
+      "after": {
+        "median": 2.8896195888519287,
+        "p95": 3.7401636958122255,
+        "peak": 4.443044185638428
+      },
+      "peak": {
+        "median": 7.663639307022095,
+        "p95": 8.415474700927733,
+        "peak": 8.671173095703125
+      },
+      "written": {
+        "median": 30478.0,
+        "p95": 30478.0,
+        "peak": 30478.0
+      },
+      "inverted": {
+        "median": 0.0,
+        "p95": 0.0,
+        "peak": 0.0
+      }
+    },
+    "pants": {
+      "vertices": {
+        "median": 21168.0,
+        "p95": 21168.0,
+        "peak": 21168.0
+      },
+      "elements": {
+        "median": 28669.0,
+        "p95": 28669.0,
+        "peak": 28669.0
+      },
+      "us": {
+        "median": 5965.0,
+        "p95": 9356.499999999998,
+        "peak": 12460.0
+      },
+      "contacts": {
+        "median": 256.0,
+        "p95": 4134.999999999999,
+        "peak": 5079.0
+      },
+      "pairs": {
+        "median": 13087.5,
+        "p95": 13158.25,
+        "peak": 13175.0
+      },
+      "before": {
+        "median": 1.4633397459983826,
+        "p95": 3.617607927322388,
+        "peak": 4.014647960662842
+      },
+      "after": {
+        "median": 1.0534422993659973,
+        "p95": 2.3565444707870484,
+        "peak": 2.948092222213745
+      },
+      "peak": {
+        "median": 4.555103778839111,
+        "p95": 5.573774600028991,
+        "peak": 11.201525688171387
+      },
+      "written": {
+        "median": 15454.0,
+        "p95": 15454.0,
+        "peak": 15454.0
+      },
+      "inverted": {
+        "median": 0.0,
+        "p95": 0.0,
+        "peak": 0.0
+      }
+    },
+    "hair": {
+      "vertices": {
+        "median": 63360.0,
+        "p95": 63360.0,
+        "peak": 63360.0
+      },
+      "elements": {
+        "median": 2880.0,
+        "p95": 2880.0,
+        "peak": 2880.0
+      },
+      "us": {
+        "median": 10165.0,
+        "p95": 14461.0,
+        "peak": 20750.0
+      },
+      "contacts": {
+        "median": 49193.0,
+        "p95": 66964.85,
+        "peak": 68882.0
+      },
+      "pairs": {
+        "median": 11207.0,
+        "p95": 12979.4,
+        "peak": 13042.0
+      },
+      "before": {
+        "median": 16.84506607055664,
+        "p95": 24.229751586914055,
+        "peak": 26.414424896240234
+      },
+      "after": {
+        "median": 5.9604644775390625e-05,
+        "p95": 5.9604644775390625e-05,
+        "peak": 5.9604644775390625e-05
+      },
+      "peak": {
+        "median": 34.13476753234863,
+        "p95": 67.34799194335938,
+        "peak": 89.1798095703125
+      },
+      "written": {
+        "median": 57600.0,
+        "p95": 57600.0,
+        "peak": 57600.0
+      },
+      "inverted": {
+        "median": 0.0,
+        "p95": 0.0,
+        "peak": 0.0
+      }
+    }
+  },
+  "actions": {
+    "idle": 36,
+    "walk": 36,
+    "reach": 36,
+    "crouch": 36
+  },
+  "fixed_motion": {
+    "max_repeat_error": 0.0,
+    "rates": {
+      "30": {
+        "body": {
+          "peak": 0.8564237356185913,
+          "residual": 0.0441431999206543,
+          "tail_range_mm": 1.405045622959733e-05,
+          "median_us": 10055.0
+        },
+        "top": {
+          "peak": 2.7573413848876953,
+          "residual": 0.8708749413490295,
+          "tail_range_mm": 0.15576380491256714,
+          "median_us": 13955.0
+        },
+        "hair": {
+          "peak": 96.4642105102539,
+          "residual": 5.9604644775390625e-05,
+          "tail_range_mm": 0.000518798828125,
+          "median_us": 11815.0
+        }
+      },
+      "60": {
+        "body": {
+          "peak": 1.0220541954040527,
+          "residual": 0.05092024803161621,
+          "tail_range_mm": 4.763391916640103e-05,
+          "median_us": 5210.0
+        },
+        "top": {
+          "peak": 3.666226625442505,
+          "residual": 0.9472208619117737,
+          "tail_range_mm": 0.1019737720489502,
+          "median_us": 11930.0
+        },
+        "hair": {
+          "peak": 90.06401824951172,
+          "residual": 5.9604644775390625e-05,
+          "tail_range_mm": 0.0004425048828125,
+          "median_us": 7350.0
+        }
+      },
+      "90": {
+        "body": {
+          "peak": 1.335477590560913,
+          "residual": 0.062024593353271484,
+          "tail_range_mm": 7.0668174885213375e-06,
+          "median_us": 2935.0
+        },
+        "top": {
+          "peak": 4.861539363861084,
+          "residual": 1.0677186250686646,
+          "tail_range_mm": 0.4705474376678467,
+          "median_us": 11375.0
+        },
+        "hair": {
+          "peak": 88.2005386352539,
+          "residual": 5.9604644775390625e-05,
+          "tail_range_mm": 0.0004730224609375,
+          "median_us": 4595.0
+        }
+      }
+    }
+  },
+  "fixed_steps": {
+    "30": {
+      "body": 240.0,
+      "top": 240.0,
+      "hair": 240.0
+    },
+    "60": {
+      "body": 240.0,
+      "top": 240.0,
+      "hair": 240.0
+    },
+    "90": {
+      "body": 240.0,
+      "top": 240.0,
+      "hair": 240.0
+    },
+    "repeat": {
+      "body": 240.0,
+      "top": 240.0,
+      "hair": 240.0
+    }
+  },
+  "slot_reset": {
+    "actors": 4,
+    "samples": 16,
+    "wait_frames": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "presets": {
+    "total": 124,
+    "ready": 124,
+    "groups": {
+      "assembly": 55,
+      "parameters": 15,
+      "morph": 26,
+      "outfit": 17,
+      "retargeted_form": 11
+    },
+    "all_recognized_no_clamp": 41,
+    "linked": [
+      {
+        "name": "Futa_Kayla",
+        "hair": 6,
+        "rgb": [
+          0.8045211,
+          0.771606094017344,
+          0.733988952383697
+        ],
+        "size": 1.08
+      },
+      {
+        "name": "Futa_Maria",
+        "hair": 9,
+        "rgb": [
+          0.1843137,
+          0.14117646086775001,
+          0.14117646086775001
+        ],
+        "size": 1.08
+      },
+      {
+        "name": "Futa_Mia",
+        "hair": 7,
+        "rgb": [
+          0,
+          0,
+          0
+        ],
+        "size": null
+      }
+    ]
+  },
+  "wardrobe_combinations": 840
+}

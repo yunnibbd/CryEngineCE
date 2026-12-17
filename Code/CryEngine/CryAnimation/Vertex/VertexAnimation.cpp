@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include <CryRenderer/IRenderAuxGeom.h>
 #include "VertexAnimation.h"
+#include "ActiveMorphs.h"
 
 #include "Model.h"
 #include "CharacterManager.h"
@@ -11,6 +12,10 @@
 #include "VertexCommandBuffer.h"
 #include "AttachmentSkin.h"
 #include "AttachmentVCloth.h"
+
+#if CRY_PLATFORM_WINDOWS && defined(CRY_STUDIO_POSTSKIN)
+	#include <StudioVertex.inl>
+#endif
 
 std::vector<CAttachmentSKIN*> CVertexAnimation::s_softwareRenderMeshes;
 std::vector<CAttachmentSKIN*> CVertexAnimation::s_newSoftwareRenderMeshes;
@@ -112,10 +117,15 @@ CVertexAnimation::~CVertexAnimation()
 
 void CVertexAnimation::OverrideFrameWeight(const SSoftwareVertexFrame& frame, float weight)
 {
+	if (frame.index >= m_frameStates.size() || m_frameStates[frame.index].pFrame != &frame || !std::isfinite(weight))
+		return;
+
 	SVertexFrameState& frameState = m_frameStates[frame.index];
 
 	frameState.weight = weight;
-	frameState.flags = 0;
+	// Global override is still used for the Character Tool preview. In mixed mode,
+	// pin only the requested channels, so untouched expression joints keep animating.
+	frameState.flags = m_overridenWeights ? 0 : VA_FRAME_MANUAL;
 }
 
 void CVertexAnimation::OverrideFrameWeightByIndex(const CSkin* pSkin, uint index, float weight)
@@ -131,7 +141,9 @@ void CVertexAnimation::OverrideFrameWeightByIndex(const CSkin* pSkin, uint index
 
 void CVertexAnimation::OverrideFrameWeightByName(const ISkin* pISkin, const char* name, float weight)
 {
-	CSkin* pSkin = (CSkin*)pISkin;
+	if (!pISkin || !name || !name[0] || m_frameStates.empty())
+		return;
+	const CSkin* pSkin = static_cast<const CSkin*>(pISkin);
 	const CSoftwareVertexFrames& vertexFrames = pSkin->GetModelMesh(0)->m_softwareMesh.GetVertexFrames();
 	uint index = vertexFrames.GetIndexByName(name);
 	if (index == -1)
@@ -170,9 +182,9 @@ bool CVertexAnimation::CompileAdds(CVertexCommandBuffer& commandBuffer)
 		const SVertexFrameState& frameState = m_frameStates[i];
 		const SSoftwareVertexFrame* const pVertexFrame = frameState.pFrame;
 		const bool bCullFrame = bAllowCulling && (frameState.flags & VA_FRAME_CULLED);
-		const bool bUseFrame = std::abs(frameState.weight) > 0.0f && !bCullFrame;
+		const bool bUseFrame = VertexAnimation::IsActive(frameState.weight, bCullFrame, false);
 
-		if (pVertexFrame && (bUseFrame || bDebugCulling))
+		if (pVertexFrame && !pVertexFrame->vertices.empty() && (bUseFrame || (bDebugCulling && std::isfinite(frameState.weight))))
 		{
 			if (VertexCommandAdd* pCommand = commandBuffer.AddCommand<VertexCommandAdd>())
 			{
@@ -241,6 +253,9 @@ bool CVertexAnimation::CompileCommands(CVertexCommandBuffer& commandBuffer)
 	if (bAddPostSkinning)
 		CompileAdds(commandBuffer);
 
+#if CRY_PLATFORM_WINDOWS && defined(CRY_STUDIO_POSTSKIN)
+	StudioMesh::append(this, commandBuffer);
+#endif
 	if (Console::GetInst().ca_vaUpdateTangents && m_skinData.tangetUpdateTriCount)
 		CompileTangents(commandBuffer);
 
@@ -281,6 +296,7 @@ void CVertexAnimation::CreateFrameStates(const CSoftwareVertexFrames& vertexFram
 {
 	static const char MORPH_TARGET_CONTROLLER_SUFFIX[] = "_blendWeightVertex";
 
+	m_frameStates.clear();
 	m_frameStates.reserve(vertexFrames.GetCount());
 
 	for (uint32 i = 0, limit = vertexFrames.GetCount(); i < limit; ++i)
@@ -307,7 +323,7 @@ void CVertexAnimation::UpdateFrameWeightsFromPose(const Skeleton::CPoseData& pos
 	SVertexFrameState* pFrames = m_frameStates.begin();
 	for (uint i = 0; i < frameCount; ++i)
 	{
-		if (pFrames[i].jointIndex < numJoints)
+		if (!(pFrames[i].flags & VA_FRAME_MANUAL) && pFrames[i].jointIndex < numJoints)
 		{
 			pFrames[i].weight = pWeights[pFrames[i].jointIndex].t.x;
 			pFrames[i].flags = 0;

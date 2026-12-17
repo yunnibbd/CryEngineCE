@@ -598,11 +598,6 @@ void CAttachmentManager::InitAttachmentList(const CharacterAttachment* parrAttac
 								if (attach.m_parrMaterial[nLOD])
 									pIAttachmentObject->SetReplacementMaterial(attach.m_parrMaterial[nLOD], nLOD);
 							}
-
-							if (const CModelMesh* pModelMesh = ((CSkin*)pIModelSKIN)->GetModelMesh(0))
-							{
-								pAttachment->m_vertexAnimation.CreateFrameStates(pModelMesh->m_softwareMesh.GetVertexFrames(), *(pICharacter->m_pDefaultSkeleton.get()));
-							}
 						}
 
 					}

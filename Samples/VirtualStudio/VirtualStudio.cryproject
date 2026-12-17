@@ -1,0 +1,24 @@
+{
+  "version": 4,
+  "type": "",
+  "info": { "name": "VirtualStudio", "guid": "240fb7dd-bf4c-4204-99ec-562d8faba0a7" },
+  "content": {
+    "assets": [ "Assets" ],
+    "code": [ "Code" ],
+    "libs": [{ "name": "VirtualStudio", "shared": { "any": "" } }]
+  },
+  "require": {
+    "engine": "engine-5.7",
+    "plugins": [
+      { "guid": "", "type": "EType::Native", "path": "CryDefaultEntities" },
+      { "guid": "", "type": "EType::Native", "path": "bin/win_x64/VirtualStudio.dll" }
+    ]
+  },
+  "console_variables": {
+    "r_Driver": "DX11", "r_Width": "1280", "r_Height": "720", "r_Fullscreen": "0",
+    "r_ShadersAsyncCompiling": "0", "r_MotionBlur": "0", "e_Fog": "0", "ExitOnQuit": "1",
+    "r_DisplayInfo": "0", "r_VSync": "0", "r_AntialiasingMode": "2",
+    "r_ComputeSkinning": "1", "r_ComputeSkinningMorphs": "1", "sys_target_platforms": "pc"
+  },
+  "console_commands": {}
+}
