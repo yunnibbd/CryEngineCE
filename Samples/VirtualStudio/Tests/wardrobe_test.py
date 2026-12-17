@@ -11,8 +11,8 @@ from morph_sample import read_targets
 out = QA / 'verification' / ('wardrobe-'+time.strftime('%H%M%S'))
 out.mkdir(parents=True)
 targets=read_targets(ASSETS/'vs_body.skin')
-assert len(targets)==len(SHAPES)+7+24+12 and all(targets[c['code']] for c in CHANNEL.values())
-assert all(targets['StudioForm%02d'%i] for i in range(1,13))
+assert len(targets)==len(SHAPES)+7+24+37+1 and targets['StudioCrease'] and all(targets[c['code']] for c in CHANNEL.values())
+assert all(targets['StudioForm%02d'%i] for i in range(1,38))
 for part in ['shirt','jumper','newport','denimtop','jeans','slacks','knitpants','dressshirt','blazer','waistcoat','suitpants']:
     channels=read_targets(ASSETS/f'vs_{part}.skin')
     assert len(channels)>4 and 'PBMWaistWidth' in channels and 'FBMHeavy' in channels

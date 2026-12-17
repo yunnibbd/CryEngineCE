@@ -13,11 +13,18 @@ s['B']['visible']=0
 rt=Runtime(s,test=True,fixed=True,output_rate=60)
 print(rt.log,rt.proc.pid,flush=True)
 def step():
+    previous=rt.mesh_stats('A')['body']['seq']
     rt.image+=1
     rt.send(s)
     rt.wait(3,timeout=40)
-    v=rt.mesh_stats('A')
-    a={k:v[k] for k in ('body','top','hair')}
+    # A render tick is not the worker fence. Never attribute a stale
+    # telemetry row to the next pose or silently accept a skipped sample.
+    for attempt in range(40):
+        v=rt.mesh_stats('A')
+        a={k:v[k] for k in ('body','top','hair')}
+        if all(row['seq']==previous+1 for row in a.values()):break
+        rt.wait(1)
+    else:raise AssertionError((previous,a))
     assert all(r['finite']==1 and r['inverted']==0 and r['elements']>0 for r in a.values())
     assert len(set(r['seq'] for r in a.values()))==1
     return a
@@ -31,7 +38,9 @@ def replay(hz):
         p.update(y=-.33*u,crouch=.75*u,raiseL=.87*u,raiseR=.53*u,headYaw=35*u,
                  lean=6*u,windX=.36*u,windY=.54*u)
         rows.append(step())
-    assert all(sum(r[name]['steps']for r in rows[1:])==240 for name in rows[0])
+    atomic(out/f'replay-{int(rows[0]["top"]["seq"])}.json',rows)
+    totals={k:sum(r[k]['steps']for r in rows[1:]) for k in rows[0]}
+    assert all(n==240 for n in totals.values()),(hz,totals)
     return rows
 try:
     rt.wait(180)

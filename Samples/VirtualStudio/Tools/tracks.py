@@ -4,7 +4,7 @@ import copy
 import math
 from character import CONTROLS, EXPRESSION, SHAPES, STYLE, CHOICES, PHYSICS, VISEMES
 
-DISCRETE = set('solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
+DISCRETE = set('compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
 ANGLES = {'yaw','angle','chairYaw','carYaw'}
 EASING = {'smooth':'缓入缓出','linear':'线性','hold':'保持','in':'加速','out':'减速'}
 TRACKS = {'all':'整场','body':'姿态','face':'表情','look':'外观','placement':'位置',

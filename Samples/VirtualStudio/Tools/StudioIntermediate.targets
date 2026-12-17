@@ -1,0 +1,6 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- CMake's ZERO_CHECK reference must not use the same tracking log as CryAnimation. -->
+  <PropertyGroup Condition="'$(StudioIntDir)' != ''">
+    <IntDir>$(StudioIntDir)\$(MSBuildProjectName)\</IntDir>
+  </PropertyGroup>
+</Project>

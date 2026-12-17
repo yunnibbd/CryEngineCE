@@ -8,7 +8,7 @@ from resources import ASSETS,verify,audit
 import scene_packs as packs
 
 counts=audit()
-assert counts['cdf']==840 and counts['skin']==68 and counts['vsm']==46 and counts['mtl']==72
+assert counts['cdf']==840 and counts['skin']==79 and counts['vsm']==57 and counts['mtl']==83 and counts['dds']==113
 print('Checked',counts)
 with tempfile.TemporaryDirectory() as folder:
     base=Path(folder)

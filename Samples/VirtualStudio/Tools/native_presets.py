@@ -102,10 +102,14 @@ def parse(name,data,origin='',bindings=None):
             ref=code[:-len('ItemControl')]
             if ref not in refs['hair']+refs['clothing']:
                 refs['hair' if kind=='Hair' else 'clothing'].append(ref)
-    if not geo and not attrs and not any(refs.values()) and not data.get('uid'):return []
+    from native_pose import read_controls
+    pose=read_controls(st) if data.get('type')=='Person' or not geo or '/pose/' in name.lower() else {}
+    if pose and not geo and not any(refs.values()):kind='Pose'
+    if not pose and not geo and not attrs and not any(refs.values()) and not data.get('uid'):return []
     if any(not math.isfinite(v) for v in attrs.values()):raise ValueError('资源参数必须为有限数值')
     guide=next((s.get('choiceName','') for s in st if s.get('id') in ('Sim2HairStyle','Sim2HairMaleStyle')),'')
-    return [dict(id=name,name=title,kind=kind,origin=origin,guide=guide,character=geo.get('character',''),
+    textile=next((s.get('Main Texture','Plain') for s in st if s.get('id')=='NeoAyaneDressMaterialDress_Cloth'),'Plain')
+    return [dict(id=name,name=title,kind=kind,origin=origin,pose=pose,guide=guide,textile=textile,character=geo.get('character',''),
                  channels=channels,secondary=secondary,usesSecondary=enabled,attributes=attrs,references=references,**refs)]
 
 

@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 import math
-from native_catalogue import KITS,FORMS,prepared
+from native_catalogue import KITS,FORMS,NEW_FORMS,prepared
 
 ASSETS = Path(__file__).resolve().parents[3] / 'solutions_cmake/virtualstudio-qa/Assets/objects/studio'
 INDEX = ASSETS / 'channels.json'
@@ -18,7 +18,7 @@ PHYSICS = dict(tissue=.65,recovery=.52,damping=.64,volume=.93,cloth=.85,clothSti
                friction=.33,clearance=.42,hairGain=1.,hairStiffness=.32,hairDrag=.45,
                gravity=1.,windX=0.,windY=0.,collisions=1,separation=1)
 DYNAMIC=list(PHYSICS)
-PHYSICS.update(solid=0,triangles=0,strands=0,material=0,adaptive=1)
+PHYSICS.update(solid=0,triangles=0,strands=0,material=0,adaptive=1,compute=1,layered=1,hairLod=1,interaction=1)
 DYES = [label+suffix for label in ('pants','shoes','hair','eyes') for suffix in 'RGB']
 STYLE = ['pants','shoes'] + DYES
 CONTROLS = 'eyeYaw eyePitch lookAt wristR wristL gripL lean turn balance breath'.split()
@@ -33,7 +33,7 @@ PANTS = ('牛仔裤','休闲裤','针织裤','西裤')
 SHOES = ('短靴','运动鞋')
 HAIR = ('隐藏','Leslie','Fancy','Soleil','卷发','盘发','长卷发','长直发','侧剃','波波头','短刘海','波浪刘海','Lexi','Simone','Chace','Omri')
 GROUPS = dict(Body='体型',Expression='表情',Eyes='眼睛',Face='轮廓',Nose='鼻子',Mouth='嘴唇',Ears='耳朵',Cheeks='脸颊',Portrait='脸型',Speech='发音')
-CHOICES = dict(material=('分区材料','柔软','紧实','均匀对照'),kit=('单件搭配',)+tuple(q[0]for q in KITS),form=('初始体型',)+FORMS[:8]+('旧版共用基础体型','Kayla','Maria','Mia'),focus=('自由','A','B','C','D'),jumper=TOPS,pants=PANTS,shoes=SHOES,hair=HAIR,lookAt=('自由','A','B','C','D'),follow=('自由','固定','椅背','世界'))
+CHOICES = dict(material=('分区材料','柔软','紧实','均匀对照'),kit=('单件搭配',)+tuple(q[0]for q in KITS),form=('初始体型',)+FORMS[:8]+('旧版共用基础体型','Kayla','Maria','Mia')+NEW_FORMS,focus=('自由','A','B','C','D'),jumper=TOPS,pants=PANTS,shoes=SHOES,hair=HAIR,lookAt=('自由','A','B','C','D'),follow=('自由','固定','椅背','世界'))
 BASE = {'Waist Width':'width','Face Square':'face','Heavy':'build','Mouth Smile':'smile',
         'Smile':'smile','Eyes Closed (REN)':'blink','Eyes Closed':'blink'}
 WEAR = {'SummerGirl Shirt':('jumper',0),'SummerGirl Shirt Sim':('jumper',0),'DATM Jumper':('jumper',1),
@@ -106,20 +106,34 @@ def match_preset(item):
                 fields[k]=v
         elif ref!='No Hair':
             skipped.append(ref)
-    entry=prepared(item)
-    if entry:
+    candidates=[prepared(item)]
+    if item.get('clothing') and item.get('kind')=='Appearance':
+        candidates.append(prepared(dict(item,clothing=[])))
+    for entry in candidates:
+        if not entry:continue
         key,index,used=entry
+        if key=='form' and index>=13:
+            # Baked deltas already contain these controls. Clear them on reapply.
+            for name in used:
+                channel=INDEX_BY_NAME.get(normal(name))
+                if channel:fields[channel]=0
+            clipped=[k for k in clipped if k not in used]
+        if key=='kit' and any(ref.endswith(' Sim')for ref in used):fields['triangles']=1
         fields[key]=index
         skipped=[k for k in skipped if k not in used]
     if item.get('usesSecondary') and fields.get('form',0)<10:
         skipped.extend('扩展形态 '+k for k,v in item.get('secondary',{}).items() if v)
+    skipped=[name for name in skipped if item.get('channels',{}).get(name,1)!=0]
+    if item.get('pose'):
+        from native_pose import apply
+        apply(item['pose'],fields,clipped,skipped)
     return fields, skipped, clipped
 
 
 def matching_appearance(item,presets):
     if item.get('kind')!='Morphs':return None
     name=item.get('name','').removesuffix('_Morph')
-    return next((r for r in presets if r.get('kind')=='Appearance' and r['name']==name
+    return next((r for r in presets if r.get('kind')=='Appearance' and r['name'].casefold()==name.casefold()
                  and r.get('origin')==item.get('origin')),None)
 
 
@@ -132,6 +146,7 @@ def pack_actor(p):
 
 
 def upgrade_actor(p):
+    if 'adaptive' in p and 'compute' not in p:p['compute']=0
     if 'gripL' not in p:p['gripL']=p.get('grip',0)
     for k,v in DEFAULTS.items():
         p.setdefault(k,v)

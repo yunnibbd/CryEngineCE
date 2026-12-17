@@ -205,6 +205,53 @@ struct Solid
             edges.push_back({a,b,(x[a]-x[b]).GetLength(),mod*(.84f+.33f*axial),0});
         }
     }
+    // Both native and compute predictors share the same material model.
+    void project(const Model& m,const Frame& f,Stats& st,float interval,int iterations)
+    {
+        const bool reference=f.material==3;
+        lambda.assign(m.elements,0);
+        const float alpha0=(1.e-12f+2.e-8f*(1.f-f.preserve))/(interval*interval);
+        if(!reference)for(auto& e:edges)e.lambda=0;
+        for(int it=0;it<iterations;++it)
+        {
+            // Project deviatoric strain early, finish with volume-only
+            // passes to remove local compression without stiffening shear.
+            if(reference||it==0||it==2)for(auto& e:edges)
+            {
+                const Vec3 d=x[e.a]-x[e.b];
+                const float l=max(1.e-7f,d.GetLength());
+                if(reference)
+                {
+                    const Vec3 k=d*((.05f+.13f*f.bounce)*(l-e.len)/l);
+                    x[e.a]-=k;x[e.b]+=k;
+                    continue;
+                }
+                const float w0=invMass[e.a],w1=invMass[e.b];
+                const float strain=(l-e.len)/e.len;
+                const float compliance=(.000065f+.00056f*(1.f-f.bounce))/
+                    (interval*interval*e.stiffness*(1.f+55.f*strain*strain));
+                const float dl=(e.len-l-compliance*e.lambda)/(w0+w1+compliance);
+                e.lambda+=dl;
+                const Vec3 k=d*(dl/l);
+                x[e.a]+=k*w0;x[e.b]-=k*w1;
+            }
+            for(unsigned j=0;j<m.elements;++j)
+            {
+                const auto& t=m.cells[j];
+                const Vec3 p=x[t[1]]-x[t[0]],q=x[t[2]]-x[t[0]],r=x[t[3]]-x[t[0]];
+                const Vec3 b=q.Cross(r),c=r.Cross(p),d=p.Cross(q),a=-(b+c+d);
+                const float C=p.Dot(b)-rest[j];
+                if(!it)st.before=max(st.before,fabsf(C/rest[j])*100);
+                const float w0=invMass[t[0]],w1=invMass[t[1]],w2=invMass[t[2]],w3=invMass[t[3]];
+                const float den=w0*a.GetLengthSquared()+w1*b.GetLengthSquared()+w2*c.GetLengthSquared()+w3*d.GetLengthSquared();
+                // Scale compliance with the fourth power of the voxel size.
+                const float alpha=reference?alpha0:alpha0*bulk[j]*.043f;
+                const float dl=(-C-alpha*lambda[j])/max(1.e-12f,den+alpha);
+                lambda[j]+=dl;
+                x[t[0]]+=a*(dl*w0);x[t[1]]+=b*(dl*w1);x[t[2]]+=c*(dl*w2);x[t[3]]+=d*(dl*w3);
+            }
+        }
+    }
     void run(const Model& m,const Frame& f,const Points& input,Points& output,Stats& st,int steps,bool reset)
     {
         if(reset)start(m,f.material);
@@ -217,7 +264,6 @@ struct Solid
             if(reset)prev[i]=goal[i];
         }
         const float drag=9.f+32.f*f.damping, spring=24.f+41.f*f.bounce;
-        const bool reference=f.material==3;
         int begin=0;
         for(int n=0;n<steps;++n)
         {
@@ -247,48 +293,7 @@ struct Solid
             // recovered velocity. Dividing a grouped correction by H injects energy.
             const float interval=H*(n+1-begin);
             begin=n+1;
-            lambda.assign(m.elements,0);
-            const float alpha0=(1.e-12f+2.e-8f*(1.f-f.preserve))/(interval*interval);
-            if(!reference)for(auto& e:edges)e.lambda=0;
-            for(int it=0;it<4;++it)
-            {
-                // Project deviatoric strain early, finish with volume-only
-                // passes to remove local compression without stiffening shear.
-                if(reference||it==0||it==2)for(auto& e:edges)
-                {
-                    const Vec3 d=x[e.a]-x[e.b];
-                    const float l=max(1.e-7f,d.GetLength());
-                    if(reference)
-                    {
-                        const Vec3 k=d*((.05f+.13f*f.bounce)*(l-e.len)/l);
-                        x[e.a]-=k;x[e.b]+=k;
-                        continue;
-                    }
-                    const float w0=invMass[e.a],w1=invMass[e.b];
-                    const float strain=(l-e.len)/e.len;
-                    const float compliance=(.000065f+.00056f*(1.f-f.bounce))/
-                        (interval*interval*e.stiffness*(1.f+55.f*strain*strain));
-                    const float dl=(e.len-l-compliance*e.lambda)/(w0+w1+compliance);
-                    e.lambda+=dl;
-                    const Vec3 k=d*(dl/l);
-                    x[e.a]+=k*w0;x[e.b]-=k*w1;
-                }
-                for(unsigned j=0;j<m.elements;++j)
-                {
-                    const auto& t=m.cells[j];
-                    const Vec3 p=x[t[1]]-x[t[0]],q=x[t[2]]-x[t[0]],r=x[t[3]]-x[t[0]];
-                    const Vec3 b=q.Cross(r),c=r.Cross(p),d=p.Cross(q),a=-(b+c+d);
-                    const float C=p.Dot(b)-rest[j];
-                    if(!it)st.before=max(st.before,fabsf(C/rest[j])*100);
-                    const float w0=invMass[t[0]],w1=invMass[t[1]],w2=invMass[t[2]],w3=invMass[t[3]];
-                    const float den=w0*a.GetLengthSquared()+w1*b.GetLengthSquared()+w2*c.GetLengthSquared()+w3*d.GetLengthSquared();
-                    // Scale compliance with the fourth power of the voxel size.
-                    const float alpha=reference?alpha0:alpha0*bulk[j]*.043f;
-                    const float dl=(-C-alpha*lambda[j])/max(1.e-12f,den+alpha);
-                    lambda[j]+=dl;
-                    x[t[0]]+=a*(dl*w0);x[t[1]]+=b*(dl*w1);x[t[2]]+=c*(dl*w2);x[t[3]]+=d*(dl*w3);
-                }
-            }
+            project(m,f,st,interval,4);
             for(unsigned i=0;i<m.nodes;++i)
             {
                 Vec3 u=x[i]-m.bind[i];u.ClampLength(.022f);
@@ -343,7 +348,9 @@ struct Cloth
     std::vector<Face> faces;
     std::vector<unsigned> ids,representative;
     std::vector<float> counts;
-    Points x,velocity,last,goal,adds;
+    Points x,velocity,last,goal,adds,sweepStart;
+    bool sweep=false;
+    unsigned sweptCount=0;
     std::vector<unsigned char> touched;
     float thickness=.0008f;
     bool correct=false;
@@ -353,11 +360,14 @@ struct Cloth
     {
         std::vector<Hit> hits;
         std::vector<Pair> repeat;
+        std::array<std::vector<Pair>,16> nearby;
+        unsigned sweeps=0;
         Stats stats;
         void add(unsigned i,Vec3 d){hits.push_back({i,d});}
     };
     static constexpr int Lanes=32;
     Work work[Lanes];
+    unsigned refreshStep=0;
     std::vector<Pair> groups;
     void partition(int a,int b,int depth)
     {
@@ -401,6 +411,7 @@ struct Cloth
         {
             f.box.set(x[f.a[0]]);
             f.box.include(x[f.a[1]]);f.box.include(x[f.a[2]]);
+            if(sweep)for(unsigned i:f.a)f.box.include(sweepStart[i]);
         }
     }
     void refit()
@@ -511,11 +522,57 @@ struct Cloth
         }
         return false;
     }
+    // Vertex against a moving face. The scalar triple product is a cubic in
+    // time. Split at both extrema so double crossings are not lost.
+    static bool sweepPoint(const Vec3 o[4],const Vec3 e[4],float gap,Vec3& correction)
+    {
+        Vec3 a=o[1]-o[0],b=o[2]-o[0],c=o[3]-o[0];
+        Vec3 p=e[1]-e[0]-a,q=e[2]-e[0]-b,r=e[3]-e[0]-c;
+        Vec3 n0=a.Cross(b),n1=a.Cross(q)+p.Cross(b),n2=p.Cross(q);
+        float d=n0.Dot(c),C=n0.Dot(r)+n1.Dot(c),B=n1.Dot(r)+n2.Dot(c),A=n2.Dot(r);
+        float cut[4]={0,1};int size=2;
+        auto add=[&](float t){if(t>0.f && t<1.f)cut[size++]=t;};
+        if(fabsf(A)<1.e-15f){if(fabsf(B)>1.e-15f)add(-.5f*C/B);}
+        else if(B*B>3*A*C)
+        {
+            float root=sqrtf(B*B-3*A*C);add((-B-root)/(3*A));add((-B+root)/(3*A));
+        }
+        for(int i=1;i<size;i++)for(int j=i;j>0&&cut[j]<cut[j-1];j--)std::swap(cut[j],cut[j-1]);
+        auto eval=[&](float t){return ((A*t+B)*t+C)*t+d;};
+        for(int i=1;i<size;i++){
+            float l=cut[i-1],h=cut[i],v=eval(l);
+            if(v*eval(h)>=0)continue;
+            for(int j=0;j<12;j++){float m=(l+h)*.5f;if(v*eval(m)>0)l=m;else h=m;}
+            float t=(l+h)*.5f;
+            Vec3 u=a+p*t,w=b+q*t,m=c+r*t,n=u.Cross(w);
+            float area=n.GetLengthSquared(),s=n.Dot(m.Cross(w)),g=n.Dot(u.Cross(m));
+            if(area<=1.e-18f||s<=0||g<=0||s+g>=area)continue;
+            n=(a+p).Cross(b+q).GetNormalizedSafe(n.GetNormalized());
+            n*=v<0?-1.f:1.f;
+            float delta=gap-n.Dot(c+r);
+            if(delta<=0)continue;
+            correction=n*min(delta,.020f);
+            return true;
+        }
+        return false;
+    }
+    void sweepPair(Work& w,const Face& face,const Face& other)
+    {
+        Vec3 o[4],e[4],correction;
+        for(int k=0;k<3;k++){o[k]=sweepStart[face.a[k]];e[k]=x[face.a[k]];}
+        for(int k=0;k<3;k++){
+            unsigned i=other.a[k];o[3]=sweepStart[i];e[3]=x[i];
+            if(sweepPoint(o,e,thickness,correction)){
+                w.add(i,correction);++w.stats.contacts;++w.sweeps;
+            }
+        }
+    }
     void narrow(Work& batch,const Face& f,const Face& q)
     {
         Stats* stats=&batch.stats;
         if(!f.box.hit(q.box,thickness))return;
         for(unsigned a:f.a)for(unsigned b:q.a)if(a==b)return;
+        if(sweep){sweepPair(batch,f,q);sweepPair(batch,q,f);}
         auto separate=[&](const Face& a,const Face& b)
         {
             const Vec3 orig=x[a.a[0]],dir=(x[a.a[1]]-orig).Cross(x[a.a[2]]-orig);
@@ -568,13 +625,14 @@ struct Cloth
             }
     }
     template<class Index>
-    void run(const Model& m,const Frame& f,const Points& input,Points& output,const Index* index,Stats& st,int steps,bool reset)
+    void run(const Model& m,const Frame& f,const Points& input,Points& output,const Index* index,Stats& st,int steps,bool reset,const Points* computed=nullptr)
     {
         if(reset)
         {
             representative.resize(m.nodes);
             for(unsigned i=0;i<m.vertices;++i)representative[m.remap[i]]=i;
             faces.clear();tree.clear();ids.clear();groups.clear();
+            refreshStep=0;
             for(unsigned i=0;i<m.triangles;++i)
             {
                 Face face;
@@ -586,13 +644,33 @@ struct Cloth
             x.resize(m.nodes);velocity.assign(m.nodes,Vec3(ZERO));last=x;goal=x;
         }
         if(faces.empty())return;
+        sweptCount=0;sweep=false;
+        bool continuous=!reset && f.layered && !computed && (f.collision&1);
+        if(continuous)sweepStart=x;
         thickness=.00018f+.00088f*f.separation;
+        if(f.layered && (!f.preview || computed))thickness*=1.32f;
         st.elements=float(faces.size());
         for(unsigned i=0;i<m.nodes;++i)
         {
             goal[i]=input[representative[i]]+f.root;
             if(reset)x[i]=last[i]=goal[i];
             if(!m.fabric[i]){x[i]=goal[i];continue;}
+            if(computed)
+            {
+                // Warm-start only the contact correction, never the animation or inertial step.
+                Vec3 shift=(*computed)[i];
+                if(!reset && f.layered){
+                    Vec3 carry=x[i]-last[i];
+                    // Let the GPU predictor pull the shell progressively, giving
+                    // stacked layers time to follow without a fresh jump each frame.
+                    Vec3 increment=shift-carry;
+                    increment.ClampLength(.0025f*float(steps));
+                    shift=carry+increment*(1.f-expf(-H*float(steps)*12.f));
+                    shift.ClampLength(.020f);
+                }
+                x[i]=goal[i]+shift;
+                continue;
+            }
             Vec3 move=(goal[i]-last[i])/float(steps);
             for(int k=0;k<steps;++k)
             {
@@ -602,8 +680,20 @@ struct Cloth
                 x[i]+=move*(1.f-.045f*f.strength)+velocity[i]*H;
             }
         }
+        if(continuous){
+            // Remove common translation. Subdivide only the relative deformation.
+            Vec3 mean=ZERO;for(unsigned i=0;i<m.nodes;i++)mean+=goal[i]-last[i];
+            mean/=float(m.nodes);
+            for(unsigned i=0;i<m.nodes;i++){
+                Vec3 v=sweepStart[i]+mean-x[i];
+                // Avoid a teleport becoming an unbounded sweep. Seek/reset clears history.
+                if(v.GetLengthSquared()>.0016f)continuous=false;
+                sweepStart[i]=x[i]+v;
+            }
+        }
         last=goal;
-        if(f.collision&1)
+        const bool cached=computed && f.preview && f.layered;
+        if((!computed || !f.preview || cached) && (f.collision&1))
         {
             bounds();
             if(tree.empty())
@@ -620,11 +710,15 @@ struct Cloth
             // Rebuild the contacts at the predicted pose and at the corrected
             // pose. Each intermediate pass works directly on local contacts.
             touched.assign(m.nodes,0);
-            const int passes=4;
+            const int passes=cached ? 2 : f.layered && !f.preview ? 10 : 4;
+            const unsigned phase=refreshStep++%16;
             for(int iter=0;iter<=passes;++iter)
             {
+                if(cached && iter==passes)break;
+                sweep=continuous&&iter==0;
+                if(sweep)bounds();
                 correct=iter<passes;
-                const bool global=iter==0 || !correct;
+                const bool global=iter==0 || !correct || (iter==5 && passes>5);
                 if(global)
                 {
                     if(iter)bounds();
@@ -633,11 +727,34 @@ struct Cloth
                 parallelJobs(lanes,[&](int lane)
                 {
                     Work& w=work[lane];
-                    w.stats=Stats();w.hits.clear();
+                    w.stats=Stats();w.hits.clear();w.sweeps=0;
                     if(global)
                     {
                         w.repeat.clear();
-                        for(int k=lane;k<int(groups.size());k+=lanes)visit(w,groups[k].a,groups[k].b);
+                        if(cached)
+                        {
+                            // GPU handles new vertex contacts. Recheck persistent
+                            // edge/face pairs and rotate one sixteenth of the BVH
+                            // search each frame, without stale contact impulses.
+                            for(unsigned set=0;set<16;++set)
+                            {
+                                auto& pairs=w.nearby[set];
+                                if(reset || phase==set)
+                                {
+                                    size_t mark=w.repeat.size();
+                                    for(int k=lane+int(set)*lanes;k<int(groups.size());k+=16*lanes)
+                                        visit(w,groups[k].a,groups[k].b);
+                                    pairs.assign(w.repeat.begin()+mark,w.repeat.end());
+                                }
+                                else for(auto pair:pairs)
+                                {
+                                    const size_t mark=w.hits.size();
+                                    narrow(w,faces[pair.a],faces[pair.b]);
+                                    if(w.hits.size()!=mark)w.repeat.push_back(pair);
+                                }
+                            }
+                        }
+                        else for(int k=lane;k<int(groups.size());k+=lanes)visit(w,groups[k].a,groups[k].b);
                     }
                     else
                     {
@@ -662,7 +779,7 @@ struct Cloth
                     {
                         st.before=max(st.before,w.stats.before);
                         st.pairs+=w.stats.pairs;
-                        st.contacts+=w.stats.contacts;
+                        st.contacts+=w.stats.contacts;sweptCount+=w.sweeps;
                     }
                     st.after=max(st.after,w.stats.after);
                     for(const auto& hit:w.hits)
@@ -679,7 +796,7 @@ struct Cloth
                     d.ClampLength(.020f);
                     touched[i]=1;
                     x[i]=goal[i]+d;
-                    velocity[i]*=1-.7f*f.friction;
+                    if(!computed)velocity[i]*=1-.7f*f.friction;
                 }
             }
         }
@@ -879,8 +996,8 @@ struct Simulation
     unsigned lastSeq=0,epoch=0;
     float carry=0;
     Stats st;
-    template<class Index>
-    void advance(const Frame& f,const Index* idx)
+    template<class Index,class Solver>
+    void advanceImpl(const Frame& f,const Index* idx,Solver& solve)
     {
         bool reset=!lastSeq || epoch!=f.epoch || f.dt>.16f;
         carry=reset?H:carry+max(0.f,f.dt);
@@ -900,9 +1017,11 @@ struct Simulation
         for(const auto& p:input)if(!p.IsValid()){st.finite=0;lastSeq=0;return;}
         if(f.strength>0)
         {
-            if(model.kind==1)solid.run(model,f,input,output,st,steps,reset);
-            if(model.kind==2)cloth.run(model,f,input,output,idx,st,steps,reset);
-            if(model.kind==3)hair.run(model,f,input,output,st,steps,reset);
+            if(!solve(*this,steps,reset)){
+                if(model.kind==1)solid.run(model,f,input,output,st,steps,reset);
+                if(model.kind==2)cloth.run(model,f,input,output,idx,st,steps,reset);
+                if(model.kind==3)hair.run(model,f,input,output,st,steps,reset);
+            }
         }
         else lastSeq=0;
         for(const auto& d:output)
@@ -911,6 +1030,10 @@ struct Simulation
             st.peak=max(st.peak,1000.f*d.GetLength());
             if(d.GetLengthSquared()>1.e-14f)++st.written;
         }
+    }
+    template<class Index>
+    void advance(const Frame& f,const Index* idx){
+        auto cpu=[](Simulation&,int,bool){return false;};advanceImpl(f,idx,cpu);
     }
 };
 }

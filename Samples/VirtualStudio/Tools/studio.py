@@ -67,6 +67,8 @@ class Studio:
         self.track_key='all'
         self.clipboard=None
         self.pad=None
+        from viewport import Viewport
+        self.viewport=Viewport()
         self.selection={'A'}
         self.snap=False
         self.record_key='all'
@@ -390,6 +392,13 @@ class Studio:
     def pose(self):
         a=self.active
         p=self.actor
+        b=self.section('视口直接摆姿')
+        def toggle():
+            self.viewport.enabled=not self.viewport.enabled
+            self.refresh()
+        row(b,[('视口拖动 ✓' if self.viewport.enabled else '视口拖动',toggle,self.viewport.enabled),
+               ('接触约束 ✓' if p['interaction'] else '接触约束',lambda:self.change(a,interaction=1-p['interaction']),bool(p['interaction']))])
+        self.info(b,'在三维视口按住左键拖动头、胸、骨盆、手腕或脚踝。Shift 调整深度。可在整场录制期间连续拖动。')
         b=self.section('拖动手腕或脚踝  ·  前视和侧视')
         self.pad=PosePad(self,b)
         self.info(b,'拖动四个亮点摆姿。橙圈是目标，虚线表示当前无法到达。')
@@ -570,7 +579,9 @@ class Studio:
         row(b,[('启用三项',lambda:self.change(a,solid=1,triangles=1,strands=1)),
                ('轻量模式',lambda:self.change(a,solid=0,triangles=0,strands=0))])
         row(b,[('实时自适应 ✓' if self.actor['adaptive'] else '实时自适应',lambda:switch('adaptive'),bool(self.actor['adaptive']))])
-        self.info(b,'精细选项使用 Windows CPU 蒙皮。实时自适应在慢帧中合并部分软体和头发约束，导出仍逐步求解。')
+        row(b,[(name+(' ✓' if self.actor[k] else ''),lambda j=k:switch(j),bool(self.actor[k]))
+               for name,k in [('DX11 物理计算','compute'),('连续碰撞','layered'),('远景发片','hairLod')]])
+        self.info(b,'DX11 计算失败时回退 CPU。自适应预览使用较少的约束迭代。固定采样导出会额外复查布面接触。远景发片随镜头远近自动切换。')
         row(b,[('身体碰撞 ✓' if self.actor['collisions'] else '开启碰撞',lambda:switch('collisions')),
                ('发束分离 ✓' if self.actor['separation'] else '发束分离',lambda:switch('separation')),
                ('复位模拟',self.reset_sim)])
@@ -701,7 +712,7 @@ class Studio:
         note=label(b,'',9,DIM,wraplength=388,justify='left')
         note.pack(fill='x',pady=5)
         items=[]
-        category=dict(Morphs='形态',Clothing='服装',Appearance='外观',Hair='发型')
+        category=dict(Pose='姿态',Morphs='形态',Clothing='服装',Appearance='外观',Hair='发型')
         def select(*_):
             if not box.curselection():return
             it=items[box.curselection()[0]]
@@ -709,7 +720,7 @@ class Studio:
                 note.config(text=f'{it["files"]} 个文件  ·  {it["license"]}  ·  {len(it["dependencies"])} 项包依赖')
                 return
             fields,skipped,clipped=match_preset(it)
-            mode='仅基础体型' if fields.get('form')==9 else '体型转移' if fields.get('form') else '有装配引用' if fields.keys() & {'kit','hair','jumper','pants','shoes'} else ('仅参数' if fields else '无匹配')
+            mode='骨骼姿态' if it.get('pose') else '仅基础体型' if fields.get('form')==9 else '体型转移' if fields.get('form') else '有装配引用' if fields.keys() & {'kit','hair','jumper','pants','shoes'} else ('仅参数' if fields else '无匹配')
             note.config(text=f'{mode}   可用字段 {len(fields)}    未映射 {len(skipped)}    限幅 {len(clipped)}\n'+('未映射   '+'、'.join(skipped)[:95] if skipped else '只套用可用字段，保留其他设置'))
         def find(*_):
             items.clear()
@@ -1161,6 +1172,7 @@ class Studio:
             self.reader.set('视口已关闭  ·  可保留作品')
             self.pause()
         elif status['frames']>1:
+            self.viewport.poll(self)
             self.reader.set(f'DX11   /   {status["fps"]:.0f} FPS   /   {self.active}')
             if status['error']: self.message.set(f'引擎返回状态 {status["error"]}    {self.runtime.log}')
         if self.playing:
@@ -1187,11 +1199,14 @@ class Studio:
         if self.tab=='物理':
             m=self.runtime.physics(self.active)
             detail=self.runtime.mesh_stats(self.active)
+            gpu=self.runtime.counters(self.active)
             values=[f"简化模拟  {m['solve_us']/1000:.2f} ms    衣物位移  {m['cloth_mm']:.1f} mm"]
             for k,label,unit in [('body','四面体','%'),('top','上衣三角面','mm'),('pants','裤装三角面','mm'),('hair','发丝','mm')]:
                 v=detail[k]
                 if v['kind']:
-                    values.append(f"{int(v['elements']):,} {label}  {v['us']/1000:.2f} ms  残差 {v['after']:.3f} {unit}")
+                    device='GPU' if gpu[k]['backend']>0 else 'CPU 回退' if gpu[k]['backend']<0 else 'CPU'
+                    residual=f"残差 {v['after']:.3f} {unit}" if v['after']>=0 else f"扫掠接触 {gpu[k]['swept']:.0f}"
+                    values.append(f"{int(v['elements']):,} {label} {device}  {v['us']/1000:.2f} ms  {residual}")
             self.live_physics.config(text='\n'.join(values))
         if self.pending_shot and status['shot']==self.pending_shot and not self.testing:
             target=self.lib/'Screens'/(time.strftime('%Y%m%d-%H%M%S-')+str(self.pending_shot)+'.jpg')
@@ -1214,7 +1229,7 @@ class Studio:
             self.pad.update()
             self.pad_time=now
         self.draw_time()
-        self.win.after(22 if self.playing else 70,self.tick)
+        self.win.after(16 if self.tab=='姿态' and self.viewport.enabled else (22 if self.playing else 70),self.tick)
 
     def close(self):
         self.running=False

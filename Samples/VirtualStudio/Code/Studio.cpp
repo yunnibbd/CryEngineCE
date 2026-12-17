@@ -50,7 +50,9 @@ struct DetailPart
 struct Actor
 {
 	DetailPart parts[4];
+	bool precise=false;
 	unsigned seq=0,epoch=0;
+	float sampleDt=0;
 	EntityId id = 0;
 	Look current;
 	std::vector<Look> history;

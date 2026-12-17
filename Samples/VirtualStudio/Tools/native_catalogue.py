@@ -16,7 +16,21 @@ KITS = (
     ('Simple','c_bas:basicshorts basictop'),
     ('Simple2','c_bas:basicunderwear basictop'),
     ('Skullqueen','c_skq:SkullQueenPanties SkullQueenTop SkullQueenPauldronRight SkullQueenPauldronLeft'),
-    ('UrbanMetro','c_urm:UrbanMetroPants UrbanMetroShirt UrbanMetroShoes'))
+    ('UrbanMetro','c_urm:UrbanMetroPants UrbanMetroShirt UrbanMetroShoes'),
+    ('Avery','c_ave:AverySkirt AveryTop'),
+    ('Gardenparty','c_gap:GardenPartyDress'),
+    ('Heatup','c_heu:HeatUpSkirtSim HeatUpPantySim HeatUpTop HeatUpCap'),
+    ('Heatwave','c_sw2:SwimWear2Bottom SwimWear2Top;c_hew:HeatwaveShirtSim HeatwaveSunglasses HeatwaveHat'),
+    ('LittleFlirt','c_lif:LittleFlirtTankTop LittleFlirtSkirt'),
+    ('MissKringle','c_mik:MissKringleDress'),
+    ('Neo_Ayane_Plain','c_neo:NeoAyaneDress NeoAyanePantie NeoAyaneStockingLeft NeoAyaneStockingRight'),
+    ('SummerGirl','c_sug:SummerGirlShirt SummerGirlShorts'),
+    ('Neo_Ayane_Cyber_Light','c_neo:NeoAyaneDress NeoAyanePantie NeoAyaneStockingLeft NeoAyaneStockingRight'),
+    ('Neo_Ayane_SciFi_White_Clean','c_neo:NeoAyaneDress NeoAyanePantie NeoAyaneStockingLeft NeoAyaneStockingRight'),
+    ('Neo_Ayane_Star_Clean','c_neo:NeoAyaneDress NeoAyanePantie NeoAyaneStockingLeft NeoAyaneStockingRight'),
+)
+NEW_FORMS=tuple('Ren_Candy Ren_Evey Ren_Janie Ren_Kayla Ren_Lexi Ren_Maria Ren_Mia Ren_Simone Ren_Tara Ren_Tina VaM_Adrianna VaM_Danika VaM_Gia VaM_Izarra VaM_lilith VaM_Lorraine VAM_MeiLin VAM_Monique VaM_Norma VaM_Olympia VaM_Stephanie VaM_Vianne VaM_Victoria VaM_Kori VaM_Nyssa'.split())
+NEO_STYLES={'Plain':24,'Cyber Light':26,'SciFi White Clean':27,'Star Clean':28}
 FORMS=('JaR_Julian_Morph','JaR_Lee_Morph','VaM_Darius_Morph','VaM_Hector_Morph','VaM_Lee_Morph',
        'VaM_Ryze_Morph','VaM_Scott_Morph','VaM_Taric_Morph','Futa_Kayla','Futa_Maria','Futa_Mia')
 def components(spec):
@@ -36,11 +50,21 @@ def prepared(item):
     if not CATALOGUE.is_file():return None
     entries=_signatures(CATALOGUE.stat().st_mtime_ns)
     key=frozenset(item.get('clothing',()))
-    if key and key in entries[0]:
-        return 'kit',entries[0][key],key
+    if key:
+        mapped=entries[0].get(frozenset(s.removesuffix(' Sim') for s in key))
+        if mapped:
+            if mapped in NEO_STYLES.values():
+                mapped=NEO_STYLES.get(item.get('textile','Plain'))
+                if mapped is None:return None
+            return 'kit',mapped,key
     if item.get('kind') not in ('Morphs','Appearance'):return None
+    path=CATALOGUE.parent/'Assets/objects/studio/forms6.json'
+    if not item.get('usesSecondary') and path.is_file():
+        key=tuple(sorted((k,round(float(w),7))for k,w in item.get('channels',{}).items() if w))
+        row=_bank(path.stat().st_mtime_ns).get(key)
+        if row:return 'form',row['id'],{k for k in item['channels'] if k not in row['missing']}
     primary,other=signature(item)
-    if item.get('character') and not other:return None
+    if item.get('character') and not other and entries[1].get((primary,other))==9:return None
     if primary and (primary,other) in entries[1]:
         return 'form',entries[1][primary,other],{k for k,v in primary}
     return None
@@ -56,13 +80,23 @@ import json
 CATALOGUE=Path(__file__).resolve().parents[3]/'solutions_cmake/virtualstudio-qa/catalogue.json'
 
 @lru_cache(maxsize=1)
+def _bank(version):
+    out={}
+    for row in json.loads((CATALOGUE.parent/'Assets/objects/studio/forms6.json').read_bytes()):
+        if row['id']!=13+NEW_FORMS.index(row['name']):raise ValueError('形态编号与构建清单不符')
+        key=tuple(sorted((n,round(float(w),7))for n,w in row['signature'] if w))
+        if key in out:raise ValueError('形态签名重复')
+        out[key]=row
+    return out
+
+@lru_cache(maxsize=1)
 def _signatures(version):
     looks={}
     params={}
     for row in json.loads(CATALOGUE.read_text(encoding='utf-8'))['presets']:
         if row['kind']=='Clothing':
             for i,(name,_) in enumerate(KITS,1):
-                if 'VaM_'+name==row['name']:looks[frozenset(row['clothing'])]=i
+                if 'VaM_'+name==row['name']:looks[frozenset(ref.removesuffix(' Sim') for ref in row['clothing'])]=i
         if row['kind']=='Morphs' and row['name'] in FORMS:
             primary,other=signature(row)
             index=FORMS.index(row['name'])+1

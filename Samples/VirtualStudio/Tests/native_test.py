@@ -17,6 +17,21 @@ print(out,flush=True)
 packages=native_presets.scan(folder)
 atomic(out/'packages.json',packages)
 assert not any('error' in x for x in packages)
+scene,missing=native_presets.read(next(folder.glob('*3PointLightSetup*.var')))
+pose=next(x for x in scene if x.get('pose'))
+reference=json.loads((QA/'catalogue.json').read_text(encoding='utf8'))['pose']
+joints,skipped,limited=match_preset(pose)
+for joint,prefix in [('rHand','hand'),('lHand','left'),('rFoot','foot'),('lFoot','leftFoot')]:
+    assert [joints[prefix+k] for k in 'XYZ']==reference[joint+'Control']
+assert joints['headTilt']>0 and abs(joints['turn'])<.001 and len(pose['pose'])==7
+assert 'rFootControl.rotation' in skipped
+sample=native_presets.parse('Custom/Pose/key.vap',dict(storables=[
+    dict(id='headControl',localRotation=dict(x=348,y=25,z=0)),
+    dict(id='hipControl',localPosition=dict(x=0,y=.92,z=.03))]))[0]
+assert sample['kind']=='Pose'
+mapped=match_preset(sample)[0]
+assert mapped['headYaw']==-25 and mapped['headTilt']==-12 and .4<mapped['crouch']<.5
+print('PASS seven reference control records and partial local pose conversion')
 tints,missing=native_presets.read(next(folder.glob('NoStage3.Hair*.var')))
 variants=[item for item in tints if item['id'].endswith('.vap') and item['references']]
 assert not missing and len(variants)==7
@@ -37,7 +52,7 @@ for item in items:
     kind='none'
     if fields:
         kind='parameters'
-        if item['kind']=='Appearance' and fields.get('form',0)>=10:kind='assembly'
+        if item['kind']=='Appearance' and fields.get('form',0):kind='assembly'
         elif fields.get('form')==9:kind='base_only'
         elif fields.get('form'):kind='retargeted_form'
         elif 'kit' in fields:kind='outfit'
@@ -53,12 +68,13 @@ for item in items:
 atomic(out/'presets.json',rows)
 hits=dict(collections.Counter(r['classify'] for r in rows))
 print('classification',hits,flush=True)
+assert sum(not (x['omitted'] or x['clipped']) for x in rows)>=105
 assert sum(hits.values())==124 and hits.get('none',0)==0 and hits['assembly']>=55
-assert hits.get('base_only',0)==0 and hits['outfit']==17 and hits['retargeted_form']==11
+assert hits.get('base_only',0)==0 and hits['outfit']==32 and hits['retargeted_form']==36
 from character import matching_appearance
 looks=[]
 for it in items:
-    if it['kind']!='Morphs' or match_preset(it)[0].get('form',0)<10:continue
+    if it['kind']!='Morphs' or not 10<=match_preset(it)[0].get('form',0)<=12:continue
     appearance=matching_appearance(it,items)
     assert appearance and matching_appearance(dict(it,origin='another.var'),items) is None
     data=match_preset(appearance)[0]

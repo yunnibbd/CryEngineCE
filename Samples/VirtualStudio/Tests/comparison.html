@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VirtualStudio · Windows 版本对照</title>
+<style>
+:root{color-scheme:dark;--fg:#f1f1eb;--sub:#a4a9ad;--stroke:#353938;--v6:#9edbc0;--v5:#e8b68a}
+*{box-sizing:border-box}
+body{margin:auto;max-width:1280px;padding:36px 5% 80px;background:#121517;color:var(--fg);font:15px/1.7 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(24px,4vw,38px);letter-spacing:-1px;margin:9px 0}
+h2{font-size:23px;margin:40px 0 10px}
+p,small,footer{color:var(--sub);margin:8px 0 22px}
+small{font-size:13px;display:block}
+header{display:flex;justify-content:space-between;align-items:center;font-size:13px;letter-spacing:1px;color:var(--v6);gap:12px;flex-wrap:wrap}
+nav{display:flex;flex-wrap:wrap;gap:7px;margin:16px 0}
+button{cursor:pointer;background:transparent;font:inherit;border:1px solid var(--stroke);border-radius:6px;color:var(--fg);padding:5px 13px}
+button[aria-pressed="true"]{background:var(--fg);color:#121517}
+button:hover{border-color:var(--v6)}
+figure{position:relative;isolation:isolate;margin:0;aspect-ratio:16/9;overflow:hidden;border-radius:10px;border:1px solid var(--stroke);--x:50%;background:#282a2b}
+img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:contain;user-select:none}
+#before{clip-path:inset(0 calc(100% - var(--x)) 0 0)}
+figure em{position:absolute;inset:0 auto 0 var(--x);width:2px;background:#f7f7f7;box-shadow:1px 0 4px #0004;transform:translateX(-1px)}
+figure em:after{content:'↔';position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;width:37px;line-height:37px;text-align:center;font:normal 19px/37px sans-serif;background:#fff;color:#161818;box-shadow:0 4px 16px #0003}
+#slider{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:manipulation}
+figure:focus-within{outline:2px solid var(--v6)}
+figcaption,section{display:flex;align-items:center;gap:14px;margin-top:11px;justify-content:space-between}
+a{color:var(--v6);text-decoration-thickness:1px;text-underline-offset:4px}
+#left,.old{color:var(--v5)}
+#right,.new{color:var(--v6)}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap}
+td,th{padding:11px 12px;border-bottom:1px solid var(--stroke);text-align:right}
+th{color:var(--sub);font-weight:400}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+#rates td:last-child{width:28%;min-width:110px}
+i{height:6px;background:var(--v6);display:block;margin:3px 0;border-radius:2px}
+i:first-child{background:var(--v5)}
+footer{border-top:1px solid var(--stroke);margin-top:32px;padding-top:18px}
+@media(max-width:600px){body{padding:24px 4%;font-size:14px}button{font-size:13px;padding:3px 10px}figcaption{font-size:12px}}
+</style>
+</head>
+<body>
+<header><strong>VIRTUALSTUDIO　/　WIN64</strong><span>DX11　·　RX 550　·　1280 × 720</span></header>
+<h1>V5 与 V6 实测对照</h1>
+<p>同一人物、灯光、曝光和相机参数。选择机位后左右拖动，或聚焦图片后按方向键对照。两侧链接打开未经后期处理的原始截图。</p>
+<nav id="views" aria-label="机位"></nav>
+<figure>
+<img id="after" alt="V6 实机画面"><img id="before" alt="V5 实机画面">
+<em aria-hidden="true"></em>
+<input id="slider" type="range" min="0" max="1000" value="500" aria-label="V5 可见比例">
+</figure>
+<figcaption><a href="#" id="left">V5 原图 ↗</a><span>左侧 V5　/　右侧 V6</span><a href="#" id="right">V6 原图 ↗</a></figcaption>
+<p id="observation" aria-live="polite"></p>
+<h2>实时预览帧率</h2>
+<section><span><b class="old">V5</b>　→　<b class="new">V6</b></span><select id="metric" aria-label="测量指标"><option value="present_fps">提交帧率　FPS</option><option value="compositor_fps">合成更新率　Hz</option><option value="p99_ms">P99 帧时间　ms</option><option value="gpu_ms">GPU 总时长　ms</option><option value="gpu_busy_ms">GPU 忙碌时间　ms</option></select></section>
+<div class="scroll"><table id="rates"><thead><tr><th>场景</th><th>V5</th><th>V6</th><th>变化</th><th id="unit"></th></tr></thead><tbody></tbody></table></div>
+<small>各场景开启软体、布面自碰撞和逐丝头发，角色 A 按同一轨迹运动。通过 PresentMon 对每版每项采集 <span id="rounds"></span> 轮，每轮 4 秒，去掉首尾各 200 毫秒后分别求统计量，再取各轮中位数。后台窗口走桌面合成，无法据此推断显示器物理刷新次数。GPU 总时长包含等待，跨设备的计算任务可能由其他队列执行。</small>
+<h2>衣物穿插</h2>
+<p>每组包含 5 套服装、180 个动作帧。身体和布面统计相交三角面对数。前景交点统计用深度缓冲测试通过、按像素去重的身体与衣物交线端点。点数和帧数分别统计。</p>
+<div class="scroll"><table id="hits"><thead><tr><th>测试</th><th>版本</th><th>身体 × 衣物</th><th>布面自相交</th><th>前景交点</th><th>有交点的帧</th></tr></thead><tbody></tbody></table></div>
+<small>固定采样使用每秒 60 个姿态，V6 会额外进行 CPU 布面复查。预览重放使用同样的姿态和预览求解器。深度检测仅含身体、内衬与服装，排除不绘制区域，容差为 2 毫米。头发遮挡、材质透明度、抗锯齿和主观可见性均未计入。第二组动作没有用于生成服装余量。</small>
+<footer>原始数据　<a href="results.json">汇总 JSON</a>　<a href="timings.json">分轮结果</a>　<a href="README.md">测试记录</a></footer>
+<script>
+const result=__RESULT_JSON__;
+const $=id=>document.getElementById(id);
+const choices=[
+ ['front','正面','眼睛的瞳孔边界更清晰，额头两侧透出的头皮减少。近看发际线仍有分段。'],
+ ['quarter','侧前方','留意头顶与鬓角的发缝。发根覆盖增加，同时仍能看到带状网格的边缘。'],
+ ['rim','侧后方','比较发束的透光和发梢轮廓。新材质会改变局部高光。'],
+ ['blazer','西装全身','比较西装领口、衬衣和袖口。细小交叉仍可能出现在层与层接触的位置。'],
+ ['layers','多层服装','对照外层、装饰与内衬的距离。多层服装仍会产生内部自相交。'],
+ ['reaching','抬手下蹲','同一姿态切换瞬间，V5 的部分发束明显上扬。这里只能说明这个采样时刻的差异。']
+];
+function choose(i){
+ const [f,label,note]=choices[i];
+ $('left').href=$('before').src='v5ref/'+f+'.jpg';
+ $('right').href=$('after').src='v6ref/'+f+'.jpg';
+ $('observation').textContent=note;
+ [...$('views').children].forEach((b,k)=>b.setAttribute('aria-pressed',i===k));
+}
+choices.forEach(([f,label],i)=>{const b=document.createElement('button'); b.textContent=label;b.onclick=()=>choose(i);$('views').appendChild(b)});
+$('slider').oninput=()=>document.querySelector('figure').style.setProperty('--x',$('slider').value/10+'%');
+choose(0);
+$('rounds').textContent=result.rounds;
+const names={suit:'单人西装',layers:'单人多层服装',trim:'单人绒边服装',duo:'双人西装',cast:'四人西装'};
+function table(){
+ const key=$('metric').value,rows=Object.entries(result.performance);
+ const top=Math.max(...rows.flatMap(([n,v])=>[v.v5[key],v.v6[key]]));
+ $('unit').textContent=key.endsWith('ms')?'用时越短越好':'数值越高越好';
+ $('rates').tBodies[0].innerHTML=rows.map(([n,v])=>{
+ const a=v.v5[key],b=v.v6[key],change=100*(b/a-1);
+ if(!a||!b)return '<tr><td>'+names[n]+'</td><td colspan="4">样本不足</td></tr>';
+ return '<tr><td>'+names[n]+'</td><td class="old">'+a.toFixed(2)+'</td><td class="new">'+b.toFixed(2)+'</td><td>'+(change>=0?'+':'')+change.toFixed(1)+'%</td><td><i style="width:'+a*100/top+'%"></i><i style="width:'+b*100/top+'%"></i></td></tr>'
+ }).join('')
+}
+$('metric').onchange=table;table();
+for(const [mode,dataset]of [['固定采样',result.contacts],['预览重放',result.preview]])if(dataset)
+ for(const set of ['fit','hold'])for(const tag of ['v5','v6']){
+ const row=dataset[set][tag].total,t=$('hits').tBodies[0].insertRow();
+ for(const item of [mode+(set==='fit'?' · 第一组':' · 第二组'),tag.toUpperCase(),row.body_pairs,row.self_pairs,row.front_points,row.any_point+' / '+row.frames])t.insertCell().textContent=item.toLocaleString()
+ t.cells[1].className=tag==='v5'?'old':'new';
+}
+</script>
+</body>
+</html>

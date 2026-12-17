@@ -15,6 +15,7 @@
     ]
   },
   "console_variables": {
+    "sv_port": "42867", "sv_bind": "127.0.0.1",
     "r_Driver": "DX11", "r_Width": "1280", "r_Height": "720", "r_Fullscreen": "0",
     "r_ShadersAsyncCompiling": "0", "r_MotionBlur": "0", "e_Fog": "0", "ExitOnQuit": "1",
     "r_DisplayInfo": "0", "r_VSync": "0", "r_AntialiasingMode": "2",

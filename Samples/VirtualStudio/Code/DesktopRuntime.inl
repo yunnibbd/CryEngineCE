@@ -8,7 +8,8 @@
 		const Vec3 ab = b.t - a.t, bc = c.t - b.t, delta = target - a.t - move;
 		const float l = ab.GetLength(), r = bc.GetLength();
 		if (min(l, r) < .001f) return;
-		const float d = clamp_tpl(delta.GetLength(), fabsf(l - r) + .00001f, l + r - .00001f);
+		const float minReach=sqrtf(max(0.f,l*l+r*r+2*l*r*cosf(DEG2RAD(plant?154.f:159.f))));
+        const float d = clamp_tpl(delta.GetLength(), minReach, l + r - .00001f);
 		const Vec3 unit = delta.GetNormalizedSafe(Vec3(0, 0, -1));
 		const float projection = (d*d + l*l - r*r) / (2*d);
 		Vec3 bend = (pole - unit * unit.Dot(pole)).GetNormalizedSafe(unit.GetOrthogonal().GetNormalized());
@@ -24,6 +25,47 @@
 		if (plant) q.PushOrientation(tip, IAnimationOperatorQueue::eOp_Override, c.q);
 	}
 
+    // Resolve reach targets on every evaluated pose, including playback and offline export.
+    Vec3 ContactTarget(const Vec3& local,int who,float radius) const
+    {
+        auto& data=m_link.data;
+        auto& p=data.actors[who];
+        if(!(int(data.quality[who])&512))return local;
+        const Vec3 origin(p.x,p.y,0);
+        const Quat rot=Quat::CreateRotationZ(DEG2RAD(p.angle));
+        float scale=max(.5f,p.size);
+        Vec3 world=origin+rot*(local*scale);
+        auto box=[&](Vec3 center,Vec3 extent,float yaw){
+            Quat q=Quat::CreateRotationZ(DEG2RAD(yaw));
+            Vec3 pt=q.GetInverted()*(world-center);
+            extent+=Vec3(radius*scale);
+            Vec3 overlap=extent-Vec3(fabsf(pt.x),fabsf(pt.y),fabsf(pt.z));
+            if(min(min(overlap.x,overlap.y),overlap.z)<=0)return;
+            int k=overlap.x<overlap.y?0:1;
+            if(overlap.z<overlap[k])k=2;
+            pt[k]=pt[k]<0?-extent[k]:extent[k];
+            world=center+q*pt;
+        };
+        if(data.chairVisible>.5f && p.follow!=2.f){
+            Vec3 chair(data.chairX,data.chairY,data.chairZ);
+            box(chair+Vec3(0,0,.26f),Vec3(.26f,.255f,.26f),data.chairYaw);
+            box(chair+Quat::CreateRotationZ(DEG2RAD(data.chairYaw))*Vec3(0,.196f,.79f),Vec3(.275f,.048f,.33f),data.chairYaw);
+        }
+        if(data.carVisible>.5f)box(Vec3(data.carX,data.carY,.65f*data.carScale),Vec3(.99f,2.22f,.65f)*data.carScale,data.carYaw);
+        for(int other=0;other<4;other++){
+            const auto& o=data.actors[other];
+            if(other==who||o.visible<.5f)continue;
+            Vec3 a(o.x,o.y,(.90f-.31f*o.crouch)*o.size);
+            Vec3 b=a+Quat::CreateRotationZ(DEG2RAD(o.angle))*Vec3(0,-.36f*sinf(DEG2RAD(data.extra[other].lean)),.54f)*o.size;
+            Vec3 axis=b-a;
+            Vec3 closest=a+axis*clamp_tpl(axis.Dot(world-a)/max(.001f,axis.GetLengthSquared()),0.f,1.f);
+            Vec3 delta=world-closest;
+            float h=.166f*o.size+scale*radius;
+            if(delta.GetLengthSquared()<h*h)world=closest+delta.GetNormalizedSafe(Vec3(1,0,0))*h;
+        }
+        world.z=max(world.z,scale*radius);
+        return rot.GetInverted()*(world-origin)/scale;
+    }
 	void DirectPose(Actor& actor, ICharacterInstance& ch, const Parameters::Person& p) const
 	{
 		const auto& s = ch.GetIDefaultSkeleton();
@@ -99,6 +141,7 @@
 				if (p.leftPin > 1.5f)
 					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(to-Vec3(p.x,p.y,0)) / max(.5f,p.size);
 			}
+			to=ContactTarget(to,who,.045f);
 			Solve(q,s,joint("Shldr"),joint("ForeArm"),joint("Hand"),shift,to,Vec3(.46f*side,.81f,-.32f),false,frame.arm[side>0]);
 			const int hand = joint("Hand");
 			if (hand >= 0)
@@ -113,6 +156,7 @@
 				if (side > 0 && p.leftFootPin > .5f) pos = Vec3(p.leftFootX,p.leftFootY,p.leftFootZ);
 				if ((side < 0 ? p.footPin : p.leftFootPin) > 1.5f)
 					pos = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(pos-Vec3(p.x,p.y,0)) / max(.5f,p.size);
+				pos=ContactTarget(pos,who,.054f);
 				pos.z = max(pos.z, .0636f);
 				Solve(q,s,joint("Thigh"),joint("Shin"),foot,drop,pos,Vec3(.105f*side,-1,0),true,frame.leg[side>0]);
 			}
@@ -220,7 +264,7 @@
 		}
 		if (auto* second = mgr.GetInterfaceByName("hair2")) second->HideAttachment(strand || (style!=2 && style!=13));
 		mgr.GetInterfaceByName("jeans")->HideAttachment(kit!=0);
-		mgr.GetInterfaceByName("shoes")->HideAttachment(kit==2 || kit==12 || kit==17);
+		mgr.GetInterfaceByName("shoes")->HideAttachment(kit==2 || kit==12 || kit==17 || kit==24 || kit>=26);
 		Apply(ch,look);
 		if (m_trace)
 			CryLogAlways("[StudioSwap] %s rig=%p body=%p style=%d%d%d%d",entity.GetName(),&ch,
@@ -434,9 +478,15 @@
 				const auto& detail = data.extra[i];
 				const auto& prev = previous.extra[i];
 				Look next{int(p.jumper),p.width,p.smile,p.blink,p.face,p.build};
-				const int kit=clamp_tpl(int(data.outfit[i])%32,0,17);
-				const bool strand=(int(data.quality[i])&4)!=0;
-				const bool rebound = kit!=int(previous.outfit[i])%32 || strand!=((int(previous.quality[i])&4)!=0) ||
+				const int kit=clamp_tpl(int(data.outfit[i])%32,0,28);
+                const unsigned quality=unsigned(data.quality[i]);
+                const Quat orbit=Quat::CreateRotationZ(DEG2RAD(data.yaw))*Quat::CreateRotationX(DEG2RAD(-data.pitch));
+                const Vec3 eye=Vec3(data.x,data.y,data.z)+orbit*Vec3(0,-data.distance,0);
+                const float range=(eye-Vec3(p.x,p.y,1.58f*p.size)).GetLength()/max(.5f,p.size);
+                // Screen size with hysteresis: a camera near the threshold must not keep swapping skins.
+                const float scale=tanf(DEG2RAD(clamp_tpl(data.fov,16.f,80.f)*.5f))/tanf(DEG2RAD(19.f));
+                const bool strand=(quality&4)!=0 && p.hair>.5f && (!(quality&256) || range*scale < (actor.precise?6.7f:5.85f));
+                const bool rebound = kit!=int(previous.outfit[i])%32 || strand!=actor.precise ||
 					(first && (kit||strand)) || next.jumper != actor.current.jumper || detail.pants!=prev.pants || detail.shoes!=prev.shoes ||
 					max(1,int(p.hair)) != (first ? 1 : max(1,int(previous.actors[i].hair)));
 				const bool refresh = first || rebound || memcmp(&p.width, &previous.actors[i].width, 5 * sizeof(float));
@@ -454,16 +504,38 @@
 				}
 				else if (refresh)
 					Apply(*e->GetCharacter(0),next);
+                actor.precise=strand;
+                if(refresh || (int(data.quality[i])^int(previous.quality[i]))&128)
+                {
+                    for(const char* partName:{"top","jeans","hair","body"})
+                    {
+                        auto* part=Skin(*e->GetCharacter(0),partName);
+                        if(!part || !part->GetISkin())continue;
+                        auto weight=[&](const char* name,float amount)
+                        {
+                            part->GetIVertexAnimation()->OverrideFrameWeightByName(part->GetISkin(),name,amount);
+                        };
+                        if(!strcmp(partName,"body"))
+                        {
+                            weight("StudioCrease",clamp_tpl(.12f+.87f*p.smile+.42f*p.blink,0.f,1.f));
+                            const float lids=clamp_tpl(.092f+.908f*p.blink,0.f,1.f);
+                            weight("PHMEyesClosedL",lids);
+                            weight("PHMEyesClosedR",lids);
+                        }
+                        else if(!strcmp(partName,"hair")){if(strand)weight("StudioRoots",1.f);}
+                        else weight("StudioLayerGap",(quality&128)?1.f:0.f);
+                    }
+                }
 				if (refresh || memcmp(detail.shapes,prev.shapes,sizeof(detail.shapes)))
 					SetDetails(*e->GetCharacter(0),detail,prev,refresh);
 				if(refresh||data.outfit[i]!=previous.outfit[i])
 				{
-					const int form=clamp_tpl(int(data.outfit[i])/32,0,12);
+					const int form=clamp_tpl(int(data.outfit[i])/32,0,37);
 					for(const auto name:{"body","top","jeans","hair","hair2"})
 					{
 						auto* part=Skin(*e->GetCharacter(0),name);
 						if(!part || !part->GetISkin())continue;
-						for(int k=name[0]=='h'?10:1;k<=12;++k)
+						for(int k=name[0]=='h'?10:1;k<=37;++k)
 						{
 							stack_string label;
 							label.Format("StudioForm%02d",k);
@@ -479,7 +551,7 @@
 			if (p.visible < .5f)
 			{
 				page->stats[i]=SurfaceStats();
-				for(int j=0;j<4;++j) page->mesh[i*4+j]=StudioMesh::Stats();
+				for(int j=0;j<4;++j){page->mesh[i*4+j]=StudioMesh::Stats();page->compute[i*4+j]={};}
 				continue;
 			}
 			UpdatePose(actor);

@@ -1,0 +1,883 @@
+{
+  "baseline": "db4cc2d7",
+  "os": "Windows x64 Profile DX11",
+  "gpu": "Radeon RX 550",
+  "resolution": [
+    1280,
+    720
+  ],
+  "exposure": "studioFixedExposure",
+  "rounds": 5,
+  "seconds_per_case": 4,
+  "edge_trim_ms": 200,
+  "timing": "Median across runs. GPUTime includes waiting. GPUBusy reports execution only.",
+  "performance": {
+    "suit": {
+      "v5": {
+        "frames": 347,
+        "present_fps": 20.06,
+        "compositor_fps": 20.051,
+        "p99_ms": 79.926,
+        "gpu_ms": 12.368,
+        "gpu_busy_ms": 8.884,
+        "studio_hz": 19.758,
+        "fps_range": [
+          18.097,
+          24.187
+        ]
+      },
+      "v6": {
+        "frames": 710,
+        "present_fps": 40.74,
+        "compositor_fps": 40.634,
+        "p99_ms": 32.151,
+        "gpu_ms": 22.428,
+        "gpu_busy_ms": 14.131,
+        "studio_hz": 40.601,
+        "fps_range": [
+          38.58,
+          44.105
+        ]
+      },
+      "change_pct": 103.1
+    },
+    "layers": {
+      "v5": {
+        "frames": 181,
+        "present_fps": 10.765,
+        "compositor_fps": 10.754,
+        "p99_ms": 120.385,
+        "gpu_ms": 23.66,
+        "gpu_busy_ms": 18.117,
+        "studio_hz": 10.559,
+        "fps_range": [
+          10.143,
+          12.274
+        ]
+      },
+      "v6": {
+        "frames": 551,
+        "present_fps": 31.83,
+        "compositor_fps": 31.797,
+        "p99_ms": 37.499,
+        "gpu_ms": 21.483,
+        "gpu_busy_ms": 13.941,
+        "studio_hz": 31.449,
+        "fps_range": [
+          31.247,
+          33.215
+        ]
+      },
+      "change_pct": 195.7
+    },
+    "trim": {
+      "v5": {
+        "frames": 966,
+        "present_fps": 53.249,
+        "compositor_fps": 53.141,
+        "p99_ms": 26.959,
+        "gpu_ms": 12.152,
+        "gpu_busy_ms": 8.796,
+        "studio_hz": 53.2,
+        "fps_range": [
+          49.774,
+          63.098
+        ]
+      },
+      "v6": {
+        "frames": 941,
+        "present_fps": 53.674,
+        "compositor_fps": 53.673,
+        "p99_ms": 22.938,
+        "gpu_ms": 16.178,
+        "gpu_busy_ms": 10.558,
+        "studio_hz": 53.02,
+        "fps_range": [
+          52.918,
+          56.515
+        ]
+      },
+      "change_pct": 0.8
+    },
+    "duo": {
+      "v5": {
+        "frames": 173,
+        "present_fps": 10.813,
+        "compositor_fps": 10.843,
+        "p99_ms": 180.548,
+        "gpu_ms": 23.824,
+        "gpu_busy_ms": 16.208,
+        "studio_hz": 10.782,
+        "fps_range": [
+          8.431,
+          12.39
+        ]
+      },
+      "v6": {
+        "frames": 487,
+        "present_fps": 28.695,
+        "compositor_fps": 28.744,
+        "p99_ms": 55.088,
+        "gpu_ms": 32.974,
+        "gpu_busy_ms": 20.252,
+        "studio_hz": 28.747,
+        "fps_range": [
+          26.302,
+          30.182
+        ]
+      },
+      "change_pct": 165.4
+    },
+    "cast": {
+      "v5": {
+        "frames": 74,
+        "present_fps": 5.103,
+        "compositor_fps": 5.104,
+        "p99_ms": 399.343,
+        "gpu_ms": 31.019,
+        "gpu_busy_ms": 21.218,
+        "studio_hz": 4.943,
+        "fps_range": [
+          4.651,
+          5.5
+        ]
+      },
+      "v6": {
+        "frames": 298,
+        "present_fps": 18.02,
+        "compositor_fps": 17.981,
+        "p99_ms": 109.253,
+        "gpu_ms": 54.329,
+        "gpu_busy_ms": 32.891,
+        "studio_hz": 17.526,
+        "fps_range": [
+          16.937,
+          18.829
+        ]
+      },
+      "change_pct": 253.1
+    }
+  },
+  "contacts": {
+    "fit": {
+      "max_pose_difference": 5.960464477539063e-08,
+      "v5": {
+        "total": {
+          "self_pairs": 335446,
+          "body_pairs": 91275,
+          "front_points": 924,
+          "frames": 180,
+          "any_point": 104,
+          "five_or_more": 71
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 56932,
+            "body_pairs": 30072,
+            "front_points": 90,
+            "frames": 36,
+            "any_point": 29,
+            "five_or_more": 4
+          },
+          "outfit05": {
+            "self_pairs": 143573,
+            "body_pairs": 624,
+            "front_points": 6,
+            "frames": 36,
+            "any_point": 4,
+            "five_or_more": 0
+          },
+          "outfit11": {
+            "self_pairs": 39822,
+            "body_pairs": 802,
+            "front_points": 563,
+            "frames": 36,
+            "any_point": 35,
+            "five_or_more": 35
+          },
+          "outfit17": {
+            "self_pairs": 37169,
+            "body_pairs": 25517,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 33890,
+            "body_pairs": 32280,
+            "front_points": 265,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 32
+          },
+          "vs_suitpants": {
+            "self_pairs": 24060,
+            "body_pairs": 1980,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      },
+      "v6": {
+        "total": {
+          "self_pairs": 281496,
+          "body_pairs": 86096,
+          "front_points": 325,
+          "frames": 180,
+          "any_point": 70,
+          "five_or_more": 38
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 48190,
+            "body_pairs": 28190,
+            "front_points": 77,
+            "frames": 36,
+            "any_point": 28,
+            "five_or_more": 7
+          },
+          "outfit05": {
+            "self_pairs": 109601,
+            "body_pairs": 1466,
+            "front_points": 2,
+            "frames": 36,
+            "any_point": 2,
+            "five_or_more": 0
+          },
+          "outfit11": {
+            "self_pairs": 32438,
+            "body_pairs": 536,
+            "front_points": 5,
+            "frames": 36,
+            "any_point": 3,
+            "five_or_more": 0
+          },
+          "outfit17": {
+            "self_pairs": 36796,
+            "body_pairs": 25213,
+            "front_points": 1,
+            "frames": 36,
+            "any_point": 1,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 33392,
+            "body_pairs": 28825,
+            "front_points": 240,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 31
+          },
+          "vs_suitpants": {
+            "self_pairs": 21079,
+            "body_pairs": 1866,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      }
+    },
+    "hold": {
+      "max_pose_difference": 4.917383193969727e-07,
+      "v5": {
+        "total": {
+          "self_pairs": 341693,
+          "body_pairs": 117684,
+          "front_points": 885,
+          "frames": 180,
+          "any_point": 118,
+          "five_or_more": 75
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 64635,
+            "body_pairs": 37044,
+            "front_points": 161,
+            "frames": 36,
+            "any_point": 30,
+            "five_or_more": 18
+          },
+          "outfit05": {
+            "self_pairs": 134364,
+            "body_pairs": 3914,
+            "front_points": 132,
+            "frames": 36,
+            "any_point": 22,
+            "five_or_more": 7
+          },
+          "outfit11": {
+            "self_pairs": 36192,
+            "body_pairs": 4781,
+            "front_points": 244,
+            "frames": 36,
+            "any_point": 29,
+            "five_or_more": 16
+          },
+          "outfit17": {
+            "self_pairs": 39349,
+            "body_pairs": 28933,
+            "front_points": 1,
+            "frames": 36,
+            "any_point": 1,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 51497,
+            "body_pairs": 42245,
+            "front_points": 347,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 34
+          },
+          "vs_suitpants": {
+            "self_pairs": 15656,
+            "body_pairs": 767,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      },
+      "v6": {
+        "total": {
+          "self_pairs": 304921,
+          "body_pairs": 96908,
+          "front_points": 421,
+          "frames": 180,
+          "any_point": 93,
+          "five_or_more": 42
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 56070,
+            "body_pairs": 30622,
+            "front_points": 71,
+            "frames": 36,
+            "any_point": 23,
+            "five_or_more": 5
+          },
+          "outfit05": {
+            "self_pairs": 110917,
+            "body_pairs": 3593,
+            "front_points": 6,
+            "frames": 36,
+            "any_point": 4,
+            "five_or_more": 0
+          },
+          "outfit11": {
+            "self_pairs": 32503,
+            "body_pairs": 1757,
+            "front_points": 68,
+            "frames": 36,
+            "any_point": 25,
+            "five_or_more": 3
+          },
+          "outfit17": {
+            "self_pairs": 41129,
+            "body_pairs": 25867,
+            "front_points": 6,
+            "frames": 36,
+            "any_point": 5,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 50238,
+            "body_pairs": 34632,
+            "front_points": 270,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 34
+          },
+          "vs_suitpants": {
+            "self_pairs": 14064,
+            "body_pairs": 437,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      }
+    }
+  },
+  "luma_8bit": {
+    "front": {
+      "v5": {
+        "background": 60.067,
+        "crown": 50.374,
+        "cheek": 114.407
+      },
+      "v6": {
+        "background": 60.063,
+        "crown": 38.507,
+        "cheek": 121.514
+      }
+    },
+    "quarter": {
+      "v5": {
+        "background": 34.379
+      },
+      "v6": {
+        "background": 34.379
+      }
+    },
+    "rim": {
+      "v5": {
+        "background": 82.237
+      },
+      "v6": {
+        "background": 82.237
+      }
+    },
+    "blazer": {
+      "v5": {
+        "background": 53.301
+      },
+      "v6": {
+        "background": 53.301
+      }
+    },
+    "layers": {
+      "v5": {
+        "background": 53.301
+      },
+      "v6": {
+        "background": 53.301
+      }
+    },
+    "reaching": {
+      "v5": {
+        "background": 53.301
+      },
+      "v6": {
+        "background": 53.301
+      }
+    }
+  },
+  "preview": {
+    "fit": {
+      "max_pose_difference": 5.960464477539063e-08,
+      "v5": {
+        "total": {
+          "self_pairs": 335779,
+          "body_pairs": 91202,
+          "front_points": 912,
+          "frames": 180,
+          "any_point": 104,
+          "five_or_more": 75
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 57130,
+            "body_pairs": 30050,
+            "front_points": 91,
+            "frames": 36,
+            "any_point": 29,
+            "five_or_more": 6
+          },
+          "outfit05": {
+            "self_pairs": 143711,
+            "body_pairs": 634,
+            "front_points": 4,
+            "frames": 36,
+            "any_point": 4,
+            "five_or_more": 0
+          },
+          "outfit11": {
+            "self_pairs": 39840,
+            "body_pairs": 796,
+            "front_points": 547,
+            "frames": 36,
+            "any_point": 35,
+            "five_or_more": 35
+          },
+          "outfit17": {
+            "self_pairs": 37140,
+            "body_pairs": 25499,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 33894,
+            "body_pairs": 32249,
+            "front_points": 270,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 34
+          },
+          "vs_suitpants": {
+            "self_pairs": 24064,
+            "body_pairs": 1974,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      },
+      "v6": {
+        "total": {
+          "self_pairs": 328412,
+          "body_pairs": 84523,
+          "front_points": 322,
+          "frames": 180,
+          "any_point": 67,
+          "five_or_more": 38
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 55735,
+            "body_pairs": 28466,
+            "front_points": 77,
+            "frames": 36,
+            "any_point": 28,
+            "five_or_more": 7
+          },
+          "outfit05": {
+            "self_pairs": 140023,
+            "body_pairs": 120,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          },
+          "outfit11": {
+            "self_pairs": 36922,
+            "body_pairs": 10,
+            "front_points": 5,
+            "frames": 36,
+            "any_point": 3,
+            "five_or_more": 0
+          },
+          "outfit17": {
+            "self_pairs": 38012,
+            "body_pairs": 25228,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 31777,
+            "body_pairs": 28758,
+            "front_points": 240,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 31
+          },
+          "vs_suitpants": {
+            "self_pairs": 25943,
+            "body_pairs": 1941,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      }
+    },
+    "hold": {
+      "max_pose_difference": 4.917383193969727e-07,
+      "v5": {
+        "total": {
+          "self_pairs": 341937,
+          "body_pairs": 116218,
+          "front_points": 866,
+          "frames": 180,
+          "any_point": 118,
+          "five_or_more": 77
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 64953,
+            "body_pairs": 36552,
+            "front_points": 153,
+            "frames": 36,
+            "any_point": 29,
+            "five_or_more": 16
+          },
+          "outfit05": {
+            "self_pairs": 134076,
+            "body_pairs": 3537,
+            "front_points": 123,
+            "frames": 36,
+            "any_point": 20,
+            "five_or_more": 10
+          },
+          "outfit11": {
+            "self_pairs": 36470,
+            "body_pairs": 4698,
+            "front_points": 255,
+            "frames": 36,
+            "any_point": 31,
+            "five_or_more": 17
+          },
+          "outfit17": {
+            "self_pairs": 39370,
+            "body_pairs": 28791,
+            "front_points": 2,
+            "frames": 36,
+            "any_point": 2,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 51404,
+            "body_pairs": 41853,
+            "front_points": 333,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 34
+          },
+          "vs_suitpants": {
+            "self_pairs": 15664,
+            "body_pairs": 787,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      },
+      "v6": {
+        "total": {
+          "self_pairs": 337479,
+          "body_pairs": 92670,
+          "front_points": 410,
+          "frames": 180,
+          "any_point": 86,
+          "five_or_more": 41
+        },
+        "parts": {
+          "outfit02": {
+            "self_pairs": 62425,
+            "body_pairs": 29752,
+            "front_points": 61,
+            "frames": 36,
+            "any_point": 19,
+            "five_or_more": 4
+          },
+          "outfit05": {
+            "self_pairs": 132472,
+            "body_pairs": 477,
+            "front_points": 6,
+            "frames": 36,
+            "any_point": 4,
+            "five_or_more": 0
+          },
+          "outfit11": {
+            "self_pairs": 35758,
+            "body_pairs": 1454,
+            "front_points": 67,
+            "frames": 36,
+            "any_point": 24,
+            "five_or_more": 3
+          },
+          "outfit17": {
+            "self_pairs": 41381,
+            "body_pairs": 26008,
+            "front_points": 4,
+            "frames": 36,
+            "any_point": 3,
+            "five_or_more": 0
+          },
+          "vs_blazer": {
+            "self_pairs": 49259,
+            "body_pairs": 34470,
+            "front_points": 272,
+            "frames": 36,
+            "any_point": 36,
+            "five_or_more": 34
+          },
+          "vs_suitpants": {
+            "self_pairs": 16184,
+            "body_pairs": 509,
+            "front_points": 0,
+            "frames": 36,
+            "any_point": 0,
+            "five_or_more": 0
+          }
+        }
+      }
+    }
+  },
+  "checks": {
+    "document_test": true,
+    "track_test": true,
+    "resource_test": true,
+    "native_test": true,
+    "detail_test": true,
+    "detail_cast": true,
+    "detail_motion": true,
+    "viewport_test": true,
+    "viewport_test-cpu": true,
+    "material_forms": true,
+    "wardrobe_test": true,
+    "panel": true,
+    "cast_test": true
+  },
+  "native": {
+    "total": 124,
+    "without_parsed_omissions_or_clamps": 105,
+    "partial": 19,
+    "form_ids": 36,
+    "outfit_ids": 28,
+    "new_meshes": 8,
+    "new_color_variants": 3,
+    "form_conversion_limit_mm": 31,
+    "conversions_with_limited_vertices": 4
+  },
+  "repeatability": {
+    "compared": 407,
+    "different": []
+  },
+  "engine_replay": {
+    "max_repeat_error": 0.0,
+    "rates": {
+      "30": {
+        "body": {
+          "peak": 2.036233425140381,
+          "residual": 0.13141632080078125,
+          "tail_range_mm": 0.0,
+          "median_us": 7985.0
+        },
+        "top": {
+          "peak": 7.555195331573486,
+          "residual": 1.3360131978988647,
+          "tail_range_mm": 1.016394853591919,
+          "median_us": 64960.0
+        },
+        "hair": {
+          "peak": 125.70587158203125,
+          "residual": 0.008791685104370117,
+          "tail_range_mm": 0.0,
+          "median_us": 53100.0
+        }
+      },
+      "60": {
+        "body": {
+          "peak": 2.494471311569214,
+          "residual": 0.130462646484375,
+          "tail_range_mm": 0.0,
+          "median_us": 8780.0
+        },
+        "top": {
+          "peak": 9.327496528625488,
+          "residual": 1.396546483039856,
+          "tail_range_mm": 1.7329115867614746,
+          "median_us": 64185.0
+        },
+        "hair": {
+          "peak": 91.74950408935547,
+          "residual": 5.9604644775390625e-05,
+          "tail_range_mm": 0.0,
+          "median_us": 52975.0
+        }
+      },
+      "90": {
+        "body": {
+          "peak": 2.986734628677368,
+          "residual": 0.14442205429077148,
+          "tail_range_mm": 0.0,
+          "median_us": 8155.0
+        },
+        "top": {
+          "peak": 17.78455352783203,
+          "residual": 1.3832505941390991,
+          "tail_range_mm": 2.4866743087768555,
+          "median_us": 64425.0
+        },
+        "hair": {
+          "peak": 90.95722961425781,
+          "residual": 5.9604644775390625e-05,
+          "tail_range_mm": 0.1423187255859375,
+          "median_us": 53175.0
+        }
+      }
+    }
+  },
+  "materials": {
+    "0": {
+      "elements": 9354.0,
+      "median_us": 7995.0,
+      "peak_mm": 3.777164936065674,
+      "max_cell_error_percent": 0.32989978790283203,
+      "last_mm": 0.010607950389385223,
+      "inverted": 0.0
+    },
+    "1": {
+      "elements": 9354.0,
+      "median_us": 7750.0,
+      "peak_mm": 4.724493503570557,
+      "max_cell_error_percent": 0.4871249198913574,
+      "last_mm": 0.03954919055104256,
+      "inverted": 0.0
+    },
+    "2": {
+      "elements": 9354.0,
+      "median_us": 7690.0,
+      "peak_mm": 3.208327054977417,
+      "max_cell_error_percent": 0.22580623626708984,
+      "last_mm": 0.0,
+      "inverted": 0.0
+    },
+    "3": {
+      "elements": 9354.0,
+      "median_us": 7930.0,
+      "peak_mm": 5.760786533355713,
+      "max_cell_error_percent": 0.3821849822998047,
+      "last_mm": 0.018041951581835747,
+      "inverted": 0.0
+    }
+  },
+  "execution": {
+    "v5": "V5 db4cc2d7, baseline local project with loopback port override. Test runs v5a through v5e.",
+    "v6": "Windows candidate after persistent contact cache and integer reduction. Test runs v6fa through v6fe.",
+    "pairing": "Five independent process launches per version. Baseline gathered before final candidate. Cases warmed in identical order, no simultaneous benchmark.",
+    "quality": "JPG captures at full output quality. Motion samples use 60 poses/s, 120 solver ticks/s. Preview replays apply the preview solver to the same skinned inputs, not real-time frame intervals.",
+    "proxy": "Unique intersection endpoints within 2 mm of first surface in a 1280x720 two-sided geometry depth buffer; excludes hidden body subset. Extra pieces and hair do not occlude the proxy. Not a visual inspection score."
+  },
+  "contacts_aggregate": {
+    "v5": {
+      "self_pairs": 677139,
+      "body_pairs": 208959,
+      "front_points": 1809,
+      "frames": 360,
+      "any_point": 222,
+      "five_or_more": 146
+    },
+    "v6": {
+      "self_pairs": 586417,
+      "body_pairs": 183004,
+      "front_points": 746,
+      "frames": 360,
+      "any_point": 163,
+      "five_or_more": 80
+    }
+  },
+  "preview_aggregate": {
+    "v5": {
+      "self_pairs": 677716,
+      "body_pairs": 207420,
+      "front_points": 1778,
+      "frames": 360,
+      "any_point": 222,
+      "five_or_more": 152
+    },
+    "v6": {
+      "self_pairs": 665891,
+      "body_pairs": 177193,
+      "front_points": 732,
+      "frames": 360,
+      "any_point": 153,
+      "five_or_more": 79
+    }
+  }
+}

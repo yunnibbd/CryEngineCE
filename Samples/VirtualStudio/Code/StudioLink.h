@@ -55,6 +55,7 @@ struct Link
 		float joints[4][15][3];
 		SurfaceStats stats[4];
 		StudioMesh::Stats mesh[16];
+		StudioMesh::Telemetry compute[16];
 	};
 	static_assert(offsetof(Packet, scene) == 128 && offsetof(Packet,joints) == 5120 && offsetof(Packet,stats) == 5840 && offsetof(Packet,mesh) == 6096 && sizeof(Packet) <= 8192, "Desktop layout");
 	HANDLE handle = nullptr;

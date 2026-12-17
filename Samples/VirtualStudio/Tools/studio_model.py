@@ -57,7 +57,7 @@ def camera_view(s):
 def bounded(k, x):
     if type(x) not in (int, float) or not math.isfinite(x) or abs(x)>10000:
         raise ValueError(f'Invalid {k}')
-    if k in ('solid','triangles','strands','collisions','separation','adaptive') and x not in (0,1):
+    if k in ('solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction') and x not in (0,1):
         raise ValueError(f'Invalid switch {k}')
     if k in CHOICES and (int(x)!=x or not 0<=x<len(CHOICES[k])):
         raise ValueError(f'Invalid choice {k}')
@@ -203,7 +203,7 @@ class Runtime:
         params = [camera[k] for k in SCENE]+[self.image,int(quit),step]
         params += [s[str(j)][k] for j in range(4) for k in LIGHT]
         params += [s['view']['inertia'],self.reset,s['view']['cove']]
-        params += [(int(s[who].get('adaptive',1))<<5) | (int(s[who].get('material',0))<<3) | sum((1<<i)*int(s[who].get(k,0)) for i,k in enumerate(('solid','triangles','strands'))) for who in 'ABCD']
+        params += [(int(s[who].get('interaction',1))<<9) | (int(s[who].get('hairLod',1))<<8) | (int(s[who].get('compute',0))<<6) | (int(s[who].get('layered',1))<<7) | (int(s[who].get('adaptive',1))<<5) | (int(s[who].get('material',0))<<3) | sum((1<<i)*int(s[who].get(k,0)) for i,k in enumerate(('solid','triangles','strands'))) for who in 'ABCD']
         params += [s[a].get('kit',0)+32*s[a].get('form',0) for a in 'ABCD']+[5.]
         params += [s[who][k] for who in 'ABCD' for k in PERSON]
         for who in 'ABCD':
@@ -230,6 +230,10 @@ class Runtime:
     def mesh_stats(self,actor):
         names='seq kind vertices triangles elements contacts pairs before after peak us inverted finite written steps epoch'.split()
         return {key:dict(zip(names,struct.unpack_from('<16f',self.memory,6096+256*'ABCD'.index(actor)+64*i),strict=True))
+                for i,key in enumerate(('body','top','pants','hair'))}
+
+    def counters(self,actor):
+        return {key:dict(zip(('backend','bytes','contacts','swept'),struct.unpack_from('<4f',self.memory,7120+64*'ABCD'.index(actor)+16*i),strict=True))
                 for i,key in enumerate(('body','top','pants','hair'))}
 
     def status(self):

@@ -1,6 +1,7 @@
 // Included only in the opted-in CryAnimation build. Slots live in the same module as
 // vertex commands, so a delayed worker never calls back into unloaded project code.
 #include "MeshDynamics.h"
+#include "StudioComputeAdapter.inl"
 namespace StudioMesh
 {
 struct Slot
@@ -10,6 +11,9 @@ struct Slot
     unsigned revision=0;
     Frame frame;
     Simulation sim;
+    GpuAdapter gpu;
+    Telemetry metrics;
+    bool wasGpu=false;
 };
 struct Registry
 {
@@ -18,8 +22,8 @@ struct Registry
 };
 static Registry& registry(){static Registry instance;return instance;}
 
-extern "C" __declspec(dllexport) int StudioSurfaceV5(unsigned api,unsigned index,IVertexAnimation* owner,
-                 const Frame* frame,const void* blob,unsigned length,Stats* output)
+extern "C" __declspec(dllexport) int StudioSurfaceV6(unsigned api,unsigned index,IVertexAnimation* owner,
+                 const Frame* frame,const void* blob,unsigned length,Stats* output,Telemetry* metrics)
 {
     if(api!=Version||index>=16)return 0;
     auto& reg=registry();
@@ -29,6 +33,7 @@ extern "C" __declspec(dllexport) int StudioSurfaceV5(unsigned api,unsigned index
     {
         CryAutoLock<CryCriticalSection> lock(slot.lock);
         slot.owner=nullptr;++slot.revision;
+        slot.gpu.clear();slot.metrics={};slot.wasGpu=false;
         slot.sim=Simulation();
         if(!owner)return 1;
         if(!slot.sim.model.load(blob,length))return 0;
@@ -40,6 +45,7 @@ extern "C" __declspec(dllexport) int StudioSurfaceV5(unsigned api,unsigned index
     {
         CryAutoLock<CryCriticalSection> lock(slot.lock);
         *output=slot.sim.st;
+        if(metrics)*metrics=slot.metrics;
     }
     return 1;
 }
@@ -68,7 +74,40 @@ struct Deform : VertexCommand
             auto start=gEnv->pTimer->GetAsyncTime();
             sim.input.resize(sim.model.vertices);
             for(unsigned i=0;i<sim.model.vertices;++i)sim.input[i]=pos[i];
-            sim.advance(f,data.GetIndices());
+            slot.metrics=Telemetry();
+            auto integrate=[&](Simulation& p,int steps,bool& reset) {
+                if(!f.gpu || !cmd.revision)return false;
+                bool ok=slot.gpu.solve(p,f,data.GetIndices(),steps,reset,slot.metrics);
+                slot.metrics.backend=float(slot.gpu.state);
+                if(!ok){
+                    // Reinitialize the CPU history if a running compute stream is lost.
+                    if(slot.wasGpu || (p.solid.rest.empty() && p.model.kind==1))reset=true;
+                    p.st.inverted=p.st.before=p.st.after=0.f;
+                }
+                slot.wasGpu=ok;
+                return ok;
+            };
+            sim.advanceImpl(f,data.GetIndices(),integrate);
+            if(sim.model.kind==2)slot.metrics.swept+=sim.cloth.sweptCount;
+
+#if defined(CRY_STUDIO_SURFACE_TEST)
+            // MeshCrossings uses the common 148 byte V5 pose prefix, never a raw application pointer.
+            if(cmd.slot<3 && f.seq && sim.output.size()==sim.input.size()){
+                char directory[512]={};
+                DWORD len=GetEnvironmentVariableA("VS_BENCH_RECORD",directory,sizeof(directory));
+                if(len>0 && len<sizeof(directory)){
+                    char path[700]={};
+                    sprintf_s(path,"%s/%03u-%d.bin",directory,f.seq,cmd.slot);
+                    if(auto* fp=fopen(path,"wb")){
+                        fwrite(&f,148,1,fp);
+                        fwrite(sim.input.data(),12,sim.input.size(),fp);
+                        fwrite(sim.output.data(),12,sim.output.size(),fp);
+                        fwrite(data.GetIndices(),sizeof(*data.GetIndices()),sim.model.triangles*3,fp);
+                        fclose(fp);
+                    }
+                }
+            }
+#endif
             sim.st.us=float((gEnv->pTimer->GetAsyncTime()-start).GetSeconds()*1.e6);
         }
         if(sim.output.size()!=sim.model.vertices)return;

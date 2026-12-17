@@ -27,12 +27,14 @@ for row in catalog['presets']:
     subject.update(fields)
     verify(actor_files(subject))
     matched.append(dict(id=row['id'],kit=subject['kit'],form=subject['form'],skipped=skipped))
-assert len(matched)==28 and len(set(row['kit']for row in matched))==18 and len(set(row['form']for row in matched))==12
+assert len(matched)==68
+assert {row['kit'] for row in matched}==set(range(29))
+assert {row['form'] for row in matched}==set(range(38))-{9}
 targets=read_targets(ASSETS/'vs_body.skin')
-assert all(targets['StudioForm%02d'%n]for n in range(1,13))
+assert all(targets['StudioForm%02d'%n]for n in range(1,38))
 with tempfile.TemporaryDirectory() as tmp:
     test=Document()
-    test.data['duration']=4
+    test.data['duration']=9
     for j,r in enumerate(matched):
         test.state['A']=dict(p,kit=r['kit'],form=r['form'])
         test.key(j*.125,'all')

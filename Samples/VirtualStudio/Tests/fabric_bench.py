@@ -2,7 +2,11 @@
 from pathlib import Path
 import math,sys,time,statistics
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Tools'))
+import os,studio_model
 from studio_model import Document,Runtime,QA,atomic
+if '--audit' in sys.argv:
+    studio_model.BIN=Path(os.environ['VS_HOME'])/'record-bin'
+    assert Path(os.environ['VS_BENCH_RECORD']).is_dir()
 out=QA/'verification'/('fabric-'+time.strftime('%H%M%S'))
 out.mkdir(parents=True)
 print(out,flush=True)
@@ -40,6 +44,10 @@ try:
             active=['body','top','hair']+([] if k else ['pants'])
             assert len({sample[q]['seq']for q in active})==1,sample
             assert all(sample[q]['elements'] and sample[q]['finite']==1 and not sample[q]['inverted'] for q in active)
+            if '--audit' in sys.argv:
+                counters=rt.counters('A')
+                assert all(counters[q]['backend']==1 for q in active),counters
+                sample['compute']=counters
             if i:
                 assert all(sample[q]['steps']==2 for q in active)
                 frames.append(sample)

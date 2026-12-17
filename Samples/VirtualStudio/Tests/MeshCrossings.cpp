@@ -61,11 +61,72 @@ struct Audit
         bvh.correct=true;bvh.bounds();bvh.refit();
     }
 };
+// Independent visibility proxy at 1280x720. This only classifies intersection
+// endpoints from the garment and body buffers. It never renders or stores color.
+struct Front
+{
+    static constexpr int width=1280,height=720;
+    std::vector<float> depth;
+    std::vector<unsigned char> marked;
+    float dx=0,dy=0;
+    const float cs=cosf(DEG2RAD(1.f)),sn=sinf(DEG2RAD(1.f)),scale=360.f/tanf(DEG2RAD(19.f));
+    unsigned first=0,last=0;
+    int hits=0;
+    std::vector<unsigned char> hidden;
+    bool enabled=false;
+    void start(bool alternate,int frame)
+    {
+        float t=float(frame)/36.f,s=sinf(gf_PI*t);
+        dx=alternate?.28f*s*s:0.f;dy=alternate?.12f*sinf(2*gf_PI*t):-.32f*t;
+        depth.assign(width*height,0.f);
+        marked.assign(width*height,0);
+        hits=0;
+    }
+    Vec3 project(Vec3 p) const
+    {
+        float z=p.z-1.06f,y=p.y+dy;
+        float inv=1.f/(2.94f+y*cs-z*sn);
+        return Vec3(width*.5f+scale*(p.x+dx)*inv,height*.5f-scale*(y*sn+z*cs)*inv,inv);
+    }
+    void raster(const Audit& m,bool omit)
+    {
+        std::vector<Vec3> v;
+        for(auto p:m.bvh.x)v.push_back(project(p));
+        for(size_t i=0;i<m.idx.size();i+=3)
+        {
+            if(omit && i>=first && i<last)continue;
+            Vec3 a=v[m.idx[i]],b=v[m.idx[i+1]],c=v[m.idx[i+2]];
+            int x0=max(0,int(floorf(min(a.x,min(b.x,c.x))))),x1=min(width-1,int(ceilf(max(a.x,max(b.x,c.x)))));
+            int y0=max(0,int(floorf(min(a.y,min(b.y,c.y))))),y1=min(height-1,int(ceilf(max(a.y,max(b.y,c.y)))));
+            b-=a;c-=a;
+            float area=b.x*c.y-b.y*c.x;
+            if(fabsf(area)<1.e-8f)continue;
+            for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
+                float h=x+.5f-a.x,k=y+.5f-a.y;
+                float u=(h*c.y-k*c.x)/area,w=(k*b.x-h*b.y)/area;
+                if(u>=0 && w>=0 && u+w<=1){
+                    float& d=depth[y*width+x];
+                    d=max(d,a.z+b.z*u+c.z*w);
+                }
+            }
+        }
+    }
+    void mark(Vec3 p)
+    {
+        Vec3 q=project(p);
+        if(q.x<0||q.y<0||q.x>=width||q.y>=height)return;
+        int k=int(q.y)*width+int(q.x);
+        if(!marked[k] && depth[k]>0 && fabsf(1/depth[k]-1/q.z)<.002f){
+            marked[k]=1;++hits;
+        }
+    }
+} front;
 // Independent open-interval test. Touch, coplanar overlaps and shared edges
 // do not count. No clearance distance or solver contact margin is used.
-static bool pierce(const Vec3 a[],const Vec3 b[])
+static bool pierce(const Vec3 a[],const Vec3 b[],bool visible)
 {
     const Vec3 e=b[1]-b[0],f=b[2]-b[0],n=e.Cross(f);
+    bool result=false;
     float h[3];
     for(int i=0;i<3;++i)h[i]=n.Dot(a[i]-b[0]);
     for(int i=0;i<3;++i){
@@ -73,9 +134,11 @@ static bool pierce(const Vec3 a[],const Vec3 b[])
         if(h[i]*h[j]>=0)continue;
         Vec3 p=a[i]-b[0]+(a[j]-a[i])*(h[i]/(h[i]-h[j]));
         float u=n.Dot(p.Cross(f)),v=n.Dot(e.Cross(p)),area=n.GetLengthSquared();
-        if(u>area*1.e-6f&&v>area*1.e-6f&&u+v<area*.999999f)return true;
+        if(u>area*1.e-6f&&v>area*1.e-6f&&u+v<area*.999999f){
+            result=true;if(visible)front.mark(b[0]+p);
+        }
     }
-    return false;
+    return result;
 }
 static int visit(const Audit& A,const Audit& B,int i,int j)
 {
@@ -95,29 +158,48 @@ static int visit(const Audit& A,const Audit& B,int i,int j)
         if(adjacent)continue;
         Vec3 U[3],V[3];
         for(int k=0;k<3;++k){U[k]=A.bvh.x[x.a[k]];V[k]=B.bvh.x[y.a[k]];}
-        hits+=int(pierce(U,V)||pierce(V,U));
+        bool visible=front.enabled&&!same&&!front.hidden[y.a[0]];
+        bool a0=pierce(U,V,visible),a1=pierce(V,U,visible);
+        hits+=int(a0||a1);
     }
     return hits;
 }
 int main(int argc,char**argv)
 {
-    if(argc!=3 || strlen(argv[1])>450 || strlen(argv[2])>450)
+    if((argc!=3 && argc!=6) || strlen(argv[1])>450 || strlen(argv[2])>450)
     {
-        fprintf(stderr,"Usage: MeshCrossings.exe <mesh-folder> <fabric_bench-capture-folder>\n");
+        fprintf(stderr,"Usage: MeshCrossings.exe <mesh-folder> <fabric_bench-capture-folder> [alternate nodrawFirstIndex nodrawIndexCount]\n");
         return 1;
     }
     // Same order as fabric_bench.py. Each case has one reset then 36 poses.
     // The suit trousers share their frame sequence with the upper garment.
     const char* names[]={"vs_blazer","outfit02","outfit11","outfit05","outfit17","vs_suitpants"};
-    printf("mesh,frame,self,body\n");
+    front.enabled=argc==6;
+    printf(front.enabled?"mesh,frame,self,body,front_pixels\n":"mesh,frame,self,body\n");
     for(int i=0;i<6;++i)
     {
         int s=2+(i%5)*37;
         Audit top,body;top.load(argv[1],names[i]);body.load(argv[1],i==0||i==5?"vs_coveredbody":"vs_liner");
+        Audit other;
+        bool suit=i==0||i==5;
+        if(front.enabled && suit)other.load(argv[1],names[5-i]);
         for(int j=1;j<=36;++j)
         {
             top.frame(argv[2],s+j,i==5?2:1);body.frame(argv[2],s+j,0);
-            printf("%s,%d,%d,%d\n",names[i],j,visit(top,top,0,0),visit(top,body,0,0));
+            if(front.enabled)
+            {
+                front.start(atoi(argv[3])!=0,j);
+                front.first=unsigned(atoi(argv[4]));front.last=front.first+unsigned(atoi(argv[5]));
+                if(front.last>body.idx.size())exit(10);
+                front.hidden.assign(body.mesh.vertices,0);
+                if(suit)for(unsigned k=front.first;k<front.last;k++)front.hidden[body.idx[k]]=1;
+                front.raster(top,false);front.raster(body,suit);
+                if(suit){other.frame(argv[2],s+j,i==0?2:1);front.raster(other,false);}
+            }
+            int self=visit(top,top,0,0),cross=visit(top,body,0,0);
+            printf("%s,%d,%d,%d",names[i],j,self,cross);
+            if(front.enabled)printf(",%d",front.hits);
+            printf("\n");
         }
         fflush(stdout);
     }

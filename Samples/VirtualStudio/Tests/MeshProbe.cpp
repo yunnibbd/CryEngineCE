@@ -92,9 +92,23 @@ static int SlowFrames()
     printf("Jittered preview, 4 materials: worst volume %.4f%% peak %.3f mm\n",worst,peak);
     return worst>4.f || peak<=.01f;
 }
+static int Swept()
+{
+    Vec3 a[4]={{0,0,0},{1,0,0},{0,1,0},{.3f,.2f,.009f}};
+    Vec3 b[4]={a[0],a[1],a[2],{.3f,.2f,-.008f}};
+    Vec3 d=ZERO;
+    if(!Cloth::sweepPoint(a,b,.001f,d)||fabsf(d.z-.009f)>.00002f)return 1;
+    if(!Cloth::sweepPoint(b,a,.001f,d)||fabsf(d.z+.010f)>.00002f)return 1;
+    a[3].x=b[3].x=1.2f;
+    if(Cloth::sweepPoint(a,b,.001f,d))return 1;
+    a[3].x=b[3].x=.2f;
+    for(int i=0;i<3;i++){a[i].z=.004f;b[i].z=.012f;}
+    b[3].z=a[3].z;
+    return !Cloth::sweepPoint(a,b,.001f,d) || d.z<=0;
+}
 int main()
 {
-    int failures=SlowFrames()+TrimAndClock()+Collision(.0002f,false,false)+Collision(.001f,true,false)
+    int failures=Swept()+SlowFrames()+TrimAndClock()+Collision(.0002f,false,false)+Collision(.001f,true,false)
                 +Collision(.004f,false,false)+Collision(.0002f,false,true);
     printf("%s post-skin contact tests\n",failures?"FAIL":"PASS");
     return failures;
