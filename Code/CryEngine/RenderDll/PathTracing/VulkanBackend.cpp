@@ -6,6 +6,11 @@
 #include "PathTracingLiveTrace.h"
 #include "PathTracingResolve.h"
 #include "PathTracingDetail.h"
+#ifdef CRY_PATH_TRACING_NRD
+#include <NRD.h>
+#include "PathTracingNrdTrace.h"
+#include "PathTracingNrdCompose.h"
+#endif
 #include "GpuScene.h"
 #include "PathTracingSpv.h"
 #define VK_NO_PROTOTYPES
@@ -93,7 +98,6 @@ struct Gpu
     VkDescriptorSet set{};
     VkPipelineLayout layout{};
     VkPipeline pipeline{};
-    VkShaderModule shader{};
     VkQueryPool queries{};
     VkAccelerationStructureKHR blas{}, tlas{};
     std::vector<VkAccelerationStructureKHR> liveBlas;
@@ -105,6 +109,9 @@ struct Gpu
     VkPhysicalDeviceLimits core{};
     bool integrated = false;
     bool canExport = false;
+#ifdef CRY_PATH_TRACING_NRD
+    VkPhysicalDevice nrdAdapter{};
+#endif
     U queueFamily = 0;
     uint8_t driver[VK_UUID_SIZE]{};
     VkSemaphore ready[ISharedFilm::Slots]{};
@@ -128,7 +135,6 @@ struct Gpu
             for (auto sem : ready)
                 if (sem) vkDestroySemaphore(device, sem, nullptr);
             if (pipeline) vkDestroyPipeline(device, pipeline, nullptr);
-            if (shader) vkDestroyShaderModule(device, shader, nullptr);
             if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
             if (descriptors) vkDestroyDescriptorPool(device, descriptors, nullptr);
             if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
@@ -188,7 +194,7 @@ struct Gpu
     }
 #endif
 
-    bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false)
+    bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false, [[maybe_unused]] bool live = false)
     {
         if (!loader) return false;
 #ifdef _WIN32
@@ -274,6 +280,21 @@ struct Gpu
             as = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &rq};
             as.accelerationStructure = VK_TRUE;
             VkDeviceCreateInfo createInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &vk12};
+#ifdef CRY_PATH_TRACING_NRD
+            // Only the private live compute device can opt into NRD. Failing
+            // any of these checks leaves the built-in pipeline available.
+            VkPhysicalDeviceFeatures extra{};
+            if (live && features.features.shaderStorageImageReadWithoutFormat &&
+                features.features.shaderStorageImageWriteWithoutFormat &&
+                features.features.shaderStorageImageExtendedFormats)
+            {
+                nrdAdapter = gpu;
+                extra.shaderStorageImageReadWithoutFormat = VK_TRUE;
+                extra.shaderStorageImageWriteWithoutFormat = VK_TRUE;
+                extra.shaderStorageImageExtendedFormats = VK_TRUE;
+                createInfo.pEnabledFeatures = &extra;
+            }
+#endif
             createInfo.queueCreateInfoCount = 1;
             createInfo.pQueueCreateInfos = &queueInfo;
             createInfo.enabledExtensionCount = U(std::size(required));
@@ -630,24 +651,32 @@ struct Gpu
     void CreateCompute(const unsigned char (&binary)[N], const char* entry, VkPipeline& output, const U* specialization = nullptr)
     {
         static_assert(N % 4 == 0);
-        std::vector<U> words(N/4);
-        std::memcpy(words.data(), binary, N);
+        CreateKernel(binary,N,entry,layout,output,specialization);
+    }
+
+    void CreateKernel(const void* binary, size_t bytes, const char* entry, VkPipelineLayout target,
+                      VkPipeline& output, const U* specialization = nullptr)
+    {
+        if (!binary || !bytes || bytes%4) throw VK_ERROR_INITIALIZATION_FAILED;
+        std::vector<U> words(bytes/4);
+        std::memcpy(words.data(), binary, bytes);
         VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-        module.codeSize = N;
+        module.codeSize = bytes;
         module.pCode = words.data();
-        Check(vkCreateShaderModule(device, &module, nullptr, &shader));
+        VkShaderModule kernel{};
+        Check(vkCreateShaderModule(device, &module, nullptr, &kernel));
         VkComputePipelineCreateInfo pipe{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         pipe.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
         pipe.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-        pipe.stage.module = shader;
+        pipe.stage.module = kernel;
         pipe.stage.pName = entry;
         const VkSpecializationMapEntry field{0,0,sizeof(U)};
         const VkSpecializationInfo options{1,&field,sizeof(U),specialization};
         if (specialization) pipe.stage.pSpecializationInfo = &options;
-        pipe.layout = layout;
-        Check(vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &output));
-        vkDestroyShaderModule(device, shader, nullptr);
-        shader = VK_NULL_HANDLE;
+        pipe.layout = target;
+        const auto rc = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &output);
+        vkDestroyShaderModule(device, kernel, nullptr);
+        Check(rc);
     }
     void Trace(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                const std::function<void(Image&&)>& publish, VulkanStats& stats)

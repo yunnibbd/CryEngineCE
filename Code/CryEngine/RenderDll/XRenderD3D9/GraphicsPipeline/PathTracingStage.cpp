@@ -16,7 +16,7 @@
 
 namespace
 {
-int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples, ptDenoise, ptStats;
+int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples, ptDenoise, ptDenoiser, ptStats;
 #ifdef CRY_LIVE_SHARED_FILM
 int ptShareFilm;
 #endif
@@ -29,6 +29,7 @@ void CPathTracingStage::RegisterCVars()
     REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 automatic GPU/CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query.");
     REGISTER_CVAR3("r_PathTracingLiveSamples", ptLiveSamples, 1, VF_NULL, "Fresh samples per live frame (1-4).");
     REGISTER_CVAR3("r_PathTracingDenoise", ptDenoise, 1, VF_NULL, "Live Vulkan temporal reprojection and edge-aware spatial filter.");
+    REGISTER_CVAR3("r_PathTracingDenoiser", ptDenoiser, 0, VF_NULL, "Live Vulkan only: 0 built-in, 1 NVIDIA NRD REBLUR, 2 NVIDIA NRD RELAX. Requires r_PathTracingDenoise.");
     REGISTER_CVAR3("r_PathTracingLiveStats", ptStats, 0, VF_NULL, "Live frame logging interval (0 off). GPU ms: AS, rays, resolve and copy.");
 #ifdef CRY_LIVE_SHARED_FILM
     REGISTER_CVAR3("r_PathTracingShareFilm", ptShareFilm, 1, VF_NULL, "Share live output on compatible Vulkan adapters. Toggle before capture or change r_PathTracingRefresh.");
@@ -74,6 +75,7 @@ struct SLivePathState
     Phase phase = Phase::Idle;
     Vec3 submittedEye = Vec3(ZERO);
     int submittedFilter = 0;
+    int requestedDenoiser = -1;
 
     bool Complete(const uint8*& pixels)
     {
@@ -939,6 +941,15 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         if (m_live->session->Stats().frame) m_live->Update(view);
         Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
                       PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
+        const int choice = ptDenoise ? ptDenoiser : 0;
+        if (choice != m_live->requestedDenoiser)
+        {
+            m_live->requestedDenoiser = choice;
+            if (m_live->session->SetDenoiser(static_cast<LiveDenoiser>(choice)))
+                CryLogAlways("[PathTracingLive] Denoiser %s", choice == 1 ? "NRD REBLUR" : choice == 2 ? "NRD RELAX" : "built-in");
+            else
+                CryLogAlways("[PathTracingLive] Denoiser %d unavailable. Using built-in filter.",choice);
+        }
         m_live->session->SetEnvironment(ptEnvironment);
         if (!m_live->session->SubmitFrame(camera,m_live->geometry.palette,ptDenoise!=0)) return fail();
         m_live->submittedEye = cam.GetPosition();

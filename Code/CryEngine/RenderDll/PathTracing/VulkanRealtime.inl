@@ -8,6 +8,10 @@ struct LiveConstants
 };
 static_assert(sizeof(LiveConstants) == 128 && sizeof(LiveVertex) == 40 && sizeof(Float4) == 16);
 
+#ifdef CRY_PATH_TRACING_NRD
+#include "VulkanNrd.inl"
+#endif
+
 class LiveSession final : public IRealtimePathTracer
 {
     static constexpr auto CS = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
@@ -15,6 +19,10 @@ class LiveSession final : public IRealtimePathTracer
     static constexpr auto Transfer = VK_PIPELINE_STAGE_TRANSFER_BIT;
 
     Gpu gpu;
+#ifdef CRY_PATH_TRACING_NRD
+    std::unique_ptr<VulkanNrd> nrdPass;
+    U nrdSpecialization = 0;
+#endif
     LiveStats stats;
     Settings settings;
     Scene environment;
@@ -393,6 +401,9 @@ class LiveSession final : public IRealtimePathTracer
         // change until Open. Only build one pipeline for this capture.
         const U traceOptions = (simpleMaps ? 1u : 0u) | (!stats.candidateTriangles ? 2u : 0u) |
                                (settings.samples == 1 ? 4u : 0u) | (scene.lights.size() == 1 ? 8u : 0u);
+#ifdef CRY_PATH_TRACING_NRD
+        nrdSpecialization = traceOptions;
+#endif
         gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&traceOptions);
         gpu.CreateCompute(g_PathTracingResolve,"Resolve",gpu.filterPipeline);
         gpu.CreateCompute(g_PathTracingDetail,"Detail",gpu.detailPipeline);
@@ -488,7 +499,15 @@ class LiveSession final : public IRealtimePathTracer
         const Float4 filter{lighting.history,lighting.motionHistory,lighting.denoise,lighting.detail};
         std::memcpy(static_cast<uint8_t*>(oldView->mapped)+64,&filter,sizeof(filter));
         const U groupsX = (settings.width+7)/8;
-        Dispatch(gpu.pipeline,groupsX,(settings.height+3)/4); // LiveTrace 8x4
+#ifdef CRY_PATH_TRACING_NRD
+        if (denoise && nrdPass)
+        {
+            if (nrdPass->mode==LiveDenoiser::Relax) k.flags |= 16u;
+            nrdPass->Trace(k);
+        }
+        else
+#endif
+            Dispatch(gpu.pipeline,groupsX,(settings.height+3)/4); // LiveTrace 8x4
         gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT);
         gpu.Mark(2);
         if (shared)
@@ -497,11 +516,18 @@ class LiveSession final : public IRealtimePathTracer
             k.view.firstRow = U(slot*filmStride/4);
         }
         const U groupsY = (settings.height+7)/8;
-        Dispatch(gpu.filterPipeline,groupsX,groupsY);
-        if (!fixedView && denoise && lighting.denoise > 0.f && lighting.detail > 0.f)
+#ifdef CRY_PATH_TRACING_NRD
+        if (denoise && nrdPass)
+            nrdPass->Filter(k,previous);
+        else
+#endif
         {
-            gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
-            Dispatch(gpu.detailPipeline,groupsX,groupsY);
+            Dispatch(gpu.filterPipeline,groupsX,groupsY);
+            if (!fixedView && denoise && lighting.denoise > 0.f && lighting.detail > 0.f)
+            {
+                gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+                Dispatch(gpu.detailPipeline,groupsX,groupsY);
+            }
         }
         if (shared)
         {
@@ -527,6 +553,33 @@ class LiveSession final : public IRealtimePathTracer
 
 public:
     const LiveStats& Stats() const override { return stats; }
+
+    bool SetDenoiser(LiveDenoiser mode) override
+    {
+        if (!active || pending) return false;
+#ifdef CRY_PATH_TRACING_NRD
+        if (nrdPass && mode==nrdPass->mode) return true;
+        if (nrdPass)
+        {
+            nrdPass.reset();
+            environmentChanged = true;
+        }
+        if (mode==LiveDenoiser::Reblur || mode==LiveDenoiser::Relax)
+        {
+            try
+            {
+                auto candidate = std::make_unique<VulkanNrd>(gpu,mode);
+                candidate->Open(settings,nrdSpecialization);
+                nrdPass = std::move(candidate);
+                environmentChanged = true;
+                return true;
+            }
+            catch (VkResult e) { stats.device.result = e; }
+            catch (...) { stats.device.result = VK_ERROR_UNKNOWN; }
+        }
+#endif
+        return mode==LiveDenoiser::BuiltIn;
+    }
 
     void SetEnvironment(const LiveEnvironment& values) override
     {
@@ -559,7 +612,7 @@ public:
         attempted = true;
         try
         {
-            if (!gpu.Select(uuid,stats.device,target!=nullptr)) return false;
+            if (!gpu.Select(uuid,stats.device,target!=nullptr,true)) return false;
             shared = target;
             settings = cfg;
             environment.sky = scene.sky;

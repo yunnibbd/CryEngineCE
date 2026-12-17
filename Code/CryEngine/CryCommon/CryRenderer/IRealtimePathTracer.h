@@ -26,6 +26,8 @@ struct LiveGeometry
     std::vector<Part> parts;
     bool hasSun = false; // the first area light represents the solar disk
 };
+enum class LiveDenoiser : uint32_t { BuiltIn, Reblur, Relax };
+
 struct LiveStats
 {
     uint32_t frame = 0, builds = 0, refits = 0, resets = 0;
@@ -62,6 +64,9 @@ struct IRealtimePathTracer
     virtual bool Open(const Scene&, const LiveGeometry&, const Settings&, const uint8_t* uuid = nullptr,
                       ISharedFilm* target = nullptr) = 0;
     virtual void SetEnvironment(const LiveEnvironment&) = 0;
+    // Change only between completed frames. An unavailable choice keeps the
+    // built-in filter available, without rebuilding scene geometry.
+    virtual bool SetDenoiser(LiveDenoiser mode) { return mode == LiveDenoiser::BuiltIn; }
     // One outstanding submission per session. Consume the current frame at
     // composition time, without displaying a frame from an older camera pose.
     virtual bool SubmitFrame(const Camera&, const std::vector<Float4>& palette, bool denoise) = 0;

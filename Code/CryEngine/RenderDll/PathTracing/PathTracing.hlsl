@@ -39,7 +39,16 @@ static const bool singleLight = (traceOptions & 8) != 0;
 [[vk::binding(3)]] StructuredBuffer<Material> materials;
 [[vk::binding(4)]] StructuredBuffer<uint> texels;
 [[vk::binding(5)]] StructuredBuffer<Light> lights;
-struct HitGuide { float3 normal, albedo, position; float distance; uint surfaceTag; };
+struct HitGuide
+{
+    float3 normal, albedo, position; float distance; uint surfaceTag;
+#ifdef PT_NRD
+    uint material;
+    float3 direct;
+    float reflectedDistance;
+    bool glossy;
+#endif
+};
 [[vk::binding(9)]] RWStructuredBuffer<float4> previousPositions;
 #else
 RaytracingAccelerationStructure scene : register(t0);
@@ -200,6 +209,9 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
 float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
     , out HitGuide guide
+#ifdef PT_NRD
+    , float primarySelector = 0
+#endif
 #endif
 )
 {
@@ -213,9 +225,15 @@ float3 shade(float3 origin, float3 d, inout uint state
         uint id; float2 uv; float t;
         if (!intersect(origin, d, 1.e6, false, state, id, uv, t))
         {
+#ifdef PT_NRD
+            if (bounce == 1) guide.reflectedDistance = 60000.;
+#endif
             L += throughput * view.sky * (.8 + .2 * d.z);
             break;
         }
+#ifdef PT_NRD
+        if (bounce == 1) guide.reflectedDistance = t;
+#endif
         uint4 f = faces[id];
         Material m = materials[f.w];
         float3 base = min(.98, m.base * sampleMap(f, uv, m).rgb);
@@ -231,6 +249,9 @@ float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
         if (bounce == 0)
         {
+#ifdef PT_NRD
+            guide.material = f.w;
+#endif
             guide.surfaceTag = 1+(f.w&63);
             guide.normal = n;
             guide.albedo = base;
@@ -293,6 +314,9 @@ float3 shade(float3 origin, float3 d, inout uint state
             float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
             L += min(throughput * brdf * nl * light.radiance * gain, bounce == 0 ? 3.5 : .76);
         }
+#ifdef PT_NRD
+        if (!bounce) guide.direct = L;
+#endif
 #ifdef PT_LIVE
         // No path can consume a new direction after the last bounce. With
         // several samples the next sample still depends on the RNG state.
@@ -307,7 +331,19 @@ float3 shade(float3 origin, float3 d, inout uint state
         else
         {
             float chance = clamp(m.specular + .77*m.metal,.035,.90);
+#ifdef PT_NRD
+            // NRD reconstructs the missing lobe from a 5x5 footprint.
+            float pick = random(state);
+            if (!bounce)
+            {
+                chance = clamp(chance,1./16.,15./16.);
+                pick = primarySelector;
+                guide.glossy = pick < chance;
+            }
+            if (pick < chance)
+#else
             if (random(state) < chance)
+#endif
             {
                 float3 h = hemisphere(n,state);
                 h = normalize((h-n*dot(n,h))*sqrt(a2) + n*dot(n,h));

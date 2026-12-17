@@ -94,7 +94,15 @@ bool CDeviceTimestampGroup::ResolveTimestamps()
 	if (m_measured || m_numTimestamps == 0)
 		return true;
 
-	if (GetDeviceObjectFactory().SyncFence(m_fence, false, true) != S_OK)
+	// Finish() also runs on the main thread at the frame handoff. It can
+	// poll an older timestamp group, but only the render thread may submit
+	// pending commands. The profiler tries an older group if this one is busy.
+#if CRY_PLATFORM_WINDOWS
+	const bool allowFlush = !gRenDev->m_pRT || gRenDev->m_pRT->IsRenderThread();
+#else
+	const bool allowFlush = true;
+#endif
+	if (GetDeviceObjectFactory().SyncFence(m_fence, false, allowFlush) != S_OK)
 		return false;
 	if (vkGetQueryPoolResults(GetDevice()->GetVkDevice(), m_queryPool, 0, m_numTimestamps, sizeof(m_timestampData), m_timestampData.data(), sizeof(uint64), VK_QUERY_RESULT_64_BIT) != VK_SUCCESS)
 		return false;

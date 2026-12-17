@@ -24,6 +24,13 @@ enum ERenderMode
 	eWireframeMode = R_WIREFRAME_MODE,
 };
 
+enum EPathDenoiser { ePtBuiltin, ePtReblur, ePtRelax };
+SERIALIZATION_ENUM_BEGIN(EPathDenoiser, "Vulkan Denoiser")
+SERIALIZATION_ENUM(ePtBuiltin, "builtin", "Built-in")
+SERIALIZATION_ENUM(ePtReblur, "reblur", "NRD REBLUR")
+SERIALIZATION_ENUM(ePtRelax, "relax", "NRD RELAX")
+SERIALIZATION_ENUM_END()
+
 enum EPathTracingPreview
 {
 	ePathTracingOff, ePathTracingAuto, ePathTracingCPU, ePathTracingDXR, ePathTracingVulkan, ePathTracingLive
@@ -284,7 +291,10 @@ void CPanelDisplayRender::Serialize(Serialization::IArchive& ar)
 		if (ICVar* mode = gEnv->pConsole->GetCVar("r_PathTracing"))
 		{
 			if (mode->GetIVal() == ePathTracingLive)
+			{
 				SerializeCVarBool(ar, "r_PathTracingDenoise", "Temporal and spatial denoising");
+				SerializeCVarEnum<EPathDenoiser>(ar, "r_PathTracingDenoiser", "Live Denoiser");
+			}
 			if (mode->GetIVal() != 0)
 				ar(Serialization::ActionButton([]
 				{

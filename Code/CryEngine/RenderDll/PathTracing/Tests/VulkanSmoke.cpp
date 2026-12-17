@@ -335,6 +335,49 @@ int main(int argc, char** argv)
         if (CreateRealtimePathTracer()->Open(scene,geo,cfg,uuid)) return 33;
         std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
+#ifdef CRY_TEST_NRD
+    // Exercise the production SPIR-V and both SDK histories in one session.
+    // Neither a camera cut nor changing the denoiser may rebuild the BLAS.
+    for (U spp : {1u,4u})
+    {
+        Scene room = Room();
+        LiveGeometry geo;
+        geo.staticTriangles = U(room.triangles.size());
+        auto live = CreateRealtimePathTracer();
+        const Settings options{161,93,spp,4,19};
+        if (!live->Open(room,geo,options,uuid)) return 61;
+        Camera camera = room.camera;
+        for (auto mode : {LiveDenoiser::Reblur,LiveDenoiser::Relax,LiveDenoiser::BuiltIn})
+        {
+            if (!live->SetDenoiser(mode))
+            {
+                std::fprintf(stderr,"NRD selection %u failed: %d\n",U(mode),int(live->Stats().device.result));
+                return 62;
+            }
+            const U old = live->Stats().resets;
+            for (U f=0; f<36; ++f)
+            {
+                camera.eye.x = f>=24 ? .01f*float(f-23) : 0.f;
+                if (!live->SubmitFrame(camera,{},true) || live->SetDenoiser(mode)) return 63;
+                const auto* rgba = live->WaitForFilm();
+                if (!rgba || live->Stats().resets!=old+1 || live->Stats().builds!=1) return 64;
+                U sum = 0;
+                for (U i=0; i<options.width*options.height; ++i)
+                {
+                    if (rgba[i*4+3]!=255) return 65;
+                    sum += rgba[i*4]+rgba[i*4+1]+rgba[i*4+2];
+                }
+                const float avg = float(sum)/(options.width*options.height*3);
+                if (f==23) std::fprintf(stderr,"mode %u spp %u mean %.2f filter %.3f ms\n",U(mode),spp,avg,live->Stats().filterMs);
+                if (!(avg>12.f && avg<245.f)) return 66;
+            }
+            camera.eye.x = -2.f;
+            if (!live->RenderMapped(camera,{},true) || live->Stats().resets!=old+2) return 67;
+            if (!live->RenderMapped(camera,{},false) || live->Stats().resets!=old+3) return 68;
+        }
+        std::fprintf(stderr,"PASS NRD REBLUR, RELAX, built-in, camera cut, %u spp, odd extent\n",spp);
+    }
+#endif
     // Place the boundary just left of the centre ray (less than one 1/256
     // jitter step) to avoid a hit exactly on a triangle edge. Each complete
     // 16-frame jitter cycle then sees red and blue equally.
