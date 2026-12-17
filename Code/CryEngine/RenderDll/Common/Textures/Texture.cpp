@@ -367,6 +367,15 @@ void CTexture::RefDevTexture(CDeviceTexture* pDeviceTex)
 
 void CTexture::SetDevTexture(CDeviceTexture* pDeviceTex)
 {
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+	// SetNoTexture borrows a shared fallback. Replacing it must leave its views
+	// intact and restore normal ownership for the new texture.
+	if (m_bNoTexture)
+	{
+		m_pDevTexture = nullptr;
+		m_bNoTexture = false;
+	}
+#endif
 	// Substitute device-resource by a strictly subset one (texture-config doesn't change, only residency)
 	if ((m_pDevTexture))
 	{
