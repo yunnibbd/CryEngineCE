@@ -2,15 +2,19 @@
 import copy
 import json
 import math
-from tracks import Timeline, EASING, track_for, DISCRETE
+from tracks import Timeline, EASING, track_for
 import mmap
 import os
 from pathlib import Path
 import secrets
+import zlib
+from rig import RIG,BONES,DIGITS
+from world import (Scene,World,people,resolve,check_world,blank,check_object,OBJECT,
+                   KINDS,xyz,rot,factors,SPLIT)
 import struct
 import subprocess
 import time
-from character import (CHOICES, CONTROLS, DEFAULTS, STYLE, SHAPES, CHANNEL, EXPRESSION,
+from character import (CHOICES, CONTROLS, DEFAULTS, STYLE, SHAPES, CHANNEL,
                        pack_actor, upgrade_actor, limit)
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -22,7 +26,7 @@ LIGHT = 'x y z level red green blue enabled'.split()
 PERSON = ('visible x y angle size jumper width smile blink face build raiseR raiseL crouch headYaw headTilt step lift '
           'follow handX handY handZ tintR tintG tintB skin grip hair leftX leftY leftZ leftPin footX footY footZ '
           'footPin leftFootX leftFootY leftFootZ leftFootPin').split()
-POSE = PERSON[11:22] + ['grip'] + PERSON[28:] + CONTROLS
+POSE = ['bodyIK'] + PERSON[11:22] + ['grip'] + PERSON[28:] + CONTROLS + list(RIG)[1:]
 LOOK = PERSON[5:11] + PERSON[22:26] + ['hair'] + STYLE + SHAPES
 
 
@@ -38,17 +42,18 @@ def scene():
               (0,1.25,2.35,1.2,1,.917,.875,1), (0,-1.55,1.5,.82,1,.99,.976,1)]
     for i, values in enumerate(lights):
         s[str(i)] = dict(zip(LIGHT, values, strict=True))
-    return s
+    return Scene(s)
 
 
 def camera_view(s):
     """Resolve the authored pivot once per frame. Keep offsets separate from world coordinates."""
+    s=resolve(s)
     v=s['view'].copy()
-    if v.get('focus'):
-        p=s['ABCD'[int(v['focus'])-1]]
+    if v.get('focus') and 0<int(v['focus'])<=len(people(s)):
+        p=s[people(s)[int(v['focus'])-1]]
         v['x']+=p['x']
         v['y']+=p['y']+p['size']*(.11*p['crouch']+p['balance'])
-        v['z']=p['size']*(v['z']-.31*p['crouch']+.012*p['breath'])
+        v['z']=p.get('z',0)+p['size']*(v['z']-.31*p['crouch']+.012*p['breath'])
         v['distance']*=p['size']
     v['focus']=0
     return v
@@ -57,8 +62,11 @@ def camera_view(s):
 def bounded(k, x):
     if type(x) not in (int, float) or not math.isfinite(x) or abs(x)>10000:
         raise ValueError(f'Invalid {k}')
-    if k in ('solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction') and x not in (0,1):
+    if k in ('bodyIK','solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction') and x not in (0,1):
         raise ValueError(f'Invalid switch {k}')
+    if k in ('focus','lookAt'):
+        if not 0<=x<=SPLIT//1824 or x!=int(x):raise ValueError('无效角色引用')
+        return x
     if k in CHOICES and (int(x)!=x or not 0<=x<len(CHOICES[k])):
         raise ValueError(f'Invalid choice {k}')
     if k in CHANNEL or k in DEFAULTS or k=='size':
@@ -67,20 +75,24 @@ def bounded(k, x):
     return x
 
 
-def validate(s):
+def validate(s,w=None):
     default = scene()
     if 'view' in s:
         s['view'].setdefault('inertia',1.)
         s['view'].setdefault('cove',1)
         s['view'].setdefault('focus',0)
+    if w:
+        check_world(w,s)
+        for name in w['nodes']:
+            if name not in default:default[name]=default['A'] if name.startswith('p') else OBJECT
     if s.keys() != default.keys():
         raise ValueError('Unexpected scene objects')
     for obj, fields in default.items():
-        if obj in 'ABCD': upgrade_actor(s[obj])
+        if obj in people(s): upgrade_actor(s[obj])
         if fields.keys() != s[obj].keys():
             raise ValueError(f'Bad fields for {obj}')
         for k,v in s[obj].items():
-            bounded(k, v)
+            (check_object if obj.startswith('o') else bounded)(k, v)
     return s
 
 
@@ -95,14 +107,19 @@ def atomic(path, data):
     os.replace(temp, path)
 
 
-class Document(Timeline):
+class Document(Timeline,World):
     def __init__(self):
-        self.data = {'schema':2, 'scene':scene(), 'keys':{}, 'duration':3., 'events':[], 'modes':{}, 'muted':[]}
+        self.data = {'schema':2, 'world':blank(), 'scene':scene(), 'keys':{}, 'duration':3., 'events':[], 'modes':{}, 'muted':[]}
         self.history, self.future = [], []
 
     @property
     def state(self):
-        return self.data['scene']
+        s=self.data['scene']
+        if not isinstance(s,Scene):
+            s=self.data['scene']=Scene(s)
+        if 'world' not in self.data:self.data['world']=blank()
+        s.world=self.data['world']
+        return s
 
     def checkpoint(self):
         self.history.append(copy.deepcopy(self.data))
@@ -130,8 +147,20 @@ class Document(Timeline):
         if 'range' in new:
             start,stop=new['range']
             if not 0<=start<stop<=new['duration']:raise ValueError('无效工作区间')
-        state=validate(new['scene'])
+        state=validate(new['scene'],new.setdefault('world',blank()))
+        count=len(people(state))
+        for frame in [state,*new['keys'].values()]:
+            for p in frame.values():
+                for field in ('focus','lookAt'):
+                    if p.get(field,0)>count:raise ValueError('角色引用不存在')
         tracks={'all'} | {track_for(g,k) for g in state for k in state[g]}
+        from logic import validate as validate_rules
+        validate_rules(new['world'],state)
+        from blend import valid_shape,check_layer
+        w=new['world']
+        for layer in w['layers']:check_layer(layer,state)
+        if any(line['who'] not in people(state) for line in new.get('lines',[])):raise ValueError('对白角色不存在')
+        if any(track not in tracks or not valid_shape(v) for track,v in w['curves'].items()):raise ValueError('无效曲线')
         if any(k not in tracks or m not in EASING for k,m in new.setdefault('modes',{}).items()):
             raise ValueError('Unsupported curve')
         if not set(new.setdefault('muted',[])) <= tracks:
@@ -144,11 +173,11 @@ class Document(Timeline):
             for obj,fields in values.items():
                 if obj not in state or not fields.keys() <= state[obj].keys():
                     raise ValueError('Unknown channel')
-                for k,v in fields.items():bounded(k,v)
+                for k,v in fields.items():(check_object if obj.startswith('o') else bounded)(k,v)
         for t, obj, k, v in new['events']:
             if not 0 <= t <= new['duration'] or obj not in state or k not in state[obj]:
                 raise ValueError('Bad event')
-            bounded(k, v)
+            (check_object if obj.startswith('o') else bounded)(k, v)
 
     def load(self, file, check=None):
         new = json.loads(Path(file).read_text(encoding='utf-8-sig'))
@@ -167,10 +196,10 @@ class Document(Timeline):
         self.checkpoint()
         for row in self.data['keys'].values():
             if 'chairVisible' in row.get('view',{}):row['view']['chairVisible']=0
-            for k in 'ABCD':
+            for k in people(self.state):
                 if row.get(k,{}).get('follow')==2:row[k]['follow']=0
         self.state['view']['chairVisible'] = 0
-        for who in 'ABCD':
+        for who in people(self.state):
             if self.state[who]['follow']==2:
                 self.state[who]['follow']=0
 
@@ -178,7 +207,7 @@ class Document(Timeline):
 class Runtime:
     def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None):
         self.tag = 'Local\\VirtualStudio_'+secrets.token_hex(12)
-        self.memory = mmap.mmap(-1, 8192, tagname=self.tag)
+        self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
         self.output_step=1./output_rate if output_rate else 0.
         self.send(state)
@@ -197,43 +226,89 @@ class Runtime:
                                      cwd=ROOT,env=dict(os.environ,VIRTUALSTUDIO_LINK=self.tag),**kw)
 
     def send(self, s, quit=False, hold=False):
+        locks=(getattr(s,'world',None) or {}).get('locks',{})
+        handles=getattr(s,'handles',())
+        local=getattr(s,'local',False)
+        nodes=(getattr(s,'world',None) or {}).get('nodes',{})
+        s=resolve(s)
         camera=camera_view(s)
         # In sampled mode springs advance only when the capture counter changes.
         step=1./120 if hold else self.output_step
         params = [camera[k] for k in SCENE]+[self.image,int(quit),step]
         params += [s[str(j)][k] for j in range(4) for k in LIGHT]
         params += [s['view']['inertia'],self.reset,s['view']['cove']]
-        params += [(int(s[who].get('interaction',1))<<9) | (int(s[who].get('hairLod',1))<<8) | (int(s[who].get('compute',0))<<6) | (int(s[who].get('layered',1))<<7) | (int(s[who].get('adaptive',1))<<5) | (int(s[who].get('material',0))<<3) | sum((1<<i)*int(s[who].get(k,0)) for i,k in enumerate(('solid','triangles','strands'))) for who in 'ABCD']
-        params += [s[a].get('kit',0)+32*s[a].get('form',0) for a in 'ABCD']+[5.]
-        params += [s[who][k] for who in 'ABCD' for k in PERSON]
-        for who in 'ABCD':
-            params.extend(pack_actor(s[who]))
-        payload = struct.pack('<1248f',*params)
+        actors=people(s)
+        payload=bytearray(struct.pack('<55f',*params))
+        ids=set()
+        def ident(name):
+            uid=zlib.crc32(name.encode('ascii'))
+            if not uid or uid in ids:raise ValueError('场景编号冲突')
+            ids.add(uid)
+            return uid
+        for who in actors:
+            p=s[who]
+            flags=sum(int(p.get(k,0))<<shift for k,shift in zip(
+                ('solid','triangles','strands','material','adaptive','compute','layered','hairLod','interaction'),
+                (0,1,2,3,5,6,7,8,9)))
+            bits=sum(1<<i for i,k in enumerate(BONES) if k in locks.get(who,()))
+            payload.extend(struct.pack('<I455f',ident(who),flags,p['kit']+32*p['form'],
+                                       *(p[k] for k in PERSON),*pack_actor(p),*(p[k] for k in RIG),bits&2047,bits>>11))
+        count=0
+        for k,node in nodes.items():
+            p=s[k]
+            kind=KINDS.index(node['kind'])
+            if kind==7:
+                if k not in handles:continue
+                kind=0
+            flags=int(p['visible']) | (2+4*int(local) if k in handles else 0) | (8 if p.get('collision') else 0)
+            if node.get('animated'):flags|=16
+            # Point lights carry colour, power and radius. Geometry uses the same
+            # five channels for its local bounds and normalized animation cursor.
+            if kind==6:extra=[p[k] for k in ('red','green','blue','level','radius')]
+            else:extra=[*node.get('bounds',{1:(.5,.51,1.1),2:(1.98,4.44,1.3)}.get(kind,(1,1,1))),p.get('phase',0),0]
+            payload.extend(struct.pack('<III32s15f',ident('g'+k),kind,flags,node.get('asset','').encode('ascii'),
+                                       *xyz(p),*rot(p),*factors(p),*extra))
+            count+=1
+        if len(payload)+160>SPLIT:raise ValueError('场景过大')
+        self.actors=actors
         struct.pack_into('<i',self.memory,0,self.counter+1)
-        self.memory[128:128+len(payload)] = payload
+        struct.pack_into('<4I',self.memory,128,7,len(actors),count,len(payload))
+        self.memory[160:160+len(payload)] = payload
         self.counter += 2
         struct.pack_into('<i',self.memory,0,self.counter)
 
     def capture_file(self, number=None):
         return QA/f'desktop_{self.proc.pid}_{self.image if number is None else number}.jpg'
 
+    def offset(self,actor):
+        return SPLIT+1208*self.actors.index(actor)
+
+    def objects(self):
+        return dict(zip(['people','props','lights','meshes'],struct.unpack_from('<4I',self.memory,144)))
+
+    def rig(self,actor):
+        off=self.offset(actor)
+        return dict(extra=list(struct.iter_unpack('<3f',self.memory[off+564:off+696])),
+                    bones=dict(zip(BONES,struct.iter_unpack('<4f',self.memory[off+696:off+1048]))),
+                    digits=dict(zip(DIGITS,struct.iter_unpack('<4f',self.memory[off+1048:off+1208]))))
+
     def joints(self, actor):
-        start=5120+180*'ABCD'.index(actor)
+        start=self.offset(actor)
         return list(struct.iter_unpack('<3f',self.memory[start:start+180]))
 
     def physics(self, actor):
         names = ('soft_mm cloth_mm hair_mm volume_residual_mm cloth_before_mm cloth_after_mm '
                  'hair_before_mm hair_after_mm contacts steps solve_us reset layer_before_mm '
                  'layer_after_mm self_contacts radius_mm').split()
-        return dict(zip(names,struct.unpack_from('<16f',self.memory,5840+64*'ABCD'.index(actor)),strict=True))
+        return dict(zip(names,struct.unpack_from('<16f',self.memory,self.offset(actor)+180),strict=True))
 
     def mesh_stats(self,actor):
         names='seq kind vertices triangles elements contacts pairs before after peak us inverted finite written steps epoch'.split()
-        return {key:dict(zip(names,struct.unpack_from('<16f',self.memory,6096+256*'ABCD'.index(actor)+64*i),strict=True))
+        return {key:dict(zip(names,struct.unpack_from('<16f',self.memory,self.offset(actor)+244+64*i),strict=True))
                 for i,key in enumerate(('body','top','pants','hair'))}
 
     def counters(self,actor):
-        return {key:dict(zip(('backend','bytes','contacts','swept'),struct.unpack_from('<4f',self.memory,7120+64*'ABCD'.index(actor)+16*i),strict=True))
+        return {key:dict(zip(('backend','bytes','contacts','swept'),struct.unpack_from('<4f',self.memory,self.offset(actor)+500+16*i),strict=True))
                 for i,key in enumerate(('body','top','pants','hair'))}
 
     def status(self):

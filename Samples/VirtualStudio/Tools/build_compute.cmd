@@ -1,7 +1,7 @@
 @echo off
 setlocal
 pushd "%~dp0..\..\.."
-set "OUT=%CD%\solutions_cmake\virtualstudio-content6\compile"
+set "OUT=%CD%\solutions_cmake\virtualstudio-content7\compile"
 set "SRC=%CD%\Samples\VirtualStudio\Code"
 if not exist "%OUT%" mkdir "%OUT%"
 pushd "%OUT%"

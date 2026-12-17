@@ -17,9 +17,9 @@ def transform(actor, point, world):
     scale=actor['size']
     a=math.radians(actor['angle']*(1 if world else -1))
     c,s=math.cos(a),math.sin(a)
-    if not world:x,y=x-actor['x'],y-actor['y']
+    if not world:x,y,z=x-actor['x'],y-actor['y'],z-actor.get('z',0)
     dx,dy=c*x-s*y,s*x+c*y
-    if world:return dx*scale+actor['x'],dy*scale+actor['y'],z*scale
+    if world:return dx*scale+actor['x'],dy*scale+actor['y'],z*scale+actor.get('z',0)
     return dx/scale,dy/scale,z/scale
 
 
@@ -52,6 +52,8 @@ def mirror_pose(actor):
         elif actor[flag]>1:
             # Only the right hand supports the chair socket.
             result[key]=0
+    from rig import mirror as mirror_rig
+    result.update(mirror_rig(actor))
     return result
 
 
@@ -134,7 +136,7 @@ class PosePad:
 def map_fields(name):
     if name=='chair':return 'view','chairX','chairY','chairYaw'
     if name=='car':return 'view','carX','carY','carYaw'
-    return name,'x','y','angle' if name in 'ABCD' else None
+    return name,'x','y','angle' if name in 'ABCD' or name.startswith(('o','p')) else None
 
 
 def move_objects(state,initial,names,dx,dy,yaw=0.):
@@ -172,14 +174,14 @@ class SceneMap:
             c.create_line(ox+i*unit,0,ox+i*unit,236,fill=color)
             c.create_line(0,oy+i*unit,ox*2,oy+i*unit,fill=color)
         self.points={}
-        for key in ['car','chair','0','1','2','3','A','B','C','D']:
+        for key in ['car','chair','0','1','2','3',*a.doc.nodes]:
             g,x,y,rot=map_fields(key)
             p=a.s[g]
             if not (p.get('visible',1) and p.get('enabled',1) and p.get(key+'Visible',1)):continue
             cx=ox+p[x]*unit
             cy=oy-p[y]*unit
             self.points[key]=(cx,cy)
-            name={'car':'车','chair':'椅'}.get(key,key if rot else 'L'+key)
+            name={'car':'车','chair':'椅'}.get(key,key[-2:] if rot else 'L'+key)
             edge=GOLD if key in a.selection else '#4a6675'
             bg='#1b4948' if rot else '#493f34'
             if key in a.locked:bg='#4a3a3f'
@@ -206,7 +208,7 @@ class SceneMap:
             self.update()
             return
         if key not in a.selection:a.selection={key}
-        if key in 'ABCD':a.active=key
+        if key in 'ABCD' or key.startswith('p'):a.active=key
         a.pause()
         self.drag=(event.x,event.y,copy_state(a.s),False)
 

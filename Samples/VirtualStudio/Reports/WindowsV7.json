@@ -1,0 +1,214 @@
+{
+  "version": 7,
+  "base": "89a276ec",
+  "date": "2026-12-17",
+  "platform": "Windows x64 Profile, DX11, Radeon RX 550, 1280x720",
+  "measurement": "Hidden GameLauncher frame counter over 120 ticks after settling, fixed exposure. 6 people, 7 props, 4 active lights after switching off 3 imported lights. Only slot 6 has all three high-detail simulations enabled. Not a display or GPU timing benchmark.",
+  "target_remap": true,
+  "hierarchy": "nested groups, world-preserving reparent, cycle, inherited lock, clone, removal, undo and subscene reload",
+  "animation": "mirror, lock, cubic timing, synchronized layers, seek parity, removal",
+  "logic": {
+    "loop_blocks": 1,
+    "transport": [
+      [
+        "play",
+        1
+      ],
+      [
+        "seek",
+        2
+      ]
+    ],
+    "edge_actions": 3
+  },
+  "interaction": {
+    "rest_30_60_120": [
+      0.56,
+      0.56,
+      0.56
+    ],
+    "actor_contact": true
+  },
+  "native": {
+    "package": "MeshedVR.3PointLightSetup.1.var",
+    "lights": 3,
+    "actions": 7,
+    "omitted": []
+  },
+  "models": {
+    ".bvh": {
+      "asset": null,
+      "vertices": null,
+      "frames": 25,
+      "middle": {
+        "fk/headX": 20.6265,
+        "fk/headY": 0,
+        "fk/headZ": 0
+      }
+    },
+    ".fbx": {
+      "asset": "554f1a5eab609c5d0898d8063bbc9de5",
+      "vertices": 8,
+      "frames": 25,
+      "middle": {
+        "fk/headX": 20.6265,
+        "fk/headY": 0,
+        "fk/headZ": 0,
+        "smile": 0.9599999785423279
+      },
+      "motion_and_return_red_mae": [
+        26.4618,
+        0
+      ]
+    },
+    ".glb": {
+      "asset": "358c09691020e55e73c052263e6288a3",
+      "vertices": 24,
+      "frames": 25,
+      "middle": {
+        "fk/headX": 20.6265,
+        "fk/headY": 0,
+        "fk/headZ": 0,
+        "smile": 0.9599999785423279
+      },
+      "motion_and_return_red_mae": [
+        41.8276,
+        0
+      ]
+    },
+    ".gltf": {
+      "asset": "a66868d0600bd1a2127c0ac65c321558",
+      "vertices": 24,
+      "frames": 25,
+      "middle": {
+        "fk/headX": 20.6265,
+        "fk/headY": 0,
+        "fk/headZ": 0,
+        "smile": 0.9599999785423279
+      },
+      "motion_and_return_red_mae": [
+        44.1266,
+        0
+      ]
+    },
+    ".obj": {
+      "asset": "a239d53d2e15ccfec9cd7906ac6a1d89",
+      "vertices": 8,
+      "frames": 0,
+      "middle": {}
+    }
+  },
+  "live": {
+    "people": 6,
+    "props": 7,
+    "lights": 7,
+    "meshes": 4
+  },
+  "slot6": {
+    "body": {
+      "backend": 1,
+      "elements": 9354
+    },
+    "top": {
+      "backend": 1,
+      "elements": 12436
+    },
+    "pants": {
+      "backend": 1,
+      "elements": 11620
+    },
+    "hair": {
+      "backend": 1,
+      "elements": 2880
+    }
+  },
+  "head_degrees": [
+    15.47,
+    15.47,
+    15.47,
+    15.47,
+    15.47,
+    15.47
+  ],
+  "six_person_engine_fps": 49.12,
+  "remove_middle": {
+    "people": 5,
+    "props": 2,
+    "lights": 4,
+    "meshes": 0
+  },
+  "bones_changed": 22,
+  "digits_changed": 10,
+  "rotation_lock_spring": {
+    "locked": 0,
+    "free": 0.3386990392536037,
+    "lag": 0.3356772862890723,
+    "settled": 0.000612766031833536
+  },
+  "reach_mm": [
+    0.01,
+    157.18,
+    0,
+    0
+  ],
+  "release_xyz_m": [
+    [
+      0.9279572655849159,
+      -0.498325072726543,
+      0.8879636416331778
+    ],
+    [
+      1.7764192997960757,
+      -0.49338992306568535,
+      0.16
+    ]
+  ],
+  "scene_transform": true,
+  "exit": 0,
+  "units": {
+    "reach_mm": [
+      "initial target error",
+      "moving target error",
+      "settled error",
+      "max planted foot drift"
+    ],
+    "rotation_lock_spring": "sign-invariant Euclidean distance of two unit quaternions",
+    "motion_and_return_red_mae": "Mean absolute difference vs first image of a 312 by 430 red-channel ROI (8-bit JPEG), first at 0.5s, then 1s. Test mesh only.",
+    "rest_30_60_120": "sphere height in metres at 2s for 30/60/120 Hz inputs, 120 Hz fixed integrator."
+  },
+  "regression": {
+    "passed": [
+      "workshop_test",
+      "ensemble_test",
+      "document_test",
+      "track_test",
+      "resource_test",
+      "native_test",
+      "viewport_test",
+      "detail_cast",
+      "desktop_test",
+      "dialogue_test",
+      "camera_test",
+      "export_test",
+      "studio.py --test"
+    ],
+    "wardrobe": {
+      "presets_per_run": 124,
+      "hair_sweeps_per_run": 15,
+      "consecutive_runs_after_fence": 3,
+      "additional_run_after_joint_lock": true
+    },
+    "camera_detach_rgb_mae": 0,
+    "chair_target_error_mm": 0.01544,
+    "voice_units": 16,
+    "seek_audio_and_video_seconds": 0.5,
+    "frame_sequence_count": 12,
+    "ui_pages": 15
+  },
+  "limits": [
+    "Local assets required, no script or plugin translation. Tested package controls are a data subset.",
+    "Fixed-topology cache has a 256 MiB per-mesh limit. Retargeting uses bone aliases and mapped morphs, not a full source rig editor.",
+    "Body reach is approximate. Proxy contacts do not imply zero intersections. Reparenting does not rebake animation.",
+    "During early rapid swap tests RT_CreateDeviceTexture crashed once. Not reproduced after project-local render fences; cause not proven. No other backend tested."
+  ]
+}

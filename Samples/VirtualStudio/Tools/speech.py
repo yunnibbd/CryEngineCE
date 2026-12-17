@@ -161,10 +161,10 @@ def validate(lines,duration):
     if not isinstance(lines,list) or len(lines)>1024:raise ValueError('对白数量超限')
     for entry in lines:
         if not isinstance(entry,dict) or not {'who','start','end','key'}<=entry.keys():raise ValueError('无效对白信息')
-        if (entry['who'] not in ('A','B','C','D') or not 0<=entry['start']<entry['end']<=duration
+        if (not re.fullmatch('[ABCD]|p[a-f0-9]{10}',entry['who']) or not 0<=entry['start']<entry['end']<=duration
                 or not re.fullmatch('[0-9a-f]{64}',entry['key'])):
             raise ValueError('无效对白引用')
-    for who in 'ABCD':
+    for who in {l['who'] for l in lines}:
         clips=sorted((e['start'],e['end']) for e in lines if e['who']==who)
         if any(a[1]>b[0] for a,b in zip(clips,clips[1:])):
             raise ValueError('同一人物的对白发生重叠')

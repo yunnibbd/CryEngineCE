@@ -7,8 +7,8 @@ import re
 import zipfile
 from studio_model import LIBRARY, Document, atomic
 from resources import verify,actor_files
-from character import look_name
 from tracks import paths
+from world import people
 
 STORE = LIBRARY/'Packages'
 NAME = re.compile(r'[a-z0-9][a-z0-9_-]{0,47}')
@@ -20,12 +20,17 @@ def deps(data):
     d=Document()
     d.data=copy.deepcopy(data)
     d.validate_data(d.data)
+    for node in d.nodes.values():
+        kind=node['kind']
+        if kind=='mesh':names.add('imports/'+node['asset']+'.cgf')
+        if node.get('animated'):names.add('imports/'+node['asset']+'.vsa')
+        if kind in ('block','ball','chair','sedan'):names.add(kind+'.cgf')
     changed={'kit','form','solid','triangles','strands','visible','hair','jumper','pants','shoes','chairVisible','carVisible','cove'}
     times={float(t) for t,row in data['keys'].items() if any(k in changed for _,k,_ in paths(row))}
     times.update(t for t,_,k,_ in data['events'] if k in changed)
     for t in [None,*sorted(times)]:
         if t is not None:d.evaluate(t)
-        for id in 'ABCD':
+        for id in people(d.state):
             actor=d.state[id]
             if actor['visible']:names.update(actor_files(actor))
         for key,name in [('chairVisible','chair.cgf'),('carVisible','sedan.cgf'),('cove','cove.cgf')]:

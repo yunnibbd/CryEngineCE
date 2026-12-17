@@ -2,6 +2,8 @@
 import math
 from manipulators import TIPS,pin,transform
 from studio_model import camera_view
+from world import people,resolve,position
+from blend import is_locked
 
 def shifted(p,q,k=1):
     return tuple(a+k*b for a,b in zip(p,q))
@@ -37,7 +39,7 @@ def obstacles(state,who,joints,point,radius,root=False):
     # shallowest axis of an overlap without moving the character being touched.
     p=point
     for _ in range(3):
-        for name,actor in ((n,state[n]) for n in 'ABCD' if n!=who and state[n]['visible']):
+        for name,actor in ((n,state[n]) for n in people(state) if n!=who and state[n]['visible']):
             for i,j,r in ((0,1,.176),(1,2,.112),(3,4,.054),(4,5,.05),(6,7,.054),(7,8,.05),
                           (9,10,.079),(12,13,.079),(10,11,.057),(13,14,.057)):
                 a,b=joints[name][i],joints[name][j]
@@ -72,11 +74,14 @@ class Viewport:
 
     def begin(self,app,x,y,w,h):
         camera=Projection(app.s,w,h)
-        joints={n:app.runtime.joints(n) for n in 'ABCD'}
+        joints={n:app.runtime.joints(n) for n in people(app.s)}
+        state=resolve(app.s)
         candidates=[]
-        for who in 'ABCD':
-            if not app.s[who]['visible'] or who in app.locked:continue
+        for who in people(state):
+            if not state[who]['visible'] or who in app.locked:continue
             for k in self.labels:
+                field={0:'crouch',1:'turn',2:'headYaw',5:'follow',8:'leftPin',11:'footPin',14:'leftFootPin'}[k]
+                if is_locked(app.doc.world,who,field):continue
                 pt=joints[who][k]
                 q=camera.screen(pt)
                 if not q:continue
@@ -88,6 +93,9 @@ class Viewport:
         if not app.recording:app.pause()
         app.doc.checkpoint()
         if app.active!=who:app.select(who)
+        if k in TIPS:
+            from rig import TIP
+            app.doc.world['bindings'].get(who,{}).pop(TIP[TIPS.index(k)],None)
         self.drag=(camera,x,y,depth,who,k,dict(app.s[who]),joints)
         app.message.set(self.labels[k]+'   拖动调整   Shift 沿镜头深度移动')
         return True
@@ -108,7 +116,7 @@ class Viewport:
         delta=cam.displacement(x-xx,y-yy,depth,along)
         point=shifted(pts[k],delta)
         if p.get('interaction',1) and (k in TIPS or k==0):
-            point=obstacles(app.s,who,joints,point,(.165 if k==0 else .046)*p['size'],k==0)
+            point=obstacles(resolve(app.s),who,joints,point,(.165 if k==0 else .046)*p['size'],k==0)
         if k in TIPS:
             limb=TIPS.index(k)
             z=max(.064*p['size'] if limb>1 else .045,point[2])
@@ -118,16 +126,24 @@ class Viewport:
             excess=math.dist(point,root)-reach
             if limb<2 and excess>0:
                 # Keep both planted feet in world space while the torso follows a long reach.
-                local=transform(base,point,False)
+                local=transform(resolve(app.s)[who],point,False)
                 shift=min(.20,excess/max(.5,p['size']))
                 p['balance']=clamp(base['balance']+math.copysign(shift,local[1]),-.20,.20)
                 p['turn']=clamp(base['turn']+(-1 if limb else 1)*min(23,shift*110),-60,60)
                 if point[2]<root[2]:p['crouch']=clamp(base['crouch']+shift*2,0,1)
                 for foot in (2,3):pin(p,foot,pts[TIPS[foot]],True)
             pin(p,limb,point,True)
+            from rig import TIP
+            p['mix/'+TIP[limb]]=1.
             app.limb=limb
         elif k==0:
             d=shifted(point,pts[0],-1)
+            parent=app.doc.nodes[who]['parent']
+            if parent:
+                group=resolve(app.s)[parent]
+                a=position(group,pts[0],True)
+                b=position(group,point,True)
+                d=shifted(b,a,-1)
             p.update(x=clamp(base['x']+d[0],-4,4),y=clamp(base['y']+d[1],-3,3),crouch=clamp(base['crouch']-d[2]/(.31*p['size']),0,1))
             for foot in (2,3):pin(p,foot,pts[TIPS[foot]],True)
         else:
@@ -154,13 +170,17 @@ class Viewport:
         hwnd=wt.HWND(u.GetForegroundWindow())
         pid=wt.DWORD()
         u.GetWindowThreadProcessId(hwnd,ct.byref(pid))
-        focus=pid.value==app.runtime.proc.pid and self.enabled and app.tab=='姿态'
+        edit=app.tab in ('层级','抓取')
+        focus=pid.value==app.runtime.proc.pid and (edit or self.enabled and app.tab=='姿态')
         down=bool(focus and u.GetAsyncKeyState(1)&0x8000)
         if down:
             pos,rect=wt.POINT(),wt.RECT()
             if u.GetCursorPos(ct.byref(pos)) and u.ScreenToClient(hwnd,ct.byref(pos)) and u.GetClientRect(hwnd,ct.byref(rect)):
                 if not self.pressed and 0<=pos.x<rect.right and 0<=pos.y<rect.bottom:
-                    self.begin(app,pos.x,pos.y,rect.right,rect.bottom)
+                    if edit:app.interaction.begin(app,pos.x,pos.y,rect.right,rect.bottom)
+                    else:self.begin(app,pos.x,pos.y,rect.right,rect.bottom)
+                elif app.interaction.drag:app.interaction.move(app,pos.x,pos.y,bool(u.GetAsyncKeyState(16)&0x8000))
                 elif self.drag:self.move(app,pos.x,pos.y,bool(u.GetAsyncKeyState(16)&0x8000))
+        elif app.interaction.drag:app.interaction.release(app)
         elif self.drag:self.end(app)
         self.pressed=down

@@ -1,14 +1,15 @@
 """Sparse channel timeline. Editing one track never snapshots another track."""
 import bisect
-import copy
+from blend import Layers,easing,is_locked
+from world import people,remap_ref
 import math
-from character import CONTROLS, EXPRESSION, SHAPES, STYLE, CHOICES, PHYSICS, VISEMES
+from character import EXPRESSION, SHAPES, STYLE, CHOICES, PHYSICS, VISEMES
 
-DISCRETE = set('compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
+DISCRETE = set('bodyIK dynamic collision compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
 ANGLES = {'yaw','angle','chairYaw','carYaw'}
 EASING = {'smooth':'缓入缓出','linear':'线性','hold':'保持','in':'加速','out':'减速'}
 TRACKS = {'all':'整场','body':'姿态','face':'表情','look':'外观','placement':'位置',
-          'camera':'镜头','chair':'椅子','car':'车辆','lights':'灯光','speech':'口型','physics':'物理'}
+          'camera':'镜头','chair':'椅子','car':'车辆','object':'物体','lights':'灯光','speech':'口型','physics':'物理'}
 
 
 def track_for(group, field):
@@ -17,7 +18,8 @@ def track_for(group, field):
         if field.startswith('car'):return 'car'
         return 'camera'
     if group in ('0','1','2','3'):return 'lights'
-    if field in ('x','y','angle','visible','size'):return group+'.placement'
+    if group.startswith('o'):return group+'.object'
+    if field in ('x','y','z','angle','visible','size'):return group+'.placement'
     if field in PHYSICS:return group+'.physics'
     if field in VISEMES.values():return group+'.speech'
     if field in ('smile','blink','lookAt','eyeYaw','eyePitch') or field in EXPRESSION:return group+'.face'
@@ -62,7 +64,7 @@ def combine(dest, values):
         dest.setdefault(obj,{}).update(fields)
 
 
-class Timeline:
+class Timeline(Layers):
     _compiled=None
 
     _by_track=None
@@ -120,8 +122,8 @@ class Timeline:
         for time in self.selected_keys(track):self._erase(time,track)
         if track=='all' or track.endswith('.speech'):
             if 'lines' in self.data:
-                self.data['lines']=[row for row in self.data['lines'] if track!='all' and row['who']!=track[0]]
-            for who in ('ABCD' if track=='all' else track[0]):
+                self.data['lines']=[row for row in self.data['lines'] if track!='all' and row['who']!=track.partition('.')[0]]
+            for who in (people(self.state) if track=='all' else [track.partition('.')[0]]):
                 for k in VISEMES.values():self.state[who][k]=0.
         self.data['events']=[e for e in self.data['events'] if track!='all' and track_for(e[1],e[2])!=track]
         self.invalidate()
@@ -161,7 +163,7 @@ class Timeline:
         disabled=self.data.get('muted',[])
         modes=self.data.get('modes',{})
         for (obj,k),(ts,vs,track) in self._compiled.items():
-            if track in disabled:continue
+            if track in disabled or is_locked(self.world,obj,k):continue
             i=bisect.bisect_right(ts,t)
             if not i:value=vs[0]
             elif i>=len(ts) or k in DISCRETE or vs[i]==vs[i-1] or t==ts[i-1]:
@@ -169,13 +171,16 @@ class Timeline:
             else:
                 u=(t-ts[i-1])/(ts[i]-ts[i-1])
                 alpha=amount(modes.get(track,modes.get('all','smooth')),u)
+                curve=self.world['curves'].get(track,self.world['curves'].get('all'))
+                if curve:alpha=easing(curve,u)
                 delta=vs[i]-vs[i-1]
                 if k in ANGLES:delta=(delta+180)%360-180
                 value=vs[i-1]+delta*alpha
                 if k in ANGLES:value=(value+180)%360-180
             self.state[obj][k]=value
+        self.sample_layers(t,disabled)
         for at,obj,k,value in sorted(self.data['events'],key=lambda row:row[0]):
-            if at<=t and track_for(obj,k) not in disabled:self.state[obj][k]=value
+            if at<=t and track_for(obj,k) not in disabled and not is_locked(self.world,obj,k):self.state[obj][k]=value
 
     def set_event(self,t,obj,key,value):
         self.checkpoint()
@@ -190,7 +195,7 @@ class Timeline:
         self.checkpoint()
         initial=self.state[actor].copy()
         keys=self.data['keys']
-        if not keys and not self.data['events'] and 'range' not in self.data:self.data['duration']=start+2
+        if not keys and not self.data['events'] and not self.world['layers'] and 'range' not in self.data:self.data['duration']=start+2
         else:self.data['duration']=max(self.data['duration'],start+2)
         # Only overwrite channels authored by this clip. Preserve unrelated animation even inside it.
         touched={'blink':('blink',),'breath':('breath',),'nod':('headTilt',),'shake':('headYaw',),
@@ -229,11 +234,13 @@ class Timeline:
         self.evaluate(start)
 
     def merge(self,other,source,target,shift=0.):
-        if target not in 'ABCD' or source not in 'ABCD':raise ValueError('角色选择无效')
+        if target not in people(self.state) or source not in people(other.state):raise ValueError('角色选择无效')
         if shift<0 or other.data['duration']+shift>600:raise ValueError('超出时间范围')
         self.checkpoint()
         px=self.state[target]['x']
         new=other.state[source].copy()
+        def gaze(i):return remap_ref(i,people(other.state),people(self.state),{source:target})
+        new['lookAt']=gaze(new['lookAt'])
         dx=px-new['x']
         new.update(x=px,visible=1)
         self.state[target]=new
@@ -245,8 +252,10 @@ class Timeline:
             if source in values:
                 row=values[source].copy()
                 if 'x' in row:row['x']+=dx
+                if 'lookAt' in row:row['lookAt']=gaze(row['lookAt'])
                 self.data['keys'].setdefault(stamp(float(t)+shift),{})[target]=row
         for t,who,k,v in other.data['events']:
+            if k=='lookAt':v=gaze(v)
             if who==source:self.data['events'].append([t+shift,target,k,v+dx if k=='x' else v])
         if 'lines' in self.data or 'lines' in other.data:
             keep=[row for row in self.data.get('lines',[]) if row['who']!=target]

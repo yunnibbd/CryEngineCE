@@ -42,14 +42,21 @@ def verify(names, base=ASSETS):
         name = name.replace('\\','/')
         if name.lower().startswith('%engine%/'):return
         name = name.removeprefix('objects/studio/')
-        if not re.fullmatch(r'[a-zA-Z0-9_-]+\.(?:cdf|mtl|cgf|chr|skin|dds|json|vsm)',name):
+        if not re.fullmatch(r'(?:imports/)?[a-zA-Z0-9_-]+\.(?:cdf|mtl|cgf|chr|skin|dds|json|vsm|vsa)',name):
             raise ValueError('无效本机资源引用  '+parent+' → '+name)
         if name in checked:return
         checked.add(name)
         file = (base/name).resolve()
-        if file.parent!=base or not file.is_file() or not file.stat().st_size:
+        if file.parent not in (base,base/'imports') or not file.is_file() or not file.stat().st_size:
             errors.append(parent+' → '+name)
             return
+        if file.suffix=='.vsa':
+            import struct
+            with file.open('rb') as fh:header=fh.read(12)
+            if len(header)!=12:raise ValueError('顶点动画文件头不完整')
+            magic,n,m=struct.unpack('<4sII',header)
+            if magic!=b'VSA1' or not n or m<2 or n*m*24>256*1024**2 or file.stat().st_size!=12+n*m*24:
+                raise ValueError('顶点动画损坏 '+name)
         if file.suffix=='.vsm':
             import struct
             with file.open('rb') as fh:header=fh.read(24)
@@ -74,7 +81,7 @@ def verify(names, base=ASSETS):
                     seen.add(node)
             visit(file.stem+'.skin',name)
         if file.suffix=='.cgf':
-            visit(file.stem+'.mtl',name)
+            visit(name[:-4]+'.mtl',name)
         elif file.suffix in ('.cdf','.mtl'):
             try:doc=XML.parse(file)
             except XML.ParseError as error:raise ValueError('损坏的资源  '+name) from error

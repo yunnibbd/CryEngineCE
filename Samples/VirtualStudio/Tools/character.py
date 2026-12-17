@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import math
+from rig import RIG, RANGES
 from native_catalogue import KITS,FORMS,NEW_FORMS,prepared
 
 ASSETS = Path(__file__).resolve().parents[3] / 'solutions_cmake/virtualstudio-qa/Assets/objects/studio'
@@ -26,7 +27,8 @@ EXTRAS = STYLE + CONTROLS
 DEFAULTS = {k:0 for k in SHAPES + EXTRAS}
 DEFAULTS.update(dict.fromkeys(DYES,1.))
 DEFAULTS.update(PHYSICS)
-DEFAULTS.update(kit=0,form=0)
+DEFAULTS.update(RIG)
+DEFAULTS.update(kit=0,form=0,bodyIK=0)
 STYLE += ['kit','form']
 TOPS = ('青色上衣','针织衫','条纹衫','牛仔背心','正装衬衫','西装','马甲')
 PANTS = ('牛仔裤','休闲裤','针织裤','西裤')
@@ -67,6 +69,7 @@ for key,c in CHANNEL.items():
 
 
 def limit(key):
+    if key in RANGES:return RANGES[key]
     if key in CHANNEL:return CHANNEL[key]['min'],CHANNEL[key]['max']
     if key in CHOICES:return 0,len(CHOICES[key])-1
     return {'windX':(-1,1),'windY':(-1,1),'gravity':(0,2),'width':(-1,1),'skin':(.5,1.3),'size':(.5,1.6),'build':(0,.8),

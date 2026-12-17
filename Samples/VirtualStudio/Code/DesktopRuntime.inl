@@ -1,10 +1,14 @@
 	// Analytic two-bone solution in character space. Clamp at the reach envelope
 	// instead of stretching the limb. Pole is projected onto the bend plane.
 	static void Solve(IAnimationOperatorQueue& q, const IDefaultSkeleton& s, int upper, int middle, int tip,
-	                  Vec3 move, Vec3 target, Vec3 pole, bool plant, Vec3* chain)
+	                  Vec3 move, Vec3 target, const Parameters::Rig& rig, int limb, Quat parent, Vec3* chain)
 	{
 		if (upper < 0 || middle < 0 || tip < 0) return;
-		const QuatT a = s.GetDefaultAbsJointByID(upper), b = s.GetDefaultAbsJointByID(middle), c = s.GetDefaultAbsJointByID(tip);
+        const bool plant=limb>=2;
+        const int root=limb==0?7:limb==1?11:limb==2?14:18;
+        const Vec3 pole(rig.pole[limb][0],rig.pole[limb][1],rig.pole[limb][2]);
+        const float weight=clamp_tpl(rig.mix[limb],0.f,1.f);
+        const QuatT a = s.GetDefaultAbsJointByID(upper), b = s.GetDefaultAbsJointByID(middle), c = s.GetDefaultAbsJointByID(tip);
 		const Vec3 ab = b.t - a.t, bc = c.t - b.t, delta = target - a.t - move;
 		const float l = ab.GetLength(), r = bc.GetLength();
 		if (min(l, r) < .001f) return;
@@ -14,15 +18,21 @@
 		const float projection = (d*d + l*l - r*r) / (2*d);
 		Vec3 bend = (pole - unit * unit.Dot(pole)).GetNormalizedSafe(unit.GetOrthogonal().GetNormalized());
 		const Vec3 first = unit * projection + bend * sqrtf(max(0.f, l*l - projection*projection));
-		chain[0]=a.t+move;
-		chain[1]=chain[0]+first;
-		chain[2]=chain[0]+unit*d;
-		auto orient = [&](int id, Vec3 rest, Vec3 current, Quat base) {
-			q.PushOrientation(id, IAnimationOperatorQueue::eOp_Override, Quat::CreateRotationV0V1(rest.GetNormalized(), current.GetNormalized()) * base);
-		};
-		orient(upper, ab, first, a.q);
-		orient(middle, bc, unit*d - first, b.q);
-		if (plant) q.PushOrientation(tip, IAnimationOperatorQueue::eOp_Override, c.q);
+        const Quat fk1=parent*FK(rig,root), fk2=fk1*FK(rig,root+1);
+        auto blend=[&](int bone,const Vec3& rest,const Vec3& posed,Quat fk,Quat bind){
+            Quat rot=Quat::CreateSlerp(fk,Quat::CreateRotationV0V1(rest.GetNormalized(),posed.GetNormalized()),weight);
+            q.PushOrientation(bone,IAnimationOperatorQueue::eOp_Override,rot*bind);
+            return rot;
+        };
+        chain[0]=a.t+move;
+        chain[1]=chain[0]+blend(upper,ab,first,fk1,a.q)*ab;
+        Quat lower=blend(middle,bc,unit*d-first,fk2,b.q);
+        chain[2]=chain[1]+lower*bc;
+        if(plant){
+            q.PushOrientation(tip,IAnimationOperatorQueue::eOp_Override,Quat::CreateSlerp(lower,Quat(IDENTITY),weight)*FK(rig,root+2)*c.q);
+            int toe=s.GetJointIDByName(Bone(root+3));
+            if(toe>=0)q.PushOrientation(toe,IAnimationOperatorQueue::eOp_OverrideRelative,FK(rig,root+3)*s.GetDefaultRelJointByID(toe).q);
+        }
 	}
 
     // Resolve reach targets on every evaluated pose, including playback and offline export.
@@ -31,7 +41,7 @@
         auto& data=m_link.data;
         auto& p=data.actors[who];
         if(!(int(data.quality[who])&512))return local;
-        const Vec3 origin(p.x,p.y,0);
+        const Vec3 origin(p.x,p.y,data.rigs[who].z);
         const Quat rot=Quat::CreateRotationZ(DEG2RAD(p.angle));
         float scale=max(.5f,p.size);
         Vec3 world=origin+rot*(local*scale);
@@ -52,16 +62,40 @@
             box(chair+Quat::CreateRotationZ(DEG2RAD(data.chairYaw))*Vec3(0,.196f,.79f),Vec3(.275f,.048f,.33f),data.chairYaw);
         }
         if(data.carVisible>.5f)box(Vec3(data.carX,data.carY,.65f*data.carScale),Vec3(.99f,2.22f,.65f)*data.carScale,data.carYaw);
-        for(int other=0;other<4;other++){
+        for(int other=0;other<int(data.actors.size());other++){
             const auto& o=data.actors[other];
             if(other==who||o.visible<.5f)continue;
-            Vec3 a(o.x,o.y,(.90f-.31f*o.crouch)*o.size);
+            Vec3 a(o.x,o.y,(.90f-.31f*o.crouch)*o.size+data.rigs[other].z);
             Vec3 b=a+Quat::CreateRotationZ(DEG2RAD(o.angle))*Vec3(0,-.36f*sinf(DEG2RAD(data.extra[other].lean)),.54f)*o.size;
             Vec3 axis=b-a;
             Vec3 closest=a+axis*clamp_tpl(axis.Dot(world-a)/max(.001f,axis.GetLengthSquared()),0.f,1.f);
             Vec3 delta=world-closest;
             float h=.166f*o.size+scale*radius;
             if(delta.GetLengthSquared()<h*h)world=closest+delta.GetNormalizedSafe(Vec3(1,0,0))*h;
+        }
+        for(const auto& obj:data.objects)
+        {
+            if((obj.flags&9)!=9)continue;
+            Quat rotBox(obj.rot[0],obj.rot[1],obj.rot[2],obj.rot[3]);
+            Vec3 center(obj.pos[0],obj.pos[1],obj.pos[2]);
+            Vec3 half(obj.scale[0]*obj.rgb[0]*.5f,obj.scale[1]*obj.rgb[1]*.5f,obj.scale[2]*obj.rgb[2]*.5f);
+            if(obj.kind==1||obj.kind==2)center+=rotBox*Vec3(0,0,half.z);
+            if(obj.kind==4)
+            {
+                float r=half.x+radius*scale;
+                if((world-center).GetLengthSquared()<r*r)
+                    world=center+(world-center).GetNormalizedSafe(Vec3(0,0,1))*r;
+            }
+            else
+            {
+                Vec3 pt=rotBox.GetInverted()*(world-center);
+                Vec3 h=half+Vec3(radius*scale)-Vec3(fabsf(pt.x),fabsf(pt.y),fabsf(pt.z));
+                if(min(h.x,min(h.y,h.z))<=0)continue;
+                int k=h.x<h.y?0:1;
+                if(h.z<h[k])k=2;
+                pt[k]+=(pt[k]<0?-h[k]:h[k]);
+                world=center+rotBox*pt;
+            }
         }
         world.z=max(world.z,scale*radius);
         return rot.GetInverted()*(world-origin)/scale;
@@ -71,40 +105,51 @@
 		const auto& s = ch.GetIDefaultSkeleton();
 		auto& q = *actor.faceQueue;
 		auto id = [&](const char* name) { return s.GetJointIDByName(name); };
-		const int who = int(&actor - m_actors);
+		const int who = actor.index;
 		const auto& ext = m_link.data.extra[who];
+        auto rig=m_link.data.rigs[who];
+        SpringAngles(actor,rig);
 		const Vec3 drop(0, .11f*p.crouch + ext.balance, -.31f*p.crouch + .012f*ext.breath);
-		const int spine = id("abdomen2");
-		const Quat torso = Quat::CreateRotationZ(DEG2RAD(ext.turn)) * Quat::CreateRotationX(DEG2RAD(ext.lean));
-		if (id("hip") >= 0)
-			q.PushPosition(id("hip"), IAnimationOperatorQueue::eOp_Override, s.GetDefaultAbsJointByID(id("hip")).t + drop);
-		if (spine >= 0)
-			q.PushOrientation(spine,IAnimationOperatorQueue::eOp_Override,torso * s.GetDefaultAbsJointByID(spine).q);
-		auto offset = [&](int bone)
-		{
-			if (spine < 0 || bone < 0) return drop;
-			const Vec3 v = s.GetDefaultAbsJointByID(bone).t - s.GetDefaultAbsJointByID(spine).t;
-			return drop + torso*v - v;
-		};
+        const int hip=id("hip");
+        if(hip<0)return;
+        q.PushPosition(hip,IAnimationOperatorQueue::eOp_Override,s.GetDefaultAbsJointByID(hip).t+drop);
+        Quat torso(IDENTITY),hips(IDENTITY);
+        Vec3 trans=drop;
+        auto pivot=[&](int k,Quat change,Quat& rot,Vec3& translation){
+            int b=id(Bone(k));if(b<0)return;
+            const QuatT rest=s.GetDefaultAbsJointByID(b);
+            Vec3 before=rot*rest.t+translation;
+            rot=rot*change;
+            translation=before-rot*rest.t;
+            q.PushOrientation(b,IAnimationOperatorQueue::eOp_Override,rot*rest.q);
+        };
+        for(int k=0;k<=3;k++){
+            Quat rot=FK(rig,k);
+            if(k==2)rot=Quat::CreateRotationZ(DEG2RAD(ext.turn))*Quat::CreateRotationX(DEG2RAD(ext.lean))*rot;
+            pivot(k,rot,torso,trans);
+            if(!k)hips=torso;
+        }
+        Quat neck=torso;Vec3 neckShift=trans;
+        pivot(4,FK(rig,4),neck,neckShift);
 		const int head = id("head");
 		float yaw = p.headYaw, tilt = p.headTilt;
 		const int lookAt = int(ext.lookAt) - 1;
-		if (lookAt >= 0 && lookAt < 4 && lookAt != who && m_link.data.actors[lookAt].visible > .5f)
+		if (lookAt >= 0 && lookAt < int(m_link.data.actors.size()) && lookAt != who && m_link.data.actors[lookAt].visible > .5f)
 		{
 			const auto& other = m_link.data.actors[lookAt];
 			const Vec3 dir = Quat::CreateRotationZ(DEG2RAD(-p.angle-ext.turn)) *
-				Vec3(other.x-p.x, other.y-p.y, (1.64f-.31f*other.crouch)*other.size - (1.64f-.31f*p.crouch)*p.size);
+				Vec3(other.x-p.x, other.y-p.y, (1.64f-.31f*other.crouch)*other.size + m_link.data.rigs[lookAt].z - rig.z - (1.64f-.31f*p.crouch)*p.size);
 			yaw = clamp_tpl(RAD2DEG(atan2f(dir.x,-dir.y)), -62.f, 62.f);
 			tilt = clamp_tpl(-RAD2DEG(atan2f(dir.z,max(.01f,dir.GetLength2D()))), -30.f, 30.f);
 		}
-		const Quat aim = torso * Quat::CreateRotationZ(DEG2RAD(yaw)) * Quat::CreateRotationX(DEG2RAD(tilt));
+		const Quat aim = neck * FK(rig,5) * Quat::CreateRotationZ(DEG2RAD(yaw)) * Quat::CreateRotationX(DEG2RAD(tilt));
 		auto& frame=actor.sim.pose;
 		frame.hip=drop;
-		frame.root=Vec3(p.x,p.y,0)/max(.5f,p.size);
+		frame.root=Vec3(p.x,p.y,rig.z)/max(.5f,p.size);
 		frame.yaw=Quat::CreateRotationZ(DEG2RAD(p.angle));
 		frame.torso=torso;
 		frame.aim=aim;
-		frame.head=frame.Torso(Vec3(0,.02f,1.622f));
+		frame.head=neck*Vec3(0,.02f,1.622f)+neckShift;
 		if (head >= 0)
 			q.PushOrientation(head,IAnimationOperatorQueue::eOp_Override,aim * s.GetDefaultAbsJointByID(head).q);
 		for (const char* eye : {"rEye","lEye"})
@@ -120,17 +165,21 @@
 			auto joint = [&](const char* suffix) { string n(side < 0 ? "r" : "l"); n += suffix; return id(n.c_str()); };
 			const float lift = side < 0 ? p.raiseR : p.raiseL;
 			const float rad = DEG2RAD(71.f - lift * 137.f);
-			const Vec3 shift = offset(joint("Shldr"));
+			Quat collar=torso;
+            Vec3 offset=trans;
+            pivot(side<0?6:10,FK(rig,side<0?6:10),collar,offset);
+            const Vec3 shoulder=s.GetDefaultAbsJointByID(joint("Shldr")).t;
+            const Vec3 shift=collar*shoulder+offset-shoulder;
 			Vec3 to = Vec3(side * (.14f + .46f*cosf(rad)), -.078f - .085f*sinf(lift*gf_PI) + side*p.step*.18f, 1.46f - .46f*sinf(rad)) + shift;
 			if (side < 0 && p.follow > .5f)
 			{
 				const auto& scene = m_link.data;
 				if (p.follow > 2.5f)
-					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(Vec3(p.handX,p.handY,p.handZ)-Vec3(p.x,p.y,0)) / max(.5f,p.size);
+					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(Vec3(p.handX,p.handY,p.handZ)-Vec3(p.x,p.y,rig.z)) / max(.5f,p.size);
 				else if (p.follow > 1.5f && scene.chairVisible > .5f)
 				{
 					const Vec3 prop = Vec3(scene.chairX,scene.chairY,scene.chairZ) + Quat::CreateRotationZ(DEG2RAD(scene.chairYaw))*Vec3(0,.196f,1.11f);
-					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(prop - Vec3(p.x,p.y,0)) / max(.5f,p.size);
+					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(prop - Vec3(p.x,p.y,rig.z)) / max(.5f,p.size);
 				}
 				else if (p.follow < 1.5f)
 					to = Vec3(p.handX,p.handY,p.handZ);
@@ -139,14 +188,14 @@
 			{
 				to = Vec3(p.leftX,p.leftY,p.leftZ);
 				if (p.leftPin > 1.5f)
-					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(to-Vec3(p.x,p.y,0)) / max(.5f,p.size);
+					to = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(to-Vec3(p.x,p.y,rig.z)) / max(.5f,p.size);
 			}
-			to=ContactTarget(to,who,.045f);
-			Solve(q,s,joint("Shldr"),joint("ForeArm"),joint("Hand"),shift,to,Vec3(.46f*side,.81f,-.32f),false,frame.arm[side>0]);
+			to=ContactTarget(Reach(actor,side>0,to,rig),who,.045f);
+			Solve(q,s,joint("Shldr"),joint("ForeArm"),joint("Hand"),shift,to,rig,side>0,collar,frame.arm[side>0]);
 			const int hand = joint("Hand");
 			if (hand >= 0)
 				q.PushOrientation(hand, IAnimationOperatorQueue::eOp_OverrideRelative,
-					Quat::CreateRotationX(DEG2RAD(side < 0 ? ext.wristR : ext.wristL))*s.GetDefaultRelJointByID(hand).q);
+					FK(rig,side<0?9:13)*Quat::CreateRotationX(DEG2RAD(side < 0 ? ext.wristR : ext.wristL))*s.GetDefaultRelJointByID(hand).q);
 
 			int foot = joint("Foot");
 			if (foot >= 0)
@@ -155,23 +204,28 @@
 				if (side < 0 && p.footPin > .5f) pos = Vec3(p.footX,p.footY,p.footZ);
 				if (side > 0 && p.leftFootPin > .5f) pos = Vec3(p.leftFootX,p.leftFootY,p.leftFootZ);
 				if ((side < 0 ? p.footPin : p.leftFootPin) > 1.5f)
-					pos = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(pos-Vec3(p.x,p.y,0)) / max(.5f,p.size);
-				pos=ContactTarget(pos,who,.054f);
+					pos = Quat::CreateRotationZ(DEG2RAD(-p.angle))*(pos-Vec3(p.x,p.y,rig.z)) / max(.5f,p.size);
+				pos=ContactTarget(Reach(actor,2+int(side>0),pos,rig),who,.054f);
 				pos.z = max(pos.z, .0636f);
-				Solve(q,s,joint("Thigh"),joint("Shin"),foot,drop,pos,Vec3(.105f*side,-1,0),true,frame.leg[side>0]);
+				const Vec3 thigh=s.GetDefaultAbsJointByID(joint("Thigh")).t-s.GetDefaultAbsJointByID(hip).t;
+                Solve(q,s,joint("Thigh"),joint("Shin"),foot,drop+hips*thigh-thigh,pos,rig,2+int(side>0),hips,frame.leg[side>0]);
 			}
-			for (auto digit : {"Index", "Mid", "Ring", "Pinky"})
+			for (int digit=0;digit<5;++digit)
 			{
 				for (int knuckle = 1; knuckle <= 3; ++knuckle)
 				{
-					string name; name.Format("%s%d", digit, knuckle);
+					string name; name.Format("%s%d", Digit(digit), knuckle);
+                    const int finger=(side>0?5:0)+digit;
+                    const float curl=clamp_tpl((digit?(side<0?p.grip:ext.gripL):0.f)+rig.curl[finger],-.45f,1.75f);
+                    const float spread=knuckle==1?rig.spread[finger]:0;
 					int bone = joint(name.c_str());
 					if (bone >= 0)
 						q.PushOrientation(bone, IAnimationOperatorQueue::eOp_OverrideRelative,
-							Quat::CreateRotationY(DEG2RAD(side*45.f*(side < 0 ? p.grip : ext.gripL))) * s.GetDefaultRelJointByID(bone).q);
+							Quat::CreateRotationZ(DEG2RAD(side*spread))*Quat::CreateRotationY(DEG2RAD(side*45.f*curl)) * s.GetDefaultRelJointByID(bone).q);
 				}
 			}
 		}
+        HoldJoints(actor,rig,s,*ch.GetISkeletonPose());
 	}
 
 	void Prop(int slot, const char* name, const char* file, Vec3 pos, float rotation, float scale, bool visible)
@@ -230,6 +284,9 @@
 			{"hair2",strand?nullptr:style==2 ? "soleil2" : (style==13 ? "vs_chace2" : nullptr),&actor.dyed[4]}
 		};
 		ch.FinishAnimationComputations();
+		// A wardrobe cut can dispose of the last material using a texture.
+		// Finish queued draws before replacing those bindings. Never fence a pose update.
+		gEnv->pRenderer->FlushRTCommands(true, true, true);
 		for (auto& slot : slots)
 		{
 			slot.handle = mgr.GetInterfaceByName(slot.name);
@@ -246,6 +303,9 @@
 			slot.mat = gEnv->p3DEngine->GetMaterialManager()->LoadMaterial(name.c_str(),false);
 			if (!slot.replacement || !slot.mat) return false;
 		}
+		// Material lookup may queue RT_CreateDeviceTexture. Publish the new slots
+		// only after those requests have consumed their source texture layouts.
+		gEnv->pRenderer->FlushRTCommands(true, true, true);
 		for (auto& slot : slots)
 		{
 			if (!slot.replacement) continue;
@@ -368,7 +428,7 @@
 		auto& packet=*m_link.page;
 		const auto& p=m_link.data.actors[index];
 		const auto& controls=m_link.data.extra[index];
-		auto& stats=packet.stats[index];
+		auto& stats=m_link.result(index).stats;
 		if (dt<=0 && !reset && !refresh) return;
 		const CTimeValue started=gEnv->pTimer->GetAsyncTime();
 		auto reduced=controls;
@@ -425,9 +485,16 @@
 	{
 		auto& data = m_link.data;
 		auto* page = m_link.page;
-		const auto previous = data;
-		const bool first = m_link.seen == 0;
+		auto previous = data;
+		const bool initial = m_link.seen == 0;
 		const bool changed = m_link.Read();
+        if(!m_link.seen)return;
+        if(changed)
+        {
+            for(size_t j=data.actors.size();j<m_actors.size();++j)RemoveActor(j);
+            m_actors.resize(data.actors.size());
+            previous.resize(data.actors.size());
+        }
 		// One offline sample spans several renderer frames. Advance springs only
 		// when a new output frame arrives so capture latency cannot alter motion.
 		const float surfaceDt = data.outputStep > 0.f
@@ -437,13 +504,14 @@
 		if (changed)
 		{
 			page->errors = 0;
+            SyncScene();
 			Prop(2, "Studio Cove", "objects/studio/cove.cgf", Vec3(ZERO), 0.f, 1.f, data.reserved[2] > .5f && data.distance < 6.9f);
 			Prop(0, "Studio Chair", "objects/studio/chair.cgf", Vec3(data.chairX,data.chairY,data.chairZ), data.chairYaw, 1.f, data.chairVisible>.5f);
 			Prop(1, "Studio Car", "objects/studio/sedan.cgf", Vec3(data.carX,data.carY,0), data.carYaw, max(.1f,data.carScale), data.carVisible>.5f);
 			for (int j=0; j<4; ++j)
 			{
 				const auto& l = data.lights[j];
-				if (!first && !memcmp(&l, &previous.lights[j], sizeof(l))) continue;
+				if (!initial && !memcmp(&l, &previous.lights[j], sizeof(l))) continue;
 				if (auto lamp = gEnv->pEntitySystem->GetEntity(m_lamps[j]))
 				{
 					lamp->Hide(l.enabled<.5f);
@@ -464,9 +532,14 @@
 				m_link.captureAt = m_frame+20;
 			}
 		}
-		for (int i=0; i<4; ++i)
-		{
-			Actor& actor = m_actors[i];
+		DrawHandles();
+        for (int i=0; i<int(data.actors.size()); ++i)
+        {
+            const bool identity=changed && !initial && data.identity[i]!=previous.identity[i];
+            if(identity)RemoveActor(i);
+            const bool first=initial || identity || !m_actors[i].id;
+            if(!m_actors[i].id && !CreateActor(i)){page->errors|=1;continue;}
+            Actor& actor = m_actors[i];
 			auto* e = gEnv->pEntitySystem->GetEntity(actor.id);
 			if (!e) { page->errors |= 1; continue; }
 			const auto& p = data.actors[i];
@@ -474,7 +547,7 @@
 			if (changed)
 			{
 				e->Hide(p.visible < .5f);
-				e->SetPosRotScale(m_center + Vec3(p.x,p.y,0), Quat::CreateRotationZ(DEG2RAD(p.angle)), Vec3(clamp_tpl(p.size,.5f,1.6f)));
+				e->SetPosRotScale(m_center + Vec3(p.x,p.y,data.rigs[i].z), Quat::CreateRotationZ(DEG2RAD(p.angle)), Vec3(clamp_tpl(p.size,.5f,1.6f)));
 				const auto& detail = data.extra[i];
 				const auto& prev = previous.extra[i];
 				Look next{int(p.jumper),p.width,p.smile,p.blink,p.face,p.build};
@@ -482,7 +555,7 @@
                 const unsigned quality=unsigned(data.quality[i]);
                 const Quat orbit=Quat::CreateRotationZ(DEG2RAD(data.yaw))*Quat::CreateRotationX(DEG2RAD(-data.pitch));
                 const Vec3 eye=Vec3(data.x,data.y,data.z)+orbit*Vec3(0,-data.distance,0);
-                const float range=(eye-Vec3(p.x,p.y,1.58f*p.size)).GetLength()/max(.5f,p.size);
+                const float range=(eye-Vec3(p.x,p.y,1.58f*p.size+data.rigs[i].z)).GetLength()/max(.5f,p.size);
                 // Screen size with hysteresis: a camera near the threshold must not keep swapping skins.
                 const float scale=tanf(DEG2RAD(clamp_tpl(data.fov,16.f,80.f)*.5f))/tanf(DEG2RAD(19.f));
                 const bool strand=(quality&4)!=0 && p.hair>.5f && (!(quality&256) || range*scale < (actor.precise?6.7f:5.85f));
@@ -550,16 +623,18 @@
 			}
 			if (p.visible < .5f)
 			{
-				page->stats[i]=SurfaceStats();
-				for(int j=0;j<4;++j){page->mesh[i*4+j]=StudioMesh::Stats();page->compute[i*4+j]={};}
+				m_link.result(i).stats=SurfaceStats();
+				for(int j=0;j<4;++j){m_link.result(i).mesh[j]=StudioMesh::Stats();m_link.result(i).compute[j]={};}
 				continue;
 			}
-			UpdatePose(actor);
+            actor.snap=first || previous.reserved[1]!=data.reserved[1] || previous.actors[i].visible!=p.visible;
+            actor.elapsed=surfaceDt;
+            UpdatePose(actor);
 			auto* ch = e->GetCharacter(0);
 			const bool reset = first || data.quality[i]!=previous.quality[i] || data.outfit[i]!=previous.outfit[i] || data.reserved[1]!=previous.reserved[1] || p.visible!=previous.actors[i].visible || p.jumper!=previous.actors[i].jumper;
 			Simulate(actor,*ch,i,surfaceDt,reset || p.hair!=previous.actors[i].hair ||
 			         data.extra[i].pants!=previous.extra[i].pants || p.size!=previous.actors[i].size,forceSurface);
-			MeshStep(actor,*ch,i,surfaceDt,reset || page->stats[i].reset>0 && surfaceDt>0 || p.hair!=previous.actors[i].hair || data.extra[i].pants!=previous.extra[i].pants || p.size!=previous.actors[i].size);
+			MeshStep(actor,*ch,i,surfaceDt,reset || m_link.result(i).stats.reset>0 && surfaceDt>0 || p.hair!=previous.actors[i].hair || data.extra[i].pants!=previous.extra[i].pants || p.size!=previous.actors[i].size);
 			static const char* joints[] = {"hip","chest","head","rShldr","rForeArm","rHand","lShldr","lForeArm","lHand",
 			                               "rThigh","rShin","rFoot","lThigh","lShin","lFoot"};
 			const auto& skel = ch->GetIDefaultSkeleton();
@@ -569,11 +644,13 @@
 				const int joint = skel.GetJointIDByName(joints[j]);
 				if (joint<0) { page->errors |= 16; continue; }
 				Vec3 point = e->GetWorldTM().TransformPoint(pose->GetAbsJointByID(joint).t) - m_center;
-				float* out = page->joints[i][j];
+				float* out = m_link.result(i).joints[j];
 				out[0] = point.x; out[1] = point.y; out[2] = point.z;
 			}
-			memcpy(page->wrist[i],page->joints[i][5],sizeof(page->wrist[i]));
-			memcpy(page->ankle[i],page->joints[i][11],sizeof(page->ankle[i]));
+			ReadRig(*pose,skel,*e,i);
+            if(i>=4)continue;
+            memcpy(page->wrist[i],m_link.result(i).joints[5],sizeof(page->wrist[i]));
+			memcpy(page->ankle[i],m_link.result(i).joints[11],sizeof(page->ankle[i]));
 		}
 		page->ack = m_link.seen;
 		if (m_link.captureAt && m_frame >= m_link.captureAt)

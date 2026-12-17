@@ -6,17 +6,17 @@ import traceback
 import random
 import shutil
 import sys
-from studio_model import (ROOT, QA, LIBRARY, LIGHT, LOOK, POSE, Runtime, Document, scene, atomic, camera_view,
-                          Path, time, json, math, copy, os)
+from studio_model import (QA, LIBRARY, LIGHT, LOOK, POSE, Runtime, Document, scene, atomic, camera_view,
+                          Path, time, json, os)
 
-from manipulators import PosePad, SceneMap, LIMBS, TIPS, WORLD, pin, target, transform, move_objects, copy_state, mirror_pose
+from manipulators import PosePad, SceneMap, LIMBS, TIPS, WORLD, pin, move_objects, copy_state, mirror_pose
 from tracks import TRACKS, EASING, track_id
 import clips
 import speech
 from character import PHYSICS, VISEMES
 from scene_packs import preflight
-from character import (CHANNEL, CHANNELS, SHAPES, PAIRS, STYLE, TOPS, PANTS, SHOES, HAIR, GROUPS,
-                       CHOICES, DEFAULTS, match_preset, translated)
+from character import (CHANNEL, SHAPES, PAIRS, STYLE, TOPS, PANTS, SHOES, HAIR, GROUPS,
+                       CHOICES, match_preset, translated)
 
 BG, CARD, LINE, INK, DIM, MINT, DARK = '#15191e', '#20262d', '#333e48', '#edf3f6', '#a3b6c3', '#68dbc1', '#102b27'
 FONT = 'Microsoft YaHei UI'
@@ -43,7 +43,13 @@ def row(parent,items):
     return band
 
 
-class Studio:
+from workshop import Workshop,pick as select_option,fmt
+from world import people,resolve,OBJECT
+from blend import is_locked
+
+
+class Studio(Workshop):
+    row=staticmethod(row)
     def __init__(self, win, demo=False):
         self.win=win
         win.title('VirtualStudio   /   角色与场景')
@@ -53,6 +59,7 @@ class Studio:
         width,height=488,min(990,h-100)
         win.geometry(f'{width}x{height}+{max(0,w-width-24)}+{max(0,(h-height)//2)}')
         self.doc=Document()
+        self.setup()
         self.lib=LIBRARY
         self.lib.mkdir(exist_ok=True,parents=True)
         self.path=None
@@ -181,21 +188,26 @@ class Studio:
             self.canvas.yview_scroll(-int(event.delta/120)*3,'units')
 
     def switch(self,tab):
+        previous=self.tab
         self.tab=tab
+        if '层级' in (previous,tab):self.send()
         if tab=='对白':self.track_key='speech'
         elif tab=='物理':self.track_key='physics'
         self.refresh()
 
     def refresh(self):
+        self.sanitize()
+        self.live_edit=None
         self.pad=None
         for box in (self.tabs,self.content):
             for widget in box.winfo_children():widget.destroy()
         tabs={'人物':self.person,'细调':self.shape_editor,'姿态':self.pose,'场景':self.props,'镜头':self.camera,'灯光':self.lighting,
-              '动作':self.animation,'物理':self.physics,'对白':self.dialogue,'资源':self.library}
+              '动作':self.animation,'物理':self.physics,'对白':self.dialogue,'资源':self.library,'层级':self.hierarchy,'骨骼':self.rig_panel,
+              '抓取':self.simulation,'编排':self.arrangement,'逻辑':self.logic_panel}
         for i in range(0,len(tabs),5):
             row(self.tabs,[(k,lambda k=k:self.switch(k),k==self.tab) for k in list(tabs)[i:i+5]])
-        if self.tab in ('人物','细调','姿态','动作','资源','物理','对白'):
-            row(self.content,[('角色 '+k+(' ·' if not self.s[k]['visible'] else ''),lambda k=k:self.select(k),k==self.active) for k in 'ABCD'])
+        if self.tab in ('人物','细调','姿态','动作','资源','物理','对白','骨骼','编排'):
+            self.actor_bar()
         self.bars=[]
         self.canvas=tk.Canvas(self.content,bg=BG,highlightthickness=0)
         scroll=tk.Scrollbar(self.content,orient='vertical',command=self.canvas.yview,width=10)
@@ -236,7 +248,7 @@ class Studio:
             line.pack(fill='x',pady=3)
             caption=label(line,name,9 if key in CHANNEL else 10,INK,width=15 if key in CHANNEL else 10)
             caption.pack(side='left')
-            caption.bind('<Double-Button-1>',lambda ev,k=key,g=group:self.change(g,**{k:scene()[g][k]}))
+            caption.bind('<Double-Button-1>',lambda ev,k=key,g=group:self.change(g,**{k:(OBJECT if g.startswith('o') else scene()['A' if g.startswith('p') else g])[k]}))
             value=label(line,'',9,MINT,width=7)
             value.pack(side='right')
             bar=tk.Canvas(line,height=22,bg=CARD,highlightthickness=0,cursor='hand2')
@@ -269,7 +281,7 @@ class Studio:
 
     def drag(self,event,a,first):
         b,g,k,l,h,_=a
-        if not self.editable(g):return
+        if not self.editable(g) or is_locked(self.doc.world,g,k):return
         if first:
             if not self.recording:self.pause()
             self.doc.checkpoint()
@@ -285,7 +297,8 @@ class Studio:
 
     def change(self,g,**fields):
         if not self.editable(g):return
-        if g in 'ABCD' and {'kit','solid','triangles','strands','jumper','pants','shoes','hair'} & fields.keys():
+        fields={k:v for k,v in fields.items() if not is_locked(self.doc.world,g,k)}
+        if g in people(self.s) and {'kit','solid','triangles','strands','jumper','pants','shoes','hair'} & fields.keys():
             from resources import verify,actor_files
             verify(actor_files(dict(self.s[g],**fields)))
         if not self.recording:self.pause()
@@ -294,6 +307,7 @@ class Studio:
         self.send(True)
 
     def send(self,refresh=False):
+        self.sanitize()
         self.runtime.send(self.s)
         if refresh:self.refresh()
 
@@ -368,13 +382,15 @@ class Studio:
         file=self.choose(False,'vstudio')
         if not file:return
         from tkinter import simpledialog
-        source=simpledialog.askstring('合并角色','从作品中选 A、B、C、D 之一，将其外观和动作合并至角色 '+self.active,parent=self.win)
-        if not source:return
-        if source.upper() not in list('ABCD'):raise ValueError('角色编号无效')
         other=Document()
         other.load(file,check=preflight)
+        cast=people(other.state)
+        choices='\n'.join(f'{i+1}  {fmt(other,n)}' for i,n in enumerate(cast[:20]))
+        source=simpledialog.askinteger('合并角色','输入角色序号，将其外观和动作合并到当前角色\n'+choices,
+                                       minvalue=1,maxvalue=len(cast),parent=self.win)
+        if source is None:return
         self.pause()
-        self.doc.merge(other,source.upper(),self.active)
+        self.doc.merge(other,cast[source-1],self.active)
         self.seek(self.t)
         self.refresh()
         self.message.set('已合并角色和动作，保留当前场景与机位')
@@ -385,7 +401,7 @@ class Studio:
         self.drawing()
         b=self.section('实例与位置  ·  米')
         row(b,[('显示' if not p['visible'] else '隐藏',lambda:self.change(a,visible=1-p['visible'])),('复制角色',self.duplicate),
-               ('解锁' if a in self.locked else '锁定',self.lock),('恢复默认',lambda:self.change(a,**scene()[a]))])
+               ('解锁' if a in self.locked else '锁定',self.lock),('恢复默认',lambda:self.change(a,**scene()[a if a in 'ABCD' else 'A']))])
         self.controls(b,a,[('x','横向',-4,4),('y','前后',-3,3),('angle','转向',-180,180),('size','身高倍率',.82,1.22)])
         row(b,[('全景',self.group),('面部特写',self.face),('单人构图',self.single)])
 
@@ -411,7 +427,8 @@ class Studio:
         self.controls(b,a,[('raiseR','右臂',0,1),('raiseL','左臂',0,1),('crouch','下蹲',0,1),('headYaw','转头',-58,58),('headTilt','俯仰',-28,28),('grip','右手握拳',0,1)])
         row(b,[('保存姿态',lambda:self.preset('pose',True)),('读取姿态',lambda:self.preset('pose'))])
         b=self.section('躯干、眼神与手腕')
-        row(b,[(name,lambda i=i:self.change(a,lookAt=i),int(p['lookAt'])==i) for i,name in enumerate(('自由视线','看 A','看 B','看 C','看 D'))])
+        gaze={i+1:'看向 '+fmt(self.doc,k) for i,k in enumerate(people(self.s)) if k!=a}
+        select_option(b,{0:'自由视线',**gaze},p['lookAt'],lambda i:self.change(a,lookAt=i))
         self.controls(b,a,[('lean','前倾',-35,35),('turn','腰部扭转',-45,45),('balance','前后重心',-.2,.2),
                            ('eyeYaw','眼球水平',-30,30),('eyePitch','眼球垂直',-22,22),('wristR','右手腕',-80,80),
                            ('wristL','左手腕',-80,80),('gripL','左手握拳',0,1)])
@@ -462,14 +479,15 @@ class Studio:
         if not who:
             self.change('view',**camera_view(self.s))
             return
-        self.change('view',focus=1+'ABCD'.index(who),x=0,y=0,z=1.6,distance=1.15,pitch=1,
-                    yaw=self.s[who]['angle'],fov=38)
+        self.change('view',focus=1+people(self.s).index(who),x=0,y=0,z=1.6,distance=1.15,pitch=1,
+                    yaw=resolve(self.s)[who]['angle'],fov=38)
 
     def camera(self):
         b=self.section('跟拍人物')
         focus=self.s['view']['focus']
-        row(b,[('自由机位',lambda:self.follow_camera(None),not focus)]+[
-            (who,lambda w=who:self.follow_camera(w),focus==i+1) for i,who in enumerate('ABCD')])
+        cast=people(self.s)
+        select_option(b,{0:'自由机位',**{i+1:'跟拍 '+fmt(self.doc,k) for i,k in enumerate(cast)}},focus,
+                      lambda i:self.follow_camera(cast[i-1] if i else None))
         self.info(b,'跟拍时中心为相对人物的偏移量，随移动、身高与下蹲调整。切回自由机位保留当下构图。')
         b=self.section('相机')
         row(b,[('单人',self.single),('面部',self.face),('双人',self.group),('全景',lambda:self.change('view',focus=0,distance=6.6,x=0,y=0,z=.95,yaw=0,pitch=5))])
@@ -488,7 +506,9 @@ class Studio:
         self.info(b,'三点光使用本机示例的控制器坐标和颜色。亮度数值尚未做跨引擎标定。')
 
     @property
-    def chosen(self):return track_id(self.track_key,self.active)
+    def chosen(self):
+        if self.track_key=='object':return self.selected_object+'.object' if self.selected_object else 'all'
+        return track_id(self.track_key,self.active)
 
     def set_track(self,name):
         self.track_key=name
@@ -496,6 +516,7 @@ class Studio:
 
     def set_curve(self,name):
         self.doc.checkpoint()
+        self.doc.world['curves'].pop(self.chosen,None)
         self.doc.data['modes'][self.chosen]=name
         self.refresh()
 
@@ -519,6 +540,8 @@ class Studio:
         remap=track.startswith(source+'.')
         if remap and not self.editable(self.active):return
         if not remap:payload={k:v for k,v in payload.items()if k not in self.locked}
+        if any(k not in self.s and not (remap and k==source) for k in payload):
+            raise ValueError('原对象已删除')
         self.doc.paste(self.t,payload,source if remap else None,self.active)
         self.seek(self.t)
         self.refresh()
@@ -535,7 +558,7 @@ class Studio:
 
     def animation(self):
         b=self.section('独立轨道  ·  按轨道记录和编辑')
-        opts=list(TRACKS.items())
+        opts=[(k,v) for k,v in TRACKS.items() if k!='object' or self.selected_object]
         for i in range(0,len(opts),4):row(b,[(v,lambda k=k:self.set_track(k),k==self.track_key) for k,v in opts[i:i+4]])
         modes=self.doc.data['modes']
         current=modes.get(self.chosen,modes.get('all','smooth'))
@@ -699,6 +722,9 @@ class Studio:
         self.message.set(f"本机依赖完整    {files['cdf']} 组装配   {files['skin']} 个蒙皮   {files['mtl']} 份材质   {files['dds']} 张贴图")
 
     def library(self):
+        b=self.section('导入和重定向')
+        row(b,[('场景或子场景',self.subscene),('模型或动画',self.model)])
+        self.info(b,'支持本地 VAR、JSON、VStudio、FBX、glTF、GLB、OBJ 和 BVH。固定拓扑模型可随时间轴播放。骨骼动画和匹配的形态曲线可在编排页重定向。')
         b=self.section('本地内容  ·  仅解析静态数据')
         presets=self.imports+self.catalog.get('source_items',[])+self.catalog['presets']
         row(b,[('读取原始资源',self.read_source,True),('检查本地依赖',self.audit_resources)])
@@ -828,7 +854,7 @@ class Studio:
     def rate(self,v):self.speed=v;self.refresh()
 
     def stand(self):
-        self.change(self.active,**{k:scene()[self.active][k] for k in POSE})
+        self.change(self.active,**{k:scene()['A'][k] for k in POSE})
 
     def mirror(self):
         self.change(self.active,**mirror_pose(self.actor))
@@ -866,19 +892,10 @@ class Studio:
         self.send(True)
 
     def lock(self):
-        self.locked.symmetric_difference_update({self.active})
-        self.refresh()
+        self.lock_nodes([self.active])
 
     def duplicate(self):
-        who=next((k for k in 'ABCD' if not self.s[k]['visible'] and k not in self.locked and k!=self.active),None)
-        if not who:self.message.set('四个实例槽均在使用中，请先隐藏一个角色');return
-        self.pause()
-        self.doc.checkpoint()
-        target=self.s[who]['x']
-        self.s[who]=dict(self.actor,x=target,visible=1,follow=0)
-        self.s['view'].update(focus=0,yaw=0,distance=6.6,x=0,y=0,z=.94,pitch=4)
-        self.active=who
-        self.send(True)
+        self.edit_nodes(list(self.doc.clone([self.active]).values()))
 
     def group(self):
         self.change('view',focus=0,x=0,y=0,z=.92,distance=3.55,yaw=0,pitch=4,fov=38)
@@ -892,12 +909,12 @@ class Studio:
         self.send(True)
 
     def face(self):
-        p=self.actor
-        self.change('view',focus=0,x=p['x'],y=p['y'],z=p['size']*(1.6-.31*p['crouch']),distance=.78*p['size'],yaw=p['angle'],pitch=2,fov=38)
+        p=resolve(self.s)[self.active]
+        self.change('view',focus=0,x=p['x'],y=p['y'],z=p['z']+p['size']*(1.6-.31*p['crouch']),distance=.78*p['size'],yaw=p['angle'],pitch=2,fov=38)
 
     def single(self):
-        p=self.actor
-        self.change('view',focus=0,x=p['x'],y=p['y'],z=.95*p['size'],distance=3.15*p['size'],yaw=p['angle'],pitch=3,fov=38)
+        p=resolve(self.s)[self.active]
+        self.change('view',focus=0,x=p['x'],y=p['y'],z=p['z']+.95*p['size'],distance=3.15*p['size'],yaw=p['angle'],pitch=3,fov=38)
 
     def randomize(self):
         seed=random.randrange(100000)
@@ -1066,7 +1083,7 @@ class Studio:
             self.runtime.send(self.s,hold=True)
             self.refresh()
             return
-        if not self.doc.data['keys']:
+        if not self.doc.data['keys'] and not self.doc.world['layers']:
             self.message.set('请先打关键帧，或在动作页选择片段')
             return
         start,end=self.doc.interval()
@@ -1196,6 +1213,7 @@ class Studio:
                 self.doc.evaluate(self.t)
                 self.runtime.send(self.s,hold=not self.playing)
                 self.update_bars()
+        self.step_world(now)
         if self.tab=='物理':
             m=self.runtime.physics(self.active)
             detail=self.runtime.mesh_stats(self.active)
@@ -1229,7 +1247,7 @@ class Studio:
             self.pad.update()
             self.pad_time=now
         self.draw_time()
-        self.win.after(16 if self.tab=='姿态' and self.viewport.enabled else (22 if self.playing else 70),self.tick)
+        self.win.after(16 if self.tab in ('姿态','层级','抓取') else (22 if self.playing or self.interaction.play or self.logic_enabled else 70),self.tick)
 
     def close(self):
         self.running=False
@@ -1239,9 +1257,23 @@ class Studio:
         self.win.destroy()
 
     def test_gui(self):
-        for tab in ('细调','姿态','场景','灯光','镜头','动作','物理','对白','资源','人物'):
+        for tab in ('骨骼','抓取','层级','逻辑','编排','细调','姿态','场景','灯光','镜头','动作','物理','对白','资源','人物'):
             self.switch(tab)
             self.win.update_idletasks()
+        self.new_node('block')
+        self.switch('层级')
+        self.switch('抓取')
+        self.new_node('person')
+        self.switch('人物')
+        self.switch('骨骼')
+        self.follow_camera(self.active)
+        self.switch('镜头')
+        assert self.s['view']['focus']==5
+        self.switch('姿态')
+        self.switch('编排')
+        self.switch('逻辑')
+        self.new()
+        self.switch('人物')
         self.audit_resources()
         self.follow_camera('A')
         self.clip('blink')

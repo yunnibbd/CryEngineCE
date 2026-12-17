@@ -1,15 +1,23 @@
 """Reusable motion clips. Store performer-local poses, expressions and relative placement."""
 from tracks import EASING
-from tracks import paths, stamp, track_for, combine
+from tracks import stamp, track_for, combine
 from studio_model import bounded, POSE
 from character import EXPRESSION, PAIRS, VISEMES
 
-MOTION = set(POSE+EXPRESSION+list(VISEMES.values())+['x','y','angle','smile','blink']) - {'lookAt'}
+MOTION = set(POSE+EXPRESSION+list(VISEMES.values())+['x','y','z','angle','smile','blink']) - {'lookAt'}
 PAIRED = [('raiseL','raiseR'),('grip','gripL'),('wristL','wristR'),('footPin','leftFootPin'),
           ('follow','leftPin')] + [(a+k,b+k) for a,b in [('hand','left'),('foot','leftFoot')] for k in 'XYZ']
 SWAP = {k:v for a,b in PAIRED for k,v in [(a,b),(b,a)]}
 SWAP.update({k:v for k,v in PAIRS.items() if k in EXPRESSION})
 FLIP = {'x','angle','turn','headYaw','eyeYaw','step','lift','wristR','wristL','handX','leftX','footX','leftFootX'}
+
+
+from rig import RIG,opposite
+for key in RIG:
+    if key=='z':continue
+    prefix,name=key.split('/')
+    SWAP[key]=prefix+'/'+opposite(name)
+    if prefix=='fk' and name[-1] in 'YZ' or prefix=='pole' and name[-1]=='X':FLIP.add(key)
 
 
 def extract(doc, who):
@@ -22,7 +30,7 @@ def extract(doc, who):
     duration=max(map(float,rows))-offset
     if duration<.001:raise ValueError('请至少记录两个时间点')
     ordered=[(float(at),rows[at]) for at in sorted(rows,key=float)]
-    origin={k:next((row[k] for _,row in ordered if k in row),0.)for k in ('x','y','angle')}
+    origin={k:next((row[k] for _,row in ordered if k in row),0.)for k in ('x','y','z','angle')}
     curves={}
     for t,row in ordered:
         for k,v in list(row.items()):
@@ -56,7 +64,7 @@ def insert(doc, who, clip, start, speed=1., reverse=False, mirrored=False):
         rows.setdefault(when,{}).update(row)
     if len(rows)<2:raise ValueError('有效关键帧不足')
     channels=set().union(*(v.keys()for v in rows.values()))
-    for k in channels & {'x','y','angle'}:
+    for k in channels & {'x','y','z','angle'}:
         origin=next(rows[t][k] for t in sorted(rows,key=float) if k in rows[t])
         for row in rows.values():
             if k in row:row[k]=doc.state[who][k]+row[k]-origin

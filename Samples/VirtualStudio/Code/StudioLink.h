@@ -1,16 +1,22 @@
 #pragma once
 
-// One process-local desktop session. Only numbers cross the boundary, never commands or paths.
+// Studio IPC uses numeric channels and 128-bit content IDs, never arbitrary file paths.
+#include <deque>
+#include <unordered_map>
+#include <vector>
 namespace Studio
 {
-struct Parameters
+struct Globals
 {
 	float yaw, distance, x, y, z, pitch, fov;
 	float chairX, chairY, chairYaw, chairVisible, chairZ;
 	float carX, carY, carYaw, carVisible, carScale;
 	float capture, quit, outputStep;
 	struct Light { float x, y, z, level, r, g, b, enabled; } lights[4];
-	float reserved[3],quality[4],outfit[4],protocol;
+	float reserved[3];
+};
+struct Parameters : Globals
+{
 	struct Person
 	{
 		float visible, x, y, angle, size;
@@ -21,7 +27,7 @@ struct Parameters
 		float leftX, leftY, leftZ, leftPin;
 		float footX, footY, footZ, footPin;
 		float leftFootX, leftFootY, leftFootZ, leftFootPin;
-	} actors[4];
+	};
 	struct Details
 	{
 		float shapes[216];
@@ -30,9 +36,33 @@ struct Parameters
 		float eyeYaw, eyePitch, lookAt, wristR, wristL, gripL, lean, turn, balance, breath;
 		float tissue, recovery, damping, volume, cloth, clothStiffness, friction, clearance;
 		float hairGain, hairStiffness, hairDrag, gravity, windX, windY, collisions, separation;
-	} extra[4];
+	};
+    struct Rig
+    {
+        float z, mix[4], pole[4][3], curl[10], spread[10];
+        float angles[22][3];
+        float spring[4], drag[4];
+        float rotSpring[22],rotDrag[22],lockBits[2];
+    };
+    struct Object
+    {
+        unsigned id, kind, flags;
+        char asset[32];
+        float pos[3],rot[4],scale[3],rgb[3],power,radius;
+    };
+    std::vector<Person> actors;
+    std::vector<Details> extra;
+    std::vector<Rig> rigs;
+    std::vector<float> quality,outfit;
+    std::vector<unsigned> identity;
+    std::vector<Object> objects;
+    void resize(size_t n)
+    {
+        actors.resize(n);extra.resize(n);quality.resize(n);outfit.resize(n);
+        identity.resize(n);rigs.resize(n);
+    }
 };
-static_assert(sizeof(Parameters) == 1248 * sizeof(float), "Desktop layout");
+static_assert(sizeof(Globals)==55*4 && sizeof(Parameters::Rig)==157*4 && sizeof(Parameters::Object)==104,"V7 channel layout");
 
 struct SurfaceStats
 {
@@ -45,62 +75,95 @@ static_assert(sizeof(SurfaceStats)==64,"Motion statistics");
 
 struct Link
 {
-	struct Packet
-	{
-		volatile LONG serial;
-		LONG ack, tick, errors, capture;
-		float fps;
-		float wrist[4][3], ankle[4][3], spare[2];
-		Parameters scene;
-		float joints[4][15][3];
-		SurfaceStats stats[4];
-		StudioMesh::Stats mesh[16];
-		StudioMesh::Telemetry compute[16];
-	};
-	static_assert(offsetof(Packet, scene) == 128 && offsetof(Packet,joints) == 5120 && offsetof(Packet,stats) == 5840 && offsetof(Packet,mesh) == 6096 && sizeof(Packet) <= 8192, "Desktop layout");
-	HANDLE handle = nullptr;
-	Packet* page = nullptr;
-	Parameters data = {};
-	LONG seen = 0;
-	int screenshot = 0;
-	int captureAt = 0;
-	~Link()
-	{
-		if (page) UnmapViewOfFile(page);
-		if (handle) CloseHandle(handle);
-	}
-
-	bool Open()
-	{
-		char name[96] = {};
-		DWORD len = GetEnvironmentVariableA("VIRTUALSTUDIO_LINK", name, sizeof(name));
-		if (!len || len >= sizeof(name) || strncmp(name, "Local\\VirtualStudio_", 20) != 0)
-			return false;
-		handle = OpenFileMappingA(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
-		if (handle)
-			page = static_cast<Packet*>(MapViewOfFile(handle, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(Packet)));
-		return page != nullptr;
-	}
-
-	bool Read()
-	{
-		if (!page) return false;
-		const LONG next = page->serial;
-		if (next == seen || (next & 1)) return false;
-		MemoryBarrier();
-		Parameters pending;
-		memcpy(&pending, &page->scene, sizeof(pending));
-		MemoryBarrier();
-		if (next != page->serial) return false;
-		for (size_t i = 0; i < sizeof(pending); i += sizeof(float))
-		{
-			float v;
-			memcpy(&v, (const char*)&pending + i, sizeof(v));
-			if (!std::isfinite(v) || fabsf(v) > 1000000.f) return false;
-		}
-		seen = next;
-		data = pending;
-		return true;
-	}
+    static constexpr size_t Split=4u*1024*1024;
+    struct Packet
+    {
+        volatile LONG serial;
+        LONG ack, tick, errors, capture;
+        float fps;
+        float wrist[4][3], ankle[4][3], spare[2];
+        unsigned version, actors, count, bytes;
+        unsigned liveActors, liveProps, liveLights, liveMeshes;
+    };
+    struct Result
+    {
+        float joints[15][3];
+        SurfaceStats stats;
+        StudioMesh::Stats mesh[4];
+        StudioMesh::Telemetry compute[4];
+        float extra[11][3];
+        float rotation[22][4];
+        float fingers[10][4];
+    };
+    struct Wire
+    {
+        unsigned id;
+        float quality,outfit;
+        Parameters::Person actor;
+        Parameters::Details extra;
+        Parameters::Rig rig;
+    };
+    static_assert(sizeof(Packet)==160 && sizeof(Result)==1208 && sizeof(Wire)==1824,"Unexpected studio channel size");
+    Packet* page=nullptr;
+    HANDLE handle=nullptr;
+    Parameters data{};
+    LONG seen=0;
+    int screenshot=0,captureAt=0;
+    Result& result(int i) {return reinterpret_cast<Result*>(reinterpret_cast<char*>(page)+Split)[i];}
+    ~Link()
+    {
+        if(page)UnmapViewOfFile(page);
+        if(handle)CloseHandle(handle);
+    }
+    bool Open()
+    {
+        char name[96]={};
+        DWORD len=GetEnvironmentVariableA("VIRTUALSTUDIO_LINK",name,sizeof(name));
+        if(!len||len>=sizeof(name)||strncmp(name,"Local\\VirtualStudio_",20)!=0)return false;
+        handle=OpenFileMappingA(FILE_MAP_READ|FILE_MAP_WRITE,FALSE,name);
+        if(handle)page=static_cast<Packet*>(MapViewOfFile(handle,FILE_MAP_READ|FILE_MAP_WRITE,0,0,Split*2));
+        return page!=nullptr;
+    }
+    bool Read()
+    {
+        if(!page)return false;
+        const LONG next=page->serial;
+        if(next==seen || (next&1))return false;
+        MemoryBarrier();
+        const size_t n=page->actors,c=page->count;
+        const size_t bytes=sizeof(Globals)+n*sizeof(Wire)+c*sizeof(Parameters::Object);
+        if(page->version!=7 || n<4 || bytes!=page->bytes || bytes>Split-sizeof(Packet) || n>Split/sizeof(Result))
+            return false;
+        Parameters pending;
+        const char* src=reinterpret_cast<const char*>(page+1);
+        memcpy(static_cast<Globals*>(&pending),src,sizeof(Globals));src+=sizeof(Globals);
+        pending.resize(n);
+        auto finite=[](const void* p,size_t len){
+            for(size_t i=0;i<len;i+=sizeof(float)){
+                float v;memcpy(&v,static_cast<const char*>(p)+i,sizeof(v));
+                if(!std::isfinite(v)||fabsf(v)>1000000.f)return false;
+            }
+            return true;
+        };
+        if(!finite(&pending,sizeof(Globals)))return false;
+        for(size_t i=0;i<n;++i)
+        {
+            Wire w;
+            memcpy(&w,src,sizeof(w));src+=sizeof(w);
+            if(!finite(&w.quality,sizeof(Wire)-4))return false;
+            pending.identity[i]=w.id;pending.quality[i]=w.quality;pending.outfit[i]=w.outfit;
+            pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;
+        }
+        pending.objects.resize(c);
+        if(c)memcpy(pending.objects.data(),src,sizeof(Parameters::Object)*c);
+        for(const auto& p:pending.objects){
+            if(!finite(&p.pos,60) || p.kind>6 || !p.id)return false;
+            if(p.kind==5)for(char k:p.asset)if(!(k>='0'&&k<='9') && !(k>='a'&&k<='f'))return false;
+        }
+        MemoryBarrier();
+        if(next!=page->serial)return false;
+        seen=next;data=std::move(pending);
+        return true;
+    }
 };
 }

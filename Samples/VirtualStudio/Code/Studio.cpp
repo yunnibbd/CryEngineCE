@@ -19,6 +19,10 @@
 #include <CryRenderer/IRenderAuxGeom.h>
 #include <Cry3DEngine/IRenderNode.h>
 #include <Cry3DEngine/IMaterial.h>
+#include <Cry3DEngine/IStatObj.h>
+#include <Cry3DEngine/IIndexedMesh.h>
+#include <CryRenderer/IRenderMesh.h>
+#include <memory>
 #include <CryCore/Platform/platform_impl.inl>
 #include <CrySystem/File/ICryPak.h>
 #include "DetailPacket.h"
@@ -49,6 +53,13 @@ struct DetailPart
 
 struct Actor
 {
+    int index=0;
+    Vec3 targets[4]={Vec3(ZERO),Vec3(ZERO),Vec3(ZERO),Vec3(ZERO)}, velocity[4];
+    float elapsed=0;
+    bool snap=true;
+    unsigned locks=0;
+    Quat held[22];
+    Vec3 turns[22],angularVelocity[22];
 	DetailPart parts[4];
 	bool precise=false;
 	unsigned seq=0,epoch=0;
@@ -118,6 +129,7 @@ public:
 		{
 			m_frame = -1;
 			ClearDetails();
+            m_objects.clear();
 			for (auto& actor : m_actors)
 				actor = Actor();
 		}
@@ -160,7 +172,8 @@ public:
 	{
 		if (m_frame < 0 || gEnv->pSystem->GetSystemGlobalState() != ESYSTEM_GLOBAL_STATE_RUNNING)
 			return;
-		if (++m_frame == 2)
+		if (++m_frame < 2) return;
+		if (m_frame == 2)
 		{
 			const float xy = .5f * gEnv->p3DEngine->GetTerrainSize();
 			m_center = Vec3(xy - 28.f, xy + 25.f, gEnv->p3DEngine->GetTerrainZ(xy - 28.f, xy + 25.f) + .005f);
@@ -169,26 +182,17 @@ public:
 			Light("Fill", Vec3(1.8f, -2.2f, 1.8f), ColorF(2.1f, 2.35f, 2.75f, 1.f));
 			Light("Rim", Vec3(0, 1.25f, 2.35f), ColorF(1.2f, 1.1f, 1.05f, 1.f));
 			Light("Front", Vec3(0, -1.55f, 1.5f), ColorF(.82f, .81f, .80f, 1.f));
-			for (int i = 0; i < (m_link.page ? 4 : 2); ++i)
-			{
-				SEntitySpawnParams p;
-				p.pClass = gEnv->pEntitySystem->GetClassRegistry()->GetDefaultClass();
-				p.sName = i ? "Studio B" : "Studio A";
-				p.vPosition = m_center + Vec3(i ? .89f : -.89f, 0, 0);
-				IEntity* entity = gEnv->pEntitySystem->SpawnEntity(p);
-				m_actors[i].current.jumper = !m_capture && i == 1;
-				if (!entity || !Bind(*entity, m_actors[i].current))
-				{
-					CryLogAlways("[Studio] FAILED to bind %s", p.sName);
-					m_frame = -1;
-					if (m_capture)
-						gEnv->pSystem->Quit();
-					return;
-				}
-				m_actors[i].id = entity->GetId();
-				if (m_pose)
-					CryCreateClassInstanceForInterface(cryiidof<IAnimationOperatorQueue>(), m_actors[i].faceQueue);
-			}
+            m_actors.resize(m_link.page?4:2);
+            for(int i=0;i<int(m_actors.size());++i)
+            {
+                if(!CreateActor(i))
+                {
+                    CryLogAlways("[Studio] Failed to bind slot %d",i);
+                    m_frame=-1;
+                    if(m_capture)gEnv->pSystem->Quit();
+                    return;
+                }
+            }
 		}
 		if (m_link.page && m_frame >= 2)
 		{
@@ -296,7 +300,7 @@ private:
 			return;
 		auto& skeleton = ch->GetIDefaultSkeleton();
 		if (m_link.page)
-			DirectPose(actor, *ch, m_link.data.actors[&actor - m_actors]);
+			DirectPose(actor, *ch, m_link.data.actors[actor.index]);
 		else for (int side : {-1, 1})
 		{
 			const int joint = skeleton.GetJointIDByName(side < 0 ? "rShldr" : "lShldr");
@@ -457,11 +461,13 @@ private:
 	}
 
 #include "DetailDriver.inl"
+#include "SceneObjects.inl"
+#include "Rig.inl"
 #include "DesktopRuntime.inl"
 	Link m_link;
 	EntityId m_lamps[4] = {}, m_furniture[3] = {};
 	unsigned m_lampCount = 0;
-	Actor m_actors[4];
+	std::deque<Actor> m_actors;
 	int m_frame = -1;
 	int m_active = 0;
 	int m_view = 0;

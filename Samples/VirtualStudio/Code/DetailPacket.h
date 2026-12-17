@@ -2,7 +2,7 @@
 // Private, versioned Win64 bridge. Never store application pointers in a render command.
 namespace StudioMesh
 {
-constexpr unsigned Version=0x00060001;
+constexpr unsigned Version=0x00070001;
 struct Frame
 {
     unsigned seq=0,epoch=0;

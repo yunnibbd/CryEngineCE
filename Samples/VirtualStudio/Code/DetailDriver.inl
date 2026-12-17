@@ -1,13 +1,13 @@
 // Selectively use the post-skin stream for the slots that need arbitrary vertex motion.
     static StudioMesh::Dispatch DetailEntry()
     {
-        static auto entry=reinterpret_cast<StudioMesh::Dispatch>(GetProcAddress(GetModuleHandleW(L"CryAnimation.dll"),"StudioSurfaceV6"));
+        static auto entry=reinterpret_cast<StudioMesh::Dispatch>(GetProcAddress(GetModuleHandleW(L"CryAnimation.dll"),"StudioSurfaceV7"));
         return entry;
     }
     void ClearDetails()
     {
         if(auto entry=DetailEntry())
-            for(unsigned i=0;i<16;++i)entry(StudioMesh::Version,i,nullptr,nullptr,nullptr,0,nullptr,nullptr);
+            for(unsigned i=0;i<4*m_actors.size();++i)entry(StudioMesh::Version,i,nullptr,nullptr,nullptr,0,nullptr,nullptr);
     }
     void MeshStep(Actor& a,ICharacterInstance& ch,int who,float dt,bool reset)
     {
@@ -35,7 +35,7 @@
         for(int j=0;j<4;++j)
         {
             int slot=4*who+j;
-            auto& status=m_link.page->mesh[slot];
+            auto& status=m_link.result(who).mesh[j];
             auto& state=a.parts[j];
             bool active=(flags&bits[j])!=0 && !(kit&&j==2) && !(j==3 && !a.precise);
             if(!active && !state.va)continue;
@@ -47,7 +47,7 @@
             {
                 entry(StudioMesh::Version,slot,nullptr,nullptr,nullptr,0,nullptr,nullptr);
                 obj->SetFlags((obj->GetFlags()&~state.mask)|(state.original&state.mask));
-                m_link.page->compute[slot]={};
+                m_link.result(who).compute[j]={};
                 state=DetailPart();status=StudioMesh::Stats();continue;
             }
             std::vector<unsigned char> bytes;
@@ -75,7 +75,7 @@
             f.bounce=j==0?c.recovery:j==3?c.hairStiffness:c.clothStiffness;
             f.damping=j==3?c.hairDrag:c.damping;
             f.strength=clamp_tpl(data.reserved[0],0.f,2.f)*(j==0?c.tissue:j==3?c.hairGain:c.cloth);
-            if(!entry(StudioMesh::Version,slot,va,&f,bytes.empty()?nullptr:bytes.data(),unsigned(bytes.size()),&status,&m_link.page->compute[slot])
+            if(!entry(StudioMesh::Version,slot,va,&f,bytes.empty()?nullptr:bytes.data(),unsigned(bytes.size()),&status,&m_link.result(who).compute[j])
                   ||status.finite<=0)
             {
                 m_link.page->errors|=64;

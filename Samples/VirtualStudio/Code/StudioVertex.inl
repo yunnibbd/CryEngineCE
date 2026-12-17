@@ -2,6 +2,7 @@
 // vertex commands, so a delayed worker never calls back into unloaded project code.
 #include "MeshDynamics.h"
 #include "StudioComputeAdapter.inl"
+#include <deque>
 namespace StudioMesh
 {
 struct Slot
@@ -18,16 +19,21 @@ struct Slot
 struct Registry
 {
     CryCriticalSection lock;
-    Slot slots[16];
+    // End insertion keeps the addresses held by render jobs valid.
+    std::deque<Slot> slots;
 };
 static Registry& registry(){static Registry instance;return instance;}
 
-extern "C" __declspec(dllexport) int StudioSurfaceV6(unsigned api,unsigned index,IVertexAnimation* owner,
+extern "C" __declspec(dllexport) int StudioSurfaceV7(unsigned api,unsigned index,IVertexAnimation* owner,
                  const Frame* frame,const void* blob,unsigned length,Stats* output,Telemetry* metrics)
 {
-    if(api!=Version||index>=16)return 0;
+    if(api!=Version||index>=4*4096)return 0;
     auto& reg=registry();
     CryAutoLock<CryCriticalSection> mapLock(reg.lock);
+    if(index>=reg.slots.size()){
+        if(!owner)return 1;
+        reg.slots.resize(index+1);
+    }
     Slot& slot=reg.slots[index];
     if(!owner || blob)
     {
@@ -52,13 +58,14 @@ extern "C" __declspec(dllexport) int StudioSurfaceV6(unsigned api,unsigned index
 
 struct Deform : VertexCommand
 {
+    Slot* target=nullptr;
     unsigned slot=0,revision=0;
     Frame frame;
     Deform():VertexCommand(&apply){}
     static void apply(VertexCommand& raw,CVertexData& data)
     {
         auto& cmd=static_cast<Deform&>(raw);
-        auto& slot=registry().slots[cmd.slot];
+        auto& slot=*cmd.target;
         CryAutoLock<CryCriticalSection> guard(slot.lock);
         if(slot.revision!=cmd.revision)return;
         Simulation& sim=slot.sim;
@@ -124,11 +131,11 @@ static void append(IVertexAnimation* owner,CVertexCommandBuffer& buffer)
 {
     Registry& reg=registry();
     CryAutoLock<CryCriticalSection> mapLock(reg.lock);
-    for(unsigned i=0;i<16;++i)
+    for(unsigned i=0;i<reg.slots.size();++i)
     {
         auto& slot=reg.slots[i];
         if(slot.owner!=owner)continue;
-        if(auto cmd=buffer.AddCommand<Deform>()){cmd->slot=i;cmd->revision=slot.revision;cmd->frame=slot.frame;}
+        if(auto cmd=buffer.AddCommand<Deform>()){cmd->target=&slot;cmd->slot=i;cmd->revision=slot.revision;cmd->frame=slot.frame;}
         return;
     }
 }
