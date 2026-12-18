@@ -42,6 +42,7 @@ static const bool singleLight = (traceOptions & 8) != 0;
 struct HitGuide
 {
     float3 normal, albedo, position; float distance; uint surfaceTag;
+    uint4 reservoir;
 #ifdef PT_NRD
     uint material;
     float3 direct;
@@ -49,7 +50,18 @@ struct HitGuide
     bool glossy;
 #endif
 };
-[[vk::binding(9)]] RWStructuredBuffer<float4> previousPositions;
+struct CameraData
+{
+    float3 eye; float scale;
+    float3 forward; uint width;
+    float3 right; uint height;
+    float3 up; uint pass;
+    float4 filter; // still history, moving history, denoise blend, texture detail
+};
+[[vk::binding(8)]] StructuredBuffer<CameraData> previous;
+// Vertex history followed by optional ping-pong light reservoirs. Integer
+// stamps must survive denormal flushing, including very early frame IDs.
+[[vk::binding(9)]] RWStructuredBuffer<uint4> liveHistory;
 #else
 RaytracingAccelerationStructure scene : register(t0);
 StructuredBuffer<Vertex> vertices : register(t1);
@@ -206,9 +218,19 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
     return true;
 }
 
+#ifdef PT_LIVE
+#include "LiveSampling.hlsli"
+
+float3 previousDelta(uint vertex, float3 current)
+{
+    uint4 old = liveHistory[vertex-view.dynamicBase];
+    return old.w==view.frame ? asfloat(old.xyz)-current : 0;
+}
+#endif
+
 float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
-    , out HitGuide guide
+    , out HitGuide guide, uint2 pixel, uint sampleIndex, float2 jitter
 #ifdef PT_NRD
     , float primarySelector = 0
 #endif
@@ -257,15 +279,15 @@ float3 shade(float3 origin, float3 d, inout uint state
             guide.albedo = base;
             guide.distance = t;
             guide.position = p;
+            if (reuseLights) guide.reservoir.y = asuint(t*dot(d,view.forward));
             if ((view.flags & 2) && f.x >= view.dynamicBase)
             {
-                uint3 vi = f.xyz - view.dynamicBase;
-                // All three corners are in one partition. An unchanged mesh
-                // still contains its *last* update's previous positions.
-                float4 a0 = previousPositions[vi.x];
-                if (asuint(a0.w) == view.frame)
-                    guide.position = a0.xyz * (1-uv.x-uv.y) +
-                                     previousPositions[vi.y].xyz * uv.x + previousPositions[vi.z].xyz * uv.y;
+                // All three corners need independent stamps when only part
+                // of the bind stream was posed. Add displacement to the hit
+                // to avoid false motion on stationary triangles.
+                guide.position += previousDelta(f.x,a.position)*(1-uv.x-uv.y)
+                                + previousDelta(f.y,b.position)*uv.x
+                                + previousDelta(f.z,c.position)*uv.y;
             }
         }
 #endif
@@ -282,6 +304,9 @@ float3 shade(float3 origin, float3 d, inout uint state
             uint lightIndex = i;
             if (bounce != 0) lightIndex = min(uint(random(state)*view.lightCount), view.lightCount-1);
 #ifdef PT_LIVE
+            float inversePdf = bounce ? float(view.lightCount) : 1.;
+            if (reuseLights && bounce!=0)
+                inversePdf = selectEmitter(p,n,pixel,jitter,bounce==1 && sampleIndex==0,guide,state,lightIndex);
             // Preserve the RNG advance for indirect paths.
             if (singleLight) lightIndex = 0;
 #endif
@@ -294,7 +319,17 @@ float3 shade(float3 origin, float3 d, inout uint state
             float3 delta = light.centre - p;
             if (dot(delta,delta) < .00001) continue;
             float3 axis = normalize(delta);
+#ifdef PT_LIVE
+            float2 diskUV;
+            diskUV.x = random(state);
+            diskUV.y = random(state);
+            if (!bounce) diskUV = emitterSample(pixel,sampleIndex,lightIndex);
+            float3 tangent = normalize(cross(axis,abs(axis.z)<.99 ? float3(0,0,1) : float3(1,0,0)));
+            float phi = diskUV.y*6.2831853;
+            float3 disk = sqrt(diskUV.x)*(tangent*cos(phi)+cross(axis,tangent)*sin(phi));
+#else
             float3 disk = hemisphere(axis,state);
+#endif
             delta += (disk - axis * dot(axis,disk)) * light.radius;
             float dist = length(delta);
             if (dist < .001) continue;
@@ -312,7 +347,13 @@ float3 shade(float3 origin, float3 d, inout uint state
             float3 diffuse = m.surface == 3 ? 0 : (1-F)*(1-m.metal)*base/3.14159265;
             float3 brdf = diffuse + F*D*V;
             float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
-            L += min(throughput * brdf * nl * light.radiance * gain, bounce == 0 ? 3.5 : .76);
+            float3 contribution = min(throughput * brdf * nl * light.radiance * gain, bounce == 0 ? 3.5 : .76);
+#ifdef PT_LIVE
+            // Preserve the integrator's energy clamp independently of the
+            // proposal distribution. W substitutes for the uniform inverse PDF.
+            if (reuseLights && bounce!=0) contribution *= inversePdf/view.lightCount;
+#endif
+            L += contribution;
         }
 #ifdef PT_NRD
         if (!bounce) guide.direct = L;

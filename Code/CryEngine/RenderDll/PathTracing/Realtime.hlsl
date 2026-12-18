@@ -12,17 +12,8 @@ struct History
     float depth;
     uint normal, albedo, coverage; // High albedo byte holds this frame's pre-sharpen luma.
 };
-struct CameraData
-{
-    float3 eye; float scale;
-    float3 forward; uint width;
-    float3 right; uint height;
-    float3 up; uint pass;
-    float4 filter; // still history, moving history, denoise blend, texture detail
-};
 [[vk::binding(6)]] StructuredBuffer<BindVertex> bindPose;
 [[vk::binding(7)]] StructuredBuffer<float4> poses;
-[[vk::binding(8)]] StructuredBuffer<CameraData> previous;
 [[vk::binding(10)]] RWStructuredBuffer<float4> noisy;
 [[vk::binding(11)]] RWStructuredBuffer<float4> guide;
 [[vk::binding(12)]] RWStructuredBuffer<float4> motion;
@@ -69,7 +60,7 @@ void Skin(uint3 tid : SV_DispatchThreadID)
     }
     uint dst = view.dynamicBase + i;
     Vertex v = vertices[dst];
-    previousPositions[i] = float4(v.position,asfloat(view.frame));
+    liveHistory[i] = uint4(asuint(v.position),view.frame);
     float4 m0 = poses[base], m1 = poses[base+1], m2 = poses[base+2];
     v.position = float3(dot(m0,float4(p,1)),dot(m1,float4(p,1)),dot(m2,float4(p,1)));
     float3 normal = float3(dot(m0.xyz,n),dot(m1.xyz,n),dot(m2.xyz,n));
@@ -115,10 +106,11 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
         float2 delta = (float2(tid.xy)+jitter - .5*float2(view.width,view.height))*view.pixelScale;
         float3 d = normalize(view.forward + view.right*delta.x - view.up*delta.y);
         HitGuide hit;
-        float3 sampleL = shade(view.eye,d,rng,hit);
+        float3 sampleL = shade(view.eye,d,rng,hit,tid.xy,s,jitter-.5);
         if (!s) { first = hit; firstJitter = jitter-.5; }
         radiance += all(isfinite(sampleL)) ? max(0,sampleL) : 0;
     }
+    storeReservoir(pixel,first);
     uint2 offset = uint2(saturate(firstJitter+.5)*255+.5);
     noisy[pixel] = float4(radiance/samples,float(offset.x | (offset.y<<8)));
     guide[pixel] = float4(first.normal, first.distance);
@@ -270,7 +262,10 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             if (view.flags & 8)
             {
                 float2 v = velocity.xy-float2(q);
-                tileSpeed2[i] = dot(v,v);
+                // Axial motion can have zero screen velocity at the centre.
+                float distance = guide[id].w;
+                float depthMotion = (velocity.z-distance)/max(.001,distance*view.pixelScale);
+                tileSpeed2[i] = dot(v,v)+depthMotion*depthMotion;
             }
             uint base = asuint(velocity.w);
             tileGuide[i] = guide[id];

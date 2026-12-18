@@ -34,6 +34,9 @@ struct LiveStats
     uint32_t frame = 0, builds = 0, refits = 0, resets = 0;
     uint32_t parts = 0, dirtyParts = 0, updatedTriangles = 0, paletteBytes = 0;
     uint32_t candidateTriangles = 0, transmissiveTriangles = 0;
+    uint32_t skinnedVertices = 0, updatedBlas = 0, opaquePromotions = 0;
+    uint32_t sharedParts = 0;
+    bool lightReservoirs = false;
     bool directOutput = false, sharedOutput = false;
     double structureMs = 0, traceMs = 0, filterMs = 0;
     double copyMs = 0, waitMs = 0;
@@ -94,6 +97,16 @@ struct IRealtimePathTracer
     {
         return SetDenoiser(mode) ? DenoiserStatus::Ready : DenoiserStatus::Unavailable;
     }
+};
+// A render-thread owner can retain a lightweight Vulkan instance across
+// recaptures. Sessions own their own devices and may outlive the factory.
+struct VulkanInstance;
+class LivePathFactory
+{
+public:
+    std::unique_ptr<IRealtimePathTracer> Create();
+private:
+    std::shared_ptr<VulkanInstance> m_instance;
 };
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer();
 }

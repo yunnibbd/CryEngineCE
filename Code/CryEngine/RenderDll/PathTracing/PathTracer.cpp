@@ -798,6 +798,7 @@ struct Renderer final : IPathTracer
 } // namespace
 
 #ifndef CRY_PATH_TRACING_VULKAN
+std::unique_ptr<IRealtimePathTracer> LivePathFactory::Create() { return {}; }
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer() { return {}; }
 #endif
 std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend, const uint8_t* vulkanUuid)

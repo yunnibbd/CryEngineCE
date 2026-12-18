@@ -1,0 +1,31 @@
+{
+  "baselineCommit": "b5d959b6",
+  "hash": "sha256",
+  "shader": {
+    "Skin": "925fb753e8232bf15fb5295994b96b38bc76ca53b2e88619e6821f05db6abee8",
+    "LiveTrace": "e80a6fe7c571fecc457896f6b77243ff5c45ea6f94a712ffa4e4e9316f924ee6",
+    "Resolve": "36b07bb656c3c66e5dfc4c8166045e4c0ef5d7edb441f115ae470637df8a0cef",
+    "Detail": "dd286e1d469ae554e74e14527660894e463060b44b50965e868d4a6417c15158",
+    "baselineNrdTrace": "49b53968eac12e5e2ed5a5ce5750f5ca71b0fad5629f6ccbdfb94ee78665f894",
+    "NrdTrace": "f2aadf8dc71be991899c8b6a0d5abe4af7c4ef1b54ee92f35c2f31d98d884dd8",
+    "baselineNrdCompose": "40412745b472aee1d583f71cdf01c36f759a2b7f8680a9bbbaf567ae84a1ca57",
+    "NrdCompose": "393a84a1877ff44fac6bd103c56601f973f5c49d1bc8e2f22353ade5e174dc64"
+  },
+  "binary": {
+    "productionProfile": "051aaa911cb636bab648f6838b0835545b1b99c6fb2a4964862c2718a2d09e5d",
+    "testlevel": "0bd2aae29667cffda90b861643b1f4ceab029f07011039ed68622ce95dc22160",
+    "baseline": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e",
+    "matched": "3e57183e75c1cbf86b0f11d80a5e64b1b029c6b2f5175b8f77f67a3779796b6c",
+    "smoke": "8e28028b88c4f2ecac30c3179b9ed8b7bf62b080ad93056c770e8622741b46e7"
+  },
+  "uploaded": {
+    "fine/final.zip": "81439f5172695726c4264149a99dc1718c325e963991931cca43daef8e4ebc41",
+    "reblur/profile.zip": "306bedc76891549141e5c7def896869435927da0d94443700911e428a1553e0d",
+    "core01/v3qa.zip": "481bb36c31a196525654f40c230de095807df4e0de04bf05f76836f488addf7c",
+    "core01/v3pair.zip": "ba6aeafe1b29c21a8a0acef6ba8e1f478a6e681f872b91cc44eac3602c1011c0",
+    "nrd/burst.zip": "d52068b4b603b376a1293de97827a1aff234edd03e8ebdb98a2e4bb9e0c03f81",
+    "core01/v1.zip": "a678a96deb7cea28b201eed13d8205b943f94eeefd65d48a3d44adda1f09de66",
+    "core01/animated.zip": "cac8fe1fe221b26b792d8515fa3ac18e6f1e093b9b6f67e11facb48dc68074bc",
+    "nrd/control.zip": "87c97ec60e81753cb73bb253eeca9dfc36667ecdf392d0bece11a30fb7eff8a9"
+  }
+}

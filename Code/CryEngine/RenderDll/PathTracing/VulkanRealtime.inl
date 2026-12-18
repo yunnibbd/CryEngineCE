@@ -53,11 +53,18 @@ class LiveSession final : public IRealtimePathTracer
     LiveEnvironment lighting{};
     bool hasSun = false, environmentChanged = false;
     LiveConstants k{};
+    struct SkinRange
+    {
+        U firstVertex, vertices, firstVector, vectors;
+        U visibilityMask = 0;
+    };
+    std::vector<SkinRange> ranges;
     struct Part
     {
         LiveGeometry::Part count{};
         U firstTriangle{}, firstVertex{}, firstVector{};
-        U begin{}, end{};
+        U begin{}, end{}, firstRange{}, endRange{};
+        U geometry{}, source{}, dirty{};
     };
     enum class Visibility : U { Solid, Cutout, Transmission };
     struct Segment
@@ -68,11 +75,13 @@ class LiveSession final : public IRealtimePathTracer
         VkDeviceAddress scratch{};
     };
     std::vector<Part> parts;
+    std::vector<VkAccelerationStructureInstanceKHR> instancesAtBuild;
+    VkAccelerationStructureInstanceKHR* instanceTable = nullptr;
     std::vector<Segment> segments;
     Gpu::Batch batch;
     VkAccelerationStructureGeometryKHR instances{};
     VkDeviceAddress topScratch{};
-    U instanceCount = 0;
+    U instanceCount = 0, bindCount = 0;
     std::vector<Float4> pose;
     GpuData::Constants previous{};
     Buffer *palette = nullptr, *oldView = nullptr, *film = nullptr, *readback = nullptr;
@@ -252,6 +261,36 @@ class LiveSession final : public IRealtimePathTracer
                         throw VK_ERROR_UNKNOWN;
                 }
             }
+            // The renderer emits contiguous draws with independent palettes.
+            // Public callers may share a palette, reorder vertices or share
+            // joints across runs. Fall back to the original whole-part range
+            // if any vertex could depend on a different run's vectors.
+            auto& out = parts.back();
+            out.firstRange = U(ranges.size());
+            bool ordered = live.bind[v].palette==p;
+            for (U first=v; ordered && first<v+part.vertices;)
+            {
+                U last = first;
+                const U base = live.bind[first].palette;
+                U needed = base+4;
+                do
+                {
+                    const auto& b = live.bind[last++];
+                    for (U j=0;j<4;++j)
+                        if ((b.weights>>(8*j))&255)
+                            needed = std::max(needed,base+6+2*(((j<2 ? b.joints01 : b.joints23)>>(16*(j&1)))&65535u));
+                } while (last<v+part.vertices && live.bind[last].palette==base);
+                const U limit = last<v+part.vertices ? live.bind[last].palette : p+part.vectors;
+                ordered = needed<=limit;
+                if (ordered) ranges.push_back({first,last-first,base,limit-base});
+                first = last;
+            }
+            if (!ordered)
+            {
+                ranges.resize(out.firstRange);
+                ranges.push_back({v,part.vertices,p,part.vectors});
+            }
+            out.endRange = U(ranges.size());
             t += part.triangles;
             v += part.vertices;
             p += part.vectors;
@@ -277,19 +316,90 @@ class LiveSession final : public IRealtimePathTracer
         return Visibility::Solid;
     }
 
+    // A cutout texture often includes large opaque islands. If every
+    // bilinear footprint of a triangle is opaque, the HW can accept that
+    // triangle without suspending traversal. UVs are immutable during skinning.
+    struct AlphaCoverage
+    {
+        static constexpr int Block = 8;
+        int width = 0, height = 0, pitch = 0;
+        std::vector<uint8_t> holes;
+
+        void Build(const Material& m)
+        {
+            if (m.opacity<1.f || m.cutoff>1.f || !m.width) return;
+            width = int(m.width);
+            height = int(m.height);
+            pitch = (width+Block-1)/Block;
+            holes.resize(pitch*((height+Block-1)/Block));
+            for (int y=0;y<height;++y)
+                for (int x=0;x<width;++x)
+                    if (m.rgba[(y*width+x)*4+3]!=255)
+                        holes[(y/Block)*pitch+x/Block] = 1;
+        }
+
+        bool Opaque(const Scene& scene, const Triangle& face) const
+        {
+            if (holes.empty()) return false;
+            float u0=32,v0=32,u1=-32,v1=-32;
+            for (U index : face.i)
+            {
+                const auto& v = scene.vertices[index];
+                // Keep one extra texel for FP32 interpolation error. For
+                // large or nonfinite coordinates retain exact shader testing.
+                if (!(std::abs(v.u)<=32 && std::abs(v.v)<=32)) return false;
+                u0=std::min(u0,v.u); u1=std::max(u1,v.u);
+                v0=std::min(v0,v.v); v1=std::max(v1,v.v);
+            }
+            int left=int(std::floor(u0*width-.5f))-1, right=int(std::floor(u1*width-.5f))+2;
+            int top=int(std::floor(v0*height-.5f))-1, bottom=int(std::floor(v1*height-.5f))+2;
+            if (right-left>=width || bottom-top>=height || right-left>64 || bottom-top>64) return false;
+            // Advance to the next tile or wrap, including partial NPOT tiles.
+            for (int y=top; y<=bottom;)
+            {
+                const int ty = (y%height+height)%height;
+                for (int x=left; x<=right;)
+                {
+                    const int tx = (x%width+width)%width;
+                    if (holes[(ty/Block)*pitch+tx/Block]) return false;
+                    x += std::min(width-tx,Block-tx%Block);
+                }
+                y += std::min(height-ty,Block-ty%Block);
+            }
+            return true;
+        }
+    };
+
     // Reorder only the private ray-tracing index/face arrays. Mixing even
     // one cutout into a solid BLAS used to force *all* its triangle hits
     // through the shader's candidate loop.
     std::vector<Triangle> GroupFaces(const Scene& scene, U fixed, std::vector<U>& indices)
     {
         std::vector<Visibility> visibility;
-        for (const auto& m : scene.materials) visibility.push_back(Classify(m));
+        std::vector<AlphaCoverage> alpha(scene.materials.size());
+        for (const auto& m : scene.materials)
+        {
+            Visibility kind = Classify(m);
+            if (kind==Visibility::Cutout) alpha[visibility.size()].Build(m);
+            visibility.push_back(kind);
+        }
+        std::vector<uint8_t> classes(scene.triangles.size());
         std::vector<Triangle> faces(scene.triangles.size());
         auto separate = [&](U first, U n)
         {
             U counts[3]{}, cursor[3]{};
             for (U i=first;i<first+n;++i)
-                ++counts[U(visibility[scene.triangles[i].material])];
+            {
+                const auto& face = scene.triangles[i];
+                auto kind = visibility[face.material];
+                if (kind==Visibility::Cutout && alpha[face.material].Opaque(scene,face))
+                {
+                    kind = Visibility::Solid;
+                    ++stats.opaquePromotions;
+                }
+                classes[i] = uint8_t(kind);
+                ++counts[U(kind)];
+            }
             U next = first;
             for (U kind=0;kind<3;++kind)
             {
@@ -300,7 +410,7 @@ class LiveSession final : public IRealtimePathTracer
             for (U i=first;i<first+n;++i)
             {
                 const auto& face = scene.triangles[i];
-                const U dst = cursor[U(visibility[face.material])]++;
+                const U dst = cursor[classes[i]]++;
                 faces[dst] = face;
                 std::memcpy(indices.data()+3*dst,face.i,sizeof(face.i));
             }
@@ -308,20 +418,106 @@ class LiveSession final : public IRealtimePathTracer
             stats.transmissiveTriangles += counts[U(Visibility::Transmission)];
         };
         separate(0,fixed);
+        std::vector<U> owners(bindCount);
+        for (U i=0; i<ranges.size(); ++i)
+            std::fill_n(owners.begin()+ranges[i].firstVertex,ranges[i].vertices,i);
         for (auto& part : parts)
         {
             part.begin = U(segments.size());
             separate(part.firstTriangle,part.count.triangles);
             part.end = U(segments.size());
+            for (U i=part.firstTriangle;i<part.firstTriangle+part.count.triangles;++i)
+                for (U index : scene.triangles[i].i)
+                    ranges[owners[index-k.dynamicBase]].visibilityMask |= 1u<<classes[i];
         }
         instanceCount = U(segments.size());
         if (instanceCount>gpu.limits.maxInstanceCount) throw VK_ERROR_OUT_OF_DEVICE_MEMORY;
         return faces;
     }
 
+    // Geometry and part order are immutable. Establish identity once using
+    // exact topology, UVs, material IDs, bind data and relative palette offsets.
+    // A shared root or an equal draw count is never sufficient.
+    bool SameGeometry(const Part& a,const Part& b,const Scene& scene,const LiveGeometry& live) const
+    {
+        if (a.count.vertices!=b.count.vertices || a.count.triangles!=b.count.triangles ||
+            a.count.vectors!=b.count.vectors || a.end-a.begin!=b.end-b.begin) return false;
+        for (U i=0; i<a.count.vertices; ++i)
+        {
+            const auto& x=live.bind[a.firstVertex+i];
+            const auto& y=live.bind[b.firstVertex+i];
+            if (x.palette-a.firstVector!=y.palette-b.firstVector ||
+                std::memcmp(&x,&y,offsetof(LiveVertex,palette))) return false;
+            const auto& u=scene.vertices[k.dynamicBase+a.firstVertex+i];
+            const auto& v=scene.vertices[k.dynamicBase+b.firstVertex+i];
+            if (u.u!=v.u || u.v!=v.v) return false;
+        }
+        for (U i=0; i<a.count.triangles; ++i)
+        {
+            const auto& x=scene.triangles[a.firstTriangle+i];
+            const auto& y=scene.triangles[b.firstTriangle+i];
+            if (x.material!=y.material) return false;
+            for (U j=0;j<3;++j)
+                if (x.i[j]-a.firstVertex!=y.i[j]-b.firstVertex) return false;
+        }
+        return true;
+    }
+
+    void IndexInstances(const Scene& scene,const LiveGeometry& live)
+    {
+        for (U i=0; i<parts.size(); ++i)
+        {
+            auto& part = parts[i];
+            part.source = part.geometry = i;
+            for (U j=0; j<i; ++j)
+                if (parts[j].geometry==j && SameGeometry(part,parts[j],scene,live))
+                {
+                    part.geometry=j;
+                    break;
+                }
+        }
+    }
+
+    // Share a BLAS only while every referenced transform is bit identical.
+    // Preserve the per-instance primitive base and vertex history. Keep
+    // separate cutout hits for stochastic opacity, and never put a null
+    // reference in an updateable TLAS. A split must refit even if the
+    // newly independent instance itself has not moved on this frame.
+    void SelectInstances()
+    {
+        stats.sharedParts=0;
+        for (U i=0; i<parts.size(); ++i)
+        {
+            auto& part=parts[i];
+            U source=i;
+            for (U j=part.geometry; j<i; ++j)
+            {
+                const auto& other=parts[j];
+                if (other.geometry==part.geometry && other.source==j &&
+                    !std::memcmp(pose.data()+part.firstVector,pose.data()+other.firstVector,
+                                 sizeof(Float4)*part.count.vectors))
+                {
+                    source=j;
+                    break;
+                }
+            }
+            if (source!=i) ++stats.sharedParts;
+            if (source==part.source) continue;
+            part.source=source;
+            if (source==i) part.dirty=~0u;
+            for (U id=part.begin; id<part.end; ++id)
+            {
+                auto item=instancesAtBuild[id];
+                item.accelerationStructureReference=instancesAtBuild[parts[source].begin+(id-part.begin)].accelerationStructureReference;
+                if (source!=i && segments[id].visibility==Visibility::Solid) item.mask=0;
+                instanceTable[id]=item;
+            }
+        }
+    }
+
     void Build(const Buffer& vb, const Buffer& ib, U fixed)
     {
-        std::vector<VkAccelerationStructureInstanceKHR> items;
+        auto& items = instancesAtBuild;
         gpu.liveBlas.resize(instanceCount);
         for (U i=0; i<instanceCount; ++i)
         {
@@ -348,7 +544,14 @@ class LiveSession final : public IRealtimePathTracer
         instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
         instances.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
         instances.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
-        instances.geometry.instances.data.deviceAddress = gpu.Upload(items,Address | BuildInput).addr;
+        // The single outstanding submission has completed before the host
+        // touches this coherent mapping again.
+        const Size bytes=items.size()*sizeof(items[0]);
+        auto* table=Map(bytes,Address|BuildInput);
+        instanceTable=static_cast<VkAccelerationStructureInstanceKHR*>(table->mapped);
+        std::memcpy(instanceTable,items.data(),size_t(bytes));
+        SelectInstances();
+        instances.geometry.instances.data.deviceAddress = table->addr;
         gpu.BuildAS(instances,instanceCount,VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,gpu.tlas,
                     parts.empty() ? nullptr : &topScratch);
     }
@@ -356,28 +559,57 @@ class LiveSession final : public IRealtimePathTracer
     void Update(const std::vector<Float4>& next)
     {
         stats.dirtyParts = stats.updatedTriangles = stats.paletteBytes = 0;
-        for (U i=0; i<parts.size(); ++i)
+        stats.skinnedVertices = stats.updatedBlas = 0;
+        U begin = 0, length = 0;
+        for (auto& part : parts)
         {
-            auto& part = parts[i];
-            if (!PoseChanged(next,part)) continue;
-            const U base = part.firstVector;
-            const size_t bytes = size_t(part.count.vectors)*sizeof(Float4);
-            std::memcpy(pose.data()+base,next.data()+base,bytes);
-            std::memcpy(static_cast<Float4*>(palette->mapped)+base,next.data()+base,bytes);
-            Skin(part.firstVertex,part.count.vertices);
+            part.dirty=0;
+            const size_t partBytes = size_t(part.count.vectors)*sizeof(Float4);
+            if (!std::memcmp(next.data()+part.firstVector,pose.data()+part.firstVector,partBytes)) continue;
+            U mask = 0;
+            for (U i=part.firstRange;i<part.endRange;++i)
+            {
+                const auto& range = ranges[i];
+                if (!range.visibilityMask || !PoseChanged(next,range)) continue;
+                const U base = range.firstVector;
+                const size_t bytes = size_t(range.vectors)*sizeof(Float4);
+                std::memcpy(pose.data()+base,next.data()+base,bytes);
+                std::memcpy(static_cast<Float4*>(palette->mapped)+base,next.data()+base,bytes);
+                stats.paletteBytes += U(bytes);
+                stats.skinnedVertices += range.vertices;
+                mask |= range.visibilityMask;
+                // Coalesce adjacent changed draws even across BLAS boundaries.
+                if (length && begin+length!=range.firstVertex)
+                {
+                    Skin(begin,length);
+                    length = 0;
+                }
+                if (!length) begin = range.firstVertex;
+                length += range.vertices;
+            }
+            if (!mask) continue;
+            ++stats.dirtyParts;
+            part.dirty=mask;
+        }
+        if (!length) return;
+        Skin(begin,length);
+        EndSkin();
+        SelectInstances();
+        for (U i=0;i<parts.size();++i)
+        {
+            auto& part=parts[i];
+            if (!part.dirty || part.source!=i) continue;
             for (U j=part.begin;j<part.end;++j)
             {
                 auto& s = segments[j];
+                if (!(part.dirty & (1u<<U(s.visibility)))) continue;
                 gpu.BuildAS(s.mesh,s.count,VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
                             gpu.liveBlas[j],&s.scratch,true,&batch);
+                stats.updatedTriangles += s.count;
+                ++stats.updatedBlas;
             }
-            ++stats.dirtyParts;
-            stats.updatedTriangles += part.count.triangles;
-            stats.paletteBytes += U(bytes);
         }
-        if (!stats.dirtyParts) return;
-        EndSkin();
-        gpu.FlushBatch(batch);
+        if (!batch.jobs.empty()) gpu.FlushBatch(batch);
         gpu.BuildAS(instances,instanceCount,VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,gpu.tlas,&topScratch,true);
         ++stats.refits;
     }
@@ -390,12 +622,13 @@ class LiveSession final : public IRealtimePathTracer
 
         GpuData::Packed data;
         if (!data.Pack(scene)) throw VK_ERROR_UNKNOWN;
-        k.dynamicCount = U(live.bind.size());
+        k.dynamicCount = bindCount = U(live.bind.size());
         k.dynamicBase = U(scene.vertices.size()) - k.dynamicCount;
         Partition(scene,live);
         VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         Check(gpu.vkCreateFence(gpu.device,&fence,nullptr,&gpu.frameFence));
         const auto grouped = GroupFaces(scene,live.staticTriangles,data.indices);
+        IndexInstances(scene,live);
         gpu.Begin();
         const auto& vb = Stage(scene.vertices,Storage|Address|BuildInput);
         const auto& ib = Stage(data.indices,Address|BuildInput);
@@ -412,9 +645,15 @@ class LiveSession final : public IRealtimePathTracer
         palette = Map(pose.size()*sizeof(Float4),Storage);
         if (!pose.empty()) std::memcpy(palette->mapped,pose.data(),pose.size()*sizeof(Float4));
         oldView = Map(80,Storage);
+        // Two 16-byte reservoirs per pixel only for multi-light indirect
+        // shading. Leave the previous-position range and descriptor ABI intact.
+        const bool resample = scene.lights.size()>1 && scene.lights.size()<=16 && settings.bounces>1 &&
+                              (Size(bindCount)+2*n)*16<=gpu.core.maxStorageBufferRange;
+        stats.lightReservoirs = resample;
+        const Size historyBytes = (Size(bindCount)+(resample ? 2*n : 0))*16;
         Output(n*4);
         gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,&lights,&bind,palette,oldView,
-                            &scratch(Size(k.dynamicCount)*16),&scratch(n*16),&scratch(n*16),&scratch(n*16),
+                            &scratch(historyBytes),&scratch(n*16),&scratch(n*16),&scratch(n*16),
                             &scratch(n*2*32),film},sizeof(k));
         gpu.CreateCompute(g_PathTracingSkin,"Skin",gpu.skinPipeline);
         const bool simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
@@ -424,7 +663,8 @@ class LiveSession final : public IRealtimePathTracer
         // The visibility classes, sample count and number of lights cannot
         // change until Open. Only build one pipeline for this capture.
         const U traceOptions = (simpleMaps ? 1u : 0u) | (!stats.candidateTriangles ? 2u : 0u) |
-                               (settings.samples == 1 ? 4u : 0u) | (scene.lights.size() == 1 ? 8u : 0u);
+                               (settings.samples == 1 ? 4u : 0u) | (scene.lights.size() == 1 ? 8u : 0u) |
+                               (resample ? 16u : 0u);
 #ifdef CRY_PATH_TRACING_NRD
         nrdSpecialization = traceOptions;
 #endif
@@ -459,12 +699,12 @@ class LiveSession final : public IRealtimePathTracer
         gpu.vkUpdateDescriptorSets(gpu.device,1,&update,0,nullptr);
     }
 
-    bool PoseChanged(const std::vector<Float4>& next, const Part& part) const
+    bool PoseChanged(const std::vector<Float4>& next, const SkinRange& part) const
     {
         const U base = part.firstVector;
-        if (!std::memcmp(next.data()+base,pose.data()+base,size_t(part.count.vectors)*sizeof(Float4))) return false;
+        if (!std::memcmp(next.data()+base,pose.data()+base,size_t(part.vectors)*sizeof(Float4))) return false;
         // Compare with the last submitted pose, so sub-threshold motion accumulates.
-        for (U i=base; i<base+part.count.vectors; ++i)
+        for (U i=base; i<base+part.vectors; ++i)
         {
             const auto& a=pose[i]; const auto& b=next[i];
             if (std::abs(a.x-b.x)>1.e-5f || std::abs(a.y-b.y)>1.e-5f ||
@@ -507,6 +747,7 @@ class LiveSession final : public IRealtimePathTracer
         if (stats.frame) stats.structureMs = 0;
         gpu.Begin(5);
         Update(next);
+        k.dynamicCount = bindCount; // Skin uses this field as its dispatch length.
         gpu.Mark(1);
         const Float3 a = previous.forward, b = camera.forward;
         const Float3 d{previous.eye.x-camera.eye.x,previous.eye.y-camera.eye.y,previous.eye.z-camera.eye.z};
@@ -622,6 +863,7 @@ class LiveSession final : public IRealtimePathTracer
     }
 
 public:
+    explicit LiveSession(const std::shared_ptr<VulkanInstance>& instance) { gpu.runtime = instance; }
     const LiveStats& Stats() const override { return stats; }
 
     bool SetDenoiser(LiveDenoiser mode) override

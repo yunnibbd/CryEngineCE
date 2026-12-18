@@ -1,5 +1,8 @@
 #pragma once
 #include <CryRenderer/IPathTracer.h>
+#if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
+#include <CryRenderer/IRealtimePathTracer.h>
+#endif
 
 class CRenderView;
 class CTexture;
@@ -19,6 +22,9 @@ private:
     bool Retire();
     bool UploadFilm(uint32 width, uint32 height, const uint8* pixels);
     CTexture* ExecuteLive(CRenderView&, const CCamera&, uint32 width, uint32 height, bool submitOnly);
+#if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
+    CryPathTracing::LivePathFactory m_liveFactory;
+#endif
     std::shared_ptr<SLivePathState> m_live;
     std::unique_ptr<CryPathTracing::IPathTracer> m_tracer;
     CryPathTracing::Image m_image;

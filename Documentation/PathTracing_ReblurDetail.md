@@ -1,5 +1,7 @@
 # REBLUR 的细木纹、衣料稳定性和横移耗时
 
+后续工作见 [Vulkan 实时光追的动态几何、光源采样与运动重投影](PathTracing_LiveCore.md)。
+
 2026-12-18 · `codex/character-runtime` · 基线 [720fa311 的 REBLUR](PathTracing_Reblur.md) · 现场 GeForce RTX 4090 · GameSDK `testlevel`。
 
 静止连拍中，红色上衣亮度波动降低 48.5%，裤腿降低 49.0%。正面木纹高频误差在静止和横移时分别降低 1.2% 和 4.8%。横移同帧合成耗时 0.2877 → 0.2632 ms。完整关卡横移提交帧率 49.14 → 49.75 FPS，整帧 GPU 时间 19.29 → 19.76 ms。

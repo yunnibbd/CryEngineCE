@@ -20,6 +20,7 @@ using namespace CryPathTracing;
 using U = uint32_t;
 using V = Float3;
 using Clock = std::chrono::steady_clock;
+LivePathFactory liveFactory;
 
 void Quad(Scene& scene, U material, V a, V b, V c, V d, float tile = 1)
 {
@@ -131,9 +132,15 @@ int TestReblurReconstruction(const uint8_t* uuid)
     Quad(scene,0,{-2,3,-2},{2,3,-2},{2,3,2},{-2,3,2});
     LiveGeometry geo;
     geo.staticTriangles = 2;
-    auto live = CreateRealtimePathTracer();
+    auto live = liveFactory.Create();
     const Settings options{160,96,1,2};
-    if (!live->Open(scene,geo,options,uuid) || !live->SetDenoiser(LiveDenoiser::Reblur)) return 79;
+    const bool opened = live->Open(scene,geo,options,uuid);
+    if (!opened || !live->SetDenoiser(LiveDenoiser::Reblur))
+    {
+        std::fprintf(stderr,"REBLUR reconstruction %s failed, VkResult=%d\n",
+            opened ? "pipeline" : "open",int(live->Stats().device.result));
+        return 79;
+    }
 
     // At three metres one pixel is 1/32 m. Integrate one jitter cycle
     // after warm-up, then pan out and back by two pixels per frame.
@@ -209,6 +216,8 @@ bool Match(const Image& a, const Image& b, double tolerance)
     std::fprintf(stderr, "mean_abs_rgb_error=%.3f/255\n", mae);
     return mae <= tolerance;
 }
+
+#include "LiveScenes.inl"
 } // namespace
 
 int main(int argc, char** argv)
@@ -254,7 +263,7 @@ int main(int argc, char** argv)
     {
         if (ok || tracer->GetDevice() != Device::NoVulkan || !image.rgba.empty() ||
             automatic->GetDevice() != Device::NoVulkan || autoImage.rgba != reference.rgba) return 6;
-        auto live = CreateRealtimePathTracer();
+        auto live = liveFactory.Create();
         LiveGeometry geometry;
         geometry.staticTriangles = 4;
         if (live && live->Open(Cutout(), geometry, cfg, uuid)) return 26;
@@ -280,7 +289,7 @@ int main(int argc, char** argv)
             bool Import(const Export&) override { attempted = true; return false; }
             bool Recycle(uint32_t) override { recycled = true; return false; }
         } rejected;
-        auto live = CreateRealtimePathTracer();
+        auto live = liveFactory.Create();
         LiveGeometry geo;
         geo.staticTriangles = 4;
         if (!live->Open(scene,geo,cfg,uuid,&rejected) || live->Stats().candidateTriangles!=2 ||
@@ -307,7 +316,7 @@ int main(int argc, char** argv)
         Quad(scene,0,{-3,2,-3},{3,2,-3},{3,2,3},{-3,2,3});
         Quad(scene,1,{.8f,1,-1},{1.2f,1,-1},{1.2f,1,1},{.8f,1,1});
         scene.lights.push_back({{2,0,0},{40,40,40},.01f});
-        live = CreateRealtimePathTracer();
+        live = liveFactory.Create();
         if (!live->Open(scene,geo,cfg,uuid) || live->Stats().transmissiveTriangles!=2 ||
             live->Stats().candidateTriangles) return 37;
         const U center = 4*((cfg.height/2)*cfg.width+cfg.width/2);
@@ -319,7 +328,7 @@ int main(int argc, char** argv)
         film = live->RenderMapped(scene.camera,{},false);
         if (!film || film[center]>5) return 44;
         geo.hasSun = true;
-        live = CreateRealtimePathTracer();
+        live = liveFactory.Create();
         if (!live->Open(scene,geo,cfg,uuid)) return 45;
         live->SetEnvironment(unlit);
         film = live->RenderMapped(scene.camera,{},false);
@@ -330,7 +339,7 @@ int main(int argc, char** argv)
         if (!film || film[center]>5) return 47;
         std::fprintf(stderr,"PASS live environment exposure, local vs sun, reset and resident reuse\n");
         scene.materials[1].surface = Surface::Opaque;
-        live = CreateRealtimePathTracer();
+        live = liveFactory.Create();
         if (!live->Open(scene,geo,cfg,uuid)) return 39;
         film = live->RenderMapped(scene.camera,{},false);
         if (!film || film[center]>5) return 40;
@@ -340,7 +349,7 @@ int main(int argc, char** argv)
     // Keep one static and one moving mesh in distinct BLAS. A camera
     // change must not trigger a refit; a palette edit must reveal the rear quad.
     {
-        auto live = CreateRealtimePathTracer();
+        auto live = liveFactory.Create();
         Scene scene = Cutout();
         // Remove stochastic coverage from the motion check. Cutouts are checked above.
         scene.materials[1].rgba[3] = 255;
@@ -386,7 +395,7 @@ int main(int argc, char** argv)
     {
         // Two independently moving draws. The first quad must keep its last
         // pose when the second moves, including through the borrowed-film API.
-        auto live = CreateRealtimePathTracer();
+        auto live = liveFactory.Create();
         Scene scene = Cutout();
         scene.materials[1].rgba[3] = 255;
         LiveGeometry geo;
@@ -414,7 +423,7 @@ int main(int argc, char** argv)
         if (!restored || restored[p+1]<180 || live->Stats().dirtyParts!=2 || live->Stats().refits!=3) return 32;
         // Crossing partition boundaries would give stale motion vectors.
         scene.triangles[0].i[0]=4;
-        if (CreateRealtimePathTracer()->Open(scene,geo,cfg,uuid)) return 33;
+        if (liveFactory.Create()->Open(scene,geo,cfg,uuid)) return 33;
         std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
 #ifdef CRY_TEST_NRD
@@ -424,7 +433,7 @@ int main(int argc, char** argv)
         Scene room = Room();
         LiveGeometry geo;
         geo.staticTriangles = U(room.triangles.size());
-        auto live = CreateRealtimePathTracer();
+        auto live = liveFactory.Create();
         if (!live->Open(room,geo,{161,93,1,4,19},uuid)) return 70;
         auto draw = [&] { return live->RenderMapped(room.camera,{},true)!=nullptr; };
         if (!draw()) return 71;
@@ -460,7 +469,7 @@ int main(int argc, char** argv)
         Scene room = Room();
         LiveGeometry geo;
         geo.staticTriangles = U(room.triangles.size());
-        auto live = CreateRealtimePathTracer();
+        auto live = liveFactory.Create();
         const Settings options{161,93,spp,4,19};
         if (!live->Open(room,geo,options,uuid)) return 61;
         Camera camera = room.camera;
@@ -537,7 +546,7 @@ int main(int argc, char** argv)
         geo.staticTriangles = 4;
         for (U samples : {1u,4u})
         {
-            auto live = CreateRealtimePathTracer();
+            auto live = liveFactory.Create();
             const Settings options{83,49,samples,1,1};
             if (!live->Open(scene,geo,options,uuid)) return 57;
             const uint8_t* image = nullptr;
@@ -582,8 +591,8 @@ int main(int argc, char** argv)
         const Settings options{83,49,samples,1,1};
         LiveGeometry geo;
         geo.staticTriangles = 2;
-        auto specialized = CreateRealtimePathTracer();
-        auto general = CreateRealtimePathTracer();
+        auto specialized = liveFactory.Create();
+        auto general = liveFactory.Create();
         if (!specialized->Open(scene,geo,options,uuid)) return 51;
         scene.lights.push_back({{3,-1,0},{0,0,0},.1f});
         if (!general->Open(scene,geo,options,uuid)) return 52;
@@ -651,6 +660,10 @@ int main(int argc, char** argv)
     };
     std::fprintf(stderr, "wall_neighbor_delta start=%.3f final=%.3f\n", noise(partial), noise(image));
     if (noise(image) >= noise(partial)) return 15;
+    if (const int error = TestAlphaFootprints(uuid)) return error;
+    if (const int error = TestInstanceChanges(uuid)) return error;
+    if (const int error = TestSparseSkinning(uuid)) return error;
+    if (const int error = TestLightSampling(uuid)) return error;
 #ifdef CRY_TEST_NRD
     if (const int error = TestReblurReconstruction(uuid)) return error;
 #endif

@@ -28,10 +28,64 @@
 #include <array>
 #include <chrono>
 #include <deque>
+#include <mutex>
 #include <utility>
 
 namespace CryPathTracing
 {
+// Owned by a live pipeline and its in-flight sessions. Scene resources,
+// devices, adapter selection and queue state always stay session-local.
+struct VulkanInstance
+{
+#ifdef _WIN32
+    HMODULE loader = LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+#else
+    void* loader = dlopen("libvulkan.so.1", RTLD_LOCAL | RTLD_NOW);
+#endif
+    VkInstance instance{};
+    PFN_vkGetInstanceProcAddr get{};
+    PFN_vkDestroyInstance vkDestroyInstance{};
+    std::mutex mutex;
+
+    ~VulkanInstance()
+    {
+        if (instance && vkDestroyInstance) vkDestroyInstance(instance, nullptr);
+#ifdef _WIN32
+        if (loader) FreeLibrary(loader);
+#else
+        if (loader) dlclose(loader);
+#endif
+    }
+
+    bool Open()
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (instance) return vkDestroyInstance!=nullptr;
+        if (!loader) return false;
+#ifdef _WIN32
+        get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(loader, "vkGetInstanceProcAddr"));
+#else
+        get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(loader, "vkGetInstanceProcAddr"));
+#endif
+        if (!get) return false;
+        auto version = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(get(nullptr, "vkEnumerateInstanceVersion"));
+        auto create = reinterpret_cast<PFN_vkCreateInstance>(get(nullptr, "vkCreateInstance"));
+        uint32_t api = 0;
+        if (!version || !create || version(&api) != VK_SUCCESS || api < VK_API_VERSION_1_2) return false;
+        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
+        app.pApplicationName = "CryRenderPathTracing";
+        app.apiVersion = VK_API_VERSION_1_2;
+        VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
+        info.pApplicationInfo = &app;
+        VkInstance handle{};
+        const auto rc = create(&info,nullptr,&handle);
+        if (rc!=VK_SUCCESS) throw rc;
+        instance = handle;
+        vkDestroyInstance = reinterpret_cast<PFN_vkDestroyInstance>(get(instance,"vkDestroyInstance"));
+        return vkDestroyInstance!=nullptr;
+    }
+};
+
 namespace
 {
 using U = uint32_t;
@@ -48,7 +102,7 @@ void Check(VkResult rc)
 }
 
 #define INSTANCE_PROCS(X) \
-    X(vkDestroyInstance) X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceFeatures2) \
+    X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceFeatures2) \
     X(vkGetPhysicalDeviceProperties2) X(vkGetPhysicalDeviceQueueFamilyProperties) \
     X(vkEnumerateDeviceExtensionProperties) X(vkGetPhysicalDeviceMemoryProperties) \
     X(vkGetPhysicalDeviceFormatProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr)
@@ -85,11 +139,7 @@ struct Gpu
     DEVICE_PROCS(DECLARE)
 #undef DECLARE
 
-#ifdef _WIN32
-    HMODULE loader = LoadLibraryExW(L"vulkan-1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-#else
-    void* loader = dlopen("libvulkan.so.1", RTLD_LOCAL | RTLD_NOW);
-#endif
+    std::shared_ptr<VulkanInstance> runtime;
     VkInstance instance{};
     VkDevice device{};
     VkQueue queue{};
@@ -152,12 +202,6 @@ struct Gpu
             }
             vkDestroyDevice(device, nullptr);
         }
-        if (instance && vkDestroyInstance) vkDestroyInstance(instance, nullptr);
-#ifdef _WIN32
-        if (loader) FreeLibrary(loader);
-#else
-        if (loader) dlclose(loader);
-#endif
     }
 
 #ifdef _WIN32
@@ -198,23 +242,10 @@ struct Gpu
 
     bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false, [[maybe_unused]] bool live = false)
     {
-        if (!loader) return false;
-#ifdef _WIN32
-        auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(loader, "vkGetInstanceProcAddr"));
-#else
-        auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(loader, "vkGetInstanceProcAddr"));
-#endif
-        if (!get) return false;
-        auto version = reinterpret_cast<PFN_vkEnumerateInstanceVersion>(get(nullptr, "vkEnumerateInstanceVersion"));
-        auto create = reinterpret_cast<PFN_vkCreateInstance>(get(nullptr, "vkCreateInstance"));
-        U api = 0;
-        if (!version || !create || version(&api) != VK_SUCCESS || api < VK_API_VERSION_1_2) return false;
-        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-        app.pApplicationName = "CryRenderPathTracing";
-        app.apiVersion = VK_API_VERSION_1_2;
-        VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-        info.pApplicationInfo = &app;
-        Check(create(&info, nullptr, &instance));
+        if (!runtime) runtime = std::make_shared<VulkanInstance>();
+        if (!runtime->Open()) return false;
+        const auto get = runtime->get;
+        instance = runtime->instance;
 #define LOAD(name) name = reinterpret_cast<PFN_##name>(get(instance, #name)); if (!name) return false;
         INSTANCE_PROCS(LOAD)
 #undef LOAD
@@ -749,7 +780,13 @@ struct Gpu
 
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer()
 {
-    return std::make_unique<LiveSession>();
+    return LivePathFactory{}.Create();
+}
+
+std::unique_ptr<IRealtimePathTracer> LivePathFactory::Create()
+{
+    if (!m_instance) m_instance=std::make_shared<VulkanInstance>();
+    return std::make_unique<LiveSession>(m_instance);
 }
 
 bool RenderVulkan(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,

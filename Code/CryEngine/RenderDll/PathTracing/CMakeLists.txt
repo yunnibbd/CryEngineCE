@@ -66,7 +66,7 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                 COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
                     -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout
                     -Fh "${live}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Realtime.hlsl"
-                DEPENDS Realtime.hlsl PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+                DEPENDS Realtime.hlsl LiveSampling.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${live}")
         endforeach()
         target_sources(CryRenderPathTracing PRIVATE VulkanBackend.cpp VulkanBackend.h GpuScene.h "${spv}"
@@ -86,7 +86,7 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                         COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
                             -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -I "${nrd}/Shaders"
                             -Fh "${nrd_shader}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Nrd.hlsl"
-                        DEPENDS Nrd.hlsl Realtime.hlsl PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}"
+                        DEPENDS Nrd.hlsl Realtime.hlsl LiveSampling.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}"
                             "${nrd}/Shaders/NRD.hlsli" "${nrd}/Shaders/NRDConfig.hlsli" VERBATIM)
                     target_sources(CryRenderPathTracing PRIVATE "${nrd_shader}")
                 endforeach()
@@ -111,9 +111,19 @@ endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     find_package(Threads REQUIRED)
-    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp)
+    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp Tests/LiveScenes.inl)
     target_link_libraries(CryPathTracingTest PRIVATE CryRenderPathTracing Threads::Threads)
     if(cry_test_nrd)
         target_compile_definitions(CryPathTracingTest PRIVATE CRY_TEST_NRD=1)
+    endif()
+    include(CTest)
+    if(BUILD_TESTING)
+        option(CRY_PATH_TRACING_TEST_EXPECT_NO_RT "Run the explicit no-Ray-Query fallback contract on this host" OFF)
+        if(CRY_PATH_TRACING_TEST_EXPECT_NO_RT)
+            add_test(NAME PathTracing.NoRayQuery COMMAND CryPathTracingTest --expect-no-rt)
+        else()
+            add_test(NAME PathTracing.Live COMMAND CryPathTracingTest)
+            set_tests_properties(PathTracing.Live PROPERTIES LABELS "Vulkan;GPU" TIMEOUT 180)
+        endif()
     endif()
 endif()

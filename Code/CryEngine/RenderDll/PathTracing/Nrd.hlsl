@@ -46,7 +46,7 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
         float3 d = normalize(view.forward + view.right*delta.x - view.up*delta.y);
         HitGuide hit;
         float selector = (((cell+view.frame*5+s*7)&15)+.5)/16.;
-        float3 L = shade(view.eye,d,rng,hit,selector);
+        float3 L = shade(view.eye,d,rng,hit,xy,s,jitterFor(view.frame+s*5),selector);
         if (!s) { first = hit; ray = d; }
         mixed = mixed || first.material!=hit.material || abs(first.distance-hit.distance)>.015*first.distance;
         if (!all(isfinite(L))) continue;
@@ -68,6 +68,7 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     }
     NRD_FrontEnd_SpecHitDistAveraging_End(specDist);
     diffDist /= max(1.,diffCount);
+    storeReservoir(pixel,first);
     bool sky = first.distance == 0;
     Material mat = materials[first.material];
     bool bypass = sky || mixed || mat.surface==3;
@@ -105,7 +106,9 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
         nrdDiffuse[xy] = REBLUR_FrontEnd_PackRadianceAndNormHitDist(diffuse,dd,true);
         nrdSpecular[xy] = REBLUR_FrontEnd_PackRadianceAndNormHitDist(specular,ds,true);
     }
-    noisy[pixel] = float4(sum/count,bypass ? -1. : 1.);
+    // Store expected previous view depth, not current depth, for history
+    // rejection after NRD. Invalid samples still bypass remodulation.
+    noisy[pixel] = float4(sum/count,bypass ? -1. : max(0,oldZ));
     // Two FP16 factors per channel leave space for full-precision direct light.
     guide[pixel] = asfloat(f32tof16(float4(dc,mv.x)) | (f32tof16(float4(sc,mv.y))<<16));
     motion[pixel] = float4(primary/count,z);
@@ -150,7 +153,8 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
         if (!(view.flags & relaxFlag))
         {
             float2 v = f16tof32(uint2(factors.w & 65535, factors.w >> 16));
-            nrdSurface[i] = float4(albedo, dot(v,v));
+            float dz = raw.w<0 ? 0 : (raw.w-direct.w)/max(.001,direct.w*view.pixelScale);
+            nrdSurface[i] = float4(albedo, dot(v,v)+dz*dz);
             // Low-frequency lighting error only. Bound contributions in the
             // local colour range before a bright path can affect its neighbours.
             nrdResidual[i] = min(raw.rgb-colour,.24+2.5*colour);
@@ -269,6 +273,7 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
         float2 p = float2(tid.xy)+mv;
         int2 at = int2(floor(p));
         float2 f = frac(p);
+        float prevDepth = centreSample.w<0 ? signal.w : centreSample.w;
         float4 old = 0;
         float total = 0;
         [unroll] for (uint j=0; j<4; ++j)
@@ -277,7 +282,7 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             if (any(q<0) || any(q>=int2(extent))) continue;
             History h = history[stride-cur+q.y*view.width+q.x];
             float w = (off.x ? f.x : 1.-f.x)*(off.y ? f.y : 1.-f.y);
-            if (still ? (h.depth>=lo.w*.985 && h.depth<=hi.w*1.015) : abs(h.depth-signal.w)<.035*signal.w)
+            if (still ? (h.depth>=lo.w*.985 && h.depth<=hi.w*1.015) : abs(h.depth-prevDepth)<.035*prevDepth)
             {
                 total += w;
                 old += h.rgbCount*w;

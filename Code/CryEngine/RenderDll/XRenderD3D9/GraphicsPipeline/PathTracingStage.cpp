@@ -88,6 +88,9 @@ struct SLivePathState
                 s.frame,s.builds,s.refits,s.resets,missing,submittedFilter,s.structureMs,s.traceMs,s.filterMs,
                 submittedEye.x,submittedEye.y,submittedEye.z,
                 s.dirtyParts,s.parts,s.updatedTriangles,s.paletteBytes,unsigned(s.directOutput),s.copyMs,s.waitMs);
+        if (ptStats>0 && s.frame%uint32(ptStats)==0)
+            CryLogAlways("[PathTracingLive] Work %u vertices %u BLAS %u opaquePromotions %u reservoirs %u sharedParts %u",
+                s.frame,s.skinnedVertices,s.updatedBlas,s.opaquePromotions,unsigned(s.lightReservoirs),s.sharedParts);
         return true;
     }
     uintptr_t lastNode = 0;
@@ -114,53 +117,66 @@ struct SLivePathState
         if (!skin) return;
         const auto& t = skin->vecAdditionalOffset;
         dst[3] = {t.x,t.y,t.z,0};
-        for (uint32 j : binding.joints)
+        for (uint32 i=0; i<binding.joints.size(); ++i)
         {
+            const uint32 j = binding.joints[i];
             const uint32 slot = skin->pRemapTable ? skin->pRemapTable[j] : j;
             if (slot >= MAX_JOINT_AMOUNT) continue;
             const DualQuat& q = skin->pBoneQuatsS[slot];
-            dst[4+2*j] = {q.nq.v.x,q.nq.v.y,q.nq.v.z,q.nq.w};
-            dst[5+2*j] = {q.dq.v.x,q.dq.v.y,q.dq.v.z,q.dq.w};
+            dst[4+2*i] = {q.nq.v.x,q.nq.v.y,q.nq.v.z,q.nq.w};
+            dst[5+2*i] = {q.dq.v.x,q.dq.v.y,q.dq.v.z,q.dq.w};
         }
     }
 
-    void Add(const CREMesh& el, const CRenderObject& obj, const std::vector<CryPathTracing::LiveVertex>& bind, uint32 triangles)
+    void Add(const CREMesh& el, const CRenderObject& obj, std::vector<CryPathTracing::LiveVertex>& bind, uint32 triangles)
     {
         const auto* skin = Pose(obj);
         const uint32 offset = uint32(geometry.palette.size());
         const uint32 bones = skin ? skin->nNumBones : 0;
-        geometry.palette.resize(offset+4+2*bones);
         // Bound the number of BLAS even for scenes with thousands of small
         // draws. Never split a draw or allow indices to cross a partition.
         auto& parts = geometry.parts;
         const bool newNode = lastNode!=uintptr_t(obj.m_pRenderNode);
         const bool newType = lastSkinned!=(bones!=0);
-        // Avoid a deep stack of overlapping TLAS instances for nearby
-        // characters. Keep rigid items separate from deforming geometry.
+        // Preserve whole character boundaries for pose instancing. Rigid
+        // fragments can still share larger groups to bound TLAS fan-out.
         const uint32 target = bones ? 262144 : 65536;
         if (parts.empty() || (parts.size()<128 && (newType || parts.back().triangles>=2*target ||
-            (newNode && parts.back().triangles>=target))))
+            (newNode && (bones || parts.back().triangles>=target)))))
             parts.push_back({});
         lastNode = uintptr_t(obj.m_pRenderNode);
         lastSkinned = bones!=0;
         auto& part = parts.back();
         part.triangles += triangles;
         part.vertices += uint32(bind.size());
-        part.vectors += 4+2*bones;
         Binding binding{uintptr_t(obj.m_pRenderNode),uintptr_t(el.m_pRenderMesh),uintptr_t(obj.m_pCurrMaterial),
                         uint32(el.m_nFirstIndexId),uint32(el.m_nNumIndices),bones,offset,0,{}};
-        // Unreferenced joints can change even with an idle actor. They must
-        // not force a device upload or a BLAS refit.
+        // Store only referenced joints in the live palette. Preserve the
+        // original indices for reading each frame's renderer remap table.
+        // Never alter the mesh, its CPU skin or another draw's palette.
         if (bones)
         {
-            std::vector<uint8> used(bones,0);
-            for (const auto& v : bind)
-                for (uint32 k=0;k<4;++k)
-                    if ((v.weights>>(8*k))&255)
-                        used[((k<2 ? v.joints01 : v.joints23)>>(16*(k&1)))&65535]=1;
-            for (uint32 j=0;j<bones;++j)
-                if (used[j]) binding.joints.push_back(uint16(j));
+            std::vector<uint16> remap(bones,0xffff);
+            for (auto& v : bind)
+                for (uint32 k=0; k<4; ++k)
+                {
+                    if (!((v.weights>>(8*k))&255)) continue;
+                    uint32& pair = k<2 ? v.joints01 : v.joints23;
+                    const uint32 shift = 16*(k&1);
+                    const uint16 joint = uint16(pair>>shift);
+                    auto& compact = remap[joint];
+                    if (compact==0xffff)
+                    {
+                        compact = uint16(binding.joints.size());
+                        binding.joints.push_back(joint);
+                    }
+                    pair = (pair & ~(0xffffu<<shift)) | (uint32(compact)<<shift);
+                }
         }
+        const uint32 vectors = 4+2*uint32(binding.joints.size());
+        part.vectors += vectors;
+        geometry.palette.resize(offset+vectors);
+        geometry.bind.insert(geometry.bind.end(),bind.begin(),bind.end());
         Write(binding,obj,skin);
         draws.emplace(uintptr_t(obj.m_pRenderNode),std::move(binding));
     }
@@ -537,7 +553,6 @@ struct Snapshot
             }
             for (size_t v=0; v<bindings.size(); ++v)
                 bindings[v].normal = scene.vertices[base+v].normal;
-            live->geometry.bind.insert(live->geometry.bind.end(),bindings.begin(),bindings.end());
             live->Add(element,*obj,bindings,uint32(scene.triangles.size()-start));
             if (data.weights) ++skinned;
             return true;
@@ -885,7 +900,11 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         // Do not require a stationary view. Allow render items to populate at level start.
         if (++m_stationary<9) return nullptr;
         auto live = std::make_shared<SLivePathState>();
+#if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
+        live->session = m_liveFactory.Create();
+#else
         live->session = CreateRealtimePathTracer();
+#endif
         live->origin = cam.GetPosition();
         live->direction = m.GetColumn1();
         Settings cfg;
