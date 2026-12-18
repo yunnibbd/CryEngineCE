@@ -80,7 +80,7 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     // The default demodulation floor can exceed the reflectance of very
     // dark texels. Retain a small positive floor for almost-black samples.
     if (!(view.flags & relaxFlag))
-        dc = max(.005, dc-.015);
+        dc = max(.004, dc-.017);
     diffuse /= count*dc;
     specular /= count*sc;
     CameraData old = previous[0];
@@ -117,7 +117,7 @@ groupshared float4 nrdTile[100];
 // RGB stores the diffuse material factor. A stationary background pixel
 // next to a moving silhouette must use the moving reconstruction too.
 groupshared float4 nrdSurface[100];
-groupshared float3 nrdSample[100];
+groupshared float3 nrdResidual[100];
 [numthreads(8,8,1)]
 void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane:SV_GroupIndex)
 {
@@ -127,6 +127,8 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
         uint2 q = clamp(int2(group.xy)*8+int2(i%10,i/10)-1,0,int2(extent)-1);
         uint id = q.y*view.width+q.x;
         float4 raw = noisy[id], direct = motion[id];
+        uint4 factors = asuint(guide[id]);
+        float3 albedo = f16tof32(factors.rgb & 65535);
         float3 colour = raw.rgb;
         if (raw.w>=0)
         {
@@ -141,17 +143,17 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
                 diff = REBLUR_BackEnd_UnpackRadianceAndNormHitDist(diff);
                 spec = REBLUR_BackEnd_UnpackRadianceAndNormHitDist(spec);
             }
-            uint3 factors = asuint(guide[id].rgb);
-            float3 c = diff.rgb*f16tof32(factors&65535) + spec.rgb*f16tof32(factors>>16) + direct.rgb;
+            float3 c = diff.rgb*albedo + spec.rgb*f16tof32(factors.rgb>>16) + direct.rgb;
             if (all(isfinite(c))) colour = max(c,0);
         }
         nrdTile[i] = float4(colour,direct.w);
         if (!(view.flags & relaxFlag))
         {
-            uint4 factors = asuint(guide[id]);
             float2 v = f16tof32(uint2(factors.w & 65535, factors.w >> 16));
-            nrdSurface[i] = float4(f16tof32(factors.rgb & 65535), dot(v,v));
-            nrdSample[i] = raw.rgb;
+            nrdSurface[i] = float4(albedo, dot(v,v));
+            // Low-frequency lighting error only. Bound contributions in the
+            // local colour range before a bright path can affect its neighbours.
+            nrdResidual[i] = min(raw.rgb-colour,.24+2.5*colour);
         }
     }
     GroupMemoryBarrierWithGroupSync();
@@ -164,6 +166,24 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
     float4 lo = signal, hi = signal;
     bool still = (view.flags&8) && dot(mv,mv)<.0025;
     bool reblur = !(view.flags & relaxFlag);
+    // An isolated sky sample has no path noise. Keep the reconstruction
+    // at geometry boundaries and when multiple jittered rays may disagree.
+    if (reblur && signal.w==skyZ && view.pass==1)
+    {
+        bool skyOnly = true;
+        [unroll] for (int j=-1; j<=1; ++j)
+            [unroll] for (int i=-1; i<=1; ++i)
+                skyOnly = skyOnly && nrdTile[centre+i+10*j].w==skyZ;
+        if (skyOnly)
+        {
+            History clean = (History)0;
+            clean.rgbCount = float4(signal.rgb,1);
+            clean.depth = skyZ;
+            history[cur+pixel] = clean;
+            display[view.firstRow+pixel] = encodeBase(toScreen(signal.rgb)) | 0xff000000;
+            return;
+        }
+    }
     if (reblur && still)
     {
         float speed = 0;
@@ -174,10 +194,11 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
     }
     float3 base = 0;
     if (reblur) base = nrdSurface[centre].rgb;
-    float3 illumination = 0, strongest = 0;
-    float support = 0;
+    float3 residual = 0, neighbourhood = 0;
+    float support = 0, spread = 0;
     float2 phase = jitterFor(view.frame);
-    bool rawValid = noisy[pixel].w>=0;
+    float4 centreSample = noisy[pixel];
+    bool useDetail = reblur && centreSample.w>=0 && previous[0].filter.w>0;
     float3 reconstruction = 0;
     float mass = 0;
     [unroll] for (int dy=-1; dy<=1; ++dy)
@@ -188,37 +209,42 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             // At rest use a narrower, depth-aware footprint. The 16-frame
             // sequence then integrates silhouette coverage without a halo.
             float2 delta = float2(dx,dy)+(still ? 0 : phase);
-            float weight = exp2(-(still ? (reblur ? 5.5 : 3.8) : 2.9)*dot(delta,delta));
+            float weight = exp2(-(still ? (reblur ? 5.5 : 3.8) : (reblur ? 3.45 : 2.9))*dot(delta,delta));
             if (still && abs(tap.w-signal.w)>.015*signal.w) weight = 0;
             weight /= 1.+.5*luma(tap.rgb)*view.exposure;
             reconstruction += weight*tap.rgb;
             mass += weight;
-            // Estimate local irradiance from the original samples. Respect
-            // depth and material boundaries, then reapply the centre texture.
-            if (reblur && signal.w<skyZ && rawValid)
+            // Keep the lighting correction spatially smooth. Only material
+            // contrast can contribute additional high frequencies.
+            if (useDetail)
             {
                 uint t = centre+dx+10*dy;
                 float3 other = nrdSurface[t].rgb;
                 float3 dv = base-other;
                 float w = saturate(1.-abs(tap.w-signal.w)/max(.001,.012*signal.w))/(1.+32.*dot(dv,dv));
-                float3 incident = nrdSample[t]*clamp((.028+base)/(.028+other),.55,1.85)*w;
-                illumination += incident;
-                strongest = max(strongest,incident);
+                residual += nrdResidual[t]*w;
+                spread += w*luma(abs(dv));
+                neighbourhood += other*w;
                 support += w;
             }
             lo = min(lo,tap);
             hi = max(hi,tap);
         }
     float3 rgb = reconstruction/max(mass,1.e-8);
-    if (reblur && support>3.)
+    if (support>3.)
     {
-        float3 rest = max(illumination-strongest,0);
-        float3 estimate = (rest+min(strongest,1.15*rest+.065))/support;
-        float3 bound = .055+rgb*.65;
+        float3 mean = neighbourhood/support;
+        float3 contrast = clamp((base-mean)/(.014+mean),-.36,.36);
+        float detail = smoothstep(3.,7.,support)*previous[0].filter.w;
         float directFraction = saturate(luma(motion[pixel].rgb)/max(.001,luma(signal.rgb)));
-        float confidence = smoothstep(4.,8.,support)*previous[0].filter.w*(1.-directFraction);
-        confidence *= 1.-smoothstep(.01,.03,(hi.w-lo.w)/max(signal.w,.001));
-        rgb = lerp(rgb,clamp(estimate,rgb-bound,rgb+bound),confidence*(still ? .72 : .29));
+        // Reintroduce less of the single-sample residual on smooth fabric
+        // and near depth breaks. The contrast term uses reflectance alone.
+        float confidence = (1.-directFraction)*(1.-smoothstep(.01,.03,(hi.w-lo.w)/max(signal.w,.001)));
+        confidence *= lerp(.1,1.,smoothstep(.012,.077,spread/(support*(luma(base)+.014))));
+        float3 limit = .05+.63*rgb;
+        float3 correction = clamp(residual/support, -limit, limit);
+        rgb = max(0,rgb+correction*confidence*detail*(still ? .62 : .32));
+        rgb *= 1.+(still ? .36 : .64)*detail*contrast;
     }
     float age = 0;
     if (reblur && still && !(view.flags & 1))
@@ -234,8 +260,8 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             float3 last = clamp(h.rgbCount.rgb,lo.rgb-interval,hi.rgb+interval);
             // The subpixel sequence covers the pixel uniformly. Weight by a
             // shallow tent to keep the centre from blurring at depth breaks.
-            float footprint = 1.-.75*dot(phase,phase);
-            rgb = lerp(last,rgb,footprint/(footprint+.875*age));
+            float footprint = 1.-.84*dot(phase,phase);
+            rgb = lerp(last,rgb,footprint/(footprint+.98*age));
         }
     }
     else if (!(view.flags & 1))
@@ -270,6 +296,6 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
     h.rgbCount = float4(rgb,age+1);
     h.depth = signal.w;
     history[cur+pixel] = h;
-    float3 blended = lerp(noisy[pixel].rgb,rgb,previous[0].filter.z);
+    float3 blended = lerp(centreSample.rgb,rgb,previous[0].filter.z);
     display[view.firstRow+pixel] = encodeBase(toScreen(blended)) | 0xff000000;
 }

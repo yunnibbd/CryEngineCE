@@ -106,6 +106,88 @@ Scene Cutout()
     return s;
 }
 
+#ifdef CRY_TEST_NRD
+// A textile swatch lit only by the sky. The left half alternates every
+// two pixels, the right is uniform. The analytic projection lets us check
+// signed contrast and newly exposed pixels without a golden image.
+int TestReblurReconstruction(const uint8_t* uuid)
+{
+    Scene scene;
+    scene.sky = {.5f,.5f,.5f};
+    scene.camera.verticalFov = 53.130102f; // tan(fov/2) = 0.5
+    scene.materials.resize(1);
+    auto& cloth = scene.materials.front();
+    cloth.surface = Surface::Textile;
+    cloth.linearColour = true;
+    cloth.specular = 0;
+    cloth.roughness = .9f;
+    cloth.width = 64;
+    cloth.height = 1;
+    for (U i=0; i<cloth.width; ++i)
+    {
+        const uint8_t value = i<32 ? ((i&1) ? 70 : 15) : 50;
+        cloth.rgba.insert(cloth.rgba.end(),{value,value,value,255});
+    }
+    Quad(scene,0,{-2,3,-2},{2,3,-2},{2,3,2},{-2,3,2});
+    LiveGeometry geo;
+    geo.staticTriangles = 2;
+    auto live = CreateRealtimePathTracer();
+    const Settings options{160,96,1,2};
+    if (!live->Open(scene,geo,options,uuid) || !live->SetDenoiser(LiveDenoiser::Reblur)) return 79;
+
+    // At three metres one pixel is 1/32 m. Integrate one jitter cycle
+    // after warm-up, then pan out and back by two pixels per frame.
+    double contrast = 0, drift = 0;
+    U edgeSamples = 0;
+    std::array<uint8_t,40*56> last{};
+    for (U frame=0; frame<88; ++frame)
+    {
+        const U shift = frame<64 ? 0 : 2*std::min(frame-63,87-frame);
+        scene.camera.eye.x = float(shift)/32;
+        const auto* film = live->RenderMapped(scene.camera,{},true);
+        if (!film || live->Stats().resets!=1 || live->Stats().builds!=1) return 80;
+        if (frame<47) continue;
+        for (U y=20; y<76; ++y)
+        {
+            const auto* row = film+4*y*options.width;
+            if (frame<64)
+            {
+                for (U x=0; x<40; ++x)
+                {
+                    auto& previous = last[(y-20)*40+x];
+                    const auto current = row[4*(92+x)+1];
+                    if (frame>=48)
+                    {
+                        drift += std::abs(int(current)-int(previous));
+                        contrast += (x&2 ? 1 : -1)*int(row[4*(28+x)+1]);
+                    }
+                    previous = current;
+                }
+            }
+            else
+            {
+                const U edge = 144-shift;
+                const auto* inside = row+4*(edge-4);
+                const auto* outside = row+4*(edge+3);
+                if (inside[3]!=255 || outside[3]!=255 || inside[1]<20 || outside[1]<165 ||
+                    int(outside[1])-int(inside[1])<40)
+                {
+                    std::fprintf(stderr,"REBLUR edge frame %u y %u: %u -> %u\n",frame,y,U(inside[1]),U(outside[1]));
+                    return 81;
+                }
+                ++edgeSamples;
+            }
+        }
+    }
+    contrast /= 20*56*16;
+    drift /= 40*56*16;
+    std::fprintf(stderr,"REBLUR textile contrast=%.3f frame_delta=%.3f edge_pairs=%u\n",contrast,drift,edgeSamples);
+    if (contrast<10 || drift>2) return 82;
+    std::fprintf(stderr,"PASS REBLUR texture, temporal stability and two-way disocclusion\n");
+    return 0;
+}
+#endif
+
 bool Finish(IPathTracer& tracer, Image& out)
 {
     const auto end = Clock::now() + std::chrono::seconds(60);
@@ -409,6 +491,32 @@ int main(int argc, char** argv)
             camera.eye.x = -2.f;
             if (!live->RenderMapped(camera,{},true) || live->Stats().resets!=old+2) return 67;
             if (!live->RenderMapped(camera,{},false) || live->Stats().resets!=old+3) return 68;
+            if (mode==LiveDenoiser::Reblur)
+            {
+                // Turn away from the room. Check the sky-only path, including
+                // partial edge tiles and the alpha that RGB captures discard.
+                Camera sky = camera;
+                sky.forward = {0,-1,0};
+                sky.right = {-1,0,0};
+                sky.up = {0,0,1};
+                for (U step=0; step<3; ++step)
+                {
+                    sky.eye.x += .02f;
+                    const auto* image = live->RenderMapped(sky,{},true);
+                    if (!image || live->Stats().resets!=old+4) return 77;
+                    for (U i=0; i<options.width*options.height; ++i)
+                    {
+                        const auto* pixel = image+4*i;
+                        if (pixel[3]!=255 || !pixel[0] || pixel[0]>=pixel[1] || pixel[1]>=pixel[2])
+                        {
+                            std::fprintf(stderr,"Unexpected REBLUR sky at %u spp pixel %u: %u %u %u %u\n",
+                                spp,i,U(pixel[0]),U(pixel[1]),U(pixel[2]),U(pixel[3]));
+                            return 78;
+                        }
+                    }
+                }
+                std::fprintf(stderr,"PASS opaque REBLUR sky, camera cut and pan, %u spp\n",spp);
+            }
         }
         std::fprintf(stderr,"PASS NRD REBLUR, RELAX, built-in, camera cut, %u spp, odd extent\n",spp);
     }
@@ -543,6 +651,9 @@ int main(int argc, char** argv)
     };
     std::fprintf(stderr, "wall_neighbor_delta start=%.3f final=%.3f\n", noise(partial), noise(image));
     if (noise(image) >= noise(partial)) return 15;
+#ifdef CRY_TEST_NRD
+    if (const int error = TestReblurReconstruction(uuid)) return error;
+#endif
     if (write)
     {
 #ifdef _WIN32

@@ -1,0 +1,144 @@
+{
+  "sharedInputs": {
+    "wine.deb": "39d85b8f51728e44b5186a43126498149a885d49008ec31ac41f4548be8773bf",
+    "wine-bin.deb": "2866ffa79a28cbe64128f18a9172f8ba6dd7c2ff0c9491a92a8e6816faff8f1f",
+    "xvfb.deb": "83b094fe1df9c7ef221e31684611ede7f93a63f6194e14deb753a8aea3ae6da3",
+    "core.zip": "3114d1ec46fdb091b4e8446d2582bc5e98957d5e008aaa1c5d98fa1195092cb6",
+    "game.zip": "a8ea7f74936044f219f327b37363bae12b8938af1294029947e1f9ee45a459f3",
+    "extra.zip": "c1cb3c3b0f479c0b21ca58a35f97ae22496ae342fceb095010e48734625b3508",
+    "05cpu.zip": "55a306fea1ae660580e648b13a6c2481252cac8aa0c7a1f57eb18c38a4a67586"
+  },
+  "reblur/final.zip": "115346ec75be4b38b2b22a08dc95e3e792632ad7ca0a4a30dad19a8171d99cc7",
+  "reblur/profile.zip": "306bedc76891549141e5c7def896869435927da0d94443700911e428a1553e0d",
+  "fine/final.zip": "81439f5172695726c4264149a99dc1718c325e963991931cca43daef8e4ebc41",
+  "fine/fixed.zip": "7e119d21703d24652040088cfc6a28dae931a62084a2a13b27a94ad0f922d551",
+  "fine/opt7.zip": "cca2f89f9f2f8d6726e663ee5d5b59b6af6e5a7df4a6cc178e9eb9f6323a3dd0",
+  "nrd/burst.zip": "d52068b4b603b376a1293de97827a1aff234edd03e8ebdb98a2e4bb9e0c03f81",
+  "nrd/control.zip": "87c97ec60e81753cb73bb253eeca9dfc36667ecdf392d0bece11a30fb7eff8a9",
+  "fine/smoke.exe": "ac42bc6735e74656cd7c1544a84f783418069e4ce00311d223cbda28c18d3d78",
+  "fine/negative/smoke.exe": "25bb61a32870babf5e23625319ec41a18be2d4331ee33c34cff5857f9c53e58b",
+  "fine/original/smoke.exe": "118f7e75eb2ef7f8012ec974218567fe68f8f0d90ca080b7fcd89a04f0631273",
+  "fine/engine/smoke.exe": "bb32a54fa790070f6a85dcd31765299d5017ac292fae037daf2d6644270bf606",
+  "fine/opt8.zip": "7d10228e3cb60ff0309d7962b66dac979cf9bca1a10597c601b2a71fb636ff20",
+  "fine/opt9.zip": "da5301a6cdac915f96d1ffa8cf69b64f60143b7a9856234aecca70e7bce2615e",
+  "01base": {
+    "ProbeBench.dll": "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db",
+    "CryRenderVulkan.dll": "de2443425eaa19f4c8771b27a2fa4d6278c7c80b5422ce7d07820f1cd08f3465"
+  },
+  "02burst": {
+    "ProbeBench.dll": "5c957ebdf29e6e6420ad0201325c23ab97c0abf9725809ca2cfeff1d0dd2f135",
+    "CryRenderVulkan.dll": "de2443425eaa19f4c8771b27a2fa4d6278c7c80b5422ce7d07820f1cd08f3465"
+  },
+  "10base": {
+    "ProbeBench.dll": "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db",
+    "CryRenderVulkan.dll": "de2443425eaa19f4c8771b27a2fa4d6278c7c80b5422ce7d07820f1cd08f3465"
+  },
+  "18base": {
+    "ProbeBench.dll": "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db",
+    "CryRenderVulkan.dll": "de2443425eaa19f4c8771b27a2fa4d6278c7c80b5422ce7d07820f1cd08f3465"
+  },
+  "16apair": {
+    "ProbeBench.dll": "5c957ebdf29e6e6420ad0201325c23ab97c0abf9725809ca2cfeff1d0dd2f135",
+    "CryRenderVulkan.dll": "a7dc50ae2c188b7dc3250874aa512e9c5e9989a727836e5087bdbc20e2c4aea1",
+    "qaTrace.spv": "49b53968eac12e5e2ed5a5ce5750f5ca71b0fad5629f6ccbdfb94ee78665f894",
+    "qaCompose.spv": "40412745b472aee1d583f71cdf01c36f759a2b7f8680a9bbbaf567ae84a1ca57"
+  },
+  "16bpair": {
+    "ProbeBench.dll": "5c957ebdf29e6e6420ad0201325c23ab97c0abf9725809ca2cfeff1d0dd2f135",
+    "CryRenderVulkan.dll": "a7dc50ae2c188b7dc3250874aa512e9c5e9989a727836e5087bdbc20e2c4aea1",
+    "qaTrace.spv": "49b53968eac12e5e2ed5a5ce5750f5ca71b0fad5629f6ccbdfb94ee78665f894",
+    "qaCompose.spv": "40412745b472aee1d583f71cdf01c36f759a2b7f8680a9bbbaf567ae84a1ca57"
+  },
+  "19bfinal": {
+    "ProbeBench.dll": "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db",
+    "CryRenderVulkan.dll": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e"
+  },
+  "19final": {
+    "ProbeBench.dll": "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db",
+    "CryRenderVulkan.dll": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e"
+  },
+  "20burst": {
+    "ProbeBench.dll": "5c957ebdf29e6e6420ad0201325c23ab97c0abf9725809ca2cfeff1d0dd2f135",
+    "CryRenderVulkan.dll": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e"
+  },
+  "20final": {
+    "ProbeBench.dll": "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db",
+    "CryRenderVulkan.dll": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e"
+  },
+  "21rprev": {
+    "ProbeBench.dll": "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d",
+    "CryRenderVulkan.dll": "de2443425eaa19f4c8771b27a2fa4d6278c7c80b5422ce7d07820f1cd08f3465"
+  },
+  "22rcur": {
+    "ProbeBench.dll": "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d",
+    "CryRenderVulkan.dll": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e"
+  },
+  "25parampair": {
+    "ProbeBench.dll": "5c957ebdf29e6e6420ad0201325c23ab97c0abf9725809ca2cfeff1d0dd2f135",
+    "CryRenderVulkan.dll": "a7dc50ae2c188b7dc3250874aa512e9c5e9989a727836e5087bdbc20e2c4aea1",
+    "qaTrace.spv": "49b53968eac12e5e2ed5a5ce5750f5ca71b0fad5629f6ccbdfb94ee78665f894",
+    "qaCompose.spv": "68511cd44fd66b8f317497b505da29a87b6d40e5df7a5aa02cf0fb6e1785b9a2"
+  },
+  "26algopair": {
+    "ProbeBench.dll": "5c957ebdf29e6e6420ad0201325c23ab97c0abf9725809ca2cfeff1d0dd2f135",
+    "CryRenderVulkan.dll": "a7dc50ae2c188b7dc3250874aa512e9c5e9989a727836e5087bdbc20e2c4aea1",
+    "qaTrace.spv": "64200113cdc5f62ba10b8310823176140cc3b7f96e88cfffbe2e1bc7d44d27fc",
+    "qaCompose.spv": "230d445342f4ec033bae24b4a4b6cd0e8a701d908fc8e02601ce97cb3092a480"
+  },
+  "27rcur": {
+    "ProbeBench.dll": "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d",
+    "CryRenderVulkan.dll": "7f573b9c2c2998e8a1ef14a162e9a71117f91217041e8b7252845679d06a1a4e"
+  },
+  "28rprev": {
+    "ProbeBench.dll": "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d",
+    "CryRenderVulkan.dll": "de2443425eaa19f4c8771b27a2fa4d6278c7c80b5422ce7d07820f1cd08f3465"
+  },
+  "poseChecks": {
+    "01base": {
+      "maxUnseenSkinnedAtLogSamples": 0,
+      "maxUnboundAtLogSamples": 2,
+      "maxMissing": 2
+    },
+    "10base": {
+      "maxUnseenSkinnedAtLogSamples": 0,
+      "maxUnboundAtLogSamples": 2,
+      "maxMissing": 2
+    },
+    "18base": {
+      "maxUnseenSkinnedAtLogSamples": 0,
+      "maxUnboundAtLogSamples": 2,
+      "maxMissing": 2
+    },
+    "19final": {
+      "maxUnseenSkinnedAtLogSamples": 0,
+      "maxUnboundAtLogSamples": 2,
+      "maxMissing": 2
+    },
+    "19bfinal": {
+      "maxUnseenSkinnedAtLogSamples": 0,
+      "maxUnboundAtLogSamples": 2,
+      "maxMissing": 2
+    },
+    "20final": {
+      "maxUnseenSkinnedAtLogSamples": 0,
+      "maxUnboundAtLogSamples": 2,
+      "maxMissing": 2
+    }
+  },
+  "synthetic": {
+    "before": {
+      "contrast": "31.560",
+      "delta": "0.066",
+      "edgePairs": "1344"
+    },
+    "after": {
+      "contrast": "35.184",
+      "delta": "0.000",
+      "edgePairs": "1344"
+    }
+  },
+  "skyTest": {
+    "candidateExit": 78,
+    "productionShaderExit": 0
+  }
+}

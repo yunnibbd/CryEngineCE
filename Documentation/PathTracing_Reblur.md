@@ -1,5 +1,7 @@
 # REBLUR 的轮廓、木材和切换延迟
 
+后续的[细木纹、衣料稳定性和横移测试](PathTracing_ReblurDetail.md)以本轮为基线，分开测量同帧着色器耗时和完整关卡帧率。
+
 2026-12-18 · `codex/character-runtime` · 基线 `d13e08c4` · GameSDK `testlevel` · 现场 GeForce RTX 4090。比较对象是[前一轮接入的 REBLUR](PathTracing_NRD.md)和本次优化版。默认光栅和内置降噪选择均保留。
 
 **建议**　追求木材细节和稳定人物轮廓时使用 `r_PathTracing 5`、`r_PathTracingDenoise 1`、`r_PathTracingDenoiser 1`。完整关卡静止、横移、横移与动画三种状态的帧率变化依次为 -4.6%、-4.9%、-1.2%。两轮同姿态无损连拍的固定轮廓波动下降 58.3%，静止正面木板颜色误差下降 37.0%。再次切入的最长帧均值为 1103.3 → 26.9 ms。

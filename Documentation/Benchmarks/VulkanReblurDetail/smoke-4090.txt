@@ -1,0 +1,53 @@
+11:55:09 {'op': 'file', 'name': 'smoke.exe', 'size': 5794304, 'sha': '25bb61a32870babf5e23625319ec41a18be2d4331ee33c34cff5857f9c53e58b'}
+11:55:17 {'op': 'smoke'}
+11:55:18 4090 pinned, free/util ['45170', '0']
+11:55:31 | PASS mapped fallback, external import declined
+11:55:31 | PASS live environment exposure, local vs sun, reset and resident reuse
+11:55:31 | PASS live interleaved cutout, transmissive shadow mask and opaque blocker
+11:55:31 | PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle
+11:55:31 | PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected
+11:55:31 | PASS background NRD, superseded request, warm reuse, history reset, teardown
+11:55:31 | mode 1 spp 1 mean 133.38 filter 0.091 ms
+11:55:31 | Unexpected REBLUR sky at 1 spp pixel 0: 116 128 143 0
+11:55:31 exit 78
+
+11:56:59 {'op': 'file', 'name': 'smoke.exe', 'size': 5794304, 'sha': 'ac42bc6735e74656cd7c1544a84f783418069e4ce00311d223cbda28c18d3d78'}
+11:57:03 {'op': 'smoke'}
+11:57:03 4090 pinned, free/util ['45170', '0']
+11:57:26 | PASS NRD REBLUR, RELAX, built-in, camera cut, 4 spp, odd extent
+11:57:26 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+11:57:26 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+11:57:26 | mean_abs_rgb_error=0.001/255
+11:57:26 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+11:57:26 | PASS cancel after 1 spp
+11:57:26 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.373 trace_ms=9.617 wall_ms=597.340
+11:57:26 | wall_neighbor_delta start=64.997 final=19.421
+11:57:26 exit 0
+
+12:08:40 {'op': 'file', 'name': 'smoke.exe', 'size': 5797376, 'sha': '118f7e75eb2ef7f8012ec974218567fe68f8f0d90ca080b7fcd89a04f0631273'}
+12:09:12 {'op': 'smoke'}
+12:09:12 4090 pinned, free/util ['45170', '0']
+12:09:37 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+12:09:37 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+12:09:37 | mean_abs_rgb_error=0.001/255
+12:09:37 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+12:09:37 | PASS cancel after 1 spp
+12:09:37 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.372 trace_ms=9.511 wall_ms=604.968
+12:09:37 | wall_neighbor_delta start=64.997 final=19.421
+12:09:37 | REBLUR textile contrast=31.560 frame_delta=0.066 edge_pairs=1344
+12:09:37 | PASS REBLUR texture, temporal stability and two-way disocclusion
+12:09:37 exit 0
+
+12:07:42 {'op': 'file', 'name': 'smoke.exe', 'size': 5798912, 'sha': 'bb32a54fa790070f6a85dcd31765299d5017ac292fae037daf2d6644270bf606'}
+12:08:15 {'op': 'smoke'}
+12:08:15 4090 pinned, free/util ['45170', '0']
+12:08:39 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+12:08:39 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+12:08:39 | mean_abs_rgb_error=0.001/255
+12:08:39 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+12:08:39 | PASS cancel after 1 spp
+12:08:39 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.375 trace_ms=9.677 wall_ms=612.736
+12:08:39 | wall_neighbor_delta start=64.997 final=19.421
+12:08:39 | REBLUR textile contrast=35.184 frame_delta=0.000 edge_pairs=1344
+12:08:39 | PASS REBLUR texture, temporal stability and two-way disocclusion
+12:08:39 exit 0
