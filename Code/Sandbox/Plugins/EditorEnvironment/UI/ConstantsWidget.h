@@ -8,6 +8,7 @@
 enum class PlaybackMode;
 
 class CController;
+class CPathTracingPanel;
 class QPropertyTreeLegacy;
 
 class CConstantsWidget : public QWidget, private ISystemEventListener
@@ -34,5 +35,6 @@ private:
 
 	CController&         m_controller;
 	QPropertyTreeLegacy* m_pPropertyTree;
+	CPathTracingPanel*   m_pathTracing;
 	bool                 m_staticDDGIActive = false;
 };

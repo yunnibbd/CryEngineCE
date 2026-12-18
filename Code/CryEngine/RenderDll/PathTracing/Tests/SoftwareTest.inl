@@ -2,6 +2,21 @@
 // backends must trace the same rays, including secondary visibility tests.
 int TestCompute(bool benchmark, bool expectCPU)
 {
+    Preset preset;
+    if (preset.authored || preset.configured || preset.Mode()!=1 || preset.StillSamples()!=16) return 115;
+    preset.device = Preset::EDevice::Compute;
+    preset.stillSamples = 23;
+    preset.quality = Preset::ESampling::Custom;
+    if (preset.Mode()!=6 || preset.StillSamples()!=23) return 116;
+    preset.live = true;
+    preset.quality = Preset::ESampling::Cinematic;
+    if (preset.Mode()!=5 || preset.StillSamples()!=64 || preset.samples!=1) return 117;
+    preset.live = false;
+    if (preset.Mode()!=6) return 118;
+    if (Preset::TextureLimit(0)!=128 || Preset::TextureLimit(400)!=256 ||
+        Preset::TextureLimit(512)!=512 || Preset::TextureLimit(4096)!=1024) return 121;
+    const DeviceSupport devices = ProbePathTracingDevices();
+    if (expectCPU ? (devices.compute || devices.dxr || devices.vulkan) : !devices.compute) return 111;
     Settings cfg{127, 73, 3, 4, 0, 79, -.35f};
     auto forced = CreatePathTracer(Backend::Compute);
     auto cpu = CreatePathTracer(Backend::CPU);
@@ -79,11 +94,15 @@ int TestCompute(bool benchmark, bool expectCPU)
     if (!result.samples || result.samples==cfg.samples || Finish(*forced,result) || forced->IsRunning()) return 100;
 
     cfg.samples=4;
-    for (int test=0; test<3; ++test)
+    Image diffuse;
+    for (int test=0; test<6; ++test)
     {
         Scene s = Room();
         cfg.filterCPU = test!=0;
         cfg.stratifySoftwareCamera = test!=0;
+        cfg.filterRadius = test==3 ? 1 : 2;
+        cfg.filterStrength = test==3 ? .45f : 1.f;
+        cfg.indirectGain = test==4 ? 0.f : test==5 ? 1.6f : 1.f;
         if (test==2)
         {
             s.materials[0].surface=Surface::Skin;
@@ -96,7 +115,19 @@ int TestCompute(bool benchmark, bool expectCPU)
         if (!cpu->Start(Scene(s),cfg) || !Finish(*cpu,reference) ||
             !forced->Start(std::move(s),cfg) || !Finish(*forced,result) ||
             result.samples!=cfg.samples || !Match(reference,result,2.)) return 101+test;
+        if (cpu->GetCompletedSamples()!=cfg.samples || forced->GetCompletedSamples()!=cfg.samples) return 112;
+        if (test==1) diffuse = reference;
+        if (test>=3 && reference.rgba==diffuse.rgba) return 113;
     }
+    cfg.indirectGain = 3.f;
+    if (forced->Start(Room(),cfg)) return 114;
+    cfg.indirectGain = 1.f;
+    cfg.filterRadius = 3;
+    if (cpu->Start(Room(),cfg) || forced->Start(Room(),cfg)) return 119;
+    cfg.filterRadius = 1;
+    cfg.filterStrength = -.01f;
+    if (cpu->Start(Room(),cfg) || forced->Start(Room(),cfg)) return 120;
+    std::puts("PASS software capabilities, progress, filter radius, strength and bounce lighting");
     std::puts("PASS non-aligned extent, cutouts, invalid index, in-flight cancel, restart, filtered/raw and surfaces");
     if (!benchmark) return 0;
     cfg = {640,360,8,4,0,37,-.35f};

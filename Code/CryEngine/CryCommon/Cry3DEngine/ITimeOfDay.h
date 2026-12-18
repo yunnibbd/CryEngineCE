@@ -12,6 +12,7 @@
 
 struct SBezierKey;
 class XmlNodeRef;
+namespace CryPathTracing { struct Preset; }
 
 //! Interface to the Time Of Day functionality.
 struct ITimeOfDay
@@ -374,6 +375,8 @@ struct ITimeOfDay
 
 		virtual void           Serialize(Serialization::IArchive& ar) = 0;
 		virtual void           Reset() = 0;
+		virtual CryPathTracing::Preset* GetPathTracingPreset() { return nullptr; }
+		virtual void ApplyPathTracingPreset() const {}
 	};
 
 	struct IPreset

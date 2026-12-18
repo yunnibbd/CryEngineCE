@@ -41,6 +41,7 @@ struct ComputeNode
 };
 static_assert(sizeof(SoftwareFace) == 40 && sizeof(ComputeNode) == 32);
 
+bool SupportsCompute();
 bool RenderCompute(const Scene&, const Settings&, const std::vector<ComputeNode>&,
                    const std::vector<SoftwareFace>&, const std::atomic<bool>& stop,
                    std::atomic<Device>& device, const std::function<void(Image&&)>& publish,

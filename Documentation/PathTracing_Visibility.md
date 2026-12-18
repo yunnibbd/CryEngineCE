@@ -10,6 +10,8 @@
 
 ## 在环境预设中调节
 
+以下保留当时的操作与实测记录。新版入口已移到 [Constants → Path Tracing](PathTracing_Environment.md)，选择 Real-time Vulkan 可编辑对应设置。
+
 打开 Sandbox → Environment Editor → Constants → Real-time Path Tracing。**Sampling preset** 常驻显示，可和光照设置分开保存。选择环境不会改变渲染模式。可用 `r_PathTracing 5` 进入 Vulkan 实时光追，`r_PathTracing 0` 恢复光栅。
 
 | 档位 | 每像素每帧的新路径数 | 间接光重采样 | 使用场景 |

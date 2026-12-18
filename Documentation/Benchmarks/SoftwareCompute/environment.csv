@@ -1,0 +1,7 @@
+case,width,height,spp,bounces,exposure_ev,max_diffuse_px,filter_radius,filter_strength,triangles,elapsed_approx_s,bvh_ms,compute_interval_ms,edge_median_px
+scaled,1280,490,64,4,-1.72,128,2,1,3535222,20,1623.445,16925.234,2.16
+native,1658,635,64,4,-1.72,128,2,1,3942654,32,1933.782,29039.706,0.99
+native_low_strength,1658,635,64,4,-1.72,128,1,0.45,3664291,31,1629.324,28507.802,1.02
+native_high_detail,1658,635,64,4,-1.72,1024,2,1,3437989,36,2197.341,30592.458,0.99
+native_compact,1658,635,64,4,-1.72,1024,1,1,3841417,34,1929.377,31009.347,0.97
+after_restart,1658,635,64,4,-1.72,1024,1,1,3488593,33,1634.677,29195.848,0.98

@@ -241,6 +241,7 @@ struct Gpu
                 }
                 Submit();
             }
+            if (!show && !stop) publish({k.pass, {}});
             if (show && !stop)
             {
                 Image result;
@@ -257,6 +258,12 @@ struct Gpu
     }
 };
 } // namespace
+
+bool SupportsDXR()
+{
+    Gpu gpu;
+    return gpu.Select();
+}
 
 bool RenderDXR(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                std::atomic<Device>& device, const std::function<void(Image&&)>& publish)

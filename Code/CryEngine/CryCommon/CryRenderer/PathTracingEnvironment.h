@@ -1,5 +1,5 @@
-// Environment multipliers for live ray tracing only. The preset never
-// selects a renderer or changes the base values used by raster lighting.
+// Environment multipliers for live tracing and opt-in progressive previews.
+// These never change the base values used by raster lighting.
 #pragma once
 
 namespace CryPathTracing

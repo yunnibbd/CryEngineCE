@@ -79,6 +79,8 @@ struct Settings
     float exposure = 0; // stops above unity
     bool filterCPU = true; // shared edge-aware display filter for CPU and software compute
     bool stratifySoftwareCamera = false; // keep the original primary-ray sequence for reference tools
+    uint32_t filterRadius = 2;
+    float filterStrength = 1.f, indirectGain = 1.f; // software stills only
 };
 struct Image
 {
@@ -120,7 +122,15 @@ struct IPathTracer
     virtual bool IsRunning() const = 0;
     virtual void Cancel() = 0;
     virtual ComputeStats GetComputeStats() const { return {}; }
+    // Includes completed passes which do not require a display readback.
+    virtual uint32_t GetCompletedSamples() const { return 0; }
 };
+struct DeviceSupport
+{
+    bool compute = false, dxr = false, vulkan = false, nrd = false;
+};
+// Optional editor query. Never part of normal raster initialization.
+DeviceSupport ProbePathTracingDevices();
 // Optional exact physical-device UUID for multi-adapter render hosts.
 std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend = Backend::CPU, const uint8_t* vulkanUuid = nullptr);
 } // namespace CryPathTracing

@@ -5,6 +5,7 @@
 
 namespace CryPathTracing
 {
+bool SupportsRayQuery(bool& nrd);
 bool RenderVulkan(const Scene&, const Settings&, const std::atomic<bool>& stop,
                   std::atomic<Device>& device, const std::function<void(Image&&)>& publish,
                   const uint8_t* uuid, VulkanStats& stats);

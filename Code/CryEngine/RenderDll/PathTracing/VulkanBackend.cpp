@@ -323,7 +323,7 @@ struct Gpu
 #endif
 
     bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false, [[maybe_unused]] bool live = false,
-                const ISharedFilm::NativeQueue* native = nullptr)
+                const ISharedFilm::NativeQueue* native = nullptr, bool* probe = nullptr)
     {
         if (!runtime) runtime = std::make_shared<VulkanInstance>();
         PFN_vkGetInstanceProcAddr get = nullptr;
@@ -387,6 +387,16 @@ struct Gpu
             U q = 0;
             while (q < n && !(families[q].queueFlags & VK_QUEUE_COMPUTE_BIT)) ++q;
             if (q == n) continue;
+            if (probe)
+            {
+                // A capability query must not create queues or reserve the live device.
+#ifdef CRY_PATH_TRACING_NRD
+                *probe = features.features.shaderStorageImageReadWithoutFormat &&
+                         features.features.shaderStorageImageWriteWithoutFormat &&
+                         features.features.shaderStorageImageExtendedFormats;
+#endif
+                return true;
+            }
             // Live rendering overlaps the external graphics queue. Keep the
             // general family for stills and when no timed compute queue exists.
             if (live)
@@ -903,6 +913,7 @@ struct Gpu
                 stats.traceMs += Submit();
                 ++stats.dispatches;
             }
+            if (!show && !stop) publish({k.pass, {}});
             if (show && !stop)
             {
                 Image result;
@@ -931,6 +942,13 @@ std::unique_ptr<IRealtimePathTracer> LivePathFactory::Create()
 {
     if (!m_instance) m_instance=std::make_shared<VulkanInstance>();
     return std::make_unique<LiveSession>(m_instance);
+}
+
+bool SupportsRayQuery(bool& nrd)
+{
+    Gpu gpu;
+    VulkanStats stats;
+    return gpu.Select(nullptr, stats, false, false, nullptr, &nrd);
 }
 
 bool RenderVulkan(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,

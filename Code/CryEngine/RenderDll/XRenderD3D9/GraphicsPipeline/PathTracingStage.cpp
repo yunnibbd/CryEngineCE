@@ -9,6 +9,7 @@
 #include <CryRenderer/RenderElements/CREMesh.h>
 #include <atomic>
 #include <future>
+#include <mutex>
 #include <unordered_map>
 #if CRY_PLATFORM_WINDOWS && defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN >= 11
 #define CRY_LIVE_SHARED_FILM 1
@@ -22,6 +23,14 @@ int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples,
 int ptShareFilm, ptLiveComposite, ptReuseDevice;
 #endif
 int ptRestirGI, ptEnvSamples, ptEnvReuse;
+int ptStillFilter, ptSoftwareTextureLimit;
+std::mutex previewMutex;
+CryPathTracing::PreviewStatus previewStatus;
+const CryPathTracing::DeviceSupport& TracingDevices()
+{
+    static const auto support = CryPathTracing::ProbePathTracingDevices();
+    return support;
+}
 CryPathTracing::LiveEnvironment ptEnvironment;
 std::atomic<uint32> levelRevision{0};
 }
@@ -43,6 +52,10 @@ void CPathTracingStage::RegisterCVars()
 #endif
     REGISTER_CVAR3("r_PathTracingWidth", ptWidth, 640, VF_NULL, "Preview width in pixels. Zero uses the viewport width.");
     REGISTER_CVAR3("r_PathTracingSamples", ptSamples, 16, VF_NULL, "Samples per pixel (1-4096).");
+    REGISTER_CVAR3("r_PathTracingStillFilter", ptStillFilter, -1, VF_RENDERER_CVAR,
+                   "Still environment controls: -1 legacy, 0 unfiltered, 1 compact, 2 edge-aware.");
+    REGISTER_CVAR3("r_PathTracingSoftwareTextureLimit", ptSoftwareTextureLimit, 128, VF_RENDERER_CVAR,
+                   "Diffuse texture limit for software stills in pixels (128, 256, 512 or 1024).");
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
     REGISTER_CVAR3("r_PathTracingExposure", ptExposure, 0, VF_NULL, "Exposure compensation from the captured daylight in tenths of a stop.");
     REGISTER_CVAR3("r_PathTracingRefresh", ptRefresh, 0, VF_NULL, "Change this number to recapture actors, geometry, materials and lighting.");
@@ -55,6 +68,56 @@ void CPathTracingStage::RegisterCVars()
 void CPathTracingStage::InvalidateLevel()
 {
     ++levelRevision;
+    std::lock_guard<std::mutex> lock(previewMutex);
+    previewStatus = {};
+}
+
+CryPathTracing::PreviewStatus CPathTracingStage::QueryPreview()
+{
+    using namespace CryPathTracing;
+    // Probe only on the first editor request. Never probe on a raster frame.
+    const auto& support = TracingDevices();
+    std::lock_guard<std::mutex> lock(previewMutex);
+    PreviewStatus status = previewStatus;
+    status.modes = BIT(1) | BIT(2);
+    if (support.compute) status.modes |= BIT(6);
+    if (support.dxr) status.modes |= BIT(3);
+    if (support.vulkan) status.modes |= BIT(4) | BIT(5);
+    status.nrd = support.nrd;
+    return status;
+}
+
+void CPathTracingStage::Report(CryPathTracing::PreviewPhase phase, uint32 completed)
+{
+    using namespace CryPathTracing;
+    if (!gEnv->IsEditor()) return;
+    const uint32 device = m_mode==5 ? 5 : m_device==Device::Compute ? 6 : m_device==Device::CPU ? 2 :
+                          m_device==Device::DXR ? 3 : m_device==Device::Vulkan ? 4 : 0;
+    if (phase==m_status.phase && device==m_status.device && completed==m_status.completed &&
+        m_status.width==m_width && m_status.height==m_height && m_status.target==m_samples &&
+        phase!=PreviewPhase::Waiting) return;
+    const auto now = std::chrono::steady_clock::now();
+    // Exclude capture, BVH construction and first-use shader compilation.
+    // Reset the estimate on cancellation, recapture and device fallback.
+    if (!completed || m_status.device!=device || m_status.completed>completed || !m_firstSample)
+    {
+        m_firstSample = completed;
+        m_firstSampleTime = now;
+    }
+    m_status = {};
+    m_status.phase = phase;
+    m_status.device = device;
+    m_status.width = m_width;
+    m_status.height = m_height;
+    m_status.target = m_samples;
+    m_status.completed = completed;
+    if (phase==PreviewPhase::Sampling && completed>m_firstSample && completed<m_samples)
+    {
+        const float elapsed = std::chrono::duration<float>(now-m_firstSampleTime).count();
+        m_status.remainingSeconds = elapsed * (m_samples-completed)/(completed-m_firstSample);
+    }
+    std::lock_guard<std::mutex> lock(previewMutex);
+    previewStatus = m_status;
 }
 
 // IDs are never dereferenced after the submitting frame. Both the driver
@@ -360,6 +423,7 @@ struct Snapshot
 {
     Scene scene;
     SLivePathState* live = nullptr;
+    bool hasSun = false;
     Vec3 eye;
     std::unordered_map<IRenderShaderResources*, uint32> resources;
     struct Chunk { uint32 vertex, count, material; const CREMesh* mesh; };
@@ -373,6 +437,7 @@ struct Snapshot
     };
     std::unordered_map<CRenderMesh*, Ground> ground;
     size_t texelBytes = 0, emittanceBytes = 0;
+    int diffuseLimit = 128;
     uint32 skipped = 0, skinned = 0, terrain = 0, textured = 0, projected = 0;
 
     // A flat terrain sector can contain thousands of grid triangles plus
@@ -413,12 +478,12 @@ struct Snapshot
     size_t nextImage = 0;
 
     template<class Map>
-    void ReadPixels(Map& m, ITexture* texture, size_t& used, size_t budget)
+    void ReadPixels(Map& m, ITexture* texture, size_t& used, size_t budget, int limit = 128)
     {
         if (used>=budget) return;
         uint16 w = 0, h = 0;
-        const ColorB* pixels = texture->GetLowResSystemCopy(w, h, nullptr, 128);
-        if (pixels && w && h && w <= 128 && h <= 128)
+        const ColorB* pixels = texture->GetLowResSystemCopy(w, h, nullptr, limit);
+        if (pixels && w && h && w <= limit && h <= limit)
         {
             m.width = w;
             m.height = h;
@@ -430,7 +495,7 @@ struct Snapshot
 
     void ReadTexture(Material& m, ITexture* texture)
     {
-        ReadPixels(m,texture,texelBytes,64u*1024*1024);
+        ReadPixels(m,texture,texelBytes,(diffuseLimit>128 ? 192u : 64u)*1024*1024,diffuseLimit);
         // CTexture::PrepareLowResSystemCopy already linearizes sRGB.
         m.linearColour = m.width != 0;
         if (m.width) ++textured;
@@ -480,7 +545,7 @@ struct Snapshot
                 ITexture* texture = slot->m_Sampler.m_pITex;
                 if (texture && texture->IsTextureLoaded())
                 {
-                    if (live)
+                    if (live || diffuseLimit>128)
                         images.emplace_back(id.first->second,texture);
                     else
                         ReadTexture(m,texture);
@@ -803,6 +868,7 @@ struct Snapshot
         settings.exposure = clamp_tpl(settings.exposure - log2f(max(1.f, daylight*.4f)), -16.f, 16.f);
         if (sun.GetLengthSquared() > 0.f)
         {
+            hasSun = true;
             if (live) live->geometry.hasSun = true;
             constexpr float distance = 100000.f;
             // TimeOfDay has already divided illuminance by pi for the
@@ -877,6 +943,17 @@ struct Snapshot
         ground.clear();
         chunks.clear();
         if (live) return !pending.empty() || !scene.triangles.empty();
+        if (!images.empty())
+        {
+            // Reserve room for every diffuse slot before decoding. Large
+            // scenes step down a mip together, preserving the legacy floor.
+            constexpr size_t budget = 192u*1024*1024;
+            while (diffuseLimit>128 && images.size() > budget/(4*diffuseLimit*diffuseLimit))
+                diffuseLimit /= 2;
+            while (!ReadImages()) {}
+            CryLogAlways("[PathTracing] Software diffuse limit %d px, %u KiB captured",
+                         diffuseLimit, unsigned(texelBytes/1024));
+        }
         Report(uint32(scene.triangles.size()));
         return !scene.triangles.empty();
     }
@@ -1050,7 +1127,11 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     if (submitOnly && (ptMode!=5 || !m_live)) return nullptr;
     if (ptMode <= 0 || ptMode > 6)
     {
-        if (m_mode) CryLogAlways("[PathTracing] Off. Raster restored.");
+        if (m_mode)
+        {
+            CryLogAlways("[PathTracing] Off. Raster restored.");
+            Report(PreviewPhase::Off);
+        }
         m_mode = 0;
         if (m_tracer || m_live || m_build) Retire();
         return nullptr;
@@ -1069,13 +1150,20 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     const uint32 samples = clamp_tpl(ptSamples, 1, 4096), bounces = clamp_tpl(ptBounces, 1, 24);
     const uint32 level = levelRevision.load();
     const int exposure = clamp_tpl(ptExposure, -160, 160);
+    const int filter = clamp_tpl(ptStillFilter,-1,2);
+    const LiveEnvironment env = filter>=0 ? ptEnvironment : LiveEnvironment{};
+    const int textureLimit = Preset::TextureLimit(ptSoftwareTextureLimit);
+    const std::array<float,9> controls{float(filter),env.exposure,env.sky,env.sun,env.sunRadius,
+                                      env.local,env.indirect,env.denoise,float(textureLimit)};
     const bool moved = (m_camera.GetTranslation()-cam.GetPosition()).GetLengthSquared() > .000025f ||
                        (m_camera.GetColumn1()-tm.GetColumn1()).GetLengthSquared() > .000001f ||
                        (m_camera.GetColumn2()-tm.GetColumn2()).GetLengthSquared() > .000001f ||
                        fabsf(m_fov-cam.GetFov()) > .0001f;
     if (moved || m_level != level || m_mode != ptMode || m_width != width || m_height != height ||
-        m_samples != samples || m_bounces != bounces || m_refresh != ptRefresh || m_exposure != exposure)
+        m_samples != samples || m_bounces != bounces || m_refresh != ptRefresh || m_exposure != exposure ||
+        m_stillControls != controls)
     {
+        m_stillControls = controls;
         m_camera = tm;
         m_fov = cam.GetFov();
         m_width = width;
@@ -1090,6 +1178,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         m_reported = false;
         m_stationary = 0;
         m_retiring = !Retire();
+        Report(PreviewPhase::Waiting);
         return nullptr;
     }
     if (m_retiring)
@@ -1101,6 +1190,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     if (!m_tracer)
     {
         if (++m_stationary < 6) return nullptr;
+        Report(PreviewPhase::Capturing);
         Settings cfg;
         cfg.width = width;
         cfg.height = height;
@@ -1109,10 +1199,36 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         cfg.stratifySoftwareCamera = true;
         cfg.exposure = float(exposure)*.1f;
         Snapshot shot;
+        // Explicit hardware and live paths keep their existing snapshots.
+        // Auto may use the larger texture copies only on software-only hosts.
+        if (textureLimit>128 && (m_mode==2 || m_mode==6 ||
+            (m_mode==1 && !TracingDevices().dxr && !TracingDevices().vulkan)))
+            shot.diffuseLimit = textureLimit;
         if (!shot.Capture(view, cfg))
         {
             m_failed = true;
+            Report(PreviewPhase::Failed);
             return nullptr;
+        }
+        if (filter>=0)
+        {
+            cfg.exposure = clamp_tpl(cfg.exposure+env.exposure,-16.f,16.f);
+            cfg.filterCPU = filter>0;
+            cfg.filterRadius = uint32(filter);
+            cfg.filterStrength = env.denoise;
+            cfg.indirectGain = env.indirect;
+            auto scale = [](Float3& rgb, float gain)
+            {
+                rgb.x *= gain; rgb.y *= gain; rgb.z *= gain;
+            };
+            scale(shot.scene.sky,env.sky);
+            for (size_t i=0; i<shot.scene.lights.size(); ++i)
+            {
+                auto& light = shot.scene.lights[i];
+                const bool sun = i==0 && shot.hasSun;
+                scale(light.radiance,sun ? env.sun : env.local);
+                if (sun) light.radius *= env.sunRadius;
+            }
         }
 #if CRY_RENDERER_VULKAN
         const Backend automatic = Backend::VulkanAuto;
@@ -1125,6 +1241,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         {
             CryLogAlways("[PathTracing] Snapshot rejected. Retaining raster.");
             m_failed = true;
+            Report(PreviewPhase::Failed);
             return nullptr;
         }
         CryLogAlways("[PathTracing] Mode %d started %ux%u, %u spp, %u bounces, %.2f EV.", m_mode, width, height, samples, bounces, cfg.exposure);
@@ -1154,6 +1271,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     {
         CryLogAlways("[PathTracing] Sampling stopped. Retaining raster.");
         m_failed = true;
+        Report(PreviewPhase::Failed);
         Retire();
         return nullptr;
     }
@@ -1161,10 +1279,18 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     {
         if (!UploadFilm(width,height,m_image.rgba.data()))
         {
+            Report(PreviewPhase::Failed);
             Retire();
             return nullptr;
         }
         CryLogAlways("[PathTracing] Display %u/%u spp", m_image.samples, samples);
+    }
+    if (gEnv->IsEditor())
+    {
+        const uint32 count = m_tracer->GetCompletedSamples();
+        if (m_image.samples == samples) Report(PreviewPhase::Complete,samples);
+        else if (count) Report(PreviewPhase::Sampling,count);
+        else Report(PreviewPhase::Building);
     }
     // Statistics are published after the last film and private queue teardown.
     // Read them once, without waiting on the render thread for GPU work.
@@ -1235,6 +1361,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         m_exposure=ptExposure;
         m_stationary=0;
         m_failed=false;
+        Report(PreviewPhase::Building);
     }
     if (m_failed) return nullptr;
     if (m_retiring)
@@ -1319,6 +1446,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             CryLogAlways("[PathTracingLive] Vulkan initialization failed (%d). Retaining raster.",
                          live->session ? live->session->Stats().device.result : -1);
             m_failed=true;
+            Report(PreviewPhase::Failed);
             return nullptr;
         }
         CryLogAlways("[PathTracingLive] Open %s, %ux%u, %u spp, %u bounces, %.2f EV, %u static triangles, %u dynamic triangles, %u poses",
@@ -1337,6 +1465,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             triangles-stats.candidateTriangles-stats.transmissiveTriangles,
             stats.candidateTriangles,stats.transmissiveTriangles,stats.parts);
         m_live = std::move(live);
+        Report(PreviewPhase::Live);
         // The camera and skeletons can have moved during compilation.
         if (asynchronous) m_live->Update(view);
     }
@@ -1345,6 +1474,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     {
         CryLogAlways("[PathTracingLive] Frame failed (%d). Retaining raster.",m_live->session->Stats().device.result);
         m_failed = true;
+        Report(PreviewPhase::Failed);
         Retire();
         return nullptr;
     };

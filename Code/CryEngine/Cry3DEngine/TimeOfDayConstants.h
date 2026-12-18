@@ -3,7 +3,7 @@
 #pragma once
 
 #include <Cry3DEngine/ITimeOfDay.h>
-#include <CryRenderer/PathTracingEnvironment.h>
+#include <CryRenderer/PathTracingPreset.h>
 
 //Environment preset settings, that are not dependent of time change
 
@@ -63,14 +63,8 @@ struct TotalIllumAdvImpl : public ITimeOfDay::TotalIllumAdv
 	void Serialize(Serialization::IArchive& ar);
 };
 
-struct SPathTracingEnvironment
+struct SPathTracingEnvironment : CryPathTracing::Preset
 {
-	enum class ESampling { Performance, Balanced, Quality, Custom };
-	ESampling sampling = ESampling::Balanced;
-	int samples = 1;
-	bool reuseGI = true;
-	bool custom = false;
-	CryPathTracing::LiveEnvironment values;
 	void Serialize(Serialization::IArchive& ar);
 	void Apply() const;
 };
@@ -90,6 +84,8 @@ struct STimeOfDayConstants : public ITimeOfDay::IConstants
 
 	virtual void Serialize(Serialization::IArchive& ar) override;
 	virtual void Reset() override;
+	virtual CryPathTracing::Preset* GetPathTracingPreset() override { return &pathTracing; }
+	virtual void ApplyPathTracingPreset() const override { pathTracing.Apply(); }
 
 	SunImpl           sun;
 	MoonImpl          moon;

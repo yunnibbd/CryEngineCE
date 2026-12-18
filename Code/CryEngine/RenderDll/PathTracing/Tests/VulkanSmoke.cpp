@@ -1,6 +1,7 @@
 // No project, window, external assets or online services. Exercise the same
 // public path tracer as the desktop renderers, including strict device checks.
 #include <CryRenderer/IPathTracer.h>
+#include <CryRenderer/PathTracingPreset.h>
 #include <CryRenderer/IRealtimePathTracer.h>
 #include <algorithm>
 #include <array>

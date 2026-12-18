@@ -213,7 +213,8 @@ enum ERenderQueryTypes
 	EFQ_GetLastD3DDebugMessage,
 	EFQ_BeginLevelSceneShaderCheck,
 	EFQ_EndLevelSceneShaderCheck,
-	EFQ_IsLevelScenePresented
+	EFQ_IsLevelScenePresented,
+	EFQ_GetPathTracingPreview
 };
 
 enum class EGraphicsPipelineType

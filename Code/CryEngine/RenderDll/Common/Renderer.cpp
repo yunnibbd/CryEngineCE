@@ -1,6 +1,9 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#ifdef CRY_RENDERER_PATH_TRACING
+#include "../XRenderD3D9/GraphicsPipeline/PathTracingStage.h"
+#endif
 
 #include <CryCore/CryCustomTypes.h>
 #include "Shadow_Renderer.h"
@@ -2477,6 +2480,12 @@ void CRenderer::EF_QueryImpl(ERenderQueryTypes eQuery, void* pInOut0, uint32 nIn
 
 	case EFQ_IsLevelScenePresented:
 		WriteQueryResult(pInOut0, nInOutSize0, gcpRendD3D->IsLevelScenePresented());
+		break;
+#endif
+
+#ifdef CRY_RENDERER_PATH_TRACING
+	case EFQ_GetPathTracingPreview:
+		WriteQueryResult(pInOut0, nInOutSize0, CPathTracingStage::QueryPreview());
 		break;
 #endif
 

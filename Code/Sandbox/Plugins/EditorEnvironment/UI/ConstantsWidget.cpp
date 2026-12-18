@@ -3,6 +3,7 @@
 #include "stdafx.h"
 #include "ConstantsWidget.h"
 #include "EnvironmentEditor.h"
+#include "PathTracingPanel.h"
 
 #include <Serialization/PropertyTreeLegacy/PropertyTreeModel.h>
 #include <Serialization/QPropertyTreeLegacy/QPropertyTreeLegacy.h>
@@ -70,7 +71,12 @@ private:
 	void ApplyState(const DynArray<char>& state)
 	{
 		ITimeOfDay::IPreset* const pPreset = m_envEditor.GetPreset();
+		if (!pPreset) return;
+		// Constants tree undo must not roll back a separate path tracing edit.
+		auto* tracing = pPreset->GetConstants().GetPathTracingPreset();
+		const auto keep = tracing ? *tracing : CryPathTracing::Preset{};
 		gEnv->pSystem->GetArchiveHost()->LoadBinaryBuffer(Serialization::SStruct(pPreset->GetConstants()), state.data(), state.size());
+		if (tracing) *tracing = keep;
 		m_pParentWnd->OnChanged();
 	}
 
@@ -91,7 +97,22 @@ CConstantsWidget::CConstantsWidget(CController& controller)
 
 	QVBoxLayout* const pLayout = new QVBoxLayout;
 	pLayout->setContentsMargins(QMargins(0, 0, 0, 0));
-	pLayout->addWidget(m_pPropertyTree);
+	pLayout->addWidget(m_pPropertyTree, 1);
+	m_pathTracing = new CPathTracingPanel([this](const CryPathTracing::Preset& settings)
+	{
+		auto& editor = m_controller.GetEditor();
+		auto* preset = editor.GetPreset();
+		if (!preset || preset != &editor.GetTimeOfDay()->GetCurrentPreset()) return;
+		auto& constants = preset->GetConstants();
+		if (auto* target = constants.GetPathTracingPreset())
+		{
+			*target = settings;
+			constants.ApplyPathTracingPreset();
+			m_pathTracing->Attach(target);
+			editor.GetAssetBeingEdited()->SetModified(true);
+		}
+	}, this);
+	pLayout->addWidget(m_pathTracing);
 	setLayout(pLayout);
 
 	connect(m_pPropertyTree, &QPropertyTreeLegacy::signalChanged, this, &CConstantsWidget::OnChanged);
@@ -165,6 +186,7 @@ void CConstantsWidget::OnAssetOpened()
 {
 	auto& editor = m_controller.GetEditor();
 	m_pPropertyTree->attach(Serialization::SStruct(editor.GetPreset()->GetConstants()));
+	m_pathTracing->Attach(editor.GetPreset()->GetConstants().GetPathTracingPreset());
 	RestoreTreeState(editor, m_pPropertyTree, "ConstantsTree");
 }
 
@@ -172,6 +194,7 @@ void CConstantsWidget::OnAssetClosed()
 {
 	SaveTreeState(m_controller.GetEditor(), m_pPropertyTree, "ConstantsTree");
 	m_pPropertyTree->detach();
+	m_pathTracing->Attach(nullptr);
 }
 
 void CConstantsWidget::OnBeginUndo()
@@ -201,6 +224,7 @@ void CConstantsWidget::OnChanged()
 	{
 		m_pPropertyTree->revert();
 		pTimeOfDay->ConstantsChanged();
+		m_pathTracing->Attach(editor.GetPreset()->GetConstants().GetPathTracingPreset());
 		editor.GetAssetBeingEdited()->SetModified(true);
 	}
 }
@@ -208,6 +232,7 @@ void CConstantsWidget::OnChanged()
 void CConstantsWidget::OnPlaybackModeChanged(PlaybackMode newMode)
 {
 	m_pPropertyTree->setEnabled(newMode == PlaybackMode::Edit);
+	m_pathTracing->setEnabled(newMode == PlaybackMode::Edit);
 }
 
 void CConstantsWidget::closeEvent(QCloseEvent* pEvent)

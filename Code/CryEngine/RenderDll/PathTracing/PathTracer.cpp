@@ -451,7 +451,7 @@ struct World
         return diffuse * irradiance * (splat(1) - fresnel) + fresnel * reflectance;
     }
 
-    V radiance(Ray r, Random &random, U limit, V &firstNormal, float &depth, V &albedo) const
+    V radiance(Ray r, Random &random, U limit, V &firstNormal, float &depth, V &albedo, float indirectGain) const
     {
         V result = {}, weight = splat(1);
         for (U bounce = 0; bounce < limit; ++bounce)
@@ -562,6 +562,7 @@ struct World
             }
             // Bound pathological glossy paths before sampling the next emitter.
             weight = min3(weight, splat(1.35f));
+            if (!bounce) weight = weight * indirectGain;
             if (bounce >= 2)
             {
                 float survive = std::clamp(peak(weight), .1f, .95f);
@@ -586,6 +587,8 @@ struct Renderer final : IPathTracer
     std::array<uint8_t, 16> adapterId{};
     VulkanStats stats;
     ComputeStats computeStats;
+    std::atomic<U> completed{0};
+    U GetCompletedSamples() const override { return completed.load(std::memory_order_relaxed); }
     ComputeStats GetComputeStats() const override
     {
         std::lock_guard<std::mutex> guard(mutex);
@@ -627,6 +630,9 @@ struct Renderer final : IPathTracer
     bool Start(Scene &&scene, const Settings &cfg) override
     {
         Cancel();
+        completed = 0;
+        if (cfg.filterRadius > 2 || !(cfg.filterStrength >= 0 && cfg.filterStrength <= 1) ||
+            !(cfg.indirectGain >= 0 && cfg.indirectGain <= 2)) return false;
         if (!cfg.width || !cfg.height || cfg.width > 4096 || cfg.height > 4096 || !cfg.samples ||
             cfg.samples > 4096 || !cfg.bounces || cfg.bounces > 24 || scene.triangles.empty() ||
             scene.triangles.size() > 12000000 || !std::isfinite(cfg.exposure) || std::abs(cfg.exposure) > 16 ||
@@ -689,6 +695,10 @@ struct Renderer final : IPathTracer
         const bool automatic = backend == Backend::Auto || backend == Backend::VulkanAuto;
         const auto publish = [&](Image&& image)
         {
+            // Progress-only notifications have no pixels. A zero count is
+            // the reset between an unsuccessful device and its fallback.
+            completed.store(image.samples, std::memory_order_relaxed);
+            if (image.samples && image.rgba.empty()) return;
             std::lock_guard<std::mutex> guard(mutex);
             ready = std::move(image);
         };
@@ -845,7 +855,7 @@ struct Renderer final : IPathTracer
                         Ray camera(c.eye, normal(c.forward + c.right * dx + c.up * dy));
                         V n = {}, base = {};
                         float z = 1.e7f;
-                        sum[id] = sum[id] + world.radiance(camera, rng, s.bounces, n, z, base);
+                        sum[id] = sum[id] + world.radiance(camera, rng, s.bounces, n, z, base, s.indirectGain);
                         albedo[id] = albedo[id] + base;
                         if (sample == 1)
                         {
@@ -869,6 +879,7 @@ struct Renderer final : IPathTracer
                 t.join();
             if (stop)
                 return;
+            completed.store(sample, std::memory_order_relaxed);
             if (sample != s.samples && (sample & (sample - 1)))
                 continue;
             Image film;
@@ -887,10 +898,11 @@ struct Renderer final : IPathTracer
                     U id = y * width + x;
                     V color = sum[id];
                     float total = 1;
-                    if (s.filterCPU && x > 1 && y > 1 && x + 2 < width && y + 2 < height)
+                    const int radius = int(s.filterRadius);
+                    if (s.filterCPU && s.filterStrength > 0 && x > 1 && y > 1 && x + 2 < width && y + 2 < height)
                     {
-                        for (int j = -2; j <= 2; j++)
-                            for (int i = -2; i <= 2; i++)
+                        for (int j = -radius; j <= radius; j++)
+                            for (int i = -radius; i <= radius; i++)
                             {
                                 if (!(i || j))
                                     continue;
@@ -908,6 +920,7 @@ struct Renderer final : IPathTracer
                                 color = color + sum[other] * w;
                             }
                     }
+                    if (s.filterStrength < 1.f) color = mix(sum[id]*total, color, s.filterStrength);
                     color = color * (gain / (total * sample));
                     auto *p = film.rgba.data() + 4 * id;
                     p[0] = encode(color.x);
@@ -929,6 +942,21 @@ void* LivePathFactory::TryCreateDevice(void*, void*, const void*, const void*, u
 std::unique_ptr<IRealtimePathTracer> LivePathFactory::Create() { return {}; }
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer() { return {}; }
 #endif
+DeviceSupport ProbePathTracingDevices()
+{
+    DeviceSupport devices;
+#ifdef CRY_PATH_TRACING_COMPUTE
+    try { devices.compute = SupportsCompute(); } catch (...) {}
+#endif
+#ifdef CRY_PATH_TRACING_DXR
+    try { devices.dxr = SupportsDXR(); } catch (...) {}
+#endif
+#ifdef CRY_PATH_TRACING_VULKAN
+    try { devices.vulkan = SupportsRayQuery(devices.nrd); } catch (...) {}
+#endif
+    return devices;
+}
+
 std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend, const uint8_t* vulkanUuid)
 {
     return std::make_unique<Renderer>(backend, vulkanUuid);

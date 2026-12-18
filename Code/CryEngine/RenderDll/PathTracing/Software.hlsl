@@ -21,6 +21,7 @@ cbuffer Params : register(b0)
     uint lightCount, seed; float exposure; uint firstRow;
     uint filterEnabled, stratify;
     uint2 cameraOffset;
+    float filterStrength, indirectGain;
 };
 StructuredBuffer<Node> tree : register(t0);
 StructuredBuffer<Primitive> primitives : register(t1);
@@ -263,6 +264,7 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
             }
         }
         weight=min(weight,1.35);
+        if (!bounce) weight*=indirectGain;
         if (bounce>=2)
         {
             float survive=clamp(max(weight.x,max(weight.y,weight.z)),.1,.95);
@@ -310,12 +312,13 @@ void Resolve(uint3 tid : SV_DispatchThreadID)
     uint id=p.x+p.y*width;
     float3 centre=accumulated[id].rgb, colour=centre;
     float total=1;
-    if (filterEnabled && p.x>1 && p.y>1 && p.x+2<width && p.y+2<height)
+    int radius=int(filterEnabled);
+    if (radius && filterStrength>0 && p.x>1 && p.y>1 && p.x+2<width && p.y+2<height)
     {
         float4 axis=guide[id];
         float3 base=baseSum[id].rgb;
-        [loop] for (int j=-2;j<=2;++j)
-        [loop] for (int i=-2;i<=2;++i)
+        [loop] for (int j=-radius;j<=radius;++j)
+        [loop] for (int i=-radius;i<=radius;++i)
         {
             if (!i && !j) continue;
             uint other=id+j*width+i;
@@ -329,6 +332,7 @@ void Resolve(uint3 tid : SV_DispatchThreadID)
             total+=w;
         }
     }
+    if (filterStrength<1) colour=lerp(centre*total,colour,filterStrength);
     float3 v=max(0,colour*(exposure/(total*sampleNumber)));
     uint3 rgb=uint3(.5+255*pow(saturate((v*(2.51*v+.03))/(v*(2.43*v+.59)+.14)),1/2.2));
     film[id]=rgb.x|(rgb.y<<8)|(rgb.z<<16)|0xff000000;

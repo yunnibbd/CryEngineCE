@@ -4,6 +4,7 @@
 
 ## 如何选择
 
+- **调节画质并保存**。新版 [环境编辑器](PathTracing_Environment.md) 可选择 GPU Compute、视口原生尺寸、底色贴图上限、静帧降噪和采样数。下表沿用当时的控制台配置和测试数据。
 - **保存高质量静帧**。在 Sandbox 的 Display Options → Path Tracing 选择 Auto，或在 GameLauncher 控制台执行 `r_PathTracing 1`。D3D 视口依次尝试 DXR、Vulkan Ray Query，Vulkan 视口交换前两项的顺序。两种硬件路径都不能完成时，尝试 GPU Compute，最后用 CPU。
 - **在本机看细节**。建议把 `r_PathTracingWidth` 设为 1280，`r_PathTracingSamples` 设为 32。等日志出现 `Display 32/32 spp` 再看。较大的图或细小金属边缘可试 64。默认采样宽度 640、16 spp 保持原值。4 或 8 spp 适合检查构图。
 - **比较设备**。`r_PathTracing 6` 强制 GPU 软件追踪，`2` 强制 CPU，`3` 强制 DXR，`4` 强制 Vulkan Ray Query。强制模式失败时保留光栅并记录失败。日志中的 Device 才是实际设备。固定 Vulkan UUID 的调用仅尝试指定设备，自动模式允许回到 CPU。

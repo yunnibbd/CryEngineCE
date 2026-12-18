@@ -303,11 +303,26 @@ void TotalIllumAdvImpl::Serialize(Serialization::IArchive& ar)
 }
 
 //////////////////////////////////////////////////////////////////////////
-SERIALIZATION_ENUM_BEGIN_NESTED(SPathTracingEnvironment, ESampling, "Live path sampling")
+SERIALIZATION_ENUM_BEGIN_NESTED(SPathTracingEnvironment, ESampling, "Path sampling")
 SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Performance, "Performance", "Performance (1 spp, independent)")
 SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Balanced,    "Balanced",    "Balanced (renderer defaults)")
 SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Quality,     "Quality",     "Quality (2 spp, ReSTIR GI)")
 SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Custom,      "Custom",      "Custom")
+SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Cinematic,   "Cinematic",   "Cinematic")
+SERIALIZATION_ENUM_END()
+
+SERIALIZATION_ENUM_BEGIN_NESTED(SPathTracingEnvironment, EDevice, "Path tracing device")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EDevice::Auto, "Auto", "Auto")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EDevice::CPU, "CPU", "CPU")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EDevice::DXR, "DXR", "DXR")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EDevice::Vulkan, "Vulkan", "Vulkan Ray Query")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EDevice::Compute, "Compute", "GPU Compute")
+SERIALIZATION_ENUM_END()
+
+SERIALIZATION_ENUM_BEGIN_NESTED(SPathTracingEnvironment, EFilter, "Software denoiser")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EFilter::Off, "Off", "Off")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EFilter::Compact, "Compact", "Edge-aware 3x3")
+SERIALIZATION_ENUM(SPathTracingEnvironment::EFilter::EdgeAware, "EdgeAware", "Edge-aware 5x5")
 SERIALIZATION_ENUM_END()
 
 void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
@@ -316,23 +331,64 @@ void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
 	if (ar.isInput() && !ar.isEdit())
 		*this = SPathTracingEnvironment{};
 	ar(sampling, "Sampling", "Sampling preset");
-	ar.doc("Vulkan Real-time only. Balanced follows the renderer (normally 1 sample with ReSTIR GI). More samples reduce noise at a higher GPU cost.");
-	if (sampling == ESampling::Custom || !ar.isEdit())
-	{
-		ar(yasli::Range(samples, 1, 4), "SamplesPerPixel", "Fresh samples per pixel");
-		ar.doc("New paths per pixel per frame. Changing this rebuilds the live snapshot.");
-		ar(reuseGI, "ReuseIndirect", "Reuse indirect paths");
-		ar.doc("Reuse indirect paths across frames and nearby pixels. Off keeps independent indirect lighting. Requires ReSTIR GI enabled in the renderer.");
-	}
+	ar(samples, "SamplesPerPixel");
+	ar(reuseGI, "ReuseIndirect");
 	ar(custom, "Custom", "Customize lighting and history");
-	ar.doc("Turn off to restore default lighting and history without losing your edits. The sampling preset remains active.");
-	if (custom || !ar.isEdit())
+	values.Visit([&](float& value, float lo, float hi, const char* name, const char*)
 	{
-		values.Visit([&](float& value, float lo, float hi, const char* name, const char* label)
-		{
-			ar(yasli::Range(value, lo, hi), name + sizeof("r_PathTracingEnv") - 1, label);
-		});
+		ar(value, name + sizeof("r_PathTracingEnv") - 1);
+		if (ar.isInput()) value = clamp_tpl(value, lo, hi);
+	});
+	ar(configured, "UsePreset");
+	ar(authored, "HasPreviewSettings");
+	ar(live, "Realtime");
+	ar(device, "Device");
+	ar(quality, "StillQuality");
+	ar(stillSamples, "StillSamples");
+	ar(width, "Width");
+	ar(textureLimit, "SoftwareTextureLimit");
+	ar(bounces, "Bounces");
+	ar(filter, "StillFilter");
+	ar(liveDenoise, "LiveDenoise");
+	ar(liveFilter, "LiveFilter");
+	if (ar.isInput())
+	{
+		authored |= configured;
+		samples = clamp_tpl(samples, 1, 4);
+		width = width == 0 ? 0 : clamp_tpl(width, 64, 4096);
+		textureLimit = TextureLimit(textureLimit);
+		stillSamples = clamp_tpl(stillSamples, 1, 4096);
+		bounces = clamp_tpl(bounces, 1, 24);
+		liveFilter = clamp_tpl(liveFilter, 0, 2);
 	}
+}
+
+namespace
+{
+// Restore the user's previous console settings when leaving an authored
+// preset. An explicit console edit made in the meantime wins on release.
+struct SPreviewOverride
+{
+	int previous = 0, installed = 0;
+	bool bound = false;
+
+	void Set(const char* name, bool enable, int value)
+	{
+		if (!enable && !bound) return;
+		ICVar* var = gEnv->pConsole->GetCVar(name);
+		if (!var) return;
+		const int current = var->GetIVal();
+		if (enable)
+		{
+			if (!bound || current != installed) previous = current;
+			if (current != value) var->Set(value);
+			installed = var->GetIVal();
+		}
+		else if (current == installed && current != previous)
+			var->Set(previous);
+		bound = enable;
+	}
+};
 }
 
 void SPathTracingEnvironment::Apply() const
@@ -343,10 +399,12 @@ void SPathTracingEnvironment::Apply() const
 	// sample count and the global GI switch remains authoritative.
 	int count = 0;
 	bool reuse = true;
-	switch (sampling)
+	const bool useEnvironment = configured || !authored;
+	switch (useEnvironment ? sampling : ESampling::Balanced)
 	{
 	case ESampling::Performance: count = 1; reuse = false; break;
 	case ESampling::Quality:     count = 2; break;
+	case ESampling::Cinematic:   count = 4; break;
 	case ESampling::Custom:      count = clamp_tpl(samples, 1, 4); reuse = reuseGI; break;
 	default: break;
 	}
@@ -354,12 +412,24 @@ void SPathTracingEnvironment::Apply() const
 		var->Set(count);
 	if (ICVar* var = gEnv->pConsole->GetCVar("r_PathTracingEnvReuse"))
 		var->Set(reuse ? 1 : 0);
-	auto active = custom ? values : CryPathTracing::LiveEnvironment{};
+	auto active = useEnvironment && custom ? values : CryPathTracing::LiveEnvironment{};
 	active.Visit([](float& value, float lo, float hi, const char* name, const char*)
 	{
 		if (ICVar* var = gEnv->pConsole->GetCVar(name))
 			var->Set(clamp_tpl(value, lo, hi));
 	});
+	// One active time-of-day preset per engine. Only bind the controls for
+	// the selected integrator. Loading an environment cannot start a preview.
+	static SPreviewOverride widthVar, samplesVar, bounceVar, filterVar, textureVar, liveVar, algorithmVar, modeVar;
+	widthVar.Set("r_PathTracingWidth", configured, width);
+	bounceVar.Set("r_PathTracingBounces", configured, bounces);
+	samplesVar.Set("r_PathTracingSamples", configured && !live, StillSamples());
+	filterVar.Set("r_PathTracingStillFilter", configured && !live, int(filter));
+	textureVar.Set("r_PathTracingSoftwareTextureLimit", configured && !live, TextureLimit(textureLimit));
+	liveVar.Set("r_PathTracingDenoise", configured && live, liveDenoise ? 1 : 0);
+	algorithmVar.Set("r_PathTracingDenoiser", configured && live, liveFilter);
+	if (ICVar* mode = gEnv->pConsole->GetCVar("r_PathTracing"))
+		modeVar.Set("r_PathTracing", configured && gEnv->IsEditor() && mode->GetIVal() != 0, Mode());
 }
 
 STimeOfDayConstants::STimeOfDayConstants()
@@ -392,7 +462,9 @@ void STimeOfDayConstants::Serialize(Serialization::IArchive& ar)
 	ar(totalIlluminationAdvanced, "TotalIlluminationAdv", "Total Illumination Advanced");
 	// Existing .env files have no such block. Reloading an older file into
 	// an already edited preset must not carry the previous overrides across.
-	if (!ar(pathTracing, "RealtimePathTracing", "Real-time Path Tracing") && ar.isInput() && !ar.isEdit())
+	// The editor uses its own capability-aware controls. Keep the original
+	// key for XML and binary undo snapshots, including inactive fields.
+	if (!ar.isEdit() && !ar(pathTracing, "RealtimePathTracing") && ar.isInput())
 		pathTracing = {};
 }
 

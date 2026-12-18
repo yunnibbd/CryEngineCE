@@ -26,8 +26,9 @@ struct alignas(16) Params
     GpuData::Constants view;
     U filter, stratify;
     CameraOffset offset;
+    float strength, indirect;
 };
-static_assert(sizeof(Params) == 112);
+static_assert(sizeof(Params) == 128);
 
 void Check(HRESULT hr)
 {
@@ -203,7 +204,8 @@ struct Compute
     void Trace(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                const std::function<void(Image&&)>& publish, ComputeStats& stats)
     {
-        Params c{GpuData::MakeConstants(scene,s),U(s.filterCPU),U(s.stratifySoftwareCamera),{}};
+        Params c{GpuData::MakeConstants(scene,s),s.filterCPU ? s.filterRadius : 0u,
+                 U(s.stratifySoftwareCamera),{},s.filterStrength,s.indirectGain};
         const bool timer = Query(D3D11_QUERY_TIMESTAMP_DISJOINT,disjoint) &&
                            Query(D3D11_QUERY_TIMESTAMP,begin) && Query(D3D11_QUERY_TIMESTAMP,end);
         if (timer)
@@ -214,7 +216,7 @@ struct Compute
         // Short dispatches and bounded in-flight work let the interactive
         // renderer keep drawing and stop between tiles even on a slow device.
         const U rows = std::max(1u, 32768u/(s.width*8))*8;
-        U queued = 0;
+        U queued = 0, reported = 0;
         for (c.view.pass=1; c.view.pass<=s.samples && !stop; ++c.view.pass)
         {
             c.offset = CameraPoint(c.view.pass-1);
@@ -231,6 +233,14 @@ struct Compute
                     ctx->Flush();
                     BOOL complete = FALSE;
                     if (!Wait(event.Get(),complete,stop)) return;
+                    // Only count rows behind the completed fence. Partial
+                    // images never enter the display queue.
+                    const U finished = c.view.pass - U(y+rows<s.height);
+                    if (finished>reported && finished<s.samples)
+                    {
+                        publish({finished, {}});
+                        reported = finished;
+                    }
                     queued = 0;
                 }
             }
@@ -248,6 +258,7 @@ struct Compute
             std::memcpy(image.rgba.data(),map.pData,image.rgba.size());
             ctx->Unmap(readback.Get(),0);
             queued = 0;
+            reported = c.view.pass;
             if (!stop) publish(std::move(image));
         }
         if (timer && !stop)
@@ -267,6 +278,13 @@ struct Compute
     }
 };
 } // namespace
+
+bool SupportsCompute()
+{
+    Compute gpu;
+    ComputeStats stats;
+    return gpu.Open(stats);
+}
 
 bool RenderCompute(const Scene& scene, const Settings& s, const std::vector<ComputeNode>& nodes,
                    const std::vector<SoftwareFace>& primitives, const std::atomic<bool>& stop,

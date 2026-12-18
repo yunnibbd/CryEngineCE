@@ -1,5 +1,8 @@
 #pragma once
 #include <CryRenderer/IPathTracer.h>
+#include <CryRenderer/PathTracingPreset.h>
+#include <array>
+#include <chrono>
 #if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
 #include <CryRenderer/IRealtimePathTracer.h>
 #endif
@@ -17,12 +20,14 @@ class CPathTracingStage
 public:
     static void RegisterCVars();
     static void InvalidateLevel();
+    static CryPathTracing::PreviewStatus QueryPreview();
     CTexture* Execute(CRenderView& view, bool submitOnly = false);
     bool CanSubmitShared() const;
     bool SubmitShared(CRenderView& view);
     CTexture* ResolveShared();
 
 private:
+    void Report(CryPathTracing::PreviewPhase phase, uint32 completed = 0);
     bool Retire();
     bool UploadFilm(uint32 width, uint32 height, const uint8* pixels);
     CTexture* ExecuteLive(CRenderView&, const CCamera&, uint32 width, uint32 height, bool submitOnly);
@@ -40,5 +45,9 @@ private:
     uint32 m_width = 0, m_height = 0, m_samples = 0, m_bounces = 0;
     int m_mode = 0, m_refresh = 0, m_exposure = 0;
     uint32 m_level = 0, m_stationary = 0;
+    std::array<float, 9> m_stillControls{};
+    CryPathTracing::PreviewStatus m_status;
+    uint32 m_firstSample = 0;
+    std::chrono::steady_clock::time_point m_firstSampleTime;
     bool m_failed = false, m_retiring = false, m_reported = false;
 };

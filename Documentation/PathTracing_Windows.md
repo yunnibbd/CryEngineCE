@@ -2,6 +2,8 @@
 
 ## 入口
 
+需要在 Sandbox 中调节采样、预览进度和保存设置时，打开 [Environment Editor → Constants → Path Tracing](PathTracing_Environment.md)。预览开关只对本次会话有效。
+
 在 Win64 的标准 D3D11、D3D12 或 Vulkan 主视口打开一个关卡。Sandbox 的视口工具栏提供 **Display Options → Path Tracing**。Sandbox 和 GameLauncher 的控制台也支持下表命令。切换时无需重启或更换显示驱动。
 
 | 命令 | 效果 |
