@@ -1,5 +1,7 @@
 # Vulkan 实时路径追踪中的 NRD
 
+以下为初次接入版本的使用说明与测量数据。后续的 [REBLUR 静止轮廓、木材细节和后台切换](PathTracing_Reblur.md) 改用异步创建管线，记录了同一会话的首次和再次切换耗时。控制台命令及默认选项保持不变。
+
 本轮在 `codex/character-runtime` 的 `bf0dcef2` 基础上开发。内置降噪保留为默认选项。NVIDIA [NRD 4.18.0](https://github.com/NVIDIA-RTX/NRD/releases/tag/v4.18.0) 的 REBLUR 和 RELAX 只在 Win64 的实时 Vulkan 路径上按需创建。GameSDK 初始仍为光栅模式。无需更换项目、保存关卡或重新烘焙。
 
 ## 使用

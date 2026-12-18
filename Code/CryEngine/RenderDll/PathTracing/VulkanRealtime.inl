@@ -20,7 +20,31 @@ class LiveSession final : public IRealtimePathTracer
 
     Gpu gpu;
 #ifdef CRY_PATH_TRACING_NRD
-    std::unique_ptr<VulkanNrd> nrdPass;
+    struct FilterCache
+    {
+        std::unique_ptr<VulkanNrd> pass;
+        std::atomic<bool> cancel{false};
+        std::future<void> build;
+
+        ~FilterCache()
+        {
+            // A session can be retired during shader compilation. The private
+            // device and filter must outlive the last driver call.
+            cancel.store(true,std::memory_order_relaxed);
+            if (build.valid()) build.wait();
+        }
+    };
+    FilterCache filters[2];
+    VulkanNrd* nrdPass = nullptr;
+
+    void DeactivateFilter()
+    {
+        if (!nrdPass) return;
+        nrdPass->ReleaseImages();
+        nrdPass = nullptr;
+        environmentChanged = true;
+    }
+
     U nrdSpecialization = 0;
 #endif
     LiveStats stats;
@@ -551,34 +575,63 @@ class LiveSession final : public IRealtimePathTracer
         pending = true;
     }
 
+    DenoiserStatus SelectDenoiser(LiveDenoiser mode, bool background)
+    {
+        if (!active || pending) return DenoiserStatus::Unavailable;
+#ifdef CRY_PATH_TRACING_NRD
+        if (nrdPass && mode==nrdPass->mode) return DenoiserStatus::Ready;
+        if (mode==LiveDenoiser::Reblur || mode==LiveDenoiser::Relax)
+        {
+            auto& slot = filters[mode==LiveDenoiser::Reblur ? 0 : 1];
+            try
+            {
+                if (!slot.pass)
+                {
+                    slot.pass = std::make_unique<VulkanNrd>(gpu,mode);
+                    slot.pass->Open(settings);
+                    auto compile = [&slot, options=nrdSpecialization, background]()
+                    {
+                        slot.pass->BuildPipelines(options,slot.cancel,background);
+                    };
+                    if (background)
+                        slot.build = std::async(std::launch::async,compile);
+                    else
+                        compile();
+                }
+                if (slot.build.valid())
+                {
+                    if (background && slot.build.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
+                        return DenoiserStatus::Preparing;
+                    slot.build.get();
+                }
+                // FinishFrame has retired the last compute submission. Share
+                // the texture budget, never an old history, between modes.
+                DeactivateFilter();
+                slot.pass->Activate();
+                nrdPass = slot.pass.get();
+                environmentChanged = true;
+                return DenoiserStatus::Ready;
+            }
+            catch (VkResult e) { stats.device.result = e; }
+            catch (...) { stats.device.result = VK_ERROR_UNKNOWN; }
+            slot.pass.reset();
+        }
+        DeactivateFilter();
+#endif
+        return mode==LiveDenoiser::BuiltIn ? DenoiserStatus::Ready : DenoiserStatus::Unavailable;
+    }
+
 public:
     const LiveStats& Stats() const override { return stats; }
 
     bool SetDenoiser(LiveDenoiser mode) override
     {
-        if (!active || pending) return false;
-#ifdef CRY_PATH_TRACING_NRD
-        if (nrdPass && mode==nrdPass->mode) return true;
-        if (nrdPass)
-        {
-            nrdPass.reset();
-            environmentChanged = true;
-        }
-        if (mode==LiveDenoiser::Reblur || mode==LiveDenoiser::Relax)
-        {
-            try
-            {
-                auto candidate = std::make_unique<VulkanNrd>(gpu,mode);
-                candidate->Open(settings,nrdSpecialization);
-                nrdPass = std::move(candidate);
-                environmentChanged = true;
-                return true;
-            }
-            catch (VkResult e) { stats.device.result = e; }
-            catch (...) { stats.device.result = VK_ERROR_UNKNOWN; }
-        }
-#endif
-        return mode==LiveDenoiser::BuiltIn;
+        return SelectDenoiser(mode,false)==DenoiserStatus::Ready;
+    }
+
+    DenoiserStatus RequestDenoiser(LiveDenoiser mode) override
+    {
+        return SelectDenoiser(mode,true);
     }
 
     void SetEnvironment(const LiveEnvironment& values) override

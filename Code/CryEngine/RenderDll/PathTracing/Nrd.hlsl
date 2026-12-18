@@ -77,6 +77,10 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     float3 f0 = lerp(mat.specular.xxx,first.albedo,mat.metal);
     float3 dc, sc;
     NRD_MaterialFactors(normal,-ray,first.albedo*(1.-mat.metal),f0,rough,dc,sc);
+    // The default demodulation floor can exceed the reflectance of very
+    // dark texels. Retain a small positive floor for almost-black samples.
+    if (!(view.flags & relaxFlag))
+        dc = max(.005, dc-.015);
     diffuse /= count*dc;
     specular /= count*sc;
     CameraData old = previous[0];
@@ -110,6 +114,10 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
 // NRD estimates radiance per surface. Resolve subpixel silhouette coverage
 // after remodulation. Do not filter the same lighting again with Resolve.
 groupshared float4 nrdTile[100];
+// RGB stores the diffuse material factor. A stationary background pixel
+// next to a moving silhouette must use the moving reconstruction too.
+groupshared float4 nrdSurface[100];
+groupshared float3 nrdSample[100];
 [numthreads(8,8,1)]
 void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane:SV_GroupIndex)
 {
@@ -138,6 +146,13 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             if (all(isfinite(c))) colour = max(c,0);
         }
         nrdTile[i] = float4(colour,direct.w);
+        if (!(view.flags & relaxFlag))
+        {
+            uint4 factors = asuint(guide[id]);
+            float2 v = f16tof32(uint2(factors.w & 65535, factors.w >> 16));
+            nrdSurface[i] = float4(f16tof32(factors.rgb & 65535), dot(v,v));
+            nrdSample[i] = raw.rgb;
+        }
     }
     GroupMemoryBarrierWithGroupSync();
     if (any(tid.xy>=extent)) return;
@@ -147,8 +162,22 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
     float2 mv = f16tof32(uint2(packed&65535,packed>>16));
     float4 signal = nrdTile[centre];
     float4 lo = signal, hi = signal;
-    const bool still = (view.flags&8) && dot(mv,mv)<.0025;
+    bool still = (view.flags&8) && dot(mv,mv)<.0025;
+    bool reblur = !(view.flags & relaxFlag);
+    if (reblur && still)
+    {
+        float speed = 0;
+        [unroll] for (int y=-1; y<=1; ++y)
+            [unroll] for (int x=-1; x<=1; ++x)
+                speed = max(speed,nrdSurface[centre+x+10*y].w);
+        still = speed < .0025;
+    }
+    float3 base = 0;
+    if (reblur) base = nrdSurface[centre].rgb;
+    float3 illumination = 0, strongest = 0;
+    float support = 0;
     float2 phase = jitterFor(view.frame);
+    bool rawValid = noisy[pixel].w>=0;
     float3 reconstruction = 0;
     float mass = 0;
     [unroll] for (int dy=-1; dy<=1; ++dy)
@@ -159,17 +188,57 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             // At rest use a narrower, depth-aware footprint. The 16-frame
             // sequence then integrates silhouette coverage without a halo.
             float2 delta = float2(dx,dy)+(still ? 0 : phase);
-            float weight = exp2(-(still ? 3.8 : 2.9)*dot(delta,delta));
+            float weight = exp2(-(still ? (reblur ? 5.5 : 3.8) : 2.9)*dot(delta,delta));
             if (still && abs(tap.w-signal.w)>.015*signal.w) weight = 0;
             weight /= 1.+.5*luma(tap.rgb)*view.exposure;
             reconstruction += weight*tap.rgb;
             mass += weight;
+            // Estimate local irradiance from the original samples. Respect
+            // depth and material boundaries, then reapply the centre texture.
+            if (reblur && signal.w<skyZ && rawValid)
+            {
+                uint t = centre+dx+10*dy;
+                float3 other = nrdSurface[t].rgb;
+                float3 dv = base-other;
+                float w = saturate(1.-abs(tap.w-signal.w)/max(.001,.012*signal.w))/(1.+32.*dot(dv,dv));
+                float3 incident = nrdSample[t]*clamp((.028+base)/(.028+other),.55,1.85)*w;
+                illumination += incident;
+                strongest = max(strongest,incident);
+                support += w;
+            }
             lo = min(lo,tap);
             hi = max(hi,tap);
         }
     float3 rgb = reconstruction/max(mass,1.e-8);
+    if (reblur && support>3.)
+    {
+        float3 rest = max(illumination-strongest,0);
+        float3 estimate = (rest+min(strongest,1.15*rest+.065))/support;
+        float3 bound = .055+rgb*.65;
+        float directFraction = saturate(luma(motion[pixel].rgb)/max(.001,luma(signal.rgb)));
+        float confidence = smoothstep(4.,8.,support)*previous[0].filter.w*(1.-directFraction);
+        confidence *= 1.-smoothstep(.01,.03,(hi.w-lo.w)/max(signal.w,.001));
+        rgb = lerp(rgb,clamp(estimate,rgb-bound,rgb+bound),confidence*(still ? .72 : .29));
+    }
     float age = 0;
-    if (!(view.flags & 1))
+    if (reblur && still && !(view.flags & 1))
+    {
+        // Reuse the exact same pixel, never a fractional reprojected tap.
+        // Retain both sides of an edge across primary-ray jitter. Moving
+        // neighbours, a camera cut or a newly visible layer break the chain.
+        History h = history[stride-cur+pixel];
+        if (h.depth>=lo.w*.985 && h.depth<=hi.w*1.015)
+        {
+            age = min(h.rgbCount.w,previous[0].filter.x);
+            float3 interval = .012+.12*(hi.rgb-lo.rgb);
+            float3 last = clamp(h.rgbCount.rgb,lo.rgb-interval,hi.rgb+interval);
+            // The subpixel sequence covers the pixel uniformly. Weight by a
+            // shallow tent to keep the centre from blurring at depth breaks.
+            float footprint = 1.-.75*dot(phase,phase);
+            rgb = lerp(last,rgb,footprint/(footprint+.875*age));
+        }
+    }
+    else if (!(view.flags & 1))
     {
         float2 p = float2(tid.xy)+mv;
         int2 at = int2(floor(p));

@@ -76,6 +76,7 @@ struct SLivePathState
     Vec3 submittedEye = Vec3(ZERO);
     int submittedFilter = 0;
     int requestedDenoiser = -1;
+    bool preparingDenoiser = false;
 
     bool Complete(const uint8*& pixels)
     {
@@ -942,10 +943,17 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
                       PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
         const int choice = ptDenoise ? ptDenoiser : 0;
-        if (choice != m_live->requestedDenoiser)
+        if (m_live->preparingDenoiser || choice != m_live->requestedDenoiser)
         {
+            const bool changed = choice != m_live->requestedDenoiser;
             m_live->requestedDenoiser = choice;
-            if (m_live->session->SetDenoiser(static_cast<LiveDenoiser>(choice)))
+            const auto status = m_live->session->RequestDenoiser(static_cast<LiveDenoiser>(choice));
+            m_live->preparingDenoiser = status == DenoiserStatus::Preparing;
+            if (m_live->preparingDenoiser)
+            {
+                if (changed) CryLogAlways("[PathTracingLive] Preparing %s in background",choice == 1 ? "NRD REBLUR" : "NRD RELAX");
+            }
+            else if (status == DenoiserStatus::Ready)
                 CryLogAlways("[PathTracingLive] Denoiser %s", choice == 1 ? "NRD REBLUR" : choice == 2 ? "NRD RELAX" : "built-in");
             else
                 CryLogAlways("[PathTracingLive] Denoiser %d unavailable. Using built-in filter.",choice);

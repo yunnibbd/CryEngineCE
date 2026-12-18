@@ -336,6 +336,41 @@ int main(int argc, char** argv)
         std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
 #ifdef CRY_TEST_NRD
+    // A cancelled request may finish compiling, but must never select itself.
+    // Re-selecting a compiled mode must not launch another background build.
+    {
+        Scene room = Room();
+        LiveGeometry geo;
+        geo.staticTriangles = U(room.triangles.size());
+        auto live = CreateRealtimePathTracer();
+        if (!live->Open(room,geo,{161,93,1,4,19},uuid)) return 70;
+        auto draw = [&] { return live->RenderMapped(room.camera,{},true)!=nullptr; };
+        if (!draw()) return 71;
+        const U resets = live->Stats().resets;
+        auto state = live->RequestDenoiser(LiveDenoiser::Reblur);
+        if (state==DenoiserStatus::Preparing)
+        {
+            if (live->RequestDenoiser(LiveDenoiser::BuiltIn)!=DenoiserStatus::Ready ||
+                !draw() || live->Stats().resets!=resets) return 72;
+        }
+        const auto timeout = Clock::now()+std::chrono::seconds(15);
+        while (state==DenoiserStatus::Preparing)
+        {
+            if (Clock::now()>timeout || !draw() || live->Stats().resets!=resets) return 73;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            state = live->RequestDenoiser(LiveDenoiser::Reblur);
+        }
+        if (state!=DenoiserStatus::Ready || !draw() || live->Stats().resets!=resets+1) return 74;
+        for (U i=0; i<4; ++i)
+        {
+            const auto next = (i&1) ? LiveDenoiser::Reblur : LiveDenoiser::BuiltIn;
+            if (live->RequestDenoiser(next)!=DenoiserStatus::Ready || !draw() ||
+                live->Stats().resets!=resets+i+2 || live->Stats().builds!=1) return 75;
+        }
+        if (live->RequestDenoiser(LiveDenoiser::Relax)==DenoiserStatus::Unavailable) return 76;
+        live.reset(); // retire a device with a possible compile in progress
+        std::fprintf(stderr,"PASS background NRD, superseded request, warm reuse, history reset, teardown\n");
+    }
     // Exercise the production SPIR-V and both SDK histories in one session.
     // Neither a camera cut nor changing the denoiser may rebuild the BLAS.
     for (U spp : {1u,4u})

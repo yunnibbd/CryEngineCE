@@ -27,6 +27,7 @@ struct LiveGeometry
     bool hasSun = false; // the first area light represents the solar disk
 };
 enum class LiveDenoiser : uint32_t { BuiltIn, Reblur, Relax };
+enum class DenoiserStatus { Ready, Preparing, Unavailable };
 
 struct LiveStats
 {
@@ -87,6 +88,12 @@ struct IRealtimePathTracer
     }
     virtual bool Render(const Camera&, const std::vector<Float4>& palette, bool denoise, Image&) = 0;
     virtual const LiveStats& Stats() const = 0;
+    // Poll between frames with the latest choice. Preparing keeps the
+    // current filter active. SetDenoiser remains synchronous for offline use.
+    virtual DenoiserStatus RequestDenoiser(LiveDenoiser mode)
+    {
+        return SetDenoiser(mode) ? DenoiserStatus::Ready : DenoiserStatus::Unavailable;
+    }
 };
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer();
 }

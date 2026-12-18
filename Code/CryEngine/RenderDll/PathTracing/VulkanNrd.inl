@@ -234,8 +234,6 @@ class VulkanNrd final
         g.vkUpdateDescriptorSets(device,1,&write,0,nullptr);
         writes.resize(std::max(7u,reads+stores));
         imageInfo.resize(writes.size());
-        for (U i=0; i<7; ++i) BindImage(i,io,i,i<5 ? Store : Sample,images[i]);
-        g.vkUpdateDescriptorSets(device,7,writes.data(),0,nullptr);
     }
 
     static void CameraMatrices(const GpuData::Constants& c, float* view, float* projection)
@@ -293,16 +291,11 @@ public:
         if (constants.mapped) g.vkUnmapMemory(device,constants.memory);
         if (constants.handle) g.vkDestroyBuffer(device,constants.handle,nullptr);
         if (constants.memory) g.vkFreeMemory(device,constants.memory,nullptr);
-        for (auto& image : images)
-        {
-            if (image.view) vkDestroyImageView(device,image.view,nullptr);
-            if (image.image) vkDestroyImage(device,image.image,nullptr);
-            if (image.memory) g.vkFreeMemory(device,image.memory,nullptr);
-        }
+        ReleaseImages();
         if (instance) nrd::DestroyInstance(*instance);
     }
 
-    void Open(const Settings& cfg, U specialization)
+    void Open(const Settings& cfg)
     {
         Require(g.nrdAdapter && g.core.maxPerStageDescriptorStorageImages>=5);
 #define NRD_LOAD(name) name = reinterpret_cast<PFN_##name>(g.vkGetDeviceProcAddr(device,#name)); Require(name!=nullptr);
@@ -334,6 +327,62 @@ public:
             Verify(nrd::SetDenoiserSettings(*instance,Id,&settings));
         }
         const auto& desc = *nrd::GetInstanceDesc(*instance);
+        SetupDescriptors(desc);
+        pipelines.resize(desc.pipelinesNum);
+    }
+
+    // Pipeline creation uses device functions only. No use of the live command
+    // pool, queue, per-frame descriptor sets or mapped memory on this worker.
+    void BuildPipelines(U specialization, const std::atomic<bool>& cancel, bool background)
+    {
+        const auto& desc = *nrd::GetInstanceDesc(*instance);
+        std::atomic<U> next{0};
+        auto compile = [&]()
+        {
+            while (!cancel.load(std::memory_order_relaxed))
+            {
+                const U i = next.fetch_add(1,std::memory_order_relaxed);
+                if (i>=desc.pipelinesNum+2) break;
+                if (i==0)
+                    g.CreateKernel(g_PathTracingNrdTrace,sizeof(g_PathTracingNrdTrace),"NrdTrace",bridgeLayout,trace,&specialization);
+                else if (i==1)
+                    g.CreateKernel(g_PathTracingNrdCompose,sizeof(g_PathTracingNrdCompose),"NrdCompose",bridgeLayout,composite);
+                else
+                {
+                    const auto& cs = desc.pipelines[i-2].computeShaderSPIRV;
+                    g.CreateKernel(cs.bytecode,cs.size,desc.shaderEntryPoint,sdkLayout,pipelines[i-2]);
+                }
+            }
+        };
+        // Limit driver compilation to two workers on larger CPUs. Writes target
+        // distinct slots in a pre-sized array. No pipeline cache is shared.
+        std::future<void> helper;
+        if (background && std::thread::hardware_concurrency()>4)
+        {
+            try { helper = std::async(std::launch::async,compile); }
+            catch (const std::system_error&) {} // The caller can drain the work alone.
+        }
+        compile();
+        if (helper.valid()) helper.get();
+    }
+
+    // Keep compiled pipelines for this device. Only the active mode needs
+    // full-size textures. Switching away discards every history surface.
+    void ReleaseImages()
+    {
+        for (auto& image : images)
+        {
+            if (image.view) vkDestroyImageView(device,image.view,nullptr);
+            if (image.image) vkDestroyImage(device,image.image,nullptr);
+            if (image.memory) g.vkFreeMemory(device,image.memory,nullptr);
+        }
+        images.clear();
+        initialized = false;
+    }
+
+    void Activate()
+    {
+        const auto& desc = *nrd::GetInstanceDesc(*instance);
         for (U i=0; i<7; ++i) AddImage(i==2 ? VK_FORMAT_R32_SFLOAT : VK_FORMAT_R16G16B16A16_SFLOAT,1);
         const auto addPool = [&](const nrd::TextureDesc* list, U count)
         {
@@ -343,15 +392,8 @@ public:
         };
         permanent = addPool(desc.permanentPool,desc.permanentPoolSize);
         transient = addPool(desc.transientPool,desc.transientPoolSize);
-        SetupDescriptors(desc);
-        g.CreateKernel(g_PathTracingNrdTrace,sizeof(g_PathTracingNrdTrace),"NrdTrace",bridgeLayout,trace,&specialization);
-        g.CreateKernel(g_PathTracingNrdCompose,sizeof(g_PathTracingNrdCompose),"NrdCompose",bridgeLayout,composite);
-        pipelines.resize(desc.pipelinesNum);
-        for (U i=0; i<desc.pipelinesNum; ++i)
-        {
-            const auto& cs = desc.pipelines[i].computeShaderSPIRV;
-            g.CreateKernel(cs.bytecode,cs.size,desc.shaderEntryPoint,sdkLayout,pipelines[i]);
-        }
+        for (U i=0; i<7; ++i) BindImage(i,io,i,i<5 ? Store : Sample,images[i]);
+        g.vkUpdateDescriptorSets(device,7,writes.data(),0,nullptr);
     }
 
     void Trace(const LiveConstants& k)

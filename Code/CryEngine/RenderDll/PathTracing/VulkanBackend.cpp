@@ -7,6 +7,8 @@
 #include "PathTracingResolve.h"
 #include "PathTracingDetail.h"
 #ifdef CRY_PATH_TRACING_NRD
+#include <future>
+#include <thread>
 #include <NRD.h>
 #include "PathTracingNrdTrace.h"
 #include "PathTracingNrdCompose.h"
