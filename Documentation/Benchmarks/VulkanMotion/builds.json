@@ -1,0 +1,366 @@
+{
+  "baseCommit": "00dc4bc6",
+  "testlevel": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+  "production": "3d280774437f1e137ee33c7652837b66f2e72c9ca974523fa6411fd12452643d",
+  "baseline": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+  "shader": {
+    "Skin": "925fb753e8232bf15fb5295994b96b38bc76ca53b2e88619e6821f05db6abee8",
+    "LiveTrace": "95c330dfc3b95409fe4301474fb8673c5bafd0e7400c89c85256bc55d5268bf5",
+    "LiveSpatial": "628035e62a41da2adf210337b0c84f7d7c764ac2263d71a05dcd780d84114627",
+    "Resolve": "d6705759b10a6da578fdc264545e961defd49fe9a06645ca16d66c9675cbd3f5",
+    "Detail": "dd286e1d469ae554e74e14527660894e463060b44b50965e868d4a6417c15158",
+    "NrdTrace": "9caf970e53f53872fce46240a34001ddc9a8106f6861367fc4f64e7e84cfc921",
+    "NrdSpatial": "fb8607c90e4628715cb7e1b24777f8960f87d4949a661dcb90ce8939648f2903",
+    "NrdCompose": "e3fafa746945ac044d36edefd968a1b7ece9b6eef0e73c0cd94980c73cf2e237"
+  },
+  "runs": {
+    "01base": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/clock.zip",
+        "ebe8a5d168816f40a7c76f578e83b385b95d7b7f081f18664fa7bdef898b2912"
+      ]
+    },
+    "02prior": {
+      "launcherExit": 0,
+      "renderer": "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615",
+      "archive": [
+        "gi01/v5qa.zip",
+        "748502a3df48b4fd27fdd20e7cccc58ab74c30fb674ecc37eceba13676a380b6"
+      ],
+      "plugin": [
+        "motion01/clock.zip",
+        "ebe8a5d168816f40a7c76f578e83b385b95d7b7f081f18664fa7bdef898b2912"
+      ]
+    },
+    "03prior": {
+      "launcherExit": 0,
+      "renderer": "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615",
+      "archive": [
+        "gi01/v5qa.zip",
+        "748502a3df48b4fd27fdd20e7cccc58ab74c30fb674ecc37eceba13676a380b6"
+      ],
+      "plugin": [
+        "motion01/clock.zip",
+        "ebe8a5d168816f40a7c76f578e83b385b95d7b7f081f18664fa7bdef898b2912"
+      ]
+    },
+    "04base": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/clock.zip",
+        "ebe8a5d168816f40a7c76f578e83b385b95d7b7f081f18664fa7bdef898b2912"
+      ]
+    },
+    "05fast": {
+      "launcherExit": 0,
+      "renderer": "1fe1e550567fea2474dd4a43dd1b78f915e09b3a6fa9ec2b0d15465ceb72daca",
+      "archive": [
+        "motion01/a1.zip",
+        "aaa52a98fae8ce1fa0a8adbea6173984896cf8c257366b4bbd79cfd859dc43da"
+      ],
+      "plugin": [
+        "motion01/clock.zip",
+        "ebe8a5d168816f40a7c76f578e83b385b95d7b7f081f18664fa7bdef898b2912"
+      ]
+    },
+    "06full": {
+      "launcherExit": 0,
+      "renderer": "1fe1e550567fea2474dd4a43dd1b78f915e09b3a6fa9ec2b0d15465ceb72daca",
+      "archive": [
+        "motion01/a1.zip",
+        "aaa52a98fae8ce1fa0a8adbea6173984896cf8c257366b4bbd79cfd859dc43da"
+      ],
+      "plugin": [
+        "motion01/clock.zip",
+        "ebe8a5d168816f40a7c76f578e83b385b95d7b7f081f18664fa7bdef898b2912"
+      ]
+    },
+    "07base": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "08prior": {
+      "launcherExit": 0,
+      "renderer": "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615",
+      "archive": [
+        "gi01/v5qa.zip",
+        "748502a3df48b4fd27fdd20e7cccc58ab74c30fb674ecc37eceba13676a380b6"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "09new": {
+      "launcherExit": 0,
+      "renderer": "3b92b1c0b4431184938cc56b1b27dce94c21ac7cdee3faad2f2181177cb7d1cc",
+      "archive": [
+        "motion01/a2.zip",
+        "046d7edb23209dbc41e13b24384f1815f4a12e011eeeb08ea5fbe66c8f532b03"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "10under": {
+      "launcherExit": 0,
+      "renderer": "3b92b1c0b4431184938cc56b1b27dce94c21ac7cdee3faad2f2181177cb7d1cc",
+      "archive": [
+        "motion01/a2.zip",
+        "046d7edb23209dbc41e13b24384f1815f4a12e011eeeb08ea5fbe66c8f532b03"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "11toggle": {
+      "launcherExit": 0,
+      "renderer": "3b92b1c0b4431184938cc56b1b27dce94c21ac7cdee3faad2f2181177cb7d1cc",
+      "archive": [
+        "motion01/a2.zip",
+        "046d7edb23209dbc41e13b24384f1815f4a12e011eeeb08ea5fbe66c8f532b03"
+      ],
+      "plugin": [
+        "motion01/switch.zip",
+        "bfc11396e44331efa92f8446b168dd43b7f3bddbac65dfd52053f5c7a1b284ae"
+      ]
+    },
+    "12image": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/images.zip",
+        "ffeb34015b3e74dff9df137282c32c6518001c05f333c8a357895b65f532b88e"
+      ]
+    },
+    "13image": {
+      "launcherExit": 0,
+      "renderer": "3b92b1c0b4431184938cc56b1b27dce94c21ac7cdee3faad2f2181177cb7d1cc",
+      "archive": [
+        "motion01/a2.zip",
+        "046d7edb23209dbc41e13b24384f1815f4a12e011eeeb08ea5fbe66c8f532b03"
+      ],
+      "plugin": [
+        "motion01/images.zip",
+        "ffeb34015b3e74dff9df137282c32c6518001c05f333c8a357895b65f532b88e"
+      ]
+    },
+    "14fast": {
+      "launcherExit": 0,
+      "renderer": "cbe259142ad1e80f051f151fd3b2bef73ffe241611506b6329cc15ed8fa57520",
+      "archive": [
+        "motion01/a3.zip",
+        "67214e1a6796fa60d33903793977f4c17faccfab2a24f2a982ea9b8a102e3f80"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "15toggle": {
+      "launcherExit": 0,
+      "renderer": "cbe259142ad1e80f051f151fd3b2bef73ffe241611506b6329cc15ed8fa57520",
+      "archive": [
+        "motion01/a3.zip",
+        "67214e1a6796fa60d33903793977f4c17faccfab2a24f2a982ea9b8a102e3f80"
+      ],
+      "plugin": [
+        "motion01/blocks.zip",
+        "2ef28a5e6dbb19b19430382f922f2be207987703352d4156ca3076a0f76cbfda"
+      ]
+    },
+    "16fast": {
+      "launcherExit": -11,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "17stress": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/stress.zip",
+        "af7707ccc00b87eb00283938a0a47d087a5fad4f790c0272cfd2e144bf2d1bb1"
+      ]
+    },
+    "18base": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "19live": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "20live": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "21base": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "22live": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/probe.zip",
+        "229048164168ea434700138e4c94f088d0179cc324d3d495b2b52fbd0a02b9a9"
+      ]
+    },
+    "23blocks": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/blocks.zip",
+        "2ef28a5e6dbb19b19430382f922f2be207987703352d4156ca3076a0f76cbfda"
+      ]
+    },
+    "24blocks": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/blocks.zip",
+        "2ef28a5e6dbb19b19430382f922f2be207987703352d4156ca3076a0f76cbfda"
+      ]
+    },
+    "25image": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/images.zip",
+        "ffeb34015b3e74dff9df137282c32c6518001c05f333c8a357895b65f532b88e"
+      ]
+    },
+    "26stress": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "motion01/stress.zip",
+        "af7707ccc00b87eb00283938a0a47d087a5fad4f790c0272cfd2e144bf2d1bb1"
+      ]
+    },
+    "27rnew": {
+      "launcherExit": 0,
+      "renderer": "79d23d94100b9a6d026a1b1d45bffda7defcba3f8fa65aed2d1856ce14afc21b",
+      "archive": [
+        "motion01/a4.zip",
+        "36c4095ff060baacf4369a3fd859033e09d448caaa1da311ff0aeb1c52c179d2"
+      ],
+      "plugin": [
+        "nrd/control.zip",
+        "87c97ec60e81753cb73bb253eeca9dfc36667ecdf392d0bece11a30fb7eff8a9"
+      ]
+    },
+    "28rbase": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "nrd/control.zip",
+        "87c97ec60e81753cb73bb253eeca9dfc36667ecdf392d0bece11a30fb7eff8a9"
+      ]
+    },
+    "29ref": {
+      "launcherExit": 0,
+      "renderer": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+      "archive": [
+        "gi02/v6qa.zip",
+        "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971"
+      ],
+      "plugin": [
+        "motion01/images.zip",
+        "ffeb34015b3e74dff9df137282c32c6518001c05f333c8a357895b65f532b88e"
+      ]
+    }
+  }
+}

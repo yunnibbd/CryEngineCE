@@ -300,8 +300,21 @@ void CStandardGraphicsPipeline::Execute()
 		!GetStage<CSceneCustomStage>()->IsDebugOverlayEnabled() &&
 		GetStage<CSceneCustomStage>()->ExecuteDebugger();
 
+	bool liveColor = false;
 	if (!debugEnabled)
 	{
+#ifdef CRY_RENDERER_PATH_TRACING
+		// Render items are compiled. Submit current-frame tracing before
+		// recording depth and persistent shadow work on the graphics queue.
+		if (m_pathTracing->CanSubmitShared() &&
+		    !GetStage<CSceneGBufferStage>()->IsGBufferVisualizationEnabled() &&
+		    !GetStage<CSceneCustomStage>()->IsSelectionHighlightEnabled() &&
+		    !GetStage<CToneMappingStage>()->IsDebugInfoEnabled() &&
+		    !GetStage<COmniCameraStage>()->IsStageActive(m_renderingFlags))
+		{
+			liveColor = m_pathTracing->SubmitShared(*pRenderView);
+		}
+#endif
 		// GBuffer
 		GetStage<CSceneGBufferStage>()->Execute();
 
@@ -317,16 +330,18 @@ void CStandardGraphicsPipeline::Execute()
 		pCmdList->BeginResourceTransitions(CRY_ARRAY_COUNT(pTextures), pTextures, eResTransition_TextureRead);
 		// Shadow maps
 		if (GetStage<CShadowMapStage>()->IsStageActive(m_renderingFlags))
-			GetStage<CShadowMapStage>()->Execute();
+			GetStage<CShadowMapStage>()->Execute(liveColor);
 
 		// Wait for Shadow Map draw jobs to finish (also required for HeightMap AO and SVOGI)
 		renderItemDrawer.WaitForDrawSubmission();
 #ifdef CRY_RENDERER_PATH_TRACING
-		// Only an active live session submits here. Overlap its private
-		// queue with the remaining work, then resolve this view before overlays.
-		m_pathTracing->Execute(*pRenderView, true);
+		if (!liveColor)
+			m_pathTracing->Execute(*pRenderView, true);
 #endif
+	}
 
+	if (!debugEnabled && !liveColor)
+	{
 		if (GetStage<CDeferredDecalsStage>()->IsStageActive(m_renderingFlags))
 			GetStage<CDeferredDecalsStage>()->Execute();
 
@@ -485,10 +500,10 @@ void CStandardGraphicsPipeline::Execute()
 		return;
 	}
 
-	if (GetStage<CSnowStage>()->IsDeferredSnowDisplacementEnabled())
+	if (!liveColor && GetStage<CSnowStage>()->IsDeferredSnowDisplacementEnabled())
 		GetStage<CSnowStage>()->ExecuteDeferredSnowDisplacement();
 
-	if (!(m_renderingFlags & SHDF_CUBEMAPGEN))
+	if (!liveColor && !(m_renderingFlags & SHDF_CUBEMAPGEN))
 	{
 		// HDR and LDR post-processing
 		{
@@ -532,7 +547,7 @@ void CStandardGraphicsPipeline::Execute()
 		if (GetStage<CToneMappingStage>()->IsDebugInfoEnabled())
 			GetStage<CToneMappingStage>()->DisplayDebugInfo();
 	}
-	else
+	else if (!liveColor)
 	{
 		// Raw HDR copy
 		m_HDRToFramePass->Execute(m_pipelineResources.m_pTexHDRTarget, pRenderView->GetRenderOutput()->GetColorTarget());
@@ -558,8 +573,10 @@ void CStandardGraphicsPipeline::Execute()
 #ifdef CRY_RENDERER_PATH_TRACING
 	// Resolve a completed linear-light snapshot to the LDR scene before the
 	// display overlays. Keep raster feedback while moving or waiting for pass 1.
-	if (CTexture* image = m_pathTracing->Execute(*pRenderView))
+	if (CTexture* image = liveColor ? m_pathTracing->ResolveShared() : m_pathTracing->Execute(*pRenderView))
 		m_PostToFramePass->Execute(image, pRenderView->GetRenderOutput()->GetColorTarget());
+	if (liveColor)
+		ExecuteScreenOverlays();
 #endif
 
 #if DURANGO_USE_ESRAM

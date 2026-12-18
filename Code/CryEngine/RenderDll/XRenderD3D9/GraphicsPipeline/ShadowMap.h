@@ -48,7 +48,7 @@ public:
 	void  Init()   final;
 	void  Update() final;
 
-	void Execute();
+	void Execute(bool skipTransientSun = false);
 
 	bool CreatePipelineStates(DevicePipelineStatesArray* pStateArray, const SGraphicsPipelineStateDescription& stateDesc, CGraphicsPipelineStateLocalCache* pStateCache);
 	bool CanRenderCachedShadows(const CCompiledRenderObject *obj) const;

@@ -8,6 +8,7 @@ class CRenderView;
 class CTexture;
 class CCamera;
 struct SLivePathState;
+struct SLivePathBuild;
 
 // Owned by one standard graphics pipeline. All stage methods except the
 // registration and invalidation hooks run on the render thread.
@@ -17,6 +18,9 @@ public:
     static void RegisterCVars();
     static void InvalidateLevel();
     CTexture* Execute(CRenderView& view, bool submitOnly = false);
+    bool CanSubmitShared() const;
+    bool SubmitShared(CRenderView& view);
+    CTexture* ResolveShared();
 
 private:
     bool Retire();
@@ -25,6 +29,7 @@ private:
 #if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
     CryPathTracing::LivePathFactory m_liveFactory;
 #endif
+    std::shared_ptr<SLivePathBuild> m_build;
     std::shared_ptr<SLivePathState> m_live;
     std::unique_ptr<CryPathTracing::IPathTracer> m_tracer;
     CryPathTracing::Image m_image;

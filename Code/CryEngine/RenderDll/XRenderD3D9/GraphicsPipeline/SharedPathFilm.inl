@@ -9,7 +9,9 @@
 
 class CSharedPathFilm final : public CryPathTracing::ISharedFilm
 {
-    NCryVulkan::CDevice* owner = nullptr;
+    // Only the render thread may look up the current command list. Import
+    // uses the captured device and private Vulkan handles on the build worker.
+    NCryVulkan::CDevice* const owner = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList()->GetDevice();
     VkBuffer buffer{};
     VkDeviceMemory memory{};
     VkSemaphore ready[Slots]{};
@@ -31,7 +33,7 @@ public:
 
     bool Import(const Export& info) override
     {
-        owner = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList()->GetDevice();
+        if (!owner) return false;
         const VkDevice device = owner->GetVkDevice();
         auto importSemaphore = reinterpret_cast<PFN_vkImportSemaphoreWin32HandleKHR>(
             vkGetDeviceProcAddr(device,"vkImportSemaphoreWin32HandleKHR"));
@@ -86,8 +88,11 @@ public:
         return true;
     }
 
-    void Copy(uint32 slot, CTexture& texture, uint32 width, uint32 height)
+    void Copy(uint32 slot, CTexture& texture, uint32 width, uint32 height, bool isolateWait = false)
     {
+        // This queue waits at ALL_COMMANDS. Submit independent depth work
+        // first so only the film transfer and its consumers wait for tracing.
+        if (isolateWait) owner->GetScheduler().SubmitCommands(CMDQUEUE_GRAPHICS,false);
         auto& core = GetDeviceObjectFactory().GetCoreCommandList();
         auto* list = core.GetVKCommandList();
         auto* image = texture.GetDevTexture()->Get2DTexture();

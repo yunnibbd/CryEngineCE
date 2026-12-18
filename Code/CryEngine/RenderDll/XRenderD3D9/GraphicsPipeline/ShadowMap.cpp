@@ -1242,7 +1242,7 @@ void CShadowMapStage::ClearShadowMaps(PassGroupList& shadowMapPasses)
 	}
 }
 
-void CShadowMapStage::Execute()
+void CShadowMapStage::Execute(bool skipTransientSun)
 {
 	FUNCTION_PROFILER_RENDERER();
 	PROFILE_LABEL_SCOPE("SHADOWMAPS");
@@ -1273,7 +1273,10 @@ void CShadowMapStage::Execute()
 
 	for (auto passGroup = ePass_DirectionalLight; passGroup != ePass_Count; passGroup = EPass(passGroup + 1))
 	{
-		if (passGroup == ePass_DirectionalLightCached)
+		// The shared live film traces current sun visibility. Preserve all
+		// persistent maps, local shadow atlases and reflective shadow maps.
+		if (passGroup == ePass_DirectionalLightCached ||
+		    (skipTransientSun && passGroup == ePass_DirectionalLight))
 			continue;
 
 		for (auto& curPass : m_ShadowMapPasses[passGroup])
