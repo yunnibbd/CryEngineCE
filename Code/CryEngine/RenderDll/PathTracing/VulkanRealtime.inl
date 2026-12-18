@@ -181,6 +181,24 @@ class LiveSession final : public IRealtimePathTracer
 
     void Output(Size bytes)
     {
+#ifdef _WIN64
+        if (gpu.borrowed)
+        {
+            filmStride = (bytes+255) & ~Size(255);
+            auto& buffer = gpu.Allocate(filmStride*ISharedFilm::Slots,Storage|VK_BUFFER_USAGE_TRANSFER_SRC_BIT,Local,0,nullptr,true);
+            VkSemaphoreCreateInfo ci{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+            void* signals[ISharedFilm::Slots]{};
+            for (U i=0; i<ISharedFilm::Slots; ++i)
+            {
+                Check(gpu.vkCreateSemaphore(gpu.device,&ci,nullptr,&gpu.ready[i]));
+                signals[i] = gpu.ready[i];
+            }
+            if (!shared->BindNativeFilm(buffer.handle, signals, filmStride)) throw VK_ERROR_INITIALIZATION_FAILED;
+            film = &buffer;
+            stats.sharedOutput = stats.directOutput = true;
+            return;
+        }
+#endif
 #ifdef _WIN32
         if (shared)
         {
@@ -785,6 +803,9 @@ class LiveSession final : public IRealtimePathTracer
 
     void TransferFilm(U slot, bool acquire)
     {
+        // Concurrent sharing uses the per-slot semaphore for visibility and
+        // the graphics fence for reuse. No external queue ownership transfer.
+        if (gpu.borrowed) return;
         VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
         barrier.buffer = film->handle;
         barrier.offset = slot*filmStride;
@@ -979,7 +1000,8 @@ public:
         attempted = true;
         try
         {
-            if (!gpu.Select(uuid,stats.device,target!=nullptr,true)) return false;
+            const auto* native = target ? target->GetNativeQueue() : nullptr;
+            if (!gpu.Select(uuid,stats.device,target!=nullptr,true,native)) return false;
             shared = target;
             settings = cfg;
             environment.sky = scene.sky;

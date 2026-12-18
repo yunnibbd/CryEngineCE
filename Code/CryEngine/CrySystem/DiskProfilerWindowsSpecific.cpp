@@ -29,11 +29,11 @@ CDiskProfilerWindowsSpecific::CDiskProfilerWindowsSpecific() : m_log(gEnv->pSyst
 		DWORD numBytesReturned = 0;
 		LPOVERLAPPED overlapped = nullptr;
 
-		STORAGE_PROPERTY_QUERY query;
+		STORAGE_PROPERTY_QUERY query = {};
 		query.PropertyId = StorageDeviceProperty;
 		query.QueryType = PropertyStandardQuery;
 
-		STORAGE_DESCRIPTOR_HEADER header;
+		STORAGE_DESCRIPTOR_HEADER header = {};
 		BOOL bResult = DeviceIoControl(m_engineDriveHandle,
 			IOCTL_STORAGE_QUERY_PROPERTY,
 			&query, sizeof(query),
@@ -41,7 +41,8 @@ CDiskProfilerWindowsSpecific::CDiskProfilerWindowsSpecific() : m_log(gEnv->pSyst
 			&numBytesReturned,
 			overlapped);
 
-		if (bResult)
+		constexpr size_t fixedBytes = offsetof(STORAGE_DEVICE_DESCRIPTOR, RawDeviceProperties);
+		if (bResult && numBytesReturned >= sizeof(header) && header.Size >= fixedBytes)
 		{
 			DWORD size = header.Size;
 			char* buffer = new char[size];
@@ -52,13 +53,25 @@ CDiskProfilerWindowsSpecific::CDiskProfilerWindowsSpecific() : m_log(gEnv->pSyst
 				&numBytesReturned,
 				overlapped);
 
-			if (bResult)
+			if (bResult && numBytesReturned >= fixedBytes && numBytesReturned <= size)
 			{
-				STORAGE_DEVICE_DESCRIPTOR* desc = reinterpret_cast<STORAGE_DEVICE_DESCRIPTOR*>(buffer);
-				const char* driveInfo = buffer + sizeof(*desc);
-				const char* vendorID = driveInfo + desc->VendorIdOffset;
-				m_engineDriveName = vendorID;
-				CryLogAlways("Engine installed on drive: %s", vendorID);
+				// The offset starts at the descriptor itself. A device may
+				// omit the optional vendor string or return a partial reply.
+				const auto* desc = reinterpret_cast<const STORAGE_DEVICE_DESCRIPTOR*>(buffer);
+				const DWORD limit = std::min(desc->Size, numBytesReturned);
+				const DWORD offset = desc->VendorIdOffset;
+				if (offset >= fixedBytes && offset < limit)
+				{
+					const char* vendor = buffer + offset;
+					const char* end = vendor;
+					while (end < buffer + limit && *end >= ' ' && *end <= '~')
+						++end;
+					if (end != vendor && end < buffer + limit && *end == '\0')
+					{
+						m_engineDriveName = vendor;
+						CryLogAlways("Engine installed on drive: %s", vendor);
+					}
+				}
 			}
 			delete[] buffer;
 		}

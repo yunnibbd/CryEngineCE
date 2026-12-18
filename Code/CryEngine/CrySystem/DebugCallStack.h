@@ -57,6 +57,7 @@ public:
 
 	void           installErrorHandler(ISystem* pSystem);
 	void           uninstallErrorHandler();
+	static void    StopScreenshotThread();
 	virtual int    handleException(EXCEPTION_POINTERS* exception_pointer);
 
 	virtual void   ReportBug(const char*);

@@ -1,5 +1,6 @@
-// A snapshot owns a private queue and device. It can run on a headless host,
-// or feed an existing CryRenderer viewport without changing its swap chain.
+// A snapshot owns its compute resources and has exclusive use of a queue.
+// Win64 live sessions can borrow an RT-capable renderer device. Standalone
+// and still captures allocate their own device.
 #include "VulkanBackend.h"
 #include <CryRenderer/IRealtimePathTracer.h>
 #include "PathTracingSkin.h"
@@ -88,6 +89,77 @@ struct VulkanInstance
     }
 };
 
+#ifdef _WIN64
+// Keep the 1.2-only structures out of the renderer's older Vulkan SDK.
+// An incompatible driver or an occupied queue must leave ordinary device
+// creation and the independent live-device fallback available.
+void* LivePathFactory::TryCreateDevice(void* instance, void* adapter, const void* info,
+                                       const void* allocator, uint32_t& reservedFamily)
+{
+    auto loader = GetModuleHandleW(L"vulkan-1.dll");
+    if (!loader) return nullptr;
+    auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(loader,"vkGetInstanceProcAddr"));
+    if (!get) return nullptr;
+
+    auto vk = static_cast<VkInstance>(instance);
+    auto physical = static_cast<VkPhysicalDevice>(adapter);
+    auto create = *static_cast<const VkDeviceCreateInfo*>(info);
+    if (create.pNext || !create.pEnabledFeatures) return nullptr;
+    const auto query = [vk,get](const char* name) { return get(vk,name); };
+    auto properties = reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(query("vkGetPhysicalDeviceQueueFamilyProperties"));
+    auto extensions = reinterpret_cast<PFN_vkEnumerateDeviceExtensionProperties>(query("vkEnumerateDeviceExtensionProperties"));
+    auto features = reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures2>(query("vkGetPhysicalDeviceFeatures2"));
+    auto make = reinterpret_cast<PFN_vkCreateDevice>(query("vkCreateDevice"));
+    if (!properties || !extensions || !features || !make) return nullptr;
+    uint32_t n = 0;
+    if (extensions(physical,nullptr,&n,nullptr)!=VK_SUCCESS || !n) return nullptr;
+    std::vector<VkExtensionProperties> available(n);
+    if (extensions(physical,nullptr,&n,available.data())!=VK_SUCCESS) return nullptr;
+    std::vector<const char*> names;
+    for (uint32_t i=0; i<create.enabledExtensionCount; ++i)
+        names.push_back(create.ppEnabledExtensionNames[i]);
+    for (auto name : {VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME,
+                      VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,VK_KHR_RAY_QUERY_EXTENSION_NAME})
+    {
+        if (std::none_of(available.begin(),available.end(),[&](const auto& e) {return !std::strcmp(e.extensionName,name);}))
+            return nullptr;
+        if (std::none_of(names.begin(),names.end(),[&](const char* s) {return !std::strcmp(s,name);}))
+            names.push_back(name);
+    }
+    VkPhysicalDeviceRayQueryFeaturesKHR rq{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+    VkPhysicalDeviceAccelerationStructureFeaturesKHR as{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,&rq};
+    VkPhysicalDeviceVulkan12Features vk12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,&as};
+    VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,&vk12};
+    features(physical,&enabled);
+    if (!rq.rayQuery || !as.accelerationStructure || !vk12.bufferDeviceAddress || !vk12.scalarBlockLayout)
+        return nullptr;
+    properties(physical,&n,nullptr);
+    std::vector<VkQueueFamilyProperties> families(n);
+    properties(physical,&n,families.data());
+    for (uint32_t i=0; i<create.queueCreateInfoCount; ++i)
+    {
+        const auto& q = create.pQueueCreateInfos[i];
+        if (q.queueCount<2 || q.queueFamilyIndex>=n || q.flags) continue;
+        const auto& family = families[q.queueFamilyIndex];
+        if (!family.timestampValidBits ||
+            (family.queueFlags & (VK_QUEUE_GRAPHICS_BIT|VK_QUEUE_COMPUTE_BIT))!=VK_QUEUE_COMPUTE_BIT) continue;
+        vk12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,&as};
+        vk12.bufferDeviceAddress = vk12.scalarBlockLayout = VK_TRUE;
+        as = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR,&rq};
+        as.accelerationStructure = VK_TRUE;
+        create.pNext = &vk12;
+        create.enabledExtensionCount = uint32_t(names.size());
+        create.ppEnabledExtensionNames = names.data();
+        VkDevice device{};
+        if (make(physical,&create,static_cast<const VkAllocationCallbacks*>(allocator),&device)!=VK_SUCCESS)
+            return nullptr;
+        reservedFamily = q.queueFamilyIndex;
+        return device;
+    }
+    return nullptr;
+}
+#endif
+
 namespace
 {
 using U = uint32_t;
@@ -148,6 +220,8 @@ struct Gpu
     VkCommandPool commandPool{};
     VkCommandBuffer cmd{}, stages[2]{};
     bool computeOnly = false;
+    bool borrowed = false;
+    U graphicsFamily = VK_QUEUE_FAMILY_IGNORED;
     VkDescriptorPool descriptors{};
     VkDescriptorSetLayout setLayout{};
     VkDescriptorSet set{};
@@ -180,7 +254,11 @@ struct Gpu
     {
         if (device && vkDestroyDevice)
         {
-            if (queue) vkDeviceWaitIdle(device);
+            if (queue)
+            {
+                if (borrowed) vkQueueWaitIdle(queue);
+                else vkDeviceWaitIdle(device);
+            }
             if (commandPool) vkDestroyCommandPool(device, commandPool, nullptr);
             if (queries) vkDestroyQueryPool(device, queries, nullptr);
             if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
@@ -204,7 +282,7 @@ struct Gpu
                 if (b.handle) vkDestroyBuffer(device, b.handle, nullptr);
                 if (b.memory) vkFreeMemory(device, b.memory, nullptr);
             }
-            vkDestroyDevice(device, nullptr);
+            if (!borrowed) vkDestroyDevice(device, nullptr);
         }
     }
 
@@ -244,12 +322,26 @@ struct Gpu
     }
 #endif
 
-    bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false, [[maybe_unused]] bool live = false)
+    bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false, [[maybe_unused]] bool live = false,
+                const ISharedFilm::NativeQueue* native = nullptr)
     {
         if (!runtime) runtime = std::make_shared<VulkanInstance>();
-        if (!runtime->Open()) return false;
-        const auto get = runtime->get;
-        instance = runtime->instance;
+        PFN_vkGetInstanceProcAddr get = nullptr;
+#ifdef _WIN64
+        if (native)
+        {
+            if (!runtime->loader) return false;
+            get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(runtime->loader,"vkGetInstanceProcAddr"));
+            if (!get) return false;
+            instance = static_cast<VkInstance>(native->instance);
+        }
+        else
+#endif
+        {
+            if (!runtime->Open()) return false;
+            get = runtime->get;
+            instance = runtime->instance;
+        }
 #define LOAD(name) name = reinterpret_cast<PFN_##name>(get(instance, #name)); if (!name) return false;
         INSTANCE_PROCS(LOAD)
 #undef LOAD
@@ -259,6 +351,7 @@ struct Gpu
         Check(vkEnumeratePhysicalDevices(instance, &count, adapters.data()));
         for (VkPhysicalDevice gpu : adapters)
         {
+            if (native && gpu!=native->adapter) continue;
             VkPhysicalDeviceIDProperties id{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES};
             VkPhysicalDeviceProperties2 props{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &id};
             vkGetPhysicalDeviceProperties2(gpu, &props);
@@ -304,6 +397,12 @@ struct Gpu
                         q=i;
                         break;
                     }
+            if (native)
+            {
+                q = native->family;
+                if (q>=n || native->index>=families[q].queueCount || !(families[q].queueFlags & VK_QUEUE_COMPUTE_BIT))
+                    return false;
+            }
             computeOnly = !(families[q].queueFlags & VK_QUEUE_GRAPHICS_BIT);
             timestampBits = families[q].timestampValidBits;
             limits = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
@@ -350,7 +449,7 @@ struct Gpu
             queueFamily = q;
             std::memcpy(driver,id.driverUUID,VK_UUID_SIZE);
 #ifdef _WIN32
-            if (share && !integrated && CanShareFilm(gpu,get,exts))
+            if (!native && share && !integrated && CanShareFilm(gpu,get,exts))
             {
                 std::array<const char*,std::size(required)+2> names{};
                 std::copy(std::begin(required),std::end(required),names.begin());
@@ -362,11 +461,17 @@ struct Gpu
                 canExport = vkCreateDevice(gpu,&ci,nullptr,&device)==VK_SUCCESS;
             }
 #endif
-            if (!canExport) Check(vkCreateDevice(gpu, &createInfo, nullptr, &device));
+            if (native)
+            {
+                borrowed = true;
+                graphicsFamily = native->graphicsFamily;
+                device = static_cast<VkDevice>(native->device);
+            }
+            else if (!canExport) Check(vkCreateDevice(gpu, &createInfo, nullptr, &device));
 #define LOAD(name) name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name)); if (!name) throw VK_ERROR_EXTENSION_NOT_PRESENT;
             DEVICE_PROCS(LOAD)
 #undef LOAD
-            vkGetDeviceQueue(device, q, 0, &queue);
+            vkGetDeviceQueue(device, q, native ? native->index : 0, &queue);
             VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
             pool.queueFamilyIndex = q;
             Check(vkCreateCommandPool(device, &pool, nullptr, &commandPool));
@@ -387,7 +492,7 @@ struct Gpu
         return false;
     }
     Buffer& Allocate(Size bytes, VkBufferUsageFlags usage, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags prefer = 0,
-                     ISharedFilm::Export* shared = nullptr)
+                     ISharedFilm::Export* shared = nullptr, bool film = false)
     {
         if ((usage & Storage) && bytes > core.maxStorageBufferRange) throw VK_ERROR_OUT_OF_DEVICE_MEMORY;
         auto& b = buffers.emplace_back();
@@ -398,6 +503,13 @@ struct Gpu
         VkExternalMemoryBufferCreateInfo external{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_BUFFER_CREATE_INFO};
         external.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT;
         if (shared) info.pNext = &external;
+        const U families[] = {queueFamily, graphicsFamily};
+        if (film && borrowed && queueFamily!=graphicsFamily)
+        {
+            info.sharingMode = VK_SHARING_MODE_CONCURRENT;
+            info.queueFamilyIndexCount = 2;
+            info.pQueueFamilyIndices = families;
+        }
         Check(vkCreateBuffer(device, &info, nullptr, &b.handle));
         VkMemoryRequirements needs{};
         vkGetBufferMemoryRequirements(device, b.handle, &needs);

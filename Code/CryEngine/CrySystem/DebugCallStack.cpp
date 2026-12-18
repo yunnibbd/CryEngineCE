@@ -115,23 +115,18 @@ public:
 	{
 		m_threadId = CryGetCurrentThreadId();
 
-		for (; !m_interrupt_flag;)
+		std::unique_lock<std::mutex> l(m);
+		for (;;)
 		{
-			// Wait for work
-			{
-				std::unique_lock<std::mutex> l(m);
-				m_cvSignal.wait(l, [this]() { return m_interrupt_flag || m_signal_flag; });
-			}
+			m_cvSignal.wait(l, [this]() { return m_interrupt_flag || m_signal_flag; });
+			if (m_interrupt_flag)
+				return;
 
-			if (!m_interrupt_flag)
-				IDebugCallStack::Screenshot("error.jpg");
-
-			// Signal capture end
-			{
-				std::unique_lock<std::mutex> l(m);
-				m_signal_flag = false;
-				m_cvCapture.notify_all();
-			}
+			l.unlock();
+			IDebugCallStack::Screenshot("error.jpg");
+			l.lock();
+			m_signal_flag = false;
+			m_cvCapture.notify_all();
 		}
 	}
 
@@ -152,6 +147,8 @@ public:
 		{
 			// Notify worker
 			std::unique_lock<std::mutex> l(m);
+			if (m_interrupt_flag)
+				return false;
 			m_signal_flag = true;
 			m_cvSignal.notify_one();
 		}
@@ -927,6 +924,12 @@ void DebugCallStack::installErrorHandler(ISystem* pSystem)
 	{
 		m_previousHandler = SetUnhandledExceptionFilter(CryUnhandledExceptionHandler);
 	}
+}
+
+void DebugCallStack::StopScreenshotThread()
+{
+	g_screenShotThread.SignalStopWork();
+	gEnv->pThreadManager->JoinThread(&g_screenShotThread, eJM_Join);
 }
 
 void DebugCallStack::uninstallErrorHandler()

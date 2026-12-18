@@ -19,7 +19,7 @@ public:
     static void InvalidateLevel();
     CTexture* Execute(CRenderView& view, bool submitOnly = false);
     bool CanSubmitShared() const;
-    bool SubmitShared(CRenderView& view);
+    bool SubmitShared(CRenderView& view, bool depthRecorded);
     CTexture* ResolveShared();
 
 private:

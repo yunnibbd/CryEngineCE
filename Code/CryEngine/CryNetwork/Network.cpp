@@ -1238,6 +1238,13 @@ void CNetwork::DoSyncWithGame(ENetworkGameSync type)
 		break;
 	case eNGS_Shutdown_Clear:
 		FlushNetLog(true);
+		// Lazy game jobs retain context states and establishment tasks whose
+		// virtual Release() lives in CryAction. Drop them here, while the game
+		// modules are still loaded, not in the later network DLL destructor.
+		// A reentrant teardown cannot invalidate a queue being iterated.
+		if (!m_inSync[eNGS_NUM_ITEMS + 1])
+			m_toGameLazyProcessing.FlushEmpty();
+		m_toGameLazyBuilding.FlushEmpty();
 		m_toGame.FlushEmpty();
 		m_fromGame.FlushEmpty();
 		{

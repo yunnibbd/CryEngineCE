@@ -1,7 +1,5 @@
-// Win64 Vulkan compositor. The producer is a different logical device, even
-// when both select the same adapter. Import once, then transfer only the
-// current slot's ownership. The regular texture state tracker handles the
-// destination image, including the transition back to shader read.
+// Win64 Vulkan compositor. Prefer a reserved queue on the same device.
+// A separate producer device retains the external handle path.
 #include "Vulkan/API/VKInstance.hpp"
 #include "Vulkan/API/VKDevice.hpp"
 #include "Vulkan/API/VKCommandList.hpp"
@@ -11,17 +9,50 @@ class CSharedPathFilm final : public CryPathTracing::ISharedFilm
 {
     // Only the render thread may look up the current command list. Import
     // uses the captured device and private Vulkan handles on the build worker.
-    NCryVulkan::CDevice* const owner = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList()->GetDevice();
+    const _smart_ptr<NCryVulkan::CDevice> owner = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList()->GetDevice();
     VkBuffer buffer{};
     VkDeviceMemory memory{};
     VkSemaphore ready[Slots]{};
     uint64 consumed[Slots]{};
     VkDeviceSize stride = 0;
-
+    NativeQueue native{};
 public:
+    explicit CSharedPathFilm(bool reuseDevice)
+    {
+        if (!reuseDevice || !owner || !owner->AcquireLiveQueue()) return;
+        const auto* info = owner->GetPhysicalDeviceInfo();
+        const uint32 family = owner->GetLiveFamily();
+        auto* list = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList();
+        native = {info->liveInstance, info->device, owner->GetVkDevice(), family,
+                  info->queueFamilyProperties[family].queueCount-1, list->GetCommandListPool().GetVkQueueFamily()};
+    }
+
+    const NativeQueue* GetNativeQueue() const override { return native.device ? &native : nullptr; }
+
+    bool BindNativeFilm(void* source, void* const* signals, uint64_t bytes) override
+    {
+        // The producer owns these handles. No duplicate external allocation.
+        buffer = static_cast<VkBuffer>(source);
+        for (uint32 i=0; i<Slots; ++i) ready[i] = static_cast<VkSemaphore>(signals[i]);
+        stride = bytes;
+        return true;
+    }
+
+    void SubmitDepth() { owner->GetScheduler().SubmitCommands(CMDQUEUE_GRAPHICS,false); }
+
+    void Drain()
+    {
+        for (uint32 i=0; i<Slots; ++i) Recycle(i);
+    }
+
     ~CSharedPathFilm() override
     {
         if (!owner) return;
+        if (native.device)
+        {
+            owner->ReleaseLiveQueue();
+            return;
+        }
         for (uint32 i=0;i<Slots;++i)
         {
             Recycle(i);
@@ -108,7 +139,7 @@ public:
         barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
         barrier.dstQueueFamilyIndex = family;
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+        if (!native.device) vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
                              0,0,nullptr,1,&barrier,0,nullptr);
         VkBufferImageCopy copy{};
         copy.bufferOffset = barrier.offset;
@@ -120,7 +151,7 @@ public:
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_EXTERNAL;
         barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
         barrier.dstAccessMask = 0;
-        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+        if (!native.device) vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
                              0,0,nullptr,1,&barrier,0,nullptr);
         list->m_nCommands += CLCOUNT_COPY;
         consumed[slot] = list->GetCurrentFenceValue();

@@ -19,7 +19,7 @@ namespace
 {
 int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples, ptDenoise, ptDenoiser, ptStats;
 #ifdef CRY_LIVE_SHARED_FILM
-int ptShareFilm, ptLiveComposite;
+int ptShareFilm, ptLiveComposite, ptReuseDevice;
 #endif
 int ptRestirGI, ptEnvSamples, ptEnvReuse;
 CryPathTracing::LiveEnvironment ptEnvironment;
@@ -37,6 +37,7 @@ void CPathTracingStage::RegisterCVars()
     REGISTER_CVAR3("r_PathTracingReSTIRGI", ptRestirGI, 1, VF_NULL, "Resample indirect paths in live Vulkan. 0 disables temporal and spatial GI reuse.");
     REGISTER_CVAR3("r_PathTracingLiveStats", ptStats, 0, VF_NULL, "Live frame logging interval (0 off). GPU ms: AS, rays, resolve and copy.");
 #ifdef CRY_LIVE_SHARED_FILM
+    REGISTER_CVAR3("r_PathTracingReuseDevice", ptReuseDevice, 1, VF_NULL, "Use a reserved Vulkan compute queue if available. Set before capture or refresh to change.");
     REGISTER_CVAR3("r_PathTracingLiveComposite", ptLiveComposite, 1, VF_NULL, "Vulkan live film: 1 replaces redundant scene color passes when ready, 0 renders full raster underneath.");
     REGISTER_CVAR3("r_PathTracingShareFilm", ptShareFilm, 1, VF_NULL, "Share live output on compatible Vulkan adapters. Toggle before capture or change r_PathTracingRefresh.");
 #endif
@@ -69,6 +70,12 @@ struct SLivePathState
     };
 #ifdef CRY_LIVE_SHARED_FILM
     std::unique_ptr<CSharedPathFilm> sharedFilm;
+    ~SLivePathState()
+    {
+        // A borrowed film must outlive both the compute submission and the
+        // last graphics copy. Drain before destroying the producer session.
+        if (sharedFilm) sharedFilm->Drain();
+    }
 #endif
     std::unique_ptr<CryPathTracing::IRealtimePathTracer> session;
     CryPathTracing::LiveGeometry geometry;
@@ -990,8 +997,11 @@ bool CPathTracingStage::CanSubmitShared() const
 #endif
 }
 
-bool CPathTracingStage::SubmitShared(CRenderView& view)
+bool CPathTracingStage::SubmitShared(CRenderView& view, bool depthRecorded)
 {
+#ifdef CRY_LIVE_SHARED_FILM
+    if (depthRecorded) m_live->sharedFilm->SubmitDepth();
+#endif
     // The first frame and mapped fallback always run the complete raster
     // pipeline. Failed submits and pending recaptures cannot skip scene color.
     Execute(view,true);
@@ -1243,7 +1253,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
 #ifdef CRY_LIVE_SHARED_FILM
             if (ptShareFilm)
             {
-                live->sharedFilm = std::make_unique<CSharedPathFilm>();
+                live->sharedFilm = std::make_unique<CSharedPathFilm>(ptReuseDevice!=0);
                 output = live->sharedFilm.get();
             }
 #endif
@@ -1281,6 +1291,8 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         const auto& stats = live->session->Stats();
 #ifdef CRY_LIVE_SHARED_FILM
         if (!stats.sharedOutput) live->sharedFilm.reset();
+        else if (live->sharedFilm->GetNativeQueue())
+            CryLogAlways("[PathTracingLive] Using renderer device and reserved compute queue");
 #endif
         CryLogAlways("[PathTracingLive] ReSTIR GI %u, compute-only queue %u", unsigned(stats.restirGI),unsigned(stats.computeOnly));
         CryLogAlways("[PathTracingLive] Film %s",stats.sharedOutput ? "shared GPU" :

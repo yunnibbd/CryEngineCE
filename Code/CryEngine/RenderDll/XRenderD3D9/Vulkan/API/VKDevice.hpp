@@ -60,11 +60,25 @@ protected:
 public:
 	static _smart_ptr<CDevice> Create(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* hostAllocator, const std::vector<const char*>& layersToEnable, const std::vector<const char*>& extensionsToEnable);
 
-	CDevice(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* hostAllocator, VkDevice Device);
+	CDevice(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* hostAllocator, VkDevice Device, uint32_t liveFamily = ~0u);
 	~CDevice();
 
 	CCommandScheduler& GetScheduler() { return m_Scheduler; }
 	const CCommandScheduler& GetScheduler() const { return m_Scheduler; }
+
+#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// The last queue of this family is excluded from command-list pools.
+	// Lease and release are both restricted to the render thread.
+	uint32_t GetLiveFamily() const { return m_liveFamily; }
+	bool AcquireLiveQueue()
+	{
+		if (m_liveFamily == ~0u || m_liveQueueInUse)
+			return false;
+		m_liveQueueInUse = true;
+		return true;
+	}
+	void ReleaseLiveQueue() { m_liveQueueInUse = false; }
+#endif
 
 	const VkDevice& GetVkDevice() const { return m_device; }
 	const VkPipelineCache& GetVkPipelineCache() const { return m_pipelineCache; }
@@ -118,6 +132,10 @@ public:
 
 private:
 	const SPhysicalDeviceInfo* m_pDeviceInfo;
+#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	const uint32_t m_liveFamily;
+	bool m_liveQueueInUse = false;
+#endif
 	VkPipelineCache m_pipelineCache;
 	VkDescriptorPool m_descriptorPool;
 	CHeap m_heap;

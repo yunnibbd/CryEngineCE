@@ -301,33 +301,51 @@ void CStandardGraphicsPipeline::Execute()
 		GetStage<CSceneCustomStage>()->ExecuteDebugger();
 
 	bool liveColor = false;
+	bool liveDepth = false;
 	if (!debugEnabled)
 	{
 #ifdef CRY_RENDERER_PATH_TRACING
-		// Render items are compiled. Submit current-frame tracing before
-		// recording depth and persistent shadow work on the graphics queue.
+		// On one device, kick independent depth work first. Avoid preempting
+		// the large ray dispatch with opaque draws from the same view.
 		if (m_pathTracing->CanSubmitShared() &&
 		    !GetStage<CSceneGBufferStage>()->IsGBufferVisualizationEnabled() &&
 		    !GetStage<CSceneCustomStage>()->IsSelectionHighlightEnabled() &&
 		    !GetStage<CToneMappingStage>()->IsDebugInfoEnabled() &&
 		    !GetStage<COmniCameraStage>()->IsStageActive(m_renderingFlags))
 		{
-			liveColor = m_pathTracing->SubmitShared(*pRenderView);
+#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			if (!gEnv->IsEditor() && !m_renderPassScheduler.IsActive() &&
+			    !(m_renderingFlags & SHDF_FORWARD_MINIMAL) &&
+			    pRenderView->GetType() == IRenderView::eViewType_Default && pRenderView->GetRenderOutput() &&
+			    !(pRenderView->GetShaderRenderingFlags() & (SHDF_SECONDARY_VIEWPORT | SHDF_CUBEMAPGEN)) &&
+			    !gcpRendD3D->GetS3DRend().IsStereoEnabled())
+			{
+				GetStage<CSceneGBufferStage>()->ExecuteMicroGBuffer();
+				renderItemDrawer.WaitForDrawSubmission();
+				GetStage<CSceneDepthStage>()->Execute();
+				liveDepth = true;
+			}
+#endif
+			liveColor = m_pathTracing->SubmitShared(*pRenderView, liveDepth);
+			if (liveDepth && !liveColor)
+				GetStage<CSceneDepthStage>()->Update();
 		}
 #endif
-		// GBuffer
-		GetStage<CSceneGBufferStage>()->Execute();
+		if (!liveColor || !liveDepth)
+		{
+			GetStage<CSceneGBufferStage>()->Execute();
 
-		// Issue split barriers for GBuffer
-		CTexture* pTextures[] = {
-			m_pipelineResources.m_pTexSceneNormalsMap,
-			m_pipelineResources.m_pTexSceneDiffuse,
-			m_pipelineResources.m_pTexSceneSpecular,
-			pZTexture
-		};
+			// Issue split barriers for GBuffer
+			CTexture* pTextures[] = {
+				m_pipelineResources.m_pTexSceneNormalsMap,
+				m_pipelineResources.m_pTexSceneDiffuse,
+				m_pipelineResources.m_pTexSceneSpecular,
+				pZTexture
+			};
 
-		CDeviceGraphicsCommandInterface* pCmdList = GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface();
-		pCmdList->BeginResourceTransitions(CRY_ARRAY_COUNT(pTextures), pTextures, eResTransition_TextureRead);
+			CDeviceGraphicsCommandInterface* pCmdList = GetDeviceObjectFactory().GetCoreCommandList().GetGraphicsInterface();
+			pCmdList->BeginResourceTransitions(CRY_ARRAY_COUNT(pTextures), pTextures, eResTransition_TextureRead);
+		}
 		// Shadow maps
 		if (GetStage<CShadowMapStage>()->IsStageActive(m_renderingFlags))
 			GetStage<CShadowMapStage>()->Execute(liveColor);

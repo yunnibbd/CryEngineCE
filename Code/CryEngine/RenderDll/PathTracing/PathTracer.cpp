@@ -798,6 +798,9 @@ struct Renderer final : IPathTracer
 } // namespace
 
 #ifndef CRY_PATH_TRACING_VULKAN
+#ifdef _WIN64
+void* LivePathFactory::TryCreateDevice(void*, void*, const void*, const void*, uint32_t&) { return nullptr; }
+#endif
 std::unique_ptr<IRealtimePathTracer> LivePathFactory::Create() { return {}; }
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer() { return {}; }
 #endif

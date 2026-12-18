@@ -60,7 +60,18 @@ struct ISharedFilm
         uint64_t allocationSize, stride;
         uint32_t memoryType;
     };
+    // Optional Win64 renderer integration. The graphics owner reserves a
+    // compute queue for one live session. No Vulkan types cross the SDK ABI.
+    struct NativeQueue
+    {
+        void* instance;
+        void* adapter;
+        void* device;
+        uint32_t family, index, graphicsFamily;
+    };
     virtual ~ISharedFilm() = default;
+    virtual const NativeQueue* GetNativeQueue() const { return nullptr; }
+    virtual bool BindNativeFilm(void*, void* const*, uint64_t) { return false; }
     virtual bool Import(const Export&) = 0;
     virtual bool Recycle(uint32_t slot) = 0;
 };
@@ -102,13 +113,19 @@ struct IRealtimePathTracer
         return SetDenoiser(mode) ? DenoiserStatus::Ready : DenoiserStatus::Unavailable;
     }
 };
-// A render-thread owner can retain a lightweight Vulkan instance across
-// recaptures. Sessions own their own devices and may outlive the factory.
+// Independent sessions may reuse a loader and instance across recaptures.
+// The renderer keeps its device alive until all borrowed queues are retired.
 struct VulkanInstance;
 class LivePathFactory
 {
 public:
     std::unique_ptr<IRealtimePathTracer> Create();
+#ifdef _WIN64
+    // The raster renderer uses older Vulkan headers. Do the optional 1.2
+    // feature negotiation inside the ray-query library with its own SDK.
+    static void* TryCreateDevice(void* instance, void* adapter, const void* info,
+                                 const void* allocator, uint32_t& reservedFamily);
+#endif
 private:
     std::shared_ptr<VulkanInstance> m_instance;
 };

@@ -25,6 +25,9 @@ struct SInstanceInfo
 struct SPhysicalDeviceInfo
 {
 	VkPhysicalDevice device;
+#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	VkInstance liveInstance = VK_NULL_HANDLE;
+#endif
 	VkPhysicalDeviceProperties deviceProperties;
 	VkPhysicalDeviceMemoryProperties deviceMemoryProperties;
 	VkPhysicalDeviceFeatures deviceFeatures;
@@ -109,6 +112,9 @@ private:
 		bool        bRequired;
 	};
 
+#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	bool m_liveApi = false;
+#endif
 	SInstanceInfo m_instanceInfo;
 	CHostAllocator m_Allocator;
 	std::vector<SPhysicalDeviceInfo> m_physicalDevices;

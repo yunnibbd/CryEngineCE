@@ -62,6 +62,15 @@ struct SThreadMetaData : public CMultiThreadRefCount
 	{
 	}
 
+#if CRY_PLATFORM_WINDOWS
+	~SThreadMetaData()
+	{
+		// Third-party handles are owned by UnRegisterThirdPartyThreadImpl.
+		if (m_pThreadTask)
+			CryThreadUtil::CryCloseThreadHandle(m_threadHandle);
+	}
+#endif
+
 	IThread*                                m_pThreadTask; // Pointer to thread task to be executed
 	CThreadManager*                         m_pThreadMngr; // Pointer to thread manager
 
@@ -79,6 +88,9 @@ struct SThreadMetaData : public CMultiThreadRefCount
 class CThreadManager : public IThreadManager
 {
 public:
+#if CRY_PLATFORM_WINDOWS
+	void DrainExitingThreads();
+#endif
 	// <interfuscator:shuffle>
 	virtual ~CThreadManager()
 	{
@@ -142,6 +154,10 @@ private:
 
 	CryCriticalSection         m_spawnedThreadsLock; // Use lock for the rare occasion a thread is created/destroyed
 	SpawnedThreadMap           m_spawnedThreads;     // Holds information of all spawned threads (through this system)
+#if CRY_PLATFORM_WINDOWS
+	// A task can unregister before the OS has finished running TLS destructors.
+	std::vector<_smart_ptr<SThreadMetaData>> m_exitingThreads;
+#endif
 
 	CryCriticalSection         m_spawnedThirdPartyThreadsLock; // Use lock for the rare occasion a thread is created/destroyed
 	SpawnedThirdPartyThreadMap m_spawnedThirdPartyThread;      // Holds information of all registered 3rd party threads (through this system)
@@ -296,9 +312,44 @@ bool CThreadManager::UnregisterThread(IThread* pThreadTask)
 		return false;
 	}
 
+#if CRY_PLATFORM_WINDOWS
+	// Keep the handle valid for outstanding joiners and the shutdown barrier.
+	m_exitingThreads.erase(std::remove_if(m_exitingThreads.begin(), m_exitingThreads.end(),
+		[](const _smart_ptr<SThreadMetaData>& t) { return WaitForSingleObject(t->m_threadHandle, 0) == WAIT_OBJECT_0; }),
+		m_exitingThreads.end());
+	m_exitingThreads.push_back(res->second);
+#endif
 	m_spawnedThreads.erase(res);
 	return true;
 }
+
+#if CRY_PLATFORM_WINDOWS
+void CThreadManager::DrainExitingThreads()
+{
+	std::vector<_smart_ptr<SThreadMetaData>> pending;
+	{
+		AUTO_LOCK(m_spawnedThreadsLock);
+		pending = m_exitingThreads;
+		// JoinThread can wake between the task's notification and its
+		// unregister. Include those tasks while the registry is locked.
+		for (const auto& entry : m_spawnedThreads)
+			pending.push_back(entry.second);
+	}
+
+	// Never wait under the registry or condition lock. RunThread still
+	// needs both on its way out. Only drain workers whose tasks have ended.
+	for (const auto& thread : pending)
+	{
+		{
+			AUTO_LOCK_T(decltype(thread->m_threadExitMutex), thread->m_threadExitMutex);
+			if (thread->m_isRunning)
+				continue;
+		}
+		const DWORD result = WaitForSingleObject(thread->m_threadHandle, INFINITE);
+		CRY_ASSERT(result == WAIT_OBJECT_0);
+	}
+}
+#endif
 
 //////////////////////////////////////////////////////////////////////////
 const char* CThreadManager::GetThreadName(threadID nThreadId)
@@ -439,15 +490,16 @@ bool CThreadManager::SpawnThreadImpl(IThread* pThreadTask, const char* sThreadNa
 	CryThreadUtil::SThreadCreationDesc desc = { sThreadName, RunThread, pThreadMetaData, pThreadConfig->paramActivityFlag & SThreadConfig::eThreadParamFlag_StackSize ? pThreadConfig->stackSizeBytes : 0 };
 
 	// Spawn new thread
-	pThreadMetaData->m_isRunning = CryThreadUtil::CryCreateThread(&(pThreadMetaData->m_threadHandle), desc);
-
-	// Validate thread creation
-	if (!pThreadMetaData->m_isRunning)
+	// A short task may exit before CryCreateThread returns. Publish the
+	// running state first so the creator cannot overwrite the exit signal.
+	pThreadMetaData->m_isRunning = true;
+	if (!CryThreadUtil::CryCreateThread(&(pThreadMetaData->m_threadHandle), desc))
 	{
 		CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "<ThreadInfo>: SpawnThread: Could not spawn thread \"%s\".", sThreadName);
 
 		// Remove thread from map (also releases SThreadMetaData _smart_ptr)
-		m_spawnedThreads.erase(m_spawnedThreads.find(pThreadTask));
+		AUTO_LOCK(m_spawnedThreadsLock);
+		m_spawnedThreads.erase(pThreadTask);
 		return false;
 	}
 
@@ -676,6 +728,10 @@ void CSystem::InitThreadSystem()
 //////////////////////////////////////////////////////////////////////////
 void CSystem::ShutDownThreadSystem()
 {
+#if CRY_PLATFORM_WINDOWS
+	if (m_env.pThreadManager)
+		static_cast<CThreadManager*>(m_env.pThreadManager)->DrainExitingThreads();
+#endif
 	SAFE_DELETE(m_env.pThreadManager);
 }
 

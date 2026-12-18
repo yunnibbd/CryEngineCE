@@ -579,6 +579,13 @@ void CSystem::ShutDown()
 {
 	CryLogAlways("System Shutdown");
 
+#if CRY_PLATFORM_WINDOWS
+	// The capture worker owns a wait on a DLL-local condition variable.
+	// Stop it before dismantling the renderer and the thread manager.
+	if (m_env.pThreadManager)
+		DebugCallStack::StopScreenshotThread();
+#endif
+
 	SAFE_DELETE(m_pManualFrameStepController);
 
 	if (m_pSystemEventDispatcher)
