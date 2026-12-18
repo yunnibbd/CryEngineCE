@@ -260,3 +260,101 @@ int TestInstanceChanges(const uint8_t* uuid)
     std::fprintf(stderr,"PASS shared instances, divergent motion, stationary split, material separation\n");
     return 0;
 }
+
+// With no explicit lights the only possible path is receiver -> emissive
+// panel behind the camera. Move an opaque blocker across that segment
+// without moving the visible surface. Neither temporal nor spatial reuse
+// may transport radiance through the blocker, even on its first frame.
+int TestIndirectOcclusion(const uint8_t* uuid)
+{
+    Scene scene;
+    scene.sky = {};
+    scene.materials.resize(3);
+    scene.materials[0].albedo = {.55f,.5f,.45f};
+    scene.materials[1].emission = {1,.5f,.2f};
+    scene.materials[2].albedo = {};
+    auto panel = [&](U material, float y, float size)
+    {
+        Quad(scene,material,{-size,y,-size},{size,y,-size},{size,y,size},{-size,y,size});
+    };
+    panel(0,2.f,5.f);
+    panel(1,-1.f,10.f);
+    panel(2,-.25f,14.f);
+    const Settings cfg{127,69,1,2};
+    LiveGeometry geo;
+    geo.staticTriangles = 4;
+    geo.palette = {{1,0,0,40},{0,1,0,0},{0,0,1,0},{}};
+    for (U i=8; i<12; ++i)
+        geo.bind.push_back({scene.vertices[i].position,{},0,0,0,0});
+    // The reference snapshot has the blocker at the same initial offset.
+    Scene referenceScene=scene;
+    for (U i=8;i<12;++i) referenceScene.vertices[i].position.x+=geo.palette[0].w;
+    Image oracle;
+    auto progressive = CreatePathTracer(Backend::Vulkan,uuid);
+    Settings quality=cfg;
+    quality.samples=256;
+    if (!progressive->Start(std::move(referenceScene),quality) || !Finish(*progressive,oracle) ||
+        oracle.samples!=quality.samples || oracle.rgba.size()!=cfg.width*cfg.height*4) return 109;
+    progressive.reset();
+    auto control = liveFactory.Create();
+    geo.restirGI = false;
+    if (!control->Open(scene,geo,cfg,uuid) || control->Stats().restirGI) return 102;
+    auto live = liveFactory.Create();
+    geo.restirGI = true;
+    if (!live->Open(scene,geo,cfg,uuid) || !live->Stats().restirGI ||
+        live->Stats().lightReservoirs) return 103;
+    double rms[2]{}, energy[2]{}, error[2]{}, targetMean=0;
+    std::vector<double> sum[2], squares[2];
+    const U n = cfg.width*cfg.height;
+    for (U j=0;j<2;++j)
+    {
+        sum[j].resize(n);
+        squares[j].resize(n);
+    }
+    for (U i=0;i<n;++i) targetMean+=double(oracle.rgba[i*4])/n;
+    constexpr U samples = 32;
+    for (U frame=0;frame<samples+16;++frame)
+    {
+        const bool block = frame>=samples && frame<samples+4;
+        geo.palette[0].w = block ? 0.f : 40.f;
+        scene.camera.eye.x = frame>=samples ? (frame-samples)*.008f : 0;
+        for (U j=0; j<2; ++j)
+        {
+            const auto* image = (j ? live : control)->RenderMapped(scene.camera,geo.palette,false);
+            if (!image) return 104;
+            double frameMean=0;
+            for (U i=0;i<n;++i)
+            {
+                const double red=image[4*i];
+                if (image[4*i+3]!=255 || (block && red!=0)) return 105;
+                frameMean+=red/n;
+                if (frame<samples)
+                {
+                    error[j]+=std::abs(red-oracle.rgba[i*4])/(samples*n);
+                    sum[j][i]+=red/samples;
+                    squares[j][i]+=red*red/samples;
+                }
+            }
+            if (!block && frameMean<80.) return 106;
+            if (frame<samples) energy[j]+=frameMean/samples;
+        }
+    }
+    for (U j=0;j<2;++j)
+    {
+        for (U i=0;i<n;++i) rms[j]+=squares[j][i]-sum[j][i]*sum[j][i];
+        rms[j]=std::sqrt(rms[j]/n);
+    }
+    std::fprintf(stderr,"Indirect panel red mean %.4f -> %.4f temporal RMS %.4f -> %.4f\n",
+                 energy[0],energy[1],rms[0],rms[1]);
+    std::fprintf(stderr,"Indirect panel 256 spp mean %.4f red MAE %.4f -> %.4f\n",
+                 targetMean,error[0],error[1]);
+    if (error[1]>=error[0]) return 110;
+    if (rms[1]>=rms[0] || std::abs(energy[1]/energy[0]-1.)>.10) return 107;
+    LiveEnvironment off;
+    off.indirect=0;
+    live->SetEnvironment(off);
+    const auto* dark = live->RenderMapped(scene.camera,geo.palette,false);
+    if (!dark || dark[(n/2)*4] || live->Stats().resets!=2) return 108;
+    std::fprintf(stderr,"PASS zero-light indirect paths, moving blocker, disocclusion and reset\n");
+    return 0;
+}

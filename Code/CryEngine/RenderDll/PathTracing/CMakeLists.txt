@@ -60,13 +60,13 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                 -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -fvk-u-shift 6 0
                 -Fh "${spv}" -Vn g_PathTracingSpv "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
             DEPENDS PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
-        foreach(entry Skin LiveTrace Resolve Detail)
+        foreach(entry Skin LiveTrace LiveSpatial Resolve Detail)
             set(live "${CMAKE_CURRENT_BINARY_DIR}/PathTracing${entry}.h")
             add_custom_command(OUTPUT "${live}"
                 COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
                     -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout
                     -Fh "${live}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Realtime.hlsl"
-                DEPENDS Realtime.hlsl LiveSampling.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+                DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${live}")
         endforeach()
         target_sources(CryRenderPathTracing PRIVATE VulkanBackend.cpp VulkanBackend.h GpuScene.h "${spv}"
@@ -80,13 +80,13 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
             option(OPTION_RENDER_PATH_TRACING_NRD "Enable optional REBLUR and RELAX for live Vulkan" ON)
             set(nrd "${CRY_PATH_TRACING_NRD_ROOT}")
             if(OPTION_RENDER_PATH_TRACING_NRD AND EXISTS "${nrd}/Include/NRD.h")
-                foreach(entry NrdTrace NrdCompose)
+                foreach(entry NrdTrace NrdSpatial NrdCompose)
                     set(nrd_shader "${CMAKE_CURRENT_BINARY_DIR}/PathTracing${entry}.h")
                     add_custom_command(OUTPUT "${nrd_shader}"
                         COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
                             -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -I "${nrd}/Shaders"
                             -Fh "${nrd_shader}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Nrd.hlsl"
-                        DEPENDS Nrd.hlsl Realtime.hlsl LiveSampling.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}"
+                        DEPENDS Nrd.hlsl Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}"
                             "${nrd}/Shaders/NRD.hlsli" "${nrd}/Shaders/NRDConfig.hlsli" VERBATIM)
                     target_sources(CryRenderPathTracing PRIVATE "${nrd_shader}")
                 endforeach()

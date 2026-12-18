@@ -1,0 +1,36 @@
+{
+  "baselineCommit": "c2b84371",
+  "hash": "sha256",
+  "shader": {
+    "Skin": "925fb753e8232bf15fb5295994b96b38bc76ca53b2e88619e6821f05db6abee8",
+    "LiveTrace": "aa0838dd6cffc40d32cd96790ac9eb4dcce41db091e247da2ec187c49c7dc48e",
+    "LiveSpatial": "2c743fec716677581038812b2d04529c9e78c0b2560797c3175756de0c96e46f",
+    "Resolve": "36b07bb656c3c66e5dfc4c8166045e4c0ef5d7edb441f115ae470637df8a0cef",
+    "Detail": "dd286e1d469ae554e74e14527660894e463060b44b50965e868d4a6417c15158",
+    "baselineNrdTrace": "f2aadf8dc71be991899c8b6a0d5abe4af7c4ef1b54ee92f35c2f31d98d884dd8",
+    "NrdTrace": "93c44d987ea9bbd15f594f4a334d204a69798f7d10543c46a5069fd8bd172074",
+    "NrdSpatial": "c70b42fb16f24b91b1f256904b0815d48a2ed74ead2031fd8c983fec0c81cacf",
+    "baselineNrdCompose": "393a84a1877ff44fac6bd103c56601f973f5c49d1bc8e2f22353ade5e174dc64",
+    "NrdCompose": "393a84a1877ff44fac6bd103c56601f973f5c49d1bc8e2f22353ade5e174dc64",
+    "stillCS": "54743092cb76f5f648734e36991fccc59ce4f7c5556735aaa7f84569f3d4621f",
+    "stillSpv": "f34766054bec8d29f807e7e0753a90ccc0672541ce817832e5e94d7e8b394cbc"
+  },
+  "binary": {
+    "productionProfile": "2b60bc7558f6a1d59dd7a2a6c385047620981b6e921c569ff4a74ad5e65bfc38",
+    "testlevel": "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615",
+    "baseline": "0bd2aae29667cffda90b861643b1f4ceab029f07011039ed68622ce95dc22160",
+    "matched": "dd5884e71a1b76d3587a7c4f0845bc9462fa464bb32133d85cb5b4e7b3a07c71",
+    "smoke": "081c4703c3360e43a698ca27dd6db7c7eed555ba1d5fd65857bc6003bfa6d0f1"
+  },
+  "uploaded": {
+    "core01/v3qa.zip": "481bb36c31a196525654f40c230de095807df4e0de04bf05f76836f488addf7c",
+    "reblur/profile.zip": "306bedc76891549141e5c7def896869435927da0d94443700911e428a1553e0d",
+    "gi01/v5qa.zip": "748502a3df48b4fd27fdd20e7cccc58ab74c30fb674ecc37eceba13676a380b6",
+    "gi01/v2pair.zip": "4d380b19dc29906abce9f42b58f2694983764fadce5734d436e64bbef82f1406",
+    "nrd/burst.zip": "d52068b4b603b376a1293de97827a1aff234edd03e8ebdb98a2e4bb9e0c03f81",
+    "gi01/p05.zip": "2182e119a0d637bb6bbcaa25aa6b54a6f426d0f28628eeab77a74d7a46361f04",
+    "core01/animated.zip": "cac8fe1fe221b26b792d8515fa3ac18e6f1e093b9b6f67e11facb48dc68074bc",
+    "nrd/control.zip": "87c97ec60e81753cb73bb253eeca9dfc36667ecdf392d0bece11a30fb7eff8a9",
+    "gi01/off.zip": "04174ac6838d847d1ff93685444dd40bfa241f5071151e6b07b5a165546f95c4"
+  }
+}

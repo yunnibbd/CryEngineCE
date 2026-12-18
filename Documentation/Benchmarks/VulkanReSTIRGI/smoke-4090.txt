@@ -1,0 +1,84 @@
+06smokebase   8e28028b88c4f2ecac30c3179b9ed8b7bf62b080ad93056c770e8622741b46e7
+14:15:49 | 00ac:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c00000e5
+14:15:49 | adapter=NVIDIA GeForce RTX 4090 vendor=10de device=2684 api=1.4.312 state=5 result=0
+14:15:49 | mean_abs_rgb_error=0.000/255
+14:15:49 | PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits
+14:15:49 | PASS mapped fallback, external import declined
+14:15:49 | PASS live environment exposure, local vs sun, reset and resident reuse
+14:15:49 | PASS live interleaved cutout, transmissive shadow mask and opaque blocker
+14:15:49 | PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle
+14:15:49 | PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected
+14:15:49 | PASS background NRD, superseded request, warm reuse, history reset, teardown
+14:15:49 | mode 1 spp 1 mean 133.44 filter 0.090 ms
+14:15:49 | PASS opaque REBLUR sky, camera cut and pan, 1 spp
+14:15:49 | mode 2 spp 1 mean 130.28 filter 0.095 ms
+14:15:49 | mode 0 spp 1 mean 122.15 filter 0.013 ms
+14:15:49 | PASS NRD REBLUR, RELAX, built-in, camera cut, 1 spp, odd extent
+14:15:49 | mode 1 spp 4 mean 135.34 filter 0.090 ms
+14:15:49 | PASS opaque REBLUR sky, camera cut and pan, 4 spp
+14:15:49 | mode 2 spp 4 mean 132.69 filter 0.095 ms
+14:15:49 | mode 0 spp 4 mean 127.61 filter 0.013 ms
+14:15:49 | PASS NRD REBLUR, RELAX, built-in, camera cut, 4 spp, odd extent
+14:15:49 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+14:15:49 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+14:15:49 | mean_abs_rgb_error=0.001/255
+14:15:49 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+14:15:49 | PASS cancel after 1 spp
+14:15:49 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.375 trace_ms=9.607 wall_ms=423.452
+14:15:49 | wall_neighbor_delta start=64.997 final=19.421
+14:15:49 | PASS conservative alpha coverage, NPOT wrapping, seam fallback
+14:15:49 | PASS shared instances, divergent motion, stationary split, material separation
+14:15:49 | PASS sparse skinning mode 0: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+14:15:49 | PASS sparse skinning mode 1: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+14:15:49 | PASS sparse skinning mode 2: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+14:15:49 | lighting single vs eight raw red MAE=0.0464 ratio=0.99986
+14:15:49 | Eight lights glass hash c542fd5e MAE 1.91001 RMSE 2.52748 bias 0.03092 rms_noise 0.23689 trace_ms 0.023072
+14:15:49 | Eight lights room hash 5f622fdd MAE 41.14507 RMSE 56.23808 bias -28.93304 rms_noise 44.67695 trace_ms 0.043889
+14:15:49 | PASS multi-light raw radiance, reprojection, light reset
+14:15:49 | REBLUR textile contrast=35.184 frame_delta=0.000 edge_pairs=1344
+14:15:49 | PASS REBLUR texture, temporal stability and two-way disocclusion
+14:15:49 exit 0
+
+20final   081c4703c3360e43a698ca27dd6db7c7eed555ba1d5fd65857bc6003bfa6d0f1
+14:31:11 | 00ac:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c00000e5
+14:31:11 | adapter=NVIDIA GeForce RTX 4090 vendor=10de device=2684 api=1.4.312 state=5 result=0
+14:31:11 | mean_abs_rgb_error=0.000/255
+14:31:11 | PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits
+14:31:11 | PASS mapped fallback, external import declined
+14:31:11 | PASS live environment exposure, local vs sun, reset and resident reuse
+14:31:11 | PASS live interleaved cutout, transmissive shadow mask and opaque blocker
+14:31:11 | PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle
+14:31:11 | PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected
+14:31:11 | PASS background NRD, superseded request, warm reuse, history reset, teardown
+14:31:11 | mode 1 spp 1 mean 134.16 filter 0.090 ms
+14:31:11 | PASS opaque REBLUR sky, camera cut and pan, 1 spp
+14:31:11 | mode 2 spp 1 mean 131.44 filter 0.095 ms
+14:31:11 | mode 0 spp 1 mean 127.22 filter 0.013 ms
+14:31:11 | PASS NRD REBLUR, RELAX, built-in, camera cut, 1 spp, odd extent
+14:31:11 | mode 1 spp 4 mean 135.47 filter 0.091 ms
+14:31:11 | PASS opaque REBLUR sky, camera cut and pan, 4 spp
+14:31:11 | mode 2 spp 4 mean 132.84 filter 0.095 ms
+14:31:11 | mode 0 spp 4 mean 128.09 filter 0.013 ms
+14:31:11 | PASS NRD REBLUR, RELAX, built-in, camera cut, 4 spp, odd extent
+14:31:11 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+14:31:11 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+14:31:11 | mean_abs_rgb_error=0.001/255
+14:31:11 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+14:31:11 | PASS cancel after 1 spp
+14:31:11 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.378 trace_ms=9.497 wall_ms=418.918
+14:31:11 | wall_neighbor_delta start=64.997 final=19.421
+14:31:11 | PASS conservative alpha coverage, NPOT wrapping, seam fallback
+14:31:11 | PASS shared instances, divergent motion, stationary split, material separation
+14:31:11 | PASS sparse skinning mode 0: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+14:31:11 | PASS sparse skinning mode 1: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+14:31:11 | PASS sparse skinning mode 2: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+14:31:11 | lighting single vs eight raw red MAE=0.0464 ratio=0.99986
+14:31:11 | Eight lights glass hash c542fd5e MAE 1.91001 RMSE 2.52748 bias 0.03092 rms_noise 0.23689 trace_ms 0.027453
+14:31:11 | Eight lights room hash 5f622fdd MAE 35.10300 RMSE 49.23761 bias -19.82264 rms_noise 41.40772 trace_ms 0.067506
+14:31:11 | PASS multi-light raw radiance, reprojection, light reset
+14:31:11 | Indirect panel red mean 194.0440 -> 204.5329 temporal RMS 54.4277 -> 19.3475
+14:31:11 | Indirect panel 256 spp mean 206.7810 red MAE 18.1561 -> 5.5708
+14:31:11 | PASS zero-light indirect paths, moving blocker, disocclusion and reset
+14:31:11 | REBLUR textile contrast=35.182 frame_delta=0.000 edge_pairs=1344
+14:31:11 | PASS REBLUR texture, temporal stability and two-way disocclusion
+14:31:11 exit 0

@@ -4,6 +4,7 @@
 #include <CryRenderer/IRealtimePathTracer.h>
 #include "PathTracingSkin.h"
 #include "PathTracingLiveTrace.h"
+#include "PathTracingLiveSpatial.h"
 #include "PathTracingResolve.h"
 #include "PathTracingDetail.h"
 #ifdef CRY_PATH_TRACING_NRD
@@ -11,6 +12,7 @@
 #include <thread>
 #include <NRD.h>
 #include "PathTracingNrdTrace.h"
+#include "PathTracingNrdSpatial.h"
 #include "PathTracingNrdCompose.h"
 #endif
 #include "GpuScene.h"
@@ -144,7 +146,8 @@ struct Gpu
     VkDevice device{};
     VkQueue queue{};
     VkCommandPool commandPool{};
-    VkCommandBuffer cmd{};
+    VkCommandBuffer cmd{}, stages[2]{};
+    bool computeOnly = false;
     VkDescriptorPool descriptors{};
     VkDescriptorSetLayout setLayout{};
     VkDescriptorSet set{};
@@ -155,7 +158,7 @@ struct Gpu
     std::vector<VkAccelerationStructureKHR> liveBlas;
     VkFence frameFence{};
     VkPipeline skinPipeline{}, filterPipeline{};
-    VkPipeline detailPipeline{};
+    VkPipeline detailPipeline{}, spatialPipeline{};
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{};
     VkPhysicalDeviceLimits core{};
@@ -182,6 +185,7 @@ struct Gpu
             if (queries) vkDestroyQueryPool(device, queries, nullptr);
             if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
             if (filterPipeline) vkDestroyPipeline(device, filterPipeline, nullptr);
+            if (spatialPipeline) vkDestroyPipeline(device, spatialPipeline, nullptr);
             if (detailPipeline) vkDestroyPipeline(device, detailPipeline, nullptr);
             if (frameFence) vkDestroyFence(device, frameFence, nullptr);
             for (auto sem : ready)
@@ -290,6 +294,17 @@ struct Gpu
             U q = 0;
             while (q < n && !(families[q].queueFlags & VK_QUEUE_COMPUTE_BIT)) ++q;
             if (q == n) continue;
+            // Live rendering overlaps the external graphics queue. Keep the
+            // general family for stills and when no timed compute queue exists.
+            if (live)
+                for (U i=0; i<n; ++i)
+                    if (families[i].timestampValidBits && families[i].queueCount &&
+                        (families[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT|VK_QUEUE_COMPUTE_BIT)) == VK_QUEUE_COMPUTE_BIT)
+                    {
+                        q=i;
+                        break;
+                    }
+            computeOnly = !(families[q].queueFlags & VK_QUEUE_GRAPHICS_BIT);
             timestampBits = families[q].timestampValidBits;
             limits = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
             id.pNext = &limits;
@@ -357,13 +372,14 @@ struct Gpu
             Check(vkCreateCommandPool(device, &pool, nullptr, &commandPool));
             VkCommandBufferAllocateInfo alloc{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
             alloc.commandPool = commandPool;
-            alloc.commandBufferCount = 1;
-            Check(vkAllocateCommandBuffers(device, &alloc, &cmd));
+            alloc.commandBufferCount = live ? 2 : 1;
+            Check(vkAllocateCommandBuffers(device, &alloc, stages));
+            cmd = stages[0];
             if (timestampBits)
             {
                 VkQueryPoolCreateInfo qp{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
                 qp.queryType = VK_QUERY_TYPE_TIMESTAMP;
-                qp.queryCount = 5;
+                qp.queryCount = 6;
                 Check(vkCreateQueryPool(device, &qp, nullptr, &queries));
             }
             return true;
@@ -438,13 +454,14 @@ struct Gpu
 
     void Begin(U timestamps = 2)
     {
+        cmd = stages[0];
         Check(vkResetCommandPool(device, commandPool, 0));
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         Check(vkBeginCommandBuffer(cmd, &begin));
         if (queries)
         {
-            vkCmdResetQueryPool(cmd, queries, 0, timestamps);
+            vkCmdResetQueryPool(cmd, queries, 0, timestamps==5 ? 6 : timestamps);
             vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, queries, 0);
         }
     }
@@ -454,8 +471,22 @@ struct Gpu
         if (queries) vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, queries, index);
     }
 
-    // In live mode record all three stages into one command buffer. Keep the
-    // individual timestamps without draining the queue between stages.
+    // Let a pose/refit batch start while the CPU records the denoiser.
+    // The AS->compute barrier at the end of that batch also covers later
+    // submissions on this queue. A single final fence owns both buffers.
+    void KickGeometry()
+    {
+        Check(vkEndCommandBuffer(cmd));
+        VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        submit.commandBufferCount = 1;
+        submit.pCommandBuffers = &cmd;
+        Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
+        cmd = stages[1];
+        VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        Check(vkBeginCommandBuffer(cmd, &begin));
+    }
+
     void Enqueue(bool live, VkSemaphore signal = VK_NULL_HANDLE)
     {
         Mark(live ? 4 : 1);
@@ -490,8 +521,8 @@ struct Gpu
         }
         else Check(vkQueueWaitIdle(queue));
         if (!queries) return 0;
-        const U count = live ? 5 : 2;
-        uint64_t t[5]{};
+        const U count = live ? (live->restirGI ? 6 : 5) : 2;
+        uint64_t t[6]{};
         Check(vkGetQueryPoolResults(device, queries, 0, count, sizeof(t), t, sizeof(t[0]),
                                     VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
         const uint64_t mask = ~uint64_t(0) >> (64 - timestampBits);
@@ -500,6 +531,7 @@ struct Gpu
         {
             if (live->dirtyParts) live->structureMs += ms(0,1);
             live->traceMs = ms(live->dirtyParts ? 1 : 0,2);
+            live->spatialMs = live->restirGI ? ms(5,2) : 0.;
             live->filterMs = ms(2,4);
             live->copyMs = live->directOutput ? 0. : ms(3,4);
         }

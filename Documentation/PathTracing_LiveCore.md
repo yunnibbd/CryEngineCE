@@ -1,5 +1,7 @@
 # Vulkan 实时路径追踪的动态几何、光源采样与运动重投影
 
+后续工作见 [Vulkan 实时路径追踪的射线遍历、队列调度与 ReSTIR GI](PathTracing_ReSTIRGI.md)。
+
 2026-12-18 · `codex/character-runtime` · 基线 [b5d959b6](PathTracing_ReblurDetail.md) · 现场 NVIDIA GeForce RTX 4090
 
 ## 改动边界

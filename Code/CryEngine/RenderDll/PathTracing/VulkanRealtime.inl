@@ -651,9 +651,30 @@ class LiveSession final : public IRealtimePathTracer
                               (Size(bindCount)+2*n)*16<=gpu.core.maxStorageBufferRange;
         stats.lightReservoirs = resample;
         const Size historyBytes = (Size(bindCount)+(resample ? 2*n : 0))*16;
+        // Two 64-byte GI reservoirs per pixel. A single shared storage
+        // binding retains the existing descriptor limits on smaller devices.
+        const Size giBytes = n*128;
+        stats.computeOnly = gpu.computeOnly;
+        stats.restirGI = live.restirGI && settings.bounces>1 &&
+                         historyBytes+giBytes<=gpu.core.maxStorageBufferRange;
+        const Buffer* liveHistory = nullptr;
+        if (stats.restirGI)
+        {
+            try { liveHistory = &scratch(historyBytes+giBytes); }
+            catch (VkResult result)
+            {
+                if (result!=VK_ERROR_OUT_OF_DEVICE_MEMORY) throw;
+                auto& failed = gpu.buffers.back();
+                if (failed.handle) gpu.vkDestroyBuffer(gpu.device,failed.handle,nullptr);
+                if (failed.memory) gpu.vkFreeMemory(gpu.device,failed.memory,nullptr);
+                gpu.buffers.pop_back();
+                stats.restirGI = false;
+            }
+        }
+        if (!liveHistory) liveHistory = &scratch(historyBytes);
         Output(n*4);
         gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,&lights,&bind,palette,oldView,
-                            &scratch(historyBytes),&scratch(n*16),&scratch(n*16),&scratch(n*16),
+                            liveHistory,&scratch(n*16),&scratch(n*16),&scratch(n*16),
                             &scratch(n*2*32),film},sizeof(k));
         gpu.CreateCompute(g_PathTracingSkin,"Skin",gpu.skinPipeline);
         const bool simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
@@ -664,11 +685,12 @@ class LiveSession final : public IRealtimePathTracer
         // change until Open. Only build one pipeline for this capture.
         const U traceOptions = (simpleMaps ? 1u : 0u) | (!stats.candidateTriangles ? 2u : 0u) |
                                (settings.samples == 1 ? 4u : 0u) | (scene.lights.size() == 1 ? 8u : 0u) |
-                               (resample ? 16u : 0u);
+                               (resample ? 16u : 0u) | (stats.restirGI ? 32u : 0u);
 #ifdef CRY_PATH_TRACING_NRD
         nrdSpecialization = traceOptions;
 #endif
         gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&traceOptions);
+        if (stats.restirGI) gpu.CreateCompute(g_PathTracingLiveSpatial,"LiveSpatial",gpu.spatialPipeline,&traceOptions);
         gpu.CreateCompute(g_PathTracingResolve,"Resolve",gpu.filterPipeline);
         gpu.CreateCompute(g_PathTracingDetail,"Detail",gpu.detailPipeline);
         // Build the first BVH from posed vertices. At bind pose all actors
@@ -749,6 +771,8 @@ class LiveSession final : public IRealtimePathTracer
         Update(next);
         k.dynamicCount = bindCount; // Skin uses this field as its dispatch length.
         gpu.Mark(1);
+        stats.earlyGeometry = stats.updatedBlas>1 && shared && gpu.computeOnly;
+        if (stats.earlyGeometry) gpu.KickGeometry();
         const Float3 a = previous.forward, b = camera.forward;
         const Float3 d{previous.eye.x-camera.eye.x,previous.eye.y-camera.eye.y,previous.eye.z-camera.eye.z};
         const bool reset = !stats.frame || environmentChanged || denoise != filtered || a.x*b.x+a.y*b.y+a.z*b.z < .92f ||
@@ -772,7 +796,15 @@ class LiveSession final : public IRealtimePathTracer
         }
         else
 #endif
+        {
             Dispatch(gpu.pipeline,groupsX,(settings.height+3)/4); // LiveTrace 8x4
+            if (gpu.spatialPipeline)
+            {
+                gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
+                gpu.Mark(5);
+                Dispatch(gpu.spatialPipeline,groupsX,(settings.height+3)/4);
+            }
+        }
         gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT);
         gpu.Mark(2);
         if (shared)

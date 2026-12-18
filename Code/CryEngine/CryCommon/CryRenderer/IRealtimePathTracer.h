@@ -25,6 +25,7 @@ struct LiveGeometry
     std::vector<Float4> palette;
     std::vector<Part> parts;
     bool hasSun = false; // the first area light represents the solar disk
+    bool restirGI = true; // resample indirect paths when per-pixel storage fits
 };
 enum class LiveDenoiser : uint32_t { BuiltIn, Reblur, Relax };
 enum class DenoiserStatus { Ready, Preparing, Unavailable };
@@ -37,6 +38,8 @@ struct LiveStats
     uint32_t skinnedVertices = 0, updatedBlas = 0, opaquePromotions = 0;
     uint32_t sharedParts = 0;
     bool lightReservoirs = false;
+    bool restirGI = false, computeOnly = false, earlyGeometry = false;
+    double spatialMs = 0; // included in traceMs
     bool directOutput = false, sharedOutput = false;
     double structureMs = 0, traceMs = 0, filterMs = 0;
     double copyMs = 0, waitMs = 0;

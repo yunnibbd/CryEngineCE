@@ -50,7 +50,8 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
         if (!s) { first = hit; ray = d; }
         mixed = mixed || first.material!=hit.material || abs(first.distance-hit.distance)>.015*first.distance;
         if (!all(isfinite(L))) continue;
-        sum += max(L,0);
+        // Keep the independent path as an error signal for reconstruction.
+        sum += max(useGI && !s ? hit.fresh : L,0);
         if (!hit.distance) continue;
         // Primary next-event estimation already resolves light visibility.
         // Preserve contact shadows and emission outside the indirect prepass.
@@ -93,7 +94,14 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     nrdVelocity[xy] = float4(mv,sky ? 0 : clamp(oldZ-z,-60000.,60000.),0);
     nrdNormal[xy] = NRD_FrontEnd_PackNormalAndRoughness(normal,rough,0);
     nrdDepth[xy] = bypass ? skyZ : z;
-    if (view.flags & relaxFlag)
+    if (useGI)
+    {
+        // Spatial correction precedes NRD radiance encoding. Preserve
+        // hit-distance guides from the original lobe samples.
+        nrdDiffuse[xy] = min(65504.,float4(diffuse,diffDist));
+        nrdSpecular[xy] = min(65504.,float4(specular,specDist));
+    }
+    else if (view.flags & relaxFlag)
     {
         nrdDiffuse[xy] = RELAX_FrontEnd_PackRadianceAndHitDist(diffuse,diffDist,true);
         nrdSpecular[xy] = RELAX_FrontEnd_PackRadianceAndHitDist(specular,specDist,true);
@@ -112,6 +120,71 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     // Two FP16 factors per channel leave space for full-precision direct light.
     guide[pixel] = asfloat(f32tof16(float4(dc,mv.x)) | (f32tof16(float4(sc,mv.y))<<16));
     motion[pixel] = float4(primary/count,z);
+}
+
+[numthreads(8,4,1)]
+void NrdSpatial(uint3 tid : SV_DispatchThreadID)
+{
+    const uint2 xy = tid.xy;
+    if (any(xy>=uint2(view.width,view.height))) return;
+    const uint pixel = xy.x+xy.y*view.width;
+    float4 raw = noisy[pixel];
+    bool glossy, active;
+    float hitDist;
+    float3 correction = giSpatial(xy,glossy,active,hitDist);
+    // Depth discontinuities change the subpixel visibility distribution.
+    // At this boundary the current path is a more reliable proposal.
+    float depth = nrdDepth[xy];
+    float plane = 0;
+    const int2 offsets[4] = {int2(1,0),int2(-1,0),int2(0,1),int2(0,-1)};
+    [unroll] for (int i=0;i<4;++i)
+    {
+        uint2 q = clamp(int2(xy)+offsets[i],0,int2(view.width,view.height)-1);
+        plane = max(plane,abs(depth-nrdDepth[q]));
+    }
+    uint4 factors = asuint(guide[pixel]);
+    float4 diff = nrdDiffuse[xy], spec = nrdSpecular[xy];
+    float3 diffuse = max(0,diff.xyz+(glossy ? 0 : correction)/max(.0001,f16tof32(factors.xyz&65535)));
+    float3 specular = max(0,spec.xyz+(glossy ? correction : 0)/max(.0001,f16tof32(factors.xyz>>16)));
+    float diffDist = diff.w, specDist = spec.w;
+    float z = motion[pixel].w;
+    float rough = NRD_FrontEnd_UnpackNormalAndRoughness(nrdNormal[xy]).w;
+    if (active && singleSample && raw.w>=0)
+    {
+        float3 original = max(0,raw.rgb-motion[pixel].rgb);
+        // Treat the independent path and the shifted path as correlated
+        // estimates. Prefer the fresh one at discontinuities and for
+        // sub-pixel glossy features. The signal includes direct emission
+        // already, so only the indirect terms participate in the mix.
+        float trust = .5*(1.-smoothstep(2.,6.,plane/max(1.e-6,depth*view.pixelScale)));
+        // A shifted path has a different distance guide. Keep both in
+        // the same lobe and blend distances in reciprocal depth so a
+        // transition to the environment cannot dominate a short hit.
+        if (glossy)
+        {
+            trust *= rough*rough;
+            specular = lerp(original/max(.0001,f16tof32(factors.xyz>>16)),specular,trust);
+            specDist = rcp(lerp(rcp(max(.0001,specDist)),rcp(hitDist),trust));
+        }
+        else
+        {
+            diffuse = lerp(original/max(.0001,f16tof32(factors.xyz&65535)),diffuse,trust);
+            diffDist = rcp(lerp(rcp(max(.0001,diffDist)),rcp(hitDist),trust));
+        }
+    }
+    if (view.flags & relaxFlag)
+    {
+        nrdDiffuse[xy] = RELAX_FrontEnd_PackRadianceAndHitDist(diffuse,diffDist,true);
+        nrdSpecular[xy] = RELAX_FrontEnd_PackRadianceAndHitDist(specular,specDist,true);
+    }
+    else
+    {
+        const float3 params = float3(3,.1,20);
+        float dd = REBLUR_FrontEnd_GetNormHitDist(diffDist,z,params,1.);
+        float ds = REBLUR_FrontEnd_GetNormHitDist(specDist,z,params,rough);
+        nrdDiffuse[xy] = REBLUR_FrontEnd_PackRadianceAndNormHitDist(diffuse,dd,true);
+        nrdSpecular[xy] = REBLUR_FrontEnd_PackRadianceAndNormHitDist(specular,ds,true);
+    }
 }
 
 // NRD estimates radiance per surface. Resolve subpixel silhouette coverage

@@ -30,7 +30,7 @@ class VulkanNrd final
     VkDescriptorSetLayout resourceLayout{}, commonLayout{}, ioLayout{};
     VkPipelineLayout sdkLayout{}, bridgeLayout{};
     VkDescriptorSet common{}, io{};
-    VkPipeline trace{}, composite{};
+    VkPipeline trace{}, composite{}, spatial{};
     VkSampler samplers[2]{};
     Buffer constants{};
     U stride{}, permanent{}, transient{};
@@ -283,7 +283,7 @@ public:
         // Only the private compute queue can reference these resources.
         if (initialized) g.vkQueueWaitIdle(g.queue);
         for (auto pipeline : pipelines) if (pipeline) g.vkDestroyPipeline(device,pipeline,nullptr);
-        for (auto pipeline : {trace,composite}) if (pipeline) g.vkDestroyPipeline(device,pipeline,nullptr);
+        for (auto pipeline : {trace,composite,spatial}) if (pipeline) g.vkDestroyPipeline(device,pipeline,nullptr);
         if (pool) g.vkDestroyDescriptorPool(device,pool,nullptr);
         for (auto l : {sdkLayout,bridgeLayout}) if (l) g.vkDestroyPipelineLayout(device,l,nullptr);
         for (auto l : {resourceLayout,commonLayout,ioLayout}) if (l) g.vkDestroyDescriptorSetLayout(device,l,nullptr);
@@ -342,7 +342,12 @@ public:
             while (!cancel.load(std::memory_order_relaxed))
             {
                 const U i = next.fetch_add(1,std::memory_order_relaxed);
-                if (i>=desc.pipelinesNum+2) break;
+                if (i>=desc.pipelinesNum+2)
+                {
+                    if (i==desc.pipelinesNum+2 && (specialization & 32u))
+                        g.CreateKernel(g_PathTracingNrdSpatial,sizeof(g_PathTracingNrdSpatial),"NrdSpatial",bridgeLayout,spatial,&specialization);
+                    break;
+                }
                 if (i==0)
                     g.CreateKernel(g_PathTracingNrdTrace,sizeof(g_PathTracingNrdTrace),"NrdTrace",bridgeLayout,trace,&specialization);
                 else if (i==1)
@@ -416,6 +421,12 @@ public:
                                    U(barriers.size()),barriers.data());
         }
         Bridge(trace,k,4);
+        if (spatial)
+        {
+            g.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
+            g.Mark(5);
+            Bridge(spatial,k,4);
+        }
     }
 
     void Filter(const LiveConstants& k, const GpuData::Constants& prev)

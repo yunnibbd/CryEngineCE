@@ -125,6 +125,18 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
     motion[pixel] = float4(z>0 ? reproject : float2(-2,-2), first.distance>0 ? length(v) : 0, asfloat(encodeBase(first.albedo) | (first.surfaceTag<<24)));
 }
 
+[numthreads(8,4,1)]
+void LiveSpatial(uint3 tid : SV_DispatchThreadID)
+{
+    if (any(tid.xy>=uint2(view.width,view.height))) return;
+    uint index = tid.x + view.width*tid.y;
+    float4 raw = noisy[index];
+    bool glossy, active;
+    float hitDist;
+    raw.xyz = max(0,raw.xyz+giSpatial(tid.xy,glossy,active,hitDist));
+    noisy[index] = raw;
+}
+
 // Cooperative tile including a two-pixel border. Share the demodulated
 // illumination, not the final colour, so the wood grain survives filtering.
 groupshared float4 tileGuide[144];

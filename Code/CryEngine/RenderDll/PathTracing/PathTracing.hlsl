@@ -43,12 +43,13 @@ struct HitGuide
 {
     float3 normal, albedo, position; float distance; uint surfaceTag;
     uint4 reservoir;
-#ifdef PT_NRD
     uint material;
-    float3 direct;
+    float3 direct, fresh;
     float reflectedDistance;
     bool glossy;
-#endif
+    float3 geometric, secondPoint, secondNormal;
+    uint secondFace;
+    bool pathValid;
 };
 struct CameraData
 {
@@ -142,6 +143,46 @@ float opacityAt(uint4 face, float2 uv, Material m)
     float2 alpha = lerp(top,bottom,f.y);
     return lerp(alpha.x,alpha.y,f.x)/255.;
 }
+
+// All live BLAS are triangles. Visibility rays do not need the closest
+// primitive, interpolated UVs or committed hit distance. Keep the radiance
+// mask for GI connections (including transmissive interfaces).
+bool acceptCutout(uint faceId, float2 bary, inout uint state)
+{
+    uint4 f = faces[faceId];
+    Material m = materials[f.w];
+    float alpha = m.opacity;
+    if (m.cutoff>0 || m.surface==4 || alpha<.999)
+        alpha *= opacityAt(f,bary,m);
+    if (alpha < m.cutoff*.5) return false;
+    if (alpha < .998) return random(state)<=alpha;
+    return true;
+}
+
+bool blocked(float3 origin, float3 direction, float limit, uint mask, inout uint state)
+{
+    if (limit<=.000065) return false;
+    RayDesc ray = {origin,.000065,direction,limit};
+    if (opaqueOnly)
+    {
+        RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> solid;
+        solid.TraceRayInline(scene,RAY_FLAG_NONE,mask,ray);
+        solid.Proceed();
+        return solid.CommittedStatus()==COMMITTED_TRIANGLE_HIT;
+    }
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q;
+    q.TraceRayInline(scene,RAY_FLAG_NONE,mask,ray);
+    while (q.Proceed())
+    {
+        if (acceptCutout(q.CandidateInstanceID()+q.CandidatePrimitiveIndex(),
+                         q.CandidateTriangleBarycentrics(),state))
+        {
+            q.CommitNonOpaqueTriangleHit();
+            return true;
+        }
+    }
+    return q.CommittedStatus()==COMMITTED_TRIANGLE_HIT;
+}
 #endif
 
 bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint state,
@@ -151,25 +192,26 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
 #ifdef PT_LIVE
     // A transmissive instance is visible to radiance rays, but never shadows.
     // When there are no cutouts the hardware completes the whole traversal.
-    uint mask = shadow ? 1u : 3u;
+    const uint mask = 3u;
     if (opaqueOnly)
     {
         RayQuery<RAY_FLAG_FORCE_OPAQUE> opaque;
-        opaque.TraceRayInline(scene,shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE,mask,ray);
+        opaque.TraceRayInline(scene,RAY_FLAG_NONE,mask,ray);
         opaque.Proceed();
         index = 0; bary = 0; t = 0;
         if (opaque.CommittedStatus()!=COMMITTED_TRIANGLE_HIT) return false;
-        if (shadow) return true;
         index = opaque.CommittedPrimitiveIndex()+opaque.CommittedInstanceID();
         bary = opaque.CommittedTriangleBarycentrics();
         t = opaque.CommittedRayT();
         return true;
     }
+    RayQuery<RAY_FLAG_NONE> query;
+    query.TraceRayInline(scene,RAY_FLAG_NONE,mask,ray);
 #else
     const uint mask = 255;
-#endif
     RayQuery<RAY_FLAG_NONE> query;
     query.TraceRayInline(scene, shadow ? RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH : RAY_FLAG_NONE, mask, ray);
+#endif
     while (query.Proceed())
     {
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE)
@@ -177,17 +219,10 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
             uint candidate = query.CandidatePrimitiveIndex();
 #ifdef PT_LIVE
             candidate += query.CandidateInstanceID();
-#endif
+            if (!acceptCutout(candidate,query.CandidateTriangleBarycentrics(),state)) continue;
+#else
             uint4 f = faces[candidate];
             Material m = materials[f.w];
-#ifdef PT_LIVE
-            float alpha = m.opacity;
-            if (m.cutoff > 0 || m.surface == 4 || alpha < .999)
-                alpha *= opacityAt(f,query.CandidateTriangleBarycentrics(),m);
-            if (alpha < m.cutoff * .5) continue;
-            if (alpha < .998)
-                if (random(state) > alpha) continue;
-#else
             if (shadow && m.surface == 3)
                 continue;
             float alpha = m.opacity;
@@ -206,9 +241,6 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
     index = 0; bary = 0; t = 0;
     if (query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return false;
-#ifdef PT_LIVE
-    if (shadow) return true;
-#endif
     index = query.CommittedPrimitiveIndex();
 #ifdef PT_LIVE
     index += query.CommittedInstanceID();
@@ -220,6 +252,7 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
 
 #ifdef PT_LIVE
 #include "LiveSampling.hlsli"
+#include "LiveGI.hlsli"
 
 float3 previousDelta(uint vertex, float3 current)
 {
@@ -238,6 +271,7 @@ float3 shade(float3 origin, float3 d, inout uint state
 )
 {
 #ifdef PT_LIVE
+    float3 cameraRay = d;
     guide = (HitGuide)0;
     guide.position = d;
 #endif
@@ -247,15 +281,19 @@ float3 shade(float3 origin, float3 d, inout uint state
         uint id; float2 uv; float t;
         if (!intersect(origin, d, 1.e6, false, state, id, uv, t))
         {
-#ifdef PT_NRD
-            if (bounce == 1) guide.reflectedDistance = 60000.;
+#ifdef PT_LIVE
+            if (bounce == 1)
+            {
+                guide.reflectedDistance = 60000.;
+                guide.secondPoint = d;
+                guide.secondNormal = -d;
+                guide.secondFace = GI_ENV;
+                guide.pathValid = true;
+            }
 #endif
             L += throughput * view.sky * (.8 + .2 * d.z);
             break;
         }
-#ifdef PT_NRD
-        if (bounce == 1) guide.reflectedDistance = t;
-#endif
         uint4 f = faces[id];
         Material m = materials[f.w];
         float3 base = min(.98, m.base * sampleMap(f, uv, m).rgb);
@@ -269,11 +307,20 @@ float3 shade(float3 origin, float3 d, inout uint state
         if (dot(n,d) > -.005) n = g;
         float3 p = origin + d * t;
 #ifdef PT_LIVE
+        if (bounce == 1)
+        {
+            guide.reflectedDistance = t;
+            guide.secondPoint = p;
+            guide.secondNormal = g;
+            guide.secondFace = id;
+            // Rough surfaces can reconnect a radiance suffix. Leave sharp
+            // mirrors and transmission on their directly sampled path.
+            guide.pathValid = m.surface!=3 && (m.metal<.5 || m.roughness>=.3);
+        }
         if (bounce == 0)
         {
-#ifdef PT_NRD
             guide.material = f.w;
-#endif
+            guide.geometric = g;
             guide.surfaceTag = 1+(f.w&63);
             guide.normal = n;
             guide.albedo = base;
@@ -336,8 +383,12 @@ float3 shade(float3 origin, float3 d, inout uint state
             float3 l = delta / dist;
             float nl = saturate(dot(n,l));
             if (nl == 0) continue;
+#ifdef PT_LIVE
+            if (blocked(p+g*.00013,l,dist-.00013,1u,state)) continue;
+#else
             uint unused; float2 coords; float z;
             if (intersect(p+g*.00013, l, dist-.00013, true, state, unused, coords, z)) continue;
+#endif
             float3 h = normalize(l-d);
             float nh = saturate(dot(n,h));
             float denom = nh*nh*(a2-1)+1;
@@ -355,10 +406,8 @@ float3 shade(float3 origin, float3 d, inout uint state
 #endif
             L += contribution;
         }
-#ifdef PT_NRD
-        if (!bounce) guide.direct = L;
-#endif
 #ifdef PT_LIVE
+        if (!bounce) guide.direct = L;
         // No path can consume a new direction after the last bounce. With
         // several samples the next sample still depends on the RNG state.
         if (singleSample && bounce+1 == view.bounces) break;
@@ -382,6 +431,10 @@ float3 shade(float3 origin, float3 d, inout uint state
                 guide.glossy = pick < chance;
             }
             if (pick < chance)
+#elif defined(PT_LIVE)
+            bool reflectRay = random(state) < chance;
+            if (!bounce) guide.glossy = reflectRay;
+            if (reflectRay)
 #else
             if (random(state) < chance)
 #endif
@@ -417,6 +470,18 @@ float3 shade(float3 origin, float3 d, inout uint state
             throughput /= survival;
         }
     }
+#ifdef PT_LIVE
+    if (useGI && sampleIndex==0)
+    {
+        if (guide.distance>0)
+        {
+            Material primary = materials[guide.material];
+            if (primary.surface==3 || (guide.glossy && primary.roughness<.3)) guide.pathValid = false;
+        }
+        guide.fresh = L;
+        L = giTemporal(pixel,jitter,guide,cameraRay,L);
+    }
+#endif
     return L;
 }
 
