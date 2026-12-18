@@ -7,17 +7,19 @@
 | 命令 | 效果 |
 |---|---|
 | `r_PathTracing 0` | 默认值。保持当前关卡的原有光栅渲染与 GI 设置 |
-| `r_PathTracing 1` | Vulkan 渲染器优先使用 Ray Query，D3D 渲染器优先使用 DXR。不可用或执行失败时回退 CPU |
+| `r_PathTracing 1` | 硬件光追 → GPU 软件追踪 → CPU。Vulkan 视口优先 Ray Query，D3D 视口优先 DXR 1.1 |
 | `r_PathTracing 2` | 只使用 CPU，可作参考图 |
 | `r_PathTracing 3` | 仅接受 DXR。硬件不可用时保持光栅，日志说明原因 |
 | `r_PathTracing 4` | 仅接受 Vulkan Ray Query，缺少相应硬件时保持光栅。参见 [Vulkan 构建与实测](PathTracing_Vulkan.md) |
+| `r_PathTracing 5` | Vulkan 实时硬件路径追踪，使用独立的实时设置 |
+| `r_PathTracing 6` | 仅接受 Win64 GPU Compute，软件遍历 BVH。详见 [RX 550 验证和降噪记录](PathTracing_Compute.md) |
 | `r_PathTracingRefresh 1` | 改变数值以重新采集场景。再次刷新可切回 0，或使用面板的 Recapture Scene |
 | `r_PathTracingWidth 640` | 默认采样宽度，按主视口宽高比计算高度。设为 0 可按视口宽度采样，最大边长 4096 |
 | `r_PathTracingSamples 16` | 默认每像素采样数 16，范围 1 到 4096 |
 | `r_PathTracingBounces 4` | 默认路径长度上限 4，范围 1 到 24 |
 | `r_PathTracingExposure 0` | 在静帧测光值上补偿，每 10 个单位为 1 EV |
 
-等待相机稳定 6 帧后，采集当前视图的网格、相机和光照快照。首轮样本完成前和相机移动时保留光栅反馈。移动视点、改变视场角、采样尺寸或参数、关卡切换都会让上一轮结果失效。控制台与引擎日志中的 `[PathTracing]` 显示采集规模、实际设备和已显示的样本数。
+静帧模式等待相机稳定 6 帧后，采集当前视图的网格、相机和光照快照。首轮样本完成前和相机移动时保留光栅反馈。移动视点、改变视场角、采样尺寸或参数、关卡切换都会让上一轮结果失效。控制台与引擎日志中的 `[PathTracing]` 显示采集规模、实际设备和已显示的样本数。
 
 **预览不暂停游戏逻辑。** 固定相机下角色仍会移动，光追画面保留采集时的姿态。编辑灯光、材质或人物姿态后需重新采集。游戏操作前可用 `r_PathTracing 0` 恢复动态画面。
 
@@ -25,9 +27,9 @@
 
 - [标准渲染管线](../Code/CryEngine/RenderDll/XRenderD3D9/GraphicsPipeline/StandardGraphicsPipeline.cpp)在场景输出阶段接入[路径追踪预览](../Code/CryEngine/RenderDll/XRenderD3D9/GraphicsPipeline/PathTracingStage.cpp)。光栅管线仍运行，静帧完成后替换场景颜色，显示叠加层保留。没有改变 GameSDK、SVOGI、Static DDGI 或关卡文件。立体视图、副视口及立方体贴图生成不参与。
 - 输入来自主视图已经提交的网格列表。屏幕外被剔除的物体可能缺失于反射、阴影和间接光。预览支持常用顶点格式、四权重蒙皮、地形的主要材质层及低分辨率贴图。未完整重建多层地表、特效、水面、第一人称近景、复杂变形和所有引擎材质。局部光源作面积光近似，最多采集 16 个光源，包含太阳。静帧独立测光和色调映射，不承诺与光栅逐像素一致。
-- 场景超过 1200 万个三角形或 1200 万个顶点时保留光栅并记录原因。捕获和读取模型会占用渲染线程，构建加速结构和采样在私有工作线程完成。取消时立即撤下旧图，后台安全退出。功能面向渐进式静帧，尚未提供实时动态路径追踪。
+- 静帧采集超过 1200 万个三角形或 1200 万个顶点时保留光栅并记录原因。捕获和读取模型会占用渲染线程，构建加速结构和采样在私有工作线程完成。取消时立即撤下旧图，后台安全退出。动态画面见 [Vulkan 实时硬件路径追踪](PathTracing_Realtime.md)。
 - [公共接口](../Code/CryEngine/CryCommon/CryRenderer/IPathTracer.h)仍允许离线工具直接使用 CPU。[DXR 实现](../Code/CryEngine/RenderDll/PathTracing/DxrBackend.cpp)单独选择 Windows 硬件适配器，检查 DXR 1.1 和 Shader Model 6.5。使用 D3D12 加速结构和[内联光线查询](../Code/CryEngine/RenderDll/PathTracing/PathTracing.hlsl)，完成后回读图像，交给当前 D3D 显示管线。
-- Win64 引擎构建选项 `OPTION_RENDER_PATH_TRACING` 和 `OPTION_RENDER_PATH_TRACING_DXR` 默认开启。已配置的旧构建目录可能保留关闭值。缺少 Windows SDK 的 DXC 时跳过 DXR。Vulkan 单独检测 SPIR-V 编译器。DXR 着色器在构建时编译为嵌入式 DXIL。可只关掉第二个选项保留 CPU 路径。运行时默认仍为 0。
+- Win64 保留总开关 `OPTION_RENDER_PATH_TRACING`。三个设备选项 `OPTION_RENDER_PATH_TRACING_DXR`、`OPTION_RENDER_PATH_TRACING_VULKAN`、`OPTION_RENDER_PATH_TRACING_COMPUTE` 可独立关闭，CPU 仍可使用。旧构建目录可能保留关闭值。DXR 需要 DXC，Vulkan 单独检测 SPIR-V 编译器，软件追踪需要 Windows SDK 的 FXC。运行时默认仍为 0。
 
 ## 2026-12-17 本机验证（D3D 初版）
 

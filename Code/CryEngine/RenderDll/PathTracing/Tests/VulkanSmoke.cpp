@@ -218,11 +218,15 @@ bool Match(const Image& a, const Image& b, double tolerance)
 }
 
 #include "LiveScenes.inl"
+#include "SoftwareTest.inl"
 } // namespace
 
 int main(int argc, char** argv)
 {
     using namespace CryPathTracing;
+    if (argc==2 && !std::strcmp(argv[1],"--compute")) return TestCompute(false,false);
+    if (argc==2 && !std::strcmp(argv[1],"--compute-bench")) return TestCompute(true,false);
+    if (argc==2 && !std::strcmp(argv[1],"--expect-cpu")) return TestCompute(false,true);
     bool fallback = false, write = false, high = false;
     std::array<uint8_t,16> id{};
     const uint8_t* uuid = nullptr;
@@ -261,13 +265,26 @@ int main(int argc, char** argv)
     if (!automatic->Start(Cutout(), cfg) || !Finish(*automatic, autoImage)) return 5;
     if (fallback)
     {
-        if (ok || tracer->GetDevice() != Device::NoVulkan || !image.rgba.empty() ||
-            automatic->GetDevice() != Device::NoVulkan || autoImage.rgba != reference.rgba) return 6;
+        if (ok || tracer->GetDevice() != Device::NoVulkan || !image.rgba.empty()) return 6;
+        const Device chosen = automatic->GetDevice();
+        if (chosen == Device::CPU)
+        {
+            if (autoImage.rgba != reference.rgba) return 6;
+        }
+        else
+        {
+            if (uuid || (chosen != Device::Compute && chosen != Device::DXR)) return 6;
+            auto check = CreatePathTracer(chosen == Device::Compute ? Backend::Compute : Backend::DXR);
+            Image selected;
+            if (!check->Start(Cutout(),cfg) || !Finish(*check,selected) || check->GetDevice()!=chosen ||
+                autoImage.rgba!=selected.rgba || !Match(reference,selected,.5)) return 6;
+        }
         auto live = liveFactory.Create();
         LiveGeometry geometry;
         geometry.staticTriangles = 4;
         if (live && live->Open(Cutout(), geometry, cfg, uuid)) return 26;
-        std::fprintf(stderr, "PASS strict rejected, automatic fallback exactly matches CPU\n");
+        std::fprintf(stderr, "PASS strict Vulkan rejected, verified automatic fallback to %s\n",
+                     chosen == Device::Compute ? "GPU compute" : chosen == Device::DXR ? "DXR" : "CPU");
         return 0;
     }
     if (!ok || tracer->GetDevice() != Device::Vulkan || automatic->GetDevice() != Device::Vulkan ||

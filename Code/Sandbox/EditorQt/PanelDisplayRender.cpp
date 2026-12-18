@@ -33,16 +33,17 @@ SERIALIZATION_ENUM_END()
 
 enum EPathTracingPreview
 {
-	ePathTracingOff, ePathTracingAuto, ePathTracingCPU, ePathTracingDXR, ePathTracingVulkan, ePathTracingLive
+	ePathTracingOff, ePathTracingAuto, ePathTracingCPU, ePathTracingDXR, ePathTracingVulkan, ePathTracingLive, ePathTracingCompute
 };
 
 SERIALIZATION_ENUM_BEGIN(EPathTracingPreview, "Path Tracing")
 SERIALIZATION_ENUM(ePathTracingOff, "raster", "Off (Raster)")
-SERIALIZATION_ENUM(ePathTracingAuto, "auto", "Auto (GPU or CPU)")
+SERIALIZATION_ENUM(ePathTracingAuto, "auto", "Auto (Hardware RT / GPU Compute / CPU)")
 SERIALIZATION_ENUM(ePathTracingCPU, "cpu", "CPU")
 SERIALIZATION_ENUM(ePathTracingDXR, "dxr", "DXR Only")
 SERIALIZATION_ENUM(ePathTracingVulkan, "vulkan", "Vulkan Ray Query Only")
 SERIALIZATION_ENUM(ePathTracingLive, "vulkanLive", "Vulkan Real-time")
+SERIALIZATION_ENUM(ePathTracingCompute, "compute", "GPU Compute Only (Software BVH)")
 SERIALIZATION_ENUM_END()
 
 enum ERenderStatsDebugMode

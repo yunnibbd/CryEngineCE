@@ -4,7 +4,7 @@ Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、�
 
 ## Windows V9
 
-- [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内 CPU 静帧渲染，或点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。
+- [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内静帧渲染。默认按硬件光追、GPU 软件追踪、CPU 的顺序尝试，也可指定 GPU 软件追踪或 CPU。进度栏显示实际设备与采样数。点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。参见 [Win64 构建与验证](../../Documentation/PathTracing_Compute.md)。
 - [构建插件](Tools/build.cmd) 后运行 [摄影棚生成器](Tools/atelier.py) 可以生成新的 Atelier 关卡。第一次启动需要已安装的工作室基础资源和本地 Blender。渲染使用引擎自有的 [路径追踪接口](../../Code/CryEngine/CryCommon/CryRenderer/IPathTracer.h)。
 - 「装配」管理近景材质和纹理，「表情」设置视线和口型，「衣发」配置模拟与修正，「导演」选择缓存轨道。「资源」提供外部作品迁移。
 - [实测与限制](Reports/WindowsV9.md) · [性能和关卡数据](Reports/WindowsV9.json) · [人物检查](Reports/WindowsV9.characters.json) · [本机对照页](../../../VirtualStudio-Local/Reports/Desktop-v9/Compare.html)

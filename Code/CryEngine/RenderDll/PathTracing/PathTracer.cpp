@@ -1,6 +1,8 @@
 // Portable CPU implementation. No D3D device, renderer globals or engine allocations.
 #include <CryRenderer/IPathTracer.h>
 #include <CryRenderer/IRealtimePathTracer.h>
+#include "ComputeBackend.h"
+#include <chrono>
 #ifdef CRY_PATH_TRACING_DXR
 #include "DxrBackend.h"
 #endif
@@ -11,6 +13,7 @@
 #include <array>
 #include <atomic>
 #include <cmath>
+#include <future>
 #include <mutex>
 #include <numeric>
 #include <thread>
@@ -144,11 +147,7 @@ struct Node
     Box box;
     U begin = 0, count = 0, right = 0, axis = 0;
 };
-struct Face
-{
-    V p, d1, d2;
-    U source;
-};
+using Face = SoftwareFace;
 struct Hit
 {
     U id = 0;
@@ -167,17 +166,18 @@ struct World
     float linear[256] = {};
     std::atomic<bool> *stop = nullptr;
 
-    U build(U start, U count, U depth)
+    void build(U start, U count, U depth, U workers, std::vector<Node>& nodes)
     {
-        U root = U(tree.size());
-        tree.emplace_back();
+        if (stop->load(std::memory_order_relaxed)) return;
+        U root = U(nodes.size());
+        nodes.emplace_back();
         Box bound, centroid;
         for (U i = start; i < start + count; i++)
         {
             bound.add(boxes[order[i]]);
             centroid.add(centres[order[i]]);
         }
-        tree[root].box = bound;
+        nodes[root].box = bound;
         float best = bound.area() * count;
         int axis = -1;
         float plane = 0;
@@ -234,27 +234,51 @@ struct World
             U left = U(it - (order.begin() + start));
             if (left && left < count)
             {
-                tree[root].axis = axis;
-                build(start, left, depth + 1);
-                U child = build(start + left, count - left, depth + 1);
-                tree[root].right = child;
-                return root;
+                nodes[root].axis = axis;
+                // Partitions own disjoint index ranges. Only the right task
+                // needs scratch nodes. Append in fixed DFS order so ties and
+                // stochastic alpha tests agree with the serial traversal.
+                if (workers > 1 && left >= 16384 && count-left >= 16384)
+                {
+                    const U l = std::clamp(U((uint64_t(left)*workers+count/2)/count),1u,workers-1);
+                    std::future<std::vector<Node>> pending;
+                    try
+                    {
+                        pending = std::async(std::launch::async, [=]()
+                        {
+                            std::vector<Node> branch;
+                            branch.reserve(count-left);
+                            build(start+left,count-left,depth+1,workers-l,branch);
+                            return branch;
+                        });
+                    }
+                    catch (const std::system_error&) {} // No thread available. Build serially.
+                    if (pending.valid())
+                    {
+                        build(start,left,depth+1,l,nodes);
+                        auto branch = pending.get();
+                        if (stop->load()) return;
+                        const U base = U(nodes.size());
+                        nodes[root].right = base;
+                        for (auto& node : branch)
+                        {
+                            if (!node.count) node.right += base;
+                            nodes.push_back(node);
+                        }
+                        return;
+                    }
+                }
+                build(start,left,depth+1,workers,nodes);
+                nodes[root].right = U(nodes.size());
+                build(start+left,count-left,depth+1,workers,nodes);
+                return;
             }
         }
-        tree[root].begin = U(faces.size());
-        tree[root].count = count;
-        for (U i = start; i < start + count; i++)
-        {
-            U t = order[i];
-            auto &tri = scene.triangles[t];
-            auto &vs = scene.vertices;
-            V p = vs[tri.i[0]].position;
-            faces.push_back({p, vs[tri.i[1]].position - p, vs[tri.i[2]].position - p, t});
-        }
-        return root;
+        nodes[root].begin = start;
+        nodes[root].count = count;
     }
 
-    bool prepare()
+    bool prepare(U workers)
     {
         for (unsigned i = 0; i < 256; i++)
             linear[i] = std::pow(i / 255.f, 2.2f);
@@ -263,7 +287,6 @@ struct World
         centres.resize(n);
         boxes.resize(n);
         std::iota(order.begin(), order.end(), 0);
-        faces.reserve(n);
         tree.reserve(n);
         for (U i = 0; i < n; ++i)
         {
@@ -283,14 +306,24 @@ struct World
             }
             centres[i] = (boxes[i].lo + boxes[i].hi) * .5f;
         }
-        build(0, n, 0);
-        boxes.clear();
-        order.clear();
-        centres.clear();
+        build(0,n,0,workers,tree);
+        std::vector<Box>().swap(boxes);
+        std::vector<V>().swap(centres);
+        if (stop->load()) return false;
+        faces.reserve(n);
+        for (U t : order)
+        {
+            const auto& tri = scene.triangles[t];
+            const auto& vs = scene.vertices;
+            V p = vs[tri.i[0]].position;
+            faces.push_back({p, vs[tri.i[1]].position - p, vs[tri.i[2]].position - p, t});
+        }
+        std::vector<U>().swap(order);
         return !stop->load();
     }
 
-    V texture(const Triangle &tri, const Material &mat, float u, float v, float &alpha) const
+    template<class Map>
+    V texture(const Triangle &tri, const Map &mat, float u, float v, bool linearColour, float* alpha) const
     {
         if (!mat.width)
             return {1, 1, 1};
@@ -309,13 +342,12 @@ struct World
               col = U(ix + (k & 1) + int(mat.width)) % mat.width;
             const uint8_t *p = &mat.rgba[4 * (row * mat.width + col)];
             float w = (k & 1 ? dx : 1.f - dx) * (k & 2 ? dy : 1.f - dy);
-            const V sample = mat.linearColour ? V{float(p[0]), float(p[1]), float(p[2])} * (1.f / 255.f)
+            const V sample = linearColour ? V{float(p[0]), float(p[1]), float(p[2])} * (1.f / 255.f)
                                               : V{linear[p[0]], linear[p[1]], linear[p[2]]};
             result = result + sample * w;
             opacity += p[3] * w;
         }
-        if (mat.cutoff > 0 || mat.surface == Surface::Hair || mat.opacity < .999f)
-            alpha *= opacity / 255.f;
+        if (alpha) *alpha *= opacity / 255.f;
         return result;
     }
 
@@ -360,8 +392,9 @@ struct World
                     continue;
                 float alpha = m.surface == Surface::Cornea ? 1.f : m.opacity;
                 V colour = {1, 1, 1};
-                if (!shadow || m.cutoff > 0 || m.surface == Surface::Hair || m.opacity < .999f)
-                    colour = texture(tri, m, u, v, alpha);
+                const bool useAlpha = m.cutoff > 0 || m.surface == Surface::Hair || m.opacity < .999f;
+                if (!shadow || useAlpha)
+                    colour = texture(tri, m, u, v, m.linearColour, useAlpha ? &alpha : nullptr);
                 if (alpha < m.cutoff * .5f || (alpha < .998f && rng.next() > alpha))
                     continue;
                 if (shadow)
@@ -454,7 +487,15 @@ struct World
             V base = min3(m.albedo * hit.tex, splat(.98f));
             if (!bounce)
                 albedo = base;
-            result = result + weight * m.emission;
+            V emission = m.emission;
+            const auto& glow = m.softwareEmittance;
+            if (glow.width)
+            {
+                float mask = 1.f;
+                V colour = texture(f, glow, hit.u, hit.v, true, &mask);
+                emission = emission * colour * mask;
+            }
+            result = result + weight * emission;
             // Next-event estimation. Sample each softbox at the first surface.
             U count = U(scene.lights.size());
             U trials = bounce ? std::min(1u, count) : count;
@@ -544,6 +585,12 @@ struct Renderer final : IPathTracer
     const bool pinned;
     std::array<uint8_t, 16> adapterId{};
     VulkanStats stats;
+    ComputeStats computeStats;
+    ComputeStats GetComputeStats() const override
+    {
+        std::lock_guard<std::mutex> guard(mutex);
+        return computeStats;
+    }
     VulkanStats GetVulkanStats() const override
     {
         std::lock_guard<std::mutex> guard(mutex);
@@ -573,7 +620,7 @@ struct Renderer final : IPathTracer
     bool Poll(Image &out) override
     {
         std::lock_guard<std::mutex> guard(mutex);
-        if (ready.samples > out.samples)
+        if (ready.samples && ready.samples != out.samples)
             out = ready;
         return !failed && !stop;
     }
@@ -592,15 +639,21 @@ struct Renderer final : IPathTracer
             if (!valid(light.centre) || !std::isfinite(dot(light.radiance, light.radiance)) ||
                 !std::isfinite(light.radius) || light.radius < 0)
                 return false;
+        auto validMap = [](const auto& map)
+        {
+            return (!map.width)==(!map.height) && map.width<=8192 && map.height<=8192 &&
+                   map.rgba.size()==size_t(map.width)*map.height*4;
+        };
         for (const auto &m : scene.materials)
-            if ((!m.width) != (!m.height) || m.width > 8192 || m.height > 8192 ||
-                m.rgba.size() != size_t(m.width) * m.height * 4 || !valid(m.albedo) || !valid(m.emission) ||
+            if (!validMap(m) || !validMap(m.softwareEmittance) || !valid(m.softwareEmittance.radiance) ||
+                (!m.softwareEmittance.enabled && m.softwareEmittance.width) || !valid(m.albedo) || !valid(m.emission) ||
                 !(m.opacity >= 0 && m.opacity <= 1) || !std::isfinite(m.roughness) || !std::isfinite(m.specular) ||
                 !std::isfinite(m.metal) || !std::isfinite(m.cutoff) || !std::isfinite(m.scattering))
                 return false;
         {
             std::lock_guard<std::mutex> guard(mutex);
             stats = {};
+            computeStats = {};
         }
         stop = false;
         failed = false;
@@ -633,7 +686,13 @@ struct Renderer final : IPathTracer
 
     void Render(Scene &&scene, const Settings &s)
     {
-        if (backend != Backend::CPU)
+        const bool automatic = backend == Backend::Auto || backend == Backend::VulkanAuto;
+        const auto publish = [&](Image&& image)
+        {
+            std::lock_guard<std::mutex> guard(mutex);
+            ready = std::move(image);
+        };
+        if (backend != Backend::CPU && backend != Backend::Compute)
         {
             // The CPU builder validates vertices as it constructs the BVH.
             // Inline queries bypass it, so reject invalid streams before upload.
@@ -643,56 +702,113 @@ struct Renderer final : IPathTracer
                     failed = true;
                     return;
                 }
-            [[maybe_unused]] const auto publish = [&](Image&& image)
-            {
-                std::lock_guard<std::mutex> guard(mutex);
-                ready = std::move(image);
-            };
             bool useVulkan = backend == Backend::Vulkan || backend == Backend::VulkanAuto;
 #ifndef _WIN32
             useVulkan |= backend == Backend::Auto;
 #endif
-            if (useVulkan)
+            // The viewport's native backend gets first choice. Never replace
+            // an explicitly pinned Vulkan device with a different adapter.
+            const auto hardware = [&](bool vulkan)
             {
+                if (vulkan)
+                {
 #ifdef CRY_PATH_TRACING_VULKAN
-                VulkanStats result;
-                const bool completed = RenderVulkan(scene, s, stop, device, publish,
-                                                    pinned ? adapterId.data() : nullptr, result);
-                std::lock_guard<std::mutex> guard(mutex);
-                stats = result;
-                if (completed || stop) return;
+                    VulkanStats result;
+                    const bool completed = RenderVulkan(scene,s,stop,device,publish,
+                                                        pinned ? adapterId.data() : nullptr,result);
+                    std::lock_guard<std::mutex> guard(mutex);
+                    stats = result;
+                    return completed;
 #else
-                device = Device::NoVulkan;
+                    device = Device::NoVulkan;
+                    return false;
 #endif
-            }
-            else
-            {
+                }
 #ifdef CRY_PATH_TRACING_DXR
-                if (RenderDXR(scene, s, stop, device, publish) || stop) return;
+                return RenderDXR(scene,s,stop,device,publish);
 #else
                 device = Device::NoDXR;
+                return false;
 #endif
-            }
-            if (backend == Backend::DXR || backend == Backend::Vulkan)
+            };
+            if (hardware(useVulkan) || stop) return;
+            if (!automatic)
             {
                 failed = true;
                 return;
             }
-            // If a device was lost after publishing a pass, start CPU sampling
-            // with a fresh accumulator. Never mix samples from two devices.
-            std::lock_guard<std::mutex> guard(mutex);
-            ready = {};
+            publish({});
+#if defined(_WIN32) && (defined(CRY_PATH_TRACING_DXR) || defined(CRY_PATH_TRACING_VULKAN))
+            if (!pinned)
+            {
+                if (hardware(!useVulkan) || stop) return;
+                publish({});
+            }
+#endif
         }
-        else
-            device = Device::CPU;
+#ifndef CRY_PATH_TRACING_COMPUTE
+        if (backend == Backend::Compute)
+        {
+            device = Device::NoCompute;
+            failed = true;
+            return;
+        }
+#endif
+        using Clock = std::chrono::steady_clock;
+        [[maybe_unused]] const auto start = Clock::now();
+        device = Device::Pending;
+        // Apply renderer-unit conversion only after hardware has declined.
+        // Standalone scenes already specify emission in linear radiance.
+        for (auto& m : scene.materials)
+            if (m.softwareEmittance.enabled) m.emission = m.softwareEmittance.radiance;
         World world;
         world.scene = std::move(scene);
         world.stop = &stop;
-        if (!world.prepare())
+        U workers = 1;
+#ifdef CRY_PATH_TRACING_COMPUTE
+        const bool tryCompute = backend == Backend::Compute || (automatic && !pinned);
+        if (tryCompute)
+            workers = std::clamp(s.threads ? s.threads : std::thread::hardware_concurrency()/2,1u,8u);
+#endif
+        if (!world.prepare(workers))
         {
             failed = true;
             return;
         }
+#ifdef CRY_PATH_TRACING_COMPUTE
+        if (tryCompute)
+        {
+            ComputeStats result;
+            bool complete = false;
+            try
+            {
+                std::vector<ComputeNode> nodes;
+                nodes.reserve(world.tree.size());
+                for (const auto& n : world.tree)
+                {
+                    if (stop) return;
+                    nodes.push_back({n.box.lo, n.count ? n.begin : n.right,
+                                     n.box.hi, n.count ? (0x80000000u | n.count) : n.axis});
+                }
+                result.bvhMs = std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+                complete = RenderCompute(world.scene,s,nodes,world.faces,stop,device,publish,result);
+            }
+            catch (...) { device = Device::ComputeError; }
+            {
+                std::lock_guard<std::mutex> guard(mutex);
+                computeStats = result;
+            }
+            if (complete || stop) return;
+            if (!automatic)
+            {
+                failed = true;
+                return;
+            }
+            // A device may fail after publishing a pass. Never mix samples.
+            publish({});
+        }
+#endif
+        device = Device::CPU;
         const Camera &c = world.scene.camera;
         float scale = 2.f * std::tan(c.verticalFov * Pi / 360.f) / s.height;
         const U width = s.width, height = s.height, pixels = width * height;
@@ -703,6 +819,7 @@ struct Renderer final : IPathTracer
         const float gain = std::exp2(s.exposure);
         for (U sample = 1; sample <= s.samples && !stop; sample++)
         {
+            const CameraOffset offset = CameraPoint(sample-1);
             std::atomic<U> top{0};
             auto tile = [&]()
             {
@@ -714,9 +831,17 @@ struct Renderer final : IPathTracer
                     for (U x = 0; x < width; ++x)
                     {
                         U id = x + y * width;
-                        Random rng{id * 9781u + sample * 6271u + s.seed * 13007u};
-                        float dx = (float(x) + rng.next() - .5f * width) * scale;
-                        float dy = (.5f * height - float(y) - rng.next()) * scale;
+                        U seed = id * 9781u + s.seed * 13007u;
+                        Random rng{seed + sample * 6271u};
+                        float jx = rng.next(), jy = rng.next();
+                        if (s.stratifySoftwareCamera)
+                        {
+                            Random shift{seed + 6271u};
+                            jx = float(U(shift.next()*16777216.f) ^ offset.x) / 16777216.f;
+                            jy = float(U(shift.next()*16777216.f) ^ offset.y) / 16777216.f;
+                        }
+                        float dx = (float(x) + jx - .5f * width) * scale;
+                        float dy = (.5f * height - float(y) - jy) * scale;
                         Ray camera(c.eye, normal(c.forward + c.right * dx + c.up * dy));
                         V n = {}, base = {};
                         float z = 1.e7f;

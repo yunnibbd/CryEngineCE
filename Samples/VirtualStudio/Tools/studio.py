@@ -843,7 +843,7 @@ class Studio(Workshop,StageUI):
             row(b,[(name+'   v'+str(version),lambda f=path:self.open_pack(f)),('卸载',lambda n=name:self.unmount(n))])
         self.info(b,'场景包只保存参数与本机资源依赖。卸载时保留旧版本文件，不删除你的作品。')
 
-    def film_start(self,width=1280,samples=32,ev=-.82):
+    def film_start(self,width=1280,samples=32,ev=-.82,backend=1):
         from concurrent.futures import ThreadPoolExecutor
         from copy import deepcopy
         from trace_scene import prepare
@@ -854,7 +854,7 @@ class Studio(Workshop,StageUI):
         self.film=None
         self.runtime.send(self.s)
         pool=ThreadPoolExecutor(max_workers=1)
-        self.preparing=pool.submit(prepare,deepcopy(self.s)),self.runtime.counter,(width,width*9//16,samples,5,ev)
+        self.preparing=pool.submit(prepare,deepcopy(self.s)),self.runtime.counter,(width,width*9//16,samples,5,ev,backend)
         pool.shutdown(wait=False)
         self.message.set('正在为引擎准备材质，首次转换较慢')
 
@@ -876,7 +876,10 @@ class Studio(Workshop,StageUI):
             if self.runtime.counter!=serial:
                 self.message.set('编辑已变更，请重新开始采样')
                 return
-            self.runtime.send(self.s,trace=options)
+            try:self.runtime.send(self.s,trace=options)
+            except ValueError as e:
+                self.message.set(str(e))
+                return
             self.film=(self.runtime.counter,options[2])
         if self.film:
             serial,samples=self.film
@@ -886,7 +889,8 @@ class Studio(Workshop,StageUI):
                 return
             if status['ack']!=serial:return
             count,goal=status['motion']
-            self.reader.set(f'CPU  路径追踪    {int(count)} / {samples} spp')
+            device={2:'CPU',3:'DXR',4:'Vulkan',6:'GPU Compute'}.get(status['trace_device'],'准备中')
+            self.reader.set(f'{device}  路径追踪    {int(count)} / {samples} spp')
             file=Path(tempfile.gettempdir())/f'CryPath_{self.runtime.proc.pid}_{serial}.bmp'
             if int(goal)!=samples or int(count)<samples or not file.exists():return
             screens=self.lib/'Screens'

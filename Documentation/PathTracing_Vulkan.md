@@ -7,13 +7,14 @@
 | 控制台 | 行为 |
 |---|---|
 | `r_PathTracing 0` | 默认值。保留现有的光栅输出、GI 和关卡设置 |
-| `r_PathTracing 1` | 使用 `-VK` 启动时优先 Vulkan，在 D3D 下优先 DXR。不可用时切到 CPU |
+| `r_PathTracing 1` | 使用 `-VK` 启动时优先 Vulkan，在 D3D 下优先 DXR。Win64 上硬件路径均不可用时依次尝试 GPU Compute、CPU |
 | `r_PathTracing 2` | 指定 CPU |
 | `r_PathTracing 3` | 指定 DXR 1.1 |
 | `r_PathTracing 4` | 指定 Vulkan Ray Query，允许在 D3D 视口中单独调用 |
 | `r_PathTracing 5` | Vulkan Real-time，每帧重新采样，支持动态蒙皮、增量更新和时空降噪 |
+| `r_PathTracing 6` | [Win64 GPU 软件追踪静帧](PathTracing_Compute.md)，使用独立的 SM5 设备 |
 
-模式 1 至 4 使用 `r_PathTracingSamples` 和 `r_PathTracingBounces` 控制质量。移动相机后重新累积。静止时编辑场景或角色后，改变 `r_PathTracingRefresh` 的值重新采集。详见 [Windows 预览和采集限制](PathTracing_Windows.md)。
+模式 1 至 4 和 6 使用 `r_PathTracingSamples` 和 `r_PathTracingBounces` 控制质量。移动相机后重新累积。静止时编辑场景或角色后，改变 `r_PathTracingRefresh` 的值重新采集。详见 [Windows 预览和采集限制](PathTracing_Windows.md)。
 
 模式 5 使用 `r_PathTracingLiveSamples` 和 `r_PathTracingDenoise`。参见[环境预设与实时模式优化](PathTracing_Realtime_Optimization.md)和[初版对照](PathTracing_Realtime.md)。
 
@@ -37,7 +38,7 @@ cmake --build build-pt --target CryPathTracingTest
 ./build-pt/CryPathTracingTest --quality --rgba > room.rgba
 ```
 
-Windows 多配置生成器加上 `--config Release`，执行 `Release/CryPathTracingTest.exe`。多卡时使用 `--uuid` 加 32 位十六进制设备 ID。无光追硬件时改用 `--expect-no-rt`，验证强制模式拒绝、自动回退与 CPU 完全一致。默认测试强制检查实际设备和计算批次数，驱动执行错误或静默回退会使测试失败。统计写到标准错误流，`--rgba` 将 960 × 540 顶行在前的 RGBA8 像素写到标准输出。
+Windows 多配置生成器加上 `--config Release`，执行 `Release/CryPathTracingTest.exe`。多卡时使用 `--uuid` 加 32 位十六进制设备 ID。无 Ray Query 时改用 `--expect-no-rt`，验证强制模式拒绝和自动回退的实际设备及输出。固定 Vulkan UUID 时不跨设备回退。默认测试强制检查实际设备和计算批次数，驱动执行错误或静默回退会使测试失败。统计写到标准错误流，`--rgba` 将 960 × 540 顶行在前的 RGBA8 像素写到标准输出。
 
 ## 2026-12-17 现场服务器实测
 

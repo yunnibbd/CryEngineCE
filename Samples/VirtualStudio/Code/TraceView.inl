@@ -180,7 +180,7 @@ bool BeginTracing()
     CryLogAlways("[PathTracing] Engine snapshot %u triangles, %u materials, %u emitters, %u x %u x %u samples",
                  unsigned(shot.triangles.size()), unsigned(shot.materials.size()), unsigned(shot.lights.size()),
                  p.trace.width, p.trace.height, p.trace.samples);
-    m_tracer = CreatePathTracer();
+    m_tracer = CreatePathTracer(p.traceBackend);
     return m_tracer->Start(std::move(shot), p.trace);
 }
 
@@ -242,8 +242,14 @@ void TraceView()
         StopTracing();
         return;
     }
-    if (m_film.samples > previous)
+    if (m_film.samples != previous && m_film.samples)
     {
+        using CryPathTracing::Device;
+        const auto device = m_tracer->GetDevice();
+        const unsigned mode = device==Device::Compute ? 6 : device==Device::Vulkan ? 4 :
+                              device==Device::DXR ? 3 : device==Device::CPU ? 2 : 0;
+        m_link.feedback() = {1,m_traceSerial,mode};
+        if (!previous) CryLogAlways("[PathTracing] Studio output mode %u",mode);
         auto *r = gEnv->pRenderer;
         if (!m_traceTexture)
             m_traceTexture =

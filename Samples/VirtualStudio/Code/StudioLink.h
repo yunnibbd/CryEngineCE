@@ -90,6 +90,7 @@ struct Parameters : Globals
     std::vector<float> quality,outfit;
     std::vector<unsigned> identity;
     CryPathTracing::Settings trace{};
+    CryPathTracing::Backend traceBackend = CryPathTracing::Backend::CPU;
     std::vector<Object> objects;
     void resize(size_t n)
     {
@@ -147,6 +148,14 @@ struct Link
     LONG seen=0;
     int screenshot=0,captureAt=0;
     Result& result(int i) {return reinterpret_cast<Result*>(reinterpret_cast<char*>(page)+Split)[i];}
+    // Versioned feedback fits in the unused tail of the result page. Existing
+    // actor offsets and the original 20-byte CPU request stay unchanged.
+    struct TraceFeedback { unsigned version, serial, device; };
+    static_assert(Split % sizeof(Result) >= sizeof(TraceFeedback), "Reserve trace feedback");
+    TraceFeedback& feedback()
+    {
+        return *reinterpret_cast<TraceFeedback*>(reinterpret_cast<char*>(page)+2*Split-sizeof(TraceFeedback));
+    }
     ~Link()
     {
         if(page)UnmapViewOfFile(page);
@@ -159,6 +168,7 @@ struct Link
         if(!len||len>=sizeof(name)||strncmp(name,"Local\\VirtualStudio_",20)!=0)return false;
         handle=OpenFileMappingA(FILE_MAP_READ|FILE_MAP_WRITE,FALSE,name);
         if(handle)page=static_cast<Packet*>(MapViewOfFile(handle,FILE_MAP_READ|FILE_MAP_WRITE,0,0,Split*2));
+        if(page) feedback()={1,0,0};
         return page!=nullptr;
     }
     bool Read()
@@ -220,6 +230,20 @@ struct Link
             pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;
         }
         pending.trace.samples=0;
+        if(size_t(end-src)==sizeof(Parameters::Object)*c+24)
+        {
+            pending.trace.stratifySoftwareCamera=true;
+            unsigned mode;
+            end-=4;
+            memcpy(&mode,end,4);
+            switch(mode)
+            {
+            case 1: pending.traceBackend=CryPathTracing::Backend::Auto; break;
+            case 2: pending.traceBackend=CryPathTracing::Backend::CPU; break;
+            case 6: pending.traceBackend=CryPathTracing::Backend::Compute; break;
+            default: return false;
+            }
+        }
         if(size_t(end-src)==sizeof(Parameters::Object)*c+20)
         {
             auto& t=pending.trace;

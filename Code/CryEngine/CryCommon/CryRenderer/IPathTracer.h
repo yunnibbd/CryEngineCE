@@ -35,6 +35,15 @@ enum class Surface : uint32_t
     Textile,
     Metal
 };
+// Optional renderer snapshot for the software integrators. RGB and the
+// independent glow mask in A are linear. An empty map is a uniform emitter.
+struct SoftwareEmittance
+{
+    Float3 radiance;
+    bool enabled = false;
+    uint32_t width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+};
 struct Material
 {
     Surface surface = Surface::Opaque;
@@ -43,6 +52,7 @@ struct Material
     bool linearColour = false;
     uint32_t width = 0, height = 0;
     std::vector<uint8_t> rgba; // sRGB colour, linear opacity, top-down, tiled
+    SoftwareEmittance softwareEmittance;
 };
 struct AreaLight
 {
@@ -67,17 +77,27 @@ struct Settings
 {
     uint32_t width = 1280, height = 720, samples = 32, bounces = 5, threads = 0, seed = 37;
     float exposure = 0; // stops above unity
-    bool filterCPU = true; // disable to compare raw samples against an unfiltered GPU film
+    bool filterCPU = true; // shared edge-aware display filter for CPU and software compute
+    bool stratifySoftwareCamera = false; // keep the original primary-ray sequence for reference tools
 };
 struct Image
 {
     uint32_t samples = 0;
     std::vector<uint8_t> rgba;
 };
-// The two explicit hardware modes never substitute CPU samples. Auto follows
-// the platform default, VulkanAuto prefers Vulkan even on Windows.
-enum class Backend : uint32_t { CPU, Auto, DXR, Vulkan, VulkanAuto };
-enum class Device : uint32_t { Pending, CPU, DXR, NoDXR, DXRError, Vulkan, NoVulkan, VulkanError };
+// Explicit modes never change devices. Auto prefers DXR on Windows, VulkanAuto
+// prefers Vulkan. Both try hardware before software compute and finally CPU.
+enum class Backend : uint32_t { CPU, Auto, DXR, Vulkan, VulkanAuto, Compute };
+enum class Device : uint32_t { Pending, CPU, DXR, NoDXR, DXRError, Vulkan, NoVulkan, VulkanError,
+                               Compute, NoCompute, ComputeError };
+struct ComputeStats
+{
+    char adapter[256] = {};
+    uint32_t vendor = 0, device = 0, dispatches = 0;
+    int32_t result = 0;
+    double bvhMs = 0, gpuSpanMs = 0; // CPU build and GPU timestamp interval, including gaps
+    bool timestampsValid = false;
+};
 struct VulkanStats
 {
     char adapter[256] = {};
@@ -99,6 +119,7 @@ struct IPathTracer
     virtual void RequestCancel() = 0;
     virtual bool IsRunning() const = 0;
     virtual void Cancel() = 0;
+    virtual ComputeStats GetComputeStats() const { return {}; }
 };
 // Optional exact physical-device UUID for multi-adapter render hosts.
 std::unique_ptr<IPathTracer> CreatePathTracer(Backend backend = Backend::CPU, const uint8_t* vulkanUuid = nullptr);

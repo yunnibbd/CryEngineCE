@@ -28,7 +28,7 @@ std::atomic<uint32> levelRevision{0};
 
 void CPathTracingStage::RegisterCVars()
 {
-    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 automatic GPU/CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query.");
+    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 hardware / GPU compute / CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query, 6 require GPU software tracing (SM5).");
     REGISTER_CVAR3("r_PathTracingLiveSamples", ptLiveSamples, 1, VF_NULL, "Fresh samples per live frame (1-4).");
     REGISTER_CVAR3("r_PathTracingEnvSamples", ptEnvSamples, 0, VF_RENDERER_CVAR, "Live samples per pixel from the environment preset. 0 inherits r_PathTracingLiveSamples.");
     REGISTER_CVAR3("r_PathTracingEnvReuse", ptEnvReuse, 1, VF_RENDERER_CVAR, "Allow ReSTIR GI in this environment. r_PathTracingReSTIRGI 0 always disables reuse.");
@@ -372,7 +372,7 @@ struct Snapshot
         Vec3 u = Vec3(1,0,0), v = Vec3(0,-1,0);
     };
     std::unordered_map<CRenderMesh*, Ground> ground;
-    size_t texelBytes = 0;
+    size_t texelBytes = 0, emittanceBytes = 0;
     uint32 skipped = 0, skinned = 0, terrain = 0, textured = 0, projected = 0;
 
     // A flat terrain sector can contain thousands of grid triangles plus
@@ -412,22 +412,28 @@ struct Snapshot
     std::vector<std::pair<uint32,_smart_ptr<ITexture>>> images;
     size_t nextImage = 0;
 
-    void ReadTexture(Material& m, ITexture* texture)
+    template<class Map>
+    void ReadPixels(Map& m, ITexture* texture, size_t& used, size_t budget)
     {
-        if (texelBytes>=64u*1024*1024) return;
+        if (used>=budget) return;
         uint16 w = 0, h = 0;
         const ColorB* pixels = texture->GetLowResSystemCopy(w, h, nullptr, 128);
         if (pixels && w && h && w <= 128 && h <= 128)
         {
             m.width = w;
             m.height = h;
-            // CTexture::PrepareLowResSystemCopy already linearizes sRGB.
-            m.linearColour = true;
             m.rgba.resize(size_t(w)*h*4);
             memcpy(m.rgba.data(), pixels, m.rgba.size());
-            texelBytes += m.rgba.size();
-            ++textured;
+            used += m.rgba.size();
         }
+    }
+
+    void ReadTexture(Material& m, ITexture* texture)
+    {
+        ReadPixels(m,texture,texelBytes,64u*1024*1024);
+        // CTexture::PrepareLowResSystemCopy already linearizes sRGB.
+        m.linearColour = m.width != 0;
+        if (m.width) ++textured;
     }
 
     // Cold copies can read and decompress a full texture. Keep these calls
@@ -478,6 +484,26 @@ struct Snapshot
                         images.emplace_back(id.first->second,texture);
                     else
                         ReadTexture(m,texture);
+                }
+            }
+            // Legacy GlowAmount uses diffuse RGB * alpha as its emittance
+            // mask. Ignoring it turns even non-glowing surfaces into lights.
+            // Keep the hardware material and live capture contract unchanged.
+            if (!live && (ptMode==1 || ptMode==2 || ptMode==6) &&
+                (m.emission.x>0 || m.emission.y>0 || m.emission.z>0))
+            {
+                auto& glow = m.softwareEmittance;
+                glow.enabled = true;
+                glow.radiance = PackVector(res->GetFinalEmittance().toVec3());
+                if (const auto* slot = res->GetTexture(EFTT_EMITTANCE))
+                {
+                    ITexture* mask = slot->m_Sampler.m_pITex;
+                    if (mask && mask->IsTextureLoaded())
+                        ReadPixels(glow,mask,emittanceBytes,16u*1024*1024);
+                    // Never substitute a full-strength white mask for a
+                    // named map which has not streamed in yet.
+                    if (!glow.width && !slot->m_Name.empty())
+                        glow.radiance = {};
                 }
             }
         }
@@ -1022,7 +1048,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
 {
     using namespace CryPathTracing;
     if (submitOnly && (ptMode!=5 || !m_live)) return nullptr;
-    if (ptMode <= 0 || ptMode > 5)
+    if (ptMode <= 0 || ptMode > 6)
     {
         if (m_mode) CryLogAlways("[PathTracing] Off. Raster restored.");
         m_mode = 0;
@@ -1080,6 +1106,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         cfg.height = height;
         cfg.samples = samples;
         cfg.bounces = bounces;
+        cfg.stratifySoftwareCamera = true;
         cfg.exposure = float(exposure)*.1f;
         Snapshot shot;
         if (!shot.Capture(view, cfg))
@@ -1093,7 +1120,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         const Backend automatic = Backend::Auto;
 #endif
         m_tracer = CreatePathTracer(m_mode == 1 ? automatic : m_mode == 2 ? Backend::CPU :
-                                    m_mode == 3 ? Backend::DXR : Backend::Vulkan);
+                                    m_mode == 3 ? Backend::DXR : m_mode == 6 ? Backend::Compute : Backend::Vulkan);
         if (!m_tracer->Start(std::move(shot.scene), cfg))
         {
             CryLogAlways("[PathTracing] Snapshot rejected. Retaining raster.");
@@ -1110,13 +1137,17 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         m_texture = nullptr;
         if (device == Device::NoDXR || device == Device::DXRError)
             CryLogAlways("[PathTracing] %s. %s", device == Device::NoDXR ? "DXR 1.1 unavailable" : "DXR execution failed",
-                         m_mode == 1 ? "CPU fallback" : "DXR required, retaining raster");
+                         m_mode == 1 ? "Trying next backend" : "DXR required, retaining raster");
         else if (device == Device::NoVulkan || device == Device::VulkanError)
             CryLogAlways("[PathTracing] %s. %s", device == Device::NoVulkan ? "Vulkan Ray Query unavailable" : "Vulkan execution failed",
-                         m_mode == 1 ? "CPU fallback" : "Vulkan required, retaining raster");
-        else
+                         m_mode == 1 ? "Trying next backend" : "Vulkan required, retaining raster");
+        else if (device == Device::NoCompute || device == Device::ComputeError)
+            CryLogAlways("[PathTracing] GPU compute %s. %s", device == Device::NoCompute ? "unavailable" : "failed",
+                         m_mode == 1 ? "CPU fallback" : "Compute required, retaining raster");
+        else if (device != Device::Pending)
             CryLogAlways("[PathTracing] Device %s", device == Device::DXR ? "DXR 1.1" :
-                         device == Device::Vulkan ? "Vulkan Ray Query" : "CPU");
+                         device == Device::Vulkan ? "Vulkan Ray Query" : device == Device::Compute ?
+                         "GPU Compute (SM5 software BVH)" : m_mode == 1 ? "CPU fallback" : "CPU");
     }
     const uint32 previous = m_image.samples;
     if (!m_tracer->Poll(m_image))
@@ -1142,6 +1173,14 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         const auto stats = m_tracer->GetVulkanStats();
         CryLogAlways("[PathTracing] Vulkan finished: %s (%04x:%04x), %u dispatches, AS %.3f ms, trace %.3f ms, result %d",
                      stats.adapter, stats.vendor, stats.device, stats.dispatches, stats.buildMs, stats.traceMs, stats.result);
+        m_reported = true;
+    }
+    if (!m_reported && device == Device::Compute && m_image.samples == samples && !m_tracer->IsRunning())
+    {
+        const auto stats = m_tracer->GetComputeStats();
+        CryLogAlways("[PathTracing] Compute finished: %s (%04x:%04x), %u dispatches, CPU BVH %.3f ms, GPU interval %.3f ms",
+                     stats.adapter, stats.vendor, stats.device, stats.dispatches, stats.bvhMs,
+                     stats.timestampsValid ? stats.gpuSpanMs : -1.);
         m_reported = true;
     }
     return m_texture.get();

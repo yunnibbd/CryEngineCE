@@ -313,7 +313,13 @@ class Runtime:
             count+=1
         if trace is not None:
             if os.environ.get('VS9_SET')!='atelier':raise ValueError('路径追踪请从独立摄影棚启动')
-            payload.extend(struct.pack('<4If',*trace))
+            if len(trace) not in (5,6):raise ValueError('无效的路径追踪请求')
+            payload.extend(struct.pack('<4If',*trace[:5]))
+            if len(trace)==6:
+                if trace[5] not in (1,2,6):raise ValueError('不支持的路径追踪模式')
+                if struct.unpack_from('<I',self.memory,2*SPLIT-12)[0]!=1:
+                    raise ValueError('请更新 VirtualStudio 插件后再选择渲染设备')
+                payload.extend(struct.pack('<I',trace[5]))
         if len(payload)+160>SPLIT:raise ValueError('场景过大')
         self.actors=actors
         struct.pack_into('<i',self.memory,0,self.counter+1)
@@ -358,7 +364,9 @@ class Runtime:
 
     def status(self):
         seq,ack,tick,err,shot,fps,*pos = struct.unpack_from('<5if24f',self.memory)
+        version,serial,mode=struct.unpack_from('<3I',self.memory,2*SPLIT-12)
         return dict(ack=ack,frames=tick,error=err,shot=shot,fps=fps,motion=struct.unpack_from('<2f',self.memory,120),
+                    trace_device=mode if version==1 and serial==ack else 0,
                     hands=[pos[i:i+3] for i in range(0,12,3)],feet=[pos[i:i+3] for i in range(12,24,3)])
 
     def wait(self, frames=14, shot=False, timeout=35):

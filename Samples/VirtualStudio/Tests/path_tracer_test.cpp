@@ -74,12 +74,21 @@ int main()
     Image strict;
     if (!hardware->Start(Example(), settings) || !wait(*hardware))
         return 10;
-    if (automatic->GetDevice() == unavailable)
+    if (automatic->GetDevice() == Device::CPU)
     {
         if (detected.rgba != previous.rgba || hardware->GetDevice() != unavailable ||
             hardware->Poll(strict) || strict.samples)
             return 11;
         std::printf("PASS automatic CPU fallback matches CPU, strict %s rejected\n", label);
+    }
+    else if (automatic->GetDevice() != gpu)
+    {
+        const Device device = automatic->GetDevice();
+        if (device != Device::Compute && device != Device::Vulkan) return 16;
+        auto selected = CreatePathTracer(device == Device::Compute ? Backend::Compute : Backend::Vulkan);
+        if (!selected->Start(Example(),settings) || !wait(*selected) || !selected->Poll(strict) ||
+            selected->GetDevice()!=device || strict.rgba!=detected.rgba) return 17;
+        std::printf("PASS automatic fallback matches strict %s\n",device==Device::Compute ? "GPU compute" : "Vulkan");
     }
     else
     {

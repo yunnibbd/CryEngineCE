@@ -215,10 +215,11 @@ class StageUI(PortraitUI):
         if self.atelier:
             b=self.section('Atelier    /    引擎路径追踪')
             self.info(b,'静态摄影棚、外部近景人物与四盏灯。采样期间保持画面静止。修改场景会停止累积。')
+            backend=pick(b,{1:'自动 · 硬件光追 → GPU 计算 → CPU',6:'仅 GPU 软件光追',2:'仅 CPU'},1)
             width=pick(b,{640:'640 × 360',1280:'1280 × 720',1920:'1920 × 1080'},1280)
             samples=pick(b,{n:f'{n} 次 / 像素' for n in (4,16,32,48,64,128,256)},48)
             exposure=entry(b,'成片曝光 EV',-.82)
-            self.row(b,[('路径追踪',lambda:self.film_start(width(),samples(),float(exposure()))),('实时视口',self.film_live)])
+            self.row(b,[('路径追踪',lambda:self.film_start(width(),samples(),float(exposure()),backend())),('实时视口',self.film_live)])
             self.row(b,[('打开成片文件夹',self.open_stills)])
         b=self.section('舞台环境')
         s=self.s['view']
