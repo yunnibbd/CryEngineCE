@@ -305,16 +305,17 @@ void CStandardGraphicsPipeline::Execute()
 	if (!debugEnabled)
 	{
 #ifdef CRY_RENDERER_PATH_TRACING
-		// On one device, kick independent depth work first. Avoid preempting
-		// the large ray dispatch with opaque draws from the same view.
+		// Submit this view's pose and camera before recording depth. The film
+		// semaphore is consumed only at resolve, after independent graphics work.
 		if (m_pathTracing->CanSubmitShared() &&
 		    !GetStage<CSceneGBufferStage>()->IsGBufferVisualizationEnabled() &&
 		    !GetStage<CSceneCustomStage>()->IsSelectionHighlightEnabled() &&
 		    !GetStage<CToneMappingStage>()->IsDebugInfoEnabled() &&
 		    !GetStage<COmniCameraStage>()->IsStageActive(m_renderingFlags))
 		{
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-			if (!gEnv->IsEditor() && !m_renderPassScheduler.IsActive() &&
+			liveColor = m_pathTracing->SubmitShared(*pRenderView);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			if (liveColor && !gEnv->IsEditor() && !m_renderPassScheduler.IsActive() &&
 			    !(m_renderingFlags & SHDF_FORWARD_MINIMAL) &&
 			    pRenderView->GetType() == IRenderView::eViewType_Default && pRenderView->GetRenderOutput() &&
 			    !(pRenderView->GetShaderRenderingFlags() & (SHDF_SECONDARY_VIEWPORT | SHDF_CUBEMAPGEN)) &&
@@ -326,9 +327,6 @@ void CStandardGraphicsPipeline::Execute()
 				liveDepth = true;
 			}
 #endif
-			liveColor = m_pathTracing->SubmitShared(*pRenderView, liveDepth);
-			if (liveDepth && !liveColor)
-				GetStage<CSceneDepthStage>()->Update();
 		}
 #endif
 		if (!liveColor || !liveDepth)

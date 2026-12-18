@@ -1856,6 +1856,10 @@ void CRenderView::CompileModifiedRenderObjects()
 
 	assert(gRenDev->m_pRT->IsRenderThread());
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	CVulkanSkinningBindingScope skinningBindings(IsShadowGenView());
+#endif
+
 	// Prepare polygon data buffers.
 	m_polygonDataPool->UpdateAPIBuffers();
 

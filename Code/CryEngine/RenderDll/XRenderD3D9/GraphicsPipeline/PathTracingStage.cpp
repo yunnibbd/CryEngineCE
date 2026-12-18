@@ -997,11 +997,8 @@ bool CPathTracingStage::CanSubmitShared() const
 #endif
 }
 
-bool CPathTracingStage::SubmitShared(CRenderView& view, bool depthRecorded)
+bool CPathTracingStage::SubmitShared(CRenderView& view)
 {
-#ifdef CRY_LIVE_SHARED_FILM
-    if (depthRecorded) m_live->sharedFilm->SubmitDepth();
-#endif
     // The first frame and mapped fallback always run the complete raster
     // pipeline. Failed submits and pending recaptures cannot skip scene color.
     Execute(view,true);

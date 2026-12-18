@@ -388,6 +388,50 @@ void CCompiledRenderObject::CompilePerInstanceCB(CRenderObject* pRenderObject, b
 }
 
 //////////////////////////////////////////////////////////////////////////
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+thread_local CVulkanSkinningBindingScope* CVulkanSkinningBindingScope::s_current = nullptr;
+
+CVulkanSkinningBindingScope::CVulkanSkinningBindingScope(bool shadow)
+	: m_previous(s_current)
+{
+	if (!shadow || !s_current)
+		s_current = this;
+}
+
+CVulkanSkinningBindingScope::~CVulkanSkinningBindingScope()
+{
+	s_current = m_previous;
+}
+
+CDeviceResourceSetPtr* CVulkanSkinningBindingScope::FindOrAdd(const SSkinningData& skin, CGpuBuffer* weights)
+{
+	if (!s_current || !weights || !weights->GetDevBuffer() || (skin.nHWSkinningFlags & eHWS_DC_deformation_Skinning))
+		return nullptr;
+
+	// Constant buffers are suballocated. Two poses can share a buffer, and
+	// a single wrapper can be renamed, so compare the exact bound ranges.
+	auto range = [](const SSkinningData* data) -> TRange
+	{
+		if (!data)
+			return {};
+		const auto* instance = alias_cast<CD3D9Renderer::SCharacterInstanceCB*>(data->pCharInstCB);
+		if (!instance || !instance->boneTransformsBuffer || !instance->boneTransformsBuffer->m_buffer)
+			return {};
+		buffer_size_t offset, size;
+		auto* buffer = instance->boneTransformsBuffer->GetD3D(&offset, &size);
+		return std::make_tuple(uintptr_t(buffer), offset, size);
+	};
+
+	const auto view = weights->GetDevBuffer()->LookupResourceView(EDefaultResourceViews::Default).second;
+	const TRange current = range(&skin);
+	const TRange previous = range(skin.pPreviousSkinningRenderData);
+	if (!view || !std::get<0>(current) || (skin.pPreviousSkinningRenderData && !std::get<0>(previous)))
+		return nullptr;
+
+	return &s_current->m_bindings[std::make_tuple(current, previous, uintptr_t(view))];
+}
+#endif
+
 void CCompiledRenderObject::CompilePerDrawExtraResources(CRenderObject* pRenderObject, CRenderView* pRenderView)
 {
 	if (!m_bHasTessellation && !pRenderObject->m_data.m_pSkinningData) // only needed for skinning and tessellation at the moment
@@ -396,6 +440,19 @@ void CCompiledRenderObject::CompilePerDrawExtraResources(CRenderObject* pRenderO
 		CRY_ASSERT(m_perDrawExtraResources && m_perDrawExtraResources->IsValid(), "Bad shared default resources");
 		return;
 	}
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	CDeviceResourceSetPtr* cached = nullptr;
+	if (!pRenderObject->m_bPermanent && !m_bHasTessellation)
+	{
+		cached = CVulkanSkinningBindingScope::FindOrAdd(*pRenderObject->m_data.m_pSkinningData, m_pExtraSkinWeights);
+		if (cached && *cached)
+		{
+			m_perDrawExtraResources = *cached;
+			return;
+		}
+	}
+#endif
 
 	CDeviceResourceSetDesc perInstanceExtraResources(CSceneRenderPass::GetDefaultDrawExtraResourceLayout(), nullptr, nullptr);
 
@@ -434,6 +491,10 @@ void CCompiledRenderObject::CompilePerDrawExtraResources(CRenderObject* pRenderO
 
 	m_perDrawExtraResources = GetDeviceObjectFactory().CreateResourceSet(CDeviceResourceSet::EFlags_ForceSetAllState);
 	m_perDrawExtraResources->Update(perInstanceExtraResources);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	if (cached && m_perDrawExtraResources->IsValid())
+		*cached = m_perDrawExtraResources;
+#endif
 }
 
 //////////////////////////////////////////////////////////////////////////

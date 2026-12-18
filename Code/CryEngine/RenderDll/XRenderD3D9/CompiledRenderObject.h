@@ -4,6 +4,10 @@
 
 #include <CryMemory/PoolAllocator.h>
 #include "xxhash.h"
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#include <map>
+#include <tuple>
+#endif
 
 // Special purpose array, base on the DynArray implementation, but embedding first elements into the body of the class itself
 // Used for a special optimization case where array contain only few elements, in this case no dynamic allocation is needed.
@@ -190,6 +194,29 @@ enum EObjectCompilationOptions : uint8
 	                                                  eObjCompilationOption_InputStreams
 };
 DEFINE_ENUM_FLAG_OPERATORS(EObjectCompilationOptions);
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+// Temporary objects in the primary view and its shadow views are compiled
+// together on the render thread. Only share immutable vertex-skin bindings
+// for this traversal. Each compiled object retains its own shared reference.
+class CVulkanSkinningBindingScope
+{
+public:
+	explicit CVulkanSkinningBindingScope(bool shadow);
+	~CVulkanSkinningBindingScope();
+	CVulkanSkinningBindingScope(const CVulkanSkinningBindingScope&) = delete;
+	CVulkanSkinningBindingScope& operator=(const CVulkanSkinningBindingScope&) = delete;
+
+	static CDeviceResourceSetPtr* FindOrAdd(const SSkinningData& skin, CGpuBuffer* weights);
+
+private:
+	using TRange = std::tuple<uintptr_t, buffer_size_t, buffer_size_t>;
+	using TKey = std::tuple<TRange, TRange, uintptr_t>;
+	static thread_local CVulkanSkinningBindingScope* s_current;
+	CVulkanSkinningBindingScope* const m_previous;
+	std::map<TKey, CDeviceResourceSetPtr> m_bindings;
+};
+#endif
 
 // Used by Graphics Pass pipeline
 class CCompiledRenderObject

@@ -38,8 +38,6 @@ public:
         return true;
     }
 
-    void SubmitDepth() { owner->GetScheduler().SubmitCommands(CMDQUEUE_GRAPHICS,false); }
-
     void Drain()
     {
         for (uint32 i=0; i<Slots; ++i) Recycle(i);
