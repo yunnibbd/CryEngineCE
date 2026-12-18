@@ -1,0 +1,89 @@
+03oldsmoke   081c4703c3360e43a698ca27dd6db7c7eed555ba1d5fd65857bc6003bfa6d0f1
+15:23:54 | 00ac:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c00000e5
+15:23:54 | adapter=NVIDIA GeForce RTX 4090 vendor=10de device=2684 api=1.4.312 state=5 result=0
+15:23:54 | mean_abs_rgb_error=0.000/255
+15:23:54 | PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits
+15:23:54 | PASS mapped fallback, external import declined
+15:23:54 | PASS live environment exposure, local vs sun, reset and resident reuse
+15:23:54 | PASS live interleaved cutout, transmissive shadow mask and opaque blocker
+15:23:54 | PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle
+15:23:54 | PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected
+15:23:54 | PASS background NRD, superseded request, warm reuse, history reset, teardown
+15:23:54 | mode 1 spp 1 mean 134.16 filter 0.090 ms
+15:23:54 | PASS opaque REBLUR sky, camera cut and pan, 1 spp
+15:23:54 | mode 2 spp 1 mean 131.44 filter 0.095 ms
+15:23:54 | mode 0 spp 1 mean 127.22 filter 0.014 ms
+15:23:54 | PASS NRD REBLUR, RELAX, built-in, camera cut, 1 spp, odd extent
+15:23:54 | mode 1 spp 4 mean 135.47 filter 0.090 ms
+15:23:54 | PASS opaque REBLUR sky, camera cut and pan, 4 spp
+15:23:54 | mode 2 spp 4 mean 132.84 filter 0.096 ms
+15:23:54 | mode 0 spp 4 mean 128.09 filter 0.013 ms
+15:23:54 | PASS NRD REBLUR, RELAX, built-in, camera cut, 4 spp, odd extent
+15:23:54 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+15:23:54 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+15:23:54 | mean_abs_rgb_error=0.001/255
+15:23:54 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+15:23:54 | PASS cancel after 1 spp
+15:23:54 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.373 trace_ms=9.577 wall_ms=422.881
+15:23:54 | wall_neighbor_delta start=64.997 final=19.421
+15:23:54 | PASS conservative alpha coverage, NPOT wrapping, seam fallback
+15:23:54 | PASS shared instances, divergent motion, stationary split, material separation
+15:23:54 | PASS sparse skinning mode 0: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+15:23:54 | PASS sparse skinning mode 1: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+15:23:54 | PASS sparse skinning mode 2: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+15:23:54 | lighting single vs eight raw red MAE=0.0464 ratio=0.99986
+15:23:54 | Eight lights glass hash c542fd5e MAE 1.91001 RMSE 2.52748 bias 0.03092 rms_noise 0.23689 trace_ms 0.027425
+15:23:54 | Eight lights room hash 5f622fdd MAE 35.10300 RMSE 49.23761 bias -19.82264 rms_noise 41.40772 trace_ms 0.067519
+15:23:54 | PASS multi-light raw radiance, reprojection, light reset
+15:23:54 | Indirect panel red mean 194.0440 -> 204.5329 temporal RMS 54.4277 -> 19.3475
+15:23:54 | Indirect panel 256 spp mean 206.7810 red MAE 18.1561 -> 5.5708
+15:23:54 | PASS zero-light indirect paths, moving blocker, disocclusion and reset
+15:23:54 | REBLUR textile contrast=35.182 frame_delta=0.000 edge_pairs=1344
+15:23:54 | PASS REBLUR texture, temporal stability and two-way disocclusion
+15:23:54 exit 0
+
+24smoke   fc14c9cf748450c21cf1d0dfdac6f407db34d21f192504d136843e23c2c4c7de
+16:18:13 | 00ac:err:ntoskrnl:ZwLoadDriver failed to create driver L"\\Registry\\Machine\\System\\CurrentControlSet\\Services\\winebth": c00000e5
+16:18:13 | adapter=NVIDIA GeForce RTX 4090 vendor=10de device=2684 api=1.4.312 state=5 result=0
+16:18:13 | mean_abs_rgb_error=0.000/255
+16:18:13 | PASS automatic and strict Vulkan, non-aligned extent, cutout red/green hits
+16:18:13 | PASS mapped fallback, external import declined
+16:18:13 | PASS live environment exposure, local vs sun, reset and resident reuse
+16:18:13 | PASS live interleaved cutout, transmissive shadow mask and opaque blocker
+16:18:13 | PASS live residency, BLAS/TLAS refit, disocclusion, camera cut, filter toggle
+16:18:13 | PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected
+16:18:13 | PASS background NRD (prefetch 0), superseded request, warm reuse, history reset, teardown
+16:18:13 | PASS background NRD (prefetch 1), superseded request, warm reuse, history reset, teardown
+16:18:13 | mode 1 spp 1 mean 134.19 filter 0.092 ms
+16:18:13 | PASS opaque REBLUR sky, camera cut and pan, 1 spp
+16:18:13 | mode 2 spp 1 mean 131.49 filter 0.097 ms
+16:18:13 | mode 0 spp 1 mean 127.30 filter 0.014 ms
+16:18:13 | PASS NRD REBLUR, RELAX, built-in, camera cut, 1 spp, odd extent
+16:18:13 | mode 1 spp 4 mean 135.50 filter 0.091 ms
+16:18:13 | PASS opaque REBLUR sky, camera cut and pan, 4 spp
+16:18:13 | mode 2 spp 4 mean 132.86 filter 0.097 ms
+16:18:13 | mode 0 spp 4 mean 128.10 filter 0.014 ms
+16:18:13 | PASS NRD REBLUR, RELAX, built-in, camera cut, 4 spp, odd extent
+16:18:13 | PASS history depth gates, identical cold frame, 48187 changed pixel samples on pan, one reset without rebuild
+16:18:13 | PASS stationary half coverage, adjacent pixels, 1 and 4 spp, camera cut
+16:18:13 | PASS single vs general lighting, odd extent, 1 and 4 spp, raw and filtered
+16:18:13 | mean_abs_rgb_error=0.001/255
+16:18:13 | PASS textured room vs CPU, 192x108, 8 spp, 4 bounces
+16:18:13 | PASS cancel after 1 spp
+16:18:13 | PASS restart 960x540 32 spp 4 bounces 18732 triangles 64 dispatches build_ms=0.372 trace_ms=9.557 wall_ms=411.701
+16:18:13 | wall_neighbor_delta start=64.997 final=19.421
+16:18:13 | PASS conservative alpha coverage, NPOT wrapping, seam fallback
+16:18:13 | PASS shared instances, divergent motion, stationary split, material separation
+16:18:13 | PASS sparse skinning mode 0: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+16:18:13 | PASS sparse skinning mode 1: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+16:18:13 | PASS sparse skinning mode 2: 2/8 vertices, 1/2 BLAS, pan, bend and recovery
+16:18:13 | lighting single vs eight raw red MAE=0.0464 ratio=0.99986
+16:18:13 | Eight lights glass hash c542fd5e MAE 1.91001 RMSE 2.52748 bias 0.03092 rms_noise 0.23689 trace_ms 0.028164
+16:18:13 | Eight lights room hash 5f622fdd MAE 35.03556 RMSE 49.15746 bias -19.73458 rms_noise 41.36167 trace_ms 0.066363
+16:18:13 | PASS multi-light raw radiance, reprojection, light reset
+16:18:13 | Indirect panel red mean 194.0440 -> 204.5224 temporal RMS 54.4277 -> 19.3859
+16:18:13 | Indirect panel 256 spp mean 206.7810 red MAE 18.1561 -> 5.5574
+16:18:13 | PASS zero-light indirect paths, moving blocker, disocclusion and reset
+16:18:13 | REBLUR textile contrast=35.181 frame_delta=0.000 edge_pairs=1344
+16:18:13 | PASS REBLUR texture, temporal stability and two-way disocclusion
+16:18:13 exit 0

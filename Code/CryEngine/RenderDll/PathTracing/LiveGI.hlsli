@@ -165,6 +165,28 @@ bool giConnect(GIReceiver x, GIReceiver from, GIPath path, inout uint rng,
     return hit && face==path.face && abs(t+.00013-distance)<=epsilon;
 }
 
+// No traversal here. Reciprocal spatial neighbours evaluate one direction
+// each and share the reverse density, including its shift Jacobian.
+void giCombine(inout GIPath result, inout float3 chosen, GIPath candidate, uint count,
+               inout uint rng, float J, float3 value, float sourceTarget, float reverseMass)
+{
+    float left = result.M*giTarget(chosen);
+    float right = count*sourceTarget;
+    float a = giTarget(chosen)*result.W * left /
+              (left + count*reverseMass);
+    float b = giTarget(value)*candidate.W * J * right /
+              (right + result.M*giTarget(value)*J);
+    uint total = result.M+count;
+    if (!(b>0) || !isfinite(a+b)) return;
+    if (random(rng)*(a+b)<b)
+    {
+        result = candidate;
+        chosen = value;
+    }
+    result.M = total;
+    result.W = (a+b)/giTarget(chosen);
+}
+
 // Streaming RIS. The previous weight includes its own normalization.
 // Apply the shift Jacobian once to the incoming weight only.
 void giMerge(GIReceiver x, inout GIPath result, inout float3 chosen, GIReceiver from,
@@ -180,21 +202,7 @@ void giMerge(GIReceiver x, inout GIPath result, inout float3 chosen, GIReceiver 
     // A one-way connection leaves a hole in the reverse proposal.
     // Preserve the independent estimate across that visibility break.
     if (!giConnect(from,x,result,rng,Jr,reverse)) return;
-    float left = result.M*giTarget(chosen);
-    float right = count*giTarget(giValue(from,candidate));
-    float a = giTarget(chosen)*result.W * left /
-              (left + count*giTarget(reverse)*Jr);
-    float b = giTarget(value)*candidate.W * J * right /
-              (right + result.M*giTarget(value)*J);
-    uint total = result.M+count;
-    if (!(b>0) || !isfinite(a+b)) return;
-    if (random(rng)*(a+b)<b)
-    {
-        result = candidate;
-        chosen = value;
-    }
-    result.M = total;
-    result.W = (a+b)/giTarget(chosen);
+    giCombine(result,chosen,candidate,count,rng,J,value,giTarget(giValue(from,candidate)),giTarget(reverse)*Jr);
 }
 
 // Retain only temporal reservoirs across frames. Spatial reuse below reads
@@ -260,37 +268,78 @@ float3 giTemporal(uint2 xy, float2 jitter, HitGuide hit, float3 cameraRay, float
     return r.M==1 ? L : hit.direct+chosen*r.W;
 }
 
-// Current-frame spatial pass. Update only the selected primary lobe of the
-// first sample. Other spp, direct lighting and coverage remain untouched.
-float3 giSpatial(uint2 xy, out bool glossy, out bool active, out float hitDist)
+// Pair lanes with an involution inside the 8x4 tile. Translate the padded
+// grid each frame so neighbourhoods can cross the previous tile boundaries.
+// Off-image lanes participate in the barrier but never access a reservoir.
+uint2 giPixel(uint2 dispatch)
 {
-    hitDist = 0;
-    active = false;
-    glossy = false;
-    uint pixel = xy.x + xy.y*view.width;
-    GIReceiver x; GIPath r;
-    if (!giRead(giAddress(pixel,view.frame&1),x,r)) return 0;
-    active = true;
-    glossy = x.glossy;
-    float3 chosen = giValue(x,r);
-    float3 before = chosen*r.W;
-    float depth = dot(x.p-view.eye,view.forward);
+    uint2 size = (uint2(view.width,view.height)+uint2(7,3)) & ~uint2(7,3);
+    uint2 q = dispatch+((view.frame*uint2(3,1)) & uint2(7,3));
+    return q-uint2(q.x>=size.x ? size.x : 0,q.y>=size.y ? size.y : 0);
+}
+
+groupshared float2 giPair[32];
+
+bool giCompatible(GIReceiver x, GIReceiver y, float depth)
+{
+    return y.material==x.material && y.glossy==x.glossy && dot(y.n,x.n)>.93 &&
+           abs(dot(y.p-x.p,x.g))<=max(.0005,depth*view.pixelScale*1.5);
+}
+
+// Each thread owns its result, even though the forward and reverse
+// connections are shared. Temporal history remains immutable in this pass.
+float3 giSpatial(uint2 dispatch, uint lane, bool needed, bool connect, out bool glossy, out bool active, out float hitDist)
+{
+    uint2 xy = giPixel(dispatch);
+    uint pixel = xy.x+xy.y*view.width;
     uint rng = pixel*9781u+view.frame*13007u+view.seed*6271u;
-    float angle = 6.2831853*random(rng);
-    float2 step = float2(cos(angle),sin(angle));
-    // A mature temporal reservoir already contains many path proposals.
-    // Spend a second spatial reconnection on new or disoccluded surfaces.
-    uint neighbours = r.M>1 ? 1u : 2u;
-    [loop] for (uint i=0;i<neighbours;++i)
+    // One common permutation per tile. XOR is its own inverse.
+    uint tile = (dispatch.x>>3)+(dispatch.y>>2)*((view.width+7)>>3);
+    uint seed = tile*11717u+view.frame*78193u+view.seed;
+    uint flip = 1u+min(30u,uint(31.*random(seed)));
+    uint peer = lane^flip;
+    uint2 q = giPixel(dispatch^uint2(flip&7,flip>>3));
+    GIReceiver x = (GIReceiver)0, from = (GIReceiver)0;
+    GIPath r = (GIPath)0, source = (GIPath)0;
+    active = false;
+    if (needed) active = giRead(giAddress(pixel,view.frame&1),x,r);
+    glossy = x.glossy;
+    hitDist = 0;
+    float3 chosen = 0, value = 0;
+    float J = 1, mass = 0, depth = 0;
+    if (active)
     {
-        int2 q = int2(xy)+int2(round(step*(1.5+5.5*random(rng))));
-        step = float2(-.8*step.x-.6*step.y,.6*step.x-.8*step.y);
-        if (any(q<0) || any(q>=int2(view.width,view.height))) continue;
-        uint source = giAddress(q.x+view.width*q.y,view.frame&1);
-        GIReceiver from; GIPath neighbour;
-        if (!giRead(source,from,neighbour) || from.material!=x.material || from.glossy!=glossy ||
-            dot(from.n,x.n)<.93 || abs(dot(from.p-x.p,x.g))>max(.0005,depth*view.pixelScale*1.5)) continue;
-        giMerge(x,r,chosen,from,neighbour,4,rng);
+        chosen = giValue(x,r);
+        depth = dot(x.p-view.eye,view.forward);
+        if (connect && all(q<uint2(view.width,view.height)) && all(abs(int2(q)-int2(xy))<int2(8,4)))
+        {
+            if (giRead(giAddress(q.x+q.y*view.width,view.frame&1),from,source) &&
+                giCompatible(x,from,depth))
+            {
+                if (giConnect(x,from,source,rng,J,value)) mass = J*giTarget(value);
+            }
+        }
+    }
+    giPair[lane] = float2(mass,giTarget(chosen));
+    GroupMemoryBarrierWithGroupSync();
+    if (!active) return 0;
+    float2 reverse = giPair[peer];
+    float3 before = chosen*r.W;
+    bool fresh = r.M==1;
+    if (mass>0 && reverse.x>0)
+        giCombine(r,chosen,source,min(source.M,4u),rng,J,value,reverse.y,reverse.x);
+
+    // Disoccluded pixels may need an independent second proposal. Here the
+    // receiver already changed, so the reverse connection must be traced anew.
+    if (connect && fresh)
+    {
+        float angle = 6.2831853*random(rng);
+        int2 p = int2(xy)+int2(round(float2(cos(angle),sin(angle))*(1.5+5.5*random(rng))));
+        if (all(p>=0) && all(p<int2(view.width,view.height)) && any(p!=int2(q)))
+        {
+            if (giRead(giAddress(p.x+view.width*p.y,view.frame&1),from,source) && giCompatible(x,from,depth))
+                giMerge(x,r,chosen,from,source,4,rng);
+        }
     }
     hitDist = r.face==GI_ENV ? 60000. : length(r.y-x.p);
     float3 correction = chosen*r.W-before;

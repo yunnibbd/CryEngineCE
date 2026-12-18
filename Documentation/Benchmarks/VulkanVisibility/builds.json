@@ -1,0 +1,363 @@
+{
+  "baselineCommit": "2d25ead3",
+  "hash": "sha256",
+  "shader": {
+    "Skin": "925fb753e8232bf15fb5295994b96b38bc76ca53b2e88619e6821f05db6abee8",
+    "LiveTrace": "95c330dfc3b95409fe4301474fb8673c5bafd0e7400c89c85256bc55d5268bf5",
+    "LiveSpatial": "628035e62a41da2adf210337b0c84f7d7c764ac2263d71a05dcd780d84114627",
+    "Resolve": "d6705759b10a6da578fdc264545e961defd49fe9a06645ca16d66c9675cbd3f5",
+    "Detail": "dd286e1d469ae554e74e14527660894e463060b44b50965e868d4a6417c15158",
+    "baselineNrdTrace": "93c44d987ea9bbd15f594f4a334d204a69798f7d10543c46a5069fd8bd172074",
+    "NrdTrace": "9caf970e53f53872fce46240a34001ddc9a8106f6861367fc4f64e7e84cfc921",
+    "baselineNrdSpatial": "c70b42fb16f24b91b1f256904b0815d48a2ed74ead2031fd8c983fec0c81cacf",
+    "NrdSpatial": "fb8607c90e4628715cb7e1b24777f8960f87d4949a661dcb90ce8939648f2903",
+    "baselineNrdCompose": "393a84a1877ff44fac6bd103c56601f973f5c49d1bc8e2f22353ade5e174dc64",
+    "NrdCompose": "e3fafa746945ac044d36edefd968a1b7ece9b6eef0e73c0cd94980c73cf2e237",
+    "stillCS": "54743092cb76f5f648734e36991fccc59ce4f7c5556735aaa7f84569f3d4621f",
+    "stillSpv": "f34766054bec8d29f807e7e0753a90ccc0672541ce817832e5e94d7e8b394cbc"
+  },
+  "binary": {
+    "productionProfile": "eacff06597cd7a07b6eafc1f6a858b99010f1aa92d071c6458e35f2d31c13283",
+    "testlevel": "bb8e5ca761096b0fafabf51519d14b17fe8a78bcab38843d09631547b7441f14",
+    "testlevelFinal": "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72",
+    "baseline": "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615",
+    "matched": "5897bab8c44469157fa359f8ba7657c5a915c4de2fb5f35cadf4bfb5e0ee1512",
+    "smoke": "fc14c9cf748450c21cf1d0dfdac6f407db34d21f192504d136843e23c2c4c7de",
+    "Cry3DEngine": "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+  },
+  "uploaded": {
+    "gi01/v5qa.zip": "748502a3df48b4fd27fdd20e7cccc58ab74c30fb674ecc37eceba13676a380b6",
+    "reblur/profile.zip": "306bedc76891549141e5c7def896869435927da0d94443700911e428a1553e0d",
+    "nrd/control.zip": "87c97ec60e81753cb73bb253eeca9dfc36667ecdf392d0bece11a30fb7eff8a9",
+    "gi02/v5qa.zip": "134d1c1801ab970cbfbbe3cdb65e1f3b0b484269e237306c7990902774375129",
+    "gi02/v5pair.zip": "b22f7ccc340adb5f0983890f4b18cadb3a1eb92b560ed38d03411a06708b3a3a",
+    "core01/animated.zip": "cac8fe1fe221b26b792d8515fa3ac18e6f1e093b9b6f67e11facb48dc68074bc",
+    "gi02/p05.zip": "4a6fc5c41a1bedc9a147cf82bf743ba035751775bae367f6a0dce1f693303df9",
+    "gi02/freeze.zip": "bc599365030d338dc03ab2b7395d77cb00e6871bbd9c6a33bd43dcffa1fffa06",
+    "gi02/v6qa.zip": "46cdb5b1c5a29e68b4b6faae3c967cd88073487aac0e320d11d2d9a5b5cdc971",
+    "gi02/env4.zip": "0430f90eca72fc41b87219365adf8e06d400cdf2f2663b3340dea1e702be2190",
+    "22preset2018.zip": "ce9949a56f5a864942cf1aa35bf323c0e3f0dab73d4f18be595a9e69d661c4ed"
+  },
+  "runs": {
+    "01base": {
+      "session": "rf08",
+      "role": "baseline",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi01/v5qa.zip",
+          "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi01/v5qa.zip",
+          "00f1d4f258b52f01e19e6bcad8669f73ab0afe7ccc2a861fcec3553229205407"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    },
+    "02rbase": {
+      "session": "rf08",
+      "role": "baseline",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi01/v5qa.zip",
+          "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi01/v5qa.zip",
+          "00f1d4f258b52f01e19e6bcad8669f73ab0afe7ccc2a861fcec3553229205407"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "nrd/control.zip",
+          "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d"
+        ]
+      }
+    },
+    "07base": {
+      "session": "rf08",
+      "role": "baseline",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi01/v5qa.zip",
+          "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi01/v5qa.zip",
+          "00f1d4f258b52f01e19e6bcad8669f73ab0afe7ccc2a861fcec3553229205407"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    },
+    "11base": {
+      "session": "rf09",
+      "role": "baseline",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi01/v5qa.zip",
+          "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi01/v5qa.zip",
+          "00f1d4f258b52f01e19e6bcad8669f73ab0afe7ccc2a861fcec3553229205407"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    },
+    "12live": {
+      "session": "rf10",
+      "role": "testlevel",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5qa.zip",
+          "bb8e5ca761096b0fafabf51519d14b17fe8a78bcab38843d09631547b7441f14"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    },
+    "15animpair": {
+      "session": "rf10",
+      "role": "matched",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5pair.zip",
+          "5897bab8c44469157fa359f8ba7657c5a915c4de2fb5f35cadf4bfb5e0ee1512"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5pair.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "core01/animated.zip",
+          "2976a2a1b1c9345201e2d69ca41a7e2e4944b42cf21feafb6ddb77063710af0e"
+        ],
+        "qaTrace.spv": [
+          "gi02/p05.zip",
+          "9caf970e53f53872fce46240a34001ddc9a8106f6861367fc4f64e7e84cfc921"
+        ],
+        "qaCompose.spv": [
+          "gi02/p05.zip",
+          "e3fafa746945ac044d36edefd968a1b7ece9b6eef0e73c0cd94980c73cf2e237"
+        ],
+        "qaSpatial.spv": [
+          "gi02/p05.zip",
+          "fb8607c90e4628715cb7e1b24777f8960f87d4949a661dcb90ce8939648f2903"
+        ]
+      }
+    },
+    "15bpair": {
+      "session": "rf10",
+      "role": "matched",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5pair.zip",
+          "5897bab8c44469157fa359f8ba7657c5a915c4de2fb5f35cadf4bfb5e0ee1512"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5pair.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "gi02/freeze.zip",
+          "6ec465326b387169dc247dd93999433f6ba406802659a6a387d5cf694b3e6684"
+        ],
+        "qaTrace.spv": [
+          "gi02/p05.zip",
+          "9caf970e53f53872fce46240a34001ddc9a8106f6861367fc4f64e7e84cfc921"
+        ],
+        "qaCompose.spv": [
+          "gi02/p05.zip",
+          "e3fafa746945ac044d36edefd968a1b7ece9b6eef0e73c0cd94980c73cf2e237"
+        ],
+        "qaSpatial.spv": [
+          "gi02/p05.zip",
+          "fb8607c90e4628715cb7e1b24777f8960f87d4949a661dcb90ce8939648f2903"
+        ]
+      }
+    },
+    "16rlive": {
+      "session": "rf10",
+      "role": "testlevel",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5qa.zip",
+          "bb8e5ca761096b0fafabf51519d14b17fe8a78bcab38843d09631547b7441f14"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "nrd/control.zip",
+          "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d"
+        ]
+      }
+    },
+    "17live": {
+      "session": "rf10",
+      "role": "testlevel",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5qa.zip",
+          "bb8e5ca761096b0fafabf51519d14b17fe8a78bcab38843d09631547b7441f14"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    },
+    "18rlive": {
+      "session": "rf10",
+      "role": "testlevel",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5qa.zip",
+          "bb8e5ca761096b0fafabf51519d14b17fe8a78bcab38843d09631547b7441f14"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "nrd/control.zip",
+          "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d"
+        ]
+      }
+    },
+    "19rbase": {
+      "session": "rf10",
+      "role": "baseline",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi01/v5qa.zip",
+          "456e59d7fc91ec89d434e90af8a3ecdad36828571822b9496373d8488d98d615"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi01/v5qa.zip",
+          "00f1d4f258b52f01e19e6bcad8669f73ab0afe7ccc2a861fcec3553229205407"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "nrd/control.zip",
+          "e789624673d2ab899dac5376f3e8f149fddb16f51657ef2f3290c134df568b5d"
+        ]
+      }
+    },
+    "20live": {
+      "session": "rf10",
+      "role": "testlevel",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v5qa.zip",
+          "bb8e5ca761096b0fafabf51519d14b17fe8a78bcab38843d09631547b7441f14"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v5qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    },
+    "23presets": {
+      "session": "rf10",
+      "role": "testlevelFinal",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v6qa.zip",
+          "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v6qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "gi02/env4.zip",
+          "b9cef14e5c92d1fa74ce715e6a4faf155d5c4af768f09ba3009160fb9c74d6cf"
+        ],
+        "sample/gamesdk/levels/ptqa_old.env": [
+          "gi02/env4.zip",
+          "955d16f2354e74fe1233e8a9e51425b13b6c6d4601d4fc1ccb5ba49d0e3917eb"
+        ],
+        "sample/gamesdk/levels/ptqa_performance.env": [
+          "gi02/env4.zip",
+          "3d07cbe5cce7f246636c00a30f24987c2e07bbd3228203f21a34580048fa7bea"
+        ],
+        "sample/gamesdk/levels/ptqa_balanced.env": [
+          "gi02/env4.zip",
+          "656361dc1264d6feca60366eacea4691a7614ab515bf45a907bd7ad76c768c59"
+        ],
+        "sample/gamesdk/levels/ptqa_quality.env": [
+          "gi02/env4.zip",
+          "25c39650b5a3360896a1abca707d6d12094c3b8b98beb4fcc08b86a6f1bd9a28"
+        ],
+        "sample/gamesdk/levels/ptqa_soft.env": [
+          "gi02/env4.zip",
+          "da657d5ddaf05d6952d054129661899ddc1cc37eed3d3ba54aefa6045191cf55"
+        ],
+        "sample/gamesdk/levels/ptqa_partial.env": [
+          "gi02/env4.zip",
+          "6ce818954606c66bab73467e0da980b60add43b74209f48fd5dea4bdadf72b24"
+        ],
+        "sample/gamesdk/levels/ptqa_bounds.env": [
+          "gi02/env4.zip",
+          "688f73c856928ea000e7abb4e584e7a872c192b5cfb467258c6bb12c59c696cf"
+        ],
+        "Tools/RemoteShaderCompiler/Compiler/SPIRV/V006/dxc/dxc.exe": [
+          "22preset2018.zip",
+          "9fbfb668e62f3914989026e6a1ea0fe0b8837ab5c1d66944e24ed7488df7b15d"
+        ],
+        "Tools/RemoteShaderCompiler/Compiler/SPIRV/V006/dxc/dxcompiler.dll": [
+          "22preset2018.zip",
+          "5888d3e590f5bfd8743484e7f31313996734adec5741506271a5c6368cbe8ba9"
+        ],
+        "Tools/RemoteShaderCompiler/Compiler/SPIRV/V006/dxc/dxil.dll": [
+          "22preset2018.zip",
+          "0cf5fa4b90f74550166108b3870c883f4a85243976b246b1da3ea90ad5b92015"
+        ],
+        "Tools/RemoteShaderCompiler/Compiler/SPIRV/V006/dxc/dxc64.exe": [
+          "22preset2018.zip",
+          "ce11bb02f6027055e0b9f8c062d13b14f373c876a16557a4fa744314117d31e7"
+        ]
+      }
+    },
+    "25live": {
+      "session": "rf10",
+      "role": "testlevelFinal",
+      "files": {
+        "bin/win_x64/CryRenderVulkan.dll": [
+          "gi02/v6qa.zip",
+          "c201e4e4fb0ffd9e15bc54446fdeccef5d605aa1b309f7e84aa015983071ec72"
+        ],
+        "bin/win_x64/Cry3DEngine.dll": [
+          "gi02/v6qa.zip",
+          "a57a657f9f40488fe6c75b147e98a60572d420868386b36e176c864a83683f09"
+        ],
+        "sample/bin/win_x64/ProbeBench.dll": [
+          "reblur/profile.zip",
+          "8391f6fe208eef35cb0db54d5bf720d34e36a36adc8ed2372a243c58c7a828db"
+        ]
+      }
+    }
+  }
+}

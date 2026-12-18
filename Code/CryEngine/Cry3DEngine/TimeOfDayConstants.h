@@ -65,6 +65,10 @@ struct TotalIllumAdvImpl : public ITimeOfDay::TotalIllumAdv
 
 struct SPathTracingEnvironment
 {
+	enum class ESampling { Performance, Balanced, Quality, Custom };
+	ESampling sampling = ESampling::Balanced;
+	int samples = 1;
+	bool reuseGI = true;
 	bool custom = false;
 	CryPathTracing::LiveEnvironment values;
 	void Serialize(Serialization::IArchive& ar);

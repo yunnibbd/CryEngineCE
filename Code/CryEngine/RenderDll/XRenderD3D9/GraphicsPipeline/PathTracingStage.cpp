@@ -20,7 +20,7 @@ int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples,
 #ifdef CRY_LIVE_SHARED_FILM
 int ptShareFilm;
 #endif
-int ptRestirGI;
+int ptRestirGI, ptEnvSamples, ptEnvReuse;
 CryPathTracing::LiveEnvironment ptEnvironment;
 std::atomic<uint32> levelRevision{0};
 }
@@ -29,6 +29,8 @@ void CPathTracingStage::RegisterCVars()
 {
     REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 automatic GPU/CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query.");
     REGISTER_CVAR3("r_PathTracingLiveSamples", ptLiveSamples, 1, VF_NULL, "Fresh samples per live frame (1-4).");
+    REGISTER_CVAR3("r_PathTracingEnvSamples", ptEnvSamples, 0, VF_RENDERER_CVAR, "Live samples per pixel from the environment preset. 0 inherits r_PathTracingLiveSamples.");
+    REGISTER_CVAR3("r_PathTracingEnvReuse", ptEnvReuse, 1, VF_RENDERER_CVAR, "Allow ReSTIR GI in this environment. r_PathTracingReSTIRGI 0 always disables reuse.");
     REGISTER_CVAR3("r_PathTracingDenoise", ptDenoise, 1, VF_NULL, "Live Vulkan temporal reprojection and edge-aware spatial filter.");
     REGISTER_CVAR3("r_PathTracingDenoiser", ptDenoiser, 0, VF_NULL, "Live Vulkan only: 0 built-in, 1 NVIDIA NRD REBLUR, 2 NVIDIA NRD RELAX. Requires r_PathTracingDenoise.");
     REGISTER_CVAR3("r_PathTracingReSTIRGI", ptRestirGI, 1, VF_NULL, "Resample indirect paths in live Vulkan. 0 disables temporal and spatial GI reuse.");
@@ -870,7 +872,8 @@ bool CPathTracingStage::UploadFilm(uint32 width, uint32 height, const uint8* pix
 CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, uint32 width, uint32 height, bool submitOnly)
 {
     using namespace CryPathTracing;
-    const uint32 spp = clamp_tpl(ptLiveSamples,1,4);
+    const uint32 spp = clamp_tpl(ptEnvSamples>0 ? ptEnvSamples : ptLiveSamples,1,4);
+    const bool reuseGI = ptRestirGI!=0 && ptEnvReuse!=0;
     const uint32 bounces = clamp_tpl(ptBounces,1,8);
     const uint32 level = levelRevision.load();
     const auto& m = cam.GetMatrix();
@@ -880,7 +883,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         (m.GetColumn1()|m_live->direction)<.85f || (m_live->phase!=SLivePathState::Phase::Submitted && m_live->missingFrames>=30));
     if (m_mode!=5 || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
         m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage ||
-        (m_live && m_live->geometry.restirGI!=(ptRestirGI!=0)))
+        (m_live && m_live->geometry.restirGI!=reuseGI))
     {
         if (submitOnly) return nullptr;
         m_retiring = !Retire();
@@ -919,7 +922,9 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         cfg.exposure = clamp_tpl(ptExposure,-160,160)*.1f;
         Snapshot shot;
         shot.live = live.get();
-        live->geometry.restirGI = ptRestirGI!=0;
+        live->geometry.restirGI = reuseGI;
+        if (ptDenoise)
+            live->geometry.prewarm = ptDenoiser==2 ? LiveDenoiser::Relax : LiveDenoiser::Reblur;
         ISharedFilm* output = nullptr;
 #ifdef CRY_LIVE_SHARED_FILM
         if (ptShareFilm)

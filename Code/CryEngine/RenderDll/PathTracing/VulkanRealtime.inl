@@ -46,6 +46,23 @@ class LiveSession final : public IRealtimePathTracer
     }
 
     U nrdSpecialization = 0;
+
+    // Keep layout creation on the owning thread. The optional worker only
+    // builds private pipelines. Activate() allocates full-size images on use.
+    void PrepareFilter(FilterCache& slot, LiveDenoiser mode, bool background)
+    {
+        if (slot.pass) return;
+        slot.pass = std::make_unique<VulkanNrd>(gpu,mode);
+        slot.pass->Open(settings);
+        auto compile = [&slot, options=nrdSpecialization, background]()
+        {
+            slot.pass->BuildPipelines(options,slot.cancel,background);
+        };
+        if (background)
+            slot.build = std::async(std::launch::async,compile);
+        else
+            compile();
+    }
 #endif
     LiveStats stats;
     Settings settings;
@@ -676,7 +693,6 @@ class LiveSession final : public IRealtimePathTracer
         gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,&lights,&bind,palette,oldView,
                             liveHistory,&scratch(n*16),&scratch(n*16),&scratch(n*16),
                             &scratch(n*2*32),film},sizeof(k));
-        gpu.CreateCompute(g_PathTracingSkin,"Skin",gpu.skinPipeline);
         const bool simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
         {
             return !m.width || (m.linearColour && !(m.width & (m.width-1)) && !(m.height & (m.height-1)));
@@ -688,9 +704,39 @@ class LiveSession final : public IRealtimePathTracer
                                (resample ? 16u : 0u) | (stats.restirGI ? 32u : 0u);
 #ifdef CRY_PATH_TRACING_NRD
         nrdSpecialization = traceOptions;
+        if (live.prewarm!=LiveDenoiser::BuiltIn && gpu.nrdAdapter && std::thread::hardware_concurrency()>4)
+        {
+            auto& slot = filters[live.prewarm==LiveDenoiser::Reblur ? 0 : 1];
+            // This is speculative. If setup fails the explicit request can
+            // still retry, and the session retains its built-in path.
+            try { PrepareFilter(slot,live.prewarm,true); }
+            catch (...) { slot.pass.reset(); }
+        }
 #endif
-        gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&traceOptions);
-        if (stats.restirGI) gpu.CreateCompute(g_PathTracingLiveSpatial,"LiveSpatial",gpu.spatialPipeline,&traceOptions);
+        // Different kernels have independent output handles and use no
+        // shared pipeline cache. Only the owner records/submits commands.
+        // Scoped futures also join on failure before the device is retired.
+        const auto schedule = [](auto build)
+        {
+            if (std::thread::hardware_concurrency()>4)
+            {
+                try { return std::async(std::launch::async,build); }
+                catch (const std::system_error&) {}
+            }
+            build();
+            return std::future<void>{};
+        };
+        auto trace = schedule([this,traceOptions]()
+        {
+            gpu.CreateCompute(g_PathTracingLiveTrace,"LiveTrace",gpu.pipeline,&traceOptions);
+        });
+        std::future<void> spatial;
+        if (stats.restirGI)
+            spatial = schedule([this,traceOptions]()
+            {
+                gpu.CreateCompute(g_PathTracingLiveSpatial,"LiveSpatial",gpu.spatialPipeline,&traceOptions);
+            });
+        gpu.CreateCompute(g_PathTracingSkin,"Skin",gpu.skinPipeline);
         gpu.CreateCompute(g_PathTracingResolve,"Resolve",gpu.filterPipeline);
         gpu.CreateCompute(g_PathTracingDetail,"Detail",gpu.detailPipeline);
         // Build the first BVH from posed vertices. At bind pose all actors
@@ -703,6 +749,8 @@ class LiveSession final : public IRealtimePathTracer
         }
         Build(vb,ib,live.staticTriangles);
         stats.structureMs = gpu.Submit();
+        if (trace.valid()) trace.get();
+        if (spatial.valid()) spatial.get();
         ++stats.builds;
         for (auto* buffer : staging)
         {
@@ -783,6 +831,10 @@ class LiveSession final : public IRealtimePathTracer
         // sky. Geometry motion is handled per pixel, including on a fixed view.
         const bool fixedView = reset || std::memcmp(&previous,&k.view,offsetof(GpuData::Constants,sky)) == 0;
         k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u) | (fixedView ? 8u:0u);
+        // Encode hundredths of one percent without growing the 128-byte
+        // push constant block. Zero preserves the default threshold.
+        if (lighting.historyDepth!=3.5f)
+            k.flags |= U(lighting.historyDepth*100.f+.5f)<<16;
         if (reset) previous=k.view;
         std::memcpy(oldView->mapped,&previous,64);
         const Float4 filter{lighting.history,lighting.motionHistory,lighting.denoise,lighting.detail};
@@ -858,19 +910,7 @@ class LiveSession final : public IRealtimePathTracer
             auto& slot = filters[mode==LiveDenoiser::Reblur ? 0 : 1];
             try
             {
-                if (!slot.pass)
-                {
-                    slot.pass = std::make_unique<VulkanNrd>(gpu,mode);
-                    slot.pass->Open(settings);
-                    auto compile = [&slot, options=nrdSpecialization, background]()
-                    {
-                        slot.pass->BuildPipelines(options,slot.cancel,background);
-                    };
-                    if (background)
-                        slot.build = std::async(std::launch::async,compile);
-                    else
-                        compile();
-                }
+                PrepareFilter(slot,mode,background);
                 if (slot.build.valid())
                 {
                     if (background && slot.build.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
@@ -917,7 +957,7 @@ public:
         {
             value = std::isfinite(value) ? std::clamp(value,lo,hi) : lo;
         });
-        static_assert(sizeof(LiveEnvironment) == 10*sizeof(float));
+        static_assert(sizeof(LiveEnvironment) == 11*sizeof(float));
         if (std::memcmp(&adjusted,&lighting,sizeof(lighting))!=0)
         {
             lighting = adjusted;

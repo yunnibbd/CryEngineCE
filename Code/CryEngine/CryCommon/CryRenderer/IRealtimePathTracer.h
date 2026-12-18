@@ -15,6 +15,7 @@ struct LiveVertex
     Float3 position, normal;
     uint32_t weights, joints01, joints23, palette;
 };
+enum class LiveDenoiser : uint32_t { BuiltIn, Reblur, Relax };
 struct LiveGeometry
 {
     // Optional contiguous, independent partitions of the dynamic suffix in
@@ -26,8 +27,8 @@ struct LiveGeometry
     std::vector<Part> parts;
     bool hasSun = false; // the first area light represents the solar disk
     bool restirGI = true; // resample indirect paths when per-pixel storage fits
+    LiveDenoiser prewarm = LiveDenoiser::BuiltIn; // optional hint, no activation or history allocation
 };
-enum class LiveDenoiser : uint32_t { BuiltIn, Reblur, Relax };
 enum class DenoiserStatus { Ready, Preparing, Unavailable };
 
 struct LiveStats

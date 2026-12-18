@@ -1,5 +1,7 @@
 # Vulkan 实时路径追踪的射线遍历、队列调度与 ReSTIR GI
 
+后续版本的环境采样档位、人物轮廓与管线预热见[可见性与预热实测](PathTracing_Visibility.md)。
+
 2026-12-18 · `codex/character-runtime` · 对照 [c2b84371 上一轮实现](PathTracing_LiveCore.md) · NVIDIA GeForce RTX 4090
 
 ## 结论

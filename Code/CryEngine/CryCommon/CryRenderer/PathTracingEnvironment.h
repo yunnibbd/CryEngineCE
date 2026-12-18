@@ -9,6 +9,8 @@ struct LiveEnvironment
     float exposure = 0, sky = 1, sun = 1, sunRadius = 1, local = 1, indirect = 1;
     float history = 48, motionHistory = 12, denoise = 1, detail = .82f;
 
+    float historyDepth = 3.5f; // relative depth mismatch in percent
+
     // Share names, limits and units between the .env property tree and
     // render-thread CVars. Defaults preserve the captured daylight.
     template<class Visitor>
@@ -24,6 +26,7 @@ struct LiveEnvironment
         visit(detail,         0.f,  1.f, "r_PathTracingEnvDetail",        "Moving texture detail");
         visit(history,        0.f, 64.f, "r_PathTracingEnvHistory",       "Still history weight");
         visit(motionHistory,  0.f, 32.f, "r_PathTracingEnvMotionHistory", "Moving history weight");
+        visit(historyDepth,  .25f,  8.f, "r_PathTracingEnvHistoryDepth",  "Moving history depth tolerance (%)");
     }
 };
 }

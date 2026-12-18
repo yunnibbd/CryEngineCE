@@ -341,13 +341,17 @@ public:
         {
             while (!cancel.load(std::memory_order_relaxed))
             {
-                const U i = next.fetch_add(1,std::memory_order_relaxed);
-                if (i>=desc.pipelinesNum+2)
+                // Start both ray-query kernels first. Otherwise the expensive
+                // spatial build can leave just one worker busy at the end.
+                const U task = next.fetch_add(1,std::memory_order_relaxed);
+                const bool gi = (specialization & 32u)!=0;
+                if (gi && task==1)
                 {
-                    if (i==desc.pipelinesNum+2 && (specialization & 32u))
-                        g.CreateKernel(g_PathTracingNrdSpatial,sizeof(g_PathTracingNrdSpatial),"NrdSpatial",bridgeLayout,spatial,&specialization);
-                    break;
+                    g.CreateKernel(g_PathTracingNrdSpatial,sizeof(g_PathTracingNrdSpatial),"NrdSpatial",bridgeLayout,spatial,&specialization);
+                    continue;
                 }
+                const U i = gi && task>1 ? task-1 : task;
+                if (i>=desc.pipelinesNum+2) break;
                 if (i==0)
                     g.CreateKernel(g_PathTracingNrdTrace,sizeof(g_PathTracingNrdTrace),"NrdTrace",bridgeLayout,trace,&specialization);
                 else if (i==1)

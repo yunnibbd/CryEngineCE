@@ -68,6 +68,12 @@ void Skin(uint3 tid : SV_DispatchThreadID)
     vertices[dst] = v;
 }
 
+float historyDepthTolerance()
+{
+    uint units = view.flags>>16;
+    return units ? float(units)*.0001 : .035;
+}
+
 uint encodeBase(float3 c)
 {
     uint3 x = uint3(saturate(c)*255 + .5);
@@ -126,14 +132,17 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
 }
 
 [numthreads(8,4,1)]
-void LiveSpatial(uint3 tid : SV_DispatchThreadID)
+void LiveSpatial(uint3 tid : SV_DispatchThreadID, uint lane : SV_GroupIndex)
 {
-    if (any(tid.xy>=uint2(view.width,view.height))) return;
-    uint index = tid.x + view.width*tid.y;
-    float4 raw = noisy[index];
+    uint2 xy = giPixel(tid.xy);
+    bool valid = all(xy<uint2(view.width,view.height));
     bool glossy, active;
     float hitDist;
-    raw.xyz = max(0,raw.xyz+giSpatial(tid.xy,glossy,active,hitDist));
+    float3 delta = giSpatial(tid.xy,lane,valid,true,glossy,active,hitDist);
+    if (!valid || !active) return;
+    uint index = xy.x + view.width*xy.y;
+    float4 raw = noisy[index];
+    raw.xyz = max(0,raw.xyz+delta);
     noisy[index] = raw;
 }
 
@@ -413,7 +422,7 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
                 float3 oldBase = decodeBase(h.albedo);
                 float4 oldGuide = float4(unpackUnit(h.normal)*2-1,h.depth);
                 float tap = (offset.x ? f.x : 1-f.x) * (offset.y ? f.y : 1-f.y);
-                float w = similarity(float4(g.xyz,mv.z),oldGuide,base,oldBase,.006+1.65*slope,32.) * tap;
+                float w = similarity(float4(g.xyz,mv.z),oldGuide,base,oldBase,(.006+1.65*slope)*(historyDepthTolerance()/.035),32.) * tap;
                 if (edge && h.depth>=layers.x*.985 && h.depth<=-layers.y*1.015)
                 {
                     float3 c = unpackUnit(h.coverage);

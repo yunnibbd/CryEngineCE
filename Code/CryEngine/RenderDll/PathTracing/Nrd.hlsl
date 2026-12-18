@@ -1,5 +1,5 @@
-// Only the two NRD variants include the SDK. The built-in live and still
-// pipelines retain their original integrator, descriptor set and sampling.
+// Only NRD bridge kernels include the SDK. The built-in live and still
+// pipelines have no dependency on NRD.
 #define PT_NRD 1
 #include "Realtime.hlsl"
 #include "NRD.hlsli"
@@ -123,15 +123,14 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
 }
 
 [numthreads(8,4,1)]
-void NrdSpatial(uint3 tid : SV_DispatchThreadID)
+void NrdSpatial(uint3 tid : SV_DispatchThreadID, uint lane : SV_GroupIndex)
 {
-    const uint2 xy = tid.xy;
-    if (any(xy>=uint2(view.width,view.height))) return;
+    uint2 extent = uint2(view.width,view.height);
+    uint2 at = giPixel(tid.xy);
+    bool valid = all(at<extent);
+    uint2 xy = min(at,extent-1);
     const uint pixel = xy.x+xy.y*view.width;
     float4 raw = noisy[pixel];
-    bool glossy, active;
-    float hitDist;
-    float3 correction = giSpatial(xy,glossy,active,hitDist);
     // Depth discontinuities change the subpixel visibility distribution.
     // At this boundary the current path is a more reliable proposal.
     float depth = nrdDepth[xy];
@@ -142,6 +141,12 @@ void NrdSpatial(uint3 tid : SV_DispatchThreadID)
         uint2 q = clamp(int2(xy)+offsets[i],0,int2(view.width,view.height)-1);
         plane = max(plane,abs(depth-nrdDepth[q]));
     }
+    float trust = .5*(1.-smoothstep(2.,6.,plane/max(1.e-6,depth*view.pixelScale)));
+    bool glossy, active;
+    float hitDist;
+    bool needed = valid && raw.w>=0;
+    float3 correction = giSpatial(tid.xy,lane,needed,!singleSample || trust>0,glossy,active,hitDist);
+    if (!valid) return;
     uint4 factors = asuint(guide[pixel]);
     float4 diff = nrdDiffuse[xy], spec = nrdSpecular[xy];
     float3 diffuse = max(0,diff.xyz+(glossy ? 0 : correction)/max(.0001,f16tof32(factors.xyz&65535)));
@@ -156,7 +161,7 @@ void NrdSpatial(uint3 tid : SV_DispatchThreadID)
         // estimates. Prefer the fresh one at discontinuities and for
         // sub-pixel glossy features. The signal includes direct emission
         // already, so only the indirect terms participate in the mix.
-        float trust = .5*(1.-smoothstep(2.,6.,plane/max(1.e-6,depth*view.pixelScale)));
+        // A zero-confidence pixel skipped traversal.
         // A shifted path has a different distance guide. Keep both in
         // the same lobe and blend distances in reciprocal depth so a
         // transition to the environment cannot dominate a short hit.
@@ -277,6 +282,8 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
     float4 centreSample = noisy[pixel];
     bool useDetail = reblur && centreSample.w>=0 && previous[0].filter.w>0;
     float3 reconstruction = 0;
+    float3 footprintSum = 0;
+    float footprintMass = 0;
     float mass = 0;
     [unroll] for (int dy=-1; dy<=1; ++dy)
         [unroll] for (int dx=-1; dx<=1; ++dx)
@@ -289,6 +296,13 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             float weight = exp2(-(still ? (reblur ? 5.5 : 3.8) : (reblur ? 3.45 : 2.9))*dot(delta,delta));
             if (still && abs(tap.w-signal.w)>.015*signal.w) weight = 0;
             weight /= 1.+.5*luma(tap.rgb)*view.exposure;
+            // Compact cubic footprint for moving occlusion boundaries.
+            // No Gaussian tail from a different layer a whole pixel away.
+            float2 t = saturate(abs(delta));
+            float2 cubic = (1.-t)*(1.-t)*(1.+2.*t);
+            float wEdge = cubic.x*cubic.y/(1.+luma(tap.rgb)*view.exposure);
+            footprintSum += wEdge*tap.rgb;
+            footprintMass += wEdge;
             reconstruction += weight*tap.rgb;
             mass += weight;
             // Keep the lighting correction spatially smooth. Only material
@@ -323,6 +337,14 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
         rgb = max(0,rgb+correction*confidence*detail*(still ? .62 : .32));
         rgb *= 1.+(still ? .36 : .64)*detail*contrast;
     }
+    bool boundary = hi.w>lo.w*1.025;
+    if (boundary && !still)
+    {
+        // A narrower footprint protects a step edge. Retain some of the
+        // neighbouring support for diagonal contours and fine wires.
+        float3 local = footprintSum/max(footprintMass,1.e-8);
+        rgb = lerp(rgb,local,.65);
+    }
     float age = 0;
     if (reblur && still && !(view.flags & 1))
     {
@@ -334,6 +356,10 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
         {
             age = min(h.rgbCount.w,previous[0].filter.x);
             float3 interval = .012+.12*(hi.rgb-lo.rgb);
+            // Keep previously integrated subpixel coverage while both
+            // surfaces remain present. A one-frame bright sample must
+            // not determine the lower or upper bound of that integral.
+            if (boundary && h.coverage!=0) interval += .15*(hi.rgb-lo.rgb);
             float3 last = clamp(h.rgbCount.rgb,lo.rgb-interval,hi.rgb+interval);
             // The subpixel sequence covers the pixel uniformly. Weight by a
             // shallow tent to keep the centre from blurring at depth breaks.
@@ -355,7 +381,15 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             if (any(q<0) || any(q>=int2(extent))) continue;
             History h = history[stride-cur+q.y*view.width+q.x];
             float w = (off.x ? f.x : 1.-f.x)*(off.y ? f.y : 1.-f.y);
-            if (still ? (h.depth>=lo.w*.985 && h.depth<=hi.w*1.015) : abs(h.depth-prevDepth)<.035*prevDepth)
+            bool accept = still ? (h.depth>=lo.w*.985 && h.depth<=hi.w*1.015) : abs(h.depth-prevDepth)<historyDepthTolerance()*prevDepth;
+            if (!still && h.coverage!=0)
+            {
+                // Suppress stale mixed coverage on disocclusion, and require
+                // agreement of both layers before reusing a mixed footprint.
+                if (!boundary) accept = false;
+                else if (abs(asfloat(h.coverage)-lo.w)>historyDepthTolerance()*lo.w) accept = false;
+            }
+            if (accept)
             {
                 total += w;
                 old += h.rgbCount*w;
@@ -367,12 +401,22 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             float3 bound = .01+.12*(hi.rgb-lo.rgb);
             float3 prev = clamp(old.rgb,lo.rgb-bound,hi.rgb+bound);
             age = min(old.w,still ? min(15.,previous[0].filter.x) : min(3.,previous[0].filter.y));
-            rgb = lerp(rgb,prev,age/(1+age));
+            if (boundary && !still)
+            {
+                // A small fraction of a reprojected footprint must not
+                // acquire full history weight after renormalization.
+                age *= saturate(total);
+                float a = 1.+luma(rgb)*view.exposure;
+                float b = 1.+luma(prev)*view.exposure;
+                rgb = lerp(rgb,prev,age*a/(b+age*a));
+            }
+            else rgb = lerp(rgb,prev,age/(1+age));
         }
     }
     History h = (History)0;
     h.rgbCount = float4(rgb,age+1);
     h.depth = signal.w;
+    h.coverage = boundary ? asuint(lo.w) : 0;
     history[cur+pixel] = h;
     float3 blended = lerp(centreSample.rgb,rgb,previous[0].filter.z);
     display[view.firstRow+pixel] = encodeBase(toScreen(blended)) | 0xff000000;

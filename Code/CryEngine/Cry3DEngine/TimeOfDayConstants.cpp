@@ -4,6 +4,7 @@
 #include "TimeOfDayConstants.h"
 
 #include <CrySerialization/IArchive.h>
+#include <CrySerialization/Enum.h>
 #include <CrySerialization/Decorators/Range.h>
 #include <CrySerialization/Decorators/Resources.h>
 
@@ -302,10 +303,29 @@ void TotalIllumAdvImpl::Serialize(Serialization::IArchive& ar)
 }
 
 //////////////////////////////////////////////////////////////////////////
+SERIALIZATION_ENUM_BEGIN_NESTED(SPathTracingEnvironment, ESampling, "Live path sampling")
+SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Performance, "Performance", "Performance (1 spp, independent)")
+SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Balanced,    "Balanced",    "Balanced (renderer defaults)")
+SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Quality,     "Quality",     "Quality (2 spp, ReSTIR GI)")
+SERIALIZATION_ENUM(SPathTracingEnvironment::ESampling::Custom,      "Custom",      "Custom")
+SERIALIZATION_ENUM_END()
+
 void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
 {
-	ar(custom, "Custom", "Customize balanced preset");
-	ar.doc("Only affects Vulkan Real-time path tracing. Turn off to preview balanced settings without losing your edits.");
+	// Older files may contain the lighting block but no sampling fields.
+	if (ar.isInput() && !ar.isEdit())
+		*this = SPathTracingEnvironment{};
+	ar(sampling, "Sampling", "Sampling preset");
+	ar.doc("Vulkan Real-time only. Balanced follows the renderer (normally 1 sample with ReSTIR GI). More samples reduce noise at a higher GPU cost.");
+	if (sampling == ESampling::Custom || !ar.isEdit())
+	{
+		ar(yasli::Range(samples, 1, 4), "SamplesPerPixel", "Fresh samples per pixel");
+		ar.doc("New paths per pixel per frame. Changing this rebuilds the live snapshot.");
+		ar(reuseGI, "ReuseIndirect", "Reuse indirect paths");
+		ar.doc("Reuse indirect paths across frames and nearby pixels. Off keeps independent indirect lighting. Requires ReSTIR GI enabled in the renderer.");
+	}
+	ar(custom, "Custom", "Customize lighting and history");
+	ar.doc("Turn off to restore default lighting and history without losing your edits. The sampling preset remains active.");
 	if (custom || !ar.isEdit())
 	{
 		values.Visit([&](float& value, float lo, float hi, const char* name, const char* label)
@@ -319,6 +339,21 @@ void SPathTracingEnvironment::Apply() const
 {
 	if (!gEnv->pConsole || !gEnv->pConsole->GetCVar("r_PathTracingEnvExposure"))
 		return;
+	// Keep console overrides intact. Zero requests the existing renderer
+	// sample count and the global GI switch remains authoritative.
+	int count = 0;
+	bool reuse = true;
+	switch (sampling)
+	{
+	case ESampling::Performance: count = 1; reuse = false; break;
+	case ESampling::Quality:     count = 2; break;
+	case ESampling::Custom:      count = clamp_tpl(samples, 1, 4); reuse = reuseGI; break;
+	default: break;
+	}
+	if (ICVar* var = gEnv->pConsole->GetCVar("r_PathTracingEnvSamples"))
+		var->Set(count);
+	if (ICVar* var = gEnv->pConsole->GetCVar("r_PathTracingEnvReuse"))
+		var->Set(reuse ? 1 : 0);
 	auto active = custom ? values : CryPathTracing::LiveEnvironment{};
 	active.Visit([](float& value, float lo, float hi, const char* name, const char*)
 	{

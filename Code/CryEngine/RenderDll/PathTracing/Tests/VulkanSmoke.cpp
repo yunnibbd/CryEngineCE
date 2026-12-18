@@ -427,11 +427,13 @@ int main(int argc, char** argv)
         std::fprintf(stderr,"PASS borrowed output, zero/one/two dirty BLAS, invalid partition rejected\n");
     }
 #ifdef CRY_TEST_NRD
-    // A cancelled request may finish compiling, but must never select itself.
-    // Re-selecting a compiled mode must not launch another background build.
+    // Cold and prefetched paths must honour the same explicit selection.
+    // The prefetch must never change the active filter or its history.
+    for (auto hint : {LiveDenoiser::BuiltIn,LiveDenoiser::Reblur})
     {
         Scene room = Room();
         LiveGeometry geo;
+        geo.prewarm = hint;
         geo.staticTriangles = U(room.triangles.size());
         auto live = liveFactory.Create();
         if (!live->Open(room,geo,{161,93,1,4,19},uuid)) return 70;
@@ -460,7 +462,7 @@ int main(int argc, char** argv)
         }
         if (live->RequestDenoiser(LiveDenoiser::Relax)==DenoiserStatus::Unavailable) return 76;
         live.reset(); // retire a device with a possible compile in progress
-        std::fprintf(stderr,"PASS background NRD, superseded request, warm reuse, history reset, teardown\n");
+        std::fprintf(stderr,"PASS background NRD (prefetch %u), superseded request, warm reuse, history reset, teardown\n",unsigned(hint));
     }
     // Exercise the production SPIR-V and both SDK histories in one session.
     // Neither a camera cut nor changing the denoiser may rebuild the BLAS.
@@ -470,6 +472,7 @@ int main(int argc, char** argv)
         LiveGeometry geo;
         geo.staticTriangles = U(room.triangles.size());
         auto live = liveFactory.Create();
+        geo.prewarm = LiveDenoiser::Relax;
         const Settings options{161,93,spp,4,19};
         if (!live->Open(room,geo,options,uuid)) return 61;
         Camera camera = room.camera;
@@ -530,6 +533,39 @@ int main(int argc, char** argv)
         std::fprintf(stderr,"PASS NRD REBLUR, RELAX, built-in, camera cut, %u spp, odd extent\n",spp);
     }
 #endif
+    // Check the shader input, not just the environment readback. The same
+    // seed and cold frame must agree, then the two depth gates must give
+    // different weights on the moving curved surfaces in the room.
+    {
+        Scene scene = Room();
+        LiveGeometry geo;
+        geo.staticTriangles = U(scene.triangles.size());
+        const Settings cfg{127,69,1,2,19};
+        const U pixels = cfg.width*cfg.height;
+        auto strict = liveFactory.Create(), loose = liveFactory.Create();
+        if (!strict->Open(scene,geo,cfg,uuid) || !loose->Open(scene,geo,cfg,uuid)) return 81;
+        LiveEnvironment env;
+        env.historyDepth = .25f;
+        strict->SetEnvironment(env);
+        env.historyDepth = 8.f;
+        loose->SetEnvironment(env);
+        auto camera = scene.camera;
+        U changed = 0;
+        for (U i=0; i<8; ++i)
+        {
+            camera.eye.x = scene.camera.eye.x + .019f*i;
+            const auto* a = strict->RenderMapped(camera,{},true);
+            const auto* b = loose->RenderMapped(camera,{},true);
+            if (!a || !b || strict->Stats().resets!=1 || loose->Stats().resets!=1) return 82;
+            for (U p=0; p<pixels; ++p)
+                changed += std::memcmp(a+4*p,b+4*p,3)!=0;
+            if (!i && changed) return 83;
+        }
+        if (!changed) return 84;
+        strict->SetEnvironment(env);
+        if (!strict->RenderMapped(camera,{},true) || strict->Stats().resets!=2 || strict->Stats().builds!=1) return 85;
+        std::fprintf(stderr,"PASS history depth gates, identical cold frame, %u changed pixel samples on pan, one reset without rebuild\n",changed);
+    }
     // Place the boundary just left of the centre ray (less than one 1/256
     // jitter step) to avoid a hit exactly on a triangle edge. Each complete
     // 16-frame jitter cycle then sees red and blue equally.

@@ -1,5 +1,7 @@
 # 实时路径追踪优化与环境预设
 
+当前版本使用 [Sampling preset 和独立的光照与历史设置](PathTracing_Visibility.md)。旧版的 **Customize balanced preset** 已改名为 **Customize lighting and history**。下文记录当时的界面和实测结果。
+
 2026-12-17 在 `codex/character-runtime` 上完成。对照为提交 `92caac46`，优化版与此记录一同提交。两版都运行 Win64 Profile GameLauncher 和原 GameSDK 导出的 testlevel。工程关卡、原始 .env 和默认光栅设置未改动。
 
 **建议先用平衡默认值。** 在现场 RTX 4090 上，1080p、每帧 1 spp、4 次反弹并开启时空降噪，静止 46.26 FPS，横移 43.90 FPS，人物动画同时横移 36.28 FPS。独立队列的横移追踪阶段仍有优化空间。
