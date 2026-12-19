@@ -6,6 +6,7 @@
 
 #include <sstream>
 #include <fstream>
+#include <atomic>
 
 HRESULT D3D10CreateBlob(size_t NumBytes, ID3DBlob** ppBuffer)
 {
@@ -139,6 +140,11 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
                    _In_opt_ ID3DInclude* pInclude, _In_opt_ LPCSTR pEntrypoint, _In_ LPCSTR pTarget, _In_ UINT Flags1, _In_ UINT Flags2, _Out_ ID3DBlob** ppCode,
                    _Always_(_Outptr_opt_result_maybenull_) ID3DBlob** ppErrorMsgs)
 {
+	if (!ppCode || !pSrcData || !SrcDataSize || !pEntrypoint || !pTarget)
+		return E_INVALIDARG;
+	*ppCode = nullptr;
+	if (ppErrorMsgs)
+		*ppErrorMsgs = nullptr;
 	static const char* const szTmpShaderPath = "%USER%/shaders/temp/";
 	if (!CryDirectoryExists(szTmpShaderPath))
 	{
@@ -146,12 +152,37 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 	}
 	CryPathString shaderPathWithoutFormat;
 	gEnv->pCryPak->AdjustFileName(szTmpShaderPath, shaderPathWithoutFormat, ICryPak::FLAGS_FOR_WRITING);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// Every shader permutation has its own compiler input and output. The
+	// entry-point name alone is shared by multiple asynchronous compilations.
+	static std::atomic<uint64> nextJob{0};
+	CryFixedStringT<80> filename;
+	filename.Format("vk_%u_%" PRIu64, unsigned(GetCurrentProcessId()), nextJob.fetch_add(1));
+	shaderPathWithoutFormat += filename.c_str();
+	struct TemporaryShaderFiles
+	{
+		CryPathString path;
+		~TemporaryShaderFiles()
+		{
+			if (CRenderer::CV_r_shadersdebug)
+				return;
+			DeleteFileW(CryStringUtils::UTF8ToWStr((path + INPUT_HLSL_FORMAT).c_str()).c_str());
+			DeleteFileW(CryStringUtils::UTF8ToWStr((path + OUTPUT_SPIRV_FORMAT).c_str()).c_str());
+			DeleteFileW(CryStringUtils::UTF8ToWStr((path + OUTPUT_HUMAN_READABLE_SPIRV_FORMAT).c_str()).c_str());
+		}
+	} temporary{shaderPathWithoutFormat};
+#else
 	shaderPathWithoutFormat += pSourceName;
 	shaderPathWithoutFormat += '_';
 	shaderPathWithoutFormat += pEntrypoint;
+#endif
 
 	std::ofstream shaderFile;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	shaderFile.open(shaderPathWithoutFormat + INPUT_HLSL_FORMAT, std::ios::binary);
+#else
 	shaderFile.open(shaderPathWithoutFormat + INPUT_HLSL_FORMAT);
+#endif
 	if (!shaderFile.good())
 	{
 		CRY_ASSERT(shaderFile.good(), ("Cannot create " + shaderPathWithoutFormat + INPUT_HLSL_FORMAT + " shader file.").c_str());
@@ -177,23 +208,44 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 	}
 	else if (vkShaderCompiler == STR_VK_SHADER_COMPILER_DXC)
 	{
-		bool showWarnings = false;
-		
 		const bool needsInvertingY = strncmp(pTarget, "vs", 2) == 0 || strncmp(pTarget, "ds", 2) == 0 || strncmp(pTarget, "gs", 2) == 0;
 
-		char params[1001];
-		cry_sprintf(params, " %s %s -Zpr -spirv %s -E %s -T %s -Fo \"%s%s\" -Fc \"%s%s\" \"%s%s\"",
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		string profile = pTarget;
+		// DXC promotes the legacy profiles anyway. Specify the intended
+		// profile and legacy CryFX language version explicitly.
+		if (profile.size() == 6 && profile[2] == '_' && profile[3] == '5')
+			profile = profile.substr(0, 3) + "6_0";
+		CryFixedStringT<4096> params;
+		params.Format(" %s %s -HV 2018 -Zpr -spirv -no-warnings -E %s -T %s -Fo \"%s%s\"",
 			needsInvertingY ? "-fvk-invert-y" : "",
 			CRenderer::CV_r_shadersdebug == 3 ? "-Od" : "-O3",
-			showWarnings ? "" : "-no-warnings",
 			pEntrypoint,
-			pTarget,
+			profile.c_str(),
+			shaderPathWithoutFormat.c_str(), OUTPUT_SPIRV_FORMAT);
+
+		// Assembly listings are only needed when debugging a shader.
+		CryFixedStringT<2048> argument;
+		if (CRenderer::CV_r_shadersdebug)
+		{
+			argument.Format(" -Fc \"%s%s\"", shaderPathWithoutFormat.c_str(), OUTPUT_HUMAN_READABLE_SPIRV_FORMAT);
+			params += argument.c_str();
+		}
+		argument.Format(" \"%s%s\"", shaderPathWithoutFormat.c_str(), INPUT_HLSL_FORMAT);
+		params += argument.c_str();
+		if (!RunLocalShaderCompiler("V006\\dxc\\dxc.exe", params.c_str()))
+			return E_FAIL;
+#else
+		char params[1001];
+		cry_sprintf(params, " %s %s -Zpr -spirv -no-warnings -E %s -T %s -Fo \"%s%s\" -Fc \"%s%s\" \"%s%s\"",
+			needsInvertingY ? "-fvk-invert-y" : "",
+			CRenderer::CV_r_shadersdebug == 3 ? "-Od" : "-O3", pEntrypoint,pTarget,
 			shaderPathWithoutFormat.c_str(), OUTPUT_SPIRV_FORMAT,
 			shaderPathWithoutFormat.c_str(), OUTPUT_HUMAN_READABLE_SPIRV_FORMAT,
 			shaderPathWithoutFormat.c_str(), INPUT_HLSL_FORMAT);
-
 		if (!RunLocalShaderCompiler("V006\\dxc\\dxc.exe", params))
 			return E_FAIL;
+#endif
 	}
 	else if (vkShaderCompiler == STR_VK_SHADER_COMPILER_GLSLANG)
 	{
@@ -226,6 +278,12 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 		std::istreambuf_iterator<char>()
 	);
 
+	uint32 magic = 0;
+	if (spirvSrcStr.size() < 5 * sizeof(uint32) || spirvSrcStr.size() % sizeof(uint32) != 0)
+		return E_FAIL;
+	memcpy(&magic, spirvSrcStr.data(), sizeof(magic));
+	if (magic != spv::MagicNumber)
+		return E_FAIL;
 	D3DCreateBlob(spirvSrcStr.size(), ppCode);
 	memcpy((*ppCode)->GetBufferPointer(), spirvSrcStr.c_str(), spirvSrcStr.size());
 

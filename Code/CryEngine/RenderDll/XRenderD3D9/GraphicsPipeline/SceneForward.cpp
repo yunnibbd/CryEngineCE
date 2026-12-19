@@ -2,6 +2,9 @@
 
 #include "StdAfx.h"
 #include "SceneForward.h"
+#if defined(CRY_RENDERER_PATH_TRACING)
+#include "PathTracingStage.h"
+#endif
 
 #include "D3D_SVO.h"
 #include "Common/ReverseDepth.h"
@@ -910,7 +913,34 @@ bool CSceneForwardStage::UpdatePerPassResources(bool bOnInit, bool bShadowMask, 
 	return bOnInit || allResourceSetsValid;
 }
 
-void CSceneForwardStage::ExecuteOpaque()
+namespace
+{
+void DrawForwardWorld(CSceneRenderPass& pass, CRenderView* view, ERenderListID list, int start, int end,
+                      bool pathTracedWorld, bool transparent)
+{
+#if defined(CRY_RENDERER_PATH_TRACING)
+	if (pathTracedWorld)
+	{
+		// Preserve the original transparent sorting and all normal batch
+		// filtering. Emit only the contiguous ranges owned by raster.
+		const auto& items=view->GetRenderItems(list);
+		int first=start;
+		while (first<end)
+		{
+			while (first<end && CPathTracingStage::TraceWorldItem(items[first],transparent)) ++first;
+			int last=first;
+			while (last<end && !CPathTracingStage::TraceWorldItem(items[last],transparent)) ++last;
+			if (last>first) pass.DrawRenderItems(view,list,first,last);
+			first=last;
+		}
+		return;
+	}
+#endif
+	pass.DrawRenderItems(view,list,start,end);
+}
+}
+
+void CSceneForwardStage::ExecuteOpaque(bool pathTracedWorld)
 {
 	FUNCTION_PROFILER_RENDERER();
 	PROFILE_LABEL_SCOPE("OPAQUE");
@@ -962,9 +992,9 @@ void CSceneForwardStage::ExecuteOpaque()
 		m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_FORWARD_OPAQUE_NEAREST, 0, nearestFNoZPre);
 		if (CRenderer::CV_r_DeferredShadingTiled == CTiledShadingStage::eDeferredMode_Disabled)
 			m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_NEAREST_OBJECTS, 0, nearestGNoZPre);
-		m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_FORWARD_OPAQUE, 0, generalFNoZPre);
+		DrawForwardWorld(m_forwardOpaquePass,pRenderView,EFSLIST_FORWARD_OPAQUE,0,generalFNoZPre,pathTracedWorld,false);
 		if (CRenderer::CV_r_DeferredShadingTiled == CTiledShadingStage::eDeferredMode_Disabled)
-			m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_GENERAL, 0, generalGNoZPre);
+			DrawForwardWorld(m_forwardOpaquePass,pRenderView,EFSLIST_GENERAL,0,generalGNoZPre,pathTracedWorld,false);
 		m_forwardOpaquePass.EndExecution();
 
 		m_forwardOpaquePass.BeginExecution(m_graphicsPipeline);
@@ -972,18 +1002,18 @@ void CSceneForwardStage::ExecuteOpaque()
 		m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_FORWARD_OPAQUE_NEAREST, nearestFNoZPre, nearestFNum);
 		if (CRenderer::CV_r_DeferredShadingTiled == CTiledShadingStage::eDeferredMode_Disabled)
 			m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_NEAREST_OBJECTS, nearestGNoZPre, nearestGNum);
-		m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_FORWARD_OPAQUE, generalFNoZPre, generalFNum);
+		DrawForwardWorld(m_forwardOpaquePass,pRenderView,EFSLIST_FORWARD_OPAQUE,generalFNoZPre,generalFNum,pathTracedWorld,false);
 		if (CRenderer::CV_r_DeferredShadingTiled == CTiledShadingStage::eDeferredMode_Disabled)
-			m_forwardOpaquePass.DrawRenderItems(pRenderView, EFSLIST_GENERAL, generalGNoZPre, generalGNum);
+			DrawForwardWorld(m_forwardOpaquePass,pRenderView,EFSLIST_GENERAL,generalGNoZPre,generalGNum,pathTracedWorld,false);
 		m_forwardOpaquePass.EndExecution();
 
 		m_forwardOverlayPass.BeginExecution(m_graphicsPipeline);
 		m_forwardOverlayPass.SetupDrawContext(StageID, ePass_ForwardPrepassed, TTYPE_GENERAL, FB_GENERAL | FB_TILED_FORWARD, bForwardFilter);
-		m_forwardOverlayPass.DrawRenderItems(pRenderView, EFSLIST_TERRAINLAYER);
+		if (!pathTracedWorld) m_forwardOverlayPass.DrawRenderItems(pRenderView, EFSLIST_TERRAINLAYER);
 		m_forwardOverlayPass.DrawRenderItems(pRenderView, EFSLIST_DECAL);
 		m_forwardOverlayPass.EndExecution();
 
-		if (CRenderer::CV_e_Clouds && gEnv->p3DEngine->IsSkyVisible())
+		if (!pathTracedWorld && CRenderer::CV_e_Clouds && gEnv->p3DEngine->IsSkyVisible())
 		{
 			m_forwardOverlayPass.BeginExecution(m_graphicsPipeline);
 			m_forwardOverlayPass.SetupDrawContext(StageID, ePass_Forward, TTYPE_GENERAL, FB_GENERAL);
@@ -996,7 +1026,7 @@ void CSceneForwardStage::ExecuteOpaque()
 	}
 }
 
-void CSceneForwardStage::ExecuteTransparent(bool bBelowWater)
+void CSceneForwardStage::ExecuteTransparent(bool bBelowWater, bool pathTracedWorld)
 {
 	CRenderView* pRenderView = RenderView();
 
@@ -1013,7 +1043,8 @@ void CSceneForwardStage::ExecuteTransparent(bool bBelowWater)
 
 	scenePass.BeginExecution(m_graphicsPipeline);
 	scenePass.SetupDrawContext(StageID, ePass_Forward, TTYPE_GENERAL, FB_GENERAL);
-	scenePass.DrawRenderItems(pRenderView, bBelowWater ? EFSLIST_TRANSP_BW : EFSLIST_TRANSP_AW);
+	const auto list=bBelowWater ? EFSLIST_TRANSP_BW : EFSLIST_TRANSP_AW;
+	DrawForwardWorld(scenePass,pRenderView,list,0,int(pRenderView->GetRenderItems(list).size()),pathTracedWorld,true);
 	if (!bBelowWater)
 	{
 		scenePass.DrawRenderItems(pRenderView, EFSLIST_TRANSP_NEAREST);
@@ -1024,18 +1055,18 @@ void CSceneForwardStage::ExecuteTransparent(bool bBelowWater)
 	renderItemDrawer.WaitForDrawSubmission();
 }
 
-void CSceneForwardStage::ExecuteTransparentBelowWater()
+void CSceneForwardStage::ExecuteTransparentBelowWater(bool pathTracedWorld)
 {
 	FUNCTION_PROFILER_RENDERER();
 
-	ExecuteTransparent(true);
+	ExecuteTransparent(true,pathTracedWorld);
 }
 
-void CSceneForwardStage::ExecuteTransparentAboveWater()
+void CSceneForwardStage::ExecuteTransparentAboveWater(bool pathTracedWorld)
 {
 	FUNCTION_PROFILER_RENDERER();
 
-	ExecuteTransparent(false);
+	ExecuteTransparent(false,pathTracedWorld);
 }
 
 void CSceneForwardStage::ExecuteTransparentDepthFixup()

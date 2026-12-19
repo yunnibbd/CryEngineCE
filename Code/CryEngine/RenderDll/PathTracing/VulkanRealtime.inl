@@ -6,7 +6,7 @@ struct LiveConstants
     U frame, flags, dynamicBase, dynamicCount;
     float sun, radius, local, indirect;
 };
-static_assert(sizeof(LiveConstants) == 128 && sizeof(LiveVertex) == 40 && sizeof(Float4) == 16);
+static_assert(sizeof(LiveConstants) == 128 && sizeof(LiveVertex) == 60 && sizeof(Float4) == 16);
 
 #ifdef CRY_PATH_TRACING_NRD
 #include "VulkanNrd.inl"
@@ -66,6 +66,7 @@ class LiveSession final : public IRealtimePathTracer
 #endif
     LiveStats stats;
     Settings settings;
+    LiveResolution resolution;
     Scene environment;
     LiveEnvironment lighting{};
     bool hasSun = false, environmentChanged = false;
@@ -82,6 +83,7 @@ class LiveSession final : public IRealtimePathTracer
         U firstTriangle{}, firstVertex{}, firstVector{};
         U begin{}, end{}, firstRange{}, endRange{};
         U geometry{}, source{}, dirty{};
+        bool rigid = false;
     };
     enum class Visibility : U { Solid, Cutout, Transmission };
     struct Segment
@@ -100,6 +102,7 @@ class LiveSession final : public IRealtimePathTracer
     VkDeviceAddress topScratch{};
     U instanceCount = 0, bindCount = 0;
     std::vector<Float4> pose;
+    std::vector<Float4> blasPose;
     GpuData::Constants previous{};
     Buffer *palette = nullptr, *oldView = nullptr, *film = nullptr, *readback = nullptr;
     ISharedFilm* shared = nullptr;
@@ -288,13 +291,8 @@ class LiveSession final : public IRealtimePathTracer
             for (U i=v; i<v+part.vertices; ++i)
             {
                 const auto& b = live.bind[i];
-                if (b.palette < p || Size(b.palette)+4 > p+part.vectors) throw VK_ERROR_UNKNOWN;
-                for (U j=0; j<4; ++j)
-                {
-                    const U index = ((j<2 ? b.joints01 : b.joints23) >> (16*(j&1))) & 65535;
-                    if (((b.weights >> (8*j)) & 255) && Size(b.palette)+6+index*2 > p+part.vectors)
-                        throw VK_ERROR_UNKNOWN;
-                }
+                if (b.palette < p || (b.deformed && (b.deformed < 4 || b.deformed > part.vectors-2)) ||
+                    Size(b.palette)+b.Vectors() > p+part.vectors) throw VK_ERROR_UNKNOWN;
             }
             // The renderer emits contiguous draws with independent palettes.
             // Public callers may share a palette, reorder vertices or share
@@ -311,9 +309,7 @@ class LiveSession final : public IRealtimePathTracer
                 do
                 {
                     const auto& b = live.bind[last++];
-                    for (U j=0;j<4;++j)
-                        if ((b.weights>>(8*j))&255)
-                            needed = std::max(needed,base+6+2*(((j<2 ? b.joints01 : b.joints23)>>(16*(j&1)))&65535u));
+                    needed = std::max(needed,base+b.Vectors());
                 } while (last<v+part.vertices && live.bind[last].palette==base);
                 const U limit = last<v+part.vertices ? live.bind[last].palette : p+part.vectors;
                 ordered = needed<=limit;
@@ -408,8 +404,9 @@ class LiveSession final : public IRealtimePathTracer
     // Reorder only the private ray-tracing index/face arrays. Mixing even
     // one cutout into a solid BLAS used to force *all* its triangle hits
     // through the shader's candidate loop.
-    std::vector<Triangle> GroupFaces(const Scene& scene, U fixed, std::vector<U>& indices)
+    std::vector<Triangle> GroupFaces(const Scene& scene, const LiveGeometry& live, std::vector<U>& indices)
     {
+        const U fixed=live.staticTriangles;
         std::vector<Visibility> visibility;
         std::vector<AlphaCoverage> alpha(scene.materials.size());
         for (const auto& m : scene.materials)
@@ -427,7 +424,10 @@ class LiveSession final : public IRealtimePathTracer
             {
                 const auto& face = scene.triangles[i];
                 auto kind = visibility[face.material];
-                if (kind==Visibility::Cutout && alpha[face.material].Opaque(scene,face))
+                // UVs in a streamed deformation may change after capture.
+                const bool stableUV=std::none_of(std::begin(face.i),std::end(face.i),[&](U index)
+                    {return index>=k.dynamicBase && live.bind[index-k.dynamicBase].deformed!=0;});
+                if (kind==Visibility::Cutout && stableUV && alpha[face.material].Opaque(scene,face))
                 {
                     kind = Visibility::Solid;
                     ++stats.opaquePromotions;
@@ -482,7 +482,9 @@ class LiveSession final : public IRealtimePathTracer
             const auto& x=live.bind[a.firstVertex+i];
             const auto& y=live.bind[b.firstVertex+i];
             if (x.palette-a.firstVector!=y.palette-b.firstVector ||
-                std::memcmp(&x,&y,offsetof(LiveVertex,palette))) return false;
+                std::memcmp(&x,&y,offsetof(LiveVertex,palette)) ||
+                x.deformed!=y.deformed || x.linear!=y.linear || x.extraWeights!=y.extraWeights ||
+                x.extraJoints01!=y.extraJoints01 || x.extraJoints23!=y.extraJoints23) return false;
             const auto& u=scene.vertices[k.dynamicBase+a.firstVertex+i];
             const auto& v=scene.vertices[k.dynamicBase+b.firstVertex+i];
             if (u.u!=v.u || u.v!=v.v) return false;
@@ -511,6 +513,60 @@ class LiveSession final : public IRealtimePathTracer
                     break;
                 }
         }
+        if (live.rigidInstances)
+        {
+            blasPose = live.palette;
+            for (U i=0;i<parts.size();++i)
+            {
+                auto& part = parts[i];
+                // A shared BLAS could be referenced by other instances in
+                // this frame or after a pose merge. Keep it in world space.
+                if (part.geometry!=i) { parts[part.geometry].rigid=false; continue; }
+                part.rigid = true;
+                for (U j=part.firstRange;j<part.endRange;++j)
+                    if (ranges[j].vectors!=4) { part.rigid=false; break; }
+            }
+        }
+    }
+
+    bool MoveRigid(Part& part)
+    {
+        // Compare to the pose represented by the BLAS, not the last frame.
+        // Skin already updated world-space shading vertices and motion.
+        if (!part.rigid) return false;
+        float delta[3]{};
+        bool translation = true;
+        for (U j=part.firstRange;j<part.endRange && translation;++j)
+        {
+            const U start = ranges[j].firstVector;
+            if (blasPose[start+3].w!=pose[start+3].w) {translation=false;break;}
+            for (U r=0;r<3;++r)
+            {
+                const auto& a = blasPose[start+r];
+                const auto& b = pose[start+r];
+                const float offset = b.w-a.w;
+                if (j==part.firstRange) delta[r]=offset;
+                if (a.x!=b.x || a.y!=b.y || a.z!=b.z || offset!=delta[r] || !std::isfinite(offset))
+                {
+                    translation=false;
+                    break;
+                }
+            }
+        }
+        for (U i=part.begin;i<part.end;++i)
+        {
+            auto& matrix = instanceTable[i].transform.matrix;
+            for (U r=0;r<3;++r) matrix[r][3]=translation ? delta[r] : 0.f;
+        }
+        if (translation) stats.movedInstances += part.end-part.begin;
+        else
+        {
+            // Rotation, scaling or independent movement ends the translation
+            // interval. Rebase all visibility segments before clearing it.
+            part.dirty=~0u;
+            std::copy_n(pose.data()+part.firstVector,part.count.vectors,blasPose.data()+part.firstVector);
+        }
+        return translation;
     }
 
     // Share a BLAS only while every referenced transform is bit identical.
@@ -594,7 +650,7 @@ class LiveSession final : public IRealtimePathTracer
     void Update(const std::vector<Float4>& next)
     {
         stats.dirtyParts = stats.updatedTriangles = stats.paletteBytes = 0;
-        stats.skinnedVertices = stats.updatedBlas = 0;
+        stats.skinnedVertices = stats.updatedBlas = stats.movedInstances = 0;
         U begin = 0, length = 0;
         for (auto& part : parts)
         {
@@ -633,7 +689,7 @@ class LiveSession final : public IRealtimePathTracer
         for (U i=0;i<parts.size();++i)
         {
             auto& part=parts[i];
-            if (!part.dirty || part.source!=i) continue;
+            if (!part.dirty || part.source!=i || MoveRigid(part)) continue;
             for (U j=part.begin;j<part.end;++j)
             {
                 auto& s = segments[j];
@@ -662,7 +718,7 @@ class LiveSession final : public IRealtimePathTracer
         Partition(scene,live);
         VkFenceCreateInfo fence{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
         Check(gpu.vkCreateFence(gpu.device,&fence,nullptr,&gpu.frameFence));
-        const auto grouped = GroupFaces(scene,live.staticTriangles,data.indices);
+        const auto grouped = GroupFaces(scene,live,data.indices);
         IndexInstances(scene,live);
         gpu.Begin();
         const auto& vb = Stage(scene.vertices,Storage|Address|BuildInput);
@@ -707,7 +763,8 @@ class LiveSession final : public IRealtimePathTracer
             }
         }
         if (!liveHistory) liveHistory = &scratch(historyBytes);
-        Output(n*4);
+        stats.linearFilm=live.linearFilm;
+        Output(n*(stats.linearFilm ? 8 : 4));
         gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,&lights,&bind,palette,oldView,
                             liveHistory,&scratch(n*16),&scratch(n*16),&scratch(n*16),
                             &scratch(n*2*32),film},sizeof(k));
@@ -769,6 +826,7 @@ class LiveSession final : public IRealtimePathTracer
         stats.structureMs = gpu.Submit();
         if (trace.valid()) trace.get();
         if (spatial.valid()) spatial.get();
+        gpu.RememberPipelineCache();
         ++stats.builds;
         for (auto* buffer : staging)
         {
@@ -822,7 +880,11 @@ class LiveSession final : public IRealtimePathTracer
     {
         if (next.size()!=pose.size()) throw VK_ERROR_UNKNOWN;
         environment.camera = camera;
-        k.view = GpuData::MakeConstants(environment,settings);
+        const bool resized = resolution.Update(settings,stats);
+        Settings activeSize = settings;
+        activeSize.width = stats.width;
+        activeSize.height = stats.height;
+        k.view = GpuData::MakeConstants(environment,activeSize);
         k.view.gain *= std::exp2(lighting.exposure);
         k.view.sky.x *= lighting.sky;
         k.view.sky.y *= lighting.sky;
@@ -844,38 +906,42 @@ class LiveSession final : public IRealtimePathTracer
         if (stats.earlyGeometry) gpu.KickGeometry();
         const Float3 a = previous.forward, b = camera.forward;
         const Float3 d{previous.eye.x-camera.eye.x,previous.eye.y-camera.eye.y,previous.eye.z-camera.eye.z};
-        const bool reset = !stats.frame || environmentChanged || denoise != filtered || a.x*b.x+a.y*b.y+a.z*b.z < .92f ||
+        const bool reset = resized || !stats.frame || environmentChanged || denoise != filtered || a.x*b.x+a.y*b.y+a.z*b.z < .92f ||
                            d.x*d.x+d.y*d.y+d.z*d.z > 2.25f ||
                            std::fabs(previous.scale-k.view.scale) > .05f*k.view.scale;
         if (reset) ++stats.resets;
         // All camera axes, projection, resolution and sample count precede
         // sky. Geometry motion is handled per pixel, including on a fixed view.
-        const bool fixedView = reset || std::memcmp(&previous,&k.view,offsetof(GpuData::Constants,sky)) == 0;
-        k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u) | (fixedView ? 8u:0u);
+        const bool fixedView = resolution.options.refineStill &&
+            (reset || std::memcmp(&previous,&k.view,offsetof(GpuData::Constants,sky)) == 0);
+        stats.history = denoise && fixedView && !reset ? std::min(stats.history+1,U(lighting.history)) : 0;
+        k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u) | (fixedView ? 8u:0u) |
+                  (stats.linearFilm ? 32u:0u);
         // Encode hundredths of one percent without growing the 128-byte
         // push constant block. Zero preserves the default threshold.
         if (lighting.historyDepth!=3.5f)
             k.flags |= U(lighting.historyDepth*100.f+.5f)<<16;
         if (reset) previous=k.view;
         std::memcpy(oldView->mapped,&previous,64);
-        const Float4 filter{lighting.history,lighting.motionHistory,lighting.denoise,lighting.detail};
+        const Float4 filter{resolution.options.refineStill ? lighting.history : lighting.motionHistory,
+                            lighting.motionHistory,lighting.denoise,lighting.detail};
         std::memcpy(static_cast<uint8_t*>(oldView->mapped)+64,&filter,sizeof(filter));
-        const U groupsX = (settings.width+7)/8;
+        const U groupsX = (stats.width+7)/8;
 #ifdef CRY_PATH_TRACING_NRD
         if (denoise && nrdPass)
         {
             if (nrdPass->mode==LiveDenoiser::Relax) k.flags |= 16u;
-            nrdPass->Trace(k);
+            nrdPass->Trace(k,resolution.options.spatialGI);
         }
         else
 #endif
         {
-            Dispatch(gpu.pipeline,groupsX,(settings.height+3)/4); // LiveTrace 8x4
-            if (gpu.spatialPipeline)
+            Dispatch(gpu.pipeline,groupsX,(stats.height+3)/4); // LiveTrace 8x4
+            if (gpu.spatialPipeline && resolution.options.spatialGI)
             {
                 gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
                 gpu.Mark(5);
-                Dispatch(gpu.spatialPipeline,groupsX,(settings.height+3)/4);
+                Dispatch(gpu.spatialPipeline,groupsX,(stats.height+3)/4);
             }
         }
         gpu.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT);
@@ -885,7 +951,7 @@ class LiveSession final : public IRealtimePathTracer
             if (k.frame>=ISharedFilm::Slots) TransferFilm(slot,true);
             k.view.firstRow = U(slot*filmStride/4);
         }
-        const U groupsY = (settings.height+7)/8;
+        const U groupsY = (stats.height+7)/8;
 #ifdef CRY_PATH_TRACING_NRD
         if (denoise && nrdPass)
             nrdPass->Filter(k,previous);
@@ -910,7 +976,7 @@ class LiveSession final : public IRealtimePathTracer
         gpu.Mark(3);
         if (!shared && film != readback)
         {
-            VkBufferCopy copy{0,0,Size(settings.width)*settings.height*4};
+            VkBufferCopy copy{0,0,Size(stats.width)*stats.height*(stats.linearFilm ? 8u : 4u)};
             gpu.vkCmdCopyBuffer(gpu.cmd,film->handle,readback->handle,1,&copy);
             gpu.Barrier(Transfer,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_HOST_BIT,VK_ACCESS_HOST_READ_BIT);
         }
@@ -958,6 +1024,13 @@ class LiveSession final : public IRealtimePathTracer
 public:
     explicit LiveSession(const std::shared_ptr<VulkanInstance>& instance) { gpu.runtime = instance; }
     const LiveStats& Stats() const override { return stats; }
+
+    void Configure(const LiveOptions& options) override
+    {
+        if (resolution.options.spatialGI!=options.spatialGI || resolution.options.refineStill!=options.refineStill)
+            environmentChanged = true;
+        resolution.options = options;
+    }
 
     bool SetDenoiser(LiveDenoiser mode) override
     {
@@ -1032,7 +1105,7 @@ public:
         if (!active || !pending) return false;
         try
         {
-            gpu.Finish(&stats);
+            gpu.Finish(&stats,resolution.options.spatialGI);
             pending = false;
             ++stats.frame;
             if (!shared) pixels = static_cast<const uint8_t*>(readback->mapped);
@@ -1046,10 +1119,10 @@ public:
 
     bool Render(const Camera& camera,const std::vector<Float4>& next,bool denoise,Image& out) override
     {
-        if (shared) return false;
+        if (shared || stats.linearFilm) return false;
         const auto* pixels = RenderMapped(camera,next,denoise);
         if (!pixels) return false;
-        out.rgba.assign(pixels,pixels+size_t(settings.width)*settings.height*4);
+        out.rgba.assign(pixels,pixels+size_t(stats.width)*stats.height*4);
         out.samples = settings.samples;
         return true;
     }

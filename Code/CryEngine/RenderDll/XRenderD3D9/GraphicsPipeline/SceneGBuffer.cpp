@@ -530,6 +530,59 @@ void CSceneGBufferStage::ExecuteMicroGBuffer()
 	rendItemDrawer.JobifyDrawSubmission();
 }
 
+#if defined(CRY_RENDERER_PATH_TRACING)
+// Build a mask from the same nearest draw list and alpha/depth shader as
+// the engine's micro GBuffer. A separate depth target keeps world depth,
+// velocity, normals and occlusion readback intact.
+CTexture* CSceneGBufferStage::ExecutePathTracingNearestMask()
+{
+	FUNCTION_PROFILER_RENDERER();
+	PROFILE_LABEL_SCOPE("PATH_TRACING_NEAREST_MASK");
+	auto* view=RenderView();
+	auto* depth=view->GetDepthTarget();
+	auto* normals=m_graphicsPipelineResources.m_pTexSceneNormalsMap;
+	if (!depth || !normals) return nullptr;
+	const int width=normals->GetWidth(), height=normals->GetHeight();
+	if (width<=0 || height<=0) return nullptr;
+	const uint32 flags=FT_NOMIPS | FT_DONT_STREAM;
+	if (!m_pathTracingNearestDepth || m_pathTracingNearestDepth->GetWidth()!=width ||
+	    m_pathTracingNearestDepth->GetHeight()!=height || m_pathTracingNearestDepth->GetDstFormat()!=depth->GetDstFormat())
+	{
+		const auto name=m_graphicsPipeline.MakeUniqueTexIdentifierName("$PathTracingNearestDepth");
+		if (!m_pathTracingNearestDepth)
+			m_pathTracingNearestDepth=CTexture::GetOrCreateDepthStencilPtr(name.c_str(),width,height,Clr_FarPlane_Rev,eTT_2D,flags,depth->GetDstFormat());
+		else if (m_pathTracingNearestDepth->Invalidate(width,height,depth->GetDstFormat()))
+			m_pathTracingNearestDepth->CreateDepthStencil(depth->GetDstFormat(),Clr_FarPlane_Rev);
+	}
+	if (!m_pathTracingNearestNormals || m_pathTracingNearestNormals->GetWidth()!=width ||
+	    m_pathTracingNearestNormals->GetHeight()!=height || m_pathTracingNearestNormals->GetDstFormat()!=normals->GetDstFormat())
+	{
+		const auto name=m_graphicsPipeline.MakeUniqueTexIdentifierName("$PathTracingNearestNormals");
+		if (!m_pathTracingNearestNormals)
+			m_pathTracingNearestNormals=CTexture::GetOrCreateRenderTargetPtr(name.c_str(),width,height,Clr_Transparent,eTT_2D,flags,normals->GetDstFormat());
+		else if (m_pathTracingNearestNormals->Invalidate(width,height,normals->GetDstFormat()))
+			m_pathTracingNearestNormals->CreateRenderTarget(normals->GetDstFormat(),Clr_Transparent);
+	}
+	if (!CTexture::IsTextureExist(m_pathTracingNearestDepth.get()) || !CTexture::IsTextureExist(m_pathTracingNearestNormals.get()))
+		return nullptr;
+	CClearSurfacePass::Execute(m_pathTracingNearestDepth.get(),CLEAR_ZBUFFER | CLEAR_STENCIL,Clr_FarPlane_Rev.r,STENCIL_VALUE_OUTDOORS);
+	m_microGBufferPass.ExchangeDepthTarget(m_pathTracingNearestDepth.get());
+	m_microGBufferPass.ExchangeRenderTarget(0,m_pathTracingNearestNormals.get());
+	m_microGBufferPass.PrepareRenderPassForUse(GetDeviceObjectFactory().GetCoreCommandList());
+	auto& drawer=view->GetDrawer();
+	drawer.InitDrawSubmission();
+	m_microGBufferPass.BeginExecution(m_graphicsPipeline);
+	m_microGBufferPass.SetupDrawContext(StageID,ePass_MicroGBufferFill,TTYPE_Z,FB_Z);
+	m_microGBufferPass.DrawRenderItems(view,EFSLIST_NEAREST_OBJECTS);
+	m_microGBufferPass.EndExecution();
+	drawer.JobifyDrawSubmission();
+	drawer.WaitForDrawSubmission();
+	m_microGBufferPass.ExchangeDepthTarget(depth);
+	m_microGBufferPass.ExchangeRenderTarget(0,normals);
+	return m_pathTracingNearestDepth.get();
+}
+#endif
+
 void CSceneGBufferStage::Execute()
 {
 	FUNCTION_PROFILER_RENDERER();

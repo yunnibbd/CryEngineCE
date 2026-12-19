@@ -1,0 +1,5 @@
+run,driver,mode,cache,viewport,trace_extent,seconds,submitted,completed,effective_fps,gpu_median_ms,gpu_p95_ms,max_displacement_m,scene_builds,first_trace_seconds,shader_compile_count,initial_pipeline_cache_bytes,saved_pipeline_cache_bytes,raster_ready_seconds,exit_code
+hybrid-game-640-verified,D3D11,hybrid,cold,1280x720,640x360,21.0756,14,14,0.6643,1248.40,3195.28,7.6621,1,43.5169,,,,102.4119,0
+hybrid-game-640-release-warm,D3D11,hybrid,warm,1280x720,640x360,25.0016,82,82,3.2798,93.18,1217.99,19.5787,1,4.4575,47,,,27.0562,0
+hybrid-vk-raster-cold,Vulkan,raster,cold,1280x720,,3,95,,,31.83,,,,,316,0,1166524,103.7576,0
+hybrid-vk-raster-warm,Vulkan,raster,warm,1280x720,,3,101,,,29.50,,,,,0,1166524,1171504,29.8087,0

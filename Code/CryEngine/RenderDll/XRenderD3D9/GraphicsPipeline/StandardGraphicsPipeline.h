@@ -66,6 +66,10 @@ public:
 private:
 #ifdef CRY_RENDERER_PATH_TRACING
 	std::unique_ptr<CPathTracingStage> m_pathTracing;
+	std::unique_ptr<CFullscreenPass> m_pathTracingComposite;
+	bool CompositePathTracing(CTexture* film, CTexture* nearestDepth);
+	bool HasRasterWorldLighting(CRenderView& view) const;
+	int m_pathTracingCompositeStatus=-1;
 #endif
 	std::unique_ptr<CStretchRectPass>      m_HDRToFramePass;
 	std::unique_ptr<CStretchRectPass>      m_PostToFramePass;

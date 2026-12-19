@@ -3,6 +3,7 @@
 #include "StdAfx.h"
 #include "VKDevice.hpp"
 #include "VKInstance.hpp"
+#include <atomic>
 #if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 #include <CryRenderer/IRealtimePathTracer.h>
 #endif
@@ -11,6 +12,131 @@ namespace NCryVulkan
 {
 #ifndef _RELEASE
 static int g_cvar_vk_heap_summary;
+#endif
+
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+namespace
+{
+constexpr size_t kMaxPipelineCacheBytes = 64u * 1024u * 1024u;
+
+bool ValidatePipelineCache(const std::vector<uint8>& bytes, const VkPhysicalDeviceProperties& device)
+{
+	// Version-one headers contain four uint32 fields and a 16-byte UUID.
+	// Use memcpy so the file need not have an aligned address.
+	if (bytes.size() < 16 + VK_UUID_SIZE || bytes.size() > kMaxPipelineCacheBytes)
+		return false;
+	uint32 header[4];
+	memcpy(header, bytes.data(), sizeof(header));
+	return header[0] >= sizeof(header) + VK_UUID_SIZE && header[0] <= bytes.size() &&
+	       header[1] == VK_PIPELINE_CACHE_HEADER_VERSION_ONE && header[2] == device.vendorID &&
+	       header[3] == device.deviceID &&
+	       memcmp(bytes.data() + sizeof(header), device.pipelineCacheUUID, VK_UUID_SIZE) == 0;
+}
+}
+
+void CDevice::InitPipelineCache()
+{
+	if (m_device == VK_NULL_HANDLE)
+		return;
+	const auto& properties = m_pDeviceInfo->deviceProperties;
+	if (gEnv && gEnv->pCryPak && gEnv->pCryPak->GetAlias("%USER%", false))
+	{
+		const char* dir = "%USER%/Shaders/Cache/Vulkan/Pipelines";
+		gEnv->pCryPak->MakeDir(dir);
+		CryPathString resolved;
+		gEnv->pCryPak->AdjustFileName(dir, resolved, ICryPak::FLAGS_FOR_WRITING | ICryPak::FLAGS_PATH_REAL);
+		CryFixedStringT<96> name;
+		name.Format("/%08x_%08x_%08x_", properties.vendorID, properties.deviceID, properties.driverVersion);
+		for (auto byte : properties.pipelineCacheUUID)
+		{
+			char hex[3];
+			cry_sprintf(hex,"%02x",unsigned(byte));
+			name += hex;
+		}
+		m_pipelineCachePath = resolved + name.c_str() + ".bin";
+	}
+	std::vector<uint8> bytes;
+	if (!m_pipelineCachePath.empty())
+	{
+		const auto fileName = CryStringUtils::UTF8ToWStr(m_pipelineCachePath.c_str());
+		if (FILE* file = _wfopen(fileName.c_str(), L"rb"))
+		{
+			if (_fseeki64(file, 0, SEEK_END) == 0)
+			{
+				const auto size = _ftelli64(file);
+				if (size > 0 && size <= kMaxPipelineCacheBytes && _fseeki64(file, 0, SEEK_SET) == 0)
+				{
+					bytes.resize(static_cast<size_t>(size));
+					if (fread(bytes.data(), 1, bytes.size(), file) != bytes.size())
+						bytes.clear();
+				}
+			}
+			fclose(file);
+		}
+	}
+	if (!ValidatePipelineCache(bytes, properties))
+		bytes.clear();
+	auto create = reinterpret_cast<PFN_vkCreatePipelineCache>(vkGetDeviceProcAddr(m_device, "vkCreatePipelineCache"));
+	if (!create)
+		return;
+	VkPipelineCacheCreateInfo info{};
+	info.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+	info.initialDataSize = bytes.size();
+	info.pInitialData = bytes.empty() ? nullptr : bytes.data();
+	if (create(m_device, &info, nullptr, &m_pipelineCache) != VK_SUCCESS)
+	{
+		m_pipelineCache = VK_NULL_HANDLE;
+		if (!bytes.empty())
+		{
+			info.initialDataSize = 0;
+			info.pInitialData = nullptr;
+			create(m_device, &info, nullptr, &m_pipelineCache);
+		}
+		bytes.clear();
+	}
+	if (m_pipelineCache)
+		CryLogAlways("[Vulkan] Pipeline cache initialized with %" PRISIZE_T " bytes", bytes.size());
+}
+
+void CDevice::SavePipelineCache()
+{
+	if (!m_pipelineCache)
+		return;
+	auto getData = reinterpret_cast<PFN_vkGetPipelineCacheData>(vkGetDeviceProcAddr(m_device, "vkGetPipelineCacheData"));
+	auto destroy = reinterpret_cast<PFN_vkDestroyPipelineCache>(vkGetDeviceProcAddr(m_device, "vkDestroyPipelineCache"));
+	size_t size = 0;
+	if (!m_pipelineCachePath.empty() && getData && getData(m_device, m_pipelineCache, &size, nullptr) == VK_SUCCESS &&
+	    size > 0 && size <= kMaxPipelineCacheBytes)
+	{
+		std::vector<uint8> bytes(size);
+		if (getData(m_device, m_pipelineCache, &size, bytes.data()) == VK_SUCCESS && size <= bytes.size())
+		{
+			bytes.resize(size);
+			if (ValidatePipelineCache(bytes, m_pDeviceInfo->deviceProperties))
+			{
+				static std::atomic<uint32> serial{0};
+				CryPathString temp = m_pipelineCachePath;
+				CryFixedStringT<64> suffix;
+				suffix.Format(".%u.%u.tmp", unsigned(GetCurrentProcessId()), serial.fetch_add(1));
+				temp += suffix.c_str();
+				const auto from = CryStringUtils::UTF8ToWStr(temp.c_str());
+				const auto to = CryStringUtils::UTF8ToWStr(m_pipelineCachePath.c_str());
+				if (FILE* file = _wfopen(from.c_str(), L"wb"))
+				{
+					bool ok = fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+					ok = (fclose(file) == 0) && ok;
+					if (ok && MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+						CryLogAlways("[Vulkan] Saved %" PRISIZE_T " bytes of pipeline cache", size);
+					else
+						DeleteFileW(from.c_str());
+				}
+			}
+		}
+	}
+	if (destroy)
+		destroy(m_device, m_pipelineCache, nullptr);
+	m_pipelineCache = VK_NULL_HANDLE;
+}
 #endif
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -88,6 +214,9 @@ CDevice::CDevice(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* 
 	, m_Scheduler(this)
 {
 	GetHeap().Init(pDeviceInfo->device, Device);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	InitPipelineCache();
+#endif
 #ifndef _RELEASE
 	REGISTER_CVAR2("vk_heap_summary", &g_cvar_vk_heap_summary, 0, VF_DEV_ONLY, "Set to non-zero to log summary of heap state (once)");
 #endif
@@ -151,6 +280,9 @@ CDevice::CDevice(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* 
 CDevice::~CDevice()
 {
 	vkDeviceWaitIdle(m_device);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	SavePipelineCache();
+#endif
 
 	for (uint32_t i = 0; i < kDeferTicks; ++i)
 	{

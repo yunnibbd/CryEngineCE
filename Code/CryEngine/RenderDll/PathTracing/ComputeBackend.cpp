@@ -1,6 +1,7 @@
 // Win64 GPU software traversal for progressive stills. A private FL11 device
 // keeps the render thread, raster context, DXR and Vulkan queues independent.
 #include "ComputeBackend.h"
+#include "LiveResolution.h"
 #include "GpuScene.h"
 #include <algorithm>
 #include <array>
@@ -14,6 +15,17 @@
 #include <wrl/client.h>
 #include "SoftwareTrace.h"
 #include "SoftwareResolve.h"
+#include "ComputeSkin.h"
+#include "ComputeRefit.h"
+#include "ComputeLiveTrace.h"
+#include "ComputeLiveSpatial.h"
+#include "ComputeResolve.h"
+#include "ComputeDetail.h"
+#include "ComputeFilm.h"
+#include "ComputeFilmHDR.h"
+#ifdef CRY_PATH_TRACING_TEST_RAYS
+#include "ComputeVerify.h"
+#endif
 
 namespace CryPathTracing
 {
@@ -50,10 +62,10 @@ struct Compute
     ComPtr<ID3D11ComputeShader> trace, resolve;
     ComPtr<ID3D11Buffer> params, output, readback;
     ComPtr<ID3D11Query> event, disjoint, begin, end;
-    std::array<ComPtr<ID3D11ShaderResourceView>,8> inputs;
+    std::array<ComPtr<ID3D11ShaderResourceView>,9> inputs;
     std::array<ComPtr<ID3D11UnorderedAccessView>,4> targets;
 
-    bool Open(ComputeStats& stats)
+    bool Open(ComputeStats& stats, bool live = false)
     {
         if (!runtime.dll) return false;
         auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(runtime.dll,"D3D11CreateDevice"));
@@ -68,7 +80,7 @@ struct Compute
             Check(hr);
             DXGI_ADAPTER_DESC1 info{};
             if (FAILED(adapter->GetDesc1(&info)) || (info.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) continue;
-            if (FAILED(create(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, D3D11_CREATE_DEVICE_SINGLETHREADED,
+            if (FAILED(create(adapter.Get(), D3D_DRIVER_TYPE_UNKNOWN, nullptr, live ? 0 : D3D11_CREATE_DEVICE_SINGLETHREADED,
                               &level, 1, D3D11_SDK_VERSION, dev.ReleaseAndGetAddressOf(), nullptr,
                               ctx.ReleaseAndGetAddressOf()))) continue;
             WideCharToMultiByte(CP_UTF8, 0, info.Description, -1, stats.adapter, sizeof(stats.adapter), nullptr, nullptr);
@@ -89,7 +101,8 @@ struct Compute
         D3D11_BUFFER_DESC desc{};
         desc.ByteWidth = U(bytes);
         desc.BindFlags = bind;
-        desc.Usage = !bind ? D3D11_USAGE_STAGING : data ? D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DEFAULT;
+        desc.Usage = !bind ? D3D11_USAGE_STAGING : data && !(bind & D3D11_BIND_UNORDERED_ACCESS) ?
+                     D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DEFAULT;
         if (!bind) desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         if (stride) desc.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
         desc.StructureByteStride = stride;
@@ -277,7 +290,20 @@ struct Compute
         }
     }
 };
+#include "ComputeLive.inl"
 } // namespace
+
+std::unique_ptr<IRealtimePathTracer> CreateComputeRealtimePathTracer()
+{
+    return std::make_unique<ComputeLive>();
+}
+
+#ifdef CRY_PATH_TRACING_TEST_RAYS
+bool ReadComputeTestHits(IRealtimePathTracer& compute, std::vector<Float4>& result)
+{
+    return static_cast<ComputeLive&>(compute).ReadTestHits(result);
+}
+#endif
 
 bool SupportsCompute()
 {

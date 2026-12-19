@@ -24,26 +24,49 @@ struct ViewData
 #ifdef __spirv__
 [[vk::push_constant]]
 #endif
+#ifdef PT_COMPUTE_LIVE
+cbuffer SoftwareFrame : register(b0)
+{
+    ViewData view;
+    uint traceOptions, firstNode, nodeCount, firstLine;
+    uint4 dirtyMask;
+};
+#else
 ConstantBuffer<ViewData> view : register(b0);
+#endif
 #ifdef PT_LIVE
 // Matches LiveSession::Prepare. Specialization removes unused ray queries
 // and the nested sample/light loops in the common single-sun preview.
+#ifndef PT_COMPUTE_LIVE
 [[vk::constant_id(0)]] const uint traceOptions = 0;
+#endif
 static const bool simpleMaps = (traceOptions & 1) != 0;
 static const bool opaqueOnly = (traceOptions & 2) != 0;
 static const bool singleSample = (traceOptions & 4) != 0;
 static const bool singleLight = (traceOptions & 8) != 0;
+#ifdef PT_COMPUTE_LIVE
+RWStructuredBuffer<Vertex> skinVertices : register(u0);
+StructuredBuffer<Vertex> vertices : register(t10);
+StructuredBuffer<uint4> faces : register(t1);
+StructuredBuffer<Material> materials : register(t2);
+StructuredBuffer<uint> texels : register(t3);
+StructuredBuffer<Light> lights : register(t4);
+#else
 [[vk::binding(0)]] RaytracingAccelerationStructure scene;
 [[vk::binding(1)]] RWStructuredBuffer<Vertex> vertices;
 [[vk::binding(2)]] StructuredBuffer<uint4> faces;
 [[vk::binding(3)]] StructuredBuffer<Material> materials;
 [[vk::binding(4)]] StructuredBuffer<uint> texels;
 [[vk::binding(5)]] StructuredBuffer<Light> lights;
+#endif
 struct HitGuide
 {
     float3 normal, albedo, position; float distance; uint surfaceTag;
     uint4 reservoir;
     uint material;
+#ifdef PT_COMPUTE_LIVE
+    uint primaryVertex;
+#endif
     float3 direct, fresh;
     float reflectedDistance;
     bool glossy;
@@ -59,10 +82,15 @@ struct CameraData
     float3 up; uint pass;
     float4 filter; // still history, moving history, denoise blend, texture detail
 };
+#ifdef PT_COMPUTE_LIVE
+StructuredBuffer<CameraData> previous : register(t5);
+RWStructuredBuffer<uint4> liveHistory : register(u1);
+#else
 [[vk::binding(8)]] StructuredBuffer<CameraData> previous;
 // Vertex history followed by optional ping-pong light reservoirs. Integer
 // stamps must survive denormal flushing, including very early frame IDs.
 [[vk::binding(9)]] RWStructuredBuffer<uint4> liveHistory;
+#endif
 #else
 RaytracingAccelerationStructure scene : register(t0);
 StructuredBuffer<Vertex> vertices : register(t1);
@@ -159,6 +187,9 @@ bool acceptCutout(uint faceId, float2 bary, inout uint state)
     return true;
 }
 
+#ifdef PT_COMPUTE_LIVE
+#include "SoftwareTraversal.hlsli"
+#else
 bool blocked(float3 origin, float3 direction, float limit, uint mask, inout uint state)
 {
     if (limit<=.000065) return false;
@@ -184,7 +215,9 @@ bool blocked(float3 origin, float3 direction, float limit, uint mask, inout uint
     return q.CommittedStatus()==COMMITTED_TRIANGLE_HIT;
 }
 #endif
+#endif
 
+#ifndef PT_COMPUTE_LIVE
 bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint state,
                out uint index, out float2 bary, out float t)
 {
@@ -249,6 +282,7 @@ bool intersect(float3 origin, float3 dir, float limit, bool shadow, inout uint s
     t = query.CommittedRayT();
     return true;
 }
+#endif
 
 #ifdef PT_LIVE
 #include "LiveSampling.hlsli"
@@ -320,6 +354,9 @@ float3 shade(float3 origin, float3 d, inout uint state
         if (bounce == 0)
         {
             guide.material = f.w;
+#ifdef PT_COMPUTE_LIVE
+            guide.primaryVertex = f.x;
+#endif
             guide.geometric = g;
             guide.surfaceTag = 1+(f.w&63);
             guide.normal = n;

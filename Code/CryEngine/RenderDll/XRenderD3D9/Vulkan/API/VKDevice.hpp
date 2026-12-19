@@ -137,6 +137,11 @@ private:
 	bool m_liveQueueInUse = false;
 #endif
 	VkPipelineCache m_pipelineCache;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	void InitPipelineCache();
+	void SavePipelineCache();
+	CryPathString m_pipelineCachePath;
+#endif
 	VkDescriptorPool m_descriptorPool;
 	CHeap m_heap;
 

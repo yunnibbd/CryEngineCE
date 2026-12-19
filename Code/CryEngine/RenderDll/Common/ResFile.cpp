@@ -826,7 +826,7 @@ int CResFile::mfFileClose(const CCryNameTSCRC &Name, uint32 flags)
 
 	return 0;
 }
-int CResFile::mfFileAdd(CDirEntry* de)
+int CResFile::mfFileAdd(CDirEntry* de, bool replaceExisting)
 {
 	AUTO_LOCK(g_cResLock); // Not thread safe without this
 
@@ -838,9 +838,40 @@ int CResFile::mfFileAdd(CDirEntry* de)
 		return 0;
 	}
 	CCryNameTSCRC name = de->Name;
+	if (replaceExisting && m_Dir.empty())
+		mfActivate(false);
 	ResDirIt it = std::lower_bound(m_Dir.begin(), m_Dir.end(), name, ResDirSortByName());
 	if (it != m_Dir.end() && name == (*it).Name)
+	{
+		if (!replaceExisting || !de->size)
+			return m_Dir.size();
+
+		// Keep any aliases of the old on-disk payload valid. A replacement
+		// owns a new offset even when the old entry shared another payload.
+		if (!it->IsDuplicate())
+		{
+			for (auto& entry : m_Dir)
+			{
+				if (entry.IsDuplicate() && entry.offset == it->offset)
+				{
+					if (it->flags & RF_NOTSAVED)
+					{
+						mfFlush();
+						if (it->flags & RF_NOTSAVED)
+							return 0; // keep the old entry and its aliases on failure
+					}
+					entry.flags &= ~RF_DUPLICATE;
+					break;
+				}
+			}
+		}
+		mfCloseEntry(name, it->flags);
+		if (!de->offset)
+			de->offset = m_nOffset++;
+		*it = CDirEntry(name, de->GetSize(), de->GetOffset(), de->GetFlags() | RF_NOTSAVED);
+		m_bDirty = true;
 		return m_Dir.size();
+	}
 
 	if (de->offset == 0)
 		de->offset = m_nOffset++;

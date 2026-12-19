@@ -41,6 +41,16 @@ struct ComputeNode
 };
 static_assert(sizeof(SoftwareFace) == 40 && sizeof(ComputeNode) == 32);
 
+struct LiveGeometry;
+struct LiveTree
+{
+    struct Job { uint32_t node, part; };
+    std::vector<ComputeNode> nodes;
+    std::vector<uint32_t> order, levelEnds;
+    std::vector<Job> schedule;
+};
+bool BuildLiveTree(const Scene& scene, const LiveGeometry& geometry, LiveTree& tree);
+
 bool SupportsCompute();
 bool RenderCompute(const Scene&, const Settings&, const std::vector<ComputeNode>&,
                    const std::vector<SoftwareFace>&, const std::atomic<bool>& stop,

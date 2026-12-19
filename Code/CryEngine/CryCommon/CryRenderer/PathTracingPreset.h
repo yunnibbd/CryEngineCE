@@ -28,7 +28,10 @@ struct Preset
     bool liveDenoise = true;
     int liveFilter = 0;
 
-    int Mode() const { return live ? 5 : int(device); }
+    bool liveCompute = false, adaptive = false, refineStill = true, spatialGI = true;
+    int targetFPS = 60, minScale = 50, maxScale = 100;
+
+    int Mode() const { return live ? (liveCompute ? 7 : 5) : int(device); }
     static int TextureLimit(int size)
     {
         return size >= 1024 ? 1024 : size >= 512 ? 512 : size >= 256 ? 256 : 128;
@@ -55,5 +58,10 @@ struct PreviewStatus
     PreviewPhase phase = PreviewPhase::Off;
     uint32_t device = 0, width = 0, height = 0, completed = 0, target = 0;
     float remainingSeconds = -1;
+    uint32_t internalWidth = 0, internalHeight = 0, historyFrames = 0;
+    float liveFPS = 0;
+    char adapter[256] = {};
+    int32_t deviceError = 0;
+    bool hostTransfer = false;
 };
 }

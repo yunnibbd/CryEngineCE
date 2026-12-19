@@ -704,6 +704,11 @@ struct SDeviceShaderEntry
 #endif
 
 	_smart_ptr<class SD3DShader> shader;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// ShaderCacheGen has no GPU device. A validated disk program is
+	// sufficient for the cook, but must never masquerade as a GPU shader.
+	bool validatedOffline = false;
+#endif
 
 	operator bool() const noexcept { return !!shader; }
 	void GetMemoryUsage(ICrySizer* pSizer) const

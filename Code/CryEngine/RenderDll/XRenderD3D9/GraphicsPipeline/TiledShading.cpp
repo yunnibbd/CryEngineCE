@@ -99,6 +99,9 @@ struct CTiledShadingStage::SDispatchTiming
 CTiledShadingStage::CTiledShadingStage(CGraphicsPipeline& graphicsPipeline)
 	: CGraphicsPipelineStage(graphicsPipeline)
 	, m_passCullingShading(&graphicsPipeline, CComputeRenderPass::eFlags_ReflectConstantBuffersFromShader)
+#if defined(CRY_RENDERER_PATH_TRACING)
+	, m_passPathTracingNearest(&graphicsPipeline, CComputeRenderPass::eFlags_ReflectConstantBuffersFromShader)
+#endif
 	, m_passCopyDepth(&graphicsPipeline)
 {
 }
@@ -119,6 +122,23 @@ void CTiledShadingStage::Init()
 
 void CTiledShadingStage::Execute()
 {
+	ExecuteInternal(nullptr);
+}
+
+#if defined(CRY_RENDERER_PATH_TRACING)
+bool CTiledShadingStage::ExecutePathTracingNearest(CTexture* nearestDepth)
+{
+	return nearestDepth && ExecuteInternal(nearestDepth);
+}
+#endif
+
+bool CTiledShadingStage::ExecuteInternal(CTexture* nearestDepth)
+{
+#if defined(CRY_RENDERER_PATH_TRACING)
+	auto& pass=nearestDepth ? m_passPathTracingNearest : m_passCullingShading;
+#else
+	auto& pass=m_passCullingShading;
+#endif
 	FUNCTION_PROFILER_RENDERER();
 	PROFILE_LABEL_SCOPE("TILED_SHADING");
 
@@ -143,9 +163,16 @@ void CTiledShadingStage::Execute()
 	bool bSeparateCullingPass = tiledLights->IsSeparateVolumeListGen();
 
 	if (CRenderer::CV_r_DeferredShadingTiled == eDeferredMode_Disabled || CRenderer::CV_r_GraphicsPipelineMobile)
-		return;
+		return false;
 
 	uint64 rtFlags = 0;
+#if defined(CRY_RENDERER_PATH_TRACING)
+	if (nearestDepth)
+	{
+		rtFlags |= g_HWSR_MaskBit[HWSR_SAMPLE5];
+		pass.SetTexture(13,nearestDepth);
+	}
+#endif
 	if (CRenderer::CV_r_DeferredShadingTiled > 1)   // Tiled deferred
 		rtFlags |= g_HWSR_MaskBit[HWSR_SAMPLE0];
 	if (CRenderer::CV_r_DeferredShadingTiledDebug == 2)  // Light coverage visualization
@@ -239,10 +266,10 @@ void CTiledShadingStage::Execute()
 	if (useStaticDDGI)
 		pTexGiDiff = probeAtlas.texture.get();
 	// The visible volumes can change the shader technique without replacing the atlas.
-	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(),
+	const bool shadingDirty = pass.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(),
 	                                                       pTexAOColorBleed->GetID(), useSingleGrid, useVolumePair, customPlacement);
 #else
-	const bool shadingDirty = m_passCullingShading.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID());
+	const bool shadingDirty = pass.IsDirty(rtFlags, pTexCaustics->GetID(), pTexGiDiff->GetID(), pTexGiSpec->GetID(), pTexAOColorBleed->GetID());
 #endif
 
 	if (shadingDirty)
@@ -258,40 +285,40 @@ void CTiledShadingStage::Execute()
 			technique = &techStaticDDGIPlacement;
 		else if (useStaticDDGI)
 			technique = useSingleGrid ? &techStaticDDGI : (useVolumePair ? &techStaticDDGIPair : &techStaticDDGIVolumes);
-		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, *technique, rtFlags);
+		pass.SetTechnique(CShaderMan::s_shDeferredShading, *technique, rtFlags);
 #else
-		m_passCullingShading.SetTechnique(CShaderMan::s_shDeferredShading, techTiledShading, rtFlags);
+		pass.SetTechnique(CShaderMan::s_shDeferredShading, techTiledShading, rtFlags);
 #endif
 
-		m_passCullingShading.SetOutputUAV(0, tiledLights->GetTiledTranspLightMaskBuffer());
-		m_passCullingShading.SetOutputUAV(1, m_graphicsPipelineResources.m_pTexHDRTarget);
-		m_passCullingShading.SetOutputUAV(2, m_graphicsPipelineResources.m_pTexSceneTargetR11G11B10F[0]);
+		pass.SetOutputUAV(0, tiledLights->GetTiledTranspLightMaskBuffer());
+		pass.SetOutputUAV(1, m_graphicsPipelineResources.m_pTexHDRTarget);
+		pass.SetOutputUAV(2, m_graphicsPipelineResources.m_pTexSceneTargetR11G11B10F[0]);
 
-		m_passCullingShading.SetSampler(15, EDefaultSamplerStates::TrilinearClamp);
+		pass.SetSampler(15, EDefaultSamplerStates::TrilinearClamp);
 
-		m_passCullingShading.SetTexture(0, m_graphicsPipelineResources.m_pTexLinearDepth);
-		m_passCullingShading.SetTexture(1, m_graphicsPipelineResources.m_pTexSceneNormalsMap);
-		m_passCullingShading.SetTexture(2, m_graphicsPipelineResources.m_pTexSceneSpecular);
-		m_passCullingShading.SetTexture(3, m_graphicsPipelineResources.m_pTexSceneDiffuse);
-		m_passCullingShading.SetTexture(4, m_graphicsPipelineResources.m_pTexShadowMask);
-		m_passCullingShading.SetTexture(5, pTexBentNormals);
-		m_passCullingShading.SetTexture(6, m_graphicsPipelineResources.m_pTexHDRTargetMaskedScaled[0][0]);
-		m_passCullingShading.SetTexture(7, CRendererResources::s_ptexEnvironmentBRDF);
-		m_passCullingShading.SetTexture(8, texClipVolumeIndex);
-		m_passCullingShading.SetTexture(9, pTexAOColorBleed);
-		m_passCullingShading.SetTexture(10, pTexGiDiff);
-		m_passCullingShading.SetTexture(11, pTexGiSpec);
-		m_passCullingShading.SetTexture(12, pTexCaustics);
+		pass.SetTexture(0, m_graphicsPipelineResources.m_pTexLinearDepth);
+		pass.SetTexture(1, m_graphicsPipelineResources.m_pTexSceneNormalsMap);
+		pass.SetTexture(2, m_graphicsPipelineResources.m_pTexSceneSpecular);
+		pass.SetTexture(3, m_graphicsPipelineResources.m_pTexSceneDiffuse);
+		pass.SetTexture(4, m_graphicsPipelineResources.m_pTexShadowMask);
+		pass.SetTexture(5, pTexBentNormals);
+		pass.SetTexture(6, m_graphicsPipelineResources.m_pTexHDRTargetMaskedScaled[0][0]);
+		pass.SetTexture(7, CRendererResources::s_ptexEnvironmentBRDF);
+		pass.SetTexture(8, texClipVolumeIndex);
+		pass.SetTexture(9, pTexAOColorBleed);
+		pass.SetTexture(10, pTexGiDiff);
+		pass.SetTexture(11, pTexGiSpec);
+		pass.SetTexture(12, pTexCaustics);
 		
-		m_passCullingShading.SetBuffer(16, bSeparateCullingPass ? tiledLights->GetTiledOpaqueLightMaskBuffer() : tiledLights->GetLightCullInfoBuffer());
-		m_passCullingShading.SetBuffer(17, tiledLights->GetLightShadeInfoBuffer());
-		m_passCullingShading.SetBuffer(18, clipVolumes->GetClipVolumeInfoBuffer());
-		m_passCullingShading.SetTexture(19, tiledLights->GetSpecularProbeAtlas());
-		m_passCullingShading.SetTexture(20, tiledLights->GetDiffuseProbeAtlas());
-		m_passCullingShading.SetTexture(21, tiledLights->GetProjectedLightAtlas());
+		pass.SetBuffer(16, bSeparateCullingPass ? tiledLights->GetTiledOpaqueLightMaskBuffer() : tiledLights->GetLightCullInfoBuffer());
+		pass.SetBuffer(17, tiledLights->GetLightShadeInfoBuffer());
+		pass.SetBuffer(18, clipVolumes->GetClipVolumeInfoBuffer());
+		pass.SetTexture(19, tiledLights->GetSpecularProbeAtlas());
+		pass.SetTexture(20, tiledLights->GetDiffuseProbeAtlas());
+		pass.SetTexture(21, tiledLights->GetProjectedLightAtlas());
 
-		m_passCullingShading.SetTexture(48, CRendererResources::s_ptexLTC1);
-		m_passCullingShading.SetTexture(49, CRendererResources::s_ptexLTC2);
+		pass.SetTexture(48, CRendererResources::s_ptexLTC1);
+		pass.SetTexture(49, CRendererResources::s_ptexLTC2);
 
 		m_pTexGiDiff = pTexGiDiff;
 		m_pTexGiSpec = pTexGiSpec;
@@ -301,41 +328,41 @@ void CTiledShadingStage::Execute()
 	SRenderViewInfo viewInfo[2];
 	size_t viewInfoCount = m_graphicsPipeline.GenerateViewInfo(viewInfo);
 	m_graphicsPipeline.GeneratePerViewConstantBuffer(viewInfo, viewInfoCount, m_pPerViewConstantBuffer, &viewport);
-	m_passCullingShading.SetInlineConstantBuffer(eConstantBufferShaderSlot_PerView, m_pPerViewConstantBuffer);
+	pass.SetInlineConstantBuffer(eConstantBufferShaderSlot_PerView, m_pPerViewConstantBuffer);
 
-	m_passCullingShading.BeginConstantUpdate();
+	pass.BeginConstantUpdate();
 	{
 		const auto& projMatrix = viewInfo[0].projMatrix;
 		static CCryNameR projParamsName("ProjParams");
 		Vec4 projParams(projMatrix.m00, projMatrix.m11, projMatrix.m20, projMatrix.m21);
-		m_passCullingShading.SetConstant(projParamsName, projParams);
+		pass.SetConstant(projParamsName, projParams);
 
 		static CCryNameR screenSizeName("ScreenSize");
 		float fScreenWidth = (float)screenWidth;
 		float fScreenHeight = (float)screenHeight;
 		Vec4 screenSize(fScreenWidth, fScreenHeight, 1.0f / fScreenWidth, 1.0f / fScreenHeight);
-		m_passCullingShading.SetConstant(screenSizeName, screenSize);
+		pass.SetConstant(screenSizeName, screenSize);
 
 		static CCryNameR worldViewPosName("WorldViewPos");
 		Vec4 worldViewPosParam(viewInfo[0].cameraOrigin, 0);
-		m_passCullingShading.SetConstant(worldViewPosName, worldViewPosParam);
+		pass.SetConstant(worldViewPosName, worldViewPosParam);
 
 		SD3DPostEffectsUtils::UpdateFrustumCorners(m_graphicsPipeline);
 		static CCryNameR frustumTLName("FrustumTL");
 		Vec4 frustumTL(SD3DPostEffectsUtils::m_vLT.x, SD3DPostEffectsUtils::m_vLT.y, SD3DPostEffectsUtils::m_vLT.z, 0);
-		m_passCullingShading.SetConstant(frustumTLName, frustumTL);
+		pass.SetConstant(frustumTLName, frustumTL);
 		static CCryNameR frustumTRName("FrustumTR");
 		Vec4 frustumTR(SD3DPostEffectsUtils::m_vRT.x, SD3DPostEffectsUtils::m_vRT.y, SD3DPostEffectsUtils::m_vRT.z, 0);
-		m_passCullingShading.SetConstant(frustumTRName, frustumTR);
+		pass.SetConstant(frustumTRName, frustumTR);
 		static CCryNameR frustumBLName("FrustumBL");
 		Vec4 frustumBL(SD3DPostEffectsUtils::m_vLB.x, SD3DPostEffectsUtils::m_vLB.y, SD3DPostEffectsUtils::m_vLB.z, 0);
-		m_passCullingShading.SetConstant(frustumBLName, frustumBL);
+		pass.SetConstant(frustumBLName, frustumBL);
 
 		static CCryNameR sunDirName("SunDir");
 		static CCryNameR sunColorName("SunColor");
 
-		m_passCullingShading.SetConstant(sunDirName, Vec4(m_pRenderView->GetSunLightDirection(), TiledShading_SunDistance));
-		m_passCullingShading.SetConstant(sunColorName, m_pRenderView->GetSunLightColor());
+		pass.SetConstant(sunDirName, Vec4(m_pRenderView->GetSunLightDirection(), TiledShading_SunDistance));
+		pass.SetConstant(sunColorName, m_pRenderView->GetSunLightColor());
 
 		static CCryNameR ssdoParamsName("SSDOParams");
 		Vec4 ssdoParams(CRenderer::CV_r_ssdoAmountDirect, CRenderer::CV_r_ssdoAmountAmbient, CRenderer::CV_r_ssdoAmountReflection, 0);
@@ -344,15 +371,15 @@ void CTiledShadingStage::Execute()
 			ssdoParams *= CSvoRenderer::GetInstance()->GetSsaoAmount();
 #endif
 		Vec4 ssdoNullParams(0, 0, 0, 0);
-		m_passCullingShading.SetConstant(ssdoParamsName, CRenderer::CV_r_ssdo ? ssdoParams : ssdoNullParams);
+		pass.SetConstant(ssdoParamsName, CRenderer::CV_r_ssdo ? ssdoParams : ssdoNullParams);
 
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
 		if (useStaticDDGI)
 		{
 			static const CCryNameR invAtlasSizeName("StaticDDGIInvAtlasSize");
 			static const CCryNameR samplingName("StaticDDGISampling");
-			m_passCullingShading.SetConstant(invAtlasSizeName, probeAtlas.inverseTextureSize);
-			m_passCullingShading.SetConstant(samplingName, probeAtlas.sampling);
+			pass.SetConstant(invAtlasSizeName, probeAtlas.inverseTextureSize);
+			pass.SetConstant(samplingName, probeAtlas.sampling);
 			const Vec3 cameraOrigin = viewInfo[0].cameraOrigin;
 			if (!useSingleGrid)
 			{
@@ -380,13 +407,13 @@ void CTiledShadingStage::Execute()
 							                           | (uint32(volume.relocationMax[axis]) << 16));
 					}
 				}
-				m_passCullingShading.SetConstantArray(originsName, origins, visibleCount);
-				m_passCullingShading.SetConstantArray(gridSizesName, gridSizes, visibleCount);
-				m_passCullingShading.SetConstant(paramsName, Vec4(float(visibleCount), float(rotatedVolumes), float(relocatedVolumes), 0.f));
+				pass.SetConstantArray(originsName, origins, visibleCount);
+				pass.SetConstantArray(gridSizesName, gridSizes, visibleCount);
+				pass.SetConstant(paramsName, Vec4(float(visibleCount), float(rotatedVolumes), float(relocatedVolumes), 0.f));
 				if (customPlacement)
 				{
 					static const CCryNameR rotationsName("StaticDDGIVolumeRotations");
-					m_passCullingShading.SetConstantArray(rotationsName, rotations, visibleCount);
+					pass.SetConstantArray(rotationsName, rotations, visibleCount);
 				}
 			}
 			else
@@ -395,8 +422,8 @@ void CTiledShadingStage::Execute()
 				static const CCryNameR gridSizeName("StaticDDGIGridSize");
 				const auto& volume = *visibleVolumes[0];
 				const Vec4& origin = volume.originAndInvSpacing;
-				m_passCullingShading.SetConstant(gridOriginName, Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w));
-				m_passCullingShading.SetConstant(gridSizeName, volume.gridSizeAndOffset);
+				pass.SetConstant(gridOriginName, Vec4(cameraOrigin - Vec3(origin.x, origin.y, origin.z), origin.w));
+				pass.SetConstant(gridSizeName, volume.gridSizeAndOffset);
 			}
 		}
 #endif
@@ -405,10 +432,10 @@ void CTiledShadingStage::Execute()
 	if (m_graphicsPipeline.GetVrProjectionManager()->IsMultiResEnabledStatic())
 	{
 		auto constantBuffer = m_graphicsPipeline.GetVrProjectionManager()->GetProjectionConstantBuffer(screenWidth, screenHeight);
-		m_passCullingShading.SetInlineConstantBuffer(eConstantBufferShaderSlot_VrProjection, constantBuffer);
+		pass.SetInlineConstantBuffer(eConstantBufferShaderSlot_VrProjection, constantBuffer);
 	}
 
-	m_passCullingShading.SetDispatchSize(
+	pass.SetDispatchSize(
 		tiledLights->GetDispatchSizeX(),
 		tiledLights->GetDispatchSizeY(),
 		1);
@@ -417,7 +444,7 @@ void CTiledShadingStage::Execute()
 		PROFILE_LABEL_SCOPE("SHADING");
 		// Prepare buffers and textures which have been used in the z-pass and post-processes for use in the compute queue
 		// Reduce resource state switching by requesting the most inclusive resource state
-		m_passCullingShading.PrepareResourcesForUse(GetDeviceObjectFactory().GetCoreCommandList());
+		pass.PrepareResourcesForUse(GetDeviceObjectFactory().GetCoreCommandList());
 
 		{
 			const bool bAsynchronousCompute = CRenderer::CV_r_D3D12AsynchronousCompute & BIT((eStage_TiledShading - eStage_FIRST_ASYNC_COMPUTE)) ? true : false;
@@ -427,7 +454,7 @@ void CTiledShadingStage::Execute()
 			if (m_dispatchTiming && !cubemap && !m_pRenderView->IsRecursive())
 				m_dispatchTiming->Begin(visibleCount);
 #endif
-			m_passCullingShading.Execute(computeCommandList, EShaderStage_All);
+			pass.Execute(computeCommandList, EShaderStage_All);
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
 			if (m_dispatchTiming)
 				m_dispatchTiming->End();
@@ -442,5 +469,8 @@ void CTiledShadingStage::Execute()
 		}
 	}
 
-	tiledLights->NotifyCausticsInvisible();  // Reset flag
+	const bool ready=pass.HasCompiledDispatch();
+	if (!nearestDepth || ready)
+		tiledLights->NotifyCausticsInvisible();  // Reset flag
+	return ready;
 }

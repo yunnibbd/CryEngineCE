@@ -360,7 +360,9 @@ void CTimer::UpdateOnFrameStart()
 
 	// Adjust the base time so that time actually seems to have moved forward m_fFrameTime
 	const int64 frameTicks = SecondsToTicks(m_fFrameTime);
-	const int64 realTicks = SecondsToTicks(m_fRealFrameTime);
+	// Preserve a frozen timeline exactly. A multi-second GPU frame converted
+	// to float and back can round up past the last tick when time scale is zero.
+	const int64 realTicks = frameTicks == 0 ? now - m_lBaseTime - m_lLastTime : SecondsToTicks(m_fRealFrameTime);
 	m_lBaseTime += realTicks - frameTicks;
 	if (m_lBaseTime > now)
 	{

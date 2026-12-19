@@ -400,6 +400,12 @@ public:
 
 	virtual InputLayoutHandle   GetVertexFormat() final { return m_eVF; }
 	virtual ERenderMeshType GetMeshType() final     { return m_eType; }
+#if defined(CRY_RENDERER_PATH_TRACING)
+	const SMeshBoneMapping_uint16* GetOriginalExtraBoneMapping() const
+	{
+		return m_nVerts>0 && size_t(m_nVerts)==m_arrOriginalBoneIds.size() ? m_arrOriginalBoneIds.data() : m_pExtraBoneMapping;
+	}
+#endif
 
 	virtual void SetSkinned(bool bSkinned = true) final
   {

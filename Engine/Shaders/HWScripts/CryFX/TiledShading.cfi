@@ -418,6 +418,7 @@ Texture2D<float4> AOColorBleedRT : register(t9);
 Texture2D<float4> GiDiffuseRT : register(t10);
 Texture2D<float4> GiSpecularRT : register(t11);
 Texture2D<float3> CausticsRT : register(t12);
+Texture2D<float> PathTracingNearestDepth : register(t13);
 
 Buffer<uint>                           TileLightMask : register(t16);
 StructuredBuffer<STiledLightCullInfo>  TiledLightsCullInfo : register(t16);
@@ -712,7 +713,17 @@ void ExecuteTiledDeferredShading(uint3 GroupID, uint3 GroupThreadID, const uint 
 	// ==============================================================================================
 	// Shading for tiles
 	// ==============================================================================================
-	
+
+#if %_RT_SAMPLE5
+	// Group synchronization and transparent light-list construction above
+	// have finished. Individual lanes can leave before world shading.
+	if (any(pixelCoord >= uint2(ScreenSize.xy))) return;
+	if (PathTracingNearestDepth[pixelCoord] == 0)
+	{
+		DiffuseAccUAV[pixelCoord] = 0;
+		return;
+	}
+#endif
 #if %_RT_SAMPLE0
 	MaterialAttribsCommon attribs = DecodeGBuffer( NormalRT[pixelCoord], DiffuseRT[pixelCoord], SpecularRT[pixelCoord] );
 	float3 surfNormal = attribs.NormalWorld;

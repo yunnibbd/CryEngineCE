@@ -1,6 +1,10 @@
 // Copyright 2006-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#include "LiveTraceGather.h"
+#if CRY_PLATFORM_WINDOWS
+std::atomic<uint64> LiveTraceGather::region{0};
+#endif
 #include "ObjectsTree.h"
 #include "PolygonClipContext.h"
 #include "RoadRenderNode.h"
@@ -617,7 +621,7 @@ FrustumMaskType COctreeNode::UpdateCullMask(uint32 onePassTraversalFrameId, uint
 		return 0;
 	}
 
-	if ((passCullMask & kPassCullMainMask) != 0)
+	if ((passCullMask & kPassCullMainMask) != 0 && !LiveTraceGather::Includes(passInfo,nodeBox))
 	{
 		// check frustum culling of main view
 		if (!bCompletelyInMainFrustum && !passInfo.GetCamera().IsAABBVisible_EH(nodeBox, &bCompletelyInMainFrustum))

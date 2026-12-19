@@ -1,17 +1,30 @@
-// Vulkan-only live pipeline. All passes share one descriptor set.
+// Shared live shading. The D3D11 variant replaces only traversal and bindings.
 #define PT_LIVE 1
 #include "PathTracing.hlsl"
 struct BindVertex
 {
     float3 position, normal;
     uint weights, joints01, joints23, palette;
+    uint deformed, linearSkin, extraWeights, extraJoints01, extraJoints23;
 };
 struct History
 {
     float4 rgbCount;
     float depth;
     uint normal, albedo, coverage; // High albedo byte holds this frame's pre-sharpen luma.
+#ifdef PT_COMPUTE_LIVE
+    uint2 surface;
+#endif
 };
+#ifdef PT_COMPUTE_LIVE
+StructuredBuffer<BindVertex> bindPose : register(t6);
+StructuredBuffer<float4> poses : register(t7);
+RWStructuredBuffer<float4> noisy : register(u2);
+RWStructuredBuffer<float4> guide : register(u3);
+RWStructuredBuffer<float4> motion : register(u4);
+RWStructuredBuffer<History> history : register(u5);
+RWStructuredBuffer<uint> display : register(u6);
+#else
 [[vk::binding(6)]] StructuredBuffer<BindVertex> bindPose;
 [[vk::binding(7)]] StructuredBuffer<float4> poses;
 [[vk::binding(10)]] RWStructuredBuffer<float4> noisy;
@@ -19,6 +32,7 @@ struct History
 [[vk::binding(12)]] RWStructuredBuffer<float4> motion;
 [[vk::binding(13)]] RWStructuredBuffer<History> history;
 [[vk::binding(14)]] RWStructuredBuffer<uint> display;
+#endif
 
 float3 rotateQ(float4 q, float3 v)
 {
@@ -34,38 +48,78 @@ void Skin(uint3 tid : SV_DispatchThreadID)
     BindVertex src = bindPose[i];
     uint base = src.palette;
     float3 p = src.position, n = src.normal;
-    if (src.weights != 0)
+    if (src.deformed != 0)
+    {
+        p = poses[base+src.deformed].xyz;
+        n = poses[base+src.deformed+1].xyz;
+    }
+    else if (src.weights != 0 || src.extraWeights != 0)
     {
         float4 realQ = 0, dualQ = 0;
-        uint4 joint = uint4(src.joints01 & 65535, src.joints01 >> 16, src.joints23 & 65535, src.joints23 >> 16);
-        [unroll] for (uint j = 0; j < 4; ++j)
+        float3 linearP = 0, linearN = 0;
+        float sum = 0;
+        [loop] for (uint j = 0; j < (src.extraWeights ? 8 : 4); ++j)
         {
-            float w = float((src.weights >> (8*j)) & 255);
+            uint weights = j < 4 ? src.weights : src.extraWeights;
+            float w = float((weights >> (8*(j&3))) & 255);
             if (w == 0) continue;
-            uint at = base + 4 + joint[j] * 2;
-            float4 q = poses[at];
-            w = dot(q, realQ) < 0 ? -w : w;
-            realQ += q*w;
-            dualQ += poses[at+1]*w;
+            uint pair = j < 4 ? ((j&2) ? src.joints23 : src.joints01) :
+                                ((j&2) ? src.extraJoints23 : src.extraJoints01);
+            uint at = base + 4 + 2*((pair >> (16*(j&1))) & 65535);
+            float4 q = poses[at], d = poses[at+1];
+            if (src.linearSkin != 0)
+            {
+                float3 translation = 2 * (q.w*d.xyz - d.w*q.xyz + cross(q.xyz,d.xyz));
+                linearP += w * (rotateQ(q,p + poses[base+3].xyz) + translation);
+                linearN += w * rotateQ(q,n);
+                sum += w;
+            }
+            else
+            {
+                w = dot(q, realQ) < 0 ? -w : w;
+                realQ += q*w;
+                dualQ += d*w;
+            }
         }
-        float norm = dot(realQ,realQ);
-        if (norm > 1.e-8)
+        if (src.linearSkin != 0 && sum > 0)
         {
-            realQ *= rsqrt(norm);
-            dualQ *= rsqrt(norm);
+            p = linearP / 255.;
+            n = linearN / 255.;
+        }
+        else if (dot(realQ,realQ) > 1.e-8)
+        {
+            float scale = rsqrt(dot(realQ,realQ));
+            realQ *= scale;
+            dualQ *= scale;
             p = rotateQ(realQ, p + poses[base+3].xyz)
                 + 2 * (realQ.w*dualQ.xyz - dualQ.w*realQ.xyz + cross(realQ.xyz,dualQ.xyz));
             n = rotateQ(realQ,n);
         }
     }
     uint dst = view.dynamicBase + i;
+#ifdef PT_COMPUTE_LIVE
+    Vertex v = skinVertices[dst];
+#else
     Vertex v = vertices[dst];
+#endif
+    if (src.deformed != 0)
+    {
+        v.uv.x = poses[base+src.deformed].w;
+        v.uv.y = poses[base+src.deformed+1].w;
+    }
     liveHistory[i] = uint4(asuint(v.position),view.frame);
     float4 m0 = poses[base], m1 = poses[base+1], m2 = poses[base+2];
     v.position = float3(dot(m0,float4(p,1)),dot(m1,float4(p,1)),dot(m2,float4(p,1)));
+    // The fourth row's w component is a visibility bit. Degenerate
+    // triangles are ignored by both ray traversal backends.
+    if (poses[base+3].w > .5) v.position = float3(m0.w,m1.w,m2.w);
     float3 normal = float3(dot(m0.xyz,n),dot(m1.xyz,n),dot(m2.xyz,n));
     v.normal = normal * rsqrt(max(1.e-12,dot(normal,normal)));
+#ifdef PT_COMPUTE_LIVE
+    skinVertices[dst] = v;
+#else
     vertices[dst] = v;
+#endif
 }
 
 float historyDepthTolerance()
@@ -86,6 +140,10 @@ float3 decodeBase(uint c) { return ((c >> uint3(0,8,16)) & 255)/255.; }
 [numthreads(8,4,1)]
 void LiveTrace(uint3 tid : SV_DispatchThreadID)
 {
+#ifdef PT_COMPUTE_LIVE
+    tid.y += firstLine;
+    traversalLane = (tid.y&3)*8 + (tid.x&7);
+#endif
     if (tid.x>=view.width || tid.y>=view.height) return;
     uint pixel = tid.x + view.width*tid.y;
     float3 radiance = 0;
@@ -117,6 +175,15 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
         radiance += all(isfinite(sampleL)) ? max(0,sampleL) : 0;
     }
     storeReservoir(pixel,first);
+#ifdef PT_COMPUTE_LIVE
+    // A palette offset identifies a draw for this entire topology revision.
+    // Distinct moving objects may share material, depth and normal.
+    uint owner = 0;
+    if (first.distance>0 && first.primaryVertex>=view.dynamicBase)
+        owner = 1 + bindPose[first.primaryVertex-view.dynamicBase].palette;
+    history[(view.frame&1)*view.width*view.height+pixel].surface =
+        uint2(first.distance>0 ? first.material+1 : 0,owner);
+#endif
     uint2 offset = uint2(saturate(firstJitter+.5)*255+.5);
     noisy[pixel] = float4(radiance/samples,float(offset.x | (offset.y<<8)));
     guide[pixel] = float4(first.normal, first.distance);
@@ -134,6 +201,10 @@ void LiveTrace(uint3 tid : SV_DispatchThreadID)
 [numthreads(8,4,1)]
 void LiveSpatial(uint3 tid : SV_DispatchThreadID, uint lane : SV_GroupIndex)
 {
+#ifdef PT_COMPUTE_LIVE
+    tid.y += firstLine;
+    traversalLane = lane;
+#endif
     uint2 xy = giPixel(tid.xy);
     bool valid = all(xy<uint2(view.width,view.height));
     bool glossy, active;
@@ -169,6 +240,19 @@ float3 toScreen(float3 colour)
     return pow(saturate((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2);
 }
 
+// The engine HDR pipeline applies its own tone map, eye adaptation and bloom.
+// Offline callers still receive the original display-referred RGBA8 film.
+void WriteFilm(uint pixel,float3 radiance)
+{
+    if (view.flags & 32u)
+    {
+        uint3 halfRgb=f32tof16(clamp(radiance*view.exposure,0.,65504.));
+        uint offset=view.firstRow+2*pixel;
+        display[offset]=halfRgb.x | (halfRgb.y<<16);
+        display[offset+1]=halfRgb.z | (0x3c00u<<16);
+    }
+    else display[view.firstRow+pixel]=encodeBase(toScreen(radiance)) | 0xff000000;
+}
 float luma(float3 rgb) { return dot(rgb, float3(.2126,.7152,.0722)); }
 
 float3 modulation(float3 base)
@@ -246,7 +330,11 @@ bool resolveAtRest(uint pixel, uint centre, float3 raw)
         History old = history[stride-cur+pixel];
         // Reject newly visible surfaces while permitting a jittered sample
         // to alternate between layers still present in this pixel's footprint.
-        if (old.depth>=depths.x*.985 && old.depth<=-depths.y*1.015)
+        if (old.depth>=depths.x*.985 && old.depth<=-depths.y*1.015
+#ifdef PT_COMPUTE_LIVE
+            && all(old.surface==history[cur+pixel].surface)
+#endif
+            )
         {
             age = min(old.rgbCount.w,previous[0].filter.x);
             // A rare bright path must not linger after its entire local
@@ -258,14 +346,16 @@ bool resolveAtRest(uint pixel, uint centre, float3 raw)
         }
     }
     History h;
+#ifdef PT_COMPUTE_LIVE
+    h.surface = history[cur+pixel].surface;
+#endif
     h.rgbCount = float4(sampleValue,age+1.);
     h.depth = g.w;
     h.normal = packUnit(.5+.5*g.xyz) | (weight<6. ? mixedHistory : 0u);
     h.coverage = packUnit(sampleValue/(1.+sampleValue));
     h.albedo = tileBase[centre] & 0xffffff;
     history[cur+pixel] = h;
-    float3 rgb = toScreen(lerp(raw,sampleValue,previous[0].filter.z));
-    display[view.firstRow+pixel] = encodeBase(rgb) | 0xff000000;
+    WriteFilm(pixel,lerp(raw,sampleValue,previous[0].filter.z));
     return true;
 }
 
@@ -419,6 +509,9 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
                 int2 offset = int2(j&1,j>>1), q = p+offset;
                 if (any(q<0) || any(q>=shape)) continue;
                 History h = history[stride-cur + q.x + q.y*view.width];
+#ifdef PT_COMPUTE_LIVE
+                if (any(h.surface!=history[cur+pixel].surface)) continue;
+#endif
                 float3 oldBase = decodeBase(h.albedo);
                 float4 oldGuide = float4(unpackUnit(h.normal)*2-1,h.depth);
                 float tap = (offset.x ? f.x : 1-f.x) * (offset.y ? f.y : 1-f.y);
@@ -448,6 +541,9 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
         }
         float3 result = lerp(lerp(avg,clean,.12+.32*saturate(age/14.)),old.rgb,age/(1+age));
         History h;
+#ifdef PT_COMPUTE_LIVE
+        h.surface = history[cur+pixel].surface;
+#endif
         h.rgbCount = float4(result,age+1);
         h.normal = packUnit(.5+.5*g.xyz);
         h.depth = g.w;
@@ -472,12 +568,11 @@ void Resolve(uint3 tid : SV_DispatchThreadID, uint3 group : SV_GroupID, uint lan
             result = bounded/max(1.-shoulder*bounded,.001);
         }
         h.coverage = packUnit(result/(1.+max(result,0)));
-        colour = toScreen(lerp(colour,result,previous[0].filter.z));
-        h.albedo = (code & 0xffffff) | (uint(luma(colour)*255.+.5)<<24);
+        colour = lerp(colour,result,previous[0].filter.z);
+        h.albedo = (code & 0xffffff) | (uint(luma(toScreen(colour))*255.+.5)<<24);
         history[cur+pixel] = h;
     }
-    else colour = toScreen(colour);
-    display[view.firstRow+pixel] = encodeBase(colour) | 0xff000000;
+    WriteFilm(pixel,colour);
 }
 
 // Read neighbours from the immutable luminance plane, never another lane's
@@ -514,7 +609,21 @@ void Detail(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane:SV_
     float strength = saturate(previous[0].filter.w)*previous[0].filter.z;
     float change = clamp(1.12*(y-avg),max(-.125,min(0.,lower-y)),min(.085,max(0.,upper-y)));
     change = edge*(change+.58*clamp(spike,-.16,.16));
-    uint id = view.firstRow+tid.x+tid.y*view.width;
-    float3 rgb = decodeBase(display[id]);
-    display[id] = encodeBase(rgb*(1.+strength*clamp(change/max(.06,y),-.6,.6))) | 0xff000000;
+    uint pixel=tid.x+tid.y*view.width;
+    float gain=1.+strength*clamp(change/max(.06,y),-.6,.6);
+    if (view.flags & 32u)
+    {
+        uint id=view.firstRow+2*pixel;
+        uint a=display[id], b=display[id+1];
+        float3 rgb=f16tof32(uint3(a&65535,a>>16,b&65535));
+        uint3 halfRgb=f32tof16(clamp(rgb*gain,0.,65504.));
+        display[id]=halfRgb.x | (halfRgb.y<<16);
+        display[id+1]=halfRgb.z | (0x3c00u<<16);
+    }
+    else
+    {
+        uint id=view.firstRow+pixel;
+        float3 rgb=decodeBase(display[id]);
+        display[id]=encodeBase(rgb*gain) | 0xff000000;
+    }
 }

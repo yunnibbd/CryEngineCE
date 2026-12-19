@@ -167,7 +167,7 @@ int TestAlphaFootprints(const uint8_t* uuid)
 // An opaque quad and an alpha-tested quad share one user's partition.
 // Only the top vertices of the latter have a moving bone. Compare with
 // the same analytically transformed scene after the pan and after it stops.
-int TestSparseSkinning(const uint8_t* uuid)
+int TestSparseSkinning(const uint8_t* uuid, bool software=false)
 {
     Scene s=Cutout();
     auto& m=s.materials[1];
@@ -194,7 +194,8 @@ int TestSparseSkinning(const uint8_t* uuid)
 #endif
     })
     {
-        auto live=liveFactory.Create();
+        if (software && mode!=LiveDenoiser::BuiltIn) continue;
+        auto live=software ? CreateComputeRealtimePathTracer() : liveFactory.Create();
         if (!live->Open(s,geo,cfg,uuid) || !live->SetDenoiser(mode)) return 91;
         for (U frame=0;frame<57;++frame)
         {
@@ -208,7 +209,13 @@ int TestSparseSkinning(const uint8_t* uuid)
             const auto& work=live->Stats();
             if (!image || work.resets!=1 || work.builds!=1 || work.parts!=1) return 92;
             const bool moved=(frame>=16 && frame<24) || (frame>=36 && frame<44);
-            if (work.skinnedVertices!=(moved ? 2 : 0) || work.updatedTriangles!=(moved ? 2 : 0) ||
+            if (software)
+            {
+                const bool changed = moved || !frame;
+                if (work.skinnedVertices!=(changed?8:0) || work.updatedTriangles!=(changed?4:0) ||
+                    work.paletteBytes!=(changed?224:0)) return 93;
+            }
+            else if (work.skinnedVertices!=(moved ? 2 : 0) || work.updatedTriangles!=(moved ? 2 : 0) ||
                 work.updatedBlas!=U(moved) || work.paletteBytes!=(moved ? 96 : 0)) return 93;
             if ((frame==15 || frame==35 || frame==56) &&
                 (image[mid+(frame==35 ? 0 : 1)]<165 || image[mid+(frame==35 ? 1 : 0)]>50))
@@ -218,7 +225,8 @@ int TestSparseSkinning(const uint8_t* uuid)
                 return 94;
             }
         }
-        std::fprintf(stderr,"PASS sparse skinning mode %u: 2/8 vertices, 1/2 BLAS, pan, bend and recovery\n",U(mode));
+        if (software) std::fprintf(stderr,"PASS Compute: pan, bend and recovery with a live palette\n");
+        else std::fprintf(stderr,"PASS sparse skinning mode %u: 2/8 vertices, 1/2 BLAS, pan, bend and recovery\n",U(mode));
     }
     return 0;
 }
@@ -261,11 +269,153 @@ int TestInstanceChanges(const uint8_t* uuid)
     return 0;
 }
 
+// Compare each incrementally updated image against a newly built scene
+// with the same camera, visibility layers and palette. Compare the centre
+// and background away from silhouettes where frame jitter changes coverage.
+// Exercise final deformed vertices, hide/show, extra weight skinning and
+// the untone-mapped HDR film contract on both live backends.
+int TestDeformedHDRFilm(const uint8_t* uuid,bool software)
+{
+    Scene s;
+    s.materials.resize(2);
+    s.materials[0].emission={0,3,0};
+    s.materials[1].emission={4,0,0};
+    Quad(s,0,{-4,3,-3},{4,3,-3},{4,3,3},{-4,3,3});
+    Quad(s,1,{-.25f,1,-1},{.25f,1,-1},{.25f,1,1},{-.25f,1,1});
+    Settings cfg{161,97,1,1};
+    auto create=[&](){return software ? CreateComputeRealtimePathTracer() : liveFactory.Create();};
+    for (bool streamed:{true,false})
+    {
+        LiveGeometry g;
+        g.staticTriangles=2;
+        g.rigidInstances=true;
+        g.linearFilm=true;
+        g.parts={{2,4,streamed ? 12u : 8u}};
+        g.palette={{1,0,0,0},{0,1,0,0},{0,0,1,0},{}};
+        if (!streamed)
+            g.palette.insert(g.palette.end(),{{0,0,0,1},{},{0,0,0,1},{}});
+        for (U i=4;i<8;++i)
+        {
+            const auto& v=s.vertices[i];
+            LiveVertex next{v.position,v.normal,0,0,0,0};
+            if (streamed)
+            {
+                next.deformed=4+2*(i-4);
+                g.palette.push_back({v.position.x,v.position.y,v.position.z,v.u});
+                g.palette.push_back({v.normal.x,v.normal.y,v.normal.z,v.v});
+            }
+            else
+            {
+                next.linear=1;
+                next.extraWeights=255;
+                next.extraJoints01=1;
+            }
+            g.bind.push_back(next);
+        }
+        auto rt=create();
+        if (!rt || !rt->Open(s,g,cfg,uuid) || !rt->Stats().linearFilm) return 201;
+        auto check=[&](bool red)
+        {
+            const auto* film=rt->RenderMapped(s.camera,g.palette,false);
+            if (!film || rt->Stats().builds!=1) return false;
+            uint16_t sample[4]{};
+            std::memcpy(sample,film+8*(cfg.width*(cfg.height/2)+cfg.width/2),sizeof(sample));
+            // Positive half floats preserve ordering; 0x3c00 is 1.0.
+            return sample[3]==0x3c00 && sample[red?0:1]>0x3c00 && sample[red?0:1]>sample[red?1:0];
+        };
+        if (!check(true)) return 202;
+        if (streamed)
+            for (U j=4;j<12;j+=2) g.palette[j].x+=2;
+        else g.palette[7].x=1;
+        if (!check(false)) return 203;
+        if (streamed)
+            for (U j=4;j<12;j+=2) g.palette[j].x-=2;
+        else g.palette[7].x=0;
+        if (!check(true)) return 204;
+        g.palette[3].w=1;
+        if (!check(false)) return 205;
+        g.palette[3].w=0;
+        if (!check(true)) return 206;
+    }
+    std::fprintf(stderr,"PASS streamed deformation, eighth-weight skinning, visibility and RGBA16F HDR film\n");
+    return 0;
+}
+
+int TestLiveTransform(const uint8_t* uuid,bool software)
+{
+    Scene s;
+    s.materials.resize(2);
+    s.materials[0].emission={0,1,0};
+    s.materials[1].emission={1,0,0};
+    Quad(s,0,{-4,3,-3},{4,3,-3},{4,3,3},{-4,3,3});
+    Quad(s,1,{-.25f,1,-1},{.25f,1,-1},{.25f,1,1},{-.25f,1,1});
+    LiveGeometry g;
+    g.staticTriangles=2;
+    g.rigidInstances=true;
+    g.parts={{2,4,4}};
+    g.palette={{1,0,0,0},{0,1,0,0},{0,0,1,0},{}};
+    for (U i=4;i<8;++i) g.bind.push_back({s.vertices[i].position,{},0,0,0,0});
+    const Settings cfg{161,97,1,1};
+    auto create=[&](){return software ? CreateComputeRealtimePathTracer() : liveFactory.Create();};
+    auto live=create();
+    if (!live || !live->Open(s,g,cfg,uuid)) return 139;
+    LiveOptions options;
+#ifdef CRY_PATH_TRACING_TEST_RAYS
+    U rays=0,ties=0;
+#endif
+    for (U f=0;f<7;++f)
+    {
+        const float shift[]={0,.8f,1.1f,.1f,0,.8f,0};
+        g.palette[0].w=shift[f];
+        g.palette[0].x=f>=4 ? .75f : 1.f;
+        options.adaptive=f==2 || f==3;
+        options.maxPercent=70;
+        live->Configure(options);
+        const auto* a=live->RenderMapped(s.camera,g.palette,false);
+        const auto& work=live->Stats();
+        if (!a || work.width!=(options.adaptive?113:161) || work.builds!=1) return 140;
+        if (!software && f && (work.updatedBlas!=U(f==4) || work.movedInstances!=U(f!=4))) return 141;
+        auto full=create();
+        if (!full->Open(s,g,cfg,uuid)) return 142;
+        full->Configure(options);
+        const auto* b=full->RenderMapped(s.camera,g.palette,false);
+        if (!b) return 143;
+        U mid=4*((work.height/2)*work.width+work.width/2);
+        if (a[mid+(shift[f]>.4f?1:0)]<180 || std::memcmp(a+mid,b+mid,4) || std::memcmp(a,b,4)) return 144;
+#ifdef CRY_PATH_TRACING_TEST_RAYS
+        if (software)
+        {
+            std::vector<Float4> refit, rebuilt;
+            if (!ReadComputeTestHits(*live,refit) || !ReadComputeTestHits(*full,rebuilt) ||
+                refit.size()!=rebuilt.size() || refit.size()!=work.width*work.height) return 145;
+            for (size_t i=0;i<refit.size();++i)
+            {
+                const auto& u=refit[i]; const auto& v=rebuilt[i];
+                if (u.x!=v.x || u.z!=v.z || !(std::abs(u.y-v.y)<=1.e-5f)) return 146;
+                // Adjacent triangles on the same planar quad own its edge jointly.
+                if (u.w!=v.w)
+                {
+                    if (U(u.w)/2!=U(v.w)/2) return 147;
+                    ++ties;
+                }
+                ++rays;
+            }
+        }
+#endif
+    }
+#ifdef CRY_PATH_TRACING_TEST_RAYS
+    if (software) std::fprintf(stderr,"PASS %u fixed rays, visibility/distance/material, coplanar ties %u\n",rays,ties);
+#endif
+    std::fprintf(stderr,"PASS %s transform, scale rebase and 70%% active extent vs fresh acceleration structure\n",
+                 software?"Compute":"Vulkan TLAS");
+    return 0;
+}
+
 // With no explicit lights the only possible path is receiver -> emissive
 // panel behind the camera. Move an opaque blocker across that segment
 // without moving the visible surface. Neither temporal nor spatial reuse
 // may transport radiance through the blocker, even on its first frame.
-int TestIndirectOcclusion(const uint8_t* uuid)
+int TestIndirectOcclusion(const uint8_t* uuid, bool software = false)
 {
     Scene scene;
     scene.sky = {};
@@ -290,23 +440,36 @@ int TestIndirectOcclusion(const uint8_t* uuid)
     Scene referenceScene=scene;
     for (U i=8;i<12;++i) referenceScene.vertices[i].position.x+=geo.palette[0].w;
     Image oracle;
-    auto progressive = CreatePathTracer(Backend::Vulkan,uuid);
+    auto progressive = CreatePathTracer(software ? Backend::Compute : Backend::Vulkan,uuid);
     Settings quality=cfg;
+    quality.filterCPU = false;
     quality.samples=256;
     if (!progressive->Start(std::move(referenceScene),quality) || !Finish(*progressive,oracle) ||
         oracle.samples!=quality.samples || oracle.rgba.size()!=cfg.width*cfg.height*4) return 109;
     progressive.reset();
-    auto control = liveFactory.Create();
+    auto control = software ? CreateComputeRealtimePathTracer() : liveFactory.Create();
     geo.restirGI = false;
     if (!control->Open(scene,geo,cfg,uuid) || control->Stats().restirGI) return 102;
-    auto live = liveFactory.Create();
+    auto live = software ? CreateComputeRealtimePathTracer() : liveFactory.Create();
     geo.restirGI = true;
     if (!live->Open(scene,geo,cfg,uuid) || !live->Stats().restirGI ||
         live->Stats().lightReservoirs) return 103;
-    double rms[2]{}, energy[2]{}, error[2]{}, targetMean=0;
-    std::vector<double> sum[2], squares[2];
+    auto temporal = software ? CreateComputeRealtimePathTracer() : nullptr;
+    if (software)
+    {
+        if (!temporal || !temporal->Open(scene,geo,cfg,uuid)) return 137;
+        LiveOptions diagnostic;
+        diagnostic.measureReuse = true;
+        live->Configure(diagnostic);
+        diagnostic.spatialGI = false;
+        temporal->Configure(diagnostic);
+    }
+    const U modes = software ? 3 : 2;
+    uint64_t eligible[3]{}, reused[3]{}, spatial[3]{}, checks[3]{};
+    double rms[3]{}, energy[3]{}, error[3]{}, targetMean=0;
+    std::vector<double> sum[3], squares[3];
     const U n = cfg.width*cfg.height;
-    for (U j=0;j<2;++j)
+    for (U j=0;j<modes;++j)
     {
         sum[j].resize(n);
         squares[j].resize(n);
@@ -318,9 +481,18 @@ int TestIndirectOcclusion(const uint8_t* uuid)
         const bool block = frame>=samples && frame<samples+4;
         geo.palette[0].w = block ? 0.f : 40.f;
         scene.camera.eye.x = frame>=samples ? (frame-samples)*.008f : 0;
-        for (U j=0; j<2; ++j)
+        for (U j=0; j<modes; ++j)
         {
-            const auto* image = (j ? live : control)->RenderMapped(scene.camera,geo.palette,false);
+            auto& path = j==2 ? temporal : j ? live : control;
+            const auto* image = path->RenderMapped(scene.camera,geo.palette,false);
+            if (frame<samples)
+            {
+                const auto& s = path->Stats();
+                eligible[j]+=s.giReceivers;
+                reused[j]+=s.temporalMerges;
+                spatial[j]+=s.spatialMerges;
+                checks[j]+=s.visibilityChecks;
+            }
             if (!image) return 104;
             double frameMean=0;
             for (U i=0;i<n;++i)
@@ -339,7 +511,7 @@ int TestIndirectOcclusion(const uint8_t* uuid)
             if (frame<samples) energy[j]+=frameMean/samples;
         }
     }
-    for (U j=0;j<2;++j)
+    for (U j=0;j<modes;++j)
     {
         for (U i=0;i<n;++i) rms[j]+=squares[j][i]-sum[j][i]*sum[j][i];
         rms[j]=std::sqrt(rms[j]/n);
@@ -350,6 +522,16 @@ int TestIndirectOcclusion(const uint8_t* uuid)
                  targetMean,error[0],error[1]);
     if (error[1]>=error[0]) return 110;
     if (rms[1]>=rms[0] || std::abs(energy[1]/energy[0]-1.)>.10) return 107;
+    if (software)
+    {
+        for (U i : {2u,1u})
+        {
+            if (!eligible[i] || !reused[i] || !checks[i] || bool(spatial[i])!=(i==1) ||
+                rms[i]>=rms[0] || error[i]>=error[0]) return 138;
+            std::fprintf(stderr,"GI spatial=%d, eligible=%llu, temporal=%llu, spatial=%llu, visibility=%llu, RMS %.4f MAE %.4f\n",
+                i==1,eligible[i],reused[i],spatial[i],checks[i],rms[i],error[i]);
+        }
+    }
     LiveEnvironment off;
     off.indirect=0;
     live->SetEnvironment(off);

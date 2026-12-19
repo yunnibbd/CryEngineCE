@@ -15,6 +15,9 @@
 #include <io.h>
 #endif
 
+#ifdef CRY_PATH_TRACING_TEST_RAYS
+namespace CryPathTracing { bool ReadComputeTestHits(IRealtimePathTracer&,std::vector<Float4>&); }
+#endif
 namespace
 {
 using namespace CryPathTracing;
@@ -716,6 +719,8 @@ int main(int argc, char** argv)
     if (noise(image) >= noise(partial)) return 15;
     if (const int error = TestAlphaFootprints(uuid)) return error;
     if (const int error = TestInstanceChanges(uuid)) return error;
+    if (const int error = TestLiveTransform(uuid,false)) return error;
+    if (const int error = TestDeformedHDRFilm(uuid,false)) return error;
     if (const int error = TestSparseSkinning(uuid)) return error;
     if (const int error = TestLightSampling(uuid)) return error;
     if (const int error = TestIndirectOcclusion(uuid)) return error;

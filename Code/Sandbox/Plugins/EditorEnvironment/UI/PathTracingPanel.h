@@ -97,6 +97,7 @@ public:
 		m_mode = Combo("ptMode", tr("Mode"));
 		m_mode->addItem(tr("Progressive still"), 0);
 		m_mode->addItem(tr("Real-time Vulkan"), 1);
+		m_mode->addItem(tr("Real-time GPU Compute (D3D11)"), 2);
 		m_device = Combo("ptDevice", tr("Device"));
 		m_device->addItem(tr("Automatic"), 1);
 		m_device->addItem(tr("GPU Compute"), 6);
@@ -113,6 +114,12 @@ public:
 		m_samples = Number("ptSamples", tr("Samples / pixel"), 1, 4096);
 		m_samples->setToolTip(tr("Changing this number selects Custom. Stills accumulate up to 4096 samples. Live mode traces 1 to 4 new samples per frame."));
 		m_reuse = Check("ptReuse", tr("Reuse indirect paths (ReSTIR GI)"));
+		m_spatial = Check("ptSpatialGI", tr("Reuse neighbouring paths"));
+		m_refine = Check("ptRefine", tr("Refine stable pixels at rest"));
+		m_adaptive = Check("ptDynamic", tr("Dynamic tracing resolution"));
+		m_target = Number("ptTargetFPS", tr("Target FPS"), 15, 240);
+		m_min = Number("ptMinScale", tr("Minimum width (%)"), 25, 100);
+		m_max = Number("ptMaxScale", tr("Maximum width (%)"), 25, 100);
 		m_bounces = Number("ptBounces", tr("Bounces"), 1, 24);
 		m_resolution = Combo("ptResolution", tr("Resolution"));
 		m_resolution->addItem(tr("Match viewport"), 0);
@@ -206,7 +213,14 @@ public:
 		{
 			// Seed old assets from the running preview without dirtying them.
 			const int mode = Read("r_PathTracing");
-			m_data.live = mode == 5;
+			m_data.live = mode == 5 || mode == 7;
+			m_data.liveCompute = mode == 7;
+			m_data.adaptive = Read("r_PathTracingDynamic")!=0;
+			m_data.refineStill = Read("r_PathTracingRefineStill")!=0;
+			m_data.spatialGI = Read("r_PathTracingSpatialGI")!=0;
+			m_data.targetFPS = Read("r_PathTracingTargetFPS");
+			m_data.minScale = Read("r_PathTracingMinScale");
+			m_data.maxScale = Read("r_PathTracingMaxScale");
 			if (mode > 0 && !m_data.live && mode<=6) m_data.device = Preset::EDevice(mode);
 			m_data.width = Read("r_PathTracingWidth");
 			m_data.bounces = Read("r_PathTracingBounces");
@@ -301,7 +315,17 @@ private:
 		auto& p = m_data;
 		p.authored = true;
 		p.configured = from!=m_use || m_use->isChecked();
-		if (from==m_mode) p.live = m_mode->currentData().toInt()!=0;
+		if (from==m_mode)
+		{
+			p.live = m_mode->currentData().toInt()!=0;
+			p.liveCompute = m_mode->currentData().toInt()==2;
+		}
+		else if (from==m_adaptive) p.adaptive = m_adaptive->isChecked();
+		else if (from==m_spatial) p.spatialGI = m_spatial->isChecked();
+		else if (from==m_refine) p.refineStill = m_refine->isChecked();
+		else if (from==m_target) p.targetFPS = m_target->value();
+		else if (from==m_min) p.minScale = qMin(p.maxScale,m_min->value());
+		else if (from==m_max) p.maxScale = qMax(p.minScale,m_max->value());
 		else if (from==m_device) p.device = Preset::EDevice(m_device->currentData().toInt());
 		else if (from==m_quality)
 		{
@@ -359,7 +383,7 @@ private:
 		m_syncing = true;
 		const auto& p = m_data;
 		m_use->setChecked(p.configured);
-		Select(m_mode, p.live ? 1 : 0);
+		Select(m_mode, p.live ? (p.liveCompute ? 2 : 1) : 0);
 		Select(m_device,int(p.device));
 		Row(m_device,!p.live);
 		const auto quality = p.live ? p.sampling : p.quality;
@@ -381,6 +405,16 @@ private:
 		m_samples->setSuffix(p.live ? tr(" / frame") : QString());
 		m_reuse->setChecked(p.reuseGI);
 		Row(m_reuse,p.live && quality==Quality::Custom);
+		m_spatial->setChecked(p.spatialGI);
+		m_refine->setChecked(p.refineStill);
+		m_adaptive->setChecked(p.adaptive);
+		m_target->setValue(p.targetFPS);
+		m_min->setValue(p.minScale);
+		m_max->setValue(p.maxScale);
+		Row(m_spatial,p.live && quality!=Quality::Performance && (quality!=Quality::Custom || p.reuseGI));
+		Row(m_refine,p.live && p.liveDenoise);
+		Row(m_adaptive,p.live);
+		for (auto* field : {m_target,m_min,m_max}) Row(field,p.live && p.adaptive);
 		m_bounces->setMaximum(p.live ? 8 : 24);
 		m_bounces->setValue(p.bounces);
 		const bool manualWidth = m_resolution->findData(p.width)<0;
@@ -388,7 +422,9 @@ private:
 		m_width->setValue(p.width ? p.width : 1280);
 		Row(m_width,manualWidth);
 		Select(m_filter,int(p.filter));
-		Select(m_liveFilter,p.liveDenoise ? p.liveFilter : -1);
+		Select(m_liveFilter,p.liveDenoise ? (p.liveCompute ? 0 : p.liveFilter) : -1);
+		Enable(m_liveFilter,1,m_nrd && !p.liveCompute);
+		Enable(m_liveFilter,2,m_nrd && !p.liveCompute);
 		const bool software = !p.live && (p.device==Preset::EDevice::Compute || p.device==Preset::EDevice::CPU ||
 			(p.device==Preset::EDevice::Auto && !(m_modes & (BIT(3)|BIT(4)))));
 		Select(m_texture, p.textureLimit);
@@ -418,20 +454,22 @@ private:
 	{
 		Status s;
 		gEnv->pRenderer->EF_Query(EFQ_GetPathTracingPreview,s);
-		if (m_modes!=s.modes)
+		if (m_modes!=s.modes || m_nrd!=s.nrd)
 		{
 			m_modes = s.modes;
 			for (int i : {1,2,3,4,6}) Enable(m_device,i,(m_modes & BIT(i))!=0);
 			Enable(m_mode,1,(m_modes & BIT(5))!=0);
-			Enable(m_liveFilter,1,s.nrd);
-			Enable(m_liveFilter,2,s.nrd);
+			Enable(m_mode,2,(m_modes & BIT(7))!=0);
+			m_nrd = s.nrd;
+			Enable(m_liveFilter,1,m_nrd && !m_data.liveCompute);
+			Enable(m_liveFilter,2,m_nrd && !m_data.liveCompute);
 		}
 		const int active = Read("r_PathTracing");
 		const bool supported = (m_modes & BIT(PreviewMode()))!=0;
 		m_preview->setText(active ? tr("Stop preview") : tr("Start preview"));
 		m_preview->setEnabled(active || supported);
 		m_refresh->setEnabled(active && supported);
-		const bool showProgress = active && active!=5 && s.target && s.phase!=Phase::Off &&
+		const bool showProgress = active && active!=5 && active!=7 && s.target && s.phase!=Phase::Off &&
 			s.phase!=Phase::Live && s.phase!=Phase::Failed;
 		m_progress->setVisible(showProgress);
 		m_count->setVisible(showProgress);
@@ -449,7 +487,7 @@ private:
 				m_data.authored && !m_data.configured ? tr("Raster view · preset disabled") : tr("Raster view"));
 			return;
 		}
-		const QString device = s.device==6 ? tr("GPU Compute") : s.device==5 ? tr("Vulkan Live") :
+		const QString device = s.device==7 ? tr("Compute Live") : s.device==6 ? tr("GPU Compute") : s.device==5 ? tr("Vulkan Live") :
 			s.device==4 ? tr("Vulkan") : s.device==3 ? tr("DXR") : s.device==2 ? tr("CPU") : tr("Path tracing");
 		QString status;
 		switch (s.phase)
@@ -458,8 +496,26 @@ private:
 		case Phase::Waiting:   status=tr("Waiting for a stable view"); break;
 		case Phase::Capturing: status=tr("Capturing scene…"); break;
 		case Phase::Building:  status=tr("Preparing renderer…"); break;
-		case Phase::Failed:    status=tr("Preview failed. Raster retained. See Console."); break;
-		case Phase::Live:      status=tr("%1 · %2 spp / frame").arg(device).arg(s.target); break;
+		case Phase::Failed:
+			if (s.device==7 && !(m_modes & BIT(7)))
+				status=tr("Compute Live requires D3D11 and a compatible GPU. Raster retained.");
+			else if (s.device==7 && uint32(s.deviceError)==0x8007000eu)
+				status=tr("Not enough GPU memory. Reduce tracing width. Raster retained.");
+			else if (s.deviceError)
+				status=tr("Preview failed (0x%1). Raster retained. See Console.").arg(uint32(s.deviceError),8,16,QChar('0'));
+			else
+				status=tr("Preview failed. Raster retained. See Console.");
+			break;
+		case Phase::Live:
+			status=tr("%1 · %2 spp / frame").arg(device).arg(s.target);
+			if (s.internalWidth)
+				status+=tr(" · %1 × %2 · %3 FPS · still history %4").arg(s.internalWidth).arg(s.internalHeight)
+					.arg(s.liveFPS,0,'f',1).arg(s.historyFrames);
+			if (s.adapter[0])
+				status+=tr("\n%1").arg(QString::fromUtf8(s.adapter));
+			if (s.hostTransfer)
+				status+=tr(" · CPU transfer");
+			break;
 		case Phase::Sampling:
 		case Phase::Complete:
 			status=tr("%1 · %2 × %3").arg(device).arg(s.width).arg(s.height);
@@ -487,6 +543,9 @@ private:
 	QScrollArea* m_scroll;
 	QFormLayout* m_form;
 	QCheckBox *m_use, *m_reuse, *m_custom;
+	QCheckBox *m_adaptive, *m_refine, *m_spatial;
+	QSpinBox *m_target, *m_min, *m_max;
+	bool m_nrd = false;
 	QComboBox *m_mode, *m_device, *m_quality, *m_resolution, *m_texture, *m_filter, *m_liveFilter;
 	QSpinBox *m_samples, *m_width, *m_bounces;
 	std::vector<QDoubleSpinBox*> m_lighting;

@@ -125,8 +125,13 @@ void CD3D9Renderer::EF_Init()
 // Shutdown shaders pipeline
 void CD3D9Renderer::EF_Exit(bool bFastShutdown)
 {
-	// Reset states
-	GetDeviceObjectFactory().GetCoreCommandList().Reset();
+	// A Vulkan shader-cook host never creates a graphics device or command
+	// scheduler. Retire shader resources normally, and reset GPU state only
+	// when there is a device to reset.
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	if (!IsShaderCacheGenMode() || GetDeviceObjectFactory().GetVKScheduler())
+#endif
+		GetDeviceObjectFactory().GetCoreCommandList().Reset();
 
 #ifdef ENABLE_BENCHMARK_SENSOR
 	SAFE_DELETE(m_benchmarkRendererSensor);

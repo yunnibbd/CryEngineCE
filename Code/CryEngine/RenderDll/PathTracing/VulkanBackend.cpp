@@ -2,6 +2,7 @@
 // Win64 live sessions can borrow an RT-capable renderer device. Standalone
 // and still captures allocate their own device.
 #include "VulkanBackend.h"
+#include "LiveResolution.h"
 #include <CryRenderer/IRealtimePathTracer.h>
 #include "PathTracingSkin.h"
 #include "PathTracingLiveTrace.h"
@@ -32,6 +33,7 @@
 #include <chrono>
 #include <deque>
 #include <mutex>
+#include <map>
 #include <utility>
 
 namespace CryPathTracing
@@ -49,6 +51,7 @@ struct VulkanInstance
     PFN_vkGetInstanceProcAddr get{};
     PFN_vkDestroyInstance vkDestroyInstance{};
     std::mutex mutex;
+    std::map<std::array<uint8_t, VK_UUID_SIZE>, std::vector<uint8_t>> compiledPipelines;
 
     ~VulkanInstance()
     {
@@ -194,6 +197,7 @@ void Check(VkResult rc)
     X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) \
     X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) \
     X(vkCreateComputePipelines) X(vkDestroyPipeline) X(vkCmdPipelineBarrier) X(vkCmdBindPipeline) \
+    X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkDestroyPipelineCache) \
     X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCmdDispatch) X(vkCmdCopyBuffer) \
     X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults)
 
@@ -227,6 +231,9 @@ struct Gpu
     VkDescriptorSet set{};
     VkPipelineLayout layout{};
     VkPipeline pipeline{};
+    VkPipelineCache pipelineCache{};
+    bool ownsPipelineCache = false;
+    std::array<uint8_t, VK_UUID_SIZE> pipelineUuid{};
     VkQueryPool queries{};
     VkAccelerationStructureKHR blas{}, tlas{};
     std::vector<VkAccelerationStructureKHR> liveBlas;
@@ -250,6 +257,64 @@ struct Gpu
     Gpu() = default;
     Gpu(const Gpu&) = delete;
     Gpu& operator=(const Gpu&) = delete;
+    void OpenPipelineCache(const VkPhysicalDeviceProperties& properties, const ISharedFilm::NativeQueue* native)
+    {
+        if (native && native->pipelineCache)
+        {
+            pipelineCache = static_cast<VkPipelineCache>(native->pipelineCache);
+            return;
+        }
+        std::copy_n(properties.pipelineCacheUUID,pipelineUuid.size(),pipelineUuid.begin());
+        VkPipelineCacheCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
+        std::lock_guard<std::mutex> lock(runtime->mutex);
+        const auto found = runtime->compiledPipelines.find(pipelineUuid);
+        if (found!=runtime->compiledPipelines.end())
+        {
+            info.initialDataSize = found->second.size();
+            info.pInitialData = found->second.data();
+        }
+        auto result = vkCreatePipelineCache(device,&info,nullptr,&pipelineCache);
+        if (result!=VK_SUCCESS && info.initialDataSize)
+        {
+            info.initialDataSize = 0;
+            info.pInitialData = nullptr;
+            result = vkCreatePipelineCache(device,&info,nullptr,&pipelineCache);
+        }
+        ownsPipelineCache = result==VK_SUCCESS;
+        if (!ownsPipelineCache) pipelineCache = VK_NULL_HANDLE;
+    }
+    void RememberPipelineCache()
+    {
+        if (!ownsPipelineCache || !pipelineCache) return;
+        // Driver-owned data is portable only across devices with the same
+        // pipeline-cache UUID. Publish after compilation so a background
+        // replacement can use the data before this session is retired.
+        size_t bytes = 0;
+        if (vkGetPipelineCacheData(device,pipelineCache,&bytes,nullptr)==VK_SUCCESS &&
+            bytes && bytes<=64u*1024u*1024u)
+        {
+            try
+            {
+                std::vector<uint8_t> data(bytes);
+                size_t size = data.size();
+                if (vkGetPipelineCacheData(device,pipelineCache,&size,data.data())==VK_SUCCESS)
+                {
+                    data.resize(size);
+                    std::lock_guard<std::mutex> lock(runtime->mutex);
+                    auto& cached=runtime->compiledPipelines[pipelineUuid];
+                    if (data.size()>=cached.size()) cached=std::move(data);
+                }
+            }
+            catch (...) {} // A cache allocation must never break shutdown.
+        }
+    }
+    void ClosePipelineCache()
+    {
+        if (!ownsPipelineCache || !pipelineCache) return;
+        RememberPipelineCache();
+        vkDestroyPipelineCache(device,pipelineCache,nullptr);
+        pipelineCache = VK_NULL_HANDLE;
+    }
     ~Gpu()
     {
         if (device && vkDestroyDevice)
@@ -259,6 +324,7 @@ struct Gpu
                 if (borrowed) vkQueueWaitIdle(queue);
                 else vkDeviceWaitIdle(device);
             }
+            ClosePipelineCache();
             if (commandPool) vkDestroyCommandPool(device, commandPool, nullptr);
             if (queries) vkDestroyQueryPool(device, queries, nullptr);
             if (skinPipeline) vkDestroyPipeline(device, skinPipeline, nullptr);
@@ -481,6 +547,7 @@ struct Gpu
 #define LOAD(name) name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name)); if (!name) throw VK_ERROR_EXTENSION_NOT_PRESENT;
             DEVICE_PROCS(LOAD)
 #undef LOAD
+            OpenPipelineCache(p, native);
             vkGetDeviceQueue(device, q, native ? native->index : 0, &queue);
             VkCommandPoolCreateInfo pool{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
             pool.queueFamilyIndex = q;
@@ -632,7 +699,7 @@ struct Gpu
         }
     }
 
-    double Finish(LiveStats* live = nullptr)
+    double Finish(LiveStats* live = nullptr, bool spatial = true)
     {
         if (live)
         {
@@ -643,7 +710,7 @@ struct Gpu
         }
         else Check(vkQueueWaitIdle(queue));
         if (!queries) return 0;
-        const U count = live ? (live->restirGI ? 6 : 5) : 2;
+        const U count = live ? (live->restirGI && spatial ? 6 : 5) : 2;
         uint64_t t[6]{};
         Check(vkGetQueryPoolResults(device, queries, 0, count, sizeof(t), t, sizeof(t[0]),
                                     VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
@@ -653,8 +720,8 @@ struct Gpu
         {
             if (live->dirtyParts) live->structureMs += ms(0,1);
             live->traceMs = ms(live->dirtyParts ? 1 : 0,2);
-            live->spatialMs = live->restirGI ? ms(5,2) : 0.;
-            live->filterMs = ms(2,4);
+            live->spatialMs = count == 6 ? ms(5,2) : 0.;
+            live->filterMs = ms(2,live->directOutput ? 4 : 3);
             live->copyMs = live->directOutput ? 0. : ms(3,4);
         }
         return ms(0,count-1);
@@ -861,7 +928,7 @@ struct Gpu
         const VkSpecializationInfo options{1,&field,sizeof(U),specialization};
         if (specialization) pipe.stage.pSpecializationInfo = &options;
         pipe.layout = target;
-        const auto rc = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &pipe, nullptr, &output);
+        const auto rc = vkCreateComputePipelines(device, pipelineCache, 1, &pipe, nullptr, &output);
         vkDestroyShaderModule(device, kernel, nullptr);
         Check(rc);
     }

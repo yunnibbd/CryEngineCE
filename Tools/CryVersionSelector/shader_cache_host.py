@@ -13,12 +13,20 @@ def run_shader_cache_gen(shader_cache_gen, requests, platform, work, game_shader
     bin_dir = os.path.join(work, "bin", "win_x64")
     os.makedirs(bin_dir)
     host_dir, host_name = os.path.split(shader_cache_gen)
-    for name in (host_name, "CrySystem.dll", "CryRenderD3D11.dll", "ProfilerCore64.dll", "dbghelp.dll", "dbgcore.dll"):
+    renderer = "CryRenderVulkan.dll" if platform == "vulkan" else "CryRenderD3D11.dll"
+    for name in (host_name, "CrySystem.dll", renderer, "ProfilerCore64.dll", "dbghelp.dll", "dbgcore.dll"):
         source = os.path.join(host_dir, name)
         if os.path.isfile(source):
             shutil.copyfile(source, os.path.join(bin_dir, name))
-        elif name in (host_name, "CrySystem.dll", "CryRenderD3D11.dll"):
+        elif name in (host_name, "CrySystem.dll", renderer):
             raise ValueError(f"Build the Windows shader compiler host before cooking shaders. Missing {source}")
+
+    if platform == "vulkan":
+        dxc_path = os.path.join("Tools", "RemoteShaderCompiler", "Compiler", "SPIRV", "V006", "dxc")
+        compiler = os.path.join(ENGINE, dxc_path)
+        if not os.path.isfile(os.path.join(compiler, "dxc.exe")):
+            raise ValueError("The Windows Vulkan DXC compiler is missing: " + compiler)
+        shutil.copytree(compiler, os.path.join(work, dxc_path))
 
     assets = os.path.join(work, "Assets")
     os.mkdir(assets)
@@ -37,7 +45,7 @@ def run_shader_cache_gen(shader_cache_gen, requests, platform, work, game_shader
     with open(os.path.join(user_shaders, "shaderlist.txt"), "w", encoding="utf-8") as output:
         output.write("\n".join(requests) + "\n")
 
-    native = platform == "d3d11"
+    native = platform in ("d3d11", "vulkan")
     project = os.path.join(work, "Shaders.cryproject")
     with open(project, "w", encoding="utf-8") as output:
         json.dump({
@@ -47,9 +55,9 @@ def run_shader_cache_gen(shader_cache_gen, requests, platform, work, game_shader
             "content": {"assets": ["Assets"], "code": [], "libs": []},
             "require": {"engine": ".", "plugins": []},
             "console_variables": {
-                "r_Driver": "DX11",
+                "r_Driver": "VK" if platform == "vulkan" else "DX11",
                 "r_MultiThreaded": "0",
-                "r_ShaderTarget": {"d3d11": "D3D11", "metal": "MSL", "webgpu": "WGSL"}[platform],
+                "r_ShaderTarget": {"d3d11": "D3D11", "metal": "MSL", "webgpu": "WGSL", "vulkan": "VULKAN"}[platform],
                 "r_ShadersAllowCompilation": "1",
                 "r_ShadersAsyncCompiling": "3" if native else "0",
                 "r_ShadersDebug": "0" if native else "1",

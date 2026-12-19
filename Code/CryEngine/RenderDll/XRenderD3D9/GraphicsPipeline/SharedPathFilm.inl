@@ -25,6 +25,7 @@ public:
         auto* list = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList();
         native = {info->liveInstance, info->device, owner->GetVkDevice(), family,
                   info->queueFamilyProperties[family].queueCount-1, list->GetCommandListPool().GetVkQueueFamily()};
+        native.pipelineCache = owner->GetVkPipelineCache();
     }
 
     const NativeQueue* GetNativeQueue() const override { return native.device ? &native : nullptr; }

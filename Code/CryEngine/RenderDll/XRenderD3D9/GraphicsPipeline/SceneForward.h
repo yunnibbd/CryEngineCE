@@ -61,9 +61,9 @@ public:
 	                                 EPass passId = ePass_Forward,
 	                                 const std::function<void(CDeviceGraphicsPSODesc& psoDesc, const SGraphicsPipelineStateDescription& desc)>&customState = nullptr);
 
-	void         ExecuteOpaque();
-	void         ExecuteTransparentBelowWater();
-	void         ExecuteTransparentAboveWater();
+	void         ExecuteOpaque(bool pathTracedWorld = false);
+	void         ExecuteTransparentBelowWater(bool pathTracedWorld = false);
+	void         ExecuteTransparentAboveWater(bool pathTracedWorld = false);
 	void         ExecuteTransparentDepthFixup();
 	void         ExecuteTransparentLoRes(int subRes);
 	void         ExecuteAfterPostProcessHDR();
@@ -78,7 +78,7 @@ public:
 
 private:
 	bool UpdatePerPassResources(bool bOnInit, bool bShadowMask = true, bool bFog = true);
-	void ExecuteTransparent(bool bBelowWater);
+	void ExecuteTransparent(bool bBelowWater, bool pathTracedWorld);
 
 private:
 	enum EResourcesSubset

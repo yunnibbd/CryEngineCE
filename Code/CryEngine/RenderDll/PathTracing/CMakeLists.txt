@@ -34,7 +34,16 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND OPTION_RENDER_PATH_TRACING_COMPUTE)
                 DEPENDS Software.hlsl "${CRY_PATH_TRACING_FXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${dxbc}")
         endforeach()
-        target_sources(CryRenderPathTracing PRIVATE ComputeBackend.cpp ComputeBackend.h GpuScene.h)
+        foreach(entry Skin Refit LiveTrace LiveSpatial Resolve Detail Film FilmHDR)
+            set(dxbc "${CMAKE_CURRENT_BINARY_DIR}/Compute${entry}.h")
+            add_custom_command(OUTPUT "${dxbc}"
+                COMMAND "${CRY_PATH_TRACING_FXC}" /nologo /T cs_5_0 /E ${entry} /O3 /WX /Ges
+                    /DPT_ENTRY_${entry} /Fh "${dxbc}" /Vn g_Compute${entry} "${CMAKE_CURRENT_SOURCE_DIR}/ComputeLive.hlsl"
+                DEPENDS ComputeLive.hlsl SoftwareTraversal.hlsli Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli
+                    PathTracing.hlsl "${CRY_PATH_TRACING_FXC}" VERBATIM)
+            target_sources(CryRenderPathTracing PRIVATE "${dxbc}")
+        endforeach()
+        target_sources(CryRenderPathTracing PRIVATE ComputeBackend.cpp ComputeBackend.h ComputeLive.inl LiveResolution.h GpuScene.h)
         target_include_directories(CryRenderPathTracing PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_COMPUTE=1)
         set(cry_test_compute TRUE)
@@ -141,6 +150,17 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     find_package(Threads REQUIRED)
     add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp Tests/LiveScenes.inl Tests/SoftwareTest.inl)
     target_link_libraries(CryPathTracingTest PRIVATE CryRenderPathTracing Threads::Threads)
+    if(cry_test_compute)
+        # Only the standalone validation tool can read back fixed-ray hits.
+        set(verify_dx "${CMAKE_CURRENT_BINARY_DIR}/ComputeVerify.h")
+        add_custom_command(OUTPUT "${verify_dx}"
+            COMMAND "${CRY_PATH_TRACING_FXC}" /nologo /T cs_5_0 /E Verify /O3 /WX /Ges
+                /Fh "${verify_dx}" /Vn g_ComputeVerify "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Verify.hlsl"
+            DEPENDS Tests/Verify.hlsl ComputeLive.hlsl Realtime.hlsl PathTracing.hlsl
+                SoftwareTraversal.hlsli LiveGI.hlsli LiveSampling.hlsli "${CRY_PATH_TRACING_FXC}" VERBATIM)
+        target_sources(CryRenderPathTracing PRIVATE "${verify_dx}")
+        target_compile_definitions(CryRenderPathTracing PUBLIC CRY_PATH_TRACING_TEST_RAYS=1)
+    endif()
     if(cry_test_nrd)
         target_compile_definitions(CryPathTracingTest PRIVATE CRY_TEST_NRD=1)
     endif()

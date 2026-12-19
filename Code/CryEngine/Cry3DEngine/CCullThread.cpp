@@ -1,6 +1,7 @@
 // Copyright 2010-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#include "LiveTraceGather.h"
 #include "CCullThread.h"
 #include "ObjMan.h"
 #include "CCullRenderer.h"
@@ -693,7 +694,8 @@ void CCullThread::CheckOcclusion_JobEntry(SCheckOcclusionJobData checkOcclusionD
 		float fDistance = sqrtf(Distance::Point_AABBSq(cameraPosition, rAABB));
 
 		// Test OctTree bounding box against main view
-		if ((checkOcclusionData.passCullMask & kPassCullMainMask) != 0 && !CCullThread::TestAABB(rAABB, fDistance))
+		if ((checkOcclusionData.passCullMask & kPassCullMainMask) != 0 &&
+		    !LiveTraceGather::Includes(m_passInfoForCheckOcclusion,rAABB) && !CCullThread::TestAABB(rAABB, fDistance))
 		{
 			checkOcclusionData.passCullMask &= ~kPassCullMainMask; // mark as not visible in general view
 		}
@@ -746,7 +748,8 @@ void CCullThread::CheckOcclusion_JobEntry(SCheckOcclusionJobData checkOcclusionD
 		float fDistance = checkOcclusionData.terrainData.fDistance;
 
 		// Test bounding box against main view
-		if ((checkOcclusionData.passCullMask & kPassCullMainMask) != 0 && !CCullThread::TestAABB(rAABB, fDistance, TerrainBias))
+		if ((checkOcclusionData.passCullMask & kPassCullMainMask) != 0 &&
+		    !LiveTraceGather::Includes(m_passInfoForCheckOcclusion,rAABB) && !CCullThread::TestAABB(rAABB, fDistance, TerrainBias))
 		{
 			checkOcclusionData.passCullMask &= ~kPassCullMainMask; // mark as not visible in general view
 		}

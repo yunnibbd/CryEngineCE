@@ -1,0 +1,5 @@
+job,samples,peak_dedicated_MiB,peak_shared_MiB,peak_total_commit_MiB,present_rows,mode,display_changes
+live60-gpu-1280,143,1708.62,48.31,2026.13,854,Composed: Copy with GPU GDI,829
+live60-gpu-640,113,1847.32,187.13,2476.89,1217,Composed: Copy with GPU GDI,1215
+live60-gpu-960,136,1922.93,134.96,2624.79,1035,Composed: Copy with GPU GDI,1031
+live60-gpu-dyn,134,1908.56,54.32,2568.36,1332,Composed: Copy with GPU GDI,1290

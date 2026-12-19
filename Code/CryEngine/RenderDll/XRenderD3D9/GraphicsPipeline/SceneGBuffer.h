@@ -68,6 +68,9 @@ public:
 	void Execute();
 	void ExecuteMinimumZpass();
 	void ExecuteMicroGBuffer();
+#if defined(CRY_RENDERER_PATH_TRACING)
+	CTexture* ExecutePathTracingNearestMask();
+#endif
 	void ExecuteGBufferVisualization();
 
 	bool CreatePipelineStates(DevicePipelineStatesArray* pStateArray, const SGraphicsPipelineStateDescription& stateDesc, CGraphicsPipelineStateLocalCache* pStateCache);
@@ -94,4 +97,7 @@ private:
 	CSceneRenderPass         m_microGBufferPass;
 
 	CFullscreenPass          m_passBufferVisualization;
+#if defined(CRY_RENDERER_PATH_TRACING)
+	_smart_ptr<CTexture> m_pathTracingNearestDepth, m_pathTracingNearestNormals;
+#endif
 };

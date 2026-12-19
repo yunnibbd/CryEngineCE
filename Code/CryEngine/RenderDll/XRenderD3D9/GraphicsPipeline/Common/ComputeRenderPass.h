@@ -31,6 +31,7 @@ public:
 	CComputeRenderPass(CGraphicsPipeline* pGraphicsPipeline, EPassFlags flags = eFlags_None);
 
 	bool IsDirty() const override final;
+	bool HasCompiledDispatch() const { return m_bCompiled && m_dirtyMask == eDirty_None; }
 	using CRenderPassBase::IsDirty;
 
 	void SetOutputUAV(uint32 slot, CTexture* pTexture, ResourceViewHandle resourceViewID = EDefaultResourceViews::UnorderedAccess, ::EShaderStage shaderStages = EShaderStage_Compute);

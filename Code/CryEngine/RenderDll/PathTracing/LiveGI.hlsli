@@ -27,6 +27,14 @@ uint giAddress(uint pixel, uint parity)
     return view.dynamicCount + (reuseLights ? 2*size : 0) + 4*(parity*size+pixel);
 }
 
+#ifdef PT_COMPUTE_LIVE
+// Disabled during normal tracing. The test harness reserves one extra
+// uint4 immediately after the active reservoirs and reads only that record.
+#define COUNT_GI(component) if (traceOptions & 64u) { InterlockedAdd(liveHistory[giAddress(0,2)].component,1u); }
+#else
+#define COUNT_GI(component)
+#endif
+
 uint giPack(float3 n)
 {
     float2 p = n.xy / max(1.e-10, dot(abs(n),float3(1,1,1)));
@@ -137,32 +145,47 @@ bool giConnect(GIReceiver x, GIReceiver from, GIPath path, inout uint rng,
     value = 0;
     float3 wi = path.y;
     float distance = 1.e6;
+    bool valid = true;
     if (path.face!=GI_ENV)
     {
         float3 a = from.p-path.y, b = x.p-path.y;
         float d0 = dot(a,a), d1 = dot(b,b);
-        if (min(d0,d1)<1.e-6) return false;
+        valid = min(d0,d1)>=1.e-6;
+        // FXC needs a single exit for the inout RNG. Invalid paths never
+        // reach the visibility query. Keep the rejected arithmetic finite.
+        d0 = max(d0,1.e-6);
+        d1 = max(d1,1.e-6);
         float oldCos = dot(path.ny,a)*rsqrt(d0);
         float newCos = dot(path.ny,b)*rsqrt(d1);
-        if (min(oldCos,newCos)<.015) return false;
-        jacobian = (newCos*d0)/(oldCos*d1);
-        if (jacobian<.1 || jacobian>10) return false;
+        valid = valid && min(oldCos,newCos)>=.015;
+        jacobian = (newCos*d0)/(max(.015,oldCos)*d1);
+        valid = valid && jacobian>=.1 && jacobian<=10;
         distance = sqrt(d1);
         wi = -b/distance;
     }
-    if (dot(wi,x.g)<=0 || dot(wi,x.n)<=0) return false;
-    float pdf;
-    value = path.radiance * giResponse(x,wi,pdf);
-    if (pdf<1.e-6 || !all(isfinite(value))) return false;
-    if (path.face==GI_ENV) return !blocked(x.p+wi*.00013,wi,distance,3u,rng);
-    // A current-frame endpoint already exists. For rigid or static
-    // endpoints too, any blocker before the endpoint is sufficient.
-    float epsilon = max(.0004,distance*2.e-5);
-    if (path.age==0 || !(view.flags&2) || faces[path.face].x<view.dynamicBase)
-        return !blocked(x.p+wi*.00013,wi,distance-.00013-epsilon,3u,rng);
-    uint face; float2 bary; float t;
-    bool hit = intersect(x.p+wi*.00013,wi,distance+epsilon,false,rng,face,bary,t);
-    return hit && face==path.face && abs(t+.00013-distance)<=epsilon;
+    bool result = false;
+    if (valid && dot(wi,x.g)>0 && dot(wi,x.n)>0)
+    {
+        float pdf;
+        value = path.radiance * giResponse(x,wi,pdf);
+        if (pdf>=1.e-6 && all(isfinite(value)))
+        {
+            float epsilon = max(.0004,distance*2.e-5);
+            COUNT_GI(w)
+            // Recheck a moving endpoint at the stored distance, including its face ID.
+            if (path.face==GI_ENV)
+                result = !blocked(x.p+wi*.00013,wi,distance,3u,rng);
+            else if (path.age==0 || !(view.flags&2) || faces[path.face].x<view.dynamicBase)
+                result = !blocked(x.p+wi*.00013,wi,distance-.00013-epsilon,3u,rng);
+            else
+            {
+                uint face; float2 bary; float t;
+                bool hit = intersect(x.p+wi*.00013,wi,distance+epsilon,false,rng,face,bary,t);
+                result = hit && face==path.face && abs(t+.00013-distance)<=epsilon;
+            }
+        }
+    }
+    return result;
 }
 
 // No traversal here. Reciprocal spatial neighbours evaluate one direction
@@ -211,61 +234,62 @@ float3 giTemporal(uint2 xy, float2 jitter, HitGuide hit, float3 cameraRay, float
 {
     const uint pixel = xy.x+view.width*xy.y;
     uint at = giAddress(pixel,view.frame&1);
-    if (!hit.pathValid || !all(isfinite(L)))
+    if (hit.pathValid && all(isfinite(L)))
     {
-        liveHistory[at+2] = 0;
-        return L;
-    }
-    GIReceiver x;
-    x.p = view.eye+cameraRay*hit.distance;
-    x.n = hit.normal;
-    x.g = hit.geometric;
-    x.base = hit.albedo;
-    x.material = hit.material;
-    x.glossy = hit.glossy;
-    GIPath r;
-    r.face = hit.secondFace;
-    r.y = hit.secondPoint;
-    r.ny = hit.secondNormal;
-    r.M = 1; r.age = 0;
-    float3 wi = giDirection(x,r);
-    float pdf;
-    float3 f = giResponse(x,wi,pdf);
-    float3 indirect = max(0,L-hit.direct);
-    // Strip off the primary response. Keep the full multi-bounce suffix,
-    // including secondary emission, next-event lighting and the sky.
-    r.radiance = indirect*pdf/max(f,1.e-12);
-    if (!(pdf>1.e-6) || any(r.radiance>65000) || !all(isfinite(r.radiance)) ||
-        dot(wi,x.g)<=0 || dot(wi,x.n)<=0)
-    {
-        liveHistory[at+2] = 0;
-        return L;
-    }
-    r.W = rcp(pdf);
-    float3 chosen = f*r.radiance;
-    if (!(view.flags&1))
-    {
-        CameraData old = previous[0];
-        float3 delta = hit.position-old.eye;
-        float z = dot(delta,old.forward);
-        float2 p = .5*float2(view.width,view.height)-jitter+
-                   float2(dot(delta,old.right),-dot(delta,old.up))/max(1.e-8,z*old.scale);
-        if (z>0 && all(p>=0) && all(p<float2(view.width,view.height)))
+        GIReceiver x;
+        x.p = view.eye+cameraRay*hit.distance;
+        x.n = hit.normal;
+        x.g = hit.geometric;
+        x.base = hit.albedo;
+        x.material = hit.material;
+        x.glossy = hit.glossy;
+        GIPath r = (GIPath)0;
+        r.face = hit.secondFace;
+        r.y = hit.secondPoint;
+        r.ny = hit.secondNormal;
+        r.M = 1; r.age = 0;
+        float3 wi = giDirection(x,r);
+        float pdf;
+        float3 f = giResponse(x,wi,pdf);
+        float3 indirect = max(0,L-hit.direct);
+        // Strip off the primary response. Keep the full multi-bounce suffix,
+        // including secondary emission, next-event lighting and the sky.
+        r.radiance = indirect*pdf/max(f,1.e-12);
+        if (pdf>1.e-6 && all(r.radiance<=65000) && all(isfinite(r.radiance)) &&
+            dot(wi,x.g)>0 && dot(wi,x.n)>0)
         {
-            uint q = uint(p.x)+uint(p.y)*view.width;
-            GIReceiver from; GIPath candidate;
-            if (giRead(giAddress(q,1-(view.frame&1)),from,candidate) &&
-                candidate.age<12 && x.material==from.material && x.glossy==from.glossy &&
-                dot(x.n,from.n)>.94 && length(from.p-hit.position)<max(.001,z*old.scale*2.5))
+            r.W = rcp(pdf);
+            float3 chosen = f*r.radiance;
+            if (!(view.flags&1))
             {
-                ++candidate.age;
-                uint rng = pixel*54767u+view.frame*72551u+view.seed;
-                giMerge(x,r,chosen,from,candidate,8,rng);
+                CameraData old = previous[0];
+                float3 delta = hit.position-old.eye;
+                float z = dot(delta,old.forward);
+                float2 p = .5*float2(view.width,view.height)-jitter+
+                           float2(dot(delta,old.right),-dot(delta,old.up))/max(1.e-8,z*old.scale);
+                if (z>0 && all(p>=0) && all(p<float2(view.width,view.height)))
+                {
+                    uint q = uint(p.x)+uint(p.y)*view.width;
+                    GIReceiver from; GIPath candidate;
+                    if (giRead(giAddress(q,1-(view.frame&1)),from,candidate) &&
+                        candidate.age<12 && x.material==from.material && x.glossy==from.glossy &&
+                        dot(x.n,from.n)>.94 && length(from.p-hit.position)<max(.001,z*old.scale*2.5))
+                    {
+                        ++candidate.age;
+                        uint rng = pixel*54767u+view.frame*72551u+view.seed;
+                        giMerge(x,r,chosen,from,candidate,8,rng);
+                    }
+                }
             }
+            COUNT_GI(x)
+            if (r.M>1) { COUNT_GI(y) }
+            giWrite(at,x,r);
+            L = r.M==1 ? L : hit.direct+chosen*r.W;
         }
+        else liveHistory[at+2] = 0;
     }
-    giWrite(at,x,r);
-    return r.M==1 ? L : hit.direct+chosen*r.W;
+    else liveHistory[at+2] = 0;
+    return L;
 }
 
 // Pair lanes with an involution inside the 8x4 tile. Translate the padded
@@ -325,6 +349,7 @@ float3 giSpatial(uint2 dispatch, uint lane, bool needed, bool connect, out bool 
     if (!active) return 0;
     float2 reverse = giPair[peer];
     float3 before = chosen*r.W;
+    uint originalM = r.M;
     bool fresh = r.M==1;
     if (mass>0 && reverse.x>0)
         giCombine(r,chosen,source,min(source.M,4u),rng,J,value,reverse.y,reverse.x);
@@ -341,7 +366,9 @@ float3 giSpatial(uint2 dispatch, uint lane, bool needed, bool connect, out bool 
                 giMerge(x,r,chosen,from,source,4,rng);
         }
     }
+    if (r.M>originalM) { COUNT_GI(z) }
     hitDist = r.face==GI_ENV ? 60000. : length(r.y-x.p);
     float3 correction = chosen*r.W-before;
     return all(isfinite(correction)) ? correction/float(view.pass) : 0;
 }
+#undef COUNT_GI

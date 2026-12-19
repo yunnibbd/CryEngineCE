@@ -681,6 +681,14 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 	if (!pBuf || pBuf == pEnd || pEnd - pBuf > UINT32_MAX)
 		return {};
 	const uint32 nSize = static_cast<uint32>(pEnd - pBuf);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	uint32 spirvMagic=0;
+	if (nSize<5*sizeof(uint32) || nSize%sizeof(uint32)) return {};
+	memcpy(&spirvMagic,pBuf,sizeof(spirvMagic));
+	if (spirvMagic!=0x07230203u ||
+	    cacheItemHeader.m_CRC32!=CCrc32::Compute(pShaderData,dataSize-sizeof(SShaderCacheHeaderItem)))
+		return {};
+#endif
 
 	// Store whole binary for vertex shaders and other vertex properties, as they are special that way (and need the binary for generating input layout).
 	std::unique_ptr<byte[]> pVertexShaderBinary;
@@ -746,7 +754,10 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 #if CRY_RENDERER_VULKAN
 		std::move(VSInputStreams),
 #endif
-		std::move(instance.m_Handle.m_pShader) 
+		std::move(instance.m_Handle.m_pShader)
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		, gRenDev->IsShaderCacheGenMode()
+#endif
 	};
 }
 
@@ -796,7 +807,11 @@ void CHWShader_D3D::mfPrecacheAllCombinations(CShader* pFX, CResFileOpenScope& r
 
 		// Generate entry
 		auto entry = mfShaderEntryFromCache(pFX, shaderEntry, rfOpenGuard, cache);
-		if (!entry)
+		if (!entry
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		    && !(gRenDev->IsShaderCacheGenMode() && entry.validatedOffline)
+#endif
+		)
 		{
 			entries.emplace(it, offset, nullptr);
 			continue;

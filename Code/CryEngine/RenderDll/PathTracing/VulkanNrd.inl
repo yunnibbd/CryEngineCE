@@ -270,7 +270,7 @@ class VulkanNrd final
         g.vkCmdBindPipeline(g.cmd,VK_PIPELINE_BIND_POINT_COMPUTE,pipeline);
         g.vkCmdBindDescriptorSets(g.cmd,VK_PIPELINE_BIND_POINT_COMPUTE,bridgeLayout,0,2,sets,0,nullptr);
         g.vkCmdPushConstants(g.cmd,bridgeLayout,Compute,0,sizeof(k),&k);
-        g.vkCmdDispatch(g.cmd,(width+7)/8,(height+rows-1)/rows,1);
+        g.vkCmdDispatch(g.cmd,(k.view.width+7)/8,(k.view.height+rows-1)/rows,1);
     }
 
 public:
@@ -405,7 +405,7 @@ public:
         g.vkUpdateDescriptorSets(device,7,writes.data(),0,nullptr);
     }
 
-    void Trace(const LiveConstants& k)
+    void Trace(const LiveConstants& k, bool reuseSpatial)
     {
         if (!initialized)
         {
@@ -425,7 +425,7 @@ public:
                                    U(barriers.size()),barriers.data());
         }
         Bridge(trace,k,4);
-        if (spatial)
+        if (spatial && reuseSpatial)
         {
             g.Barrier(CS,VK_ACCESS_SHADER_WRITE_BIT,CS,VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
             g.Mark(5);
@@ -440,10 +440,12 @@ public:
         CameraMatrices(prev,c.worldToViewMatrixPrev,c.viewToClipMatrixPrev);
         Jitter(k.frame,c.cameraJitter);
         Jitter((k.flags&1) ? k.frame : k.frame-1,c.cameraJitterPrev);
-        c.resourceSize[0] = c.resourceSizePrev[0] = c.rectSize[0] = c.rectSizePrev[0] = uint16_t(width);
-        c.resourceSize[1] = c.resourceSizePrev[1] = c.rectSize[1] = c.rectSizePrev[1] = uint16_t(height);
-        c.motionVectorScale[0] = 1.f/width;
-        c.motionVectorScale[1] = 1.f/height;
+        c.resourceSize[0] = c.resourceSizePrev[0] = uint16_t(width);
+        c.resourceSize[1] = c.resourceSizePrev[1] = uint16_t(height);
+        c.rectSize[0] = c.rectSizePrev[0] = uint16_t(k.view.width);
+        c.rectSize[1] = c.rectSizePrev[1] = uint16_t(k.view.height);
+        c.motionVectorScale[0] = 1.f/k.view.width;
+        c.motionVectorScale[1] = 1.f/k.view.height;
         c.motionVectorScale[2] = 1.f;
         c.frameIndex = k.frame;
         c.denoisingRange = 50000.f;

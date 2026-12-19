@@ -2188,8 +2188,23 @@ bool CHWShader_D3D::mfAddCacheItem(SDiskShaderCache* pCache, SShaderCacheHeaderI
 	CDirEntry de(Name, nLen + sizeof(SShaderCacheHeaderItem), RF_COMPRESS | RF_TEMPDATA);
 
 	CResFileOpenScope rfOpenGuard(pCache->m_pRes);
-	rfOpenGuard.open(RA_WRITE | RA_READ | (CParserBin::m_bEndians ? RA_ENDIANS : 0), &gRenDev->m_cEF.m_ResLookupDataMan[static_cast<int>(pCache->GetType())], nullptr);
+	if (!rfOpenGuard.open(RA_WRITE | RA_READ | (CParserBin::m_bEndians ? RA_ENDIANS : 0), &gRenDev->m_cEF.m_ResLookupDataMan[static_cast<int>(pCache->GetType())], nullptr))
+	{
+		delete[] pNew;
+		return false;
+	}
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// A successful compilation must replace a rejected entry. Older
+	// caches may contain class 255 (an unsuccessful compiler result).
+	const bool replace = pItem->m_Class == m_eSHClass && nLen > 0;
+	if (!pCache->m_pRes->mfFileAdd(&de, replace))
+	{
+		delete[] pNew;
+		return false;
+	}
+#else
 	pCache->m_pRes->mfFileAdd(&de);
+#endif
 	SDirEntryOpen* pOE = pCache->m_pRes->mfOpenEntry(de.GetName());
 	if (!pOE)
 	{
@@ -2746,6 +2761,12 @@ bool CHWShader_D3D::mfActivateCacheItem(CShader* pSH, const SDeviceShaderEntry* 
 
 bool CHWShader_D3D::mfCreateCacheItem(SHWSInstance* pInst, CShader* ef, std::vector<SCGBind>& InstBinds, byte* pData, int nLen, bool bShaderThread)
 {
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// Compiler failures are retryable and do not belong in a permanent
+	// Vulkan binary cache. Keep the cache of preceding successful shaders.
+	if (!pData || nLen <= 0 || InstBinds.size() > 255)
+		return false;
+#endif
 	auto cache = AcquireDiskCache(cacheSource::user);
 	if (!cache->m_pRes)
 		return false;
@@ -3608,7 +3629,11 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 			{
 				auto cache = QueryDiskCache(cacheType);
 				auto newEntry = mfGetCacheItem(pSH, name, cache, nFlags);
-				if (newEntry)
+				if (newEntry
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+				    || (gRenDev->IsShaderCacheGenMode() && newEntry.validatedOffline)
+#endif
+				)
 				{
 					CryLog("CHWShader_D3D::mfActivate(): Shader '%s' not found in device cache but found in disk cache.", m_Name.c_str());
 
@@ -3635,6 +3660,10 @@ bool CHWShader_D3D::mfActivate(CShader* pSH, uint32 nFlags)
 
 		if (entry)
 		{
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			if (gRenDev->IsShaderCacheGenMode() && entry->validatedOffline)
+				return true;
+#endif
 			if (gRenDev->m_cEF.m_nCombinationsProcess >= 0)
 				return true;
 

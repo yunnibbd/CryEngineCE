@@ -2,6 +2,7 @@
 // supported compositor can also consume the output through ISharedFilm.
 #pragma once
 #include <CryRenderer/IPathTracer.h>
+#include <algorithm>
 #include <CryRenderer/PathTracingEnvironment.h>
 
 namespace CryPathTracing
@@ -14,6 +15,29 @@ struct LiveVertex
 {
     Float3 position, normal;
     uint32_t weights, joints01, joints23, palette;
+    // A relative offset to two float4s containing the actual deformed
+    // local position/UV and normal/UV. Zero uses the immutable bind mesh.
+    uint32_t deformed = 0;
+    uint32_t linear = 0;
+    uint32_t extraWeights = 0, extraJoints01 = 0, extraJoints23 = 0;
+
+    uint32_t Weight(uint32_t slot) const
+    {
+        return (((slot < 4 ? weights : extraWeights) >> (8 * (slot & 3))) & 255);
+    }
+    uint32_t Joint(uint32_t slot) const
+    {
+        const uint32_t pair = slot < 4 ? ((slot & 2) ? joints23 : joints01) :
+                                       ((slot & 2) ? extraJoints23 : extraJoints01);
+        return (pair >> (16 * (slot & 1))) & 65535;
+    }
+    uint32_t Vectors() const
+    {
+        uint32_t size = deformed ? std::max(4u, deformed + 2) : 4u;
+        for (uint32_t j = 0; j < 8; ++j)
+            if (Weight(j)) size = std::max(size, 6u + 2 * Joint(j));
+        return size;
+    }
 };
 enum class LiveDenoiser : uint32_t { BuiltIn, Reblur, Relax };
 struct LiveGeometry
@@ -28,23 +52,38 @@ struct LiveGeometry
     bool hasSun = false; // the first area light represents the solar disk
     bool restirGI = true; // resample indirect paths when per-pixel storage fits
     LiveDenoiser prewarm = LiveDenoiser::BuiltIn; // optional hint, no activation or history allocation
+    bool rigidInstances = false; // permit TLAS-only movement for independent rigid partitions
+    bool linearFilm = false; // HDR RGBA16F for compositing before engine tone mapping
 };
 enum class DenoiserStatus { Ready, Preparing, Unavailable };
+struct LiveOptions
+{
+    bool adaptive = false, refineStill = true, spatialGI = true;
+    uint32_t fps = 60, minPercent = 50, maxPercent = 100;
+    bool measureReuse = false; // opt-in diagnostics for the software integrator
+    // Optional completed-frame interval from the engine compositor. Zero
+    // retains the pure-GPU budget used by offline and standalone callers.
+    double frameMs = 0;
+};
 
 struct LiveStats
 {
+    uint32_t width = 0, height = 0, history = 0, resizes = 0;
     uint32_t frame = 0, builds = 0, refits = 0, resets = 0;
     uint32_t parts = 0, dirtyParts = 0, updatedTriangles = 0, paletteBytes = 0;
     uint32_t candidateTriangles = 0, transmissiveTriangles = 0;
     uint32_t skinnedVertices = 0, updatedBlas = 0, opaquePromotions = 0;
     uint32_t sharedParts = 0;
+    uint32_t movedInstances = 0;
     bool lightReservoirs = false;
     bool restirGI = false, computeOnly = false, earlyGeometry = false;
     double spatialMs = 0; // included in traceMs
-    bool directOutput = false, sharedOutput = false;
+    bool directOutput = false, sharedOutput = false, linearFilm = false;
     double structureMs = 0, traceMs = 0, filterMs = 0;
     double copyMs = 0, waitMs = 0;
     VulkanStats device;
+    uint32_t giReceivers = 0, temporalMerges = 0, spatialMerges = 0, visibilityChecks = 0;
+    uint64_t workingBytes = 0;
 };
 // Optional renderer-owned consumer. Borrow these opaque Win32 handles only
 // during Import. The consumer must outlive the session. One slot per in-flight
@@ -68,6 +107,7 @@ struct ISharedFilm
         void* adapter;
         void* device;
         uint32_t family, index, graphicsFamily;
+        void* pipelineCache = nullptr;
     };
     virtual ~ISharedFilm() = default;
     virtual const NativeQueue* GetNativeQueue() const { return nullptr; }
@@ -83,6 +123,7 @@ struct IRealtimePathTracer
     virtual bool Open(const Scene&, const LiveGeometry&, const Settings&, const uint8_t* uuid = nullptr,
                       ISharedFilm* target = nullptr) = 0;
     virtual void SetEnvironment(const LiveEnvironment&) = 0;
+    virtual void Configure(const LiveOptions&) {}
     // Change only between completed frames. An unavailable choice keeps the
     // built-in filter available, without rebuilding scene geometry.
     virtual bool SetDenoiser(LiveDenoiser mode) { return mode == LiveDenoiser::BuiltIn; }
@@ -99,7 +140,7 @@ struct IRealtimePathTracer
         const uint8_t* pixels = nullptr;
         return FinishFrame(pixels) ? pixels : nullptr;
     }
-    // Borrow a completed RGBA8 film until the next submission or destruction.
+    // Borrow a completed film (RGBA8 or RGBA16F according to Stats()) until the next submission or destruction.
     const uint8_t* RenderMapped(const Camera& camera, const std::vector<Float4>& palette, bool denoise)
     {
         return SubmitFrame(camera,palette,denoise) ? WaitForFilm() : nullptr;
@@ -112,6 +153,9 @@ struct IRealtimePathTracer
     {
         return SetDenoiser(mode) ? DenoiserStatus::Ready : DenoiserStatus::Unavailable;
     }
+    // Optional D3D11 destination, borrowed on the render thread until FinishFrame.
+    // A failed import returns the normal host pixels for this same submission.
+    virtual void SetComputeFilm(void*) {}
 };
 // Independent sessions may reuse a loader and instance across recaptures.
 // The renderer keeps its device alive until all borrowed queues are retired.
@@ -130,4 +174,5 @@ private:
     std::shared_ptr<VulkanInstance> m_instance;
 };
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer();
+std::unique_ptr<IRealtimePathTracer> CreateComputeRealtimePathTracer();
 }

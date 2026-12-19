@@ -935,6 +935,168 @@ struct Renderer final : IPathTracer
 };
 } // namespace
 
+#ifdef CRY_PATH_TRACING_COMPUTE
+// Partition SAH in the initial world pose. Multiple identical meshes in a
+// rigid batch overlap exactly in bind space even when placed metres apart.
+// Using bind coordinates would produce leaves spanning the entire scene
+// after refit. These points select the splits only. The GPU writes all
+// dynamic bounds, including the very first frame, from the actual skin.
+static V InitialPosition(const LiveVertex& vertex, const std::vector<Float4>& palette)
+{
+    const Float4* base = palette.data()+vertex.palette;
+    auto xyz = [](const Float4& v) -> V { return {v.x,v.y,v.z}; };
+    V p = vertex.position;
+    if (vertex.deformed)
+        p = xyz(base[vertex.deformed]);
+    else if (vertex.weights || vertex.extraWeights)
+    {
+        V a{}, b{}, linear{};
+        float aw = 0, bw = 0, sum = 0;
+        for (U j=0;j<8;++j)
+        {
+            float weight = float(vertex.Weight(j));
+            if (!weight) continue;
+            U joint = vertex.Joint(j);
+            const auto& q = base[4+joint*2];
+            const auto& d = base[5+joint*2];
+            if (vertex.linear)
+            {
+                V local = p+xyz(base[3]), axis = xyz(q), dual = xyz(d);
+                linear = linear + (local + (cross(axis,cross(axis,local)+local*q.w) +
+                    dual*q.w-axis*d.w+cross(axis,dual))*2.f)*weight;
+                sum += weight;
+                continue;
+            }
+            if (dot(xyz(q),a)+q.w*aw<0) weight = -weight;
+            a = a + xyz(q)*weight;
+            b = b + xyz(d)*weight;
+            aw += q.w*weight;
+            bw += d.w*weight;
+        }
+        const float norm = dot(a,a)+aw*aw;
+        if (vertex.linear && sum>0)
+            p = linear*(1.f/255.f);
+        else if (norm>1.e-8f)
+        {
+            p = p+xyz(base[3]);
+            p = p+(cross(a,cross(a,p)+p*aw)+b*aw-a*bw+cross(a,b))*(2.f/norm);
+        }
+    }
+    if (base[3].w>.5f) p={};
+    return {dot(xyz(base[0]),p)+base[0].w,dot(xyz(base[1]),p)+base[1].w,dot(xyz(base[2]),p)+base[2].w};
+}
+
+bool BuildLiveTree(const Scene& scene, const LiveGeometry& geometry, LiveTree& out)
+{
+    // Build independent SAH subtrees in the initial pose. After skinning, only
+    // nodes in modified partitions and their common ancestors need a refit.
+    // A single DFS address space avoids nested per-ray traversal stacks.
+    struct Range { U begin, count, owner; V centre{}; };
+    std::vector<Range> ranges;
+    const U n = U(scene.triangles.size());
+    U start = geometry.staticTriangles;
+    if (!n || start>n || geometry.parts.size()>128) return false;
+    if (start) ranges.push_back({0,start,129});
+    if (geometry.parts.empty() && start<n) ranges.push_back({start,n-start,0});
+    else
+    {
+        for (U i=0;i<geometry.parts.size();++i)
+        {
+            const U size = geometry.parts[i].triangles;
+            if (!size || size>n-start) return false;
+            ranges.push_back({start,size,i});
+            start += size;
+        }
+        if (start!=n) return false;
+    }
+    std::atomic<bool> cancel{false};
+    World world;
+    world.stop = &cancel;
+    world.boxes.resize(n);
+    world.centres.resize(n);
+    world.order.resize(n);
+    std::iota(world.order.begin(),world.order.end(),0u);
+    const size_t dynamic = scene.vertices.size()-geometry.bind.size();
+    std::vector<V> posed;
+    posed.reserve(geometry.bind.size());
+    for (const auto& v : geometry.bind)
+        posed.push_back(InitialPosition(v,geometry.palette));
+    for (U i=0;i<n;++i)
+    {
+        auto& box = world.boxes[i];
+        for (U index : scene.triangles[i].i)
+        {
+            if (index>=scene.vertices.size()) return false;
+            V point = index<dynamic ? scene.vertices[index].position : posed[index-dynamic];
+            if (!valid(point)) return false;
+            box.add(point);
+        }
+        world.centres[i] = (box.lo+box.hi)*.5f;
+    }
+    std::vector<V>().swap(posed);
+    // Keep each draw's original palette and face IDs. Group nearby partitions
+    // in traversal order instead of grouping by the raster material order.
+    for (auto& range : ranges)
+    {
+        Box bounds;
+        for (U i=0;i<range.count;++i) bounds.add(world.boxes[range.begin+i]);
+        range.centre=(bounds.lo+bounds.hi)*.5f;
+    }
+    std::array<std::vector<LiveTree::Job>,55> levels;
+    auto& nodes = world.tree;
+    nodes.reserve(n);
+    const U workers = std::clamp(std::thread::hardware_concurrency()/2,1u,8u);
+    auto schedule = [&](auto&& self, U id, U part) -> U
+    {
+        const auto& node = nodes[id];
+        const U level = node.count ? 0 : 1+std::max(self(self,id+1,part),self(self,node.right,part));
+        levels[level].push_back({id,part});
+        return level;
+    };
+    auto build = [&](auto&& self, U first, U count, U depth) -> U
+    {
+        const U root = U(nodes.size());
+        if (count==1)
+        {
+            const auto& r = ranges[first];
+            world.build(r.begin,r.count,depth,workers,nodes);
+            return schedule(schedule,root,r.owner);
+        }
+        Box centres;
+        for (U i=0;i<count;++i) centres.add(ranges[first+i].centre);
+        const V span=centres.hi-centres.lo;
+        U axis=span.x>span.y ? 0 : 1;
+        if (span.z>span[axis]) axis=2;
+        std::stable_sort(ranges.begin()+first,ranges.begin()+first+count,
+            [axis](const Range& a,const Range& b){return a.centre[axis]<b.centre[axis];});
+        nodes.emplace_back();
+        nodes[root].axis=axis;
+        const U left = count/2;
+        const U a = self(self,first,left,depth+1);
+        nodes[root].right = U(nodes.size());
+        const U b = self(self,first+left,count-left,depth+1);
+        const U level = std::max(a,b)+1;
+        levels[level].push_back({root,128});
+        return level;
+    };
+    build(build,0,U(ranges.size()),0);
+    out.order = std::move(world.order);
+    out.nodes.reserve(nodes.size());
+    for (const auto& node : nodes)
+        out.nodes.push_back({node.box.lo,node.count ? node.begin : node.right,
+                             node.box.hi,node.count ? 0x80000000u|node.count : node.axis});
+    for (const auto& level : levels)
+    {
+        if (level.empty()) continue;
+        out.schedule.insert(out.schedule.end(),level.begin(),level.end());
+        out.levelEnds.push_back(U(out.schedule.size()));
+    }
+    return true;
+}
+#else
+std::unique_ptr<IRealtimePathTracer> CreateComputeRealtimePathTracer() { return {}; }
+#endif
+
 #ifndef CRY_PATH_TRACING_VULKAN
 #ifdef _WIN64
 void* LivePathFactory::TryCreateDevice(void*, void*, const void*, const void*, uint32_t&) { return nullptr; }

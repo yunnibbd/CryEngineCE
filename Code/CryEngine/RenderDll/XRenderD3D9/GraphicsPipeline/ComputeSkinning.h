@@ -134,6 +134,10 @@ struct SPerInstanceResources
 	CComputeRenderPass passTriangleTangents;
 	CComputeRenderPass passVertexTangents;
 	int64              lastFrameInUse;
+#if defined(CRY_RENDERER_PATH_TRACING)
+	int64 preparedFrame = -1, deformedFrame = -1;
+	const CRenderMesh* preparedMesh = nullptr;
+#endif
 
 	size_t             GetSizeBytesGpuBuffers();
 
@@ -158,6 +162,9 @@ public:
 	void                                          RetirePerInstanceResources(int64 frameId);
 
 	virtual CGpuBuffer*                           GetOutputVertices(const void* pCustomTag) override;
+#if defined(CRY_RENDERER_PATH_TRACING)
+	CGpuBuffer* GetCurrentOutputVertices(const void* tag, const CRenderMesh* mesh, int64 frameId, uint32 vertices);
+#endif
 
 	void                                          DebugDraw();
 

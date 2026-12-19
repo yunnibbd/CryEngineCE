@@ -1,6 +1,7 @@
 // Copyright 2004-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#include "LiveTraceGather.h"
 
 #include "3dEngine.h"
 #include "ObjMan.h"
@@ -1449,7 +1450,14 @@ void C3DEngine::RenderInternal(const int nRenderFlags, const SRenderingPassInfo&
 	}
 
 	if (passInfo.IsGeneralPass())
+	{
+#if CRY_PLATFORM_WINDOWS
+		// A primary live tracing pass needs nearby shadow casters and indirect
+		// contributors even behind the camera. Publish once before cull jobs.
+		LiveTraceGather::Begin(passInfo);
+#endif
 		UpdateScene(passInfo);
+	}
 
 	CheckPhysicalized(passInfo.GetCamera().GetPosition() - Vec3(2, 2, 2), passInfo.GetCamera().GetPosition() + Vec3(2, 2, 2));
 

@@ -29,8 +29,12 @@ public:
 
 	void Init() final;
 	void Execute();
+#if defined(CRY_RENDERER_PATH_TRACING)
+	bool ExecutePathTracingNearest(CTexture* nearestDepth);
+#endif
 
 private:
+	bool ExecuteInternal(CTexture* nearestDepth);
 	enum EVolumeTypes
 	{
 		eVolumeType_Box,
@@ -63,6 +67,9 @@ private:
 
 	CConstantBufferPtr    m_pPerViewConstantBuffer = nullptr;
 	CComputeRenderPass    m_passCullingShading;
+#if defined(CRY_RENDERER_PATH_TRACING)
+	CComputeRenderPass    m_passPathTracingNearest;
+#endif
 	
 	CFullscreenPass       m_passCopyDepth;
 	CPrimitiveRenderPass  m_passLightVolumes;

@@ -1,3 +1,51 @@
+int TestLiveCompute()
+{
+    Scene scene;
+    scene.materials.resize(2);
+    scene.materials[0].emission={0,1,0};
+    scene.materials[1].emission={1,0,0};
+    LiveGeometry geo;
+    for (U i=0;i<2;++i)
+    {
+        const float y = 2.f-i;
+        Quad(scene,i,{-.4f,y,-1},{.4f,y,-1},{.4f,y,1},{-.4f,y,1});
+        geo.parts.push_back({2,4,4});
+        geo.palette.insert(geo.palette.end(),{{1,0,0,0},{0,1,0,0},{0,0,1,0},{}});
+        for (U j=0;j<4;++j) geo.bind.push_back({scene.vertices[4*i+j].position,{},0,0,0,4*i});
+    }
+    auto live = CreateComputeRealtimePathTracer();
+    Settings cfg{161,97,1,2};
+    if (!live || !live->Open(scene,geo,cfg)) return 131;
+    auto check = [&](bool green, U dirty)
+    {
+        const auto* pixels = live->RenderMapped(scene.camera,geo.palette,true);
+        const auto& stats = live->Stats();
+        const U mid = 4*((stats.height/2)*stats.width+stats.width/2);
+        if (!pixels || stats.builds!=1 || stats.dirtyParts!=dirty || stats.paletteBytes!=dirty*64 ||
+            stats.updatedTriangles!=2*dirty || pixels[mid+3]!=255) return false;
+        return pixels[mid+int(green)]>pixels[mid+int(!green)];
+    };
+    if (!check(false,2) || !check(false,0)) return 132;
+    geo.palette[4].w=2.f;
+    if (!check(true,1) || !check(true,0)) return 133;
+    LiveOptions options;
+    options.spatialGI = false;
+    options.adaptive = true;
+    options.maxPercent = 50;
+    live->Configure(options);
+    if (!check(true,0) || live->Stats().width!=81 || live->Stats().resizes!=1) return 134;
+    geo.palette[4].w=0;
+    if (!check(false,1) || !check(false,0)) return 135;
+    options.adaptive = false;
+    live->Configure(options);
+    if (!check(false,0) || live->Stats().width!=cfg.width || live->Stats().resizes!=2) return 136;
+    std::fprintf(stderr,"PASS D3D11 live, partition refit, pose history, visibility and active extents on %s\n",live->Stats().device.adapter);
+    if (int code=TestSparseSkinning(nullptr,true)) return code;
+    if (int code=TestLiveTransform(nullptr,true)) return code;
+    if (int code=TestDeformedHDRFilm(nullptr,true)) return code;
+    return TestIndirectOcclusion(nullptr,true);
+}
+
 // Reuse the ordinary rooms and cutouts from the Vulkan test. Both software
 // backends must trace the same rays, including secondary visibility tests.
 int TestCompute(bool benchmark, bool expectCPU)
@@ -11,12 +59,16 @@ int TestCompute(bool benchmark, bool expectCPU)
     preset.live = true;
     preset.quality = Preset::ESampling::Cinematic;
     if (preset.Mode()!=5 || preset.StillSamples()!=64 || preset.samples!=1) return 117;
+    preset.liveCompute = true;
+    if (preset.Mode()!=7) return 130;
     preset.live = false;
     if (preset.Mode()!=6) return 118;
     if (Preset::TextureLimit(0)!=128 || Preset::TextureLimit(400)!=256 ||
         Preset::TextureLimit(512)!=512 || Preset::TextureLimit(4096)!=1024) return 121;
     const DeviceSupport devices = ProbePathTracingDevices();
     if (expectCPU ? (devices.compute || devices.dxr || devices.vulkan) : !devices.compute) return 111;
+    if (!expectCPU && !benchmark)
+        if (const int error = TestLiveCompute()) return error;
     Settings cfg{127, 73, 3, 4, 0, 79, -.35f};
     auto forced = CreatePathTracer(Backend::Compute);
     auto cpu = CreatePathTracer(Backend::CPU);

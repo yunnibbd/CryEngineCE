@@ -351,6 +351,13 @@ void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
 	ar(filter, "StillFilter");
 	ar(liveDenoise, "LiveDenoise");
 	ar(liveFilter, "LiveFilter");
+	ar(liveCompute, "LiveCompute");
+	ar(adaptive, "DynamicResolution");
+	ar(targetFPS, "TargetFPS");
+	ar(minScale, "MinTracePercent");
+	ar(maxScale, "MaxTracePercent");
+	ar(spatialGI, "SpatialGI");
+	ar(refineStill, "StillRefinement");
 	if (ar.isInput())
 	{
 		authored |= configured;
@@ -360,6 +367,9 @@ void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
 		stillSamples = clamp_tpl(stillSamples, 1, 4096);
 		bounces = clamp_tpl(bounces, 1, 24);
 		liveFilter = clamp_tpl(liveFilter, 0, 2);
+		targetFPS = clamp_tpl(targetFPS, 15, 240);
+		maxScale = clamp_tpl(maxScale, 25, 100);
+		minScale = clamp_tpl(minScale, 25, maxScale);
 	}
 }
 
@@ -427,7 +437,15 @@ void SPathTracingEnvironment::Apply() const
 	filterVar.Set("r_PathTracingStillFilter", configured && !live, int(filter));
 	textureVar.Set("r_PathTracingSoftwareTextureLimit", configured && !live, TextureLimit(textureLimit));
 	liveVar.Set("r_PathTracingDenoise", configured && live, liveDenoise ? 1 : 0);
-	algorithmVar.Set("r_PathTracingDenoiser", configured && live, liveFilter);
+	algorithmVar.Set("r_PathTracingDenoiser", configured && live, liveCompute ? 0 : liveFilter);
+	static SPreviewOverride dynamicVar, targetVar, minVar, maxVar, spatialVar, stillVar;
+	const bool activeLive = configured && live;
+	dynamicVar.Set("r_PathTracingDynamic", activeLive, adaptive);
+	targetVar.Set("r_PathTracingTargetFPS", activeLive, targetFPS);
+	minVar.Set("r_PathTracingMinScale", activeLive, minScale);
+	maxVar.Set("r_PathTracingMaxScale", activeLive, maxScale);
+	spatialVar.Set("r_PathTracingSpatialGI", activeLive, spatialGI);
+	stillVar.Set("r_PathTracingRefineStill", activeLive, refineStill);
 	if (ICVar* mode = gEnv->pConsole->GetCVar("r_PathTracing"))
 		modeVar.Set("r_PathTracing", configured && gEnv->IsEditor() && mode->GetIVal() != 0, Mode());
 }

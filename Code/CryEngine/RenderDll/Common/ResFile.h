@@ -266,7 +266,7 @@ public:
 	int mfFileLength(CCryNameTSCRC name);
 	int mfFileLength(char* name);
 
-	int mfFileAdd(CDirEntry* de);
+	int mfFileAdd(CDirEntry* de, bool replaceExisting = false);
 
 	bool mfIsDirty()        { return m_bDirty; }
 	bool mfIsDirStreaming() { return m_bDirStreaming; }

@@ -262,7 +262,7 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
             clean.rgbCount = float4(signal.rgb,1);
             clean.depth = skyZ;
             history[cur+pixel] = clean;
-            display[view.firstRow+pixel] = encodeBase(toScreen(signal.rgb)) | 0xff000000;
+            WriteFilm(pixel,signal.rgb);
             return;
         }
     }
@@ -419,5 +419,5 @@ void NrdCompose(uint3 tid:SV_DispatchThreadID, uint3 group:SV_GroupID, uint lane
     h.coverage = boundary ? asuint(lo.w) : 0;
     history[cur+pixel] = h;
     float3 blended = lerp(centreSample.rgb,rgb,previous[0].filter.z);
-    display[view.firstRow+pixel] = encodeBase(toScreen(blended)) | 0xff000000;
+    WriteFilm(pixel,blended);
 }

@@ -243,6 +243,19 @@ CGpuBuffer* CStorage::GetOutputVertices(const void* pCustomTag)
 		return nullptr;
 }
 
+#if defined(CRY_RENDERER_PATH_TRACING)
+CGpuBuffer* CStorage::GetCurrentOutputVertices(const void* tag, const CRenderMesh* mesh, int64 frameId, uint32 vertices)
+{
+	CryAutoLock<CryCriticalSectionNonRecursive> lock(m_csInstance);
+	auto it = m_perInstanceResources.find(tag);
+	if (it == m_perInstanceResources.end()) return nullptr;
+	const auto& instance = *it->second;
+	if (instance.deformedFrame != frameId || instance.preparedMesh != mesh || instance.verticesOut.GetSize() < vertices)
+		return nullptr;
+	return &it->second->verticesOut.GetBuffer();
+}
+#endif
+
 }
 
 // Update runs before render objects are compiled, which gives us the opportunity to
@@ -323,6 +336,11 @@ void CComputeSkinningStage::Prepare()
 		const bool bDoPreMorphs = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_PreMorphs) && pSD->nNumActiveMorphs
 			&& mr->IsInitialized(compute_skinning::SPerMeshResources::sState_MorphsInitialized);
 		ir->morphsPrepared = bDoPreMorphs;
+#if defined(CRY_RENDERER_PATH_TRACING)
+		ir->preparedFrame = frameId;
+		ir->preparedMesh = pRenderMesh;
+		ir->deformedFrame = -1;
+#endif
 		bool bDoTangents  = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_Tangents  ? true : false);
 		
 		uint32 numTriangles = pRenderMesh->GetIndicesCount() / 3;
@@ -507,6 +525,12 @@ void CComputeSkinningStage::Execute()
 				ir->passDeform.SetDispatchSize((vertexCount + 63) >> 6, 1, 1);
 				ir->passDeform.Execute(pComputeInterface);
 			}
+
+#if defined(CRY_RENDERER_PATH_TRACING)
+			if (ir->preparedFrame == frameId && ir->preparedMesh == pRenderMesh &&
+			    (bDoPreMorphs ? ir->passDeformWithMorphs.HasCompiledDispatch() : ir->passDeform.HasCompiledDispatch()))
+				ir->deformedFrame = frameId;
+#endif
 
 			// dispatch tangents
 			if (bDoTangents)
