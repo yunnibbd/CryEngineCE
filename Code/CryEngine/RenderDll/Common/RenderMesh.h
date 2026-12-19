@@ -7,6 +7,7 @@
 #include <CryCore/Containers/VectorMap.h>
 #include <CryCore/Containers/VectorSet.h>
 #include <CryMath/GeomQuery.h>
+#include <Cry3DEngine/IIndexedMesh.h>
 #include <3rdParty/concqueue/concqueue-mpsc.hpp>
 #include <CryThreading/IJobManager.h>
 #include <CryThreading/CryThreadSafePushContainer.h>
@@ -93,6 +94,7 @@ struct SMeshStream
 #define FRM_SKINNEDNEXTDRAW       BIT(5) // no proper support yet for objects that can be skinned and not skinned.
 #define FRM_ENABLE_NORMALSTREAM   BIT(6)
 #define FRM_SKINNED_EIGHT_WEIGHTS BIT(7)
+#define FRM_USE_COMPUTE_SKINNING   BIT(8)
 
 #if defined(FEATURE_SVO_GI)
   #define MAX_RELEASED_MESH_FRAMES (4) // GI voxelization threads may keep using render mesh for several frames
@@ -137,14 +139,14 @@ private:
 
 	struct SBoneIndexStreamRequest
 	{
-		SBoneIndexStreamRequest(int _frameId, uint32 _guid, SVF_W4B_I4S *_pStream, SMeshBoneMapping_uint16 *_pExtraStream) :
+		SBoneIndexStreamRequest(int _frameId, uint32 _guid, SVF_W4B_I4S *_pStream, std::vector<SMeshBoneMapping_uint16>&& extra) :
 			pStream(_pStream), 
-			pExtraStream(_pExtraStream), 
+			extraStream(std::move(extra)),
 			guid(_guid), refcount(1), frameId(_frameId)
 		{}
 
 		SVF_W4B_I4S *pStream;
-		SMeshBoneMapping_uint16 *pExtraStream;
+		std::vector<SMeshBoneMapping_uint16> extraStream;
 		uint32 guid; 
 		uint32 refcount; 
 		int    frameId;
@@ -181,7 +183,7 @@ private:
 
 	ERenderPrimitiveType m_nPrimetiveType;
 	ERenderMeshType m_eType;
-	uint16 m_nFlags														: 8;          // FRM_
+	uint16 m_nFlags														: 9;          // FRM_
   bool m_keepSysMesh                        : 1;
   bool m_nFlagsCachePos                     : 1;          // only checked for FSL_WRITE, which can be represented as a single bit
 	bool m_nFlagsCacheUVs											: 1;

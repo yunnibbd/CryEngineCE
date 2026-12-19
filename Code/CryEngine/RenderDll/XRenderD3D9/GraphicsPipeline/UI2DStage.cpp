@@ -241,7 +241,7 @@ void CUI2DStage::ResetDeviceResources()
 	ReleaseTextures();
 	CollectRetiredRenderTargets(true);
 	ReleaseBuffers();
-	m_pShader = nullptr;
+	SAFE_RELEASE(m_pShader);
 }
 
 void CUI2DStage::CollectRetiredRenderTargets(bool force)
@@ -507,7 +507,8 @@ void CUI2DStage::ExecuteFrame(CUI2DRenderer& renderer, TUIFrameHandle frame,
 		SCOPED_ALLOW_FILE_ACCESS_FROM_THIS_THREAD();
 		IRenderer* const pRenderInterface = m_graphicsPipeline.GetRenderer();
 		if (pRenderInterface == nullptr) return;
-		m_pShader = static_cast<CShader*>(pRenderInterface->EF_LoadShader("UI2D", EF_SYSTEM));
+		// This stage owns the shader and releases it on device reset.
+		m_pShader = static_cast<CShader*>(pRenderInterface->EF_LoadShader("UI2D", 0));
 		if (m_pShader == nullptr)
 		{
 			if (view.desc.frameId <= 2) CryLogAlways("[UI2D] Frame %llu could not load shader",

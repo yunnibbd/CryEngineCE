@@ -41,3 +41,9 @@
 ## AI 与实际输入
 
 单独运行 `python play.py 015Egame 016Bg 017Eg 017Hgame 017Jgame 017Mcontrol 017Ncontrol 017Oasync 017Pasync`，用各组自身的 trace.csv、gpu.csv 和 capture.log 生成 play.csv 与 stalls.csv。归档中 capture.log 的有关行存放于 render.log。无光追标记时按首个 GPU 样本估计起点，光追组用引擎报告行中的时钟和高精度计时的差值中位数换算。日志墙钟只有一秒精度，每个慢帧的编译统计在区间两端各扩半秒，相邻帧可共享警告行。只能判断同期出现，不能按行数分摊耗时。GPU 利用率来自约 500 ms 一次的采样。输入日志证明插件调过输入接口，通过角色、相机坐标判断是否移动，不推断网络、音频或显示器的交互延迟。
+
+## 人物与粒子专项
+
+`PT_SET=16` 固定相机，记录光栅就绪、混合光追就绪和返回光栅截图。`PT_COMPLEX_ACTORS=1` 临时加载 A01、Joy、Studio，模型及动画资源需要事先放入测试副本。`PT_MORPH=1` 将实际命名通道设为 0.25，在专项测量段第 2 次提交改为 0.60，并在第 6 次提交抓图；`PT_ANIMATE_LIVE=1` 随后恢复动画时间。`PT_FIXTURE_NEAR=1` 使用近距离人物摆放。`PT_PARTICLES=1` 创建四个 GameSDK 特效，可用 `PT_PARTICLE_HALFRES=2` 测半分辨率路径。项目级 `r_ComputeSkinning=2`、`r_ComputeSkinningMorphs=2`、`r_ComputeSkinningTangents=2` 联用可强制 GPU 蒙皮，默认设置则依照各 CDF 的配置。纯光栅 `PT_SET=1` 可用 `PT_RELOADS=2` 进行两次同关卡重载及最后的正常进程退出。
+
+[人物变形、粒子和退出专项记录](../../PathTracing_Character_Particles.md)

@@ -2287,9 +2287,13 @@ void CLevelSystem::UnLoadLevel()
 	if (gEnv->pRenderer)
 	{
 #if CRY_PLATFORM_WINDOWS
-		// The Vulkan launcher's final frame has already been presented at
-		// shutdown. A second EndFrame has no corresponding BeginFrame.
-		if (gEnv->pRenderer->GetRenderType() == ERenderType::Vulkan && gEnv->pSystem->IsQuitting())
+		// The D3D11 game loop owns BeginFrame/EndFrame. Unloading may run
+		// between frames or during the console update of an active frame;
+		// submitting EndFrame here can close that frame twice. Only drain
+		// the commands which may still reference level resources.
+		const auto renderType = gEnv->pRenderer->GetRenderType();
+		if (renderType == ERenderType::Direct3D11 ||
+		    (renderType == ERenderType::Vulkan && gEnv->pSystem->IsQuitting()))
 			gEnv->pRenderer->FlushRTCommands(true, true, true);
 		else
 #endif

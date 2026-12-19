@@ -216,7 +216,7 @@ bool CStandardGraphicsPipeline::HasRasterWorldLighting(CRenderView& view) const
 {
 	// These objects require the raster light buffers and shadow data.
 	for (auto list : {EFSLIST_NEAREST_OBJECTS,EFSLIST_FORWARD_OPAQUE_NEAREST,EFSLIST_TRANSP_NEAREST,
-	                  EFSLIST_HALFRES_PARTICLES,EFSLIST_WATER,EFSLIST_WATER_VOLUMES,EFSLIST_DECAL})
+	                  EFSLIST_HALFRES_PARTICLES,EFSLIST_WATER,EFSLIST_WATER_VOLUMES,EFSLIST_DECAL,EFSLIST_SKY})
 		if (!view.GetRenderItems(list).empty()) return true;
 	for (auto list : {EFSLIST_FORWARD_OPAQUE,EFSLIST_TRANSP_BW,EFSLIST_TRANSP_AW})
 		for (const auto& item:view.GetRenderItems(list))

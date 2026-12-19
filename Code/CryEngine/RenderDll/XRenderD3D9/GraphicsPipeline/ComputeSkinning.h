@@ -129,15 +129,16 @@ struct SPerInstanceResources
 	SPerInstanceResources(CGraphicsPipeline& graphicsPipeline, const int numVertices, const int numTriangles);
 	~SPerInstanceResources();
 
+	_smart_ptr<CShader> deformShader;
+	_smart_ptr<CShader> morphShader;
 	CComputeRenderPass passDeform;
 	CComputeRenderPass passDeformWithMorphs;
 	CComputeRenderPass passTriangleTangents;
 	CComputeRenderPass passVertexTangents;
 	int64              lastFrameInUse;
-#if defined(CRY_RENDERER_PATH_TRACING)
 	int64 preparedFrame = -1, deformedFrame = -1;
 	const CRenderMesh* preparedMesh = nullptr;
-#endif
+	uint32 deformedMorphs = 0;
 
 	size_t             GetSizeBytesGpuBuffers();
 
@@ -163,7 +164,7 @@ public:
 
 	virtual CGpuBuffer*                           GetOutputVertices(const void* pCustomTag) override;
 #if defined(CRY_RENDERER_PATH_TRACING)
-	CGpuBuffer* GetCurrentOutputVertices(const void* tag, const CRenderMesh* mesh, int64 frameId, uint32 vertices);
+	CGpuBuffer* GetCurrentOutputVertices(const void* tag, const CRenderMesh* mesh, int64 frameId, uint32 vertices, uint32& morphs);
 #endif
 
 	void                                          DebugDraw();

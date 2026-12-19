@@ -14,6 +14,11 @@
 #include <CryPhysics/physinterface.h>
 #include <CryGame/IGameFramework.h>
 #include <CryEntitySystem/IEntitySystem.h>
+#include <CryAnimation/ICryAnimation.h>
+#include <CryAnimation/IAttachment.h>
+#include <CryAnimation/IVertexAnimation.h>
+#include <CryAnimation/CryCharAnimationParams.h>
+#include <CryParticleSystem/IParticles.h>
 #include <../CryAction/IActorSystem.h>
 #include <cstdlib>
 #include <cstdio>
@@ -30,6 +35,10 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
     double initial=0,base=0,last=0,freq=1,duration=5,shaderQuietSince=0;
     bool loaded=false,quit=false,raster=false;
     bool waitForShaderQueue=false,captureHybrid=false;
+    bool complexActors=false,exerciseMorphs=false,exerciseParticles=false,fixturesReady=false;
+    int lastMorphTargets=-1;
+    float lastMorphWeight=-1.f;
+    std::vector<_smart_ptr<IParticleEmitter>> emitters;
     std::atomic<int> rendered{0},reblurFrames{0};std::atomic<bool> reblur{false};
     std::atomic<bool> complete{false},failed{false};
     static int num(const char* a,int def){const char* v=getenv(a);return v?atoi(v):def;}
@@ -52,6 +61,120 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
         snprintf(file,sizeof(file),"%s/%s.png",dir,name);
         if(!gEnv->pRenderer->ScreenShot(file))mark("image-error");
     }
+    void spawnCharacter(const char* name,const char* path,const Vec3& location)
+    {
+        SEntitySpawnParams params;
+        params.sName=name;
+        params.pClass=gEnv->pEntitySystem->GetClassRegistry()->GetDefaultClass();
+        params.vPosition=location;
+        params.qRotation=Quat::CreateRotationZ(DEG2RAD(num("PT_FIXTURE_NEAR",0) ? 33.19f : 213.19f));
+        params.nFlags=ENTITY_FLAG_NO_SAVE;
+        IEntity* entity=gEnv->pEntitySystem->SpawnEntity(params);
+        const int slot=entity ? entity->LoadCharacter(0,path) : -1;
+        if(slot<0){fprintf(log,"fixture-character,%s,0\n",name);return;}
+        entity->SetSlotFlags(slot,entity->GetSlotFlags(slot) | ENTITY_SLOT_RENDER);
+        ICharacterInstance* character=entity->GetCharacter(slot);
+        bool playing=false;
+        if(character)
+        {
+            if(auto* attachments=character->GetIAttachmentManager())
+                if(auto* firstPerson=attachments->GetInterfaceByName("arms_1p"))firstPerson->HideAttachment(1);
+            auto* animations=character->GetIAnimationSet();
+            const char* selected=nullptr;
+            if(animations)
+                for(uint i=0;i<animations->GetAnimationCount();++i)
+                {
+                    const char* animation=animations->GetNameByAnimID(i);
+                    if(!animation || !animation[0])continue;
+                    if(!selected)selected=animation;
+                    if(strstr(animation,"portrait") || strstr(animation,"idle")){selected=animation;break;}
+                }
+            if(selected)
+            {
+                CryCharAnimationParams animation;
+                animation.m_nFlags=CA_LOOP_ANIMATION;
+                playing=character->GetISkeletonAnim()->StartAnimation(selected,animation);
+                fprintf(log,"fixture-animation,%s,%s,%d\n",name,selected,int(playing));
+            }
+        }
+        fprintf(log,"fixture-character,%s,%d,%d\n",name,int(character!=nullptr),int(playing));
+    }
+    void spawnParticle(const char* name,const Vec3& location,float scale,int seed)
+    {
+        IParticleEffect* effect=gEnv->pParticleManager->FindEffect(name);
+        SpawnParams params;
+        params.nSeed=seed;
+        params.bPrime=true;
+        params.bEnableAudio=false;
+        params.fSizeScale=scale;
+        params.fSpeedScale=scale;
+        IParticleEmitter* emitter=effect ? effect->Spawn(ParticleLoc(location),params) : nullptr;
+        if(emitter)emitters.emplace_back(emitter);
+        fprintf(log,"fixture-particle,%s,%d,%.3f,%.3f,%.3f\n",name,int(emitter!=nullptr),location.x,location.y,location.z);
+    }
+    void prepareFixtures()
+    {
+        fixturesReady=true;
+        const Vec3 camera(522.85181f,496.46121f,33.64980f);
+        const Vec3 forward(-.548f,.836f,0),right(.836f,.548f,0);
+        if(complexActors)
+        {
+            const bool closeView=num("PT_FIXTURE_NEAR",0)!=0;
+            Vec3 base=camera+forward*(closeView ? 3.8f : 6.f);
+            base.z=32.20f;
+            const float spacing=closeView ? 1.65f : 1.7f;
+            spawnCharacter("QA_A01","objects/generated/model_portrait_a01/model_portrait_a01.cdf",base-right*spacing);
+            spawnCharacter("QA_Joy","objects/characters/joy_player/joy_player.cdf",base);
+            spawnCharacter("QA_Studio","objects/studio/look_1031.cdf",base+right*spacing);
+        }
+        if(exerciseParticles && gEnv->pParticleManager)
+        {
+            spawnParticle("tech_examples.Simple.Smoke",camera+forward*5.f-right*1.4f+Vec3(0,0,-.7f),.45f,101);
+            spawnParticle("tech_examples.Tail.Sparks",camera+forward*6.f+right*1.5f+Vec3(0,0,-.8f),.35f,102);
+            spawnParticle("smoke_and_fire.VS2_Fire.smallfire_base",camera+forward*8.f-right*.2f+Vec3(0,0,-1.2f),.35f,103);
+            spawnParticle("tech_examples.Simple.SingleWhite",Vec3(511.4f,508.9f,33.0f),.45f,104);
+        }
+        fflush(log);
+    }
+    void updateMorphs()
+    {
+#ifdef EDITOR_PCDEBUGCODE
+        const bool changing=phase==6 || (choice==16 && phase==2);
+        const float weight=changing && (choice==16 ? step>=2 : (step/4)%2) ? .60f : .25f;
+        int targets=0;
+        auto iterator=gEnv->pEntitySystem->GetEntityIterator();
+        for(iterator->MoveFirst();!iterator->IsEnd();)
+        {
+            IEntity* entity=iterator->Next();
+            auto* character=entity ? entity->GetCharacter(0) : nullptr;
+            auto* attachments=character ? character->GetIAttachmentManager() : nullptr;
+            if(!attachments)continue;
+            for(int i=0;i<attachments->GetAttachmentCount();++i)
+            {
+                auto* attachment=attachments->GetInterfaceByIndex(i);
+                auto* skinAttachment=attachment ? attachment->GetIAttachmentSkin() : nullptr;
+                auto* skin=skinAttachment ? skinAttachment->GetISkin() : nullptr;
+                auto* animation=skinAttachment ? skinAttachment->GetIVertexAnimation() : nullptr;
+                auto* frames=skin ? skin->GetVertexFrames() : nullptr;
+                if(!animation || !frames)continue;
+                for(uint channel=0;channel<std::min(4u,frames->GetCount());++channel)
+                {
+                    const char* name=frames->GetNameByIndex(channel);
+                    if(!name || !name[0])continue;
+                    animation->OverrideFrameWeightByName(skin,name,weight);
+                    if(lastMorphTargets<=0)fprintf(log,"fixture-morph-target,%s,%s\n",entity->GetName(),name);
+                    ++targets;
+                }
+            }
+        }
+        if(targets!=lastMorphTargets || weight!=lastMorphWeight)
+        {
+            fprintf(log,"fixture-morph,%.4f,%d,%d,%d,%.3f\n",clockms()-initial,phase,step,targets,weight);
+            lastMorphTargets=targets;
+            lastMorphWeight=weight;
+        }
+#endif
+    }
 public:
     bool Initialize(SSystemGlobalEnvironment& env,const SSystemInitParams&) override {
         if(!getenv("PT_LOG"))return false;
@@ -62,6 +185,9 @@ public:
         n=num("PT_N",3);spp=num("PT_SPP",32);finalSpp=num("PT_LIGHT",128);duration=real("PT_SECONDS",5);
         waitForShaderQueue=num("PT_SHADER_QUIET",0)!=0;
         captureHybrid=num("PT_CAPTURE_HYBRID",0)!=0;
+        complexActors=num("PT_COMPLEX_ACTORS",0)!=0;
+        exerciseMorphs=num("PT_MORPH",0)!=0;
+        exerciseParticles=num("PT_PARTICLES",0)!=0;
         env.pSystem->GetISystemEventDispatcher()->RegisterListener(this,"TestlevelVulkan");
         env.pLog->AddCallback(this);
         EnableUpdate(EUpdateStep::BeforeSystem,true);EnableUpdate(EUpdateStep::BeforeFinalizeCamera,true);
@@ -96,8 +222,8 @@ public:
         if(strstr(m,"retaining raster")||strstr(m,"Retaining raster")||strstr(m,"unavailable"))failed=true;
     }
     void OnSystemEvent(ESystemEvent e,UINT_PTR,UINT_PTR) override{
-        if(e==ESYSTEM_EVENT_LEVEL_LOAD_END){frames=0;shaderQuietSince=0;loaded=true;next(0,"loaded");}
-        if(e==ESYSTEM_EVENT_LEVEL_UNLOAD_START)loaded=false;
+        if(e==ESYSTEM_EVENT_LEVEL_LOAD_END){frames=0;shaderQuietSince=0;fixturesReady=false;lastMorphTargets=-1;lastMorphWeight=-1.f;loaded=true;next(0,"loaded");}
+        if(e==ESYSTEM_EVENT_LEVEL_UNLOAD_START){loaded=false;emitters.clear();}
     }
     void UpdateBeforeSystem()override{if(quit)gEnv->pSystem->Quit();else if(reload){reload=false;gEnv->pConsole->ExecuteString("map testlevel",false,true);}}
 
@@ -200,10 +326,15 @@ public:
             if (getenv("PT_SPATIAL"))set("r_PathTracingSpatialGI",num("PT_SPATIAL",1));
             set("r_PathTracingDynamic",num("PT_SHADER",0));if(getenv("PT_PITCH"))set("r_PathTracingNeighborhood",num("PT_PITCH",32));if(getenv("PT_HDR"))set("r_PathTracingEarly",num("PT_HDR",1));if(getenv("PT_FOV"))set("r_PathTracingRasterDepth",num("PT_FOV",1));set("r_PathTracingTargetFPS",mode==7?30:60);
             set("r_PathTracingMinScale",num("PT_MIN",50));set("r_PathTracingMaxScale",num("PT_MAX",100));
+            if(exerciseMorphs){set("ca_vaBlendEnable",1);set("ca_vaProfile",0);set("ca_vaBlendCullingThreshold",0);}
+            if(exerciseParticles)set("r_ParticlesHalfRes",num("PT_PARTICLE_HALFRES",0));
+            fprintf(log,"compute-skin-config,%d,%d,%d\n",read("r_ComputeSkinning"),read("r_ComputeSkinningMorphs"),read("r_ComputeSkinningTangents"));
             if(auto* v=gEnv->pConsole->GetCVar("e_TimeOfDaySpeed"))v->Set(0.f);
             if(auto* tod=gEnv->p3DEngine->GetTimeOfDay())tod->SetTime(12.f,true);
             last=base=clockms();mark("first");
         }
+        if(!fixturesReady && frames>16 && (complexActors || exerciseParticles))prepareFixtures();
+        if(exerciseMorphs && frames>16)updateMorphs();
         if((choice==6 || choice==11) && !placed && frames>8 && gEnv->pGameFramework)
         {
             auto* entity=gEnv->pEntitySystem->GetEntity(gEnv->pGameFramework->GetClientActorId());
@@ -283,12 +414,19 @@ public:
             char name[32];snprintf(name,sizeof(name),"game_6_%d",step);
             capture(name);
         }
+        if(captureHybrid && exerciseMorphs && choice==16 && phase==2 && step==6)
+            capture("morph_changed");
+        if(choice==16 && phase==2 && num("PT_ANIMATE_LIVE",0))
+        {
+            if(step==7){set("t_Scale",1);mark("animate-live");}
+            if(captureHybrid && step==16)capture("animated");
+        }
         last=now;++step;
         if((choice==3 || choice==8 || choice==9) && (phase==2 || phase==3) && step>=n && step<n+4){
             char file[512];sprintf(file,"%s/screenshot_p%d_%d_%d.png",getenv("PT_DIR")?getenv("PT_DIR"):"Z:/work/ce",num("PT_LIGHT",0)+run,phase,step);
             if(!p->ScreenShot(file))mark("image-error");
         }
-        if(phase==0 && (elapsed>=10000 && frames>60) &&
+        if(phase==0 && (elapsed>=10000 && frames>(complexActors?120:60)) &&
             (!waitForShaderQueue || (shaderQuietSince && now-shaderQuietSince>=3000))){
             if(captureHybrid)capture("raster_ready");
             set("t_Smoothing",0);if(choice!=11)set("t_Scale",0);
@@ -322,7 +460,13 @@ public:
                     if(captureHybrid)capture("hybrid_ready");
                     set("t_Scale",1);set("ai_SystemUpdate",1);next(6,"measured");
                 }
-                else next(2,"measured");
+                else{
+                    if(captureHybrid && choice==16){
+                        if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
+                        capture("hybrid_ready");
+                    }
+                    next(2,"measured");
+                }
             }
         }else if(phase>=2&&phase<=6 && ((choice==3||choice==8||choice==9)?step>=n+16:elapsed>=duration*1000)){
             if((phase>=endAt||choice==2||choice==4||choice==5)){
@@ -336,7 +480,9 @@ public:
             if(choice==8 && ++run<4){
                 configureQualityRun();stamp=rendered;next(1,"switch");set("r_PathTracing",mode);
             }
-            else if(choice==4 && ++switches<20){
+            else if(raster && reloads<num("PT_RELOADS",0)){
+                set("t_Scale",1);++reloads;reload=true;loaded=false;mark("reload");
+            }else if(choice==4 && ++switches<20){
                 if(switches%3==0 && reloads<5){set("t_Scale",1);++reloads;reload=true;loaded=false;mark("reload");}
                 else {stamp=rendered;next(1,"switch");set("r_PathTracing",mode);}
             }else{if(captureHybrid)capture("raster_return");set("r_profiler",0);set("t_Scale",1);mark("done");quit=true;}

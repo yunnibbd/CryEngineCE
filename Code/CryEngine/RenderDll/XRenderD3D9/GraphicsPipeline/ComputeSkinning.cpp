@@ -74,13 +74,15 @@ SPerInstanceResources::SPerInstanceResources(CGraphicsPipeline& graphicsPipeline
 	verticesOut.CreateDeviceBuffer();
 	tangentsOut.CreateDeviceBuffer();
 
-	CShader* pShader = gcpRendD3D.m_cEF.mfForName("ComputeSkinning", EF_SYSTEM, 0, 0);
-	CShader* pShaderWithMorphs = gcpRendD3D.m_cEF.mfForName("ComputeSkinning", EF_SYSTEM, 0, kMaterialFlagComputeSkinningWithMorphs);
+	// Each instance owns its shader references. EF_SYSTEM disables ordinary
+	// Release() and is reserved for the shaders owned by CShaderMan.
+	deformShader.Assign_NoAddRef(gcpRendD3D.m_cEF.mfForName("ComputeSkinning", 0, 0, 0));
+	morphShader.Assign_NoAddRef(gcpRendD3D.m_cEF.mfForName("ComputeSkinning", 0, 0, kMaterialFlagComputeSkinningWithMorphs));
 
-	passDeform.SetTechnique(pShader, CCryNameTSCRC("Deform"), 0);
-	passDeformWithMorphs.SetTechnique(pShaderWithMorphs, CCryNameTSCRC("Deform"), 0);
-	passTriangleTangents.SetTechnique(pShader, CCryNameTSCRC("TriangleTangents"), 0);
-	passVertexTangents.SetTechnique(pShader, CCryNameTSCRC("VertexTangents"), 0);
+	passDeform.SetTechnique(deformShader, CCryNameTSCRC("Deform"), 0);
+	passDeformWithMorphs.SetTechnique(morphShader, CCryNameTSCRC("Deform"), 0);
+	passTriangleTangents.SetTechnique(deformShader, CCryNameTSCRC("TriangleTangents"), 0);
+	passVertexTangents.SetTechnique(deformShader, CCryNameTSCRC("VertexTangents"), 0);
 
 	passDeform.SetFlags(CComputeRenderPass::eFlags_ReflectConstantBuffersFromShader);
 	passDeformWithMorphs.SetFlags(CComputeRenderPass::eFlags_ReflectConstantBuffersFromShader);
@@ -244,14 +246,33 @@ CGpuBuffer* CStorage::GetOutputVertices(const void* pCustomTag)
 }
 
 #if defined(CRY_RENDERER_PATH_TRACING)
-CGpuBuffer* CStorage::GetCurrentOutputVertices(const void* tag, const CRenderMesh* mesh, int64 frameId, uint32 vertices)
+CGpuBuffer* CStorage::GetCurrentOutputVertices(const void* tag, const CRenderMesh* mesh, int64 frameId, uint32 vertices, uint32& morphs)
 {
 	CryAutoLock<CryCriticalSectionNonRecursive> lock(m_csInstance);
+	static uint32 unavailableReports = 0;
 	auto it = m_perInstanceResources.find(tag);
-	if (it == m_perInstanceResources.end()) return nullptr;
+	if (it == m_perInstanceResources.end())
+	{
+		if (unavailableReports < 8)
+		{
+			++unavailableReports;
+			CryLogAlways("[PathTracingLive] No compute deformation instance for %s", mesh->GetSourceName());
+		}
+		return nullptr;
+	}
 	const auto& instance = *it->second;
 	if (instance.deformedFrame != frameId || instance.preparedMesh != mesh || instance.verticesOut.GetSize() < vertices)
+	{
+		if (unavailableReports < 8)
+		{
+			++unavailableReports;
+			CryLogAlways("[PathTracingLive] Compute deformation pending for %s: frame %lld, prepared %lld, deformed %lld, mesh matched %u, vertices %u/%u",
+				mesh->GetSourceName(), (long long)frameId, (long long)instance.preparedFrame, (long long)instance.deformedFrame,
+				unsigned(instance.preparedMesh == mesh), vertices, unsigned(instance.verticesOut.GetSize()));
+		}
 		return nullptr;
+	}
+	morphs = instance.deformedMorphs;
 	return &it->second->verticesOut.GetBuffer();
 }
 #endif
@@ -293,7 +314,7 @@ void CComputeSkinningStage::Update()
 			continue;
 		}
 
-		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->indicesIn.GetSize(), mr->indicesIn.GetSize() / 3);
+		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->verticesIn.GetSize(), mr->indicesIn.GetSize() / 3);
 	}
 }
 
@@ -331,16 +352,15 @@ void CComputeSkinningStage::Prepare()
 			continue;
 		}
 
-		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->indicesIn.GetSize(), mr->indicesIn.GetSize() / 3);
+		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->verticesIn.GetSize(), mr->indicesIn.GetSize() / 3);
 
 		const bool bDoPreMorphs = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_PreMorphs) && pSD->nNumActiveMorphs
 			&& mr->IsInitialized(compute_skinning::SPerMeshResources::sState_MorphsInitialized);
 		ir->morphsPrepared = bDoPreMorphs;
-#if defined(CRY_RENDERER_PATH_TRACING)
 		ir->preparedFrame = frameId;
 		ir->preparedMesh = pRenderMesh;
 		ir->deformedFrame = -1;
-#endif
+		ir->deformedMorphs = 0;
 		bool bDoTangents  = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_Tangents  ? true : false);
 		
 		uint32 numTriangles = pRenderMesh->GetIndicesCount() / 3;
@@ -400,16 +420,13 @@ void CComputeSkinningStage::Prepare()
 
 		////////////////////////////////////////////////////////////////////////////////////////////
 		// dispatch skinning and morphs
-		uint numMorphMaskBits = (pRenderMesh->m_nMorphs + 31) & ~31;
-		uint numMorphMasks    = numMorphMaskBits >> 5;
-
 		// morphs are applied pre-skinning so for post-skinning morphs, one has to send a trigger
 		// to the GPU and replace the #define PRE_MORPH inside the shader with an if()
 		const Vec4 params(
 			(f32)vertexCount,
 			bDoPreMorphs ? (f32)pSD->nNumActiveMorphs : 0,
 			(f32)pRenderMesh->m_nMorphs,
-			(f32)numMorphMasks);
+			(pSD->nHWSkinningFlags & eHWS_SkinnedLinear) ? 1.0f : 0.0f);
 
 		// bind morphs if needed
 		if (bDoPreMorphs)
@@ -504,7 +521,9 @@ void CComputeSkinningStage::Execute()
 				continue;
 			}
 
-			auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->indicesIn.GetSize(), mr->indicesIn.GetSize() / 3);
+			auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->verticesIn.GetSize(), mr->indicesIn.GetSize() / 3);
+			if (ir->preparedFrame != frameId || ir->preparedMesh != pRenderMesh)
+				continue;
 
 			// Do not switch passes if a stream finishes between Prepare and Execute.
 			const bool bDoPreMorphs = ir->morphsPrepared;
@@ -526,11 +545,10 @@ void CComputeSkinningStage::Execute()
 				ir->passDeform.Execute(pComputeInterface);
 			}
 
-#if defined(CRY_RENDERER_PATH_TRACING)
-			if (ir->preparedFrame == frameId && ir->preparedMesh == pRenderMesh &&
-			    (bDoPreMorphs ? ir->passDeformWithMorphs.HasCompiledDispatch() : ir->passDeform.HasCompiledDispatch()))
-				ir->deformedFrame = frameId;
-#endif
+			if (!(bDoPreMorphs ? ir->passDeformWithMorphs.HasCompiledDispatch() : ir->passDeform.HasCompiledDispatch()))
+				continue;
+			ir->deformedFrame = frameId;
+			ir->deformedMorphs = bDoPreMorphs ? pSD->nNumActiveMorphs : 0;
 
 			// dispatch tangents
 			if (bDoTangents)
@@ -579,7 +597,7 @@ void CComputeSkinningStage::PreDraw()
 			continue;
 		}
 
-		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->indicesIn.GetSize(), mr->indicesIn.GetSize() / 3);
+		auto ir = pStorage->GetOrCreatePerInstanceResources(m_graphicsPipeline, frameId, pSD->pCustomTag, mr->verticesIn.GetSize(), mr->indicesIn.GetSize() / 3);
 
 		bool bDoTangents = (pSD->nHWSkinningFlags & eHWS_DC_Deformation_Tangents ? true : false);
 

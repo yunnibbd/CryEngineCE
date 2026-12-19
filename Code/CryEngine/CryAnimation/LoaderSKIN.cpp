@@ -97,7 +97,8 @@ bool CryCHRLoader::BeginLoadSkinRenderMesh(CSkin* pSkin, int nRenderLod, EStream
 		// since we dont have a facility to trigger an asset reload explicitly,
 		// we need to allocate the compute skinning buffers always, because
 		// the skinning method could be changed any time in the editor
-		if (computeSkinning || gEnv->IsEditor())
+		static ICVar* cvar_gd = gEnv->pConsole->GetCVar("r_ComputeSkinning");
+		if (computeSkinning || gEnv->IsEditor() || (cvar_gd && cvar_gd->GetIVal() == 2))
 		{
 			m_pModelSkin->SetNeedsComputeSkinningBuffers();
 		}

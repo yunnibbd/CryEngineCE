@@ -548,8 +548,6 @@ void CRenderMesh::Cleanup()
 	for (size_t i = 0, end = m_CreatedBoneIndices.size(); i < end; ++i)
 	{
 		FreeMeshDataUnpooled(m_CreatedBoneIndices[i].pStream);
-//			if (m_CreatedBoneIndices[i].pExtraStream)
-//				FreeMeshDataUnpooled(m_CreatedBoneIndices[i].pExtraStream);
 	}
 	m_CreatedBoneIndices.clear();
 	m_DeletedBoneIndices.clear();
@@ -1390,12 +1388,12 @@ size_t CRenderMesh::SetMesh_Int(CMesh &mesh, int nSecColorsSetOffset, uint32 fla
 	// Copy skin-streams.
 	//////////////////////////////////////////////////////////////////////////
 
-	m_nFlags &= ~FSM_USE_COMPUTE_SKINNING;
+	m_nFlags &= ~FRM_USE_COMPUTE_SKINNING;
 
 	if (mesh.m_pBoneMapping)
 	{
 		if (flags & FSM_USE_COMPUTE_SKINNING)
-			m_nFlags |= FSM_USE_COMPUTE_SKINNING;
+			m_nFlags |= FRM_USE_COMPUTE_SKINNING;
 		SetSkinningDataCharacter(mesh, flags, mesh.m_pBoneMapping, mesh.m_pExtraBoneMapping);
 	}
 
@@ -1483,27 +1481,6 @@ void CRenderMesh::SetSkinningDataVegetation(struct SMeshBoneMapping_uint8 *pBone
 	CreateRemappedBoneIndicesPair(~0u, m_ChunksSkinned);
 }
 
-namespace
-{
-	// Eight weight skinning: map bone ids 4-7 according to remap table
-	inline void DoExtraBoneMapping(uint16(&boneIds)[4], const DynArray<JointIdType>& tableRemap)
-	{
-		if (!tableRemap.empty())
-		{
-			for (int n = 0; n < 4; ++n) boneIds[n] = (boneIds[n] == 0) ? 0 : tableRemap[boneIds[n]];
-		}
-	}
-
-	// Eight weight skinning: map all bone ids 4-7 of all vertices according to remap table
-	inline void DoExtraBoneMapping(struct SMeshBoneMapping_uint16 *pExtraBoneMapping, int vtxCount, const DynArray<JointIdType>& tableRemap)
-	{
-		for (int i = 0; i < vtxCount; ++i)
-		{
-			DoExtraBoneMapping(pExtraBoneMapping[i].boneIds, tableRemap);
-		}
-	}
-} // namespace
-
 void CRenderMesh::CreateExtraBoneMappingBuffers(struct SMeshBoneMapping_uint16 *pExtraBoneMapping, bool bDoRemapping)
 {
 	CRY_ASSERT(!gRenDev->m_pRT->IsRenderThread());
@@ -1523,27 +1500,18 @@ void CRenderMesh::CreateExtraBoneMappingBuffers(struct SMeshBoneMapping_uint16 *
 		}
 
 		pExtraBones.resize(m_nVerts);
-		uint16 boneId[4];
 		for (int i = 0; i < m_nVerts; i++)
 		{
-			// get bone IDs
-			for (int n = 0; n < 4; ++n)
-			{
-				boneId[n] = pExtraBoneMapping[i].boneIds[n];
-			}
-
-			// do remapping
-			if (!m_arrRemapTable.empty())
-			{
-				DoExtraBoneMapping(boneId, m_arrRemapTable);
-			}
-
-			// set weights & indices
 			for (int n = 0; n < 4; ++n)
 			{
 				const uint8 weight = pExtraBoneMapping[i].weights[n];
-				if (weight == 0) boneId[n] = 0;
-				pExtraBones[i].indices[n] = boneId[n];
+				uint16 boneId = weight ? pExtraBoneMapping[i].boneIds[n] : 0;
+				if (boneId && !m_arrRemapTable.empty())
+				{
+					CRY_ASSERT(boneId < m_arrRemapTable.size());
+					boneId = boneId < m_arrRemapTable.size() ? m_arrRemapTable[boneId] : 0;
+				}
+				pExtraBones[i].indices[n] = boneId;
 				pExtraBones[i].weights.bcolor[n] = weight;
 			}
 		}
@@ -1714,7 +1682,7 @@ void CRenderMesh::ComputeSkinningCreateSkinningBuffers(uint32 guid, const SVF_W4
 			}
 		}
 
-		// this stream is not remapped
+		// Extra influences use the same character-specific mapping as the first four.
 		if (pExtraBoneMapping)
 		{
 			for (uint32 j=0; j<4; ++j)
@@ -2683,13 +2651,12 @@ bool CRenderMesh::RT_CheckUpdate(CRenderMesh *pVContainer, InputLayoutHandle eVF
 				pVContainer->m_RemappedBoneIndices.push_back(stream);
 
 				static ICVar* cvar_gd = gEnv->pConsole->GetCVar("r_ComputeSkinning");
-				if (cvar_gd && cvar_gd->GetIVal() && m_sType == "Character" && (pVContainer->m_nFlags & FSM_USE_COMPUTE_SKINNING))
-					pVContainer->ComputeSkinningCreateSkinningBuffers(guid, it->pStream, it->pExtraStream);
+				if (cvar_gd && cvar_gd->GetIVal() && m_sType == "Character" && (pVContainer->m_nFlags & FRM_USE_COMPUTE_SKINNING))
+					pVContainer->ComputeSkinningCreateSkinningBuffers(guid, it->pStream,
+						it->extraStream.empty() ? nullptr : it->extraStream.data());
 			}
 
 			FreeMeshDataUnpooled(it->pStream);
-//			if (it->pExtraStream)
-//				FreeMeshDataUnpooled(it->pExtraStream);
 		}
 
 		pVContainer->m_CreatedBoneIndices.erase(createdBoneIndicesIt, pVContainer->m_CreatedBoneIndices.end());
@@ -4719,6 +4686,7 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const uint pairGuid, const TRend
 	}
 
 	SVF_W4B_I4S* remappedIndices = nullptr;
+	std::vector<SMeshBoneMapping_uint16> remappedExtra;
 	{
 		SScopedMeshDataLock _lock(this);
 
@@ -4734,6 +4702,7 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const uint pairGuid, const TRend
 
 		if (remappedIndices && pIndicesWeights)
 		{
+			memset(remappedIndices, 0, sizeof(SVF_W4B_I4S) * vtxCount);
 			for (size_t j = 0; j < Chunks.size(); ++j)
 			{
 				const CRenderChunk &chunk = Chunks[j];
@@ -4752,13 +4721,18 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const uint pairGuid, const TRend
 				}
 			}
 		}
+		if ((m_nFlags & FRM_USE_COMPUTE_SKINNING) && m_pExtraBoneMapping)
+		{
+			const auto* original = m_arrOriginalBoneIds.size() == vtxCount ? m_arrOriginalBoneIds.data() : m_pExtraBoneMapping;
+			remappedExtra.assign(original, original + vtxCount);
+		}
 
 		UnlockStream(VSF_HWSKIN_INFO);
 		UnlockIndexStream();
 	}
 
 	if (remappedIndices)
-		m_CreatedBoneIndices.emplace_back(gRenDev->GetMainFrameID(), pairGuid, remappedIndices, m_pExtraBoneMapping);
+		m_CreatedBoneIndices.emplace_back(gRenDev->GetMainFrameID(), pairGuid, remappedIndices, std::move(remappedExtra));
 
 	RelinkTail(m_Modified[threadId], s_MeshModifiedList[threadId]); 
 }
@@ -4792,6 +4766,7 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const DynArray<JointIdType> &arr
 	}
 	
 	SVF_W4B_I4S* remappedIndices = nullptr;
+	std::vector<SMeshBoneMapping_uint16> remappedExtra;
 	{
 		SScopedMeshDataLock _lock(this);
 
@@ -4808,6 +4783,7 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const DynArray<JointIdType> &arr
 
 		if (remappedIndices && pIndicesWeights)
 		{
+			memset(remappedIndices, 0, sizeof(SVF_W4B_I4S) * vtxCount);
 			for (size_t j = 0; j < m_Chunks.size(); ++j)
 			{
 				const CRenderChunk &chunk = m_Chunks[j];
@@ -4838,27 +4814,34 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const DynArray<JointIdType> &arr
 		}
 
 		// bone mapping for extra bones (8 weight skinning; map weights 4 to 7 from skin bone indices to skeleton bone indices)
-		const bool isComputeSkinning = (m_nFlags & FSM_USE_COMPUTE_SKINNING) != 0;
+		const bool isComputeSkinning = (m_nFlags & FRM_USE_COMPUTE_SKINNING) != 0;
 		if (isComputeSkinning)
 		{
 			if (m_pExtraBoneMapping)
 			{
-				// remap boneIds
-				DoExtraBoneMapping(m_pExtraBoneMapping, vtxCount, arrRemapTable);
+				// The queued upload belongs to this skeleton. Never remap or
+				// borrow the shared source when another character can use it.
+				const auto* original = m_arrOriginalBoneIds.data();
+				remappedExtra.assign(original, original + vtxCount);
+				for (auto& vertex : remappedExtra)
+					for (int influence = 0; influence < 4; ++influence)
+					{
+						const uint16 bone = vertex.boneIds[influence];
+						CRY_ASSERT(!vertex.weights[influence] || bone < arrRemapTable.size());
+						vertex.boneIds[influence] = vertex.weights[influence] && bone < arrRemapTable.size() ? arrRemapTable[bone] : 0;
+					}
 			}
 		}
-		else // vertex skinning
+		// A compute-capable asset can still be drawn by vertex skinning (for
+		// example an unflagged attachment while compute mode is automatic).
+		// Keep that original extra-weight stream available as well.
+		if (!arrRemapTable.empty())
 		{
 			// store actual arrRemapTable and do remapping (using the original boneIds)
 			// in case buffers are already created, they are recreated and filled with actual mapping data
-			if (!arrRemapTable.empty())
-			{
-				// needs remapping, thus, store actual remapTable and create/recreate new, remapped buffers
-				m_arrRemapTable.resize(arrRemapTable.size());
-				m_arrRemapTable.copy(0, arrRemapTable);
-				const bool doRemapping = true;
-				CreateExtraBoneMappingBuffers(m_pExtraBoneMapping, doRemapping);
-			}
+			m_arrRemapTable.resize(arrRemapTable.size());
+			m_arrRemapTable.copy(0, arrRemapTable);
+			CreateExtraBoneMappingBuffers(m_pExtraBoneMapping, true);
 		}
 
 		UnlockStream(VSF_HWSKIN_INFO);
@@ -4866,7 +4849,7 @@ void CRenderMesh::CreateRemappedBoneIndicesPair(const DynArray<JointIdType> &arr
 	}
 
 	if (remappedIndices)
-		m_CreatedBoneIndices.emplace_back(gRenDev->GetMainFrameID(), pairGuid, remappedIndices, m_pExtraBoneMapping);
+		m_CreatedBoneIndices.emplace_back(gRenDev->GetMainFrameID(), pairGuid, remappedIndices, std::move(remappedExtra));
 
 	RelinkTail(m_Modified[threadId], s_MeshModifiedList[threadId]);
 }

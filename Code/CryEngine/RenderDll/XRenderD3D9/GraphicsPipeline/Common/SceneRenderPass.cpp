@@ -621,7 +621,11 @@ void CSceneRenderPass::DrawTransparentRenderItems(SGraphicsPipelinePassContext& 
 			std::size_t count = 0;
 			for (const auto& s : segments)
 			{
-				if (s.rendItems.IsEmpty())
+				// The segments cover the whole list. Callers can submit only
+				// a contiguous subrange, e.g. the raster items in a hybrid view.
+				const int start = std::max(listStart, s.rendItems.start);
+				const int end = std::min(listEnd, s.rendItems.end);
+				if (start >= end)
 					continue;
 
 				if (s.resolveRects.size())
@@ -642,7 +646,7 @@ void CSceneRenderPass::DrawTransparentRenderItems(SGraphicsPipelinePassContext& 
 					passes.emplace_back(std::move(resolvePass));
 				}
 
-				passContext.rendItems = s.rendItems;
+				passContext.rendItems = { start, end };
 
 				passes.push_back(passContext);
 

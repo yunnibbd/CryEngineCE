@@ -275,12 +275,12 @@ _smart_ptr<IRenderMesh> CModelMesh::CreateRenderMesh(CMesh* pMesh, const char* s
 #endif
 
 	
-	if (needsComputeSkinningBuffers)
-	{
-		static ICVar* cvar_gd = gEnv->pConsole->GetCVar("r_ComputeSkinning");
-		if ((nLod == 0) && cvar_gd && cvar_gd->GetIVal())
-			nFlags |= FSM_USE_COMPUTE_SKINNING;
-	}
+	static ICVar* cvar_gd = gEnv->pConsole->GetCVar("r_ComputeSkinning");
+	// Forced compute skinning is selected by the attachment at draw time,
+	// including on meshes loaded before the attachment has been registered.
+	if (nLod == 0 && cvar_gd && cvar_gd->GetIVal() &&
+	    (needsComputeSkinningBuffers || cvar_gd->GetIVal() == 2 || !Console::GetInst().ca_StreamCHR))
+		nFlags |= FSM_USE_COMPUTE_SKINNING;
 
 	pRenderMesh->SetMesh(*pMesh, 0, nFlags, 0, true);
 

@@ -122,7 +122,7 @@ bool CPathTracingStage::TraceWorldItem(const SRendItem& item, bool transparent)
         item.pElem->mfGetType()!=eDATA_Mesh) return false;
     const auto* obj=item.pCompiledObject->m_pRO;
     const auto& mesh=*static_cast<const CREMesh*>(item.pElem);
-    if (!obj || (obj->m_ObjFlags & FOB_NEAREST) || !mesh.m_pRenderMesh ||
+    if (!obj || (obj->m_ObjFlags & (FOB_NEAREST | FOB_SOFT_PARTICLE | FOB_HALF_RES | FOB_VERTEX_PULL_MODEL)) || !mesh.m_pRenderMesh ||
         mesh.m_nNumIndices<3 || mesh.m_pRenderMesh->_GetPrimitiveType()!=eptTriangleList ||
         !mesh.m_pRenderMesh->_HasIBStream() || !mesh.m_pRenderMesh->_GetVertexContainer()->_HasVBStream(VSF_GENERAL))
         return false;
@@ -137,8 +137,10 @@ bool CPathTracingStage::TraceWorldItem(const SRendItem& item, bool transparent)
         return true;
     default:
         // Alpha test is handled during traversal. Additive, refractive and
-        // other blended effects require the real HDR scene and raster order.
-        return !transparent || (shader.m_pShaderResources && shader.m_pShaderResources->GetAlphaRef()>0.f);
+        // other blended effects require the real HDR scene and raster order,
+        // including particle meshes using a general material.
+        return !transparent || (!(item.nBatchFlags & FB_REFRACTION) &&
+            shader.m_pShaderResources && shader.m_pShaderResources->GetAlphaRef()>0.f);
     }
 }
 
@@ -197,24 +199,24 @@ struct SLivePathState
         using Vertex = compute_skinning::SComputeShaderSkinVertexOut;
         struct Readback
         {
-            std::unique_ptr<CGpuBuffer> staging;
-            std::vector<Vertex> vertices;
-            uint32 capacity = 0, count = 0;
-            int64 frame = -1;
+            CDeviceBuffer* source = nullptr;
+            uint32 offset = 0, count = 0;
         };
         std::unordered_map<const void*,Readback> streams;
+        std::unique_ptr<CGpuBuffer> staging;
+        std::vector<Vertex> vertices;
+        uint32 capacity = 0, queued = 0, activeMorphs = 0;
         int64 frame = -1;
-        bool pending = false;
         uint64 bytes = 0;
         double waitMs = 0;
         void Begin(int64 next)
         {
             frame = next;
-            pending = false;
+            streams.clear();
+            vertices.clear();
+            queued = activeMorphs = 0;
             bytes = 0;
             waitMs = 0;
-            for (auto it=streams.begin();it!=streams.end();)
-                if (it->second.frame+120<frame) it=streams.erase(it); else ++it;
         }
         bool Queue(const CRenderObject& obj, CRenderMesh& mesh)
         {
@@ -222,30 +224,44 @@ struct SLivePathState
             if (!skin || !skin->pCustomTag) return false;
             const uint32 count = mesh.GetVerticesCount();
             if (!count || count>4000000) return false;
-            auto& entry = streams[skin->pCustomTag];
             auto* storage = static_cast<compute_skinning::CStorage*>(gcpRendD3D->GetComputeSkinningStorage());
-            auto* source = storage ? storage->GetCurrentOutputVertices(skin->pCustomTag,&mesh,frame,count) : nullptr;
+            uint32 morphs = 0;
+            auto* source = storage ? storage->GetCurrentOutputVertices(skin->pCustomTag,&mesh,frame,count,morphs) : nullptr;
             if (!source || !source->GetDevBuffer()) return false;
-            if (entry.frame==frame) return entry.count==count;
-            if (!entry.staging || entry.capacity<count)
-            {
-                entry.staging = std::make_unique<CGpuBuffer>();
-                entry.staging->Create(count,sizeof(Vertex),DXGI_FORMAT_UNKNOWN,CDeviceObjectFactory::USAGE_CPU_READ,nullptr);
-                entry.capacity = count;
-            }
-            if (!entry.staging->GetDevBuffer()) return false;
-            const SResourceRegionMapping region{{0,0,0,0},{0,0,0,0},{count*uint32(sizeof(Vertex)),1,1,1}};
-            GetDeviceObjectFactory().GetCoreCommandList().GetCopyInterface()->Copy(
-                source->GetDevBuffer(),entry.staging->GetDevBuffer(),region);
-            entry.frame = frame;
-            entry.count = count;
-            pending = true;
-            bytes += uint64(count)*sizeof(Vertex);
+            if ((skin->nHWSkinningFlags & eHWS_DC_Deformation_PreMorphs) && morphs!=skin->nNumActiveMorphs)
+                return false;
+            const auto known=streams.find(skin->pCustomTag);
+            if (known!=streams.end()) return known->second.count==count && known->second.source==source->GetDevBuffer();
+            if (count>UINT32_MAX/sizeof(Vertex)-queued) return false;
+            streams.emplace(skin->pCustomTag,Readback{source->GetDevBuffer(),queued,count});
+            queued += count;
+            activeMorphs += morphs;
             return true;
         }
-        void Finish()
+        bool Finish()
         {
-            if (!pending) return;
+            if (!queued) return true;
+            if (!staging || capacity<queued)
+            {
+                staging = std::make_unique<CGpuBuffer>();
+                staging->Create(queued,sizeof(Vertex),DXGI_FORMAT_UNKNOWN,CDeviceObjectFactory::USAGE_CPU_READ,nullptr);
+                if (!staging->GetDevBuffer())
+                {
+                    staging.reset();
+                    capacity = 0;
+                    return false;
+                }
+                capacity = queued;
+            }
+            if (!staging->GetDevBuffer()) return false;
+            auto* copy=GetDeviceObjectFactory().GetCoreCommandList().GetCopyInterface();
+            for (const auto& pair : streams)
+            {
+                const auto& entry=pair.second;
+                const SResourceRegionMapping region{{0,0,0,0},{entry.offset*uint32(sizeof(Vertex)),0,0,0},
+                                                     {entry.count*uint32(sizeof(Vertex)),1,1,1}};
+                copy->Copy(entry.source,staging->GetDevBuffer(),region);
+            }
             const auto start = std::chrono::steady_clock::now();
 #if CRY_RENDERER_VULKAN
             auto* scheduler = GetDeviceObjectFactory().GetVKScheduler();
@@ -253,30 +269,28 @@ struct SLivePathState
             scheduler->FlushToFence(fence);
             scheduler->WaitForFence(fence);
 #endif
-            for (auto& pair : streams)
+            // One contiguous staging buffer and one Map for every attachment
+            // in this frame, including meshes split into many materials.
+            const uint32 size=queued*uint32(sizeof(Vertex));
+            auto* buffer=staging->GetDevBuffer()->GetBuffer();
+            const void* data=CDeviceObjectFactory::Map(buffer,0,0,size,D3D11_MAP_READ);
+            if (data)
             {
-                auto& entry = pair.second;
-                if (entry.frame!=frame) continue;
-                const uint32 size = entry.count*uint32(sizeof(Vertex));
-                auto* buffer = entry.staging->GetDevBuffer()->GetBuffer();
-                const void* data = CDeviceObjectFactory::Map(buffer,0,0,size,D3D11_MAP_READ);
-                entry.vertices.resize(data ? entry.count : 0);
-                if (data)
-                {
-                    memcpy(entry.vertices.data(),data,size);
-                    CDeviceObjectFactory::Unmap(buffer,0,0,0,D3D11_MAP_READ);
-                }
+                vertices.resize(queued);
+                memcpy(vertices.data(),data,size);
+                CDeviceObjectFactory::Unmap(buffer,0,0,0,D3D11_MAP_READ);
+                bytes = size;
             }
             waitMs = std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
-            pending = false;
+            return data!=nullptr;
         }
         const Vertex* Get(const CRenderObject& obj, uint32 count) const
         {
             const auto* skin = obj.GetObjData()->m_pSkinningData;
             if (!skin) return nullptr;
             const auto it = streams.find(skin->pCustomTag);
-            return it!=streams.end() && it->second.frame==frame && it->second.vertices.size()==count ?
-                it->second.vertices.data() : nullptr;
+            return it!=streams.end() && it->second.count==count && vertices.size()==queued ?
+                vertices.data()+it->second.offset : nullptr;
         }
     };
     GpuDeformation deformation;
@@ -613,11 +627,10 @@ bool WriteDeformation(SLivePathState::Binding& binding, CRenderMesh& mesh, const
             // compute skinning buffer, before the object transform.
             p = computed[v].pos + obj.GetObjData()->m_pSkinningData->vecAdditionalOffset;
             uv = computed[v].uv;
-            if (obj.GetObjData()->m_pSkinningData->nHWSkinningFlags & eHWS_DC_Deformation_Tangents)
-            {
-                n = computed[v].tangent ^ computed[v].bitangent;
-                if (computed[v].qtangent.w<0) n=-n;
-            }
+            // DeformCS always writes a skinned tangent frame. The optional
+            // tangent recomputation can refine it after morphs.
+            n = computed[v].tangent ^ computed[v].bitangent;
+            if (computed[v].qtangent.w<0) n=-n;
         }
         else
         {
@@ -744,7 +757,7 @@ bool SLivePathState::Update(CRenderView& view)
         if (match->mesh!=uintptr_t(mesh)) ++replacements;
         ++found;
     }
-    deformation.Finish();
+    if (!deformation.Finish()) valid=false;
     for (const auto& request:streamUpdates)
         if (!WriteDeformation(*request.binding,*request.mesh,*request.obj,deformation,
                               geometry.palette.data()+request.binding->offset)) valid=false;
@@ -777,6 +790,9 @@ bool SLivePathState::Update(CRenderView& view)
     if (ptStats && (tick==1 || tick%120==0))
         CryLogAlways("[PathTracingLive] Poses %u matched %u missing %d unbound %u buffers %u streams %u GPU readback %llu bytes %.3f ms",
             tick,found,missing,unknown,replacements,unsigned(streamUpdates.size()),(unsigned long long)deformation.bytes,deformation.waitMs);
+    if (ptStats && (tick==1 || tick%120==0) && deformation.queued)
+        CryLogAlways("[PathTracingLive] GPU deformation %u attachments, %u vertices, %u active morphs, %u readback batches",
+            unsigned(deformation.streams.size()),deformation.queued,deformation.activeMorphs,unsigned(deformation.bytes!=0));
     return valid;
 }
 
@@ -1362,16 +1378,37 @@ struct Snapshot
             // Capture the same posed positions supplied to the first refit,
             // so a new BVH is built with the real character shape.
             live->deformation.Begin(view.GetFrameId());
+            bool complete=true;
             for (auto list : {EFSLIST_GENERAL,EFSLIST_FORWARD_OPAQUE,EFSLIST_TRANSP_BW,EFSLIST_TRANSP_AW})
                 for (const auto& item:view.GetRenderItems(list))
-                    if (CPathTracingStage::TraceWorldItem(item,list==EFSLIST_TRANSP_AW || list==EFSLIST_TRANSP_BW))
+                {
+                    if (!(item.nBatchFlags & FB_COMPILED_OBJECT) || !item.pCompiledObject ||
+                        !item.pElem || item.pElem->mfGetType()!=eDATA_Mesh) continue;
+                    if (live->geometry.linearFilm &&
+                        !CPathTracingStage::TraceWorldItem(item,list==EFSLIST_TRANSP_AW || list==EFSLIST_TRANSP_BW)) continue;
+                    const auto* obj=item.pCompiledObject->m_pRO;
+                    auto* mesh=static_cast<const CREMesh*>(item.pElem)->m_pRenderMesh;
+                    if (!obj || !mesh || (obj->m_ObjFlags & FOB_NEAREST)) continue;
+                    if (SLivePathState::Deformation(*obj,*mesh)==SLivePathState::Source::ComputeVertices &&
+                        !live->deformation.Queue(*obj,*mesh)) complete=false;
+                }
+            // A partial capture would either detach attachments or rebuild
+            // the same incomplete scene every time the view is submitted.
+            if (!complete || !live->deformation.Finish()) return false;
+            if (ptStats && live->geometry.linearFilm)
+            {
+                uint32 traced=0, raster=0, particles=0, refraction=0;
+                for (auto list : {EFSLIST_TRANSP_BW,EFSLIST_TRANSP_AW})
+                    for (const auto& item:view.GetRenderItems(list))
                     {
-                        const auto* obj=item.pCompiledObject->m_pRO;
-                        auto* mesh=static_cast<const CREMesh*>(item.pElem)->m_pRenderMesh;
-                        if (SLivePathState::Deformation(*obj,*mesh)==SLivePathState::Source::ComputeVertices)
-                            live->deformation.Queue(*obj,*mesh);
+                        if (CPathTracingStage::TraceWorldItem(item,true)) ++traced;
+                        else ++raster;
+                        if (item.pElem && item.pElem->mfGetType()==eDATA_Particle) ++particles;
+                        if (item.nBatchFlags & FB_REFRACTION) ++refraction;
                     }
-            live->deformation.Finish();
+                CryLogAlways("[PathTracingLive] Transparent lists: traced %u, raster %u, particle elements %u, refraction %u, half-res %u",
+                    traced,raster,particles,refraction,unsigned(view.GetRenderItems(EFSLIST_HALFRES_PARTICLES).size()));
+            }
         }
         std::set<SLivePathState::DrawKey> seen;
         for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})

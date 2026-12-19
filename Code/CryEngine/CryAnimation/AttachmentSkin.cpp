@@ -587,6 +587,8 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 
 	Vec3 skinOffset = m_pModelSkin->m_arrModelMeshes[nRenderLOD].m_vRenderMeshOffset;
 	pD->m_pSkinningData->vecAdditionalOffset = skinOffset;
+	if (ShouldSkinLinear())
+		pD->m_pSkinningData->nHWSkinningFlags |= eHWS_SkinnedLinear;
 
 	IRenderMesh* pRenderMesh = m_pModelSkin->GetIRenderMesh(nRenderLOD);
 
@@ -607,9 +609,6 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 		pRenderMesh->Render(pObj,passInfo);
 		return;
 	}
-
-	if (ShouldSkinLinear())
-		pD->m_pSkinningData->nHWSkinningFlags |= eHWS_SkinnedLinear; 
 
 	if(bUseCPUDeformation && pRenderMesh) 
 	{

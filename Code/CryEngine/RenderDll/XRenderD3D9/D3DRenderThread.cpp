@@ -16,6 +16,7 @@
 #include "GraphicsPipeline/PostEffects.h"
 #include "GraphicsPipeline/SceneCustom.h"
 #include "GraphicsPipeline/UI2DStage.h"
+#include "GraphicsPipeline/ComputeSkinning.h"
 //=======================================================================
 
 bool CD3D9Renderer::RT_CreateDevice()
@@ -95,6 +96,11 @@ void CD3D9Renderer::RT_ReleaseRenderResources(uint32 nFlags)
 
 		if (m_pGpuParticleManager)
 			m_pGpuParticleManager->ReleaseResources();
+
+		// Skinning instances own compute PSOs and reference their graphics
+		// pipeline. Release them before either the pipelines or the device
+		// object cache is reset. EF_Init recreates the storage on the next load.
+		SAFE_DELETE(m_pComputeSkinningStorage);
 
 		if (!(nFlags & FRR_TEXTURES))
 		{

@@ -3353,7 +3353,7 @@ void CD3D9Renderer::RT_EndFrame()
 {
 	FUNCTION_PROFILER_RENDERER();
 
-	if (!m_SceneRecurseCount && !(m_maskRenderPhaseLog[m_SceneRecurseCount - 1] & eRP_BeginFrame))
+	if (!m_SceneRecurseCount)
 	{
 		iLog->Log("EndScene without BeginScene\n");
 		return;
@@ -3385,6 +3385,10 @@ void CD3D9Renderer::RT_EndFrame()
 			eRP_PostRenderScene;
 	}
 
+	if (m_maskRenderPhaseLog[m_SceneRecurseCount - 1] != eRP_AllRenderPhases)
+		CryLogAlways("[RenderFrame] Incomplete phases 0x%02x, recursion %d, render frame %d, quitting %u, loading %u, loading mode %d",
+			m_maskRenderPhaseLog[m_SceneRecurseCount - 1], m_SceneRecurseCount, GetRenderFrameID(),
+			unsigned(!gEnv || !gEnv->pSystem || gEnv->pSystem->IsQuitting()), unsigned(m_bStartLevelLoading), int(m_pRT->m_eVideoThreadMode));
 	CRY_ASSERT(m_maskRenderPhaseLog[m_SceneRecurseCount - 1] == eRP_AllRenderPhases);
 	m_maskRenderPhaseLog[m_SceneRecurseCount - 1] = 0;
 

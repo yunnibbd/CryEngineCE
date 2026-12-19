@@ -1013,7 +1013,9 @@ void CSceneForwardStage::ExecuteOpaque(bool pathTracedWorld)
 		m_forwardOverlayPass.DrawRenderItems(pRenderView, EFSLIST_DECAL);
 		m_forwardOverlayPass.EndExecution();
 
-		if (!pathTracedWorld && CRenderer::CV_e_Clouds && gEnv->p3DEngine->IsSkyVisible())
+		// The path-tracing film provides the sky background. Distance cloud
+		// polygons are a separate raster list and still need to be drawn.
+		if (CRenderer::CV_e_Clouds && gEnv->p3DEngine->IsSkyVisible())
 		{
 			m_forwardOverlayPass.BeginExecution(m_graphicsPipeline);
 			m_forwardOverlayPass.SetupDrawContext(StageID, ePass_Forward, TTYPE_GENERAL, FB_GENERAL);

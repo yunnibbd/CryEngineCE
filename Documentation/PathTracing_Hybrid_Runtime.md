@@ -58,3 +58,5 @@ Windows Profile 的 D3D11、D3D12、Vulkan 渲染器和路径追踪核心通过�
 本地原始记录保存在 `solutions_cmake/pt-compute/hybrid-game-640-verified`、`hybrid-game-640-release-warm`、`hybrid-vk-raster-cold`、`hybrid-vk-raster-warm` 及 `solutions_cmake/pt-testlevel-4090/live60/hybrid-prewarm-final` 下。
 
 本轮未连接现场 RTX 4090。硬件光追的实际 60 FPS 帧率、复杂人物服装和头发的 GPU 变形实时性能，以及完整粒子特效组合留待取得相应实测数据后验收。
+
+后续本机人物 GPU 变形、粒子及退出资源生命周期的修复和计时见[专项回归记录](PathTracing_Character_Particles.md)。
