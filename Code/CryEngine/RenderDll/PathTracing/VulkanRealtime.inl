@@ -734,8 +734,9 @@ class LiveSession final : public IRealtimePathTracer
         ++stats.refits;
     }
 
-    void Prepare(const Scene& scene,const LiveGeometry& live)
+    void Prepare(const Scene& scene,const LiveGeometry& live,const char*& phase)
     {
+        phase="validate and partition captured geometry";
         if (gpu.core.maxPerStageDescriptorStorageBuffers < 14 || gpu.core.maxDescriptorSetStorageBuffers < 14 ||
             gpu.core.maxPushConstantsSize < sizeof(k) || scene.triangles.size() > gpu.limits.maxPrimitiveCount)
             throw VK_ERROR_FEATURE_NOT_PRESENT;
@@ -749,6 +750,7 @@ class LiveSession final : public IRealtimePathTracer
         Check(gpu.vkCreateFence(gpu.device,&fence,nullptr,&gpu.frameFence));
         const auto grouped = GroupFaces(scene,live,data.indices);
         IndexInstances(scene,live);
+        phase="allocate, stage and bind scene buffers";
         gpu.Begin();
         const auto& vb = Stage(scene.vertices,Storage|Address|BuildInput);
         const auto& ib = Stage(data.indices,Address|BuildInput);
@@ -829,6 +831,7 @@ class LiveSession final : public IRealtimePathTracer
         // Different kernels have independent output handles and use no
         // shared pipeline cache. Only the owner records/submits commands.
         // Scoped futures also join on failure before the device is retired.
+        phase="create compute pipelines";
         const auto schedule = [](auto build)
         {
             if (std::thread::hardware_concurrency()>4)
@@ -855,13 +858,16 @@ class LiveSession final : public IRealtimePathTracer
         // Build the first BVH from posed vertices. At bind pose all actors
         // overlap at the origin, so refitting that partition would make a
         // single ray visit virtually every instance.
+        phase="record initial skinning and acceleration structures";
         if (k.dynamicCount)
         {
             Skin(0,k.dynamicCount);
             EndSkin();
         }
         Build(vb,ib,live.staticTriangles);
+        phase="submit and wait for initial skinning and BLAS/TLAS builds";
         stats.structureMs = gpu.Submit();
+        phase="complete compute pipeline preparation";
         if (trace.valid()) trace.get();
         if (spatial.valid()) spatial.get();
         gpu.RememberPipelineCache();
@@ -1131,6 +1137,7 @@ public:
             if (m.width > 16384 || m.height > 16384 || (!m.height != !m.width) ||
                 m.rgba.size() != size_t(m.width)*m.height*4) return false;
         attempted = true;
+        const char* phase="select Vulkan device and queue";
         try
         {
             const auto* native = target ? target->GetNativeQueue() : nullptr;
@@ -1140,11 +1147,17 @@ public:
             environment.sky = scene.sky;
             environment.lights = scene.lights;
             hasSun = live.hasSun;
-            Prepare(scene,live);
+            Prepare(scene,live,phase);
             active = true;
             return true;
         }
-        catch (VkResult e) { stats.device.result = e; }
+        catch (VkResult e)
+        {
+            stats.device.result = e;
+            std::fprintf(stderr,"[PathTracingVulkan] Live open failed (%d): %s; borrowed %u, queue family %u, vertices %zu, triangles %zu, dynamic vertices %zu, AS instances %u\n",
+                int(e),phase,unsigned(gpu.borrowed),gpu.queueFamily,scene.vertices.size(),scene.triangles.size(),live.bind.size(),instanceCount);
+            std::fflush(stderr);
+        }
         catch (...) { stats.device.result = VK_ERROR_UNKNOWN; }
         return false;
     }

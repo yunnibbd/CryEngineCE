@@ -5,7 +5,7 @@
 #include "CompiledRenderObject.h"
 #include "ComputeSkinning.h"
 #include <Cry3DEngine/IIndexedMesh.h>
-#include <set>
+#include <array>
 #include <tuple>
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryRenderer/IRealtimePathTracer.h>
@@ -169,6 +169,19 @@ struct SLivePathState
         std::vector<uint32> triangles;
     };
     using DrawKey = std::tuple<uintptr_t,uintptr_t,uintptr_t,uintptr_t,uint32,uint32,uintptr_t>;
+    struct DrawKeyHash
+    {
+        size_t operator()(const DrawKey& key) const
+        {
+            size_t hash=0;
+            std::apply([&hash](auto... value)
+            {
+                ((hash ^= std::hash<decltype(value)>{}(value)+size_t(0x9e3779b9u)+(hash<<6)+(hash>>2)), ...);
+            },key);
+            return hash;
+        }
+    };
+    using DrawSet = std::unordered_set<DrawKey,DrawKeyHash>;
     static DrawKey Key(const SRendItem& item)
     {
         const auto* obj=item.pCompiledObject->m_pRO;
@@ -377,25 +390,31 @@ struct SLivePathState
                Deformation(obj,mesh)!=Source::Rigid;
     }
 
-    void Write(CryPathTracing::Float4* dst, const uint16* joints, uint32 count, const CRenderObject& obj, const SSkinningData* skin)
+    bool Write(CryPathTracing::Float4* dst, const uint16* joints, uint32 count, const CRenderObject& obj, const SSkinningData* skin)
     {
         const auto& m = obj.GetMatrix();
         dst[0] = {m.m00,m.m01,m.m02,m.m03-origin.x};
         dst[1] = {m.m10,m.m11,m.m12,m.m13-origin.y};
         dst[2] = {m.m20,m.m21,m.m22,m.m23-origin.z};
         dst[3] = {};
-        if (!skin) return;
+        if (!skin) return true;
         const auto& t = skin->vecAdditionalOffset;
         dst[3] = {t.x,t.y,t.z,0};
+        bool valid=true;
         for (uint32 i=0; i<count; ++i)
         {
             const uint32 j = joints ? joints[i] : i;
             const uint32 slot = skin->pRemapTable ? skin->pRemapTable[j] : j;
-            if (slot >= MAX_JOINT_AMOUNT) continue;
+            if (slot >= MAX_JOINT_AMOUNT)
+            {
+                valid=false;
+                continue;
+            }
             const DualQuat& q = skin->pBoneQuatsS[slot];
             dst[4+2*i] = {q.nq.v.x,q.nq.v.y,q.nq.v.z,q.nq.w};
             dst[5+2*i] = {q.dq.v.x,q.dq.v.y,q.dq.v.z,q.dq.w};
         }
+        return valid;
     }
 
     void Add(Binding& binding, const Palette& palette, std::vector<CryPathTracing::LiveVertex>& bind, uint32 triangles)
@@ -459,7 +478,7 @@ struct SLivePathState
         draws.emplace(binding.node,std::move(binding));
     }
 
-    bool Update(CRenderView& view);
+    bool Update(CRenderView& view, DrawSet* unboundDraws = nullptr);
 
 };
 
@@ -713,7 +732,7 @@ bool WriteDeformation(const SLivePathState::Binding& binding,const DeformationRe
 }
 }
 
-bool SLivePathState::Update(CRenderView& view)
+bool SLivePathState::Update(CRenderView& view, DrawSet* unboundDraws)
 {
     const auto begin=std::chrono::steady_clock::now();
     view.WaitForOptimizeTransparentRenderItemsResolvesJob();
@@ -722,7 +741,9 @@ bool SLivePathState::Update(CRenderView& view)
     uint32 found=0, unknown=0, replacements=0, topologyDetails=0;
     uint64 signature=0;
     bool valid=true;
-    std::set<DrawKey> seen;
+    DrawSet seen;
+    seen.reserve(draws.size());
+    if (unboundDraws) unboundDraws->clear();
     std::unordered_set<uintptr_t> visibleNodes;
     struct StreamUpdate { Binding* binding; const CRenderObject* obj; CRenderMesh* mesh; };
     std::vector<StreamUpdate> streamUpdates;
@@ -747,7 +768,7 @@ bool SLivePathState::Update(CRenderView& view)
         Binding* match=nullptr;
         const Binding* previous=nullptr;
         float best=FLT_MAX;
-        bool knownInstance=false;
+        bool knownInstance=false, matchedMesh=false;
         for (auto it=range.first;it!=range.second;++it)
         {
             auto& b=it->second;
@@ -758,17 +779,24 @@ bool SLivePathState::Update(CRenderView& view)
                 b.first!=uint32(el.m_nFirstIndexId) || b.count!=uint32(el.m_nNumIndices) ||
                 b.bones!=(skin ? skin->nNumBones : 0) ||
                 b.linear!=bool(skin && (skin->nHWSkinningFlags & eHWS_SkinnedLinear))) continue;
-            // Only a CPU vertex-animation stream can alternate addresses.
-            // It still must have the exact same indexed topology.
+            // A deformed stream can alternate buffer addresses. Its current
+            // vertex count and complete index sequence are checked at decode.
+            // Prefer the original mesh if multiple bindings are compatible.
             const bool sameMesh=b.mesh==uintptr_t(mesh);
-            if (!sameMesh && !(instance && source==Source::CpuVertices)) continue;
+            if (!sameMesh && !(instance && Streamed(source))) continue;
             const auto* rows=geometry.palette.data()+b.offset;
             const Vec3 delta=obj->GetMatrix().GetTranslation()-origin-Vec3(rows[0].w,rows[1].w,rows[2].w);
             const float cost=delta.GetLengthSquared();
-            if (!match || cost<best) {match=&b;best=cost;}
+            if (!match || (sameMesh && !matchedMesh) || (sameMesh==matchedMesh && cost<best))
+            {
+                match=&b;
+                matchedMesh=sameMesh;
+                best=cost;
+            }
         }
         if (!match)
         {
+            if (unboundDraws) unboundDraws->insert(Key(item));
             uint64 id=uint64(node) ^ (uint64(instance)<<13) ^ (uint64(material)<<21);
             id^=(uint64(uint32(el.m_nFirstIndexId))<<32)|uint32(el.m_nNumIndices);
             signature+=(id^(id>>31))*0x9e3779b97f4a7c15ull;
@@ -790,14 +818,9 @@ bool SLivePathState::Update(CRenderView& view)
         }
         match->last=tick;
         auto* out=geometry.palette.data()+match->offset;
-        if (skin)
-        {
-            for (uint16 joint:match->joints)
-                if ((skin->pRemapTable ? skin->pRemapTable[joint] : joint)>=MAX_JOINT_AMOUNT) valid=false;
-        }
         if (source==Source::Skin && !skin) valid=false;
         if (source==Source::ComputeVertices && !deformation.Queue(*obj,*mesh)) valid=false;
-        Write(out,match->joints.data(),uint32(match->joints.size()),*obj,skin);
+        valid &= Write(out,match->joints.data(),uint32(match->joints.size()),*obj,skin);
         if (Streamed(source)) streamUpdates.push_back({match,obj,mesh});
         if (match->mesh!=uintptr_t(mesh)) ++replacements;
         ++found;
@@ -845,15 +868,29 @@ bool SLivePathState::Update(CRenderView& view)
         {
             // The render thread decodes one batch as well. Its mesh locks
             // and the shared staging buffer live until the job fence ends.
-            const size_t chunk=(tasks.size()+workers-1)/workers;
-            JobManager::SJobState jobs;
-            for (size_t first=chunk;first<tasks.size();first+=chunk)
+            // A face, garment and weapon can have very different vertex
+            // counts. Balance work by the number of vertices to decode.
+            std::array<size_t,9> boundaries{};
+            size_t batches=1, accumulated=0;
+            const size_t target=(vertices+workers-1)/workers;
+            for (size_t i=0;i+1<tasks.size() && batches<workers;++i)
             {
-                const size_t last=std::min(first+chunk,tasks.size());
+                accumulated+=tasks[i].binding->vertices.size();
+                if (accumulated>=target)
+                {
+                    boundaries[batches++]=i+1;
+                    accumulated=0;
+                }
+            }
+            boundaries[batches]=tasks.size();
+            JobManager::SJobState jobs;
+            for (size_t i=1;i<batches;++i)
+            {
+                const size_t first=boundaries[i],last=boundaries[i+1];
                 gEnv->pJobManager->AddLambdaJob("PathTracingDeformedVertices",[&,first,last] { decode(first,last); },
                                               JobManager::eHighPriority,&jobs);
             }
-            decode(0,chunk);
+            decode(0,boundaries[1]);
             gEnv->pJobManager->WaitForJob(jobs);
         }
         else
@@ -1535,7 +1572,7 @@ struct Snapshot
                     traced,raster,particles,refraction,unsigned(view.GetRenderItems(EFSLIST_HALFRES_PARTICLES).size()));
             }
         }
-        std::set<SLivePathState::DrawKey> seen;
+        SLivePathState::DrawSet seen;
         for (auto list : {EFSLIST_GENERAL, EFSLIST_FORWARD_OPAQUE, EFSLIST_TRANSP_BW, EFSLIST_TRANSP_AW})
         {
             for (const auto& item : view.GetRenderItems(list))
@@ -2160,6 +2197,18 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         CryLogAlways("[PathTracingLive] Coverage %s", outside ? "lost, showing raster during rebuild" : "restored");
         if (outside) Report(PreviewPhase::Building);
     }
+    bool poseReady=false;
+#ifdef CRY_LIVE_SHARED_FILM
+    auto deferRelease = [&](SLivePathState& state)
+    {
+        if (!retirementDone || state.phase!=SLivePathState::Phase::Idle ||
+            !state.sharedFilm || !state.sharedFilm->GetNativeQueue()) return;
+        auto producer=std::make_shared<SRetiredPathProducer>();
+        producer->film=std::move(state.sharedFilm);
+        producer->session=std::move(state.session);
+        m_retiredProducer=std::move(producer);
+    };
+#endif
     auto prepare = [&]() -> bool
     {
         std::shared_ptr<SLivePathState> live;
@@ -2311,6 +2360,37 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             const uint8* unused = nullptr;
             m_live->Complete(unused);
         }
+        if (m_live && m_live->phase==SLivePathState::Phase::Idle && !outside)
+        {
+            // A speculative capture takes several frames. A draw can enter
+            // the view after it was captured, or change topology meanwhile.
+            // Retain a covered scene that can bind the current view rather
+            // than publish an incomplete replacement and rebuild it again.
+            SLivePathState::DrawSet replacementUnbound;
+            const bool valid=live->Update(view,&replacementUnbound);
+            bool keepCurrent=!valid;
+            if (valid && !replacementUnbound.empty())
+            {
+                SLivePathState::DrawSet currentUnbound;
+                poseReady=m_live->Update(view,&currentUnbound);
+                // A new scene may add one draw but lose others. Compare
+                // exact draw identities, even if neither scene is complete.
+                keepCurrent=poseReady && std::any_of(replacementUnbound.begin(),replacementUnbound.end(),
+                    [&](const SLivePathState::DrawKey& draw) { return !currentUnbound.count(draw); });
+            }
+            if (keepCurrent)
+            {
+                m_live->retryAt=m_live->tick+90;
+                if (ptStats)
+                    CryLogAlways("[PathTracingLive] Retained resident topology: replacement valid %u, unbound %u",
+                        unsigned(valid),unsigned(replacementUnbound.size()));
+#ifdef CRY_LIVE_SHARED_FILM
+                deferRelease(*live);
+#endif
+                return false;
+            }
+            poseReady=true;
+        }
         live->retryAt = 90;
         // A replacement has cold history but the GPU budget is still valid.
         // Avoid resetting to full resolution on every crossing of a region.
@@ -2319,14 +2399,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         if (m_live && m_live->waitingForCoverage) CryLogAlways("[PathTracingLive] Coverage restored by replacement");
         const auto retirementComplete=std::chrono::steady_clock::now();
 #ifdef CRY_LIVE_SHARED_FILM
-        if (m_live && retirementDone && m_live->phase==SLivePathState::Phase::Idle &&
-            m_live->sharedFilm && m_live->sharedFilm->GetNativeQueue())
-        {
-            auto producer=std::make_shared<SRetiredPathProducer>();
-            producer->film=std::move(m_live->sharedFilm);
-            producer->session=std::move(m_live->session);
-            m_retiredProducer=std::move(producer);
-        }
+        if (m_live) deferRelease(*m_live);
 #endif
         m_live = std::move(live);
         if (ptStats && replacing)
@@ -2361,7 +2434,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     if (m_live->phase==Phase::Composited && !m_live->Complete(pixels)) return fail();
     if (m_live->phase==Phase::Idle)
     {
-        if (!m_live->Update(view)) return nullptr;
+        if (!poseReady && !m_live->Update(view)) return nullptr;
         Camera camera{PackVector(cam.GetPosition()-m_live->origin),PackVector(m.GetColumn0()),PackVector(m.GetColumn1()),
                       PackVector(m.GetColumn2()),RAD2DEG(cam.GetFov())};
         const int choice = ptDenoise && ptMode==5 ? ptDenoiser : 0;

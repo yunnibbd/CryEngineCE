@@ -41,6 +41,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdio>
 #include <deque>
 #include <mutex>
 #include <map>
@@ -189,9 +190,15 @@ constexpr auto BuildInput = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_R
 constexpr auto Local = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 constexpr auto Host = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
 
-void Check(VkResult rc)
+void Check(VkResult rc, const char* operation = nullptr)
 {
-    if (rc != VK_SUCCESS) throw rc;
+    if (rc == VK_SUCCESS) return;
+    if (rc == VK_ERROR_DEVICE_LOST && operation)
+    {
+        std::fprintf(stderr,"[PathTracingVulkan] %s returned VK_ERROR_DEVICE_LOST (%d)\n",operation,int(rc));
+        std::fflush(stderr);
+    }
+    throw rc;
 }
 
 #define INSTANCE_PROCS(X) \
@@ -643,8 +650,8 @@ struct Gpu
             shared->memoryType = index;
             shared->allocationSize = needs.size;
         }
-        Check(vkAllocateMemory(device, &alloc, nullptr, &b.memory));
-        Check(vkBindBufferMemory(device, b.handle, b.memory, 0));
+        Check(vkAllocateMemory(device, &alloc, nullptr, &b.memory),"vkAllocateMemory");
+        Check(vkBindBufferMemory(device, b.handle, b.memory, 0),"vkBindBufferMemory");
         if (usage & Address)
         {
             VkBufferDeviceAddressInfo location{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
@@ -673,7 +680,7 @@ struct Gpu
     void Begin(U timestamps = 2)
     {
         cmd = stages[0];
-        Check(vkResetCommandPool(device, commandPool, 0));
+        Check(vkResetCommandPool(device, commandPool, 0),"vkResetCommandPool");
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
         Check(vkBeginCommandBuffer(cmd, &begin));
@@ -698,7 +705,7 @@ struct Gpu
         VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
         submit.commandBufferCount = 1;
         submit.pCommandBuffers = &cmd;
-        Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
+        Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE),"vkQueueSubmit (geometry)");
         cmd = stages[1];
         VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -719,12 +726,12 @@ struct Gpu
         }
         if (live)
         {
-            Check(vkResetFences(device, 1, &frameFence));
-            Check(vkQueueSubmit(queue, 1, &submit, frameFence));
+            Check(vkResetFences(device, 1, &frameFence),"vkResetFences");
+            Check(vkQueueSubmit(queue, 1, &submit, frameFence),"vkQueueSubmit (live frame)");
         }
         else
         {
-            Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
+            Check(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE),"vkQueueSubmit (initial build or still)");
         }
     }
 
@@ -734,15 +741,15 @@ struct Gpu
         {
             using Clock = std::chrono::steady_clock;
             const auto start = Clock::now();
-            Check(vkWaitForFences(device, 1, &frameFence, VK_TRUE, UINT64_MAX));
+            Check(vkWaitForFences(device, 1, &frameFence, VK_TRUE, UINT64_MAX),"vkWaitForFences (live frame)");
             live->waitMs = std::chrono::duration<double,std::milli>(Clock::now()-start).count();
         }
-        else Check(vkQueueWaitIdle(queue));
+        else Check(vkQueueWaitIdle(queue),"vkQueueWaitIdle (initial build or still)");
         if (!queries) return 0;
         const U count = live ? (live->restirGI && spatial ? 6 : 5) : 2;
         uint64_t t[6]{};
         Check(vkGetQueryPoolResults(device, queries, 0, count, sizeof(t), t, sizeof(t[0]),
-                                    VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT));
+                                    VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT),"vkGetQueryPoolResults");
         const uint64_t mask = ~uint64_t(0) >> (64 - timestampBits);
         auto ms = [&](U a, U b) { return double((t[b] - t[a]) & mask) * core.timestampPeriod * 1.e-6; };
         if (live)
@@ -821,7 +828,7 @@ struct Gpu
             info.type = type;
             info.size = sizes.accelerationStructureSize;
             info.buffer = Allocate(info.size, Address | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, Local).handle;
-            Check(vkCreateAccelerationStructureKHR(device, &info, nullptr, &output));
+            Check(vkCreateAccelerationStructureKHR(device, &info, nullptr, &output),"vkCreateAccelerationStructureKHR");
             const Size mask = limits.minAccelerationStructureScratchOffsetAlignment - 1;
             auto scratch = Allocate(std::max(sizes.buildScratchSize, sizes.updateScratchSize) + mask, Storage | Address, Local).addr;
             build.scratchData.deviceAddress = (scratch + mask) & ~mask;
@@ -966,7 +973,7 @@ struct Gpu
         pipe.layout = target;
         const auto rc = vkCreateComputePipelines(device, pipelineCache, 1, &pipe, nullptr, &output);
         vkDestroyShaderModule(device, kernel, nullptr);
-        Check(rc);
+        Check(rc,entry);
     }
     void Trace(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                const std::function<void(Image&&)>& publish, VulkanStats& stats)
