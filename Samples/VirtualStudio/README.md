@@ -2,6 +2,10 @@
 
 Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、作品与样片保留在本机。
 
+## 通用蒙皮后变形
+
+人物软体、布料和发束通过 CryAnimation 的 [IVertexPostSkinningModifier](../../Code/CryEngine/CryCommon/CryAnimation/IVertexPostSkinning.h) 公开接口接入。使用普通 Profile 引擎模块与工作室插件即可运行，也可由其他项目插件注册自己的变形器。详见 [引擎接口与验收](../../Documentation/VirtualStudio_PostSkinning.md)。
+
 ## Windows V9
 
 - [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内静帧渲染。默认按硬件光追、GPU 软件追踪、CPU 的顺序尝试，也可指定 GPU 软件追踪或 CPU。进度栏显示实际设备与采样数。点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。参见 [Win64 构建与验证](../../Documentation/PathTracing_Compute.md)。
@@ -47,7 +51,7 @@ V7 在 V6 提交 `89a276ec` 上增加了五个操作页，并扩展了原有的�
 - 安装或指定 Blender 4.5，设置环境变量 `STUDIO_BLENDER` 为其可执行文件路径。使用本机的 `Tools/rc/rc.exe`。Blender 在独立进程中关闭自动脚本执行，转换结果留在本机工程。已验证的内容包括几何、基本漫反射材质、骨骼旋转、位移和可匹配的形态。多动作文件取当前活动动作或首个可用轨道。
 - 固定拓扑动画将逐帧位置和法线写入 `.vsa`。RC 重排顶点后，以起始位置建立查找表，每个实例独立更新渲染网格。重合但运动不同的顶点有歧义。单模型缓存上限 256 MiB，超出或顶点数变化时只保留初始网格和可重定向通道。运行时原网格使用采样回放，重定向后的角色才支持工作室控制器。
 - 场景文件只保存参数和资源引用。导入模型保存在独立工程的 `Assets/objects/studio/imports`。跨机器搬运作品还需要对应本机资产、资源依赖和对白。旧版本场景升级后建议另存。
-- 新装机器先按下方 Windows 构建说明准备独立运行目录和已有角色资源，再运行 `Tools/build_detail.ps1` 和 `python Tools/import_model.py`。后者生成公用球体与方块。V7 的主插件、专用 CryAnimation、StudioCompute 和控制面板应成套使用。普通引擎的 Win64 目录不用替换。
+- 新装机器先按下方 Windows 构建说明准备独立运行目录和已有角色资源，再运行 `Tools/build_detail.ps1` 和 `python Tools/import_model.py`。后者生成公用球体与方块。使用同一版本的标准引擎、工作室插件、StudioCompute 和控制面板。
 - 在 `Samples/VirtualStudio` 下先运行 `python Tests/workshop_test.py`，再运行 `python Tests/ensemble_test.py`。可设置 `STUDIO_PACKAGES` 指向本机含三点灯光包的目录。前者生成跨格式测试数据，后者在 DX11 中读回骨骼和模拟结果并保存检查图。面板回归使用 `python Tools/studio.py --test`。
 - 本轮集中实现 Windows 功能。未做 VR、其他渲染后端、完整大场景性能或所有外部资源兼容性验收。
 
@@ -158,7 +162,7 @@ V7 在 V6 提交 `89a276ec` 上增加了五个操作页，并扩展了原有的�
 - `VirtualStudio-Local/Models/VirtualStudio-Dressed.blend` 是初始组合。Rig 的自定义属性 Knit 控制两件上衣，腰围及体型联动身体和服装。Blender 文件包含 7 个网格、80 根蒙皮骨骼和内嵌贴图。后续增加的两款发型及惯性目标位于引擎项目内。
 - `VirtualStudio-Local/Models/StudioAssets-v6` 保存本版的 studio 目录、新增的 FBX、转换脚本、资源目录索引和配套的 Win64 模块。实际运行使用 `solutions_cmake/virtualstudio-qa/Assets/objects/studio`，初始 Blender 文件保持原样。V6 转换中间文件在 `solutions_cmake/virtualstudio-content6`。V5 备份保留在 `StudioAssets-v5`。恢复时应使用相同版本的 channels.json、角色、服装和插件。
 - `VirtualStudio-Local/Reports` 中有资源哈希、角色依赖、形态清单与测试结果。场景包只含场景参数与本机依赖名，不携带第三方模型。外部 .var 在本轮只静态读取。没有上传或发布模型。
-- 独立构建需先配置 Win64 Profile，使用 [build_detail.ps1](Tools/build_detail.ps1) 生成带 `CRY_STUDIO_POSTSKIN` 的专用 CryAnimation 并编译 Studio 插件。普通构建不会启用这个入口。单独执行 build.cmd 只更新插件。使用匹配的 CryRenderD3D11。测试时把 Windows 启动器和依赖 DLL 放在 bin/virtualstudio_qa，由脚本更新同目录的 CryAnimation.dll 和 StudioCompute.dll，项目插件位于独立项目的 bin/win_x64，保留 bin/win_x64 作为对照。运行 [build.cmd](Tools/build.cmd) 编译项目插件。需要本地的 Python 3.12、Tk 和 NumPy。文本合成还使用本机 Windows PowerShell 及 System.Speech。视频导出另用 imageio-ffmpeg，截图统计用 NumPy 和 Pillow。
+- 独立构建需先配置和构建 Win64 Profile，使用 [build_detail.ps1](Tools/build_detail.ps1) 构建标准 CryAnimation、StudioCompute 和工作室插件。脚本将同一版本的引擎模块及启动器从 bin/win_x64 更新至独立的 bin/virtualstudio_qa。项目插件位于独立项目的 bin/win_x64。单独执行 [build.cmd](Tools/build.cmd) 只更新项目插件。需要本地的 Python 3.12、Tk 和 NumPy。文本合成还使用本机 Windows PowerShell 及 System.Speech。视频导出另用 imageio-ffmpeg，截图统计用 NumPy 和 Pillow。
 - 本机资产和已编译的引擎不随代码分发。仅检出源代码无法复现本机人物。自动化测试从 Samples/VirtualStudio 开始，在独立的测试项目上运行。
 
 ## 测试与边界

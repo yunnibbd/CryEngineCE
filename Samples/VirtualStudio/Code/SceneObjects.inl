@@ -131,8 +131,7 @@
     void RemoveActor(size_t i)
     {
         auto& a=m_actors[i];
-        if(auto entry=DetailEntry())for(int k=0;k<4;++k)
-            entry(StudioMesh::Version,unsigned(4*i+k),nullptr,nullptr,nullptr,0,nullptr,nullptr);
+        for(auto& part:a.parts) part=DetailPart();
         if(a.id)
         {
             if(auto e=gEnv->pEntitySystem->GetEntity(a.id))

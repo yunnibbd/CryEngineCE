@@ -10,6 +10,7 @@
 #include <Cry3DEngine/IStatObj.h>
 #include <Cry3DEngine/I3DEngine.h>
 #include "ICryAnimation.h"
+#include "IVertexPostSkinning.h"
 
 struct IStatObj;
 struct IMaterial;
@@ -547,6 +548,9 @@ struct IAttachmentSkin
 	virtual void TriggerMeshStreaming(uint32 nDesiredRenderLOD, const SRenderingPassInfo& passInfo) = 0;
 	virtual void DrawWireframeStatic(const Matrix34& m34, int nLOD, uint32 color) = 0;
 #endif
+	// One opt-in modifier on a regular skin attachment. Its connected lifetime
+	// selects software deformation at LOD0. Other attachment types can decline.
+	virtual VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier&) { return {}; }
 };
 
 //! Represents an instance of an attachment on a character, managing the updating of the contained object (for example an IStatObj).

@@ -104,6 +104,7 @@ public:
 	//IAttachmentSkin implementation
 	//////////////////////////////////////////////////////////////////////////
 	virtual IVertexAnimation* GetIVertexAnimation() override { return &m_vertexAnimation; }
+	VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier& modifier) override;
 	virtual ISkin*            GetISkin() override            { return m_pModelSkin; };
 	virtual float             GetExtent(EGeomForm eForm) override;
 	virtual void              GetRandomPoints(Array<PosNorm> points, CRndGen& seed, EGeomForm eForm) const override;
@@ -127,6 +128,8 @@ private:
 	// Only shared geometry and joint transforms can be reused by other attachments.
 	std::vector<compute_skinning::SActiveMorphs> m_activeMorphs;
 	bool m_reportedMorphOverflow = false;
+	bool m_usedPostSkinning = false;
+	void FinishPostSkinningJobs();
 
 	// function to keep in sync ref counts on skins and cleanup of remap tables
 	void ReleaseModelSkin();

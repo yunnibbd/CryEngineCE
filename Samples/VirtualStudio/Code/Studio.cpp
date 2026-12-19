@@ -29,6 +29,7 @@
 #include "DetailPacket.h"
 #include <CryRenderer/IPathTracer.h>
 #include "StudioLink.h"
+#include "StudioVertex.inl"
 
 namespace Studio
 {
@@ -46,10 +47,9 @@ struct Look
 
 struct DetailPart
 {
-	static constexpr unsigned mask=FLAGS_ATTACH_SW_SKINNING|FLAGS_ATTACH_COMPUTE_SKINNING|FLAGS_ATTACH_COMPUTE_SKINNING_PREMORPHS;
-	IVertexAnimation* va=nullptr;
+	std::unique_ptr<StudioMesh::SurfaceModifier> modifier;
+	IAttachmentSkin* attachment=nullptr;
 	string source;
-	unsigned original=0;
 	bool failure=false;
 };
 
@@ -83,6 +83,7 @@ public:
 	CRYGENERATE_SINGLETONCLASS_GUID(CStudio, "VirtualStudio", "90250afa-a5bc-465e-bc11-42b7ee724ba9"_cry_guid)
 	virtual ~CStudio()
 	{
+		ClearDetails();
 		if (gEnv->pInput)
 			gEnv->pInput->RemoveEventListener(this);
 		gEnv->pSystem->GetISystemEventDispatcher()->RemoveListener(this);

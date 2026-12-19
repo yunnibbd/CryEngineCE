@@ -10,12 +10,9 @@
 #include "VertexData.h"
 #include "VertexCommand.h"
 #include "VertexCommandBuffer.h"
+#include "VertexPostSkinning.h"
 #include "AttachmentSkin.h"
 #include "AttachmentVCloth.h"
-
-#if CRY_PLATFORM_WINDOWS && defined(CRY_STUDIO_POSTSKIN)
-	#include <StudioVertex.inl>
-#endif
 
 std::vector<CAttachmentSKIN*> CVertexAnimation::s_softwareRenderMeshes;
 std::vector<CAttachmentSKIN*> CVertexAnimation::s_newSoftwareRenderMeshes;
@@ -111,6 +108,21 @@ CVertexAnimation::CVertexAnimation()
 
 CVertexAnimation::~CVertexAnimation()
 {
+	DisconnectPostSkinningModifier();
+}
+
+VertexPostSkinningBindingPtr CVertexAnimation::BindPostSkinningModifier(IVertexPostSkinningModifier& modifier)
+{
+	DisconnectPostSkinningModifier();
+	m_postSkinning = VertexPostSkinning::Bind(modifier);
+	return m_postSkinning;
+}
+
+void CVertexAnimation::DisconnectPostSkinningModifier()
+{
+	if (m_postSkinning)
+		m_postSkinning->Disconnect();
+	m_postSkinning.reset();
 }
 
 //
@@ -253,9 +265,8 @@ bool CVertexAnimation::CompileCommands(CVertexCommandBuffer& commandBuffer)
 	if (bAddPostSkinning)
 		CompileAdds(commandBuffer);
 
-#if CRY_PLATFORM_WINDOWS && defined(CRY_STUDIO_POSTSKIN)
-	StudioMesh::append(this, commandBuffer);
-#endif
+	if (HasPostSkinningModifier())
+		VertexPostSkinning::Append(*m_postSkinning, commandBuffer);
 	if (Console::GetInst().ca_vaUpdateTangents && m_skinData.tangetUpdateTriCount)
 		CompileTangents(commandBuffer);
 

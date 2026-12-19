@@ -3,6 +3,7 @@
 #pragma once
 
 #include <CryAnimation/IVertexAnimation.h>
+#include <CryAnimation/IVertexPostSkinning.h>
 #include <CryRenderer/IShader.h>
 #include "VertexData.h"
 
@@ -133,6 +134,9 @@ public:
 	void                         SetClothData(CClothPiece* pClothPiece)       { m_pClothPiece = pClothPiece; }
 
 	bool                         CompileCommands(CVertexCommandBuffer& commandBuffer);
+	VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier& modifier);
+	void                         DisconnectPostSkinningModifier();
+	bool                         HasPostSkinningModifier() const { return m_postSkinning && m_postSkinning->IsConnected(); }
 
 	DynArray<SVertexFrameState>& GetFrameStates() { return m_frameStates; }
 
@@ -154,6 +158,7 @@ private:
 	SVertexSkinData             m_skinData;
 
 	CClothPiece*                m_pClothPiece;
+	VertexPostSkinningBindingPtr m_postSkinning;
 
 public:
 	uint m_RenderMeshId;

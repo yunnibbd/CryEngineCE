@@ -1,8 +1,7 @@
 #pragma once
-// Private, versioned Win64 bridge. Never store application pointers in a render command.
+// Frame and telemetry data for the application's surface solver.
 namespace StudioMesh
 {
-constexpr unsigned Version=0x00070001;
 struct Frame
 {
     unsigned seq=0,epoch=0;
@@ -18,5 +17,4 @@ struct Stats
 };
 static_assert(sizeof(Stats)==64,"Desktop statistics");
 struct Telemetry {float backend=0,readBytes=0,contacts=0,swept=0;};
-using Dispatch=int(*)(unsigned,unsigned,IVertexAnimation*,const Frame*,const void*,unsigned,Stats*,Telemetry*);
 }

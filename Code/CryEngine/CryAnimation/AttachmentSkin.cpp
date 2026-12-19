@@ -264,6 +264,12 @@ int CAttachmentSKIN::GetGuid() const
 
 void CAttachmentSKIN::ReleaseModelSkin()
 {
+	if (m_usedPostSkinning)
+	{
+		m_vertexAnimation.DisconnectPostSkinningModifier();
+		FinishPostSkinningJobs();
+		m_usedPostSkinning = false;
+	}
 	if (m_pModelSkin)
 	{
 		ReleaseSoftwareRenderMeshes();
@@ -273,6 +279,29 @@ void CAttachmentSKIN::ReleaseModelSkin()
 		g_pCharacterManager->UnregisterInstanceSkin(m_pModelSkin,this);
 		ReleaseRemapTablePair();
 		m_pModelSkin = 0;
+	}
+}
+
+VertexPostSkinningBindingPtr CAttachmentSKIN::BindPostSkinningModifier(IVertexPostSkinningModifier& modifier)
+{
+	if (!m_pModelSkin)
+		return {};
+	m_usedPostSkinning = true;
+	return m_vertexAnimation.BindPostSkinningModifier(modifier);
+}
+
+void CAttachmentSKIN::FinishPostSkinningJobs()
+{
+	if (!gEnv->pRenderer || !gEnv->pJobManager)
+		return;
+	const int frameId = gEnv->pRenderer->EF_GetSkinningPoolID();
+	// A modifier may have been disconnected before a rebind or destruction.
+	// Its last software mesh job still owns the old topology and tangents.
+	for (int offset = 0; offset < 3 && frameId >= offset; ++offset)
+	{
+		const auto& frame = m_arrSkinningRendererData[(frameId - offset) % 3];
+		if (frame.nFrameID == frameId - offset && frame.pSkinningData && frame.pSkinningData->pAsyncJobs)
+			gEnv->pJobManager->WaitForJob(*frame.pSkinningData->pAsyncJobs);
 	}
 }
 
@@ -338,7 +367,7 @@ _smart_ptr<IRenderMesh> CAttachmentSKIN::CreateVertexAnimationRenderMesh(uint lo
 {
 	m_pRenderMeshsSW[id] = NULL; // smart pointer release
 
-	if ((m_AttFlags & FLAGS_ATTACH_SW_SKINNING) == 0)
+	if (!ShouldSwSkin() && !m_vertexAnimation.HasPostSkinningModifier())
 		return _smart_ptr<IRenderMesh>(NULL);
 	if (m_pModelSkin == 0)
 		return _smart_ptr<IRenderMesh>(NULL);
@@ -442,9 +471,16 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 	int32 numLODs = m_pModelSkin->m_arrModelMeshes.size();
 	if (numLODs==0)
 		return;
+	const bool postSkinning = m_vertexAnimation.HasPostSkinningModifier();
 	int nDesiredRenderLOD = RendParams.lodValue.LodA();
 	if (nDesiredRenderLOD == -1)
 		nDesiredRenderLOD = RendParams.lodValue.LodB();
+	if (postSkinning)
+	{
+		// Modifier data is authored for the exact LOD0 topology.
+		nDesiredRenderLOD = 0;
+		m_pModelSkin->m_arrModelMeshes[0].m_stream.nFrameId = passInfo.GetMainFrameID();
+	}
 	if (nDesiredRenderLOD>=numLODs)
 	{
 		if (m_AttFlags&FLAGS_ATTACH_RENDER_ONLY_EXISTING_LOD)
@@ -565,10 +601,10 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 	bool bAllowGPUComputePreMorphs   = (cvar_gdMorphs   && (cvar_gdMorphs  ->GetIVal() == 2)) || (m_AttFlags & FLAGS_ATTACH_COMPUTE_SKINNING_PREMORPHS);
 	bool bAllowGPUComputeTagent      = (cvar_gdTangents && (cvar_gdTangents->GetIVal() == 2)) || (m_AttFlags & FLAGS_ATTACH_COMPUTE_SKINNING_TANGENTS);
 
-	bool bUseGPUComputeDeformation = (nRenderLOD == 0) && (cvar_gd && cvar_gd->GetIVal()) && bAllowGPUComputeDeformation;
+	bool bUseGPUComputeDeformation = !postSkinning && (nRenderLOD == 0) && (cvar_gd && cvar_gd->GetIVal()) && bAllowGPUComputeDeformation;
 	const bool useComputeMorphs = bUseGPUComputeDeformation && bAllowGPUComputePreMorphs
 		&& cvar_gdMorphs && cvar_gdMorphs->GetIVal() && Console::GetInst().ca_vaBlendEnable;
-	bool bUseCPUDeformation        = !bUseGPUComputeDeformation && (nRenderLOD == 0) && ShouldSwSkin() && (Console::GetInst().ca_vaEnable != 0);
+	bool bUseCPUDeformation        = !bUseGPUComputeDeformation && (nRenderLOD == 0) && (ShouldSwSkin() || postSkinning) && (Console::GetInst().ca_vaEnable != 0);
 
 	IF (!bUseCPUDeformation, 1) 
 		pObj->m_ObjFlags |= FOB_SKINNED;
@@ -805,6 +841,8 @@ void CAttachmentSKIN::TriggerMeshStreaming(uint32 nDesiredRenderLOD, const SRend
 		return;
 	if (m_AttFlags&FLAGS_ATTACH_HIDE_ATTACHMENT)
 		return;  //mesh not visible
+	if (m_vertexAnimation.HasPostSkinningModifier())
+		nDesiredRenderLOD = 0;
 	if(nDesiredRenderLOD>=numLODs)
 	{
 		if (m_AttFlags&FLAGS_ATTACH_RENDER_ONLY_EXISTING_LOD)

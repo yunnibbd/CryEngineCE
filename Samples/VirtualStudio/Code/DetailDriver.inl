@@ -1,22 +1,15 @@
-// Selectively use the post-skin stream for the slots that need arbitrary vertex motion.
-    static StudioMesh::Dispatch DetailEntry()
-    {
-        static auto entry=reinterpret_cast<StudioMesh::Dispatch>(GetProcAddress(GetModuleHandleW(L"CryAnimation.dll"),"StudioSurfaceV7"));
-        return entry;
-    }
+// Selectively connect the engine's post-skin stream to the application solver.
     void ClearDetails()
     {
-        if(auto entry=DetailEntry())
-            for(unsigned i=0;i<4*m_actors.size();++i)entry(StudioMesh::Version,i,nullptr,nullptr,nullptr,0,nullptr,nullptr);
+        for(auto& actor:m_actors)
+            for(auto& part:actor.parts) part=DetailPart();
     }
     void MeshStep(Actor& a,ICharacterInstance& ch,int who,float dt,bool reset)
     {
-        auto entry=DetailEntry();
         auto& data=m_link.data;
         auto& c=data.extra[who];
         const int flags=int(data.quality[who]);
         const int kit=int(data.outfit[who])%32;
-        if(!entry){if(flags&7)m_link.page->errors|=64;return;}
         if(reset)++a.epoch;
         // A fixed output sample can span several renderer ticks. Keep its
         // interval until the next sequence even when the first draw is skipped.
@@ -38,22 +31,26 @@
             auto& status=m_link.result(who).mesh[j];
             auto& state=a.parts[j];
             bool active=(flags&bits[j])!=0 && !(kit&&j==2) && !(j==3 && !a.precise);
-            if(!active && !state.va)continue;
-            auto* obj=ch.GetIAttachmentManager()->GetInterfaceByName(names[j]);
-            auto* at=obj?obj->GetIAttachmentSkin():nullptr;
-            if(!at || !at->GetISkin()){m_link.page->errors|=64;continue;}
-            auto* va=at->GetIVertexAnimation();
             if(!active)
             {
-                entry(StudioMesh::Version,slot,nullptr,nullptr,nullptr,0,nullptr,nullptr);
-                obj->SetFlags((obj->GetFlags()&~state.mask)|(state.original&state.mask));
+                if(!state.modifier) continue;
                 m_link.result(who).compute[j]={};
                 state=DetailPart();status=StudioMesh::Stats();continue;
             }
-            std::vector<unsigned char> bytes;
-            const char* path=at->GetISkin()->GetModelFilePath();
-            if(state.va!=va||state.source!=path)
+            auto* obj=ch.GetIAttachmentManager()->GetInterfaceByName(names[j]);
+            auto* at=obj?obj->GetIAttachmentSkin():nullptr;
+            if(!at || !at->GetISkin())
             {
+                state=DetailPart();
+                status.finite=-1;
+                m_link.page->errors|=64;
+                continue;
+            }
+            const char* path=at->GetISkin()->GetModelFilePath();
+            if(!state.modifier || !state.modifier->IsConnected() || state.attachment!=at || state.source!=path)
+            {
+                state=DetailPart();
+                std::vector<unsigned char> bytes;
                 string file=path;
                 file.replace(file.size()-5,5,".vsm");
                 auto* pak=gEnv->pCryPak;
@@ -67,15 +64,23 @@
                 }
                 pak->FClose(fp);
                 if(bytes.empty()){m_link.page->errors|=64;continue;}
-                if(!state.va)state.original=obj->GetFlags();
-                state.source=path;state.va=va;
-                obj->SetFlags((obj->GetFlags()&~state.mask)|FLAGS_ATTACH_SW_SKINNING);
+                auto modifier=std::make_unique<StudioMesh::SurfaceModifier>(slot);
+                if(!modifier->Initialize(*at,bytes.data(),unsigned(bytes.size())))
+                {
+                    CryLogAlways("[StudioMesh] cannot bind post-skin modifier: %s",path);
+                    status.finite=-1;
+                    m_link.page->errors|=64;
+                    continue;
+                }
+                state.source=path;
+                state.attachment=at;
+                state.modifier=std::move(modifier);
             }
             f.wind=Vec3(c.windX*6,c.windY*6,j==3?-9.81f*c.gravity:0);
             f.bounce=j==0?c.recovery:j==3?c.hairStiffness:c.clothStiffness;
             f.damping=j==3?c.hairDrag:c.damping;
             f.strength=clamp_tpl(data.reserved[0],0.f,2.f)*(j==0?c.tissue:j==3?c.hairGain:c.cloth);
-            if(!entry(StudioMesh::Version,slot,va,&f,bytes.empty()?nullptr:bytes.data(),unsigned(bytes.size()),&status,&m_link.result(who).compute[j])
+            if(!state.modifier->Submit(f,status,m_link.result(who).compute[j])
                   ||status.finite<=0)
             {
                 m_link.page->errors|=64;
