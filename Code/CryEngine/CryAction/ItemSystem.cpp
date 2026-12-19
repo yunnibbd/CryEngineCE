@@ -259,62 +259,55 @@ const char* CItemSystem::GetNextItemClass()
 //------------------------------------------------------------------------
 void CItemSystem::RegisterForCollection(EntityId itemId)
 {
-#if _DEBUG
 	IItem* pItem = GetItem(itemId);
-	CRY_ASSERT(pItem);
-
-	if (pItem)
+	if (!pItem || pItem->GetOwnerId())
 	{
-		CRY_ASSERT(!pItem->GetOwnerId());
+		UnregisterForCollection(itemId);
+		return;
 	}
-#endif
 
-	CTimeValue now = gEnv->pTimer->GetFrameStartTime();
+	m_collectionmap[itemId] = gEnv->pTimer->GetFrameStartTime();
 
-	TCollectionMap::iterator cit = m_collectionmap.find(itemId);
-	if (cit == m_collectionmap.end())
-		m_collectionmap.insert(TCollectionMap::value_type(itemId, now));
-	else
-		cit->second = now;
+	// PostSerialize may temporarily drop and reattach inventory items. The
+	// restored collection must not delete entities while the save is loading.
+	if (!gEnv->bServer || GetISystem()->IsSerializingFile() == 1)
+		return;
 
-	if (gEnv->bServer)
+	const ICVar* pItemLimit = gEnv->bMultiplayer ? m_pItemLimitMP : m_pItemLimitSP;
+	const int limit = pItemLimit ? pItemLimit->GetIVal() : 0;
+	if (limit <= 0 || m_collectionmap.size() <= size_t(limit))
+		return;
+
+	// The collection list is not the source of ownership information. Remove
+	// obsolete entries before selecting the oldest live, unowned item.
+	auto oldest = m_collectionmap.end();
+	for (auto it = m_collectionmap.begin(); it != m_collectionmap.end();)
 	{
-		int limit = 0;
-		const ICVar* pItemLimit = gEnv->bMultiplayer ? m_pItemLimitMP : m_pItemLimitSP;
-		if (pItemLimit)
-			limit = pItemLimit->GetIVal();
-
-		if (limit > 0)
+		IItem* pCandidate = GetItem(it->first);
+		if (!pCandidate || pCandidate->GetOwnerId())
 		{
-			int size = (int)m_collectionmap.size();
-			if (size > limit)
-			{
-				EntityId nItemId = 0;
-				for (TCollectionMap::const_iterator it = m_collectionmap.begin(); it != m_collectionmap.end(); ++it)
-				{
-					if (it->second < now)
-					{
-						now = it->second;
-						nItemId = it->first;
-					}
-				}
-#if defined(USE_CRY_ASSERT) || !defined(EXCLUDE_NORMAL_LOG)
-				if (IItem* pItem = GetItem(nItemId))
-				{
-					CRY_ASSERT(!pItem->GetOwnerId());
+			it = m_collectionmap.erase(it);
+			continue;
+		}
+		// OnDropped is still executing for itemId. Prefer evicting an older
+		// entry, including items dropped in the same simulation frame.
+		if (it->first != itemId && (oldest == m_collectionmap.end() || it->second < oldest->second))
+			oldest = it;
+		++it;
+	}
 
-					CryLogAlways("[game] Removing item %s due to i_lying_item_limit!", pItem->GetEntity()->GetName());
-					UnregisterForCollection(nItemId);
-					gEnv->pEntitySystem->RemoveEntity(nItemId);
-				}
-#else
-				if (GetItem(nItemId) != nullptr)
-				{
-					UnregisterForCollection(nItemId);
-					gEnv->pEntitySystem->RemoveEntity(nItemId);
-				}
+	if (m_collectionmap.size() > size_t(limit) && oldest != m_collectionmap.end())
+	{
+		const EntityId oldestId = oldest->first;
+		IItem* pOldestItem = GetItem(oldestId);
+		CRY_ASSERT(pOldestItem && !pOldestItem->GetOwnerId());
+		m_collectionmap.erase(oldest);
+		if (pOldestItem && !pOldestItem->GetOwnerId())
+		{
+#if defined(USE_CRY_ASSERT) || !defined(EXCLUDE_NORMAL_LOG)
+			CryLogAlways("[game] Removing item %s due to i_lying_item_limit!", pOldestItem->GetEntity()->GetName());
 #endif
-			}
+			gEnv->pEntitySystem->RemoveEntity(oldestId);
 		}
 	}
 }
@@ -392,6 +385,7 @@ void CItemSystem::Reset()
 {
 	if (GetISystem()->IsSerializingFile() == 1)
 	{
+		m_collectionmap.clear();
 		IEntitySystem* pEntitySystem = gEnv->pEntitySystem;
 		TItemMap::iterator it = m_items.begin();
 		TItemMap::iterator endIt = m_items.end();

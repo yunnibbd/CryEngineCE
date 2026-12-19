@@ -1156,6 +1156,11 @@ void CItem::PostSerialize()
 			RegisterAsUser();
 		}
 	}
+	else if (!GetOwnerId() && m_stats.dropped)
+	{
+		// The collection list is rebuilt from the restored dropped items.
+		m_pItemSystem->RegisterForCollection(GetEntityId());
+	}
 
 	ClearItemFlags(eIF_PostSerializeSelect);
 }
@@ -1231,6 +1236,11 @@ void CItem::SerializeLTL( TSerialize ser )
 //------------------------------------------------------------------------
 void CItem::SetOwnerId(EntityId ownerId)
 {
+	// Ownership can also be restored by serialization, mounting or corpse
+	// transfers, which do not necessarily execute the normal pickup callback.
+	if (ownerId && m_pItemSystem)
+		m_pItemSystem->UnregisterForCollection(GetEntityId());
+
 	if (m_owner.GetId() != ownerId)
 	{
 		if(ownerId)

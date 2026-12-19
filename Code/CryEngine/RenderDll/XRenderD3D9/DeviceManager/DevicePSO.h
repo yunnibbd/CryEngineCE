@@ -150,9 +150,16 @@ public:
 #endif
 
 	std::array<void*, eHWSC_Num>          m_pHwShaderInstances;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	bool UsesMaterialDescriptorSet() const { return m_usesMaterialDescriptorSet; }
+#endif
 
 #if defined(ENABLE_PROFILING_CODE)
 	ERenderPrimitiveType m_PrimitiveTypeForProfiling;
+#endif
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+protected:
+	bool m_usesMaterialDescriptorSet = true;
 #endif
 };
 

@@ -2510,24 +2510,26 @@ void CAttachmentManager::SAttachedCharacterCache::Insert(IAttachment* pAttachmen
 	case IAttachmentObject::eAttachment_Entity:
 	{
 		const EntityId entityId = static_cast<CEntityAttachment*>(pAttachmentObject)->GetEntityId();
-		
-		if (gEnv->pEntitySystem)
+		IEntity* pEntity = gEnv->pEntitySystem ? gEnv->pEntitySystem->GetEntity(entityId) : nullptr;
+		if (!pEntity || pEntity->IsGarbage())
+			break;
+
+		auto existing = m_entityAttachments.find(entityId);
+		if (existing != m_entityAttachments.end())
 		{
+			// Binding swaps install the destination before clearing the source.
+			// Transfer the cache entry and keep the entity's single listener pair
+			// alive until the new binding is cleared or the entity is removed.
+			QueueErase(existing->second.attachmentCRC);
+			existing->second = SEntityAttachment{ pAttachment, attachmentCRC };
+		}
+		else
+		{
+			m_entityAttachments.emplace(entityId, SEntityAttachment{ pAttachment, attachmentCRC });
 			gEnv->pEntitySystem->AddEntityEventListener(entityId, EEntityEvent::SlotChanged, this);
 			gEnv->pEntitySystem->AddEntityEventListener(entityId, EEntityEvent::Remove, this);
 		}
-
-		CRY_ASSERT(m_entityAttachments.end() == m_entityAttachments.find(entityId));
-		m_entityAttachments.emplace(entityId, SEntityAttachment{ pAttachment, attachmentCRC });
-
-		IEntity* pEntity = gEnv->pEntitySystem
-			? gEnv->pEntitySystem->GetEntity(entityId)
-			: nullptr;
-
-		if (pEntity && !pEntity->IsGarbage())
-		{
-			InsertEntityCharactersIntoCache(pEntity);
-		}
+		InsertEntityCharactersIntoCache(pEntity);
 	}
 	break;
 	}
@@ -2554,14 +2556,7 @@ void CAttachmentManager::SAttachedCharacterCache::Erase(IAttachment* pAttachment
 		if (it == m_entityAttachments.end() || it->second.pAttachment != pAttachment)
 			break;
 
-		if (gEnv->pEntitySystem)
-		{
-			gEnv->pEntitySystem->RemoveEntityEventListener(entityId, EEntityEvent::SlotChanged, this);
-			gEnv->pEntitySystem->RemoveEntityEventListener(entityId, EEntityEvent::Remove, this);
-		}
-
-		QueueErase(it->second.attachmentCRC);
-		m_entityAttachments.erase(it);
+		EraseEntityAttachment(entityId);
 	}
 	break;
 	}
@@ -2572,25 +2567,23 @@ void CAttachmentManager::SAttachedCharacterCache::ProcessChanges()
 	auto processCommand = [this](const SCommand& cmd) {
 		if (cmd.pChildInstance) // Insert command
 		{
+			const auto range = m_attachmentCRCToCharacterMap.equal_range(cmd.attachmentCRC);
+			if (std::find_if(range.first, range.second, [&](const auto& entry) { return entry.second == cmd.pChildInstance; }) != range.second)
+				return;
 			m_attachmentCRCToCharacterMap.emplace(cmd.attachmentCRC, cmd.pChildInstance);
-			m_charactersCache.push_back(cmd.pChildInstance);
+			if (std::find(m_charactersCache.begin(), m_charactersCache.end(), cmd.pChildInstance) == m_charactersCache.end())
+				m_charactersCache.push_back(cmd.pChildInstance);
 		}
 		else // Erase command
 		{
-			auto foundRange = m_attachmentCRCToCharacterMap.equal_range(cmd.attachmentCRC);
-			if (foundRange.first != foundRange.second)
+			const auto range = m_attachmentCRCToCharacterMap.equal_range(cmd.attachmentCRC);
+			for (auto it = range.first; it != range.second;)
 			{
-				for (auto itrPtrCharacter = m_charactersCache.begin(); itrPtrCharacter != m_charactersCache.end();)
-				{
-					using TKeyValuePair = decltype(m_attachmentCRCToCharacterMap)::value_type;
-					auto foundItrKvpair = std::find_if(foundRange.first, foundRange.second, [&](TKeyValuePair& kvpair) { return *itrPtrCharacter == kvpair.second; });
-					if (foundRange.second != foundItrKvpair)
-					{
-						itrPtrCharacter = m_charactersCache.erase(itrPtrCharacter);
-					}
-					else { ++itrPtrCharacter; }
-				}
-				m_attachmentCRCToCharacterMap.erase(foundRange.first, foundRange.second);
+				CCharInstance* pChild = it->second;
+				it = m_attachmentCRCToCharacterMap.erase(it);
+				if (std::none_of(m_attachmentCRCToCharacterMap.begin(), m_attachmentCRCToCharacterMap.end(),
+					[&](const auto& entry) { return entry.second == pChild; }))
+					stl::find_and_erase(m_charactersCache, pChild);
 			}
 		}
 	};
@@ -2673,22 +2666,25 @@ void CAttachmentManager::SAttachedCharacterCache::UpdateEntityCharactersInCache(
 	InsertEntityCharactersIntoCache(pEntity);
 }
 
+void CAttachmentManager::SAttachedCharacterCache::EraseEntityAttachment(EntityId entityId)
+{
+	const auto it = m_entityAttachments.find(entityId);
+	if (it == m_entityAttachments.end())
+		return;
+
+	QueueErase(it->second.attachmentCRC);
+	m_entityAttachments.erase(it);
+	if (gEnv->pEntitySystem)
+	{
+		gEnv->pEntitySystem->RemoveEntityEventListener(entityId, EEntityEvent::SlotChanged, this);
+		gEnv->pEntitySystem->RemoveEntityEventListener(entityId, EEntityEvent::Remove, this);
+	}
+}
+
 CAttachmentManager::SAttachedCharacterCache::~SAttachedCharacterCache()
 {
-	for (auto itrKvpair = m_entityAttachments.begin(); itrKvpair != m_entityAttachments.end();)
-	{
-		const EntityId entityId = itrKvpair->first;
-
-		if (gEnv->pEntitySystem)
-		{
-			gEnv->pEntitySystem->RemoveEntityEventListener(entityId, EEntityEvent::SlotChanged, this);
-			gEnv->pEntitySystem->RemoveEntityEventListener(entityId, EEntityEvent::Remove, this);
-		}
-
-		RemoveEntityCharactersFromCache(entityId);
-
-		itrKvpair = m_entityAttachments.erase(itrKvpair);
-	}
+	while (!m_entityAttachments.empty())
+		EraseEntityAttachment(m_entityAttachments.begin()->first);
 	
 	ProcessChanges();
 
@@ -2700,13 +2696,15 @@ CAttachmentManager::SAttachedCharacterCache::~SAttachedCharacterCache()
 void CAttachmentManager::SAttachedCharacterCache::OnEntityEvent(IEntity* pEntity, const SEntityEvent& event)
 {
 	CRY_ASSERT(pEntity);
+	if (m_entityAttachments.find(pEntity->GetId()) == m_entityAttachments.end())
+		return;
 	switch (event.event)
 	{
 	case EEntityEvent::SlotChanged:
 		UpdateEntityCharactersInCache(pEntity);
 		break;
 	case EEntityEvent::Remove:
-		RemoveEntityCharactersFromCache(pEntity->GetId());
+		EraseEntityAttachment(pEntity->GetId());
 		break;
 	}
 }

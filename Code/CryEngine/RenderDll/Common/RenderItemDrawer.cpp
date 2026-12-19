@@ -169,6 +169,17 @@ void DrawCompiledRenderItemsToCommandList(
 	}
 	#endif
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	if (CRendererCVars::CV_r_profiler == 3 && passContext.type != GraphicsPipelinePassType::resolve &&
+		passContext.stageID == eStage_ShadowMap && CShadowMapStage::IsDirectionalDepthPass(passContext.passID) &&
+		passContext.pRenderView->GetFrameId() % 120 == 0)
+	{
+		const auto& stats = commandList->EndProfilingSection();
+		CryLogAlways("[VulkanShadowBindings] frame %d %s reuse %d draws %d material-and-extra switches %d",
+			passContext.pRenderView->GetFrameId(), passContext.groupLabel.c_str(), CRendererCVars::CV_r_VkReuseShadowBindings,
+			stats.numDIPs, stats.numResourceSetSwitches);
+	}
+#endif
 	gcpRendD3D->AddRecordedProfilingStats(commandList->EndProfilingSection(), passContext.recordListId, true);
 #endif
 }

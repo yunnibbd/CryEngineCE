@@ -186,6 +186,7 @@ private:
 		void InsertEntityCharactersIntoCache(IEntity* pEntity);
 		void RemoveEntityCharactersFromCache(EntityId entityId);
 		void UpdateEntityCharactersInCache(IEntity* pEntity);
+		void EraseEntityAttachment(EntityId entityId);
 
 		struct SEntityAttachment
 		{

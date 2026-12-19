@@ -4,6 +4,7 @@
 #include "HUDMissionObjectiveSystem.h"
 
 #include <CryNetwork/ISerialize.h>
+#include <ILevelSystem.h>
 #include "Game.h"
 #include "HUDEventDispatcher.h"
 
@@ -317,21 +318,68 @@ CHUDMissionObjective* CHUDMissionObjectiveSystem::GetMissionObjectiveByEntityId(
 
 void CHUDMissionObjectiveSystem::Serialize(TSerialize ser)
 {
+	ILevelSystem* pLevelSystem = gEnv->pGameFramework ? gEnv->pGameFramework->GetILevelSystem() : nullptr;
+	ILevelInfo* pLevel = pLevelSystem ? pLevelSystem->GetCurrentLevel() : nullptr;
+	if (!m_bLoadedObjectives && pLevel)
+		LoadLevelObjectives(pLevel->GetPath());
+
 	uint32 iNumObjectives = m_currentMissionObjectives.size();
 	ser.Value("iNumObjectives", iNumObjectives);
 
-	if(ser.IsReading() && m_currentMissionObjectives.empty())
+	if (ser.IsWriting())
 	{
-		LoadLevelObjectives(g_pGame && g_pGame->GetIGameFramework() ? g_pGame->GetIGameFramework()->GetLevelName() : NULL);
+		for (CHUDMissionObjective& objective : m_currentMissionObjectives)
+		{
+			ser.BeginGroup("Obj");
+			ser.ValueWithDefault("m_id", objective.m_id, string());
+			objective.Serialize(ser);
+			ser.EndGroup();
+		}
+		return;
 	}
 
-	assert(iNumObjectives == m_currentMissionObjectives.size());
-	for(size_t i = 0; i < iNumObjectives; ++i)
+	// Save files may predate loading the HUD definitions or may be loaded
+	// against a revised level. Resolve the real level asset path before
+	// restoring state, and never use the serialized count as a vector index.
+	if (!m_bLoadedObjectives || (pLevel && iNumObjectives != m_currentMissionObjectives.size()))
+		LoadLevelObjectives(pLevel ? pLevel->GetPath() : nullptr, true);
+
+	for (CHUDMissionObjective& objective : m_currentMissionObjectives)
+	{
+		objective.m_eStatus = CHUDMissionObjective::DEACTIVATED;
+		objective.m_silent = false;
+		objective.m_lastTimeChanged = 0.f;
+		objective.ClearTrackedEntity();
+	}
+
+	const bool legacyCountsMatch = iNumObjectives == m_currentMissionObjectives.size();
+	uint32 unmatched = 0;
+	for (uint32 i = 0; i < iNumObjectives; ++i)
 	{
 		ser.BeginGroup("Obj");
-		m_currentMissionObjectives[i].Serialize(ser);
+		CHUDMissionObjective saved;
+		ser.ValueWithDefault("m_id", saved.m_id, string());
+		saved.Serialize(ser);
 		ser.EndGroup();
+
+		// Old saves stored only positional records. A different definition
+		// count cannot establish which objective a legacy record belongs to.
+		CHUDMissionObjective* pObjective = saved.m_id.empty()
+			? (legacyCountsMatch ? &m_currentMissionObjectives[i] : nullptr)
+			: GetMissionObjective(saved.m_id.c_str());
+		if (!pObjective)
+		{
+			++unmatched;
+			continue;
+		}
+		pObjective->m_eStatus = saved.m_eStatus;
+		pObjective->m_silent = saved.m_silent;
+		pObjective->m_secondary = saved.m_secondary;
+		pObjective->m_lastTimeChanged = saved.m_lastTimeChanged;
+		pObjective->SetTrackedEntity(saved.m_trackedEntity.c_str());
 	}
+	if (unmatched)
+		CryWarning(VALIDATOR_MODULE_GAME, VALIDATOR_WARNING, "Mission objectives: %u saved records could not be matched to %u current definitions.", unmatched, uint32(m_currentMissionObjectives.size()));
 }
 
 void CHUDMissionObjectiveSystem::PostSerialize()

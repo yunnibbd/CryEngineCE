@@ -14,11 +14,17 @@ namespace NCryVulkan
 
 		VkResult Init(const void* pShaderCode, size_t shaderCodeSize);
 		VkShaderModule GetVulkanShader() const { return m_shaderHandle; }
+#if CRY_PLATFORM_WINDOWS
+		bool UsesMaterialDescriptorSet() const { return m_usesMaterialDescriptorSet; }
+#endif
 		void SetDebugName(const char* szName) { /*TODO*/ }
 		const char* GetDebugName() { /*TODO*/ return ""; }
 
 	private:
 		VkShaderModule m_shaderHandle;
+#if CRY_PLATFORM_WINDOWS
+		bool m_usesMaterialDescriptorSet = true;
+#endif
 	};
 
 }

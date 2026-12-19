@@ -213,6 +213,7 @@ public:
 	static int CV_r_VkHardwareCopyQueue;
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 	static int CV_r_VkReuseRenderData;
+	static int CV_r_VkReuseShadowBindings;
 #endif
 	static int CV_r_FlushToGPU;
 	static int CV_r_EnableDebugLayer;

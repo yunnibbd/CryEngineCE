@@ -204,9 +204,9 @@ public:
 	void SetKnocksTargetInfo(const SFireModeParams* pParams);
 	virtual void CreateBulletTrail(const Vec3& hitPos);
 	
-	ILINE void BindToTracer(int8 tracerIdx) { m_boundToTracerIdx = tracerIdx; }
+	ILINE void BindToTracer(int tracerIdx) { m_boundToTracerIdx = tracerIdx; }
 	ILINE int  GetTracerIdx() const { return m_boundToTracerIdx; }
-	ILINE void BindToThreatTrailTracer(int8 tracerIdx) { m_threatTrailTracerIdx = tracerIdx; }
+	ILINE void BindToThreatTrailTracer(int tracerIdx) { m_threatTrailTracerIdx = tracerIdx; }
 	ILINE int  GetThreatTrailTracerIdx() const { return m_threatTrailTracerIdx; }
 
 	CWeapon *GetWeapon() const;
@@ -353,8 +353,8 @@ protected:
 	IPhysicalEntity *m_obstructObject;
 	int8			m_bullet_pierceability_modifier;
 	uint8			m_currentPhysProfile;
-	int8			m_boundToTracerIdx;  //Tracer manager supports only 96 traces at the moment, int8 is enough
-	int8			m_threatTrailTracerIdx;
+	int				m_boundToTracerIdx;
+	int				m_threatTrailTracerIdx;
 
 	bool			m_trailSoundEnable;
 	bool			m_bShouldHaveExploded;

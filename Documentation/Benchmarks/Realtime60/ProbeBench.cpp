@@ -4,6 +4,7 @@
 #include <CrySystem/ILog.h>
 #include <CrySystem/ITimer.h>
 #include <CrySystem/IConsole.h>
+#include <CrySystem/Profilers/ILegacyProfiler.h>
 #include <CryRenderer/IRenderer.h>
 #include <CryRenderer/PathTracingPreset.h>
 #include <Cry3DEngine/I3DEngine.h>
@@ -25,7 +26,7 @@
 #include <cstdio>
 #include <cstring>
 #include <atomic>
-class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,public ILogCallback,public ICaptureFrameListener
+class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,public ILogCallback,public ICaptureFrameListener,public ICryProfilerFrameListener
 {
     CRYINTERFACE_BEGIN()
     CRYINTERFACE_ADD(Cry::IEnginePlugin)
@@ -34,6 +35,9 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
     FILE* log=nullptr;
     int step=0; bool reference=false; int phase=0,run=0,frames=0,n=3,spp=32,finalSpp=128;
     double initial=0,base=0,last=0,freq=1,duration=5,shaderQuietSince=0;
+    double beforeSystem=0,afterSystem=0,finalizeCamera=0,beforeRender=0,afterRender=0;
+    ILegacyProfiler* cpuProfiler=nullptr;
+    int cpuProfileFrames=0;
     bool loaded=false,quit=false,raster=false;
     bool waitForShaderQueue=false,captureHybrid=false;
     bool complexActors=false,exerciseMorphs=false,exerciseParticles=false,fixturesReady=false;
@@ -503,15 +507,40 @@ public:
         env.pLog->AddCallback(this);
         EnableUpdate(EUpdateStep::BeforeSystem,true);EnableUpdate(EUpdateStep::BeforeFinalizeCamera,true);
         EnableUpdate(EUpdateStep::AfterRenderSubmit,true);
+        if(num("PT_SET",3)==18 || num("PT_SET",3)==20)
+        {
+            EnableUpdate(EUpdateStep::MainUpdate,true);
+            EnableUpdate(EUpdateStep::BeforeRender,true);
+            EnableUpdate(EUpdateStep::AfterRender,true);
+        }
+        if(num("PT_RASTER_DIAG",0)==8)
+        {
+            cpuProfiler=env.pSystem->GetLegacyProfilerInterface();
+            if(cpuProfiler)cpuProfiler->AddFrameListener(this);
+        }
         mark("plugin");return true;
     }
     ~CProbeBench()override{
+        if(cpuProfiler && gEnv && gEnv->pSystem && gEnv->pSystem->GetLegacyProfilerInterface()==cpuProfiler)
+            cpuProfiler->RemoveFrameListener(this);
         if(gEnv&&gEnv->pRenderer)endVideo();
         if(gEnv&&gEnv->pLog)gEnv->pLog->RemoveCallback(this);
         if(gEnv&&gEnv->pSystem)gEnv->pSystem->GetISystemEventDispatcher()->RemoveListener(this);
         if(log)fclose(log);
     }
     void OnWriteToConsole(const char* m,bool newline)override{}
+    void OnFrameEnd(TTime,ILegacyProfiler* profiler) override
+    {
+        if(!log || phase!=6 || (++cpuProfileFrames%15)!=0)return;
+        const double stamp=clockms()-initial;
+        for(auto* tracker:*profiler->GetActiveTrackers())
+        {
+            const auto* desc=tracker->pDescription;
+            if(tracker->threadId!=gEnv->mMainThreadId || !desc || tracker->totalValue.Latest()<.1f)continue;
+            fprintf(log,"cpu-section,%.5f,%d,%s,%.5f,%.5f,%d,%s\n",stamp,step,profiler->GetModuleName(tracker),
+                tracker->selfValue.Latest(),tracker->totalValue.Latest(),int(desc->isWaiting),desc->szEventname);
+        }
+    }
     void OnWriteToFile(const char* m,bool newline)override{
         if(!m)return;
         if(const char* offscreen=strstr(m,"[Bench] Vulkan offscreen"))
@@ -543,7 +572,10 @@ public:
         if(e==ESYSTEM_EVENT_LEVEL_LOAD_END){frames=0;shaderQuietSince=0;fixturesReady=false;lastMorphTargets=-1;lastMorphWeight=-1.f;loaded=true;next(0,"loaded");}
         if(e==ESYSTEM_EVENT_LEVEL_UNLOAD_START){loaded=false;emitters.clear();}
     }
-    void UpdateBeforeSystem()override{if(quit)gEnv->pSystem->Quit();else if(reload){reload=false;gEnv->pConsole->ExecuteString("map testlevel",false,true);}}
+    void UpdateBeforeSystem()override{beforeSystem=clockms();if(quit)gEnv->pSystem->Quit();else if(reload){reload=false;gEnv->pConsole->ExecuteString("map testlevel",false,true);}}
+    void MainUpdate(float)override{afterSystem=clockms();}
+    void UpdateBeforeRender()override{beforeRender=clockms();}
+    void UpdateAfterRender()override{afterRender=clockms();}
 
     int mode=5,choice=0,stamp=0,switches=0,reloads=0,endAt=6;
     bool reload=false;
@@ -661,18 +693,36 @@ public:
     bool characterPairedComparison() const
     {
         const int mode=num("PT_RASTER_DIAG",0);
-        return choice==20 && (mode==6 || mode==7);
+        return choice==20 && (mode==6 || mode==7 || (mode>=9 && mode<=12));
+    }
+    bool shadowPairedComparison() const
+    {
+        const int mode=num("PT_RASTER_DIAG",0);
+        return choice==20 && mode>=9 && mode<=12;
+    }
+    int shadowComparisonVariant() const
+    {
+        return num("PT_RASTER_DIAG",0)==10 ? 1-run : run;
+    }
+    void setShadowComparison()
+    {
+        const int variant=shadowComparisonVariant();
+        const int mode=num("PT_RASTER_DIAG",0);
+        set("r_VkReuseShadowBindings",mode==12?0:variant);
+        set("r_VkReuseTemporaryObjects",mode==11?0:variant);
     }
     void captureCharacterComparison(const char* label)
     {
         if(characterPairedComparison())
         {
-            char name[64];snprintf(name,sizeof(name),"%s-%s",label,run==0?"before":"after");
+            const int variant=shadowPairedComparison() ? shadowComparisonVariant() : run;
+            char name[64];snprintf(name,sizeof(name),"%s-%s",label,variant==0?"before":"after");
             capture(name);
         }
         else capture(label);
     }
     void UpdateBeforeFinalizeCamera()override{
+        finalizeCamera=clockms();
         if(!loaded)return;
         if(freezeComparison){gEnv->pSystem->SetViewCamera(frozenCamera);return;}
         if(!frames){
@@ -682,8 +732,15 @@ public:
             set("r_PathTracingLiveSamples",spp);set("r_PathTracingLiveStats",num("PT_BASE",1));set("r_PathTracing",0);
             set("ai_SystemUpdate",0);set("hud_hide",num("PT_HUD",0)?0:1);
             if(choice==20)set("t_Scale",0);
-            if(((choice==18 || choice==20) && num("PT_RASTER_DIAG",0)==3) || characterPairedComparison())
+            if(((choice==18 || choice==20) && num("PT_RASTER_DIAG",0)==3) || (characterPairedComparison() && !shadowPairedComparison()))
                 set("r_VkReuseRenderData",0);
+            if(shadowPairedComparison())
+                setShadowComparison();
+            if(choice==18 && num("PT_RASTER_DIAG",0)==11)
+            {
+                set("r_VkReuseShadowBindings",1);
+                set("r_VkReuseTemporaryObjects",0);
+            }
             if(getenv("PT_HYBRID"))set("r_PathTracingHybrid",num("PT_HYBRID",1));
             set("r_PathTracingWidth",num("PT_W",1920));set("r_PathTracingBounces",num("PT_BOUNCES",4));set("r_PathTracingExposure",0);
             set("r_PathTracingDenoise",num("PT_FILTER",1));set("r_PathTracingDenoiser",mode==7?0:1);
@@ -821,6 +878,15 @@ public:
                 now-initial,phase,p->GetWidth(),p->GetHeight(),now-last,times.fTimeProcessedRTScene*1000,
                 times.fTimeProcessedRT*1000,times.fWaitForMain*1000,read("r_GeomInstancing"),read("r_MultiThreadedDrawing"));
         }
+        if((choice==18 && phase==6)||(choice==20 && (phase==2 || phase==3)))
+        {
+            IRenderer::SRenderTimes times{};p->GetRenderTimes(times);
+            if(beforeSystem<=afterSystem && afterSystem<=finalizeCamera && finalizeCamera<=beforeRender && beforeRender<=afterRender && afterRender<=now)
+                fprintf(log,"main-timing,%.5f,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f\n",
+                    now-initial,phase,run,afterSystem-beforeSystem,finalizeCamera-afterSystem,beforeRender-finalizeCamera,
+                    afterRender-beforeRender,now-afterRender,times.fWaitForRender*1000,times.fWaitForGPU_MT*1000,
+                    times.fWaitForMain*1000,times.fWaitForGPU_RT*1000,times.fTimeProcessedRT*1000,times.fTimeProcessedRTScene*1000);
+        }
         last=now;++step;
         if((choice==3 || choice==8 || choice==9) && (phase==2 || phase==3) && step>=n && step<n+4){
             char file[512];sprintf(file,"%s/screenshot_p%d_%d_%d.png",getenv("PT_DIR")?getenv("PT_DIR"):"Z:/work/ce",num("PT_LIGHT",0)+run,phase,step);
@@ -859,6 +925,7 @@ public:
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
                     countVisibleHumans("static-start");
                     fprintf(log,"character-settings,%d,%d,%d,%d,%d,%d,%d\n",read("r_GeomInstancing"),read("e_Shadows"),read("r_ComputeSkinning"),read("r_PathTracingDynamic"),read("r_PathTracingWidth"),read("r_PathTracingLiveSamples"),read("r_VkReuseRenderData"));
+                    fprintf(log,"shadow-batch-setting,%d,%d\n",read("r_VkReuseShadowBindings"),read("r_VkReuseTemporaryObjects"));
                     next(2,"character-static");return;
                 }
                 if(choice==19)
@@ -878,7 +945,11 @@ public:
                 if(choice==6||choice==11||choice==18){
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
                     if(captureHybrid)capture("hybrid_ready");
-                    if(choice==18)countVisibleHumans("combat-start");
+                    if(choice==18)
+                    {
+                        countVisibleHumans("combat-start");
+                        fprintf(log,"shadow-batch-setting,%d,%d\n",read("r_VkReuseShadowBindings"),read("r_VkReuseTemporaryObjects"));
+                    }
                     set("t_Scale",1);set("ai_SystemUpdate",1);next(6,"measured");
                     if(choice==18)beginVideo();
                 }
@@ -906,6 +977,7 @@ public:
                 ++run;
                 set("r_PathTracing",0);
                 set("r_VkReuseRenderData",1);
+                if(shadowPairedComparison())setShadowComparison();
                 next(21,"character-restart");
                 return;
             }

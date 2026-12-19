@@ -19,6 +19,7 @@ History:
 #endif
 
 #include <CryEntitySystem/IEntityBasicTypes.h>
+#include <vector>
 
 enum
 {
@@ -70,7 +71,7 @@ private:
 
 class CTracerManager
 {
-	const static int kMaxNumTracers = 96;
+	const static int kInitialNumTracers = 96;
 	
 public:
 	CTracerManager();
@@ -121,9 +122,9 @@ public:
 
 private:
 
-	CTracer					m_tracerPool[kMaxNumTracers + 4];
+	std::vector<CTracer> m_tracerPool;
 
-	int16						m_numActiveTracers;
+	int m_numActiveTracers;
 };
 
 

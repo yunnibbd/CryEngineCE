@@ -85,6 +85,7 @@ int CRendererCVars::CV_r_VkHardwareComputeQueue;
 int CRendererCVars::CV_r_VkHardwareCopyQueue;
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 int CRendererCVars::CV_r_VkReuseRenderData;
+int CRendererCVars::CV_r_VkReuseShadowBindings;
 #endif
 int CRendererCVars::CV_r_ReprojectOnlyStaticObjects;
 int CRendererCVars::CV_r_FlushToGPU;
@@ -2891,6 +2892,8 @@ void CRendererCVars::InitCVars()
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 	REGISTER_CVAR3("r_VkReuseRenderData", CV_r_VkReuseRenderData, 1, VF_NULL,
 	               "Reuse immutable temporary character draw data and identical graphics descriptor bindings. Disable to compare performance.");
+	REGISTER_CVAR3("r_VkReuseShadowBindings", CV_r_VkReuseShadowBindings, 1, VF_NULL,
+	               "Reuse a valid material binding for directional depth shaders that do not declare material resources.");
 #endif
 	REGISTER_CVAR3("r_FlushToGPU", CV_r_FlushToGPU, 1, VF_NULL,
 	               "Configure gpu-work flushing behaviour"

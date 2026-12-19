@@ -1054,6 +1054,14 @@ void CCompiledRenderObject::DrawToCommandList(const SGraphicsPipelinePassContext
 	// Set states
 	commandInterface.SetPipelineState(pPso);
 	commandInterface.SetStencilRef(m_StencilRef);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// A directional depth shader without material declarations cannot read
+	// this set. Leave an already valid binding in place for that draw. Layout
+	// transitions and material-dependent shaders still bind as usual.
+	if (!(CRendererCVars::CV_r_VkReuseShadowBindings && passContext.stageID == eStage_ShadowMap &&
+		CShadowMapStage::IsDirectionalDepthPass(passContext.passID) && !pPso->UsesMaterialDescriptorSet() &&
+		commandInterface.HasValidResourceSet(EResourceLayoutSlot_PerMaterialRS)))
+#endif
 	commandInterface.SetResources(EResourceLayoutSlot_PerMaterialRS, m_materialResourceSet.get());
 	commandInterface.SetResources(EResourceLayoutSlot_PerDrawExtraRS, m_perDrawExtraResources.get());
 

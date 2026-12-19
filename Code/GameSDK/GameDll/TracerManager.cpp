@@ -315,7 +315,8 @@ void CTracer::SetLifeTime(float lifeTime)
 
 //------------------------------------------------------------------------
 CTracerManager::CTracerManager()
-: m_numActiveTracers(0)
+: m_tracerPool(kInitialNumTracers)
+, m_numActiveTracers(0)
 {
 }
 
@@ -339,37 +340,19 @@ int CTracerManager::EmitTracer(const STracerParams &params, const EntityId bulle
 		}
 	}
 
-	int idx = 0;
-
-	if(m_numActiveTracers < kMaxNumTracers)
+	// Overlapping shots may exceed the original pool during normal combat.
+	// Keep active tracer indices stable, grow the storage, and create actual
+	// render entities only for the slots that are in use.
+	if (size_t(m_numActiveTracers) == m_tracerPool.size())
 	{
-		//Add to end of array
-		idx = m_numActiveTracers;
-		m_tracerPool[idx].CreateEntity();
-		m_tracerPool[idx].Reset(params.position, params.destination);
-		m_numActiveTracers++;
-	}
-	else
-	{
-		//Find the oldest existing tracer and remove
-		assert(!"Too many tracers in existence! Removing oldest");
-
-		float oldest = 0.0f;
-
-		for(int i = 0; i < kMaxNumTracers; i++)
-		{
-			CryPrefetch(&m_tracerPool[i+4]);
-			if(m_tracerPool[i].m_age > oldest)
-			{
-				oldest = m_tracerPool[i].m_age;
-				idx = i;
-			}
-		}
-
-		m_tracerPool[idx].Reset(params.position, params.destination);
+		m_tracerPool.resize(m_tracerPool.size() + kInitialNumTracers);
+		CryLogAlways("[TracerPool] grew to %u slots for %d active tracers", uint32(m_tracerPool.size()), m_numActiveTracers + 1);
 	}
 
+	const int idx = m_numActiveTracers++;
 	CTracer& tracer = m_tracerPool[idx];
+	tracer.CreateEntity();
+	tracer.Reset(params.position, params.destination);
 
 	tracer.m_boundToBulletId = bulletId;
 	tracer.m_tracerFlags = kTracerFlag_active;
@@ -423,7 +406,7 @@ int CTracerManager::EmitTracer(const STracerParams &params, const EntityId bulle
 //------------------------------------------------------------------------
 void CTracerManager::OnBoundProjectileDestroyed( const int tracerIdx, const EntityId projectileId, const Vec3& newEndTracerPosition )
 {
-	bool validTracerIdx = (tracerIdx >= 0) && (tracerIdx < kMaxNumTracers);
+	bool validTracerIdx = (tracerIdx >= 0) && (tracerIdx < m_numActiveTracers);
 
 	if (validTracerIdx)
 	{
@@ -441,7 +424,7 @@ void CTracerManager::OnBoundProjectileDestroyed( const int tracerIdx, const Enti
 //------------------------------------------------------------------------
 void CTracerManager::Update(float frameTime)
 {
-	CryPrefetch(m_tracerPool);
+	CryPrefetch(m_tracerPool.data());
 
 	const CCamera& viewCamera = gEnv->pSystem->GetViewCamera();
 	const Vec3 cameraPosition = viewCamera.GetPosition();
@@ -453,7 +436,8 @@ void CTracerManager::Update(float frameTime)
 	{
 		int nextTracerIndex = i + 1;
 		CTracer& tracer = m_tracerPool[i];
-		CryPrefetch(&m_tracerPool[nextTracerIndex]);
+		if (nextTracerIndex < kNumActiveTracers)
+			CryPrefetch(&m_tracerPool[nextTracerIndex]);
 		
 		//Update
 		const bool stillMoving = tracer.Update(frameTime, cameraPosition, viewCameraFovScale);
@@ -516,7 +500,8 @@ void CTracerManager::Update(float frameTime)
 	{
 		int nextIndex = i - 1;
 		CTracer& tracer = m_tracerPool[i];
-		CryPrefetch(&m_tracerPool[nextIndex]);
+		if (nextIndex >= 0)
+			CryPrefetch(&m_tracerPool[nextIndex]);
 		
 		if(!(tracer.m_tracerFlags & kTracerFlag_active))
 		{
@@ -529,11 +514,9 @@ void CTracerManager::Update(float frameTime)
 
 			//Switch the inactive tracer so it's at the end of the array;
 			const int lastTracer = numActiveTracers - 1;
-			static CTracer temp;
-			temp = tracer;			
 			numActiveTracers = lastTracer;
-			tracer = m_tracerPool[lastTracer];
-			m_tracerPool[lastTracer] = temp;
+			if (i != lastTracer)
+				std::swap(tracer, m_tracerPool[lastTracer]);
 
 			//Re-bind index to the corresponding bullet
 			if (tracer.m_boundToBulletId)
@@ -563,10 +546,8 @@ void CTracerManager::Update(float frameTime)
 //------------------------------------------------------------------------
 void CTracerManager::Reset()
 {
-	for(int i = 0; i < kMaxNumTracers; i++)
-	{
-		m_tracerPool[i].DeleteEntity();
-	}
+	for (CTracer& tracer : m_tracerPool)
+		tracer.DeleteEntity();
 
 	m_numActiveTracers = 0;	
 }
@@ -578,9 +559,11 @@ void CTracerManager::ClearCurrentActiveTracers()
 	for(int i = 0; i < kNumActiveTracers; i++)
 	{
 		CTracer& tracer = m_tracerPool[i];
-		CryPrefetch(&m_tracerPool[i+4]);
+		if (i + 4 < kNumActiveTracers)
+			CryPrefetch(&m_tracerPool[i + 4]);
 
 		tracer.m_tracerFlags &= ~kTracerFlag_active;
+		tracer.m_boundToBulletId = 0;
 
 		if (IEntity *pEntity=gEnv->pEntitySystem->GetEntity(tracer.m_entityId))
 		{
@@ -596,11 +579,7 @@ void CTracerManager::ClearCurrentActiveTracers()
 void CTracerManager::GetMemoryStatistics(ICrySizer * s)
 {
 	SIZER_SUBCOMPONENT_NAME(s, "TracerManager");
-	//s->Add(*this);
-	//s->AddObject(m_tracerPool);
-
-	for (int16 i=0; i<m_numActiveTracers; i++)
-		m_tracerPool[i].GetMemoryStatistics(s);
+	s->AddContainer(m_tracerPool);
 }
 
 

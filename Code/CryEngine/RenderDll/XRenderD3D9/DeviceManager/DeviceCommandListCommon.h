@@ -135,6 +135,12 @@ public:
 	void SetPipelineState(const CDeviceGraphicsPSO* devicePSO);
 	void SetResourceLayout(const CDeviceResourceLayout* resourceLayout);
 	void SetResources(uint32 bindSlot, const CDeviceResourceSet* pResources);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	bool HasValidResourceSet(uint32 bindSlot) const
+	{
+		return m_graphicsState.validResourceBindings[bindSlot] && m_graphicsState.pResourceSets[bindSlot].cachedValue != nullptr;
+	}
+#endif
 	void InvalidateResourceBindings();
 	void SetInlineConstantBuffer(uint32 bindSlot, const CConstantBuffer* pBuffer, EConstantBufferShaderSlot shaderSlot, EHWShaderClass shaderClass);
 	void SetInlineConstantBuffer(uint32 bindSlot, const CConstantBuffer* pBuffer, EConstantBufferShaderSlot shaderSlot, ::EShaderStage shaderStages);
