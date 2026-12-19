@@ -27,4 +27,10 @@ struct ContactTelemetry
     float beforeMM=0,afterMM=0,correctionMM=0;
 };
 static_assert(sizeof(ContactTelemetry)==52,"Contact telemetry layout");
+struct JointContactTelemetry
+{
+    unsigned version=1,seq=0,proxies=0,pairs=0,before=0,after=0;
+    float beforeMM=0,afterMM=0,rotationDeg=0,errorBefore=0,errorAfter=0;
+};
+static_assert(sizeof(JointContactTelemetry)==44,"Articulated contact feedback layout");
 }

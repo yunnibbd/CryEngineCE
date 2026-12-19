@@ -1,5 +1,6 @@
 #pragma once
 
+#include <CryAnimation/TriangleSelfCollision.h>
 #include <map>
 
 namespace StudioMesh
@@ -19,7 +20,141 @@ class ImportedSurfaceContacts
         std::vector<Contacts::Face> faces;
         Contacts::TriangleSurface surface;
         std::vector<unsigned> vertices;
+        std::vector<uint32> weld;
+        std::vector<Contacts::Face> selfFaces;
+        Contacts::TriangleSelfCollision self;
         unsigned role=0;
+
+        Points Compact(const Points& positions) const
+        {
+            Points result(vertices.size());
+            for(unsigned i=0;i<vertices.size();++i)result[i]=positions[vertices[i]];
+            return result;
+        }
+
+        template<class Vertex> void PrepareSelf(const std::vector<Vertex>& rest)
+        {
+            weld.resize(vertices.size());selfFaces.clear();
+            // Keep exact source indices and also identify split UV/hard-edge
+            // vertices from the bind mesh. Opposite shell sides stay distinct.
+            std::map<std::array<int32,3>,std::vector<uint32>> locations;
+            std::vector<uint32> local(rest.size(),~0u);
+            Points bind(vertices.size());
+            for(unsigned i=0;i<vertices.size();++i)
+            {
+                const auto& v=rest[vertices[i]];
+                bind[i]=v.p;local[vertices[i]]=i;weld[i]=i;
+                const std::array<int32,3> cell={int32(lroundf(v.p.x*1.e5f)),int32(lroundf(v.p.y*1.e5f)),int32(lroundf(v.p.z*1.e5f))};
+                auto& entries=locations[cell];
+                for(uint32 other:entries)
+                {
+                    if((bind[other]-v.p).GetLengthSquared()<1.e-10f && rest[vertices[other]].n.Dot(v.n)>.1f)
+                    {weld[i]=weld[other];break;}
+                }
+                entries.push_back(i);
+            }
+            for(const auto& f:faces)selfFaces.push_back({local[f[0]],local[f[1]],local[f[2]]});
+            self.SetTopology(bind,selfFaces,weld);
+        }
+
+        void ParticleMass(std::vector<float>& mass) const
+        {
+            // An authored shared vertex is pinned on all of its seam copies.
+            for(unsigned i=0;i<vertices.size();++i)
+                mass[vertices[weld[i]]]=min(mass[vertices[weld[i]]],mass[vertices[i]]);
+            for(unsigned i=0;i<vertices.size();++i)mass[vertices[i]]=mass[vertices[weld[i]]];
+        }
+
+        Contacts::SelfCollisionStats SolveSelf(Points& positions,const std::vector<float>& mass,
+            const Points* previous,float clearance,float displacement,unsigned passes)
+        {
+            Points local=Compact(positions),history;
+            std::vector<float> weights(vertices.size());
+            for(unsigned i=0;i<vertices.size();++i)weights[i]=mass[vertices[i]];
+            // Scrubbing a long distance in the timeline is a discontinuity.
+            // Regular consecutive poses use continuous vertex/face and edge/edge tests.
+            if(previous && previous->size()==positions.size() && !vertices.empty())
+            {
+                history=Compact(*previous);
+                const Vec3 common=local[0]-history[0];
+                for(unsigned i=0;i<local.size();++i)
+                    if((local[i]-history[i]-common).GetLengthSquared()>.0225f){history.clear();break;}
+            }
+            Contacts::SelfCollisionSettings settings;
+            settings.clearance=clearance;settings.maxCorrection=displacement;settings.passes=passes;
+            settings.maxEdgeStretch=role==1?1.28f:1.5f;
+            auto result=self.Apply(local,weights,settings,history.empty()?nullptr:&history,ContactBatches());
+            if(passes)for(unsigned i=0;i<vertices.size();++i)positions[vertices[i]]=local[i];
+            return result;
+        }
+
+        unsigned CrossCount(const Points& positions,const std::vector<Layer*>& colliders) const
+        {
+            unsigned count=0;
+            for(const auto* source:colliders)
+                count+=Contacts::Repair::CountCrossings(source->surface,positions,faces,{},true,ContactBatches());
+            return count;
+        }
+
+        Contacts::SelfCollisionMeasure SelfMeasure(const Points& positions)
+        {
+            return self.Measure(Compact(positions),ContactBatches());
+        }
+
+        float CrossDepth(const Points& points,const std::vector<Layer*>& colliders,
+                         const std::vector<float>& mass,float gap,float search) const
+        {
+            std::vector<float> depth(vertices.size(),0.f);
+            ContactBatches()(vertices.size(),[&](size_t begin,size_t end)
+            {
+                for(size_t i=begin;i<end;++i)
+                {
+                    const unsigned v=vertices[i];
+                    if(mass[v]<=0.f)continue;
+                    for(const auto* source:colliders)
+                    {
+                        Contacts::Contact hit;
+                        if(!source->surface.Closest(points[v],search,hit))continue;
+                        const bool inside=source->role==1 && (points[v]-hit.point).Dot(hit.normal)<0.f;
+                        depth[i]=max(depth[i],gap+(inside?hit.distance:-hit.distance));
+                    }
+                }
+            });
+            return depth.empty()?0.f:*std::max_element(depth.begin(),depth.end());
+        }
+
+        // A surface's self-contact iteration may try to push a sleeve into
+        // the body. Keep its correction on the incident side of every nearby
+        // inner surface, while preserving shared UV-seam translations.
+        void RestrictAgainst(Points& points,const Points& source,const std::vector<Layer*>& colliders,
+                             const std::vector<float>& mass,float gap) const
+        {
+            Points delta(vertices.size(),Vec3(ZERO));
+            ContactBatches()(vertices.size(),[&](size_t begin,size_t end)
+            {
+                for(size_t i=begin;i<end;++i)
+                {
+                    const unsigned v=vertices[i];
+                    if(weld[i]!=i || mass[v]<=0.f)continue;
+                    Vec3 move=points[v]-source[v];
+                    if(move.GetLengthSquared()<1.e-14f)continue;
+                    for(const auto* collider:colliders)
+                    {
+                        Contacts::Contact hit;
+                        if(!collider->surface.Closest(source[v],move.GetLength()+gap,hit))continue;
+                        Vec3 normal=hit.normal;
+                        if(collider->role!=1 && (source[v]-hit.point).Dot(normal)<0.f)normal=-normal;
+                        const float old=(source[v]-hit.point).Dot(normal);
+                        const float required=min(gap,old);
+                        const float depth=required-old-move.Dot(normal);
+                        if(depth>0.f)move+=normal*depth;
+                    }
+                    delta[i]=move;
+                }
+            });
+            for(unsigned i=0;i<vertices.size();++i)
+                points[vertices[i]]=source[vertices[i]]+delta[weld[i]];
+        }
     };
     std::vector<unsigned> m_roles;
     std::map<unsigned,Layer> m_layers;
@@ -64,8 +199,8 @@ public:
         layer.chunks.push_back(std::move(chunk));
     }
 
-    template<class Material>
-    bool Prepare(const std::vector<Material>& materials,unsigned vertices)
+    template<class Material,class Vertex>
+    bool Prepare(const std::vector<Material>& materials,const std::vector<Vertex>& rest)
     {
         std::vector<unsigned char> visible(materials.size());
         for(unsigned i=0;i<materials.size();++i)visible[i]=materials[i].show>.5f;
@@ -83,12 +218,13 @@ public:
                 if(layer.role!=1 && !visible[chunk.slot])continue;
                 layer.faces.insert(layer.faces.end(),chunk.faces.begin(),chunk.faces.end());
             }
-            layer.surface.SetTopology(vertices,layer.faces);
+            layer.surface.SetTopology(unsigned(rest.size()),layer.faces);
             layer.vertices.clear();
             for(const auto& f:layer.faces)
                 for(unsigned v:f)layer.vertices.push_back(v);
             std::sort(layer.vertices.begin(),layer.vertices.end());
             layer.vertices.erase(std::unique(layer.vertices.begin(),layer.vertices.end()),layer.vertices.end());
+            if(layer.role!=5)layer.PrepareSelf(rest);
         }
         return true;
     }
@@ -96,7 +232,7 @@ public:
     template<class Vertex,class Material>
     void Apply(std::vector<Vertex>& deformed,const std::vector<Vertex>& rest,
                const std::vector<Material>& materials,unsigned seq,float clearance,
-               bool enabled,bool reset,bool auditOnly,ContactTelemetry* feedback)
+               bool enabled,bool reset,bool auditOnly,bool preview,ContactTelemetry* feedback)
     {
         if(feedback)for(unsigned i=0;i<4;++i)feedback[i]={};
         if(!enabled || m_layers.empty())
@@ -104,7 +240,7 @@ public:
             m_previous.clear();
             return;
         }
-        reset |= Prepare(materials,unsigned(deformed.size()));
+        reset |= Prepare(materials,rest);
         if(reset)m_previous.clear();
         Points positions(deformed.size());
         for(unsigned i=0;i<positions.size();++i)positions[i]=deformed[i].p;
@@ -118,81 +254,168 @@ public:
             auto& layer=kv.second;
             if(layer.faces.empty())continue;
             const unsigned role=layer.role;
-            if(role!=1)
+            const unsigned slot=role==1?0:role==5?3:role==2?2:1;
+            ContactTelemetry scratch;
+            auto& report=feedback?feedback[slot]:scratch;
+            report.seq=seq;
+            float hairTop=-1.e6f;
+            if(role==5)for(unsigned i:layer.vertices)hairTop=max(hairTop,rest[i].p.z);
+            std::fill(mass.begin(),mass.end(),0.f);
+            AABB bounds(AABB::RESET);
+            for(unsigned i:layer.vertices)
             {
-                float hairTop=-1.e6f;
-                if(role==5)
-                    for(unsigned i:layer.vertices)hairTop=max(hairTop,rest[i].p.z);
-                std::fill(mass.begin(),mass.end(),0.f);
-                AABB bounds(AABB::RESET);
-                for(unsigned i:layer.vertices)
-                {
-                    bounds.Add(positions[i]);
-                    if(fixed[i])continue;
-                    mass[i]=role==5?clamp_tpl((hairTop-.055f-rest[i].p.z)/.065f,0.f,1.f):1.f;
-                }
-                std::vector<Contacts::Face> movable;
-                movable.reserve(layer.faces.size());
-                for(const auto& f:layer.faces)
-                    if(mass[f[0]]+mass[f[1]]+mass[f[2]]>0.f)movable.push_back(f);
-                const unsigned slot=role==5?3:role==2?2:1;
-                ContactTelemetry scratch;
-                auto& report=feedback?feedback[slot]:scratch;
-                report.seq=seq;
-                ContactTelemetry layerReport;
-                const Points beforeLayer=positions;
+                bounds.Add(positions[i]);
+                if(fixed[i])continue;
+                mass[i]=role==5?clamp_tpl((hairTop-.055f-rest[i].p.z)/.065f,0.f,1.f):1.f;
+            }
+            if(role!=5)layer.ParticleMass(mass);
+            const Points beforeLayer=positions;
+            const float gap=.00015f+.00045f*clearance;
+            const Points* previous=continuous?&m_previous:nullptr;
+            if(role==1)
+            {
+                const auto stats=layer.SolveSelf(positions,mass,previous,gap*.35f,.018f,auditOnly?0:preview?1:3);
+                report.selfBefore=stats.before.crossings;report.selfAfter=stats.after.crossings;
+                report.points=stats.before.nearContacts;report.swept=stats.before.sweptContacts;
+                report.beforeMM=stats.before.depth*1000.f;report.afterMM=stats.after.depth*1000.f;
+                report.correctionMM=stats.maxCorrection*1000.f;
+            }
+            else
+            {
+                const bool fabric=role!=5;
+                const float maximum=fabric?.045f:.030f;
                 std::vector<Layer*> tested;
-                for(size_t i=0;i<colliders.size();++i)
+                ContactTelemetry layerReport;
+                for(unsigned i=0;i<colliders.size();++i)
                 {
-                    auto& collider=*colliders[i];
                     const unsigned mask=1u<<min(unsigned(i),31u);
                     layerReport.expected|=mask;
-                    // Even a disjoint source is a successfully checked same-pose collider.
                     layerReport.resolved|=mask;
-                    Contacts::RepairSettings settings;
-                    settings.clearance=.00015f+.00045f*clearance;
-                    settings.searchRadius=role==5?.013f:.011f;
-                    settings.maxCorrection=role==5?.018f:.012f;
-                    settings.outward=collider.role==1;
-                    settings.sharedIndices=true;
-                    settings.passes=auditOnly?0:1;
-                    if(auditOnly)settings.maxCorrection=0.f;
-                    if(!collider.surface.Overlaps(bounds,settings.searchRadius+settings.maxCorrection))continue;
-                    const auto result=Contacts::Repair::Apply(collider.surface,positions,movable,{},mass,
-                        settings,continuous?&m_previous:nullptr,ContactBatches());
-                    AddContactTelemetry(layerReport,result);
-                    tested.push_back(&collider);
+                    if(colliders[i]->surface.Overlaps(bounds,maximum+.045f))tested.push_back(colliders[i]);
                 }
-                if(tested.size()>1)
+                std::vector<Contacts::Face> movable;
+                for(const auto& f:layer.faces)
+                    if(mass[f[0]]+mass[f[1]]+mass[f[2]]>0.f)movable.push_back(f);
+                std::vector<uint32> particles;
+                if(fabric)
                 {
-                    unsigned before=0,after=0;
-                    layerReport.correctionMM=0.f;
+                    particles.resize(positions.size());std::iota(particles.begin(),particles.end(),0u);
+                    for(unsigned i=0;i<layer.vertices.size();++i)particles[layer.vertices[i]]=layer.vertices[layer.weld[i]];
+                }
+                const unsigned crossBefore=layer.CrossCount(beforeLayer,tested);
+                const float depthBefore=layer.CrossDepth(beforeLayer,tested,mass,gap,.045f);
+                unsigned selfBefore=0,bestSelf=0,bestCross=crossBefore;
+                float selfDepth=0.f;
+                Points best=beforeLayer;
+                bool selfStarted=false;
+                if(fabric)
+                {
+                    if(auditOnly)
+                    {
+                        const auto stats=layer.SolveSelf(positions,mass,previous,gap,.028f,0);
+                        selfBefore=bestSelf=stats.before.crossings;selfDepth=stats.before.depth;
+                        layerReport.points+=stats.before.nearContacts;layerReport.swept+=stats.before.sweptContacts;
+                    }
+                    else
+                    {
+                        const auto measure=layer.SelfMeasure(positions);
+                        selfBefore=bestSelf=measure.crossings;selfDepth=measure.depth;
+                    }
+                }
+                auto clampDisplacement=[&]()
+                {
                     for(unsigned v:layer.vertices)
                     {
                         Vec3 delta=positions[v]-beforeLayer[v];
-                        delta.ClampLength(role==5?.025f:.020f);
+                        delta.ClampLength(maximum);
                         positions[v]=beforeLayer[v]+delta;
-                        layerReport.correctionMM=max(layerReport.correctionMM,1000.f*delta.GetLength());
                     }
+                };
+                auto accept=[&](bool allowEqual)
+                {
+                    clampDisplacement();
+                    const unsigned cross=layer.CrossCount(positions,tested);
+                    const unsigned own=fabric?layer.SelfMeasure(positions).crossings:0;
+                    if(cross>bestCross || (selfStarted && (own>selfBefore || (cross==bestCross && own>bestSelf))) ||
+                       (!allowEqual && cross==bestCross && own==bestSelf))return false;
+                    bestCross=cross;bestSelf=own;best=positions;
+                    return true;
+                };
+                auto crossPass=[&](bool deep)
+                {
                     for(auto* collider:tested)
                     {
-                        before+=Contacts::Repair::CountCrossings(collider->surface,beforeLayer,movable,{},true,ContactBatches());
-                        after+=Contacts::Repair::CountCrossings(collider->surface,positions,movable,{},true,ContactBatches());
+                        Contacts::RepairSettings settings;
+                        settings.clearance=gap;
+                        settings.searchRadius=deep?(collider->role==1?.045f:.026f):(fabric?.011f:.013f);
+                        settings.maxCorrection=deep?(fabric?.032f:.022f):(fabric?.012f:.018f);
+                        settings.outward=collider->role==1;settings.sharedIndices=true;
+                        settings.passes=deep&&!preview?2:1;
+                        if(auditOnly){settings.passes=0;settings.maxCorrection=0.f;}
+                        const auto result=Contacts::Repair::Apply(collider->surface,positions,movable,{},mass,
+                            settings,deep?nullptr:previous,ContactBatches(),fabric?&particles:nullptr);
+                        layerReport.points+=result.pointContacts;layerReport.swept+=result.sweptContacts;
                     }
-                    // Preserve the previous pose if satisfying one layer has
-                    // produced more actual crossings against all earlier layers.
-                    if(after>before)
+                };
+                auto acceptScaled=[&](const Points& from,bool allowEqual)
+                {
+                    if(accept(allowEqual))return true;
+                    const Points projected=positions;
+                    for(float scale:{.5f,.25f,.125f})
                     {
-                        positions=beforeLayer;
-                        after=before;
-                        layerReport.afterMM=layerReport.beforeMM;
-                        layerReport.correctionMM=0.f;
+                        if(preview && scale<.5f)break;
+                        for(unsigned v:layer.vertices)positions[v]=from[v]+(projected[v]-from[v])*scale;
+                        if(accept(false))return true;
                     }
-                    layerReport.crossingsBefore=before;
-                    layerReport.crossingsAfter=after;
+                    positions=projected;
+                    return false;
+                };
+                auto selfPass=[&](const Points* history,unsigned passes)
+                {
+                    const Points source=positions;
+                    const auto result=layer.SolveSelf(positions,mass,history,gap,.028f,passes);
+                    layerReport.points+=result.before.nearContacts;layerReport.swept+=result.before.sweptContacts;
+                    layer.RestrictAgainst(positions,source,tested,mass,gap);
+                    return acceptScaled(source,true);
+                };
+                if(!auditOnly)
+                {
+                    // Establish the existing body / garment contact result as
+                    // the starting point of the self-collision stage. A cross
+                    // projection may fold the cloth; its new internal contacts
+                    // must be included in (and repaired by) the self pass.
+                    crossPass(false);
+                    acceptScaled(beforeLayer,true);
+                    positions=best;
+                    selfStarted=true;
+                    if(fabric)
+                    {
+                        const auto measure=layer.SelfMeasure(positions);
+                        selfBefore=bestSelf=measure.crossings;selfDepth=measure.depth;
+                        selfPass(previous,preview?1:4);positions=best;
+                    }
+                    // A shallow one-sided projection cannot reach a garment
+                    // buried several centimetres in another surface. Try a
+                    // larger bounded projection only while such contacts remain.
+                    if(bestCross && (depthBefore>.009f || bestCross*2>crossBefore))
+                    {
+                        const Points source=positions;
+                        crossPass(true);
+                        if(!acceptScaled(source,false) && fabric)selfPass(nullptr,preview?1:3);
+                        positions=best;
+                    }
                 }
+                else crossPass(false);
+                layerReport.crossingsBefore=crossBefore;layerReport.crossingsAfter=bestCross;
+                layerReport.selfBefore=selfBefore;layerReport.selfAfter=bestSelf;
+                layerReport.beforeMM=1000.f*max(depthBefore,selfDepth);
+                const float finalSelfDepth=fabric?layer.SelfMeasure(positions).depth:0.f;
+                layerReport.afterMM=1000.f*max(finalSelfDepth,layer.CrossDepth(positions,tested,mass,gap,.045f));
+                for(unsigned v:layer.vertices)layerReport.correctionMM=max(layerReport.correctionMM,
+                    1000.f*(positions[v]-beforeLayer[v]).GetLength());
                 report.expected|=layerReport.expected;report.resolved|=layerReport.resolved;
                 report.crossingsBefore+=layerReport.crossingsBefore;report.crossingsAfter+=layerReport.crossingsAfter;
+                report.selfBefore+=layerReport.selfBefore;report.selfAfter+=layerReport.selfAfter;
                 report.points+=layerReport.points;report.swept+=layerReport.swept;
                 report.beforeMM=max(report.beforeMM,layerReport.beforeMM);
                 report.afterMM=max(report.afterMM,layerReport.afterMM);
@@ -212,7 +435,6 @@ public:
             for(const auto& kv:m_layers)
             {
                 const auto& layer=kv.second;
-                if(layer.role==1)continue;
                 for(const auto& f:layer.faces)
                 {
                     if(positions[f[0]]==initial[f[0]] && positions[f[1]]==initial[f[1]] &&

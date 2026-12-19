@@ -96,10 +96,11 @@ inline bool SegmentCrossesTriangle(const Vec3& from, const Vec3& to, const Vec3&
 	return true;
 }
 
-// Continuous vertex/triangle contact with linearly moving vertices. The
-// oriented plane equation is a cubic. Isolate every crossing between its
-// extrema, including a vertex that enters and exits within one step.
-inline bool SweptVertexTriangle(const Vec3 (&from)[4], const Vec3 (&to)[4], Contact& hit)
+// The coplanarity equation of four linearly moving points is a cubic.
+// Visit its sign-changing roots in time order. The callback may accept a
+// root and terminate the search, or reject it and continue to the next one.
+template<class Callback>
+inline bool VisitMovingCoplanarity(const Vec3 (&from)[4], const Vec3 (&to)[4], Callback&& callback)
 {
 	const Vec3 a = from[1] - from[0], b = from[2] - from[0], c = from[3] - from[0];
 	const Vec3 p = to[1] - to[0] - a, q = to[2] - to[0] - b, r = to[3] - to[0] - c;
@@ -144,18 +145,30 @@ inline bool SweptVertexTriangle(const Vec3 (&from)[4], const Vec3 (&to)[4], Cont
 			else
 				high = middle;
 		}
-		const float time = float((low + high) * .5);
+		if (callback(float((low + high) * .5), sign > 0.))
+			return true;
+	}
+	return false;
+}
+
+// Continuous vertex/triangle contact, including a vertex that enters and
+// exits within one step.
+inline bool SweptVertexTriangle(const Vec3 (&from)[4], const Vec3 (&to)[4], Contact& hit)
+{
+	const Vec3 a = from[1] - from[0], b = from[2] - from[0], c = from[3] - from[0];
+	const Vec3 p = to[1] - to[0] - a, q = to[2] - to[0] - b, r = to[3] - to[0] - c;
+	return VisitMovingCoplanarity(from, to, [&](float time, bool positive)
+	{
 		const Vec3 u = a + p * time, v = b + q * time, w = c + r * time;
 		Vec3 normal;
 		if (!TriangleNormal(Vec3(ZERO), u, v, normal) ||
 			!InsideTriangle(w, Vec3(ZERO), u, v, normal))
-			continue;
+			return false;
 		hit.point = from[3] + (to[3] - from[3]) * time;
-		hit.normal = sign > 0. ? normal : -normal;
+		hit.normal = positive ? normal : -normal;
 		hit.time = time;
 		return true;
-	}
-	return false;
+	});
 }
 
 // Owns a snapshot of the collider, so no renderer stream or resource lock
@@ -221,6 +234,28 @@ public:
 	bool IsReady() const { return !m_nodes.empty(); }
 	bool HasHistory() const { return m_previous.size() == m_points.size() && !m_previous.empty(); }
 	const std::vector<Vec3>& Points() const { return m_points; }
+	const std::vector<Face>& Faces() const { return m_faces; }
+
+	// Unique pairs for surface self-contact; both sides use the same
+	// refitted geometry. The narrow phase owns topology exclusions.
+	template<class Callback>
+	void VisitSelfCandidates(uint32 face, float padding, bool swept, Callback&& callback) const
+	{
+		if (!IsReady() || face >= m_faces.size() || !m_faceBounds[face].valid)
+			return;
+		const auto& geometry = m_faceBounds[face];
+		AABB box = swept ? geometry.swept : geometry.bounds;
+		box.min -= Vec3(padding);
+		box.max += Vec3(padding);
+		VisitBounds(0, box, swept, [&](uint32 other)
+		{
+			if (other <= face || !m_faceBounds[other].valid)
+				return;
+			const auto& candidate = m_faceBounds[other];
+			if (Overlaps(box, swept ? candidate.swept : candidate.bounds))
+				callback(other);
+		});
+	}
 	bool Overlaps(const AABB& bounds, float padding) const
 	{
 		return IsReady() && Overlaps(m_nodes[0].bounds, AABB(bounds.min-Vec3(padding), bounds.max+Vec3(padding)));

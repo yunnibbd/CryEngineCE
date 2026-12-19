@@ -371,6 +371,12 @@ class Runtime:
         return {key:dict(zip(keys,struct.unpack_from('<10I3f',self.memory,base+52*i),strict=True))
                 for i,key in enumerate(('body','top','pants','hair'))}
 
+    def joint_contacts(self,actor):
+        """Joint proxy feedback, with stable offsets for the existing result data."""
+        base=SPLIT+(1208+208)*((SPLIT-160-292)//1868)+44*self.actors.index(actor)
+        keys='version seq proxies pairs before after before_mm after_mm rotation_deg error_before error_after'.split()
+        return dict(zip(keys,struct.unpack_from('<6I5f',self.memory,base),strict=True))
+
     def status(self):
         seq,ack,tick,err,shot,fps,*pos = struct.unpack_from('<5if24f',self.memory)
         version,serial,mode=struct.unpack_from('<3I',self.memory,2*SPLIT-12)

@@ -8,6 +8,8 @@ Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、�
 
 人物、不同衣层与头发支持按实际蒙皮表面检测和修正穿插。物理页显示同帧碰撞源和修正前后的数量，固定质量模式提供实际发片与发束内部线段检查。详见 [表面碰撞接口与验证](../../Documentation/VirtualStudio_SurfaceContacts.md)。
 
+导入人物可使用 CryAnimation 的全身骨架接触约束、完整的外部服装三角面自碰撞，以及极端姿态的跨层修正。详见 [关节及导入服装碰撞](../../Documentation/VirtualStudio_ArticulatedContacts.md)。
+
 ## Windows V9
 
 - [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内静帧渲染。默认按硬件光追、GPU 软件追踪、CPU 的顺序尝试，也可指定 GPU 软件追踪或 CPU。进度栏显示实际设备与采样数。点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。参见 [Win64 构建与验证](../../Documentation/PathTracing_Compute.md)。

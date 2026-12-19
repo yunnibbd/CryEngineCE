@@ -1347,15 +1347,20 @@ class Studio(Workshop,StageUI):
                 item=detail['body']
                 values=[f"实时蒙皮 {item['us']/1000:.2f} ms    {int(item['vertices']):,} 顶点    {int(item['written'])} 个可见批次",
                         f"接触修正 {int(item['contacts']):,} / {int(item['pairs']):,}    锚点最大残差 {item['after']:.2f} mm"]
+            joints=self.runtime.joint_contacts(self.active)
+            if joints['version']==1 and joints['proxies']:
+                values.append(f"关节自碰撞 {joints['before']} → {joints['after']}   "
+                              f"余量 {joints['after_mm']:.2f} mm   最大修正 {joints['rotation_deg']:.1f}°")
             surface_contacts=self.runtime.contacts(self.active)
-            for name,label in (('top','衣层'),('pants','裤装'),('hair','头发')):
+            for name,label in (('body','身体'),('top','衣层'),('pants','裤装'),('hair','头发')):
                 c=surface_contacts[name]
                 if c['version']==2 and c['expected']:
                     values.append(f"{label}穿插 {c['crossings_before']:,} → {c['crossings_after']:,}   "
                                   f"残差 {c['after_mm']:.2f} mm   "
                                   f"同帧碰撞面 {c['resolved'].bit_count()}/{c['expected'].bit_count()}")
-                    if name=='hair' and (c['self_before'] or c['self_after']):
-                        values.append(f"发束内部段接触 {c['self_before']:,} → {c['self_after']:,}")
+                if c['version']==2 and (c['self_before'] or c['self_after']):
+                    subject='发束内部段接触' if name=='hair' else f'{label}自碰撞'
+                    values.append(f"{subject} {c['self_before']:,} → {c['self_after']:,}")
             self.live_physics.config(text='\n'.join(values))
         if self.atelier:self.film_tick(status)
         if self.pending_shot and status['shot']==self.pending_shot and not self.testing:

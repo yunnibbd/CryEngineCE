@@ -236,6 +236,8 @@ def packet(key,p,view,config=None):
     if not key:return struct.pack('<32sIII',b'',0,0,0)
     info,_,_,_,ids=rig_info(key)
     prepare_collision_roles(key)
+    from joint_contacts import prepare_joint_contacts
+    prepare_joint_contacts(key)
     groups,frame,morph,_=p.get('_cached',((),None,None,None))
     if 'bones' not in groups:frame=solve(key,p,view,config)
     if 'expression' not in groups:morph=expressions(info,p,config)

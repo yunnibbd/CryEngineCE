@@ -3,6 +3,8 @@
 #ifdef CRY_TESTING
 #include <CryAnimation/DeformedSurfaceCollision.h>
 #include <CryAnimation/StrandSegmentCollision.h>
+#include <CryAnimation/TriangleSelfCollision.h>
+#include <CryAnimation/ArticulatedSelfCollision.h>
 #include <CrySystem/Testing/CryTest.h>
 
 CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
@@ -117,6 +119,119 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 		const auto result=Repair::Apply(surface,ribbon,{},{},{1.f,1.f},settings,nullptr,SerialBatches(),&particles);
 		CRY_TEST_ASSERT(result.depthAfter<.00001f);
 		CRY_TEST_ASSERT((ribbon[1]-ribbon[0]-width).GetLengthSquared()<1.e-12f);
+	}
+
+	CRY_TEST(ConcaveGarmentSelfContact)
+	{
+		// Separate panels may intersect even when no vertex is inside the
+		// other panel. Both triangles and all their edges are considered.
+		const std::vector<Vec3> rest={Vec3(-.02f,-.02f,0),Vec3(.02f,-.02f,0),Vec3(0,.02f,0),
+			Vec3(-.04f,0,.018f),Vec3(.04f,0,.018f),Vec3(0,0,.044f)};
+		std::vector<Vec3> points=rest;
+		for(uint32 i=3;i<6;++i)points[i].z-=.026f;
+		const auto input=points;
+		TriangleSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(rest,{Face{0,1,2},Face{3,4,5}}));
+		SelfCollisionSettings settings;
+		settings.clearance=.001f;settings.maxCorrection=.035f;settings.passes=6;settings.maxEdgeStretch=2.f;
+		const auto stats=solver.Apply(points,{0.f,0.f,0.f,1.f,1.f,1.f},settings);
+		CRY_TEST_CHECK_EQUAL(stats.before.crossings,1u);
+		CRY_TEST_CHECK_EQUAL(stats.after.crossings,0u);
+		for(uint32 i=0;i<3;++i)CRY_TEST_ASSERT(points[i]==input[i]);
+		CRY_TEST_ASSERT(stats.maxCorrection<=settings.maxCorrection+1.e-6f);
+		CRY_TEST_ASSERT(solver.Measure(points).crossings==0u);
+	}
+
+	CRY_TEST(SelfContactWeldedSeam)
+	{
+		const std::vector<Vec3> rest={Vec3(0,0,0),Vec3(.1f,0,0),Vec3(0,.1f,0),
+			Vec3(0,0,0),Vec3(.02f,.02f,-.02f),Vec3(.02f,.04f,.02f)};
+		TriangleSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(rest,{Face{0,1,2},Face{3,4,5}}));
+		CRY_TEST_CHECK_EQUAL(solver.Measure(rest).crossings,1u);
+		CRY_TEST_ASSERT(solver.SetTopology(rest,{Face{0,1,2},Face{3,4,5}},{0,1,2,0,4,5}));
+		CRY_TEST_CHECK_EQUAL(solver.Measure(rest).crossings,0u);
+	}
+
+	CRY_TEST(ContinuousSelfContact)
+	{
+		const std::vector<Vec3> rest={Vec3(-.04f,-.04f,0),Vec3(.04f,-.04f,0),Vec3(0,.04f,0),
+			Vec3(-.006f,-.006f,.010f),Vec3(.006f,-.006f,.010f),Vec3(0,.006f,.010f)};
+		std::vector<Vec3> points=rest;
+		for(uint32 i=3;i<6;++i)points[i].z=-.010f;
+		TriangleSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(rest,{Face{0,1,2},Face{3,4,5}}));
+		SelfCollisionSettings settings;
+		settings.clearance=.001f;settings.maxCorrection=.025f;settings.passes=2;
+		const auto stats=solver.Apply(points,{0.f,0.f,0.f,1.f,1.f,1.f},settings,&rest);
+		CRY_TEST_ASSERT(stats.before.sweptContacts>0);
+		CRY_TEST_CHECK_EQUAL(stats.after.crossings,0u);
+		// A point starting 10 mm below the plane needs 11 mm to regain
+		// its incident side and the 1 mm contact clearance.
+		CRY_TEST_ASSERT(stats.maxCorrection>=.0109f);
+		for(uint32 i=0;i<3;++i)CRY_TEST_ASSERT(points[i]==rest[i]);
+		for(uint32 i=3;i<6;++i)CRY_TEST_ASSERT(points[i].z>=.0009f);
+		auto fastStart=rest;
+		for(uint32 i=3;i<6;++i){fastStart[i].z=.10f;points[i].z=-.10f;}
+		CRY_TEST_ASSERT(solver.SetTopology(fastStart,{Face{0,1,2},Face{3,4,5}}));
+		settings.maxCorrection=.12f;
+		const auto fast=solver.Apply(points,{0.f,0.f,0.f,1.f,1.f,1.f},settings,&fastStart);
+		CRY_TEST_ASSERT(fast.before.sweptContacts>0 && fast.maxCorrection>=.1009f);
+		CRY_TEST_CHECK_EQUAL(fast.after.crossings,0u);
+		const auto parallel=ClosestSegmentPair(Vec3(0,0,0),Vec3(1,0,0),Vec3(.2f,.1f,0),Vec3(.8f,.1f,0));
+		CRY_TEST_CHECK_CLOSE((parallel.first-parallel.second).GetLength(),.1f,1.e-6f);
+	}
+
+	CRY_TEST(ContinuousSelfEdgeCrossing)
+	{
+		// None of the vertices is inside the opposing triangle at impact.
+		// The two long panel edges pass one another during the step.
+		const std::vector<Vec3> rest={Vec3(-.04f,-.004f,0),Vec3(.04f,-.004f,0),Vec3(-.04f,.004f,0),
+			Vec3(-.004f,-.04f,.01f),Vec3(-.004f,.04f,.01f),Vec3(.004f,-.04f,.01f)};
+		auto points=rest;
+		for(uint32 i=3;i<6;++i)points[i].z=-.01f;
+		TriangleSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(rest,{Face{0,1,2},Face{3,4,5}}));
+		SelfCollisionSettings settings;
+		settings.clearance=.0005f;settings.maxCorrection=.025f;settings.passes=2;
+		const auto stats=solver.Apply(points,{0.f,0.f,0.f,1.f,1.f,1.f},settings,&rest);
+		CRY_TEST_ASSERT(stats.before.sweptContacts>0);
+		CRY_TEST_ASSERT(stats.maxCorrection>0.f);
+		CRY_TEST_CHECK_EQUAL(stats.after.crossings,0u);
+	}
+
+	CRY_TEST(ArticulatedCapsulesAndLockedJoint)
+	{
+		const std::vector<int32> parents={-1,0,1,0,3};
+		const std::vector<QuatT> bind={QuatT(Quat(IDENTITY),Vec3(ZERO)),
+			QuatT(Quat(IDENTITY),Vec3(-.1f,0,0)),QuatT(Quat(IDENTITY),Vec3(-.1f,.28f,0)),
+			QuatT(Quat(IDENTITY),Vec3(.1f,0,0)),QuatT(Quat(IDENTITY),Vec3(.1f,.28f,0))};
+		const std::vector<JointCapsule> capsules={{1,Vec3(0,.025f,0),Vec3(0,.255f,0),.04f},
+			{3,Vec3(0,.025f,0),Vec3(0,.255f,0),.04f}};
+		ArticulatedSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetRig(parents,bind,capsules));
+		auto pose=bind;
+		pose[1].q=Quat::CreateRotationZ(-.64f);pose[3].q=Quat::CreateRotationZ(.64f);
+		pose[2]=pose[1]*QuatT(Quat(IDENTITY),Vec3(0,.28f,0));
+		pose[4]=pose[3]*QuatT(Quat(IDENTITY),Vec3(0,.28f,0));
+		const auto input=pose;
+		std::vector<JointContactLimit> limits(5);
+		limits[1]={1.f,.95f};
+		const auto stats=solver.Apply(pose,limits);
+		CRY_TEST_CHECK_EQUAL(stats.before.count,1u);
+		CRY_TEST_ASSERT(stats.after.error<stats.before.error*.05);
+		CRY_TEST_ASSERT(stats.maxAngle<=limits[1].maxAngle+1.e-5f);
+		CRY_TEST_ASSERT((pose[0].t-input[0].t).GetLengthSquared()<1.e-12f);
+		CRY_TEST_ASSERT((pose[4].t-input[4].t).GetLengthSquared()<1.e-12f);
+		CRY_TEST_CHECK_CLOSE((pose[2].t-pose[1].t).GetLength(),.28f,1.e-5f);
+		CRY_TEST_CHECK_CLOSE(pose[3].q.w,input[3].q.w,1.e-6f);
+		pose=input;
+		limits[1].hingeAxis=Vec3(0,0,1);limits[1].minHinge=0.f;limits[1].maxHinge=.15f;
+		const auto hinge=solver.Apply(pose,limits);
+		const Quat change=pose[1].q*input[1].q.GetInverted();
+		CRY_TEST_ASSERT(fabsf(change.v.x)<1.e-6f && fabsf(change.v.y)<1.e-6f && change.v.z>=-1.e-6f);
+		CRY_TEST_ASSERT(hinge.maxAngle<=.1501f);
+		CRY_TEST_ASSERT(!solver.SetRig({-1,2,1,0,3},bind,capsules));
 	}
 }
 #endif

@@ -39,6 +39,7 @@
         std::vector<_smart_ptr<IMaterial>> materials;
         std::vector<Parameters::SkinMaterial> dyes;
         StudioMesh::ImportedSurfaceContacts surfaceContacts;
+        StudioMesh::ImportedJointContacts jointContacts;
         float contactReset=-1.f;
         unsigned triangles=0,sample=0;
         EntityId fill=0;
@@ -89,6 +90,7 @@
             }
             pages.resize(h[4]);
             surfaceContacts.Read(*fs,actor.key,h[7]);
+            jointContacts.Read(*fs,actor.key,h[5]);
             shaped.resize(h[1]);
             deformed.resize(h[1]);
             for(unsigned i=0;i<h[4];i++)
@@ -214,7 +216,8 @@
         }
 
         bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,
-                    Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,float reset,bool auditOnly)
+                    const Parameters::Rig& rig,Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,
+                    StudioMesh::JointContactTelemetry* jointFeedback,float reset,bool auditOnly,bool preview)
         {
             auto start=gEnv->pTimer->GetAsyncTime();
             for(size_t i=0;i<materials.size();i++)
@@ -233,10 +236,16 @@
             const float* driver=actor.profile.channels;
             for(const auto& d:correctives)
                 shaped[unsigned(d.vertex)]+=d.d*driver[unsigned(d.shape)];
+            // Articulation is corrected before evaluating all skin weights and
+            // authored fabric patches, so clothing follows the same skeleton.
+            auto bones=actor.bones;
+            StudioMesh::JointContactTelemetry jointResult;
+            if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,sample+1,auditOnly);
+            if(jointFeedback)*jointFeedback=jointResult;
             for(auto& w:weights)
             {
                 unsigned v=unsigned(w.vertex);
-                auto& b=actor.bones[unsigned(w.joint)];
+                auto& b=bones[unsigned(w.joint)];
                 deformed[v].p+=b.Apply(shaped[v])*w.value;
                 deformed[v].n+=b.Rotate(rest[v].n)*w.value;
             }
@@ -293,7 +302,7 @@
             // Inspect and repair the actual skinned surfaces after the
             // authored patches, corrective morphs and per-region offsets.
             surfaceContacts.Apply(deformed,rest,dyes,sample+1,controls.clearance,
-                controls.collisions>.5f,contactReset!=reset,auditOnly,contactFeedback);
+                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback);
             contactReset=reset;
             for(size_t i=0;i<deformed.size();++i)
             {
@@ -347,7 +356,7 @@
             }
             for(int j=0;j<32;j++)
             {
-                const auto& bone=actor.bones[actor.controls[j]];
+                const auto& bone=bones[actor.controls[j]];
                 if(j<22)
                 {
                     Vec3 pt=entity.GetWorldTM().TransformPoint(Vec3(bone.point[0],bone.point[1],bone.point[2]))-center;
@@ -420,12 +429,15 @@
             if(enabled)lamp->SetPos(entity->GetWorldTM().TransformPoint(Vec3(-.44f,-.97f,1.64f)));
         }
         auto* contacts=m_link.contact(i);
+        auto* joints=m_link.jointContact(i);
         if(p.visible<.5f)
         {
             m_live[i].surfaceContacts.ResetHistory();
             if(contacts)for(int j=0;j<4;++j)contacts[j]={};
+            if(joints)*joints={};
             return true;
         }
-        return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.result(i),m_center,
-            contacts,m_link.data.reserved[1],m_contactAuditOnly);
+        return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
+            contacts,joints,m_link.data.reserved[1],m_contactAuditOnly,
+            (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed);
     }

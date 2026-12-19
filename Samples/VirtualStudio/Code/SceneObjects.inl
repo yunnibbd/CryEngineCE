@@ -144,6 +144,7 @@
         a=Actor();
         m_link.result(int(i))=Link::Result();
         if(auto* contact=m_link.contact(int(i)))for(int j=0;j<4;++j)contact[j]={};
+        if(auto* joints=m_link.jointContact(int(i)))*joints={};
     }
     bool CreateActor(int i)
     {

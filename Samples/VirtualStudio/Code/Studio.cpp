@@ -31,6 +31,7 @@
 #include "StudioLink.h"
 #include "StudioVertex.inl"
 #include "StudioLiveContacts.inl"
+#include "StudioJointContacts.inl"
 
 namespace Studio
 {
