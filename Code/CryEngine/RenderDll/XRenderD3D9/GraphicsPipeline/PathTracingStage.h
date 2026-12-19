@@ -6,6 +6,9 @@
 #if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
 #include <CryRenderer/IRealtimePathTracer.h>
 #endif
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN >= 11
+#include <future>
+#endif
 
 class CRenderView;
 class CTexture;
@@ -13,12 +16,14 @@ class CCamera;
 struct SRendItem;
 struct SLivePathState;
 struct SLivePathBuild;
+struct SRetiredPathProducer;
 
 // Owned by one standard graphics pipeline. All stage methods except the
 // registration and invalidation hooks run on the render thread.
 class CPathTracingStage
 {
 public:
+    ~CPathTracingStage();
     static void RegisterCVars();
     static void InvalidateLevel();
     static CryPathTracing::PreviewStatus QueryPreview();
@@ -40,6 +45,11 @@ private:
     CTexture* ExecuteLive(CRenderView&, const CCamera&, uint32 width, uint32 height, bool submitOnly);
 #if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
     CryPathTracing::LivePathFactory m_liveFactory;
+#endif
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN >= 11
+    bool CollectRetiredProducer(bool wait);
+    std::shared_ptr<SRetiredPathProducer> m_retiredProducer;
+    std::future<double> m_retirementTask;
 #endif
     std::shared_ptr<SLivePathBuild> m_build;
     std::shared_ptr<SLivePathState> m_live;

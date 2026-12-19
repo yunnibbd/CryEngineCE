@@ -652,7 +652,9 @@ bool WriteDeformation(const SLivePathState::Binding& binding,const DeformationRe
     const int tangentStride=data.tangentStride;
     const bool qtangent=data.tangents && data.tangentStream==VSF_QTANGENTS && tangentStride>=sizeof(SPipQTangents);
     const bool tangent=data.tangents && data.tangentStream==VSF_TANGENTS && tangentStride>=sizeof(SPipTangents);
-    bool valid = true, needsNormals = false;
+    bool needsNormals = false;
+    std::vector<uint32> fallbackVertices;
+    if (!computed && !qtangent && !tangent) fallbackVertices.reserve(binding.vertices.size());
     for (size_t i=0; i<binding.vertices.size(); ++i)
     {
         const uint32 v = binding.vertices[i];
@@ -668,23 +670,29 @@ bool WriteDeformation(const SLivePathState::Binding& binding,const DeformationRe
             // tangent recomputation can refine it after morphs.
             n = computed[v].tangent ^ computed[v].bitangent;
             if (computed[v].qtangent.w<0) n=-n;
+            if (!p.IsValid() || !uv.IsValid()) return false;
         }
         else
         {
             if (!Decode(data.format, data.points+size_t(v)*data.stride, data.stride,p,uv))
-            { valid = false; break; }
+                return false;
             if (qtangent)
                 n = reinterpret_cast<const SPipQTangents*>(data.tangents+size_t(v)*tangentStride)->GetN();
             else if (tangent)
                 n = reinterpret_cast<const SPipTangents*>(data.tangents+size_t(v)*tangentStride)->GetN();
         }
-        if (!p.IsValid() || !uv.IsValid()) {valid=false;break;}
         if (!n.IsValid()) n=Vec3(ZERO);
-        needsNormals |= n.GetLengthSquared()<1.e-12f;
+        const float lengthSquared=n.GetLengthSquared();
+        needsNormals |= lengthSquared<1.e-12f;
+        if (lengthSquared>std::numeric_limits<float>::epsilon())
+            n*=crymath::rsqrt(lengthSquared);
+        else fallbackVertices.push_back(uint32(i));
         out[4+2*i] = {p.x,p.y,p.z,uv.x};
         out[5+2*i] = {n.x,n.y,n.z,uv.y};
     }
-    if (!valid) return false;
+    // Valid tangent normals have already been normalized while the vertex
+    // was hot. Only vertices that need the original fallback take another pass.
+    if (fallbackVertices.empty()) return true;
     // Even on backends with no generated tangent stream, use the current
     // triangles; never rotate the stale bind normal for a deformed surface.
     std::vector<Vec3> normals(needsNormals ? binding.vertices.size() : 0,Vec3(ZERO));
@@ -695,11 +703,10 @@ bool WriteDeformation(const SLivePathState::Binding& binding,const DeformationRe
         const Vec3 n = (point(b)-point(a)) ^ (point(c)-point(a));
         normals[a]+=n; normals[b]+=n; normals[c]+=n;
     }
-    for (size_t i=0;i<binding.vertices.size();++i)
+    for (uint32 i : fallbackVertices)
     {
         auto& v=out[5+2*i];
-        const Vec3 fallback=needsNormals ? normals[i].GetNormalizedSafe(Vec3(0,0,1)) : Vec3(0,0,1);
-        const Vec3 n = Vec3(v.x,v.y,v.z).GetNormalizedSafe(fallback);
+        const Vec3 n=needsNormals ? normals[i].GetNormalizedSafe(Vec3(0,0,1)) : Vec3(0,0,1);
         v.x=n.x; v.y=n.y; v.z=n.z;
     }
     return true;
@@ -1688,6 +1695,61 @@ struct SLivePathBuild
     }
 };
 
+#ifdef CRY_LIVE_SHARED_FILM
+// Only Vulkan producer resources leave the render thread. The lease and the
+// compositor's handles outlive both the GPU's last copy and session destruction.
+struct SRetiredPathProducer
+{
+    std::unique_ptr<CSharedPathFilm> film;
+    std::unique_ptr<CryPathTracing::IRealtimePathTracer> session;
+
+    ~SRetiredPathProducer()
+    {
+        if (film) film->Drain();
+    }
+};
+
+bool CPathTracingStage::CollectRetiredProducer(bool wait)
+{
+    if (m_retirementTask.valid())
+    {
+        if (!wait && m_retirementTask.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
+            return false;
+        const double released=m_retirementTask.get();
+        if (ptStats) CryLogAlways("[PathTracingLive] Background producer release %.3f ms",released);
+    }
+    if (!m_retiredProducer) return true;
+    if (wait)
+    {
+        m_retiredProducer.reset();
+        return true;
+    }
+    if (!m_retiredProducer->film->TryDrain()) return false;
+
+    try
+    {
+        m_retirementTask=std::async(std::launch::async,[producer=std::move(m_retiredProducer)]() mutable
+        {
+            const auto start=std::chrono::steady_clock::now();
+            producer.reset();
+            return SLivePathBuild::Elapsed(start);
+        });
+    }
+    catch (const std::system_error&)
+    {
+        // A failed thread launch releases the captured, drained producer here.
+    }
+    return !m_retirementTask.valid();
+}
+#endif
+
+CPathTracingStage::~CPathTracingStage()
+{
+#ifdef CRY_LIVE_SHARED_FILM
+    CollectRetiredProducer(true);
+#endif
+}
+
 bool CPathTracingStage::Retire()
 {
     if (m_build)
@@ -1696,6 +1758,9 @@ bool CPathTracingStage::Retire()
         if (!m_build->Ready()) return false;
         m_build.reset();
     }
+#ifdef CRY_LIVE_SHARED_FILM
+    CollectRetiredProducer(true);
+#endif
     m_live.reset();
     m_texture = nullptr;
     m_image = {};
@@ -2029,6 +2094,9 @@ bool CPathTracingStage::UploadFilm(uint32 width, uint32 height, const uint8* pix
 CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, uint32 width, uint32 height, bool submitOnly)
 {
     using namespace CryPathTracing;
+#ifdef CRY_LIVE_SHARED_FILM
+    const bool retirementDone=CollectRetiredProducer(false);
+#endif
     const uint32 spp = clamp_tpl(ptEnvSamples>0 ? ptEnvSamples : ptLiveSamples,1,4);
     const bool reuseGI = ptRestirGI!=0 && ptEnvReuse!=0;
     const bool hdr = WantsHybrid(view);
@@ -2080,6 +2148,11 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             prefetch = movingOut || m_live->missingFrames>=30 || (radius && m_live->unknownFrames>=30);
         }
     }
+#ifdef CRY_LIVE_SHARED_FILM
+    // Both reserved queues can be leased until the retiring producer has
+    // finished. A replacement waits for the lease instead of using readback.
+    if (!retirementDone && !m_build) prefetch=false;
+#endif
     if (m_beforeCompile && (outside || prefetch || m_build || !m_live || ptDynamic || m_live->geometryInvalid)) return nullptr;
     if (m_live && radius && outside!=m_live->waitingForCoverage)
     {
@@ -2231,6 +2304,8 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         CryLogAlways("[PathTracingLive] Traversal %u opaque, %u alpha-tested, %u transmissive, %u dynamic partitions",
             triangles-stats.candidateTriangles-stats.transmissiveTriangles,
             stats.candidateTriangles,stats.transmissiveTriangles,stats.parts);
+        const bool replacing=bool(m_live);
+        const auto retirementStart=std::chrono::steady_clock::now();
         if (m_live && m_live->phase==SLivePathState::Phase::Composited)
         {
             const uint8* unused = nullptr;
@@ -2242,7 +2317,24 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         if (m_live && ptDynamic && m_live->session->Stats().width)
             live->resumePercent=(m_live->session->Stats().width*100u+width/2u)/width;
         if (m_live && m_live->waitingForCoverage) CryLogAlways("[PathTracingLive] Coverage restored by replacement");
+        const auto retirementComplete=std::chrono::steady_clock::now();
+#ifdef CRY_LIVE_SHARED_FILM
+        if (m_live && retirementDone && m_live->phase==SLivePathState::Phase::Idle &&
+            m_live->sharedFilm && m_live->sharedFilm->GetNativeQueue())
+        {
+            auto producer=std::make_shared<SRetiredPathProducer>();
+            producer->film=std::move(m_live->sharedFilm);
+            producer->session=std::move(m_live->session);
+            m_retiredProducer=std::move(producer);
+        }
+#endif
         m_live = std::move(live);
+        if (ptStats && replacing)
+        {
+            const auto ms=[](auto a,auto b){ return std::chrono::duration<double,std::milli>(b-a).count(); };
+            CryLogAlways("[PathTracingLive] Retirement ms complete %.3f, release %.3f",
+                         ms(retirementStart,retirementComplete),ms(retirementComplete,std::chrono::steady_clock::now()));
+        }
         Report(PreviewPhase::Live);
         // The camera and skeletons can have moved during compilation.
         return true;

@@ -90,6 +90,7 @@ class LiveSession final : public IRealtimePathTracer
     {
         U first, count;
         Visibility visibility;
+        U vertexOrigin, vertexCount;
         VkAccelerationStructureGeometryKHR mesh{};
         VkDeviceAddress scratch{};
         U refitAge=0;
@@ -423,6 +424,7 @@ class LiveSession final : public IRealtimePathTracer
         auto separate = [&](U first, U n)
         {
             U counts[3]{}, cursor[3]{};
+            U firstVertex[3]{UINT32_MAX,UINT32_MAX,UINT32_MAX}, lastVertex[3]{};
             for (U i=first;i<first+n;++i)
             {
                 const auto& face = scene.triangles[i];
@@ -437,12 +439,14 @@ class LiveSession final : public IRealtimePathTracer
                 }
                 classes[i] = uint8_t(kind);
                 ++counts[U(kind)];
+                firstVertex[U(kind)]=std::min(firstVertex[U(kind)],std::min({face.i[0],face.i[1],face.i[2]}));
+                lastVertex[U(kind)]=std::max(lastVertex[U(kind)],std::max({face.i[0],face.i[1],face.i[2]}));
             }
             U next = first;
             for (U kind=0;kind<3;++kind)
             {
                 cursor[kind] = next;
-                if (counts[kind]) segments.push_back({next,counts[kind],Visibility(kind)});
+                if (counts[kind]) segments.push_back({next,counts[kind],Visibility(kind),firstVertex[kind],lastVertex[kind]-firstVertex[kind]+1});
                 next += counts[kind];
             }
             for (U i=first;i<first+n;++i)
@@ -450,7 +454,10 @@ class LiveSession final : public IRealtimePathTracer
                 const auto& face = scene.triangles[i];
                 const U dst = cursor[classes[i]]++;
                 faces[dst] = face;
-                std::memcpy(indices.data()+3*dst,face.i,sizeof(face.i));
+                // BLAS indices are local to this segment's vertex window.
+                // The hit shader still addresses the original global vertices.
+                for (U corner=0;corner<3;++corner)
+                    indices[3*dst+corner]=face.i[corner]-firstVertex[classes[i]];
             }
             stats.candidateTriangles += counts[U(Visibility::Cutout)];
             stats.transmissiveTriangles += counts[U(Visibility::Transmission)];
@@ -624,10 +631,10 @@ class LiveSession final : public IRealtimePathTracer
             m.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
             m.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
             m.vertexStride = sizeof(Vertex);
-            m.vertexData.deviceAddress = vb.addr;
+            m.vertexData.deviceAddress = vb.addr+Size(segment.vertexOrigin)*sizeof(Vertex);
             m.indexType = VK_INDEX_TYPE_UINT32;
             m.indexData.deviceAddress = ib.addr + Size(segment.first)*3*sizeof(U);
-            m.maxVertex = U(vb.size / sizeof(Vertex))-1;
+            m.maxVertex = segment.vertexCount-1;
             gpu.BuildAS(g,segment.count,VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,gpu.liveBlas[i],
                         segment.first<fixed ? nullptr : &segment.scratch,false,&batch);
             auto item = Instance(gpu.liveBlas[i],segment.first);

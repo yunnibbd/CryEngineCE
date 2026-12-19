@@ -202,12 +202,40 @@ _smart_ptr<CDevice> CDevice::Create(const SPhysicalDeviceInfo* pDeviceInfo, VkAl
 	return pSmart;
 }
 
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
+bool CDevice::AcquireLiveQueue(uint32_t& queueIndex)
+{
+	for (uint32_t slot = 0; slot < m_liveQueueCount; ++slot)
+	{
+		const uint32_t bit = 1u << slot;
+		if (!(m_liveQueuesInUse.fetch_or(bit) & bit))
+		{
+			queueIndex = m_pDeviceInfo->queueFamilyProperties[m_liveFamily].queueCount - 1 - slot;
+			return true;
+		}
+	}
+	return false;
+}
+
+void CDevice::ReleaseLiveQueue(uint32_t queueIndex)
+{
+	CRY_ASSERT(m_liveQueueCount != 0);
+	if (!m_liveQueueCount) return;
+	const uint32_t slot = m_pDeviceInfo->queueFamilyProperties[m_liveFamily].queueCount - 1 - queueIndex;
+	CRY_ASSERT(slot < m_liveQueueCount);
+	if (slot < m_liveQueueCount)
+		m_liveQueuesInUse.fetch_and(~(1u << slot));
+}
+#endif
+
 //---------------------------------------------------------------------------------------------------------------------
 CDevice::CDevice(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* hostAllocator, VkDevice Device, uint32_t liveFamily)
 	: CDeviceHolder(Device, hostAllocator)
 	, m_pDeviceInfo(pDeviceInfo)
 #if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	, m_liveFamily(liveFamily)
+	, m_liveQueueCount(liveFamily == ~0u ? 0u :
+		(pDeviceInfo->queueFamilyProperties[liveFamily].queueCount >= CMDQUEUE_TYPE_COUNT + 2 ? 2u : 1u))
 #endif
 	, m_pipelineCache(VK_NULL_HANDLE)
 	// Must be constructed last as it relies on functionality from the heaps

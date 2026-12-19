@@ -51,8 +51,12 @@ float proposal(uint id, float3 p, float3 n)
     Light light = lights[id];
     float3 toLight = light.centre-p;
     float d2 = max(1.e-6,dot(toLight,toLight));
+    float rangeWeight = lightRangeWeight(light,d2);
+    // Out-of-range emitters have exactly the proposal's minimum weight.
+    // Keep that support and the reservoir's RNG sequence unchanged.
+    if (rangeWeight==0) return 1.e-5;
     float power = dot(light.radiance,float3(.2126,.7152,.0722)) * (id ? view.localGain : view.sunGain);
-    power *= lightRangeWeight(light,d2);
+    power *= rangeWeight;
     float radius = light.radius * (id ? 1. : view.sunRadius);
     // Keep nonzero support even for a light behind the old shading normal.
     // The cap follows the indirect estimator's per-path radiance clamp.

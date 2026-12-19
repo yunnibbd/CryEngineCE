@@ -518,21 +518,23 @@ void CStandardGraphicsPipeline::Execute()
 				CTexture* pendingMask=nullptr;
 				if (hybridSubmitted && !hybridResolved)
 				{
-					// Submit all independent depth, shadow and light-list
-					// work before waiting on the completed path-tracing film.
+					// The nearest mask and its tiled lighting have no dependency on the
+					// traced HDR film. Record them before the film semaphore wait.
 					hybridResolved=true;
+					CTexture* mask=GetStage<CSceneGBufferStage>()->ExecutePathTracingNearestMask();
+					const bool hasNearest=!pRenderView->GetRenderItems(EFSLIST_NEAREST_OBJECTS).empty();
+					const bool deferredNearest=CRenderer::CV_r_DeferredShadingTiled<CTiledShadingStage::eDeferredMode_Disabled && hasNearest;
+					pendingMask=deferredNearest ? mask : nullptr;
+					const bool shadeBeforeFilm=mask && (deferredNearest || !hasNearest) && CRenderer::CV_r_DeferredShadingTiledDebug!=2;
+					const bool nearestReady=shadeBeforeFilm && GetStage<CTiledShadingStage>()->ExecutePathTracingNearest(mask);
 					pendingFilm=m_pathTracing->ResolveHybrid(*pRenderView);
 					if (pendingFilm)
 					{
-						CTexture* mask=GetStage<CSceneGBufferStage>()->ExecutePathTracingNearestMask();
-						const bool deferredNearest=CRenderer::CV_r_DeferredShadingTiled<CTiledShadingStage::eDeferredMode_Disabled &&
-						    !pRenderView->GetRenderItems(EFSLIST_NEAREST_OBJECTS).empty();
-						pendingMask=deferredNearest ? mask : nullptr;
-						if (mask && CompositePathTracing(pendingFilm,pendingMask))
+						if (mask && (!shadeBeforeFilm || nearestReady) && CompositePathTracing(pendingFilm,pendingMask))
 						{
 							// The hybrid shader still generates the transparent
 							// light list but shades only the nearest pixels.
-							shadedNearest=GetStage<CTiledShadingStage>()->ExecutePathTracingNearest(mask);
+							shadedNearest=shadeBeforeFilm ? nearestReady : GetStage<CTiledShadingStage>()->ExecutePathTracingNearest(mask);
 							hybridComposited=shadedNearest;
 						}
 						if (deferredNearest && !mask) pendingFilm=nullptr;
@@ -559,10 +561,10 @@ void CStandardGraphicsPipeline::Execute()
 			hybridResolved=true;
 			// Resolve after independent deferred work. Preserve the exact
 			// nearest opaque silhouette. Forward effects follow the HDR film.
-			CTexture* film=m_pathTracing->ResolveHybrid(*pRenderView);
 			const bool deferredNearest=CRenderer::CV_r_DeferredShadingTiled<CTiledShadingStage::eDeferredMode_Disabled &&
 			    !pRenderView->GetRenderItems(EFSLIST_NEAREST_OBJECTS).empty();
-			CTexture* mask=film && deferredNearest ? GetStage<CSceneGBufferStage>()->ExecutePathTracingNearestMask() : nullptr;
+			CTexture* mask=deferredNearest ? GetStage<CSceneGBufferStage>()->ExecutePathTracingNearestMask() : nullptr;
+			CTexture* film=m_pathTracing->ResolveHybrid(*pRenderView);
 			if (film && (!deferredNearest || mask))
 				hybridComposited=CompositePathTracing(film,mask);
 			else if (film && m_pathTracingCompositeStatus!=3)

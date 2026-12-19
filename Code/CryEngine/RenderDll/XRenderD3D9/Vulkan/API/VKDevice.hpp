@@ -3,6 +3,7 @@
 #pragma once
 
 #include <vector>
+#include <atomic>
 
 #include "VKBase.hpp"
 #include "VKHeap.hpp"
@@ -67,17 +68,12 @@ public:
 	const CCommandScheduler& GetScheduler() const { return m_Scheduler; }
 
 #if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
-	// The last queue of this family is excluded from command-list pools.
-	// Lease and release are both restricted to the render thread.
+	// Keep the last queues of this family outside the ordinary command pools.
+	// A replacement live scene can build while the previous one is still used.
 	uint32_t GetLiveFamily() const { return m_liveFamily; }
-	bool AcquireLiveQueue()
-	{
-		if (m_liveFamily == ~0u || m_liveQueueInUse)
-			return false;
-		m_liveQueueInUse = true;
-		return true;
-	}
-	void ReleaseLiveQueue() { m_liveQueueInUse = false; }
+	uint32_t GetLiveQueueCount() const { return m_liveQueueCount; }
+	bool AcquireLiveQueue(uint32_t& queueIndex);
+	void ReleaseLiveQueue(uint32_t queueIndex);
 #endif
 
 	const VkDevice& GetVkDevice() const { return m_device; }
@@ -134,7 +130,8 @@ private:
 	const SPhysicalDeviceInfo* m_pDeviceInfo;
 #if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	const uint32_t m_liveFamily;
-	bool m_liveQueueInUse = false;
+	const uint32_t m_liveQueueCount;
+	std::atomic<uint32_t> m_liveQueuesInUse{0};
 #endif
 	VkPipelineCache m_pipelineCache;
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11

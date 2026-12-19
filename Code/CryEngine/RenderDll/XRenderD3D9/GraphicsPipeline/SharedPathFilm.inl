@@ -19,12 +19,13 @@ class CSharedPathFilm final : public CryPathTracing::ISharedFilm
 public:
     explicit CSharedPathFilm(bool reuseDevice)
     {
-        if (!reuseDevice || !owner || !owner->AcquireLiveQueue()) return;
+        uint32 queueIndex=0;
+        if (!reuseDevice || !owner || !owner->AcquireLiveQueue(queueIndex)) return;
         const auto* info = owner->GetPhysicalDeviceInfo();
         const uint32 family = owner->GetLiveFamily();
         auto* list = GetDeviceObjectFactory().GetCoreCommandList().GetVKCommandList();
         native = {info->liveInstance, info->device, owner->GetVkDevice(), family,
-                  info->queueFamilyProperties[family].queueCount-1, list->GetCommandListPool().GetVkQueueFamily()};
+                  queueIndex, list->GetCommandListPool().GetVkQueueFamily()};
         native.pipelineCache = owner->GetVkPipelineCache();
     }
 
@@ -44,12 +45,25 @@ public:
         for (uint32 i=0; i<Slots; ++i) Recycle(i);
     }
 
+    // Called by the render thread after the last film was submitted. Once
+    // every graphics fence is complete the producer can be destroyed elsewhere.
+    bool TryDrain()
+    {
+        auto& scheduler=owner->GetScheduler();
+        for (uint64& fence : consumed)
+        {
+            if (fence && scheduler.TestForFence(fence)!=S_OK) return false;
+            fence=0;
+        }
+        return true;
+    }
+
     ~CSharedPathFilm() override
     {
         if (!owner) return;
         if (native.device)
         {
-            owner->ReleaseLiveQueue();
+            owner->ReleaseLiveQueue(native.index);
             return;
         }
         for (uint32 i=0;i<Slots;++i)

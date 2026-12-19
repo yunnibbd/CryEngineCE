@@ -427,16 +427,21 @@ float3 shade(float3 origin, float3 d, inout uint state
             float rangeWeight=lightRangeWeight(light,centreDistanceSquared);
             if (rangeWeight==0) continue;
             light.radiance*=rangeWeight;
-            float3 axis = normalize(delta);
 #ifdef PT_LIVE
             float2 diskUV;
             diskUV.x = random(state);
             diskUV.y = random(state);
+            // Every point of the emitter disk lies below the surface in
+            // this case. Preserve the two RNG advances even when no sample
+            // can contribute. Allow a margin for normalized-vector precision.
+            if (dot(n,delta) < -abs(light.radius)*1.001-.0001*max(1.,sqrt(centreDistanceSquared))) continue;
             if (!bounce) diskUV = emitterSample(pixel,sampleIndex,lightIndex);
+            float3 axis = normalize(delta);
             float3 tangent = normalize(cross(axis,abs(axis.z)<.99 ? float3(0,0,1) : float3(1,0,0)));
             float phi = diskUV.y*6.2831853;
             float3 disk = sqrt(diskUV.x)*(tangent*cos(phi)+cross(axis,tangent)*sin(phi));
 #else
+            float3 axis = normalize(delta);
             float3 disk = hemisphere(axis,state);
 #endif
             delta += (disk - axis * dot(axis,disk)) * light.radius;
