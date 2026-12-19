@@ -58,6 +58,7 @@ struct AreaLight
 {
     Float3 centre, radiance; // radiance multiplied by emitter area
     float radius = .4f;      // camera-facing spherical diffuser, metres
+    float range = 0.f;       // finite influence radius, zero for unbounded emitters
 };
 struct Camera
 {

@@ -10,7 +10,7 @@ struct Material
     float specular, opacity, cutoff; uint surface;
     uint offset, width, height, linearColour;
 };
-struct Light { float3 centre, radiance; float radius; };
+struct Light { float3 centre, radiance; float radius, range; };
 cbuffer Params : register(b0)
 {
     float3 eye; float pixelScale;
@@ -221,7 +221,14 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
             uint lightIndex=i;
             if (bounce) lightIndex=min(lightCount-1,(uint)(random(rng)*lightCount));
             Light light=lights[lightIndex];
-            float3 centre=light.centre-p, axis=unit(centre,float3(0,0,1));
+            float3 centre=light.centre-p;
+            if (light.range>0)
+            {
+                float fade=saturate((light.range-length(centre))*5./light.range);
+                if (fade==0) continue;
+                light.radiance*=fade*fade;
+            }
+            float3 axis=unit(centre,float3(0,0,1));
             float3 disk=hemisphere(axis,rng);
             float3 delta=centre+(disk-axis*dot(axis,disk))*light.radius;
             float ds=dot(delta,delta), dist=sqrt(ds);

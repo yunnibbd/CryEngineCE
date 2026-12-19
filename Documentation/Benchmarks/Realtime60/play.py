@@ -16,6 +16,7 @@ def inspect(folder):
     events=[]
     anchors=[]
     player=[]
+    game_inputs=[]
     trace=folder/'trace.csv'
     logfile=folder/'capture.log'
     if not logfile.is_file():logfile=folder/'render.log'
@@ -24,7 +25,8 @@ def inspect(folder):
         v=line.split(',')
         if v[0]=='frame' and len(v)==18 and v[2]=='6':
             rows.append([float(x) for x in v[1:]])
-        if v[0]=='player':player.append([float(x) for x in v[1:]])
+        if v[0]=='player':player.append([float(x) for x in v[1:10]])
+        if v[0]=='game-input':game_inputs.append(v)
         if v[0]=='event':
             events.append(v[2])
         if v[0]=='info':
@@ -69,7 +71,7 @@ def inspect(folder):
     sample=rows[0]
     start=(sample[0]-sample[4])/1000
     end=rows[-1][0]/1000
-    record.update(inputs=events.count('input-done'),
+    record.update(inputs=events.count('input-done')+len(game_inputs),
         excursion_m=round(max(math.dist(row[8:11],sample[8:11]) for row in rows),3),
         cache_miss_lines=sum(start<=t<end for t in misses),compiler_lines=sum(start<=t<end for t in compiler),
         over250=len(stalls),stall_s=round(sum(x['gap_ms'] for x in stalls)/1000,3),
@@ -78,7 +80,8 @@ def inspect(folder):
     record.update(player_records=len(player),with_item=sum(v[4]>0 for v in player),
         third_person=sum(v[3]>0 for v in player),hud_hidden=sum(v[8]>0 for v in player),
         health_min=min((v[1] for v in player),default=None),dead=sum(v[2]>0 for v in player),
-        missing_mouse=events.count('mouse-no-symbol'),anchor='live' if anchors else 'host')
+        missing_mouse=events.count('mouse-no-symbol')+sum(v[2].startswith('m') and v[5].strip()=='0' for v in game_inputs),
+        anchor='live' if anchors else 'host')
     return record,stalls
 
 def seconds(hms):

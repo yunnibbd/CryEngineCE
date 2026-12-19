@@ -69,7 +69,7 @@ class LiveSession final : public IRealtimePathTracer
     LiveResolution resolution;
     Scene environment;
     LiveEnvironment lighting{};
-    bool hasSun = false, environmentChanged = false;
+    bool hasSun = false, environmentChanged = false, lightsChanged = false;
     LiveConstants k{};
     struct SkinRange
     {
@@ -92,6 +92,7 @@ class LiveSession final : public IRealtimePathTracer
         Visibility visibility;
         VkAccelerationStructureGeometryKHR mesh{};
         VkDeviceAddress scratch{};
+        U refitAge=0;
     };
     std::vector<Part> parts;
     std::vector<VkAccelerationStructureInstanceKHR> instancesAtBuild;
@@ -100,11 +101,12 @@ class LiveSession final : public IRealtimePathTracer
     Gpu::Batch batch;
     VkAccelerationStructureGeometryKHR instances{};
     VkDeviceAddress topScratch{};
-    U instanceCount = 0, bindCount = 0;
+    U instanceCount = 0, bindCount = 0, dynamicTriangles = 0;
     std::vector<Float4> pose;
     std::vector<Float4> blasPose;
     GpuData::Constants previous{};
-    Buffer *palette = nullptr, *oldView = nullptr, *film = nullptr, *readback = nullptr;
+    static constexpr U MaxLiveLights = 16;
+    Buffer *palette = nullptr, *oldView = nullptr, *film = nullptr, *readback = nullptr, *lightTable = nullptr;
     ISharedFilm* shared = nullptr;
     Size filmStride = 0;
     bool active = false, filtered = false, attempted = false, pending = false;
@@ -332,6 +334,7 @@ class LiveSession final : public IRealtimePathTracer
         if (live.parts.empty() && fixed<count) add({count-fixed,n,vectors});
         else for (auto part : live.parts) add(part);
         if (t!=count || v!=n || p!=vectors) throw VK_ERROR_UNKNOWN;
+        dynamicTriangles=count-fixed;
         stats.parts = U(parts.size());
     }
 
@@ -651,6 +654,7 @@ class LiveSession final : public IRealtimePathTracer
     {
         stats.dirtyParts = stats.updatedTriangles = stats.paletteBytes = 0;
         stats.skinnedVertices = stats.updatedBlas = stats.movedInstances = 0;
+        stats.rebuiltBlas = stats.rebuiltTriangles = 0;
         U begin = 0, length = 0;
         for (auto& part : parts)
         {
@@ -686,6 +690,13 @@ class LiveSession final : public IRealtimePathTracer
         Skin(begin,length);
         EndSkin();
         SelectInstances();
+        // Refit preserves a hierarchy fitted to its original pose. After
+        // significant animation the overlap of its bounds can make a ray
+        // query orders of magnitude more expensive. Spread fresh builds over
+        // frames and accelerate recovery when completed traversal exceeds budget.
+        const bool slowTraversal=stats.traceMs>std::max(40.,2500./std::max(1u,resolution.options.fps));
+        const U refitLimit=slowTraversal ? 8u : 60u;
+        U rebuildBudget=std::min(600000u,std::max(1u,dynamicTriangles/(slowTraversal ? 6u : 30u)));
         for (U i=0;i<parts.size();++i)
         {
             auto& part=parts[i];
@@ -694,14 +705,25 @@ class LiveSession final : public IRealtimePathTracer
             {
                 auto& s = segments[j];
                 if (!(part.dirty & (1u<<U(s.visibility)))) continue;
+                const bool rebuild=s.refitAge>=refitLimit && (s.count<=rebuildBudget || (!stats.rebuiltBlas && rebuildBudget));
                 gpu.BuildAS(s.mesh,s.count,VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR,
-                            gpu.liveBlas[j],&s.scratch,true,&batch);
+                            gpu.liveBlas[j],&s.scratch,!rebuild,&batch);
+                if (rebuild)
+                {
+                    s.refitAge=0;
+                    rebuildBudget=s.count>=rebuildBudget ? 0u : rebuildBudget-s.count;
+                    ++stats.rebuiltBlas;
+                    stats.rebuiltTriangles+=s.count;
+                }
+                else if (s.refitAge<UINT32_MAX) ++s.refitAge;
                 stats.updatedTriangles += s.count;
                 ++stats.updatedBlas;
             }
         }
         if (!batch.jobs.empty()) gpu.FlushBatch(batch);
-        gpu.BuildAS(instances,instanceCount,VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,gpu.tlas,&topScratch,true);
+        // The top level contains only instance bounds; refreshing it costs
+        // little and avoids retaining its original ordering after characters move.
+        gpu.BuildAS(instances,instanceCount,VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR,gpu.tlas,&topScratch,false);
         ++stats.refits;
     }
 
@@ -726,7 +748,16 @@ class LiveSession final : public IRealtimePathTracer
         const auto& faces = Stage(grouped);
         const auto& materials = Stage(data.materials);
         const auto& pixels = Stage(data.pixels);
-        const auto& lights = Stage(scene.lights);
+        const Buffer* lights=nullptr;
+        if (live.dynamicLights)
+        {
+            if (scene.lights.size()>MaxLiveLights) throw VK_ERROR_UNKNOWN;
+            lightTable=Map(MaxLiveLights*sizeof(AreaLight),Storage);
+            if (!scene.lights.empty())
+                std::memcpy(lightTable->mapped,scene.lights.data(),scene.lights.size()*sizeof(AreaLight));
+            lights=lightTable;
+        }
+        else lights=&Stage(scene.lights);
         const auto& bind = Stage(live.bind);
         gpu.Barrier(Transfer,VK_ACCESS_TRANSFER_WRITE_BIT,AS|CS,
                     VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR|VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_SHADER_WRITE_BIT);
@@ -738,7 +769,7 @@ class LiveSession final : public IRealtimePathTracer
         oldView = Map(80,Storage);
         // Two 16-byte reservoirs per pixel only for multi-light indirect
         // shading. Leave the previous-position range and descriptor ABI intact.
-        const bool resample = scene.lights.size()>1 && scene.lights.size()<=16 && settings.bounces>1 &&
+        const bool resample = (live.dynamicLights || scene.lights.size()>1) && scene.lights.size()<=MaxLiveLights && settings.bounces>1 &&
                               (Size(bindCount)+2*n)*16<=gpu.core.maxStorageBufferRange;
         stats.lightReservoirs = resample;
         const Size historyBytes = (Size(bindCount)+(resample ? 2*n : 0))*16;
@@ -765,17 +796,17 @@ class LiveSession final : public IRealtimePathTracer
         if (!liveHistory) liveHistory = &scratch(historyBytes);
         stats.linearFilm=live.linearFilm;
         Output(n*(stats.linearFilm ? 8 : 4));
-        gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,&lights,&bind,palette,oldView,
+        gpu.BindLayout<14>({&vb,&faces,&materials,&pixels,lights,&bind,palette,oldView,
                             liveHistory,&scratch(n*16),&scratch(n*16),&scratch(n*16),
                             &scratch(n*2*32),film},sizeof(k));
         const bool simpleMaps = std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
         {
             return !m.width || (m.linearColour && !(m.width & (m.width-1)) && !(m.height & (m.height-1)));
         });
-        // The visibility classes, sample count and number of lights cannot
-        // change until Open. Only build one pipeline for this capture.
+        // A captured light list can specialize the one-light loop. A live
+        // renderer may add/remove emitters without rebuilding its pipeline.
         const U traceOptions = (simpleMaps ? 1u : 0u) | (!stats.candidateTriangles ? 2u : 0u) |
-                               (settings.samples == 1 ? 4u : 0u) | (scene.lights.size() == 1 ? 8u : 0u) |
+                               (settings.samples == 1 ? 4u : 0u) | (!live.dynamicLights && scene.lights.size() == 1 ? 8u : 0u) |
                                (resample ? 16u : 0u) | (stats.restirGI ? 32u : 0u);
 #ifdef CRY_PATH_TRACING_NRD
         nrdSpecialization = traceOptions;
@@ -879,6 +910,8 @@ class LiveSession final : public IRealtimePathTracer
     void Frame(const Camera& camera,const std::vector<Float4>& next,bool denoise)
     {
         if (next.size()!=pose.size()) throw VK_ERROR_UNKNOWN;
+        if (lightTable && lightsChanged && !environment.lights.empty())
+            std::memcpy(lightTable->mapped,environment.lights.data(),environment.lights.size()*sizeof(AreaLight));
         environment.camera = camera;
         const bool resized = resolution.Update(settings,stats);
         Settings activeSize = settings;
@@ -912,11 +945,11 @@ class LiveSession final : public IRealtimePathTracer
         if (reset) ++stats.resets;
         // All camera axes, projection, resolution and sample count precede
         // sky. Geometry motion is handled per pixel, including on a fixed view.
-        const bool fixedView = resolution.options.refineStill &&
+        const bool fixedView = resolution.options.refineStill && !lightsChanged &&
             (reset || std::memcmp(&previous,&k.view,offsetof(GpuData::Constants,sky)) == 0);
         stats.history = denoise && fixedView && !reset ? std::min(stats.history+1,U(lighting.history)) : 0;
         k.flags = (reset ? 1u:0u) | (stats.dirtyParts ? 2u:0u) | (denoise ? 4u:0u) | (fixedView ? 8u:0u) |
-                  (stats.linearFilm ? 32u:0u);
+                  (stats.linearFilm ? 32u:0u) | (lightsChanged ? 64u:0u);
         // Encode hundredths of one percent without growing the 128-byte
         // push constant block. Zero preserves the default threshold.
         if (lighting.historyDepth!=3.5f)
@@ -983,6 +1016,7 @@ class LiveSession final : public IRealtimePathTracer
         gpu.Enqueue(true,shared ? gpu.ready[slot] : VK_NULL_HANDLE);
         previous = k.view;
         environmentChanged = false;
+        lightsChanged = false;
         filtered = denoise;
         pending = true;
     }
@@ -1057,6 +1091,25 @@ public:
             lighting = adjusted;
             environmentChanged = true;
         }
+    }
+
+    bool SetLights(const std::vector<AreaLight>& lights,bool sun) override
+    {
+        if (!lightTable || pending || lights.size()>MaxLiveLights || (sun && lights.empty())) return false;
+        // Do not reuse radiance suffixes or light indices from a different
+        // list. Keep the denoiser's reprojected, luminance-clamped signal.
+        const bool changed=lights.size()!=environment.lights.size() ||
+            (!lights.empty() && std::memcmp(lights.data(),environment.lights.data(),lights.size()*sizeof(AreaLight))!=0);
+        if (hasSun!=sun || (sun && hasSun && (environment.lights.empty() ||
+            std::memcmp(lights.data(),environment.lights.data(),sizeof(AreaLight))!=0)))
+            environmentChanged=true;
+        if (changed || hasSun!=sun)
+        {
+            environment.lights=lights;
+            hasSun=sun;
+            lightsChanged=true;
+        }
+        return true;
     }
 
     bool Open(const Scene& scene, const LiveGeometry& live, const Settings& cfg, const uint8_t* uuid,

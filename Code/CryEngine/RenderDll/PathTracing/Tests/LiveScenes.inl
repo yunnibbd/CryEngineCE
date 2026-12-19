@@ -126,6 +126,47 @@ int TestLightSampling(const uint8_t* uuid)
     return 0;
 }
 
+int TestLiveLightChanges(const uint8_t* uuid)
+{
+    Scene scene;
+    scene.sky={};
+    scene.materials.resize(1);
+    scene.materials[0].specular=0;
+    Quad(scene,0,{-3,2,-3},{3,2,-3},{3,2,3},{-3,2,3});
+    const AreaLight red{{0,0,0},{30,0,0},0};
+    const AreaLight green{{0,0,0},{0,30,0},0};
+    scene.lights={red};
+    LiveGeometry geometry;
+    geometry.staticTriangles=2;
+    geometry.dynamicLights=true;
+    const Settings config{65,49,1,1};
+    auto live=liveFactory.Create();
+    if (!live->Open(scene,geometry,config,uuid)) return 170;
+    const size_t center=4*(config.width*(config.height/2)+config.width/2);
+    const auto* image=live->RenderMapped(scene.camera,{},false);
+    if (!image || image[center]<100 || image[center+1]>5) return 171;
+    if (!live->SetLights({red,green},false)) return 172;
+    image=live->RenderMapped(scene.camera,{},false);
+    if (!image || image[center]<100 || image[center+1]<100) return 172;
+    if (!live->SetLights({},false)) return 173;
+    image=live->RenderMapped(scene.camera,{},false);
+    if (!image || image[center]>5 || image[center+1]>5) return 173;
+    if (!live->SetLights({green},false)) return 174;
+    image=live->RenderMapped(scene.camera,{},false);
+    if (!image || image[center]>5 || image[center+1]<100 || live->Stats().builds!=1 || live->Stats().refits) return 174;
+    AreaLight limited=green;
+    limited.range=1.f;
+    if (!live->SetLights({limited},false)) return 175;
+    image=live->RenderMapped(scene.camera,{},false);
+    if (!image || image[center+1]>5) return 175;
+    limited.range=3.f;
+    if (!live->SetLights({limited},false)) return 175;
+    image=live->RenderMapped(scene.camera,{},false);
+    if (!image || image[center+1]<100 || live->Stats().builds!=1) return 175;
+    std::fprintf(stderr,"PASS resident lights added, removed, replaced and clipped to finite influence without rebuilding geometry\n");
+    return 0;
+}
+
 // Negative, wrapped NPOT UVs. A completely solid island in a cutout
 // texture can skip the candidate loop, while its seam must still reject.
 int TestAlphaFootprints(const uint8_t* uuid)
@@ -224,6 +265,21 @@ int TestSparseSkinning(const uint8_t* uuid, bool software=false)
                     U(mode),frame,U(image[mid]),U(image[mid+1]));
                 return 94;
             }
+        }
+        if (!software && mode==LiveDenoiser::BuiltIn)
+        {
+            U rebuilt=0;
+            for (U frame=0;frame<65;++frame)
+            {
+                const float t=(frame&1) ? 0.f : 1.f;
+                geo.palette[13]={.5f*t,.1f*t,0,0};
+                const auto* image=live->RenderMapped(s.camera,geo.palette,false);
+                if (!image || live->Stats().builds!=1) return 176;
+                rebuilt+=live->Stats().rebuiltBlas;
+            }
+            if (!rebuilt) return 176;
+            geo.palette[13]={};
+            std::fprintf(stderr,"PASS aged dynamic BLAS rebuilt in existing storage\n");
         }
         if (software) std::fprintf(stderr,"PASS Compute: pan, bend and recovery with a live palette\n");
         else std::fprintf(stderr,"PASS sparse skinning mode %u: 2/8 vertices, 1/2 BLAS, pan, bend and recovery\n",U(mode));

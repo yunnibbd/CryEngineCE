@@ -54,6 +54,7 @@ struct LiveGeometry
     LiveDenoiser prewarm = LiveDenoiser::BuiltIn; // optional hint, no activation or history allocation
     bool rigidInstances = false; // permit TLAS-only movement for independent rigid partitions
     bool linearFilm = false; // HDR RGBA16F for compositing before engine tone mapping
+    bool dynamicLights = false; // renderer supplies the current view's emitters each frame
 };
 enum class DenoiserStatus { Ready, Preparing, Unavailable };
 struct LiveOptions
@@ -73,6 +74,7 @@ struct LiveStats
     uint32_t parts = 0, dirtyParts = 0, updatedTriangles = 0, paletteBytes = 0;
     uint32_t candidateTriangles = 0, transmissiveTriangles = 0;
     uint32_t skinnedVertices = 0, updatedBlas = 0, opaquePromotions = 0;
+    uint32_t rebuiltBlas = 0, rebuiltTriangles = 0;
     uint32_t sharedParts = 0;
     uint32_t movedInstances = 0;
     bool lightReservoirs = false;
@@ -123,6 +125,9 @@ struct IRealtimePathTracer
     virtual bool Open(const Scene&, const LiveGeometry&, const Settings&, const uint8_t* uuid = nullptr,
                       ISharedFilm* target = nullptr) = 0;
     virtual void SetEnvironment(const LiveEnvironment&) = 0;
+    // Optional live-only lighting update, between completed submissions.
+    // Implementations without resident light storage retain their captured lights.
+    virtual bool SetLights(const std::vector<AreaLight>&,bool) { return false; }
     virtual void Configure(const LiveOptions&) {}
     // Change only between completed frames. An unavailable choice keeps the
     // built-in filter available, without rebuilding scene geometry.

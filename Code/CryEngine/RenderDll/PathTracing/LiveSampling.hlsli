@@ -52,6 +52,7 @@ float proposal(uint id, float3 p, float3 n)
     float3 toLight = light.centre-p;
     float d2 = max(1.e-6,dot(toLight,toLight));
     float power = dot(light.radiance,float3(.2126,.7152,.0722)) * (id ? view.localGain : view.sunGain);
+    power *= lightRangeWeight(light,d2);
     float radius = light.radius * (id ? 1. : view.sunRadius);
     // Keep nonzero support even for a light behind the old shading normal.
     // The cap follows the indirect estimator's per-path radiance clamp.
@@ -88,7 +89,7 @@ float selectEmitter(float3 p, float3 n, uint2 pixel, float2 jitter, bool reuse,
         float target = proposal(i,p,n);
         combineLight(r,i,target,target,state);
     }
-    if (reuse && !(view.flags&1))
+    if (reuse && !(view.flags&(1u|64u)))
     {
         CameraData camera = previous[0];
         float3 eye = hit.position-camera.eye;

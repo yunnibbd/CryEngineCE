@@ -11,6 +11,7 @@
 #include <CryRenderer/IRealtimePathTracer.h>
 #include <CryCore/CryCrc32.h>
 #include <CryRenderer/RenderElements/CREMesh.h>
+#include <CryThreading/IJobManager.h>
 #include <atomic>
 #include <future>
 #include <mutex>
@@ -306,6 +307,7 @@ struct SLivePathState
 #endif
     std::unique_ptr<CryPathTracing::IRealtimePathTracer> session;
     CryPathTracing::LiveGeometry geometry;
+    std::vector<CryPathTracing::AreaLight> lights;
     Vec3 origin = Vec3(ZERO), direction = Vec3(ZERO);
     std::unordered_multimap<uintptr_t,Binding> draws;
     Vec3 lastEye = Vec3(ZERO), lastDir = Vec3(ZERO);
@@ -346,8 +348,8 @@ struct SLivePathState
         {
             CryLogAlways("[PathTracingLive] Scheduling %u early %u spatial %.5f extent %ux%u resizes %u history %u",
                 s.frame,unsigned(s.earlyGeometry),s.spatialMs,s.width,s.height,s.resizes,s.history);
-            CryLogAlways("[PathTracingLive] Work %u vertices %u BLAS %u opaquePromotions %u reservoirs %u sharedParts %u movedInstances %u",
-                s.frame,s.skinnedVertices,s.updatedBlas,s.opaquePromotions,unsigned(s.lightReservoirs),s.sharedParts,s.movedInstances);
+            CryLogAlways("[PathTracingLive] Work %u vertices %u BLAS %u opaquePromotions %u reservoirs %u sharedParts %u movedInstances %u lights %u rebuiltBLAS %u rebuiltTriangles %u",
+                s.frame,s.skinnedVertices,s.updatedBlas,s.opaquePromotions,unsigned(s.lightReservoirs),s.sharedParts,s.movedInstances,unsigned(lights.size()),s.rebuiltBlas,s.rebuiltTriangles);
         }
         return true;
     }
@@ -597,24 +599,54 @@ struct MeshRead
     }
 };
 
-// The current mesh is locked only on the render thread. Recompute a
-// geometric normal if the animated stream has no current tangent data.
-bool WriteDeformation(SLivePathState::Binding& binding, CRenderMesh& mesh, const CRenderObject& obj,
-                      const SLivePathState::GpuDeformation& gpu, Float4* out)
+// Acquire and release the mesh streams on the render thread. Material
+// subsets of one mesh share these immutable reads until all decoding ends.
+struct DeformationRead : MeshRead
+{
+    const InputLayoutHandle format;
+    const int vertexCount, indexCount;
+    int tangentStride=0;
+    int tangentStream=-1;
+    const byte* tangents=nullptr;
+
+    explicit DeformationRead(CRenderMesh& mesh)
+        : MeshRead(mesh,false), format(vertices._GetVertexFormat()),
+          vertexCount(vertices._GetNumVerts()), indexCount(mesh._GetNumInds()) {}
+
+    void ReadTangents()
+    {
+        if (tangentStream>=0) return;
+        if (vertices._HasVBStream(VSF_QTANGENTS))
+        {
+            tangentStream=VSF_QTANGENTS;
+            tangents=vertices.GetQTangentPtr(tangentStride,FSL_READ);
+        }
+        else if (vertices._HasVBStream(VSF_TANGENTS))
+        {
+            tangentStream=VSF_TANGENTS;
+            tangents=vertices.GetTangentPtr(tangentStride,FSL_READ);
+        }
+    }
+
+    ~DeformationRead()
+    {
+        if (tangents) vertices.UnlockStream(tangentStream);
+    }
+};
+
+// This function only reads the locked streams and writes a disjoint palette
+// range. Recompute a geometric normal if current tangent data is unavailable.
+bool WriteDeformation(const SLivePathState::Binding& binding,const DeformationRead& data,
+                      const SLivePathState::GpuDeformation::Vertex* computed,const Vec3& offset,Float4* out)
 {
     using Source = SLivePathState::Source;
-    MeshRead data(mesh,false);
-    if (!data.indices || !data.points || data.vertices._GetNumVerts()!=int(binding.vertexCount) ||
-        binding.first>uint32(mesh._GetNumInds()) || binding.count>uint32(mesh._GetNumInds())-binding.first ||
+    if (!data.indices || !data.points || data.vertexCount!=int(binding.vertexCount) ||
+        binding.first>uint32(data.indexCount) || binding.count>uint32(data.indexCount)-binding.first ||
         !std::equal(binding.indices.begin(),binding.indices.end(),data.indices+binding.first)) return false;
-    const auto* computed = binding.source==Source::ComputeVertices ? gpu.Get(obj,binding.vertexCount) : nullptr;
     if (binding.source==Source::ComputeVertices && !computed) return false;
-    auto& vertices = data.vertices;
-    int tangentStride=0;
-    const bool qtangent = !computed && vertices._HasVBStream(VSF_QTANGENTS);
-    const bool tangent = !computed && !qtangent && vertices._HasVBStream(VSF_TANGENTS);
-    const byte* tangents = qtangent ? vertices.GetQTangentPtr(tangentStride,FSL_READ) :
-        tangent ? vertices.GetTangentPtr(tangentStride,FSL_READ) : nullptr;
+    const int tangentStride=data.tangentStride;
+    const bool qtangent=data.tangents && data.tangentStream==VSF_QTANGENTS && tangentStride>=sizeof(SPipQTangents);
+    const bool tangent=data.tangents && data.tangentStream==VSF_TANGENTS && tangentStride>=sizeof(SPipTangents);
     bool valid = true, needsNormals = false;
     for (size_t i=0; i<binding.vertices.size(); ++i)
     {
@@ -625,7 +657,7 @@ bool WriteDeformation(SLivePathState::Binding& binding, CRenderMesh& mesh, const
         {
             // ModificatorVT adds the precision offset after reading the
             // compute skinning buffer, before the object transform.
-            p = computed[v].pos + obj.GetObjData()->m_pSkinningData->vecAdditionalOffset;
+            p = computed[v].pos + offset;
             uv = computed[v].uv;
             // DeformCS always writes a skinned tangent frame. The optional
             // tangent recomputation can refine it after morphs.
@@ -634,12 +666,12 @@ bool WriteDeformation(SLivePathState::Binding& binding, CRenderMesh& mesh, const
         }
         else
         {
-            if (!Decode(vertices._GetVertexFormat(), data.points+size_t(v)*data.stride, data.stride,p,uv))
+            if (!Decode(data.format, data.points+size_t(v)*data.stride, data.stride,p,uv))
             { valid = false; break; }
-            if (tangents && qtangent && tangentStride>=sizeof(SPipQTangents))
-                n = reinterpret_cast<const SPipQTangents*>(tangents+size_t(v)*tangentStride)->GetN();
-            else if (tangents && tangent && tangentStride>=sizeof(SPipTangents))
-                n = reinterpret_cast<const SPipTangents*>(tangents+size_t(v)*tangentStride)->GetN();
+            if (qtangent)
+                n = reinterpret_cast<const SPipQTangents*>(data.tangents+size_t(v)*tangentStride)->GetN();
+            else if (tangent)
+                n = reinterpret_cast<const SPipTangents*>(data.tangents+size_t(v)*tangentStride)->GetN();
         }
         if (!p.IsValid() || !uv.IsValid()) {valid=false;break;}
         if (!n.IsValid()) n=Vec3(ZERO);
@@ -647,7 +679,6 @@ bool WriteDeformation(SLivePathState::Binding& binding, CRenderMesh& mesh, const
         out[4+2*i] = {p.x,p.y,p.z,uv.x};
         out[5+2*i] = {n.x,n.y,n.z,uv.y};
     }
-    if (tangents) vertices.UnlockStream(qtangent ? VSF_QTANGENTS : VSF_TANGENTS);
     if (!valid) return false;
     // Even on backends with no generated tangent stream, use the current
     // triangles; never rotate the stale bind normal for a deformed surface.
@@ -672,7 +703,9 @@ bool WriteDeformation(SLivePathState::Binding& binding, CRenderMesh& mesh, const
 
 bool SLivePathState::Update(CRenderView& view)
 {
+    const auto begin=std::chrono::steady_clock::now();
     view.WaitForOptimizeTransparentRenderItemsResolvesJob();
+    const auto gathered=std::chrono::steady_clock::now();
     ++tick;
     uint32 found=0, unknown=0, replacements=0, topologyDetails=0;
     uint64 signature=0;
@@ -757,10 +790,76 @@ bool SLivePathState::Update(CRenderView& view)
         if (match->mesh!=uintptr_t(mesh)) ++replacements;
         ++found;
     }
+    const auto matched=std::chrono::steady_clock::now();
     if (!deformation.Finish()) valid=false;
+    const auto copied=std::chrono::steady_clock::now();
+#ifdef CRY_LIVE_SHARED_FILM
+    {
+        struct Task
+        {
+            const Binding* binding;
+            const DeformationRead* data;
+            const GpuDeformation::Vertex* computed;
+            Vec3 offset;
+            Float4* out;
+            bool valid=false;
+        };
+        std::unordered_map<CRenderMesh*,std::unique_ptr<DeformationRead>> reads;
+        std::vector<Task> tasks;
+        reads.reserve(streamUpdates.size());
+        tasks.reserve(streamUpdates.size());
+        size_t vertices=0;
+        for (const auto& request:streamUpdates)
+        {
+            auto& read=reads[request.mesh];
+            if (!read) read=std::make_unique<DeformationRead>(*request.mesh);
+            const bool computed=request.binding->source==Source::ComputeVertices;
+            if (!computed) read->ReadTangents();
+            const auto* gpu=computed ? deformation.Get(*request.obj,request.binding->vertexCount) : nullptr;
+            const Vec3 offset=gpu ? request.obj->GetObjData()->m_pSkinningData->vecAdditionalOffset : Vec3(ZERO);
+            tasks.push_back({request.binding,read.get(),gpu,offset,geometry.palette.data()+request.binding->offset});
+            vertices+=request.binding->vertices.size();
+        }
+        auto decode=[&tasks](size_t first,size_t last)
+        {
+            for (size_t i=first;i<last;++i)
+            {
+                auto& task=tasks[i];
+                task.valid=WriteDeformation(*task.binding,*task.data,task.computed,task.offset,task.out);
+            }
+        };
+        const size_t workers=gEnv->pJobManager ? std::min<size_t>(8,gEnv->pJobManager->GetNumWorkerThreads()) : 0;
+        if (workers>1 && tasks.size()>1 && vertices>=32768)
+        {
+            // The render thread decodes one batch as well. Its mesh locks
+            // and the shared staging buffer live until the job fence ends.
+            const size_t chunk=(tasks.size()+workers-1)/workers;
+            JobManager::SJobState jobs;
+            for (size_t first=chunk;first<tasks.size();first+=chunk)
+            {
+                const size_t last=std::min(first+chunk,tasks.size());
+                gEnv->pJobManager->AddLambdaJob("PathTracingDeformedVertices",[&,first,last] { decode(first,last); },
+                                              JobManager::eHighPriority,&jobs);
+            }
+            decode(0,chunk);
+            gEnv->pJobManager->WaitForJob(jobs);
+        }
+        else
+            decode(0,tasks.size());
+        for (const auto& task:tasks) valid&=task.valid;
+    }
+#else
     for (const auto& request:streamUpdates)
-        if (!WriteDeformation(*request.binding,*request.mesh,*request.obj,deformation,
-                              geometry.palette.data()+request.binding->offset)) valid=false;
+    {
+        DeformationRead read(*request.mesh);
+        const bool computed=request.binding->source==Source::ComputeVertices;
+        if (!computed) read.ReadTangents();
+        const auto* gpu=computed ? deformation.Get(*request.obj,request.binding->vertexCount) : nullptr;
+        const Vec3 offset=gpu ? request.obj->GetObjData()->m_pSkinningData->vecAdditionalOffset : Vec3(ZERO);
+        if (!WriteDeformation(*request.binding,read,gpu,offset,geometry.palette.data()+request.binding->offset)) valid=false;
+    }
+#endif
+    const auto decoded=std::chrono::steady_clock::now();
     for (const auto& pair:draws)
     {
         const auto& b=pair.second;
@@ -793,11 +892,40 @@ bool SLivePathState::Update(CRenderView& view)
     if (ptStats && (tick==1 || tick%120==0) && deformation.queued)
         CryLogAlways("[PathTracingLive] GPU deformation %u attachments, %u vertices, %u active morphs, %u readback batches",
             unsigned(deformation.streams.size()),deformation.queued,deformation.activeMorphs,unsigned(deformation.bytes!=0));
+    if (ptStats && (tick==1 || tick%60==0))
+    {
+        const auto ms=[](auto a,auto b) { return std::chrono::duration<double,std::milli>(b-a).count(); };
+        CryLogAlways("[PathTracingLive] CPU update %.3f ms: render items %.3f, match %.3f, GPU deformation %.3f, stream decode %.3f, finish %.3f",
+            ms(begin,now),ms(begin,gathered),ms(gathered,matched),ms(matched,copied),ms(copied,decoded),ms(decoded,now));
+    }
     return valid;
 }
 
 namespace
 {
+bool GatherLights(CRenderView& view,const Vec3& origin,std::vector<AreaLight>& lights,bool finiteRange)
+{
+    lights.clear();
+    const Vec3 sun=gEnv->p3DEngine->GetSunColor();
+    const bool hasSun=sun.GetLengthSquared()>0.f;
+    if (hasSun)
+    {
+        constexpr float distance=100000.f;
+        const Vec3 dir=view.GetSunLightDirection();
+        // TimeOfDay divides illuminance by pi for the raster diffuse term.
+        lights.push_back({PackVector(dir*distance),PackVector(sun*(gf_PI*distance*distance)),distance*.00465f});
+    }
+    for (const auto& source:view.GetLightsArray(eDLT_DeferredLight))
+    {
+        if (lights.size()>=16) break;
+        if (source.m_Flags & (DLF_SUN | DLF_DISABLED)) continue;
+        const float range=finiteRange && !(source.m_Flags & DLF_DIRECTIONAL) ? source.m_fRadius : 0.f;
+        if (finiteRange && !(source.m_Flags & DLF_DIRECTIONAL) && !(range>0.f)) continue;
+        lights.push_back({PackVector(source.GetPosition()-origin),PackVector(source.GetFinalColor().toVec3()),.12f,range});
+    }
+    return hasSun;
+}
+
 struct Snapshot
 {
     Scene scene;
@@ -1322,23 +1450,8 @@ struct Snapshot
         const float daylight = (sky + sun*max(0.f, dir.z)) | Vec3(.2126f, .7152f, .0722f);
         if (!live || !live->geometry.linearFilm)
             settings.exposure = clamp_tpl(settings.exposure - log2f(max(1.f, daylight*.4f)), -16.f, 16.f);
-        if (sun.GetLengthSquared() > 0.f)
-        {
-            hasSun = true;
-            if (live) live->geometry.hasSun = true;
-            constexpr float distance = 100000.f;
-            // TimeOfDay has already divided illuminance by pi for the
-            // raster diffuse term. The path tracer applies that factor itself.
-            scene.lights.push_back({PackVector(dir*distance),
-                                    PackVector(sun*(gf_PI*distance*distance)), distance*.00465f});
-        }
-        for (const SRenderLight& source : view.GetLightsArray(eDLT_DeferredLight))
-        {
-            if (scene.lights.size() >= 16) break;
-            if (source.m_Flags & (DLF_SUN | DLF_DISABLED)) continue;
-            scene.lights.push_back({PackVector(source.GetPosition()-eye),
-                                    PackVector(source.GetFinalColor().toVec3()), .12f});
-        }
+        hasSun=GatherLights(view,eye,scene.lights,live && live->geometry.dynamicLights);
+        if (live) live->geometry.hasSun=hasSun;
         // The terrain layer draw shares the base sector's vertex buffer.
         // Reuse its dominant material and world-space projection without
         // introducing a second coincident surface.
@@ -2016,6 +2129,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             live->geometry.restirGI = reuseGI;
             live->geometry.linearFilm = hdr;
             live->geometry.rigidInstances = ptMode==5;
+            live->geometry.dynamicLights = ptMode==5;
             if (ptMode==5 && ptDenoise)
                 live->geometry.prewarm = ptDenoiser==2 ? LiveDenoiser::Relax : LiveDenoiser::Reblur;
             ISharedFilm* output = nullptr;
@@ -2145,6 +2259,11 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
                 CryLogAlways("[PathTracingLive] Denoiser %d unavailable. Using built-in filter.",choice);
         }
         m_live->session->SetEnvironment(ptEnvironment);
+        if (m_live->geometry.dynamicLights)
+        {
+            const bool sun=GatherLights(view,m_live->origin,m_live->lights,true);
+            if (!m_live->session->SetLights(m_live->lights,sun)) return fail();
+        }
         if (!m_live->session->SubmitFrame(camera,m_live->geometry.palette,ptDenoise!=0)) return fail();
         m_live->submittedEye = cam.GetPosition();
         m_live->submittedFrameId=view.GetFrameId();

@@ -24,7 +24,7 @@ struct Constants
     Float3 sky; U bounces;
     U lightCount, seed; float gain; U firstRow;
 };
-static_assert(sizeof(GpuMaterial) == 64 && sizeof(Constants) == 96 && sizeof(AreaLight) == 28);
+static_assert(sizeof(GpuMaterial) == 64 && sizeof(Constants) == 96 && sizeof(AreaLight) == 32);
 static_assert(sizeof(Vertex) == 32 && sizeof(Triangle) == 16 && offsetof(Vertex, position) == 0);
 
 struct Packed

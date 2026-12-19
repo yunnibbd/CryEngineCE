@@ -260,7 +260,7 @@ float3 giTemporal(uint2 xy, float2 jitter, HitGuide hit, float3 cameraRay, float
         {
             r.W = rcp(pdf);
             float3 chosen = f*r.radiance;
-            if (!(view.flags&1))
+            if (!(view.flags&(1u|64u)))
             {
                 CameraData old = previous[0];
                 float3 delta = hit.position-old.eye;

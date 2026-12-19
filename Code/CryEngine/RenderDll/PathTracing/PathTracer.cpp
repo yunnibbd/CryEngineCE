@@ -503,6 +503,12 @@ struct World
             {
                 auto &light = scene.lights[bounce ? std::min(count - 1, U(random.next() * count)) : i];
                 V centre = light.centre - p;
+                float fade = 1.f;
+                if (light.range > 0.f)
+                {
+                    fade = std::clamp((light.range-std::sqrt(dot(centre,centre)))*5.f/light.range,0.f,1.f);
+                    if (fade == 0.f) continue;
+                }
                 V axis = normal(centre);
                 V disk = random.hemisphere(axis);
                 V delta = centre + (disk - axis * dot(axis, disk)) * light.radius;
@@ -517,7 +523,7 @@ struct World
                 blocker.distance = distance - 2 * Eps;
                 if (!trace(Ray(p + geom * (2 * Eps), l), blocker, random, true))
                 {
-                    V contribution = weight * light.radiance * value *
+                    V contribution = weight * light.radiance * value * (fade*fade) *
                                      ((bounce ? float(count) : 1.f) / (ds + .35f * light.radius * light.radius));
                     // Radiance clamping is display-oriented, not an unbiased reference estimator.
                     result = result + min3(contribution, splat(bounce ? .76f : 3.5f));
@@ -643,7 +649,7 @@ struct Renderer final : IPathTracer
             return false;
         for (const auto &light : scene.lights)
             if (!valid(light.centre) || !std::isfinite(dot(light.radiance, light.radiance)) ||
-                !std::isfinite(light.radius) || light.radius < 0)
+                !std::isfinite(light.radius) || light.radius < 0 || !std::isfinite(light.range) || light.range < 0)
                 return false;
         auto validMap = [](const auto& map)
         {

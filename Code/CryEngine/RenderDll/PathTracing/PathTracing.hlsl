@@ -7,7 +7,16 @@ struct Material
     float specular, opacity, cutoff; uint surface;
     uint offset, width, height, linearColour;
 };
-struct Light { float3 centre, radiance; float radius; };
+struct Light { float3 centre, radiance; float radius, range; };
+
+// Match the engine light volume's squared fade over its last 20 percent.
+float lightRangeWeight(Light light,float distanceSquared)
+{
+    if (light.range<=0) return 1;
+    if (distanceSquared>=light.range*light.range) return 0;
+    float fade=saturate((light.range-sqrt(distanceSquared))*5./light.range);
+    return fade*fade;
+}
 struct ViewData
 {
     float3 eye; float pixelScale;
@@ -389,7 +398,7 @@ float3 shade(float3 origin, float3 d, inout uint state
             if (bounce != 0) lightIndex = min(uint(random(state)*view.lightCount), view.lightCount-1);
 #ifdef PT_LIVE
             float inversePdf = bounce ? float(view.lightCount) : 1.;
-            if (reuseLights && bounce!=0)
+            if (reuseLights && view.lightCount>1 && bounce!=0)
                 inversePdf = selectEmitter(p,n,pixel,jitter,bounce==1 && sampleIndex==0,guide,state,lightIndex);
             // Preserve the RNG advance for indirect paths.
             if (singleLight) lightIndex = 0;
@@ -401,7 +410,11 @@ float3 shade(float3 origin, float3 d, inout uint state
             if (!any(light.radiance)) continue;
 #endif
             float3 delta = light.centre - p;
-            if (dot(delta,delta) < .00001) continue;
+            float centreDistanceSquared=dot(delta,delta);
+            if (centreDistanceSquared < .00001) continue;
+            float rangeWeight=lightRangeWeight(light,centreDistanceSquared);
+            if (rangeWeight==0) continue;
+            light.radiance*=rangeWeight;
             float3 axis = normalize(delta);
 #ifdef PT_LIVE
             float2 diskUV;
@@ -439,7 +452,7 @@ float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
             // Preserve the integrator's energy clamp independently of the
             // proposal distribution. W substitutes for the uniform inverse PDF.
-            if (reuseLights && bounce!=0) contribution *= inversePdf/view.lightCount;
+            if (reuseLights && view.lightCount>1 && bounce!=0) contribution *= inversePdf/view.lightCount;
 #endif
             L += contribution;
         }

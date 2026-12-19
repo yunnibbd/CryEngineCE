@@ -777,6 +777,13 @@ struct Gpu
             build.srcAccelerationStructure = output;
             build.scratchData.deviceAddress = *persistentScratch;
         }
+        else if (persistentScratch && output && *persistentScratch)
+        {
+            // Fixed-topology live rebuild: refresh the BVH hierarchy in its
+            // existing allocation. The initial build reserved max(build,update)
+            // scratch, and the previous submission has already completed.
+            build.scratchData.deviceAddress = *persistentScratch;
+        }
         else
         {
             VkAccelerationStructureBuildSizesInfoKHR sizes{VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};

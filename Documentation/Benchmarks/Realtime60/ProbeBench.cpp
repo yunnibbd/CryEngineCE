@@ -20,11 +20,12 @@
 #include <CryAnimation/CryCharAnimationParams.h>
 #include <CryParticleSystem/IParticles.h>
 #include <../CryAction/IActorSystem.h>
+#include <../CryAction/IItem.h>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <atomic>
-class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,public ILogCallback
+class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,public ILogCallback,public ICaptureFrameListener
 {
     CRYINTERFACE_BEGIN()
     CRYINTERFACE_ADD(Cry::IEnginePlugin)
@@ -41,6 +42,17 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
     std::vector<_smart_ptr<IParticleEmitter>> emitters;
     std::atomic<int> rendered{0},reblurFrames{0};std::atomic<bool> reblur{false};
     std::atomic<bool> complete{false},failed{false};
+    int gameplayEvent=0, gameplayCycle=0,videoIndex=0;
+    double gameplayTime=0, nextVideo=0;
+    bool gameplayDead=false;
+    bool freezeComparison=false;
+    CCamera frozenCamera;
+    bool videoRegistered=false;
+    std::atomic<bool> videoActive{false};
+    std::atomic<bool> videoRgbaSwapchain{false};
+    int videoWidth=0,videoHeight=0;
+    double videoStart=0,videoPeriod=0,videoRequest=0,videoPrevious=-1;
+    std::vector<unsigned char> videoPixels;
     static int num(const char* a,int def){const char* v=getenv(a);return v?atoi(v):def;}
     static float real(const char* a,float def){const char* v=getenv(a);return v?float(atof(v)):def;}
     double clockms()const{LARGE_INTEGER x; QueryPerformanceCounter(&x);return x.QuadPart*1000./freq;}
@@ -61,6 +73,153 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
         snprintf(file,sizeof(file),"%s/%s.png",dir,name);
         if(!gEnv->pRenderer->ScreenShot(file))mark("image-error");
     }
+    void inputEvent(EInputDeviceType device,EKeyId id,const char* name,EInputState state,float value)
+    {
+        if(!gEnv->pInput)return;
+        SInputEvent event;
+        auto* symbol=gEnv->pInput->LookupSymbol(device,0,id);
+        if(symbol)
+        {
+            if(state==eIS_Changed)symbol->ChangeEvent(value);
+            else symbol->PressEvent(state==eIS_Pressed);
+            symbol->AssignTo(event);
+        }
+        event.deviceType=device;event.keyId=id;event.keyName=name;
+        event.state=state;event.value=value;event.pSymbol=symbol;
+        gEnv->pInput->PostInputEvent(event);
+        fprintf(log,"game-input,%.5f,%s,%d,%.3f,%d\n",clockms()-initial,name,int(state),value,int(symbol!=nullptr));
+    }
+    void playGame()
+    {
+        auto* player=gEnv->pGameFramework?gEnv->pGameFramework->GetClientActor():nullptr;
+        if(!player || !player->GetEntity())return;
+        if(step%30==0){
+            const auto pos=player->GetEntity()->GetWorldPos();
+            const auto* item=player->GetCurrentItem();
+            fprintf(log,"player,%d,%.4f,%d,%d,%d,%.3f,%.3f,%.3f,%d,%s\n",step,player->GetHealth(),int(player->IsDead()),int(player->IsThirdPerson()),int(item!=nullptr),pos.x,pos.y,pos.z,read("hud_hide"),item?item->GetType():"");
+        }
+        struct Action {float time; EInputDeviceType device; EKeyId id; const char* name; EInputState state; float value;};
+        static const Action actions[]={
+            {.45f,eIDT_Keyboard,eKI_D,"d",eIS_Pressed,1},
+            {1.25f,eIDT_Keyboard,eKI_D,"d",eIS_Released,0},
+            {1.45f,eIDT_Mouse,eKI_Mouse1,"mouse1",eIS_Pressed,1},
+            {1.80f,eIDT_Mouse,eKI_Mouse1,"mouse1",eIS_Released,0},
+            {2.0f,eIDT_Mouse,eKI_MouseX,"maxis_x",eIS_Changed,22},
+            {2.2f,eIDT_Keyboard,eKI_H,"h",eIS_Pressed,1},
+            {2.45f,eIDT_Keyboard,eKI_H,"h",eIS_Released,0},
+            {3.2f,eIDT_Keyboard,eKI_A,"a",eIS_Pressed,1},
+            {4.0f,eIDT_Keyboard,eKI_A,"a",eIS_Released,0},
+            {4.2f,eIDT_Mouse,eKI_MouseX,"maxis_x",eIS_Changed,-22},
+            {4.45f,eIDT_Keyboard,eKI_W,"w",eIS_Pressed,1},
+            {5.25f,eIDT_Keyboard,eKI_W,"w",eIS_Released,0},
+            {5.50f,eIDT_Mouse,eKI_Mouse1,"mouse1",eIS_Pressed,1},
+            {5.80f,eIDT_Mouse,eKI_Mouse1,"mouse1",eIS_Released,0},
+            {6.0f,eIDT_Keyboard,eKI_S,"s",eIS_Pressed,1},
+            {6.80f,eIDT_Keyboard,eKI_S,"s",eIS_Released,0},
+            {7.15f,eIDT_Keyboard,eKI_R,"r",eIS_Pressed,1},
+            {7.35f,eIDT_Keyboard,eKI_R,"r",eIS_Released,0}
+        };
+        if(player->IsDead())
+        {
+            if(!gameplayDead)
+                for(const auto& action:actions)
+                    if(action.state==eIS_Released)
+                        inputEvent(action.device,action.id,action.name,action.state,0);
+            gameplayDead=true;
+            return;
+        }
+        if(gameplayDead)
+        {
+            gameplayTime=0;gameplayEvent=0;gameplayCycle=0;
+            gameplayDead=false;
+        }
+        gameplayTime+=max(0.f,gEnv->pTimer->GetFrameTime());
+        constexpr float cycleSeconds=9.f;
+        const int cycle=int(gameplayTime/cycleSeconds);
+        while(gameplayCycle<=cycle){
+            if(gameplayEvent>=int(CRY_ARRAY_COUNT(actions))){
+                if(gameplayCycle==cycle)break;
+                ++gameplayCycle;gameplayEvent=0;
+                continue;
+            }
+            const auto& action=actions[gameplayEvent];
+            if(gameplayTime<gameplayCycle*cycleSeconds+action.time)break;
+            inputEvent(action.device,action.id,action.name,action.state,action.value);
+            ++gameplayEvent;
+        }
+    }
+    void captureVideo(double now)
+    {
+        if(videoRegistered)return;
+        const int fps=abs(num("PT_VIDEO_FPS",0));
+        const char* dir=getenv("PT_DIR");
+        if(fps<=0||!dir||now<nextVideo)return;
+        char name[64],file[512];
+        snprintf(name,sizeof(name),"video_%06d.jpg",videoIndex);
+        snprintf(file,sizeof(file),"%s/%s",dir,name);
+        if(gEnv->pRenderer->ScreenShot(file)){
+            fprintf(log,"video,%.5f,%s\n",now-base,name);++videoIndex;
+        }else mark("video-image-error");
+        nextVideo=now+1000./fps;
+    }
+    void beginVideo()
+    {
+        const int fps=num("PT_VIDEO_FPS",0);
+        if(fps<=0 || !getenv("PT_DIR"))return;
+        auto* renderer=gEnv->pRenderer;
+        if(renderer->GetRenderType()==ERenderType::Vulkan && !videoRgbaSwapchain)return;
+        videoWidth=renderer->GetWidth();videoHeight=renderer->GetHeight();
+        if(videoWidth<=0 || videoWidth%4 || videoHeight<=0)return;
+        videoPixels.resize(size_t(videoWidth)*videoHeight*3);
+        videoStart=base;videoPeriod=1000./fps;videoPrevious=-1;nextVideo=0;
+        renderer->FlushRTCommands(true,true,true);
+        videoRegistered=renderer->RegisterCaptureFrame(this);
+        if(videoRegistered){videoActive=true;mark("video-fast");}
+    }
+    void endVideo()
+    {
+        if(!videoRegistered)return;
+        videoActive=false;
+        auto* renderer=gEnv->pRenderer;
+        renderer->FlushRTCommands(true,true,true);
+        renderer->UnRegisterCaptureFrame(this);
+        videoRegistered=false;
+    }
+    bool OnNeedFrameData(unsigned char*& data) override
+    {
+        if(!videoActive)return false;
+        const double now=clockms();
+        if(now<nextVideo)return false;
+        nextVideo=now+videoPeriod;
+        videoRequest=now-videoStart;
+        data=videoPixels.data();return true;
+    }
+    void OnFrameCaptured() override
+    {
+        // The fast capture copies the previous request. Discard the first
+        // staging image and keep the original request's wall-clock timestamp.
+        if(videoPrevious>=0)
+        {
+            // The legacy fast-capture API converts BGRA to RGB unconditionally.
+            // Our isolated Vulkan capture uses an explicitly RGBA8 surface.
+            if(videoRgbaSwapchain)
+                for(size_t i=0;i+2<videoPixels.size();i+=3)std::swap(videoPixels[i],videoPixels[i+2]);
+            char name[64],file[512];
+            snprintf(name,sizeof(name),"video_%06d.ppm",videoIndex);
+            snprintf(file,sizeof(file),"%s/%s",getenv("PT_DIR"),name);
+            if(FILE* output=fopen(file,"wb"))
+            {
+                fprintf(output,"P6\n%d %d\n255\n",videoWidth,videoHeight);
+                const bool complete=fwrite(videoPixels.data(),1,videoPixels.size(),output)==videoPixels.size();
+                fclose(output);
+                if(complete){fprintf(log,"video,%.5f,%s\n",videoPrevious,name);++videoIndex;}
+            }
+        }
+        videoPrevious=videoRequest;
+    }
+    int OnGetFrameWidth() override {return videoWidth;}
+    int OnGetFrameHeight() override {return videoHeight;}
+    int OnCaptureFrameBegin(int*) override {return eCFF_NoCaptureThisFrame;}
     void spawnCharacter(const char* name,const char* path,const Vec3& location)
     {
         SEntitySpawnParams params;
@@ -129,7 +288,7 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
         }
         if(exerciseParticles && gEnv->pParticleManager)
         {
-            spawnParticle("tech_examples.Simple.Smoke",camera+forward*5.f-right*1.4f+Vec3(0,0,-.7f),.45f,101);
+            if(choice!=18)spawnParticle("tech_examples.Simple.Smoke",camera+forward*5.f-right*1.4f+Vec3(0,0,-.7f),.45f,101);
             spawnParticle("tech_examples.Tail.Sparks",camera+forward*6.f+right*1.5f+Vec3(0,0,-.8f),.35f,102);
             spawnParticle("smoke_and_fire.VS2_Fire.smallfire_base",camera+forward*8.f-right*.2f+Vec3(0,0,-1.2f),.35f,103);
             spawnParticle("tech_examples.Simple.SingleWhite",Vec3(511.4f,508.9f,33.0f),.45f,104);
@@ -195,6 +354,7 @@ public:
         mark("plugin");return true;
     }
     ~CProbeBench()override{
+        if(gEnv&&gEnv->pRenderer)endVideo();
         if(gEnv&&gEnv->pLog)gEnv->pLog->RemoveCallback(this);
         if(gEnv&&gEnv->pSystem)gEnv->pSystem->GetISystemEventDispatcher()->RemoveListener(this);
         if(log)fclose(log);
@@ -202,6 +362,12 @@ public:
     void OnWriteToConsole(const char* m,bool newline)override{}
     void OnWriteToFile(const char* m,bool newline)override{
         if(!m)return;
+        if(const char* offscreen=strstr(m,"[Bench] Vulkan offscreen"))
+            if(const char* format=strstr(offscreen,"format "))
+            {
+                const int value=atoi(format+7);
+                videoRgbaSwapchain=value==37 || value==43; // VK_FORMAT_R8G8B8A8_UNORM / SRGB
+            }
         if(strstr(m,"[PathTracing] Vulkan finished:")) complete=true;
         if(strstr(m,"[PathTracing] Snapshot"))fprintf(log,"snapshot,%.5f\n",clockms()-initial);
         if(!strstr(m,"[PathTracingLive]"))return;
@@ -312,9 +478,10 @@ public:
     }
     void UpdateBeforeFinalizeCamera()override{
         if(!loaded)return;
+        if(freezeComparison){gEnv->pSystem->SetViewCamera(frozenCamera);return;}
         if(!frames){
             mode=num("PT_BACKEND",5); choice=num("PT_SET",0); endAt=num("PT_MAXFRAMES",6);
-            raster=choice==1 || choice==9;
+            raster=choice==1 || choice==9 || (choice==18 && num("PT_RASTER",0));
             set("sys_MaxFPS",0);set("r_VSync",0);set("r_DisplayInfo",0);set("r_profiler",0);
             set("r_PathTracingLiveSamples",spp);set("r_PathTracingLiveStats",num("PT_BASE",1));set("r_PathTracing",0);
             set("ai_SystemUpdate",0);set("hud_hide",num("PT_HUD",0)?0:1);
@@ -335,7 +502,7 @@ public:
         }
         if(!fixturesReady && frames>16 && (complexActors || exerciseParticles))prepareFixtures();
         if(exerciseMorphs && frames>16)updateMorphs();
-        if((choice==6 || choice==11) && !placed && frames>8 && gEnv->pGameFramework)
+        if((choice==6 || choice==11 || choice==18) && !placed && frames>8 && gEnv->pGameFramework)
         {
             auto* entity=gEnv->pEntitySystem->GetEntity(gEnv->pGameFramework->GetClientActorId());
             auto* player=gEnv->pGameFramework->GetClientActor();
@@ -347,6 +514,7 @@ public:
             }
         }
         if(phase==6){
+            if(choice==18){playGame();return;}
             if (choice==11 && step<30) return;
             const int t=(step-(choice==11?30:0))%360;
             if (t==0||t==30||t==180||t==210){
@@ -398,6 +566,14 @@ public:
         const auto& cam=gEnv->pSystem->GetViewCamera();
         auto pos=cam.GetPosition();auto dir=cam.GetMatrix().GetColumn1();
         fprintf(log,"frame,%.5f,%d,%d,%d,%.5f,%.6f,%d,%d,%.5f,%.5f,%.5f,%.6f,%.6f,%.6f,%.6f,%d,%.6f\n",now-initial,phase,run,step,now-last,st?st->gpuTime:0.,st?st->numDIPs:0,st?st->numPolys:0,pos.x,pos.y,pos.z,dir.x,dir.y,dir.z,cam.GetFov(),int(rendered),gEnv->pTimer->GetCurrTime());
+        if(choice==18 && phase==6 && step%15==0)
+        {
+            const auto* sections=p->GetRPPDetailedStatsArray();
+            if(sections)
+                for(const auto& section:*sections)
+                    if(section.gpuTime>=.15f || section.cpuTime>=.5f)
+                        fprintf(log,"stage,%.5f,%d,%s,%d,%.5f,%.5f,%d,%d\n",now-initial,step,section.name,int(section.recLevel),section.gpuTime,section.cpuTime,section.numDIPs,section.numPolys);
+        }
         if(!(frames%48)||(mode==7&&phase!=0))fflush(log);
         if(waitForShaderQueue)
         {
@@ -409,11 +585,12 @@ public:
                 (unsigned long long)shaders.m_nNumShaderAsyncCompiles,int(shaders.m_bShaderCompileActive),
                 (unsigned long long)shaders.m_nTotalLevelShaderCacheMisses);
         }
-        if(captureHybrid && phase==6 && (step==2 || step==10 || step==20 || step==35))
+        if(captureHybrid && num("PT_CAPTURE_HYBRID",0)==1 && phase==6 && (step==2 || step==10 || step==20 || step==35))
         {
             char name[32];snprintf(name,sizeof(name),"game_6_%d",step);
             capture(name);
         }
+        if(choice==18 && phase==6)captureVideo(now);
         if(captureHybrid && exerciseMorphs && choice==16 && phase==2 && step==6)
             capture("morph_changed");
         if(choice==16 && phase==2 && num("PT_ANIMATE_LIVE",0))
@@ -429,9 +606,9 @@ public:
         if(phase==0 && (elapsed>=10000 && frames>(complexActors?120:60)) &&
             (!waitForShaderQueue || (shaderQuietSince && now-shaderQuietSince>=3000))){
             if(captureHybrid)capture("raster_ready");
-            set("t_Smoothing",0);if(choice!=11)set("t_Scale",0);
+            set("t_Smoothing",0);if(choice!=11&&choice!=18)set("t_Scale",0);
             set("r_HDREyeAdaptationSpeed",0);set("r_HDRRangeAdaptationSpeed",0);
-            set("r_profiler",choice==14?0:3);
+            set("r_profiler",choice==14 || (choice==18 && !num("PT_DIAG",1)) ? 0 : 3);
             fprintf(log,"config,%d,%d,%d,%d,%d,%d,%.6f,%d,%d,%d,%.5f,%d,%d\n",read("r_Width"),read("r_Height"),read("sys_spec"),read("r_VSync"),read("sys_MaxFPS"),read("r_profiler"),cam.GetFov(),read("r_PathTracingWidth"),read("r_PathTracingBounces"),read("r_PathTracingLiveSamples"),gEnv->pTimer->GetTimeScale(),read("r_PathTracingReSTIRGI"),read("r_PathTracingDynamic"));
             if(choice==8)configureQualityRun();
             if(choice==12)chooseDoor();
@@ -455,10 +632,11 @@ public:
             if(elapsed>80000 && rendered==stamp && !raster){mark("failed");quit=true;return;}
             if((raster && step>=96)||(!raster && (rendered-stamp>=(mode==7||choice==15?6:100)||(!num("PT_BASE",1)&&elapsed>12000)))){
                 if(choice==2)set("t_Scale",1);
-                if(choice==6||choice==11){
+                if(choice==6||choice==11||choice==18){
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
                     if(captureHybrid)capture("hybrid_ready");
                     set("t_Scale",1);set("ai_SystemUpdate",1);next(6,"measured");
+                    if(choice==18)beginVideo();
                 }
                 else{
                     if(captureHybrid && choice==16){
@@ -470,12 +648,20 @@ public:
             }
         }else if(phase>=2&&phase<=6 && ((choice==3||choice==8||choice==9)?step>=n+16:elapsed>=duration*1000)){
             if((phase>=endAt||choice==2||choice==4||choice==5)){
-                set("r_PathTracing",0);next(7,"return");
+                if(choice==18 && !raster && num("PT_CAPTURE_HYBRID",0)==2)
+                {
+                    frozenCamera=cam;freezeComparison=true;
+                    set("t_Scale",0);set("ai_SystemUpdate",0);next(8,"combat-frozen");
+                    return;
+                }
+                endVideo();set("r_PathTracing",0);next(7,"return");
             }else{
                 if(phase==3)set("t_Scale",1);
                 if(phase==5)set("ai_SystemUpdate",1);
                 next(phase+1,"measured");
             }
+        }else if(phase==8 && step>=16){
+            capture("combat_path_frozen");set("r_PathTracing",0);next(7,"return");
         }else if(phase==7 && elapsed>=3000){
             if(choice==8 && ++run<4){
                 configureQualityRun();stamp=rendered;next(1,"switch");set("r_PathTracing",mode);

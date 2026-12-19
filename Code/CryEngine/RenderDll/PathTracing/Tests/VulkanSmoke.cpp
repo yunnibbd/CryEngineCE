@@ -723,6 +723,7 @@ int main(int argc, char** argv)
     if (const int error = TestDeformedHDRFilm(uuid,false)) return error;
     if (const int error = TestSparseSkinning(uuid)) return error;
     if (const int error = TestLightSampling(uuid)) return error;
+    if (const int error = TestLiveLightChanges(uuid)) return error;
     if (const int error = TestIndirectOcclusion(uuid)) return error;
 #ifdef CRY_TEST_NRD
     if (const int error = TestReblurReconstruction(uuid)) return error;
