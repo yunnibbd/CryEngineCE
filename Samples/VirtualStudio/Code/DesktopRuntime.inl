@@ -148,6 +148,7 @@
 		frame.root=Vec3(p.x,p.y,rig.z)/max(.5f,p.size);
 		frame.yaw=Quat::CreateRotationZ(DEG2RAD(p.angle));
 		frame.torso=torso;
+		frame.torsoTranslation=trans;
 		frame.aim=aim;
 		frame.head=neck*Vec3(0,.02f,1.622f)+neckShift;
 		if (head >= 0)
@@ -536,7 +537,6 @@
 				m_link.captureAt = m_frame+20;
 			}
 		}
-		DrawHandles();
         for (int i=0; i<int(data.actors.size()); ++i)
         {
             const bool identity=changed && !initial && data.identity[i]!=previous.identity[i];
@@ -632,22 +632,117 @@
 			}
 			if (p.visible < .5f)
 			{
+				actor.nativePending=false;
+				actor.poseWait=0;
+				if(auto* joints=m_link.jointContact(i))*joints={};
+				if(auto* native=m_link.nativePose(i))*native={};
+				if(auto* contacts=m_link.contact(i))for(unsigned j=0;j<4;++j)contacts[j]={};
 				m_link.result(i).stats=SurfaceStats();
 				for(int j=0;j<4;++j){m_link.result(i).mesh[j]=StudioMesh::Stats();m_link.result(i).compute[j]={};}
 				continue;
 			}
             actor.snap=first || previous.reserved[1]!=data.reserved[1] || previous.actors[i].visible!=p.visible;
             actor.elapsed=surfaceDt;
+            if(changed || surfaceDt>0.f || !actor.poseRequest)
+                ++actor.poseRequest;
+            const bool reset=first || data.quality[i]!=previous.quality[i] || data.outfit[i]!=previous.outfit[i] ||
+                data.reserved[1]!=previous.reserved[1] || p.visible!=previous.actors[i].visible || p.jumper!=previous.actors[i].jumper ||
+                p.hair!=previous.actors[i].hair || data.extra[i].pants!=previous.extra[i].pants || p.size!=previous.actors[i].size;
+            actor.nativeDt=actor.nativePending?min(.1f,actor.nativeDt+surfaceDt):surfaceDt;
+            actor.nativeReset=reset || (actor.nativePending && actor.nativeReset);
+            actor.nativeRefresh=forceSurface || (actor.nativePending && actor.nativeRefresh);
+            actor.nativePending=true;
             UpdatePose(actor);
-			auto* ch = e->GetCharacter(0);
-			const bool reset = first || data.quality[i]!=previous.quality[i] || data.outfit[i]!=previous.outfit[i] || data.reserved[1]!=previous.reserved[1] || p.visible!=previous.actors[i].visible || p.jumper!=previous.actors[i].jumper;
-			Simulate(actor,*ch,i,surfaceDt,reset || p.hair!=previous.actors[i].hair ||
-			         data.extra[i].pants!=previous.extra[i].pants || p.size!=previous.actors[i].size,forceSurface);
-			MeshStep(actor,*ch,i,surfaceDt,reset || m_link.result(i).stats.reset>0 && surfaceDt>0 || p.hair!=previous.actors[i].hair || data.extra[i].pants!=previous.extra[i].pants || p.size!=previous.actors[i].size);
-			static const char* joints[] = {"hip","chest","head","rShldr","rForeArm","rHand","lShldr","lForeArm","lHand",
-			                               "rThigh","rShin","rFoot","lThigh","lShin","lFoot"};
+		}
+	}
+
+    static void ReadSurfacePose(SurfacePose& frame,const IDefaultSkeleton& skeleton,const ISkeletonPose& pose)
+    {
+        const int hip=skeleton.GetJointIDByName("hip"),chest=skeleton.GetJointIDByName("chest"),head=skeleton.GetJointIDByName("head");
+        if(hip>=0)frame.hip=pose.GetAbsJointByID(hip).t-skeleton.GetDefaultAbsJointByID(hip).t;
+        if(chest>=0)
+        {
+            const auto& bind=skeleton.GetDefaultAbsJointByID(chest);
+            const auto& current=pose.GetAbsJointByID(chest);
+            frame.torso=current.q*bind.q.GetInverted();
+            frame.torsoTranslation=current.t-frame.torso*bind.t;
+        }
+        if(head>=0)
+        {
+            const auto& bind=skeleton.GetDefaultAbsJointByID(head);
+            const auto& current=pose.GetAbsJointByID(head);
+            frame.aim=current.q*bind.q.GetInverted();
+            frame.head=current.t+frame.aim*(Vec3(0,.02f,1.622f)-bind.t);
+        }
+        static const char* arms[2][3]={{"rShldr","rForeArm","rHand"},{"lShldr","lForeArm","lHand"}};
+        static const char* legs[2][3]={{"rThigh","rShin","rFoot"},{"lThigh","lShin","lFoot"}};
+        for(unsigned side=0;side<2;++side)
+            for(unsigned j=0;j<3;++j)
+            {
+                int arm=skeleton.GetJointIDByName(arms[side][j]),leg=skeleton.GetJointIDByName(legs[side][j]);
+                if(arm>=0)frame.arm[side][j]=pose.GetAbsJointByID(arm).t;
+                if(leg>=0)frame.leg[side][j]=pose.GetAbsJointByID(leg).t;
+            }
+    }
+
+    void FinishDesktop()
+    {
+        auto& data=m_link.data;
+        auto* page=m_link.page;
+        DrawHandles();
+        bool ready=true;
+        for(int i=0;i<int(data.actors.size());++i)
+        {
+            Actor& actor=m_actors[i];
+            if(!actor.nativePending)continue;
+            auto* e=gEnv->pEntitySystem->GetEntity(actor.id);
+            auto* ch=e?e->GetCharacter(0):nullptr;
+            if(!ch || !actor.jointModifier){page->errors|=1024;continue;}
+            const auto completed=actor.jointModifier->Read();
 			const auto& skel = ch->GetIDefaultSkeleton();
 			auto* pose = ch->GetISkeletonPose();
+            auto* telemetry=m_link.nativePose(i);
+            if(telemetry)
+            {
+                telemetry->requested=actor.poseRequest;telemetry->completed=completed.request;
+                telemetry->bodySamples=completed.bodySamples;telemetry->refinements=completed.refinements;
+            }
+            if(!completed.valid || completed.request!=actor.poseRequest || completed.pose.size()!=skel.GetJointCount())
+            {
+                if(telemetry)telemetry->missed=++actor.poseMisses;
+                else ++actor.poseMisses;
+                if(++actor.poseWait==3)
+                    CryLogAlways("[Studio] native pose unavailable for actor %d (request %u, completed %u, valid %d)",i,actor.poseRequest,completed.request,int(completed.valid));
+                if(actor.poseWait>2)page->errors|=1024;
+                else ready=false;
+                continue;
+            }
+            actor.poseWait=0;
+            float delta=0.f,angle=0.f;
+            for(unsigned j=0;j<completed.pose.size();++j)
+            {
+                const auto& actual=pose->GetAbsJointByID(j);
+                delta=max(delta,(actual.t-completed.pose[j].t).GetLength());
+                const Quat difference=actual.q*completed.pose[j].q.GetInverted();
+                angle=max(angle,RAD2DEG(2.f*atan2f(difference.v.GetLength(),fabsf(difference.w))));
+            }
+            ReadSurfacePose(actor.sim.pose,skel,*pose);
+            Simulate(actor,*ch,i,actor.nativeDt,actor.nativeReset,actor.nativeRefresh);
+            const unsigned meshRequest=MeshStep(actor,*ch,i,actor.nativeDt,actor.nativeReset ||
+                (m_link.result(i).stats.reset>0 && actor.nativeDt>0.f));
+            if(auto* contacts=m_link.jointContact(i))
+            {
+                *contacts=completed.feedback;
+                contacts->seq=actor.seq;
+            }
+            if(telemetry)
+            {
+                telemetry->surfaceSeq=actor.seq;telemetry->meshRequest=meshRequest;
+                telemetry->jointDeltaMM=delta*1000.f;telemetry->jointDeltaDeg=angle;telemetry->missed=actor.poseMisses;
+            }
+            actor.nativePending=false;
+			static const char* joints[] = {"hip","chest","head","rShldr","rForeArm","rHand","lShldr","lForeArm","lHand",
+			                               "rThigh","rShin","rFoot","lThigh","lShin","lFoot"};
 			for (int j=0; j<15; ++j)
 			{
 				const int joint = skel.GetJointIDByName(joints[j]);
@@ -661,6 +756,7 @@
             memcpy(page->wrist[i],m_link.result(i).joints[5],sizeof(page->wrist[i]));
 			memcpy(page->ankle[i],m_link.result(i).joints[11],sizeof(page->ankle[i]));
 		}
+		if(!ready)return;
 		page->ack = m_link.seen;
 		if (m_link.captureAt && m_frame >= m_link.captureAt)
 		{

@@ -4,13 +4,12 @@
 // remain instance-local. No mesh state is written into the shared SKIN asset.
 struct SurfacePose
 {
-	Vec3 root = ZERO, hip = ZERO, head = ZERO;
+	Vec3 root = ZERO, hip = ZERO, head = ZERO, torsoTranslation = ZERO;
 	Quat yaw = IDENTITY, torso = IDENTITY, aim = IDENTITY;
 	Vec3 arm[2][3] = {}, leg[2][3] = {};
 	Vec3 Torso(Vec3 point) const
 	{
-		const Vec3 hinge(0,.008f,1.144f);
-		return hip + hinge + torso * (point - hinge);
+		return torso * point + torsoTranslation;
 	}
 	Vec3 World(Vec3 local) const { return root + yaw*local; }
 };
@@ -319,6 +318,7 @@ struct SurfaceSolver
 			SurfacePose f;
 			f.root=last.root+(pose.root-last.root)*t;
 			f.hip=last.hip+(pose.hip-last.hip)*t;
+			f.torsoTranslation=last.torsoTranslation+(pose.torsoTranslation-last.torsoTranslation)*t;
 			f.head=last.head+(pose.head-last.head)*t;
 			f.aim=Quat::CreateNlerp(last.aim,pose.aim,t);
 			f.torso=Quat::CreateNlerp(last.torso,pose.torso,t);

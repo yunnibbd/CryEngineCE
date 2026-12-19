@@ -25,6 +25,14 @@ struct JointContactSettings
 {
 	uint32 iterations=32;
 	float maxStep=.16f;
+	uint32 refinementIterations=96; // Bounded continuation for competing contacts after the simultaneous projection.
+};
+
+struct JointContactPlane
+{
+	uint32 joint=0;
+	Vec3 point=ZERO,normal=Vec3(0,0,1); // Joint-local point and model-space plane normal.
+	float offset=0.f;
 };
 
 struct JointContactMeasure
@@ -39,6 +47,7 @@ struct JointContactStats
 	uint32 proxies=0,pairs=0;
 	JointContactMeasure before,after;
 	float maxAngle=0.f;
+	uint32 refinements=0;
 };
 
 // Contacts are solved through local rotations of a hierarchy. Rigidly
@@ -104,6 +113,51 @@ class ArticulatedSelfCollision
 		return 2.f*acosf(clamp_tpl(fabsf(a.w*b.w+a.v.Dot(b.v)),0.f,1.f));
 	}
 
+	static float SignedHingeAngle(const Quat& initial,const Quat& current,const Vec3& axis)
+	{
+		const Quat change=current*initial.GetInverted();
+		return change.v.Dot(axis)*change.w>=0.f?AngleBetween(initial,current):-AngleBetween(initial,current);
+	}
+
+	// Remove the component which a saturated joint cannot execute. Leaving
+	// it in the denominator distributes a contact impulse to a motion that
+	// is then discarded by the angle clamp, particularly at a bent elbow.
+	static Vec3 FeasibleGradient(Vec3 gradient,const Quat& initial,const Quat& current,
+		const Quat& parent,const JointContactLimit& limit)
+	{
+		if(limit.mobility<=0.f || limit.maxAngle<=0.f)return Vec3(ZERO);
+		if(limit.hingeAxis.GetLengthSquared()>.5f)
+		{
+			const Vec3 hinge=limit.hingeAxis.GetNormalizedSafe(Vec3(1,0,0));
+			const Vec3 axis=parent*hinge;
+			const float along=gradient.Dot(axis),angle=SignedHingeAngle(initial,current,hinge);
+			const float low=std::max(limit.minHinge,-limit.maxAngle),high=std::min(limit.maxHinge,limit.maxAngle);
+			if((along<0.f && angle<=low+1.e-4f) || (along>0.f && angle>=high-1.e-4f))return Vec3(ZERO);
+			return axis*along;
+		}
+		if(AngleBetween(initial,current)>=limit.maxAngle-1.e-4f)
+		{
+			const Quat change=current*initial.GetInverted();
+			const Vec3 axis=parent*(change.v* (change.w>=0.f?1.f:-1.f)).GetNormalizedSafe(Vec3(ZERO));
+			gradient-=axis*std::max(0.f,gradient.Dot(axis));
+		}
+		return gradient;
+	}
+
+	static Quat ConstrainRotation(const Quat& initial,Quat q,const JointContactLimit& limit)
+	{
+		q=q.GetNormalizedSafe();
+		const float total=AngleBetween(initial,q);
+		if(limit.hingeAxis.GetLengthSquared()>.5f)
+		{
+			const Vec3 hinge=limit.hingeAxis.GetNormalizedSafe(Vec3(1,0,0));
+			const float angle=SignedHingeAngle(initial,q,hinge);
+			return Quat::CreateRotationAA(clamp_tpl(angle,std::max(limit.minHinge,-limit.maxAngle),
+				std::min(limit.maxHinge,limit.maxAngle)),hinge)*initial;
+		}
+		return total>limit.maxAngle?Quat::CreateSlerp(initial,q,limit.maxAngle/total):q;
+	}
+
 public:
 	bool SetRig(const std::vector<int32>& parents,const std::vector<QuatT>& reference,
 		const std::vector<JointCapsule>& capsules,const std::vector<Edge>& exclusions={})
@@ -145,7 +199,7 @@ public:
 	}
 
 	JointContactStats Apply(std::vector<QuatT>& pose,const std::vector<JointContactLimit>& limits,
-		const JointContactSettings& settings={}) const
+		const JointContactSettings& settings={},const std::vector<JointContactPlane>& planes={}) const
 	{
 		JointContactStats result;
 		if(m_parent.empty() || pose.size()!=m_parent.size() || limits.size()!=pose.size() ||
@@ -155,6 +209,21 @@ public:
 			if(!(limit.mobility>=0.f && std::isfinite(limit.mobility) && limit.maxAngle>=0.f && limit.maxAngle<=gf_PI &&
 				limit.hingeAxis.IsValid() && limit.minHinge>=-gf_PI && limit.minHinge<=0.f &&
 				limit.maxHinge>=0.f && limit.maxHinge<=gf_PI))return result;
+		std::vector<std::vector<uint32>> support(pose.size());
+		for(uint32 i=0;i<planes.size();++i)
+		{
+			const auto& plane=planes[i];
+			if(plane.joint>=pose.size() || !plane.point.IsValid() || !plane.normal.IsValid() ||
+				fabsf(plane.normal.GetLengthSquared()-1.f)>.001f || !std::isfinite(plane.offset))return result;
+			for(int32 j=int32(plane.joint);j>=0;j=m_parent[j])support[j].push_back(i);
+		}
+		auto supportsPose=[&](const std::vector<QuatT>& positions)
+		{
+			for(const auto& plane:planes)
+				if((positions[plane.joint]*plane.point).Dot(plane.normal)<plane.offset-1.e-5f)return false;
+			return true;
+		};
+		if(!supportsPose(pose))return result;
 		result.proxies=uint32(m_capsules.size());result.pairs=uint32(m_pairs.size());
 		std::vector<Hit> hits;
 		result.before=result.after=Measure(pose,&hits);
@@ -167,26 +236,79 @@ public:
 		std::vector<QuatT> trial(pose.size()),trialPose(pose.size());
 		std::vector<QuatT> bestPose=pose,bestLocal=local;
 		JointContactMeasure current=result.before,best=current;
+		auto gradientFor=[&](const Hit& hit)
+		{
+			std::fill(gradients.begin(),gradients.end(),Vec3(ZERO));
+			for(int32 j=int32(hit.a);j>=0;j=m_parent[j])gradients[j]+=(hit.pointA-pose[j].t).Cross(hit.normal);
+			for(int32 j=int32(hit.b);j>=0;j=m_parent[j])gradients[j]-=(hit.pointB-pose[j].t).Cross(hit.normal);
+			float norm=0.f;
+			for(uint32 j=0;j<pose.size();++j)
+			{
+				gradients[j]=m_parent[j]<0?Vec3(ZERO):FeasibleGradient(gradients[j],input[j].q,local[j].q,
+					pose[m_parent[j]].q,limits[j]);
+				// At a planted foot, remove rotations which lower its
+				// support point. Finite trial poses also check every plane,
+				// including the coupled motion of multiple ancestor joints.
+				bool constrained=false;
+				for(uint32 index:support[j])
+				{
+					const auto& plane=planes[index];
+					const Vec3 point=pose[plane.joint]*plane.point;
+					if(point.Dot(plane.normal)>plane.offset+.001f)continue;
+					const Vec3 up=(point-pose[j].t).Cross(plane.normal);
+					const float direction=gradients[j].Dot(up);
+					if(direction>=0.f || up.GetLengthSquared()<1.e-10f)continue;
+					constrained=true;
+					if(limits[j].hingeAxis.GetLengthSquared()>.5f)gradients[j]=ZERO;
+					else gradients[j]-=up*(direction/up.GetLengthSquared());
+				}
+				if(constrained && m_parent[j]>=0)gradients[j]=FeasibleGradient(gradients[j],input[j].q,local[j].q,pose[m_parent[j]].q,limits[j]);
+				norm+=limits[j].mobility*gradients[j].GetLengthSquared();
+			}
+			return norm;
+		};
+		auto applyRotation=[&](uint32 j,const Vec3& worldRotation,float step)
+		{
+			if(m_parent[j]<0 || limits[j].mobility<=0.f || limits[j].maxAngle<=0.f)return;
+			const float angle=worldRotation.GetLength()*step;
+			if(angle<1.e-7f)return;
+			const Vec3 axis=pose[m_parent[j]].q.GetInverted()*worldRotation.GetNormalizedSafe(Vec3(1,0,0));
+			trial[j].q=ConstrainRotation(input[j].q,Quat::CreateRotationAA(angle,axis)*local[j].q,limits[j]);
+		};
+		auto projectSupports=[&]()
+		{
+			Rebuild(trial,trialPose);
+			if(supportsPose(trialPose))return true;
+			// A proposed leg rotation may cross a support plane while the
+			// simultaneous arm/torso corrections are still feasible. Reduce
+			// only the rotations which can move a supported point.
+			const auto proposed=trial;
+			for(float scale:{.5f,.25f,.125f,.0625f,0.f})
+			{
+				for(uint32 j:m_order)
+					if(!support[j].empty())trial[j].q=Quat::CreateSlerp(local[j].q,proposed[j].q,scale);
+				Rebuild(trial,trialPose);
+				if(supportsPose(trialPose))return true;
+			}
+			return false;
+		};
+		auto acceptTrial=[&]()
+		{
+			if(!projectSupports())return false;
+			const auto next=Measure(trialPose);
+			if(next.error+1.e-12>=current.error)return false;
+			current=next;local=trial;pose=trialPose;
+			if(current.count<=result.before.count && current.error<best.error)
+			{best=current;bestPose=pose;bestLocal=local;}
+			return true;
+		};
 		for(uint32 iteration=0;iteration<settings.iterations && !hits.empty();++iteration)
 		{
 			std::fill(corrections.begin(),corrections.end(),Vec3(ZERO));
 			std::fill(weights.begin(),weights.end(),0.f);
 			for(const auto& hit:hits)
 			{
-				std::fill(gradients.begin(),gradients.end(),Vec3(ZERO));
-				for(int32 j=int32(hit.a);j>=0;j=m_parent[j])gradients[j]+=(hit.pointA-pose[j].t).Cross(hit.normal);
-				for(int32 j=int32(hit.b);j>=0;j=m_parent[j])gradients[j]-=(hit.pointB-pose[j].t).Cross(hit.normal);
-				float norm=0.f;
-				for(uint32 j=0;j<pose.size();++j)
-					if(m_parent[j]>=0 && limits[j].maxAngle>0.f)
-					{
-						if(limits[j].hingeAxis.GetLengthSquared()>.5f)
-						{
-							const Vec3 axis=pose[m_parent[j]].q*limits[j].hingeAxis.GetNormalizedSafe(Vec3(1,0,0));
-							gradients[j]=axis*gradients[j].Dot(axis);
-						}
-						norm+=limits[j].mobility*gradients[j].GetLengthSquared();
-					}
+				const float norm=gradientFor(hit);
 				if(norm<1.e-10f)continue;
 				for(uint32 j=0;j<pose.size();++j)
 				{
@@ -205,37 +327,74 @@ public:
 			for(float step:{1.f,.5f,.25f,.125f})
 			{
 				trial=local;
-				for(uint32 j:m_order)
-				{
-					if(m_parent[j]<0 || weights[j]<=0.f)continue;
-					const float angle=corrections[j].GetLength()*step;
-					if(angle<1.e-7f)continue;
-					const Vec3 axis=pose[m_parent[j]].q.GetInverted()*corrections[j].GetNormalizedSafe(Vec3(1,0,0));
-					Quat q=(Quat::CreateRotationAA(angle,axis)*local[j].q).GetNormalizedSafe();
-					const float total=AngleBetween(input[j].q,q);
-					if(limits[j].hingeAxis.GetLengthSquared()>.5f)
-					{
-						const Vec3 hinge=limits[j].hingeAxis.GetNormalizedSafe(Vec3(1,0,0));
-						const Quat change=q*input[j].q.GetInverted();
-						const float signedAngle=change.v.Dot(hinge)*change.w>=0.f?total:-total;
-						const float constrained=clamp_tpl(signedAngle,std::max(limits[j].minHinge,-limits[j].maxAngle),
-							std::min(limits[j].maxHinge,limits[j].maxAngle));
-						q=Quat::CreateRotationAA(constrained,hinge)*input[j].q;
-					}
-					else if(total>limits[j].maxAngle)q=Quat::CreateSlerp(input[j].q,q,limits[j].maxAngle/total);
-					trial[j].q=q;
-				}
-				Rebuild(trial,trialPose);
-				const auto next=Measure(trialPose);
-				if(next.error+1.e-12<current.error)
-				{
-					current=next;local=trial;pose=trialPose;accepted=true;
-					if(current.count<=result.before.count && current.error<best.error)
-					{best=current;bestPose=pose;bestLocal=local;}
-					break;
-				}
+				for(uint32 j:m_order)if(weights[j]>0.f)applyRotation(j,corrections[j],step);
+				if(acceptTrial()){accepted=true;break;}
 			}
 			if(!accepted)break;
+			Measure(pose,&hits);
+		}
+
+		// Opposing contacts can cancel in the simultaneous average. Refine the
+		// deepest constraints individually, checking the whole articulated pose.
+		// At a contact with a zero first derivative, try feasible joint axes
+		// instead of arbitrarily relaxing an anatomical or user lock bound.
+		for(uint32 iteration=0;iteration<settings.refinementIterations && !hits.empty();++iteration)
+		{
+			// A settled sub-millimetre contact doesn't need the expensive
+			// coordinate search used for mutually constrained limbs.
+			if(iteration>=12 && best.depth<=.0001f)break;
+			std::stable_sort(hits.begin(),hits.end(),[](const Hit& a,const Hit& b){return a.depth>b.depth;});
+			bool accepted=false;
+			for(size_t n=0;n<std::min(size_t(6),hits.size()) && !accepted;++n)
+			{
+				const auto& hit=hits[n];
+				const float norm=gradientFor(hit);
+				if(norm<=1.e-10f)continue;
+				for(float step:{1.f,.5f,.25f,.125f})
+				{
+					trial=local;
+					for(uint32 j:m_order)
+					{
+						Vec3 change=gradients[j]*(limits[j].mobility*hit.depth/(norm+1.e-7f));
+						change.ClampLength(settings.maxStep);
+						applyRotation(j,change,step);
+					}
+					if(acceptTrial()){accepted=true;break;}
+				}
+			}
+			if(!accepted && current.depth>.001f)
+			{
+				std::vector<uint32> candidates;
+				for(size_t n=0;n<std::min(size_t(3),hits.size());++n)
+				{
+					for(uint32 end:{hits[n].a,hits[n].b})
+						for(int32 j=int32(end);j>=0;j=m_parent[j])
+							if(m_parent[j]>=0 && limits[j].mobility>0.f && limits[j].maxAngle>0.f &&
+								std::find(candidates.begin(),candidates.end(),uint32(j))==candidates.end())candidates.push_back(uint32(j));
+				}
+				double lowest=current.error;
+				std::vector<QuatT> candidateLocal;
+				for(uint32 j:candidates)
+				{
+					const bool hinge=limits[j].hingeAxis.GetLengthSquared()>.5f;
+					for(unsigned axis=0;axis<(hinge?1u:3u);++axis)
+					{
+						const Vec3 localAxis=hinge?limits[j].hingeAxis.GetNormalizedSafe(Vec3(1,0,0)):
+							Vec3(axis==0?1.f:0.f,axis==1?1.f:0.f,axis==2?1.f:0.f);
+						for(float magnitude:{-.5f,.5f,-1.f,1.f})
+						{
+							trial=local;
+							applyRotation(j,pose[m_parent[j]].q*localAxis*(settings.maxStep*magnitude),1.f);
+							if(!projectSupports())continue;
+							const auto next=Measure(trialPose);
+							if(next.error+1.e-12<lowest){lowest=next.error;candidateLocal=trial;}
+						}
+					}
+				}
+				if(!candidateLocal.empty()){trial=std::move(candidateLocal);accepted=acceptTrial();}
+			}
+			if(!accepted)break;
+			++result.refinements;
 			Measure(pose,&hits);
 		}
 		pose=std::move(bestPose);result.after=best;

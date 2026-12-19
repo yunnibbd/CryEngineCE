@@ -15,6 +15,78 @@ inline JointContactTelemetry JointFeedback(const Contacts::JointContactStats& st
     return result;
 }
 
+// Both the imported and native skeleton use these authoring channels. The
+// contact solver itself only sees an articulated hierarchy and its limits.
+inline const std::array<const char*,32>& HumanoidContactNames()
+{
+    static const std::array<const char*,32> names={"hip","chest","head","rShldr","rForeArm","rHand",
+        "lShldr","lForeArm","lHand","rThigh","rShin","rFoot","lThigh","lShin","lFoot",
+        "abdomen","abdomen2","neck","rCollar","lCollar","rToe","lToe",
+        "rThumb1","rIndex1","rMid1","rRing1","rPinky1","lThumb1","lIndex1","lMid1","lRing1","lPinky1"};
+    return names;
+}
+
+inline unsigned PinnedContactTips(const Studio::Parameters::Person& person,const Studio::Parameters::Rig& rig)
+{
+    const float pins[]={person.follow,person.leftPin,person.footPin,person.leftFootPin};
+    unsigned mask=0;
+    for(unsigned i=0;i<4;++i)
+        if(pins[i]>1.5f && rig.mix[i]>0.f)mask|=1u<<i;
+    return mask;
+}
+
+template<class Controls>
+std::vector<Contacts::JointContactPlane> FootSupportPlanes(const std::vector<QuatT>& pose,
+    const std::vector<QuatT>& reference,const Controls& controls)
+{
+    std::vector<Contacts::JointContactPlane> planes;
+    for(unsigned control:{11u,14u,20u,21u})
+    {
+        const unsigned joint=unsigned(controls[control]);
+        if(joint>=pose.size() || joint>=reference.size())continue;
+        if((control==20 || control==21) && joint==unsigned(controls[control==20?11:14]))continue;
+        if(control>=20 && joint==unsigned(controls[0]))continue; // Missing imported toe mapping.
+        planes.push_back({joint,Vec3(ZERO),Vec3(0,0,1),min(pose[joint].t.z,reference[joint].t.z)-.0005f});
+    }
+    return planes;
+}
+
+template<class Controls>
+void ApplyJointAuthoringLimits(std::vector<Contacts::JointContactLimit>& limits,const std::vector<int32>& parents,
+    const std::vector<QuatT>& pose,const Controls& controls,const Studio::Parameters::Rig& rig,unsigned pinnedTips=0)
+{
+    // Derive the elbow/knee hinge from the actual bend plane, using the
+    // authored pole at full extension. Preserve local locks and flexion.
+    for(unsigned limb=0;limb<4;++limb)
+    {
+        const unsigned upper=unsigned(controls[3+3*limb]),middle=unsigned(controls[4+3*limb]),tip=unsigned(controls[5+3*limb]);
+        if(upper>=pose.size() || middle>=pose.size() || tip>=pose.size() ||
+            upper==middle || middle==tip || parents[middle]<0)continue;
+        const Vec3 a=(pose[middle].t-pose[upper].t).GetNormalizedSafe(Vec3(0,0,1));
+        const Vec3 b=(pose[tip].t-pose[middle].t).GetNormalizedSafe(a);
+        const Vec3 pole(rig.pole[limb][0],rig.pole[limb][1],rig.pole[limb][2]);
+        const Vec3 axis=a.Cross(b).GetNormalizedSafe(a.Cross(pole).GetNormalizedSafe(a.GetOrthogonal().GetNormalizedSafe(Vec3(1,0,0))));
+        const float flex=acosf(clamp_tpl(a.Dot(b),-1.f,1.f));
+        auto& hinge=limits[middle];
+        hinge.hingeAxis=pose[parents[middle]].q.GetInverted()*axis;
+        hinge.minHinge=-flex;
+        hinge.maxHinge=max(0.f,DEG2RAD(limb<2?159.f:154.f)-flex);
+    }
+    const unsigned locked=(unsigned(rig.lockBits[0])&2047u)|((unsigned(rig.lockBits[1])&2047u)<<11);
+    static const unsigned channels[]={0,3,5,7,8,9,11,12,13,14,15,16,18,19,20,1,2,4,6,10,17,21};
+    for(unsigned i=0;i<22;++i)
+        if(unsigned(controls[i])<limits.size() && (locked&(1u<<channels[i])))limits[controls[i]]={};
+    // A world-space or prop attachment is an authored positional constraint.
+    // Fix its ancestor rotations during self-contact; other limbs and the
+    // end joint itself may still correct an overlap.
+    for(unsigned limb=0;limb<4;++limb)
+    {
+        const unsigned tip=unsigned(controls[5+3*limb]);
+        if(!(pinnedTips&(1u<<limb)) || tip>=parents.size())continue;
+        for(int32 joint=parents[tip];joint>=0;joint=parents[joint])limits[joint]={};
+    }
+}
+
 // The importer provides only rig topology, fitted capsule geometry and
 // angular mobility. The engine evaluates the actual submitted pose.
 class ImportedJointContacts
@@ -29,6 +101,7 @@ class ImportedJointContacts
     static_assert(sizeof(Contacts::JointCapsule)==32,"Joint contact capsule layout");
     Contacts::ArticulatedSelfCollision m_solver;
     std::vector<int32> m_parents;
+    std::vector<QuatT> m_reference;
     std::vector<Contacts::JointContactLimit> m_limits;
     bool m_ready=false;
 public:
@@ -57,21 +130,21 @@ public:
         fs.FClose(fp);
         if(!valid)return false;
         m_parents.resize(bones);m_limits.resize(bones);
-        std::vector<QuatT> reference(bones);
+        m_reference.resize(bones);
         for(unsigned i=0;i<bones;++i)
         {
             const auto& joint=joints[i];
             if(!joint.pivot.IsValid() || !(joint.mobility>=0.f && joint.mobility<=1.f &&
                 joint.maxAngle>=0.f && joint.maxAngle<=gf_PI))return false;
-            reference[i]=QuatT(Quat(IDENTITY),joint.pivot);
+            m_reference[i]=QuatT(Quat(IDENTITY),joint.pivot);
             m_parents[i]=joint.parent;m_limits[i]={joint.mobility,joint.maxAngle};
         }
-        m_ready=m_solver.SetRig(m_parents,reference,capsules,exclusions);
+        m_ready=m_solver.SetRig(m_parents,m_reference,capsules,exclusions);
         return m_ready;
     }
 
     JointContactTelemetry Apply(std::vector<Studio::Parameters::BoneFrame>& bones,const unsigned (&controls)[32],
-        const Studio::Parameters::Rig& rig,unsigned seq,bool auditOnly) const
+        const Studio::Parameters::Rig& rig,unsigned pinnedTips,unsigned seq,bool auditOnly) const
     {
         JointContactTelemetry empty;
         if(!m_ready || bones.size()!=m_parents.size())return empty;
@@ -87,31 +160,11 @@ public:
             pose[i]=QuatT(Quat(matrix),Vec3(b.point[0],b.point[1],b.point[2]));
         }
         auto limits=m_limits;
-        // Imported joint transforms use their original pivots. Derive the
-        // elbow/knee hinge from the submitted bend plane, with the authored
-        // pole as the straight-limb fallback. The rigid contact solve may
-        // rotate the shoulders and hips, but cannot twist a hinge sideways.
-        for(unsigned limb=0;limb<4;++limb)
-        {
-            const unsigned upper=controls[3+3*limb],middle=controls[4+3*limb],tip=controls[5+3*limb];
-            if(upper==middle || middle==tip || m_parents[middle]<0)continue;
-            const Vec3 a=(pose[middle].t-pose[upper].t).GetNormalizedSafe(Vec3(0,0,1));
-            const Vec3 b=(pose[tip].t-pose[middle].t).GetNormalizedSafe(a);
-            const Vec3 pole(rig.pole[limb][0],rig.pole[limb][1],rig.pole[limb][2]);
-            const Vec3 axis=a.Cross(b).GetNormalizedSafe(a.Cross(pole).GetNormalizedSafe(a.GetOrthogonal().GetNormalizedSafe(Vec3(1,0,0))));
-            const float flex=acosf(clamp_tpl(a.Dot(b),-1.f,1.f));
-            auto& hinge=limits[middle];
-            hinge.hingeAxis=pose[m_parents[middle]].q.GetInverted()*axis;
-            hinge.minHinge=-flex;
-            hinge.maxHinge=max(0.f,DEG2RAD(limb<2?159.f:154.f)-flex);
-        }
-        const unsigned locked=(unsigned(rig.lockBits[0])&2047u)|((unsigned(rig.lockBits[1])&2047u)<<11);
-        static const unsigned channels[]={0,3,5,7,8,9,11,12,13,14,15,16,18,19,20,1,2,4,6,10,17,21};
-        for(unsigned i=0;i<22;++i)if(locked&(1u<<channels[i]))limits[controls[i]]={};
+        ApplyJointAuthoringLimits(limits,m_parents,pose,controls,rig,pinnedTips);
         const auto original=pose;
         Contacts::JointContactSettings settings;
         if(auditOnly)settings.iterations=0;
-        const auto stats=m_solver.Apply(pose,limits,settings);
+        const auto stats=m_solver.Apply(pose,limits,settings,FootSupportPlanes(pose,m_reference,controls));
         if(stats.after.error<stats.before.error)
             for(unsigned i=0;i<bones.size();++i)
             {

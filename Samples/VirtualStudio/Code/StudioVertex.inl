@@ -37,19 +37,21 @@ public:
 
     bool IsConnected() const { return m_binding && m_binding->IsConnected(); }
 
-    bool Submit(const Frame& frame,Stats& output,Telemetry& metrics,ContactTelemetry& contacts)
+    bool Submit(const Frame& frame,Stats& output,Telemetry& metrics,ContactTelemetry& contacts,unsigned& consumedPoseRequest)
     {
         if(!m_binding || !m_binding->SetFrameData(&frame,sizeof(frame))) return false;
         CryAutoLock<CryCriticalSection> guard(m_lock);
         output=m_sim.st;
         metrics=m_metrics;
         contacts=m_contacts;
+        consumedPoseRequest=m_consumedPoseRequest;
         return true;
     }
 
     bool Modify(SVertexPostSkinningMesh mesh,const void* frameData,uint32 frameSize) noexcept override
     {
         CryAutoLock<CryCriticalSection> guard(m_lock);
+        m_consumedPoseRequest=0;
         if(frameSize!=sizeof(Frame) || mesh.vertexCount!=m_sim.model.vertices || mesh.indexCount!=m_sim.model.triangles*3)
         {
             m_sim.st.finite=-1;
@@ -223,6 +225,7 @@ public:
                 if(len>0 && len<sizeof(directory))m_group->RecordFrame(directory,mesh,frame);
             }
 #endif
+            m_consumedPoseRequest=frame.poseRequest;
             return true;
         }
         catch(...)
@@ -250,7 +253,7 @@ private:
     PartContactProjection m_projection;
     Points m_preContactOutput,m_contactInput;
     uint64 m_contactRevision=0;
-    unsigned m_lastFrameSeq=0,m_lastFrameEpoch=0,m_sourceMask=0;
+    unsigned m_lastFrameSeq=0,m_lastFrameEpoch=0,m_sourceMask=0,m_consumedPoseRequest=0;
     bool m_simulate=true,m_feedbackApplied=false;
     bool m_wasGpu=false;
 };

@@ -32,6 +32,7 @@
 #include "StudioVertex.inl"
 #include "StudioLiveContacts.inl"
 #include "StudioJointContacts.inl"
+#include "StudioNativePose.inl"
 
 namespace Studio
 {
@@ -74,6 +75,10 @@ struct Actor
 	Look current;
 	std::vector<Look> history;
 	IAnimationOperatorQueuePtr faceQueue;
+	std::shared_ptr<StudioMesh::NativeJointPoseModifier> jointModifier;
+	unsigned poseRequest=0,poseMisses=0,poseWait=0;
+	bool nativePending=false,nativeReset=false,nativeRefresh=false;
+	float nativeDt=0.f;
 	_smart_ptr<IMaterial> cloth;
 	_smart_ptr<IMaterial> skin;
 	_smart_ptr<IMaterial> dyed[5];
@@ -104,6 +109,7 @@ public:
 		m_fixed = m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioFixedExposure") != nullptr;
         m_atelier=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioAtelier")!=nullptr;
         m_contactAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioCollisionAudit")!=nullptr;
+        m_jointAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioJointCollisionAudit")!=nullptr;
         if (m_trace && !m_atelier)
         {
             const char* level=getenv("VS9_STAGE");
@@ -112,6 +118,7 @@ public:
         }
 		if (!m_capture) m_link.Open();
 		env.pSystem->GetISystemEventDispatcher()->RegisterListener(this, "VirtualStudio");
+		EnableUpdate(EUpdateStep::BeforeSystem, true);
 		EnableUpdate(EUpdateStep::MainUpdate, true);
 		EnableUpdate(EUpdateStep::BeforeFinalizeCamera, true);
 		EnableUpdate(EUpdateStep::AfterRenderSubmit, true);
@@ -156,6 +163,7 @@ public:
 		if (event == ESYSTEM_EVENT_LEVEL_UNLOAD_START)
 		{
 			m_frame = -1;
+			m_desktopPrepared=false;
 			ClearDetails();
             StopTracing();
             m_grade.Apply(nullptr);
@@ -167,10 +175,30 @@ public:
 		}
 	}
 
+	void UpdateBeforeSystem() override
+	{
+		// Submit authoring pose modifiers before CharacterManager::Update starts
+		// the animation jobs for this frame.
+		if (m_link.page && m_frame>=2 && gEnv->pSystem->GetSystemGlobalState()==ESYSTEM_GLOBAL_STATE_RUNNING)
+		{
+			if(m_atelier && m_tracer && m_link.page->serial!=m_link.seen)StopTracing();
+			Desktop(gEnv->pTimer->GetFrameTime());
+			m_desktopPrepared=m_link.seen!=0;
+		}
+	}
+
 	void UpdateBeforeFinalizeCamera() override
 	{
 		if (m_frame < 2)
 			return;
+		// CrySystem has synchronized the animation jobs; use the corrected
+		// bones for secondary simulation before the renderer skins this frame.
+		if (m_desktopPrepared)
+		{
+			FinishDesktop();
+			m_desktopPrepared=false;
+			if(m_atelier && m_link.seen)TraceView();
+		}
 		CCamera camera = gEnv->pSystem->GetViewCamera();
 		if (m_link.page && m_link.seen)
 		{
@@ -284,10 +312,6 @@ public:
 				gEnv->pConsole->ExecuteString("r_HDREyeAdaptationSpeed 0");
 				gEnv->pConsole->ExecuteString("r_HDRRangeAdaptationSpeed 0");
 			}
-            if(m_atelier && m_tracer && m_link.page->serial!=m_link.seen)
-                StopTracing();
-			Desktop(dt);
-            if(m_atelier && m_link.seen)TraceView();
 			return;
 		}
 		if (m_pose)
@@ -412,6 +436,17 @@ private:
 		push("PHMEyesClosedR_blendWeightVertex", actor.current.blink);
 		ch->GetISkeletonPose()->SetForceSkeletonUpdate(2);
 		ch->GetISkeletonAnim()->PushPoseModifier(uint32(-1), actor.faceQueue, "Studio expression");
+		if(m_link.page)
+		{
+			if(!actor.jointModifier)actor.jointModifier=StudioMesh::NativeJointPoseModifier::CreateClassInstance();
+			auto* body=Skin(*ch,"body");
+			const auto& rig=m_link.data.rigs[actor.index];
+			const unsigned pinned=StudioMesh::PinnedContactTips(m_link.data.actors[actor.index],rig);
+			actor.jointModifier->Submit(*ch,body?body->GetISkin():nullptr,rig,pinned,
+				actor.poseRequest,m_link.data.extra[actor.index].collisions>.5f,m_jointAuditOnly||m_contactAuditOnly);
+			if(!ch->GetISkeletonAnim()->PushPoseModifier(uint32(-1),actor.jointModifier,"Studio joint contacts"))
+				m_link.page->errors|=1024;
+		}
 	}
 
 	void Apply(ICharacterInstance& ch, const Look& look) const
@@ -573,6 +608,8 @@ private:
 	bool m_trace = false;
     bool m_atelier=false;
 	bool m_contactAuditOnly=false;
+	bool m_jointAuditOnly=false;
+	bool m_desktopPrepared=false;
     int m_location=0;
 	bool m_fixed = false;
 	float m_times[240] = {};

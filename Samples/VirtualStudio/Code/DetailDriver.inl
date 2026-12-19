@@ -4,7 +4,7 @@
         for(auto& actor:m_actors)
             for(auto& part:actor.parts) part=DetailPart();
     }
-    void MeshStep(Actor& a,ICharacterInstance& ch,int who,float dt,bool reset)
+    unsigned MeshStep(Actor& a,ICharacterInstance& ch,int who,float dt,bool reset)
     {
         auto& data=m_link.data;
         auto& c=data.extra[who];
@@ -17,6 +17,7 @@
         auto& pose=a.sim.pose;
         StudioMesh::Frame f;
         f.seq=a.seq;f.epoch=a.epoch;f.dt=a.sampleDt;f.material=(unsigned(flags)>>3)&3;
+        f.poseRequest=a.poseRequest;
         f.preview=(flags&32) && data.outputStep<=0.f;
         f.gpu=(flags&64)!=0;f.layered=(flags&128)!=0;
         f.root=pose.root;f.head=pose.head;
@@ -31,6 +32,8 @@
         if(ordered && !a.contactSurfaces)a.contactSurfaces=std::make_shared<StudioMesh::ActorContactSurfaces>();
         auto* contactResult=m_link.contact(who);
         f.auditOnly=m_contactAuditOnly;
+        unsigned commonRequest=0;
+        bool received=false,matched=true;
         for(int j=0;j<4;++j)
         {
             int slot=4*who+j;
@@ -96,13 +99,17 @@
             f.sources=ordered && active && f.strength>0.f && j!=0
                 ? (1u | ((j==1 || j==3) && !kit?4u:0u) | (j==3?2u:0u)):0u;
             StudioMesh::ContactTelemetry contacts;
-            if(!state.modifier->Submit(f,status,m_link.result(who).compute[j],contacts)
+            unsigned consumed=0;
+            if(!state.modifier->Submit(f,status,m_link.result(who).compute[j],contacts,consumed)
                   ||status.finite<=0)
             {
                 m_link.page->errors|=64;
                 if(!state.failure)CryLogAlways("[StudioMesh] stream mismatch: %s, stats %.0f",path,status.finite);
                 state.failure=true;
             }
+            if(!received){commonRequest=consumed;received=true;}
+            else if(consumed!=commonRequest)matched=false;
             if(contactResult)contactResult[j]=contacts;
         }
+        return matched?commonRequest:0;
     }

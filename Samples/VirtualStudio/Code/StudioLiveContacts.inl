@@ -307,7 +307,7 @@ public:
                 unsigned selfBefore=0,bestSelf=0,bestCross=crossBefore;
                 float selfDepth=0.f;
                 Points best=beforeLayer;
-                bool selfStarted=false;
+                bool selfStarted=false,refining=false;
                 if(fabric)
                 {
                     if(auditOnly)
@@ -336,12 +336,12 @@ public:
                     clampDisplacement();
                     const unsigned cross=layer.CrossCount(positions,tested);
                     const unsigned own=fabric?layer.SelfMeasure(positions).crossings:0;
-                    if(cross>bestCross || (selfStarted && (own>selfBefore || (cross==bestCross && own>bestSelf))) ||
+                    if(cross>bestCross || (selfStarted && (own>selfBefore || ((refining || cross==bestCross) && own>bestSelf))) ||
                        (!allowEqual && cross==bestCross && own==bestSelf))return false;
                     bestCross=cross;bestSelf=own;best=positions;
                     return true;
                 };
-                auto crossPass=[&](bool deep)
+                auto crossPass=[&](bool deep,bool useHistory=true)
                 {
                     for(auto* collider:tested)
                     {
@@ -353,7 +353,7 @@ public:
                         settings.passes=deep&&!preview?2:1;
                         if(auditOnly){settings.passes=0;settings.maxCorrection=0.f;}
                         const auto result=Contacts::Repair::Apply(collider->surface,positions,movable,{},mass,
-                            settings,deep?nullptr:previous,ContactBatches(),fabric?&particles:nullptr);
+                            settings,deep || !useHistory?nullptr:previous,ContactBatches(),fabric?&particles:nullptr);
                         layerReport.points+=result.pointContacts;layerReport.swept+=result.sweptContacts;
                     }
                 };
@@ -370,13 +370,23 @@ public:
                     positions=projected;
                     return false;
                 };
-                auto selfPass=[&](const Points* history,unsigned passes)
+                auto selfPass=[&](const Points* history,unsigned passes,bool allowEqual=true)
                 {
                     const Points source=positions;
+                    const unsigned previousSelf=bestSelf;
                     const auto result=layer.SolveSelf(positions,mass,history,gap,.028f,passes);
                     layerReport.points+=result.before.nearContacts;layerReport.swept+=result.before.sweptContacts;
+                    const Points projected=positions;
                     layer.RestrictAgainst(positions,source,tested,mass,gap);
-                    return acceptScaled(source,true);
+                    const bool accepted=acceptScaled(source,allowEqual);
+                    if(preview || result.after.crossings>=result.before.crossings || bestSelf<previousSelf)return accepted;
+                    // If a one-sided constraint blocked the internal contact
+                    // projection, solve both constraints before accepting it.
+                    // This candidate must still satisfy the displacement and
+                    // intersection checks for the whole garment.
+                    positions=projected;
+                    crossPass(false,false);
+                    return acceptScaled(source,false) || accepted;
                 };
                 if(!auditOnly)
                 {
@@ -403,6 +413,32 @@ public:
                         crossPass(true);
                         if(!acceptScaled(source,false) && fabric)selfPass(nullptr,preview?1:3);
                         positions=best;
+                    }
+
+                    // A deep fold can require alternating the two constraint
+                    // sets. Continue from the last accepted geometry while
+                    // retaining the original displacement cap and requiring a
+                    // decrease in at least one measured intersection count.
+                    if(fabric && !preview)
+                    {
+                        refining=true;
+                        for(unsigned attempt=0;attempt<2;++attempt)
+                        {
+                            const unsigned cross=bestCross,own=bestSelf;
+                            const bool buried=bestCross && depthBefore>.009f && bestCross*2>crossBefore;
+                            const bool folded=bestSelf && bestSelf*2>selfBefore;
+                            if(!buried && !folded)break;
+                            const Points source=best;
+                            if(buried)
+                            {
+                                crossPass(true,false);
+                                if(!acceptScaled(source,false))selfPass(nullptr,3,false);
+                                positions=best;
+                            }
+                            if(folded && bestSelf)selfPass(nullptr,3,false);
+                            positions=best;
+                            if(bestCross>=cross && bestSelf>=own)break;
+                        }
                     }
                 }
                 else crossPass(false);

@@ -10,6 +10,7 @@ struct Frame
     Vec3 arms[6];
     unsigned collision=0,material=0,preview=0,gpu=0,layered=0;
     unsigned simulate=1, sources=0, auditOnly=0; // Ordered surface sources for this part.
+    unsigned poseRequest=0;
 };
 struct Stats
 {
@@ -33,4 +34,10 @@ struct JointContactTelemetry
     float beforeMM=0,afterMM=0,rotationDeg=0,errorBefore=0,errorAfter=0;
 };
 static_assert(sizeof(JointContactTelemetry)==44,"Articulated contact feedback layout");
+struct NativePoseTelemetry
+{
+    unsigned version=1,requested=0,completed=0,surfaceSeq=0,meshRequest=0,bodySamples=0,refinements=0,missed=0;
+    float jointDeltaMM=0,jointDeltaDeg=0;
+};
+static_assert(sizeof(NativePoseTelemetry)==40,"Native pose synchronization feedback layout");
 }

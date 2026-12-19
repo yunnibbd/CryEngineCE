@@ -145,6 +145,7 @@
         m_link.result(int(i))=Link::Result();
         if(auto* contact=m_link.contact(int(i)))for(int j=0;j<4;++j)contact[j]={};
         if(auto* joints=m_link.jointContact(int(i)))*joints={};
+        if(auto* pose=m_link.nativePose(int(i)))*pose={};
     }
     bool CreateActor(int i)
     {
@@ -167,6 +168,13 @@
         }
         a.id=entity->GetId();
         if(m_pose)CryCreateClassInstanceForInterface(cryiidof<IAnimationOperatorQueue>(),a.faceQueue);
+        if(m_link.page && m_pose)
+        {
+            a.jointModifier=StudioMesh::NativeJointPoseModifier::CreateClassInstance();
+            auto* character=entity->GetCharacter(0);
+            auto* body=Skin(*character,"body");
+            a.jointModifier->Prime(*character,body?body->GetISkin():nullptr);
+        }
         return true;
     }
     void SyncScene()

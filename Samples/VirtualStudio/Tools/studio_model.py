@@ -226,7 +226,7 @@ class Document(Timeline,World,Director):
 
 
 class Runtime:
-    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False):
+    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False, joint_audit=False):
         self.tag = 'Local\\VirtualStudio_'+secrets.token_hex(12)
         self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
@@ -247,6 +247,7 @@ class Runtime:
             options.append('-studioAtelier')
         if test and skin_capture:options.append('-studioSkinSnapshot')
         if test and collision_audit:options.append('-studioCollisionAudit')
+        if test and joint_audit:options.append('-studioJointCollisionAudit')
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
         project='Atelier.cryproject' if '-studioAtelier' in options else 'VirtualStudio.cryproject'
@@ -376,6 +377,11 @@ class Runtime:
         base=SPLIT+(1208+208)*((SPLIT-160-292)//1868)+44*self.actors.index(actor)
         keys='version seq proxies pairs before after before_mm after_mm rotation_deg error_before error_after'.split()
         return dict(zip(keys,struct.unpack_from('<6I5f',self.memory,base),strict=True))
+
+    def native_pose(self,actor):
+        base=SPLIT+(1208+208+44)*((SPLIT-160-292)//1868)+40*self.actors.index(actor)
+        keys='version requested completed surface_seq mesh_request body_samples refinements missed joint_delta_mm joint_delta_deg'.split()
+        return dict(zip(keys,struct.unpack_from('<8I2f',self.memory,base),strict=True))
 
     def status(self):
         seq,ack,tick,err,shot,fps,*pos = struct.unpack_from('<5if24f',self.memory)

@@ -8,7 +8,7 @@ Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、�
 
 人物、不同衣层与头发支持按实际蒙皮表面检测和修正穿插。物理页显示同帧碰撞源和修正前后的数量，固定质量模式提供实际发片与发束内部线段检查。详见 [表面碰撞接口与验证](../../Documentation/VirtualStudio_SurfaceContacts.md)。
 
-导入人物可使用 CryAnimation 的全身骨架接触约束、完整的外部服装三角面自碰撞，以及极端姿态的跨层修正。详见 [关节及导入服装碰撞](../../Documentation/VirtualStudio_ArticulatedContacts.md)。
+原生 SKIN 和导入人物均可使用 CryAnimation 的全身骨架接触约束，服装支持实际三角面自碰撞和极端姿态的跨层修正。详见 [原生骨架与极端姿态实测](../../Documentation/VirtualStudio_NativeContacts.md) 和 [关节及导入服装碰撞](../../Documentation/VirtualStudio_ArticulatedContacts.md)。
 
 ## Windows V9
 

@@ -149,7 +149,7 @@ struct Link
     int screenshot=0,captureAt=0;
     Result& result(int i) {return reinterpret_cast<Result*>(reinterpret_cast<char*>(page)+Split)[i];}
     static constexpr size_t MaxActorSlots=(Split-sizeof(Packet)-sizeof(Globals))/sizeof(Wire);
-    static_assert(MaxActorSlots*(sizeof(Result)+4*sizeof(StudioMesh::ContactTelemetry)+sizeof(StudioMesh::JointContactTelemetry))<=Split-3*sizeof(unsigned),
+    static_assert(MaxActorSlots*(sizeof(Result)+4*sizeof(StudioMesh::ContactTelemetry)+sizeof(StudioMesh::JointContactTelemetry)+sizeof(StudioMesh::NativePoseTelemetry))<=Split-3*sizeof(unsigned),
                   "Reserve contact feedback without moving existing results");
     StudioMesh::ContactTelemetry* contact(int i)
     {
@@ -163,6 +163,13 @@ struct Link
         auto* base=reinterpret_cast<char*>(page)+Split+
             MaxActorSlots*(sizeof(Result)+4*sizeof(StudioMesh::ContactTelemetry));
         return reinterpret_cast<StudioMesh::JointContactTelemetry*>(base)+i;
+    }
+    StudioMesh::NativePoseTelemetry* nativePose(int i)
+    {
+        if(i<0 || size_t(i)>=MaxActorSlots)return nullptr;
+        auto* base=reinterpret_cast<char*>(page)+Split+
+            MaxActorSlots*(sizeof(Result)+4*sizeof(StudioMesh::ContactTelemetry)+sizeof(StudioMesh::JointContactTelemetry));
+        return reinterpret_cast<StudioMesh::NativePoseTelemetry*>(base)+i;
     }
     // Versioned feedback fits in the unused tail of the result page. Existing
     // actor offsets and the original 20-byte CPU request stay unchanged.
@@ -284,6 +291,7 @@ struct Link
                 if(auto* slots=contact(int(i)))
                     for(unsigned p=0;p<4;++p)slots[p]={};
                 if(auto* joints=jointContact(int(i)))*joints={};
+                if(auto* pose=nativePose(int(i)))*pose={};
             }
         return true;
     }

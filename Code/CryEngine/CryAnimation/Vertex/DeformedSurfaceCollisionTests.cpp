@@ -231,7 +231,64 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 		const Quat change=pose[1].q*input[1].q.GetInverted();
 		CRY_TEST_ASSERT(fabsf(change.v.x)<1.e-6f && fabsf(change.v.y)<1.e-6f && change.v.z>=-1.e-6f);
 		CRY_TEST_ASSERT(hinge.maxAngle<=.1501f);
+		pose=input;
+		limits[1]={1.f,.95f};limits[3]={1.f,.95f};
+		const std::vector<JointContactPlane> support={{2,Vec3(ZERO),Vec3(1,0,0),input[2].t.x-.0005f}};
+		const auto supported=solver.Apply(pose,limits,{},support);
+		CRY_TEST_ASSERT(supported.after.error<supported.before.error);
+		CRY_TEST_ASSERT(pose[2].t.x>=support[0].offset-.00002f);
 		CRY_TEST_ASSERT(!solver.SetRig({-1,2,1,0,3},bind,capsules));
+	}
+
+	CRY_TEST(ArticulatedCompetingJointContacts)
+	{
+		// Two folded arms compete for clearance around the torso. A single
+		// simultaneous projection stalls, even though a feasible pose exists.
+		const std::vector<int32> parents={-1,0,1,2,0,4,5};
+		std::vector<QuatT> bind;
+		for(const Vec3& p:{Vec3(ZERO),Vec3(-.16f,0,0),Vec3(-.16f,.25f,0),Vec3(-.16f,.5f,0),
+			Vec3(.16f,0,0),Vec3(.16f,.25f,0),Vec3(.16f,.5f,0)})bind.emplace_back(Quat(IDENTITY),p);
+		const std::vector<JointCapsule> capsules={{0,Vec3(0,.04f,0),Vec3(0,.36f,0),.065f},
+			{1,Vec3(0,.02f,0),Vec3(0,.23f,0),.04f},{2,Vec3(0,.02f,0),Vec3(0,.23f,0),.037f},
+			{4,Vec3(0,.02f,0),Vec3(0,.23f,0),.04f},{5,Vec3(0,.02f,0),Vec3(0,.23f,0),.037f}};
+		ArticulatedSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetRig(parents,bind,capsules,{{1,2},{3,4}}));
+		auto pose=bind;
+		for(uint32 j=1;j<pose.size();++j)
+		{
+			const auto p=parents[j];
+			const float angle=j==1?-.68f:j==4?.68f:0.f;
+			pose[j]=pose[p]*QuatT(Quat::CreateRotationZ(angle),bind[j].t-bind[p].t);
+		}
+		auto input=pose;
+		std::vector<JointContactLimit> limits(pose.size());
+		limits[1]={1.f,.75f};limits[4]={1.f,.55f};
+		limits[2]={.7f,.5f,Vec3(0,0,1),-.5f,.3f};limits[5]={.7f,.5f,Vec3(0,0,1),-.3f,.5f};
+		JointContactSettings settings;
+		settings.iterations=1;
+		settings.refinementIterations=0;
+		const auto simultaneous=solver.Apply(pose,limits,settings);
+		CRY_TEST_ASSERT(simultaneous.after.count>1);
+		pose=input;
+		settings.refinementIterations=96;
+		const auto refined=solver.Apply(pose,limits,settings);
+		CRY_TEST_CHECK_EQUAL(refined.after.count,0u);
+		CRY_TEST_ASSERT(refined.refinements>0);
+		for(uint32 j=1;j<pose.size();++j)
+		{
+			const auto p=parents[j];
+			const auto old=input[p].GetInverted()*input[j],now=pose[p].GetInverted()*pose[j];
+			CRY_TEST_ASSERT((old.t-now.t).GetLengthSquared()<1.e-10f);
+			const Quat change=now.q*old.q.GetInverted();
+			const float angle=2.f*atan2f(change.v.GetLength(),fabsf(change.w));
+			CRY_TEST_ASSERT(angle<=limits[j].maxAngle+.0001f);
+			if(j==2 || j==5)
+			{
+				CRY_TEST_ASSERT(fabsf(change.v.x)<1.e-6f && fabsf(change.v.y)<1.e-6f);
+				const float signedAngle=change.v.z*change.w<0.f?-angle:angle;
+				CRY_TEST_ASSERT(signedAngle>=limits[j].minHinge-.0001f && signedAngle<=limits[j].maxHinge+.0001f);
+			}
+		}
 	}
 }
 #endif

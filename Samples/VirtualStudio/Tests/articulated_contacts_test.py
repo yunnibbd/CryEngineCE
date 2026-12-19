@@ -24,6 +24,10 @@ def pose_for(key, name):
     hip, chest, head = (bind[m[k]] for k in ('hip', 'chest', 'head'))
     shoulder = abs(bind[m['lShldr']][0] - bind[m['rShldr']][0])
     foot = bind[m['rFoot']]
+    return pose_from_landmarks(name, hip, chest, head, shoulder, foot)
+
+
+def pose_from_landmarks(name, hip, chest, head, shoulder, foot):
     leg = hip[2] - foot[2]
     height = head[2] - foot[2]
     p = dict(raiseL=0., raiseR=0., crouch=0., step=0., lift=0., headYaw=0., headTilt=0.,
