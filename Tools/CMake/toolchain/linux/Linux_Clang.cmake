@@ -50,4 +50,20 @@ add_definitions(-DLINUX64)
 include ("${CMAKE_CURRENT_LIST_DIR}/../../CRYENGINE-CLANG.cmake")
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DLINUX -D__linux__" CACHE STRING "C Common Flags" FORCE)
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DLINUX -D__linux__" CACHE STRING "C++ Common Flags" FORCE)
+# The desktop Linux SDK predates these diagnostics introduced by newer Clang
+# releases. Keep them visible while allowing the legacy engine modules to build.
+set(LINUX_CLANG_LEGACY_WARNINGS
+	-Wno-error=unused-but-set-variable
+	-Wno-error=ordered-compare-function-pointers
+	-Wno-error=bitwise-instead-of-logical
+	-Wno-error=switch
+	-Wno-error=logical-op-parentheses
+	-Wno-error=inconsistent-missing-override
+	-Wno-error=single-bit-bitfield-constant-conversion
+	-Wno-error=vla-cxx-extension
+	-Wno-error=array-parameter
+	-Wno-error=char-subscripts
+	-Wno-error=multichar
+	-Wno-error=reorder-ctor)
+string(REPLACE ";" " " LINUX_CLANG_LEGACY_WARNINGS "${LINUX_CLANG_LEGACY_WARNINGS}")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -DLINUX -D__linux__ ${LINUX_CLANG_LEGACY_WARNINGS}" CACHE STRING "C++ Common Flags" FORCE)

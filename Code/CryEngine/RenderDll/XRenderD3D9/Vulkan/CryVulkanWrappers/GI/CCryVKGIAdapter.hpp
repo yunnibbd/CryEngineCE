@@ -25,12 +25,14 @@ public:
 	  /* [annotation][out][in] */
 	  _COM_Outptr_ IDXGIOutput** ppOutput);
 
-	virtual HRESULT STDMETHODCALLTYPE GetDesc(
-	  /* [annotation][out] */
-	  _Out_ DXGI_ADAPTER_DESC* pDesc)
+#if CRY_PLATFORM_LINUX
+	virtual HRESULT STDMETHODCALLTYPE GetDesc(_Out_ DXGI_ADAPTER_DESC* pDesc);
+#else
+	virtual HRESULT STDMETHODCALLTYPE GetDesc(_Out_ DXGI_ADAPTER_DESC* pDesc)
 	{
 		return E_FAIL;
 	}
+#endif
 
 	virtual HRESULT STDMETHODCALLTYPE CheckInterfaceSupport(
 	  /* [annotation][in] */
@@ -45,11 +47,14 @@ public:
 
 	#pragma region /* IDXGIAdapter1 implementation */
 
-	virtual HRESULT STDMETHODCALLTYPE GetDesc1(
-	  _Out_ DXGI_ADAPTER_DESC1* pDesc)
+#if CRY_PLATFORM_LINUX
+	virtual HRESULT STDMETHODCALLTYPE GetDesc1(_Out_ DXGI_ADAPTER_DESC1* pDesc);
+#else
+	virtual HRESULT STDMETHODCALLTYPE GetDesc1(_Out_ DXGI_ADAPTER_DESC1* pDesc)
 	{
 		return S_FALSE;
 	}
+#endif
 
 	#pragma endregion
 

@@ -1116,7 +1116,7 @@ if (RENDERER_VULKAN)
 			# Older bundled SPIRV-Cross predates this Clang diagnostic.
 			target_compile_options(spirv-cross PRIVATE -Wno-unqualified-std-cast-call)
 		endif()
-		target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
+		target_link_libraries(${THIS_PROJECT} PRIVATE SDL2 png16)
 		target_link_libraries(${THIS_PROJECT} PRIVATE ${LIBVULKAN})
 	endif()
 

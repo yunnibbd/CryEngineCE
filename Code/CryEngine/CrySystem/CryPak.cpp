@@ -1222,7 +1222,12 @@ void CCryPak::AdjustFileNameInternal(const char* src, CryPathString& dst, unsign
 		}
 	}
 
-#if CRY_PLATFORM_LINUX || CRY_PLATFORM_ANDROID || CRY_PLATFORM_IOS	
+#if CRY_PLATFORM_LINUX
+	// The project manager changes the current directory to the project.
+	// Resolving only the suffix of an absolute engine alias would search for
+	// Engine/Config below that directory instead of the engine root.
+	ConvertFilenameNoCase(dst.begin());
+#elif CRY_PLATFORM_ANDROID || CRY_PLATFORM_IOS
 	// Only lower case after the root path
 	const uint rootAdj = strncmp(m_szEngineRootDir, dst, m_szEngineRootDirStrLen) == 0 ? m_szEngineRootDirStrLen : 0;
 	CryPathString localPath(dst.substr(rootAdj));

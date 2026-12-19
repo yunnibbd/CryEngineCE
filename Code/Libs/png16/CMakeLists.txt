@@ -31,3 +31,7 @@ end_sources()
 CryEngineStaticModule(png16 SOLUTION_FOLDER "Libs")
 target_include_directories(${THIS_PROJECT} INTERFACE "${SDK_DIR}/png16" "${CRYENGINE_DIR}/Code/Libs/png16")
 target_link_libraries(${THIS_PROJECT} PRIVATE zlib)
+if (LINUX AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+	# The bundled libpng predates this diagnostic in its simplified read API.
+	target_compile_options(${THIS_PROJECT} PRIVATE -Wno-error=unused-but-set-variable)
+endif()

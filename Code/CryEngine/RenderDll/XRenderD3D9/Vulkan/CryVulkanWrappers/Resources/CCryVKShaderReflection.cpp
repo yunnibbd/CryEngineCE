@@ -7,6 +7,13 @@
 #include <sstream>
 #include <fstream>
 #include <atomic>
+#if CRY_PLATFORM_LINUX
+	#include <cerrno>
+	#include <fcntl.h>
+	#include <spawn.h>
+	#include <sys/wait.h>
+	#include <unistd.h>
+#endif
 
 HRESULT D3D10CreateBlob(size_t NumBytes, ID3DBlob** ppBuffer)
 {
@@ -103,6 +110,69 @@ static bool RunLocalShaderCompiler(const char* relativePath, const char* paramet
 #endif
 }
 
+#if CRY_PLATFORM_LINUX
+// The desktop Linux Vulkan renderer uses the same DXC permutation settings
+// as Windows. Execute the native compiler without a command shell, and drain
+// diagnostics while it runs so concurrent compilation cannot block on a pipe.
+static bool RunLinuxShaderCompiler(const char* bundled, const char* systemName, std::vector<std::string> arguments)
+{
+	std::string executable = std::string(gEnv->pSystem->GetRootFolder()) +
+		"/Tools/RemoteShaderCompiler/Compiler/SPIRV/" + bundled;
+	if (::access(executable.c_str(), X_OK) != 0)
+		executable = systemName;
+	arguments.insert(arguments.begin(), executable);
+	std::vector<char*> argv;
+	for (auto& argument : arguments)
+		argv.push_back(argument.data());
+	argv.push_back(nullptr);
+
+	int output[2];
+	if (::pipe2(output, O_CLOEXEC) != 0)
+	{
+		DumpError("Failed to create native shader compiler output pipe");
+		return false;
+	}
+	posix_spawn_file_actions_t actions;
+	int result = posix_spawn_file_actions_init(&actions);
+	pid_t child = -1;
+	if (!result)
+	{
+		result = posix_spawn_file_actions_adddup2(&actions, output[1], STDOUT_FILENO);
+		if (!result) result = posix_spawn_file_actions_adddup2(&actions, output[1], STDERR_FILENO);
+		if (!result) result = posix_spawn_file_actions_addclose(&actions, output[0]);
+		if (!result) result = posix_spawn_file_actions_addclose(&actions, output[1]);
+		if (!result) result = posix_spawnp(&child, executable.c_str(), &actions, nullptr, argv.data(), environ);
+		posix_spawn_file_actions_destroy(&actions);
+	}
+	::close(output[1]);
+	if (result)
+	{
+		::close(output[0]);
+		DumpError(("Cannot launch " + executable + ": " + std::to_string(result)).c_str());
+		return false;
+	}
+	std::string diagnostics;
+	char chunk[4096];
+	for (;;)
+	{
+		const ssize_t bytes = ::read(output[0], chunk, sizeof(chunk));
+		if (bytes > 0) diagnostics.append(chunk, size_t(bytes));
+		else if (bytes == 0 || errno != EINTR) break;
+	}
+	::close(output[0]);
+	int status = 0;
+	pid_t waited;
+	do { waited = ::waitpid(child, &status, 0); } while (waited < 0 && errno == EINTR);
+	if (waited != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+	{
+		DumpError((executable + " failed (status " + std::to_string(status) + "): " + diagnostics).c_str());
+		return false;
+	}
+	if (!diagnostics.empty()) DumpWarning(diagnostics.c_str());
+	return true;
+}
+#endif
+
 static const char* GetGLSLANGTargetName(const char* pDxTarget)
 {
 	if (strncmp(pDxTarget, "vs", 2) == 0)
@@ -152,12 +222,16 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 	}
 	CryPathString shaderPathWithoutFormat;
 	gEnv->pCryPak->AdjustFileName(szTmpShaderPath, shaderPathWithoutFormat, ICryPak::FLAGS_FOR_WRITING);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11) || CRY_PLATFORM_LINUX
 	// Every shader permutation has its own compiler input and output. The
 	// entry-point name alone is shared by multiple asynchronous compilations.
 	static std::atomic<uint64> nextJob{0};
 	CryFixedStringT<80> filename;
+	#if CRY_PLATFORM_LINUX
+	filename.Format("vk_%u_%" PRIu64, unsigned(::getpid()), nextJob.fetch_add(1));
+	#else
 	filename.Format("vk_%u_%" PRIu64, unsigned(GetCurrentProcessId()), nextJob.fetch_add(1));
+	#endif
 	shaderPathWithoutFormat += filename.c_str();
 	struct TemporaryShaderFiles
 	{
@@ -166,9 +240,15 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 		{
 			if (CRenderer::CV_r_shadersdebug)
 				return;
+			#if CRY_PLATFORM_LINUX
+			std::remove((path + INPUT_HLSL_FORMAT).c_str());
+			std::remove((path + OUTPUT_SPIRV_FORMAT).c_str());
+			std::remove((path + OUTPUT_HUMAN_READABLE_SPIRV_FORMAT).c_str());
+			#else
 			DeleteFileW(CryStringUtils::UTF8ToWStr((path + INPUT_HLSL_FORMAT).c_str()).c_str());
 			DeleteFileW(CryStringUtils::UTF8ToWStr((path + OUTPUT_SPIRV_FORMAT).c_str()).c_str());
 			DeleteFileW(CryStringUtils::UTF8ToWStr((path + OUTPUT_HUMAN_READABLE_SPIRV_FORMAT).c_str()).c_str());
+			#endif
 		}
 	} temporary{shaderPathWithoutFormat};
 #else
@@ -178,7 +258,7 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 #endif
 
 	std::ofstream shaderFile;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11) || CRY_PLATFORM_LINUX
 	shaderFile.open(shaderPathWithoutFormat + INPUT_HLSL_FORMAT, std::ios::binary);
 #else
 	shaderFile.open(shaderPathWithoutFormat + INPUT_HLSL_FORMAT);
@@ -210,7 +290,23 @@ HRESULT D3DCompile(_In_reads_bytes_(SrcDataSize) LPCVOID pSrcData, _In_ SIZE_T S
 	{
 		const bool needsInvertingY = strncmp(pTarget, "vs", 2) == 0 || strncmp(pTarget, "ds", 2) == 0 || strncmp(pTarget, "gs", 2) == 0;
 
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	#if CRY_PLATFORM_LINUX
+		std::string profile = pTarget;
+		if (profile.size() == 6 && profile[2] == '_' && profile[3] == '5')
+			profile = profile.substr(0, 3) + "6_0";
+		std::vector<std::string> args = { CRenderer::CV_r_shadersdebug == 3 ? "-Od" : "-O3",
+			"-HV", "2018", "-Zpr", "-spirv", "-no-warnings", "-E", pEntrypoint, "-T", profile,
+			"-Fo", (shaderPathWithoutFormat + OUTPUT_SPIRV_FORMAT).c_str() };
+		if (needsInvertingY) args.push_back("-fvk-invert-y");
+		if (CRenderer::CV_r_shadersdebug)
+		{
+			args.push_back("-Fc");
+			args.push_back((shaderPathWithoutFormat + OUTPUT_HUMAN_READABLE_SPIRV_FORMAT).c_str());
+		}
+		args.push_back((shaderPathWithoutFormat + INPUT_HLSL_FORMAT).c_str());
+		if (!RunLinuxShaderCompiler("V006/dxc/linux_x64/bin/dxc", "dxc", std::move(args)))
+			return E_FAIL;
+	#elif CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 		string profile = pTarget;
 		// DXC promotes the legacy profiles anyway. Specify the intended
 		// profile and legacy CryFX language version explicitly.

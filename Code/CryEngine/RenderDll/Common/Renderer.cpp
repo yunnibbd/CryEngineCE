@@ -3164,6 +3164,110 @@ DECLARE_JOB("DXTCompressRowFloat", TDXTCompressRowFloat, DXTCompressRowFloat);
 
 #endif // #if !defined(__RECODE__) && !defined(EXCLUDE_SQUISH_SDK)
 
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+// The desktop Linux SDK excludes Squish. Use the portable BC block decoder
+// for CPU copies of textures, including those used by the path tracer.
+#define BCDECDEF static inline
+#define BCDEC_IMPLEMENTATION
+#define BCDEC_BC4BC5_PRECISE
+#include <bcdec/bcdec.h>
+#undef BCDEC_BC4BC5_PRECISE
+#undef BCDEC_IMPLEMENTATION
+#undef BCDECDEF
+
+static uint8 BCFloatToByte(float value)
+{
+	return std::isfinite(value) ? uint8(clamp_tpl(value, 0.0f, 1.0f) * 255.0f + 0.5f) : 0;
+}
+
+static bool DecodeBCImage(const byte* source, size_t sourceSize, byte* destination, int width, int height, ETEX_Format format)
+{
+	if (!source || !destination || width <= 0 || height <= 0)
+		return false;
+
+	size_t blockSize = 16;
+	switch (format)
+	{
+	case eTF_BC1: case eTF_BC4U: case eTF_BC4S:
+		blockSize = 8;
+		break;
+	case eTF_BC2: case eTF_BC3: case eTF_BC5U: case eTF_BC5S:
+	case eTF_BC6UH: case eTF_BC6SH: case eTF_BC7:
+		break;
+	default:
+		return false;
+	}
+	const size_t blocksWide = (size_t(width) + 3) / 4;
+	const size_t blocksHigh = (size_t(height) + 3) / 4;
+	if (blocksWide * blocksHigh > sourceSize / blockSize)
+		return false;
+
+	for (int y = 0; y < height; y += 4)
+	{
+		for (int x = 0; x < width; x += 4, source += blockSize)
+		{
+			alignas(8) byte compressed[16] = {};
+			alignas(4) uint8 rgba[16][4];
+			memcpy(compressed, source, blockSize);
+			switch (format)
+			{
+			case eTF_BC1: bcdec_bc1(compressed, rgba, 16); break;
+			case eTF_BC2: bcdec_bc2(compressed, rgba, 16); break;
+			case eTF_BC3: bcdec_bc3(compressed, rgba, 16); break;
+			case eTF_BC7: bcdec_bc7(compressed, rgba, 16); break;
+			case eTF_BC4U: case eTF_BC4S:
+			case eTF_BC5U: case eTF_BC5S:
+			{
+				const bool twoChannels = format == eTF_BC5U || format == eTF_BC5S;
+				const bool signedChannels = format == eTF_BC4S || format == eTF_BC5S;
+				uint8 channels[32];
+				if (twoChannels)
+					bcdec_bc5(compressed, channels, 8, signedChannels);
+				else
+					bcdec_bc4(compressed, channels, 4, signedChannels);
+				for (int i = 0; i < 16; ++i)
+				{
+					const int index = i * (twoChannels ? 2 : 1);
+					const int red = signedChannels ? int(int8(channels[index])) + 128 : channels[index];
+					rgba[i][0] = rgba[i][1] = rgba[i][2] = uint8(red);
+					if (twoChannels)
+					{
+						const int green = signedChannels ? int(int8(channels[index + 1])) + 128 : channels[index + 1];
+						const float nx = signedChannels ? (red - 128) / 127.0f : red * (2.0f / 255.0f) - 1.0f;
+						const float ny = signedChannels ? (green - 128) / 127.0f : green * (2.0f / 255.0f) - 1.0f;
+						const float nz = sqrtf(std::max(0.0f, 1.0f - nx * nx - ny * ny));
+						rgba[i][1] = uint8(green);
+						rgba[i][2] = signedChannels ? uint8(128.0f + nz * 127.0f + 0.5f) : BCFloatToByte(nz * 0.5f + 0.5f);
+					}
+					rgba[i][3] = 255;
+				}
+				break;
+			}
+			case eTF_BC6UH: case eTF_BC6SH:
+			{
+				const bool signedChannels = format == eTF_BC6SH;
+				float rgb[16][3];
+				bcdec_bc6h_float(compressed, rgb, 12, signedChannels);
+				for (int i = 0; i < 16; ++i)
+				{
+					for (int c = 0; c < 3; ++c)
+						rgba[i][c] = BCFloatToByte(signedChannels ? rgb[i][c] * 0.5f + 0.5f : rgb[i][c]);
+					rgba[i][3] = 255;
+				}
+				break;
+			}
+			default:
+				return false;
+			}
+			const size_t rowBytes = size_t(std::min(4, width - x)) * 4;
+			for (int row = 0; row < std::min(4, height - y); ++row)
+				memcpy(destination + (size_t(y + row) * width + x) * 4, rgba[row * 4], rowBytes);
+		}
+	}
+	return true;
+}
+#endif
+
 bool CRenderer::DXTDecompress(const byte* sourceData, const size_t srcFileSize, byte* destinationData, int width, int height, int mips, ETEX_Format sourceFormat, bool bUseHW, int nDstBytesPerPix)
 {
 	FUNCTION_PROFILER_RENDERER();
@@ -3322,6 +3426,8 @@ bool CRenderer::DXTDecompress(const byte* sourceData, const size_t srcFileSize, 
 	}
 
 	return true;
+#elif CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+	return nDstBytesPerPix == 4 && mips > 0 && DecodeBCImage(sourceData, srcFileSize, destinationData, width, height, sourceFormat);
 #else
 	return false;
 #endif

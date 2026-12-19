@@ -2,9 +2,11 @@
 
 #include "StdAfx.h"
 
-#ifdef CRY_PLATFORM_WINDOWS
+#if CRY_PLATFORM_WINDOWS || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 #include <png.h>
+#endif
 
+#ifdef CRY_PLATFORM_WINDOWS
 namespace Private_WritePNG
 {
 class AutoCloseFile
@@ -29,7 +31,20 @@ public:
 
 bool WritePNG(const byte* data, int width, int height, const char* file_name)
 {
-#ifdef CRY_PLATFORM_WINDOWS
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+	if (!data || !file_name || width <= 0 || height <= 0)
+		return false;
+	png_image image = {};
+	image.version = PNG_IMAGE_VERSION;
+	image.width = width;
+	image.height = height;
+	image.format = PNG_FORMAT_RGB;
+	const bool success = png_image_write_to_file(&image, file_name, 0, data, 0, nullptr) != 0;
+	if (!success)
+		CryLog("[write_png_file] Could not write %s: %s", file_name, image.message);
+	png_image_free(&image);
+	return success;
+#elif CRY_PLATFORM_WINDOWS
 	FILE *fp = fopen(file_name, "wb+");
 	if (!fp)
 	{

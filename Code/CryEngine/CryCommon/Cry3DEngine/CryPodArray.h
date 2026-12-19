@@ -176,8 +176,7 @@ public:
 	void InsertBefore(const T& p, const unsigned int nBefore)
 	{
 		assert(nBefore >= 0 && nBefore <= (unsigned int)m_nCount);
-		T tmp;
-		Add(tmp);        // add empty object to increase memory buffer
+		AddNew();        // add empty object to increase memory buffer
 		memmove(&(m_pElements[nBefore + 1]), &(m_pElements[nBefore]), sizeof(T) * (m_nCount - nBefore - 1));
 		m_pElements[nBefore] = p;
 	}

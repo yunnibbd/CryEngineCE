@@ -49,3 +49,8 @@ if (WINDOWS)
 elseif(LINUX OR WEB OR MACOS)
 	target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
 endif()
+if(LINUX)
+	# The common POSIX headers define translation helpers not used by every
+	# individually compiled UI source file.
+	target_compile_options(${THIS_PROJECT} PRIVATE -Wno-error=unused-function)
+endif()

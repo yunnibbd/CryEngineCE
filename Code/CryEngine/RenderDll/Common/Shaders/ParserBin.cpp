@@ -822,7 +822,13 @@ void CParserBin::SetupForPlatform(uint32 nPlatform)
 		break;
 	case SF_VULKAN:
 		AddMacro(CParserBin::fxToken("VULKAN"), nMacro, 1, 0, m_StaticMacros);
+#if CRY_PLATFORM_LINUX
+		// Effect dependency indices are produced after platform preprocessing,
+		// so Linux desktop must not reuse Windows-generated Vulkan FX caches.
+		gRenDev->m_cEF.m_ShadersCache = "Shaders/Cache/Vulkan/Linux/";
+#else
 		gRenDev->m_cEF.m_ShadersCache = "Shaders/Cache/Vulkan/";
+#endif
 		gRenDev->m_cEF.m_ShadersFilter = "Vulkan";
 		break;
 

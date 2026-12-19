@@ -194,7 +194,7 @@ struct Gpu
         Enqueue();
         Wait();
     }
-    Resource Build(const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& inputs, Resource& scratch)
+    Resource Build(const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& inputs, Resource& scratch, bool barrierAfter=true)
     {
         D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info{};
         device->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
@@ -207,7 +207,7 @@ struct Gpu
         desc.DestAccelerationStructureData = result->GetGPUVirtualAddress();
         desc.ScratchAccelerationStructureData = scratch->GetGPUVirtualAddress();
         list->BuildRaytracingAccelerationStructure(&desc, 0, nullptr);
-        Barrier(result.Get());
+        if (barrierAfter) Barrier(result.Get());
         return result;
     }
 

@@ -47,6 +47,8 @@ private:
 
 		#if CRY_PLATFORM_MAC
 			#include <ncurses.h>
+		#elif CRY_PLATFORM_LINUX
+			#include <ncursesw/curses.h>
 		#else
 			#include <ncursesw/ncurses.h>
 		#endif

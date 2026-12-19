@@ -84,6 +84,12 @@ int CrossBackend(int argc,char** argv)
         return 77;
     }
     if (int code=TestCrossLive(create)) return code;
+    if (create==CreateDxrRealtimePathTracer)
+    {
+        if (int code=TestInstanceChanges(nullptr,create)) return code;
+        if (int code=TestSparseSkinning(nullptr,false,create)) return code;
+        if (int code=TestLiveTransform(nullptr,false,create)) return code;
+    }
 #ifdef CRY_PATH_TRACING_TEST_NATIVE_QUEUE
     if (create==CreateRealtimePathTracer)
     {

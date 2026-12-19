@@ -1,5 +1,6 @@
 // Programmatic scenes for the public live API. Metres, linear lights and
 // projected test points, with no dependency on renderer assets or the editor.
+using LiveTestFactory = std::unique_ptr<IRealtimePathTracer>(*)();
 
 Scene TransmissionBoard()
 {
@@ -208,7 +209,7 @@ int TestAlphaFootprints(const uint8_t* uuid)
 // An opaque quad and an alpha-tested quad share one user's partition.
 // Only the top vertices of the latter have a moving bone. Compare with
 // the same analytically transformed scene after the pan and after it stops.
-int TestSparseSkinning(const uint8_t* uuid, bool software=false)
+int TestSparseSkinning(const uint8_t* uuid, bool software=false, LiveTestFactory factory=nullptr)
 {
     Scene s=Cutout();
     auto& m=s.materials[1];
@@ -235,8 +236,8 @@ int TestSparseSkinning(const uint8_t* uuid, bool software=false)
 #endif
     })
     {
-        if (software && mode!=LiveDenoiser::BuiltIn) continue;
-        auto live=software ? CreateComputeRealtimePathTracer() : liveFactory.Create();
+        if ((software || factory) && mode!=LiveDenoiser::BuiltIn) continue;
+        auto live=factory ? factory() : software ? CreateComputeRealtimePathTracer() : liveFactory.Create();
         if (!live->Open(s,geo,cfg,uuid) || !live->SetDenoiser(mode)) return 91;
         for (U frame=0;frame<57;++frame)
         {
@@ -290,7 +291,7 @@ int TestSparseSkinning(const uint8_t* uuid, bool software=false)
 // Identical instances can share traversal until one pose changes. When
 // the previous representative leaves, a stationary follower has to refit
 // before becoming visible, even with an unchanged palette on this frame.
-int TestInstanceChanges(const uint8_t* uuid)
+int TestInstanceChanges(const uint8_t* uuid,LiveTestFactory factory=nullptr)
 {
     Scene s;
     s.materials.resize(2);
@@ -304,7 +305,7 @@ int TestInstanceChanges(const uint8_t* uuid)
         g.palette.insert(g.palette.end(),{{1,0,0,0},{0,1,0,0},{0,0,1,0},{}});
         for (U j=0;j<4;++j) g.bind.push_back({s.vertices[4*i+j].position,{},0,0,0,4*i});
     }
-    auto live=liveFactory.Create();
+    auto live=factory ? factory() : liveFactory.Create();
     const Settings cfg{161,97,1,1};
     if (!live->Open(s,g,cfg,uuid) || live->Stats().sharedParts!=1) return 95;
     g.palette[8].w=-.65f;
@@ -397,7 +398,7 @@ int TestDeformedHDRFilm(const uint8_t* uuid,bool software)
     return 0;
 }
 
-int TestLiveTransform(const uint8_t* uuid,bool software)
+int TestLiveTransform(const uint8_t* uuid,bool software,LiveTestFactory factory=nullptr)
 {
     Scene s;
     s.materials.resize(2);
@@ -412,7 +413,7 @@ int TestLiveTransform(const uint8_t* uuid,bool software)
     g.palette={{1,0,0,0},{0,1,0,0},{0,0,1,0},{}};
     for (U i=4;i<8;++i) g.bind.push_back({s.vertices[i].position,{},0,0,0,0});
     const Settings cfg{161,97,1,1};
-    auto create=[&](){return software ? CreateComputeRealtimePathTracer() : liveFactory.Create();};
+    auto create=[&](){return factory ? factory() : software ? CreateComputeRealtimePathTracer() : liveFactory.Create();};
     auto live=create();
     if (!live || !live->Open(s,g,cfg,uuid)) return 139;
     LiveOptions options;
@@ -463,7 +464,7 @@ int TestLiveTransform(const uint8_t* uuid,bool software)
     if (software) std::fprintf(stderr,"PASS %u fixed rays, visibility/distance/material, coplanar ties %u\n",rays,ties);
 #endif
     std::fprintf(stderr,"PASS %s transform, scale rebase and 70%% active extent vs fresh acceleration structure\n",
-                 software?"Compute":"Vulkan TLAS");
+                 factory?"DXR TLAS":software?"Compute":"Vulkan TLAS");
     return 0;
 }
 

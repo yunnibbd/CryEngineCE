@@ -681,7 +681,7 @@ SDeviceShaderEntry CHWShader_D3D::mfShaderEntryFromCache(CShader* pFX, const CDi
 	if (!pBuf || pBuf == pEnd || pEnd - pBuf > UINT32_MAX)
 		return {};
 	const uint32 nSize = static_cast<uint32>(pEnd - pBuf);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	uint32 spirvMagic=0;
 	if (nSize<5*sizeof(uint32) || nSize%sizeof(uint32)) return {};
 	memcpy(&spirvMagic,pBuf,sizeof(spirvMagic));

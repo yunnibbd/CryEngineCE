@@ -2193,7 +2193,7 @@ bool CHWShader_D3D::mfAddCacheItem(SDiskShaderCache* pCache, SShaderCacheHeaderI
 		delete[] pNew;
 		return false;
 	}
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	// A successful compilation must replace a rejected entry. Older
 	// caches may contain class 255 (an unsuccessful compiler result).
 	const bool replace = pItem->m_Class == m_eSHClass && nLen > 0;
@@ -2806,7 +2806,7 @@ bool CHWShader_D3D::mfActivateCacheItem(CShader* pSH, const SDeviceShaderEntry* 
 
 bool CHWShader_D3D::mfCreateCacheItem(SHWSInstance* pInst, CShader* ef, std::vector<SCGBind>& InstBinds, byte* pData, int nLen, bool bShaderThread)
 {
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	// Compiler failures are retryable and do not belong in a permanent
 	// Vulkan binary cache. Keep the cache of preceding successful shaders.
 	if (!pData || nLen <= 0 || InstBinds.size() > 255)
@@ -3292,7 +3292,7 @@ bool CHWShader_D3D::mfCompileHLSL_Int(CShader* pSH, char* prog_text, D3DBlob** p
 	const char* szProfile = mfProfileString(pInst->m_eClass);
 	const char* pFunCCryName = m_EntryFunc.c_str();
 
-#if CRY_PLATFORM_WINDOWS
+#if CRY_PLATFORM_WINDOWS || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 	bool bRes = true;
 #endif
 
@@ -3368,7 +3368,7 @@ bool CHWShader_D3D::mfCompileHLSL_Int(CShader* pSH, char* prog_text, D3DBlob** p
 
 		return hr == S_OK;
 	}
-#if CRY_PLATFORM_WINDOWS
+#if CRY_PLATFORM_WINDOWS || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 	else
 	{
 		static bool s_logOnce_WrongPlatform = false;
@@ -3415,7 +3415,7 @@ bool CHWShader_D3D::mfCompileHLSL_Int(CShader* pSH, char* prog_text, D3DBlob** p
 		}
 		return bRes;
 	}
-#endif // #if CRY_PLATFORM_WINDOWS || CRY_PLATFORM_DURANGO
+#endif // Desktop local shader compiler
 
 	return false;
 }
@@ -4022,7 +4022,7 @@ bool CAsyncShaderTask::CompileAsyncShader(SShaderAsyncInfo* pAsync)
 			assert(0);
 		}
 	}
-	#if CRY_PLATFORM_WINDOWS
+	#if CRY_PLATFORM_WINDOWS || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 	else
 	{
 		static bool s_logOnce_WrongPlatform = false;
@@ -4070,7 +4070,7 @@ bool CAsyncShaderTask::CompileAsyncShader(SShaderAsyncInfo* pAsync)
 			}
 		}
 	}
-	#endif // #if CRY_PLATFORM_WINDOWS
+	#endif // Desktop local shader compiler
 	return bResult;
 }
 

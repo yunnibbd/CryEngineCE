@@ -63,7 +63,7 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
         bool freeze,combat;
         int width,height,shadows,drawJobs,flushMode;
         double seconds;
-        int hiddenHumans=0;
+        int hiddenHumans;
     };
     static constexpr RasterCase rasterCases[]={
         {"idle-live",false,false,0,0,-1,-2,-1,8},

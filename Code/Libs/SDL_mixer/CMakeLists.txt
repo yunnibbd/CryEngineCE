@@ -1060,7 +1060,24 @@ if(WINDOWS)
 	target_include_directories(${THIS_PROJECT} PRIVATE "${SDL_MIXER_SDK_DIR}/VisualC/external/include")
 	target_link_libraries(${THIS_PROJECT} PRIVATE Winmm)
 	target_compile_options(${THIS_PROJECT} PRIVATE /W0)
-elseif(LINUX OR ANDROID)
+elseif(LINUX)
+	# These codec libraries are built and linked on desktop Linux too. Without
+	# their music interfaces, Mix_Init cannot initialize the audio module.
+	target_compile_definitions(${THIS_PROJECT} PRIVATE
+		MUSIC_WAV
+		MUSIC_FLAC
+		MUSIC_MOD_MODPLUG
+		MUSIC_OGG
+		MUSIC_OPUS
+		MUSIC_MP3_MPG123
+		MUSIC_MID_TIMIDITY
+	)
+	target_include_directories(${THIS_PROJECT} PRIVATE
+		"${SDL_MIXER_MPG123_DIR}/ports/Linux"
+		"${SDL_MIXER_SDK_DIR}/VisualC/external/include"
+	)
+	target_compile_options(${THIS_PROJECT} PRIVATE -w)
+elseif(ANDROID)
 	target_compile_options(${THIS_PROJECT} PRIVATE -w)
 endif()
 

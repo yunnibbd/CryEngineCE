@@ -1168,22 +1168,48 @@ void CCpuFeatures::Detect(void)
 	{
 		int nCores = 0;
 		int nCpu = -1;
+		int detected = 0;
+#if CRY_PLATFORM_LINUX
+		int physicalIds[MAX_CPU], coreIds[MAX_CPU];
+		std::fill_n(physicalIds, MAX_CPU, -1);
+		std::fill_n(coreIds, MAX_CPU, -1);
+		cpu_set_t affinity;
+		CPU_ZERO(&affinity);
+		const bool haveAffinity = sched_getaffinity(0, sizeof(affinity), &affinity) == 0;
+#endif
 		int index = 0;
 		char buffer[512];
-		while (!feof(cpu_info))
+		while (fgets(buffer, sizeof(buffer), cpu_info))
 		{
-			fgets(buffer, sizeof(buffer), cpu_info);
-
 			if (buffer[0] == '\0' || buffer[0] == '\n') continue;
 
 			if (strncmp("processor", buffer, (index = strlen("processor"))) == 0)
 			{
-				++nCpu;
-				if (nCpu >= MAX_CPU)
-				{
-					assert(0);
-					break;
-				}
+				// /proc/cpuinfo describes the host, including CPUs outside this
+				// process's cpuset. Keep only accessible entries in the engine's
+				// fixed-size processor table, independent of their OS CPU IDs.
+				nCpu = -1;
+				int cpuId = -1;
+				if (!proc_read_int(&buffer[index], cpuId) || cpuId < 0 || detected >= MAX_CPU)
+					continue;
+#if CRY_PLATFORM_LINUX
+				if (haveAffinity && (cpuId >= CPU_SETSIZE || !CPU_ISSET(cpuId, &affinity)))
+					continue;
+#endif
+				nCpu = detected++;
+#if CRY_PLATFORM_LINUX
+				m_Cpu[nCpu] = SCpu();
+				if (uint(cpuId) < sizeof(DWORD_PTR) * 8)
+					m_Cpu[nCpu].mAffinityMask = DWORD_PTR(1) << cpuId;
+#endif
+			}
+			else if (strncmp("cpu cores", buffer, (index = strlen("cpu cores"))) == 0 && nCores == 0)
+			{
+				proc_read_int(&buffer[index], nCores);
+			}
+			else if (nCpu < 0)
+			{
+				continue;
 			}
 			else if (strncmp("vendor_id", buffer, (index = strlen("vendor_id"))) == 0)
 			{
@@ -1193,17 +1219,23 @@ void CCpuFeatures::Detect(void)
 			{
 				proc_read_str(&buffer[index], m_Cpu[nCpu].mCpuType, sizeof(m_Cpu[nCpu].mCpuType));
 			}
-			else if (strncmp("cpu cores", buffer, (index = strlen("cpu cores"))) == 0 && nCores == 0)
+#if CRY_PLATFORM_LINUX
+			else if (strncmp("physical id", buffer, (index = strlen("physical id"))) == 0)
 			{
-				proc_read_int(&buffer[index], nCores);
+				proc_read_int(&buffer[index], physicalIds[nCpu]);
 			}
+			else if (strncmp("core id", buffer, (index = strlen("core id"))) == 0)
+			{
+				proc_read_int(&buffer[index], coreIds[nCpu]);
+			}
+#endif
 			else if (strncmp("fpu", buffer, (index = strlen("fpu"))) == 0)
 			{
-				while (buffer[index] != ':' && index < 512)
+				while (index < int(sizeof(buffer)) && buffer[index] && buffer[index] != ':')
 				{
 					++index;
 				}
-				if (buffer[index] == ':')
+				if (index < int(sizeof(buffer)) && buffer[index] == ':')
 				{
 					if (strncmp(&buffer[index + 2], "yes", 3) == 0)
 					{
@@ -1245,8 +1277,24 @@ void CCpuFeatures::Detect(void)
 				}
 			}
 		}
-		m_NumLogicalProcessors = m_NumAvailProcessors = nCpu + 1;
+#if CRY_PLATFORM_LINUX
+		for (int i = 0; i < detected; ++i)
+		{
+			if (coreIds[i] < 0 || physicalIds[i] < 0) continue;
+			for (int j = 0; j < i; ++j)
+			{
+				if (physicalIds[i] == physicalIds[j] && coreIds[i] == coreIds[j])
+				{
+					m_Cpu[i].mbPhysical = false;
+					break;
+				}
+			}
+		}
+		m_NumSystemProcessors = std::max(1, nCores);
+#else
 		m_NumSystemProcessors = nCores;
+#endif
+		m_NumLogicalProcessors = m_NumAvailProcessors = std::max(1, detected);
 
 		fclose(cpu_info);
 	}

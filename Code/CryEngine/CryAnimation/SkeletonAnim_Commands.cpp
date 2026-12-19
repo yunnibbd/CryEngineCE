@@ -382,7 +382,8 @@ void CSkeletonAnim::Commands_BasePlayback(const CAnimation& rAnim, Command::CBuf
 		{
 			f32 fKeys = totdur * ANIMATION_30Hz;
 			f32 fKeyTime = time_new * fKeys;
-			ac->m_fETimeNew = f32(uint32(fKeyTime + 0.45f)) / fKeys;
+			const f32 fSampledKey = std::min(f32(uint32(fKeyTime + 0.45f)), fKeys);
+			ac->m_fETimeNew = fSampledKey / fKeys;
 		}
 
 #ifdef BLENDSPACE_VISUALIZATION
@@ -644,7 +645,10 @@ void CSkeletonAnim::Commands_LPlayback(const CAnimation& rAnim, uint32 nTargetBu
 		f32 fDuration = std::max(rCAF.GetTotalDuration(), (1.0f / ANIMATION_30Hz));
 		f32 fKeys = fDuration * ANIMATION_30Hz;
 		f32 fKeyTime = ac->m_fAnimTime * fKeys;
-		ac->m_fAnimTime = f32(uint32(fKeyTime + 0.45f)) / fKeys;
+		// The duration may be slightly shorter than the last 30 Hz sample
+		// because of floating-point rounding. Bound the sampled key to the clip.
+		const f32 fSampledKey = std::min(f32(uint32(fKeyTime + 0.45f)), fKeys);
+		ac->m_fAnimTime = fSampledKey / fKeys;
 		//	float fColor2[4] = {1,0,0,1};
 		//	g_pAuxGeom->Draw2dLabel( 1,g_YLine, 2.3f, fColor2, false,"fKeys: %f  fKeyTime: %f   m_fETimeNew: %f",fKeys,fKeyTime,ac->m_fAnimTime);
 		//	g_YLine+=23;

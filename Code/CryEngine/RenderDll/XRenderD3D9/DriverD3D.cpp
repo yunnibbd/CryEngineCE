@@ -4015,9 +4015,9 @@ bool CD3D9Renderer::RT_ReadTexture(void* pDst, int destinationWidth, int destina
 	if (!pDst || !CTexture::IsTextureExist(pSrc))
 		return false;
 
-#if CRY_PLATFORM_WINDOWS || CRY_RENDERER_METAL
+#if CRY_PLATFORM_WINDOWS || CRY_RENDERER_METAL || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 	CTexture* pTmpCopyTex = nullptr;
-#if CRY_RENDERER_METAL
+#if CRY_RENDERER_METAL || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 	const ETEX_Format srcFormat = pSrc->GetDstFormat();
 	const bool bNativeColor = srcFormat == eTF_B8G8R8A8 || srcFormat == eTF_R8G8B8A8;
 	const ETEX_Format dstTexFormat = bNativeColor ? srcFormat : eTF_R8G8B8A8;
@@ -4042,6 +4042,10 @@ bool CD3D9Renderer::RT_ReadTexture(void* pDst, int destinationWidth, int destina
 
 		const int srcStride = 4;
 		const int dstStride = dstFormat == EReadTextureFormat::RGBA8 ? 4 : 3;
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+		if (!pData || destinationWidth <= 0 || destinationHeight <= 0 || rowPitch < uint64(destinationWidth) * srcStride)
+			return false;
+#endif
 
 		for (unsigned int i = 0; i < destinationHeight; ++i)
 		{
@@ -4059,14 +4063,14 @@ bool CD3D9Renderer::RT_ReadTexture(void* pDst, int destinationWidth, int destina
 			}
 		}
 
-#if CRY_RENDERER_METAL
+#if CRY_RENDERER_METAL || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 		bCopied = true;
 #endif
 		return true;
 	});
 
 	SAFE_RELEASE(pTmpCopyTex);
-#if CRY_RENDERER_METAL
+#if CRY_RENDERER_METAL || (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN)
 	return bCopied;
 #endif
 #endif

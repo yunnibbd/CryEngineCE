@@ -71,6 +71,12 @@ public:
 	bool Initialize(const char* appName, uint32_t appVersion, const char* engineName, uint32_t engineVersion);
 
 	size_t GetPhysicalDeviceCount() const { return m_physicalDevices.size(); }
+#if CRY_PLATFORM_LINUX
+	const SPhysicalDeviceInfo* GetPhysicalDeviceInfo(size_t index) const
+	{
+		return index < m_physicalDevices.size() ? &m_physicalDevices[index] : nullptr;
+	}
+#endif
 
 	_smart_ptr<CDevice> CreateDevice(size_t physicalDeviceIndex);
 

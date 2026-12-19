@@ -8,11 +8,28 @@ class DxrLive final : public IRealtimePathTracer
     struct Segment
     {
         U first, count, owner, visibility;
+        U firstVertex=UINT32_MAX, lastVertex=0, refitAge=0;
         Resource blas, scratch;
+    };
+    struct SkinRange
+    {
+        U firstVertex, vertices, firstVector, vectors;
+        U visibilityMask=0;
+    };
+    struct Part
+    {
+        U firstTriangle, firstVertex, firstVector;
+        U begin=0, end=0, firstRange=0, endRange=0;
+        U geometry=0, source=0, dirty=0;
+        bool rigid=false;
     };
     Gpu gpu;
     LiveFrameState state;
+    std::vector<Part> parts;
+    std::vector<SkinRange> ranges;
     std::vector<Segment> segments;
+    std::vector<D3D12_RAYTRACING_INSTANCE_DESC> instancesAtBuild, instanceTable;
+    std::vector<Float4> blasPose;
     std::vector<Resource> staging;
     ComPtr<ID3D12PipelineState> skin, trace, spatial, resolve, detail, refit;
     ComPtr<ID3D12QueryHeap> timestamps;
@@ -23,7 +40,7 @@ class DxrLive final : public IRealtimePathTracer
     std::vector<U> refitEnds;
     U constantIndex=0, constantCount=0;
     Size timestampFrequency=0;
-    U vertexCount=0;
+    U dynamicTriangles=0;
     const uint8_t* mapped=nullptr;
     const bool software;
     bool attempted=false, valid=false, pending=false;
@@ -146,40 +163,224 @@ class DxrLive final : public IRealtimePathTracer
             for (size_t i=3;i<m.rgba.size();i+=4) if (m.rgba[i]!=255) return 1;
         return 0;
     }
-    std::vector<Triangle> Group(const Scene& scene,U fixed,std::vector<U>& ib)
+    void Partition(const LiveGeometry& live)
     {
+        U triangle=live.staticTriangles, vertex=0, vector=0;
+        for (const auto& count : state.parts)
+        {
+            Part part{triangle,vertex,vector};
+            part.firstRange=U(ranges.size());
+            // Renderer draws usually have contiguous, independent palettes.
+            // Shared or reordered palettes must be updated as a whole part.
+            bool ordered=live.bind[vertex].palette==vector;
+            for (U first=vertex; ordered && first<vertex+count.vertices;)
+            {
+                U last=first;
+                const U base=live.bind[first].palette;
+                U needed=base+4;
+                do { needed=std::max(needed,base+live.bind[last++].Vectors()); }
+                while (last<vertex+count.vertices && live.bind[last].palette==base);
+                const U limit=last<vertex+count.vertices ? live.bind[last].palette : vector+count.vectors;
+                ordered=needed<=limit;
+                if (ordered) ranges.push_back({first,last-first,base,limit-base});
+                first=last;
+            }
+            if (!ordered)
+            {
+                ranges.resize(part.firstRange);
+                ranges.push_back({vertex,count.vertices,vector,count.vectors});
+            }
+            part.endRange=U(ranges.size());
+            parts.push_back(part);
+            triangle+=count.triangles;
+            vertex+=count.vertices;
+            vector+=count.vectors;
+        }
+        dynamicTriangles=triangle-live.staticTriangles;
+    }
+    std::vector<Triangle> Group(const Scene& scene,const LiveGeometry& live,std::vector<U>& ib)
+    {
+        Partition(live);
         std::vector<U> classes;
         for (const auto& material : scene.materials) classes.push_back(Visibility(material));
         std::vector<Triangle> faces(scene.triangles.size());
+        std::vector<U> ownerByVertex(live.bind.size());
+        for (U i=0;i<ranges.size();++i)
+            std::fill_n(ownerByVertex.begin()+ranges[i].firstVertex,ranges[i].vertices,i);
         auto separate=[&](U first,U count,U owner)
         {
-            U counts[3]{}, cursors[3]{};
+            U counts[3]{}, cursors[3]{}, segmentIds[3]{};
             for (U i=first;i<first+count;++i) ++counts[classes[scene.triangles[i].material]];
             U next=first;
             for (U kind=0;kind<3;++kind)
             {
                 cursors[kind]=next;
-                if (counts[kind]) segments.push_back({next,counts[kind],owner,kind,{},{}});
+                segmentIds[kind]=U(segments.size());
+                if (counts[kind]) segments.push_back({next,counts[kind],owner,kind});
                 next+=counts[kind];
             }
             for (U i=first;i<first+count;++i)
             {
                 const auto& face=scene.triangles[i];
-                const U dst=cursors[classes[face.material]]++;
+                const U kind=classes[face.material];
+                const U dst=cursors[kind]++;
                 faces[dst]=face;
+                auto& segment=segments[segmentIds[kind]];
+                for (U index : face.i)
+                {
+                    segment.firstVertex=std::min(segment.firstVertex,index);
+                    segment.lastVertex=std::max(segment.lastVertex,index);
+                    if (owner!=Fixed) ranges[ownerByVertex[index-state.k.dynamicBase]].visibilityMask|=1u<<kind;
+                }
                 std::copy_n(face.i,3,ib.begin()+3*dst);
+            }
+            // Keep the shading faces in global vertex space; only the private
+            // acceleration-structure index buffer is rebased to each BLAS.
+            for (U kind=0;kind<3;++kind)
+            {
+                if (!counts[kind]) continue;
+                const auto& segment=segments[segmentIds[kind]];
+                for (U i=3*segment.first;i<3*(segment.first+segment.count);++i)
+                    ib[i]-=segment.firstVertex;
             }
             state.stats.candidateTriangles+=counts[1];
             state.stats.transmissiveTriangles+=counts[2];
         };
-        separate(0,fixed,Fixed);
-        U first=fixed;
-        for (U i=0;i<state.parts.size();++i)
+        separate(0,live.staticTriangles,Fixed);
+        for (U i=0;i<parts.size();++i)
         {
-            separate(first,state.parts[i].triangles,i);
-            first+=state.parts[i].triangles;
+            auto& part=parts[i];
+            part.begin=U(segments.size());
+            separate(part.firstTriangle,state.parts[i].triangles,i);
+            part.end=U(segments.size());
         }
         return faces;
+    }
+
+    bool SameGeometry(U a,U b,const Scene& scene,const LiveGeometry& live) const
+    {
+        const auto& x=parts[a];
+        const auto& y=parts[b];
+        const auto& count=state.parts[a];
+        const auto& other=state.parts[b];
+        if (count.vertices!=other.vertices || count.triangles!=other.triangles || count.vectors!=other.vectors ||
+            x.end-x.begin!=y.end-y.begin) return false;
+        for (U i=0;i<count.vertices;++i)
+        {
+            const auto& left=live.bind[x.firstVertex+i];
+            const auto& right=live.bind[y.firstVertex+i];
+            if (left.palette-x.firstVector!=right.palette-y.firstVector ||
+                std::memcmp(&left,&right,offsetof(LiveVertex,palette)) ||
+                left.deformed!=right.deformed || left.linear!=right.linear || left.extraWeights!=right.extraWeights ||
+                left.extraJoints01!=right.extraJoints01 || left.extraJoints23!=right.extraJoints23) return false;
+            const auto& u=scene.vertices[state.k.dynamicBase+x.firstVertex+i];
+            const auto& v=scene.vertices[state.k.dynamicBase+y.firstVertex+i];
+            if (u.u!=v.u || u.v!=v.v) return false;
+        }
+        for (U i=0;i<count.triangles;++i)
+        {
+            const auto& left=scene.triangles[x.firstTriangle+i];
+            const auto& right=scene.triangles[y.firstTriangle+i];
+            if (left.material!=right.material) return false;
+            for (U j=0;j<3;++j)
+                if (left.i[j]-x.firstVertex!=right.i[j]-y.firstVertex) return false;
+        }
+        return true;
+    }
+    void IndexInstances(const Scene& scene,const LiveGeometry& live)
+    {
+        for (U i=0;i<parts.size();++i)
+        {
+            auto& part=parts[i];
+            part.geometry=part.source=i;
+            for (U j=0;j<i;++j)
+                if (parts[j].geometry==j && SameGeometry(i,j,scene,live))
+                {
+                    part.geometry=j;
+                    break;
+                }
+        }
+        if (!live.rigidInstances) return;
+        blasPose=live.palette;
+        for (U i=0;i<parts.size();++i)
+        {
+            auto& part=parts[i];
+            if (part.geometry!=i) { parts[part.geometry].rigid=false; continue; }
+            part.rigid=std::all_of(ranges.begin()+part.firstRange,ranges.begin()+part.endRange,
+                [](const SkinRange& range) { return range.vectors==4; });
+        }
+    }
+    // Reuse geometry only for exactly equal poses and preserve the individual
+    // triangle base used by the shading, opacity and motion history code.
+    bool SelectInstances()
+    {
+        bool changed=false;
+        state.stats.sharedParts=0;
+        for (U i=0;i<parts.size();++i)
+        {
+            auto& part=parts[i];
+            U source=i;
+            for (U j=part.geometry;j<i;++j)
+            {
+                const auto& other=parts[j];
+                if (other.geometry==part.geometry && other.source==j &&
+                    !std::memcmp(state.pose.data()+part.firstVector,state.pose.data()+other.firstVector,
+                                 Size(state.parts[i].vectors)*sizeof(Float4)))
+                {
+                    source=j;
+                    break;
+                }
+            }
+            if (source!=i) ++state.stats.sharedParts;
+            if (source==part.source) continue;
+            changed=true;
+            part.source=source;
+            // The dormant BLAS may represent an older pose. A split requires
+            // an update even when the newly independent instance stayed still.
+            if (source==i) part.dirty=~0u;
+            for (U id=part.begin;id<part.end;++id)
+            {
+                auto item=instancesAtBuild[id];
+                item.AccelerationStructure=instancesAtBuild[parts[source].begin+id-part.begin].AccelerationStructure;
+                if (source!=i && segments[id].visibility==0) item.InstanceMask=0;
+                instanceTable[id]=item;
+            }
+        }
+        return changed;
+    }
+    bool MoveRigid(U i)
+    {
+        auto& part=parts[i];
+        if (!part.rigid) return false;
+        float delta[3]{};
+        bool translation=true;
+        for (U j=part.firstRange;j<part.endRange && translation;++j)
+        {
+            const U start=ranges[j].firstVector;
+            if (blasPose[start+3].w!=state.pose[start+3].w) { translation=false; break; }
+            for (U r=0;r<3;++r)
+            {
+                const auto& a=blasPose[start+r];
+                const auto& b=state.pose[start+r];
+                const float offset=b.w-a.w;
+                if (j==part.firstRange) delta[r]=offset;
+                if (a.x!=b.x || a.y!=b.y || a.z!=b.z || offset!=delta[r] || !std::isfinite(offset))
+                {
+                    translation=false;
+                    break;
+                }
+            }
+        }
+        for (U id=part.begin;id<part.end;++id)
+            for (U r=0;r<3;++r) instanceTable[id].Transform[r][3]=translation ? delta[r] : 0.f;
+        if (translation) state.stats.movedInstances+=part.end-part.begin;
+        else
+        {
+            // Rebase all segments after rotation, scaling or visibility edits.
+            part.dirty=~0u;
+            std::copy_n(state.pose.data()+part.firstVector,state.parts[i].vectors,blasPose.data()+part.firstVector);
+        }
+        return translation;
     }
     void Skin(const std::vector<Float4>& pose)
     {
@@ -189,6 +390,72 @@ class DxrLive final : public IRealtimePathTracer
             Dispatch(skin.Get(),(std::min(part.vertices,65536u)+127)/128,(part.vertices+65535)/65536,true);
         });
         if (state.stats.dirtyParts) gpu.Barrier();
+    }
+    void SkinHardware(const std::vector<Float4>& next)
+    {
+        auto& k=state.k;
+        auto& stats=state.stats;
+        const U total=k.dynamicCount;
+        U begin=0,length=0;
+        Float4* mappedPose=nullptr;
+        U writtenFirst=UINT32_MAX,writtenEnd=0;
+        const auto dispatchRange=[&]()
+        {
+            if (!length) return;
+            k.view.firstRow=begin;
+            k.dynamicCount=length;
+            Dispatch(skin.Get(),(std::min(length,65536u)+127)/128,(length+65535)/65536,true);
+        };
+        for (U i=0;i<parts.size();++i)
+        {
+            auto& part=parts[i];
+            part.dirty=0;
+            if (state.poseUploaded && !std::memcmp(state.pose.data()+part.firstVector,next.data()+part.firstVector,
+                                                  Size(state.parts[i].vectors)*sizeof(Float4))) continue;
+            for (U j=part.firstRange;j<part.endRange;++j)
+            {
+                const auto& range=ranges[j];
+                if (!range.visibilityMask || !state.PoseChanged(next,range.firstVector,range.vectors)) continue;
+                if (!mappedPose)
+                {
+                    D3D12_RANGE empty{};
+                    void* address=nullptr;
+                    Check(inputs[7]->Map(0,&empty,&address));
+                    mappedPose=static_cast<Float4*>(address);
+                }
+                const Size bytes=Size(range.vectors)*sizeof(Float4);
+                std::memcpy(state.pose.data()+range.firstVector,next.data()+range.firstVector,bytes);
+                std::memcpy(mappedPose+range.firstVector,next.data()+range.firstVector,bytes);
+                writtenFirst=std::min(writtenFirst,range.firstVector);
+                writtenEnd=std::max(writtenEnd,range.firstVector+range.vectors);
+                stats.paletteBytes+=U(bytes);
+                stats.skinnedVertices+=range.vertices;
+                part.dirty|=range.visibilityMask;
+                if (length && begin+length!=range.firstVertex) { dispatchRange(); length=0; }
+                if (!length) begin=range.firstVertex;
+                length+=range.vertices;
+            }
+            if (part.dirty)
+            {
+                ++stats.dirtyParts;
+                k.dirty[i>>5]|=1u<<(i&31);
+            }
+        }
+        dispatchRange();
+        k.dynamicCount=total;
+        k.view.firstRow=0;
+        if (mappedPose)
+        {
+            const D3D12_RANGE written{Size(writtenFirst)*sizeof(Float4),Size(writtenEnd)*sizeof(Float4)};
+            inputs[7]->Unmap(0,&written);
+        }
+        if (stats.dirtyParts)
+        {
+            ++stats.refits;
+            k.flags|=2;
+            gpu.Barrier();
+        }
+        state.poseUploaded=true;
     }
     void RefitSoftware(const std::vector<Float4>& pose)
     {
@@ -228,17 +495,36 @@ class DxrLive final : public IRealtimePathTracer
         }
         else Dispatch(shader,(stats.width+7)/8,(stats.height+3)/4);
     }
-    void BuildGeometry(bool initial)
+    void BuildGeometry(bool initial,double previousTraceMs=0)
     {
+        auto& stats=state.stats;
+        bool tableChanged=initial;
+        if (!initial)
+        {
+            tableChanged=SelectInstances();
+            // Independent rigid parts can move through the TLAS alone. All
+            // shading vertices have already been updated in world space.
+            for (U i=0;i<parts.size();++i)
+            {
+                auto& part=parts[i];
+                if (!part.dirty || part.source!=i || !part.rigid) continue;
+                if (MoveRigid(i)) part.dirty=0;
+                tableChanged=true;
+            }
+        }
+        const bool slowTraversal=previousTraceMs>std::max(40.,2500./std::max(1u,state.resolution.options.fps));
+        const U refitLimit=slowTraversal ? 8u : 60u;
+        U rebuildBudget=std::min(600000u,std::max(1u,dynamicTriangles/(slowTraversal ? 6u : 30u)));
         gpu.Transition(outputs[0].Get(),Write,Read);
         for (auto& s : segments)
         {
-            if (!initial && (s.owner==Fixed || !state.Dirty(s.owner))) continue;
+            if (!initial && (s.owner==Fixed || parts[s.owner].source!=s.owner ||
+                !(parts[s.owner].dirty & (1u<<s.visibility)))) continue;
             D3D12_RAYTRACING_GEOMETRY_DESC geom{};
             geom.Type=D3D12_RAYTRACING_GEOMETRY_TYPE_TRIANGLES;
             if (s.visibility!=1) geom.Flags=D3D12_RAYTRACING_GEOMETRY_FLAG_OPAQUE;
-            geom.Triangles.VertexBuffer={outputs[0]->GetGPUVirtualAddress(),sizeof(Vertex)};
-            geom.Triangles.VertexCount=vertexCount;
+            geom.Triangles.VertexBuffer={outputs[0]->GetGPUVirtualAddress()+Size(s.firstVertex)*sizeof(Vertex),sizeof(Vertex)};
+            geom.Triangles.VertexCount=s.lastVertex-s.firstVertex+1;
             geom.Triangles.VertexFormat=DXGI_FORMAT_R32G32B32_FLOAT;
             geom.Triangles.IndexBuffer=indices->GetGPUVirtualAddress()+Size(s.first)*3*sizeof(U);
             geom.Triangles.IndexCount=s.count*3;
@@ -252,24 +538,37 @@ class DxrLive final : public IRealtimePathTracer
             in.pGeometryDescs=&geom;
             if (initial)
             {
-                s.blas=gpu.Build(in,s.scratch);
-                state.stats.workingBytes+=s.blas->GetDesc().Width+s.scratch->GetDesc().Width;
+                s.blas=gpu.Build(in,s.scratch,false);
+                stats.workingBytes+=s.blas->GetDesc().Width+s.scratch->GetDesc().Width;
             }
             else
             {
-                in.Flags|=D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+                const bool rebuild=s.refitAge>=refitLimit &&
+                    (s.count<=rebuildBudget || (!stats.rebuiltBlas && rebuildBudget));
+                if (!rebuild) in.Flags|=D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
                 D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC update{};
                 update.Inputs=in;
-                update.SourceAccelerationStructureData=update.DestAccelerationStructureData=s.blas->GetGPUVirtualAddress();
+                update.DestAccelerationStructureData=s.blas->GetGPUVirtualAddress();
+                if (!rebuild) update.SourceAccelerationStructureData=update.DestAccelerationStructureData;
                 update.ScratchAccelerationStructureData=s.scratch->GetGPUVirtualAddress();
                 gpu.list->BuildRaytracingAccelerationStructure(&update,0,nullptr);
-                gpu.Barrier(s.blas.Get());
-                ++state.stats.updatedBlas;
+                if (rebuild)
+                {
+                    s.refitAge=0;
+                    rebuildBudget=s.count>=rebuildBudget ? 0u : rebuildBudget-s.count;
+                    ++stats.rebuiltBlas;
+                    stats.rebuiltTriangles+=s.count;
+                }
+                else if (s.refitAge<UINT32_MAX) ++s.refitAge;
+                ++stats.updatedBlas;
+                stats.updatedTriangles+=s.count;
             }
         }
+        // Each BLAS owns its destination and scratch. Only the TLAS requires
+        // all independent builds to be visible at once.
+        if (initial || stats.updatedBlas) gpu.Barrier();
         if (initial)
         {
-            std::vector<D3D12_RAYTRACING_INSTANCE_DESC> list;
             for (const auto& s : segments)
             {
                 D3D12_RAYTRACING_INSTANCE_DESC d{};
@@ -277,10 +576,14 @@ class DxrLive final : public IRealtimePathTracer
                 d.InstanceID=s.first;
                 d.InstanceMask=s.visibility==2 ? 2 : 1;
                 d.AccelerationStructure=s.blas->GetGPUVirtualAddress();
-                list.push_back(d);
+                instancesAtBuild.push_back(d);
             }
-            instances=Stage(list);
+            instanceTable=instancesAtBuild;
+            SelectInstances();
+            instances=Allocate(Size(instanceTable.size())*sizeof(instanceTable[0]),
+                D3D12_RESOURCE_STATE_GENERIC_READ,D3D12_HEAP_TYPE_UPLOAD);
         }
+        if (tableChanged) Upload(instances,instanceTable.data(),Size(instanceTable.size())*sizeof(instanceTable[0]));
         D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS in{};
         in.Type=D3D12_RAYTRACING_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL;
         in.Flags=D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PREFER_FAST_BUILD;
@@ -307,8 +610,8 @@ class DxrLive final : public IRealtimePathTracer
     {
         GpuData::Packed packed;
         if (!packed.Pack(scene)) throw E_INVALIDARG;
-        vertexCount=U(scene.vertices.size());
-        auto faces=software ? scene.triangles : Group(scene,live.staticTriangles,packed.indices);
+        auto faces=software ? scene.triangles : Group(scene,live,packed.indices);
+        if (!software) IndexInstances(scene,live);
         auto& stats=state.stats;
         if (!software) state.k.traceOptions |= stats.candidateTriangles ? 0u : 2u;
         if (!software && std::all_of(scene.materials.begin(),scene.materials.end(),[](const Material& m)
@@ -361,7 +664,7 @@ class DxrLive final : public IRealtimePathTracer
         else
 #endif
         {
-            Skin(live.palette);
+            SkinHardware(live.palette);
             BuildGeometry(true);
         }
         gpu.Submit();
@@ -416,6 +719,7 @@ public:
     }
     bool SubmitFrame(const Camera& camera,const std::vector<Float4>& pose,bool denoise) override
     {
+        const double previousTraceMs=state.stats.traceMs;
         if (!valid || pending || !state.Begin(camera,pose,denoise)) return false;
         try
         {
@@ -427,8 +731,9 @@ public:
             if (software) RefitSoftware(pose);
             else
             {
-                Skin(pose);
-                if (stats.dirtyParts) BuildGeometry(false);
+                state.stats.movedInstances=state.stats.rebuiltBlas=state.stats.rebuiltTriangles=0;
+                SkinHardware(pose);
+                if (stats.dirtyParts) BuildGeometry(false,previousTraceMs);
             }
             Mark(1);
             Upload(inputs[5],&state.previous,sizeof(state.previous));

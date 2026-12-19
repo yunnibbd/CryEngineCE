@@ -31,9 +31,7 @@ set (BinaryFileList_Durango
 	)
 
 
-set (BinaryFileList_LINUX64
-	${SDK_DIR}/ncurses/lib/libncursesw.so.6
-	)
+set (BinaryFileList_LINUX64)
 
 
 macro(add_optional_runtime_files)

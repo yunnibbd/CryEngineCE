@@ -125,7 +125,7 @@ void CSerializeXMLWriterImpl::ScriptValue(XmlNodeRef addTo, const char* tag, con
 		}
 		break;
 	default:
-		CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "!Unhandled script-any-type %s of type:%d in Group %s", name, value.GetType(), GetStackInfo());
+		CryWarning(VALIDATOR_MODULE_SYSTEM, VALIDATOR_WARNING, "!Unhandled script-any-type %s of type:%d in Group %s", name, static_cast<int>(value.GetType()), GetStackInfo());
 		Failed();
 		bShouldAdd = false;
 	}

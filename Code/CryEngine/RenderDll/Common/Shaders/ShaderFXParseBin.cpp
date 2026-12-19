@@ -2683,6 +2683,23 @@ bool CShaderManBin::ParseBinFX_Technique_Pass_GenerateShaderData(CParserBin& Par
 	SCodeFragment* pFunc = &Parser.m_CodeFragments[nNum];
 	SShaderBin* pBin = Parser.m_pCurBinShader;
 	SParamCacheInfo* pCache = GetParamInfo(pBin, pFunc->m_dwName, Parser.m_pCurShader->m_nMaskGenFX);
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+	if (pCache)
+	{
+		const auto& fragments = pCache->m_AffectedFuncs;
+		const bool valid = std::find(fragments.begin(), fragments.end(), int32(nNum)) != fragments.end() &&
+			std::all_of(fragments.begin(), fragments.end(), [&](int32 fragment)
+				{ return fragment >= 0 && uint32(fragment) < Parser.m_CodeFragments.size(); });
+		if (!valid)
+		{
+			// Recalculate dependencies from the current parsed effect instead of
+			// dereferencing indices from a stale or incomplete cache record.
+			pBin->m_ParamsCache.erase(pBin->m_ParamsCache.begin() + pBin->m_nCurParamsID);
+			pBin->m_nCurParamsID = -1;
+			pCache = nullptr;
+		}
+	}
+#endif
 	if (pCache)
 	{
 		AffectedFragments.SetUse(0);
@@ -4210,6 +4227,11 @@ SShaderTexSlots* CShaderManBin::GetTextureSlots(CParserBin& Parser, SShaderBin* 
 			{
 				// loop over affected fragments from this entry func
 				SParamCacheInfo::AffectedFuncsVec& AffectedFragments = pCache->m_AffectedFuncs;
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+				if (std::any_of(AffectedFragments.begin(), AffectedFragments.end(), [&](int32 fragment)
+					{ return fragment < 0 || uint32(fragment) >= Parser.m_CodeFragments.size(); }))
+					return NULL; // Missing dependency data uses the existing conservative path.
+#endif
 				for (uint32 i = 0; i < AffectedFragments.size(); i++)
 				{
 					CRY_ASSERT(AffectedFragments[i] < Parser.m_CodeFragments.size(), "fragment index is larger than number of CodeFragments!");

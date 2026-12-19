@@ -2168,7 +2168,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             shot->live = live.get();
             live->geometry.restirGI = reuseGI;
             live->geometry.linearFilm = hdr;
-            live->geometry.rigidInstances = ptMode==5;
+            live->geometry.rigidInstances = ptMode==5 || ptMode==8;
             if (ptMode==5 && ptDenoise)
                 live->geometry.prewarm = ptDenoiser==2 ? LiveDenoiser::Relax : LiveDenoiser::Reblur;
             ISharedFilm* output = nullptr;

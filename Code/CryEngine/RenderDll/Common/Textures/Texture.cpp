@@ -2809,8 +2809,13 @@ bool CTexture::PrepareLowResSystemCopy(const uint16 maxTexSize, PodArray<ColorB>
 			int sizeDxtMip = gRenDev->GetTextureFormatDataSize(width, height, 1, 1, texFormat, eTM_None);
 			pSrcData += sizeDxtMip;
 
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+			width = std::max<uint16>(1, width / 2);
+			height = std::max<uint16>(1, height / 2);
+#else
 			width /= 2;
 			height /= 2;
+#endif
 			mipLevel++;
 		}
 
@@ -2821,7 +2826,18 @@ bool CTexture::PrepareLowResSystemCopy(const uint16 maxTexSize, PodArray<ColorB>
 
 		textureData.PreAllocate(nSizeMip0 / sizeof(ColorB), nSizeMip0 / sizeof(ColorB));
 
-		gRenDev->DXTDecompress(pSrcData, nSizeDxtMip0, (byte*)textureData.GetElements(), width, height, 1, texFormat, false, 4);
+		const bool decoded = gRenDev->DXTDecompress(pSrcData, nSizeDxtMip0, (byte*)textureData.GetElements(), width, height, 1, texFormat, false, 4);
+#if CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN
+		if (!decoded)
+		{
+			// A failed decoder must not publish uninitialized texels as a valid material.
+			textureData.Free();
+			width = height = 0;
+			return false;
+		}
+#else
+		(void)decoded;
+#endif
 
 		if (m_bIsSRGB)
 		{
