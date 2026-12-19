@@ -53,6 +53,44 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
     int videoWidth=0,videoHeight=0;
     double videoStart=0,videoPeriod=0,videoRequest=0,videoPrevious=-1;
     std::vector<unsigned char> videoPixels;
+    struct RasterCase
+    {
+        const char* label;
+        bool freeze,combat;
+        int width,height,shadows,drawJobs,flushMode;
+        double seconds;
+        int hiddenHumans=0;
+    };
+    static constexpr RasterCase rasterCases[]={
+        {"idle-live",false,false,0,0,-1,-2,-1,8},
+        {"combat-live",false,true,0,0,-1,-2,-1,12},
+        {"combat-frozen-1080-a",true,false,0,0,-1,-2,-1,8},
+        {"combat-frozen-720",true,false,1280,720,-1,-2,-1,6},
+        {"combat-frozen-1080-b",true,false,0,0,-1,-2,-1,8},
+        {"combat-frozen-shadows-off-a",true,false,0,0,0,-2,-1,6},
+        {"combat-frozen-1080-c",true,false,0,0,-1,-2,-1,8},
+        {"combat-frozen-single-draw-thread",true,false,0,0,-1,0,-1,6},
+        {"combat-frozen-1080-d",true,false,0,0,-1,-2,-1,8},
+        {"combat-frozen-two-draw-jobs",true,false,0,0,-1,2,-1,6},
+        {"combat-frozen-1080-e",true,false,0,0,-1,-2,-1,8},
+        {"combat-frozen-flush-at-end",true,false,0,0,-1,-2,0,6},
+        {"combat-frozen-1080-f",true,false,0,0,-1,-2,-1,8},
+        {"combat-frozen-shadows-off-b",true,false,0,0,0,-2,-1,6},
+        {"combat-frozen-1080-g",true,false,0,0,-1,-2,-1,8},
+    };
+    static constexpr RasterCase actorCases[]={
+        {"actors-visible-a",true,false,0,0,-1,-2,-1,8},
+        {"actors-hide-30",true,false,0,0,-1,-2,-1,8,30},
+        {"actors-visible-b",true,false,0,0,-1,-2,-1,8},
+        {"actors-hide-all",true,false,0,0,-1,-2,-1,8,1000},
+        {"actors-visible-c",true,false,0,0,-1,-2,-1,8},
+    };
+    const RasterCase* activeRasterCases=rasterCases;
+    size_t activeRasterCaseCount=CRY_ARRAY_COUNT(rasterCases);
+    std::vector<EntityId> temporarilyHiddenHumans;
+    size_t rasterCase=0;
+    bool rasterMeasuring=false;
+    int originalShadows=1,originalDrawJobs=-1,originalCustomWidth=0,originalCustomHeight=0,originalFlushMode=1;
     static int num(const char* a,int def){const char* v=getenv(a);return v?atoi(v):def;}
     static float real(const char* a,float def){const char* v=getenv(a);return v?float(atof(v)):def;}
     double clockms()const{LARGE_INTEGER x; QueryPerformanceCounter(&x);return x.QuadPart*1000./freq;}
@@ -146,6 +184,120 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
             if(gameplayTime<gameplayCycle*cycleSeconds+action.time)break;
             inputEvent(action.device,action.id,action.name,action.state,action.value);
             ++gameplayEvent;
+        }
+    }
+    void restoreTestHumans()
+    {
+        for(EntityId id:temporarilyHiddenHumans)
+            if(auto* entity=gEnv->pEntitySystem->GetEntity(id))
+                entity->Hide(false);
+        temporarilyHiddenHumans.clear();
+    }
+    void applyTestHumanVisibility(const RasterCase& c)
+    {
+        restoreTestHumans();
+        std::vector<EntityId> humanIds;
+        auto iterator=gEnv->pEntitySystem->GetEntityIterator();
+        for(iterator->MoveFirst();!iterator->IsEnd();)
+        {
+            auto* entity=iterator->Next();
+            if(entity && entity->GetClass() && !strcmp(entity->GetClass()->GetName(),"Human") && !entity->IsHidden())
+                humanIds.push_back(entity->GetId());
+        }
+        std::sort(humanIds.begin(),humanIds.end());
+        for(EntityId id:humanIds)
+        {
+            if(temporarilyHiddenHumans.size()>=size_t(c.hiddenHumans))
+                break;
+            if(auto* entity=gEnv->pEntitySystem->GetEntity(id))
+            {
+                entity->Hide(true);
+                temporarilyHiddenHumans.push_back(id);
+            }
+        }
+        fprintf(log,"raster-actors,%.5f,%s,%u,%u\n",clockms()-initial,c.label,
+            unsigned(humanIds.size()),unsigned(temporarilyHiddenHumans.size()));
+    }
+    void startRasterCase(size_t index)
+    {
+        rasterCase=index;
+        if(index==activeRasterCaseCount)
+        {
+            restoreTestHumans();
+            set("e_Shadows",originalShadows);
+            set("r_MultiThreadedDrawing",originalDrawJobs);
+            set("r_FlushToGPU",originalFlushMode);
+            set("r_CustomResWidth",originalCustomWidth);set("r_CustomResHeight",originalCustomHeight);
+            set("t_Scale",1);set("ai_SystemUpdate",0);freezeComparison=false;
+            mark("done");quit=true;
+            return;
+        }
+        const auto& c=activeRasterCases[index];
+        if(c.freeze && !freezeComparison)
+        {
+            frozenCamera=gEnv->pSystem->GetViewCamera();
+            // Repeat the heavy view captured in the initial raster diagnosis even if combat reloaded the player.
+            if(num("PT_RASTER_DIAG",0))
+            {
+                Matrix34 tm;
+                const float yaw=atan2f(0.529634f,0.848226f);
+                tm.SetRotationXYZ(Ang3(0,0,yaw),Vec3(525.64874f,498.37021f,33.64978f));
+                frozenCamera.SetMatrix(tm);
+                frozenCamera.SetFrustum(1920,1080,DEG2RAD(55.f),frozenCamera.GetNearPlane(),frozenCamera.GetFarPlane(),frozenCamera.GetPixelAspectRatio());
+            }
+        }
+        freezeComparison=c.freeze;
+        set("t_Scale",c.freeze?0:1);set("ai_SystemUpdate",c.combat?1:0);
+        set("r_CustomResWidth",c.width?c.width:originalCustomWidth);
+        set("r_CustomResHeight",c.height?c.height:originalCustomHeight);
+        set("e_Shadows",c.shadows<0?originalShadows:c.shadows);
+        set("r_MultiThreadedDrawing",c.drawJobs==-2?originalDrawJobs:c.drawJobs);
+        set("r_FlushToGPU",c.flushMode<0?originalFlushMode:c.flushMode);
+        if(activeRasterCases==actorCases)
+            applyTestHumanVisibility(c);
+        if(c.combat){gameplayTime=0;gameplayEvent=0;gameplayCycle=0;gameplayDead=false;}
+        shaderQuietSince=0;rasterMeasuring=false;next(9,"raster-case-warm");
+        fprintf(log,"raster-case,%.5f,%s,warm,%d,%d,%d,%d,%d,%d,%d\n",
+            clockms()-initial,c.label,read("ai_SystemUpdate"),read("r_CustomResWidth"),read("r_CustomResHeight"),
+            read("r_FlushToGPU"),read("e_Shadows"),read("r_MultiThreadedDrawing"),read("t_Scale"));
+        fflush(log);
+    }
+    void updateRasterDiagnosis(IRenderer& renderer,double now,double elapsed,const RPProfilerStats* st)
+    {
+        const auto& c=activeRasterCases[rasterCase];
+        if(!rasterMeasuring)
+        {
+            if(elapsed<2000 || (waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<1000) && elapsed<30000))return;
+            rasterMeasuring=true;step=0;base=now;
+            fprintf(log,"raster-case,%.5f,%s,measure,%d,%d\n",now-initial,c.label,renderer.GetWidth(),renderer.GetHeight());
+            return;
+        }
+        IRenderer::SRenderTimes times{};renderer.GetRenderTimes(times);
+        fprintf(log,"raster-frame,%.5f,%s,%d,%d,%.5f,%.5f,%d,%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.2f\n",
+            now-initial,c.label,renderer.GetWidth(),renderer.GetHeight(),now-last,st?st->gpuTime:0.f,
+            st?st->numDIPs:0,st?st->numPolys:0,times.fWaitForMain*1000,times.fWaitForRender*1000,
+            times.fWaitForGPU_MT*1000,times.fWaitForGPU_RT*1000,times.fTimeProcessedRT*1000,
+            times.fTimeProcessedRTScene*1000,times.fTimeProcessedGPU*1000,times.fTimeGPUIdlePercent);
+        if(step%15==0)
+        {
+            if(const auto* sections=renderer.GetRPPDetailedStatsArray())
+                for(const auto& section:*sections)
+                    if(section.gpuTime>=.10f || section.cpuTime>=.15f)
+                        fprintf(log,"raster-stage,%.5f,%s,%s,%d,%.5f,%.5f,%d,%d\n",now-initial,c.label,
+                            section.name,int(section.recLevel),section.gpuTime,section.cpuTime,section.numDIPs,section.numPolys);
+        }
+        if(elapsed>=c.seconds*1000)
+        {
+            fprintf(log,"raster-case,%.5f,%s,end\n",now-initial,c.label);
+            if(c.combat)
+            {
+                for(auto id:{eKI_W,eKI_A,eKI_S,eKI_D,eKI_H,eKI_R})
+                    if(gEnv->pInput)
+                        if(auto* symbol=gEnv->pInput->LookupSymbol(eIDT_Keyboard,0,id))
+                            inputEvent(eIDT_Keyboard,id,symbol->name,eIS_Released,0);
+                inputEvent(eIDT_Mouse,eKI_Mouse1,"mouse1",eIS_Released,0);
+            }
+            startRasterCase(rasterCase+1);
         }
     }
     void captureVideo(double now)
@@ -481,7 +633,7 @@ public:
         if(freezeComparison){gEnv->pSystem->SetViewCamera(frozenCamera);return;}
         if(!frames){
             mode=num("PT_BACKEND",5); choice=num("PT_SET",0); endAt=num("PT_MAXFRAMES",6);
-            raster=choice==1 || choice==9 || (choice==18 && num("PT_RASTER",0));
+            raster=choice==1 || choice==9 || choice==19 || (choice==18 && num("PT_RASTER",0));
             set("sys_MaxFPS",0);set("r_VSync",0);set("r_DisplayInfo",0);set("r_profiler",0);
             set("r_PathTracingLiveSamples",spp);set("r_PathTracingLiveStats",num("PT_BASE",1));set("r_PathTracing",0);
             set("ai_SystemUpdate",0);set("hud_hide",num("PT_HUD",0)?0:1);
@@ -502,7 +654,7 @@ public:
         }
         if(!fixturesReady && frames>16 && (complexActors || exerciseParticles))prepareFixtures();
         if(exerciseMorphs && frames>16)updateMorphs();
-        if((choice==6 || choice==11 || choice==18) && !placed && frames>8 && gEnv->pGameFramework)
+        if((choice==6 || choice==11 || choice==18 || choice==19) && !placed && frames>8 && gEnv->pGameFramework)
         {
             auto* entity=gEnv->pEntitySystem->GetEntity(gEnv->pGameFramework->GetClientActorId());
             auto* player=gEnv->pGameFramework->GetClientActor();
@@ -512,6 +664,11 @@ public:
                 player->SetViewRotation(q);
                 placed=true;mark("spawn");
             }
+        }
+        if(choice==19 && phase==9)
+        {
+            if(rasterMeasuring && activeRasterCases[rasterCase].combat)playGame();
+            return;
         }
         if(phase==6){
             if(choice==18){playGame();return;}
@@ -598,6 +755,13 @@ public:
             if(step==7){set("t_Scale",1);mark("animate-live");}
             if(captureHybrid && step==16)capture("animated");
         }
+        if(choice==19 && phase==9)
+        {
+            ++step;
+            updateRasterDiagnosis(*p,now,elapsed,st);
+            last=now;
+            return;
+        }
         last=now;++step;
         if((choice==3 || choice==8 || choice==9) && (phase==2 || phase==3) && step>=n && step<n+4){
             char file[512];sprintf(file,"%s/screenshot_p%d_%d_%d.png",getenv("PT_DIR")?getenv("PT_DIR"):"Z:/work/ce",num("PT_LIGHT",0)+run,phase,step);
@@ -606,7 +770,7 @@ public:
         if(phase==0 && (elapsed>=10000 && frames>(complexActors?120:60)) &&
             (!waitForShaderQueue || (shaderQuietSince && now-shaderQuietSince>=3000))){
             if(captureHybrid)capture("raster_ready");
-            set("t_Smoothing",0);if(choice!=11&&choice!=18)set("t_Scale",0);
+            set("t_Smoothing",0);if(choice!=11&&choice!=18&&choice!=19)set("t_Scale",0);
             set("r_HDREyeAdaptationSpeed",0);set("r_HDRRangeAdaptationSpeed",0);
             set("r_profiler",choice==14 || (choice==18 && !num("PT_DIAG",1)) ? 0 : 3);
             fprintf(log,"config,%d,%d,%d,%d,%d,%d,%.6f,%d,%d,%d,%.5f,%d,%d\n",read("r_Width"),read("r_Height"),read("sys_spec"),read("r_VSync"),read("sys_MaxFPS"),read("r_profiler"),cam.GetFov(),read("r_PathTracingWidth"),read("r_PathTracingBounces"),read("r_PathTracingLiveSamples"),gEnv->pTimer->GetTimeScale(),read("r_PathTracingReSTIRGI"),read("r_PathTracingDynamic"));
@@ -631,6 +795,19 @@ public:
         }else if(phase==1){
             if(elapsed>80000 && rendered==stamp && !raster){mark("failed");quit=true;return;}
             if((raster && step>=96)||(!raster && (rendered-stamp>=(mode==7||choice==15?6:100)||(!num("PT_BASE",1)&&elapsed>12000)))){
+                if(choice==19)
+                {
+                    if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
+                    originalShadows=read("e_Shadows");originalDrawJobs=read("r_MultiThreadedDrawing");
+                    originalCustomWidth=read("r_CustomResWidth");originalCustomHeight=read("r_CustomResHeight");
+                    originalFlushMode=read("r_FlushToGPU");
+                    if(num("PT_RASTER_DIAG",0)==2)
+                    {
+                        activeRasterCases=actorCases;
+                        activeRasterCaseCount=CRY_ARRAY_COUNT(actorCases);
+                    }
+                    startRasterCase(0);return;
+                }
                 if(choice==2)set("t_Scale",1);
                 if(choice==6||choice==11||choice==18){
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
