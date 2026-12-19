@@ -27,10 +27,63 @@ struct SPendingBindings
 	VkDescriptorSet descriptorSets[MaxPendingBindings];
 	uint32          dynamicOffsets[MaxPendingBindings];
 
-	void Reset()
+	void ClearPending()
 	{
 		validMask = 0;
 		dynamicOffsetMask = 0;
+	}
+
+#if CRY_PLATFORM_WINDOWS
+	// Vulkan descriptor bindings remain valid for subsequent graphics draws
+	// on this command buffer, provided the pipeline layout is unchanged.
+	uint32 appliedMask = 0;
+	uint32 appliedDynamicMask = 0;
+	VkPipelineLayout appliedLayout = VK_NULL_HANDLE;
+	VkDescriptorSet appliedSets[MaxPendingBindings];
+	uint32 appliedOffsets[MaxPendingBindings];
+
+	void ForgetApplied()
+	{
+		appliedMask = 0;
+		appliedDynamicMask = 0;
+		appliedLayout = VK_NULL_HANDLE;
+	}
+
+	uint32 RecordChangedBindings(VkPipelineLayout layout)
+	{
+		if (appliedLayout != layout)
+		{
+			ForgetApplied();
+			appliedLayout = layout;
+		}
+		uint32 changed = 0;
+		for (uint32 remaining = validMask; remaining; remaining &= remaining - 1)
+		{
+			const uint32 slot = countTrailingZeros32(remaining);
+			const uint32 bit = 1u << slot;
+			const bool dynamic = (dynamicOffsetMask & bit) != 0;
+			if ((appliedMask & bit) == 0 || appliedSets[slot] != descriptorSets[slot] ||
+				((appliedDynamicMask ^ dynamicOffsetMask) & bit) != 0 ||
+				(dynamic && appliedOffsets[slot] != dynamicOffsets[slot]))
+			{
+				changed |= bit;
+				appliedSets[slot] = descriptorSets[slot];
+				if (dynamic)
+					appliedOffsets[slot] = dynamicOffsets[slot];
+			}
+		}
+		appliedMask |= validMask;
+		appliedDynamicMask = (appliedDynamicMask & ~validMask) | dynamicOffsetMask;
+		return changed;
+	}
+#endif
+
+	void Reset()
+	{
+		ClearPending();
+#if CRY_PLATFORM_WINDOWS
+		ForgetApplied();
+#endif
 	}
 
 	void AppendDescriptorSet(uint8 bindSlot, VkDescriptorSet descriptorSet, uint32* pDynamicOffset)
@@ -45,6 +98,10 @@ struct SPendingBindings
 			dynamicOffsetMask |= (1u << bindSlot);
 			dynamicOffsets[bindSlot] = *pDynamicOffset;
 		}
+#if CRY_PLATFORM_WINDOWS
+		else
+			dynamicOffsetMask &= ~(1u << bindSlot);
+#endif
 	}
 };
 
@@ -99,7 +156,7 @@ protected:
 	void LockToThreadImpl();
 	void CloseImpl();
 
-	void ApplyPendingBindings(VkCommandBuffer vkCommandList, VkPipelineLayout vkPipelineLayout, VkPipelineBindPoint vkPipelineBindPoint, const SPendingBindings& RESTRICT_REFERENCE bindings);
+	void ApplyPendingBindings(VkCommandBuffer vkCommandList, VkPipelineLayout vkPipelineLayout, VkPipelineBindPoint vkPipelineBindPoint, SPendingBindings& RESTRICT_REFERENCE bindings);
 
 private:
 	DynArray<const char*> m_profilerEventStack;

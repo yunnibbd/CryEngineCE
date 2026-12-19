@@ -211,6 +211,9 @@ public:
 	static int CV_r_VkBatchResourceBarriers;
 	static int CV_r_VkHardwareComputeQueue;
 	static int CV_r_VkHardwareCopyQueue;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	static int CV_r_VkReuseRenderData;
+#endif
 	static int CV_r_FlushToGPU;
 	static int CV_r_EnableDebugLayer;
 	static int CV_r_NoDraw;

@@ -236,9 +236,18 @@ void CDeviceCommandListImpl::CloseImpl()
 	GetVKCommandList()->End();
 }
 
-void CDeviceCommandListImpl::ApplyPendingBindings(VkCommandBuffer vkCommandList, VkPipelineLayout vkPipelineLayout, VkPipelineBindPoint vkPipelineBindPoint, const SPendingBindings& RESTRICT_REFERENCE bindings)
+void CDeviceCommandListImpl::ApplyPendingBindings(VkCommandBuffer vkCommandList, VkPipelineLayout vkPipelineLayout, VkPipelineBindPoint vkPipelineBindPoint, SPendingBindings& RESTRICT_REFERENCE bindings)
 {
 	uint32 toBind = bindings.validMask;
+#if CRY_PLATFORM_WINDOWS
+	if (vkPipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS)
+	{
+		if (CRendererCVars::CV_r_VkReuseRenderData)
+			toBind = bindings.RecordChangedBindings(vkPipelineLayout);
+		else
+			bindings.ForgetApplied();
+	}
+#endif
 
 	while (toBind != 0)
 	{
@@ -552,7 +561,7 @@ void CDeviceGraphicsCommandInterfaceImpl::DrawImpl(uint32 VertexCountPerInstance
 	const CDeviceResourceLayout_Vulkan* pVkLayout = reinterpret_cast<const CDeviceResourceLayout_Vulkan*>(m_graphicsState.pResourceLayout.cachedValue);
 
 	ApplyPendingBindings(GetVKCommandList()->GetVkCommandList(), pVkLayout->GetVkPipelineLayout(), VK_PIPELINE_BIND_POINT_GRAPHICS, m_graphicsState.custom.pendingBindings);
-	m_graphicsState.custom.pendingBindings.Reset();
+	m_graphicsState.custom.pendingBindings.ClearPending();
 
 	vkCmdDraw(GetVKCommandList()->GetVkCommandList(), VertexCountPerInstance, InstanceCount, StartVertexLocation, StartInstanceLocation);
 	GetVKCommandList()->m_nCommands += CLCOUNT_DRAW;
@@ -563,7 +572,7 @@ void CDeviceGraphicsCommandInterfaceImpl::DrawIndexedImpl(uint32 IndexCountPerIn
 	const CDeviceResourceLayout_Vulkan* pVkLayout = reinterpret_cast<const CDeviceResourceLayout_Vulkan*>(m_graphicsState.pResourceLayout.cachedValue);
 
 	ApplyPendingBindings(GetVKCommandList()->GetVkCommandList(), pVkLayout->GetVkPipelineLayout(), VK_PIPELINE_BIND_POINT_GRAPHICS, m_graphicsState.custom.pendingBindings);
-	m_graphicsState.custom.pendingBindings.Reset();
+	m_graphicsState.custom.pendingBindings.ClearPending();
 
 	vkCmdDrawIndexed(GetVKCommandList()->GetVkCommandList(), IndexCountPerInstance, InstanceCount, StartIndexLocation, BaseVertexLocation, StartInstanceLocation);
 	GetVKCommandList()->m_nCommands += CLCOUNT_DRAW;

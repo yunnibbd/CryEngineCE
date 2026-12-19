@@ -628,15 +628,62 @@ public:
         set("r_PathTracingLiveSamples",run==3?4:1);
         set("r_PathTracingDynamic",0);
     }
+    void countVisibleHumans(const char* label)
+    {
+        int total=0,visible=0;
+        auto iterator=gEnv->pEntitySystem->GetEntityIterator();
+        for(iterator->MoveFirst();!iterator->IsEnd();)
+        {
+            auto* entity=iterator->Next();
+            if(entity && entity->GetClass() && !strcmp(entity->GetClass()->GetName(),"Human"))
+            {
+                ++total;
+                visible+=!entity->IsHidden();
+            }
+        }
+        fprintf(log,"character-count,%.5f,%s,%d,%d\n",clockms()-initial,label,total,visible);
+    }
+    void characterComparisonCamera()
+    {
+        CCamera camera=gEnv->pSystem->GetViewCamera();
+        const bool crowdView=num("PT_RASTER_DIAG",0)==7;
+        const float yaw=crowdView?atan2f(5.7f,7.3f):atan2f(0.529634f,0.848226f);
+        const Vec3 position=crowdView?Vec3(526.f,493.f,34.f):Vec3(525.64874f,498.37021f,33.64978f);
+        const Vec3 side(cosf(yaw),sinf(yaw),0);
+        const float seconds=float(clockms()-base)*.001f;
+        const float offset=phase==3?1.25f*sinf(seconds*gf_PI*.5f):0.f;
+        Matrix34 tm;
+        tm.SetRotationXYZ(Ang3(0,0,yaw),position+side*offset);
+        camera.SetMatrix(tm);
+        camera.SetFrustum(1920,1080,DEG2RAD(55.f),camera.GetNearPlane(),camera.GetFarPlane(),camera.GetPixelAspectRatio());
+        gEnv->pSystem->SetViewCamera(camera);
+    }
+    bool characterPairedComparison() const
+    {
+        const int mode=num("PT_RASTER_DIAG",0);
+        return choice==20 && (mode==6 || mode==7);
+    }
+    void captureCharacterComparison(const char* label)
+    {
+        if(characterPairedComparison())
+        {
+            char name[64];snprintf(name,sizeof(name),"%s-%s",label,run==0?"before":"after");
+            capture(name);
+        }
+        else capture(label);
+    }
     void UpdateBeforeFinalizeCamera()override{
         if(!loaded)return;
         if(freezeComparison){gEnv->pSystem->SetViewCamera(frozenCamera);return;}
         if(!frames){
             mode=num("PT_BACKEND",5); choice=num("PT_SET",0); endAt=num("PT_MAXFRAMES",6);
-            raster=choice==1 || choice==9 || choice==19 || (choice==18 && num("PT_RASTER",0));
+            raster=choice==1 || choice==9 || choice==19 || ((choice==18 || choice==20) && num("PT_RASTER",0));
             set("sys_MaxFPS",0);set("r_VSync",0);set("r_DisplayInfo",0);set("r_profiler",0);
             set("r_PathTracingLiveSamples",spp);set("r_PathTracingLiveStats",num("PT_BASE",1));set("r_PathTracing",0);
             set("ai_SystemUpdate",0);set("hud_hide",num("PT_HUD",0)?0:1);
+            if(choice==20)set("t_Scale",0);
+            if(((choice==18 || choice==20) && num("PT_RASTER_DIAG",0)==3) || characterPairedComparison())
+                set("r_VkReuseRenderData",0);
             if(getenv("PT_HYBRID"))set("r_PathTracingHybrid",num("PT_HYBRID",1));
             set("r_PathTracingWidth",num("PT_W",1920));set("r_PathTracingBounces",num("PT_BOUNCES",4));set("r_PathTracingExposure",0);
             set("r_PathTracingDenoise",num("PT_FILTER",1));set("r_PathTracingDenoiser",mode==7?0:1);
@@ -668,6 +715,11 @@ public:
         if(choice==19 && phase==9)
         {
             if(rasterMeasuring && activeRasterCases[rasterCase].combat)playGame();
+            return;
+        }
+        if(choice==20)
+        {
+            characterComparisonCamera();
             return;
         }
         if(phase==6){
@@ -723,7 +775,7 @@ public:
         const auto& cam=gEnv->pSystem->GetViewCamera();
         auto pos=cam.GetPosition();auto dir=cam.GetMatrix().GetColumn1();
         fprintf(log,"frame,%.5f,%d,%d,%d,%.5f,%.6f,%d,%d,%.5f,%.5f,%.5f,%.6f,%.6f,%.6f,%.6f,%d,%.6f\n",now-initial,phase,run,step,now-last,st?st->gpuTime:0.,st?st->numDIPs:0,st?st->numPolys:0,pos.x,pos.y,pos.z,dir.x,dir.y,dir.z,cam.GetFov(),int(rendered),gEnv->pTimer->GetCurrTime());
-        if(choice==18 && phase==6 && step%15==0)
+        if(((choice==18 && phase==6) || (choice==20 && (phase==2 || phase==3))) && step%15==0)
         {
             const auto* sections=p->GetRPPDetailedStatsArray();
             if(sections)
@@ -762,6 +814,13 @@ public:
             last=now;
             return;
         }
+        if(choice==20 && (phase==2 || phase==3))
+        {
+            IRenderer::SRenderTimes times{};p->GetRenderTimes(times);
+            fprintf(log,"character-frame,%.5f,%d,%d,%d,%.5f,%.5f,%.5f,%.5f,%d,%d\n",
+                now-initial,phase,p->GetWidth(),p->GetHeight(),now-last,times.fTimeProcessedRTScene*1000,
+                times.fTimeProcessedRT*1000,times.fWaitForMain*1000,read("r_GeomInstancing"),read("r_MultiThreadedDrawing"));
+        }
         last=now;++step;
         if((choice==3 || choice==8 || choice==9) && (phase==2 || phase==3) && step>=n && step<n+4){
             char file[512];sprintf(file,"%s/screenshot_p%d_%d_%d.png",getenv("PT_DIR")?getenv("PT_DIR"):"Z:/work/ce",num("PT_LIGHT",0)+run,phase,step);
@@ -795,6 +854,13 @@ public:
         }else if(phase==1){
             if(elapsed>80000 && rendered==stamp && !raster){mark("failed");quit=true;return;}
             if((raster && step>=96)||(!raster && (rendered-stamp>=(mode==7||choice==15?6:100)||(!num("PT_BASE",1)&&elapsed>12000)))){
+                if(choice==20)
+                {
+                    if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
+                    countVisibleHumans("static-start");
+                    fprintf(log,"character-settings,%d,%d,%d,%d,%d,%d,%d\n",read("r_GeomInstancing"),read("e_Shadows"),read("r_ComputeSkinning"),read("r_PathTracingDynamic"),read("r_PathTracingWidth"),read("r_PathTracingLiveSamples"),read("r_VkReuseRenderData"));
+                    next(2,"character-static");return;
+                }
                 if(choice==19)
                 {
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
@@ -812,6 +878,7 @@ public:
                 if(choice==6||choice==11||choice==18){
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
                     if(captureHybrid)capture("hybrid_ready");
+                    if(choice==18)countVisibleHumans("combat-start");
                     set("t_Scale",1);set("ai_SystemUpdate",1);next(6,"measured");
                     if(choice==18)beginVideo();
                 }
@@ -823,8 +890,33 @@ public:
                     next(2,"measured");
                 }
             }
-        }else if(phase>=2&&phase<=6 && ((choice==3||choice==8||choice==9)?step>=n+16:elapsed>=duration*1000)){
+        }else if(choice==20 && phase==2 && elapsed>=duration*1000)
+        {
+            mark("character-static-end");countVisibleHumans("static-end");
+            captureCharacterComparison("character-static");next(3,"character-motion");
+        }else if(choice==20 && phase==3 && elapsed>=duration*1000)
+        {
+            mark("character-motion-end");countVisibleHumans("motion-end");
+            next(4,"character-settle");
+        }else if(choice==20 && phase==4 && elapsed>=3000)
+        {
+            captureCharacterComparison("character-return");
+            if(characterPairedComparison() && run==0)
+            {
+                ++run;
+                set("r_PathTracing",0);
+                set("r_VkReuseRenderData",1);
+                next(21,"character-restart");
+                return;
+            }
+            set("r_PathTracing",0);set("r_profiler",0);set("t_Scale",1);
+            mark("done");quit=true;
+        }else if(choice==20 && phase==21 && elapsed>=2000)
+        {
+            stamp=rendered;next(1,"switch");set("r_PathTracing",raster?0:mode);
+        }else if(choice!=20 && phase>=2&&phase<=6 && ((choice==3||choice==8||choice==9)?step>=n+16:elapsed>=duration*1000)){
             if((phase>=endAt||choice==2||choice==4||choice==5)){
+                if(choice==18)countVisibleHumans("combat-end");
                 if(choice==18 && !raster && num("PT_CAPTURE_HYBRID",0)==2)
                 {
                     frozenCamera=cam;freezeComparison=true;

@@ -632,7 +632,12 @@ void CD3D9Renderer::RT_RenderScene(CRenderView* pRenderView)
 
 		// Creating CompiledRenderObjects should happen after Update() call of the GraphicsPipeline, as it requires access to initialized Render Targets
 		// If some pipeline stage manages/retires resources used in compiled objects, they should also be handled in Update()
-		pRenderView->CompileModifiedRenderObjects();
+		{
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			PROFILE_LABEL_SCOPE("COMPILE_RENDER_OBJECTS");
+#endif
+			pRenderView->CompileModifiedRenderObjects();
+		}
 
 		// Sort transparent lists that might have refractive items that will require resolve passes.
 		// This is done after the CompileModifiedRenderObjects we need to project render items AABB.

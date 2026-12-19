@@ -7,6 +7,7 @@
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 #include <map>
 #include <tuple>
+#include <unordered_map>
 #endif
 
 // Special purpose array, base on the DynArray implementation, but embedding first elements into the body of the class itself
@@ -176,6 +177,10 @@ public:
 private:
 	// Used to pool per instance constant buffers.
 	std::vector<CConstantBufferPtr> m_freeConstantBuffers;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	std::vector<CConstantBufferPtr> m_sharedConstantBuffers;
+	int m_lastSharedConstantBufferRecycleFrame = -1;
+#endif
 };
 
 enum EObjectCompilationOptions : uint8
@@ -197,24 +202,49 @@ DEFINE_ENUM_FLAG_OPERATORS(EObjectCompilationOptions);
 
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
 // Temporary objects in the primary view and its shadow views are compiled
-// together on the render thread. Only share immutable vertex-skin bindings
-// for this traversal. Each compiled object retains its own shared reference.
-class CVulkanSkinningBindingScope
+// together on the render thread. Cache only immutable data for that traversal.
+// Compiled objects retain the references they need during draw submission.
+class CVulkanRenderCompilationScope
 {
 public:
-	explicit CVulkanSkinningBindingScope(bool shadow);
-	~CVulkanSkinningBindingScope();
-	CVulkanSkinningBindingScope(const CVulkanSkinningBindingScope&) = delete;
-	CVulkanSkinningBindingScope& operator=(const CVulkanSkinningBindingScope&) = delete;
+	explicit CVulkanRenderCompilationScope(bool shadow);
+	~CVulkanRenderCompilationScope();
+	CVulkanRenderCompilationScope(const CVulkanRenderCompilationScope&) = delete;
+	CVulkanRenderCompilationScope& operator=(const CVulkanRenderCompilationScope&) = delete;
 
-	static CDeviceResourceSetPtr* FindOrAdd(const SSkinningData& skin, CGpuBuffer* weights);
+	struct SGeometry
+	{
+		CRenderElement::SGeometryInfo info;
+		const CDeviceInputStream* vertexStreams = nullptr;
+		const CDeviceInputStream* indexStream = nullptr;
+		bool valid = false;
+	};
+
+	static bool IsReuseEnabled();
+	static SGeometry* FindGeometry(CRenderElement& element, uint32 remapGUID);
+	static CConstantBufferPtr* FindConstants(const void* data, size_t size);
+	static CDeviceResourceSetPtr* FindSkinningBinding(const SSkinningData& skin, CGpuBuffer* weights);
+	static void RecordShadowPipeline();
 
 private:
 	using TRange = std::tuple<uintptr_t, buffer_size_t, buffer_size_t>;
 	using TKey = std::tuple<TRange, TRange, uintptr_t>;
-	static thread_local CVulkanSkinningBindingScope* s_current;
-	CVulkanSkinningBindingScope* const m_previous;
+	struct SConstantData
+	{
+		std::vector<uint8> bytes;
+		CConstantBufferPtr buffer;
+	};
+	static thread_local CVulkanRenderCompilationScope* s_current;
+	CVulkanRenderCompilationScope* const m_previous;
+	const bool m_reuseEnabled;
 	std::map<TKey, CDeviceResourceSetPtr> m_bindings;
+	std::unordered_map<uintptr_t, CDeviceResourceSetPtr> m_computeBindings;
+	std::map<std::pair<uintptr_t, uint32>, SGeometry> m_geometry;
+	std::unordered_multimap<uint64, SConstantData> m_constants;
+	uint32 m_geometryRequests = 0, m_geometryHits = 0;
+	uint32 m_constantRequests = 0, m_constantHits = 0;
+	uint32 m_skinRequests = 0, m_skinHits = 0;
+	uint32 m_shadowPipelines = 0;
 };
 #endif
 

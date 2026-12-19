@@ -28,6 +28,25 @@ CRenderObjectsPools::~CRenderObjectsPools()
 //////////////////////////////////////////////////////////////////////////
 CConstantBufferPtr CRenderObjectsPools::AllocatePerDrawConstantBuffer()
 {
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	const int frame = gcpRendD3D->GetRenderFrameID();
+	if (m_lastSharedConstantBufferRecycleFrame != frame)
+	{
+		m_lastSharedConstantBufferRecycleFrame = frame;
+		for (size_t i = 0; i < m_sharedConstantBuffers.size();)
+		{
+			if (m_sharedConstantBuffers[i]->m_nRefCount == 1)
+			{
+				m_freeConstantBuffers.emplace_back(std::move(m_sharedConstantBuffers[i]));
+				if (i + 1 != m_sharedConstantBuffers.size())
+					m_sharedConstantBuffers[i] = std::move(m_sharedConstantBuffers.back());
+				m_sharedConstantBuffers.pop_back();
+			}
+			else
+				++i;
+		}
+	}
+#endif
 	if (!m_freeConstantBuffers.empty())
 	{
 		CConstantBufferPtr ptr = std::move(m_freeConstantBuffers.back());
@@ -55,6 +74,15 @@ void CRenderObjectsPools::FreePerDrawConstantBuffer(CConstantBufferPtr&& buffer)
 {
 	if (buffer && !buffer->IsNullBuffer())
 	{
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		// A temporary object in another view can still hold this immutable
+		// draw buffer. Recycle it once all drawing references are released.
+		if (buffer->m_nRefCount != 1)
+		{
+			m_sharedConstantBuffers.emplace_back(std::move(buffer));
+			return;
+		}
+#endif
 		// Constant buffer can still be temporary used CRY_ASSERT(buffer->m_nRefCount == 1, "Attempt to free a buffer that is still used elsewhere");
 		m_freeConstantBuffers.emplace_back(std::move(buffer));
 	}
@@ -136,6 +164,18 @@ bool CCompiledRenderObject::CheckDynamicInstancing(const SGraphicsPipelinePassCo
 // allocate and fill buffer
 void CCompiledRenderObject::UpdatePerDrawCB(void* pData, size_t size)
 {
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	// A temporary object that is recompiled must not overwrite constants
+	// already referenced by a different render item in this traversal.
+	if (m_pRO && !m_pRO->m_bPermanent && m_perDrawCB &&
+		(!m_bOwnPerInstanceCB || m_perDrawCB->m_nRefCount != 1))
+	{
+		if (m_bOwnPerInstanceCB)
+			s_pPools->FreePerDrawConstantBuffer(std::move(m_perDrawCB));
+		m_perDrawCB.reset();
+		m_bOwnPerInstanceCB = false;
+	}
+#endif
 	if (!m_perDrawCB)
 	{
 		CRY_ASSERT(!m_bOwnPerInstanceCB, "CompiledRenderObject tagged as owning a buffer, but no buffer present");
@@ -156,7 +196,11 @@ void CCompiledRenderObject::UpdatePerDrawCB(void* pData, size_t size)
 void CCompiledRenderObject::CompilePerDrawCB(CRenderObject* pRenderObject, const CRenderObject::SInstanceInfo& instanceInfo, uint64 objFlags)
 {
 	const CCompiledRenderObject* pRootCompiled = pRenderObject->m_pCompiledObject;
-	if (pRootCompiled && pRootCompiled != this && pRootCompiled->m_perDrawCB)
+	if (pRootCompiled && pRootCompiled != this && pRootCompiled->m_perDrawCB
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		&& (pRenderObject->m_bPermanent || !CVulkanRenderCompilationScope::IsReuseEnabled())
+#endif
+		)
 	{
 		CRY_ASSERT(pRenderObject->m_bPermanent);
 
@@ -305,7 +349,25 @@ void CCompiledRenderObject::CompilePerDrawCB(CRenderObject* pRenderObject, const
 		cb->CD_CustomData1 = silhouetteColor;
 		cb->CD_CustomData2.x = alias_cast<float>(pRenderObject->m_editorSelectionID);
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		// Only new temporary objects can share these byte-identical constants.
+		// The owning render view keeps each buffer immutable until submission.
+		CConstantBufferPtr* cached = !pRenderObject->m_bPermanent && !m_perDrawCB
+			? CVulkanRenderCompilationScope::FindConstants(cb, sizeof(HLSL_PerDrawConstantBuffer_Skin)) : nullptr;
+		if (cached && *cached)
+		{
+			m_perDrawCB = *cached;
+			m_bOwnPerInstanceCB = false;
+		}
+		else
+		{
+			UpdatePerDrawCB(cb, sizeof(HLSL_PerDrawConstantBuffer_Skin));
+			if (cached && m_perDrawCB)
+				*cached = m_perDrawCB;
+		}
+#else
 		UpdatePerDrawCB(cb, sizeof(HLSL_PerDrawConstantBuffer_Skin));
+#endif
 	}
 	// default base per instance buffer
 	else
@@ -389,23 +451,116 @@ void CCompiledRenderObject::CompilePerInstanceCB(CRenderObject* pRenderObject, b
 
 //////////////////////////////////////////////////////////////////////////
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-thread_local CVulkanSkinningBindingScope* CVulkanSkinningBindingScope::s_current = nullptr;
+thread_local CVulkanRenderCompilationScope* CVulkanRenderCompilationScope::s_current = nullptr;
 
-CVulkanSkinningBindingScope::CVulkanSkinningBindingScope(bool shadow)
+CVulkanRenderCompilationScope::CVulkanRenderCompilationScope(bool shadow)
 	: m_previous(s_current)
+	, m_reuseEnabled(CRendererCVars::CV_r_VkReuseRenderData != 0)
 {
 	if (!shadow || !s_current)
 		s_current = this;
 }
 
-CVulkanSkinningBindingScope::~CVulkanSkinningBindingScope()
+CVulkanRenderCompilationScope::~CVulkanRenderCompilationScope()
 {
+	if (s_current == this && CRendererCVars::CV_r_profiler == 3 && (gcpRendD3D->GetRenderFrameID() % 120) == 0)
+	{
+		CryLogAlways("[VulkanCompile] frame %d reuse %d geometry %u/%u constants %u/%u skin bindings %u/%u shadow-only PSOs %u",
+			gcpRendD3D->GetRenderFrameID(), int(m_reuseEnabled), m_geometryHits, m_geometryRequests,
+			m_constantHits, m_constantRequests, m_skinHits, m_skinRequests, m_shadowPipelines);
+	}
 	s_current = m_previous;
 }
 
-CDeviceResourceSetPtr* CVulkanSkinningBindingScope::FindOrAdd(const SSkinningData& skin, CGpuBuffer* weights)
+bool CVulkanRenderCompilationScope::IsReuseEnabled()
 {
-	if (!s_current || !weights || !weights->GetDevBuffer() || (skin.nHWSkinningFlags & eHWS_DC_deformation_Skinning))
+	return s_current && s_current->m_reuseEnabled;
+}
+
+CVulkanRenderCompilationScope::SGeometry* CVulkanRenderCompilationScope::FindGeometry(CRenderElement& element, uint32 remapGUID)
+{
+	if (!IsReuseEnabled())
+		return nullptr;
+
+	// Only hardware-skinned, static vertex/index streams are eligible. A
+	// modified or pending mesh must go through the normal update path.
+	auto* mesh = static_cast<CREMeshImpl&>(element).m_pRenderMesh;
+	if (!mesh)
+		return nullptr;
+	auto* vertexMesh = mesh->_GetVertexContainer();
+	const auto key = std::make_pair(uintptr_t(&element), remapGUID);
+	const int threadId = gcpRendD3D->GetRenderThreadID();
+	bool modified;
+	{
+		AUTO_LOCK(CRenderMesh::m_sLinkLock);
+		modified = mesh->m_Modified[threadId].linked() || vertexMesh->m_Modified[threadId].linked();
+	}
+	if (mesh->GetMeshType() != eRMT_Static || vertexMesh->GetMeshType() != eRMT_Static ||
+		(element.mfGetFlags() & (FCEF_DIRTY | FCEF_UPDATEALWAYS)) ||
+		mesh->HasPendingAsyncUpdate(threadId) || vertexMesh->HasPendingAsyncUpdate(threadId) ||
+		modified ||
+		!mesh->CanUpdate() || !vertexMesh->CanUpdate())
+	{
+		s_current->m_geometry.erase(key);
+		return nullptr;
+	}
+
+	auto& geometry = s_current->m_geometry[key];
+	++s_current->m_geometryRequests;
+	if (geometry.valid)
+		++s_current->m_geometryHits;
+	return &geometry;
+}
+
+CConstantBufferPtr* CVulkanRenderCompilationScope::FindConstants(const void* data, size_t size)
+{
+	if (!IsReuseEnabled())
+		return nullptr;
+	++s_current->m_constantRequests;
+	const uint64 hash = XXH64(data, size, 0);
+	const auto entries = s_current->m_constants.equal_range(hash);
+	for (auto it = entries.first; it != entries.second; ++it)
+	{
+		if (it->second.bytes.size() == size && memcmp(it->second.bytes.data(), data, size) == 0)
+		{
+			if (it->second.buffer)
+				++s_current->m_constantHits;
+			return &it->second.buffer;
+		}
+	}
+	const auto* bytes = static_cast<const uint8*>(data);
+	SConstantData entry;
+	entry.bytes.assign(bytes, bytes + size);
+	return &s_current->m_constants.emplace(hash, std::move(entry))->second.buffer;
+}
+
+void CVulkanRenderCompilationScope::RecordShadowPipeline()
+{
+	if (s_current)
+		++s_current->m_shadowPipelines;
+}
+
+CDeviceResourceSetPtr* CVulkanRenderCompilationScope::FindSkinningBinding(const SSkinningData& skin, CGpuBuffer* weights)
+{
+	if (!s_current)
+		return nullptr;
+	if (skin.nHWSkinningFlags & eHWS_DC_deformation_Skinning)
+	{
+		if (!IsReuseEnabled())
+			return nullptr;
+		auto* output = gcpRendD3D->GetComputeSkinningStorage()->GetOutputVertices(skin.pCustomTag);
+		if (!output || !output->GetDevBuffer())
+			return nullptr;
+		const auto view = output->GetDevBuffer()->LookupResourceView(EDefaultResourceViews::Default).second;
+		if (!view)
+			return nullptr;
+		auto& binding = s_current->m_computeBindings[uintptr_t(view)];
+		++s_current->m_skinRequests;
+		if (binding)
+			++s_current->m_skinHits;
+		return &binding;
+	}
+	if (!weights || !weights->GetDevBuffer())
 		return nullptr;
 
 	// Constant buffers are suballocated. Two poses can share a buffer, and
@@ -428,7 +583,11 @@ CDeviceResourceSetPtr* CVulkanSkinningBindingScope::FindOrAdd(const SSkinningDat
 	if (!view || !std::get<0>(current) || (skin.pPreviousSkinningRenderData && !std::get<0>(previous)))
 		return nullptr;
 
-	return &s_current->m_bindings[std::make_tuple(current, previous, uintptr_t(view))];
+	auto& binding = s_current->m_bindings[std::make_tuple(current, previous, uintptr_t(view))];
+	++s_current->m_skinRequests;
+	if (binding)
+		++s_current->m_skinHits;
+	return &binding;
 }
 #endif
 
@@ -445,7 +604,7 @@ void CCompiledRenderObject::CompilePerDrawExtraResources(CRenderObject* pRenderO
 	CDeviceResourceSetPtr* cached = nullptr;
 	if (!pRenderObject->m_bPermanent && !m_bHasTessellation)
 	{
-		cached = CVulkanSkinningBindingScope::FindOrAdd(*pRenderObject->m_data.m_pSkinningData, m_pExtraSkinWeights);
+		cached = CVulkanRenderCompilationScope::FindSkinningBinding(*pRenderObject->m_data.m_pSkinningData, m_pExtraSkinWeights);
 		if (cached && *cached)
 		{
 			m_perDrawExtraResources = *cached;
@@ -610,13 +769,48 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 	}
 
 	CRenderElement::SGeometryInfo geomInfo;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+	CVulkanRenderCompilationScope::SGeometry* sharedGeometry = nullptr;
+#endif
 
 	if (!bInstanceDataUpdateOnly) // first update only: needed for per instance buffers
 	{
 		const bool bSupportTessellation = (objFlags & FOB_ALLOW_TESSELLATION) && SDeviceObjectHelpers::CheckTessellationSupport(m_shaderItem);
 		geomInfo.bonesRemapGUID = (pRenderObject->m_data.m_pSkinningData) ? pRenderObject->m_data.m_pSkinningData->remapGUID : 0;
-		if (!m_pRenderElement->GetGeometryInfo(geomInfo, bSupportTessellation))
+		bool geometryReady;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		if (!pRenderObject->m_bPermanent && reType == eDATA_Mesh && (objFlags & FOB_SKINNED) &&
+			pRenderObject->m_data.m_pSkinningData && !bSupportTessellation)
 		{
+			sharedGeometry = CVulkanRenderCompilationScope::FindGeometry(*m_pRenderElement, geomInfo.bonesRemapGUID);
+		}
+		if (sharedGeometry && sharedGeometry->valid)
+		{
+			// Retain the render element's update contract, even if its static
+			// stream description is already known for this compilation.
+			geomInfo = sharedGeometry->info;
+			geometryReady = m_pRenderElement->mfCheckUpdate(geomInfo.eVertFormat, VSM_MASK, gRenDev->GetRenderFrameID(), false);
+		}
+		else
+#endif
+		{
+			geometryReady = m_pRenderElement->GetGeometryInfo(geomInfo, bSupportTessellation);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			if (geometryReady && sharedGeometry && geomInfo.nNumVertexStreams > 0)
+			{
+				sharedGeometry->info = geomInfo;
+				sharedGeometry->vertexStreams = nullptr;
+				sharedGeometry->indexStream = nullptr;
+				sharedGeometry->valid = true;
+			}
+#endif
+		}
+		if (!geometryReady)
+		{
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			if (sharedGeometry)
+				sharedGeometry->valid = false;
+#endif
 			if (!bMuteWarnings) Warning("[CCompiledRenderObject] Compile failed, GetGeometryInfo failed");
 			m_bIncomplete = true;
 			return false;
@@ -677,8 +871,25 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 	// Fill stream pointers.
 	if (compilationOptions & eObjCompilationOption_InputStreams)
 	{
-		m_indexStreamSet = GetDeviceObjectFactory().CreateIndexStreamSet(&geomInfo.indexStream);
-		m_vertexStreamSet = GetDeviceObjectFactory().CreateVertexStreamSet(geomInfo.nNumVertexStreams, &geomInfo.vertexStreams[0]);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		if (sharedGeometry && sharedGeometry->valid && sharedGeometry->indexStream && sharedGeometry->vertexStreams)
+		{
+			m_indexStreamSet = sharedGeometry->indexStream;
+			m_vertexStreamSet = sharedGeometry->vertexStreams;
+		}
+		else
+#endif
+		{
+			m_indexStreamSet = GetDeviceObjectFactory().CreateIndexStreamSet(&geomInfo.indexStream);
+			m_vertexStreamSet = GetDeviceObjectFactory().CreateVertexStreamSet(geomInfo.nNumVertexStreams, &geomInfo.vertexStreams[0]);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+			if (sharedGeometry && sharedGeometry->valid)
+			{
+				sharedGeometry->indexStream = m_indexStreamSet;
+				sharedGeometry->vertexStreams = m_vertexStreamSet;
+			}
+#endif
+		}
 
 		m_nNumVertexStreams = geomInfo.nNumVertexStreams;
 		m_nLastVertexStreamSlot = geomInfo.CalcLastStreamSlot();
@@ -729,7 +940,23 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 			psoDescription.objectRuntimeMask |= g_HWSR_MaskBit[HWSR_SPRITE];      // Enable flag to output alpha in G-Buffer shader
 		}
 
-		if (!pRenderView->GetGraphicsPipeline()->CreatePipelineStates(m_pso, psoDescription, pResources->m_pipelineStateCache.get()))
+		bool fullyCompiled;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+		if (CVulkanRenderCompilationScope::IsReuseEnabled() && !pRenderObject->m_bPermanent &&
+			reType == eDATA_Mesh && pRenderView->IsShadowGenView())
+		{
+			// The temporary render item belongs to a shadow view and cannot
+			// be submitted to the GBuffer, forward or debug render lists.
+			psoDescription.technique = TTYPE_SHADOWGEN;
+			fullyCompiled = pRenderView->GetGraphicsPipeline()->GetStage<CShadowMapStage>()->CreatePipelineStates(m_pso, psoDescription, pResources->m_pipelineStateCache.get());
+			CVulkanRenderCompilationScope::RecordShadowPipeline();
+		}
+		else
+#endif
+		{
+			fullyCompiled = pRenderView->GetGraphicsPipeline()->CreatePipelineStates(m_pso, psoDescription, pResources->m_pipelineStateCache.get());
+		}
+		if (!fullyCompiled)
 		{
 			m_bIncomplete = true;
 
