@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 #include <array>
+#include <CryAnimation/DeformedSurfaceCollision.h>
 
 namespace StudioMesh
 {
@@ -526,35 +527,20 @@ struct Cloth
     // time. Split at both extrema so double crossings are not lost.
     static bool sweepPoint(const Vec3 o[4],const Vec3 e[4],float gap,Vec3& correction)
     {
-        Vec3 a=o[1]-o[0],b=o[2]-o[0],c=o[3]-o[0];
-        Vec3 p=e[1]-e[0]-a,q=e[2]-e[0]-b,r=e[3]-e[0]-c;
-        Vec3 n0=a.Cross(b),n1=a.Cross(q)+p.Cross(b),n2=p.Cross(q);
-        float d=n0.Dot(c),C=n0.Dot(r)+n1.Dot(c),B=n1.Dot(r)+n2.Dot(c),A=n2.Dot(r);
-        float cut[4]={0,1};int size=2;
-        auto add=[&](float t){if(t>0.f && t<1.f)cut[size++]=t;};
-        if(fabsf(A)<1.e-15f){if(fabsf(B)>1.e-15f)add(-.5f*C/B);}
-        else if(B*B>3*A*C)
-        {
-            float root=sqrtf(B*B-3*A*C);add((-B-root)/(3*A));add((-B+root)/(3*A));
-        }
-        for(int i=1;i<size;i++)for(int j=i;j>0&&cut[j]<cut[j-1];j--)std::swap(cut[j],cut[j-1]);
-        auto eval=[&](float t){return ((A*t+B)*t+C)*t+d;};
-        for(int i=1;i<size;i++){
-            float l=cut[i-1],h=cut[i],v=eval(l);
-            if(v*eval(h)>=0)continue;
-            for(int j=0;j<12;j++){float m=(l+h)*.5f;if(v*eval(m)>0)l=m;else h=m;}
-            float t=(l+h)*.5f;
-            Vec3 u=a+p*t,w=b+q*t,m=c+r*t,n=u.Cross(w);
-            float area=n.GetLengthSquared(),s=n.Dot(m.Cross(w)),g=n.Dot(u.Cross(m));
-            if(area<=1.e-18f||s<=0||g<=0||s+g>=area)continue;
-            n=(a+p).Cross(b+q).GetNormalizedSafe(n.GetNormalized());
-            n*=v<0?-1.f:1.f;
-            float delta=gap-n.Dot(c+r);
-            if(delta<=0)continue;
-            correction=n*min(delta,.020f);
-            return true;
-        }
-        return false;
+        namespace Surface = CryAnimation::SurfaceCollision;
+        const Vec3 from[4]={o[0],o[1],o[2],o[3]},to[4]={e[0],e[1],e[2],e[3]};
+        Surface::Contact hit;
+        if(!Surface::SweptVertexTriangle(from,to,hit))return false;
+        Vec3 impact[3];
+        for(int i=0;i<3;++i)impact[i]=o[i]+(e[i]-o[i])*hit.time;
+        Vec3 normalAtImpact,normalAtEnd;
+        if(!Surface::TriangleNormal(impact[0],impact[1],impact[2],normalAtImpact) ||
+            !Surface::TriangleNormal(e[0],e[1],e[2],normalAtEnd))return false;
+        if(normalAtImpact.Dot(hit.normal)<0.f)normalAtEnd=-normalAtEnd;
+        const float depth=gap-normalAtEnd.Dot(e[3]-e[0]);
+        if(depth<=0.f)return false;
+        correction=normalAtEnd*min(depth,.020f);
+        return true;
     }
     void sweepPair(Work& w,const Face& face,const Face& other)
     {

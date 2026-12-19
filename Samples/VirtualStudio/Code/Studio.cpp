@@ -30,6 +30,7 @@
 #include <CryRenderer/IPathTracer.h>
 #include "StudioLink.h"
 #include "StudioVertex.inl"
+#include "StudioLiveContacts.inl"
 
 namespace Studio
 {
@@ -51,6 +52,7 @@ struct DetailPart
 	IAttachmentSkin* attachment=nullptr;
 	string source;
 	bool failure=false;
+	bool ordered=false;
 };
 
 struct Actor
@@ -63,6 +65,7 @@ struct Actor
     Quat held[22];
     Vec3 turns[22],angularVelocity[22];
 	DetailPart parts[4];
+	std::shared_ptr<StudioMesh::ActorContactSurfaces> contactSurfaces;
 	bool precise=false;
 	unsigned seq=0,epoch=0;
 	float sampleDt=0;
@@ -99,6 +102,7 @@ public:
 		m_trace = env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioTrace") != nullptr;
 		m_fixed = m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioFixedExposure") != nullptr;
         m_atelier=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioAtelier")!=nullptr;
+        m_contactAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioCollisionAudit")!=nullptr;
         if (m_trace && !m_atelier)
         {
             const char* level=getenv("VS9_STAGE");
@@ -567,6 +571,7 @@ private:
 	bool m_pose = false;
 	bool m_trace = false;
     bool m_atelier=false;
+	bool m_contactAuditOnly=false;
     int m_location=0;
 	bool m_fixed = false;
 	float m_times[240] = {};

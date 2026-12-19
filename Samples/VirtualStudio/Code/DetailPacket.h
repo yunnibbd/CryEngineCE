@@ -9,6 +9,7 @@ struct Frame
     Vec3 root=ZERO,head=ZERO,wind=ZERO;
     Vec3 arms[6];
     unsigned collision=0,material=0,preview=0,gpu=0,layered=0;
+    unsigned simulate=1, sources=0, auditOnly=0; // Ordered surface sources for this part.
 };
 struct Stats
 {
@@ -17,4 +18,13 @@ struct Stats
 };
 static_assert(sizeof(Stats)==64,"Desktop statistics");
 struct Telemetry {float backend=0,readBytes=0,contacts=0,swept=0;};
+// Kept beside, rather than inside, the original V9 per-actor result.
+struct ContactTelemetry
+{
+    unsigned version=2,seq=0,expected=0,resolved=0;
+    unsigned crossingsBefore=0,crossingsAfter=0,points=0,swept=0;
+    unsigned selfBefore=0,selfAfter=0;
+    float beforeMM=0,afterMM=0,correctionMM=0;
+};
+static_assert(sizeof(ContactTelemetry)==52,"Contact telemetry layout");
 }

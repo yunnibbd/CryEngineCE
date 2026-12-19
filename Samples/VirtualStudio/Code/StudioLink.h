@@ -148,6 +148,15 @@ struct Link
     LONG seen=0;
     int screenshot=0,captureAt=0;
     Result& result(int i) {return reinterpret_cast<Result*>(reinterpret_cast<char*>(page)+Split)[i];}
+    static constexpr size_t MaxActorSlots=(Split-sizeof(Packet)-sizeof(Globals))/sizeof(Wire);
+    static_assert(MaxActorSlots*(sizeof(Result)+4*sizeof(StudioMesh::ContactTelemetry))<=Split-3*sizeof(unsigned),
+                  "Reserve contact feedback without moving existing results");
+    StudioMesh::ContactTelemetry* contact(int i)
+    {
+        if(i<0 || size_t(i)>=MaxActorSlots)return nullptr;
+        auto* base=reinterpret_cast<char*>(page)+Split+MaxActorSlots*sizeof(Result);
+        return reinterpret_cast<StudioMesh::ContactTelemetry*>(base)+4*i;
+    }
     // Versioned feedback fits in the unused tail of the result page. Existing
     // actor offsets and the original 20-byte CPU request stay unchanged.
     struct TraceFeedback { unsigned version, serial, device; };
@@ -260,7 +269,12 @@ struct Link
         }
         MemoryBarrier();
         if(next!=page->serial)return false;
+        const bool resized=data.actors.size()!=pending.actors.size();
         seen=next;data=std::move(pending);
+        if(resized)
+            for(size_t i=0;i<n;++i)
+                if(auto* slots=contact(int(i)))
+                    for(unsigned p=0;p<4;++p)slots[p]={};
         return true;
     }
 };

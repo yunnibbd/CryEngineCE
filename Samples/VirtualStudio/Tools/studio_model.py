@@ -226,7 +226,7 @@ class Document(Timeline,World,Director):
 
 
 class Runtime:
-    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False):
+    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False):
         self.tag = 'Local\\VirtualStudio_'+secrets.token_hex(12)
         self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
@@ -246,6 +246,7 @@ class Runtime:
             if not (QA/'Assets/levels/atelier/level.pak').is_file():raise FileNotFoundError('请先运行 atelier.py 构建独立摄影棚')
             options.append('-studioAtelier')
         if test and skin_capture:options.append('-studioSkinSnapshot')
+        if test and collision_audit:options.append('-studioCollisionAudit')
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
         project='Atelier.cryproject' if '-studioAtelier' in options else 'VirtualStudio.cryproject'
@@ -360,6 +361,14 @@ class Runtime:
 
     def counters(self,actor):
         return {key:dict(zip(('backend','bytes','contacts','swept'),struct.unpack_from('<4f',self.memory,self.offset(actor)+500+16*i),strict=True))
+                for i,key in enumerate(('body','top','pants','hair'))}
+
+    def contacts(self,actor):
+        """Current-pose exact surface contact results; older plugins have no sideband."""
+        index=self.actors.index(actor)
+        base=SPLIT+1208*((SPLIT-160-292)//1868)+208*index
+        keys='version seq expected resolved crossings_before crossings_after points swept self_before self_after before_mm after_mm correction_mm'.split()
+        return {key:dict(zip(keys,struct.unpack_from('<10I3f',self.memory,base+52*i),strict=True))
                 for i,key in enumerate(('body','top','pants','hair'))}
 
     def status(self):

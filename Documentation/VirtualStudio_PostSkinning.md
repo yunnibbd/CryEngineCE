@@ -41,6 +41,8 @@ if (binding)
 
 CryAnimation 的 `CryGetVertexPostSkinningVersion` 导出提供动态模块能力检查。Windows 工作室在首次连接之前检查此版本，使用旧版 DLL 时会报告接口不可用。
 
+后续版本 2 增加有序变形阶段及蒙皮帧标识，支持同一人物的跨附件接触，见 [变形表面碰撞](VirtualStudio_SurfaceContacts.md)。版本 1 的验收记录见下文。
+
 ## VirtualStudio 集成
 
 软组织、衣物和发束的求解器在 [StudioVertex.inl](../Samples/VirtualStudio/Code/StudioVertex.inl) 中实现项目侧变形器。以 [DetailDriver.inl](../Samples/VirtualStudio/Code/DetailDriver.inl) 为入口，装配到具体皮肤，按帧提交模拟参数，换装时释放旧连接。项目侧继续拥有模型拓扑、模拟历史和 GPU Compute 求解资源。

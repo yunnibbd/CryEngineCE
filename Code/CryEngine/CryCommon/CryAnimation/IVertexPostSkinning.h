@@ -14,6 +14,7 @@ struct SVertexPostSkinningMesh
 	const vtx_idx* indices = nullptr;
 	uint32 vertexCount = 0;
 	uint32 indexCount = 0;
+	uint32 skinningFrameId = 0;                      // Renderer skinning-pool frame, shared by ordered attachments.
 };
 
 struct IVertexPostSkinningModifier
@@ -32,7 +33,7 @@ struct IVertexPostSkinningBinding
 	// The CryAnimation module exports CryGetVertexPostSkinningVersion. A
 	// dynamically loaded client can check it before accessing the new vtable
 	// entry on IAttachmentSkin when running against an older engine binary.
-	static constexpr uint32 InterfaceVersion = 1;
+	static constexpr uint32 InterfaceVersion = 2;
 	// Frame data is copied into the queued command. Keep it trivially copyable;
 	// larger immutable data can be owned by the modifier itself.
 	static constexpr uint32 MaxFrameBytes = 192;

@@ -551,6 +551,10 @@ struct IAttachmentSkin
 	// One opt-in modifier on a regular skin attachment. Its connected lifetime
 	// selects software deformation at LOD0. Other attachment types can decline.
 	virtual VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier&) { return {}; }
+	// Positive phases execute in ascending order within this character. The
+	// jobs in an earlier phase complete before a later phase is submitted.
+	// Phase zero is the legacy independent attachment path.
+	virtual VertexPostSkinningBindingPtr BindOrderedPostSkinningModifier(IVertexPostSkinningModifier&, uint32 phase) { return {}; }
 };
 
 //! Represents an instance of an attachment on a character, managing the updating of the contained object (for example an IStatObj).

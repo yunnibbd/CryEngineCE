@@ -143,6 +143,7 @@
         m_live.erase(int(i));
         a=Actor();
         m_link.result(int(i))=Link::Result();
+        if(auto* contact=m_link.contact(int(i)))for(int j=0;j<4;++j)contact[j]={};
     }
     bool CreateActor(int i)
     {

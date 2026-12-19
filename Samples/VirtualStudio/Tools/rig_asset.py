@@ -401,6 +401,51 @@ def load_asset(key):
     return data
 
 
+@lru_cache(maxsize=64)
+def collision_roles(key):
+    """Semantic, per-material contact layer. Keep imported material and mesh IDs intact."""
+    info=load_asset(key)
+    roles=[]
+    for material in info['materials']:
+        part=info['parts'][material['part']]
+        name=material['name'].casefold()
+        part_name=part['name'].casefold()
+        text=part_name+' '+name
+        if part['kind']=='hair' or any(k in name for k in ('hair','fringe','wig')):
+            layer=5
+        elif part['kind']=='footwear':
+            layer=0
+        elif part['kind']=='garment':
+            if any(k in text for k in ('coat','cardigan','jacket','overcoat','blazer')):
+                layer=4
+            elif any(k in text for k in ('tights','jeans','pants','trousers','stocking','underlayer','lining')):
+                layer=2
+            else:
+                layer=3
+        elif any(k in name for k in ('lining','underwear','swim','bikini','shirt','cloth','dress','pants','skirt','jacket')):
+            layer=2 if 'lining' in name else 3
+        elif name=='base' or any(k in name for k in ('eyelash','eyeliner','brow','cornea','lacrimal',
+                                                     'eyeball','eye','pupil','iris','teeth','tongue','nostril','mouth','insert')) or name=='liner':
+            layer=0
+        else:
+            layer=1
+        # Distinct garments at the same authored layer retain independent
+        # geometry. All body regions and all hair regions share their layer.
+        group=material['part']+1 if 2<=layer<=4 else 0
+        roles.append((layer<<16)|group if layer else 0)
+    return struct.pack('<4sI',b'VSC1',len(roles))+struct.pack('<'+'I'*len(roles),*roles)
+
+
+def prepare_collision_roles(key):
+    """Derived sidecar; older scenes and portable packages need no migration."""
+    path=DEST/(key+'.vsc')
+    encoded=collision_roles(key)
+    if path.is_file() and path.read_bytes()==encoded:return
+    with tempfile.NamedTemporaryFile(dir=DEST,delete=False) as stream:
+        stream.write(encoded)
+    Path(stream.name).replace(path)
+
+
 def unpack(key):
     info=load_asset(key)
     data={k:info[k] for k in ('bones','basis','origin','mapping')}

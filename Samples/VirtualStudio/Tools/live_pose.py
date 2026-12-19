@@ -4,7 +4,7 @@ import math
 import struct
 import numpy as np
 from rig import BONES,DIGITS,TIP
-from rig_asset import load_asset,normalized,NAMES,FIELDS
+from rig_asset import load_asset,normalized,NAMES,FIELDS,prepare_collision_roles
 from manipulators import LIMBS,WORLD,transform
 
 I=np.identity(3)
@@ -235,6 +235,7 @@ def expressions(info,p,config):
 def packet(key,p,view,config=None):
     if not key:return struct.pack('<32sIII',b'',0,0,0)
     info,_,_,_,ids=rig_info(key)
+    prepare_collision_roles(key)
     groups,frame,morph,_=p.get('_cached',((),None,None,None))
     if 'bones' not in groups:frame=solve(key,p,view,config)
     if 'expression' not in groups:morph=expressions(info,p,config)

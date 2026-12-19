@@ -37,8 +37,10 @@ Registry& GetRegistry()
 class Binding final : public IVertexPostSkinningBinding
 {
 public:
-	Binding(uint64 id, IVertexPostSkinningModifier& modifier)
-		: m_id(id), m_modifier(&modifier) {}
+	Binding(uint64 id, IVertexPostSkinningModifier& modifier, uint32 phase)
+		: m_id(id), m_phase(phase), m_modifier(&modifier) {}
+
+	uint32 GetPhase() const { return m_phase; }
 
 	void AddRef() override { ++m_refs; }
 	void Release() override
@@ -93,7 +95,7 @@ public:
 		return m_id;
 	}
 
-	void Execute(CVertexData& data, const void* frame, uint32 size)
+	void Execute(CVertexData& data, const void* frame, uint32 size, uint32 skinningFrameId)
 	{
 		CryAutoLock<CryCriticalSection> guard(m_lock);
 		if (!m_modifier)
@@ -105,6 +107,7 @@ public:
 		mesh.indices = data.GetIndices();
 		mesh.vertexCount = data.GetVertexCount();
 		mesh.indexCount = data.GetIndexCount();
+		mesh.skinningFrameId = skinningFrameId;
 		if (!mesh.positions || !mesh.indices || !mesh.vertexCount || !m_modifier->Modify(mesh, frame, size))
 			return;
 		// The source velocity was computed before this modifier. Derive the
@@ -121,6 +124,7 @@ private:
 	std::atomic<int> m_refs{0};
 	std::atomic<bool> m_connected{true};
 	const uint64 m_id;
+	const uint32 m_phase;
 	mutable CryCriticalSection m_lock;
 	IVertexPostSkinningModifier* m_modifier = nullptr;
 	uint8 m_frame[MaxFrameBytes]{};
@@ -140,6 +144,7 @@ struct Command : VertexCommand
 {
 	uint64 bindingId = 0;
 	uint32 frameSize = 0;
+	uint32 skinningFrameId = 0;
 	uint8 frame[IVertexPostSkinningBinding::MaxFrameBytes]{};
 
 	Command() : VertexCommand(&Execute) {}
@@ -151,29 +156,37 @@ struct Command : VertexCommand
 			return;
 		auto binding = Find(postSkin.bindingId);
 		if (binding)
-			static_cast<Binding*>(binding.get())->Execute(data, postSkin.frame, postSkin.frameSize);
+			static_cast<Binding*>(binding.get())->Execute(data, postSkin.frame, postSkin.frameSize, postSkin.skinningFrameId);
 	}
 };
 
 static_assert(sizeof(Command) < 256, "Vertex command length must fit in uint8");
 }
 
-VertexPostSkinningBindingPtr Bind(IVertexPostSkinningModifier& modifier)
+VertexPostSkinningBindingPtr Bind(IVertexPostSkinningModifier& modifier, uint32 phase)
 {
 	auto& registry = GetRegistry();
 	CryAutoLock<CryCriticalSection> guard(registry.lock);
 	const uint64 id = registry.nextId++;
-	VertexPostSkinningBindingPtr binding(new Binding(id, modifier));
+	VertexPostSkinningBindingPtr binding(new Binding(id, modifier, phase));
 	registry.bindings.emplace(id, binding);
 	return binding;
 }
 
-void Append(IVertexPostSkinningBinding& binding, CVertexCommandBuffer& buffer)
+uint32 GetPhase(const IVertexPostSkinningBinding& binding)
+{
+	return static_cast<const Binding&>(binding).GetPhase();
+}
+
+void Append(IVertexPostSkinningBinding& binding, CVertexCommandBuffer& buffer, uint32 skinningFrameId)
 {
 	// Allocation counting deliberately returns nullptr. Capture only during
 	// construction of the actual command buffer, using its own frame storage.
 	if (auto* command = buffer.AddCommand<Command>())
+	{
+		command->skinningFrameId = skinningFrameId;
 		command->bindingId = static_cast<Binding&>(binding).Capture(command->frame, command->frameSize);
+	}
 }
 }
 
@@ -183,12 +196,14 @@ CRY_TEST_SUITE(VertexPostSkinningTests)
 	struct OffsetModifier final : IVertexPostSkinningModifier
 	{
 		uint32 calls = 0;
+		uint32 frameId = 0;
 		bool Modify(SVertexPostSkinningMesh mesh, const void* frameData, uint32 size) noexcept override
 		{
 			if (size != sizeof(float)) return false;
 			float offset;
 			memcpy(&offset, frameData, sizeof(offset));
 			++calls;
+			frameId = mesh.skinningFrameId;
 			for (uint32 i = 0; i < mesh.vertexCount; ++i)
 				mesh.positions[i].x += offset;
 			return true;
@@ -197,7 +212,7 @@ CRY_TEST_SUITE(VertexPostSkinningTests)
 
 	struct TestBinding
 	{
-		explicit TestBinding(IVertexPostSkinningModifier& modifier) : binding(VertexPostSkinning::Bind(modifier)) {}
+		explicit TestBinding(IVertexPostSkinningModifier& modifier, uint32 phase = 0) : binding(VertexPostSkinning::Bind(modifier, phase)) {}
 		~TestBinding() { binding->Disconnect(); }
 		VertexPostSkinningBindingPtr binding;
 	};
@@ -207,7 +222,7 @@ CRY_TEST_SUITE(VertexPostSkinningTests)
 		explicit QueuedCommand(IVertexPostSkinningBinding& binding) : allocator(storage, sizeof(storage))
 		{
 			buffer.Initialize(allocator);
-			VertexPostSkinning::Append(binding, buffer);
+			VertexPostSkinning::Append(binding, buffer, 42);
 		}
 		alignas(16) uint8 storage[256];
 		CVertexCommandBufferAllocatorStatic allocator;
@@ -217,7 +232,9 @@ CRY_TEST_SUITE(VertexPostSkinningTests)
 	CRY_TEST(PostSkinningFrameSnapshotAndDisconnect)
 	{
 		OffsetModifier a, b;
-		TestBinding first(a), second(b);
+		TestBinding first(a, 1), second(b, 2);
+		CRY_TEST_CHECK_EQUAL(VertexPostSkinning::GetPhase(*first.binding), 1u);
+		CRY_TEST_CHECK_EQUAL(VertexPostSkinning::GetPhase(*second.binding), 2u);
 		float offset = .1f;
 		CRY_TEST_ASSERT(first.binding->SetFrameData(&offset, sizeof(offset)));
 		QueuedCommand pending(*first.binding);
@@ -240,6 +257,7 @@ CRY_TEST_SUITE(VertexPostSkinningTests)
 		CRY_TEST_CHECK_CLOSE(position.x, .1f, 1.e-6f);
 		CRY_TEST_CHECK_CLOSE(velocity.x, .9f, 1.e-6f);
 		CRY_TEST_CHECK_EQUAL(a.calls, 1u);
+		CRY_TEST_CHECK_EQUAL(a.frameId, 42u);
 		CRY_TEST_CHECK_EQUAL(b.calls, 0u);
 
 		updated.buffer.Process(data);

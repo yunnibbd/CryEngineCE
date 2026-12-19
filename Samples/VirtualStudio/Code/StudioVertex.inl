@@ -4,6 +4,7 @@
 #include <CryThreading/CryThread.h>
 #include "MeshDynamics.h"
 #include "StudioComputeAdapter.inl"
+#include "StudioContactSurfaces.inl"
 
 namespace StudioMesh
 {
@@ -12,11 +13,13 @@ namespace StudioMesh
 class SurfaceModifier final : public IVertexPostSkinningModifier
 {
 public:
-    explicit SurfaceModifier(unsigned slot) : m_slot(slot) {}
+    SurfaceModifier(unsigned slot,std::shared_ptr<ActorContactSurfaces> group)
+        : m_slot(slot),m_group(std::move(group)) {}
 
     ~SurfaceModifier() override
     {
         if(m_binding) m_binding->Disconnect();
+        if(m_group)m_group->Invalidate(m_slot%4);
         m_gpu.clear();
     }
 
@@ -26,18 +29,21 @@ public:
         const auto version=module?reinterpret_cast<VertexPostSkinningVersionQuery>(GetProcAddress(module,"CryGetVertexPostSkinningVersion")):nullptr;
         if(!version || version()!=IVertexPostSkinningBinding::InterfaceVersion) return false;
         if(!m_sim.model.load(blob,length)) return false;
-        m_binding=attachment.BindPostSkinningModifier(*this);
+        static constexpr unsigned phases[]={1,3,2,4}; // body, pants, outer top, hair
+        m_binding=m_group?attachment.BindOrderedPostSkinningModifier(*this,phases[m_slot%4])
+                         :attachment.BindPostSkinningModifier(*this);
         return bool(m_binding);
     }
 
     bool IsConnected() const { return m_binding && m_binding->IsConnected(); }
 
-    bool Submit(const Frame& frame,Stats& output,Telemetry& metrics)
+    bool Submit(const Frame& frame,Stats& output,Telemetry& metrics,ContactTelemetry& contacts)
     {
         if(!m_binding || !m_binding->SetFrameData(&frame,sizeof(frame))) return false;
         CryAutoLock<CryCriticalSection> guard(m_lock);
         output=m_sim.st;
         metrics=m_metrics;
+        contacts=m_contacts;
         return true;
     }
 
@@ -52,15 +58,23 @@ public:
 
         Frame frame;
         memcpy(&frame,frameData,sizeof(frame));
-        if(m_sim.lastSeq>frame.seq && m_sim.epoch==frame.epoch) return false;
+        if(m_lastFrameSeq>frame.seq && m_lastFrameEpoch==frame.epoch) return false;
+        bool written=false;
         try
         {
-            if(m_sim.lastSeq!=frame.seq || m_sim.epoch!=frame.epoch)
+            const bool newSample=m_lastFrameSeq!=frame.seq || m_lastFrameEpoch!=frame.epoch ||
+                m_simulate!=bool(frame.simulate) || m_sourceMask!=frame.sources;
+            if(newSample)
             {
                 const auto start=gEnv->pTimer->GetAsyncTime();
                 m_sim.input.resize(m_sim.model.vertices);
                 for(unsigned i=0;i<m_sim.model.vertices;++i) m_sim.input[i]=mesh.positions[i];
                 m_metrics=Telemetry();
+                if(m_simulate!=bool(frame.simulate))
+                {
+                    m_sim.lastSeq=0;
+                    m_gpu.clear();
+                }
                 auto integrate=[&](Simulation& simulation,int steps,bool& reset)
                 {
                     if(!frame.gpu) return false;
@@ -74,12 +88,109 @@ public:
                     m_wasGpu=ok;
                     return ok;
                 };
-                m_sim.advanceImpl(frame,mesh.indices,integrate);
-                if(m_sim.model.kind==2) m_metrics.swept+=m_sim.cloth.sweptCount;
+                if(frame.simulate)
+                {
+                    if(m_preContactOutput.size()==m_sim.output.size())m_sim.output=m_preContactOutput;
+                    m_sim.advanceImpl(frame,mesh.indices,integrate);
+                    if(m_sim.model.kind==2) m_metrics.swept+=m_sim.cloth.sweptCount;
+                }
+                else
+                {
+                    m_sim.st=Stats();
+                    m_sim.output.assign(m_sim.model.vertices,Vec3(ZERO));
+                }
+                m_lastFrameSeq=frame.seq;m_lastFrameEpoch=frame.epoch;
+                m_simulate=bool(frame.simulate);m_sourceMask=frame.sources;
+                m_preContactOutput=m_sim.output;
+                m_contacts={};m_contacts.seq=frame.seq;m_contacts.expected=frame.sources;
+                m_feedbackApplied=false;
+                m_sim.st.us=frame.simulate?float((gEnv->pTimer->GetAsyncTime()-start).GetSeconds()*1.e6):0.f;
+            }
+            const bool wantsContacts=m_group && frame.sources && frame.simulate;
+            uint64 revision=wantsContacts?m_group->Revision(frame.sources,mesh.skinningFrameId,frame):0;
+            bool changedPose=wantsContacts && m_contactInput.size()!=mesh.vertexCount;
+            if(wantsContacts && !changedPose)
+                for(unsigned i=0;i<mesh.vertexCount;++i)
+                    if((m_contactInput[i]-mesh.positions[i]).GetLengthSquared()>1.e-12f){changedPose=true;break;}
+            const bool solveContacts=wantsContacts && (newSample || changedPose || revision!=m_contactRevision);
+            if(solveContacts)
+            {
+                const auto start=gEnv->pTimer->GetAsyncTime();
+                m_sim.output=m_preContactOutput;
+                if(m_sim.output.size()!=m_sim.model.vertices)return false;
+                m_contactInput.resize(mesh.vertexCount);
+                for(unsigned i=0;i<mesh.vertexCount;++i)m_contactInput[i]=mesh.positions[i];
+                m_contactRevision=revision;
+                m_projection.Prepare(m_sim.model,mesh.indices);
+                m_projection.Input(m_sim.model,m_contactInput,m_sim.output,frame);
+                Contacts::StrandContactStats strandContacts;
+                const bool strandSelf=m_sim.model.kind==3 && (frame.collision&3)==3 && !frame.preview;
+                const float strandRadius=.00066f;
+                Points separated;
+                if(strandSelf)
+                {
+                    strandContacts=Contacts::StrandContactRepair::Apply(m_projection.points,m_projection.strands,
+                        m_projection.mass,strandRadius,frame.auditOnly?0.f:.0014f,StrandContactBatches());
+                    separated=m_projection.points;
+                }
+                m_contacts=m_projection.Solve(*m_group,frame,mesh.skinningFrameId,
+                    m_contactInput,m_preContactOutput,m_sim.model.kind==3,frame.auditOnly!=0);
+                if(strandSelf)
+                {
+                    m_contacts.selfBefore=strandContacts.before;
+                    auto countStrandContacts=[&]()
+                    {
+                        unsigned count=0;
+                        Contacts::StrandContactRepair::Visit(m_projection.points,m_projection.strands,strandRadius,
+                            [&](const Contacts::Edge&,const Contacts::Edge&,const Contacts::SegmentContact&){++count;},StrandContactBatches());
+                        return count;
+                    };
+                    m_contacts.selfAfter=m_contacts.correctionMM>0.f?countStrandContacts():strandContacts.after;
+                    if(m_contacts.selfAfter>m_contacts.selfBefore)
+                    {
+                        // A body/cloth projection can compress adjacent
+                        // strands. Look for a smaller cross-surface correction
+                        // that satisfies both measured contact constraints.
+                        const Points projected=m_projection.points;
+                        bool accepted=false;
+                        for(float scale:{.5f,.25f})
+                        {
+                            for(size_t i=0;i<projected.size();++i)
+                                m_projection.points[i]=separated[i]+(projected[i]-separated[i])*scale;
+                            const unsigned after=countStrandContacts();
+                            if(after>m_contacts.selfBefore)continue;
+                            const auto check=m_projection.Solve(*m_group,frame,mesh.skinningFrameId,
+                                m_contactInput,m_preContactOutput,true,true);
+                            if(check.crossingsBefore>m_contacts.crossingsBefore)continue;
+                            m_contacts.selfAfter=after;
+                            m_contacts.crossingsAfter=check.crossingsBefore;
+                            m_contacts.afterMM=check.beforeMM;
+                            m_contacts.correctionMM*=scale;
+                            accepted=true;break;
+                        }
+                        if(!accepted)
+                        {
+                            m_projection.points=separated;
+                            m_contacts.selfAfter=strandContacts.after;
+                            m_contacts.crossingsAfter=m_contacts.crossingsBefore;
+                            m_contacts.afterMM=m_contacts.beforeMM;
+                            m_contacts.correctionMM=0.f;
+                        }
+                    }
+                }
+                if(m_sim.model.kind==3 && !frame.preview)
+                    m_projection.lastRibbon=m_projection.Ribbon(m_contactInput,m_preContactOutput);
+                const bool feedback=!frame.auditOnly && !m_feedbackApplied && m_contacts.resolved==frame.sources;
+                m_projection.Output(m_sim,feedback);
+                m_feedbackApplied|=feedback;
+                m_sim.st.us+=float((gEnv->pTimer->GetAsyncTime()-start).GetSeconds()*1.e6);
+            }
 
 #if defined(CRY_STUDIO_SURFACE_TEST)
-                // Preserve the existing geometric audit format.
-                if(m_slot<3 && frame.seq && m_sim.output.size()==m_sim.input.size())
+                // Legacy fabric captures remain compatible with the replay
+                // tool. The new cross-layer audit records all sources together.
+                const bool matchedCapture=GetEnvironmentVariableA("VS_CONTACT_FRAME_RECORD",nullptr,0)>0;
+                if(!matchedCapture && (newSample || solveContacts) && m_slot<4 && frame.seq && m_sim.output.size()==m_sim.input.size())
                 {
                     char directory[512]={};
                     DWORD len=GetEnvironmentVariableA("VS_BENCH_RECORD",directory,sizeof(directory));
@@ -87,10 +198,12 @@ public:
                     {
                         char path[700]={};
                         sprintf_s(path,"%s/%03u-%d.bin",directory,frame.seq,m_slot);
+                        Points captured(mesh.vertexCount);
+                        for(unsigned i=0;i<mesh.vertexCount;++i)captured[i]=mesh.positions[i];
                         if(auto* fp=fopen(path,"wb"))
                         {
                             fwrite(&frame,148,1,fp);
-                            fwrite(m_sim.input.data(),12,m_sim.input.size(),fp);
+                            fwrite(captured.data(),12,captured.size(),fp);
                             fwrite(m_sim.output.data(),12,m_sim.output.size(),fp);
                             fwrite(mesh.indices,sizeof(*mesh.indices),m_sim.model.triangles*3,fp);
                             fclose(fp);
@@ -98,10 +211,18 @@ public:
                     }
                 }
 #endif
-                m_sim.st.us=float((gEnv->pTimer->GetAsyncTime()-start).GetSeconds()*1.e6);
-            }
             if(m_sim.output.size()!=m_sim.model.vertices) return false;
             for(unsigned i=0;i<m_sim.model.vertices;++i) mesh.positions[i]+=m_sim.output[i];
+            written=true;
+            if(m_group)m_group->Publish(m_slot%4,mesh,frame);
+#if defined(CRY_STUDIO_SURFACE_TEST)
+            if(matchedCapture && m_slot==3 && m_group && frame.seq && (newSample || solveContacts))
+            {
+                char directory[512]={};
+                const DWORD len=GetEnvironmentVariableA("VS_BENCH_RECORD",directory,sizeof(directory));
+                if(len>0 && len<sizeof(directory))m_group->RecordFrame(directory,mesh,frame);
+            }
+#endif
             return true;
         }
         catch(...)
@@ -109,7 +230,9 @@ public:
             // The engine keeps the skinned positions when this modifier fails.
             m_sim.st.finite=-1;
             m_sim.lastSeq=0;
-            return false;
+            m_lastFrameSeq=0;
+            if(m_group)m_group->Invalidate(m_slot%4);
+            return written;
         }
     }
 
@@ -122,6 +245,13 @@ private:
     Simulation m_sim;
     GpuAdapter m_gpu;
     Telemetry m_metrics;
+    ContactTelemetry m_contacts;
+    std::shared_ptr<ActorContactSurfaces> m_group;
+    PartContactProjection m_projection;
+    Points m_preContactOutput,m_contactInput;
+    uint64 m_contactRevision=0;
+    unsigned m_lastFrameSeq=0,m_lastFrameEpoch=0,m_sourceMask=0;
+    bool m_simulate=true,m_feedbackApplied=false;
     bool m_wasGpu=false;
 };
 }

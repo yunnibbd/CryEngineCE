@@ -111,10 +111,10 @@ CVertexAnimation::~CVertexAnimation()
 	DisconnectPostSkinningModifier();
 }
 
-VertexPostSkinningBindingPtr CVertexAnimation::BindPostSkinningModifier(IVertexPostSkinningModifier& modifier)
+VertexPostSkinningBindingPtr CVertexAnimation::BindPostSkinningModifier(IVertexPostSkinningModifier& modifier, uint32 phase)
 {
 	DisconnectPostSkinningModifier();
-	m_postSkinning = VertexPostSkinning::Bind(modifier);
+	m_postSkinning = VertexPostSkinning::Bind(modifier, phase);
 	return m_postSkinning;
 }
 
@@ -123,6 +123,11 @@ void CVertexAnimation::DisconnectPostSkinningModifier()
 	if (m_postSkinning)
 		m_postSkinning->Disconnect();
 	m_postSkinning.reset();
+}
+
+uint32 CVertexAnimation::GetPostSkinningPhase() const
+{
+	return HasPostSkinningModifier() ? VertexPostSkinning::GetPhase(*m_postSkinning) : 0;
 }
 
 //
@@ -221,7 +226,7 @@ bool CVertexAnimation::CompileAdds(CVertexCommandBuffer& commandBuffer)
 	return true;
 }
 
-bool CVertexAnimation::CompileCommands(CVertexCommandBuffer& commandBuffer)
+bool CVertexAnimation::CompileCommands(CVertexCommandBuffer& commandBuffer, uint32 skinningFrameId)
 {
 	const bool bAddPostSkinning = Console::GetInst().ca_vaBlendPostSkinning != 0;
 
@@ -266,7 +271,7 @@ bool CVertexAnimation::CompileCommands(CVertexCommandBuffer& commandBuffer)
 		CompileAdds(commandBuffer);
 
 	if (HasPostSkinningModifier())
-		VertexPostSkinning::Append(*m_postSkinning, commandBuffer);
+		VertexPostSkinning::Append(*m_postSkinning, commandBuffer, skinningFrameId);
 	if (Console::GetInst().ca_vaUpdateTangents && m_skinData.tangetUpdateTriCount)
 		CompileTangents(commandBuffer);
 

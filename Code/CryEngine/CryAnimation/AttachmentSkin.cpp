@@ -284,10 +284,34 @@ void CAttachmentSKIN::ReleaseModelSkin()
 
 VertexPostSkinningBindingPtr CAttachmentSKIN::BindPostSkinningModifier(IVertexPostSkinningModifier& modifier)
 {
+	return BindOrderedPostSkinningModifier(modifier, 0);
+}
+
+VertexPostSkinningBindingPtr CAttachmentSKIN::BindOrderedPostSkinningModifier(IVertexPostSkinningModifier& modifier, uint32 phase)
+{
 	if (!m_pModelSkin)
 		return {};
 	m_usedPostSkinning = true;
-	return m_vertexAnimation.BindPostSkinningModifier(modifier);
+	return m_vertexAnimation.BindPostSkinningModifier(modifier, phase);
+}
+
+void CAttachmentSKIN::WaitForPostSkinningFrame(int frameId)
+{
+	if (frameId < 0 || !gEnv->pJobManager)
+		return;
+	const auto& frame = m_arrSkinningRendererData[frameId % 3];
+	if (frame.nFrameID != frameId || !frame.pSkinningData || !frame.pSkinningData->pAsyncJobs)
+		return;
+
+	// A software skinning job may still be queued on the master skeleton's
+	// transform job. Wait for that job to submit its dependants first.
+	if (m_pAttachmentManager && m_pAttachmentManager->m_pSkelInstance)
+	{
+		const auto& master = m_pAttachmentManager->m_pSkelInstance->arrSkinningRendererData[frameId % 3];
+		if (master.nFrameID == frameId && master.pSkinningData && master.pSkinningData->pAsyncJobs)
+			gEnv->pJobManager->WaitForJob(*master.pSkinningData->pAsyncJobs);
+	}
+	gEnv->pJobManager->WaitForJob(*frame.pSkinningData->pAsyncJobs);
 }
 
 void CAttachmentSKIN::FinishPostSkinningJobs()
@@ -299,9 +323,7 @@ void CAttachmentSKIN::FinishPostSkinningJobs()
 	// Its last software mesh job still owns the old topology and tangents.
 	for (int offset = 0; offset < 3 && frameId >= offset; ++offset)
 	{
-		const auto& frame = m_arrSkinningRendererData[(frameId - offset) % 3];
-		if (frame.nFrameID == frameId - offset && frame.pSkinningData && frame.pSkinningData->pAsyncJobs)
-			gEnv->pJobManager->WaitForJob(*frame.pSkinningData->pAsyncJobs);
+		WaitForPostSkinningFrame(frameId - offset);
 	}
 }
 
@@ -731,7 +753,7 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 					(uint8*)pD->m_pSkinningData->pCustomData + sizeof(SVertexAnimationJob),
 					pVertexAnimation->commandBufferLength);
 				pVertexAnimation->commandBuffer.Initialize(commandBufferAllocator);
-				m_vertexAnimation.CompileCommands(pVertexAnimation->commandBuffer);
+				m_vertexAnimation.CompileCommands(pVertexAnimation->commandBuffer, uint32(gEnv->pRenderer->EF_GetSkinningPoolID()));
 
 #ifndef _RELEASE
 				if (Console::GetInst().ca_vaProfile != 0)

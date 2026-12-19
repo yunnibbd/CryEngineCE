@@ -105,6 +105,9 @@ public:
 	//////////////////////////////////////////////////////////////////////////
 	virtual IVertexAnimation* GetIVertexAnimation() override { return &m_vertexAnimation; }
 	VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier& modifier) override;
+	VertexPostSkinningBindingPtr BindOrderedPostSkinningModifier(IVertexPostSkinningModifier& modifier, uint32 phase) override;
+	uint32                    GetPostSkinningPhase() const { return m_vertexAnimation.GetPostSkinningPhase(); }
+	void                      WaitForPostSkinningFrame(int frameId);
 	virtual ISkin*            GetISkin() override            { return m_pModelSkin; };
 	virtual float             GetExtent(EGeomForm eForm) override;
 	virtual void              GetRandomPoints(Array<PosNorm> points, CRndGen& seed, EGeomForm eForm) const override;

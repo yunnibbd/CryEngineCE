@@ -133,10 +133,11 @@ public:
 
 	void                         SetClothData(CClothPiece* pClothPiece)       { m_pClothPiece = pClothPiece; }
 
-	bool                         CompileCommands(CVertexCommandBuffer& commandBuffer);
-	VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier& modifier);
+	bool                         CompileCommands(CVertexCommandBuffer& commandBuffer, uint32 skinningFrameId = 0);
+	VertexPostSkinningBindingPtr BindPostSkinningModifier(IVertexPostSkinningModifier& modifier, uint32 phase = 0);
 	void                         DisconnectPostSkinningModifier();
 	bool                         HasPostSkinningModifier() const { return m_postSkinning && m_postSkinning->IsConnected(); }
+	uint32                       GetPostSkinningPhase() const;
 
 	DynArray<SVertexFrameState>& GetFrameStates() { return m_frameStates; }
 

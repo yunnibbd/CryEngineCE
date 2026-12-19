@@ -1712,7 +1712,7 @@ void CAttachmentManager::DrawAttachments(SRendParams& rParams, const Matrix34& r
 #endif
 	{
 		CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "SkinAttachments");
-		m_processingBuffer.ExecuteForRange(SProcessingBuffer::eRange_SkinMesh, [&](IAttachment* pIAttachment)
+		auto drawSkin = [&](IAttachment* pIAttachment)
 		{	
 			if ((pIAttachment->GetFlags() & FLAGS_ATTACH_EXCLUDE_FROM_NEAREST) != 0)
 			{
@@ -1751,7 +1751,40 @@ void CAttachmentManager::DrawAttachments(SRendParams& rParams, const Matrix34& r
 				drawOffset += DebugDrawAttachment(pCAttachmentSkin, pCAttachmentSkin->GetISkin(), drawLoc, rParams.pMaterial, debugDrawScale,passInfo);
 			}
 #endif
+		};
+
+		// Regular attachments retain their original submission order. Layered
+		// modifiers can explicitly request ordered software skinning phases.
+		// Fence at phase boundaries on the submitting thread, never inside a
+		// vertex job (a waiting worker could otherwise starve its producer).
+		std::vector<std::pair<uint32, CAttachmentSKIN*>> phased;
+		m_processingBuffer.ExecuteForRange(SProcessingBuffer::eRange_SkinMesh, [&](IAttachment* attachment)
+		{
+			auto* skin = static_cast<CAttachmentSKIN*>(attachment);
+			const uint32 phase = skin->GetPostSkinningPhase();
+			if (phase)
+				phased.emplace_back(phase, skin);
+			else
+				drawSkin(attachment);
 		});
+		if (!phased.empty())
+		{
+			std::stable_sort(phased.begin(), phased.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+			const int frameId = gEnv->pRenderer->EF_GetSkinningPoolID();
+			for (size_t begin = 0; begin < phased.size();)
+			{
+				size_t end = begin;
+				do
+				{
+					drawSkin(phased[end++].second);
+				}
+				while (end < phased.size() && phased[end].first == phased[begin].first);
+				if (end < phased.size())
+					for (size_t i = begin; i < end; ++i)
+						phased[i].second->WaitForPostSkinningFrame(frameId);
+				begin = end;
+			}
+		}
 	}
 	{
 		CRY_PROFILE_SECTION(PROFILE_LOADING_ONLY, "VertexClothAttachments");

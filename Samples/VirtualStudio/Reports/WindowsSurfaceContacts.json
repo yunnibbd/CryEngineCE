@@ -1,0 +1,6142 @@
+{
+  "date": "2026-12-20",
+  "reference_commit": "3509bb7b",
+  "platform": "Windows x64 Profile, RX 550",
+  "native_qa": "GameLauncher, 60 Hz fixed output; adaptive preview measured separately",
+  "independent_triangle_audit_summary": {
+    "native": {
+      "before": 103350,
+      "after": 82313,
+      "reduction_percent": 20.355,
+      "cases": {
+        "suit": {
+          "before": 80150,
+          "after": 62569
+        },
+        "layered": {
+          "before": 10674,
+          "after": 10255
+        },
+        "capture_cpu": {
+          "before": 12526,
+          "after": 9489
+        }
+      }
+    },
+    "imported": {
+      "before": 35025,
+      "after": 11190,
+      "reduction_percent": 68.051,
+      "cases": {
+        "Joy": {
+          "before": 12257,
+          "after": 2362
+        },
+        "A01": {
+          "before": 13902,
+          "after": 4971
+        },
+        "Studio": {
+          "before": 8866,
+          "after": 3857
+        }
+      }
+    }
+  },
+  "independent_triangle_audit_poses": [
+    {
+      "suite": "imported-audit",
+      "actor": "Joy",
+      "pose": 0,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 66,
+        "00010000/00050000": 1987,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "A01",
+      "pose": 0,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 1665,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 649,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Studio",
+      "pose": 0,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 1318,
+        "00020004/00050000": 0,
+        "00030005/00050000": 29
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Joy",
+      "pose": 1,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 66,
+        "00010000/00050000": 1995,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "A01",
+      "pose": 1,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 1668,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 649,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Studio",
+      "pose": 1,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 1327,
+        "00020004/00050000": 0,
+        "00030005/00050000": 68
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Joy",
+      "pose": 2,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 66,
+        "00010000/00050000": 1972,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "A01",
+      "pose": 2,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 1670,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 649,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Studio",
+      "pose": 2,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 1330,
+        "00020004/00050000": 0,
+        "00030005/00050000": 44
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Joy",
+      "pose": 3,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 66,
+        "00010000/00050000": 1985,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "A01",
+      "pose": 3,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 1669,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 649,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Studio",
+      "pose": 3,
+      "pairs": {
+        "00010000/00020004": 364,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 1323,
+        "00020004/00050000": 0,
+        "00030005/00050000": 38
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Joy",
+      "pose": 4,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 66,
+        "00010000/00050000": 1935,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "A01",
+      "pose": 4,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 1671,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 649,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Studio",
+      "pose": 4,
+      "pairs": {
+        "00010000/00020004": 256,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 1345,
+        "00020004/00050000": 0,
+        "00030005/00050000": 77
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Joy",
+      "pose": 5,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 66,
+        "00010000/00050000": 1987,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "A01",
+      "pose": 5,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 1665,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 649,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-audit",
+      "actor": "Studio",
+      "pose": 5,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 1318,
+        "00020004/00050000": 0,
+        "00030005/00050000": 29
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Joy",
+      "pose": 0,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 4,
+        "00020001/00030001": 19,
+        "00010000/00050000": 352,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "A01",
+      "pose": 0,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 303,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 517,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Studio",
+      "pose": 0,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 609,
+        "00020004/00050000": 0,
+        "00030005/00050000": 27
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Joy",
+      "pose": 1,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 6,
+        "00020001/00030001": 55,
+        "00010000/00050000": 351,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "A01",
+      "pose": 1,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 314,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 18,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 517,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Studio",
+      "pose": 1,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 569,
+        "00020004/00050000": 0,
+        "00030005/00050000": 56
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Joy",
+      "pose": 2,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 6,
+        "00020001/00030001": 18,
+        "00010000/00050000": 357,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "A01",
+      "pose": 2,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 312,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 517,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Studio",
+      "pose": 2,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 553,
+        "00020004/00050000": 0,
+        "00030005/00050000": 29
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Joy",
+      "pose": 3,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 37,
+        "00010000/00050000": 353,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "A01",
+      "pose": 3,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 305,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 521,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Studio",
+      "pose": 3,
+      "pairs": {
+        "00010000/00020004": 140,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 596,
+        "00020004/00050000": 0,
+        "00030005/00050000": 29
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Joy",
+      "pose": 4,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 0,
+        "00020001/00030001": 10,
+        "00010000/00050000": 372,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "A01",
+      "pose": 4,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 320,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 517,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Studio",
+      "pose": 4,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 553,
+        "00020004/00050000": 0,
+        "00030005/00050000": 56
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Joy",
+      "pose": 5,
+      "pairs": {
+        "00010000/00020001": 0,
+        "00010000/00030001": 4,
+        "00020001/00030001": 44,
+        "00010000/00050000": 374,
+        "00020001/00050000": 0,
+        "00030001/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "A01",
+      "pose": 5,
+      "pairs": {
+        "00010000/00020006": 0,
+        "00010000/00030001": 289,
+        "00020006/00030001": 0,
+        "00010000/00030003": 0,
+        "00020006/00030003": 0,
+        "00030001/00030003": 0,
+        "00010000/00040002": 0,
+        "00020006/00040002": 0,
+        "00030001/00040002": 0,
+        "00030003/00040002": 0,
+        "00010000/00050000": 521,
+        "00020006/00050000": 0,
+        "00030001/00050000": 0,
+        "00030003/00050000": 0,
+        "00040002/00050000": 0
+      }
+    },
+    {
+      "suite": "imported-repair",
+      "actor": "Studio",
+      "pose": 5,
+      "pairs": {
+        "00010000/00020004": 0,
+        "00010000/00030005": 0,
+        "00020004/00030005": 0,
+        "00010000/00050000": 613,
+        "00020004/00050000": 0,
+        "00030005/00050000": 27
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "suit",
+      "pose": 0,
+      "pairs": {
+        "body/top": 1708,
+        "body/pants": 0,
+        "pants/top": 1106,
+        "body/hair": 52,
+        "top/hair": 21568,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "suit",
+      "pose": 1,
+      "pairs": {
+        "body/top": 806,
+        "body/pants": 0,
+        "pants/top": 1128,
+        "body/hair": 0,
+        "top/hair": 17904,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "suit",
+      "pose": 2,
+      "pairs": {
+        "body/top": 576,
+        "body/pants": 0,
+        "pants/top": 1125,
+        "body/hair": 97,
+        "top/hair": 6169,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "suit",
+      "pose": 3,
+      "pairs": {
+        "body/top": 530,
+        "body/pants": 180,
+        "pants/top": 1035,
+        "body/hair": 311,
+        "top/hair": 17719,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "suit",
+      "pose": 4,
+      "pairs": {
+        "body/top": 1103,
+        "body/pants": 0,
+        "pants/top": 1055,
+        "body/hair": 56,
+        "top/hair": 2702,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "suit",
+      "pose": 5,
+      "pairs": {
+        "body/top": 1774,
+        "body/pants": 0,
+        "pants/top": 917,
+        "body/hair": 392,
+        "top/hair": 137,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "layered",
+      "pose": 0,
+      "pairs": {
+        "body/top": 16,
+        "body/hair": 12,
+        "top/hair": 19
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "layered",
+      "pose": 1,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 15,
+        "top/hair": 1300
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "layered",
+      "pose": 2,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 38,
+        "top/hair": 83
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "layered",
+      "pose": 3,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 2233,
+        "top/hair": 2134
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "layered",
+      "pose": 4,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 1693,
+        "top/hair": 2518
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "layered",
+      "pose": 5,
+      "pairs": {
+        "body/top": 40,
+        "body/hair": 522,
+        "top/hair": 51
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "capture_cpu",
+      "pose": 0,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 26,
+        "top/hair": 18
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "capture_cpu",
+      "pose": 1,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 18,
+        "top/hair": 878
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "capture_cpu",
+      "pose": 2,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 1524,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "capture_cpu",
+      "pose": 3,
+      "pairs": {
+        "body/top": 15,
+        "body/hair": 5608,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "capture_cpu",
+      "pose": 4,
+      "pairs": {
+        "body/top": 52,
+        "body/hair": 2242,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-audit",
+      "actor": "capture_cpu",
+      "pose": 5,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 2145,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "suit",
+      "pose": 0,
+      "pairs": {
+        "body/top": 775,
+        "body/pants": 0,
+        "pants/top": 1017,
+        "body/hair": 0,
+        "top/hair": 18871,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "suit",
+      "pose": 1,
+      "pairs": {
+        "body/top": 155,
+        "body/pants": 0,
+        "pants/top": 1055,
+        "body/hair": 0,
+        "top/hair": 13291,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "suit",
+      "pose": 2,
+      "pairs": {
+        "body/top": 128,
+        "body/pants": 0,
+        "pants/top": 1046,
+        "body/hair": 23,
+        "top/hair": 4835,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "suit",
+      "pose": 3,
+      "pairs": {
+        "body/top": 123,
+        "body/pants": 0,
+        "pants/top": 1033,
+        "body/hair": 179,
+        "top/hair": 15370,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "suit",
+      "pose": 4,
+      "pairs": {
+        "body/top": 274,
+        "body/pants": 0,
+        "pants/top": 994,
+        "body/hair": 23,
+        "top/hair": 2029,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "suit",
+      "pose": 5,
+      "pairs": {
+        "body/top": 266,
+        "body/pants": 0,
+        "pants/top": 861,
+        "body/hair": 199,
+        "top/hair": 22,
+        "pants/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "layered",
+      "pose": 0,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 0,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "layered",
+      "pose": 1,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 19,
+        "top/hair": 1191
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "layered",
+      "pose": 2,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 4,
+        "top/hair": 65
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "layered",
+      "pose": 3,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 2250,
+        "top/hair": 2141
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "layered",
+      "pose": 4,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 1687,
+        "top/hair": 2491
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "layered",
+      "pose": 5,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 360,
+        "top/hair": 47
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "capture_cpu",
+      "pose": 0,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 0,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "capture_cpu",
+      "pose": 1,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 5,
+        "top/hair": 821
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "capture_cpu",
+      "pose": 2,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 180,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "capture_cpu",
+      "pose": 3,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 5038,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "capture_cpu",
+      "pose": 4,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 2196,
+        "top/hair": 0
+      }
+    },
+    {
+      "suite": "native-repair",
+      "actor": "capture_cpu",
+      "pose": 5,
+      "pairs": {
+        "body/top": 0,
+        "body/hair": 1249,
+        "top/hair": 0
+      }
+    }
+  ],
+  "solver_telemetry": {
+    "native-audit": [
+      {
+        "case": "suit",
+        "pose": 0,
+        "seq": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 2,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 2814,
+            "crossings_after": 2814,
+            "points": 702,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 19.262893676757812,
+            "after_mm": 19.262893676757812,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 21636,
+            "crossings_after": 21636,
+            "points": 1837,
+            "swept": 0,
+            "self_before": 148691,
+            "self_after": 148691,
+            "before_mm": 14.616125106811523,
+            "after_mm": 14.616125106811523,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 13.29,
+          "top": 81.79,
+          "pants": 31.72,
+          "hair": 113.94
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 1,
+        "seq": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 3,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1934,
+            "crossings_after": 1934,
+            "points": 348,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 18.488048553466797,
+            "after_mm": 18.488048553466797,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 17924,
+            "crossings_after": 17924,
+            "points": 1840,
+            "swept": 0,
+            "self_before": 97575,
+            "self_after": 97575,
+            "before_mm": 14.66690444946289,
+            "after_mm": 14.66690444946289,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 7.83,
+          "top": 75.46,
+          "pants": 25.72,
+          "hair": 204.6
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 2,
+        "seq": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 4,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1701,
+            "crossings_after": 1701,
+            "points": 303,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 18.533323287963867,
+            "after_mm": 18.533323287963867,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 6269,
+            "crossings_after": 6269,
+            "points": 831,
+            "swept": 0,
+            "self_before": 293836,
+            "self_after": 293836,
+            "before_mm": 14.355531692504883,
+            "after_mm": 14.355531692504883,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 17.29,
+          "top": 72.07,
+          "pants": 22.93,
+          "hair": 305.45
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 3,
+        "seq": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 5,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1566,
+            "crossings_after": 1566,
+            "points": 292,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 18.372718811035156,
+            "after_mm": 18.372718811035156,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 180,
+            "crossings_after": 180,
+            "points": 33,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 9.07328987121582,
+            "after_mm": 9.07328987121582,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 18053,
+            "crossings_after": 18053,
+            "points": 1870,
+            "swept": 0,
+            "self_before": 116652,
+            "self_after": 116652,
+            "before_mm": 14.644022941589355,
+            "after_mm": 14.644022941589355,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 19.95,
+          "top": 75.05,
+          "pants": 24.87,
+          "hair": 277.32
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 4,
+        "seq": 6,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 6,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 2159,
+            "crossings_after": 2159,
+            "points": 426,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 19.385038375854492,
+            "after_mm": 19.385038375854492,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 2759,
+            "crossings_after": 2759,
+            "points": 363,
+            "swept": 0,
+            "self_before": 112559,
+            "self_after": 112559,
+            "before_mm": 14.684375762939453,
+            "after_mm": 14.684375762939453,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 4.05,
+          "top": 69.3,
+          "pants": 37.13,
+          "hair": 260.58
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 5,
+        "seq": 7,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 7,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 2700,
+            "crossings_after": 2700,
+            "points": 685,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 19.31949806213379,
+            "after_mm": 19.31949806213379,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 530,
+            "crossings_after": 530,
+            "points": 160,
+            "swept": 0,
+            "self_before": 154051,
+            "self_after": 154051,
+            "before_mm": 14.525727272033691,
+            "after_mm": 14.525727272033691,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 13.43,
+          "top": 71.23,
+          "pants": 26.8,
+          "hair": 216.81
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 0,
+        "seq": 8,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 8,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 8,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 16,
+            "crossings_after": 16,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 8,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 31,
+            "crossings_after": 31,
+            "points": 0,
+            "swept": 0,
+            "self_before": 64753,
+            "self_after": 64753,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 18.9,
+          "top": 134.34,
+          "hair": 82.71
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 1,
+        "seq": 9,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 9,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 9,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 9,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 1318,
+            "crossings_after": 1318,
+            "points": 62,
+            "swept": 0,
+            "self_before": 69352,
+            "self_after": 69352,
+            "before_mm": 3.076327085494995,
+            "after_mm": 3.076327085494995,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 7.03,
+          "top": 116.74,
+          "hair": 168.13
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 2,
+        "seq": 10,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 10,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 10,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 10,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 121,
+            "crossings_after": 121,
+            "points": 11,
+            "swept": 0,
+            "self_before": 158967,
+            "self_after": 158967,
+            "before_mm": 10.474193572998047,
+            "after_mm": 10.474193572998047,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 13.84,
+          "top": 110.44,
+          "hair": 197.86
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 3,
+        "seq": 11,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 11,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 11,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 1,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.13628818094730377,
+            "after_mm": 0.13628818094730377,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 11,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 4372,
+            "crossings_after": 4372,
+            "points": 891,
+            "swept": 0,
+            "self_before": 95697,
+            "self_after": 95697,
+            "before_mm": 14.730406761169434,
+            "after_mm": 14.730406761169434,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 15.25,
+          "top": 110.17,
+          "hair": 231.38
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 4,
+        "seq": 12,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 12,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 12,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 12,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 4217,
+            "crossings_after": 4217,
+            "points": 684,
+            "swept": 0,
+            "self_before": 95258,
+            "self_after": 95258,
+            "before_mm": 14.617403984069824,
+            "after_mm": 14.617403984069824,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 18.18,
+          "top": 113.82,
+          "hair": 228.8
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 5,
+        "seq": 13,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 13,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 13,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 40,
+            "crossings_after": 40,
+            "points": 5,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.9103716015815735,
+            "after_mm": 0.9103716015815735,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 13,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 577,
+            "crossings_after": 577,
+            "points": 65,
+            "swept": 0,
+            "self_before": 119474,
+            "self_after": 119474,
+            "before_mm": 14.693583488464355,
+            "after_mm": 14.693583488464355,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 14.15,
+          "top": 115.95,
+          "hair": 205.75
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 0,
+        "seq": 14,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 14,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 14,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 14,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 44,
+            "crossings_after": 44,
+            "points": 0,
+            "swept": 0,
+            "self_before": 64152,
+            "self_after": 64152,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "top": 45.23,
+          "hair": 162.6
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 1,
+        "seq": 15,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 15,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 15,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 15,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 898,
+            "crossings_after": 898,
+            "points": 38,
+            "swept": 0,
+            "self_before": 67288,
+            "self_after": 67288,
+            "before_mm": 5.508630275726318,
+            "after_mm": 5.508630275726318,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "top": 43.29,
+          "hair": 179.42
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 2,
+        "seq": 16,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 16,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 16,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 16,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 1524,
+            "crossings_after": 1524,
+            "points": 115,
+            "swept": 0,
+            "self_before": 102660,
+            "self_after": 102660,
+            "before_mm": 11.25033950805664,
+            "after_mm": 11.25033950805664,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "top": 80.61,
+          "hair": 198.44
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 3,
+        "seq": 17,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 17,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 17,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 15,
+            "crossings_after": 15,
+            "points": 4,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.7098065614700317,
+            "after_mm": 0.7098065614700317,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 17,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 5611,
+            "crossings_after": 5611,
+            "points": 2134,
+            "swept": 0,
+            "self_before": 55359,
+            "self_after": 55359,
+            "before_mm": 14.72836971282959,
+            "after_mm": 14.72836971282959,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "top": 46.58,
+          "hair": 249.72
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 4,
+        "seq": 18,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 18,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 18,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 52,
+            "crossings_after": 52,
+            "points": 25,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 1.2346479892730713,
+            "after_mm": 1.2346479892730713,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 18,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 2242,
+            "crossings_after": 2242,
+            "points": 803,
+            "swept": 0,
+            "self_before": 65367,
+            "self_after": 65367,
+            "before_mm": 14.688151359558105,
+            "after_mm": 14.688151359558105,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "top": 44.02,
+          "hair": 240.13
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 5,
+        "seq": 19,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 19,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 19,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 19,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 2148,
+            "crossings_after": 2148,
+            "points": 1123,
+            "swept": 0,
+            "self_before": 100862,
+            "self_after": 100862,
+            "before_mm": 14.73024845123291,
+            "after_mm": 14.73024845123291,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "top": 42.15,
+          "hair": 267.53
+        }
+      }
+    ],
+    "native-repair": [
+      {
+        "case": "suit",
+        "pose": 0,
+        "seq": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 2,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 2814,
+            "crossings_after": 1793,
+            "points": 702,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 19.262893676757812,
+            "after_mm": 19.081247329711914,
+            "correction_mm": 18.000028610229492
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 21633,
+            "crossings_after": 18886,
+            "points": 1848,
+            "swept": 0,
+            "self_before": 148691,
+            "self_after": 125588,
+            "before_mm": 14.60860538482666,
+            "after_mm": 2.89770245552063,
+            "correction_mm": 12.000056266784668
+          }
+        },
+        "solver_ms": {
+          "body": 14.92,
+          "top": 112.38,
+          "pants": 32.99,
+          "hair": 288.87
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 1,
+        "seq": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 3,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1783,
+            "crossings_after": 1211,
+            "points": 330,
+            "swept": 214,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 139.83494567871094,
+            "after_mm": 19.372533798217773,
+            "correction_mm": 18.000022888183594
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 17947,
+            "crossings_after": 13299,
+            "points": 1852,
+            "swept": 7882,
+            "self_before": 97575,
+            "self_after": 92846,
+            "before_mm": 28.412113189697266,
+            "after_mm": 3.407057523727417,
+            "correction_mm": 12.000057220458984
+          }
+        },
+        "solver_ms": {
+          "body": 7.05,
+          "top": 166.5,
+          "pants": 25.81,
+          "hair": 747.7
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 2,
+        "seq": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 4,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1578,
+            "crossings_after": 1176,
+            "points": 306,
+            "swept": 146,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 19.232532501220703,
+            "after_mm": 19.323467254638672,
+            "correction_mm": 18.00002098083496
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 6262,
+            "crossings_after": 4866,
+            "points": 844,
+            "swept": 6308,
+            "self_before": 293836,
+            "self_after": 266044,
+            "before_mm": 78.63134765625,
+            "after_mm": 11.226174354553223,
+            "correction_mm": 23.99781036376953
+          }
+        },
+        "solver_ms": {
+          "body": 15.97,
+          "top": 168.24,
+          "pants": 25.46,
+          "hair": 1106.67
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 3,
+        "seq": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 5,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1476,
+            "crossings_after": 1156,
+            "points": 285,
+            "swept": 4,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 18.702390670776367,
+            "after_mm": 15.000761032104492,
+            "correction_mm": 18.000028610229492
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 180,
+            "crossings_after": 0,
+            "points": 33,
+            "swept": 25,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 9.07328987121582,
+            "after_mm": 1.618172973394394e-05,
+            "correction_mm": 9.07328987121582
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 18053,
+            "crossings_after": 15566,
+            "points": 1878,
+            "swept": 3535,
+            "self_before": 116652,
+            "self_after": 116562,
+            "before_mm": 50.16096496582031,
+            "after_mm": 13.881317138671875,
+            "correction_mm": 11.926283836364746
+          }
+        },
+        "solver_ms": {
+          "body": 9.57,
+          "top": 176.27,
+          "pants": 51.05,
+          "hair": 1456.67
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 4,
+        "seq": 6,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 6,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 1906,
+            "crossings_after": 1268,
+            "points": 353,
+            "swept": 324,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 38.619529724121094,
+            "after_mm": 17.961936950683594,
+            "correction_mm": 18.000045776367188
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 2776,
+            "crossings_after": 2053,
+            "points": 360,
+            "swept": 6408,
+            "self_before": 112559,
+            "self_after": 110045,
+            "before_mm": 211.94949340820312,
+            "after_mm": 8.333537101745605,
+            "correction_mm": 6.386307716369629
+          }
+        },
+        "solver_ms": {
+          "body": 17.46,
+          "top": 195.87,
+          "pants": 52.44,
+          "hair": 2167.58
+        }
+      },
+      {
+        "case": "suit",
+        "pose": 5,
+        "seq": 7,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 7,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 5,
+            "resolved": 5,
+            "crossings_before": 2426,
+            "crossings_after": 1127,
+            "points": 641,
+            "swept": 389,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 80.62881469726562,
+            "after_mm": 19.115549087524414,
+            "correction_mm": 18.000032424926758
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 527,
+            "crossings_after": 221,
+            "points": 158,
+            "swept": 251,
+            "self_before": 154051,
+            "self_after": 153659,
+            "before_mm": 40.058528900146484,
+            "after_mm": 14.619027137756348,
+            "correction_mm": 13.759584426879883
+          }
+        },
+        "solver_ms": {
+          "body": 17.05,
+          "top": 272.81,
+          "pants": 39.31,
+          "hair": 857.0
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 0,
+        "seq": 8,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 8,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 8,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 16,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 4.95402717590332
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 8,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 32,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 64753,
+            "self_after": 64662,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 11.999995231628418
+          }
+        },
+        "solver_ms": {
+          "body": 15.32,
+          "top": 171.16,
+          "hair": 427.41
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 1,
+        "seq": 9,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 9,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 9,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 9,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 1326,
+            "crossings_after": 1211,
+            "points": 61,
+            "swept": 221,
+            "self_before": 69352,
+            "self_after": 69235,
+            "before_mm": 11.376296043395996,
+            "after_mm": 1.1803151369094849,
+            "correction_mm": 3.05772066116333
+          }
+        },
+        "solver_ms": {
+          "body": 19.18,
+          "top": 149.38,
+          "hair": 541.51
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 2,
+        "seq": 10,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 10,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 10,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 10,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 116,
+            "crossings_after": 69,
+            "points": 13,
+            "swept": 140,
+            "self_before": 158967,
+            "self_after": 155830,
+            "before_mm": 36.61751937866211,
+            "after_mm": 0.6358665227890015,
+            "correction_mm": 19.80369758605957
+          }
+        },
+        "solver_ms": {
+          "body": 15.11,
+          "top": 168.83,
+          "hair": 616.52
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 3,
+        "seq": 11,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 11,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 11,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 1,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.13628818094730377,
+            "after_mm": 2.7939677238464355e-06,
+            "correction_mm": 0.13629266619682312
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 11,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 4391,
+            "crossings_after": 4391,
+            "points": 961,
+            "swept": 4,
+            "self_before": 95697,
+            "self_after": 95272,
+            "before_mm": 19.57160186767578,
+            "after_mm": 19.57160186767578,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 14.19,
+          "top": 172.17,
+          "hair": 773.9
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 4,
+        "seq": 12,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 12,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 12,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 12,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 4181,
+            "crossings_after": 4181,
+            "points": 651,
+            "swept": 1106,
+            "self_before": 95258,
+            "self_after": 94951,
+            "before_mm": 92.8995132446289,
+            "after_mm": 92.8995132446289,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": {
+          "body": 19.62,
+          "top": 169.96,
+          "hair": 1262.6
+        }
+      },
+      {
+        "case": "layered",
+        "pose": 5,
+        "seq": 13,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 13,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 13,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 39,
+            "crossings_after": 0,
+            "points": 5,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.5935379266738892,
+            "after_mm": 3.14321368932724e-06,
+            "correction_mm": 8.969463348388672
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 13,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 579,
+            "crossings_after": 407,
+            "points": 66,
+            "swept": 280,
+            "self_before": 119474,
+            "self_after": 119338,
+            "before_mm": 157.159912109375,
+            "after_mm": 14.71422290802002,
+            "correction_mm": 23.98586654663086
+          }
+        },
+        "solver_ms": {
+          "body": 14.33,
+          "top": 234.61,
+          "hair": 910.76
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 0,
+        "seq": 14,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 14,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 14,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 14,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 44,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 64152,
+            "self_after": 64052,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 12.000006675720215
+          }
+        },
+        "solver_ms": {
+          "top": 55.21,
+          "hair": 501.19
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 1,
+        "seq": 15,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 15,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 15,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 15,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 901,
+            "crossings_after": 828,
+            "points": 34,
+            "swept": 92,
+            "self_before": 67130,
+            "self_after": 66991,
+            "before_mm": 9.229308128356934,
+            "after_mm": 0.7092763781547546,
+            "correction_mm": 6.718499660491943
+          }
+        },
+        "solver_ms": {
+          "top": 51.52,
+          "hair": 578.01
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 2,
+        "seq": 16,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 16,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 16,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 16,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 1517,
+            "crossings_after": 180,
+            "points": 115,
+            "swept": 145,
+            "self_before": 102413,
+            "self_after": 102007,
+            "before_mm": 21.63172149658203,
+            "after_mm": 5.122929573059082,
+            "correction_mm": 12.000048637390137
+          }
+        },
+        "solver_ms": {
+          "top": 81.19,
+          "hair": 533.03
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 3,
+        "seq": 17,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 17,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 17,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 15,
+            "crossings_after": 0,
+            "points": 4,
+            "swept": 3,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.7098065614700317,
+            "after_mm": 0.0,
+            "correction_mm": 0.7098075747489929
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 17,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 5620,
+            "crossings_after": 5042,
+            "points": 2126,
+            "swept": 889,
+            "self_before": 55001,
+            "self_after": 54727,
+            "before_mm": 43.581119537353516,
+            "after_mm": 14.718653678894043,
+            "correction_mm": 6.000030517578125
+          }
+        },
+        "solver_ms": {
+          "top": 78.74,
+          "hair": 876.43
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 4,
+        "seq": 18,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 18,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 18,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 52,
+            "crossings_after": 0,
+            "points": 25,
+            "swept": 7,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 1.2346676588058472,
+            "after_mm": 2.6921043172478676e-05,
+            "correction_mm": 1.234674334526062
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 18,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 2235,
+            "crossings_after": 2198,
+            "points": 799,
+            "swept": 607,
+            "self_before": 65372,
+            "self_after": 65224,
+            "before_mm": 129.01220703125,
+            "after_mm": 14.68864631652832,
+            "correction_mm": 6.000022888183594
+          }
+        },
+        "solver_ms": {
+          "top": 112.3,
+          "hair": 926.45
+        }
+      },
+      {
+        "case": "capture_cpu",
+        "pose": 5,
+        "seq": 19,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 19,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 19,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 19,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 2088,
+            "crossings_after": 1250,
+            "points": 1112,
+            "swept": 1242,
+            "self_before": 100771,
+            "self_after": 100161,
+            "before_mm": 65.96247863769531,
+            "after_mm": 14.696499824523926,
+            "correction_mm": 12.000055313110352
+          }
+        },
+        "solver_ms": {
+          "top": 67.25,
+          "hair": 1093.38
+        }
+      }
+    ],
+    "imported-audit": [
+      {
+        "actor": "Joy",
+        "pose": 0,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 66,
+            "crossings_after": 66,
+            "points": 15,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.553707122802734,
+            "after_mm": 10.553707122802734,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 46,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.111618041992188,
+            "after_mm": 11.111618041992188,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1914,
+            "crossings_after": 1914,
+            "points": 864,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.636770248413086,
+            "after_mm": 12.636770248413086,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 49.52
+      },
+      {
+        "actor": "A01",
+        "pose": 0,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1675,
+            "crossings_after": 1675,
+            "points": 4441,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.337297439575195,
+            "after_mm": 11.337297439575195,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 347,
+            "points": 136,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688899993896484,
+            "after_mm": 12.688899993896484,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 142.17
+      },
+      {
+        "actor": "Studio",
+        "pose": 0,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 1,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.049561962485313416,
+            "after_mm": 0.049561962485313416,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1167,
+            "crossings_after": 1167,
+            "points": 531,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.200899124145508,
+            "after_mm": 13.200899124145508,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 80.29
+      },
+      {
+        "actor": "Joy",
+        "pose": 1,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 66,
+            "crossings_after": 66,
+            "points": 15,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.51897144317627,
+            "after_mm": 10.51897144317627,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 48,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.322129249572754,
+            "after_mm": 11.322129249572754,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1922,
+            "crossings_after": 1922,
+            "points": 841,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.04883098602295,
+            "after_mm": 13.04883098602295,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 40.63
+      },
+      {
+        "actor": "A01",
+        "pose": 1,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1679,
+            "crossings_after": 1679,
+            "points": 4433,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.32004451751709,
+            "after_mm": 11.32004451751709,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 347,
+            "points": 135,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688907623291016,
+            "after_mm": 12.688907623291016,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 149.54
+      },
+      {
+        "actor": "Studio",
+        "pose": 1,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1211,
+            "crossings_after": 1211,
+            "points": 537,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.20090103149414,
+            "after_mm": 13.20090103149414,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 75.17
+      },
+      {
+        "actor": "Joy",
+        "pose": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 66,
+            "crossings_after": 66,
+            "points": 15,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.428503036499023,
+            "after_mm": 10.428503036499023,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 46,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.111638069152832,
+            "after_mm": 11.111638069152832,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1899,
+            "crossings_after": 1899,
+            "points": 770,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.116718292236328,
+            "after_mm": 13.116718292236328,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 33.51
+      },
+      {
+        "actor": "A01",
+        "pose": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1684,
+            "crossings_after": 1684,
+            "points": 4396,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.338324546813965,
+            "after_mm": 11.338324546813965,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 347,
+            "points": 136,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688879013061523,
+            "after_mm": 12.688879013061523,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 120.19
+      },
+      {
+        "actor": "Studio",
+        "pose": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1190,
+            "crossings_after": 1190,
+            "points": 539,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.200916290283203,
+            "after_mm": 13.200916290283203,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 66.77
+      },
+      {
+        "actor": "Joy",
+        "pose": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 66,
+            "crossings_after": 66,
+            "points": 15,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.112926483154297,
+            "after_mm": 10.112926483154297,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 49,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.312617301940918,
+            "after_mm": 11.312617301940918,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1912,
+            "crossings_after": 1912,
+            "points": 799,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.235549926757812,
+            "after_mm": 13.235549926757812,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 31.46
+      },
+      {
+        "actor": "A01",
+        "pose": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1681,
+            "crossings_after": 1681,
+            "points": 4417,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.304691314697266,
+            "after_mm": 11.304691314697266,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 347,
+            "points": 136,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688899040222168,
+            "after_mm": 12.688899040222168,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 115.76
+      },
+      {
+        "actor": "Studio",
+        "pose": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 364,
+            "crossings_after": 364,
+            "points": 44,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 7.464799880981445,
+            "after_mm": 7.464799880981445,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1177,
+            "crossings_after": 1177,
+            "points": 535,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.20091438293457,
+            "after_mm": 13.20091438293457,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 59.3
+      },
+      {
+        "actor": "Joy",
+        "pose": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 66,
+            "crossings_after": 66,
+            "points": 15,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.192374229431152,
+            "after_mm": 10.192374229431152,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 47,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.268744468688965,
+            "after_mm": 11.268744468688965,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1862,
+            "crossings_after": 1862,
+            "points": 755,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.166516304016113,
+            "after_mm": 13.166516304016113,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 31.47
+      },
+      {
+        "actor": "A01",
+        "pose": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1680,
+            "crossings_after": 1680,
+            "points": 4381,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.337757110595703,
+            "after_mm": 11.337757110595703,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 347,
+            "points": 136,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688864707946777,
+            "after_mm": 12.688864707946777,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 124.03
+      },
+      {
+        "actor": "Studio",
+        "pose": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 256,
+            "crossings_after": 256,
+            "points": 35,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 7.20728874206543,
+            "after_mm": 7.20728874206543,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1238,
+            "crossings_after": 1238,
+            "points": 547,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.20090389251709,
+            "after_mm": 13.20090389251709,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 63.3
+      },
+      {
+        "actor": "Joy",
+        "pose": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 66,
+            "crossings_after": 66,
+            "points": 15,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.553707122802734,
+            "after_mm": 10.553707122802734,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 46,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.111618041992188,
+            "after_mm": 11.111618041992188,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1914,
+            "crossings_after": 1914,
+            "points": 864,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.636770248413086,
+            "after_mm": 12.636770248413086,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 27.2
+      },
+      {
+        "actor": "A01",
+        "pose": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1675,
+            "crossings_after": 1675,
+            "points": 4441,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.337297439575195,
+            "after_mm": 11.337297439575195,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 347,
+            "points": 136,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688899993896484,
+            "after_mm": 12.688899993896484,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 97.5
+      },
+      {
+        "actor": "Studio",
+        "pose": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 1,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.049561962485313416,
+            "after_mm": 0.049561962485313416,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1167,
+            "crossings_after": 1167,
+            "points": 531,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.200899124145508,
+            "after_mm": 13.200899124145508,
+            "correction_mm": 0.0
+          }
+        },
+        "solver_ms": 54.44
+      }
+    ],
+    "imported-repair": [
+      {
+        "actor": "Joy",
+        "pose": 0,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 111,
+            "crossings_after": 23,
+            "points": 18,
+            "swept": 4,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.553707122802734,
+            "after_mm": 0.21850652992725372,
+            "correction_mm": 10.602810859680176
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 46,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.111618041992188,
+            "after_mm": 8.094527244567871,
+            "correction_mm": 5.587480545043945
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1914,
+            "crossings_after": 279,
+            "points": 864,
+            "swept": 649,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.741959571838379,
+            "after_mm": 9.207503318786621,
+            "correction_mm": 18.000024795532227
+          }
+        },
+        "solver_ms": 52.96
+      },
+      {
+        "actor": "A01",
+        "pose": 0,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1691,
+            "crossings_after": 303,
+            "points": 4441,
+            "swept": 2537,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.337297439575195,
+            "after_mm": 4.8011860847473145,
+            "correction_mm": 12.000007629394531
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 215,
+            "points": 136,
+            "swept": 15,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688899993896484,
+            "after_mm": 6.623440265655518,
+            "correction_mm": 12.599724769592285
+          }
+        },
+        "solver_ms": 136.88
+      },
+      {
+        "actor": "Studio",
+        "pose": 0,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 2,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 1,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.049561962485313416,
+            "after_mm": 3.702007234096527e-05,
+            "correction_mm": 0.049545589834451675
+          },
+          "pants": {
+            "version": 2,
+            "seq": 2,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 2,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1167,
+            "crossings_after": 449,
+            "points": 531,
+            "swept": 312,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 16.05666732788086,
+            "after_mm": 13.306131362915039,
+            "correction_mm": 17.621898651123047
+          }
+        },
+        "solver_ms": 93.95
+      },
+      {
+        "actor": "Joy",
+        "pose": 1,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 143,
+            "crossings_after": 61,
+            "points": 20,
+            "swept": 6,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.51897144317627,
+            "after_mm": 0.28736644983291626,
+            "correction_mm": 10.621609687805176
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 48,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.322129249572754,
+            "after_mm": 8.094510078430176,
+            "correction_mm": 5.7050700187683105
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1922,
+            "crossings_after": 278,
+            "points": 841,
+            "swept": 648,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 17.103633880615234,
+            "after_mm": 9.207555770874023,
+            "correction_mm": 18.000009536743164
+          }
+        },
+        "solver_ms": 81.3
+      },
+      {
+        "actor": "A01",
+        "pose": 1,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1721,
+            "crossings_after": 332,
+            "points": 4433,
+            "swept": 833,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.32004451751709,
+            "after_mm": 5.123309135437012,
+            "correction_mm": 12.000004768371582
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 215,
+            "points": 135,
+            "swept": 14,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688907623291016,
+            "after_mm": 6.6233906745910645,
+            "correction_mm": 17.318344116210938
+          }
+        },
+        "solver_ms": 256.73
+      },
+      {
+        "actor": "Studio",
+        "pose": 1,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 3,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 3,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 3,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1211,
+            "crossings_after": 438,
+            "points": 537,
+            "swept": 333,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 16.05666160583496,
+            "after_mm": 13.306126594543457,
+            "correction_mm": 17.62189292907715
+          }
+        },
+        "solver_ms": 240.27
+      },
+      {
+        "actor": "Joy",
+        "pose": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 104,
+            "crossings_after": 24,
+            "points": 15,
+            "swept": 5,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.428503036499023,
+            "after_mm": 0.1931430548429489,
+            "correction_mm": 10.536665916442871
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 46,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.111638069152832,
+            "after_mm": 8.094505310058594,
+            "correction_mm": 5.569364547729492
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1899,
+            "crossings_after": 284,
+            "points": 770,
+            "swept": 606,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 18.634193420410156,
+            "after_mm": 9.207550048828125,
+            "correction_mm": 18.00004005432129
+          }
+        },
+        "solver_ms": 95.64
+      },
+      {
+        "actor": "A01",
+        "pose": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1698,
+            "crossings_after": 312,
+            "points": 4396,
+            "swept": 1704,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.338324546813965,
+            "after_mm": 4.560571193695068,
+            "correction_mm": 12.000008583068848
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 215,
+            "points": 136,
+            "swept": 14,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688879013061523,
+            "after_mm": 6.62343692779541,
+            "correction_mm": 16.90583038330078
+          }
+        },
+        "solver_ms": 257.47
+      },
+      {
+        "actor": "Studio",
+        "pose": 2,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 4,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 4,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 4,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1190,
+            "crossings_after": 395,
+            "points": 539,
+            "swept": 338,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 16.05666160583496,
+            "after_mm": 13.306093215942383,
+            "correction_mm": 17.62190055847168
+          }
+        },
+        "solver_ms": 197.79
+      },
+      {
+        "actor": "Joy",
+        "pose": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 116,
+            "crossings_after": 37,
+            "points": 16,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.112926483154297,
+            "after_mm": 0.2870516777038574,
+            "correction_mm": 10.178403854370117
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 49,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.312617301940918,
+            "after_mm": 8.094441413879395,
+            "correction_mm": 5.999998092651367
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1912,
+            "crossings_after": 280,
+            "points": 799,
+            "swept": 424,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 15.850154876708984,
+            "after_mm": 9.20749568939209,
+            "correction_mm": 18.000011444091797
+          }
+        },
+        "solver_ms": 118.24
+      },
+      {
+        "actor": "A01",
+        "pose": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1693,
+            "crossings_after": 305,
+            "points": 4417,
+            "swept": 354,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.304691314697266,
+            "after_mm": 6.978704452514648,
+            "correction_mm": 12.000019073486328
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 219,
+            "points": 136,
+            "swept": 3,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688899040222168,
+            "after_mm": 6.6234049797058105,
+            "correction_mm": 17.032066345214844
+          }
+        },
+        "solver_ms": 827.42
+      },
+      {
+        "actor": "Studio",
+        "pose": 3,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 5,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 5,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 364,
+            "crossings_after": 140,
+            "points": 44,
+            "swept": 67,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 16.04502296447754,
+            "after_mm": 3.988525390625,
+            "correction_mm": 12.000011444091797
+          },
+          "hair": {
+            "version": 2,
+            "seq": 5,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1177,
+            "crossings_after": 438,
+            "points": 535,
+            "swept": 137,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.958260536193848,
+            "after_mm": 13.306066513061523,
+            "correction_mm": 17.227081298828125
+          }
+        },
+        "solver_ms": 260.38
+      },
+      {
+        "actor": "Joy",
+        "pose": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 106,
+            "crossings_after": 10,
+            "points": 15,
+            "swept": 3,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.192374229431152,
+            "after_mm": 0.2871741056442261,
+            "correction_mm": 10.257535934448242
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 47,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.268744468688965,
+            "after_mm": 8.09448528289795,
+            "correction_mm": 5.656369686126709
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1862,
+            "crossings_after": 299,
+            "points": 755,
+            "swept": 624,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 27.397022247314453,
+            "after_mm": 9.20747184753418,
+            "correction_mm": 18.000011444091797
+          }
+        },
+        "solver_ms": 252.14
+      },
+      {
+        "actor": "A01",
+        "pose": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1694,
+            "crossings_after": 321,
+            "points": 4381,
+            "swept": 1643,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.337757110595703,
+            "after_mm": 7.436638355255127,
+            "correction_mm": 12.00001335144043
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 215,
+            "points": 136,
+            "swept": 13,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688864707946777,
+            "after_mm": 6.623395919799805,
+            "correction_mm": 17.032217025756836
+          }
+        },
+        "solver_ms": 812.22
+      },
+      {
+        "actor": "Studio",
+        "pose": 4,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 6,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "pants": {
+            "version": 2,
+            "seq": 6,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 256,
+            "crossings_after": 0,
+            "points": 35,
+            "swept": 18,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 7.20728874206543,
+            "after_mm": 1.4726538211107254e-05,
+            "correction_mm": 9.15875244140625
+          },
+          "hair": {
+            "version": 2,
+            "seq": 6,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1238,
+            "crossings_after": 424,
+            "points": 547,
+            "swept": 339,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 16.056684494018555,
+            "after_mm": 13.306157112121582,
+            "correction_mm": 17.621906280517578
+          }
+        },
+        "solver_ms": 842.96
+      },
+      {
+        "actor": "Joy",
+        "pose": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 111,
+            "crossings_after": 48,
+            "points": 19,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 10.553707122802734,
+            "after_mm": 0.28748852014541626,
+            "correction_mm": 10.602810859680176
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 46,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.111618041992188,
+            "after_mm": 8.094527244567871,
+            "correction_mm": 5.587480545043945
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1914,
+            "crossings_after": 301,
+            "points": 864,
+            "swept": 13,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.636770248413086,
+            "after_mm": 10.272082328796387,
+            "correction_mm": 18.000011444091797
+          }
+        },
+        "solver_ms": 90.29
+      },
+      {
+        "actor": "A01",
+        "pose": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 15,
+            "resolved": 15,
+            "crossings_before": 1691,
+            "crossings_after": 289,
+            "points": 4441,
+            "swept": 1020,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 11.337297439575195,
+            "after_mm": 4.801186561584473,
+            "correction_mm": 12.000004768371582
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 31,
+            "resolved": 31,
+            "crossings_before": 347,
+            "crossings_after": 219,
+            "points": 136,
+            "swept": 5,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 12.688899993896484,
+            "after_mm": 6.623440265655518,
+            "correction_mm": 13.094133377075195
+          }
+        },
+        "solver_ms": 1160.62
+      },
+      {
+        "actor": "Studio",
+        "pose": 5,
+        "contacts": {
+          "body": {
+            "version": 2,
+            "seq": 0,
+            "expected": 0,
+            "resolved": 0,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "top": {
+            "version": 2,
+            "seq": 7,
+            "expected": 3,
+            "resolved": 3,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 1,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.049561962485313416,
+            "after_mm": 3.702007234096527e-05,
+            "correction_mm": 0.049545589834451675
+          },
+          "pants": {
+            "version": 2,
+            "seq": 7,
+            "expected": 1,
+            "resolved": 1,
+            "crossings_before": 0,
+            "crossings_after": 0,
+            "points": 0,
+            "swept": 0,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 0.0,
+            "after_mm": 0.0,
+            "correction_mm": 0.0
+          },
+          "hair": {
+            "version": 2,
+            "seq": 7,
+            "expected": 7,
+            "resolved": 7,
+            "crossings_before": 1167,
+            "crossings_after": 453,
+            "points": 531,
+            "swept": 118,
+            "self_before": 0,
+            "self_after": 0,
+            "before_mm": 13.200899124145508,
+            "after_mm": 10.870595932006836,
+            "correction_mm": 17.22707176208496
+          }
+        },
+        "solver_ms": 376.68
+      }
+    ]
+  },
+  "engine_crytests": {
+    "PostSkinningFrameSnapshotAndDisconnect": "Test result: [CryAnimation] PostSkinningFrameSnapshotAndDisconnect | OK (0.03ms)",
+    "RefitAndContinuousContact": "Test result: [CryAnimation] RefitAndContinuousContact | OK (0.04ms)",
+    "TriangleAndStrandPiercing": "Test result: [CryAnimation] TriangleAndStrandPiercing | OK (0.04ms)",
+    "SharedBoundaryAndDisplacementLimit": "Test result: [CryAnimation] SharedBoundaryAndDisplacementLimit | OK (0.04ms)",
+    "StrandInteriorContactAndPinnedRoot": "Test result: [CryAnimation] StrandInteriorContactAndPinnedRoot | OK (0.03ms)",
+    "SharedParticleRibbonWidth": "Test result: [CryAnimation] SharedParticleRibbonWidth | OK (0.03ms)"
+  },
+  "legacy_mesh_probe": "PASS",
+  "four_actor": {
+    "submissions": 16,
+    "active_part_samples": 172,
+    "nonfinite": 0,
+    "inverted": 0
+  },
+  "adaptive_preview_updates_per_second": [
+    17.672,
+    16.165,
+    13.148
+  ],
+  "gamesdk_raster_regression": {
+    "DX11": {
+      "exit": 0,
+      "duration_s": 32.782,
+      "characters": [
+        [
+          60,
+          60
+        ],
+        [
+          60,
+          60
+        ]
+      ],
+      "assertions": 0,
+      "audio_trigger_assertions": 0,
+      "device_lost": 0
+    },
+    "DX12": {
+      "exit": 0,
+      "duration_s": 34.61,
+      "characters": [
+        [
+          60,
+          60
+        ],
+        [
+          60,
+          60
+        ]
+      ],
+      "assertions": 8,
+      "audio_trigger_assertions": 8,
+      "device_lost": 0
+    },
+    "Vulkan": {
+      "exit": 0,
+      "duration_s": 37.75,
+      "characters": [
+        [
+          60,
+          60
+        ],
+        [
+          60,
+          60
+        ]
+      ],
+      "assertions": 0,
+      "audio_trigger_assertions": 0,
+      "device_lost": 0
+    },
+    "DX12 baseline": {
+      "exit": 0,
+      "duration_s": 42.828,
+      "characters": [
+        [
+          60,
+          60
+        ],
+        [
+          60,
+          60
+        ]
+      ],
+      "assertions": 0,
+      "audio_trigger_assertions": 0,
+      "device_lost": 0
+    },
+    "DX12 repeat": {
+      "exit": 0,
+      "duration_s": 35.641,
+      "characters": [
+        [
+          60,
+          60
+        ],
+        [
+          60,
+          60
+        ]
+      ],
+      "assertions": 0,
+      "audio_trigger_assertions": 0,
+      "device_lost": 0
+    }
+  },
+  "audio_followup": "One DX12 shutdown run had 8 trigger-count assertions. A pre-interface CryAnimation binary and the final binary each completed a comparison run without the assertion; cause remains undetermined."
+}

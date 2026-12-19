@@ -38,6 +38,8 @@
         std::vector<Page> pages;
         std::vector<_smart_ptr<IMaterial>> materials;
         std::vector<Parameters::SkinMaterial> dyes;
+        StudioMesh::ImportedSurfaceContacts surfaceContacts;
+        float contactReset=-1.f;
         unsigned triangles=0,sample=0;
         EntityId fill=0;
         static SMeshTangents FrameFor(Vec3 n)
@@ -86,6 +88,7 @@
                 if(!materials.back())return false;
             }
             pages.resize(h[4]);
+            surfaceContacts.Read(*fs,actor.key,h[7]);
             shaped.resize(h[1]);
             deformed.resize(h[1]);
             for(unsigned i=0;i<h[4];i++)
@@ -126,6 +129,7 @@
                     if(indices[j]>=p[1])return false;
                     mesh->m_pIndices[j]=vtx_idx(indices[j]);
                 }
+                surfaceContacts.AddPage(page.slot,page.corners,indices);
                 if(actor.profile.surface[0])
                 {
                     page.topology.swap(indices);
@@ -209,7 +213,8 @@
             return ok;
         }
 
-        bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,Link::Result& out,Vec3 center)
+        bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,
+                    Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,float reset,bool auditOnly)
         {
             auto start=gEnv->pTimer->GetAsyncTime();
             for(size_t i=0;i<materials.size();i++)
@@ -284,6 +289,15 @@
                 if(!region.empty() && region[i])
                     deformed[i].p+=deformed[i].n*clamp_tpl(driver[15+region[i]]*.001f,-.008f,.020f);
                 if(!deformed[i].p.IsValid())return false;
+            }
+            // Inspect and repair the actual skinned surfaces after the
+            // authored patches, corrective morphs and per-region offsets.
+            surfaceContacts.Apply(deformed,rest,dyes,sample+1,controls.clearance,
+                controls.collisions>.5f,contactReset!=reset,auditOnly,contactFeedback);
+            contactReset=reset;
+            for(size_t i=0;i<deformed.size();++i)
+            {
+                if(!deformed[i].p.IsValid() || !deformed[i].n.IsValid())return false;
                 largest=max(largest,(deformed[i].p-rest[i].p).GetLengthSquared());
             }
             unsigned visible=0,mirrored=0,fallback=0,degenerate=0;
@@ -405,5 +419,13 @@
             lamp->Hide(!enabled);
             if(enabled)lamp->SetPos(entity->GetWorldTM().TransformPoint(Vec3(-.44f,-.97f,1.64f)));
         }
-        return p.visible<.5f || m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.result(i),m_center);
+        auto* contacts=m_link.contact(i);
+        if(p.visible<.5f)
+        {
+            m_live[i].surfaceContacts.ResetHistory();
+            if(contacts)for(int j=0;j<4;++j)contacts[j]={};
+            return true;
+        }
+        return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.result(i),m_center,
+            contacts,m_link.data.reserved[1],m_contactAuditOnly);
     }
