@@ -9,6 +9,21 @@ extern CD3D9Renderer gcpRendD3D;
 
 #include "XRenderD3D9/D3DHWShader.h" // CHWShader_D3D
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110
+bool SDeviceObjectHelpers::UsesMaterialResources(const THwShaderInfo& shaders)
+{
+	for (EHWShaderClass stage = eHWSC_Vertex; stage < eHWSC_NumGfx; stage = EHWShaderClass(stage + 1))
+	{
+		if (!shaders[stage].pHwShader)
+			continue;
+		const auto* instance = static_cast<const CHWShader_D3D::SHWSInstance*>(shaders[stage].pHwShaderInstance);
+		if (!instance || !instance->m_Handle.m_pShader || instance->m_Handle.m_pShader->m_usesMaterialResources)
+			return true;
+	}
+	return false;
+}
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 EShaderStage SDeviceObjectHelpers::GetShaderInstanceInfo(THwShaderInfo& result, ::CShader* pShader, const CCryNameTSCRC& technique, uint64 rtFlags, uint32 mdFlags, EVertexModifier mdvFlags, const UPipelineState pipelineState[eHWSC_Num], bool bAllowTesselation, bool* pendingShader)
 {

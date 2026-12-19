@@ -211,9 +211,9 @@ public:
 	static int CV_r_VkBatchResourceBarriers;
 	static int CV_r_VkHardwareComputeQueue;
 	static int CV_r_VkHardwareCopyQueue;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-	static int CV_r_VkReuseRenderData;
-	static int CV_r_VkReuseShadowBindings;
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+	static int CV_r_ReuseRenderData;
+	static int CV_r_ReuseShadowBindings;
 #endif
 	static int CV_r_FlushToGPU;
 	static int CV_r_EnableDebugLayer;

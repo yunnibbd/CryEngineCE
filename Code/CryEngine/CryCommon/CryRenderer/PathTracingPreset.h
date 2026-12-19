@@ -28,10 +28,10 @@ struct Preset
     bool liveDenoise = true;
     int liveFilter = 0;
 
-    bool liveCompute = false, adaptive = false, refineStill = true, spatialGI = true;
+    bool liveCompute = false, liveDXR = false, adaptive = false, refineStill = true, spatialGI = true;
     int targetFPS = 60, minScale = 50, maxScale = 100;
 
-    int Mode() const { return live ? (liveCompute ? 7 : 5) : int(device); }
+    int Mode() const { return live ? (liveCompute ? 7 : liveDXR ? 8 : 5) : int(device); }
     static int TextureLimit(int size)
     {
         return size >= 1024 ? 1024 : size >= 512 ? 512 : size >= 256 ? 256 : 128;

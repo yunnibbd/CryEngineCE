@@ -4033,6 +4033,16 @@ CConstantBuffer::~CConstantBuffer()
 void CConstantBuffer::ReturnToPool()
 {
 	CConditonalDevManLock lock(&gcpRendD3D->m_DevBufMan, m_lock);
+#if CRY_RENDERER_DIRECT3D == 120
+	// The null constant buffer is allocated outside the pooled buffers and
+	// owns its standalone device wrapper, even with direct buffer access.
+	if (m_handle == ~0u)
+	{
+		SAFE_RELEASE(m_buffer);
+		delete this;
+		return;
+	}
+#endif
 #if CONSTANT_BUFFER_ENABLE_DIRECT_ACCESS
 	if (m_used)
 	{

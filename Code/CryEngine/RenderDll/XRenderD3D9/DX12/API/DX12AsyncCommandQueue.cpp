@@ -104,6 +104,9 @@ void CAsyncCommandQueue::Init(CCommandListPool* pCommandListPool)
 
 void CAsyncCommandQueue::Clear()
 {
+	if (!m_pCmdListPool)
+		return;
+
 	SignalStop();
 	Flush();
 	m_TaskEvent.Release();

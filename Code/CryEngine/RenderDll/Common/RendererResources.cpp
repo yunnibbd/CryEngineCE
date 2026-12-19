@@ -342,7 +342,14 @@ void CRendererResources::LoadDefaultSystemTextures()
 		}
 
 		// Associate dummy NULL-resource with s_pTexNULL
-		s_pTexNULL = new CTexture(FT_DONT_RELEASE | FT_DONT_STREAM, Clr_Transparent, CDeviceTexture::Associate(s_ptexBlackAlpha->GetLayout(), nullptr));
+#if CRY_RENDERER_DIRECT3D == 120
+		// A partial resource reload preserves the null texture. The shared
+		// pass descriptions may still reference it until renderer shutdown.
+		if (!s_pTexNULL)
+#endif
+		{
+			s_pTexNULL = new CTexture(FT_DONT_RELEASE | FT_DONT_STREAM, Clr_Transparent, CDeviceTexture::Associate(s_ptexBlackAlpha->GetLayout(), nullptr));
+		}
 
 		// Default Template textures
 		int nRTFlags = FT_DONT_RELEASE | FT_DONT_STREAM | FT_STATE_CLAMP | FT_USAGE_RENDERTARGET;

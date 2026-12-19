@@ -61,6 +61,24 @@ void CCommandScheduler::BeginScheduling()
 	m_pCmdLists[CMDQUEUE_COPY]->Begin();
 }
 
+void CCommandScheduler::EndScheduling()
+{
+	// Submit every queue before waiting, since a pending graphics list may
+	// depend on a compute or copy list which has yet to be submitted.
+	for (int queue = 0; queue < CMDQUEUE_NUM; ++queue)
+		if (m_pCmdLists[queue])
+			CeaseCommandQueue(queue, false);
+
+	for (int queue = 0; queue < CMDQUEUE_NUM; ++queue)
+		m_CmdListPools[queue].GetAsyncCommandQueue().Flush();
+
+	UINT64 submitted[CMDQUEUE_NUM];
+	m_CmdFenceSet.GetSubmittedValues(submitted);
+	m_CmdFenceSet.WaitForFence(submitted);
+	for (int queue = 0; queue < CMDQUEUE_NUM; ++queue)
+		m_CmdListPools[queue].Clear();
+}
+
 //---------------------------------------------------------------------------------------------------------------------
 bool CCommandScheduler::RecreateCommandListPool(int queueIndex, uint nodeMask)
 {

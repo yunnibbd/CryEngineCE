@@ -40,7 +40,7 @@ class CShadowMapStage : public CGraphicsPipelineStage
 
 public:
 	static const EGraphicsPipelineStage StageID = eStage_ShadowMap;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	static bool IsDirectionalDepthPass(uint32 passID) { return passID == ePass_DirectionalLight; }
 #endif
 

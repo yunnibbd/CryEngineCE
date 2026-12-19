@@ -26,7 +26,7 @@ namespace NCryVulkan
 
 		std::vector<uint32> shaderCode((shaderCodeSize + 3) / 4);
 		memcpy(shaderCode.data(), pShaderCode, shaderCodeSize);
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		// Inspect the actual descriptor-set indices in the compiled module.
 		// Even an unused declaration counts. Unknown or malformed modules must
 		// keep their original material binding.

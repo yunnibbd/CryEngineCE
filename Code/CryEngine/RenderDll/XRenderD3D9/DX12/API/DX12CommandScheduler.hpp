@@ -22,6 +22,7 @@ public:
 	inline CCommandList*     GetCommandList    (int queueIndex) const { return m_pCmdLists   [queueIndex]; }
 
 	void BeginScheduling();
+	void EndScheduling();
 	bool RecreateCommandListPool(int queueIndex, uint nodeMask);
 
 	bool IsCommandListUtilized(int queueIndex, const UINT64 fenceValue)

@@ -25,7 +25,7 @@ struct SInstanceInfo
 struct SPhysicalDeviceInfo
 {
 	VkPhysicalDevice device;
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	VkInstance liveInstance = VK_NULL_HANDLE;
 #endif
 	VkPhysicalDeviceProperties deviceProperties;
@@ -112,7 +112,7 @@ private:
 		bool        bRequired;
 	};
 
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	bool m_liveApi = false;
 #endif
 	SInstanceInfo m_instanceInfo;

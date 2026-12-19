@@ -51,7 +51,7 @@ def cpu_sections(directory):
 
 
 def shadow_bindings(directory, log):
-    pattern = re.compile(r"\[VulkanShadowBindings\] frame (\d+) (.*?) reuse (\d+) draws (\d+) material-and-extra switches (\d+)")
+    pattern = re.compile(r"\[(?:VulkanShadowBindings|ShadowBindings)\] frame (\d+) (.*?) reuse (\d+) draws (\d+) material-and-extra switches (\d+)")
     for match in pattern.finditer(log):
         frame, label, enabled, draws, switches = match.groups()
         yield {"run": directory.name, "frame": int(frame), "pass": label, "enabled": int(enabled),

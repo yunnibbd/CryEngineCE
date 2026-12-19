@@ -1,5 +1,5 @@
-// Win64 Vulkan compositor. Prefer a reserved queue on the same device.
-// A separate producer device retains the external handle path.
+// Desktop Vulkan compositor. Prefer a reserved queue on the same device.
+// Windows also supports an optional Win32 external-handle import.
 #include "Vulkan/API/VKInstance.hpp"
 #include "Vulkan/API/VKDevice.hpp"
 #include "Vulkan/API/VKCommandList.hpp"
@@ -63,6 +63,7 @@ public:
 
     bool Import(const Export& info) override
     {
+#if CRY_PLATFORM_WINDOWS
         if (!owner) return false;
         const VkDevice device = owner->GetVkDevice();
         auto importSemaphore = reinterpret_cast<PFN_vkImportSemaphoreWin32HandleKHR>(
@@ -101,6 +102,9 @@ public:
             if (importSemaphore(device,&si)!=VK_SUCCESS) return false;
         }
         return true;
+#else
+        return false;
+#endif
     }
 
     bool Recycle(uint32 slot) override

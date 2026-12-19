@@ -19,6 +19,16 @@
 #endif
 #include "GpuScene.h"
 #include "PathTracingSpv.h"
+#ifdef CRY_PATH_TRACING_VULKAN_COMPUTE
+#include "ComputeBackend.h"
+#include "LiveFrameState.h"
+#include "VulkanComputeSkin.h"
+#include "VulkanComputeRefit.h"
+#include "VulkanComputeLiveTrace.h"
+#include "VulkanComputeLiveSpatial.h"
+#include "VulkanComputeResolve.h"
+#include "VulkanComputeDetail.h"
+#endif
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
 #ifdef _WIN32
@@ -92,16 +102,22 @@ struct VulkanInstance
     }
 };
 
-#ifdef _WIN64
+#if defined(_WIN64) || (defined(__linux__) && !defined(__ANDROID__))
 // Keep the 1.2-only structures out of the renderer's older Vulkan SDK.
 // An incompatible driver or an occupied queue must leave ordinary device
 // creation and the independent live-device fallback available.
 void* LivePathFactory::TryCreateDevice(void* instance, void* adapter, const void* info,
                                        const void* allocator, uint32_t& reservedFamily)
 {
+#ifdef _WIN64
     auto loader = GetModuleHandleW(L"vulkan-1.dll");
     if (!loader) return nullptr;
     auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(loader,"vkGetInstanceProcAddr"));
+#else
+    VulkanInstance runtime;
+    if (!runtime.loader) return nullptr;
+    auto get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(runtime.loader,"vkGetInstanceProcAddr"));
+#endif
     if (!get) return nullptr;
 
     auto vk = static_cast<VkInstance>(instance);
@@ -191,8 +207,6 @@ void Check(VkResult rc)
     X(vkBeginCommandBuffer) X(vkEndCommandBuffer) X(vkResetCommandPool) \
     X(vkCreateBuffer) X(vkDestroyBuffer) X(vkGetBufferMemoryRequirements) X(vkGetBufferDeviceAddress) \
     X(vkAllocateMemory) X(vkFreeMemory) X(vkBindBufferMemory) X(vkMapMemory) X(vkUnmapMemory) \
-    X(vkGetAccelerationStructureBuildSizesKHR) X(vkGetAccelerationStructureDeviceAddressKHR) \
-    X(vkCreateAccelerationStructureKHR) X(vkDestroyAccelerationStructureKHR) X(vkCmdBuildAccelerationStructuresKHR) \
     X(vkCreateDescriptorSetLayout) X(vkDestroyDescriptorSetLayout) X(vkCreateDescriptorPool) \
     X(vkDestroyDescriptorPool) X(vkAllocateDescriptorSets) X(vkUpdateDescriptorSets) \
     X(vkCreateShaderModule) X(vkDestroyShaderModule) X(vkCreatePipelineLayout) X(vkDestroyPipelineLayout) \
@@ -200,6 +214,9 @@ void Check(VkResult rc)
     X(vkCreatePipelineCache) X(vkGetPipelineCacheData) X(vkDestroyPipelineCache) \
     X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCmdDispatch) X(vkCmdCopyBuffer) \
     X(vkCreateQueryPool) X(vkDestroyQueryPool) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp) X(vkGetQueryPoolResults)
+#define RAY_PROCS(X) \
+    X(vkGetAccelerationStructureBuildSizesKHR) X(vkGetAccelerationStructureDeviceAddressKHR) \
+    X(vkCreateAccelerationStructureKHR) X(vkDestroyAccelerationStructureKHR) X(vkCmdBuildAccelerationStructuresKHR)
 
 struct Buffer
 {
@@ -215,6 +232,7 @@ struct Gpu
 #define DECLARE(name) PFN_##name name{};
     INSTANCE_PROCS(DECLARE)
     DEVICE_PROCS(DECLARE)
+    RAY_PROCS(DECLARE)
 #undef DECLARE
 
     std::shared_ptr<VulkanInstance> runtime;
@@ -240,6 +258,7 @@ struct Gpu
     VkFence frameFence{};
     VkPipeline skinPipeline{}, filterPipeline{};
     VkPipeline detailPipeline{}, spatialPipeline{};
+    VkPipeline refitPipeline{};
     VkPhysicalDeviceMemoryProperties memory{};
     VkPhysicalDeviceAccelerationStructurePropertiesKHR limits{};
     VkPhysicalDeviceLimits core{};
@@ -331,6 +350,7 @@ struct Gpu
             if (filterPipeline) vkDestroyPipeline(device, filterPipeline, nullptr);
             if (spatialPipeline) vkDestroyPipeline(device, spatialPipeline, nullptr);
             if (detailPipeline) vkDestroyPipeline(device, detailPipeline, nullptr);
+            if (refitPipeline) vkDestroyPipeline(device, refitPipeline, nullptr);
             if (frameFence) vkDestroyFence(device, frameFence, nullptr);
             for (auto sem : ready)
                 if (sem) vkDestroySemaphore(device, sem, nullptr);
@@ -389,15 +409,19 @@ struct Gpu
 #endif
 
     bool Select(const uint8_t* uuid, VulkanStats& stats, bool share = false, [[maybe_unused]] bool live = false,
-                const ISharedFilm::NativeQueue* native = nullptr, bool* probe = nullptr)
+                const ISharedFilm::NativeQueue* native = nullptr, bool* probe = nullptr, bool software = false)
     {
         if (!runtime) runtime = std::make_shared<VulkanInstance>();
         PFN_vkGetInstanceProcAddr get = nullptr;
-#ifdef _WIN64
+#if defined(_WIN64) || (defined(__linux__) && !defined(__ANDROID__))
         if (native)
         {
             if (!runtime->loader) return false;
+#ifdef _WIN64
             get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(runtime->loader,"vkGetInstanceProcAddr"));
+#else
+            get = reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(runtime->loader,"vkGetInstanceProcAddr"));
+#endif
             if (!get) return false;
             instance = static_cast<VkInstance>(native->instance);
         }
@@ -430,7 +454,7 @@ struct Gpu
             Check(vkEnumerateDeviceExtensionProperties(gpu, nullptr, &n, nullptr));
             std::vector<VkExtensionProperties> exts(n);
             Check(vkEnumerateDeviceExtensionProperties(gpu, nullptr, &n, exts.data()));
-            if (!std::all_of(std::begin(required), std::end(required), [&](const char* name) {
+            if (!software && !std::all_of(std::begin(required), std::end(required), [&](const char* name) {
                 return std::any_of(exts.begin(), exts.end(), [&](const auto& e) {
                     return !std::strcmp(name, e.extensionName);
                 });
@@ -438,14 +462,17 @@ struct Gpu
 
             VkPhysicalDeviceRayQueryFeaturesKHR rq{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
             VkPhysicalDeviceAccelerationStructureFeaturesKHR as{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &rq};
-            VkPhysicalDeviceVulkan12Features vk12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &as};
+            VkPhysicalDeviceVulkan12Features vk12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, software ? nullptr : &as};
             VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &vk12};
             vkGetPhysicalDeviceFeatures2(gpu, &features);
             VkFormatProperties format{};
             vkGetPhysicalDeviceFormatProperties(gpu, VK_FORMAT_R32G32B32_SFLOAT, &format);
-            if (!rq.rayQuery || !as.accelerationStructure || !vk12.bufferDeviceAddress || !vk12.scalarBlockLayout ||
-                !(format.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR) ||
-                p.limits.maxPerStageDescriptorStorageBuffers < 7 || p.limits.maxDescriptorSetStorageBuffers < 7)
+            const U storageCount = software ? 19u : 7u;
+            if (!vk12.scalarBlockLayout || (!software &&
+                (!rq.rayQuery || !as.accelerationStructure || !vk12.bufferDeviceAddress ||
+                 !(format.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR))) ||
+                p.limits.maxPerStageDescriptorStorageBuffers < storageCount ||
+                p.limits.maxDescriptorSetStorageBuffers < storageCount)
                 continue;
             vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, nullptr);
             std::vector<VkQueueFamilyProperties> families(n);
@@ -457,7 +484,7 @@ struct Gpu
             {
                 // A capability query must not create queues or reserve the live device.
 #ifdef CRY_PATH_TRACING_NRD
-                *probe = features.features.shaderStorageImageReadWithoutFormat &&
+                *probe = !software && features.features.shaderStorageImageReadWithoutFormat &&
                          features.features.shaderStorageImageWriteWithoutFormat &&
                          features.features.shaderStorageImageExtendedFormats;
 #endif
@@ -482,7 +509,7 @@ struct Gpu
             computeOnly = !(families[q].queueFlags & VK_QUEUE_GRAPHICS_BIT);
             timestampBits = families[q].timestampValidBits;
             limits = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
-            id.pNext = &limits;
+            id.pNext = software ? nullptr : &limits;
             vkGetPhysicalDeviceProperties2(gpu, &props);
             core = p.limits;
             integrated = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
@@ -498,8 +525,9 @@ struct Gpu
             queueInfo.queueCount = 1;
             queueInfo.pQueuePriorities = &priority;
             // Request only the four features used by the compute integrator.
-            vk12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, &as};
-            vk12.scalarBlockLayout = vk12.bufferDeviceAddress = VK_TRUE;
+            vk12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES, software ? nullptr : &as};
+            vk12.scalarBlockLayout = VK_TRUE;
+            vk12.bufferDeviceAddress = software ? VK_FALSE : VK_TRUE;
             as = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR, &rq};
             as.accelerationStructure = VK_TRUE;
             VkDeviceCreateInfo createInfo{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &vk12};
@@ -507,7 +535,7 @@ struct Gpu
             // Only the private live compute device can opt into NRD. Failing
             // any of these checks leaves the built-in pipeline available.
             VkPhysicalDeviceFeatures extra{};
-            if (live && features.features.shaderStorageImageReadWithoutFormat &&
+            if (!software && live && features.features.shaderStorageImageReadWithoutFormat &&
                 features.features.shaderStorageImageWriteWithoutFormat &&
                 features.features.shaderStorageImageExtendedFormats)
             {
@@ -520,12 +548,12 @@ struct Gpu
 #endif
             createInfo.queueCreateInfoCount = 1;
             createInfo.pQueueCreateInfos = &queueInfo;
-            createInfo.enabledExtensionCount = U(std::size(required));
-            createInfo.ppEnabledExtensionNames = required;
+            createInfo.enabledExtensionCount = software ? 0 : U(std::size(required));
+            createInfo.ppEnabledExtensionNames = software ? nullptr : required;
             queueFamily = q;
             std::memcpy(driver,id.driverUUID,VK_UUID_SIZE);
 #ifdef _WIN32
-            if (!native && share && !integrated && CanShareFilm(gpu,get,exts))
+            if (!software && !native && share && !integrated && CanShareFilm(gpu,get,exts))
             {
                 std::array<const char*,std::size(required)+2> names{};
                 std::copy(std::begin(required),std::end(required),names.begin());
@@ -546,6 +574,7 @@ struct Gpu
             else if (!canExport) Check(vkCreateDevice(gpu, &createInfo, nullptr, &device));
 #define LOAD(name) name = reinterpret_cast<PFN_##name>(vkGetDeviceProcAddr(device, #name)); if (!name) throw VK_ERROR_EXTENSION_NOT_PRESENT;
             DEVICE_PROCS(LOAD)
+            if (!software) { RAY_PROCS(LOAD) }
 #undef LOAD
             OpenPipelineCache(p, native);
             vkGetDeviceQueue(device, q, native ? native->index : 0, &queue);
@@ -1003,8 +1032,12 @@ struct Gpu
     }
 };
 #include "VulkanRealtime.inl"
+#ifdef CRY_PATH_TRACING_VULKAN_COMPUTE
+#include "VulkanSoftwareLive.inl"
+#endif
 #undef INSTANCE_PROCS
 #undef DEVICE_PROCS
+#undef RAY_PROCS
 } // namespace
 
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer()
@@ -1024,6 +1057,133 @@ bool SupportsRayQuery(bool& nrd)
     VulkanStats stats;
     return gpu.Select(nullptr, stats, false, false, nullptr, &nrd);
 }
+
+#ifdef CRY_PATH_TRACING_TEST_NATIVE_QUEUE
+// Standalone test of the same-device semaphore/film contract. The consumer
+// deliberately uses another queue, as the graphics compositor would.
+int TestNativeLiveQueue(const Scene& scene,const Settings& settings)
+{
+    try
+    {
+        auto runtime=std::make_shared<VulkanInstance>();
+        if (!runtime->Open()) return 77;
+        auto enumerate=reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(runtime->get(runtime->instance,"vkEnumeratePhysicalDevices"));
+        auto properties=reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(runtime->get(runtime->instance,"vkGetPhysicalDeviceQueueFamilyProperties"));
+        auto destroy=reinterpret_cast<PFN_vkDestroyDevice>(runtime->get(runtime->instance,"vkDestroyDevice"));
+        if (!enumerate || !properties || !destroy) return 77;
+        U count=0;
+        Check(enumerate(runtime->instance,&count,nullptr));
+        std::vector<VkPhysicalDevice> adapters(count);
+        Check(enumerate(runtime->instance,&count,adapters.data()));
+        struct Owner
+        {
+            VkDevice device{};
+            PFN_vkDestroyDevice destroy{};
+            ~Owner() { if (device) destroy(device,nullptr); }
+        } owner{nullptr,destroy};
+        ISharedFilm::NativeQueue native{};
+        for (auto adapter : adapters)
+        {
+            properties(adapter,&count,nullptr);
+            std::vector<VkQueueFamilyProperties> families(count);
+            properties(adapter,&count,families.data());
+            for (U family=0;family<count;++family)
+            {
+                if (families[family].queueCount<2 || !families[family].timestampValidBits ||
+                    (families[family].queueFlags&(VK_QUEUE_COMPUTE_BIT|VK_QUEUE_GRAPHICS_BIT))!=VK_QUEUE_COMPUTE_BIT) continue;
+                const float priorities[]={1.f,.25f};
+                VkDeviceQueueCreateInfo queue{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+                queue.queueFamilyIndex=family; queue.queueCount=2; queue.pQueuePriorities=priorities;
+                VkPhysicalDeviceFeatures features{};
+                VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+                info.queueCreateInfoCount=1; info.pQueueCreateInfos=&queue; info.pEnabledFeatures=&features;
+                U reserved=UINT32_MAX;
+                owner.device=static_cast<VkDevice>(LivePathFactory::TryCreateDevice(runtime->instance,adapter,&info,nullptr,reserved));
+                if (owner.device)
+                {
+                    if (reserved!=family) return 219;
+                    native={runtime->instance,adapter,owner.device,family,1,family};
+                    break;
+                }
+            }
+            if (owner.device) break;
+        }
+        if (!owner.device) return 77;
+        struct Consumer final : ISharedFilm
+        {
+            NativeQueue native{};
+            VkBuffer film{};
+            VkSemaphore signals[Slots]{};
+            Size stride=0;
+            const NativeQueue* GetNativeQueue() const override { return &native; }
+            bool Import(const Export&) override { return false; }
+            bool BindNativeFilm(void* source,void* const* ready,uint64_t bytes) override
+            {
+                film=static_cast<VkBuffer>(source); stride=bytes;
+                for (U i=0;i<Slots;++i) signals[i]=static_cast<VkSemaphore>(ready[i]);
+                return true;
+            }
+            bool Recycle(U slot) override { return slot<Slots; }
+        } target;
+        target.native=native;
+        Gpu consumer;
+        consumer.runtime=runtime;
+        native.index=0;
+        VulkanStats device;
+        if (!consumer.Select(nullptr,device,false,false,&native)) return 220;
+        const Size bytes=Size(settings.width)*settings.height*4;
+        auto& download=consumer.Allocate(bytes,VK_BUFFER_USAGE_TRANSFER_DST_BIT,Host);
+        Check(consumer.vkMapMemory(consumer.device,download.memory,0,bytes,0,&download.mapped));
+        auto live=CreateRealtimePathTracer();
+        LiveGeometry geometry; geometry.staticTriangles=U(scene.triangles.size());
+        if (!live || !live->Open(scene,geometry,settings,nullptr,&target) || !live->Stats().sharedOutput) return 221;
+        for (U frame=0;frame<5;++frame)
+        {
+            if (!live->SubmitFrame(scene.camera,{},false)) return 222;
+            const U slot=frame%ISharedFilm::Slots;
+            consumer.Begin();
+            const VkBufferCopy copy{target.stride*slot,0,bytes};
+            consumer.vkCmdCopyBuffer(consumer.cmd,target.film,download.handle,1,&copy);
+            consumer.Barrier(VK_PIPELINE_STAGE_TRANSFER_BIT,VK_ACCESS_TRANSFER_WRITE_BIT,VK_PIPELINE_STAGE_HOST_BIT,VK_ACCESS_HOST_READ_BIT);
+            Check(consumer.vkEndCommandBuffer(consumer.cmd));
+            VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+            const VkPipelineStageFlags stage=VK_PIPELINE_STAGE_TRANSFER_BIT;
+            submit.waitSemaphoreCount=1; submit.pWaitSemaphores=&target.signals[slot]; submit.pWaitDstStageMask=&stage;
+            submit.commandBufferCount=1; submit.pCommandBuffers=&consumer.cmd;
+            Check(consumer.vkQueueSubmit(consumer.queue,1,&submit,VK_NULL_HANDLE));
+            Check(consumer.vkQueueWaitIdle(consumer.queue));
+            const uint8_t* hostPixels=nullptr;
+            if (!live->FinishFrame(hostPixels) || hostPixels || live->Stats().frame!=frame+1) return 223;
+            const auto* pixels=static_cast<const uint8_t*>(download.mapped);
+            const size_t centre=4*(size_t(settings.height/2)*settings.width+settings.width/8);
+            if (pixels[centre+3]!=255 || pixels[centre]<160) return 224;
+        }
+        return 0;
+    }
+    catch (...) { return 225; }
+}
+#endif
+
+#ifdef CRY_PATH_TRACING_VULKAN_COMPUTE
+std::unique_ptr<IRealtimePathTracer> LivePathFactory::CreateSoftware()
+{
+    if (!m_instance) m_instance=std::make_shared<VulkanInstance>();
+    return std::make_unique<VulkanSoftwareLive>(m_instance);
+}
+
+std::unique_ptr<IRealtimePathTracer> CreateVulkanComputeRealtimePathTracer()
+{
+    return LivePathFactory{}.CreateSoftware();
+}
+
+bool SupportsVulkanCompute()
+{
+    Gpu gpu;
+    VulkanStats stats;
+    bool unused=false;
+    return gpu.Select(nullptr,stats,false,false,nullptr,&unused,true);
+}
+#endif
 
 bool RenderVulkan(const Scene& scene, const Settings& s, const std::atomic<bool>& stop,
                   std::atomic<Device>& device, const std::function<void(Image&&)>& publish,

@@ -18,7 +18,11 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <map>
-#if CRY_PLATFORM_WINDOWS && defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS && (CRY_RENDERER_DIRECT3D == 110 || CRY_RENDERER_DIRECT3D == 120 || CRY_RENDERER_VULKAN >= 11)) || \
+    (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN >= 11)
+#define CRY_LIVE_DESKTOP 1
+#endif
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN >= 11
 #define CRY_LIVE_SHARED_FILM 1
 #include "SharedPathFilm.inl"
 #endif
@@ -49,7 +53,7 @@ std::atomic<uint32> levelRevision{0};
 
 void CPathTracingStage::RegisterCVars()
 {
-#if CRY_PLATFORM_WINDOWS && (CRY_RENDERER_VULKAN >= 11 || CRY_RENDERER_DIRECT3D == 110)
+#if CRY_LIVE_DESKTOP
     REGISTER_CVAR3("r_PathTracingNeighborhood", ptNeighborhood, 32, VF_NULL, "Live capture radius in metres. 0 uses primary visibility only.");
     REGISTER_CVAR3("r_PathTracingRasterDepth", ptRasterDepth, 1, VF_NULL, "Preserve raster depth feedback during shared live tracing.");
     REGISTER_CVAR3("r_PathTracingEarly", ptEarly, 1, VF_NULL, "Overlap ready live frames with render object compilation.");
@@ -57,7 +61,7 @@ void CPathTracingStage::RegisterCVars()
     REGISTER_CVAR3("r_PathTracingComputeShare", ptComputeShare, 1, VF_NULL, "Pass the live D3D11 film between devices without reading pixels back to the CPU.");
 #endif
 #endif
-    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 hardware / GPU compute / CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query, 6 require GPU software tracing (SM5), 7 live D3D11 Compute.");
+    REGISTER_CVAR3("r_PathTracing", ptMode, 0, VF_NULL, "Path tracing: 0 raster, 1 hardware / GPU compute / CPU, 2 CPU, 3 require DXR 1.1, 4 require Vulkan still, 5 live Vulkan Ray Query, 6 require GPU software still (SM5), 7 live GPU software traversal, 8 live DXR 1.1.");
     REGISTER_CVAR3("r_PathTracingHybrid", ptHybrid, 1, VF_NULL, "Composite the live HDR film before raster-only forward objects, effects and post processing.");
     REGISTER_CVAR3("r_PathTracingDynamic", ptDynamic, 0, VF_NULL, "Scale live tracing against completed GPU timestamps.");
     REGISTER_CVAR3("r_PathTracingTargetFPS", ptTargetFPS, 60, VF_NULL, "GPU budget in frames per second (15-240).");
@@ -68,9 +72,9 @@ void CPathTracingStage::RegisterCVars()
     REGISTER_CVAR3("r_PathTracingLiveSamples", ptLiveSamples, 1, VF_NULL, "Fresh samples per live frame (1-4).");
     REGISTER_CVAR3("r_PathTracingEnvSamples", ptEnvSamples, 0, VF_RENDERER_CVAR, "Live samples per pixel from the environment preset. 0 inherits r_PathTracingLiveSamples.");
     REGISTER_CVAR3("r_PathTracingEnvReuse", ptEnvReuse, 1, VF_RENDERER_CVAR, "Allow ReSTIR GI in this environment. r_PathTracingReSTIRGI 0 always disables reuse.");
-    REGISTER_CVAR3("r_PathTracingDenoise", ptDenoise, 1, VF_NULL, "Live Vulkan temporal reprojection and edge-aware spatial filter.");
+    REGISTER_CVAR3("r_PathTracingDenoise", ptDenoise, 1, VF_NULL, "Live temporal reprojection and edge-aware spatial filter.");
     REGISTER_CVAR3("r_PathTracingDenoiser", ptDenoiser, 0, VF_NULL, "Live Vulkan only: 0 built-in, 1 NVIDIA NRD REBLUR, 2 NVIDIA NRD RELAX. Requires r_PathTracingDenoise.");
-    REGISTER_CVAR3("r_PathTracingReSTIRGI", ptRestirGI, 1, VF_NULL, "Resample indirect paths in live Vulkan. 0 disables temporal and spatial GI reuse.");
+    REGISTER_CVAR3("r_PathTracingReSTIRGI", ptRestirGI, 1, VF_NULL, "Resample indirect paths during live tracing. 0 disables temporal and spatial GI reuse.");
     REGISTER_CVAR3("r_PathTracingLiveStats", ptStats, 0, VF_NULL, "Live frame logging interval (0 off). GPU ms: AS, rays, resolve and copy.");
 #ifdef CRY_LIVE_SHARED_FILM
     REGISTER_CVAR3("r_PathTracingReuseDevice", ptReuseDevice, 1, VF_NULL, "Use a reserved Vulkan compute queue if available. Set before capture or refresh to change.");
@@ -108,8 +112,9 @@ CryPathTracing::PreviewStatus CPathTracingStage::QueryPreview()
     PreviewStatus status = previewStatus;
     status.modes = BIT(1) | BIT(2);
     if (support.compute) status.modes |= BIT(6);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
-    if (support.compute) status.modes |= BIT(7);
+#if CRY_LIVE_DESKTOP
+    if (support.compute || support.vulkanCompute || support.d3d12Compute) status.modes |= BIT(7);
+    if (support.dxr) status.modes |= BIT(8);
 #endif
     if (support.dxr) status.modes |= BIT(3);
     if (support.vulkan) status.modes |= BIT(4) | BIT(5);
@@ -462,7 +467,7 @@ void CPathTracingStage::Report(CryPathTracing::PreviewPhase phase, uint32 comple
 {
     using namespace CryPathTracing;
     if (!gEnv->IsEditor()) return;
-    const uint32 device = (m_mode==5 || m_mode==7) ? m_mode : m_device==Device::Compute ? 6 : m_device==Device::CPU ? 2 :
+    const uint32 device = (m_mode==5 || m_mode==7 || m_mode==8) ? m_mode : m_device==Device::Compute ? 6 : m_device==Device::CPU ? 2 :
                           m_device==Device::DXR ? 3 : m_device==Device::Vulkan ? 4 : 0;
     if (phase==m_status.phase && device==m_status.device && completed==m_status.completed &&
         m_status.width==m_width && m_status.height==m_height && m_status.target==m_samples &&
@@ -1636,7 +1641,7 @@ struct SLivePathBuild
 
     bool Launch(bool (SLivePathBuild::*fn)())
     {
-#if defined(CRY_LIVE_SHARED_FILM) || (CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110)
+#if CRY_LIVE_DESKTOP
         try
         {
             task = std::async(std::launch::async,fn,this);
@@ -1742,8 +1747,8 @@ bool CPathTracingStage::CanSubmitShared() const
 
 bool CPathTracingStage::WantsHybrid(const CRenderView& view) const
 {
-#if CRY_PLATFORM_WINDOWS && (CRY_RENDERER_VULKAN >= 11 || CRY_RENDERER_DIRECT3D == 110)
-    return ptHybrid && (ptMode==5 || ptMode==7) && view.GetType()==IRenderView::eViewType_Default &&
+#if CRY_LIVE_DESKTOP
+    return ptHybrid && (ptMode==5 || ptMode==7 || ptMode==8) && view.GetType()==IRenderView::eViewType_Default &&
         view.GetRenderOutput() && !view.IsRecursive() &&
         !(view.GetShaderRenderingFlags() & (SHDF_SECONDARY_VIEWPORT | SHDF_CUBEMAPGEN | SHDF_FORWARD_MINIMAL)) &&
         !gcpRendD3D->GetS3DRend().IsStereoEnabled();
@@ -1798,7 +1803,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
 {
     using namespace CryPathTracing;
     if (submitOnly && !m_hybridSubmitting && (ptMode!=5 || !m_live)) return nullptr;
-    if (ptMode <= 0 || ptMode > 7)
+    if (ptMode <= 0 || ptMode > 8)
     {
         if (m_mode)
         {
@@ -1819,13 +1824,13 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     const Matrix34& tm = cam.GetMatrix();
     const uint32 width = clamp_tpl(ptWidth > 0 ? ptWidth : int(size.x), 64, 4096);
     const uint32 height = clamp_tpl(uint32((uint64(width)*size.y + size.x/2)/size.x), 1u, 4096u);
-    if (ptMode==7)
+    if (ptMode==7 || ptMode==8)
     {
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
+#if CRY_LIVE_DESKTOP
         return ExecuteLive(view,cam,width,height,submitOnly);
 #else
-        if (m_mode!=7) CryLogAlways("[PathTracingLive] Software real-time tracing requires Win64 D3D11. Retaining raster.");
-        m_mode = 7;
+        if (m_mode!=ptMode) CryLogAlways("[PathTracingLive] Requested live backend unavailable. Retaining raster.");
+        m_mode = ptMode;
         if (m_tracer || m_live || m_build) Retire();
         Report(PreviewPhase::Failed);
         return nullptr;
@@ -2109,14 +2114,49 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             // Do not require a stationary view. Allow render items to populate at level start.
             if (!m_live && ++m_stationary<9) return false;
             live = std::make_shared<SLivePathState>();
+            if (ptMode==7)
+            {
+                const auto& support=TracingDevices();
+#if CRY_RENDERER_VULKAN >= 11
+                if (support.vulkanCompute)
+                {
+                    live->session=m_liveFactory.CreateSoftware();
+                    live->geometry.dynamicLights=bool(live->session);
+                }
+#endif
+#if CRY_RENDERER_DIRECT3D == 120
+                if (support.d3d12Compute)
+                {
+                    live->session=CreateD3D12ComputeRealtimePathTracer();
+                    live->geometry.dynamicLights=bool(live->session);
+                }
+#endif
+                if (!live->session && support.compute) live->session=CreateComputeRealtimePathTracer();
+                if (!live->session && support.d3d12Compute)
+                {
+                    live->session=CreateD3D12ComputeRealtimePathTracer();
+                    live->geometry.dynamicLights=bool(live->session);
+                }
+                if (!live->session && support.vulkanCompute)
+                {
+                    live->session=CreateVulkanComputeRealtimePathTracer();
+                    live->geometry.dynamicLights=bool(live->session);
+                }
+            }
+            else if (ptMode==8)
+            {
+                live->session=CreateDxrRealtimePathTracer();
+                live->geometry.dynamicLights=true;
+            }
+            else
+            {
 #if defined(CRY_RENDERER_VULKAN) && CRY_RENDERER_VULKAN
-            live->session = m_liveFactory.Create();
+                live->session = m_liveFactory.Create();
 #else
-            live->session = CreateRealtimePathTracer();
+                live->session = CreateRealtimePathTracer();
 #endif
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
-            if (ptMode==7) live->session = CreateComputeRealtimePathTracer();
-#endif
+                live->geometry.dynamicLights=true;
+            }
             live->radius = radius;
             live->origin = cam.GetPosition();
             live->direction = m.GetColumn1();
@@ -2129,7 +2169,6 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             live->geometry.restirGI = reuseGI;
             live->geometry.linearFilm = hdr;
             live->geometry.rigidInstances = ptMode==5;
-            live->geometry.dynamicLights = ptMode==5;
             if (ptMode==5 && ptDenoise)
                 live->geometry.prewarm = ptDenoiser==2 ? LiveDenoiser::Relax : LiveDenoiser::Reblur;
             ISharedFilm* output = nullptr;

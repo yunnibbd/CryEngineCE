@@ -1100,8 +1100,22 @@ if (RENDERER_VULKAN)
 		target_link_libraries(${THIS_PROJECT} PRIVATE ${LIBVULKAN})
 	elseif(LINUX)
 		target_compile_definitions(${THIS_PROJECT} PRIVATE -DCRY_RENDERER_VULKAN=11 -DDO_RENDERSTATS -D_RENDERER -DSPIRV_CROSS_EXCEPTIONS_TO_ASSERTIONS -DTEMPORARY_RENDERER_EXPORTS)
-		find_library(LIBVULKAN NAMES vulkan libvulkan.so.1 PATHS "${SDK_DIR}/VulkanSDK/x86_64/lib")
-		target_include_directories(${THIS_PROJECT} PRIVATE "${SDK_DIR}/VulkanSDK/x86_64/include")
+		find_library(LIBVULKAN NAMES vulkan libvulkan.so.1 HINTS "${SDK_DIR}/VulkanSDK/x86_64/lib" "$ENV{VULKAN_SDK}/lib")
+		find_path(CRY_LINUX_VULKAN_INCLUDE_DIR vulkan/vulkan.h
+			HINTS "${SDK_DIR}/VulkanSDK/x86_64/include" "${SDK_DIR}/VulkanSDK/Include" "$ENV{VULKAN_SDK}/include" REQUIRED)
+		target_include_directories(${THIS_PROJECT} PRIVATE "${CRY_LINUX_VULKAN_INCLUDE_DIR}")
+		if(TARGET CryRenderPathTracing)
+			# This unit catches failures from asynchronous captures and GPU setup.
+			set_source_files_properties(GraphicsPipeline/PathTracingStage.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
+		endif()
+		if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+			target_compile_options(${THIS_PROJECT} PRIVATE
+				-Wno-unused-but-set-variable -Wno-unqualified-std-cast-call
+				-Wno-bitwise-instead-of-logical -Wno-ordered-compare-function-pointers
+				-Wno-inconsistent-missing-override -Wno-int-in-bool-context)
+			# Older bundled SPIRV-Cross predates this Clang diagnostic.
+			target_compile_options(spirv-cross PRIVATE -Wno-unqualified-std-cast-call)
+		endif()
 		target_link_libraries(${THIS_PROJECT} PRIVATE SDL2)
 		target_link_libraries(${THIS_PROJECT} PRIVATE ${LIBVULKAN})
 	endif()

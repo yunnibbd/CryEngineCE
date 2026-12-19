@@ -175,6 +175,11 @@ public:
 	}
 
 	bool m_bDisabled = false;
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110
+	// Computed from the uploaded shader's complete resource reflection. Kept
+	// with the shared shader handle so cached combinations retain the result.
+	bool m_usesMaterialResources = true;
+#endif
 };
 
 struct SD3DShaderHandle

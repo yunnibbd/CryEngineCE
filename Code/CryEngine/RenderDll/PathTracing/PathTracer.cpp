@@ -941,7 +941,7 @@ struct Renderer final : IPathTracer
 };
 } // namespace
 
-#ifdef CRY_PATH_TRACING_COMPUTE
+#if defined(CRY_PATH_TRACING_COMPUTE) || defined(CRY_PATH_TRACING_VULKAN_COMPUTE)
 // Partition SAH in the initial world pose. Multiple identical meshes in a
 // rigid batch overlap exactly in bind space even when placed metres apart.
 // Using bind coordinates would produce leaves spanning the entire scene
@@ -1099,16 +1099,27 @@ bool BuildLiveTree(const Scene& scene, const LiveGeometry& geometry, LiveTree& o
     }
     return true;
 }
-#else
+#endif
+#ifndef CRY_PATH_TRACING_COMPUTE
 std::unique_ptr<IRealtimePathTracer> CreateComputeRealtimePathTracer() { return {}; }
 #endif
 
 #ifndef CRY_PATH_TRACING_VULKAN
-#ifdef _WIN64
+#if defined(_WIN64) || (defined(__linux__) && !defined(__ANDROID__))
 void* LivePathFactory::TryCreateDevice(void*, void*, const void*, const void*, uint32_t&) { return nullptr; }
 #endif
 std::unique_ptr<IRealtimePathTracer> LivePathFactory::Create() { return {}; }
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer() { return {}; }
+#endif
+#ifndef CRY_PATH_TRACING_VULKAN_COMPUTE
+std::unique_ptr<IRealtimePathTracer> LivePathFactory::CreateSoftware() { return {}; }
+std::unique_ptr<IRealtimePathTracer> CreateVulkanComputeRealtimePathTracer() { return {}; }
+#endif
+#ifndef CRY_PATH_TRACING_DXR
+std::unique_ptr<IRealtimePathTracer> CreateDxrRealtimePathTracer() { return {}; }
+#endif
+#ifndef CRY_PATH_TRACING_D3D12_COMPUTE
+std::unique_ptr<IRealtimePathTracer> CreateD3D12ComputeRealtimePathTracer() { return {}; }
 #endif
 DeviceSupport ProbePathTracingDevices()
 {
@@ -1119,8 +1130,14 @@ DeviceSupport ProbePathTracingDevices()
 #ifdef CRY_PATH_TRACING_DXR
     try { devices.dxr = SupportsDXR(); } catch (...) {}
 #endif
+#ifdef CRY_PATH_TRACING_D3D12_COMPUTE
+    try { devices.d3d12Compute = SupportsD3D12Compute(); } catch (...) {}
+#endif
 #ifdef CRY_PATH_TRACING_VULKAN
     try { devices.vulkan = SupportsRayQuery(devices.nrd); } catch (...) {}
+#endif
+#ifdef CRY_PATH_TRACING_VULKAN_COMPUTE
+    try { devices.vulkanCompute = SupportsVulkanCompute(); } catch (...) {}
 #endif
     return devices;
 }

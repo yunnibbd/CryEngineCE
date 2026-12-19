@@ -186,7 +186,7 @@ class LiveSession final : public IRealtimePathTracer
 
     void Output(Size bytes)
     {
-#ifdef _WIN64
+#if defined(_WIN64) || (defined(__linux__) && !defined(__ANDROID__))
         if (gpu.borrowed)
         {
             filmStride = (bytes+255) & ~Size(255);

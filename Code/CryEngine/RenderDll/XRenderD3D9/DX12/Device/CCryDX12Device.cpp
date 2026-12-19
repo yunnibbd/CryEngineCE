@@ -57,7 +57,7 @@ CCryDX12Device::CCryDX12Device(NCryDX12::CDevice* device)
 		const UINT visMask = m_visMask = allMask;
 		const UINT shrMask = m_shrMask = 1U;
 
-		m_pMainContext = CCryDX12DeviceContext::Create(this, allMask, false);
+		m_pMainContext.Assign_NoAddRef(CCryDX12DeviceContext::Create(this, allMask, false));
 
 		//		m_pNodeContexts.reserve(numNodes);
 		//		for (UINT c = 0, n = numNodes; c < n; ++c)
@@ -72,10 +72,16 @@ CCryDX12Device::CCryDX12Device(NCryDX12::CDevice* device)
 		const UINT visMask = m_visMask = 1U;
 		const UINT shrMask = m_shrMask = 1U;
 
-		m_pMainContext = CCryDX12DeviceContext::Create(this, allMask, false);
+		m_pMainContext.Assign_NoAddRef(CCryDX12DeviceContext::Create(this, allMask, false));
 	}
 	//report the node count used
 	gRenDev->m_adapterInfo.nNodeCount = m_numNodes;
+}
+
+void CCryDX12Device::ReleaseContexts()
+{
+	m_pNodeContexts.clear();
+	m_pMainContext = nullptr;
 }
 
 #pragma region /* ID3D11Device implementation */

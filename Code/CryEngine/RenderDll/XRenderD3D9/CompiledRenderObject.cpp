@@ -28,7 +28,7 @@ CRenderObjectsPools::~CRenderObjectsPools()
 //////////////////////////////////////////////////////////////////////////
 CConstantBufferPtr CRenderObjectsPools::AllocatePerDrawConstantBuffer()
 {
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	const int frame = gcpRendD3D->GetRenderFrameID();
 	if (m_lastSharedConstantBufferRecycleFrame != frame)
 	{
@@ -74,7 +74,7 @@ void CRenderObjectsPools::FreePerDrawConstantBuffer(CConstantBufferPtr&& buffer)
 {
 	if (buffer && !buffer->IsNullBuffer())
 	{
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		// A temporary object in another view can still hold this immutable
 		// draw buffer. Recycle it once all drawing references are released.
 		if (buffer->m_nRefCount != 1)
@@ -164,7 +164,7 @@ bool CCompiledRenderObject::CheckDynamicInstancing(const SGraphicsPipelinePassCo
 // allocate and fill buffer
 void CCompiledRenderObject::UpdatePerDrawCB(void* pData, size_t size)
 {
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	// A temporary object that is recompiled must not overwrite constants
 	// already referenced by a different render item in this traversal.
 	if (m_pRO && !m_pRO->m_bPermanent && m_perDrawCB &&
@@ -197,8 +197,8 @@ void CCompiledRenderObject::CompilePerDrawCB(CRenderObject* pRenderObject, const
 {
 	const CCompiledRenderObject* pRootCompiled = pRenderObject->m_pCompiledObject;
 	if (pRootCompiled && pRootCompiled != this && pRootCompiled->m_perDrawCB
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-		&& (pRenderObject->m_bPermanent || !CVulkanRenderCompilationScope::IsReuseEnabled())
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+		&& (pRenderObject->m_bPermanent || !CRenderCompilationScope::IsReuseEnabled())
 #endif
 		)
 	{
@@ -349,11 +349,11 @@ void CCompiledRenderObject::CompilePerDrawCB(CRenderObject* pRenderObject, const
 		cb->CD_CustomData1 = silhouetteColor;
 		cb->CD_CustomData2.x = alias_cast<float>(pRenderObject->m_editorSelectionID);
 
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		// Only new temporary objects can share these byte-identical constants.
 		// The owning render view keeps each buffer immutable until submission.
 		CConstantBufferPtr* cached = !pRenderObject->m_bPermanent && !m_perDrawCB
-			? CVulkanRenderCompilationScope::FindConstants(cb, sizeof(HLSL_PerDrawConstantBuffer_Skin)) : nullptr;
+			? CRenderCompilationScope::FindConstants(cb, sizeof(HLSL_PerDrawConstantBuffer_Skin)) : nullptr;
 		if (cached && *cached)
 		{
 			m_perDrawCB = *cached;
@@ -450,34 +450,34 @@ void CCompiledRenderObject::CompilePerInstanceCB(CRenderObject* pRenderObject, b
 }
 
 //////////////////////////////////////////////////////////////////////////
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-thread_local CVulkanRenderCompilationScope* CVulkanRenderCompilationScope::s_current = nullptr;
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+thread_local CRenderCompilationScope* CRenderCompilationScope::s_current = nullptr;
 
-CVulkanRenderCompilationScope::CVulkanRenderCompilationScope(bool shadow)
+CRenderCompilationScope::CRenderCompilationScope(bool shadow)
 	: m_previous(s_current)
-	, m_reuseEnabled(CRendererCVars::CV_r_VkReuseRenderData != 0)
+	, m_reuseEnabled(CRendererCVars::CV_r_ReuseRenderData != 0)
 {
 	if (!shadow || !s_current)
 		s_current = this;
 }
 
-CVulkanRenderCompilationScope::~CVulkanRenderCompilationScope()
+CRenderCompilationScope::~CRenderCompilationScope()
 {
 	if (s_current == this && CRendererCVars::CV_r_profiler == 3 && (gcpRendD3D->GetRenderFrameID() % 120) == 0)
 	{
-		CryLogAlways("[VulkanCompile] frame %d reuse %d geometry %u/%u constants %u/%u skin bindings %u/%u shadow-only PSOs %u",
+		CryLogAlways("[RenderCompile] frame %d reuse %d geometry %u/%u constants %u/%u skin bindings %u/%u shadow-only PSOs %u",
 			gcpRendD3D->GetRenderFrameID(), int(m_reuseEnabled), m_geometryHits, m_geometryRequests,
 			m_constantHits, m_constantRequests, m_skinHits, m_skinRequests, m_shadowPipelines);
 	}
 	s_current = m_previous;
 }
 
-bool CVulkanRenderCompilationScope::IsReuseEnabled()
+bool CRenderCompilationScope::IsReuseEnabled()
 {
 	return s_current && s_current->m_reuseEnabled;
 }
 
-CVulkanRenderCompilationScope::SGeometry* CVulkanRenderCompilationScope::FindGeometry(CRenderElement& element, uint32 remapGUID)
+CRenderCompilationScope::SGeometry* CRenderCompilationScope::FindGeometry(CRenderElement& element, uint32 remapGUID)
 {
 	if (!IsReuseEnabled())
 		return nullptr;
@@ -512,7 +512,7 @@ CVulkanRenderCompilationScope::SGeometry* CVulkanRenderCompilationScope::FindGeo
 	return &geometry;
 }
 
-CConstantBufferPtr* CVulkanRenderCompilationScope::FindConstants(const void* data, size_t size)
+CConstantBufferPtr* CRenderCompilationScope::FindConstants(const void* data, size_t size)
 {
 	if (!IsReuseEnabled())
 		return nullptr;
@@ -534,15 +534,15 @@ CConstantBufferPtr* CVulkanRenderCompilationScope::FindConstants(const void* dat
 	return &s_current->m_constants.emplace(hash, std::move(entry))->second.buffer;
 }
 
-void CVulkanRenderCompilationScope::RecordShadowPipeline()
+void CRenderCompilationScope::RecordShadowPipeline()
 {
 	if (s_current)
 		++s_current->m_shadowPipelines;
 }
 
-CDeviceResourceSetPtr* CVulkanRenderCompilationScope::FindSkinningBinding(const SSkinningData& skin, CGpuBuffer* weights)
+CDeviceResourceSetPtr* CRenderCompilationScope::FindSkinningBinding(const SSkinningData& skin, CGpuBuffer* weights)
 {
-	if (!s_current)
+	if (!IsReuseEnabled())
 		return nullptr;
 	if (skin.nHWSkinningFlags & eHWS_DC_deformation_Skinning)
 	{
@@ -600,11 +600,11 @@ void CCompiledRenderObject::CompilePerDrawExtraResources(CRenderObject* pRenderO
 		return;
 	}
 
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	CDeviceResourceSetPtr* cached = nullptr;
 	if (!pRenderObject->m_bPermanent && !m_bHasTessellation)
 	{
-		cached = CVulkanRenderCompilationScope::FindSkinningBinding(*pRenderObject->m_data.m_pSkinningData, m_pExtraSkinWeights);
+		cached = CRenderCompilationScope::FindSkinningBinding(*pRenderObject->m_data.m_pSkinningData, m_pExtraSkinWeights);
 		if (cached && *cached)
 		{
 			m_perDrawExtraResources = *cached;
@@ -650,7 +650,7 @@ void CCompiledRenderObject::CompilePerDrawExtraResources(CRenderObject* pRenderO
 
 	m_perDrawExtraResources = GetDeviceObjectFactory().CreateResourceSet(CDeviceResourceSet::EFlags_ForceSetAllState);
 	m_perDrawExtraResources->Update(perInstanceExtraResources);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	if (cached && m_perDrawExtraResources->IsValid())
 		*cached = m_perDrawExtraResources;
 #endif
@@ -769,8 +769,8 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 	}
 
 	CRenderElement::SGeometryInfo geomInfo;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-	CVulkanRenderCompilationScope::SGeometry* sharedGeometry = nullptr;
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+	CRenderCompilationScope::SGeometry* sharedGeometry = nullptr;
 #endif
 
 	if (!bInstanceDataUpdateOnly) // first update only: needed for per instance buffers
@@ -778,11 +778,11 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 		const bool bSupportTessellation = (objFlags & FOB_ALLOW_TESSELLATION) && SDeviceObjectHelpers::CheckTessellationSupport(m_shaderItem);
 		geomInfo.bonesRemapGUID = (pRenderObject->m_data.m_pSkinningData) ? pRenderObject->m_data.m_pSkinningData->remapGUID : 0;
 		bool geometryReady;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		if (!pRenderObject->m_bPermanent && reType == eDATA_Mesh && (objFlags & FOB_SKINNED) &&
 			pRenderObject->m_data.m_pSkinningData && !bSupportTessellation)
 		{
-			sharedGeometry = CVulkanRenderCompilationScope::FindGeometry(*m_pRenderElement, geomInfo.bonesRemapGUID);
+			sharedGeometry = CRenderCompilationScope::FindGeometry(*m_pRenderElement, geomInfo.bonesRemapGUID);
 		}
 		if (sharedGeometry && sharedGeometry->valid)
 		{
@@ -795,7 +795,7 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 #endif
 		{
 			geometryReady = m_pRenderElement->GetGeometryInfo(geomInfo, bSupportTessellation);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 			if (geometryReady && sharedGeometry && geomInfo.nNumVertexStreams > 0)
 			{
 				sharedGeometry->info = geomInfo;
@@ -807,7 +807,7 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 		}
 		if (!geometryReady)
 		{
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 			if (sharedGeometry)
 				sharedGeometry->valid = false;
 #endif
@@ -871,7 +871,7 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 	// Fill stream pointers.
 	if (compilationOptions & eObjCompilationOption_InputStreams)
 	{
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		if (sharedGeometry && sharedGeometry->valid && sharedGeometry->indexStream && sharedGeometry->vertexStreams)
 		{
 			m_indexStreamSet = sharedGeometry->indexStream;
@@ -882,7 +882,7 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 		{
 			m_indexStreamSet = GetDeviceObjectFactory().CreateIndexStreamSet(&geomInfo.indexStream);
 			m_vertexStreamSet = GetDeviceObjectFactory().CreateVertexStreamSet(geomInfo.nNumVertexStreams, &geomInfo.vertexStreams[0]);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 			if (sharedGeometry && sharedGeometry->valid)
 			{
 				sharedGeometry->indexStream = m_indexStreamSet;
@@ -941,15 +941,15 @@ bool CCompiledRenderObject::Compile(EObjectCompilationOptions compilationOptions
 		}
 
 		bool fullyCompiled;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-		if (CVulkanRenderCompilationScope::IsReuseEnabled() && !pRenderObject->m_bPermanent &&
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+		if (CRenderCompilationScope::IsReuseEnabled() && !pRenderObject->m_bPermanent &&
 			reType == eDATA_Mesh && pRenderView->IsShadowGenView())
 		{
 			// The temporary render item belongs to a shadow view and cannot
 			// be submitted to the GBuffer, forward or debug render lists.
 			psoDescription.technique = TTYPE_SHADOWGEN;
 			fullyCompiled = pRenderView->GetGraphicsPipeline()->GetStage<CShadowMapStage>()->CreatePipelineStates(m_pso, psoDescription, pResources->m_pipelineStateCache.get());
-			CVulkanRenderCompilationScope::RecordShadowPipeline();
+			CRenderCompilationScope::RecordShadowPipeline();
 		}
 		else
 #endif
@@ -1054,13 +1054,13 @@ void CCompiledRenderObject::DrawToCommandList(const SGraphicsPipelinePassContext
 	// Set states
 	commandInterface.SetPipelineState(pPso);
 	commandInterface.SetStencilRef(m_StencilRef);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	// A directional depth shader without material declarations cannot read
 	// this set. Leave an already valid binding in place for that draw. Layout
 	// transitions and material-dependent shaders still bind as usual.
-	if (!(CRendererCVars::CV_r_VkReuseShadowBindings && passContext.stageID == eStage_ShadowMap &&
-		CShadowMapStage::IsDirectionalDepthPass(passContext.passID) && !pPso->UsesMaterialDescriptorSet() &&
-		commandInterface.HasValidResourceSet(EResourceLayoutSlot_PerMaterialRS)))
+	if (!(CRendererCVars::CV_r_ReuseShadowBindings && passContext.stageID == eStage_ShadowMap &&
+		CShadowMapStage::IsDirectionalDepthPass(passContext.passID) && !pPso->UsesMaterialResources() &&
+		commandInterface.ReuseUnusedResourceSet(EResourceLayoutSlot_PerMaterialRS)))
 #endif
 	commandInterface.SetResources(EResourceLayoutSlot_PerMaterialRS, m_materialResourceSet.get());
 	commandInterface.SetResources(EResourceLayoutSlot_PerDrawExtraRS, m_perDrawExtraResources.get());

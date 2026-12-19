@@ -2878,7 +2878,9 @@ bool CShaderManBin::ParseBinFX_Technique_Pass_GenerateShaderData(CParserBin& Par
 		else if (eSHClass == eHWSC_Pixel)
 			std::sort(ParamsData.begin(), ParamsData.end(), CompareVars<1>);
 		else
+		{
 			std::sort(ParamsData.begin(), ParamsData.end(), CompareVars<2>);
+		}
 
 			// First we need to declare semantic variables (in CB scopes in case of DX11)
 			for (i = 0; i < ParamsData.size(); i++)

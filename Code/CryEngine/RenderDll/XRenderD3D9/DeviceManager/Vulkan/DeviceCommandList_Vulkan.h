@@ -33,7 +33,7 @@ struct SPendingBindings
 		dynamicOffsetMask = 0;
 	}
 
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	// Vulkan descriptor bindings remain valid for subsequent graphics draws
 	// on this command buffer, provided the pipeline layout is unchanged.
 	uint32 appliedMask = 0;
@@ -81,7 +81,7 @@ struct SPendingBindings
 	void Reset()
 	{
 		ClearPending();
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		ForgetApplied();
 #endif
 	}
@@ -98,7 +98,7 @@ struct SPendingBindings
 			dynamicOffsetMask |= (1u << bindSlot);
 			dynamicOffsets[bindSlot] = *pDynamicOffset;
 		}
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 		else
 			dynamicOffsetMask &= ~(1u << bindSlot);
 #endif

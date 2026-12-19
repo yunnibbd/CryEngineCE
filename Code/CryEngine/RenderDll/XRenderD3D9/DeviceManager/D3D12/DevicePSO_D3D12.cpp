@@ -42,6 +42,10 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_DX12::Init(const CDeviceGraph
 	if (validShaderStages == EShaderStage_None)
 		return CDeviceGraphicsPSO::EInitResult::Failure;
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DESKTOP_SCENE_REUSE
+	m_usesMaterialResources = SDeviceObjectHelpers::UsesMaterialResources(hwShaders);
+#endif
+
 	// validate shaders first
 	for (EHWShaderClass shaderClass = eHWSC_Vertex; shaderClass < eHWSC_NumGfx; shaderClass = EHWShaderClass(shaderClass + 1))
 	{

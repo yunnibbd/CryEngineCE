@@ -2562,6 +2562,45 @@ byte* CHWShader::mfIgnoreBindsFromCache(int nParams, byte* pP)
 	return pP;
 }
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110
+namespace
+{
+bool ShaderUsesMaterialResources(const byte* code, uint32 size)
+{
+	void* raw = nullptr;
+	const HRESULT hr = D3DReflection(code, size, IID_D3DShaderReflection, &raw);
+	if (FAILED(hr) || !raw)
+		return true;
+	auto* reflection = static_cast<D3DShaderReflection*>(raw);
+	D3D_SHADER_DESC desc{};
+	bool usesMaterial = FAILED(reflection->GetDesc(&desc));
+	for (uint32 i = 0; !usesMaterial && i < desc.BoundResources; ++i)
+	{
+		D3D_SHADER_INPUT_BIND_DESC binding{};
+		if (FAILED(reflection->GetResourceBindingDesc(i, &binding)))
+		{
+			usesMaterial = true;
+			break;
+		}
+		if (binding.Type == D3D10_SIT_CBUFFER)
+		{
+			const uint32 slot = eConstantBufferShaderSlot_PerMaterial;
+			usesMaterial = binding.BindPoint <= slot &&
+				(!binding.BindCount || slot - binding.BindPoint < binding.BindCount);
+		}
+		else if (binding.Type != D3D10_SIT_SAMPLER)
+		{
+			// The default scene material layout reserves the texture slots below
+			// EFTT_MAX. Treat even buffers/UAVs in that range conservatively.
+			usesMaterial = binding.BindPoint < EFTT_MAX;
+		}
+	}
+	reflection->Release();
+	return usesMaterial;
+}
+}
+#endif
+
 bool CHWShader_D3D::mfUploadHW(SHWSInstance* pInst, const byte* pBuf, uint32 nSize, CShader* pSH, uint32 nFlags)
 {
 #if defined(CRY_RENDERER_WEBGPU)
@@ -2621,7 +2660,13 @@ bool CHWShader_D3D::mfUploadHW(SHWSInstance* pInst, const byte* pBuf, uint32 nSi
 			assert(0);
 
 		if (handle && hr == S_OK)
+		{
 			pInst->m_Handle = SD3DShaderHandle(handle, m_eSHClass, nSize);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110
+			if (m_eSHClass != eHWSC_Compute)
+				pInst->m_Handle.m_pShader->m_usesMaterialResources = ShaderUsesMaterialResources(pBuf, nSize);
+#endif
+		}
 	}
 
 	CRY_ASSERT(pInst->m_Handle.m_pShader && pInst->m_Handle.m_pShader->GetHandle(), "Shader creation failed");

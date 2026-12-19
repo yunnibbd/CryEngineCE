@@ -100,6 +100,8 @@ class CProbeBench final:public Cry::IEnginePlugin,public ISystemEventListener,pu
     double clockms()const{LARGE_INTEGER x; QueryPerformanceCounter(&x);return x.QuadPart*1000./freq;}
     static int read(const char* key){auto* v=gEnv->pConsole->GetCVar(key);return v?v->GetIVal():-10;}
     static void set(const char* key,int x){if(auto* v=gEnv->pConsole->GetCVar(key)){if(v->GetType()==ECVarType::Float)v->Set(float(x));else v->Set(x); }}
+    static const char* renderReuseCVar(){return gEnv->pConsole->GetCVar("r_ReuseRenderData")?"r_ReuseRenderData":"r_VkReuseRenderData";}
+    static const char* shadowReuseCVar(){return gEnv->pConsole->GetCVar("r_ReuseShadowBindings")?"r_ReuseShadowBindings":"r_VkReuseShadowBindings";}
     void mark(const char* label){
         fprintf(log,"event,%.4f,%s,%d,%d,%d,%d\n",clockms()-initial,label,phase,run,frames,read("r_PathTracing"));
         fflush(log);
@@ -693,12 +695,12 @@ public:
     bool characterPairedComparison() const
     {
         const int mode=num("PT_RASTER_DIAG",0);
-        return choice==20 && (mode==6 || mode==7 || (mode>=9 && mode<=12));
+        return choice==20 && (mode==6 || mode==7 || (mode>=9 && mode<=13));
     }
     bool shadowPairedComparison() const
     {
         const int mode=num("PT_RASTER_DIAG",0);
-        return choice==20 && mode>=9 && mode<=12;
+        return choice==20 && mode>=9 && mode<=13;
     }
     int shadowComparisonVariant() const
     {
@@ -708,7 +710,12 @@ public:
     {
         const int variant=shadowComparisonVariant();
         const int mode=num("PT_RASTER_DIAG",0);
-        set("r_VkReuseShadowBindings",mode==12?0:variant);
+        set(shadowReuseCVar(),mode==12?0:variant);
+        if(mode==13)
+        {
+            set(renderReuseCVar(),variant);
+            return;
+        }
         set("r_VkReuseTemporaryObjects",mode==11?0:variant);
     }
     void captureCharacterComparison(const char* label)
@@ -733,12 +740,12 @@ public:
             set("ai_SystemUpdate",0);set("hud_hide",num("PT_HUD",0)?0:1);
             if(choice==20)set("t_Scale",0);
             if(((choice==18 || choice==20) && num("PT_RASTER_DIAG",0)==3) || (characterPairedComparison() && !shadowPairedComparison()))
-                set("r_VkReuseRenderData",0);
+                set(renderReuseCVar(),0);
             if(shadowPairedComparison())
                 setShadowComparison();
             if(choice==18 && num("PT_RASTER_DIAG",0)==11)
             {
-                set("r_VkReuseShadowBindings",1);
+                set(shadowReuseCVar(),1);
                 set("r_VkReuseTemporaryObjects",0);
             }
             if(getenv("PT_HYBRID"))set("r_PathTracingHybrid",num("PT_HYBRID",1));
@@ -924,8 +931,8 @@ public:
                 {
                     if(waitForShaderQueue && (!shaderQuietSince || now-shaderQuietSince<2000))return;
                     countVisibleHumans("static-start");
-                    fprintf(log,"character-settings,%d,%d,%d,%d,%d,%d,%d\n",read("r_GeomInstancing"),read("e_Shadows"),read("r_ComputeSkinning"),read("r_PathTracingDynamic"),read("r_PathTracingWidth"),read("r_PathTracingLiveSamples"),read("r_VkReuseRenderData"));
-                    fprintf(log,"shadow-batch-setting,%d,%d\n",read("r_VkReuseShadowBindings"),read("r_VkReuseTemporaryObjects"));
+                    fprintf(log,"character-settings,%d,%d,%d,%d,%d,%d,%d\n",read("r_GeomInstancing"),read("e_Shadows"),read("r_ComputeSkinning"),read("r_PathTracingDynamic"),read("r_PathTracingWidth"),read("r_PathTracingLiveSamples"),read(renderReuseCVar()));
+                    fprintf(log,"shadow-batch-setting,%d,%d\n",read(shadowReuseCVar()),read("r_VkReuseTemporaryObjects"));
                     next(2,"character-static");return;
                 }
                 if(choice==19)
@@ -948,7 +955,7 @@ public:
                     if(choice==18)
                     {
                         countVisibleHumans("combat-start");
-                        fprintf(log,"shadow-batch-setting,%d,%d\n",read("r_VkReuseShadowBindings"),read("r_VkReuseTemporaryObjects"));
+                        fprintf(log,"shadow-batch-setting,%d,%d\n",read(shadowReuseCVar()),read("r_VkReuseTemporaryObjects"));
                     }
                     set("t_Scale",1);set("ai_SystemUpdate",1);next(6,"measured");
                     if(choice==18)beginVideo();
@@ -976,7 +983,7 @@ public:
             {
                 ++run;
                 set("r_PathTracing",0);
-                set("r_VkReuseRenderData",1);
+                set(renderReuseCVar(),1);
                 if(shadowPairedComparison())setShadowComparison();
                 next(21,"character-restart");
                 return;

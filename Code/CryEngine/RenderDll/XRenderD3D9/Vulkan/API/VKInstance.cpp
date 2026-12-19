@@ -330,7 +330,7 @@ VkResult CInstance::InitializeInstance(const char* appName, uint32_t appVersion,
 	applicationInfo.engineVersion = engineVersion;
 #if CRY_RENDERER_VULKAN >= 11
 	applicationInfo.apiVersion = VK_API_VERSION_1_1;
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	// The compute pipelines use SPIR-V 1.5. Keep the existing API on
 	// loaders without 1.2 support and on every other platform.
 	uint32_t version = 0;
@@ -356,7 +356,7 @@ VkResult CInstance::InitializeInstance(const char* appName, uint32_t appVersion,
 	instanceInfo.ppEnabledExtensionNames = (!m_enabledInstanceExtensions.empty()) ? m_enabledInstanceExtensions.data() : NULL;
 
 	VkResult res = vkCreateInstance(&instanceInfo, NULL, &m_instanceHandle);
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	// A newer loader can still front an older ICD. Retry the original
 	// instance request if the optional API version is rejected.
 	if (m_liveApi && res == VK_ERROR_INCOMPATIBLE_DRIVER)
@@ -404,7 +404,7 @@ VkResult CInstance::InitializePhysicalDeviceInfos()
 		uint32_t queueCount;
 		SPhysicalDeviceInfo& info = m_physicalDevices[i];
 		info.device = gpus[i];
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 		info.liveInstance = m_liveApi ? m_instanceHandle : VK_NULL_HANDLE;
 #endif
 

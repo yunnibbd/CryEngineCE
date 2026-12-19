@@ -97,7 +97,8 @@ public:
 		m_mode = Combo("ptMode", tr("Mode"));
 		m_mode->addItem(tr("Progressive still"), 0);
 		m_mode->addItem(tr("Real-time Vulkan"), 1);
-		m_mode->addItem(tr("Real-time GPU Compute (D3D11)"), 2);
+		m_mode->addItem(tr("Real-time GPU Compute"), 2);
+		m_mode->addItem(tr("Real-time DXR 1.1"), 3);
 		m_device = Combo("ptDevice", tr("Device"));
 		m_device->addItem(tr("Automatic"), 1);
 		m_device->addItem(tr("GPU Compute"), 6);
@@ -213,8 +214,9 @@ public:
 		{
 			// Seed old assets from the running preview without dirtying them.
 			const int mode = Read("r_PathTracing");
-			m_data.live = mode == 5 || mode == 7;
+			m_data.live = mode == 5 || mode == 7 || mode == 8;
 			m_data.liveCompute = mode == 7;
+			m_data.liveDXR = mode == 8;
 			m_data.adaptive = Read("r_PathTracingDynamic")!=0;
 			m_data.refineStill = Read("r_PathTracingRefineStill")!=0;
 			m_data.spatialGI = Read("r_PathTracingSpatialGI")!=0;
@@ -319,6 +321,7 @@ private:
 		{
 			p.live = m_mode->currentData().toInt()!=0;
 			p.liveCompute = m_mode->currentData().toInt()==2;
+			p.liveDXR = m_mode->currentData().toInt()==3;
 		}
 		else if (from==m_adaptive) p.adaptive = m_adaptive->isChecked();
 		else if (from==m_spatial) p.spatialGI = m_spatial->isChecked();
@@ -383,7 +386,7 @@ private:
 		m_syncing = true;
 		const auto& p = m_data;
 		m_use->setChecked(p.configured);
-		Select(m_mode, p.live ? (p.liveCompute ? 2 : 1) : 0);
+		Select(m_mode, p.live ? (p.liveCompute ? 2 : p.liveDXR ? 3 : 1) : 0);
 		Select(m_device,int(p.device));
 		Row(m_device,!p.live);
 		const auto quality = p.live ? p.sampling : p.quality;
@@ -422,9 +425,9 @@ private:
 		m_width->setValue(p.width ? p.width : 1280);
 		Row(m_width,manualWidth);
 		Select(m_filter,int(p.filter));
-		Select(m_liveFilter,p.liveDenoise ? (p.liveCompute ? 0 : p.liveFilter) : -1);
-		Enable(m_liveFilter,1,m_nrd && !p.liveCompute);
-		Enable(m_liveFilter,2,m_nrd && !p.liveCompute);
+		Select(m_liveFilter,p.liveDenoise ? ((p.liveCompute || p.liveDXR) ? 0 : p.liveFilter) : -1);
+		Enable(m_liveFilter,1,m_nrd && !p.liveCompute && !p.liveDXR);
+		Enable(m_liveFilter,2,m_nrd && !p.liveCompute && !p.liveDXR);
 		const bool software = !p.live && (p.device==Preset::EDevice::Compute || p.device==Preset::EDevice::CPU ||
 			(p.device==Preset::EDevice::Auto && !(m_modes & (BIT(3)|BIT(4)))));
 		Select(m_texture, p.textureLimit);
@@ -460,9 +463,10 @@ private:
 			for (int i : {1,2,3,4,6}) Enable(m_device,i,(m_modes & BIT(i))!=0);
 			Enable(m_mode,1,(m_modes & BIT(5))!=0);
 			Enable(m_mode,2,(m_modes & BIT(7))!=0);
+			Enable(m_mode,3,(m_modes & BIT(8))!=0);
 			m_nrd = s.nrd;
-			Enable(m_liveFilter,1,m_nrd && !m_data.liveCompute);
-			Enable(m_liveFilter,2,m_nrd && !m_data.liveCompute);
+			Enable(m_liveFilter,1,m_nrd && !m_data.liveCompute && !m_data.liveDXR);
+			Enable(m_liveFilter,2,m_nrd && !m_data.liveCompute && !m_data.liveDXR);
 		}
 		const int active = Read("r_PathTracing");
 		const bool supported = (m_modes & BIT(PreviewMode()))!=0;
@@ -487,7 +491,7 @@ private:
 				m_data.authored && !m_data.configured ? tr("Raster view · preset disabled") : tr("Raster view"));
 			return;
 		}
-		const QString device = s.device==7 ? tr("Compute Live") : s.device==6 ? tr("GPU Compute") : s.device==5 ? tr("Vulkan Live") :
+		const QString device = s.device==8 ? tr("DXR Live") : s.device==7 ? tr("Compute Live") : s.device==6 ? tr("GPU Compute") : s.device==5 ? tr("Vulkan Live") :
 			s.device==4 ? tr("Vulkan") : s.device==3 ? tr("DXR") : s.device==2 ? tr("CPU") : tr("Path tracing");
 		QString status;
 		switch (s.phase)

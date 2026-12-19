@@ -498,7 +498,7 @@ void CCommandListPool::Configure()
 		{
 			int queueFlags = pInfo->queueFamilyProperties[f].queueFlags & allQueueFlagBits;
 			int queueCount = pInfo->queueFamilyProperties[f].queueCount;
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 			if (uint32_t(f) == m_pDevice->GetLiveFamily())
 				--queueCount;
 #endif

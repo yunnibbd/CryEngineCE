@@ -4,7 +4,7 @@
 #include "VKDevice.hpp"
 #include "VKInstance.hpp"
 #include <atomic>
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 #include <CryRenderer/IRealtimePathTracer.h>
 #endif
 
@@ -176,7 +176,7 @@ _smart_ptr<CDevice> CDevice::Create(const SPhysicalDeviceInfo* pDeviceInfo, VkAl
 
 	VkDevice Device = VK_NULL_HANDLE;
 	uint32_t liveFamily = ~0u;
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	if (pDeviceInfo->liveInstance && pDeviceInfo->deviceProperties.apiVersion >= VK_MAKE_VERSION(1, 2, 0))
 		Device = static_cast<VkDevice>(CryPathTracing::LivePathFactory::TryCreateDevice(
 			pDeviceInfo->liveInstance, pDeviceInfo->device, &DeviceInfo, hostAllocator, liveFamily));
@@ -206,7 +206,7 @@ _smart_ptr<CDevice> CDevice::Create(const SPhysicalDeviceInfo* pDeviceInfo, VkAl
 CDevice::CDevice(const SPhysicalDeviceInfo* pDeviceInfo, VkAllocationCallbacks* hostAllocator, VkDevice Device, uint32_t liveFamily)
 	: CDeviceHolder(Device, hostAllocator)
 	, m_pDeviceInfo(pDeviceInfo)
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	, m_liveFamily(liveFamily)
 #endif
 	, m_pipelineCache(VK_NULL_HANDLE)

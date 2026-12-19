@@ -129,6 +129,7 @@ struct IPathTracer
 struct DeviceSupport
 {
     bool compute = false, dxr = false, vulkan = false, nrd = false;
+    bool vulkanCompute = false, d3d12Compute = false;
 };
 // Optional editor query. Never part of normal raster initialization.
 DeviceSupport ProbePathTracingDevices();

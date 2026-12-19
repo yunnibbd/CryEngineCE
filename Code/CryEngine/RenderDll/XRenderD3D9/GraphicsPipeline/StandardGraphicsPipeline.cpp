@@ -179,7 +179,7 @@ void CStandardGraphicsPipeline::Update(EShaderRenderingFlags renderingFlags)
 
 	m_renderingFlags = renderingFlags;
 	CGraphicsPipeline::Update(renderingFlags);
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	if (m_pathTracing->CanSubmitShared())
 		m_pathTracing->SubmitBeforeCompile(*GetCurrentRenderView());
 #endif
@@ -376,7 +376,7 @@ void CStandardGraphicsPipeline::Execute()
 		    !GetStage<COmniCameraStage>()->IsStageActive(m_renderingFlags))
 		{
 			liveColor = m_pathTracing->SubmitShared(*pRenderView);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 			if (liveColor && !gEnv->IsEditor() && !m_renderPassScheduler.IsActive() &&
 			    !(m_renderingFlags & SHDF_FORWARD_MINIMAL) &&
 			    pRenderView->GetType() == IRenderView::eViewType_Default && pRenderView->GetRenderOutput() &&

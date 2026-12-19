@@ -38,6 +38,10 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_DX11::Init(const CDeviceGraph
 	if (validShaderStages == EShaderStage_None)
 		return EInitResult::Failure;
 
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DESKTOP_SCENE_REUSE
+	m_usesMaterialResources = SDeviceObjectHelpers::UsesMaterialResources(hwShaders);
+#endif
+
 	for (EHWShaderClass shaderClass = eHWSC_Vertex; shaderClass < eHWSC_NumGfx; shaderClass = EHWShaderClass(shaderClass + 1))
 	{
 		m_pDeviceShaders[shaderClass]     = hwShaders[shaderClass].pDeviceShader;

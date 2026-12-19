@@ -521,6 +521,9 @@ struct SDeviceObjectHelpers
 	// Get shader instances for each shader stage
 	typedef std::array<SShaderInstanceInfo, eHWSC_Num> THwShaderInfo;
 	static EShaderStage GetShaderInstanceInfo(THwShaderInfo& result, ::CShader* pShader, const CCryNameTSCRC& technique, uint64 rtFlags, uint32 mdFlags, EVertexModifier mdvFlags, const UPipelineState pipelineState[eHWSC_Num], bool bAllowTesselation, bool* pendingShader = nullptr);
+#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110
+	static bool UsesMaterialResources(const THwShaderInfo& shaders);
+#endif
 
 	// Check if shader has tessellation support
 	static bool CheckTessellationSupport(SShaderItem& shaderItem);

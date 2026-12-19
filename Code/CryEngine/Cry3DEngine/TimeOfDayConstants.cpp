@@ -352,6 +352,7 @@ void SPathTracingEnvironment::Serialize(Serialization::IArchive& ar)
 	ar(liveDenoise, "LiveDenoise");
 	ar(liveFilter, "LiveFilter");
 	ar(liveCompute, "LiveCompute");
+	ar(liveDXR, "LiveDXR");
 	ar(adaptive, "DynamicResolution");
 	ar(targetFPS, "TargetFPS");
 	ar(minScale, "MinTracePercent");
@@ -437,7 +438,7 @@ void SPathTracingEnvironment::Apply() const
 	filterVar.Set("r_PathTracingStillFilter", configured && !live, int(filter));
 	textureVar.Set("r_PathTracingSoftwareTextureLimit", configured && !live, TextureLimit(textureLimit));
 	liveVar.Set("r_PathTracingDenoise", configured && live, liveDenoise ? 1 : 0);
-	algorithmVar.Set("r_PathTracingDenoiser", configured && live, liveCompute ? 0 : liveFilter);
+	algorithmVar.Set("r_PathTracingDenoiser", configured && live, (liveCompute || liveDXR) ? 0 : liveFilter);
 	static SPreviewOverride dynamicVar, targetVar, minVar, maxVar, spatialVar, stillVar;
 	const bool activeLive = configured && live;
 	dynamicVar.Set("r_PathTracingDynamic", activeLive, adaptive);

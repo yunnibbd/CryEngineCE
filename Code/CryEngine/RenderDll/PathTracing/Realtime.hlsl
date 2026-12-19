@@ -16,7 +16,7 @@ struct History
     uint2 surface;
 #endif
 };
-#ifdef PT_COMPUTE_LIVE
+#if defined(PT_COMPUTE_LIVE) || defined(PT_DXR_LIVE)
 StructuredBuffer<BindVertex> bindPose : register(t6);
 StructuredBuffer<float4> poses : register(t7);
 RWStructuredBuffer<float4> noisy : register(u2);

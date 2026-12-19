@@ -299,7 +299,7 @@ class CHud3DPass : public IPostEffectPass
 {
 public:
 	CHud3DPass(CGraphicsPipeline* pGraphicsPipeline)
-		: m_passBlurGaussian(pGraphicsPipeline), m_pipeline(*pGraphicsPipeline) {}
+		: m_pipeline(*pGraphicsPipeline), m_passBlurGaussian(pGraphicsPipeline) {}
 
 	~CHud3DPass();
 	void ReleaseTargets();

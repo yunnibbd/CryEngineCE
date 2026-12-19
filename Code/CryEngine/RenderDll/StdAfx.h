@@ -25,6 +25,13 @@
  *  CRY_RENDERER_DIRECT3D + USE_NV_API           -> Nvidia-only Direct3D extensions
  */
 
+// Desktop backends share the compiled-object lifetime and scene pass layout.
+// Keep the mobile, Web and console renderers on their existing paths.
+#if ((CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11) || \
+    (CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110)
+	#define CRY_RENDERER_DESKTOP_SCENE_REUSE 1
+#endif
+
 // Do not run legacy pipeline in vulkan
 #if !CRY_RENDERER_VULKAN && !CRY_RENDERER_GNM
 	//#define RENDERER_ENABLE_LEGACY_PIPELINE

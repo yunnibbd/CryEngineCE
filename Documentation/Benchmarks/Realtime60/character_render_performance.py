@@ -102,7 +102,7 @@ def summarize(directory):
 
 def cache_stats(directory):
     pattern = re.compile(
-        r"\[VulkanCompile\] frame (\d+) reuse (\d+) geometry (\d+)/(\d+) "
+        r"\[(?:VulkanCompile|RenderCompile)\] frame (\d+) reuse (\d+) geometry (\d+)/(\d+) "
         r"constants (\d+)/(\d+) skin bindings (\d+)/(\d+) shadow-only PSOs (\d+)"
     )
     fields = ("frame", "reuse", "geometry_hits", "geometry_requests", "constant_hits", "constant_requests",

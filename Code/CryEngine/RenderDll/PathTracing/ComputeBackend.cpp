@@ -13,6 +13,7 @@
 #include <d3d11.h>
 #include <dxgi1_4.h>
 #include <wrl/client.h>
+#include "NativeDxgi.h"
 #include "SoftwareTrace.h"
 #include "SoftwareResolve.h"
 #include "ComputeSkin.h"
@@ -49,6 +50,7 @@ void Check(HRESULT hr)
 
 struct Runtime
 {
+    NativeDxgi dxgi;
     HMODULE dll = LoadLibraryExW(L"d3d11.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     ~Runtime() { if (dll) FreeLibrary(dll); }
 };
@@ -71,7 +73,7 @@ struct Compute
         auto create = reinterpret_cast<PFN_D3D11_CREATE_DEVICE>(GetProcAddress(runtime.dll,"D3D11CreateDevice"));
         if (!create) return false;
         ComPtr<IDXGIFactory1> factory;
-        Check(CreateDXGIFactory1(IID_PPV_ARGS(&factory)));
+        Check(runtime.dxgi.Create(IID_PPV_ARGS(&factory)));
         const D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_11_0;
         for (U i = 0; ; ++i)
         {

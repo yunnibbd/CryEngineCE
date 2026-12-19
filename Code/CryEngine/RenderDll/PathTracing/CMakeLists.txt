@@ -43,11 +43,10 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND OPTION_RENDER_PATH_TRACING_COMPUTE)
                     PathTracing.hlsl "${CRY_PATH_TRACING_FXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${dxbc}")
         endforeach()
-        target_sources(CryRenderPathTracing PRIVATE ComputeBackend.cpp ComputeBackend.h ComputeLive.inl LiveResolution.h GpuScene.h)
+        target_sources(CryRenderPathTracing PRIVATE ComputeBackend.cpp ComputeBackend.h NativeDxgi.h ComputeLive.inl LiveResolution.h GpuScene.h)
         target_include_directories(CryRenderPathTracing PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_COMPUTE=1)
         set(cry_test_compute TRUE)
-        target_link_libraries(CryRenderPathTracing PRIVATE dxgi)
         message(STATUS "CryRenderPathTracing: D3D11 software compute enabled")
     else()
         message(WARNING "No Windows SDK fxc found. Software GPU tracing disabled, retaining CPU fallback.")
@@ -65,11 +64,31 @@ if(WIN32 AND OPTION_RENDER_PATH_TRACING_DXR)
             COMMAND "${CRY_PATH_TRACING_DXC}" -T cs_6_5 -E Trace -O3 -WX -Ges
                 -Fh "${dxil}" -Vn g_PathTracingCS "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
             DEPENDS PathTracing.hlsl VERBATIM)
-        target_sources(CryRenderPathTracing PRIVATE DxrBackend.cpp DxrBackend.h "${dxil}")
+        foreach(entry Skin LiveTrace LiveSpatial Resolve Detail)
+            set(dxr_live "${CMAKE_CURRENT_BINARY_DIR}/Dxr${entry}.h")
+            add_custom_command(OUTPUT "${dxr_live}"
+                COMMAND "${CRY_PATH_TRACING_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges -DPT_DXR_LIVE=1
+                    -Fh "${dxr_live}" -Vn g_Dxr${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Realtime.hlsl"
+                DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_DXC}" VERBATIM)
+            target_sources(CryRenderPathTracing PRIVATE "${dxr_live}")
+        endforeach()
+        if(OPTION_RENDER_PATH_TRACING_COMPUTE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+            foreach(entry Skin Refit LiveTrace LiveSpatial Resolve Detail)
+                set(software "${CMAKE_CURRENT_BINARY_DIR}/D3D12Compute${entry}.h")
+                add_custom_command(OUTPUT "${software}"
+                    COMMAND "${CRY_PATH_TRACING_DXC}" -T cs_6_0 -E ${entry} -O3 -WX -Ges -HV 2018
+                        -DPT_ENTRY_${entry} -Fh "${software}" -Vn g_D3D12Compute${entry} "${CMAKE_CURRENT_SOURCE_DIR}/ComputeLive.hlsl"
+                    DEPENDS ComputeLive.hlsl SoftwareTraversal.hlsli Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli
+                        PathTracing.hlsl "${CRY_PATH_TRACING_DXC}" VERBATIM)
+                target_sources(CryRenderPathTracing PRIVATE "${software}")
+            endforeach()
+            target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_D3D12_COMPUTE=1)
+            message(STATUS "CryRenderPathTracing: D3D12 software compute enabled")
+        endif()
+        target_sources(CryRenderPathTracing PRIVATE DxrBackend.cpp DxrBackend.h NativeDxgi.h DxrLive.inl LiveFrameState.h "${dxil}")
         target_include_directories(CryRenderPathTracing PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
         target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_DXR=1)
         set(cry_test_dxr TRUE)
-        target_link_libraries(CryRenderPathTracing PRIVATE dxgi)
     else()
         message(WARNING "No Windows SDK dxc found. DXR tracing disabled.")
     endif()
@@ -105,6 +124,22 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                 DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${live}")
         endforeach()
+        if(OPTION_RENDER_PATH_TRACING_COMPUTE)
+            foreach(entry Skin Refit LiveTrace LiveSpatial Resolve Detail)
+                set(software "${CMAKE_CURRENT_BINARY_DIR}/VulkanCompute${entry}.h")
+                add_custom_command(OUTPUT "${software}"
+                    COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_0 -E ${entry} -O3 -WX -Ges -HV 2018
+                        -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout
+                        -fvk-u-shift 16 0 -fvk-b-shift 32 0 -DPT_ENTRY_${entry}
+                        -Fh "${software}" -Vn g_VulkanCompute${entry} "${CMAKE_CURRENT_SOURCE_DIR}/ComputeLive.hlsl"
+                    DEPENDS ComputeLive.hlsl SoftwareTraversal.hlsli Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli
+                        PathTracing.hlsl "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+                target_sources(CryRenderPathTracing PRIVATE "${software}")
+            endforeach()
+            target_sources(CryRenderPathTracing PRIVATE VulkanSoftwareLive.inl)
+            target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_VULKAN_COMPUTE=1)
+            message(STATUS "CryRenderPathTracing: Vulkan software compute enabled")
+        endif()
         target_sources(CryRenderPathTracing PRIVATE VulkanBackend.cpp VulkanBackend.h GpuScene.h "${spv}"
             VulkanRealtime.inl ../../CryCommon/CryRenderer/IRealtimePathTracer.h)
         target_include_directories(CryRenderPathTracing BEFORE PRIVATE
@@ -148,7 +183,7 @@ endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     find_package(Threads REQUIRED)
-    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp Tests/LiveScenes.inl Tests/SoftwareTest.inl)
+    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp Tests/LiveScenes.inl Tests/SoftwareTest.inl Tests/CrossBackendTest.inl)
     target_link_libraries(CryPathTracingTest PRIVATE CryRenderPathTracing Threads::Threads)
     if(cry_test_compute)
         # Only the standalone validation tool can read back fixed-ray hits.
@@ -163,6 +198,9 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     endif()
     if(cry_test_nrd)
         target_compile_definitions(CryPathTracingTest PRIVATE CRY_TEST_NRD=1)
+    endif()
+    if(cry_test_vulkan AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux") AND CMAKE_SIZEOF_VOID_P EQUAL 8)
+        target_compile_definitions(CryRenderPathTracing PUBLIC CRY_PATH_TRACING_TEST_NATIVE_QUEUE=1)
     endif()
     include(CTest)
     if(BUILD_TESTING)

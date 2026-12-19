@@ -105,6 +105,17 @@ int32 CDeviceResource::Cleanup()
 	// Gracefully deal with NULL-resources which are nullptr
 	int32 nRef = m_resourceElements ? -1 : 0; // -!!bool
 
+#if CRY_RENDERER_DIRECT3D == 120
+	// DX12 uses real ref-counted wrapper objects for zero-sized resources.
+	// GetNullResource transfers a reference even when there is no allocation
+	// to release back to the ordinary device-resource heap.
+	if (m_pNativeResource && !m_resourceElements)
+	{
+		m_pNativeResource->Release();
+		m_pNativeResource = nullptr;
+	}
+#endif
+
 	if (m_pNativeResource && m_resourceElements)
 	{
 		// Figure out current ref-count

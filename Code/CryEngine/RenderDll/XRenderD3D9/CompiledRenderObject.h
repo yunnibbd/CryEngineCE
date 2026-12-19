@@ -4,7 +4,7 @@
 
 #include <CryMemory/PoolAllocator.h>
 #include "xxhash.h"
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 #include <map>
 #include <tuple>
 #include <unordered_map>
@@ -177,7 +177,7 @@ public:
 private:
 	// Used to pool per instance constant buffers.
 	std::vector<CConstantBufferPtr> m_freeConstantBuffers;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	std::vector<CConstantBufferPtr> m_sharedConstantBuffers;
 	int m_lastSharedConstantBufferRecycleFrame = -1;
 #endif
@@ -200,17 +200,17 @@ enum EObjectCompilationOptions : uint8
 };
 DEFINE_ENUM_FLAG_OPERATORS(EObjectCompilationOptions);
 
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 // Temporary objects in the primary view and its shadow views are compiled
 // together on the render thread. Cache only immutable data for that traversal.
 // Compiled objects retain the references they need during draw submission.
-class CVulkanRenderCompilationScope
+class CRenderCompilationScope
 {
 public:
-	explicit CVulkanRenderCompilationScope(bool shadow);
-	~CVulkanRenderCompilationScope();
-	CVulkanRenderCompilationScope(const CVulkanRenderCompilationScope&) = delete;
-	CVulkanRenderCompilationScope& operator=(const CVulkanRenderCompilationScope&) = delete;
+	explicit CRenderCompilationScope(bool shadow);
+	~CRenderCompilationScope();
+	CRenderCompilationScope(const CRenderCompilationScope&) = delete;
+	CRenderCompilationScope& operator=(const CRenderCompilationScope&) = delete;
 
 	struct SGeometry
 	{
@@ -234,8 +234,8 @@ private:
 		std::vector<uint8> bytes;
 		CConstantBufferPtr buffer;
 	};
-	static thread_local CVulkanRenderCompilationScope* s_current;
-	CVulkanRenderCompilationScope* const m_previous;
+	static thread_local CRenderCompilationScope* s_current;
+	CRenderCompilationScope* const m_previous;
 	const bool m_reuseEnabled;
 	std::map<TKey, CDeviceResourceSetPtr> m_bindings;
 	std::unordered_map<uintptr_t, CDeviceResourceSetPtr> m_computeBindings;

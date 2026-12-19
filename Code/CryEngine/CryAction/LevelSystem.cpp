@@ -2287,12 +2287,12 @@ void CLevelSystem::UnLoadLevel()
 	if (gEnv->pRenderer)
 	{
 #if CRY_PLATFORM_WINDOWS
-		// The D3D11 game loop owns BeginFrame/EndFrame. Unloading may run
+		// The Direct3D game loop owns BeginFrame/EndFrame. Unloading may run
 		// between frames or during the console update of an active frame;
 		// submitting EndFrame here can close that frame twice. Only drain
 		// the commands which may still reference level resources.
 		const auto renderType = gEnv->pRenderer->GetRenderType();
-		if (renderType == ERenderType::Direct3D11 ||
+		if (renderType == ERenderType::Direct3D11 || renderType == ERenderType::Direct3D12 ||
 		    (renderType == ERenderType::Vulkan && gEnv->pSystem->IsQuitting()))
 			gEnv->pRenderer->FlushRTCommands(true, true, true);
 		else

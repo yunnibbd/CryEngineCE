@@ -101,7 +101,7 @@ public:
 	const CDescriptorHeap&      GetDepthStencilCacheHeap() threadsafe_const    { return m_DepthStencilDescriptorCache; }
 	const CDescriptorHeap&      GetRenderTargetCacheHeap() threadsafe_const    { return m_RenderTargetDescriptorCache; }
 
-	CDescriptorBlock            GetResourceDescriptorScratchSpace()            { return CDescriptorBlock(&m_ResourceDescriptorScratchSpace, 0, m_ResourceDescriptorScratchSpace.GetCapacity()); }
+	CDescriptorBlock            GetResourceDescriptorScratchSpace()            { return CDescriptorBlock(m_ResourceDescriptorScratchSpace.get(), 0, m_ResourceDescriptorScratchSpace->GetCapacity()); }
 
 #ifdef DX12_LINKEDADAPTER
 	HRESULT STDMETHODCALLTYPE DuplicateNativeCommittedResource(
@@ -157,13 +157,10 @@ private:
 	CDescriptorHeap m_UnorderedAccessDescriptorCache;
 	CDescriptorHeap m_DepthStencilDescriptorCache;
 	CDescriptorHeap m_RenderTargetDescriptorCache;
-	CDescriptorHeap m_ResourceDescriptorScratchSpace;
-
-	#if defined(_ALLOW_INITIALIZER_LISTS)
-	CDescriptorHeap              m_GlobalDescriptorHeaps[D3D12_DESCRIPTOR_HEAP_TYPE_NUM_TYPES];
-	#else
-	std::vector<CDescriptorHeap> m_GlobalDescriptorHeaps;
-	#endif
+	// Descriptor blocks retain intrusive references to these shared heaps.
+	// They must be separately allocated and have a device-owned reference.
+	DX12_PTR(CDescriptorHeap) m_ResourceDescriptorScratchSpace;
+	DX12_PTR(CDescriptorHeap) m_GlobalDescriptorHeaps[D3D12_DESCRIPTOR_HEAP_TYPE_NUM_TYPES];
 
 	std::unordered_map<THash, D3D12_CPU_DESCRIPTOR_HANDLE> m_SamplerCacheLookupTable;
 	std::unordered_map<THash, D3D12_CPU_DESCRIPTOR_HANDLE> m_ShaderResourceDescriptorLookupTable;

@@ -30,7 +30,7 @@ struct ViewData
     float sunGain, sunRadius, localGain, indirectGain;
 #endif
 };
-#ifdef __spirv__
+#if defined(__spirv__) && !defined(PT_COMPUTE_LIVE)
 [[vk::push_constant]]
 #endif
 #ifdef PT_COMPUTE_LIVE
@@ -46,7 +46,9 @@ ConstantBuffer<ViewData> view : register(b0);
 #ifdef PT_LIVE
 // Matches LiveSession::Prepare. Specialization removes unused ray queries
 // and the nested sample/light loops in the common single-sun preview.
-#ifndef PT_COMPUTE_LIVE
+#ifdef PT_DXR_LIVE
+static const uint traceOptions = (view.flags >> 8) & 127u;
+#elif !defined(PT_COMPUTE_LIVE)
 [[vk::constant_id(0)]] const uint traceOptions = 0;
 #endif
 static const bool simpleMaps = (traceOptions & 1) != 0;
@@ -56,6 +58,13 @@ static const bool singleLight = (traceOptions & 8) != 0;
 #ifdef PT_COMPUTE_LIVE
 RWStructuredBuffer<Vertex> skinVertices : register(u0);
 StructuredBuffer<Vertex> vertices : register(t10);
+StructuredBuffer<uint4> faces : register(t1);
+StructuredBuffer<Material> materials : register(t2);
+StructuredBuffer<uint> texels : register(t3);
+StructuredBuffer<Light> lights : register(t4);
+#elif defined(PT_DXR_LIVE)
+RaytracingAccelerationStructure scene : register(t0);
+RWStructuredBuffer<Vertex> vertices : register(u0);
 StructuredBuffer<uint4> faces : register(t1);
 StructuredBuffer<Material> materials : register(t2);
 StructuredBuffer<uint> texels : register(t3);
@@ -92,6 +101,9 @@ struct CameraData
     float4 filter; // still history, moving history, denoise blend, texture detail
 };
 #ifdef PT_COMPUTE_LIVE
+StructuredBuffer<CameraData> previous : register(t5);
+RWStructuredBuffer<uint4> liveHistory : register(u1);
+#elif defined(PT_DXR_LIVE)
 StructuredBuffer<CameraData> previous : register(t5);
 RWStructuredBuffer<uint4> liveHistory : register(u1);
 #else

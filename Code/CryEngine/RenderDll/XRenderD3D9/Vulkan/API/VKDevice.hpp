@@ -66,7 +66,7 @@ public:
 	CCommandScheduler& GetScheduler() { return m_Scheduler; }
 	const CCommandScheduler& GetScheduler() const { return m_Scheduler; }
 
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	// The last queue of this family is excluded from command-list pools.
 	// Lease and release are both restricted to the render thread.
 	uint32_t GetLiveFamily() const { return m_liveFamily; }
@@ -132,7 +132,7 @@ public:
 
 private:
 	const SPhysicalDeviceInfo* m_pDeviceInfo;
-#if defined(CRY_RENDERER_PATH_TRACING) && CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
+#if defined(CRY_RENDERER_PATH_TRACING) && (CRY_PLATFORM_WINDOWS || CRY_PLATFORM_LINUX) && CRY_RENDERER_VULKAN >= 11
 	const uint32_t m_liveFamily;
 	bool m_liveQueueInUse = false;
 #endif

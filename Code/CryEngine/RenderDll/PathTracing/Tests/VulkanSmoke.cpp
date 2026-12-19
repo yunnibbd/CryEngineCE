@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -17,6 +18,9 @@
 
 #ifdef CRY_PATH_TRACING_TEST_RAYS
 namespace CryPathTracing { bool ReadComputeTestHits(IRealtimePathTracer&,std::vector<Float4>&); }
+#endif
+#ifdef CRY_PATH_TRACING_TEST_NATIVE_QUEUE
+namespace CryPathTracing { int TestNativeLiveQueue(const Scene&,const Settings&); }
 #endif
 namespace
 {
@@ -223,11 +227,13 @@ bool Match(const Image& a, const Image& b, double tolerance)
 
 #include "LiveScenes.inl"
 #include "SoftwareTest.inl"
+#include "CrossBackendTest.inl"
 } // namespace
 
 int main(int argc, char** argv)
 {
     using namespace CryPathTracing;
+    if (argc>=3 && !std::strcmp(argv[1],"--cross-live")) return CrossBackend(argc,argv);
     if (argc==2 && !std::strcmp(argv[1],"--compute")) return TestCompute(false,false);
     if (argc==2 && !std::strcmp(argv[1],"--compute-bench")) return TestCompute(true,false);
     if (argc==2 && !std::strcmp(argv[1],"--expect-cpu")) return TestCompute(false,true);

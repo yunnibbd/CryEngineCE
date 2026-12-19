@@ -430,10 +430,11 @@ void CDeviceObjectFactory::AllocateNullResources()
 	{
 		D3DResource* pNullResource = m_NullResources[eType];
 
-		if (pNullResource || (S_OK == gcpRendD3D->GetDevice()->CreateNullResource(eType, &pNullResource)))
+		if (!pNullResource && S_OK == gcpRendD3D->GetDevice()->CreateNullResource(eType, &pNullResource))
 		{
+			// CreateNullResource returns DX12_NEW_RAW, which already owns a
+			// caller reference. The factory adopts that reference exactly once.
 			m_NullResources[eType] = pNullResource;
-			m_NullResources[eType]->AddRef();
 		}
 	}
 }
@@ -444,7 +445,10 @@ void CDeviceObjectFactory::ReleaseNullResources()
 	{
 		if (auto pNullResource = m_NullResources[eType])
 		{
-			CRY_VERIFY(pNullResource->Release() == 0);
+			m_NullResources[eType] = nullptr;
+			const auto remaining = pNullResource->Release();
+			CRY_ASSERT_MESSAGE(remaining == 0, "DX12 null resource type %u retains %u references during shutdown",
+				unsigned(eType), unsigned(remaining));
 		}
 	}
 }

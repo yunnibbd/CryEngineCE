@@ -1856,8 +1856,8 @@ void CRenderView::CompileModifiedRenderObjects()
 
 	assert(gRenDev->m_pRT->IsRenderThread());
 
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-	CVulkanRenderCompilationScope compilationScope(IsShadowGenView());
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+	CRenderCompilationScope compilationScope(IsShadowGenView());
 #endif
 
 	// Prepare polygon data buffers.

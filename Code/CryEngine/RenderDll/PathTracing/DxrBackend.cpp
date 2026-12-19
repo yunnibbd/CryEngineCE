@@ -2,15 +2,33 @@
 // renderer can keep its original D3D11/D3D12 display device and swap chain.
 #include "DxrBackend.h"
 #include "GpuScene.h"
+#include "LiveFrameState.h"
 #define NOMINMAX
 #include <windows.h>
 #include <dxgi1_4.h>
 #include <d3d12.h>
 #include <wrl/client.h>
+#include "NativeDxgi.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <chrono>
+#include <array>
 #include "PathTracingCS.h"
+#include "DxrSkin.h"
+#include "DxrLiveTrace.h"
+#include "DxrLiveSpatial.h"
+#include "DxrResolve.h"
+#include "DxrDetail.h"
+#ifdef CRY_PATH_TRACING_D3D12_COMPUTE
+#include "ComputeBackend.h"
+#include "D3D12ComputeSkin.h"
+#include "D3D12ComputeRefit.h"
+#include "D3D12ComputeLiveTrace.h"
+#include "D3D12ComputeLiveSpatial.h"
+#include "D3D12ComputeResolve.h"
+#include "D3D12ComputeDetail.h"
+#endif
 
 namespace CryPathTracing
 {
@@ -29,6 +47,7 @@ void Check(HRESULT hr)
 
 struct D3DLibrary
 {
+    NativeDxgi dxgi;
     HMODULE module = LoadLibraryExW(L"d3d12.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
     ~D3DLibrary() { if (module) FreeLibrary(module); }
 };
@@ -45,12 +64,12 @@ struct Gpu
     ComPtr<ID3D12PipelineState> pipeline;
     Size submitted = 0;
 
-    bool Select()
+    bool Select(VulkanStats* stats = nullptr, bool software = false)
     {
         if (!library.module) return false;
         auto create = reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(library.module, "D3D12CreateDevice"));
         ComPtr<IDXGIFactory1> factory;
-        if (!create || FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return false;
+        if (!create || FAILED(library.dxgi.Create(IID_PPV_ARGS(&factory)))) return false;
         for (U i = 0; ; ++i)
         {
             ComPtr<IDXGIAdapter1> adapter;
@@ -58,29 +77,40 @@ struct Gpu
             DXGI_ADAPTER_DESC1 desc{};
             if (FAILED(adapter->GetDesc1(&desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) continue;
             ComPtr<ID3D12Device5> candidate;
-            if (FAILED(create(adapter.Get(), D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&candidate)))) continue;
+            if (FAILED(create(adapter.Get(), software ? D3D_FEATURE_LEVEL_11_0 : D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&candidate)))) continue;
             D3D12_FEATURE_DATA_D3D12_OPTIONS5 options{};
-            D3D12_FEATURE_DATA_SHADER_MODEL model{D3D_SHADER_MODEL_6_5};
-            if (SUCCEEDED(candidate->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options, sizeof(options))) &&
-                options.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1 &&
+            const auto requiredModel=software ? D3D_SHADER_MODEL_6_0 : D3D_SHADER_MODEL_6_5;
+            D3D12_FEATURE_DATA_SHADER_MODEL model{requiredModel};
+            if ((software || (SUCCEEDED(candidate->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS5, &options, sizeof(options))) &&
+                options.RaytracingTier >= D3D12_RAYTRACING_TIER_1_1)) &&
                 SUCCEEDED(candidate->CheckFeatureSupport(D3D12_FEATURE_SHADER_MODEL, &model, sizeof(model))) &&
-                model.HighestShaderModel >= D3D_SHADER_MODEL_6_5)
+                model.HighestShaderModel >= requiredModel)
             {
                 device = candidate;
+                if (stats)
+                {
+                    WideCharToMultiByte(CP_UTF8,0,desc.Description,-1,stats->adapter,sizeof(stats->adapter),nullptr,nullptr);
+                    stats->vendor=desc.VendorId;
+                    stats->device=desc.DeviceId;
+                }
                 return true;
             }
         }
     }
 
-    void Init()
+    void InitCommands(D3D12_COMMAND_LIST_TYPE type)
     {
         D3D12_COMMAND_QUEUE_DESC q{};
-        q.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
+        q.Type = type;
         Check(device->CreateCommandQueue(&q, IID_PPV_ARGS(&queue)));
         Check(device->CreateCommandAllocator(q.Type, IID_PPV_ARGS(&allocator)));
         Check(device->CreateCommandList(0, q.Type, allocator.Get(), nullptr, IID_PPV_ARGS(&list)));
         Check(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
+    }
 
+    void Init()
+    {
+        InitCommands(D3D12_COMMAND_LIST_TYPE_DIRECT);
         D3D12_ROOT_PARAMETER params[9]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
         params[0].Constants.Num32BitValues = sizeof(Constants) / 4;
@@ -143,12 +173,15 @@ struct Gpu
         b.Transition = {resource, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, before, after};
         list->ResourceBarrier(1, &b);
     }
-    void Submit()
+    void Enqueue()
     {
         Check(list->Close());
         ID3D12CommandList* cmd = list.Get();
         queue->ExecuteCommandLists(1, &cmd);
         Check(queue->Signal(fence.Get(), ++submitted));
+    }
+    void Wait()
+    {
         // Only the private worker waits. Retire all referenced buffers before
         // publishing an image, resetting the allocator or honoring cancellation.
         Check(fence->SetEventOnCompletion(submitted, nullptr));
@@ -156,13 +189,19 @@ struct Gpu
         Check(allocator->Reset());
         Check(list->Reset(allocator.Get(), nullptr));
     }
+    void Submit()
+    {
+        Enqueue();
+        Wait();
+    }
     Resource Build(const D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_INPUTS& inputs, Resource& scratch)
     {
         D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO info{};
         device->GetRaytracingAccelerationStructurePrebuildInfo(&inputs, &info);
         if (!info.ResultDataMaxSizeInBytes) throw E_FAIL;
         Resource result = Buffer(info.ResultDataMaxSizeInBytes, D3D12_RESOURCE_STATE_RAYTRACING_ACCELERATION_STRUCTURE);
-        scratch = Buffer(info.ScratchDataSizeInBytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        scratch = Buffer(std::max(info.ScratchDataSizeInBytes, info.UpdateScratchDataSizeInBytes),
+                         D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         D3D12_BUILD_RAYTRACING_ACCELERATION_STRUCTURE_DESC desc{};
         desc.Inputs = inputs;
         desc.DestAccelerationStructureData = result->GetGPUVirtualAddress();
@@ -257,7 +296,25 @@ struct Gpu
         }
     }
 };
+#include "DxrLive.inl"
 } // namespace
+
+std::unique_ptr<IRealtimePathTracer> CreateDxrRealtimePathTracer()
+{
+    return std::make_unique<DxrLive>();
+}
+#ifdef CRY_PATH_TRACING_D3D12_COMPUTE
+std::unique_ptr<IRealtimePathTracer> CreateD3D12ComputeRealtimePathTracer()
+{
+    return std::make_unique<DxrLive>(true);
+}
+
+bool SupportsD3D12Compute()
+{
+    Gpu gpu;
+    return gpu.Select(nullptr,true);
+}
+#endif
 
 bool SupportsDXR()
 {

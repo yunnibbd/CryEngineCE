@@ -83,9 +83,9 @@ int CRendererCVars::CV_r_VkSubmissionThread;
 int CRendererCVars::CV_r_VkBatchResourceBarriers;
 int CRendererCVars::CV_r_VkHardwareComputeQueue;
 int CRendererCVars::CV_r_VkHardwareCopyQueue;
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-int CRendererCVars::CV_r_VkReuseRenderData;
-int CRendererCVars::CV_r_VkReuseShadowBindings;
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+int CRendererCVars::CV_r_ReuseRenderData;
+int CRendererCVars::CV_r_ReuseShadowBindings;
 #endif
 int CRendererCVars::CV_r_ReprojectOnlyStaticObjects;
 int CRendererCVars::CV_r_FlushToGPU;
@@ -2889,11 +2889,17 @@ void CRendererCVars::InitCVars()
 #endif
 
 	REGISTER_CVAR3("r_ReprojectOnlyStaticObjects", CV_r_ReprojectOnlyStaticObjects, 1, VF_NULL, "Forces a split in the zpass, to prevent moving object from beeing reprojected");
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-	REGISTER_CVAR3("r_VkReuseRenderData", CV_r_VkReuseRenderData, 1, VF_NULL,
-	               "Reuse immutable temporary character draw data and identical graphics descriptor bindings. Disable to compare performance.");
-	REGISTER_CVAR3("r_VkReuseShadowBindings", CV_r_VkReuseShadowBindings, 1, VF_NULL,
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+	REGISTER_CVAR3("r_ReuseRenderData", CV_r_ReuseRenderData, 1, VF_NULL,
+	               "Reuse immutable temporary character draw data and skinning bindings within the same scene compilation. Disable to compare performance.");
+	REGISTER_CVAR3("r_ReuseShadowBindings", CV_r_ReuseShadowBindings, 1, VF_NULL,
 	               "Reuse a valid material binding for directional depth shaders that do not declare material resources.");
+#if CRY_RENDERER_VULKAN >= 11
+	REGISTER_CVAR3("r_VkReuseRenderData", CV_r_ReuseRenderData, CV_r_ReuseRenderData, VF_NULL,
+	               "Compatibility name for r_ReuseRenderData on Vulkan.");
+	REGISTER_CVAR3("r_VkReuseShadowBindings", CV_r_ReuseShadowBindings, CV_r_ReuseShadowBindings, VF_NULL,
+	               "Compatibility name for r_ReuseShadowBindings on Vulkan.");
+#endif
 #endif
 	REGISTER_CVAR3("r_FlushToGPU", CV_r_FlushToGPU, 1, VF_NULL,
 	               "Configure gpu-work flushing behaviour"

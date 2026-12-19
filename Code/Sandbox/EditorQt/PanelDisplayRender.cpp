@@ -33,7 +33,7 @@ SERIALIZATION_ENUM_END()
 
 enum EPathTracingPreview
 {
-	ePathTracingOff, ePathTracingAuto, ePathTracingCPU, ePathTracingDXR, ePathTracingVulkan, ePathTracingLive, ePathTracingCompute, ePathTracingLiveCompute
+	ePathTracingOff, ePathTracingAuto, ePathTracingCPU, ePathTracingDXR, ePathTracingVulkan, ePathTracingLive, ePathTracingCompute, ePathTracingLiveCompute, ePathTracingLiveDXR
 };
 
 SERIALIZATION_ENUM_BEGIN(EPathTracingPreview, "Path Tracing")
@@ -44,7 +44,8 @@ SERIALIZATION_ENUM(ePathTracingDXR, "dxr", "DXR Only")
 SERIALIZATION_ENUM(ePathTracingVulkan, "vulkan", "Vulkan Ray Query Only")
 SERIALIZATION_ENUM(ePathTracingLive, "vulkanLive", "Vulkan Real-time")
 SERIALIZATION_ENUM(ePathTracingCompute, "compute", "GPU Compute Only (Software BVH)")
-SERIALIZATION_ENUM(ePathTracingLiveCompute, "computeLive", "GPU Compute Real-time (D3D11)")
+SERIALIZATION_ENUM(ePathTracingLiveCompute, "computeLive", "GPU Compute Real-time")
+SERIALIZATION_ENUM(ePathTracingLiveDXR, "dxrLive", "DXR 1.1 Real-time")
 SERIALIZATION_ENUM_END()
 
 enum ERenderStatsDebugMode
@@ -292,7 +293,7 @@ void CPanelDisplayRender::Serialize(Serialization::IArchive& ar)
 		SerializeCVarEnum<EPathTracingPreview>(ar, "r_PathTracing", "Path Tracing");
 		if (ICVar* mode = gEnv->pConsole->GetCVar("r_PathTracing"))
 		{
-			if (mode->GetIVal() == ePathTracingLive || mode->GetIVal() == ePathTracingLiveCompute)
+			if (mode->GetIVal() == ePathTracingLive || mode->GetIVal() == ePathTracingLiveCompute || mode->GetIVal() == ePathTracingLiveDXR)
 			{
 				SerializeCVarBool(ar, "r_PathTracingDenoise", "Temporal and spatial denoising");
 				if (mode->GetIVal() == ePathTracingLive)

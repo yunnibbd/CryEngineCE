@@ -82,6 +82,7 @@ CCryDX12DeviceContext::CCryDX12DeviceContext(CCryDX12Device* pDevice, UINT nodeM
 CCryDX12DeviceContext::~CCryDX12DeviceContext()
 {
 	DX12_FUNC_LOG
+	m_Scheduler.RemoveQueueEventCallbacks(this);
 }
 
 bool CCryDX12DeviceContext::PrepareGraphicsPSO()

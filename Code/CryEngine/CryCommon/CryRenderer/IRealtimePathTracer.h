@@ -101,7 +101,7 @@ struct ISharedFilm
         uint64_t allocationSize, stride;
         uint32_t memoryType;
     };
-    // Optional Win64 renderer integration. The graphics owner reserves a
+    // Optional desktop Vulkan renderer integration. The graphics owner reserves a
     // compute queue for one live session. No Vulkan types cross the SDK ABI.
     struct NativeQueue
     {
@@ -169,7 +169,8 @@ class LivePathFactory
 {
 public:
     std::unique_ptr<IRealtimePathTracer> Create();
-#ifdef _WIN64
+    std::unique_ptr<IRealtimePathTracer> CreateSoftware();
+#if defined(_WIN64) || (defined(__linux__) && !defined(__ANDROID__))
     // The raster renderer uses older Vulkan headers. Do the optional 1.2
     // feature negotiation inside the ray-query library with its own SDK.
     static void* TryCreateDevice(void* instance, void* adapter, const void* info,
@@ -180,4 +181,7 @@ private:
 };
 std::unique_ptr<IRealtimePathTracer> CreateRealtimePathTracer();
 std::unique_ptr<IRealtimePathTracer> CreateComputeRealtimePathTracer();
+std::unique_ptr<IRealtimePathTracer> CreateVulkanComputeRealtimePathTracer();
+std::unique_ptr<IRealtimePathTracer> CreateDxrRealtimePathTracer();
+std::unique_ptr<IRealtimePathTracer> CreateD3D12ComputeRealtimePathTracer();
 }

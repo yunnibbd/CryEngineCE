@@ -22,6 +22,7 @@ public:
 
 	CCryDX12DeviceContext* GetDeviceContext() const              { return m_pMainContext; }
 	CCryDX12DeviceContext* GetDeviceContext(UINT nodeMask) const { return m_pNodeContexts[nodeMask]; }
+	void ReleaseContexts();
 
 	ILINE UINT             GetNodeCount() const
 	{

@@ -135,10 +135,21 @@ public:
 	void SetPipelineState(const CDeviceGraphicsPSO* devicePSO);
 	void SetResourceLayout(const CDeviceResourceLayout* resourceLayout);
 	void SetResources(uint32 bindSlot, const CDeviceResourceSet* pResources);
-#if CRY_PLATFORM_WINDOWS && CRY_RENDERER_VULKAN >= 11
-	bool HasValidResourceSet(uint32 bindSlot) const
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+	bool ReuseUnusedResourceSet(uint32 bindSlot)
 	{
-		return m_graphicsState.validResourceBindings[bindSlot] && m_graphicsState.pResourceSets[bindSlot].cachedValue != nullptr;
+		if (!m_graphicsState.validResourceBindings[bindSlot])
+			return false;
+#if CRY_RENDERER_DIRECT3D >= 110
+		// D3D11 can bind only the resources requested by the previous shader,
+		// and D3D12 tables can be disturbed by descriptor-heap changes. Force
+		// the next shader that actually reads this set to bind it in full.
+		m_graphicsState.pResourceSets[bindSlot].cachedValue = nullptr;
+#else
+		if (!m_graphicsState.pResourceSets[bindSlot].cachedValue)
+			return false;
+#endif
+		return true;
 	}
 #endif
 	void InvalidateResourceBindings();

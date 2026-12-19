@@ -47,8 +47,8 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 {
 	m_isValid = false;
 	m_updateCount++;
-#if CRY_PLATFORM_WINDOWS
-	m_usesMaterialDescriptorSet = true;
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+	m_usesMaterialResources = true;
 #endif
 
 	if (psoDesc.m_pResourceLayout == nullptr || psoDesc.m_pShader == nullptr)
@@ -74,10 +74,10 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 	VkPipelineShaderStageCreateInfo shaderStageCreateInfos[eHWSC_NumGfx];
 
 	int validShaderCount = 0;
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	// The material slot may be reused only when none of the actual stages
 	// declares any resource in the corresponding SPIR-V descriptor set.
-	m_usesMaterialDescriptorSet = false;
+	m_usesMaterialResources = false;
 #endif
 	for (EHWShaderClass shaderClass = eHWSC_Vertex; shaderClass < eHWSC_NumGfx; shaderClass = EHWShaderClass(shaderClass + 1))
 	{
@@ -118,8 +118,8 @@ CDeviceGraphicsPSO::EInitResult CDeviceGraphicsPSO_Vulkan::Init(const CDeviceGra
 		shaderStageCreateInfos[validShaderCount].stage = stage;
 		const auto* pShader = reinterpret_cast<const NCryVulkan::CShader*>(hwShaders[shaderClass].pDeviceShader);
 		shaderStageCreateInfos[validShaderCount].module = pShader->GetVulkanShader();
-#if CRY_PLATFORM_WINDOWS
-		m_usesMaterialDescriptorSet |= pShader->UsesMaterialDescriptorSet();
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
+		m_usesMaterialResources |= pShader->UsesMaterialDescriptorSet();
 #endif
 		if(CRendererCVars::CV_r_VkShaderCompiler && strcmp(CRendererCVars::CV_r_VkShaderCompiler->GetString(), STR_VK_SHADER_COMPILER_HLSLCC) == 0)
 			shaderStageCreateInfos[validShaderCount].pName = "main"; // SPIR-V compiler (glslangValidator) currently supports this only

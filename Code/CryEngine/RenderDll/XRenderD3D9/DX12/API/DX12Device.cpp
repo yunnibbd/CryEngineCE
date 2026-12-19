@@ -239,21 +239,6 @@ CDevice::CDevice(ID3D12Device* d3d12Device, D3D_FEATURE_LEVEL featureLevel, UINT
 	, m_UnorderedAccessDescriptorCache(this)
 	, m_DepthStencilDescriptorCache(this)
 	, m_RenderTargetDescriptorCache(this)
-	, m_ResourceDescriptorScratchSpace(this)
-#if defined(_ALLOW_INITIALIZER_LISTS)
-	// *INDENT-OFF*
-	, m_GlobalDescriptorHeaps
-	{
-#ifdef __d3d12_x_h__
-		{ this },
-#endif
-		{ this },
-		{ this },
-		{ this },
-		{ this }
-	}
-	// *INDENT-ON*
-#endif
 	// Must be constructed last as it relies on functionality from the heaps
 	, m_Scheduler(this, nodeMask)
 {
@@ -270,16 +255,6 @@ CDevice::CDevice(ID3D12Device* d3d12Device, D3D_FEATURE_LEVEL featureLevel, UINT
 	m_pDevice->QueryInterface(__uuidof(ID3D12Device2), (void**)&pDevice2);
 	if (m_pDevice2 = pDevice2)
 		pDevice2->Release();
-#endif
-
-#if !defined(_ALLOW_INITIALIZER_LISTS)
-#ifdef __d3d12_x_h__
-	m_GlobalDescriptorHeaps.emplace_back(this);
-#endif
-	m_GlobalDescriptorHeaps.emplace_back(this);
-	m_GlobalDescriptorHeaps.emplace_back(this);
-	m_GlobalDescriptorHeaps.emplace_back(this);
-	m_GlobalDescriptorHeaps.emplace_back(this);
 #endif
 
 	// Queries ------------------------------------------------------------------------------------
@@ -372,8 +347,8 @@ CDevice::CDevice(ID3D12Device* d3d12Device, D3D_FEATURE_LEVEL featureLevel, UINT
 	{
 		D3D12_DESCRIPTOR_HEAP_DESC desc = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 128, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, m_nodeMask };
 
-		m_ResourceDescriptorScratchSpace.Init(desc);
-		m_ResourceDescriptorScratchSpace.AddRef(); // Refcount 1 to make sure CDescriptorBlock won't think it's the only owner
+		m_ResourceDescriptorScratchSpace = new CDescriptorHeap(this);
+		m_ResourceDescriptorScratchSpace->Init(desc);
 	}
 
 	// init global descriptor heaps
@@ -398,7 +373,8 @@ CDevice::CDevice(ID3D12Device* d3d12Device, D3D_FEATURE_LEVEL featureLevel, UINT
 				m_nodeMask
 			};
 
-			m_GlobalDescriptorHeaps[eType].Init(desc);
+			m_GlobalDescriptorHeaps[eType] = new CDescriptorHeap(this);
+			m_GlobalDescriptorHeaps[eType]->Init(desc);
 		}
 	}
 
@@ -408,7 +384,8 @@ CDevice::CDevice(ID3D12Device* d3d12Device, D3D_FEATURE_LEVEL featureLevel, UINT
 //---------------------------------------------------------------------------------------------------------------------
 CDevice::~CDevice()
 {
-	UINT64 clearFences[CMDQUEUE_NUM] = { 0ULL, 0ULL, 0ULL };
+	m_Scheduler.EndScheduling();
+	const UINT64 clearFences[CMDQUEUE_NUM] = { UINT64_MAX, UINT64_MAX, UINT64_MAX };
 
 	D3D12_RANGE sNoWrite = { 0, 0 };
 
@@ -431,9 +408,10 @@ CDescriptorBlock CDevice::GetGlobalDescriptorBlock(D3D12_DESCRIPTOR_HEAP_TYPE eT
 
 	if (DX12_GLOBALHEAP_TYPES & (1 << eType))
 	{
-		DX12_ASSERT(int64(m_GlobalDescriptorHeaps[eType].GetCapacity()) - int64(m_GlobalDescriptorHeaps[eType].GetCursor()) >= int64(size));
-		CDescriptorBlock result(&m_GlobalDescriptorHeaps[eType], m_GlobalDescriptorHeaps[eType].GetCursor(), size);
-		m_GlobalDescriptorHeaps[eType].IncrementCursor(size);
+		auto& heap = m_GlobalDescriptorHeaps[eType];
+		DX12_ASSERT(int64(heap->GetCapacity()) - int64(heap->GetCursor()) >= int64(size));
+		CDescriptorBlock result(heap.get(), heap->GetCursor(), size);
+		heap->IncrementCursor(size);
 		return result;
 	}
 

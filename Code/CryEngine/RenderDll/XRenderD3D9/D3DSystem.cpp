@@ -623,7 +623,9 @@ void CD3D9Renderer::RT_ShutDown(uint32 nFlags)
 
 	GetDeviceObjectFactory().ReleaseInputLayouts();
 	GetDeviceObjectFactory().ReleaseSamplerStates();
+#if CRY_RENDERER_DIRECT3D != 120
 	GetDeviceObjectFactory().ReleaseNullResources();
+#endif
 
 #if defined(SUPPORT_DEVICE_INFO)
 	//m_devInfo.Release();

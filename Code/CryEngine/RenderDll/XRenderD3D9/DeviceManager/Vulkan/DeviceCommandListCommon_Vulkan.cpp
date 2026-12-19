@@ -97,7 +97,7 @@ bool CDeviceTimestampGroup::ResolveTimestamps()
 	// Finish() also runs on the main thread at the frame handoff. It can
 	// poll an older timestamp group, but only the render thread may submit
 	// pending commands. The profiler tries an older group if this one is busy.
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	const bool allowFlush = !gRenDev->m_pRT || gRenDev->m_pRT->IsRenderThread();
 #else
 	const bool allowFlush = true;
@@ -239,10 +239,10 @@ void CDeviceCommandListImpl::CloseImpl()
 void CDeviceCommandListImpl::ApplyPendingBindings(VkCommandBuffer vkCommandList, VkPipelineLayout vkPipelineLayout, VkPipelineBindPoint vkPipelineBindPoint, SPendingBindings& RESTRICT_REFERENCE bindings)
 {
 	uint32 toBind = bindings.validMask;
-#if CRY_PLATFORM_WINDOWS
+#if CRY_RENDERER_DESKTOP_SCENE_REUSE
 	if (vkPipelineBindPoint == VK_PIPELINE_BIND_POINT_GRAPHICS)
 	{
-		if (CRendererCVars::CV_r_VkReuseRenderData)
+		if (CRendererCVars::CV_r_ReuseRenderData)
 			toBind = bindings.RecordChangedBindings(vkPipelineLayout);
 		else
 			bindings.ForgetApplied();

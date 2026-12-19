@@ -59,6 +59,15 @@ void DeviceInfo::Release()
 #endif
 
 	SAFE_RELEASE(m_pContext);
+#if CRY_RENDERER_DIRECT3D == 120
+	if (m_pDevice)
+	{
+		// The emulated immediate context owns bound views and their backing
+		// null resources. Destroy it while the underlying device is alive.
+		m_pDevice->ReleaseContexts();
+		GetDeviceObjectFactory().ReleaseNullResources();
+	}
+#endif
 	SAFE_RELEASE(m_pDevice);
 	SAFE_RELEASE(m_pAdapter);
 	SAFE_RELEASE(m_pFactory);
