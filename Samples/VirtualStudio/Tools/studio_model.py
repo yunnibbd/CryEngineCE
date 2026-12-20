@@ -226,7 +226,7 @@ class Document(Timeline,World,Director):
 
 
 class Runtime:
-    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False, joint_audit=False):
+    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False, joint_audit=False, contact_capture=False):
         self.tag = 'Local\\VirtualStudio_'+secrets.token_hex(12)
         self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
@@ -245,7 +245,8 @@ class Runtime:
         if os.environ.get('VS9_SET')=='atelier':
             if not (QA/'Assets/levels/atelier/level.pak').is_file():raise FileNotFoundError('请先运行 atelier.py 构建独立摄影棚')
             options.append('-studioAtelier')
-        if test and skin_capture:options.append('-studioSkinSnapshot')
+        if test and (skin_capture or contact_capture):options.append('-studioSkinSnapshot')
+        if test and contact_capture:options.append('-studioContactSnapshot')
         if test and collision_audit:options.append('-studioCollisionAudit')
         if test and joint_audit:options.append('-studioJointCollisionAudit')
         if cpu:options.append('-studioCPU')

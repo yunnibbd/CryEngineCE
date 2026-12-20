@@ -36,6 +36,51 @@ def self_crossings(surface, weld):
     return count
 
 
+def contour_lengths(a, b):
+    """Length of the common interval of two triangle/plane cuts, in metres."""
+    a, b = a.astype(np.float64), b.astype(np.float64)
+    an = np.cross(a[:, 1]-a[:, 0], a[:, 2]-a[:, 0])
+    bn = np.cross(b[:, 1]-b[:, 0], b[:, 2]-b[:, 0])
+    an /= np.maximum(np.linalg.norm(an, axis=1)[:, None], 1e-20)
+    bn /= np.maximum(np.linalg.norm(bn, axis=1)[:, None], 1e-20)
+    axis = np.cross(an, bn)
+    magnitude = np.linalg.norm(axis, axis=1)
+    axis /= np.maximum(magnitude[:, None], 1e-20)
+
+    def interval(source, target, normal):
+        height = np.einsum('ijk,ik->ij', source-target[:, :1], normal)
+        nxt = np.roll(height, -1, axis=1)
+        valid = (height*nxt <= 0) & (np.abs(height-nxt) > 1e-15)
+        t = np.divide(height, height-nxt, out=np.zeros_like(height), where=valid)
+        cut = source + (np.roll(source, -1, axis=1)-source)*t[:, :, None]
+        project = np.einsum('ijk,ik->ij', cut-a[:, :1], axis)
+        lower = np.min(np.where(valid, project, np.inf), axis=1)
+        upper = np.max(np.where(valid, project, -np.inf), axis=1)
+        return lower, upper
+
+    lo_a, hi_a = interval(a, b, bn)
+    lo_b, hi_b = interval(b, a, an)
+    overlap = np.minimum(hi_a, hi_b)-np.maximum(lo_a, lo_b)
+    return np.where(magnitude > 1e-10, np.maximum(overlap, 0.), 0.)
+
+
+def cross_stats(surface, other):
+    candidates = np.asarray(surface.tree.overlap(other.tree), dtype=np.int32).reshape(-1, 2)
+    count, length, largest = 0, 0., 0.
+    for start in range(0, len(candidates), 20000):
+        pairs = candidates[start:start+20000]
+        a, b = surface.faces[pairs[:, 0]], other.faces[pairs[:, 1]]
+        keep = ~np.any(a[:, :, None] == b[:, None, :], axis=(1, 2))
+        a, b = surface.points[a[keep]], other.points[b[keep]]
+        crossing = proper_crossings(a, b)
+        count += int(crossing.sum())
+        if crossing.any():
+            segments = contour_lengths(a[crossing], b[crossing])
+            length += float(segments.sum())
+            largest = max(largest, float(segments.max()))
+    return count, dict(total_mm=length*1000., max_segment_mm=largest*1000.)
+
+
 class Asset:
     def __init__(self, key, directory):
         info=json.loads((directory/(key+'.json')).read_text())
@@ -56,7 +101,7 @@ class Asset:
         points=np.concatenate(rest);normal=np.concatenate(normals)
         self.weld={k:welded(points,normal,f) for k,f in self.faces.items() if k>>16!=5}
 
-    def audit(self, points):
+    def audit(self, points, contours=None):
         surfaces={role:Surface(points,faces) for role,faces in self.faces.items()}
         own={f'{role:08x}':self_crossings(surfaces[role],weld) for role,weld in self.weld.items()}
         pairs={}
@@ -64,7 +109,11 @@ class Asset:
             if outer>>16==1:continue
             for inner in sorted(surfaces):
                 if inner>=outer:continue
-                pairs[f'{inner:08x}/{outer:08x}']=surfaces[outer].crossings(surfaces[inner],shared=True)
+                key=f'{inner:08x}/{outer:08x}'
+                if contours is None:
+                    pairs[key]=surfaces[outer].crossings(surfaces[inner],shared=True)
+                else:
+                    pairs[key],contours[key]=cross_stats(surfaces[outer],surfaces[inner])
         return own,pairs
 
 
@@ -76,7 +125,13 @@ if __name__=='__main__':
         key=record['asset']
         if key not in assets:assets[key]=Asset(key,directory)
         pos=np.load(folder/record['path'])
-        own,pairs=assets[key].audit(pos)
-        rows.append(dict(actor=record['actor'],pose=record['pose'],name=record['name'],self=own,cross=pairs))
+        contours={}
+        own,pairs=assets[key].audit(pos,contours)
+        row=dict(actor=record['actor'],pose=record['pose'],name=record['name'],self=own,cross=pairs,contours=contours)
+        if record.get('input'):
+            before_contours={}
+            before_self,before_cross=assets[key].audit(np.load(folder/record['input']),before_contours)
+            row['input']=dict(self=before_self,cross=before_cross,contours=before_contours)
+        rows.append(row)
         print(record['actor'],record['name'],sum(own.values()),sum(pairs.values()),flush=True)
         (folder/'triangle-audit.json').write_text(json.dumps(rows,indent=2),encoding='utf-8')

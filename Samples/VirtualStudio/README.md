@@ -14,6 +14,8 @@ Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、�
 
 连续衣料贴合、多层接触传播、局部手部 IK 和 CryAudio 退出修复见 [多层衣物与音频生命周期实测](../../Documentation/VirtualStudio_LayeredContactsAndAudio.md)。
 
+双臂协同、衣料联合接触及开源布料求解参考见 [多层衣料残余相交实测](../../Documentation/VirtualStudio_BilateralAndLayeredContacts.md)。
+
 ## Windows V9
 
 - [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内静帧渲染。默认按硬件光追、GPU 软件追踪、CPU 的顺序尝试，也可指定 GPU 软件追踪或 CPU。进度栏显示实际设备与采样数。点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。参见 [Win64 构建与验证](../../Documentation/PathTracing_Compute.md)。

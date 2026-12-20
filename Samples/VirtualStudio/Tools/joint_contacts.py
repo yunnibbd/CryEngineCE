@@ -152,8 +152,8 @@ def joint_contact_rig(key):
 
 
 @lru_cache(maxsize=64)
-def joint_contact_envelopes(key):
-    """Per-material clearance for local IK, including the actual imported fabric."""
+def joint_contact_pose_geometry(key):
+    """Clearance radii and sampled torso surfaces, grouped by visible material."""
     info=load_asset(key)
     parents,pivots,_,capsules,_=joint_contact_rig(key)
     owners={int(c[0]):i for i,c in enumerate(capsules)}
@@ -165,9 +165,9 @@ def joint_contact_envelopes(key):
         while j>=0 and j not in owners:j=parents[j]
         by_joint.append(owners.get(j,-1))
     roles=np.frombuffer(collision_roles(key),dtype='<u4',offset=8)>>16
-    result={}
+    result={};samples=[]
     archive=DEST/(key+'.npz')
-    if not archive.is_file():return result
+    if not archive.is_file():return result,samples
     with np.load(archive,allow_pickle=False) as source:
         for part_index,part in enumerate(info['parts']):
             if not any(1<=roles[slot]<=4 for slot in part['slots']):continue
@@ -194,7 +194,18 @@ def joint_contact_envelopes(key):
                     else:extent=np.linalg.norm(radial,axis=1)
                     radius=float(np.quantile(extent,.92))
                     result.setdefault(joint,[]).append((slot,int(roles[slot]),radius))
-    return result
+                    if joint in trunk:
+                        # Retain actual front and lateral cloth surfaces. A
+                        # circular capsule fitted to torso depth alone misses
+                        # the chest beside the shoulder when the arms cross.
+                        spacing=np.clip(radius/8.,.006,.012)
+                        _,representative=np.unique(np.floor(cloud/spacing).astype('i4'),axis=0,return_index=True)
+                        samples.append((joint,slot,int(roles[slot]),cloud[representative].copy()))
+    return result,samples
+
+
+def joint_contact_envelopes(key):
+    return joint_contact_pose_geometry(key)[0]
 
 
 @lru_cache(maxsize=64)

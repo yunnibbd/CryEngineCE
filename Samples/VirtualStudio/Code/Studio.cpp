@@ -110,6 +110,7 @@ public:
         m_atelier=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioAtelier")!=nullptr;
         m_contactAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioCollisionAudit")!=nullptr;
         m_jointAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioJointCollisionAudit")!=nullptr;
+        m_contactSnapshot=m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioContactSnapshot")!=nullptr;
         if (m_trace && !m_atelier)
         {
             const char* level=getenv("VS9_STAGE");
@@ -606,6 +607,7 @@ private:
 	bool m_far = false;
 	bool m_pose = false;
 	bool m_trace = false;
+    bool m_contactSnapshot = false;
     bool m_atelier=false;
 	bool m_contactAuditOnly=false;
 	bool m_jointAuditOnly=false;

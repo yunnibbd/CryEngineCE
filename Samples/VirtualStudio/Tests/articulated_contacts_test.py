@@ -74,7 +74,7 @@ def pose_from_landmarks(name, hip, chest, head, shoulder, foot):
     return p
 
 
-def run(folder,baseline=False):
+def run(folder,baseline=False,capture_input=False,poses=POSES):
     doc, cast, _ = scene9('on')
     state = doc.state
     for actor in cast:
@@ -103,12 +103,12 @@ def run(folder,baseline=False):
             np.testing.assert_array_equal(with_contacts,solve(key,p))
             ik.append(dict(actor=label,front_wrist_m=[float(wrist@front) for wrist in wrists],world_pin_unchanged=True))
         atomic(folder/'ik-targets.json',ik)
-    rt = Runtime(state, test=True, fixed=True, skin_capture=True)
+    rt = Runtime(state, test=True, fixed=True, skin_capture=True,contact_capture=capture_input)
     print('launcher', rt.proc.pid, rt.log, flush=True)
     rows = []
     try:
         rt.wait(35, timeout=150)
-        for i, name in enumerate(POSES):
+        for i, name in enumerate(poses):
             for actor in cast:
                 state[actor].update(pose_for(doc.nodes[actor]['skeleton'], name))
             rt.image += 1
@@ -130,6 +130,12 @@ def run(folder,baseline=False):
                 record = dict(actor=label, pose=i, name=name, asset=doc.nodes[actor]['skeleton'],
                               path=filename, joints=rt.joints(actor), rig=rt.rig(actor),
                               mesh=mesh, contacts=contacts, elapsed=elapsed)
+                if capture_input:
+                    raw=Path(tempfile.gettempdir())/f'vs_contact_input_{rt.proc.pid}_{rt.image}_{rt.actors.index(actor)}.bin'
+                    source=np.fromfile(raw,'<f4').reshape(-1,6);raw.unlink()
+                    assert source.shape==data.shape and np.isfinite(source).all()
+                    record['input']=f'{i:02}-{label}-input.npy'
+                    np.save(folder/record['input'],source[:,:3])
                 if not baseline:
                     record['joint_contacts'] = rt.joint_contacts(actor)
                     j=record['joint_contacts']
@@ -236,7 +242,9 @@ if __name__ == '__main__':
     parser.add_argument('--wardrobe',action='store_true')
     parser.add_argument('--preview',action='store_true')
     parser.add_argument('--baseline',action='store_true',help='Use the prior plugin without the new joint feedback.')
+    parser.add_argument('--capture-input',action='store_true',help='Capture the same articulated mesh immediately before fabric contact.')
+    parser.add_argument('--poses',nargs='+',choices=POSES,default=POSES)
     args=parser.parse_args()
     if args.wardrobe:imported_wardrobe(args.out)
     elif args.preview:preview(args.out)
-    else:run(args.out,args.baseline)
+    else:run(args.out,args.baseline,args.capture_input,args.poses)

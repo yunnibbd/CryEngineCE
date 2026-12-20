@@ -83,9 +83,15 @@ def capsule_distance(a,b,c,d):
     return min(distances)
 
 
-def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters):
+def segment_distances(points,a,b):
+    axis=b-a
+    t=np.clip((points-a)@axis/max(axis@axis,1e-12),0.,1.)
+    return np.linalg.norm(points-a-t[:,None]*axis,axis=1)
+
+
+def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters,opposite=(),prior=None,refine=True):
     """Resolve an editable local target on the posed body and select a feasible elbow plane."""
-    from joint_contacts import joint_contact_rig,joint_contact_envelopes
+    from joint_contacts import joint_contact_rig,joint_contact_pose_geometry
     a,b,c=arm
     # Above-neck targets retain the established overhead IK and the engine's
     # head/shoulder constraints. This planner addresses torso crossings.
@@ -96,21 +102,47 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters):
     capsules={int(c[0]):(np.array(c[1:4]),np.array(c[4:7]),c[7]) for c in joint_contact_rig(key)[3]}
     if not all(j in capsules for j in arm):
         return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
-    envelopes=joint_contact_envelopes(key)
+    envelopes,samples=joint_contact_pose_geometry(key)
+    def visible(slot,role):
+        return role==1 or parameters.get(f'mat/{slot}/visible',1.)>.5
     def radius(joint):
         return max([capsules[joint][2]]+[value for slot,role,value in envelopes.get(joint,())
-                   if role==1 or parameters.get(f'mat/{slot}/visible',1.)>.5])
+                   if visible(slot,role)])
     trunk=[mapping[name] for name in ('hip','abdomen','abdomen2','chest','neck','head')
            if name in mapping and mapping[name] in capsules]
     torso=[]
     limits={}
+    # Include the wrist/palm, as it often overlaps the opposite sleeve in a
+    # folded-arm pose. Segment samples extend to the actual bone endpoints.
+    segments={a:(np.zeros(3),bind[b]-bind[a]),b:(np.zeros(3),bind[c]-bind[b]),c:capsules[c][:2]}
+    posed_cloud=[];rest_cloud=[]
+    for joint,slot,role,cloud in samples:
+        if refine and visible(slot,role):
+            posed_cloud.append((cloud-bind[joint])@rotations[joint].T+points[joint])
+            rest_cloud.append(cloud)
+    sample_limits={}
+    if posed_cloud:
+        posed_cloud=np.concatenate(posed_cloud);rest_cloud=np.concatenate(rest_cloud)
+        for limb,(x,y) in segments.items():
+            rest_distance=segment_distances(rest_cloud,bind[limb]+x,bind[limb]+y)
+            # A sleeve is attached at the shoulder. Preserve acceptable rest
+            # proximity there, but protect every other sampled surface point.
+            sample_limits[limb]=np.minimum(radius(limb)+.001,np.maximum(0.,rest_distance-.0005))
     for joint in trunk:
         x,y,_=capsules[joint];r=radius(joint)
         torso.append((joint,points[joint]+rotations[joint]@x,points[joint]+rotations[joint]@y,r))
-        for limb in (a,b):
+        for limb in ((a,b,c) if refine else (a,b)):
             p,q,_=capsules[limb]
             rest=capsule_distance(bind[limb]+p,bind[limb]+q,bind[joint]+x,bind[joint]+y)
             limits[limb,joint]=min(radius(limb)+r,max(0.,rest-.0005))
+    opposing=[]
+    for joint in opposite if refine else ():
+        if joint not in capsules:continue
+        x,y,_=capsules[joint]
+        opposing.append((joint,points[joint]+rotations[joint]@x,points[joint]+rotations[joint]@y))
+        for limb,(p,q) in segments.items():
+            rest=capsule_distance(bind[limb]+p,bind[limb]+q,bind[joint]+x,bind[joint]+y)
+            limits[limb,joint]=min(radius(limb)+radius(joint),max(0.,rest-.0005))
     # Keep the requested front/back side. A wrist inside a torso capsule has
     # no valid IK solution; project its local target onto that side first.
     hand_radius=radius(c)
@@ -131,12 +163,24 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters):
             moved=True
         if not moved:break
 
+    hand_local=rotations[b].T@rotations[c]
     def score(first,second):
-        middle=points[a]+first@(bind[b]-bind[a]);error=0.
-        for limb,origin,rotation in ((a,points[a],first),(b,middle,second)):
+        middle=points[a]+first@(bind[b]-bind[a]);wrist=middle+second@(bind[c]-bind[b]);error=0.
+        parts=((a,points[a],first),(b,middle,second),(c,wrist,second@hand_local))
+        for limb,origin,rotation in (parts if refine else parts[:2]):
+            # Fit against both the proxy and the actual rest-space surface
+            # samples, using the full segment for the latter. This covers
+            # lateral chest fabric and the near-elbow part of a sleeve.
             x,y,_=capsules[limb];x=origin+rotation@x;y=origin+rotation@y
             for joint,p,q,_ in torso:
                 penetration=max(0.,limits[limb,joint]-capsule_distance(x,y,p,q))
+                error+=penetration*penetration
+            sx,sy=segments[limb];sx=origin+rotation@sx;sy=origin+rotation@sy
+            if limb in sample_limits:
+                depth=np.maximum(0.,sample_limits[limb]-segment_distances(posed_cloud,sx,sy))
+                error+=float(depth.max(initial=0.)**2+np.sum(depth*depth)/max(1,np.count_nonzero(depth)))
+            for joint,p,q in opposing:
+                penetration=max(0.,limits[limb,joint]-capsule_distance(sx,sy,p,q))
                 error+=penetration*penetration
         return error
 
@@ -159,6 +203,8 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters):
                 if error<=1e-10:break
         return best,best_error
 
+    prior_error=score(*prior) if prior is not None else float('inf')
+    if prior_error<=1.e-6:return prior
     best,error=search(goal)
     # If every elbow plane still intersects the clothed torso, slide an
     # editable local wrist along its original approach side by the measured
@@ -171,6 +217,14 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters):
         solution,residual=search(candidate)
         if residual>=error:break
         goal=candidate;best,error=solution,residual
+    if prior is not None:
+        # The editable target has a physical meaning too. Do not trade a
+        # substantial wrist movement for a negligible clearance improvement.
+        def wrist(candidate):
+            return start+candidate[0]@(bind[b]-bind[a])+candidate[1]@(bind[c]-bind[b])
+        shift=wrist(best)-wrist(prior)
+        if prior_error<=error+.5*float(shift@shift)+1.e-8:
+            return prior
     return best
 
 
@@ -271,6 +325,7 @@ def solve(key,p,view=None,config=None):
             if j in overrides:absolute=mix(absolute,*overrides[j])
             absrot[j]=absolute
     propagate()
+    local_arms=[]
     for i,(prefix,flag) in enumerate(LIMBS):
         w=p['mix/'+TIP[i]]
         if not w:continue
@@ -295,13 +350,24 @@ def solve(key,p,view=None,config=None):
             goal=bind[c]+np.array([0.,side*.275*phase/math.pi,max(0.,-side*p['lift'])*.125])
         pole=np.array([p['pole/'+TIP[i]+s] for s in 'XYZ'])
         if i<2 and p[flag]==1 and p['collisions']:
-            first,second=local_arm_reach(key,mapped,bind,points,absrot,(a,b,c),goal,pole,p)
+            local_arms.append((i,(a,b,c),goal,pole,w))
+            first,second=local_arm_reach(key,mapped,bind,points,absrot,(a,b,c),goal,pole,p,refine=False)
         else:
             first,second=reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
         overrides[a]=first,w
         overrides[b]=second,w
         if i>1:overrides[c]=rot[c],w
     propagate()
+    # Local hands share the same torso and the opposite arm. Solve the world
+    # and prop constraints first, then revisit both local arms against the
+    # actual solution of the other limb. Preserve a better previous candidate.
+    for iteration in range(2 if len(local_arms)>1 else 1):
+        for i,arm,goal,pole,w in local_arms:
+            a,b,c=arm;other=ids[3+3*(1-i):6+3*(1-i)]
+            prior=(overrides[a][0],overrides[b][0])
+            first,second=local_arm_reach(key,mapped,bind,points,absrot,arm,goal,pole,p,other,prior)
+            overrides[a]=first,w;overrides[b]=second,w
+            propagate()
     frame=np.zeros((n,19),dtype='<f4')
     matrix=frame[:,:12].reshape(-1,3,4)
     matrix[:,:,:3]=absrot

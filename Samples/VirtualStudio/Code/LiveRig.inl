@@ -31,6 +31,7 @@
         static_assert(sizeof(Patch)==68,"Bind patch layout");
         std::vector<Patch> patches;
         std::vector<Vertex> rest,deformed;
+        std::vector<Vertex> contactInput;
         std::vector<Vec3> shaped;
         std::vector<Influence> weights;
         std::vector<Delta> deltas,correctives;
@@ -200,24 +201,30 @@
         }
 
         // Explicit QA capture. Raw skinned positions before UV duplication, in metres.
-        bool Snapshot(int frame,int slot) const
+        static bool WriteSnapshot(const std::vector<Vertex>& vertices,const char* kind,int frame,int slot)
         {
             char temp[MAX_PATH];
             auto len=GetTempPathA(MAX_PATH,temp);
             if(!len || len>=MAX_PATH)return false;
             stack_string name;
-            name.Format("%svs_skin_%lu_%d_%d.bin",temp,GetCurrentProcessId(),frame,slot);
+            name.Format("%svs_%s_%lu_%d_%d.bin",temp,kind,GetCurrentProcessId(),frame,slot);
             HANDLE file=CreateFileA(name,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
             if(file==INVALID_HANDLE_VALUE)return false;
-            DWORD bytes=DWORD(deformed.size()*sizeof(Vertex)),written=0;
-            bool ok=WriteFile(file,deformed.data(),bytes,&written,nullptr) && written==bytes;
+            DWORD bytes=DWORD(vertices.size()*sizeof(Vertex)),written=0;
+            bool ok=WriteFile(file,vertices.data(),bytes,&written,nullptr) && written==bytes;
             CloseHandle(file);
             return ok;
         }
 
+        bool Snapshot(int frame,int slot) const
+        {
+            return WriteSnapshot(deformed,"skin",frame,slot) &&
+                (contactInput.empty() || WriteSnapshot(contactInput,"contact_input",frame,slot));
+        }
+
         bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,
                     const Parameters::Rig& rig,Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,
-                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview)
+                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview,bool captureContacts)
         {
             auto start=gEnv->pTimer->GetAsyncTime();
             for(size_t i=0;i<materials.size();i++)
@@ -311,8 +318,9 @@
             }
             // Inspect the morphed, skinned surfaces and validate the authored
             // fitting proposal together with the actual contact constraints.
+            if(captureContacts)contactInput=deformed;
             surfaceContacts.Apply(deformed,rest,dyes,sample+1,controls.clearance,
-                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback,authoredFit);
+                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback,authoredFit,captureContacts);
             contactReset=reset;
             for(size_t i=0;i<deformed.size();++i)
             {
@@ -466,5 +474,5 @@
         }
         return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
             contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],m_contactAuditOnly,m_jointAuditOnly,
-            (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed);
+            (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot);
     }
