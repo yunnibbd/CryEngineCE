@@ -111,6 +111,8 @@ def run(folder,baseline=False):
                     j=record['joint_contacts']
                     assert j['version']==1 and j['proxies']>0 and j['seq']==mesh['seq']
                     assert j['after']<=j['before'] and j['error_after']<=j['error_before']+1.e-3
+                    if label=='Studio' and name=='reach_across':
+                        assert j['after_mm']<1., j  # Previously trapped at the shoulder correction limit.
                     assert all(c['self_after']<=c['self_before'] and
                                c['crossings_after']<=c['crossings_before'] for c in contacts.values())
                 rows.append(record)

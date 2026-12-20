@@ -217,7 +217,7 @@
 
         bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,
                     const Parameters::Rig& rig,Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,
-                    StudioMesh::JointContactTelemetry* jointFeedback,unsigned pinnedTips,float reset,bool auditOnly,bool jointAuditOnly,bool preview)
+                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview)
         {
             auto start=gEnv->pTimer->GetAsyncTime();
             for(size_t i=0;i<materials.size();i++)
@@ -240,7 +240,7 @@
             // authored fabric patches, so clothing follows the same skeleton.
             auto bones=actor.bones;
             StudioMesh::JointContactTelemetry jointResult;
-            if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,pinnedTips,sample+1,auditOnly||jointAuditOnly);
+            if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,tips,sample+1,auditOnly||jointAuditOnly);
             if(jointFeedback)*jointFeedback=jointResult;
             for(auto& w:weights)
             {
@@ -438,6 +438,6 @@
             return true;
         }
         return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
-            contacts,joints,StudioMesh::PinnedContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],m_contactAuditOnly,m_jointAuditOnly,
+            contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],m_contactAuditOnly,m_jointAuditOnly,
             (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed);
     }

@@ -243,5 +243,10 @@ struct IRenderMesh
 	virtual bool          RayIntersectMesh(const Ray& ray, Vec3& hitpos, Vec3& p0, Vec3& p1, Vec3& p2, Vec2& uv0, Vec2& uv1, Vec2& uv2) = 0;
 
 	// </interfuscator:shuffle>
+
+	//! Register the single async producer of a transient mesh for its submitting frame.
+	//! Completion may occur after the main thread has advanced to the next frame.
+	//! The producer must release its streams and decrement the returned counter before use.
+	virtual volatile int* SetAsyncUpdateStateForFrame(int frameId) = 0;
 };
 

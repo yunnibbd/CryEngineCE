@@ -150,34 +150,43 @@ public:
                     m_contacts.selfAfter=m_contacts.correctionMM>0.f?countStrandContacts():strandContacts.after;
                     if(m_contacts.selfAfter>m_contacts.selfBefore)
                     {
-                        // A body/cloth projection can compress adjacent
-                        // strands. Look for a smaller cross-surface correction
-                        // that satisfies both measured contact constraints.
+                        // A body/cloth projection can compress adjacent strands.
+                        // Recheck scaled and jointly repaired candidates against
+                        // both the actual ribbons and the centreline contacts.
                         const Points projected=m_projection.points;
-                        bool accepted=false;
+                        Points best=separated;
+                        unsigned bestSelf=strandContacts.after,bestCross=m_contacts.crossingsBefore;
+                        float bestDepth=m_contacts.beforeMM;
+                        auto consider=[&](unsigned after)
+                        {
+                            if(after>m_contacts.selfBefore)return;
+                            const auto check=m_projection.Solve(*m_group,frame,mesh.skinningFrameId,
+                                m_contactInput,m_preContactOutput,true,true);
+                            const unsigned cross=check.crossingsBefore;
+                            if(cross>bestCross || (cross==bestCross && after>=bestSelf))return;
+                            best=m_projection.points;bestSelf=after;bestCross=cross;bestDepth=check.beforeMM;
+                        };
                         for(float scale:{.5f,.25f})
                         {
                             for(size_t i=0;i<projected.size();++i)
                                 m_projection.points[i]=separated[i]+(projected[i]-separated[i])*scale;
-                            const unsigned after=countStrandContacts();
-                            if(after>m_contacts.selfBefore)continue;
-                            const auto check=m_projection.Solve(*m_group,frame,mesh.skinningFrameId,
-                                m_contactInput,m_preContactOutput,true,true);
-                            if(check.crossingsBefore>m_contacts.crossingsBefore)continue;
-                            m_contacts.selfAfter=after;
-                            m_contacts.crossingsAfter=check.crossingsBefore;
-                            m_contacts.afterMM=check.beforeMM;
-                            m_contacts.correctionMM*=scale;
-                            accepted=true;break;
+                            consider(countStrandContacts());
                         }
-                        if(!accepted)
+                        m_projection.points=projected;
+                        Contacts::StrandContactRepair::Apply(m_projection.points,m_projection.strands,
+                            m_projection.mass,strandRadius,.0014f,StrandContactBatches());
+                        for(size_t i=0;i<projected.size();++i)
                         {
-                            m_projection.points=separated;
-                            m_contacts.selfAfter=strandContacts.after;
-                            m_contacts.crossingsAfter=m_contacts.crossingsBefore;
-                            m_contacts.afterMM=m_contacts.beforeMM;
-                            m_contacts.correctionMM=0.f;
+                            Vec3 delta=m_projection.points[i]-separated[i];
+                            delta.ClampLength(.035f);
+                            m_projection.points[i]=separated[i]+delta;
                         }
+                        consider(countStrandContacts());
+                        m_projection.points=std::move(best);
+                        m_contacts.selfAfter=bestSelf;m_contacts.crossingsAfter=bestCross;m_contacts.afterMM=bestDepth;
+                        m_contacts.correctionMM=0.f;
+                        for(size_t i=0;i<projected.size();++i)
+                            m_contacts.correctionMM=max(m_contacts.correctionMM,1000.f*(m_projection.points[i]-separated[i]).GetLength());
                     }
                 }
                 if(m_sim.model.kind==3 && !frame.preview)

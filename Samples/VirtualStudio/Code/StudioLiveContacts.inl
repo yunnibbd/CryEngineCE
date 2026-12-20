@@ -22,6 +22,7 @@ class ImportedSurfaceContacts
         std::vector<unsigned> vertices;
         std::vector<uint32> weld;
         std::vector<Contacts::Face> selfFaces;
+        std::vector<Contacts::Edge> fabricEdges;
         Contacts::TriangleSelfCollision self;
         unsigned role=0;
 
@@ -55,6 +56,15 @@ class ImportedSurfaceContacts
             }
             for(const auto& f:faces)selfFaces.push_back({local[f[0]],local[f[1]],local[f[2]]});
             self.SetTopology(bind,selfFaces,weld);
+            fabricEdges.clear();
+            for(const auto& f:selfFaces)
+                for(unsigned i=0;i<3;++i)
+                {
+                    const unsigned a=weld[f[i]],b=weld[f[(i+1)%3]];
+                    if(a!=b)fabricEdges.push_back({std::min(a,b),std::max(a,b)});
+                }
+            std::sort(fabricEdges.begin(),fabricEdges.end());
+            fabricEdges.erase(std::unique(fabricEdges.begin(),fabricEdges.end()),fabricEdges.end());
         }
 
         void ParticleMass(std::vector<float>& mass) const
@@ -99,6 +109,48 @@ class ImportedSurfaceContacts
         Contacts::SelfCollisionMeasure SelfMeasure(const Points& positions)
         {
             return self.Measure(Compact(positions),ContactBatches());
+        }
+
+        // Extend the contact displacement across adjacent welded particles.
+        // The projection at one point of a deep fold can otherwise pull a
+        // single triangle through its neighbors and be rejected wholesale.
+        void SpreadContact(Points& points,const Points& source,const std::vector<float>& mass) const
+        {
+            Points offsets(vertices.size(),Vec3(ZERO));
+            for(unsigned i=0;i<vertices.size();++i)
+                if(weld[i]==i && mass[vertices[i]]>0.f)offsets[i]=points[vertices[i]]-source[vertices[i]];
+            const Points anchors=offsets;
+            for(unsigned pass=0;pass<3;++pass)
+            {
+                Points sum(vertices.size(),Vec3(ZERO));
+                std::vector<unsigned> degree(vertices.size(),0);
+                for(const auto& e:fabricEdges)
+                {
+                    sum[e[0]]+=offsets[e[1]];sum[e[1]]+=offsets[e[0]];
+                    ++degree[e[0]];++degree[e[1]];
+                }
+                for(unsigned i=0;i<vertices.size();++i)
+                {
+                    if(!degree[i] || mass[vertices[i]]<=0.f)continue;
+                    const Vec3 average=sum[i]/float(degree[i]);
+                    offsets[i]=anchors[i].GetLengthSquared()>1.e-12f?anchors[i]*.75f+average*.25f:average*.65f;
+                }
+            }
+            // Keep the same edge-stretch envelope used by fabric self
+            // collision, including the two copies of a split vertex.
+            for(unsigned pass=0;pass<3;++pass)
+                for(const auto& e:fabricEdges)
+                {
+                    const unsigned a=vertices[e[0]],b=vertices[e[1]];
+                    const float weight=mass[a]+mass[b];
+                    const float length=(source[b]-source[a]).GetLength();
+                    const Vec3 edge=source[b]+offsets[e[1]]-source[a]-offsets[e[0]];
+                    const float moved=edge.GetLength();
+                    if(weight<=0.f || min(length,moved)<1.e-7f)continue;
+                    const Vec3 correction=edge*((moved-clamp_tpl(moved,length/1.5f,length*1.5f))/(moved*weight));
+                    offsets[e[0]]+=correction*mass[a];offsets[e[1]]-=correction*mass[b];
+                }
+            for(unsigned i=0;i<vertices.size();++i)points[vertices[i]]=source[vertices[i]]+offsets[weld[i]];
         }
 
         float CrossDepth(const Points& points,const std::vector<Layer*>& colliders,
@@ -305,7 +357,8 @@ public:
                 const unsigned crossBefore=layer.CrossCount(beforeLayer,tested);
                 const float depthBefore=layer.CrossDepth(beforeLayer,tested,mass,gap,.045f);
                 unsigned selfBefore=0,bestSelf=0,bestCross=crossBefore;
-                float selfDepth=0.f;
+                float selfDepth=0.f,bestSelfDepth=0.f;
+                double bestSelfError=0.;
                 Points best=beforeLayer;
                 bool selfStarted=false,refining=false;
                 if(fabric)
@@ -313,13 +366,15 @@ public:
                     if(auditOnly)
                     {
                         const auto stats=layer.SolveSelf(positions,mass,previous,gap,.028f,0);
-                        selfBefore=bestSelf=stats.before.crossings;selfDepth=stats.before.depth;
+                        selfBefore=bestSelf=stats.before.crossings;selfDepth=bestSelfDepth=stats.before.depth;
+                        bestSelfError=stats.before.depthSum;
                         layerReport.points+=stats.before.nearContacts;layerReport.swept+=stats.before.sweptContacts;
                     }
                     else
                     {
                         const auto measure=layer.SelfMeasure(positions);
-                        selfBefore=bestSelf=measure.crossings;selfDepth=measure.depth;
+                        selfBefore=bestSelf=measure.crossings;selfDepth=bestSelfDepth=measure.depth;
+                        bestSelfError=measure.depthSum;
                     }
                 }
                 auto clampDisplacement=[&]()
@@ -335,10 +390,13 @@ public:
                 {
                     clampDisplacement();
                     const unsigned cross=layer.CrossCount(positions,tested);
-                    const unsigned own=fabric?layer.SelfMeasure(positions).crossings:0;
+                    const auto measure=fabric?layer.SelfMeasure(positions):Contacts::SelfCollisionMeasure();
+                    const unsigned own=measure.crossings;
+                    const bool lessDepth=refining && measure.depthSum+1.e-10<bestSelfError;
                     if(cross>bestCross || (selfStarted && (own>selfBefore || ((refining || cross==bestCross) && own>bestSelf))) ||
-                       (!allowEqual && cross==bestCross && own==bestSelf))return false;
+                       (!allowEqual && cross==bestCross && own==bestSelf && !lessDepth))return false;
                     bestCross=cross;bestSelf=own;best=positions;
+                    bestSelfDepth=measure.depth;bestSelfError=measure.depthSum;
                     return true;
                 };
                 auto crossPass=[&](bool deep,bool useHistory=true)
@@ -401,7 +459,8 @@ public:
                     if(fabric)
                     {
                         const auto measure=layer.SelfMeasure(positions);
-                        selfBefore=bestSelf=measure.crossings;selfDepth=measure.depth;
+                        selfBefore=bestSelf=measure.crossings;selfDepth=bestSelfDepth=measure.depth;
+                        bestSelfError=measure.depthSum;
                         selfPass(previous,preview?1:4);positions=best;
                     }
                     // A shallow one-sided projection cannot reach a garment
@@ -418,26 +477,43 @@ public:
                     // A deep fold can require alternating the two constraint
                     // sets. Continue from the last accepted geometry while
                     // retaining the original displacement cap and requiring a
-                    // decrease in at least one measured intersection count.
+                    // decrease in the measured intersection count or depth.
                     if(fabric && !preview)
                     {
                         refining=true;
                         for(unsigned attempt=0;attempt<2;++attempt)
                         {
                             const unsigned cross=bestCross,own=bestSelf;
+                            const double error=bestSelfError;
                             const bool buried=bestCross && depthBefore>.009f && bestCross*2>crossBefore;
-                            const bool folded=bestSelf && bestSelf*2>selfBefore;
+                            // Large initial piles of contacts can leave a
+                            // small but physically deep fold even after most
+                            // pairs have separated. Continue until the actual
+                            // residual is near the selected contact clearance.
+                            const bool folded=bestSelf && bestSelfDepth>gap;
                             if(!buried && !folded)break;
                             const Points source=best;
                             if(buried)
                             {
                                 crossPass(true,false);
-                                if(!acceptScaled(source,false))selfPass(nullptr,3,false);
+                                const Points projected=positions;
+                                if(!acceptScaled(source,false))
+                                {
+                                    selfPass(nullptr,3,false);
+                                    if(bestCross==cross && bestSelf==own)
+                                    {
+                                        // A coherent patch may satisfy both
+                                        // constraints when isolated vertices cannot.
+                                        positions=projected;
+                                        layer.SpreadContact(positions,source,mass);
+                                        if(!acceptScaled(source,false))selfPass(nullptr,3,false);
+                                    }
+                                }
                                 positions=best;
                             }
                             if(folded && bestSelf)selfPass(nullptr,3,false);
                             positions=best;
-                            if(bestCross>=cross && bestSelf>=own)break;
+                            if(bestCross>=cross && bestSelf>=own && bestSelfError+1.e-10>=error)break;
                         }
                     }
                 }

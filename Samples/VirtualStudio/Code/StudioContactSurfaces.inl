@@ -36,6 +36,17 @@ inline void AddContactTelemetry(ContactTelemetry& result,const Contacts::RepairS
     result.correctionMM=max(result.correctionMM,repair.maxCorrection*1000.f);
 }
 
+inline bool ConsecutiveSurfaceMotion(const Points& previous,const Points& current)
+{
+    if(previous.empty() || previous.size()!=current.size())return false;
+    // Use the same discontinuity envelope as imported surface contact.
+    // A common translation is left to continuous collision detection.
+    const Vec3 translation=current[0]-previous[0];
+    for(unsigned i=0;i<current.size();++i)
+        if((current[i]-previous[i]-translation).GetLengthSquared()>.0225f)return false;
+    return true;
+}
+
 // One character owns its own collider snapshots. The engine's ordered phases
 // make these available from the same skinning frame, including when the body
 // is a capture-only attachment. An unavailable source is reported and skipped.
@@ -78,7 +89,7 @@ public:
         for(unsigned i=0;i<mesh.vertexCount;++i)points[i]=mesh.positions[i];
         const bool newPose=source.seq!=frame.seq || source.epoch!=frame.epoch;
         const bool consecutive=source.ready && source.epoch==frame.epoch &&
-            frame.seq==source.seq+1 && frame.dt<=.16f;
+            frame.seq==source.seq+1 && frame.dt<=.16f && ConsecutiveSurfaceMotion(source.surface.Points(),points);
         if(!source.ready || source.surface.Points()!=points || newPose)++source.revision;
         source.ready=source.surface.Refit(points,consecutive,newPose && !consecutive);
         source.frame=mesh.skinningFrameId;
@@ -112,6 +123,7 @@ public:
         ContactTelemetry result;
         result.seq=frame.seq;result.expected=mask;
         const Points original=points;
+        std::vector<Points> partialProjections;
         for(unsigned i=0;i<3;++i)
         {
             if(!(mask&(1u<<i)))continue;
@@ -130,34 +142,83 @@ public:
                 usePrevious?previous:nullptr,ContactBatches(),particleIds);
             AddContactTelemetry(result,stats);
             result.resolved|=1u<<i;
+            if(!auditOnly && (mask&(mask-1)))partialProjections.push_back(points);
         }
         if(result.resolved&(result.resolved-1))
         {
             // A later layer may produce a new contact against an earlier
             // one. Measure the actual final configuration against all of them.
-            result.crossingsBefore=result.crossingsAfter=0;
+            auto crossings=[&](const Points& candidate)
+            {
+                unsigned count=0;
+                for(unsigned i=0;i<3;++i)
+                    if(result.resolved&(1u<<i))count+=Contacts::Repair::CountCrossings(m_sources[i].surface,
+                        candidate,faces,edges,false,ContactBatches());
+                return count;
+            };
+            auto clamp=[&](Points& candidate)
+            {
+                for(unsigned v=0;v<candidate.size();++v)
+                {
+                    Vec3 delta=candidate[v]-original[v];
+                    delta.ClampLength(hair?.035f:.026f);
+                    candidate[v]=original[v]+delta;
+                }
+            };
+            clamp(points);
+            result.crossingsBefore=crossings(original);
+            result.crossingsAfter=crossings(points);
+            bool remeasure=false;
+            if(result.crossingsAfter>result.crossingsBefore && !partialProjections.empty())
+            {
+                // The final outer layer can invalidate a successful earlier
+                // contact projection. Check the intermediate positions and
+                // bounded partial steps against every actual collider before
+                // falling back to the original penetrated geometry.
+                Points best=original;
+                unsigned bestCount=result.crossingsBefore;
+                for(auto& projected:partialProjections)
+                {
+                    clamp(projected);
+                    for(float scale:{1.f,.5f,.25f})
+                    {
+                        Points candidate=original;
+                        for(unsigned v=0;v<candidate.size();++v)candidate[v]+=(projected[v]-original[v])*scale;
+                        const unsigned count=crossings(candidate);
+                        if(count<bestCount){bestCount=count;best=std::move(candidate);}
+                    }
+                }
+                points=std::move(best);result.crossingsAfter=bestCount;
+                remeasure=true;
+            }
+            if(remeasure)
+            {
+                // Report the final point penetration against all layers,
+                // instead of the rejected projection's sequential readings.
+                result.afterMM=0.f;
+                std::vector<float> depth(points.size(),0.f);
+                ContactBatches()(points.size(),[&](size_t begin,size_t end)
+                {
+                    for(size_t v=begin;v<end;++v)
+                    {
+                        if(mass[v]<=0.f)continue;
+                        for(unsigned i=0;i<3;++i)
+                        {
+                            if(!(result.resolved&(1u<<i)))continue;
+                            Contacts::Contact hit;
+                            const float radius=particleIds?.014f:hair?.025f:.019f;
+                            if(!m_sources[i].surface.Closest(points[v],radius,hit))continue;
+                            const bool inside=i==0 && (points[v]-hit.point).Dot(hit.normal)<0.f;
+                            const float gap=(hair?.0005f:.00022f)+.00055f*frame.separation;
+                            depth[v]=max(depth[v],1000.f*(gap+(inside?hit.distance:-hit.distance)));
+                        }
+                    }
+                });
+                if(!depth.empty())result.afterMM=*std::max_element(depth.begin(),depth.end());
+            }
             result.correctionMM=0.f;
             for(unsigned v=0;v<points.size();++v)
-            {
-                Vec3 delta=points[v]-original[v];
-                delta.ClampLength(hair?.035f:.026f);
-                points[v]=original[v]+delta;
-                result.correctionMM=max(result.correctionMM,1000.f*delta.GetLength());
-            }
-            for(unsigned i=0;i<3;++i)
-            {
-                if(!(result.resolved&(1u<<i)))continue;
-                auto& surface=m_sources[i].surface;
-                result.crossingsBefore+=Contacts::Repair::CountCrossings(surface,original,faces,edges,false,ContactBatches());
-                result.crossingsAfter+=Contacts::Repair::CountCrossings(surface,points,faces,edges,false,ContactBatches());
-            }
-            if(result.crossingsAfter>result.crossingsBefore)
-            {
-                points=original;
-                result.crossingsAfter=result.crossingsBefore;
-                result.afterMM=result.beforeMM;
-                result.correctionMM=0.f;
-            }
+                result.correctionMM=max(result.correctionMM,1000.f*(points[v]-original[v]).GetLength());
         }
         return result;
     }
@@ -281,6 +342,8 @@ struct PartContactProjection
                 points[i]=input[a]+offset[a];
             }
         }
+        if(!previous.empty() && !ConsecutiveSurfaceMotion(previous,points))
+        {previous.clear();previousRibbon.clear();}
         original=points;
     }
 

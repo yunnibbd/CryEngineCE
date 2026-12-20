@@ -26,13 +26,22 @@ inline const std::array<const char*,32>& HumanoidContactNames()
     return names;
 }
 
-inline unsigned PinnedContactTips(const Studio::Parameters::Person& person,const Studio::Parameters::Rig& rig)
+struct ContactTipModes
+{
+    unsigned pinned=0,local=0;
+};
+
+inline ContactTipModes ContactTips(const Studio::Parameters::Person& person,const Studio::Parameters::Rig& rig)
 {
     const float pins[]={person.follow,person.leftPin,person.footPin,person.leftFootPin};
-    unsigned mask=0;
+    ContactTipModes tips;
     for(unsigned i=0;i<4;++i)
-        if(pins[i]>1.5f && rig.mix[i]>0.f)mask|=1u<<i;
-    return mask;
+    {
+        if(rig.mix[i]<=0.f)continue;
+        if(pins[i]>1.5f)tips.pinned|=1u<<i;
+        else if(pins[i]>.5f)tips.local|=1u<<i;
+    }
+    return tips;
 }
 
 template<class Controls>
@@ -85,6 +94,52 @@ void ApplyJointAuthoringLimits(std::vector<Contacts::JointContactLimit>& limits,
         if(!(pinnedTips&(1u<<limb)) || tip>=parents.size())continue;
         for(int32 joint=parents[tip];joint>=0;joint=parents[joint])limits[joint]={};
     }
+}
+
+template<class Controls>
+Contacts::JointContactStats SolveJointPose(const Contacts::ArticulatedSelfCollision& solver,
+    std::vector<QuatT>& pose,const std::vector<QuatT>& reference,const std::vector<int32>& parents,
+    const Controls& controls,const Studio::Parameters::Rig& rig,ContactTipModes tips,
+    std::vector<Contacts::JointContactLimit> limits,bool auditOnly)
+{
+    const auto authored=pose;
+    ApplyJointAuthoringLimits(limits,parents,authored,controls,rig,tips.pinned);
+    Contacts::JointContactSettings settings;
+    if(auditOnly)settings.iterations=0;
+    const auto planes=FootSupportPlanes(authored,reference,controls);
+    auto result=solver.Apply(pose,limits,settings,planes);
+    if(auditOnly || result.after.depth<=.001f || !(tips.local&3u))return result;
+
+    // An unreachable local hand target can put the upper arm inside the
+    // torso. A local target is editable, so allow the arm to return farther
+    // towards its reference orientation after the ordinary correction fails.
+    // Keep world/prop targets, joint locks, hinge limits and ground support.
+    auto localRotation=[&](const std::vector<QuatT>& joints,unsigned j)
+    {return parents[j]<0?joints[j].q:joints[parents[j]].q.GetInverted()*joints[j].q;};
+    auto angle=[&](const std::vector<QuatT>& joints,unsigned j)
+    {
+        const Quat rest=localRotation(reference,j),current=localRotation(joints,j);
+        return 2.f*acosf(clamp_tpl(fabsf(rest.w*current.w+rest.v.Dot(current.v)),0.f,1.f));
+    };
+    std::vector<unsigned> relaxed;
+    for(unsigned arm=0;arm<2;++arm)
+    {
+        const unsigned joint=unsigned(controls[3+arm*3]);
+        if(!(tips.local&(1u<<arm)) || joint>=limits.size() || limits[joint].mobility<=0.f ||
+            limits[joint].maxAngle<=0.f)continue;
+        const float available=min(angle(authored,joint),gf_PI*.5f);
+        if(available<=limits[joint].maxAngle)continue;
+        limits[joint].maxAngle=available;
+        relaxed.push_back(joint);
+    }
+    if(relaxed.empty())return result;
+    auto candidate=authored;
+    const auto retry=solver.Apply(candidate,limits,settings,planes);
+    if(retry.after.error>=result.after.error || retry.after.depth>=result.after.depth)return result;
+    for(unsigned j:relaxed)
+        if(angle(candidate,j)>angle(authored,j)+1.e-4f)return result;
+    pose=std::move(candidate);
+    return retry;
 }
 
 // The importer provides only rig topology, fitted capsule geometry and
@@ -144,7 +199,7 @@ public:
     }
 
     JointContactTelemetry Apply(std::vector<Studio::Parameters::BoneFrame>& bones,const unsigned (&controls)[32],
-        const Studio::Parameters::Rig& rig,unsigned pinnedTips,unsigned seq,bool auditOnly) const
+        const Studio::Parameters::Rig& rig,ContactTipModes tips,unsigned seq,bool auditOnly) const
     {
         JointContactTelemetry empty;
         if(!m_ready || bones.size()!=m_parents.size())return empty;
@@ -159,12 +214,8 @@ public:
             if(!matrix.IsOrthonormalRH(.0001f))return empty;
             pose[i]=QuatT(Quat(matrix),Vec3(b.point[0],b.point[1],b.point[2]));
         }
-        auto limits=m_limits;
-        ApplyJointAuthoringLimits(limits,m_parents,pose,controls,rig,pinnedTips);
         const auto original=pose;
-        Contacts::JointContactSettings settings;
-        if(auditOnly)settings.iterations=0;
-        const auto stats=m_solver.Apply(pose,limits,settings,FootSupportPlanes(pose,m_reference,controls));
+        const auto stats=SolveJointPose(m_solver,pose,m_reference,m_parents,controls,rig,tips,m_limits,auditOnly);
         if(stats.after.error<stats.before.error)
             for(unsigned i=0;i<bones.size();++i)
             {

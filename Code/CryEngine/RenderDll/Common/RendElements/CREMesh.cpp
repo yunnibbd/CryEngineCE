@@ -52,7 +52,10 @@ bool CREMeshImpl::mfUpdate(InputLayoutHandle eVertFormat, EStreamMasks StreamMas
 
 	m_pRenderMesh->m_nFlags &= ~FRM_SKINNEDNEXTDRAW;
 
-	if (m_pRenderMesh->m_Modified[threadId].linked() || bTessellation) // TODO: use the modified list also for tessellated meshes
+	// The frame-owned producer must be consumed even while its modified-list
+	// entry is temporarily detached by the background upload pass.
+	const bool frameUpdate = m_pRenderMesh->m_asyncUpdateThread == threadId && m_pRenderMesh->m_asyncUpdateStateCounter[threadId];
+	if (frameUpdate || m_pRenderMesh->m_Modified[threadId].linked() || bTessellation) // TODO: use the modified list also for tessellated meshes
 	{
 		m_pRenderMesh->SyncAsyncUpdate(gRenDev->GetRenderThreadID());
 

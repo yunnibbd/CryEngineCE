@@ -535,6 +535,7 @@ void CRenderMesh::Cleanup()
 
 	for (size_t i=0; i<2; ++i)
 		m_asyncUpdateState[i] = m_asyncUpdateStateCounter[i] = 0;
+	m_asyncUpdateFrame = m_asyncUpdateThread = -1;
 
 	for (int i = 0; i < VSF_NUM; ++i)
 	{
@@ -972,10 +973,11 @@ ILINE void CRenderMesh::UnlockVB(int nStream)
 	if (pMS && (pMS->m_nLockFlags & FSL_WRITE) && (pMS->m_nLockFlags & (FSL_SYSTEM_CREATE | FSL_SYSTEM_UPDATE)))
 	{
 		pMS->m_nLockFlags &= ~(FSL_SYSTEM_CREATE | FSL_SYSTEM_UPDATE);
-		pMS->m_nFrameRequest = GetCurrentFrameID();
+		pMS->m_nFrameRequest = m_asyncUpdateFrame >= 0 ? m_asyncUpdateFrame : GetCurrentFrameID();
 
 		// NOTE: When called from a job thread we will use main thread ID
-		const int threadId = gRenDev->m_pRT->IsRenderThread() ? gRenDev->GetRenderThreadID() : gRenDev->GetMainThreadID();
+		const int threadId = m_asyncUpdateThread >= 0 ? m_asyncUpdateThread :
+			(gRenDev->m_pRT->IsRenderThread() ? gRenDev->GetRenderThreadID() : gRenDev->GetMainThreadID());
 		RelinkTail(m_Modified[threadId], s_MeshModifiedList[threadId]);
 	}
 	else if (pMS && (pMS->m_nLockFlags & FSL_READ) && pMS->m_pUpdateData)
@@ -1008,10 +1010,11 @@ ILINE void CRenderMesh::UnlockIB()
 	if ((m_IBStream.m_nLockFlags & FSL_WRITE) && (m_IBStream.m_nLockFlags & (FSL_SYSTEM_CREATE | FSL_SYSTEM_UPDATE)))
 	{
 		m_IBStream.m_nLockFlags &= ~(FSL_SYSTEM_CREATE | FSL_SYSTEM_UPDATE);
-		m_IBStream.m_nFrameRequest = GetCurrentFrameID();
+		m_IBStream.m_nFrameRequest = m_asyncUpdateFrame >= 0 ? m_asyncUpdateFrame : GetCurrentFrameID();
 
 		// NOTE: When called from a job thread we will use main thread ID
-		const int threadId = gRenDev->m_pRT->IsRenderThread() ? gRenDev->GetRenderThreadID() : gRenDev->GetMainThreadID();
+		const int threadId = m_asyncUpdateThread >= 0 ? m_asyncUpdateThread :
+			(gRenDev->m_pRT->IsRenderThread() ? gRenDev->GetRenderThreadID() : gRenDev->GetMainThreadID());
 		RelinkTail(m_Modified[threadId], s_MeshModifiedList[threadId]);
 	}
 	else if ((m_IBStream.m_nLockFlags & FSL_READ) && m_IBStream.m_pUpdateData)
@@ -4629,10 +4632,32 @@ volatile int* CRenderMesh::SetAsyncUpdateState()
 	return &m_asyncUpdateState[threadID];
 }
 
+volatile int* CRenderMesh::SetAsyncUpdateStateForFrame(int frameId)
+{
+	SREC_AUTO_LOCK(m_sResLock);
+	ASSERT_IS_MAIN_THREAD(gRenDev->m_pRT);
+	CRY_ASSERT(m_eType == eRMT_Transient && m_asyncUpdateFrame < 0 && frameId >= 0);
+	m_asyncUpdateFrame = frameId;
+	m_asyncUpdateThread = gRenDev->GetMainThreadID();
+	return SetAsyncUpdateState();
+}
+
 bool CRenderMesh::SyncAsyncUpdate(int threadID, bool block)
 {
 	// If this mesh is being asynchronously prepared, wait for the job to finish prior to uploading 
 	// the vertices to vram. 
+	if (m_asyncUpdateThread == threadID)
+	{
+		// The frame's producer still needs the resource lock to release its streams.
+		// Wait before acquiring it. No second producer can register on this mesh.
+		int iter = 0;
+		while (CryInterlockedCompareExchange(reinterpret_cast<volatile LONG*>(&m_asyncUpdateState[threadID]), 0, 0) != 0)
+		{
+			if (!block)
+				return false;
+			CrySleep(iter++ > 10 ? 1 : 0);
+		}
+	}
 	SREC_AUTO_LOCK(m_sResLock); 
 	if (m_asyncUpdateStateCounter[threadID]) 
 	{
@@ -5015,11 +5040,14 @@ bool CRenderMesh::CheckStreams()
 bool CRenderMesh::FillGeometryInfo(CRenderElement::SGeometryInfo& geom)
 {
 	CRenderMesh* pRenderMeshForVertices = _GetVertexContainer();
-	int32 frameID = gcpRendD3D->GetFrameID();
+	const bool frameOwned = m_asyncUpdateFrame >= 0;
+	const int32 frameID = frameOwned ? gRenDev->GetRenderFrameID() : gcpRendD3D->GetFrameID();
 	bool streamsMissing = false;
 
 	// Check on allocation/memory overflow
 	if (!pRenderMeshForVertices->CanUpdate())
+		return false;
+	if (frameOwned && (!_HasIBStream() || !pRenderMeshForVertices->_HasVBStream(VSF_GENERAL)))
 		return false;
 
 	// Check on index-buffers

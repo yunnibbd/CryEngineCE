@@ -786,7 +786,14 @@ void CAttachmentSKIN::RenderAttachment(SRendParams& RendParams, const SRendering
 				}
 			}
 
+			// Post-skinning modifiers can outlive the main-thread frame which
+			// submitted this transient mesh. Bind their buffer upload to that frame.
+#if CRY_PLATFORM_WINDOWS
+			pVertexAnimation->pRenderMeshSyncVariable = postSkinning ?
+				pRenderMesh->SetAsyncUpdateStateForFrame(passInfo.GetMainFrameID()) : pRenderMesh->SetAsyncUpdateState();
+#else
 			pVertexAnimation->pRenderMeshSyncVariable = pRenderMesh->SetAsyncUpdateState();
+#endif
 
 			SSkinningData *pCurrentJobSkinningData = *pD->m_pSkinningData->pMasterSkinningDataList;
 			if(pCurrentJobSkinningData == NULL)

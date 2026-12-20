@@ -441,8 +441,8 @@ private:
 			if(!actor.jointModifier)actor.jointModifier=StudioMesh::NativeJointPoseModifier::CreateClassInstance();
 			auto* body=Skin(*ch,"body");
 			const auto& rig=m_link.data.rigs[actor.index];
-			const unsigned pinned=StudioMesh::PinnedContactTips(m_link.data.actors[actor.index],rig);
-			actor.jointModifier->Submit(*ch,body?body->GetISkin():nullptr,rig,pinned,
+			const auto tips=StudioMesh::ContactTips(m_link.data.actors[actor.index],rig);
+			actor.jointModifier->Submit(*ch,body?body->GetISkin():nullptr,rig,tips,
 				actor.poseRequest,m_link.data.extra[actor.index].collisions>.5f,m_jointAuditOnly||m_contactAuditOnly);
 			if(!ch->GetISkeletonAnim()->PushPoseModifier(uint32(-1),actor.jointModifier,"Studio joint contacts"))
 				m_link.page->errors|=1024;

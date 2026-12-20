@@ -81,6 +81,11 @@ def run(folder, audit, targets=None):
             assert joints['after'] <= joints['before'] and joints['error_after'] <= joints['error_before'] + .001
             if audit:
                 assert joints['after'] == joints['before'] and joints['rotation_deg'] == 0
+            else:
+                if name == 'reach_across':
+                    assert joints['after_mm'] < 1., joints
+                if name == 'folded_arms':
+                    assert contacts['hair']['swept'] == 0, contacts['hair']
             assert all(mesh[k]['inverted'] == 0 for k in mesh)
             assert all(contacts[k]['expected'] != 0 and contacts[k]['expected'] == contacts[k]['resolved']
                        and contacts[k]['crossings_after'] <= contacts[k]['crossings_before'] for k in ('top', 'pants', 'hair'))

@@ -10,6 +10,8 @@ Windows x64 版本在独立的 VirtualStudio 工程内运行。项目素材、�
 
 原生 SKIN 和导入人物均可使用 CryAnimation 的全身骨架接触约束，服装支持实际三角面自碰撞和极端姿态的跨层修正。详见 [原生骨架与极端姿态实测](../../Documentation/VirtualStudio_NativeContacts.md) 和 [关节及导入服装碰撞](../../Documentation/VirtualStudio_ArticulatedContacts.md)。
 
+原生后蒙皮网格的帧归属、发丝绘制及不可达局部 IK 目标恢复见 [极端姿态接触修正与原生发丝提交实测](../../Documentation/VirtualStudio_ExtremeContactsAndHair.md)。
+
 ## Windows V9
 
 - [启动独立摄影棚](Tools/atelier.cmd) 后，在「影调」选「路径追踪」进行引擎内静帧渲染。默认按硬件光追、GPU 软件追踪、CPU 的顺序尝试，也可指定 GPU 软件追踪或 CPU。进度栏显示实际设备与采样数。点「实时视口」继续编辑。已有的 [工作室入口](Tools/studio.cmd) 仍使用 example。参见 [Win64 构建与验证](../../Documentation/PathTracing_Compute.md)。

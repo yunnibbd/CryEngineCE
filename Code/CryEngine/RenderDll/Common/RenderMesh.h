@@ -180,6 +180,8 @@ private:
   int	m_nThreadAccessCounter; // counter to ensure that no system rendermesh streams are freed since they are in use
 	volatile int  m_asyncUpdateState[2];
 	int  m_asyncUpdateStateCounter[2];
+	int  m_asyncUpdateFrame = -1;
+	int  m_asyncUpdateThread = -1;
 
 	ERenderPrimitiveType m_nPrimetiveType;
 	ERenderMeshType m_eType;
@@ -500,6 +502,7 @@ public:
 	virtual void UnLockForThreadAccess() final;
 
 	virtual volatile int* SetAsyncUpdateState() final;
+	virtual volatile int* SetAsyncUpdateStateForFrame(int frameId) final;
 	void CreateRemappedBoneIndicesPair(const uint pairGuid, const TRenderChunkArray& Chunks);
  	virtual void CreateRemappedBoneIndicesPair(const DynArray<JointIdType> &arrRemapTable, const uint pairGuid, const void* tag) final;
 	virtual void ReleaseRemappedBoneIndicesPair(const uint pairGuid) final;

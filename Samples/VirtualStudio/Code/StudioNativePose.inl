@@ -249,11 +249,11 @@ public:
     }
 
     void Submit(ICharacterInstance& character,ISkin* skin,const Studio::Parameters::Rig& rig,
-                unsigned pinnedTips,unsigned request,bool enabled,bool auditOnly)
+                ContactTipModes tips,unsigned request,bool enabled,bool auditOnly)
     {
         Prime(character,skin);
         CryAutoLock<CryCriticalSection> lock(m_lock);
-        m_pending={m_profile,rig,pinnedTips,request,enabled,auditOnly};
+        m_pending={m_profile,rig,tips,request,enabled,auditOnly};
     }
 
     bool Prepare(const SAnimationPoseModifierParams&) override
@@ -281,11 +281,8 @@ public:
                 else
                 {
                     const auto& profile=*request.profile;
-                    auto limits=profile.limits;
-                    ApplyJointAuthoringLimits(limits,profile.parents,result.pose,profile.controls,request.rig,request.pinnedTips);
-                    Contacts::JointContactSettings settings;
-                    if(request.auditOnly)settings.iterations=0;
-                    const auto stats=profile.solver.Apply(result.pose,limits,settings,FootSupportPlanes(result.pose,profile.reference,profile.controls));
+                    const auto stats=SolveJointPose(profile.solver,result.pose,profile.reference,profile.parents,
+                        profile.controls,request.rig,request.tips,profile.limits,request.auditOnly);
                     result.feedback=JointFeedback(stats,0);result.refinements=stats.refinements;result.bodySamples=profile.bodySamples;
                     result.valid=stats.proxies>0;
                     if(stats.after.error<stats.before.error)
@@ -317,7 +314,8 @@ private:
     {
         std::shared_ptr<const NativeContactProfile> profile;
         Studio::Parameters::Rig rig{};
-        unsigned pinnedTips=0,serial=0;
+        ContactTipModes tips;
+        unsigned serial=0;
         bool enabled=false,auditOnly=false;
     };
     std::shared_ptr<const NativeContactProfile> m_profile;
