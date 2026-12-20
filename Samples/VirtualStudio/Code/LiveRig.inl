@@ -32,6 +32,7 @@
         std::vector<Patch> patches;
         std::vector<Vertex> rest,deformed;
         std::vector<Vertex> contactInput;
+        StudioMesh::ClothColliderGeometry clothSnapshot;
         std::vector<Vec3> shaped;
         std::vector<Influence> weights;
         std::vector<Delta> deltas,correctives;
@@ -143,6 +144,10 @@
                 g->SetBBoxMin(Vec3(-3,-3,-1));g->SetBBoxMax(Vec3(3,3,4));
                 if(e.SetStatObj(g,int(i),false)<0)return false;
             }
+            {
+                StudioMesh::Contacts::TriangleSurface restBody;
+                if(surfaceContacts.RestBodySurface(rest,restBody))jointContacts.FitClothColliders(restBody);
+            }
             if(left)
             {
                 unsigned count=0;
@@ -218,13 +223,32 @@
 
         bool Snapshot(int frame,int slot) const
         {
-            return WriteSnapshot(deformed,"skin",frame,slot) &&
-                (contactInput.empty() || WriteSnapshot(contactInput,"contact_input",frame,slot));
+            if(!WriteSnapshot(deformed,"skin",frame,slot) ||
+                (!contactInput.empty() && !WriteSnapshot(contactInput,"contact_input",frame,slot)))return false;
+            if(!clothSnapshot.Valid())return true;
+            char temp[MAX_PATH];
+            auto len=GetTempPathA(MAX_PATH,temp);
+            if(!len || len>=MAX_PATH)return false;
+            stack_string name;
+            name.Format("%svs_cloth_colliders_%lu_%d_%d.bin",temp,GetCurrentProcessId(),frame,slot);
+            HANDLE file=CreateFileA(name,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+            if(file==INVALID_HANDLE_VALUE)return false;
+            static_assert(sizeof(Vec3)==12 && sizeof(StudioMesh::Contacts::Face)==12 && sizeof(CryClothIPCCapsule)==28,"Cloth QA layout");
+            const uint32 header[]={0x31434956,uint32(clothSnapshot.bind.size()),uint32(clothSnapshot.faces.size()),uint32(clothSnapshot.capsules.size())};
+            const auto write=[&](const void* data,size_t size)
+            {
+                DWORD written=0;return WriteFile(file,data,DWORD(size),&written,nullptr) && written==size;
+            };
+            const bool ok=write(header,sizeof(header)) && write(clothSnapshot.bind.data(),clothSnapshot.bind.size()*sizeof(Vec3)) &&
+                write(clothSnapshot.pose.data(),clothSnapshot.pose.size()*sizeof(Vec3)) &&
+                write(clothSnapshot.faces.data(),clothSnapshot.faces.size()*sizeof(StudioMesh::Contacts::Face)) &&
+                write(clothSnapshot.capsules.data(),clothSnapshot.capsules.size()*sizeof(CryClothIPCCapsule));
+            CloseHandle(file);return ok;
         }
 
         bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,
                     const Parameters::Rig& rig,Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,
-                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview,bool captureContacts)
+                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview,bool captureContacts,float timeStep)
         {
             auto start=gEnv->pTimer->GetAsyncTime();
             for(size_t i=0;i<materials.size();i++)
@@ -249,6 +273,8 @@
             StudioMesh::JointContactTelemetry jointResult;
             if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,tips,sample+1,auditOnly||jointAuditOnly);
             if(jointFeedback)*jointFeedback=jointResult;
+            StudioMesh::ClothColliderGeometry clothColliders;
+            if(controls.collisions>.5f && (!auditOnly || captureContacts))jointContacts.ClothColliders(bones,clothColliders);
             for(auto& w:weights)
             {
                 unsigned v=unsigned(w.vertex);
@@ -320,7 +346,9 @@
             // fitting proposal together with the actual contact constraints.
             if(captureContacts)contactInput=deformed;
             surfaceContacts.Apply(deformed,rest,dyes,sample+1,controls.clearance,
-                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback,authoredFit,captureContacts);
+                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback,authoredFit,captureContacts,timeStep,clothColliders);
+            if(captureContacts)clothSnapshot=std::move(clothColliders);
+            else clothSnapshot={};
             contactReset=reset;
             for(size_t i=0;i<deformed.size();++i)
             {
@@ -474,5 +502,5 @@
         }
         return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
             contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],m_contactAuditOnly,m_jointAuditOnly,
-            (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot);
+            (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot,m_link.data.outputStep);
     }

@@ -15,6 +15,7 @@
 #include "ModelMesh.h"
 #include <CryMath/QTangent.h>
 #include <CryThreading/IJobManager_JobDelegator.h>
+#include <CryAnimation/TriangleSelfCollision.h>
 
 void CAttachmentVCLOTH::ReleaseSoftwareRenderMeshes()
 {
@@ -190,7 +191,7 @@ void CAttachmentVCLOTH::Immediate_ClearBinding(uint32 nLoadingFlags)
 
 void CAttachmentVCLOTH::UpdateRemapTable()
 {
-	if (m_pRenderSkin == 0)
+	if (!m_pRenderSkin || !m_pSimSkin)
 		return;
 
 	ReleaseRenderRemapTablePair();
@@ -212,6 +213,20 @@ void CAttachmentVCLOTH::UpdateRemapTable()
 		else
 			CryFatalError("ModelError: data-corruption when executing UpdateRemapTable for SKEL (%s) and SKIN (%s) ", pSkelFilePath, pSkinFilePath); //a fail in this case is virtually impossible, because the SKINs are already attached 
 	}
+	const uint32 numJointsSimSkin = m_pSimSkin->m_arrModelJoints.size();
+	m_arrSimRemapTable.resize(numJointsSimSkin, 0);
+	for (uint32 js = 0; js < numJointsSimSkin; ++js)
+	{
+		const int32 joint = pDefaultSkeleton->GetJointIDByCRC32(m_pSimSkin->m_arrModelJoints[js].m_nJointCRC32Lower);
+		if (joint < 0)
+		{
+			m_arrSimRemapTable.clear();
+			CryWarning(VALIDATOR_MODULE_ANIMATION, VALIDATOR_ERROR, "[VCloth] Simulation skin '%s' contains a joint missing from skeleton '%s'",
+			           m_pSimSkin->GetModelFilePath(), pSkelFilePath);
+			break;
+		}
+		m_arrSimRemapTable[js] = joint;
+	}
 
 	// Patch the remapping 
 	for (size_t i = 0; i < m_pRenderSkin->GetNumLODs(); i++)
@@ -225,13 +240,16 @@ void CAttachmentVCLOTH::UpdateRemapTable()
 
 	CModelMesh* pSimModelMesh = m_pSimSkin->GetModelMesh(0);
 	IRenderMesh* pSimRenderMesh = pSimModelMesh->m_pIRenderMesh;
-	if (pSimRenderMesh)
+	if (pSimRenderMesh && !m_arrSimRemapTable.empty())
 		pSimRenderMesh->CreateRemappedBoneIndicesPair(m_arrSimRemapTable, pDefaultSkeleton->GetGuid(), this);
 }
 
 bool CAttachmentVCLOTH::EnsureRemapTableIsValid()
 {
-	if (m_arrSimRemapTable.size() == 0 || m_arrRemapTable.size() == 0)
+	if (!m_pRenderSkin || !m_pSimSkin)
+		return false;
+	if (m_arrSimRemapTable.size() != m_pSimSkin->m_arrModelJoints.size() ||
+	    m_arrRemapTable.size() != m_pRenderSkin->m_arrModelJoints.size())
 	{
 		UpdateRemapTable();
 	}
@@ -991,12 +1009,28 @@ struct SEdgeInfo
 	SEdgeInfo() : m_iEdge(-1), m_cost(1e38f), m_skip(false) { }
 };
 
+struct SVClothSelfContactData
+{
+	CryAnimation::SurfaceCollision::TriangleSelfCollision solver;
+	std::vector<Vec3> previous;
+	std::vector<Vec3> candidate;
+	std::vector<float> inverseMass;
+	bool ready = false;
+};
+
+void SVClothSelfContactDelete::operator()(SVClothSelfContactData* data) const
+{
+	delete data;
+}
+
 bool CClothSimulator::AddGeometry(phys_geometry *pgeom)
 {
 	if (!pgeom || pgeom->pGeom->GetType() != GEOM_TRIMESH)
 		return false;
 
 	mesh_data *pMesh = (mesh_data*)pgeom->pGeom->GetData();
+	m_selfContact.reset();
+	m_selfContactMesh = pMesh;
 
 	m_nVtx = pMesh->nVertices;
 	m_particlesHot = new SParticleHot[m_nVtx];
@@ -1007,6 +1041,48 @@ bool CClothSimulator::AddGeometry(phys_geometry *pgeom)
 		m_particlesCold[i].prevPos = m_particlesHot[i].pos; // vel = 0
 	}
 
+	return true;
+}
+
+bool CClothSimulator::BeginTriangleSelfCollision()
+{
+	if (Console::GetInst().ca_VClothSelfCollision <= 0 || !IsSimulationEnabled() || !m_selfContactMesh)
+		return false;
+	if (!m_selfContact)
+	{
+		m_selfContact.reset(new SVClothSelfContactData());
+		const mesh_data& mesh = *m_selfContactMesh;
+		if (mesh.nVertices != m_nVtx || mesh.nTris <= 0 || !mesh.pIndices)
+			return false;
+		std::vector<Vec3> rest(m_nVtx);
+		std::vector<CryAnimation::SurfaceCollision::Face> faces;
+		faces.reserve(mesh.nTris);
+		for (int i = 0; i < m_nVtx; ++i)
+			rest[i] = mesh.pVertices[i];
+		for (int i = 0; i < mesh.nTris; ++i)
+		{
+			const auto a = uint32(mesh.pIndices[3 * i]);
+			const auto b = uint32(mesh.pIndices[3 * i + 1]);
+			const auto c = uint32(mesh.pIndices[3 * i + 2]);
+			if (a >= rest.size() || b >= rest.size() || c >= rest.size())
+				return false;
+			if (a != b && b != c && c != a)
+				faces.push_back({a, b, c});
+		}
+		m_selfContact->ready = !faces.empty() && m_selfContact->solver.SetTopology(rest, faces);
+		if (!m_selfContact->ready)
+		{
+			CryWarning(VALIDATOR_MODULE_ANIMATION, VALIDATOR_WARNING, "[VCloth] Cannot prepare triangle self-contact topology");
+			return false;
+		}
+		m_selfContact->previous.resize(m_nVtx);
+		m_selfContact->candidate.resize(m_nVtx);
+		m_selfContact->inverseMass.resize(m_nVtx);
+	}
+	if (!m_selfContact->ready)
+		return false;
+	for (int i = 0; i < m_nVtx; ++i)
+		m_selfContact->previous[i] = m_particlesHot[i].pos;
 	return true;
 }
 
@@ -1650,6 +1726,61 @@ void CClothSimulator::PositionsProjectToProxySurface(f32 t01)
 	}
 }
 
+void CClothSimulator::SolveTriangleSelfCollision()
+{
+	CRY_PROFILE_FUNCTION(PROFILE_ANIMATION);
+	using namespace CryAnimation::SurfaceCollision;
+	const auto& cvars = Console::GetInst();
+	auto& data = *m_selfContact;
+	for (int i = 0; i < m_nVtx; ++i)
+	{
+		data.candidate[i] = m_particlesHot[i].pos;
+		data.inverseMass[i] = m_particlesCold[i].bAttached ? 0.f : clamp_tpl(m_particlesHot[i].factorAttached, 0.f, 1.f);
+	}
+	SelfCollisionSettings settings;
+	settings.clearance = clamp_tpl(cvars.ca_VClothSelfCollisionDistance, 0.f, .02f);
+	settings.maxCorrection = clamp_tpl(cvars.ca_VClothSelfCollisionMaxCorrection, 0.f, .1f);
+	settings.maxEdgeStretch = clamp_tpl(cvars.ca_VClothSelfCollisionMaxStretch, 1.f, 2.f);
+	settings.passes = uint32(clamp_tpl(cvars.ca_VClothSelfCollisionPasses, 1, 16));
+	settings.enforceEdgeBounds = true;
+	const auto preservesProxies = [&](const std::vector<Vec3>& baseline, const std::vector<Vec3>& candidate)
+	{
+		if (!m_config.collideEveryNthStep)
+			return true;
+		for (int i = 0; i < m_nVtx; ++i)
+		{
+			if (baseline[i] == candidate[i])
+				continue;
+			for (const auto& proxy : m_permCollidables)
+			{
+				const Vec3 next = (candidate[i] - proxy.qLerp.t) * proxy.qLerp.q;
+				if (VClothUtils::ColliderDistanceOutsideBoxCheck(proxy, next))
+					continue;
+				const Vec3 old = (baseline[i] - proxy.qLerp.t) * proxy.qLerp.q;
+				const float oldDepth = min(0.f, VClothUtils::ColliderDistance(proxy, old));
+				if (VClothUtils::ColliderDistance(proxy, next) < oldDepth - 1.e-5f)
+					return false;
+			}
+		}
+		return true;
+	};
+	const auto stats = data.solver.Apply(data.candidate, data.inverseMass, settings, &data.previous,
+	                                    SerialBatches{}, preservesProxies);
+	for (int i = 0; i < m_nVtx; ++i)
+	{
+		if (m_particlesCold[i].bAttached)
+			continue;
+		const Vec3 correction = data.candidate[i] - m_particlesHot[i].pos;
+		m_particlesHot[i].pos = data.candidate[i];
+		// A contact projection changes position without adding an artificial
+		// Verlet velocity in the next substep.
+		m_particlesCold[i].prevPos += correction;
+	}
+	if (cvars.ca_VClothSelfCollision > 1)
+		CryLogAlways("[VClothSelfContact] vertices=%d crossing=%u->%u swept=%u correctionMM=%.3f",
+		             m_nVtx, stats.before.crossings, stats.after.crossings, stats.before.sweptContacts, stats.maxCorrection * 1000.f);
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 
 void CClothSimulator::HandleCameraDistance()
@@ -2047,6 +2178,7 @@ int CClothSimulator::Step()
 		DoForceSkinning();
 		return 1;
 	}
+	const bool selfCollision = BeginTriangleSelfCollision();
 
 	// always update attached vertices to skinned positions; even if not stepping
 	PositionsSetAttachedToSkinnedInterpolated(stepTime01);
@@ -2156,6 +2288,7 @@ int CClothSimulator::Step()
 
 		// tangential damping in case of collisions
 		if (m_config.collisionDampingTangential) DampTangential();
+		if (selfCollision) SolveTriangleSelfCollision();
 
 	} // endif (IsSimulationEnabled())
 
@@ -2770,6 +2903,15 @@ bool CClothPiece::Initialize(const CAttachmentVCLOTH* pVClothAttachment)
 		m_simulator.GenerateMetaData((mesh_data*)m_clothGeom->pPhysGeom->pGeom->GetData(), pSimSkin, &m_clothGeom->weights[0]);
 	}
 	m_simulator.SetParams(m_simulator.GetParams(), &m_clothGeom->weights[0]); // determine links weights
+	if (Console::GetInst().ca_VClothSelfCollision > 1)
+	{
+		uint32 attached = 0;
+		for (uint32 i = 0; i < uint32(m_clothGeom->nUniqueVtx); ++i)
+			attached += m_simulator.IsParticleAttached(i) ? 1u : 0u;
+		CryLogAlways("[VClothSelfContact] renderPalette=%u simulationPalette=%u attached=%u movable=%u",
+		             uint32(pVClothAttachment->m_arrRemapTable.size()), uint32(pVClothAttachment->m_arrSimRemapTable.size()),
+		             attached, uint32(m_clothGeom->nUniqueVtx) - attached);
+	}
 
 	m_simulator.SetInitialized();
 	m_initialized = true;
@@ -2889,7 +3031,7 @@ struct CRY_ALIGN(16)SMemVec
 	float w;
 };
 
-void CClothPiece::UpdateSimulation(const DualQuat* pTransformations, const uint transformationCount)
+void CClothPiece::UpdateSimulation(const DualQuat* pTransformations, const uint /* renderTransformationCount */)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_ANIMATION);
 
@@ -2905,6 +3047,13 @@ void CClothPiece::UpdateSimulation(const DualQuat* pTransformations, const uint 
 		return;
 	if (!m_pVClothAttachment->EnsureRemapTableIsValid())
 		return;
+	const auto& simulationRemap = m_pVClothAttachment->m_arrSimRemapTable;
+	const uint32 masterTransformations = m_pCharInstance ? m_pCharInstance->GetSkinningTransformationCount() : 0u;
+	if (!pTransformations || !masterTransformations || simulationRemap.size() > MAX_JOINT_AMOUNT)
+		return;
+	for (const auto joint : simulationRemap)
+		if (uint32(joint) >= masterTransformations)
+			return;
 
 	DynArray<Vec3>& arrDstPositions = m_buffers->m_arrDstPositions;
 	DynArray<Vector4>& tmpClothVtx = m_buffers->m_tmpClothVtx;
@@ -2928,8 +3077,10 @@ void CClothPiece::UpdateSimulation(const DualQuat* pTransformations, const uint 
 		const CSoftwareMesh& geometry = pModelMesh->m_softwareMesh;
 
 		pCommand->pTransformations = pTransformations;
-		pCommand->pTransformationRemapTable = &m_pVClothAttachment->m_arrSimRemapTable[0];
-		pCommand->transformationCount = transformationCount;
+		// A low-resolution simulation skin can use a different palette from
+		// the detailed render skin. Iterate the simulation remap's own length.
+		pCommand->pTransformationRemapTable = &simulationRemap[0];
+		pCommand->transformationCount = simulationRemap.size();
 		pCommand->pVertexPositions = geometry.GetPositions();
 		pCommand->pVertexQTangents = geometry.GetTangents();
 		pCommand->pVertexTransformIndices = geometry.GetBlendIndices();

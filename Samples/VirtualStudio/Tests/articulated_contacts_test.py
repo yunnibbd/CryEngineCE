@@ -74,9 +74,14 @@ def pose_from_landmarks(name, hip, chest, head, shoulder, foot):
     return p
 
 
-def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150):
+def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150,initial_capture=False,selected=('Joy','A01','Studio')):
     doc, cast, _ = scene9('on')
     state = doc.state
+    labels=('Joy','A01','Studio')
+    for actor,label in zip(cast,labels):
+        if label not in selected:state[actor]['visible']=0
+    cast=[actor for actor,label in zip(cast,labels) if label in selected]
+    labels=[label for label in labels if label in selected]
     for actor in cast:
         state[actor]['adaptive']=0
     folder.mkdir(parents=True, exist_ok=True)
@@ -84,7 +89,7 @@ def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150):
         # Local targets inside the chest need a feasible wrist and elbow
         # plane. The same authoring inputs in world space must remain exact.
         ik=[]
-        for actor,label in zip(cast,('Joy','A01','Studio')):
+        for actor,label in zip(cast,labels):
             key=doc.nodes[actor]['skeleton'];p=dict(state[actor]);p.update(pose_for(key,'folded_arms'))
             info,bind,_,_,_=rig_info(key);mapping=info['mapping']
             local=solve(key,p);chest=mapping['chest'];origin=local[chest,12:15]
@@ -103,20 +108,30 @@ def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150):
             np.testing.assert_array_equal(with_contacts,solve(key,p))
             ik.append(dict(actor=label,front_wrist_m=[float(wrist@front) for wrist in wrists],world_pin_unchanged=True))
         atomic(folder/'ik-targets.json',ik)
-    rt = Runtime(state, test=True, fixed=True, skin_capture=True,contact_capture=capture_input)
+    runtime_type=Runtime
+    if initial_capture:
+        assert len(poses)==1
+        for actor in cast:state[actor].update(pose_for(doc.nodes[actor]['skeleton'],poses[0]))
+        class InitialSnapshot(Runtime):
+            def send(self,*args,**kwargs):
+                if self.counter==0:self.image=1
+                return super().send(*args,**kwargs)
+        runtime_type=InitialSnapshot
+    rt = runtime_type(state, test=True, fixed=True, skin_capture=True,contact_capture=capture_input)
     print('launcher', rt.proc.pid, rt.log, flush=True)
     rows = []
     try:
-        rt.wait(35, timeout=timeout)
+        if not initial_capture:rt.wait(35, timeout=timeout)
         for i, name in enumerate(poses):
             for actor in cast:
                 state[actor].update(pose_for(doc.nodes[actor]['skeleton'], name))
-            rt.image += 1
             start = time.perf_counter()
-            rt.send(state)
+            if not initial_capture:
+                rt.image += 1
+                rt.send(state)
             rt.wait(1, True, timeout=timeout)
             elapsed = time.perf_counter()-start
-            for actor, label in zip(cast, ('Joy', 'A01', 'Studio')):
+            for actor, label in zip(cast, labels):
                 path = Path(tempfile.gettempdir()) / (
                     f'vs_skin_{rt.proc.pid}_{rt.image}_{rt.actors.index(actor)}.bin')
                 data = np.fromfile(path, '<f4').reshape(-1, 6)
@@ -136,6 +151,10 @@ def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150):
                     assert source.shape==data.shape and np.isfinite(source).all()
                     record['input']=f'{i:02}-{label}-input.npy'
                     np.save(folder/record['input'],source[:,:3])
+                    proxies=Path(tempfile.gettempdir())/f'vs_cloth_colliders_{rt.proc.pid}_{rt.image}_{rt.actors.index(actor)}.bin'
+                    if proxies.exists():
+                        record['colliders']=f'{i:02}-{label}-colliders.bin'
+                        (folder/record['colliders']).write_bytes(proxies.read_bytes());proxies.unlink()
                 if not baseline:
                     record['joint_contacts'] = rt.joint_contacts(actor)
                     j=record['joint_contacts']
@@ -236,11 +255,62 @@ def preview(folder):
         assert rt.proc.wait(35)==0
 
 
+def continuous_cloth_motion(folder,steps):
+    """Capture actual intermediate skinning and rigid body collider inputs."""
+    doc,cast,_=scene9('on');state=doc.state
+    folder.mkdir(parents=True,exist_ok=True)
+    paths={}
+    for actor in cast:
+        key=doc.nodes[actor]['skeleton'];p=state[actor]
+        p['adaptive']=0;p.update(pose_for(key,'neutral'))
+        frame=solve(key,p);info=rig_info(key)[0]
+        end=pose_for(key,'folded_arms')
+        # Enable local IK at the existing wrist positions, then move each
+        # target continuously. Switching a pin directly to its final target
+        # would test teleport handling, rather than cloth time stepping.
+        for prefix,flag,joint in (('hand','follow','rHand'),('left','leftPin','lHand')):
+            p[flag]=1.
+            for c,value in zip('XYZ',frame[info['mapping'][joint],12:15]):p[prefix+c]=float(value)
+        paths[actor]=(dict(p),end)
+    rt=Runtime(state,test=True,fixed=True,skin_capture=True,collision_audit=True,contact_capture=True)
+    print('launcher',rt.proc.pid,rt.log,flush=True);rows=[]
+    try:
+        rt.wait(35,timeout=150)
+        for tick in range(steps+1):
+            alpha=tick/steps
+            for actor in cast:
+                start,end=paths[actor]
+                for k,value in end.items():state[actor][k]=start.get(k,value)*(1-alpha)+value*alpha
+            rt.image+=1;rt.send(state);rt.wait(1,True,timeout=150)
+            for actor,label in zip(cast,('Joy','A01','Studio')):
+                index=rt.actors.index(actor);prefix=f'{tick:02}-{label}'
+                skin=Path(tempfile.gettempdir())/f'vs_skin_{rt.proc.pid}_{rt.image}_{index}.bin'
+                raw=Path(tempfile.gettempdir())/f'vs_contact_input_{rt.proc.pid}_{rt.image}_{index}.bin'
+                proxies=Path(tempfile.gettempdir())/f'vs_cloth_colliders_{rt.proc.pid}_{rt.image}_{index}.bin'
+                assert proxies.is_file(), (label,tick,'missing collision proxy capture')
+                for path,suffix in ((skin,''),(raw,'-input')):
+                    data=np.fromfile(path,'<f4').reshape(-1,6);path.unlink();assert np.isfinite(data).all()
+                    np.save(folder/(prefix+suffix+'.npy'),data[:,:3])
+                (folder/(prefix+'-colliders.bin')).write_bytes(proxies.read_bytes());proxies.unlink()
+                rows.append(dict(actor=label,name='neutral' if not tick else f'fold_{tick:02}',pose=tick,
+                                 asset=doc.nodes[actor]['skeleton'],path=prefix+'.npy',input=prefix+'-input.npy',
+                                 colliders=prefix+'-colliders.bin'))
+            atomic(folder/'samples.json',rows)
+            print('motion',tick,'/',steps,flush=True)
+    finally:
+        if rt.proc.poll() is None:rt.send(state,quit=True)
+        assert rt.proc.wait(40)==0
+    print('PASS',len(rows),'continuous physical collider inputs',flush=True)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--out', type=Path, default=QA/'verification'/'articulated-contacts'/'current')
     parser.add_argument('--wardrobe',action='store_true')
     parser.add_argument('--preview',action='store_true')
+    parser.add_argument('--continuous-cloth',type=int,help='Capture intermediate folded-arm animation and rigid cloth colliders.')
+    parser.add_argument('--initial-capture',action='store_true',help='Capture a single requested pose during launcher initialisation.')
+    parser.add_argument('--actors',nargs='+',choices=('Joy','A01','Studio'),default=('Joy','A01','Studio'))
     parser.add_argument('--baseline',action='store_true',help='Use the prior plugin without the new joint feedback.')
     parser.add_argument('--capture-input',action='store_true',help='Capture the same articulated mesh immediately before fabric contact.')
     parser.add_argument('--poses',nargs='+',choices=POSES,default=POSES)
@@ -248,4 +318,6 @@ if __name__ == '__main__':
     args=parser.parse_args()
     if args.wardrobe:imported_wardrobe(args.out)
     elif args.preview:preview(args.out)
-    else:run(args.out,args.baseline,args.capture_input,args.poses,args.timeout)
+    elif args.continuous_cloth:
+        continuous_cloth_motion(args.out,args.continuous_cloth)
+    else:run(args.out,args.baseline,args.capture_input,args.poses,args.timeout,args.initial_capture,args.actors)

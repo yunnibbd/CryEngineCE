@@ -3,6 +3,7 @@
 #include <CryAnimation/TriangleSelfCollision.h>
 #include <map>
 #include <set>
+#include "ImportedClothIPC.inl"
 
 namespace StudioMesh
 {
@@ -422,7 +423,9 @@ class ImportedSurfaceContacts
     std::map<unsigned,Layer> m_layers;
     std::vector<unsigned char> m_visible;
     Points m_previous;
+    ImportedClothIPC m_physicalCloth;
     bool m_ready=false;
+    bool m_explicitClothBody=false;
 
     struct ContourEnd
     {
@@ -506,13 +509,14 @@ class ImportedSurfaceContacts
     }
 
 #include "StudioClothIntersections.inl"
+#include "StudioClothQuality.inl"
 
     // The sequential fitting pass is a useful initial guess, but an outer
     // panel cannot repair every contact with a completely immovable inner
     // garment. Resolve residual crossings over the whole clothing system.
     // The body remains fixed, and a shared sewn vertex is a single particle.
     void RefineClothing(Points& positions,const Points& initial,float gap,bool preview,
-                        ContactTelemetry* feedback,unsigned seq,bool trace)
+                        ContactTelemetry* feedback,unsigned seq,bool trace,float timeStep,const ClothColliderGeometry& colliders)
     {
         struct Pair {Layer* inner;Layer* outer;};
         struct Impulse {unsigned particle;Vec3 delta;};
@@ -656,9 +660,10 @@ class ImportedSurfaceContacts
         // A lower crossing count is insufficient if the solver has pushed a
         // panel through the closed part of the skin. Check signed inward
         // depth independently, including panel vertices away from a cut.
-        auto bodyError=[&](const Points& p)
+        auto bodyError=[&](const Points& p,std::vector<float>* vertexDepth=nullptr)
         {
             std::vector<double> error(movable.size(),0.);
+            if(vertexDepth)vertexDepth->assign(movable.size(),0.f);
             for(auto* body:layers)if(body->role==1)
                 ContactBatches()(movable.size(),[&](size_t begin,size_t end)
                 {
@@ -668,6 +673,7 @@ class ImportedSurfaceContacts
                         if(!body->surface.Closest(p[movable[i]],.09f,hit))continue;
                         const float depth=max(0.f,-(p[movable[i]]-hit.point).Dot(hit.normal)-gap);
                         error[i]+=double(depth)*depth;
+                        if(vertexDepth)(*vertexDepth)[i]=max((*vertexDepth)[i],depth);
                     }
                 });
             return std::accumulate(error.begin(),error.end(),0.);
@@ -707,6 +713,111 @@ class ImportedSurfaceContacts
         const double bodyTolerance=max(1.e-9,current.bodyError*.001);
         std::vector<unsigned> selfBudget(raw.self.size());
         for(unsigned i=0;i<selfBudget.size();++i)selfBudget[i]=max(raw.self[i].crossings,current.self[i].crossings);
+
+        auto publishFeedback=[&]()
+        {
+            if(!feedback)return;
+            if(joinedSkin)
+            {
+                feedback[0].selfBefore=raw.skinSelf.crossings;
+                feedback[0].selfAfter=current.skinSelf.crossings;
+                feedback[0].beforeMM=max(feedback[0].beforeMM,raw.skinSelf.depth*1000.f);
+                feedback[0].afterMM=current.skinSelf.depth*1000.f;
+                for(auto* layer:layers)if(layer->role==1)for(unsigned v:layer->vertices)
+                    feedback[0].correctionMM=max(feedback[0].correctionMM,1000.f*(positions[v]-initial[v]).GetLength());
+            }
+            // Publish against the genuine input pose, including the native
+            // simulation path and the imported render-mesh compatibility path.
+            for(unsigned slot:{1u,2u})
+            {
+                feedback[slot].crossingsBefore=feedback[slot].crossingsAfter=0;
+                feedback[slot].selfBefore=feedback[slot].selfAfter=0;
+                feedback[slot].beforeMM=feedback[slot].afterMM=feedback[slot].correctionMM=0.f;
+            }
+            for(unsigned i=0;i<pairs.size();++i)
+            {
+                auto& report=feedback[pairs[i].outer->role==2?2:1];
+                report.crossingsBefore+=raw.crossing[i];report.crossingsAfter+=current.crossing[i];
+            }
+            const auto finalDepth=depths(positions,current);
+            for(unsigned i=0;i<fabric.size();++i)
+            {
+                auto& report=feedback[fabric[i]->role==2?2:1];
+                report.selfBefore+=raw.self[i].crossings;report.selfAfter+=current.self[i].crossings;
+                report.beforeMM=max(report.beforeMM,rawDepth[i]*1000.f);
+                report.afterMM=max(report.afterMM,finalDepth[i]*1000.f);
+                for(unsigned v:fabric[i]->vertices)report.correctionMM=max(report.correctionMM,
+                    1000.f*(positions[v]-initial[v]).GetLength());
+            }
+        };
+
+        // A feasible physical simulation mesh may be mapped to a render asset
+        // that contains pre-existing intersections. Preserve the independently
+        // measured render quality before publishing the simulated deformation.
+        bool physicalAdvanced=false;
+        auto tryPhysical=[&](bool requireClear)
+        {
+            physicalAdvanced=true;
+            Points proposal;
+            const bool solved=m_physicalCloth.Advance(positions,gap,preview,timeStep,colliders,proposal);
+            bool accepted=false;
+            unsigned strainRejected=0,topologyRejected=0,bodyRejected=0;
+            float acceptedFraction=0.f;
+            const unsigned beforeCross=current.total,beforeSelf=current.selfTotal;
+            if(solved && proposal.size()==positions.size())
+            {
+                std::vector<float> priorDepth,posteriorDepth;
+                const double priorBody=bodyError(positions,&priorDepth);
+                const Points mapped=proposal;
+                for(float fraction:{1.f,.5f,.25f,.125f})
+                {
+                    if(fraction<1.f)
+                        for(size_t i=0;i<proposal.size();++i)proposal[i]=positions[i]+(mapped[i]-positions[i])*fraction;
+                    if(!PreservesRenderStrain(initial,positions,proposal,fabric)){++strainRejected;continue;}
+                    refit(proposal);
+                    auto candidate=measure(proposal,&raw);
+                    measureSelf(proposal,candidate);
+                    candidate.reversed=reversedSides(proposal);
+                    bool valid=candidate.newClear<=current.newClear && candidate.reversed<=current.reversed &&
+                        candidate.skinSelf.crossings<=current.skinSelf.crossings &&
+                        (!requireClear || (!candidate.total && !candidate.selfTotal));
+                    for(unsigned i=0;i<pairs.size();++i)valid &= candidate.crossing[i]<=current.crossing[i];
+                    for(unsigned i=0;i<fabric.size();++i)valid &= candidate.self[i].crossings<=current.self[i].crossings;
+                    if(!valid)++topologyRejected;
+                    if(valid)
+                    {
+                        candidate.bodyError=bodyError(proposal,&posteriorDepth);
+                        valid=candidate.bodyError<=priorBody+1.e-10;
+                        for(size_t i=0;i<priorDepth.size() && valid;++i)
+                            valid=posteriorDepth[i]<=max(gap,priorDepth[i]+.0001f);
+                        if(!valid)++bodyRejected;
+                    }
+                    if(valid)
+                    {
+                        current=std::move(candidate);positions=std::move(proposal);accepted=true;acceptedFraction=fraction;break;
+                    }
+                    refit(positions);
+                }
+            }
+            if(trace && m_physicalCloth.Attempted())
+            {
+                const auto& stats=m_physicalCloth.Stats();
+                CryLogAlways("[CryClothIPC] seq=%u status=%u renderAccepted=%u renderFraction=%.3f strainRejected=%u topologyRejected=%u bodyRejected=%u physicalVertices=%u physicalFaces=%u strain=%.6f substeps=%u iterations=%u xpbdSteps=%u ccdLimits=%u strainLimits=%u cross=%u->%u self=%u->%u",
+                    seq,stats.solver.status,unsigned(accepted),acceptedFraction,strainRejected,topologyRejected,bodyRejected,stats.physicalVertices,stats.physicalFaces,stats.solver.maxStretch,
+                    stats.solver.substeps,stats.solver.iterations,stats.solver.xpbdSteps,stats.solver.ccdLimits,stats.solver.strainLimits,beforeCross,current.total,beforeSelf,current.selfTotal);
+            }
+            return accepted;
+        };
+
+        // Clean authored assets use the persistent physical solver directly.
+        // Reconstructed render assets keep the fitted animation target and
+        // pass the same triangle-level quality check at the end of this update.
+        if(m_physicalCloth.Attempted() && !m_physicalCloth.Stats().reconstructed && tryPhysical(true))
+        {
+            if(trace)CryLogAlways("[StudioClothQA] seq=%u vertices=%u raw=%u sequential=%u final=%u newClear=%u reversed=%u self=%u->%u",
+                seq,unsigned(positions.size()),raw.total,sequentialTotal,current.total,current.newClear,current.reversed,raw.selfTotal,current.selfTotal);
+            publishFeedback();return;
+        }
 
         // Minimize the length of actual intersection contours. For a known
         // layer incident side project the descent into its allowed half-space;
@@ -1874,51 +1985,18 @@ class ImportedSurfaceContacts
             resolveResidual(4,8,12000);
         }
 
+        if(!physicalAdvanced)tryPhysical(false);
+
         if(trace)CryLogAlways("[StudioClothQA] seq=%u vertices=%u raw=%u sequential=%u final=%u newClear=%u reversed=%u incident=%u/%u planes=%u/%u contour=%u/%u islands=%u/%u regions=%u/%u postSelf=%u/%u self=%u->%u",
             seq,unsigned(positions.size()),raw.total,sequentialTotal,current.total,current.newClear,current.reversed,
             acceptedIncident,triedIncident,acceptedPlanes,triedPlanes,acceptedContour,triedContour,acceptedIslands,triedIslands,acceptedRegions,triedRegions,acceptedSelf,triedSelf,selfBeforePost,current.selfTotal);
         if(trace && !preview)CryLogAlways("[StudioClothRegions] seq=%u cut=%u/%u connectedContour=%u/%u clipped=%u/%u",
             seq,acceptedCut,triedCut,acceptedGlobal,triedGlobal,acceptedClip,triedClip);
 
-        if(feedback)
-        {
-            if(joinedSkin)
-            {
-                feedback[0].selfBefore=raw.skinSelf.crossings;
-                feedback[0].selfAfter=current.skinSelf.crossings;
-                feedback[0].beforeMM=max(feedback[0].beforeMM,raw.skinSelf.depth*1000.f);
-                feedback[0].afterMM=current.skinSelf.depth*1000.f;
-                for(auto* layer:layers)if(layer->role==1)for(unsigned v:layer->vertices)
-                    feedback[0].correctionMM=max(feedback[0].correctionMM,1000.f*(positions[v]-initial[v]).GetLength());
-            }
-            // Per-layer initial counts taken after moving the preceding
-            // layer obscure newly introduced contacts. Publish counts for
-            // the genuine input pose and the final coupled geometry instead.
-            for(unsigned slot:{1u,2u})
-            {
-                feedback[slot].crossingsBefore=feedback[slot].crossingsAfter=0;
-                feedback[slot].selfBefore=feedback[slot].selfAfter=0;
-                feedback[slot].beforeMM=feedback[slot].afterMM=feedback[slot].correctionMM=0.f;
-            }
-            for(unsigned i=0;i<pairs.size();++i)
-            {
-                auto& report=feedback[pairs[i].outer->role==2?2:1];
-                report.crossingsBefore+=raw.crossing[i];report.crossingsAfter+=current.crossing[i];
-            }
-            const auto finalDepth=depths(positions,current);
-            for(unsigned i=0;i<fabric.size();++i)
-            {
-                auto& report=feedback[fabric[i]->role==2?2:1];
-                report.selfBefore+=raw.self[i].crossings;report.selfAfter+=current.self[i].crossings;
-                report.beforeMM=max(report.beforeMM,1000.f*rawDepth[i]);
-                report.afterMM=max(report.afterMM,1000.f*finalDepth[i]);
-                for(unsigned v:fabric[i]->vertices)
-                    report.correctionMM=max(report.correctionMM,1000.f*(positions[v]-initial[v]).GetLength());
-            }
-        }
+        publishFeedback();
     }
 public:
-    void ResetHistory(){m_previous.clear();}
+    void ResetHistory(){m_previous.clear();m_physicalCloth.ResetHistory();}
     bool HasLayers() const{return !m_layers.empty();}
 
     bool Read(ICryPak& fs,const string& key,unsigned slots)
@@ -1956,13 +2034,25 @@ public:
         layer.chunks.push_back(std::move(chunk));
     }
 
+    template<class Vertex>
+    bool RestBodySurface(const std::vector<Vertex>& rest,Contacts::TriangleSurface& body) const
+    {
+        std::vector<Contacts::Face> faces;
+        for(const auto& item:m_layers)if(item.second.role==1)
+            for(const auto& chunk:item.second.chunks)faces.insert(faces.end(),chunk.faces.begin(),chunk.faces.end());
+        Points points(rest.size());
+        for(size_t i=0;i<rest.size();++i)points[i]=rest[i].p;
+        return body.SetTopology(unsigned(points.size()),faces) && body.Refit(points);
+    }
+
     template<class Material,class Vertex>
-    bool Prepare(const std::vector<Material>& materials,const std::vector<Vertex>& rest)
+    bool Prepare(const std::vector<Material>& materials,const std::vector<Vertex>& rest,
+                 const ClothColliderGeometry& colliders=ClothColliderGeometry{})
     {
         std::vector<unsigned char> visible(materials.size());
         for(unsigned i=0;i<materials.size();++i)visible[i]=materials[i].show>.5f;
-        if(m_ready && visible==m_visible)return false;
-        m_visible=visible;m_ready=true;
+        if(m_ready && visible==m_visible && colliders.Valid()==m_explicitClothBody)return false;
+        m_visible=visible;m_ready=true;m_explicitClothBody=colliders.Valid();
         m_previous.clear();
         for(auto& kv:m_layers)
         {
@@ -2008,6 +2098,18 @@ public:
                 return false;
             });
         }
+        Points bind(rest.size());
+        for(unsigned i=0;i<rest.size();++i)bind[i]=rest[i].p;
+        std::vector<Contacts::Face> clothFaces;
+        std::vector<uint32_t> clothGroups;
+        for(const auto& kv:m_layers)
+        {
+            const auto& layer=kv.second;
+            if(layer.role<1 || layer.role>4)continue;
+            clothFaces.insert(clothFaces.end(),layer.faces.begin(),layer.faces.end());
+            clothGroups.insert(clothGroups.end(),layer.faces.size(),layer.role==1?0u:kv.first);
+        }
+        m_physicalCloth.SetTopology(bind,clothFaces,clothGroups,colliders);
         return true;
     }
 
@@ -2015,16 +2117,21 @@ public:
     void Apply(std::vector<Vertex>& deformed,const std::vector<Vertex>& rest,
                const std::vector<Material>& materials,unsigned seq,float clearance,
                bool enabled,bool reset,bool auditOnly,bool preview,ContactTelemetry* feedback,
-               const Points& authoredFit,bool trace)
+               const Points& authoredFit,bool trace,float timeStep=0.f,const ClothColliderGeometry& physicalColliders=ClothColliderGeometry{})
     {
         if(feedback)for(unsigned i=0;i<4;++i)feedback[i]={};
         if(!enabled || m_layers.empty())
         {
+            if(!m_previous.empty())m_physicalCloth.ResetHistory();
             m_previous.clear();
             return;
         }
-        reset |= Prepare(materials,rest);
-        if(reset)m_previous.clear();
+        reset |= Prepare(materials,rest,physicalColliders);
+        if(reset)
+        {
+            if(!m_previous.empty())m_physicalCloth.ResetHistory();
+            m_previous.clear();
+        }
         Points positions(deformed.size());
         for(unsigned i=0;i<positions.size();++i)positions[i]=deformed[i].p;
         const Points initial=positions;
@@ -2041,7 +2148,7 @@ public:
             const unsigned role=layer.role;
             if(role==5 && !coupled && !auditOnly)
             {
-                RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace);
+                RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace,timeStep,physicalColliders);
                 coupled=true;
             }
             const unsigned slot=role==1?0:role==5?3:role==2?2:1;
@@ -2532,7 +2639,7 @@ public:
             for(unsigned i:layer.vertices)fixed[i]=1;
         }
         if(!coupled && !auditOnly)
-            RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace);
+            RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace,timeStep,physicalColliders);
         if(trace && !auditOnly && protectedPairs)
             CryLogAlways("[StudioClothQA] seq=%u protectedFuture=%u rejectedFitting=%u clippedFitting=%u",seq,protectedPairs,rejectedFitting,clippedFitting);
         if(!auditOnly)

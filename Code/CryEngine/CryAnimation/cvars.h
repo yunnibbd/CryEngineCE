@@ -172,6 +172,11 @@ struct CRY_ALIGN(128) Console
 	int32 ca_StreamDBAInPlace;
 
 	int32 ca_VClothMode;
+	int32 ca_VClothSelfCollision;
+	int32 ca_VClothSelfCollisionPasses;
+	f32 ca_VClothSelfCollisionDistance;
+	f32 ca_VClothSelfCollisionMaxStretch;
+	f32 ca_VClothSelfCollisionMaxCorrection;
 
 	f32 ca_OverrideBlendWeightSimulatedSockets;
 	f32 ca_lipsync_vertex_drag;

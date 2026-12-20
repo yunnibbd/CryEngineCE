@@ -158,6 +158,8 @@ class ImportedJointContacts
     std::vector<int32> m_parents;
     std::vector<QuatT> m_reference;
     std::vector<Contacts::JointContactLimit> m_limits;
+    std::vector<Contacts::JointCapsule> m_capsules;
+    std::vector<Contacts::JointCapsule> m_clothCapsules;
     bool m_ready=false;
 public:
     bool Read(ICryPak& fs,const string& key,unsigned bones)
@@ -195,7 +197,102 @@ public:
             m_parents[i]=joint.parent;m_limits[i]={joint.mobility,joint.maxAngle};
         }
         m_ready=m_solver.SetRig(m_parents,m_reference,capsules,exclusions);
+        if(m_ready)
+        {
+            m_capsules=std::move(capsules);m_clothCapsules=m_capsules;
+        }
         return m_ready;
+    }
+
+    void FitClothColliders(const Contacts::TriangleSurface& skin)
+    {
+        if(!m_ready || !skin.IsReady())return;
+        std::vector<Contacts::JointCapsule> fitted;
+        for(const auto& capsule:m_capsules)
+        {
+            const QuatT& reference=m_reference[capsule.joint];
+            const float length=(capsule.b-capsule.a).GetLength();
+            // Joint self-test capsules are sized to constrain the articulated
+            // skeleton. They can overfill a narrow torso or groin. Use a
+            // separate cloth collider fitted inside the actual bind surface.
+            const unsigned segments=length>capsule.radius?3u:1u;
+            for(unsigned segment=0;segment<segments;++segment)
+            {
+                const Vec3 a=capsule.a+(capsule.b-capsule.a)*(float(segment)/segments);
+                const Vec3 b=capsule.a+(capsule.b-capsule.a)*(float(segment+1)/segments);
+                float radius=capsule.radius;
+                unsigned outside=0;
+                for(unsigned i=0;i<=4;++i)
+                {
+                    const Vec3 point=reference*(a+(b-a)*(float(i)*.25f));
+                    Contacts::Contact hit;
+                    if(!skin.Closest(point,capsule.radius*1.5f,hit))continue;
+                    radius=min(radius,hit.distance*.9f);
+                    if((point-hit.point).Dot(hit.normal)>.001f)++outside;
+                }
+                if(radius>.0005f && outside<3)
+                    fitted.push_back({capsule.joint,a,b,radius});
+            }
+        }
+        if(!fitted.empty())m_clothCapsules=std::move(fitted);
+        CryLogAlways("[CryClothIPC] fitted rigid cloth colliders=%u jointProxies=%u",unsigned(m_clothCapsules.size()),unsigned(m_capsules.size()));
+    }
+
+    void ClothColliders(const std::vector<Studio::Parameters::BoneFrame>& bones,ClothColliderGeometry& geometry) const
+    {
+        if(!m_ready || m_reference.size()!=bones.size())return;
+        for(const auto& capsule:m_clothCapsules)
+        {
+            const unsigned joint=capsule.joint;
+            const auto& reference=m_reference[joint];
+            const auto& bone=bones[joint];
+            const Vec3 difference=capsule.b-capsule.a;
+            const Vec3 axis=difference.GetNormalizedSafe(Vec3(0,0,1));
+            const Vec3 u=axis.GetOrthogonal().GetNormalizedSafe(Vec3(1,0,0)),v=axis.Cross(u);
+            const float radius=capsule.radius;
+            const unsigned segments=radius>.02f?12u:8u,hemisphere=radius>.02f?3u:2u;
+            const auto append=[&](const Vec3& local)
+            {
+                const Vec3 rest=reference*local;
+                geometry.bind.push_back(rest);geometry.pose.push_back(bone.Apply(rest));
+                return unsigned(geometry.bind.size()-1);
+            };
+            const unsigned bottom=append(capsule.a-axis*radius);
+            unsigned first=0,previous=0;
+            const auto ring=[&](const Vec3& origin,float angle)
+            {
+                const Vec3 center=origin+axis*(radius*sin_tpl(angle));
+                const float r=radius*cos_tpl(angle);
+                const unsigned start=unsigned(geometry.bind.size());
+                for(unsigned j=0;j<segments;++j)
+                {
+                    const float phi=gf_PI2*float(j)/float(segments);
+                    append(center+(u*cos_tpl(phi)+v*sin_tpl(phi))*r);
+                }
+                if(previous)
+                    for(unsigned j=0;j<segments;++j)
+                    {
+                        const unsigned next=(j+1)%segments;
+                        geometry.faces.push_back({previous+j,previous+next,start+j});
+                        geometry.faces.push_back({previous+next,start+next,start+j});
+                    }
+                else first=start;
+                previous=start;
+            };
+            for(unsigned j=1;j<=hemisphere;++j)
+                ring(capsule.a,-gf_PI*.5f+gf_PI*.5f*float(j)/hemisphere);
+            if(difference.GetLengthSquared()>1.e-10f)ring(capsule.b,0.f);
+            for(unsigned j=1;j<hemisphere;++j)ring(capsule.b,gf_PI*.5f*float(j)/hemisphere);
+            const unsigned top=append(capsule.b+axis*radius);
+            for(unsigned j=0;j<segments;++j)
+            {
+                const unsigned next=(j+1)%segments;
+                geometry.faces.push_back({bottom,first+next,first+j});
+                geometry.faces.push_back({top,previous+j,previous+next});
+            }
+            const Vec3 a=bone.Apply(reference*capsule.a),b=bone.Apply(reference*capsule.b);
+            geometry.capsules.push_back({{a.x,a.y,a.z},{b.x,b.y,b.z},radius});
+        }
     }
 
     JointContactTelemetry Apply(std::vector<Studio::Parameters::BoneFrame>& bones,const unsigned (&controls)[32],

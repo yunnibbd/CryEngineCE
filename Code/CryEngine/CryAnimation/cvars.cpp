@@ -290,6 +290,11 @@ void Console::Init()
 
 	// vcloth
 	REGISTER_CVAR(ca_VClothMode, 1, 0, "0 - disabled (disable rendering & simulation)\n1 - enabled (default)\n2 - force skinning (disable simulation)");
+	REGISTER_CVAR(ca_VClothSelfCollision, 0, 0, "Native VCloth triangle self-collision: 0 - off, 1 - on, 2 - on with contact diagnostics");
+	REGISTER_CVAR(ca_VClothSelfCollisionPasses, 4, 0, "Maximum self-contact repair passes per VCloth substep");
+	REGISTER_CVAR(ca_VClothSelfCollisionDistance, 0.001f, 0, "VCloth self-contact separation in metres");
+	REGISTER_CVAR(ca_VClothSelfCollisionMaxStretch, 1.10f, 0, "Maximum edge-length ratio introduced by VCloth self-contact repair");
+	REGISTER_CVAR(ca_VClothSelfCollisionMaxCorrection, 0.035f, 0, "Maximum VCloth self-contact correction in metres per substep");
 
 	//cloth
 	REGISTER_CVAR(ca_cloth_max_timestep, 0.0f, 0, "");

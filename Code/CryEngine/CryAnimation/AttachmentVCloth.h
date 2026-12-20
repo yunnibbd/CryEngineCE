@@ -8,6 +8,7 @@
 #include "ModelSkin.h"
 #include "SkeletonPose.h"
 #include "AttachmentVClothPreProcess.h"
+#include <memory>
 
 class CCharInstance;
 class CClothProxies;
@@ -15,6 +16,11 @@ class CAttachmentManager;
 struct SVertexAnimationJob;
 class CClothPhysics;
 struct SBuffers;
+struct SVClothSelfContactData;
+struct SVClothSelfContactDelete
+{
+	void operator()(SVClothSelfContactData* data) const;
+};
 
 typedef Vec3     Vector4;
 typedef Matrix33 Matrix3;
@@ -381,6 +387,8 @@ private:
 	 * Moves particle-positions 'm_particlesHot[i].pos' lying inside proxy to proxies surface; using time-interpolation if t01 is set.
 	 */
 	void PositionsProjectToProxySurface(f32 t01 = 1.0f);
+	bool BeginTriangleSelfCollision();
+	void SolveTriangleSelfCollision();
 	void BendByTriangleAngleDetermineNormals();
 	void BendByTriangleAngleSolve(float kBend);
 
@@ -458,6 +466,8 @@ private:
 	Vec3                      m_velGlobal = Vec3(ZERO);
 
 	std::vector<SCollidable>  m_permCollidables; //!< list of collision proxies (no collision with the world)
+	const mesh_data* m_selfContactMesh = nullptr;
+	std::unique_ptr<SVClothSelfContactData, SVClothSelfContactDelete> m_selfContact;
 
 	float                     m_fadeTimeActual;                   //!< actual fade time
 	int                       m_fadeInOutPhysicsDirection;        //!< -1 fade out, 1 fade in

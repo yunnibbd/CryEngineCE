@@ -200,6 +200,39 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 		CRY_TEST_CHECK_EQUAL(stats.after.crossings,0u);
 	}
 
+	CRY_TEST(GuardedClothContactPreservesConstraints)
+	{
+		const std::vector<Vec3> rest={Vec3(-.04f,-.04f,0),Vec3(.04f,-.04f,0),Vec3(0,.04f,0),
+			Vec3(-.006f,-.006f,.010f),Vec3(.006f,-.006f,.010f),Vec3(0,.006f,.010f)};
+		auto input=rest;
+		for(uint32 i=3;i<6;++i)input[i].z=-.010f;
+		auto points=input;
+		TriangleSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(rest,{Face{0,1,2},Face{3,4,5}}));
+		SelfCollisionSettings settings;
+		settings.clearance=.001f;settings.maxCorrection=.025f;settings.passes=4;
+		settings.maxEdgeStretch=1.10f;settings.enforceEdgeBounds=true;
+		const std::vector<float> mass={0.f,0.f,0.f,1.f,1.f,1.f};
+		unsigned rejected=0;
+		const auto blocked=solver.Apply(points,mass,settings,&rest,SerialBatches{},
+			[&](const std::vector<Vec3>&,const std::vector<Vec3>&){++rejected;return false;});
+		CRY_TEST_ASSERT(blocked.before.sweptContacts>0 && rejected>0);
+		CRY_TEST_ASSERT(points==input && blocked.maxCorrection==0.f);
+		const auto corrected=solver.Apply(points,mass,settings,&rest);
+		CRY_TEST_ASSERT(corrected.before.sweptContacts>0 && corrected.maxCorrection>=.0109f);
+		CRY_TEST_CHECK_EQUAL(corrected.after.crossings,0u);
+		for(uint32 i=0;i<3;++i)
+		{
+			CRY_TEST_ASSERT(points[i]==input[i]);
+			const auto a=3+i,b=3+(i+1)%3;
+			const float before=(input[a]-input[b]).GetLength();
+			const float after=(points[a]-points[b]).GetLength();
+			CRY_TEST_ASSERT(after<=before*settings.maxEdgeStretch+1.e-6f);
+			CRY_TEST_ASSERT(after>=before/settings.maxEdgeStretch-1.e-6f);
+			CRY_TEST_ASSERT(points[a].z>=.0009f);
+		}
+	}
+
 	CRY_TEST(ArticulatedCapsulesAndLockedJoint)
 	{
 		const std::vector<int32> parents={-1,0,1,0,3};

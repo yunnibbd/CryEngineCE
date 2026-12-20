@@ -30,6 +30,13 @@ option(OPTION_DOXYGEN_EXAMPLES "Build Doxygen examples with the engine" OFF)
 
 if (WINDOWS)
 	option(OPTION_ENABLE_CRASHRPT "Enable CrashRpt crash reporting library" ON)
+	option(OPTION_CRY_CLOTH_IPC "Build the optional high-precision CryAnimation cloth solver" OFF)
+	if(OPTION_CRY_CLOTH_IPC)
+		set(CRY_CLOTH_IPC_SOURCE_DIR "" CACHE PATH "Local IPC Toolkit source checkout")
+		set(CRY_CLOTH_PBD_SOURCE_DIR "" CACHE PATH "Local PositionBasedDynamics source checkout")
+		option(CRY_CLOTH_ENABLE_NVCLOTH "Build the comparative NvCloth CPU backend" OFF)
+		set(CRY_CLOTH_NVCLOTH_SOURCE_DIR "" CACHE PATH "Local NvCloth source checkout")
+	endif()
 endif()
 
 option(OPTION_DEVELOPER_CONSOLE_IN_RELEASE "Enables the developer console in Release builds" ON)
@@ -435,6 +442,22 @@ if (OPTION_ENGINE)
 		target_compile_definitions(CrySystem PRIVATE CRY_WEB_NO_AI)
 	endif()
 	add_subdirectory ("Code/CryEngine/CryAnimation")
+	if(WINDOWS AND OPTION_CRY_CLOTH_IPC)
+		include(ExternalProject)
+		ExternalProject_Add(CryClothIPC
+			SOURCE_DIR "${CRYENGINE_DIR}/Code/CryEngine/CryAnimation/ClothIPC"
+			BINARY_DIR "${CMAKE_BINARY_DIR}/cry-cloth-ipc"
+			BUILD_ALWAYS TRUE
+			CMAKE_ARGS "-DCMAKE_BUILD_TYPE=Release"
+				"-DCRY_CLOTH_IPC_SOURCE_DIR=${CRY_CLOTH_IPC_SOURCE_DIR}"
+				"-DCRY_CLOTH_PBD_SOURCE_DIR=${CRY_CLOTH_PBD_SOURCE_DIR}"
+				"-DCRY_CLOTH_ENABLE_NVCLOTH=${CRY_CLOTH_ENABLE_NVCLOTH}"
+				"-DCRY_CLOTH_NVCLOTH_SOURCE_DIR=${CRY_CLOTH_NVCLOTH_SOURCE_DIR}"
+			BUILD_COMMAND "${CMAKE_COMMAND}" --build . --config Release --target CryClothIPC
+			INSTALL_COMMAND "${CMAKE_COMMAND}" --install . --config Release --prefix "${OUTPUT_DIRECTORY}" --component CryClothRuntime
+		)
+		set_property(TARGET CryClothIPC PROPERTY FOLDER "CryEngine")
+	endif()
 	add_subdirectory ("Code/CryEngine/CryAudioSystem/Common")
 	add_subdirectory ("Code/CryEngine/CryAudioSystem")	
 	if (PLUGIN_DRS)

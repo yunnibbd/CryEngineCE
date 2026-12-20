@@ -152,6 +152,12 @@ struct SelfCollisionSettings
 	float maxEdgeStretch=1.5f;
 	uint32 passes=4;
 	bool continuous=true;
+	bool enforceEdgeBounds=false;
+};
+
+struct AcceptClothContactCandidate
+{
+	bool operator()(const std::vector<Vec3>&,const std::vector<Vec3>&) const { return true; }
 };
 
 struct SelfCollisionMeasure
@@ -425,9 +431,9 @@ public:
 		return Scan(points,std::vector<float>(points.size(),0.f),settings,nullptr,nullptr,batches);
 	}
 
-	template<class Batches=SerialBatches>
+	template<class Batches=SerialBatches,class CandidateFilter=AcceptClothContactCandidate>
 	SelfCollisionStats Apply(std::vector<Vec3>& points,const std::vector<float>& inverseMass,
-		const SelfCollisionSettings& settings,const std::vector<Vec3>* previous=nullptr,Batches batches={})
+		const SelfCollisionSettings& settings,const std::vector<Vec3>* previous=nullptr,Batches batches={},CandidateFilter filter={})
 	{
 		SelfCollisionStats result;
 		if(points.size()!=m_rest.size() || points.size()!=inverseMass.size() || m_neighbors.empty() ||
@@ -492,6 +498,24 @@ public:
 					Vec3 d=displacement[m_particles[i]];d.ClampLength(settings.maxCorrection);
 					points[i]=input[i]+d;
 				}
+				if(settings.enforceEdgeBounds)
+				{
+					bool admissible=true;
+					for(size_t j=0;j<m_edges.size();++j)
+					{
+						const auto& edge=m_edges[j];
+						const float length=(points[edge[0]]-points[edge[1]]).GetLength();
+						const float tolerance=std::max(1.e-7f,lengths[j]*1.e-5f);
+						if(length>lengths[j]*settings.maxEdgeStretch+tolerance || length+tolerance<lengths[j]/settings.maxEdgeStretch)
+						{
+							admissible=false;break;
+						}
+					}
+					if(!admissible)continue;
+				}
+				// The caller may preserve other contacts, for example the native
+				// VCloth articulated body proxies. A rejected trial is never published.
+				if(!filter(input,points))continue;
 				const auto candidate=Scan(points,mass,settings,nullptr,nullptr,batches);
 				if(candidate.crossings<current.crossings || (candidate.crossings==current.crossings &&
 					(candidate.depthSum<current.depthSum || (pass==0 && result.before.sweptContacts && candidate.depthSum<=current.depthSum+1.e-10))))
