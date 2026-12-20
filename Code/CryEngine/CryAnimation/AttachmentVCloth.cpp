@@ -15,7 +15,7 @@
 #include "ModelMesh.h"
 #include <CryMath/QTangent.h>
 #include <CryThreading/IJobManager_JobDelegator.h>
-#include <CryAnimation/TriangleSelfCollision.h>
+#include <CryAnimation/LayeredClothCollision.h>
 
 void CAttachmentVCLOTH::ReleaseSoftwareRenderMeshes()
 {
@@ -1012,10 +1012,13 @@ struct SEdgeInfo
 struct SVClothSelfContactData
 {
 	CryAnimation::SurfaceCollision::TriangleSelfCollision solver;
+	CryAnimation::SurfaceCollision::LayeredClothCollision refinement;
 	std::vector<Vec3> previous;
 	std::vector<Vec3> candidate;
+	std::vector<Vec3> input;
 	std::vector<float> inverseMass;
 	bool ready = false;
+	bool refinementReady = false;
 };
 
 void SVClothSelfContactDelete::operator()(SVClothSelfContactData* data) const
@@ -1077,7 +1080,10 @@ bool CClothSimulator::BeginTriangleSelfCollision()
 		}
 		m_selfContact->previous.resize(m_nVtx);
 		m_selfContact->candidate.resize(m_nVtx);
+		m_selfContact->input.resize(m_nVtx);
 		m_selfContact->inverseMass.resize(m_nVtx);
+		m_selfContact->refinementReady = m_selfContact->refinement.SetTopology(rest, faces,
+		                                                    std::vector<uint32>(faces.size(), 1u));
 	}
 	if (!m_selfContact->ready)
 		return false;
@@ -1735,6 +1741,7 @@ void CClothSimulator::SolveTriangleSelfCollision()
 	for (int i = 0; i < m_nVtx; ++i)
 	{
 		data.candidate[i] = m_particlesHot[i].pos;
+		data.input[i] = data.candidate[i];
 		data.inverseMass[i] = m_particlesCold[i].bAttached ? 0.f : clamp_tpl(m_particlesHot[i].factorAttached, 0.f, 1.f);
 	}
 	SelfCollisionSettings settings;
@@ -1766,6 +1773,33 @@ void CClothSimulator::SolveTriangleSelfCollision()
 	};
 	const auto stats = data.solver.Apply(data.candidate, data.inverseMass, settings, &data.previous,
 	                                    SerialBatches{}, preservesProxies);
+	uint32 finalCrossings = stats.after.crossings;
+	float maxCorrection = stats.maxCorrection;
+	if (data.refinementReady && finalCrossings && settings.maxCorrection > stats.maxCorrection)
+	{
+		// The same engine contact solver used for layered render surfaces can
+		// resolve independent residual patches of the physical VCloth mesh.
+		// Keep the original correction budget, anchors and native proxies.
+		LayeredClothSettings refine;
+		refine.clearance = settings.clearance;
+		refine.maxStretch = settings.maxEdgeStretch;
+		refine.maxCorrection = settings.maxCorrection - stats.maxCorrection;
+		refine.maxStep = min(refine.maxStep, refine.maxCorrection);
+		refine.passes = 1;
+		refine.maxPatches = 32;
+		const auto residual = data.refinement.Apply(data.candidate, data.input, data.inverseMass, refine,
+		                                             SerialBatches{}, nullptr, preservesProxies);
+		if (residual.accepted)
+		{
+			finalCrossings = residual.selfAfter;
+			for (int i = 0; i < m_nVtx; ++i)
+				maxCorrection = max(maxCorrection, (data.candidate[i] - data.input[i]).GetLength());
+		}
+		if (cvars.ca_VClothSelfCollision > 1)
+			CryLogAlways("[VClothLayeredContact] crossing=%u->%u patches=%u/%u rolledBack=%u correctionMM=%.3f",
+			             residual.selfBefore, residual.selfAfter, residual.accepted, residual.patches,
+			             residual.rolledBack, residual.maxCorrection * 1000.f);
+	}
 	for (int i = 0; i < m_nVtx; ++i)
 	{
 		if (m_particlesCold[i].bAttached)
@@ -1778,7 +1812,7 @@ void CClothSimulator::SolveTriangleSelfCollision()
 	}
 	if (cvars.ca_VClothSelfCollision > 1)
 		CryLogAlways("[VClothSelfContact] vertices=%d crossing=%u->%u swept=%u correctionMM=%.3f",
-		             m_nVtx, stats.before.crossings, stats.after.crossings, stats.before.sweptContacts, stats.maxCorrection * 1000.f);
+		             m_nVtx, stats.before.crossings, finalCrossings, stats.before.sweptContacts, maxCorrection * 1000.f);
 }
 
 ///////////////////////////////////////////////////////////////////////////////

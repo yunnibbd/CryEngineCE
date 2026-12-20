@@ -256,6 +256,24 @@ public:
 				callback(other);
 		});
 	}
+
+	// Query both directions of the pair. The bounds belong to a snapshot;
+	// callers applying local edits can expand them by the maximum relative
+	// movement and evaluate the narrow phase against their live positions.
+	template<class Callback>
+	void VisitFaceCandidates(uint32 face, float padding, Callback&& callback) const
+	{
+		if (!IsReady() || face >= m_faces.size() || padding < 0.f)
+			return;
+		AABB bounds = m_faceBounds[face].bounds;
+		bounds.min -= Vec3(padding);
+		bounds.max += Vec3(padding);
+		VisitBounds(0, bounds, false, [&](uint32 other)
+		{
+			if (other != face)
+				callback(other);
+		});
+	}
 	bool Overlaps(const AABB& bounds, float padding) const
 	{
 		return IsReady() && Overlaps(m_nodes[0].bounds, AABB(bounds.min-Vec3(padding), bounds.max+Vec3(padding)));

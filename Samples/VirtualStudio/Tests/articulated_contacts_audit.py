@@ -131,6 +131,53 @@ class Asset:
         return own,pairs
 
 
+    def strain_comparison(self, reference, baseline, candidate):
+        """Use actual render edges, including both parts of a multi-layer garment."""
+        panels = [faces for role, faces in self.faces.items() if 2 <= role >> 16 <= 4]
+        if not panels:
+            return {}
+        faces = np.concatenate(panels)
+        edges = np.unique(np.sort(np.concatenate((faces[:, [0, 1]], faces[:, [1, 2]],
+                                                  faces[:, [2, 0]])), axis=1), axis=0)
+        lengths = np.linalg.norm(reference[edges[:, 1]] - reference[edges[:, 0]], axis=1)
+        keep = lengths >= .00025
+        edges, lengths = edges[keep], lengths[keep]
+        if not len(edges):
+            return {}
+
+        def strain(points):
+            ratio = np.linalg.norm(points[edges[:, 1]] - points[edges[:, 0]], axis=1) / lengths
+            return np.maximum(ratio, 1. / np.maximum(ratio, 1e-8))
+
+        before, after = strain(baseline), strain(candidate)
+        return dict(edges=len(edges), p99_before=float(np.percentile(before, 99)),
+                    p99_after=float(np.percentile(after, 99)), max_before=float(before.max()),
+                    max_after=float(after.max()), over_before=int((before > 1.5).sum()),
+                    over_after=int((after > 1.5).sum()),
+                    new_over=int(((before <= 1.5) & (after > 1.5)).sum()),
+                    worse_over=int(((before > 1.5) & (after > before + 1e-4)).sum()))
+
+
+def compare_capture(asset, record, baseline, folder, baseline_folder, own, pairs):
+    assert record['asset'] == baseline['asset'], 'Different character assets'
+    reference = np.load(folder / record['input'])
+    old_reference = np.load(baseline_folder / baseline['input'])
+    before = np.load(baseline_folder / baseline['path'])
+    after = np.load(folder / record['path'])
+    assert reference.shape == before.shape == after.shape == old_reference.shape
+    previous_contours, previous_self_contours = {}, {}
+    previous_own, previous_pairs = asset.audit(before, previous_contours, previous_self_contours)
+    increased_self = {key: [previous_own[key], count] for key, count in own.items()
+                      if count > previous_own[key]}
+    increased_pairs = {key: [previous_pairs[key], count] for key, count in pairs.items()
+                       if int(key.split('/')[1], 16) >> 16 < 5 and count > previous_pairs[key]}
+    strain = asset.strain_comparison(reference, before, after)
+    return dict(input_max_delta_mm=float(np.linalg.norm(reference - old_reference, axis=1).max() * 1000.),
+                self_before=previous_own, cross_before=previous_pairs, increased_self=increased_self,
+                increased_cloth_pairs=increased_pairs, strain=strain,
+                contours_before=previous_contours, self_contours_before=previous_self_contours)
+
+
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('folder',type=Path)
@@ -138,8 +185,17 @@ if __name__=='__main__':
     parser.add_argument('--require-cloth-order',action='store_true',
                         help='Fail if a previously disjoint clothing pair has a proper intersection after repair.')
     parser.add_argument('--output',type=Path,help='Write the audit to another file, keeping an earlier audit intact.')
+    parser.add_argument('--baseline-folder', type=Path, help='Independently compare the same captured poses and render edges.')
+    parser.add_argument('--require-no-regression', action='store_true',
+                        help='Require no added cloth intersections or severe strain compared with the baseline capture.')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
     folder,directory=args.folder,args.directory
+    if args.require_no_regression and not args.baseline_folder:
+        parser.error('--require-no-regression requires --baseline-folder')
+    baselines = {}
+    if args.baseline_folder:
+        baselines = {(row['actor'], row['name']): row for row in
+                     json.loads((args.baseline_folder / 'samples.json').read_text())}
     assets={}
     rows=[]
     failures=[]
@@ -162,9 +218,19 @@ if __name__=='__main__':
                 failures.append((record['actor'],record['name'],introduced))
         elif args.require_cloth_order:
             failures.append((record['actor'],record['name'],'missing posed input'))
+        if args.baseline_folder:
+            comparison = compare_capture(assets[key], record, baselines[(record['actor'], record['name'])],
+                                         folder, args.baseline_folder, own, pairs)
+            row['comparison'] = comparison
+            strain = comparison['strain']
+            if args.require_no_regression and (comparison['input_max_delta_mm'] > .1 or
+                    comparison['increased_self'] or comparison['increased_cloth_pairs'] or
+                    (strain and (strain['new_over'] or strain['worse_over'] or
+                                 strain['p99_after'] > strain['p99_before'] + 1e-6))):
+                failures.append((record['actor'], record['name'], comparison))
         rows.append(row)
         print(record['actor'],record['name'],sum(own.values()),sum(pairs.values()),flush=True)
         output=args.output or folder/'triangle-audit.json'
         output.write_text(json.dumps(rows,indent=2),encoding='utf-8')
     if failures:
-        raise RuntimeError(f'Clothing order regression: {failures}')
+        raise RuntimeError(f'Clothing contact or strain regression: {failures}')

@@ -191,7 +191,7 @@ class TriangleSelfCollision
 		return {points[f[0]],points[f[1]],points[f[2]]};
 	}
 
-	static bool InteriorMotion(const Triangle& a,const Triangle& b,const Triangle& oldA,const Triangle& oldB)
+	static bool InteriorMotion(const Triangle& a,const Triangle& b,const Triangle& oldA,const Triangle& oldB,float minimumSquared)
 	{
 		const Vec3 common=a[0]-oldA[0];
 		float greatest=0.f;
@@ -200,17 +200,18 @@ class TriangleSelfCollision
 			greatest=std::max(greatest,(a[i]-oldA[i]-common).GetLengthSquared());
 			greatest=std::max(greatest,(b[i]-oldB[i]-common).GetLengthSquared());
 		}
-		return greatest>1.e-8f;
+		return greatest>minimumSquared;
 	}
 
+public:
 	// A moving vertex/face or edge/edge pair can cross and end separated.
 	// Use both sides' barycentric coordinates at impact and the incident
 	// side at the end of the step to construct a two-sided constraint.
 	template<class Emit>
 	static void SweptContacts(const Triangle& a,const Triangle& b,const Triangle& oldA,const Triangle& oldB,
-		float gap,Emit&& emit)
+		float gap,Emit&& emit,float minimumMotionSquared=1.e-8f)
 	{
-		if (!InteriorMotion(a,b,oldA,oldB))
+		if (!InteriorMotion(a,b,oldA,oldB,minimumMotionSquared))
 			return;
 		for (int direction=0;direction<2;++direction)
 		{
@@ -272,6 +273,7 @@ class TriangleSelfCollision
 			}
 	}
 
+private:
 	bool Adjacent(const Face& a,const Face& b) const
 	{
 		for (uint32 i:a)

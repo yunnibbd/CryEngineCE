@@ -4,6 +4,7 @@
 #include <CryAnimation/DeformedSurfaceCollision.h>
 #include <CryAnimation/StrandSegmentCollision.h>
 #include <CryAnimation/TriangleSelfCollision.h>
+#include <CryAnimation/LayeredClothCollision.h>
 #include <CryAnimation/ArticulatedSelfCollision.h>
 #include <CrySystem/Testing/CryTest.h>
 
@@ -231,6 +232,88 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 			CRY_TEST_ASSERT(after>=before/settings.maxEdgeStretch-1.e-6f);
 			CRY_TEST_ASSERT(points[a].z>=.0009f);
 		}
+	}
+
+	CRY_TEST(LayeredClothCompetingPanels)
+	{
+		// A middle garment crosses both neighbours. The two sides cannot
+		// always move with equal mass without reintroducing the other contact.
+		const std::vector<Vec3> bind = {
+			Vec3(-.07f,-.07f,0), Vec3(.07f,-.07f,0), Vec3(0,.07f,0),
+			Vec3(-.035f,-.035f,.015f), Vec3(.035f,-.035f,.015f), Vec3(0,.035f,.015f),
+			Vec3(-.028f,-.028f,.025f), Vec3(.028f,-.028f,.025f), Vec3(0,.028f,.025f),
+			Vec3(-.025f,-.025f,.038f), Vec3(.025f,-.025f,.038f), Vec3(0,.025f,.038f),
+			Vec3(.46f,-.03f,.02f), Vec3(.54f,-.03f,.02f), Vec3(.50f,.03f,.02f),
+			Vec3(.48f,-.02f,.03f), Vec3(.52f,-.02f,.03f), Vec3(.50f,.02f,.03f) };
+		const std::vector<Face> faces = {{0,1,2},{3,4,5},{6,7,8},{9,10,11},{12,13,14},{15,16,17}};
+		auto pose = bind;
+		pose[6].z = .008f; pose[7].z = pose[8].z = .031f;
+		pose[9].z = pose[10].z = pose[11].z = .028f;
+		// A spatially independent, authored locked region is infeasible.
+		pose[15].z = .01f;
+		const auto input = pose;
+		std::vector<float> inverseMass(bind.size(), 1.f);
+		for (uint32 i = 12; i < bind.size(); ++i) inverseMass[i] = 0.f;
+		LayeredClothSettings settings;
+		settings.patchSize = .06f; settings.supportRadius = .025f;
+		settings.maxStep = .004f; settings.passes = 20;
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(bind, faces, {0,1,2,3,4,5}));
+		const auto result = solver.Apply(pose, input, inverseMass, settings);
+		CRY_TEST_CHECK_EQUAL(result.layersBefore, 3u);
+		CRY_TEST_CHECK_EQUAL(result.layersAfter, 1u);
+		CRY_TEST_CHECK_EQUAL(result.bodyAfter, 0u);
+		CRY_TEST_CHECK_EQUAL(result.selfAfter, 0u);
+		CRY_TEST_ASSERT(result.accepted > 0 && solver.PreservesStrain(input, input, pose));
+		for (uint32 i : {0u,1u,2u,12u,13u,14u,15u,16u,17u}) CRY_TEST_ASSERT(pose[i] == input[i]);
+		CRY_TEST_ASSERT(result.maxCorrection <= settings.maxCorrection + 1.e-6f);
+
+		// An external constraint can reject an otherwise valid full solve.
+		// Earlier admissible passes must survive the fallback transaction.
+		pose = input;
+		const auto limited = solver.Apply(pose, input, inverseMass, settings, SerialBatches{}, nullptr,
+			[&](const std::vector<Vec3>&, const std::vector<Vec3>& candidate)
+			{
+				for (size_t i = 0; i < input.size(); ++i)
+					if ((candidate[i] - input[i]).GetLength() > .0041f) return false;
+				return true;
+			});
+		CRY_TEST_ASSERT(limited.rolledBack > 0 && limited.accepted > 0);
+		CRY_TEST_ASSERT(limited.layersAfter <= limited.layersBefore && limited.maxCorrection <= .004101f);
+		CRY_TEST_ASSERT(solver.PreservesStrain(input, input, pose));
+	}
+
+	CRY_TEST(LayeredClothSeamsAndRejectedProposal)
+	{
+		const std::vector<Vec3> bind = {
+			Vec3(-.04f,-.04f,0), Vec3(.04f,-.04f,0), Vec3(0,.04f,0),
+			Vec3(-.015f,-.015f,.01f), Vec3(.015f,-.015f,.01f), Vec3(0,.015f,.01f),
+			Vec3(-.015f,-.015f,.01f) };
+		auto pose = bind;
+		pose[3].z = pose[6].z = -.002f;
+		const auto input = pose;
+		const std::vector<float> mass = {0,0,0,1,1,1,1};
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(!solver.SetTopology(bind, {{0,1,2},{3,4,5}}, {0}));
+		CRY_TEST_ASSERT(solver.SetTopology(bind, {{0,1,2},{3,4,5}}, {0,1}, {0,1,2,3,4,5,3}));
+		LayeredClothSettings settings;
+		settings.patchSize = .06f; settings.supportRadius = .025f;
+		settings.maxStep = .004f; settings.passes = 8;
+		auto bounded = settings;
+		bounded.passes = 0; bounded.maxPatches = 1;
+		const auto counted = solver.Apply(pose, input, mass, bounded);
+		CRY_TEST_CHECK_EQUAL(counted.bodyBefore, 1u);
+		CRY_TEST_CHECK_EQUAL(counted.bodyAfter, 1u);
+		CRY_TEST_ASSERT(pose == input);
+		const auto rejected = solver.Apply(pose, input, mass, settings, SerialBatches{}, nullptr,
+			[](const std::vector<Vec3>&, const std::vector<Vec3>&) { return false; });
+		CRY_TEST_ASSERT(rejected.bodyBefore > 0 && rejected.rolledBack > 0);
+		CRY_TEST_ASSERT(pose == input && rejected.bodyAfter == rejected.bodyBefore);
+		const auto accepted = solver.Apply(pose, input, mass, settings);
+		CRY_TEST_CHECK_EQUAL(accepted.bodyAfter, 0u);
+		CRY_TEST_ASSERT(accepted.accepted > 0 && solver.PreservesStrain(input, input, pose));
+		CRY_TEST_ASSERT(pose[3] == pose[6]);
+		for (uint32 i = 0; i < 3; ++i) CRY_TEST_ASSERT(pose[i] == input[i]);
 	}
 
 	CRY_TEST(ArticulatedCapsulesAndLockedJoint)
