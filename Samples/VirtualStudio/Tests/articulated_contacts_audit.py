@@ -25,15 +25,24 @@ def welded(points, normals, faces):
     return ids
 
 
-def self_crossings(surface, weld):
+def self_crossings(surface, weld, contour_stats=None):
     pairs=np.asarray(surface.tree.overlap(surface.tree),dtype=np.int32).reshape(-1,2)
     pairs=pairs[pairs[:,0]<pairs[:,1]]
     count=0
+    length,largest=0.,0.
     for start in range(0,len(pairs),20000):
         p=pairs[start:start+20000]
         a,b=surface.faces[p[:,0]],surface.faces[p[:,1]]
         keep=~np.any(weld[a][:,:,None]==weld[b][:,None,:],axis=(1,2))
-        count+=int(proper_crossings(surface.points[a[keep]],surface.points[b[keep]]).sum())
+        a,b=surface.points[a[keep]],surface.points[b[keep]]
+        crossing=proper_crossings(a,b)
+        count+=int(crossing.sum())
+        if contour_stats is not None and crossing.any():
+            lengths=contour_lengths(a[crossing],b[crossing])
+            length+=float(lengths.sum())
+            largest=max(largest,float(lengths.max()))
+    if contour_stats is not None:
+        contour_stats.update(total_mm=length*1000.,max_segment_mm=largest*1000.)
     return count
 
 
@@ -102,9 +111,13 @@ class Asset:
         points=np.concatenate(rest);normal=np.concatenate(normals)
         self.weld={k:welded(points,normal,f) for k,f in self.faces.items() if k>>16!=5}
 
-    def audit(self, points, contours=None):
+    def audit(self, points, contours=None, self_contours=None):
         surfaces={role:Surface(points,faces) for role,faces in self.faces.items()}
-        own={f'{role:08x}':self_crossings(surfaces[role],weld) for role,weld in self.weld.items()}
+        own={}
+        for role,weld in self.weld.items():
+            key=f'{role:08x}'
+            lengths=None if self_contours is None else self_contours.setdefault(key,{})
+            own[key]=self_crossings(surfaces[role],weld,lengths)
         pairs={}
         for outer in sorted(surfaces):
             if outer>>16==1:continue
@@ -124,6 +137,7 @@ if __name__=='__main__':
     parser.add_argument('directory',type=Path)
     parser.add_argument('--require-cloth-order',action='store_true',
                         help='Fail if a previously disjoint clothing pair has a proper intersection after repair.')
+    parser.add_argument('--output',type=Path,help='Write the audit to another file, keeping an earlier audit intact.')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
     folder,directory=args.folder,args.directory
     assets={}
@@ -133,13 +147,14 @@ if __name__=='__main__':
         key=record['asset']
         if key not in assets:assets[key]=Asset(key,directory)
         pos=np.load(folder/record['path'])
-        contours={}
-        own,pairs=assets[key].audit(pos,contours)
-        row=dict(actor=record['actor'],pose=record['pose'],name=record['name'],self=own,cross=pairs,contours=contours)
+        contours,self_contours={},{}
+        own,pairs=assets[key].audit(pos,contours,self_contours)
+        row=dict(actor=record['actor'],pose=record['pose'],name=record['name'],self=own,cross=pairs,
+                 contours=contours,self_contours=self_contours)
         if record.get('input'):
-            before_contours={}
-            before_self,before_cross=assets[key].audit(np.load(folder/record['input']),before_contours)
-            row['input']=dict(self=before_self,cross=before_cross,contours=before_contours)
+            before_contours,before_self_contours={},{}
+            before_self,before_cross=assets[key].audit(np.load(folder/record['input']),before_contours,before_self_contours)
+            row['input']=dict(self=before_self,cross=before_cross,contours=before_contours,self_contours=before_self_contours)
             introduced={pair:count for pair,count in pairs.items()
                         if not before_cross[pair] and count and int(pair.split('/')[1],16)>>16<5}
             row['new_cloth_pairs']=introduced
@@ -149,6 +164,7 @@ if __name__=='__main__':
             failures.append((record['actor'],record['name'],'missing posed input'))
         rows.append(row)
         print(record['actor'],record['name'],sum(own.values()),sum(pairs.values()),flush=True)
-        (folder/'triangle-audit.json').write_text(json.dumps(rows,indent=2),encoding='utf-8')
+        output=args.output or folder/'triangle-audit.json'
+        output.write_text(json.dumps(rows,indent=2),encoding='utf-8')
     if failures:
         raise RuntimeError(f'Clothing order regression: {failures}')
