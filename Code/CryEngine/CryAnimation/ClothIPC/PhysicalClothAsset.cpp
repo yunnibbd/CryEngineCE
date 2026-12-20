@@ -4,6 +4,7 @@
 #endif
 
 #include <igl/decimate.h>
+#include <igl/facet_components.h>
 #include <igl/marching_tets.h>
 #include <igl/point_mesh_squared_distance.h>
 
@@ -383,6 +384,28 @@ void reconstruct(const Points& source, std::vector<Part>& parts, double spacing,
     }
 }
 
+uint32_t sampledFaceBudget(const std::vector<Part>& parts, uint32_t maximum, double spacing)
+{
+    if (!maximum || !(spacing > 0.)) return maximum;
+    // The face budget is an upper bound, not a desired count for every
+    // actor. A small reconstructed wardrobe with the same 16k faces as a
+    // coat is heavily oversampled relative to its simulation spacing. Its
+    // very short rest edges make continuous strain constraints unnecessarily
+    // ill-conditioned. Retain the requested physical sampling density
+    // while the original render topology and mapping stay independent.
+    double area = 0.;
+    for (const auto& part : parts) if (part.group)
+        for (int i = 0; i < part.faces.rows(); ++i)
+        {
+            const Eigen::Vector3d a = part.physical.row(part.faces(i,1)) - part.physical.row(part.faces(i,0));
+            const Eigen::Vector3d b = part.physical.row(part.faces(i,2)) - part.physical.row(part.faces(i,0));
+            area += .5 * a.cross(b).norm();
+        }
+    const double nominalArea = std::sqrt(3.) * .25 * spacing * spacing;
+    const double count = std::ceil(area / nominalArea / 128.) * 128.;
+    return static_cast<uint32_t>(std::clamp(count, std::min(256., double(maximum)), double(maximum)));
+}
+
 // Simplify the *combined* mesh, so the library's intersection-blocking edge
 // collapses also see the neighbouring garment layers. Independently validate
 // the resulting topology with the IPC collision check.
@@ -415,8 +438,9 @@ void simplify(std::vector<Part>& parts, uint32_t budget, CryClothIPCAssetStats& 
         birthVertex.maxCoeff() >= static_cast<int>(full.labels.size())) return;
 
     auto candidate = parts;
-    for (auto& part : candidate)
+    for (size_t partIndex = 0; partIndex < candidate.size(); ++partIndex)
     {
+        auto& part = candidate[partIndex];
         if (preserveBody && !part.group) continue;
         std::vector<Face> selected;
         for (int i = 0; i < triangles.rows(); ++i)
@@ -432,12 +456,70 @@ void simplify(std::vector<Part>& parts, uint32_t budget, CryClothIPCAssetStats& 
         part.faces.resize(selected.size(), 3);
         for (int i = 0; i < part.faces.rows(); ++i) for (int k = 0; k < 3; ++k) part.faces(i, k) = selected[i][k];
         compactSurface(part.physical, part.faces);
+        if (stats.reconstructed && part.group)
+        {
+            Eigen::VectorXi originalComponents, reducedComponents;
+            if (igl::facet_components(parts[partIndex].faces, originalComponents) !=
+                igl::facet_components(part.faces, reducedComponents)) return;
+        }
     }
     auto mesh = combine(candidate);
     auto test = mesh.view();
     stats.decimationStatus = CryClothIPCCheck(&test);
     if (stats.decimationStatus == CryClothIPC_Ok && outsideCapsules(candidate,capsules)) parts = std::move(candidate);
     else if(stats.decimationStatus==CryClothIPC_Ok)stats.decimationStatus=CryClothIPC_InitialIntersection;
+}
+
+// The unsigned-distance reconstruction is a solid tube around each source
+// garment, with two membranes joined along the source's open edges. Treating
+// both of those membranes as cloth changes the topology and prevents them
+// from sliding independently of the body at a cuff or an overlapping panel.
+// Retain the surface on the authored material side of that feasible tube.
+// Selecting existing triangles preserves the verified collision clearance.
+void extractMaterialSheet(const Points& source, Part& part, double spacing,
+                          const std::vector<CryClothIPCCapsule>& capsules)
+{
+    const Points fitted = fitPhysicalReference(source, part, capsules, spacing);
+    Points centers(part.faces.rows(), 3);
+    for (int i = 0; i < part.faces.rows(); ++i)
+        centers.row(i) = (part.physical.row(part.faces(i,0)) + part.physical.row(part.faces(i,1)) +
+                          part.physical.row(part.faces(i,2))) / 3.;
+    Eigen::VectorXd squared;
+    Eigen::VectorXi nearest, components;
+    Points closest;
+    igl::point_mesh_squared_distance(centers, fitted, part.sourceFaces, squared, nearest, closest);
+    const int count = igl::facet_components(part.faces, components);
+    Eigen::VectorXd side(part.faces.rows());
+    Eigen::VectorXd exterior = Eigen::VectorXd::Constant(count, -std::numeric_limits<double>::infinity());
+    for (int i = 0; i < part.faces.rows(); ++i)
+    {
+        const int f = nearest[i];
+        const Eigen::Vector3d a = fitted.row(part.sourceFaces(f,1)) - fitted.row(part.sourceFaces(f,0));
+        const Eigen::Vector3d b = fitted.row(part.sourceFaces(f,2)) - fitted.row(part.sourceFaces(f,0));
+        Eigen::Vector3d normal = a.cross(b);
+        if (normal.squaredNorm() < 1e-24)
+        {
+            const Eigen::Vector3d u = source.row(part.sourceFaces(f,1)) - source.row(part.sourceFaces(f,0));
+            const Eigen::Vector3d v = source.row(part.sourceFaces(f,2)) - source.row(part.sourceFaces(f,0));
+            normal = u.cross(v);
+        }
+        side[i] = normal.squaredNorm() > 1e-24 ? (centers.row(i) - closest.row(i)).dot(normal.normalized()) : 0.;
+        exterior[components[i]] = std::max(exterior[components[i]], side[i]);
+    }
+    Faces sheet(part.faces.rows(), 3);
+    int retained = 0;
+    for (int i = 0; i < part.faces.rows(); ++i)
+    {
+        // A small component clipped back by the body may have no positive
+        // side sample. Preserve its exterior band instead of dropping the
+        // source detail or retaining the entire thick closed shell.
+        const double threshold = std::min(0., exterior[components[i]] - .25 * spacing);
+        if (side[i] >= threshold) sheet.row(retained++) = part.faces.row(i);
+    }
+    if (!retained) throw std::invalid_argument("Unresolved material sheet");
+    sheet.conservativeResize(retained, 3);
+    part.faces = std::move(sheet);
+    compactSurface(part.physical, part.faces);
 }
 
 struct Mapping
@@ -601,7 +683,9 @@ public:
             reconstruct(source, parts, spacing, settings.activationDistance, capsules);
             ++assetStats.reconstructionPasses;
         }
-        simplify(parts, mesh.faceBudget, assetStats, capsules);
+        const auto simulationBudget = assetStats.reconstructed ?
+            sampledFaceBudget(parts, mesh.faceBudget, assetStats.spacing) : mesh.faceBudget;
+        simplify(parts, simulationBudget, assetStats, capsules);
         combined = combine(parts);
         // If the intersection-blocking simplifier could not reduce a very
         // dense reconstructed shell, use a coarser sampling lattice. The
@@ -611,6 +695,13 @@ public:
             size_t count=0;for(const auto& part:asset)if(part.group || capsules.empty())count+=part.faces.rows();
             return count;
         };
+        // If collision-preserving simplification cannot meet the sampling
+        // preference, retain the original upper-budget policy.
+        if (simulationBudget < mesh.faceBudget && budgetFaces(parts) > mesh.faceBudget)
+        {
+            simplify(parts, mesh.faceBudget, assetStats, capsules);
+            combined = combine(parts);
+        }
         if (assetStats.reconstructed && mesh.faceBudget && budgetFaces(parts) > 3u * mesh.faceBudget)
         {
             const double initialSpacing = assetStats.spacing;
@@ -622,7 +713,7 @@ public:
                 ++assetStats.reconstructionPasses;
                 try { reconstruct(source, candidate, spacing, settings.activationDistance, capsules); }
                 catch (const std::invalid_argument&) { continue; }
-                simplify(candidate, mesh.faceBudget, diagnostics, capsules);
+                simplify(candidate, sampledFaceBudget(candidate, mesh.faceBudget, spacing), diagnostics, capsules);
                 auto compact = combine(candidate);
                 auto check = compact.view();
                 if (compact.triangles.size() < combined.triangles.size() && CryClothIPCCheck(&check) == CryClothIPC_Ok && outsideCapsules(candidate,capsules))
@@ -635,6 +726,13 @@ public:
                     if (budgetFaces(parts) <= 3u * mesh.faceBudget) break;
                 }
             }
+        }
+        if (assetStats.reconstructed)
+        {
+            for (auto& part : parts) if (part.group)
+                extractMaterialSheet(source, part, assetStats.spacing, capsules);
+            combined = combine(parts);
+            assetStats.decimatedFaces = static_cast<uint32_t>(budgetFaces(parts));
         }
         assetStats.physicalVertices = static_cast<uint32_t>(combined.vertices.size() / 3);
         assetStats.physicalFaces = static_cast<uint32_t>(combined.triangles.size() / 3);

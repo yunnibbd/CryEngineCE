@@ -3,6 +3,7 @@
 #include "XpbdClothPredictor.h"
 
 #include <ipc/ipc.hpp>
+#include <ipc/barrier/adaptive_stiffness.hpp>
 #include <ipc/collisions/normal/normal_collisions.hpp>
 #include <ipc/potentials/barrier_potential.hpp>
 #include <ipc/potentials/friction_potential.hpp>
@@ -163,6 +164,7 @@ public:
         for (unsigned i = 0; i < topology.dynamicCount; ++i)
             areas[i] = std::max(0.05, areas[i] / meanArea);
         for (int i = topology.dynamicCount; i < count; ++i) areas[i] = 1.;
+        boundingDiagonal = (topology.bind.colwise().maxCoeff() - topology.bind.colwise().minCoeff()).norm();
         buildHessian();
         xpbdPredictor.initialize(topology.bind,topology.faces,topology.dynamicCount);
     }
@@ -197,8 +199,10 @@ public:
         {
             Points& positions;
             Points& velocities;
+            ipc::BarrierPotential& barrier;
             Points savedPositions;
             Points savedVelocities;
+            double savedStiffness;
             bool committed = false;
             ~Transaction()
             {
@@ -206,57 +210,126 @@ public:
                 {
                     positions = std::move(savedPositions);
                     velocities = std::move(savedVelocities);
+                    barrier.set_stiffness(savedStiffness);
                 }
             }
-        } transaction{positions, velocities, positions, velocities};
+        } transaction{positions, velocities, contactPotential, positions, velocities, contactPotential.stiffness()};
+        // Contact stiffness is the configured floor. Retain the adaptive
+        // stiffness across frames while a moving obstacle is in sustained
+        // contact, and recover the original material response away from it.
+        if (contactPotential.stiffness() > parameters.contactStiffness)
+        {
+            ipc::NormalCollisions frameContacts;
+            buildContacts(frameContacts, positions);
+            const double relaxedDistance = parameters.minimumDistance + .5 * parameters.activationDistance;
+            if (frameContacts.empty() || frameContacts.compute_minimum_distance(collisionMesh, positions) > relaxedDistance * relaxedDistance)
+                contactPotential.set_stiffness(parameters.contactStiffness);
+        }
         const Points motion = animated - animatedPrevious;
+        const bool prescribedMotion = kinematicError(animatedPrevious, animated) > 0.;
+        // A prescribed-motion continuation is a numerical path to the
+        // boundary of one implicit Euler step. Subdividing that path must
+        // not repeatedly integrate gravity or shorten its physical time:
+        // doing so makes the inertial term diverge as the collision search
+        // halves the prescribed displacement.
+        const double time = dt > 0. ? std::min(dt, 0.1) : 0.;
+        Points inertia = time > 0. ? Points(positions + velocities * time) : animated;
+        if (time > 0.) inertia.topRows(topology.dynamicCount).col(2).array() += parameters.gravity * time * time;
+        ipc::TangentialCollisions frameFriction;
+        if (time > 0. && parameters.friction > 0.)
+        {
+            // Lag friction at the previously committed physical pose.
+            // Numerical continuation can adapt the normal barrier, but it
+            // must not repeatedly change the tangential force of this same
+            // physical time step using those temporary barrier stiffnesses.
+            ipc::NormalCollisions contacts;
+            buildContacts(contacts, transaction.savedPositions);
+            frameFriction.build(collisionMesh, transaction.savedPositions, contacts, contactPotential, parameters.friction);
+        }
         const double maxMotion = motion.rowwise().norm().maxCoeff();
         const unsigned substeps = std::clamp<unsigned>(
             static_cast<unsigned>(std::min<double>(parameters.substeps, std::ceil(maxMotion / parameters.maxKinematicStep))),
             1u, parameters.substeps);
         const double nominalFraction = 1. / substeps;
         double completed = 0., fraction = nominalFraction;
+        bool recoveringBoundary = false;
         const unsigned maximumAttempts = parameters.substeps * 4;
-        const uint64_t maximumIterations=uint64_t(parameters.iterations)*parameters.substeps;
+        const uint64_t maximumIterations=2*uint64_t(parameters.iterations)*parameters.substeps;
         for (unsigned attempt = 0; attempt < maximumAttempts && stats.iterations<maximumIterations && completed < 1. - 1e-10; ++attempt)
         {
             fraction = std::min(fraction, 1. - completed);
-            const double h = dt > 0 ? std::min(dt, 0.1) * fraction : 0.;
             const Points target = animatedPrevious + motion * (completed + fraction);
             const Points previousTarget = animatedPrevious + motion * completed;
-            Points inertia = h > 0 ? Points(positions + velocities * h) : target;
-            if (h > 0) inertia.topRows(topology.dynamicCount).col(2).array() += parameters.gravity * h * h;
             const Points before = positions;
-            if (!solveSubstep(target, previousTarget, inertia, h, stats))
+            const bool finalBoundary = !prescribedMotion || completed + fraction >= 1. - 1e-10;
+            if (!solveSubstep(target, previousTarget, inertia, transaction.savedPositions, frameFriction,
+                    time, finalBoundary, recoveringBoundary, stats))
             {
-                positions = before;
+                recoveringBoundary = true;
+                // Each line search moves prescribed vertices by one common
+                // fraction and certifies the entire cloth segment. Keep a
+                // verified intermediate boundary inside this frame's
+                // transaction. Restarting each failed substep from `before`
+                // discards the clearance just established at the contact
+                // and repeatedly approaches the same obstruction.
+                if (prescribedMotion)
+                {
+                    const double remaining = kinematicError(positions, target);
+                    const double requested = kinematicError(before, target);
+                    if (remaining == 0.)
+                    {
+                        // The prescribed coordinates are reached; retry the
+                        // constrained relaxation before marking the boundary
+                        // complete.
+                        continue;
+                    }
+                    const double progress = requested > 0. ? std::clamp(1. - remaining / requested, 0., 1.) : 0.;
+                    const double nextCompleted = completed + fraction * progress;
+                    const Points reached = animatedPrevious + motion * nextCompleted;
+                    if (kinematicError(positions, reached) <= parameters.tolerance && commitKinematicTarget(reached))
+                    {
+                        if (progress > 1e-6)
+                        {
+                            if (finalBoundary && nextCompleted >= 1. - 1e-10) continue;
+                            completed = nextCompleted;
+                            ++stats.substeps;
+                            fraction = std::min(nominalFraction, std::max(2. * fraction * progress, .5 * fraction));
+                            continue;
+                        }
+                        // Fixed geometry is unchanged. Retain collision-free
+                        // free-vertex relaxation while reducing the next
+                        // prescribed increment.
+                    }
+                    else positions = before;
+                }
+                else positions = before;
                 fraction *= 0.5;
                 if (fraction < 1e-4) break;
                 continue;
             }
             ++stats.substeps;
             completed += fraction;
-            if (h > 0)
-            {
-                velocities = (positions - before) / h * parameters.damping;
-                for (size_t i = 0; i < fixed.size(); ++i) if (fixed[i]) velocities.row(i).setZero();
-            }
+            recoveringBoundary = false;
             fraction = std::min(nominalFraction, fraction * 1.5);
         }
         // The public mesh is float precision. A feasible double candidate
         // can cross the material limit or a neighbouring triangle when
         // rounded for the engine. Validate the exact positions being
         // returned and use those same positions for the next CCD step.
+        const bool boundaryCommitted = completed >= 1. - 1e-10 && commitKinematicTarget(animated);
         Points serialized = positions.cast<float>().cast<double>();
         const auto strain = strainRange(serialized);
         stats.maxStretch = static_cast<float>(strain.second);
         stats.maxKinematicError = static_cast<float>(kinematicError(serialized, animated));
         stats.maxTargetError = static_cast<float>((serialized - animated).topRows(topology.dynamicCount).rowwise().norm().maxCoeff());
-        if (completed < 1. - 1e-10 || strain.first <= kMinimumSingularValue || strain.second >= parameters.maxStretch ||
-            stats.maxKinematicError > parameters.tolerance || ipc::has_intersections(collisionMesh, serialized))
+        if (!boundaryCommitted || !admissible(strain) ||
+            stats.maxKinematicError != 0.f || ipc::has_intersections(collisionMesh, serialized))
         {
             return CryClothIPC_MotionBlocked;
         }
+        if ((serialized - positions).squaredNorm() > 0. &&
+            (!admissibleMotion(serialized) || ipc::compute_collision_free_stepsize(collisionMesh, positions, serialized,
+                parameters.minimumDistance, nullptr, continuousContact) < 1.)) return CryClothIPC_MotionBlocked;
         positions = std::move(serialized);
         ipc::NormalCollisions collisions;
         buildContacts(collisions, positions);
@@ -266,6 +339,11 @@ public:
         if ((!collisions.empty() && stats.minDistance <= parameters.minimumDistance) ||
             !std::isfinite(contactPotential(collisions, collisionMesh, positions)))
             return CryClothIPC_MotionBlocked;
+        if (time > 0.)
+        {
+            velocities = (positions - transaction.savedPositions) / time * parameters.damping;
+            for (size_t i = 0; i < fixed.size(); ++i) if (fixed[i]) velocities.row(i).setZero();
+        }
         animatedPrevious = animated;
         transaction.committed = true;
         return CryClothIPC_Ok;
@@ -310,11 +388,29 @@ private:
     std::vector<double> follow;
     Vector areas;
     Sparse elasticHessian;
+    double boundingDiagonal = 0.;
     int freeCount = 0;
 
     void buildContacts(ipc::NormalCollisions& contacts, const Points& points) const
     {
         contacts.build(collisionMesh, points, parameters.activationDistance, parameters.minimumDistance);
+    }
+
+    void adaptContactStiffness(const ipc::NormalCollisions& contacts, double& previousDistance)
+    {
+        const double distance = contacts.empty() ? std::numeric_limits<double>::infinity() :
+            contacts.compute_minimum_distance(collisionMesh, positions);
+        // IPC's adaptive stiffness is designed for shrinking positive gaps.
+        // A float presentation mesh needs a margin relative to the material
+        // activation distance, rather than waiting for the double precision
+        // roundoff scale before increasing the contact response.
+        const double threshold = parameters.minimumDistance + .1 * parameters.activationDistance;
+        const double oldStiffness = contactPotential.stiffness();
+        const double stiffness = ipc::update_barrier_stiffness(previousDistance, distance,
+            100. * parameters.contactStiffness, oldStiffness, boundingDiagonal,
+            threshold / (boundingDiagonal + parameters.minimumDistance), parameters.minimumDistance);
+        previousDistance = distance;
+        if (stiffness > oldStiffness) contactPotential.set_stiffness(stiffness);
     }
 
     void buildElasticity()
@@ -407,14 +503,55 @@ private:
 
     bool admissible(const std::pair<double, double>& strain) const
     {
-        return strain.first > kMinimumSingularValue && strain.second < stretchLimit();
+        return strain.first > kMinimumSingularValue && strain.second < parameters.maxStretch;
     }
 
-    double stretchLimit() const
+    bool admissiblePresentation(const Points& points) const
     {
-        // Reserve a small fraction of the allowed strain for the float
-        // presentation mesh; the exact exported state is checked separately.
-        return parameters.maxStretch - std::min(.00025, (parameters.maxStretch - 1.) * .05);
+        // Check the actual material domain at both solver and presentation
+        // precision. A second, tighter acceptance limit would create a
+        // finite-energy wall that the Newton method cannot anticipate.
+        return admissible(strainRange(points)) &&
+            admissible(strainRange(points.cast<float>().cast<double>()));
+    }
+
+    using Deformation = Eigen::Matrix<double, 3, 2>;
+
+    static double minimumStretch(const Deformation& deformation)
+    {
+        const Eigen::Matrix2d metric = deformation.transpose() * deformation;
+        const double largest = .5 * (metric.trace() + std::hypot(metric(0, 0) - metric(1, 1), 2. * metric(0, 1)));
+        return largest > 0. ? std::sqrt(std::max(0., metric.determinant() / largest)) : 0.;
+    }
+
+    // Singular values are Lipschitz continuous in the matrix norm. A bound
+    // from both endpoints proves non-collapse of a linear membrane motion.
+    // Subdivide only when the bound is inconclusive, so a triangle rotating
+    // away from a compressed pose need not take an infinitesimal step.
+    static bool certifiesMinimumStretch(const Deformation& first, const Deformation& last,
+                                        double firstStretch, double lastStretch, unsigned depth)
+    {
+        if (std::min(firstStretch, lastStretch) <= kMinimumSingularValue) return false;
+        if (std::min(firstStretch, lastStretch) - .5 * (last - first).norm() > kMinimumSingularValue) return true;
+        if (depth == 0) return false;
+        const Deformation middle = .5 * (first + last);
+        const double middleStretch = minimumStretch(middle);
+        return certifiesMinimumStretch(first, middle, firstStretch, middleStretch, depth - 1) &&
+            certifiesMinimumStretch(middle, last, middleStretch, lastStretch, depth - 1);
+    }
+
+    bool admissibleMotion(const Points& candidate) const
+    {
+        if (!admissiblePresentation(candidate)) return false;
+        // The maximum singular value is convex along the linear path.
+        // For the lower material bound, explicitly certify each interval.
+        for (const auto& triangle : membranes)
+        {
+            const Deformation first = triangle.deformation(positions);
+            const Deformation last = triangle.deformation(candidate);
+            if (!certifiesMinimumStretch(first,last,minimumStretch(first),minimumStretch(last),8)) return false;
+        }
+        return true;
     }
 
     double kinematicError(const Points& points, const Points& target) const
@@ -434,7 +571,7 @@ private:
         // A tolerance is suitable for Newton convergence, but the body
         // rendered by the engine uses the actual animation coordinates.
         // Certify the remaining prescribed displacement before publishing.
-        if (!admissible(strainRange(candidate)) ||
+        if (!admissibleMotion(candidate) ||
             ipc::compute_collision_free_stepsize(collisionMesh, positions, candidate,
                 parameters.minimumDistance, nullptr, continuousContact) < 1.) return false;
         ipc::NormalCollisions contacts;
@@ -444,11 +581,273 @@ private:
         return true;
     }
 
+    double inverseMass(int vertex) const { return fixed[vertex] ? 0. : 1. / areas[vertex]; }
+
+    // Edge length projections alone do not bound the principal stretches
+    // of a membrane with shear or a narrow rest triangle. The same spectral
+    // constraints used by the IPC material provide a better soft animation
+    // target and a contact-aware kinematic predictor.
+    bool projectStrainSweep(Points& candidate, double lower, double upper) const
+    {
+        bool corrected = false;
+        for (const auto& triangle : membranes)
+        {
+            const Deformation deformation = triangle.deformation(candidate);
+            const Eigen::Matrix2d metric = deformation.transpose() * deformation;
+            const double difference = std::hypot(metric(0, 0) - metric(1, 1), 2. * metric(0, 1));
+            if (metric.trace() + difference <= 2. * upper * upper &&
+                metric.trace() - difference >= 2. * lower * lower) continue;
+            const Eigen::JacobiSVD<Deformation> svd(deformation, Eigen::ComputeFullU | Eigen::ComputeFullV);
+            for (int axis = 0; axis < 2; ++axis)
+            {
+                const double sigma = svd.singularValues()[axis];
+                const double error = sigma - std::clamp(sigma, lower, upper);
+                if (error == 0.) continue;
+                std::array<Eigen::Vector3d, 3> gradients;
+                double weight = 0.;
+                for (int k = 0; k < 3; ++k)
+                {
+                    gradients[k] = svd.matrixU().col(axis) * triangle.gradients.row(k).dot(svd.matrixV().col(axis));
+                    weight += inverseMass(triangle.vertex[k]) * gradients[k].squaredNorm();
+                }
+                if (weight <= 1e-12) continue;
+                for (int k = 0; k < 3; ++k)
+                    candidate.row(triangle.vertex[k]) -= (error / weight * inverseMass(triangle.vertex[k]) * gradients[k]).transpose();
+                corrected = true;
+            }
+        }
+        return corrected;
+    }
+
+    bool projectAnimationGoal(Points& goal) const
+    {
+        if (!xpbdPredictor.limitTargetStrain(goal, fixed, areas, parameters.maxStretch)) return false;
+        const double upper = 1. + .85 * (parameters.maxStretch - 1.);
+        for (unsigned sweep = 0; sweep < 48; ++sweep)
+            if (!projectStrainSweep(goal, .1, upper)) break;
+        return goal.allFinite();
+    }
+
+    struct MotionContact
+    {
+        std::array<int, 4> vertices;
+        std::array<Eigen::Vector3d, 4> gradients;
+        double minimumDisplacement;
+        double inverseMass;
+        int count;
+
+        double displacement(const Points& delta) const
+        {
+            double value = 0.;
+            for (int k = 0; k < count; ++k) value += gradients[k].dot(delta.row(vertices[k]));
+            return value;
+        }
+    };
+
+    std::vector<MotionContact> motionContacts(const Points& candidate) const
+    {
+        const double displacement = (candidate - positions).rowwise().norm().maxCoeff();
+        const double reach = std::min<double>(displacement, parameters.maxKinematicStep) + 2. * parameters.activationDistance;
+        ipc::Candidates swept;
+        swept.build(collisionMesh, positions, candidate, parameters.minimumDistance + parameters.activationDistance);
+        ipc::NormalCollisions nearby;
+        nearby.build(swept, collisionMesh, positions, reach, parameters.minimumDistance);
+        std::vector<MotionContact> contacts;
+        contacts.reserve(nearby.size());
+        for (size_t i = 0; i < nearby.size(); ++i)
+        {
+            const auto& collision = nearby[i];
+            const auto dof = collision.dof(positions, collisionMesh.edges(), collisionMesh.faces());
+            const double gap = std::sqrt(std::max(0., collision.compute_distance(dof)));
+            if (gap <= 0.) continue;
+            const auto vertices = collision.vertex_ids(collisionMesh.edges(), collisionMesh.faces());
+            const auto gradient = (collision.compute_distance_gradient(dof) / (2. * gap)).eval();
+            MotionContact contact{};
+            contact.count = collision.num_vertices();
+            // Restore an interior contact gap where the constraints permit
+            // it. Merely preserving a microscopic current gap can make a
+            // tangential continuation need hundreds of very short prefixes.
+            // This is a predictor goal; the configured contact thickness
+            // remains the actual hard constraint of the line search.
+            contact.minimumDisplacement = parameters.minimumDistance + .15 * parameters.activationDistance - gap;
+            for (int j = 0; j < contact.count; ++j)
+            {
+                const int vertex = static_cast<int>(vertices[j]);
+                contact.vertices[j] = vertex;
+                contact.gradients[j] = gradient.segment<3>(3 * j);
+                contact.inverseMass += inverseMass(vertex) * contact.gradients[j].squaredNorm();
+            }
+            if (contact.inverseMass > 1e-12) contacts.push_back(contact);
+        }
+        return contacts;
+    }
+
+    // Newton directions based on the barrier Hessian are local. A rapidly
+    // moving prescribed collider can approach a new contact before that
+    // contact contributes any stiffness. Project the proposed displacement
+    // against nearby unilateral contact normals and membrane strain before
+    // certifying its straight-line path with IPC.
+    void projectKinematicMotion(Points& candidate) const
+    {
+        if (!candidate.allFinite()) return;
+        const auto contacts = motionContacts(candidate);
+        const double upper = 1. + .85 * (parameters.maxStretch - 1.);
+        const double lower = .1;
+        for (unsigned sweep = 0; sweep < 48; ++sweep)
+        {
+            projectStrainSweep(candidate, lower, upper);
+            for (const auto& contact : contacts)
+            {
+                double displacement = 0.;
+                for (int k = 0; k < contact.count; ++k)
+                    displacement += contact.gradients[k].dot(candidate.row(contact.vertices[k]) - positions.row(contact.vertices[k]));
+                const double deficit = contact.minimumDisplacement - displacement;
+                if (deficit <= 0.) continue;
+                for (int k = 0; k < contact.count; ++k)
+                    candidate.row(contact.vertices[k]) += (deficit / contact.inverseMass * inverseMass(contact.vertices[k]) * contact.gradients[k]).transpose();
+            }
+        }
+    }
+
+    static Deformation projectDeformation(const Deformation& deformation, double lower, double upper)
+    {
+        const Eigen::JacobiSVD<Deformation> svd(deformation, Eigen::ComputeFullU | Eigen::ComputeFullV);
+        return svd.matrixU().leftCols<2>() * svd.singularValues().cwiseMax(lower).cwiseMin(upper).asDiagonal() * svd.matrixV().transpose();
+    }
+
+    // A global alternating-direction projection distributes a contact
+    // displacement across the connected material surface. Local projections
+    // can otherwise exhaust their sweeps while a row of nearby membrane
+    // elements is already at its strain limit. Eliminate the prescribed
+    // coordinates exactly, solve one sparse global system, and project
+    // membrane and linearized contact constraints in the local step. IPC
+    // still certifies the resulting displacement before it is accepted.
+    bool projectKinematicMotionGlobal(Points& candidate, const std::vector<MotionContact>& contacts) const
+    {
+        if (!candidate.allFinite() || !freeCount) return false;
+        struct MembraneProjection
+        {
+            Deformation base, value, dual;
+            double weight;
+        };
+        struct ContactProjection
+        {
+            double base, value, dual, weight;
+        };
+        const double upper = 1. + .85 * (parameters.maxStretch - 1.);
+        constexpr double lower = .1;
+        Points delta = candidate - positions;
+        Points fixedDelta = delta;
+        std::vector<Triplet> entries;
+        entries.reserve(membranes.size() * 27 + contacts.size() * 36 + freeCount);
+        Vector baseRhs(freeCount);
+        for (size_t i = 0; i < fixed.size(); ++i)
+        {
+            const int index = freeIndex[3 * i];
+            if (index < 0) continue;
+            fixedDelta.row(i).setZero();
+            baseRhs.segment<3>(index) = areas[i] * delta.row(i).transpose();
+            for (int axis = 0; axis < 3; ++axis) entries.emplace_back(index + axis, index + axis, areas[i]);
+        }
+        const Points fixedPose = positions + fixedDelta;
+        std::vector<MembraneProjection> membraneProjection;
+        membraneProjection.reserve(membranes.size());
+        for (const auto& triangle : membranes)
+        {
+            const double weight = 16. * triangle.area;
+            membraneProjection.push_back({triangle.deformation(fixedPose),
+                projectDeformation(triangle.deformation(candidate), lower, upper), Deformation::Zero(), weight});
+            for (int i = 0; i < 3; ++i) for (int j = 0; j < 3; ++j)
+            {
+                const int a = freeIndex[3 * triangle.vertex[i]], b = freeIndex[3 * triangle.vertex[j]];
+                if (a < 0 || b < 0) continue;
+                const double value = weight * triangle.gradients.row(i).dot(triangle.gradients.row(j));
+                for (int axis = 0; axis < 3; ++axis) entries.emplace_back(a + axis, b + axis, value);
+            }
+        }
+        std::vector<ContactProjection> contactProjection;
+        contactProjection.reserve(contacts.size());
+        for (const auto& contact : contacts)
+        {
+            const double weight = std::min(1e5, 16. / contact.inverseMass);
+            contactProjection.push_back({contact.displacement(fixedDelta),
+                std::max(contact.minimumDisplacement, contact.displacement(delta)), 0., weight});
+            for (int i = 0; i < contact.count; ++i) for (int j = 0; j < contact.count; ++j)
+            {
+                const int a = freeIndex[3 * contact.vertices[i]], b = freeIndex[3 * contact.vertices[j]];
+                if (a < 0 || b < 0) continue;
+                for (int k = 0; k < 3; ++k) for (int l = 0; l < 3; ++l)
+                    entries.emplace_back(a+k,b+l,weight*contact.gradients[i][k]*contact.gradients[j][l]);
+            }
+        }
+        Sparse system(freeCount,freeCount);
+        system.setFromTriplets(entries.begin(),entries.end());
+        Eigen::SimplicialLDLT<Sparse> factor;
+        factor.compute(system);
+        if (factor.info() != Eigen::Success) return false;
+        for (unsigned sweep = 0; sweep < 64; ++sweep)
+        {
+            Vector rhs = baseRhs;
+            for (size_t i = 0; i < membranes.size(); ++i)
+            {
+                const auto& triangle = membranes[i];
+                const auto& projection = membraneProjection[i];
+                const Deformation target = projection.value - projection.dual - projection.base;
+                for (int k = 0; k < 3; ++k)
+                {
+                    const int index = freeIndex[3 * triangle.vertex[k]];
+                    if (index >= 0) rhs.segment<3>(index) += projection.weight * target * triangle.gradients.row(k).transpose();
+                }
+            }
+            for (size_t i = 0; i < contacts.size(); ++i)
+            {
+                const auto& contact = contacts[i];
+                const auto& projection = contactProjection[i];
+                const double target = projection.weight * (projection.value - projection.dual - projection.base);
+                for (int k = 0; k < contact.count; ++k)
+                {
+                    const int index = freeIndex[3 * contact.vertices[k]];
+                    if (index >= 0) rhs.segment<3>(index) += target * contact.gradients[k];
+                }
+            }
+            const Vector solution = factor.solve(rhs);
+            if (factor.info() != Eigen::Success || !solution.allFinite()) return false;
+            for (size_t i = 0; i < fixed.size(); ++i)
+            {
+                const int index = freeIndex[3*i];
+                if (index >= 0) delta.row(i) = solution.segment<3>(index).transpose();
+            }
+            candidate = positions + delta;
+            double strainResidual = 0., contactResidual = 0.;
+            for (size_t i = 0; i < membranes.size(); ++i)
+            {
+                auto& projection = membraneProjection[i];
+                const Deformation deformation = membranes[i].deformation(candidate);
+                projection.value = projectDeformation(deformation + projection.dual, lower, upper);
+                const Deformation residual = deformation - projection.value;
+                projection.dual += residual;
+                strainResidual = std::max(strainResidual, residual.norm());
+            }
+            for (size_t i = 0; i < contacts.size(); ++i)
+            {
+                auto& projection = contactProjection[i];
+                const double value = contacts[i].displacement(delta);
+                projection.value = std::max(contacts[i].minimumDisplacement, value + projection.dual);
+                projection.dual += value - projection.value;
+                contactResidual = std::max(contactResidual, std::abs(value - projection.value));
+            }
+            if (strainResidual < 1e-4 && contactResidual < 1e-6) break;
+        }
+        return candidate.allFinite();
+    }
+
     // A spectral strain barrier is activated before the material's hard
-    // limit, so the Newton direction is steered away from the boundary.
-    // C-IPC uses this type of logarithmic potential directly on the shell's
-    // principal stretches. We use a positive Gauss-Newton Hessian of the
-    // singular-value terms, coupled to the actual IPC contact Hessian.
+    // limit. Its reciprocal tail leaves an interior margin under a strong
+    // animation target: a logarithmic singularity can otherwise settle
+    // within float round-off of the bound and prevent the next moving
+    // boundary from advancing. The cubic onset preserves the smooth
+    // activation of the original barrier, while its first and second
+    // derivatives steer Newton away from the actual material limit.
     double strainBarrier(double sigma, double lower, double upper, double weight,
                          double& derivative, double& curvature) const
     {
@@ -468,10 +867,11 @@ private:
         derivative = curvature = 0.;
         if (t <= 0.) return 0.;
         if (t >= 1.) return std::numeric_limits<double>::infinity();
-        const double log = std::log1p(-t), inverse = 1. / (1. - t);
-        derivative = weight * (-2. * t * log + t * t * inverse) * scale;
-        curvature = weight * (-2. * log + 4. * t * inverse + t * t * inverse * inverse) * scale * scale;
-        return -weight * t * t * log;
+        const double inverse = 1. / (1. - t), squared = t * t, cubed = squared * t;
+        derivative = weight * (3. * squared * inverse + cubed * inverse * inverse) * scale;
+        curvature = weight * (6. * t * inverse + 6. * squared * inverse * inverse +
+            2. * cubed * inverse * inverse * inverse) * scale * scale;
+        return weight * cubed * inverse;
     }
 
     double energy(const Points& points, const Points& target, const Points& inertia, double inertiaWeight,
@@ -509,11 +909,10 @@ private:
             for (int axis = 0; axis < 2; ++axis)
             {
                 double derivative, curvature;
-                // The constitutive potential has its singularity at the
-                // material limit. The line search reserves a smaller
-                // acceptance limit for float conversion. A rounded state
-                // inside the material limit must remain in the domain of
-                // the energy on the next animation substep.
+                // The constitutive barrier, CCD line search and exported
+                // mesh all share the same feasible strain domain. An
+                // acceptance bound inside the energy domain can stop a
+                // prescribed collider at a finite-energy artificial wall.
                 value += strainBarrier(svd.singularValues()[axis], kMinimumSingularValue, parameters.maxStretch,
                                        parameters.strainStiffness * triangle.area, derivative, curvature);
                 if (!gradient || curvature <= 0.) continue;
@@ -598,10 +997,10 @@ private:
     {
         const Points& target;
         const Points& inertia;
-        Points start;
+        const Points& start;
         double time;
         double inertiaWeight;
-        ipc::TangentialCollisions tangential;
+        const ipc::TangentialCollisions& tangential;
     };
 
     double frictionEnergy(const Substep& substep, const Points& points) const
@@ -612,35 +1011,29 @@ private:
     }
 
     bool lineSearch(const Vector& vector, const Vector& gradient, double previousEnergy,
-                    const Substep& substep, CryClothIPCStats& stats)
+                    const Substep& substep, CryClothIPCStats& stats, bool prescribedAdvance = false,
+                    double minimumStep = 1e-8)
     {
-        if (!vector.allFinite() || vector.squaredNorm() < 1e-22 || gradient.dot(vector) >= 0.) return false;
+        if (!vector.allFinite() || vector.squaredNorm() < 1e-22 || (!prescribedAdvance && gradient.dot(vector) >= 0.)) return false;
         const Points delta = unflatten(vector);
         double alpha = ipc::compute_collision_free_stepsize(collisionMesh, positions, positions + delta,
                                                            parameters.minimumDistance, nullptr, continuousContact);
         if (alpha < 1.) { ++stats.ccdLimits; alpha *= .99; }
-        // A bound on the spectral motion prevents a membrane element from
-        // collapsing anywhere along the accepted linear segment.
-        for (const auto& triangle : membranes)
-        {
-            const auto f0 = triangle.deformation(positions);
-            const double minimum = Eigen::JacobiSVD<Eigen::Matrix<double, 3, 2>>(f0).singularValues().minCoeff();
-            const double change = triangle.deformation(delta).norm();
-            if (change > 1e-12)
-                alpha = std::min(alpha, std::max(0., minimum - kMinimumSingularValue) / change);
-        }
         const double derivative = gradient.dot(vector);
-        for (unsigned trial = 0; trial < 24 && alpha >= 1e-8; ++trial, alpha *= 0.5)
+        for (unsigned trial = 0; trial < 24 && alpha >= minimumStep; ++trial, alpha *= 0.5)
         {
             Points candidate = positions + alpha * delta;
-            // The spectral norm is convex along a linear deformation path:
-            // this endpoint test bounds the maximum strain of the entire step.
-            if (!admissible(strainRange(candidate))) { ++stats.strainLimits; continue; }
+            if (!admissibleMotion(candidate)) { ++stats.strainLimits; continue; }
             ipc::NormalCollisions collisions;
             buildContacts(collisions, candidate);
             const double next = energy(candidate, substep.target, substep.inertia, substep.inertiaWeight) +
                 contactPotential(collisions, collisionMesh, candidate) + frictionEnergy(substep, candidate);
-            if (std::isfinite(next) && next <= previousEnergy + 1e-4 * alpha * derivative)
+            // While enforcing the prescribed boundary, a feasible advance
+            // can require increasing the cloth's inertial energy. Armijo on
+            // the unconstrained objective is only meaningful with the
+            // prescribed coordinates satisfied. The subsequent fixed-boundary
+            // iterations minimize the original implicit time-step energy.
+            if (std::isfinite(next) && (prescribedAdvance || next <= previousEnergy + 1e-4 * alpha * derivative))
             {
                 positions = std::move(candidate);
                 return true;
@@ -650,15 +1043,15 @@ private:
     }
 
     bool solveSubstep(const Points& target, const Points& previousTarget, const Points& inertia,
-                      double time, CryClothIPCStats& stats)
+                      const Points& frameStart, const ipc::TangentialCollisions& frameFriction,
+                      double time, bool finalBoundary, bool recoveringBoundary, CryClothIPCStats& stats)
     {
         Points projectedTarget, projectedPrevious;
         if (parameters.projectAnimationTargets)
         {
             projectedTarget = target;
             projectedPrevious = previousTarget;
-            if (!xpbdPredictor.limitTargetStrain(projectedTarget, fixed, areas, parameters.maxStretch) ||
-                !xpbdPredictor.limitTargetStrain(projectedPrevious, fixed, areas, parameters.maxStretch)) return false;
+            if (!projectAnimationGoal(projectedTarget) || !projectAnimationGoal(projectedPrevious)) return false;
         }
         const Points& goal = parameters.projectAnimationTargets ? projectedTarget : target;
         const Points& precedingGoal = parameters.projectAnimationTargets ? projectedPrevious : previousTarget;
@@ -667,41 +1060,52 @@ private:
         // time step. Implicit Euler increases the mass term as h decreases;
         // static fitting keeps the existing unit attachment/inertia weight.
         const double inertiaWeight = time > 0. ? std::pow((1. / 60.) / time, 2.) : 1.;
-        Substep substep{goal, inertiaGoal, positions, time, inertiaWeight, {}};
-        if (time > 0. && parameters.friction > 0.)
-        {
-            ipc::NormalCollisions contacts;
-            buildContacts(contacts, positions);
-            substep.tangential.build(collisionMesh, positions, contacts, contactPotential, parameters.friction);
-        }
-        for (unsigned iteration = 0; iteration < parameters.iterations; ++iteration)
+        Substep substep{goal, inertiaGoal, frameStart, time, inertiaWeight, frameFriction};
+        const ipc::TangentialCollisions noFriction;
+        unsigned relaxed = 0;
+        bool usedGlobalProjection = false;
+        double previousContactDistance = std::numeric_limits<double>::infinity();
+        for (uint64_t iteration = 0; iteration < 2 * uint64_t(parameters.iterations) && relaxed < parameters.iterations; ++iteration)
         {
             ++stats.iterations;
+            if (kinematicError(positions, target) <= parameters.tolerance) commitKinematicTarget(target);
+            const double fixedError = kinematicError(positions, target);
+            if (fixedError == 0.) ++relaxed;
+            else if (iteration >= parameters.iterations) return false;
+            // During continuation solve for the smallest feasible correction
+            // of the current configuration. An intermediate collider pose
+            // is a constraint of the numerical path, not a second physical
+            // time step or a new animation spring target. Apply inertia,
+            // animation and friction on the fully prescribed boundary.
+            Substep feasibility{positions, positions, positions, 0., 1., noFriction};
+            const Substep& objective = fixedError > 0. && recoveringBoundary ? feasibility : substep;
             ipc::NormalCollisions contacts;
             buildContacts(contacts, positions);
+            adaptContactStiffness(contacts, previousContactDistance);
             Vector gradient;
             std::vector<Triplet> strainEntries;
-            const double value = energy(positions, goal, inertiaGoal, inertiaWeight, &gradient, &strainEntries) +
-                contactPotential(contacts, collisionMesh, positions) + frictionEnergy(substep, positions);
+            const double value = energy(positions, objective.target, objective.inertia, objective.inertiaWeight, &gradient, &strainEntries) +
+                contactPotential(contacts, collisionMesh, positions) + frictionEnergy(objective, positions);
             if (!std::isfinite(value)) return false;
             gradient += contactPotential.gradient(contacts, collisionMesh, positions);
-            if (time > 0. && !substep.tangential.empty())
+            if (objective.time > 0. && !objective.tangential.empty())
             {
-                const Points velocity = (positions - substep.start) / time;
-                gradient += frictionPotential.gradient(substep.tangential, collisionMesh, velocity);
+                const Points velocity = (positions - objective.start) / objective.time;
+                gradient += frictionPotential.gradient(objective.tangential, collisionMesh, velocity);
             }
             if (!gradient.allFinite()) return false;
             double maxFreeGradient = 0.;
             for (int i = 0; i < gradient.size(); ++i)
                 if (freeIndex[i] >= 0) maxFreeGradient = std::max(maxFreeGradient, std::abs(gradient[i]));
-            const double fixedError = kinematicError(positions, target);
-            if (fixedError <= parameters.tolerance && maxFreeGradient < parameters.tolerance && commitKinematicTarget(target)) return true;
-            if(iteration==0 && fixedError>parameters.tolerance)
+            if (fixedError == 0. && maxFreeGradient < parameters.tolerance) return true;
+            if (fixedError == 0. && !finalBoundary && relaxed >= 6 &&
+                strainRange(positions).second < 1. + .90 * (parameters.maxStretch - 1.)) return true;
+            if(iteration==0 && fixedError>0.)
             {
                 // The animation itself can provide a useful initial
                 // displacement of both cloth and rigid moving colliders.
-                // Accept it only with the same CCD, strain and energy line
-                // search used by Newton, otherwise use the coupled solve.
+                // Prescribed motion first needs a collision-free feasible
+                // start for the constrained energy minimization.
                 Points predicted=goal-precedingGoal;
                 for(size_t i=0;i<fixed.size();++i)
                 {
@@ -709,37 +1113,66 @@ private:
                     else predicted.row(i)*=follow[i];
                 }
                 Points projected=positions+predicted;
-                if(xpbdPredictor.project(projected,fixed,areas,time,parameters.bendingStiffness) &&
-                   lineSearch(flatten(projected-positions),gradient,value,substep,stats))
+                projectKinematicMotion(projected);
+                if(lineSearch(flatten(projected-positions),gradient,value,objective,stats,true,.5))
                 {
                     ++stats.xpbdSteps;continue;
                 }
-                if(lineSearch(flatten(predicted),gradient,value,substep,stats))continue;
             }
             Sparse strainHessian(positions.size(), positions.size());
-            if (inertiaWeight != 1.)
+            if (objective.inertiaWeight != 1.)
                 for (size_t i = 0; i < fixed.size(); ++i) if (!fixed[i])
                     for (int k = 0; k < 3; ++k)
-                        strainEntries.emplace_back(3 * i + k, 3 * i + k, areas[i] * (inertiaWeight - 1.));
+                        strainEntries.emplace_back(3 * i + k, 3 * i + k, areas[i] * (objective.inertiaWeight - 1.));
             strainHessian.setFromTriplets(strainEntries.begin(), strainEntries.end());
             Sparse hessian = elasticHessian + strainHessian + contactPotential.hessian(contacts, collisionMesh, positions, ipc::PSDProjectionMethod::CLAMP);
-            if (time > 0. && !substep.tangential.empty())
+            if (objective.time > 0. && !objective.tangential.empty())
             {
-                const Points velocity = (positions - substep.start) / time;
-                hessian += frictionPotential.hessian(substep.tangential, collisionMesh, velocity, ipc::PSDProjectionMethod::CLAMP) * (1. / time);
+                const Points velocity = (positions - objective.start) / objective.time;
+                hessian += frictionPotential.hessian(objective.tangential, collisionMesh, velocity, ipc::PSDProjectionMethod::CLAMP) * (1. / objective.time);
             }
-            if (lineSearch(direction(target, gradient, hessian, true), gradient, value, substep, stats)) continue;
-            // During a blocked prescribed displacement, solve the positive
-            // kinematic penalty together with the membrane and contact
-            // terms. Hard elimination alone requires all prescribed points
-            // to move by the same fraction, even if only one is constrained.
-            // The substep is still committed only at the prescribed target.
-            if (fixedError > parameters.tolerance && lineSearch(solveDirection(hessian, -gradient), gradient, value, substep, stats)) continue;
+            if (fixedError > 0.)
+            {
+                const Vector prescribed = direction(target, gradient, hessian, true);
+                if (lineSearch(prescribed, gradient, value, objective, stats, true, .05)) continue;
+                Points projected = positions + unflatten(prescribed);
+                projectKinematicMotion(projected);
+                if (lineSearch(flatten(projected - positions), gradient, value, objective, stats, true, .002))
+                {
+                    ++stats.xpbdSteps;
+                    continue;
+                }
+                if (recoveringBoundary && !usedGlobalProjection && projected.allFinite())
+                {
+                    usedGlobalProjection = true;
+                    if (projectKinematicMotionGlobal(projected, motionContacts(projected)) &&
+                        lineSearch(flatten(projected - positions), gradient, value, objective, stats, true, .002))
+                    {
+                        ++stats.xpbdSteps;
+                        continue;
+                    }
+                }
+                // When a collider is nearly wedged, first open contact
+                // clearance and unload strain with its present position
+                // held fixed. This is a feasible initialization of the
+                // boundary solve, followed by the original physical energy.
+                Points separated = positions;
+                projectKinematicMotion(separated);
+                Vector clearanceGradient;
+                const double clearanceEnergy = energy(positions, feasibility.target, feasibility.inertia, 1., &clearanceGradient) +
+                    contactPotential(contacts, collisionMesh, positions);
+                clearanceGradient += contactPotential.gradient(contacts, collisionMesh, positions);
+                if (lineSearch(flatten(separated - positions), clearanceGradient, clearanceEnergy, feasibility, stats))
+                {
+                    ++stats.xpbdSteps;
+                    continue;
+                }
+            }
             // A moving collider may need the cloth to slide away before it
             // can advance. Relax with its current position as a hard bound.
-            if (!lineSearch(direction(target, gradient, hessian, false), gradient, value, substep, stats)) break;
+            if (!lineSearch(direction(target, gradient, hessian, false), gradient, value, objective, stats)) break;
         }
-        return kinematicError(positions, target) <= parameters.tolerance && commitKinematicTarget(target);
+        return (!finalBoundary || relaxed > 0) && kinematicError(positions, target) == 0.;
     }
 };
 

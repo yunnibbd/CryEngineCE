@@ -271,7 +271,7 @@
             // authored fabric patches, so clothing follows the same skeleton.
             auto bones=actor.bones;
             StudioMesh::JointContactTelemetry jointResult;
-            if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,tips,sample+1,auditOnly||jointAuditOnly);
+            if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,tips,sample+1,jointAuditOnly);
             if(jointFeedback)*jointFeedback=jointResult;
             StudioMesh::ClothColliderGeometry clothColliders;
             if(controls.collisions>.5f && (!auditOnly || captureContacts))jointContacts.ClothColliders(bones,clothColliders);
@@ -501,6 +501,7 @@
             return true;
         }
         return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
-            contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],m_contactAuditOnly,m_jointAuditOnly,
+            contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],
+            m_contactAuditOnly||m_clothAuditOnly,m_jointAuditOnly||m_contactAuditOnly,
             (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot,m_link.data.outputStep);
     }

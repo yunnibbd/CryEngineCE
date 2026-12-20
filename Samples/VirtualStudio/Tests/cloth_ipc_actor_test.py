@@ -114,6 +114,8 @@ def audit_physical(mesh, dynamic):
     collision_mesh.can_collide = ipctk.make_static_obstacle_filter(dynamic)
     clear = not ipctk.has_intersections(collision_mesh, positions.astype(np.float64))
     fabric = surface[(surface < dynamic).all(axis=1)]
+    fabric_edges = np.sort(np.concatenate((fabric[:, [0, 1]], fabric[:, [1, 2]], fabric[:, [2, 0]])), axis=1)
+    _, incidence = np.unique(fabric_edges, axis=0, return_counts=True)
     triangle = bind[fabric].astype(np.float64)
     edge = triangle[:, 1:] - triangle[:, :1]
     axis = edge[:, 0] / np.linalg.norm(edge[:, 0], axis=1)[:, None]
@@ -142,6 +144,8 @@ def audit_physical(mesh, dynamic):
         body_edge_stretch=float(np.max(np.maximum(ratio,1/np.maximum(ratio,1.e-12))))
     return dict(intersection_free=clear, max_stretch=float(stretch.max()),
                 min_stretch=float(stretch.min()), min_rest_altitude_m=float(length.min()),
+                material_boundary_edges=int(np.count_nonzero(incidence == 1)),
+                material_nonmanifold_edges=int(np.count_nonzero(incidence > 2)),
                 animation_target_intersects=bool(ipctk.has_intersections(collision_mesh, animated.astype(np.float64))),
                 animated_body_intersects=body_intersection, animated_body_max_edge_stretch=body_edge_stretch,
                 target_max_stretch=float(target_stretch.max()))
@@ -217,6 +221,7 @@ def rigid_collider_fixture(dll,parameters,nvcloth=False):
             assert stats.explicit_body==1 and stats.reconstructed==int(z==0.)
             audit=audit_physical(physical_mesh(dll,actor,stats),stats.physical_dynamic_vertices)
             assert audit['intersection_free']
+            assert audit['material_boundary_edges'] > 0 and audit['material_nonmanifold_edges'] == 0, audit
             if z>0.:
                 target=bind.copy();target[len(cloth):,2]+=.035
                 output=np.empty_like(bind)
@@ -391,6 +396,10 @@ def run(args):
                 if args.backend == 'ipc' or status == 0:
                     assert entry['physical_audit']['intersection_free'], entry
                     assert entry['physical_audit']['max_stretch'] <= parameters.max_stretch+2.e-5, entry
+                if args.backend == 'ipc' and status == 0:
+                    assert entry['physical_audit']['min_stretch'] > .02, entry
+                    np.testing.assert_array_equal(mesh_dump[1][stats.physical_dynamic_vertices:],
+                                                  mesh_dump[4][stats.physical_dynamic_vertices:])
                 result['frames'].append(entry); print(actor, row['name'], entry, flush=True)
                 if status == 0:
                     output_name = f"{actor}-{row['name']}.npy"

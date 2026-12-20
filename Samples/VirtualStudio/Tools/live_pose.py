@@ -42,15 +42,30 @@ def between(a,b):
     return I+m+m@m/(1+a@b)
 
 
-def mix(a,b,w):
-    if w>=1:return b
-    if w<=0:return a
-    u,s,v=np.linalg.svd(a*(1-w)+b*w)
+def proper_rotation(matrix):
+    u,s,v=np.linalg.svd(matrix)
     if np.linalg.det(u@v)<0:u[:,-1]*=-1
     return u@v
 
 
-def reach(a,b,c,goal,pole):
+def mix(a,b,w):
+    if w>=1:return b
+    if w<=0:return a
+    return proper_rotation(a*(1-w)+b*w)
+
+
+def angular_step(previous,target,maximum):
+    q=quaternion(previous.T@target)
+    if q[0]<0:q=-q
+    length=np.linalg.norm(q[1:])
+    angle=2.*math.atan2(length,max(0.,q[0]))
+    if angle<=maximum or length<1.e-10:return target
+    x,y,z=q[1:]/length
+    cross=np.array([[0.,-z,y],[z,0.,-x],[-y,x,0.]])
+    return previous@(I+math.sin(maximum)*cross+(1.-math.cos(maximum))*(cross@cross))
+
+
+def reach(a,b,c,goal,pole,history=None):
     ab,bc=b-a,c-b
     l,r=np.linalg.norm(ab),np.linalg.norm(bc)
     if min(l,r)<1e-6:return I,I
@@ -61,7 +76,10 @@ def reach(a,b,c,goal,pole):
     bend=pole-unit*(unit@pole)
     if bend@bend<1e-9:bend=np.cross(unit,I[np.argmin(abs(unit))])
     first=unit*v+normalized(bend)*math.sqrt(max(0,l*l-v*v))
-    return between(ab,first),between(bc,unit*d-first)
+    second=unit*d-first
+    if history is not None:
+        return between(history[0]@ab,first)@history[0],between(history[1]@bc,second)@history[1]
+    return between(ab,first),between(bc,second)
 
 
 def closest_on_segment(point,a,b):
@@ -89,19 +107,38 @@ def segment_distances(points,a,b):
     return np.linalg.norm(points-a-t[:,None]*axis,axis=1)
 
 
-def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters,opposite=(),prior=None,refine=True):
+def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters,opposite=(),prior=None,refine=True,history=None,maximum=None,blend=None):
     """Resolve an editable local target on the posed body and select a feasible elbow plane."""
     from joint_contacts import joint_contact_rig,joint_contact_pose_geometry
     a,b,c=arm
+    start=points[a];upper_vector=bind[b]-bind[a];lower_vector=bind[c]-bind[b]
+    middle=start+upper_vector;tip=middle+lower_vector
+    previous_tip=start+history[0]@upper_vector+history[1]@lower_vector if history is not None else None
+    # Collision-driven wrist corrections can otherwise jump to a distant
+    # local minimum in one sample. Bound the correction by the rig's own
+    # limb length; a reset or a static pose request has no such history.
+    travel=.25*min(np.linalg.norm(upper_vector),np.linalg.norm(lower_vector))
+    def limited(target):
+        if previous_tip is None:return target
+        delta=target-previous_tip;distance=np.linalg.norm(delta)
+        return previous_tip+delta*(travel/distance) if distance>travel else target
+    def bounded(candidate, fraction=1.):
+        if maximum is None:return candidate
+        first,second=candidate
+        if blend is not None:
+            upper,lower,w=blend
+            first=mix(upper,first,w)
+            second=mix(first@upper.T@lower,second,w)
+        return angular_step(history[0],first,maximum*fraction),angular_step(history[1],second,maximum*fraction)
     # Above-neck targets retain the established overhead IK and the engine's
     # head/shoulder constraints. This planner addresses torso crossings.
     neck=mapping.get('neck',mapping['head'])
     up=rotations[mapping['chest']]@np.array((0.,0.,1.))
     if (goal-points[neck])@up>0.:
-        return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+        return bounded(reach(start,middle,tip,limited(goal),pole,history))
     capsules={int(c[0]):(np.array(c[1:4]),np.array(c[4:7]),c[7]) for c in joint_contact_rig(key)[3]}
     if not all(j in capsules for j in arm):
-        return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+        return bounded(reach(start,middle,tip,limited(goal),pole,history))
     envelopes,samples=joint_contact_pose_geometry(key)
     def visible(slot,role):
         return role==1 or parameters.get(f'mat/{slot}/visible',1.)>.5
@@ -147,7 +184,7 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters,o
     # no valid IK solution; project its local target onto that side first.
     hand_radius=radius(c)
     if not torso:
-        return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+        return bounded(reach(start,middle,tip,limited(goal),pole,history))
     joint,x,y,_=min(torso,key=lambda item:np.linalg.norm(goal-closest_on_segment(goal,item[1],item[2])))
     front=rotations[joint]@np.array((0.,-1.,0.))
     direction=front if (goal-closest_on_segment(goal,x,y))@front>=0. else -front
@@ -162,6 +199,8 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters,o
             goal+=direction*(math.sqrt(max(0.,along*along+required*required-offset@offset))-along)
             moved=True
         if not moved:break
+    projected_goal=goal.copy()
+    goal=limited(goal)
 
     hand_local=rotations[b].T@rotations[c]
     def score(first,second):
@@ -184,7 +223,42 @@ def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters,o
                 error+=penetration*penetration
         return error
 
-    start=points[a];middle=start+bind[b]-bind[a];tip=start+bind[c]-bind[a]
+    if maximum is not None:
+        # Evaluate the actual bounded rotations against the collision
+        # geometry of the other arm. A merit-decreasing step also makes a
+        # fixed editable wrist target converge instead of alternating
+        # between two collision corrections every frame.
+        # Retain the tangential components of the editable target while
+        # permitting clearance along its original approach normal. When
+        # the arms cross, that clearance permits the wrist to move around
+        # the opposite sleeve before returning towards the torso.
+        def merit(candidate):
+            first,second=candidate
+            wrist=start+first@upper_vector+second@lower_vector
+            difference=wrist-projected_goal
+            normal=float(difference@direction)
+            tangent=difference-normal*direction
+            return 3.*score(first,second)+4.*float(tangent@tangent)+.15*normal*normal
+        best=history;best_value=merit(history)
+        available=radius(b)+hand_radius
+        for offset in (0.,.5*available,available,1.5*available):
+            target=limited(projected_goal+direction*offset)
+            axis=normalized(target-start)
+            bend=history[0]@upper_vector
+            bend-=axis*(bend@axis)
+            if np.linalg.norm(bend)<1e-8:bend=pole-axis*(pole@axis)
+            if np.linalg.norm(bend)<1e-8:bend=np.cross(axis,I[np.argmin(abs(axis))])
+            bend=normalized(bend);perpendicular=np.cross(axis,bend)
+            for angle in (0.,10.,-10.,30.,-30.,60.,-60.,90.,-90.):
+                rad=math.radians(angle)
+                solution=reach(start,middle,tip,target,bend*math.cos(rad)+perpendicular*math.sin(rad),history)
+                for fraction in (1.,.5,.25):
+                    candidate=bounded(solution,fraction)
+                    value=merit(candidate)
+                    if value<best_value-1.e-8:
+                        best,best_value=candidate,value
+        return best
+
     def search(target):
         first,second=reach(start,middle,tip,target,pole)
         best=first,second;best_error=score(first,second)
@@ -265,10 +339,12 @@ def rig_info(key):
     return info,pivots,parent,order,ids
 
 
-def solve(key,p,view=None,config=None):
+def solve(key,p,view=None,config=None,previous=None,time_step=1./60):
     info,bind,parents,order,ids=rig_info(key)
     mapped=info['mapping']
     n=len(bind)
+    continuous=previous is not None and previous.shape==(n,19) and time_step>0. and math.isfinite(time_step)
+    previous_rot=previous[:,:12].reshape(-1,3,4)[:,:,:3].astype(float) if continuous else None
     rot=np.tile(I,(n,1,1))
     absrot=rot.copy()
     points=bind.copy()
@@ -325,6 +401,12 @@ def solve(key,p,view=None,config=None):
             if j in overrides:absolute=mix(absolute,*overrides[j])
             absrot[j]=absolute
     propagate()
+    reference=absrot.copy()
+    def arm_history(a,b):
+        if previous_rot is None:return None
+        chest=mapped['chest']
+        transport=absrot[chest]@previous_rot[chest].T
+        return proper_rotation(transport@previous_rot[a]),proper_rotation(transport@previous_rot[b])
     local_arms=[]
     for i,(prefix,flag) in enumerate(LIMBS):
         w=p['mix/'+TIP[i]]
@@ -351,6 +433,12 @@ def solve(key,p,view=None,config=None):
         pole=np.array([p['pole/'+TIP[i]+s] for s in 'XYZ'])
         if i<2 and p[flag]==1 and p['collisions']:
             local_arms.append((i,(a,b,c),goal,pole,w))
+            if continuous:
+                # Start with both actual previous limb poses. Resolve each
+                # bounded step against the other arm's committed pose.
+                first,second=arm_history(a,b)
+                overrides[a]=first,1.;overrides[b]=second,1.
+                continue
             first,second=local_arm_reach(key,mapped,bind,points,absrot,(a,b,c),goal,pole,p,refine=False)
         else:
             first,second=reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
@@ -361,12 +449,18 @@ def solve(key,p,view=None,config=None):
     # Local hands share the same torso and the opposite arm. Solve the world
     # and prop constraints first, then revisit both local arms against the
     # actual solution of the other limb. Preserve a better previous candidate.
-    for iteration in range(2 if len(local_arms)>1 else 1):
+    for iteration in range(1 if continuous else (2 if len(local_arms)>1 else 1)):
         for i,arm,goal,pole,w in local_arms:
             a,b,c=arm;other=ids[3+3*(1-i):6+3*(1-i)]
             prior=(overrides[a][0],overrides[b][0])
-            first,second=local_arm_reach(key,mapped,bind,points,absrot,arm,goal,pole,p,other,prior)
-            overrides[a]=first,w;overrides[b]=second,w
+            if continuous:
+                maximum=min(math.pi,math.radians(360.)*time_step)
+                first,second=local_arm_reach(key,mapped,bind,points,absrot,arm,goal,pole,p,other,prior,
+                     history=arm_history(a,b),maximum=maximum,blend=(reference[a],reference[b],w))
+                overrides[a]=first,1.;overrides[b]=second,1.
+            else:
+                first,second=local_arm_reach(key,mapped,bind,points,absrot,arm,goal,pole,p,other,prior)
+                overrides[a]=first,w;overrides[b]=second,w
             propagate()
     frame=np.zeros((n,19),dtype='<f4')
     matrix=frame[:,:12].reshape(-1,3,4)
@@ -411,14 +505,18 @@ def expressions(info,p,config):
     return morph
 
 
-def packet(key,p,view,config=None):
-    if not key:return struct.pack('<32sIII',b'',0,0,0)
+def packet(key,p,view,config=None,history=None,time_step=1./60):
+    if not key:
+        if history is not None:history.clear()
+        return struct.pack('<32sIII',b'',0,0,0)
     info,_,_,_,ids=rig_info(key)
     prepare_collision_roles(key)
     from joint_contacts import prepare_joint_contacts
     prepare_joint_contacts(key)
     groups,frame,morph,_=p.get('_cached',((),None,None,None))
-    if 'bones' not in groups:frame=solve(key,p,view,config)
+    previous=history.get('frame') if history is not None and history.get('key')==key else None
+    if 'bones' not in groups:frame=solve(key,p,view,config,previous,time_step)
+    if history is not None:history.update(key=key,frame=frame.copy())
     if 'expression' not in groups:morph=expressions(info,p,config)
     mats=np.array([[p[f'mat/{i}/{k}'] for k in FIELDS]+[.028] for i in range(len(info['materials']))],dtype='<f4')
     extension=bytes(224)

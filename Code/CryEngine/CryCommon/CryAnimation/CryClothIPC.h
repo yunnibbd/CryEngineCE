@@ -44,7 +44,7 @@ struct CryClothIPCParameters
     float frictionVelocity = .01f; // smooth static/sliding transition, m/s
     // Imported skinning can prescribe a target shape that exceeds the
     // material strain limits. Project only the soft animation target onto
-    // the material edge envelope before the coupled contact solve.
+    // the material edge and principal-strain envelope before contact solve.
     uint32_t projectAnimationTargets = 0;
 };
 
@@ -70,7 +70,7 @@ struct CryClothIPCStats
     uint32_t substeps = 0;
     uint32_t ccdLimits = 0;
     uint32_t strainLimits = 0;
-    uint32_t xpbdSteps = 0;
+    uint32_t xpbdSteps = 0; // accepted position-based constraint predictions (legacy field name)
     float maxStretch = 0.f;
     float maxKinematicError = 0.f;
     float maxTargetError = 0.f;

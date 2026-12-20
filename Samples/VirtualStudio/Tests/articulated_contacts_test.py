@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Tools'))
 from capture9 import scene9
 from live_pose import rig_info, solve
 from manipulators import WORLD, transform
-from studio_model import Document, QA, ROOT, Runtime, atomic
+from studio_model import Document, QA, ROOT, Runtime, atomic, resolve
 
 
 POSES = ('neutral', 'stride', 'folded_arms', 'reach_across', 'deep_crouch',
@@ -255,14 +255,15 @@ def preview(folder):
         assert rt.proc.wait(35)==0
 
 
-def continuous_cloth_motion(folder,steps):
+def continuous_cloth_motion(folder,steps,hold_steps=0,preview=False,native_joints=False):
     """Capture actual intermediate skinning and rigid body collider inputs."""
+    if steps<=0 or hold_steps<0:raise ValueError('Invalid motion sample count')
     doc,cast,_=scene9('on');state=doc.state
     folder.mkdir(parents=True,exist_ok=True)
     paths={}
     for actor in cast:
         key=doc.nodes[actor]['skeleton'];p=state[actor]
-        p['adaptive']=0;p.update(pose_for(key,'neutral'))
+        p['adaptive']=int(preview or native_joints);p.update(pose_for(key,'neutral'))
         frame=solve(key,p);info=rig_info(key)[0]
         end=pose_for(key,'folded_arms')
         # Enable local IK at the existing wrist positions, then move each
@@ -272,16 +273,21 @@ def continuous_cloth_motion(folder,steps):
             p[flag]=1.
             for c,value in zip('XYZ',frame[info['mapping'][joint],12:15]):p[prefix+c]=float(value)
         paths[actor]=(dict(p),end)
-    rt=Runtime(state,test=True,fixed=True,skin_capture=True,collision_audit=True,contact_capture=True)
-    print('launcher',rt.proc.pid,rt.log,flush=True);rows=[]
+    # The original collision audit also disables joint correction. The
+    # cloth-only audit retains the actual articulated correction and lets
+    # the native cloth backend replay its captured inputs independently.
+    rt=Runtime(state,test=True,fixed=True,skin_capture=True,collision_audit=not native_joints,
+               cloth_audit=native_joints,contact_capture=True)
+    print('launcher',rt.proc.pid,rt.log,flush=True);rows=[];previous_proxy={}
     try:
         rt.wait(35,timeout=150)
-        for tick in range(steps+1):
-            alpha=tick/steps
+        for tick in range(steps+hold_steps+1):
+            alpha=min(1.,tick/steps)
             for actor in cast:
                 start,end=paths[actor]
                 for k,value in end.items():state[actor][k]=start.get(k,value)*(1-alpha)+value*alpha
             rt.image+=1;rt.send(state);rt.wait(1,True,timeout=150)
+            resolved=resolve(state) if native_joints else None
             for actor,label in zip(cast,('Joy','A01','Studio')):
                 index=rt.actors.index(actor);prefix=f'{tick:02}-{label}'
                 skin=Path(tempfile.gettempdir())/f'vs_skin_{rt.proc.pid}_{rt.image}_{index}.bin'
@@ -291,12 +297,28 @@ def continuous_cloth_motion(folder,steps):
                 for path,suffix in ((skin,''),(raw,'-input')):
                     data=np.fromfile(path,'<f4').reshape(-1,6);path.unlink();assert np.isfinite(data).all()
                     np.save(folder/(prefix+suffix+'.npy'),data[:,:3])
-                (folder/(prefix+'-colliders.bin')).write_bytes(proxies.read_bytes());proxies.unlink()
-                rows.append(dict(actor=label,name='neutral' if not tick else f'fold_{tick:02}',pose=tick,
-                                 asset=doc.nodes[actor]['skeleton'],path=prefix+'.npy',input=prefix+'-input.npy',
-                                 colliders=prefix+'-colliders.bin'))
+                collider_data=proxies.read_bytes()
+                _,vertices,_,_=np.frombuffer(collider_data,'<u4',count=4)
+                current=np.frombuffer(collider_data,'<f4',offset=16+12*int(vertices),count=3*int(vertices)).reshape(-1,3).copy()
+                movement=float(np.linalg.norm(current-previous_proxy[label],axis=1).max()) if label in previous_proxy else 0.
+                previous_proxy[label]=current
+                (folder/(prefix+'-colliders.bin')).write_bytes(collider_data);proxies.unlink()
+                key=doc.nodes[actor]['skeleton'];mapping=rig_info(key)[0]['mapping']
+                history=rt.pose_history.get(actor,{}).get('frame')
+                wrists={} if history is None else {joint:history[mapping[joint],12:15].tolist() for joint in ('rHand','lHand')}
+                targets={joint:[state[actor][prefix+axis] for axis in 'XYZ'] for joint,prefix in (('rHand','hand'),('lHand','left'))}
+                row=dict(actor=label,name='neutral' if not tick else f'fold_{tick:02}',pose=tick,
+                                 asset=key,path=prefix+'.npy',input=prefix+'-input.npy',
+                                 colliders=prefix+'-colliders.bin',proxy_max_delta_m=movement,wrist_targets=targets,wrist_positions=wrists,
+                                 native_joint_correction=native_joints)
+                if native_joints:
+                    joints=rt.joints(actor)
+                    row['native_wrist_positions']={joint:list(transform(resolved[actor],joints[index],False))
+                                                 for joint,index in (('rHand',5),('lHand',8))}
+                    row['native_joint_contacts']=rt.joint_contacts(actor)
+                rows.append(row)
             atomic(folder/'samples.json',rows)
-            print('motion',tick,'/',steps,flush=True)
+            print('motion',tick,'/',steps+hold_steps,flush=True)
     finally:
         if rt.proc.poll() is None:rt.send(state,quit=True)
         assert rt.proc.wait(40)==0
@@ -309,6 +331,9 @@ if __name__ == '__main__':
     parser.add_argument('--wardrobe',action='store_true')
     parser.add_argument('--preview',action='store_true')
     parser.add_argument('--continuous-cloth',type=int,help='Capture intermediate folded-arm animation and rigid cloth colliders.')
+    parser.add_argument('--continuous-hold',type=int,default=0,help='Capture additional frames at the final editable wrist target.')
+    parser.add_argument('--continuous-preview',action='store_true',help='Capture animation inputs in the interactive preview path for independent physical replay.')
+    parser.add_argument('--continuous-native-joints',action='store_true',help='Capture native-corrected joint poses for independent cloth replay.')
     parser.add_argument('--initial-capture',action='store_true',help='Capture a single requested pose during launcher initialisation.')
     parser.add_argument('--actors',nargs='+',choices=('Joy','A01','Studio'),default=('Joy','A01','Studio'))
     parser.add_argument('--baseline',action='store_true',help='Use the prior plugin without the new joint feedback.')
@@ -319,5 +344,5 @@ if __name__ == '__main__':
     if args.wardrobe:imported_wardrobe(args.out)
     elif args.preview:preview(args.out)
     elif args.continuous_cloth:
-        continuous_cloth_motion(args.out,args.continuous_cloth)
+        continuous_cloth_motion(args.out,args.continuous_cloth,args.continuous_hold,args.continuous_preview,args.continuous_native_joints)
     else:run(args.out,args.baseline,args.capture_input,args.poses,args.timeout,args.initial_capture,args.actors)

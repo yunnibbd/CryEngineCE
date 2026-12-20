@@ -109,6 +109,7 @@ public:
 		m_fixed = m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioFixedExposure") != nullptr;
         m_atelier=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioAtelier")!=nullptr;
         m_contactAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioCollisionAudit")!=nullptr;
+        m_clothAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioClothCollisionAudit")!=nullptr;
         m_jointAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioJointCollisionAudit")!=nullptr;
         m_contactSnapshot=m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioContactSnapshot")!=nullptr;
         if (m_trace && !m_atelier)
@@ -610,6 +611,7 @@ private:
     bool m_contactSnapshot = false;
     bool m_atelier=false;
 	bool m_contactAuditOnly=false;
+	bool m_clothAuditOnly=false;
 	bool m_jointAuditOnly=false;
 	bool m_desktopPrepared=false;
     int m_location=0;

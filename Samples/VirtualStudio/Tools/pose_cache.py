@@ -18,7 +18,7 @@ from live_pose import solve,expressions
 from world import resolve,people
 
 TRACKS={'bones':'骨骼','expression':'表情','soft':'软体','cloth':'布料','hair':'发束'}
-VERSION=1
+VERSION=2
 
 
 def signature(doc):
@@ -116,6 +116,7 @@ def replace(doc,rate,groups,progress=None,start=None,stop=None):
               rate=rate,start=start,stop=stop)
     if groups and live:
         dynamics=Dynamics()
+        previous={}
         with tempfile.TemporaryDirectory(dir=DEST) as tmp:
             for n in live:
                 key=sample.nodes[n]['skeleton']
@@ -135,7 +136,9 @@ def replace(doc,rate,groups,progress=None,start=None,stop=None):
                     p['_modes']=dynamics.values(n,p,cfg,t)
                     info=load_asset(cfg['source'])
                     with (Path(tmp)/n).open('ab')as f:
-                        solve(info['id'],p,config=cfg).tofile(f)
+                        frame=solve(info['id'],p,config=cfg,previous=previous.get(n),time_step=1./rate)
+                        previous[n]=frame
+                        frame.tofile(f)
                         expressions(info,p,cfg).tofile(f)
                         channels(info,cfg,p).tofile(f)
             for n in live:

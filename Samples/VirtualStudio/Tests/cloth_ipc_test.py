@@ -104,7 +104,50 @@ def moving_collider(dll, pinned=False):
         if not pinned:
             assert output[:dynamic, 2].min() > animated[dynamic, 2]
         print('moving collider', 'rollback verified' if pinned else 'separated',
-              'strain', stats.max_stretch, 'CCD limits', stats.ccd_limits, 'XPBD predictions',stats.xpbd_steps,flush=True)
+              'strain', stats.max_stretch, 'CCD limits', stats.ccd_limits, 'constraint predictions',stats.xpbd_steps,flush=True)
+    finally:
+        dll.CryClothIPCDestroy(handle)
+
+
+def tangential_kinematic_motion(dll):
+    # Tilt both plates so their AABBs overlap. At a microscopic separation
+    # the additive CCD iteration limit must not turn a collision-free slide
+    # into an artificial time-of-impact. All vertices are prescribed here.
+    angle = .64
+    rotation = np.array([[np.cos(angle), 0., np.sin(angle)], [0., 1., 0.],
+                         [-np.sin(angle), 0., np.cos(angle)]])
+    cloth, cf = grid(size=3)
+    body, bf = grid(size=3, half=.12, z=-.00001)
+    dynamic = len(cloth)
+    bind = np.ascontiguousarray(np.vstack((cloth, body)) @ rotation, dtype=np.float32)
+    faces = np.vstack((cf, bf + dynamic))
+    mesh, pins = describe(bind, faces, dynamic, np.ones(dynamic, dtype=np.uint8))
+    config = Parameters.from_buffer_copy(params)
+    config.activation_distance = .000001
+    config.minimum_distance = .0000098
+    config.max_kinematic_step = .5
+    config.tolerance = 1.e-7
+    config.iterations = 8
+    config.substeps = 1
+    stats = Stats()
+    handle = dll.CryClothIPCCreate(c.byref(mesh), c.byref(config), c.byref(stats))
+    assert handle, stats.status
+    try:
+        output = np.empty_like(bind)
+        target = bind.copy()
+        target[dynamic:] += (np.array([.1, 0., 0.]) @ rotation).astype(np.float32)
+        status = dll.CryClothIPCStep(handle, target.ctypes.data_as(FloatPtr), 1./60.,
+                                     output.ctypes.data_as(FloatPtr), c.byref(stats))
+        assert status == 0, (status, stats.ccd_limits, stats.max_kinematic_error)
+        np.testing.assert_array_equal(output, target)
+
+        crossing = target.copy()
+        crossing[dynamic:] += (np.array([0., 0., .00003]) @ rotation).astype(np.float32)
+        status = dll.CryClothIPCStep(handle, crossing.ctypes.data_as(FloatPtr), 1./60.,
+                                     output.ctypes.data_as(FloatPtr), c.byref(stats))
+        assert status == 4, status
+        np.testing.assert_array_equal(output, target)
+        print('parallel swept motion completes and crossing motion rolls back', flush=True)
     finally:
         dll.CryClothIPCDestroy(handle)
 
@@ -171,6 +214,42 @@ def opposing_panels(dll):
         dll.CryClothIPCDestroy(handle)
 
 
+def sustained_kinematic_contact(dll):
+    """Maintain clearance under repeated pressure while the collider slides."""
+    cloth, cf = grid(size=4, z=.0025)
+    body, bf = grid(size=3, half=.3)
+    dynamic = len(cloth)
+    bind = np.vstack((cloth, body))
+    faces = np.vstack((cf, bf + dynamic))
+    mesh, pins = describe(bind, faces, dynamic)
+    config = Parameters.from_buffer_copy(params)
+    config.animation_stiffness = 1500.
+    config.friction = 0.
+    config.tolerance = 1.e-6
+    config.iterations = 32
+    stats = Stats()
+    handle = dll.CryClothIPCCreate(c.byref(mesh), c.byref(config), c.byref(stats))
+    assert handle, stats.status
+    try:
+        output = np.empty_like(bind)
+        gaps = []
+        for step in range(1, 7):
+            target = bind.copy()
+            target[:dynamic, 2] -= .003 * step
+            target[dynamic:, 2] += .0008 * step
+            target[dynamic:, 0] += .006 * step
+            status = dll.CryClothIPCStep(handle, target.ctypes.data_as(FloatPtr), 1./60.,
+                                         output.ctypes.data_as(FloatPtr), c.byref(stats))
+            assert status == 0, (step, status)
+            verify(bind, faces, dynamic, output, stats.max_stretch)
+            np.testing.assert_array_equal(output[dynamic:], target[dynamic:])
+            gaps.append(stats.min_distance)
+        assert min(gaps) > .01 * config.activation_distance, gaps
+        print('adaptive barrier maintains clearance under sustained kinematic pressure', min(gaps), flush=True)
+    finally:
+        dll.CryClothIPCDestroy(handle)
+
+
 def reject_invalid(dll):
     first, faces = grid(size=2); second = first.copy()
     second[:, [1, 2]] = second[:, [2, 1]]
@@ -224,9 +303,11 @@ if __name__ == '__main__':
     reject_invalid(api)
     moving_collider(api)
     moving_collider(api, pinned=True)
+    tangential_kinematic_motion(api)
     strain_limit(api)
     strain_limit(api,True)
     repeated_strain_boundary(api)
     opposing_panels(api)
+    sustained_kinematic_contact(api)
     thickness_and_friction(api)
     print('PASS native IPC feasibility, CCD, rollback, strain, contact thickness and friction', flush=True)

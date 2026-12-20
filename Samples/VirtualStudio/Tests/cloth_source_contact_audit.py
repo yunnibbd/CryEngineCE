@@ -106,20 +106,22 @@ def run(args):
         asset, source, neighbours = cache[key]
         raw_positions = np.load(args.captures/row['input'])
         raw = contacts(asset, raw_positions)
-        final_positions=np.load(args.captures/row['path'])
-        final = contacts(asset, final_positions)
         result = dict(actor=row['actor'], pose=row['name'], authored=count(source),
-                      raw=report(source, raw, raw, neighbours), final=report(source, raw, final, neighbours))
-        previous = prior.get((row['actor'], row['name']))
-        if previous:
-            previous_raw = np.load(args.baseline/previous['input'])
-            result['matched_input'] = bool(np.allclose(previous_raw, raw_positions, rtol=0., atol=1.e-6))
-            old_positions=np.load(args.baseline/previous['path'])
-            old = contacts(asset, old_positions)
-            result['previous'] = report(source, contacts(asset, previous_raw), old, neighbours)
-            if result['matched_input']:
-                result['solver_delta'] = report(source, old, final, neighbours)
-                result['solver_strain'] = asset.strain_comparison(raw_positions,old_positions,final_positions)
+                      raw=report(source, raw, raw, neighbours))
+        if not args.raw_only:
+            final_positions = np.load(args.captures/row['path'])
+            final = contacts(asset, final_positions)
+            result['final'] = report(source, raw, final, neighbours)
+            previous = prior.get((row['actor'], row['name']))
+            if previous:
+                previous_raw = np.load(args.baseline/previous['input'])
+                result['matched_input'] = bool(np.allclose(previous_raw, raw_positions, rtol=0., atol=1.e-6))
+                old_positions = np.load(args.baseline/previous['path'])
+                old = contacts(asset, old_positions)
+                result['previous'] = report(source, contacts(asset, previous_raw), old, neighbours)
+                if result['matched_input']:
+                    result['solver_delta'] = report(source, old, final, neighbours)
+                    result['solver_strain'] = asset.strain_comparison(raw_positions,old_positions,final_positions)
         results.append(result)
         print(json.dumps(result), flush=True)
         args.output.write_text(json.dumps(results, indent=2), encoding='utf-8')
@@ -131,4 +133,5 @@ if __name__ == '__main__':
     parser.add_argument('assets', type=Path)
     parser.add_argument('output', type=Path)
     parser.add_argument('--baseline', type=Path)
+    parser.add_argument('--raw-only', action='store_true', help='Audit the authored model and all uncorrected animation poses.')
     run(parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else None))

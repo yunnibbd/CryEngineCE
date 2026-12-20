@@ -226,10 +226,12 @@ class Document(Timeline,World,Director):
 
 
 class Runtime:
-    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False, joint_audit=False, contact_capture=False):
+    def __init__(self, state, test=False, cpu=False, fixed=False, output_rate=None, skin_capture=False, collision_audit=False, joint_audit=False, contact_capture=False, cloth_audit=False):
         self.tag = 'Local\\VirtualStudio_'+secrets.token_hex(12)
         self.memory = mmap.mmap(-1, 2*SPLIT, tagname=self.tag)
         self.counter, self.image, self.reset = 0, 0, 0
+        self.pose_history={}
+        self.pose_history_reset=self.reset
         self.output_step=1./output_rate if output_rate else 0.
         from portrait_rig import Dynamics
         self.dynamics=Dynamics()
@@ -248,6 +250,7 @@ class Runtime:
         if test and (skin_capture or contact_capture):options.append('-studioSkinSnapshot')
         if test and contact_capture:options.append('-studioContactSnapshot')
         if test and collision_audit:options.append('-studioCollisionAudit')
+        if test and cloth_audit:options.append('-studioClothCollisionAudit')
         if test and joint_audit:options.append('-studioJointCollisionAudit')
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
@@ -257,6 +260,9 @@ class Runtime:
                                      cwd=ROOT,env=dict(os.environ,VIRTUALSTUDIO_LINK=self.tag),**kw)
 
     def send(self, s, quit=False, hold=False, trace=None):
+        if self.pose_history_reset!=self.reset:
+            self.pose_history.clear()
+            self.pose_history_reset=self.reset
         locks=(getattr(s,'world',None) or {}).get('locks',{})
         handles=getattr(s,'handles',())
         local=getattr(s,'local',False)
@@ -296,7 +302,12 @@ class Runtime:
                 if who in cached:p['_cached']=cached[who]
                 if who not in cached or not {'soft','cloth','hair'}<=cached[who][0]:
                     p['_modes']=self.dynamics.values(who,p,cfg,cursor if cursor is not None else time.monotonic())
-            payload.extend(packet(node.get('skeleton'),p,camera,cfg))
+            if p['visible']:history=self.pose_history.setdefault(who,{})
+            else:
+                self.pose_history.pop(who,None)
+                history=None
+            payload.extend(packet(node.get('skeleton'),p,camera,cfg,history,step if step>0. else 1./60))
+        self.pose_history={who:self.pose_history[who] for who in actors if who in self.pose_history}
         count=0
         for k,node in nodes.items():
             p=s[k]

@@ -777,19 +777,21 @@ class ImportedSurfaceContacts
                 std::vector<float> priorDepth,posteriorDepth;
                 const double priorBody=bodyError(positions,&priorDepth);
                 const Points requested=proposal;
-                Contacts::ClothProposalStats guarded;
-                guarded.retained=true;
-                // An exact material surface has a one-to-one physical
-                // binding. Legacy reconstructed support proposals are part
-                // of the existing authored-asset fitting process and retain
-                // that process's whole-surface acceptance rules.
-                if(m_physicalCloth.Stats().exactRenderBinding)
-                    guarded=m_layeredCloth.ConstrainProposal(proposal,positions,1.5f,motionStart,ContactBatches());
+                // Even a collision-free reconstructed support can introduce
+                // new render contacts through the source binding. Apply the
+                // same source-aware and swept-contact guard to both types of
+                // physical surface before accepting the high-resolution result.
+                auto guarded=m_layeredCloth.ConstrainProposal(proposal,positions,1.5f,motionStart,ContactBatches());
                 const Points mapped=proposal;
                 for(float fraction:{1.f,.5f,.25f,.125f})
                 {
                     if(fraction<1.f)
+                    {
                         for(size_t i=0;i<proposal.size();++i)proposal[i]=positions[i]+(mapped[i]-positions[i])*fraction;
+                        // A smaller blend can cross a different contact even
+                        // when the full mapped endpoint has already passed.
+                        guarded=m_layeredCloth.ConstrainProposal(proposal,positions,1.5f,motionStart,ContactBatches());
+                    }
                     if(!m_layeredCloth.PreservesStrain(initial,positions,proposal)){++strainRejected;continue;}
                     refit(proposal);
                     auto candidate=measure(proposal,&raw);
