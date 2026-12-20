@@ -322,7 +322,8 @@ def run(args):
         render_vertices=len(bind)
         f=faces[groups>0]
         render_edges=np.unique(np.sort(np.concatenate((f[:,[0,1]],f[:,[1,2]],f[:,[2,0]])),axis=1),axis=0)
-        draped = np.ascontiguousarray(np.load(args.captures / captures[0]['path']), dtype=np.float32) if args.use_draped else None
+        initial_path=captures[0]['path'] if args.legacy_target else captures[0]['input']
+        draped = np.ascontiguousarray(np.load(args.captures / initial_path), dtype=np.float32) if args.use_draped else None
         proxy=None; pins=None
         if captures[0].get('colliders') and not args.render_body:
             if draped is None:

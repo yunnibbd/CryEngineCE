@@ -108,6 +108,40 @@ Contacts::JointContactStats SolveJointPose(const Contacts::ArticulatedSelfCollis
     if(auditOnly)settings.iterations=0;
     const auto planes=FootSupportPlanes(authored,reference,controls);
     auto result=solver.Apply(pose,limits,settings,planes);
+    if(!auditOnly && (tips.local&3u) && unsigned(controls[1])<authored.size())
+    {
+        // Preserve the tangential components of an editable hand target.
+        // Clearance along the approach direction is free to change.
+        auto handPlanes=planes;
+        const Quat chest=authored[controls[1]].q;
+        const Vec3 side=chest*Vec3(1,0,0),up=chest*Vec3(0,0,1);
+        bool displaced=false;
+        for(unsigned arm=0;arm<2;++arm)
+        {
+            const unsigned shoulder=unsigned(controls[3+3*arm]),elbow=unsigned(controls[4+3*arm]),hand=unsigned(controls[5+3*arm]);
+            if(!(tips.local&(1u<<arm)) || shoulder>=authored.size() || elbow>=authored.size() || hand>=authored.size())continue;
+            const float length=(authored[elbow].t-authored[shoulder].t).GetLength()+(authored[hand].t-authored[elbow].t).GetLength();
+            const float tolerance=length*.07f;
+            for(const Vec3& normal:{side,-side,up,-up})
+            {
+                const float offset=normal.Dot(authored[hand].t)-tolerance;
+                handPlanes.push_back({hand,Vec3(ZERO),normal,offset});
+                displaced|=normal.Dot(pose[hand].t)<offset;
+            }
+        }
+        if(displaced)
+        {
+            auto candidate=authored;
+            settings.coupledSupports=true;
+            const auto constrained=solver.Apply(candidate,limits,settings,handPlanes);
+            settings.coupledSupports=false;
+            if(constrained.proxies && constrained.proxies==result.proxies && constrained.after.depth<=.001f)
+            {
+                pose=std::move(candidate);
+                return constrained;
+            }
+        }
+    }
     if(auditOnly || result.after.depth<=.001f || !(tips.local&3u))return result;
 
     // An unreachable local hand target can put the upper arm inside the
@@ -160,6 +194,7 @@ class ImportedJointContacts
     std::vector<Contacts::JointContactLimit> m_limits;
     std::vector<Contacts::JointCapsule> m_capsules;
     std::vector<Contacts::JointCapsule> m_clothCapsules;
+    std::vector<Contacts::Edge> m_exclusions;
     bool m_ready=false;
 public:
     bool Read(ICryPak& fs,const string& key,unsigned bones)
@@ -199,7 +234,7 @@ public:
         m_ready=m_solver.SetRig(m_parents,m_reference,capsules,exclusions);
         if(m_ready)
         {
-            m_capsules=std::move(capsules);m_clothCapsules=m_capsules;
+            m_capsules=std::move(capsules);m_clothCapsules=m_capsules;m_exclusions=std::move(exclusions);
         }
         return m_ready;
     }
@@ -207,6 +242,12 @@ public:
     void FitClothColliders(const Contacts::TriangleSurface& skin)
     {
         if(!m_ready || !skin.IsReady())return;
+        std::vector<Contacts::JointCapsule> contactCapsules;
+        std::vector<Contacts::Edge> contactExclusions;
+        Contacts::FitJointContactCapsules(skin,m_parents,m_reference,m_capsules,m_exclusions,contactCapsules,contactExclusions);
+        if(m_solver.SetRig(m_parents,m_reference,contactCapsules,contactExclusions))
+            CryLogAlways("[StudioJointContact] fitted joint colliders=%u authored=%u",unsigned(contactCapsules.size()),unsigned(m_capsules.size()));
+        else m_solver.SetRig(m_parents,m_reference,m_capsules,m_exclusions);
         std::vector<Contacts::JointCapsule> fitted;
         for(const auto& capsule:m_capsules)
         {

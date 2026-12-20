@@ -153,7 +153,7 @@ def joint_contact_rig(key):
 
 @lru_cache(maxsize=64)
 def joint_contact_pose_geometry(key):
-    """Clearance radii and sampled torso surfaces, grouped by visible material."""
+    """Clearance radii and sampled torso and arm surfaces, grouped by visible material."""
     info=load_asset(key)
     parents,pivots,_,capsules,_=joint_contact_rig(key)
     owners={int(c[0]):i for i,c in enumerate(capsules)}
@@ -194,13 +194,13 @@ def joint_contact_pose_geometry(key):
                     else:extent=np.linalg.norm(radial,axis=1)
                     radius=float(np.quantile(extent,.92))
                     result.setdefault(joint,[]).append((slot,int(roles[slot]),radius))
-                    if joint in trunk:
-                        # Retain actual front and lateral cloth surfaces. A
-                        # circular capsule fitted to torso depth alone misses
-                        # the chest beside the shoulder when the arms cross.
-                        spacing=np.clip(radius/8.,.006,.012)
-                        _,representative=np.unique(np.floor(cloud/spacing).astype('i4'),axis=0,return_index=True)
-                        samples.append((joint,slot,int(roles[slot]),cloud[representative].copy()))
+                    # Retain the actual outer surface as well as the proxy.
+                    # The hand needs the opposite sleeve during bilateral
+                    # reach, and the torso beside the shoulder even when a
+                    # circular capsule misses that region.
+                    spacing=np.clip(radius/8.,.006,.012)
+                    _,representative=np.unique(np.floor(cloud/spacing).astype('i4'),axis=0,return_index=True)
+                    samples.append((joint,slot,int(roles[slot]),cloud[representative].copy()))
     return result,samples
 
 

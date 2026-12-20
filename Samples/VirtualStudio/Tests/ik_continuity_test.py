@@ -35,6 +35,10 @@ def verify_captured_progress(captures, require_settled=False):
         assert len(frames) > 1, actor
         print(actor, 'maximum proxy displacement (m)', max(row['proxy_max_delta_m'] for row in frames))
         position_key = 'native_wrist_positions' if all('native_wrist_positions' in row for row in frames) else 'wrist_positions'
+        if position_key=='native_wrist_positions':
+            residual=max(row['native_joint_contacts']['after_mm'] for row in frames)
+            assert residual<=1., (actor,'native joint penetration (mm)',residual)
+            print(actor, 'maximum remaining native joint penetration (mm)', round(residual,3))
         final_targets = frames[-1]['wrist_targets']
         center_x = .5 * (final_targets['rHand'][0] + final_targets['lHand'][0])
         if require_settled:

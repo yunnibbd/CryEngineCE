@@ -26,6 +26,7 @@ struct JointContactSettings
 	uint32 iterations=32;
 	float maxStep=.16f;
 	uint32 refinementIterations=96; // Bounded continuation for competing contacts after the simultaneous projection.
+	bool coupledSupports=false; // Solve multiple positional supports in the shared articulated coordinates.
 };
 
 struct JointContactPlane
@@ -49,6 +50,116 @@ struct JointContactStats
 	float maxAngle=0.f;
 	uint32 refinements=0;
 };
+
+// Refine a broad circular proxy where the actual rest surface is much
+// narrower. A torso, for example, is rarely circular in cross section.
+// Use a compound of inscribed capsules, preserving the original joint
+// ownership and anatomical exclusions. Unusable or open regions keep the
+// authored proxy so that missing skin cannot disable joint contacts.
+inline void FitJointContactCapsules(const TriangleSurface& skin,const std::vector<int32>& parents,const std::vector<QuatT>& reference,
+	const std::vector<JointCapsule>& source,const std::vector<Edge>& exclusions,
+	std::vector<JointCapsule>& output,std::vector<Edge>& outputExclusions)
+{
+	output.clear();outputExclusions.clear();
+	if(!skin.IsReady() || parents.size()!=reference.size() ||
+		std::any_of(source.begin(),source.end(),[&](const JointCapsule& c){return c.joint>=reference.size();}) ||
+		std::any_of(exclusions.begin(),exclusions.end(),[&](const Edge& e){return e[0]>=source.size() || e[1]>=source.size();}) ||
+		std::any_of(parents.begin(),parents.end(),[&](int32 p){return p<-1 || p>=int32(parents.size());}))
+	{
+		output=source;outputExclusions=exclusions;return;
+	}
+	std::vector<std::pair<uint32,uint32>> ranges;
+	for(const auto& capsule:source)
+	{
+		const uint32 begin=uint32(output.size());
+		const QuatT& joint=reference[capsule.joint];
+		const Vec3 delta=capsule.b-capsule.a;
+		const Vec3 axis=delta.GetNormalizedSafe(Vec3(0,0,1));
+		const Vec3 u=axis.GetOrthogonal().GetNormalizedSafe(Vec3(1,0,0)),v=axis.Cross(u);
+		const unsigned segments=delta.GetLength()>capsule.radius?3u:1u;
+		auto fit=[&](const Vec3& a,const Vec3& b,float maximum)
+		{
+			float radius=maximum;
+			for(unsigned i=0;i<=4;++i)
+			{
+				Contact hit;
+				const Vec3 point=joint*(a+(b-a)*(float(i)*.25f));
+				if(!skin.Closest(point,capsule.radius*1.5f,hit) || (point-hit.point).Dot(hit.normal)>.0005f)
+					return 0.f;
+				radius=std::min(radius,hit.distance*.95f);
+			}
+			return radius;
+		};
+		std::vector<JointCapsule> central;
+		bool overfills=false,valid=skin.IsReady();
+		for(unsigned segment=0;segment<segments && valid;++segment)
+		{
+			const Vec3 a=capsule.a+delta*(float(segment)/segments);
+			const Vec3 b=capsule.a+delta*(float(segment+1)/segments);
+			const float radius=fit(a,b,capsule.radius);
+			valid=radius>.001f;
+			overfills|=radius<capsule.radius*.7f;
+			central.push_back({capsule.joint,a,b,radius});
+		}
+		if(!valid || !overfills)output.push_back(capsule);
+		else
+		{
+			for(const auto& core:central)
+			{
+				output.push_back(core);
+				for(const Vec3& direction:{u,-u,v,-v})
+				{
+					const float distance=capsule.radius*.5f;
+					const Vec3 offset=direction*distance;
+					const float radius=fit(core.a+offset,core.b+offset,capsule.radius-distance);
+					// Keep only a primitive which covers more of the rest surface
+					// than the central inscribed capsule does on this side.
+					if(radius>.001f && distance+radius>core.radius+.001f)
+						output.push_back({capsule.joint,core.a+offset,core.b+offset,radius});
+				}
+			}
+		}
+		ranges.emplace_back(begin,uint32(output.size()));
+	}
+	for(const auto& edge:exclusions)
+		for(uint32 a=ranges[edge[0]].first;a<ranges[edge[0]].second;++a)
+			for(uint32 b=ranges[edge[1]].first;b<ranges[edge[1]].second;++b)
+				outputExclusions.push_back({a,b});
+
+	// A skin is continuous at an articulated junction. Proximal pieces
+	// of a compound limb and its nearest articulated ancestor describe
+	// overlapping material in that junction (including a shoulder whose
+	// clavicle is a helper bone). They are not independent rigid surfaces.
+	// Retain contact on the rest of the limb and against unrelated bones.
+	std::vector<std::vector<uint32>> owners(parents.size());
+	for(uint32 i=0;i<source.size();++i)owners[source[i].joint].push_back(i);
+	for(uint32 i=0;i<source.size();++i)
+	{
+		const auto& child=source[i];
+		const auto range=ranges[i];
+		if(range.second-range.first<2)continue; // Do not exclude an entire limb.
+		int32 ancestor=parents[child.joint];
+		for(size_t hop=0;ancestor>=0 && owners[ancestor].empty() && hop<parents.size();++hop)ancestor=parents[ancestor];
+		if(ancestor<0 || owners[ancestor].empty())continue;
+		const float junction=std::min(3.f*child.radius,child.a.GetLength()+.45f*(child.b-child.a).GetLength());
+		const Vec3 pivot=reference[child.joint].t;
+		Contact hit;
+		if(!skin.Closest(pivot,2.f*child.radius,hit) || (pivot-hit.point).Dot(hit.normal)>.001f)continue;
+		for(uint32 a=range.first;a<range.second;++a)
+		{
+			const auto& proximal=output[a];
+			if(std::max(proximal.a.GetLength(),proximal.b.GetLength())>junction)continue;
+			for(uint32 owner:owners[ancestor])
+				for(uint32 b=ranges[owner].first;b<ranges[owner].second;++b)
+				{
+					const auto& connected=output[b];
+					const auto closest=ClosestSegmentPair(pivot,pivot,reference[ancestor]*connected.a,reference[ancestor]*connected.b);
+					if((closest.first-closest.second).GetLength()<=connected.radius+junction)
+						outputExclusions.push_back({std::min(a,b),std::max(a,b)});
+				}
+		}
+	}
+}
 
 // Contacts are solved through local rotations of a hierarchy. Rigidly
 // moving every descendant preserves the authored parent-space offsets and
@@ -79,10 +190,25 @@ class ArticulatedSelfCollision
 	{
 		JointContactMeasure result;
 		if(hits)hits->clear();
+		struct PosedCapsule {Vec3 a,b,minimum,maximum;};
+		std::vector<PosedCapsule> world;world.reserve(m_capsules.size());
+		for(const auto& capsule:m_capsules)
+		{
+			const Vec3 a=pose[capsule.joint]*capsule.a,b=pose[capsule.joint]*capsule.b;
+			world.push_back({a,b,Vec3(std::min(a.x,b.x),std::min(a.y,b.y),std::min(a.z,b.z)),
+				Vec3(std::max(a.x,b.x),std::max(a.y,b.y),std::max(a.z,b.z))});
+		}
 		for(const auto& pair:m_pairs)
 		{
 			const auto& a=m_capsules[pair.a];const auto& b=m_capsules[pair.b];
-			const auto closest=Closest(a,b,pose);
+			const auto& first=world[pair.a];const auto& second=world[pair.b];
+			const float d=pair.minDistance;
+			// A fitted compound contains more primitive pairs. Reject the
+			// non-overlapping axis bounds before the finite segment query.
+			if(first.minimum.x-second.maximum.x>d || second.minimum.x-first.maximum.x>d ||
+				first.minimum.y-second.maximum.y>d || second.minimum.y-first.maximum.y>d ||
+				first.minimum.z-second.maximum.z>d || second.minimum.z-first.maximum.z>d)continue;
+			const auto closest=ClosestSegmentPair(first.a,first.b,second.a,second.b);
 			const Vec3 difference=closest.first-closest.second;
 			const float distance=difference.GetLength();
 			const float depth=pair.minDistance-distance;
@@ -159,6 +285,11 @@ class ArticulatedSelfCollision
 	}
 
 public:
+	JointContactMeasure Evaluate(const std::vector<QuatT>& pose) const
+	{
+		return pose.size()==m_parent.size()?Measure(pose):JointContactMeasure{};
+	}
+
 	bool SetRig(const std::vector<int32>& parents,const std::vector<QuatT>& reference,
 		const std::vector<JointCapsule>& capsules,const std::vector<Edge>& exclusions={})
 	{
@@ -236,7 +367,7 @@ public:
 		std::vector<QuatT> trial(pose.size()),trialPose(pose.size());
 		std::vector<QuatT> bestPose=pose,bestLocal=local;
 		JointContactMeasure current=result.before,best=current;
-		auto gradientFor=[&](const Hit& hit)
+		auto gradientFor=[&](const Hit& hit,bool constrainSupports=true)
 		{
 			std::fill(gradients.begin(),gradients.end(),Vec3(ZERO));
 			for(int32 j=int32(hit.a);j>=0;j=m_parent[j])gradients[j]+=(hit.pointA-pose[j].t).Cross(hit.normal);
@@ -250,7 +381,7 @@ public:
 				// support point. Finite trial poses also check every plane,
 				// including the coupled motion of multiple ancestor joints.
 				bool constrained=false;
-				for(uint32 index:support[j])
+				if(constrainSupports)for(uint32 index:support[j])
 				{
 					const auto& plane=planes[index];
 					const Vec3 point=pose[plane.joint]*plane.point;
@@ -302,6 +433,66 @@ public:
 			{best=current;bestPose=pose;bestLocal=local;}
 			return true;
 		};
+
+		// One positional constraint can be satisfied by opposing rotations of
+		// several ancestors. Projecting each joint independently discards
+		// those directions and can push editable hands away from the goal.
+		// Solve the linearized contact and support inequalities together, then
+		// verify the finite pose with the existing angular and support limits.
+		if(settings.coupledSupports && !planes.empty())
+		{
+			struct Constraint
+			{
+				std::vector<Vec3> gradient;
+				float rhs,diagonal,impulse=0.f;
+			};
+			for(uint32 iteration=0;iteration<settings.iterations && !hits.empty();++iteration)
+			{
+				std::vector<Constraint> constraints;
+				for(const auto& hit:hits)
+				{
+					const float norm=gradientFor(hit,false);
+					if(norm>1.e-10f)constraints.push_back({gradients,hit.depth,norm});
+				}
+				for(const auto& plane:planes)
+				{
+					std::fill(gradients.begin(),gradients.end(),Vec3(ZERO));
+					const Vec3 point=pose[plane.joint]*plane.point;
+					float norm=0.f;
+					for(int32 j=int32(plane.joint);j>=0 && m_parent[j]>=0;j=m_parent[j])
+					{
+						gradients[j]=FeasibleGradient((point-pose[j].t).Cross(plane.normal),input[j].q,
+								local[j].q,pose[m_parent[j]].q,limits[j]);
+						norm+=limits[j].mobility*gradients[j].GetLengthSquared();
+					}
+					if(norm>1.e-10f)constraints.push_back({gradients,plane.offset-point.Dot(plane.normal)+.0001f,norm});
+				}
+				std::fill(corrections.begin(),corrections.end(),Vec3(ZERO));
+				for(unsigned sweep=0;sweep<48;++sweep)
+					for(auto& constraint:constraints)
+					{
+						float displacement=0.f;
+						for(uint32 j:m_order)displacement+=constraint.gradient[j].Dot(corrections[j]);
+						const float impulse=std::max(0.f,constraint.impulse+(constraint.rhs-displacement)/(constraint.diagonal+1.e-7f));
+						const float change=impulse-constraint.impulse;
+						constraint.impulse=impulse;
+						for(uint32 j:m_order)corrections[j]+=constraint.gradient[j]*(limits[j].mobility*change);
+					}
+				float maximum=0.f;
+				for(const auto& correction:corrections)maximum=std::max(maximum,correction.GetLength());
+				if(maximum<1.e-7f)break;
+				const float scale=std::min(1.f,settings.maxStep/maximum);
+				bool accepted=false;
+				for(float step:{1.f,.5f,.25f,.125f,.0625f})
+				{
+					trial=local;
+					for(uint32 j:m_order)applyRotation(j,corrections[j],step*scale);
+					if(acceptTrial()){accepted=true;break;}
+				}
+				if(!accepted)break;
+				Measure(pose,&hits);
+			}
+		}
 		for(uint32 iteration=0;iteration<settings.iterations && !hits.empty();++iteration)
 		{
 			std::fill(corrections.begin(),corrections.end(),Vec3(ZERO));

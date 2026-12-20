@@ -416,7 +416,54 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 		const auto supported=solver.Apply(pose,limits,{},support);
 		CRY_TEST_ASSERT(supported.after.error<supported.before.error);
 		CRY_TEST_ASSERT(pose[2].t.x>=support[0].offset-.00002f);
+		pose=input;
+		JointContactSettings coupled;coupled.coupledSupports=true;
+		const auto coupledResult=solver.Apply(pose,limits,coupled,support);
+		CRY_TEST_ASSERT(coupledResult.after.error<coupledResult.before.error);
+		CRY_TEST_ASSERT(pose[2].t.x>=support[0].offset-.00002f);
 		CRY_TEST_ASSERT(!solver.SetRig({-1,2,1,0,3},bind,capsules));
+	}
+
+	CRY_TEST(ArticulatedSkinJunctionPreservesDistalCollision)
+	{
+		// A narrow rest skin has an articulated limb joined to the torso
+		// through a helper joint. The broad input capsules overfill the
+		// cross-section; fitting should omit only the proximal junction.
+		TriangleSurface skin;
+		const std::vector<Vec3> points={Vec3(-.1f,-.025f,-.08f),Vec3(.45f,-.025f,-.08f),
+			Vec3(.45f,.025f,-.08f),Vec3(-.1f,.025f,-.08f),Vec3(-.1f,-.025f,.08f),
+			Vec3(.45f,-.025f,.08f),Vec3(.45f,.025f,.08f),Vec3(-.1f,.025f,.08f)};
+		const std::vector<Face> faces={{0,2,1},{0,3,2},{4,5,6},{4,6,7},{0,1,5},{0,5,4},
+			{3,7,6},{3,6,2},{0,4,7},{0,7,3},{1,2,6},{1,6,5}};
+		CRY_TEST_ASSERT(skin.SetTopology(uint32(points.size()),faces) && skin.Refit(points));
+		const std::vector<int32> parents={-1,0,1,0};
+		const std::vector<QuatT> bind={QuatT(Quat(IDENTITY),Vec3(ZERO)),
+			QuatT(Quat(IDENTITY),Vec3(.08f,0,0)),QuatT(Quat(IDENTITY),Vec3(.1f,0,0)),
+			QuatT(Quat(IDENTITY),Vec3(.32f,0,.05f))};
+		const std::vector<JointCapsule> source={{0,Vec3(0,0,-.05f),Vec3(0,0,.05f),.09f},
+			{2,Vec3(.02f,0,0),Vec3(.25f,0,0),.055f},{3,Vec3(ZERO),Vec3(.06f,0,0),.025f}};
+		std::vector<JointCapsule> fitted;
+		std::vector<Edge> exclusions;
+		FitJointContactCapsules(skin,parents,bind,source,{},fitted,exclusions);
+		CRY_TEST_ASSERT(fitted.size()>source.size());
+		bool connected=false,distal=false;
+		for(const auto& e:exclusions)
+		{
+			const auto& a=fitted[e[0]];const auto& b=fitted[e[1]];
+			if(a.joint!=2 && b.joint!=2)continue;
+			const auto& limb=a.joint==2?a:b;
+			const auto& other=a.joint==2?b:a;
+			CRY_TEST_CHECK_EQUAL(other.joint,0u);
+			CRY_TEST_ASSERT(std::max(limb.a.GetLength(),limb.b.GetLength())<.125f);
+			connected=true;
+		}
+		for(const auto& c:fitted)if(c.joint==2 && c.b.GetLength()>.18f)distal=true;
+		CRY_TEST_ASSERT(connected && distal);
+		ArticulatedSelfCollision solver;
+		CRY_TEST_ASSERT(solver.SetRig(parents,bind,fitted,exclusions));
+		auto pose=bind;
+		pose[2].q=Quat::CreateRotationZ(gf_PI);
+		CRY_TEST_ASSERT(solver.Evaluate(pose).depth>.005f);
 	}
 
 	CRY_TEST(ArticulatedCompetingJointContacts)

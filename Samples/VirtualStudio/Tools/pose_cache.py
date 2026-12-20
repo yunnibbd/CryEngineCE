@@ -117,6 +117,7 @@ def replace(doc,rate,groups,progress=None,start=None,stop=None):
     if groups and live:
         dynamics=Dynamics()
         previous={}
+        motion_states={}
         with tempfile.TemporaryDirectory(dir=DEST) as tmp:
             for n in live:
                 key=sample.nodes[n]['skeleton']
@@ -136,7 +137,8 @@ def replace(doc,rate,groups,progress=None,start=None,stop=None):
                     p['_modes']=dynamics.values(n,p,cfg,t)
                     info=load_asset(cfg['source'])
                     with (Path(tmp)/n).open('ab')as f:
-                        frame=solve(info['id'],p,config=cfg,previous=previous.get(n),time_step=1./rate)
+                        frame=solve(info['id'],p,config=cfg,previous=previous.get(n),time_step=1./rate,
+                                    motion_state=motion_states.setdefault(n,{}))
                         previous[n]=frame
                         frame.tofile(f)
                         expressions(info,p,cfg).tofile(f)
