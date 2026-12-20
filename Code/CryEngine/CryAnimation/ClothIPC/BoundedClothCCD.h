@@ -24,7 +24,12 @@ class BoundedClothCCD final : public ipc::NarrowPhaseCCD
                const Advance& advance, const Certify& certify) const
     {
         const double gap = std::sqrt(std::max(0., initialSquared)) - minimum;
-        if (gap <= 1e-9 || tmax <= 0.) { toi = 0.; return true; }
+        // A small positive gap can still move apart. Returning a zero step
+        // solely due to an absolute distance threshold locks every vertex in
+        // the coupled solve, including separating directions. Keep a
+        // relative safety margin and let the bounded interval query certify
+        // the motion at the available precision.
+        if (gap <= 0. || tmax <= 0.) { toi = 0.; return true; }
         const double separation = minimum + std::min(1e-8, .1 * gap);
         double estimate = tmax;
         const bool limited = advance(separation, estimate);
@@ -32,7 +37,7 @@ class BoundedClothCCD final : public ipc::NarrowPhaseCCD
         const double prefix = limited ? std::clamp(.99 * estimate, 0., tmax) : tmax;
         if (prefix <= 1e-12) { toi = 0.; return true; }
         double exact = prefix, outputTolerance = 0.;
-        const double tolerance = std::min(1e-6, std::max(1e-10, .25 * gap));
+        const double tolerance = std::min(1e-6, std::max(1e-12, .25 * gap));
         if (certify(separation, prefix, tolerance, exact, outputTolerance))
         {
             toi = std::isfinite(exact) ? std::clamp(conservative_rescaling * exact, 0., prefix) : 0.;

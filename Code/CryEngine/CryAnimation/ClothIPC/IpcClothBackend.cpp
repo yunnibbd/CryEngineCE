@@ -425,6 +425,25 @@ private:
         return error;
     }
 
+    bool commitKinematicTarget(const Points& target)
+    {
+        Points candidate = positions;
+        for (size_t i = 0; i < fixed.size(); ++i)
+            if (fixed[i]) candidate.row(i) = target.row(i);
+        if ((candidate - positions).squaredNorm() == 0.) return true;
+        // A tolerance is suitable for Newton convergence, but the body
+        // rendered by the engine uses the actual animation coordinates.
+        // Certify the remaining prescribed displacement before publishing.
+        if (!admissible(strainRange(candidate)) ||
+            ipc::compute_collision_free_stepsize(collisionMesh, positions, candidate,
+                parameters.minimumDistance, nullptr, continuousContact) < 1.) return false;
+        ipc::NormalCollisions contacts;
+        buildContacts(contacts, candidate);
+        if (!std::isfinite(contactPotential(contacts, collisionMesh, candidate))) return false;
+        positions = std::move(candidate);
+        return true;
+    }
+
     // A spectral strain barrier is activated before the material's hard
     // limit, so the Newton direction is steered away from the boundary.
     // C-IPC uses this type of logarithmic potential directly on the shell's
@@ -633,11 +652,22 @@ private:
     bool solveSubstep(const Points& target, const Points& previousTarget, const Points& inertia,
                       double time, CryClothIPCStats& stats)
     {
+        Points projectedTarget, projectedPrevious;
+        if (parameters.projectAnimationTargets)
+        {
+            projectedTarget = target;
+            projectedPrevious = previousTarget;
+            if (!xpbdPredictor.limitTargetStrain(projectedTarget, fixed, areas, parameters.maxStretch) ||
+                !xpbdPredictor.limitTargetStrain(projectedPrevious, fixed, areas, parameters.maxStretch)) return false;
+        }
+        const Points& goal = parameters.projectAnimationTargets ? projectedTarget : target;
+        const Points& precedingGoal = parameters.projectAnimationTargets ? projectedPrevious : previousTarget;
+        const Points& inertiaGoal = time > 0. ? inertia : goal;
         // The normalized material parameters are referenced to a 60 Hz
         // time step. Implicit Euler increases the mass term as h decreases;
         // static fitting keeps the existing unit attachment/inertia weight.
         const double inertiaWeight = time > 0. ? std::pow((1. / 60.) / time, 2.) : 1.;
-        Substep substep{target, inertia, positions, time, inertiaWeight, {}};
+        Substep substep{goal, inertiaGoal, positions, time, inertiaWeight, {}};
         if (time > 0. && parameters.friction > 0.)
         {
             ipc::NormalCollisions contacts;
@@ -651,7 +681,7 @@ private:
             buildContacts(contacts, positions);
             Vector gradient;
             std::vector<Triplet> strainEntries;
-            const double value = energy(positions, target, inertia, inertiaWeight, &gradient, &strainEntries) +
+            const double value = energy(positions, goal, inertiaGoal, inertiaWeight, &gradient, &strainEntries) +
                 contactPotential(contacts, collisionMesh, positions) + frictionEnergy(substep, positions);
             if (!std::isfinite(value)) return false;
             gradient += contactPotential.gradient(contacts, collisionMesh, positions);
@@ -665,14 +695,14 @@ private:
             for (int i = 0; i < gradient.size(); ++i)
                 if (freeIndex[i] >= 0) maxFreeGradient = std::max(maxFreeGradient, std::abs(gradient[i]));
             const double fixedError = kinematicError(positions, target);
-            if (fixedError <= parameters.tolerance && maxFreeGradient < parameters.tolerance) break;
+            if (fixedError <= parameters.tolerance && maxFreeGradient < parameters.tolerance && commitKinematicTarget(target)) return true;
             if(iteration==0 && fixedError>parameters.tolerance)
             {
                 // The animation itself can provide a useful initial
                 // displacement of both cloth and rigid moving colliders.
                 // Accept it only with the same CCD, strain and energy line
                 // search used by Newton, otherwise use the coupled solve.
-                Points predicted=target-previousTarget;
+                Points predicted=goal-precedingGoal;
                 for(size_t i=0;i<fixed.size();++i)
                 {
                     if(fixed[i])predicted.row(i)=target.row(i)-positions.row(i);
@@ -709,7 +739,7 @@ private:
             // can advance. Relax with its current position as a hard bound.
             if (!lineSearch(direction(target, gradient, hessian, false), gradient, value, substep, stats)) break;
         }
-        return kinematicError(positions, target) <= parameters.tolerance;
+        return kinematicError(positions, target) <= parameters.tolerance && commitKinematicTarget(target);
     }
 };
 

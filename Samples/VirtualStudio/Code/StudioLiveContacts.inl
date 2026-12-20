@@ -3,6 +3,7 @@
 #include <CryAnimation/LayeredClothCollision.h>
 #include <map>
 #include <set>
+#include <tuple>
 #include "ImportedClothIPC.inl"
 
 namespace StudioMesh
@@ -15,6 +16,7 @@ class ImportedSurfaceContacts
     {
         unsigned slot;
         std::vector<Contacts::Face> faces;
+        std::vector<std::array<Vec2,3>> uv;
     };
     struct Layer
     {
@@ -120,6 +122,7 @@ class ImportedSurfaceContacts
         };
         std::vector<Chunk> chunks;
         std::vector<Contacts::Face> faces;
+        std::vector<uint32_t> charts;
         Contacts::TriangleSurface surface;
         Contacts::TriangleSurface fittingSurface;
         std::vector<unsigned> vertices;
@@ -545,6 +548,8 @@ class ImportedSurfaceContacts
             layers.push_back(&layer);
         }
         if(fabric.empty())return;
+        const Points* motionStart=timeStep>0.f && m_previous.size()==positions.size() &&
+            ConsecutiveSurfaceMotion(m_previous,initial)?&m_previous:nullptr;
         const bool joinedSkin=std::any_of(fabric.begin(),fabric.end(),[](const Layer* layer){return layer->sewnToSkin;});
 
         // Refit without advancing history. The sequential pass already
@@ -771,6 +776,15 @@ class ImportedSurfaceContacts
             {
                 std::vector<float> priorDepth,posteriorDepth;
                 const double priorBody=bodyError(positions,&priorDepth);
+                const Points requested=proposal;
+                Contacts::ClothProposalStats guarded;
+                guarded.retained=true;
+                // An exact material surface has a one-to-one physical
+                // binding. Legacy reconstructed support proposals are part
+                // of the existing authored-asset fitting process and retain
+                // that process's whole-surface acceptance rules.
+                if(m_physicalCloth.Stats().exactRenderBinding)
+                    guarded=m_layeredCloth.ConstrainProposal(proposal,positions,1.5f,motionStart,ContactBatches());
                 const Points mapped=proposal;
                 for(float fraction:{1.f,.5f,.25f,.125f})
                 {
@@ -801,7 +815,10 @@ class ImportedSurfaceContacts
                     }
                     refit(positions);
                 }
-                if(!accepted)physicalHint=mapped;
+                if(!accepted || guarded.clippedParticles)physicalHint=requested;
+                if(trace)CryLogAlways("[CryClothSourceGuard] seq=%u retained=%u clipped=%u passes=%u correctionNew=%u unrelated=%u",
+                    seq,unsigned(guarded.retained),guarded.clippedParticles,guarded.passes,
+                    guarded.audit.correctionIntroduced.Total(),guarded.audit.unrelatedCorrection.Total());
             }
             if(trace && m_physicalCloth.Attempted())
             {
@@ -1991,11 +2008,16 @@ class ImportedSurfaceContacts
 
         if(!physicalAdvanced)tryPhysical(false);
 
+        // The authored-asset fitter also handles existing source defects.
+        // Preserve that result as the runtime solver's acceptance baseline.
+        // Its raw-vs-fitted contact differences remain visible in the audit.
+        Points fittedEntry;
+
         // The shared engine solver performs simultaneous local contact
         // correction on the visible triangles, including safe portions of
         // a mapped physical proposal. Pass it the imported layer topology,
         // with the existing compatibility path's acceptance criteria.
-        if(current.total || current.selfTotal)
+        if(current.total || current.selfTotal || motionStart)
         {
             Points beforeLayered=positions;
             const unsigned beforeCross=current.total,beforeSelf=current.selfTotal;
@@ -2018,7 +2040,8 @@ class ImportedSurfaceContacts
             unsigned externalStrain=0,externalIncident=0,externalLayers=0,externalSelf=0,externalBody=0;
             const auto accept=[&](const Points& before,const Points& proposal)
             {
-                if(!m_layeredCloth.PreservesStrain(initial,before,proposal)){++externalStrain;return false;}
+                const float quantileFloor=settings.prioritizeAnimationContacts?1.03f:1.f;
+                if(!m_layeredCloth.PreservesStrain(initial,before,proposal,1.5f,quantileFloor)){++externalStrain;return false;}
                 if(!priorBodyMeasured)
                 {
                     refit(beforeLayered);
@@ -2038,9 +2061,17 @@ class ImportedSurfaceContacts
                 current=std::move(candidate);
                 return true;
             };
-            const auto stats=m_layeredCloth.Apply(positions,initial,vertexMass,settings,ContactBatches(),
+            // Complete the original authored-drape refinement first. Its
+            // result is the reference for the new runtime contact solver,
+            // whose source-aware constraint must not undo existing fitting.
+            const auto legacy=m_layeredCloth.Apply(positions,initial,vertexMass,settings,ContactBatches(),
                 physicalHint.empty()?nullptr:&physicalHint,accept);
-            if(stats.accepted)fittingHistory=std::move(beforeLayered);
+            if(legacy.accepted)fittingHistory=beforeLayered;
+            if(trace)fittedEntry=positions;
+            beforeLayered=positions;
+            priorBodyMeasured=false;
+            settings.prioritizeAnimationContacts=true;
+            const auto stats=m_layeredCloth.Apply(positions,initial,vertexMass,settings,ContactBatches(),nullptr,accept,motionStart);
             refit(positions);
             if(trace)CryLogAlways("[CryLayeredCloth] seq=%u patches=%u/%u mapped=%u rolledBack=%u self=%u->%u layers=%u->%u skin=%u->%u cross=%u->%u renderSelf=%u->%u correctionMM=%.3f strainBlocked=%u bodyBlocked=%u topologyBlocked=%u tunnelBlocked=%u",
                 seq,stats.accepted,stats.patches,stats.mappedAccepted,stats.rolledBack,stats.selfBefore,stats.selfAfter,
@@ -2049,6 +2080,22 @@ class ImportedSurfaceContacts
                 stats.strainBlocked,stats.bodyBlocked,stats.topologyBlocked,stats.tunnelBlocked);
             if(trace && stats.rolledBack)CryLogAlways("[CryLayeredClothGuard] seq=%u strain=%u incident=%u layer=%u self=%u body=%u",
                 seq,externalStrain,externalIncident,externalLayers,externalSelf,externalBody);
+        }
+
+        if(trace)
+        {
+            if(fittedEntry.empty())fittedEntry=positions;
+            const auto rawContacts=m_layeredCloth.Audit(initial,nullptr,motionStart,ContactBatches());
+            const auto fittedContacts=m_layeredCloth.Audit(fittedEntry,&initial,motionStart,ContactBatches());
+            const auto finalContacts=m_layeredCloth.Audit(positions,&fittedEntry,motionStart,ContactBatches());
+            CryLogAlways("[CryClothSourceAudit] seq=%u authored=%u/%u/%u animationNew=%u/%u/%u fittedNew=%u/%u/%u finalNew=%u/%u/%u aggravated=%u->%u swept=%u->%u fitNew=%u fitUnrelated=%u solverNew=%u adjacentSource=%u solverUnrelated=%u",
+                seq,rawContacts.authored.self,rawContacts.authored.layers,rawContacts.authored.body,
+                rawContacts.introduced.self,rawContacts.introduced.layers,rawContacts.introduced.body,
+                fittedContacts.introduced.self,fittedContacts.introduced.layers,fittedContacts.introduced.body,
+                finalContacts.introduced.self,finalContacts.introduced.layers,finalContacts.introduced.body,
+                rawContacts.aggravated.Total(),finalContacts.aggravated.Total(),rawContacts.swept.Total(),finalContacts.swept.Total(),
+                fittedContacts.correctionIntroduced.Total(),fittedContacts.unrelatedCorrection.Total(),
+                finalContacts.correctionIntroduced.Total(),finalContacts.adjacentSource.Total(),finalContacts.unrelatedCorrection.Total());
         }
 
         if(trace)CryLogAlways("[StudioClothQA] seq=%u vertices=%u raw=%u sequential=%u final=%u newClear=%u reversed=%u incident=%u/%u planes=%u/%u contour=%u/%u islands=%u/%u regions=%u/%u postSelf=%u/%u self=%u->%u",
@@ -2093,9 +2140,61 @@ public:
         layer.role=m_roles[slot]>>16;
         Chunk chunk;chunk.slot=slot;
         chunk.faces.reserve(indices.size()/3);
+        chunk.uv.reserve(indices.size()/3);
         for(unsigned k=0;k<indices.size();k+=3)
+        {
             chunk.faces.push_back({corners[indices[k]].index,corners[indices[k+1]].index,corners[indices[k+2]].index});
+            std::array<Vec2,3> uv;
+            for(unsigned i=0;i<3;++i)uv[i]=Vec2(corners[indices[k+i]].u,corners[indices[k+i]].v);
+            chunk.uv.push_back(uv);
+        }
         layer.chunks.push_back(std::move(chunk));
+    }
+
+    static void BuildCharts(Layer& layer,const std::vector<std::array<Vec2,3>>& uv,
+                            const std::vector<uint32_t>& slots,uint32_t& nextChart)
+    {
+        // A renderer may split a material into several draw pages, or
+        // duplicate corners for its vertex format. Use source indices and
+        // UV coordinates to retain the same chart across those boundaries.
+        std::vector<uint32_t> roots(layer.faces.size());std::iota(roots.begin(),roots.end(),0u);
+        const auto find=[&](uint32_t face)
+        {
+            while(roots[face]!=face){roots[face]=roots[roots[face]];face=roots[face];}
+            return face;
+        };
+        std::map<std::tuple<uint32_t,uint32_t,double,double,int>,uint32_t> corners;
+        std::map<Contacts::Edge,uint32_t> edgeFaces;
+        for(uint32_t face=0;face<layer.faces.size();++face)
+        {
+            const auto& t=uv[face];
+            const double area=(double(t[1].x)-t[0].x)*(double(t[2].y)-t[0].y)-(double(t[1].y)-t[0].y)*(double(t[2].x)-t[0].x);
+            const int parity=(area>0.)-(area<0.);
+            uint32_t ids[3];
+            for(unsigned k=0;k<3;++k)
+            {
+                auto entry=corners.emplace(std::make_tuple(slots[face],layer.faces[face][k],
+                    std::round(double(t[k].x)*1.e7),std::round(double(t[k].y)*1.e7),parity),uint32_t(corners.size()));
+                ids[k]=entry.first->second;
+            }
+            for(unsigned k=0;k<3;++k)
+            {
+                const auto a=ids[k],b=ids[(k+1)%3];
+                auto entry=edgeFaces.emplace(Contacts::Edge{min(a,b),max(a,b)},face);
+                if(!entry.second)
+                {
+                    const auto x=find(face),y=find(entry.first->second);
+                    roots[max(x,y)]=min(x,y);
+                }
+            }
+        }
+        std::map<uint32_t,uint32_t> chartIds;
+        for(uint32_t face=0;face<layer.faces.size();++face)
+        {
+            auto entry=chartIds.emplace(find(face),nextChart);
+            if(entry.second)++nextChart;
+            layer.charts.push_back(entry.first->second);
+        }
     }
 
     template<class Vertex>
@@ -2118,18 +2217,29 @@ public:
         if(m_ready && visible==m_visible && colliders.Valid()==m_explicitClothBody)return false;
         m_visible=visible;m_ready=true;m_explicitClothBody=colliders.Valid();
         m_previous.clear();m_fittingPrevious.clear();
+        uint32_t nextChart=1;
         for(auto& kv:m_layers)
         {
             auto& layer=kv.second;
             layer.sewnToSkin=false;
             layer.faces.clear();
+            layer.charts.clear();
+            std::vector<std::array<Vec2,3>> texcoords;
+            std::vector<uint32_t> chartSlots;
             for(const auto& chunk:layer.chunks)
             {
                 // The physical body may have an authored Nodraw region.
                 // Visibility of a garment or hair group is respected.
                 if(layer.role!=1 && !visible[chunk.slot])continue;
                 layer.faces.insert(layer.faces.end(),chunk.faces.begin(),chunk.faces.end());
+                if(layer.role>=2 && layer.role<=4)
+                {
+                    texcoords.insert(texcoords.end(),chunk.uv.begin(),chunk.uv.end());
+                    chartSlots.insert(chartSlots.end(),chunk.faces.size(),chunk.slot);
+                }
             }
+            if(layer.role>=2 && layer.role<=4)BuildCharts(layer,texcoords,chartSlots,nextChart);
+            else layer.charts.assign(layer.faces.size(),0);
             layer.surface.SetTopology(unsigned(rest.size()),layer.faces);
             if(layer.role>=2 && layer.role<=4)layer.fittingSurface.SetTopology(unsigned(rest.size()),layer.faces);
             layer.vertices.clear();
@@ -2166,6 +2276,7 @@ public:
         for(unsigned i=0;i<rest.size();++i)bind[i]=rest[i].p;
         std::vector<Contacts::Face> clothFaces;
         std::vector<uint32_t> clothGroups;
+        std::vector<uint32_t> clothCharts;
         std::vector<uint32> seams(bind.size());std::iota(seams.begin(),seams.end(),0u);
         const auto seamRoot=[&](uint32 v)
         {
@@ -2178,6 +2289,7 @@ public:
             if(layer.role<1 || layer.role>4)continue;
             clothFaces.insert(clothFaces.end(),layer.faces.begin(),layer.faces.end());
             clothGroups.insert(clothGroups.end(),layer.faces.size(),layer.role==1?0u:kv.first);
+            clothCharts.insert(clothCharts.end(),layer.charts.begin(),layer.charts.end());
             for(unsigned i=0;i<layer.vertices.size();++i)
             {
                 const uint32 a=seamRoot(layer.vertices[i]),b=seamRoot(layer.vertices[layer.weld[i]]);
@@ -2186,7 +2298,7 @@ public:
         }
         for(uint32 i=0;i<seams.size();++i)seams[i]=seamRoot(i);
         m_layeredCloth.SetTopology(bind,clothFaces,clothGroups,seams);
-        m_physicalCloth.SetTopology(bind,clothFaces,clothGroups,colliders);
+        m_physicalCloth.SetTopology(bind,clothFaces,clothGroups,clothCharts,colliders);
         return true;
     }
 

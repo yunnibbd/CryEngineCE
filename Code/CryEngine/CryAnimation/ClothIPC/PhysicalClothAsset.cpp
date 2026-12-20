@@ -9,6 +9,7 @@
 
 #include <Eigen/Core>
 #include <Eigen/Geometry>
+#include <Eigen/SVD>
 
 #include <algorithm>
 #include <array>
@@ -42,18 +43,22 @@ struct Part
 {
     uint32_t group = 0;
     Faces sourceFaces;
+    std::vector<uint32_t> sourceFaceIds;
     Points physical;
     Faces faces;
     std::vector<int> sourceVertex;
+    std::vector<uint32_t> physicalSourceFaces;
     int offset = 0;
 };
 
 // Remove only physically degenerate faces and duplicate triangle instances.
 // Every retained face is still checked by IPC during asset initialization.
-void compactSurface(Points& vertices, Faces& faces)
+void compactSurface(Points& vertices, Faces& faces, std::vector<int>* sourceVertices = nullptr,
+                    std::vector<uint32_t>* sourceFaces = nullptr)
 {
     std::set<Face> seen;
     std::vector<Face> valid;
+    std::vector<uint32_t> keptFaces;
     std::vector<int> ids(vertices.rows(), -1);
     for (int i = 0; i < faces.rows(); ++i)
     {
@@ -63,9 +68,14 @@ void compactSurface(Points& vertices, Faces& faces)
         if (a.cross(b).squaredNorm() <= 1e-24) continue;
         Face key = face;
         std::sort(key.begin(), key.end());
-        if (seen.insert(key).second) valid.push_back(face);
+        if (seen.insert(key).second)
+        {
+            valid.push_back(face);
+            if (sourceFaces) keptFaces.push_back((*sourceFaces)[i]);
+        }
     }
     Points compact(vertices.rows(), 3);
+    std::vector<int> keptVertices;
     int next = 0;
     faces.resize(valid.size(), 3);
     for (int i = 0; i < static_cast<int>(valid.size()); ++i)
@@ -76,11 +86,14 @@ void compactSurface(Points& vertices, Faces& faces)
             {
                 ids[v] = next;
                 compact.row(next++) = vertices.row(v);
+                if (sourceVertices) keptVertices.push_back((*sourceVertices)[v]);
             }
             faces(i, k) = ids[v];
         }
     compact.conservativeResize(next, 3);
     vertices = std::move(compact);
+    if (sourceVertices) *sourceVertices = std::move(keptVertices);
+    if (sourceFaces) *sourceFaces = std::move(keptFaces);
 }
 
 // Articulated collider vertices are already an authored physical topology.
@@ -102,6 +115,7 @@ void copyRigidSource(const Points& source, Part& part)
     }
     part.physical.resize(part.sourceVertex.size(),3);
     for(int i=0;i<part.physical.rows();++i)part.physical.row(i)=source.row(part.sourceVertex[i]);
+    part.physicalSourceFaces = part.sourceFaceIds;
 }
 
 // Authoring meshes that already form an admissible surface can retain their
@@ -113,6 +127,7 @@ void weldSource(const Points& source, Part& part)
     std::map<Cell, int> cells;
     std::vector<int> mapping(source.rows(), -1);
     std::vector<Eigen::Vector3d> vertices;
+    part.sourceVertex.clear();
     part.faces.resize(part.sourceFaces.rows(), 3);
     for (int i = 0; i < part.sourceFaces.rows(); ++i)
         for (int k = 0; k < 3; ++k)
@@ -123,14 +138,19 @@ void weldSource(const Points& source, Part& part)
                 const Eigen::Vector3d p = source.row(v);
                 Cell cell = {int64_t(std::llround(p.x() * 1e6)), int64_t(std::llround(p.y() * 1e6)), int64_t(std::llround(p.z() * 1e6))};
                 const auto entry = cells.emplace(cell, static_cast<int>(vertices.size()));
-                if (entry.second) vertices.push_back(p);
+                if (entry.second)
+                {
+                    vertices.push_back(p);
+                    part.sourceVertex.push_back(v);
+                }
                 mapping[v] = entry.first->second;
             }
             part.faces(i, k) = mapping[v];
         }
     part.physical.resize(vertices.size(), 3);
     for (int i = 0; i < static_cast<int>(vertices.size()); ++i) part.physical.row(i) = vertices[i];
-    compactSurface(part.physical, part.faces);
+    part.physicalSourceFaces = part.sourceFaceIds;
+    compactSurface(part.physical, part.faces, &part.sourceVertex, &part.physicalSourceFaces);
 }
 
 struct CombinedMesh
@@ -138,6 +158,8 @@ struct CombinedMesh
     std::vector<float> vertices;
     std::vector<uint32_t> triangles;
     std::vector<uint32_t> labels;
+    std::vector<float> animationWeights;
+    std::vector<uint8_t> pins;
     uint32_t dynamicCount = 0;
 
     CryClothIPCMesh view() const
@@ -148,6 +170,8 @@ struct CombinedMesh
         desc.triangleCount = static_cast<uint32_t>(triangles.size() / 3);
         desc.bind = vertices.data();
         desc.triangles = triangles.data();
+        desc.animationWeight = animationWeights.empty() ? nullptr : animationWeights.data();
+        desc.pinned = pins.empty() ? nullptr : pins.data();
         return desc;
     }
 };
@@ -351,6 +375,8 @@ void reconstruct(const Points& source, std::vector<Part>& parts, double spacing,
         for (int i = 0; i < tetrahedra.rows(); ++i) for (int k = 0; k < 4; ++k) tetrahedra(i, k) = tets[i][k];
         Eigen::VectorXi birth;
         auto& part = parts[role];
+        part.sourceVertex.clear();
+        part.physicalSourceFaces.clear();
         igl::marching_tets(grid, tetrahedra, field, 0., part.physical, part.faces, birth);
         compactSurface(part.physical, part.faces);
         if (!part.faces.rows()) throw std::invalid_argument("Empty physical garment surface");
@@ -401,6 +427,8 @@ void simplify(std::vector<Part>& parts, uint32_t budget, CryClothIPCAssetStats& 
         }
         if (selected.empty()) return;
         part.physical = simplified;
+        part.sourceVertex.clear();
+        part.physicalSourceFaces.clear();
         part.faces.resize(selected.size(), 3);
         for (int i = 0; i < part.faces.rows(); ++i) for (int k = 0; k < 3; ++k) part.faces(i, k) = selected[i][k];
         compactSurface(part.physical, part.faces);
@@ -418,6 +446,7 @@ struct Mapping
     Eigen::Vector3d bary = Eigen::Vector3d::Zero();
     Eigen::Vector3d offset = Eigen::Vector3d::Zero();
     Eigen::Matrix3d restFrame = Eigen::Matrix3d::Identity();
+    Eigen::Matrix2d restInverse = Eigen::Matrix2d::Zero();
     double weight = 1.;
 
     static Eigen::Matrix3d frame(const Points& points, const Face& face, const Eigen::Matrix3d& fallback)
@@ -444,6 +473,10 @@ struct Mapping
             const double s = (vv * delta.dot(u) - uv * delta.dot(v)) / determinant;
             const double t = (uu * delta.dot(v) - uv * delta.dot(u)) / determinant;
             result.bary = Eigen::Vector3d(1. - s - t, s, t).cwiseMax(0.);
+            Eigen::Matrix2d basis;
+            basis.col(0) = result.restFrame.leftCols<2>().transpose() * u;
+            basis.col(1) = result.restFrame.leftCols<2>().transpose() * v;
+            result.restInverse = basis.inverse();
         }
         else result.bary << 1., 0., 0.;
         result.bary /= result.bary.sum();
@@ -460,7 +493,20 @@ struct Mapping
 
     Eigen::Vector3d evaluate(const Points& points) const
     {
-        return anchor(points) + frame(points, face, restFrame) * offset;
+        const Eigen::Vector3d point = anchor(points);
+        if (offset.squaredNorm() <= 1.e-24) return point;
+        if (restInverse.isZero()) return point + frame(points, face, restFrame) * offset;
+        Eigen::Matrix<double, 3, 2> edges;
+        edges.col(0) = points.row(face[1]) - points.row(face[0]);
+        edges.col(1) = points.row(face[2]) - points.row(face[0]);
+        const Eigen::Matrix<double, 3, 2> deformation = edges * restInverse;
+        const Eigen::JacobiSVD<Eigen::Matrix<double, 3, 2>> svd(deformation, Eigen::ComputeFullU | Eigen::ComputeFullV);
+        if (svd.singularValues().minCoeff() < 1.e-5)
+            return point + frame(points, face, restFrame) * offset;
+        // A rigid local offset follows the polar rotation of the triangle,
+        // not whichever source edge happens to have been its first edge.
+        const Eigen::Matrix<double, 3, 2> rotation = svd.matrixU().leftCols<2>() * svd.matrixV().transpose();
+        return point + rotation * offset.head<2>() + rotation.col(0).cross(rotation.col(1)) * offset.z();
     }
 };
 
@@ -490,7 +536,17 @@ public:
         }
         if (mesh.pinnedRenderVertices)
             sourcePinned.assign(mesh.pinnedRenderVertices, mesh.pinnedRenderVertices + mesh.vertexCount);
-        std::map<uint32_t, std::vector<Face>> groups;
+        if (mesh.animationWeight)
+        {
+            sourceAnimationWeight.assign(mesh.animationWeight, mesh.animationWeight + mesh.vertexCount);
+            for (float weight : sourceAnimationWeight)
+                if (!std::isfinite(weight) || weight < 0.f || weight > 1.f)
+                    throw std::invalid_argument("Invalid source cloth attachment weight");
+        }
+        if (mesh.simulationPinned)
+            sourceSimulationPins.assign(mesh.simulationPinned, mesh.simulationPinned + mesh.vertexCount);
+        std::map<uint32_t, std::vector<std::pair<Face, uint32_t>>> groups;
+        sourceCharts.resize(mesh.triangleCount);
         for (unsigned i = 0; i < mesh.triangleCount; ++i)
         {
             Face face;
@@ -501,13 +557,17 @@ public:
             }
             const Eigen::Vector3d a = source.row(face[1]) - source.row(face[0]);
             const Eigen::Vector3d b = source.row(face[2]) - source.row(face[0]);
-            if (a.cross(b).squaredNorm() > 1e-24) groups[mesh.triangleGroups[i]].push_back(face);
+            sourceCharts[i] = mesh.triangleCharts ? mesh.triangleCharts[i] : mesh.triangleGroups[i];
+            if (a.cross(b).squaredNorm() > 1e-24) groups[mesh.triangleGroups[i]].emplace_back(face, i);
         }
         for (auto& group : groups)
         {
             Part part; part.group = group.first; part.sourceFaces.resize(group.second.size(), 3);
-            for (int i = 0; i < part.sourceFaces.rows(); ++i) for (int k = 0; k < 3; ++k)
-                part.sourceFaces(i, k) = group.second[i][k];
+            for (int i = 0; i < part.sourceFaces.rows(); ++i)
+            {
+                for (int k = 0; k < 3; ++k) part.sourceFaces(i, k) = group.second[i].first[k];
+                part.sourceFaceIds.push_back(group.second[i].second);
+            }
             parts.push_back(std::move(part));
         }
         std::stable_sort(parts.begin(), parts.end(), [](const Part& a, const Part& b)
@@ -586,6 +646,8 @@ public:
             return;
         }
         buildMappings();
+        transferAttachments();
+        physical = combined.view();
         std::unique_ptr<void, decltype(&CryClothIPCDestroy)> created(nullptr, CryClothIPCDestroy);
         // A clean authored asset may already have a valid drape at the
         // current pose. Keep its material reference from bind and test the
@@ -616,6 +678,9 @@ public:
         {
             if (physicalPositions.empty()) physicalPositions = combined.vertices;
             physicalTarget = physicalPositions;
+            committedPositions = physicalPositions;
+            renderInfo.motionStatus = CryClothIPC_Ok;
+            renderInfo.revision = 1;
             solver = created.release();
         }
     }
@@ -635,15 +700,26 @@ public:
 #endif
         physicalPositions = combined.vertices;
         physicalTarget = physicalPositions;
+        committedPositions = physicalPositions;
+        renderInfo.motionStatus = CryClothIPC_Ok;
+        ++renderInfo.revision;
         return CryClothIPC_Ok;
     }
 
     uint32_t step(const float* input, float dt, float* output, bool fast = false,
                   const CryClothIPCCapsule* currentCapsules = nullptr, uint32_t capsuleCount = 0)
     {
-        if (!solver || !input || !output) return CryClothIPC_InvalidMesh;
+        if (!solver || !input || !output)
+        {
+            renderInfo.motionStatus = CryClothIPC_InvalidMesh;
+            return CryClothIPC_InvalidMesh;
+        }
         const Points animated = readPoints(input, source.rows());
-        if (!animated.allFinite()) return CryClothIPC_InvalidMesh;
+        if (!animated.allFinite())
+        {
+            renderInfo.motionStatus = CryClothIPC_InvalidMesh;
+            return CryClothIPC_InvalidMesh;
+        }
         Points target(simulationToSource.size(), 3);
         for (int i = 0; i < target.rows(); ++i) target.row(i) = simulationToSource[i].evaluate(animated);
         std::vector<float> targetFloats(target.size()), solvedFloats(target.size());
@@ -693,7 +769,14 @@ public:
             // A previously audited NvCloth candidate must not replace it.
             if (status != CryClothIPC_InvalidMesh && status != CryClothIPC_NumericalFailure)
                 physicalPositions = solvedFloats;
+            renderInfo.motionStatus = status;
+            if (status == CryClothIPC_Ok)
+            {
+                committedPositions = solvedFloats;
+                ++renderInfo.revision;
+            }
         }
+        if (fast) renderInfo.motionStatus = CryClothIPC_BackendUnavailable;
         if (status != CryClothIPC_Ok)
         {
             writePoints(animated, output);
@@ -701,6 +784,22 @@ public:
         }
         const Points solved = readPoints(solvedFloats.data(), target.rows());
         Points corrected = animated;
+        if (assetStats.exactRenderBinding)
+        {
+            // The simulation and render triangles are the same material
+            // surface after welding UV copies. Publishing a scaled delta
+            // would destroy that correspondence and can recreate contacts
+            // already removed by the physical solver.
+            for (int i = 0; i < corrected.rows(); ++i)
+            {
+                const auto& mapping = sourceToSimulation[i];
+                if (mapping.face[0] >= 0) corrected.row(i) = mapping.anchor(solved).transpose();
+            }
+            assetStats.renderDisplacementScale = 1.f;
+            physicalPositions = std::move(solvedFloats);
+            writePoints(corrected, output);
+            return CryClothIPC_Ok;
+        }
         for (int i = 0; i < corrected.rows(); ++i)
         {
             const auto& mapping = sourceToSimulation[i];
@@ -744,23 +843,180 @@ public:
         if (animated) std::copy(physicalTarget.begin(), physicalTarget.end(), animated);
     }
 
+    uint32_t copyRenderSurface(CryClothIPCRenderSurfaceInfo& info, CryClothIPCRenderFace* faces,
+                               uint32_t faceCapacity, float* positions, uint32_t vertexCapacity)
+    {
+        if (renderFaces.empty()) buildRenderSurface();
+        info = renderInfo;
+        if ((faces && faceCapacity < info.faces) || (positions && vertexCapacity < info.vertices))
+            return CryClothIPC_InvalidMesh;
+        if (faces) std::copy(renderFaces.begin(), renderFaces.end(), faces);
+        if (positions) std::copy_n(committedPositions.data(), size_t(info.vertices) * 3, positions);
+        return CryClothIPC_Ok;
+    }
+
     CryClothIPCAssetStats assetStats;
     void* solver = nullptr;
+
+    void setMotionStatus(uint32_t status) { renderInfo.motionStatus = status; }
 
 private:
     CryClothIPCParameters parameters;
     Points source;
     std::vector<Part> parts;
+    std::vector<uint32_t> sourceCharts;
     std::vector<CryClothIPCCapsule> capsules;
     std::vector<uint8_t> sourcePinned;
+    std::vector<float> sourceAnimationWeight;
+    std::vector<uint8_t> sourceSimulationPins;
     std::vector<std::array<int,2>> renderEdges;
     CombinedMesh combined;
     std::vector<float> physicalPositions, physicalTarget;
+    std::vector<float> committedPositions;
+    CryClothIPCRenderSurfaceInfo renderInfo;
+    std::vector<CryClothIPCRenderFace> renderFaces;
     std::vector<Mapping> simulationToSource, sourceToSimulation;
 #if defined(CRY_CLOTH_WITH_NVCLOTH)
     std::unique_ptr<NvClothRealtime> realtime;
     std::vector<float> exactPositions;
 #endif
+
+    void transferAttachments()
+    {
+        if (!sourceAnimationWeight.empty()) combined.animationWeights.resize(combined.dynamicCount);
+        if (!sourceSimulationPins.empty()) combined.pins.resize(combined.dynamicCount);
+        if (combined.animationWeights.empty() && combined.pins.empty()) return;
+        for (uint32_t i = 0; i < combined.dynamicCount; ++i)
+        {
+            const auto& mapping = simulationToSource[i];
+            if (mapping.face[0] < 0) throw std::invalid_argument("Unbound physical cloth attachment");
+            double weight = 0.;
+            bool pinned = !sourceSimulationPins.empty();
+            for (int k = 0; k < 3; ++k)
+            {
+                const int v = mapping.face[k];
+                if (!sourceAnimationWeight.empty()) weight += mapping.bary[k] * sourceAnimationWeight[v];
+                if (mapping.bary[k] > 1.e-6 && !sourceSimulationPins.empty() && !sourceSimulationPins[v]) pinned = false;
+            }
+            if (!combined.animationWeights.empty()) combined.animationWeights[i] = static_cast<float>(weight);
+            if (!combined.pins.empty()) combined.pins[i] = pinned;
+        }
+        // When an authored UV seam welds to one exact physical particle,
+        // all of its source copies participate in the attachment decision.
+        for (size_t v = 0; v < sourceToSimulation.size(); ++v)
+        {
+            const auto& mapping = sourceToSimulation[v];
+            const int id = mapping.face[0];
+            if (id < 0 || id >= static_cast<int>(combined.dynamicCount) ||
+                mapping.face[1] != id || mapping.face[2] != id) continue;
+            if (!combined.animationWeights.empty()) combined.animationWeights[id] = std::max(combined.animationWeights[id], sourceAnimationWeight[v]);
+            if (!combined.pins.empty()) combined.pins[id] |= sourceSimulationPins[v] != 0;
+        }
+    }
+
+    void buildRenderSurface()
+    {
+        std::vector<CryClothIPCRenderFace> result;
+        std::vector<float> distances;
+        std::set<std::pair<uint32_t, uint32_t>> sourceChartSet, representedChartSet;
+        for (const auto& part : parts)
+        {
+            if (!part.group) continue;
+            for (uint32_t face : part.sourceFaceIds) sourceChartSet.emplace(part.group, sourceCharts[face]);
+            const size_t begin = result.size();
+            result.resize(begin + part.faces.rows());
+            for (int i = 0; i < part.faces.rows(); ++i)
+            {
+                auto& face = result[begin + i];
+                face.group = part.group;
+                for (int k = 0; k < 3; ++k) face.physicalVertices[k] = part.offset + part.faces(i, k);
+            }
+            if (!part.physicalSourceFaces.empty())
+            {
+                // Welding only changes vertex identities. The original face
+                // winding and exact corner attributes can be retained.
+                for (int i = 0; i < part.faces.rows(); ++i)
+                {
+                    auto& face = result[begin + i];
+                    face.chart = sourceCharts[part.physicalSourceFaces[i]];
+                    representedChartSet.emplace(part.group, face.chart);
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        face.sourceFaces[k] = part.physicalSourceFaces[i];
+                        face.sourceBarycentric[k][k] = 1.f;
+                        distances.push_back(0.f);
+                    }
+                }
+                continue;
+            }
+            Points centers(part.faces.rows(), 3);
+            for (int i = 0; i < centers.rows(); ++i)
+                centers.row(i) = (part.physical.row(part.faces(i, 0)) + part.physical.row(part.faces(i, 1)) +
+                                  part.physical.row(part.faces(i, 2))) / 3.;
+            Eigen::VectorXd squared;
+            Eigen::VectorXi nearest;
+            Points closest;
+            igl::point_mesh_squared_distance(centers, source, part.sourceFaces, squared, nearest, closest);
+            std::map<uint32_t, std::vector<int>> chartSource, chartOutput;
+            for (int i = 0; i < part.sourceFaces.rows(); ++i)
+                chartSource[sourceCharts[part.sourceFaceIds[i]]].push_back(i);
+            for (int i = 0; i < centers.rows(); ++i)
+            {
+                const uint32_t chart = sourceCharts[part.sourceFaceIds[nearest[i]]];
+                result[begin + i].chart = chart;
+                chartOutput[chart].push_back(i);
+                representedChartSet.emplace(part.group, chart);
+            }
+            // Query corners in their assigned source chart, rather than
+            // independently choosing a material across a seam. Corners on
+            // the same physical vertex and chart use the same source point.
+            for (const auto& chart : chartOutput)
+            {
+                const auto& sourceRows = chartSource.at(chart.first);
+                Faces chartFaces(sourceRows.size(), 3);
+                for (int i = 0; i < chartFaces.rows(); ++i) chartFaces.row(i) = part.sourceFaces.row(sourceRows[i]);
+                std::vector<int> vertices;
+                for (int face : chart.second) for (int k = 0; k < 3; ++k) vertices.push_back(part.faces(face, k));
+                std::sort(vertices.begin(), vertices.end());
+                vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
+                Points queries(vertices.size(), 3);
+                for (int i = 0; i < queries.rows(); ++i) queries.row(i) = part.physical.row(vertices[i]);
+                igl::point_mesh_squared_distance(queries, source, chartFaces, squared, nearest, closest);
+                std::vector<Mapping> bindings(vertices.size());
+                std::vector<uint32_t> faceIds(vertices.size());
+                for (int i = 0; i < queries.rows(); ++i)
+                {
+                    const int j = nearest[i];
+                    bindings[i] = Mapping::make(source, {chartFaces(j, 0), chartFaces(j, 1), chartFaces(j, 2)},
+                                                 closest.row(i), queries.row(i));
+                    faceIds[i] = part.sourceFaceIds[sourceRows[j]];
+                    distances.push_back(static_cast<float>(std::sqrt(squared[i])));
+                }
+                for (int i : chart.second)
+                {
+                    auto& face = result[begin + i];
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const auto j = std::lower_bound(vertices.begin(), vertices.end(), part.faces(i, k)) - vertices.begin();
+                        face.sourceFaces[k] = faceIds[j];
+                        for (int b = 0; b < 3; ++b) face.sourceBarycentric[k][b] = static_cast<float>(bindings[j].bary[b]);
+                    }
+                }
+            }
+        }
+        renderInfo.vertices = combined.dynamicCount;
+        renderInfo.faces = static_cast<uint32_t>(result.size());
+        renderInfo.sourceCharts = static_cast<uint32_t>(sourceChartSet.size());
+        renderInfo.representedCharts = static_cast<uint32_t>(representedChartSet.size());
+        if (!distances.empty())
+        {
+            renderInfo.maxSourceDistance = *std::max_element(distances.begin(), distances.end());
+            const size_t index = (distances.size() - 1) * 95 / 100;
+            std::nth_element(distances.begin(), distances.begin() + index, distances.end());
+            renderInfo.sourceDistanceP95 = distances[index];
+        }
+        renderFaces = std::move(result);
+    }
 
     void buildMappings()
     {
@@ -785,6 +1041,9 @@ private:
         std::vector<float> bindingDistances;
         for (auto& part : parts)
         {
+            Eigen::VectorXd squared;
+            Eigen::VectorXi nearest;
+            Points closest;
             if (!part.sourceVertex.empty())
             {
                 for (size_t i = 0; i < part.sourceVertex.size(); ++i)
@@ -793,23 +1052,42 @@ private:
                     const int v=part.sourceVertex[i];
                     mapping.face={v,v,v};mapping.bary=Eigen::Vector3d(1.,0.,0.);
                 }
-                continue;
             }
-            Eigen::VectorXd squared;
-            Eigen::VectorXi nearest;
-            Points closest;
-            igl::point_mesh_squared_distance(part.physical, source, part.sourceFaces, squared, nearest, closest);
-            for (int i = 0; i < part.physical.rows(); ++i)
+            else
             {
-                const int f = nearest[i];
-                simulationToSource[part.offset + i] = Mapping::make(source,
-                    {part.sourceFaces(f, 0), part.sourceFaces(f, 1), part.sourceFaces(f, 2)}, closest.row(i), part.physical.row(i));
-                assetStats.maxAnimationBindingDistance = std::max(assetStats.maxAnimationBindingDistance, static_cast<float>(std::sqrt(squared[i])));
+                igl::point_mesh_squared_distance(part.physical, source, part.sourceFaces, squared, nearest, closest);
+                for (int i = 0; i < part.physical.rows(); ++i)
+                {
+                    const int f = nearest[i];
+                    simulationToSource[part.offset + i] = Mapping::make(source,
+                        {part.sourceFaces(f, 0), part.sourceFaces(f, 1), part.sourceFaces(f, 2)}, closest.row(i), part.physical.row(i));
+                    assetStats.maxAnimationBindingDistance = std::max(assetStats.maxAnimationBindingDistance, static_cast<float>(std::sqrt(squared[i])));
+                }
             }
             if (!part.group) continue;
+            if (!part.physicalSourceFaces.empty())
+            {
+                for (int i = 0; i < part.faces.rows(); ++i)
+                {
+                    const auto original = std::lower_bound(part.sourceFaceIds.begin(), part.sourceFaceIds.end(), part.physicalSourceFaces[i]);
+                    const int row = static_cast<int>(original - part.sourceFaceIds.begin());
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        const int v = part.sourceFaces(row, k);
+                        if (pinned[v] || sourceToSimulation[v].face[0] >= 0) continue;
+                        const int physicalIndex = part.offset + part.faces(i, k);
+                        auto& mapping = sourceToSimulation[v];
+                        mapping.face = {physicalIndex, physicalIndex, physicalIndex};
+                        mapping.bary = Eigen::Vector3d(1., 0., 0.);
+                        ++assetStats.boundRenderVertices;
+                        bindingDistances.push_back(0.f);
+                    }
+                }
+            }
             std::vector<int> vertices;
             for (int i = 0; i < part.sourceFaces.rows(); ++i) for (int k = 0; k < 3; ++k)
-                if (!pinned[part.sourceFaces(i, k)]) vertices.push_back(part.sourceFaces(i, k));
+                if (!pinned[part.sourceFaces(i, k)] && sourceToSimulation[part.sourceFaces(i, k)].face[0] < 0)
+                    vertices.push_back(part.sourceFaces(i, k));
             std::sort(vertices.begin(), vertices.end());
             vertices.erase(std::unique(vertices.begin(), vertices.end()), vertices.end());
             if (vertices.empty()) continue;
@@ -847,6 +1125,17 @@ private:
             std::nth_element(bindingDistances.begin(),bindingDistances.begin()+index,bindingDistances.end());
             assetStats.renderBindingP95=bindingDistances[index];
         }
+        assetStats.exactRenderBinding = !assetStats.reconstructed;
+        for (const auto& part : parts) if (part.group)
+        {
+            if (part.physicalSourceFaces.size() != size_t(part.sourceFaces.rows())) assetStats.exactRenderBinding = 0;
+            for (int i = 0; i < part.sourceFaces.rows(); ++i) for (int k = 0; k < 3; ++k)
+            {
+                const auto& mapping = sourceToSimulation[part.sourceFaces(i, k)];
+                if (mapping.face[0] < 0 || mapping.face[0] != mapping.face[1] || mapping.face[0] != mapping.face[2])
+                    assetStats.exactRenderBinding = 0;
+            }
+        }
     }
 };
 }
@@ -874,8 +1163,12 @@ extern "C" void CryClothIPCActorDestroy(void* actor) { delete static_cast<Actor*
 extern "C" uint32_t CryClothIPCActorReset(void* handle)
 {
     if (!handle) return CryClothIPC_InvalidMesh;
-    try { return static_cast<Actor*>(handle)->reset(); }
-    catch (...) { return CryClothIPC_NumericalFailure; }
+    auto& actor = *static_cast<Actor*>(handle);
+    uint32_t status = CryClothIPC_NumericalFailure;
+    try { status = actor.reset(); }
+    catch (...) {}
+    actor.setMotionStatus(status);
+    return status;
 }
 
 extern "C" uint32_t CryClothIPCActorStep(void* handle, const float* animated, float dt,
@@ -886,6 +1179,7 @@ extern "C" uint32_t CryClothIPCActorStep(void* handle, const float* animated, fl
     uint32_t status = CryClothIPC_NumericalFailure;
     try { status = actor.step(animated, dt, renderPositions); }
     catch (...) {}
+    actor.setMotionStatus(status);
     actor.assetStats.solver.status = status;
     if (stats) *stats = actor.assetStats;
     return status;
@@ -899,6 +1193,14 @@ extern "C" uint32_t CryClothIPCActorCopyPhysicalMesh(void* handle, float* bind, 
     return CryClothIPC_Ok;
 }
 
+extern "C" uint32_t CryClothIPCActorCopyRenderSurface(void* handle, CryClothIPCRenderSurfaceInfo* info,
+    CryClothIPCRenderFace* faces, uint32_t faceCapacity, float* positions, uint32_t vertexCapacity)
+{
+    if (!handle || !info) return CryClothIPC_InvalidMesh;
+    try { return static_cast<Actor*>(handle)->copyRenderSurface(*info, faces, faceCapacity, positions, vertexCapacity); }
+    catch (...) { return CryClothIPC_NumericalFailure; }
+}
+
 extern "C" uint32_t CryClothIPCActorStepRealtime(void* handle, const float* animated,
                                                   const CryClothIPCCapsule* capsules, uint32_t capsuleCount,
                                                   float dt, float* renderPositions, CryClothIPCAssetStats* stats)
@@ -908,6 +1210,7 @@ extern "C" uint32_t CryClothIPCActorStepRealtime(void* handle, const float* anim
     uint32_t status = CryClothIPC_NumericalFailure;
     try { status = actor.step(animated, dt, renderPositions, true, capsules, capsuleCount); }
     catch (...) {}
+    actor.setMotionStatus(status == CryClothIPC_Ok ? CryClothIPC_BackendUnavailable : status);
     actor.assetStats.solver.status = status;
     if (stats) *stats = actor.assetStats;
     return status;

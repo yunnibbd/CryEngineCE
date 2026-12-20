@@ -20,7 +20,8 @@ class ActorMesh(c.Structure):
     _fields_ = [('vertex_count', c.c_uint32), ('triangle_count', c.c_uint32),
                 ('bind', FloatPtr), ('initial', FloatPtr), ('triangles', IntPtr), ('triangle_groups', IntPtr),
                 ('spacing', c.c_float), ('face_budget', c.c_uint32), ('capsules', c.POINTER(Capsule)),
-                ('capsule_count', c.c_uint32), ('pinned_render_vertices', BytePtr)]
+                ('capsule_count', c.c_uint32), ('pinned_render_vertices', BytePtr),
+                ('triangle_charts', IntPtr), ('animation_weight', FloatPtr), ('simulation_pinned', BytePtr)]
 
 
 class AssetStats(c.Structure):
@@ -28,7 +29,62 @@ class AssetStats(c.Structure):
         'source_vertices', 'physical_vertices', 'physical_faces', 'physical_dynamic_vertices',
         'garment_groups', 'reconstructed', 'initialized_from_pose', 'decimated_faces', 'decimation_status', 'reconstruction_passes',
         'explicit_body','bound_render_vertices','unbound_render_vertices')] + [(name, c.c_float) for name in (
-        'spacing', 'max_render_binding_distance', 'max_animation_binding_distance','render_binding_p95','render_displacement_scale')]
+        'spacing', 'max_render_binding_distance', 'max_animation_binding_distance','render_binding_p95','render_displacement_scale')] + [('exact_render_binding',c.c_uint32)]
+
+
+class RenderFace(c.Structure):
+    _fields_ = [('group', c.c_uint32), ('chart', c.c_uint32), ('physical_vertices', c.c_uint32*3),
+                ('source_faces', c.c_uint32*3), ('source_barycentric', (c.c_float*3)*3)]
+
+
+class RenderSurfaceInfo(c.Structure):
+    _fields_ = [(name, c.c_uint32) for name in ('vertices', 'faces', 'source_charts', 'represented_charts', 'motion_status')] + [
+        ('revision', c.c_uint64), ('max_source_distance', c.c_float), ('source_distance_p95', c.c_float)]
+
+
+def prepared_surface(dll, actor, source_faces, groups, charts):
+    info = RenderSurfaceInfo()
+    assert dll.CryClothIPCActorCopyRenderSurface(actor, c.byref(info), None, 0, None, 0)==0
+    assert info.vertices and info.faces
+    faces = (RenderFace*info.faces)()
+    points = np.empty((info.vertices,3), dtype=np.float32)
+    assert dll.CryClothIPCActorCopyRenderSurface(actor, c.byref(info), faces, len(faces)-1, None, 0)==1
+    assert dll.CryClothIPCActorCopyRenderSurface(actor, c.byref(info), faces, len(faces), points.ctypes.data_as(FloatPtr), len(points))==0
+    # The ABI packs the per-corner weights separately from the source face
+    # indices. Actual physical triangles share indices across UV islands.
+    packed=np.frombuffer(faces,dtype=np.dtype([('group','<u4'),('chart','<u4'),('physical','<u4',(3,)),
+                                             ('source','<u4',(3,)),('bary','<f4',(3,3))]))
+    assert packed['physical'].max()<len(points) and packed['source'].max()<len(source_faces)
+    assert np.isfinite(points).all() and np.isfinite(packed['bary']).all()
+    np.testing.assert_array_equal(groups[packed['source']],np.repeat(packed['group'][:,None],3,axis=1))
+    np.testing.assert_array_equal(charts[packed['source']],np.repeat(packed['chart'][:,None],3,axis=1))
+    np.testing.assert_allclose(packed['bary'].sum(axis=2),1.,atol=2.e-6)
+    assert packed['bary'].min()>=0. and packed['bary'].max()<=1.
+    assert len(np.unique(np.c_[packed['group'],packed['chart']],axis=0))==info.represented_charts
+    return {key:getattr(info,key) for key,_ in RenderSurfaceInfo._fields_}, packed.copy(), points
+
+
+def mesh_uv_charts(faces, uv, first):
+    # Identify chart islands using complete source edges, not only material
+    # names or geometric position. The source UV samples are per corner.
+    roots = np.arange(len(faces), dtype=np.int32)
+    def root(i):
+        while roots[i]!=i:
+            roots[i]=roots[roots[i]];i=roots[i]
+        return int(i)
+    uv=np.rint(uv.astype(np.float64)*1e7).astype(np.int64)
+    parity=np.sign((uv[:,1,0]-uv[:,0,0])*(uv[:,2,1]-uv[:,0,1])-
+                   (uv[:,1,1]-uv[:,0,1])*(uv[:,2,0]-uv[:,0,0]))
+    edges={}
+    for i in range(len(faces)):
+        keys=[(int(faces[i,j]),int(uv[i,j,0]),int(uv[i,j,1])) for j in range(3)]
+        for j in range(3):
+            key=(*sorted((keys[j],keys[(j+1)%3])),int(parity[i]))
+            previous=edges.setdefault(key,i)
+            if previous!=i:
+                a,b=root(i),root(previous);roots[max(a,b)]=min(a,b)
+    unique,labels=np.unique([root(i) for i in range(len(faces))],return_inverse=True)
+    return (labels+first).astype(np.uint32), first+len(unique)
 
 
 def describe_stats(stats):
@@ -91,10 +147,11 @@ def audit_physical(mesh, dynamic):
                 target_max_stretch=float(target_stretch.max()))
 
 
-def topology(directory, asset):
+def topology(directory, asset, include_charts=False):
     info = json.loads((directory / (asset + '.json')).read_text(encoding='utf-8'))
     roles = np.fromfile(directory / (asset + '.vsc'), '<u4', offset=8)
-    bind, faces, groups = [], [], []
+    bind, faces, groups, charts = [], [], [], []
+    next_chart=1
     with np.load(directory / (asset + '.npz'), allow_pickle=False) as data:
         for i, part in enumerate(info['parts']):
             bind.append(data[f'{i}_xyz'])
@@ -103,11 +160,15 @@ def topology(directory, asset):
             for slot, mat in enumerate(part['slots']):
                 group = int(roles[mat]); role = group >> 16
                 if role == 1 or (2 <= role <= 4 and not info['materials'][mat].get('hidden')):
-                    values = triangles[material == slot]
+                    selected=material==slot
+                    values = triangles[selected]
                     faces.append(values)
                     groups.append(np.full(len(values), 0 if role == 1 else group, dtype=np.uint32))
-    return (np.concatenate(bind).astype(np.float32), np.concatenate(faces).astype(np.uint32),
-            np.concatenate(groups))
+                    if include_charts:
+                        chart,next_chart=mesh_uv_charts(values,data[f'{i}_uv'][selected],next_chart)
+                        charts.append(chart)
+    result=(np.concatenate(bind).astype(np.float32),np.concatenate(faces).astype(np.uint32),np.concatenate(groups))
+    return (*result,np.concatenate(charts)) if include_charts else result
 
 
 def collider_snapshot(path):
@@ -173,12 +234,55 @@ def rigid_collider_fixture(dll,parameters,nvcloth=False):
             dll.CryClothIPCActorDestroy(actor)
 
 
+def render_binding_fixture(dll,parameters):
+    # The shared diagonal has independent source corner IDs and UV charts.
+    # The physical solver must have one shared edge while the renderer can
+    # recover each face's original attributes without a nearest-face guess.
+    bind=np.array([[0,0,0],[.1,0,0],[.1,.1,0],[0,0,0],[.1,.1,0],[0,.1,0]],dtype=np.float32)
+    faces=np.array([[0,1,2],[3,4,5]],dtype=np.uint32)
+    groups=np.ones(2,dtype=np.uint32);charts=np.array([4,7],dtype=np.uint32)
+    weights=np.ones(len(bind),dtype=np.float32);weights[5]=.3
+    pins=np.zeros(len(bind),dtype=np.uint8);pins[3]=1
+    mesh=ActorMesh(len(bind),len(faces),bind.ctypes.data_as(FloatPtr),bind.ctypes.data_as(FloatPtr),
+                   faces.ctypes.data_as(IntPtr),groups.ctypes.data_as(IntPtr),0.,0,None,0,None,charts.ctypes.data_as(IntPtr),
+                   weights.ctypes.data_as(FloatPtr),pins.ctypes.data_as(BytePtr))
+    stats=AssetStats(); actor=dll.CryClothIPCActorCreate(c.byref(mesh),c.byref(parameters),c.byref(stats))
+    assert actor and stats.reconstructed==0 and stats.physical_vertices==4 and stats.exact_render_binding==1,describe_stats(stats)
+    try:
+        first, mapping, initial=prepared_surface(dll,actor,faces,groups,charts)
+        assert first['revision']==1 and first['faces']==2 and first['represented_charts']==2
+        np.testing.assert_array_equal(mapping['source'],[[0,0,0],[1,1,1]])
+        np.testing.assert_array_equal(mapping['bary'],np.tile(np.eye(3,dtype=np.float32),(2,1,1)))
+        np.testing.assert_array_equal(initial[mapping['physical']], bind[faces])
+        target=bind+np.array([.02,.01,.03],dtype=np.float32)
+        output=np.empty_like(bind)
+        assert dll.CryClothIPCActorStep(actor,target.ctypes.data_as(FloatPtr),0.,output.ctypes.data_as(FloatPtr),c.byref(stats))==0
+        advanced,mapping_next,positions=prepared_surface(dll,actor,faces,groups,charts)
+        np.testing.assert_array_equal(mapping,mapping_next)
+        np.testing.assert_allclose(positions[mapping['physical']],output[faces],atol=1.e-6)
+        np.testing.assert_array_equal(positions[mapping['physical'][0,0]],target[0])
+        assert advanced['revision']==2 and advanced['motion_status']==0
+        assert dll.CryClothIPCActorStep(actor,target.ctypes.data_as(FloatPtr),-1.,output.ctypes.data_as(FloatPtr),c.byref(stats))==1
+        rejected,_,last=prepared_surface(dll,actor,faces,groups,charts)
+        assert rejected['revision']==advanced['revision'] and rejected['motion_status']==1
+        np.testing.assert_array_equal(last,positions)
+        assert dll.CryClothIPCActorReset(actor)==0
+        reset,_,restored=prepared_surface(dll,actor,faces,groups,charts)
+        assert reset['revision']==advanced['revision']+1 and reset['motion_status']==0
+        np.testing.assert_array_equal(restored,initial)
+        print('prepared render UV seam fixture',advanced,flush=True)
+    finally:
+        dll.CryClothIPCActorDestroy(actor)
+
+
 def run(args):
     dll = read_dll(args.dll)
     dll.CryClothIPCActorCreate.argtypes = [c.POINTER(ActorMesh), c.POINTER(Parameters), c.POINTER(AssetStats)]
     dll.CryClothIPCActorCreate.restype = c.c_void_p
     dll.CryClothIPCActorDestroy.argtypes = [c.c_void_p]
     dll.CryClothIPCActorDestroy.restype = None
+    dll.CryClothIPCActorReset.argtypes = [c.c_void_p]
+    dll.CryClothIPCActorReset.restype = c.c_uint32
     dll.CryClothIPCActorStep.argtypes = [c.c_void_p, FloatPtr, c.c_float, FloatPtr, c.POINTER(AssetStats)]
     dll.CryClothIPCActorStep.restype = c.c_uint32
     if args.backend == 'nvcloth':
@@ -187,10 +291,14 @@ def run(args):
         dll.CryClothIPCActorStepRealtime.restype = c.c_uint32
     dll.CryClothIPCActorCopyPhysicalMesh.argtypes = [c.c_void_p, FloatPtr, FloatPtr, IntPtr, IntPtr, FloatPtr]
     dll.CryClothIPCActorCopyPhysicalMesh.restype = c.c_uint32
+    dll.CryClothIPCActorCopyRenderSurface.argtypes=[c.c_void_p,c.POINTER(RenderSurfaceInfo),c.POINTER(RenderFace),c.c_uint32,FloatPtr,c.c_uint32]
+    dll.CryClothIPCActorCopyRenderSurface.restype=c.c_uint32
     parameters = Parameters(.002, 1.1, 4., 1., .025, 12., 500000., .025, .00005,
                             -9.81 if args.dt>0. else 0., .9, args.iterations, args.substeps, 0., .3, .01)
+    parameters.project_animation_targets=args.project_animation_targets
     if args.fixture:
         rigid_collider_fixture(dll,parameters,args.backend=='nvcloth')
+        render_binding_fixture(dll,parameters)
         return
     args.output.mkdir(parents=True, exist_ok=True)
     results, frames = [], []
@@ -203,7 +311,9 @@ def run(args):
         captures = [r for r in rows if r['actor'] == actor and r['name'] in args.poses]
         if not captures:
             continue
-        asset = captures[0]['asset']; bind, faces, groups = topology(args.assets, asset)
+        asset = captures[0]['asset']
+        if args.audit_binding:bind,faces,groups,charts=topology(args.assets,asset,True)
+        else:bind,faces,groups=topology(args.assets,asset);charts=groups.copy()
         render_vertices=len(bind)
         f=faces[groups>0]
         render_edges=np.unique(np.sort(np.concatenate((f[:,[0,1]],f[:,[1,2]],f[:,[2,0]])),axis=1),axis=0)
@@ -216,6 +326,7 @@ def run(args):
             proxy_bind,proxy_pose,proxy_faces,volumes=proxy
             pins=np.zeros(render_vertices+len(proxy_bind),dtype=np.uint8)
             pins[faces[groups==0].ravel()]=1
+            charts=np.concatenate((charts[groups>0],np.zeros(len(proxy_faces),dtype=np.uint32)))
             faces=np.concatenate((faces[groups>0],proxy_faces+render_vertices))
             groups=np.concatenate((groups[groups>0],np.zeros(len(proxy_faces),dtype=np.uint32)))
             bind=np.concatenate((bind,proxy_bind))
@@ -223,7 +334,7 @@ def run(args):
         mesh = ActorMesh(len(bind), len(faces), bind.ctypes.data_as(FloatPtr), draped.ctypes.data_as(FloatPtr) if draped is not None else None, faces.ctypes.data_as(IntPtr),
                          groups.ctypes.data_as(IntPtr), args.spacing, args.face_budget,
                          volumes if proxy is not None else None,len(volumes) if proxy is not None else 0,
-                         pins.ctypes.data_as(BytePtr) if pins is not None else None)
+                         pins.ctypes.data_as(BytePtr) if pins is not None else None,charts.ctypes.data_as(IntPtr))
         stats = AssetStats(); start = time.perf_counter()
         handle = dll.CryClothIPCActorCreate(c.byref(mesh), c.byref(parameters), c.byref(stats))
         result = dict(actor=actor, asset=asset, backend=args.backend, prepared=bool(handle), create_seconds=time.perf_counter()-start,
@@ -234,6 +345,12 @@ def run(args):
         try:
             mesh_dump = physical_mesh(dll, handle, stats)
             result['initial_physical_audit'] = audit_physical(mesh_dump, stats.physical_dynamic_vertices)
+            if args.audit_binding:
+                info,mapping,positions=prepared_surface(dll,handle,faces,groups,charts)
+                np.testing.assert_array_equal(positions,mesh_dump[1][:stats.physical_dynamic_vertices])
+                np.testing.assert_array_equal(mapping['physical'],mesh_dump[2][(mesh_dump[2]<stats.physical_dynamic_vertices).all(axis=1)])
+                result['render_surface']=info
+                np.savez_compressed(args.output/f'{actor}-render-binding.npz', mapping=mapping, positions=positions)
             if args.dump_physical:
                 np.savez_compressed(args.output / f'{actor}-initial-physical.npz', bind=mesh_dump[0], positions=mesh_dump[1],
                                     triangles=mesh_dump[2], groups=mesh_dump[3], animated=mesh_dump[4])
@@ -259,6 +376,13 @@ def run(args):
                 entry = dict(pose=row['name'], status=status, seconds=time.perf_counter()-start, stats=describe_stats(stats))
                 mesh_dump = physical_mesh(dll, handle, stats)
                 entry['physical_audit'] = audit_physical(mesh_dump, stats.physical_dynamic_vertices)
+                if args.audit_binding:
+                    info,next_mapping,positions=prepared_surface(dll,handle,faces,groups,charts)
+                    np.testing.assert_array_equal(mapping,next_mapping)
+                    if args.backend=='ipc':
+                        assert info['motion_status']==status
+                        np.testing.assert_array_equal(positions,mesh_dump[1][:stats.physical_dynamic_vertices])
+                    entry['render_surface']=info
                 if status==0:
                     entry['render_strain_audit']=render_strain_audit(render_edges,raw,target[:render_vertices],corrected[:render_vertices])
                 if args.dump_physical:
@@ -304,6 +428,8 @@ if __name__ == '__main__':
     parser.add_argument('--dump-physical', action='store_true')
     parser.add_argument('--render-body', action='store_true', help='Use the skinned render collider for diagnostic comparison.')
     parser.add_argument('--fixture', action='store_true', help='Verify explicit rigid capsule initialization and advancement.')
+    parser.add_argument('--audit-binding', action='store_true', help='Verify prepared render face/corner provenance and committed geometry.')
+    parser.add_argument('--project-animation-targets', action='store_true', help='Project over-strained skinned attachment goals into the material edge envelope.')
     parser.add_argument('--stop-on-blocked',action='store_true',help='Stop a continuous sequence at its first rejected time step.')
     parser.add_argument('--require-complete', action='store_true')
     run(parser.parse_args())

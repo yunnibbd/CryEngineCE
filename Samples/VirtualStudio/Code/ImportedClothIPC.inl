@@ -23,6 +23,7 @@ class ImportedClothIPC
         decltype(&CryClothIPCActorCreate) create = nullptr;
         decltype(&CryClothIPCActorDestroy) destroy = nullptr;
         decltype(&CryClothIPCActorStep) step = nullptr;
+        decltype(&CryClothIPCActorCopyRenderSurface) copySurface = nullptr;
         bool valid = false;
 
         static HMODULE LoadFrom(HMODULE owner)
@@ -51,7 +52,8 @@ class ImportedClothIPC
             create = reinterpret_cast<decltype(create)>(GetProcAddress(module, "CryClothIPCActorCreate"));
             destroy = reinterpret_cast<decltype(destroy)>(GetProcAddress(module, "CryClothIPCActorDestroy"));
             step = reinterpret_cast<decltype(step)>(GetProcAddress(module, "CryClothIPCActorStep"));
-            valid = create && destroy && step;
+            copySurface = reinterpret_cast<decltype(copySurface)>(GetProcAddress(module, "CryClothIPCActorCopyRenderSurface"));
+            valid = create && destroy && step && copySurface;
             if (!valid) FreeLibrary(module);
         }
     };
@@ -60,7 +62,7 @@ class ImportedClothIPC
     struct Deleter { void operator()(void* handle) const { if (handle) GetApi().destroy(handle); } };
     std::unique_ptr<void, Deleter> m_actor;
     std::vector<float> m_bind,m_animated,m_request,m_corrected;
-    std::vector<uint32_t> m_faces,m_groups;
+    std::vector<uint32_t> m_faces,m_groups,m_charts;
     std::vector<uint8_t> m_pinnedRender;
     size_t m_renderVertices=0,m_proxyVertices=0;
     CryClothIPCAssetStats m_stats;
@@ -96,6 +98,7 @@ class ImportedClothIPC
 
 public:
     void SetTopology(const Points& bind,const std::vector<Contacts::Face>& faces,const std::vector<uint32_t>& groups,
+                     const std::vector<uint32_t>& charts,
                      const ClothColliderGeometry& colliders)
     {
 #if CRY_PLATFORM_WINDOWS
@@ -104,6 +107,7 @@ public:
         Pack(bind,m_bind);
         m_faces.clear();m_faces.reserve(faces.size()*3);
         m_groups.clear();m_groups.reserve(groups.size());
+        m_charts.clear();m_charts.reserve(charts.size());
         m_pinnedRender.assign(bind.size()+m_proxyVertices,0);
         for(size_t i=0;i<faces.size();++i)
         {
@@ -113,6 +117,7 @@ public:
                 continue;
             }
             m_faces.insert(m_faces.end(),faces[i].begin(),faces[i].end());m_groups.push_back(groups[i]);
+            m_charts.push_back(charts[i]);
         }
         if(m_proxyVertices)
         {
@@ -121,6 +126,7 @@ public:
             {
                 for(unsigned v:face)m_faces.push_back(uint32_t(m_renderVertices+v));
                 m_groups.push_back(0);
+                m_charts.push_back(0);
             }
         }
 #endif
@@ -172,6 +178,7 @@ public:
             mesh.vertexCount=unsigned(m_animated.size()/3);mesh.triangleCount=unsigned(m_groups.size());
             mesh.bind=m_bind.data();mesh.initial=m_animated.data();
             mesh.triangles=m_faces.data();mesh.triangleGroups=m_groups.data();
+            mesh.triangleCharts=m_charts.data();
             if(m_proxyVertices)
             {
                 mesh.capsules=colliders.capsules.data();mesh.capsuleCount=unsigned(colliders.capsules.size());
@@ -182,11 +189,19 @@ public:
             parameters.iterations=20u;
             parameters.substeps=32u;
             parameters.gravity=-9.81f;
+            parameters.projectAnimationTargets=1;
             m_actor.reset(api.create(&mesh,&parameters,&m_stats));
             CryLogAlways("[CryClothIPC] prepare status=%u reconstructed=%u draped=%u garments=%u explicitBody=%u physicalVertices=%u physicalFaces=%u dynamic=%u spacingMM=%.3f bindingMM=%.3f bindingP95MM=%.3f bound=%u unbound=%u",
                 m_stats.solver.status,m_stats.reconstructed,m_stats.initializedFromPose,m_stats.garmentGroups,m_stats.explicitBody,
                 m_stats.physicalVertices,m_stats.physicalFaces,m_stats.physicalDynamicVertices,m_stats.spacing*1000.f,m_stats.maxRenderBindingDistance*1000.f,
                 m_stats.renderBindingP95*1000.f,m_stats.boundRenderVertices,m_stats.unboundRenderVertices);
+            if(m_actor)
+            {
+                CryClothIPCRenderSurfaceInfo info;
+                if(api.copySurface(m_actor.get(),&info,nullptr,0,nullptr,0)==CryClothIPC_Ok)
+                    CryLogAlways("[CryClothIPC] prepared surface faces=%u charts=%u/%u sourceP95MM=%.3f sourceMaxMM=%.3f",
+                        info.faces,info.representedCharts,info.sourceCharts,info.sourceDistanceP95*1000.f,info.maxSourceDistance*1000.f);
+            }
         }
         if(!m_actor)return false;
         Pack(animated,m_request);

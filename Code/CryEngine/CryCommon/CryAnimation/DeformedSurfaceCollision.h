@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <utility>
 #include <vector>
 
 namespace CryAnimation
@@ -263,12 +264,18 @@ public:
 	template<class Callback>
 	void VisitFaceCandidates(uint32 face, float padding, Callback&& callback) const
 	{
+		VisitFaceCandidates(face, padding, false, std::forward<Callback>(callback));
+	}
+
+	template<class Callback>
+	void VisitFaceCandidates(uint32 face, float padding, bool swept, Callback&& callback) const
+	{
 		if (!IsReady() || face >= m_faces.size() || padding < 0.f)
 			return;
-		AABB bounds = m_faceBounds[face].bounds;
+		AABB bounds = swept ? m_faceBounds[face].swept : m_faceBounds[face].bounds;
 		bounds.min -= Vec3(padding);
 		bounds.max += Vec3(padding);
-		VisitBounds(0, bounds, false, [&](uint32 other)
+		VisitBounds(0, bounds, swept, [&](uint32 other)
 		{
 			if (other != face)
 				callback(other);

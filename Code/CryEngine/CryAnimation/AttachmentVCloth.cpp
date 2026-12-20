@@ -1787,8 +1787,9 @@ void CClothSimulator::SolveTriangleSelfCollision()
 		refine.maxStep = min(refine.maxStep, refine.maxCorrection);
 		refine.passes = 1;
 		refine.maxPatches = 32;
+		refine.prioritizeAnimationContacts = true;
 		const auto residual = data.refinement.Apply(data.candidate, data.input, data.inverseMass, refine,
-		                                             SerialBatches{}, nullptr, preservesProxies);
+		                                             SerialBatches{}, nullptr, preservesProxies, &data.previous);
 		if (residual.accepted)
 		{
 			finalCrossings = residual.selfAfter;

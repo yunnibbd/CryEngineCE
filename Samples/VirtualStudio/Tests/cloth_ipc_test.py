@@ -13,7 +13,8 @@ class Parameters(c.Structure):
         'activation_distance', 'max_stretch', 'membrane_stiffness', 'strain_stiffness', 'bending_stiffness',
         'animation_stiffness', 'contact_stiffness', 'max_kinematic_step', 'tolerance',
         'gravity', 'damping')] + [('iterations', c.c_uint32), ('substeps', c.c_uint32)] + [
-        ('minimum_distance', c.c_float), ('friction', c.c_float), ('friction_velocity', c.c_float)]
+        ('minimum_distance', c.c_float), ('friction', c.c_float), ('friction_velocity', c.c_float),
+        ('project_animation_targets', c.c_uint32)]
 
 
 FloatPtr = c.POINTER(c.c_float)
@@ -38,7 +39,7 @@ def read_dll(path):
     dll = c.CDLL(str(path.resolve()))
     dll.CryClothIPCVersion.restype = c.c_uint32
     dll.CryClothIPCVersion.argtypes = []
-    assert dll.CryClothIPCVersion() == 9
+    assert dll.CryClothIPCVersion() == 11
     dll.CryClothIPCCreate.argtypes = [c.POINTER(Mesh), c.POINTER(Parameters), c.POINTER(Stats)]
     dll.CryClothIPCCreate.restype = c.c_void_p
     dll.CryClothIPCDestroy.argtypes = [c.c_void_p]
@@ -108,10 +109,12 @@ def moving_collider(dll, pinned=False):
         dll.CryClothIPCDestroy(handle)
 
 
-def strain_limit(dll):
+def strain_limit(dll, project=False):
     bind, faces = grid(); animated = bind.copy(); animated[:, 0] *= 2.
     mesh, pins = describe(bind, faces, len(bind)); stats = Stats()
-    handle = dll.CryClothIPCCreate(c.byref(mesh), c.byref(params), c.byref(stats))
+    config=Parameters.from_buffer_copy(params)
+    config.project_animation_targets=project
+    handle = dll.CryClothIPCCreate(c.byref(mesh), c.byref(config), c.byref(stats))
     assert handle, stats.status
     try:
         out = np.zeros_like(bind)
@@ -119,7 +122,7 @@ def strain_limit(dll):
                                         out.ctypes.data_as(FloatPtr), c.byref(stats))
         assert status == 0, status
         verify(bind, faces, len(bind), out, stats.max_stretch)
-        print('strain bound', stats.max_stretch, 'target error', stats.max_target_error, flush=True)
+        print('strain bound', stats.max_stretch, 'target error', stats.max_target_error, 'projected',project,flush=True)
     finally:
         dll.CryClothIPCDestroy(handle)
 
@@ -222,6 +225,7 @@ if __name__ == '__main__':
     moving_collider(api)
     moving_collider(api, pinned=True)
     strain_limit(api)
+    strain_limit(api,True)
     repeated_strain_boundary(api)
     opposing_panels(api)
     thickness_and_friction(api)

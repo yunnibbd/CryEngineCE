@@ -1,0 +1,6908 @@
+{
+  "branch": "codex/character-runtime",
+  "base_commit": "2e3559ff314fae324b88c2f03db4e1129f925617",
+  "platform": "Windows x64 Profile (RX 550)",
+  "abi": 11,
+  "binaries": {
+    "CryAnimation.dll": "cc458f16c95effac03d23b27790ce3d905abd22f59830bf5cfd0514fe52e9396",
+    "CryClothIPC.dll": "67b55680864c683cd1bafe5ceaf31eb5c1b8f6d3c8bafe382e3571334f0951da",
+    "VirtualStudio.dll": "7f1c8f1cff6c74420df2919b15413049fd9c491bacdc3281c90b100ba3ae2236"
+  },
+  "source_topology": [
+    {
+      "actor": "Joy",
+      "group": "00020001",
+      "faces": 3188,
+      "components": 4,
+      "large_components": [
+        2444,
+        324,
+        324,
+        96
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 232,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 93,
+      "cross_between_components": 0,
+      "largest_cross_pair": [
+        [
+          2444,
+          2444,
+          93
+        ]
+      ]
+    },
+    {
+      "actor": "Joy",
+      "group": "00030001",
+      "faces": 13900,
+      "components": 3,
+      "large_components": [
+        8624,
+        4644,
+        632
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 205,
+      "cross_between_components": 251,
+      "largest_cross_pair": [
+        [
+          632,
+          8624,
+          251
+        ],
+        [
+          632,
+          632,
+          179
+        ],
+        [
+          8624,
+          8624,
+          26
+        ]
+      ]
+    },
+    {
+      "actor": "A01",
+      "group": "00030001",
+      "faces": 18336,
+      "components": 18,
+      "large_components": [
+        7472,
+        7072,
+        644,
+        644,
+        238,
+        238,
+        238,
+        238,
+        216,
+        216,
+        140,
+        140,
+        140,
+        140,
+        140
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 352,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 2874,
+      "cross_between_components": 1418,
+      "largest_cross_pair": [
+        [
+          7472,
+          7472,
+          1644
+        ],
+        [
+          7072,
+          7072,
+          898
+        ],
+        [
+          644,
+          644,
+          166
+        ],
+        [
+          644,
+          644,
+          166
+        ],
+        [
+          7472,
+          216,
+          146
+        ],
+        [
+          216,
+          7472,
+          146
+        ],
+        [
+          644,
+          216,
+          115
+        ],
+        [
+          216,
+          644,
+          115
+        ],
+        [
+          644,
+          238,
+          82
+        ],
+        [
+          238,
+          644,
+          82
+        ],
+        [
+          140,
+          7472,
+          77
+        ],
+        [
+          7472,
+          140,
+          75
+        ]
+      ]
+    },
+    {
+      "actor": "A01",
+      "group": "00040002",
+      "faces": 49410,
+      "components": 34,
+      "large_components": [
+        35930,
+        1360,
+        1360,
+        1360,
+        1360,
+        1248,
+        876,
+        876,
+        540,
+        540,
+        400,
+        400,
+        400,
+        400,
+        400
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 1120,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 1951,
+      "cross_between_components": 6644,
+      "largest_cross_pair": [
+        [
+          35930,
+          35930,
+          1897
+        ],
+        [
+          1360,
+          35930,
+          692
+        ],
+        [
+          1360,
+          35930,
+          665
+        ],
+        [
+          540,
+          35930,
+          576
+        ],
+        [
+          540,
+          35930,
+          574
+        ],
+        [
+          1248,
+          35930,
+          521
+        ],
+        [
+          876,
+          1360,
+          436
+        ],
+        [
+          876,
+          1360,
+          412
+        ],
+        [
+          1360,
+          35930,
+          391
+        ],
+        [
+          1360,
+          35930,
+          387
+        ],
+        [
+          876,
+          1360,
+          337
+        ],
+        [
+          1360,
+          876,
+          334
+        ]
+      ]
+    },
+    {
+      "actor": "A01",
+      "group": "00030003",
+      "faces": 38444,
+      "components": 6,
+      "large_components": [
+        33544,
+        1140,
+        1100,
+        1100,
+        780,
+        780
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 276,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 1280,
+      "cross_between_components": 1672,
+      "largest_cross_pair": [
+        [
+          33544,
+          33544,
+          1280
+        ],
+        [
+          780,
+          33544,
+          750
+        ],
+        [
+          33544,
+          780,
+          744
+        ],
+        [
+          33544,
+          1100,
+          58
+        ],
+        [
+          1100,
+          33544,
+          56
+        ],
+        [
+          1100,
+          1140,
+          38
+        ],
+        [
+          1100,
+          1140,
+          26
+        ]
+      ]
+    },
+    {
+      "actor": "A01",
+      "group": "00020006",
+      "faces": 56560,
+      "components": 66,
+      "large_components": [
+        22288,
+        22288,
+        2016,
+        2016,
+        1120,
+        1120,
+        1120,
+        1120,
+        896,
+        896,
+        30,
+        30,
+        30,
+        30,
+        30
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 17248,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 294,
+      "cross_between_components": 2721,
+      "largest_cross_pair": [
+        [
+          1120,
+          1120,
+          896
+        ],
+        [
+          1120,
+          1120,
+          896
+        ],
+        [
+          896,
+          22288,
+          219
+        ],
+        [
+          896,
+          22288,
+          215
+        ],
+        [
+          2016,
+          2016,
+          150
+        ],
+        [
+          2016,
+          2016,
+          144
+        ],
+        [
+          1120,
+          896,
+          81
+        ],
+        [
+          896,
+          1120,
+          81
+        ],
+        [
+          896,
+          1120,
+          81
+        ],
+        [
+          896,
+          1120,
+          77
+        ],
+        [
+          2016,
+          1120,
+          45
+        ],
+        [
+          1120,
+          2016,
+          45
+        ]
+      ]
+    },
+    {
+      "actor": "Studio",
+      "group": "00020004",
+      "faces": 11006,
+      "components": 9,
+      "large_components": [
+        8998,
+        504,
+        504,
+        320,
+        136,
+        136,
+        136,
+        136,
+        136
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 16,
+      "boundary_edges": 368,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 133,
+      "cross_between_components": 331,
+      "largest_cross_pair": [
+        [
+          8998,
+          8998,
+          133
+        ],
+        [
+          8998,
+          320,
+          77
+        ],
+        [
+          8998,
+          136,
+          64
+        ],
+        [
+          8998,
+          136,
+          55
+        ],
+        [
+          8998,
+          504,
+          52
+        ],
+        [
+          8998,
+          136,
+          36
+        ],
+        [
+          8998,
+          136,
+          29
+        ],
+        [
+          8998,
+          136,
+          18
+        ]
+      ]
+    },
+    {
+      "actor": "Studio",
+      "group": "00030005",
+      "faces": 42832,
+      "components": 1,
+      "large_components": [
+        42832
+      ],
+      "duplicate_faces": 0,
+      "degenerate": 0,
+      "boundary_edges": 272,
+      "nonmanifold_edges": 0,
+      "cross_same_component": 3,
+      "cross_between_components": 0,
+      "largest_cross_pair": [
+        [
+          42832,
+          42832,
+          3
+        ]
+      ]
+    }
+  ],
+  "source_contact_definition": "Proper non-adjacent triangle pairs in authored bind geometry; exact pair migration and unrelated contact neighbourhoods are counted separately.",
+  "static_pose_replay": {
+    "inputs": "Actual previous Windows VirtualStudio folded-arm and reach-across high-resolution captures; matching raw inputs.",
+    "blender": [
+      {
+        "actor": "A01",
+        "pose": "folded_arms",
+        "authored": {
+          "self": 18854,
+          "layers": 0,
+          "body": 1665
+        },
+        "raw": {
+          "total": {
+            "self": 20009,
+            "layers": 574,
+            "body": 2321
+          },
+          "inherited": {
+            "self": 18619,
+            "layers": 0,
+            "body": 1662
+          },
+          "animation_new": {
+            "self": 1390,
+            "layers": 574,
+            "body": 659
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 324,
+            "layers": 0,
+            "body": 22
+          },
+          "adjacent_source": {
+            "self": 262,
+            "layers": 0,
+            "body": 4
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 12145,
+            "layers": 141,
+            "body": 625
+          },
+          "inherited": {
+            "self": 6535,
+            "layers": 0,
+            "body": 18
+          },
+          "animation_new": {
+            "self": 5610,
+            "layers": 141,
+            "body": 607
+          },
+          "correction_new": {
+            "self": 5030,
+            "layers": 130,
+            "body": 573
+          },
+          "aggravated_source": {
+            "self": 1734,
+            "layers": 0,
+            "body": 6
+          },
+          "adjacent_source": {
+            "self": 1819,
+            "layers": 0,
+            "body": 38
+          },
+          "unrelated_correction": {
+            "self": 3014,
+            "layers": 112,
+            "body": 447
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 12193,
+            "layers": 157,
+            "body": 633
+          },
+          "inherited": {
+            "self": 6535,
+            "layers": 0,
+            "body": 18
+          },
+          "animation_new": {
+            "self": 5658,
+            "layers": 157,
+            "body": 615
+          },
+          "correction_new": {
+            "self": 5069,
+            "layers": 146,
+            "body": 580
+          },
+          "aggravated_source": {
+            "self": 1741,
+            "layers": 0,
+            "body": 6
+          },
+          "adjacent_source": {
+            "self": 1832,
+            "layers": 0,
+            "body": 39
+          },
+          "unrelated_correction": {
+            "self": 3048,
+            "layers": 128,
+            "body": 453
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 12145,
+            "layers": 141,
+            "body": 625
+          },
+          "inherited": {
+            "self": 6535,
+            "layers": 0,
+            "body": 18
+          },
+          "animation_new": {
+            "self": 5610,
+            "layers": 141,
+            "body": 607
+          },
+          "correction_new": {
+            "self": 68,
+            "layers": 10,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 1734,
+            "layers": 0,
+            "body": 6
+          },
+          "adjacent_source": {
+            "self": 1819,
+            "layers": 0,
+            "body": 38
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 252399,
+          "p99_before": 1.523254609107971,
+          "p99_after": 1.523254609107971,
+          "max_before": 22.060405731201172,
+          "max_after": 22.060405731201172,
+          "over_before": 2888,
+          "over_after": 2885,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "A01",
+        "pose": "reach_across",
+        "authored": {
+          "self": 18854,
+          "layers": 0,
+          "body": 1665
+        },
+        "raw": {
+          "total": {
+            "self": 19932,
+            "layers": 751,
+            "body": 3137
+          },
+          "inherited": {
+            "self": 18472,
+            "layers": 0,
+            "body": 1614
+          },
+          "animation_new": {
+            "self": 1460,
+            "layers": 751,
+            "body": 1523
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 904,
+            "layers": 0,
+            "body": 90
+          },
+          "adjacent_source": {
+            "self": 361,
+            "layers": 0,
+            "body": 47
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 12154,
+            "layers": 672,
+            "body": 1714
+          },
+          "inherited": {
+            "self": 6212,
+            "layers": 0,
+            "body": 83
+          },
+          "animation_new": {
+            "self": 5942,
+            "layers": 672,
+            "body": 1631
+          },
+          "correction_new": {
+            "self": 5116,
+            "layers": 455,
+            "body": 718
+          },
+          "aggravated_source": {
+            "self": 2358,
+            "layers": 0,
+            "body": 35
+          },
+          "adjacent_source": {
+            "self": 2991,
+            "layers": 0,
+            "body": 109
+          },
+          "unrelated_correction": {
+            "self": 1967,
+            "layers": 271,
+            "body": 331
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 12427,
+            "layers": 683,
+            "body": 1740
+          },
+          "inherited": {
+            "self": 6253,
+            "layers": 0,
+            "body": 83
+          },
+          "animation_new": {
+            "self": 6174,
+            "layers": 683,
+            "body": 1657
+          },
+          "correction_new": {
+            "self": 5295,
+            "layers": 457,
+            "body": 704
+          },
+          "aggravated_source": {
+            "self": 2376,
+            "layers": 0,
+            "body": 35
+          },
+          "adjacent_source": {
+            "self": 3090,
+            "layers": 0,
+            "body": 110
+          },
+          "unrelated_correction": {
+            "self": 2084,
+            "layers": 272,
+            "body": 338
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 12154,
+            "layers": 672,
+            "body": 1714
+          },
+          "inherited": {
+            "self": 6212,
+            "layers": 0,
+            "body": 83
+          },
+          "animation_new": {
+            "self": 5942,
+            "layers": 672,
+            "body": 1631
+          },
+          "correction_new": {
+            "self": 84,
+            "layers": 45,
+            "body": 44
+          },
+          "aggravated_source": {
+            "self": 2358,
+            "layers": 0,
+            "body": 35
+          },
+          "adjacent_source": {
+            "self": 2991,
+            "layers": 0,
+            "body": 109
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 252418,
+          "p99_before": 1.4393168199062318,
+          "p99_after": 1.438706521987913,
+          "max_before": 15.489838600158691,
+          "max_after": 15.489838600158691,
+          "over_before": 1939,
+          "over_after": 1931,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Joy",
+        "pose": "folded_arms",
+        "authored": {
+          "self": 549,
+          "layers": 1071,
+          "body": 1685
+        },
+        "raw": {
+          "total": {
+            "self": 550,
+            "layers": 1071,
+            "body": 2240
+          },
+          "inherited": {
+            "self": 542,
+            "layers": 1069,
+            "body": 1679
+          },
+          "animation_new": {
+            "self": 8,
+            "layers": 2,
+            "body": 561
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 7,
+            "layers": 6,
+            "body": 6
+          },
+          "adjacent_source": {
+            "self": 6,
+            "layers": 2,
+            "body": 1
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 175,
+            "layers": 0,
+            "body": 527
+          },
+          "inherited": {
+            "self": 27,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 148,
+            "layers": 0,
+            "body": 527
+          },
+          "correction_new": {
+            "self": 148,
+            "layers": 0,
+            "body": 393
+          },
+          "aggravated_source": {
+            "self": 7,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 61,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 87,
+            "layers": 0,
+            "body": 171
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 177,
+            "layers": 0,
+            "body": 534
+          },
+          "inherited": {
+            "self": 27,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 150,
+            "layers": 0,
+            "body": 534
+          },
+          "correction_new": {
+            "self": 150,
+            "layers": 0,
+            "body": 396
+          },
+          "aggravated_source": {
+            "self": 7,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 62,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 88,
+            "layers": 0,
+            "body": 169
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 175,
+            "layers": 0,
+            "body": 527
+          },
+          "inherited": {
+            "self": 27,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 148,
+            "layers": 0,
+            "body": 527
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 21
+          },
+          "aggravated_source": {
+            "self": 7,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 61,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 25633,
+          "p99_before": 1.646135315895081,
+          "p99_after": 1.646135315895081,
+          "max_before": 13.561565399169922,
+          "max_after": 13.561565399169922,
+          "over_before": 434,
+          "over_after": 433,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Joy",
+        "pose": "reach_across",
+        "authored": {
+          "self": 549,
+          "layers": 1071,
+          "body": 1685
+        },
+        "raw": {
+          "total": {
+            "self": 577,
+            "layers": 1058,
+            "body": 1964
+          },
+          "inherited": {
+            "self": 437,
+            "layers": 1022,
+            "body": 1456
+          },
+          "animation_new": {
+            "self": 140,
+            "layers": 36,
+            "body": 508
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 47,
+            "layers": 88,
+            "body": 177
+          },
+          "adjacent_source": {
+            "self": 85,
+            "layers": 30,
+            "body": 150
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 281,
+            "layers": 0,
+            "body": 0
+          },
+          "inherited": {
+            "self": 57,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 224,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 218,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 15,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 98,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 115,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 282,
+            "layers": 0,
+            "body": 0
+          },
+          "inherited": {
+            "self": 57,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 225,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 219,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 15,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 98,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 116,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 281,
+            "layers": 0,
+            "body": 0
+          },
+          "inherited": {
+            "self": 57,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 224,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 15,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 98,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 25648,
+          "p99_before": 1.5426210558414448,
+          "p99_after": 1.5423673212528224,
+          "max_before": 9.888999938964844,
+          "max_after": 9.888999938964844,
+          "over_before": 309,
+          "over_after": 309,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Studio",
+        "pose": "folded_arms",
+        "authored": {
+          "self": 467,
+          "layers": 0,
+          "body": 930
+        },
+        "raw": {
+          "total": {
+            "self": 831,
+            "layers": 0,
+            "body": 1433
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 364,
+            "layers": 0,
+            "body": 503
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 166,
+            "layers": 0,
+            "body": 119
+          },
+          "inherited": {
+            "self": 14,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 152,
+            "layers": 0,
+            "body": 119
+          },
+          "correction_new": {
+            "self": 144,
+            "layers": 0,
+            "body": 119
+          },
+          "aggravated_source": {
+            "self": 4,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 7,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 103,
+            "layers": 0,
+            "body": 111
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 171,
+            "layers": 0,
+            "body": 119
+          },
+          "inherited": {
+            "self": 17,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 154,
+            "layers": 0,
+            "body": 119
+          },
+          "correction_new": {
+            "self": 146,
+            "layers": 0,
+            "body": 119
+          },
+          "aggravated_source": {
+            "self": 6,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 9,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 103,
+            "layers": 0,
+            "body": 111
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 166,
+            "layers": 0,
+            "body": 119
+          },
+          "inherited": {
+            "self": 14,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 152,
+            "layers": 0,
+            "body": 119
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 4,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 7,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 80832,
+          "p99_before": 1.2237258243560794,
+          "p99_after": 1.2237258243560794,
+          "max_before": 4.310200214385986,
+          "max_after": 4.310200214385986,
+          "over_before": 143,
+          "over_after": 143,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Studio",
+        "pose": "reach_across",
+        "authored": {
+          "self": 467,
+          "layers": 0,
+          "body": 930
+        },
+        "raw": {
+          "total": {
+            "self": 861,
+            "layers": 0,
+            "body": 1330
+          },
+          "inherited": {
+            "self": 459,
+            "layers": 0,
+            "body": 913
+          },
+          "animation_new": {
+            "self": 402,
+            "layers": 0,
+            "body": 417
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 41,
+            "layers": 0,
+            "body": 137
+          },
+          "adjacent_source": {
+            "self": 4,
+            "layers": 0,
+            "body": 15
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 122,
+            "layers": 0,
+            "body": 0
+          },
+          "inherited": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 122,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 104,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 63,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 122,
+            "layers": 0,
+            "body": 0
+          },
+          "inherited": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 122,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 105,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 63,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 122,
+            "layers": 0,
+            "body": 0
+          },
+          "inherited": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 122,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 1,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 80832,
+          "p99_before": 1.2546564042568213,
+          "p99_after": 1.254289197921754,
+          "max_before": 7.452776908874512,
+          "max_after": 7.452776908874512,
+          "over_before": 251,
+          "over_after": 251,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      }
+    ],
+    "engine": {
+      "Joy": [
+        {
+          "frame": 0,
+          "seconds": 1.244,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 8,
+          "raw": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              562,
+              1072,
+              2254
+            ],
+            "new": [
+              8,
+              2,
+              571
+            ],
+            "aggravated": [
+              14,
+              35,
+              94
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              6,
+              2,
+              8
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              177,
+              0,
+              534
+            ],
+            "new": [
+              150,
+              0,
+              534
+            ],
+            "aggravated": [
+              8,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              150,
+              0,
+              396
+            ],
+            "adjacentSource": [
+              62,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              88,
+              0,
+              169
+            ]
+          },
+          "guard": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              177,
+              0,
+              534
+            ],
+            "new": [
+              150,
+              0,
+              534
+            ],
+            "aggravated": [
+              8,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              150,
+              0,
+              396
+            ],
+            "adjacentSource": [
+              62,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              88,
+              0,
+              169
+            ]
+          },
+          "final": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              175,
+              0,
+              527
+            ],
+            "new": [
+              148,
+              0,
+              527
+            ],
+            "aggravated": [
+              7,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              21
+            ],
+            "adjacentSource": [
+              61,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 1,
+          "seconds": 0.478,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 1,
+          "raw": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              579,
+              1059,
+              1971
+            ],
+            "new": [
+              138,
+              36,
+              513
+            ],
+            "aggravated": [
+              89,
+              135,
+              316
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              82,
+              30,
+              153
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              282,
+              0,
+              0
+            ],
+            "new": [
+              225,
+              0,
+              0
+            ],
+            "aggravated": [
+              23,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              219,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              98,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              116,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              282,
+              0,
+              0
+            ],
+            "new": [
+              225,
+              0,
+              0
+            ],
+            "aggravated": [
+              23,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              219,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              98,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              116,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              281,
+              0,
+              0
+            ],
+            "new": [
+              224,
+              0,
+              0
+            ],
+            "aggravated": [
+              23,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              98,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "A01": [
+        {
+          "frame": 0,
+          "seconds": 18.432,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 135,
+          "raw": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              20636,
+              574,
+              2329
+            ],
+            "new": [
+              1282,
+              574,
+              658
+            ],
+            "aggravated": [
+              580,
+              0,
+              74
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              151,
+              0,
+              2
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              12204,
+              157,
+              636
+            ],
+            "new": [
+              5647,
+              157,
+              618
+            ],
+            "aggravated": [
+              2473,
+              0,
+              7
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              5063,
+              146,
+              583
+            ],
+            "adjacentSource": [
+              1810,
+              0,
+              39
+            ],
+            "unrelatedCorrection": [
+              3058,
+              128,
+              456
+            ]
+          },
+          "guard": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              12204,
+              157,
+              636
+            ],
+            "new": [
+              5647,
+              157,
+              618
+            ],
+            "aggravated": [
+              2473,
+              0,
+              7
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              5063,
+              146,
+              583
+            ],
+            "adjacentSource": [
+              1810,
+              0,
+              39
+            ],
+            "unrelatedCorrection": [
+              3058,
+              128,
+              456
+            ]
+          },
+          "final": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              12156,
+              141,
+              628
+            ],
+            "new": [
+              5598,
+              141,
+              610
+            ],
+            "aggravated": [
+              2466,
+              0,
+              7
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              66,
+              10,
+              2
+            ],
+            "adjacentSource": [
+              1797,
+              0,
+              38
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 1,
+          "seconds": 22.84,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 211,
+          "raw": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              20559,
+              752,
+              3143
+            ],
+            "new": [
+              1353,
+              752,
+              1521
+            ],
+            "aggravated": [
+              1306,
+              0,
+              137
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              253,
+              0,
+              44
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              12447,
+              683,
+              1740
+            ],
+            "new": [
+              6156,
+              683,
+              1657
+            ],
+            "aggravated": [
+              2661,
+              0,
+              37
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              5291,
+              457,
+              704
+            ],
+            "adjacentSource": [
+              3065,
+              0,
+              110
+            ],
+            "unrelatedCorrection": [
+              2090,
+              272,
+              338
+            ]
+          },
+          "guard": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              12447,
+              683,
+              1740
+            ],
+            "new": [
+              6156,
+              683,
+              1657
+            ],
+            "aggravated": [
+              2661,
+              0,
+              37
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              5291,
+              457,
+              704
+            ],
+            "adjacentSource": [
+              3065,
+              0,
+              110
+            ],
+            "unrelatedCorrection": [
+              2090,
+              272,
+              338
+            ]
+          },
+          "final": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              12171,
+              672,
+              1714
+            ],
+            "new": [
+              5922,
+              672,
+              1631
+            ],
+            "aggravated": [
+              2638,
+              0,
+              37
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              83,
+              45,
+              44
+            ],
+            "adjacentSource": [
+              2967,
+              0,
+              109
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "Studio": [
+        {
+          "frame": 0,
+          "seconds": 0.425,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 2,
+          "raw": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              832,
+              0,
+              1434
+            ],
+            "new": [
+              364,
+              0,
+              504
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              171,
+              0,
+              119
+            ],
+            "new": [
+              154,
+              0,
+              119
+            ],
+            "aggravated": [
+              6,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              146,
+              0,
+              119
+            ],
+            "adjacentSource": [
+              9,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              103,
+              0,
+              111
+            ]
+          },
+          "guard": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              171,
+              0,
+              119
+            ],
+            "new": [
+              154,
+              0,
+              119
+            ],
+            "aggravated": [
+              6,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              146,
+              0,
+              119
+            ],
+            "adjacentSource": [
+              9,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              103,
+              0,
+              111
+            ]
+          },
+          "final": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              166,
+              0,
+              119
+            ],
+            "new": [
+              152,
+              0,
+              119
+            ],
+            "aggravated": [
+              4,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              7,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 1,
+          "seconds": 0.318,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 2,
+          "raw": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              864,
+              0,
+              1330
+            ],
+            "new": [
+              404,
+              0,
+              417
+            ],
+            "aggravated": [
+              111,
+              0,
+              299
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              4,
+              0,
+              15
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              122,
+              0,
+              0
+            ],
+            "new": [
+              122,
+              0,
+              0
+            ],
+            "aggravated": [
+              0,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              105,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              63,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              122,
+              0,
+              0
+            ],
+            "new": [
+              122,
+              0,
+              0
+            ],
+            "aggravated": [
+              0,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              105,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              63,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              122,
+              0,
+              0
+            ],
+            "new": [
+              122,
+              0,
+              0
+            ],
+            "aggravated": [
+              0,
+              0,
+              0
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              1,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "continuous_render_replay": {
+    "inputs": "First three saved intermediate folded-arm poses per actor, with the previous committed render geometry supplied to the shared engine solver.",
+    "requested_samples": 9,
+    "completed_samples": 9,
+    "blender": [
+      {
+        "actor": "A01",
+        "pose": "neutral",
+        "authored": {
+          "self": 18854,
+          "layers": 0,
+          "body": 1665
+        },
+        "raw": {
+          "total": {
+            "self": 18911,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18758,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 153,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 13,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 134,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 18911,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18758,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 153,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 13,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 134,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 18911,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18758,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 153,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 13,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 134,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 18911,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18758,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 153,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 13,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 134,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 252400,
+          "p99_before": 1.0,
+          "p99_after": 1.0,
+          "max_before": 1.0,
+          "max_after": 1.0,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "A01",
+        "pose": "fold_01",
+        "authored": {
+          "self": 18854,
+          "layers": 0,
+          "body": 1665
+        },
+        "raw": {
+          "total": {
+            "self": 19099,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18756,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 343,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 76,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 137,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 19097,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18756,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 341,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 8,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 76,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 137,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 19099,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18756,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 343,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 76,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 137,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 19097,
+            "layers": 0,
+            "body": 1665
+          },
+          "inherited": {
+            "self": 18756,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 341,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 8,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 76,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 137,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 252400,
+          "p99_before": 1.0,
+          "p99_after": 1.0,
+          "max_before": 1.0,
+          "max_after": 1.0285181999206543,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "A01",
+        "pose": "fold_02",
+        "authored": {
+          "self": 18854,
+          "layers": 0,
+          "body": 1665
+        },
+        "raw": {
+          "total": {
+            "self": 19179,
+            "layers": 0,
+            "body": 1835
+          },
+          "inherited": {
+            "self": 18754,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 425,
+            "layers": 0,
+            "body": 170
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 101,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 138,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 19178,
+            "layers": 0,
+            "body": 1823
+          },
+          "inherited": {
+            "self": 18754,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 424,
+            "layers": 0,
+            "body": 158
+          },
+          "correction_new": {
+            "self": 14,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 101,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 138,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 19179,
+            "layers": 0,
+            "body": 1835
+          },
+          "inherited": {
+            "self": 18754,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 425,
+            "layers": 0,
+            "body": 170
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 101,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 138,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 19178,
+            "layers": 0,
+            "body": 1823
+          },
+          "inherited": {
+            "self": 18754,
+            "layers": 0,
+            "body": 1665
+          },
+          "animation_new": {
+            "self": 424,
+            "layers": 0,
+            "body": 158
+          },
+          "correction_new": {
+            "self": 14,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 101,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 138,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 252400,
+          "p99_before": 1.0,
+          "p99_after": 1.0,
+          "max_before": 1.0,
+          "max_after": 1.0297572612762451,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Joy",
+        "pose": "neutral",
+        "authored": {
+          "self": 549,
+          "layers": 1071,
+          "body": 1685
+        },
+        "raw": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1681
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1681
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 4,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1677
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1675
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 4,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1681
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1681
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 4,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1677
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1675
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 4,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 25633,
+          "p99_before": 1.0,
+          "p99_after": 1.0,
+          "max_before": 1.0,
+          "max_after": 1.027245044708252,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Joy",
+        "pose": "fold_01",
+        "authored": {
+          "self": 549,
+          "layers": 1071,
+          "body": 1685
+        },
+        "raw": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1681
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1681
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 3
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1677
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1675
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1681
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1681
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 3
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1677
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1675
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 25633,
+          "p99_before": 1.0,
+          "p99_after": 1.0,
+          "max_before": 1.0,
+          "max_after": 1.0273030996322632,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Joy",
+        "pose": "fold_02",
+        "authored": {
+          "self": 549,
+          "layers": 1071,
+          "body": 1685
+        },
+        "raw": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1681
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1681
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 4
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1677
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1675
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1681
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1681
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 4
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 546,
+            "layers": 1071,
+            "body": 1677
+          },
+          "inherited": {
+            "self": 546,
+            "layers": 1069,
+            "body": 1675
+          },
+          "animation_new": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 8,
+            "layers": 6,
+            "body": 2
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 2,
+            "body": 2
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 25633,
+          "p99_before": 1.0,
+          "p99_after": 1.0,
+          "max_before": 1.0,
+          "max_after": 1.0271556377410889,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Studio",
+        "pose": "neutral",
+        "authored": {
+          "self": 467,
+          "layers": 0,
+          "body": 930
+        },
+        "raw": {
+          "total": {
+            "self": 561,
+            "layers": 0,
+            "body": 930
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 94,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 539,
+            "layers": 0,
+            "body": 930
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 72,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 8,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 561,
+            "layers": 0,
+            "body": 930
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 94,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 539,
+            "layers": 0,
+            "body": 930
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 72,
+            "layers": 0,
+            "body": 0
+          },
+          "correction_new": {
+            "self": 8,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 80831,
+          "p99_before": 1.0,
+          "p99_after": 1.0003543734550475,
+          "max_before": 1.0,
+          "max_after": 1.0294454097747803,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Studio",
+        "pose": "fold_01",
+        "authored": {
+          "self": 467,
+          "layers": 0,
+          "body": 930
+        },
+        "raw": {
+          "total": {
+            "self": 671,
+            "layers": 0,
+            "body": 1149
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 204,
+            "layers": 0,
+            "body": 219
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 663,
+            "layers": 0,
+            "body": 1145
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 196,
+            "layers": 0,
+            "body": 215
+          },
+          "correction_new": {
+            "self": 5,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 671,
+            "layers": 0,
+            "body": 1149
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 204,
+            "layers": 0,
+            "body": 219
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 663,
+            "layers": 0,
+            "body": 1145
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 196,
+            "layers": 0,
+            "body": 215
+          },
+          "correction_new": {
+            "self": 5,
+            "layers": 0,
+            "body": 2
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 80831,
+          "p99_before": 1.0,
+          "p99_after": 1.0003418445587158,
+          "max_before": 1.0,
+          "max_after": 1.0298142433166504,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      },
+      {
+        "actor": "Studio",
+        "pose": "fold_02",
+        "authored": {
+          "self": 467,
+          "layers": 0,
+          "body": 930
+        },
+        "raw": {
+          "total": {
+            "self": 674,
+            "layers": 0,
+            "body": 1954
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 207,
+            "layers": 0,
+            "body": 1024
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 666,
+            "layers": 0,
+            "body": 1930
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 199,
+            "layers": 0,
+            "body": 1000
+          },
+          "correction_new": {
+            "self": 1,
+            "layers": 0,
+            "body": 35
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "matched_input": true,
+        "previous": {
+          "total": {
+            "self": 674,
+            "layers": 0,
+            "body": 1954
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 207,
+            "layers": 0,
+            "body": 1024
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_delta": {
+          "total": {
+            "self": 666,
+            "layers": 0,
+            "body": 1930
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 199,
+            "layers": 0,
+            "body": 1000
+          },
+          "correction_new": {
+            "self": 1,
+            "layers": 0,
+            "body": 35
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "solver_strain": {
+          "edges": 80831,
+          "p99_before": 1.0,
+          "p99_after": 1.0030486106872558,
+          "max_before": 1.0,
+          "max_after": 1.029811143875122,
+          "over_before": 0,
+          "over_after": 0,
+          "new_over": 0,
+          "worse_over": 0
+        }
+      }
+    ],
+    "engine": {
+      "Joy": [
+        {
+          "frame": 0,
+          "seconds": 3.144,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 4,
+          "raw": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              8,
+              35,
+              56
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              8,
+              35,
+              56
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              8,
+              35,
+              56
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1689
+            ],
+            "new": [
+              0,
+              2,
+              10
+            ],
+            "aggravated": [
+              8,
+              35,
+              48
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              2
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              7
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 1,
+          "seconds": 3.034,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 4,
+          "raw": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              8,
+              35,
+              56
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              8,
+              35,
+              56
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              8,
+              35,
+              56
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1689
+            ],
+            "new": [
+              0,
+              2,
+              10
+            ],
+            "aggravated": [
+              8,
+              35,
+              48
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              2
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              7
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 2,
+          "seconds": 2.076,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 4,
+          "raw": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              9,
+              35,
+              58
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              9,
+              35,
+              58
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1693
+            ],
+            "new": [
+              0,
+              2,
+              8
+            ],
+            "aggravated": [
+              9,
+              35,
+              58
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              5
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              564,
+              1072,
+              1691
+            ],
+            "crossing": [
+              558,
+              1072,
+              1689
+            ],
+            "new": [
+              0,
+              2,
+              10
+            ],
+            "aggravated": [
+              9,
+              35,
+              48
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              2
+            ],
+            "adjacentSource": [
+              0,
+              2,
+              7
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "A01": [
+        {
+          "frame": 0,
+          "seconds": 0.866,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 0,
+          "raw": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19521,
+              0,
+              1673
+            ],
+            "new": [
+              38,
+              0,
+              0
+            ],
+            "aggravated": [
+              248,
+              0,
+              3
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              19,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19521,
+              0,
+              1673
+            ],
+            "new": [
+              38,
+              0,
+              0
+            ],
+            "aggravated": [
+              248,
+              0,
+              3
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              19,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19521,
+              0,
+              1673
+            ],
+            "new": [
+              38,
+              0,
+              0
+            ],
+            "aggravated": [
+              248,
+              0,
+              3
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              19,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19521,
+              0,
+              1673
+            ],
+            "new": [
+              38,
+              0,
+              0
+            ],
+            "aggravated": [
+              248,
+              0,
+              3
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              19,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 1,
+          "seconds": 19.655,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 12,
+          "raw": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19711,
+              0,
+              1671
+            ],
+            "new": [
+              232,
+              0,
+              0
+            ],
+            "aggravated": [
+              281,
+              0,
+              19
+            ],
+            "swept": [
+              870,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19711,
+              0,
+              1671
+            ],
+            "new": [
+              232,
+              0,
+              0
+            ],
+            "aggravated": [
+              281,
+              0,
+              19
+            ],
+            "swept": [
+              870,
+              0,
+              0
+            ],
+            "correctionNew": [
+              4,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19711,
+              0,
+              1671
+            ],
+            "new": [
+              232,
+              0,
+              0
+            ],
+            "aggravated": [
+              281,
+              0,
+              19
+            ],
+            "swept": [
+              870,
+              0,
+              0
+            ],
+            "correctionNew": [
+              4,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19708,
+              0,
+              1671
+            ],
+            "new": [
+              229,
+              0,
+              0
+            ],
+            "aggravated": [
+              281,
+              0,
+              19
+            ],
+            "swept": [
+              865,
+              0,
+              0
+            ],
+            "correctionNew": [
+              11,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 2,
+          "seconds": 23.921,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 22,
+          "raw": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19788,
+              0,
+              1841
+            ],
+            "new": [
+              311,
+              0,
+              170
+            ],
+            "aggravated": [
+              309,
+              0,
+              23
+            ],
+            "swept": [
+              928,
+              0,
+              448
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19788,
+              0,
+              1841
+            ],
+            "new": [
+              311,
+              0,
+              170
+            ],
+            "aggravated": [
+              309,
+              0,
+              23
+            ],
+            "swept": [
+              928,
+              0,
+              448
+            ],
+            "correctionNew": [
+              1,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19788,
+              0,
+              1841
+            ],
+            "new": [
+              311,
+              0,
+              170
+            ],
+            "aggravated": [
+              309,
+              0,
+              23
+            ],
+            "swept": [
+              928,
+              0,
+              448
+            ],
+            "correctionNew": [
+              1,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              19502,
+              0,
+              1673
+            ],
+            "crossing": [
+              19787,
+              0,
+              1829
+            ],
+            "new": [
+              310,
+              0,
+              158
+            ],
+            "aggravated": [
+              309,
+              0,
+              23
+            ],
+            "swept": [
+              918,
+              0,
+              446
+            ],
+            "correctionNew": [
+              15,
+              0,
+              2
+            ],
+            "adjacentSource": [
+              23,
+              0,
+              0
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "Studio": [
+        {
+          "frame": 0,
+          "seconds": 0.432,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 22,
+          "raw": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              562,
+              0,
+              931
+            ],
+            "new": [
+              94,
+              0,
+              1
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              562,
+              0,
+              931
+            ],
+            "new": [
+              94,
+              0,
+              1
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              562,
+              0,
+              931
+            ],
+            "new": [
+              94,
+              0,
+              1
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              540,
+              0,
+              931
+            ],
+            "new": [
+              72,
+              0,
+              1
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              0,
+              0,
+              0
+            ],
+            "correctionNew": [
+              8,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 1,
+          "seconds": 5.593,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 12,
+          "raw": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              672,
+              0,
+              1150
+            ],
+            "new": [
+              204,
+              0,
+              220
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              223,
+              0,
+              120
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              672,
+              0,
+              1150
+            ],
+            "new": [
+              204,
+              0,
+              220
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              223,
+              0,
+              120
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              672,
+              0,
+              1150
+            ],
+            "new": [
+              204,
+              0,
+              220
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              223,
+              0,
+              120
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              664,
+              0,
+              1146
+            ],
+            "new": [
+              196,
+              0,
+              216
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              217,
+              0,
+              118
+            ],
+            "correctionNew": [
+              5,
+              0,
+              2
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "frame": 2,
+          "seconds": 17.767,
+          "clipped": 0,
+          "retained": 1,
+          "accepted": 37,
+          "raw": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              675,
+              0,
+              1956
+            ],
+            "new": [
+              207,
+              0,
+              1026
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              398,
+              0,
+              5162
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "old": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              675,
+              0,
+              1956
+            ],
+            "new": [
+              207,
+              0,
+              1026
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              398,
+              0,
+              5162
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "guard": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              675,
+              0,
+              1956
+            ],
+            "new": [
+              207,
+              0,
+              1026
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              398,
+              0,
+              5162
+            ],
+            "correctionNew": [
+              0,
+              0,
+              0
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          },
+          "final": {
+            "authored": [
+              468,
+              0,
+              930
+            ],
+            "crossing": [
+              667,
+              0,
+              1931
+            ],
+            "new": [
+              199,
+              0,
+              1001
+            ],
+            "aggravated": [
+              0,
+              0,
+              5
+            ],
+            "swept": [
+              398,
+              0,
+              5128
+            ],
+            "correctionNew": [
+              1,
+              0,
+              35
+            ],
+            "adjacentSource": [
+              0,
+              0,
+              1
+            ],
+            "unrelatedCorrection": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "exact_physical_replay": {
+    "inputs": "Nine matching captured rigid-body and garment poses per actor at 60 Hz. Each actor stops on the first blocked motion.",
+    "projected_capture_binary_sha256": "03cc64caac3ec0af9beb9e80f19da2a600cfecab9d78b92d463f9434c7f3e4c7",
+    "capture_note": "The projected capture DLL differs from the final installed DLL only by the subsequent reset-status reporting change. The final DLL separately passed the reset and render binding fixture.",
+    "results": {
+      "unprojected": [
+        {
+          "actor": "A01",
+          "physical_preparation": {
+            "source_vertices": 171439,
+            "physical_vertices": 12352,
+            "physical_faces": 24624,
+            "physical_dynamic_vertices": 7818,
+            "garment_groups": 4,
+            "reconstructed": 1,
+            "initialized_from_pose": 1,
+            "decimated_faces": 16000,
+            "decimation_status": 0,
+            "reconstruction_passes": 1,
+            "explicit_body": 1,
+            "bound_render_vertices": 87851,
+            "unbound_render_vertices": 0,
+            "spacing": 0.010907000862061977,
+            "max_render_binding_distance": 0.026260480284690857,
+            "max_animation_binding_distance": 0.016255049034953117,
+            "render_binding_p95": 0.00774246733635664,
+            "render_displacement_scale": 1.0,
+            "solver": {
+              "status": 0,
+              "vertices": 12352,
+              "triangles": 24624,
+              "contacts": 434,
+              "iterations": 0,
+              "substeps": 0,
+              "ccd_limits": 0,
+              "strain_limits": 0,
+              "xpbd_steps": 0,
+              "max_stretch": 1.0,
+              "max_kinematic_error": 0.0,
+              "max_target_error": 0.0,
+              "min_distance": 1.8084419934893958e-05
+            }
+          },
+          "render_binding": {
+            "vertices": 7818,
+            "faces": 16000,
+            "source_charts": 3247,
+            "represented_charts": 1837,
+            "motion_status": 0,
+            "revision": 1,
+            "max_source_distance": 0.033683232963085175,
+            "source_distance_p95": 0.016873156651854515
+          },
+          "initial_physical_audit": {
+            "intersection_free": true,
+            "max_stretch": 1.0000000000000018,
+            "min_stretch": 0.9999999999999984,
+            "min_rest_altitude_m": 0.0013515114685024303,
+            "animation_target_intersects": false,
+            "animated_body_intersects": true,
+            "animated_body_max_edge_stretch": 1.0,
+            "target_max_stretch": 1.0000000000000018
+          },
+          "frames": [
+            {
+              "pose": "neutral",
+              "status": 0,
+              "seconds": 2.692,
+              "maximum_stretch": 1.0769062042236328,
+              "minimum_stretch": 0.7404687124308257,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.0000007890401847,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 2,
+              "render_motion_status": 0,
+              "iterations": 20,
+              "ccd_limits": 0
+            },
+            {
+              "pose": "fold_01",
+              "status": 0,
+              "seconds": 17.066,
+              "maximum_stretch": 1.086431622505188,
+              "minimum_stretch": 0.25106719680986384,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.7050251063787232,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 0,
+              "iterations": 99,
+              "ccd_limits": 14
+            },
+            {
+              "pose": "fold_02",
+              "status": 0,
+              "seconds": 25.952,
+              "maximum_stretch": 1.0910528898239136,
+              "minimum_stretch": 0.13520321194347523,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.1043021566741293,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 4,
+              "render_motion_status": 0,
+              "iterations": 140,
+              "ccd_limits": 32
+            },
+            {
+              "pose": "fold_03",
+              "status": 0,
+              "seconds": 47.991,
+              "maximum_stretch": 1.0809166431427002,
+              "minimum_stretch": 0.13204050866545286,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.282700183640653,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 5,
+              "render_motion_status": 0,
+              "iterations": 236,
+              "ccd_limits": 114
+            },
+            {
+              "pose": "fold_04",
+              "status": 0,
+              "seconds": 22.475,
+              "maximum_stretch": 1.0816570520401,
+              "minimum_stretch": 0.13028630670908983,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.433332427963117,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 6,
+              "render_motion_status": 0,
+              "iterations": 100,
+              "ccd_limits": 7
+            },
+            {
+              "pose": "fold_05",
+              "status": 0,
+              "seconds": 22.79,
+              "maximum_stretch": 1.0997376441955566,
+              "minimum_stretch": 0.12854487785095015,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.3917694622784045,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 7,
+              "render_motion_status": 0,
+              "iterations": 80,
+              "ccd_limits": 12
+            },
+            {
+              "pose": "fold_06",
+              "status": 4,
+              "seconds": 103.561,
+              "maximum_stretch": 1.0997153520584106,
+              "minimum_stretch": 0.12854487785095015,
+              "kinematic_error_m": 0.09280993044376373,
+              "target_max_stretch": 3.1355466598798643,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 7,
+              "render_motion_status": 4,
+              "iterations": 418,
+              "ccd_limits": 335,
+              "retained_exact_previous_state": true,
+              "retained_render_revision": true
+            }
+          ],
+          "requested_samples": 9,
+          "succeeded": 6,
+          "stopped_at_first_blockage": true
+        },
+        {
+          "actor": "Studio",
+          "physical_preparation": {
+            "source_vertices": 119879,
+            "physical_vertices": 13572,
+            "physical_faces": 26656,
+            "physical_dynamic_vertices": 7976,
+            "garment_groups": 2,
+            "reconstructed": 1,
+            "initialized_from_pose": 1,
+            "decimated_faces": 16000,
+            "decimation_status": 0,
+            "reconstruction_passes": 1,
+            "explicit_body": 1,
+            "bound_render_vertices": 27252,
+            "unbound_render_vertices": 0,
+            "spacing": 0.01133362390100956,
+            "max_render_binding_distance": 0.015830641612410545,
+            "max_animation_binding_distance": 0.013257339596748352,
+            "render_binding_p95": 0.007551775313913822,
+            "render_displacement_scale": 1.0,
+            "solver": {
+              "status": 0,
+              "vertices": 13572,
+              "triangles": 26656,
+              "contacts": 38,
+              "iterations": 0,
+              "substeps": 0,
+              "ccd_limits": 0,
+              "strain_limits": 0,
+              "xpbd_steps": 0,
+              "max_stretch": 1.0,
+              "max_kinematic_error": 0.0,
+              "max_target_error": 0.0,
+              "min_distance": 1.7519056200399064e-05
+            }
+          },
+          "render_binding": {
+            "vertices": 7976,
+            "faces": 16000,
+            "source_charts": 39,
+            "represented_charts": 27,
+            "motion_status": 0,
+            "revision": 1,
+            "max_source_distance": 0.031925179064273834,
+            "source_distance_p95": 0.011384380050003529
+          },
+          "initial_physical_audit": {
+            "intersection_free": true,
+            "max_stretch": 1.0000000000000007,
+            "min_stretch": 0.9999999999999993,
+            "min_rest_altitude_m": 0.002608303926336549,
+            "animation_target_intersects": false,
+            "animated_body_intersects": true,
+            "animated_body_max_edge_stretch": 1.0,
+            "target_max_stretch": 1.0000000000000007
+          },
+          "frames": [
+            {
+              "pose": "neutral",
+              "status": 0,
+              "seconds": 2.321,
+              "maximum_stretch": 1.0269874334335327,
+              "minimum_stretch": 0.9449037731589697,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.0000018057806737,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 2,
+              "render_motion_status": 0,
+              "iterations": 13,
+              "ccd_limits": 0
+            },
+            {
+              "pose": "fold_01",
+              "status": 0,
+              "seconds": 14.732,
+              "maximum_stretch": 1.0742342472076416,
+              "minimum_stretch": 0.3141517233247493,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.5708609842890071,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 0,
+              "iterations": 93,
+              "ccd_limits": 7
+            },
+            {
+              "pose": "fold_02",
+              "status": 4,
+              "seconds": 120.69,
+              "maximum_stretch": 1.0910992622375488,
+              "minimum_stretch": 0.3141517233247493,
+              "kinematic_error_m": 0.03887438029050827,
+              "target_max_stretch": 1.7286971620522207,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 4,
+              "iterations": 645,
+              "ccd_limits": 548,
+              "retained_exact_previous_state": true,
+              "retained_render_revision": true
+            }
+          ],
+          "requested_samples": 9,
+          "succeeded": 2,
+          "stopped_at_first_blockage": true
+        },
+        {
+          "actor": "Joy",
+          "physical_preparation": {
+            "source_vertices": 69640,
+            "physical_vertices": 13326,
+            "physical_faces": 26240,
+            "physical_dynamic_vertices": 7946,
+            "garment_groups": 2,
+            "reconstructed": 1,
+            "initialized_from_pose": 1,
+            "decimated_faces": 16000,
+            "decimation_status": 0,
+            "reconstruction_passes": 1,
+            "explicit_body": 1,
+            "bound_render_vertices": 8434,
+            "unbound_render_vertices": 0,
+            "spacing": 0.01195884682238102,
+            "max_render_binding_distance": 0.021838458254933357,
+            "max_animation_binding_distance": 0.021986547857522964,
+            "render_binding_p95": 0.008451850153505802,
+            "render_displacement_scale": 1.0,
+            "solver": {
+              "status": 0,
+              "vertices": 13326,
+              "triangles": 26240,
+              "contacts": 5702,
+              "iterations": 0,
+              "substeps": 0,
+              "ccd_limits": 0,
+              "strain_limits": 0,
+              "xpbd_steps": 0,
+              "max_stretch": 1.0,
+              "max_kinematic_error": 0.0,
+              "max_target_error": 0.0,
+              "min_distance": 0.0009915902046486735
+            }
+          },
+          "render_binding": {
+            "vertices": 7946,
+            "faces": 16000,
+            "source_charts": 356,
+            "represented_charts": 241,
+            "motion_status": 0,
+            "revision": 1,
+            "max_source_distance": 0.021986547857522964,
+            "source_distance_p95": 0.011678151786327362
+          },
+          "initial_physical_audit": {
+            "intersection_free": true,
+            "max_stretch": 1.0000000000000022,
+            "min_stretch": 0.9999999999999971,
+            "min_rest_altitude_m": 0.0010061674426345747,
+            "animation_target_intersects": false,
+            "animated_body_intersects": true,
+            "animated_body_max_edge_stretch": 1.0,
+            "target_max_stretch": 1.0000000000000022
+          },
+          "frames": [
+            {
+              "pose": "neutral",
+              "status": 0,
+              "seconds": 5.555,
+              "maximum_stretch": 1.0788708925247192,
+              "minimum_stretch": 0.9654365644966891,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.0000131643387273,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 2,
+              "render_motion_status": 0,
+              "iterations": 20,
+              "ccd_limits": 0
+            },
+            {
+              "pose": "fold_01",
+              "status": 0,
+              "seconds": 16.8,
+              "maximum_stretch": 1.0788849592208862,
+              "minimum_stretch": 0.90353122730729,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.3419220979572088,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 0,
+              "iterations": 71,
+              "ccd_limits": 5
+            },
+            {
+              "pose": "fold_02",
+              "status": 0,
+              "seconds": 22.003,
+              "maximum_stretch": 1.0789085626602173,
+              "minimum_stretch": 0.9074744480909389,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.5870181373065602,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 4,
+              "render_motion_status": 0,
+              "iterations": 94,
+              "ccd_limits": 7
+            },
+            {
+              "pose": "fold_03",
+              "status": 0,
+              "seconds": 26.873,
+              "maximum_stretch": 1.0789138078689575,
+              "minimum_stretch": 0.8884895116473178,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.5430513636707675,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 5,
+              "render_motion_status": 0,
+              "iterations": 100,
+              "ccd_limits": 5
+            },
+            {
+              "pose": "fold_04",
+              "status": 4,
+              "seconds": 99.2,
+              "maximum_stretch": 1.0980615615844727,
+              "minimum_stretch": 0.8884895116473178,
+              "kinematic_error_m": 0.12961386144161224,
+              "target_max_stretch": 1.4618181730026365,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 5,
+              "render_motion_status": 4,
+              "iterations": 267,
+              "ccd_limits": 240,
+              "retained_exact_previous_state": true,
+              "retained_render_revision": true
+            }
+          ],
+          "requested_samples": 9,
+          "succeeded": 4,
+          "stopped_at_first_blockage": true
+        }
+      ],
+      "projected": [
+        {
+          "actor": "Studio",
+          "physical_preparation": {
+            "source_vertices": 119879,
+            "physical_vertices": 13572,
+            "physical_faces": 26656,
+            "physical_dynamic_vertices": 7976,
+            "garment_groups": 2,
+            "reconstructed": 1,
+            "initialized_from_pose": 1,
+            "decimated_faces": 16000,
+            "decimation_status": 0,
+            "reconstruction_passes": 1,
+            "explicit_body": 1,
+            "bound_render_vertices": 27252,
+            "unbound_render_vertices": 0,
+            "spacing": 0.01133362390100956,
+            "max_render_binding_distance": 0.015830641612410545,
+            "max_animation_binding_distance": 0.013257339596748352,
+            "render_binding_p95": 0.007551775313913822,
+            "render_displacement_scale": 1.0,
+            "exact_render_binding": 0,
+            "solver": {
+              "status": 0,
+              "vertices": 13572,
+              "triangles": 26656,
+              "contacts": 38,
+              "iterations": 0,
+              "substeps": 0,
+              "ccd_limits": 0,
+              "strain_limits": 0,
+              "xpbd_steps": 0,
+              "max_stretch": 1.0,
+              "max_kinematic_error": 0.0,
+              "max_target_error": 0.0,
+              "min_distance": 1.7519056200399064e-05
+            }
+          },
+          "render_binding": {
+            "vertices": 7976,
+            "faces": 16000,
+            "source_charts": 39,
+            "represented_charts": 27,
+            "motion_status": 0,
+            "revision": 1,
+            "max_source_distance": 0.031925179064273834,
+            "source_distance_p95": 0.011384380050003529
+          },
+          "initial_physical_audit": {
+            "intersection_free": true,
+            "max_stretch": 1.0000000000000007,
+            "min_stretch": 0.9999999999999993,
+            "min_rest_altitude_m": 0.002608303926336549,
+            "animation_target_intersects": false,
+            "animated_body_intersects": true,
+            "animated_body_max_edge_stretch": 1.0,
+            "target_max_stretch": 1.0000000000000007
+          },
+          "frames": [
+            {
+              "pose": "neutral",
+              "status": 0,
+              "seconds": 1.781,
+              "maximum_stretch": 1.0269874334335327,
+              "minimum_stretch": 0.9449037731589697,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.0000018057806737,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 2,
+              "render_motion_status": 0,
+              "iterations": 13,
+              "ccd_limits": 0
+            },
+            {
+              "pose": "fold_01",
+              "status": 0,
+              "seconds": 11.133,
+              "maximum_stretch": 1.072740912437439,
+              "minimum_stretch": 0.6713786869242642,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.5708609842890071,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 0,
+              "iterations": 82,
+              "ccd_limits": 7
+            },
+            {
+              "pose": "fold_02",
+              "status": 4,
+              "seconds": 115.118,
+              "maximum_stretch": 1.0936359167099,
+              "minimum_stretch": 0.6713786869242642,
+              "kinematic_error_m": 0.04181941971182823,
+              "target_max_stretch": 1.7286971620522207,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 4,
+              "iterations": 644,
+              "ccd_limits": 555,
+              "retained_exact_previous_state": true,
+              "retained_render_revision": true
+            }
+          ],
+          "requested_samples": 9,
+          "succeeded": 2,
+          "stopped_at_first_blockage": true
+        },
+        {
+          "actor": "A01",
+          "physical_preparation": {
+            "source_vertices": 171439,
+            "physical_vertices": 12352,
+            "physical_faces": 24624,
+            "physical_dynamic_vertices": 7818,
+            "garment_groups": 4,
+            "reconstructed": 1,
+            "initialized_from_pose": 1,
+            "decimated_faces": 16000,
+            "decimation_status": 0,
+            "reconstruction_passes": 1,
+            "explicit_body": 1,
+            "bound_render_vertices": 87851,
+            "unbound_render_vertices": 0,
+            "spacing": 0.010907000862061977,
+            "max_render_binding_distance": 0.026260480284690857,
+            "max_animation_binding_distance": 0.016255049034953117,
+            "render_binding_p95": 0.00774246733635664,
+            "render_displacement_scale": 1.0,
+            "exact_render_binding": 0,
+            "solver": {
+              "status": 0,
+              "vertices": 12352,
+              "triangles": 24624,
+              "contacts": 434,
+              "iterations": 0,
+              "substeps": 0,
+              "ccd_limits": 0,
+              "strain_limits": 0,
+              "xpbd_steps": 0,
+              "max_stretch": 1.0,
+              "max_kinematic_error": 0.0,
+              "max_target_error": 0.0,
+              "min_distance": 1.8084419934893958e-05
+            }
+          },
+          "render_binding": {
+            "vertices": 7818,
+            "faces": 16000,
+            "source_charts": 3247,
+            "represented_charts": 1837,
+            "motion_status": 0,
+            "revision": 1,
+            "max_source_distance": 0.033683232963085175,
+            "source_distance_p95": 0.016873156651854515
+          },
+          "initial_physical_audit": {
+            "intersection_free": true,
+            "max_stretch": 1.0000000000000018,
+            "min_stretch": 0.9999999999999984,
+            "min_rest_altitude_m": 0.0013515114685024303,
+            "animation_target_intersects": false,
+            "animated_body_intersects": true,
+            "animated_body_max_edge_stretch": 1.0,
+            "target_max_stretch": 1.0000000000000018
+          },
+          "frames": [
+            {
+              "pose": "neutral",
+              "status": 0,
+              "seconds": 2.557,
+              "maximum_stretch": 1.0769062042236328,
+              "minimum_stretch": 0.7404687124308257,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.0000007890401847,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 2,
+              "render_motion_status": 0,
+              "iterations": 20,
+              "ccd_limits": 0
+            },
+            {
+              "pose": "fold_01",
+              "status": 0,
+              "seconds": 14.902,
+              "maximum_stretch": 1.0947282314300537,
+              "minimum_stretch": 0.15500687825558448,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.7050251063787232,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 0,
+              "iterations": 100,
+              "ccd_limits": 20
+            },
+            {
+              "pose": "fold_02",
+              "status": 0,
+              "seconds": 25.129,
+              "maximum_stretch": 1.0853967666625977,
+              "minimum_stretch": 0.1646062491827568,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.1043021566741293,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 4,
+              "render_motion_status": 0,
+              "iterations": 140,
+              "ccd_limits": 39
+            },
+            {
+              "pose": "fold_03",
+              "status": 0,
+              "seconds": 40.06,
+              "maximum_stretch": 1.079101800918579,
+              "minimum_stretch": 0.27184912570974257,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.282700183640653,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 5,
+              "render_motion_status": 0,
+              "iterations": 193,
+              "ccd_limits": 94
+            },
+            {
+              "pose": "fold_04",
+              "status": 0,
+              "seconds": 21.264,
+              "maximum_stretch": 1.0790965557098389,
+              "minimum_stretch": 0.24027472134879166,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.433332427963117,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 6,
+              "render_motion_status": 0,
+              "iterations": 100,
+              "ccd_limits": 7
+            },
+            {
+              "pose": "fold_05",
+              "status": 0,
+              "seconds": 17.932,
+              "maximum_stretch": 1.0945254564285278,
+              "minimum_stretch": 0.20364961841762502,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 2.3917694622784045,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 7,
+              "render_motion_status": 0,
+              "iterations": 80,
+              "ccd_limits": 14
+            },
+            {
+              "pose": "fold_06",
+              "status": 4,
+              "seconds": 90.84,
+              "maximum_stretch": 1.0996650457382202,
+              "minimum_stretch": 0.20364961841762502,
+              "kinematic_error_m": 0.09256558865308762,
+              "target_max_stretch": 3.1355466598798643,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 7,
+              "render_motion_status": 4,
+              "iterations": 424,
+              "ccd_limits": 362,
+              "retained_exact_previous_state": true,
+              "retained_render_revision": true
+            }
+          ],
+          "requested_samples": 9,
+          "succeeded": 6,
+          "stopped_at_first_blockage": true
+        },
+        {
+          "actor": "Joy",
+          "physical_preparation": {
+            "source_vertices": 69640,
+            "physical_vertices": 13326,
+            "physical_faces": 26240,
+            "physical_dynamic_vertices": 7946,
+            "garment_groups": 2,
+            "reconstructed": 1,
+            "initialized_from_pose": 1,
+            "decimated_faces": 16000,
+            "decimation_status": 0,
+            "reconstruction_passes": 1,
+            "explicit_body": 1,
+            "bound_render_vertices": 8434,
+            "unbound_render_vertices": 0,
+            "spacing": 0.01195884682238102,
+            "max_render_binding_distance": 0.021838458254933357,
+            "max_animation_binding_distance": 0.021986547857522964,
+            "render_binding_p95": 0.008451850153505802,
+            "render_displacement_scale": 1.0,
+            "exact_render_binding": 0,
+            "solver": {
+              "status": 0,
+              "vertices": 13326,
+              "triangles": 26240,
+              "contacts": 5702,
+              "iterations": 0,
+              "substeps": 0,
+              "ccd_limits": 0,
+              "strain_limits": 0,
+              "xpbd_steps": 0,
+              "max_stretch": 1.0,
+              "max_kinematic_error": 0.0,
+              "max_target_error": 0.0,
+              "min_distance": 0.0009915902046486735
+            }
+          },
+          "render_binding": {
+            "vertices": 7946,
+            "faces": 16000,
+            "source_charts": 356,
+            "represented_charts": 241,
+            "motion_status": 0,
+            "revision": 1,
+            "max_source_distance": 0.021986547857522964,
+            "source_distance_p95": 0.011678151786327362
+          },
+          "initial_physical_audit": {
+            "intersection_free": true,
+            "max_stretch": 1.0000000000000022,
+            "min_stretch": 0.9999999999999971,
+            "min_rest_altitude_m": 0.0010061674426345747,
+            "animation_target_intersects": false,
+            "animated_body_intersects": true,
+            "animated_body_max_edge_stretch": 1.0,
+            "target_max_stretch": 1.0000000000000022
+          },
+          "frames": [
+            {
+              "pose": "neutral",
+              "status": 0,
+              "seconds": 9.693,
+              "maximum_stretch": 1.0788708925247192,
+              "minimum_stretch": 0.9654365644966891,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.0000131643387273,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 2,
+              "render_motion_status": 0,
+              "iterations": 20,
+              "ccd_limits": 0
+            },
+            {
+              "pose": "fold_01",
+              "status": 0,
+              "seconds": 18.942,
+              "maximum_stretch": 1.0788849592208862,
+              "minimum_stretch": 0.9418815925716364,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.3419220979572088,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 3,
+              "render_motion_status": 0,
+              "iterations": 71,
+              "ccd_limits": 5
+            },
+            {
+              "pose": "fold_02",
+              "status": 0,
+              "seconds": 27.143,
+              "maximum_stretch": 1.0789085626602173,
+              "minimum_stretch": 0.9265898076618609,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.5870181373065602,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 4,
+              "render_motion_status": 0,
+              "iterations": 97,
+              "ccd_limits": 7
+            },
+            {
+              "pose": "fold_03",
+              "status": 0,
+              "seconds": 33.175,
+              "maximum_stretch": 1.0789138078689575,
+              "minimum_stretch": 0.9003956359947761,
+              "kinematic_error_m": 0.0,
+              "target_max_stretch": 1.5430513636707675,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 5,
+              "render_motion_status": 0,
+              "iterations": 100,
+              "ccd_limits": 5
+            },
+            {
+              "pose": "fold_04",
+              "status": 4,
+              "seconds": 94.062,
+              "maximum_stretch": 1.0980615615844727,
+              "minimum_stretch": 0.9003956359947761,
+              "kinematic_error_m": 0.12961386144161224,
+              "target_max_stretch": 1.4618181730026365,
+              "body_target_intersects": true,
+              "cloth_intersection_free": true,
+              "render_revision": 5,
+              "render_motion_status": 4,
+              "iterations": 267,
+              "ccd_limits": 242,
+              "retained_exact_previous_state": true,
+              "retained_render_revision": true
+            }
+          ],
+          "requested_samples": 9,
+          "succeeded": 4,
+          "stopped_at_first_blockage": true
+        }
+      ]
+    },
+    "projected_targets_extend_sequence": false
+  },
+  "actual_windows_launcher": {
+    "captures": [
+      {
+        "actor": "Joy",
+        "pose": "folded_arms",
+        "authored": {
+          "self": 549,
+          "layers": 1071,
+          "body": 1685
+        },
+        "raw": {
+          "total": {
+            "self": 550,
+            "layers": 1071,
+            "body": 2240
+          },
+          "inherited": {
+            "self": 542,
+            "layers": 1069,
+            "body": 1679
+          },
+          "animation_new": {
+            "self": 8,
+            "layers": 2,
+            "body": 561
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 7,
+            "layers": 6,
+            "body": 6
+          },
+          "adjacent_source": {
+            "self": 6,
+            "layers": 2,
+            "body": 1
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 142,
+            "layers": 0,
+            "body": 518
+          },
+          "inherited": {
+            "self": 14,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 128,
+            "layers": 0,
+            "body": 518
+          },
+          "correction_new": {
+            "self": 128,
+            "layers": 0,
+            "body": 389
+          },
+          "aggravated_source": {
+            "self": 3,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 23,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 105,
+            "layers": 0,
+            "body": 174
+          }
+        }
+      },
+      {
+        "actor": "A01",
+        "pose": "folded_arms",
+        "authored": {
+          "self": 18854,
+          "layers": 0,
+          "body": 1665
+        },
+        "raw": {
+          "total": {
+            "self": 20009,
+            "layers": 574,
+            "body": 2321
+          },
+          "inherited": {
+            "self": 18619,
+            "layers": 0,
+            "body": 1662
+          },
+          "animation_new": {
+            "self": 1390,
+            "layers": 574,
+            "body": 659
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 324,
+            "layers": 0,
+            "body": 22
+          },
+          "adjacent_source": {
+            "self": 262,
+            "layers": 0,
+            "body": 4
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 14551,
+            "layers": 333,
+            "body": 630
+          },
+          "inherited": {
+            "self": 9064,
+            "layers": 0,
+            "body": 41
+          },
+          "animation_new": {
+            "self": 5487,
+            "layers": 333,
+            "body": 589
+          },
+          "correction_new": {
+            "self": 4667,
+            "layers": 298,
+            "body": 555
+          },
+          "aggravated_source": {
+            "self": 2219,
+            "layers": 0,
+            "body": 21
+          },
+          "adjacent_source": {
+            "self": 2446,
+            "layers": 0,
+            "body": 42
+          },
+          "unrelated_correction": {
+            "self": 2116,
+            "layers": 224,
+            "body": 435
+          }
+        }
+      },
+      {
+        "actor": "Studio",
+        "pose": "folded_arms",
+        "authored": {
+          "self": 467,
+          "layers": 0,
+          "body": 930
+        },
+        "raw": {
+          "total": {
+            "self": 831,
+            "layers": 0,
+            "body": 1433
+          },
+          "inherited": {
+            "self": 467,
+            "layers": 0,
+            "body": 930
+          },
+          "animation_new": {
+            "self": 364,
+            "layers": 0,
+            "body": 503
+          },
+          "correction_new": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          }
+        },
+        "final": {
+          "total": {
+            "self": 154,
+            "layers": 0,
+            "body": 227
+          },
+          "inherited": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "animation_new": {
+            "self": 154,
+            "layers": 0,
+            "body": 227
+          },
+          "correction_new": {
+            "self": 120,
+            "layers": 0,
+            "body": 203
+          },
+          "aggravated_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "adjacent_source": {
+            "self": 0,
+            "layers": 0,
+            "body": 0
+          },
+          "unrelated_correction": {
+            "self": 43,
+            "layers": 0,
+            "body": 102
+          }
+        }
+      }
+    ],
+    "log": "vs-desk-dc15568c.log",
+    "launcher_pid": 12580,
+    "assertions": 0,
+    "source_and_binding_events": [
+      "<22:15:45> [CryClothIPC] prepared surface faces=16000 charts=244/356 sourceP95MM=11.846 sourceMaxMM=25.235",
+      "<22:15:50> [CryClothSourceAudit] seq=1 authored=564/1072/1691 animationNew=8/2/571 fittedNew=128/0/525 finalNew=128/0/518 aggravated=143->4 swept=0->0 fitNew=519 fitUnrelated=274 solverNew=16 adjacentSource=23 solverUnrelated=0",
+      "<22:18:33> [CryClothIPC] prepared surface faces=16000 charts=1968/3247 sourceP95MM=17.583 sourceMaxMM=36.116",
+      "<22:19:21> [CryClothSourceAudit] seq=1 authored=19502/0/1673 animationNew=1282/574/658 fittedNew=5481/335/592 finalNew=5449/333/590 aggravated=654->3133 swept=0->0 fitNew=5501 fitUnrelated=2784 solverNew=66 adjacentSource=2459 solverUnrelated=0",
+      "<22:19:44> [CryClothIPC] prepared surface faces=16000 charts=25/39 sourceP95MM=11.422 sourceMaxMM=29.527",
+      "<22:19:47> [CryClothSourceAudit] seq=1 authored=468/0/930 animationNew=364/0/504 fittedNew=154/0/228 finalNew=154/0/228 aggravated=5->0 swept=0->0 fitNew=324 fitUnrelated=146 solverNew=0 adjacentSource=0 solverUnrelated=0"
+    ],
+    "pose_history": "Initial folded pose (mesh sequence 1). The older folded-arm capture was sequence 2, so the matching fitted-input replay is the controlled before/after comparison.",
+    "screenshot": "solutions_cmake/virtualstudio-qa/desktop_12580_1.jpg",
+    "elapsed_seconds": {
+      "Joy": 276.4963364000432,
+      "A01": 276.4963364000432,
+      "Studio": 276.4963364000432
+    }
+  },
+  "native_crytests": {
+    "LayeredClothAuthoredContacts": "Test result: [CryAnimation] LayeredClothAuthoredContacts | OK (0.15ms)",
+    "LayeredClothContinuousPanels": "Test result: [CryAnimation] LayeredClothContinuousPanels | OK (0.14ms)",
+    "LayeredClothCompetingPanels": "Test result: [CryAnimation] LayeredClothCompetingPanels | OK (0.75ms)",
+    "LayeredClothSeamsAndRejectedProposal": "Test result: [CryAnimation] LayeredClothSeamsAndRejectedProposal | OK (0.28ms)",
+    "GuardedClothContactPreservesConstraints": "Test result: [CryAnimation] GuardedClothContactPreservesConstraints | OK (0.08ms)",
+    "ContinuousSelfContact": "Test result: [CryAnimation] ContinuousSelfContact | OK (0.08ms)",
+    "ConcaveGarmentSelfContact": "Test result: [CryAnimation] ConcaveGarmentSelfContact | OK (0.06ms)"
+  },
+  "ipc_fixtures": [
+    "intersecting initial mesh rejected",
+    "moving collider separated strain 1.0253413915634155 CCD limits 90 XPBD predictions 6",
+    "moving collider rollback verified strain 1.0 CCD limits 0 XPBD predictions 1",
+    "strain bound 1.0819700956344604 target error 0.09423976391553879 projected False",
+    "strain bound 1.0690428018569946 target error 0.10435108840465546 projected True",
+    "repeated strain-limited states remain inside the next energy domain",
+    "opposing garment panels remain separated, strain 1.0005927085876465",
+    "thickness and sliding friction verified, movement in metres [1.1724652722477913e-05, 0.023859068751335144]",
+    "PASS native IPC feasibility, CCD, rollback, strain, contact thickness and friction"
+  ],
+  "uv_seam_fixture": "prepared render UV seam fixture {'vertices': 4, 'faces': 2, 'source_charts': 2, 'represented_charts': 2, 'motion_status': 0, 'revision': 2, 'max_source_distance': 0.0, 'source_distance_p95': 0.0}",
+  "native_vcloth": {
+    "exit_code": 0,
+    "log": "vs-desk-91484cb4.log",
+    "samples": 14,
+    "assertions": 0
+  },
+  "gamesdk_raster": {
+    "DX11-raster": {
+      "pid": 48368,
+      "result": 0,
+      "seconds": 33.78099999995902,
+      "character_counts": [
+        [
+          "character-count",
+          "20629.57250",
+          "combat-start",
+          "60",
+          "60"
+        ],
+        [
+          "character-count",
+          "28668.49760",
+          "combat-end",
+          "60",
+          "60"
+        ]
+      ],
+      "assertions": 0,
+      "device_loss": 0
+    },
+    "DX12-raster": {
+      "pid": 51580,
+      "result": 0,
+      "seconds": 34.70299999997951,
+      "character_counts": [
+        [
+          "character-count",
+          "21002.11940",
+          "combat-start",
+          "60",
+          "60"
+        ],
+        [
+          "character-count",
+          "29036.74850",
+          "combat-end",
+          "60",
+          "60"
+        ]
+      ],
+      "assertions": 0,
+      "device_loss": 0
+    },
+    "VK-raster": {
+      "pid": 55932,
+      "result": 0,
+      "seconds": 34.75,
+      "character_counts": [
+        [
+          "character-count",
+          "21818.07550",
+          "combat-start",
+          "60",
+          "60"
+        ],
+        [
+          "character-count",
+          "29833.79430",
+          "combat-end",
+          "60",
+          "60"
+        ]
+      ],
+      "assertions": 0,
+      "device_loss": 0
+    }
+  },
+  "decisions": [
+    "The original high resolution source assets and previous compatibility fitting are retained. Only the new physical proposal and contact refinement are constrained relative to the fitted input.",
+    "Source UV material chart coverage of a reconstructed support is reported; a support that omits source charts must not silently replace the original garment geometry.",
+    "Animation target projection is enabled for imported precision-cloth fitting. It maintains feasible outputs and reports a blocked frame explicitly. It did not extend the captured continuous sequences.",
+    "The actual complex legacy characters have unresolved animation and source contacts, and all three precision simulations stop on a blocked target. Full production cloth acceptance is not yet met."
+  ]
+}

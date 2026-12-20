@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-constexpr uint32_t CRY_CLOTH_IPC_VERSION = 9;
+constexpr uint32_t CRY_CLOTH_IPC_VERSION = 11;
 
 // Plain data across the DLL boundary. Positions are metres, in the actor's
 // local coordinate system. Dynamic vertices precede kinematic colliders.
@@ -42,6 +42,10 @@ struct CryClothIPCParameters
     float minimumDistance = 0.f; // hard contact offset in metres (requires a feasible initial gap)
     float friction = .3f;
     float frictionVelocity = .01f; // smooth static/sliding transition, m/s
+    // Imported skinning can prescribe a target shape that exceeds the
+    // material strain limits. Project only the soft animation target onto
+    // the material edge envelope before the coupled contact solve.
+    uint32_t projectAnimationTargets = 0;
 };
 
 struct CryClothIPCMesh
@@ -97,6 +101,13 @@ struct CryClothIPCActorMesh
     const CryClothIPCCapsule* capsules = nullptr;
     uint32_t capsuleCount = 0;
     const uint8_t* pinnedRenderVertices = nullptr;
+    // Optional material/UV chart identities in source triangle order. These
+    // are independent of garment collision groups and may be split at seams.
+    const uint32_t* triangleCharts = nullptr;
+    // Optional author-painted animation attachments on source vertices.
+    // The physical topology transfers these through its source binding.
+    const float* animationWeight = nullptr;
+    const uint8_t* simulationPinned = nullptr;
 };
 
 struct CryClothIPCAssetStats
@@ -120,6 +131,32 @@ struct CryClothIPCAssetStats
     float maxAnimationBindingDistance = 0.f;
     float renderBindingP95 = 0.f;
     float renderDisplacementScale = 1.f;
+    uint32_t exactRenderBinding = 0;
+};
+
+// Render vertices refer directly to the committed simulated cloth surface.
+// Each corner also identifies a source triangle and barycentric coordinates
+// within the selected source chart for transferring UVs and other attributes.
+// Sharing physical vertices does not require sharing material or UV corners.
+struct CryClothIPCRenderFace
+{
+    uint32_t group;
+    uint32_t chart;
+    uint32_t physicalVertices[3];
+    uint32_t sourceFaces[3];
+    float sourceBarycentric[3][3];
+};
+
+struct CryClothIPCRenderSurfaceInfo
+{
+    uint32_t vertices = 0;
+    uint32_t faces = 0;
+    uint32_t sourceCharts = 0;
+    uint32_t representedCharts = 0;
+    uint32_t motionStatus = CryClothIPC_InvalidMesh;
+    uint64_t revision = 0; // advances only when the exact solver commits
+    float maxSourceDistance = 0.f;
+    float sourceDistanceP95 = 0.f;
 };
 
 extern "C"
@@ -148,6 +185,14 @@ extern "C"
                                                                     float* bind, float* positions,
                                                                     uint32_t* triangles, uint32_t* groups,
                                                                     float* animated);
+
+    // Query sizes with null buffers, then copy the topology and/or positions.
+    // Positions always represent the last committed exact solve (including the
+    // initial feasible state). A blocked motion is reported in motionStatus;
+    // callers must not treat the retained geometry as the new animation pose.
+    CRY_CLOTH_IPC_API uint32_t CryClothIPCActorCopyRenderSurface(void* actor,
+        CryClothIPCRenderSurfaceInfo* info, CryClothIPCRenderFace* faces, uint32_t faceCapacity,
+        float* positions, uint32_t vertexCapacity);
 
     // Optional NvCloth CPU evaluation on the same prepared simulation mesh.
     // A rejected candidate remains available for independent physical auditing.

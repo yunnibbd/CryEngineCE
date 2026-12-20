@@ -14,6 +14,8 @@ public:
     void initialize(const Eigen::MatrixXd& bind,const Eigen::MatrixXi& faces,uint32_t dynamicVertices);
     bool project(Eigen::MatrixXd& positions,const std::vector<uint8_t>& fixed,
                  const Eigen::VectorXd& masses,double time,double bendingStiffness) const;
+    bool limitTargetStrain(Eigen::MatrixXd& target, const std::vector<uint8_t>& fixed,
+                           const Eigen::VectorXd& masses, double maxStretch) const;
 
 private:
     struct Stretch {std::array<int,2> vertex;double length;};

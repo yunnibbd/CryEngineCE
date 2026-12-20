@@ -283,6 +283,69 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 		CRY_TEST_ASSERT(solver.PreservesStrain(input, input, pose));
 	}
 
+	CRY_TEST(LayeredClothAuthoredContacts)
+	{
+		const std::vector<Vec3> bind = {
+			Vec3(-.05f,-.05f,0), Vec3(.05f,-.05f,0), Vec3(0,.05f,0),
+			Vec3(-.015f,-.015f,-.003f), Vec3(.015f,-.015f,.003f), Vec3(0,.015f,.003f),
+			Vec3(.45f,-.05f,0), Vec3(.55f,-.05f,0), Vec3(.5f,.05f,0),
+			Vec3(.485f,-.015f,.004f), Vec3(.515f,-.015f,.004f), Vec3(.5f,.015f,.004f) };
+		const std::vector<Face> faces={{0,1,2},{3,4,5},{6,7,8},{9,10,11}};
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(bind, faces, {1,1,2,3}));
+		const auto authored=solver.Audit(bind);
+		CRY_TEST_CHECK_EQUAL(authored.authored.self,1u);
+		CRY_TEST_CHECK_EQUAL(authored.introduced.Total(),0u);
+		auto proposed=bind;
+		proposed[9].z=-.004f;
+		const auto before=solver.Audit(proposed,&bind);
+		CRY_TEST_CHECK_EQUAL(before.introduced.layers,1u);
+		CRY_TEST_CHECK_EQUAL(before.correctionIntroduced.layers,1u);
+		const auto guard=solver.ConstrainProposal(proposed,bind);
+		CRY_TEST_ASSERT(guard.clippedParticles>0);
+		CRY_TEST_CHECK_EQUAL(guard.audit.inherited.self,1u);
+		CRY_TEST_CHECK_EQUAL(guard.audit.introduced.Total(),0u);
+		CRY_TEST_CHECK_EQUAL(guard.audit.correctionIntroduced.Total(),0u);
+		for (uint32 i=0;i<9;++i) CRY_TEST_ASSERT(proposed[i]==bind[i]);
+		CRY_TEST_ASSERT(solver.PreservesStrain(bind,bind,proposed,1.5f,1.03f));
+		const std::vector<Vec3> panel={Vec3(-.08f,-.08f,0),Vec3(.08f,-.08f,0),Vec3(.08f,.08f,0),Vec3(-.08f,.08f,0),
+			Vec3(.02f,-.03f,-.004f),Vec3(.03f,-.03f,.004f),Vec3(.025f,-.02f,.004f)};
+		CRY_TEST_ASSERT(solver.SetTopology(panel,{{0,1,2},{0,2,3},{4,5,6}},{1,1,2}));
+		auto migrated=panel;
+		for(uint32 i=4;i<7;++i)migrated[i]+=Vec3(-.05f,.06f,0);
+		const auto transfer=solver.Audit(migrated,&panel);
+		CRY_TEST_CHECK_EQUAL(transfer.introduced.layers,1u);
+		CRY_TEST_CHECK_EQUAL(transfer.adjacentSource.layers,1u);
+		CRY_TEST_CHECK_EQUAL(transfer.unrelatedCorrection.Total(),0u);
+		const auto accepted=solver.ConstrainProposal(migrated,panel);
+		CRY_TEST_ASSERT(accepted.retained && accepted.clippedParticles==0);
+	}
+
+	CRY_TEST(LayeredClothContinuousPanels)
+	{
+		const std::vector<Vec3> bind={Vec3(-.04f,-.04f,0),Vec3(.04f,-.04f,0),Vec3(0,.04f,0),
+			Vec3(-.006f,-.006f,.010f),Vec3(.006f,-.006f,.010f),Vec3(0,.006f,.010f)};
+		auto pose=bind;
+		for(uint32 i=3;i<6;++i)pose[i].z=-.010f;
+		const auto input=pose;
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(bind,{{0,1,2},{3,4,5}},{1,2}));
+		const auto tunneled=solver.Audit(pose,nullptr,&bind);
+		CRY_TEST_CHECK_EQUAL(tunneled.crossing.Total(),0u);
+		CRY_TEST_CHECK_EQUAL(tunneled.swept.layers,1u);
+		LayeredClothSettings settings;
+		settings.prioritizeAnimationContacts=true;
+		settings.maxCorrection=.025f;settings.maxStep=.021f;settings.patchSize=.06f;
+		settings.supportRadius=.025f;settings.passes=4;
+		const auto result=solver.Apply(pose,input,{0,0,0,1,1,1},settings,SerialBatches{},nullptr,
+			AcceptClothContactCandidate{},&bind);
+		CRY_TEST_CHECK_EQUAL(result.before.swept.layers,1u);
+		CRY_TEST_CHECK_EQUAL(result.after.swept.Total(),0u);
+		CRY_TEST_CHECK_EQUAL(result.after.crossing.Total(),0u);
+		CRY_TEST_ASSERT(result.accepted>0 && result.maxCorrection>0.f);
+		for(uint32 i=0;i<3;++i)CRY_TEST_ASSERT(pose[i]==input[i]);
+	}
+
 	CRY_TEST(LayeredClothSeamsAndRejectedProposal)
 	{
 		const std::vector<Vec3> bind = {

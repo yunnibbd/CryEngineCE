@@ -69,3 +69,31 @@ bool XpbdClothPredictor::project(Eigen::MatrixXd& positions,const std::vector<ui
     }
     return true;
 }
+
+bool XpbdClothPredictor::limitTargetStrain(Eigen::MatrixXd& target, const std::vector<uint8_t>& fixed,
+                                         const Eigen::VectorXd& masses, double maxStretch) const
+{
+    if (target.rows() != Eigen::Index(fixed.size()) || target.rows() != masses.size()) return false;
+    const auto inverseMass = [&](int i) { return fixed[i] ? Real(0) : Real(1. / std::max(.05, masses[i])); };
+    for (unsigned sweep = 0; sweep < 8; ++sweep)
+    {
+        for (const auto& edge : m_stretch)
+        {
+            const int a = edge.vertex[0], b = edge.vertex[1];
+            if (fixed[a] && fixed[b]) continue;
+            const double length = (target.row(a) - target.row(b)).norm();
+            const double limit = std::clamp(length, edge.length / maxStretch, edge.length * maxStretch);
+            if (length == limit) continue;
+            Real lambda = 0.;
+            Vector3r first, second;
+            if (PBD::XPBD::solve_DistanceConstraint(target.row(a), inverseMass(a), target.row(b), inverseMass(b),
+                                                     Real(limit), Real(0), Real(1./60.), lambda, first, second))
+            {
+                target.row(a) += first.transpose();
+                target.row(b) += second.transpose();
+            }
+        }
+        if (!target.allFinite()) return false;
+    }
+    return true;
+}

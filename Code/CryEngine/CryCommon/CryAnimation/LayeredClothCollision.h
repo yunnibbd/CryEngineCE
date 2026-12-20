@@ -20,6 +20,27 @@ struct LayeredClothSettings
 	uint32 passes = 3;
 	uint32 maxPatches = 0; // zero permits a complete pass
 	bool preventTunneling = true;
+	// Retain authored intersections in diagnostics but prioritize contacts
+	// introduced or made worse by animation. This mode is useful for imported
+	// garments with pre-existing seams, decorations and invalid source faces.
+	bool prioritizeAnimationContacts = false;
+};
+
+struct ClothContactCounts
+{
+	uint32 self = 0, layers = 0, body = 0;
+	uint32 Total() const { return self + layers + body; }
+};
+
+struct ClothContactAudit
+{
+	ClothContactCounts authored, crossing, inherited, introduced, aggravated, swept;
+	// Pairs absent from the skinned input and absent from the authored mesh.
+	ClothContactCounts correctionIntroduced;
+	// A moving contact contour may cross an adjacent material triangle. Keep
+	// exact pair counts above, and separately identify locally transferred
+	// contacts versus previously disjoint material neighbourhoods.
+	ClothContactCounts adjacentSource, unrelatedCorrection;
 };
 
 struct LayeredClothStats
@@ -30,6 +51,15 @@ struct LayeredClothStats
 	uint32 patches = 0, accepted = 0, mappedAccepted = 0, rolledBack = 0;
 	uint32 strainBlocked = 0, bodyBlocked = 0, topologyBlocked = 0, tunnelBlocked = 0;
 	float maxCorrection = 0.f;
+	ClothContactAudit before, after;
+};
+
+struct ClothProposalStats
+{
+	uint32 clippedParticles = 0;
+	uint32 passes = 0;
+	bool retained = false;
+	ClothContactAudit audit;
 };
 
 // Length constraints refer to the skinned frame, not to a previously
@@ -48,7 +78,7 @@ public:
 	using QuantileChange = std::array<int, 2>;
 
 	ClothStrainEnvelope(const std::vector<Edge>& edges, const std::vector<Vec3>& reference,
-	                    const std::vector<Vec3>& baseline, float maxStretch)
+	                    const std::vector<Vec3>& baseline, float maxStretch, float quantileFloor = 1.f)
 	{
 		m_limits.resize(edges.size());
 		std::vector<float> ratios;
@@ -82,6 +112,7 @@ public:
 			m_quantile[0] = ratios[low] + 1.e-6f;
 			m_quantile[1] = (high == low ? ratios[low] :
 			                *std::min_element(ratios.begin() + high, ratios.end())) + 1.e-6f;
+			for (float& quantile : m_quantile) quantile = std::max(quantile, quantileFloor);
 		}
 	}
 
@@ -104,7 +135,7 @@ public:
 	// the same material edges and interpolated percentile for every caller.
 	static bool Preserves(const std::vector<Edge>& edges, const std::vector<Vec3>& reference,
 	                      const std::vector<Vec3>& baseline, const std::vector<Vec3>& candidate,
-	                      float maxStretch = 1.5f)
+	                      float maxStretch = 1.5f, float quantileFloor = 1.f)
 	{
 		std::vector<float> before, after;
 		before.reserve(edges.size()); after.reserve(edges.size());
@@ -127,7 +158,7 @@ public:
 			const float second = high == low ? first : *std::min_element(values.begin() + high, values.end());
 			return first + float(index - low) * (second - first);
 		};
-		return p99(after) <= p99(before) + 1.e-6f;
+		return p99(after) <= std::max(p99(before), quantileFloor) + 1.e-6f;
 	}
 
 private:
@@ -157,6 +188,8 @@ class LayeredClothCollision
 	{
 		int count = 0;
 		double energy = 0.;
+		int swept = 0;
+		double sweptEnergy = 0.;
 	};
 	struct PatchVertex
 	{
@@ -172,7 +205,10 @@ class LayeredClothCollision
 	std::vector<uint32> m_groups, m_seams, m_particles;
 	std::vector<Edge> m_edges;
 	std::vector<std::vector<uint32>> m_members, m_neighbors, m_facesByParticle, m_edgesByParticle;
+	std::vector<std::vector<uint32>> m_faceNeighbors;
 	std::vector<uint32> m_skin;
+	std::map<Pair, double> m_sourceContacts;
+	bool m_sourceContactsReady = false;
 	bool m_ready = false;
 
 	static Triangle At(const Points& points, const Face& face)
@@ -270,10 +306,50 @@ class LayeredClothCollision
 		       x.min.z <= y.max.z && y.min.z <= x.max.z;
 	}
 
-	template<class Batches>
-	std::vector<Pair> Scan(const Points& positions, Batches batches, bool clothFirst = false)
+	static double MotionEnergy(const Triangle& a, const Triangle& b, const Triangle& oldA, const Triangle& oldB)
 	{
-		if (!m_surface.Refit(positions))
+		if (!SweptBoundsOverlap(oldA, oldB, a, b) || TrianglesCross(oldA, oldB)) return 0.;
+		double energy = 0.;
+		TriangleSelfCollision::SweptContacts(a, b, oldA, oldB, 0.f,
+			[&](const Barycentric&, const Barycentric&, const Vec3&, float depth)
+			{ energy = std::max(energy, double(depth) * depth); }, 1.e-12f);
+		return energy;
+	}
+
+	ContactError MeasurePair(const Pair& pair, const Triangle& a, const Triangle& b, const Points* previous) const
+	{
+		if (TrianglesCross(a, b)) return { 1, CrossingEnergy(a, b) };
+		ContactError result;
+		if (previous)
+		{
+			const auto& faces = m_surface.Faces();
+			result.sweptEnergy = MotionEnergy(a, b, At(*previous, faces[pair[0]]), At(*previous, faces[pair[1]]));
+			result.swept = result.sweptEnergy > 0.;
+		}
+		return result;
+	}
+
+	static bool Aggravated(double source, double current)
+	{
+		// Squared penetration/contour energy. Allow sub-millimetre numerical
+		// noise without treating a larger authored overlap as a free contact.
+		return current > source + std::max(1.e-8, source * .02);
+	}
+
+	template<class Contains>
+	bool AdjacentContact(const Pair& pair, Contains contains) const
+	{
+		for (uint32 a : m_faceNeighbors[pair[0]]) for (uint32 b : m_faceNeighbors[pair[1]])
+			if (a != b && contains(Pair{std::min(a,b),std::max(a,b)})) return true;
+		return false;
+	}
+
+	template<class Batches>
+	std::vector<Pair> Scan(const Points& positions, Batches batches, bool clothFirst = false, const Points* previous = nullptr,
+	                       bool sortPairs = false)
+	{
+		if (previous && !m_surface.Refit(*previous, false, true)) return {};
+		if (!m_surface.Refit(positions, previous != nullptr, previous == nullptr))
 			return {};
 		const auto& faces = m_surface.Faces();
 		std::vector<std::vector<uint32>> contacts(faces.size());
@@ -287,24 +363,90 @@ class LayeredClothCollision
 				{
 					if (!Collidable(i, j)) return;
 					const auto other = At(positions, faces[j]);
-					if (i < j ? TrianglesCross(triangle, other) : TrianglesCross(other, triangle)) contacts[i].push_back(j);
+					if (i < j ? TrianglesCross(triangle, other) : TrianglesCross(other, triangle))
+						contacts[i].push_back(j);
+					else if (previous && MotionEnergy(triangle, other, At(*previous, faces[i]), At(*previous, faces[j])) > 0.)
+						contacts[i].push_back(j);
 				};
 				if (clothFirst)
-					m_surface.VisitFaceCandidates(i, 0.f, [&](uint32 j)
+					m_surface.VisitFaceCandidates(i, 0.f, previous != nullptr, [&](uint32 j)
 					{
 						// Skin/skin pairs never participate. Start each skin
 						// contact from its fabric face; retain unique fabric pairs.
 						if (!m_groups[j] || j > i) visit(j);
 					});
-				else m_surface.VisitSelfCandidates(i, 0.f, false, visit);
+				else m_surface.VisitSelfCandidates(i, 0.f, previous != nullptr, visit);
 			}
 		});
 		std::vector<Pair> result;
 		for (uint32 i = 0; i < faces.size(); ++i)
 			for (uint32 j : contacts[i])
 				result.push_back({ std::min(i, j), std::max(i, j) });
-		if (clothFirst) std::sort(result.begin(), result.end());
+		if (clothFirst || previous || sortPairs) std::sort(result.begin(), result.end());
 		return result;
+	}
+
+	void Increment(ClothContactCounts& counts, const Pair& pair) const
+	{
+		const auto group = Groups(pair);
+		if (!group[0]) ++counts.body;
+		else if (group[0] == group[1]) ++counts.self;
+		else ++counts.layers;
+	}
+
+	template<class Batches>
+	void PrepareSourceContacts(Batches batches)
+	{
+		if (m_sourceContactsReady) return;
+		const auto pairs = Scan(m_bind, batches, true);
+		const auto& faces = m_surface.Faces();
+		for (const auto& pair : pairs)
+			m_sourceContacts.emplace(pair, CrossingEnergy(At(m_bind, faces[pair[0]]), At(m_bind, faces[pair[1]])));
+		m_sourceContactsReady = true;
+	}
+
+	ClothContactAudit Classify(const Points& positions, const std::vector<Pair>& contacts, const Points* previous,
+	                          const std::vector<Pair>* correctionBaseline = nullptr) const
+	{
+		ClothContactAudit audit;
+		const auto& faces = m_surface.Faces();
+		for (const auto& original : m_sourceContacts) Increment(audit.authored, original.first);
+		for (const auto& pair : contacts)
+		{
+			const auto error = MeasurePair(pair, At(positions, faces[pair[0]]), At(positions, faces[pair[1]]), previous);
+			if (error.swept) Increment(audit.swept, pair);
+			if (!error.count) continue;
+			Increment(audit.crossing, pair);
+			const auto original = m_sourceContacts.find(pair);
+			if (original == m_sourceContacts.end())
+			{
+				Increment(audit.introduced, pair);
+				const bool adjacentSource = AdjacentContact(pair, [&](const Pair& p) { return m_sourceContacts.find(p) != m_sourceContacts.end(); });
+				if (adjacentSource) Increment(audit.adjacentSource, pair);
+				if (correctionBaseline && !std::binary_search(correctionBaseline->begin(), correctionBaseline->end(), pair))
+				{
+					Increment(audit.correctionIntroduced, pair);
+					if (!adjacentSource && !AdjacentContact(pair, [&](const Pair& p)
+					    { return std::binary_search(correctionBaseline->begin(), correctionBaseline->end(), p); }))
+						Increment(audit.unrelatedCorrection, pair);
+				}
+			}
+			else
+			{
+				Increment(audit.inherited, pair);
+				if (Aggravated(original->second, error.energy)) Increment(audit.aggravated, pair);
+			}
+		}
+		return audit;
+	}
+
+	bool Active(const Pair& pair, const Points& positions, const Points* previous) const
+	{
+		const auto original = m_sourceContacts.find(pair);
+		if (original == m_sourceContacts.end()) return true;
+		const auto& faces = m_surface.Faces();
+		const auto error = MeasurePair(pair, At(positions, faces[pair[0]]), At(positions, faces[pair[1]]), previous);
+		return error.swept || (error.count && Aggravated(original->second, error.energy));
 	}
 
 	void Count(const std::vector<Pair>& contacts, uint32& self, uint32& layers, uint32& body) const
@@ -351,7 +493,8 @@ class LayeredClothCollision
 	                 const std::vector<Pair>& contacts, std::vector<int32>& lookup,
 	                 const LayeredClothSettings& settings, bool referenceSide, const Points* preferred,
 	                 std::vector<float>& baselineBodyDepth, double& bodyDepthChange,
-	                 LayeredClothStats& stats, uint32 activeGroup = ~0u)
+	                 LayeredClothStats& stats, uint32 activeGroup = ~0u, const Points* previous = nullptr,
+	                 const std::vector<Pair>* referenceContacts = nullptr)
 	{
 		const auto& faces = m_surface.Faces();
 		std::vector<PatchVertex> patch;
@@ -374,8 +517,44 @@ class LayeredClothCollision
 			const Triangle a = At(positions, f), b = At(positions, g);
 			Vec3 normal;
 			float depth;
-			if (!TrianglesCross(a, b) || !TriangleSeparation(a, b, normal, depth))
+			if (!TrianglesCross(a, b))
+			{
+				if (!previous) continue;
+				const Triangle oldA = At(*previous, f), oldB = At(*previous, g);
+				if (TrianglesCross(oldA, oldB)) continue;
+				TriangleSelfCollision::SweptContacts(a, b, oldA, oldB, settings.clearance,
+					[&](const Barycentric& u, const Barycentric& v, const Vec3& n, float d)
+					{
+						float total = 0.f;
+						for (unsigned side = 0; side < 2; ++side)
+						{
+							if (activeGroup != ~0u && m_groups[pair[side]] != activeGroup) continue;
+							const auto& face = side ? g : f;
+							const auto& bary = side ? v : u;
+							for (unsigned i = 0; i < 3; ++i) total += mass[m_particles[face[i]]] * bary[i] * bary[i];
+						}
+						if (total <= 1.e-8f) return;
+						for (unsigned side = 0; side < 2; ++side)
+						{
+							if (activeGroup != ~0u && m_groups[pair[side]] != activeGroup) continue;
+							const auto& face = side ? g : f;
+							const auto& bary = side ? v : u;
+							for (unsigned i = 0; i < 3; ++i)
+							{
+								const uint32 particle = m_particles[face[i]];
+								if (mass[particle] <= 0.f || bary[i] <= 0.f) continue;
+								Vec3 delta = n * (d * mass[particle] * bary[i] / total * (side ? -1.f : 1.f));
+								delta.ClampLength(settings.maxStep);
+								const float weight = delta.GetLengthSquared() + 1.e-12f;
+								auto& item = add(particle);
+								item.target += delta * weight;
+								item.weight += weight;
+							}
+						}
+					}, 1.e-12f);
 				continue;
+			}
+			if (!TriangleSeparation(a, b, normal, depth)) continue;
 			if (!m_groups[pair[0]] || !m_groups[pair[1]])
 			{
 				const bool skinA = m_groups[pair[0]] == 0;
@@ -513,7 +692,7 @@ class LayeredClothCollision
 		Unique(affectedFaces); Unique(affectedEdges);
 		std::vector<Pair> candidates;
 		for (uint32 i : affectedFaces)
-			m_surface.VisitFaceCandidates(i, settings.maxStep * 2.f + 1.e-6f, [&](uint32 j)
+			m_surface.VisitFaceCandidates(i, settings.maxStep * 2.f + 1.e-6f, previous != nullptr, [&](uint32 j)
 			{
 				if (Collidable(i, j)) candidates.push_back({ std::min(i, j), std::max(i, j) });
 			});
@@ -527,7 +706,7 @@ class LayeredClothCollision
 		{
 			const auto& pair = candidates[i];
 			const Triangle a = At(positions, faces[pair[0]]), b = At(positions, faces[pair[1]]);
-			if (TrianglesCross(a, b)) before[i] = { 1, CrossingEnergy(a, b) };
+			before[i] = MeasurePair(pair, a, b, previous);
 		}
 		std::vector<std::pair<uint32, float>> skinDepths;
 		if (m_body.IsReady())
@@ -606,14 +785,40 @@ class LayeredClothCollision
 			if (!valid || depthChange > 1.e-10 || bodyDepthChange + depthChange > 1.e-10) { ++stats.bodyBlocked; continue; }
 
 			std::map<GroupPair, ContactError> changes;
+			bool blockedTopology = false;
 			for (size_t i = 0; i < candidates.size(); ++i)
 			{
 				const auto& pair = candidates[i];
 				const auto& f = faces[pair[0]], &g = faces[pair[1]];
 				const Triangle a = nextTriangle(f), b = nextTriangle(g);
-				ContactError after;
-				if (TrianglesCross(a, b)) after = { 1, CrossingEnergy(a, b) };
-				if (!before[i].count && !after.count && settings.preventTunneling)
+				const ContactError after = MeasurePair(pair, a, b, previous);
+				if (settings.prioritizeAnimationContacts && !before[i].count && after.count &&
+				    m_sourceContacts.find(pair) == m_sourceContacts.end())
+				{
+					const bool sameRegion = AdjacentContact(pair, [&](const Pair& p)
+					{
+						if (m_sourceContacts.find(p) != m_sourceContacts.end()) return true;
+						return referenceContacts && std::binary_search(referenceContacts->begin(), referenceContacts->end(), p);
+					});
+					if (!sameRegion) { valid = false; blockedTopology = true; break; }
+				}
+				if (settings.prioritizeAnimationContacts && after.count)
+				{
+					const auto authored = m_sourceContacts.find(pair);
+					if (authored != m_sourceContacts.end() && Aggravated(std::max(authored->second, before[i].energy), after.energy))
+					{
+						valid = false; blockedTopology = true; break;
+					}
+				}
+				if (previous && !before[i].swept && !before[i].count && after.swept)
+				{
+					valid = false; break;
+				}
+				// A proposal that has already tunneled needs to return to its
+				// incident side. Validate against the last real animation pose;
+				// treating the undo segment as a second physical motion would
+				// forbid the very correction of this swept pair.
+				if (!before[i].count && !after.count && !before[i].swept && settings.preventTunneling)
 				{
 					const Triangle oldA = At(positions, f), oldB = At(positions, g);
 					if (SweptBoundsOverlap(oldA, oldB, a, b))
@@ -621,21 +826,28 @@ class LayeredClothCollision
 							[&](const Barycentric&, const Barycentric&, const Vec3&, float) { valid = false; }, 1.e-12f);
 					if (!valid) break;
 				}
-				if (before[i].count || after.count)
+				if (before[i].count || after.count || before[i].swept || after.swept)
 				{
 					auto& change = changes[Groups(pair)];
 					change.count += after.count - before[i].count;
 					change.energy += after.energy - before[i].energy;
+					change.swept += after.swept - before[i].swept;
+					change.sweptEnergy += after.sweptEnergy - before[i].sweptEnergy;
 				}
 			}
-			if (!valid) { ++stats.tunnelBlocked; continue; }
+			if (!valid)
+			{
+				if (blockedTopology) ++stats.topologyBlocked;
+				else ++stats.tunnelBlocked;
+				continue;
+			}
 			int crossingChange = 0;
 			double energyChange = 0.;
 			for (const auto& change : changes)
 			{
-				if (change.second.count > 0) valid = false;
-				crossingChange += change.second.count;
-				energyChange += change.second.energy;
+				if (change.second.count > 0 || change.second.swept > 0) valid = false;
+				crossingChange += change.second.count + change.second.swept;
+				energyChange += change.second.energy + change.second.sweptEnergy;
 			}
 			if (!valid || (crossingChange == 0 && energyChange >= -1.e-11)) { ++stats.topologyBlocked; continue; }
 			for (size_t i = 0; i < patch.size(); ++i)
@@ -659,9 +871,11 @@ public:
 	{
 		const uint32 vertexCount = uint32(bind.size());
 		m_ready = false;
+		m_sourceContacts.clear(); m_sourceContactsReady = false;
 		m_bind.clear();
 		m_surface.Clear(); m_body.Clear();
 		m_groups.clear(); m_edges.clear(); m_skin.clear();
+		m_faceNeighbors.clear();
 		m_seams = seams;
 		if (m_seams.empty()) { m_seams.resize(vertexCount); std::iota(m_seams.begin(), m_seams.end(), 0u); }
 		m_particles = linked.empty() ? m_seams : linked;
@@ -713,23 +927,184 @@ public:
 		}
 		for (auto& neighbors : m_neighbors) Unique(neighbors);
 		for (auto& incident : m_facesByParticle) Unique(incident);
+		// Contact provenance follows real material edges. Connected components
+		// sharing only a position (or linked displacement) are not neighbours.
+		m_faceNeighbors.resize(source.size());
+		std::map<std::array<uint32,3>, std::vector<uint32>> materialEdges;
+		for (uint32 i = 0; i < source.size(); ++i)
+		{
+			m_faceNeighbors[i].push_back(i);
+			for (unsigned k = 0; k < 3; ++k)
+			{
+				const uint32 a = m_seams[source[i][k]], b = m_seams[source[i][(k+1)%3]];
+				if (a != b) materialEdges[{m_groups[i],std::min(a,b),std::max(a,b)}].push_back(i);
+			}
+		}
+		for (const auto& edge : materialEdges)
+			for (uint32 face : edge.second) m_faceNeighbors[face].insert(m_faceNeighbors[face].end(),edge.second.begin(),edge.second.end());
+		for (auto& adjacent : m_faceNeighbors) Unique(adjacent);
 		m_ready = !m_edges.empty();
 		return m_ready;
 	}
 
-	bool PreservesStrain(const Points& reference, const Points& baseline, const Points& candidate, float limit = 1.5f) const
+	bool PreservesStrain(const Points& reference, const Points& baseline, const Points& candidate,
+	                     float limit = 1.5f, float quantileFloor = 1.f) const
 	{
 		if (!m_ready || reference.size() != m_bind.size() || baseline.size() != m_bind.size() ||
 		    candidate.size() != m_bind.size() || !(limit >= 1.f && std::isfinite(limit))) return false;
 		for (size_t i = 0; i < candidate.size(); ++i)
 			if (!reference[i].IsValid() || !baseline[i].IsValid() || !candidate[i].IsValid()) return false;
-		return ClothStrainEnvelope::Preserves(m_edges, reference, baseline, candidate, limit);
+		return ClothStrainEnvelope::Preserves(m_edges, reference, baseline, candidate, limit, quantileFloor);
+	}
+
+	// Classify actual face pairs against an immutable authored reference, and
+	// optionally against the frame's uncorrected skinned vertices. The caller
+	// supplies the last published continuous pose, never an unrelated seek.
+	template<class Batches = SerialBatches>
+	ClothContactAudit Audit(const Points& positions, const Points* baseline = nullptr,
+	                       const Points* previous = nullptr, Batches batches = {})
+	{
+		if (!m_ready || positions.size() != m_bind.size() ||
+		    (baseline && baseline->size() != positions.size()) || (previous && previous->size() != positions.size())) return {};
+		PrepareSourceContacts(batches);
+		std::vector<Pair> baselinePairs;
+		if (baseline) baselinePairs = Scan(*baseline, batches, true);
+		const auto contacts = Scan(positions, batches, true, previous);
+		return Classify(positions, contacts, previous, baseline ? &baselinePairs : nullptr);
+	}
+
+	// Importers and simulation backends may propose a full-resolution cloth
+	// deformation. Clip only the displacement of involved material particles
+	// when it introduces a previously clear pair, aggravates an authored
+	// intersection, or crosses the preceding continuous pose. The immutable
+	// skinned input remains available as the final conservative fallback.
+	template<class Batches = SerialBatches>
+	ClothProposalStats ConstrainProposal(Points& proposed, const Points& baseline, float maxStretch = 1.5f,
+	                                    const Points* previous = nullptr, Batches batches = {})
+	{
+		ClothProposalStats stats;
+		if (!m_ready || proposed.size() != m_bind.size() || baseline.size() != proposed.size() ||
+		    (previous && previous->size() != proposed.size()) || !std::isfinite(maxStretch) || maxStretch < 1.f) return stats;
+		PrepareSourceContacts(batches);
+		const auto& faces = m_surface.Faces();
+		const auto baselinePairs = Scan(baseline, batches, true, previous);
+		std::map<Pair, ContactError> baselineErrors;
+		std::map<GroupPair, ContactError> baselineTotals;
+		std::vector<Pair> baselineCrossings;
+		for (const auto& pair : baselinePairs)
+		{
+			const auto error = MeasurePair(pair, At(baseline, faces[pair[0]]), At(baseline, faces[pair[1]]), previous);
+			baselineErrors.emplace(pair, error);
+			auto& total = baselineTotals[Groups(pair)];
+			total.count += error.count; total.energy += error.energy;
+			total.swept += error.swept; total.sweptEnergy += error.sweptEnergy;
+			if (error.count) baselineCrossings.push_back(pair);
+		}
+		const Points requested = proposed;
+		std::vector<float> scale(proposed.size(), 1.f);
+		std::vector<uint8> used(proposed.size(), 0), blocked(proposed.size(), 0);
+		for (const auto& face : faces) for (uint32 v : face) used[m_particles[v]] = 1;
+		const float quantileFloor = 1.f + std::min(.03f, (maxStretch - 1.f) * .1f);
+		const ClothStrainEnvelope envelope(m_edges, baseline, requested, maxStretch, quantileFloor);
+		for (unsigned pass = 0; pass < 7; ++pass)
+		{
+			++stats.passes;
+			std::fill(blocked.begin(), blocked.end(), 0);
+			const auto pairs = Scan(proposed, batches, true, previous);
+			std::map<GroupPair, ContactError> totals;
+			std::vector<std::pair<Pair,ContactError>> measured;
+			measured.reserve(pairs.size());
+			bool valid = true;
+			for (const auto& pair : pairs)
+			{
+				const auto error = MeasurePair(pair, At(proposed, faces[pair[0]]), At(proposed, faces[pair[1]]), previous);
+				measured.emplace_back(pair,error);
+				auto& total = totals[Groups(pair)];
+				total.count += error.count; total.energy += error.energy;
+				total.swept += error.swept; total.sweptEnergy += error.sweptEnergy;
+				const auto raw = baselineErrors.find(pair);
+				const ContactError before = raw == baselineErrors.end() ? ContactError{} : raw->second;
+				const auto source = m_sourceContacts.find(pair);
+				const bool newCrossing = error.count && !before.count && source == m_sourceContacts.end() &&
+					!AdjacentContact(pair, [&](const Pair& p)
+					{
+						const auto existing = baselineErrors.find(p);
+						return (existing != baselineErrors.end() && existing->second.count) || m_sourceContacts.find(p) != m_sourceContacts.end();
+					});
+				const bool swept = error.swept && !before.swept && !before.count;
+				if (!newCrossing && !swept) continue;
+				valid = false;
+				for (uint32 index : pair) for (uint32 v : faces[index])
+					if (proposed[v] != baseline[v]) blocked[m_particles[v]] = 1;
+			}
+			for (const auto& group : totals)
+			{
+				const auto previousTotal = baselineTotals.find(group.first);
+				const ContactError before = previousTotal == baselineTotals.end() ? ContactError{} : previousTotal->second;
+				const auto& after = group.second;
+				if (after.count <= before.count && (after.count < before.count || !Aggravated(before.energy, after.energy)) &&
+				    after.swept <= before.swept) continue;
+				valid = false;
+				for (const auto& contact : measured)
+				{
+					if (Groups(contact.first) != group.first) continue;
+					const auto raw = baselineErrors.find(contact.first);
+					const ContactError prior = raw == baselineErrors.end() ? ContactError{} : raw->second;
+					if (contact.second.count <= prior.count && !Aggravated(prior.energy,contact.second.energy) &&
+					    contact.second.swept <= prior.swept && !Aggravated(prior.sweptEnergy,contact.second.sweptEnergy)) continue;
+					for (uint32 index : contact.first) for (uint32 v : faces[index])
+						if (proposed[v] != baseline[v]) blocked[m_particles[v]] = 1;
+				}
+			}
+			// Clipping a valid fitted proposal must not create severe strain
+			// that the proposal itself did not have. The uncorrected skinned
+			// geometry may already have a substantial material-space error.
+			const bool strain = PreservesStrain(baseline, requested, proposed, maxStretch, quantileFloor);
+			if (valid && strain)
+			{
+				stats.retained = true;
+				stats.audit = Classify(proposed, pairs, previous, &baselineCrossings);
+				return stats;
+			}
+			if (!strain)
+			{
+				// A local contact rollback can strain edges where its blended
+				// displacement meets the retained proposal. Revert those material
+				// particles too, without discarding unrelated corrected panels.
+				bool found = false;
+				for (size_t i = 0; i < m_edges.size(); ++i)
+				{
+					const auto& e = m_edges[i];
+					const float before = (requested[e[1]] - requested[e[0]]).GetLength();
+					const float after = (proposed[e[1]] - proposed[e[0]]).GetLength();
+					ClothStrainEnvelope::QuantileChange change{};
+					if (envelope.Check(i,before,after,change) && change[0]<=0 && change[1]<=0) continue;
+					blocked[m_particles[e[0]]] = blocked[m_particles[e[1]]] = 1;
+					found = true;
+				}
+				if (!found) for (uint32 i = 0; i < used.size(); ++i) blocked[i] |= used[i];
+			}
+			bool changed = false;
+			for (uint32 i = 0; i < scale.size(); ++i)
+			{
+				if (!used[i] || !scale[i] || !blocked[i]) continue;
+				if (scale[i] == 1.f) ++stats.clippedParticles;
+				scale[i] = pass >= 4 ? 0.f : scale[i] * .5f;
+				for (uint32 v : m_members[i]) proposed[v] = baseline[v] + (requested[v] - baseline[v]) * scale[i];
+				changed = true;
+			}
+			if (!changed) break;
+		}
+		for (uint32 i = 0; i < used.size(); ++i)
+			if (used[i]) for (uint32 v : m_members[i]) proposed[v] = baseline[v];
+		stats.audit = Classify(proposed, baselinePairs, previous, &baselineCrossings);
+		return stats;
 	}
 
 	template<class Batches = SerialBatches, class CandidateFilter = AcceptClothContactCandidate>
 	LayeredClothStats Apply(Points& positions, const Points& reference, const std::vector<float>& inverseMass,
 	                        const LayeredClothSettings& settings = {}, Batches batches = {},
-	                        const Points* preferred = nullptr, CandidateFilter filter = {})
+	                        const Points* preferred = nullptr, CandidateFilter filter = {}, const Points* previous = nullptr)
 	{
 		LayeredClothStats stats;
 		if (!m_ready || positions.size() != m_particles.size() || reference.size() != positions.size() ||
@@ -742,12 +1117,18 @@ public:
 			if (!positions[i].IsValid() || !reference[i].IsValid() || !std::isfinite(inverseMass[i])) return stats;
 		if (preferred && (preferred->size() != positions.size() ||
 		    std::any_of(preferred->begin(), preferred->end(), [](const Vec3& p) { return !p.IsValid(); }))) preferred = nullptr;
+		if (previous && (previous->size() != positions.size() ||
+		    std::any_of(previous->begin(), previous->end(), [](const Vec3& p) { return !p.IsValid(); }))) previous = nullptr;
+		const bool classify = settings.prioritizeAnimationContacts || previous;
+		if (classify) PrepareSourceContacts(batches);
 		std::vector<float> mass(positions.size(), 1.f);
 		for (uint32 i = 0; i < positions.size(); ++i)
 			mass[m_particles[i]] = std::min(mass[m_particles[i]], clamp_tpl(inverseMass[i], 0.f, 1.f));
 		for (uint32 v : m_skin) mass[m_particles[v]] = 0.f;
 		const Points entry = positions;
-		const ClothStrainEnvelope strain(m_edges, reference, entry, settings.maxStretch);
+		const float quantileFloor = settings.prioritizeAnimationContacts ?
+			1.f + std::min(.03f, (settings.maxStretch - 1.f) * .1f) : 1.f;
+		const ClothStrainEnvelope strain(m_edges, reference, entry, settings.maxStretch, quantileFloor);
 		if (!m_skin.empty()) m_body.Refit(entry);
 		std::vector<float> baselineBodyDepth;
 		double bodyDepthChange = 0.;
@@ -765,8 +1146,20 @@ public:
 		}
 		std::vector<int32> lookup(positions.size(), -1);
 		const bool clothFirst = settings.maxPatches && !m_skin.empty();
-		auto contacts = Scan(positions, batches, clothFirst);
-		Count(contacts, stats.selfBefore, stats.layersBefore, stats.bodyBefore);
+		std::vector<Pair> entryCrossings;
+		if (classify && previous) entryCrossings = Scan(positions, batches, clothFirst);
+		auto contacts = Scan(positions, batches, clothFirst, previous, classify);
+		if (classify)
+		{
+			if (!previous) entryCrossings = contacts;
+			std::sort(entryCrossings.begin(), entryCrossings.end());
+			stats.before = Classify(positions, contacts, previous);
+			stats.selfBefore = stats.before.crossing.self;
+			stats.layersBefore = stats.before.crossing.layers;
+			stats.bodyBefore = stats.before.crossing.body;
+		}
+		else Count(contacts, stats.selfBefore, stats.layersBefore, stats.bodyBefore);
+		const auto* contactReference = settings.prioritizeAnimationContacts ? &entryCrossings : nullptr;
 		const auto solvePasses = [&](const Points* hint, bool validatePasses)
 		{
 			LayeredClothSettings iterationSettings = settings;
@@ -777,6 +1170,7 @@ public:
 				const auto& faces = m_surface.Faces();
 				for (const auto& pair : contacts)
 				{
+					if (settings.prioritizeAnimationContacts && !Active(pair, snapshot, previous)) continue;
 					Vec3 center = ZERO;
 					for (uint32 v : faces[pair[0]]) center += snapshot[v];
 					for (uint32 v : faces[pair[1]]) center += snapshot[v];
@@ -794,7 +1188,7 @@ public:
 					++stats.patches;
 					const bool solved = RepairPatch(positions, entry, snapshot, mass, strain, pairs, lookup,
 					                                iterationSettings, referenceSide, active == ~0u ? hint : nullptr,
-					                                baselineBodyDepth, bodyDepthChange, stats, active);
+					                                baselineBodyDepth, bodyDepthChange, stats, active, previous, contactReference);
 					if (solved) ++stats.accepted;
 					return solved;
 				};
@@ -863,7 +1257,7 @@ public:
 					bodyDepthChange = beforeBodyDepthChange;
 					iterationSettings.maxStep *= .5f;
 				}
-				contacts = Scan(positions, batches, clothFirst);
+				contacts = Scan(positions, batches, clothFirst, previous, classify);
 			}
 		};
 		solvePasses(preferred, false);
@@ -874,14 +1268,21 @@ public:
 			stats.accepted = 0;
 			stats.mappedAccepted = 0;
 			bodyDepthChange = 0.;
-			contacts = Scan(positions, batches, clothFirst);
+			contacts = Scan(positions, batches, clothFirst, previous, classify);
 			// An external collider or whole-surface quality check can reject
 			// a mapped proposal despite valid local contacts. Retry directly
 			// on the visible mesh, validating each completed pass. Keep a
 			// caller's explicit real-time patch budget bounded.
 			if (!settings.maxPatches && settings.passes > 1) solvePasses(nullptr, true);
 		}
-		Count(contacts, stats.selfAfter, stats.layersAfter, stats.bodyAfter);
+		if (classify)
+		{
+			stats.after = Classify(positions, contacts, previous, &entryCrossings);
+			stats.selfAfter = stats.after.crossing.self;
+			stats.layersAfter = stats.after.crossing.layers;
+			stats.bodyAfter = stats.after.crossing.body;
+		}
+		else Count(contacts, stats.selfAfter, stats.layersAfter, stats.bodyAfter);
 		for (size_t i = 0; i < positions.size(); ++i)
 			stats.maxCorrection = std::max(stats.maxCorrection, (positions[i] - entry[i]).GetLength());
 		return stats;
