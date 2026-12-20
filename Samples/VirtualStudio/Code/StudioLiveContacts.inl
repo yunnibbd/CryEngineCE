@@ -119,6 +119,7 @@ class ImportedSurfaceContacts
         std::vector<Chunk> chunks;
         std::vector<Contacts::Face> faces;
         Contacts::TriangleSurface surface;
+        Contacts::TriangleSurface fittingSurface;
         std::vector<unsigned> vertices;
         std::vector<uint32> weld;
         std::vector<uint32> projectionWeld;
@@ -128,6 +129,7 @@ class ImportedSurfaceContacts
         std::vector<Contacts::Edge> fabricEdges;
         Contacts::TriangleSelfCollision self;
         unsigned role=0;
+        bool sewnToSkin=false;
 
         Points Compact(const Points& positions) const
         {
@@ -265,8 +267,9 @@ class ImportedSurfaceContacts
                         if(!collider->surface.Closest(previous[v],.045f,hit))continue;
                         Vec3 normal=hit.normal;
                         const float side=(previous[v]-hit.point).Dot(normal);
-                        const bool inside=collider->role==1 && side<0.f;
-                        if(collider->role!=1 && side<0.f)normal=-normal;
+                        const bool outward=collider->role==1;
+                        const bool inside=outward && side<0.f;
+                        if(!outward && side<0.f)normal=-normal;
                         const float depth=gap+(inside?hit.distance:-hit.distance);
                         if(depth>0.f)points[v]+=normal*depth;
                     }
@@ -431,6 +434,50 @@ class ImportedSurfaceContacts
         float length=0.f;
     };
 
+    struct IncidentSide
+    {
+        unsigned vertex=0;
+        Contacts::Face face{};
+        float orientation=0.f;
+        bool movingVertex=false;
+    };
+
+    // A disjoint thin panel can tunnel completely through another and end
+    // without an intersecting triangle. Retain the incident face side for
+    // close interior vertex/face contacts. Discard edge projections where
+    // the point can legitimately slide away from the reference triangle.
+    static void CaptureIncidentSides(const Contacts::TriangleSurface& surface,const Points& points,
+        const std::vector<unsigned>& vertices,float radius,bool movingVertex,std::vector<IncidentSide>& output)
+    {
+        std::vector<IncidentSide> candidates(vertices.size());
+        ContactBatches()(candidates.size(),[&](size_t begin,size_t end)
+        {
+            for(size_t i=begin;i<end;++i)
+            {
+                const unsigned v=vertices[i];Contacts::Contact hit;
+                if(!surface.Closest(points[v],radius,hit) || hit.distance<1.e-6f)continue;
+                const float signedDistance=(points[v]-hit.point).Dot(hit.normal);
+                if(fabsf(signedDistance)<hit.distance*.5f)continue;
+                const Contacts::Triangle face={points[hit.face[0]],points[hit.face[1]],points[hit.face[2]]};
+                const auto weights=Contacts::TriangleWeights(face,hit.point);
+                if(min(weights[0],min(weights[1],weights[2]))<.01f)continue;
+                candidates[i]={v,hit.face,signedDistance<0.f?-1.f:1.f,movingVertex};
+            }
+        });
+        for(const auto& candidate:candidates)if(candidate.orientation!=0.f)output.push_back(candidate);
+    }
+
+    static bool ReversedIncidentSide(const IncidentSide& contact,const Points& points,float gap)
+    {
+        const auto& f=contact.face;
+        Vec3 n;
+        if(!Contacts::TriangleNormal(points[f[0]],points[f[1]],points[f[2]],n))return false;
+        const Vec3& p=points[contact.vertex];
+        const float side=(p-points[f[0]]).Dot(n);
+        if(side*contact.orientation>=-gap*.05f)return false;
+        return Contacts::InsideTriangle(p-n*side,points[f[0]],points[f[1]],points[f[2]],n);
+    }
+
     static IntersectionContour FindContour(const Contacts::Triangle& a,const Contacts::Triangle& b)
     {
         std::array<ContourEnd,6> hits;
@@ -469,9 +516,11 @@ class ImportedSurfaceContacts
         struct Measure
         {
             std::vector<unsigned> crossing;
+            std::vector<double> pairError;
             std::vector<Contacts::SelfCollisionMeasure> self;
-            unsigned total=0,introduced=0,selfTotal=0;
-            double crossingError=0.,bodyError=0.;
+            Contacts::SelfCollisionMeasure skinSelf;
+            unsigned total=0,introduced=0,newClear=0,selfTotal=0,reversed=0;
+            double crossingError=0.,bodyError=0.,selfError=0.;
         };
         std::vector<Layer*> layers,fabric;
         std::vector<Pair> pairs;
@@ -486,7 +535,8 @@ class ImportedSurfaceContacts
             }
             layers.push_back(&layer);
         }
-        if(pairs.empty())return;
+        if(fabric.empty())return;
+        const bool joinedSkin=std::any_of(fabric.begin(),fabric.end(),[](const Layer* layer){return layer->sewnToSkin;});
 
         // Refit without advancing history. The sequential pass already
         // advanced each collider once for this animation sample.
@@ -495,29 +545,52 @@ class ImportedSurfaceContacts
         const Points sequential=positions;
 
         // Merge UV copies, paired shell particles and actual shared source
-        // indices. Any group containing a skin vertex is immovable.
+        // indices. Ordinary dressed characters retain the pinned skin. A
+        // sewn material boundary instead has one set of shared particles;
+        // give skin a smaller inverse mass only for these internal contacts.
         std::vector<unsigned> particles(positions.size());std::iota(particles.begin(),particles.end(),0u);
         auto root=[&](unsigned v)
         {while(particles[v]!=v){particles[v]=particles[particles[v]];v=particles[v];}return v;};
-        for(auto* layer:fabric)
+        for(auto* layer:layers)if(layer->role!=1 || joinedSkin)
             for(unsigned i=0;i<layer->vertices.size();++i)
             {
                 const unsigned a=root(layer->vertices[i]),b=root(layer->vertices[layer->projectionWeld[i]]);
                 particles[max(a,b)]=min(a,b);
             }
         for(unsigned i=0;i<particles.size();++i)particles[i]=root(i);
+        // A continuous spatial fitting field may deform a thick shell while
+        // maintaining separation. Use only actual sewn vertices for that
+        // field; merging the front and back samples can produce a discontinuity
+        // along an otherwise smooth field on fine tessellation.
+        std::vector<unsigned> seams(positions.size());std::iota(seams.begin(),seams.end(),0u);
+        auto seamRoot=[&](unsigned v)
+        {while(seams[v]!=v){seams[v]=seams[seams[v]];v=seams[v];}return v;};
+        for(auto* layer:layers)if(layer->role!=1 || joinedSkin)
+            for(unsigned i=0;i<layer->vertices.size();++i)
+            {
+                const unsigned a=seamRoot(layer->vertices[i]),b=seamRoot(layer->vertices[layer->weld[i]]);
+                seams[max(a,b)]=min(a,b);
+            }
+        for(unsigned i=0;i<seams.size();++i)seams[i]=seamRoot(i);
         std::vector<float> mass(positions.size(),0.f);
         for(auto* layer:fabric)for(unsigned v:layer->vertices)mass[particles[v]]=1.f;
-        for(auto* layer:layers)if(layer->role==1)for(unsigned v:layer->vertices)mass[particles[v]]=0.f;
+        std::vector<unsigned char> skinVertex(positions.size(),0);
+        for(auto* layer:layers)if(layer->role==1)for(unsigned v:layer->vertices)
+        {
+            skinVertex[v]=1;
+            mass[particles[v]]=joinedSkin?.25f:0.f;
+        }
         std::vector<float> vertexMass(positions.size(),0.f);
-        for(auto* layer:fabric)for(unsigned v:layer->vertices)vertexMass[v]=mass[particles[v]];
+        for(auto* layer:layers)for(unsigned v:layer->vertices)vertexMass[v]=mass[particles[v]];
         std::vector<unsigned> movable;
-        for(unsigned v=0;v<vertexMass.size();++v)if(vertexMass[v]>0.f)movable.push_back(v);
+        for(unsigned v=0;v<vertexMass.size();++v)if(vertexMass[v]>0.f && !skinVertex[v])movable.push_back(v);
         std::vector<Contacts::Edge> edges;
-        for(auto* layer:fabric)for(const auto& e:layer->fabricEdges)
+        std::vector<float> stretch;
+        for(auto* layer:layers)if(layer->role!=1 || joinedSkin)for(const auto& e:layer->fabricEdges)
         {
             const unsigned a=layer->vertices[e[0]],b=layer->vertices[e[1]];
-            if(particles[a]!=particles[b])edges.push_back({a,b});
+            if(particles[a]!=particles[b])
+            {edges.push_back({a,b});stretch.push_back(layer->role==1?1.28f:1.5f);}
         }
         std::vector<float> lengths;
         lengths.reserve(edges.size());
@@ -527,11 +600,19 @@ class ImportedSurfaceContacts
 
         auto measureSelf=[&](const Points& p,Measure& result)
         {
+            if(joinedSkin)for(auto* layer:layers)if(layer->role==1)
+            {
+                const auto own=layer->SelfMeasure(p);
+                result.skinSelf.crossings+=own.crossings;
+                result.skinSelf.depth=max(result.skinSelf.depth,own.depth);
+                result.skinSelf.depthSum+=own.depthSum;
+            }
             for(auto* layer:fabric)
             {
                 const auto own=layer->SelfMeasure(p);
                 result.self.push_back(own);
                 result.selfTotal+=own.crossings;
+                result.selfError+=own.depthSum;
             }
         };
         auto measure=[&](const Points& p,const Measure* raw)
@@ -560,10 +641,12 @@ class ImportedSurfaceContacts
                         });
                     }
                 });
-                unsigned count=0;
-                for(const auto& f:work){count+=f.count;result.crossingError+=f.depth;}
+                unsigned count=0;double error=0.;
+                for(const auto& f:work){count+=f.count;error+=f.depth;}
+                result.pairError.push_back(error);result.crossingError+=error;
                 result.crossing.push_back(count);result.total+=count;
                 if(raw && count>raw->crossing[i])result.introduced+=count-raw->crossing[i];
+                if(raw && !raw->crossing[i])result.newClear+=count;
             }
             return result;
         };
@@ -599,14 +682,76 @@ class ImportedSurfaceContacts
         };
         refit(initial);
         Measure raw=measure(initial,nullptr);measureSelf(initial,raw);
+        std::vector<IncidentSide> incident;
+        if(!preview)for(unsigned i=0;i<pairs.size();++i)
+        {
+            const auto& pair=pairs[i];
+            if(pair.inner->role==1 || raw.crossing[i])continue;
+            CaptureIncidentSides(pair.inner->surface,initial,pair.outer->vertices,.09f,true,incident);
+            CaptureIncidentSides(pair.outer->surface,initial,pair.inner->vertices,.09f,true,incident);
+        }
+        const auto reversedSides=[&](const Points& p)
+        {
+            return unsigned(std::count_if(incident.begin(),incident.end(),[&](const IncidentSide& side)
+            {return ReversedIncidentSide(side,p,gap);}));
+        };
         const auto rawDepth=feedback?depths(initial,raw):std::vector<float>();
         refit(positions);
         Measure current=measure(positions,&raw);measureSelf(positions,current);
+        current.reversed=reversedSides(positions);
         const unsigned sequentialTotal=current.total;
-        if(current.total)current.bodyError=bodyError(positions);
+        if(current.total || current.selfTotal)current.bodyError=bodyError(positions);
         const double bodyTolerance=max(1.e-9,current.bodyError*.001);
         std::vector<unsigned> selfBudget(raw.self.size());
         for(unsigned i=0;i<selfBudget.size();++i)selfBudget[i]=max(raw.self[i].crossings,current.self[i].crossings);
+
+        // Minimize the length of actual intersection contours. For a known
+        // layer incident side project the descent into its allowed half-space;
+        // for a folded panel there is no globally valid outward direction.
+        auto appendContour=[&](const Contacts::Triangle& a,const Contacts::Triangle& b,
+                               const Contacts::Face& f,const Contacts::Face& g,const Vec3& direction,
+                               const std::vector<unsigned>& mapping,bool fixedSecond,std::vector<Impulse>& impulses)
+        {
+            const auto contour=FindContour(a,b);
+            if(contour.length<1.e-6f)return;
+            Vec3 gradients[2][3]={{Vec3(ZERO),Vec3(ZERO),Vec3(ZERO)},
+                {Vec3(ZERO),Vec3(ZERO),Vec3(ZERO)}};
+            for(unsigned e=0;e<2;++e)
+            {
+                const auto& end=contour.ends[e];
+                const unsigned side=end.side,next=(end.edge+1)%3;
+                const auto& edge=side?b:a;
+                const auto& face=side?a:b;
+                const Vec3 tangent=(contour.ends[1-e].hit.point-end.hit.point)/contour.length;
+                const Vec3 axis=(edge[next]-edge[end.edge]).GetNormalizedSafe();
+                const float denominator=axis.Dot(end.hit.normal);
+                if(fabsf(denominator)<.025f)continue;
+                const Vec3 faceMove=end.hit.normal*clamp_tpl(tangent.Dot(axis)/denominator,-8.f,8.f);
+                const Vec3 edgeMove=tangent-faceMove;
+                const auto bary=Contacts::TriangleWeights(face,end.hit.point);
+                gradients[side][end.edge]+=edgeMove*(1.f-end.hit.time);
+                gradients[side][next]+=edgeMove*end.hit.time;
+                for(unsigned k=0;k<3;++k)gradients[1-side][k]+=faceMove*bary[k];
+            }
+            float greatest=1.f;
+            for(unsigned side=0;side<2;++side)
+                for(unsigned k=0;k<3;++k)
+                {
+                    Vec3& move=gradients[side][k];
+                    const Vec3 outward=side?-direction:direction;
+                    move-=outward*min(0.f,move.Dot(outward));
+                    move*=side && fixedSecond?0.f:vertexMass[mapping[(side?g:f)[k]]];
+                    greatest=max(greatest,move.GetLength());
+                }
+            const float step=max(gap,min(.012f,contour.length*.5f))/greatest;
+            for(unsigned k=0;k<3;++k)
+            {
+                if(gradients[0][k].GetLengthSquared()>1.e-14f)
+                    impulses.push_back({mapping[f[k]],gradients[0][k]*step});
+                if(gradients[1][k].GetLengthSquared()>1.e-14f)
+                    impulses.push_back({mapping[g[k]],gradients[1][k]*step});
+            }
+        };
 
         auto gather=[&](const Points& source,unsigned only,bool untangle=false,
                         std::vector<std::vector<unsigned>>* islands=nullptr)
@@ -637,6 +782,7 @@ class ImportedSurfaceContacts
                         pair.inner->surface.VisitCrossings(test,&f,[&](const Contacts::Contact& hit)
                         {
                             const auto& g=hit.face;
+                            const bool fixedSkin=pair.inner->role==1 && !pair.outer->sewnToSkin;
                             if(islands)connections[j].push_back({particles[f[0]],particles[f[1]],particles[f[2]],
                                 particles[g[0]],particles[g[1]],particles[g[2]]});
                             const auto a=triangle(source,f),b=triangle(source,g);
@@ -672,47 +818,8 @@ class ImportedSurfaceContacts
                                 // Ye & Zhao 2012). Differentiate the actual cut
                                 // endpoints rather than repeatedly moving all
                                 // vertices to the smallest separating plane.
-                                const auto contour=FindContour(a,b);
-                                if(contour.length<1.e-6f)return;
-                                Vec3 gradients[2][3]={{Vec3(ZERO),Vec3(ZERO),Vec3(ZERO)},
-                                    {Vec3(ZERO),Vec3(ZERO),Vec3(ZERO)}};
-                                for(unsigned e=0;e<2;++e)
-                                {
-                                    const auto& end=contour.ends[e];
-                                    const unsigned side=end.side,next=(end.edge+1)%3;
-                                    const auto& edge=side?b:a;
-                                    const auto& face=side?a:b;
-                                    const Vec3 tangent=(contour.ends[1-e].hit.point-end.hit.point)/contour.length;
-                                    const Vec3 axis=(edge[next]-edge[end.edge]).GetNormalizedSafe();
-                                    const float denominator=axis.Dot(end.hit.normal);
-                                    if(fabsf(denominator)<.025f)continue;
-                                    const Vec3 faceMove=end.hit.normal*clamp_tpl(tangent.Dot(axis)/denominator,-8.f,8.f);
-                                    const Vec3 edgeMove=tangent-faceMove;
-                                    const auto bary=Contacts::TriangleWeights(face,end.hit.point);
-                                    gradients[side][end.edge]+=edgeMove*(1.f-end.hit.time);
-                                    gradients[side][next]+=edgeMove*end.hit.time;
-                                    for(unsigned k=0;k<3;++k)gradients[1-side][k]+=faceMove*bary[k];
-                                }
-                                float greatest=1.f;
-                                for(unsigned side=0;side<2;++side)
-                                    for(unsigned k=0;k<3;++k)
-                                    {
-                                        Vec3& move=gradients[side][k];
-                                        const Vec3 outward=side?-direction:direction;
-                                        // Respect the incident side of the
-                                        // garment and the exterior of skin.
-                                        move-=outward*min(0.f,move.Dot(outward));
-                                        if(mass[particles[(side?g:f)[k]]]<=0.f)move=ZERO;
-                                        greatest=max(greatest,move.GetLength());
-                                    }
-                                const float step=max(gap,min(.012f,contour.length*.5f))/greatest;
-                                for(unsigned k=0;k<3;++k)
-                                {
-                                    if(gradients[0][k].GetLengthSquared()>1.e-14f)
-                                        impulses[j].push_back({particles[f[k]],gradients[0][k]*step});
-                                    if(gradients[1][k].GetLengthSquared()>1.e-14f)
-                                        impulses[j].push_back({particles[g[k]],gradients[1][k]*step});
-                                }
+                                const bool joined=pair.inner->role==1 && pair.outer->sewnToSkin;
+                                appendContour(a,b,f,g,joined?Vec3(ZERO):direction,particles,fixedSkin,impulses[j]);
                                 return;
                             }
                             const Vec3 origin=a[0];
@@ -722,7 +829,7 @@ class ImportedSurfaceContacts
                             {
                                 const float x=(a[k]-origin).Dot(direction),y=(b[k]-origin).Dot(direction);
                                 outerMin=min(outerMin,x);innerMax=max(innerMax,y);
-                                const float wa=mass[particles[f[k]]],wb=mass[particles[g[k]]];
+                                const float wa=mass[particles[f[k]]],wb=fixedSkin?0.f:mass[particles[g[k]]];
                                 outerMass+=wa;innerMass+=wb;
                                 if(wa<=0.f)upper=min(upper,x);
                                 if(wb<=0.f)lower=max(lower,y+gap);
@@ -738,7 +845,7 @@ class ImportedSurfaceContacts
                                 const unsigned pa=particles[f[k]],pb=particles[g[k]];
                                 const float da=plane-(a[k]-origin).Dot(direction),db=(b[k]-origin).Dot(direction)-plane+gap;
                                 if(mass[pa]>0.f && da>0.f)impulses[j].push_back({pa,direction*da});
-                                if(mass[pb]>0.f && db>0.f)impulses[j].push_back({pb,-direction*db});
+                                if(!fixedSkin && mass[pb]>0.f && db>0.f)impulses[j].push_back({pb,-direction*db});
                             }
                         });
                     }
@@ -775,142 +882,319 @@ class ImportedSurfaceContacts
             return delta;
         };
 
-        auto project=[&](const Points& source,Points& delta,float scale,bool predictive)
+        struct ContactPlane
         {
+            Contacts::Face first,second;
+            Vec3 normal;
+            bool fixedSecond=false;
+        };
+        // Coupled unilateral constraints on the current supporting vertices.
+        // Unlike averaging independent triangle impulses, each constraint sees
+        // the displacement left by the previous contacts in the impact region.
+        auto solvePlanes=[&](const Points& source,const std::vector<ContactPlane>& constraints,
+                             const std::vector<unsigned>& mapping,const std::vector<float>& inverseMass)
+        {
+            Points move(source.size(),Vec3(ZERO));
+            for(unsigned pass=0;pass<10;++pass)
+            {
+                for(unsigned c=0;c<constraints.size();++c)
+                {
+                    const auto& contact=constraints[pass%2?constraints.size()-1-c:c];
+                    unsigned a=0,b=0;
+                    float low=1.e10f,high=-1.e10f;
+                    const Vec3 origin=source[contact.first[0]];
+                    for(unsigned k=0;k<3;++k)
+                    {
+                        const unsigned v=contact.first[k],w=contact.second[k];
+                        const float x=(source[v]-origin+move[mapping[v]]).Dot(contact.normal);
+                        const float y=(source[w]-origin+move[mapping[w]]).Dot(contact.normal);
+                        if(x<low){low=x;a=mapping[v];}
+                        if(y>high){high=y;b=mapping[w];}
+                    }
+                    const float depth=gap+high-low;
+                    const float wa=inverseMass[a],wb=contact.fixedSecond?0.f:inverseMass[b];
+                    const float weight=wa+wb;
+                    if(a==b || depth<=0.f || weight<=0.f)continue;
+                    const Vec3 correction=contact.normal*(depth*.8f/weight);
+                    move[a]+=correction*wa;move[b]-=correction*wb;
+                    move[a].ClampLength(.018f);move[b].ClampLength(.018f);
+                }
+                for(unsigned i=0;i<edges.size();++i)
+                {
+                    const auto& edge=edges[i];
+                    const unsigned a=mapping[edge[0]],b=mapping[edge[1]];
+                    const float wa=inverseMass[a],wb=inverseMass[b],weight=wa+wb;
+                    if(a==b || weight<=0.f)continue;
+                    const Vec3 relative=source[edge[1]]-source[edge[0]]+move[b]-move[a];
+                    const float length=relative.GetLength();
+                    if(length<1.e-7f || lengths[i]<1.e-7f)continue;
+                    const float target=clamp_tpl(length,lengths[i]/stretch[i],lengths[i]*stretch[i]);
+                    const Vec3 correction=relative*((length-target)/(length*weight));
+                    move[a]+=correction*wa;move[b]-=correction*wb;
+                }
+            }
+            return move;
+        };
+        auto contactPlanes=[&](const Points& source,unsigned only)
+        {
+            std::vector<ContactPlane> result;
+            for(unsigned i=0;i<pairs.size();++i)
+            {
+                if((only!=~0u && only!=i) || !current.crossing[i])continue;
+                const auto& pair=pairs[i];
+                const bool joined=pair.inner->role==1 && pair.outer->sewnToSkin;
+                const bool fixedSkin=pair.inner->role==1 && !joined;
+                std::vector<std::vector<ContactPlane>> work(pair.outer->faces.size());
+                ContactBatches()(work.size(),[&](size_t begin,size_t end)
+                {
+                    for(size_t j=begin;j<end;++j)
+                    {
+                        const auto& f=pair.outer->faces[j];
+                        const Vec3 test[3]={source[f[0]],source[f[1]],source[f[2]]};
+                        pair.inner->surface.VisitCrossings(test,&f,[&](const Contacts::Contact& hit)
+                        {
+                            const auto& g=hit.face;
+                            for(unsigned v:f)for(unsigned w:g)if(particles[v]==particles[w])return;
+                            const auto a=triangle(source,f),b=triangle(source,g);
+                            Vec3 normal;float depth;
+                            if(!Contacts::TriangleSeparation(a,b,normal,depth))return;
+                            if(fixedSkin)normal=hit.normal;
+                            else
+                            {
+                                const auto beforeA=triangle(initial,f),beforeB=triangle(initial,g);
+                                if(!Contacts::TrianglesCross(beforeA,beforeB))
+                                {
+                                    const auto closest=Contacts::ClosestTrianglePair(beforeA,beforeB,.09f*.09f);
+                                    if(closest.difference.GetLengthSquared()>1.e-10f)
+                                    {
+                                        const Vec3 incident=closest.difference.GetNormalizedSafe();
+                                        if(incident.Dot(normal)<0.f)normal=-normal;
+                                    }
+                                }
+                            }
+                            work[j].push_back({f,g,normal,fixedSkin});
+                        });
+                    }
+                });
+                for(const auto& contacts:work)result.insert(result.end(),contacts.begin(),contacts.end());
+            }
+            return result;
+        };
+        auto selfPlanes=[&](const Points& source,Layer& layer)
+        {
+            const auto& faces=layer.surface.Faces();
+            std::vector<std::vector<ContactPlane>> work(faces.size());
+            ContactBatches()(faces.size(),[&](size_t begin,size_t end)
+            {
+                for(size_t i=begin;i<end;++i)
+                {
+                    const auto& f=faces[i];const auto a=triangle(source,f);
+                    layer.surface.VisitSelfCandidates(unsigned(i),0.f,false,[&](unsigned j)
+                    {
+                        const auto& g=faces[j];
+                        for(unsigned v:f)for(unsigned w:g)if(seams[v]==seams[w])return;
+                        const auto b=triangle(source,g);
+                        if(!Contacts::TrianglesCross(a,b))return;
+                        Vec3 normal;float depth;
+                        if(Contacts::TriangleSeparation(a,b,normal,depth))work[i].push_back({f,g,normal});
+                    });
+                }
+            });
+            std::vector<ContactPlane> result;
+            for(const auto& contacts:work)result.insert(result.end(),contacts.begin(),contacts.end());
+            return result;
+        };
+
+        auto gatherSelfContour=[&](const Points& source,Layer& layer,std::vector<std::vector<unsigned>>* regions=nullptr)
+        {
+            const auto& faces=layer.surface.Faces();
+            std::vector<unsigned> welded(source.size(),~0u);
+            for(unsigned i=0;i<layer.vertices.size();++i)
+                welded[layer.vertices[i]]=layer.vertices[layer.weld[i]];
+            std::vector<std::vector<Impulse>> work(faces.size());
+            std::vector<std::vector<std::array<unsigned,6>>> connections;
+            if(regions)connections.resize(faces.size());
+            ContactBatches()(faces.size(),[&](size_t begin,size_t end)
+            {
+                for(size_t i=begin;i<end;++i)
+                {
+                    const auto& f=faces[i];
+                    const auto a=triangle(source,f);
+                    layer.surface.VisitSelfCandidates(unsigned(i),0.f,false,[&](unsigned j)
+                    {
+                        const auto& g=faces[j];
+                        for(unsigned v:f)for(unsigned w:g)if(welded[v]==welded[w])return;
+                        const auto b=triangle(source,g);
+                        if(!Contacts::TrianglesCross(a,b))return;
+                        appendContour(a,b,f,g,Vec3(ZERO),seams,false,work[i]);
+                        if(regions)connections[i].push_back({seams[f[0]],seams[f[1]],seams[f[2]],seams[g[0]],seams[g[1]],seams[g[2]]});
+                    });
+                }
+            });
+            Points delta(source.size(),Vec3(ZERO));
+            std::vector<float> weights(source.size(),0.f);
+            for(const auto& list:work)for(const auto& impulse:list)
+            {
+                // Weight the contributions by contact displacement, as in
+                // the cross-surface solver, so a deep fold can drive motion.
+                const float weight=impulse.delta.GetLengthSquared()+1.e-12f;
+                delta[impulse.particle]+=impulse.delta*weight;
+                weights[impulse.particle]+=weight;
+            }
+            for(unsigned i=0;i<delta.size();++i)if(weights[i]>0.f)delta[i]/=weights[i];
+            if(regions)
+            {
+                std::vector<unsigned> connected(source.size(),~0u);
+                auto root=[&](unsigned v)
+                {while(connected[v]!=v){connected[v]=connected[connected[v]];v=connected[v];}return v;};
+                for(const auto& face:connections)for(const auto& contact:face)
+                {
+                    unsigned first=~0u;
+                    for(unsigned p:contact)if(vertexMass[p]>0.f)
+                    {
+                        if(connected[p]==~0u)connected[p]=p;
+                        if(first==~0u){first=p;continue;}
+                        const unsigned a=root(first),b=root(p);
+                        connected[max(a,b)]=min(a,b);
+                    }
+                }
+                std::map<unsigned,std::vector<unsigned>> groups;
+                for(unsigned i=0;i<connected.size();++i)if(connected[i]!=~0u)groups[root(i)].push_back(i);
+                regions->clear();
+                for(auto& group:groups)regions->push_back(std::move(group.second));
+                std::stable_sort(regions->begin(),regions->end(),[](const auto& a,const auto& b){return a.size()>b.size();});
+            }
+            return delta;
+        };
+
+        auto project=[&](const Points& source,const Points& delta,float scale,bool spread,bool selfProjection=false)
+        {
+            const auto& mapping=selfProjection?seams:particles;
+            const auto& inverseMass=selfProjection?vertexMass:mass;
             Points neighbour(delta.size(),Vec3(ZERO));
             std::vector<unsigned> degree(delta.size(),0);
             for(const auto& e:edges)
             {
-                const unsigned a=particles[e[0]],b=particles[e[1]];
+                const unsigned a=mapping[e[0]],b=mapping[e[1]];
                 neighbour[a]+=delta[b];neighbour[b]+=delta[a];++degree[a];++degree[b];
             }
             Points move(delta.size(),Vec3(ZERO));
-            for(unsigned i=0;i<move.size();++i)if(mass[i]>0.f)
+            for(unsigned i=0;i<move.size();++i)if(inverseMass[i]>0.f)
             {
-                move[i]=(delta[i]+(degree[i]?neighbour[i]*(.35f/float(degree[i])):Vec3(ZERO)))*scale;
+                move[i]=(delta[i]+(spread && degree[i]?neighbour[i]*(.35f/float(degree[i])):Vec3(ZERO)))*scale;
                 move[i].ClampLength(.018f);
             }
             // Bound fabric edge strain without disconnecting sewn particles.
             for(unsigned iteration=0;iteration<3;++iteration)
                 for(unsigned i=0;i<edges.size();++i)
                 {
-                    const auto e=edges[i];const unsigned a=particles[e[0]],b=particles[e[1]];
-                    const float w=mass[a]+mass[b];
+                    const auto e=edges[i];const unsigned a=mapping[e[0]],b=mapping[e[1]];
+                    const float w=inverseMass[a]+inverseMass[b];
                     const Vec3 edge=source[e[1]]+move[b]-source[e[0]]-move[a];
                     const float length=edge.GetLength(),restLength=lengths[i];
                     if(w<=0.f || min(length,restLength)<1.e-7f)continue;
-                    const Vec3 correction=edge*((length-clamp_tpl(length,restLength/1.5f,restLength*1.5f))/(length*w));
-                    move[a]+=correction*mass[a];move[b]-=correction*mass[b];
+                    const Vec3 correction=edge*((length-clamp_tpl(length,restLength/stretch[i],restLength*stretch[i]))/(length*w));
+                    move[a]+=correction*inverseMass[a];move[b]-=correction*inverseMass[b];
                 }
-            if(predictive)
-            {
-                // Predictive vertex/face contact: an inner panel can move
-                // into a clear outer panel even if the outer panel had no
-                // active intersection. Use the relative motion of the two
-                // surfaces at the actual contact point, with barycentric
-                // weights and fixed sewn particles in the same constraint.
-                float greatest=0.f;
-                for(const auto& d:move)greatest=max(greatest,d.GetLength());
-                const float radius=min(.09f,greatest*2.f+gap);
-                for(unsigned iteration=0;iteration<2;++iteration)
-                    for(unsigned i=0;i<pairs.size();++i)
-                    {
-                        const auto& pair=pairs[i];
-                        if(pair.inner->role==1 || (raw.crossing[i] && current.crossing[i]))continue;
-                        std::vector<Contacts::Contact> nearby(pair.outer->vertices.size());
-                        if(!pair.inner->surface.IsReady())continue;
-                        ContactBatches()(nearby.size(),[&](size_t begin,size_t end)
-                        {
-                            for(size_t j=begin;j<end;++j)
-                                pair.inner->surface.Closest(source[pair.outer->vertices[j]],radius,nearby[j]);
-                        });
-                        for(unsigned j=0;j<nearby.size();++j)
-                        {
-                            const auto& hit=nearby[j];
-                            if(hit.distance<max(1.e-6f,gap*.25f))continue;
-                            const unsigned v=pair.outer->vertices[j],outer=particles[v];
-                            Contacts::Face inner={particles[hit.face[0]],particles[hit.face[1]],particles[hit.face[2]]};
-                            if(std::find(inner.begin(),inner.end(),outer)!=inner.end())continue;
-                            auto weights=Contacts::TriangleWeights(triangle(source,hit.face),hit.point);
-                            for(unsigned k=1;k<3;++k)for(unsigned n=0;n<k;++n)if(inner[k]==inner[n])
-                            {weights[n]+=weights[k];weights[k]=0.f;break;}
-                            const Vec3 normal=(source[v]-hit.point)/hit.distance;
-                            Vec3 relative=move[outer];
-                            float inverseMass=mass[outer];
-                            for(unsigned k=0;k<3;++k)
-                            {
-                                relative-=move[inner[k]]*weights[k];
-                                inverseMass+=mass[inner[k]]*weights[k]*weights[k];
-                            }
-                            const float depth=min(gap,hit.distance)-hit.distance-relative.Dot(normal);
-                            if(depth<=0.f || inverseMass<=0.f)continue;
-                            const Vec3 correction=normal*(depth/inverseMass);
-                            move[outer]+=correction*mass[outer];
-                            for(unsigned k=0;k<3;++k)move[inner[k]]-=correction*(mass[inner[k]]*weights[k]);
-                        }
-                    }
-                for(auto& d:move)d.ClampLength(.018f);
-            }
             // The coupled inner-side movement must not bury a panel in skin.
             for(auto* body:layers)if(body->role==1)
                 for(auto* layer:fabric)for(unsigned v:layer->vertices)
                 {
-                    const unsigned p=particles[v];
-                    if(mass[p]<=0.f || move[p].GetLengthSquared()<1.e-14f)continue;
+                    const unsigned p=mapping[v];
+                    if(inverseMass[p]<=0.f || move[p].GetLengthSquared()<1.e-14f)continue;
                     Contacts::Contact hit;
                     if(!body->surface.Closest(source[v],move[p].GetLength()+gap,hit))continue;
                     const float side=(source[v]-hit.point).Dot(hit.normal);
                     const float required=min(side,gap)-side-move[p].Dot(hit.normal);
                     if(required>0.f)move[p]+=hit.normal*required;
                 }
-            // Apply the original total displacement bound to the entire
-            // particle, so that seams and paired shell points stay together.
-            std::vector<float> factors(move.size(),1.f);
-            for(auto* layer:fabric)for(unsigned v:layer->vertices)
+            const auto limitDisplacement=[&]()
             {
-                const unsigned p=particles[v];const Vec3& d=move[p];
-                const float d2=d.GetLengthSquared();if(d2<1.e-14f)continue;
-                const Vec3 old=source[v]-initial[v];
-                const float cap2=max(.045f*.045f,old.GetLengthSquared());
-                if((old+d).GetLengthSquared()<=cap2)continue;
-                const float along=old.Dot(d);
-                const float t=(-along+sqrtf(max(0.f,along*along+d2*(cap2-old.GetLengthSquared()))))/d2;
-                factors[p]=min(factors[p],clamp_tpl(t,0.f,1.f));
+                // The displacement budget belongs to the particle, including
+                // all of its sewn copies.
+                std::vector<float> factors(move.size(),1.f);
+                for(auto* layer:layers)for(unsigned v:layer->vertices)
+                {
+                    const unsigned p=mapping[v];const Vec3& d=move[p];
+                    const float d2=d.GetLengthSquared();if(d2<1.e-14f)continue;
+                    const Vec3 old=source[v]-initial[v];
+                    const float cap=layer->role==1?.018f:.045f;
+                    const float cap2=max(cap*cap,old.GetLengthSquared());
+                    if((old+d).GetLengthSquared()<=cap2)continue;
+                    const float along=old.Dot(d);
+                    const float t=(-along+sqrtf(max(0.f,along*along+d2*(cap2-old.GetLengthSquared()))))/d2;
+                    factors[p]=min(factors[p],clamp_tpl(t,0.f,1.f));
+                }
+                for(unsigned i=0;i<move.size();++i)move[i]*=factors[i];
+            };
+            limitDisplacement();
+            if(selfProjection)
+            {
+                // Weld-only self repair can slide paired shell faces. Preserve
+                // their incident separation instead of forcing their motion
+                // to be identical (which can cancel the internal constraint).
+                for(auto* layer:fabric)for(unsigned i=0;i<layer->vertices.size();++i)
+                {
+                    if(layer->weld[i]!=i || layer->projectionWeld[i]==i)continue;
+                    const unsigned v=layer->vertices[i],w=layer->vertices[layer->projectionWeld[i]];
+                    const unsigned a=mapping[v],b=mapping[w];
+                    const float weight=inverseMass[a]+inverseMass[b];
+                    const Vec3 previous=source[v]-source[w];
+                    const float length=previous.GetLength();
+                    if(weight<=0.f || length<1.e-7f)continue;
+                    const Vec3 direction=previous/length;
+                    const float deficit=-length*.2f-(move[a]-move[b]).Dot(direction);
+                    if(deficit<=0.f)continue;
+                    const Vec3 shift=direction*(deficit/weight);
+                    move[a]+=shift*inverseMass[a];move[b]-=shift*inverseMass[b];
+                }
+                limitDisplacement();
             }
             positions=source;
-            for(auto* layer:fabric)for(unsigned v:layer->vertices)
-                positions[v]=source[v]+move[particles[v]]*factors[particles[v]];
+            for(auto* layer:layers)for(unsigned v:layer->vertices)
+                positions[v]=source[v]+move[mapping[v]];
         };
 
-        auto accept=[&](const Points& source,Points& delta,bool predictive=false)
+        auto evaluate=[&](bool selfOnly,unsigned focus)
+        {
+            auto candidate=measure(positions,&raw);
+            if(candidate.total>current.total || candidate.introduced>current.introduced || candidate.newClear>current.newClear)return false;
+            if(focus!=~0u && (candidate.crossing[focus]>current.crossing[focus] ||
+                (candidate.crossing[focus]==current.crossing[focus] && candidate.pairError[focus]+1.e-10>=current.pairError[focus])))return false;
+            candidate.reversed=reversedSides(positions);
+            if(candidate.reversed>current.reversed)return false;
+            if(!selfOnly && candidate.total==current.total && candidate.introduced==current.introduced &&
+                candidate.newClear==current.newClear && candidate.reversed==current.reversed &&
+                candidate.crossingError+1.e-10>=current.crossingError)return false;
+            if(selfOnly && candidate.total==current.total && candidate.crossingError>current.crossingError+1.e-10)return false;
+            // Preserve cleared pairs, and avoid transferring a newly
+            // introduced contact to another garment pair.
+            for(unsigned i=0;i<pairs.size();++i)
+                if((!current.crossing[i] && candidate.crossing[i]) ||
+                   candidate.crossing[i]>(focus!=~0u?current.crossing[i]:max(raw.crossing[i],current.crossing[i])))return false;
+            candidate.bodyError=bodyError(positions);
+            if(candidate.bodyError>current.bodyError+bodyTolerance)return false;
+            measureSelf(positions,candidate);
+            if(candidate.skinSelf.crossings>current.skinSelf.crossings)return false;
+            if(candidate.selfTotal+candidate.total>current.selfTotal+current.total)return false;
+            for(unsigned i=0;i<candidate.self.size();++i)
+                if(candidate.self[i].crossings>(selfOnly?current.self[i].crossings:selfBudget[i]))return false;
+            if(selfOnly && (candidate.selfTotal>current.selfTotal || (candidate.selfTotal==current.selfTotal &&
+                candidate.selfError+1.e-10>=current.selfError)))return false;
+            current=std::move(candidate);return true;
+        };
+        auto accept=[&](const Points& source,const Points& delta,bool selfOnly=false,bool spread=true,bool selfProjection=false,unsigned focus=~0u)
         {
             for(float scale:{1.f,.5f,.25f,.125f})
             {
                 if(preview && scale<.5f)break;
-                project(source,delta,scale,predictive);refit(positions);
-                auto candidate=measure(positions,&raw);
-                if(candidate.total>current.total || candidate.introduced>current.introduced ||
-                    (candidate.total==current.total && candidate.introduced==current.introduced &&
-                     candidate.crossingError+1.e-10>=current.crossingError))continue;
-                bool valid=true;
-                // Preserve cleared pairs, and avoid transferring a newly
-                // introduced contact to another garment pair.
-                for(unsigned i=0;i<pairs.size();++i)
-                    if((!current.crossing[i] && candidate.crossing[i]) ||
-                       candidate.crossing[i]>max(raw.crossing[i],current.crossing[i])){valid=false;break;}
-                if(!valid)continue;
-                candidate.bodyError=bodyError(positions);
-                if(candidate.bodyError>current.bodyError+bodyTolerance)continue;
-                measureSelf(positions,candidate);
-                if(candidate.selfTotal+candidate.total>current.selfTotal+current.total)continue;
-                for(unsigned i=0;i<candidate.self.size();++i)
-                    if(candidate.self[i].crossings>selfBudget[i]){valid=false;break;}
-                if(!valid)continue;
-                current=std::move(candidate);return true;
+                project(source,delta,scale,spread,selfProjection);
+                refit(positions);
+                if(evaluate(selfOnly,focus))return true;
             }
             positions=source;refit(positions);return false;
         };
-        auto smooth=[&](const Points& source,const Points& delta)
+        auto smooth=[&](const Points& source,const Points& delta,unsigned resolution=0)
         {
             Points result(delta.size(),Vec3(ZERO));
             std::vector<unsigned> counts(delta.size(),0);
@@ -918,7 +1202,7 @@ class ImportedSurfaceContacts
             for(auto* layer:fabric)
             {
                 for(unsigned v:layer->vertices)proposal[v]=source[v]+delta[particles[v]];
-                layer->SmoothFit(proposal,source,vertexMass,0,true);
+                layer->SmoothFit(proposal,source,vertexMass,resolution,true);
                 for(unsigned v:layer->vertices)if(vertexMass[v]>0.f)
                 {
                     const unsigned p=particles[v];
@@ -929,20 +1213,71 @@ class ImportedSurfaceContacts
                 result[i]=(result[i]/float(counts[i])+delta[i])*.5f;
             return result;
         };
-        unsigned triedPredictive=0,acceptedPredictive=0,triedContour=0,acceptedContour=0,triedIslands=0,acceptedIslands=0;
-        for(unsigned pass=0;pass<(preview?1u:10u) && current.total;++pass)
+        auto selfDelta=[&](const Points& source,Layer& layer,Points& delta)
+        {
+            Points proposal=source;
+            const auto stats=layer.SolveSelf(proposal,vertexMass,nullptr,gap,.012f,4);
+            delta.assign(source.size(),Vec3(ZERO));
+            if(stats.maxCorrection<1.e-7f)return false;
+            std::vector<unsigned> counts(source.size(),0);
+            for(unsigned v:layer.vertices)if(vertexMass[v]>0.f)
+            {
+                const unsigned p=seams[v];
+                delta[p]+=proposal[v]-source[v];++counts[p];
+            }
+            for(unsigned p=0;p<delta.size();++p)if(counts[p])delta[p]/=float(counts[p]);
+            return true;
+        };
+        auto incidentDelta=[&](const Points& source)
+        {
+            Points delta(source.size(),Vec3(ZERO));
+            for(unsigned pass=0;pass<5;++pass)for(const auto& contact:incident)
+            {
+                const unsigned p=particles[contact.vertex];
+                const auto& f=contact.face;
+                const Contacts::Face ids={particles[f[0]],particles[f[1]],particles[f[2]]};
+                if(p==ids[0] || p==ids[1] || p==ids[2])continue;
+                const Contacts::Triangle a={source[f[0]]+delta[ids[0]],source[f[1]]+delta[ids[1]],source[f[2]]+delta[ids[2]]};
+                Vec3 normal;
+                if(!Contacts::TriangleNormal(a[0],a[1],a[2],normal))continue;
+                const Vec3 point=source[contact.vertex]+delta[p];
+                const float distance=(point-a[0]).Dot(normal);
+                if(distance*contact.orientation>=-gap*.05f)continue;
+                const Vec3 closest=point-normal*distance;
+                if(!Contacts::InsideTriangle(closest,a[0],a[1],a[2],normal))continue;
+                auto bary=Contacts::TriangleWeights(a,closest);
+                for(unsigned i=1;i<3;++i)for(unsigned j=0;j<i;++j)if(ids[i]==ids[j])
+                {bary[j]+=bary[i];bary[i]=0.f;break;}
+                float weight=mass[p];
+                for(unsigned i=0;i<3;++i)weight+=mass[ids[i]]*bary[i]*bary[i];
+                if(weight<=0.f)continue;
+                const Vec3 correction=normal*((gap*.25f-distance*contact.orientation)*contact.orientation/weight);
+                delta[p]+=correction*mass[p];delta[p].ClampLength(.012f);
+                for(unsigned i=0;i<3;++i)
+                {delta[ids[i]]-=correction*(mass[ids[i]]*bary[i]);delta[ids[i]].ClampLength(.012f);}
+            }
+            return delta;
+        };
+        unsigned triedContour=0,acceptedContour=0,triedIslands=0,acceptedIslands=0;
+        unsigned triedPlanes=0,acceptedPlanes=0,triedIncident=0,acceptedIncident=0;
+        for(unsigned pass=0;pass<(preview?1u:10u) && (current.total || current.reversed);++pass)
         {
             const Points source=positions;
+            if(current.reversed)
+            {
+                ++triedIncident;
+                if(accept(source,incidentDelta(source),false,false)){++acceptedIncident;continue;}
+            }
+            if(!current.total)break;
             Points delta=gather(source,~0u);
             if(accept(source,delta))continue;
             if(preview)break;
-            if(current.introduced)
-            {
-                ++triedPredictive;
-                if(accept(source,delta,true)){++acceptedPredictive;continue;}
-            }
             Points coherent=smooth(source,delta);
             if(accept(source,coherent))continue;
+            ++triedPlanes;
+            delta=solvePlanes(source,contactPlanes(source,~0u),particles,mass);
+            if(accept(source,delta,false,false))
+            {++acceptedPlanes;continue;}
             delta=gather(source,~0u,true);
             ++triedContour;
             if(accept(source,delta)){++acceptedContour;continue;}
@@ -981,12 +1316,139 @@ class ImportedSurfaceContacts
             if(!improved)break;
         }
 
-        if(trace)CryLogAlways("[StudioClothQA] seq=%u vertices=%u raw=%u sequential=%u final=%u predictive=%u/%u contour=%u/%u islands=%u/%u",
-            seq,unsigned(positions.size()),raw.total,sequentialTotal,current.total,acceptedPredictive,triedPredictive,
-            acceptedContour,triedContour,acceptedIslands,triedIslands);
+        // The remaining contacts in an already intersecting cloth pair can
+        // form a coherent impact region with opposing local gradients. Fit
+        // the whole patch along a common separating direction and transfer
+        // the displacement through the surrounding fabric before validation.
+        // This works on layers which were already intersecting in the posed
+        // input, as well as on initially separate layers.
+        unsigned triedRegions=0,acceptedRegions=0;
+        for(unsigned pass=0;!preview && pass<4;++pass)
+        {
+            bool improved=false;
+            for(unsigned i=0;i<pairs.size();++i)
+            {
+                const auto& pair=pairs[i];
+                if(pair.inner->role==1 || !current.crossing[i])continue;
+                const Points source=positions;
+                const auto constraints=contactPlanes(source,i);
+                std::vector<std::vector<unsigned>> regions;
+                const Points impulses=gather(source,i,false,&regions);
+                std::vector<unsigned char> outer(source.size(),0),inRegion(source.size(),0);
+                for(unsigned v:pair.outer->vertices)outer[particles[v]]=1;
+                bool accepted=false;
+                for(unsigned k=0;k<min(8u,unsigned(regions.size())) && !accepted;++k)
+                {
+                    const auto& region=regions[k];
+                    Vec3 mean=ZERO,center=ZERO,dominant=ZERO;
+                    unsigned count=0;
+                    for(unsigned p:region)
+                    {
+                        const Vec3 move=outer[p]?impulses[p]:-impulses[p];
+                        mean+=move;
+                        if(move.GetLengthSquared()>dominant.GetLengthSquared())dominant=move;
+                        if(outer[p]){center+=source[p];++count;}
+                    }
+                    if(!count || dominant.GetLengthSquared()<1.e-14f)continue;
+                    center/=float(count);
+                    for(unsigned p:region)inRegion[p]=1;
+                    const Vec3 contactNormal=mean.GetNormalizedSafe(dominant.GetNormalizedSafe());
+                    Vec3 bodyNormal=contactNormal;
+                    for(const auto* body:layers)if(body->role==1)
+                    {
+                        Contacts::Contact hit;
+                        if(body->surface.Closest(center,.12f,hit)){bodyNormal=hit.normal;break;}
+                    }
+                    for(unsigned direction=0;direction<2 && !accepted;++direction)
+                    {
+                        if(direction && contactNormal.Dot(bodyNormal)>.98f)continue;
+                        const Vec3 axis=direction?bodyNormal:contactNormal;
+                        float depth=0.f;
+                        for(const auto& contact:constraints)
+                        {
+                            bool active=false;
+                            for(unsigned v:contact.first)if(inRegion[particles[v]]){active=true;break;}
+                            if(!active)continue;
+                            float low=1.e10f,high=-1.e10f;
+                            for(unsigned v:contact.first)low=min(low,(source[v]-center).Dot(axis));
+                            for(unsigned v:contact.second)high=max(high,(source[v]-center).Dot(axis));
+                            depth=max(depth,gap+high-low);
+                        }
+                        if(depth<=0.f)continue;
+                        const Vec3 displacement=axis*min(.018f,depth);
+                        for(unsigned variant=0;variant<2 && !accepted;++variant)
+                        {
+                            Points delta(source.size(),Vec3(ZERO));
+                            for(unsigned p:region)
+                                delta[p]=outer[p]?displacement*(variant?.6f:1.f):variant?-displacement*.4f:Vec3(ZERO);
+                            ++triedRegions;
+                            if(accept(source,smooth(source,delta,1),false,false,false,i))
+                            {++acceptedRegions;accepted=improved=true;}
+                        }
+                    }
+                    for(unsigned p:region)inRegion[p]=0;
+                }
+            }
+            if(!improved)break;
+        }
+
+        // Collision constraints can recreate a fold in a panel which already
+        // finished its own fitting pass. As in a cloth solver's post-step
+        // self-intersection pass, resolve such folds against the final set of
+        // neighbouring surfaces. This path also runs when cross-layer contact
+        // is already zero, without letting the correction trade self contacts
+        // for penetration into any other surface.
+        const unsigned selfBeforePost=current.selfTotal;
+        unsigned triedSelf=0,acceptedSelf=0;
+        for(unsigned pass=0;!preview && pass<6 && current.selfTotal;++pass)
+        {
+            bool improved=false;
+            std::vector<unsigned> order;
+            for(unsigned i=0;i<fabric.size();++i)if(current.self[i].crossings)order.push_back(i);
+            std::stable_sort(order.begin(),order.end(),[&](unsigned a,unsigned b)
+            {return current.self[a].crossings>current.self[b].crossings;});
+            for(unsigned i:order)
+            {
+                const Points source=positions;
+                Points delta;
+                ++triedSelf;
+                delta=solvePlanes(source,selfPlanes(source,*fabric[i]),seams,vertexMass);
+                bool accepted=accept(source,delta,true,false,true);
+                if(!accepted)accepted=selfDelta(source,*fabric[i],delta) &&
+                    (accept(source,delta,true,false,true) || accept(source,delta,true,true,true));
+                if(!accepted)
+                {
+                    std::vector<std::vector<unsigned>> regions;
+                    delta=gatherSelfContour(source,*fabric[i],&regions);
+                    accepted=accept(source,delta,true,false,true) || accept(source,delta,true,true,true);
+                    if(!accepted)
+                        for(unsigned island=0;island<min(8u,unsigned(regions.size())) && !accepted;++island)
+                        {
+                            Points region(delta.size(),Vec3(ZERO));
+                            for(unsigned p:regions[island])region[p]=delta[p];
+                            accepted=accept(source,region,true,true,true);
+                        }
+                }
+                if(accepted){++acceptedSelf;improved=true;}
+            }
+            if(!improved)break;
+        }
+
+        if(trace)CryLogAlways("[StudioClothQA] seq=%u vertices=%u raw=%u sequential=%u final=%u newClear=%u reversed=%u incident=%u/%u planes=%u/%u contour=%u/%u islands=%u/%u regions=%u/%u postSelf=%u/%u self=%u->%u",
+            seq,unsigned(positions.size()),raw.total,sequentialTotal,current.total,current.newClear,current.reversed,
+            acceptedIncident,triedIncident,acceptedPlanes,triedPlanes,acceptedContour,triedContour,acceptedIslands,triedIslands,acceptedRegions,triedRegions,acceptedSelf,triedSelf,selfBeforePost,current.selfTotal);
 
         if(feedback)
         {
+            if(joinedSkin)
+            {
+                feedback[0].selfBefore=raw.skinSelf.crossings;
+                feedback[0].selfAfter=current.skinSelf.crossings;
+                feedback[0].beforeMM=max(feedback[0].beforeMM,raw.skinSelf.depth*1000.f);
+                feedback[0].afterMM=current.skinSelf.depth*1000.f;
+                for(auto* layer:layers)if(layer->role==1)for(unsigned v:layer->vertices)
+                    feedback[0].correctionMM=max(feedback[0].correctionMM,1000.f*(positions[v]-initial[v]).GetLength());
+            }
             // Per-layer initial counts taken after moving the preceding
             // layer obscure newly introduced contacts. Publish counts for
             // the genuine input pose and the final coupled geometry instead.
@@ -1063,6 +1525,7 @@ public:
         for(auto& kv:m_layers)
         {
             auto& layer=kv.second;
+            layer.sewnToSkin=false;
             layer.faces.clear();
             for(const auto& chunk:layer.chunks)
             {
@@ -1072,12 +1535,36 @@ public:
                 layer.faces.insert(layer.faces.end(),chunk.faces.begin(),chunk.faces.end());
             }
             layer.surface.SetTopology(unsigned(rest.size()),layer.faces);
+            if(layer.role>=2 && layer.role<=4)layer.fittingSurface.SetTopology(unsigned(rest.size()),layer.faces);
             layer.vertices.clear();
             for(const auto& f:layer.faces)
                 for(unsigned v:f)layer.vertices.push_back(v);
             std::sort(layer.vertices.begin(),layer.vertices.end());
             layer.vertices.erase(std::unique(layer.vertices.begin(),layer.vertices.end()),layer.vertices.end());
             if(layer.role!=5)layer.PrepareSelf(rest);
+        }
+        // A material boundary may be a seam of the *same* surface. Detect
+        // this from shared topological edges, not material names or proximity.
+        // A sewn material boundary can participate in the coupled correction
+        // with bounded skin movement, including the shared vertices. Keep the
+        // ordinary one-sided fitting and pinned skin for separate garments.
+        std::vector<Contacts::Edge> skinEdges;
+        for(const auto& kv:m_layers)if(kv.second.role==1)
+            for(const auto& face:kv.second.faces)for(unsigned i=0;i<3;++i)
+                skinEdges.push_back({min(face[i],face[(i+1)%3]),max(face[i],face[(i+1)%3])});
+        std::sort(skinEdges.begin(),skinEdges.end());
+        skinEdges.erase(std::unique(skinEdges.begin(),skinEdges.end()),skinEdges.end());
+        for(auto& kv:m_layers)
+        {
+            auto& layer=kv.second;
+            if(layer.role<2 || layer.role>4)continue;
+            layer.sewnToSkin=std::any_of(layer.faces.begin(),layer.faces.end(),[&](const auto& face)
+            {
+                for(unsigned i=0;i<3;++i)
+                    if(std::binary_search(skinEdges.begin(),skinEdges.end(),
+                        Contacts::Edge{min(face[i],face[(i+1)%3]),max(face[i],face[(i+1)%3])}))return true;
+                return false;
+            });
         }
         return true;
     }
@@ -1104,6 +1591,7 @@ public:
         std::vector<Layer*> colliders;
         const bool continuous=m_previous.size()==positions.size();
         bool coupled=false;
+        unsigned protectedPairs=0,rejectedFitting=0,clippedFitting=0;
         for(auto& kv:m_layers)
         {
             auto& layer=kv.second;
@@ -1166,6 +1654,42 @@ public:
                 }
                 std::vector<unsigned> crossLimits;
                 const unsigned crossBefore=layer.CrossCount(beforeLayer,tested,&crossLimits);
+                // The inner-to-outer fitting order is only an initial guess
+                // for the coupled cloth solve. In particular, a body contact
+                // must not push an inner panel through an outer one that has
+                // yet to be fitted. Keep the posed contact budget of those
+                // surfaces too, without overwriting their animation history.
+                struct FutureContact { const Layer* layer; unsigned limit; };
+                std::vector<FutureContact> future;
+                std::vector<IncidentSide> incident;
+                if(fabric && !auditOnly)
+                {
+                    layer.fittingSurface.Refit(beforeLayer);
+                    for(unsigned i=0;i<tested.size();++i)
+                        if(tested[i]->role!=1 && !crossLimits[i])
+                        {
+                            CaptureIncidentSides(tested[i]->surface,beforeLayer,layer.vertices,maximum+gap,true,incident);
+                            CaptureIncidentSides(layer.fittingSurface,beforeLayer,tested[i]->vertices,maximum+gap,false,incident);
+                        }
+                    for(auto next=m_layers.upper_bound(kv.first);next!=m_layers.end();++next)
+                    {
+                        auto& outer=next->second;
+                        if(outer.role==5 || outer.faces.empty())continue;
+                        AABB outerBounds(AABB::RESET);
+                        for(unsigned v:outer.vertices)outerBounds.Add(beforeLayer[v]);
+                        if(!layer.fittingSurface.Overlaps(outerBounds,2.f*maximum+gap))continue;
+                        const unsigned count=Contacts::Repair::CountCrossings(layer.fittingSurface,
+                            beforeLayer,outer.faces,{},true,ContactBatches());
+                        future.push_back({&outer,count});
+                        if(!count)
+                        {
+                            ++protectedPairs;
+                            outer.fittingSurface.Refit(beforeLayer);
+                            CaptureIncidentSides(outer.fittingSurface,beforeLayer,layer.vertices,maximum+gap,true,incident);
+                            CaptureIncidentSides(layer.fittingSurface,beforeLayer,outer.vertices,maximum+gap,false,incident);
+                        }
+                    }
+                }
                 const float depthBefore=layer.CrossDepth(beforeLayer,tested,mass,gap,.045f);
                 unsigned selfBefore=0,bestSelf=0,bestCross=crossBefore;
                 float selfDepth=0.f,bestSelfDepth=0.f;
@@ -1197,9 +1721,103 @@ public:
                         positions[v]=beforeLayer[v]+delta;
                     }
                 };
+                auto checkFuture=[&](const Points& points,std::vector<unsigned char>* blocked)
+                {
+                    bool valid=true;
+                    for(const auto& side:incident)if(ReversedIncidentSide(side,points,gap))
+                    {
+                        valid=false;
+                        if(!blocked)return false;
+                        if(side.movingVertex)
+                        {
+                            if(projectionMass[side.vertex]>0.f)(*blocked)[particles[side.vertex]]=1;
+                        }
+                        else for(unsigned v:side.face)if(projectionMass[v]>0.f)(*blocked)[particles[v]]=1;
+                    }
+                    if(future.empty())return valid;
+                    layer.fittingSurface.Refit(points);
+                    for(const auto& contact:future)
+                    {
+                        if(!blocked)
+                        {
+                            std::atomic<unsigned> count{0};
+                            ContactBatches()(contact.layer->faces.size(),[&](size_t begin,size_t end)
+                            {
+                                for(size_t i=begin;i<end && count.load(std::memory_order_relaxed)<=contact.limit;++i)
+                                {
+                                    const auto& f=contact.layer->faces[i];
+                                    const Vec3 tri[3]={points[f[0]],points[f[1]],points[f[2]]};
+                                    layer.fittingSurface.VisitCrossings(tri,&f,[&](const Contacts::Contact&)
+                                    {count.fetch_add(1,std::memory_order_relaxed);});
+                                }
+                            });
+                            if(count.load(std::memory_order_relaxed)>contact.limit)return false;
+                            continue;
+                        }
+                        std::vector<std::vector<Contacts::Face>> hits(contact.layer->faces.size());
+                        ContactBatches()(hits.size(),[&](size_t begin,size_t end)
+                        {
+                            for(size_t i=begin;i<end;++i)
+                            {
+                                const auto& f=contact.layer->faces[i];
+                                const Vec3 tri[3]={points[f[0]],points[f[1]],points[f[2]]};
+                                layer.fittingSurface.VisitCrossings(tri,&f,[&](const Contacts::Contact& hit)
+                                {hits[i].push_back(hit.face);});
+                            }
+                        });
+                        unsigned count=0;
+                        for(const auto& list:hits)count+=unsigned(list.size());
+                        if(count<=contact.limit)continue;
+                        valid=false;
+                        for(const auto& list:hits)for(const auto& face:list)for(unsigned v:face)
+                            if(projectionMass[v]>0.f)(*blocked)[particles[v]]=1;
+                    }
+                    return valid;
+                };
+                auto preserveFuture=[&]()
+                {
+                    if(checkFuture(positions,nullptr))return true;
+                    ++rejectedFitting;
+                    const Points proposed=positions;
+                    std::vector<float> fraction(positions.size(),1.f);
+                    // A failed global step can contain a large valid region.
+                    // Limit the step only in the crossing impact zone, then
+                    // propagate a taper across sewn fabric edges. Each round
+                    // rechecks the actual triangle geometry under the same
+                    // outer-surface contact budget.
+                    for(unsigned iteration=0;iteration<(preview?2u:6u);++iteration)
+                    {
+                        std::vector<unsigned char> blocked(positions.size(),0);
+                        if(checkFuture(positions,&blocked)){++clippedFitting;return true;}
+                        bool changed=false;
+                        for(unsigned v:layer.vertices)
+                        {
+                            const unsigned p=particles[v];
+                            if(blocked[p] && fraction[p]>0.f){fraction[p]=0.f;changed=true;}
+                        }
+                        if(!changed)break;
+                        for(unsigned sweep=0;sweep<5;++sweep)
+                            for(const auto& edge:layer.fabricEdges)
+                            {
+                                const unsigned v=layer.vertices[edge[0]],w=layer.vertices[edge[1]];
+                                const unsigned a=particles[v],b=particles[w];
+                                if(a==b)continue;
+                                const float displacement=max((proposed[v]-best[v]).GetLength(),(proposed[w]-best[w]).GetLength());
+                                const float length=(best[v]-best[w]).GetLength();
+                                const float increment=clamp_tpl(length/max(gap,displacement)*.65f,.03f,.5f);
+                                fraction[a]=min(fraction[a],fraction[b]+increment);
+                                fraction[b]=min(fraction[b],fraction[a]+increment);
+                            }
+                        for(unsigned v:layer.vertices)
+                            positions[v]=best[v]+(proposed[v]-best[v])*fraction[particles[v]];
+                    }
+                    if(checkFuture(positions,nullptr)){++clippedFitting;return true;}
+                    positions=proposed;return false;
+                };
                 auto accept=[&](bool allowEqual)
                 {
                     clampDisplacement();
+                    if(!preserveFuture())return false;
                     std::vector<unsigned> perCollider;
                     const unsigned cross=layer.CrossCount(positions,tested,&perCollider);
                     if(cross>bestCross)return false;
@@ -1473,6 +2091,8 @@ public:
         }
         if(!coupled && !auditOnly)
             RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace);
+        if(trace && !auditOnly && protectedPairs)
+            CryLogAlways("[StudioClothQA] seq=%u protectedFuture=%u rejectedFitting=%u clippedFitting=%u",seq,protectedPairs,rejectedFitting,clippedFitting);
         if(!auditOnly)
         {
             // Keep authored shading normals on untouched geometry. On the

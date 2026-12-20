@@ -489,7 +489,10 @@
 		auto previous = data;
 		const bool initial = m_link.seen == 0;
 		const bool changed = m_link.Read();
-        if(!m_link.seen)return;
+        // A close request contains the last pose as part of the packet.
+        // Leave that pose submitted and let the after-render hook perform
+        // the synchronized shutdown without dispatching another cloth solve.
+        if(!m_link.seen || data.quit>.5f)return;
         if(changed)
         {
             for(size_t j=data.actors.size();j<m_actors.size();++j)RemoveActor(j);

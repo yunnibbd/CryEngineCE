@@ -1,4 +1,5 @@
 """Independently count actual non-adjacent triangle intersections with Blender."""
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -118,9 +119,16 @@ class Asset:
 
 
 if __name__=='__main__':
-    folder,directory=map(Path,sys.argv[sys.argv.index('--')+1:])
+    parser=argparse.ArgumentParser()
+    parser.add_argument('folder',type=Path)
+    parser.add_argument('directory',type=Path)
+    parser.add_argument('--require-cloth-order',action='store_true',
+                        help='Fail if a previously disjoint clothing pair has a proper intersection after repair.')
+    args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
+    folder,directory=args.folder,args.directory
     assets={}
     rows=[]
+    failures=[]
     for record in json.loads((folder/'samples.json').read_text()):
         key=record['asset']
         if key not in assets:assets[key]=Asset(key,directory)
@@ -132,6 +140,15 @@ if __name__=='__main__':
             before_contours={}
             before_self,before_cross=assets[key].audit(np.load(folder/record['input']),before_contours)
             row['input']=dict(self=before_self,cross=before_cross,contours=before_contours)
+            introduced={pair:count for pair,count in pairs.items()
+                        if not before_cross[pair] and count and int(pair.split('/')[1],16)>>16<5}
+            row['new_cloth_pairs']=introduced
+            if introduced and args.require_cloth_order:
+                failures.append((record['actor'],record['name'],introduced))
+        elif args.require_cloth_order:
+            failures.append((record['actor'],record['name'],'missing posed input'))
         rows.append(row)
         print(record['actor'],record['name'],sum(own.values()),sum(pairs.values()),flush=True)
         (folder/'triangle-audit.json').write_text(json.dumps(rows,indent=2),encoding='utf-8')
+    if failures:
+        raise RuntimeError(f'Clothing order regression: {failures}')

@@ -74,7 +74,7 @@ def pose_from_landmarks(name, hip, chest, head, shoulder, foot):
     return p
 
 
-def run(folder,baseline=False,capture_input=False,poses=POSES):
+def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150):
     doc, cast, _ = scene9('on')
     state = doc.state
     for actor in cast:
@@ -107,14 +107,14 @@ def run(folder,baseline=False,capture_input=False,poses=POSES):
     print('launcher', rt.proc.pid, rt.log, flush=True)
     rows = []
     try:
-        rt.wait(35, timeout=150)
+        rt.wait(35, timeout=timeout)
         for i, name in enumerate(poses):
             for actor in cast:
                 state[actor].update(pose_for(doc.nodes[actor]['skeleton'], name))
             rt.image += 1
             start = time.perf_counter()
             rt.send(state)
-            rt.wait(1, True, timeout=150)
+            rt.wait(1, True, timeout=timeout)
             elapsed = time.perf_counter()-start
             for actor, label in zip(cast, ('Joy', 'A01', 'Studio')):
                 path = Path(tempfile.gettempdir()) / (
@@ -244,7 +244,8 @@ if __name__ == '__main__':
     parser.add_argument('--baseline',action='store_true',help='Use the prior plugin without the new joint feedback.')
     parser.add_argument('--capture-input',action='store_true',help='Capture the same articulated mesh immediately before fabric contact.')
     parser.add_argument('--poses',nargs='+',choices=POSES,default=POSES)
+    parser.add_argument('--timeout',type=int,default=150,help='Maximum seconds for a fixed-quality pose capture.')
     args=parser.parse_args()
     if args.wardrobe:imported_wardrobe(args.out)
     elif args.preview:preview(args.out)
-    else:run(args.out,args.baseline,args.capture_input,args.poses)
+    else:run(args.out,args.baseline,args.capture_input,args.poses,args.timeout)

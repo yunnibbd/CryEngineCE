@@ -184,7 +184,7 @@ public:
 		{
 			if(m_atelier && m_tracer && m_link.page->serial!=m_link.seen)StopTracing();
 			Desktop(gEnv->pTimer->GetFrameTime());
-			m_desktopPrepared=m_link.seen!=0;
+			m_desktopPrepared=m_link.seen!=0 && m_link.data.quit<=.5f;
 		}
 	}
 
