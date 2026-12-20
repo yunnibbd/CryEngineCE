@@ -147,8 +147,59 @@ def build_proxies(info, key):
 
 
 @lru_cache(maxsize=64)
+def joint_contact_rig(key):
+    return build_proxies(load_asset(key),key)
+
+
+@lru_cache(maxsize=64)
+def joint_contact_envelopes(key):
+    """Per-material clearance for local IK, including the actual imported fabric."""
+    info=load_asset(key)
+    parents,pivots,_,capsules,_=joint_contact_rig(key)
+    owners={int(c[0]):i for i,c in enumerate(capsules)}
+    mapping=info['mapping']
+    trunk={mapping[n] for n in ('hip','abdomen','abdomen2','chest','neck','head') if n in mapping}
+    arms={mapping[s+n] for s in 'rl' for n in ('Shldr','ForeArm','Hand') if s+n in mapping}
+    by_joint=[]
+    for j in range(len(parents)):
+        while j>=0 and j not in owners:j=parents[j]
+        by_joint.append(owners.get(j,-1))
+    roles=np.frombuffer(collision_roles(key),dtype='<u4',offset=8)>>16
+    result={}
+    archive=DEST/(key+'.npz')
+    if not archive.is_file():return result
+    with np.load(archive,allow_pickle=False) as source:
+        for part_index,part in enumerate(info['parts']):
+            if not any(1<=roles[slot]<=4 for slot in part['slots']):continue
+            xyz=source[f'{part_index}_xyz'];tri=source[f'{part_index}_tri'];materials=source[f'{part_index}_mat']
+            influence=source[f'{part_index}_weights'];vertex=influence[:,0].astype(int)
+            group=np.asarray(by_joint)[influence[:,1].astype(int)]
+            weights=np.zeros((len(xyz),len(capsules)),dtype='f4');valid=group>=0
+            np.add.at(weights,(vertex[valid],group[valid]),influence[valid,2])
+            for local,slot in enumerate(part['slots']):
+                if not 1<=roles[slot]<=4:continue
+                ids=np.unique(tri[materials==local]);owner=weights[ids].argmax(axis=1)
+                amount=weights[ids,owner]
+                for joint in trunk|arms:
+                    if joint not in owners:continue
+                    index=owners[joint];cloud=xyz[ids[(owner==index)&(amount>.43)]]
+                    if len(cloud)<6:continue
+                    cap=capsules[index];a=pivots[joint]+cap[1:4];axis=unit(np.array(cap[4:7])-cap[1:4])
+                    offset=cloud-a;radial=offset-(offset@axis)[:,None]*axis
+                    if joint in trunk:
+                        # Keep the clearance tied to torso depth, not the
+                        # lateral span of a chest or an open coat.
+                        front=np.array([0.,-1.,0.]);front=unit(front-axis*(front@axis))
+                        extent=np.abs(radial@front)
+                    else:extent=np.linalg.norm(radial,axis=1)
+                    radius=float(np.quantile(extent,.92))
+                    result.setdefault(joint,[]).append((slot,int(roles[slot]),radius))
+    return result
+
+
+@lru_cache(maxsize=64)
 def joint_contact_bytes(key):
-    parents,pivots,limits,capsules,excluded=build_proxies(load_asset(key),key)
+    parents,pivots,limits,capsules,excluded=joint_contact_rig(key)
     rows=[struct.pack('<4sIII',b'VSJ1',len(parents),len(capsules),len(excluded))]
     rows.extend(struct.pack('<i5f',p,*pivot,*limit) for p,pivot,limit in zip(parents,pivots,limits))
     rows.extend(struct.pack('<I7f',*row) for row in capsules)

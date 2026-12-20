@@ -64,6 +64,116 @@ def reach(a,b,c,goal,pole):
     return between(ab,first),between(bc,unit*d-first)
 
 
+def closest_on_segment(point,a,b):
+    axis=b-a
+    return a+axis*np.clip((point-a)@axis/max(axis@axis,1e-12),0.,1.)
+
+
+def capsule_distance(a,b,c,d):
+    # Check endpoint/segment contacts and an interior/interior closest pair.
+    distances=[np.linalg.norm(p-closest_on_segment(p,x,y)) for p,x,y in
+               ((a,c,d),(b,c,d),(c,a,b),(d,a,b))]
+    u,v,w=b-a,d-c,a-c
+    uu,vv,uv=u@u,v@v,u@v
+    den=uu*vv-uv*uv
+    if den>1e-12:
+        s=(uv*(v@w)-vv*(u@w))/den
+        t=(uu*(v@w)-uv*(u@w))/den
+        if 0.<s<1. and 0.<t<1.:distances.append(np.linalg.norm(w+s*u-t*v))
+    return min(distances)
+
+
+def local_arm_reach(key,mapping,bind,points,rotations,arm,goal,pole,parameters):
+    """Resolve an editable local target on the posed body and select a feasible elbow plane."""
+    from joint_contacts import joint_contact_rig,joint_contact_envelopes
+    a,b,c=arm
+    # Above-neck targets retain the established overhead IK and the engine's
+    # head/shoulder constraints. This planner addresses torso crossings.
+    neck=mapping.get('neck',mapping['head'])
+    up=rotations[mapping['chest']]@np.array((0.,0.,1.))
+    if (goal-points[neck])@up>0.:
+        return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+    capsules={int(c[0]):(np.array(c[1:4]),np.array(c[4:7]),c[7]) for c in joint_contact_rig(key)[3]}
+    if not all(j in capsules for j in arm):
+        return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+    envelopes=joint_contact_envelopes(key)
+    def radius(joint):
+        return max([capsules[joint][2]]+[value for slot,role,value in envelopes.get(joint,())
+                   if role==1 or parameters.get(f'mat/{slot}/visible',1.)>.5])
+    trunk=[mapping[name] for name in ('hip','abdomen','abdomen2','chest','neck','head')
+           if name in mapping and mapping[name] in capsules]
+    torso=[]
+    limits={}
+    for joint in trunk:
+        x,y,_=capsules[joint];r=radius(joint)
+        torso.append((joint,points[joint]+rotations[joint]@x,points[joint]+rotations[joint]@y,r))
+        for limb in (a,b):
+            p,q,_=capsules[limb]
+            rest=capsule_distance(bind[limb]+p,bind[limb]+q,bind[joint]+x,bind[joint]+y)
+            limits[limb,joint]=min(radius(limb)+r,max(0.,rest-.0005))
+    # Keep the requested front/back side. A wrist inside a torso capsule has
+    # no valid IK solution; project its local target onto that side first.
+    hand_radius=radius(c)
+    if not torso:
+        return reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+    joint,x,y,_=min(torso,key=lambda item:np.linalg.norm(goal-closest_on_segment(goal,item[1],item[2])))
+    front=rotations[joint]@np.array((0.,-1.,0.))
+    direction=front if (goal-closest_on_segment(goal,x,y))@front>=0. else -front
+    goal=goal.copy()
+    for _ in range(4):
+        moved=False
+        for _,x,y,r in torso:
+            offset=goal-closest_on_segment(goal,x,y)
+            required=r+hand_radius+.002
+            if offset@offset>=required*required:continue
+            along=offset@direction
+            goal+=direction*(math.sqrt(max(0.,along*along+required*required-offset@offset))-along)
+            moved=True
+        if not moved:break
+
+    def score(first,second):
+        middle=points[a]+first@(bind[b]-bind[a]);error=0.
+        for limb,origin,rotation in ((a,points[a],first),(b,middle,second)):
+            x,y,_=capsules[limb];x=origin+rotation@x;y=origin+rotation@y
+            for joint,p,q,_ in torso:
+                penetration=max(0.,limits[limb,joint]-capsule_distance(x,y,p,q))
+                error+=penetration*penetration
+        return error
+
+    start=points[a];middle=start+bind[b]-bind[a];tip=start+bind[c]-bind[a]
+    def search(target):
+        first,second=reach(start,middle,tip,target,pole)
+        best=first,second;best_error=score(first,second)
+        if best_error<=1e-10:return best,best_error
+        axis=normalized(target-start)
+        bend=pole-axis*(pole@axis)
+        if np.linalg.norm(bend)<1e-8:bend=np.cross(axis,I[np.argmin(abs(axis))])
+        bend=normalized(bend);perpendicular=np.cross(axis,bend)
+        # Try the same wrist target with nearby elbow planes, in preference order.
+        for angle in (30,-30,60,-60,90,-90,120,-120,150,-150,180):
+            radians=math.radians(angle)
+            first,second=reach(start,middle,tip,target,bend*math.cos(radians)+perpendicular*math.sin(radians))
+            error=score(first,second)
+            if error<best_error:
+                best=first,second;best_error=error
+                if error<=1e-10:break
+        return best,best_error
+
+    best,error=search(goal)
+    # If every elbow plane still intersects the clothed torso, slide an
+    # editable local wrist along its original approach side by the measured
+    # penetration, bounded by the hand and forearm's own thickness.
+    available=radius(b)+hand_radius
+    for _ in range(2):
+        if error<=1e-10 or available<=0.:break
+        advance=min(available,math.sqrt(error));available-=advance
+        candidate=goal+direction*advance
+        solution,residual=search(candidate)
+        if residual>=error:break
+        goal=candidate;best,error=solution,residual
+    return best
+
+
 def defaults(info):
     p={}
     for i,b in enumerate(info['bones']):
@@ -184,7 +294,10 @@ def solve(key,p,view=None,config=None):
             phase=math.asin(max(-1.,min(1.,p['step'])))
             goal=bind[c]+np.array([0.,side*.275*phase/math.pi,max(0.,-side*p['lift'])*.125])
         pole=np.array([p['pole/'+TIP[i]+s] for s in 'XYZ'])
-        first,second=reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
+        if i<2 and p[flag]==1 and p['collisions']:
+            first,second=local_arm_reach(key,mapped,bind,points,absrot,(a,b,c),goal,pole,p)
+        else:
+            first,second=reach(points[a],points[a]+bind[b]-bind[a],points[a]+bind[c]-bind[a],goal,pole)
         overrides[a]=first,w
         overrides[b]=second,w
         if i>1:overrides[c]=rot[c],w

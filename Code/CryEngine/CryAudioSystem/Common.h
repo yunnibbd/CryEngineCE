@@ -45,7 +45,6 @@ class CTriggerInstance;
 enum class ESystemStates : EnumFlagsType
 {
 	None             = 0,
-	ImplShuttingDown = BIT(0),
 	IsMuted          = BIT(1),
 #if defined(CRY_AUDIO_USE_DEBUG_CODE)
 	IsPaused         = BIT(2),

@@ -76,7 +76,7 @@ public:
 	// ~IInputEventListener
 
 	bool Initialize();
-	void PushRequest(CRequest const& request);
+	void PushRequest(CRequest const& request, bool finalRequest = false);
 	void ParseControlsData(char const* const szFolderPath, char const* const szContextName, ContextId const contextId, SRequestUserData const& userData = SRequestUserData::GetEmptyObject());
 	void ParsePreloadsData(char const* const szFolderPath, ContextId const contextId, SRequestUserData const& userData = SRequestUserData::GetEmptyObject());
 	void AutoLoadSetting(ContextId const contextId, SRequestUserData const& userData = SRequestUserData::GetEmptyObject());
@@ -119,6 +119,10 @@ private:
 	uint16                m_objectPoolSize = 0;
 	CMainThread           m_mainThread;
 
+	// Request admission and the terminal release marker share the same lock.
+	CryCriticalSection    m_requestAdmissionLock;
+	bool                  m_requestsClosed = false;
+	bool                  m_implReleasing = false;
 	Requests              m_requestQueue;
 	RequestsSyncCallbacks m_syncCallbacks;
 	CRequest              m_syncRequest;

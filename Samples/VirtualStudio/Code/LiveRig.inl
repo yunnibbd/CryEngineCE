@@ -253,8 +253,14 @@
             // Surface normals follow the current pose, not the bind pose.
             unsigned contacts=0;
             float before=0,after=0;
+            // On assets with surface topology, a legacy fit is a candidate
+            // displacement. The contact solver must validate it against the
+            // actual skin and other clothing before committing any changes.
+            StudioMesh::Points authoredFit;
+            const bool surfaceFit=surfaceContacts.HasLayers();
             if(controls.collisions>.5f)
             {
+                if(surfaceFit && !patches.empty())authoredFit.resize(deformed.size(),Vec3(ZERO));
                 const float gap=.001f+.014f*clamp_tpl(controls.clearance,0.f,1.f);
                 for(const auto& p:patches)
                 {
@@ -268,7 +274,7 @@
                         baseNormal+=rest[p.body[j]].n*p.factor[j];
                     }
                     normal.NormalizeSafe();
-                    Vec3& x=deformed[p.garment].p;
+                    Vec3 x=deformed[p.garment].p;
                     baseNormal.NormalizeSafe();
                     // Limit shear across a joint. Pure normal correction cannot
                     // catch a sleeve that has slipped past its original patch.
@@ -284,12 +290,16 @@
                     if(!region.empty() && region[p.garment]==2)
                         x+=normal*(.0025f*driver[9]);
                     float depth=gap-(x-anchor).Dot(normal);
-                    if(depth<=0 || normal.GetLengthSquared()<.5f)continue;
-                    float move=min(depth,.026f);
-                    x+=normal*move;
-                    ++contacts;
-                    before=max(before,depth);
-                    after=max(after,depth-move);
+                    if(depth>0 && normal.GetLengthSquared()>=.5f)
+                    {
+                        float move=min(depth,.026f);
+                        x+=normal*move;
+                        ++contacts;
+                        before=max(before,depth);
+                        after=max(after,depth-move);
+                    }
+                    if(surfaceFit)authoredFit[p.garment]=x-deformed[p.garment].p;
+                    else deformed[p.garment].p=x;
                 }
             }
             float largest=0;
@@ -299,10 +309,10 @@
                     deformed[i].p+=deformed[i].n*clamp_tpl(driver[15+region[i]]*.001f,-.008f,.020f);
                 if(!deformed[i].p.IsValid())return false;
             }
-            // Inspect and repair the actual skinned surfaces after the
-            // authored patches, corrective morphs and per-region offsets.
+            // Inspect the morphed, skinned surfaces and validate the authored
+            // fitting proposal together with the actual contact constraints.
             surfaceContacts.Apply(deformed,rest,dyes,sample+1,controls.clearance,
-                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback);
+                controls.collisions>.5f,contactReset!=reset,auditOnly,preview,contactFeedback,authoredFit);
             contactReset=reset;
             for(size_t i=0;i<deformed.size();++i)
             {
@@ -371,8 +381,25 @@
             uvStats.inverted=float(mirrored);uvStats.contacts=float(fallback);
             uvStats.pairs=float(degenerate);uvStats.peak=ortho;
             stats.seq=float(++sample);stats.vertices=float(rest.size());stats.triangles=float(triangles);
-            stats.contacts=float(contacts);stats.pairs=float(patches.size());
-            stats.before=before*1000.f;stats.after=after*1000.f;
+            if(surfaceFit && contactFeedback)
+            {
+                unsigned pairs=0,residual=0;
+                stats.before=stats.after=0.f;
+                for(unsigned i=0;i<4;++i)
+                {
+                    const auto& layer=contactFeedback[i];
+                    pairs+=layer.crossingsBefore+layer.selfBefore;
+                    residual+=layer.crossingsAfter+layer.selfAfter;
+                    stats.before=max(stats.before,layer.beforeMM);
+                    stats.after=max(stats.after,layer.afterMM);
+                }
+                stats.contacts=float(pairs-min(pairs,residual));stats.pairs=float(pairs);
+            }
+            else
+            {
+                stats.contacts=float(contacts);stats.pairs=float(patches.size());
+                stats.before=before*1000.f;stats.after=after*1000.f;
+            }
             stats.written=float(visible);stats.peak=sqrtf(largest);stats.elements=float(actor.bones.size());
             stats.us=float((gEnv->pTimer->GetAsyncTime()-start).GetSeconds()*1e6);
             return true;

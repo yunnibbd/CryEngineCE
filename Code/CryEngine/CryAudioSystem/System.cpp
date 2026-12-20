@@ -880,14 +880,37 @@ void CSystem::ExternalUpdate()
 }
 
 //////////////////////////////////////////////////////////////////////////
-void CSystem::PushRequest(CRequest const& request)
+void CSystem::PushRequest(CRequest const& request, bool finalRequest)
 {
 	CRY_PROFILE_FUNCTION(PROFILE_AUDIO);
 
-	if ((g_systemStates& ESystemStates::ImplShuttingDown) == ESystemStates::None)
+	bool const blocking = (request.flags & ERequestFlags::ExecuteBlocking) != ERequestFlags::None;
+	bool admitted = false;
+	{
+		CryAutoLock<CryCriticalSection> const lock(m_requestAdmissionLock);
+		if (!m_requestsClosed && (!m_implReleasing || finalRequest))
+		{
+			// Publish the terminal marker while closing admission. Every accepted
+			// request must precede it, including completion callbacks generated
+			// by the middleware in the current audio update.
+			if (finalRequest)
+			{
+				m_requestsClosed = true;
+			}
+#if CRY_PLATFORM_WEB
+			if (!blocking)
+#endif
+			{
+				m_requestQueue.enqueue(request);
+			}
+			admitted = true;
+		}
+	}
+
+	if (admitted)
 	{
 #if CRY_PLATFORM_WEB
-		if ((request.flags & ERequestFlags::ExecuteBlocking) != ERequestFlags::None)
+		if (blocking)
 		{
 			ProcessRequests(m_requestQueue);
 			CRequest syncRequest(request);
@@ -899,9 +922,7 @@ void CSystem::PushRequest(CRequest const& request)
 			return;
 		}
 #endif
-		m_requestQueue.enqueue(request);
-
-		if ((request.flags & ERequestFlags::ExecuteBlocking) != ERequestFlags::None)
+		if (blocking)
 		{
 			// If sleeping, wake up the audio thread to start processing requests again.
 			m_audioThreadWakeupEvent.Set();
@@ -1242,6 +1263,11 @@ bool CSystem::Initialize()
 		g_listenerManager.Initialize();
 		g_fileCacheManager.Initialize();
 
+		{
+			CryAutoLock<CryCriticalSection> const lock(m_requestAdmissionLock);
+			m_requestsClosed = false;
+			m_implReleasing = false;
+		}
 		CRY_ASSERT_MESSAGE(!m_mainThread.IsActive(), "AudioSystem thread active before initialization during %s", __FUNCTION__);
 		m_mainThread.Activate();
 		AddRequestListener(&CSystem::OnCallback, nullptr, ESystemEvents::TriggerExecuted | ESystemEvents::TriggerFinished);
@@ -1264,7 +1290,7 @@ void CSystem::Release()
 
 		SSystemRequestData<ESystemRequestType::ReleaseImpl> const requestData;
 		CRequest const request(&requestData, ERequestFlags::ExecuteBlocking);
-		PushRequest(request);
+		PushRequest(request, true);
 
 		m_mainThread.Deactivate();
 
@@ -1767,7 +1793,10 @@ void CSystem::GetTriggerData(ControlId const triggerId, STriggerData& triggerDat
 void CSystem::ReleaseImpl()
 {
 	// Reject new requests during shutdown.
-	g_systemStates |= ESystemStates::ImplShuttingDown;
+	{
+		CryAutoLock<CryCriticalSection> const lock(m_requestAdmissionLock);
+		m_implReleasing = true;
+	}
 
 	g_pIImpl->OnBeforeRelease();
 
@@ -1803,7 +1832,12 @@ void CSystem::ReleaseImpl()
 
 	FreeMemoryPools();
 
-	g_systemStates &= ~ESystemStates::ImplShuttingDown;
+	{
+		CryAutoLock<CryCriticalSection> const lock(m_requestAdmissionLock);
+		// A middleware switch can resume admission; the terminal request
+		// keeps m_requestsClosed set until the next initialization.
+		m_implReleasing = false;
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////

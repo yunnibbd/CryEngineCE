@@ -1343,15 +1343,18 @@ class Studio(Workshop,StageUI):
                     device='GPU' if gpu[k]['backend']>0 else 'CPU 回退' if gpu[k]['backend']<0 else 'CPU'
                     residual=f"残差 {v['after']:.3f} {unit}" if v['after']>=0 else f"扫掠接触 {gpu[k]['swept']:.0f}"
                     values.append(f"{int(v['elements']):,} {label} {device}  {v['us']/1000:.2f} ms  {residual}")
+            surface_contacts=self.runtime.contacts(self.active)
             if self.doc.nodes[self.active].get('skeleton'):
                 item=detail['body']
+                actual=any(c['version']==2 and c['seq'] for c in surface_contacts.values())
+                label='相交修正' if actual else '锚点修正'
+                residual='最大接触残差' if actual else '锚点最大残差'
                 values=[f"实时蒙皮 {item['us']/1000:.2f} ms    {int(item['vertices']):,} 顶点    {int(item['written'])} 个可见批次",
-                        f"接触修正 {int(item['contacts']):,} / {int(item['pairs']):,}    锚点最大残差 {item['after']:.2f} mm"]
+                        f"{label} {int(item['contacts']):,} / {int(item['pairs']):,}    {residual} {item['after']:.2f} mm"]
             joints=self.runtime.joint_contacts(self.active)
             if joints['version']==1 and joints['proxies']:
                 values.append(f"关节自碰撞 {joints['before']} → {joints['after']}   "
                               f"余量 {joints['after_mm']:.2f} mm   最大修正 {joints['rotation_deg']:.1f}°")
-            surface_contacts=self.runtime.contacts(self.active)
             for name,label in (('body','身体'),('top','衣层'),('pants','裤装'),('hair','头发')):
                 c=surface_contacts[name]
                 if c['version']==2 and c['expected']:

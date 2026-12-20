@@ -10,7 +10,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'Tools'))
 from capture9 import scene9
-from live_pose import rig_info
+from live_pose import rig_info, solve
+from manipulators import WORLD, transform
 from studio_model import Document, QA, ROOT, Runtime, atomic
 
 
@@ -79,6 +80,29 @@ def run(folder,baseline=False):
     for actor in cast:
         state[actor]['adaptive']=0
     folder.mkdir(parents=True, exist_ok=True)
+    if not baseline:
+        # Local targets inside the chest need a feasible wrist and elbow
+        # plane. The same authoring inputs in world space must remain exact.
+        ik=[]
+        for actor,label in zip(cast,('Joy','A01','Studio')):
+            key=doc.nodes[actor]['skeleton'];p=dict(state[actor]);p.update(pose_for(key,'folded_arms'))
+            info,bind,_,_,_=rig_info(key);mapping=info['mapping']
+            local=solve(key,p);chest=mapping['chest'];origin=local[chest,12:15]
+            front=local[chest,:12].reshape(3,4)[:,:3]@np.array([0.,-1.,0.])
+            wrists=[local[mapping[s+'Hand'],12:15]-origin for s in 'rl']
+            assert wrists[0][0]>0 and wrists[1][0]<0
+            assert all(wrist@front>0 for wrist in wrists)
+            for side in 'rl':
+                joints=[mapping[side+name] for name in ('Shldr','ForeArm','Hand')]
+                np.testing.assert_allclose(np.linalg.norm(np.diff(local[joints,12:15],axis=0),axis=1),
+                                           np.linalg.norm(np.diff(bind[joints],axis=0),axis=1),atol=1e-5)
+            for prefix,flag,mode in (('hand','follow',WORLD[0]),('left','leftPin',WORLD[1])):
+                goal=transform(p,[p[prefix+c] for c in 'XYZ'],True)
+                p.update({flag:mode,**{prefix+c:float(v) for c,v in zip('XYZ',goal)}})
+            with_contacts=solve(key,p);p['collisions']=0
+            np.testing.assert_array_equal(with_contacts,solve(key,p))
+            ik.append(dict(actor=label,front_wrist_m=[float(wrist@front) for wrist in wrists],world_pin_unchanged=True))
+        atomic(folder/'ik-targets.json',ik)
     rt = Runtime(state, test=True, fixed=True, skin_capture=True)
     print('launcher', rt.proc.pid, rt.log, flush=True)
     rows = []

@@ -16,11 +16,114 @@ class ImportedSurfaceContacts
     };
     struct Layer
     {
+        struct DisplacementGrid
+        {
+            using Cell=std::array<int32,3>;
+            struct Stencil
+            {
+                std::array<uint32,8> node;
+                std::array<float,8> weight;
+            };
+            std::vector<Stencil> stencils;
+            std::map<Cell,uint32> indices;
+            float spacing=0.f;
+            unsigned nodes=0;
+
+            void Prepare(const Points& bind,const std::vector<uint32>& weld,float size)
+            {
+                indices.clear();spacing=size;
+                stencils.resize(bind.size());
+                nodes=0;
+                for(unsigned i=0;i<bind.size();++i)
+                {
+                    const Vec3 p=bind[weld[i]]/spacing;
+                    const int32 x=int32(floorf(p.x)),y=int32(floorf(p.y)),z=int32(floorf(p.z));
+                    const Vec3 offset=p-Vec3(float(x),float(y),float(z));
+                    for(unsigned corner=0;corner<8;++corner)
+                    {
+                        const int32 a=corner&1,b=(corner>>1)&1,c=(corner>>2)&1;
+                        const auto entry=indices.emplace(std::array<int32,3>{x+a,y+b,z+c},nodes);
+                        if(entry.second)++nodes;
+                        stencils[i].node[corner]=entry.first->second;
+                        stencils[i].weight[corner]=(a?offset.x:1.f-offset.x)*
+                            (b?offset.y:1.f-offset.y)*(c?offset.z:1.f-offset.z);
+                    }
+                }
+            }
+
+            // Splat desired contact displacements into rest-space control
+            // nodes and interpolate a continuous field over the whole panel.
+            // Only active penetrating samples drive a clearance projection;
+            // an authored fitting field also retains its zero samples.
+            Points Collect(const Points& points,const Points& source,const std::vector<unsigned>& vertices,
+                           const std::vector<uint32>& weld,const std::vector<float>& mass,bool activeOnly) const
+            {
+                Points offsets(nodes,Vec3(ZERO));
+                std::vector<float> weights(nodes,0.f);
+                for(unsigned i=0;i<vertices.size();++i)
+                {
+                    const unsigned v=vertices[i];
+                    if(weld[i]!=i)continue;
+                    const bool movable=mass.empty() || mass[v]>0.f;
+                    const Vec3 delta=movable?points[v]-source[v]:Vec3(ZERO);
+                    // Shared body vertices are zero-displacement samples, so
+                    // the field tapers smoothly at a sewn/pinned boundary.
+                    if(activeOnly && movable && delta.GetLengthSquared()<1.e-12f)continue;
+                    const auto& sample=stencils[i];
+                    for(unsigned k=0;k<8;++k)
+                    {
+                        offsets[sample.node[k]]+=delta*sample.weight[k];
+                        weights[sample.node[k]]+=sample.weight[k];
+                    }
+                }
+                for(unsigned i=0;i<nodes;++i)if(weights[i]>1.e-8f)offsets[i]/=weights[i];
+                return offsets;
+            }
+
+            void Apply(Points& points,const Points& source,const std::vector<unsigned>& vertices,
+                       const std::vector<uint32>& weld,const std::vector<float>& mass,bool activeOnly) const
+            {
+                const Points offsets=Collect(points,source,vertices,weld,mass,activeOnly);
+                for(unsigned i=0;i<vertices.size();++i)
+                {
+                    const unsigned v=vertices[i];
+                    Vec3 delta=ZERO;
+                    if(mass[v]>0.f)
+                    {
+                        const auto& sample=stencils[i];
+                        for(unsigned k=0;k<8;++k)delta+=offsets[sample.node[k]]*sample.weight[k];
+                    }
+                    points[v]=source[v]+delta;
+                }
+            }
+
+            Vec3 Sample(const Vec3& bind,const Points& offsets) const
+            {
+                if(offsets.empty())return ZERO;
+                const Vec3 p=bind/spacing;
+                const int32 x=int32(floorf(p.x)),y=int32(floorf(p.y)),z=int32(floorf(p.z));
+                const Vec3 fraction=p-Vec3(float(x),float(y),float(z));
+                Vec3 result=ZERO;
+                for(unsigned k=0;k<8;++k)
+                {
+                    const int32 a=k&1,b=(k>>1)&1,c=(k>>2)&1;
+                    const auto it=indices.find({x+a,y+b,z+c});
+                    if(it==indices.end())continue;
+                    const float weight=(a?fraction.x:1.f-fraction.x)*
+                        (b?fraction.y:1.f-fraction.y)*(c?fraction.z:1.f-fraction.z);
+                    result+=offsets[it->second]*weight;
+                }
+                return result;
+            }
+        };
         std::vector<Chunk> chunks;
         std::vector<Contacts::Face> faces;
         Contacts::TriangleSurface surface;
         std::vector<unsigned> vertices;
         std::vector<uint32> weld;
+        std::vector<uint32> projectionWeld;
+        std::array<DisplacementGrid,2> fitGrid;
+        Points propagatedFit;
         std::vector<Contacts::Face> selfFaces;
         std::vector<Contacts::Edge> fabricEdges;
         Contacts::TriangleSelfCollision self;
@@ -65,6 +168,64 @@ class ImportedSurfaceContacts
                 }
             std::sort(fabricEdges.begin(),fabricEdges.end());
             fabricEdges.erase(std::unique(fabricEdges.begin(),fabricEdges.end()),fabricEdges.end());
+
+            projectionWeld=weld;
+            if(role==1)return;
+            std::vector<float> lengths;
+            lengths.reserve(fabricEdges.size());
+            for(const auto& edge:fabricEdges)
+            {
+                const float length=(bind[edge[1]]-bind[edge[0]]).GetLength();
+                if(length>1.e-6f)lengths.push_back(length);
+            }
+            float spacing=.008f;
+            if(!lengths.empty())
+            {
+                auto middle=lengths.begin()+lengths.size()/2;
+                std::nth_element(lengths.begin(),middle,lengths.end());
+                spacing=clamp_tpl(*middle*1.5f,.008f,.020f);
+            }
+            fitGrid[0].Prepare(bind,weld,spacing);
+            // The transfer field must span the same neighbourhood as a deep
+            // inner-garment contact, even on very densely tessellated fabric.
+            fitGrid[1].Prepare(bind,weld,max(spacing*2.f,.026f));
+            // A manufactured double-sided panel must move as a panel during
+            // external contact. Independently pushing its front and backing
+            // through the same body surface collapses the authored thickness.
+            // Only mutually closest, opposed rest vertices on this garment
+            // are paired; the self-collision topology remains independent.
+            constexpr float radius=.004f;
+            const auto cell=[](const Vec3& p)
+            {
+                return std::array<int32,3>{int32(floorf(p.x/radius)),int32(floorf(p.y/radius)),int32(floorf(p.z/radius))};
+            };
+            std::map<std::array<int32,3>,std::vector<uint32>> nearby;
+            for(unsigned i=0;i<vertices.size();++i)if(weld[i]==i)nearby[cell(bind[i])].push_back(i);
+            std::vector<uint32> partner(vertices.size(),~0u);
+            for(unsigned i=0;i<vertices.size();++i)
+            {
+                if(weld[i]!=i)continue;
+                const auto c=cell(bind[i]);
+                const Vec3 normal=rest[vertices[i]].n.GetNormalizedSafe();
+                float nearest=radius*radius;
+                for(int x=-1;x<=1;++x)for(int y=-1;y<=1;++y)for(int z=-1;z<=1;++z)
+                {
+                    const auto found=nearby.find({c[0]+x,c[1]+y,c[2]+z});
+                    if(found==nearby.end())continue;
+                    for(uint32 j:found->second)
+                    {
+                        if(i==j || rest[vertices[j]].n.Dot(normal)>-.65f)continue;
+                        const Vec3 delta=bind[j]-bind[i];
+                        const float distance=delta.GetLengthSquared();
+                        const float separation=delta.Dot(normal);
+                        if(distance<nearest && separation*separation>=.36f*distance)
+                        {partner[i]=j;nearest=distance;}
+                    }
+                }
+            }
+            for(unsigned i=0;i<vertices.size();++i)
+                if(partner[i]<i && partner[partner[i]]==i)projectionWeld[i]=partner[i];
+            for(unsigned i=0;i<vertices.size();++i)projectionWeld[i]=projectionWeld[weld[i]];
         }
 
         void ParticleMass(std::vector<float>& mass) const
@@ -73,6 +234,45 @@ class ImportedSurfaceContacts
             for(unsigned i=0;i<vertices.size();++i)
                 mass[vertices[weld[i]]]=min(mass[vertices[weld[i]]],mass[vertices[i]]);
             for(unsigned i=0;i<vertices.size();++i)mass[vertices[i]]=mass[vertices[weld[i]]];
+        }
+
+        void ProjectionMass(std::vector<float>& mass) const
+        {
+            for(unsigned i=0;i<vertices.size();++i)
+                mass[vertices[projectionWeld[i]]]=min(mass[vertices[projectionWeld[i]]],mass[vertices[i]]);
+            for(unsigned i=0;i<vertices.size();++i)mass[vertices[i]]=mass[vertices[projectionWeld[i]]];
+        }
+
+        void SmoothFit(Points& points,const Points& source,const std::vector<float>& mass,
+                       unsigned resolution,bool activeOnly) const
+        {
+            fitGrid[resolution].Apply(points,source,vertices,weld,mass,activeOnly);
+        }
+
+        void ClearanceFit(Points& points,const std::vector<float>& mass,
+                          const std::vector<Layer*>& colliders,float gap,unsigned resolution) const
+        {
+            for(const auto* collider:colliders)
+            {
+                const Points previous=points;
+                ContactBatches()(vertices.size(),[&](size_t begin,size_t end)
+                {
+                    for(size_t i=begin;i<end;++i)
+                    {
+                        const unsigned v=vertices[i];
+                        if(mass[v]<=0.f)continue;
+                        Contacts::Contact hit;
+                        if(!collider->surface.Closest(previous[v],.045f,hit))continue;
+                        Vec3 normal=hit.normal;
+                        const float side=(previous[v]-hit.point).Dot(normal);
+                        const bool inside=collider->role==1 && side<0.f;
+                        if(collider->role!=1 && side<0.f)normal=-normal;
+                        const float depth=gap+(inside?hit.distance:-hit.distance);
+                        if(depth>0.f)points[v]+=normal*depth;
+                    }
+                });
+                SmoothFit(points,previous,mass,resolution,true);
+            }
         }
 
         Contacts::SelfCollisionStats SolveSelf(Points& positions,const std::vector<float>& mass,
@@ -98,11 +298,17 @@ class ImportedSurfaceContacts
             return result;
         }
 
-        unsigned CrossCount(const Points& positions,const std::vector<Layer*>& colliders) const
+        unsigned CrossCount(const Points& positions,const std::vector<Layer*>& colliders,
+                            std::vector<unsigned>* perCollider=nullptr) const
         {
+            if(perCollider)perCollider->clear();
             unsigned count=0;
             for(const auto* source:colliders)
-                count+=Contacts::Repair::CountCrossings(source->surface,positions,faces,{},true,ContactBatches());
+            {
+                const unsigned crossings=Contacts::Repair::CountCrossings(source->surface,positions,faces,{},true,ContactBatches());
+                count+=crossings;
+                if(perCollider)perCollider->push_back(crossings);
+            }
             return count;
         }
 
@@ -215,6 +421,7 @@ class ImportedSurfaceContacts
     bool m_ready=false;
 public:
     void ResetHistory(){m_previous.clear();}
+    bool HasLayers() const{return !m_layers.empty();}
 
     bool Read(ICryPak& fs,const string& key,unsigned slots)
     {
@@ -284,7 +491,8 @@ public:
     template<class Vertex,class Material>
     void Apply(std::vector<Vertex>& deformed,const std::vector<Vertex>& rest,
                const std::vector<Material>& materials,unsigned seq,float clearance,
-               bool enabled,bool reset,bool auditOnly,bool preview,ContactTelemetry* feedback)
+               bool enabled,bool reset,bool auditOnly,bool preview,ContactTelemetry* feedback,
+               const Points& authoredFit)
     {
         if(feedback)for(unsigned i=0;i<4;++i)feedback[i]={};
         if(!enabled || m_layers.empty())
@@ -349,18 +557,21 @@ public:
                 for(const auto& f:layer.faces)
                     if(mass[f[0]]+mass[f[1]]+mass[f[2]]>0.f)movable.push_back(f);
                 std::vector<uint32> particles;
+                std::vector<float> projectionMass=mass;
                 if(fabric)
                 {
+                    layer.ProjectionMass(projectionMass);
                     particles.resize(positions.size());std::iota(particles.begin(),particles.end(),0u);
-                    for(unsigned i=0;i<layer.vertices.size();++i)particles[layer.vertices[i]]=layer.vertices[layer.weld[i]];
+                    for(unsigned i=0;i<layer.vertices.size();++i)particles[layer.vertices[i]]=layer.vertices[layer.projectionWeld[i]];
                 }
-                const unsigned crossBefore=layer.CrossCount(beforeLayer,tested);
+                std::vector<unsigned> crossLimits;
+                const unsigned crossBefore=layer.CrossCount(beforeLayer,tested,&crossLimits);
                 const float depthBefore=layer.CrossDepth(beforeLayer,tested,mass,gap,.045f);
                 unsigned selfBefore=0,bestSelf=0,bestCross=crossBefore;
                 float selfDepth=0.f,bestSelfDepth=0.f;
                 double bestSelfError=0.;
                 Points best=beforeLayer;
-                bool selfStarted=false,refining=false;
+                bool refining=false;
                 if(fabric)
                 {
                     if(auditOnly)
@@ -389,20 +600,28 @@ public:
                 auto accept=[&](bool allowEqual)
                 {
                     clampDisplacement();
-                    const unsigned cross=layer.CrossCount(positions,tested);
+                    std::vector<unsigned> perCollider;
+                    const unsigned cross=layer.CrossCount(positions,tested,&perCollider);
+                    if(cross>bestCross)return false;
+                    // Keep the original separate contact constraints. A
+                    // reduction against the body must not introduce an
+                    // intersection against a previously clear inner layer.
+                    if(fabric)for(unsigned i=0;i<perCollider.size();++i)
+                        if(perCollider[i]>crossLimits[i])return false;
                     const auto measure=fabric?layer.SelfMeasure(positions):Contacts::SelfCollisionMeasure();
                     const unsigned own=measure.crossings;
                     const bool lessDepth=refining && measure.depthSum+1.e-10<bestSelfError;
-                    if(cross>bestCross || (selfStarted && (own>selfBefore || ((refining || cross==bestCross) && own>bestSelf))) ||
+                    if((fabric && (own>selfBefore || (cross==bestCross && own>bestSelf))) ||
                        (!allowEqual && cross==bestCross && own==bestSelf && !lessDepth))return false;
                     bestCross=cross;bestSelf=own;best=positions;
                     bestSelfDepth=measure.depth;bestSelfError=measure.depthSum;
                     return true;
                 };
-                auto crossPass=[&](bool deep,bool useHistory=true)
+                auto crossPass=[&](bool deep,bool useHistory=true,const Layer* only=nullptr)
                 {
                     for(auto* collider:tested)
                     {
+                        if(only && collider!=only)continue;
                         Contacts::RepairSettings settings;
                         settings.clearance=gap;
                         settings.searchRadius=deep?(collider->role==1?.045f:.026f):(fabric?.011f:.013f);
@@ -410,7 +629,7 @@ public:
                         settings.outward=collider->role==1;settings.sharedIndices=true;
                         settings.passes=deep&&!preview?2:1;
                         if(auditOnly){settings.passes=0;settings.maxCorrection=0.f;}
-                        const auto result=Contacts::Repair::Apply(collider->surface,positions,movable,{},mass,
+                        const auto result=Contacts::Repair::Apply(collider->surface,positions,movable,{},projectionMass,
                             settings,deep || !useHistory?nullptr:previous,ContactBatches(),fabric?&particles:nullptr);
                         layerReport.points+=result.pointContacts;layerReport.swept+=result.sweptContacts;
                     }
@@ -446,21 +665,98 @@ public:
                     crossPass(false,false);
                     return acceptScaled(source,false) || accepted;
                 };
-                if(!auditOnly)
+                auto acceptExternal=[&](const Points& source,bool allowEqual=false)
                 {
-                    // Establish the existing body / garment contact result as
-                    // the starting point of the self-collision stage. A cross
-                    // projection may fold the cloth; its new internal contacts
-                    // must be included in (and repaired by) the self pass.
-                    crossPass(false);
-                    acceptScaled(beforeLayer,true);
-                    positions=best;
-                    selfStarted=true;
+                    if(accept(allowEqual))return true;
+                    const Points projected=positions;
                     if(fabric)
                     {
-                        const auto measure=layer.SelfMeasure(positions);
-                        selfBefore=bestSelf=measure.crossings;selfDepth=bestSelfDepth=measure.depth;
-                        bestSelfError=measure.depthSum;
+                        // A coherent field transports the external correction
+                        // across both sides of the panel before fine contact.
+                        layer.SmoothFit(positions,source,mass,0,true);
+                        if(accept(false))return true;
+                        if(!preview && selfPass(nullptr,3,false))return true;
+                    }
+                    positions=projected;
+                    return acceptScaled(source,false);
+                };
+                if(!auditOnly)
+                {
+                    if(fabric && std::any_of(tested.begin(),tested.end(),[](const Layer* inner)
+                    {return !inner->propagatedFit.empty();}))
+                    {
+                        // When an inner garment moves outward, transport its
+                        // coherent correction to neighbouring outer fabric.
+                        // Share the rest-space displacement, without adding
+                        // the same correction again for every intervening layer.
+                        ContactBatches()(layer.vertices.size(),[&](size_t begin,size_t end)
+                        {
+                            for(size_t i=begin;i<end;++i)
+                            {
+                                const unsigned v=layer.vertices[i];
+                                if(mass[v]<=0.f)continue;
+                                Vec3 delta=ZERO;
+                                for(const auto* inner:tested)
+                                {
+                                    const Vec3 candidate=inner->fitGrid[1].Sample(rest[v].p,inner->propagatedFit);
+                                    if(candidate.GetLengthSquared()>delta.GetLengthSquared())delta=candidate;
+                                }
+                                positions[v]+=delta;
+                            }
+                        });
+                        if(!accept(false))
+                        {
+                            if(!preview && !selfPass(nullptr,3,false))
+                            {
+                                layer.ClearanceFit(positions,mass,tested,gap,0);
+                                if(!accept(false))selfPass(nullptr,3,false);
+                            }
+                        }
+                        positions=best;
+                    }
+                    // Validate the old body-fit proposal against the genuine
+                    // posed mesh. A successful external fit is only admissible
+                    // if it preserves the original self-collision budget.
+                    if(fabric && authoredFit.size()==positions.size())
+                    {
+                        const bool hasFit=std::any_of(layer.vertices.begin(),layer.vertices.end(),[&](unsigned v)
+                        {
+                            return mass[v]>0.f && authoredFit[v].GetLengthSquared()>1.e-14f;
+                        });
+                        if(hasFit)for(unsigned resolution=0;resolution<(preview?1u:2u);++resolution)
+                        {
+                            positions=beforeLayer;
+                            for(unsigned v:layer.vertices)if(mass[v]>0.f)positions[v]+=authoredFit[v];
+                            layer.SmoothFit(positions,beforeLayer,mass,resolution,false);
+                            if(accept(false) || (!preview && selfPass(nullptr,3,false)))break;
+                        }
+                        positions=best;
+                    }
+                    // Smooth outward clearance before individual triangle
+                    // impulses. Retry at a coarser control spacing if a
+                    // dense shell still folds at its initial resolution.
+                    if(fabric && bestCross)
+                    {
+                        for(unsigned resolution=0;resolution<(preview?1u:2u);++resolution)
+                        {
+                            const unsigned previousCross=bestCross;
+                            for(unsigned pass=0;pass<(preview?1u:2u) && bestCross;++pass)
+                            {
+                                const unsigned beforePass=bestCross;
+                                layer.ClearanceFit(positions,mass,tested,gap,resolution);
+                                if(!accept(false) && !preview)selfPass(nullptr,3,false);
+                                positions=best;
+                                if(bestCross>=beforePass)break;
+                            }
+                            if(bestCross*2<previousCross)break;
+                        }
+                    }
+                    const Points initialFit=positions;
+                    crossPass(false);
+                    acceptExternal(initialFit,!fabric);
+                    positions=best;
+                    if(fabric)
+                    {
                         selfPass(previous,preview?1:4);positions=best;
                     }
                     // A shallow one-sided projection cannot reach a garment
@@ -470,7 +766,7 @@ public:
                     {
                         const Points source=positions;
                         crossPass(true);
-                        if(!acceptScaled(source,false) && fabric)selfPass(nullptr,preview?1:3);
+                        if(!acceptExternal(source) && fabric)selfPass(nullptr,preview?1:3);
                         positions=best;
                     }
 
@@ -497,7 +793,7 @@ public:
                             {
                                 crossPass(true,false);
                                 const Points projected=positions;
-                                if(!acceptScaled(source,false))
+                                if(!acceptExternal(source))
                                 {
                                     selfPass(nullptr,3,false);
                                     if(bestCross==cross && bestSelf==own)
@@ -514,6 +810,27 @@ public:
                             if(folded && bestSelf)selfPass(nullptr,3,false);
                             positions=best;
                             if(bestCross>=cross && bestSelf>=own && bestSelfError+1.e-10>=error)break;
+                        }
+                        if(bestCross && tested.size()>1)
+                        {
+                            // The simultaneous pass may be stalled by two
+                            // independent surfaces. Resolve the largest
+                            // remaining pair, then check the entire layer
+                            // including every other collider and self contact.
+                            std::vector<unsigned> residuals;
+                            layer.CrossCount(best,tested,&residuals);
+                            Layer* target=tested[std::max_element(residuals.begin(),residuals.end())-residuals.begin()];
+                            layer.ClearanceFit(positions,mass,{target},gap,1);
+                            if(!accept(false))
+                            {
+                                layer.ClearanceFit(positions,mass,tested,gap,0);
+                                if(!accept(false))selfPass(nullptr,3,false);
+                            }
+                            positions=best;
+                            const Points fineSource=best;
+                            crossPass(true,false,target);
+                            acceptExternal(fineSource);
+                            positions=best;
                         }
                     }
                 }
@@ -534,6 +851,10 @@ public:
                 report.correctionMM=max(report.correctionMM,layerReport.correctionMM);
             }
             // Subsequent outer layers use the corrected, current body/fabric.
+            layer.propagatedFit.clear();
+            if(!auditOnly && role>=2 && role<=4 && std::any_of(layer.vertices.begin(),layer.vertices.end(),[&](unsigned v)
+            {return (positions[v]-initial[v]).GetLengthSquared()>1.e-12f;}))
+                layer.propagatedFit=layer.fitGrid[1].Collect(positions,initial,layer.vertices,layer.weld,{},false);
             if(role!=5 && layer.surface.Refit(positions,continuous,reset))
                 colliders.push_back(&layer);
             for(unsigned i:layer.vertices)fixed[i]=1;
