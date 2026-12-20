@@ -1,0 +1,1323 @@
+{
+  "baseline_commit": "cfba92f7",
+  "platform": "Windows x64 CPU; captured VirtualStudio DX11 meshes from RX 550 test run",
+  "capture_reference": "solutions_cmake/virtualstudio-qa/verification/residual-contacts/final",
+  "capture_target": "solutions_cmake/virtualstudio-qa/verification/residual-contacts/final-clipped",
+  "ipc_toolkit": {
+    "ipctk": "1.6.2",
+    "results": [
+      {
+        "actor": "A01",
+        "scope": "between_layers",
+        "vertices": 87752,
+        "faces": 162199,
+        "bind_intersects": false,
+        "neutral_intersects": false,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": 0.3433341979980469,
+            "seconds": 17.75
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": 0.24571609497070312,
+            "seconds": 41.73400000017136
+          },
+          {
+            "pose": "deep_crouch",
+            "raw_intersects": true,
+            "final_intersects": false,
+            "collision_free_step": 0.9996242523193359,
+            "seconds": 11.922000000020489
+          },
+          {
+            "pose": "crossed_legs",
+            "raw_intersects": true,
+            "final_intersects": false,
+            "collision_free_step": 1.0,
+            "seconds": 16.281999999890104
+          },
+          {
+            "pose": "overhead",
+            "raw_intersects": false,
+            "final_intersects": false,
+            "collision_free_step": 1.0,
+            "seconds": 15.531999999890104
+          },
+          {
+            "pose": "twisted_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": 0.5688667297363281,
+            "seconds": 77.125
+          }
+        ]
+      },
+      {
+        "actor": "A01",
+        "scope": "full_cloth",
+        "vertices": 87752,
+        "faces": 162199,
+        "bind_intersects": true,
+        "neutral_intersects": true,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.09399999980814755
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0940000000409782
+          },
+          {
+            "pose": "deep_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0940000000409782
+          },
+          {
+            "pose": "crossed_legs",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0940000000409782
+          },
+          {
+            "pose": "overhead",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0940000000409782
+          },
+          {
+            "pose": "twisted_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0940000000409782
+          }
+        ]
+      },
+      {
+        "actor": "Studio",
+        "scope": "full_cloth",
+        "vertices": 27236,
+        "faces": 53822,
+        "bind_intersects": true,
+        "neutral_intersects": true,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.031999999890103936
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.031999999890103936
+          },
+          {
+            "pose": "deep_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.030999999959021807
+          },
+          {
+            "pose": "crossed_legs",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.03100000019185245
+          },
+          {
+            "pose": "overhead",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.031999999890103936
+          },
+          {
+            "pose": "twisted_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0470000000204891
+          }
+        ]
+      },
+      {
+        "actor": "Joy",
+        "scope": "full_cloth",
+        "vertices": 8664,
+        "faces": 17088,
+        "bind_intersects": true,
+        "neutral_intersects": true,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.014999999897554517
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.015999999828636646
+          },
+          {
+            "pose": "deep_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.01600000006146729
+          },
+          {
+            "pose": "crossed_legs",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.01500000013038516
+          },
+          {
+            "pose": "overhead",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.030999999959021807
+          },
+          {
+            "pose": "twisted_crouch",
+            "raw_intersects": true,
+            "final_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.014999999897554517
+          }
+        ]
+      }
+    ]
+  },
+  "tracked_preflight": {
+    "ipctk": "1.6.2",
+    "results": [
+      {
+        "actor": "Joy",
+        "scope": "full_cloth",
+        "asset": "a78ec3f618bae90c586aef4b56cba77f",
+        "vertices": 8664,
+        "faces": 17088,
+        "shared_source_vertices": 0,
+        "removed_degenerate_or_duplicate_faces": 0,
+        "bind_intersects": true,
+        "neutral_intersects": true,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.015999999828636646
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.01600000006146729
+          }
+        ]
+      },
+      {
+        "actor": "Joy",
+        "scope": "between_layers",
+        "asset": "a78ec3f618bae90c586aef4b56cba77f",
+        "vertices": 8664,
+        "faces": 17088,
+        "shared_source_vertices": 0,
+        "removed_degenerate_or_duplicate_faces": 0,
+        "bind_intersects": true,
+        "neutral_intersects": false,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "corrected_intersects": false,
+            "collision_free_step": null,
+            "seconds": 0.01600000006146729
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "corrected_intersects": false,
+            "collision_free_step": null,
+            "seconds": 0.01500000013038516
+          }
+        ]
+      },
+      {
+        "actor": "A01",
+        "scope": "full_cloth",
+        "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+        "vertices": 87752,
+        "faces": 162199,
+        "shared_source_vertices": 0,
+        "removed_degenerate_or_duplicate_faces": 551,
+        "bind_intersects": true,
+        "neutral_intersects": true,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.09300000010989606
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.10999999986961484
+          }
+        ]
+      },
+      {
+        "actor": "A01",
+        "scope": "between_layers",
+        "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+        "vertices": 87752,
+        "faces": 162199,
+        "shared_source_vertices": 0,
+        "removed_degenerate_or_duplicate_faces": 551,
+        "bind_intersects": false,
+        "neutral_intersects": false,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.0940000000409782
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.09300000010989606
+          }
+        ]
+      },
+      {
+        "actor": "Studio",
+        "scope": "full_cloth",
+        "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+        "vertices": 27236,
+        "faces": 53822,
+        "shared_source_vertices": 0,
+        "removed_degenerate_or_duplicate_faces": 16,
+        "bind_intersects": true,
+        "neutral_intersects": true,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.03100000019185245
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": true,
+            "corrected_intersects": true,
+            "collision_free_step": null,
+            "seconds": 0.04699999978765845
+          }
+        ]
+      },
+      {
+        "actor": "Studio",
+        "scope": "between_layers",
+        "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+        "vertices": 27236,
+        "faces": 53822,
+        "shared_source_vertices": 0,
+        "removed_degenerate_or_duplicate_faces": 16,
+        "bind_intersects": false,
+        "neutral_intersects": false,
+        "poses": [
+          {
+            "pose": "folded_arms",
+            "raw_intersects": false,
+            "corrected_intersects": false,
+            "collision_free_step": null,
+            "seconds": 0.03100000019185245
+          },
+          {
+            "pose": "reach_across",
+            "raw_intersects": false,
+            "corrected_intersects": false,
+            "collision_free_step": null,
+            "seconds": 0.04699999978765845
+          }
+        ]
+      }
+    ]
+  },
+  "residual_pair_classification": [
+    {
+      "actor": "A01",
+      "pose": "folded_arms",
+      "pair": "00030003/00040002",
+      "count": 234,
+      "rest_count": 0,
+      "raw_count": 442,
+      "authored": 0,
+      "same_raw": 11,
+      "shared_location": 0,
+      "max_segment_mm": 5.114812845854299,
+      "length_mm": 279.4034083114378,
+      "under_point_one_mm": 11,
+      "center": [
+        0.031182218343019485,
+        -0.07597339898347855,
+        1.324384093284607
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "folded_arms",
+      "pair": "00020004/00020004",
+      "count": 89,
+      "rest_count": 464,
+      "raw_count": 464,
+      "authored": 27,
+      "same_raw": 27,
+      "shared_location": 0,
+      "max_segment_mm": 6.313618581345692,
+      "length_mm": 71.72244401685974,
+      "under_point_one_mm": 20,
+      "center": [
+        0.016368186101317406,
+        -0.03842804580926895,
+        1.0285204648971558
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "folded_arms",
+      "pair": "00030005/00030005",
+      "count": 138,
+      "rest_count": 3,
+      "raw_count": 367,
+      "authored": 0,
+      "same_raw": 8,
+      "shared_location": 0,
+      "max_segment_mm": 4.680777348744865,
+      "length_mm": 137.89671138876383,
+      "under_point_one_mm": 9,
+      "center": [
+        -0.06825369596481323,
+        -0.2221527397632599,
+        1.3576762676239014
+      ]
+    },
+    {
+      "actor": "A01",
+      "pose": "reach_across",
+      "pair": "00030001/00040002",
+      "count": 204,
+      "rest_count": 0,
+      "raw_count": 210,
+      "authored": 0,
+      "same_raw": 151,
+      "shared_location": 0,
+      "max_segment_mm": 2.959789611143451,
+      "length_mm": 137.12215496793232,
+      "under_point_one_mm": 10,
+      "center": [
+        0.15209805965423584,
+        -0.020701976493000984,
+        1.314320683479309
+      ]
+    },
+    {
+      "actor": "A01",
+      "pose": "reach_across",
+      "pair": "00030003/00040002",
+      "count": 479,
+      "rest_count": 0,
+      "raw_count": 541,
+      "authored": 0,
+      "same_raw": 75,
+      "shared_location": 0,
+      "max_segment_mm": 9.369409569407923,
+      "length_mm": 615.6162649813682,
+      "under_point_one_mm": 45,
+      "center": [
+        0.062315020710229874,
+        -0.06821566075086594,
+        1.3222956657409668
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "reach_across",
+      "pair": "00030005/00030005",
+      "count": 122,
+      "rest_count": 3,
+      "raw_count": 398,
+      "authored": 0,
+      "same_raw": 16,
+      "shared_location": 0,
+      "max_segment_mm": 5.901215880216875,
+      "length_mm": 140.21989955016898,
+      "under_point_one_mm": 1,
+      "center": [
+        -0.04634835943579674,
+        -0.26840880513191223,
+        1.4556804895401
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "deep_crouch",
+      "pair": "00020004/00020004",
+      "count": 112,
+      "rest_count": 464,
+      "raw_count": 721,
+      "authored": 0,
+      "same_raw": 4,
+      "shared_location": 0,
+      "max_segment_mm": 12.812443493399723,
+      "length_mm": 298.1292327588841,
+      "under_point_one_mm": 9,
+      "center": [
+        -0.02193870209157467,
+        -0.17075763642787933,
+        0.4484514892101288
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "deep_crouch",
+      "pair": "00030005/00030005",
+      "count": 44,
+      "rest_count": 3,
+      "raw_count": 131,
+      "authored": 0,
+      "same_raw": 15,
+      "shared_location": 0,
+      "max_segment_mm": 4.61163283834685,
+      "length_mm": 36.56794546190984,
+      "under_point_one_mm": 5,
+      "center": [
+        -0.15165847539901733,
+        0.013053513132035732,
+        0.7407169342041016
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "crossed_legs",
+      "pair": "00020004/00020004",
+      "count": 27,
+      "rest_count": 464,
+      "raw_count": 662,
+      "authored": 0,
+      "same_raw": 0,
+      "shared_location": 0,
+      "max_segment_mm": 2.174619075425233,
+      "length_mm": 14.713992411982364,
+      "under_point_one_mm": 7,
+      "center": [
+        -0.06081235036253929,
+        -0.1485041230916977,
+        0.446829229593277
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "crossed_legs",
+      "pair": "00030005/00030005",
+      "count": 149,
+      "rest_count": 3,
+      "raw_count": 252,
+      "authored": 0,
+      "same_raw": 83,
+      "shared_location": 0,
+      "max_segment_mm": 3.5182454398173526,
+      "length_mm": 185.88771399145574,
+      "under_point_one_mm": 5,
+      "center": [
+        -0.24768878519535065,
+        -0.03699273616075516,
+        1.014704942703247
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "overhead",
+      "pair": "00030005/00030005",
+      "count": 312,
+      "rest_count": 3,
+      "raw_count": 589,
+      "authored": 0,
+      "same_raw": 41,
+      "shared_location": 0,
+      "max_segment_mm": 6.821389518857217,
+      "length_mm": 336.8266242378084,
+      "under_point_one_mm": 28,
+      "center": [
+        -0.028164850547909737,
+        0.0371636226773262,
+        1.683563470840454
+      ]
+    },
+    {
+      "actor": "A01",
+      "pose": "twisted_crouch",
+      "pair": "00030001/00040002",
+      "count": 231,
+      "rest_count": 0,
+      "raw_count": 241,
+      "authored": 0,
+      "same_raw": 84,
+      "shared_location": 0,
+      "max_segment_mm": 7.8642258283840025,
+      "length_mm": 208.52330507870943,
+      "under_point_one_mm": 9,
+      "center": [
+        0.14974504709243774,
+        0.1248888447880745,
+        1.0469238758087158
+      ]
+    },
+    {
+      "actor": "A01",
+      "pose": "twisted_crouch",
+      "pair": "00030003/00040002",
+      "count": 364,
+      "rest_count": 0,
+      "raw_count": 558,
+      "authored": 0,
+      "same_raw": 105,
+      "shared_location": 0,
+      "max_segment_mm": 7.744538229636809,
+      "length_mm": 493.8761254229054,
+      "under_point_one_mm": 28,
+      "center": [
+        0.14641502499580383,
+        0.1428697556257248,
+        1.060610294342041
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "twisted_crouch",
+      "pair": "00020004/00020004",
+      "count": 35,
+      "rest_count": 464,
+      "raw_count": 726,
+      "authored": 1,
+      "same_raw": 1,
+      "shared_location": 0,
+      "max_segment_mm": 7.505589917631176,
+      "length_mm": 77.82876968217387,
+      "under_point_one_mm": 2,
+      "center": [
+        -0.004965335596352816,
+        -0.09596245735883713,
+        0.5109429359436035
+      ]
+    },
+    {
+      "actor": "Studio",
+      "pose": "twisted_crouch",
+      "pair": "00030005/00030005",
+      "count": 112,
+      "rest_count": 3,
+      "raw_count": 462,
+      "authored": 0,
+      "same_raw": 1,
+      "shared_location": 0,
+      "max_segment_mm": 4.672366599553059,
+      "length_mm": 125.58857869035438,
+      "under_point_one_mm": 8,
+      "center": [
+        -0.07057226449251175,
+        -0.09377207607030869,
+        1.2076194286346436
+      ]
+    }
+  ],
+  "physical_welding_diagnostic": [
+    "A01 physical weld 1e-06 verts 87984 faces 162558 bind intersects True neutral intersects True max seam offset mm 8.70022262920896",
+    "A01 physical weld 1e-05 verts 87728 faces 162199 bind intersects True neutral intersects True max seam offset mm 8.70022262920896",
+    "Studio physical weld 1e-06 verts 27236 faces 53822 bind intersects True neutral intersects True max seam offset mm 0.0",
+    "Studio physical weld 1e-05 verts 27236 faces 53822 bind intersects True neutral intersects True max seam offset mm 0.0",
+    "Joy physical weld 1e-06 verts 8664 faces 17088 bind intersects True neutral intersects True max seam offset mm 0.0",
+    "Joy physical weld 1e-05 verts 8664 faces 17088 bind intersects True neutral intersects True max seam offset mm 0.0"
+  ],
+  "rejected_candidate_audits": [
+    {
+      "actor": "A01",
+      "pose": "folded_arms",
+      "candidate": "strain-A01-folded_arms.raw",
+      "inter_base": 234,
+      "inter": 140,
+      "self_base": 12714,
+      "self": 12657,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.523558471202849,
+      "strain_p99": 1.522380900382995,
+      "strain_over_base": 2920,
+      "strain_over": 2905,
+      "new_over": 9,
+      "worse_over": 9,
+      "max_base": 22.060405731201172,
+      "max": 22.060405731201172
+    },
+    {
+      "actor": "Studio",
+      "pose": "folded_arms",
+      "candidate": "sweep-Studio-folded_arms.raw",
+      "inter_base": 0,
+      "inter": 0,
+      "self_base": 227,
+      "self": 227,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.2240163993835451,
+      "strain_p99": 1.2240163993835451,
+      "strain_over_base": 146,
+      "strain_over": 146,
+      "new_over": 0,
+      "worse_over": 0,
+      "max_base": 4.310200214385986,
+      "max": 4.310200214385986
+    },
+    {
+      "actor": "A01",
+      "pose": "reach_across",
+      "candidate": "strain2-A01-reach_across.raw",
+      "inter_base": 683,
+      "inter": 677,
+      "self_base": 12427,
+      "self": 12365,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.4393168199062318,
+      "strain_p99": 1.4389494013786313,
+      "strain_over_base": 1939,
+      "strain_over": 1930,
+      "new_over": 1,
+      "worse_over": 23,
+      "max_base": 15.489838600158691,
+      "max": 15.489838600158691
+    },
+    {
+      "actor": "Studio",
+      "pose": "overhead",
+      "candidate": "strain-Studio-overhead.raw",
+      "inter_base": 0,
+      "inter": 0,
+      "self_base": 312,
+      "self": 295,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.2190603196620942,
+      "strain_p99": 1.2184483432769788,
+      "strain_over_base": 214,
+      "strain_over": 214,
+      "new_over": 3,
+      "worse_over": 40,
+      "max_base": 4.563694953918457,
+      "max": 4.637024402618408
+    },
+    {
+      "actor": "Studio",
+      "pose": "overhead",
+      "candidate": "strain2-Studio-overhead.raw",
+      "inter_base": 0,
+      "inter": 0,
+      "self_base": 312,
+      "self": 295,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.2190603196620942,
+      "strain_p99": 1.2184483432769788,
+      "strain_over_base": 214,
+      "strain_over": 214,
+      "new_over": 3,
+      "worse_over": 40,
+      "max_base": 4.563694953918457,
+      "max": 4.637024402618408
+    },
+    {
+      "actor": "Studio",
+      "pose": "overhead",
+      "candidate": "sweep-Studio-overhead.raw",
+      "inter_base": 0,
+      "inter": 0,
+      "self_base": 312,
+      "self": 312,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.2190603196620942,
+      "strain_p99": 1.2190603196620942,
+      "strain_over_base": 214,
+      "strain_over": 214,
+      "new_over": 0,
+      "worse_over": 0,
+      "max_base": 4.563694953918457,
+      "max": 4.563694953918457
+    },
+    {
+      "actor": "A01",
+      "pose": "twisted_crouch",
+      "candidate": "sweep-A01-twisted_crouch.raw",
+      "inter_base": 595,
+      "inter": 593,
+      "self_base": 10116,
+      "self": 10101,
+      "new_cross": {},
+      "new_self": {},
+      "strain_p99_base": 1.4759035038948067,
+      "strain_p99": 1.4755904161930085,
+      "strain_over_base": 1861,
+      "strain_over": 1849,
+      "new_over": 0,
+      "worse_over": 4,
+      "max_base": 22.491369247436523,
+      "max": 22.491369247436523
+    }
+  ],
+  "separate_skinning_probe": [
+    {
+      "actor": "Joy",
+      "pose": "folded_arms",
+      "asset": "a78ec3f618bae90c586aef4b56cba77f",
+      "paths": {
+        "linear": "Joy-folded_arms-linear.npy",
+        "dual": "Joy-folded_arms-dual.npy"
+      },
+      "p99_change_mm": 3.9395646714441255,
+      "stats": {
+        "linear": {
+          "body_self": 592,
+          "garment_self": 549,
+          "inter": 1071,
+          "body": 2295,
+          "strain_p99": 1.0174740314483643,
+          "strain_over_1_5": 9
+        },
+        "dual": {
+          "body_self": 586,
+          "garment_self": 548,
+          "inter": 1071,
+          "body": 2243,
+          "strain_p99": 1.0250514316558839,
+          "strain_over_1_5": 9
+        }
+      }
+    },
+    {
+      "actor": "Joy",
+      "pose": "reach_across",
+      "asset": "a78ec3f618bae90c586aef4b56cba77f",
+      "paths": {
+        "linear": "Joy-reach_across-linear.npy",
+        "dual": "Joy-reach_across-dual.npy"
+      },
+      "p99_change_mm": 4.91521652399075,
+      "stats": {
+        "linear": {
+          "body_self": 780,
+          "garment_self": 598,
+          "inter": 1060,
+          "body": 2276,
+          "strain_p99": 1.302261075973511,
+          "strain_over_1_5": 79
+        },
+        "dual": {
+          "body_self": 720,
+          "garment_self": 667,
+          "inter": 1064,
+          "body": 2279,
+          "strain_p99": 1.2893579387664795,
+          "strain_over_1_5": 68
+        }
+      }
+    },
+    {
+      "actor": "Joy",
+      "pose": "deep_crouch",
+      "asset": "a78ec3f618bae90c586aef4b56cba77f",
+      "paths": {
+        "linear": "Joy-deep_crouch-linear.npy",
+        "dual": "Joy-deep_crouch-dual.npy"
+      },
+      "p99_change_mm": 8.411799691146545,
+      "stats": {
+        "linear": {
+          "body_self": 331,
+          "garment_self": 817,
+          "inter": 1015,
+          "body": 1675,
+          "strain_p99": 1.4448514318466186,
+          "strain_over_1_5": 225
+        },
+        "dual": {
+          "body_self": 299,
+          "garment_self": 993,
+          "inter": 1047,
+          "body": 1769,
+          "strain_p99": 1.4642283058166512,
+          "strain_over_1_5": 239
+        }
+      }
+    },
+    {
+      "actor": "Joy",
+      "pose": "crossed_legs",
+      "asset": "a78ec3f618bae90c586aef4b56cba77f",
+      "paths": {
+        "linear": "Joy-crossed_legs-linear.npy",
+        "dual": "Joy-crossed_legs-dual.npy"
+      },
+      "p99_change_mm": 5.785517102327485,
+      "stats": {
+        "linear": {
+          "body_self": 462,
+          "garment_self": 623,
+          "inter": 985,
+          "body": 1950,
+          "strain_p99": 1.2799083709716799,
+          "strain_over_1_5": 150
+        },
+        "dual": {
+          "body_self": 420,
+          "garment_self": 698,
+          "inter": 990,
+          "body": 2015,
+          "strain_p99": 1.3039616250991823,
+          "strain_over_1_5": 163
+        }
+      }
+    },
+    {
+      "actor": "Joy",
+      "pose": "overhead",
+      "asset": "a78ec3f618bae90c586aef4b56cba77f",
+      "paths": {
+        "linear": "Joy-overhead-linear.npy",
+        "dual": "Joy-overhead-dual.npy"
+      },
+      "p99_change_mm": 13.511433861123306,
+      "stats": {
+        "linear": {
+          "body_self": 1075,
+          "garment_self": 589,
+          "inter": 1071,
+          "body": 1790,
+          "strain_p99": 1.1173456239700317,
+          "strain_over_1_5": 21
+        },
+        "dual": {
+          "body_self": 996,
+          "garment_self": 661,
+          "inter": 1071,
+          "body": 1785,
+          "strain_p99": 1.1156441926956182,
+          "strain_over_1_5": 16
+        }
+      }
+    },
+    {
+      "actor": "Joy",
+      "pose": "twisted_crouch",
+      "asset": "a78ec3f618bae90c586aef4b56cba77f",
+      "paths": {
+        "linear": "Joy-twisted_crouch-linear.npy",
+        "dual": "Joy-twisted_crouch-dual.npy"
+      },
+      "p99_change_mm": 9.720062617132639,
+      "stats": {
+        "linear": {
+          "body_self": 822,
+          "garment_self": 778,
+          "inter": 986,
+          "body": 1953,
+          "strain_p99": 1.6652119398117067,
+          "strain_over_1_5": 397
+        },
+        "dual": {
+          "body_self": 701,
+          "garment_self": 975,
+          "inter": 1081,
+          "body": 2041,
+          "strain_p99": 1.7035198545455936,
+          "strain_over_1_5": 406
+        }
+      }
+    },
+    {
+      "actor": "A01",
+      "pose": "folded_arms",
+      "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+      "paths": {
+        "linear": "A01-folded_arms-linear.npy",
+        "dual": "A01-folded_arms-dual.npy"
+      },
+      "p99_change_mm": 13.709745567814613,
+      "stats": {
+        "linear": {
+          "body_self": 796,
+          "garment_self": 19992,
+          "inter": 841,
+          "body": 2867,
+          "strain_p99": 1.6823317885398867,
+          "strain_over_1_5": 3870
+        },
+        "dual": {
+          "body_self": 786,
+          "garment_self": 20203,
+          "inter": 474,
+          "body": 2588,
+          "strain_p99": 1.7274985587596923,
+          "strain_over_1_5": 3861
+        }
+      }
+    },
+    {
+      "actor": "A01",
+      "pose": "reach_across",
+      "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+      "paths": {
+        "linear": "A01-reach_across-linear.npy",
+        "dual": "A01-reach_across-dual.npy"
+      },
+      "p99_change_mm": 17.477006487001272,
+      "stats": {
+        "linear": {
+          "body_self": 1057,
+          "garment_self": 19779,
+          "inter": 1854,
+          "body": 3403,
+          "strain_p99": 1.703106588125231,
+          "strain_over_1_5": 4697
+        },
+        "dual": {
+          "body_self": 1025,
+          "garment_self": 20023,
+          "inter": 1923,
+          "body": 3249,
+          "strain_p99": 1.6988948190212265,
+          "strain_over_1_5": 4550
+        }
+      }
+    },
+    {
+      "actor": "A01",
+      "pose": "deep_crouch",
+      "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+      "paths": {
+        "linear": "A01-deep_crouch-linear.npy",
+        "dual": "A01-deep_crouch-dual.npy"
+      },
+      "p99_change_mm": 16.4602196401932,
+      "stats": {
+        "linear": {
+          "body_self": 701,
+          "garment_self": 19252,
+          "inter": 12,
+          "body": 1689,
+          "strain_p99": 1.6690928685665134,
+          "strain_over_1_5": 7697
+        },
+        "dual": {
+          "body_self": 701,
+          "garment_self": 19282,
+          "inter": 0,
+          "body": 1690,
+          "strain_p99": 1.6551062691211706,
+          "strain_over_1_5": 6893
+        }
+      }
+    },
+    {
+      "actor": "A01",
+      "pose": "crossed_legs",
+      "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+      "paths": {
+        "linear": "A01-crossed_legs-linear.npy",
+        "dual": "A01-crossed_legs-dual.npy"
+      },
+      "p99_change_mm": 11.200709154969072,
+      "stats": {
+        "linear": {
+          "body_self": 992,
+          "garment_self": 19993,
+          "inter": 376,
+          "body": 2670,
+          "strain_p99": 1.584883359670639,
+          "strain_over_1_5": 3973
+        },
+        "dual": {
+          "body_self": 999,
+          "garment_self": 20049,
+          "inter": 323,
+          "body": 2710,
+          "strain_p99": 1.6083991324901583,
+          "strain_over_1_5": 3950
+        }
+      }
+    },
+    {
+      "actor": "A01",
+      "pose": "overhead",
+      "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+      "paths": {
+        "linear": "A01-overhead-linear.npy",
+        "dual": "A01-overhead-dual.npy"
+      },
+      "p99_change_mm": 34.724802217012574,
+      "stats": {
+        "linear": {
+          "body_self": 1515,
+          "garment_self": 19537,
+          "inter": 181,
+          "body": 3869,
+          "strain_p99": 2.0639370965957724,
+          "strain_over_1_5": 5466
+        },
+        "dual": {
+          "body_self": 1499,
+          "garment_self": 19324,
+          "inter": 0,
+          "body": 3419,
+          "strain_p99": 2.316424655914308,
+          "strain_over_1_5": 5392
+        }
+      }
+    },
+    {
+      "actor": "A01",
+      "pose": "twisted_crouch",
+      "asset": "487d2e4f44f583a2b16d52b3e8dac364",
+      "paths": {
+        "linear": "A01-twisted_crouch-linear.npy",
+        "dual": "A01-twisted_crouch-dual.npy"
+      },
+      "p99_change_mm": 16.68954850532116,
+      "stats": {
+        "linear": {
+          "body_self": 896,
+          "garment_self": 20219,
+          "inter": 1409,
+          "body": 3104,
+          "strain_p99": 1.8581121897697455,
+          "strain_over_1_5": 11701
+        },
+        "dual": {
+          "body_self": 924,
+          "garment_self": 20267,
+          "inter": 1296,
+          "body": 3035,
+          "strain_p99": 1.9050153815746327,
+          "strain_over_1_5": 11565
+        }
+      }
+    },
+    {
+      "actor": "Studio",
+      "pose": "folded_arms",
+      "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+      "paths": {
+        "linear": "Studio-folded_arms-linear.npy",
+        "dual": "Studio-folded_arms-dual.npy"
+      },
+      "p99_change_mm": 11.294025491589908,
+      "stats": {
+        "linear": {
+          "body_self": 1538,
+          "garment_self": 1711,
+          "inter": 0,
+          "body": 2896,
+          "strain_p99": 1.6917715740203838,
+          "strain_over_1_5": 1554
+        },
+        "dual": {
+          "body_self": 1571,
+          "garment_self": 1766,
+          "inter": 0,
+          "body": 2747,
+          "strain_p99": 1.7905781459808339,
+          "strain_over_1_5": 1759
+        }
+      }
+    },
+    {
+      "actor": "Studio",
+      "pose": "reach_across",
+      "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+      "paths": {
+        "linear": "Studio-reach_across-linear.npy",
+        "dual": "Studio-reach_across-dual.npy"
+      },
+      "p99_change_mm": 16.21530297846944,
+      "stats": {
+        "linear": {
+          "body_self": 1589,
+          "garment_self": 1588,
+          "inter": 0,
+          "body": 2916,
+          "strain_p99": 1.8155613303184497,
+          "strain_over_1_5": 2163
+        },
+        "dual": {
+          "body_self": 1558,
+          "garment_self": 1690,
+          "inter": 0,
+          "body": 2803,
+          "strain_p99": 1.8903081893920872,
+          "strain_over_1_5": 2257
+        }
+      }
+    },
+    {
+      "actor": "Studio",
+      "pose": "deep_crouch",
+      "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+      "paths": {
+        "linear": "Studio-deep_crouch-linear.npy",
+        "dual": "Studio-deep_crouch-dual.npy"
+      },
+      "p99_change_mm": 8.544034000965352,
+      "stats": {
+        "linear": {
+          "body_self": 1298,
+          "garment_self": 1050,
+          "inter": 0,
+          "body": 1570,
+          "strain_p99": 1.7286821866035431,
+          "strain_over_1_5": 1648
+        },
+        "dual": {
+          "body_self": 1256,
+          "garment_self": 1095,
+          "inter": 0,
+          "body": 1482,
+          "strain_p99": 1.8102871298789958,
+          "strain_over_1_5": 1939
+        }
+      }
+    },
+    {
+      "actor": "Studio",
+      "pose": "crossed_legs",
+      "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+      "paths": {
+        "linear": "Studio-crossed_legs-linear.npy",
+        "dual": "Studio-crossed_legs-dual.npy"
+      },
+      "p99_change_mm": 7.920376226728875,
+      "stats": {
+        "linear": {
+          "body_self": 1347,
+          "garment_self": 1570,
+          "inter": 0,
+          "body": 2046,
+          "strain_p99": 1.757622320652008,
+          "strain_over_1_5": 1902
+        },
+        "dual": {
+          "body_self": 1304,
+          "garment_self": 1512,
+          "inter": 0,
+          "body": 1776,
+          "strain_p99": 1.8693882250785785,
+          "strain_over_1_5": 2144
+        }
+      }
+    },
+    {
+      "actor": "Studio",
+      "pose": "overhead",
+      "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+      "paths": {
+        "linear": "Studio-overhead-linear.npy",
+        "dual": "Studio-overhead-dual.npy"
+      },
+      "p99_change_mm": 18.478089572471248,
+      "stats": {
+        "linear": {
+          "body_self": 1807,
+          "garment_self": 1339,
+          "inter": 0,
+          "body": 3024,
+          "strain_p99": 1.9257965421676633,
+          "strain_over_1_5": 2374
+        },
+        "dual": {
+          "body_self": 1637,
+          "garment_self": 1357,
+          "inter": 0,
+          "body": 2246,
+          "strain_p99": 2.133958697319025,
+          "strain_over_1_5": 2449
+        }
+      }
+    },
+    {
+      "actor": "Studio",
+      "pose": "twisted_crouch",
+      "asset": "ff3de8e36655a8d2c457989e9e9c4ff5",
+      "paths": {
+        "linear": "Studio-twisted_crouch-linear.npy",
+        "dual": "Studio-twisted_crouch-dual.npy"
+      },
+      "p99_change_mm": 15.121614020388472,
+      "stats": {
+        "linear": {
+          "body_self": 1644,
+          "garment_self": 2449,
+          "inter": 0,
+          "body": 3321,
+          "strain_p99": 2.0437254285812294,
+          "strain_over_1_5": 3719
+        },
+        "dual": {
+          "body_self": 1583,
+          "garment_self": 2414,
+          "inter": 0,
+          "body": 2897,
+          "strain_p99": 2.2277669000625604,
+          "strain_over_1_5": 4377
+        }
+      }
+    }
+  ],
+  "status": "Feasibility investigation and independent audit. No new runtime candidate accepted for this branch."
+}
