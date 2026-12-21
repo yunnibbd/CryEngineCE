@@ -101,6 +101,7 @@ SContext::EState SExecuteJob::operator()(const SContext& ctx)
 		return SContext::EState::Failure;
 
 	ctx.pCommandBuffer->Execute();
+	ctx.pInstance->ApplyRuntimePose(*pSkeletonPose->GetPoseDataWriteable());
 
 	pSkeletonPose->GetPoseData().Validate(*pSkeletonPose->m_pInstance->m_pDefaultSkeleton);
 
@@ -140,6 +141,8 @@ SContext::EState SFinishAnimationComputations::operator()(const SContext& ctx)
 	if (ctx.state == SContext::EState::JobExecuted || ctx.state == SContext::EState::JobSkipped)
 	{
 		ctx.pInstance->m_SkeletonAnim.m_pSkeletonPose->SynchronizePoseDataAndLocatorWriteables();
+		if (ctx.state == SContext::EState::JobSkipped)
+			ctx.pInstance->ApplyRuntimePose(ctx.pInstance->m_SkeletonPose.GetPoseDataExplicitWriteable());
 
 		ctx.pInstance->m_SkeletonAnim.m_pSkeletonPose->GetPoseData().ValidateRelative(
 		  *ctx.pInstance->m_pDefaultSkeleton);

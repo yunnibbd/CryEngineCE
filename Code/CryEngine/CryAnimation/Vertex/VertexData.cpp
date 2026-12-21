@@ -11,7 +11,7 @@ CSoftwareMesh::CSoftwareMesh() :
 	m_blendCount(0)
 {}
 
-bool CSoftwareMesh::Create(const CMesh& mesh, const DynArray<RChunk>& renderChunks, const Vec3& positionOffset)
+bool CSoftwareMesh::Create(const CMesh& mesh, const DynArray<RChunk>& renderChunks, const Vec3& positionOffset, bool allTangents)
 {
 	if (IsInitialized())
 		return 1;
@@ -31,7 +31,7 @@ bool CSoftwareMesh::Create(const CMesh& mesh, const DynArray<RChunk>& renderChun
 		return false;
 
 	// pre-calculate the UV vectors for recomputing tangents on 8 weight skinning meshes
-	if (mesh.m_pColor0)
+	if (allTangents || mesh.m_pColor0)
 	{
 		const uint triCount = mesh.GetIndexCount() / 3;
 		m_precTangentData.reserve(triCount);
@@ -43,8 +43,8 @@ bool CSoftwareMesh::Create(const CMesh& mesh, const DynArray<RChunk>& renderChun
 			const uint idx1 = mesh.m_pIndices[base];
 
 			// blue color used for updating tangents
-			const ColorB clr = mesh.m_pColor0[idx1].GetRGBA();
-			if (clr.b == 0xFF && clr.r == 0 && clr.g == 0)
+			const ColorB clr = mesh.m_pColor0 ? mesh.m_pColor0[idx1].GetRGBA() : ColorB(255,255,255,255);
+			if (allTangents || (clr.b == 0xFF && clr.r == 0 && clr.g == 0))
 			{
 				const uint idx2 = mesh.m_pIndices[base + 1];
 				const uint idx3 = mesh.m_pIndices[base + 2];

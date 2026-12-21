@@ -36,23 +36,51 @@ def palette(cfg):
     key=cfg['surface']
     info=load_asset(cfg['source'])
     file=DEST/(key+'.pt9')
-    if file.exists():return
+    if file.exists():
+        with file.open('rb') as existing:
+            if existing.read(4)==b'MAT2':return
+    def read_texture(texture,limit):
+        if not texture or texture.startswith('%ENGINE%'):return None
+        path=(ASSETS/texture.removeprefix('objects/studio/')).resolve()
+        if not path.is_relative_to(ASSETS.resolve()):raise ValueError('仅支持项目贴图')
+        with decode(path) as src:
+            src.thumbnail((limit,limit))
+            return src.convert('RGBA')
+    def map_file(node,slot):
+        tex=node.find(f".//Texture[@Map='{slot}']")
+        return tex.get('File') if tex is not None else None
+    def authored(maps,key):
+        item=maps.get(key,{})
+        return ('objects/studio/imports/'+item['file'],{'R':0,'G':1,'B':2,'A':3,'RGB':4}.get(item.get('channel','R'),0)) if item.get('file') else (None,0)
     with tempfile.NamedTemporaryFile(dir=DEST,delete=False) as f:
-        f.write(struct.pack('<4sI',b'MAT1',len(info['materials'])))
-        for i,kind,edits,_ in slots(info,cfg):
+        f.write(struct.pack('<4sI',b'MAT2',len(info['materials'])))
+        for i,kind,edits,maps in slots(info,cfg):
             root=ET.parse(DEST/f'{key}_{i}.mtl')
-            texture=root.find(".//Texture[@Map='Diffuse']").get('File')
-            image=None
-            if not texture.startswith('%ENGINE%'):
-                path=(ASSETS/texture.removeprefix('objects/studio/')).resolve()
-                if not path.is_relative_to(ASSETS.resolve()):raise ValueError('仅支持项目贴图')
-                with decode(path) as src:
-                    src.thumbnail((2048,2048))
-                    image=src.convert('RGBA')
+            image=read_texture(map_file(root,'Diffuse'),2048)
             w,h=image.size if image else (0,0)
             f.write(struct.pack('<IIIfff',ROLES.get(kind,0),w,h,float(root.getroot().get('Opacity','1')),
                                 float(root.getroot().get('AlphaTest','0')),edits.get('scatter',1.19)))
             if image:f.write(image.tobytes())
+            group={'face':'skin','skin':'skin','lip':'skin','iris':'eye','cornea':'eye','hair':'hair'}.get(kind,'cloth')
+            enabled=ROLES.get(kind,0)!=0 and cfg['switch'].get(group,False)
+            scattering=(.0018,.0008,.00035)
+            transmission=edits.get('transmission',.48 if kind=='hair' else .055)
+            f.write(struct.pack('<I9f',int(enabled),*scattering,1.376,.7,.35,1.,float(np.clip(transmission,0,1)),.002))
+            spec=map_file(root,'Specular')
+            rough,rough_channel=authored(maps,'rough')
+            if not rough:
+                rough=map_file(root,'Smoothness')
+                rough_channel=8
+                if not rough and spec and spec.endswith('_spec.dds'):
+                    rough,rough_channel=spec,11
+            metal,metal_channel=authored(maps,'metal')
+            texmaps=[(map_file(root,'Bumpmap'),0),(rough,rough_channel),(spec,4),
+                     (metal,metal_channel),(map_file(root,'SubSurface'),0)]
+            for path,channel in texmaps:
+                data=read_texture(path,768) if enabled else None
+                w,h=data.size if data else (0,0)
+                f.write(struct.pack('<III',w,h,channel))
+                if data:f.write(data.tobytes())
     Path(f.name).replace(file)
 
 

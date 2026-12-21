@@ -80,7 +80,7 @@ bool ReadPortrait(CryPathTracing::Scene &scene, const LiveRig &rig, const Parame
     path.Format("objects/studio/imports/%.32s.pt9", input.profile.surface);
     TraceReader file(path.c_str());
     unsigned h[2];
-    if (!file.get(h) || h[0] != 0x3154414d || h[1] != rig.dyes.size() || file.left > 768 * 1024 * 1024)
+    if (!file.get(h) || (h[0] != 0x3154414d && h[0] != 0x3254414d) || h[1] != rig.dyes.size() || file.left > 768 * 1024 * 1024)
         return false;
     for (auto &tint : rig.dyes)
     {
@@ -105,6 +105,23 @@ bool ReadPortrait(CryPathTracing::Scene &scene, const LiveRig &rig, const Parame
         m.rgba.resize(size_t(m.width) * m.height * 4);
         if (!file.read(m.rgba.data(), m.rgba.size()))
             return false;
+        if (h[0] == 0x3254414d)
+        {
+            uint32 enabled;
+            auto& o=m.optics;
+            if(!file.get(enabled)||enabled>1||!file.get(o.scatteringDistance)||!file.get(o.ior)||!file.get(o.anisotropy)||
+                !file.get(o.sheen)||!file.get(o.normalStrength)||!file.get(o.transmission)||!file.get(o.thickness))return false;
+            o.enabled=enabled!=0;
+            for(auto& map:m.characterMaps)
+            {
+                if(!file.get(map.width)||!file.get(map.height)||!file.get(map.channel)||map.width>4096||map.height>4096||
+                    (!map.width!=!map.height)||map.channel>12||(map.channel&7)>4)return false;
+                const size_t bytes=size_t(map.width)*map.height*4;
+                if(bytes>file.left)return false;
+                map.rgba.resize(bytes);
+                if(!file.read(map.rgba.data(),map.rgba.size()))return false;
+            }
+        }
         scene.materials.emplace_back(std::move(m));
     }
     for (const auto &page : rig.pages)

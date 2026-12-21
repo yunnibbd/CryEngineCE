@@ -26,8 +26,25 @@ def decode(path):
     if path.suffix.lower()=='.dds' and path.exists():
         with path.open('rb') as f:
             h=f.read(148)
-            if len(h)==148 and h[84:88]==b'DX10' and int.from_bytes(h[128:132],'little') in (72,75,78):
-                return Image.open(io.BytesIO(h[:128]+bytes([h[128]-1])+h[129:]+f.read()))
+            if len(h)==148 and h[84:88]==b'DX10':
+                fmt=int.from_bytes(h[128:132],'little')
+                if fmt in (72,75,78):
+                    return Image.open(io.BytesIO(h[:128]+bytes([h[128]-1])+h[129:]+f.read()))
+                if fmt in (49,51):
+                    # Resource Compiler stores two-channel tangent normals as R8G8.
+                    # Convert SNORM to the UNORM representation consumed by the tracer.
+                    height,width,pitch=map(lambda offset:int.from_bytes(h[offset:offset+4],'little'),(12,16,20))
+                    stride=pitch if int.from_bytes(h[8:12],'little')&8 else width*2
+                    if not width or not height or width*height>67108864 or stride<width*2:
+                        raise ValueError('无效的 DDS 法线贴图布局 '+path.name)
+                    raw=f.read(height*stride)
+                    if len(raw)!=height*stride:raise ValueError('DDS 法线贴图被截断 '+path.name)
+                    channels=np.frombuffer(raw,dtype='i1' if fmt==51 else 'u1').reshape(height,stride)[:,:width*2]
+                    xy=channels.reshape(height,width,2).astype(np.float32)
+                    xy=(np.maximum(xy/127.,-1.) if fmt==51 else xy/127.5-1.)
+                    z=np.sqrt(np.maximum(0.,1.-np.sum(xy*xy,axis=2)))
+                    rgb=np.concatenate((xy,z[:,:,None]),axis=2)
+                    return Image.fromarray(np.clip((rgb*.5+.5)*255+.5,0,255).astype('u1'),'RGB')
     return Image.open(path)
 
 

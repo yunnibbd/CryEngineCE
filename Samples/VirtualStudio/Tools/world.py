@@ -96,6 +96,10 @@ def check_world(w,s):
         if k in BASE and n['kind']!='person':raise ValueError(k)
         if 'skeleton' in n and (n['kind']!='person' or not re.fullmatch('[a-f0-9]{32}',n['skeleton'])):
             raise ValueError('角色 ID 无效')
+        if n.get('retargetFrom'):
+            source=n['retargetFrom']
+            if not n.get('skeleton') or source==k or not nodes.get(source,{}).get('skeleton') or nodes[source].get('retargetFrom'):
+                raise ValueError('动作重定向需要独立的导入人物作为来源')
         if 'portrait' in n:
             from portrait import validate
             validate(n)
@@ -306,6 +310,9 @@ class World:
                 p['x']+=dx
                 node['name']+=' · 副本'
             if 'lookAt' in p:p['lookAt']=remap_ref(p['lookAt'],original,final,remap)
+            source=node.get('retargetFrom')
+            if source in remap:node['retargetFrom']=remap[source]
+            elif source and other:node.pop('retargetFrom',None)
             self.nodes[n]=node
             self.state[n]=p
             for tip,link in src.world['bindings'].get(old,{}).items():
@@ -390,6 +397,8 @@ class World:
                 self.nodes[k]=blank()['nodes'][k]
                 self.state[k]=dict(scene()[k],visible=0)
             self.world['locks'].pop(k,None)
+        for node in self.nodes.values():
+            if node.get('retargetFrom') in gone:node.pop('retargetFrom',None)
         for t,row in list(self.data['keys'].items()):
             for n in gone:row.pop(n,None)
             if not row:del self.data['keys'][t]
@@ -420,6 +429,16 @@ class World:
         self.world['layers']=[l for l in self.world['layers'] if l['target'] not in gone]
         self.world['rules']=[r for r in self.world['rules'] if not gone.intersection(
             [r.get('source'),r.get('target')]+[a.get('target') for a in r['actions']])]
+
+    def set_retarget(self,who,source=''):
+        self.guard(who)
+        if not self.nodes[who].get('skeleton') or (source and (source==who or not self.nodes.get(source,{}).get('skeleton') or self.nodes[source].get('retargetFrom'))):
+            raise ValueError('请选择独立的导入人物作为动作来源')
+        if source and any(n.get('retargetFrom')==who for n in self.nodes.values()):
+            raise ValueError('动作来源当前被其他人物使用')
+        self.checkpoint()
+        if source:self.nodes[who]['retargetFrom']=source
+        else:self.nodes[who].pop('retargetFrom',None)
 
     def bind(self,who,index,target='',offset=(0,0,0),orient=False):
         self.guard(who)

@@ -66,7 +66,7 @@ public:
 	CSoftwareMesh();
 
 public:
-	bool                                             Create(const CMesh& mesh, const DynArray<RChunk>& renderChunks, const Vec3& positionOffset);
+	bool                                             Create(const CMesh& mesh, const DynArray<RChunk>& renderChunks, const Vec3& positionOffset, bool allTangents = false);
 	bool                                             Create(IRenderMesh& renderMesh, const DynArray<RChunk>& renderChunks, const Vec3& positionOffset);
 	bool                                             IsInitialized() const;
 

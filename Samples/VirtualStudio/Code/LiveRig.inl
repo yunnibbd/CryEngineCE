@@ -45,6 +45,7 @@
         float contactReset=-1.f;
         unsigned triangles=0,sample=0;
         EntityId fill=0;
+#include "NativeImportedRig.inl"
         static SMeshTangents FrameFor(Vec3 n)
         {
             n=n.GetNormalizedSafe(Vec3(0,0,1));
@@ -136,9 +137,9 @@
                 surfaceContacts.AddPage(page.slot,page.corners,indices);
                 if(actor.profile.surface[0])
                 {
-                    page.topology.swap(indices);
                     page.du.resize(p[1]);page.dv.resize(p[1]);
                 }
+                page.topology.swap(indices);
                 g->Invalidate(false);
                 if(!g->GetRenderMesh()||g->GetRenderMesh()->GetVerticesCount()!=p[1])return false;
                 g->SetBBoxMin(Vec3(-3,-3,-1));g->SetBBoxMax(Vec3(3,3,4));
@@ -248,7 +249,8 @@
 
         bool Update(IEntity& entity,const Parameters::Live& actor,const Parameters::Details& controls,
                     const Parameters::Rig& rig,Link::Result& out,Vec3 center,StudioMesh::ContactTelemetry* contactFeedback,
-                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview,bool captureContacts,float timeStep)
+                    StudioMesh::JointContactTelemetry* jointFeedback,StudioMesh::ContactTipModes tips,float reset,bool auditOnly,bool jointAuditOnly,bool preview,bool captureContacts,float timeStep,
+                    const Parameters::Person& person,unsigned quality,const Parameters::Live* retargetDriver,const Globals& scene)
         {
             auto start=gEnv->pTimer->GetAsyncTime();
             for(size_t i=0;i<materials.size();i++)
@@ -270,6 +272,7 @@
             // Articulation is corrected before evaluating all skin weights and
             // authored fabric patches, so clothing follows the same skeleton.
             auto bones=actor.bones;
+            if(!NativePose(entity,actor,person,rig,quality,retargetDriver,scene,bones,!auditOnly&&!captureContacts,controls.collisions>.5f))return false;
             StudioMesh::JointContactTelemetry jointResult;
             if(controls.collisions>.5f)jointResult=jointContacts.Apply(bones,actor.controls,rig,tips,sample+1,jointAuditOnly);
             if(jointFeedback)*jointFeedback=jointResult;
@@ -355,6 +358,7 @@
                 if(!deformed[i].p.IsValid() || !deformed[i].n.IsValid())return false;
                 largest=max(largest,(deformed[i].p-rest[i].p).GetLengthSquared());
             }
+            if(!PublishNative(entity,actor,bones))return false;
             unsigned visible=0,mirrored=0,fallback=0,degenerate=0;
             float ortho=0;
             for(unsigned slot=0;slot<pages.size();++slot)
@@ -362,9 +366,11 @@
                 auto& page=pages[slot];
                 bool show=dyes[page.slot].show>.5f;
                 uint32 flags=entity.GetSlotFlags(slot);
-                if(bool(flags&ENTITY_SLOT_RENDER)!=show)
-                    entity.SetSlotFlags(slot,show?flags|ENTITY_SLOT_RENDER:flags&~ENTITY_SLOT_RENDER);
+                bool showLegacy=show&&!nativeVisible;
+                if(bool(flags&ENTITY_SLOT_RENDER)!=showLegacy)
+                    entity.SetSlotFlags(slot,showLegacy?flags|ENTITY_SLOT_RENDER:flags&~ENTITY_SLOT_RENDER);
                 if(!show)continue;
+                if(nativeVisible){++visible;continue;}
                 auto* mesh=page.geometry->GetRenderMesh();
                 IRenderMesh::ThreadAccessLock lock(mesh);
                 strided_pointer<Vec3> points;
@@ -372,13 +378,13 @@
                 if(!points.data)return false;
                 strided_pointer<SPipTangents> tangents;
                 tangents.data=(SPipTangents*)mesh->GetTangentPtr(tangents.iStride,FSL_SYSTEM_UPDATE);
-                if(!page.topology.empty())Derivatives(page,degenerate);
+                if(!page.du.empty())Derivatives(page,degenerate);
                 for(size_t j=0;j<page.corners.size();j++)
                 {
                     const Vertex& src=deformed[page.corners[j].index];
                     points[j]=src.p;
                     if(!tangents.data)continue;
-                    if(!page.topology.empty())
+                    if(!page.du.empty())
                     {
                         Vec3 n=src.n.GetNormalizedSafe(Vec3(0,0,1));
                         Vec3 t=page.du[j]-n*n.Dot(page.du[j]);
@@ -500,8 +506,12 @@
             if(joints)*joints={};
             return true;
         }
+        const unsigned quality=unsigned(m_link.data.quality[i]);
+        const unsigned driverIndex=quality>>12;
+        const Parameters::Live* driver=driverIndex&&driverIndex<=m_link.data.live.size()&&driverIndex!=unsigned(i+1)?&m_link.data.live[driverIndex-1]:nullptr;
+        if(driver&&driver->key.empty())driver=nullptr;
         return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
             contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],
             m_contactAuditOnly||m_clothAuditOnly,m_jointAuditOnly||m_contactAuditOnly,
-            (unsigned(m_link.data.quality[i])&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot,m_link.data.outputStep);
+            (quality&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot,m_link.data.outputStep,p,quality,driver,m_link.data);
     }

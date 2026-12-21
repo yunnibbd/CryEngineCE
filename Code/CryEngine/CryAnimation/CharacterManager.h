@@ -18,6 +18,7 @@ class CClothManager;
 class CFacialAnimation;
 struct IAnimationSet;
 class CPoseModifierSetup;
+namespace CryAnimation { class CRuntimeCharacter; }
 
 DECLARE_SHARED_POINTERS(CPoseModifierSetup);
 
@@ -169,6 +170,7 @@ public:
 	friend class CCharInstance;
 	friend class CDefaultSkeleton;
 	friend class CSkin;
+	friend class CryAnimation::CRuntimeCharacter;
 	friend class CChrParamLoader;
 #if BLENDSPACE_VISUALIZATION
 	friend class CSkeletonAnim;

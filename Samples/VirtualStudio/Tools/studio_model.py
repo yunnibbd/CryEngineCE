@@ -20,7 +20,7 @@ from character import (CHOICES, CONTROLS, DEFAULTS, STYLE, SHAPES, CHANNEL,
 ROOT = Path(__file__).resolve().parents[3]
 QA = Path(os.environ.get('VS9_PROJECT',ROOT / 'solutions_cmake/virtualstudio-qa')).resolve()
 LIBRARY = Path(os.environ.get('VS9_LIBRARY',ROOT.parent / 'VirtualStudio-Local')).resolve()
-BIN = ROOT / 'bin/virtualstudio_qa'
+BIN = Path(os.environ.get('VS9_BIN',ROOT / 'bin/virtualstudio_qa')).resolve()
 SCENE = 'yaw distance x y z pitch fov chairX chairY chairYaw chairVisible chairZ carX carY carYaw carVisible carScale'.split()
 LIGHT = 'x y z level red green blue enabled'.split()
 PERSON = ('visible x y angle size jumper width smile blink face build raiseR raiseL crouch headYaw headTilt step lift '
@@ -69,7 +69,7 @@ def bounded(k, x):
     if k in ENV:
         if k in ('grading','reflections','shadows','vignette','fogEnable') and x not in (0,1):raise ValueError('无效环境开关')
         if not (-6 if k=='exposure' else 0)<=x<=32:raise ValueError('环境参数越界')
-    if k in ('bodyIK','solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction') and x not in (0,1):
+    if k in ('bodyIK','solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction','nativeRuntime','engineIK') and x not in (0,1):
         raise ValueError(f'Invalid switch {k}')
     if k in ('focus','lookAt'):
         if not 0<=x<=SPLIT//1824 or x!=int(x):raise ValueError('无效角色引用')
@@ -255,6 +255,17 @@ class Runtime:
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
         project='Atelier.cryproject' if '-studioAtelier' in options else 'VirtualStudio.cryproject'
+        if os.environ.get('VS9_OPENXR')=='1':
+            if not (BIN/'CryOpenXR.dll').is_file():raise FileNotFoundError('请先编译 CryOpenXR 插件')
+            vr=json.loads((QA/project).read_text(encoding='utf8'))
+            vr['require']['plugins'].append(dict(guid='',type='EType::Native',path='CryOpenXR'))
+            vr['console_variables'].update(sys_vr_support='1',hmd_device='Plugin_OpenXR',hmd_tracking_origin='1',r_Driver='DX11',r_StereoMode='1',r_StereoOutput='7')
+            if test:
+                # Unattended integration tests record every assertion and fail
+                # on the log rather than leaving an interactive modal open.
+                vr['console_variables'].update(sys_asserts='1',sys_log_asserts='1',sys_assert_dialogues='0')
+            project=Path(project).stem+'OpenXR.cryproject'
+            atomic(QA/project,vr)
         self.proc = subprocess.Popen([BIN/'GameLauncher.exe','-project',QA/project,'-devmode',
                                       '-windowed','-logfile',self.log]+options,
                                      cwd=ROOT,env=dict(os.environ,VIRTUALSTUDIO_LINK=self.tag),**kw)
@@ -287,13 +298,19 @@ class Runtime:
             return uid
         for who in actors:
             p=s[who]
+            node=nodes.get(who,{})
             flags=sum(int(p.get(k,0))<<shift for k,shift in zip(
                 ('solid','triangles','strands','material','adaptive','compute','layered','hairLod','interaction'),
                 (0,1,2,3,5,6,7,8,9)))
+            if node.get('skeleton'):
+                flags|=int(p.get('nativeRuntime',1))<<10
+                flags|=int(p.get('engineIK',0))<<11
+                driver=node.get('retargetFrom')
+                if driver in actors and driver!=who and nodes.get(driver,{}).get('skeleton'):
+                    flags|=(actors.index(driver)+1)<<12
             bits=sum(1<<i for i,k in enumerate(BONES) if k in locks.get(who,()))
             payload.extend(struct.pack('<I455f',ident(who),flags,p['kit']+32*p['form'],
                                        *(p[k] for k in PERSON),*pack_actor(p),*(p[k] for k in RIG),bits&2047,bits>>11))
-            node=nodes.get(who,{})
             cfg=node.get('portrait')
             if cfg and cfg['enabled']:
                 from portrait_rig import direct_gaze

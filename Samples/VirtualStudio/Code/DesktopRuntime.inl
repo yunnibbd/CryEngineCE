@@ -697,6 +697,13 @@
         for(int i=0;i<int(data.actors.size());++i)
         {
             Actor& actor=m_actors[i];
+            if(m_trace)
+            {
+                const auto imported=m_live.find(i);
+                if(imported!=m_live.end())
+                    if(auto* e=gEnv->pEntitySystem->GetEntity(actor.id))
+                        if(auto* telemetry=m_link.nativePose(i))imported->second.ReportNative(*e,*telemetry);
+            }
             if(!actor.nativePending)continue;
             auto* e=gEnv->pEntitySystem->GetEntity(actor.id);
             auto* ch=e?e->GetCharacter(0):nullptr;

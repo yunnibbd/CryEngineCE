@@ -75,6 +75,7 @@ void CCharInstance::RuntimeInit(CDefaultSkeleton* pExtDefaultSkeleton)
 	//-----------------------------------------------
 	if (pExtDefaultSkeleton && pExtDefaultSkeleton != m_pDefaultSkeleton)
 	{
+		m_runtimePose.clear();
 		g_pCharacterManager->UnregisterInstanceSkel(m_pDefaultSkeleton, this);
 		g_pCharacterManager->RegisterInstanceSkel(pExtDefaultSkeleton, this);
 		m_pDefaultSkeleton = pExtDefaultSkeleton;
@@ -102,6 +103,33 @@ void CCharInstance::RuntimeInit(CDefaultSkeleton* pExtDefaultSkeleton)
 	m_SkeletonPose.m_physics.m_bHasPhysicsProxies = m_pDefaultSkeleton->m_bHasPhysics[1];
 
 	m_bHasVertexAnimation = false;
+}
+
+void CCharInstance::SetRuntimePose(const QuatT* absolute, uint32 count)
+{
+	FinishAnimationComputations();
+	WaitForSkinningJob();
+	if (!count)
+	{
+		m_runtimePose.clear();
+		return;
+	}
+	m_runtimePose.assign(absolute, absolute + count);
+	ApplyRuntimePose(m_SkeletonPose.GetPoseDataExplicitWriteable());
+	m_SkeletonPose.UpdateBBox(1);
+}
+
+void CCharInstance::ApplyRuntimePose(Skeleton::CPoseData& pose) const
+{
+	if (m_runtimePose.empty() || m_runtimePose.size() != pose.GetJointCount()) return;
+	for (uint32 i = 0; i < m_runtimePose.size(); ++i)
+	{
+		const int32 parent = m_pDefaultSkeleton->GetJointParentIDByID(i);
+		const auto& absolute = m_runtimePose[i];
+		pose.SetJointAbsolute(i, absolute);
+		pose.SetJointRelative(i, parent < 0 ? absolute : m_runtimePose[parent].GetInverted() * absolute);
+		pose.GetJointsStatus()[i] = eJS_Position | eJS_Orientation;
+	}
 }
 
 //////////////////////////////////////////////////////////////////////////

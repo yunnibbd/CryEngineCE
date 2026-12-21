@@ -34,7 +34,7 @@ int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples,
 int ptShareFilm, ptLiveComposite, ptReuseDevice;
 #endif
 int ptRestirGI, ptEnvSamples, ptEnvReuse;
-int ptStillFilter, ptSoftwareTextureLimit;
+int ptStillFilter, ptSoftwareTextureLimit, ptCharacterMaterials;
 int ptNeighborhood, ptRasterDepth, ptEarly, ptHybrid;
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
 int ptComputeShare;
@@ -87,6 +87,8 @@ void CPathTracingStage::RegisterCVars()
                    "Still environment controls: -1 legacy, 0 unfiltered, 1 compact, 2 edge-aware.");
     REGISTER_CVAR3("r_PathTracingSoftwareTextureLimit", ptSoftwareTextureLimit, 128, VF_RENDERER_CVAR,
                    "Diffuse texture limit for software stills in pixels (128, 256, 512 or 1024).");
+    REGISTER_CVAR3("r_PathTracingCharacterMaterials", ptCharacterMaterials, 0, VF_RENDERER_CVAR,
+                   "Enable optical skin, eye, hair and textile materials in path tracing and capture their linear PBR maps.");
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
     REGISTER_CVAR3("r_PathTracingExposure", ptExposure, 0, VF_NULL, "Exposure compensation from the captured daylight in tenths of a stop.");
     REGISTER_CVAR3("r_PathTracingRefresh", ptRefresh, 0, VF_NULL, "Change this number to recapture actors, geometry, materials and lighting.");
@@ -992,7 +994,7 @@ struct Snapshot
         Vec3 u = Vec3(1,0,0), v = Vec3(0,-1,0);
     };
     std::unordered_map<CRenderMesh*, Ground> ground;
-    size_t texelBytes = 0, emittanceBytes = 0;
+    size_t texelBytes = 0, emittanceBytes = 0, characterMapBytes = 0;
     int diffuseLimit = 128;
     uint32 skipped = 0, skinned = 0, terrain = 0, textured = 0, projected = 0;
 
@@ -1030,7 +1032,8 @@ struct Snapshot
         scene.triangles.push_back({{base+2,base+1,base+3},material});
     }
 
-    std::vector<std::pair<uint32,_smart_ptr<ITexture>>> images;
+    struct ImageRequest { uint32 material; _smart_ptr<ITexture> texture; int map = -1; };
+    std::vector<ImageRequest> images;
     size_t nextImage = 0;
 
     template<class Map>
@@ -1039,7 +1042,7 @@ struct Snapshot
         if (used>=budget) return;
         uint16 w = 0, h = 0;
         const ColorB* pixels = texture->GetLowResSystemCopy(w, h, nullptr, limit);
-        if (pixels && w && h && w <= limit && h <= limit)
+        if (pixels && w && h && w <= limit && h <= limit && size_t(w)*h*4<=budget-used)
         {
             m.width = w;
             m.height = h;
@@ -1066,7 +1069,9 @@ struct Snapshot
         while (nextImage<images.size())
         {
             const auto& request = images[nextImage++];
-            ReadTexture(scene.materials[request.first],request.second);
+            if (request.map<0) ReadTexture(scene.materials[request.material],request.texture);
+            else ReadPixels(scene.materials[request.material].characterMaps[request.map],request.texture,
+                            characterMapBytes,96u*1024*1024,max(256,diffuseLimit));
             if (nextImage<images.size() && std::chrono::steady_clock::now()>=until)
                 return false;
         }
@@ -1081,6 +1086,16 @@ struct Snapshot
         if (!id.second) return id.first->second;
         scene.materials.emplace_back();
         Material& m = scene.materials.back();
+        if (shader.m_pShader)
+        {
+            const char* name=shader.m_pShader->GetName();
+            if (!stricmp(name,"HumanSkin")) m.surface=Surface::Skin;
+            else if (!stricmp(name,"Eye")) m.surface=Surface::Eye;
+            else if (ptCharacterMaterials && !stricmp(name,"Hair")) m.surface=Surface::Hair;
+            else if (ptCharacterMaterials && (!stricmp(name,"Cloth")||!stricmp(name,"Fabric"))) m.surface=Surface::Textile;
+            else if (ptCharacterMaterials && shader.m_pShader->GetShaderType()==eST_Glass) m.surface=Surface::Cornea;
+        }
+        m.optics.enabled=ptCharacterMaterials && m.surface!=Surface::Opaque && m.surface!=Surface::Metal;
         if (res)
         {
             m.albedo = PackVector(res->GetColorValue(EFTT_DIFFUSE).toVec3());
@@ -1091,7 +1106,7 @@ struct Snapshot
             // unit reflectance. The preview does not evaluate that texture.
             const bool metal = shader.m_pShader && shader.m_pShader->GetShaderType() == eST_Metal;
             const auto* specMap = res->GetTexture(EFTT_SPECULAR);
-            if (specMap && specMap->m_Sampler.m_pITex && !metal)
+            if (specMap && specMap->m_Sampler.m_pITex && !metal && !m.optics.enabled)
                 m.roughness = max(m.roughness, .45f);
             else
                 m.specular = clamp_tpl(res->GetColorValue(EFTT_SPECULAR).r, .02f, metal ? .95f : .08f);
@@ -1102,10 +1117,28 @@ struct Snapshot
                 if (texture && texture->IsTextureLoaded())
                 {
                     if (live || diffuseLimit>128)
-                        images.emplace_back(id.first->second,texture);
+                        images.push_back({id.first->second,texture});
                     else
                         ReadTexture(m,texture);
                 }
+            }
+            if (m.optics.enabled)
+            {
+                auto capture=[&](CharacterMapSlot map,EEfResTextures slot,uint32 channel){
+                    const auto* resource=res->GetTexture(slot);
+                    ITexture* texture=resource?resource->m_Sampler.m_pITex:nullptr;
+                    if (!texture || !texture->IsTextureLoaded()) return false;
+                    m.Map(map).channel=channel;
+                    if (live || diffuseLimit>128) images.push_back({id.first->second,texture,int(map)});
+                    else ReadPixels(m.Map(map),texture,characterMapBytes,96u*1024*1024,max(256,diffuseLimit));
+                    return true;
+                };
+                capture(CharacterMapSlot::Normal,EFTT_NORMALS,0);
+                capture(CharacterMapSlot::Specular,EFTT_SPECULAR,4);
+                if (!capture(CharacterMapSlot::Roughness,EFTT_SMOOTHNESS,8))
+                    capture(CharacterMapSlot::Roughness,EFTT_SPECULAR,11);
+                if (!capture(CharacterMapSlot::Scattering,EFTT_SUBSURFACE,0))
+                    capture(CharacterMapSlot::Scattering,EFTT_TRANSLUCENCY,0);
             }
             // Legacy GlowAmount uses diffuse RGB * alpha as its emittance
             // mask. Ignoring it turns even non-glowing surfaces into lights.
@@ -1953,7 +1986,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
                        fabsf(m_fov-cam.GetFov()) > .0001f;
     if (moved || m_level != level || m_mode != ptMode || m_width != width || m_height != height ||
         m_samples != samples || m_bounces != bounces || m_refresh != ptRefresh || m_exposure != exposure ||
-        m_stillControls != controls)
+        m_stillControls != controls || m_characterMaterials!=ptCharacterMaterials)
     {
         m_stillControls = controls;
         m_camera = tm;
@@ -1965,6 +1998,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         m_mode = ptMode;
         m_level = level;
         m_refresh = ptRefresh;
+        m_characterMaterials = ptCharacterMaterials;
         m_exposure = exposure;
         m_failed = false;
         m_reported = false;
@@ -2144,7 +2178,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     const bool outside = m_live && !m_live->Covered(cam.GetPosition(),m.GetColumn1());
     const bool coverage = outside && !radius;
     if (m_mode!=ptMode || (m_live && m_live->radius!=radius) || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
-        m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage ||
+        m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage || m_characterMaterials!=ptCharacterMaterials ||
         (m_live && (m_live->geometry.restirGI!=reuseGI || m_live->geometry.linearFilm!=hdr)))
     {
         if (submitOnly && !m_hybridSubmitting) return nullptr;
@@ -2153,6 +2187,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         m_width=width;
         m_height=height;
         m_refresh=ptRefresh;
+        m_characterMaterials=ptCharacterMaterials;
         m_level=level;
         m_samples=spp;
         m_bounces=bounces;

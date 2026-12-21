@@ -7,7 +7,7 @@
 #include <CryMath/QTangent.h>
 #include "LoaderCHR.h"
 
-uint32 CModelMesh::InitMesh(CMesh* pMesh, CNodeCGF* pMeshNode, _smart_ptr<IMaterial> pMaterial, CSkinningInfo* pSkinningInfo, const char* szFilePath, uint32 nLOD)
+uint32 CModelMesh::InitMesh(CMesh* pMesh, CNodeCGF* pMeshNode, _smart_ptr<IMaterial> pMaterial, CSkinningInfo* pSkinningInfo, const char* szFilePath, uint32 nLOD, bool runtimeResident)
 {
 	m_vRenderMeshOffset = pMeshNode ? pMeshNode->worldTM.GetTranslation() : Vec3(ZERO);
 	if (pMaterial)
@@ -24,7 +24,7 @@ uint32 CModelMesh::InitMesh(CMesh* pMesh, CNodeCGF* pMeshNode, _smart_ptr<IMater
 
 		uint32 numIntFaces = pSkinningInfo->m_arrIntFaces.size();
 		uint32 numExtFaces = pMesh->GetIndexCount() / 3;
-		if (numExtFaces != numIntFaces)
+		if (!runtimeResident && numExtFaces != numIntFaces)
 		{
 			g_pISystem->Warning(VALIDATOR_MODULE_ANIMATION, VALIDATOR_WARNING, VALIDATOR_FLAG_FILE, szFilePath, "external and internal face-amount is different. Probably caused by degenerated faces");
 		}
@@ -37,10 +37,15 @@ uint32 CModelMesh::InitMesh(CMesh* pMesh, CNodeCGF* pMeshNode, _smart_ptr<IMater
 		m_faceCount = pMeshNode->meshInfo.nIndices / 3;
 	}
 
-	if (!Console::GetInst().ca_StreamCHR && pMesh)
+	if ((runtimeResident || !Console::GetInst().ca_StreamCHR) && pMesh)
 	{
-		m_pIRenderMesh = CreateRenderMesh(pMesh, szFilePath, nLOD, true);
-		PrepareRenderChunks(*pMesh, m_arrRenderChunks);
+		m_pIRenderMesh = CreateRenderMesh(pMesh, szFilePath, nLOD, true, runtimeResident);
+		PrepareRenderChunks(*pMesh, m_arrRenderChunks, runtimeResident);
+		if (runtimeResident)
+		{
+			m_stream.nKeepResidentRefs = 1;
+			return m_pIRenderMesh ? 1 : 0;
+		}
 	}
 
 	return 1;
@@ -227,7 +232,7 @@ void CModelMesh::PrepareMesh(CMesh* pMesh)
 	CreateMorphsBuffer(pMesh);
 }
 
-void CModelMesh::PrepareRenderChunks(CMesh& mesh, DynArray<RChunk>& renderChunks)
+void CModelMesh::PrepareRenderChunks(CMesh& mesh, DynArray<RChunk>& renderChunks, bool allTangents)
 {
 #if defined(SUBDIVISION_ACC_ENGINE)
 	DynArray<SMeshSubset>& subsets = mesh.m_bIsSubdivisionMesh ? mesh.m_subdSubsets : mesh.m_subsets;
@@ -243,7 +248,7 @@ void CModelMesh::PrepareRenderChunks(CMesh& mesh, DynArray<RChunk>& renderChunks
 		renderChunks[i].m_nNumIndices = subsets[i].nNumIndices;
 	}
 
-	m_softwareMesh.Create(mesh, renderChunks, m_vRenderMeshOffset);
+	m_softwareMesh.Create(mesh, renderChunks, m_vRenderMeshOffset, allTangents);
 }
 
 _smart_ptr<IRenderMesh> CModelMesh::CreateRenderMesh(CMesh* pMesh, const char* szFilePath, int nLod, bool bCreateDeviceMesh, bool needsComputeSkinningBuffers)

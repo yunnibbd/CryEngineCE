@@ -7,6 +7,7 @@
 #include "D3DOculus.h"
 #include "D3DOsvr.h"
 #include "D3DOpenVR.h"
+#include "D3DOpenXR.h"
 #include "D3DHmdEmulator.h"
 
 #include <Common/RenderDisplayContext.h>
@@ -444,8 +445,23 @@ void CD3DStereoRenderer::PrepareStereo()
 
 				if (!m_pHmdRenderer->Initialize(eyeWidth, eyeHeight))
 				{
+					if (device->GetClass() == eHmdClass_OpenXR)
+					{
+						CryLogAlways("[HMD][OpenXR] Session initialization failed, switching to desktop rendering");
+						ShutdownHmdRenderer();
+						m_mode = EStereoMode::STEREO_MODE_NO_STEREO;
+						m_output = EStereoOutput::STEREO_OUTPUT_STANDARD;
+						m_device = EStereoDevice::STEREO_DEVICE_NONE;
+						return;
+					}
 					CRY_ASSERT(false, "m_pHmdRenderer->Initialize() failed!");
 				}
+			}
+			else if (device->GetClass() == eHmdClass_OpenXR)
+			{
+				m_mode = EStereoMode::STEREO_MODE_NO_STEREO;
+				m_output = EStereoOutput::STEREO_OUTPUT_STANDARD;
+				m_device = EStereoDevice::STEREO_DEVICE_NONE;
 			}
 		}
 	}
@@ -563,6 +579,17 @@ CCamera CD3DStereoRenderer::PrepareCamera(int nEye, const CCamera& currentCamera
 			const float fov = cameraSetup.sfov;
 
 			Matrix34 stereoMat = Matrix34::CreateTranslationMat(Vec3(nEye == CCamera::eEye_Left ? -modulatedHalfIpd : modulatedHalfIpd, 0, 0));
+#if defined(CRY_OPENXR_RENDERER)
+			if (auto* device = pHmdManager->GetHmdDevice())
+			{
+				QuatT eyePose;
+				if (device->GetClass() == eHmdClass_OpenXR && static_cast<CryVR::IOpenXRDevice*>(device)->GetEyeRelativePose(nEye, eyePose))
+				{
+					eyePose.t *= CRenderer::CV_r_stereoScaleCoefficient;
+					stereoMat = Matrix34(eyePose);
+				}
+			}
+#endif
 			cam.SetMatrix(cam.GetMatrix() * stereoMat);
 			cam.SetFrustum(width, height, fov, n, f, 1.f);
 			cam.SetAsymmetry(cameraSetup.l, cameraSetup.r, cameraSetup.b, cameraSetup.t);
@@ -758,6 +785,9 @@ void CD3DStereoRenderer::RenderScene(const SStereoRenderContext& context)
 			auto eyeRenderScope = PrepareRenderingToEye(CCamera::eEye_Right);
 
 			pRenderView->SetCurrentEye(CCamera::eEye_Right);
+			// Each sequential eye has its own depth/stencil target. The shared
+			// pipeline's allocator was advanced by the left-eye shadow passes.
+			pRenderView->GetGraphicsPipeline()->m_nStencilMaskRef = STENCIL_VALUE_OUTDOORS + 1;
 
 			// Manually call prepresent and postpresent on the eye's display contexts, as RT_EndFrame and friends are not being called.
 			gcpRendD3D->GetActiveDisplayContext()->PrePresent();
@@ -1139,6 +1169,13 @@ IHmdRenderer* CD3DStereoRenderer::CreateHmdRenderer(IHmdDevice& device)
 			return new CD3DOsvrRenderer(static_cast<CryVR::Osvr::IOsvrDevice*>(&device), gcpRendD3D, this);
 		case eHmdClass_Emulator:
 			return new CD3DHmdEmulatorRenderer(&device, gcpRendD3D, this);
+	case eHmdClass_OpenXR:
+#if defined(CRY_OPENXR_RENDERER)
+			return new CD3DOpenXRRenderer(static_cast<CryVR::IOpenXRDevice*>(&device), gcpRendD3D, this);
+#else
+			iLog->LogError("OpenXR currently requires the Windows Direct3D 11 renderer");
+			return nullptr;
+#endif
 	default:
 		iLog->LogError("Tried to create HMD renderer for unknown headset!");
 		break;

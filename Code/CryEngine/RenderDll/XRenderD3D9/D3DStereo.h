@@ -75,6 +75,7 @@ public:
 class CD3DStereoRenderer : public IStereoRenderer
 {
 	friend class CD3DOpenVRRenderer;
+	friend class CD3DOpenXRRenderer;
 	friend class CD3DOculusRenderer;
 	friend class CD3DOsvrRenderer;
 	friend class CD3DHmdEmulatorRenderer;

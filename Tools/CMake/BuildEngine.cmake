@@ -75,6 +75,9 @@ endif()
 
 if(WINDOWS)
 	option(PLUGIN_VR_EMULATOR "VR emulation support" ON)
+	option(PLUGIN_VR_OPENXR "OpenXR headsets and controllers (Direct3D 11)" OFF)
+	set(CRY_OPENXR_SDK_ROOT "${SDK_DIR}/OpenXR" CACHE PATH "Khronos OpenXR SDK source or installed SDK")
+	set(CRY_OPENXR_LOADER "" CACHE FILEPATH "Optional OpenXR loader DLL to deploy next to the engine plugin")
 endif()
 
 

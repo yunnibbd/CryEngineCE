@@ -2,9 +2,11 @@
 from functools import lru_cache
 import math
 import struct
+import tempfile
+from pathlib import Path
 import numpy as np
 from rig import BONES,DIGITS,TIP
-from rig_asset import load_asset,normalized,NAMES,FIELDS,prepare_collision_roles
+from rig_asset import load_asset,normalized,NAMES,FIELDS,prepare_collision_roles,DEST
 from manipulators import LIMBS,WORLD,transform
 
 I=np.identity(3)
@@ -684,11 +686,38 @@ def expressions(info,p,config):
     return morph
 
 
+@lru_cache(maxsize=64)
+def publish_native_skeleton(key):
+    """Publish the bind data required by CryAnimation's in-memory importer."""
+    info,_,_,_,_=rig_info(key)
+    bones=info['bones']
+    morphs=info['morphs']
+    data=bytearray(struct.pack('<4sII',b'VSN1',len(bones),len(morphs)))
+    def name(value):
+        encoded=value.encode('utf8')
+        if not 0<len(encoded)<=512 or b'\0' in encoded:
+            raise ValueError('Invalid runtime joint or morph name')
+        data.extend(struct.pack('<H',len(encoded)))
+        data.extend(encoded)
+    for bone in bones:
+        name(bone['name'])
+        data.extend(struct.pack('<i3f',bone['parent'],*bone['pivot']))
+    for morph in morphs:
+        name(morph['name'])
+    path=DEST/(key+'.vsn')
+    if not path.exists() or path.read_bytes()!=data:
+        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as output:
+            output.write(data)
+        Path(output.name).replace(path)
+    return path
+
+
 def packet(key,p,view,config=None,history=None,time_step=1./60):
     if not key:
         if history is not None:history.clear()
         return struct.pack('<32sIII',b'',0,0,0)
     info,_,_,_,ids=rig_info(key)
+    publish_native_skeleton(key)
     prepare_collision_roles(key)
     from joint_contacts import prepare_joint_contacts
     prepare_joint_contacts(key)

@@ -1,0 +1,447 @@
+{
+  "branch": "codex/character-runtime",
+  "baseline": "2ca08f6f",
+  "platform": "Windows x64 Profile, Radeon RX550/550 Series",
+  "qa_directory": "solutions_cmake/virtualstudio-runtime-qa",
+  "bin_directory": "bin/virtualstudio_runtime_qa",
+  "actors": {
+    "Joy": {
+      "native": {
+        "joints": 72,
+        "attachments": 17,
+        "morph_channels": 34,
+        "vertices": 64260,
+        "triangles": 111257,
+        "native_pose_error_mm": 0.0,
+        "native_pose_error_deg": 0.0,
+        "motion_pose_error_mm": 0.0,
+        "fps_sample_legacy": 80.07,
+        "fps_sample_native": 76.68
+      },
+      "ik": {
+        "endpoint_error_mm": [
+          0.4909270431614103,
+          0.3587854414395541,
+          0.10742390865059025,
+          0.15811520400015205
+        ],
+        "max_error_mm": 0.4909270431614103,
+        "pose_error_mm": 0.0,
+        "retarget_max_joint_motion_m": 0.6955992051361823
+      },
+      "contact_bridge": {
+        "requested": 6,
+        "completed": 6,
+        "surface_sequence": 6,
+        "mesh_request": 6,
+        "pose_error_mm": 0.0,
+        "pose_and_render_wait_seconds": 34.338
+      },
+      "optics": {
+        "materials": {
+          "materials": 15,
+          "enhanced": 10,
+          "maps": [
+            7,
+            4,
+            4,
+            0,
+            0
+          ],
+          "roles": {
+            "1": 5,
+            "0": 0,
+            "3": 2,
+            "2": 1,
+            "4": 2
+          }
+        },
+        "compute": {
+          "seconds": 1.734,
+          "device": 6,
+          "samples": 8,
+          "rgb_mean": 143.605368280607,
+          "rgb_std": 63.20556695684441
+        },
+        "cpu": {
+          "seconds": 1.109,
+          "device": 2,
+          "samples": 8,
+          "rgb_mean": 143.67589779449588,
+          "rgb_std": 63.13211183382109
+        },
+        "cpu_compute_mean_abs_rgb": 5.023413181304932
+      },
+      "openxr": {
+        "frame": 156,
+        "error": 0,
+        "eye_image_size": [
+          640,
+          480
+        ],
+        "left_rgb_std": 33.24,
+        "right_rgb_std": 33.172,
+        "left_right_rgb_mean_abs_difference": 16.344
+      }
+    },
+    "A01": {
+      "native": {
+        "joints": 53,
+        "attachments": 31,
+        "morph_channels": 34,
+        "vertices": 166905,
+        "triangles": 294042,
+        "native_pose_error_mm": 0.0,
+        "native_pose_error_deg": 0.0,
+        "motion_pose_error_mm": 0.0,
+        "fps_sample_legacy": 73.35,
+        "fps_sample_native": 51.61
+      },
+      "ik": {
+        "endpoint_error_mm": [
+          0.326664269657307,
+          0.28676851206931653,
+          0.13688133675276587,
+          0.17059844799040144
+        ],
+        "max_error_mm": 0.326664269657307,
+        "pose_error_mm": 0.0,
+        "retarget_max_joint_motion_m": 0.6259427788428654
+      },
+      "contact_bridge": {
+        "requested": 5,
+        "completed": 5,
+        "surface_sequence": 5,
+        "mesh_request": 5,
+        "pose_error_mm": 0.0,
+        "pose_and_render_wait_seconds": 117.456
+      },
+      "optics": {
+        "materials": {
+          "materials": 21,
+          "enhanced": 18,
+          "maps": [
+            13,
+            2,
+            2,
+            0,
+            0
+          ],
+          "roles": {
+            "1": 3,
+            "2": 1,
+            "0": 0,
+            "5": 11,
+            "4": 3
+          }
+        },
+        "compute": {
+          "seconds": 1.922,
+          "device": 6,
+          "samples": 8,
+          "rgb_mean": 128.02288692772635,
+          "rgb_std": 57.692391384047276
+        },
+        "cpu": {
+          "seconds": 1.125,
+          "device": 2,
+          "samples": 8,
+          "rgb_mean": 128.0699749228395,
+          "rgb_std": 57.63231296144459
+        },
+        "cpu_compute_mean_abs_rgb": 5.296557426452637
+      },
+      "openxr": {
+        "frame": 214,
+        "error": 0,
+        "eye_image_size": [
+          640,
+          480
+        ],
+        "left_rgb_std": 28.467,
+        "right_rgb_std": 28.038,
+        "left_right_rgb_mean_abs_difference": 13.841
+      }
+    },
+    "Studio": {
+      "native": {
+        "joints": 81,
+        "attachments": 23,
+        "morph_channels": 42,
+        "vertices": 114283,
+        "triangles": 208788,
+        "native_pose_error_mm": 0.0,
+        "native_pose_error_deg": 0.0,
+        "motion_pose_error_mm": 0.0,
+        "fps_sample_legacy": 69.05,
+        "fps_sample_native": 56.07
+      },
+      "ik": {
+        "endpoint_error_mm": [
+          0.09233471382449125,
+          0.08241724730390178,
+          0.04482269287109375,
+          0.051021575927734375
+        ],
+        "max_error_mm": 0.09233471382449125,
+        "pose_error_mm": 0.0,
+        "retarget_max_joint_motion_m": 0.6152899307918873
+      },
+      "contact_bridge": {
+        "requested": 5,
+        "completed": 5,
+        "surface_sequence": 5,
+        "mesh_request": 5,
+        "pose_error_mm": 0.0,
+        "pose_and_render_wait_seconds": 20.799
+      },
+      "optics": {
+        "materials": {
+          "materials": 18,
+          "enhanced": 12,
+          "maps": [
+            10,
+            3,
+            3,
+            0,
+            0
+          ],
+          "roles": {
+            "0": 0,
+            "1": 4,
+            "2": 1,
+            "4": 4,
+            "5": 3
+          }
+        },
+        "compute": {
+          "seconds": 1.516,
+          "device": 6,
+          "samples": 8,
+          "rgb_mean": 131.4138253922325,
+          "rgb_std": 59.78047916848289
+        },
+        "cpu": {
+          "seconds": 1.219,
+          "device": 2,
+          "samples": 8,
+          "rgb_mean": 131.41359632201647,
+          "rgb_std": 59.72376358371519
+        },
+        "cpu_compute_mean_abs_rgb": 5.5129523277282715
+      },
+      "openxr": {
+        "frame": 268,
+        "error": 0,
+        "eye_image_size": [
+          640,
+          480
+        ],
+        "left_rgb_std": 26.442,
+        "right_rgb_std": 26.861,
+        "left_right_rgb_mean_abs_difference": 11.893
+      }
+    }
+  },
+  "native_logs": [
+    "vs-desk-ce46c58d.log",
+    "vs-desk-e6038506.log",
+    "vs-desk-7ae84b2a.log"
+  ],
+  "fps_note": "Single idle renderer FPS samples with precision contact solver disabled. They are function checks, not controlled frame-rate benchmarks.",
+  "contact_note": "Existing solver retained; sequence equality validates transfer, no new collision-quality acceptance.",
+  "material_test": {
+    "size": [
+      384,
+      216
+    ],
+    "samples": 8,
+    "bounces": 5,
+    "exposure_ev": 0,
+    "engine_log": "vs-desk-691f6931.log",
+    "map_slots": [
+      "normal",
+      "roughness",
+      "specular",
+      "metalness",
+      "scattering"
+    ],
+    "legacy_compute_regression": {
+      "passed": true,
+      "fixed_rays": 93453,
+      "mean_abs_rgb_error": 4.883,
+      "log": "path-compute-test.log"
+    },
+    "hardware_ray_tracing": "DXR and Vulkan shaders and runtime libraries compiled; hardware run unavailable on this GPU."
+  },
+  "openxr": {
+    "sdk_tag": "release-1.1.49",
+    "sdk_tag_object": "7e6c87ace87746dc3de95ff68b6d091bc7b291e1",
+    "sdk_revision": "977f6675bc0057d5a54ed290cb5c71c699b1c0ab",
+    "installed_runtime_available": false,
+    "official_loader_fallback": {
+      "exit": 0,
+      "frames": 153,
+      "error": 0,
+      "log": "vs-desk-dd1f3306.log"
+    },
+    "mocked_runtime": {
+      "test_plugin": true,
+      "exit": 0,
+      "projection_frames": 336,
+      "balanced": true,
+      "sampled_distinct_eye_frames": 9,
+      "ipd_m": 0.064,
+      "hand_trackers": 2,
+      "hand_joint_samples": 2,
+      "assertions": [],
+      "log": "vs-desk-0568f210.log"
+    },
+    "reproduced_assertion": {
+      "file": "GraphicsPipeline/ShadowMask.cpp",
+      "line": 301,
+      "condition": "m_graphicsPipeline.m_nStencilMaskRef == STENCIL_VALUE_OUTDOORS + 1",
+      "cause": "Left eye advanced the shared stencil allocator prior to a second independent eye render.",
+      "fix": "Initialize the stencil allocator before the sequential right-eye render.",
+      "log": "vs-desk-c4e080c6.log",
+      "retest_passed": true
+    }
+  },
+  "gamesdk_raster": [
+    {
+      "backend": "DX11",
+      "exit": 0,
+      "elapsed_seconds": 39.641,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderD3D11.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryRenderD3D11.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "backend": "DX12",
+      "exit": 0,
+      "elapsed_seconds": 37.421,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderD3D12.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryRenderD3D12.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "backend": "VK",
+      "exit": 0,
+      "elapsed_seconds": 37.734,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderVulkan.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryRenderVulkan.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "primary_gamesdk": [
+    {
+      "name": "CryAnimation.dll",
+      "sha256": "CC458F16C95EFFAC03D23B27790CE3D905ABD22F59830BF5CFD0514FE52E9396",
+      "unchanged": true
+    },
+    {
+      "name": "GameLauncher.exe",
+      "sha256": "87D2CE464AD3642515D5FE2468628CEF90EC0AE8C085BCEBE34E7BB814216098",
+      "unchanged": true
+    },
+    {
+      "name": "CryGameSDK.dll",
+      "sha256": "3D7300D44F4C200597CEECCCFA1E86D1CBEAD79CE3A14322A8AF198E2DB60E66",
+      "unchanged": true
+    }
+  ],
+  "build": {
+    "CryAnimation": true,
+    "CrySystem": true,
+    "CryRenderD3D11": true,
+    "CryRenderD3D12": true,
+    "CryRenderVulkan": true,
+    "CryRenderPathTracing": true,
+    "CryOpenXR": true,
+    "VirtualStudio": true
+  }
+}

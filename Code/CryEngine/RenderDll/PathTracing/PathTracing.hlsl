@@ -1,11 +1,13 @@
 // DXR 1.1 and VK_KHR_ray_query share the same integrator and GpuScene.h layout.
 struct Vertex { float3 position, normal; float2 uv; };
+#include "CharacterMaterialTypes.hlsli"
 struct Material
 {
     float3 base; float roughness;
     float3 emission; float metal;
     float specular, opacity, cutoff; uint surface;
     uint offset, width, height, linearColour;
+    PT_CHARACTER_MATERIAL_FIELDS
 };
 struct Light { float3 centre, radiance; float radius, range; };
 
@@ -82,6 +84,8 @@ struct HitGuide
     float3 normal, albedo, position; float distance; uint surfaceTag;
     uint4 reservoir;
     uint material;
+    float roughness, metal;
+    float3 specularColor;
 #ifdef PT_COMPUTE_LIVE
     uint primaryVertex;
 #endif
@@ -171,6 +175,8 @@ float4 sampleMap(uint4 face, float2 uv, Material m)
     }
     return result;
 }
+
+#include "CharacterMaterial.hlsli"
 
 #ifdef PT_LIVE
 // Bilinear alpha at a candidate hit without fetching or decoding RGB.
@@ -360,6 +366,9 @@ float3 shade(float3 origin, float3 d, inout uint state
         n = dot(n,n) > 1.e-8 ? normalize(n) : g;
         if (dot(n,g) < 0) n = -n;
         if (dot(n,d) > -.005) n = g;
+        float3 specularColor=m.specular.xxx,strand=float3(0,0,1);
+        if (m.opticsEnabled)
+            characterMaterial(m,a.uv+uv.x*(b.uv-a.uv)+uv.y*(c.uv-a.uv),b.position-a.position,c.position-a.position,b.uv-a.uv,c.uv-a.uv,g,d,n,strand,specularColor);
         float3 p = origin + d * t;
 #ifdef PT_LIVE
         if (bounce == 1)
@@ -375,6 +384,9 @@ float3 shade(float3 origin, float3 d, inout uint state
         if (bounce == 0)
         {
             guide.material = f.w;
+            guide.roughness = m.roughness;
+            guide.metal = m.metal;
+            guide.specularColor = specularColor;
 #ifdef PT_COMPUTE_LIVE
             guide.primaryVertex = f.x;
 #endif
@@ -397,7 +409,7 @@ float3 shade(float3 origin, float3 d, inout uint state
         }
 #endif
         L += throughput * m.emission;
-        float3 f0 = lerp(m.specular.xxx, base, m.metal);
+        float3 f0 = lerp(specularColor, base, m.metal);
         float a2 = pow(max(.07, m.roughness), 4);
         float nv = max(.0001, -dot(n,d));
         uint trials = bounce == 0 ? view.lightCount : min(view.lightCount, 1u);
@@ -434,7 +446,7 @@ float3 shade(float3 origin, float3 d, inout uint state
             // Every point of the emitter disk lies below the surface in
             // this case. Preserve the two RNG advances even when no sample
             // can contribute. Allow a margin for normalized-vector precision.
-            if (dot(n,delta) < -abs(light.radius)*1.001-.0001*max(1.,sqrt(centreDistanceSquared))) continue;
+            if (!(m.opticsEnabled&&(m.surface==1||m.surface==4)) && dot(n,delta) < -abs(light.radius)*1.001-.0001*max(1.,sqrt(centreDistanceSquared))) continue;
             if (!bounce) diskUV = emitterSample(pixel,sampleIndex,lightIndex);
             float3 axis = normalize(delta);
             float3 tangent = normalize(cross(axis,abs(axis.z)<.99 ? float3(0,0,1) : float3(1,0,0)));
@@ -449,7 +461,7 @@ float3 shade(float3 origin, float3 d, inout uint state
             if (dist < .001) continue;
             float3 l = delta / dist;
             float nl = saturate(dot(n,l));
-            if (nl == 0) continue;
+            if (nl == 0 && !(m.opticsEnabled&&(m.surface==1||m.surface==4))) continue;
 #ifdef PT_LIVE
             if (blocked(p+g*.00013,l,dist-.00013,1u,state)) continue;
 #else
@@ -465,7 +477,8 @@ float3 shade(float3 origin, float3 d, inout uint state
             float3 diffuse = m.surface == 3 ? 0 : (1-F)*(1-m.metal)*base/3.14159265;
             float3 brdf = diffuse + F*D*V;
             float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
-            float3 contribution = min(throughput * brdf * nl * light.radiance * gain, bounce == 0 ? 3.5 : .76);
+            float3 response=m.opticsEnabled?characterDirect(n,-d,l,base,m,strand,specularColor):brdf*nl;
+            float3 contribution = min(throughput * response * light.radiance * gain, bounce == 0 ? 3.5 : .76);
 #ifdef PT_LIVE
             // Preserve the integrator's energy clamp independently of the
             // proposal distribution. W substitutes for the uniform inverse PDF.
@@ -481,9 +494,12 @@ float3 shade(float3 origin, float3 d, inout uint state
 #endif
         if (m.surface == 3)
         {
-            float3 transmitted = refract(d,n,front ? 1/1.376 : 1.376);
-            d = dot(transmitted,transmitted) > .01 ? transmitted : reflect(d,n);
-            throughput *= .975;
+            float ior=m.opticsEnabled?m.ior:1.376;
+            float3 transmitted = refract(d,n,front ? 1/ior : ior);
+            bool reflectRay=dot(transmitted,transmitted)<=.01;
+            if (m.opticsEnabled && !reflectRay) reflectRay=random(state)<characterFresnel(ior,-dot(d,n));
+            d=reflectRay?reflect(d,n):transmitted;
+            throughput*=m.opticsEnabled?(reflectRay?1.:.99):.975;
         }
         else
         {
@@ -517,6 +533,29 @@ float3 shade(float3 origin, float3 d, inout uint state
             }
             else
             {
+                if (m.opticsEnabled && m.surface==1 && random(state)<saturate(m.scattering*.5))
+                {
+                    float3 profileWeight;
+                    float choose=random(state),sample=random(state);
+                    float radius=characterDiffusion(m,choose,sample,profileWeight);
+                    float angle=6.2831853*random(state),span=max(.003,radius);
+                    float3 direction=normalize(cross(g,abs(g.z)<.99?float3(0,0,1):float3(1,0,0)));
+                    float3 probe=p+(direction*cos(angle)+cross(g,direction)*sin(angle))*radius+g*span;
+                    uint exitFace;float2 exitUV;float exitDistance;
+                    if (intersect(probe,-g,2*span,false,state,exitFace,exitUV,exitDistance) && faces[exitFace].w==f.w)
+                    {
+                        uint4 face=faces[exitFace];
+                        Vertex x=vertices[face.x],y=vertices[face.y],z=vertices[face.z];
+                        float3 exitNormal=characterUnit(cross(y.position-x.position,z.position-x.position),g);
+                        if (dot(exitNormal,g)>.25)
+                        {
+                            p=probe-g*exitDistance;g=exitNormal;
+                            n=characterUnit(x.normal*(1-exitUV.x-exitUV.y)+y.normal*exitUV.x+z.normal*exitUV.y,g);
+                            if (dot(n,g)<0) n=-n;
+                            throughput*=profileWeight;
+                        }
+                    }
+                }
                 d = hemisphere(n,state);
                 if (dot(d,g) < 0) d = reflect(d,g);
                 throughput *= base * ((1-m.metal)*(1-m.specular)/(1-chance));
@@ -543,7 +582,7 @@ float3 shade(float3 origin, float3 d, inout uint state
         if (guide.distance>0)
         {
             Material primary = materials[guide.material];
-            if (primary.surface==3 || (guide.glossy && primary.roughness<.3)) guide.pathValid = false;
+            if (primary.opticsEnabled || primary.surface==3 || (guide.glossy && primary.roughness<.3)) guide.pathValid = false;
         }
         guide.fresh = L;
         L = giTemporal(pixel,jitter,guide,cameraRay,L);

@@ -75,10 +75,10 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     bool bypass = sky || mixed || mat.surface==3;
     float z = sky ? skyZ : first.distance*dot(ray,view.forward);
     float3 normal = sky ? -ray : first.normal;
-    float rough = saturate(mat.roughness);
-    float3 f0 = lerp(mat.specular.xxx,first.albedo,mat.metal);
+    float rough = saturate(first.roughness);
+    float3 f0 = lerp(first.specularColor,first.albedo,first.metal);
     float3 dc, sc;
-    NRD_MaterialFactors(normal,-ray,first.albedo*(1.-mat.metal),f0,rough,dc,sc);
+    NRD_MaterialFactors(normal,-ray,first.albedo*(1.-first.metal),f0,rough,dc,sc);
     // The default demodulation floor can exceed the reflectance of very
     // dark texels. Retain a small positive floor for almost-black samples.
     if (!(view.flags & relaxFlag))

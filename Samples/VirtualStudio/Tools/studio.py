@@ -1450,6 +1450,8 @@ class Studio(Workshop,StageUI):
 
 
 if __name__=='__main__':
+    if '--openxr' in sys.argv:
+        os.environ['VS9_OPENXR']='1'
     (LIBRARY/'Screens').mkdir(parents=True,exist_ok=True)
     window=tk.Tk()
     testing='--test' in sys.argv

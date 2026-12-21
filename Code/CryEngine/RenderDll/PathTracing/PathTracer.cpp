@@ -405,7 +405,65 @@ struct World
         }
         return found;
     }
-    static V brdf(V n, V eye, V l, V base, const Material &m, V tangent)
+    struct SurfaceSample
+    {
+        Surface surface;
+        float roughness,specular,metal,scattering;
+        CharacterOptics optics;
+        V specularColor;
+    };
+
+    float channel(const Triangle& f,const CharacterMap& map,float u,float v) const
+    {
+        float a=1.f;
+        const V color=texture(f,map,u,v,true,&a);
+        const float values[]={color.x,color.y,color.z,a,dot(color,{.2126f,.7152f,.0722f})};
+        const float value=values[std::min(4u,map.channel&7u)];
+        return (map.channel&8u)?1.f-value:value;
+    }
+
+    SurfaceSample shading(const Triangle& f,const Material& source,float u,float v,V g,V incident,V& n,V& tangent) const
+    {
+        SurfaceSample m{source.surface,source.roughness,source.specular,source.metal,source.scattering,source.optics,splat(source.specular)};
+        if (!m.optics.enabled) return m;
+        const auto& a=scene.vertices[f.i[0]]; const auto& b=scene.vertices[f.i[1]]; const auto& c=scene.vertices[f.i[2]];
+        const V e1=b.position-a.position,e2=c.position-a.position;
+        const float du1=b.u-a.u,dv1=b.v-a.v,du2=c.u-a.u,dv2=c.v-a.v;
+        const float determinant=du1*dv2-dv1*du2;
+        V t=normal(cross(n,std::abs(n.z)<.99f?V{0,0,1}:V{1,0,0}),{1,0,0});
+        V bitangent=cross(n,t);
+        if (std::abs(determinant)>1.e-12f)
+        {
+            const V direction=(e1*dv2-e2*dv1)*(1.f/determinant),other=(e2*du1-e1*du2)*(1.f/determinant);
+            t=normal(direction-n*dot(n,direction),t);
+            bitangent=cross(n,t)*(dot(cross(n,t),other)<0?-1.f:1.f);
+        }
+        const auto& normalMap=source.Map(CharacterMapSlot::Normal);
+        if (normalMap.width)
+        {
+            const V color=texture(f,normalMap,u,v,true,nullptr);
+            V xy={(2*color.x-1)*m.optics.normalStrength,(2*color.y-1)*m.optics.normalStrength,0};
+            xy=xy*(1.f/std::sqrt(std::max(1.f,dot(xy,xy))));
+            V mapped=normal(t*xy.x+bitangent*xy.y+n*std::sqrt(sat(1-dot(xy,xy))),n);
+            if (dot(mapped,g)>.02f && dot(mapped,incident)<-.005f) n=mapped;
+        }
+        tangent=normal(bitangent-n*dot(n,bitangent),bitangent);
+        const auto& rough=source.Map(CharacterMapSlot::Roughness);
+        if (rough.width) m.roughness=std::clamp(channel(f,rough,u,v),.035f,.99f);
+        const auto& spec=source.Map(CharacterMapSlot::Specular);
+        if (spec.width)
+        {
+            m.specularColor=min3(splat(.98f),max3(splat(.002f),texture(f,spec,u,v,true,nullptr)));
+            m.specular=dot(m.specularColor,{.2126f,.7152f,.0722f});
+        }
+        const auto& metal=source.Map(CharacterMapSlot::Metalness);
+        if (metal.width) m.metal=sat(channel(f,metal,u,v));
+        const auto& scatter=source.Map(CharacterMapSlot::Scattering);
+        if (scatter.width) m.scattering*=sat(channel(f,scatter,u,v));
+        return m;
+    }
+
+    static V brdf(V n, V eye, V l, V base, const SurfaceSample &m, V tangent)
     {
         float nl = dot(n, l), nv = std::max(.001f, dot(n, eye));
         bool hair = m.surface == Surface::Hair, skin = m.surface == Surface::Skin;
@@ -413,7 +471,7 @@ struct World
             return {};
         V h = normal(eye + l, n);
         float nh = sat(dot(n, h)), vh = sat(dot(eye, h));
-        float rough = std::clamp(m.roughness, .06f, .97f);
+        float rough = m.optics.enabled?std::clamp(m.roughness,.035f,.99f):std::clamp(m.roughness, .06f, .97f);
         float alpha = rough * rough;
         auto ggx = [&](float a)
         {
@@ -428,10 +486,15 @@ struct World
         if (hair)
         {
             float th = dot(tangent, h);
-            reflectance =
-                sat(nl) * (.48f * std::exp(-95.f * th * th) + .22f * std::exp(-38.f * (th - .17f) * (th - .17f)));
+            if (m.optics.enabled)
+            {
+                const float width=std::max(.035f,rough*(1-.8f*sat(m.optics.anisotropy)));
+                const float shifted=(th-.16f)/(width*1.8f);
+                reflectance=sat(nl)*(.62f*std::exp(-.5f*th*th/(width*width))+.26f*std::exp(-.5f*shifted*shifted));
+            }
+            else reflectance=sat(nl)*(.48f*std::exp(-95.f*th*th)+.22f*std::exp(-38.f*(th-.17f)*(th-.17f)));
         }
-        V spec = mix(splat(m.specular), base, m.metal);
+        V spec = mix(m.specularColor, base, m.metal);
         V fresnel = mix(spec, splat(1), fifth(1 - vh));
         V diffuse = base * ((1.f - m.metal) / Pi);
         if (m.surface == Surface::Cornea)
@@ -440,14 +503,28 @@ struct World
         if (skin)
         {
             // Wavelength-dependent diffuse wrap for the short-range scattering lobe.
-            float w = sat(.43f * m.scattering);
-            irradiance =
-                mix(irradiance, V{sat((nl + .32f) / 1.32f), sat((nl + .14f) / 1.14f), sat((nl + .08f) / 1.08f)}, w);
+            if (m.optics.enabled)
+            {
+                const V distance=m.optics.scatteringDistance;
+                const V wrap=min3(splat(1),max3(splat(0),distance*200.f));
+                V diffuseWrap={sat((nl+wrap.x)/(1+wrap.x)),sat((nl+wrap.y)/(1+wrap.y)),sat((nl+wrap.z)/(1+wrap.z))};
+                V transmit={std::exp(-m.optics.thickness/std::max(.00005f,distance.x)),std::exp(-m.optics.thickness/std::max(.00005f,distance.y)),std::exp(-m.optics.thickness/std::max(.00005f,distance.z))};
+                irradiance=mix(irradiance,diffuseWrap,sat(m.scattering*.5f))+transmit*(sat(-nl)*sat(m.optics.transmission));
+            }
+            else irradiance=mix(irradiance,V{sat((nl+.32f)/1.32f),sat((nl+.14f)/1.14f),sat((nl+.08f)/1.08f)},sat(.43f*m.scattering));
         }
         if (hair)
-            irradiance = splat(.74f * sat(nl) + .25f * sat(-nl) + .06f);
+            irradiance = m.optics.enabled?splat(.74f*sat(nl))+V{std::sqrt(base.x),std::sqrt(base.y),std::sqrt(base.z)}*(sat(-nl)*sat(m.optics.transmission)):
+                splat(.74f*sat(nl)+.25f*sat(-nl)+.06f);
         if (m.surface == Surface::Textile)
-            reflectance += fifth(1 - vh) * .35f * sat(nl);
+        {
+            if (m.optics.enabled)
+            {
+                const float inverse=1/std::max(.05f,rough),sine=std::sqrt(sat(1-nh*nh)),nL=sat(nl);
+                reflectance+=sat(m.optics.sheen)*(2+inverse)*std::pow(sine,inverse)*nL/(2*Pi*std::max(1.f,4*(nL+nv-nL*nv)));
+            }
+            else reflectance+=fifth(1-vh)*.35f*sat(nl);
+        }
         return diffuse * irradiance * (splat(1) - fresnel) + fresnel * reflectance;
     }
 
@@ -463,7 +540,7 @@ struct World
                 break;
             }
             auto &f = scene.triangles[hit.id];
-            auto &m = scene.materials[f.material];
+            const auto &source = scene.materials[f.material];
             auto &a = scene.vertices[f.i[0]];
             auto &b = scene.vertices[f.i[1]];
             auto &c = scene.vertices[f.i[2]];
@@ -478,17 +555,18 @@ struct World
                 n = -n;
             if (dot(n, r.d) > -.005f)
                 n = geom;
+            V tangent = normal(v * (b.u - a.u) - u * (c.u - a.u), normal(u));
+            const auto m=shading(f,source,hit.u,hit.v,geom,r.d,n,tangent);
             if (!bounce)
             {
                 firstNormal = n;
                 depth = hit.distance;
             }
-            V tangent = normal(v * (b.u - a.u) - u * (c.u - a.u), normal(u));
-            V base = min3(m.albedo * hit.tex, splat(.98f));
+            V base = min3(source.albedo * hit.tex, splat(.98f));
             if (!bounce)
                 albedo = base;
-            V emission = m.emission;
-            const auto& glow = m.softwareEmittance;
+            V emission = source.emission;
+            const auto& glow = source.softwareEmittance;
             if (glow.width)
             {
                 float mask = 1.f;
@@ -532,10 +610,13 @@ struct World
             V next;
             if (m.surface == Surface::Cornea)
             {
-                float eta = front ? 1.f / 1.376f : 1.376f;
+                const float ior=m.optics.enabled?m.optics.ior:1.376f;
+                float eta = front ? 1.f / ior : ior;
                 float cosI = sat(-dot(n, r.d)), k = 1.f - eta * eta * (1 - cosI * cosI);
-                next = k > 0 ? r.d * eta + n * (eta * cosI - std::sqrt(k)) : r.d + n * (2 * cosI);
-                weight = weight * .975f;
+                const float f0=(ior-1)/(ior+1),fresnel=f0*f0+(1-f0*f0)*fifth(1-cosI);
+                const bool reflect=k<=0 || (m.optics.enabled&&random.next()<fresnel);
+                next = reflect?r.d+n*(2*cosI):r.d*eta+n*(eta*cosI-std::sqrt(std::max(0.f,k)));
+                weight = weight * (m.optics.enabled?(reflect?1.f:.99f):.975f);
             }
             else
             {
@@ -551,7 +632,7 @@ struct World
                     next = r.d + h * (2 * vh);
                     if (dot(geom, next) <= 0 || vh <= 0)
                         break;
-                    V colour = mix(splat(m.specular), base, m.metal);
+                    V colour = mix(m.specularColor, base, m.metal);
                     float nv = std::max(.0001f, -dot(r.d, n)), nl = std::max(.0001f, dot(n, next));
                     float g = 4 * nl * vh /
                               std::max(1.e-5f, dot(n, h) * (nv + std::sqrt(nv * nv * (1 - a2) + a2)) *
@@ -560,6 +641,30 @@ struct World
                 }
                 else
                 {
+                    if (m.optics.enabled && m.surface==Surface::Skin && random.next()<sat(m.scattering*.5f))
+                    {
+                        const V dist=min3(splat(.025f),max3(splat(.00005f),m.optics.scatteringDistance));
+                        const U band=std::min(2u,U(random.next()*3));
+                        const float radius=std::min(.025f,-std::log(std::max(1.e-6f,1-random.next()))*dist[band]);
+                        const float angle=2*Pi*random.next(),span=std::max(.003f,radius);
+                        const V t=normal(cross(geom,std::abs(geom.z)<.99f?V{0,0,1}:V{1,0,0}));
+                        const V probe=p+(t*std::cos(angle)+cross(geom,t)*std::sin(angle))*radius+geom*span;
+                        Hit exit; exit.distance=2*span;
+                        if (trace(Ray(probe,-geom),exit,random) && scene.triangles[exit.id].material==f.material)
+                        {
+                            const auto& face=scene.triangles[exit.id];
+                            const auto& x=scene.vertices[face.i[0]];const auto& y=scene.vertices[face.i[1]];const auto& z=scene.vertices[face.i[2]];
+                            V exitNormal=normal(cross(y.position-x.position,z.position-x.position));
+                            if (dot(exitNormal,geom)>.25f)
+                            {
+                                p=probe-geom*exit.distance;geom=exitNormal;
+                                n=normal(x.normal*(1-exit.u-exit.v)+y.normal*exit.u+z.normal*exit.v,geom);
+                                if (dot(n,geom)<0) n=-n;
+                                V density={std::exp(-radius/dist.x)/dist.x,std::exp(-radius/dist.y)/dist.y,std::exp(-radius/dist.z)/dist.z};
+                                weight=weight*density*(1.f/std::max(1.e-6f,dot(density,splat(1.f/3))));
+                            }
+                        }
+                    }
                     next = random.hemisphere(n);
                     if (dot(geom, next) < 0)
                         next = next - geom * (2 * dot(geom, next));
@@ -657,11 +762,20 @@ struct Renderer final : IPathTracer
                    map.rgba.size()==size_t(map.width)*map.height*4;
         };
         for (const auto &m : scene.materials)
+        {
             if (!validMap(m) || !validMap(m.softwareEmittance) || !valid(m.softwareEmittance.radiance) ||
                 (!m.softwareEmittance.enabled && m.softwareEmittance.width) || !valid(m.albedo) || !valid(m.emission) ||
                 !(m.opacity >= 0 && m.opacity <= 1) || !std::isfinite(m.roughness) || !std::isfinite(m.specular) ||
                 !std::isfinite(m.metal) || !std::isfinite(m.cutoff) || !std::isfinite(m.scattering))
                 return false;
+            if (m.optics.enabled && (!valid(m.optics.scatteringDistance) ||
+                !(m.optics.ior>=1.f&&m.optics.ior<=3.f) || !(m.optics.thickness>=0.f&&m.optics.thickness<=1.f) ||
+                !(m.optics.anisotropy>=0.f&&m.optics.anisotropy<=1.f) || !(m.optics.sheen>=0.f&&m.optics.sheen<=1.f) ||
+                !(m.optics.transmission>=0.f&&m.optics.transmission<=1.f) || !(m.optics.normalStrength>=0.f&&m.optics.normalStrength<=4.f) ||
+                !(m.optics.scatteringDistance.x>0&&m.optics.scatteringDistance.y>0&&m.optics.scatteringDistance.z>0))) return false;
+            for (const auto& map:m.characterMaps)
+                if (!validMap(map)||(map.channel&7)>4||map.channel>12) return false;
+        }
         {
             std::lock_guard<std::mutex> guard(mutex);
             stats = {};

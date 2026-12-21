@@ -143,9 +143,9 @@ struct Compute
         size_t texels = 0;
         for (const auto& m : scene.materials)
         {
-            materials.push_back({m.albedo,m.roughness,m.emission,m.metal,m.specular,m.opacity,m.cutoff,
-                                 U(m.surface),U(texels),m.width,m.height,U(m.linearColour)});
-            texels += m.rgba.size()/4;
+            GpuData::GpuMaterial packed{};
+            if (!GpuData::Packed::Describe(m,texels,packed,[](U,const auto&){})) throw E_INVALIDARG;
+            materials.push_back(packed);
             const auto& map = m.softwareEmittance;
             extra.push_back({m.scattering,U(texels),map.width,map.height});
             texels += map.rgba.size()/4;
@@ -183,6 +183,8 @@ struct Compute
         for (size_t i=0; i<materials.size(); ++i)
         {
             upload(materials[i].offset,scene.materials[i].rgba);
+            for (size_t j=0;j<scene.materials[i].characterMaps.size();++j)
+                upload(materials[i].characterMaps[j].offset,scene.materials[i].characterMaps[j].rgba);
             upload(extra[i].offset,scene.materials[i].softwareEmittance.rgba);
         }
         Check(dev->CreateShaderResourceView(atlas.Get(),nullptr,&inputs[5]));

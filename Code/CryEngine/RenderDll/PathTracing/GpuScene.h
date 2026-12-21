@@ -4,16 +4,22 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <algorithm>
 
 namespace CryPathTracing::GpuData
 {
 using U = uint32_t;
+struct MapDesc { U offset, width, height, channel; };
 struct GpuMaterial
 {
     Float3 base; float roughness;
     Float3 emission; float metal;
     float specular, opacity, cutoff; U surface;
     U offset, width, height, linearColour;
+    float scattering, ior, anisotropy, sheen;
+    Float3 scatteringDistance; float normalStrength;
+    float transmission, thickness; U opticsEnabled, padding;
+    MapDesc characterMaps[static_cast<size_t>(CharacterMapSlot::Count)];
 };
 struct Constants
 {
@@ -24,13 +30,46 @@ struct Constants
     Float3 sky; U bounces;
     U lightCount, seed; float gain; U firstRow;
 };
-static_assert(sizeof(GpuMaterial) == 64 && sizeof(Constants) == 96 && sizeof(AreaLight) == 32);
+static_assert(sizeof(GpuMaterial) == 192 && offsetof(GpuMaterial, characterMaps) == 112 && sizeof(Constants) == 96 && sizeof(AreaLight) == 32);
 static_assert(sizeof(Vertex) == 32 && sizeof(Triangle) == 16 && offsetof(Vertex, position) == 0);
 
 struct Packed
 {
     std::vector<U> indices, pixels;
     std::vector<GpuMaterial> materials;
+
+    template<class Copy>
+    static bool Describe(const Material& m, size_t& count, GpuMaterial& packed, Copy&& copy)
+    {
+        if (m.optics.enabled && (!(m.optics.ior>=1 && m.optics.ior<=3) ||
+            !(m.optics.anisotropy>=0 && m.optics.anisotropy<=1) || !(m.optics.sheen>=0 && m.optics.sheen<=1) ||
+            !(m.optics.normalStrength>=0 && m.optics.normalStrength<=4) || !(m.optics.transmission>=0 && m.optics.transmission<=1) ||
+            !(m.optics.thickness>=0 && m.optics.thickness<=1) || !(m.scattering>=0 && std::isfinite(m.scattering)) ||
+            !(m.optics.scatteringDistance.x>0 && m.optics.scatteringDistance.x<=1 && m.optics.scatteringDistance.y>0 &&
+              m.optics.scatteringDistance.y<=1 && m.optics.scatteringDistance.z>0 && m.optics.scatteringDistance.z<=1))) return false;
+        auto append = [&](const auto& map, U& offset) {
+            if ((!map.width)!=(!map.height) || map.width>16384 || map.height>16384 ||
+                map.rgba.size()!=size_t(map.width)*map.height*4 || count+map.rgba.size()/4>128u*1024*1024)
+                return false;
+            offset=U(count);
+            copy(offset,map.rgba);
+            count+=map.rgba.size()/4;
+            return true;
+        };
+        packed = {m.albedo,m.roughness,m.emission,m.metal,m.specular,m.opacity,m.cutoff,U(m.surface),
+                  0,m.width,m.height,U(m.linearColour),m.scattering,m.optics.ior,m.optics.anisotropy,m.optics.sheen,
+                  m.optics.scatteringDistance,m.optics.normalStrength,m.optics.transmission,m.optics.thickness,U(m.optics.enabled),0,{}};
+        if (!append(m,packed.offset)) return false;
+        for (size_t i=0;i<m.characterMaps.size();++i)
+        {
+            const auto& map=m.characterMaps[i];
+            if ((map.channel&7)>4 || map.channel>12) return false;
+            auto& desc=packed.characterMaps[i];
+            desc={0,map.width,map.height,map.channel};
+            if (!append(map,desc.offset)) return false;
+        }
+        return true;
+    }
 
     bool Pack(const Scene& scene)
     {
@@ -44,16 +83,16 @@ struct Packed
                 indices.push_back(index);
             }
         }
+        size_t count=pixels.size();
         for (const Material& m : scene.materials)
         {
-            if (pixels.size() + m.rgba.size()/4 > 128u*1024*1024) return false;
-            materials.push_back({m.albedo, m.roughness, m.emission, m.metal, m.specular, m.opacity, m.cutoff,
-                                 U(m.surface), U(pixels.size()), m.width, m.height, U(m.linearColour)});
-            if (!m.rgba.empty())
-            {
-                pixels.resize(pixels.size()+m.rgba.size()/4);
-                std::memcpy(pixels.data()+materials.back().offset, m.rgba.data(), m.rgba.size());
-            }
+            GpuMaterial packed{};
+            if (!Describe(m,count,packed,[&](U offset,const std::vector<uint8_t>& data){
+                if (data.empty()) return;
+                pixels.resize(size_t(offset)+data.size()/4);
+                std::memcpy(pixels.data()+offset,data.data(),data.size());
+            })) return false;
+            materials.push_back(packed);
         }
         return true;
     }

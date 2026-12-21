@@ -7,6 +7,8 @@
 #include <CrySystem/ICmdLine.h>
 #include <CrySystem/ICryPlugin.h>
 #include <CrySystem/IConsole.h>
+#include <CrySystem/VR/IHMDManager.h>
+#include <CrySystem/VR/IHMDDevice.h>
 #include <Cry3DEngine/I3DEngine.h>
 #include <Cry3DEngine/ITimeOfDay.h>
 #include <CryEntitySystem/IEntitySystem.h>
@@ -15,6 +17,7 @@
 #include <CryAnimation/IAnimationPoseModifier.h>
 #include <CrySystem/ITimer.h>
 #include <CryAnimation/IVertexAnimation.h>
+#include <CryAnimation/IRuntimeCharacter.h>
 #include <CryInput/IInput.h>
 #include <CryRenderer/IRenderer.h>
 #include <CryRenderer/IRenderAuxGeom.h>
@@ -24,6 +27,8 @@
 #include <Cry3DEngine/IIndexedMesh.h>
 #include <CryRenderer/IRenderMesh.h>
 #include <memory>
+#include <deque>
+#include <mutex>
 #include <CryCore/Platform/platform_impl.inl>
 #include <CrySystem/File/ICryPak.h>
 #include "DetailPacket.h"
@@ -210,6 +215,7 @@ public:
 			Matrix34 tm(q);
 			tm.SetTranslation(m_center + Vec3(p.x, p.y, p.z) + q * Vec3(0, -clamp_tpl(p.distance, .35f, 24.f), 0));
 			camera.SetMatrix(tm);
+			ApplyHeadset(camera);
 			gEnv->pSystem->SetViewCamera(camera);
 			return;
 		}
@@ -220,7 +226,28 @@ public:
 		const float distance = 3.32f + .89f * fabsf(sinf(DEG2RAD(45.f * m_view)));
 		tm.SetTranslation(pivot + orbit * Vec3(0, m_close ? -.78f : (m_far ? -29.f : -distance), 0));
 		camera.SetMatrix(tm);
+		ApplyHeadset(camera);
 		gEnv->pSystem->SetViewCamera(camera);
+	}
+
+	void ApplyHeadset(CCamera& camera)
+	{
+		auto* manager=gEnv->pSystem->GetHmdManager();
+		auto* device=manager?manager->GetHmdDevice():nullptr;
+		if(!device||device->GetClass()!=eHmdClass_OpenXR)return;
+		auto* enabled=gEnv->pConsole->GetCVar("sys_vr_support");
+		if(!enabled||!enabled->GetIVal())return;
+		const uint64 frame=gEnv->pRenderer->GetFrameID();
+		device->UpdateTrackingState(eVRComponent_All,frame);
+		const auto& state=device->GetLocalTrackingState();
+		const Quat orientation=Quat(camera.GetMatrix());const Vec3 position=camera.GetPosition();
+		device->EnableLateCameraInjectionForCurrentFrame(frame,std::make_pair(orientation,position));
+		if(state.CheckStatusFlags(eHmdStatus_OrientationTracked))
+		{
+			Matrix34 matrix(orientation*state.pose.orientation);
+			matrix.SetTranslation(position+orientation*state.pose.position);
+			camera.SetMatrix(matrix);
+		}
 	}
 
 	bool OnInputEvent(const SInputEvent& ev) override

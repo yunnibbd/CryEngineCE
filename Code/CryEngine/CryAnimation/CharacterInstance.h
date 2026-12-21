@@ -115,6 +115,8 @@ public:
 	void                                   ClearProcessingContext() { m_processingContext = -1; };
 
 	void WaitForSkinningJob() const;
+	void SetRuntimePose(const QuatT* absolute, uint32 count);
+	void ApplyRuntimePose(Skeleton::CPoseData& pose) const;
 
 	void RuntimeInit(CDefaultSkeleton * pExtDefaultSkeleton);
 
@@ -218,6 +220,9 @@ public:
 	CSkeletonAnim m_SkeletonAnim;
 
 	CSkeletonPose m_SkeletonPose;
+	// Populated only by an external runtime pose provider. The main thread
+	// changes this buffer after the animation and skinning jobs have completed.
+	std::vector<QuatT> m_runtimePose;
 
 	QuatTS m_location;
 	Vec3 m_Viewdir;

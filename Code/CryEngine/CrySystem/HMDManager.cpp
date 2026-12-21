@@ -97,6 +97,7 @@ void CHmdManager::SetupAction(EHmdSetupAction cmd)
 						const char* vrPluginPriorities[] = {
 							"Plugin_OculusVR",
 							"Plugin_OpenVR",
+							"Plugin_OpenXR",
 							"Plugin_EmulatorVR"
 						};
 

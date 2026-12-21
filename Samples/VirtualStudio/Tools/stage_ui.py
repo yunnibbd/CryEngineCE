@@ -186,6 +186,18 @@ class StageUI(PortraitUI):
         pick(b,choices,self.brush.region,lambda k:setattr(self.brush,'region',k))
         self.info(b,'在人物上左右拖动，鼻梁、眉高和下巴用上下拖动。按住 Shift 微调。双击参数名复位。')
         self.row(b,[('全身',self.single),('面部',self.face),('记录外观',lambda:self.stage_key('look'))])
+        b=self.section('引擎人物运行时')
+        self.row(b,[('原生骨骼与蒙皮',lambda:self.change(a,nativeRuntime=1-self.actor['nativeRuntime']),bool(self.actor['nativeRuntime'])),
+                    ('引擎手脚 IK',lambda:self.change(a,engineIK=1-self.actor['engineIK']),bool(self.actor['engineIK']))])
+        drivers={'':'独立动作'}
+        drivers.update({n:fmt(self.doc,n) for n in people(self.s) if n!=a and self.doc.nodes[n].get('skeleton') and not self.doc.nodes[n].get('retargetFrom')})
+        select=pick(b,drivers,self.doc.nodes[a].get('retargetFrom',''))
+        def retarget():
+            if not self.editable(a):return
+            self.doc.set_retarget(a,select())
+            self.send(True)
+        self.row(b,[('应用动作来源',retarget)])
+        b=self.section('人物形态')
         self.controls(b,a,[('width','腰围',-1,1),('build','体型',0,.8),('face','脸型',0,1),('smile','微笑',0,1),('blink','眨眼',0,1)])
         native={i:v['name'] for i,v in enumerate(info['morphs']) if v['name'] in info['native']}
         if native:

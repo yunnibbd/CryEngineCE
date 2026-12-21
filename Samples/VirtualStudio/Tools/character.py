@@ -29,7 +29,7 @@ DEFAULTS = {k:0 for k in SHAPES + EXTRAS}
 DEFAULTS.update(dict.fromkeys(DYES,1.))
 DEFAULTS.update(PHYSICS)
 DEFAULTS.update(RIG)
-DEFAULTS.update(kit=0,form=0,bodyIK=0)
+DEFAULTS.update(kit=0,form=0,bodyIK=0,nativeRuntime=1,engineIK=0)
 STYLE += ['kit','form']
 TOPS = ('青色上衣','针织衫','条纹衫','牛仔背心','正装衬衫','西装','马甲')
 PANTS = ('牛仔裤','休闲裤','针织裤','西裤')

@@ -3,6 +3,7 @@
 // No engine object is accessed by the sampling threads.
 #pragma once
 #include <cstdint>
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -44,6 +45,24 @@ struct SoftwareEmittance
     uint32_t width = 0, height = 0;
     std::vector<uint8_t> rgba;
 };
+enum class CharacterMapSlot : uint32_t { Normal, Roughness, Specular, Metalness, Scattering, Count };
+struct CharacterMap
+{
+    uint32_t width = 0, height = 0;
+    // Linear RGBA. Scalar maps select R/G/B/A (0..3) or luminance (4).
+    // Bit 3 inverts a scalar channel, for authored smoothness maps.
+    uint32_t channel = 0;
+    std::vector<uint8_t> rgba;
+};
+struct CharacterOptics
+{
+    bool enabled = false;
+    // RGB diffusion distances, in metres. The skin integrator samples a
+    // normalized spatial profile on the same surface.
+    Float3 scatteringDistance = {.0018f, .0008f, .00035f};
+    float ior = 1.376f, anisotropy = .7f, sheen = .35f, normalStrength = 1.f;
+    float transmission = .2f, thickness = .002f;
+};
 struct Material
 {
     Surface surface = Surface::Opaque;
@@ -53,6 +72,10 @@ struct Material
     uint32_t width = 0, height = 0;
     std::vector<uint8_t> rgba; // sRGB colour, linear opacity, top-down, tiled
     SoftwareEmittance softwareEmittance;
+    CharacterOptics optics;
+    std::array<CharacterMap, static_cast<size_t>(CharacterMapSlot::Count)> characterMaps;
+    CharacterMap& Map(CharacterMapSlot slot) { return characterMaps[static_cast<size_t>(slot)]; }
+    const CharacterMap& Map(CharacterMapSlot slot) const { return characterMaps[static_cast<size_t>(slot)]; }
 };
 struct AreaLight
 {

@@ -14,7 +14,8 @@ enum EHmdClass
 	eHmdClass_Oculus,
 	eHmdClass_OpenVR,
 	eHmdClass_Osvr,
-	eHmdClass_Emulator
+	eHmdClass_Emulator,
+	eHmdClass_OpenXR
 };
 
 enum EHmdStatus

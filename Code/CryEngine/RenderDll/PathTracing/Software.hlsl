@@ -3,12 +3,14 @@
 struct Node { float3 lo; uint link; float3 hi; uint tag; };
 struct Primitive { float3 p, e1, e2; uint face; };
 struct Vertex { float3 p, normal; float2 uv; };
+#include "CharacterMaterialTypes.hlsli"
 struct Material
 {
     float3 albedo; float roughness;
     float3 emission; float metal;
     float specular, opacity, cutoff; uint surface;
     uint offset, width, height, linearColour;
+    PT_CHARACTER_MATERIAL_FIELDS
 };
 struct Light { float3 centre, radiance; float radius, range; };
 cbuffer Params : register(b0)
@@ -77,6 +79,8 @@ float4 textureAt(uint4 f, float2 uv, Material m)
     }
     return total;
 }
+
+#include "CharacterMaterial.hlsli"
 
 // Stride by lane to keep independently traversed stacks in group memory.
 groupshared uint stack[54][64];
@@ -200,6 +204,9 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
         if (dot(n,g)<0) n=-n;
         if (dot(n,d)>-.005) n=g;
         float3 tangent=unit(v*(b.uv.x-a.uv.x)-u*(c.uv.x-a.uv.x),unit(u,float3(0,0,1)));
+        float3 specularColor=m.specular.xxx;
+        if (m.opticsEnabled)
+            characterMaterial(m,a.uv+hit.uv.x*(b.uv-a.uv)+hit.uv.y*(c.uv-a.uv),u,v,b.uv-a.uv,c.uv-a.uv,g,d,n,tangent,specularColor);
         float3 base=min(.98,m.albedo*hit.tex);
         if (!bounce) { first=float4(n,hit.distance); baseGuide=base; }
         Extra extra=extras[f.w];
@@ -234,7 +241,7 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
             float ds=dot(delta,delta), dist=sqrt(ds);
             if (dist<.001) continue;
             float3 l=delta/dist;
-            float3 value=brdf(n,-d,l,base,m,tangent,extra.scattering);
+            float3 value=m.opticsEnabled?characterDirect(n,-d,l,base,m,tangent,specularColor):brdf(n,-d,l,base,m,tangent,extra.scattering);
             if (max(value.x,max(value.y,value.z))<.00001) continue;
             Hit blocker;
             if (!intersect(p+g*(2*eps),l,dist-2*eps,true,lane,rng,blocker))
@@ -243,10 +250,13 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
         }
         if (m.surface==3)
         {
-            float eta=front ? 1/1.376 : 1.376;
+            float ior=m.opticsEnabled?m.ior:1.376;
+            float eta=front ? 1/ior : ior;
             float cosI=saturate(-dot(d,n)), k=1-eta*eta*(1-cosI*cosI);
-            d=k>0 ? d*eta+n*(eta*cosI-sqrt(max(0.,k))) : d+n*(2*cosI);
-            weight*=.975;
+            bool reflectRay=k<=0;
+            if (m.opticsEnabled && !reflectRay) reflectRay=random(rng)<characterFresnel(ior,cosI);
+            d=reflectRay?d+n*(2*cosI):d*eta+n*(eta*cosI-sqrt(max(0.,k)));
+            weight*=m.opticsEnabled?(reflectRay?1.:.99):.975;
         }
         else
         {
@@ -261,10 +271,33 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
                 if (dot(g,d)<=0 || vh<=0) break;
                 float nl=max(.0001,dot(n,d));
                 float vis=4*nl*vh/max(1.e-5,dot(n,h)*(nv+sqrt(nv*nv*(1-a2)+a2))*(nl+sqrt(nl*nl*(1-a2)+a2)));
-                weight*=lerp(lerp(m.specular.xxx,base,m.metal),1.,fifth(1-saturate(vh)))*(vis/chance);
+                weight*=lerp(lerp(specularColor,base,m.metal),1.,fifth(1-saturate(vh)))*(vis/chance);
             }
             else
             {
+                if (m.opticsEnabled && m.surface==1 && random(rng)<saturate(m.scattering*.5))
+                {
+                    float3 profileWeight;
+                    float choose=random(rng),sample=random(rng);
+                    float radius=characterDiffusion(m,choose,sample,profileWeight);
+                    float angle=2*pi*random(rng),span=max(.003,radius);
+                    float3 t=normalize(cross(g,abs(g.z)<.99?float3(0,0,1):float3(1,0,0)));
+                    float3 probe=p+(t*cos(angle)+cross(g,t)*sin(angle))*radius+g*span;
+                    Hit exitHit;
+                    if (intersect(probe,-g,2*span,false,lane,rng,exitHit) && faces[exitHit.face].w==f.w)
+                    {
+                        uint4 face=faces[exitHit.face];
+                        Vertex x=vertices[face.x],y=vertices[face.y],z=vertices[face.z];
+                        float3 exitNormal=unit(cross(y.p-x.p,z.p-x.p),g);
+                        if (dot(exitNormal,g)>.25)
+                        {
+                            p=probe-g*exitHit.distance;g=exitNormal;
+                            n=unit(x.normal*(1-exitHit.uv.x-exitHit.uv.y)+y.normal*exitHit.uv.x+z.normal*exitHit.uv.y,g);
+                            if (dot(n,g)<0) n=-n;
+                            weight*=profileWeight;
+                        }
+                    }
+                }
                 d=hemisphere(n,rng);
                 if (dot(g,d)<0) d-=g*(2*dot(g,d));
                 weight*=base*((1-m.metal)*(1-m.specular)/(1-chance));

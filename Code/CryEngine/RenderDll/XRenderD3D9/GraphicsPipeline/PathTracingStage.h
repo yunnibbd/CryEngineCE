@@ -60,7 +60,7 @@ private:
     Matrix34 m_camera = Matrix34(IDENTITY);
     float m_fov = 0.f;
     uint32 m_width = 0, m_height = 0, m_samples = 0, m_bounces = 0;
-    int m_mode = 0, m_refresh = 0, m_exposure = 0;
+    int m_mode = 0, m_refresh = 0, m_exposure = 0, m_characterMaterials = 0;
     uint32 m_level = 0, m_stationary = 0;
     std::array<float, 9> m_stillControls{};
     CryPathTracing::PreviewStatus m_status;
