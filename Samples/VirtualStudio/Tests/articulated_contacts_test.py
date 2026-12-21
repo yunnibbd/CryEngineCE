@@ -74,7 +74,7 @@ def pose_from_landmarks(name, hip, chest, head, shoulder, foot):
     return p
 
 
-def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150,initial_capture=False,selected=('Joy','A01','Studio')):
+def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150,initial_capture=False,selected=('Joy','A01','Studio'),adaptive_preview=False):
     doc, cast, _ = scene9('on')
     state = doc.state
     labels=('Joy','A01','Studio')
@@ -83,7 +83,8 @@ def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150,initia
     cast=[actor for actor,label in zip(cast,labels) if label in selected]
     labels=[label for label in labels if label in selected]
     for actor in cast:
-        state[actor]['adaptive']=0
+        state[actor]['adaptive']=int(adaptive_preview)
+    capture_input |= adaptive_preview
     folder.mkdir(parents=True, exist_ok=True)
     if not baseline:
         # Local targets inside the chest need a feasible wrist and elbow
@@ -117,7 +118,7 @@ def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150,initia
                 if self.counter==0:self.image=1
                 return super().send(*args,**kwargs)
         runtime_type=InitialSnapshot
-    rt = runtime_type(state, test=True, fixed=True, skin_capture=True,contact_capture=capture_input)
+    rt = runtime_type(state, test=True, fixed=not adaptive_preview, skin_capture=True,contact_capture=capture_input)
     print('launcher', rt.proc.pid, rt.log, flush=True)
     rows = []
     try:
@@ -127,6 +128,7 @@ def run(folder,baseline=False,capture_input=False,poses=POSES,timeout=150,initia
                 state[actor].update(pose_for(doc.nodes[actor]['skeleton'], name))
             start = time.perf_counter()
             if not initial_capture:
+                if adaptive_preview:rt.reset+=1
                 rt.image += 1
                 rt.send(state)
             rt.wait(1, True, timeout=timeout)
@@ -344,6 +346,7 @@ if __name__ == '__main__':
     parser.add_argument('--continuous-native-joints',action='store_true',help='Capture native-corrected joint poses for independent cloth replay.')
     parser.add_argument('--continuous-live-cloth',action='store_true',help='Run the actual native surface and cloth correction during the motion capture.')
     parser.add_argument('--initial-capture',action='store_true',help='Capture a single requested pose during launcher initialisation.')
+    parser.add_argument('--adaptive-poses',action='store_true',help='Capture the static pose suite through the actual adaptive preview and reset its continuous history between poses.')
     parser.add_argument('--actors',nargs='+',choices=('Joy','A01','Studio'),default=('Joy','A01','Studio'))
     parser.add_argument('--baseline',action='store_true',help='Use the prior plugin without the new joint feedback.')
     parser.add_argument('--capture-input',action='store_true',help='Capture the same articulated mesh immediately before fabric contact.')
@@ -354,4 +357,4 @@ if __name__ == '__main__':
     elif args.preview:preview(args.out)
     elif args.continuous_cloth:
         continuous_cloth_motion(args.out,args.continuous_cloth,args.continuous_hold,args.continuous_preview,args.continuous_native_joints,args.actors,args.continuous_live_cloth)
-    else:run(args.out,args.baseline,args.capture_input,args.poses,args.timeout,args.initial_capture,args.actors)
+    else:run(args.out,args.baseline,args.capture_input,args.poses,args.timeout,args.initial_capture,args.actors,args.adaptive_poses)

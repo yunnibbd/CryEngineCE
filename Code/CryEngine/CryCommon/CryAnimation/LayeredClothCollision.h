@@ -62,6 +62,22 @@ struct ClothProposalStats
 	ClothContactAudit audit;
 };
 
+struct AdaptiveClothProposalSettings
+{
+	float maxStretch = 1.10f;
+	float quantileStretch = 1.03f;
+	uint32 passes = 10;
+};
+
+struct AdaptiveClothProposalStats
+{
+	uint32 requestedParticles = 0, retainedParticles = 0, clippedParticles = 0;
+	uint32 supportParticles = 0;
+	uint32 passes = 0, blockedContacts = 0, blockedStrain = 0;
+	float requestedMotion = 0.f, retainedMotion = 0.f;
+	bool verified = false, restoredInput = false;
+};
+
 // Length constraints refer to the skinned frame, not to a previously
 // stretched correction. Existing strain violations may be reduced without
 // allowing new over-stretched edges or an increase in either 99th-percentile
@@ -206,6 +222,7 @@ class LayeredClothCollision
 	std::vector<Edge> m_edges;
 	std::vector<std::vector<uint32>> m_members, m_neighbors, m_facesByParticle, m_edgesByParticle;
 	std::vector<std::vector<uint32>> m_faceNeighbors;
+	std::map<uint32, std::vector<uint32>> m_adaptiveEdgesByGroup;
 	std::vector<uint32> m_skin;
 	std::map<Pair, double> m_sourceContacts;
 	bool m_sourceContactsReady = false;
@@ -876,6 +893,7 @@ public:
 		m_surface.Clear(); m_body.Clear();
 		m_groups.clear(); m_edges.clear(); m_skin.clear();
 		m_faceNeighbors.clear();
+		m_adaptiveEdgesByGroup.clear();
 		m_seams = seams;
 		if (m_seams.empty()) { m_seams.resize(vertexCount); std::iota(m_seams.begin(), m_seams.end(), 0u); }
 		m_particles = linked.empty() ? m_seams : linked;
@@ -1098,6 +1116,348 @@ public:
 		for (uint32 i = 0; i < used.size(); ++i)
 			if (used[i]) for (uint32 v : m_members[i]) proposed[v] = baseline[v];
 		stats.audit = Classify(proposed, baselinePairs, previous, &baselineCrossings);
+		return stats;
+	}
+
+	// Certify the entire adaptive render displacement against the original
+	// skinned frame. For this entry point all independently deforming surfaces
+	// (including the skin, if it is corrected) have positive material IDs.
+	// The regular layered solver can continue to use a pinned group-zero skin.
+	template<class Batches = SerialBatches>
+	AdaptiveClothProposalStats ConstrainAdaptiveProposal(Points& proposed, const Points& input,
+		const AdaptiveClothProposalSettings& settings = {}, const Points* previous = nullptr, Batches batches = {})
+	{
+		AdaptiveClothProposalStats stats;
+		if (!m_ready || proposed.size() != m_bind.size() || input.size() != proposed.size() ||
+		    (previous && previous->size() != input.size()) || !std::isfinite(settings.maxStretch) ||
+		    !std::isfinite(settings.quantileStretch) || settings.quantileStretch <= 1.f ||
+		    settings.maxStretch < settings.quantileStretch) return stats;
+		for (size_t i = 0; i < input.size(); ++i)
+			if (!input[i].IsValid() || !proposed[i].IsValid() || (previous && !(*previous)[i].IsValid())) return stats;
+
+		const auto& faces = m_surface.Faces();
+		if (m_adaptiveEdgesByGroup.empty())
+		{
+			for (uint32 f = 0; f < faces.size(); ++f)
+			{
+				if (!m_groups[f]) continue;
+				auto& indices = m_adaptiveEdgesByGroup[m_groups[f]];
+				for (unsigned k = 0; k < 3; ++k)
+				{
+					const uint32 a = faces[f][k], b = faces[f][(k + 1) % 3];
+					const Edge edge{ std::min(a, b), std::max(a, b) };
+					const auto found = std::lower_bound(m_edges.begin(), m_edges.end(), edge);
+					if (found != m_edges.end() && *found == edge) indices.push_back(uint32(found - m_edges.begin()));
+				}
+			}
+			for (auto& group : m_adaptiveEdgesByGroup) Unique(group.second);
+		}
+
+		// A particle includes UV copies and, when supplied, linked backing
+		// material. Share a displacement so projection cannot split a seam.
+		Points delta(input.size(), Vec3(ZERO));
+		std::vector<uint8> used(input.size(), 0), pinned(input.size(), 0), locked(input.size(), 1), rejects(input.size(), 0);
+		for (const auto& f : faces) for (uint32 v : f) used[m_particles[v]] = 1;
+		for (uint32 v : m_skin) pinned[m_particles[v]] = 1;
+		std::vector<float> movementLimit(input.size(), 0.f), requestedLength(input.size(), 0.f);
+		for (uint32 p = 0; p < input.size(); ++p)
+		{
+			if (!used[p] || pinned[p]) continue;
+			for (uint32 v : m_members[p]) delta[p] += proposed[v] - input[v];
+			delta[p] /= float(m_members[p].size());
+			const float length = delta[p].GetLength();
+			if (length <= 1.e-7f) { delta[p] = ZERO; continue; }
+			locked[p] = 0;
+			requestedLength[p] = length;
+			movementLimit[p] = length * 1.25f;
+			stats.requestedMotion += length * float(m_members[p].size());
+			++stats.requestedParticles;
+		}
+
+		// Provide strain projection with a connected material support region.
+		// A correction that ends at an arbitrary vertex boundary otherwise
+		// creates a short, severely stretched edge. The available displacement
+		// decays with geodesic distance, and does not cross a material gap.
+		using Support = std::pair<float, uint32>;
+		std::priority_queue<Support> support;
+		for (uint32 p = 0; p < input.size(); ++p)
+			if (movementLimit[p] > 0.f) support.emplace(movementLimit[p], p);
+		while (!support.empty())
+		{
+			const auto next = support.top(); support.pop();
+			const uint32 p = next.second;
+			if (next.first < movementLimit[p]) continue;
+			for (uint32 n : m_neighbors[p])
+			{
+				if (pinned[n]) continue;
+				const float distance = (input[m_members[n].front()] - input[m_members[p].front()]).GetLength();
+				const float allowance = next.first - std::max(.35f, settings.maxStretch - 1.f) * distance;
+				if (allowance <= std::max(.0001f, movementLimit[n] + 1.e-6f)) continue;
+				movementLimit[n] = allowance;
+				locked[n] = 0;
+				support.emplace(allowance, n);
+			}
+		}
+
+		struct EdgeBound { float length, lo, hi, desiredStrain; };
+		std::vector<EdgeBound> bounds(m_edges.size());
+		for (size_t i = 0; i < m_edges.size(); ++i)
+		{
+			const auto& e = m_edges[i];
+			const Vec3 original = input[e[1]] - input[e[0]];
+			const float length = original.GetLength();
+			const float desired = (original + delta[m_particles[e[1]]] - delta[m_particles[e[0]]]).GetLength();
+			const float ratio = length >= .00025f ? desired / length : 1.f;
+			bounds[i] = { length, 0.f, std::max(length, .00025f), std::max(ratio, 1.f / std::max(ratio, 1.e-8f)) };
+		}
+		// Reserve the material hard strain allowance for at most the upper
+		// one percent of actual edges in each layer. Shared material edges
+		// obey the more restrictive of their layers' limits.
+		std::vector<uint8> relaxed(m_edges.size(), 1);
+		for (const auto& group : m_adaptiveEdgesByGroup)
+		{
+			std::vector<uint32> ranked;
+			for (uint32 e : group.second) if (bounds[e].length >= .00025f) ranked.push_back(e);
+			if (ranked.empty()) continue;
+			const size_t count = ranked.size();
+			const size_t allowance = (count - 1) / 100;
+			if (allowance)
+				std::nth_element(ranked.begin(), ranked.begin() + allowance, ranked.end(), [&](uint32 a, uint32 b)
+				{
+					return bounds[a].desiredStrain == bounds[b].desiredStrain ? a < b : bounds[a].desiredStrain > bounds[b].desiredStrain;
+				});
+			for (size_t i = allowance; i < count; ++i) relaxed[ranked[i]] = 0;
+		}
+		for (size_t i = 0; i < bounds.size(); ++i)
+		{
+			auto& bound = bounds[i];
+			if (bound.length < .00025f) continue;
+			const float limit = std::max(1.f, (relaxed[i] ? settings.maxStretch : settings.quantileStretch) - .0002f);
+			bound.lo = bound.length / limit;
+			bound.hi = bound.length * limit;
+		}
+
+		const auto edgeVector = [&](size_t i)
+		{
+			const auto& e = m_edges[i];
+			return input[e[1]] - input[e[0]] + delta[m_particles[e[1]]] - delta[m_particles[e[0]]];
+		};
+		const auto projectStrain = [&]()
+		{
+			// A few Gauss-Seidel strain projections smooth the boundary of a
+			// rejected region. Frozen particles are the current frame's skinning
+			// positions, and can no longer be moved by their neighbours.
+			for (unsigned sweep = 0; sweep < 6; ++sweep)
+			{
+				bool changed = false;
+				for (size_t i = 0; i < m_edges.size(); ++i)
+				{
+					const auto& e = m_edges[i];
+					const uint32 a = m_particles[e[0]], b = m_particles[e[1]];
+					const unsigned mobility = unsigned(!locked[a]) + unsigned(!locked[b]);
+					if (!mobility || a == b) continue;
+					const Vec3 edge = edgeVector(i);
+					const float length = edge.GetLength();
+					const auto& limit = bounds[i];
+					const float target = clamp_tpl(length, limit.lo, limit.hi);
+					if (fabsf(length - target) <= 1.e-8f) continue;
+					const Vec3 direction = edge.GetNormalizedSafe((input[e[1]] - input[e[0]]).GetNormalizedSafe(Vec3(1, 0, 0)));
+					const Vec3 correction = direction * ((length - target) / float(mobility));
+					if (!locked[a]) { delta[a] += correction; delta[a].ClampLength(movementLimit[a]); }
+					if (!locked[b]) { delta[b] -= correction; delta[b].ClampLength(movementLimit[b]); }
+					changed = true;
+				}
+				if (!changed) break;
+			}
+		};
+
+		std::vector<uint8> blocked(input.size(), 0), activeFace(faces.size(), 0);
+		std::vector<uint32> activeFaces;
+		const auto blockFace = [&](uint32 f)
+		{
+			for (uint32 v : faces[f]) if (!locked[m_particles[v]]) blocked[m_particles[v]] = 1;
+		};
+		const auto materialPair = [&](uint32 a, uint32 b)
+		{
+			for (uint32 i : faces[a]) for (uint32 j : faces[b])
+				if (i == j || (m_groups[a] == m_groups[b] && m_seams[i] == m_seams[j])) return false;
+			return true;
+		};
+		const auto crosses = [](const Triangle& a, const Triangle& b, bool inputContact)
+		{
+			// Require an unambiguous input intersection before granting an
+			// exception. The candidate uses a conservative edge/plane test,
+			// including near-edge intersections of thin render triangles.
+			const float plane = inputContact ? 5.e-7f : 5.e-8f;
+			const float margin = inputContact ? -1.e-6f : 1.5e-6f;
+			for (unsigned side = 0; side < 2; ++side)
+			{
+				const auto& source = side ? b : a;
+				const auto& target = side ? a : b;
+				Vec3 normal;
+				if (!TriangleNormal(target[0], target[1], target[2], normal)) continue;
+				for (unsigned i = 0; i < 3; ++i)
+				{
+					const Vec3 from = source[i], to = source[(i + 1) % 3];
+					const float x = normal.Dot(from - target[0]), y = normal.Dot(to - target[0]);
+					if (std::min(x, y) >= -plane || std::max(x, y) <= plane) continue;
+					const Vec3 point = from + (to - from) * (x / (x - y));
+					bool inside = true;
+					for (unsigned k = 0; k < 3; ++k)
+					{
+						const Vec3 edge = target[(k + 1) % 3] - target[k];
+						inside &= normal.Dot(edge.Cross(point - target[k])) >= -margin * edge.GetLength();
+					}
+					if (inside) return true;
+				}
+			}
+			return false;
+		};
+
+		const auto validate = [&]()
+		{
+			std::fill(blocked.begin(), blocked.end(), 0);
+			proposed = input;
+			for (uint32 p = 0; p < input.size(); ++p)
+				if (!locked[p]) for (uint32 v : m_members[p]) proposed[v] += delta[p];
+			activeFaces.clear();
+			for (uint32 i = 0; i < faces.size(); ++i)
+			{
+				const auto& f = faces[i];
+				activeFace[i] = proposed[f[0]] != input[f[0]] || proposed[f[1]] != input[f[1]] || proposed[f[2]] != input[f[2]];
+				if (activeFace[i]) activeFaces.push_back(i);
+			}
+			if (activeFaces.empty()) return true;
+			bool valid = true;
+			for (size_t i = 0; i < m_edges.size(); ++i)
+			{
+				const auto& e = m_edges[i];
+				const float length = (proposed[e[1]] - proposed[e[0]]).GetLength();
+				const auto& limit = bounds[i];
+				// Bounds already carry a margin for the float render stream.
+				if (length >= limit.lo - 1.e-8f && length <= limit.hi + 1.e-8f) continue;
+				if (!locked[m_particles[e[0]]]) blocked[m_particles[e[0]]] = 1;
+				if (!locked[m_particles[e[1]]]) blocked[m_particles[e[1]]] = 1;
+				valid = false; ++stats.blockedStrain;
+			}
+			for (uint32 i : activeFaces)
+			{
+				const Triangle a = At(input, faces[i]), b = At(proposed, faces[i]);
+				const Vec3 e = a[1] - a[0], f = a[2] - a[0];
+				const float length = e.GetLength();
+				if (length < .00025f) continue;
+				const float x = f.Dot(e) / length;
+				const float height = (f - e * (x / length)).GetLength();
+				if (height < .00025f) continue;
+				// The two singular values also bound in-plane shear, which
+				// three edge lengths alone cannot reliably constrain.
+				const Vec3 u = (b[1] - b[0]) / length, v = (b[2] - b[0] - u * x) / height;
+				const double uu = u.Dot(u), vv = v.Dot(v), uv = u.Dot(v);
+				const double radius = sqrt(std::max(0., (uu - vv) * (uu - vv) + 4. * uv * uv));
+				const double upper = .5 * (uu + vv + radius), lower = .5 * (uu + vv - radius);
+				const double limit = settings.maxStretch;
+				const Vec3 normal = e.Cross(f), candidateNormal = (b[1] - b[0]).Cross(b[2] - b[0]);
+				if (upper <= limit * limit && lower >= 1. / (limit * limit) && normal.Dot(candidateNormal) > 0.f) continue;
+				blockFace(i); valid = false; ++stats.blockedStrain;
+			}
+
+			// Only pairs touching an actually changed triangle can acquire a
+			// new correction contact. Test the complete correction segment and
+			// the motion from the previous published pose, with the raw frame
+			// as the independent reference in the latter test.
+			const auto checkMotion = [&](const Points& start, bool temporal)
+			{
+				if (!m_surface.Refit(start, false, true) || !m_surface.Refit(proposed, true, false)) return false;
+				std::vector<std::vector<uint32>> violations(activeFaces.size());
+				batches(activeFaces.size(), [&](size_t begin, size_t end)
+				{
+					for (size_t n = begin; n < end; ++n)
+					{
+						const uint32 i = activeFaces[n];
+						const Triangle a = At(proposed, faces[i]), rawA = At(input, faces[i]), oldA = At(start, faces[i]);
+						m_surface.VisitFaceCandidates(i, 2.e-6f, true, [&](uint32 j)
+						{
+							if (i == j || (activeFace[j] && j < i) || !materialPair(i, j)) return;
+							const Triangle b = At(proposed, faces[j]), rawB = At(input, faces[j]), oldB = At(start, faces[j]);
+							const bool rawCross = crosses(rawA, rawB, true), candidateCross = crosses(a, b, false);
+							bool invalid = false;
+							if (!temporal && candidateCross)
+								invalid = !rawCross || Aggravated(CrossingEnergy(rawA, rawB), CrossingEnergy(a, b));
+							if (!invalid && !rawCross && !candidateCross)
+							{
+								const double next = MotionEnergy(a, b, oldA, oldB);
+								if (next > 0.)
+								{
+									const double raw = temporal ? MotionEnergy(rawA, rawB, oldA, oldB) : 0.;
+									invalid = raw <= 0. || Aggravated(raw, next);
+								}
+							}
+							if (invalid) violations[n].push_back(j);
+						});
+					}
+				});
+				bool clear = true;
+				for (size_t i = 0; i < violations.size(); ++i)
+					for (uint32 j : violations[i])
+					{
+						blockFace(activeFaces[i]); blockFace(j);
+						clear = false; ++stats.blockedContacts;
+					}
+				return clear;
+			};
+			if (!checkMotion(input, false)) valid = false;
+			if (previous && !checkMotion(*previous, true)) valid = false;
+			return valid;
+		};
+
+		const auto restore = [&](uint32 p) { delta[p] = ZERO; locked[p] = 1; };
+		for (uint32 pass = 0; pass < settings.passes; ++pass)
+		{
+			++stats.passes;
+			projectStrain();
+			if (validate()) { stats.verified = true; break; }
+			for (uint32 p = 0; p < blocked.size(); ++p)
+			{
+				if (!blocked[p] || locked[p]) continue;
+				++rejects[p];
+				if (rejects[p] >= 4 || delta[p].GetLengthSquared() < 1.e-12f) restore(p);
+				else delta[p] *= .5f;
+			}
+		}
+		// If a highly folded panel is still infeasible, close the rollback
+		// over its connected *moving* region. Independent regions retain all
+		// verified corrections. Every restored particle is the current input.
+		for (unsigned pass = 0; !stats.verified && pass < 3; ++pass)
+		{
+			std::vector<uint32> pending;
+			for (uint32 p = 0; p < blocked.size(); ++p)
+				if (blocked[p] && !locked[p]) { pending.push_back(p); restore(p); }
+			for (size_t i = 0; i < pending.size(); ++i)
+				for (uint32 n : m_neighbors[pending[i]])
+					if (!locked[n] && delta[n].GetLengthSquared() > 1.e-14f) { pending.push_back(n); restore(n); }
+			++stats.passes;
+			stats.verified = validate();
+		}
+		if (!stats.verified)
+		{
+			proposed = input;
+			stats.verified = true;
+			stats.restoredInput = true;
+		}
+		for (uint32 p = 0; p < input.size(); ++p)
+		{
+			if (!used[p] || !movementLimit[p]) continue;
+			const uint32 representative = m_members[p].front();
+			const float length = (proposed[representative] - input[representative]).GetLength();
+			if (length > 1.e-7f)
+			{
+				if (requestedLength[p]) ++stats.retainedParticles;
+				else ++stats.supportParticles;
+			}
+			stats.retainedMotion += length * float(m_members[p].size());
+			if (requestedLength[p] && (rejects[p] || !length || length + 1.e-7f < requestedLength[p])) ++stats.clippedParticles;
+		}
+		stats.restoredInput |= stats.requestedParticles && !stats.retainedParticles && !stats.supportParticles;
 		return stats;
 	}
 

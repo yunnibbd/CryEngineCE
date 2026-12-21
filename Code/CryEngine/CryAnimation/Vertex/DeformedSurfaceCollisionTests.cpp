@@ -346,6 +346,66 @@ CRY_TEST_SUITE(DeformedSurfaceCollisionTests)
 		for(uint32 i=0;i<3;++i)CRY_TEST_ASSERT(pose[i]==input[i]);
 	}
 
+	CRY_TEST(AdaptiveClothPublicationProtectsRawFrame)
+	{
+		const std::vector<Vec3> input={
+			Vec3(-.04f,-.04f,0),Vec3(.04f,-.04f,0),Vec3(0,.04f,0),
+			Vec3(-.006f,-.006f,.010f),Vec3(.006f,-.006f,.010f),Vec3(0,.006f,.010f),
+			Vec3(.2f,0,.02f),Vec3(.22f,0,.02f),Vec3(.2f,.02f,.02f),
+			Vec3(.4f,0,.02f),Vec3(.42f,0,.02f),Vec3(.4f,.02f,.02f)};
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(input,{{0,1,2},{3,4,5},{6,7,8},{9,10,11}},{1,1,2,3}));
+		auto candidate=input;
+		// The first proposal crosses a previously clear skin patch completely.
+		// The second is an admissible rigid translation on another panel.
+		for(uint32 v=3;v<6;++v)candidate[v].z-=.020f;
+		for(uint32 v=6;v<9;++v)candidate[v].z+=.010f;
+		candidate[10].x+=.060f;
+		const auto stats=solver.ConstrainAdaptiveProposal(candidate,input);
+		CRY_TEST_ASSERT(stats.verified && !stats.restoredInput && stats.blockedContacts && stats.blockedStrain);
+		const auto contacts=solver.Audit(candidate,&input,&input);
+		CRY_TEST_CHECK_EQUAL(contacts.crossing.Total(),0u);
+		CRY_TEST_CHECK_EQUAL(contacts.swept.Total(),0u);
+		CRY_TEST_ASSERT(solver.PreservesStrain(input,input,candidate,1.10f,1.03f));
+		for(uint32 v=6;v<9;++v)CRY_TEST_ASSERT((candidate[v]-input[v]-Vec3(0,0,.010f)).GetLength()<1.e-6f);
+	}
+
+	CRY_TEST(AdaptiveClothPublicationRetainsSafeContactRepair)
+	{
+		const std::vector<Vec3> input={
+			Vec3(-.04f,-.04f,0),Vec3(.04f,-.04f,0),Vec3(0,.04f,0),
+			Vec3(-.008f,-.008f,-.003f),Vec3(.008f,-.008f,.003f),Vec3(0,.008f,.003f),
+			Vec3(-.008f,-.008f,-.003f)};
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(input,{{0,1,2},{3,4,5},{6,4,5}},{1,2,2},{0,1,2,3,4,5,3}));
+		CRY_TEST_ASSERT(solver.Audit(input).crossing.Total()>0);
+		auto candidate=input;
+		for(uint32 v=3;v<candidate.size();++v)candidate[v].z+=.008f;
+		const auto result=solver.ConstrainAdaptiveProposal(candidate,input);
+		CRY_TEST_ASSERT(result.verified && !result.restoredInput);
+		CRY_TEST_CHECK_EQUAL(solver.Audit(candidate,&input).crossing.Total(),0u);
+		CRY_TEST_ASSERT(candidate[3]==candidate[6] && candidate[3].z>.004f);
+	}
+
+	CRY_TEST(AdaptiveClothPublicationUsesPublishedMotion)
+	{
+		const std::vector<Vec3> input={
+			Vec3(-.04f,-.04f,0),Vec3(.04f,-.04f,0),Vec3(0,.04f,0),
+			Vec3(.038f,-.002f,.02f),Vec3(.042f,-.002f,.02f),Vec3(.040f,.002f,.02f)};
+		LayeredClothCollision solver;
+		CRY_TEST_ASSERT(solver.SetTopology(input,{{0,1,2},{3,4,5}},{0,1}));
+		auto previous=input,candidate=input;
+		for(uint32 v=3;v<6;++v){previous[v].x-=.055f;candidate[v].z-=.040f;}
+		CRY_TEST_CHECK_EQUAL(solver.Audit(input,nullptr,&previous).swept.Total(),0u);
+		CRY_TEST_CHECK_EQUAL(solver.Audit(candidate,nullptr,&input).swept.Total(),0u);
+		CRY_TEST_ASSERT(solver.Audit(candidate,nullptr,&previous).swept.Total()>0);
+		candidate[0].z+=.005f; // An explicitly kinematic collision layer.
+		const auto result=solver.ConstrainAdaptiveProposal(candidate,input,{},&previous);
+		CRY_TEST_ASSERT(result.verified && result.blockedContacts>0);
+		CRY_TEST_CHECK_EQUAL(solver.Audit(candidate,nullptr,&previous).swept.Total(),0u);
+		CRY_TEST_ASSERT(candidate[0]==input[0]);
+	}
+
 	CRY_TEST(LayeredClothSeamsAndRejectedProposal)
 	{
 		const std::vector<Vec3> bind = {

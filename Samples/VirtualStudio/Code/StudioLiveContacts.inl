@@ -427,8 +427,13 @@ class ImportedSurfaceContacts
     std::vector<unsigned char> m_visible;
     Points m_previous;
     Points m_fittingPrevious;
+    Points m_previewInput,m_previewFit;
+    std::array<ContactTelemetry,3> m_previewFeedback{};
+    float m_previewClearance=0.f;
+    bool m_previewValid=false,m_previewFeedbackValid=false;
     ImportedClothIPC m_physicalCloth;
     Contacts::LayeredClothCollision m_layeredCloth;
+    Contacts::LayeredClothCollision m_adaptiveGuard;
     bool m_ready=false;
     bool m_explicitClothBody=false;
 
@@ -515,6 +520,23 @@ class ImportedSurfaceContacts
 
 #include "StudioClothIntersections.inl"
 
+    void ResetPreview()
+    {
+        m_previewInput.clear();m_previewFit.clear();m_previewValid=false;m_previewFeedbackValid=false;
+    }
+
+    Contacts::AdaptiveClothProposalStats GuardPreview(Points& positions,const Points& initial,
+        const Points* previous,unsigned seq,bool trace)
+    {
+        const auto stats=m_adaptiveGuard.ConstrainAdaptiveProposal(positions,initial,{},previous,ContactBatches());
+        if(!stats.verified)positions=initial;
+        m_previewValid=stats.verified;
+        if(trace)CryLogAlways("[CryAdaptiveClothGuard] seq=%u verified=%u restored=%u continuous=%u requested=%u retained=%u support=%u clipped=%u motion=%.7g->%.7g passes=%u contactBlocked=%u strainBlocked=%u",
+            seq,unsigned(stats.verified),unsigned(stats.restoredInput),unsigned(previous!=nullptr),stats.requestedParticles,stats.retainedParticles,stats.supportParticles,
+            stats.clippedParticles,stats.requestedMotion,stats.retainedMotion,stats.passes,stats.blockedContacts,stats.blockedStrain);
+        return stats;
+    }
+
     // The sequential fitting pass is a useful initial guess, but an outer
     // panel cannot repair every contact with a completely immovable inner
     // garment. Resolve residual crossings over the whole clothing system.
@@ -547,9 +569,35 @@ class ImportedSurfaceContacts
             }
             layers.push_back(&layer);
         }
-        if(fabric.empty())return;
         const Points* motionStart=timeStep>0.f && m_previous.size()==positions.size() &&
             ConsecutiveSurfaceMotion(m_previous,initial)?&m_previous:nullptr;
+        // Interactive preview has no fixed output step. Use its last
+        // certified surface and compare the consecutive *raw* targets,
+        // which distinguishes animation from a seek even if an earlier
+        // clothing correction was large.
+        const Points* previewMotionStart=preview && m_previewValid && m_previous.size()==positions.size() &&
+            ConsecutiveSurfaceMotion(m_previewInput,initial)?&m_previous:nullptr;
+        if(fabric.empty())
+        {
+            if(preview)
+            {
+                GuardPreview(positions,initial,previewMotionStart,seq,trace);
+                for(auto* layer:layers)layer->surface.Refit(positions);
+                fittingHistory=positions;
+                if(feedback)
+                {
+                    feedback[0].selfBefore=feedback[0].selfAfter=0;
+                    feedback[0].correctionMM=0.f;
+                    for(auto* layer:layers)if(layer->role==1)
+                    {
+                        feedback[0].selfBefore+=layer->SelfMeasure(initial).crossings;
+                        feedback[0].selfAfter+=layer->SelfMeasure(positions).crossings;
+                        for(unsigned v:layer->vertices)feedback[0].correctionMM=max(feedback[0].correctionMM,1000.f*(positions[v]-initial[v]).GetLength());
+                    }
+                }
+            }
+            return;
+        }
         const bool joinedSkin=std::any_of(fabric.begin(),fabric.end(),[](const Layer* layer){return layer->sewnToSkin;});
 
         // Refit without advancing history. The sequential pass already
@@ -2084,6 +2132,64 @@ class ImportedSurfaceContacts
                 seq,externalStrain,externalIncident,externalLayers,externalSelf,externalBody);
         }
 
+        if(preview)
+        {
+            // Sequential fitting, body repair and layered projection are
+            // proposals against the same skinned frame. Publish only a
+            // jointly certified surface, including the skin correction.
+            const Points requested=positions;
+            GuardPreview(positions,initial,previewMotionStart,seq,trace);
+            refit(positions);current=measure(positions,&raw);measureSelf(positions,current);
+            current.reversed=reversedSides(positions);
+
+            // Recover useful contact correction from the certified pose
+            // with the engine's bounded, material-space patch solver. A
+            // rejected refinement cannot undo an earlier admissible fix.
+            if(m_previewValid && (current.total || current.selfTotal || previewMotionStart))
+            {
+                const Points accepted=positions;
+                const Measure acceptedMeasure=current;
+                Contacts::LayeredClothSettings recovery;
+                recovery.clearance=gap;
+                recovery.maxStretch=1.10f;
+                recovery.maxStep=.003f;
+                recovery.maxPatches=48u;
+                recovery.passes=2u;
+                recovery.prioritizeAnimationContacts=true;
+                const auto repair=m_layeredCloth.Apply(positions,initial,vertexMass,recovery,ContactBatches(),&requested,
+                    Contacts::AcceptClothContactCandidate{},previewMotionStart);
+                bool retained=false;
+                if(repair.accepted)
+                {
+                    const auto checked=GuardPreview(positions,initial,previewMotionStart,seq,trace);
+                    refit(positions);
+                    auto candidate=measure(positions,&raw);measureSelf(positions,candidate);
+                    candidate.reversed=reversedSides(positions);
+                    retained=checked.verified && candidate.reversed<=acceptedMeasure.reversed &&
+                        candidate.skinSelf.crossings<=acceptedMeasure.skinSelf.crossings &&
+                        candidate.crossingError+candidate.selfError<=acceptedMeasure.crossingError+acceptedMeasure.selfError+1.e-10;
+                    for(unsigned i=0;i<pairs.size();++i)retained &= candidate.crossing[i]<=acceptedMeasure.crossing[i];
+                    for(unsigned i=0;i<fabric.size();++i)retained &= candidate.self[i].crossings<=acceptedMeasure.self[i].crossings;
+                    if(retained)current=std::move(candidate);
+                    else {positions=accepted;refit(positions);m_previewValid=true;}
+                }
+                if(trace)CryLogAlways("[CryAdaptiveClothRecovery] seq=%u patches=%u/%u retained=%u crossings=%u->%u self=%u->%u",
+                    seq,repair.accepted,repair.patches,unsigned(retained),acceptedMeasure.total,current.total,acceptedMeasure.selfTotal,current.selfTotal);
+            }
+            fittingHistory=positions;
+            if(feedback && !joinedSkin)
+            {
+                feedback[0].selfBefore=feedback[0].selfAfter=0;
+                feedback[0].correctionMM=0.f;
+                for(auto* layer:layers)if(layer->role==1)
+                {
+                    feedback[0].selfBefore+=layer->SelfMeasure(initial).crossings;
+                    feedback[0].selfAfter+=layer->SelfMeasure(positions).crossings;
+                    for(unsigned v:layer->vertices)feedback[0].correctionMM=max(feedback[0].correctionMM,1000.f*(positions[v]-initial[v]).GetLength());
+                }
+            }
+        }
+
         if(trace)
         {
             if(fittedEntry.empty())fittedEntry=positions;
@@ -2109,7 +2215,7 @@ class ImportedSurfaceContacts
         publishFeedback();
     }
 public:
-    void ResetHistory(){m_previous.clear();m_fittingPrevious.clear();m_physicalCloth.ResetHistory();}
+    void ResetHistory(){m_previous.clear();m_fittingPrevious.clear();ResetPreview();m_physicalCloth.ResetHistory();}
     bool HasLayers() const{return !m_layers.empty();}
 
     bool Read(ICryPak& fs,const string& key,unsigned slots)
@@ -2218,7 +2324,7 @@ public:
         for(unsigned i=0;i<materials.size();++i)visible[i]=materials[i].show>.5f;
         if(m_ready && visible==m_visible && colliders.Valid()==m_explicitClothBody)return false;
         m_visible=visible;m_ready=true;m_explicitClothBody=colliders.Valid();
-        m_previous.clear();m_fittingPrevious.clear();
+        m_previous.clear();m_fittingPrevious.clear();ResetPreview();
         uint32_t nextChart=1;
         for(auto& kv:m_layers)
         {
@@ -2278,6 +2384,7 @@ public:
         for(unsigned i=0;i<rest.size();++i)bind[i]=rest[i].p;
         std::vector<Contacts::Face> clothFaces;
         std::vector<uint32_t> clothGroups;
+        std::vector<uint32_t> previewGroups;
         std::vector<uint32_t> clothCharts;
         std::vector<uint32> seams(bind.size());std::iota(seams.begin(),seams.end(),0u);
         const auto seamRoot=[&](uint32 v)
@@ -2291,6 +2398,7 @@ public:
             if(layer.role<1 || layer.role>4)continue;
             clothFaces.insert(clothFaces.end(),layer.faces.begin(),layer.faces.end());
             clothGroups.insert(clothGroups.end(),layer.faces.size(),layer.role==1?0u:kv.first);
+            previewGroups.insert(previewGroups.end(),layer.faces.size(),kv.first);
             clothCharts.insert(clothCharts.end(),layer.charts.begin(),layer.charts.end());
             for(unsigned i=0;i<layer.vertices.size();++i)
             {
@@ -2299,7 +2407,28 @@ public:
             }
         }
         for(uint32 i=0;i<seams.size();++i)seams[i]=seamRoot(i);
+        // The adaptive publication guard owns the actual visible material
+        // groups, including skin/skin contacts and skin edges. Its linked
+        // particles conserve authored backing separation during rollback.
+        auto linked=seams;
+        const auto linkedRoot=[&](uint32 v)
+        {
+            while(linked[v]!=v){linked[v]=linked[linked[v]];v=linked[v];}
+            return v;
+        };
+        for(const auto& item:m_layers)
+        {
+            const auto& layer=item.second;
+            if(layer.role<2 || layer.role>4)continue;
+            for(unsigned i=0;i<layer.vertices.size();++i)
+            {
+                const uint32 a=linkedRoot(layer.vertices[i]),b=linkedRoot(layer.vertices[layer.projectionWeld[i]]);
+                linked[max(a,b)]=min(a,b);
+            }
+        }
+        for(uint32 i=0;i<linked.size();++i)linked[i]=linkedRoot(i);
         m_layeredCloth.SetTopology(bind,clothFaces,clothGroups,seams);
+        m_adaptiveGuard.SetTopology(bind,clothFaces,previewGroups,seams,linked);
         m_physicalCloth.SetTopology(bind,clothFaces,clothGroups,clothCharts,colliders);
         return true;
     }
@@ -2314,30 +2443,49 @@ public:
         if(!enabled || m_layers.empty())
         {
             if(!m_previous.empty())m_physicalCloth.ResetHistory();
-            m_previous.clear();m_fittingPrevious.clear();
+            m_previous.clear();m_fittingPrevious.clear();ResetPreview();
             return;
         }
         reset |= Prepare(materials,rest,physicalColliders);
         if(reset)
         {
             if(!m_previous.empty())m_physicalCloth.ResetHistory();
-            m_previous.clear();m_fittingPrevious.clear();
+            m_previous.clear();m_fittingPrevious.clear();ResetPreview();
         }
         Points positions(deformed.size());
         for(unsigned i=0;i<positions.size();++i)positions[i]=deformed[i].p;
         const Points initial=positions;
+        if(!preview || auditOnly)ResetPreview();
+        // Adaptive fitting is a geometric correction of the current
+        // skinned target. An identical target can reuse its certified
+        // body/fabric pose; the hair simulation keeps advancing normally.
+        const bool reusePreview=preview && !auditOnly && m_previewValid && m_previous.size()==positions.size() &&
+            clearance==m_previewClearance && m_previewInput==initial && m_previewFit==authoredFit &&
+            (!feedback || m_previewFeedbackValid);
+        if(reusePreview)
+        {
+            if(feedback)for(unsigned slot=0;slot<3;++slot){feedback[slot]=m_previewFeedback[slot];feedback[slot].seq=seq;}
+            if(trace)CryLogAlways("[CryAdaptiveClothGuard] seq=%u verified=1 reused=1",seq);
+        }
         std::vector<float> mass(positions.size(),0.f);
         std::vector<unsigned char> fixed(positions.size(),0);
         std::vector<Layer*> colliders;
         const bool continuous=m_previous.size()==positions.size();
         Points fittingHistory;
-        bool coupled=false;
+        bool coupled=reusePreview;
         unsigned protectedPairs=0,rejectedFitting=0,clippedFitting=0;
         for(auto& kv:m_layers)
         {
             auto& layer=kv.second;
             if(layer.faces.empty())continue;
             const unsigned role=layer.role;
+            if(reusePreview && role>=1 && role<=4)
+            {
+                for(unsigned v:layer.vertices){positions[v]=m_previous[v];fixed[v]=1;}
+                layer.propagatedFit.clear();
+                if(layer.surface.Refit(positions,continuous,reset))colliders.push_back(&layer);
+                continue;
+            }
             if(role==5 && !coupled && !auditOnly)
             {
                 RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace,timeStep,physicalColliders,fittingHistory);
@@ -2833,6 +2981,13 @@ public:
         }
         if(!coupled && !auditOnly)
             RefineClothing(positions,initial,.00015f+.00045f*clearance,preview,feedback,seq,trace,timeStep,physicalColliders,fittingHistory);
+        if(preview && !auditOnly && m_previewValid)
+        {
+            m_previewInput=initial;m_previewFit=authoredFit;m_previewClearance=clearance;
+            m_previewFeedbackValid=feedback!=nullptr;
+            if(feedback)for(unsigned slot=0;slot<3;++slot)m_previewFeedback[slot]=feedback[slot];
+            if(reusePreview)fittingHistory=positions;
+        }
         if(trace && !auditOnly && protectedPairs)
             CryLogAlways("[StudioClothQA] seq=%u protectedFuture=%u rejectedFitting=%u clippedFitting=%u",seq,protectedPairs,rejectedFitting,clippedFitting);
         if(!auditOnly)
