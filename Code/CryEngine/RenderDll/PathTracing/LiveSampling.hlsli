@@ -46,26 +46,29 @@ void combineLight(inout LightReservoir r, uint id, float target, float weight, i
     }
 }
 
-float proposal(uint id, float3 p, float3 n)
+float proposal(uint id, float3 p, float3 n, float backlighting, out bool active)
 {
     Light light = lights[id];
     float3 toLight = light.centre-p;
     float d2 = max(1.e-6,dot(toLight,toLight));
     float rangeWeight = lightRangeWeight(light,d2);
-    // Out-of-range emitters have exactly the proposal's minimum weight.
-    // Keep that support and the reservoir's RNG sequence unchanged.
-    if (rangeWeight==0) return 1.e-5;
     float power = dot(light.radiance,float3(.2126,.7152,.0722)) * (id ? view.localGain : view.sunGain);
+    // Zero-power and out-of-range emitters keep the minimum importance
+    // support, but do not take probability from the defensive uniform mix.
+    active = rangeWeight>0 && power>0;
+    if (!active) return 1.e-5;
     power *= rangeWeight;
     float radius = light.radius * (id ? 1. : view.sunRadius);
-    // Keep nonzero support even for a light behind the old shading normal.
-    // The cap follows the indirect estimator's per-path radiance clamp.
-    float facing = saturate((dot(n,toLight)+radius)*rsqrt(d2));
+    // Skin transmission and hair can receive light from the back as well.
+    // Include support for both lobes in the proposal, before visibility.
+    float cosine = dot(n,toLight), invDistance = rsqrt(d2);
+    float facing = max(saturate((cosine+radius)*invDistance),
+                       backlighting*saturate((-cosine+radius)*invDistance));
     return 1.e-5 + min(.76,max(0,power)*facing/(d2+.35*radius*radius));
 }
 
 void reuseLight(inout LightReservoir r, int2 q, float z, float3 normal,
-                float3 p, float3 n, inout uint state)
+                float3 p, float3 n, float backlighting, float uniformSupport, uint activeLights, inout uint state)
 {
     if (any(q<0) || any(q>=int2(view.width,view.height))) return;
     uint at = view.dynamicCount + (1-(view.frame&1))*view.width*view.height + q.y*view.width+q.x;
@@ -78,21 +81,43 @@ void reuseLight(inout LightReservoir r, int2 q, float z, float3 normal,
     // Bound the lifetime of correlated groups. The normalization uses the
     // same capped multiplicity as the streaming weight, never the original M.
     M = min(M,2u);
-    float target = proposal(id,p,n);
+    bool active;
+    float target = proposal(id,p,n,backlighting,active)+(((activeLights>>id)&1u) ? uniformSupport : 0.);
     combineLight(r,id,target,target*w*M,state);
     r.M += M;
 }
 
-float selectEmitter(float3 p, float3 n, uint2 pixel, float2 jitter, bool reuse,
+float selectEmitter(float3 p, float3 n, float backlighting, float uniformMix, uint2 pixel, float2 jitter, bool reuse,
                     inout HitGuide hit, inout uint state, out uint id)
 {
     LightReservoir r = (LightReservoir)0;
     r.M = 1;
+    uint activeLights = 0;
     [loop] for (uint i=0; i<view.lightCount; ++i)
     {
-        float target = proposal(i,p,n);
+        bool active;
+        float target = proposal(i,p,n,backlighting,active);
+        if (active) activeLights |= 1u<<i;
         combineLight(r,i,target,target,state);
     }
+    // Defensive importance sampling: the caller increases uniform support
+    // for lobes that the power/cosine proposal cannot represent accurately.
+    // Sample the active emitters with the exact resulting mixture density.
+    // Reweight reused candidates in the same mixture, leaving a purely
+    // diffuse receiver's accurate importance distribution intact.
+    uint activeCount = countbits(activeLights);
+    float uniformSupport = activeCount ? (r.sum*uniformMix)/((1.-uniformMix)*float(activeCount)) : 0.;
+    if (activeCount && uniformMix>0 && random(state)<uniformMix)
+    {
+        uint rank = min(uint(random(state)*activeCount),activeCount-1);
+        uint remaining = activeLights;
+        [loop] for (uint i=0; i<rank; ++i) remaining &= remaining-1;
+        r.id = firstbitlow(remaining);
+        bool active;
+        r.selected = proposal(r.id,p,n,backlighting,active);
+    }
+    if ((activeLights>>r.id)&1u) r.selected += uniformSupport;
+    r.sum += uniformSupport*activeCount;
     if (reuse && !(view.flags&(1u|64u)))
     {
         CameraData camera = previous[0];
@@ -108,8 +133,8 @@ float selectEmitter(float3 p, float3 n, uint2 pixel, float2 jitter, bool reuse,
                 uint side = (pixel.x+pixel.y+view.frame)&3;
                 int2 offset = (side&1) ? int2(1,0) : int2(0,1);
                 if (side&2) offset = -offset;
-                reuseLight(r,xy,z,hit.normal,p,n,state);
-                reuseLight(r,xy+offset,z,hit.normal,p,n,state);
+                reuseLight(r,xy,z,hit.normal,p,n,backlighting,uniformSupport,activeLights,state);
+                reuseLight(r,xy+offset,z,hit.normal,p,n,backlighting,uniformSupport,activeLights,state);
             }
         }
     }

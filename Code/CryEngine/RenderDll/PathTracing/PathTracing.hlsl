@@ -444,7 +444,15 @@ float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
             float inversePdf = bounce ? float(view.lightCount) : 1.;
             if (reuseLights && view.lightCount>1 && bounce!=0)
-                inversePdf = selectEmitter(p,n,pixel,jitter,bounce==1 && sampleIndex==0,guide,state,lightIndex);
+            {
+                float backlighting = m.opticsEnabled && (m.surface==1 || m.surface==4) ? saturate(m.transmission) : 0.;
+                // Power/cosine importance works well for diffuse illumination.
+                // A narrow reflective lobe or transmission needs additional
+                // proposal support for emitters in directions it can miss.
+                float glossy = saturate((1-m.roughness)*max(m.metal,m.specular));
+                float uniformMix = .5*max(glossy,backlighting);
+                inversePdf = selectEmitter(p,n,backlighting,uniformMix,pixel,jitter,bounce==1 && sampleIndex==0,guide,state,lightIndex);
+            }
             // Preserve the RNG advance for indirect paths.
             if (singleLight) lightIndex = 0;
 #endif
@@ -484,11 +492,11 @@ float3 shade(float3 origin, float3 d, inout uint state
             if (skin)
             {
                 float3 value=skinLighting(m,f.w,base,f0,p,g,n,-d,skinViewCos,front,skinSample,light,p+delta,0,state);
-                float3 contribution=min(throughput*value*(bounce?float(view.lightCount):1.),bounce==0?3.5:.76);
+                float3 contribution=throughput*value*(bounce?float(view.lightCount):1.);
 #ifdef PT_LIVE
                 if (reuseLights && view.lightCount>1 && bounce!=0) contribution*=inversePdf/view.lightCount;
 #endif
-                L+=contribution;
+                L+=min(contribution,bounce==0?3.5:.76);
                 continue;
             }
             float nl = saturate(dot(n,l));
@@ -509,13 +517,14 @@ float3 shade(float3 origin, float3 d, inout uint state
             float3 brdf = diffuse + F*D*V;
             float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
             float3 response=m.opticsEnabled?characterDirect(n,-d,l,base,m,strand,specularColor):brdf*nl;
-            float3 contribution = min(throughput * response * light.radiance * gain, bounce == 0 ? 3.5 : .76);
+            float3 contribution = throughput * response * light.radiance * gain;
 #ifdef PT_LIVE
-            // Preserve the integrator's energy clamp independently of the
-            // proposal distribution. W substitutes for the uniform inverse PDF.
+            // W substitutes for the uniform inverse PDF. Apply the existing
+            // sample radiance limit after that substitution; an emitter with
+            // low proposal probability must not bypass the indirect limit.
             if (reuseLights && view.lightCount>1 && bounce!=0) contribution *= inversePdf/view.lightCount;
 #endif
-            L += contribution;
+            L += min(contribution,bounce==0 ? 3.5 : .76);
         }
 #ifdef PT_LIVE
         if (!bounce) guide.direct = L;

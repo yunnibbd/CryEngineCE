@@ -235,6 +235,13 @@ bool Match(const Image& a, const Image& b, double tolerance)
 int main(int argc, char** argv)
 {
     using namespace CryPathTracing;
+    // The shared test fixture owns a Vulkan loader and instance. Dispose of
+    // them while the main thread and ordinary library lifetime are still
+    // active, including on early assertion/test failures.
+    struct ReleaseLiveFactory
+    {
+        ~ReleaseLiveFactory() { liveFactory = LivePathFactory{}; }
+    } releaseLiveFactory;
     if (argc>=3 && !std::strcmp(argv[1],"--cross-live")) return CrossBackend(argc,argv);
     if (argc==2 && !std::strcmp(argv[1],"--skin-cpu")) return TestSkinMaterial(Backend::CPU,Device::CPU);
     if (argc==2 && !std::strcmp(argv[1],"--skin-compute")) return TestSkinMaterial(Backend::Compute,Device::Compute);

@@ -1,0 +1,4935 @@
+{
+  "branch": "codex/character-runtime",
+  "pushed_skin_commit": "74d21854e9ac8a658151ade4a58ec58e04d97e59",
+  "prior_commit": "47a7fd7794f7c06487d536825896037c8d239763",
+  "capture": {
+    "log": "vs-desk-f0164920.log",
+    "actors": {
+      "Joy": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 116402,
+        "triangle_count": 118853,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 93614,
+        "parts": 17,
+        "max_displacement_mm": 347.49558568000793,
+        "max_joint_displacement_mm": 261.754402519677,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 2.954,
+        "motion_bytes": 143791268
+      },
+      "A01": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 283703,
+        "triangle_count": 301638,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 260915,
+        "parts": 31,
+        "max_displacement_mm": 322.51784205436707,
+        "max_joint_displacement_mm": 244.83973899164488,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 5.469,
+        "motion_bytes": 400765716
+      },
+      "Studio": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 135194,
+        "triangle_count": 202744,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 112406,
+        "parts": 22,
+        "max_displacement_mm": 337.9574418067932,
+        "max_joint_displacement_mm": 252.2863158571822,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 5.797,
+        "motion_bytes": 172655820,
+        "engine_log": "vs-desk-24fb19dc.log"
+      }
+    },
+    "exit": 0,
+    "capture_logs": [
+      "vs-desk-24fb19dc.log"
+    ]
+  },
+  "test": {
+    "adapter": "NVIDIA GeForce RTX 4090",
+    "backend": "native Linux Vulkan hardware live renderer",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "exposure_ev": 0,
+    "bounces": 4,
+    "denoiser": "BuiltIn",
+    "restir_gi": true,
+    "adaptive_resolution": false,
+    "pose_hz": 24,
+    "pose_count": 48,
+    "measured_frames_per_phase": 144,
+    "warmup_per_phase": 48,
+    "camera_pan_m": 0.14,
+    "scope": "Actual native actor vertex/normal streams recorded locally, replayed with the production live path tracer. FPS is completed live film throughput including pose packing, AS update and readback, without full game loop or compositor. Clips are encoded separately at the source animation clock, 24 fps."
+  },
+  "actors": {
+    "Joy": {
+      "1spp": {
+        "before_skin": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1564.53,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.546424,
+              "completed_fps": 263.532,
+              "frame_ms_p50": 3.7717704999999997,
+              "frame_ms_p95": 3.9744205,
+              "frame_ms_p99": 4.10812597,
+              "gpu_total_ms_p50": 2.889952,
+              "gpu_total_ms_p95": 3.1028896000000006,
+              "pose_ms_p50": 0.222736,
+              "submit_ms_p50": 0.5595805,
+              "finish_ms_p50": 2.992838,
+              "structure_ms_p50": 0.29502399999999995,
+              "trace_ms_p50": 2.011792,
+              "spatial_ms_p50": 0.26408,
+              "filter_ms_p50": 0.254288,
+              "copy_ms_p50": 0.316192,
+              "wait_ms_p50": 2.9896985000000003,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.566639,
+              "completed_fps": 254.13,
+              "frame_ms_p50": 3.929612,
+              "frame_ms_p95": 4.07602665,
+              "frame_ms_p99": 4.1256601999999996,
+              "gpu_total_ms_p50": 3.0292960000000004,
+              "gpu_total_ms_p95": 3.1707248000000003,
+              "pose_ms_p50": 0.22365600000000002,
+              "submit_ms_p50": 0.573561,
+              "finish_ms_p50": 3.129156,
+              "structure_ms_p50": 0.294096,
+              "trace_ms_p50": 2.003648,
+              "spatial_ms_p50": 0.265216,
+              "filter_ms_p50": 0.406752,
+              "copy_ms_p50": 0.316096,
+              "wait_ms_p50": 3.1274110000000004,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before-fixed-pose12.png",
+              "sha256": "a93904de21d7a9bf6deeb234bc3b57072154be0ecaa9afddc4a660da6cc67a3a"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before-fixed-pose36.png",
+              "sha256": "a8d027979e9f9a0c24cfc1c6bc4a325bd47a24fcaad1f72521788c261c557c3c"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before-pan-pose12.png",
+              "sha256": "24b18a1930ccfffe64ab06e00fee8f401084651730c7ded799c843563c063f3f"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before-pan-pose36.png",
+              "sha256": "25b4e22056f21447f01f7cd9f0bb70999723f8881ffe437184da21ad3eb5263a"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-before.mp4",
+          "video_sha256": "570430e70639161bc17971a64fc7c81338c4f5f6a7f91aaa8c3258a78290ff3a"
+        },
+        "after_skin_before_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1884.28,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.75742,
+              "completed_fps": 190.119,
+              "frame_ms_p50": 5.2481345,
+              "frame_ms_p95": 5.432695000000001,
+              "frame_ms_p99": 5.460596,
+              "gpu_total_ms_p50": 4.275024,
+              "gpu_total_ms_p95": 4.4121184,
+              "pose_ms_p50": 0.24845,
+              "submit_ms_p50": 0.6052445,
+              "finish_ms_p50": 4.371815,
+              "structure_ms_p50": 0.29576,
+              "trace_ms_p50": 3.3754239999999998,
+              "spatial_ms_p50": 0.26415999999999995,
+              "filter_ms_p50": 0.254144,
+              "copy_ms_p50": 0.316352,
+              "wait_ms_p50": 4.369815,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.771594,
+              "completed_fps": 186.627,
+              "frame_ms_p50": 5.342923,
+              "frame_ms_p95": 5.477653500000001,
+              "frame_ms_p99": 5.57568843,
+              "gpu_total_ms_p50": 4.419184,
+              "gpu_total_ms_p95": 4.5732992,
+              "pose_ms_p50": 0.2446255,
+              "submit_ms_p50": 0.59375,
+              "finish_ms_p50": 4.502337000000001,
+              "structure_ms_p50": 0.294512,
+              "trace_ms_p50": 3.382416,
+              "spatial_ms_p50": 0.26624,
+              "filter_ms_p50": 0.408288,
+              "copy_ms_p50": 0.316336,
+              "wait_ms_p50": 4.5008925,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after-fixed-pose12.png",
+              "sha256": "c946250a67547ee607b051712a36eb09d9d806451085933668872ba6c21cc2fa"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after-fixed-pose36.png",
+              "sha256": "f9f17d5a0c6307c53d499b60f33d7e371844ff7cc7455f24e241e433027562f2"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after-pan-pose12.png",
+              "sha256": "ccb3a26ad8cf593cc82518a36e5133b0b5a0cef7c94d84f2dcc02d997e9de622"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after-pan-pose36.png",
+              "sha256": "f9b11c9f167854db5b672a4f677b596a420baf73c5e90b79bb8ca5eacd90f37b"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-after.mp4",
+          "video_sha256": "ef826b53c3d06e759f82531ee32d88fa6cee59d6b454ef617fd3aa7c918c9b6a",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "after_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1898.67,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.768508,
+              "completed_fps": 187.376,
+              "frame_ms_p50": 5.356234000000001,
+              "frame_ms_p95": 5.529532499999999,
+              "frame_ms_p99": 5.58595093,
+              "gpu_total_ms_p50": 4.5796,
+              "gpu_total_ms_p95": 4.6979104,
+              "pose_ms_p50": 0.2150565,
+              "submit_ms_p50": 0.368104,
+              "finish_ms_p50": 4.668985,
+              "structure_ms_p50": 0.295232,
+              "trace_ms_p50": 3.683568,
+              "spatial_ms_p50": 0.264192,
+              "filter_ms_p50": 0.254176,
+              "copy_ms_p50": 0.316256,
+              "wait_ms_p50": 4.668245000000001,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.814007,
+              "completed_fps": 176.903,
+              "frame_ms_p50": 5.634183999999999,
+              "frame_ms_p95": 5.7617768499999995,
+              "frame_ms_p99": 5.875699129999999,
+              "gpu_total_ms_p50": 4.723136,
+              "gpu_total_ms_p95": 4.842140799999999,
+              "pose_ms_p50": 0.22076649999999998,
+              "submit_ms_p50": 0.5885305,
+              "finish_ms_p50": 4.8246025,
+              "structure_ms_p50": 0.29332800000000003,
+              "trace_ms_p50": 3.689744,
+              "spatial_ms_p50": 0.26624,
+              "filter_ms_p50": 0.407616,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 4.822967,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-fixed-pose12.png",
+              "sha256": "7db0bfc8ac68dbd2beaf7a9ffb35266fd5df40f74ad56678b5eb45c0e36f221f"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-fixed-pose36.png",
+              "sha256": "a16acaf72679df0e8dbc6817c6d7098fe78a0de16b0cef538654b7814289cb89"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-pan-pose12.png",
+              "sha256": "74d645580a68447cfb91c74a24d946e800f3762875e4794b917198ce2775e094"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-pan-pose36.png",
+              "sha256": "786a3308e2c2a8f5764b6eeb88a623033b480d9a95ad30020e0d0a770ac3e939"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final.mp4",
+          "video_sha256": "a3d6730476a043e4c03a5b65136ac8532710d26f8c9db6a63305bc2618e90808",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-fireflies-comparison.png"
+      },
+      "4spp": {
+        "after_skin_before_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1955.87,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 4,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 1.86792,
+              "completed_fps": 77.0911,
+              "frame_ms_p50": 12.969303,
+              "frame_ms_p95": 13.292156,
+              "frame_ms_p99": 13.4682806,
+              "gpu_total_ms_p50": 12.040351999999999,
+              "gpu_total_ms_p95": 12.376543999999999,
+              "pose_ms_p50": 0.22261150000000002,
+              "submit_ms_p50": 0.5848599999999999,
+              "finish_ms_p50": 12.142781500000002,
+              "structure_ms_p50": 0.295232,
+              "trace_ms_p50": 11.156096,
+              "spatial_ms_p50": 0.265216,
+              "filter_ms_p50": 0.25448000000000004,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 12.1407215,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 1.89069,
+              "completed_fps": 76.1626,
+              "frame_ms_p50": 13.070641,
+              "frame_ms_p95": 13.44875385,
+              "frame_ms_p99": 13.576211429999999,
+              "gpu_total_ms_p50": 12.182592,
+              "gpu_total_ms_p95": 12.524326400000001,
+              "pose_ms_p50": 0.220766,
+              "submit_ms_p50": 0.576465,
+              "finish_ms_p50": 12.2978045,
+              "structure_ms_p50": 0.294144,
+              "trace_ms_p50": 11.160192,
+              "spatial_ms_p50": 0.268272,
+              "filter_ms_p50": 0.4096,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 12.2960845,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after-fixed-pose12.png",
+              "sha256": "493f2f4562d02a4d9f26073f48f57fe56036bcac8ccc91ea745d7401504eb16e"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after-fixed-pose36.png",
+              "sha256": "70e0aa62dbca65e1168b84b499a862232c356e87cd6415c7af39238b4792376b"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after-pan-pose12.png",
+              "sha256": "cdd2f09c193881cd765fffc59e1919a902aa26b8e88b8c07a336e0eb0dd4a8aa"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after-pan-pose36.png",
+              "sha256": "86024ae7c8e0ac15aff1e1607ab71e9265647ecde43d3993dc6503a7cd00f818"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-after.mp4",
+          "video_sha256": "8f713d8ea9d803077777c074c03b4a10f692b34a330855e5eee433481a8590f0",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "after_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 2012.38,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 4,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.03179,
+              "completed_fps": 70.8735,
+              "frame_ms_p50": 14.086528000000001,
+              "frame_ms_p95": 14.45037985,
+              "frame_ms_p99": 14.561919099999999,
+              "gpu_total_ms_p50": 13.12256,
+              "gpu_total_ms_p95": 13.473555200000002,
+              "pose_ms_p50": 0.24363600000000002,
+              "submit_ms_p50": 0.5991,
+              "finish_ms_p50": 13.227502999999999,
+              "structure_ms_p50": 0.297072,
+              "trace_ms_p50": 12.229296,
+              "spatial_ms_p50": 0.264704,
+              "filter_ms_p50": 0.254272,
+              "copy_ms_p50": 0.316432,
+              "wait_ms_p50": 13.226033000000001,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.09648,
+              "completed_fps": 68.6867,
+              "frame_ms_p50": 14.3171145,
+              "frame_ms_p95": 15.957407,
+              "frame_ms_p99": 16.68237096,
+              "gpu_total_ms_p50": 13.286655999999999,
+              "gpu_total_ms_p95": 13.593182399999998,
+              "pose_ms_p50": 0.245711,
+              "submit_ms_p50": 0.6043905,
+              "finish_ms_p50": 13.382629999999999,
+              "structure_ms_p50": 0.29608,
+              "trace_ms_p50": 12.230896000000001,
+              "spatial_ms_p50": 0.267264,
+              "filter_ms_p50": 0.40888,
+              "copy_ms_p50": 0.3164,
+              "wait_ms_p50": 13.380849999999999,
+              "updated_blas_p50": 17.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 17.0,
+              "skinned_vertices_p50": 93614.0,
+              "updated_triangles_p50": 111257.0,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-fixed-pose12.png",
+              "sha256": "a639d8ba058da72f2634cbede0acd0cce09dc9ab8507d3953046eaba96893e54"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-fixed-pose36.png",
+              "sha256": "393db9c7a592d6fb3c2aca51cf656246dfc50d42fe984f8c931f81370b2e8e86"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-pan-pose12.png",
+              "sha256": "dfedbca1c7573e0bd14b7f21bd6362f9b93b7ad202baefc4bea774c54903fa92"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-pan-pose36.png",
+              "sha256": "6c7989dacc622bf4ca250463c85d918f7702f22651c786f31533ee65312cfdd5"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final.mp4",
+          "video_sha256": "a9886531e5afc5f7adbacd0b7f0e3919a42daf06ec3cc50d5c62bfccce5ef348",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-fireflies-comparison.png"
+      }
+    },
+    "A01": {
+      "1spp": {
+        "before_skin": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1380.03,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.855543,
+              "completed_fps": 168.314,
+              "frame_ms_p50": 5.939152999999999,
+              "frame_ms_p95": 6.1182171499999995,
+              "frame_ms_p99": 6.15635027,
+              "gpu_total_ms_p50": 4.150448,
+              "gpu_total_ms_p95": 4.2998335999999995,
+              "pose_ms_p50": 0.471252,
+              "submit_ms_p50": 1.215449,
+              "finish_ms_p50": 4.2577370000000005,
+              "structure_ms_p50": 0.516032,
+              "trace_ms_p50": 3.021008,
+              "spatial_ms_p50": 0.251904,
+              "filter_ms_p50": 0.254976,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 4.254861999999999,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.895403,
+              "completed_fps": 160.821,
+              "frame_ms_p50": 6.105665,
+              "frame_ms_p95": 6.3379414999999995,
+              "frame_ms_p99": 10.37427436999998,
+              "gpu_total_ms_p50": 4.305824,
+              "gpu_total_ms_p95": 4.4773104,
+              "pose_ms_p50": 0.473562,
+              "submit_ms_p50": 1.219849,
+              "finish_ms_p50": 4.410159500000001,
+              "structure_ms_p50": 0.5167839999999999,
+              "trace_ms_p50": 3.02352,
+              "spatial_ms_p50": 0.25088,
+              "filter_ms_p50": 0.406528,
+              "copy_ms_p50": 0.316096,
+              "wait_ms_p50": 4.4085345,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before-fixed-pose12.png",
+              "sha256": "b13e8c23e18afb05e1deef50e440b3f1bccb9129b39d76c530279547ba10969b"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before-fixed-pose36.png",
+              "sha256": "21fabf1ff20fd745e8baa3f8fcdfcf483f96e97d7fd2682da23e7596552db4f1"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before-pan-pose12.png",
+              "sha256": "d63bb631462b42b8c26eec369a27c32de3a0c6cd522d86bfa4e0388d395c9623"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before-pan-pose36.png",
+              "sha256": "6fca688190b0eb762f40886fdb21e13a302d22153d0e06c7d689c59bb73250d0"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-before.mp4",
+          "video_sha256": "d794a6acb9bcb19d123af0c4d84cb56b13990cda684a69cb8ceb4be644cff778"
+        },
+        "after_skin_before_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1682.63,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 1.03715,
+              "completed_fps": 138.843,
+              "frame_ms_p50": 7.1941265,
+              "frame_ms_p95": 7.424183149999999,
+              "frame_ms_p99": 7.4837195,
+              "gpu_total_ms_p50": 5.314528,
+              "gpu_total_ms_p95": 5.4952672,
+              "pose_ms_p50": 0.4961815,
+              "submit_ms_p50": 1.2689385,
+              "finish_ms_p50": 5.423497,
+              "structure_ms_p50": 0.5165280000000001,
+              "trace_ms_p50": 4.18424,
+              "spatial_ms_p50": 0.252928,
+              "filter_ms_p50": 0.254976,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 5.421291999999999,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 1.13133,
+              "completed_fps": 127.284,
+              "frame_ms_p50": 7.374998,
+              "frame_ms_p95": 11.535842149999999,
+              "frame_ms_p99": 11.5850784,
+              "gpu_total_ms_p50": 5.482560000000001,
+              "gpu_total_ms_p95": 5.671279999999999,
+              "pose_ms_p50": 0.5025364999999999,
+              "submit_ms_p50": 1.270733,
+              "finish_ms_p50": 5.577245,
+              "structure_ms_p50": 0.51784,
+              "trace_ms_p50": 4.197328000000001,
+              "spatial_ms_p50": 0.25236800000000004,
+              "filter_ms_p50": 0.407296,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 5.575670000000001,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after-fixed-pose12.png",
+              "sha256": "7f22095b7249faba4718ce8aa275a920c92e49d8bb28b331c0f0f7456348671d"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after-fixed-pose36.png",
+              "sha256": "8c1e414b348574d95e61167e2d6961e652cb1ed57ba6727bd5493ffad2c86658"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after-pan-pose12.png",
+              "sha256": "dfee88d06885dda18ce81f1b9162696ca5485b9f37fa67eab5cda7a42243b8c0"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after-pan-pose36.png",
+              "sha256": "7988351b5264b8397033a7c7669c2b98e6f78ae0b1c0709dc993e82734e982d3"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-after.mp4",
+          "video_sha256": "66e08ca08479fa0b594f133378eed039986a93c4c9fee1108c2eb7a86c24aac7",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "after_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1721.85,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 1.07396,
+              "completed_fps": 134.083,
+              "frame_ms_p50": 7.462705,
+              "frame_ms_p95": 7.6517215,
+              "frame_ms_p99": 7.685403,
+              "gpu_total_ms_p50": 5.587344,
+              "gpu_total_ms_p95": 5.763755199999999,
+              "pose_ms_p50": 0.492037,
+              "submit_ms_p50": 1.2738645,
+              "finish_ms_p50": 5.6943185,
+              "structure_ms_p50": 0.5170239999999999,
+              "trace_ms_p50": 4.439328,
+              "spatial_ms_p50": 0.252928,
+              "filter_ms_p50": 0.254976,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 5.6926735,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 1.16982,
+              "completed_fps": 123.096,
+              "frame_ms_p50": 7.643677,
+              "frame_ms_p95": 11.832627,
+              "frame_ms_p99": 11.888589399999999,
+              "gpu_total_ms_p50": 5.758063999999999,
+              "gpu_total_ms_p95": 5.9364799999999995,
+              "pose_ms_p50": 0.499302,
+              "submit_ms_p50": 1.2793450000000002,
+              "finish_ms_p50": 5.848896,
+              "structure_ms_p50": 0.51776,
+              "trace_ms_p50": 4.466208,
+              "spatial_ms_p50": 0.251904,
+              "filter_ms_p50": 0.40692799999999996,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 5.847376,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-fixed-pose12.png",
+              "sha256": "e46194a907c395c3d8dd897d0d9c4cefdb9f657a08855eca4f768117707aeccf"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-fixed-pose36.png",
+              "sha256": "ced79abd8313b60b879480a119541114e274cfe29bf28c08946251fd4a462007"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-pan-pose12.png",
+              "sha256": "0c1e64247a08738bcf0d812455e38838fe7ba40330e5f7fdec07c9937f13a2e1"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-pan-pose36.png",
+              "sha256": "df91194407d759dea6a7582ca3a6606541c1c21424198e421ce45c40c3bdad40"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final.mp4",
+          "video_sha256": "cc3495481db83858cc1f181ae905e4da980bdc0a78a13a14d5cd4f828a487cc1",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-fireflies-comparison.png"
+      },
+      "4spp": {
+        "after_skin_before_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1729.92,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 4,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.59173,
+              "completed_fps": 55.5614,
+              "frame_ms_p50": 17.982277,
+              "frame_ms_p95": 18.686372000000002,
+              "frame_ms_p99": 18.79282847,
+              "gpu_total_ms_p50": 15.757871999999999,
+              "gpu_total_ms_p95": 16.4709168,
+              "pose_ms_p50": 0.6518539999999999,
+              "submit_ms_p50": 1.46501,
+              "finish_ms_p50": 15.871048,
+              "structure_ms_p50": 0.517296,
+              "trace_ms_p50": 14.66024,
+              "spatial_ms_p50": 0.251904,
+              "filter_ms_p50": 0.255376,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 15.868773000000001,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.62806,
+              "completed_fps": 54.7932,
+              "frame_ms_p50": 18.231203,
+              "frame_ms_p95": 18.9898785,
+              "frame_ms_p99": 19.0818617,
+              "gpu_total_ms_p50": 15.975312,
+              "gpu_total_ms_p95": 16.679375999999998,
+              "pose_ms_p50": 0.660564,
+              "submit_ms_p50": 1.4923095000000002,
+              "finish_ms_p50": 16.067299499999997,
+              "structure_ms_p50": 0.516864,
+              "trace_ms_p50": 14.659711999999999,
+              "spatial_ms_p50": 0.251904,
+              "filter_ms_p50": 0.40896,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 16.0655045,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after-fixed-pose12.png",
+              "sha256": "8b772241dc0ae2beee81eff544efe3a92e0d2bf5ed281005109967d439928d50"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after-fixed-pose36.png",
+              "sha256": "a95c33b46e762c4dc2d6d50782638e987ea61fa3ef41a79aa5e7963815556f1b"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after-pan-pose12.png",
+              "sha256": "1ee7f6cda0156240a554c7a137fda71bbf797defb4b346a3846a5ed885d7511f"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after-pan-pose36.png",
+              "sha256": "9380c10f69b0cd544ae544e85442702878ee213d683824a405cacd4535094553"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-after.mp4",
+          "video_sha256": "d81737010e3745c9c955a5bce485569c99233c15bc1581318858c3594d957174",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "after_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1832.42,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 4,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.69769,
+              "completed_fps": 53.379,
+              "frame_ms_p50": 18.6803145,
+              "frame_ms_p95": 19.41151315,
+              "frame_ms_p99": 19.58974173,
+              "gpu_total_ms_p50": 16.475631999999997,
+              "gpu_total_ms_p95": 17.127936,
+              "pose_ms_p50": 0.728328,
+              "submit_ms_p50": 1.4234925,
+              "finish_ms_p50": 16.589713,
+              "structure_ms_p50": 0.542304,
+              "trace_ms_p50": 15.333936000000001,
+              "spatial_ms_p50": 0.25176,
+              "filter_ms_p50": 0.25536,
+              "copy_ms_p50": 0.316448,
+              "wait_ms_p50": 16.587433,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.73277,
+              "completed_fps": 52.6938,
+              "frame_ms_p50": 18.912376000000002,
+              "frame_ms_p95": 19.671792149999998,
+              "frame_ms_p99": 19.91488743,
+              "gpu_total_ms_p50": 16.724895999999998,
+              "gpu_total_ms_p95": 17.3594048,
+              "pose_ms_p50": 0.7247030000000001,
+              "submit_ms_p50": 1.4272475,
+              "finish_ms_p50": 16.823434499999998,
+              "structure_ms_p50": 0.52176,
+              "trace_ms_p50": 15.40968,
+              "spatial_ms_p50": 0.251904,
+              "filter_ms_p50": 0.409184,
+              "copy_ms_p50": 0.31632,
+              "wait_ms_p50": 16.8214345,
+              "updated_blas_p50": 31.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 31.0,
+              "skinned_vertices_p50": 260915.0,
+              "updated_triangles_p50": 294042.0,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-fixed-pose12.png",
+              "sha256": "56cea848529f12289cc533105c2258b88e0a0682d4ad38c43c6d3dd4693c8fb4"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-fixed-pose36.png",
+              "sha256": "17e3d1dd576341350f089861d94203fc629bbd040fbd3e59182c21773ca2dceb"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-pan-pose12.png",
+              "sha256": "b5411b3b47b2235a056dde276cb15af98e7bafcb503b997dad2aaf759ca96d9a"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-pan-pose36.png",
+              "sha256": "f21aef8b8a0604bfecc5af3a8d6cac30215375962860f44db4017995f7dc92c6"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final.mp4",
+          "video_sha256": "c0ab619769f55ddf2584585ef8ba4d2e291d3c3f9e0f9e908ee9530081bbb9c4",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-fireflies-comparison.png"
+      }
+    },
+    "Studio": {
+      "1spp": {
+        "before_skin": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1572.84,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.641832,
+              "completed_fps": 224.358,
+              "frame_ms_p50": 4.4554085,
+              "frame_ms_p95": 4.62760335,
+              "frame_ms_p99": 4.6673599999999995,
+              "gpu_total_ms_p50": 3.4611359999999998,
+              "gpu_total_ms_p95": 3.6053232000000004,
+              "pose_ms_p50": 0.2598505,
+              "submit_ms_p50": 0.642309,
+              "finish_ms_p50": 3.5566839999999997,
+              "structure_ms_p50": 0.31623999999999997,
+              "trace_ms_p50": 2.544224,
+              "spatial_ms_p50": 0.260112,
+              "filter_ms_p50": 0.25484799999999996,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 3.5539490000000002,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.668538,
+              "completed_fps": 215.395,
+              "frame_ms_p50": 4.6217355,
+              "frame_ms_p95": 4.80965815,
+              "frame_ms_p99": 4.8413881000000005,
+              "gpu_total_ms_p50": 3.60808,
+              "gpu_total_ms_p95": 3.7879824,
+              "pose_ms_p50": 0.26075550000000003,
+              "submit_ms_p50": 0.641784,
+              "finish_ms_p50": 3.7113665,
+              "structure_ms_p50": 0.31544,
+              "trace_ms_p50": 2.550672,
+              "spatial_ms_p50": 0.263168,
+              "filter_ms_p50": 0.40671999999999997,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 3.7098465,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before-fixed-pose12.png",
+              "sha256": "76030f27faf947d43f089a95f0b983e2d2d7949633f46bc39821e11a45a30880"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before-fixed-pose36.png",
+              "sha256": "b931adc60ee3256bc5a7a61d88822cfb8ff7d6e7c9c5121f227824ba7357ec50"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before-pan-pose12.png",
+              "sha256": "99cbe538d294bcb271ac866f0192585c730714810f26e8a3f1db09a83bf7790a"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before-pan-pose36.png",
+              "sha256": "bc8736a460856ac1fae89e451f8f293d1c374e6fbd6f8084b34ade16877f85b0"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-before.mp4",
+          "video_sha256": "97f0e19044038cd15c62430600f1cabf5c90d591cc80f8e6bd5a4a60969c5959"
+        },
+        "after_skin_before_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1899.06,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.836676,
+              "completed_fps": 172.11,
+              "frame_ms_p50": 5.7989905,
+              "frame_ms_p95": 5.9438805,
+              "frame_ms_p99": 5.9771842,
+              "gpu_total_ms_p50": 4.78096,
+              "gpu_total_ms_p95": 4.9272431999999995,
+              "pose_ms_p50": 0.26454049999999996,
+              "submit_ms_p50": 0.6473785000000001,
+              "finish_ms_p50": 4.887096,
+              "structure_ms_p50": 0.31668799999999997,
+              "trace_ms_p50": 3.869584,
+              "spatial_ms_p50": 0.26112,
+              "filter_ms_p50": 0.254976,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 4.885415999999999,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.884947,
+              "completed_fps": 162.722,
+              "frame_ms_p50": 5.9708925,
+              "frame_ms_p95": 7.647308,
+              "frame_ms_p99": 8.106135959999996,
+              "gpu_total_ms_p50": 4.9418239999999996,
+              "gpu_total_ms_p95": 5.084744,
+              "pose_ms_p50": 0.2664555,
+              "submit_ms_p50": 0.640599,
+              "finish_ms_p50": 5.047238,
+              "structure_ms_p50": 0.315664,
+              "trace_ms_p50": 3.878096,
+              "spatial_ms_p50": 0.264192,
+              "filter_ms_p50": 0.408576,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 5.045648,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after-fixed-pose12.png",
+              "sha256": "838183ba315c6e06c3b3209c81309c473a4e36873ba611e57badb1ff25f37777"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after-fixed-pose36.png",
+              "sha256": "b70feb1df9112fb30ae572e30b0a46a6c9ea0cde5f48c8d1b482b3b26b6bb520"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after-pan-pose12.png",
+              "sha256": "aace0c3f76cb60a4c3a3574e34287af50789a6091d98208ae241aad5343e27f5"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after-pan-pose36.png",
+              "sha256": "5c85c39de086f2ca4d45dc90b387059cfdbff3e0fa1832c99be8239f2a5281c0"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-after.mp4",
+          "video_sha256": "1342b115bc5e6fcd86cb2f968c5b8d0febad10be1fc44accfa9d8d2713704589",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "after_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1958.72,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 1,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.884006,
+              "completed_fps": 162.895,
+              "frame_ms_p50": 6.133870999999999,
+              "frame_ms_p95": 6.2977875,
+              "frame_ms_p99": 6.3393386,
+              "gpu_total_ms_p50": 5.084607999999999,
+              "gpu_total_ms_p95": 5.2067776,
+              "pose_ms_p50": 0.287575,
+              "submit_ms_p50": 0.671359,
+              "finish_ms_p50": 5.179292,
+              "structure_ms_p50": 0.317584,
+              "trace_ms_p50": 4.150432,
+              "spatial_ms_p50": 0.261216,
+              "filter_ms_p50": 0.25484799999999996,
+              "copy_ms_p50": 0.316352,
+              "wait_ms_p50": 5.177802,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 0.991328,
+              "completed_fps": 145.26,
+              "frame_ms_p50": 6.385683,
+              "frame_ms_p95": 8.10325,
+              "frame_ms_p99": 8.456189139999996,
+              "gpu_total_ms_p50": 5.2477920000000005,
+              "gpu_total_ms_p95": 5.3780736,
+              "pose_ms_p50": 0.30488,
+              "submit_ms_p50": 0.673789,
+              "finish_ms_p50": 5.343044,
+              "structure_ms_p50": 0.317024,
+              "trace_ms_p50": 4.158208,
+              "spatial_ms_p50": 0.263536,
+              "filter_ms_p50": 0.40888,
+              "copy_ms_p50": 0.3164,
+              "wait_ms_p50": 5.340694,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-fixed-pose12.png",
+              "sha256": "453cd3d724bee8567681ad60e8541142038baeeecdeaf6b9e376cebe2e552fad"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-fixed-pose36.png",
+              "sha256": "33b6cb611d91f1f61f8125d880a28de1923f65b32ac45ae61c1426e2cd47c037"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-pan-pose12.png",
+              "sha256": "62bc4bf74a2eac411397da51df96f752ee8668ed9f9ad59b5d7a9b00bddf2cf6"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-pan-pose36.png",
+              "sha256": "e001fb604422b65d7f97a03ab8dea0c7b4750e4c57343242e75778cb3366b78b"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final.mp4",
+          "video_sha256": "232150ac84ba09b42a770d1b59c1645d3dd219a6a66ff446dbc99b331ba0d44e",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-fireflies-comparison.png"
+      },
+      "4spp": {
+        "after_skin_before_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 1959.7,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 4,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.18349,
+              "completed_fps": 65.9494,
+              "frame_ms_p50": 15.1922195,
+              "frame_ms_p95": 15.437931149999999,
+              "frame_ms_p99": 15.53768253,
+              "gpu_total_ms_p50": 14.147312,
+              "gpu_total_ms_p95": 14.382505599999998,
+              "pose_ms_p50": 0.2650905,
+              "submit_ms_p50": 0.6780035,
+              "finish_ms_p50": 14.244816,
+              "structure_ms_p50": 0.31728,
+              "trace_ms_p50": 13.221136000000001,
+              "spatial_ms_p50": 0.261168,
+              "filter_ms_p50": 0.255264,
+              "copy_ms_p50": 0.316224,
+              "wait_ms_p50": 14.242875999999999,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.26842,
+              "completed_fps": 63.4803,
+              "frame_ms_p50": 15.4409205,
+              "frame_ms_p95": 17.30013165,
+              "frame_ms_p99": 17.66858508,
+              "gpu_total_ms_p50": 14.326608,
+              "gpu_total_ms_p95": 14.574584000000002,
+              "pose_ms_p50": 0.26775550000000004,
+              "submit_ms_p50": 0.6572635,
+              "finish_ms_p50": 14.426978,
+              "structure_ms_p50": 0.316048,
+              "trace_ms_p50": 13.247152,
+              "spatial_ms_p50": 0.264192,
+              "filter_ms_p50": 0.409696,
+              "copy_ms_p50": 0.316128,
+              "wait_ms_p50": 14.425978,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after-fixed-pose12.png",
+              "sha256": "c4e7d0ec06cc306dc8184b1a4361677a8dd8e971c0be258e105d8eadf8565c29"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after-fixed-pose36.png",
+              "sha256": "9522c5105b11165c462c57958f2e371e1cccacf8e6f8fce38dd47ce538bc9970"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after-pan-pose12.png",
+              "sha256": "d6b6c40e937e5ace1444ccd241b9148af2660214016758a2a4ff4a4722816622"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after-pan-pose36.png",
+              "sha256": "d90635b4e0d3a27efd1b9bf009989a94377b5a30828d86cd001243b52194065c"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-after.mp4",
+          "video_sha256": "5834b851e14235ee1fd00e60fdafabf6326ffac5072fb0bf5ba8d683a8238125",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "after_firefly": {
+          "adapter": "NVIDIA GeForce RTX 4090",
+          "vendor": 4318,
+          "open_ms": 2031.35,
+          "restir_gi": true,
+          "light_reservoirs": true,
+          "resolution": [
+            1920,
+            1080
+          ],
+          "samples": 4,
+          "phases": {
+            "fixed": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.31902,
+              "completed_fps": 62.0953,
+              "frame_ms_p50": 16.139,
+              "frame_ms_p95": 16.409,
+              "frame_ms_p99": 16.45451373,
+              "gpu_total_ms_p50": 15.004992,
+              "gpu_total_ms_p95": 15.2407216,
+              "pose_ms_p50": 0.297715,
+              "submit_ms_p50": 0.7381385,
+              "finish_ms_p50": 15.1116515,
+              "structure_ms_p50": 0.318272,
+              "trace_ms_p50": 14.053984,
+              "spatial_ms_p50": 0.262144,
+              "filter_ms_p50": 0.255136,
+              "copy_ms_p50": 0.316416,
+              "wait_ms_p50": 15.1099415,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 49,
+              "last_frame": 192,
+              "resets_before": 1,
+              "resets_after": 1
+            },
+            "pan": {
+              "completed_frames": 144,
+              "unique_poses": 48,
+              "wall_seconds": 2.42882,
+              "completed_fps": 59.288,
+              "frame_ms_p50": 16.411941,
+              "frame_ms_p95": 18.29058765,
+              "frame_ms_p99": 20.178582559999995,
+              "gpu_total_ms_p50": 15.202895999999999,
+              "gpu_total_ms_p95": 15.420734399999999,
+              "pose_ms_p50": 0.30798499999999995,
+              "submit_ms_p50": 0.732128,
+              "finish_ms_p50": 15.290078999999999,
+              "structure_ms_p50": 0.317536,
+              "trace_ms_p50": 14.110896,
+              "spatial_ms_p50": 0.264208,
+              "filter_ms_p50": 0.40878400000000004,
+              "copy_ms_p50": 0.316384,
+              "wait_ms_p50": 15.288229000000001,
+              "updated_blas_p50": 22.0,
+              "rebuilt_blas_p50": 0.0,
+              "dirty_parts_p50": 22.0,
+              "skinned_vertices_p50": 112406.0,
+              "updated_triangles_p50": 195148.0,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "working_bytes_p50": 0.0,
+              "as_refits_during_measurement": 144,
+              "first_frame": 289,
+              "last_frame": 432,
+              "resets_before": 1,
+              "resets_after": 1
+            }
+          },
+          "frames_csv": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-frames.csv",
+          "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final.log",
+          "screenshots": {
+            "fixed-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-fixed-pose12.png",
+              "sha256": "5775f9b5a23740416486f17a48cfe42c776a9da8829969b5437fcdfe1d4f610f"
+            },
+            "fixed-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-fixed-pose36.png",
+              "sha256": "d84f08a0f919b0cabeb32a1491d1fbe9e9da837daf1bbe774db4e22b3c210d59"
+            },
+            "pan-pose12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-pan-pose12.png",
+              "sha256": "7c8201447ec25e1e6c0694a0f467ad24f07f03bfd5ffd1b292f6f7abcfb6fd2b"
+            },
+            "pan-pose36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-pan-pose36.png",
+              "sha256": "c7ebf3e540ff4ad2fa8ef94a63b5c99e101bbfa9baac2c48122787c8e0c2663b"
+            }
+          },
+          "video": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final.mp4",
+          "video_sha256": "bf1700f815b33fdf2f0d53794c6689be1a3d51295d82dba9ba1a8f4cd0b9836e",
+          "clip_verified": {
+            "width": 1920,
+            "height": 1080,
+            "avg_frame_rate": "24/1",
+            "duration": "4.000000",
+            "nb_frames": "96"
+          }
+        },
+        "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-fireflies-comparison.png"
+      }
+    }
+  },
+  "overviews": [
+    "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/fireflies-final-overview.png",
+    "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/quality-final-overview.png"
+  ],
+  "firefly_diagnostic": {
+    "description": "Identical Joy pose 12, camera pan at same position, three frames (60,108,156), fixed exposure and light list. Count pixels on low-gradient reference surfaces where 5x5 local median is exceeded by 22 and 512 spp reference luminance by 28, RGB range 0–255.",
+    "initial": {
+      "full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 400,
+              "above_reference": 385,
+              "local_maxima": 89,
+              "mean": 165.1966094970703,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.136601209640503
+            },
+            "background": {
+              "isolated": 263,
+              "above_reference": 257,
+              "local_maxima": 56,
+              "mean": 177.322021484375,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.916307210922241
+            },
+            "portrait": {
+              "isolated": 55,
+              "above_reference": 50,
+              "local_maxima": 15,
+              "mean": 124.87751007080078,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.035811424255371
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 450,
+              "above_reference": 424,
+              "local_maxima": 82,
+              "mean": 165.2060546875,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.1649131774902344
+            },
+            "background": {
+              "isolated": 235,
+              "above_reference": 220,
+              "local_maxima": 44,
+              "mean": 177.32273864746094,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9319779872894287
+            },
+            "portrait": {
+              "isolated": 86,
+              "above_reference": 82,
+              "local_maxima": 19,
+              "mean": 124.9430923461914,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.09428596496582
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 403,
+              "above_reference": 382,
+              "local_maxima": 85,
+              "mean": 165.1823272705078,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.152024984359741
+            },
+            "background": {
+              "isolated": 180,
+              "above_reference": 170,
+              "local_maxima": 43,
+              "mean": 177.26934814453125,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9100966453552246
+            },
+            "portrait": {
+              "isolated": 138,
+              "above_reference": 131,
+              "local_maxima": 24,
+              "mean": 125.0026626586914,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.1205925941467285
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 417.6666666666667,
+            "above_reference": 397.0,
+            "local_maxima": 85.33333333333333,
+            "mean": 165.19499715169272,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.151179790496826
+          },
+          "background": {
+            "isolated": 226.0,
+            "above_reference": 215.66666666666666,
+            "local_maxima": 47.666666666666664,
+            "mean": 177.30470275878906,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.9194606145222983
+          },
+          "portrait": {
+            "isolated": 93.0,
+            "above_reference": 87.66666666666667,
+            "local_maxima": 19.333333333333332,
+            "mean": 124.9410883585612,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.083563327789307
+          }
+        }
+      },
+      "no-spatial": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 596,
+              "above_reference": 563,
+              "local_maxima": 122,
+              "mean": 164.99452209472656,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.4929094314575195
+            },
+            "background": {
+              "isolated": 406,
+              "above_reference": 393,
+              "local_maxima": 75,
+              "mean": 177.0657958984375,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.3511266708374023
+            },
+            "portrait": {
+              "isolated": 69,
+              "above_reference": 57,
+              "local_maxima": 21,
+              "mean": 124.76447296142578,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.312225341796875
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 673,
+              "above_reference": 633,
+              "local_maxima": 98,
+              "mean": 165.00050354003906,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.517068862915039
+            },
+            "background": {
+              "isolated": 377,
+              "above_reference": 354,
+              "local_maxima": 56,
+              "mean": 177.06430053710938,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.365208387374878
+            },
+            "portrait": {
+              "isolated": 112,
+              "above_reference": 108,
+              "local_maxima": 20,
+              "mean": 124.83203125,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.364796161651611
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 648,
+              "above_reference": 610,
+              "local_maxima": 110,
+              "mean": 164.98265075683594,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.508012533187866
+            },
+            "background": {
+              "isolated": 329,
+              "above_reference": 306,
+              "local_maxima": 55,
+              "mean": 177.02110290527344,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.34570574760437
+            },
+            "portrait": {
+              "isolated": 180,
+              "above_reference": 169,
+              "local_maxima": 27,
+              "mean": 124.86814880371094,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.3889570236206055
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 639.0,
+            "above_reference": 602.0,
+            "local_maxima": 110.0,
+            "mean": 164.99255879720053,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.5059969425201416
+          },
+          "background": {
+            "isolated": 370.6666666666667,
+            "above_reference": 351.0,
+            "local_maxima": 62.0,
+            "mean": 177.05039978027344,
+            "reference_mean": 178.23934936523438,
+            "mae": 3.3540136019388833
+          },
+          "portrait": {
+            "isolated": 120.33333333333333,
+            "above_reference": 111.33333333333333,
+            "local_maxima": 22.666666666666668,
+            "mean": 124.82155100504558,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.355326175689697
+          }
+        }
+      },
+      "no-gi": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 532,
+              "above_reference": 498,
+              "local_maxima": 91,
+              "mean": 164.4607391357422,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.5984418392181396
+            },
+            "background": {
+              "isolated": 335,
+              "above_reference": 313,
+              "local_maxima": 50,
+              "mean": 176.38247680664062,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.5111589431762695
+            },
+            "portrait": {
+              "isolated": 65,
+              "above_reference": 57,
+              "local_maxima": 16,
+              "mean": 124.528076171875,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.268428325653076
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 538,
+              "above_reference": 494,
+              "local_maxima": 66,
+              "mean": 164.4540557861328,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.6164889335632324
+            },
+            "background": {
+              "isolated": 271,
+              "above_reference": 252,
+              "local_maxima": 40,
+              "mean": 176.36349487304688,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.5158586502075195
+            },
+            "portrait": {
+              "isolated": 134,
+              "above_reference": 122,
+              "local_maxima": 13,
+              "mean": 124.58868408203125,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.335794448852539
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 586,
+              "above_reference": 551,
+              "local_maxima": 83,
+              "mean": 164.44606018066406,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.6127474308013916
+            },
+            "background": {
+              "isolated": 281,
+              "above_reference": 262,
+              "local_maxima": 43,
+              "mean": 176.33473205566406,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.5058672428131104
+            },
+            "portrait": {
+              "isolated": 198,
+              "above_reference": 185,
+              "local_maxima": 22,
+              "mean": 124.64200592041016,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.349889278411865
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 552.0,
+            "above_reference": 514.3333333333334,
+            "local_maxima": 80.0,
+            "mean": 164.45361836751303,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.6092260678609214
+          },
+          "background": {
+            "isolated": 295.6666666666667,
+            "above_reference": 275.6666666666667,
+            "local_maxima": 44.333333333333336,
+            "mean": 176.36023457845053,
+            "reference_mean": 178.23934936523438,
+            "mae": 3.5109616120656333
+          },
+          "portrait": {
+            "isolated": 132.33333333333334,
+            "above_reference": 121.33333333333333,
+            "local_maxima": 17.0,
+            "mean": 124.5862553914388,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.318037350972493
+          }
+        }
+      },
+      "direct": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.2169647216797,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.00787353515625
+            },
+            "background": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54852294921875,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.69261932373047
+            },
+            "portrait": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.78408813476562,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.217409133911133
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.2161102294922,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.00848388671875
+            },
+            "background": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54684448242188,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.694278717041016
+            },
+            "portrait": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.78418731689453,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.2171688079834
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.21522521972656,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.008934020996094
+            },
+            "background": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54722595214844,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.69392013549805
+            },
+            "portrait": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.76704406738281,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.234172821044922
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 1.0,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 133.21610005696616,
+            "reference_mean": 166.2085418701172,
+            "mae": 33.00843048095703
+          },
+          "background": {
+            "isolated": 0.3333333333333333,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 140.5475311279297,
+            "reference_mean": 178.23934936523438,
+            "mae": 37.69360605875651
+          },
+          "portrait": {
+            "isolated": 0.6666666666666666,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 99.77843983968098,
+            "reference_mean": 127.0011215209961,
+            "mae": 27.222916920979817
+          }
+        }
+      },
+      "raw-full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 116433,
+              "above_reference": 44592,
+              "local_maxima": 35257,
+              "mean": 159.8507843017578,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.297150611877441
+            },
+            "background": {
+              "isolated": 60766,
+              "above_reference": 24037,
+              "local_maxima": 19142,
+              "mean": 173.148193359375,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.965312957763672
+            },
+            "portrait": {
+              "isolated": 15040,
+              "above_reference": 6806,
+              "local_maxima": 5070,
+              "mean": 118.1178970336914,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.198482513427734
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 116626,
+              "above_reference": 44557,
+              "local_maxima": 35157,
+              "mean": 159.8450164794922,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.3309965133667
+            },
+            "background": {
+              "isolated": 60773,
+              "above_reference": 23889,
+              "local_maxima": 18957,
+              "mean": 173.13983154296875,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.990297317504883
+            },
+            "portrait": {
+              "isolated": 15096,
+              "above_reference": 6719,
+              "local_maxima": 5022,
+              "mean": 118.11249542236328,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.298158645629883
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 116491,
+              "above_reference": 44459,
+              "local_maxima": 34999,
+              "mean": 159.8380889892578,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.316730499267578
+            },
+            "background": {
+              "isolated": 60739,
+              "above_reference": 23684,
+              "local_maxima": 18892,
+              "mean": 173.1163787841797,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.977522850036621
+            },
+            "portrait": {
+              "isolated": 14955,
+              "above_reference": 6774,
+              "local_maxima": 4955,
+              "mean": 118.0777359008789,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.301923751831055
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 116516.66666666667,
+            "above_reference": 44536.0,
+            "local_maxima": 35137.666666666664,
+            "mean": 159.8446299235026,
+            "reference_mean": 166.2085418701172,
+            "mae": 14.314959208170572
+          },
+          "background": {
+            "isolated": 60759.333333333336,
+            "above_reference": 23870.0,
+            "local_maxima": 18997.0,
+            "mean": 173.13480122884116,
+            "reference_mean": 178.23934936523438,
+            "mae": 12.977711041768393
+          },
+          "portrait": {
+            "isolated": 15030.333333333334,
+            "above_reference": 6766.333333333333,
+            "local_maxima": 5015.666666666667,
+            "mean": 118.1027094523112,
+            "reference_mean": 127.0011215209961,
+            "mae": 17.26618830362956
+          }
+        }
+      },
+      "raw-no-gi": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 277607,
+              "above_reference": 136094,
+              "local_maxima": 91020,
+              "mean": 152.8754119873047,
+              "reference_mean": 166.2085418701172,
+              "mae": 25.68845558166504
+            },
+            "background": {
+              "isolated": 197010,
+              "above_reference": 99737,
+              "local_maxima": 64658,
+              "mean": 163.3935089111328,
+              "reference_mean": 178.23934936523438,
+              "mae": 27.84392547607422
+            },
+            "portrait": {
+              "isolated": 24110,
+              "above_reference": 12997,
+              "local_maxima": 8973,
+              "mean": 116.06965637207031,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.31511878967285
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 277815,
+              "above_reference": 136354,
+              "local_maxima": 90956,
+              "mean": 152.8770294189453,
+              "reference_mean": 166.2085418701172,
+              "mae": 25.71705436706543
+            },
+            "background": {
+              "isolated": 196983,
+              "above_reference": 99786,
+              "local_maxima": 64362,
+              "mean": 163.3861541748047,
+              "reference_mean": 178.23934936523438,
+              "mae": 27.861698150634766
+            },
+            "portrait": {
+              "isolated": 24096,
+              "above_reference": 13008,
+              "local_maxima": 9021,
+              "mean": 116.07644653320312,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.40408706665039
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 277792,
+              "above_reference": 136702,
+              "local_maxima": 91161,
+              "mean": 152.89466857910156,
+              "reference_mean": 166.2085418701172,
+              "mae": 25.71597671508789
+            },
+            "background": {
+              "isolated": 197020,
+              "above_reference": 100019,
+              "local_maxima": 64709,
+              "mean": 163.40098571777344,
+              "reference_mean": 178.23934936523438,
+              "mae": 27.869749069213867
+            },
+            "portrait": {
+              "isolated": 24032,
+              "above_reference": 13048,
+              "local_maxima": 8945,
+              "mean": 116.03575134277344,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.42323112487793
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 277738.0,
+            "above_reference": 136383.33333333334,
+            "local_maxima": 91045.66666666667,
+            "mean": 152.8823699951172,
+            "reference_mean": 166.2085418701172,
+            "mae": 25.707162221272785
+          },
+          "background": {
+            "isolated": 197004.33333333334,
+            "above_reference": 99847.33333333333,
+            "local_maxima": 64576.333333333336,
+            "mean": 163.39354960123697,
+            "reference_mean": 178.23934936523438,
+            "mae": 27.858457565307617
+          },
+          "portrait": {
+            "isolated": 24079.333333333332,
+            "above_reference": 13017.666666666666,
+            "local_maxima": 8979.666666666666,
+            "mean": 116.0606180826823,
+            "reference_mean": 127.0011215209961,
+            "mae": 23.38081232706706
+          }
+        }
+      },
+      "raw-direct": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 15476,
+              "above_reference": 178,
+              "local_maxima": 133,
+              "mean": 131.8204803466797,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.478118896484375
+            },
+            "background": {
+              "isolated": 5584,
+              "above_reference": 141,
+              "local_maxima": 105,
+              "mean": 139.9581756591797,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.33125305175781
+            },
+            "portrait": {
+              "isolated": 2777,
+              "above_reference": 24,
+              "local_maxima": 20,
+              "mean": 98.10162353515625,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.009838104248047
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 15654,
+              "above_reference": 199,
+              "local_maxima": 149,
+              "mean": 131.79830932617188,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.501731872558594
+            },
+            "background": {
+              "isolated": 5742,
+              "above_reference": 168,
+              "local_maxima": 120,
+              "mean": 139.9397430419922,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.35320281982422
+            },
+            "portrait": {
+              "isolated": 2686,
+              "above_reference": 16,
+              "local_maxima": 16,
+              "mean": 98.07886505126953,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.034284591674805
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 15322,
+              "above_reference": 210,
+              "local_maxima": 153,
+              "mean": 131.8015594482422,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.49673843383789
+            },
+            "background": {
+              "isolated": 5598,
+              "above_reference": 178,
+              "local_maxima": 126,
+              "mean": 139.93646240234375,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.355552673339844
+            },
+            "portrait": {
+              "isolated": 2740,
+              "above_reference": 16,
+              "local_maxima": 12,
+              "mean": 98.01665496826172,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.085783004760742
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 15484.0,
+            "above_reference": 195.66666666666666,
+            "local_maxima": 145.0,
+            "mean": 131.8067830403646,
+            "reference_mean": 166.2085418701172,
+            "mae": 34.49219640096029
+          },
+          "background": {
+            "isolated": 5641.333333333333,
+            "above_reference": 162.33333333333334,
+            "local_maxima": 117.0,
+            "mean": 139.94479370117188,
+            "reference_mean": 178.23934936523438,
+            "mae": 38.34666951497396
+          },
+          "portrait": {
+            "isolated": 2734.3333333333335,
+            "above_reference": 18.666666666666668,
+            "local_maxima": 16.0,
+            "mean": 98.06571451822917,
+            "reference_mean": 127.0011215209961,
+            "mae": 29.043301900227863
+          }
+        }
+      },
+      "no-detail": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 362,
+              "above_reference": 342,
+              "local_maxima": 102,
+              "mean": 165.1954803466797,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.13529634475708
+            },
+            "background": {
+              "isolated": 240,
+              "above_reference": 231,
+              "local_maxima": 67,
+              "mean": 177.3207244873047,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9147703647613525
+            },
+            "portrait": {
+              "isolated": 49,
+              "above_reference": 42,
+              "local_maxima": 17,
+              "mean": 124.87664031982422,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.034727573394775
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 375,
+              "above_reference": 350,
+              "local_maxima": 84,
+              "mean": 165.2044677734375,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.1631016731262207
+            },
+            "background": {
+              "isolated": 191,
+              "above_reference": 179,
+              "local_maxima": 44,
+              "mean": 177.3212127685547,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9302587509155273
+            },
+            "portrait": {
+              "isolated": 74,
+              "above_reference": 67,
+              "local_maxima": 17,
+              "mean": 124.94087982177734,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.091663837432861
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 356,
+              "above_reference": 336,
+              "local_maxima": 92,
+              "mean": 165.18087768554688,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.150367021560669
+            },
+            "background": {
+              "isolated": 170,
+              "above_reference": 158,
+              "local_maxima": 49,
+              "mean": 177.2682647705078,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.908761501312256
+            },
+            "portrait": {
+              "isolated": 119,
+              "above_reference": 114,
+              "local_maxima": 24,
+              "mean": 124.99881744384766,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.116296768188477
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 364.3333333333333,
+            "above_reference": 342.6666666666667,
+            "local_maxima": 92.66666666666667,
+            "mean": 165.19360860188803,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.1495883464813232
+          },
+          "background": {
+            "isolated": 200.33333333333334,
+            "above_reference": 189.33333333333334,
+            "local_maxima": 53.333333333333336,
+            "mean": 177.30340067545572,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.9179302056630454
+          },
+          "portrait": {
+            "isolated": 80.66666666666667,
+            "above_reference": 74.33333333333333,
+            "local_maxima": 19.333333333333332,
+            "mean": 124.93877919514973,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.080896059672038
+          }
+        }
+      }
+    },
+    "uniform_light_control": {
+      "full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 43,
+              "above_reference": 24,
+              "local_maxima": 19,
+              "mean": 165.62615966796875,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.8270275592803955
+            },
+            "background": {
+              "isolated": 16,
+              "above_reference": 10,
+              "local_maxima": 8,
+              "mean": 177.78720092773438,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.5409536361694336
+            },
+            "portrait": {
+              "isolated": 20,
+              "above_reference": 12,
+              "local_maxima": 9,
+              "mean": 125.33672332763672,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.846118927001953
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 48,
+              "above_reference": 31,
+              "local_maxima": 19,
+              "mean": 165.62356567382812,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.827131509780884
+            },
+            "background": {
+              "isolated": 27,
+              "above_reference": 19,
+              "local_maxima": 8,
+              "mean": 177.77548217773438,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.5425050258636475
+            },
+            "portrait": {
+              "isolated": 14,
+              "above_reference": 9,
+              "local_maxima": 8,
+              "mean": 125.37661743164062,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8216159343719482
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 45,
+              "above_reference": 27,
+              "local_maxima": 19,
+              "mean": 165.62289428710938,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.8277227878570557
+            },
+            "background": {
+              "isolated": 19,
+              "above_reference": 10,
+              "local_maxima": 8,
+              "mean": 177.77142333984375,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.541614532470703
+            },
+            "portrait": {
+              "isolated": 16,
+              "above_reference": 9,
+              "local_maxima": 7,
+              "mean": 125.37542724609375,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.803377151489258
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 45.333333333333336,
+            "above_reference": 27.333333333333332,
+            "local_maxima": 19.0,
+            "mean": 165.62420654296875,
+            "reference_mean": 166.2085418701172,
+            "mae": 2.827293952306112
+          },
+          "background": {
+            "isolated": 20.666666666666668,
+            "above_reference": 13.0,
+            "local_maxima": 8.0,
+            "mean": 177.77803548177084,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.5416910648345947
+          },
+          "portrait": {
+            "isolated": 16.666666666666668,
+            "above_reference": 10.0,
+            "local_maxima": 8.0,
+            "mean": 125.36292266845703,
+            "reference_mean": 127.0011215209961,
+            "mae": 3.8237040042877197
+          }
+        }
+      },
+      "no-spatial": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 71,
+              "above_reference": 40,
+              "local_maxima": 29,
+              "mean": 165.4685821533203,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.182954788208008
+            },
+            "background": {
+              "isolated": 31,
+              "above_reference": 17,
+              "local_maxima": 14,
+              "mean": 177.5900115966797,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9769320487976074
+            },
+            "portrait": {
+              "isolated": 24,
+              "above_reference": 13,
+              "local_maxima": 10,
+              "mean": 125.24137115478516,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.123878479003906
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 64,
+              "above_reference": 36,
+              "local_maxima": 22,
+              "mean": 165.46405029296875,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.1868133544921875
+            },
+            "background": {
+              "isolated": 42,
+              "above_reference": 25,
+              "local_maxima": 13,
+              "mean": 177.57716369628906,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.981119394302368
+            },
+            "portrait": {
+              "isolated": 13,
+              "above_reference": 8,
+              "local_maxima": 7,
+              "mean": 125.28709411621094,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.108543395996094
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 73,
+              "above_reference": 47,
+              "local_maxima": 29,
+              "mean": 165.46376037597656,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.1833481788635254
+            },
+            "background": {
+              "isolated": 29,
+              "above_reference": 17,
+              "local_maxima": 11,
+              "mean": 177.57272338867188,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9755568504333496
+            },
+            "portrait": {
+              "isolated": 26,
+              "above_reference": 16,
+              "local_maxima": 10,
+              "mean": 125.2823257446289,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.086904525756836
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 69.33333333333333,
+            "above_reference": 41.0,
+            "local_maxima": 26.666666666666668,
+            "mean": 165.46546427408853,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.1843721071879068
+          },
+          "background": {
+            "isolated": 34.0,
+            "above_reference": 19.666666666666668,
+            "local_maxima": 12.666666666666666,
+            "mean": 177.57996622721353,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.977869431177775
+          },
+          "portrait": {
+            "isolated": 21.0,
+            "above_reference": 12.333333333333334,
+            "local_maxima": 9.0,
+            "mean": 125.270263671875,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.106442133585612
+          }
+        }
+      },
+      "no-gi": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 58,
+              "above_reference": 28,
+              "local_maxima": 20,
+              "mean": 165.0063018798828,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.204493999481201
+            },
+            "background": {
+              "isolated": 33,
+              "above_reference": 17,
+              "local_maxima": 13,
+              "mean": 176.98182678222656,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.0343925952911377
+            },
+            "portrait": {
+              "isolated": 17,
+              "above_reference": 9,
+              "local_maxima": 6,
+              "mean": 125.11296081542969,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.9909446239471436
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 55,
+              "above_reference": 34,
+              "local_maxima": 17,
+              "mean": 164.9943084716797,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.2128310203552246
+            },
+            "background": {
+              "isolated": 35,
+              "above_reference": 22,
+              "local_maxima": 8,
+              "mean": 176.96820068359375,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.04341459274292
+            },
+            "portrait": {
+              "isolated": 13,
+              "above_reference": 9,
+              "local_maxima": 7,
+              "mean": 125.11643981933594,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.9806084632873535
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 65,
+              "above_reference": 37,
+              "local_maxima": 25,
+              "mean": 164.9989776611328,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.207907199859619
+            },
+            "background": {
+              "isolated": 32,
+              "above_reference": 16,
+              "local_maxima": 10,
+              "mean": 176.9662322998047,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.0365779399871826
+            },
+            "portrait": {
+              "isolated": 18,
+              "above_reference": 8,
+              "local_maxima": 7,
+              "mean": 125.14358520507812,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.959566831588745
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 59.333333333333336,
+            "above_reference": 33.0,
+            "local_maxima": 20.666666666666668,
+            "mean": 164.99986267089844,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.2084107398986816
+          },
+          "background": {
+            "isolated": 33.333333333333336,
+            "above_reference": 18.333333333333332,
+            "local_maxima": 10.333333333333334,
+            "mean": 176.97208658854166,
+            "reference_mean": 178.23934936523438,
+            "mae": 3.03812837600708
+          },
+          "portrait": {
+            "isolated": 16.0,
+            "above_reference": 8.666666666666666,
+            "local_maxima": 6.666666666666667,
+            "mean": 125.12432861328125,
+            "reference_mean": 127.0011215209961,
+            "mae": 3.9770399729410806
+          }
+        }
+      },
+      "direct": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.2169647216797,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.00787353515625
+            },
+            "background": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54852294921875,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.69261932373047
+            },
+            "portrait": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.78408813476562,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.217409133911133
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.2161102294922,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.00848388671875
+            },
+            "background": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54684448242188,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.694278717041016
+            },
+            "portrait": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.78418731689453,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.2171688079834
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.21522521972656,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.008934020996094
+            },
+            "background": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54722595214844,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.69392013549805
+            },
+            "portrait": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.76704406738281,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.234172821044922
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 1.0,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 133.21610005696616,
+            "reference_mean": 166.2085418701172,
+            "mae": 33.00843048095703
+          },
+          "background": {
+            "isolated": 0.3333333333333333,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 140.5475311279297,
+            "reference_mean": 178.23934936523438,
+            "mae": 37.69360605875651
+          },
+          "portrait": {
+            "isolated": 0.6666666666666666,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 99.77843983968098,
+            "reference_mean": 127.0011215209961,
+            "mae": 27.222916920979817
+          }
+        }
+      },
+      "raw-full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 120538,
+              "above_reference": 45184,
+              "local_maxima": 35922,
+              "mean": 160.25875854492188,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.349510192871094
+            },
+            "background": {
+              "isolated": 61437,
+              "above_reference": 24314,
+              "local_maxima": 19567,
+              "mean": 173.68365478515625,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.904029846191406
+            },
+            "portrait": {
+              "isolated": 16194,
+              "above_reference": 6996,
+              "local_maxima": 5185,
+              "mean": 118.41770935058594,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.471466064453125
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 120206,
+              "above_reference": 45279,
+              "local_maxima": 35895,
+              "mean": 160.23886108398438,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.361659049987793
+            },
+            "background": {
+              "isolated": 61218,
+              "above_reference": 24127,
+              "local_maxima": 19445,
+              "mean": 173.66934204101562,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.905205726623535
+            },
+            "portrait": {
+              "isolated": 15896,
+              "above_reference": 6971,
+              "local_maxima": 5137,
+              "mean": 118.38288879394531,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.45075225830078
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 120743,
+              "above_reference": 45652,
+              "local_maxima": 36171,
+              "mean": 160.2567596435547,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.363513946533203
+            },
+            "background": {
+              "isolated": 61610,
+              "above_reference": 24454,
+              "local_maxima": 19675,
+              "mean": 173.66470336914062,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.909477233886719
+            },
+            "portrait": {
+              "isolated": 15942,
+              "above_reference": 6923,
+              "local_maxima": 5137,
+              "mean": 118.41300201416016,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.458782196044922
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 120495.66666666667,
+            "above_reference": 45371.666666666664,
+            "local_maxima": 35996.0,
+            "mean": 160.25145975748697,
+            "reference_mean": 166.2085418701172,
+            "mae": 14.358227729797363
+          },
+          "background": {
+            "isolated": 61421.666666666664,
+            "above_reference": 24298.333333333332,
+            "local_maxima": 19562.333333333332,
+            "mean": 173.67256673177084,
+            "reference_mean": 178.23934936523438,
+            "mae": 12.906237602233887
+          },
+          "portrait": {
+            "isolated": 16010.666666666666,
+            "above_reference": 6963.333333333333,
+            "local_maxima": 5153.0,
+            "mean": 118.40453338623047,
+            "reference_mean": 127.0011215209961,
+            "mae": 17.460333506266277
+          }
+        }
+      },
+      "raw-no-gi": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 305327,
+              "above_reference": 140663,
+              "local_maxima": 91909,
+              "mean": 153.01400756835938,
+              "reference_mean": 166.2085418701172,
+              "mae": 26.236827850341797
+            },
+            "background": {
+              "isolated": 217649,
+              "above_reference": 102973,
+              "local_maxima": 64890,
+              "mean": 163.52114868164062,
+              "reference_mean": 178.23934936523438,
+              "mae": 28.40556526184082
+            },
+            "portrait": {
+              "isolated": 26557,
+              "above_reference": 13463,
+              "local_maxima": 9213,
+              "mean": 116.36235809326172,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.861202239990234
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 305467,
+              "above_reference": 141111,
+              "local_maxima": 92160,
+              "mean": 153.0004425048828,
+              "reference_mean": 166.2085418701172,
+              "mae": 26.255403518676758
+            },
+            "background": {
+              "isolated": 217957,
+              "above_reference": 103071,
+              "local_maxima": 64874,
+              "mean": 163.5168914794922,
+              "reference_mean": 178.23934936523438,
+              "mae": 28.422557830810547
+            },
+            "portrait": {
+              "isolated": 26257,
+              "above_reference": 13513,
+              "local_maxima": 9230,
+              "mean": 116.35584259033203,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.828018188476562
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 305097,
+              "above_reference": 141279,
+              "local_maxima": 92175,
+              "mean": 153.01316833496094,
+              "reference_mean": 166.2085418701172,
+              "mae": 26.261396408081055
+            },
+            "background": {
+              "isolated": 217463,
+              "above_reference": 103208,
+              "local_maxima": 65003,
+              "mean": 163.5012664794922,
+              "reference_mean": 178.23934936523438,
+              "mae": 28.434663772583008
+            },
+            "portrait": {
+              "isolated": 26351,
+              "above_reference": 13548,
+              "local_maxima": 9236,
+              "mean": 116.41142272949219,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.865324020385742
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 305297.0,
+            "above_reference": 141017.66666666666,
+            "local_maxima": 92081.33333333333,
+            "mean": 153.00920613606772,
+            "reference_mean": 166.2085418701172,
+            "mae": 26.251209259033203
+          },
+          "background": {
+            "isolated": 217689.66666666666,
+            "above_reference": 103084.0,
+            "local_maxima": 64922.333333333336,
+            "mean": 163.51310221354166,
+            "reference_mean": 178.23934936523438,
+            "mae": 28.420928955078125
+          },
+          "portrait": {
+            "isolated": 26388.333333333332,
+            "above_reference": 13508.0,
+            "local_maxima": 9226.333333333334,
+            "mean": 116.37654113769531,
+            "reference_mean": 127.0011215209961,
+            "mae": 23.85151481628418
+          }
+        }
+      },
+      "raw-direct": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 15476,
+              "above_reference": 178,
+              "local_maxima": 133,
+              "mean": 131.8204803466797,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.478118896484375
+            },
+            "background": {
+              "isolated": 5584,
+              "above_reference": 141,
+              "local_maxima": 105,
+              "mean": 139.9581756591797,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.33125305175781
+            },
+            "portrait": {
+              "isolated": 2777,
+              "above_reference": 24,
+              "local_maxima": 20,
+              "mean": 98.10162353515625,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.009838104248047
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 15654,
+              "above_reference": 199,
+              "local_maxima": 149,
+              "mean": 131.79830932617188,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.501731872558594
+            },
+            "background": {
+              "isolated": 5742,
+              "above_reference": 168,
+              "local_maxima": 120,
+              "mean": 139.9397430419922,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.35320281982422
+            },
+            "portrait": {
+              "isolated": 2686,
+              "above_reference": 16,
+              "local_maxima": 16,
+              "mean": 98.07886505126953,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.034284591674805
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 15322,
+              "above_reference": 210,
+              "local_maxima": 153,
+              "mean": 131.8015594482422,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.49673843383789
+            },
+            "background": {
+              "isolated": 5598,
+              "above_reference": 178,
+              "local_maxima": 126,
+              "mean": 139.93646240234375,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.355552673339844
+            },
+            "portrait": {
+              "isolated": 2740,
+              "above_reference": 16,
+              "local_maxima": 12,
+              "mean": 98.01665496826172,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.085783004760742
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 15484.0,
+            "above_reference": 195.66666666666666,
+            "local_maxima": 145.0,
+            "mean": 131.8067830403646,
+            "reference_mean": 166.2085418701172,
+            "mae": 34.49219640096029
+          },
+          "background": {
+            "isolated": 5641.333333333333,
+            "above_reference": 162.33333333333334,
+            "local_maxima": 117.0,
+            "mean": 139.94479370117188,
+            "reference_mean": 178.23934936523438,
+            "mae": 38.34666951497396
+          },
+          "portrait": {
+            "isolated": 2734.3333333333335,
+            "above_reference": 18.666666666666668,
+            "local_maxima": 16.0,
+            "mean": 98.06571451822917,
+            "reference_mean": 127.0011215209961,
+            "mae": 29.043301900227863
+          }
+        }
+      },
+      "no-detail": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 43,
+              "above_reference": 26,
+              "local_maxima": 19,
+              "mean": 165.6261749267578,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.8269479274749756
+            },
+            "background": {
+              "isolated": 16,
+              "above_reference": 10,
+              "local_maxima": 8,
+              "mean": 177.78720092773438,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.5408775806427
+            },
+            "portrait": {
+              "isolated": 20,
+              "above_reference": 13,
+              "local_maxima": 9,
+              "mean": 125.33663177490234,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8458611965179443
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 43,
+              "above_reference": 24,
+              "local_maxima": 20,
+              "mean": 165.62355041503906,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.827019214630127
+            },
+            "background": {
+              "isolated": 20,
+              "above_reference": 12,
+              "local_maxima": 8,
+              "mean": 177.7754669189453,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.542379856109619
+            },
+            "portrait": {
+              "isolated": 16,
+              "above_reference": 9,
+              "local_maxima": 9,
+              "mean": 125.37663269042969,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8214316368103027
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 43,
+              "above_reference": 28,
+              "local_maxima": 20,
+              "mean": 165.6228485107422,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.827615261077881
+            },
+            "background": {
+              "isolated": 17,
+              "above_reference": 10,
+              "local_maxima": 9,
+              "mean": 177.77137756347656,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.541506767272949
+            },
+            "portrait": {
+              "isolated": 16,
+              "above_reference": 10,
+              "local_maxima": 7,
+              "mean": 125.37525939941406,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8031561374664307
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 43.0,
+            "above_reference": 26.0,
+            "local_maxima": 19.666666666666668,
+            "mean": 165.6241912841797,
+            "reference_mean": 166.2085418701172,
+            "mae": 2.8271941343943277
+          },
+          "background": {
+            "isolated": 17.666666666666668,
+            "above_reference": 10.666666666666666,
+            "local_maxima": 8.333333333333334,
+            "mean": 177.77801513671875,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.541588068008423
+          },
+          "portrait": {
+            "isolated": 17.333333333333332,
+            "above_reference": 10.666666666666666,
+            "local_maxima": 8.333333333333334,
+            "mean": 125.3628412882487,
+            "reference_mean": 127.0011215209961,
+            "mae": 3.8234829902648926
+          }
+        }
+      }
+    },
+    "emission_control": {
+      "full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 400,
+              "above_reference": 385,
+              "local_maxima": 89,
+              "mean": 165.1966094970703,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.136601209640503
+            },
+            "background": {
+              "isolated": 263,
+              "above_reference": 257,
+              "local_maxima": 56,
+              "mean": 177.322021484375,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.916307210922241
+            },
+            "portrait": {
+              "isolated": 55,
+              "above_reference": 50,
+              "local_maxima": 15,
+              "mean": 124.87751007080078,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.035811424255371
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 450,
+              "above_reference": 424,
+              "local_maxima": 82,
+              "mean": 165.2060546875,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.1649131774902344
+            },
+            "background": {
+              "isolated": 235,
+              "above_reference": 220,
+              "local_maxima": 44,
+              "mean": 177.32273864746094,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9319779872894287
+            },
+            "portrait": {
+              "isolated": 86,
+              "above_reference": 82,
+              "local_maxima": 19,
+              "mean": 124.9430923461914,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.09428596496582
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 403,
+              "above_reference": 382,
+              "local_maxima": 85,
+              "mean": 165.1823272705078,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.152024984359741
+            },
+            "background": {
+              "isolated": 180,
+              "above_reference": 170,
+              "local_maxima": 43,
+              "mean": 177.26934814453125,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.9100966453552246
+            },
+            "portrait": {
+              "isolated": 138,
+              "above_reference": 131,
+              "local_maxima": 24,
+              "mean": 125.0026626586914,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.1205925941467285
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 417.6666666666667,
+            "above_reference": 397.0,
+            "local_maxima": 85.33333333333333,
+            "mean": 165.19499715169272,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.151179790496826
+          },
+          "background": {
+            "isolated": 226.0,
+            "above_reference": 215.66666666666666,
+            "local_maxima": 47.666666666666664,
+            "mean": 177.30470275878906,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.9194606145222983
+          },
+          "portrait": {
+            "isolated": 93.0,
+            "above_reference": 87.66666666666667,
+            "local_maxima": 19.333333333333332,
+            "mean": 124.9410883585612,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.083563327789307
+          }
+        }
+      },
+      "raw-full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 116433,
+              "above_reference": 44592,
+              "local_maxima": 35257,
+              "mean": 159.8507843017578,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.297150611877441
+            },
+            "background": {
+              "isolated": 60766,
+              "above_reference": 24037,
+              "local_maxima": 19142,
+              "mean": 173.148193359375,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.965312957763672
+            },
+            "portrait": {
+              "isolated": 15040,
+              "above_reference": 6806,
+              "local_maxima": 5070,
+              "mean": 118.1178970336914,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.198482513427734
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 116626,
+              "above_reference": 44557,
+              "local_maxima": 35157,
+              "mean": 159.8450164794922,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.3309965133667
+            },
+            "background": {
+              "isolated": 60773,
+              "above_reference": 23889,
+              "local_maxima": 18957,
+              "mean": 173.13983154296875,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.990297317504883
+            },
+            "portrait": {
+              "isolated": 15096,
+              "above_reference": 6719,
+              "local_maxima": 5022,
+              "mean": 118.11249542236328,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.298158645629883
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 116491,
+              "above_reference": 44459,
+              "local_maxima": 34999,
+              "mean": 159.8380889892578,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.316730499267578
+            },
+            "background": {
+              "isolated": 60739,
+              "above_reference": 23684,
+              "local_maxima": 18892,
+              "mean": 173.1163787841797,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.977522850036621
+            },
+            "portrait": {
+              "isolated": 14955,
+              "above_reference": 6774,
+              "local_maxima": 4955,
+              "mean": 118.0777359008789,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.301923751831055
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 116516.66666666667,
+            "above_reference": 44536.0,
+            "local_maxima": 35137.666666666664,
+            "mean": 159.8446299235026,
+            "reference_mean": 166.2085418701172,
+            "mae": 14.314959208170572
+          },
+          "background": {
+            "isolated": 60759.333333333336,
+            "above_reference": 23870.0,
+            "local_maxima": 18997.0,
+            "mean": 173.13480122884116,
+            "reference_mean": 178.23934936523438,
+            "mae": 12.977711041768393
+          },
+          "portrait": {
+            "isolated": 15030.333333333334,
+            "above_reference": 6766.333333333333,
+            "local_maxima": 5015.666666666667,
+            "mean": 118.1027094523112,
+            "reference_mean": 127.0011215209961,
+            "mae": 17.26618830362956
+          }
+        }
+      },
+      "emission-off": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 675,
+              "above_reference": 473,
+              "local_maxima": 70,
+              "mean": 146.597412109375,
+              "reference_mean": 166.2085418701172,
+              "mae": 19.838788986206055
+            },
+            "background": {
+              "isolated": 525,
+              "above_reference": 344,
+              "local_maxima": 48,
+              "mean": 155.5266876220703,
+              "reference_mean": 178.23934936523438,
+              "mae": 22.909399032592773
+            },
+            "portrait": {
+              "isolated": 48,
+              "above_reference": 40,
+              "local_maxima": 7,
+              "mean": 111.06290435791016,
+              "reference_mean": 127.0011215209961,
+              "mae": 16.02063751220703
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 698,
+              "above_reference": 532,
+              "local_maxima": 75,
+              "mean": 146.61334228515625,
+              "reference_mean": 166.2085418701172,
+              "mae": 19.852428436279297
+            },
+            "background": {
+              "isolated": 428,
+              "above_reference": 310,
+              "local_maxima": 45,
+              "mean": 155.52207946777344,
+              "reference_mean": 178.23934936523438,
+              "mae": 22.916378021240234
+            },
+            "portrait": {
+              "isolated": 103,
+              "above_reference": 87,
+              "local_maxima": 13,
+              "mean": 111.13599395751953,
+              "reference_mean": 127.0011215209961,
+              "mae": 16.035676956176758
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 649,
+              "above_reference": 475,
+              "local_maxima": 70,
+              "mean": 146.57667541503906,
+              "reference_mean": 166.2085418701172,
+              "mae": 19.880619049072266
+            },
+            "background": {
+              "isolated": 386,
+              "above_reference": 247,
+              "local_maxima": 44,
+              "mean": 155.45631408691406,
+              "reference_mean": 178.23934936523438,
+              "mae": 22.961502075195312
+            },
+            "portrait": {
+              "isolated": 145,
+              "above_reference": 130,
+              "local_maxima": 13,
+              "mean": 111.18595886230469,
+              "reference_mean": 127.0011215209961,
+              "mae": 16.080211639404297
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 674.0,
+            "above_reference": 493.3333333333333,
+            "local_maxima": 71.66666666666667,
+            "mean": 146.59580993652344,
+            "reference_mean": 166.2085418701172,
+            "mae": 19.85727882385254
+          },
+          "background": {
+            "isolated": 446.3333333333333,
+            "above_reference": 300.3333333333333,
+            "local_maxima": 45.666666666666664,
+            "mean": 155.50169372558594,
+            "reference_mean": 178.23934936523438,
+            "mae": 22.92909304300944
+          },
+          "portrait": {
+            "isolated": 98.66666666666667,
+            "above_reference": 85.66666666666667,
+            "local_maxima": 11.0,
+            "mean": 111.12828572591145,
+            "reference_mean": 127.0011215209961,
+            "mae": 16.045508702596027
+          }
+        }
+      },
+      "raw-emission-off": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 35854,
+              "above_reference": 6733,
+              "local_maxima": 5620,
+              "mean": 144.5182647705078,
+              "reference_mean": 166.2085418701172,
+              "mae": 22.738140106201172
+            },
+            "background": {
+              "isolated": 18154,
+              "above_reference": 3010,
+              "local_maxima": 2311,
+              "mean": 154.26695251464844,
+              "reference_mean": 178.23934936523438,
+              "mae": 24.684322357177734
+            },
+            "portrait": {
+              "isolated": 5684,
+              "above_reference": 1325,
+              "local_maxima": 1193,
+              "mean": 108.36727142333984,
+              "reference_mean": 127.0011215209961,
+              "mae": 20.447601318359375
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 36439,
+              "above_reference": 6857,
+              "local_maxima": 5742,
+              "mean": 144.5163116455078,
+              "reference_mean": 166.2085418701172,
+              "mae": 22.76209831237793
+            },
+            "background": {
+              "isolated": 18306,
+              "above_reference": 3077,
+              "local_maxima": 2365,
+              "mean": 154.26138305664062,
+              "reference_mean": 178.23934936523438,
+              "mae": 24.704519271850586
+            },
+            "portrait": {
+              "isolated": 5858,
+              "above_reference": 1402,
+              "local_maxima": 1245,
+              "mean": 108.41625213623047,
+              "reference_mean": 127.0011215209961,
+              "mae": 20.520334243774414
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 35925,
+              "above_reference": 6812,
+              "local_maxima": 5673,
+              "mean": 144.49563598632812,
+              "reference_mean": 166.2085418701172,
+              "mae": 22.757505416870117
+            },
+            "background": {
+              "isolated": 17867,
+              "above_reference": 2938,
+              "local_maxima": 2254,
+              "mean": 154.21324157714844,
+              "reference_mean": 178.23934936523438,
+              "mae": 24.711626052856445
+            },
+            "portrait": {
+              "isolated": 5812,
+              "above_reference": 1424,
+              "local_maxima": 1212,
+              "mean": 108.37306213378906,
+              "reference_mean": 127.0011215209961,
+              "mae": 20.56757926940918
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 36072.666666666664,
+            "above_reference": 6800.666666666667,
+            "local_maxima": 5678.333333333333,
+            "mean": 144.51007080078125,
+            "reference_mean": 166.2085418701172,
+            "mae": 22.752581278483074
+          },
+          "background": {
+            "isolated": 18109.0,
+            "above_reference": 3008.3333333333335,
+            "local_maxima": 2310.0,
+            "mean": 154.2471923828125,
+            "reference_mean": 178.23934936523438,
+            "mae": 24.70015589396159
+          },
+          "portrait": {
+            "isolated": 5784.666666666667,
+            "above_reference": 1383.6666666666667,
+            "local_maxima": 1216.6666666666667,
+            "mean": 108.38552856445312,
+            "reference_mean": 127.0011215209961,
+            "mae": 20.51183827718099
+          }
+        }
+      }
+    },
+    "final": {
+      "full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 46,
+              "above_reference": 30,
+              "local_maxima": 21,
+              "mean": 165.49334716796875,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.9081594944000244
+            },
+            "background": {
+              "isolated": 11,
+              "above_reference": 9,
+              "local_maxima": 8,
+              "mean": 177.59310913085938,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.6464030742645264
+            },
+            "portrait": {
+              "isolated": 32,
+              "above_reference": 19,
+              "local_maxima": 12,
+              "mean": 125.30857849121094,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8901188373565674
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 43,
+              "above_reference": 34,
+              "local_maxima": 21,
+              "mean": 165.47940063476562,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.901279926300049
+            },
+            "background": {
+              "isolated": 26,
+              "above_reference": 22,
+              "local_maxima": 14,
+              "mean": 177.57188415527344,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.639819622039795
+            },
+            "portrait": {
+              "isolated": 11,
+              "above_reference": 7,
+              "local_maxima": 3,
+              "mean": 125.31348419189453,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.878998279571533
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 42,
+              "above_reference": 29,
+              "local_maxima": 21,
+              "mean": 165.49838256835938,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.9109177589416504
+            },
+            "background": {
+              "isolated": 18,
+              "above_reference": 12,
+              "local_maxima": 8,
+              "mean": 177.5769500732422,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.6448662281036377
+            },
+            "portrait": {
+              "isolated": 14,
+              "above_reference": 9,
+              "local_maxima": 7,
+              "mean": 125.38654327392578,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8791825771331787
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 43.666666666666664,
+            "above_reference": 31.0,
+            "local_maxima": 21.0,
+            "mean": 165.4903767903646,
+            "reference_mean": 166.2085418701172,
+            "mae": 2.906785726547241
+          },
+          "background": {
+            "isolated": 18.333333333333332,
+            "above_reference": 14.333333333333334,
+            "local_maxima": 10.0,
+            "mean": 177.58064778645834,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.6436963081359863
+          },
+          "portrait": {
+            "isolated": 19.0,
+            "above_reference": 11.666666666666666,
+            "local_maxima": 7.333333333333333,
+            "mean": 125.33620198567708,
+            "reference_mean": 127.0011215209961,
+            "mae": 3.8827665646870932
+          }
+        }
+      },
+      "no-spatial": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 88,
+              "above_reference": 60,
+              "local_maxima": 36,
+              "mean": 165.3307342529297,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.285522699356079
+            },
+            "background": {
+              "isolated": 28,
+              "above_reference": 21,
+              "local_maxima": 15,
+              "mean": 177.38937377929688,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.1068499088287354
+            },
+            "portrait": {
+              "isolated": 49,
+              "above_reference": 36,
+              "local_maxima": 19,
+              "mean": 125.20829772949219,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.190689563751221
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 97,
+              "above_reference": 71,
+              "local_maxima": 38,
+              "mean": 165.31895446777344,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.2770814895629883
+            },
+            "background": {
+              "isolated": 58,
+              "above_reference": 39,
+              "local_maxima": 19,
+              "mean": 177.36993408203125,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.0990090370178223
+            },
+            "portrait": {
+              "isolated": 29,
+              "above_reference": 24,
+              "local_maxima": 13,
+              "mean": 125.2276611328125,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.175612449645996
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 84,
+              "above_reference": 54,
+              "local_maxima": 40,
+              "mean": 165.3352813720703,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.2888383865356445
+            },
+            "background": {
+              "isolated": 36,
+              "above_reference": 23,
+              "local_maxima": 16,
+              "mean": 177.37548828125,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.1038339138031006
+            },
+            "portrait": {
+              "isolated": 29,
+              "above_reference": 19,
+              "local_maxima": 14,
+              "mean": 125.28396606445312,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.184566497802734
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 89.66666666666667,
+            "above_reference": 61.666666666666664,
+            "local_maxima": 38.0,
+            "mean": 165.3283233642578,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.2838141918182373
+          },
+          "background": {
+            "isolated": 40.666666666666664,
+            "above_reference": 27.666666666666668,
+            "local_maxima": 16.666666666666668,
+            "mean": 177.37826538085938,
+            "reference_mean": 178.23934936523438,
+            "mae": 3.1032309532165527
+          },
+          "portrait": {
+            "isolated": 35.666666666666664,
+            "above_reference": 26.333333333333332,
+            "local_maxima": 15.333333333333334,
+            "mean": 125.23997497558594,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.18362283706665
+          }
+        }
+      },
+      "no-gi": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 90,
+              "above_reference": 55,
+              "local_maxima": 36,
+              "mean": 164.8593292236328,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.3553192615509033
+            },
+            "background": {
+              "isolated": 31,
+              "above_reference": 17,
+              "local_maxima": 12,
+              "mean": 176.77395629882812,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.22019362449646
+            },
+            "portrait": {
+              "isolated": 49,
+              "above_reference": 33,
+              "local_maxima": 21,
+              "mean": 125.04310607910156,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.129746913909912
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 87,
+              "above_reference": 66,
+              "local_maxima": 37,
+              "mean": 164.8356475830078,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.3588037490844727
+            },
+            "background": {
+              "isolated": 39,
+              "above_reference": 28,
+              "local_maxima": 15,
+              "mean": 176.7405548095703,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.226813316345215
+            },
+            "portrait": {
+              "isolated": 34,
+              "above_reference": 28,
+              "local_maxima": 14,
+              "mean": 125.04936981201172,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.130359172821045
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 81,
+              "above_reference": 48,
+              "local_maxima": 31,
+              "mean": 164.8542938232422,
+              "reference_mean": 166.2085418701172,
+              "mae": 3.366396188735962
+            },
+            "background": {
+              "isolated": 29,
+              "above_reference": 16,
+              "local_maxima": 8,
+              "mean": 176.7447509765625,
+              "reference_mean": 178.23934936523438,
+              "mae": 3.229649066925049
+            },
+            "portrait": {
+              "isolated": 23,
+              "above_reference": 13,
+              "local_maxima": 12,
+              "mean": 125.12171936035156,
+              "reference_mean": 127.0011215209961,
+              "mae": 4.121914863586426
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 86.0,
+            "above_reference": 56.333333333333336,
+            "local_maxima": 34.666666666666664,
+            "mean": 164.8497568766276,
+            "reference_mean": 166.2085418701172,
+            "mae": 3.360173066457113
+          },
+          "background": {
+            "isolated": 33.0,
+            "above_reference": 20.333333333333332,
+            "local_maxima": 11.666666666666666,
+            "mean": 176.75308736165366,
+            "reference_mean": 178.23934936523438,
+            "mae": 3.2255520025889077
+          },
+          "portrait": {
+            "isolated": 35.333333333333336,
+            "above_reference": 24.666666666666668,
+            "local_maxima": 15.666666666666666,
+            "mean": 125.07139841715495,
+            "reference_mean": 127.0011215209961,
+            "mae": 4.127340316772461
+          }
+        }
+      },
+      "direct": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.2169647216797,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.00787353515625
+            },
+            "background": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54852294921875,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.69261932373047
+            },
+            "portrait": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.78408813476562,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.217409133911133
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.2161102294922,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.00848388671875
+            },
+            "background": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54684448242188,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.694278717041016
+            },
+            "portrait": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.78418731689453,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.2171688079834
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 133.21522521972656,
+              "reference_mean": 166.2085418701172,
+              "mae": 33.008934020996094
+            },
+            "background": {
+              "isolated": 1,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 140.54722595214844,
+              "reference_mean": 178.23934936523438,
+              "mae": 37.69392013549805
+            },
+            "portrait": {
+              "isolated": 0,
+              "above_reference": 0,
+              "local_maxima": 0,
+              "mean": 99.76704406738281,
+              "reference_mean": 127.0011215209961,
+              "mae": 27.234172821044922
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 1.0,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 133.21610005696616,
+            "reference_mean": 166.2085418701172,
+            "mae": 33.00843048095703
+          },
+          "background": {
+            "isolated": 0.3333333333333333,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 140.5475311279297,
+            "reference_mean": 178.23934936523438,
+            "mae": 37.69360605875651
+          },
+          "portrait": {
+            "isolated": 0.6666666666666666,
+            "above_reference": 0.0,
+            "local_maxima": 0.0,
+            "mean": 99.77843983968098,
+            "reference_mean": 127.0011215209961,
+            "mae": 27.222916920979817
+          }
+        }
+      },
+      "raw-full": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 116460,
+              "above_reference": 45351,
+              "local_maxima": 35845,
+              "mean": 160.2866668701172,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.156943321228027
+            },
+            "background": {
+              "isolated": 59891,
+              "above_reference": 24113,
+              "local_maxima": 19302,
+              "mean": 173.5899200439453,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.822364807128906
+            },
+            "portrait": {
+              "isolated": 15407,
+              "above_reference": 7137,
+              "local_maxima": 5273,
+              "mean": 118.71742248535156,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.018939971923828
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 117012,
+              "above_reference": 45662,
+              "local_maxima": 36188,
+              "mean": 160.26214599609375,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.18472671508789
+            },
+            "background": {
+              "isolated": 60041,
+              "above_reference": 24242,
+              "local_maxima": 19497,
+              "mean": 173.55294799804688,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.843185424804688
+            },
+            "portrait": {
+              "isolated": 15315,
+              "above_reference": 6986,
+              "local_maxima": 5186,
+              "mean": 118.62051391601562,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.07172966003418
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 116938,
+              "above_reference": 45583,
+              "local_maxima": 36091,
+              "mean": 160.2671356201172,
+              "reference_mean": 166.2085418701172,
+              "mae": 14.183487892150879
+            },
+            "background": {
+              "isolated": 60145,
+              "above_reference": 24049,
+              "local_maxima": 19350,
+              "mean": 173.53408813476562,
+              "reference_mean": 178.23934936523438,
+              "mae": 12.842558860778809
+            },
+            "portrait": {
+              "isolated": 15425,
+              "above_reference": 7056,
+              "local_maxima": 5238,
+              "mean": 118.6119613647461,
+              "reference_mean": 127.0011215209961,
+              "mae": 17.149696350097656
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 116803.33333333333,
+            "above_reference": 45532.0,
+            "local_maxima": 36041.333333333336,
+            "mean": 160.27198282877603,
+            "reference_mean": 166.2085418701172,
+            "mae": 14.175052642822266
+          },
+          "background": {
+            "isolated": 60025.666666666664,
+            "above_reference": 24134.666666666668,
+            "local_maxima": 19383.0,
+            "mean": 173.5589853922526,
+            "reference_mean": 178.23934936523438,
+            "mae": 12.836036364237467
+          },
+          "portrait": {
+            "isolated": 15382.333333333334,
+            "above_reference": 7059.666666666667,
+            "local_maxima": 5232.333333333333,
+            "mean": 118.64996592203777,
+            "reference_mean": 127.0011215209961,
+            "mae": 17.080121994018555
+          }
+        }
+      },
+      "raw-no-gi": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 281083,
+              "above_reference": 138935,
+              "local_maxima": 91906,
+              "mean": 153.29212951660156,
+              "reference_mean": 166.2085418701172,
+              "mae": 25.5650691986084
+            },
+            "background": {
+              "isolated": 199373,
+              "above_reference": 101519,
+              "local_maxima": 65026,
+              "mean": 163.80104064941406,
+              "reference_mean": 178.23934936523438,
+              "mae": 27.700590133666992
+            },
+            "portrait": {
+              "isolated": 24614,
+              "above_reference": 13439,
+              "local_maxima": 9195,
+              "mean": 116.68568420410156,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.196826934814453
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 281604,
+              "above_reference": 139330,
+              "local_maxima": 92140,
+              "mean": 153.27365112304688,
+              "reference_mean": 166.2085418701172,
+              "mae": 25.617351531982422
+            },
+            "background": {
+              "isolated": 199665,
+              "above_reference": 101732,
+              "local_maxima": 65135,
+              "mean": 163.77078247070312,
+              "reference_mean": 178.23934936523438,
+              "mae": 27.760770797729492
+            },
+            "portrait": {
+              "isolated": 24485,
+              "above_reference": 13368,
+              "local_maxima": 9154,
+              "mean": 116.64867401123047,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.27137565612793
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 281636,
+              "above_reference": 139337,
+              "local_maxima": 91975,
+              "mean": 153.2992401123047,
+              "reference_mean": 166.2085418701172,
+              "mae": 25.598573684692383
+            },
+            "background": {
+              "isolated": 199656,
+              "above_reference": 101702,
+              "local_maxima": 65056,
+              "mean": 163.7847137451172,
+              "reference_mean": 178.23934936523438,
+              "mae": 27.74040985107422
+            },
+            "portrait": {
+              "isolated": 24510,
+              "above_reference": 13366,
+              "local_maxima": 9112,
+              "mean": 116.58387756347656,
+              "reference_mean": 127.0011215209961,
+              "mae": 23.325498580932617
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 281441.0,
+            "above_reference": 139200.66666666666,
+            "local_maxima": 92007.0,
+            "mean": 153.28834025065103,
+            "reference_mean": 166.2085418701172,
+            "mae": 25.593664805094402
+          },
+          "background": {
+            "isolated": 199564.66666666666,
+            "above_reference": 101651.0,
+            "local_maxima": 65072.333333333336,
+            "mean": 163.78551228841147,
+            "reference_mean": 178.23934936523438,
+            "mae": 27.733923594156902
+          },
+          "portrait": {
+            "isolated": 24536.333333333332,
+            "above_reference": 13391.0,
+            "local_maxima": 9153.666666666666,
+            "mean": 116.63941192626953,
+            "reference_mean": 127.0011215209961,
+            "mae": 23.264567057291668
+          }
+        }
+      },
+      "raw-direct": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 15476,
+              "above_reference": 178,
+              "local_maxima": 133,
+              "mean": 131.8204803466797,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.478118896484375
+            },
+            "background": {
+              "isolated": 5584,
+              "above_reference": 141,
+              "local_maxima": 105,
+              "mean": 139.9581756591797,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.33125305175781
+            },
+            "portrait": {
+              "isolated": 2777,
+              "above_reference": 24,
+              "local_maxima": 20,
+              "mean": 98.10162353515625,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.009838104248047
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 15654,
+              "above_reference": 199,
+              "local_maxima": 149,
+              "mean": 131.79830932617188,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.501731872558594
+            },
+            "background": {
+              "isolated": 5742,
+              "above_reference": 168,
+              "local_maxima": 120,
+              "mean": 139.9397430419922,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.35320281982422
+            },
+            "portrait": {
+              "isolated": 2686,
+              "above_reference": 16,
+              "local_maxima": 16,
+              "mean": 98.07886505126953,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.034284591674805
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 15322,
+              "above_reference": 210,
+              "local_maxima": 153,
+              "mean": 131.8015594482422,
+              "reference_mean": 166.2085418701172,
+              "mae": 34.49673843383789
+            },
+            "background": {
+              "isolated": 5598,
+              "above_reference": 178,
+              "local_maxima": 126,
+              "mean": 139.93646240234375,
+              "reference_mean": 178.23934936523438,
+              "mae": 38.355552673339844
+            },
+            "portrait": {
+              "isolated": 2740,
+              "above_reference": 16,
+              "local_maxima": 12,
+              "mean": 98.01665496826172,
+              "reference_mean": 127.0011215209961,
+              "mae": 29.085783004760742
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 15484.0,
+            "above_reference": 195.66666666666666,
+            "local_maxima": 145.0,
+            "mean": 131.8067830403646,
+            "reference_mean": 166.2085418701172,
+            "mae": 34.49219640096029
+          },
+          "background": {
+            "isolated": 5641.333333333333,
+            "above_reference": 162.33333333333334,
+            "local_maxima": 117.0,
+            "mean": 139.94479370117188,
+            "reference_mean": 178.23934936523438,
+            "mae": 38.34666951497396
+          },
+          "portrait": {
+            "isolated": 2734.3333333333335,
+            "above_reference": 18.666666666666668,
+            "local_maxima": 16.0,
+            "mean": 98.06571451822917,
+            "reference_mean": 127.0011215209961,
+            "mae": 29.043301900227863
+          }
+        }
+      },
+      "no-detail": {
+        "frames": [
+          {
+            "coherent": {
+              "isolated": 47,
+              "above_reference": 32,
+              "local_maxima": 23,
+              "mean": 165.4933624267578,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.9080746173858643
+            },
+            "background": {
+              "isolated": 11,
+              "above_reference": 9,
+              "local_maxima": 9,
+              "mean": 177.59310913085938,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.6463356018066406
+            },
+            "portrait": {
+              "isolated": 32,
+              "above_reference": 20,
+              "local_maxima": 13,
+              "mean": 125.30845642089844,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8898284435272217
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 40,
+              "above_reference": 28,
+              "local_maxima": 22,
+              "mean": 165.47935485839844,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.9011669158935547
+            },
+            "background": {
+              "isolated": 22,
+              "above_reference": 17,
+              "local_maxima": 15,
+              "mean": 177.5718536376953,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.639683485031128
+            },
+            "portrait": {
+              "isolated": 12,
+              "above_reference": 6,
+              "local_maxima": 3,
+              "mean": 125.3133544921875,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8787736892700195
+            }
+          },
+          {
+            "coherent": {
+              "isolated": 38,
+              "above_reference": 26,
+              "local_maxima": 20,
+              "mean": 165.49832153320312,
+              "reference_mean": 166.2085418701172,
+              "mae": 2.9108102321624756
+            },
+            "background": {
+              "isolated": 13,
+              "above_reference": 9,
+              "local_maxima": 7,
+              "mean": 177.57687377929688,
+              "reference_mean": 178.23934936523438,
+              "mae": 2.6447558403015137
+            },
+            "portrait": {
+              "isolated": 15,
+              "above_reference": 9,
+              "local_maxima": 7,
+              "mean": 125.38638305664062,
+              "reference_mean": 127.0011215209961,
+              "mae": 3.8789706230163574
+            }
+          }
+        ],
+        "means": {
+          "coherent": {
+            "isolated": 41.666666666666664,
+            "above_reference": 28.666666666666668,
+            "local_maxima": 21.666666666666668,
+            "mean": 165.49034627278647,
+            "reference_mean": 166.2085418701172,
+            "mae": 2.906683921813965
+          },
+          "background": {
+            "isolated": 15.333333333333334,
+            "above_reference": 11.666666666666666,
+            "local_maxima": 10.333333333333334,
+            "mean": 177.5806121826172,
+            "reference_mean": 178.23934936523438,
+            "mae": 2.6435916423797607
+          },
+          "portrait": {
+            "isolated": 19.666666666666668,
+            "above_reference": 11.666666666666666,
+            "local_maxima": 7.666666666666667,
+            "mean": 125.33606465657552,
+            "reference_mean": 127.0011215209961,
+            "mae": 3.882524251937866
+          }
+        }
+      }
+    },
+    "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/diagnostics/definitive-comparison.png"
+  },
+  "synthetic_hdr_regression": {
+    "before": {
+      "peak_hdr": 268.75,
+      "illuminated_samples": 2674,
+      "exit": 193,
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/diagnostics/definitive/limit-before.log"
+    },
+    "after": {
+      "peak_hdr": 0.759765625,
+      "illuminated_samples": 61711,
+      "exit": 0,
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/diagnostics/definitive/limit-final.log"
+    }
+  },
+  "vulkan_regression": {
+    "skin-vulkan.log": {
+      "exit": 0,
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/diagnostics/definitive/skin-vulkan.log"
+    },
+    "live-vulkan.log": {
+      "exit": 0,
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/diagnostics/definitive/live-vulkan.log"
+    }
+  },
+  "local_regression": {
+    "definitive-skin-cpu.log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/definitive-skin-cpu.log",
+    "definitive-skin-compute.log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/definitive-skin-compute.log",
+    "definitive-compute-regression.log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/definitive-compute-regression.log"
+  },
+  "raster_regression": [
+    {
+      "backend": "DX11",
+      "exit": 0,
+      "elapsed_seconds": 36.093,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderD3D11.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderD3D11.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "backend": "DX12",
+      "exit": 0,
+      "elapsed_seconds": 41.0,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderD3D12.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderD3D12.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "backend": "VK",
+      "exit": 0,
+      "elapsed_seconds": 37.203,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderVulkan.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderVulkan.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "original_binary_integrity": [
+    {
+      "Name": "CryRenderD3D11.dll",
+      "Unchanged": true,
+      "Hash": "532342944C5514143D4BE289CC34675AC1283BBC8100522E11C4071E8086BA6E"
+    },
+    {
+      "Name": "CryRenderD3D12.dll",
+      "Unchanged": true,
+      "Hash": "934607B03FEEC4016CEBEA5594547C8CB2F059CE52799682544B9B3133E90137"
+    },
+    {
+      "Name": "CryRenderVulkan.dll",
+      "Unchanged": true,
+      "Hash": "9A8CC76FF09C14D39CCE4F32C21D82FBB6684692EEA863A66DE5C8E9471E54CE"
+    },
+    {
+      "Name": "CryAnimation.dll",
+      "Unchanged": true,
+      "Hash": "CC458F16C95EFFAC03D23B27790CE3D905ABD22F59830BF5CFD0514FE52E9396"
+    },
+    {
+      "Name": "GameLauncher.exe",
+      "Unchanged": true,
+      "Hash": "87D2CE464AD3642515D5FE2468628CEF90EC0AE8C085BCEBE34E7BB814216098"
+    },
+    {
+      "Name": "CryGameSDK.dll",
+      "Unchanged": true,
+      "Hash": "3D7300D44F4C200597CEECCCFA1E86D1CBEAD79CE3A14322A8AF198E2DB60E66"
+    }
+  ],
+  "source_diff_sha256": "18813a85aaa65eb3ca0bd842fbd5ce1bda8d0b3ddc0b12e5a49f8244007902d7",
+  "motion_binary_sha256": "e30229dec560441fbe9a3c48dc5baf84b296e4ac5771362382a05ac7e5ce491e"
+}

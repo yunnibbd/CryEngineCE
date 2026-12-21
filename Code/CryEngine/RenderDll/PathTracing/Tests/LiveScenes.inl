@@ -81,6 +81,48 @@ int TestLightDistribution(const uint8_t* uuid, bool room)
     return error<signal ? 0 : 101;
 }
 
+// A transmissive front pane puts the first illuminated surface at bounce one.
+// A very dim emitter aligned with a glossy reflection has a much smaller
+// proposal than a bright off-axis emitter. Selecting it must not produce the
+// rare, unbounded HDR contribution of the old probability correction.
+// Check the raw linear film, independently of tone mapping and denoising.
+int TestIndirectEmitterLimit(const uint8_t* uuid)
+{
+    Scene scene = TransmissionBoard();
+    scene.camera.verticalFov = 3.f;
+    auto& mirror = scene.materials[1];
+    mirror.albedo = {.9f,.9f,.9f};
+    mirror.roughness = .075f;
+    mirror.metal = 1.f;
+    scene.lights = {{{0,0,0},{.004f,.004f,.004f},0},
+                    {{2,0,0},{5.f,5.f,5.f},0}};
+    LiveGeometry geo;
+    geo.staticTriangles = U(scene.triangles.size());
+    geo.restirGI = false;
+    geo.linearFilm = true;
+    const Settings cfg{192,108,1,2};
+    auto live = CreateRealtimePathTracer();
+    if (!live->Open(scene,geo,cfg,uuid) || !live->Stats().lightReservoirs || !live->Stats().linearFilm) return 190;
+    uint16_t peak = 0;
+    U illuminated = 0;
+    for (U frame=0;frame<80;++frame)
+    {
+        const auto* film = live->RenderMapped(scene.camera,{},false);
+        if (!film) return 191;
+        for (U i=0;i<cfg.width*cfg.height;++i)
+        {
+            uint16_t rgba[4]{};
+            std::memcpy(rgba,film+8*i,sizeof(rgba));
+            if (rgba[3]!=0x3c00) return 192;
+            peak = std::max(peak,std::max(rgba[0],std::max(rgba[1],rgba[2])));
+            if (rgba[0]>0x3000) ++illuminated; // 0.125 in positive half-float encoding.
+        }
+    }
+    std::fprintf(stderr,"Glossy indirect HDR peak 0x%04x, illuminated samples %u\n",unsigned(peak),illuminated);
+    if (!illuminated || peak>0x3c00) return 193;
+    return 0;
+}
+
 // A straight-through pane moves illumination to bounce one. Seven dark
 // emitters must not change the energy of the same single visible light.
 // Compare the unfiltered films, including a pan and a lighting reset.
@@ -121,6 +163,7 @@ int TestLightSampling(const uint8_t* uuid)
     if (!dark || dark[(cfg.width*cfg.height/2)*4]>1 || multi->Stats().resets!=2) return 87;
     single.reset();
     multi.reset();
+    if (const int errorCode=TestIndirectEmitterLimit(uuid)) return errorCode;
     if (const int errorCode=TestLightDistribution(uuid,false)) return errorCode;
     if (const int errorCode=TestLightDistribution(uuid,true)) return errorCode;
     std::fprintf(stderr,"PASS multi-light raw radiance, reprojection, light reset\n");
