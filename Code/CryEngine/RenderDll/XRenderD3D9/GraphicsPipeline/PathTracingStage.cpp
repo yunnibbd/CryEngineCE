@@ -1134,7 +1134,8 @@ struct Snapshot
                     return true;
                 };
                 capture(CharacterMapSlot::Normal,EFTT_NORMALS,0);
-                capture(CharacterMapSlot::Specular,EFTT_SPECULAR,4);
+                // Native CryEngine shaders multiply their material reflectance by the specular texture.
+                capture(CharacterMapSlot::Specular,EFTT_SPECULAR,4u|CharacterMapSpecularMultiplier);
                 if (!capture(CharacterMapSlot::Roughness,EFTT_SMOOTHNESS,8))
                     capture(CharacterMapSlot::Roughness,EFTT_SPECULAR,11);
                 if (!capture(CharacterMapSlot::Scattering,EFTT_SUBSURFACE,0))

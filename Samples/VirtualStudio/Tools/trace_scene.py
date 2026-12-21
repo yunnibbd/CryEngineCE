@@ -13,6 +13,7 @@ from atelier import architecture
 from world import resolve,people
 
 ROLES={'skin':1,'face':1,'lip':1,'iris':2,'cornea':3,'hair':4,'cotton':5,'denim':5,'knit':5,'leather':5}
+SPECULAR_MULTIPLIER=16
 
 
 def room():
@@ -38,7 +39,7 @@ def palette(cfg):
     file=DEST/(key+'.pt9')
     if file.exists():
         with file.open('rb') as existing:
-            if existing.read(4)==b'MAT2':return
+            if existing.read(4)==b'MAT3':return
     def read_texture(texture,limit):
         if not texture or texture.startswith('%ENGINE%'):return None
         path=(ASSETS/texture.removeprefix('objects/studio/')).resolve()
@@ -53,7 +54,7 @@ def palette(cfg):
         item=maps.get(key,{})
         return ('objects/studio/imports/'+item['file'],{'R':0,'G':1,'B':2,'A':3,'RGB':4}.get(item.get('channel','R'),0)) if item.get('file') else (None,0)
     with tempfile.NamedTemporaryFile(dir=DEST,delete=False) as f:
-        f.write(struct.pack('<4sI',b'MAT2',len(info['materials'])))
+        f.write(struct.pack('<4sI',b'MAT3',len(info['materials'])))
         for i,kind,edits,maps in slots(info,cfg):
             root=ET.parse(DEST/f'{key}_{i}.mtl')
             image=read_texture(map_file(root,'Diffuse'),2048)
@@ -74,7 +75,10 @@ def palette(cfg):
                 if not rough and spec and spec.endswith('_spec.dds'):
                     rough,rough_channel=spec,11
             metal,metal_channel=authored(maps,'metal')
-            texmaps=[(map_file(root,'Bumpmap'),0),(rough,rough_channel),(spec,4),
+            # portrait.build_pbr writes absolute F0 maps into the imports directory.
+            # The native shader textures multiply the material's authored F0.
+            spec_channel=4|(SPECULAR_MULTIPLIER if spec and not spec.startswith('objects/studio/imports/') else 0)
+            texmaps=[(map_file(root,'Bumpmap'),0),(rough,rough_channel),(spec,spec_channel),
                      (metal,metal_channel),(map_file(root,'SubSurface'),0)]
             for path,channel in texmaps:
                 data=read_texture(path,768) if enabled else None

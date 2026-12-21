@@ -63,7 +63,7 @@ struct Packed
         for (size_t i=0;i<m.characterMaps.size();++i)
         {
             const auto& map=m.characterMaps[i];
-            if ((map.channel&7)>4 || map.channel>12) return false;
+            if (!ValidCharacterMapChannel(static_cast<CharacterMapSlot>(i),map.channel)) return false;
             auto& desc=packed.characterMaps[i];
             desc={0,map.width,map.height,map.channel};
             if (!append(map,desc.offset)) return false;

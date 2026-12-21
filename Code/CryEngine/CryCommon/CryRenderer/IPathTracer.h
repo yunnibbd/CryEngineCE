@@ -3,6 +3,7 @@
 // No engine object is accessed by the sampling threads.
 #pragma once
 #include <cstdint>
+#include <cstddef>
 #include <array>
 #include <memory>
 #include <vector>
@@ -46,19 +47,31 @@ struct SoftwareEmittance
     std::vector<uint8_t> rgba;
 };
 enum class CharacterMapSlot : uint32_t { Normal, Roughness, Specular, Metalness, Scattering, Count };
+// The descriptor remains compatible with the existing scalar channel ABI.
+// A Specular RGB map may represent absolute linear F0 or a multiplier of the
+// surface's authored reflectance, as used by native CryEngine materials.
+static constexpr uint32_t CharacterMapInvert = 8;
+static constexpr uint32_t CharacterMapSpecularMultiplier = 16;
+constexpr bool ValidCharacterMapChannel(CharacterMapSlot slot, uint32_t channel)
+{
+    if ((channel & 7u) > 4u) return false;
+    const uint32_t flags = channel & ~7u;
+    return flags == 0 || flags == CharacterMapInvert ||
+           (slot == CharacterMapSlot::Specular && channel == (4u | CharacterMapSpecularMultiplier));
+}
 struct CharacterMap
 {
     uint32_t width = 0, height = 0;
     // Linear RGBA. Scalar maps select R/G/B/A (0..3) or luminance (4).
-    // Bit 3 inverts a scalar channel, for authored smoothness maps.
+    // CharacterMapInvert converts authored smoothness to roughness.
+    // CharacterMapSpecularMultiplier with RGB scales the material's F0.
     uint32_t channel = 0;
     std::vector<uint8_t> rgba;
 };
 struct CharacterOptics
 {
     bool enabled = false;
-    // RGB diffusion distances, in metres. The skin integrator samples a
-    // normalized spatial profile on the same surface.
+    // RGB normalized diffusion scale distances, in metres.
     Float3 scatteringDistance = {.0018f, .0008f, .00035f};
     float ior = 1.376f, anisotropy = .7f, sheen = .35f, normalStrength = 1.f;
     float transmission = .2f, thickness = .002f;

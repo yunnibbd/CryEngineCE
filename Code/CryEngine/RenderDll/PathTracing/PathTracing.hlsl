@@ -322,6 +322,22 @@ float3 previousDelta(uint vertex, float3 current)
 }
 #endif
 
+float3 characterPosition(Vertex vertex) { return vertex.position; }
+bool characterSurfaceHit(float3 origin,float3 direction,float limit,uint lane,inout uint state,out SkinHit hit)
+{
+    return intersect(origin,direction,limit,false,state,hit.face,hit.uv,hit.distance);
+}
+bool characterOccluded(float3 origin,float3 direction,float limit,uint lane,inout uint state)
+{
+#ifdef PT_LIVE
+    return blocked(origin,direction,limit,1u,state);
+#else
+    uint ignored;float2 uv;float distance;
+    return intersect(origin,direction,limit,true,state,ignored,uv,distance);
+#endif
+}
+#include "SkinLighting.hlsli"
+
 float3 shade(float3 origin, float3 d, inout uint state
 #ifdef PT_LIVE
     , out HitGuide guide, uint2 pixel, uint sampleIndex, float2 jitter
@@ -366,6 +382,7 @@ float3 shade(float3 origin, float3 d, inout uint state
         n = dot(n,n) > 1.e-8 ? normalize(n) : g;
         if (dot(n,g) < 0) n = -n;
         if (dot(n,d) > -.005) n = g;
+        float3 smoothNormal=n;
         float3 specularColor=m.specular.xxx,strand=float3(0,0,1);
         if (m.opticsEnabled)
             characterMaterial(m,a.uv+uv.x*(b.uv-a.uv)+uv.y*(c.uv-a.uv),b.position-a.position,c.position-a.position,b.uv-a.uv,c.uv-a.uv,g,d,n,strand,specularColor);
@@ -412,6 +429,10 @@ float3 shade(float3 origin, float3 d, inout uint state
         float3 f0 = lerp(specularColor, base, m.metal);
         float a2 = pow(max(.07, m.roughness), 4);
         float nv = max(.0001, -dot(n,d));
+        bool skin=m.opticsEnabled && m.surface==1;
+        float skinViewCos=max(.0001,-dot(smoothNormal,d));
+        SkinSurfaceSample skinSample=(SkinSurfaceSample)0;
+        if (skin) skinSample=sampleSkinSurface(m,f.w,p,g,n,smoothNormal,front,0,state);
         uint trials = bounce == 0 ? view.lightCount : min(view.lightCount, 1u);
 #ifdef PT_LIVE
         if (singleLight) trials = 1;
@@ -437,8 +458,8 @@ float3 shade(float3 origin, float3 d, inout uint state
             float centreDistanceSquared=dot(delta,delta);
             if (centreDistanceSquared < .00001) continue;
             float rangeWeight=lightRangeWeight(light,centreDistanceSquared);
-            if (rangeWeight==0) continue;
-            light.radiance*=rangeWeight;
+            if (rangeWeight==0 && !skin) continue;
+            if (!skin) light.radiance*=rangeWeight;
 #ifdef PT_LIVE
             float2 diskUV;
             diskUV.x = random(state);
@@ -460,6 +481,16 @@ float3 shade(float3 origin, float3 d, inout uint state
             float dist = length(delta);
             if (dist < .001) continue;
             float3 l = delta / dist;
+            if (skin)
+            {
+                float3 value=skinLighting(m,f.w,base,f0,p,g,n,-d,skinViewCos,front,skinSample,light,p+delta,0,state);
+                float3 contribution=min(throughput*value*(bounce?float(view.lightCount):1.),bounce==0?3.5:.76);
+#ifdef PT_LIVE
+                if (reuseLights && view.lightCount>1 && bounce!=0) contribution*=inversePdf/view.lightCount;
+#endif
+                L+=contribution;
+                continue;
+            }
             float nl = saturate(dot(n,l));
             if (nl == 0 && !(m.opticsEnabled&&(m.surface==1||m.surface==4))) continue;
 #ifdef PT_LIVE
@@ -503,7 +534,7 @@ float3 shade(float3 origin, float3 d, inout uint state
         }
         else
         {
-            float chance = clamp(m.specular + .77*m.metal,.035,.90);
+            float chance = skin?skinSpecularProbability(m,f0,skinViewCos):clamp(m.specular + .77*m.metal,.035,.90);
 #ifdef PT_NRD
             // NRD reconstructs the missing lobe from a 5x5 footprint.
             float pick = random(state);
@@ -522,48 +553,49 @@ float3 shade(float3 origin, float3 d, inout uint state
             if (random(state) < chance)
 #endif
             {
+                float sampleA2=a2;
+                if (skin)
+                {
+                    float alpha=skinAlpha(m.roughness);
+                    if (random(state)<skinOilLobeWeight) alpha=skinOilAlpha(alpha);
+                    sampleA2=alpha*alpha;
+                }
                 float3 h = hemisphere(n,state);
-                h = normalize((h-n*dot(n,h))*sqrt(a2) + n*dot(n,h));
+                h = normalize((h-n*dot(n,h))*sqrt(sampleA2) + n*dot(n,h));
                 float vh = -dot(d,h);
                 d = reflect(d,h);
                 if (dot(d,g) <= 0 || vh <= 0) break;
                 float nl = max(.0001,dot(n,d));
-                float vis = 4*nl*vh/max(1.e-5, dot(n,h)*(nv+sqrt(nv*nv*(1-a2)+a2))*(nl+sqrt(nl*nl*(1-a2)+a2)));
-                throughput *= lerp(f0, 1, pow(1-saturate(vh),5)) * (vis/chance);
+                if (skin)
+                {
+                    float alpha=skinAlpha(m.roughness),nh=saturate(dot(n,h));
+                    float response=skinLayeredGGX(alpha,nl,max(.001,nv),nh);
+                    throughput*=skinFresnel(f0,vh)*(response/max(1.e-8,chance*skinLayeredPdf(alpha,nh,vh)));
+                }
+                else
+                {
+                    float vis = 4*nl*vh/max(1.e-5, dot(n,h)*(nv+sqrt(nv*nv*(1-a2)+a2))*(nl+sqrt(nl*nl*(1-a2)+a2)));
+                    throughput *= lerp(f0, 1, pow(1-saturate(vh),5)) * (vis/chance);
+                }
             }
             else
             {
-                if (m.opticsEnabled && m.surface==1 && random(state)<saturate(m.scattering*.5))
+                if (skin)
                 {
-                    float3 profileWeight;
-                    float choose=random(state),sample=random(state);
-                    float radius=characterDiffusion(m,choose,sample,profileWeight);
-                    float angle=6.2831853*random(state),span=max(.003,radius);
-                    float3 direction=normalize(cross(g,abs(g.z)<.99?float3(0,0,1):float3(1,0,0)));
-                    float3 probe=p+(direction*cos(angle)+cross(g,direction)*sin(angle))*radius+g*span;
-                    uint exitFace;float2 exitUV;float exitDistance;
-                    if (intersect(probe,-g,2*span,false,state,exitFace,exitUV,exitDistance) && faces[exitFace].w==f.w)
-                    {
-                        uint4 face=faces[exitFace];
-                        Vertex x=vertices[face.x],y=vertices[face.y],z=vertices[face.z];
-                        float3 exitNormal=characterUnit(cross(y.position-x.position,z.position-x.position),g);
-                        if (dot(exitNormal,g)>.25)
-                        {
-                            p=probe-g*exitDistance;g=exitNormal;
-                            n=characterUnit(x.normal*(1-exitUV.x-exitUV.y)+y.normal*exitUV.x+z.normal*exitUV.y,g);
-                            if (dot(n,g)<0) n=-n;
-                            throughput*=profileWeight;
-                        }
-                    }
+                    p=skinSample.position;g=skinSample.geometric;n=skinSample.normal;
                 }
                 d = hemisphere(n,state);
                 if (dot(d,g) < 0) d = reflect(d,g);
-                throughput *= base * ((1-m.metal)*(1-m.specular)/(1-chance));
+                if (skin)
+                    throughput*=skinDiffuseTransport(base,m,f0,skinViewCos,saturate(dot(n,d)))*skinSample.weight*((1-m.transmission)/(1-chance));
+                else
+                    throughput *= base * ((1-m.metal)*(1-m.specular)/(1-chance));
             }
         }
         d = normalize(d);
         origin = p + g * (dot(g,d) > 0 ? .00013 : -.00013);
-        throughput = min(throughput,1.35);
+        // A normalized RGB diffusion mixture can produce a channel weight up to three.
+        throughput = min(throughput,skin?3.:1.35);
 #ifdef PT_LIVE
         // Indirect radiance includes every bounce after the primary one.
         if (!bounce) throughput *= view.indirectGain;

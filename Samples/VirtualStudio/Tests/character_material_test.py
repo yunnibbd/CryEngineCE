@@ -17,7 +17,7 @@ from world import people
 
 
 def material_stats(doc):
-    results = dict(materials=0, enhanced=0, maps=[0] * 5, roles={})
+    results = dict(materials=0, enhanced=0, maps=[0] * 5, relative_specular_maps=0, roles={})
     for actor in people(doc.state):
         node = doc.nodes[actor]
         cfg = node.get('portrait')
@@ -25,7 +25,7 @@ def material_stats(doc):
             continue
         data = (DEST / (cfg['surface'] + '.pt9')).read_bytes()
         magic, count = struct.unpack_from('<4sI', data)
-        assert magic == b'MAT2'
+        assert magic == b'MAT3'
         results['materials'] += count
         offset = 8
         for _ in range(count):
@@ -39,6 +39,8 @@ def material_stats(doc):
                 width, height, channel = struct.unpack_from('<III', data, offset)
                 offset += 12 + width * height * 4
                 results['maps'][slot] += int(width > 0 and height > 0)
+                if slot == 2 and width and height and channel & 16:
+                    results['relative_specular_maps'] += 1
         assert offset == len(data)
     assert results['enhanced'] > 0 and results['maps'][0] > 0
     return results

@@ -1,0 +1,646 @@
+{
+  "branch": "codex/character-runtime",
+  "baseline": "47a7fd7794f7c06487d536825896037c8d239763",
+  "device": "NVIDIA GeForce RTX 4090",
+  "backend": "Linux Vulkan hardware ray tracing",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "samples": 512,
+  "bounces": 5,
+  "exposure_ev": 0.0,
+  "timing_scope": "Single complete still render per actor and variant. Not frame-rate measurement.",
+  "face_region": {
+    "bounds_xyxy": [
+      845,
+      410,
+      1075,
+      637
+    ],
+    "near_white_min_channel": 245,
+    "channel_range": [
+      0,
+      255
+    ],
+    "note": "Fixed central image rectangle, includes non-skin pixels; descriptive only."
+  },
+  "actors": {
+    "Joy": {
+      "scene_match": {
+        "new_capture_geometry_identical": true,
+        "max_fresh_vertex_delta_mm": 0.0,
+        "frozen_geometry_sha256": "01484750587b1d32a8251552869906fd460bdcb9b523244760a68fd0e59f894a",
+        "camera_sha256": "a317f101dfa3b241d7521cbaebfc8f81c9e78c37948523cbd123c216a13d7bc1",
+        "lights_sha256": "775ed1b100e8d02860f14ea93af8f7fa4e2597d765e241e5bf4706917896b9fc",
+        "triangles_sha256": "cf53f7e160ef2867343b9a712063c6540527ee6aa03e17c66e4f307905437b2b",
+        "vertex_count": 116402,
+        "triangle_count": 118853,
+        "source_material_content_excluding_flags_sha256": "78bf47eac3661e51f00e01d3479d20b3e3238a9a014ad92972198b9dd5bb00e9",
+        "relative_specular_maps": [
+          {
+            "slot": 11,
+            "surface": 1,
+            "material_specular": 0.03999999910593033,
+            "texture_size": [
+              768,
+              768
+            ]
+          },
+          {
+            "slot": 12,
+            "surface": 1,
+            "material_specular": 0.03999999910593033,
+            "texture_size": [
+              768,
+              768
+            ]
+          },
+          {
+            "slot": 13,
+            "surface": 1,
+            "material_specular": 0.03999999910593033,
+            "texture_size": [
+              768,
+              768
+            ]
+          },
+          {
+            "slot": 17,
+            "surface": 1,
+            "material_specular": 0.039000000804662704,
+            "texture_size": [
+              768,
+              768
+            ]
+          }
+        ]
+      },
+      "before": {
+        "adapter": "NVIDIA GeForce RTX 4090",
+        "device": 5,
+        "vendor": 4318,
+        "gpu_build_ms": 0.839552,
+        "gpu_trace_ms": 1622.76,
+        "dispatches": 4096,
+        "elapsed_seconds": 3.43,
+        "exit": 0,
+        "png": "solutions_cmake/virtualstudio-runtime-qa/rt4090-portrait/output/1920x1080-512spp/Joy-RTX4090-Vulkan.png",
+        "png_sha256": "eac813266ff8e149fe425eecb2a22232f6d5dfaac281fef8ba26c64940521ccd",
+        "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-portrait/output/1920x1080-512spp/Joy.log",
+        "face_region": {
+          "near_white_percent": 1.1875119708868034,
+          "mean_rgb": [
+            209.74730894464662,
+            187.43154568090404,
+            171.4205516184639
+          ]
+        }
+      },
+      "after": {
+        "adapter": "NVIDIA GeForce RTX 4090",
+        "device": 5,
+        "vendor": 4318,
+        "gpu_build_ms": 0.835392,
+        "gpu_trace_ms": 1786.86,
+        "dispatches": 4096,
+        "elapsed_seconds": 3.824,
+        "exit": 0,
+        "png": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Joy-RTX4090-Vulkan.png",
+        "png_sha256": "04111771565c5ff5a9af12d2edfe38217f98eed8c4b4b6f5ec3d0553a71287e0",
+        "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Joy.log",
+        "face_region": {
+          "near_white_percent": 0.0,
+          "mean_rgb": [
+            206.8446274660027,
+            166.665945221222,
+            139.1752729362191
+          ]
+        }
+      },
+      "trace_change_percent": 10.112,
+      "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Joy-comparison.png"
+    },
+    "A01": {
+      "scene_match": {
+        "new_capture_geometry_identical": true,
+        "max_fresh_vertex_delta_mm": 0.0,
+        "frozen_geometry_sha256": "4d9fadde6519379c5fe9389a8f3e34e676cb5e5e64ddd04ba1421aff8a367e88",
+        "camera_sha256": "24f0b00e601597afb4a23a867cbb494e7403ad3eeb8c3ffa6a364f17497724b4",
+        "lights_sha256": "775ed1b100e8d02860f14ea93af8f7fa4e2597d765e241e5bf4706917896b9fc",
+        "triangles_sha256": "066a6214f4cbac8a3f483947e398fe98d74b8409f7f58d691be5296242408f08",
+        "vertex_count": 283703,
+        "triangle_count": 301638,
+        "source_material_content_excluding_flags_sha256": "fdc6f15d599c730d9691f1bd81492ddb5cbc08e9755e21e2f096f283c03bc80c",
+        "relative_specular_maps": [
+          {
+            "slot": 11,
+            "surface": 1,
+            "material_specular": 0.039000000804662704,
+            "texture_size": [
+              768,
+              768
+            ]
+          },
+          {
+            "slot": 12,
+            "surface": 1,
+            "material_specular": 0.03999999910593033,
+            "texture_size": [
+              768,
+              768
+            ]
+          }
+        ]
+      },
+      "before": {
+        "adapter": "NVIDIA GeForce RTX 4090",
+        "device": 5,
+        "vendor": 4318,
+        "gpu_build_ms": 1.44477,
+        "gpu_trace_ms": 4276.4,
+        "dispatches": 4096,
+        "elapsed_seconds": 5.851,
+        "exit": 0,
+        "png": "solutions_cmake/virtualstudio-runtime-qa/rt4090-portrait/output/1920x1080-512spp/A01-RTX4090-Vulkan.png",
+        "png_sha256": "b16b969fe13e685e3753a00c87fb6de9edcacab207ca59ca3d0b857443c5d34c",
+        "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-portrait/output/1920x1080-512spp/A01.log",
+        "face_region": {
+          "near_white_percent": 0.3696609844857307,
+          "mean_rgb": [
+            186.27096341696992,
+            160.96031411606972,
+            144.64102662325226
+          ]
+        }
+      },
+      "after": {
+        "adapter": "NVIDIA GeForce RTX 4090",
+        "device": 5,
+        "vendor": 4318,
+        "gpu_build_ms": 1.34157,
+        "gpu_trace_ms": 4186.71,
+        "dispatches": 4096,
+        "elapsed_seconds": 5.984,
+        "exit": 0,
+        "png": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/A01-RTX4090-Vulkan.png",
+        "png_sha256": "a167f7dd277b9a071d56ddbacf99c8698cb60f1d7ce7e8a1c236bc50e94408e6",
+        "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/A01.log",
+        "face_region": {
+          "near_white_percent": 0.0,
+          "mean_rgb": [
+            167.06973759816128,
+            108.72332886420226,
+            76.28165102470791
+          ]
+        }
+      },
+      "trace_change_percent": -2.097,
+      "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/A01-comparison.png"
+    },
+    "Studio": {
+      "scene_match": {
+        "new_capture_geometry_identical": true,
+        "max_fresh_vertex_delta_mm": 0.0,
+        "frozen_geometry_sha256": "28ab478618f598c3ffa82be684b3a09f2fb0a303453611800cabb985d0c82646",
+        "camera_sha256": "0785c84a81b3e5d504462624f09a8e091956f52303b78d6af155b5b0f76ecab2",
+        "lights_sha256": "775ed1b100e8d02860f14ea93af8f7fa4e2597d765e241e5bf4706917896b9fc",
+        "triangles_sha256": "8758451107acfaa6ad50c3928b66479d9303eaec807ade0f5d30576cd2e08297",
+        "vertex_count": 135194,
+        "triangle_count": 202744,
+        "source_material_content_excluding_flags_sha256": "d6d32cb958090eabcf480c5b6a9c1da380cad3fc15b0ab4d813278984e8dcd72",
+        "relative_specular_maps": [
+          {
+            "slot": 12,
+            "surface": 1,
+            "material_specular": 0.03999999910593033,
+            "texture_size": [
+              768,
+              768
+            ]
+          },
+          {
+            "slot": 16,
+            "surface": 1,
+            "material_specular": 0.039000000804662704,
+            "texture_size": [
+              768,
+              768
+            ]
+          },
+          {
+            "slot": 20,
+            "surface": 1,
+            "material_specular": 0.03999999910593033,
+            "texture_size": [
+              768,
+              768
+            ]
+          }
+        ]
+      },
+      "before": {
+        "adapter": "NVIDIA GeForce RTX 4090",
+        "device": 5,
+        "vendor": 4318,
+        "gpu_build_ms": 1.04829,
+        "gpu_trace_ms": 2866.66,
+        "dispatches": 4096,
+        "elapsed_seconds": 4.751,
+        "exit": 0,
+        "png": "solutions_cmake/virtualstudio-runtime-qa/rt4090-portrait/output/1920x1080-512spp/Studio-RTX4090-Vulkan.png",
+        "png_sha256": "c3ccbea560562858142d65515b74438d8f8ef81d13a1dac3c54c113b60ed2626",
+        "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-portrait/output/1920x1080-512spp/Studio.log",
+        "face_region": {
+          "near_white_percent": 0.40988316414479986,
+          "mean_rgb": [
+            190.94165868607547,
+            171.66521739130434,
+            156.72083891974717
+          ]
+        }
+      },
+      "after": {
+        "adapter": "NVIDIA GeForce RTX 4090",
+        "device": 5,
+        "vendor": 4318,
+        "gpu_build_ms": 1.10643,
+        "gpu_trace_ms": 3004.1,
+        "dispatches": 4096,
+        "elapsed_seconds": 5.063,
+        "exit": 0,
+        "png": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Studio-RTX4090-Vulkan.png",
+        "png_sha256": "77ef37396615a505451f90c733f58a5513e86afe9b870a39f0b7dd5340fb1ef1",
+        "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Studio.log",
+        "face_region": {
+          "near_white_percent": 0.0,
+          "mean_rgb": [
+            175.60859988507949,
+            129.4276000766137,
+            102.19214709825704
+          ]
+        }
+      },
+      "trace_change_percent": 4.794,
+      "comparison": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Studio-comparison.png"
+    }
+  },
+  "source": "https://blog.selfshadow.com/publications/s2015-shading-course/burley/s2015_pbs_disney_bsdf_notes.pdf",
+  "comparison_overview": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/comparison-overview.png",
+  "skin_tests": {
+    "CPU": {
+      "passed": true,
+      "mean_diffusion_radius_m": 0.002457,
+      "rgb_profile_weight": [
+        0.9999,
+        0.99999,
+        1.00011
+      ],
+      "equivalent_map_mae": 0.0,
+      "incorrect_map_mae": 10.0078,
+      "thin_rgb": [
+        220.26,
+        186.72,
+        112.37
+      ],
+      "thick_rgb": [
+        27.93,
+        2.47,
+        0.0
+      ],
+      "unrelated_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/skin-cpu.log"
+    },
+    "RX550 Compute": {
+      "passed": true,
+      "mean_diffusion_radius_m": 0.002457,
+      "rgb_profile_weight": [
+        0.9999,
+        0.99999,
+        1.00011
+      ],
+      "equivalent_map_mae": 0.0,
+      "incorrect_map_mae": 10.0078,
+      "thin_rgb": [
+        220.24,
+        186.68,
+        112.36
+      ],
+      "thick_rgb": [
+        27.89,
+        2.48,
+        0.0
+      ],
+      "unrelated_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/skin-compute.log"
+    },
+    "RTX4090 Vulkan": {
+      "passed": true,
+      "mean_diffusion_radius_m": 0.002457,
+      "rgb_profile_weight": [
+        0.9999,
+        0.99999,
+        1.00011
+      ],
+      "equivalent_map_mae": 0.0,
+      "incorrect_map_mae": 10.0078,
+      "thin_rgb": [
+        220.27,
+        186.73,
+        112.37
+      ],
+      "thick_rgb": [
+        27.93,
+        2.47,
+        0.0
+      ],
+      "unrelated_rgb": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/skin-regression.log"
+    }
+  },
+  "native_studio_local": {
+    "width": 384,
+    "height": 216,
+    "samples": 8,
+    "actors": {
+      "Joy": {
+        "materials": {
+          "materials": 15,
+          "enhanced": 10,
+          "maps": [
+            7,
+            4,
+            4,
+            0,
+            0
+          ],
+          "relative_specular_maps": 4,
+          "roles": {
+            "1": 5,
+            "0": 0,
+            "3": 2,
+            "2": 1,
+            "4": 2
+          }
+        },
+        "compute": {
+          "seconds": 1.735,
+          "device": 6,
+          "samples": 8,
+          "rgb_mean": 140.40333638760288,
+          "rgb_std": 60.61392158301814
+        },
+        "cpu": {
+          "seconds": 0.922,
+          "device": 2,
+          "samples": 8,
+          "rgb_mean": 140.4039592978395,
+          "rgb_std": 60.61310706296986
+        },
+        "cpu_compute_mean_abs_rgb": 0.002085744636133313
+      },
+      "A01": {
+        "materials": {
+          "materials": 21,
+          "enhanced": 18,
+          "maps": [
+            13,
+            2,
+            2,
+            0,
+            0
+          ],
+          "relative_specular_maps": 2,
+          "roles": {
+            "1": 3,
+            "2": 1,
+            "0": 0,
+            "5": 11,
+            "4": 3
+          }
+        },
+        "compute": {
+          "seconds": 1.609,
+          "device": 6,
+          "samples": 8,
+          "rgb_mean": 124.98746141975309,
+          "rgb_std": 56.45197758743676
+        },
+        "cpu": {
+          "seconds": 1.75,
+          "device": 2,
+          "samples": 8,
+          "rgb_mean": 124.98230934927983,
+          "rgb_std": 56.45379591913419
+        },
+        "cpu_compute_mean_abs_rgb": 0.013302147388458252
+      },
+      "Studio": {
+        "materials": {
+          "materials": 18,
+          "enhanced": 12,
+          "maps": [
+            10,
+            3,
+            3,
+            0,
+            0
+          ],
+          "relative_specular_maps": 3,
+          "roles": {
+            "0": 0,
+            "1": 4,
+            "2": 1,
+            "4": 4,
+            "5": 3
+          }
+        },
+        "compute": {
+          "seconds": 1.938,
+          "device": 6,
+          "samples": 8,
+          "rgb_mean": 128.1427187821502,
+          "rgb_std": 58.68676299309065
+        },
+        "cpu": {
+          "seconds": 1.328,
+          "device": 2,
+          "samples": 8,
+          "rgb_mean": 128.143454218107,
+          "rgb_std": 58.686117876106564
+        },
+        "cpu_compute_mean_abs_rgb": 0.003942418843507767
+      }
+    },
+    "engineLog": "vs-desk-e1fd8cfc.log",
+    "exit": 0
+  },
+  "existing_compute_regression": {
+    "passed": true,
+    "log": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/compute-regression.log"
+  },
+  "windows_builds": {
+    "CryRenderPathTracing": 0,
+    "CryRenderD3D11": 0,
+    "CryRenderD3D12": 0,
+    "CryRenderVulkan": 0,
+    "VirtualStudio": 0,
+    "DXR_shader_compilation": 0
+  },
+  "dxr_hardware_tested": false,
+  "gamesdk_raster_regression": [
+    {
+      "backend": "DX11",
+      "exit": 0,
+      "elapsed_seconds": 35.063,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderD3D11.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderD3D11.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "backend": "DX12",
+      "exit": 0,
+      "elapsed_seconds": 40.547,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderD3D12.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderD3D12.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    },
+    {
+      "backend": "VK",
+      "exit": 0,
+      "elapsed_seconds": 37.781,
+      "combat": {
+        "combat-start": [
+          60,
+          60
+        ],
+        "combat-end": [
+          60,
+          60
+        ]
+      },
+      "assertions": [],
+      "done": true,
+      "loaded": [
+        {
+          "ModuleName": "CrySystem.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+        },
+        {
+          "ModuleName": "CryGameSDK.DLL",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+        },
+        {
+          "ModuleName": "CryRenderVulkan.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderVulkan.dll"
+        },
+        {
+          "ModuleName": "CryAnimation.dll",
+          "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "original_binary_integrity": [
+    {
+      "Name": "CryRenderD3D11.dll",
+      "Unchanged": true,
+      "Hash": "532342944C5514143D4BE289CC34675AC1283BBC8100522E11C4071E8086BA6E"
+    },
+    {
+      "Name": "CryRenderD3D12.dll",
+      "Unchanged": true,
+      "Hash": "934607B03FEEC4016CEBEA5594547C8CB2F059CE52799682544B9B3133E90137"
+    },
+    {
+      "Name": "CryRenderVulkan.dll",
+      "Unchanged": true,
+      "Hash": "9A8CC76FF09C14D39CCE4F32C21D82FBB6684692EEA863A66DE5C8E9471E54CE"
+    },
+    {
+      "Name": "CryAnimation.dll",
+      "Unchanged": true,
+      "Hash": "CC458F16C95EFFAC03D23B27790CE3D905ABD22F59830BF5CFD0514FE52E9396"
+    },
+    {
+      "Name": "GameLauncher.exe",
+      "Unchanged": true,
+      "Hash": "87D2CE464AD3642515D5FE2468628CEF90EC0AE8C085BCEBE34E7BB814216098"
+    },
+    {
+      "Name": "CryGameSDK.dll",
+      "Unchanged": true,
+      "Hash": "3D7300D44F4C200597CEECCCFA1E86D1CBEAD79CE3A14322A8AF198E2DB60E66"
+    }
+  ],
+  "notes": "Real source scenes and frozen camera, lighting, geometry, textures and material scalar values. Surface diffusion approximation; no per-actor tuning."
+}

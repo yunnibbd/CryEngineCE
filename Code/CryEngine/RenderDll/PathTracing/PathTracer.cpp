@@ -2,6 +2,7 @@
 #include <CryRenderer/IPathTracer.h>
 #include <CryRenderer/IRealtimePathTracer.h>
 #include "ComputeBackend.h"
+#include "SkinOptics.h"
 #include <chrono>
 #ifdef CRY_PATH_TRACING_DXR
 #include "DxrBackend.h"
@@ -412,6 +413,11 @@ struct World
         CharacterOptics optics;
         V specularColor;
     };
+    struct SkinPoint
+    {
+        V position,normal,geometric,weight;
+        bool displaced=false;
+    };
 
     float channel(const Triangle& f,const CharacterMap& map,float u,float v) const
     {
@@ -419,7 +425,7 @@ struct World
         const V color=texture(f,map,u,v,true,&a);
         const float values[]={color.x,color.y,color.z,a,dot(color,{.2126f,.7152f,.0722f})};
         const float value=values[std::min(4u,map.channel&7u)];
-        return (map.channel&8u)?1.f-value:value;
+        return (map.channel&CharacterMapInvert)?1.f-value:value;
     }
 
     SurfaceSample shading(const Triangle& f,const Material& source,float u,float v,V g,V incident,V& n,V& tangent) const
@@ -453,7 +459,9 @@ struct World
         const auto& spec=source.Map(CharacterMapSlot::Specular);
         if (spec.width)
         {
-            m.specularColor=min3(splat(.98f),max3(splat(.002f),texture(f,spec,u,v,true,nullptr)));
+            V value=texture(f,spec,u,v,true,nullptr);
+            if (spec.channel&CharacterMapSpecularMultiplier) value=value*std::clamp(source.specular,0.f,1.f);
+            m.specularColor=min3(splat(.98f),max3(splat(.002f),value));
             m.specular=dot(m.specularColor,{.2126f,.7152f,.0722f});
         }
         const auto& metal=source.Map(CharacterMapSlot::Metalness);
@@ -461,6 +469,115 @@ struct World
         const auto& scatter=source.Map(CharacterMapSlot::Scattering);
         if (scatter.width) m.scattering*=sat(channel(f,scatter,u,v));
         return m;
+    }
+
+    static V skinFresnel(V f0,float cosine)
+    {
+        return mix(f0,splat(1),fifth(1-sat(cosine)));
+    }
+
+    static V skinSpecular(V n,V eye,V l,const SurfaceSample& m,V f0)
+    {
+        const float nl=sat(dot(n,l)),nv=std::max(.001f,dot(n,eye));
+        if (nl<=0) return {};
+        const V h=normal(eye+l,n);
+        const float nh=sat(dot(n,h)),vh=sat(dot(eye,h));
+        return skinFresnel(f0,vh)*SkinOptics::LayeredResponse(SkinOptics::Alpha(m.roughness),nl,nv,nh);
+    }
+
+    static V skinDiffuseTransport(V base,const SurfaceSample& m,V f0,float nv,float nl)
+    {
+        return base*(1.f-m.metal)*(splat(1)-skinFresnel(f0,nv))*(splat(1)-skinFresnel(f0,nl));
+    }
+
+    static V skinDiffuse(V n,V l,V base,const SurfaceSample& m,V f0,float nv,V profileWeight)
+    {
+        const float nl=sat(dot(n,l));
+        return skinDiffuseTransport(base,m,f0,nv,nl)*profileWeight*((1.f-m.optics.transmission)*nl/Pi);
+    }
+
+    SkinPoint sampleSkinPoint(const SurfaceSample& m,U material,V p,V g,V n,V smoothNormal,bool front,Random& random) const
+    {
+        SkinPoint s{p,n,g,splat(1),false};
+        if (!front || m.scattering<=0 || random.next()>=sat(m.scattering*.5f)) return s;
+
+        const float choose=random.next(),u=random.next();
+        const auto sample=SkinOptics::SampleDiffusion(m.optics.scatteringDistance,choose,u);
+        s.weight=sample.weight;
+        s.normal=smoothNormal;
+        const float angle=2*Pi*random.next(),radius=sample.radius;
+        if (radius<2*Eps || radius>SkinOptics::MaximumDiffusionRadius) return s;
+
+        const float span=std::clamp(.0015f+.5f*radius,.0015f,.012f);
+        const V tangent=normal(cross(g,std::abs(g.z)<.99f?V{0,0,1}:V{1,0,0}),{1,0,0});
+        const V probe=p+(tangent*std::cos(angle)+cross(g,tangent)*std::sin(angle))*radius+g*span;
+        Hit hit;hit.distance=2*span;
+        if (!trace(Ray(probe,-g),hit,random) || scene.triangles[hit.id].material!=material) return s;
+        const auto& face=scene.triangles[hit.id];
+        const auto& a=scene.vertices[face.i[0]];const auto& b=scene.vertices[face.i[1]];const auto& c=scene.vertices[face.i[2]];
+        const V geometry=normal(cross(b.position-a.position,c.position-a.position),g);
+        if (dot(geometry,g)<.5f) return s;
+        s.position=probe-g*hit.distance;
+        s.geometric=geometry;
+        s.normal=normal(a.normal*(1-hit.u-hit.v)+b.normal*hit.u+c.normal*hit.v,geometry);
+        if (dot(s.normal,geometry)<0) s.normal=-s.normal;
+        s.displaced=true;
+        return s;
+    }
+
+    V skinLightTerm(V p,V g,V lightPosition,const AreaLight& light,V response,Random& random) const
+    {
+        if (peak(response)<1.e-6f) return {};
+        const V delta=lightPosition-p,centre=light.centre-p;
+        const float ds=dot(delta,delta),distance=std::sqrt(ds);
+        if (distance<.001f) return {};
+        const float fade=light.range>0.f?sat((light.range-std::sqrt(dot(centre,centre)))*5.f/light.range):1.f;
+        Hit blocker;blocker.distance=distance-2*Eps;
+        if (fade==0.f||trace(Ray(p+g*(2*Eps),delta*(1.f/distance)),blocker,random,true)) return {};
+        return response*light.radiance*(fade*fade/(ds+.35f*light.radius*light.radius));
+    }
+
+    V skinLighting(const SurfaceSample& m,U material,V base,V f0,V p,V g,V n,V eye,float viewCos,bool front,
+                   const SkinPoint& s,const AreaLight& light,V lightPosition,Random& random) const
+    {
+        const V delta=lightPosition-p;
+        const float distance=std::sqrt(dot(delta,delta));
+        if (distance<.001f) return {};
+        const V l=delta*(1.f/distance);
+        V response=skinSpecular(n,eye,l,m,f0);
+        const V scatteredDirection=normal(lightPosition-s.position,l);
+        const V diffuse=skinDiffuse(s.normal,scatteredDirection,base,m,f0,viewCos,s.weight);
+        if (!s.displaced) response=response+diffuse;
+        V result=skinLightTerm(p,g,lightPosition,light,response,random);
+        if (s.displaced) result=result+skinLightTerm(s.position,s.geometric,lightPosition,light,diffuse,random);
+
+        // Backlighting must reach the opposite face of the same skin material.
+        // The measured distance and the authored optical minimum determine the attenuation.
+        if (front && m.optics.transmission>0 && dot(g,l)<-.005f)
+        {
+            const V scales=SkinOptics::Distances(m.optics.scatteringDistance);
+            const float limit=std::min(distance-2*Eps,std::min(SkinOptics::MaximumDiffusionRadius,std::max(.002f,m.optics.thickness+12.f*peak(scales))));
+            const V inside=p-g*(2*Eps);
+            Hit hit;hit.distance=limit;
+            if (limit>4*Eps && trace(Ray(inside,l),hit,random) && scene.triangles[hit.id].material==material)
+            {
+                const auto& f=scene.triangles[hit.id];
+                const V exitP=inside+l*hit.distance;
+                const V outward=normal(cross(scene.vertices[f.i[1]].position-scene.vertices[f.i[0]].position,
+                                             scene.vertices[f.i[2]].position-scene.vertices[f.i[0]].position),-g);
+                const V exitDirection=normal(lightPosition-exitP,l);
+                const float exitCos=sat(dot(outward,exitDirection));
+                if (exitCos>0)
+                {
+                    const V offset=exitP-p;
+                    const float thickness=std::max(m.optics.thickness,std::sqrt(dot(offset,offset)));
+                    const V attenuation{std::exp(-thickness/scales.x),std::exp(-thickness/scales.y),std::exp(-thickness/scales.z)};
+                    const V transmission=skinDiffuseTransport(base,m,f0,viewCos,exitCos)*attenuation*(m.optics.transmission*exitCos/Pi);
+                    result=result+skinLightTerm(exitP,outward,lightPosition,light,transmission,random);
+                }
+            }
+        }
+        return result;
     }
 
     static V brdf(V n, V eye, V l, V base, const SurfaceSample &m, V tangent)
@@ -502,16 +619,7 @@ struct World
         V irradiance = splat(sat(nl));
         if (skin)
         {
-            // Wavelength-dependent diffuse wrap for the short-range scattering lobe.
-            if (m.optics.enabled)
-            {
-                const V distance=m.optics.scatteringDistance;
-                const V wrap=min3(splat(1),max3(splat(0),distance*200.f));
-                V diffuseWrap={sat((nl+wrap.x)/(1+wrap.x)),sat((nl+wrap.y)/(1+wrap.y)),sat((nl+wrap.z)/(1+wrap.z))};
-                V transmit={std::exp(-m.optics.thickness/std::max(.00005f,distance.x)),std::exp(-m.optics.thickness/std::max(.00005f,distance.y)),std::exp(-m.optics.thickness/std::max(.00005f,distance.z))};
-                irradiance=mix(irradiance,diffuseWrap,sat(m.scattering*.5f))+transmit*(sat(-nl)*sat(m.optics.transmission));
-            }
-            else irradiance=mix(irradiance,V{sat((nl+.32f)/1.32f),sat((nl+.14f)/1.14f),sat((nl+.08f)/1.08f)},sat(.43f*m.scattering));
+            irradiance=mix(irradiance,V{sat((nl+.32f)/1.32f),sat((nl+.14f)/1.14f),sat((nl+.08f)/1.08f)},sat(.43f*m.scattering));
         }
         if (hair)
             irradiance = m.optics.enabled?splat(.74f*sat(nl))+V{std::sqrt(base.x),std::sqrt(base.y),std::sqrt(base.z)}*(sat(-nl)*sat(m.optics.transmission)):
@@ -555,6 +663,7 @@ struct World
                 n = -n;
             if (dot(n, r.d) > -.005f)
                 n = geom;
+            const V smoothNormal=n;
             V tangent = normal(v * (b.u - a.u) - u * (c.u - a.u), normal(u));
             const auto m=shading(f,source,hit.u,hit.v,geom,r.d,n,tangent);
             if (!bounce)
@@ -563,6 +672,11 @@ struct World
                 depth = hit.distance;
             }
             V base = min3(source.albedo * hit.tex, splat(.98f));
+            const bool skin=m.optics.enabled && m.surface==Surface::Skin;
+            const V f0=mix(m.specularColor,base,m.metal);
+            const float skinViewCos=std::max(.0001f,-dot(smoothNormal,r.d));
+            SkinPoint skinPoint{p,n,geom,splat(1),false};
+            if (skin) skinPoint=sampleSkinPoint(m,f.material,p,geom,n,smoothNormal,front,random);
             if (!bounce)
                 albedo = base;
             V emission = source.emission;
@@ -585,7 +699,7 @@ struct World
                 if (light.range > 0.f)
                 {
                     fade = std::clamp((light.range-std::sqrt(dot(centre,centre)))*5.f/light.range,0.f,1.f);
-                    if (fade == 0.f) continue;
+                    if (fade == 0.f && !skin) continue;
                 }
                 V axis = normal(centre);
                 V disk = random.hemisphere(axis);
@@ -594,6 +708,12 @@ struct World
                 if (distance < .001f)
                     continue;
                 V l = delta * (1.f / distance);
+                if (skin)
+                {
+                    const V value=skinLighting(m,f.material,base,f0,p,geom,n,-r.d,skinViewCos,front,skinPoint,light,p+delta,random);
+                    result=result+min3(weight*value*(bounce?float(count):1.f),splat(bounce?.76f:3.5f));
+                    continue;
+                }
                 V value = brdf(n, -r.d, l, base, m, tangent);
                 if (peak(value) < .00001f)
                     continue;
@@ -620,59 +740,58 @@ struct World
             }
             else
             {
-                float chance = std::clamp(m.specular + .77f * m.metal, .035f, .90f);
+                float chance = skin?std::clamp(dot(skinFresnel(f0,skinViewCos),{.2126f,.7152f,.0722f})+.77f*m.metal,.035f,.90f):
+                    std::clamp(m.specular + .77f * m.metal, .035f, .90f);
                 if (random.next() < chance)
                 {
                     // Trowbridge-Reitz distributed microfacet half-vector.
                     float a2 = std::pow(std::max(.07f, m.roughness), 4.f);
+                    float sampleA2=a2;
+                    if (skin)
+                    {
+                        float alpha=SkinOptics::Alpha(m.roughness);
+                        if (random.next()<SkinOptics::OilLobeWeight) alpha=SkinOptics::OilAlpha(alpha);
+                        sampleA2=alpha*alpha;
+                    }
                     V d = random.hemisphere(n);
-                    float z = dot(d, n), slope = std::sqrt(a2);
+                    float z = dot(d, n), slope = std::sqrt(sampleA2);
                     V h = normal((d - n * z) * slope + n * z);
                     float vh = -dot(r.d, h);
                     next = r.d + h * (2 * vh);
                     if (dot(geom, next) <= 0 || vh <= 0)
                         break;
-                    V colour = mix(m.specularColor, base, m.metal);
                     float nv = std::max(.0001f, -dot(r.d, n)), nl = std::max(.0001f, dot(n, next));
-                    float g = 4 * nl * vh /
-                              std::max(1.e-5f, dot(n, h) * (nv + std::sqrt(nv * nv * (1 - a2) + a2)) *
-                                                   (nl + std::sqrt(nl * nl * (1 - a2) + a2)));
-                    weight = weight * mix(colour, splat(1), fifth(1 - sat(vh))) * (g / chance);
+                    if (skin)
+                    {
+                        const float alpha=SkinOptics::Alpha(m.roughness),nh=sat(dot(n,h));
+                        const float response=SkinOptics::LayeredResponse(alpha,nl,std::max(.001f,nv),nh);
+                        weight=weight*skinFresnel(f0,vh)*(response/std::max(1.e-8f,chance*SkinOptics::LayeredPdf(alpha,nh,vh)));
+                    }
+                    else
+                    {
+                        float g = 4 * nl * vh /
+                                  std::max(1.e-5f, dot(n, h) * (nv + std::sqrt(nv * nv * (1 - a2) + a2)) *
+                                                       (nl + std::sqrt(nl * nl * (1 - a2) + a2)));
+                        weight = weight * mix(f0, splat(1), fifth(1 - sat(vh))) * (g / chance);
+                    }
                 }
                 else
                 {
-                    if (m.optics.enabled && m.surface==Surface::Skin && random.next()<sat(m.scattering*.5f))
+                    if (skin)
                     {
-                        const V dist=min3(splat(.025f),max3(splat(.00005f),m.optics.scatteringDistance));
-                        const U band=std::min(2u,U(random.next()*3));
-                        const float radius=std::min(.025f,-std::log(std::max(1.e-6f,1-random.next()))*dist[band]);
-                        const float angle=2*Pi*random.next(),span=std::max(.003f,radius);
-                        const V t=normal(cross(geom,std::abs(geom.z)<.99f?V{0,0,1}:V{1,0,0}));
-                        const V probe=p+(t*std::cos(angle)+cross(geom,t)*std::sin(angle))*radius+geom*span;
-                        Hit exit; exit.distance=2*span;
-                        if (trace(Ray(probe,-geom),exit,random) && scene.triangles[exit.id].material==f.material)
-                        {
-                            const auto& face=scene.triangles[exit.id];
-                            const auto& x=scene.vertices[face.i[0]];const auto& y=scene.vertices[face.i[1]];const auto& z=scene.vertices[face.i[2]];
-                            V exitNormal=normal(cross(y.position-x.position,z.position-x.position));
-                            if (dot(exitNormal,geom)>.25f)
-                            {
-                                p=probe-geom*exit.distance;geom=exitNormal;
-                                n=normal(x.normal*(1-exit.u-exit.v)+y.normal*exit.u+z.normal*exit.v,geom);
-                                if (dot(n,geom)<0) n=-n;
-                                V density={std::exp(-radius/dist.x)/dist.x,std::exp(-radius/dist.y)/dist.y,std::exp(-radius/dist.z)/dist.z};
-                                weight=weight*density*(1.f/std::max(1.e-6f,dot(density,splat(1.f/3))));
-                            }
-                        }
+                        p=skinPoint.position;geom=skinPoint.geometric;n=skinPoint.normal;
                     }
                     next = random.hemisphere(n);
                     if (dot(geom, next) < 0)
                         next = next - geom * (2 * dot(geom, next));
-                    weight = weight * base * ((1.f - m.metal) * (1.f - m.specular) / (1.f - chance));
+                    if (skin)
+                        weight=weight*skinDiffuseTransport(base,m,f0,skinViewCos,sat(dot(n,next)))*skinPoint.weight*((1.f-m.optics.transmission)/(1.f-chance));
+                    else
+                        weight = weight * base * ((1.f - m.metal) * (1.f - m.specular) / (1.f - chance));
                 }
             }
             // Bound pathological glossy paths before sampling the next emitter.
-            weight = min3(weight, splat(1.35f));
+            weight = min3(weight, splat(skin?3.f:1.35f));
             if (!bounce) weight = weight * indirectGain;
             if (bounce >= 2)
             {
@@ -773,8 +892,11 @@ struct Renderer final : IPathTracer
                 !(m.optics.anisotropy>=0.f&&m.optics.anisotropy<=1.f) || !(m.optics.sheen>=0.f&&m.optics.sheen<=1.f) ||
                 !(m.optics.transmission>=0.f&&m.optics.transmission<=1.f) || !(m.optics.normalStrength>=0.f&&m.optics.normalStrength<=4.f) ||
                 !(m.optics.scatteringDistance.x>0&&m.optics.scatteringDistance.y>0&&m.optics.scatteringDistance.z>0))) return false;
-            for (const auto& map:m.characterMaps)
-                if (!validMap(map)||(map.channel&7)>4||map.channel>12) return false;
+            for (size_t slot=0;slot<m.characterMaps.size();++slot)
+            {
+                const auto& map=m.characterMaps[slot];
+                if (!validMap(map)||!ValidCharacterMapChannel(static_cast<CharacterMapSlot>(slot),map.channel)) return false;
+            }
         }
         {
             std::lock_guard<std::mutex> guard(mutex);

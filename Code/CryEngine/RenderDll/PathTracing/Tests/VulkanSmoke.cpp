@@ -3,6 +3,7 @@
 #include <CryRenderer/IPathTracer.h>
 #include <CryRenderer/PathTracingPreset.h>
 #include <CryRenderer/IRealtimePathTracer.h>
+#include "../SkinOptics.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -228,12 +229,17 @@ bool Match(const Image& a, const Image& b, double tolerance)
 #include "LiveScenes.inl"
 #include "SoftwareTest.inl"
 #include "CrossBackendTest.inl"
+#include "SkinMaterialTest.inl"
 } // namespace
 
 int main(int argc, char** argv)
 {
     using namespace CryPathTracing;
     if (argc>=3 && !std::strcmp(argv[1],"--cross-live")) return CrossBackend(argc,argv);
+    if (argc==2 && !std::strcmp(argv[1],"--skin-cpu")) return TestSkinMaterial(Backend::CPU,Device::CPU);
+    if (argc==2 && !std::strcmp(argv[1],"--skin-compute")) return TestSkinMaterial(Backend::Compute,Device::Compute);
+    if (argc==2 && !std::strcmp(argv[1],"--skin-vulkan")) return TestSkinMaterial(Backend::Vulkan,Device::Vulkan);
+    if (argc==2 && !std::strcmp(argv[1],"--skin-dxr")) return TestSkinMaterial(Backend::DXR,Device::DXR);
     if (argc==2 && !std::strcmp(argv[1],"--compute")) return TestCompute(false,false);
     if (argc==2 && !std::strcmp(argv[1],"--compute-bench")) return TestCompute(true,false);
     if (argc==2 && !std::strcmp(argv[1],"--expect-cpu")) return TestCompute(false,true);

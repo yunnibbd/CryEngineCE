@@ -21,7 +21,7 @@ float characterChannel(float2 st, CharacterMapDesc map)
     float4 c=characterMap(st,map);
     uint channel=map.channel&7;
     float value=channel==4?dot(c.rgb,float3(.2126,.7152,.0722)):c[min(channel,3u)];
-    return (map.channel&8)!=0?1-value:value;
+    return (map.channel&CharacterMapInvert)!=0?1-value:value;
 }
 float3 characterUnit(float3 v,float3 fallback)
 {
@@ -54,18 +54,71 @@ void characterMaterial(inout Material m,float2 st,float3 e1,float3 e2,float2 uv1
     if (m.characterMaps[1].width) m.roughness=clamp(characterChannel(st,m.characterMaps[1]),.035,.99);
     if (m.characterMaps[2].width)
     {
-        specularColor=clamp(characterMap(st,m.characterMaps[2]).rgb,.002,.98);
+        float3 value=characterMap(st,m.characterMaps[2]).rgb;
+        if (m.characterMaps[2].channel&CharacterMapSpecularMultiplier) value*=saturate(m.specular);
+        specularColor=clamp(value,.002,.98);
         m.specular=dot(specularColor,float3(.2126,.7152,.0722));
     }
     if (m.characterMaps[3].width) m.metal=saturate(characterChannel(st,m.characterMaps[3]));
     if (m.characterMaps[4].width) m.scattering*=characterChannel(st,m.characterMaps[4]);
 }
 float characterFifth(float x) { float a=x*x; return a*a*x; }
-float characterGGX(float a,float nl,float nv,float nh)
+float characterGGXDistribution(float a,float nh)
 {
     float a2=a*a,d=nh*nh*(a2-1)+1;
+    return a2/(3.14159265*d*d);
+}
+float characterGGX(float a,float nl,float nv,float nh)
+{
+    float a2=a*a;
     float vis=.5*nl/max(1.e-5,nl*sqrt(nv*nv*(1-a2)+a2)+nv*sqrt(nl*nl*(1-a2)+a2));
-    return a2/(3.14159265*d*d)*vis;
+    return characterGGXDistribution(a,nh)*vis;
+}
+static const float skinOilLobeWeight=.28;
+static const float skinMaximumDiffusionRadius=.05;
+float skinAlpha(float roughness)
+{
+    float r=clamp(roughness,.035,.99);
+    return r*r;
+}
+float skinOilAlpha(float alpha)
+{
+    return max(.035*.035,.5*alpha);
+}
+float skinLayeredGGX(float alpha,float nl,float nv,float nh)
+{
+    return (1-skinOilLobeWeight)*characterGGX(alpha,nl,nv,nh)+skinOilLobeWeight*characterGGX(skinOilAlpha(alpha),nl,nv,nh);
+}
+float skinLayeredPdf(float alpha,float nh,float vh)
+{
+    float d=(1-skinOilLobeWeight)*characterGGXDistribution(alpha,nh)+skinOilLobeWeight*characterGGXDistribution(skinOilAlpha(alpha),nh);
+    return d*nh/max(4*vh,1.e-5);
+}
+float3 skinFresnel(float3 f0,float cosine)
+{
+    return lerp(f0,1.,characterFifth(1-saturate(cosine)));
+}
+float skinSpecularProbability(Material m,float3 f0,float nv)
+{
+    return clamp(dot(skinFresnel(f0,nv),float3(.2126,.7152,.0722))+.77*m.metal,.035,.90);
+}
+float3 skinSpecularResponse(float3 n,float3 wo,float3 l,Material m,float3 f0)
+{
+    float nl=saturate(dot(n,l)),nv=max(.001,dot(n,wo));
+    if (nl<=0) return 0;
+    float3 h=characterUnit(wo+l,n);
+    float nh=saturate(dot(n,h)),vh=saturate(dot(wo,h));
+    return skinFresnel(f0,vh)*skinLayeredGGX(skinAlpha(m.roughness),nl,nv,nh);
+}
+// The diffuse path transmits through the dielectric boundary at entry and exit.
+float3 skinDiffuseTransport(float3 base,Material m,float3 f0,float nv,float nl)
+{
+    return base*(1-m.metal)*(1-skinFresnel(f0,nv))*(1-skinFresnel(f0,nl));
+}
+float3 skinDiffuseResponse(float3 n,float3 l,float3 base,Material m,float3 f0,float nv,float3 profileWeight)
+{
+    float nl=saturate(dot(n,l));
+    return skinDiffuseTransport(base,m,f0,nv,nl)*profileWeight*((1-m.transmission)*nl/3.14159265);
 }
 float3 characterDirect(float3 n,float3 wo,float3 l,float3 base,Material m,float3 strand,float3 specularColor)
 {
@@ -75,13 +128,6 @@ float3 characterDirect(float3 n,float3 wo,float3 l,float3 base,Material m,float3
     float rough=clamp(m.roughness,.035,.99),a=rough*rough;
     float spec=characterGGX(a,nl,nv,nh);
     float3 irradiance=nl;
-    if (m.surface==1)
-    {
-        spec=.72*spec+.28*characterGGX(.085,nl,nv,nh);
-        float3 wrap=saturate(m.scatteringDistance/.005);
-        irradiance=lerp(irradiance,saturate((signedNL+wrap)/(1+wrap)),saturate(m.scattering*.5));
-        irradiance+=saturate(-signedNL)*exp(-m.thickness/max(.00005,m.scatteringDistance))*saturate(m.transmission);
-    }
     if (m.surface==4)
     {
         // Longitudinal fiber highlights and a broadened secondary lobe. The
@@ -107,13 +153,28 @@ float characterFresnel(float eta,float cosine)
 {
     float f=(eta-1)/(eta+1);return f*f+(1-f*f)*characterFifth(1-saturate(cosine));
 }
-// Sample one of the three exponential diffusion profiles, then evaluate the
-// RGB profile divided by the mixture PDF. Units are metres.
+// Christensen-Burley normalized diffusion: uniformly select one of the color
+// bands, then sample its 1/4 short and 3/4 long exponential lobes. The radial
+// density already includes the polar Jacobian. Do not clamp the sampled tail.
 float characterDiffusion(Material m,float choose,float sample,out float3 weight)
 {
     float3 distance=clamp(m.scatteringDistance,.00005,.025);
-    float radius=min(.025,-log(max(1.e-6,1-sample))*distance[min(2u,(uint)(choose*3))]);
-    float3 density=exp(-radius/distance)/distance;
-    weight=density/max(1.e-6,(density.x+density.y+density.z)/3.);
+    float bandAndLobe=3*clamp(choose,0.,.999999);
+    uint band=(uint)bandAndLobe;
+    float scale=distance[band]*(bandAndLobe-band<.25?1.:3.);
+    float radius=-log(max(1.e-6,1-sample))*scale;
+    float3 density=.25/distance*(exp(-radius/distance)+exp(-radius/(3*distance)));
+    weight=density/max(1.e-12,(density.x+density.y+density.z)/3.);
     return radius;
 }
+struct SkinSurfaceSample
+{
+    float3 position, normal, geometric, weight;
+    bool displaced;
+};
+struct SkinHit
+{
+    uint face;
+    float2 uv;
+    float distance;
+};
