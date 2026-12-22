@@ -846,7 +846,7 @@ class Studio(Workshop,StageUI):
     def film_start(self,width=1280,samples=32,ev=-.82,backend=1):
         from concurrent.futures import ThreadPoolExecutor
         from copy import deepcopy
-        from trace_scene import prepare
+        from trace_scene import prepare,prepare_native
         if self.preparing:raise ValueError('正在准备摄影棚材质')
         if not -6.<=ev<=6.:raise ValueError('曝光范围为 -6 到 6 EV')
         self.pause()
@@ -855,7 +855,7 @@ class Studio(Workshop,StageUI):
         self.runtime.live_trace=None
         self.runtime.send(self.s)
         pool=ThreadPoolExecutor(max_workers=1)
-        self.preparing=pool.submit(prepare,deepcopy(self.s)),self.runtime.counter,(width,width*9//16,samples,5,ev,backend)
+        self.preparing=pool.submit(prepare_native if backend>=9 else prepare,deepcopy(self.s)),self.runtime.counter,(width,width*9//16,samples,5,ev,backend)
         pool.shutdown(wait=False)
         self.message.set('正在为引擎准备材质，首次转换较慢')
 
@@ -868,8 +868,8 @@ class Studio(Workshop,StageUI):
 
     def realtime_trace(self,width,samples,ev,backend):
         if not -6.<=ev<=6.:raise ValueError('曝光范围为 -6 到 6 EV')
-        from trace_scene import prepare
-        prepare(self.s)
+        from trace_scene import prepare,prepare_native
+        (prepare_native if backend>=9 else prepare)(self.s)
         self.film=self.preparing=None
         self.runtime.live_trace=(width,width*9//16,samples,5,ev,backend)
         self.runtime.live_trace_key=None
@@ -1392,7 +1392,7 @@ class Studio(Workshop,StageUI):
                     subject='发束内部段接触' if name=='hair' else f'{label}自碰撞'
                     values.append(f"{subject} {c['self_before']:,} → {c['self_after']:,}")
             self.live_physics.config(text='\n'.join(values))
-        if self.atelier:self.film_tick(status)
+        self.film_tick(status)
         if self.pending_shot and status['shot']==self.pending_shot and not self.testing:
             target=self.lib/'Screens'/(time.strftime('%Y%m%d-%H%M%S-')+str(self.pending_shot)+'.jpg')
             shutil.copyfile(self.runtime.capture_file(self.pending_shot),target)

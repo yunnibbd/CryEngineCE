@@ -121,9 +121,13 @@ def bake_level():
     def adapt(group,editor):
         obj=group[0]
         group[:]=[obj]
-        obj.attrib.update(Name='Atelier Gallery',Pos=pos,Scale='1,1,1',Rotate='0.70710678,0,0,-0.70710678')
+        obj.attrib.update(Name='Atelier Gallery',Pos=pos,Scale='1,1,1',Rotate='1,0,0,0')
         if editor:obj.attrib.update(Id=uid,LayerGUID=layer)
         else:obj.attrib.update(EntityGuid=uid)
+        # The Blank template displays a rotating demonstration cube. The
+        # generated gallery is architecture and has a fixed world transform.
+        graph=obj.find('FlowGraph')
+        if graph is not None:obj.remove(graph)
         component=obj.find('.//Component')
         component.set('GUID','a4c39ed9-2974-494e-a067-63b45b700aca')
         properties=component.find('properties')

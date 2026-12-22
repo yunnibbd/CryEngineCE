@@ -20,6 +20,9 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <map>
+#if defined(CRY_PATH_TRACING_CAPTURE_TEST)
+#include "../../PathTracing/Tests/RuntimeCapture.h"
+#endif
 #if (CRY_PLATFORM_WINDOWS && (CRY_RENDERER_DIRECT3D == 110 || CRY_RENDERER_DIRECT3D == 120 || CRY_RENDERER_VULKAN >= 11)) || \
     (CRY_PLATFORM_LINUX && CRY_RENDERER_VULKAN >= 11)
 #define CRY_LIVE_DESKTOP 1
@@ -36,7 +39,7 @@ int ptMode, ptWidth, ptSamples, ptBounces, ptRefresh, ptExposure, ptLiveSamples,
 int ptShareFilm, ptLiveComposite, ptReuseDevice;
 #endif
 int ptRestirGI, ptEnvSamples, ptEnvReuse;
-int ptStillFilter, ptSoftwareTextureLimit, ptCharacterMaterials;
+int ptStillFilter, ptSoftwareTextureLimit, ptLiveTextureLimit, ptCharacterMaterials, ptRuntimeStatus;
 int ptNeighborhood, ptRasterDepth, ptEarly, ptHybrid;
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D == 110
 int ptComputeShare;
@@ -90,8 +93,12 @@ void CPathTracingStage::RegisterCVars()
                    "Still environment controls: -1 legacy, 0 unfiltered, 1 compact, 2 edge-aware.");
     REGISTER_CVAR3("r_PathTracingSoftwareTextureLimit", ptSoftwareTextureLimit, 128, VF_RENDERER_CVAR,
                    "Diffuse texture limit for software stills in pixels (128, 256, 512 or 1024).");
+    REGISTER_CVAR3("r_PathTracingLiveTextureLimit", ptLiveTextureLimit, 128, VF_RENDERER_CVAR,
+                   "Maximum material texture extent captured for live path tracing (128, 256, 512 or 1024).");
     REGISTER_CVAR3("r_PathTracingCharacterMaterials", ptCharacterMaterials, 0, VF_RENDERER_CVAR,
                    "Enable optical skin, eye, hair and textile materials in path tracing and capture their linear PBR maps.");
+    REGISTER_CVAR3("r_PathTracingRuntimeStatus", ptRuntimeStatus, 0, VF_NULL,
+                   "Publish path tracing progress to runtime scene tools as well as the editor.");
     REGISTER_CVAR3("r_PathTracingBounces", ptBounces, 4, VF_NULL, "Maximum path length (1-24).");
     REGISTER_CVAR3("r_PathTracingExposure", ptExposure, 0, VF_NULL, "Exposure compensation from the captured daylight in tenths of a stop.");
     REGISTER_CVAR3("r_PathTracingRefresh", ptRefresh, 0, VF_NULL, "Change this number to recapture actors, geometry, materials and lighting.");
@@ -344,6 +351,10 @@ struct SLivePathState
     std::unique_ptr<CryPathTracing::IRealtimePathTracer> session;
     CryPathTracing::LiveGeometry geometry;
     std::vector<CryPathTracing::AreaLight> lights;
+#if defined(CRY_PATH_TRACING_CAPTURE_TEST)
+    unsigned captureSession=0;
+    int captureFrame=-1;
+#endif
     Vec3 origin = Vec3(ZERO), direction = Vec3(ZERO);
     std::unordered_multimap<uintptr_t,Binding> draws;
     Vec3 lastEye = Vec3(ZERO), lastDir = Vec3(ZERO);
@@ -503,7 +514,7 @@ struct SLivePathState
 void CPathTracingStage::Report(CryPathTracing::PreviewPhase phase, uint32 completed, int32 deviceError)
 {
     using namespace CryPathTracing;
-    if (!gEnv->IsEditor()) return;
+    if (!gEnv->IsEditor() && !ptRuntimeStatus) return;
     const uint32 device = (m_mode==5 || m_mode==7 || m_mode==8) ? m_mode : m_device==Device::Compute ? 6 : m_device==Device::CPU ? 2 :
                           m_device==Device::DXR ? 3 : m_device==Device::Vulkan ? 4 : 0;
     if (phase==m_status.phase && device==m_status.device && completed==m_status.completed &&
@@ -1011,7 +1022,7 @@ struct Snapshot
     };
     std::unordered_map<CRenderMesh*, Ground> ground;
     size_t texelBytes = 0, emittanceBytes = 0, characterMapBytes = 0;
-    int diffuseLimit = 128;
+    int diffuseLimit = 128, opticalLimit = 256;
     uint32 skipped = 0, skinned = 0, terrain = 0, textured = 0, projected = 0;
 
     // A flat terrain sector can contain thousands of grid triangles plus
@@ -1068,21 +1079,22 @@ struct Snapshot
         }
     }
 
-    void ReadTexture(Material& m, ITexture* texture)
+    void ReadTexture(Material& m, ITexture* texture, const string& source)
     {
-        ReadPixels(m,texture,texelBytes,(diffuseLimit>128 ? 192u : 64u)*1024*1024,diffuseLimit);
-        // CTexture::PrepareLowResSystemCopy already linearizes sRGB.
+        const size_t budget=(diffuseLimit>128 ? 192u : 64u)*1024*1024;
+        // Named diffuse images include uncompressed DDS files without a mip
+        // chain. The renderer's low-res copy only decodes BC textures.
+        if (!ReadAssetPixels(m,texture,source,texelBytes,budget,diffuseLimit,false,true) &&
+            texture && texture->IsTextureLoaded() && texture->GetTextureSrcFormat()>=eTF_BC1 && texture->GetTextureSrcFormat()<=eTF_BC7)
+            ReadPixels(m,texture,texelBytes,budget,diffuseLimit);
         m.linearColour = m.width != 0;
         if (m.width) ++textured;
     }
 
-    void ReadCharacterPixels(CharacterMap& map, CharacterMapSlot slot, ITexture* texture, const string& source)
+    template<class Map>
+    bool ReadAssetPixels(Map& map,ITexture* texture,const string& source,size_t& used,size_t budget,int limit,bool vectorMap,bool diffuse)
     {
-        constexpr size_t budget=96u*1024*1024;
-        const int limit=max(256,diffuseLimit);
-        if (texture && texture->IsTextureLoaded())
-            ReadPixels(map,texture,characterMapBytes,budget,limit);
-        if (map.width || source.empty() || characterMapBytes>=budget) return;
+        if (source.empty() || used>=budget) return false;
 
         // The renderer's low-resolution system copy is limited to block
         // compressed formats. Optical data can additionally be RG SNORM
@@ -1091,10 +1103,10 @@ struct Snapshot
         const uint32 flags=texture && (texture->GetFlags()&FT_ALPHA)?FIM_ALPHA:0;
         const auto image=gEnv->pRenderer->EF_LoadImage(source.c_str(),flags);
         if (!image || image->mfGet_NumSides()!=1 || image->mfGet_depth()!=1 || !image->mfIs_image(0) ||
-            image->mfGet_ImageSize()<=0) return;
+            image->mfGet_ImageSize()<=0) return false;
         const auto format=image->mfGetFormat();
         int width=image->mfGet_width(),height=image->mfGet_height();
-        if (width<=0 || height<=0 || width>16384 || height>16384) return;
+        if (width<=0 || height<=0 || width>16384 || height>16384) return false;
         const bool compressed=format>=eTF_BC1 && format<=eTF_BC7;
         int channels=0;
         switch (format)
@@ -1102,7 +1114,7 @@ struct Snapshot
         case eTF_R8: case eTF_R8S: case eTF_A8: channels=1; break;
         case eTF_R8G8: case eTF_R8G8S: channels=2; break;
         case eTF_R8G8B8A8: case eTF_R8G8B8A8S: case eTF_B8G8R8A8: channels=4; break;
-        default: if (!compressed) return;
+        default: if (!compressed) return false;
         }
         const size_t size=size_t(image->mfGet_ImageSize());
         size_t offset=0;
@@ -1110,31 +1122,34 @@ struct Snapshot
         for (int mip=1; mip<image->mfGet_numMips() && (width>limit || height>limit); ++mip)
         {
             const size_t bytes=mipBytes();
-            if (bytes>size-offset) return;
+            if (bytes>size-offset) return false;
             offset+=bytes;
             width=max(1,width/2); height=max(1,height/2);
         }
         const size_t bytes=mipBytes();
-        if (!bytes || bytes>size-offset) return;
+        if (!bytes || bytes>size-offset) return false;
         const byte* data=image->mfGet_image(0)+offset;
         int outW=width,outH=height;
         while (outW>limit || outH>limit) { outW=max(1,outW/2); outH=max(1,outH/2); }
         const size_t outBytes=size_t(outW)*outH*4;
-        if (outBytes>budget-characterMapBytes) return;
+        if (outBytes>budget-used) return false;
         std::vector<uint8_t> rgba(outBytes);
-        const bool vectorMap=slot==CharacterMapSlot::Normal || slot==CharacterMapSlot::Flow ||
-            slot==CharacterMapSlot::DetailNormal || slot==CharacterMapSlot::CorneaNormal;
+        std::vector<uint8_t> decoded;
+        bool bgra=format==eTF_B8G8R8A8;
+        bool signedData=format==eTF_R8S || format==eTF_R8G8S || format==eTF_R8G8B8A8S;
         if (compressed)
         {
-            // The normal path already supplies compressed mips. This fallback
-            // covers authored maps which the raster shader did not bind.
-            if (outW!=width || outH!=height ||
-                !gcpRendD3D->DXTDecompress(data,bytes,rgba.data(),width,height,1,format,false,4)) return;
+            // A compressed image may also omit lower mips. Decode the
+            // available mip once and reduce it with the same bounded filter.
+            if (size_t(width)*height>16u*1024*1024)return false;
+            decoded.resize(size_t(width)*height*4);
+            if(!gcpRendD3D->DXTDecompress(data,bytes,decoded.data(),width,height,1,format,false,4))return false;
+            data=decoded.data();channels=4;bgra=false;signedData=false;
         }
+        else if (size_t(width)*height*channels>bytes) return false;
+        if (compressed && outW==width && outH==height)rgba=std::move(decoded);
         else
         {
-            if (size_t(width)*height*channels>bytes) return;
-            const bool signedData=format==eTF_R8S || format==eTF_R8G8S || format==eTF_R8G8B8A8S;
             auto component=[&](byte b) {
                 return signedData ? .5f+.5f*max(-1.f,float(int8(b))/127.f) : float(b)/255.f;
             };
@@ -1150,9 +1165,9 @@ struct Snapshot
                 for (int sx=x0; sx<x1; ++sx)
                 {
                     const byte* pixel=data+(size_t(sy)*width+sx)*channels;
-                    const float r=component(pixel[format==eTF_B8G8R8A8?2:0]);
+                    const float r=component(pixel[bgra?2:0]);
                     const float g=channels>=2?component(pixel[1]):r;
-                    const float b=channels==4?component(pixel[format==eTF_B8G8R8A8?0:2]):r;
+                    const float b=channels==4?component(pixel[bgra?0:2]):r;
                     sum[0]+=r; sum[1]+=g; sum[2]+=b;
                     sum[3]+=channels==4?component(pixel[3]):format==eTF_A8?r:1.f;
                 }
@@ -1167,7 +1182,9 @@ struct Snapshot
                 for (int c=0;c<4;++c) pixel[c]=quantize(sum[c]);
             }
         }
-        if (!vectorMap && (image->mfGet_Flags()&FIM_SRGB_READ))
+        // Legacy uncompressed diffuse DDS files carry colour in sRGB but may
+        // omit the DX10 colour-space metadata. Data maps retain linear bytes.
+        if (!vectorMap && ((image->mfGet_Flags()&FIM_SRGB_READ) || (diffuse && !compressed)))
         {
             for (size_t i=0;i<rgba.size();i+=4)
             {
@@ -1178,7 +1195,18 @@ struct Snapshot
             }
         }
         map.width=outW; map.height=outH; map.rgba=std::move(rgba);
-        characterMapBytes+=outBytes;
+        used+=outBytes;
+        return true;
+    }
+
+    void ReadCharacterPixels(CharacterMap& map, CharacterMapSlot slot, ITexture* texture, const string& source)
+    {
+        constexpr size_t budget=96u*1024*1024;
+        const bool vectorMap=slot==CharacterMapSlot::Normal || slot==CharacterMapSlot::Flow ||
+            slot==CharacterMapSlot::DetailNormal || slot==CharacterMapSlot::CorneaNormal;
+        if(!ReadAssetPixels(map,texture,source,characterMapBytes,budget,opticalLimit,vectorMap,false) &&
+            texture && texture->IsTextureLoaded() && texture->GetTextureSrcFormat()>=eTF_BC1 && texture->GetTextureSrcFormat()<=eTF_BC7)
+            ReadPixels(map,texture,characterMapBytes,budget,opticalLimit);
     }
 
     // Cold copies can read and decompress a full texture. Keep these calls
@@ -1190,7 +1218,7 @@ struct Snapshot
         while (nextImage<images.size())
         {
             const auto& request = images[nextImage++];
-            if (request.map<0) ReadTexture(scene.materials[request.material],request.texture);
+            if (request.map<0) ReadTexture(scene.materials[request.material],request.texture,request.source);
             else ReadCharacterPixels(scene.materials[request.material].characterMaps[request.map],
                                      CharacterMapSlot(request.map),request.texture,request.source);
             if (nextImage<images.size() && std::chrono::steady_clock::now()>=until)
@@ -1244,12 +1272,12 @@ struct Snapshot
             if (const auto* slot = res->GetTexture(EFTT_DIFFUSE))
             {
                 ITexture* texture = slot->m_Sampler.m_pITex;
-                if (texture && texture->IsTextureLoaded())
+                if ((texture && texture->IsTextureLoaded()) || !slot->m_Name.empty())
                 {
                     if (live || diffuseLimit>128)
-                        images.push_back({id.first->second,texture});
+                        images.push_back({id.first->second,texture,-1,slot->m_Name});
                     else
-                        ReadTexture(m,texture);
+                        ReadTexture(m,texture,slot->m_Name);
                 }
             }
             if (m.optics.enabled)
@@ -1787,14 +1815,19 @@ struct Snapshot
         resources.clear();
         ground.clear();
         chunks.clear();
+        // Reserve the texture budgets for all named slots before decoding.
+        // Live scenes must not lose the last materials merely because they
+        // were enumerated after a large wardrobe or environment.
+        const size_t diffuseCount=std::count_if(images.begin(),images.end(),[](const ImageRequest& request){return request.map<0;});
+        const size_t opticalCount=images.size()-diffuseCount;
+        while(diffuseLimit>128 && diffuseCount>192u*1024*1024/(4u*diffuseLimit*diffuseLimit))diffuseLimit/=2;
+        opticalLimit=max(256,diffuseLimit);
+        while(opticalLimit>256 && opticalCount>96u*1024*1024/(4u*opticalLimit*opticalLimit))opticalLimit/=2;
         if (live) return !pending.empty() || !scene.triangles.empty();
         if (!images.empty())
         {
             // Reserve room for every diffuse slot before decoding. Large
             // scenes step down a mip together, preserving the legacy floor.
-            constexpr size_t budget = 192u*1024*1024;
-            while (diffuseLimit>128 && images.size() > budget/(4*diffuseLimit*diffuseLimit))
-                diffuseLimit /= 2;
             while (!ReadImages()) {}
             CryLogAlways("[PathTracing] Software diffuse limit %d px, %u KiB captured",
                          diffuseLimit, unsigned(texelBytes/1024));
@@ -1882,6 +1915,9 @@ struct SLivePathBuild
         {
             const auto start = std::chrono::steady_clock::now();
             const bool ok = live->session->Open(shot->scene,live->geometry,settings,nullptr,output);
+#if defined(CRY_PATH_TRACING_CAPTURE_TEST)
+            if(ok)live->captureSession=RuntimeCapture::Scene(shot->scene,live->geometry);
+#endif
             openMs = Elapsed(start);
             // Release bulk temporary storage before publishing the result.
             std::vector<CryPathTracing::LiveVertex>().swap(live->geometry.bind);
@@ -2290,7 +2326,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         }
         CryLogAlways("[PathTracing] Display %u/%u spp", m_image.samples, samples);
     }
-    if (gEnv->IsEditor())
+    if (gEnv->IsEditor() || ptRuntimeStatus)
     {
         const uint32 count = m_tracer->GetCompletedSamples();
         if (m_image.samples == samples) Report(PreviewPhase::Complete,samples);
@@ -2355,10 +2391,11 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     const uint32 materials=materialRevision.load();
     const auto& m = cam.GetMatrix();
     const uint32 radius = uint32(clamp_tpl(ptNeighborhood,0,128));
+    const int textureLimit=Preset::TextureLimit(ptLiveTextureLimit);
     const bool outside = m_live && !m_live->Covered(cam.GetPosition(),m.GetColumn1());
     const bool coverage = outside && !radius;
     if (m_mode!=ptMode || (m_live && m_live->radius!=radius) || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
-        m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage || m_characterMaterials!=ptCharacterMaterials ||
+        m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage || m_characterMaterials!=ptCharacterMaterials || m_liveTextureLimit!=textureLimit ||
         (ptCharacterMaterials && m_materialRevision!=materials) ||
         (m_live && (m_live->geometry.restirGI!=reuseGI || m_live->geometry.linearFilm!=hdr)))
     {
@@ -2369,6 +2406,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         m_height=height;
         m_refresh=ptRefresh;
         m_characterMaterials=ptCharacterMaterials;
+        m_liveTextureLimit=textureLimit;
         m_materialRevision=materials;
         m_level=level;
         m_samples=spp;
@@ -2470,7 +2508,11 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
                     live->geometry.dynamicLights=bool(live->session);
                 }
 #endif
-                if (!live->session && support.compute) live->session=CreateComputeRealtimePathTracer();
+                if (!live->session && support.compute)
+                {
+                    live->session=CreateComputeRealtimePathTracer();
+                    live->geometry.dynamicLights=bool(live->session);
+                }
                 if (!live->session && support.d3d12Compute)
                 {
                     live->session=CreateD3D12ComputeRealtimePathTracer();
@@ -2496,6 +2538,13 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
 #endif
                 live->geometry.dynamicLights=true;
             }
+#if defined(CRY_PATH_TRACING_CAPTURE_TEST)
+            if(std::getenv("CRY_PT_CAPTURE_ONLY"))
+            {
+                live->session=std::make_unique<RuntimeCapture::CaptureConsumer>();
+                live->geometry.dynamicLights=true;
+            }
+#endif
             live->radius = radius;
             live->origin = cam.GetPosition();
             live->direction = m.GetColumn1();
@@ -2505,6 +2554,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
             cfg.exposure = clamp_tpl(ptExposure,-160,160)*.1f;
             auto shot = std::make_shared<Snapshot>();
             shot->live = live.get();
+            shot->diffuseLimit=textureLimit;
             live->geometry.restirGI = reuseGI;
             live->geometry.linearFilm = hdr;
             live->geometry.rigidInstances = ptMode==5 || ptMode==8;
@@ -2680,11 +2730,18 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
                 CryLogAlways("[PathTracingLive] Denoiser %d unavailable. Using built-in filter.",choice);
         }
         m_live->session->SetEnvironment(ptEnvironment);
+        bool frameHasSun=m_live->geometry.hasSun;
         if (m_live->geometry.dynamicLights)
         {
             const bool sun=GatherLights(view,m_live->origin,m_live->lights,true);
+            frameHasSun=sun;
             if (!m_live->session->SetLights(m_live->lights,sun)) return fail();
         }
+#if defined(CRY_PATH_TRACING_CAPTURE_TEST)
+        RuntimeCapture::Frame(m_live->captureSession,m_live->captureFrame,camera,m_live->geometry.palette,m_live->lights,frameHasSun);
+#else
+        (void)frameHasSun;
+#endif
         if (!m_live->session->SubmitFrame(camera,m_live->geometry.palette,ptDenoise!=0)) return fail();
         m_live->submittedEye = cam.GetPosition();
         m_live->submittedFrameId=view.GetFrameId();

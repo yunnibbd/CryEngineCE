@@ -16,6 +16,11 @@ SHAPES = ['shape/'+c['id'] for c in CHANNELS]
 CHANNEL = dict(zip(SHAPES,CHANNELS))
 EXPRESSION = [k for k,c in CHANNEL.items() if c['region']=='Expression']
 VISEMES = {c['label']:k for k,c in CHANNEL.items() if c['region']=='Speech'}
+# Stable semantic order shared by CryAnimation/RuntimeFacial.h.
+FACE_ACTIONS = {f'au/{key}':label for key,label in (
+    ('01','内眉抬起'),('02','外眉抬起'),('04','压眉'),('06','提颊'),
+    ('43L','左闭眼'),('43R','右闭眼'),('12L','左嘴角提起'),('12R','右嘴角提起'),
+    ('15','嘴角下压'),('18','噘嘴'),('26','下颌张开'))}
 PHYSICS = dict(tissue=.65,recovery=.52,damping=.64,volume=.93,cloth=.85,clothStiffness=.45,
                friction=.33,clearance=.42,hairGain=1.,hairStiffness=.32,hairDrag=.45,
                gravity=1.,windX=0.,windY=0.,collisions=1,separation=1)
@@ -26,6 +31,7 @@ STYLE = ['pants','shoes'] + DYES
 CONTROLS = 'eyeYaw eyePitch lookAt wristR wristL gripL lean turn balance breath'.split()
 EXTRAS = STYLE + CONTROLS
 DEFAULTS = {k:0 for k in SHAPES + EXTRAS}
+DEFAULTS.update(dict.fromkeys(FACE_ACTIONS,0.))
 DEFAULTS.update(dict.fromkeys(DYES,1.))
 DEFAULTS.update(PHYSICS)
 DEFAULTS.update(RIG)

@@ -45,6 +45,34 @@
         float contactReset=-1.f;
         unsigned triangles=0,sample=0;
         EntityId fill=0;
+        string assemblyKey;
+        Parameters::Profile assemblyProfile;
+        unsigned assemblyIdentity=0;
+        struct PreparedFiles
+        {
+            std::vector<uint8> mesh,guides;
+            bool valid=false;
+        };
+        static PreparedFiles PrepareFiles(ICryPak* fs,string key,string guides)
+        {
+            SCOPED_ALLOW_FILE_ACCESS_FROM_THIS_THREAD();
+            PreparedFiles out;
+            auto load=[&](const string& name,const char* extension,std::vector<uint8>& data)
+            {
+                stack_string path;
+                path.Format("objects/studio/imports/%s.%s",name.c_str(),extension);
+                FILE* file=fs->FOpen(path.c_str(),"rb");
+                if(!file)return false;
+                struct Close {ICryPak* fs;FILE* file;~Close(){fs->FClose(file);}} close{fs,file};
+                const size_t bytes=fs->FGetSize(file);
+                if(!bytes || bytes>512u*1024*1024)return false;
+                data.resize(bytes);
+                return fs->FReadRaw(data.data(),1,bytes,file)==bytes;
+            };
+            try {out.valid=load(key,"vsr",out.mesh) && (guides.empty() || load(guides,"v9g",out.guides));}
+            catch (...) {out.valid=false;}
+            return out;
+        }
 #include "NativeImportedRig.inl"
         static SMeshTangents FrameFor(Vec3 n)
         {
@@ -52,20 +80,19 @@
             Vec3 tangent=n.GetOrthogonal().GetNormalizedSafe(Vec3(1,0,0));
             return SMeshTangents(tangent,n.Cross(tangent),n);
         }
-        bool Read(IEntity& e,const Parameters::Live& actor)
+        bool Read(IEntity& e,const Parameters::Live& actor,const PreparedFiles& files)
         {
             auto* fs=gEnv->pCryPak;
             stack_string path;
-            path.Format("objects/studio/imports/%s.vsr",actor.key.c_str());
-            FILE* file=fs->FOpen(path.c_str(),"rb");
-            if(!file)return false;
-            struct Close {ICryPak* fs;FILE* fp;~Close(){fs->FClose(fp);}}close{fs,file};
-            size_t left=fs->FGetSize(file);
-            if(left>512*1024*1024)return false;
+            if(!files.valid)return false;
+            const uint8* cursor=files.mesh.data();
+            size_t left=files.mesh.size();
             auto read=[&](void* to,size_t bytes){
                 if(bytes>left)return false;
+                if(bytes)memcpy(to,cursor,bytes);
+                cursor+=bytes;
                 left-=bytes;
-                return !bytes || fs->FReadRaw(to,1,bytes,file)==bytes;
+                return true;
             };
             auto load=[&](auto& v,unsigned count){
                 size_t bytes=sizeof(v[0])*size_t(count);
@@ -168,19 +195,17 @@
             if(left)return false;
             if(actor.profile.guides[0])
             {
-                path.Format("objects/studio/imports/%.32s.v9g",actor.profile.guides);
-                file=fs->FOpen(path.c_str(),"rb");
-                if(!file)return false;
-                Close guide{fs,file};
-                left=fs->FGetSize(file);
+                cursor=files.guides.data();left=files.guides.size();
                 unsigned header[3];
                 if(!read(header,sizeof(header)) || header[0]!=0x39475356 || header[1]!=rest.size() ||
                    header[2]>16000000 || !load(region,header[1]) || !load(correctives,header[2]) || left)return false;
                 for(auto id:region)if(id>5)return false;
                 for(const auto& d:correctives)
-                    if(!(d.vertex>=0 && d.vertex<h[1] && d.shape>=0 && d.shape<16) ||
+                    if(!(d.vertex>=0 && d.vertex<h[1] && d.shape>=0 && d.shape<Parameters::Profile::CorrectiveCount) ||
                         !d.d.IsValid() || d.d.GetLengthSquared()>.04f)return false;
             }
+            assemblyKey=actor.key;
+            assemblyProfile=actor.profile;
             return true;
         }
 
@@ -268,7 +293,7 @@
             for(auto& d:deltas)shaped[unsigned(d.vertex)]+=d.d*actor.morph[unsigned(d.shape)];
             const float* driver=actor.profile.channels;
             for(const auto& d:correctives)
-                shaped[unsigned(d.vertex)]+=d.d*driver[unsigned(d.shape)];
+                shaped[unsigned(d.vertex)]+=d.d*actor.profile.CorrectiveWeight(unsigned(d.shape));
             // Articulation is corrected before evaluating all skin weights and
             // authored fabric patches, so clothing follows the same skeleton.
             auto bones=actor.bones;
@@ -448,34 +473,38 @@
         }
     };
     std::unordered_map<int,LiveRig> m_live;
-    bool UpdateLive(int i,bool changed)
+    struct PendingRig
+    {
+        string key;
+        Parameters::Profile profile;
+        unsigned identity=0;
+        std::future<LiveRig::PreparedFiles> files;
+        bool Matches(const Parameters::Live& src,unsigned id) const
+        {return identity==id && key==src.key && profile.SameFiles(src.profile);}
+    };
+    std::unordered_map<int,PendingRig> m_pendingRigs;
+    std::unordered_map<int,LONG> m_failedRig;
+    bool m_assemblyPending=false;
+
+    void PollAbandonedRigs()
+    {
+        const auto& data=m_link.data;
+        for(auto it=m_pendingRigs.begin();it!=m_pendingRigs.end();)
+        {
+            const int i=it->first;
+            if((size_t(i)>=data.live.size() || !it->second.Matches(data.live[i],data.identity[i])) &&
+                it->second.files.wait_for(std::chrono::seconds(0))==std::future_status::ready)
+                it=m_pendingRigs.erase(it);
+            else ++it;
+        }
+    }
+
+    void UpdatePortraitFill(int i,IEntity& entity,LiveRig& live)
     {
         auto& src=m_link.data.live[i];
-        auto& a=m_actors[i];
-        auto* es=gEnv->pEntitySystem;
-        if(!a.id)
-        {
-            SEntitySpawnParams params;
-            params.pClass=es->GetClassRegistry()->GetDefaultClass();
-            params.sName="Studio rig";
-            params.vPosition=m_center;
-            auto* entity=es->SpawnEntity(params);
-            if(!entity)return false;
-            a.id=entity->GetId();
-            if(!m_live[i].Read(*entity,src))
-            {
-                CryLogAlways("[Studio] Could not initialize rig %s",src.key.c_str());
-                RemoveActor(i);return false;
-            }
-        }
-        auto* entity=es->GetEntity(a.id);
-        if(!entity)return false;
-        if(!changed)return true;
         const auto& p=m_link.data.actors[i];
-        entity->Hide(p.visible<.5f);
-        entity->SetPosRotScale(m_center+Vec3(p.x,p.y,m_link.data.rigs[i].z),
-            Quat::CreateRotationZ(DEG2RAD(p.angle)),Vec3(p.size));
-        EntityId& fill=m_live[i].fill;
+        auto* es=gEnv->pEntitySystem;
+        EntityId& fill=live.fill;
         const bool enabled=p.visible>.5f && src.profile.channels[24]>.5f;
         if(enabled && !fill)
         {
@@ -495,13 +524,20 @@
         if(fill)if(auto* lamp=es->GetEntity(fill))
         {
             lamp->Hide(!enabled);
-            if(enabled)lamp->SetPos(entity->GetWorldTM().TransformPoint(Vec3(-.44f,-.97f,1.64f)));
+            if(enabled)lamp->SetPos(entity.GetWorldTM().TransformPoint(Vec3(-.44f,-.97f,1.64f)));
         }
-        auto* contacts=m_link.contact(i);
-        auto* joints=m_link.jointContact(i);
+    }
+
+    bool PoseLiveRig(int i,IEntity& entity,LiveRig& live,Link::Result& result,
+                     StudioMesh::ContactTelemetry* contacts,StudioMesh::JointContactTelemetry* joints)
+    {
+        const auto& src=m_link.data.live[i];
+        const auto& p=m_link.data.actors[i];
+        entity.SetPosRotScale(m_center+Vec3(p.x,p.y,m_link.data.rigs[i].z),
+            Quat::CreateRotationZ(DEG2RAD(p.angle)),Vec3(p.size));
         if(p.visible<.5f)
         {
-            m_live[i].surfaceContacts.ResetHistory();
+            live.surfaceContacts.ResetHistory();
             if(contacts)for(int j=0;j<4;++j)contacts[j]={};
             if(joints)*joints={};
             return true;
@@ -510,8 +546,95 @@
         const unsigned driverIndex=quality>>12;
         const Parameters::Live* driver=driverIndex&&driverIndex<=m_link.data.live.size()&&driverIndex!=unsigned(i+1)?&m_link.data.live[driverIndex-1]:nullptr;
         if(driver&&driver->key.empty())driver=nullptr;
-        return m_live[i].Update(*entity,src,m_link.data.extra[i],m_link.data.rigs[i],m_link.result(i),m_center,
+        return live.Update(entity,src,m_link.data.extra[i],m_link.data.rigs[i],result,m_center,
             contacts,joints,StudioMesh::ContactTips(p,m_link.data.rigs[i]),m_link.data.reserved[1],
             m_contactAuditOnly||m_clothAuditOnly,m_jointAuditOnly||m_contactAuditOnly,
             (quality&32) && m_link.data.outputStep<=0.f && !m_fixed,m_contactSnapshot,m_link.data.outputStep,p,quality,driver,m_link.data);
+    }
+
+    bool UpdateLive(int i,bool changed)
+    {
+        const auto& src=m_link.data.live[i];
+        auto& actor=m_actors[i];
+        const auto id=m_link.data.identity[i];
+        auto* es=gEnv->pEntitySystem;
+        const auto found=m_live.find(i);
+        if(found!=m_live.end() && found->second.assemblyIdentity==id && found->second.assemblyKey==src.key &&
+            found->second.assemblyProfile.SameFiles(src.profile))
+        {
+            auto* entity=es->GetEntity(actor.id);
+            if(!entity)return false;
+            if(!changed)return true;
+            if(!PoseLiveRig(i,*entity,found->second,m_link.result(i),m_link.contact(i),m_link.jointContact(i)))return false;
+            entity->Hide(m_link.data.actors[i].visible<.5f);
+            UpdatePortraitFill(i,*entity,found->second);
+            return true;
+        }
+        if(m_failedRig[i]==m_link.seen)return false;
+        auto pending=m_pendingRigs.find(i);
+        if(pending==m_pendingRigs.end())
+        {
+            if(m_pendingRigs.size()<4)
+            {
+                try
+                {
+                    PendingRig request;
+                    request.key=src.key;request.profile=src.profile;request.identity=id;
+                    const string guides(src.profile.guides,src.profile.guides[0]?32:0);
+                    request.files=std::async(std::launch::async,&LiveRig::PrepareFiles,gEnv->pCryPak,src.key,guides);
+                    m_pendingRigs.emplace(i,std::move(request));
+                    CryLogAlways("[Studio] Assembly queued %u %s",id,src.key.c_str());
+                }
+                catch (...) {m_failedRig[i]=m_link.seen;return false;}
+            }
+            m_assemblyPending=true;
+            return true;
+        }
+        if(!pending->second.Matches(src,id) || pending->second.files.wait_for(std::chrono::seconds(0))!=std::future_status::ready)
+        {
+            m_assemblyPending=true;
+            return true;
+        }
+        LiveRig::PreparedFiles files;
+        try {files=pending->second.files.get();} catch (...) {}
+        m_pendingRigs.erase(pending);
+
+        // Build and pose a hidden candidate before releasing the previous
+        // character, including its native attachments and contact bindings.
+        SEntitySpawnParams params;
+        params.pClass=es->GetClassRegistry()->GetDefaultClass();
+        params.sName="Studio rig";
+        params.vPosition=m_center;
+        auto* next=es->SpawnEntity(params);
+        LiveRig candidate;
+        Link::Result result{};
+        StudioMesh::ContactTelemetry contacts[4]{};
+        StudioMesh::JointContactTelemetry joints{};
+        bool ready=false;
+        if(next)
+        {
+            next->Hide(true);
+            ready=candidate.Read(*next,src,files) && PoseLiveRig(i,*next,candidate,result,contacts,&joints);
+        }
+        if(!ready)
+        {
+            if(next){candidate.nativeModifiers.clear();es->RemoveEntity(next->GetId());}
+            m_failedRig[i]=m_link.seen;
+            CryLogAlways("[Studio] Assembly rejected %u %s; previous character retained",id,src.key.c_str());
+            return false;
+        }
+        const auto nextId=next->GetId();
+        RemoveActor(i);
+        actor.id=nextId;actor.index=i;
+        candidate.assemblyIdentity=id;
+        auto& mounted=m_live.emplace(i,std::move(candidate)).first->second;
+        m_link.result(i)=result;
+        if(auto* out=m_link.contact(i))std::copy_n(contacts,4,out);
+        if(auto* out=m_link.jointContact(i))*out=joints;
+        next->Hide(m_link.data.actors[i].visible<.5f);
+        UpdatePortraitFill(i,*next,mounted);
+        m_failedRig.erase(i);
+        if(m_nativeTraceMode)RefreshNativeTrace();
+        CryLogAlways("[Studio] Assembly committed %u %s, native slot %d, parts %u",id,src.key.c_str(),mounted.nativeSlot,unsigned(mounted.pages.size()));
+        return true;
     }

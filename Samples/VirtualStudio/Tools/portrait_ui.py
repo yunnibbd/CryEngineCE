@@ -101,7 +101,7 @@ class PortraitUI:
 
     def expression_panel(self):
         from portrait_rig import mapping
-        from character import VISEMES
+        from character import VISEMES,FACE_ACTIONS
         cfg=self.profile()
         if not cfg:return
         n=self.active
@@ -128,7 +128,13 @@ class PortraitUI:
         label=self.stage_pick(b,'viseme',{k:k+'    '+(desc(v) if v!='-' else '停用') for k,v in bindings.items()})
         dest=pick(b,{'':'自动程序修形','-':'停用',**{v:v for v in info['native']}},bindings[label])
         self.controls(b,n,[(VISEMES[label],label,0.,1.)])
-        self.row(b,[('绑定口型',lambda:self.tune(mapping={**bindings,label:dest()})),('复位表情',lambda:self.change(n,blink=0,smile=0,eyeYaw=0,eyePitch=0,lookAt=0,**dict.fromkeys(VISEMES.values(),0.)))])
+        self.row(b,[('绑定口型',lambda:self.tune(mapping={**bindings,label:dest()})),('复位表情',lambda:self.change(n,blink=0,smile=0,eyeYaw=0,eyePitch=0,lookAt=0,**dict.fromkeys([*VISEMES.values(),*FACE_ACTIONS],0.)))])
+        b=self.section('面部动作单元')
+        action=self.stage_pick(b,'face_action',FACE_ACTIONS)
+        action_bindings=cfg.get('actionMapping',{})
+        source=pick(b,{'':'自动识别或形态修正','-':'停用',**{v:v for v in info['native']}},action_bindings.get(action,''))
+        self.row(b,[('绑定源形态',lambda:self.tune(actionMapping={**action_bindings,action:source()}))])
+        self.controls(b,n,[(key,label,0.,1.) for key,label in FACE_ACTIONS.items()])
 
     def wardrobe_panel(self):
         import json

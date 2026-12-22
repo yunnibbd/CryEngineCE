@@ -50,8 +50,14 @@
         std::shared_ptr<MeshPlayback> motion;
         float surface[6]={1,1,1,.6f,0,0};
         _smart_ptr<IMaterial> instance;
+        int physicalKind=PE_NONE;
+        bool collisionProxy=false;
+        Vec3 physicsScale=Vec3(1.f),linear=Vec3(ZERO),angular=Vec3(ZERO);
+        CryPhysics::SRuntimeGrabConstraint grab;
     };
     std::unordered_map<unsigned,SceneEntity> m_objects;
+
+#include "NativeInteraction.inl"
 
     // Take a local snapshot only when the author opts into grading.
     struct StudioEnvironment
@@ -132,13 +138,21 @@
     {
         auto& a=m_actors[i];
         for(auto& part:a.parts) part=DetailPart();
+        auto entry=m_live.find(int(i));
         if(a.id)
         {
             if(auto e=gEnv->pEntitySystem->GetEntity(a.id))
+            {
                 if(auto ch=e->GetCharacter(0))ch->FinishAnimationComputations();
+                if(entry!=m_live.end())
+                {
+                    if(entry->second.nativeSlot>=0)
+                        if(auto* ch=e->GetCharacter(entry->second.nativeSlot))ch->FinishAnimationComputations();
+                    entry->second.nativeModifiers.clear();
+                }
+            }
             gEnv->pEntitySystem->RemoveEntity(a.id);
         }
-        auto entry=m_live.find(int(i));
         if(entry!=m_live.end() && entry->second.fill)gEnv->pEntitySystem->RemoveEntity(entry->second.fill);
         m_live.erase(int(i));
         a=Actor();
@@ -183,8 +197,9 @@
         auto es=gEnv->pEntitySystem;
         page->liveProps=page->liveLights=page->liveMeshes=page->liveActors=0;
         std::unordered_map<unsigned,SceneEntity> next;
-        for(auto& src:m_link.data.objects)
+        for(size_t objectIndex=0;objectIndex<m_link.data.objects.size();++objectIndex)
         {
+            const auto& src=m_link.data.objects[objectIndex];
             if(src.kind==0)continue;
             auto& node=next[src.id];
             stack_string file;
@@ -249,7 +264,8 @@
             obj->Hide(!(src.flags&1));
             Quat q(src.rot[0],src.rot[1],src.rot[2],src.rot[3]);
             q.NormalizeSafe();
-            obj->SetPosRotScale(center,q,Vec3(src.scale[0],src.scale[1],src.scale[2]));
+            const auto* physics=objectIndex<m_link.data.bodies.size()?&m_link.data.bodies[objectIndex]:nullptr;
+            if(!SyncNativeBody(*obj,node,src,physics,center,q))page->errors|=2048;
             if(src.kind==6)
             {
                 SEntitySlotInfo info;
@@ -272,7 +288,11 @@
                 if(src.kind==5 && obj->GetStatObj(0))++page->liveMeshes;
             }
         }
-        for(const auto& old:m_objects)if(old.second.id)es->RemoveEntity(old.second.id);
+        for(auto& old:m_objects)if(old.second.id)
+        {
+            old.second.grab.Release();
+            es->RemoveEntity(old.second.id);
+        }
         m_objects.swap(next);
         for(auto& p:m_link.data.actors)if(p.visible>.5f)++page->liveActors;
         for(auto& l:m_link.data.lights)if(l.enabled>.5f)++page->liveLights;

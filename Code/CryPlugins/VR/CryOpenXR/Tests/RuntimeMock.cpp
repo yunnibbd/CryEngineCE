@@ -47,6 +47,14 @@ XrSession session=nullptr;
 bool requirements=false;
 std::map<std::string,XrPath> paths;
 
+bool interactive() {return GetEnvironmentVariableA("CRY_OPENXR_TEST_INTERACTION",nullptr,0)>0;}
+bool grip(XrPath hand)
+{
+    if(!session || !interactive())return false;
+    const unsigned phase=session->frames%96;
+    return hand==paths["/user/hand/left"]?phase>=16&&phase<45:phase>=32&&phase<61;
+}
+
 void log(const char* format,...)
 {
     char path[4096];
@@ -247,7 +255,13 @@ XrResult XRAPI_CALL CreateActionSpace(XrSession,const XrActionSpaceCreateInfo* i
 {*space=new XrSpace_T{XR_REFERENCE_SPACE_TYPE_LOCAL,info->poseInActionSpace,info->subactionPath};return XR_SUCCESS;}
 XrResult XRAPI_CALL SyncActions(XrSession,const XrActionsSyncInfo*) {return XR_SUCCESS;}
 XrResult XRAPI_CALL GetActionStateBoolean(XrSession,const XrActionStateGetInfo*,XrActionStateBoolean* state) {state->isActive=XR_TRUE;state->currentState=XR_FALSE;return XR_SUCCESS;}
-XrResult XRAPI_CALL GetActionStateFloat(XrSession,const XrActionStateGetInfo*,XrActionStateFloat* state) {state->isActive=XR_TRUE;state->currentState=.25f;return XR_SUCCESS;}
+XrResult XRAPI_CALL GetActionStateFloat(XrSession,const XrActionStateGetInfo* info,XrActionStateFloat* state)
+{
+    state->isActive=XR_TRUE;state->currentState=.25f;
+    if(interactive() && info->action->name=="grip")state->currentState=grip(info->subactionPath)?.9f:0.f;
+    if(interactive() && info->action->name=="trigger")state->currentState=session&&session->frames%96>=70&&session->frames%96<74?.9f:0.f;
+    return XR_SUCCESS;
+}
 XrResult XRAPI_CALL GetActionStateVector2f(XrSession,const XrActionStateGetInfo*,XrActionStateVector2f* state) {state->isActive=XR_TRUE;state->currentState={.2f,-.1f};return XR_SUCCESS;}
 XrResult XRAPI_CALL GetActionStatePose(XrSession,const XrActionStateGetInfo*,XrActionStatePose* state) {state->isActive=XR_TRUE;return XR_SUCCESS;}
 XrResult XRAPI_CALL ApplyHapticFeedback(XrSession,const XrHapticActionInfo*,const XrHapticBaseHeader*) {log("haptic");return XR_SUCCESS;}
@@ -261,6 +275,17 @@ XrResult XRAPI_CALL LocateHandJointsEXT(XrHandTrackerEXT tracker,const XrHandJoi
     {
         auto& joint=result->jointLocations[i];joint.locationFlags=XR_SPACE_LOCATION_ORIENTATION_VALID_BIT|XR_SPACE_LOCATION_POSITION_VALID_BIT;
         joint.pose=pose(tracker->hand==XR_HAND_LEFT_EXT?-.28f:.28f,1.25f,-.4f-float(i)*.002f);joint.radius=.01f;
+        if(interactive() && i>=2)
+        {
+            const bool left=tracker->hand==XR_HAND_LEFT_EXT;
+            const float center=left?-.28f:.28f;
+            const unsigned finger=i<=5?0:1+(i-6)/5;
+            const unsigned segment=i<=5?i-2:(i-6)%5;
+            const bool closed=grip(paths[left?"/user/hand/left":"/user/hand/right"]);
+            joint.pose=pose(center+(float(finger)-2.f)*.024f,1.25f-(closed?.014f:.001f)*float(segment),-.4f-.014f*float(segment));
+            if(closed&&(i==5||i==10))joint.pose=pose(center+(i==5?-.005f:.005f),1.20f,-.45f);
+            if(!closed&&i==5)joint.pose.position.x=center-.065f;
+        }
     }
     if(session&&session->frames==0)log("hand joints located %u",result->jointCount);
     return XR_SUCCESS;

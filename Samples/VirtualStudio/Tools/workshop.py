@@ -82,10 +82,32 @@ class Workshop:
         self.stage_tick()
         sim=self.interaction
         dt=now-self.last
-        if sim.play:
+        native=bool(self.s['view'].get('nativePhysics') or self.s['view'].get('spatialVR'))
+        self.s.runtime_running=sim.play
+        self.s.runtime_grips=dict(sim.follow)
+        self.s.runtime_actor=self.active
+        signature=(native,sim.play,self.s['view'].get('spatialVR'),self.active,tuple(sim.follow.items()))
+        refresh=signature!=getattr(self,'native_interaction_signature',None)
+        self.native_interaction_signature=signature
+        if native:
+            feedback=self.runtime.native_feedback()
+            status=self.runtime.status()
+            ready=status['ack']==self.runtime.counter
+            changed=refresh or (ready and not self.runtime.native_enabled)
+            if feedback and ready and feedback['serial']==status['ack']:
+                changed=self.runtime.sync_native_bodies(self.doc,feedback) or changed
+                stamp=feedback['stamp']
+                if stamp!=getattr(self,'native_interaction_stamp',None):
+                    self.native_interaction_stamp=stamp
+                    sim.steps+=1 if sim.play else 0
+                    import zlib
+                    labels={zlib.crc32((k if n['kind']=='person' else 'g'+k).encode('ascii')):k for k,n in self.doc.nodes.items()}
+                    sim.contacts={frozenset((labels[a],labels[b])) for a,b in feedback['contacts'] if a in labels and b in labels}
+                    changed|=bool(sim.play or self.s['view'].get('spatialVR'))
+        elif sim.play:
             people_now={n:self.runtime.joints(n) for n in people(self.s) if n in self.runtime.actors}
             changed=sim.advance(self.doc,dt,people_now)
-        else:changed=False
+        else:changed=refresh and self.runtime.native_enabled
         changed=self.brush.advance(self,dt) or changed
         if self.logic_enabled and self.logic:
             changed=self.logic.step(dt,self.t,sim.contacts) or changed
@@ -325,12 +347,18 @@ class Workshop:
         def toggle():
             if not sim.play:self.doc.checkpoint()
             sim.play=not sim.play
-            self.refresh()
+            self.s.runtime_running=sim.play
+            self.send(True)
         def stop():
             self.interaction=Interaction()
-            self.refresh()
+            self.s.runtime_running=False
+            self.s.runtime_grips={}
+            self.runtime.reset+=1
+            self.send(True)
         row(b,[('暂停' if sim.play else '运行',toggle,sim.play),('清除速度',stop),
                ('添加球体',lambda:self.new_node('ball')),('添加方块',lambda:self.new_node('block'))])
+        row(b,[('CryPhysics 原生',lambda:self.change('view',nativePhysics=1-self.s['view']['nativePhysics']),bool(self.s['view']['nativePhysics'])),
+               ('OpenXR 双手交互',lambda:self.change('view',spatialVR=1-self.s['view']['spatialVR']),bool(self.s['view']['spatialVR']))])
         self.info(b,'拖动道具后松手即可释放，Shift 可改变深度。选旋转后横拖可改变朝向。录制整场可保存物理轨迹。')
         self.live_edit=tk.Label(b,bg='#20262d',fg='#68dbc1')
         self.live_edit.pack()
@@ -344,7 +372,7 @@ class Workshop:
                ('接触碰撞',lambda:self.change(n,collision=1-p['collision']),bool(p['collision']))])
         self.controls(b,n,[('mass','质量',.02,10),('friction','地面摩擦',0,1),('bounce','弹性',0,1),
             ('stiffness','位置刚度',0,800),('drag','位置阻尼',0,80),('spin','旋转刚度',0,600),('angularDrag','旋转阻尼',0,80)])
-        self.info(b,'碰撞代理使用球体或定向包围盒。道具形状、材质及刚度会影响接触结果。')
+        self.info(b,'CryPhysics 模式优先使用资源碰撞网格，缺失时生成球体或包围盒。原生弹性由物理表面材质提供。')
 
     def arrangement(self):
         row=self.row

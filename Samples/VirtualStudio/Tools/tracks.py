@@ -3,9 +3,9 @@ import bisect
 from blend import Layers,easing,is_locked
 from world import people,remap_ref
 import math
-from character import EXPRESSION, SHAPES, STYLE, CHOICES, PHYSICS, VISEMES
+from character import EXPRESSION, SHAPES, STYLE, CHOICES, PHYSICS, VISEMES, FACE_ACTIONS
 
-DISCRETE = set('castShadow vignette grading reflections shadows fogEnable bodyIK dynamic collision compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove'.split()) | set(CHOICES)
+DISCRETE = set('castShadow vignette grading reflections shadows fogEnable bodyIK dynamic collision compute layered hairLod interaction solid triangles strands adaptive collisions separation visible leftPin footPin leftFootPin enabled chairVisible carVisible cove nativePhysics spatialVR traceTextures'.split()) | set(CHOICES)
 ANGLES = {'yaw','angle','chairYaw','carYaw'}
 EASING = {'smooth':'缓入缓出','linear':'线性','hold':'保持','in':'加速','out':'减速'}
 TRACKS = {'all':'整场','body':'姿态','face':'表情','look':'外观','placement':'位置',
@@ -23,7 +23,7 @@ def track_for(group, field):
     if field.startswith(('mat/','morph/')):return group+'.look'
     if field in PHYSICS:return group+'.physics'
     if field in VISEMES.values():return group+'.speech'
-    if field in ('smile','blink','lookAt','eyeYaw','eyePitch') or field in EXPRESSION:return group+'.face'
+    if field in ('smile','blink','lookAt','eyeYaw','eyePitch') or field in EXPRESSION or field in FACE_ACTIONS:return group+'.face'
     if field in SHAPES or field in STYLE or field in ('jumper','width','face','build','hair','skin','tintR','tintG','tintB'):
         return group+'.look'
     return group+'.body'

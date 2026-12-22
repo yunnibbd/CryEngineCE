@@ -14,6 +14,7 @@ ENV=dict(grading=0,sunPower=1.,skyPower=1.,fogEnable=0,fogR=.6,fogG=.7,fogB=.8,c
          saturation=1.,brightness=1.,vignette=0.,reflections=1,shadows=1,sunR=1.,sunG=.94,sunB=.83,
          bloom=.1,exposure=0.)
 SURFACE=dict(baseR=1.,baseG=1.,baseB=1.,rough=.6,metal=0.,glow=0.)
+NATIVE_VIEW=dict(nativePhysics=0,spatialVR=0,traceTextures=128)
 OBJECT=dict(phase=0.,x=0.,y=0.,z=0.,angle=0.,pitch=0.,roll=0.,scale=1.,sx=1.,sy=1.,sz=1.,
             visible=1,red=1.,green=.94,blue=.86,level=2.,radius=4.,collision=0,
             dynamic=0,mass=1.,bounce=.26,friction=.4,stiffness=185.,drag=20.,spin=60.,angularDrag=12.)
@@ -29,6 +30,9 @@ class Scene(dict):
     baked=None
     handles=()
     local=False
+    runtime_running=False
+    runtime_grips=None
+    runtime_actor=None
 
 
 def blank():
@@ -189,7 +193,7 @@ def resolve(s):
         for tip,point in (getattr(s,"baked",None) or {}).get(who,{}).items():pin(out[who],TIP.index(tip),point,True)
         if out[who].get('bodyIK'):
             from body_ik import reach
-            reach(out[who],w['bindings'].get(who,{}),out,w['locks'].get(who,[]))
+            reach(out[who],w['bindings'].get(who,{}),out,w['locks'].get(who,[]),nodes[who].get('skeleton'))
     return out
 
 

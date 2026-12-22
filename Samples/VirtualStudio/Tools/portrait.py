@@ -388,6 +388,10 @@ def validate(node):
         if t and not re.fullmatch('[a-f0-9]{32}',t):raise ValueError('无效人物效果编号')
     if pr['enabled']!=bool(pr['surface']):raise ValueError('材质状态不一致')
     if not all(isinstance(v,bool) for v in pr['switch'].values()):raise ValueError('无效效果开关')
+    from character import FACE_ACTIONS
+    actions=pr.get('actionMapping',{})
+    if not isinstance(actions,dict) or not all(k in FACE_ACTIONS and isinstance(v,str) and len(v)<=512 for k,v in actions.items()):
+        raise ValueError('无效的面部动作映射')
 
 
 def dependencies(node):

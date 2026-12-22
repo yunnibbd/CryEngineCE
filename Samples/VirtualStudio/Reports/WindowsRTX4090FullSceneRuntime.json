@@ -1,0 +1,765 @@
+{
+  "branch": "codex/character-runtime",
+  "previous_optics_commit": "fffd534fa6a9f8ed36c129bb19ba642e2cf8060d",
+  "current_changes": "local working tree",
+  "artifact_directory": "D:\\codes\\cpp\\VirtualStudio-Local\\Reports\\FullSceneRuntime-20261222",
+  "hardware": {
+    "adapter": "NVIDIA GeForce RTX 4090",
+    "backend": "native Linux Vulkan ray query",
+    "capture": "Windows CryRenderer, three live native imported characters, 48 distinct poses",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "dynamic_resolution": false,
+    "bounces": 4,
+    "exposure_ev": 0,
+    "denoiser": "built-in (NRD not available in this replay build)",
+    "dynamic_triangles": 610439,
+    "static_triangles": 2308,
+    "materials": 66,
+    "lights": 8,
+    "method": "Measured complete native scene replay with dynamic deformation and light updates. 48 warm-up, 96 measured and 48 video frames per fixed/moving camera phase; 64 repeated pose frames for settled image. Playback results include pose upload and image readback but exclude the Windows GameLauncher simulation and window compositor. Cloth collision solver disabled for rendering-only capture; native adaptive deformation exercised separately on Windows.",
+    "measurements": [
+      {
+        "spp": 1,
+        "open_ms": 2827.81,
+        "phases": {
+          "fixed": {
+            "frames": 96,
+            "fps": 112.773,
+            "gpu_median_ms": 6.591,
+            "wall_p99_ms": 9.201,
+            "history_frames": [
+              0
+            ],
+            "scene_builds": 1
+          },
+          "pan": {
+            "frames": 96,
+            "fps": 111.868,
+            "gpu_median_ms": 6.589,
+            "wall_p99_ms": 9.434,
+            "history_frames": [
+              0
+            ],
+            "scene_builds": 1
+          }
+        },
+        "all_screenshots_visible": true,
+        "video": {
+          "width": 1920,
+          "height": 1080,
+          "r_frame_rate": "24/1",
+          "duration": "4.000000",
+          "nb_frames": "96",
+          "black_segments": 0,
+          "artifact": "RTX4090-1spp-motion.mp4"
+        }
+      },
+      {
+        "spp": 2,
+        "open_ms": 3017.01,
+        "phases": {
+          "fixed": {
+            "frames": 96,
+            "fps": 73.3202,
+            "gpu_median_ms": 11.342,
+            "wall_p99_ms": 14.042,
+            "history_frames": [
+              0
+            ],
+            "scene_builds": 1
+          },
+          "pan": {
+            "frames": 96,
+            "fps": 73.1912,
+            "gpu_median_ms": 11.34,
+            "wall_p99_ms": 14.173,
+            "history_frames": [
+              0
+            ],
+            "scene_builds": 1
+          }
+        },
+        "all_screenshots_visible": true,
+        "video": {
+          "width": 1920,
+          "height": 1080,
+          "r_frame_rate": "24/1",
+          "duration": "4.000000",
+          "nb_frames": "96",
+          "black_segments": 0,
+          "artifact": "RTX4090-2spp-motion.mp4"
+        }
+      },
+      {
+        "spp": 4,
+        "open_ms": 2978.77,
+        "phases": {
+          "fixed": {
+            "frames": 96,
+            "fps": 43.4667,
+            "gpu_median_ms": 20.658,
+            "wall_p99_ms": 23.428,
+            "history_frames": [
+              0
+            ],
+            "scene_builds": 1
+          },
+          "pan": {
+            "frames": 96,
+            "fps": 43.9558,
+            "gpu_median_ms": 20.676,
+            "wall_p99_ms": 23.386,
+            "history_frames": [
+              0
+            ],
+            "scene_builds": 1
+          }
+        },
+        "all_screenshots_visible": true,
+        "video": {
+          "width": 1920,
+          "height": 1080,
+          "r_frame_rate": "24/1",
+          "duration": "4.000000",
+          "nb_frames": "96",
+          "black_segments": 0,
+          "artifact": "RTX4090-4spp-motion.mp4"
+        }
+      }
+    ],
+    "vulkan_regressions": [
+      "optical transport",
+      "skin diffusion and transmission",
+      "scene lights, reprojection, light resets and indirect GI"
+    ],
+    "capture_log": "vs-desk-de55b847.log",
+    "pose_hashes": [
+      "c51cbadf236635558a0901142a0ff931866643957135cc546feb32012a61383d",
+      "3f590c11256553b8694c51a5e38d272c8bfba73efac70bbbde8b5259a325df34",
+      "034bbc2c70057084d8f66381b8931b20cf00120842d21729f64f6c15b5f3b282",
+      "b58be0a8a5275a4cab736a111854070557dcf672e3e3d07565a9d25f6f7b6592",
+      "0cf2e97e7ed466c4a95fa7545c472c8c70310d3bdac051c1312e5efb4701ed4d",
+      "cfea114235962238f1fe2d1f515a97e64b64ebff33e0fb97dc34768efc426597",
+      "1c5c0c1a86ffde6a5f797cbf5e97761ae20c18cc46995bcec26b0f8ebfc1e73e",
+      "ad8020db6afca76d53f69583054f5bfbbace579058480e54a15682402ec5ff87",
+      "8cd4cd7aabfb85cf309b04786ba1407ba9cc701098bc77cf3a0e936b52bfdb80",
+      "ba34f643f65e3e12b127287142c16d0042378fe28902cd1a08d89acaa851a99f",
+      "6a8c0fb1b6d2faf9732c1a328d60d5e9c7d183fad0ca0e9b0925ee3f3e8884ba",
+      "df78859845958a0684f7edd34ac811147aa74f504baaf0cffb0f609fa2afbcac",
+      "30b7c60d4d35ca53efcc68028ffab951d909f49746d5dbc9821d8c3b41057c6a",
+      "3a5952bf89459ddf64b6d384484e948466e312dd39f03b716e512dd6f433112e",
+      "5d7705942d3614e86bb412f60e9104755b95e9a9329063d2fbbc26fb09c7fdd2",
+      "d1ee9c1940b5cdc70de6e7db09b85eaa96c1baf6976da0d86316a3f0e3ca5cc7",
+      "742ea01f18b0f05b4129932286be1699bdf845225e2de16de0b0b7c07bdb6a30",
+      "8ac6037527ce195eea66b7209c2eb67c61e55558e1d382b1902d741802060b6a",
+      "70bdeead73a6d83d0a22a6767effb47fd18b631784ecd585c5d8f26bac13a987",
+      "10ae77931c7910d717fb357ac0be97d23c85452edee52ee3536ca4bfab527350",
+      "c23751902e71dec0086b9303ed5d4eb6ab5be8cee58fc58d5e3363279682a221",
+      "2d7f504206450b9054a2d7e697f0610ff13c29416d40a4996561df4d6af7d777",
+      "db869d251f03359af4ff03746514dddfac1f247b32d8f477431224b2c3528f6a",
+      "e0a4192b5825cf0df9adde16b1a1c2692ead965ffe299b32805d449f4ef4d244",
+      "2e143b2aa7a86352c13784dae44c4de93e1d25c07e6b456bc4c3278fe3447308",
+      "422c923b3fe5c02cdf4f9ab17d0292192e8907fca6dad4492eaa2ee9ff626137",
+      "a92b7e4a90eb3dc712d23634174ba2f3f0b7efbce016a16540bd9a6a8446c704",
+      "d1c69945f47c09cd4fb3f9893dca0ccc46f4ea9e34bdef515529ef96fa013199",
+      "6fad1e8cf7fe4b80d724752a21da12d9bee6fd6478ce05c0d86c15882dd33e9b",
+      "61e4a5551a469853b6ab89c5cebb8a605629939cdf864ad8e86c479b2a70accb",
+      "9efb06e01ab131e49ae81b2b05f835fdcec747640709d88e06d685c6c7c423d1",
+      "b659fc5f1d911723582b889524481f213ffec7769520a825ffe79353180ea338",
+      "86bdf0f52969473c7292fce67e7c6c4ceebc92a58d1545b708a26dd9509c68d0",
+      "90fb7a3893cfcd891efa7fd94953b4335130765c847d0f7ea85c577835decfdc",
+      "2a233bd5294cfdb26fb4f0eb10f80a9ac5bd28f9352d63821a92ab80d2e71a65",
+      "245e9f46a424989d23098ded48de2178c294bc3d0c2772e0e1c1fd3991d5859b",
+      "3d383f14158a9176f52ad8979bc3f04789b340cf103a386cbda35887d5cbe764",
+      "b197bebd56d2a9b8e5aa4180d1dd144e21956e653a705fef114d249c3fb7870d",
+      "8931bb0c707b4c769d4f33b62eafb5d8b33767fba7994f8909d942c16bd7b51a",
+      "056144ad3ae7dcd687ed31d594b9427d62b9fd157bfcfebb7bfbf2c9040d27e5",
+      "2acb3e07bf58a3d9e9ba4d0c9b38eb24474fa6d4ae387989c9f72bb8c99228a4",
+      "312f027a0805a66225d144f23fea0fe3f47e8d9e6af04075aa843a22e4d2893b",
+      "d64768a9ddc18abdface97564fa196ccebc6dd6d5d2916fe88c7e1337505b7af",
+      "e567e06de6b9ec22e33ca4bac0556c499be42f132806871df809b00e5f71c39f",
+      "c132ecc15952d48a597957d45e78dcec62bdba6a77b27c86dbd778d29ffe506c",
+      "056f9446633f3aa60a7ea4c58ccc006595c21e116e1d7a3426ccdd5e88cf2214",
+      "e05c02761efc9d8784e08a2978d64369d6adbc813ba514ec6759c7c63b0ac3ae",
+      "193f4018f5f9524f91f5dbc1a35b8997b16df651f4d0d13c525c69bd9dde5ffa"
+    ]
+  },
+  "windows": {
+    "native_live": {
+      "log": "vs-desk-5957aae5.log",
+      "objects": {
+        "people": 3,
+        "props": 2,
+        "lights": 5,
+        "meshes": 0
+      },
+      "native_first_seconds": 4.54700000025332,
+      "median_motion_fps": 12.48893690109253,
+      "native_hand_target_error_mm": [
+        0.0027349676825171483,
+        0.0027391545214794804
+      ],
+      "assembly_seconds": 0.375,
+      "wardrobe_swap": {
+        "old_parts": 6,
+        "new_parts": 8,
+        "new_kinds": [
+          "garment",
+          "hair"
+        ],
+        "seconds": 1.375,
+        "native": {
+          "version": 2,
+          "requested": 1,
+          "completed": 1,
+          "surface_seq": 0,
+          "mesh_request": 0,
+          "body_samples": 0,
+          "refinements": 0,
+          "missed": 0,
+          "joint_delta_mm": 0.0,
+          "joint_delta_deg": 0.0
+        }
+      },
+      "assembly_rejection": {
+        "error": 256,
+        "retained_joint_delta_mm": 0.0,
+        "recovered": true
+      },
+      "wardrobe_during_trace": {
+        "seconds": 4.608999999705702,
+        "status": {
+          "ack": 60,
+          "frames": 784,
+          "error": 0,
+          "shot": 4,
+          "fps": 35.695228576660156,
+          "motion": [
+            1.0,
+            1.0
+          ],
+          "trace_device": 6,
+          "hands": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ],
+          "feet": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "native": {
+          "version": 2,
+          "requested": 1,
+          "completed": 1,
+          "surface_seq": 0,
+          "mesh_request": 0,
+          "body_samples": 0,
+          "refinements": 0,
+          "missed": 0,
+          "joint_delta_mm": 0.0,
+          "joint_delta_deg": 0.0
+        },
+        "restored": true
+      },
+      "commits": 12,
+      "capture_summaries": [
+        "<21:36:58> [PathTracing] Snapshot 612747 triangles, 66 materials, 66 textured, 3 terrain chunks, 3 projected, 0 skinned, 0 skipped, 8 lights, 0 duplicates",
+        "<21:36:58> [PathTracingLive] Open Radeon RX550/550 Series, 256x144, 1 spp, 3 bounces, 0.00 EV, 2308 static triangles, 610439 dynamic triangles, 82 poses",
+        "<21:37:13> [PathTracing] Snapshot 612747 triangles, 66 materials, 66 textured, 3 terrain chunks, 3 projected, 0 skinned, 0 skipped, 8 lights, 0 duplicates",
+        "<21:37:13> [PathTracingLive] Open Radeon RX550/550 Series, 256x144, 1 spp, 3 bounces, 0.00 EV, 2308 static triangles, 610439 dynamic triangles, 82 poses",
+        "<21:37:20> [PathTracing] Snapshot 612747 triangles, 66 materials, 66 textured, 3 terrain chunks, 3 projected, 0 skinned, 0 skipped, 8 lights, 0 duplicates",
+        "<21:37:20> [PathTracingLive] Open Radeon RX550/550 Series, 256x144, 1 spp, 3 bounces, 0.00 EV, 2308 static triangles, 610439 dynamic triangles, 82 poses"
+      ],
+      "exit": 0,
+      "assertions": [],
+      "resolution": [
+        256,
+        144
+      ],
+      "spp": 1,
+      "adapter": "Radeon RX550/550 Series",
+      "pose_frames": 12,
+      "previous_repeat": {
+        "log": "vs-desk-9a7cee58.log",
+        "native_first_seconds": 12.030999999959022,
+        "median_motion_fps": 9.484780311584473,
+        "wardrobe_swap": {
+          "old_parts": 6,
+          "new_parts": 8,
+          "new_kinds": [
+            "garment",
+            "hair"
+          ],
+          "seconds": 1.4369999999180436,
+          "native": {
+            "version": 2,
+            "requested": 1,
+            "completed": 1,
+            "surface_seq": 0,
+            "mesh_request": 0,
+            "body_samples": 0,
+            "refinements": 0,
+            "missed": 0,
+            "joint_delta_mm": 0.0,
+            "joint_delta_deg": 0.0
+          }
+        },
+        "exit": 0,
+        "assertions": []
+      },
+      "first_resource_preparation_seconds": 20.04700000025332
+    },
+    "physics": {
+      "drop": {
+        "first_z": 1.442695140838623,
+        "last_z": 0.7085237503051758
+      },
+      "grab": {
+        "first_z": 0.7306618690490723,
+        "last_z": 1.4595022201538086
+      },
+      "release": {
+        "first_z": 1.455019474029541,
+        "last_z": 0.7085251808166504
+      }
+    },
+    "seating_and_duet": {
+      "log": "vs-desk-a6d881bf.log",
+      "level": "example",
+      "cast": [
+        "Joy",
+        "A01",
+        "Studio"
+      ],
+      "seat_hip_error_mm": 0.012210845351406922,
+      "seat_foot_error_mm": [
+        0.005245208740234375,
+        0.005245208740234375
+      ],
+      "paired_hand_error_mm": [
+        0.00873965375985097,
+        0.008488901460651772,
+        0.0074626096894278935
+      ],
+      "passed": true,
+      "exit": 0,
+      "assertions": [],
+      "adaptive_pose_samples": [
+        {
+          "sample": 0,
+          "fps": 41.05031967163086,
+          "meshes": {
+            "Joy": {
+              "vertices": 64260.0,
+              "contacts": 1765.0,
+              "finite": 1.0,
+              "written": 17.0
+            },
+            "A01": {
+              "vertices": 166905.0,
+              "contacts": 2623.0,
+              "finite": 1.0,
+              "written": 31.0
+            },
+            "Studio": {
+              "vertices": 114283.0,
+              "contacts": 678.0,
+              "finite": 1.0,
+              "written": 22.0
+            }
+          }
+        },
+        {
+          "sample": 1,
+          "fps": 36.16975021362305,
+          "meshes": {
+            "Joy": {
+              "vertices": 64260.0,
+              "contacts": 1771.0,
+              "finite": 1.0,
+              "written": 17.0
+            },
+            "A01": {
+              "vertices": 166905.0,
+              "contacts": 2569.0,
+              "finite": 1.0,
+              "written": 31.0
+            },
+            "Studio": {
+              "vertices": 114283.0,
+              "contacts": 912.0,
+              "finite": 1.0,
+              "written": 22.0
+            }
+          }
+        },
+        {
+          "sample": 2,
+          "fps": 30.280866622924805,
+          "meshes": {
+            "Joy": {
+              "vertices": 64260.0,
+              "contacts": 1756.0,
+              "finite": 1.0,
+              "written": 17.0
+            },
+            "A01": {
+              "vertices": 166905.0,
+              "contacts": 2553.0,
+              "finite": 1.0,
+              "written": 31.0
+            },
+            "Studio": {
+              "vertices": 114283.0,
+              "contacts": 932.0,
+              "finite": 1.0,
+              "written": 22.0
+            }
+          }
+        }
+      ]
+    },
+    "native_still": {
+      "log": "vs-desk-84a6f31d.log",
+      "level": "example",
+      "seconds": 3.609999999869615,
+      "samples": [
+        4.0,
+        4.0
+      ],
+      "device": 6,
+      "resolution": [
+        256,
+        144
+      ],
+      "exit": 0,
+      "assertions": []
+    },
+    "openxr_mock": {
+      "log": "vs-desk-59ce903a.log",
+      "handTracking": [
+        true,
+        true
+      ],
+      "grabbed": [
+        [
+          2509499165
+        ],
+        [
+          2147085231
+        ]
+      ],
+      "released": [
+        true,
+        true
+      ],
+      "exit": 0,
+      "haptics": 14,
+      "stereoBalanced": true,
+      "assertions": [],
+      "selectedActors": [
+        4,
+        6,
+        5
+      ],
+      "feedback_samples": 55,
+      "real_headset_tested": false
+    },
+    "facial_channels": {
+      "Joy": {
+        "semantic_actions": 11,
+        "source_morph_or_bone_actions": 0,
+        "all_actions_have_guide": true,
+        "timeline_and_clips": true
+      },
+      "A01": {
+        "semantic_actions": 11,
+        "source_morph_or_bone_actions": 0,
+        "all_actions_have_guide": true,
+        "timeline_and_clips": true
+      },
+      "Studio": {
+        "semantic_actions": 11,
+        "source_morph_or_bone_actions": 3,
+        "all_actions_have_guide": true,
+        "timeline_and_clips": true
+      }
+    },
+    "gamesdk_raster": [
+      {
+        "backend": "DX11",
+        "exit": 0,
+        "combat": {
+          "combat-start": [
+            60,
+            60
+          ],
+          "combat-end": [
+            60,
+            60
+          ]
+        },
+        "assertions": [],
+        "passed": true
+      },
+      {
+        "backend": "DX12",
+        "exit": 0,
+        "combat": {
+          "combat-start": [
+            60,
+            60
+          ],
+          "combat-end": [
+            60,
+            60
+          ]
+        },
+        "assertions": [],
+        "passed": true
+      },
+      {
+        "backend": "VK",
+        "exit": 0,
+        "combat": {
+          "combat-start": [
+            60,
+            60
+          ],
+          "combat-end": [
+            60,
+            60
+          ]
+        },
+        "assertions": [],
+        "passed": true
+      }
+    ],
+    "gamesdk_raster_run": "gamesdk-regression-final",
+    "primary_binary_hashes": [
+      {
+        "file": "CryRenderD3D11.dll",
+        "sha256": "532342944c5514143d4be289cc34675ac1283bbc8100522e11c4071e8086ba6e",
+        "unchanged": true
+      },
+      {
+        "file": "CryRenderD3D12.dll",
+        "sha256": "934607b03feec4016cebea5594547c8cb2f059ce52799682544b9b3133e90137",
+        "unchanged": true
+      },
+      {
+        "file": "CryRenderVulkan.dll",
+        "sha256": "9a8cc76ff09c14d39cce4f32c21d82fbb6684692eea863a66de5c8e9471e54ce",
+        "unchanged": true
+      },
+      {
+        "file": "CryAnimation.dll",
+        "sha256": "cc458f16c95effac03d23b27790ce3d905abd22f59830bf5cfd0514fe52e9396",
+        "unchanged": true
+      },
+      {
+        "file": "GameLauncher.exe",
+        "sha256": "87d2ce464ad3642515d5fe2468628cef90ec0ae8c085bcebe34e7bb814216098",
+        "unchanged": true
+      },
+      {
+        "file": "CryGameSDK.dll",
+        "sha256": "3d7300d44f4c200597ceecccfa1e86d1cbead79ce3a14322a8af198e2db60e66",
+        "unchanged": true
+      }
+    ]
+  },
+  "media": [
+    {
+      "file": "RTX4090-1spp-fixed-pose12.png",
+      "bytes": 3212665,
+      "sha256": "bb39d2f65778a026826fc297ff9ec61b8a65d3994fc79b13a38c744e557f24af"
+    },
+    {
+      "file": "RTX4090-1spp-fixed-pose36.png",
+      "bytes": 3205801,
+      "sha256": "86ccfdca521b28b0c041a8d1fcc66376fb0f511d561de1592cbf609e4aa89cf5"
+    },
+    {
+      "file": "RTX4090-1spp-pan-pose12.png",
+      "bytes": 3219848,
+      "sha256": "076655f268be672c5517b2fc5c2fb3470a70561a50e8c0c7c67c93cb2886f733"
+    },
+    {
+      "file": "RTX4090-1spp-pan-pose36.png",
+      "bytes": 3216874,
+      "sha256": "a68a9608d58fc01761694e07709e2de92a03d7f5930c6fa99e2caef761899426"
+    },
+    {
+      "file": "RTX4090-1spp-settled.png",
+      "bytes": 3252252,
+      "sha256": "09b9032514752c5ca997993fcfe28ec23dc3a81b9e62636914336f2ddd29d821"
+    },
+    {
+      "file": "RTX4090-1spp-motion.mp4",
+      "bytes": 9526156,
+      "sha256": "f499a3158a932e556fe6102ce10f38e7e1d030910c1d7a4a72877a0761f919c5"
+    },
+    {
+      "file": "RTX4090-2spp-fixed-pose12.png",
+      "bytes": 3128222,
+      "sha256": "67b0730c3a973222a00b3903f41ceb46fb3aaa07b6070969c97a3b3b06f55b2d"
+    },
+    {
+      "file": "RTX4090-2spp-fixed-pose36.png",
+      "bytes": 3120433,
+      "sha256": "21dd24b672f082c80f3b1273a1a4b903b08989d77c4e780a87c344f26439124b"
+    },
+    {
+      "file": "RTX4090-2spp-pan-pose12.png",
+      "bytes": 3146841,
+      "sha256": "65b31d1d5d731c4d0c19c35e737fbbea900020ad816767dae79a0b8ac1e71d0e"
+    },
+    {
+      "file": "RTX4090-2spp-pan-pose36.png",
+      "bytes": 3142824,
+      "sha256": "f6062b9453cdd9e09b1fa31d15c4fc2a2b76743f53bc8c0cdbdf20dd11540084"
+    },
+    {
+      "file": "RTX4090-2spp-settled.png",
+      "bytes": 3438749,
+      "sha256": "efd0a14ff480087b91cf77fa827eb40dbf39741f58b1bd4e8d9ccfc8131e01c3"
+    },
+    {
+      "file": "RTX4090-2spp-motion.mp4",
+      "bytes": 8541722,
+      "sha256": "b9449109e5a22efcecdbda5d314c433ec07ba004689c38e5596ea728edc2ced7"
+    },
+    {
+      "file": "RTX4090-4spp-fixed-pose12.png",
+      "bytes": 3003259,
+      "sha256": "8feeb9584f23a4f1b4e986e0a0aa9c5cbde26c73ea2df59a9c721e67c8502341"
+    },
+    {
+      "file": "RTX4090-4spp-fixed-pose36.png",
+      "bytes": 2993978,
+      "sha256": "f6248cf230e81cb72f5492e01e440bc4d6bf4d10bbac57c8997f61edf6490ab7"
+    },
+    {
+      "file": "RTX4090-4spp-pan-pose12.png",
+      "bytes": 3023657,
+      "sha256": "fa80ce9acb7e2b101caab5015cee2e44eb3e9a33ceb13b867b83f50d888b430c"
+    },
+    {
+      "file": "RTX4090-4spp-pan-pose36.png",
+      "bytes": 3019450,
+      "sha256": "4fc2b385ee48c14356f223af929871b68d8f7338fedae5a42a5e6a591d08b72e"
+    },
+    {
+      "file": "RTX4090-4spp-settled.png",
+      "bytes": 3213803,
+      "sha256": "f3d095d5a9a589608c7985da19052ef8ef08b9999262a7acf4d2d92ca0024832"
+    },
+    {
+      "file": "RTX4090-4spp-motion.mp4",
+      "bytes": 7362134,
+      "sha256": "17aaf47e1f099818c0d7b21b8806736fdf58da8180c56b8e24db7a2f4e4cddb8"
+    },
+    {
+      "file": "Windows-raster-gallery.jpg",
+      "bytes": 177697,
+      "sha256": "8a74295d11c5427ae1418e1b6b79bf6adae61fdb50ced3ca347b87a82392541b"
+    },
+    {
+      "file": "Windows-ensemble-raster.jpg",
+      "bytes": 187016,
+      "sha256": "fc478b4f237644c8042e6f425a65bcadf773ddd0c6b7b06081d1fe2b8755dced"
+    },
+    {
+      "file": "Windows-ensemble-native.jpg",
+      "bytes": 123895,
+      "sha256": "c5e03ba86138b18fc2fde500eb4822d67a7d9e89d3fff43dd5bc96640192c64e"
+    },
+    {
+      "file": "Windows-ensemble-raster-restored.jpg",
+      "bytes": 186573,
+      "sha256": "9f8f4eb4db52c2a425ecae2cc9be12762a55dad653a15547f2bdc8572be9ceaf"
+    },
+    {
+      "file": "Windows-assembly-rejected.jpg",
+      "bytes": 186646,
+      "sha256": "8cab5ce4c144138461ca23dc5812a3365df4056d90e25b64d5d6a1b7e545102e"
+    },
+    {
+      "file": "Windows-wardrobe-replaced.jpg",
+      "bytes": 187022,
+      "sha256": "86512b974d3a01bb8520da080db2e89e11d9f448a48c4bfc16c9f0fc5076bf8e"
+    },
+    {
+      "file": "Windows-wardrobe-native.jpg",
+      "bytes": 131595,
+      "sha256": "38a248b1541d337bbfcd6689fb28c9237e85f0ab7caa617781f2c23200cf6927"
+    },
+    {
+      "file": "Windows-seat.jpg",
+      "bytes": 114806,
+      "sha256": "182f24d57f02a134d5803e0a3f2aae84ecc34c7f183a4d0a4a33c3243048dfc3"
+    },
+    {
+      "file": "Windows-paired.jpg",
+      "bytes": 114010,
+      "sha256": "7233e03caa809728fc74211fc7af7fab5fcb64e88f0a653dba51c843efe8aaad"
+    },
+    {
+      "file": "Windows-adaptive.jpg",
+      "bytes": 115972,
+      "sha256": "ed66d06fccf2ce01c180fd3d30f4520a069d1a6409684a76e5c1854f5c5e2dda"
+    },
+    {
+      "file": "Windows-example-native-still.bmp",
+      "bytes": 147510,
+      "sha256": "fda71643edbd1a9cb82b066fbed9e7bf18a3673643b0ffbfe91271910352bfb7"
+    }
+  ],
+  "limitations": [
+    "Native 4090 replay is a GPU pipeline test, not complete Windows GameLauncher FPS. Physical XR hardware is not available on the local test device.",
+    "Dynamic light changes invalidate history, so 1-2 spp motion contains residual noise. 4 spp motion is visually cleaner but below 60 FPS.",
+    "Character models without authored morph targets use generated bind-space guides. Extreme cloth and anatomical simulation accuracy are outside the acceptance of these five additions.",
+    "No test capture hooks in the production renderer builds. Test scenes and binary outputs are isolated from the original GameSDK project."
+  ]
+}

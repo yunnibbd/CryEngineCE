@@ -128,7 +128,7 @@
                 skin.ids[slot]=uint16(w.joint);skin.amounts[slot]+=w.value;
             }
             std::vector<string> morphNames=nativeSkeleton.morphs;
-            for(unsigned i=0;i<16&&!correctives.empty();++i)
+            for(unsigned i=0;i<Parameters::Profile::CorrectiveCount&&!correctives.empty();++i)
             {
                 string name;name.Format("__studio_corrective_%u",i);morphNames.push_back(name);
             }
@@ -313,9 +313,9 @@
             if(!api->SetPose(*character,ordered.data(),uint32(ordered.size())))return false;
             nativeExpected=std::move(ordered);
             for(unsigned i=0;i<actor.morph.size();++i)api->SetMorph(*character,nativeSkeleton.morphs[i],actor.morph[i]);
-            for(unsigned i=0;i<16&&!correctives.empty();++i)
+            for(unsigned i=0;i<Parameters::Profile::CorrectiveCount&&!correctives.empty();++i)
             {
-                stack_string name;name.Format("__studio_corrective_%u",i);api->SetMorph(*character,name,actor.profile.channels[i]);
+                stack_string name;name.Format("__studio_corrective_%u",i);api->SetMorph(*character,name,actor.profile.CorrectiveWeight(i));
             }
             if(!nativeModifiers.empty())
             {

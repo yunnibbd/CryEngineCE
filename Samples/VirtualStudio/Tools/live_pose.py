@@ -539,7 +539,7 @@ def solve(key,p,view=None,config=None,previous=None,time_step=1./60,motion_state
     add('abdomen2' if 'abdomen2' in mapped else 'chest',p['lean'],0,p['turn'])
     add('head',p['headTilt'],0,p['headYaw'])
     if config and config['enabled']:
-        from portrait_rig import indices,look,face_values
+        from portrait_rig import indices,look,face_values,face_actions
         bones=indices(info)
         yaw,pitch,converge=look(p,config)
         if config['switch']['eye'] and config['support']['bones']:
@@ -548,7 +548,7 @@ def solve(key,p,view=None,config=None,previous=None,time_step=1./60,motion_state
                 rot[j]=rotate(-pitch,0.,yaw+offset)@rot[j]
         if 'lowerjaw' in bones:
             j=bones['lowerjaw']
-            rot[j]=rotate(9.*face_values(info,config,p)[0][0])@rot[j]
+            rot[j]=rotate(9.*face_values(info,config,p)[0][0]+18.*face_actions(info,p,config)[0][10])@rot[j]
     drop=np.array([0,.11*p['crouch']+p['balance'],-.31*p['crouch']+.012*p['breath']])
     for i,d in enumerate(DIGITS):
         side=-1 if i<5 else 1
@@ -679,8 +679,9 @@ def morph_weights(info,p):
 def expressions(info,p,config):
     morph=morph_weights(info,p)
     if config and config['enabled']:
-        from portrait_rig import face_values
+        from portrait_rig import face_values,face_actions
         extra=face_values(info,config,p)[1]
+        for name,value in face_actions(info,p,config)[1].items():extra[name]=extra.get(name,0.)+value
         for j,m in enumerate(info['morphs']):
             if m['name'] in extra:morph[j]=np.clip(morph[j]+extra[m['name']],m['min'],m['max'])
     return morph

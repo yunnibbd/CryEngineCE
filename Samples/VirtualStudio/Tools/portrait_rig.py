@@ -3,7 +3,7 @@ import struct
 import math
 from functools import lru_cache
 import numpy as np
-from character import VISEMES
+from character import VISEMES,FACE_ACTIONS
 from rig_asset import DEST,load_asset
 from portrait import slots,digest
 
@@ -14,6 +14,34 @@ MOUTH={'AA':(1,.14,.03,.15),'EH':(.55,.58,0,.15),'ER':(.35,-.15,.34,.12),'F':(.0
        'UW':(.27,-.61,1,.06),'W':(.19,-.56,.87,.09),'M':(-.05,0,.1,-.05),'SH':(.16,-.17,.49,.28)}
 ZONES=['额头','肩背','领口','腰部','腿部']
 DRIVES=['soft','garment','hair']
+
+# Bind authored facial targets first; generate guides for missing targets.
+ACTION_ALIASES=(('browInnerUp','AU01'),('browOuterUp','AU02'),('browDown','AU04'),
+                ('cheekSquint','AU06'),('eyeBlinkLeft','PHMEyesClosedL','AU43L'),
+                ('eyeBlinkRight','PHMEyesClosedR','AU43R'),('mouthSmileLeft','PHMMouthSmileL','AU12L'),
+                ('mouthSmileRight','PHMMouthSmileR','AU12R'),('mouthFrown','AU15'),
+                ('mouthPucker','AU18'),('jawOpen','AU26'))
+
+
+def face_actions(info,p,config=None):
+    values=np.asarray([p.get(k,0.) for k in FACE_ACTIONS],dtype=float).clip(0.,1.)
+    values[:2]*=1.-values[2]
+    values[2]*=1.-max(values[:2])
+    values[6:8]*=1.-values[8]
+    values[8]*=1.-max(values[6:8])
+    native={}
+    names={''.join(c for c in name.casefold() if c.isalnum()):name for name in info['native']}
+    explicit=(config or {}).get('actionMapping',{})
+    for i,(key,aliases) in enumerate(zip(FACE_ACTIONS,ACTION_ALIASES,strict=True)):
+        binding=explicit.get(key)
+        if binding=='-':
+            values[i]=0.
+            continue
+        match=binding if binding in info['native'] else next((names[a.casefold()] for a in aliases if a.casefold() in names),None)
+        if match:
+            native[match]=min(1.,native.get(match,0.)+values[i])
+            values[i]=0.
+    return values,native
 
 
 def indices(info):
@@ -32,8 +60,9 @@ def mapping(info,conf):
 def prepare(info,cfg):
     groups=[kind for i,kind,data,maps in slots(info,cfg)]
     anchor=cfg.get('anchor',{})
-    key=digest([info['id'],groups,anchor,'guides9.4'])
+    key=digest([info['id'],groups,anchor,'guides10.1'])
     cfg['guides']=key
+    cfg['guideVersion']=10
     path=DEST/(key+'.v9g')
     cfg.setdefault('zones',[1.,1.,1.,1.,1.])
     cfg.setdefault('motion',dict(soft=1.,garment=1.,hair=1.))
@@ -104,6 +133,38 @@ def inspect_rig(source,groups,key,settings):
             add(5,.002*eye)
             add(6,0,0,.00145*eye)
             add(7,0,.002*eye,(mid-z)*eye*.85)
+        # Separate lid fields based on each eye's geometry, tapered into skin.
+        for j,sign in enumerate((1,-1)):
+            selected=eye & (x*sign>0)
+            if not selected.any():continue
+            ex,ey,ez=np.median(np.column_stack((x,y,z))[selected],axis=0)
+            dx=x-ex
+            front=face*np.clip((ey+.026-y)/.029,0,1)
+            lid=front*np.exp(-(dx/.018)**4-((z-ez)/.013)**4)
+            add(20+j,0,-.0015*lid,(ez-z)*lid*.90)
+            if j==0:
+                inner=np.clip(1-abs(x)/max(abs(ex),.015),0,1)
+                brow=face*np.clip((ey+.035-y)/.033,0,1)*np.exp(-((abs(x)-abs(ex))/.033)**2-((z-ez-.028)/.022)**2)
+                cheek=face*np.clip((ey+.032-y)/.035,0,1)*np.exp(-((abs(x)-abs(ex))/.037)**2-((z-ez+.024)/.023)**2)
+                wrinkles=np.cos((z-ez-.023)*720.)*brow*.00023
+                add(16,0,wrinkles*inner,.0045*brow*inner)
+                add(17,0,wrinkles*(1-inner),.005*brow*(1-inner))
+                add(18,-np.sign(x)*.0017*brow,wrinkles,-.0045*brow)
+                add(19,0,-.002*cheek,.004*cheek)
+    if mouth.any():
+        mx,my,mz=np.median(np.column_stack((x,y,z))[mouth],axis=0)
+        width=max(.012,float(np.percentile(abs(x[mouth]-mx),90)))
+        dx=x-mx
+        front=face*np.clip((my+.037-y)/.037,0,1)
+        for j,sign in enumerate((1,-1)):
+            corner=front*np.exp(-((dx-sign*width)/.018)**2-((z-mz)/.023)**2)
+            add(22+j,sign*.004*corner,0,.0065*corner)
+        corners=front*np.exp(-((abs(dx)-width)/.018)**2-((z-mz)/.023)**2)
+        lips=front*np.exp(-(dx/max(width,.018))**4-((z-mz)/.018)**2)
+        jaw=face*np.clip((mz+.005-z)/.021,0,1)*np.exp(-(dx/.064)**4-((z-mz+.019)/.052)**2)
+        add(24,0,0,-.005*corners)
+        add(25,-.18*dx*lips,-.006*lips)
+        add(26,0,.004*jaw,-.014*jaw)
     # Resolve inverted winding at a sewn centreline: snap split near-coincident
     # endpoints toward their connected lining panel. Keep shared indices intact.
     stitch=np.zeros(n,'f')
@@ -223,9 +284,12 @@ def channels(info,cfg,p):
     a[23]=float(cfg['switch']['contact'])
     a[24]=float(cfg['switch']['fill'])
     a[25:29]=cfg.get('contact',[1.]*4)
+    a[29:40]=face_actions(info,p,cfg)[0]
+    if 'lowerjaw' in indices(info):a[39]=0.
     if '_cached' in p:
         groups,_,_,values=p['_cached']
         for key,start,stop in [('expression',0,8),('soft',10,11),('cloth',11,12),('hair',12,14),('cloth',16,21)]:
             if key in groups:a[start:stop]=values[start:stop]
+        if 'expression' in groups:a[29:40]=values[29:40]
         if 'cloth' in groups:a[8:10]=values[8:10]
     return a

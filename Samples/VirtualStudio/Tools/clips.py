@@ -2,11 +2,11 @@
 from tracks import EASING
 from tracks import stamp, track_for, combine
 from studio_model import bounded, POSE
-from character import EXPRESSION, PAIRS, VISEMES
+from character import EXPRESSION, PAIRS, VISEMES, FACE_ACTIONS
 
-MOTION = set(POSE+EXPRESSION+list(VISEMES.values())+['x','y','z','angle','smile','blink']) - {'lookAt'}
+MOTION = set(POSE+EXPRESSION+list(VISEMES.values())+list(FACE_ACTIONS)+['x','y','z','angle','smile','blink']) - {'lookAt'}
 PAIRED = [('raiseL','raiseR'),('grip','gripL'),('wristL','wristR'),('footPin','leftFootPin'),
-          ('follow','leftPin')] + [(a+k,b+k) for a,b in [('hand','left'),('foot','leftFoot')] for k in 'XYZ']
+          ('follow','leftPin'),('au/43L','au/43R'),('au/12L','au/12R')] + [(a+k,b+k) for a,b in [('hand','left'),('foot','leftFoot')] for k in 'XYZ']
 SWAP = {k:v for a,b in PAIRED for k,v in [(a,b),(b,a)]}
 SWAP.update({k:v for k,v in PAIRS.items() if k in EXPRESSION})
 FLIP = {'x','angle','turn','headYaw','eyeYaw','step','lift','wristR','wristL','handX','leftX','footX','leftFootX'}

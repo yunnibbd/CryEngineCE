@@ -18,6 +18,12 @@
 #include <CrySystem/ITimer.h>
 #include <CryAnimation/IVertexAnimation.h>
 #include <CryAnimation/IRuntimeCharacter.h>
+#include <CryAnimation/RuntimeFacial.h>
+#include <CryPhysics/physinterface.h>
+#include <CryPhysics/RuntimeInteraction.h>
+#include <CryPhysics/IPhysics.h>
+#include <CryMath/Cry_GeoIntersect.h>
+#include <CrySystem/VR/IOpenXRDevice.h>
 #include <CryInput/IInput.h>
 #include <CryRenderer/IRenderer.h>
 #include <CryRenderer/IRenderAuxGeom.h>
@@ -29,11 +35,14 @@
 #include <memory>
 #include <deque>
 #include <mutex>
+#include <future>
+#include <chrono>
 #include <CryCore/Platform/platform_impl.inl>
 #include <CrySystem/File/ICryPak.h>
 #include "DetailPacket.h"
 #include <CryRenderer/IPathTracer.h>
 #include <CryRenderer/IRealtimePathTracer.h>
+#include <CryRenderer/PathTracingPreset.h>
 #include "StudioLink.h"
 #include "StudioVertex.inl"
 #include "StudioLiveContacts.inl"
@@ -98,6 +107,8 @@ public:
 	CRYGENERATE_SINGLETONCLASS_GUID(CStudio, "VirtualStudio", "90250afa-a5bc-465e-bc11-42b7ee724ba9"_cry_guid)
 	virtual ~CStudio()
 	{
+		ClearNativeInteraction();
+		m_pendingRigs.clear();
 		ClearDetails();
 		if (gEnv->pInput)
 			gEnv->pInput->RemoveEventListener(this);
@@ -114,6 +125,13 @@ public:
 		m_trace = env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioTrace") != nullptr;
 		m_fixed = m_trace && env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre, "studioFixedExposure") != nullptr;
         m_atelier=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioAtelier")!=nullptr;
+        if(const auto* level=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioLevel"))
+        {
+            const string name=level->GetValue();
+            if(!name.empty() && name.size()<128 && name[0]!='/' && name.find("..") == string::npos &&
+                std::all_of(name.begin(),name.end(),[](char c){return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='/'||c=='_'||c=='-'||c==' ';}))
+                m_levelName=name;
+        }
         m_contactAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioCollisionAudit")!=nullptr;
         m_clothAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioClothCollisionAudit")!=nullptr;
         m_jointAuditOnly=env.pSystem->GetICmdLine()->FindArg(eCLAT_Pre,"studioJointCollisionAudit")!=nullptr;
@@ -146,7 +164,12 @@ public:
 				gEnv->pConsole->ExecuteString("r_HDREyeAdaptationSpeed 50");
 				gEnv->pConsole->ExecuteString("r_HDRRangeAdaptationSpeed 50");
 			}
-			gEnv->pConsole->ExecuteString(m_atelier?"map atelier s":m_location==1?"map testlevel s":m_location==2?"map multiplayer/airfield s":"map example s",false,true);
+			if(!m_levelName.empty())
+			{
+				stack_string command;command.Format("map \"%s\" s",m_levelName.c_str());
+				gEnv->pConsole->ExecuteString(command.c_str(),false,true);
+			}
+			else gEnv->pConsole->ExecuteString(m_atelier?"map atelier s":m_location==1?"map testlevel s":m_location==2?"map multiplayer/airfield s":"map example s",false,true);
 		}
 		if (event == ESYSTEM_EVENT_FAST_SHUTDOWN && gEnv->pRenderer)
 			gEnv->pRenderer->FlushRTCommands(true, true, true);
@@ -174,6 +197,10 @@ public:
 			m_desktopPrepared=false;
 			ClearDetails();
             StopTracing();
+            StopNativeTrace();
+            m_pendingRigs.clear();
+            m_failedRig.clear();
+            ClearNativeInteraction();
             m_grade.Apply(nullptr);
             m_portraitLights.Apply(nullptr);
             m_objects.clear();
@@ -205,7 +232,7 @@ public:
 		{
 			FinishDesktop();
 			m_desktopPrepared=false;
-			if(m_atelier && m_link.seen)TraceView();
+			if(m_link.seen && (m_atelier || m_link.data.traceNative || m_nativeTraceMode))TraceView();
 		}
 		CCamera camera = gEnv->pSystem->GetViewCamera();
 		if (m_link.page && m_link.seen)
@@ -235,13 +262,14 @@ public:
 	{
 		auto* manager=gEnv->pSystem->GetHmdManager();
 		auto* device=manager?manager->GetHmdDevice():nullptr;
-		if(!device||device->GetClass()!=eHmdClass_OpenXR)return;
+		if(!device||device->GetClass()!=eHmdClass_OpenXR){ClearSpatialInput();return;}
 		auto* enabled=gEnv->pConsole->GetCVar("sys_vr_support");
-		if(!enabled||!enabled->GetIVal())return;
+		if(!enabled||!enabled->GetIVal()){ClearSpatialInput();return;}
 		const uint64 frame=gEnv->pRenderer->GetFrameID();
 		device->UpdateTrackingState(eVRComponent_All,frame);
 		const auto& state=device->GetLocalTrackingState();
 		const Quat orientation=Quat(camera.GetMatrix());const Vec3 position=camera.GetPosition();
+		UpdateSpatialInteraction(*static_cast<CryVR::IOpenXRDevice*>(device),orientation,position);
 		device->EnableLateCameraInjectionForCurrentFrame(frame,std::make_pair(orientation,position));
 		if(state.CheckStatusFlags(eHmdStatus_OrientationTracked))
 		{
@@ -400,6 +428,8 @@ public:
 	{
 		if ((m_capture && m_frame == 980) || (m_link.page && m_link.data.quit > .5f && m_frame > 2))
 		{
+			StopNativeTrace();
+			m_pendingRigs.clear();
 			gEnv->pRenderer->EnablePipelineProfiler(false);
 			// Do not tear down the graphics pipeline with a submitted view still in flight.
 			gEnv->pRenderer->FlushRTCommands(true, true, true);
@@ -619,6 +649,7 @@ private:
 #include "DetailDriver.inl"
 #include "SceneObjects.inl"
 #include "TraceView.inl"
+#include "NativeSceneTrace.inl"
 #include "Rig.inl"
 #include "DesktopRuntime.inl"
 	Link m_link;
@@ -637,6 +668,7 @@ private:
 	bool m_pose = false;
 	bool m_trace = false;
     bool m_contactSnapshot = false;
+    string m_levelName;
     bool m_atelier=false;
 	bool m_contactAuditOnly=false;
 	bool m_clothAuditOnly=false;

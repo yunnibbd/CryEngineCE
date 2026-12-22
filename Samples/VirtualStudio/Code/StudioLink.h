@@ -52,6 +52,18 @@ struct Parameters : Globals
         float pos[3],rot[4],scale[3],rgb[3],power,radius;
         float material[6];
     };
+    struct RuntimeOptions
+    {
+        unsigned flags=0, actor=0, reset=0, traceTextures=0;
+        enum { Physics=1, Running=2, SpatialVR=4 };
+    } runtime;
+    struct BodyRequest
+    {
+        unsigned flags;
+        float mass,friction,bounce,stiffness,damping,spin,angularDamping;
+        float target[3],yaw;
+        enum { Dynamic=1, Grab=2, Teleport=4 };
+    };
     struct BoneFrame
     {
         float rows[3][4],point[3],rotation[4];
@@ -72,6 +84,11 @@ struct Parameters : Globals
         {
             return !memcmp(surface,p.surface,sizeof(surface)) && !memcmp(guides,p.guides,sizeof(guides));
         }
+        static constexpr unsigned CorrectiveCount=16+CryAnimation::RuntimeFacialActionCount;
+        float CorrectiveWeight(unsigned index) const
+        {
+            return index<16?channels[index]:CryAnimation::ClampRuntimeFacialWeight(channels[29+index-16]);
+        }
     };
     static_assert(sizeof(Profile)==224,"V9 portrait layout");
     struct Live
@@ -91,8 +108,9 @@ struct Parameters : Globals
     std::vector<unsigned> identity;
     CryPathTracing::Settings trace{};
     CryPathTracing::Backend traceBackend = CryPathTracing::Backend::CPU;
-    bool traceLive = false;
+    bool traceLive = false, traceNative = false;
     std::vector<Object> objects;
+    std::vector<BodyRequest> bodies;
     void resize(size_t n)
     {
         live.resize(n);actors.resize(n);extra.resize(n);quality.resize(n);outfit.resize(n);
@@ -180,6 +198,30 @@ struct Link
     {
         return *reinterpret_cast<TraceFeedback*>(reinterpret_cast<char*>(page)+2*Split-sizeof(TraceFeedback));
     }
+    struct BodyFeedback
+    {
+        unsigned id,flags,contacts;
+        float position[3],rotation[4],velocity[3];
+    };
+    struct HandFeedback
+    {
+        unsigned flags,object;
+        float position[3],rotation[4],curl[5],trigger,grip;
+    };
+    struct RuntimeFeedback
+    {
+        volatile LONG stamp;
+        unsigned version,serial,count,actor,contactCount;
+        HandFeedback hands[2];
+        BodyFeedback bodies[512];
+        unsigned contacts[512][2];
+    };
+    static_assert(sizeof(BodyFeedback)==52 && sizeof(HandFeedback)==64 && sizeof(RuntimeFeedback)==30872,"V10 feedback layout");
+    static_assert(MaxActorSlots*(sizeof(Result)+4*sizeof(StudioMesh::ContactTelemetry)+sizeof(StudioMesh::JointContactTelemetry)+sizeof(StudioMesh::NativePoseTelemetry))+sizeof(RuntimeFeedback)+sizeof(TraceFeedback)<=Split,"Reserve runtime feedback");
+    RuntimeFeedback& runtimeFeedback()
+    {
+        return *reinterpret_cast<RuntimeFeedback*>(reinterpret_cast<char*>(page)+2*Split-sizeof(TraceFeedback)-sizeof(RuntimeFeedback));
+    }
     ~Link()
     {
         if(page)UnmapViewOfFile(page);
@@ -192,7 +234,7 @@ struct Link
         if(!len||len>=sizeof(name)||strncmp(name,"Local\\VirtualStudio_",20)!=0)return false;
         handle=OpenFileMappingA(FILE_MAP_READ|FILE_MAP_WRITE,FALSE,name);
         if(handle)page=static_cast<Packet*>(MapViewOfFile(handle,FILE_MAP_READ|FILE_MAP_WRITE,0,0,Split*2));
-        if(page) feedback()={2,0,0};
+        if(page) {feedback()={4,0,0};runtimeFeedback().version=1;}
         return page!=nullptr;
     }
     bool Read()
@@ -203,7 +245,8 @@ struct Link
         MemoryBarrier();
         const size_t n=page->actors,c=page->count;
         const size_t bytes=page->bytes,minimum=sizeof(Globals)+n*sizeof(Wire)+c*sizeof(Parameters::Object);
-        if(page->version!=9 || n<4 || bytes<minimum || bytes>Split-sizeof(Packet) || n>Split/sizeof(Result))
+        const bool runtime=page->version==10;
+        if((page->version!=9 && !runtime) || n<4 || bytes<minimum || bytes>Split-sizeof(Packet) || n>MaxActorSlots)
             return false;
         Parameters pending;
         const char* src=reinterpret_cast<const char*>(page+1);
@@ -253,6 +296,24 @@ struct Link
             pending.identity[i]=w.id;pending.quality[i]=w.quality;pending.outfit[i]=w.outfit;
             pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;
         }
+        if(runtime)
+        {
+            const size_t length=sizeof(pending.runtime)+c*sizeof(Parameters::BodyRequest);
+            if(size_t(end-src)<length || c>512)return false;
+            memcpy(&pending.runtime,src,sizeof(pending.runtime));src+=sizeof(pending.runtime);
+            if(pending.runtime.flags&~7u || pending.runtime.actor>=n)return false;
+            const unsigned textures=pending.runtime.traceTextures;
+            if(textures && textures!=128 && textures!=256 && textures!=512 && textures!=1024)return false;
+            pending.bodies.resize(c);
+            for(auto& body:pending.bodies)
+            {
+                memcpy(&body,src,sizeof(body));src+=sizeof(body);
+                if(body.flags&~7u || !finite(&body.mass,sizeof(body)-4) || body.mass<.02f || body.mass>1000.f ||
+                    body.friction<0.f || body.friction>1.f || body.bounce<0.f || body.bounce>1.f ||
+                    body.stiffness<0.f || body.stiffness>2000.f || body.damping<0.f || body.damping>120.f ||
+                    body.spin<0.f || body.spin>2000.f || body.angularDamping<0.f || body.angularDamping>120.f)return false;
+            }
+        }
         pending.trace.samples=0;
         pending.traceLive=false;
         if(size_t(end-src)==sizeof(Parameters::Object)*c+24)
@@ -268,6 +329,11 @@ struct Link
             case 6: pending.traceBackend=CryPathTracing::Backend::Compute; break;
             case 7: pending.traceBackend=CryPathTracing::Backend::Auto; pending.traceLive=true; break;
             case 8: pending.traceBackend=CryPathTracing::Backend::Compute; pending.traceLive=true; break;
+            case 9: pending.traceBackend=CryPathTracing::Backend::Auto; pending.traceLive=pending.traceNative=true; break;
+            case 10: pending.traceBackend=CryPathTracing::Backend::Compute; pending.traceLive=pending.traceNative=true; break;
+            case 11: pending.traceBackend=CryPathTracing::Backend::Auto; pending.traceNative=true; break;
+            case 12: pending.traceBackend=CryPathTracing::Backend::Compute; pending.traceNative=true; break;
+            case 13: pending.traceBackend=CryPathTracing::Backend::CPU; pending.traceNative=true; break;
             default: return false;
             }
         }
@@ -276,8 +342,9 @@ struct Link
             auto& t=pending.trace;
             memcpy(&t.width,end-20,4);memcpy(&t.height,end-16,4);memcpy(&t.samples,end-12,4);
             memcpy(&t.bounces,end-8,4);memcpy(&t.exposure,end-4,4);
-            if (pending.traceLive && (!t.samples || t.samples>4 || !t.bounces || t.bounces>8 ||
-                !t.width || !t.height || t.width>4096 || t.height>4096)) return false;
+            if ((pending.traceLive || pending.traceNative) && (!t.samples || t.samples>(pending.traceLive?4u:4096u) ||
+                !t.bounces || t.bounces>(pending.traceLive?8u:24u) || !t.width || !t.height ||
+                t.width>4096 || t.height>4096 || !std::isfinite(t.exposure) || fabsf(t.exposure)>16.f)) return false;
             end-=20;
         }
         if(size_t(end-src)!=sizeof(Parameters::Object)*c)return false;

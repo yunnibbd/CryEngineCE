@@ -380,7 +380,7 @@ bool UpdateLiveTrace()
     else renderer->UpdateTextureInVideoMemory(m_traceTexture,upload,0,0,t.width,t.height,eTF_R8G8B8A8);
     renderer->FlushRTCommands(true,true,true);
     const auto& stats=m_liveTracer->Stats();
-    m_link.feedback()={2,unsigned(m_link.seen),m_liveTraceDevice};
+    m_link.feedback()={4,unsigned(m_link.seen),m_liveTraceDevice};
     m_link.page->spare[0]=float(stats.history);m_link.page->spare[1]=float(t.samples);
     m_traceSerial=unsigned(m_link.seen);
     if (m_traceTexture) IRenderAuxImage::Draw2dImage(0,0,800,600,m_traceTexture);
@@ -423,6 +423,12 @@ bool StoreFilm()
 void TraceView()
 {
     const auto &t = m_link.data.trace;
+    if (t.samples && m_link.data.traceNative)
+    {
+        UpdateNativeTrace();
+        return;
+    }
+    if (m_nativeTraceMode) StopNativeTrace();
     if (t.samples && m_link.data.traceLive)
     {
         if (m_liveTraceFailedSerial==unsigned(m_link.seen)) return;
@@ -463,7 +469,7 @@ void TraceView()
         const auto device = m_tracer->GetDevice();
         const unsigned mode = device==Device::Compute ? 6 : device==Device::Vulkan ? 4 :
                               device==Device::DXR ? 3 : device==Device::CPU ? 2 : 0;
-        m_link.feedback() = {2,m_traceSerial,mode};
+        m_link.feedback() = {4,m_traceSerial,mode};
         if (!previous) CryLogAlways("[PathTracing] Studio output mode %u",mode);
         auto *r = gEnv->pRenderer;
         if (!m_traceTexture)

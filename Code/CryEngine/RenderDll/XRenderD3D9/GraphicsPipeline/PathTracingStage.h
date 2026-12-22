@@ -62,6 +62,7 @@ private:
     float m_fov = 0.f;
     uint32 m_width = 0, m_height = 0, m_samples = 0, m_bounces = 0;
     int m_mode = 0, m_refresh = 0, m_exposure = 0, m_characterMaterials = 0;
+    int m_liveTextureLimit = 128;
     uint32 m_level = 0, m_stationary = 0, m_materialRevision = 0;
     std::array<float, 9> m_stillControls{};
     CryPathTracing::PreviewStatus m_status;

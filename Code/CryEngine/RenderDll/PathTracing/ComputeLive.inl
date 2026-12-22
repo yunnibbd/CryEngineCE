@@ -30,7 +30,8 @@ class ComputeLive final : public IRealtimePathTracer
     std::vector<Float4> pose;
     std::vector<U> ends;
     std::vector<uint8_t> film;
-    ComPtr<ID3D11Buffer> poseBuffer, previousBuffer;
+    static constexpr U MaxLights = 16;
+    ComPtr<ID3D11Buffer> poseBuffer, previousBuffer, lightBuffer;
     ComPtr<ID3D11Buffer> historyBuffer, counterReadback;
     ComPtr<ID3D11ComputeShader> skin, refit, spatial, detail, exportFilm;
     ID3D11Texture2D* destination = nullptr;
@@ -48,7 +49,7 @@ class ComputeLive final : public IRealtimePathTracer
     ComPtr<ID3D11ShaderResourceView> tracePrimitives, traceVertices;
     ComPtr<ID3D11UnorderedAccessView> updatedTriangles;
     bool attempted = false, valid = false, pending = false, filtered = false;
-    bool sun = false, resetHistory = true, timing = false;
+    bool sun = false, dynamicLights = false, lightsChanged = false, resetHistory = true, timing = false;
     std::atomic<bool> stop{false};
 
     // The two devices may run on different adapters. Keep the original packed
@@ -190,14 +191,14 @@ class ComputeLive final : public IRealtimePathTracer
         if (!packed.Pack(scene)) throw E_INVALIDARG;
         const size_t n = size_t(capacity.width)*capacity.height;
         stats.restirGI = live.restirGI && capacity.bounces>1;
-        stats.lightReservoirs = scene.lights.size()>1 && scene.lights.size()<=16 && capacity.bounces>1;
+        stats.lightReservoirs = (dynamicLights || scene.lights.size()>1) && scene.lights.size()<=MaxLights && capacity.bounces>1;
         // A replacement can coexist with the foreground producer. Include
         // both history banks and the staging film before committing VRAM.
         const size_t bytes = tree.nodes.size()*sizeof(ComputeNode) + tree.schedule.size()*sizeof(LiveTree::Job) +
             tree.order.size()*(sizeof(U)+sizeof(SoftwareFace)+sizeof(Triangle)) +
             live.bind.size()*(sizeof(LiveVertex)+16) + scene.vertices.size()*sizeof(Vertex) +
             live.palette.size()*sizeof(Float4) + packed.pixels.size()*4 +
-            scene.materials.size()*sizeof(GpuData::GpuMaterial) + scene.lights.size()*sizeof(AreaLight) +
+            scene.materials.size()*sizeof(GpuData::GpuMaterial) + (dynamicLights ? MaxLights : scene.lights.size())*sizeof(AreaLight) +
             n*(140 + (stats.restirGI?128:0) + (stats.lightReservoirs?32:0));
         stats.linearFilm=live.linearFilm;
         stats.workingBytes = bytes + (stats.linearFilm ? n*8 : 0);
@@ -207,14 +208,21 @@ class ComputeLive final : public IRealtimePathTracer
             SUCCEEDED(monitor->QueryVideoMemoryInfo(0,DXGI_MEMORY_SEGMENT_GROUP_LOCAL,&memory)) &&
             memory.Budget && (memory.CurrentUsage>=memory.Budget || stats.workingBytes>memory.Budget-memory.CurrentUsage))
             throw E_OUTOFMEMORY;
-        k.traceOptions = (capacity.samples==1?4u:0u) | (scene.lights.size()==1?8u:0u) |
+        k.traceOptions = (capacity.samples==1?4u:0u) | (!dynamicLights && scene.lights.size()==1?8u:0u) |
                          (stats.lightReservoirs?16u:0u) | (stats.restirGI?32u:0u) |
                          (GpuData::HasOpticalShadows(scene)?128u:0u);
         gpu.Input(0,tree.order);
         gpu.Input(1,scene.triangles);
         gpu.Input(2,packed.materials);
         gpu.Input(3,packed.pixels);
-        gpu.Input(4,scene.lights);
+        if (dynamicLights)
+        {
+            Input(4,lightBuffer,MaxLights*sizeof(AreaLight),sizeof(AreaLight));
+            std::array<AreaLight,MaxLights> storage{};
+            std::copy(scene.lights.begin(),scene.lights.end(),storage.begin());
+            gpu.ctx->UpdateSubresource(lightBuffer.Get(),0,nullptr,storage.data(),0,0);
+        }
+        else gpu.Input(4,scene.lights);
         Input(5,previousBuffer,sizeof(Previous),sizeof(Previous));
         gpu.Input(6,live.bind);
         Input(7,poseBuffer,std::max<size_t>(pose.size(),1)*16,16);
@@ -303,7 +311,8 @@ public:
             !s.samples || s.samples>4 || !s.bounces || s.bounces>8 || scene.vertices.empty() ||
             scene.triangles.empty() || scene.triangles.size()>12000000 || scene.vertices.size()>12000000 ||
             live.staticTriangles>scene.triangles.size() || live.bind.size()>scene.vertices.size() ||
-            live.palette.size()>0x7fffffffu/16 || live.parts.size()>128) return false;
+            live.palette.size()>0x7fffffffu/16 || live.parts.size()>128 ||
+            (live.dynamicLights && scene.lights.size()>MaxLights)) return false;
         for (const auto& m : scene.materials)
             if (m.width>16384 || m.height>16384 || (!m.width!=!m.height) || m.rgba.size()!=size_t(m.width)*m.height*4)
                 return false;
@@ -319,6 +328,7 @@ public:
             environment.sky = scene.sky;
             environment.lights = scene.lights;
             sun = live.hasSun;
+            dynamicLights = live.dynamicLights;
             LiveTree tree;
             if (!BuildLiveTree(scene,live,tree)) return false;
             Prepare(scene,live,tree);
@@ -343,6 +353,24 @@ public:
         });
         resetHistory |= std::memcmp(&lighting,&adjusted,sizeof(adjusted))!=0;
         lighting = adjusted;
+    }
+    bool SetLights(const std::vector<AreaLight>& lights,bool hasSun) override
+    {
+        if (!valid || pending || !dynamicLights || lights.size()>MaxLights || (hasSun && lights.empty())) return false;
+        const bool changed=sun!=hasSun || lights.size()!=environment.lights.size() ||
+            (!lights.empty() && std::memcmp(lights.data(),environment.lights.data(),lights.size()*sizeof(AreaLight)));
+        if (!changed) return true;
+        std::array<AreaLight,MaxLights> storage{};
+        std::copy(lights.begin(),lights.end(),storage.begin());
+        gpu.ctx->UpdateSubresource(lightBuffer.Get(),0,nullptr,storage.data(),0,0);
+        lightsChanged=true;
+        // Match the hardware live path. A moving local emitter invalidates
+        // light reservoirs but retains reprojected, luminance-clamped history.
+        resetHistory|=sun!=hasSun || (hasSun && (environment.lights.empty() ||
+            std::memcmp(lights.data(),environment.lights.data(),sizeof(AreaLight))!=0));
+        sun=hasSun;
+        environment.lights=lights;
+        return true;
     }
     bool SubmitFrame(const Camera& camera, const std::vector<Float4>& next, bool denoise) override
     {
@@ -381,9 +409,9 @@ public:
         const bool reset = resetHistory || resized || !stats.frame || filtered!=denoise ||
             dx*dx+dy*dy+dz*dz>2.25f || a.x*b.x+a.y*b.y+a.z*b.z<.92f ||
             std::fabs(previous.scale-k.view.scale)>.05f*k.view.scale;
-        const bool still = resolution.options.refineStill && !std::memcmp(&previous,&k.view,64);
+        const bool still = resolution.options.refineStill && !lightsChanged && !std::memcmp(&previous,&k.view,64);
         stats.history = still && denoise && !reset ? std::min(stats.history+1,U(lighting.history)) : 0;
-        k.flags = (reset?1:0)|(stats.dirtyParts?2:0)|(denoise?4:0)|(still?8:0)|(stats.linearFilm?32:0)|(U(lighting.historyDepth*100+.5f)<<16);
+        k.flags = (reset?1:0)|(stats.dirtyParts?2:0)|(denoise?4:0)|(still?8:0)|(stats.linearFilm?32:0)|(lightsChanged?64:0)|(U(lighting.historyDepth*100+.5f)<<16);
         if (reset) { ++stats.resets; std::memcpy(&previous,&k.view,64); }
         previous.filter = {resolution.options.refineStill?lighting.history:lighting.motionHistory,
                            lighting.motionHistory,lighting.denoise,lighting.detail};
@@ -408,6 +436,7 @@ public:
         std::memcpy(&previous,&k.view,64);
         filtered = denoise;
         resetHistory = false;
+        lightsChanged = false;
         pending = true;
         return true;
     }

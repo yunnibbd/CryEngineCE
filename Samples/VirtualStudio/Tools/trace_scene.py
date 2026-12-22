@@ -169,3 +169,16 @@ def prepare(s):
         cfg=v.get('portrait')
         if not cfg or not cfg['enabled']:raise ValueError('请为所有可见角色启用近景材质')
         palette(cfg)
+
+
+def prepare_native(s):
+    """Publish authored native materials for the renderer's real scene capture."""
+    from portrait import generate
+    world=resolve(s)
+    for who in people(world):
+        cfg=s.world['nodes'][who].get('portrait')
+        if not world[who].get('visible',1) or not cfg or not cfg['enabled']:
+            continue
+        # The content ID is a derived cache reference. Older works acquire
+        # the current native optical material semantics on first use.
+        cfg['surface']=generate(load_asset(cfg['source']),cfg)

@@ -224,19 +224,23 @@ class StageUI(PortraitUI):
         os.startfile(folder)
 
     def grading(self):
+        b=self.section('引擎路径追踪')
+        self.info(b,'直接捕获当前关卡、人物、道具、灯光和材质。静帧采样期间保持画面静止。')
+        still_modes={11:'完整场景 · 自动',12:'完整场景 · GPU 软件',13:'完整场景 · CPU'}
+        live_modes={9:'完整场景 · 自动 GPU',10:'完整场景 · GPU 软件'}
         if self.atelier:
-            b=self.section('Atelier    /    引擎路径追踪')
-            self.info(b,'静态摄影棚、外部近景人物与四盏灯。采样期间保持画面静止。修改场景会停止累积。')
-            backend=pick(b,{1:'自动 · 硬件光追 → GPU 计算 → CPU',6:'仅 GPU 软件光追',2:'仅 CPU'},1)
-            width=pick(b,{640:'640 × 360',1280:'1280 × 720',1920:'1920 × 1080'},1280)
-            samples=pick(b,{n:f'{n} 次 / 像素' for n in (4,16,32,48,64,128,256)},48)
-            exposure=entry(b,'成片曝光 EV',-.82)
-            self.row(b,[('渐进路径追踪',lambda:self.film_start(width(),samples(),float(exposure()),backend())),('光栅视口',self.film_live)])
-            self.info(b,'实时路径追踪支持动画、相机移动及材质更新。')
-            realtime=pick(b,{7:'自动 GPU 光追',8:'仅 GPU 软件光追'},7)
-            live_samples=pick(b,{n:f'{n} 次 / 像素 / 帧' for n in (1,2,4)},1)
-            self.row(b,[('实时路径追踪',lambda:self.realtime_trace(width(),live_samples(),float(exposure()),realtime()))])
-            self.row(b,[('打开成片文件夹',self.open_stills)])
+            still_modes.update({1:'摄影棚独立成片 · 自动',6:'摄影棚独立成片 · GPU',2:'摄影棚独立成片 · CPU'})
+            live_modes.update({7:'摄影棚独立预览 · 自动 GPU',8:'摄影棚独立预览 · GPU 软件'})
+        backend=pick(b,still_modes,11)
+        width=pick(b,{640:'640 × 360',1280:'1280 × 720',1920:'1920 × 1080'},1280)
+        samples=pick(b,{n:f'{n} 次 / 像素' for n in (4,16,32,48,64,128,256)},48)
+        exposure=entry(b,'成片曝光 EV',-.82)
+        self.row(b,[('渐进路径追踪',lambda:self.film_start(width(),samples(),float(exposure()),backend())),('光栅视口',self.film_live)])
+        realtime=pick(b,live_modes,9)
+        live_samples=pick(b,{n:f'{n} 次 / 像素 / 帧' for n in (1,2,4)},1)
+        pick(b,{n:f'材质分辨率 {n}' for n in (128,256,512,1024)},int(self.s['view']['traceTextures']),lambda v:self.change('view',traceTextures=v))
+        self.row(b,[('实时路径追踪',lambda:self.realtime_trace(width(),live_samples(),float(exposure()),realtime()))])
+        self.row(b,[('打开成片文件夹',self.open_stills)])
         b=self.section('舞台环境')
         s=self.s['view']
         def switches(rows):

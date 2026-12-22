@@ -493,6 +493,8 @@
         // Leave that pose submitted and let the after-render hook perform
         // the synchronized shutdown without dispatching another cloth solve.
         if(!m_link.seen || data.quit>.5f)return;
+        m_assemblyPending=false;
+        PollAbandonedRigs();
         if(changed)
         {
             for(size_t j=data.actors.size();j<m_actors.size();++j)RemoveActor(j);
@@ -540,15 +542,16 @@
 				m_link.captureAt = m_frame+20;
 			}
 		}
+        DriveNativeBodies();
         for (int i=0; i<int(data.actors.size()); ++i)
         {
             const bool identity=changed && !initial && data.identity[i]!=previous.identity[i];
-            if(identity || (changed && (previous.live[i].key!=data.live[i].key || !previous.live[i].profile.SameFiles(data.live[i].profile))))RemoveActor(i);
             if(!data.live[i].key.empty())
             {
                 if(!UpdateLive(i,changed))page->errors|=256;
                 continue;
             }
+            if(identity || m_live.find(i)!=m_live.end())RemoveActor(i);
             const bool first=initial || identity || !m_actors[i].id;
             if(!m_actors[i].id && !CreateActor(i)){page->errors|=1;continue;}
             Actor& actor = m_actors[i];
@@ -693,7 +696,7 @@
         auto& data=m_link.data;
         auto* page=m_link.page;
         DrawHandles();
-        bool ready=true;
+        bool ready=!m_assemblyPending;
         for(int i=0;i<int(data.actors.size());++i)
         {
             Actor& actor=m_actors[i];
@@ -767,6 +770,8 @@
 			memcpy(page->ankle[i],m_link.result(i).joints[11],sizeof(page->ankle[i]));
 		}
 		if(!ready)return;
+        UpdateCharacterProxies();
+        PublishNativeInteraction();
 		page->ack = m_link.seen;
 		if (m_link.captureAt && m_frame >= m_link.captureAt)
 		{

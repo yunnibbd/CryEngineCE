@@ -10,11 +10,11 @@ import secrets
 import zlib
 from rig import RIG,BONES,DIGITS
 from world import (Scene,World,people,resolve,check_world,blank,check_object,OBJECT,
-                   KINDS,xyz,rot,factors,SPLIT,ENV,SURFACE)
+                   KINDS,xyz,rot,factors,SPLIT,ENV,SURFACE,NATIVE_VIEW,locked)
 import struct
 import subprocess
 import time
-from character import (CHOICES, CONTROLS, DEFAULTS, STYLE, SHAPES, CHANNEL,
+from character import (CHOICES, CONTROLS, DEFAULTS, STYLE, SHAPES, CHANNEL, FACE_ACTIONS,
                        pack_actor, upgrade_actor, limit)
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -27,12 +27,12 @@ PERSON = ('visible x y angle size jumper width smile blink face build raiseR rai
           'follow handX handY handZ tintR tintG tintB skin grip hair leftX leftY leftZ leftPin footX footY footZ '
           'footPin leftFootX leftFootY leftFootZ leftFootPin').split()
 POSE = ['bodyIK'] + PERSON[11:22] + ['grip'] + PERSON[28:] + CONTROLS + list(RIG)[1:]
-LOOK = PERSON[5:11] + PERSON[22:26] + ['hair'] + STYLE + SHAPES
+LOOK = PERSON[5:11] + PERSON[22:26] + ['hair'] + STYLE + SHAPES + list(FACE_ACTIONS)
 
 
 def scene():
     s = {'view': dict(zip(SCENE, [0, 3.55, 0, 0, .92, 4, 38, -1.20, -.418, 0, 0, 0, 0, 2.4, 72, 0, .69], strict=True))}
-    s['view'].update(inertia=1.,cove=1,focus=0,**ENV)
+    s['view'].update(inertia=1.,cove=1,focus=0,**ENV,**NATIVE_VIEW)
     for i, x in enumerate([-.89, .89, -2.4, 2.4]):
         values = [int(i < 2), x, 0, 0, 1, i % 2, 0, 0, 0, 0, 0,
                   0, 0, 0, 0, 0, 0, 0, 0, -.286, -.044, .995, 1, 1, 1, 1, 0, 1,
@@ -69,11 +69,12 @@ def bounded(k, x):
     if k in ENV:
         if k in ('grading','reflections','shadows','vignette','fogEnable') and x not in (0,1):raise ValueError('无效环境开关')
         if not (-6 if k=='exposure' else 0)<=x<=32:raise ValueError('环境参数越界')
-    if k in ('bodyIK','solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction','nativeRuntime','engineIK') and x not in (0,1):
+    if k in ('bodyIK','solid','triangles','strands','collisions','separation','adaptive','compute','layered','hairLod','interaction','nativeRuntime','engineIK','nativePhysics','spatialVR') and x not in (0,1):
         raise ValueError(f'Invalid switch {k}')
     if k in ('focus','lookAt'):
         if not 0<=x<=SPLIT//1824 or x!=int(x):raise ValueError('无效角色引用')
         return x
+    if k=='traceTextures' and x not in (128,256,512,1024):raise ValueError('无效光追纹理分辨率')
     if k in CHOICES and (int(x)!=x or not 0<=x<len(CHOICES[k])):
         raise ValueError(f'Invalid choice {k}')
     if k in CHANNEL or k in DEFAULTS or k=='size':
@@ -89,6 +90,7 @@ def validate(s,w=None):
         s['view'].setdefault('cove',1)
         s['view'].setdefault('focus',0)
         for k,v in ENV.items():s['view'].setdefault(k,v)
+        for k,v in NATIVE_VIEW.items():s['view'].setdefault(k,v)
     if w:
         check_world(w,s)
         for name in w['nodes']:
@@ -238,6 +240,9 @@ class Runtime:
         self.live_trace=None
         self.live_trace_key=None
         self.live_trace_error=None
+        self.native_pose_keys={}
+        self.native_reset=self.reset
+        self.native_enabled=False
         self.send(state)
         self.log = 'vs-desk-'+self.tag[-8:]+'.log'
         kw = {}
@@ -257,7 +262,9 @@ class Runtime:
         if test and joint_audit:options.append('-studioJointCollisionAudit')
         if cpu:options.append('-studioCPU')
         if test and fixed:options.append('-studioFixedExposure')
-        project='Atelier.cryproject' if '-studioAtelier' in options else 'VirtualStudio.cryproject'
+        project=os.environ.get('VS9_PROJECT_FILE','Atelier.cryproject' if '-studioAtelier' in options else 'VirtualStudio.cryproject')
+        if os.environ.get('VS9_LEVEL'):
+            options.extend(['-studioLevel',os.environ['VS9_LEVEL']])
         if os.environ.get('VS9_OPENXR')=='1':
             if not (BIN/'CryOpenXR.dll').is_file():raise FileNotFoundError('请先编译 CryOpenXR 插件')
             vr=json.loads((QA/project).read_text(encoding='utf8'))
@@ -275,19 +282,27 @@ class Runtime:
 
     def send(self, s, quit=False, hold=False, trace=None):
         if trace is None and self.live_trace is not None and not quit:
-            from trace_scene import prepare
+            from trace_scene import prepare,prepare_native
+            native=len(self.live_trace)==6 and self.live_trace[5]>=9
             key=tuple((who,s.world['nodes'][who].get('portrait',{}).get('surface'),s[who]['visible'])
                       for who in people(s))
-            key+=(s['view'].get('chairVisible',0),s['view'].get('carVisible',0))
+            if not native:key+=(s['view'].get('chairVisible',0),s['view'].get('carVisible',0))
             if key!=self.live_trace_key:
                 try:
-                    prepare(s)
-                    self.live_trace_key=key
+                    if native:
+                        prepare_native(s)
+                        self.live_trace_key=tuple((who,s.world['nodes'][who].get('portrait',{}).get('surface'),s[who]['visible']) for who in people(s))
+                    else:
+                        prepare(s)
+                        self.live_trace_key=key
                 except ValueError as exc:
                     self.live_trace=None
                     self.live_trace_key=None
                     self.live_trace_error=str(exc)
             trace=self.live_trace
+        elif trace is not None and len(trace)==6 and trace[5]>=9 and not quit:
+            from trace_scene import prepare_native
+            prepare_native(s)
         if self.pose_history_reset!=self.reset:
             self.pose_history.clear()
             self.pose_history_reset=self.reset
@@ -296,7 +311,19 @@ class Runtime:
         local=getattr(s,'local',False)
         nodes=(getattr(s,'world',None) or {}).get('nodes',{})
         cached=getattr(s,'cache_frame',{})
+        baked=getattr(s,'baked',None) or {}
         cursor=getattr(s,'cursor',None)
+        running=bool(getattr(s,'runtime_running',False))
+        grips=getattr(s,'runtime_grips',None) or {}
+        vr_actor=getattr(s,'runtime_actor',None)
+        native_mode=bool(s['view'].get('nativePhysics') or s['view'].get('spatialVR'))
+        native_flags=int(native_mode)|2*int(running and native_mode)|4*int(bool(s['view'].get('spatialVR')))
+        version=struct.unpack_from('<I',self.memory,2*SPLIT-12)[0]
+        native_trace=trace is not None and len(trace)==6 and trace[5]>=9
+        enhanced=version>=4 and bool(native_flags or self.native_enabled or native_trace)
+        self.native_enabled=bool(native_flags) and enhanced
+        if self.native_reset!=self.reset:
+            self.native_pose_keys.clear();self.native_reset=self.reset
         s=resolve(s)
         camera=camera_view(s)
         # In sampled mode springs advance only when the capture counter changes.
@@ -305,6 +332,23 @@ class Runtime:
         params += [s[str(j)][k] for j in range(4) for k in LIGHT]
         params += [s['view']['inertia'],self.reset,s['view']['cove']]
         actors=people(s)
+        if enhanced and native_flags&4:
+            feedback=self.native_feedback()
+            if feedback and feedback['actor']<len(actors):
+                from manipulators import pin
+                who=actors[feedback['actor']]
+                p=s[who]
+                if p['visible']:
+                    for side,hand in enumerate(feedback['hands']):
+                        if not hand['flags']&1:continue
+                        limb=1-side
+                        pin(p,limb,hand['position'],True)
+                        prefix='l' if side==0 else 'r'
+                        p['mix/'+prefix+'Hand']=1.
+                        p['gripL' if side==0 else 'grip']=hand['grip']
+                        for finger,curl in zip(('Thumb','Index','Mid','Ring','Pinky'),hand['curl']):
+                            p['curl/'+prefix+finger]=curl
+                        p['engineIK']=1
         from live_pose import packet
         payload=bytearray(struct.pack('<73f',*params,*(camera.get(k,v) for k,v in ENV.items())))
         ids=set()
@@ -330,7 +374,10 @@ class Runtime:
                                        *(p[k] for k in PERSON),*pack_actor(p),*(p[k] for k in RIG),bits&2047,bits>>11))
             cfg=node.get('portrait')
             if cfg and cfg['enabled']:
-                from portrait_rig import direct_gaze
+                from portrait_rig import direct_gaze,prepare
+                if cfg.get('guideVersion')!=10:
+                    from rig_asset import load_asset
+                    prepare(load_asset(cfg['source']),cfg)
                 direct_gaze(s,who,actors,cfg)
                 p['_cursor']=cursor or 0.
                 if who in cached:p['_cached']=cached[who]
@@ -343,6 +390,9 @@ class Runtime:
             payload.extend(packet(node.get('skeleton'),p,camera,cfg,history,step if step>0. else 1./60))
         self.pose_history={who:self.pose_history[who] for who in actors if who in self.pose_history}
         count=0
+        object_data=bytearray()
+        body_data=bytearray()
+        current_poses={}
         for k,node in nodes.items():
             p=s[k]
             kind=KINDS.index(node['kind'])
@@ -356,23 +406,40 @@ class Runtime:
             # five channels for its local bounds and normalized animation cursor.
             if kind==6:extra=[p[k] for k in ('red','green','blue','level','radius')]
             else:extra=[*node.get('bounds',{1:(.5,.51,1.1),2:(1.98,4.44,1.3)}.get(kind,(1,1,1))),p.get('phase',0),0]
-            payload.extend(struct.pack('<III32s21f',ident('g'+k),kind,flags,node.get('asset','').encode('ascii'),
+            object_data.extend(struct.pack('<III32s21f',ident('g'+k),kind,flags,node.get('asset','').encode('ascii'),
                                        *xyz(p),*rot(p),*factors(p),*extra,*(p.get(k,v) for k,v in SURFACE.items())))
+            if enhanced:
+                pose=tuple(round(v,5) for v in (*xyz(p),*rot(p),*factors(p)))
+                current_poses[k]=pose
+                dynamic=bool(p.get('dynamic') and not locked(nodes,k) and kind not in (0,6) and k not in baked)
+                grip=grips.get(k) if dynamic else None
+                target,yaw=grip or (xyz(p),p.get('angle',0.))
+                body_flags=int(dynamic)+2*int(grip is not None)+4*int(self.native_pose_keys.get(k)!=pose)
+                body_data.extend(struct.pack('<I11f',body_flags,*(p.get(name,OBJECT[name]) for name in
+                    ('mass','friction','bounce','stiffness','drag','spin','angularDrag')),*target,yaw))
             count+=1
+        if enhanced:
+            if count>512:raise ValueError('原生物理场景最多支持 512 个对象')
+            actor_index=actors.index(vr_actor) if vr_actor in actors else 0
+            payload.extend(struct.pack('<4I',native_flags,actor_index,self.reset,int(s['view'].get('traceTextures',128))))
+            payload.extend(body_data)
+        payload.extend(object_data)
+        self.native_pose_keys=current_poses if enhanced else {}
         if trace is not None:
-            if os.environ.get('VS9_SET')!='atelier':raise ValueError('路径追踪请从独立摄影棚启动')
             if len(trace) not in (5,6):raise ValueError('无效的路径追踪请求')
+            if (len(trace)==5 or trace[5]<9) and os.environ.get('VS9_SET')!='atelier':
+                raise ValueError('摄影棚离线渲染请从独立摄影棚启动')
             payload.extend(struct.pack('<4If',*trace[:5]))
             if len(trace)==6:
-                if trace[5] not in (1,2,6,7,8):raise ValueError('不支持的路径追踪模式')
+                if trace[5] not in (1,2,6,7,8,9,10,11,12,13):raise ValueError('不支持的路径追踪模式')
                 version=struct.unpack_from('<I',self.memory,2*SPLIT-12)[0]
-                if version<(2 if trace[5] in (7,8) else 1):
+                if version<(3 if trace[5]>=9 else 2 if trace[5] in (7,8) else 1):
                     raise ValueError('请更新 VirtualStudio 插件后再选择渲染设备')
                 payload.extend(struct.pack('<I',trace[5]))
         if len(payload)+160>SPLIT:raise ValueError('场景过大')
         self.actors=actors
         struct.pack_into('<i',self.memory,0,self.counter+1)
-        struct.pack_into('<4I',self.memory,128,9,len(actors),count,len(payload))
+        struct.pack_into('<4I',self.memory,128,10 if enhanced else 9,len(actors),count,len(payload))
         self.memory[160:160+len(payload)] = payload
         self.counter += 2
         struct.pack_into('<i',self.memory,0,self.counter)
@@ -436,6 +503,45 @@ class Runtime:
         return dict(ack=ack,frames=tick,error=err,shot=shot,fps=fps,motion=struct.unpack_from('<2f',self.memory,120),
                     trace_device=mode if version>=1 and serial==ack else 0,
                     hands=[pos[i:i+3] for i in range(0,12,3)],feet=[pos[i:i+3] for i in range(12,24,3)])
+
+    def native_feedback(self):
+        base=2*SPLIT-12-30872
+        stamp,version,serial,count,actor,contacts=struct.unpack_from('<i5I',self.memory,base)
+        if stamp&1 or version!=1 or count>512 or contacts>512:return None
+        data=bytes(self.memory[base:base+30872])
+        if stamp!=struct.unpack_from('<i',self.memory,base)[0]:return None
+        hands=[]
+        for i in range(2):
+            values=struct.unpack_from('<2I14f',data,24+64*i)
+            hands.append(dict(flags=values[0],object=values[1],position=values[2:5],rotation=values[5:9],
+                              curl=values[9:14],trigger=values[14],grip=values[15]))
+        bodies={}
+        for i in range(count):
+            values=struct.unpack_from('<3I10f',data,152+52*i)
+            bodies[values[0]]=dict(flags=values[1],contacts=values[2],position=values[3:6],rotation=values[6:10],velocity=values[10:])
+        pairs=[struct.unpack_from('<2I',data,152+52*512+8*i) for i in range(contacts)]
+        return dict(stamp=stamp,serial=serial,actor=actor,hands=hands,bodies=bodies,contacts=pairs)
+
+    def sync_native_bodies(self,doc,feedback):
+        from interaction import localize
+        s=doc.state;resolved=resolve(s)
+        changed=False
+        for k,node in doc.nodes.items():
+            body=feedback['bodies'].get(zlib.crc32(('g'+k).encode('ascii')))
+            if not body or not body['flags']&1 or not s[k].get('dynamic') or locked(doc.nodes,k):continue
+            if k not in resolved:continue
+            parent=resolved.get(node['parent'])
+            w,x,y,z=body['rotation']
+            pitch=math.degrees(math.atan2(2*(w*x+y*z),1-2*(x*x+y*y)))
+            roll=math.degrees(math.asin(max(-1.,min(1.,2*(w*y-z*x)))))
+            yaw=math.degrees(math.atan2(2*(w*z+x*y),1-2*(y*y+z*z)))
+            values=dict(zip('xyz',localize(body['position'],parent)))
+            values.update(angle=yaw-(parent['angle'] if parent else 0.),pitch=pitch,roll=roll)
+            changed|=any(abs(s[k][name]-value)>1.e-5 for name,value in values.items())
+            s[k].update(values)
+            pose=resolve(s)[k]
+            self.native_pose_keys[k]=tuple(round(v,5) for v in (*xyz(pose),*rot(pose),*factors(pose)))
+        return changed
 
     def wait(self, frames=14, shot=False, timeout=35):
         deadline=time.monotonic()+timeout
