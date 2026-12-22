@@ -816,7 +816,8 @@ class LiveSession final : public IRealtimePathTracer
         // renderer may add/remove emitters without rebuilding its pipeline.
         const U traceOptions = (simpleMaps ? 1u : 0u) | (!stats.candidateTriangles ? 2u : 0u) |
                                (settings.samples == 1 ? 4u : 0u) | (!live.dynamicLights && scene.lights.size() == 1 ? 8u : 0u) |
-                               (resample ? 16u : 0u) | (stats.restirGI ? 32u : 0u);
+                               (resample ? 16u : 0u) | (stats.restirGI ? 32u : 0u) |
+                               (GpuData::HasOpticalShadows(scene) ? 128u : 0u);
 #ifdef CRY_PATH_TRACING_NRD
         nrdSpecialization = traceOptions;
         if (live.prewarm!=LiveDenoiser::BuiltIn && gpu.nrdAdapter && std::thread::hardware_concurrency()>4)

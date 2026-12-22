@@ -91,6 +91,7 @@ struct Parameters : Globals
     std::vector<unsigned> identity;
     CryPathTracing::Settings trace{};
     CryPathTracing::Backend traceBackend = CryPathTracing::Backend::CPU;
+    bool traceLive = false;
     std::vector<Object> objects;
     void resize(size_t n)
     {
@@ -191,7 +192,7 @@ struct Link
         if(!len||len>=sizeof(name)||strncmp(name,"Local\\VirtualStudio_",20)!=0)return false;
         handle=OpenFileMappingA(FILE_MAP_READ|FILE_MAP_WRITE,FALSE,name);
         if(handle)page=static_cast<Packet*>(MapViewOfFile(handle,FILE_MAP_READ|FILE_MAP_WRITE,0,0,Split*2));
-        if(page) feedback()={1,0,0};
+        if(page) feedback()={2,0,0};
         return page!=nullptr;
     }
     bool Read()
@@ -253,6 +254,7 @@ struct Link
             pending.actors[i]=w.actor;pending.extra[i]=w.extra;pending.rigs[i]=w.rig;
         }
         pending.trace.samples=0;
+        pending.traceLive=false;
         if(size_t(end-src)==sizeof(Parameters::Object)*c+24)
         {
             pending.trace.stratifySoftwareCamera=true;
@@ -264,6 +266,8 @@ struct Link
             case 1: pending.traceBackend=CryPathTracing::Backend::Auto; break;
             case 2: pending.traceBackend=CryPathTracing::Backend::CPU; break;
             case 6: pending.traceBackend=CryPathTracing::Backend::Compute; break;
+            case 7: pending.traceBackend=CryPathTracing::Backend::Auto; pending.traceLive=true; break;
+            case 8: pending.traceBackend=CryPathTracing::Backend::Compute; pending.traceLive=true; break;
             default: return false;
             }
         }
@@ -272,6 +276,8 @@ struct Link
             auto& t=pending.trace;
             memcpy(&t.width,end-20,4);memcpy(&t.height,end-16,4);memcpy(&t.samples,end-12,4);
             memcpy(&t.bounces,end-8,4);memcpy(&t.exposure,end-4,4);
+            if (pending.traceLive && (!t.samples || t.samples>4 || !t.bounces || t.bounces>8 ||
+                !t.width || !t.height || t.width>4096 || t.height>4096)) return false;
             end-=20;
         }
         if(size_t(end-src)!=sizeof(Parameters::Object)*c)return false;

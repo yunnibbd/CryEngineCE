@@ -5,7 +5,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 # The CPU implementation can also be compiled on its own by offline tools.
-add_library(CryRenderPathTracing STATIC PathTracer.cpp SkinOptics.h ../../CryCommon/CryRenderer/IPathTracer.h)
+add_library(CryRenderPathTracing STATIC PathTracer.cpp SkinOptics.h CharacterTransport.h CharacterTransport.hlsli ../../CryCommon/CryRenderer/IPathTracer.h)
 target_include_directories(CryRenderPathTracing PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/../../CryCommon")
 target_compile_features(CryRenderPathTracing PUBLIC cxx_std_17)
 set_target_properties(CryRenderPathTracing PROPERTIES FOLDER "CryEngine/Rendering")
@@ -31,7 +31,7 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND OPTION_RENDER_PATH_TRACING_COMPUTE)
             add_custom_command(OUTPUT "${dxbc}"
                 COMMAND "${CRY_PATH_TRACING_FXC}" /nologo /T cs_5_0 /E ${entry} /O3 /WX /Ges
                     /Fh "${dxbc}" /Vn g_Software${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Software.hlsl"
-                DEPENDS Software.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_FXC}" VERBATIM)
+                DEPENDS Software.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_FXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${dxbc}")
         endforeach()
         foreach(entry Skin Refit LiveTrace LiveSpatial Resolve Detail Film FilmHDR)
@@ -40,7 +40,7 @@ if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND OPTION_RENDER_PATH_TRACING_COMPUTE)
                 COMMAND "${CRY_PATH_TRACING_FXC}" /nologo /T cs_5_0 /E ${entry} /O3 /WX /Ges
                     /DPT_ENTRY_${entry} /Fh "${dxbc}" /Vn g_Compute${entry} "${CMAKE_CURRENT_SOURCE_DIR}/ComputeLive.hlsl"
                 DEPENDS ComputeLive.hlsl SoftwareTraversal.hlsli Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli
-                    PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_FXC}" VERBATIM)
+                    PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_FXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${dxbc}")
         endforeach()
         target_sources(CryRenderPathTracing PRIVATE ComputeBackend.cpp ComputeBackend.h NativeDxgi.h ComputeLive.inl LiveResolution.h GpuScene.h)
@@ -63,13 +63,13 @@ if(WIN32 AND OPTION_RENDER_PATH_TRACING_DXR)
         add_custom_command(OUTPUT "${dxil}"
             COMMAND "${CRY_PATH_TRACING_DXC}" -T cs_6_5 -E Trace -O3 -WX -Ges
                 -Fh "${dxil}" -Vn g_PathTracingCS "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
-            DEPENDS PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli VERBATIM)
+            DEPENDS PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli VERBATIM)
         foreach(entry Skin LiveTrace LiveSpatial Resolve Detail)
             set(dxr_live "${CMAKE_CURRENT_BINARY_DIR}/Dxr${entry}.h")
             add_custom_command(OUTPUT "${dxr_live}"
                 COMMAND "${CRY_PATH_TRACING_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges -DPT_DXR_LIVE=1
                     -Fh "${dxr_live}" -Vn g_Dxr${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Realtime.hlsl"
-                DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_DXC}" VERBATIM)
+                DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_DXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${dxr_live}")
         endforeach()
         if(OPTION_RENDER_PATH_TRACING_COMPUTE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
@@ -79,7 +79,7 @@ if(WIN32 AND OPTION_RENDER_PATH_TRACING_DXR)
                     COMMAND "${CRY_PATH_TRACING_DXC}" -T cs_6_0 -E ${entry} -O3 -WX -Ges -HV 2018
                         -DPT_ENTRY_${entry} -Fh "${software}" -Vn g_D3D12Compute${entry} "${CMAKE_CURRENT_SOURCE_DIR}/ComputeLive.hlsl"
                     DEPENDS ComputeLive.hlsl SoftwareTraversal.hlsli Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli
-                        PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_DXC}" VERBATIM)
+                        PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_DXC}" VERBATIM)
                 target_sources(CryRenderPathTracing PRIVATE "${software}")
             endforeach()
             target_compile_definitions(CryRenderPathTracing PRIVATE CRY_PATH_TRACING_D3D12_COMPUTE=1)
@@ -114,14 +114,14 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
             COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E Trace -O3 -WX -Ges
                 -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -fvk-u-shift 6 0
                 -Fh "${spv}" -Vn g_PathTracingSpv "${CMAKE_CURRENT_SOURCE_DIR}/PathTracing.hlsl"
-            DEPENDS PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+            DEPENDS PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
         foreach(entry Skin LiveTrace LiveSpatial Resolve Detail)
             set(live "${CMAKE_CURRENT_BINARY_DIR}/PathTracing${entry}.h")
             add_custom_command(OUTPUT "${live}"
                 COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
                     -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout
                     -Fh "${live}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Realtime.hlsl"
-                DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+                DEPENDS Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
             target_sources(CryRenderPathTracing PRIVATE "${live}")
         endforeach()
         if(OPTION_RENDER_PATH_TRACING_COMPUTE)
@@ -133,7 +133,7 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                         -fvk-u-shift 16 0 -fvk-b-shift 32 0 -DPT_ENTRY_${entry}
                         -Fh "${software}" -Vn g_VulkanCompute${entry} "${CMAKE_CURRENT_SOURCE_DIR}/ComputeLive.hlsl"
                     DEPENDS ComputeLive.hlsl SoftwareTraversal.hlsli Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli
-                        PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
+                        PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}" VERBATIM)
                 target_sources(CryRenderPathTracing PRIVATE "${software}")
             endforeach()
             target_sources(CryRenderPathTracing PRIVATE VulkanSoftwareLive.inl)
@@ -158,7 +158,7 @@ if(OPTION_RENDER_PATH_TRACING_VULKAN)
                         COMMAND "${CRY_PATH_TRACING_SPIRV_DXC}" -T cs_6_5 -E ${entry} -O3 -WX -Ges
                             -spirv -fspv-target-env=vulkan1.2 -fvk-use-scalar-layout -I "${nrd}/Shaders"
                             -Fh "${nrd_shader}" -Vn g_PathTracing${entry} "${CMAKE_CURRENT_SOURCE_DIR}/Nrd.hlsl"
-                        DEPENDS Nrd.hlsl Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}"
+                        DEPENDS Nrd.hlsl Realtime.hlsl LiveSampling.hlsli LiveGI.hlsli PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli "${CRY_PATH_TRACING_SPIRV_DXC}"
                             "${nrd}/Shaders/NRD.hlsli" "${nrd}/Shaders/NRDConfig.hlsli" VERBATIM)
                     target_sources(CryRenderPathTracing PRIVATE "${nrd_shader}")
                 endforeach()
@@ -183,7 +183,7 @@ endif()
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     find_package(Threads REQUIRED)
-    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp Tests/LiveScenes.inl Tests/SoftwareTest.inl Tests/CrossBackendTest.inl Tests/SkinMaterialTest.inl)
+    add_executable(CryPathTracingTest Tests/VulkanSmoke.cpp Tests/LiveScenes.inl Tests/SoftwareTest.inl Tests/CrossBackendTest.inl Tests/SkinMaterialTest.inl Tests/CharacterTransportTest.inl)
     target_link_libraries(CryPathTracingTest PRIVATE CryRenderPathTracing Threads::Threads)
     if(cry_test_compute)
         # Only the standalone validation tool can read back fixed-ray hits.
@@ -191,7 +191,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
         add_custom_command(OUTPUT "${verify_dx}"
             COMMAND "${CRY_PATH_TRACING_FXC}" /nologo /T cs_5_0 /E Verify /O3 /WX /Ges
                 /Fh "${verify_dx}" /Vn g_ComputeVerify "${CMAKE_CURRENT_SOURCE_DIR}/Tests/Verify.hlsl"
-            DEPENDS Tests/Verify.hlsl ComputeLive.hlsl Realtime.hlsl PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli SkinLighting.hlsli
+            DEPENDS Tests/Verify.hlsl ComputeLive.hlsl Realtime.hlsl PathTracing.hlsl CharacterMaterialTypes.hlsli CharacterMaterial.hlsli CharacterTransport.hlsli SkinLighting.hlsli
                 SoftwareTraversal.hlsli LiveGI.hlsli LiveSampling.hlsli "${CRY_PATH_TRACING_FXC}" VERBATIM)
         target_sources(CryRenderPathTracing PRIVATE "${verify_dx}")
         target_compile_definitions(CryRenderPathTracing PUBLIC CRY_PATH_TRACING_TEST_RAYS=1)
@@ -205,6 +205,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     include(CTest)
     if(BUILD_TESTING)
         add_test(NAME PathTracing.SkinCPU COMMAND CryPathTracingTest --skin-cpu)
+        add_test(NAME PathTracing.OpticsCPU COMMAND CryPathTracingTest --optics-cpu)
+        set_tests_properties(PathTracing.OpticsCPU PROPERTIES LABELS "CPU;Optics" TIMEOUT 180)
         set_tests_properties(PathTracing.SkinCPU PROPERTIES LABELS "CPU;Skin" TIMEOUT 180)
         option(CRY_PATH_TRACING_TEST_EXPECT_NO_RT "Run the explicit no-Ray-Query fallback contract on this host" OFF)
         option(CRY_PATH_TRACING_TEST_COMPUTE "Require a physical D3D11 compute adapter in tests" OFF)
@@ -212,6 +214,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             add_test(NAME PathTracing.SoftwareGPU COMMAND CryPathTracingTest --compute)
             set_tests_properties(PathTracing.SoftwareGPU PROPERTIES LABELS "Compute;GPU" TIMEOUT 180)
             add_test(NAME PathTracing.SkinCompute COMMAND CryPathTracingTest --skin-compute)
+            add_test(NAME PathTracing.OpticsCompute COMMAND CryPathTracingTest --optics-compute)
+            set_tests_properties(PathTracing.OpticsCompute PROPERTIES LABELS "Compute;GPU;Optics" TIMEOUT 240)
             set_tests_properties(PathTracing.SkinCompute PROPERTIES LABELS "Compute;GPU;Skin" TIMEOUT 180)
         endif()
         if(NOT cry_test_compute AND NOT cry_test_dxr AND NOT cry_test_vulkan)
@@ -223,6 +227,8 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
             add_test(NAME PathTracing.Live COMMAND CryPathTracingTest)
             set_tests_properties(PathTracing.Live PROPERTIES LABELS "Vulkan;GPU" TIMEOUT 180)
             add_test(NAME PathTracing.SkinVulkan COMMAND CryPathTracingTest --skin-vulkan)
+            add_test(NAME PathTracing.OpticsVulkan COMMAND CryPathTracingTest --optics-vulkan)
+            set_tests_properties(PathTracing.OpticsVulkan PROPERTIES LABELS "Vulkan;GPU;Optics" TIMEOUT 180)
             set_tests_properties(PathTracing.SkinVulkan PROPERTIES LABELS "Vulkan;GPU;Skin" TIMEOUT 180)
         endif()
     endif()

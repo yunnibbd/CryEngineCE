@@ -40,6 +40,7 @@ struct alignas(16) Params
     U filter, stratify;
     CameraOffset offset;
     float strength, indirect;
+    U opticalShadows;
 };
 static_assert(sizeof(Params) == 128);
 
@@ -222,7 +223,7 @@ struct Compute
                const std::function<void(Image&&)>& publish, ComputeStats& stats)
     {
         Params c{GpuData::MakeConstants(scene,s),s.filterCPU ? s.filterRadius : 0u,
-                 U(s.stratifySoftwareCamera),{},s.filterStrength,s.indirectGain};
+                 U(s.stratifySoftwareCamera),{},s.filterStrength,s.indirectGain,U(GpuData::HasOpticalShadows(scene))};
         const bool timer = Query(D3D11_QUERY_TIMESTAMP_DISJOINT,disjoint) &&
                            Query(D3D11_QUERY_TIMESTAMP,begin) && Query(D3D11_QUERY_TIMESTAMP,end);
         if (timer)

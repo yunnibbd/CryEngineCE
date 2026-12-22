@@ -46,7 +46,19 @@ struct SoftwareEmittance
     uint32_t width = 0, height = 0;
     std::vector<uint8_t> rgba;
 };
-enum class CharacterMapSlot : uint32_t { Normal, Roughness, Specular, Metalness, Scattering, Count };
+// Surface retains the legacy material class (including its visibility rules).
+// Explicit optical models refine that class without changing the raster shader.
+enum class CharacterModel : uint32_t
+{
+    Automatic, Hair, Eye, Iris, Sclera, Pupil, Cornea, TearFilm,
+    Cotton, Satin, Velvet, Leather, Sheer, Knit, Denim, Eyelash
+};
+enum class CharacterMapSlot : uint32_t
+{
+    Normal, Roughness, Specular, Metalness, Scattering,
+    Flow, DetailNormal, Transmission, EyeMask, CorneaNormal, Height, Count
+};
+static constexpr size_t LegacyCharacterMapCount = 5;
 // The descriptor remains compatible with the existing scalar channel ABI.
 // A Specular RGB map may represent absolute linear F0 or a multiplier of the
 // surface's authored reflectance, as used by native CryEngine materials.
@@ -54,6 +66,9 @@ static constexpr uint32_t CharacterMapInvert = 8;
 static constexpr uint32_t CharacterMapSpecularMultiplier = 16;
 constexpr bool ValidCharacterMapChannel(CharacterMapSlot slot, uint32_t channel)
 {
+    if (slot==CharacterMapSlot::Flow || slot==CharacterMapSlot::DetailNormal ||
+        slot==CharacterMapSlot::EyeMask || slot==CharacterMapSlot::CorneaNormal)
+        return channel==0;
     if ((channel & 7u) > 4u) return false;
     const uint32_t flags = channel & ~7u;
     return flags == 0 || flags == CharacterMapInvert ||
@@ -75,7 +90,90 @@ struct CharacterOptics
     Float3 scatteringDistance = {.0018f, .0008f, .00035f};
     float ior = 1.376f, anisotropy = .7f, sheen = .35f, normalStrength = 1.f;
     float transmission = .2f, thickness = .002f;
+    CharacterModel model = CharacterModel::Automatic;
+    // RG flow maps use signed tangent-space U,V. On individual ribbons,
+    // U spans the fiber diameter. Cards integrate an unresolved cross section.
+    bool strandRibbon = false;
+    float azimuthRoughness = .3f, cuticleTilt = .035f; // radians
+    Float3 absorption = {}; // extinction in inverse metres, zero selects color-derived extinction
+    float fiberDiameter = .00007f, fiberScatter = .15f;
+    float sheenRoughness = .65f, coatWeight = .25f, coatRoughness = .09f;
+    // Corneal layer between the outside and inside media. The two
+    // interfaces can be represented as a thin layer on one mesh.
+    float innerIor = 1.336f, outerIor = 1.f, irisDepth = .0018f, pupilScale = 1.f;
+    float detailStrength = 1.f;
 };
+constexpr CharacterModel ResolveCharacterModel(Surface surface, CharacterModel model)
+{
+    if (model != CharacterModel::Automatic) return model;
+    switch (surface)
+    {
+    case Surface::Hair: return CharacterModel::Hair;
+    case Surface::Eye: return CharacterModel::Eye;
+    case Surface::Cornea: return CharacterModel::Cornea;
+    case Surface::Textile: return CharacterModel::Cotton;
+    default: return CharacterModel::Automatic;
+    }
+}
+constexpr bool IsCharacterHair(CharacterModel model)
+{
+    return model == CharacterModel::Hair || model == CharacterModel::Eyelash;
+}
+constexpr bool IsCharacterInterface(CharacterModel model)
+{
+    return model == CharacterModel::Cornea || model == CharacterModel::TearFilm;
+}
+constexpr bool IsCharacterTextile(CharacterModel model)
+{
+    return model >= CharacterModel::Cotton && model <= CharacterModel::Denim;
+}
+constexpr Surface CharacterSurface(CharacterModel model, Surface fallback)
+{
+    if (IsCharacterHair(model)) return Surface::Hair;
+    if (IsCharacterInterface(model)) return Surface::Cornea;
+    if (IsCharacterTextile(model)) return Surface::Textile;
+    if (model >= CharacterModel::Eye && model <= CharacterModel::Pupil) return Surface::Eye;
+    return fallback;
+}
+// Defaults are keyed by the material model, independent of any actor or level.
+inline CharacterOptics DefaultCharacterOptics(CharacterModel model)
+{
+    CharacterOptics o;
+    o.enabled = true;
+    o.model = model;
+    if (IsCharacterHair(model))
+    {
+        o.ior = 1.55f; o.transmission = 1.f;
+        o.fiberScatter = .22f;
+    }
+    else if (IsCharacterInterface(model))
+    {
+        o.ior = model == CharacterModel::TearFilm ? 1.336f : 1.376f;
+        o.innerIor = 1.336f; o.thickness = model == CharacterModel::TearFilm ? .000008f : .00055f;
+        o.coatRoughness = .035f; o.transmission = 1.f;
+    }
+    else if (model >= CharacterModel::Eye && model <= CharacterModel::Pupil)
+    {
+        o.coatWeight = model == CharacterModel::Eye || model == CharacterModel::Sclera ? 1.f : 0.f;
+        o.coatRoughness = .075f; o.transmission = 0;
+    }
+    else if (IsCharacterTextile(model))
+    {
+        o.ior = 1.5f; o.anisotropy = .35f; o.transmission = .025f;
+        o.coatWeight = 0; o.thickness = .001f;
+        switch (model)
+        {
+        case CharacterModel::Satin: o.anisotropy = .82f; o.sheen = .12f; break;
+        case CharacterModel::Velvet: o.sheen = .85f; o.sheenRoughness = .6f; break;
+        case CharacterModel::Leather: o.anisotropy = .08f; o.sheen = 0; o.coatWeight = .35f; o.transmission = 0; break;
+        case CharacterModel::Sheer: o.transmission = .65f; o.thickness = .00018f; o.anisotropy = .65f; break;
+        case CharacterModel::Knit: o.sheen = .55f; o.thickness = .002f; break;
+        case CharacterModel::Denim: o.sheen = .45f; o.anisotropy = .45f; break;
+        default: break;
+        }
+    }
+    return o;
+}
 struct Material
 {
     Surface surface = Surface::Opaque;

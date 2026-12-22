@@ -10,7 +10,12 @@ from rig_asset import DEST,load_asset
 
 ROLES=dict(plain='普通',skin='身体皮肤',face='面部皮肤',iris='眼球与虹膜',cornea='角膜',lash='睫毛',hair='头发',
            knit='针织',cotton='棉布',denim='牛仔',leather='皮革',lip='嘴唇')
-MAPS=dict(base='基础色',normal='切线法线',rough='粗糙度',metal='金属度',spec='高光',ao='遮蔽',alpha='透明度')
+MAPS=dict(base='基础色',normal='切线法线',rough='粗糙度',metal='金属度',spec='高光',ao='遮蔽',alpha='透明度',
+          flow='光追纤维方向 RG',detail='光追细节法线',transmission='光追透射',eyeMask='光追眼部遮罩 RGBA',
+          corneaNormal='光追角膜法线',height='光追虹膜深度')
+PT_MODELS=dict(auto='自动',hair='发束',eye='组合眼球',iris='独立虹膜',sclera='巩膜',pupil='瞳孔',
+               cornea='角膜',tear='泪膜',cotton='棉布',satin='丝绸/缎面',velvet='绒面',leather='皮革',
+               sheer='透光织物',knit='针织',denim='牛仔',lash='睫毛')
 BANDS={'knit':(.81,.035),'cotton':(.72,.025),'denim':(.68,.032),'leather':(.34,.057),'hair':(.51,.065),
        'lip':(.32,.04),'cornea':(.09,.07),'iris':(.22,.053),'skin':(.53,.04),'face':(.51,.039)}
 PROPS=dict(skin=True,micro=True,eye=True,hair=True,cloth=True,sss=True,contact=True,fill=False)
@@ -169,6 +174,34 @@ def card_atlas(info,slot):
     return 'objects/studio/imports/'+dest.name
 
 
+def card_optical_mask(info,slot):
+    """The same UV islands as card_atlas, with independent iris/pupil and radial data."""
+    dest=DEST/(digest(['card-optical4',info['id'],slot])+'_eye_mask.dds')
+    if not dest.exists():
+        j=info['materials'][slot]['part']
+        with np.load(DEST/(info['id']+'.npz'),allow_pickle=False) as data:
+            rows=data[f'{j}_mat']==info['parts'][j]['slots'].index(slot)
+            uv=data[f'{j}_uv'][rows].reshape(-1,2)
+            pts=data[f'{j}_xyz'][data[f'{j}_tri'][rows].ravel()]
+        mask=np.zeros((1024,1024,4),dtype='u1')
+        mask[:,:,2:]=255
+        u,v=np.meshgrid(np.arange(1024),np.arange(1024))
+        for side in (-1,1):
+            use=uv[pts[:,0]*side>0]
+            if len(use)<3:continue
+            low,high=use.min(0),use.max(0)
+            if np.any(high-low<.0001):continue
+            center=(low+high)*512
+            width,height=(high-low)*1024
+            r=np.hypot((u-center[0])/(.212*width),(v-center[1])/(.54*height))
+            inside=r<1
+            mask[inside,0]=255
+            # The path-tracing layer introduces the pupil using the radial field.
+            mask[inside,2]=np.clip(r[inside]*255,0,255).astype('u1')
+        Image.fromarray(mask,'RGBA').save(dest)
+    return 'objects/studio/imports/'+dest.name
+
+
 def fibre_gradient(src,data):
     root=data.get('rootRGB',[1.,1.,1.])
     tip=data.get('tipRGB',[1.,1.,1.])
@@ -240,7 +273,7 @@ def contact_map(src,info,cfg,index,kind):
 
 
 def generate(info,conf):
-    tag=digest([info['id'],{k:v for k,v in conf['switch'].items() if k!='fill'},conf['slots'],conf.get('contact'),conf.get('guides'),'material9-3'])
+    tag=digest([info['id'],{k:v for k,v in conf['switch'].items() if k!='fill'},conf['slots'],conf.get('contact'),conf.get('guides'),'material9-5'])
     sw=conf['switch']
     for i,kind,data,maps in slots(info,conf):
         file=DEST/f'{tag}_{i}.mtl'
@@ -284,6 +317,34 @@ def generate(info,conf):
             if data.get('cutout') is not None:mat.set('AlphaTest',str(data['cutout']))
         if kind in ('knit','cotton','denim') and sw['cloth']:
             images.update(Bumpmap='objects/studio/studio_weave_ddn.dds')
+        # The same optical metadata is persisted on the native .mtl for
+        # Sandbox and GameLauncher. The raster shader ignores PT parameters.
+        from trace_scene import optical_model,optical_values,MODEL_IDS,TEXTILE,EYE
+        model=optical_model(kind,info['materials'][i]['name'],data)
+        group='eye' if model in EYE else 'hair' if model in ('hair','lash') else 'cloth' if model in TEXTILE else 'skin'
+        if (model!='auto' or kind in ('skin','face','lip')) and sw[group]:
+            values,absorption=optical_values(model,data)
+            if model!='auto':params['PTModel']=MODEL_IDS[model]
+            names=dict(ior='PTIOR',innerIor='PTInnerIOR',outerIor='PTOuterIOR',anisotropy='PTAnisotropy',
+                       azimuthRoughness='PTAzimuthRoughness',cuticleTilt='PTCuticleTilt',fiberDiameter='PTFiberDiameter',
+                       fiberScatter='PTFiberScatter',sheen='PTSheen',sheenRoughness='PTSheenRoughness',
+                       transmission='PTTransmission',thickness='PTThickness',coatWeight='PTCoatWeight',
+                       coatRoughness='PTCoatRoughness',irisDepth='PTIrisDepth',pupilScale='PTPupilScale',
+                       normalStrength='PTNormalStrength',detailStrength='PTDetailStrength')
+            for label,key in names.items():params[key]=values[label]
+            for axis,value in zip('RGB',absorption):
+                if value:params['PTAbsorption'+axis]=value
+            if data.get('strandRibbon'):params['PTStrandRibbon']=1
+            for name,slot in [('flow','[1] Custom'),('detail','Detail'),('transmission','Translucency'),
+                              ('eyeMask','[1] Custom'),('corneaNormal','Custom'),('height','Heightmap')]:
+                if 'file' not in maps.get(name,{}):continue
+                images[slot]=texture(maps[name])
+                if name=='flow':params['PTFlowMap']=1
+                if name=='detail':params['PTDetailMap']=1
+                if name=='eyeMask':params['PTEyeMask']=1
+            if model=='eye' and conf['support']['card'] and 'base' not in data.get('maps',{}) and 'eyeMask' not in maps:
+                images['[1] Custom']=card_optical_mask(info,i)
+                params['PTEyeMask']=1
         images['Diffuse']=contact_map(images['Diffuse'],info,conf,i,kind)
         if spec:images['Specular']=spec
         if 'file' in maps.get('normal',{}):images['Bumpmap']=texture(maps['normal'])

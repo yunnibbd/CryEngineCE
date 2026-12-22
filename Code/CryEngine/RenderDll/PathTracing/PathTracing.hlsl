@@ -30,6 +30,8 @@ struct ViewData
 #ifdef PT_LIVE
     uint frame, flags, dynamicBase, dynamicCount;
     float sunGain, sunRadius, localGain, indirectGain;
+#else
+    uint opticalShadows, reserved0, reserved1, reserved2;
 #endif
 };
 #if defined(__spirv__) && !defined(PT_COMPUTE_LIVE)
@@ -49,7 +51,7 @@ ConstantBuffer<ViewData> view : register(b0);
 // Matches LiveSession::Prepare. Specialization removes unused ray queries
 // and the nested sample/light loops in the common single-sun preview.
 #ifdef PT_DXR_LIVE
-static const uint traceOptions = (view.flags >> 8) & 127u;
+static const uint traceOptions = (view.flags >> 8) & 255u;
 #elif !defined(PT_COMPUTE_LIVE)
 [[vk::constant_id(0)]] const uint traceOptions = 0;
 #endif
@@ -57,6 +59,7 @@ static const bool simpleMaps = (traceOptions & 1) != 0;
 static const bool opaqueOnly = (traceOptions & 2) != 0;
 static const bool singleSample = (traceOptions & 4) != 0;
 static const bool singleLight = (traceOptions & 8) != 0;
+static const bool opticalShadows = (traceOptions & 128) != 0;
 #ifdef PT_COMPUTE_LIVE
 RWStructuredBuffer<Vertex> skinVertices : register(u0);
 StructuredBuffer<Vertex> vertices : register(t10);
@@ -142,14 +145,12 @@ float3 hemisphere(float3 n, inout uint state)
     return t * (r * cos(phi)) + cross(n,t) * (r * sin(phi)) + n * sqrt(1 - r*r);
 }
 
-float4 sampleMap(uint4 face, float2 uv, Material m)
+float4 sampleMapUV(float2 st, Material m)
 {
     if (m.width == 0)
         return 1;
     // Match the CPU's wrapped bilinear filter in linear space, including
     // opacity. Point sampling here changes the visibility of cutout hits.
-    float2 a = vertices[face.x].uv;
-    float2 st = a + uv.x*(vertices[face.y].uv-a) + uv.y*(vertices[face.z].uv-a);
     uint2 size = uint2(m.width, m.height);
     float2 p = frac(st)*size - .5;
     uint2 base = uint2(int2(floor(p)) + int2(size));
@@ -174,6 +175,11 @@ float4 sampleMap(uint4 face, float2 uv, Material m)
         result += c * ((k & 1) ? f.x : 1-f.x) * ((k & 2) ? f.y : 1-f.y);
     }
     return result;
+}
+float4 sampleMap(uint4 face,float2 uv,Material m)
+{
+    float2 a=vertices[face.x].uv;
+    return sampleMapUV(a+uv.x*(vertices[face.y].uv-a)+uv.y*(vertices[face.z].uv-a),m);
 }
 
 #include "CharacterMaterial.hlsli"
@@ -327,14 +333,47 @@ bool characterSurfaceHit(float3 origin,float3 direction,float limit,uint lane,in
 {
     return intersect(origin,direction,limit,false,state,hit.face,hit.uv,hit.distance);
 }
-bool characterOccluded(float3 origin,float3 direction,float limit,uint lane,inout uint state)
+float3 characterVisibility(float3 origin,float3 direction,float limit,uint lane,inout uint state)
 {
+    // Ordered intersections accumulate thin-walled extinction. Ordinary
+    // scenes retain the inexpensive legacy any-hit visibility traversal.
+    float3 visibility=1.;
 #ifdef PT_LIVE
-    return blocked(origin,direction,limit,1u,state);
+    if (!opticalShadows) visibility=blocked(origin,direction,limit,1u,state)?0.:1.;
 #else
-    uint ignored;float2 uv;float distance;
-    return intersect(origin,direction,limit,true,state,ignored,uv,distance);
+    if (!view.opticalShadows)
+    {
+        uint ignored;float2 uv;float distance;
+        visibility=intersect(origin,direction,limit,true,state,ignored,uv,distance)?0.:1.;
+    }
 #endif
+    else
+    {
+        bool finished=false;
+        [loop] for (uint layer=0;layer<24;++layer)
+        {
+            uint id;float2 bary;float distance;
+            if (limit<=.000065) { finished=true;break; }
+            if (!intersect(origin,direction,limit,false,state,id,bary,distance)) { finished=true;break; }
+            uint4 f=faces[id];
+            Material m=materials[f.w];
+            if (m.surface!=3 || m.opticsEnabled)
+            {
+                if (!m.opticsEnabled || !(ctIsInterface(m.model) || ctIsTextile(m.model))) { visibility=0.;finished=true;break; }
+                Vertex a=vertices[f.x],b=vertices[f.y],c=vertices[f.z];
+                float3 geom=characterUnit(cross(b.position-a.position,c.position-a.position),float3(0,0,1));
+                float2 st=a.uv+bary.x*(b.uv-a.uv)+bary.y*(c.uv-a.uv);
+                if (m.characterMaps[7].width) m.transmission*=characterChannel(st,m.characterMaps[7]);
+                float3 tint=min(.98,m.base*sampleMapUV(st,m).rgb);
+                visibility*=ctShadowTransmission(characterTransport(m,tint,m.specular.xxx,0.),dot(geom,direction));
+                if (ctPeak(visibility)<1.e-5) { visibility=0.;finished=true;break; }
+            }
+            float advance=distance+.00013;
+            origin+=direction*advance;limit-=advance;
+        }
+        if (!finished) visibility=0.;
+    }
+    return visibility;
 }
 #include "SkinLighting.hlsli"
 
@@ -353,6 +392,7 @@ float3 shade(float3 origin, float3 d, inout uint state
     guide.position = d;
 #endif
     float3 L = 0, throughput = 1;
+    float mediumIor=1.;
     for (uint bounce = 0; bounce < view.bounces; ++bounce)
     {
         uint id; float2 uv; float t;
@@ -383,9 +423,22 @@ float3 shade(float3 origin, float3 d, inout uint state
         if (dot(n,g) < 0) n = -n;
         if (dot(n,d) > -.005) n = g;
         float3 smoothNormal=n;
-        float3 specularColor=m.specular.xxx,strand=float3(0,0,1);
+        float3 specularColor=m.specular.xxx,strand=float3(0,0,1),coatNormal=n;
+        float2 st=a.uv+uv.x*(b.uv-a.uv)+uv.y*(c.uv-a.uv);
+        float2 originalST=st;
         if (m.opticsEnabled)
-            characterMaterial(m,a.uv+uv.x*(b.uv-a.uv)+uv.y*(c.uv-a.uv),b.position-a.position,c.position-a.position,b.uv-a.uv,c.uv-a.uv,g,d,n,strand,specularColor);
+        {
+            characterMaterial(m,st,b.position-a.position,c.position-a.position,b.uv-a.uv,c.uv-a.uv,g,d,n,strand,specularColor,coatNormal);
+            if (any(st!=originalST)) base=min(.98,m.base*sampleMapUV(st,m).rgb);
+        }
+        bool advanced=m.opticsEnabled && ctUsesBsdf(m.model);
+        bool opticalInterface=m.opticsEnabled && ctIsInterface(m.model);
+        float fiberOffset=0.;
+        if (advanced && ctIsHair(m.model)) fiberOffset=2*(m.strandRibbon?frac(st.x):random(state))-1.;
+        CTMaterial optics=characterTransport(m,base,specularColor,fiberOffset);
+        if (advanced && ctIsEye(m.model) && mediumIor>1.01) optics.coatWeight=0.;
+        CTFrame opticalFrame=ctFrame(n,strand,coatNormal,-d);
+        bool backlit=advanced && ctBacklights(optics);
         float3 p = origin + d * t;
 #ifdef PT_LIVE
         if (bounce == 1)
@@ -396,12 +449,13 @@ float3 shade(float3 origin, float3 d, inout uint state
             guide.secondFace = id;
             // Rough surfaces can reconnect a radiance suffix. Leave sharp
             // mirrors and transmission on their directly sampled path.
-            guide.pathValid = m.surface!=3 && (m.metal<.5 || m.roughness>=.3);
+            guide.pathValid = !m.opticsEnabled && m.surface!=3 && (m.metal<.5 || m.roughness>=.3);
         }
         if (bounce == 0)
         {
             guide.material = f.w;
-            guide.roughness = m.roughness;
+            guide.roughness = opticalInterface?m.coatRoughness:
+                (advanced && ctIsHair(m.model)?sqrt(max(.001,m.roughness*m.azimuthRoughness)):m.roughness);
             guide.metal = m.metal;
             guide.specularColor = specularColor;
 #ifdef PT_COMPUTE_LIVE
@@ -445,7 +499,8 @@ float3 shade(float3 origin, float3 d, inout uint state
             float inversePdf = bounce ? float(view.lightCount) : 1.;
             if (reuseLights && view.lightCount>1 && bounce!=0)
             {
-                float backlighting = m.opticsEnabled && (m.surface==1 || m.surface==4) ? saturate(m.transmission) : 0.;
+                float backlighting = backlit ? (ctIsHair(m.model)?1.:saturate(m.transmission)) :
+                    (m.opticsEnabled && m.surface==1 ? saturate(m.transmission) : 0.);
                 // Power/cosine importance works well for diffuse illumination.
                 // A narrow reflective lobe or transmission needs additional
                 // proposal support for emitters in directions it can miss.
@@ -475,7 +530,7 @@ float3 shade(float3 origin, float3 d, inout uint state
             // Every point of the emitter disk lies below the surface in
             // this case. Preserve the two RNG advances even when no sample
             // can contribute. Allow a margin for normalized-vector precision.
-            if (!(m.opticsEnabled&&(m.surface==1||m.surface==4)) && dot(n,delta) < -abs(light.radius)*1.001-.0001*max(1.,sqrt(centreDistanceSquared))) continue;
+            if (!(skin || backlit) && dot(n,delta) < -abs(light.radius)*1.001-.0001*max(1.,sqrt(centreDistanceSquared))) continue;
             if (!bounce) diskUV = emitterSample(pixel,sampleIndex,lightIndex);
             float3 axis = normalize(delta);
             float3 tangent = normalize(cross(axis,abs(axis.z)<.99 ? float3(0,0,1) : float3(1,0,0)));
@@ -500,13 +555,10 @@ float3 shade(float3 origin, float3 d, inout uint state
                 continue;
             }
             float nl = saturate(dot(n,l));
-            if (nl == 0 && !(m.opticsEnabled&&(m.surface==1||m.surface==4))) continue;
-#ifdef PT_LIVE
-            if (blocked(p+g*.00013,l,dist-.00013,1u,state)) continue;
-#else
-            uint unused; float2 coords; float z;
-            if (intersect(p+g*.00013, l, dist-.00013, true, state, unused, coords, z)) continue;
-#endif
+            if (nl == 0 && !backlit) continue;
+            float side=backlit && dot(g,l)<0.?-1.:1.;
+            float3 visibility=characterVisibility(p+g*(.00013*side),l,dist-.00013,0,state);
+            if (!any(visibility)) continue;
             float3 h = normalize(l-d);
             float nh = saturate(dot(n,h));
             float denom = nh*nh*(a2-1)+1;
@@ -516,8 +568,12 @@ float3 shade(float3 origin, float3 d, inout uint state
             float3 diffuse = m.surface == 3 ? 0 : (1-F)*(1-m.metal)*base/3.14159265;
             float3 brdf = diffuse + F*D*V;
             float gain = (bounce == 0 ? 1.0 : float(view.lightCount))/(dist*dist + .35*light.radius*light.radius);
-            float3 response=m.opticsEnabled?characterDirect(n,-d,l,base,m,strand,specularColor):brdf*nl;
-            float3 contribution = throughput * response * light.radiance * gain;
+            float3 response=brdf*nl;
+            if (advanced) response=ctEvaluate(optics,opticalFrame,l).value;
+            else if (opticalInterface)
+                response=ctInterfaceReflection(optics,ctFrame(coatNormal,strand,coatNormal,-d),l,front,mediumIor);
+            else if (m.opticsEnabled) response=characterDirect(n,-d,l,base,m,strand,specularColor);
+            float3 contribution = throughput * response * light.radiance * gain * visibility;
 #ifdef PT_LIVE
             // W substitutes for the uniform inverse PDF. Apply the existing
             // sample radiance limit after that substitution; an emitter with
@@ -532,7 +588,31 @@ float3 shade(float3 origin, float3 d, inout uint state
         // several samples the next sample still depends on the RNG state.
         if (singleSample && bounce+1 == view.bounces) break;
 #endif
-        if (m.surface == 3)
+        if (opticalInterface)
+        {
+            float pick=random(state),u=random(state),v=random(state);
+            CTInterface ray=ctSampleInterface(optics,ctFrame(coatNormal,strand,coatNormal,-d),front,mediumIor,pick,u,v);
+            d=ray.direction;throughput*=ray.weight;mediumIor=ray.ior;
+            if (!any(ray.weight)) break;
+#ifdef PT_LIVE
+            if (!bounce) guide.glossy=true;
+#endif
+        }
+        else if (advanced)
+        {
+            float pick=random(state);
+#ifdef PT_NRD
+            if (!bounce) pick=primarySelector;
+#endif
+            float u=random(state),v=random(state),extra=random(state);
+            CTSample ray=ctSample(optics,opticalFrame,pick,u,v,extra);
+            d=ray.direction;throughput*=ray.weight;
+#ifdef PT_LIVE
+            if (!bounce) guide.glossy=ray.glossy;
+#endif
+            if (ray.pdf<=0. || (!backlit && dot(g,d)<=0.)) break;
+        }
+        else if (m.surface == 3)
         {
             float ior=m.opticsEnabled?m.ior:1.376;
             float3 transmitted = refract(d,n,front ? 1/ior : ior);
@@ -604,7 +684,7 @@ float3 shade(float3 origin, float3 d, inout uint state
         d = normalize(d);
         origin = p + g * (dot(g,d) > 0 ? .00013 : -.00013);
         // A normalized RGB diffusion mixture can produce a channel weight up to three.
-        throughput = min(throughput,skin?3.:1.35);
+        throughput = min(throughput,(skin||advanced||opticalInterface)?3.:1.35);
 #ifdef PT_LIVE
         // Indirect radiance includes every bounce after the primary one.
         if (!bounce) throughput *= view.indirectGain;

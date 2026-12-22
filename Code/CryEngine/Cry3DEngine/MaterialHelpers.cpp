@@ -1,6 +1,7 @@
 // Copyright 2014-2021 Crytek GmbH / Crytek Group. All rights reserved.
 
 #include "StdAfx.h"
+#include <CryRenderer/CharacterOpticalParams.h>
 #include "MaterialHelpers.h"
 #include <CryString/CryPath.h>
 
@@ -776,6 +777,8 @@ void MaterialHelpers::SetXmlFromShaderParams(const SInputShaderResources& pShade
 	for (int i = 0; i < pShaderResources.m_ShaderParams.size(); i++)
 	{
 		const SShaderParam* pParam = &pShaderResources.m_ShaderParams[i];
+		if (CryPathTracing::IsDefaultOpticalParam(*pParam))
+			continue;
 		switch (pParam->m_Type)
 		{
 		case eType_BYTE:

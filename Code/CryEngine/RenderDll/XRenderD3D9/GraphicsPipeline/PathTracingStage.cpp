@@ -9,6 +9,8 @@
 #include <tuple>
 #include <Cry3DEngine/I3DEngine.h>
 #include <CryRenderer/IRealtimePathTracer.h>
+#include <CryRenderer/CharacterOpticalParams.h>
+#include <CryRenderer/IImage.h>
 #include <CryCore/CryCrc32.h>
 #include <CryRenderer/RenderElements/CREMesh.h>
 #include <CryThreading/IJobManager.h>
@@ -49,6 +51,7 @@ const CryPathTracing::DeviceSupport& TracingDevices()
 }
 CryPathTracing::LiveEnvironment ptEnvironment;
 std::atomic<uint32> levelRevision{0};
+std::atomic<uint32> materialRevision{0};
 }
 
 void CPathTracingStage::RegisterCVars()
@@ -105,6 +108,11 @@ void CPathTracingStage::InvalidateLevel()
     previewStatus = {};
 }
 
+void CPathTracingStage::InvalidateMaterials()
+{
+    ++materialRevision;
+}
+
 CryPathTracing::PreviewStatus CPathTracingStage::QueryPreview()
 {
     using namespace CryPathTracing;
@@ -144,6 +152,14 @@ bool CPathTracingStage::TraceWorldItem(const SRendItem& item, bool transparent)
     case eST_Glass:
         return true;
     default:
+        if (ptCharacterMaterials && transparent && shader.m_pShaderResources)
+        {
+            // Explicit optical materials own their world-space transparency.
+            // The same classification is used by the hybrid forward pass.
+            const auto model=CryPathTracing::OpticalModel(shader.m_pShaderResources->GetParameters());
+            if (CryPathTracing::IsCharacterInterface(model) || CryPathTracing::IsCharacterHair(model) ||
+                CryPathTracing::IsCharacterTextile(model)) return true;
+        }
         // Alpha test is handled during traversal. Additive, refractive and
         // other blended effects require the real HDR scene and raster order,
         // including particle meshes using a general material.
@@ -1032,7 +1048,7 @@ struct Snapshot
         scene.triangles.push_back({{base+2,base+1,base+3},material});
     }
 
-    struct ImageRequest { uint32 material; _smart_ptr<ITexture> texture; int map = -1; };
+    struct ImageRequest { uint32 material; _smart_ptr<ITexture> texture; int map = -1; string source; };
     std::vector<ImageRequest> images;
     size_t nextImage = 0;
 
@@ -1060,6 +1076,111 @@ struct Snapshot
         if (m.width) ++textured;
     }
 
+    void ReadCharacterPixels(CharacterMap& map, CharacterMapSlot slot, ITexture* texture, const string& source)
+    {
+        constexpr size_t budget=96u*1024*1024;
+        const int limit=max(256,diffuseLimit);
+        if (texture && texture->IsTextureLoaded())
+            ReadPixels(map,texture,characterMapBytes,budget,limit);
+        if (map.width || source.empty() || characterMapBytes>=budget) return;
+
+        // The renderer's low-resolution system copy is limited to block
+        // compressed formats. Optical data can additionally be RG SNORM
+        // tangent vectors, scalar masks or uncompressed RGBA maps. Read the
+        // named asset without creating or modifying a raster texture binding.
+        const uint32 flags=texture && (texture->GetFlags()&FT_ALPHA)?FIM_ALPHA:0;
+        const auto image=gEnv->pRenderer->EF_LoadImage(source.c_str(),flags);
+        if (!image || image->mfGet_NumSides()!=1 || image->mfGet_depth()!=1 || !image->mfIs_image(0) ||
+            image->mfGet_ImageSize()<=0) return;
+        const auto format=image->mfGetFormat();
+        int width=image->mfGet_width(),height=image->mfGet_height();
+        if (width<=0 || height<=0 || width>16384 || height>16384) return;
+        const bool compressed=format>=eTF_BC1 && format<=eTF_BC7;
+        int channels=0;
+        switch (format)
+        {
+        case eTF_R8: case eTF_R8S: case eTF_A8: channels=1; break;
+        case eTF_R8G8: case eTF_R8G8S: channels=2; break;
+        case eTF_R8G8B8A8: case eTF_R8G8B8A8S: case eTF_B8G8R8A8: channels=4; break;
+        default: if (!compressed) return;
+        }
+        const size_t size=size_t(image->mfGet_ImageSize());
+        size_t offset=0;
+        auto mipBytes=[&]() { return size_t(gEnv->pRenderer->GetTextureFormatDataSize(width,height,1,1,format,eTM_None)); };
+        for (int mip=1; mip<image->mfGet_numMips() && (width>limit || height>limit); ++mip)
+        {
+            const size_t bytes=mipBytes();
+            if (bytes>size-offset) return;
+            offset+=bytes;
+            width=max(1,width/2); height=max(1,height/2);
+        }
+        const size_t bytes=mipBytes();
+        if (!bytes || bytes>size-offset) return;
+        const byte* data=image->mfGet_image(0)+offset;
+        int outW=width,outH=height;
+        while (outW>limit || outH>limit) { outW=max(1,outW/2); outH=max(1,outH/2); }
+        const size_t outBytes=size_t(outW)*outH*4;
+        if (outBytes>budget-characterMapBytes) return;
+        std::vector<uint8_t> rgba(outBytes);
+        const bool vectorMap=slot==CharacterMapSlot::Normal || slot==CharacterMapSlot::Flow ||
+            slot==CharacterMapSlot::DetailNormal || slot==CharacterMapSlot::CorneaNormal;
+        if (compressed)
+        {
+            // The normal path already supplies compressed mips. This fallback
+            // covers authored maps which the raster shader did not bind.
+            if (outW!=width || outH!=height ||
+                !gcpRendD3D->DXTDecompress(data,bytes,rgba.data(),width,height,1,format,false,4)) return;
+        }
+        else
+        {
+            if (size_t(width)*height*channels>bytes) return;
+            const bool signedData=format==eTF_R8S || format==eTF_R8G8S || format==eTF_R8G8B8A8S;
+            auto component=[&](byte b) {
+                return signedData ? .5f+.5f*max(-1.f,float(int8(b))/127.f) : float(b)/255.f;
+            };
+            auto quantize=[](float value) { return byte(clamp_tpl(value,0.f,1.f)*255.f+.5f); };
+            for (int y=0; y<outH; ++y)
+            for (int x=0; x<outW; ++x)
+            {
+                // Average source texels for authored images without a mip
+                // chain, keeping texture masks and fiber direction linear.
+                float sum[4]={};
+                const int x0=x*width/outW,x1=(x+1)*width/outW,y0=y*height/outH,y1=(y+1)*height/outH;
+                for (int sy=y0; sy<y1; ++sy)
+                for (int sx=x0; sx<x1; ++sx)
+                {
+                    const byte* pixel=data+(size_t(sy)*width+sx)*channels;
+                    const float r=component(pixel[format==eTF_B8G8R8A8?2:0]);
+                    const float g=channels>=2?component(pixel[1]):r;
+                    const float b=channels==4?component(pixel[format==eTF_B8G8R8A8?0:2]):r;
+                    sum[0]+=r; sum[1]+=g; sum[2]+=b;
+                    sum[3]+=channels==4?component(pixel[3]):format==eTF_A8?r:1.f;
+                }
+                const float count=float((x1-x0)*(y1-y0));
+                for (float& value:sum) value/=count;
+                if (channels==2 && vectorMap)
+                {
+                    const float nx=2.f*sum[0]-1.f,ny=2.f*sum[1]-1.f;
+                    sum[2]=.5f+.5f*sqrtf(max(0.f,1.f-nx*nx-ny*ny));
+                }
+                byte* pixel=rgba.data()+(size_t(y)*outW+x)*4;
+                for (int c=0;c<4;++c) pixel[c]=quantize(sum[c]);
+            }
+        }
+        if (!vectorMap && (image->mfGet_Flags()&FIM_SRGB_READ))
+        {
+            for (size_t i=0;i<rgba.size();i+=4)
+            {
+                ColorF color(ColorB(rgba[i],rgba[i+1],rgba[i+2],rgba[i+3]));
+                color.srgb2rgb();
+                const ColorB linear(color);
+                rgba[i]=linear.r; rgba[i+1]=linear.g; rgba[i+2]=linear.b;
+            }
+        }
+        map.width=outW; map.height=outH; map.rgba=std::move(rgba);
+        characterMapBytes+=outBytes;
+    }
+
     // Cold copies can read and decompress a full texture. Keep these calls
     // on the renderer thread, in material order, while the worker expands
     // only the vertex/index arrays. Never publish a partially textured scene.
@@ -1070,8 +1191,8 @@ struct Snapshot
         {
             const auto& request = images[nextImage++];
             if (request.map<0) ReadTexture(scene.materials[request.material],request.texture);
-            else ReadPixels(scene.materials[request.material].characterMaps[request.map],request.texture,
-                            characterMapBytes,96u*1024*1024,max(256,diffuseLimit));
+            else ReadCharacterPixels(scene.materials[request.material].characterMaps[request.map],
+                                     CharacterMapSlot(request.map),request.texture,request.source);
             if (nextImage<images.size() && std::chrono::steady_clock::now()>=until)
                 return false;
         }
@@ -1093,9 +1214,18 @@ struct Snapshot
             else if (!stricmp(name,"Eye")) m.surface=Surface::Eye;
             else if (ptCharacterMaterials && !stricmp(name,"Hair")) m.surface=Surface::Hair;
             else if (ptCharacterMaterials && (!stricmp(name,"Cloth")||!stricmp(name,"Fabric"))) m.surface=Surface::Textile;
-            else if (ptCharacterMaterials && shader.m_pShader->GetShaderType()==eST_Glass) m.surface=Surface::Cornea;
         }
-        m.optics.enabled=ptCharacterMaterials && m.surface!=Surface::Opaque && m.surface!=Surface::Metal;
+        if (ptCharacterMaterials)
+        {
+            auto model=res?OpticalModel(res->GetParameters()):CharacterModel::Automatic;
+            m.surface=CharacterSurface(model,m.surface);
+            model=ResolveCharacterModel(m.surface,model);
+            // A conventional Glass shader remains glass unless its author
+            // assigns an eye interface explicitly.
+            if (model!=CharacterModel::Automatic) m.optics=DefaultCharacterOptics(model);
+            else m.optics.enabled=m.surface==Surface::Skin;
+            if (res && m.optics.enabled) ApplyOpticalParams(m.optics,res->GetParameters());
+        }
         if (res)
         {
             m.albedo = PackVector(res->GetColorValue(EFTT_DIFFUSE).toVec3());
@@ -1127,10 +1257,10 @@ struct Snapshot
                 auto capture=[&](CharacterMapSlot map,EEfResTextures slot,uint32 channel){
                     const auto* resource=res->GetTexture(slot);
                     ITexture* texture=resource?resource->m_Sampler.m_pITex:nullptr;
-                    if (!texture || !texture->IsTextureLoaded()) return false;
+                    if (!resource || ((!texture || !texture->IsTextureLoaded()) && resource->m_Name.empty())) return false;
                     m.Map(map).channel=channel;
-                    if (live || diffuseLimit>128) images.push_back({id.first->second,texture,int(map)});
-                    else ReadPixels(m.Map(map),texture,characterMapBytes,96u*1024*1024,max(256,diffuseLimit));
+                    if (live || diffuseLimit>128) images.push_back({id.first->second,texture,int(map),resource->m_Name});
+                    else ReadCharacterPixels(m.Map(map),map,texture,resource->m_Name);
                     return true;
                 };
                 capture(CharacterMapSlot::Normal,EFTT_NORMALS,0);
@@ -1138,8 +1268,29 @@ struct Snapshot
                 capture(CharacterMapSlot::Specular,EFTT_SPECULAR,4u|CharacterMapSpecularMultiplier);
                 if (!capture(CharacterMapSlot::Roughness,EFTT_SMOOTHNESS,8))
                     capture(CharacterMapSlot::Roughness,EFTT_SPECULAR,11);
-                if (!capture(CharacterMapSlot::Scattering,EFTT_SUBSURFACE,0))
-                    capture(CharacterMapSlot::Scattering,EFTT_TRANSLUCENCY,0);
+                if (m.surface==Surface::Skin)
+                {
+                    if (!capture(CharacterMapSlot::Scattering,EFTT_SUBSURFACE,0))
+                        capture(CharacterMapSlot::Scattering,EFTT_TRANSLUCENCY,0);
+                }
+                if (m.surface==Surface::Hair)
+                    capture(CharacterMapSlot::Flow,OpticalParam(res->GetParameters(),"PTFlowMap",0)>.5f?
+                            EFTT_CUSTOM_SECONDARY:EFTT_DETAIL_OVERLAY,0);
+                if (m.surface==Surface::Textile)
+                {
+                    if (OpticalParam(res->GetParameters(),"PTFlowMap",0)>.5f)
+                        capture(CharacterMapSlot::Flow,EFTT_CUSTOM_SECONDARY,0);
+                    if (OpticalParam(res->GetParameters(),"PTDetailMap",0)>.5f)
+                        capture(CharacterMapSlot::DetailNormal,EFTT_DETAIL_OVERLAY,0);
+                    capture(CharacterMapSlot::Transmission,EFTT_TRANSLUCENCY,0);
+                }
+                if (m.surface==Surface::Eye || IsCharacterInterface(m.optics.model))
+                {
+                    capture(CharacterMapSlot::CorneaNormal,EFTT_CUSTOM,0);
+                    capture(CharacterMapSlot::Height,EFTT_HEIGHT,0);
+                    if (OpticalParam(res->GetParameters(),"PTEyeMask",0)>.5f)
+                        capture(CharacterMapSlot::EyeMask,EFTT_CUSTOM_SECONDARY,0);
+                }
             }
             // Legacy GlowAmount uses diffuse RGB * alpha as its emittance
             // mask. Ignoring it turns even non-glowing surfaces into lights.
@@ -1164,8 +1315,6 @@ struct Snapshot
         }
         if (shader.m_pShader)
         {
-            if (!stricmp(shader.m_pShader->GetName(), "Humanskin")) m.surface = Surface::Skin;
-            if (!stricmp(shader.m_pShader->GetName(), "Eye")) m.surface = Surface::Eye;
             switch (shader.m_pShader->GetShaderType())
             {
             case eST_Terrain:
@@ -1175,8 +1324,8 @@ struct Snapshot
                     m.albedo = m.width ? Float3{1,1,1} : Float3{.18f,.18f,.18f};
                 m.roughness = .8f;
                 break;
-            case eST_Glass: m.surface = Surface::Cornea; break;
-            case eST_Metal: m.surface = Surface::Metal; m.metal = 1.f; break;
+            case eST_Glass: if (!m.optics.enabled) m.surface = Surface::Cornea; break;
+            case eST_Metal: if (!m.optics.enabled) { m.surface = Surface::Metal; m.metal = 1.f; } break;
             default: break;
             }
         }
@@ -1659,6 +1808,32 @@ struct Snapshot
         CryLogAlways("[PathTracing] Snapshot %u triangles, %u materials, %u textured, %u terrain chunks, %u projected, %u skinned, %u skipped, %u lights, %u duplicates",
                      triangles, unsigned(scene.materials.size()), textured, terrain, projected, skinned,
                      skipped, unsigned(scene.lights.size()), duplicates);
+        unsigned skin=0,hair=0,eyes=0,interfaces=0,textile=0,flow=0;
+        unsigned normal=0,detail=0,transmission=0,eyeMask=0,corneaNormal=0,height=0;
+        for (const auto& m:scene.materials)
+        {
+            if (!m.optics.enabled) continue;
+            const auto model=ResolveCharacterModel(m.surface,m.optics.model);
+            skin+=m.surface==Surface::Skin;
+            hair+=IsCharacterHair(model);
+            eyes+=m.surface==Surface::Eye;
+            interfaces+=IsCharacterInterface(model);
+            textile+=IsCharacterTextile(model);
+            flow+=m.Map(CharacterMapSlot::Flow).width!=0;
+            normal+=m.Map(CharacterMapSlot::Normal).width!=0;
+            detail+=m.Map(CharacterMapSlot::DetailNormal).width!=0;
+            transmission+=m.Map(CharacterMapSlot::Transmission).width!=0;
+            eyeMask+=m.Map(CharacterMapSlot::EyeMask).width!=0;
+            corneaNormal+=m.Map(CharacterMapSlot::CorneaNormal).width!=0;
+            height+=m.Map(CharacterMapSlot::Height).width!=0;
+        }
+        if (skin+hair+eyes+interfaces+textile)
+        {
+            CryLogAlways("[PathTracing] Optical materials skin %u, hair %u, eye %u, interface %u, textile %u, flow maps %u",
+                         skin,hair,eyes,interfaces,textile,flow);
+            CryLogAlways("[PathTracing] Optical maps normal %u, detail %u, transmission %u, eye mask %u, cornea normal %u, height %u",
+                         normal,detail,transmission,eyeMask,corneaNormal,height);
+        }
     }
 };
 } // namespace
@@ -1975,6 +2150,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
     if (ptMode==5) return ExecuteLive(view,cam,width,height,submitOnly);
     const uint32 samples = clamp_tpl(ptSamples, 1, 4096), bounces = clamp_tpl(ptBounces, 1, 24);
     const uint32 level = levelRevision.load();
+    const uint32 materials = materialRevision.load();
     const int exposure = clamp_tpl(ptExposure, -160, 160);
     const int filter = clamp_tpl(ptStillFilter,-1,2);
     const LiveEnvironment env = filter>=0 ? ptEnvironment : LiveEnvironment{};
@@ -1987,7 +2163,8 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
                        fabsf(m_fov-cam.GetFov()) > .0001f;
     if (moved || m_level != level || m_mode != ptMode || m_width != width || m_height != height ||
         m_samples != samples || m_bounces != bounces || m_refresh != ptRefresh || m_exposure != exposure ||
-        m_stillControls != controls || m_characterMaterials!=ptCharacterMaterials)
+        m_stillControls != controls || m_characterMaterials!=ptCharacterMaterials ||
+        (ptCharacterMaterials && m_materialRevision!=materials))
     {
         m_stillControls = controls;
         m_camera = tm;
@@ -2000,6 +2177,7 @@ CTexture* CPathTracingStage::Execute(CRenderView& view, bool submitOnly)
         m_level = level;
         m_refresh = ptRefresh;
         m_characterMaterials = ptCharacterMaterials;
+        m_materialRevision=materials;
         m_exposure = exposure;
         m_failed = false;
         m_reported = false;
@@ -2174,12 +2352,14 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
     const bool hdr = WantsHybrid(view);
     const uint32 bounces = clamp_tpl(ptBounces,1,8);
     const uint32 level = levelRevision.load();
+    const uint32 materials=materialRevision.load();
     const auto& m = cam.GetMatrix();
     const uint32 radius = uint32(clamp_tpl(ptNeighborhood,0,128));
     const bool outside = m_live && !m_live->Covered(cam.GetPosition(),m.GetColumn1());
     const bool coverage = outside && !radius;
     if (m_mode!=ptMode || (m_live && m_live->radius!=radius) || m_refresh!=ptRefresh || m_width!=width || m_height!=height || m_level!=level ||
         m_samples!=spp || m_bounces!=bounces || m_exposure!=ptExposure || coverage || m_characterMaterials!=ptCharacterMaterials ||
+        (ptCharacterMaterials && m_materialRevision!=materials) ||
         (m_live && (m_live->geometry.restirGI!=reuseGI || m_live->geometry.linearFilm!=hdr)))
     {
         if (submitOnly && !m_hybridSubmitting) return nullptr;
@@ -2189,6 +2369,7 @@ CTexture* CPathTracingStage::ExecuteLive(CRenderView& view, const CCamera& cam, 
         m_height=height;
         m_refresh=ptRefresh;
         m_characterMaterials=ptCharacterMaterials;
+        m_materialRevision=materials;
         m_level=level;
         m_samples=spp;
         m_bounces=bounces;

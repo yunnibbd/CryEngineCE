@@ -3,6 +3,8 @@
 #include <CryRenderer/IRealtimePathTracer.h>
 #include "ComputeBackend.h"
 #include "SkinOptics.h"
+#include "CharacterTransport.h"
+#include "GpuScene.h"
 #include <chrono>
 #ifdef CRY_PATH_TRACING_DXR
 #include "DxrBackend.h"
@@ -166,6 +168,7 @@ struct World
     std::vector<U> order;
     float linear[256] = {};
     std::atomic<bool> *stop = nullptr;
+    bool opticalShadows=false;
 
     void build(U start, U count, U depth, U workers, std::vector<Node>& nodes)
     {
@@ -281,6 +284,7 @@ struct World
 
     bool prepare(U workers)
     {
+        opticalShadows=GpuData::HasOpticalShadows(scene);
         for (unsigned i = 0; i < 256; i++)
             linear[i] = std::pow(i / 255.f, 2.2f);
         U n = U(scene.triangles.size());
@@ -326,12 +330,15 @@ struct World
     template<class Map>
     V texture(const Triangle &tri, const Map &mat, float u, float v, bool linearColour, float* alpha) const
     {
-        if (!mat.width)
-            return {1, 1, 1};
         auto &a = scene.vertices[tri.i[0]];
         auto &b = scene.vertices[tri.i[1]];
         auto &c = scene.vertices[tri.i[2]];
-        float s = a.u + u * (b.u - a.u) + v * (c.u - a.u), t = a.v + u * (b.v - a.v) + v * (c.v - a.v);
+        return textureUV(mat,a.u+u*(b.u-a.u)+v*(c.u-a.u),a.v+u*(b.v-a.v)+v*(c.v-a.v),linearColour,alpha);
+    }
+    template<class Map>
+    V textureUV(const Map& mat,float s,float t,bool linearColour,float* alpha) const
+    {
+        if (!mat.width) return {1,1,1};
         float x = (s - std::floor(s)) * mat.width - .5f, y = (t - std::floor(t)) * mat.height - .5f;
         int ix = int(std::floor(x)), iy = int(std::floor(y));
         float dx = x - ix, dy = y - iy;
@@ -428,47 +435,152 @@ struct World
         return (map.channel&CharacterMapInvert)?1.f-value:value;
     }
 
-    SurfaceSample shading(const Triangle& f,const Material& source,float u,float v,V g,V incident,V& n,V& tangent) const
+    float channelUV(const CharacterMap& map,float s,float t) const
+    {
+        float a=1.f;
+        const V color=textureUV(map,s,t,true,&a);
+        const float values[]={color.x,color.y,color.z,a,dot(color,{.2126f,.7152f,.0722f})};
+        float value=values[std::min(4u,map.channel&7u)];
+        return (map.channel&CharacterMapInvert)?1.f-value:value;
+    }
+
+    static V mappedNormal(V n,V t,V b,V color,float strength,V g,V incident)
+    {
+        V xy={(2*color.x-1)*strength,(2*color.y-1)*strength,0};
+        xy=xy*(1.f/std::sqrt(std::max(1.f,dot(xy,xy))));
+        V mapped=normal(t*xy.x+b*xy.y+n*std::sqrt(sat(1-dot(xy,xy))),n);
+        return dot(mapped,g)>.02f && dot(mapped,incident)<-.005f?mapped:n;
+    }
+
+    SurfaceSample shading(const Triangle& f,const Material& source,float& s,float& texT,V g,V incident,
+                          V& n,V& tangent,V& coatNormal) const
     {
         SurfaceSample m{source.surface,source.roughness,source.specular,source.metal,source.scattering,source.optics,splat(source.specular)};
+        coatNormal=n;
         if (!m.optics.enabled) return m;
+        m.optics.model=ResolveCharacterModel(m.surface,m.optics.model);
         const auto& a=scene.vertices[f.i[0]]; const auto& b=scene.vertices[f.i[1]]; const auto& c=scene.vertices[f.i[2]];
         const V e1=b.position-a.position,e2=c.position-a.position;
         const float du1=b.u-a.u,dv1=b.v-a.v,du2=c.u-a.u,dv2=c.v-a.v;
         const float determinant=du1*dv2-dv1*du2;
         V t=normal(cross(n,std::abs(n.z)<.99f?V{0,0,1}:V{1,0,0}),{1,0,0});
         V bitangent=cross(n,t);
+        V dpdu={},dpdv={};
         if (std::abs(determinant)>1.e-12f)
         {
-            const V direction=(e1*dv2-e2*dv1)*(1.f/determinant),other=(e2*du1-e1*du2)*(1.f/determinant);
-            t=normal(direction-n*dot(n,direction),t);
-            bitangent=cross(n,t)*(dot(cross(n,t),other)<0?-1.f:1.f);
+            dpdu=(e1*dv2-e2*dv1)*(1.f/determinant);
+            dpdv=(e2*du1-e1*du2)*(1.f/determinant);
+            t=normal(dpdu-n*dot(n,dpdu),t);
+            bitangent=cross(n,t)*(dot(cross(n,t),dpdv)<0?-1.f:1.f);
+        }
+        const auto& coat=source.Map(CharacterMapSlot::CorneaNormal);
+        if (coat.width) coatNormal=mappedNormal(n,t,bitangent,textureUV(coat,s,texT,true,nullptr),1.f,g,incident);
+        const auto& height=source.Map(CharacterMapSlot::Height);
+        const auto& eyeMask=source.Map(CharacterMapSlot::EyeMask);
+        if (m.optics.model==CharacterModel::Eye && (height.width || eyeMask.width) && dot(dpdu,dpdu)>1.e-10f && dot(dpdv,dpdv)>1.e-10f)
+        {
+            float h=height.width?channelUV(height,s,texT):1.f;
+            float iris=eyeMask.width?textureUV(eyeMask,s,texT,true,nullptr).x:sat(2*(1-h));
+            float eta=1.f/m.optics.ior,c=-dot(incident,coatNormal);
+            V refracted=incident*eta+coatNormal*(eta*c-std::sqrt(std::max(0.f,1-eta*eta*(1-c*c))));
+            float distance=m.optics.irisDepth*iris*h/std::max(.15f,-dot(refracted,coatNormal));
+            s+=std::clamp(dot(refracted,t)*distance/std::sqrt(dot(dpdu,dpdu)),-.05f,.05f);
+            texT+=std::clamp(dot(refracted,bitangent)*distance/std::sqrt(dot(dpdv,dpdv)),-.05f,.05f);
+        }
+        if (m.optics.model==CharacterModel::Eye && eyeMask.width)
+        {
+            float wetness=1.f;
+            V eye=textureUV(eyeMask,s,texT,true,&wetness);
+            if (eye.x>.5f)
+            {
+                const float radius=std::clamp(.28f*m.optics.pupilScale,.025f,.92f);
+                float a=sat((eye.z-(radius-.02f))/.04f);
+                float pupil=1-a*a*(3-2*a);
+                if (std::abs(m.optics.pupilScale-1)<.0001f) pupil=std::max(eye.y,pupil);
+                else if (eye.z>radius && eye.z<.999f)
+                {
+                    const float dx=1.f/eyeMask.width,dy=1.f/eyeMask.height;
+                    const float gx=(textureUV(eyeMask,s+dx,texT,true,nullptr).z-
+                                    textureUV(eyeMask,s-dx,texT,true,nullptr).z)/(2*dx);
+                    const float gy=(textureUV(eyeMask,s,texT+dy,true,nullptr).z-
+                                    textureUV(eyeMask,s,texT-dy,true,nullptr).z)/(2*dy);
+                    const float sourceRadius=.28f+(eye.z-radius)*(.72f/(1-radius));
+                    const float scale=(sourceRadius-eye.z)/std::max(1.e-6f,gx*gx+gy*gy);
+                    const float u=s+gx*scale,v=texT+gy*scale;
+                    if (textureUV(eyeMask,u,v,true,nullptr).x>.5f) { s=u;texT=v; }
+                }
+                m.optics.model=pupil>.5f?CharacterModel::Pupil:CharacterModel::Iris;
+            }
+            else m.optics.model=CharacterModel::Sclera;
+            m.optics.coatWeight*=wetness;
         }
         const auto& normalMap=source.Map(CharacterMapSlot::Normal);
         if (normalMap.width)
+            n=mappedNormal(n,t,bitangent,textureUV(normalMap,s,texT,true,nullptr),m.optics.normalStrength,g,incident);
+        t=normal(t-n*dot(n,t),t); bitangent=normal(bitangent-n*dot(n,bitangent),bitangent);
+        const auto& detail=source.Map(CharacterMapSlot::DetailNormal);
+        if (detail.width)
+            n=mappedNormal(n,t,bitangent,textureUV(detail,s,texT,true,nullptr),m.optics.detailStrength,g,incident);
+        tangent=IsCharacterHair(m.optics.model)?bitangent:t;
+        const auto& flow=source.Map(CharacterMapSlot::Flow);
+        if (flow.width)
         {
-            const V color=texture(f,normalMap,u,v,true,nullptr);
-            V xy={(2*color.x-1)*m.optics.normalStrength,(2*color.y-1)*m.optics.normalStrength,0};
-            xy=xy*(1.f/std::sqrt(std::max(1.f,dot(xy,xy))));
-            V mapped=normal(t*xy.x+bitangent*xy.y+n*std::sqrt(sat(1-dot(xy,xy))),n);
-            if (dot(mapped,g)>.02f && dot(mapped,incident)<-.005f) n=mapped;
+            V c=textureUV(flow,s,texT,true,nullptr);
+            float x=2*c.x-1,y=2*c.y-1;
+            if (x*x+y*y>.001f) tangent=normal(t*x+bitangent*y,tangent);
         }
-        tangent=normal(bitangent-n*dot(n,bitangent),bitangent);
+        tangent=normal(tangent-n*dot(n,tangent),tangent);
         const auto& rough=source.Map(CharacterMapSlot::Roughness);
-        if (rough.width) m.roughness=std::clamp(channel(f,rough,u,v),.035f,.99f);
+        if (rough.width) m.roughness=std::clamp(channelUV(rough,s,texT),.035f,.99f);
         const auto& spec=source.Map(CharacterMapSlot::Specular);
         if (spec.width)
         {
-            V value=texture(f,spec,u,v,true,nullptr);
+            V value=textureUV(spec,s,texT,true,nullptr);
             if (spec.channel&CharacterMapSpecularMultiplier) value=value*std::clamp(source.specular,0.f,1.f);
             m.specularColor=min3(splat(.98f),max3(splat(.002f),value));
             m.specular=dot(m.specularColor,{.2126f,.7152f,.0722f});
         }
         const auto& metal=source.Map(CharacterMapSlot::Metalness);
-        if (metal.width) m.metal=sat(channel(f,metal,u,v));
+        if (metal.width) m.metal=sat(channelUV(metal,s,texT));
         const auto& scatter=source.Map(CharacterMapSlot::Scattering);
-        if (scatter.width) m.scattering*=sat(channel(f,scatter,u,v));
+        if (scatter.width) m.scattering*=sat(channelUV(scatter,s,texT));
+        const auto& transmission=source.Map(CharacterMapSlot::Transmission);
+        if (transmission.width) m.optics.transmission*=channelUV(transmission,s,texT);
+        if (IsCharacterTextile(m.optics.model)) coatNormal=n;
         return m;
+    }
+
+    V visibility(V origin,V direction,float limit,Random& random) const
+    {
+        if (!opticalShadows)
+        {
+            Hit h; h.distance=limit;
+            return trace(Ray(origin,direction),h,random,true)?V{}:splat(1);
+        }
+        V result=splat(1);
+        for (U layer=0;layer<24;++layer)
+        {
+            Hit h; h.distance=limit;
+            if (limit<=Eps || !trace(Ray(origin,direction),h,random)) return result;
+            const auto& f=scene.triangles[h.id];
+            const auto& m=scene.materials[f.material];
+            if (m.surface!=Surface::Cornea || m.optics.enabled)
+            {
+                if (!GpuData::OpticalShadows(m)) return {};
+                const auto& a=scene.vertices[f.i[0]];const auto& b=scene.vertices[f.i[1]];const auto& c=scene.vertices[f.i[2]];
+                V g=normal(cross(b.position-a.position,c.position-a.position));
+                auto optics=m.optics;
+                const auto& map=m.Map(CharacterMapSlot::Transmission);
+                if (map.width) optics.transmission*=channel(f,map,h.u,h.v);
+                const auto values=CharacterTransport::Make(m.surface,optics,min3(m.albedo*h.tex,splat(.98f)),
+                                                           splat(m.specular),m.roughness,m.metal);
+                result=result*CharacterTransport::ctShadowTransmission(values,dot(g,direction));
+                if (peak(result)<1.e-5f) return {};
+            }
+            float advance=h.distance+2*Eps;
+            origin=origin+direction*advance;limit-=advance;
+        }
+        return {};
     }
 
     static V skinFresnel(V f0,float cosine)
@@ -532,9 +644,9 @@ struct World
         const float ds=dot(delta,delta),distance=std::sqrt(ds);
         if (distance<.001f) return {};
         const float fade=light.range>0.f?sat((light.range-std::sqrt(dot(centre,centre)))*5.f/light.range):1.f;
-        Hit blocker;blocker.distance=distance-2*Eps;
-        if (fade==0.f||trace(Ray(p+g*(2*Eps),delta*(1.f/distance)),blocker,random,true)) return {};
-        return response*light.radiance*(fade*fade/(ds+.35f*light.radius*light.radius));
+        if (fade==0.f) return {};
+        const V visible=visibility(p+g*(2*Eps),delta*(1.f/distance),distance-2*Eps,random);
+        return response*light.radiance*visible*(fade*fade/(ds+.35f*light.radius*light.radius));
     }
 
     V skinLighting(const SurfaceSample& m,U material,V base,V f0,V p,V g,V n,V eye,float viewCos,bool front,
@@ -639,6 +751,7 @@ struct World
     V radiance(Ray r, Random &random, U limit, V &firstNormal, float &depth, V &albedo, float indirectGain) const
     {
         V result = {}, weight = splat(1);
+        float mediumIor=1.f;
         for (U bounce = 0; bounce < limit; ++bounce)
         {
             Hit hit;
@@ -664,14 +777,27 @@ struct World
             if (dot(n, r.d) > -.005f)
                 n = geom;
             const V smoothNormal=n;
-            V tangent = normal(v * (b.u - a.u) - u * (c.u - a.u), normal(u));
-            const auto m=shading(f,source,hit.u,hit.v,geom,r.d,n,tangent);
+            V tangent = normal(v * (b.u - a.u) - u * (c.u - a.u), normal(u)),coatNormal=n;
+            const float originalU=a.u+hit.u*(b.u-a.u)+hit.v*(c.u-a.u);
+            const float originalV=a.v+hit.u*(b.v-a.v)+hit.v*(c.v-a.v);
+            float texU=originalU,texV=originalV;
+            const auto m=shading(f,source,texU,texV,geom,r.d,n,tangent,coatNormal);
             if (!bounce)
             {
                 firstNormal = n;
                 depth = hit.distance;
             }
-            V base = min3(source.albedo * hit.tex, splat(.98f));
+            V base = min3(source.albedo*(texU!=originalU || texV!=originalV?
+                textureUV(source,texU,texV,source.linearColour,nullptr):hit.tex),splat(.98f));
+            const bool advanced=m.optics.enabled && CharacterTransport::ctUsesBsdf(U(m.optics.model));
+            const bool opticalInterface=m.optics.enabled && IsCharacterInterface(m.optics.model);
+            float fiberOffset=0.f;
+            if (advanced && IsCharacterHair(m.optics.model))
+                fiberOffset=2.f*(m.optics.strandRibbon?texU-std::floor(texU):random.next())-1.f;
+            auto optics=CharacterTransport::Make(m.surface,m.optics,base,m.specularColor,m.roughness,m.metal,fiberOffset,m.scattering);
+            if (advanced && CharacterTransport::ctIsEye(optics.model) && mediumIor>1.01f) optics.coatWeight=0.f;
+            const auto opticalFrame=CharacterTransport::ctFrame(n,tangent,coatNormal,-r.d);
+            const bool backlit=advanced && CharacterTransport::ctBacklights(optics);
             const bool skin=m.optics.enabled && m.surface==Surface::Skin;
             const V f0=mix(m.specularColor,base,m.metal);
             const float skinViewCos=std::max(.0001f,-dot(smoothNormal,r.d));
@@ -714,21 +840,38 @@ struct World
                     result=result+min3(weight*value*(bounce?float(count):1.f),splat(bounce?.76f:3.5f));
                     continue;
                 }
-                V value = brdf(n, -r.d, l, base, m, tangent);
+                V value;
+                if (advanced) value=CharacterTransport::ctEvaluate(optics,opticalFrame,l).value;
+                else if (opticalInterface)
+                    value=CharacterTransport::ctInterfaceReflection(optics,CharacterTransport::ctFrame(coatNormal,tangent,coatNormal,-r.d),
+                                                                    l,front,mediumIor);
+                else value=brdf(n,-r.d,l,base,m,tangent);
                 if (peak(value) < .00001f)
                     continue;
-                Hit blocker;
-                blocker.distance = distance - 2 * Eps;
-                if (!trace(Ray(p + geom * (2 * Eps), l), blocker, random, true))
-                {
-                    V contribution = weight * light.radiance * value * (fade*fade) *
-                                     ((bounce ? float(count) : 1.f) / (ds + .35f * light.radius * light.radius));
-                    // Radiance clamping is display-oriented, not an unbiased reference estimator.
-                    result = result + min3(contribution, splat(bounce ? .76f : 3.5f));
-                }
+                const float side=backlit && dot(geom,l)<0.f?-1.f:1.f;
+                const V visible=visibility(p+geom*(2*Eps*side),l,distance-2*Eps,random);
+                V contribution = weight * light.radiance * value * visible * (fade*fade) *
+                                 ((bounce ? float(count) : 1.f) / (ds + .35f * light.radius * light.radius));
+                // Keep the established radiance cap after the light proposal weight.
+                result = result + min3(contribution, splat(bounce ? .76f : 3.5f));
             }
             V next;
-            if (m.surface == Surface::Cornea)
+            if (opticalInterface)
+            {
+                const float pick=random.next(),q=random.next(),v=random.next();
+                const auto ray=CharacterTransport::ctSampleInterface(optics,CharacterTransport::ctFrame(coatNormal,tangent,coatNormal,-r.d),
+                                                                    front,mediumIor,pick,q,v);
+                next=ray.direction;weight=weight*ray.weight;mediumIor=ray.ior;
+                if (peak(ray.weight)<=0.f) break;
+            }
+            else if (advanced)
+            {
+                const float selector=random.next(),q=random.next(),v=random.next(),extra=random.next();
+                const auto ray=CharacterTransport::ctSample(optics,opticalFrame,selector,q,v,extra);
+                next=ray.direction;weight=weight*ray.weight;
+                if (ray.pdf<=0.f || (!backlit && dot(geom,next)<=0.f)) break;
+            }
+            else if (m.surface == Surface::Cornea)
             {
                 const float ior=m.optics.enabled?m.optics.ior:1.376f;
                 float eta = front ? 1.f / ior : ior;
@@ -791,7 +934,7 @@ struct World
                 }
             }
             // Bound pathological glossy paths before sampling the next emitter.
-            weight = min3(weight, splat(skin?3.f:1.35f));
+            weight = min3(weight, splat((skin||advanced||opticalInterface)?3.f:1.35f));
             if (!bounce) weight = weight * indirectGain;
             if (bounce >= 2)
             {
@@ -887,11 +1030,7 @@ struct Renderer final : IPathTracer
                 !(m.opacity >= 0 && m.opacity <= 1) || !std::isfinite(m.roughness) || !std::isfinite(m.specular) ||
                 !std::isfinite(m.metal) || !std::isfinite(m.cutoff) || !std::isfinite(m.scattering))
                 return false;
-            if (m.optics.enabled && (!valid(m.optics.scatteringDistance) ||
-                !(m.optics.ior>=1.f&&m.optics.ior<=3.f) || !(m.optics.thickness>=0.f&&m.optics.thickness<=1.f) ||
-                !(m.optics.anisotropy>=0.f&&m.optics.anisotropy<=1.f) || !(m.optics.sheen>=0.f&&m.optics.sheen<=1.f) ||
-                !(m.optics.transmission>=0.f&&m.optics.transmission<=1.f) || !(m.optics.normalStrength>=0.f&&m.optics.normalStrength<=4.f) ||
-                !(m.optics.scatteringDistance.x>0&&m.optics.scatteringDistance.y>0&&m.optics.scatteringDistance.z>0))) return false;
+            if (!GpuData::ValidOptics(m)) return false;
             for (size_t slot=0;slot<m.characterMaps.size();++slot)
             {
                 const auto& map=m.characterMaps[slot];

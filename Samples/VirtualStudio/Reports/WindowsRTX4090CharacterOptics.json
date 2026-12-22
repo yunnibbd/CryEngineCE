@@ -1,0 +1,3659 @@
+{
+  "branch": "codex/character-runtime",
+  "baseline": "8ff3a262",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "ev": 0,
+  "adapter": "NVIDIA GeForce RTX 4090",
+  "backend": "Native Linux Vulkan hardware RT on remote GPU; Windows native character geometry and textures captured locally",
+  "live_method": "Resident scene, same 48 poses at 24 Hz, adaptive resolution off, four bounces, ReSTIR GI for eligible materials, built-in spatiotemporal filter, one-frame-at-a-time pose submission with completed result and readback. Metrics represent core throughput, not full-game FPS.",
+  "still_method": "512 spp, five bounces, same pose/camera/exposure. Live-reference error includes the bounce difference and the filter, not pure noise.",
+  "near_capture": {
+    "log": "vs-desk-f0164920.log",
+    "actors": {
+      "Joy": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 116402,
+        "triangle_count": 118853,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 93614,
+        "parts": 17,
+        "max_displacement_mm": 347.49558568000793,
+        "max_joint_displacement_mm": 261.754402519677,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 2.954,
+        "motion_bytes": 143791268
+      },
+      "A01": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 283703,
+        "triangle_count": 301638,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 260915,
+        "parts": 31,
+        "max_displacement_mm": 322.51784205436707,
+        "max_joint_displacement_mm": 244.83973899164488,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 5.469,
+        "motion_bytes": 400765716
+      },
+      "Studio": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 135194,
+        "triangle_count": 202744,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 112406,
+        "parts": 22,
+        "max_displacement_mm": 337.9574418067932,
+        "max_joint_displacement_mm": 252.2863158571822,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 5.797,
+        "motion_bytes": 172655820,
+        "engine_log": "vs-desk-24fb19dc.log"
+      }
+    },
+    "exit": 0,
+    "capture_logs": [
+      "vs-desk-24fb19dc.log"
+    ]
+  },
+  "wide_capture": {
+    "log": "vs-desk-a011e7e3.log",
+    "actors": {
+      "Joy": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 116402,
+        "triangle_count": 118853,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 93614,
+        "parts": 17,
+        "max_displacement_mm": 497.9252815246582,
+        "max_joint_displacement_mm": 363.7717781159642,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 2.687,
+        "motion_bytes": 143791268,
+        "engine_log": "vs-desk-a011e7e3.log"
+      },
+      "A01": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 283703,
+        "triangle_count": 301638,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 260915,
+        "parts": 31,
+        "max_displacement_mm": 461.3785743713379,
+        "max_joint_displacement_mm": 340.97203392827794,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 6.813,
+        "motion_bytes": 400765716,
+        "engine_log": "vs-desk-2269f866.log"
+      },
+      "Studio": {
+        "frames": 48,
+        "sample_hz": 24,
+        "unique_poses": 48,
+        "vertex_count": 135194,
+        "triangle_count": 202744,
+        "static_vertices": 22788,
+        "static_triangles": 7596,
+        "dynamic_vertices": 112406,
+        "parts": 22,
+        "max_displacement_mm": 474.40385818481445,
+        "max_joint_displacement_mm": 344.79043389590294,
+        "first_pose_max_delta_from_reference_mm": 0.0,
+        "capture_seconds": 3.5,
+        "motion_bytes": 172655820,
+        "engine_log": "vs-desk-644339c8.log"
+      }
+    },
+    "capture_logs": [
+      "vs-desk-a011e7e3.log",
+      "vs-desk-2269f866.log",
+      "vs-desk-644339c8.log"
+    ],
+    "exit": 0
+  },
+  "near": {
+    "Joy": {
+      "1": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.750442,
+              "completed_fps": 127.925,
+              "wall_ms_p50": 7.808298,
+              "wall_ms_p95": 8.073212250000001,
+              "wall_ms_p99": 8.159870999999999,
+              "gpu_ms_p50": 6.925376,
+              "gpu_ms_p95": 7.17052,
+              "gpu_structure_ms_p50": 0.294064,
+              "gpu_trace_ms_p50": 6.022448,
+              "gpu_filter_ms_p50": 0.25396799999999997,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.255472,
+              "pose_ms_p50": 0.2226845,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.765551,
+              "completed_fps": 125.4,
+              "wall_ms_p50": 7.941097,
+              "wall_ms_p95": 8.27447675,
+              "wall_ms_p99": 8.448985649999994,
+              "gpu_ms_p50": 7.0472,
+              "gpu_ms_p95": 7.365064,
+              "gpu_structure_ms_p50": 0.294208,
+              "gpu_trace_ms_p50": 5.992208,
+              "gpu_filter_ms_p50": 0.405872,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.257024,
+              "pose_ms_p50": 0.21567,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final-frames.csv",
+            "sha256": "52e2fb58a6b66aa9b8613ae2b855ff93dd4c6c7be96b24bdf0f1eb5f934865e7",
+            "size_bytes": 30151
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final.log",
+            "sha256": "a3c0773188bb7d741b5e2c999b71d2bdb0322cba128088f905481e7a08027558",
+            "size_bytes": 461
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final.mp4",
+            "sha256": "aa1adc7a559f81b14badb0f138af5c7cb539ceaa2ba8a2e43417a1be20c4fc7e",
+            "size_bytes": 8289031,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final-fixed-pose12.png",
+              "sha256": "5126a1ba3a6fff0d865965e58d38356d05372d232c2ae2adc185ec2fd07bdb4c",
+              "size_bytes": 3057951
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final-fixed-pose36.png",
+              "sha256": "8e3bfab45cd1c8802a169057bf93f1d9aa8ef9fd88defb86372b984c27695555",
+              "size_bytes": 3054547
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final-pan-pose12.png",
+              "sha256": "b73a283cc7c23e739083da5df395e79f3e0445deb843a8820d6d38e48c39fa17",
+              "size_bytes": 2946507
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Joy-final-pan-pose36.png",
+              "sha256": "3c5e4b2bad39dc946889535c1e17ff66228a71d8ca33cec57d98a2b32461936d",
+              "size_bytes": 2958544
+            }
+          }
+        },
+        "before": {
+          "phases": {
+            "fixed": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 0.768508,
+              "completed_fps": 187.376,
+              "wall_ms_p50": 5.356234000000001,
+              "wall_ms_p95": 5.529532499999999,
+              "wall_ms_p99": 5.58595093,
+              "gpu_ms_p50": 4.5796,
+              "gpu_ms_p95": 4.6979104,
+              "gpu_structure_ms_p50": 0.295232,
+              "gpu_trace_ms_p50": 3.683568,
+              "gpu_filter_ms_p50": 0.254176,
+              "gpu_copy_ms_p50": 0.316256,
+              "gpu_spatial_in_trace_ms_p50": 0.264192,
+              "pose_ms_p50": 0.2150565,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 0.814007,
+              "completed_fps": 176.903,
+              "wall_ms_p50": 5.634183999999999,
+              "wall_ms_p95": 5.7617768499999995,
+              "wall_ms_p99": 5.875699129999999,
+              "gpu_ms_p50": 4.723136,
+              "gpu_ms_p95": 4.842140799999999,
+              "gpu_structure_ms_p50": 0.29332800000000003,
+              "gpu_trace_ms_p50": 3.689744,
+              "gpu_filter_ms_p50": 0.407616,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.26624,
+              "pose_ms_p50": 0.22076649999999998,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-frames.csv",
+            "sha256": "37ff39d30e058d46d2f4b0e6acb3cef1847ef9866bf69954d376659b7f03af46",
+            "size_bytes": 45242
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final.log",
+            "sha256": "3137c3ff21cd434288eaad609fc249009e6392c20875d845117a6944caeba95c",
+            "size_bytes": 465
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final.mp4",
+            "sha256": "a3d6730476a043e4c03a5b65136ac8532710d26f8c9db6a63305bc2618e90808",
+            "size_bytes": 8056771,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-fixed-pose12.png",
+              "sha256": "7db0bfc8ac68dbd2beaf7a9ffb35266fd5df40f74ad56678b5eb45c0e36f221f",
+              "size_bytes": 3041737
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-fixed-pose36.png",
+              "sha256": "a16acaf72679df0e8dbc6817c6d7098fe78a0de16b0cef538654b7814289cb89",
+              "size_bytes": 3041855
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-pan-pose12.png",
+              "sha256": "74d645580a68447cfb91c74a24d946e800f3762875e4794b917198ce2775e094",
+              "size_bytes": 2927247
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Joy-final-pan-pose36.png",
+              "sha256": "786a3308e2c2a8f5764b6eeb88a623033b480d9a95ad30020e0d0a770ac3e939",
+              "size_bytes": 2941239
+            }
+          }
+        }
+      },
+      "2": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.2586,
+              "completed_fps": 76.275,
+              "wall_ms_p50": 13.087257000000001,
+              "wall_ms_p95": 13.6206175,
+              "wall_ms_p99": 13.741879,
+              "gpu_ms_p50": 12.202144,
+              "gpu_ms_p95": 12.666832,
+              "gpu_structure_ms_p50": 0.293952,
+              "gpu_trace_ms_p50": 11.283008,
+              "gpu_filter_ms_p50": 0.254304,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.256,
+              "pose_ms_p50": 0.221039,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.27567,
+              "completed_fps": 75.2543,
+              "wall_ms_p50": 13.2316265,
+              "wall_ms_p95": 13.7994655,
+              "wall_ms_p99": 14.005354999999994,
+              "gpu_ms_p50": 12.281744,
+              "gpu_ms_p95": 12.814471999999999,
+              "gpu_structure_ms_p50": 0.294672,
+              "gpu_trace_ms_p50": 11.261631999999999,
+              "gpu_filter_ms_p50": 0.40576,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.256,
+              "pose_ms_p50": 0.220894,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final-frames.csv",
+            "sha256": "c3f891d750c889274855cc94ecba5e9bd9e562ef0027672a3e6f3aad8d370b9d",
+            "size_bytes": 30918
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final.log",
+            "sha256": "e5322a8da154b7cd89dc8956b48f1ad4b3eea827058fb94c9ffa6732b18750fb",
+            "size_bytes": 459
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final.mp4",
+            "sha256": "133f691e833f2f109e5a728d17814c72bd8654221864fd4f33db274c12625788",
+            "size_bytes": 7418943,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final-fixed-pose12.png",
+              "sha256": "e039675de2bb3a2cd32887e3a0d400c1142d63334083b09b01fe45b8a0c865e4",
+              "size_bytes": 3059026
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final-fixed-pose36.png",
+              "sha256": "764b64555a124b1ee6a358c3c9252c0952b0897d9f850cd275c1f85b067f5ed7",
+              "size_bytes": 3064956
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final-pan-pose12.png",
+              "sha256": "cfbf27b186af3a7924640eb62cb422c09f60cf57c7b106711a14badb8a714c90",
+              "size_bytes": 2836176
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Joy-final-pan-pose36.png",
+              "sha256": "5b83090fdb5230e7e0239dc8cabfed24f92849898a76b6e89f00ad69feac1e16",
+              "size_bytes": 2847056
+            }
+          }
+        }
+      },
+      "4": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 2.21689,
+              "completed_fps": 43.3039,
+              "wall_ms_p50": 23.0766565,
+              "wall_ms_p95": 24.06438825,
+              "wall_ms_p99": 24.2551259,
+              "gpu_ms_p50": 22.157232,
+              "gpu_ms_p95": 23.12104,
+              "gpu_structure_ms_p50": 0.294752,
+              "gpu_trace_ms_p50": 21.238495999999998,
+              "gpu_filter_ms_p50": 0.25406399999999996,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.254976,
+              "pose_ms_p50": 0.2204585,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 2.22767,
+              "completed_fps": 43.0944,
+              "wall_ms_p50": 23.092451,
+              "wall_ms_p95": 24.185233,
+              "wall_ms_p99": 24.298717549999996,
+              "gpu_ms_p50": 22.145216000000005,
+              "gpu_ms_p95": 23.240887999999998,
+              "gpu_structure_ms_p50": 0.294672,
+              "gpu_trace_ms_p50": 21.102336,
+              "gpu_filter_ms_p50": 0.405504,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.257024,
+              "pose_ms_p50": 0.2171635,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final-frames.csv",
+            "sha256": "c6ccda6f2a74bc991fd20480e6ccac860cc9734f0cba7a44470766d94f75b6e3",
+            "size_bytes": 30918
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final.log",
+            "sha256": "d398c9b6748431d682fee6cf4ce3d659e24cee3297577802a528276a2cf7bcba",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final.mp4",
+            "sha256": "204afe2f532282f1a1b9a937b7ba7a36fa34be698959653aa7827c3430546e0a",
+            "size_bytes": 6432926,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final-fixed-pose12.png",
+              "sha256": "0bc773c7c3ee5e5aac3dbdb4bebf95c5bdb5239542d8972f2ea76ea2e106c088",
+              "size_bytes": 2824241
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final-fixed-pose36.png",
+              "sha256": "e758e0279a65def374c457397adace4d3f766ec7c622ba0de02b10ae447ed91c",
+              "size_bytes": 2839934
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final-pan-pose12.png",
+              "sha256": "ebc762512b24d479b01477f587ea1127bb97517efb15725c4e57913c0e62728e",
+              "size_bytes": 2680624
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Joy-final-pan-pose36.png",
+              "sha256": "210d2b48c6169dd4707aa5d47c6cce5e1f7d7b5595f5cfd66d90c913d73de00b",
+              "size_bytes": 2691182
+            }
+          }
+        },
+        "before": {
+          "phases": {
+            "fixed": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 2.03179,
+              "completed_fps": 70.8735,
+              "wall_ms_p50": 14.086528000000001,
+              "wall_ms_p95": 14.45037985,
+              "wall_ms_p99": 14.561919099999999,
+              "gpu_ms_p50": 13.12256,
+              "gpu_ms_p95": 13.473555200000002,
+              "gpu_structure_ms_p50": 0.297072,
+              "gpu_trace_ms_p50": 12.229296,
+              "gpu_filter_ms_p50": 0.254272,
+              "gpu_copy_ms_p50": 0.316432,
+              "gpu_spatial_in_trace_ms_p50": 0.264704,
+              "pose_ms_p50": 0.24363600000000002,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 2.09648,
+              "completed_fps": 68.6867,
+              "wall_ms_p50": 14.3171145,
+              "wall_ms_p95": 15.957407,
+              "wall_ms_p99": 16.68237096,
+              "gpu_ms_p50": 13.286655999999999,
+              "gpu_ms_p95": 13.593182399999998,
+              "gpu_structure_ms_p50": 0.29608,
+              "gpu_trace_ms_p50": 12.230896000000001,
+              "gpu_filter_ms_p50": 0.40888,
+              "gpu_copy_ms_p50": 0.3164,
+              "gpu_spatial_in_trace_ms_p50": 0.267264,
+              "pose_ms_p50": 0.245711,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-frames.csv",
+            "sha256": "b7cbb105fbd1049843ab4a7f034e6b1044076e53021276f0d7e3ee0d6974efe5",
+            "size_bytes": 46394
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final.log",
+            "sha256": "b6cda666798ae9bf6276e40e1eb11841be2faebf89ac8c69014ead76eaec72af",
+            "size_bytes": 463
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final.mp4",
+            "sha256": "a9886531e5afc5f7adbacd0b7f0e3919a42daf06ec3cc50d5c62bfccce5ef348",
+            "size_bytes": 6104370,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-fixed-pose12.png",
+              "sha256": "a639d8ba058da72f2634cbede0acd0cce09dc9ab8507d3953046eaba96893e54",
+              "size_bytes": 2799296
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-fixed-pose36.png",
+              "sha256": "393db9c7a592d6fb3c2aca51cf656246dfc50d42fe984f8c931f81370b2e8e86",
+              "size_bytes": 2800636
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-pan-pose12.png",
+              "sha256": "dfedbca1c7573e0bd14b7f21bd6362f9b93b7ad202baefc4bea774c54903fa92",
+              "size_bytes": 2658067
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Joy-final-pan-pose36.png",
+              "sha256": "6c7989dacc622bf4ca250463c85d918f7702f22651c786f31533ee65312cfdd5",
+              "size_bytes": 2674037
+            }
+          }
+        }
+      },
+      "still": {
+        "before": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Joy-RTX4090-Vulkan.png",
+            "sha256": "04111771565c5ff5a9af12d2edfe38217f98eed8c4b4b6f5ec3d0553a71287e0",
+            "size_bytes": 3336608
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Joy.log",
+            "sha256": "b4e68a9727b39e14ec853e9579456652b43d7eacabe6c66566de396f3a958d12",
+            "size_bytes": 250
+          },
+          "gpu_build_ms": 0.835392,
+          "gpu_trace_ms": 1786.86,
+          "dispatches": 4096
+        },
+        "final": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/Joy-final.png",
+            "sha256": "01e8043f51cee17acf158ce7bd2fd28e0285dc071da7f8d1130b72eb549adf37",
+            "size_bytes": 3333222
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/Joy-final.log",
+            "sha256": "13496b98acc3a0d59c6354c67b7ff7538f3247db9995c3fc47bd4becc298ee58",
+            "size_bytes": 231
+          },
+          "gpu_build_ms": 0.912,
+          "gpu_trace_ms": 3291.41,
+          "dispatches": 4096
+        }
+      }
+    },
+    "A01": {
+      "1": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.19801,
+              "completed_fps": 80.1328,
+              "wall_ms_p50": 12.499296000000001,
+              "wall_ms_p95": 12.92911225,
+              "wall_ms_p99": 12.956795,
+              "gpu_ms_p50": 10.710239999999999,
+              "gpu_ms_p95": 11.038208000000001,
+              "gpu_structure_ms_p50": 0.517744,
+              "gpu_trace_ms_p50": 9.5424,
+              "gpu_filter_ms_p50": 0.25603200000000004,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.24812800000000002,
+              "pose_ms_p50": 0.4998035,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.34046,
+              "completed_fps": 71.6174,
+              "wall_ms_p50": 12.9517085,
+              "wall_ms_p95": 17.23950075,
+              "wall_ms_p99": 17.294738499999998,
+              "gpu_ms_p50": 10.930464,
+              "gpu_ms_p95": 11.303840000000001,
+              "gpu_structure_ms_p50": 0.521984,
+              "gpu_trace_ms_p50": 9.636576000000002,
+              "gpu_filter_ms_p50": 0.406656,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.24784,
+              "pose_ms_p50": 0.5334535,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final-frames.csv",
+            "sha256": "38ae5921b7dc3ccac36ddb84190e3f35a589ca17867c7b76f5058049f127bf48",
+            "size_bytes": 30922
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final.log",
+            "sha256": "1d5d34e98345d716e7623c91010030a81d14af98d7fbc046dab7952771450538",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final.mp4",
+            "sha256": "4124ead38564e73b01e97d69b118f3635e5b4f723e011f734b50b771a074806f",
+            "size_bytes": 11259357,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final-fixed-pose12.png",
+              "sha256": "e7a3bee1337c62508d25f8a640573cbb332b5ffdec5dc416ed6de16e44c9a9c0",
+              "size_bytes": 3219214
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final-fixed-pose36.png",
+              "sha256": "b0bfdccf0ee22f3cb49239e667b2a64d991b028c93c1f750556cb67b9422f4d7",
+              "size_bytes": 3232679
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final-pan-pose12.png",
+              "sha256": "e0b0ad05c48fcd2c041b0482027563037987e9e459988c0e67e29a55d83158f4",
+              "size_bytes": 3140787
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/A01-final-pan-pose36.png",
+              "sha256": "b719dbe0f61313f0fcbe7b456780a9f9839af61c9fa704799f5bd39956ad8f82",
+              "size_bytes": 3164611
+            }
+          }
+        },
+        "before": {
+          "phases": {
+            "fixed": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 1.07396,
+              "completed_fps": 134.083,
+              "wall_ms_p50": 7.462705,
+              "wall_ms_p95": 7.6517215,
+              "wall_ms_p99": 7.685403,
+              "gpu_ms_p50": 5.587344,
+              "gpu_ms_p95": 5.763755199999999,
+              "gpu_structure_ms_p50": 0.5170239999999999,
+              "gpu_trace_ms_p50": 4.439328,
+              "gpu_filter_ms_p50": 0.254976,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.252928,
+              "pose_ms_p50": 0.492037,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 1.16982,
+              "completed_fps": 123.096,
+              "wall_ms_p50": 7.643677,
+              "wall_ms_p95": 11.832627,
+              "wall_ms_p99": 11.888589399999999,
+              "gpu_ms_p50": 5.758063999999999,
+              "gpu_ms_p95": 5.9364799999999995,
+              "gpu_structure_ms_p50": 0.51776,
+              "gpu_trace_ms_p50": 4.466208,
+              "gpu_filter_ms_p50": 0.40692799999999996,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.251904,
+              "pose_ms_p50": 0.499302,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-frames.csv",
+            "sha256": "894896f4430b5c55f649751a49d6eb7a5ff3c1ba05584ca0a829e12f2a6343fa",
+            "size_bytes": 45547
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final.log",
+            "sha256": "cc7abcb0794f3f87ba8b7d1c7f163c8e9ac3002e203ca003c5e62c255cdc1097",
+            "size_bytes": 464
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final.mp4",
+            "sha256": "cc3495481db83858cc1f181ae905e4da980bdc0a78a13a14d5cd4f828a487cc1",
+            "size_bytes": 10869070,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-fixed-pose12.png",
+              "sha256": "e46194a907c395c3d8dd897d0d9c4cefdb9f657a08855eca4f768117707aeccf",
+              "size_bytes": 3197961
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-fixed-pose36.png",
+              "sha256": "ced79abd8313b60b879480a119541114e274cfe29bf28c08946251fd4a462007",
+              "size_bytes": 3209536
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-pan-pose12.png",
+              "sha256": "0c1e64247a08738bcf0d812455e38838fe7ba40330e5f7fdec07c9937f13a2e1",
+              "size_bytes": 3126375
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/A01-final-pan-pose36.png",
+              "sha256": "df91194407d759dea6a7582ca3a6606541c1c21424198e421ce45c40c3bdad40",
+              "size_bytes": 3145827
+            }
+          }
+        }
+      },
+      "2": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 2.0828,
+              "completed_fps": 46.0919,
+              "wall_ms_p50": 21.697055,
+              "wall_ms_p95": 22.37106375,
+              "wall_ms_p99": 22.467371349999997,
+              "gpu_ms_p50": 19.507952,
+              "gpu_ms_p95": 20.176447999999997,
+              "gpu_structure_ms_p50": 0.519344,
+              "gpu_trace_ms_p50": 18.337984,
+              "gpu_filter_ms_p50": 0.256384,
+              "gpu_copy_ms_p50": 0.31623999999999997,
+              "gpu_spatial_in_trace_ms_p50": 0.24548799999999998,
+              "pose_ms_p50": 0.637466,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 2.11085,
+              "completed_fps": 45.4793,
+              "wall_ms_p50": 22.007587,
+              "wall_ms_p95": 22.760772000000003,
+              "wall_ms_p99": 22.902511049999994,
+              "gpu_ms_p50": 19.796288,
+              "gpu_ms_p95": 20.541287999999998,
+              "gpu_structure_ms_p50": 0.522288,
+              "gpu_trace_ms_p50": 18.481920000000002,
+              "gpu_filter_ms_p50": 0.408064,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.244736,
+              "pose_ms_p50": 0.641166,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final-frames.csv",
+            "sha256": "933e6477251fbfb49e6eddadf5a25302a34ef3e1f69d99032c4b6be16cd0ea79",
+            "size_bytes": 31110
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final.log",
+            "sha256": "534ce1b4072c83474a02c4050522bf7ad11cbb5d2a6c937e1baf44581f93c404",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final.mp4",
+            "sha256": "259eb37a207045ddd511403ea785135bfb1307c459e3bc1095f8920e088c1123",
+            "size_bytes": 10353135,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final-fixed-pose12.png",
+              "sha256": "93e5d7299a7dc6ad8088985108868f02e199163fb88095e0b3efe02e8a498b38",
+              "size_bytes": 3226541
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final-fixed-pose36.png",
+              "sha256": "d297ca9f8e1cabe6e36155eb6813a7c887a5efa1520feec2fa3cbf2a14de4bde",
+              "size_bytes": 3244033
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final-pan-pose12.png",
+              "sha256": "77eb5d2227442fd412df8918ec5afe58028d1dcf63f6a885020c848efecfb850",
+              "size_bytes": 3045421
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/A01-final-pan-pose36.png",
+              "sha256": "9ff83e06f3fc62c43e2fdcd27d9fbb3596592207a1c906012baa9e5052f0ff46",
+              "size_bytes": 3069234
+            }
+          }
+        }
+      },
+      "4": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 3.73219,
+              "completed_fps": 25.7221,
+              "wall_ms_p50": 38.7893445,
+              "wall_ms_p95": 40.17750575,
+              "wall_ms_p99": 40.3943486,
+              "gpu_ms_p50": 36.474896,
+              "gpu_ms_p95": 37.823568,
+              "gpu_structure_ms_p50": 0.519264,
+              "gpu_trace_ms_p50": 35.28408,
+              "gpu_filter_ms_p50": 0.25648,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.242688,
+              "pose_ms_p50": 0.6509455,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 3.77234,
+              "completed_fps": 25.4484,
+              "wall_ms_p50": 39.2657235,
+              "wall_ms_p95": 40.838961999999995,
+              "wall_ms_p99": 41.0553229,
+              "gpu_ms_p50": 36.940496,
+              "gpu_ms_p95": 38.348872,
+              "gpu_structure_ms_p50": 0.5224960000000001,
+              "gpu_trace_ms_p50": 35.686992000000004,
+              "gpu_filter_ms_p50": 0.408576,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.243712,
+              "pose_ms_p50": 0.6424505,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final-frames.csv",
+            "sha256": "3d2abc7a0c466b28c6cc5a5e1fc824e6cb40afcb59155fa1a6bb7e08e0f661a4",
+            "size_bytes": 31110
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final.log",
+            "sha256": "b5fb2c1f5130b127bf80afaad0009091279ada053c902f84f479c7416c69e316",
+            "size_bytes": 463
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final.mp4",
+            "sha256": "c14e28d18797aa43da33be6d69bac0b3ebb989e76bde36691e1676e66c27ae9e",
+            "size_bytes": 9320384,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final-fixed-pose12.png",
+              "sha256": "5bdc60ec020e204b4e9dbdb5bfe9376ac7e329279505f707b5e1735601f14f2b",
+              "size_bytes": 3027502
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final-fixed-pose36.png",
+              "sha256": "6f9db417b13cd199962065fde4fc8c6d018821d8dfe5ecc89205d1fe8e45824f",
+              "size_bytes": 3046950
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final-pan-pose12.png",
+              "sha256": "fb453a5b80177b3da6f83e2c355d98aae690288025a4d4638f374cd8fc804549",
+              "size_bytes": 2909543
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/A01-final-pan-pose36.png",
+              "sha256": "66b9ed9f05ac91682bb102198d82a6078777b92e5968df525521ff0b32b32407",
+              "size_bytes": 2929641
+            }
+          }
+        },
+        "before": {
+          "phases": {
+            "fixed": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 2.69769,
+              "completed_fps": 53.379,
+              "wall_ms_p50": 18.6803145,
+              "wall_ms_p95": 19.41151315,
+              "wall_ms_p99": 19.58974173,
+              "gpu_ms_p50": 16.475631999999997,
+              "gpu_ms_p95": 17.127936,
+              "gpu_structure_ms_p50": 0.542304,
+              "gpu_trace_ms_p50": 15.333936000000001,
+              "gpu_filter_ms_p50": 0.25536,
+              "gpu_copy_ms_p50": 0.316448,
+              "gpu_spatial_in_trace_ms_p50": 0.25176,
+              "pose_ms_p50": 0.728328,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 2.73277,
+              "completed_fps": 52.6938,
+              "wall_ms_p50": 18.912376000000002,
+              "wall_ms_p95": 19.671792149999998,
+              "wall_ms_p99": 19.91488743,
+              "gpu_ms_p50": 16.724895999999998,
+              "gpu_ms_p95": 17.3594048,
+              "gpu_structure_ms_p50": 0.52176,
+              "gpu_trace_ms_p50": 15.40968,
+              "gpu_filter_ms_p50": 0.409184,
+              "gpu_copy_ms_p50": 0.31632,
+              "gpu_spatial_in_trace_ms_p50": 0.251904,
+              "pose_ms_p50": 0.7247030000000001,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-frames.csv",
+            "sha256": "c8667155cfef4066f9881b1a6133b58f71cf82105ca99e933791b8093d3a3749",
+            "size_bytes": 46682
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final.log",
+            "sha256": "cf0dc87c8e59fbfdf344317e85554e1195daad00547e30d89bd731fcbe75935e",
+            "size_bytes": 464
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final.mp4",
+            "sha256": "c0ab619769f55ddf2584585ef8ba4d2e291d3c3f9e0f9e908ee9530081bbb9c4",
+            "size_bytes": 8977394,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-fixed-pose12.png",
+              "sha256": "56cea848529f12289cc533105c2258b88e0a0682d4ad38c43c6d3dd4693c8fb4",
+              "size_bytes": 3008072
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-fixed-pose36.png",
+              "sha256": "17e3d1dd576341350f089861d94203fc629bbd040fbd3e59182c21773ca2dceb",
+              "size_bytes": 3014250
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-pan-pose12.png",
+              "sha256": "b5411b3b47b2235a056dde276cb15af98e7bafcb503b997dad2aaf759ca96d9a",
+              "size_bytes": 2896691
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/A01-final-pan-pose36.png",
+              "sha256": "f21aef8b8a0604bfecc5af3a8d6cac30215375962860f44db4017995f7dc92c6",
+              "size_bytes": 2914307
+            }
+          }
+        }
+      },
+      "still": {
+        "before": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/A01-RTX4090-Vulkan.png",
+            "sha256": "a167f7dd277b9a071d56ddbacf99c8698cb60f1d7ce7e8a1c236bc50e94408e6",
+            "size_bytes": 3495942
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/A01.log",
+            "sha256": "6437c6f0d6ff1dd3858f4ddeeaca9f168ebe34495e6dc5bd1ba9bf1fb542fd33",
+            "size_bytes": 249
+          },
+          "gpu_build_ms": 1.34157,
+          "gpu_trace_ms": 4186.71,
+          "dispatches": 4096
+        },
+        "final": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/A01-final.png",
+            "sha256": "f2717a14dec57952d6d0121055afe085b828087bbabe65a26bc8cf5153238cde",
+            "size_bytes": 3459274
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/A01-final.log",
+            "sha256": "291d0cfe9c0194730a75d4902af888848ac3cd83d88704619a76b2b0ce481cb7",
+            "size_bytes": 233
+          },
+          "gpu_build_ms": 1.45318,
+          "gpu_trace_ms": 6590.54,
+          "dispatches": 4096
+        }
+      }
+    },
+    "Studio": {
+      "1": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.00298,
+              "completed_fps": 95.7147,
+              "wall_ms_p50": 10.4241615,
+              "wall_ms_p95": 10.79846525,
+              "wall_ms_p99": 10.88402895,
+              "gpu_ms_p50": 9.396576,
+              "gpu_ms_p95": 9.763535999999998,
+              "gpu_structure_ms_p50": 0.316448,
+              "gpu_trace_ms_p50": 8.448112,
+              "gpu_filter_ms_p50": 0.25448000000000004,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.256,
+              "pose_ms_p50": 0.259844,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.02897,
+              "completed_fps": 93.2975,
+              "wall_ms_p50": 10.6131405,
+              "wall_ms_p95": 10.9788415,
+              "wall_ms_p99": 13.074757249999989,
+              "gpu_ms_p50": 9.559632,
+              "gpu_ms_p95": 9.873872,
+              "gpu_structure_ms_p50": 0.315392,
+              "gpu_trace_ms_p50": 8.456768,
+              "gpu_filter_ms_p50": 0.409312,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.258048,
+              "pose_ms_p50": 0.262084,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final-frames.csv",
+            "sha256": "320854153f74b1cec3ba5d21b0cb41c770326af1babbe2e6caf0ca51ced86f93",
+            "size_bytes": 30544
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final.log",
+            "sha256": "3364090597138b95f2669fd6e2b6cd8ce2841066e7318a5af8ab0a980132b742",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final.mp4",
+            "sha256": "b32f4953e346e8d86aa21f28eb5943dd31e89a287723a43ff35e969622a10c3c",
+            "size_bytes": 12645191,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final-fixed-pose12.png",
+              "sha256": "6d691d8a531605ee2dace1b94433986ba175b5a3611bc83efb54423ea803dba9",
+              "size_bytes": 3267395
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final-fixed-pose36.png",
+              "sha256": "570e380aa20339818523625df6cf23e8eafb03c05286131349f065a2c5918c30",
+              "size_bytes": 3309543
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final-pan-pose12.png",
+              "sha256": "7a37ef2873dfbca1dc204bcf0d7be72b6f5c0a526400aef0c857eebf5857eb91",
+              "size_bytes": 3190551
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/Studio-final-pan-pose36.png",
+              "sha256": "4f730e4f9232af662265d9c71eabd4cdd448c73f3d918a0d475a51fd0d7188f6",
+              "size_bytes": 3247174
+            }
+          }
+        },
+        "before": {
+          "phases": {
+            "fixed": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 0.884006,
+              "completed_fps": 162.895,
+              "wall_ms_p50": 6.133870999999999,
+              "wall_ms_p95": 6.2977875,
+              "wall_ms_p99": 6.3393386,
+              "gpu_ms_p50": 5.084607999999999,
+              "gpu_ms_p95": 5.2067776,
+              "gpu_structure_ms_p50": 0.317584,
+              "gpu_trace_ms_p50": 4.150432,
+              "gpu_filter_ms_p50": 0.25484799999999996,
+              "gpu_copy_ms_p50": 0.316352,
+              "gpu_spatial_in_trace_ms_p50": 0.261216,
+              "pose_ms_p50": 0.287575,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 0.991328,
+              "completed_fps": 145.26,
+              "wall_ms_p50": 6.385683,
+              "wall_ms_p95": 8.10325,
+              "wall_ms_p99": 8.456189139999996,
+              "gpu_ms_p50": 5.2477920000000005,
+              "gpu_ms_p95": 5.3780736,
+              "gpu_structure_ms_p50": 0.317024,
+              "gpu_trace_ms_p50": 4.158208,
+              "gpu_filter_ms_p50": 0.40888,
+              "gpu_copy_ms_p50": 0.3164,
+              "gpu_spatial_in_trace_ms_p50": 0.263536,
+              "pose_ms_p50": 0.30488,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-frames.csv",
+            "sha256": "8863f4de1b052ab5d388da6588b05f42b91cc4ca531e81283f36b603ebe9a8eb",
+            "size_bytes": 45531
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final.log",
+            "sha256": "987578ff50a65febdb26890b7e8210164419b4da9f80de04b94802a0efe6cac2",
+            "size_bytes": 465
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final.mp4",
+            "sha256": "232150ac84ba09b42a770d1b59c1645d3dd219a6a66ff446dbc99b331ba0d44e",
+            "size_bytes": 11947484,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-fixed-pose12.png",
+              "sha256": "453cd3d724bee8567681ad60e8541142038baeeecdeaf6b9e376cebe2e552fad",
+              "size_bytes": 3247390
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-fixed-pose36.png",
+              "sha256": "33b6cb611d91f1f61f8125d880a28de1923f65b32ac45ae61c1426e2cd47c037",
+              "size_bytes": 3276173
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-pan-pose12.png",
+              "sha256": "62bc4bf74a2eac411397da51df96f752ee8668ed9f9ad59b5d7a9b00bddf2cf6",
+              "size_bytes": 3171384
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-1spp/Studio-final-pan-pose36.png",
+              "sha256": "e001fb604422b65d7f97a03ab8dea0c7b4750e4c57343242e75778cb3366b78b",
+              "size_bytes": 3214105
+            }
+          }
+        }
+      },
+      "2": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.73776,
+              "completed_fps": 55.2434,
+              "wall_ms_p50": 18.0632345,
+              "wall_ms_p95": 18.687890000000003,
+              "wall_ms_p99": 18.792301000000002,
+              "gpu_ms_p50": 16.989615999999998,
+              "gpu_ms_p95": 17.636024,
+              "gpu_structure_ms_p50": 0.31764800000000004,
+              "gpu_trace_ms_p50": 16.005136,
+              "gpu_filter_ms_p50": 0.25459200000000004,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.254976,
+              "pose_ms_p50": 0.2621435,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.78593,
+              "completed_fps": 53.7534,
+              "wall_ms_p50": 18.234336499999998,
+              "wall_ms_p95": 20.56676925,
+              "wall_ms_p99": 22.78452099999999,
+              "gpu_ms_p50": 17.164064,
+              "gpu_ms_p95": 17.796088,
+              "gpu_structure_ms_p50": 0.315008,
+              "gpu_trace_ms_p50": 16.09048,
+              "gpu_filter_ms_p50": 0.40980799999999995,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.25608,
+              "pose_ms_p50": 0.2618235,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final-frames.csv",
+            "sha256": "37687885c84991f96867cc72551323b46713584f172f8ce87c10e21892ae1000",
+            "size_bytes": 31110
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final.log",
+            "sha256": "d70a9e6b902bef342217b8e72b81877b3611f47942427663adf328f4a98a81ef",
+            "size_bytes": 463
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final.mp4",
+            "sha256": "1650e2c14af038bd2d3a8e85aed14f7e26cd5e4bb2121e43adc5c8c53971d95a",
+            "size_bytes": 11257308,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final-fixed-pose12.png",
+              "sha256": "8e6bb1f31790a353502150fe2429f49fd4733a6220cbeb84ec001bc3c0e28c62",
+              "size_bytes": 3277958
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final-fixed-pose36.png",
+              "sha256": "264b9fda5e545c67262dc38adeaa0336f9ee2270d3e68bc3a25f26f80a4ecf62",
+              "size_bytes": 3326721
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final-pan-pose12.png",
+              "sha256": "2aa19006288b11ca0bb9a5593f618173305638756c355a250673023cc901449c",
+              "size_bytes": 3084233
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-2spp/Studio-final-pan-pose36.png",
+              "sha256": "fe87bfe6593527aef93c497ea78c1a2a47bdd19dfa87fb41f0d2099c64b4df5a",
+              "size_bytes": 3138523
+            }
+          }
+        }
+      },
+      "4": {
+        "final": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 3.14699,
+              "completed_fps": 30.5053,
+              "wall_ms_p50": 32.602723,
+              "wall_ms_p95": 33.935569,
+              "wall_ms_p99": 34.023661,
+              "gpu_ms_p50": 31.504544000000003,
+              "gpu_ms_p95": 32.791776,
+              "gpu_structure_ms_p50": 0.317152,
+              "gpu_trace_ms_p50": 30.551296,
+              "gpu_filter_ms_p50": 0.254832,
+              "gpu_copy_ms_p50": 0.316224,
+              "gpu_spatial_in_trace_ms_p50": 0.253952,
+              "pose_ms_p50": 0.26427350000000005,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 3.24785,
+              "completed_fps": 29.558,
+              "wall_ms_p50": 33.9284675,
+              "wall_ms_p95": 35.841583,
+              "wall_ms_p99": 37.2791815,
+              "gpu_ms_p50": 31.696255999999998,
+              "gpu_ms_p95": 32.946175999999994,
+              "gpu_structure_ms_p50": 0.314496,
+              "gpu_trace_ms_p50": 30.581856000000002,
+              "gpu_filter_ms_p50": 0.409728,
+              "gpu_copy_ms_p50": 0.316128,
+              "gpu_spatial_in_trace_ms_p50": 0.255536,
+              "pose_ms_p50": 0.28365300000000004,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final-frames.csv",
+            "sha256": "e8fae136747333d3e107e8ee3053fcca974116f31691b79c7b1443cfc1ec27d9",
+            "size_bytes": 31110
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final.log",
+            "sha256": "9dfad7f6746db75398189b7ffe7da7ccd55db34569f4229f3f7efbbdb7009475",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final.mp4",
+            "sha256": "30cc495c0374ba865c41a24c12efcb0cdc41f23fd859d12e74982dc876462b00",
+            "size_bytes": 9722022,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final-fixed-pose12.png",
+              "sha256": "2e3e14bd43ba43a78ca1f3877758f355fad468008a5d3fc05d9fc280470467ca",
+              "size_bytes": 3055623
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final-fixed-pose36.png",
+              "sha256": "02cc3302ce3cdd63ffdc35d9e14cb3f95e4c6a6a07d5a1cce4ac2b4c81628078",
+              "size_bytes": 3110432
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final-pan-pose12.png",
+              "sha256": "31e7564a060c65177384ac31f1943546ff5c01c0c7ec58c1e6dac71d0d36c0c4",
+              "size_bytes": 2933826
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-4spp/Studio-final-pan-pose36.png",
+              "sha256": "1595a43d654422f26eba78042fead7e9e1a518d3b504bc570bb4098b10ffdbdc",
+              "size_bytes": 2986608
+            }
+          }
+        },
+        "before": {
+          "phases": {
+            "fixed": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 2.31902,
+              "completed_fps": 62.0953,
+              "wall_ms_p50": 16.139,
+              "wall_ms_p95": 16.409,
+              "wall_ms_p99": 16.45451373,
+              "gpu_ms_p50": 15.004992,
+              "gpu_ms_p95": 15.2407216,
+              "gpu_structure_ms_p50": 0.318272,
+              "gpu_trace_ms_p50": 14.053984,
+              "gpu_filter_ms_p50": 0.255136,
+              "gpu_copy_ms_p50": 0.316416,
+              "gpu_spatial_in_trace_ms_p50": 0.262144,
+              "pose_ms_p50": 0.297715,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 144,
+              "unique_poses": 48,
+              "duration_seconds": 2.42882,
+              "completed_fps": 59.288,
+              "wall_ms_p50": 16.411941,
+              "wall_ms_p95": 18.29058765,
+              "wall_ms_p99": 20.178582559999995,
+              "gpu_ms_p50": 15.202895999999999,
+              "gpu_ms_p95": 15.420734399999999,
+              "gpu_structure_ms_p50": 0.317536,
+              "gpu_trace_ms_p50": 14.110896,
+              "gpu_filter_ms_p50": 0.40878400000000004,
+              "gpu_copy_ms_p50": 0.316384,
+              "gpu_spatial_in_trace_ms_p50": 0.264208,
+              "pose_ms_p50": 0.30798499999999995,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 144,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-frames.csv",
+            "sha256": "cb21ead9ec6c6ac17ae3539854039397c1b26b91f442a269aedfa2cb2b6d5bff",
+            "size_bytes": 46682
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final.log",
+            "sha256": "d739d6dc5c4b0af21faa4d90a5299a91b3a1dc01c4adbdc5a404320f00d8a41d",
+            "size_bytes": 464
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final.mp4",
+            "sha256": "bf1700f815b33fdf2f0d53794c6689be1a3d51295d82dba9ba1a8f4cd0b9836e",
+            "size_bytes": 8895584,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-fixed-pose12.png",
+              "sha256": "5775f9b5a23740416486f17a48cfe42c776a9da8829969b5437fcdfe1d4f610f",
+              "size_bytes": 3005558
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-fixed-pose36.png",
+              "sha256": "d84f08a0f919b0cabeb32a1491d1fbe9e9da837daf1bbe774db4e22b3c210d59",
+              "size_bytes": 3036977
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-pan-pose12.png",
+              "sha256": "7c8201447ec25e1e6c0694a0f467ad24f07f03bfd5ffd1b292f6f7abcfb6fd2b",
+              "size_bytes": 2891810
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinmotion/output/1920x1080-4spp/Studio-final-pan-pose36.png",
+              "sha256": "c7ebf3e540ff4ad2fa8ef94a63b5c99e101bbfa9baac2c48122787c8e0c2663b",
+              "size_bytes": 2938087
+            }
+          }
+        }
+      },
+      "still": {
+        "before": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Studio-RTX4090-Vulkan.png",
+            "sha256": "77ef37396615a505451f90c733f58a5513e86afe9b870a39f0b7dd5340fb1ef1",
+            "size_bytes": 3490233
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-skinfix/output/1920x1080-512spp/Studio.log",
+            "sha256": "c1bdd46df6afbd9e370c3dd000f44c8f96e39951d82b8aca4c2cfbb56b22539f",
+            "size_bytes": 248
+          },
+          "gpu_build_ms": 1.10643,
+          "gpu_trace_ms": 3004.1,
+          "dispatches": 4096
+        },
+        "final": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/Studio-final.png",
+            "sha256": "d63e048b1473b2dc6f6a72b17cc731d834d76212e1ebb09e446de431d7c7955b",
+            "size_bytes": 3505284
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/Studio-final.log",
+            "sha256": "fdf58c61402a34a434ce62873085b3c58bcf52147a2fa3d9cd202eeeeb8a5f47",
+            "size_bytes": 233
+          },
+          "gpu_build_ms": 1.14813,
+          "gpu_trace_ms": 5213.89,
+          "dispatches": 4096
+        }
+      }
+    }
+  },
+  "wide": {
+    "Joy": {
+      "before": {
+        "live": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.65907,
+              "completed_fps": 145.66,
+              "wall_ms_p50": 6.8437850000000005,
+              "wall_ms_p95": 7.027910500000001,
+              "wall_ms_p99": 7.064065,
+              "gpu_ms_p50": 5.928272,
+              "gpu_ms_p95": 6.066352,
+              "gpu_structure_ms_p50": 0.296064,
+              "gpu_trace_ms_p50": 5.040272,
+              "gpu_filter_ms_p50": 0.247392,
+              "gpu_copy_ms_p50": 0.316416,
+              "gpu_spatial_in_trace_ms_p50": 0.300032,
+              "pose_ms_p50": 0.24973800000000002,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.682764,
+              "completed_fps": 140.605,
+              "wall_ms_p50": 7.071993000000001,
+              "wall_ms_p95": 7.22291425,
+              "wall_ms_p99": 7.401403549999993,
+              "gpu_ms_p50": 6.10504,
+              "gpu_ms_p95": 6.25112,
+              "gpu_structure_ms_p50": 0.30008,
+              "gpu_trace_ms_p50": 5.05016,
+              "gpu_filter_ms_p50": 0.407264,
+              "gpu_copy_ms_p50": 0.3164,
+              "gpu_spatial_in_trace_ms_p50": 0.303616,
+              "pose_ms_p50": 0.249398,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before-frames.csv",
+            "sha256": "ee425f3abe34000fa7bca1388ac0fd21863472f3dc711441131b18cea2ef1982",
+            "size_bytes": 30150
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before.log",
+            "sha256": "b4c8d3eb4d329c12c33fc4d9ca5d3c057e47097a45c5c739df2d544f6594276d",
+            "size_bytes": 461
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before.mp4",
+            "sha256": "3bd28351ade24a857438cea1c87a23400d9d4a29a8c0a3dc0c167c6e070703bf",
+            "size_bytes": 5056655,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before-fixed-pose12.png",
+              "sha256": "63a337650ca59e79ece31b5c9a5ce7d8bd4b2b2a9d79dec9eee64b287408a212",
+              "size_bytes": 2953404
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before-fixed-pose36.png",
+              "sha256": "17e7f8960633aec105a35a9742b188d2c02f0585b1345fd95f926e1e687a5414",
+              "size_bytes": 2954871
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before-pan-pose12.png",
+              "sha256": "a6b3ecde5c4c902ff9c63d2a0e800c93d8d1840c102ca8eb4711f7e00ee25a07",
+              "size_bytes": 2758532
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-before-pan-pose36.png",
+              "sha256": "35b1f040251194b543231266391fe25e8e9235740c4cd97a56b8953e45bb1ba3",
+              "size_bytes": 2756127
+            }
+          }
+        },
+        "still": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Joy-before.png",
+            "sha256": "8b334a7f0ffb9c5e66d8d62f6ab2f9791f479e41c075ff09fe603f504d892b6d",
+            "size_bytes": 3347348
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Joy-before.log",
+            "sha256": "5d85ddab5cfce330356bbc7f175f80c3cd763feeed1cdc6271388213c35541b4",
+            "size_bytes": 234
+          },
+          "gpu_build_ms": 0.842144,
+          "gpu_trace_ms": 1785.15,
+          "dispatches": 4096
+        },
+        "live_reference": {
+          "reference": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Joy-before-pose12-reference.png",
+            "sha256": "5a11f9a2b90824125f4eac7bfd17463c2a971e9066c8cb8e0d78f4141628afcb",
+            "size_bytes": 3350601
+          },
+          "mae_rgb_0_255": 8.319794654846191,
+          "center_mae_rgb_0_255": 6.314753532409668,
+          "center_roi_xyxy": [
+            700,
+            90,
+            1220,
+            1010
+          ]
+        }
+      },
+      "final": {
+        "live": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.859016,
+              "completed_fps": 111.756,
+              "wall_ms_p50": 8.929381,
+              "wall_ms_p95": 9.08832725,
+              "wall_ms_p99": 9.14205145,
+              "gpu_ms_p50": 7.943952,
+              "gpu_ms_p95": 8.085152,
+              "gpu_structure_ms_p50": 0.296512,
+              "gpu_trace_ms_p50": 7.052512,
+              "gpu_filter_ms_p50": 0.247296,
+              "gpu_copy_ms_p50": 0.316416,
+              "gpu_spatial_in_trace_ms_p50": 0.29184,
+              "pose_ms_p50": 0.2511725,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.877816,
+              "completed_fps": 109.362,
+              "wall_ms_p50": 9.1072395,
+              "wall_ms_p95": 9.29555775,
+              "wall_ms_p99": 9.468155399999993,
+              "gpu_ms_p50": 8.112511999999999,
+              "gpu_ms_p95": 8.264071999999999,
+              "gpu_structure_ms_p50": 0.300384,
+              "gpu_trace_ms_p50": 7.054112,
+              "gpu_filter_ms_p50": 0.405552,
+              "gpu_copy_ms_p50": 0.3164,
+              "gpu_spatial_in_trace_ms_p50": 0.293888,
+              "pose_ms_p50": 0.249888,
+              "palette_bytes_p50": 2996736.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final-frames.csv",
+            "sha256": "2a3eae8024a31ef95fdeebdd8023d4f26f174bf743ab27a870e04de388bb9156",
+            "size_bytes": 30151
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final.log",
+            "sha256": "e38dc4b1b3a6a871d441a6bf0603d016842fbe417f1013b7066ac192725aec87",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final.mp4",
+            "sha256": "2190a4dcca82097d5065721f105d5a749b3f897422a19af7d04d7f36ed35e9f0",
+            "size_bytes": 5072053,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final-fixed-pose12.png",
+              "sha256": "270c281df4203d92e0e3db408ac49533b8b0a7c6ab16f3fc097e0bb4d7ae7e73",
+              "size_bytes": 2958134
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final-fixed-pose36.png",
+              "sha256": "c899979de1ff1e55fcd41ddf31a8222da3588c912f1a24ce968ae2682dff34ad",
+              "size_bytes": 2960755
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final-pan-pose12.png",
+              "sha256": "473d4a4aa30ea4f25938d46b40f2d0b1980527c80516bb9306a81e5e9d87bc7a",
+              "size_bytes": 2762690
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Joy-final-pan-pose36.png",
+              "sha256": "10b1905dbcd7f3fcc280c8e4f368e47608509db1539fe811ed50efe86bbf83a8",
+              "size_bytes": 2761337
+            }
+          }
+        },
+        "still": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Joy-final.png",
+            "sha256": "20a0211a45336cad0c924ae63aefb6185755c985e5857b21d3cc59ca27a46181",
+            "size_bytes": 3346305
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Joy-final.log",
+            "sha256": "481eaa6088d2c31629d910a3c05dcc6ade51943c99c8776f43b6d77b0bcefdad",
+            "size_bytes": 234
+          },
+          "gpu_build_ms": 0.854688,
+          "gpu_trace_ms": 2363.19,
+          "dispatches": 4096
+        },
+        "live_reference": {
+          "reference": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Joy-final-pose12-reference.png",
+            "sha256": "b719b0882a927803f19c0fa357cb3b79db8518741ca5f640372718d444745c07",
+            "size_bytes": 3350067
+          },
+          "mae_rgb_0_255": 8.382638931274414,
+          "center_mae_rgb_0_255": 6.388247013092041,
+          "center_roi_xyxy": [
+            700,
+            90,
+            1220,
+            1010
+          ]
+        }
+      }
+    },
+    "A01": {
+      "before": {
+        "live": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.763459,
+              "completed_fps": 125.743,
+              "wall_ms_p50": 7.9483084999999996,
+              "wall_ms_p95": 8.1318245,
+              "wall_ms_p99": 8.1799459,
+              "gpu_ms_p50": 5.983312000000001,
+              "gpu_ms_p95": 6.121376000000001,
+              "gpu_structure_ms_p50": 0.5676479999999999,
+              "gpu_trace_ms_p50": 4.820048,
+              "gpu_filter_ms_p50": 0.247808,
+              "gpu_copy_ms_p50": 0.316672,
+              "gpu_spatial_in_trace_ms_p50": 0.315392,
+              "pose_ms_p50": 0.5120210000000001,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.865016,
+              "completed_fps": 110.981,
+              "wall_ms_p50": 8.1643815,
+              "wall_ms_p95": 12.545977,
+              "wall_ms_p99": 14.542180149999993,
+              "gpu_ms_p50": 6.155184,
+              "gpu_ms_p95": 6.296608,
+              "gpu_structure_ms_p50": 0.5644480000000001,
+              "gpu_trace_ms_p50": 4.825696,
+              "gpu_filter_ms_p50": 0.40788800000000003,
+              "gpu_copy_ms_p50": 0.316848,
+              "gpu_spatial_in_trace_ms_p50": 0.316416,
+              "pose_ms_p50": 0.5278,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before-frames.csv",
+            "sha256": "36dc009010727e5653067550dc9abbbaecb344235a2a99beeb5eac6aa9f33396",
+            "size_bytes": 30361
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before.log",
+            "sha256": "03cc57070464af65f3713d6bb9bed0253d9745beca54bd8ad7c420d282a80b20",
+            "size_bytes": 464
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before.mp4",
+            "sha256": "f6e446e2275a5caf1496b050ea07e552cc4a89fc9f20bcf78a79b550e17fe30b",
+            "size_bytes": 5760109,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before-fixed-pose12.png",
+              "sha256": "bc5ed79e5cce64c67b4e6b952044b588a3375f122b6e2caba43c7e803ddb9084",
+              "size_bytes": 2972452
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before-fixed-pose36.png",
+              "sha256": "c5cb9b0ce38f7a5c18437ea5e92120a0dabbcf5858bac400e2c4943a7e916a39",
+              "size_bytes": 2983062
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before-pan-pose12.png",
+              "sha256": "8e9f96552a29f9b945ea415d429eb65b752ad22b5ae725698d11c2b2bdae284b",
+              "size_bytes": 2820238
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-before-pan-pose36.png",
+              "sha256": "cde032fa8853b8e0e581aa38ef53988b72dcb83e915f7396934d95937e8c6348",
+              "size_bytes": 2825530
+            }
+          }
+        },
+        "still": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/A01-before.png",
+            "sha256": "8368c8cee4355d2d0e6f8ebd69a9e6738e32c1c1b493435838d29768ded9ea6d",
+            "size_bytes": 3367485
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/A01-before.log",
+            "sha256": "7fdf8475bb1ea41c5d77e7b462ea5da270b4498d7b4b6aab640c69d1be865797",
+            "size_bytes": 233
+          },
+          "gpu_build_ms": 1.31613,
+          "gpu_trace_ms": 2335.41,
+          "dispatches": 4096
+        },
+        "live_reference": {
+          "reference": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/A01-before-pose12-reference.png",
+            "sha256": "c8f1f647251ff4c2abf3411bbd424f0f7e0fc68a6ab015dff0563b52bb0c3e4b",
+            "size_bytes": 3374450
+          },
+          "mae_rgb_0_255": 8.418153762817383,
+          "center_mae_rgb_0_255": 6.733021259307861,
+          "center_roi_xyxy": [
+            700,
+            90,
+            1220,
+            1010
+          ]
+        }
+      },
+      "final": {
+        "live": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.24183,
+              "completed_fps": 77.3051,
+              "wall_ms_p50": 12.9277225,
+              "wall_ms_p95": 13.141675,
+              "wall_ms_p99": 13.20810695,
+              "gpu_ms_p50": 10.96752,
+              "gpu_ms_p95": 11.105104,
+              "gpu_structure_ms_p50": 0.5668,
+              "gpu_trace_ms_p50": 9.792624,
+              "gpu_filter_ms_p50": 0.24814399999999998,
+              "gpu_copy_ms_p50": 0.31691199999999997,
+              "gpu_spatial_in_trace_ms_p50": 0.300032,
+              "pose_ms_p50": 0.540975,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.29807,
+              "completed_fps": 73.9558,
+              "wall_ms_p50": 13.1451645,
+              "wall_ms_p95": 17.12509875,
+              "wall_ms_p99": 17.35191045,
+              "gpu_ms_p50": 11.137296,
+              "gpu_ms_p95": 11.300103999999997,
+              "gpu_structure_ms_p50": 0.5668,
+              "gpu_trace_ms_p50": 9.807488,
+              "gpu_filter_ms_p50": 0.40756800000000004,
+              "gpu_copy_ms_p50": 0.31744,
+              "gpu_spatial_in_trace_ms_p50": 0.30398400000000003,
+              "pose_ms_p50": 0.5665895,
+              "palette_bytes_p50": 8351264.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final-frames.csv",
+            "sha256": "5f19ba2249d9007d38b75e6b150cf74d2e242fe7aebba2b7cb5c468ce66f64a1",
+            "size_bytes": 30918
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final.log",
+            "sha256": "c953523bfccb850df5f7af5b8a84f198e293aa9c2acf0274be55e2aab51afcae",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final.mp4",
+            "sha256": "c107e539d4047ab6837430f946a61f2169f801a29a833be3e038fbe750877038",
+            "size_bytes": 5836562,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final-fixed-pose12.png",
+              "sha256": "89e3ff1d918ff8277ad92b492f2b955829f3ab781549b53d5d96ef18bc22cadb",
+              "size_bytes": 2978306
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final-fixed-pose36.png",
+              "sha256": "680b9c2a7d34b485a52b70e1175eaa8ac65a8b1fc3f580e8ff96b7860a6cdd9d",
+              "size_bytes": 2989444
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final-pan-pose12.png",
+              "sha256": "fbdf22c1432088825741920deed8b99eea441827dcacc9b8473d3cb363385507",
+              "size_bytes": 2828675
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/A01-final-pan-pose36.png",
+              "sha256": "058e98f9d0dcb66e6fde294e93600d61f3d2c20ac4571cd7116956bf67824945",
+              "size_bytes": 2835345
+            }
+          }
+        },
+        "still": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/A01-final.png",
+            "sha256": "64cd02209dc11198757d0d4c1a8d1d31971027f1e4d2dfc953161bf8d0f49a7f",
+            "size_bytes": 3361000
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/A01-final.log",
+            "sha256": "0beb4326b1161394b163d8501d91af5a4666462155f8f3051d8cad1981e23c97",
+            "size_bytes": 233
+          },
+          "gpu_build_ms": 1.33997,
+          "gpu_trace_ms": 4002.45,
+          "dispatches": 4096
+        },
+        "live_reference": {
+          "reference": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/A01-final-pose12-reference.png",
+            "sha256": "4aaa7fd9cdf834923190aed76e84292e5ac2273bd94b31573d0a676d1a52daf0",
+            "size_bytes": 3367170
+          },
+          "mae_rgb_0_255": 8.475872993469238,
+          "center_mae_rgb_0_255": 6.771626949310303,
+          "center_roi_xyxy": [
+            700,
+            90,
+            1220,
+            1010
+          ]
+        }
+      }
+    },
+    "Studio": {
+      "before": {
+        "live": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.593546,
+              "completed_fps": 161.74,
+              "wall_ms_p50": 6.152433,
+              "wall_ms_p95": 6.3486484999999995,
+              "wall_ms_p99": 6.398764,
+              "gpu_ms_p50": 5.10224,
+              "gpu_ms_p95": 5.2715440000000005,
+              "gpu_structure_ms_p50": 0.32235199999999997,
+              "gpu_trace_ms_p50": 4.178848,
+              "gpu_filter_ms_p50": 0.24704,
+              "gpu_copy_ms_p50": 0.316496,
+              "gpu_spatial_in_trace_ms_p50": 0.305152,
+              "pose_ms_p50": 0.292693,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.611829,
+              "completed_fps": 156.907,
+              "wall_ms_p50": 6.337631,
+              "wall_ms_p95": 6.492732500000001,
+              "wall_ms_p99": 6.651264599999995,
+              "gpu_ms_p50": 5.273072000000001,
+              "gpu_ms_p95": 5.413936,
+              "gpu_structure_ms_p50": 0.320288,
+              "gpu_trace_ms_p50": 4.187888,
+              "gpu_filter_ms_p50": 0.40601600000000004,
+              "gpu_copy_ms_p50": 0.316352,
+              "gpu_spatial_in_trace_ms_p50": 0.308224,
+              "pose_ms_p50": 0.2949575,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before-frames.csv",
+            "sha256": "e195e78975ca7a00e973ed56dfe83d95b11a7a3cff87da9c0bf860b0e5d4c02d",
+            "size_bytes": 30342
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before.log",
+            "sha256": "83576c5874cb021e361f2b4a1a714248caa5418c2b174cab38fcb0c944be034f",
+            "size_bytes": 463
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before.mp4",
+            "sha256": "8b58bbcd921278e5285b0c7d320d72333c56a9dcd1c5125afa60a6135ef5e197",
+            "size_bytes": 5633695,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before-fixed-pose12.png",
+              "sha256": "f36f3c56a87e864cc074eb45e257864d603ec4eb0c215721583d6b72cee52150",
+              "size_bytes": 2981172
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before-fixed-pose36.png",
+              "sha256": "b298fc36273528238de6c606af672921aaafc62c2da565ace60954fe6476edf2",
+              "size_bytes": 2986957
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before-pan-pose12.png",
+              "sha256": "78f83fa13b1fb0fe1fbd06329824f5300446359a706d3409afe1f1211ab156cb",
+              "size_bytes": 2834673
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-before-pan-pose36.png",
+              "sha256": "e89678d60595761c041d7e0c4b4b6d35b21dbf98e79bc4599232ac7f1c5ba197",
+              "size_bytes": 2837636
+            }
+          }
+        },
+        "still": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Studio-before.png",
+            "sha256": "6d381b94a6f711e6f59496750f3974e52a23c9c0a311f9f44a358082c48d110e",
+            "size_bytes": 3422255
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Studio-before.log",
+            "sha256": "ddbc112793f166ae4197a8f22256c2c5ae22c01305c317175a9c4669a91c094a",
+            "size_bytes": 233
+          },
+          "gpu_build_ms": 0.99952,
+          "gpu_trace_ms": 1935.56,
+          "dispatches": 4096
+        },
+        "live_reference": {
+          "reference": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Studio-before-pose12-reference.png",
+            "sha256": "15e849509592382e0cc41cf73cba61fde285c1060c44d0fd4f21f3606bb5ce2c",
+            "size_bytes": 3425752
+          },
+          "mae_rgb_0_255": 8.530885696411133,
+          "center_mae_rgb_0_255": 7.276622772216797,
+          "center_roi_xyxy": [
+            700,
+            90,
+            1220,
+            1010
+          ]
+        }
+      },
+      "final": {
+        "live": {
+          "phases": {
+            "fixed": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 0.95262,
+              "completed_fps": 100.775,
+              "wall_ms_p50": 9.914002,
+              "wall_ms_p95": 10.08147825,
+              "wall_ms_p99": 10.1191835,
+              "gpu_ms_p50": 8.865936,
+              "gpu_ms_p95": 8.98612,
+              "gpu_structure_ms_p50": 0.320736,
+              "gpu_trace_ms_p50": 7.91616,
+              "gpu_filter_ms_p50": 0.247296,
+              "gpu_copy_ms_p50": 0.316384,
+              "gpu_spatial_in_trace_ms_p50": 0.292352,
+              "pose_ms_p50": 0.293512,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 48.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            },
+            "pan": {
+              "frames": 96,
+              "unique_poses": 48,
+              "duration_seconds": 1.01923,
+              "completed_fps": 94.1892,
+              "wall_ms_p50": 10.1449295,
+              "wall_ms_p95": 11.978417749999998,
+              "wall_ms_p99": 14.451328549999996,
+              "gpu_ms_p50": 9.050608,
+              "gpu_ms_p95": 9.180704,
+              "gpu_structure_ms_p50": 0.322336,
+              "gpu_trace_ms_p50": 7.949488,
+              "gpu_filter_ms_p50": 0.40944,
+              "gpu_copy_ms_p50": 0.316416,
+              "gpu_spatial_in_trace_ms_p50": 0.298752,
+              "pose_ms_p50": 0.301207,
+              "palette_bytes_p50": 3598400.0,
+              "history_p50": 0.0,
+              "refits": 96,
+              "builds": 1,
+              "resets": 1
+            }
+          },
+          "frames_csv": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final-frames.csv",
+            "sha256": "5b6cbc76805f46f4b07fbb0fdd9215c0ad579fc0f2e266ca101d5178d44d00ec",
+            "size_bytes": 30454
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final.log",
+            "sha256": "fac9cedd419abeac074ea6020d51ad71b023cc57873e0a5fcb65eeeaf712b02c",
+            "size_bytes": 462
+          },
+          "video": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final.mp4",
+            "sha256": "d2147e8171da562c4bad76c045632e88960dab23970a3099ab949471a3b57f4b",
+            "size_bytes": 5818712,
+            "width": 1920,
+            "height": 1080,
+            "fps": 24,
+            "frames": 96,
+            "duration_seconds": 4.0,
+            "codec": "h264"
+          },
+          "screenshots": {
+            "fixed_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final-fixed-pose12.png",
+              "sha256": "0f9cd7c6d393ae8a71005e76ee9dfe302a51b757d66d904c0ccd272271e10e74",
+              "size_bytes": 2982476
+            },
+            "fixed_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final-fixed-pose36.png",
+              "sha256": "6507083082c70fa7b60ff469c8b2708ffed4b941c0f6c2aca61e649a931300f8",
+              "size_bytes": 2993927
+            },
+            "pan_pose_12": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final-pan-pose12.png",
+              "sha256": "e369e5abe1cee02c63a6817ea248353a7e3a5155c1c242c887049b410464500f",
+              "size_bytes": 2839194
+            },
+            "pan_pose_36": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-2spp/Studio-final-pan-pose36.png",
+              "sha256": "542bd88b07642064e7e6073296dd2c1aaf86666217497607f07c85d4e272b8f4",
+              "size_bytes": 2840780
+            }
+          }
+        },
+        "still": {
+          "image": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Studio-final.png",
+            "sha256": "5b4d35a4afbbce3564a802217d64345cfa6839d9a0a613451c6c8f463631efb5",
+            "size_bytes": 3402104
+          },
+          "log": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Studio-final.log",
+            "sha256": "41972415ee8d5874bc7866166995692d15628f5d5aa973a4681b7666f3dc4cb3",
+            "size_bytes": 234
+          },
+          "gpu_build_ms": 0.983584,
+          "gpu_trace_ms": 3790.78,
+          "dispatches": 4096
+        },
+        "live_reference": {
+          "reference": {
+            "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/1920x1080-512spp/Studio-final-pose12-reference.png",
+            "sha256": "9d676103382bccda22474060553c2c8a7e6db4f22ffbb9f1458009889bd60c4f",
+            "size_bytes": 3407164
+          },
+          "mae_rgb_0_255": 8.54455280303955,
+          "center_mae_rgb_0_255": 7.160351753234863,
+          "center_roi_xyxy": [
+            700,
+            90,
+            1220,
+            1010
+          ]
+        }
+      }
+    }
+  },
+  "artifacts": {
+    "comparison-overview.jpg": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/comparison-overview.jpg",
+      "sha256": "c1c6ceda8f24b4754bcc26de105f6ab2cc914bb3dfb38c33f3c4d3d43cf4e550",
+      "size_bytes": 380739
+    },
+    "eye-hair-comparison.jpg": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-512spp/eye-hair-comparison.jpg",
+      "sha256": "25bf72af6c0065cb1e25dbfc1575d0f7f6fecdaaf99f22add0f84f64283ba0ef",
+      "size_bytes": 336334
+    },
+    "wide-still-comparison.jpg": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/wide-still-comparison.jpg",
+      "sha256": "e9eabe1ff0a064212ebb8540398d2f55468e1a041832a2b6a0514e3ea92cefcf",
+      "size_bytes": 905378
+    },
+    "wide-motion-comparison.jpg": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/wide-motion-comparison.jpg",
+      "sha256": "5637f2cce34237470fb211e0c409c6acd96cf763a668d190eb5836dbd5dc0671",
+      "size_bytes": 962003
+    },
+    "three_characters_dynamic_comparison": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/three-characters-dynamic-comparison.mp4",
+      "sha256": "308a4dd21e2d9758af0244c8fa0e5fb3d2259bae2067492a14d6841472a55afc",
+      "size_bytes": 3809104,
+      "stream": {
+        "codec_name": "h264",
+        "width": 1920,
+        "height": 576,
+        "avg_frame_rate": "24/1",
+        "duration": "12.000000",
+        "nb_frames": "288"
+      }
+    },
+    "Joy_comparison_video": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/Joy-comparison.mp4",
+      "sha256": "6f96c0a82a7e93128b50711ce7eadc4230d493f0b60bb9de771318c499047d7d",
+      "size_bytes": 1247396,
+      "stream": {
+        "codec_name": "h264",
+        "width": 1920,
+        "height": 576,
+        "avg_frame_rate": "24/1",
+        "duration": "4.000000",
+        "nb_frames": "96"
+      }
+    },
+    "A01_comparison_video": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/A01-comparison.mp4",
+      "sha256": "c316ee021d3c76324c847622d63f7f45163c482eff51dbb728740679f55b2677",
+      "size_bytes": 1275380,
+      "stream": {
+        "codec_name": "h264",
+        "width": 1920,
+        "height": 576,
+        "avg_frame_rate": "24/1",
+        "duration": "4.000000",
+        "nb_frames": "96"
+      }
+    },
+    "Studio_comparison_video": {
+      "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics-wide/output/Studio-comparison.mp4",
+      "sha256": "24c79e613f2b2ce90cd0c87256de6a1834dc6367e2a8d85d65f8d57199f3605b",
+      "size_bytes": 1287919,
+      "stream": {
+        "codec_name": "h264",
+        "width": 1920,
+        "height": 576,
+        "avg_frame_rate": "24/1",
+        "duration": "4.000000",
+        "nb_frames": "96"
+      }
+    }
+  },
+  "methods_notes": [
+    "Near comparison reuses the previous run on the same adapter, camera, source material bytes and native captured poses; older timing windows used 144 frames, current used 96.",
+    "Wide comparison runs before and after on one RTX 4090 worker with identical 48 poses and framing; clips contain 96 frames at 24 Hz.",
+    "The Windows material/renderer integration tests use separate QA project and DLL overlays. The server runs the hardware Vulkan renderer core on native Linux, with the same actual character geometry and optical material transport. Full Windows DXR game FPS is unverified.",
+    "The wide QA-only animation capture helper stalled on the first actor switch after writing the Joy frames. Separate isolated actor launches supplied the remaining motion frames. The production renderer and native application lifecycle tests completed normally.",
+    "Source model collision solving was disabled on both versions for these optical-rendering tests. No character-specific lighting/optical tuning or resolution changes were used. The new native material extraction fix affects the renderer stage only, so the remote core A/B data is still applicable."
+  ],
+  "material_base_preservation": {
+    "Joy": [
+      {
+        "index": 0,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 1,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 2,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 3,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 4,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 5,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 6,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 7,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 8,
+        "model": 15,
+        "surface": 4,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 9,
+        "model": 7,
+        "surface": 3,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 10,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 11,
+        "model": 6,
+        "surface": 3,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 12,
+        "model": 2,
+        "surface": 2,
+        "same_base": true,
+        "maps": [
+          0,
+          9,
+          10
+        ]
+      },
+      {
+        "index": 13,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 14,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      }
+    ],
+    "A01": [
+      {
+        "index": 0,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 1,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 2,
+        "model": 2,
+        "surface": 2,
+        "same_base": true,
+        "maps": [
+          8
+        ]
+      },
+      {
+        "index": 3,
+        "model": 15,
+        "surface": 4,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 4,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 5,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 6,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 7,
+        "model": 13,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 8,
+        "model": 13,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 9,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 10,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 11,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 12,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 13,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 14,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 15,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 16,
+        "model": 11,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 17,
+        "model": 11,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 18,
+        "model": 11,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 19,
+        "model": 12,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 20,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      }
+    ],
+    "Studio": [
+      {
+        "index": 0,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 1,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 2,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 3,
+        "model": 2,
+        "surface": 2,
+        "same_base": true,
+        "maps": [
+          0,
+          9,
+          10
+        ]
+      },
+      {
+        "index": 4,
+        "model": 15,
+        "surface": 4,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 5,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 6,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 7,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 8,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 9,
+        "model": 0,
+        "surface": 1,
+        "same_base": true,
+        "maps": [
+          0,
+          1,
+          2
+        ]
+      },
+      {
+        "index": 10,
+        "model": 0,
+        "surface": 0,
+        "same_base": true,
+        "maps": []
+      },
+      {
+        "index": 11,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 12,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 13,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 14,
+        "model": 1,
+        "surface": 4,
+        "same_base": true,
+        "maps": [
+          0,
+          5
+        ]
+      },
+      {
+        "index": 15,
+        "model": 14,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 16,
+        "model": 8,
+        "surface": 5,
+        "same_base": true,
+        "maps": [
+          0
+        ]
+      },
+      {
+        "index": 17,
+        "model": 11,
+        "surface": 5,
+        "same_base": true,
+        "maps": []
+      }
+    ]
+  },
+  "tests": {
+    "cpu_rx550": {
+      "optics-compute": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-optics-compute.log",
+          "sha256": "43c9573a5e866972f44b98bd7706eb8d4f5a735cd487ee026b7f664d215e6487",
+          "size_bytes": 874
+        }
+      },
+      "compute": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-compute.log",
+          "sha256": "4c2c021ffee45cfa77383e54ddfaaf98be478349880bd6a88867bd3ac6f1ce53",
+          "size_bytes": 1405
+        }
+      },
+      "optics-cpu": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-optics-cpu.log",
+          "sha256": "0f182592d68d15d45b7f5d7ee4b6bbbaf6612d2ad0c234954b2391dde5e75b84",
+          "size_bytes": 874
+        }
+      },
+      "skin-compute": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-skin-compute.log",
+          "sha256": "d21db2e30b83758e68d85b4ad52b7da7ad9cf4f964d1cacea591b9db410c213f",
+          "size_bytes": 341
+        }
+      },
+      "skin-cpu": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-skin-cpu.log",
+          "sha256": "177155c8e97c6b7f298b2c3dcb9cee0fbbb0e0ed774e5e2ce1fe2112556b3cfe",
+          "size_bytes": 341
+        }
+      }
+    },
+    "vulkan_rtx4090": {
+      "optics-vulkan": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/optics-vulkan.log",
+          "sha256": "c1e4b166158da239acfbb629804265626d3032b2aab84823908187927ed7fbf1",
+          "size_bytes": 1231
+        }
+      },
+      "skin-vulkan": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/skin-vulkan.log",
+          "sha256": "a99a95af326ced70008c77c5eeadf321bda4e467966ca473ac62c16ab2daa224",
+          "size_bytes": 704
+        }
+      },
+      "vulkan-regression": {
+        "exit": 0,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/output/1920x1080-1spp/vulkan-regression.log",
+          "sha256": "d44a40eaae463b05f3e6e5ec48cde703da4b96f0f95acbd4c4f9d1d0ac9d4660",
+          "size_bytes": 2400
+        }
+      }
+    },
+    "numerical_optics": {
+      "hair_pdf": 1.0007,
+      "hair_energy_integrated": [
+        0.9664,
+        0.8769,
+        0.7189
+      ],
+      "hair_energy_mc": [
+        0.9657,
+        0.8762,
+        0.7184
+      ],
+      "wet_interface_reflection": 0.0284,
+      "wet_interface_flux": 1.0,
+      "textile_shadow_clear": [
+        146.5,
+        146.5,
+        146.5
+      ],
+      "textile_shadow_opaque": [
+        0,
+        0,
+        0
+      ],
+      "textile_shadow_sheer": [
+        114.8,
+        53.9,
+        13.9
+      ],
+      "cpu_compute_flow_rotation_mae": 1.9564,
+      "vulkan_flow_rotation_mae": 1.9562
+    },
+    "virtualstudio_live": {
+      "actors": {
+        "Joy": {
+          "passed": true,
+          "still": true,
+          "live_frames": 5,
+          "pose_sequences": [
+            5,
+            6,
+            7,
+            8,
+            9
+          ],
+          "times": [
+            4.86,
+            0.171,
+            0.157,
+            0.156,
+            0.172
+          ],
+          "device": 6,
+          "material_live_edit": true
+        },
+        "A01": {
+          "passed": true,
+          "still": true,
+          "live_frames": 5,
+          "pose_sequences": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "times": [
+            1.25,
+            0.344,
+            0.344,
+            0.344,
+            0.343
+          ],
+          "device": 6
+        },
+        "Studio": {
+          "passed": true,
+          "still": true,
+          "live_frames": 5,
+          "pose_sequences": [
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
+          "times": [
+            1.265,
+            0.219,
+            0.25,
+            0.219,
+            0.25
+          ],
+          "device": 6
+        }
+      },
+      "log": {
+        "path": "vs-desk-1f6b8a5e.log",
+        "sha256": "543f8483a2bbad15d823f910b8eb9cf2d3040add05331e553dceae4e236452f7",
+        "size_bytes": 132701
+      },
+      "exit": 0
+    },
+    "native_path_tracing_stage": {
+      "count_labels": [
+        "skin",
+        "hair",
+        "eye",
+        "interface",
+        "textile",
+        "flow_maps"
+      ],
+      "map_labels": [
+        "normal",
+        "detail",
+        "transmission",
+        "eye_mask",
+        "cornea_normal",
+        "height"
+      ],
+      "actors": {
+        "Joy": {
+          "optical_counts": [
+            4,
+            3,
+            1,
+            2,
+            2,
+            2
+          ],
+          "optical_maps": [
+            7,
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          "log": {
+            "path": "vs-desk-6921f35e.log",
+            "sha256": "1b4e6503c75628cfb09fa25bb0795d7f5e17266718560c245eaecb9f3f82e88c",
+            "size_bytes": 161031
+          },
+          "passed": true
+        },
+        "A01": {
+          "optical_counts": [
+            2,
+            4,
+            1,
+            0,
+            13,
+            3
+          ],
+          "optical_maps": [
+            13,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          "log": {
+            "path": "vs-desk-09445408.log",
+            "sha256": "628df338dcaafa9d3c7cf841b5eb2170376b0e292efd42ade9a81a20326bee61",
+            "size_bytes": 130772
+          },
+          "passed": true
+        },
+        "Studio": {
+          "optical_counts": [
+            3,
+            5,
+            1,
+            0,
+            3,
+            4
+          ],
+          "optical_maps": [
+            10,
+            0,
+            0,
+            0,
+            1,
+            1
+          ],
+          "log": {
+            "path": "vs-desk-5455ffd4.log",
+            "sha256": "7f67d40778f87871f38a8a74843e895f406570f3dec0f88df44097216a093fd9",
+            "size_bytes": 130799
+          },
+          "passed": true
+        }
+      },
+      "prior_joy_materials": [
+        4,
+        2,
+        1,
+        0,
+        2,
+        0
+      ]
+    },
+    "actor_cpu_compute": {
+      "width": 192,
+      "height": 108,
+      "samples": 2,
+      "actors": {
+        "Joy": {
+          "materials": {
+            "materials": 15,
+            "enhanced": 13,
+            "maps": [
+              7,
+              4,
+              4,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              1,
+              1
+            ],
+            "relative_specular_maps": 4,
+            "roles": {
+              "1": 5,
+              "0": 0,
+              "5": 2,
+              "4": 3,
+              "3": 2,
+              "2": 1
+            },
+            "optical_models": {
+              "0": 5,
+              "8": 2,
+              "15": 1,
+              "7": 1,
+              "6": 1,
+              "2": 1,
+              "1": 2
+            }
+          },
+          "compute": {
+            "seconds": 4.032,
+            "device": 6,
+            "samples": 2,
+            "rgb_mean": 139.96101787551441,
+            "rgb_std": 60.716389697927156
+          },
+          "cpu": {
+            "seconds": 0.406,
+            "device": 2,
+            "samples": 2,
+            "rgb_mean": 139.97305812757202,
+            "rgb_std": 60.7134034776611
+          },
+          "cpu_compute_mean_abs_rgb": 0.02268197014927864,
+          "images": {
+            "compute": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/Joy-compute.png",
+              "sha256": "cc3f5627aeb99d760f80581d38dc8f068d3cc926981f51c0a337d89d468b474c",
+              "size_bytes": 43333
+            },
+            "cpu": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/Joy-cpu.png",
+              "sha256": "7723e70e04a68aa3b0012910c9696ca0f99980d69ca9292831f57705a2a658c7",
+              "size_bytes": 43332
+            },
+            "raster": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/Joy-raster.jpg",
+              "sha256": "ec971d5a7eb57caa6447cb94e522c88a07381d50a15ca36126ba9cfbc936f397",
+              "size_bytes": 102170
+            }
+          }
+        },
+        "A01": {
+          "materials": {
+            "materials": 21,
+            "enhanced": 21,
+            "maps": [
+              13,
+              2,
+              2,
+              0,
+              0,
+              3,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            "relative_specular_maps": 2,
+            "roles": {
+              "1": 3,
+              "2": 1,
+              "4": 4,
+              "5": 13
+            },
+            "optical_models": {
+              "0": 3,
+              "2": 1,
+              "15": 1,
+              "8": 7,
+              "13": 2,
+              "1": 3,
+              "11": 3,
+              "12": 1
+            }
+          },
+          "compute": {
+            "seconds": 0.609,
+            "device": 6,
+            "samples": 2,
+            "rgb_mean": 124.78321116255144,
+            "rgb_std": 57.19731405503449
+          },
+          "cpu": {
+            "seconds": 0.5,
+            "device": 2,
+            "samples": 2,
+            "rgb_mean": 124.73495370370371,
+            "rgb_std": 57.20138761256044
+          },
+          "cpu_compute_mean_abs_rgb": 0.08416923880577087,
+          "images": {
+            "compute": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/A01-compute.png",
+              "sha256": "a5130aefd418a6b0635f5b99e3e9dea52dc262991b5c8784f6d839acafb09410",
+              "size_bytes": 44357
+            },
+            "cpu": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/A01-cpu.png",
+              "sha256": "9105d2f6a8a1ca7399702a05bf17c05688d1a1b3232d9a5673128213bb892cae",
+              "size_bytes": 44360
+            },
+            "raster": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/A01-raster.jpg",
+              "sha256": "f343435e858ecbaac217c2d4704be1ffda1f7fff858863cdf1016444e189210e",
+              "size_bytes": 134455
+            }
+          }
+        },
+        "Studio": {
+          "materials": {
+            "materials": 18,
+            "enhanced": 13,
+            "maps": [
+              10,
+              3,
+              3,
+              0,
+              0,
+              4,
+              0,
+              0,
+              0,
+              1,
+              1
+            ],
+            "relative_specular_maps": 3,
+            "roles": {
+              "0": 0,
+              "1": 4,
+              "2": 1,
+              "4": 5,
+              "5": 3
+            },
+            "optical_models": {
+              "0": 4,
+              "2": 1,
+              "15": 1,
+              "1": 4,
+              "14": 1,
+              "8": 1,
+              "11": 1
+            }
+          },
+          "compute": {
+            "seconds": 0.609,
+            "device": 6,
+            "samples": 2,
+            "rgb_mean": 126.10522762345678,
+            "rgb_std": 61.04775061061953
+          },
+          "cpu": {
+            "seconds": 0.406,
+            "device": 2,
+            "samples": 2,
+            "rgb_mean": 126.09596836419753,
+            "rgb_std": 61.05920605430878
+          },
+          "cpu_compute_mean_abs_rgb": 0.08709491044282913,
+          "images": {
+            "compute": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/Studio-compute.png",
+              "sha256": "a661eb8b471c461baac35bb0c8527105e1b6e35b7fdb79c9cf04729c4861b242",
+              "size_bytes": 45483
+            },
+            "cpu": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/Studio-cpu.png",
+              "sha256": "e8a55c35b5b3e407fc39d400c3ab70633d5439596c850fd268cf162dea5c5aa8",
+              "size_bytes": 45478
+            },
+            "raster": {
+              "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/character-material-final/Studio-raster.jpg",
+              "sha256": "7e6b35f330183d34eb9a764c939b7d1122659b2b4dfba10768e96224acb1d637",
+              "size_bytes": 117615
+            }
+          }
+        }
+      },
+      "engineLog": {
+        "path": "vs-desk-bbe4e454.log",
+        "sha256": "d963325a51d54a7dab1895a7b61e976e0e079d3200ca1d3e4b2a52d9a291c307",
+        "size_bytes": 159098
+      },
+      "exit": 0
+    },
+    "sandbox_material_editor": {
+      "save": {
+        "previous": 9.0,
+        "intermediate": [
+          8.0,
+          0.6499999761581421
+        ],
+        "model": 9.0,
+        "anisotropy": 0.7200000286102295,
+        "passed": true,
+        "scheduled_exit": true,
+        "exit": 0,
+        "saved_optical_model": "9",
+        "saved_anisotropy": "0.72000003"
+      },
+      "reload": {
+        "model": 9.0,
+        "anisotropy": 0.7200000286102295,
+        "passed": true,
+        "scheduled_exit": true,
+        "exit": 0
+      },
+      "xml": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/Assets/objects/studio/imports/pt_optics_sandbox_probe.mtl",
+        "sha256": "e751844e7fbac11ac938bbeeeb752bcf4591444d13945e89372c4af10e6d6539",
+        "size_bytes": 1129
+      }
+    },
+    "gamesdk_raster": [
+      {
+        "backend": "DX11",
+        "exit": 0,
+        "elapsed_seconds": 61.766,
+        "combat": {
+          "combat-start": [
+            60,
+            60
+          ],
+          "combat-end": [
+            60,
+            60
+          ]
+        },
+        "assertions": [],
+        "done": true,
+        "loaded": [
+          {
+            "ModuleName": "CrySystem.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+          },
+          {
+            "ModuleName": "CryGameSDK.DLL",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+          },
+          {
+            "ModuleName": "CryRenderD3D11.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderD3D11.dll"
+          },
+          {
+            "ModuleName": "CryAnimation.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+          }
+        ],
+        "passed": true,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/gamesdk-regression-optics/DX11/run.log",
+          "sha256": "4eaf99c8e4ac44e784dd18a1594572678f2924d050e17e68c8a968a5909ddab5",
+          "size_bytes": 354639
+        },
+        "frames": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/gamesdk-regression-optics/DX11/frames.csv",
+          "sha256": "79dfae8f1e5e96db4fc356c6b029dcd924fd0b7757568756d6d4e4640f20b598",
+          "size_bytes": 283344
+        }
+      },
+      {
+        "backend": "DX12",
+        "exit": 0,
+        "elapsed_seconds": 38.094,
+        "combat": {
+          "combat-start": [
+            60,
+            60
+          ],
+          "combat-end": [
+            60,
+            60
+          ]
+        },
+        "assertions": [],
+        "done": true,
+        "loaded": [
+          {
+            "ModuleName": "CrySystem.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+          },
+          {
+            "ModuleName": "CryGameSDK.DLL",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+          },
+          {
+            "ModuleName": "CryRenderD3D12.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderD3D12.dll"
+          },
+          {
+            "ModuleName": "CryAnimation.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+          }
+        ],
+        "passed": true,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/gamesdk-regression-optics/DX12/run.log",
+          "sha256": "7112e33c1644f17dd8d1db488d5b12782636fc18f7d2c0b171772946765ffd5c",
+          "size_bytes": 336157
+        },
+        "frames": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/gamesdk-regression-optics/DX12/frames.csv",
+          "sha256": "4111d3e2665ada034fca2ee07da396aab4dc1c83b12dc0327c9a2db0b79f6d28",
+          "size_bytes": 144624
+        }
+      },
+      {
+        "backend": "VK",
+        "exit": 0,
+        "elapsed_seconds": 39.938,
+        "combat": {
+          "combat-start": [
+            60,
+            60
+          ],
+          "combat-end": [
+            60,
+            60
+          ]
+        },
+        "assertions": [],
+        "done": true,
+        "loaded": [
+          {
+            "ModuleName": "CrySystem.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CrySystem.dll"
+          },
+          {
+            "ModuleName": "CryGameSDK.DLL",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryGameSDK.DLL"
+          },
+          {
+            "ModuleName": "CryRenderVulkan.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryRenderVulkan.dll"
+          },
+          {
+            "ModuleName": "CryAnimation.dll",
+            "FileName": "D:\\codes\\cpp\\CryEngineCE\\bin\\virtualstudio_runtime_qa\\CryAnimation.dll"
+          }
+        ],
+        "passed": true,
+        "log": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/gamesdk-regression-optics/VK/run.log",
+          "sha256": "9a67a50827bd9fbc67ac762f1ff02486bce30b143be3fcacb4ffe93d0025a9e5",
+          "size_bytes": 443429
+        },
+        "frames": {
+          "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/gamesdk-regression-optics/VK/frames.csv",
+          "sha256": "bc1a5fd6acac515c947151c36b8fe1863e85577fa93f298569dcd75fbe1e252d",
+          "size_bytes": 123345
+        }
+      }
+    ],
+    "primary_binaries": [
+      {
+        "file": "CryRenderD3D11.dll",
+        "sha256": "532342944c5514143d4be289cc34675ac1283bbc8100522e11c4071e8086ba6e",
+        "unchanged": true
+      },
+      {
+        "file": "CryRenderD3D12.dll",
+        "sha256": "934607b03feec4016cebea5594547c8cb2f059ce52799682544b9b3133e90137",
+        "unchanged": true
+      },
+      {
+        "file": "CryRenderVulkan.dll",
+        "sha256": "9a8cc76ff09c14d39cce4f32c21d82fbb6684692eea863a66de5c8e9471e54ce",
+        "unchanged": true
+      },
+      {
+        "file": "CryAnimation.dll",
+        "sha256": "cc458f16c95effac03d23b27790ce3d905abd22f59830bf5cfd0514fe52e9396",
+        "unchanged": true
+      },
+      {
+        "file": "GameLauncher.exe",
+        "sha256": "87d2ce464ad3642515d5fe2468628cef90ec0ae8c085bcebe34e7bb814216098",
+        "unchanged": true
+      },
+      {
+        "file": "CryGameSDK.dll",
+        "sha256": "3d7300d44f4c200597ceecccfa1e86d1cbead79ce3a14322a8af198e2db60e66",
+        "unchanged": true
+      }
+    ],
+    "windows_profile_builds": {
+      "final-engine-path-build.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-engine-path-build.log",
+        "sha256": "63215ccf85132a86968f910769f2f713feb412c0baed3374c15ea93f1080c75d",
+        "size_bytes": 3039
+      },
+      "native-CryRenderD3D11-final-build.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/native-CryRenderD3D11-final-build.log",
+        "sha256": "3f70b670de81a2ce31ccf826603264a0487e0a97e89bf61c988e4f655093a649",
+        "size_bytes": 432
+      },
+      "native-CryRenderD3D12-final-build.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/native-CryRenderD3D12-final-build.log",
+        "sha256": "cb64faf51e292b42e2a96484d5d8ce712e19073bb940e809da62fd79cc6678c1",
+        "size_bytes": 479
+      },
+      "native-CryRenderVulkan-final-build.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/native-CryRenderVulkan-final-build.log",
+        "sha256": "849ef68f5eaeb1da5b2e071d9ea7ea11843fa8b5c8c97fb64e079ff15a7e2206",
+        "size_bytes": 436
+      },
+      "final-material-core-retry.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-material-core-retry.log",
+        "sha256": "e47cb998aaabf3528d7956e4a028b8fbb6613ad5aa88b69c8af6798d27fb6b24",
+        "size_bytes": 446
+      },
+      "final-editor.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/final-editor.log",
+        "sha256": "808dd0eae0de8ad2f94b8b19385bdd8d60b7081443c2b26b1d13d1e988d644ec",
+        "size_bytes": 539
+      },
+      "build-studio-final-v2.log": {
+        "path": "solutions_cmake/virtualstudio-runtime-qa/rt4090-optics/build-studio-final-v2.log",
+        "sha256": "259440bd6348f258e2236ee18f3947c601f554ed8daf027ff4f041fa116f0d2b",
+        "size_bytes": 63
+      }
+    }
+  },
+  "limitations": [
+    "Hair geometry currently uses triangular cards and strand ribbons, with approximate dense-fibre scattering and straight-line coloured transmission shadows. Native analytic curves and full refractive caustics are future work.",
+    "A01 uses a flat eye atlas in its source geometry. 1/2 spp dynamic frames retain some fine-edge noise.",
+    "1/2/4 spp performance measures renderer completion and differs from full application FPS. The new optical functions cost GPU time. Windows DXR hardware and Windows NRD dynamic acceptance are unverified; Vulkan hardware and RX 550 software passed."
+  ]
+}

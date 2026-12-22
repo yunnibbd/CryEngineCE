@@ -1,5 +1,5 @@
 // Shared skin surface sampling and direct lighting. The caller supplies
-// characterSurfaceHit, characterOccluded and characterPosition for its traversal.
+// characterSurfaceHit, characterVisibility and characterPosition for its traversal.
 static const float skinRayOffset=.00013;
 
 SkinSurfaceSample sampleSkinSurface(Material m,uint materialId,float3 p,float3 g,float3 n,float3 smoothNormal,
@@ -42,8 +42,9 @@ float3 skinLightTerm(float3 p,float3 g,float3 lightPosition,Light light,float3 r
     float distanceSquared=dot(delta,delta),dist=sqrt(distanceSquared);
     if (dist<.001) return 0;
     float fade=light.range>0?saturate((light.range-length(light.centre-p))*5/light.range):1.;
-    if (fade==0 || characterOccluded(p+g*skinRayOffset,delta/dist,dist-skinRayOffset,lane,state)) return 0;
-    return response*light.radiance*(fade*fade/(distanceSquared+.35*light.radius*light.radius));
+    if (fade==0) return 0;
+    float3 visibility=characterVisibility(p+g*skinRayOffset,delta/dist,dist-skinRayOffset,lane,state);
+    return response*light.radiance*visibility*(fade*fade/(distanceSquared+.35*light.radius*light.radius));
 }
 
 float3 skinLighting(Material m,uint materialId,float3 base,float3 f0,float3 p,float3 g,float3 n,float3 wo,

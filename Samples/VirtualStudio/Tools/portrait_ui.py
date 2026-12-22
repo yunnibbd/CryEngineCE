@@ -2,7 +2,7 @@
 from tkinter import filedialog
 from pathlib import Path
 from workshop import pick,entry
-from portrait import configure,MAPS,ROLES,slots
+from portrait import configure,MAPS,ROLES,PT_MODELS,slots
 
 
 class PortraitUI:
@@ -54,6 +54,39 @@ class PortraitUI:
             if not all(0<=v<=(127 if k=='order' else 4) for k,v in edits.items() if k not in colours):raise ValueError('参数超出范围')
             self.tune(i,edits)
         if fields:self.row(box,[('更新着色参数',adjust)])
+        from trace_scene import optical_model,optical_values,TEXTILE,EYE
+        optical=self.section('路径追踪材质')
+        selected=pick(optical,PT_MODELS,params.get('ptModel','auto'))
+        model=optical_model(kind,m['name'],params)
+        self.info(optical,'实际光学模型 · '+PT_MODELS[model])
+        self.row(optical,[('应用光学模型',lambda:self.tune(i,dict(ptModel=selected())))])
+        defaults,absorption=optical_values(model,params)
+        shared=[('ior','折射率'),('normalStrength','法线强度'),('detailStrength','细节法线')]
+        if model in ('hair','lash'):
+            fields=shared+[('anisotropy','纵向高光'),('azimuthRoughness','方位粗糙度'),
+                          ('cuticleTilt','毛鳞片角度 rad'),('fiberScatter','密集发束散射'),('fiberDiameter','直径 m'),
+                          ('transmission','透射')]
+        elif model in EYE:
+            fields=shared+[('innerIor','内部折射率'),('outerIor','外侧折射率'),('irisDepth','虹膜深度 m'),
+                          ('pupilScale','瞳孔半径比例'),('coatWeight','湿润层'),('coatRoughness','角膜粗糙度'),
+                          ('thickness','光学厚度 m')]
+        elif model in TEXTILE:
+            fields=shared+[('anisotropy','经纬高光'),('sheen','纤维光泽'),('sheenRoughness','纤维粗糙度'),
+                          ('coatWeight','表层反射'),('coatRoughness','表层粗糙度'),
+                          ('transmission','透光率'),('thickness','厚度 m')]
+        else:fields=shared
+        values={k:entry(optical,label,defaults[k]) for k,label in fields}
+        extinction=entry(optical,'RGB 吸收系数 1/m',','.join(map(str,absorption)))
+        def optical_adjust():
+            edits={k:float(read()) for k,read in values.items()}
+            if 'irisDepth' in edits:edits['depth']=edits.pop('irisDepth')
+            edits['absorption']=vector(extinction(),3,0.,1.e7)
+            optical_values(model,{**params,**edits})
+            self.tune(i,edits)
+        self.row(optical,[('保存光追参数',optical_adjust)])
+        if model in ('hair','lash'):
+            self.row(optical,[('● 单丝 UV' if params.get('strandRibbon') else '○ 发片 UV',
+                               lambda:self.tune(i,dict(strandRibbon=not params.get('strandRibbon',False))))])
         self.row(box,[('眼神与口型',lambda:self.switch('表情')),('衣发与穿插',lambda:self.switch('衣发'))])
 
     def profile(self):

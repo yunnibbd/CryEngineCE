@@ -852,6 +852,7 @@ class Studio(Workshop,StageUI):
         self.pause()
         self.interaction.play=self.logic_enabled=False
         self.film=None
+        self.runtime.live_trace=None
         self.runtime.send(self.s)
         pool=ThreadPoolExecutor(max_workers=1)
         self.preparing=pool.submit(prepare,deepcopy(self.s)),self.runtime.counter,(width,width*9//16,samples,5,ev,backend)
@@ -860,11 +861,37 @@ class Studio(Workshop,StageUI):
 
     def film_live(self):
         self.film=self.preparing=None
+        self.runtime.live_trace=None
+        self.runtime.live_trace_key=None
         self.runtime.send(self.s)
-        self.message.set('已切回实时预览')
+        self.message.set('已切回光栅视口')
+
+    def realtime_trace(self,width,samples,ev,backend):
+        if not -6.<=ev<=6.:raise ValueError('曝光范围为 -6 到 6 EV')
+        from trace_scene import prepare
+        prepare(self.s)
+        self.film=self.preparing=None
+        self.runtime.live_trace=(width,width*9//16,samples,5,ev,backend)
+        self.runtime.live_trace_key=None
+        try:self.runtime.send(self.s)
+        except ValueError:
+            self.runtime.live_trace=None
+            raise
+        self.message.set('实时路径追踪已启用')
 
     def film_tick(self,status):
         import tempfile
+        if self.runtime.live_trace_error:
+            self.message.set(self.runtime.live_trace_error+'，已返回光栅视口')
+            self.runtime.live_trace_error=None
+        if self.runtime.live_trace is not None:
+            if status['error']:
+                self.film_live()
+                self.message.set('实时路径追踪不可用，已返回光栅视口')
+                return
+            device={3:'DXR',4:'Vulkan',6:'GPU Compute'}.get(status['trace_device'],'准备中')
+            self.reader.set(f'{device}  实时路径追踪    {self.runtime.live_trace[2]} spp / 帧')
+            return
         if self.preparing:
             future,serial,options=self.preparing
             if not future.done():return

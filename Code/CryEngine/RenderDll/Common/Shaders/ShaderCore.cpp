@@ -12,6 +12,9 @@
 #include <Cry3DEngine/I3DEngine.h>
 #include <Cry3DEngine/CGF/CryHeaders.h>
 #include <CrySystem/CryVersion.h>
+#ifdef CRY_RENDERER_PATH_TRACING
+	#include <CryRenderer/CharacterOpticalParams.h>
+#endif
 #if CRY_PLATFORM_WINDOWS && CRY_RENDERER_DIRECT3D >= 110 && CRY_RENDERER_DIRECT3D < 120
 #include <CrySystem/File/CryFile.h>
 #include <CrySystem/IProjectManager.h>
@@ -470,6 +473,10 @@ DynArrayRef<SShaderParam>& CShader::GetPublicParams()
 void CShader::CopyPublicParamsTo(SInputShaderResources& copyToResource)
 {
 	copyToResource.m_ShaderParams = GetPublicParams();
+#ifdef CRY_RENDERER_PATH_TRACING
+	if (gEnv->IsEditor())
+		CryPathTracing::AppendOpticalEditorParams(GetName(),copyToResource);
+#endif
 }
 
 CTexture* CShader::mfFindBaseTexture(TArray<SShaderPass>& Passes, int* nPass, int* nTU)

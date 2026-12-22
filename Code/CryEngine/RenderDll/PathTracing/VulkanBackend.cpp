@@ -993,10 +993,11 @@ struct Gpu
         const auto& film = Allocate(bytes, Storage | VK_BUFFER_USAGE_TRANSFER_SRC_BIT, Local);
         const auto& readback = Allocate(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, Host);
         BindLayout<7>({&vb, &Upload(scene.triangles), &Upload(data.materials), &Upload(data.pixels),
-              &Upload(scene.lights), &sum, &film}, sizeof(GpuData::Constants));
+              &Upload(scene.lights), &sum, &film}, sizeof(GpuData::StillConstants));
         CreateCompute(g_PathTracingSpv, "Trace", pipeline);
 
-        auto k = GpuData::MakeConstants(scene, s);
+        GpuData::StillConstants constants{GpuData::MakeConstants(scene,s),U(GpuData::HasOpticalShadows(scene)),{}};
+        auto& k=constants.view;
         constexpr auto compute = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
         constexpr auto transfer = VK_PIPELINE_STAGE_TRANSFER_BIT;
         const U rows = std::max(8u, (262144u / s.width) & ~7u);
@@ -1010,7 +1011,7 @@ struct Gpu
                 Begin();
                 vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline);
                 vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, layout, 0, 1, &set, 0, nullptr);
-                vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(k), &k);
+                vkCmdPushConstants(cmd, layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(constants), &constants);
                 vkCmdDispatch(cmd, (s.width + 7)/8, (count + 7)/8, 1);
                 Barrier(compute, VK_ACCESS_SHADER_WRITE_BIT, compute | transfer,
                         VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT);

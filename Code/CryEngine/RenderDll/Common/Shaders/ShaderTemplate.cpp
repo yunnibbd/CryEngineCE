@@ -15,6 +15,10 @@
 #include "../Common/Textures/TextureHelpers.h"
 #include "../XRenderD3D9/GraphicsPipeline/ShadowMap.h"
 #include "../XRenderD3D9/GraphicsPipeline/VolumetricClouds.h"
+#ifdef CRY_RENDERER_PATH_TRACING
+	#include "../XRenderD3D9/GraphicsPipeline/PathTracingStage.h"
+	#include <CryRenderer/CharacterOpticalParams.h>
+#endif
 
 #if CRY_PLATFORM_WINDOWS
 	#include <direct.h>
@@ -202,10 +206,17 @@ uint32 SShaderItem::PostLoad()
 
 void CShaderResources::SetShaderParams(SInputShaderResources* pDst, IShader* pSH)
 {
+#ifdef CRY_RENDERER_PATH_TRACING
+	const bool opticalChanged=CryPathTracing::OpticalParamsChanged(m_ShaderParams,pDst->m_ShaderParams);
+#endif
 	ReleaseParams();
 	m_ShaderParams = pDst->m_ShaderParams;
 
 	UpdateConstants(pSH);
+#ifdef CRY_RENDERER_PATH_TRACING
+	if (opticalChanged)
+		CPathTracingStage::InvalidateMaterials();
+#endif
 }
 
 EEfResTextures CShaderMan::mfCheckTextureSlotName(const char* mapname)

@@ -231,7 +231,11 @@ class StageUI(PortraitUI):
             width=pick(b,{640:'640 × 360',1280:'1280 × 720',1920:'1920 × 1080'},1280)
             samples=pick(b,{n:f'{n} 次 / 像素' for n in (4,16,32,48,64,128,256)},48)
             exposure=entry(b,'成片曝光 EV',-.82)
-            self.row(b,[('路径追踪',lambda:self.film_start(width(),samples(),float(exposure()),backend())),('实时视口',self.film_live)])
+            self.row(b,[('渐进路径追踪',lambda:self.film_start(width(),samples(),float(exposure()),backend())),('光栅视口',self.film_live)])
+            self.info(b,'实时路径追踪支持动画、相机移动及材质更新。')
+            realtime=pick(b,{7:'自动 GPU 光追',8:'仅 GPU 软件光追'},7)
+            live_samples=pick(b,{n:f'{n} 次 / 像素 / 帧' for n in (1,2,4)},1)
+            self.row(b,[('实时路径追踪',lambda:self.realtime_trace(width(),live_samples(),float(exposure()),realtime()))])
             self.row(b,[('打开成片文件夹',self.open_stills)])
         b=self.section('舞台环境')
         s=self.s['view']

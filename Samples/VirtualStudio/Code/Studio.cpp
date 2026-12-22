@@ -33,6 +33,7 @@
 #include <CrySystem/File/ICryPak.h>
 #include "DetailPacket.h"
 #include <CryRenderer/IPathTracer.h>
+#include <CryRenderer/IRealtimePathTracer.h>
 #include "StudioLink.h"
 #include "StudioVertex.inl"
 #include "StudioLiveContacts.inl"

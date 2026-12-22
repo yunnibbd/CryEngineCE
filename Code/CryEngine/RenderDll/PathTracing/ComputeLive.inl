@@ -208,7 +208,8 @@ class ComputeLive final : public IRealtimePathTracer
             memory.Budget && (memory.CurrentUsage>=memory.Budget || stats.workingBytes>memory.Budget-memory.CurrentUsage))
             throw E_OUTOFMEMORY;
         k.traceOptions = (capacity.samples==1?4u:0u) | (scene.lights.size()==1?8u:0u) |
-                         (stats.lightReservoirs?16u:0u) | (stats.restirGI?32u:0u);
+                         (stats.lightReservoirs?16u:0u) | (stats.restirGI?32u:0u) |
+                         (GpuData::HasOpticalShadows(scene)?128u:0u);
         gpu.Input(0,tree.order);
         gpu.Input(1,scene.triangles);
         gpu.Input(2,packed.materials);

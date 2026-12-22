@@ -83,6 +83,10 @@ void NrdTrace(uint3 tid : SV_DispatchThreadID)
     // dark texels. Retain a small positive floor for almost-black samples.
     if (!(view.flags & relaxFlag))
         dc = max(.004, dc-.017);
+    // NRD's Lambert + isotropic GGX demodulation does not describe the
+    // spectral fiber lobes or the layered eye/textile mixture. Preserve
+    // their radiance without a mismatched material-factor division.
+    if (mat.opticsEnabled && ctUsesBsdf(mat.model)) { dc=1.;sc=1.; }
     diffuse /= count*dc;
     specular /= count*sc;
     CameraData old = previous[0];

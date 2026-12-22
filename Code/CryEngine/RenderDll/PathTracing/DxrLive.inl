@@ -143,7 +143,7 @@ class DxrLive final : public IRealtimePathTracer
             gpu.list->Dispatch(x,y,1);
             return;
         }
-        k.flags=(k.flags & ~(127u<<8)) | (k.traceOptions<<8);
+        k.flags=(k.flags & ~(255u<<8)) | (k.traceOptions<<8);
         gpu.list->SetComputeRoot32BitConstants(0,32,&k,0);
         for (U i=0;i<8;++i)
         {

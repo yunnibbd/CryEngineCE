@@ -113,7 +113,7 @@ struct Gpu
         InitCommands(D3D12_COMMAND_LIST_TYPE_DIRECT);
         D3D12_ROOT_PARAMETER params[9]{};
         params[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_32BIT_CONSTANTS;
-        params[0].Constants.Num32BitValues = sizeof(Constants) / 4;
+        params[0].Constants.Num32BitValues = sizeof(GpuData::StillConstants) / 4;
         for (U i = 0; i < 8; ++i)
         {
             params[i+1].ParameterType = i < 6 ? D3D12_ROOT_PARAMETER_TYPE_SRV : D3D12_ROOT_PARAMETER_TYPE_UAV;
@@ -252,7 +252,8 @@ struct Gpu
         auto sum = Buffer(bytes*4, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         auto film = Buffer(bytes, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
         auto download = Buffer(bytes, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_HEAP_TYPE_READBACK);
-        Constants k = GpuData::MakeConstants(scene, s);
+        GpuData::StillConstants constants{GpuData::MakeConstants(scene,s),U(GpuData::HasOpticalShadows(scene)),{}};
+        auto& k=constants.view;
         const Resource* srv[] = {&tlas, &vb, &faces, &mtls, &textures, &lights};
         // Bound submissions even at 4K. Cancellation waits for at most one
         // outstanding band, not the requested sample count.
@@ -265,7 +266,7 @@ struct Gpu
                 if (stop) return;
                 list->SetPipelineState(pipeline.Get());
                 list->SetComputeRootSignature(signature.Get());
-                list->SetComputeRoot32BitConstants(0, sizeof(k)/4, &k, 0);
+                list->SetComputeRoot32BitConstants(0, sizeof(constants)/4, &constants, 0);
                 for (U i = 0; i < 6; ++i) list->SetComputeRootShaderResourceView(i+1, (*srv[i])->GetGPUVirtualAddress());
                 list->SetComputeRootUnorderedAccessView(7, sum->GetGPUVirtualAddress());
                 list->SetComputeRootUnorderedAccessView(8, film->GetGPUVirtualAddress());

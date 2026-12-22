@@ -1,6 +1,7 @@
 // Copyright 2017-2021 Crytek GmbH / Crytek Group. All rights reserved.
 #include "StdAfx.h"
 #include "MaterialProperties.h"
+#include <CryRenderer/CharacterOpticalParams.h>
 #include <Cry3DEngine/ISurfaceType.h>
 #include <Serialization/QPropertyTree/PropertyTree.h>
 #include <CrySerialization/Decorators/Range.h>
@@ -535,6 +536,15 @@ void CMaterialSerializer::Serialize(Serialization::IArchive& ar)
 		pMtl->UpdateMaterialLayers();
 
 		pMtl->NotifyPropertiesUpdated();
+		// Material and texture changes invalidate the optical snapshot. Keep
+		// the refresh local to the optional path tracing stage.
+		if (auto* enabled=gEnv->pConsole->GetCVar("r_PathTracingCharacterMaterials"))
+		{
+			if (enabled->GetIVal() && gEnv->pConsole->GetCVar("r_PathTracing") &&
+			    gEnv->pConsole->GetCVar("r_PathTracing")->GetIVal())
+				if (auto* refresh=gEnv->pConsole->GetCVar("r_PathTracingRefresh"))
+					refresh->Set(refresh->GetIVal()==INT_MAX?0:refresh->GetIVal()+1);
+		}
 
 		m_bIsBeingChanged = false;
 	}
@@ -552,6 +562,7 @@ void CMaterialSerializer::SerializeTextureSlots(Serialization::IArchive& ar, boo
 	const auto& materialHelpers = GetIEditor()->Get3DEngine()->GetMaterialHelpers();
 
 	SInputShaderResources& shaderResources = m_pMaterial->GetShaderResources();
+	const auto opticalModel=CryPathTracing::OpticalModel(shaderResources.m_ShaderParams);
 
 	if (ar.openBlock("textureMaps", "Texture Maps"))
 	{
@@ -563,7 +574,12 @@ void CMaterialSerializer::SerializeTextureSlots(Serialization::IArchive& ar, boo
 			}
 
 			const SShaderTextureSlot* pSlot = pShaderSlots ? pShaderSlots->m_UsedSlots[texId] : nullptr;
-			if (pShaderSlots && !pSlot) //texture slot is not used for this shader
+			const bool opticalSlot=
+				(CryPathTracing::IsCharacterTextile(opticalModel) &&
+				 (texId==EFTT_DETAIL_OVERLAY || texId==EFTT_CUSTOM_SECONDARY || texId==EFTT_TRANSLUCENCY)) ||
+				(opticalModel>=CryPathTracing::CharacterModel::Eye && opticalModel<=CryPathTracing::CharacterModel::TearFilm &&
+				 (texId==EFTT_CUSTOM || texId==EFTT_CUSTOM_SECONDARY || texId==EFTT_HEIGHT));
+			if (pShaderSlots && !pSlot && !opticalSlot) // not used for raster or the selected optical model
 			{
 				continue;
 			}
@@ -941,6 +957,22 @@ void CMaterialSerializer::SerializeShaderParams(Serialization::IArchive& ar, boo
 			//Infos are used for serializing a decorator (if necessary, also used by the property tree for UI limits) and the shader param name (used by the property tree to name rows)
 			const SShaderParamInfo& info = m_shaderParamInfoCache[param.m_Name];
 
+			if (!strcmp(param.m_Name,"PTModel"))
+			{
+				Serialization::StringList names;
+				for (const char* name : {"Automatic","Hair","Combined eye","Iris","Sclera","Pupil","Cornea","Tear film",
+				                        "Cotton","Silk / satin","Velvet","Leather","Sheer","Knit","Denim","Eyelash"})
+					names.push_back(name);
+				const int index=clamp_tpl(int(param.m_Value.m_Float),0,int(names.size())-1);
+				Serialization::StringListValue selected(names,index);
+				ar(selected,param.m_Name,"Path tracing: Optical model");
+				if (selected.index()!=index)
+				{
+					param.m_Value.m_Float=float(selected.index());
+					bShaderParamsChanged=true;
+				}
+				continue;
+			}
 			switch (param.m_Type)
 			{
 			case eType_BYTE:

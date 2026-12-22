@@ -24,6 +24,7 @@ cbuffer Params : register(b0)
     uint filterEnabled, stratify;
     uint2 cameraOffset;
     float filterStrength, indirectGain;
+    uint opticalShadows;
 };
 StructuredBuffer<Node> tree : register(t0);
 StructuredBuffer<Primitive> primitives : register(t1);
@@ -59,11 +60,9 @@ float3 hemisphere(float3 n, inout uint state)
     float3 t = normalize(cross(n, abs(n.z)<.99 ? float3(0,0,1) : float3(1,0,0)));
     return t*(r*cos(a)) + cross(n,t)*(r*sin(a)) + n*sqrt(1-r*r);
 }
-float4 textureAt(uint4 f, float2 uv, Material m)
+float4 textureUV(float2 st, Material m)
 {
     if (!m.width) return 1;
-    float2 a = vertices[f.x].uv;
-    float2 st = a + uv.x*(vertices[f.y].uv-a) + uv.y*(vertices[f.z].uv-a);
     uint2 size = uint2(m.width, m.height);
     float2 p = frac(st)*size - .5;
     uint2 lo = uint2(int2(floor(p))+int2(size));
@@ -78,6 +77,11 @@ float4 textureAt(uint4 f, float2 uv, Material m)
         total += c * ((k&1) ? weight.x : 1-weight.x) * ((k&2) ? weight.y : 1-weight.y);
     }
     return total;
+}
+float4 textureAt(uint4 f,float2 uv,Material m)
+{
+    float2 a=vertices[f.x].uv;
+    return textureUV(a+uv.x*(vertices[f.y].uv-a)+uv.y*(vertices[f.z].uv-a),m);
 }
 
 #include "CharacterMaterial.hlsli"
@@ -155,10 +159,36 @@ bool characterSurfaceHit(float3 origin,float3 direction,float limit,uint lane,in
     hit.face=h.face;hit.uv=h.uv;hit.distance=h.distance;
     return found;
 }
-bool characterOccluded(float3 origin,float3 direction,float limit,uint lane,inout uint state)
+float3 characterVisibility(float3 origin,float3 direction,float limit,uint lane,inout uint state)
 {
     Hit h;
-    return intersect(origin,direction,limit,true,lane,state,h);
+    float3 visibility=1.;
+    if (!opticalShadows) visibility=intersect(origin,direction,limit,true,lane,state,h)?0.:1.;
+    else
+    {
+        bool finished=false;
+        [loop] for (uint layer=0;layer<24;++layer)
+        {
+            if (limit<=eps) { finished=true;break; }
+            if (!intersect(origin,direction,limit,false,lane,state,h)) { finished=true;break; }
+            uint4 f=faces[h.face];
+            Material m=materials[f.w];
+            if (m.surface!=3 || m.opticsEnabled)
+            {
+                if (!m.opticsEnabled || !(ctIsInterface(m.model)||ctIsTextile(m.model))) { visibility=0.;finished=true;break; }
+                Vertex a=vertices[f.x],b=vertices[f.y],c=vertices[f.z];
+                float3 g=unit(cross(b.p-a.p,c.p-a.p),float3(0,0,1));
+                float2 st=a.uv+h.uv.x*(b.uv-a.uv)+h.uv.y*(c.uv-a.uv);
+                if (m.characterMaps[7].width) m.transmission*=characterChannel(st,m.characterMaps[7]);
+                visibility*=ctShadowTransmission(characterTransport(m,min(.98,m.albedo*h.tex),m.specular.xxx,0.),dot(g,direction));
+                if (ctPeak(visibility)<1.e-5) { visibility=0.;finished=true;break; }
+            }
+            float advance=h.distance+2*eps;
+            origin+=direction*advance;limit-=advance;
+        }
+        if (!finished) visibility=0.;
+    }
+    return visibility;
 }
 #include "SkinLighting.hlsli"
 
@@ -198,6 +228,7 @@ float3 brdf(float3 n,float3 wo,float3 l,float3 base,Material m,float3 tangent,fl
 float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out float3 baseGuide)
 {
     float3 L=0, weight=1;
+    float mediumIor=1.;
     first=float4(0,0,0,1.e7);
     baseGuide=0;
     [loop] for (uint bounce=0; bounce<bounces; ++bounce)
@@ -220,10 +251,22 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
         if (dot(n,d)>-.005) n=g;
         float3 smoothNormal=n;
         float3 tangent=unit(v*(b.uv.x-a.uv.x)-u*(c.uv.x-a.uv.x),unit(u,float3(0,0,1)));
-        float3 specularColor=m.specular.xxx;
-        if (m.opticsEnabled)
-            characterMaterial(m,a.uv+hit.uv.x*(b.uv-a.uv)+hit.uv.y*(c.uv-a.uv),u,v,b.uv-a.uv,c.uv-a.uv,g,d,n,tangent,specularColor);
+        float3 specularColor=m.specular.xxx,coatNormal=n;
         float3 base=min(.98,m.albedo*hit.tex);
+        float2 st=a.uv+hit.uv.x*(b.uv-a.uv)+hit.uv.y*(c.uv-a.uv),originalST=st;
+        if (m.opticsEnabled)
+        {
+            characterMaterial(m,st,u,v,b.uv-a.uv,c.uv-a.uv,g,d,n,tangent,specularColor,coatNormal);
+            if (any(st!=originalST)) base=min(.98,m.albedo*textureUV(st,m).rgb);
+        }
+        bool advanced=m.opticsEnabled && ctUsesBsdf(m.model);
+        bool opticalInterface=m.opticsEnabled && ctIsInterface(m.model);
+        float fiberOffset=0.;
+        if (advanced && ctIsHair(m.model)) fiberOffset=2*(m.strandRibbon?frac(st.x):random(rng))-1.;
+        CTMaterial optics=characterTransport(m,base,specularColor,fiberOffset);
+        if (advanced && ctIsEye(m.model) && mediumIor>1.01) optics.coatWeight=0.;
+        CTFrame opticalFrame=ctFrame(n,tangent,coatNormal,-d);
+        bool backlit=advanced && ctBacklights(optics);
         bool skin=m.opticsEnabled && m.surface==1;
         float3 f0=lerp(specularColor,base,m.metal);
         float skinViewCos=max(.0001,-dot(smoothNormal,d));
@@ -268,14 +311,32 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
                 L+=min(weight*value*(bounce?float(lightCount):1.),bounce?.76:3.5);
                 continue;
             }
-            float3 value=m.opticsEnabled?characterDirect(n,-d,l,base,m,tangent,specularColor):brdf(n,-d,l,base,m,tangent,extra.scattering);
+            float3 value;
+            if (advanced) value=ctEvaluate(optics,opticalFrame,l).value;
+            else if (opticalInterface)
+                value=ctInterfaceReflection(optics,ctFrame(coatNormal,tangent,coatNormal,-d),l,front,mediumIor);
+            else value=m.opticsEnabled?characterDirect(n,-d,l,base,m,tangent,specularColor):brdf(n,-d,l,base,m,tangent,extra.scattering);
             if (max(value.x,max(value.y,value.z))<.00001) continue;
-            Hit blocker;
-            if (!intersect(p+g*(2*eps),l,dist-2*eps,true,lane,rng,blocker))
-                L+=min(weight*light.radiance*value*((bounce ? float(lightCount) : 1.)/(ds+.35*light.radius*light.radius)),
-                       bounce ? .76 : 3.5);
+            float side=backlit && dot(g,l)<0.?-1.:1.;
+            float3 visibility=characterVisibility(p+g*(2*eps*side),l,dist-2*eps,lane,rng);
+            L+=min(weight*light.radiance*value*visibility*((bounce ? float(lightCount) : 1.)/(ds+.35*light.radius*light.radius)),
+                   bounce ? .76 : 3.5);
         }
-        if (m.surface==3)
+        if (opticalInterface)
+        {
+            float pick=random(rng),u=random(rng),v=random(rng);
+            CTInterface ray=ctSampleInterface(optics,ctFrame(coatNormal,tangent,coatNormal,-d),front,mediumIor,pick,u,v);
+            d=ray.direction;weight*=ray.weight;mediumIor=ray.ior;
+            if (!any(ray.weight)) break;
+        }
+        else if (advanced)
+        {
+            float pick=random(rng),q=random(rng),r=random(rng),z=random(rng);
+            CTSample ray=ctSample(optics,opticalFrame,pick,q,r,z);
+            d=ray.direction;weight*=ray.weight;
+            if (ray.pdf<=0. || (!backlit && dot(g,d)<=0.)) break;
+        }
+        else if (m.surface==3)
         {
             float ior=m.opticsEnabled?m.ior:1.376;
             float eta=front ? 1/ior : ior;
@@ -330,7 +391,7 @@ float3 radiance(float3 o,float3 d,uint lane,inout uint rng,out float4 first,out 
                     weight*=base*((1-m.metal)*(1-m.specular)/(1-chance));
             }
         }
-        weight=min(weight,skin?3.:1.35);
+        weight=min(weight,(skin||advanced||opticalInterface)?3.:1.35);
         if (!bounce) weight*=indirectGain;
         if (bounce>=2)
         {

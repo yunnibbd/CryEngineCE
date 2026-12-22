@@ -89,7 +89,8 @@ struct LiveFrameState
             scene.lights.size()<=MaxLights && capacity.bounces>1;
         k.traceOptions = (capacity.samples==1 ? 4u : 0u) |
             (!dynamicLights && scene.lights.size()==1 ? 8u : 0u) |
-            (stats.lightReservoirs ? 16u : 0u) | (stats.restirGI ? 32u : 0u);
+            (stats.lightReservoirs ? 16u : 0u) | (stats.restirGI ? 32u : 0u) |
+            (GpuData::HasOpticalShadows(scene) ? 128u : 0u);
         return t==scene.triangles.size() && v==k.dynamicCount && p==pose.size();
     }
 

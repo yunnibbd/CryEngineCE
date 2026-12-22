@@ -18,7 +18,11 @@ struct GpuMaterial
     U offset, width, height, linearColour;
     float scattering, ior, anisotropy, sheen;
     Float3 scatteringDistance; float normalStrength;
-    float transmission, thickness; U opticsEnabled, padding;
+    float transmission, thickness; U opticsEnabled, model;
+    Float3 absorption; float fiberDiameter;
+    float azimuthRoughness, cuticleTilt, fiberScatter, sheenRoughness;
+    float coatWeight, coatRoughness, innerIor, irisDepth;
+    float pupilScale, detailStrength; U strandRibbon; float outerIor;
     MapDesc characterMaps[static_cast<size_t>(CharacterMapSlot::Count)];
 };
 struct Constants
@@ -30,8 +34,46 @@ struct Constants
     Float3 sky; U bounces;
     U lightCount, seed; float gain; U firstRow;
 };
-static_assert(sizeof(GpuMaterial) == 192 && offsetof(GpuMaterial, characterMaps) == 112 && sizeof(Constants) == 96 && sizeof(AreaLight) == 32);
+// Still and live interfaces have separate extension fields. The live push
+// constant block must stay within Vulkan's guaranteed 128-byte limit.
+struct StillConstants
+{
+    Constants view;
+    U opticalShadows, reserved[3];
+};
+static_assert(sizeof(GpuMaterial) == 352 && offsetof(GpuMaterial, characterMaps) == 176 && sizeof(Constants) == 96 && sizeof(AreaLight) == 32);
 static_assert(sizeof(Vertex) == 32 && sizeof(Triangle) == 16 && offsetof(Vertex, position) == 0);
+static_assert(sizeof(StillConstants)==112);
+
+inline bool ValidOptics(const Material& m)
+{
+    if (!m.optics.enabled) return true;
+    const auto& o=m.optics;
+    auto range=[](float v,float lo,float hi) { return v>=lo && v<=hi; };
+    return U(o.model)<=U(CharacterModel::Eyelash) && range(o.ior,1,3) && range(o.innerIor,1,3) && range(o.outerIor,1,3) &&
+        (o.model==CharacterModel::Automatic || CharacterSurface(o.model,m.surface)==m.surface) &&
+        range(o.anisotropy,0,1) && range(o.sheen,0,1) && range(o.normalStrength,0,4) &&
+        range(o.transmission,0,1) && range(o.thickness,0,1) && m.scattering>=0 && std::isfinite(m.scattering) &&
+        range(o.scatteringDistance.x,.000001f,1) && range(o.scatteringDistance.y,.000001f,1) &&
+        range(o.scatteringDistance.z,.000001f,1) && range(o.absorption.x,0,1.e7f) &&
+        range(o.absorption.y,0,1.e7f) && range(o.absorption.z,0,1.e7f) &&
+        range(o.fiberDiameter,.000001f,.01f) && range(o.azimuthRoughness,.035f,1) &&
+        range(o.cuticleTilt,-.25f,.25f) && range(o.fiberScatter,0,1) &&
+        range(o.sheenRoughness,.035f,1) && range(o.coatWeight,0,1) && range(o.coatRoughness,.025f,1) &&
+        range(o.irisDepth,0,.02f) && range(o.pupilScale,.25f,4) && range(o.detailStrength,0,4);
+}
+
+inline bool OpticalShadows(const Material& m)
+{
+    if (!m.optics.enabled) return false;
+    const auto model=ResolveCharacterModel(m.surface,m.optics.model);
+    return IsCharacterInterface(model) || (IsCharacterTextile(model) && m.optics.transmission>0);
+}
+
+inline bool HasOpticalShadows(const Scene& scene)
+{
+    return std::any_of(scene.materials.begin(),scene.materials.end(),OpticalShadows);
+}
 
 struct Packed
 {
@@ -41,12 +83,7 @@ struct Packed
     template<class Copy>
     static bool Describe(const Material& m, size_t& count, GpuMaterial& packed, Copy&& copy)
     {
-        if (m.optics.enabled && (!(m.optics.ior>=1 && m.optics.ior<=3) ||
-            !(m.optics.anisotropy>=0 && m.optics.anisotropy<=1) || !(m.optics.sheen>=0 && m.optics.sheen<=1) ||
-            !(m.optics.normalStrength>=0 && m.optics.normalStrength<=4) || !(m.optics.transmission>=0 && m.optics.transmission<=1) ||
-            !(m.optics.thickness>=0 && m.optics.thickness<=1) || !(m.scattering>=0 && std::isfinite(m.scattering)) ||
-            !(m.optics.scatteringDistance.x>0 && m.optics.scatteringDistance.x<=1 && m.optics.scatteringDistance.y>0 &&
-              m.optics.scatteringDistance.y<=1 && m.optics.scatteringDistance.z>0 && m.optics.scatteringDistance.z<=1))) return false;
+        if (!ValidOptics(m)) return false;
         auto append = [&](const auto& map, U& offset) {
             if ((!map.width)!=(!map.height) || map.width>16384 || map.height>16384 ||
                 map.rgba.size()!=size_t(map.width)*map.height*4 || count+map.rgba.size()/4>128u*1024*1024)
@@ -56,9 +93,13 @@ struct Packed
             count+=map.rgba.size()/4;
             return true;
         };
+        const auto& o=m.optics;
+        const auto model=ResolveCharacterModel(m.surface,o.model);
         packed = {m.albedo,m.roughness,m.emission,m.metal,m.specular,m.opacity,m.cutoff,U(m.surface),
                   0,m.width,m.height,U(m.linearColour),m.scattering,m.optics.ior,m.optics.anisotropy,m.optics.sheen,
-                  m.optics.scatteringDistance,m.optics.normalStrength,m.optics.transmission,m.optics.thickness,U(m.optics.enabled),0,{}};
+                  o.scatteringDistance,o.normalStrength,o.transmission,o.thickness,U(o.enabled),U(model),
+                  o.absorption,o.fiberDiameter,o.azimuthRoughness,o.cuticleTilt,o.fiberScatter,o.sheenRoughness,
+                  o.coatWeight,o.coatRoughness,o.innerIor,o.irisDepth,o.pupilScale,o.detailStrength,U(o.strandRibbon),o.outerIor,{}};
         if (!append(m,packed.offset)) return false;
         for (size_t i=0;i<m.characterMaps.size();++i)
         {

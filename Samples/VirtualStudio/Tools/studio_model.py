@@ -235,6 +235,9 @@ class Runtime:
         self.output_step=1./output_rate if output_rate else 0.
         from portrait_rig import Dynamics
         self.dynamics=Dynamics()
+        self.live_trace=None
+        self.live_trace_key=None
+        self.live_trace_error=None
         self.send(state)
         self.log = 'vs-desk-'+self.tag[-8:]+'.log'
         kw = {}
@@ -271,6 +274,20 @@ class Runtime:
                                      cwd=ROOT,env=dict(os.environ,VIRTUALSTUDIO_LINK=self.tag),**kw)
 
     def send(self, s, quit=False, hold=False, trace=None):
+        if trace is None and self.live_trace is not None and not quit:
+            from trace_scene import prepare
+            key=tuple((who,s.world['nodes'][who].get('portrait',{}).get('surface'),s[who]['visible'])
+                      for who in people(s))
+            key+=(s['view'].get('chairVisible',0),s['view'].get('carVisible',0))
+            if key!=self.live_trace_key:
+                try:
+                    prepare(s)
+                    self.live_trace_key=key
+                except ValueError as exc:
+                    self.live_trace=None
+                    self.live_trace_key=None
+                    self.live_trace_error=str(exc)
+            trace=self.live_trace
         if self.pose_history_reset!=self.reset:
             self.pose_history.clear()
             self.pose_history_reset=self.reset
@@ -347,8 +364,9 @@ class Runtime:
             if len(trace) not in (5,6):raise ValueError('无效的路径追踪请求')
             payload.extend(struct.pack('<4If',*trace[:5]))
             if len(trace)==6:
-                if trace[5] not in (1,2,6):raise ValueError('不支持的路径追踪模式')
-                if struct.unpack_from('<I',self.memory,2*SPLIT-12)[0]!=1:
+                if trace[5] not in (1,2,6,7,8):raise ValueError('不支持的路径追踪模式')
+                version=struct.unpack_from('<I',self.memory,2*SPLIT-12)[0]
+                if version<(2 if trace[5] in (7,8) else 1):
                     raise ValueError('请更新 VirtualStudio 插件后再选择渲染设备')
                 payload.extend(struct.pack('<I',trace[5]))
         if len(payload)+160>SPLIT:raise ValueError('场景过大')
@@ -416,7 +434,7 @@ class Runtime:
         seq,ack,tick,err,shot,fps,*pos = struct.unpack_from('<5if24f',self.memory)
         version,serial,mode=struct.unpack_from('<3I',self.memory,2*SPLIT-12)
         return dict(ack=ack,frames=tick,error=err,shot=shot,fps=fps,motion=struct.unpack_from('<2f',self.memory,120),
-                    trace_device=mode if version==1 and serial==ack else 0,
+                    trace_device=mode if version>=1 and serial==ack else 0,
                     hands=[pos[i:i+3] for i in range(0,12,3)],feet=[pos[i:i+3] for i in range(12,24,3)])
 
     def wait(self, frames=14, shot=False, timeout=35):

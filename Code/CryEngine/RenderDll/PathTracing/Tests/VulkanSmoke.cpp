@@ -4,6 +4,7 @@
 #include <CryRenderer/PathTracingPreset.h>
 #include <CryRenderer/IRealtimePathTracer.h>
 #include "../SkinOptics.h"
+#include "../CharacterTransport.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -230,6 +231,7 @@ bool Match(const Image& a, const Image& b, double tolerance)
 #include "SoftwareTest.inl"
 #include "CrossBackendTest.inl"
 #include "SkinMaterialTest.inl"
+#include "CharacterTransportTest.inl"
 } // namespace
 
 int main(int argc, char** argv)
@@ -247,6 +249,10 @@ int main(int argc, char** argv)
     if (argc==2 && !std::strcmp(argv[1],"--skin-compute")) return TestSkinMaterial(Backend::Compute,Device::Compute);
     if (argc==2 && !std::strcmp(argv[1],"--skin-vulkan")) return TestSkinMaterial(Backend::Vulkan,Device::Vulkan);
     if (argc==2 && !std::strcmp(argv[1],"--skin-dxr")) return TestSkinMaterial(Backend::DXR,Device::DXR);
+    if (argc==2 && !std::strcmp(argv[1],"--optics-cpu")) return TestCharacterTransport(Backend::CPU,Device::CPU);
+    if (argc==2 && !std::strcmp(argv[1],"--optics-compute")) return TestCharacterTransport(Backend::Compute,Device::Compute);
+    if (argc==2 && !std::strcmp(argv[1],"--optics-vulkan")) return TestCharacterTransport(Backend::Vulkan,Device::Vulkan);
+    if (argc==2 && !std::strcmp(argv[1],"--optics-dxr")) return TestCharacterTransport(Backend::DXR,Device::DXR);
     if (argc==2 && !std::strcmp(argv[1],"--compute")) return TestCompute(false,false);
     if (argc==2 && !std::strcmp(argv[1],"--compute-bench")) return TestCompute(true,false);
     if (argc==2 && !std::strcmp(argv[1],"--expect-cpu")) return TestCompute(false,true);
